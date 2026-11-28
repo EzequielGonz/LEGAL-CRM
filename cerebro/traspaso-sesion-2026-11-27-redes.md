@@ -6,6 +6,11 @@ Rama `claude/brave-hawking-nzsr60` · PR EzequielGonz/LEGAL-CRM#82 (seguido, en 
 - El dueño frenó el boceto de VITA. **No hay agentes trabajando ni nada programado.** Lo programado en Metricool del 25 al 29/11 (12 historias + 1 carrusel por día y marca) NO se toca.
 - **Esperando:** el dueño busca 1 o 2 reels de referencia con el 3D que imagina. Al recibirlos, analizarlos (gancho, cámara, luz, nivel de realismo, animación, efectos) y recién ahí hacer el boceto de VITA con el guion `vita-2711-1`.
 
+## CHECKPOINT 28/11 18:35 BA (21:35 UTC) — CORRIDAS A Y B DEL 28/11 HECHAS
+- Reels programados: 28/11, 29/11, 30/11 y 01/12 completos (20 por día); 02/12: 16 de 20. Posts del 28/11 (Coberturas y Autos) y 29/11 (4 marcas).
+- Corrida B: 8 reels del 02/12 (2 por marca). Metricool no trae todavía la analítica del 28/11 (0 filas a las 18 h): la medición de los reels Atlas queda para la corrida A del 29/11 (13 h).
+- Normas verificadas con JurisprudenciaARG antes de programar (Ley 23.660 art. 10 inc. h; Ley 24.449 arts. 40 y 68; Ley 24.557 art. 7). Reinicio de la máquina a las 16:20 BA: cola y vigía relanzados.
+
 ## CHECKPOINT 28/11 13:25 BA (16:25 UTC) — CORRIDA A DEL 28/11 EN CURSO
 - **Calibración** A y B: `docs/redes/tanda-2811-0712/calibracion-2811-1300.md`. Métrica nueva de Metricool `IGRE30` (salida en los primeros 3 s): los reels con 100 vistas o más perdieron menos de la mitad de la gente; con 60 % o más, mueren en el piso. Sin cambio de formato esta corrida.
 - **Posts que faltaban** (28 y 29/11, ninguna marca tenía): 6 programados (Coberturas y Autos 28/11; las 4 marcas 29/11). VITA y Marketing del 28/11 no: hora pasada.
