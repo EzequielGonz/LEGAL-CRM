@@ -10,7 +10,8 @@ Rama `claude/brave-hawking-nzsr60` · PR EzequielGonz/LEGAL-CRM#82 (seguido, en 
 - **Calibración** A y B: `docs/redes/tanda-2811-0712/calibracion-2811-1300.md`. Métrica nueva de Metricool `IGRE30` (salida en los primeros 3 s): los reels con 100 vistas o más perdieron menos de la mitad de la gente; con 60 % o más, mueren en el piso. Sin cambio de formato esta corrida.
 - **Posts que faltaban** (28 y 29/11, ninguna marca tenía): 6 programados (Coberturas y Autos 28/11; las 4 marcas 29/11). VITA y Marketing del 28/11 no: hora pasada.
 - **Error corregido en `laminas.py`:** el post se quedaba sin el cierre en el plan y la escena saltaba al final (mostraba «Escribinos por WhatsApp» en vez del gancho). Ahora el plan lleva el cierre y se guarda solo la lámina 1. En Autos la línea de abajo tiene que ser de 3 palabras o menos (si no, se ve solo la última).
-- **Reels del 30/11 programados:** 10 de 20 (vita a, c y d; autos a, c y d; marketing a, c y d; coberturas a). La cola sigue; los controles cada ~45 min programan lo que sale.
+- **Reels del 30/11: completos (20 de 20)** a las 14:35 BA, y marketing-0112-a. Corrida A cerrada en `06`. La cola sigue con 01/12 → 07/12.
+- **Tapas de Marketing:** a 1,2 s la cámara ya se acerca y el cartel queda cortado (pasó con marketing-3011-b y -e, corregidas a mano). `lote.py` ahora toma la tapa de Marketing a los 0,6 s.
 - **Lote viejo del 21/11** (historias y carruseles hasta el 29/11): cierra con palabra clave. La regla de `01` dice que no se toca; se le informó al dueño.
 
 ## CHECKPOINT 28/11 10:40 BA (13:40 UTC) — 28 Y 29/11 COMPLETOS (28 REELS) + 128 PIEZAS

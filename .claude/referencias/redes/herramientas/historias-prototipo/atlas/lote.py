@@ -13,8 +13,11 @@ def tapa(id_):
     def luz(t, destino):
         run(['ffmpeg', '-y', '-v', 'error', '-ss', f'{t:.1f}', '-i', f'out/{id_}.mp4', '-frames:v', '1', '-q:v', '2', destino])
         return ImageStat.Stat(Image.open(destino).convert('L')).mean[0]
+    # Marketing: el tablero se ve entero solo en el plano abierto del arranque; a 1,2 s la cámara ya puede estar
+    # acercándose y la tapa queda con el cartel cortado (28/11: marketing-3011-b y -e). Se toma el cuadro de 0,6 s.
+    if id_.split('-')[0] == 'marketing': luz(0.6, f'out/{id_}.jpg'); return
     primera = luz(1.2, f'out/{id_}.jpg')
-    if id_.split('-')[0] not in ('coberturas', 'marketing'): return
+    if id_.split('-')[0] != 'coberturas': return
     ref = luz(3.0, f'out/{id_}-ref.jpg'); os.remove(f'out/{id_}-ref.jpg')
     if primera >= 0.6 * ref: return
     for t in (1.6, 2.0, 2.4, 2.8, 3.0):
