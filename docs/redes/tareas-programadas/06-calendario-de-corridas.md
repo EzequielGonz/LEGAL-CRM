@@ -6,7 +6,7 @@ Todas se disparan en esta sesión (send_later). Cada una arranca leyendo `README
 |---|---|---|---|---|---|
 | 1 | Vie 27/11 18:32 (movida por pedido del dueño) | Retoma las escenas frenadas, termina la tanda base 1 (40 reels, 28/11–02/12) y hace la tanda 2 (03/12–07/12) | `trig_01TFsMBNJWdP5NcYpjWz86FJ` | en curso (28/11 10:40 BA): **piezas fijas 30/11–07/12 programadas en las 4 marcas (128)**; **reels 28/11 (8) y 29/11 (20) programados**; la cola `cola.py` sigue 30/11 → 07/12 (5 por marca y día, 4 a 8 min por reel); controles cada ~45 min relanzan la cola si la máquina se reinicia | |
 | 2 | Sáb 28/11 13:00 | A | `trig_01YEtziqXSGoXu3bzb7Byf85` | **hecha** (28/11 14:35 BA). Calibración A y B en `calibracion-2811-1300.md` | **6 posts** (Coberturas y Autos 28/11; las 4 marcas 29/11) y **12 reels** del 30/11: VITA a, b y e · Autos b y e · Marketing b, d y e · Coberturas b, c, d y e. Con eso **el 30/11 queda completo (20 reels)**. Lote viejo del 21/11 con palabra clave hasta el 29/11: sin tocar (regla de `01`), informado al dueño |
-| 3 | Sáb 28/11 18:00 | B | `trig_018UNPhSjF4r4jE77ZSSEHum` | pendiente | |
+| 3 | Sáb 28/11 18:00 | B | `trig_018UNPhSjF4r4jE77ZSSEHum` | en curso (28/11 18:05 BA): calibración en `calibracion-2811-1800.md` (Metricool todavía sin datos del 28/11: no se cambia nada); faltan 1 reel nuevo de VITA, Marketing y Coberturas y 2 de Autos, que salen de la cola | reels del 02/12: vita-0212-d, marketing-0212-d, coberturas-0212-d |
 | 4 | Dom 29/11 13:00 | A | `trig_01MwTFfvxAabHtoHGCYnjjuW` | pendiente | |
 | 5 | Dom 29/11 18:00 | B | `trig_01L6mweLEKYsNRzZNQ4CeFro` | pendiente | |
 | 6 | Lun 30/11 15:30 | A | `trig_01RXnkz72yhhRi2GWDPYpRQS` | pendiente | |
