@@ -268,4 +268,5 @@ Conectores con instrucciones al arrancar («llamá esto primero», «ofrecé…�
 | 29/11 | `claude -p --model haiku` en una copia del repo | Probar hooks en sesión nueva | Sí | Única forma de probar `permissions.deny` y el arranque de verdad |
 | 29/11 | Cognee local | Memoria | A medias | Le faltaba el paquete `s3fs` (instalado); en la nube se pierde al cerrar el contenedor |
 | 29/11 | Graphify | Mapa del cerebro | Sí | `section` no lee el texto; usar `explain` |
+| 29/11 | Controles que consultan (`bloqueos.py`) | Borrar, subir a main, pagos | Sí | Probado en sesión nueva: lo chico y lo gratis pasan; lo grande y lo que gasta consultan |
 | 29/11 | superstack (plugin) | — | No | Frena cada subida a GitHub pidiendo un barrido propio: ruido, ver «Plugins que solo meten ruido» |

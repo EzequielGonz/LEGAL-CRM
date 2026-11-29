@@ -4,6 +4,13 @@ description: Diario de sesiones y aprendizajes. Lo más nuevo arriba. Una entrad
 
 # Bitácora
 
+## 29/11 (mañana) — Los controles consultan, no prohíben
+
+- **Pedido del dueño:** borrar lo chico directo y lo grande consultado; subir a main permitido cuando lo pide, con respaldo; lo pago, consultar o proponer, nunca bloqueo total, y buscar lo gratis; herramientas y plugins solo cuando ayudan, sin frenar. Terminar lo que quedó a medias.
+- **Hecho:** `ORDENES.md` reglas 5, 8, 9 y 11; `bloqueos.py` sin ningún «negar»; respaldo automático de main (etiqueta `respaldo/main-…`) antes de cada subida; lo pago consulta solo la acción que gasta; freno de superstack apagado por proyecto; memoria que se recarga sola al abrir (solo lo que cambió); `seccion.sh` en lugar de `graphify section`.
+- **Probado:** 88 de 88 controles y 37 de 37 tapado; en sesión nueva: borrar chico pasa, borrar `docs` consulta, subir a main pasa con respaldo, `prepare_ai_video` pasa y `generate_media` consulta. Producción del PR #84: lista.
+- **Aprendido:** el dueño quiere controles que consulten, no prohibiciones; lo que prohíbe todo también frena lo útil.
+
 ## 29/11 — Cerebro vivo aplicado de punta a punta
 
 - **Pedido:** aplicar `plan-cerebro-vivo.md` entero, sin preguntar entre pasos, con subagentes según la tabla, probar hooks, memoria (5 búsquedas) y los 3 bloqueos, y pasarlo a main con un PR chico.
