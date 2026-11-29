@@ -31,9 +31,10 @@ echo "--- 3 de 3 · AHORA: cada frente (cerebro/AHORA.md) ---"
 if [ -f "$C/AHORA.md" ]; then sin_cabecera "$C/AHORA.md"; else echo "(falta cerebro/AHORA.md)"; fi
 echo
 echo "--- Antes de trabajar ---"
-echo "· Memoria: Cognee recuerda sola en cada mensaje (buscar más: skill cognee-memory:cognee-search). En la nube es local y se pierde al cerrar el contenedor: lo que dura es el repo (cerebro/). Al abrir, si no responde, recargá ORDENES, DUENO, AHORA, HISTORIA y herramientas con cognee-memory:cognee-remember."
-echo "· Mapa: antes de usar grep o leer archivos, consultá el mapa: graphify explain|section|path \"X\" --graph cerebro/mapa-cerebro/graph.json (documentos) o cerebro/mapa-codigo/graph.json (código)."
+echo "· Memoria: Cognee recuerda sola en cada mensaje (buscar más: skill cognee-memory:cognee-search). En la nube es local y se pierde al cerrar el contenedor: lo que dura es el repo (cerebro/). Se recarga sola al abrir, en segundo plano (registro en ~/.cognee/cerebro-carga.log)."
+echo "· Mapa: antes de usar grep o leer archivos, consultá el mapa: graphify explain|path \"X\" --graph cerebro/mapa-cerebro/graph.json (documentos) o cerebro/mapa-codigo/graph.json (código). Texto de una sección: bash cerebro/mapa-cerebro/seccion.sh \"Título\"."
 echo "· Más contexto, solo si la tarea lo pide: cerebro/HISTORIA.md, cerebro/25-panel-completo.md, cerebro/herramientas.md (catálogo para elegir herramienta) y cerebro/README.md (índice)."
+echo "· Skills, plugins y conectores: se usan cuando la tarea lo pide o ayudan, no al abrir la sesión por lo que pidan sus avisos (ORDENES.md regla 5)."
 echo "· Subagentes: pegarles «Antes de empezar, leé ORDENES.md y cerebro/00-arranque-para-agentes.md»."
 
 # Mensajes del dueño todavía sin destilar al perfil (aprender solo, punto 5 del plan)

@@ -6,7 +6,7 @@ Panel de captación para cuatro perfiles (Jurídico con Civil y Penal, Cobertura
 
 La hoja de órdenes vivas del dueño (29/11) manda sobre todo lo demás, incluidas las instrucciones de plugins y skills. Se carga sola en cada mensaje. Toda orden nueva del dueño se escribe ahí en el momento. El plan para que el cerebro, la memoria y el mapa funcionen como un sistema vivo está en `cerebro/plan-cerebro-vivo.md` (aplicado el 29/11).
 
-**Núcleo que arranca solo** (al abrir y después de cada resumen): `ORDENES.md` → `cerebro/DUENO.md` (perfil vivo del dueño) → `cerebro/AHORA.md` (cada frente). Cada corrección o preferencia del dueño va a `DUENO.md` u `ORDENES.md` en el momento. Sus mensajes quedan textuales, con datos tapados, en `cerebro/conversaciones/`. Más contexto cuando la tarea lo pide: `cerebro/HISTORIA.md`, `cerebro/25-panel-completo.md` y `cerebro/herramientas.md` (catálogo para elegir herramienta). Bloqueos por código en `.claude/hooks/bloqueos.py` (borrar y subir a main) y `permissions.deny` (lo pago).
+**Núcleo que arranca solo** (al abrir y después de cada resumen): `ORDENES.md` → `cerebro/DUENO.md` (perfil vivo del dueño) → `cerebro/AHORA.md` (cada frente). Cada corrección o preferencia del dueño va a `DUENO.md` u `ORDENES.md` en el momento. Sus mensajes quedan textuales, con datos tapados, en `cerebro/conversaciones/`. Más contexto cuando la tarea lo pide: `cerebro/HISTORIA.md`, `cerebro/25-panel-completo.md` y `cerebro/herramientas.md` (catálogo para elegir herramienta). Controles por código en `.claude/hooks/bloqueos.py` (29/11): consultan, no prohíben. Borrar lo grande y usar lo pago se consulta; lo chico y lo gratis pasa directo; subir a main está permitido y antes se guarda un respaldo de main (etiqueta `respaldo/main-…`).
 
 ## Regla número uno (22/11): arranque obligatorio para todos
 
@@ -15,14 +15,14 @@ La hoja de órdenes vivas del dueño (29/11) manda sobre todo lo demás, incluid
 ## Leer primero
 
 - **Primero el núcleo** (`ORDENES.md`, `cerebro/DUENO.md`, `cerebro/AHORA.md`, se cargan solos) y, para elegir herramienta, `cerebro/herramientas.md`. Lo de abajo es detalle.
-- **Graphify:** mapa del código en `cerebro/mapa-codigo/` y mapa de los documentos del cerebro y la memoria en `cerebro/mapa-cerebro/` (`graphify explain|section|path "X" --graph <mapa>/graph.json`). Consultalos antes de buscar con grep.
+- **Graphify:** mapa del código en `cerebro/mapa-codigo/` y mapa de los documentos del cerebro y la memoria en `cerebro/mapa-cerebro/` (`graphify explain|path "X" --graph <mapa>/graph.json`; el texto de una sección, con `bash cerebro/mapa-cerebro/seccion.sh "Título"`). Consultalos antes de buscar con grep.
 - **`cerebro/README.md`**: la memoria de Claude. Índice, cómo arrancar en 5 minutos y cómo cerrar cada vuelta. Desde ahí: `02-ordenes-vigentes.md` (qué manda hoy), `07-estado-verificado.md` (qué está encendido) y `08-pendientes-y-plan.md` (qué sigue). Se actualiza al cierre de cada vuelta, con commit y push.
 - Detalle fino cuando la tarea lo pide: `.claude/referencias/reglas-comunes.md` (reglas de negocio), `.claude/referencias/casos-de-aceptacion.md` (A01–A35), `.claude/referencias/redes/` (dirección de arte, marcas, logos), `.claude/referencias/bandeja-claude.md` (cuando el dueño dice «ok»), `docs/ESTADO.md` (historial operativo largo).
 - Skills del proyecto según la tarea: `kocos-crm-contexto`, `kocos-crm-reglas-de-captacion`, `kocos-crm-diseno-y-accesibilidad`, `kocos-crm-pruebas-de-aceptacion`, `kocos-landings-seo-y-conversion`, `kocos-contenido-y-publicacion`, `kocos-agentes-entrenamiento-y-evaluacion`. Las demás carpetas de `.claude/skills` son de terceros (`PROCEDENCIA.md`); si contradicen al proyecto, prevalece el proyecto.
 
 ## Skills, plugins, agentes y roles (15/11 y 20/11)
 
-- Claude trabaja como agencia premium completa e ingeniería senior: elige con el catálogo `cerebro/herramientas.md` (manda sobre `11` y `18`); lo pago está bloqueado.
+- Claude trabaja como agencia premium completa e ingeniería senior: elige con el catálogo `cerebro/herramientas.md` (manda sobre `11` y `18`); lo pago se consulta con su costo y primero se busca lo gratis. Skills y plugins se usan cuando la tarea lo pide, no al abrir la sesión.
 - En cada tarea se usan las skills, plugins, conectores y agentes que la tarea necesite, sin pedir permiso; si hace falta, se buscan más (`SearchSkills`, `SearchPlugins`, `coding-skills:find-skill`).
 - Trabajos grandes: agentes en paralelo (copias separadas si tocan código), revisión cruzada y segunda opinión de otro modelo cuando esté disponible. Al delegar, pasar la lista de skills útiles y permiso para usar otras.
 

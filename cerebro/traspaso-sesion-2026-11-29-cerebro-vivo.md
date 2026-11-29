@@ -16,3 +16,7 @@ Todo el plan aplicado y probado en la rama; pasa a main con el PR del 29/11.
 - Sesión nueva de verdad (`claude -p` en una copia fuera de /tmp): arranque completo en dos tandas (7.597 y 7.300 caracteres), borrar frenado, subir a main frenado, 99 herramientas pagas fuera de la sesión, mensaje guardado con el teléfono tapado.
 - Memoria: 5 de 5. Mapa del cerebro regenerado.
 - Por orden del dueño (29/11): sin suscripción a avisos del PR; lo programado en Metricool hasta el 07/12 sale.
+
+## Ajuste del dueño (29/11, mañana)
+
+Los controles consultan, no prohíben (ORDENES 5, 8, 9 y 11). Subir a main permitido con respaldo automático. Memoria con recarga sola al abrir. Todo probado en sesión nueva. Ver bitácora.

@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""Bloqueos por código (ORDENES.md reglas 9 y 11). Corre antes de cada herramienta (PreToolUse).
+"""Controles por código antes de cada herramienta (PreToolUse). Órdenes del dueño del 29/11 (ORDENES.md 8, 9 y 11):
+los controles CONSULTAN, no prohíben.
 
-- Borrar archivos versionados (rm, git rm, find -delete, mover fuera del repo y parecidos): NEGADO.
-  Se archiva con `git mv <archivo> archivo/` y motivo.
-- Borrar ramas remotas, archivos por GitHub o datos de la base (drop table, truncate, delete from): NEGADO.
-- Subir a main (git push a main, integrar un PR, integración automática): PIDE CONFIRMACIÓN al dueño.
-- Lo que puede perder trabajo sin borrar un archivo versionado (git clean, reset --hard, restore,
-  stash drop, branch -D, push --force, borrar desde python o node): PIDE CONFIRMACIÓN.
-Lo pago se bloquea aparte, en `permissions.deny` de `.claude/settings.json`.
-Si no hay nada que objetar, no imprime nada. Ante cualquier falla interna, deja pasar (no frena el trabajo).
-Revisado el 29/11/2026 con la auditoría de seguridad (hallazgos 1 a 11).
+- Borrar: lo chico de código pasa directo. Lo grande o específico (carpetas, documentos del cerebro, docs,
+  migraciones, configuración, archivos de más de 300 líneas, más de 3 archivos a la vez, datos de la base,
+  ramas remotas) PIDE CONFIRMACIÓN.
+- Subir a main: permitido. Antes, el control guarda un respaldo de main en una etiqueta `respaldo/main-AAAAMMDD-HHMMSS`
+  del mismo remoto. Si el respaldo falla, pide confirmación.
+- Herramientas pagas o con créditos: PIDE CONFIRMACIÓN solo en la parte que gasta (generar, comprar, publicar, lanzar);
+  la parte gratis (listar, consultar, preparar, ver saldo) pasa directo. Nada queda bloqueado del todo.
+- Perder trabajo sin borrar un archivo versionado (git clean, reset --hard, restore, checkout -- .,
+  push --force a otra rama): PIDE CONFIRMACIÓN.
+Si no hay nada que objetar, no imprime nada. Ante cualquier falla interna, deja pasar.
+Variable BLOQUEOS_SIN_RESPALDO=1: no hace el respaldo de verdad (solo para las pruebas).
 """
 import json
 import os
@@ -17,30 +20,34 @@ import re
 import shlex
 import subprocess
 import sys
+from datetime import datetime, timedelta, timezone
 
-REGLA_BORRAR = (
-    "ORDENES.md regla 9: nada se borra. Archivá con `git mv <archivo> archivo/` (o pasalo a borrador) "
-    "y anotá el motivo. Si de verdad hay que borrar, lo decide el dueño."
+BA = timezone(timedelta(hours=-3))
+RAIZ_PROYECTO = os.environ.get("CLAUDE_PROJECT_DIR", "")
+
+MOTIVO_BORRAR = (
+    "Borrar algo grande o específico se consulta (ORDENES.md regla 9). Si no hace falta borrar, "
+    "archivá con `git mv <archivo> archivo/` y anotá el motivo."
 )
-REGLA_MAIN = "ORDENES.md regla 11: subir a main pide la confirmación del dueño."
-REGLA_BASE = (
-    "ORDENES.md regla 9: nada se borra en la base (drop table, drop column, truncate, delete from). "
-    "Se archiva con una marca (por ejemplo `archivado_en`) y motivo."
-)
-REGLA_PERDER = "Este comando puede perder trabajo (ORDENES.md regla 9). Confirmalo antes."
+MOTIVO_BASE = "Borrar datos o tablas de la base se consulta (ORDENES.md regla 9). Lo usual es archivar con una marca y motivo."
+MOTIVO_PERDER = "Este comando puede perder trabajo sin guardar (ORDENES.md regla 9): confirmalo."
+MOTIVO_PAGO = "Esta herramienta gasta créditos o plata (ORDENES.md regla 8): confirmá el costo antes, o buscá la opción gratis."
 
 ENVOLTORIOS = {"sudo", "command", "time", "nohup", "nice", "exec", "builtin", "env", "stdbuf", "timeout", "xargs"}
 INTERPRETES = {"bash", "sh", "zsh", "dash", "ksh"}
 BORRADORES = {"rm", "unlink", "shred", "rmdir"}
+# Lo que cuenta como «grande o específico» al borrar
+IMPORTANTES = re.compile(
+    r"(^|/)(cerebro|docs|supabase/migrations|\.claude|\.github|archivo)(/|$)|"
+    r"(^|/)(ORDENES|CLAUDE|README|AGENTS)\.md$|(^|/)(package(-lock)?\.json|vercel\.json|next\.config\.\w+|tsconfig\.json|\.env[\w.-]*)$"
+)
+LINEAS_GRANDE = 300
+ARCHIVOS_GRANDE = 3
 
 
 class Decision(Exception):
     def __init__(self, decision, motivo):
         self.decision, self.motivo = decision, motivo
-
-
-def negar(motivo):
-    raise Decision("deny", motivo)
 
 
 def preguntar(motivo):
@@ -72,9 +79,8 @@ def absoluta(ruta, cwd):
 
 
 def versionados(rutas, cwd):
-    """True si alguna ruta (archivo, carpeta o patrón) incluye algo que git sigue. Una consulta por repo.
-    Lo que está en /tmp (copias de trabajo, scratchpad) no cuenta."""
-    por_repo = {}
+    """Lista (repo, ruta relativa) de lo versionado que tocan las rutas. Lo de /tmp no cuenta."""
+    hallados, por_repo = [], {}
     for r in rutas:
         a = absoluta(r, cwd)
         if a.startswith(("/tmp/", "/var/tmp/", "/dev/")):
@@ -84,25 +90,69 @@ def versionados(rutas, cwd):
         if not repo:
             continue
         if a == repo or es_git:
-            return True
+            hallados.append((repo, ".git" if es_git else "."))
+            continue
         por_repo.setdefault(repo, []).append(os.path.relpath(a, repo))
     for repo, rel in por_repo.items():
         codigo, salida = git(["ls-files", "-z", "--", *rel], repo, tiempo=6)
-        if codigo == 0 and salida.strip("\0"):
+        if codigo == 0:
+            hallados += [(repo, x) for x in salida.split("\0") if x]
+    return hallados
+
+
+def es_grande(hallados):
+    if not hallados:
+        return False
+    if len(hallados) > ARCHIVOS_GRANDE:
+        return True
+    for repo, rel in hallados:
+        if rel in (".", ".git") or IMPORTANTES.search(rel):
             return True
+        try:
+            with open(os.path.join(repo, rel), "rb") as f:
+                if sum(1 for _ in f) > LINEAS_GRANDE:
+                    return True
+        except OSError:
+            pass
     return False
+
+
+def revisar_borrado(rutas, cwd):
+    if es_grande(versionados(rutas, cwd)):
+        preguntar(MOTIVO_BORRAR)
+
 
 def rama_actual(cwd):
     _, salida = git(["rev-parse", "--abbrev-ref", "HEAD"], cwd)
     return salida.strip()
 
 
+def respaldo_main(cwd, remoto="origin"):
+    """Antes de subir a main tiene que existir un respaldo del main actual (orden del dueño, 29/11):
+    una rama o etiqueta `respaldo/main-…` que apunte a la misma versión. Si no está, intenta crear la etiqueta;
+    si el remoto no deja (en la nube solo se puede subir a la rama de trabajo), pide crearla por GitHub."""
+    if os.environ.get("BLOQUEOS_SIN_RESPALDO") == "1":
+        return
+    repo = raiz_repo(cwd) or cwd
+    c1, salida = git(["ls-remote", remoto, "refs/heads/main"], repo, tiempo=20)
+    actual = salida.split()[0] if c1 == 0 and salida.strip() else ""
+    if not actual:
+        preguntar("No pude leer el main actual para respaldarlo (ORDENES.md regla 11): confirmá si seguís igual.")
+    _, respaldos = git(["ls-remote", remoto, "refs/heads/respaldo/*", "refs/tags/respaldo/*"], repo, tiempo=20)
+    if any(l.split()[0] == actual for l in respaldos.splitlines() if l.strip()):
+        return
+    etiqueta = "respaldo/main-" + datetime.now(BA).strftime("%Y%m%d-%H%M%S")
+    c2, _ = git(["push", "-q", remoto, f"{actual}:refs/tags/{etiqueta}"], repo, tiempo=20)
+    if c2 != 0:
+        preguntar("Falta el respaldo de main (ORDENES.md regla 11). Crealo primero por GitHub: rama "
+                  f"`{etiqueta}` desde main (mcp__github__create_branch), y volvé a intentar.")
+
+
 # ---------------------------------------------------------------- partir el comando
 
 def sin_heredocs(comando):
-    """Saca el cuerpo de los heredoc (texto que se escribe, no que se ejecuta)."""
-    salida, lineas, cierre = [], comando.split("\n"), None
-    for linea in lineas:
+    salida, cierre = [], None
+    for linea in comando.split("\n"):
         if cierre is not None:
             if linea.strip() == cierre:
                 cierre = None
@@ -140,7 +190,6 @@ def es_redireccion(p):
 
 
 def sin_redirecciones(tramo):
-    """Saca «> archivo», «2>&1», «2>/dev/null»: no son argumentos del comando."""
     limpio, i = [], 0
     while i < len(tramo):
         p = tramo[i]
@@ -153,6 +202,7 @@ def sin_redirecciones(tramo):
         limpio.append(p)
         i += 1
     return limpio
+
 
 def sin_envoltorios(tramo):
     t = list(tramo)
@@ -172,36 +222,18 @@ def sin_envoltorios(tramo):
 
 # ---------------------------------------------------------------- reglas
 
-SQL_COLUMNA = re.compile(r"(?is)\balter\s+table\b[^;]*?\bdrop\s+column\b")
-
-
 def sql_limpio(sql):
     sql = re.sub(r"--[^\n]*", " ", sql)
     sql = re.sub(r"/\*.*?\*/", " ", sql, flags=re.S)
-    sql = re.sub(r"\$([A-Za-z_]*)\$.*?\$\1\$", " ", sql, flags=re.S)  # cuerpos de funciones
-    sql = re.sub(r"'(?:[^']|'')*'", "''", sql)  # textos entre comillas
-    return sql
+    sql = re.sub(r"\$([A-Za-z_]*)\$.*?\$\1\$", " ", sql, flags=re.S)
+    return re.sub(r"'(?:[^']|'')*'", "''", sql)
 
 
 def revisar_sql(sql):
     s = sql_limpio(sql)
     if re.search(r"(?is)\b(drop\s+(table|schema|database|materialized\s+view|view)\b|truncate\b|delete\s+from\b)", s) \
-            or SQL_COLUMNA.search(s):
-        negar(REGLA_BASE)
-
-
-def destinos_push(resto, rama):
-    planos = [a for a in resto if not a.startswith("-")]
-    refs = planos[1:]
-    if any(a in ("--delete", "-d") for a in resto) or any(r.startswith(":") for r in refs):
-        negar("ORDENES.md regla 9: no se borran ramas remotas. " + REGLA_BORRAR)
-    destinos = []
-    for r in refs:
-        d = r.split(":")[-1].lstrip("+").replace("refs/heads/", "")
-        destinos.append(rama if d in ("HEAD", "@") else d)
-    if not refs or "--all" in resto or "--mirror" in resto:
-        destinos.append(rama)
-    return destinos
+            or re.search(r"(?is)\balter\s+table\b[^;]*?\bdrop\s+column\b", s):
+        preguntar(MOTIVO_BASE)
 
 
 def revisar_git(args, estado):
@@ -219,36 +251,38 @@ def revisar_git(args, estado):
         return
     orden, resto = args[i], args[i + 1:]
     rama = estado.get("rama") or rama_actual(cwd)
+    planos = [a for a in resto if not a.startswith("-")]
     if orden in ("checkout", "switch"):
-        planos = [a for a in resto if not a.startswith("-")]
         if "--" in resto or (orden == "checkout" and "." in planos):
-            preguntar(REGLA_PERDER + " (descarta cambios sin guardar)")
+            preguntar(MOTIVO_PERDER + " (descarta cambios sin guardar)")
         if planos:
             estado["rama"] = planos[0]
         return
     if orden == "rm":
-        if "--cached" in resto:
-            preguntar("Sacar del repo sin borrar del disco (`git rm --cached`): confirmalo. " + REGLA_BORRAR)
-        negar(REGLA_BORRAR)
+        revisar_borrado(planos, cwd)
     if orden == "clean" and not any(a in ("-n", "--dry-run") for a in resto):
-        preguntar(REGLA_PERDER + " (`git clean` borra archivos sin versionar)")
+        preguntar(MOTIVO_PERDER + " (`git clean` borra archivos sin versionar)")
     if orden == "reset" and "--hard" in resto:
-        preguntar(REGLA_PERDER + " (`git reset --hard`)")
-    if orden == "restore" and "--staged" not in resto:
-        preguntar(REGLA_PERDER + " (`git restore` descarta cambios)")
-    if orden == "stash" and resto[:1] and resto[0] in ("drop", "clear"):
-        preguntar(REGLA_PERDER + " (`git stash drop/clear`)")
-    if orden == "branch" and any(a in ("-D", "-d", "--delete") or a.startswith("-D") for a in resto):
-        preguntar("Borrar una rama local: confirmalo. " + REGLA_BORRAR)
-    if orden == "worktree" and resto[:1] == ["remove"] and "--force" in resto:
-        preguntar(REGLA_PERDER + " (`git worktree remove --force`)")
+        preguntar(MOTIVO_PERDER + " (`git reset --hard`)")
+    if orden == "restore" and "--staged" not in resto and planos:
+        preguntar(MOTIVO_PERDER + " (`git restore` descarta cambios)")
     if orden == "push":
         if "--dry-run" in resto or "-n" in resto:
             return
-        destinos = destinos_push(resto, rama)
+        refs = planos[1:]
+        remoto = planos[0] if planos else "origin"
+        if any(a in ("--delete", "-d") for a in resto) or any(r.startswith(":") for r in refs):
+            preguntar("Borrar una rama remota se consulta (ORDENES.md regla 9).")
+        destinos = [rama if d in ("HEAD", "@") else d for d in
+                    (r.split(":")[-1].lstrip("+").replace("refs/heads/", "") for r in refs)]
+        if not refs or "--all" in resto or "--mirror" in resto:
+            destinos.append(rama)
+        forzado = any(a in ("--force", "-f") or (a.startswith("+") and ":" in a) for a in resto) and "--force-with-lease" not in resto
         if "main" in destinos or "master" in destinos:
-            preguntar(REGLA_MAIN)
-        if any(a in ("--force", "-f") or (a.startswith("+") and ":" in a) for a in resto) and "--force-with-lease" not in resto:
+            if forzado:
+                preguntar("Forzar la subida a main reescribe su historia: confirmalo.")
+            respaldo_main(cwd, remoto)
+        elif forzado:
             preguntar("`git push --force` reescribe la historia de la rama remota: confirmalo.")
 
 
@@ -277,8 +311,7 @@ def revisar_find(args, cwd):
         hallados = [x for x in r.stdout.splitlines() if x][:3000]
     except Exception:
         hallados = raices or ["."]
-    if hallados and versionados(hallados, cwd):
-        negar(REGLA_BORRAR)
+    revisar_borrado(hallados, cwd)
 
 
 def revisar_bash(comando, cwd, nivel=0):
@@ -291,10 +324,7 @@ def revisar_bash(comando, cwd, nivel=0):
             continue
         orden, args = os.path.basename(t[0]), t[1:]
         if orden in ("cd", "pushd") and args:
-            if "$(" in args[0] or "`" in args[0]:
-                destino = raiz_repo(estado["cwd"]) or estado["cwd"]
-            else:
-                destino = absoluta(args[0], estado["cwd"])
+            destino = (raiz_repo(estado["cwd"]) or estado["cwd"]) if ("$(" in args[0] or "`" in args[0]) else absoluta(args[0], estado["cwd"])
             if os.path.isdir(destino):
                 estado["cwd"] = destino
             continue
@@ -312,41 +342,70 @@ def revisar_bash(comando, cwd, nivel=0):
             continue
         if orden == "gh":
             texto = " ".join(args)
-            if args[:2] == ["pr", "merge"] or re.search(r"/pulls/\d+/merge|/merges\b|auto-?merge", texto):
-                preguntar(REGLA_MAIN)
-            if args[:1] == ["api"] and re.search(r"-X\s*DELETE|--method\s*DELETE", texto):
-                negar(REGLA_BORRAR)
-            if args[:2] in (["repo", "delete"], ["release", "delete"]):
-                negar(REGLA_BORRAR)
+            if args[:2] == ["pr", "merge"] or re.search(r"/pulls/\d+/merge|/merges\b", texto):
+                respaldo_main(estado["cwd"])
+            if (args[:1] == ["api"] and re.search(r"-X\s*DELETE|--method\s*DELETE", texto)) or args[:2] in (["repo", "delete"], ["release", "delete"]):
+                preguntar("Borrar en GitHub se consulta (ORDENES.md regla 9).")
             continue
         if orden in BORRADORES:
-            objetivos = [a for a in args if not a.startswith("-")]
-            if objetivos and versionados(objetivos, estado["cwd"]):
-                negar(REGLA_BORRAR)
+            revisar_borrado([a for a in args if not a.startswith("-")], estado["cwd"])
             continue
         if orden == "mv":
             planos = [a for a in args if not a.startswith("-")]
             if len(planos) >= 2:
                 destino = absoluta(planos[-1], estado["cwd"])
                 repo = raiz_repo(estado["cwd"])
-                fuera = destino == "/dev/null" or (repo and not destino.startswith(repo + os.sep) and destino != repo)
-                if fuera and versionados(planos[:-1], estado["cwd"]):
-                    negar("Mover archivos versionados fuera del repo es como borrarlos. " + REGLA_BORRAR)
+                if destino == "/dev/null" or (repo and not destino.startswith(repo + os.sep) and destino != repo):
+                    revisar_borrado(planos[:-1], estado["cwd"])
             continue
         if orden == "find":
             revisar_find(args, estado["cwd"])
             continue
         if orden in ("python", "python3", "node", "deno", "bun", "perl", "ruby") and any(a in ("-c", "-e", "--eval") for a in args):
             codigo = " ".join(args)
-            if re.search(r"\b(os\.remove|os\.unlink|shutil\.rmtree|os\.rmdir|unlinkSync|rmSync|rmdirSync|fs\.rm\b|fs\.unlink|Path\([^)]*\)\.unlink|unlink\()", codigo):
-                preguntar("Borrar archivos desde " + orden + ": confirmalo. " + REGLA_BORRAR)
+            if re.search(r"\b(os\.remove|os\.unlink|shutil\.rmtree|os\.rmdir|unlinkSync|rmSync|rmdirSync|fs\.rm\b|fs\.unlink|\.unlink\()", codigo) \
+                    and re.search(r"cerebro|docs|migrations|\.claude|ORDENES|CLAUDE\.md|rmtree|recursive", codigo):
+                preguntar(MOTIVO_BORRAR)
             continue
         if orden == "psql":
-            sql = " ".join(args[k + 1] for k, a in enumerate(args) if a in ("-c", "--command") and k + 1 < len(args))
-            revisar_sql(sql)
+            revisar_sql(" ".join(args[k + 1] for k, a in enumerate(args) if a in ("-c", "--command") and k + 1 < len(args)))
             continue
         if orden == "supabase" and args[:2] == ["db", "reset"]:
-            negar(REGLA_BASE)
+            preguntar(MOTIVO_BASE)
+
+
+# ---------------------------------------------------------------- herramientas pagas: consultar solo lo que gasta
+
+# Servidores donde casi todo gasta: se consulta todo menos lo gratis (saldo, perfil, ayuda).
+TODO_PAGO = re.compile(r"vidiq|manifold|context(-dev)?__|parallel_search|ubersuggest|supermetrics|mobbin|finestructure|codewords|railway|apiai|"
+                       r"admakeai|arcads|hyperfx|blueprint-studio|adspirer|ayrshare|intuit-quickbooks|shopify", re.I)
+GRATIS_SIEMPRE = re.compile(r"(balance|credits?_?(balance|usage|link)|get_?(profile|account|user|me|auth|usage|limits)|user_limits|auth_status|"
+                            r"whoami|who_am_i|_help$|help$|feedback|list_?(models|projects|connectors|workspaces)|get_?task|query_tasks|"
+                            r"console_|analytics_|business_|monitoring_get|guide|docs|consult_docs|search_docs|status)", re.I)
+# Servidores con parte gratis: se consulta solo la acción que gasta.
+CON_PARTE_PAGA = re.compile(r"kling|creative-claw|abracadabrax|logo-maker|anime-story|ugc-video|video-image-maker|ai-video-editor|8b|hyperframes|"
+                            r"animatedwebs|codesign|vercel|supabase|figma|adobe|windsor|lucid|adcopilot|elevenlabs|aws|kling-ai", re.I)
+ACCION_PAGA = re.compile(r"(generate|generation|render|upscale|text_to_|image_to_|motion_control|omni_ref|create_video|compose$|clone_voice|"
+                         r"design_voice|lip_sync|swap_|isolate_audio|separate_music|increase_frame|scale_video|image_to_3d|remove_background|"
+                         r"buy_|purchase|license|boost|run_flow|weave_run|execute_action|create_project|create_branch|create_sandbox|"
+                         r"create_storage|create_drain|transfer_domain|outbound_call|batch_call|media_forge|video_editor_(instruct|create_video|export)|"
+                         r"generative|fill_area|asset_generate|set_campaign_status|update_ad_status|update_campaign|request_license|run_script|"
+                         r"refine_component|generate_site)", re.I)
+
+
+def revisar_pago(herramienta):
+    nombre = herramienta.lower()
+    if not nombre.startswith("mcp__"):
+        return
+    corto = nombre.split("__")[-1]
+    if TODO_PAGO.search(nombre) and not GRATIS_SIEMPRE.search(corto):
+        preguntar(MOTIVO_PAGO)
+    if re.match(r"(estimate|prepare|list|get|search|check|describe|read|view|show|find|explain|inspect)", corto.split("_", 1)[-1] if corto.startswith(("vidiq_", "creative_", "agents_")) else corto):
+        return  # consultar, estimar, preparar o listar no gasta
+    if CON_PARTE_PAGA.search(nombre) and ACCION_PAGA.search(corto):
+        if "elevenlabs" in nombre and not re.search(r"outbound_call|batch_call", corto):
+            return  # ElevenLabs Starter ya pago: solo se consultan las llamadas a gente real
+        preguntar(MOTIVO_PAGO)
 
 
 def main():
@@ -359,31 +418,34 @@ def main():
     herramienta = str(entrada.get("tool_name", ""))
     datos = entrada.get("tool_input")
     datos = datos if isinstance(datos, dict) else {}
-    cwd = entrada.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
+    cwd = entrada.get("cwd") or RAIZ_PROYECTO or os.getcwd()
     nombre = herramienta.lower()
     corto = nombre.split("__")[-1]
     try:
         if herramienta == "Bash":
             revisar_bash(str(datos.get("command", "")), cwd)
-        elif "desktop-commander" in nombre and corto in ("start_process", "interact_with_process"):
+            return
+        if "desktop-commander" in nombre and corto in ("start_process", "interact_with_process"):
             revisar_bash(str(datos.get("command") or datos.get("input") or ""), cwd)
-        elif "github" in nombre or "gitkraken" in nombre:
+            return
+        if "github" in nombre or "gitkraken" in nombre:
             if corto in ("delete_file", "delete_branch"):
-                negar(REGLA_BORRAR)
-            if corto in ("merge_pull_request", "enable_pr_auto_merge"):
-                preguntar(REGLA_MAIN)
-            rama = str(datos.get("branch") or datos.get("ref") or "")
+                preguntar("Borrar en GitHub se consulta (ORDENES.md regla 9).")
+            rama = str(datos.get("branch") or datos.get("ref") or "").replace("refs/heads/", "")
             if corto == "git_push" and not rama:
                 rama = rama_actual(str(datos.get("directory") or cwd))
-            if corto in ("push_files", "create_or_update_file", "git_push") and rama.replace("refs/heads/", "") in ("main", "master"):
-                preguntar(REGLA_MAIN)
-        elif "supabase" in nombre:
+            if corto in ("merge_pull_request", "enable_pr_auto_merge") or \
+                    (corto in ("push_files", "create_or_update_file", "git_push") and rama in ("main", "master")):
+                respaldo_main(str(datos.get("directory") or cwd))
+            return
+        if "supabase" in nombre:
             if corto in ("execute_sql", "apply_migration"):
                 revisar_sql(str(datos.get("query", "")))
             elif corto in ("reset_branch", "delete_branch", "pause_project"):
-                negar(REGLA_BASE)
+                preguntar(MOTIVO_BASE)
             elif corto == "merge_branch":
-                preguntar("Integrar una rama de la base en producción: confirmalo (ORDENES.md regla 11).")
+                preguntar("Integrar una rama de la base en producción se consulta (ORDENES.md regla 11).")
+        revisar_pago(herramienta)
     except Decision as d:
         print(json.dumps({"hookSpecificOutput": {
             "hookEventName": "PreToolUse",
