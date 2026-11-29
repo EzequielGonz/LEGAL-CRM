@@ -179,3 +179,26 @@ Scripts en la carpeta de flujos de la sesión y copia en `docs/oficina/auditoria
 **Cómo reanudar (aviso programado `trig_01KjNdYAAh89rpNW6aPX3tnL`, 00:30 de Argentina = 03:30 UTC del 28/11):** cerrar navegadores colgados, comprobar la sesión (`node prueba.js` en `aud-web`), y relanzar con `scriptPath` + `resumeFromRunId` **de a un flujo por vez**: primero código, después web de solo lectura, al final acciones. Antes de dar por buenas las pruebas de acciones, verificar en la base qué quedó creado con el nombre «PRUEBA AUDITORÍA 27/11» por las rutas que se cortaron a medias.
 
 **Sesión del panel:** vigente a las 19:02 (comprobada). **Repo:** rama subida hasta `e42c9e1`; main sigue en `920569d`.
+
+## Checkpoint 29/11 · 01:30 (frenado por pedido del dueño; se retoma el jueves 3/12)
+
+**Órdenes del dueño de esta vuelta:**
+- «y completalo entero... no lances todas las tareas y agente a ejecutarse todo junto, cerra algo primero, despues lo que falta y asi» → de a **un agente por vez**.
+- «no es completamente de un rediseño total, pero si detalles en el diseño actual» → el informe lleva un apartado propio de detalles de diseño (retoque liviano, sin pastel, sin tocar animaciones).
+- «hace una repasada tambien con este naksha sobre la auditoria, para tener una segunda opinion» → pendiente; el plugin está archivado en `/root/.claude/plugins/archivo-2026-11-27/naksha`.
+- «pongas un checkpoint y retomemos recien el jueves, por que no hay mas uso».
+
+**Estado de la auditoría:**
+
+| Parte | Estado |
+|---|---|
+| Código por capas (`wf_536bd726-0f1`) | **Terminado.** 102 hallazgos: 93 confirmados (10 graves, 39 medios, 44 menores), 9 dudosos. Guardado en el scratchpad `aud-web/codigo-capas-resultados.json`. |
+| Navegador solo lectura (`wf_8e9edcef-4cc`) | 11 de 12 zonas recorridas, 248 hallazgos en bruto, **sin revisor**. Hallazgos por zona en `aud-web/<zona>/hallazgos.json`. Falta la zona seguridad-separacion. Este guion ya no se usa (lanzaba las 12 juntas). |
+| Cierre en serie (`wf_6c34ae31-540`, guion `auditoria-web-cierre-en-serie.js`) | Lanzado 01:20 y frenado 01:35. Corre un agente por vez: revisor por zona y la zona que falta. Retomar con `resumeFromRunId` y los mismos `args` (`hechas` = las 11 zonas recorridas, lista en `aud-web/hechas.json`). |
+| Pruebas con clics (`wf_7a9b68b6-95d`) | 1 de 5 rutas hecha; Oficina y Laboratorio a medias. Reescribir en serie antes de relanzar y verificar en la base qué quedó como «PRUEBA AUDITORÍA 27/11». |
+
+**Graves confirmados del código (para el informe):** primer mensaje de formularios web que puede repetirse; bot de Wasender que se apaga tras recontacto o «ahora no»; entrantes de Wasender fallidos en una tabla que nadie lee; respuesta manual en chat de formulario que dice «enviado» y no manda; respuesta vacía de Gemini sin aviso; una candidata rota frena todo el seguimiento; latido anotado «bien» con etapas fallidas; gasto de Gemini que puede dejar de contarse; Jarvis llama a Gemini al cargar cada pantalla (causa de los 12 a 16 s).
+
+**Orden al retomar:** 1) cierre en serie; 2) pruebas con clics de a una ruta; 3) segunda opinión con naksha; 4) informe `docs/oficina/2026-11-27-auditoria-web.md`; 5) plan aprobado. Aviso programado `trig_01QWk2LVmpy7BJaHSXFrvJEK`: jueves 3/12, 09:00 de Argentina.
+
+**Modelo y esfuerzo:** sesión y agentes con el mismo modelo (el más caro) a esfuerzo medio. El dueño no pidió cambiarlo; se le ofreció pasar los revisores a uno más barato.
