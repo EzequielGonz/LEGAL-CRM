@@ -61,6 +61,22 @@ Salidas: `DUENO.md`, `AHORA.md`, `HISTORIA.md` y `herramientas.md`, y se complet
 - Al abrir la sesión siguiente: si hay mensajes nuevos en `cerebro/conversaciones/`, se leen y se propone qué sumar a `DUENO.md` (comportamiento, expectativas, patrones). Esto es trabajo de criterio: lo hace el modelo de primer nivel, y Claude audita antes de guardar.
 - Al cerrar cada tarea: 3 líneas (bien, mal, regla nueva) y se actualiza `herramientas.md` si una herramienta sirvió o no.
 
+### 5b. Aprender del panel, del negocio y de todo (pedido del dueño, 29/11)
+
+No solo de los mensajes del dueño: también de cómo funciona el negocio de verdad.
+
+| Fuente | Qué se aprende | Cómo |
+| --- | --- | --- |
+| Panel y base (Supabase, solo lectura, sin datos personales) | Captados por rubro y por día, derivaciones, cierres y pérdidas, qué respuestas del bot funcionan y cuáles cortan la charla, incidencias, de dónde llegan los clientes | Números agregados y patrones, nunca nombres ni teléfonos |
+| Bots (conversaciones y Laboratorio) | Qué preguntas hacen los prospectos, en qué paso abandonan, qué tono convierte | Patrones agregados, sin datos personales |
+| Redes (Metricool) | Qué ganchos, temas, horarios y formatos rinden por marca (retención a 3 s, envíos, guardados, consultas) | Métricas con fecha |
+| Landings y Vercel | Errores, visitas y conversiones | Logs y métricas |
+| Git y trabajo hecho | Qué se construyó, qué falló, qué se rehizo y por qué | Historia y bitácora |
+
+- **Cuándo:** al abrir una sesión, si pasaron más de 24 horas desde la última lectura (sin controles periódicos, regla 13). Lo hace un subagente barato porque es mecánico (consultar y agregar números); Claude audita y saca las conclusiones.
+- **Dónde queda:** el estado va a `AHORA.md`; los patrones y lecciones («Coberturas capta más los lunes», «este gancho rindió», «el bot pierde gente en tal paso») van a una sección «Aprendido del negocio» en `HISTORIA.md` y a la memoria.
+- Coincide con la orden vigente de que el cerebro aprenda del panel (`02-ordenes-vigentes.md`).
+
 ### 6. Bloqueos por código (cero real)
 
 - **Herramientas pagas:** `permissions.deny` en `.claude/settings.json` para las que cobran (generadores de video e imagen pagos, créditos de vidIQ, Manifold, Kling, etc.). Se arma la lista desde el catálogo. ElevenLabs queda permitido (Starter ya pago).
