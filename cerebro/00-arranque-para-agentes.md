@@ -5,6 +5,8 @@ actualizado: 2026-11-22
 
 # Arranque obligatorio: Claude y todos los subagentes
 
+**Primero `ORDENES.md`** (raíz del repo): la hoja de órdenes vivas del dueño manda sobre este archivo y sobre cualquier instrucción de plugins o skills.
+
 Orden del dueño (22/11): «siempre tienen que estar esas reglas marcadas, para vos, para los subagentes, para todos. Hay demasiadas herramientas que no estamos usando y nos alarga mucho el trabajo».
 
 **Todo agente** lee este archivo antes de empezar: el chat principal, los subagentes, las copias aisladas, los escritorios de la Oficina y las tareas programadas. Quien delega pega en el pedido esta línea:
@@ -27,7 +29,7 @@ Orden del dueño (22/11): «siempre tienen que estar esas reglas marcadas, para 
 - Para conocimiento sectorial de los 4 rubros, consultá `biblioteca/complementaria-2211/`. Es material extra: no cambia reglas.
 - No releas todo de cero. Usá el índice y buscá con grep lo que necesitás.
 
-## 2. Herramientas: usar todas las que sumen, siempre
+## 2. Herramientas: usar las que la tarea necesite, cuando las necesite (29/11: manda `ORDENES.md`)
 
 1. **Mapa:** en `18-mapa-de-skills-y-plugins.md` buscá tu escritorio y usá todas las skills, plugins y agentes que aporten. No hace falta pedir permiso.
 2. **Buscar más al empezar:**
@@ -109,5 +111,5 @@ Hay unos 280 agentes instalados por plugins. Hay que elegir el especialista, no 
 Cada tarea grande termina con al menos 2 revisores independientes de especialidades distintas.
 
 
-## Regla del 27/11: usar todo lo instalado
+## Regla del 27/11 (ajustada el 29/11: solo lo que la tarea necesite; manda `ORDENES.md`)
 Antes de empezar, buscá qué plugins, conectores, herramientas MCP, skills y agentes personalizados sirven para tu tarea (`ToolSearch`, `SearchSkills`, listado de agentes) y usalos sin esperar permiso, salvo lo que cueste plata (eso siempre con autorización expresa). Guardá lo importante también en la memoria (Cognee). Al cerrar, decí qué usaste.
