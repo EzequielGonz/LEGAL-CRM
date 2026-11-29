@@ -9,10 +9,10 @@ Rama: `claude/charming-fermi-r5hues` (desde `main` 39e4531). El dueño ya aprob�
 - `cerebro/AHORA.md` con la lectura de la base del 29/11 (auditada con 3 conteos propios).
 - Informes crudos (scratchpad, no se versionan): `lectura-base.md`, `lectura-landings.md`, `lectura-redes.md`.
 
-## En curso / falta
+## Cierre (29/11, 03:40 BA)
 
-1. `DUENO.md`, `HISTORIA.md`, `herramientas.md` (subagentes Opus: el modelo Fable llegó al límite hasta el 03/12) y `25-panel-completo.md` (Sonnet).
-2. `permissions.deny` con la lista del catálogo.
-3. «Aprendido del negocio» en `HISTORIA.md` con base, redes y landings.
-4. Cognee (cargar núcleo + 5 búsquedas de prueba) y regenerar `mapa-cerebro`.
-5. Prueba de sesión nueva (núcleo < 15 KB, orden correcto), dos revisores, PR chico a main, informe regla 14.
+Todo el plan aplicado y probado en la rama; pasa a main con el PR del 29/11.
+- Dos revisores: seguridad (4 fallas graves, arregladas: 79 de 79 bloqueos y 37 de 37 tapado) y contenido (17 hallazgos, aplicados).
+- Sesión nueva de verdad (`claude -p` en una copia fuera de /tmp): arranque completo en dos tandas (7.597 y 7.300 caracteres), borrar frenado, subir a main frenado, 99 herramientas pagas fuera de la sesión, mensaje guardado con el teléfono tapado.
+- Memoria: 5 de 5. Mapa del cerebro regenerado.
+- Por orden del dueño (29/11): sin suscripción a avisos del PR; lo programado en Metricool hasta el 07/12 sale.
