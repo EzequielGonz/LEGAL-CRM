@@ -1,6 +1,6 @@
 ---
 description: Plan aprobado por el dueño el 29/11/2026 para que el cerebro, la memoria y el mapa funcionen como un solo sistema vivo que arranca solo, aprende del dueño y no pierde el hilo. Lo aplica una sesión nueva de punta a punta.
-estado: aprobado, sin aplicar (29/11 ~02:30 BA)
+estado: aplicado el 29/11/2026 (rama claude/charming-fermi-r5hues; ver traspaso-sesion-2026-11-29-cerebro-vivo.md)
 ---
 
 # Plan: cerebro vivo

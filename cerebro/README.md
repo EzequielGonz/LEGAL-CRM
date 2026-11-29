@@ -5,6 +5,8 @@ actualizado: 20/11/2026 06:00 (Buenos Aires)
 
 # Cerebro del proyecto · índice
 
+> **29/11 · Núcleo que arranca solo** (manda sobre lo de abajo): al abrir y después de cada resumen se cargan `ORDENES.md`, `DUENO.md` (el dueño) y `AHORA.md` (cada frente). Para más contexto: `HISTORIA.md` (línea de tiempo y lo aprendido del negocio), `25-panel-completo.md` (todo el panel, desde el código), `herramientas.md` (catálogo para elegir herramienta y lista de lo pago bloqueado) y `conversaciones/` (mensajes del dueño, textuales y con datos tapados). Al cerrar cada tarea: actualizar `AHORA.md`, sumar a `DUENO.md` lo que se aprendió del dueño y anotar en el registro de `herramientas.md` qué herramienta sirvió. Lo que sigue en este índice es anterior al 29/11 y vale donde no choque.
+
 Esta carpeta es la memoria de trabajo de Claude. Reemplaza tener que releer los 12 chats, los 2 documentos de contexto (Fase 1 Cowork y Fase 2 Code) y los ~80 documentos sueltos del repo. Si algo de acá choca con una orden nueva del dueño, manda la orden nueva y se corrige el archivo que corresponda.
 
 ## Aprendizaje continuo (orden del dueño, 20/11)

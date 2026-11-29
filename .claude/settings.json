@@ -1,13 +1,119 @@
 {
+  "permissions": {
+    "ask": [
+      "Bash(git push origin main)",
+      "Bash(git push origin main:*)",
+      "Bash(git push origin HEAD:main)",
+      "Bash(git push -u origin main)",
+      "Bash(git push --force origin main)"
+    ],
+    "deny": [
+      "mcp__kling-ai",
+      "mcp__creative-claw",
+      "mcp__ai-video-editor",
+      "mcp__manifold",
+      "mcp__vidIQ",
+      "mcp__admakeai",
+      "mcp__logo-maker",
+      "mcp__anime-story-video",
+      "mcp__ugc-video-ads",
+      "mcp__video-image-maker",
+      "mcp__abracadabrax-ai-video-generator",
+      "mcp__abracadabrax-background-music-generator",
+      "mcp__abracadabrax-image-video",
+      "mcp__abracadabrax-product-photo-generator",
+      "mcp__abracadabrax-social-media-image",
+      "mcp__abracadabrax-song-maker",
+      "mcp__Vercel__buy_domain",
+      "mcp__Vercel__generate_ai_gateway_text",
+      "mcp__Supabase__create_project",
+      "mcp__Supabase__create_branch",
+      "mcp__Figma__generate_image",
+      "mcp__Adobe__asset_license_and_download_stock",
+      "mcp__Windsor_ai__execute_action",
+      "mcp__plugin_ayrshare_ayrshare",
+      "mcp__apiai",
+      "mcp__8b__generate_site",
+      "mcp__Vercel__generate_ai_gateway_image",
+      "mcp__Vercel__generate_ai_gateway_decision",
+      "mcp__Vercel__create_sandboxes_v2",
+      "mcp__Vercel__create_sandboxes_v3",
+      "mcp__Vercel__create_sandboxes_v4",
+      "mcp__Vercel__create_storage_stores_blob",
+      "mcp__Vercel__create_drain",
+      "mcp__Figma__generate_vector_illustration",
+      "mcp__Figma__weave_run_model",
+      "mcp__Figma__weave_run_tool",
+      "mcp__Adobe__image_generative_expand",
+      "mcp__Adobe__image_fill_area",
+      "mcp__plugin_codesign_codesign__asset_generate",
+      "mcp__HyperFrames_by_HeyGen",
+      "mcp__animatedwebs__generate_component",
+      "mcp__animatedwebs__refine_component",
+      "mcp__context",
+      "mcp__Parallel_Search",
+      "mcp__Ubersuggest",
+      "mcp__Supermetrics_Marketing_Analytics",
+      "mcp__finestructure",
+      "mcp__CodeWords",
+      "mcp__Railway",
+      "mcp__plugin_aws-core_aws-mcp__aws___run_script",
+      "mcp__plugin_small-business_intuit-quickbooks",
+      "mcp__plugin_small-business_shopify",
+      "mcp__Mobbin",
+      "mcp__Lucid__lucid_request_license",
+      "mcp__adcopilot__set_campaign_status",
+      "mcp__adcopilot__update_ad_status",
+      "mcp__adcopilot__update_campaign",
+      "mcp__plugin_arcads_arcads",
+      "mcp__plugin_blueprint-studio_asset-generator",
+      "mcp__plugin_hyper-marketing_hyperfx",
+      "mcp__plugin_adspirer-advertising-agent_adspirer",
+      "mcp__plugin_creative-claw_creative-claw",
+      "mcp__plugin_apiai_apiai",
+      "mcp__plugin_ai-video-editor_ai-video-editor",
+      "mcp__plugin_clipwave-video-image-maker_video-image-maker",
+      "mcp__plugin_admakeai_admakeai",
+      "mcp__plugin_kling-ai_kling-ai",
+      "mcp__plugin_vidiq_vidiq",
+      "mcp__plugin_manifold_manifold",
+      "mcp__plugin_ugc-video-ads_ugc-video-ads",
+      "mcp__plugin_anime-story-video_anime-story-video",
+      "mcp__plugin_logo-maker_logo-maker",
+      "mcp__plugin_abracadabrax-ai-video-generator_abracadabrax-ai-video-generator",
+      "mcp__plugin_abracadabrax-background-music-generator_abracadabrax-background-music-generator",
+      "mcp__plugin_abracadabrax-image-video_abracadabrax-image-video",
+      "mcp__plugin_abracadabrax-product-photo-generator_abracadabrax-product-photo-generator",
+      "mcp__plugin_abracadabrax-social-media-image_abracadabrax-social-media-image",
+      "mcp__plugin_abracadabrax-song-maker_abracadabrax-song-maker",
+      "mcp__plugin_8b-ai-website-builder_8b__generate_site",
+      "mcp__plugin_animatedwebs_animatedwebs__generate_component",
+      "mcp__plugin_animatedwebs_animatedwebs__refine_component",
+      "mcp__plugin_marketing_supermetrics",
+      "mcp__plugin_supermetrics-marketing_supermetrics",
+      "mcp__plugin_ubersuggest_ubersuggest",
+      "mcp__plugin_context-dev_context",
+      "mcp__plugin_railway_railway",
+      "mcp__plugin_adcopilot_adcopilot__set_campaign_status",
+      "mcp__plugin_adcopilot_adcopilot__update_ad_status",
+      "mcp__plugin_adcopilot_adcopilot__update_campaign",
+      "mcp__Vercel__create_or_transfer_domain"
+    ]
+  },
   "hooks": {
     "SessionStart": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/cerebro-al-arrancar.sh\" 2>/dev/null || true",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/cerebro-al-arrancar.sh\" 1 2>/dev/null || true",
             "timeout": 20,
             "statusMessage": "Cargando el cerebro del proyecto…"
+          },
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/cerebro-al-arrancar.sh\" 2 2>/dev/null || true",
+            "timeout": 20
           },
           {
             "type": "command",
@@ -22,6 +128,29 @@
           {
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/ordenes-vivas.sh\" 2>/dev/null || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/conversaciones.py\" rescatar >/dev/null 2>&1 || true",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|mcp__.*github.*|mcp__.*gitkraken.*|mcp__.*desktop-commander.*__(start_process|interact_with_process)|mcp__Supabase__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/bloqueos.py\" 2>/dev/null || true",
             "timeout": 10
           }
         ]

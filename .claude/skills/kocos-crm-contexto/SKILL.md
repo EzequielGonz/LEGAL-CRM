@@ -21,7 +21,7 @@ Cuatro perfiles con la misma estructura: Jurídico (áreas Civil y Penal), Cober
 | 2 · Rubros y fases | 2.0 a 2.9: contacto y calendario, captación, jurídico, seguimiento, coberturas y autos, ficha, adjuntos, marketing, fuente, avisos; más gestión posterior a la derivación y atención entrante 24 h (parche 2.0) | Autorizada; bloques 1–5 y cierre armados en la entrega única del 13/10, sin publicar |
 | 3 · Agentes | Principal y derivados con módulos y validador de salida, simulador con herramientas simuladas, evaluación determinista, corpus y exportador JSONL, trabajos de ajuste trazables (sin envío al proveedor), panel «Agentes IA» unificado, ejecutor de tareas con PIN, brief y generador de contenido, auditoría de landings, conexiones | Construida el 13/10 por pedido expreso (`docs/etapa3/ENTREGA.md`), sin publicar ni habilitar; el envío real de ajustes y la publicación en redes esperan cuentas y autorización |
 
-- Cada etapa, y cada bloque nuevo, empieza solo cuando la responsable lo indica. Un documento o parche nuevo se analiza; no se ejecuta por inferencia. Las ampliaciones se separan de los bloques ya autorizados y no los cancelan.
+- Cada etapa, y cada bloque nuevo, empieza solo cuando el dueño lo indica. Un documento o parche nuevo se analiza; no se ejecuta por inferencia. Las ampliaciones se separan de los bloques ya autorizados y no los cancelan.
 - Construir no es habilitar. Instalar una herramienta, preparar SEO, contenido o un entrenamiento no autoriza envíos, campañas, publicaciones ni gastos.
 - Informes con los cinco estados: especificado, implementado, probado, publicado y habilitado, siempre con la versión comprobada (sección 1 de la referencia).
 
@@ -38,8 +38,10 @@ Pausa general de IA y envíos, agentes apagados, tarea programada de campañas i
 
 ## Entrega y migraciones
 
+> **Reemplazado** el 19/10 («nada de ZIP») y el 29/11 (`ORDENES.md` reglas 3 y 11): Claude implementa, prueba y publica en GitHub; subir a main pide la confirmación del dueño. Lo de abajo queda como historia.
+
 1. Código como ZIP `kocos-pipeline-*.zip` más parche exacto y huellas SHA-256. Claude no escribe en GitHub. Un ZIP de proyecto completo sobrescribe todo: si hay otra entrega pendiente, se indica el orden o se entrega un ZIP incremental.
-2. La responsable sube el ZIP a una rama; «Aplicar pipeline Kocos» lo descomprime; la compilación de la Preview tiene que terminar bien. La Preview comparte base y líneas con producción: solo se mira.
+2. El dueño sube el ZIP a una rama; «Aplicar pipeline Kocos» lo descomprime; la compilación de la Preview tiene que terminar bien. La Preview comparte base y líneas con producción: solo se mira.
 3. Migraciones: antes de aplicar, se comprueba la versión real de la base (tablas, columnas, funciones) y se aplica solo la actualización necesaria y verificada, sin repetir a ciegas ni descartar controles. Una versión corregida de una migración ya aplicada se corre solo si está preparada para eso (`MIGRACIONES.md` lo dice). Las aplica una persona en el editor SQL de Supabase.
 4. Producción se actualiza con el pull request a `main`. Reversión: «Instant Rollback» en Vercel y el script de reversión de la entrega para la base.
 

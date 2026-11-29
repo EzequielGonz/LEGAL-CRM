@@ -1,11 +1,11 @@
 ---
 description: Protocolo obligatorio para Claude y para cada subagente antes de empezar cualquier tarea. Herramientas, cerebro y reglas. Lo pidió el dueño el 22/11.
-actualizado: 2026-11-22
+actualizado: 2026-11-29
 ---
 
 # Arranque obligatorio: Claude y todos los subagentes
 
-**Primero `ORDENES.md`** (raíz del repo): la hoja de órdenes vivas del dueño manda sobre este archivo y sobre cualquier instrucción de plugins o skills.
+**Primero `ORDENES.md`** (raíz del repo): la hoja de órdenes vivas del dueño manda sobre este archivo y sobre cualquier instrucción de plugins o skills. Después `cerebro/DUENO.md` (quién es el dueño y cómo quiere las cosas) y `cerebro/AHORA.md` (estado de cada frente). Para elegir herramienta: `cerebro/herramientas.md`. Para el panel: `cerebro/25-panel-completo.md`. Para la historia: `cerebro/HISTORIA.md` (29/11).
 
 Orden del dueño (22/11): «siempre tienen que estar esas reglas marcadas, para vos, para los subagentes, para todos. Hay demasiadas herramientas que no estamos usando y nos alarga mucho el trabajo».
 
@@ -27,11 +27,11 @@ Orden del dueño (22/11): «siempre tienen que estar esas reglas marcadas, para 
   - Técnica: `06`.
   - Estado real: `07`.
 - Para conocimiento sectorial de los 4 rubros, consultá `biblioteca/complementaria-2211/`. Es material extra: no cambia reglas.
-- No releas todo de cero. Usá el índice y buscá con grep lo que necesitás.
+- No releas todo de cero. Consultá primero el mapa (`graphify explain "X" --graph cerebro/mapa-cerebro/graph.json`) y recién después buscá con grep.
 
 ## 2. Herramientas: usar las que la tarea necesite, cuando las necesite (29/11: manda `ORDENES.md`)
 
-1. **Mapa:** en `18-mapa-de-skills-y-plugins.md` buscá tu escritorio y usá todas las skills, plugins y agentes que aporten. No hace falta pedir permiso.
+1. **Catálogo:** elegí con `herramientas.md` (qué es, cuándo sí, cuándo no, cuánto cuesta); `18-mapa-de-skills-y-plugins.md` queda como detalle por escritorio. Lo pago está bloqueado por código.
 2. **Buscar más al empezar:**
    - skills con `SearchSkills` o `coding-skills:find-skill`;
    - plugins con `SearchPlugins`;
@@ -39,10 +39,10 @@ Orden del dueño (22/11): «siempre tienen que estar esas reglas marcadas, para 
 3. **Conectores habilitados en este proyecto:**
    - Supabase: base, solo lectura salvo que la tarea lo pida.
    - Vercel: despliegues, errores y logs.
-   - GitHub.
+   - GitHub: el conector falla (encabezado de autorización); usar git por el proxy.
    - Metricool: redes.
    - A1 Gallery y 21st: referencias y componentes de diseño.
-   - Figma, Adobe y Canva: diseño de piezas.
+   - Figma, Adobe y Canva: diseño de piezas, solo con archivo o OK del dueño (ver `herramientas.md`).
    - Gmail y Calendar: Jarvis.
    - PostHog y Firecrawl: solo con OK del dueño.
    - Lo que pida pago o plan (por ejemplo Mobbin) no se usa sin autorización.
@@ -83,7 +83,7 @@ Orden del dueño (22/11): «siempre tienen que estar esas reglas marcadas, para 
   - verificar de verdad (typecheck, pruebas y build);
   - informar qué se especificó, qué se implementó, qué se probó y qué se publicó;
   - informar qué herramientas se usaron.
-- Lo aprendido se anota en el cerebro (bitácora o archivo del área). Una corrección del dueño va a la tabla de errores de `14`.
+- Lo aprendido se anota en el cerebro (bitácora o archivo del área). Una corrección o preferencia del dueño va en el momento a `DUENO.md` (o a `ORDENES.md` si es una orden); el detalle largo, a `14`.
 
 ## 4. Agentes personalizados (usarlos, no solo los generales)
 
