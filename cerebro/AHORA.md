@@ -19,7 +19,7 @@ actualizado: 2026-11-29
 | Jarvis | Rama de la fase A2 hecha el 27/11, sin integrar | Integrar con su revisión |
 | Plata | Gemini: USD 0,49 medibles (solo 23 turnos traen costo); no se puede comprobar el tope de USD 30 ni el aviso del 80 % | Hacer que cada turno guarde su costo para que el aviso funcione |
 | Landings | Las 4 mandan el formulario al CRM. Ninguna tiene GA4, GTM ni píxel cargados. Autos todavía dice «Agencia Kocos» en 6 archivos (título de la home y schema). Ninguna muestra dirección ni horarios | Corregir el nombre en Autos; preparar la medición (las variables las carga el dueño) |
-| Redes | Ver «Redes» en `HISTORIA.md` › Aprendido del negocio (lectura de Metricool del 29/11) | Producir según lo que rinde por marca |
+| Redes | Solo Instagram y Facebook. Reels de formato nuevo: unos 100 de alcance (techo de prueba de Meta); feed casi 0; 0 a 5 seguidores. **Fábrica de reels en pausa desde el 29/11, pero en Metricool siguen programadas 55 a 57 piezas por marca hasta el 07/12** | Que el dueño diga si esas piezas salen o pasan a borrador (no se tocan sin su orden). Después: reel modelo de VITA con guion aprobado |
 | Cerebro | 29/11: núcleo que arranca solo (esta hoja, `DUENO.md`, `ORDENES.md`), mensajes del dueño guardados en `conversaciones/`, bloqueos por código | Al abrir: destilar mensajes nuevos al perfil; si pasaron 24 h, nueva lectura del negocio |
 
 Pendientes de los dueños: cargar destinatarios de avisos, reconectar Wasender (QR), revisar el permiso de la línea de Marketing en Meta, cargar las variables del disparo de la Oficina y cambiar el código de ingreso, y decidir qué hacer con las 3 incidencias de amenaza legal abiertas en Jurídico.

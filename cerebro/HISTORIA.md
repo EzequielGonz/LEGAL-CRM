@@ -108,6 +108,18 @@ Lo que no se pudo medir: gasto real de Gemini (solo 23 turnos guardan costo: USD
 | Faltan datos de confianza | Ninguna muestra dirección ni horarios; las verificaciones de Google y Bing están vacías; Coberturas tiene un «próximamente» en las preguntas frecuentes |
 | VITA promete más de lo que muestra | `01-negocio-y-marcas.md` lista despidos, liquidación, aguinaldo y penal, pero la web no tiene esas páginas |
 
-### Redes (Metricool)
+### Redes (Metricool, últimos 30 días)
 
-(pendiente: lectura del 29/11 en curso)
+| Patrón | Número que lo respalda |
+| --- | --- |
+| El formato pesa más que el tema | Reels nuevos en Instagram (lista con tildes, «Comentá X», voz): alcance promedio 68 a 102 por marca; los viejos del mismo período, 2 a 6. Mismo tema: «Choque: nunca digas esto» sacó 1.398 y su versión vieja, 0 |
+| Techo de prueba de Meta | Casi todo cae entre 100 y 165 de alcance; 1 de unos 385 reels lo superó. Las cuentas tienen 0 a 5 seguidores: no hay base propia |
+| Ganchos que rinden | Advertencia o prohibición («nunca digas esto», «antes de firmar, esperá»), un objeto cotidiano concreto (recibo, cartilla, ticket del 0 km) y detalles precisos («domingo, 11:40») |
+| Temas que no rinden | Promociones y «link en la bio» (2), descuentos del recibo (5), reintegros (4), aviso de cuota (1) |
+| Retención va con alcance | Los que andan: 53 a 66 % de vista y 5 a 10 s; el récord de VITA, 15,1 s |
+| Facebook es otro mundo | Autos saca unas 135 vistas por reel; los reels nuevos de tarde y noche del 21 y 22/11 dieron 0 vistas en Facebook en VITA, Kocos Marketing y Compara |
+| Feed y conversación casi nulos | Feed: 0 a 3 de alcance por pieza. Reels: 0 comentarios, 5 guardados y 2 envíos en 30 días entre las 4 marcas |
+| Horarios | Instagram no da dato propio; 13:50 aparece en el top de las 4 marcas, pero mezclado con el formato nuevo |
+| Solo Instagram y Facebook | No hay TikTok ni YouTube conectados |
+
+Lo que no se pudo ver: 90 días, curva de retención, historias (dan 0) y consultas reales que vinieron de redes.
