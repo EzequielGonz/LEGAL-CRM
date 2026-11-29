@@ -77,6 +77,13 @@ No solo de los mensajes del dueño: también de cómo funciona el negocio de ver
 - **Dónde queda:** el estado va a `AHORA.md`; los patrones y lecciones («Coberturas capta más los lunes», «este gancho rindió», «el bot pierde gente en tal paso») van a una sección «Aprendido del negocio» en `HISTORIA.md` y a la memoria.
 - Coincide con la orden vigente de que el cerebro aprenda del panel (`02-ordenes-vigentes.md`).
 
+**Alcance (dueño, 29/11): «TODO del panel, TODO de mí, TODO tiene que saber TODO».** Además de los números:
+
+- **El panel entero:** cada pantalla y función de los 4 perfiles (Hoy, Chats, Captados, Campañas, Plantillas, Bots y Laboratorio, Oficina, Cerebro, Jarvis, Estadísticas, Configuración y lo que haya), cómo se usa, qué hace por dentro (del código y del mapa), su configuración (roles y versiones de los bots, plantillas, campañas, líneas), qué está encendido y qué no, y qué se pidió cambiar y por qué.
+- **El dueño entero:** todo lo que dijo, decidió, corrigió y le molestó, desde el primer chat disponible, más lo que se aprende de cada mensaje nuevo.
+- **El negocio entero:** las 4 marcas, sus servicios, públicos, tonos, límites, contactos públicos y resultados.
+- **Único límite:** los datos personales de los prospectos (nombres, teléfonos, conversaciones identificables) no se guardan en archivos ni en la memoria (regla 12). El cerebro sabe los patrones, no las personas.
+
 ### 6. Bloqueos por código (cero real)
 
 - **Herramientas pagas:** `permissions.deny` en `.claude/settings.json` para las que cobran (generadores de video e imagen pagos, créditos de vidIQ, Manifold, Kling, etc.). Se arma la lista desde el catálogo. ElevenLabs queda permitido (Starter ya pago).
