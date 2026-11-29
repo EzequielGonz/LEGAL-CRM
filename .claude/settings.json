@@ -68,7 +68,36 @@
       "mcp__plugin_arcads_arcads",
       "mcp__plugin_blueprint-studio_asset-generator",
       "mcp__plugin_hyper-marketing_hyperfx",
-      "mcp__plugin_adspirer-advertising-agent_adspirer"
+      "mcp__plugin_adspirer-advertising-agent_adspirer",
+      "mcp__plugin_creative-claw_creative-claw",
+      "mcp__plugin_apiai_apiai",
+      "mcp__plugin_ai-video-editor_ai-video-editor",
+      "mcp__plugin_clipwave-video-image-maker_video-image-maker",
+      "mcp__plugin_admakeai_admakeai",
+      "mcp__plugin_kling-ai_kling-ai",
+      "mcp__plugin_vidiq_vidiq",
+      "mcp__plugin_manifold_manifold",
+      "mcp__plugin_ugc-video-ads_ugc-video-ads",
+      "mcp__plugin_anime-story-video_anime-story-video",
+      "mcp__plugin_logo-maker_logo-maker",
+      "mcp__plugin_abracadabrax-ai-video-generator_abracadabrax-ai-video-generator",
+      "mcp__plugin_abracadabrax-background-music-generator_abracadabrax-background-music-generator",
+      "mcp__plugin_abracadabrax-image-video_abracadabrax-image-video",
+      "mcp__plugin_abracadabrax-product-photo-generator_abracadabrax-product-photo-generator",
+      "mcp__plugin_abracadabrax-social-media-image_abracadabrax-social-media-image",
+      "mcp__plugin_abracadabrax-song-maker_abracadabrax-song-maker",
+      "mcp__plugin_8b-ai-website-builder_8b__generate_site",
+      "mcp__plugin_animatedwebs_animatedwebs__generate_component",
+      "mcp__plugin_animatedwebs_animatedwebs__refine_component",
+      "mcp__plugin_marketing_supermetrics",
+      "mcp__plugin_supermetrics-marketing_supermetrics",
+      "mcp__plugin_ubersuggest_ubersuggest",
+      "mcp__plugin_context-dev_context",
+      "mcp__plugin_railway_railway",
+      "mcp__plugin_adcopilot_adcopilot__set_campaign_status",
+      "mcp__plugin_adcopilot_adcopilot__update_ad_status",
+      "mcp__plugin_adcopilot_adcopilot__update_campaign",
+      "mcp__Vercel__create_or_transfer_domain"
     ]
   },
   "hooks": {
@@ -77,9 +106,14 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/cerebro-al-arrancar.sh\" 2>/dev/null || true",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/cerebro-al-arrancar.sh\" 1 2>/dev/null || true",
             "timeout": 20,
             "statusMessage": "Cargando el cerebro del proyecto…"
+          },
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/cerebro-al-arrancar.sh\" 2 2>/dev/null || true",
+            "timeout": 20
           },
           {
             "type": "command",
@@ -112,7 +146,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|mcp__.*github.*|mcp__.*gitkraken.*|mcp__Supabase__execute_sql|mcp__Supabase__apply_migration",
+        "matcher": "Bash|mcp__.*github.*|mcp__.*gitkraken.*|mcp__.*desktop-commander.*__(start_process|interact_with_process)|mcp__Supabase__.*",
         "hooks": [
           {
             "type": "command",

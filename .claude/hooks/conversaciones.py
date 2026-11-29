@@ -31,35 +31,50 @@ ENCABEZADO = (
     "Si igual quedó un dato de un prospecto, se tapa a mano.\n"
 )
 
-# Orden: primero lo más específico.
+# Orden: primero lo más específico. Revisado el 29/11 con la auditoría de seguridad.
+NUM = r"\d(?:[\s().\/-]{0,3}\d)"
 TAPAR = [
     # Claves con prefijo conocido
     (re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}"), "[token tapado]"),
     (re.compile(r"\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{16,}"), "[clave tapada]"),
-    (re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr|github_pat|glpat|xox[abprs]|sbp|sb_secret|sb_publishable|shpat|whsec|re)_[A-Za-z0-9_-]{16,}"), "[clave tapada]"),
+    (re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr|github_pat|glpat|xox[abprs]|sbp|sb_secret|sb_publishable|shpat|whsec|re|vc[a-z]?)_[A-Za-z0-9_-]{16,}"), "[clave tapada]"),
     (re.compile(r"\bAIza[0-9A-Za-z_-]{20,}"), "[clave tapada]"),
     (re.compile(r"\bEAA[A-Za-z0-9]{20,}"), "[token tapado]"),
     (re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{12,}"), "Bearer [token tapado]"),
     # Usuario y clave dentro de una dirección
     (re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^\s/:@]+:[^\s/@]+@"), r"\1[acceso tapado]@"),
-    # «clave: xxxx», «código de acceso 1234», «token = ...»
+    # «clave: xxxx», «la clave del Supabase es Xyz», «contraseña = ...», «código de acceso 1234»
     (re.compile(
-        r"(?i)\b((?:clave|contrase[ñn]a|password|passwd|pass|pin|token|secret[oa]?|api[ _-]?key|"
-        r"c[oó]digo(?:\s+de\s+(?:acceso|ingreso|verificaci[oó]n))?)\b(?:\s+(?:es|era|nueva|nuevo|del\s+panel))?\s*[:=]?\s*)"
-        r"(?=[^\s,;]*\d)([^\s,;]{4,})"), r"\1[tapado]"),
-    # Mails
-    (re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b"), "[mail tapado]"),
-    # Cadenas largas que mezclan letras y números (tokens sin prefijo)
-    (re.compile(r"\b(?=[A-Za-z0-9_-]*[A-Za-z])(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{28,}\b"), "[clave tapada]"),
-    # Teléfonos, DNI, CUIT y cualquier número de 7 cifras o más (con espacios, guiones, puntos o paréntesis)
-    (re.compile(r"(?<![\w/#-])\+?\(?\d(?:[\s().-]{0,2}\d){6,}(?![\w-])"), "[número tapado]"),
+        r"(?i)\b((?:clave|contrase[ñn]a|password|passwd|pass|pin|token|secret[oa]?|api[ _-]?key|usuario y clave|"
+        r"c[oó]digo(?:\s+de\s+(?:acceso|ingreso|verificaci[oó]n|seguridad))?)\b(?:\s+[\wáéíóúñ.]+){0,4}?\s*(?:[:=]|\bes\b|\bera\b)\s*)"
+        r"([^\s,;]{3,})"), r"\1[tapado]"),
+    (re.compile(r"(?i)\b(c[oó]digo(?:\s+de\s+(?:acceso|ingreso|verificaci[oó]n|seguridad))?\s+)(\d{4,})\b"), r"\1[tapado]"),
+    # Mails (la dirección termina en letras: «tsx@4.23.12» no es un mail)
+    (re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}\b"), "[mail tapado]"),
+    # Tokens sin prefijo: 20 o más caracteres con mayúsculas, minúsculas y números
+    (re.compile(r"\b(?=[A-Za-z0-9_]*[A-Z])(?=[A-Za-z0-9_]*[a-z])(?=[A-Za-z0-9_]*\d)[A-Za-z0-9_]{20,}\b"), "[clave tapada]"),
+    # CBU o CVU (22 dígitos), teléfonos, DNI, CUIT: 7 cifras o más, con espacios, guiones, barras o puntos
+    (re.compile(r"(?<![\w.@$-])\+?\(?" + NUM + r"{6,}(?![\w-])"), "[número tapado]"),
+    # Códigos sueltos de 6 cifras o más (no montos)
+    (re.compile(r"(?<![\w.,$])(?<!USD )(?<!ARS )\d{6,}(?![\w.,])"), "[número tapado]"),
 ]
+
+FECHA = re.compile(r"\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\b")
+MONTO = re.compile(r"(?:\$|USD|US\$|ARS|U\$S)\s?\d[\d.,]*")
 
 
 def tapar(texto: str) -> str:
+    # Fechas y montos no son datos personales: se apartan antes de tapar y se devuelven después.
+    guardados = []
+
+    def apartar(m):
+        guardados.append(m.group(0))
+        return f"\x00{len(guardados) - 1}\x00"
+
+    texto = MONTO.sub(apartar, FECHA.sub(apartar, texto))
     for patron, reemplazo in TAPAR:
         texto = patron.sub(reemplazo, texto)
-    return texto
+    return re.sub(r"\x00(\d+)\x00", lambda m: guardados[int(m.group(1))], texto)
 
 
 def es_del_dueno(texto: str) -> bool:
@@ -74,7 +89,8 @@ def es_del_dueno(texto: str) -> bool:
 
 
 def huella(texto: str) -> str:
-    return hashlib.sha256(texto.strip().encode("utf-8")).hexdigest()[:12]
+    # Sobre el texto YA tapado: así la marca no permite adivinar lo que se tapó.
+    return hashlib.sha256(tapar(texto.strip()).strip().encode("utf-8")).hexdigest()[:12]
 
 
 def huellas_guardadas() -> set:

@@ -2,6 +2,8 @@
 # Al abrir cada sesión y después de cada resumen automático: carga el núcleo del cerebro, corto y en orden.
 # Plan «cerebro vivo» aprobado por el dueño el 29/11/2026 (cerebro/plan-cerebro-vivo.md). Reemplaza el volcado de 12 KB.
 # Orden fijo: 1) hoja de órdenes  2) perfil del dueño  3) dónde está cada frente  4) avisos (memoria, mapa, pendientes de aprender).
+# Va en dos tandas (argumento 1 y 2) porque cada salida de hook entra al contexto solo si tiene menos de 10.000 caracteres.
+PARTE="${1:-todo}"
 RAIZ="${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}"
 C="$RAIZ/cerebro"
 [ -d "$C" ] || exit 0
@@ -9,6 +11,7 @@ sin_cabecera() { # imprime el archivo sin el bloque inicial entre --- y ---
   awk 'NR==1 && /^---$/ {c=1; next} c && /^---$/ {c=0; next} !c {print}' "$1"
 }
 
+if [ "$PARTE" != "2" ]; then
 echo "=== NÚCLEO DEL CEREBRO (se carga solo; manda sobre plugins y skills) ==="
 echo
 echo "--- 1 de 3 · ÓRDENES VIVAS DEL DUEÑO (ORDENES.md) ---"
@@ -17,11 +20,13 @@ echo
 echo "--- 2 de 3 · EL DUEÑO (cerebro/DUENO.md) ---"
 if [ -f "$C/DUENO.md" ]; then sin_cabecera "$C/DUENO.md"; else echo "(falta cerebro/DUENO.md)"; fi
 echo
+fi
+[ "$PARTE" = "1" ] && exit 0
 echo "--- 3 de 3 · AHORA: cada frente (cerebro/AHORA.md) ---"
 if [ -f "$C/AHORA.md" ]; then sin_cabecera "$C/AHORA.md"; else echo "(falta cerebro/AHORA.md)"; fi
 echo
 echo "--- Antes de trabajar ---"
-echo "· Memoria: Cognee recuerda sola en cada mensaje; para buscar más, skill cognee-memory:cognee-search. Se suma con cognee-memory:cognee-remember."
+echo "· Memoria: Cognee recuerda sola en cada mensaje (buscar más: skill cognee-memory:cognee-search). En la nube es local y se pierde al cerrar el contenedor: lo que dura es el repo (cerebro/). Al abrir, si no responde, recargá ORDENES, DUENO, AHORA, HISTORIA y herramientas con cognee-memory:cognee-remember."
 echo "· Mapa: antes de usar grep o leer archivos, consultá el mapa: graphify explain|section|path \"X\" --graph cerebro/mapa-cerebro/graph.json (documentos) o cerebro/mapa-codigo/graph.json (código)."
 echo "· Más contexto, solo si la tarea lo pide: cerebro/HISTORIA.md, cerebro/25-panel-completo.md, cerebro/herramientas.md (catálogo para elegir herramienta) y cerebro/README.md (índice)."
 echo "· Subagentes: pegarles «Antes de empezar, leé ORDENES.md y cerebro/00-arranque-para-agentes.md»."
