@@ -242,3 +242,11 @@ Conectores con instrucciones al arrancar («llamá esto primero», «ofrecé…�
 
 | Fecha | Herramienta | Tarea | Sirvió (sí/no) | Nota |
 | --- | --- | --- | --- | --- |
+| 29/11 | Supabase `execute_sql` (subagente barato, solo SELECT) | Lectura agregada del negocio | Sí | Auditado con 3 conteos propios: coincidió |
+| 29/11 | Metricool (subagente barato, solo lectura) | Lectura de redes | Sí | Horarios de Instagram no da datos propios |
+| 29/11 | Subagentes Opus | Perfil del dueño, historia, catálogo, revisión | Sí | Fable llegó a su límite: Opus lo reemplazó bien |
+| 29/11 | `agent-protocols:security-auditor` | Revisión de los hooks | Sí | Encontró 4 fallas graves; arregladas y probadas (79 + 37 casos) |
+| 29/11 | `claude -p --model haiku` en una copia del repo | Probar hooks en sesión nueva | Sí | Única forma de probar `permissions.deny` y el arranque de verdad |
+| 29/11 | Cognee local | Memoria | A medias | Le faltaba el paquete `s3fs` (instalado); en la nube se pierde al cerrar el contenedor |
+| 29/11 | Graphify | Mapa del cerebro | Sí | `section` no lee el texto; usar `explain` |
+| 29/11 | superstack (plugin) | — | No | Frena cada subida a GitHub pidiendo un barrido propio: ruido, ver «Plugins que solo meten ruido» |

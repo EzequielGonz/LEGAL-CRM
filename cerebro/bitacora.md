@@ -4,6 +4,14 @@ description: Diario de sesiones y aprendizajes. Lo más nuevo arriba. Una entrad
 
 # Bitácora
 
+## 29/11 — Cerebro vivo aplicado de punta a punta
+
+- **Pedido:** aplicar `plan-cerebro-vivo.md` entero, sin preguntar entre pasos, con subagentes según la tabla, probar hooks, memoria (5 búsquedas) y los 3 bloqueos, y pasarlo a main con un PR chico.
+- **Hecho:** núcleo que arranca solo en dos tandas (ORDENES → DUENO → AHORA, menos de 10.000 caracteres cada una); mensajes del dueño guardados textuales con datos tapados; bloqueos por código (borrar, subir a main, SQL que borra y 90 herramientas pagas); `DUENO.md`, `AHORA.md`, `HISTORIA.md` con lo aprendido del negocio, `herramientas.md` y `25-panel-completo.md`; memoria Cognee cargada y mapa regenerado.
+- **Probado:** bloqueos 79 de 79 y tapado 37 de 37; en sesión nueva de verdad (`claude -p` en una copia): arranque completo, borrar frenado, subir a main frenado y herramientas pagas fuera de la sesión (684 → 585); memoria 5 de 5.
+- **Aprendido:** un hook solo entra al contexto con menos de 10.000 caracteres; `permissions.deny` se lee al abrir la sesión; los servidores pagos aparecen con dos nombres (conector y plugin); Cognee local se pierde al cerrar el contenedor; el modelo Fable tiene tope propio (Opus lo reemplazó).
+- **Quedó:** decidir las piezas programadas en Metricool hasta el 07/12 (la fábrica está en pausa); que el dueño desactive los plugins que meten ruido (lista en `herramientas.md`).
+
 ## 22/11 (noche) — Vuelta 6: lo visible
 
 - **Pedido:** «sigue todo igual… súper básico… la oficina nada que ver con el video… el cerebro tiene todo abajo… usá las marcas que te hice (bento de colores, vidrio, neumorfismo, gradient mesh, parallax, carteles), no el fondo».

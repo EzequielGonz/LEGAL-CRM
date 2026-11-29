@@ -6,6 +6,8 @@ fuentes: Supabase enhgkeqiqcuwafsedaza (SELECT, advisors, list_migrations), Verc
 
 # Estado verificado
 
+> **29/11:** la foto más nueva está en `AHORA.md` (lectura de la base, landings y redes del 29/11). Esta hoja queda como foto del 20/11 y por las consultas para volver a comprobar.
+
 Si esta foto tiene más de 24 h, volver a comprobar antes de afirmar algo (consultas al final).
 
 ## Encendido

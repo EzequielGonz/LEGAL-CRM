@@ -7,6 +7,17 @@ actualizado: 20/11/2026 06:15
 
 Prioridad: **P0** hoy · **P1** esta semana · **P2** antes del 01/12 · **P3** después.
 
+## 29/11 — lo que dejó el cerebro vivo (manda sobre lo de abajo)
+
+| # | Qué | Quién |
+| --- | --- | --- |
+| 29a | Decidir si las 55 a 57 piezas por marca programadas en Metricool hasta el 07/12 salen o pasan a borrador (la fábrica de reels está en pausa desde el 29/11) | Dueño decide · Claude ejecuta |
+| 29b | Desactivar los plugins que meten instrucciones y compiten con `ORDENES.md` (lista en `herramientas.md` › «Plugins que solo meten ruido») | Dueño (configuración de plugins) |
+| 29c | Cargar los destinatarios de avisos: los 41 captados no avisaron a nadie | Dueño carga · Claude prueba |
+| 29d | Corregir «Agencia Kocos» en 6 archivos de la landing de Autos | Claude (con OK para publicar) |
+| 29e | Guardar el costo de cada turno de Gemini para que funcione el aviso del 80 % | Claude |
+| 29f | Revisar el validador de Marketing (frena 26,6 % de los turnos) | Claude |
+
 ## P0 — hoy (20/11)
 
 | # | Qué | Quién | Nota |
