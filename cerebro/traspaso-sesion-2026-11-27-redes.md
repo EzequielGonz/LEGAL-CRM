@@ -307,6 +307,11 @@ El dueño pidió «dejá un checkpoint y pausá» , después «pasala para las 1
 1. Con las referencias del dueño: análisis → propuesta de cómo llegar a ese 3D (motor propio y/o generador pago, con costo exacto y espera de OK) → 3 cuadros de prueba → boceto de VITA → OK del dueño.
 2. Con el OK: producir en lotes de 2 días, alojar en la landing de cada marca (`apps/web/public/redes/`), comprobar 200 y programar en Metricool (zona `America/Argentina/Buenos_Aires`, consultar antes para no duplicar). Medición a 24 h y a 7 días según `05-estrategia.md`.
 
+## Checkpoint 29/11 01:20 BA — PAUSA PEDIDA POR EL DUEÑO
+- Orden: «pausá la fábrica y producción de todo». Hecho: 18 corridas A/B (29/11 al 07/12) desactivadas (no borradas); cola.py y vigia.sh parados (la sesión se había reiniciado 00:43 BA y no se relanzaron). No se relanza nada sin pedido.
+- Programado en Metricool (sigue saliendo): reels 28/11 8, 29/11 al 03/12 20 por día, 04/12 17 (vita-0412-b en borrador para revisión legal); posts 28/11 2 y 1 por marca por día del 29/11 al 07/12; carruseles 1 por marca por día y historias 2 por marca por día del 30/11 al 07/12. Última pieza: 07/12 20:40.
+- Alojados en las landings y SIN programar (11): autos-0512-a, c, e · coberturas-0412-c, e · coberturas-0512-a · marketing-0412-e · marketing-0512-a, c · vita-0512-a, c. Hecho sin alojar: vita-0512-d.
+
 ## Datos
 - Metricool blogId: VITA 7549864 · Compara Tu Obra Social 7549939 · Automotores Kocos 7552104 · Kocos Marketing 7242607.
 - ElevenLabs Flash (`eleven_flash_v2_5`). Voces: Claudiio `hVXoK5zuQfMOQB7NrIFY` · Sol `ijxn8I4NzJccD2Sa7lcj` · Franco `jbWMqMKDKL7X0v1DXTHH` · Santo `CNBiCLtxaJJKQwl4Hq2q`. Una sola generación por pieza.

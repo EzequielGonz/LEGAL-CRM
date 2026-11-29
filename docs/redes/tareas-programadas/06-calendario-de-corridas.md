@@ -28,3 +28,9 @@ Todas se disparan en esta sesión (send_later). Cada una arranca leyendo `README
 
 - Horas que pidió el dueño: 28/11 13 y 18 h, 29/11 13 y 18 h, 30/11 15:30 y 21 h. Las demás las eligió Claude: 09:40 deja el día para programar las franjas de la tarde y la noche, y 16:20 llena las de la noche y el día siguiente.
 - Si una corrida empieza mientras otra sigue trabajando, espera a que termine y arranca después.
+
+## Pausa pedida por el dueño (29/11 01:20 BA)
+
+- El dueño pidió **pausar la fábrica y la producción de todo**. Las 18 corridas que faltaban (29/11 13 h a 07/12 16:20) quedaron **desactivadas, no borradas**: se reactivan con `update_trigger enabled=true` cuando él lo pida.
+- La fábrica (cola y vigía de Atlas) ya estaba parada desde las 00:43 BA porque la sesión se reinició; no se relanza hasta nueva orden.
+- Lo ya programado en Metricool **sigue saliendo** salvo que el dueño diga otra cosa.
