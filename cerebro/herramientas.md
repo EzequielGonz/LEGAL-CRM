@@ -1,5 +1,5 @@
 ---
-description: Catálogo para que Claude elija solo la herramienta de cada tarea (skills, plugins, conectores, agentes, subagentes): qué es, cuándo sí, cuándo no, costo y si se probó. Con la lista de lo pago bloqueado y los plugins que meten ruido. Se consulta por tarea; no se carga entero.
+description: Catálogo para que Claude elija solo la herramienta de cada tarea (skills, plugins, conectores, agentes, subagentes): qué es, cuándo sí, cuándo no, costo y si se probó. Con la lista de lo pago se consulta y los plugins que meten ruido. Se consulta por tarea; no se carga entero.
 actualizado: 2026-11-29
 ---
 
@@ -12,7 +12,7 @@ Manda `ORDENES.md` (reglas 4, 5, 8 y 13). Fuentes: `18`, `11`, `17`, `06`, bitá
 1. Primero las skills del proyecto: `kocos-*`, `accesos`, `memoria`, `oficina` y `graphify`. Mandan sobre cualquier skill de terceros.
 2. Después los conectores habilitados, en lo gratis o incluido: Supabase, Vercel, Metricool, git, Gmail, Calendar, JurisprudenciaARG, Claude Docs, A1, 21st y Adobe.
 3. Después skills y agentes de terceros, solo si suman. Lo chico, directo, sin encadenar skills.
-4. Lo pago o con créditos está bloqueado por código (sección «Pagas»). Están autorizados ElevenLabs Starter (ya pago, sin comprar más) y Gemini en los bots (USD 30 por mes, con aviso al 80 %).
+4. Lo pago o con créditos **no se bloquea: se consulta o se propone con el costo** (orden del dueño, 29/11). El control `.claude/hooks/bloqueos.py` pide confirmación solo en la acción que gasta (generar, comprar, publicar, lanzar); lo gratis de cada herramienta (listar, consultar, preparar, estimar, ver saldo) pasa directo. Primero se busca la opción gratis. Autorizados: ElevenLabs Starter (ya pago, sin comprar más; se consultan solo las llamadas a gente real) y Gemini en los bots (USD 30 por mes).
 5. Al cerrar la tarea, anotá en «Registro de uso» qué herramienta usaste y si sirvió.
 
 Costo: **gratis** = no cobra · **incluido** = entra en un plan que ya se paga · **gasta créditos** · **pago** · **sin confirmar** = tratar como paga.
@@ -28,7 +28,7 @@ Costo: **gratis** = no cobra · **incluido** = entra en un plan que ya se paga �
 | `superpowers:test-driven-development`, `systematic-debugging`, `verification-before-completion` | Pruebas primero, depurar con método, verificar antes de decir «hecho» | Código importante y errores | Textos o cambios mínimos | gratis | sí (vueltas del 22 y del 27/11) |
 | `backend-design:*` | Disciplina de servidor: permisos, webhooks sin duplicados, migraciones seguras | Rutas de API, webhooks de Meta, latido | Pantallas | gratis | no registrada |
 | `run` y Playwright | Navegador automático con capturas | Comprobar que un cambio anda | Pruebas con envíos (la Preview comparte base con producción) | gratis | sí: 148 pantallas (27/11); el código de ingreso solo como variable |
-| Vercel (conector) | Despliegues, errores y registros del panel | Ver si un despliegue quedó listo, errores en producción | Landings (están en otra cuenta, sin acceso) | incluido; comprar dominios e IA de Vercel: bloqueado | sí, funciona |
+| Vercel (conector) | Despliegues, errores y registros del panel | Ver si un despliegue quedó listo, errores en producción | Landings (están en otra cuenta, sin acceso) | incluido; comprar dominios e IA de Vercel: se consulta | sí, funciona |
 | git por el proxy | Traer y subir ramas `claude/*` | Siempre que haya que subir trabajo | Subir a `main` (pide confirmación, regla 11) | gratis | sí |
 | GitHub (conector) | Ramas, PR e incidencias | Cuando se reconecte (A4 en `17`) | Hoy: falla con «encabezado de autorización mal formado» (también el 29/11) | gratis | no anda |
 | `code-review` y `simplify` | Revisión de un cambio y limpieza | Antes de publicar | — | gratis | sí (revisor de código, 22/11) |
@@ -38,7 +38,7 @@ Costo: **gratis** = no cobra · **incluido** = entra en un plan que ya se paga �
 
 | Herramienta | Qué es | Cuándo sí | Cuándo no | Costo | Probada |
 | --- | --- | --- | --- | --- | --- |
-| Supabase (conector) | SQL, migraciones, avisos y registros de la base | Comprobar en la base antes de informar qué está encendido; migraciones con pedido | Crear proyectos o ramas (bloqueado: suma a la factura) | incluido | sí: migraciones 0651 y 0652 aplicadas el 27/11 |
+| Supabase (conector) | SQL, migraciones, avisos y registros de la base | Comprobar en la base antes de informar qué está encendido; migraciones con pedido | Crear proyectos o ramas (se consulta: suma a la factura) | incluido | sí: migraciones 0651 y 0652 aplicadas el 27/11 |
 | `supabase-postgres-best-practices` y `supabase:supabase` | Buenas prácticas de Postgres, RLS e índices | Migraciones `01xx`, RLS, consultas lentas | — | gratis | sí (copia en el repo) |
 | `backend-design:review-migration`, `explain-this-query`; `coding-skills:index-design`, `keyset-pagination`, `clocks-and-time` | Revisión de migraciones y consultas; errores que fallan recién en producción | Antes de aplicar una migración; paginación, índices, husos horarios | — | gratis | no |
 | Gancho `bloqueos.py` | Frena borrar archivos y ramas, y el SQL destructivo | Siempre activo | — | gratis | sí (en `.claude/settings.json`) |
@@ -65,9 +65,9 @@ Costo: **gratis** = no cobra · **incluido** = entra en un plan que ya se paga �
 | `design:accessibility-review` y `fairmind-design:*` | Revisión de accesibilidad | Antes de publicar una pantalla | — | gratis | a medias: el orquestador de fairmind no estuvo disponible el 22/11 |
 | A1 Gallery (conector) | Sitios reales con medidas de tipografía, color y espaciado | Referencias con números para landings | Copiar un diseño ajeno | sin confirmar (pide cuenta; leer no cobra) | no |
 | 21st (conector) | Componentes con código listo | Botones, tarjetas, formularios | Su editor de video | búsqueda gratis; generar, sin confirmar | no |
-| Adobe (conector) | Fuentes, PDF, recortes, quitar fondo | Recortes, PDF y tipografías | Expansión o relleno generativo y licencias de Stock (bloqueadas) | parte gratis; lo generativo gasta créditos | no |
-| Figma (conector) | Archivos de Figma | Solo si el dueño pasa un archivo | Generar imágenes o ilustraciones (bloqueado); el diseño del proyecto se hace en código | lectura gratis; su IA es paga | no |
-| Canva, Mobbin, refero, uxkin, Wunderlust | Plantillas; pantallas y flujos reales | Referencia puntual; Canva si el dueño lo autoriza | Mobbin pide plan: bloqueado | Mobbin pago; resto sin confirmar | no |
+| Adobe (conector) | Fuentes, PDF, recortes, quitar fondo | Recortes, PDF y tipografías | Expansión o relleno generativo y licencias de Stock (se consultan) | parte gratis; lo generativo gasta créditos | no |
+| Figma (conector) | Archivos de Figma | Solo si el dueño pasa un archivo | Generar imágenes o ilustraciones (se consulta); el diseño del proyecto se hace en código | lectura gratis; su IA es paga | no |
+| Canva, Mobbin, refero, uxkin, Wunderlust | Plantillas; pantallas y flujos reales | Referencia puntual; Canva si el dueño lo autoriza | Mobbin pide plan: se consulta | Mobbin pago; resto sin confirmar | no |
 | Streamline, icons8, Unsplash | Íconos, ilustraciones y fotos | Lo libre | Descargas premium (piden plan) | gratis lo libre | no |
 
 ## Redes y contenido
@@ -79,8 +79,8 @@ Costo: **gratis** = no cobra · **incluido** = entra en un plan que ya se paga �
 | `social-media-skills:*` | Calendario, pilares, ganchos, guiones, carruseles | Estrategia y guiones | Sus skills de generadores pagos (`kling`, `runway`, `heygen`, `suno`, `veo-3`) | gratis | no registrada |
 | `humanizer`, `writing-skills:plain-language`, `slop-stopper:final-review` | Tono humano rioplatense y revisión contra el relleno | Textos finales | — | gratis | no |
 | `brand-voice:*` y `humanize-kit:voice-profiler` | Guía de voz por marca | Que las cuatro marcas no suenen igual | — | gratis | no |
-| Windsor (conector) | Métricas de Meta, GA4 y Search Console | Lecturas, cuando haya cupo | Hoy en pausa (plan gratis: 1 cuenta, hay 8); `execute_action` bloqueado | gratis (1 cuenta) | sí: conecta, en pausa (22/11) |
-| vidIQ | Tendencias y palabras clave de YouTube y TikTok | — | Siempre: hasta la investigación cuesta de 1 a 5 créditos por llamada | gasta créditos: bloqueado | no |
+| Windsor (conector) | Métricas de Meta, GA4 y Search Console | Lecturas, cuando haya cupo | Hoy en pausa (plan gratis: 1 cuenta, hay 8); `execute_action` se consulta | gratis (1 cuenta) | sí: conecta, en pausa (22/11) |
+| vidIQ | Tendencias y palabras clave de YouTube y TikTok | — | Siempre: hasta la investigación cuesta de 1 a 5 créditos por llamada | gasta créditos: se consulta; se consulta | no |
 
 ## Landings y SEO
 
@@ -100,7 +100,7 @@ Costo: **gratis** = no cobra · **incluido** = entra en un plan que ya se paga �
 | Motor de reels propio (edge-tts, ffmpeg, Remotion, Playwright) | Guion, voz en es-AR, render y revisión de cuadros (`04-redes-y-contenido.md`) | Reels de las cuatro marcas | Caras reales o carteles (regla 10) | gratis | sí: 5 a 6 minutos por reel con 4 núcleos |
 | `remotion:*`, `video-shotcraft`, `animation-studio`, `it-reelsmaker` | Video armado desde código | Reels animados y cortes verticales | — | gratis | Remotion sí (motor); los demás no |
 | ElevenLabs | Voz | Voces mejores que edge-tts, dentro del Starter | Comprar más | incluido | no registrada |
-| `codesign` (IMG.LY) | Motor de diseño que exporta PDF y mp4 | Carruseles y portadas con control exacto | `asset_generate` (bloqueado) | motor gratis; generar, sin confirmar | no |
+| `codesign` (IMG.LY) | Motor de diseño que exporta PDF y mp4 | Carruseles y portadas con control exacto | `asset_generate` (se consulta) | motor gratis; generar, sin confirmar | no |
 | `image-generation` | Guía para redactar pedidos de imagen (no genera nada) | Pedir piezas coherentes con la dirección de arte | — | gratis | no |
 | `watch-video` | Mira un video y lo describe | Desarmar una referencia | — | gratis | no |
 
@@ -158,7 +158,23 @@ Costo: **gratis** = no cobra · **incluido** = entra en un plan que ya se paga �
 - 29/11: Fable llegó a su límite de uso; Opus es el reemplazo de primer nivel. Si se agota Opus (pasó el 22/11), lo de criterio lo hace el chat principal o espera; no se baja a Sonnet sin avisar.
 - Cada pedido lleva la línea de arranque de `00`, las skills útiles y permiso para usar otras. Uso (regla 13): tandas de a dos y programas que devuelven una línea.
 
-## Pagas o que gastan créditos (bloqueadas)
+## Pagas o que gastan créditos (se consultan, no se bloquean)
+
+> **29/11, orden del dueño:** nada queda bloqueado del todo. La acción que gasta pide confirmación con el costo; lo gratis pasa directo. Lo que sigue explica por qué cobra cada una.
+
+| Herramienta | Parte gratis (pasa directo) | Parte que gasta (se consulta) |
+| --- | --- | --- |
+| Kling | `who_am_i`, `query_tasks`, listas de elementos | Generar imagen o video |
+| Abracadabrax (video, imagen, música, producto, redes, canciones) | `prepare_*` (arma el proyecto y muestra el costo), `get_*_job` | `generate_*` |
+| Creative Claw | Saldo, estimador de costo, listas, buscar | Generar, renderizar, mejorar, clonar voz |
+| Logo maker, UGC, anime, video-image-maker | `prepare_*`, ver el trabajo | `generate_*` |
+| vidIQ | Saldo y perfil | Casi todo: hasta la investigación cuesta créditos |
+| Manifold | Search Console, Analytics, Business Profile, ver tareas | El resto (SEO, redes, anuncios, contactos) |
+| Vercel, Supabase | Todo lo de lectura y despliegue normal | Comprar dominios, crear proyectos o ramas pagas, generar con IA |
+| Figma, Adobe | Leer diseños, recortes, PDF, fuentes | Generar imágenes, rellenos generativos, licencias de Stock |
+| ElevenLabs | Voces y audios dentro del Starter | Llamadas a gente real (salientes o en lote) |
+| AdCopilot | Lecturas e informes | Encender o cambiar campañas (las lanzan los dueños) |
+
 
 Permitidos: ElevenLabs (Starter ya pago, sin comprar más) y Gemini en los bots (USD 30 por mes; corre en el panel, no por conector). Lo que pide inicio de sesión no cobra hoy, pero se bloquea por si se conecta. El asterisco en el nombre del servidor (`mcp__abracadabrax-*`) no está documentado: se lista cada uno.
 
@@ -216,12 +232,14 @@ La lista exacta para `permissions.deny` de `.claude/settings.json` es la primera
 
 ## Plugins que solo meten ruido
 
+> **29/11, orden del dueño:** todas las herramientas, plugins, skills y conectores se tienen en cuenta, pero se usan cuando la tarea lo pide o ayudan, no al abrir la sesión por lo que pidan sus avisos, y ninguno puede frenar el trabajo. Los avisos de «usá esta skill antes de todo» se ignoran.
+
 Comprobado el 29/11 en los `hooks.json` de los plugins: meten texto al arrancar, en cada mensaje o en cada subagente, y compiten con el dueño. **Manda `ORDENES.md`**: si un plugin dice «usá esta skill antes de todo», no se cumple.
 
 | Plugin | Qué mete | Recomendación |
 | --- | --- | --- |
 | `agentone-token-compression` | Texto en cada mensaje; recorta la salida de los comandos que lee Claude y agrega avisos («corré /optimize») | Pedir al dueño que lo desactive: cambia lo que Claude ve |
-| `superstack` | Instrucciones al arrancar, en cada mensaje y antes de cada herramienta | Pedir que lo desactive |
+| `superstack` | Instrucciones al arrancar, en cada mensaje y antes de cada herramienta; frenaba cada subida a GitHub | Su freno quedó apagado por proyecto (`SUPERSTACK_GATES=off` en `.claude/settings.json`, 29/11); el resto se ignora |
 | `claude-context-optimizer` | Un «coach» de instrucciones en cada mensaje y tareas propias al arrancar | Pedir que lo desactive |
 | `cognee-memory` | Guarda cada mensaje y suma contexto | **No es ruido:** es la memoria aprobada en el plan del 29/11. Se queda |
 | `memory-toolkit`, `active-memory` | Registro propio al arrancar y avisos en cada mensaje | Pedir que los desactive: el cerebro ya hace el cierre y el traspaso |

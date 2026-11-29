@@ -82,6 +82,7 @@ Corto, en minúscula, con errores de tipeo; muchas órdenes en un mensaje: conte
 5. Si tardás, avisá; si se corta, checkpoint y retoma programada.
 6. Nada en serie sin un modelo aprobado por él: antes, referencias que le gusten, presupuesto de prueba y qué marca va primero («no. pará. preguntame antes. hagamos algo mejor», 29/11).
 7. Sin suscripción a avisos de GitHub ni de Vercel de los PR (29/11).
+8. Los controles consultan, no prohíben: borrar lo grande y usar lo pago se consulta; lo chico y lo gratis, directo (29/11).
 
 ## Reglas del negocio que no se negocian
 

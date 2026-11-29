@@ -31,7 +31,7 @@ Orden del dueño (22/11): «siempre tienen que estar esas reglas marcadas, para 
 
 ## 2. Herramientas: usar las que la tarea necesite, cuando las necesite (29/11: manda `ORDENES.md`)
 
-1. **Catálogo:** elegí con `herramientas.md` (qué es, cuándo sí, cuándo no, cuánto cuesta); `18-mapa-de-skills-y-plugins.md` queda como detalle por escritorio. Lo pago está bloqueado por código.
+1. **Catálogo:** elegí con `herramientas.md` (qué es, cuándo sí, cuándo no, cuánto cuesta); `18-mapa-de-skills-y-plugins.md` queda como detalle por escritorio. Lo pago se consulta con su costo (el control pide confirmación solo en la parte que gasta).
 2. **Buscar más al empezar:**
    - skills con `SearchSkills` o `coding-skills:find-skill`;
    - plugins con `SearchPlugins`;
