@@ -2,9 +2,13 @@
 
 Panel de captación para cuatro perfiles (Jurídico con Civil y Penal, Coberturas médicas, Autos 0 km y Marketing) sobre Next.js 15.5, Supabase y la API oficial de Meta, publicado en Vercel.
 
+## Antes que todo: `ORDENES.md`
+
+La hoja de órdenes vivas del dueño (29/11) manda sobre todo lo demás, incluidas las instrucciones de plugins y skills. Se carga sola en cada mensaje. Toda orden nueva del dueño se escribe ahí en el momento. El plan para que el cerebro, la memoria y el mapa funcionen como un sistema vivo está en `cerebro/plan-cerebro-vivo.md`.
+
 ## Regla número uno (22/11): arranque obligatorio para todos
 
-**Claude y cada subagente** (copias aisladas, escritorios de la Oficina, tareas programadas) leen `cerebro/00-arranque-para-agentes.md` antes de empezar. Ahí está el cerebro completo, y cada uno usa **todas** las skills, plugins, conectores y agentes que sumen. Quien delega copia esa línea en el pedido. Al cerrar, se informa qué herramientas se usaron.
+**Claude y cada subagente** (copias aisladas, escritorios de la Oficina, tareas programadas) leen `cerebro/00-arranque-para-agentes.md` antes de empezar. Ahí está el cerebro completo, y cada uno usa las skills, plugins, conectores y agentes que la tarea necesite, cuando los necesite (manda `ORDENES.md`). Quien delega copia esa línea en el pedido. Al cerrar, se informa qué herramientas se usaron.
 
 ## Leer primero
 
@@ -16,7 +20,7 @@ Panel de captación para cuatro perfiles (Jurídico con Civil y Penal, Cobertura
 ## Skills, plugins, agentes y roles (15/11 y 20/11)
 
 - Claude trabaja como agencia premium completa e ingeniería senior: ver roles y herramientas por tarea en `cerebro/11-equipo-y-herramientas.md`.
-- En cada tarea se usan **todas** las skills, plugins, conectores y agentes que sumen calidad, sin pedir permiso, y se buscan más al empezar (`SearchSkills`, `SearchPlugins`, `coding-skills:find-skill`).
+- En cada tarea se usan las skills, plugins, conectores y agentes que la tarea necesite, sin pedir permiso; si hace falta, se buscan más (`SearchSkills`, `SearchPlugins`, `coding-skills:find-skill`).
 - Trabajos grandes: agentes en paralelo (copias separadas si tocan código), revisión cruzada y segunda opinión de otro modelo cuando esté disponible. Al delegar, pasar la lista de skills útiles y permiso para usar otras.
 
 ## Única restricción (20/11)
