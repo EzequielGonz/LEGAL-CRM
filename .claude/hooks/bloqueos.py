@@ -128,15 +128,24 @@ def rama_actual(cwd):
 
 
 def respaldo_main(cwd, remoto="origin"):
-    """Guarda el main actual del remoto en una etiqueta antes de subir. Si no puede, pide confirmación."""
+    """Antes de subir a main tiene que existir un respaldo del main actual (orden del dueño, 29/11):
+    una rama o etiqueta `respaldo/main-…` que apunte a la misma versión. Si no está, intenta crear la etiqueta;
+    si el remoto no deja (en la nube solo se puede subir a la rama de trabajo), pide crearla por GitHub."""
     if os.environ.get("BLOQUEOS_SIN_RESPALDO") == "1":
         return
     repo = raiz_repo(cwd) or cwd
+    c1, salida = git(["ls-remote", remoto, "refs/heads/main"], repo, tiempo=20)
+    actual = salida.split()[0] if c1 == 0 and salida.strip() else ""
+    if not actual:
+        preguntar("No pude leer el main actual para respaldarlo (ORDENES.md regla 11): confirmá si seguís igual.")
+    _, respaldos = git(["ls-remote", remoto, "refs/heads/respaldo/*", "refs/tags/respaldo/*"], repo, tiempo=20)
+    if any(l.split()[0] == actual for l in respaldos.splitlines() if l.strip()):
+        return
     etiqueta = "respaldo/main-" + datetime.now(BA).strftime("%Y%m%d-%H%M%S")
-    c1, _ = git(["fetch", "-q", remoto, "main"], repo, tiempo=20)
-    c2, _ = git(["push", "-q", remoto, f"FETCH_HEAD:refs/tags/{etiqueta}"], repo, tiempo=20) if c1 == 0 else (1, "")
-    if c1 != 0 or c2 != 0:
-        preguntar("No pude guardar el respaldo de main antes de subir (ORDENES.md regla 11): confirmá si seguís igual.")
+    c2, _ = git(["push", "-q", remoto, f"{actual}:refs/tags/{etiqueta}"], repo, tiempo=20)
+    if c2 != 0:
+        preguntar("Falta el respaldo de main (ORDENES.md regla 11). Crealo primero por GitHub: rama "
+                  f"`{etiqueta}` desde main (mcp__github__create_branch), y volvé a intentar.")
 
 
 # ---------------------------------------------------------------- partir el comando
