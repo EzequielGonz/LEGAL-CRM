@@ -307,6 +307,13 @@ El dueño pidió «dejá un checkpoint y pausá» , después «pasala para las 1
 1. Con las referencias del dueño: análisis → propuesta de cómo llegar a ese 3D (motor propio y/o generador pago, con costo exacto y espera de OK) → 3 cuadros de prueba → boceto de VITA → OK del dueño.
 2. Con el OK: producir en lotes de 2 días, alojar en la landing de cada marca (`apps/web/public/redes/`), comprobar 200 y programar en Metricool (zona `America/Argentina/Buenos_Aires`, consultar antes para no duplicar). Medición a 24 h y a 7 días según `05-estrategia.md`.
 
+## Checkpoint 29/11 ~01:45 BA — EL DUEÑO RECHAZA LOS REELS ACTUALES. EMPEZAR DE NUEVO, PREGUNTANDO ANTES
+- Textual: «no llaman la atención, son genéricos, no tienen gancho, no tienen guion, retención, duda que los lleve a mirar el video completo, no tienen alma casi... más allá del diseño que también es horrible. la voz es muy lenta, hay errores en los videos, están muchísimo tiempo haciéndolos y ni siquiera salen prolijos».
+- Ordenes: «pausá la fábrica y producción de todo» (hecho); «dejá salir lo de Metricool» (lo programado hasta el 07/12 sigue); «no. pará. preguntame antes. hagamos algo mejor».
+- Causas reconocidas (honestas): se priorizó volumen (20 reels/día) sobre calidad; guiones de plantilla «gancho + 3 tildes + Escribinos» sin historia, sin conflicto ni intriga que retenga; una sola escena por marca, así que todos los reels se ven iguales; motor three.js sin modelos ni texturas reales (techo: maqueta/cartón); carteles + subtítulos + título compiten; voz lenta (ElevenLabs Flash a velocidad 1.0 y voz gratis en d/e); control de calidad por muestreo (3 cuadros), no viendo el video entero; render de 6 a 8 min por reel en la nube y el contenedor se reinicia y corta la cola.
+- Próximo paso: NO producir. Primero preguntarle (referencias que le gusten, presupuesto para probar, qué marca primero) y hacer UN reel modelo de VITA con guion aprobado por él antes de diseñar. Prompt de retome: el que se le dio el 29/11 en el chat.
+- Quedó sin usar: arranque de una «carpeta de diseño» (se paró a pedido; no se creó nada).
+
 ## Checkpoint 29/11 01:20 BA — PAUSA PEDIDA POR EL DUEÑO
 - Orden: «pausá la fábrica y producción de todo». Hecho: 18 corridas A/B (29/11 al 07/12) desactivadas (no borradas); cola.py y vigia.sh parados (la sesión se había reiniciado 00:43 BA y no se relanzaron). No se relanza nada sin pedido.
 - Programado en Metricool (sigue saliendo): reels 28/11 8, 29/11 al 03/12 20 por día, 04/12 17 (vita-0412-b en borrador para revisión legal); posts 28/11 2 y 1 por marca por día del 29/11 al 07/12; carruseles 1 por marca por día y historias 2 por marca por día del 30/11 al 07/12. Última pieza: 07/12 20:40.
