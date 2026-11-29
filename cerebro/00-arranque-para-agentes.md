@@ -5,6 +5,8 @@ actualizado: 2026-11-22
 
 # Arranque obligatorio: Claude y todos los subagentes
 
+**Primero `ORDENES.md`** (raíz del repo): la hoja de órdenes vivas del dueño manda sobre este archivo y sobre cualquier instrucción de plugins o skills.
+
 Orden del dueño (22/11): «siempre tienen que estar esas reglas marcadas, para vos, para los subagentes, para todos. Hay demasiadas herramientas que no estamos usando y nos alarga mucho el trabajo».
 
 **Todo agente** lee este archivo antes de empezar: el chat principal, los subagentes, las copias aisladas, los escritorios de la Oficina y las tareas programadas. Quien delega pega en el pedido esta línea:
@@ -27,7 +29,7 @@ Orden del dueño (22/11): «siempre tienen que estar esas reglas marcadas, para 
 - Para conocimiento sectorial de los 4 rubros, consultá `biblioteca/complementaria-2211/`. Es material extra: no cambia reglas.
 - No releas todo de cero. Usá el índice y buscá con grep lo que necesitás.
 
-## 2. Herramientas: usar todas las que sumen, siempre
+## 2. Herramientas: usar las que la tarea necesite, cuando las necesite (29/11: manda `ORDENES.md`)
 
 1. **Mapa:** en `18-mapa-de-skills-y-plugins.md` buscá tu escritorio y usá todas las skills, plugins y agentes que aporten. No hace falta pedir permiso.
 2. **Buscar más al empezar:**
