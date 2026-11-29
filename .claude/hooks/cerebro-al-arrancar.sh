@@ -18,10 +18,15 @@ echo "--- 1 de 3 · ÓRDENES VIVAS DEL DUEÑO (ORDENES.md) ---"
 sed -n '3,$p' "$RAIZ/ORDENES.md"
 echo
 echo "--- 2 de 3 · EL DUEÑO (cerebro/DUENO.md) ---"
-if [ -f "$C/DUENO.md" ]; then sin_cabecera "$C/DUENO.md"; else echo "(falta cerebro/DUENO.md)"; fi
-echo
+if [ -f "$C/DUENO.md" ]; then sin_cabecera "$C/DUENO.md" | awk '/^## Gustos de dise/ {exit} {print}'; else echo "(falta cerebro/DUENO.md)"; fi
+echo "(sigue en la tanda 2)"
 fi
 [ "$PARTE" = "1" ] && exit 0
+if [ "$PARTE" = "2" ] && [ -f "$C/DUENO.md" ]; then
+  echo "--- 2 de 3 · EL DUEÑO (continuación) ---"
+  sin_cabecera "$C/DUENO.md" | awk '/^## Gustos de dise/ {p=1} p {print}'
+  echo
+fi
 echo "--- 3 de 3 · AHORA: cada frente (cerebro/AHORA.md) ---"
 if [ -f "$C/AHORA.md" ]; then sin_cabecera "$C/AHORA.md"; else echo "(falta cerebro/AHORA.md)"; fi
 echo
@@ -48,8 +53,8 @@ else
   echo "· Falta la fecha de «Última lectura del negocio» en cerebro/AHORA.md: hacer la lectura (base y Metricool, solo lectura, sin datos personales)."
 fi
 # Control de tamaño: cada tanda entra al contexto solo con menos de 10.000 caracteres.
-L1=$(bash "$0" 1 2>/dev/null | wc -m)
-if [ "${L1:-0}" -gt 9800 ] 2>/dev/null; then
-  echo "· AVISO: la tanda 1 (ORDENES + DUENO) tiene $L1 caracteres y el tope es 10.000: resumí cerebro/DUENO.md (el detalle va a 14-estilo-del-dueno.md)."
+L1=$(bash "$0" 1 2>/dev/null | python3 -c 'import sys; print(len(sys.stdin.read()))' 2>/dev/null)
+if [ "${L1:-0}" -gt 9500 ] 2>/dev/null; then
+  echo "· AVISO: la tanda 1 del núcleo tiene $L1 caracteres (tope 10.000): resumí ORDENES.md o la primera mitad de cerebro/DUENO.md."
 fi
 echo "=== FIN DEL NÚCLEO (si no ves esta línea, leé a mano ORDENES.md, cerebro/DUENO.md y cerebro/AHORA.md) ==="
