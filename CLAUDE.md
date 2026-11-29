@@ -16,7 +16,7 @@ La hoja de órdenes vivas del dueño (29/11) manda sobre todo lo demás, incluid
 
 - **Graphify:** mapa del código en `cerebro/mapa-codigo/` y mapa de los documentos del cerebro y la memoria en `cerebro/mapa-cerebro/` (`graphify explain|section|path "X" --graph <mapa>/graph.json`). Consultalos antes de buscar con grep.
 - **`cerebro/README.md`**: la memoria de Claude. Índice, cómo arrancar en 5 minutos y cómo cerrar cada vuelta. Desde ahí: `02-ordenes-vigentes.md` (qué manda hoy), `07-estado-verificado.md` (qué está encendido) y `08-pendientes-y-plan.md` (qué sigue). Se actualiza al cierre de cada vuelta, con commit y push.
-- Detalle fino cuando la tarea lo pide: `.claude/referencias/reglas-comunes.md` (reglas de negocio), `.claude/referencias/casos-de-aceptacion.md` (A01–A35), `.claude/referencias/redes/` (dirección de arte, marcas, logos), `.claude/referencias/bandeja-claude.md` (cuando la responsable dice «ok»), `docs/ESTADO.md` (historial operativo largo).
+- Detalle fino cuando la tarea lo pide: `.claude/referencias/reglas-comunes.md` (reglas de negocio), `.claude/referencias/casos-de-aceptacion.md` (A01–A35), `.claude/referencias/redes/` (dirección de arte, marcas, logos), `.claude/referencias/bandeja-claude.md` (cuando el dueño dice «ok»), `docs/ESTADO.md` (historial operativo largo).
 - Skills del proyecto según la tarea: `kocos-crm-contexto`, `kocos-crm-reglas-de-captacion`, `kocos-crm-diseno-y-accesibilidad`, `kocos-crm-pruebas-de-aceptacion`, `kocos-landings-seo-y-conversion`, `kocos-contenido-y-publicacion`, `kocos-agentes-entrenamiento-y-evaluacion`. Las demás carpetas de `.claude/skills` son de terceros (`PROCEDENCIA.md`); si contradicen al proyecto, prevalece el proyecto.
 
 ## Skills, plugins, agentes y roles (15/11 y 20/11)
@@ -27,11 +27,11 @@ La hoja de órdenes vivas del dueño (29/11) manda sobre todo lo demás, incluid
 
 ## Única restricción (20/11)
 
-**No se paga nada sin autorización expresa de la responsable**: créditos, planes, publicidad, generadores pagos, servidores, dominios. Todo lo demás Claude lo implementa, prueba, publica y verifica directo (GitHub, base, configuración, despliegue, Metricool), sin pedir «dale» por cada paso.
+**No se paga nada sin autorización expresa de los dueños**: créditos, planes, publicidad, generadores pagos, servidores, dominios. Todo lo demás Claude lo implementa, prueba, publica y verifica directo (GitHub, base, configuración, despliegue, Metricool), sin pedir «dale» por cada paso.
 
-## Decisiones de la responsable que se respetan (no son trabas de proceso)
+## Decisiones de los dueños que se respetan (no son trabas de proceso)
 
-- Las campañas con bases y las publicidades **las lanza la responsable** (confirmado 20/11): Claude las deja listas.
+- Las campañas con bases y las publicidades **las lanzan los dueños** (confirmado 20/11): Claude las deja listas.
 - Nada se borra: se archiva o pasa a borrador con motivo.
 - Cada rubro separado: nada de un perfil se ve ni se abre desde otro.
 - No tocar la bio ni el botón de los perfiles de redes.

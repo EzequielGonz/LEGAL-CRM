@@ -11,7 +11,7 @@ Para que cualquier sesión futura de Claude trabaje como a él le gusta. Si algo
 ## Quién es
 
 - Son **dos dueños, desarrolladores**, que entran al panel desde PC y celular. **El que escribe en los chats es hombre** (lo aclaró el 21/11 al responder «productora»; ver `02-ordenes-vigentes.md`, bloque B).
-- Regla práctica: **nunca en femenino** y nunca «el dueño», «la usuaria» ni «productora». Usá «el dueño» o «los dueños», o hablale directo con voseo. Los documentos viejos del cerebro y de `cerebro/chats/` siguen diciendo «el dueño»: es un error heredado, no un dato. No los copies.
+- Regla práctica: **nunca en femenino** y nunca «el dueño», «la usuaria» ni «productora». Usá «el dueño» o «los dueños», o hablale directo con voseo (esta frase quedó rota por un reemplazo automático; lo que vale es ORDENES.md regla 1: nunca en femenino, ni «la dueña», «la responsable» ni «la usuaria»). Los documentos viejos del cerebro y de `cerebro/chats/` siguen diciendo «el dueño»: es un error heredado, no un dato. No los copies.
 - Del otro dueño no está confirmado el género: si dudás de quién habla o decide, «los dueños».
 - Entienden código, pero **piden explicaciones simples**. Quieren decidir ellos lo de negocio (campañas, plata, publicidad) y que Claude haga el resto de punta a punta.
 
@@ -44,12 +44,12 @@ Límite de lo que leí: los mensajes de las sesiones de Code de la nube se leyer
 
 ### Qué espera
 
-- **Ejecución, no consulta.** «Ejecuta y aplica los puntos 1 a 5» (C-traspaso, 14/11); «listo aplica las tres propuestas recomendadas» (15/11); «Pero lo estás ejecutando así? Arranca es dale» (15/11 07:36); «publicá todo» (14/11 08:36). Si hay una decisión de negocio, Claude propone y él contesta con una palabra.
-- **Rol de agencia premium y de ingeniero senior, con todo lo disponible.** «usa todos los skills plugins y conectores que tenes disponibles… toma el rol de experto en diseño, software, programador, ingeniero, todo todo senior» (H-claude, 20/11). «usa subagentes que hagan tareas por vos y orquesta todo, como si fueses el cerebro». «las skills asignadas solo por las reglas no, todas todas, incluso propone nuevas». «no hay límites con eso, las reglas viejas olvidalas». Está en `CLAUDE.md`.
-- **Velocidad y continuidad.** «hacelo rápido, no releas todo. retoma. graciasss» (H-claude, 20/11); «respondeme simple sin leer todo para ahorrar» (C-traspaso, 15/11 05:42). Para eso existe el cerebro: leer lo mínimo (`README.md`, 02, 07, 08) y seguir derecho.
+- **Ejecución, no consulta.** «Ejecuta y aplica los puntos 1 a 5» (C-traspaso, 14/11); «listo aplica las tres propuestas recomendadas» (15/11); «Pero lo estás ejecutando así? Arranca es dale» (15/11 07:36); «publicá todo» (14/11 08:36). Si hay una decisión de negocio, Claude propone y él contesta con una palabra. (reemplazado el 29/11 por ORDENES.md regla 3: lo chico, directo; lo grande o nuevo, primero 3 líneas y su «dale»)
+- **Rol de agencia premium y de ingeniero senior, con todo lo disponible.** «usa todos los skills plugins y conectores que tenes disponibles… toma el rol de experto en diseño, software, programador, ingeniero, todo todo senior» (H-claude, 20/11). «usa subagentes que hagan tareas por vos y orquesta todo, como si fueses el cerebro». «las skills asignadas solo por las reglas no, todas todas, incluso propone nuevas». «no hay límites con eso, las reglas viejas olvidalas». Está en `CLAUDE.md`. (lo de usar todas: reemplazado el 29/11 por ORDENES.md regla 5, se elige con el catálogo `cerebro/herramientas.md`)
+- **Velocidad y continuidad.** «hacelo rápido, no releas todo. retoma. graciasss» (H-claude, 20/11); «respondeme simple sin leer todo para ahorrar» (C-traspaso, 15/11 05:42). Para eso existe el cerebro: leer lo mínimo (`README.md`, 02, 07, 08) y seguir derecho. (reemplazado el 29/11 por ORDENES.md regla 2: el núcleo es ORDENES, DUENO y AHORA)
 - **Que termine solo, sin frenar.** «Empeza con el bloque 1 aplicalo y termina con todos los bloques sin frenar» (C-traspaso, 15/11 05:34); «no frenes» dos veces el 24/10 (H-cowork, chat 8); «bueno decile que arranque… que no frene, lo haga de corrido con el mismo modelo» (H-cowork, chat 1).
 - **Que se cuide el consumo.** Pregunta seguido cuánto tarda y cuánto cuesta («cuánto tardás aprox para terminar esto», «9 horas sigue siendo muchísimo», «¿qué es tanto lo que se hizo… que tarda tanto?», H-cowork chat 1 y C-traspaso 13/11 19:13). Si se corta por el límite, quiere que Claude **frene, deje un checkpoint y programe la retoma**: «cuando detectes eso, frena, deja un checkpoint y programa para cuando se reestablezca el límite» (C-redes, 20/11 07:23; el 21/11 hay una tarea programada de retoma).
-- **Checkpoints guardados a detalle.** «guarda todo a detalle 100% detalle que compacto la sesión» (C-redes, 20/11 06:06); «antes que usar un chat nuevo, guarda todo para compactar esta sesión» (06:24). Commit y push sin que lo pida (`02`).
+- **Checkpoints guardados a detalle.** «guarda todo a detalle 100% detalle que compacto la sesión» (C-redes, 20/11 06:06); «antes que usar un chat nuevo, guarda todo para compactar esta sesión» (06:24). Commit y push sin que lo pida (`02`). (subir a main: reemplazado el 29/11 por ORDENES.md regla 11, pide confirmación)
 - **Informes que digan la verdad del estado.** Especificado, implementado, probado, publicado, habilitado, con la versión comprobada (`02`, `CLAUDE.md`). Corrigió una vez que «un despliegue READY solo acredita el despliegue» (H-cowork, chat 4).
 
 ### Qué le molesta (ver también la sección 6)
@@ -74,7 +74,7 @@ Límite de lo que leí: los mensajes de las sesiones de Code de la nube se leyer
 ### Lo que le gusta
 
 - **Premium, con «factor wow», nada genérico ni «hecho por IA».** «no tiene un diseño premium… buscale la vuelta al diseño de las landing» (09/11 11:52, C-ctx). «muchos detalles así en las landing los hacen parecer muy hechas por IA… sigue viéndose muy IA» (09/11 06:58). Pidió pensar como «desarrollador UI UX profesional, diseñador gráfico profesional» (09/11 08:52).
-- **Panel llamativo, con vidrio y profundidad (13/11).** «bien llamativo»: vidrio, 3D, tarjetas que se inclinan, fondos animados, cifras que cuentan, gráficos con relieve. Referencia: el Instagram code.xr y su Topmate («Glassy Dashboard/Sidebar/Navigation Tabs»). **Modo oscuro por defecto** (`02`, panel y diseño; C-traspaso 13/11). Esto **reemplaza** el rediseño de octubre «sin 3D, paleta neutra» (`chats/2026-10-17-cowork-rediseno-panel-simple-avanzado.md`).
+- **Panel llamativo, con vidrio y profundidad (13/11).** «bien llamativo»: vidrio, 3D, tarjetas que se inclinan, fondos animados, cifras que cuentan, gráficos con relieve. Referencia: el Instagram code.xr y su Topmate («Glassy Dashboard/Sidebar/Navigation Tabs»). **Modo oscuro por defecto** (`02`, panel y diseño; C-traspaso 13/11). Esto **reemplaza** el rediseño de octubre «sin 3D, paleta neutra» (`chats/2026-10-17-cowork-rediseno-panel-simple-avanzado.md`). (lo «llamativo» quedó reemplazado el 22/11 y el 27/11: «no todo llamativo y exhorbitante»; ver «Sumado el 29/11»)
 - **Reel de una esfera de partículas con palabras resaltadas en un recuadro (21/11).** Pidió una página con ese estilo (referencia que él trae del reel; texto crudo del pedido no leído). Cómo tomarlo: es el nivel de dirección de arte que busca, una sola idea visual grande (la esfera), palabras clave que se prenden dentro de un recuadro, mucho movimiento y profundidad. Antecedente en el repo: el plan del ingreso con lámpara protagonista y partículas (`docs/rediseno/PLAN.md`). Se toma como recurso, no se copia el reel.
 - **Que el estilo de cada marca se reconozca.** Para la referencia visual de Automotores Kocos mandó 6 láminas de carrusel: fondo azul marino, títulos en mayúsculas gruesas, números con contorno, indicador de progreso (H-reels, 24/10).
 - **Mucho más definido, 4K.** «si puede ser en 4k ultra hd mejor aún»; «los personajes y animaciones que tengan mucha más definición calidad y resolución» (C-redes, 20/11 04:47 y 04:49). Logo o nombre del rubro siempre que se pueda (04:48).
@@ -132,7 +132,7 @@ Límite de lo que leí: los mensajes de las sesiones de Code de la nube se leyer
 
 ### Volumen
 
-- «No bajamos ningún ritmo, pegamos o pegamos» (20/11 06:06). Cronograma doble 20 al 29/11 (632 piezas); hasta 4 historias extra por día y marca y 1 TRIAL_REEL (`04`, `02`).
+- «No bajamos ningún ritmo, pegamos o pegamos» (20/11 06:06) (producir en serie sin su «este sí»: reemplazado el 29/11 por ORDENES.md regla 6). Cronograma doble 20 al 29/11 (632 piezas); hasta 4 historias extra por día y marca y 1 TRIAL_REEL (`04`, `02`).
 - «hacé cosas para generar contenido orgánico real real… subí aún más el volumen» (06:00). Las versiones B y R se hacen con **cambios reales** (gancho, escena, voz, música u orden); el pedido de «reversionar para que Meta no detecte duplicados» se anotó contra la regla de originalidad y queda **a definir** (`13`, hallazgo 8).
 - Antes de programar: consultar `getScheduledPosts` para no duplicar; zona `America/Argentina/Buenos_Aires`.
 - Ortografía revisada pieza por pieza: «fijate errores tipográficos, hacé un análisis de cada uno» (05:45).
@@ -187,11 +187,11 @@ Reglas de voz comunes:
 ### La única restricción
 
 - **No se paga nada sin autorización expresa**: créditos, planes, publicidad, generadores pagos (Veo, Kling, Runway, ElevenLabs, vidIQ con créditos), servidores, dominios. Presupuesto ya autorizado: Gemini USD 30 por mes, con **aviso al llegar al 80 %** (`02`, `12`). Para herramientas nuevas: Claude **propone** y deciden juntos, con tope razonable (no USD 1.000).
-- Lo demás se implementa, prueba, publica y verifica directo, sin pedir «dale» por cada paso (`CLAUDE.md`, 15/10 y 20/11).
+- Lo demás se implementa, prueba, publica y verifica directo, sin pedir «dale» por cada paso (`CLAUDE.md`, 15/10 y 20/11). (reemplazado el 29/11 por ORDENES.md reglas 3 y 11)
 
 ### Producción y autorización explícita
 
-- **Producción (Vercel, base, Metricool) solo si el dueño lo pide o si Claude pide autorización y la recibe.** Hasta nuevo aviso (21/11) el cerebro trabaja en solo lectura (`02`).
+- **Producción (Vercel, base, Metricool) solo si el dueño lo pide o si Claude pide autorización y la recibe.** Hasta nuevo aviso (21/11) el cerebro trabaja en solo lectura (`02`). (reemplazado el 29/11 por ORDENES.md regla 11: producción solo con pedido u OK)
 - Las **campañas con bases y las publicidades las lanza él** (confirmado 20/11). Claude las deja completas, con «qué falta para lanzar» en cero (`02`). Publicar código no lanza nada.
 - La Preview de Vercel comparte base y líneas con producción: probar ahí tiene efectos reales (`CLAUDE.md`).
 - «Nada se borra»: se archiva o pasa a borrador, con motivo y forma de revertir (`02`, 13/11). «Nada se activa solo» (el archivo automático a 30 días quedó implementado y **apagado**, C-panel).
@@ -253,9 +253,82 @@ Errores de proceso para no repetir (lo que aprendió Claude, no un reproche text
 
 ## Cómo arrancar una sesión con él (resumen de 6 pasos)
 
-1. Leé `README.md`, `02`, `07` y `08` y seguí derecho; no releas todo.
+1. Leé `README.md`, `02`, `07` y `08` y seguí derecho; no releas todo. (reemplazado el 29/11 por ORDENES.md regla 2)
 2. Tratalo en masculino o en plural neutro («el dueño», «los dueños»). Voseo, corto, simple.
 3. Antes de preguntar, buscá en el repo, el cerebro y la base.
 4. Con un pedido de diseño o contenido: **un solo rubro primero**, boceto, él aprueba, después producís y programás. Si no pidió producir, no producís.
 5. Nada de pagos; nada de producción sin su pedido o su autorización; las mejoras de bots, como propuesta que suma.
 6. Cerrá con un informe con estados reales y, si él pide pasarle algo a Cowork, un prompt listo para pegar.
+
+---
+
+## Sumado el 29/11/2026 (lectura completa de los chats)
+
+Leído: los mensajes crudos de `chats/claude-comun/` (CC, 8 chats), los 10 historiales de `chats/cowork/` (cowork-a a cowork-j: órdenes, correcciones y anexos), las citas textuales de los 7 volcados de Code, `23-dossier-de-diseno.md`, `bitacora.md`, los traspasos y `conversaciones/2026-11-29.md`. Solo va lo que no estaba arriba. El resumen que se carga al arrancar es `cerebro/DUENO.md`.
+
+### Quién es y cómo opera
+
+- Opera a mano lo que Claude no alcanza. Las líneas: «tengo un solo telefono y siempre tengo que cerrar las cuentas, son 6 lineas en total»; probó emuladores él mismo y quiere «tener las 6 lineas en un solo lugar, que queden prendidas ahi, y que… si en algun momento se desconecta alguna, vuelva a conectarse sola al panel» (CC, 17/11). También carga webhooks y plantillas de Meta, registros DNS, Search Console y Analytics: «1. Estudio Juridico Vita - VERIFICADO…» (cowork-h, 20/10).
+- Cuando hace falta su mano pide la lista corta: «dejame lo que tengo que hacer yo manualmente, corto y simplificado» (cowork-e, 17/10). Pregunta dónde va cada cosa: «En que parte agrego el registro TXT», «¿Donde encuentro los 4 IDs de Google Analytics?» (cowork-h).
+- Si algo se cae por un pago, lo resuelve él: «Revisa el crm por favor, esta caido» → «ya pague la suscripcion» (C-ctx).
+- Maneja el modelo y el esfuerzo él mismo (`/model`) y pide consejo de costo: «cuanto sale 1 hr de fable 5 con esfuerzo alto?» (cowork-a, 13/10), «que modelo y esfuerzo me recomendas? cuanto tardas en terminar?» (cowork-e). Su esquema de octubre: lo pesado primero con el mejor modelo, revisiones al final, y «cuando termines lo mas pesado y empiecen cosas sencillas deja un punto de control, pausa y avisame asi cambio el modelo» (cowork-e, 17/10). El barato, «solo para tareas muy muy pero muy sencillas» (C-ctx). Coincide con ORDENES.md regla 4.
+
+### Cómo decide (patrones que no estaban)
+
+- Diagnóstico primero, cambios después: «Hace una auditoría completa y exhaustiva… como si fueses el dueño… no modifiques nada todavia… dame un reporte» (C-ctx); «Dame una propuesta y un plan de accion a ejecutar» y «si tenes alguna pregunta o propuesta en base al panel actual, decime antes de avanzar» (C-traspaso, 13/11). En el rediseño: «me los comentas en el chat y yo te doy el ok para que arranques a re-diseñar» (C-panel, 19/11). Coincide con ORDENES.md regla 3.
+- Vista previa antes que producción: «NO LO SUBAS A PRODUCCION HACELO UNA PREVIEW Y DEJALO LISTO PARA IMPLEMENTARLO EN CASO DE APROBACION» (C-ctx).
+- Lo visible primero: «nadie va a ver eso, dejalo para el final» (cowork-a, 13/10).
+- Sumar y reciclar, no rehacer: «no tenes que rehacer todo de 0, sobre lo que ya hay tenes que sumar mejoras» (cowork-a, 13/10); «repitamos algunas fotos cada cierto tiempo para no crear tantos posts de 0» (C-ctx).
+- Automático antes que manual, y sin gasto inútil: «revisión manual es algo muy extremo»; el análisis de cada base extraída era un gasto innecesario (cowork-g, 19/10); el seguimiento, «que no se tenga que activar ni cargar manualmente» (C-ctx).
+- Herramientas sin techo fijo: «que no haya limites, ni reglas fijas, que pueda hacerse todo» (laboratorio y asistente, C-traspaso, 15/11).
+- La visión del panel: «como si tuvieramos instagram facebook y whatsapp abiertos dentro del mismo panel» (C-ctx).
+- Respeto por el prospecto: «SIEMPRE RESPETANDO EL INTERES DE LA PERSONA SI NO QUIERE QUE LE HABLEN MAS SE DISCULPA Y QUEDA A DISPOSICIÓN» (cowork-i, 24/10).
+- Revisa cómo delega Claude: «no le estas dando la info completa de programar cuando arranca y demas, dale todo a detalle» (C-redes, 20/11); «en los dos prompts que le diste a los agentes, solo agregaste 2 skills» (C-traspaso).
+- Para documentar: «No resumas de más: prefiero que sobre a que falte» (pedido de volcado del 21/11, en todos los chats).
+- Sobre un plan ya aprobado (29/11): «no me vuelvas a preguntar si arrancás ni pidas confirmación entre pasos. Frená solo si algo te bloquea de verdad o si hace falta gastar plata» (`conversaciones/2026-11-29.md`).
+
+### Cómo escribe (patrones nuevos)
+
+- Si no le contestan, **manda el mismo mensaje otra vez** (CC 20/11 08:16 y 08:19, 08:24 y 08:25, 08:05 y 08:07; cowork-a 13/10 06:33 y 06:35) o escribe «Intentar nuevamente». Lectura de Claude: no le llegó respuesta; contestar ya y corto.
+- Interrumpe y retoma: «retoma, corte sin querer» (cowork-a). Cuando solo quiere una respuesta, cierra cada pregunta con «no sigas aun» o «no retomes todavia» (cowork-e, 17/10).
+- Bloques enteros en mayúsculas cuando quiere cerrar ya: «SALTA TODO ESO IMPLEMENTA TODOS LOS CAMBIOS Y SOLAMENTE HACE UNA REVISION VISUAL FINAL Y LISTO» (cowork-f, 17/10).
+- Chequea que lo entendieron: «…que esto sea manual y no cambie nada de lo que ya hay andando, me explico?» (C-traspaso).
+- En las pantallas copia el texto exacto que quiere sacar y da la razón: «"Bot . 35 de 100 y en captacion y trato" Eso sacarlo»; «el menu de "EN VIVO" sacarlo… Seria algo innecesario» (C-panel).
+- Para otros chats (Chrome, Cowork) manda pedidos largos y estructurados, con límites claros: «Solo mirar: no publiques, no comentes, no sigas, no cambies configuraciones ni mandes mensajes» (CC, 20/11).
+- Usa los comandos de la herramienta: `/model`, `/clear` y `/compact <compacta unicamente lo innecesario, para continuar con el contexto de base, sin perder detalles importantes>` (C-traspaso).
+- A veces pega claves o el código de ingreso en el chat (cowork-d 15/10; C-traspaso 13/11): no se copian a ningún archivo y se le recuerda cambiarlos.
+
+### Correcciones que faltaban en la tabla de la sección 6
+
+| Error | Qué dijo él | Fuente |
+| --- | --- | --- |
+| Borrar algo que existía | «eliminaste el numero principal, el que esta vinculado a meta, volve a agregarlo, que pueda cargar campañas con los numeros que ya estaban» | C-ctx |
+| Mezclar Meta y Wasender | «es que se esta mezclando todo lo de wasender con lo de meta, hay que separar eso» | C-ctx |
+| Decidir algo que él no dijo («ver datos sensibles» en la ficha) | «De dónde sacaste eso? Por favor leé el cerebro, la memoria, el proyecto completo, chat por chat» | `02`, 27/11 |
+| Publicar sin mirar en pantalla (vuelta 5) | «sigue todo igual… súper básico» | `bitacora.md`, 22/11 |
+| Cambio de diseño drástico | «es dejarlo tal cual está ahora pero mejorarlo un poco, no así de drástico el cambio» | `02`, 27/11 |
+| Laboratorio de bots | «está re mal hecho» | traspaso 27/11 |
+| El cerebro de la sesión desactualizado | «el cerebro que estás usando vos acá no está actualizado como el del panel» | traspaso 27/11 |
+| Perder el hilo | «me pasa con absolutamente todo esto: perdés el hilo, hacés lo que querés, no me entendés, se termina haciendo cualquier cosa» | 29/11 |
+
+### Diseño: lo nuevo del 22 al 27/11 (detalle en `23-dossier-de-diseno.md`)
+
+- Aprobó: «ok ahora si me gusta mucho mas todo» (22/11 07:03, panel clásico con detalle fino); «la oficina asi como esta me encanto» (22/11); «las animaciones y demás del cerebro me encantan pero no es funcional» (27/11).
+- Rechazó: «no lo hagas tan colorido… hace colores simples no todo como un juego» (22/11 20:52); los pasteles, «re contra infantiles y de colegio» (27/11); «no una app de colegio… elegante, premium, caro» y «no todo llamativo y exhorbitante como esta ahora» (27/11, reemplaza el «bien llamativo» del 13/11); «que no se muevan los carteles con el mouse» (22/11); «la tipografia tambien es rara en TODO el panel» (27/11).
+- Muestras: con fotos alcanza, sin muestra navegable (27/11).
+- «Suave» es oscuro neutro con un acento apagado, no pastel (lección del dossier; lectura de Claude).
+
+### Landings y público (septiembre)
+
+- Primer pedido de SEO: «no quiero que toques nada del diseño», con un SEO «realmente gigante pero totalmente invisible» y prioridad AMBA (CC, 28/09). Marketing: «no solo ofrecer paginas web sino tambien automatizaciones o proyectos mas grandes», para «TODOS» los rubros (CC, 30/09).
+- Público de Coberturas que dio el 28/09: «en relacion de dependencia, con alto poder adquisitivo y grupos familiares tambien, todo, menos jubilados, de hasta 60 años en su posibilidad». Choca con «nunca excluye por edad» (sección 4): **a confirmar con él**; mientras tanto vale la sección 4.
+
+### Contradicciones entre fuentes
+
+| Tema | Lo viejo | Lo que manda |
+| --- | --- | --- |
+| Revisiones | «FINALIZA TODO MENOS LAS MEDICIONES REVISIONES» (cowork-f, 17/10) | Auditar siempre antes de entregar (ORDENES.md reglas 4 y 6) |
+| Bocetos | «haceme un boceto de cada rubro» (cowork-j, 24/10; la queja era por rubros equivocados) | Un solo rubro primero (20/11) |
+| Meta | «no vamos a usar mas meta. Solo Wasender» (C-ctx, noviembre) | Meta y Wasender separados; una línea fija de Meta por rubro (17/11 y 21/11, `02`) |
+| Nombre de la agencia | La plantilla de cierre del 21/11 todavía dice «con la agencia ORVIAN» | Kocos Marketing (20/11) |
+| Trato | `CLAUDE.md` («la responsable») y partes de `02` («ella», «como usuaria») | Hombre, nunca en femenino (ORDENES.md regla 1) |
