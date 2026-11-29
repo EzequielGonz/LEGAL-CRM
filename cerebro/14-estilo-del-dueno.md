@@ -11,7 +11,7 @@ Para que cualquier sesión futura de Claude trabaje como a él le gusta. Si algo
 ## Quién es
 
 - Son **dos dueños, desarrolladores**, que entran al panel desde PC y celular. **El que escribe en los chats es hombre** (lo aclaró el 21/11 al responder «productora»; ver `02-ordenes-vigentes.md`, bloque B).
-- Regla práctica: **nunca en femenino** y nunca «el dueño», «la usuaria» ni «productora». Usá «el dueño» o «los dueños», o hablale directo con voseo (esta frase quedó rota por un reemplazo automático; lo que vale es ORDENES.md regla 1: nunca en femenino, ni «la dueña», «la responsable» ni «la usuaria»). Los documentos viejos del cerebro y de `cerebro/chats/` siguen diciendo «el dueño»: es un error heredado, no un dato. No los copies.
+- Regla práctica: **nunca en femenino** y nunca «la dueña», «la usuaria» ni «productora». Usá «el dueño» o «los dueños», o hablale directo con voseo (esta frase quedó rota por un reemplazo automático; lo que vale es ORDENES.md regla 1: nunca en femenino, ni «la dueña», «la responsable» ni «la usuaria»). Los documentos viejos del cerebro y de `cerebro/chats/` siguen diciendo «el dueño»: es un error heredado, no un dato. No los copies.
 - Del otro dueño no está confirmado el género: si dudás de quién habla o decide, «los dueños».
 - Entienden código, pero **piden explicaciones simples**. Quieren decidir ellos lo de negocio (campañas, plata, publicidad) y que Claude haga el resto de punta a punta.
 
