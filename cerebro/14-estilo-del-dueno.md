@@ -11,7 +11,7 @@ Para que cualquier sesión futura de Claude trabaje como a él le gusta. Si algo
 ## Quién es
 
 - Son **dos dueños, desarrolladores**, que entran al panel desde PC y celular. **El que escribe en los chats es hombre** (lo aclaró el 21/11 al responder «productora»; ver `02-ordenes-vigentes.md`, bloque B).
-- Regla práctica: **nunca en femenino** y nunca «la dueña», «la usuaria» ni «productora». Usá «el dueño» o «los dueños», o hablale directo con voseo (esta frase quedó rota por un reemplazo automático; lo que vale es ORDENES.md regla 1: nunca en femenino, ni «la dueña», «la responsable» ni «la usuaria»). Los documentos viejos del cerebro y de `cerebro/chats/` siguen diciendo «el dueño»: es un error heredado, no un dato. No los copies.
+- Regla práctica: **nunca en femenino** y nunca «la dueña», «la usuaria» ni «productora». Usá «el dueño» o «los dueños», o hablale directo con voseo (ORDENES.md regla 1). Los documentos viejos del cerebro y de `cerebro/chats/` que dicen «la responsable» o «ella»: es un error heredado, no un dato. No los copies.
 - Del otro dueño no está confirmado el género: si dudás de quién habla o decide, «los dueños».
 - Entienden código, pero **piden explicaciones simples**. Quieren decidir ellos lo de negocio (campañas, plata, publicidad) y que Claude haga el resto de punta a punta.
 
@@ -331,4 +331,4 @@ Leído: los mensajes crudos de `chats/claude-comun/` (CC, 8 chats), los 10 histo
 | Bocetos | «haceme un boceto de cada rubro» (cowork-j, 24/10; la queja era por rubros equivocados) | Un solo rubro primero (20/11) |
 | Meta | «no vamos a usar mas meta. Solo Wasender» (C-ctx, noviembre) | Meta y Wasender separados; una línea fija de Meta por rubro (17/11 y 21/11, `02`) |
 | Nombre de la agencia | La plantilla de cierre del 21/11 todavía dice «con la agencia ORVIAN» | Kocos Marketing (20/11) |
-| Trato | `CLAUDE.md` («la responsable») y partes de `02` («ella», «como usuaria») | Hombre, nunca en femenino (ORDENES.md regla 1) |
+| Trato | `CLAUDE.md` y `02` decían «la responsable» y «ella» (corregidos el 29/11) | Hombre, nunca en femenino (ORDENES.md regla 1) |

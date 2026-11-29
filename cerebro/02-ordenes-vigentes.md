@@ -23,7 +23,7 @@ Todo lo demás son **decisiones de negocio** del dueño (abajo), no trabas de pr
 | Fecha | Orden |
 | --- | --- |
 | 15/10 | Acceso total a todo el proyecto. Claude implementa directo (GitHub, base, configuración, despliegue) sin pedir «dale» por cada acción |
-| 19/10 | Nada de ZIP ni paquetes para el programador: se implementa, se prueba (typecheck, lint, pruebas, build), se publica en main y se recorre como usuaria antes de informar |
+| 19/10 | Nada de ZIP ni paquetes para el programador: se implementa, se prueba (typecheck, lint, pruebas, build), se publica en main y se recorre como usuario antes de informar |
 | 14/11 | Se trabaja con el modelo principal; otro modelo solo para tareas secundarias muy simples |
 | 15/11, 20/11 | Usar todas las skills, plugins, conectores y agentes que sumen, sin pedir permiso salvo pagos; buscar más al empezar cada tarea; repartir trabajos grandes entre agentes en paralelo (copias separadas si tocan código), cerrar con revisión cruzada y segunda opinión de otro modelo; al delegar, pasar la lista de skills útiles y permiso de usar otras |
 | 20/11 | Rol de Claude: agencia premium completa (director creativo, diseñador, motion designer, estratega y community manager, performance, SEO y landings, investigador de tendencias) + ingeniería senior del CRM. «Hacer todo», de punta a punta |
@@ -36,14 +36,14 @@ Todo lo demás son **decisiones de negocio** del dueño (abajo), no trabas de pr
 
 - Español rioplatense con voseo, simple, sin jerga técnica («no entiendo lo que decís»).
 - **Respuestas cortas**, listas cortas y tablas. Avisar en pocas palabras qué se está haciendo.
-- Instrucciones para ella: **un solo prompt** claro. Si hay archivo, **Word (.docx)**.
+- Instrucciones para el dueño: **un solo prompt** claro. Si hay archivo, **Word (.docx)**.
 - Lo que tenga que hacer Cowork o Claude in Chrome (su escritorio, con sus perfiles abiertos): **prompt listo para pegar**. Nunca decir que no se puede pasar a Cowork.
 - Cada informe distingue **especificado, implementado, probado, publicado, habilitado**, con la versión comprobada.
 - Commit y push sin que lo pida, con checkpoint después de cada tanda.
 
 ## Lo que no quiere (correcciones que ya hizo)
 
-| Claude hizo o propuso | Ella quería |
+| Claude hizo o propuso | El dueño quería |
 | --- | --- |
 | Reels con objetos y tipografía animada | Personajes animados, guion, una ciudad, una historia real, calidad |
 | Bajar a 1 reel por día (auditoría de Chrome del 20/11) | «No bajamos ningún ritmo, pegamos o pegamos» |

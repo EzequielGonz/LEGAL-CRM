@@ -11,9 +11,9 @@ Prioridad: **P0** hoy · **P1** esta semana · **P2** antes del 01/12 · **P3** 
 
 | # | Qué | Quién |
 | --- | --- | --- |
-| 29a | Decidir si las 55 a 57 piezas por marca programadas en Metricool hasta el 07/12 salen o pasan a borrador (la fábrica de reels está en pausa desde el 29/11) | Dueño decide · Claude ejecuta |
-| 29b | Desactivar los plugins que meten instrucciones y compiten con `ORDENES.md` (lista en `herramientas.md` › «Plugins que solo meten ruido») | Dueño (configuración de plugins) |
-| 29c | Cargar los destinatarios de avisos: los 41 captados no avisaron a nadie | Dueño carga · Claude prueba |
+| 29a | ~~Piezas programadas en Metricool hasta el 07/12~~ decidido por el dueño el 29/11: salen («dejá salir lo de Metricool»); no se tocan | — |
+| 29b | Desactivar (opcional) los plugins que meten instrucciones y compiten con `ORDENES.md` (lista en `herramientas.md` › «Plugins que solo meten ruido») | Dueño (configuración de plugins) |
+| 29c | ~~Destinatarios de avisos~~: sin destinatario por decisión de los dueños (14/11); solo si lo piden | — |
 | 29d | Corregir «Agencia Kocos» en 6 archivos de la landing de Autos | Claude (con OK para publicar) |
 | 29e | Guardar el costo de cada turno de Gemini para que funcione el aviso del 80 % | Claude |
 | 29f | Revisar el validador de Marketing (frena 26,6 % de los turnos) | Claude |

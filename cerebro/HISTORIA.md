@@ -34,8 +34,8 @@ Fechas tomadas de git y de los documentos. «Aprox.» quiere decir que la fuente
 | 22/11 | Oficina de agentes, regla número uno de arranque, rediseño publicado, Jarvis y Oficina 3D, en seis vueltas. Se encuentra el código de acceso escrito en archivos y se retira | Mucho visible, poca función |
 | 23/11–25/11 | Mapa de documentos con Graphify; análisis de 16 reels de referencia | Poca actividad registrada |
 | 27/11 | Recorrido propio de 148 pantallas; muestra de diseño rechazada; plan por tandas aprobado; Oficina publicada; auditoría con 54 fallas y dos tandas de arreglos. Las campañas de Civil se pausan solas por calidad baja | Se pasa de rediseñar a arreglar |
-| 27/11–28/11 | Fábrica de reels: 6 por día y marca, programación hasta el 07/12 | Volumen antes que calidad |
-| 29/11 | El dueño rechaza los reels y pausa la fábrica; la auditoría queda frenada hasta el 03/12 por falta de uso; se aprueba `ORDENES.md` (14 reglas) y el plan del cerebro vivo (PR #83) | Se ataca el problema de fondo |
+| 27/11–28/11 | Fábrica de reels: 20 por día (5 por marca), programación hasta el 07/12 | Volumen antes que calidad |
+| 29/11 | El dueño rechaza los reels y pausa la fábrica; el modelo Fable queda sin cupo hasta el 03/12 y lo reemplaza Opus; se aprueba `ORDENES.md` (14 reglas) y el plan del cerebro vivo (PR #83) | Se ataca el problema de fondo |
 
 ## Decisiones que marcaron el rumbo
 

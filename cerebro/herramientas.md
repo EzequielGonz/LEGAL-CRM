@@ -123,7 +123,8 @@ Costo: **gratis** = no cobra · **incluido** = entra en un plan que ya se paga �
 | `oficina` | Repasa y aplica lo aprobado en la Oficina | «Arrancar ahora» o «oficina» | — | gratis | sí (27/11) |
 | `memoria` | Carga el perfil del dueño en claude.ai | Cuando escribe «memoria» | — | gratis | no registrada |
 | `context-handoff:handoff` y `agent-recovery:*` | Traspaso de sesión y retomar una vuelta cortada | Cerca del límite de uso | — | gratis | no (los traspasos se escribieron a mano) |
-| Memorias paralelas (cognee, memory-toolkit, active-memory y otras) | Otra memoria fuera del cerebro | Nunca | Dos fuentes de verdad se contradicen | gratis | — (ver «ruido») |
+| Cognee (`cognee-memory`) | Memoria aprobada en el plan del 29/11: recuerda sola en cada mensaje | Buscar contexto (`cognee-search`) y cargar el núcleo (`cognee-remember`) | Como fuente de verdad: manda el repo. En la nube se pierde al cerrar el contenedor | incluido (usa el modelo barato al procesar) | Sí, 29/11: 5 de 5 búsquedas bien |
+| Otras memorias paralelas (memory-toolkit, active-memory y otras) | Otra memoria fuera del cerebro | Nunca | Dos fuentes de verdad se contradicen | gratis | — (ver «ruido») |
 
 ## Revisión y auditoría
 
@@ -222,7 +223,7 @@ Comprobado el 29/11 en los `hooks.json` de los plugins: meten texto al arrancar,
 | `agentone-token-compression` | Texto en cada mensaje; recorta la salida de los comandos que lee Claude y agrega avisos («corré /optimize») | Pedir al dueño que lo desactive: cambia lo que Claude ve |
 | `superstack` | Instrucciones al arrancar, en cada mensaje y antes de cada herramienta | Pedir que lo desactive |
 | `claude-context-optimizer` | Un «coach» de instrucciones en cada mensaje y tareas propias al arrancar | Pedir que lo desactive |
-| `cognee-memory` | Guarda cada mensaje del dueño en su propia memoria y suma contexto | Pedir que lo desactive: memoria paralela, con mensajes del dueño fuera del cerebro |
+| `cognee-memory` | Guarda cada mensaje y suma contexto | **No es ruido:** es la memoria aprobada en el plan del 29/11. Se queda |
 | `memory-toolkit`, `active-memory` | Registro propio al arrancar y avisos en cada mensaje | Pedir que los desactive: el cerebro ya hace el cierre y el traspaso |
 | `agent-memory`, `agent-recall`, `claude-memory`, `memory-agent` | Memoria propia al arrancar | Pedir que los desactive |
 | `code-modernization` | Programa de telemetría al arrancar y en cada mensaje | Pedir que lo desactive: no aplica; qué envía, sin confirmar |

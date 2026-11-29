@@ -68,17 +68,29 @@ Corto, en minúscula, con errores de tipeo; muchas órdenes en un mensaje: conte
 | Oficina 3D y animación del Cerebro («me encantan pero no es funcional») | Fondo mesh: «ese fondo raro no» |
 | Oscuro, tonos profundos, anillos, sombras suaves | Tipografías mezcladas, textos encimados |
 | Premium, «como un editor profesional» | Genérico, «muy hecho por IA», numeritos |
-| Reels: personajes animados, guion, voz rioplatense, logo, gancho al segundo 1, «Comentá PALABRA» | Caras reales, carteles en pantalla, cifras inventadas, texto sobre fondo de color |
+| Reels: personajes animados, guion, voz rioplatense, logo, gancho al segundo 1 | Caras reales, carteles en pantalla, cifras inventadas, texto sobre fondo de color |
+|  | Los reels en serie del 28/11 (rechazados el 29/11): «genéricos, no tienen gancho, no tienen guion… no tienen alma… la voz es muy lenta, hay errores» |
 
 ## Correcciones que no se repiten
 
-1. Nunca en femenino.
-2. Buscar antes de preguntar; si no está, una pregunta concreta. No inventar.
-3. Nada se borra: se archiva o va a borrador, con motivo.
-4. Rubros separados; Meta y Wasender separados.
-5. No afirmar sin comprobar en la base o en pantalla.
-6. Mejorar lo que hay; no rehacer ni vender retoques como rediseño.
-7. Nunca «Agencia Kocos» ni «ORVIAN»; bio y botón de redes los toca él.
-8. Si tardás, avisá; si se corta, checkpoint y retoma programada.
+(Las de trato, borrar, marcas y plata ya están en `ORDENES.md`.)
+
+1. Buscar antes de preguntar; si no está, una pregunta concreta. No inventar.
+2. Rubros separados; Meta y Wasender separados.
+3. No afirmar sin comprobar en la base o en pantalla.
+4. Mejorar lo que hay; no rehacer ni vender retoques como rediseño.
+5. Si tardás, avisá; si se corta, checkpoint y retoma programada.
+6. Nada en serie sin un modelo aprobado por él: antes, referencias que le gusten, presupuesto de prueba y qué marca va primero («no. pará. preguntame antes. hagamos algo mejor», 29/11).
+7. Sin suscripción a avisos de GitHub ni de Vercel de los PR (29/11).
+
+## Reglas del negocio que no se negocian
+
+- El bot nunca da precios (ni números, rangos ni cuotas); puede explicar de qué depende un valor.
+- Crisis: líneas de ayuda (911, 144, 137) siempre, aunque una persona haya tomado el chat.
+- Incidencia es solo amenaza legal o queja de un captado.
+- Penal va unido a Civil, en la línea de Civil (27/11).
+- Jarvis no cambia código; lo de Gemini siempre pasa por repaso de Claude.
+- Los 36 captados viejos los decide el dueño uno por uno.
+- Más reglas: `.claude/referencias/reglas-comunes.md` y `02-ordenes-vigentes.md`.
 
 Detalle completo: cerebro/14-estilo-del-dueno.md y cerebro/02-ordenes-vigentes.md

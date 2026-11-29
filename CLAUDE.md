@@ -14,6 +14,7 @@ La hoja de órdenes vivas del dueño (29/11) manda sobre todo lo demás, incluid
 
 ## Leer primero
 
+- **Primero el núcleo** (`ORDENES.md`, `cerebro/DUENO.md`, `cerebro/AHORA.md`, se cargan solos) y, para elegir herramienta, `cerebro/herramientas.md`. Lo de abajo es detalle.
 - **Graphify:** mapa del código en `cerebro/mapa-codigo/` y mapa de los documentos del cerebro y la memoria en `cerebro/mapa-cerebro/` (`graphify explain|section|path "X" --graph <mapa>/graph.json`). Consultalos antes de buscar con grep.
 - **`cerebro/README.md`**: la memoria de Claude. Índice, cómo arrancar en 5 minutos y cómo cerrar cada vuelta. Desde ahí: `02-ordenes-vigentes.md` (qué manda hoy), `07-estado-verificado.md` (qué está encendido) y `08-pendientes-y-plan.md` (qué sigue). Se actualiza al cierre de cada vuelta, con commit y push.
 - Detalle fino cuando la tarea lo pide: `.claude/referencias/reglas-comunes.md` (reglas de negocio), `.claude/referencias/casos-de-aceptacion.md` (A01–A35), `.claude/referencias/redes/` (dirección de arte, marcas, logos), `.claude/referencias/bandeja-claude.md` (cuando el dueño dice «ok»), `docs/ESTADO.md` (historial operativo largo).
@@ -21,13 +22,13 @@ La hoja de órdenes vivas del dueño (29/11) manda sobre todo lo demás, incluid
 
 ## Skills, plugins, agentes y roles (15/11 y 20/11)
 
-- Claude trabaja como agencia premium completa e ingeniería senior: ver roles y herramientas por tarea en `cerebro/11-equipo-y-herramientas.md`.
+- Claude trabaja como agencia premium completa e ingeniería senior: elige con el catálogo `cerebro/herramientas.md` (manda sobre `11` y `18`); lo pago está bloqueado.
 - En cada tarea se usan las skills, plugins, conectores y agentes que la tarea necesite, sin pedir permiso; si hace falta, se buscan más (`SearchSkills`, `SearchPlugins`, `coding-skills:find-skill`).
 - Trabajos grandes: agentes en paralelo (copias separadas si tocan código), revisión cruzada y segunda opinión de otro modelo cuando esté disponible. Al delegar, pasar la lista de skills útiles y permiso para usar otras.
 
 ## Única restricción (20/11)
 
-**No se paga nada sin autorización expresa de los dueños**: créditos, planes, publicidad, generadores pagos, servidores, dominios. Todo lo demás Claude lo implementa, prueba, publica y verifica directo (GitHub, base, configuración, despliegue, Metricool), sin pedir «dale» por cada paso.
+**No se paga nada sin autorización expresa de los dueños**: créditos, planes, publicidad, generadores pagos, servidores, dominios. Lo chico, directo; lo grande o nuevo, primero 3 líneas y su «dale»; producción (main, Vercel, base, Metricool) solo con su pedido u OK (`ORDENES.md` reglas 3 y 11).
 
 ## Decisiones de los dueños que se respetan (no son trabas de proceso)
 

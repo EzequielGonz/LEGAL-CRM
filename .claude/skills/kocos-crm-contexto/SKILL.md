@@ -38,6 +38,8 @@ Pausa general de IA y envíos, agentes apagados, tarea programada de campañas i
 
 ## Entrega y migraciones
 
+> **Reemplazado** el 19/10 («nada de ZIP») y el 29/11 (`ORDENES.md` reglas 3 y 11): Claude implementa, prueba y publica en GitHub; subir a main pide la confirmación del dueño. Lo de abajo queda como historia.
+
 1. Código como ZIP `kocos-pipeline-*.zip` más parche exacto y huellas SHA-256. Claude no escribe en GitHub. Un ZIP de proyecto completo sobrescribe todo: si hay otra entrega pendiente, se indica el orden o se entrega un ZIP incremental.
 2. El dueño sube el ZIP a una rama; «Aplicar pipeline Kocos» lo descomprime; la compilación de la Preview tiene que terminar bien. La Preview comparte base y líneas con producción: solo se mira.
 3. Migraciones: antes de aplicar, se comprueba la versión real de la base (tablas, columnas, funciones) y se aplica solo la actualización necesaria y verificada, sin repetir a ciegas ni descartar controles. Una versión corregida de una migración ya aplicada se corre solo si está preparada para eso (`MIGRACIONES.md` lo dice). Las aplica una persona en el editor SQL de Supabase.

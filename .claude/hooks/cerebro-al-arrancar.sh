@@ -47,4 +47,9 @@ if [ -n "$ULT" ]; then
 else
   echo "· Falta la fecha de «Última lectura del negocio» en cerebro/AHORA.md: hacer la lectura (base y Metricool, solo lectura, sin datos personales)."
 fi
+# Control de tamaño: cada tanda entra al contexto solo con menos de 10.000 caracteres.
+L1=$(bash "$0" 1 2>/dev/null | wc -m)
+if [ "${L1:-0}" -gt 9800 ] 2>/dev/null; then
+  echo "· AVISO: la tanda 1 (ORDENES + DUENO) tiene $L1 caracteres y el tope es 10.000: resumí cerebro/DUENO.md (el detalle va a 14-estilo-del-dueno.md)."
+fi
 echo "=== FIN DEL NÚCLEO (si no ves esta línea, leé a mano ORDENES.md, cerebro/DUENO.md y cerebro/AHORA.md) ==="
