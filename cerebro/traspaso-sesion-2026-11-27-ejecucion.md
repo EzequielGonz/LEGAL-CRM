@@ -199,6 +199,6 @@ Scripts en la carpeta de flujos de la sesión y copia en `docs/oficina/auditoria
 
 **Graves confirmados del código (para el informe):** primer mensaje de formularios web que puede repetirse; bot de Wasender que se apaga tras recontacto o «ahora no»; entrantes de Wasender fallidos en una tabla que nadie lee; respuesta manual en chat de formulario que dice «enviado» y no manda; respuesta vacía de Gemini sin aviso; una candidata rota frena todo el seguimiento; latido anotado «bien» con etapas fallidas; gasto de Gemini que puede dejar de contarse; Jarvis llama a Gemini al cargar cada pantalla (causa de los 12 a 16 s).
 
-**Orden al retomar:** 1) cierre en serie; 2) pruebas con clics de a una ruta; 3) segunda opinión con naksha; 4) informe `docs/oficina/2026-11-27-auditoria-web.md`; 5) plan aprobado. Aviso programado `trig_01QWk2LVmpy7BJaHSXFrvJEK`: jueves 3/12, 09:00 de Argentina.
+**Orden al retomar:** 1) cierre en serie; 2) pruebas con clics de a una ruta; 3) segunda opinión con naksha; 4) informe `docs/oficina/2026-11-27-auditoria-web.md`; 5) plan aprobado. Aviso programado `trig_01QWk2LVmpy7BJaHSXFrvJEK`: jueves 3/12, 19:15 de Argentina (el límite semanal se renueva a las 19:00).
 
 **Modelo y esfuerzo:** sesión y agentes con el mismo modelo (el más caro) a esfuerzo medio. El dueño no pidió cambiarlo; se le ofreció pasar los revisores a uno más barato.
