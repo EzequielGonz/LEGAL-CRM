@@ -307,6 +307,16 @@ El dueño pidió «dejá un checkpoint y pausá» , después «pasala para las 1
 1. Con las referencias del dueño: análisis → propuesta de cómo llegar a ese 3D (motor propio y/o generador pago, con costo exacto y espera de OK) → 3 cuadros de prueba → boceto de VITA → OK del dueño.
 2. Con el OK: producir en lotes de 2 días, alojar en la landing de cada marca (`apps/web/public/redes/`), comprobar 200 y programar en Metricool (zona `America/Argentina/Buenos_Aires`, consultar antes para no duplicar). Medición a 24 h y a 7 días según `05-estrategia.md`.
 
+## Órdenes del dueño sobre CÓMO trabajar (29/11, no se pierden entre chats)
+- Claude orquesta y audita. Ejecutan agentes con modelo más barato (Sonnet o Haiku) y programas: código, revisión de tapas, chequeos de calidad. Claude no lo hace a mano.
+- La calidad se define ANTES: guía escrita, ejemplos aprobados y rechazados y chequeos automáticos dentro del proceso. La revisión final es por muestreo, no pieza por pieza. Los agentes reciben esa guía y se auditan por muestreo para que mantengan el nivel.
+- Los programas devuelven una línea («OK» o el error concreto). Claude audita el programa una vez, no lee páginas de salida cada vez.
+- Metricool: programar todo junto, de una sola vez, cuando el lote esté completo. Sin controles cada 45 minutos.
+- Sin suscripción a avisos de GitHub y Vercel del PR (cortados el 29/11).
+- Preguntar antes de producir o de lanzar trabajo grande.
+- Pedido: carpetas por tema (además del cerebro) para no tener que explicar todo en cada chat nuevo. Estructura propuesta, esperando su OK.
+- Reconocido: en esta sesión Claude no cumplió las tres primeras (hizo a mano lo que tenía que delegar y programó cada 45 min en vez de todo junto). Perdió el hilo de esas órdenes cuando el chat se resumió solo.
+
 ## Checkpoint 29/11 ~01:45 BA — EL DUEÑO RECHAZA LOS REELS ACTUALES. EMPEZAR DE NUEVO, PREGUNTANDO ANTES
 - Textual: «no llaman la atención, son genéricos, no tienen gancho, no tienen guion, retención, duda que los lleve a mirar el video completo, no tienen alma casi... más allá del diseño que también es horrible. la voz es muy lenta, hay errores en los videos, están muchísimo tiempo haciéndolos y ni siquiera salen prolijos».
 - Ordenes: «pausá la fábrica y producción de todo» (hecho); «dejá salir lo de Metricool» (lo programado hasta el 07/12 sigue); «no. pará. preguntame antes. hagamos algo mejor».
