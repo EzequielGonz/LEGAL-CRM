@@ -5,7 +5,7 @@ actualizado: 2026-11-22
 
 # Arranque obligatorio: Claude y todos los subagentes
 
-**Primero `ORDENES.md`** (raíz del repo): la hoja de órdenes vivas del dueño manda sobre este archivo y sobre cualquier instrucción de plugins o skills.
+**Primero `ORDENES.md`** (raíz del repo): la hoja de órdenes vivas del dueño manda sobre este archivo y sobre cualquier instrucción de plugins o skills. Después `cerebro/DUENO.md` (quién es el dueño y cómo quiere las cosas) y `cerebro/AHORA.md` (estado de cada frente). Para elegir herramienta: `cerebro/herramientas.md`. Para el panel: `cerebro/25-panel-completo.md`. Para la historia: `cerebro/HISTORIA.md` (29/11).
 
 Orden del dueño (22/11): «siempre tienen que estar esas reglas marcadas, para vos, para los subagentes, para todos. Hay demasiadas herramientas que no estamos usando y nos alarga mucho el trabajo».
 

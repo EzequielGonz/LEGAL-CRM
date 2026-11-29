@@ -1,4 +1,14 @@
 {
+  "permissions": {
+    "ask": [
+      "Bash(git push origin main)",
+      "Bash(git push origin main:*)",
+      "Bash(git push origin HEAD:main)",
+      "Bash(git push -u origin main)",
+      "Bash(git push --force origin main)"
+    ],
+    "deny": []
+  },
   "hooks": {
     "SessionStart": [
       {
@@ -22,6 +32,29 @@
           {
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/ordenes-vivas.sh\" 2>/dev/null || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/conversaciones.py\" rescatar >/dev/null 2>&1 || true",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|mcp__.*github.*|mcp__.*gitkraken.*|mcp__Supabase__execute_sql|mcp__Supabase__apply_migration",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/bloqueos.py\" 2>/dev/null || true",
             "timeout": 10
           }
         ]

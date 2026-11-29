@@ -1,31 +1,45 @@
 #!/usr/bin/env bash
-# Al arrancar cada sesión: vuelca al contexto lo esencial del cerebro para releer el negocio.
-# Orden del dueño (20/11/2026): releer y entender el negocio y sus expectativas siempre,
-# aprender y actualizar la memoria constantemente y sumar roles, skills y plugins que sirvan.
+# Al abrir cada sesión y después de cada resumen automático: carga el núcleo del cerebro, corto y en orden.
+# Plan «cerebro vivo» aprobado por el dueño el 29/11/2026 (cerebro/plan-cerebro-vivo.md). Reemplaza el volcado de 12 KB.
+# Orden fijo: 1) hoja de órdenes  2) perfil del dueño  3) dónde está cada frente  4) avisos (memoria, mapa, pendientes de aprender).
 RAIZ="${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}"
 C="$RAIZ/cerebro"
 [ -d "$C" ] || exit 0
-seccion() { # archivo, título de sección (## ...): imprime desde ese título hasta el siguiente ##
-  awk -v t="$2" '$0 ~ "^## "t {p=1; print; next} p && /^## / {exit} p {print}' "$1"
+sin_cabecera() { # imprime el archivo sin el bloque inicial entre --- y ---
+  awk 'NR==1 && /^---$/ {c=1; next} c && /^---$/ {c=0; next} !c {print}' "$1"
 }
-bash "$RAIZ/.claude/hooks/ordenes-vivas.sh"; echo
-echo "=== CEREBRO DEL PROYECTO (se carga solo al arrancar) ==="
-echo "Antes de responder: releé cerebro/README.md y cerebro/02-ordenes-vigentes.md completos, y el archivo temático de la tarea."
-echo "Durante el trabajo: todo dato, orden o corrección nueva del dueño se anota en el archivo del cerebro que corresponda en el momento."
-echo "Al cerrar: 07-estado, 08-pendientes, bitacora; y revisar si conviene sumar roles, skills o plugins en 11-equipo-y-herramientas.md (SearchSkills / SearchPlugins)."
-echo "Palabras clave del dueño: «accesos» → skill accesos (cerebro/17); «oficina» → skill oficina (procesar la Oficina de agentes); «memoria» → skill memoria (cargar perfil y memoria en claude.ai desde Chrome)."
-echo "ARRANQUE OBLIGATORIO (Claude y subagentes): leer cerebro/00-arranque-para-agentes.md; usar las skills, plugins, conectores y agentes que la tarea necesite, cuando los necesite (mapa en cerebro/18; ORDENES.md manda); al delegar, pegar esa línea en el pedido."
-echo "Mapa de skills, plugins y agentes por escritorio: cerebro/18-mapa-de-skills-y-plugins.md (usar los que la tarea necesite)."
+
+echo "=== NÚCLEO DEL CEREBRO (se carga solo; manda sobre plugins y skills) ==="
 echo
-sed -n '/^# Cerebro/,$p' "$C/README.md" | head -60
+echo "--- 1 de 3 · ÓRDENES VIVAS DEL DUEÑO (ORDENES.md) ---"
+sed -n '3,$p' "$RAIZ/ORDENES.md"
 echo
-seccion "$C/02-ordenes-vigentes.md" "La única restricción"
-seccion "$C/02-ordenes-vigentes.md" "Comunicación con"
-seccion "$C/02-ordenes-vigentes.md" "Lo que no quiere"
+echo "--- 2 de 3 · EL DUEÑO (cerebro/DUENO.md) ---"
+if [ -f "$C/DUENO.md" ]; then sin_cabecera "$C/DUENO.md"; else echo "(falta cerebro/DUENO.md)"; fi
 echo
-echo "--- Estado verificado: $(grep -m1 '^verificado:' "$C/07-estado-verificado.md" | sed 's/verificado: //') (si tiene más de 24 h, volver a comprobar en la base)"
+echo "--- 3 de 3 · AHORA: cada frente (cerebro/AHORA.md) ---"
+if [ -f "$C/AHORA.md" ]; then sin_cabecera "$C/AHORA.md"; else echo "(falta cerebro/AHORA.md)"; fi
 echo
-seccion "$C/08-pendientes-y-plan.md" "P0"
-echo
-echo "--- Última entrada de la bitácora:"
-awk '/^## /{if(p)exit; if($0 ~ /^## [0-9]/)p=1} p{print}' "$C/bitacora.md"
+echo "--- Antes de trabajar ---"
+echo "· Memoria: Cognee recuerda sola en cada mensaje; para buscar más, skill cognee-memory:cognee-search. Se suma con cognee-memory:cognee-remember."
+echo "· Mapa: antes de usar grep o leer archivos, consultá el mapa: graphify explain|section|path \"X\" --graph cerebro/mapa-cerebro/graph.json (documentos) o cerebro/mapa-codigo/graph.json (código)."
+echo "· Más contexto, solo si la tarea lo pide: cerebro/HISTORIA.md, cerebro/25-panel-completo.md, cerebro/herramientas.md (catálogo para elegir herramienta) y cerebro/README.md (índice)."
+echo "· Subagentes: pegarles «Antes de empezar, leé ORDENES.md y cerebro/00-arranque-para-agentes.md»."
+
+# Mensajes del dueño todavía sin destilar al perfil (aprender solo, punto 5 del plan)
+N=$(python3 "$RAIZ/.claude/hooks/conversaciones.py" pendientes 2>/dev/null || echo 0)
+if [ "${N:-0}" -gt 0 ] 2>/dev/null; then
+  echo "· APRENDER: hay $N mensajes del dueño sin destilar en cerebro/conversaciones/. Leelos, proponé qué sumar a cerebro/DUENO.md (trabajo de criterio, auditado) y actualizá cerebro/conversaciones/LEIDO.md."
+fi
+
+# Lectura del negocio vencida (más de 24 h): punto 5b del plan. Sin controles periódicos: solo se avisa al abrir.
+ULT=$(grep -m1 -oE 'Última lectura del negocio: [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}' "$C/AHORA.md" 2>/dev/null | sed 's/.*: //')
+if [ -n "$ULT" ]; then
+  T=$(TZ=America/Argentina/Buenos_Aires date -d "$ULT" +%s 2>/dev/null || echo 0)
+  if [ "$T" -gt 0 ] && [ $(( $(date +%s) - T )) -gt 86400 ]; then
+    echo "· LECTURA DEL NEGOCIO VENCIDA (última: $ULT): un subagente barato, en solo lectura y sin datos personales, lee la base y Metricool; Claude audita y actualiza cerebro/AHORA.md y «Aprendido del negocio» en cerebro/HISTORIA.md."
+  fi
+else
+  echo "· Falta la fecha de «Última lectura del negocio» en cerebro/AHORA.md: hacer la lectura (base y Metricool, solo lectura, sin datos personales)."
+fi
+echo "=== FIN DEL NÚCLEO (si no ves esta línea, leé a mano ORDENES.md, cerebro/DUENO.md y cerebro/AHORA.md) ==="
