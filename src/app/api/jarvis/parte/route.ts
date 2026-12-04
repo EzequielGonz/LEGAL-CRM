@@ -9,8 +9,8 @@ export const maxDuration = 30;
 
 /**
  * Parte del día de Jarvis (22/11). GET ?perfil=<slug>&desde=<fecha ISO de la última visita>.
- * Las cifras salen de la base, sin IA; Gemini solo redacta las frases si hay
- * presupuesto (si no, texto por reglas). Solo datos del perfil pedido.
+ * Las cifras salen de la base, sin IA, y el texto se arma por reglas. Con &ia=1 Gemini redacta las
+ * frases si hay presupuesto (plazo de 4 s). Solo datos del perfil pedido.
  * No envía ni cambia nada.
  */
 export async function GET(request: Request) {
@@ -23,7 +23,8 @@ export async function GET(request: Request) {
   try {
     const { datos, pendientes, otrasEnAsistente } = await leerDatosParte(perfil, ahora, ultimaVisitaValida(url.searchParams.get("desde"), ahora.getTime()));
     const hrefChats = perfil === "juridico" ? "/inbox" : `/panel/${perfil}/chats`;
-    const parte = await redactarParte(perfil, datos, hrefChats, ahora);
+    // 4/12: al cargar una pantalla el parte sale por reglas, al instante. La redacción con IA solo si se pide (?ia=1).
+    const parte = await redactarParte(perfil, datos, hrefChats, ahora, { conIa: url.searchParams.get("ia") === "1" });
     return NextResponse.json({ parte, pendientes, otrasEnAsistente });
   } catch (err) {
     console.error("[jarvis/parte]", (err as Error)?.message ?? err);
