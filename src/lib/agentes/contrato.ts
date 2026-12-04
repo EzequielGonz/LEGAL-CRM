@@ -98,16 +98,40 @@ export interface ValidacionSalida {
 
 const VERBO_CONTACTO = /\b(?:llam|contact|comunic|escrib)\w*/i;
 const CUANDO = /\b(?:hoy|ma[nñ]ana|esta\s+(?:tarde|noche)|(?:por|a)\s+la\s+(?:ma[nñ]ana|tarde|noche)|a\s+las\s+\d|el\s+(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)|en\s+(?:\d+|unos|un\s+par\s+de)\s+(?:minutos|horas)|en\s+un\s+rato|ahora\s+mismo)\b/i;
+/**
+ * 04/12 (Marketing): lo que nombra un contacto pero no lo promete. El bot
+ * explicando por qué escribe («te escribía porque…», «les escribo desde…») y el
+ * sustantivo «formulario / botón / datos de contacto». Con eso, «Te escribía
+ * porque vimos su ficha: hoy figuran con pocas fotos» ya no se toma como
+ * promesa de horario. «Te escribo porque mañana te llama un asesor» se sigue
+ * reteniendo (queda «llama» + «mañana»).
+ */
+const NO_ES_CONTACTO = /\bescrib(?:o|imos|[ií]a|[ií]amos)\s+(?:porque|desde|de\s+parte)\b|\b(?:formularios?|bot[oó]n(?:es)?|datos|informaci[oó]n|medios?|canal(?:es)?)\s+de\s+contacto\b/gi;
 
 /** Oración afirmativa que promete cuándo se lo contacta (devuelve el fragmento). Pura. */
 export function prometeHorario(texto: string): string | null {
   for (const oracion of (texto ?? "").split(/(?<=[.!?\n])/)) {
     if (oracion.includes("?")) continue;
-    const v = oracion.match(VERBO_CONTACTO);
+    const v = oracion.replace(NO_ES_CONTACTO, " ").match(VERBO_CONTACTO);
     const c = oracion.match(CUANDO);
     if (v && c) return oracion.trim().slice(0, 120);
   }
   return null;
+}
+
+/**
+ * 04/12 (Marketing): un conteo de reputación o de redes («más de 4.800 reseñas»,
+ * «12k seguidores», «2 millones de vistas») no es un importe. Antes de buscar
+ * precios se tapa SOLO el número pegado a uno de estos sustantivos; cualquier
+ * otra cifra del texto se revisa igual («4.800 reseñas y el plan sale 45.000»
+ * se retiene por el 45.000). Las cifras en palabras («dos mil seguidores»),
+ * los porcentajes y un número con moneda adelante («$4.800») se siguen reteniendo.
+ */
+const CONTEO_METRICA = /(?<![\w$.,])(?<!(?:\$|usd|ars|u\$s|pesos|d[oó]lares)\s*)\d[\d.,]*(?:\s?(?:k|mil|millones|mill[oó]n))?\s+(?:de\s+)?(?:rese[ñn]as|opiniones|valoraciones|calificaciones|comentarios|seguidores|visitas|vistas|visualizaciones|reproducciones|likes|me\s+gusta|interacciones|impresiones|publicaciones|fotos|b[uú]squedas)\b/gi;
+
+/** El texto con los conteos de métricas tapados (solo para el detector de precios). Pura. */
+export function sinConteosDeMetricas(texto: string): string {
+  return (texto ?? "").replace(CONTEO_METRICA, "(conteo)");
 }
 
 export function validarTextoSalida(texto: string, opts: { permitirCifras?: boolean } = {}): ValidacionSalida {
@@ -123,10 +147,11 @@ export function validarTextoSalida(texto: string, opts: { permitirCifras?: boole
     motivos.push("plazo_o_resultado_prometido");
     fragmentos.push(promesa);
   }
+  const tPrecios = sinConteosDeMetricas(t);
   for (const d of DETECTORES) {
     if (opts.permitirCifras && (d.motivo === "precio_o_importe" || d.motivo === "cuotas_o_financiacion")) continue;
     for (const re of d.re) {
-      const m = t.match(re);
+      const m = (d.motivo === "precio_o_importe" ? tPrecios : t).match(re);
       if (m) {
         if (!motivos.includes(d.motivo)) motivos.push(d.motivo);
         fragmentos.push(m[0]);
