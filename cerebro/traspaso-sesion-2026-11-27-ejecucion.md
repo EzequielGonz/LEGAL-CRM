@@ -202,3 +202,31 @@ Scripts en la carpeta de flujos de la sesión y copia en `docs/oficina/auditoria
 **Orden al retomar:** 1) cierre en serie; 2) pruebas con clics de a una ruta; 3) segunda opinión con naksha; 4) informe `docs/oficina/2026-11-27-auditoria-web.md`; 5) plan aprobado. Aviso programado `trig_01QWk2LVmpy7BJaHSXFrvJEK`: jueves 3/12, 19:15 de Argentina (el límite semanal se renueva a las 19:00).
 
 **Modelo y esfuerzo:** sesión y agentes con el mismo modelo (el más caro) a esfuerzo medio. El dueño no pidió cambiarlo; se le ofreció pasar los revisores a uno más barato.
+
+## Checkpoint 4/12 · 15:50 (para continuar en OTRA sesión)
+
+**Orden del dueño:** «frena con un checkpoint para continuar en otra sesion». Todo detenido; no hay flujos ni navegadores corriendo. Reglas vigentes: de a **un agente por vez**; no tocar campañas; sin mensajes a personas reales; nada se borra; el código del panel no se escribe en archivos; retoque de diseño liviano, sin pastel, sin tocar animaciones de Cerebro y Oficina.
+
+**Auditoría: qué está terminado**
+
+| Parte | Resultado |
+|---|---|
+| Código por capas (6 capas, con revisor) | 102 hallazgos: 93 confirmados (10 graves), 9 dudosos |
+| Navegador solo lectura (12 zonas, con revisor) | 259 hallazgos: 228 confirmados (1 crítico, 21 graves, 95 medios, 111 menores), 27 dudosos, 4 falsos |
+
+**Dónde quedó guardado (en el repo, sirve desde cualquier sesión):** `docs/oficina/auditoria-web/datos/` → `web-<zona>.json` (hallazgos + veredicto del revisor, 11 zonas), `codigo-capas.json` (5 capas), `informe-<zona>.md` (informes de cada auditor) y los guiones (`nav.js`, `flujo-*.js`, `flujo-cierre-en-serie.js`).
+
+**Lo que NO se subió, a propósito:** los hallazgos de seguridad (zona seguridad-separacion y capa sesion-permisos), porque el repo es público. Están solo en la máquina de la sesión anterior (scratchpad `aud-web/privado/`); si esa máquina ya no existe, hay que volver a correr esas dos partes (guion en serie, zona `seguridad-separacion`; flujo de código, capa `sesion-permisos`). Resumen sin detalle: 11 hallazgos web confirmados (5 medios, 6 menores), ninguno grave; el más urgente sigue siendo cambiar el código de ingreso.
+
+**Crítico y graves de navegador (confirmados):** Marketing sin línea de WhatsApp que funcione mientras la interfaz dice que el bot atiende (crítico); personas esperando 21 a 31 días en Marketing con cinco números distintos según la pantalla; «Esperan respuesta» distinto según pantalla; el rubro activo se cambia solo a Jurídico; Autos dice «Todo contestado» con personas esperando; plantilla de Autos que promete «financiación y entrega rápida»; Salud dice «en orden» con 16 seguimientos sin salir y no ve líneas de Wasender caídas; el Cerebro muestra texto fijo del 21-22/11; no existe «reabrir con plantilla» ni aviso de ventana de 24 h; quien pide presupuesto sigue contando como captado; chat inutilizable a 1024 de ancho y por una ventana de 173 px en el celular; cajitas en colores pastel en todo el panel; Seguimiento en modo oscuro con letra clara sobre fondo claro. Los 10 graves del código están en el checkpoint del 29/11.
+
+**Lo que falta, en orden:**
+1. Pruebas con clics: 4 rutas de 5 (Oficina y Laboratorio a medias, Jarvis/Cerebro, formularios, chats). Guion `flujo-con-acciones.js`: reescribirlo en serie. Antes y después, verificar en la base qué quedó como «PRUEBA AUDITORÍA 27/11». Requiere iniciar sesión de nuevo en el panel (`entrar.js` con el código pasado solo por variable de entorno; pedírselo al dueño).
+2. Segunda opinión con naksha sobre la auditoría (plugin archivado; reactivarlo o usar sus agentes si aparecen listados).
+3. Informe `docs/oficina/2026-11-27-auditoria-web.md`: cruzar con los 54 + 20 hallazgos previos, apartado propio de detalles de diseño, y comprobar contra la base lo que depende de datos (migraciones 0636 a 0652, tope de filas, detenciones).
+4. Dejar la tarea en la Oficina, arreglar lo que aplique y publicar (mirar campañas en la base antes y después).
+5. Recién después: plan aprobado (`flujo` del plan, revisiones A3 a A8 pendientes).
+
+**Uso:** sesión y agentes con el modelo más caro a esfuerzo medio; cada flujo grande agotó un límite de 5 horas. Pendiente de respuesta del dueño: pasar los revisores a un modelo más barato.
+
+**Repo:** rama `integracion/rediseno-2211`; main sigue en `920569d`, nada publicado en producción.
