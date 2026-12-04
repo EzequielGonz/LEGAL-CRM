@@ -679,3 +679,10 @@ html[data-modo="oscuro"] .cc-panel-ficha { background: rgb(21 23 30) !important;
 @media (max-width: 767px) {
   .marco-inbox:has(.cc-marco-chat) { height: calc(100dvh - 4.5rem) !important; min-height: 26rem; }
 }
+/* Con un chat abierto y sin la ficha al lado (menos de 1280 px), el botón flotante de Jarvis sube para no tapar «Enviar». */
+@media (max-width: 1279px) {
+  body:has(.cc-marco-chat) .jv-orbe2 { bottom: 9.5rem !important; }
+}
+@media (max-width: 767px) {
+  body:has(.cc-marco-chat) .jv-orbe2 { bottom: calc(env(safe-area-inset-bottom, 0px) + 13.5rem) !important; }
+}
