@@ -1,4 +1,5 @@
 import { sumarMetadataMensaje } from "@/lib/mensajes-metadata";
+import { destinoSinTexto, ERROR_RESPUESTA_VACIA } from "@/lib/ai-agent/respuesta-vacia";
 import { bloqueHorarioAtencion } from "@/lib/horario-atencion";
 import { GoogleGenAI, type Content, type Part } from "@google/genai";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -562,6 +563,14 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
         retenido = v.motivos;
       }
     }
+  }
+  // 4/12 · auditoría: un turno sin texto ya no deja a la persona en silencio sin que nadie se entere.
+  const sinTexto = destinoSinTexto({ texto: finalText, retenido: !!retenido, derivado: escalated, detencionPendiente: !!toolCtx.pendingDetention, herramientasUsadas: uso.herramientas.length });
+  if (sinTexto === "reintentar") throw new Error(ERROR_RESPUESTA_VACIA);
+  if (sinTexto === "pedir_persona") {
+    console.warn(`[agente] Turno sin respuesta en ${conversationId}: pasa a una persona.`);
+    await atencionDelAgente(toolCtx, "consulta_fuera_alcance", "El bot registró acciones pero no generó una respuesta para la persona.");
+    escalated = true;
   }
   } catch (err: any) {
     // Falla del modelo: se registra y se deja para atención humana.
