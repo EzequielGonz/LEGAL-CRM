@@ -30,5 +30,7 @@ test("ventana de 24 h: si la persona nunca escribió, avisa que el primer mensaj
 test("el compositor del chat muestra el aviso de ventana cerrada", () => {
   const hilo = readFileSync("src/components/inbox/conversation-thread.tsx", "utf8");
   assert.match(hilo, /estadoDeVentana\(visibles/);
-  assert.match(hilo, /Ventana de 24 horas cerrada/);
+  assert.match(hilo, /Ventana de 24 horas cerrada: un texto libre puede no llegar/);
+  // Solo en chats de la línea oficial: en una línea por QR la ventana no corre.
+  assert.match(hilo, /porLineaOficial/);
 });
