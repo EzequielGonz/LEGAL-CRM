@@ -670,3 +670,12 @@ html .cc-fila:nth-child(5n + 5) .avatar-ficha, html .cc-ficha:nth-child(5n + 5) 
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 0 0 1px rgb(0 0 0 / 0.04), 0 16px 34px -24px rgb(0 0 0 / 0.7);
 }
 .vv-celda::after { background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.1), transparent); }
+
+/* 4/12 · auditoría del chat: la cabecera ya no es translúcida ni pegajosa (los globos se leían por detrás de las
+   etiquetas; ahora el hilo es lo único que se desplaza) y, en el celular, el chat abierto ocupa la pantalla. */
+html .cc-cabecera-chat { position: static; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-modo="oscuro"] .cc-cabecera-chat { background: rgb(21 23 30) !important; }
+html[data-modo="oscuro"] .cc-panel-ficha { background: rgb(21 23 30) !important; border-left-color: rgb(255 255 255 / 0.08) !important; }
+@media (max-width: 767px) {
+  .marco-inbox:has(.cc-marco-chat) { height: calc(100dvh - 4.5rem) !important; min-height: 26rem; }
+}

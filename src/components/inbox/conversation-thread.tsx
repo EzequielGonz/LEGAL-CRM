@@ -87,6 +87,8 @@ export function ConversationThread({
 }) {
   const [messages, setMessages] = useState<ThreadMessage[]>(initialMessages as ThreadMessage[]);
   const [aiOn, setAiOn] = useState(aiEnabled);
+  // 4/12: en pantallas de menos de 1280 px la ficha se abre encima del chat con un botón.
+  const [fichaAbierta, setFichaAbierta] = useState(false);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -214,8 +216,11 @@ export function ConversationThread({
   const visibles = messages.filter((m) => !m.duplicate_of);
 
   return (
-    <div ref={raizRef} className="cc flex h-full min-w-0 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
-      <div className="flex min-h-[70vh] min-w-0 flex-1 flex-col lg:min-h-0">
+    // 4/12 · auditoría: a 1024 px la columna del chat quedaba de 160 px (lista + ficha al lado) y en el celular el hilo
+    // se leía por una ventana de 173 px con dos desplazamientos. Ahora el hilo es lo único que se desplaza y ocupa todo
+    // el alto; la ficha va al lado recién desde 1280 px y, en pantallas más chicas, se abre con «Ver ficha».
+    <div ref={raizRef} className="cc cc-marco-chat relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden xl:flex-row">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="chat-cabecera cc-cabecera-chat flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3 sm:px-5">
           <div className="min-w-0">
             <p className="text-sm font-semibold text-slate-900 [overflow-wrap:anywhere]">
@@ -229,6 +234,9 @@ export function ConversationThread({
             <StatusBadge status={contact.status as any} />
             <SourceBadge source={contact.source} />
             <Pastilla estado={aiOn ? "ok" : "atencion"}>{aiOn ? "Atiende el agente IA" : "Responde una persona"}</Pastilla>
+            <button type="button" onClick={() => setFichaAbierta((v) => !v)} aria-expanded={fichaAbierta} aria-controls="cc-panel-ficha" className="tactil rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 xl:hidden">
+              {fichaAbierta ? "Cerrar ficha" : "Ver ficha"}
+            </button>
           </div>
         </div>
 
@@ -359,7 +367,13 @@ export function ConversationThread({
         </div>
       </div>
 
-      <div className="w-full shrink-0 border-t border-slate-200 bg-white p-4 lg:w-80 lg:overflow-y-auto lg:border-l lg:border-t-0">
+      <div
+        id="cc-panel-ficha"
+        className={`cc-panel-ficha ${fichaAbierta ? "block" : "hidden"} absolute inset-y-0 right-0 z-20 w-full max-w-sm overflow-y-auto border-l border-slate-200 bg-white p-4 shadow-2xl xl:static xl:z-auto xl:block xl:w-80 xl:max-w-none xl:shrink-0 xl:shadow-none`}
+      >
+        <button type="button" onClick={() => setFichaAbierta(false)} className="tactil mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-slate-800 underline xl:hidden">
+          Cerrar ficha y volver al chat
+        </button>
         {ficha && <div className="mb-5">{ficha}</div>}
         <h3 className="mb-3 text-sm font-semibold text-slate-900">Datos recopilados por la IA</h3>
         {Object.keys(contact.qualification_data ?? {}).length === 0 ? (
