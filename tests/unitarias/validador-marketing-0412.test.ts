@@ -70,6 +70,10 @@ test("las promesas de horario se siguen reteniendo aunque el bot explique por qu
     "Te escribimos mañana a las 10.",
     "Mañana te pasamos el contacto del asesor.",
     "Te llamamos en un rato.",
+    // 04/12, revisión: el tiempo antes del verbo o sin «porque» sigue siendo promesa.
+    "Mañana te escribimos desde el estudio.",
+    "Te escribimos desde el estudio mañana a las 10.",
+    "Mañana te escribo porque necesito un dato más.",
   ]) {
     assert.ok(prometeHorario(t), t);
     const v = validarTextoSalida(t);

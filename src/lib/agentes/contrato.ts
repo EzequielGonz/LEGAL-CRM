@@ -99,20 +99,30 @@ export interface ValidacionSalida {
 const VERBO_CONTACTO = /\b(?:llam|contact|comunic|escrib)\w*/i;
 const CUANDO = /\b(?:hoy|ma[nñ]ana|esta\s+(?:tarde|noche)|(?:por|a)\s+la\s+(?:ma[nñ]ana|tarde|noche)|a\s+las\s+\d|el\s+(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)|en\s+(?:\d+|unos|un\s+par\s+de)\s+(?:minutos|horas)|en\s+un\s+rato|ahora\s+mismo)\b/i;
 /**
- * 04/12 (Marketing): lo que nombra un contacto pero no lo promete. El bot
- * explicando por qué escribe («te escribía porque…», «les escribo desde…») y el
- * sustantivo «formulario / botón / datos de contacto». Con eso, «Te escribía
- * porque vimos su ficha: hoy figuran con pocas fotos» ya no se toma como
- * promesa de horario. «Te escribo porque mañana te llama un asesor» se sigue
- * reteniendo (queda «llama» + «mañana»).
+ * 04/12 (Marketing): lo que nombra un contacto pero no lo promete.
+ * - El bot contando por qué escribe: «te escribo porque…», «te escribimos desde
+ *   la agencia porque…», «te escribía desde…». Lo que viene después de «porque»
+ *   es el motivo («hoy figuran con pocas fotos»), no cuándo se lo contacta.
+ *   Si la palabra de tiempo va ANTES del verbo («Mañana te escribo porque…») o
+ *   no hay «porque» («Mañana te escribimos desde el estudio», «Te escribimos
+ *   desde el estudio mañana a las 10»), se sigue tomando como promesa.
+ * - El sustantivo «formulario / botón / datos de contacto».
+ * «Te escribo porque mañana te llama un asesor» se sigue reteniendo («llama» + «mañana»).
  */
-const NO_ES_CONTACTO = /\bescrib(?:o|imos|[ií]a|[ií]amos)\s+(?:porque|desde|de\s+parte)\b|\b(?:formularios?|bot[oó]n(?:es)?|datos|informaci[oó]n|medios?|canal(?:es)?)\s+de\s+contacto\b/gi;
+const EXPLICA_POR_QUE_ESCRIBE = /\bescrib(?:o|imos|[ií]a|[ií]amos)\s+(?:porque|(?:desde|de\s+parte\s+de)\b[^.!?\n]*?\bporque)\b|\bescrib(?:[ií]a|[ií]amos)\s+(?:desde|de\s+parte)\b/gi;
+const SUSTANTIVO_CONTACTO = /\b(?:formularios?|bot[oó]n(?:es)?|datos|informaci[oó]n|medios?|canal(?:es)?)\s+de\s+contacto\b/gi;
+
+/** La oración sin lo que nombra un contacto sin prometerlo (ver arriba). Pura. */
+function sinContactosQueNoPrometen(oracion: string): string {
+  const t = oracion.replace(SUSTANTIVO_CONTACTO, " ");
+  return t.replace(EXPLICA_POR_QUE_ESCRIBE, (m: string, offset: number) => (CUANDO.test(t.slice(0, offset)) ? m : " "));
+}
 
 /** Oración afirmativa que promete cuándo se lo contacta (devuelve el fragmento). Pura. */
 export function prometeHorario(texto: string): string | null {
   for (const oracion of (texto ?? "").split(/(?<=[.!?\n])/)) {
     if (oracion.includes("?")) continue;
-    const v = oracion.replace(NO_ES_CONTACTO, " ").match(VERBO_CONTACTO);
+    const v = sinContactosQueNoPrometen(oracion).match(VERBO_CONTACTO);
     const c = oracion.match(CUANDO);
     if (v && c) return oracion.trim().slice(0, 120);
   }
