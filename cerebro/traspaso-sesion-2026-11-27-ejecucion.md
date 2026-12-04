@@ -249,3 +249,33 @@ Scripts en la carpeta de flujos de la sesión y copia en `docs/oficina/auditoria
 **Corriendo:** flujo `auditoria-web-tramo-final-0412` (corrida `wf_2eac5464-e49`), en serie: pruebas con clics de Jarvis y Cerebro, formularios y chats; seguridad (separación de rubros en navegador y sesión/permisos en código, que queda solo en la máquina); segunda opinión con `naksha:design-critic`. Cada parte con revisor de otro modelo. Si se corta: relanzar con `scriptPath` y `resumeFromRunId`; la carpeta de trabajo es el scratchpad `aud-web/` de esta sesión (iniciar sesión con `entrar.js` y el código por variable).
 
 **Después:** informe `docs/oficina/2026-11-27-auditoria-web.md` (y versión Word), tarea en la Oficina, arreglos en esta rama y publicación con el OK del dueño.
+
+## Checkpoint 4/12 · 23:45 UTC (se cortó por límite de uso a las 19:30 y se retomó)
+
+**Qué pasó.** El flujo de pruebas con clics, seguridad y segunda opinión (6 agentes en serie) se frenó entero por el límite de uso: ningún agente terminó. Se relanza desde cero; el primero dejó guiones a medio hacer en su carpeta de trabajo.
+
+**Arreglos de la auditoría ya subidos a la rama `claude/great-meitner-w1idrk`** (PR en borrador 86, sin fusionar a main, sin publicar):
+
+| Arreglo | Hallazgos | Estado |
+| --- | --- | --- |
+| El perfil activo ya no cambia solo por las precargas | W020, W088, W153, W198, W205 | implementado y con prueba |
+| Wasender: el recontacto no apaga el bot del chat | K012 | implementado y con prueba |
+| Latido y seguimiento: las fallas no quedan escondidas | K025, K026 | implementado y con prueba |
+| Formularios de la web sin repetición; respuesta manual sin «enviado» falso | K011, K032, K034 | implementado y con prueba |
+| Respuesta vacía del modelo: reintenta o pide una persona | K062 | implementado y con prueba |
+| Jarvis: el parte sale al instante (sin esperar a Gemini) | K051, W146, W196 | implementado y con prueba |
+| Salud arriba y en todas las pantallas, con líneas por QR | W004, W071, W074 | implementado y con prueba |
+| Activos: el anillo no dice «todo contestado» con gente esperando | W106, W175 | implementado y con prueba |
+| Canales: «Conectado» solo con línea activa y confirmada por Meta | W174 (crítico) | implementado y con prueba |
+| «Esperan respuesta» igual en Resumen, Hoy y su lista; frenos que no son líneas | W135, W136, W137 | implementado y con prueba |
+| Chat usable a 1024 px y en el celular; ficha plegable | W110, W203 | implementado; falta verlo en la vista previa |
+| Aviso de ventana de 24 h cerrada en el chat | W091 (parcial) | implementado y con prueba; «Reabrir con plantilla» queda como tarea |
+| Entrantes por QR que fallan se ven en Salud; gasto del bot sin guardar queda registrado | K035, K029 | implementado y con prueba |
+
+Pruebas unitarias: 1.019 de 1.019. Tipos, lint y compilación local: bien.
+
+**Ojo con la compilación en Vercel.** La vista previa del commit `2bffa0d` falló al compilar por la descarga de fuentes de Google (`next/font` en `src/app/cerebro/page.tsx`: Google devolvió una dirección de fuente sin extensión). No es de estos cambios (compila local y la fuente no se tocó), pero puede repetirse en producción: conviene servir las fuentes desde el repo.
+
+**Qué falta, en orden.** 1) Ver los arreglos en la vista previa (Configuración de Marketing, Hoy, Resumen, chat a 1024 y celular). 2) Pruebas con clics, seguridad y segunda opinión (flujo relanzado). 3) Informe final con apartado de diseño, en Word. 4) Tarea en la Oficina y revisión de los arreglos por otro modelo. 5) Publicar solo con el OK de los dueños.
+
+**Pendiente de decisión de los dueños.** Horario del primer mensaje a formularios de la web; plantilla de Autos que promete «financiación y entrega rápida»; «pide presupuesto» de Marketing; cajas pastel (hay que cambiarlas viendo la pantalla); archivar las dos líneas viejas de Marketing que quedaron apagadas (hay una tercera activa desde el 30/11).
