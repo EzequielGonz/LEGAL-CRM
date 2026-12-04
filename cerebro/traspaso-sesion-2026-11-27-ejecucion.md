@@ -230,3 +230,22 @@ Scripts en la carpeta de flujos de la sesión y copia en `docs/oficina/auditoria
 **Uso:** sesión y agentes con el modelo más caro a esfuerzo medio; cada flujo grande agotó un límite de 5 horas. Pendiente de respuesta del dueño: pasar los revisores a un modelo más barato.
 
 **Repo:** rama `integracion/rediseno-2211`; main sigue en `920569d`, nada publicado en producción.
+
+## Checkpoint 4/12 · 16:10 (retomado en sesión y máquina nuevas)
+
+**Orden del dueño:** «retoma esto… regite por los nuevos órdenes de instrucciones y ejecución de plugins skills etc». Se trabaja con `ORDENES.md` del 29/11 (herramientas por catálogo, un agente por vez, revisor de otro modelo).
+
+**Rama de trabajo:** `claude/great-meitner-w1idrk` (main + todo lo de `integracion/rediseno-2211`, que solo sumaba documentos). main sigue sin tocar.
+
+**Comprobado en la base al retomar (solo lectura):**
+- Pruebas del 27/11: 5 tareas de la Oficina descartadas, 2 roles archivados, 2 pedidos de mejora de prueba todavía «pendiente» en `agent_requests` (no hay pantalla para descartarlos).
+- Campañas: 1 en curso, 10 pausadas, 13 finalizadas, 1 borrador. No se tocan.
+- Migraciones 0636 a 0652: todas las del repo están aplicadas (0636, 0637, 0638, 0639, 0640, 0650, 0651, 0652).
+- Gasto de Gemini: los turnos del bot guardan los tokens pero no el costo (511 turnos desde el 1/11 con costo vacío; solo la Oficina lo guarda). El tope mide por tokens, así que sigue funcionando.
+- Detenciones vigentes: 314 (Jurídico 203). `wasender_eventos` no tiene ninguna fila con error.
+- Tope de filas de la API: sin configuración propia, rige el de 1000; hay 16.522 contactos.
+- Las pruebas con clics de Oficina y Laboratorio estaban completas (informes en `datos/informe-acc-*.md`).
+
+**Corriendo:** flujo `auditoria-web-tramo-final-0412` (corrida `wf_2eac5464-e49`), en serie: pruebas con clics de Jarvis y Cerebro, formularios y chats; seguridad (separación de rubros en navegador y sesión/permisos en código, que queda solo en la máquina); segunda opinión con `naksha:design-critic`. Cada parte con revisor de otro modelo. Si se corta: relanzar con `scriptPath` y `resumeFromRunId`; la carpeta de trabajo es el scratchpad `aud-web/` de esta sesión (iniciar sesión con `entrar.js` y el código por variable).
+
+**Después:** informe `docs/oficina/2026-11-27-auditoria-web.md` (y versión Word), tarea en la Oficina, arreglos en esta rama y publicación con el OK del dueño.
