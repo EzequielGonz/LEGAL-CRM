@@ -16,7 +16,9 @@ import "./panel-premium.css";
 import "./motion.css";
 // Vuelta 6: los elementos marcados del video (bento de colores, vidrio, neumorfismo, mesh, parallax, carteles). Va última.
 import "./vivo.css";
+import { Suspense } from "react";
 import { SCRIPT_MODO } from "@/lib/modo";
+import { RecordarPerfil } from "@/components/perfiles/recordar-perfil";
 
 // Fuentes autoalojadas por Next (16/10). 22/11: Inter Tight para toda la
 // operación y JetBrains Mono para rótulos y cifras chicas, como /cerebro;
@@ -73,6 +75,10 @@ export default function RootLayout({
       </head>
       <body className="antialiased">
         {children}
+        {/* 4/12: recuerda el perfil de la pantalla que se está mostrando (no el de una precarga). */}
+        <Suspense fallback={null}>
+          <RecordarPerfil />
+        </Suspense>
       </body>
     </html>
   );
