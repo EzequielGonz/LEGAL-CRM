@@ -547,7 +547,9 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
         const t2 = (r2.parts ?? []).filter((p) => typeof p.text === "string").map((p) => p.text).join("\n").trim();
         const v2 = validarTextoSalida(t2);
         if (v2.ok && t2 && (!toolCtx.cierre || esCierreValido(t2))) finalText = t2;
-        else v = v2;
+        // 04/12: se guardan los motivos del primer texto y los de la reparación
+        // (antes quedaba solo «texto_vacio» y se perdía por qué se retuvo).
+        else v = { ...v2, motivos: [...new Set([...v.motivos, ...v2.motivos])] };
       } catch (err) {
         console.error("[agente] No se pudo reparar la respuesta:", err);
       }
