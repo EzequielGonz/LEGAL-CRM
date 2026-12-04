@@ -1,3 +1,4 @@
+import { sumarMetadataMensaje } from "@/lib/mensajes-metadata";
 import { bloqueHorarioAtencion } from "@/lib/horario-atencion";
 import { GoogleGenAI, type Content, type Part } from "@google/genai";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -606,9 +607,8 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
         });
         // 24/10: después de un «ahora no» no se recontacta (la persona sigue disponible para seguimientos y campañas).
         if (esPostergaFirme(ultimaRespuesta) && (enviado as any)?.messageId) {
-          await (supabase.from("messages") as any)
-            .update({ metadata: { recontacto_estado: "descartado", recontacto_motivo: "pidió «ahora no»" } })
-            .eq("id", (enviado as any).messageId);
+          // 4/12: se suma al metadata; reemplazarlo borraba las marcas de Wasender y apagaba el bot del chat.
+          await sumarMetadataMensaje(supabase, (enviado as any).messageId, { recontacto_estado: "descartado", recontacto_motivo: "pidió «ahora no»" });
         }
       } catch (err) {
         if (err instanceof AutomaticSendBlockedError) {
