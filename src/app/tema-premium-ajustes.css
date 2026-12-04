@@ -45,3 +45,17 @@ html[data-modo="oscuro"] :is(.chip-filtro[aria-current], .chip-opcion[aria-press
 }
 html[data-modo="oscuro"] .pestanas-seccion { background: rgb(255 255 255 / 0.04); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06); }
 html[data-modo="oscuro"] .pin-progreso span { background: rgb(255 255 255 / 0.15); }
+
+/* 4/12 · auditoría (W004): los fondos de color con transparencia de Tailwind (bg-emerald-50/60 y similares)
+   no eran alcanzados por las reglas del modo oscuro y quedaban como un cuadro claro con letra clara
+   (contraste 1,7:1 en Seguimiento). Se tratan igual que su versión sin transparencia. */
+html[data-modo="oscuro"] :is([class*="bg-emerald-50/"], [class*="bg-emerald-100/"]) { background-color: rgb(16 185 129 / 0.12) !important; }
+html[data-modo="oscuro"] :is([class*="bg-green-50/"], [class*="bg-green-100/"]) { background-color: rgb(34 197 94 / 0.12) !important; }
+html[data-modo="oscuro"] :is([class*="bg-amber-50/"], [class*="bg-amber-100/"]) { background-color: rgb(245 158 11 / 0.12) !important; }
+html[data-modo="oscuro"] :is([class*="bg-yellow-50/"], [class*="bg-yellow-100/"]) { background-color: rgb(234 179 8 / 0.12) !important; }
+html[data-modo="oscuro"] :is([class*="bg-orange-50/"], [class*="bg-orange-100/"]) { background-color: rgb(249 115 22 / 0.12) !important; }
+html[data-modo="oscuro"] :is([class*="bg-red-50/"], [class*="bg-red-100/"]) { background-color: rgb(239 68 68 / 0.12) !important; }
+html[data-modo="oscuro"] :is([class*="bg-rose-50/"], [class*="bg-rose-100/"]) { background-color: rgb(244 63 94 / 0.12) !important; }
+html[data-modo="oscuro"] :is([class*="bg-blue-50/"], [class*="bg-blue-100/"]) { background-color: rgb(59 130 246 / 0.12) !important; }
+html[data-modo="oscuro"] :is([class*="bg-sky-50/"], [class*="bg-sky-100/"]) { background-color: rgb(14 165 233 / 0.12) !important; }
+html[data-modo="oscuro"] :is([class*="bg-indigo-50/"], [class*="bg-indigo-100/"]) { background-color: rgb(99 102 241 / 0.12) !important; }

@@ -8,7 +8,7 @@ import { requirePageSession } from "@/lib/acceso/pagina";
 import { CerebroVista } from "@/components/cerebro/cerebro-vista";
 import { resumenSemanaEnMemoria } from "@/lib/asistente/semana-cache";
 import { leerRubrosActivos } from "@/lib/perfiles-stats";
-import { leerSalud } from "@/lib/salud";
+import { leerSaludCompleta } from "@/lib/salud/completa";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { filaATarea, perfilDeRubroId, type TareaBandeja } from "@/lib/bandeja-claude";
 import { leerDecisiones } from "@/lib/cerebro/decisiones-servidor";
@@ -55,7 +55,8 @@ export default async function CerebroPage() {
   const [semana, contactos, salud, pedidos, rubros, oficina, aprendido, propuestas, grafo] = await Promise.all([
     leerSemana(),
     contarContactos(),
-    leerSalud().catch(() => null),
+    // 4/12: con las líneas de Wasender, igual que /salud y la barra.
+    leerSaludCompleta().catch(() => null),
     leerPedidos(),
     leerRubrosActivos().catch(() => []),
     leerOficina().catch(() => null),
