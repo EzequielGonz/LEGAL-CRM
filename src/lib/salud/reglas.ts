@@ -7,6 +7,7 @@
 import { rutaDePerfil } from "@/lib/perfil-ruta";
 import type { SlugPerfil } from "@/lib/marca";
 import { itemAtrasoLatido, type HuecoRegistrado } from "./latido-atraso";
+import { itemEtapasLatido, type EtapaConError } from "./latido-etapas";
 import { itemsPresupuestoGemini, type ResumenParaSalud } from "@/lib/presupuesto/salud";
 import { cantidad } from "@/lib/textos/pantalla";
 
@@ -56,6 +57,8 @@ export interface DatosSalud {
   avisosMeta?: { nombre: string; sinAvisos: boolean; resultado: string | null }[];
   /** 22/11: último hueco largo entre dos latidos (se recuerda una hora). */
   latidoHueco?: HuecoRegistrado | null;
+  /** 4/12: etapas del último latido que terminaron con error. */
+  latidoEtapasConError?: EtapaConError[];
   /** 22/11: gasto de IA del mes y de hoy por perfil (null = no se pudo leer). */
   presupuestoGemini?: ResumenParaSalud | null;
   /** 24/10: calidad de cada línea según Meta (la vigila el latido). */
@@ -121,6 +124,10 @@ export function evaluarSalud(d: DatosSalud): ItemSalud[] {
   // 22/11: atraso del latido (amarillo antes del rojo, y memoria de un corte reciente).
   const atrasoLatido = itemAtrasoLatido({ ahora: d.ahora, ultimoLatido: d.ultimoLatido, hueco: d.latidoHueco ?? null });
   if (atrasoLatido) items.push(atrasoLatido);
+
+  // 4/12: etapas del último latido que terminaron con error (antes quedaban invisibles).
+  const etapasLatido = itemEtapasLatido(d.latidoEtapasConError ?? []);
+  if (etapasLatido) items.push(etapasLatido);
 
   // Pausa general
   if (d.pausa.problema) {

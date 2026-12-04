@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { leerEtapasConError } from "./latido-etapas";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { agentReadiness } from "@/lib/profiles";
 import { envPrefixForArea, RUBRO_IDS } from "@/lib/rubros";
@@ -142,6 +143,7 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
     ahora,
     ultimoLatido: (latido as any)?.at ?? null,
     latidoHueco: (latido as any)?.hueco ?? null,
+    latidoEtapasConError: leerEtapasConError((latido as any)?.etapasConError),
     presupuestoGemini: await seguro(() => resumenPresupuesto(ahora), null),
     latidoTiempos: latido ? { ms: typeof (latido as any).ms === "number" ? (latido as any).ms : null, etapas: (latido as any).etapas ?? {} } : null,
     pausa: { ia: pausa.aiRepliesPaused, envios: pausa.outboundPaused, problema: pausa.configProblem ?? pausa.readError ?? null },

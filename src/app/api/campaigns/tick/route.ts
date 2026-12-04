@@ -12,6 +12,7 @@ import { contactarFormulariosDeLanding } from "@/lib/landing-seguimiento";
 import { avanzarExtraccion } from "@/lib/marketing/extraer";
 import { enviarPresupuestosProgramados } from "@/lib/marketing/presupuestos";
 import { leerUltimoLatido, registrarLatido } from "@/lib/salud";
+import { etapasConError } from "@/lib/salud/latido-etapas";
 import { huecoParaAvisar, huecoParaRegistrar } from "@/lib/salud/latido-atraso";
 import { vigilarPresupuesto } from "@/lib/presupuesto/servidor";
 import { procesarRecontactos } from "@/lib/recontacto/motor";
@@ -308,7 +309,10 @@ export async function POST(request: Request) {
     }
 
     // Tablero de salud: deja la hora del último latido y cuánto tardó cada etapa.
-    await registrarLatido(true, { ms: Date.now() - inicio, etapas, hueco });
+    // 4/12 · auditoría: las etapas que fallaron quedan anotadas con el latido y se ven en Salud.
+    const fallasDeEtapas = etapasConError({ plantillas, seguimiento, recontacto, segundoIntento, descartes, rescate, calidad, marketing, servidor, extraccion, avisos, formularios, presupuestos, catalogo, fallas, presupuestoIa });
+    for (const f of fallasDeEtapas) console.error(`[latido] La etapa «${f.etapa}» falló: ${f.error}`);
+    await registrarLatido(true, { ms: Date.now() - inicio, etapas, hueco, etapasConError: fallasDeEtapas });
     if (huecoParaAvisar(Number.isFinite(huecoMs as number) ? huecoMs : null)) await avisarAtrasoDeLatido(huecoMs as number, new Date());
     return NextResponse.json({ ok: true, results, plantillas, seguimiento, recontacto, segundoIntento, descartes, rescate, calidad, marketing, servidor, extraccion, avisos, formularios, presupuestos, catalogo, fallas, presupuestoIa });
   } catch (err: any) {
