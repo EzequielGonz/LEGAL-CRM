@@ -46,6 +46,8 @@ export interface DatosSalud {
    * no alcanza: Marketing figuraba «en orden» con una línea sin acceso al número.
    */
   accesoLineas?: { slug: string; nombre: string; linea: string; estado: string | null; ok: boolean; etiqueta?: string | null }[];
+  /** 4/12: perfiles sin ninguna línea activa (null = no se pudo leer). */
+  perfilesSinLineaActiva?: string[] | null;
   secretoMeta: boolean;
   ultimoEntrante: string | null;
   /** Por perfil: nombre visible, credenciales de WhatsApp y agente. */
@@ -190,6 +192,9 @@ export function evaluarSalud(d: DatosSalud): ItemSalud[] {
   for (const p of d.perfiles) {
     if (!p.whatsapp) {
       items.push({ clave: `whatsapp_${p.slug}`, estado: "amarillo", titulo: `${p.nombre}: sin línea de WhatsApp`, detalle: "Faltan las credenciales de la línea en Vercel: no puede responder ni enviar por WhatsApp.", accion: "Cargar la línea", href: rutaDePerfil(p.slug as SlugPerfil, "configuracion") });
+    } else if (d.perfilesSinLineaActiva?.includes(p.slug)) {
+      // 4/12 · auditoría: credenciales cargadas pero todas las líneas apagadas. Antes no avisaba nada y Configuración decía «Conectado».
+      items.push({ clave: `whatsapp_${p.slug}`, perfil: p.slug, estado: "rojo", titulo: `${p.nombre}: no tiene una línea de WhatsApp activa`, detalle: "Las líneas del perfil están apagadas: el bot no recibe ni contesta y no salen envíos por la línea oficial.", accion: "Revisar las líneas", href: rutaDePerfil(p.slug as SlugPerfil, "configuracion") });
     }
     if (!p.agenteListo) {
       items.push({ clave: `agente_${p.slug}`, estado: "rojo", titulo: `${p.nombre}: el agente no puede responder`, detalle: `Falta: ${p.faltante.join(", ")}.`, accion: "Completar el perfil", href: rutaDePerfil(p.slug as SlugPerfil, "configuracion") });

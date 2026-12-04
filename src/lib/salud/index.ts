@@ -138,8 +138,18 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
     });
   }, [] as NonNullable<DatosSalud["accesoLineas"]>);
 
+  // 4/12 · auditoría: perfiles con credenciales pero sin ninguna línea activa (el bot no recibe ni contesta y nada lo decía).
+  // Si la lectura falla queda en null: no se inventa una alarma.
+  const perfilesSinLineaActiva = await seguro(async () => {
+    const { data, error } = await s.from("profile_lines").select("rubro_id, active");
+    if (error) throw new Error(error.message);
+    const conActiva = new Set(((data ?? []) as { rubro_id: string; active: boolean }[]).filter((l) => l.active).map((l) => SLUG_POR_RUBRO[l.rubro_id] ?? l.rubro_id));
+    return PERFILES.map((p) => p.slug as string).filter((slug) => !conActiva.has(slug));
+  }, null as string[] | null);
+
   const datos: DatosSalud = {
     accesoLineas,
+    perfilesSinLineaActiva,
     ahora,
     ultimoLatido: (latido as any)?.at ?? null,
     latidoHueco: (latido as any)?.hueco ?? null,
