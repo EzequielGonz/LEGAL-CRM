@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { estadoDeVentana } from "@/lib/inbox/ventana-24h";
 import type { Area, Message } from "@/lib/supabase/database.types";
 import { AreaBadge, SourceBadge, StatusBadge } from "@/components/ui/badge";
 import { mergeAudios, mergePoll, type AudioUpdate, type DeliveryUpdate } from "@/lib/inbox/estados";
@@ -89,6 +90,12 @@ export function ConversationThread({
   const [aiOn, setAiOn] = useState(aiEnabled);
   // 4/12: en pantallas de menos de 1280 px la ficha se abre encima del chat con un botón.
   const [fichaAbierta, setFichaAbierta] = useState(false);
+  const [ahoraMs, setAhoraMs] = useState<number | null>(null);
+  useEffect(() => {
+    setAhoraMs(Date.now());
+    const reloj = setInterval(() => setAhoraMs(Date.now()), 60_000);
+    return () => clearInterval(reloj);
+  }, []);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -214,6 +221,9 @@ export function ConversationThread({
   }
 
   const visibles = messages.filter((m) => !m.duplicate_of);
+  // 4/12 · auditoría: aviso cuando pasaron más de 24 h del último mensaje de la persona.
+  // Se calcula en el navegador (después de montar) para que el servidor y el cliente no difieran por la hora.
+  const ventana = ahoraMs === null ? { cerrada: false, horas: null, aviso: null } : estadoDeVentana(visibles, new Date(ahoraMs));
 
   return (
     // 4/12 · auditoría: a 1024 px la columna del chat quedaba de 160 px (lista + ficha al lado) y en el celular el hilo
@@ -337,6 +347,11 @@ export function ConversationThread({
             <p className="cc-adjunto mb-2 flex items-center gap-2 text-xs text-slate-700">
               Adjunto: {archivo.name}
               <button type="button" onClick={() => { setArchivo(null); if (fileRef.current) fileRef.current.value = ""; }} className="underline">Quitar</button>
+            </p>
+          )}
+          {ventana.aviso && (
+            <p role="note" className="cc-aviso-ventana mb-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 [overflow-wrap:anywhere]">
+              <strong className="font-semibold">Ventana de 24 horas cerrada.</strong> {ventana.aviso}
             </p>
           )}
           {sendError && <p role="alert" className="mb-2 text-sm font-medium text-red-700">{sendError}</p>}
