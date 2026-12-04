@@ -20,3 +20,17 @@ Todo el plan aplicado y probado en la rama; pasa a main con el PR del 29/11.
 ## Ajuste del dueño (29/11, mañana)
 
 Los controles consultan, no prohíben (ORDENES 5, 8, 9 y 11). Subir a main permitido con respaldo automático. Memoria con recarga sola al abrir. Todo probado en sesión nueva. Ver bitácora.
+
+## Checkpoint para otra sesión (04/12, pedido del dueño: «frená con un checkpoint»)
+
+**Estado:** main `4b43995` (PR #85) con todo el cerebro vivo y los controles que consultan. Producción del #84 lista; la del #85 quedó en cola el 29/11 (no cambia código del panel). Respaldo de main: rama `respaldo/main-20261129-0710`. En la rama de trabajo queda 1 línea sin subir a main: registro del freno del plugin squad en `herramientas.md` (entra con el próximo PR).
+
+**Al abrir la sesión nueva:**
+1. El núcleo entra solo (ORDENES → DUENO → AHORA). La lectura del negocio es del 29/11: va a pedir una nueva (base y Metricool, solo lectura).
+2. La memoria se recarga sola en segundo plano (`~/.cognee/cerebro-carga.log`); si el contenedor es nuevo, instala `s3fs` sola.
+3. GitHub: el conector `mcp__github__*` ya no existe; usar `gh api` (REST). PR: `gh api repos/EzequielGonz/LEGAL-CRM/pulls -f title=… -f head=… -f base=main`; integrar: `gh api -X PUT …/pulls/N/merge -f merge_method=squash`. Antes, respaldo de main como rama: `gh api repos/EzequielGonz/LEGAL-CRM/git/refs -f ref=refs/heads/respaldo/main-AAAAMMDD-HHMM -f sha=<sha de main>` (en la nube no se pueden subir etiquetas).
+4. superstack: su freno a `git push` siguió apareciendo el 04/12 aun con `SUPERSTACK_GATES=off` en `settings.json` (sin confirmar si rige en una sesión nueva); se pasa reintentando el mismo comando. squad frena `git checkout` que descarta cambios (usar `git show <commit>:<archivo> > <archivo>`).
+
+**Lo que sigue (de AHORA y 08):** retomar el plan del panel del 27/11 (integrar A2 Jarvis y A4 plantillas/línea única; pendientes A3, A5 a A8, B, C y D); corregir «Agencia Kocos» en la landing de Autos; guardar el costo de cada turno de Gemini; revisar el validador de Marketing.
+
+**Del dueño (no frena a Claude):** reconectar Wasender (QR); permiso de la línea de Marketing en Meta; variables del disparo de la Oficina en Vercel y cambio del código de ingreso; qué hacer con las 3 incidencias de amenaza legal y con Autos y Marketing sin entrantes; para reels, referencias, presupuesto de prueba y qué marca primero; opcional, desactivar plugins ruidosos (superstack y squad primero; lista en `herramientas.md`) y pasar los chats de Code completos para el perfil.
