@@ -91,7 +91,7 @@ Fechas tomadas de git y de los documentos. «Aprox.» quiere decir que la fuente
 | Responder no es captar | Captados sobre los que respondieron: Jurídico 9,1 %, Autos 6 %, Coberturas 4,3 %, Marketing 2,6 % |
 | Marketing responde mucho y cierra poco | 22,7 % responde (el más alto), pero unos 60 de sus 93 perdidos son contestadores automáticos de otros negocios |
 | Plantillas de base fría: rinden muy distinto | Mejores: Marketing «apertura propuesta» 27,5 % y «contacto_frio_vita» 16 %. Peores: base fría de Coberturas 0 a 1,6 %, de Jurídico 5,3 a 5,5 %, recupero de Autos 1,5 % |
-| El validador frena de más a Marketing | 26,6 % de sus turnos bloqueados, contra 8 a 10 % en los otros rubros |
+| El validador frena de más a Marketing (corregido 04/12) | No era el validador: el 26,9 % de turnos sin contestar son, sobre todo, contestadores automáticos de otros negocios. El validador retiene 1,1 % |
 | La mayoría de las charlas nunca arranca | 89,5 % sin respuesta del prospecto; las que responden duran 4 a 5,6 mensajes |
 | Horario útil: 9 a 18 | 68 % de los entrantes caen en esa franja; lunes, jueves y viernes son los más estables |
 | Motivos de pérdida más comunes | Ya tiene abogado, necesidad resuelta, pidió no ser contactado |
