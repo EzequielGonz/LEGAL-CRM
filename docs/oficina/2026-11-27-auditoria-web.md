@@ -17,7 +17,7 @@ Pedido de los dueños (27/11): usar el panel entero como si fuera propio, en los
 - **Publicado solo el arreglo del contacto de la marca** (5/12, versión `d732608`, probado con servidor simulado). El resto no está publicado. Los arreglos están en la rama `claude/great-meitner-w1idrk` (PR en borrador 86) y se pueden ver en la vista previa.
 - **Lo más importante que encontramos:** (1) pantallas que dicen que algo anda cuando no anda (canal «Conectado» sin línea, «todo contestado» con gente esperando, Salud «en orden» con seguimientos trabados); (2) el mismo número con valores distintos según la pantalla; (3) fallas que el sistema se guardaba sin avisar; (4) el chat no se podía usar a 1024 px ni en el celular; (5) el rubro activo cambiaba solo.
 - **Falta decidir (dueños):** 9 puntos, al final del informe.
-- **Quedó sin hacer:** la prueba con clics de Chats y ficha (bloqueada el 5/12: la llave de solo mirar del entorno de Claude no coincide con la de producción), las dos revisiones de seguridad y la segunda opinión de diseño.
+- **Quedó sin hacer:** la prueba con clics de Chats y ficha (bloqueada el 5/12: la llave de solo mirar del entorno de Claude no coincide con la de producción) y la segunda opinión de diseño.
 
 ## Cifras
 
@@ -452,7 +452,14 @@ Son 46 hallazgos de diseño, modo claro, accesibilidad y celular.
 
 ## Seguridad
 
-Dos revisiones previstas (separación entre rubros en el navegador, y sesión y permisos en el código). **No se hicieron**: se cortaron dos veces por el límite de uso. Quedan pendientes. **El detalle no se sube al repositorio, que es público:** queda en un informe privado para los dueños. En el anexo, cinco hallazgos de código figuran como «detalle reservado» por el mismo motivo.
+Las dos revisiones se hicieron el 5/12 leyendo el código (lo publicado y la rama); no se probó nada contra el panel real. **El detalle no se sube al repositorio, que es público:** está en un informe privado entregado a los dueños el 5/12.
+
+| Revisión | Crítico | Grave | Medio | Menor |
+| --- | --- | --- | --- | --- |
+| Sesión y permisos | 0 | 3 | 6 | 3 |
+| Separación entre rubros | 0 | 0 | 2 | 4 |
+
+Ninguno está arreglado todavía. El orden de arreglo y lo que no se revisó figuran en el informe privado. Siguen aparte los cinco hallazgos reservados de la auditoría (K006, K009, K022, K074, K079).
 
 ## Cruce con las auditorías anteriores (54 del panel y 20 del Laboratorio, 27/11)
 
@@ -494,7 +501,7 @@ Ninguno de los arreglos publicados el 27/11 (turnos en hora argentina, pausar ca
 - **Un celular real:** se usó el navegador en modo iPhone 13.
 - **La escena 3D de la Oficina** no respondió a clics en el navegador de prueba (sin placa de video); se probó el plano liviano.
 - **«Conectado» en verde en la vista previa:** la vista previa no tiene las credenciales de WhatsApp, así que ahí todas las líneas salen «sin comprobar». Ese caso está cubierto por las pruebas automáticas, no visto en pantalla.
-- **La prueba con clics de Chats y ficha:** bloqueada el 5/12 por la llave de solo mirar (ver «Pruebas con clics»). **Las dos revisiones de seguridad y la segunda opinión de diseño:** todavía no se hicieron.
+- **La prueba con clics de Chats y ficha:** bloqueada el 5/12 por la llave de solo mirar (ver «Pruebas con clics»). **La segunda opinión de diseño:** todavía no se hizo (depende de la misma llave). **Las revisiones de seguridad** fueron solo de lectura de código.
 - **De la prueba de formularios** quedaron 3 partes dudosas que no se pueden cerrar leyendo (tiempos de carga, punto y coma del importador, errores en inglés) y las cifras del CSV no se volvieron a medir.
 - **Los tres arreglos del 5/12** (IA sin crédito, línea de campañas, contacto de la marca) tienen prueba automática pero no se vieron en la vista previa.
 - **Si la campaña en curso siguió enviando el 5/12 con la IA sin crédito:** no se volvió a mirar después de las 21:20 del 4/12.
@@ -507,7 +514,7 @@ Ninguno de los arreglos publicados el 27/11 (turnos en hora argentina, pausar ca
 | Especificado | Sí: cada arreglo responde a un hallazgo numerado. |
 | Implementado | Sí, en la rama `claude/great-meitner-w1idrk` (PR en borrador 86). |
 | Probado | 1.035 pruebas automáticas pasan; tipos, lint y compilación bien. Visto en la vista previa: Configuración, Hoy, Resumen, Salud, chat a 1024, celular y 1440, cajas en oscuro y claro. |
-| Publicado | **Solo el arreglo del contacto de la marca** (5/12): producción está en `d732608`, con respaldo del main anterior en la rama `respaldo/main-20261205-135919`. El resto de la rama no está publicado. |
+| Publicado | **Solo el arreglo del contacto de la marca** (5/12): se publicó como `d732608`, con respaldo del main anterior en la rama `respaldo/main-20261205-135919`. El resto de la rama no está publicado. |
 | Habilitado | No aplica hasta publicar. Ninguna migración nueva: no cambia la base. |
 
 **Aviso sobre las publicaciones.** Una compilación de la vista previa falló el 4/12 porque Google Fonts devolvió una dirección sin extensión; la siguiente pasó sin cambios. No es de estos arreglos, pero puede frenar una publicación a producción: conviene servir las fuentes desde el repo.
