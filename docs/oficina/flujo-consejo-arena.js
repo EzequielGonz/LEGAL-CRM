@@ -39,7 +39,7 @@ const ROLES = [
 const REGLAS = `Leé antes ${R}/ORDENES.md y ${R}/cerebro/DUENO.md (mandan). Reglas: rubros y marcas separados (VITA Abogados, Kocos Marketing, Compara Tu Obra Social, Automotores Kocos; nunca «Agencia Kocos» ni «ORVIAN»); captado = pidió o aceptó la llamada o el contacto de una persona (en Marketing, presupuesto = «Interesado»); sin cifras ni promesas inventadas; sin datos personales; sin caras reales ni carteles en reels; nada pago sin autorización; campañas y publicidad las lanzan los dueños; panel clásico oscuro sin pasteles, retoque y no rediseño. Rioplatense con voseo.`
 const LEER = (id) => `Leé la tarea con la herramienta de Supabase (cargala con ToolSearch «select:mcp__Supabase__execute_sql»), proyecto ${PROY}, SOLO LECTURA:
 select titulo, pedido, alcance, arena->>'ganadorId' as ganador, arena->>'porque' as porque_del_juez, resultado_gemini, resultado from bandeja_claude where id='${id}';
-y las versiones en tandas (son largas): select c->>'id' id, c->>'enfoque' enfoque, c->>'puntaje' puntaje, c->>'texto' texto from bandeja_claude, jsonb_array_elements(arena->'candidatos') c where id='${id}' and c->>'texto' is not null order by (c->>'id') limit 7 offset 0;  (después offset 7 y offset 14). Leé TODAS.`
+y las versiones en tandas (son largas): select c->>'id' id, c->>'enfoque' enfoque, c->>'puntaje' puntaje, c->>'texto' texto from bandeja_claude, jsonb_array_elements(arena->'candidatos') c where id='${id}' and c->>'texto' is not null order by (c->>'id') limit 7 offset 0;  y seguí con offset 7, 14, 21, 28, 35, 42… hasta que no vuelva nada (puede haber hasta 50 versiones). Leé TODAS, sin saltear.`
 
 const VOTO = { type: 'object', properties: {
   voto: { type: 'string', description: 'id de la versión que elegís (ej. R7) o "sintesis" si la mejor sale de combinar' },
@@ -70,7 +70,7 @@ for (const id of ids) {
 
   phase('Síntesis')
   let final = await agent(
-    `Sos el Escritorio Dirección · Director, cerrando el consejo de 20 roles sobre una arena de la Oficina.\n${LEER(id)}\n${REGLAS}\nVotos del consejo (conteo ${JSON.stringify(conteo)}): ${JSON.stringify(votos)}\nDecidí: si una versión gana con claridad y sin problemas graves, tomala como base y corregí lo que el consejo marcó; si no, armá UNA versión final combinando lo mejor de todas (citá de qué versión sale cada parte). La versión final tiene que estar completa y lista para el dueño, corta, clara, en rioplatense, accionable. No escribas en la base.`,
+    `Sos el Escritorio Dirección · Director, cerrando el consejo de 20 roles sobre una arena de la Oficina.\n${LEER(id)}\n${REGLAS}\nVotos del consejo (conteo ${JSON.stringify(conteo)}): ${JSON.stringify(votos)}\nSumá también la voz de Gemini: el puntaje que el juez de la arena le dio a cada una de sus versiones (columna puntaje) y su ganador cuentan como votos adicionales; las 20 opiniones de Claude y las de Gemini pesan juntas.\nDecidí: si una versión gana con claridad y sin problemas graves, tomala como base y corregí lo que el consejo marcó; si no, armá UNA versión final combinando lo mejor de todas (citá de qué versión sale cada parte). La versión final tiene que estar completa y lista para el dueño, corta, clara, en rioplatense, accionable. No escribas en la base.`,
     { label: 'sintesis', phase: 'Síntesis', schema: FINAL, effort: 'high' })
   if (!final) { resultados.push({ id, conteo, error: 'sin síntesis' }); continue }
 
