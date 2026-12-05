@@ -498,7 +498,7 @@ Ninguno de los arreglos publicados el 27/11 (turnos en hora argentina, pausar ca
 - **De la prueba de formularios** quedaron 3 partes dudosas que no se pueden cerrar leyendo (tiempos de carga, punto y coma del importador, errores en inglés) y las cifras del CSV no se volvieron a medir.
 - **Los tres arreglos del 5/12** (IA sin crédito, línea de campañas, contacto de la marca) tienen prueba automática pero no se vieron en la vista previa.
 - **Si la campaña en curso siguió enviando el 5/12 con la IA sin crédito:** no se volvió a mirar después de las 21:20 del 4/12.
-- **Los arreglos todavía no pasaron por el revisor de otro modelo.** Tienen prueba automática y se vieron en la vista previa, pero la revisión cruzada es el paso que falta antes de publicar.
+- **La revisión de los arreglos por otro modelo (5/12) fue leyendo el código**, sin correr el panel: no vio las pantallas ni midió tiempos.
 
 ## Estado de los arreglos
 
@@ -511,6 +511,19 @@ Ninguno de los arreglos publicados el 27/11 (turnos en hora argentina, pausar ca
 | Habilitado | No aplica hasta publicar. Ninguna migración nueva: no cambia la base. |
 
 **Aviso sobre las publicaciones.** Una compilación de la vista previa falló el 4/12 porque Google Fonts devolvió una dirección sin extensión; la siguiente pasó sin cambios. No es de estos arreglos, pero puede frenar una publicación a producción: conviene servir las fuentes desde el repo.
+
+## Revisión de los arreglos por otro modelo (5/12)
+
+Otro modelo leyó los 20 cambios de la rama uno por uno, buscando el caso que los rompe. **Ninguno bloquea la publicación. Tres conviene corregirlos antes de publicar** y uno necesita una decisión. No hay cambios en la base. Claude comprobó en el código los tres primeros.
+
+| Qué | Problema | Qué hacer |
+| --- | --- | --- |
+| Respuesta vacía del bot (`0684c630`) | Cuando el bot deriva por un error de plantilla, de archivo o de envío incierto (seis motivos), la regla es que se calle y siga activo. Con el arreglo, ese silencio se toma como «pedir una persona»: pausa el chat y crea una tarea de atención. **Cambia la atención.** | Tratar ese silencio como intencional y sumar la prueba. |
+| Estado de canales (`2e8db6be`) | El aviso rojo «no tiene una línea de WhatsApp activa» solo mira las líneas oficiales. Un rubro que funcionara solo con línea por QR lo vería en rojo sin motivo. Hoy no pasa: los 4 rubros tienen una línea oficial activa (comprobado en la base el 5/12). | Contar también las líneas por QR conectadas. |
+| Laboratorio, pedidos de mejora (`da49efcd`) | El servidor devuelve los pedidos de los 4 rubros y recién la pantalla filtra; al cambiar un pedido no comprueba de qué rubro es. Ya era así en lo publicado: el arreglo no lo empeora, pero deja la separación en manos de la pantalla. | Filtrar por rubro en el servidor. |
+| Primer mensaje del formulario (`748297f1`) | Si Meta falla un instante, ese primer mensaje queda «fallido» y no se reintenta: la persona no lo recibe. Si el proceso se corta justo antes de enviar, queda «enviando» para siempre. **Cambia envíos.** | **Decisión de los dueños:** aceptar sin reintento, o sumar reintento con tope. |
+
+Otros dos cambios tocan envíos y están bien: el seguimiento ahora sale aunque falle la programación del día (la base vuelve a comprobar si la persona respondió o está detenida), y Jarvis gasta menos IA. El resto (16 cambios) puede publicarse tal cual; solo tienen observaciones menores, anotadas en `cerebro/traspaso-sesion-2026-12-05-auditoria.md`.
 
 ## Plan de arreglos por tandas
 

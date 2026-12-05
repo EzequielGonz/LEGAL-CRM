@@ -144,3 +144,11 @@ No publiques nada sin mi OK. Al cerrar cada tarea actualizá el informe docs/ofi
 - PR 101: se quitó la suscripción a avisos (regla del dueño).
 
 **Próximo:** dos revisiones de seguridad leyendo el código (detalle solo en Word al dueño, fuera del repo) → naksha → revisión de todos los arreglos por otro modelo → cuerpo del PR 86.
+
+## Revisión de los arreglos por otro modelo (5/12, ~16:10 AR): hecha
+
+Resumen en el informe (sección nueva antes de «Plan de arreglos por tandas»). Pendiente de corregir en la rama antes de publicar la tanda 0: `0684c630` (instrucción «ninguna» de `escalar_a_humano`, `src/lib/ai-agent/agent.ts:710` y `respuesta-vacia.ts`: el silencio intencional no debe pedir persona), `2e8db6be` (`perfilesSinLineaActiva` en `src/lib/salud/reglas.ts:196` e `index.ts`: contar `wasender_lineas` habilitadas y conectadas), `da49efcd` (`src/app/api/agentes/pedidos/route.ts`: filtrar por rubro en GET y comprobarlo en PATCH). Decisión del dueño: reintento del primer mensaje del formulario (`748297f1`).
+
+Observaciones menores, por si se retoman: `RecordarPerfil` corre también en /login (POST con 401 en cada navegación) y guarda la cookie después de mostrar la pantalla; `sumarMetadataMensaje` lee y escribe sin bloqueo; anillo de Activos muestra número aunque la cuenta falle; el hilo trae los últimos 300 mensajes y puede decir «todavía no escribió»; el gasto de IA que no se pudo guardar no cuenta para el tope; Salud queda en rojo «IA sin crédito» hasta 24 h después de recargar; el detalle de campaña espera hasta 7 s a Meta y no guarda el fallo en memoria; el texto del pedido de mejora se corta en el primer «]».
+
+Seguridad, separación entre rubros: hecha (0 críticos, 0 graves, 2 medios, 4 menores). Detalle fuera del repo. Falta la de sesión y permisos y armar el Word.
