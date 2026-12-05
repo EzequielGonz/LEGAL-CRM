@@ -1,5 +1,6 @@
 "use client";
 
+import { VideoTarea } from "@/components/oficina/video-tarea";
 import { useState } from "react";
 import { marcaDe } from "@/lib/marca";
 import { etiquetaDeTarea, perfilDeRubroId } from "@/lib/bandeja-claude";
@@ -314,6 +315,7 @@ export function TarjetaTarea({ t, todas, ahora, alCambiar }: { t: TareaOficina; 
           {t.ruta.length > 0 && <Ruta t={t} />}
           <Pasos t={t} />
           <Resultado t={t} />
+          <VideoTarea t={t} />
           <Arena t={t} />
           <BotonGemini t={t} alTerminar={alCambiar} ocupado={ocupado} setOcupado={setOcupado} />
           <DecisionDueno t={t} alDecidir={alCambiar} />

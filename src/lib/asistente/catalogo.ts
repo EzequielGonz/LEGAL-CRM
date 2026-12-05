@@ -1272,6 +1272,7 @@ export function operacionPorClave(clave: string): OperacionPanel | null {
  * toda ruta del panel esté en el catálogo, en una herramienta propia o acá.
  */
 export const FUERA_DEL_CATALOGO: Record<string, string> = {
+  "oficina/[id]/video": "Video de una tarea de la Oficina (05/12): arma el guion con Gemini o con el resultado y lo muestra; solo lee, no cambia la tarea ni el panel.",
   "jarvis/mensaje": "Charla con Jarvis (22/11): conversa y deja propuestas con tarjeta «¿Lo hago?»; no lanza campañas, no publica ni le escribe a nadie. Es la puerta del asistente, no una acción sobre el panel.",
   "cerebro/preguntar": "Búsqueda del cerebro (22/11): solo lee la memoria y lo aprendido, sin IA.",
   "laboratorio/simular": "Simulador del bot (22/11): corre mensajes ficticios con el prompt real y herramientas simuladas; no envía nada ni cambia estados.",

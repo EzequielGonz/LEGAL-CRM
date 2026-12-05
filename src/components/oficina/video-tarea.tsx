@@ -1,0 +1,340 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { duracionEscena, ETIQUETA_NECESITA, type GuionVideo, type MaquetaPantalla } from "@/lib/oficina/video";
+import { menuParaVideo, type SeccionVideo } from "@/lib/oficina/menu-video";
+import type { TareaOficina } from "@/lib/oficina/reglas";
+
+/**
+ * Mini video de una tarea (05/12, pedido del dueño: «que se entienda bien»).
+ * «Ver video» pide el guion una sola vez (queda guardado en este navegador
+ * hasta que la tarea cambie) y lo muestra como escenas: qué ves hoy, qué vas a
+ * ver después, para qué te sirve y qué hace falta. Se reproduce solo, se puede
+ * pausar, saltar y escuchar con la voz del navegador (gratis).
+ */
+type Placa = { clave: string; tipo: "intro" | "donde" | "cambio" | "fin"; k: number; texto: string; voz: string };
+
+function placas(g: GuionVideo): Placa[] {
+  const n = g.escenas.length;
+  const lista: Placa[] = [{ clave: "intro", tipo: "intro", k: -1, texto: g.resumen, voz: `${g.resumen} Son ${n} ${n === 1 ? "cambio" : "cambios"}.` }];
+  g.escenas.forEach((e, k) => {
+    if (e.ruta?.length)
+      lista.push({ clave: `d${k}`, tipo: "donde", k, texto: [e.titulo, e.ruta.join(" "), e.hoy].join(" "), voz: `Cambio ${k + 1}: ${e.titulo}. Está en ${e.ruta.join(", ")}. Hoy: ${e.hoy}` });
+    lista.push({
+      clave: `c${k}`,
+      tipo: "cambio",
+      k,
+      texto: [e.titulo, e.hoy, e.despues, e.paraQue, ...(e.pantallaDespues?.elementos.map((x) => x.texto) ?? [])].join(" "),
+      voz: `${e.ruta?.length ? "" : `Cambio ${k + 1}: ${e.titulo}. Hoy: ${e.hoy} `}Después: ${e.despues} ${e.paraQue ? `Te sirve para: ${e.paraQue}` : ""} ${ETIQUETA_NECESITA[e.necesita]}.`,
+    });
+  });
+  lista.push({ clave: "fin", tipo: "fin", k: -1, texto: g.siAprobas.join(" "), voz: `Si aprobás: ${g.siAprobas.join(" ")} Abajo tenés Aprobar, Pedir cambios o Descartar.` });
+  return lista;
+}
+
+/** Menú del panel dibujado, con la sección donde cambia encendida. */
+function MenuDibujado({ ruta }: { ruta: string[] }) {
+  const menu = menuParaVideo();
+  const aqui = ruta[0]?.toLowerCase();
+  const sec = menu.find((s) => s.label.toLowerCase() === aqui);
+  const grupos: [string, SeccionVideo[]][] = [
+    ["Barra", menu.filter((s) => s.grupo === "trabajo")],
+    ["Más", menu.filter((s) => s.grupo === "mas")],
+    ["Aparte", menu.filter((s) => s.grupo === "aparte")],
+  ];
+  return (
+    <div className="of3-vid-menu">
+      <nav aria-label="Menú del panel">
+        {grupos.map(([g, ss]) => (
+          <div key={g} className="g">
+            <small>{g}</small>
+            {ss.map((s) => (
+              <span key={s.label} className={s.label.toLowerCase() === aqui ? "on" : undefined}>
+                {s.label}
+              </span>
+            ))}
+          </div>
+        ))}
+      </nav>
+      <div className="of3-vid-menu-der">
+        <ol className="of3-vid-camino" aria-label="Dónde está">
+          {ruta.map((r, i) => (
+            <li key={`${r}${i}`} className={i === ruta.length - 1 ? "fin" : undefined}>
+              {r}
+            </li>
+          ))}
+        </ol>
+        {sec && sec.tabs.length > 0 && (
+          <div className="of3-vid-tabs">
+            {sec.tabs.slice(0, 7).map((t) => (
+              <span key={t} className={ruta.some((r) => r.toLowerCase() === t.toLowerCase()) ? "on" : undefined}>
+                {t}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Pantalla dibujada: título y sus piezas; lo nuevo resaltado y lo que se va, tachado. */
+function Maqueta({ m, lado }: { m: MaquetaPantalla; lado: "antes" | "despues" }) {
+  return (
+    <div className={`of3-vid-maq ${lado}`}>
+      <div className="barra-sup">
+        <i />
+        <i />
+        <i />
+        <span>{m.titulo}</span>
+      </div>
+      <div className="cuerpo">
+        {m.elementos.map((x, i) => (
+          <div key={`${x.texto}${i}`} className={`pz t-${x.tipo}${x.nuevo ? " nuevo" : ""}${x.quitado ? " quitado" : ""}`}>
+            {x.tipo === "tabla" ? (
+              <>
+                <b>{x.texto}</b>
+                <span className="filas">
+                  <i />
+                  <i />
+                </span>
+              </>
+            ) : (
+              x.texto
+            )}
+            {x.nuevo && <em>Nuevo</em>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function VideoTarea({ t }: { t: TareaOficina }) {
+  const [guion, setGuion] = useState<GuionVideo | null>(null);
+  const [cargando, setCargando] = useState(false);
+  const [error, setError] = useState("");
+  const clave = `oficina-video:v2:${t.id}:${t.updated_at}`;
+
+  async function abrir() {
+    setError("");
+    try {
+      const guardado = localStorage.getItem(clave);
+      if (guardado) return setGuion(JSON.parse(guardado));
+    } catch {
+      /* sin almacenamiento: se pide de nuevo */
+    }
+    setCargando(true);
+    try {
+      const r = await fetch(`/api/oficina/${t.id}/video`, { method: "POST" });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d?.guion) throw new Error(d?.error || "No se pudo armar el video.");
+      setGuion(d.guion);
+      try {
+        localStorage.setItem(clave, JSON.stringify(d.guion));
+      } catch {
+        /* ignorado */
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo armar el video.");
+    } finally {
+      setCargando(false);
+    }
+  }
+
+  if (!t.resultado) return null;
+  return (
+    <div className="of3-bloque">
+      <h5>Video</h5>
+      {guion ? (
+        <Reproductor guion={guion} alCerrar={() => setGuion(null)} />
+      ) : (
+        <div className="acciones">
+          <button type="button" className="cz-btn chico" onClick={abrir} disabled={cargando}>
+            {cargando ? "Armando el video…" : "▶ Ver video de los cambios"}
+          </button>
+          <span className="cz-muted">Te explica en un minuto qué cambia y para qué.</span>
+        </div>
+      )}
+      {error && <p className="cz-err" role="alert">{error}</p>}
+    </div>
+  );
+}
+
+export function Reproductor({ guion, alCerrar }: { guion: GuionVideo; alCerrar: () => void }) {
+  const lista = useMemo(() => placas(guion), [guion]);
+  const [i, setI] = useState(0);
+  const [pausa, setPausa] = useState(false);
+  const [voz, setVoz] = useState(false);
+  const [avance, setAvance] = useState(0);
+  const reloj = useRef<{ inicio: number; acumulado: number }>({ inicio: 0, acumulado: 0 });
+  const hayVoz = typeof window !== "undefined" && "speechSynthesis" in window;
+  const final = i === lista.length - 1;
+
+  const ir = useCallback(
+    (k: number) => {
+      reloj.current = { inicio: performance.now(), acumulado: 0 };
+      setAvance(0);
+      setI(Math.max(0, Math.min(lista.length - 1, k)));
+    },
+    [lista.length],
+  );
+
+  // Reloj de la escena (sin voz): avanza solo al terminar el tiempo de lectura.
+  useEffect(() => {
+    if (pausa || voz) return;
+    const dur = duracionEscena(lista[i].texto);
+    reloj.current.inicio = performance.now();
+    let raf = 0;
+    const tic = (ahora: number) => {
+      const t = reloj.current.acumulado + (ahora - reloj.current.inicio);
+      setAvance(Math.min(1, t / dur));
+      if (t >= dur) {
+        if (!final) ir(i + 1);
+        else setPausa(true);
+        return;
+      }
+      raf = requestAnimationFrame(tic);
+    };
+    raf = requestAnimationFrame(tic);
+    return () => {
+      cancelAnimationFrame(raf);
+      reloj.current.acumulado += performance.now() - reloj.current.inicio;
+    };
+  }, [i, pausa, voz, final, ir, lista]);
+
+  // Con voz: lee la escena y pasa a la siguiente cuando termina de hablar.
+  useEffect(() => {
+    if (!hayVoz) return;
+    window.speechSynthesis.cancel();
+    if (!voz || pausa) return;
+    const u = new SpeechSynthesisUtterance(lista[i].voz);
+    u.lang = "es-AR";
+    u.rate = 1.1;
+    const es = window.speechSynthesis.getVoices().find((v) => v.lang.startsWith("es-AR")) ?? window.speechSynthesis.getVoices().find((v) => v.lang.startsWith("es"));
+    if (es) u.voice = es;
+    u.onend = () => (final ? setPausa(true) : ir(i + 1));
+    setAvance(1);
+    window.speechSynthesis.speak(u);
+    return () => window.speechSynthesis.cancel();
+  }, [i, voz, pausa, hayVoz, final, ir, lista]);
+
+  useEffect(() => () => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+  }, []);
+
+  const p = lista[i];
+  return (
+    <div className="of3-vid" role="region" aria-label="Video de los cambios">
+      <div className="of3-vid-escena" aria-live="polite">
+        {p.tipo === "intro" && (
+          <div className="of3-vid-centro">
+            <span className="of3-vid-tag">Lo que propone esta tarea</span>
+            <span className="of3-vid-num">{guion.escenas.length}</span>
+            <span className="of3-vid-sub">{guion.escenas.length === 1 ? "cambio" : "cambios"}</span>
+            <p className="of3-vid-resumen">{guion.resumen}</p>
+          </div>
+        )}
+        {p.tipo === "donde" &&
+          (() => {
+            const e = guion.escenas[p.k];
+            return (
+              <div className="of3-vid-cambio" key={p.clave}>
+                <span className="of3-vid-tag">
+                  Cambio {p.k + 1} de {guion.escenas.length} · Dónde está
+                </span>
+                <h6 className="of3-vid-tit">{e.titulo}</h6>
+                <MenuDibujado ruta={e.ruta ?? []} />
+                <p className="of3-vid-hoytxt">
+                  <b>Hoy:</b> {e.hoy}
+                </p>
+              </div>
+            );
+          })()}
+        {p.tipo === "cambio" &&
+          (() => {
+            const e = guion.escenas[p.k];
+            const conMaqueta = e.pantallaAntes || e.pantallaDespues;
+            return (
+              <div className="of3-vid-cambio" key={p.clave}>
+                <span className="of3-vid-tag">
+                  Cambio {p.k + 1} de {guion.escenas.length}
+                  {e.ruta?.length ? ` · ${e.ruta.join(" › ")}` : e.donde ? ` · ${e.donde}` : ""}
+                </span>
+                <h6 className="of3-vid-tit">{e.titulo}</h6>
+                <div className="of3-vid-dos">
+                  <div className="of3-vid-hoy">
+                    <b>Antes</b>
+                    {e.pantallaAntes ? <Maqueta m={e.pantallaAntes} lado="antes" /> : null}
+                    <p>{e.hoy}</p>
+                  </div>
+                  <span className="of3-vid-flecha" aria-hidden="true">
+                    →
+                  </span>
+                  <div className="of3-vid-despues">
+                    <b>Después</b>
+                    {e.pantallaDespues ? <Maqueta m={e.pantallaDespues} lado="despues" /> : null}
+                    <p>{e.despues}</p>
+                  </div>
+                </div>
+                {!conMaqueta && <span className="cz-muted">Este cambio no se ve en pantalla.</span>}
+                <div className="of3-vid-pie">
+                  {e.paraQue && (
+                    <p>
+                      <b>Para qué te sirve:</b> {e.paraQue}
+                    </p>
+                  )}
+                  <span className={`of3-vid-chip n-${e.necesita}`}>{ETIQUETA_NECESITA[e.necesita]}</span>
+                </div>
+              </div>
+            );
+          })()}
+        {p.tipo === "fin" && (
+          <div className="of3-vid-fin">
+            <span className="of3-vid-tag">Si aprobás</span>
+            <ol>
+              {guion.siAprobas.map((s) => (
+                <li key={s}>{s}</li>
+              ))}
+            </ol>
+            <p className="cz-muted">Abajo tenés Aprobar, Pedir cambios o Descartar. Nada se toca sin tu OK.</p>
+          </div>
+        )}
+      </div>
+      <div className="of3-vid-barra">
+        {lista.map((x, k) => (
+          <button key={x.clave} type="button" aria-label={`Ir a la escena ${k + 1}`} aria-current={k === i} onClick={() => ir(k)}>
+            <i style={{ width: `${k < i ? 100 : k === i ? Math.round(avance * 100) : 0}%` }} />
+          </button>
+        ))}
+      </div>
+      <div className="acciones">
+        <button type="button" className="cz-btn sec chico" onClick={() => ir(i - 1)} disabled={i === 0}>
+          ← Anterior
+        </button>
+        <button
+          type="button"
+          className="cz-btn chico"
+          onClick={() => {
+            if (pausa && final) ir(0);
+            setPausa((v) => !v);
+          }}
+        >
+          {pausa ? (final ? "Ver de nuevo" : "Seguir") : "Pausar"}
+        </button>
+        <button type="button" className="cz-btn sec chico" onClick={() => ir(i + 1)} disabled={final}>
+          Siguiente →
+        </button>
+        {hayVoz && (
+          <button type="button" className="cz-btn sec chico" aria-pressed={voz} onClick={() => setVoz((v) => !v)}>
+            {voz ? "Sin voz" : "Escuchar"}
+          </button>
+        )}
+        <button type="button" className="cz-btn sec chico" onClick={alCerrar}>
+          Cerrar
+        </button>
+      </div>
+      {guion.fuente === "resultado" && <p className="cz-muted">Video armado con el texto del resultado (Gemini no estaba disponible).</p>}
+    </div>
+  );
+}
