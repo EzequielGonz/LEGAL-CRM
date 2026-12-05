@@ -84,7 +84,7 @@ Corto, en minúscula, con errores de tipeo; muchas órdenes en un mensaje: conte
 7. Sin suscripción a avisos de GitHub ni de Vercel de los PR (29/11).
 8. Los controles consultan, no prohíben: borrar lo grande y usar lo pago se consulta; lo chico y lo gratis, directo (29/11).
 9. Explicar cambios del panel mostrando dónde: el menú donde cambia, cómo se ve antes y cómo después, y la función que se agrega; nada de listas técnicas («eso que me mandaste no sé ni qué cambia… mostrándote el menú donde cambia», 05/12).
-10. AutosMix, Física y Trading no se tocan, no se revisan ni se nombran en informes del CRM; el artefacto viejo de ORVIAN pasó a «Archivo · vacíos» («autosmix fisica y trading nooo… ORVIAN SACALOOOO», 05/12).
+10. AutosMix, Física y Trading no se tocan, no se revisan ni se nombran en informes del CRM; los artefactos de ORVIAN y Orven se borraron por pedido expreso («ORVEN SACALO, BORRA ARCHIVO DE ESO QUE NO SIRVE», 05/12); main no se toca para esto («1 no»).
 
 ## Reglas del negocio que no se negocian
 
