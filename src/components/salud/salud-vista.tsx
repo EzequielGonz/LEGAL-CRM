@@ -1,3 +1,4 @@
+import { titulosDeSalud } from "@/lib/salud/titulos";
 import type { Falla } from "@/lib/salud/fallas";
 import Link from "next/link";
 import { EnlaceAvanzado } from "@/components/nivel/nivel";
@@ -30,6 +31,8 @@ export function SaludVista({ slug, base, wasender, fallas }: { slug: SlugPerfil;
   const total = items.length;
   const enOrden = total === 0 ? 100 : Math.round((r.verde / total) * 100);
   const aRevisar = amarillos.slice(0, 3);
+  // 4/12: las fallas de 24 h cuentan para los títulos y se ven en «Para revisar», no solo en «Ver más».
+  const titulos = titulosDeSalud({ rojos: rojos.length, amarillos: amarillos.length, fallas: fallas.length, total });
   const Problema = ({ i }: { i: ItemSalud }) => {
     const l = lecturaSimple(i);
     return (
@@ -55,7 +58,7 @@ export function SaludVista({ slug, base, wasender, fallas }: { slug: SlugPerfil;
   };
   return (
       <Clasico className="mx-auto max-w-5xl space-y-6">
-        <CabezaPantalla kicker="Salud del sistema" titulo={r.rojo ? "Hay algo que frena el trabajo" : r.amarillo ? "Nada frena el trabajo" : "Todo en orden"} bajada="Se actualiza cada vez que entrás." />
+        <CabezaPantalla kicker="Salud del sistema" titulo={titulos.pantalla} bajada="Se actualiza cada vez que entrás." />
 
         {/* 22/11: lo grave va arriba y siempre a la vista (en los dos niveles), nunca detrás de «Ver más». */}
         {rojos.length > 0 ? (
@@ -83,16 +86,35 @@ export function SaludVista({ slug, base, wasender, fallas }: { slug: SlugPerfil;
               <p className="pc-nota">{total === 0 ? "No hay controles para este perfil." : `${r.verde} de ${total} funcionan bien`}</p>
             </div>
           </Tarjeta2>
-          <Tarjeta2 rubro={slug} aparecer={2} como="section" titulo={aRevisar.length ? "Para revisar" : r.rojo ? "Lo demás está en orden" : total === 0 ? "Sin controles para leer" : "Todo en orden"} nivelTitulo={2}>
+          <Tarjeta2 rubro={slug} aparecer={2} como="section" titulo={titulos.tarjeta} nivelTitulo={2}>
             {aRevisar.length > 0 ? (
               <ul className="pc-lista">
                 {aRevisar.map((i) => (
                   <Problema key={i.clave} i={i} />
                 ))}
               </ul>
-            ) : (
-              <p className="pc-nota">{r.rojo ? "Fuera de lo de arriba, nada más para revisar." : "No hay nada para arreglar ahora."}</p>
-            )}
+            ) : fallas.length === 0 ? (
+              <p className="pc-nota">{titulos.vacio}</p>
+            ) : null}
+            {fallas.length > 0 ? (
+              <ul className="pc-lista" aria-label="Fallas de las últimas 24 horas">
+                {fallas.slice(0, 3).map((f) => (
+                  <li key={f.clave} className="pc-falla" data-estado="aviso">
+                    <p className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600">
+                      <Luz estado="aviso" />
+                      Falló en las últimas 24 h · {f.alcance === "sistema" ? "de todo el sistema" : "de este perfil"}
+                    </p>
+                    <p className="pc-falla__que">{f.titulo}</p>
+                    <div className="pc-falla__fila">
+                      <Boton href={f.href} variante="primario">
+                        {f.accion}
+                      </Boton>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {fallas.length > 3 ? <p className="pc-nota mt-3">Y {cantidad(fallas.length - 3, "falla")} más en «Ver más».</p> : null}
             {amarillos.length > aRevisar.length ? <p className="pc-nota mt-3">Y {cantidad(amarillos.length - aRevisar.length, "punto")} más para revisar en «Ver más».</p> : null}
           </Tarjeta2>
         </div>

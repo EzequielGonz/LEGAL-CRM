@@ -12,6 +12,23 @@ import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 
 export const COOKIE_PERFIL = "perfil_activo";
 
+/** Opciones del recuerdo del último perfil usado (30 días). Las comparten el middleware y la ruta que lo escribe. */
+export function opcionesCookiePerfil() {
+  return { httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 30 };
+}
+
+/**
+ * ¿El pedido es una página que la persona abrió de verdad (escribió la dirección, abrió un marcador, recargó)?
+ * 4/12 · auditoría web: el middleware recordaba el perfil también en las precargas de enlaces, y la portada de
+ * Perfiles (que precarga los cuatro) dejaba como «último perfil» al último precargado. Next le quita al
+ * middleware los encabezados que distinguen una precarga de un clic, así que el middleware solo recuerda en
+ * cargas de documento; la navegación dentro del panel la recuerda la pantalla al mostrarse (`RecordarPerfil`).
+ */
+export function esCargaDeDocumento(destino: string | null | undefined, proposito?: string | null): boolean {
+  if ((proposito ?? "").toLowerCase().includes("prefetch")) return false;
+  return (destino ?? "").toLowerCase() === "document";
+}
+
 /** Secciones que Jurídico tiene en la raíz y los demás perfiles bajo /panel/<perfil>/. */
 const RAIZ_A_PANEL: Record<string, string> = {
   inbox: "chats",

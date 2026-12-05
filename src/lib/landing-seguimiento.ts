@@ -33,6 +33,15 @@ export function tocaContactar(creadoAt: string, ahora: Date): boolean {
   return ahora.getTime() - t >= ESPERA_MS && ahora.getTime() - t <= VENTANA_MS;
 }
 
+/**
+ * ¿Puede salir el primer mensaje? Solo si la cuenta de mensajes previos se pudo leer y dio cero. Pura.
+ * 4/12 · auditoría: una falla de lectura contaba como «nunca le escribimos».
+ */
+export function puedeSalirElPrimerMensaje(yaEscritos: number | null | undefined, errorDeLectura: unknown): boolean {
+  if (errorDeLectura) return false;
+  return typeof yaEscritos === "number" && yaEscritos === 0;
+}
+
 export function primerNombre(nombre: string | null | undefined): string {
   const n = String(nombre ?? "").trim().split(/\s+/)[0] ?? "";
   return n.slice(0, 40) || "¿cómo estás?";
@@ -64,12 +73,16 @@ export async function contactarFormulariosDeLanding(ahora = new Date(), limite =
     if (!plantilla) continue;
 
     // ¿Ya le escribimos (con esta plantilla o la persona ya habló por WhatsApp)?
-    const { count: yaEscrito } = await s
+    const { count: yaEscrito, error: errorCuenta } = await s
       .from("messages")
       .select("id, conversations!inner(contact_id, channels!inner(type))", { count: "exact", head: true })
       .eq("conversations.contact_id", c.id)
       .eq("conversations.channels.type", "whatsapp");
-    if ((yaEscrito ?? 0) > 0) continue;
+    // 4/12 · auditoría: si no se pudo contar, no se envía (antes la falla valía «0» y el mensaje podía repetirse).
+    if (!puedeSalirElPrimerMensaje(yaEscrito, errorCuenta)) {
+      if (errorCuenta) pendientes.push(`No se pudo comprobar si ya se le escribió a un formulario de ${c.area}: no se envía por las dudas`);
+      continue;
+    }
     if (await contactBlockReason(c.id)) continue;
 
     const { data: tpl } = await s.from("whatsapp_templates").select("name, language").eq("name", plantilla).eq("status", "APPROVED").is("missing_since", null).limit(1).maybeSingle();
@@ -82,25 +95,47 @@ export async function contactarFormulariosDeLanding(ahora = new Date(), limite =
       s.from("profile_lines").select("id, credential_key").eq("area", c.area).eq("active", true).order("created_at").limit(1).maybeSingle(),
     ]);
     if (!canal) continue;
+    // 4/12 · auditoría: el mensaje se guarda ANTES de llamar a Meta. Ese registro es la reserva: aunque después
+    // falle algo, el próximo latido ya lo ve y no vuelve a mandar la plantilla (antes podía repetirse cada minuto).
+    let reservaId: string | null = null;
     try {
       const conv: any = await findOrCreateConversation({ contactId: c.id, channelId: (canal as any).id, area: c.area });
+      const { data: reserva, error: errorReserva } = await insertMessageRow(
+        s,
+        {
+          conversation_id: conv.id,
+          sender_type: "agente_ia",
+          direction: "saliente",
+          body: `[Plantilla ${(tpl as any).name}] Primer mensaje automático por la consulta de la web.`,
+          metadata: { formulario_primer_mensaje: "enviando" },
+          origin: "inicio_campana",
+        },
+        { select: "id" }
+      );
+      reservaId = (reserva?.id as string | undefined) ?? null;
+      if (errorReserva || !reservaId) {
+        pendientes.push(`No se pudo dejar anotado el primer mensaje a un formulario de ${c.area}: no se envía por las dudas`);
+        continue;
+      }
       const r: any = await sendWhatsAppTemplate(c.area, c.phone, (tpl as any).name, (tpl as any).language, [primerNombre(c.full_name)], {
         credentialKey: (linea as any)?.credential_key ?? null,
       });
-      await insertMessageRow(s, {
-        conversation_id: conv.id,
-        sender_type: "agente_ia",
-        direction: "saliente",
-        body: `[Plantilla ${(tpl as any).name}] Primer mensaje automático por la consulta de la web.`,
-        external_message_id: r?.messages?.[0]?.id ?? null,
-        delivery_status: "enviado",
-        delivery_status_at: new Date().toISOString(),
-        origin: "inicio_campana",
-      });
-      await s.from("conversations").update({ last_message_at: new Date().toISOString(), ...(linea ? { line_id: (linea as any).id } : {}) } as any).eq("id", conv.id);
+      const ahoraIso = new Date().toISOString();
+      const { error: errorCierre } = await (s.from("messages") as any)
+        .update({ external_message_id: r?.messages?.[0]?.id ?? null, delivery_status: "enviado", delivery_status_at: ahoraIso, metadata: { formulario_primer_mensaje: "enviado" } })
+        .eq("id", reservaId);
+      if (errorCierre) console.error("[formularios] El mensaje salió pero no se pudo completar su registro:", errorCierre.message);
+      await s.from("conversations").update({ last_message_at: ahoraIso, ...(linea ? { line_id: (linea as any).id } : {}) } as any).eq("id", conv.id);
       enviados++;
     } catch (err: any) {
-      pendientes.push(`No se pudo escribir a un formulario de ${c.area}: ${String(err?.message ?? err).slice(0, 120)}`);
+      const motivo = String(err?.message ?? err).slice(0, 120);
+      // La reserva queda marcada como fallida: se ve en el chat y no se reintenta sola.
+      if (reservaId) {
+        await (s.from("messages") as any)
+          .update({ delivery_status: "fallido", delivery_status_at: new Date().toISOString(), metadata: { formulario_primer_mensaje: "fallido", motivo } })
+          .eq("id", reservaId);
+      }
+      pendientes.push(`No se pudo escribir a un formulario de ${c.area}: ${motivo}`);
     }
   }
   return { enviados, pendientes: Array.from(new Set(pendientes)) };

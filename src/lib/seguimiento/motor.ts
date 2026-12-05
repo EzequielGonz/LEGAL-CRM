@@ -86,6 +86,9 @@ export interface PlanResult {
   conflictos: number;
   detenidas: number;
   sinCambios: number;
+  /** Candidatas que no se pudieron programar por un error (4/12). Las demás siguen su curso. */
+  errores?: number;
+  primerError?: string;
 }
 
 function hoursText(h: number) {
@@ -120,7 +123,14 @@ export async function planFollowups(opts: { now?: Date; limit?: number; maxPages
     const list = (rows ?? []) as any[];
     for (const row of list) {
       result.revisadas++;
-      await planOne(supabase, row, now, calendar, result);
+      // 4/12 · auditoría: una fila que falla ya no corta la programación de las demás ni el envío de lo vencido.
+      try {
+        await planOne(supabase, row, now, calendar, result);
+      } catch (err: any) {
+        result.errores = (result.errores ?? 0) + 1;
+        result.primerError ??= String(err?.message ?? err).slice(0, 300);
+        console.error(`[seguimiento] No se pudo programar la oportunidad ${row?.opportunity_id ?? "?"}:`, err?.message ?? err);
+      }
     }
     if (list.length < pageSize) break;
     const last = list[list.length - 1];
@@ -962,7 +972,16 @@ async function processTask(supabase: Db, task: any, now: Date, calendar: Contact
 
 /** Un latido completo: programar y mandar lo vencido. Lo llama el cron. */
 export async function runFollowupTick(opts: { now?: Date } = {}) {
-  const plan = await planFollowups(opts);
+  // 4/12 · auditoría: si la programación falla entera, lo ya vencido igual se manda. El error no se pierde:
+  // vuelve en `errorPlan` para que el latido lo anote.
+  let plan: PlanResult | null = null;
+  let errorPlan: string | null = null;
+  try {
+    plan = await planFollowups(opts);
+  } catch (err: any) {
+    errorPlan = String(err?.message ?? err).slice(0, 300);
+    console.error("[seguimiento] Falló la programación; se envía igual lo vencido:", errorPlan);
+  }
   const exec = await runDueFollowups(opts);
-  return { plan, exec };
+  return { plan, exec, errorPlan: errorPlan ?? (plan?.errores ? `${plan.errores} sin programar: ${plan.primerError ?? "error"}` : null) };
 }

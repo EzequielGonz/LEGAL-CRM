@@ -2,7 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { leerRubrosActivos, loadPerfiles, type PerfilStats } from "@/lib/perfiles-stats";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { propuestasPendientes } from "@/lib/jarvis/servidor";
-import { leerSalud } from "@/lib/salud";
+import { leerSaludCompleta } from "@/lib/salud/completa";
 import { itemsDelPerfil } from "@/lib/salud/por-perfil";
 import { startOfArgentinaDay } from "@/lib/horario";
 import { marcaDe, SLUGS_PERFIL, type SlugPerfil } from "@/lib/marca";
@@ -28,7 +28,7 @@ async function citasDeHoy(areas: string[], ahora: Date): Promise<number | null> 
 /** Lee lo pendiente de los cuatro perfiles con las funciones que ya existen; cada dato que falla queda en null. */
 export async function leerResumenTodo(ahora = new Date()): Promise<PerfilResumen[]> {
   const rubros = await leerRubrosActivos().catch(() => []);
-  const [perfiles, salud] = await Promise.all([loadPerfiles(rubros).catch(() => null as PerfilStats[] | null), leerSalud(ahora).catch(() => null)]);
+  const [perfiles, salud] = await Promise.all([loadPerfiles(rubros).catch(() => null as PerfilStats[] | null), leerSaludCompleta().catch(() => null)]);
   const porSlug = new Map((perfiles ?? []).map((p) => [p.slug, p]));
   const slugs = SLUGS_PERFIL.filter((s) => rubros.length === 0 || rubros.some((r) => r.slug === s));
   return Promise.all(

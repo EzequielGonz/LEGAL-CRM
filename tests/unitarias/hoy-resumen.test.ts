@@ -76,3 +76,27 @@ test("anillo grande: la meta nunca es cero ni menor que lo que espera", () => {
   assert.equal(metaDelAnillo(15, 5), 20);
   assert.equal(metaDelAnillo(15, null), 15);
 });
+
+test("Hoy (4/12): los que pidieron una persona tienen su fila y su lista, aunque la cola diga menos", () => {
+  const filas = filasParaDecidir({ esperan: 2, porDerivar: 0, esperanDeMas: 0, posibles: 0, pidenPersona: 14, hrefResponder: "/r", hrefDerivar: "/d", hrefPosibles: "/p", hrefPidenPersona: "/lista" });
+  const fila = filas.find((f) => f.clave === "piden_persona");
+  assert.equal(fila?.titulo, "Atender a 14 personas que pidieron hablar con alguien");
+  assert.equal(fila?.href, "/lista");
+  assert.equal(filasParaDecidir({ esperan: 2, porDerivar: 0, esperanDeMas: 0, posibles: 0, pidenPersona: 0, hrefResponder: "/r", hrefDerivar: "/d", hrefPosibles: "/p", hrefPidenPersona: "/lista" }).some((f) => f.clave === "piden_persona"), false);
+  assert.equal(filasParaDecidir({ esperan: 2, porDerivar: 0, esperanDeMas: 0, posibles: 0, pidenPersona: null, hrefResponder: "/r", hrefDerivar: "/d", hrefPosibles: "/p", hrefPidenPersona: "/lista" }).some((f) => f.clave === "piden_persona"), false);
+});
+
+test("Hoy (4/12): los frenos del perfil no se cuentan como líneas", () => {
+  const f = franjaDeEstado({
+    rojos: 0,
+    amarillos: 0,
+    hrefSalud: "/salud",
+    lineas: [{ tono: "rojo", texto: "Sin línea de WhatsApp" }],
+    paros: [{ tono: "rojo", texto: "La campaña está pausada" }, { tono: "rojo", texto: "El bot está apagado" }],
+  });
+  assert.equal(f.titulo, "Una línea con problema");
+  const soloParos = franjaDeEstado({ rojos: 0, amarillos: 0, hrefSalud: "/salud", lineas: [{ tono: "verde", texto: "Línea bien" }], paros: [{ tono: "rojo", texto: "La campaña está pausada" }, { tono: "rojo", texto: "El bot está apagado" }] });
+  assert.equal(soloParos.titulo, "2 cosas frenan este perfil");
+  assert.equal(soloParos.detalle, "La campaña está pausada");
+  assert.doesNotMatch(soloParos.titulo, /línea/);
+});

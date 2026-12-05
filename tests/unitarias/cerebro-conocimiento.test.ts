@@ -32,8 +32,11 @@ test("decisiones: las fechadas van primero, de la más nueva a la más vieja, y 
   assert.equal(fechaLarga("2026-11-22"), "22 de noviembre");
 });
 
-test("con las órdenes reales hay decisiones fechadas del 22/11", () => {
+test("con las órdenes reales hay decisiones fechadas, la más nueva primero, y siguen las del 22/11", () => {
+  // 4/12: antes exigía que la primera fuera del 22/11 y se rompía cada vez que el dueño dictaba una orden nueva.
   const d = decisionesDe(readFileSync(join(__dirname, "../../cerebro/02-ordenes-vigentes.md"), "utf8"));
   assert.ok(d.length > 10);
-  assert.equal(d[0].fecha, "2026-11-22");
+  assert.match(d[0].fecha, /^2026-\d{2}-\d{2}$/);
+  assert.ok(d[0].fecha >= "2026-11-22");
+  assert.ok(d.some((x) => x.fecha === "2026-11-22"));
 });

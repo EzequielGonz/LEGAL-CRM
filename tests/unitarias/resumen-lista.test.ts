@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { claveDeFila, claveDia, filtrarFilas, haceCuanto, nivelDeUrgencia, nombreCorto } from "../../src/lib/resumen/lista-reglas";
-import { armarCifras, filasParaHoy, type PerfilResumen } from "../../src/lib/resumen/filas";
+import { armarCifras, filasParaHoy, hrefsDePerfil, type PerfilResumen } from "../../src/lib/resumen/filas";
 import { pedidoDeCifra } from "../../src/lib/resumen/pedidos";
 
 const p = (slug: any, nombre: string, esperan: number, sinDerivar = 0): PerfilResumen => ({ slug, nombre, cifras: armarCifras(slug, { esperan, sinDerivar, citasHoy: 1, propuestas: 2, alertas: 0 }) });
@@ -45,4 +46,20 @@ test("pantallas de Más: Bot, Redes, Ajustes, Seguimiento, Bandeja; no Contactos
   assert.equal(esPantallaMas("trabajo", "inicio", "Resumen", "/hoy"), false);
   assert.equal(esPantallaMas("trabajo", "conversaciones", "Descartados", "/descartados"), true);
   assert.equal(esPantallaMas("trabajo", "conversaciones", "Activos", "/bandeja"), true);
+});
+
+test("Resumen (4/12): la cifra «Esperan respuesta» y su lista salen del mismo indicador", () => {
+  const lista = readFileSync("src/lib/resumen/lista.ts", "utf8");
+  const tramo = lista.slice(lista.indexOf('case "esperan"'), lista.indexOf('case "sinDerivar"'));
+  assert.match(tramo, /indicadorPorClave\("requiere_humano"\)/);
+  assert.doesNotMatch(tramo, /colasDeHoy/);
+  assert.match(tramo, /total: r\.total/);
+  assert.match(hrefsDePerfil("marketing").esperan, /indicador=requiere_humano/);
+  // La cifra: Perfiles la cuenta con la misma definición.
+  assert.match(readFileSync("src/lib/perfiles-stats.ts", "utf8"), /ESPERAN_A_UNA_PERSONA/);
+});
+
+test("Resumen (4/12): las alertas usan la Salud completa, con las líneas por QR", () => {
+  assert.match(readFileSync("src/lib/resumen/servidor.ts", "utf8"), /leerSaludCompleta\(\)/);
+  assert.match(readFileSync("src/lib/resumen/lista.ts", "utf8"), /leerSaludCompleta\(\)/);
 });

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { sendOutboundMessage } from "@/lib/messaging";
+import { CanalSinEnvioError, sendOutboundMessage } from "@/lib/messaging";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { enlaceFirmado, tipoAdjunto } from "@/lib/adjuntos/salientes";
@@ -103,6 +103,8 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
       media,
     });
   } catch (err: any) {
+    // 4/12: canal sin envío (formulario de la web): no es una falla del proveedor, es un pedido que no corresponde.
+    if (err instanceof CanalSinEnvioError) return NextResponse.json({ error: err.message, code: "canal_sin_envio" }, { status: 409 });
     return NextResponse.json({ error: mensajeVisible(err, "conversations/[id]/messages") }, { status: 502 });
   }
 
