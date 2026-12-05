@@ -35,10 +35,14 @@ export interface SessionPayload {
   ini?: number;
   /** 15/11: ingresó con el código anterior de 6 números (el panel pide cambiarlo). */
   c6?: boolean;
+  /** 05/12: sesión de la llave de captura (solo mirar). Ver captura.ts. */
+  lectura?: boolean;
 }
 
 /** 15/11: ¿la sesión venció por inactividad o por antigüedad? Pura. */
-export function sesionVencida(p: Pick<SessionPayload, "iat" | "ini">, ahoraSeg = Math.floor(Date.now() / 1000)): boolean {
+export function sesionVencida(p: Pick<SessionPayload, "iat" | "ini" | "lectura">, ahoraSeg = Math.floor(Date.now() / 1000)): boolean {
+  // 05/12: la sesión de la llave de captura (solo mirar) dura 15 minutos.
+  if (p.lectura && ahoraSeg - p.iat > 15 * 60) return true;
   if (ahoraSeg - p.iat > SESSION_IDLE_SECONDS) return true;
   return ahoraSeg - (p.ini ?? p.iat) > SESSION_ABSOLUTE_SECONDS;
 }

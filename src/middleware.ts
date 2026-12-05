@@ -8,6 +8,8 @@ import {
 } from "@/lib/acceso/session";
 import { COOKIE_PERFIL, equivalenteEnPerfil, esRutaRaizJuridico, perfilDeReferente, perfilDeRuta } from "@/lib/perfil-ruta";
 import { esSlugPerfil } from "@/lib/marca";
+import { HEADER_CAPTURA, SID_CAPTURA, TEXTO_SOLO_MIRAR, llaveCapturaValida, permitidoEnCaptura } from "@/lib/acceso/captura";
+import { currentSessionVersion } from "@/lib/acceso/session";
 
 /**
  * Acceso con PIN general compartido (Etapa 1 · bloque 1.1).
@@ -42,9 +44,17 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // 05/12 · llave de captura (solo mirar): Claude entra a sacar fotos de las pantallas.
+  const llave = request.headers.get(HEADER_CAPTURA);
+  if (llave !== null) return await conLlaveDeCaptura(request, llave);
+
   const check = await validateSession(request.cookies.get(SESSION_COOKIE)?.value);
 
   if (check.status === "valida") {
+    // 05/12: una sesión de solo mirar nunca cambia nada, aunque llegue por cookie.
+    if (check.session.lectura && !permitidoEnCaptura(request.method, pathname)) {
+      return NextResponse.json({ error: TEXTO_SOLO_MIRAR, code: "captura_solo_mirar" }, { status: 403 });
+    }
     // 13/11 · cada rubro separado. Una pantalla de la raíz (panel de Jurídico)
     // pedida desde otro perfil se resuelve dentro de ese perfil: un enlace
     // suelto ya no cambia de perfil sin avisar. El perfil de origen sale de la
@@ -115,6 +125,36 @@ export async function middleware(request: NextRequest) {
     loginUrl.searchParams.set("next", `${pathname}${search}`);
   }
   return NextResponse.redirect(loginUrl);
+}
+
+/**
+ * Pedido con la llave de captura: si la llave vale y es para mirar, sigue con
+ * una sesión de solo lectura armada en el momento (no se guarda cookie en el
+ * navegador); cualquier otra cosa se corta acá.
+ */
+async function conLlaveDeCaptura(request: NextRequest, llave: string) {
+  if (!llaveCapturaValida(llave, process.env.PANEL_LLAVE_CAPTURA)) {
+    return NextResponse.json({ error: "Llave de captura inválida.", code: "captura_invalida" }, { status: 401 });
+  }
+  if (!permitidoEnCaptura(request.method, request.nextUrl.pathname)) {
+    return NextResponse.json({ error: TEXTO_SOLO_MIRAR, code: "captura_solo_mirar" }, { status: 403 });
+  }
+  const version = await currentSessionVersion();
+  if (!version.ok || version.value === null) {
+    return NextResponse.json({ error: "No se pudo comprobar la sesión.", code: "sesion_no_comprobable" }, { status: 503 });
+  }
+  const ahora = Math.floor(Date.now() / 1000);
+  const token = await signSession({ v: version.value, iat: ahora, ini: ahora, sid: SID_CAPTURA, lectura: true });
+  const otras = (request.headers.get("cookie") ?? "")
+    .split(";")
+    .map((c) => c.trim())
+    .filter((c) => c && !c.startsWith(`${SESSION_COOKIE}=`));
+  const headers = new Headers(request.headers);
+  headers.set("cookie", [...otras, `${SESSION_COOKIE}=${token}`].join("; "));
+  headers.delete(HEADER_CAPTURA);
+  const respuesta = NextResponse.next({ request: { headers } });
+  respuesta.headers.set("Cache-Control", "private, no-store");
+  return respuesta;
 }
 
 export const config = {
