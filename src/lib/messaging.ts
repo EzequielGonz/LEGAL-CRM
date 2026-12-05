@@ -170,8 +170,11 @@ export async function sendOutboundMessage({
         throw err;
       }
     }
-    // Revalidación atómica inmediatamente antes de enviar.
-    const { data: gate, error: gateError } = await supabase.rpc("claim_ai_send", {
+    // Revalidación atómica inmediatamente antes de enviar. El recordatorio de la
+    // llamada (05/12) sale aunque el chat quedó en pausa al captar: esa pausa es
+    // para la gestión comercial de la IA, no para avisarle el día del llamado.
+    // La pausa general de envíos y la detención ya se revisaron arriba.
+    const { data: gate, error: gateError } = origen === "recordatorio_cita" ? { data: "ok", error: null } : await supabase.rpc("claim_ai_send", {
       p_conversation: conversationId,
       p_ack_token: finalAckToken,
     });

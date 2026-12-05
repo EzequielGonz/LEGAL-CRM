@@ -92,6 +92,7 @@ export async function VistaCitas({ slug, areas, basePath, sp }: { slug: SlugPerf
                           <p>
                             <span className={`pm-pastilla pm-pastilla--${est.clase}`}><span className="pm-pastilla__punto" aria-hidden="true" />{est.texto}</span>
                             {c.kind === "ia" ? <span className="ct-etiqueta">Fase 2 con la IA</span> : null}
+                            {c.kind === "llamada" ? <span className="ct-etiqueta">{c.llamada_estado === "confirmado" ? "Llamada · día elegido" : "Llamada · día a confirmar"}</span> : null}
                             {c.reschedule_of ? <span className="ct-etiqueta">Reagendada</span> : null}
                           </p>
                         </div>
