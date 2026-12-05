@@ -19,6 +19,10 @@ import { atencionVisible } from "@/lib/definiciones/estado-chat";
 import { fuenteDe, origenEnPalabras } from "@/lib/resultados";
 import { enlaceConversacion } from "@/lib/cartera";
 import { esSlugPerfil } from "@/lib/marca";
+import { decidirComposicion } from "@/lib/chat/reapertura";
+import { datosDelExcel, filasDelRubro } from "@/lib/bases/datos-excel";
+import { MAX_FILAS_POR_CONTACTO, aFilasDeBase } from "@/lib/bases/filas-del-contacto";
+import { salidaDeConversacion } from "@/lib/wasender/proveedor";
 import {
   CATEGORIA_ATENCION_LABEL,
   MOTIVO_NO_AVANCE_LABEL,
@@ -51,10 +55,11 @@ export async function FichaSection({
   fullHref?: string;
 }) {
   const supabase = createClient();
-  const [{ data: contact }, { data: opp }, { data: baseRow }, block, { data: attachments }] = await Promise.all([
+  const [{ data: contact }, { data: opp }, { data: baseRows }, block, { data: attachments }] = await Promise.all([
     supabase.from("contacts").select("id, full_name, phone, email, dni_cuil, area, qualification_data").eq("id", contactId).maybeSingle(),
     supabase.from("opportunities").select("*").eq("contact_id", contactId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
-    supabase.from("imported_base_rows").select("raw_data").eq("contact_id", contactId).order("created_at", { ascending: true }).limit(1).maybeSingle(),
+    // 05/12 (plan 27/11, chats 3): todas las filas del Excel del contacto (hasta 10), con el nombre y el área de su base.
+    supabase.from("imported_base_rows").select("raw_data, created_at, imported_bases(name, area)").eq("contact_id", contactId).order("created_at", { ascending: true }).limit(MAX_FILAS_POR_CONTACTO),
     contactBlockReason(contactId),
     // Originales que mandó (audios, fotos, videos, documentos): solo para ver; no se comparten solos.
     supabase
@@ -81,7 +86,11 @@ export async function FichaSection({
   const fuente: unknown = (opp as any)?.first_source;
   const motivoPost = esMotivoNoAvance(postReason) ? postReason : null;
 
-  const baseData = (baseRow?.raw_data as Record<string, unknown> | null | undefined) ?? null;
+  // Solo las bases del mismo perfil (rubros separados). La primera fila sigue dando el barrio y el domicilio para compartir.
+  const filasExcel = filasDelRubro(aFilasDeBase(baseRows), contact.area);
+  const baseData = (filasExcel[0]?.raw_data as Record<string, unknown> | null | undefined) ?? null;
+  // Orden del dueño (27/11): las columnas del Excel a la vista, todas, sin «ver datos sensibles».
+  const excel = datosDelExcel(filasExcel);
   // El barrio sale del campo "barrio" (o localidad, partido...); el domicilio
   // completo nunca se usa como barrio: queda como opción para elegir a mano.
   const barrio = findBarrio(contact.qualification_data as any, baseData);
@@ -103,12 +112,24 @@ export async function FichaSection({
   // 12/11: estado real del chat, para que el «siguiente paso» no diga que no hay nada que hacer
   // cuando la persona escribió y la IA está apagada en esa conversación.
   const convId = (opp as any)?.conversation_id as string | null | undefined;
-  const [{ data: conv }, { data: ultimoMsj }] = convId
+  const [{ data: conv }, { data: ultimoMsj }, { data: ultimoEntranteMsj }] = convId
     ? await Promise.all([
-        supabase.from("conversations").select("ai_enabled").eq("id", convId).maybeSingle(),
+        supabase.from("conversations").select("ai_enabled, channels(type)").eq("id", convId).maybeSingle(),
         supabase.from("messages").select("direction").eq("conversation_id", convId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+        supabase.from("messages").select("created_at").eq("conversation_id", convId).eq("direction", "entrante").order("created_at", { ascending: false }).limit(1).maybeSingle(),
       ])
-    : [{ data: null }, { data: null }];
+    : [{ data: null }, { data: null }, { data: null }];
+  // 05/12 (plan 27/11, A8): ventana de 24 h de Meta. Cerrada → «Qué sigue» propone reabrir con plantilla, no «respondé».
+  const canalChat = ((conv as any)?.channels?.type as string | undefined) ?? null;
+  const entranteEn = (ultimoEntranteMsj as any)?.created_at ? new Date((ultimoEntranteMsj as any).created_at) : null;
+  const ahoraFicha = new Date();
+  let composicion = decidirComposicion({ ultimoEntrante: entranteEn, ahora: ahoraFicha, canal: canalChat, proveedor: "meta" });
+  if (convId && composicion.modo === "plantilla") {
+    // Solo si de verdad sale por Meta: en una línea por QR (Wasender) no hay ventana.
+    const salida = await salidaDeConversacion(convId).catch(() => null);
+    composicion = decidirComposicion({ ultimoEntrante: entranteEn, ahora: ahoraFicha, canal: canalChat, proveedor: salida?.proveedor ?? "meta" });
+  }
+  const ventanaCerrada = composicion.modo === "plantilla";
 
   const slugPerfil = AREA_A_PERFIL[contact.area] ?? "juridico";
   // 13/11: de dónde vino y en qué etapa está, a la vista (antes solo en Avanzado y con nombres internos).
@@ -125,6 +146,7 @@ export async function FichaSection({
       ? {
           chatTomado: conv ? (conv as any).ai_enabled === false : false,
           esperaRespuesta: (ultimoMsj as any)?.direction === "entrante",
+          ventanaCerrada,
           capture_state: opp.capture_state,
           attention_state: opp.attention_state,
           derivation_state: opp.derivation_state,
@@ -243,6 +265,36 @@ export async function FichaSection({
         <p className="solo-avanzado text-xs text-slate-600">Conversación histórica: no entra sola al seguimiento automático.</p>
       )}
 
+      {excel.total > 0 && (
+        <details open={!compact} className="rounded-xl border border-slate-200 p-4">
+          <summary className="tactil flex cursor-pointer items-center text-sm font-semibold text-slate-900">Datos del Excel ({excel.total})</summary>
+          <p className="mt-1 text-[13px] text-slate-600 [overflow-wrap:anywhere]">
+            {excel.bases.length ? `De ${excel.bases.map((b) => `«${b}»`).join(", ")}. ` : ""}Los trajo la base cargada: la persona todavía no los confirmó.
+          </p>
+          {excel.grupos.map((g) => (
+            <section key={g.grupo} aria-label={g.titulo} className="mt-3">
+              <h4 className="text-[13px] font-semibold uppercase tracking-wide text-slate-600">{g.titulo}</h4>
+              <dl className={`mt-1.5 grid gap-x-4 gap-y-2 ${compact ? "" : "sm:grid-cols-2"}`}>
+                {g.datos.map((d) => (
+                  <div key={d.clave} className="min-w-0">
+                    <dt className="text-xs font-medium text-slate-600 [overflow-wrap:anywhere]">{d.etiqueta}</dt>
+                    <dd className="text-sm text-slate-900 [overflow-wrap:anywhere]">
+                      {d.valor}
+                      {d.otros.length ? (
+                        <span className="block text-xs text-slate-600">
+                          {d.base ? `según «${d.base}»; ` : ""}
+                          {d.otros.map((o) => `${o.valor} según «${o.base ?? "otra base"}»`).join("; ")}
+                        </span>
+                      ) : null}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ))}
+        </details>
+      )}
+
       <FichaActions
         opportunity={
           opp
@@ -269,6 +321,8 @@ export async function FichaSection({
             ? {
                 aiEnabled: (conv as any).ai_enabled !== false,
                 esperaRespuesta: (ultimoMsj as any)?.direction === "entrante",
+                conversationId: convId,
+                ventanaCerrada,
                 href: esSlugPerfil(slugPerfil) ? enlaceConversacion(slugPerfil, convId) : `/conversacion/${convId}`,
               }
             : null

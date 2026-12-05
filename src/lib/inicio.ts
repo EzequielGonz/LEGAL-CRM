@@ -48,11 +48,23 @@ export function siguientePasoFicha(o: {
   chatTomado?: boolean;
   /** 12/11: el último mensaje del chat es de la persona de afuera. */
   esperaRespuesta?: boolean;
+  /**
+   * 05/12 (plan 27/11, A8): WhatsApp oficial con la ventana de 24 h cerrada. Un texto libre no llega: el paso es
+   * reabrir con una plantilla aprobada, no «respondé».
+   */
+  ventanaCerrada?: boolean;
 } | null): { texto: string; urgente: boolean } {
   if (!o) return { texto: "Todavía no tiene oportunidad registrada: no hay nada pendiente.", urgente: false };
   if (o.detenido) return { texto: "Contacto detenido: no sale ningún mensaje automático. Revisá el motivo antes de hacer algo.", urgente: true };
-  if (o.attention_state === "requiere_humano") return { texto: "Pidió hablar con una persona: respondé desde la conversación.", urgente: true };
+  if (o.attention_state === "requiere_humano") {
+    return o.ventanaCerrada
+      ? { texto: "Pidió hablar con una persona y pasaron más de 24 h de su último mensaje: reabrí el chat con una plantilla.", urgente: true }
+      : { texto: "Pidió hablar con una persona: respondé desde la conversación.", urgente: true };
+  }
   // 12/11: antes decía «no hace falta hacer nada» con la persona esperando y el bot apagado.
+  if (o.chatTomado && o.esperaRespuesta && o.ventanaCerrada) {
+    return { texto: "Escribió y está esperando, pero pasaron más de 24 h: reabrí el chat con una plantilla aprobada.", urgente: true };
+  }
   if (o.chatTomado && o.esperaRespuesta) return { texto: "Escribió y está esperando. El bot no le va a contestar porque el chat lo tiene una persona: respondele desde la conversación.", urgente: true };
   if (o.attention_state === "humano_en_curso") return { texto: "Una persona está atendiendo esta conversación.", urgente: false };
   if (o.capture_state === "captado" && o.derivation_state !== "derivado") return { texto: "Captado: falta derivarlo al profesional.", urgente: true };
