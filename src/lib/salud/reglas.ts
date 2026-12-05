@@ -10,6 +10,7 @@ import { itemAtrasoLatido, type HuecoRegistrado } from "./latido-atraso";
 import { itemEtapasLatido, type EtapaConError } from "./latido-etapas";
 import { itemsPresupuestoGemini, type ResumenParaSalud } from "@/lib/presupuesto/salud";
 import { cantidad } from "@/lib/textos/pantalla";
+import { AVISO_SIN_CREDITO_IA, esFaltaDeCreditoIA } from "@/lib/ia/credito";
 
 /** Cifra con la que empieza un título («12 mensajes…» → 12). */
 const cifraDelTitulo = (t: string) => Number(t.split(" ")[0].replace(/\./g, "")) || 0;
@@ -208,10 +209,14 @@ export function evaluarSalud(d: DatosSalud): ItemSalud[] {
     const alto = d.turnos24h.total > 0 && d.turnos24h.errores / d.turnos24h.total > 0.1;
     const u = d.turnos24h.ultimo ?? null;
     const quien = u ? `${u.nombre || "un prospecto sin nombre"}${u.perfil ? ` (${u.perfil})` : ""}` : null;
+    // 5/12: sin crédito no es un error suelto, es la IA parada hasta que se recargue.
+    const sinCredito = esFaltaDeCreditoIA(u?.error);
     items.push({
       clave: "errores_ia",
-      estado: alto ? "rojo" : "amarillo",
-      titulo: `${cantidad(d.turnos24h.errores, "respuesta de la IA", "respuestas de la IA")} con error en 24 h`,
+      estado: alto || sinCredito ? "rojo" : "amarillo",
+      titulo: sinCredito
+        ? "La IA está sin crédito: el agente no puede contestar"
+        : `${cantidad(d.turnos24h.errores, "respuesta de la IA", "respuestas de la IA")} con error en 24 h`,
       detalle: `De ${d.turnos24h.total} turnos.${quien ? ` Último: ${quien}. ${explicarErrorIA(u!.error)}` : ""}`,
       accion: u?.conversacionId ? "Abrir la conversación" : "Ver las conversaciones",
       href: u?.conversacionId ? `/conversacion/${u.conversacionId}` : "/inbox",
@@ -308,6 +313,7 @@ export function lecturaSimple(i: ItemSalud): LecturaSimple {
 export function explicarErrorIA(error: string | null | undefined): string {
   const t = String(error ?? "").toLowerCase();
   if (!t) return "No quedó registrado el motivo.";
+  if (esFaltaDeCreditoIA(t)) return `Por qué: ${AVISO_SIN_CREDITO_IA} Mientras tanto, contestá a mano a quien escriba.`;
   if (t.includes("detenido")) return "Por qué: el contacto ya estaba detenido (por ejemplo, dijo que lo resolvió) y el agente intentó responderle; el sistema lo frenó y no salió ningún mensaje. No hay que hacer nada.";
   if (t.includes("429") || t.includes("quota") || t.includes("rate")) return "Por qué: el proveedor de IA limitó la cantidad de pedidos por un momento. Si la persona sigue esperando, respondele a mano.";
   if (t.includes("timeout") || t.includes("tiempo") || t.includes("abort")) return "Por qué: la IA tardó demasiado en contestar y se cortó. Revisá si la persona quedó sin respuesta.";
