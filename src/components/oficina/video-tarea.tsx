@@ -133,8 +133,7 @@ function PantallaReal({ href, titulo, despues }: { href: string; titulo: string;
     <div ref={caja} className={`of3-vid-real${despues ? " despues" : ""}`} style={{ height: Math.round(800 * escala) }}>
       <iframe
         src={href}
-        // Solo mirar: sin scripts (nada se carga ni se dispara solo) y sin foco ni clics.
-        sandbox="allow-same-origin"
+        // Solo mirar: carga como siempre (con sus datos), pero sin foco, teclado ni clics.
         inert
         title={`Pantalla real: ${titulo}`}
         tabIndex={-1}

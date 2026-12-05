@@ -198,7 +198,7 @@ export function rutaMencionada(texto: string, secciones: { label: string; tabs: 
   const aparece = (n: string) => n.length > 2 && new RegExp(`(^|[^\\p{L}])${n.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}])`, "u").test(t);
   for (const s of secciones) {
     if (!aparece(s.label)) continue;
-    const tab = s.tabs.find((x) => aparece(x));
+    const tab = s.tabs.find((x) => x.toLowerCase() !== s.label.toLowerCase() && aparece(x));
     return tab ? [s.label, tab] : [s.label];
   }
   return undefined;
