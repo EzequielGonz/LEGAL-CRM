@@ -1,6 +1,6 @@
 import { contextoParaGemini } from "@/lib/oficina/contexto-servidor";
 import { guionDesdeResultado, leerGuion, promptGuion, type GuionVideo } from "@/lib/oficina/video";
-import { seccionesValidas } from "@/lib/oficina/menu-video";
+import { menuParaVideo, seccionesValidas, slugDeTarea } from "@/lib/oficina/menu-video";
 import { GoogleGenAI } from "@google/genai";
 import { identificadorModelo } from "@/lib/agentes/modelo";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -437,18 +437,20 @@ export async function guionDeVideo(id: string): Promise<{ ok: true; guion: Guion
   const rubroId = f.rubro_id ?? null;
   const tope = await chequearTopeGemini({ rubroId });
   if (tope.bloquea) return planB();
+  const menu = seccionesValidas(menuParaVideo(slugDeTarea(rubroId)));
+  const prompt = promptGuion({ titulo: String(f.titulo ?? ""), pedido: String(f.pedido ?? ""), resultado: String(f.resultado) }, menu);
   const inicio = Date.now();
   try {
     const r = await Promise.race([
       gemini().models.generateContent({
         model: identificadorModelo(),
-        contents: [{ role: "user", parts: [{ text: promptGuion({ titulo: String(f.titulo ?? ""), pedido: String(f.pedido ?? ""), resultado: String(f.resultado) }, seccionesValidas()) }] }],
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
         config: { responseMimeType: "application/json" },
       }),
       new Promise<never>((_, no) => setTimeout(() => no(new Error("tiempo")), 25000)),
     ]);
     const u = usoDe(r);
-    const guion = leerGuion(textoDe(r), seccionesValidas());
+    const guion = leerGuion(textoDe(r), menu);
     const config = await leerConfigPresupuesto().catch(() => null);
     await registrarGastoOficina({
       rubroId,
@@ -463,6 +465,21 @@ export async function guionDeVideo(id: string): Promise<{ ok: true; guion: Guion
     });
     return guion ? { ok: true, guion } : planB();
   } catch (e) {
+    // Gemini cobra la entrada aunque se corte: se registra con una estimación (4 caracteres por token).
+    const config = await leerConfigPresupuesto().catch(() => null);
+    const u = { entrada: Math.ceil(prompt.length / 4), salida: 0 };
+    await registrarGastoOficina({
+      rubroId,
+      bandejaId: id,
+      llamadas: 1,
+      tokensEntrada: u.entrada,
+      tokensSalida: 0,
+      costoUsd: config ? costoEstimadoUsd(u, config) : null,
+      latenciaMs: Date.now() - inicio,
+      resultado: "error",
+      herramientas: ["video"],
+      error: e instanceof Error ? e.message : String(e),
+    });
     console.error("[oficina/video]", e instanceof Error ? e.message : e);
     return planB();
   }

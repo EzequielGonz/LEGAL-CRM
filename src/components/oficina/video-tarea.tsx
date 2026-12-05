@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { duracionEscena, ETIQUETA_NECESITA, type GuionVideo, type MaquetaPantalla } from "@/lib/oficina/video";
-import { menuParaVideo, type SeccionVideo } from "@/lib/oficina/menu-video";
+import { menuParaVideo, slugDeTarea, type SeccionVideo } from "@/lib/oficina/menu-video";
 import type { TareaOficina } from "@/lib/oficina/reglas";
 
 /**
@@ -33,8 +33,8 @@ function placas(g: GuionVideo): Placa[] {
 }
 
 /** Menú del panel dibujado, con la sección donde cambia encendida. */
-function MenuDibujado({ ruta }: { ruta: string[] }) {
-  const menu = menuParaVideo();
+function MenuDibujado({ ruta, slug }: { ruta: string[]; slug: ReturnType<typeof slugDeTarea> }) {
+  const menu = useMemo(() => menuParaVideo(slug), [slug]);
   const aqui = ruta[0]?.toLowerCase();
   const sec = menu.find((s) => s.label.toLowerCase() === aqui);
   const grupos: [string, SeccionVideo[]][] = [
@@ -44,7 +44,7 @@ function MenuDibujado({ ruta }: { ruta: string[] }) {
   ];
   return (
     <div className="of3-vid-menu">
-      <nav aria-label="Menú del panel">
+      <div className="nav" aria-hidden="true">
         {grupos.map(([g, ss]) => (
           <div key={g} className="g">
             <small>{g}</small>
@@ -55,7 +55,7 @@ function MenuDibujado({ ruta }: { ruta: string[] }) {
             ))}
           </div>
         ))}
-      </nav>
+      </div>
       <div className="of3-vid-menu-der">
         <ol className="of3-vid-camino" aria-label="Dónde está">
           {ruta.map((r, i) => (
@@ -103,6 +103,7 @@ function Maqueta({ m, lado }: { m: MaquetaPantalla; lado: "antes" | "despues" })
               x.texto
             )}
             {x.nuevo && <em>Nuevo</em>}
+            {x.quitado && <span className="sr-only"> (se quita)</span>}
           </div>
         ))}
       </div>
@@ -120,7 +121,11 @@ export function VideoTarea({ t }: { t: TareaOficina }) {
     setError("");
     try {
       const guardado = localStorage.getItem(clave);
-      if (guardado) return setGuion(JSON.parse(guardado));
+      if (guardado) {
+        const g = JSON.parse(guardado);
+        if (Array.isArray(g?.escenas) && typeof g?.resumen === "string") return setGuion(g);
+        localStorage.removeItem(clave);
+      }
     } catch {
       /* sin almacenamiento: se pide de nuevo */
     }
@@ -131,7 +136,7 @@ export function VideoTarea({ t }: { t: TareaOficina }) {
       if (!r.ok || !d?.guion) throw new Error(d?.error || "No se pudo armar el video.");
       setGuion(d.guion);
       try {
-        localStorage.setItem(clave, JSON.stringify(d.guion));
+        if (d.guion.fuente === "gemini") localStorage.setItem(clave, JSON.stringify(d.guion));
       } catch {
         /* ignorado */
       }
@@ -147,7 +152,7 @@ export function VideoTarea({ t }: { t: TareaOficina }) {
     <div className="of3-bloque">
       <h5>Video</h5>
       {guion ? (
-        <Reproductor guion={guion} alCerrar={() => setGuion(null)} />
+        <Reproductor guion={guion} slug={slugDeTarea(t.rubro_id)} alCerrar={() => setGuion(null)} />
       ) : (
         <div className="acciones">
           <button type="button" className="cz-btn chico" onClick={abrir} disabled={cargando}>
@@ -161,7 +166,7 @@ export function VideoTarea({ t }: { t: TareaOficina }) {
   );
 }
 
-export function Reproductor({ guion, alCerrar }: { guion: GuionVideo; alCerrar: () => void }) {
+export function Reproductor({ guion, slug = "juridico", alCerrar }: { guion: GuionVideo; slug?: ReturnType<typeof slugDeTarea>; alCerrar: () => void }) {
   const lista = useMemo(() => placas(guion), [guion]);
   const [i, setI] = useState(0);
   const [pausa, setPausa] = useState(false);
@@ -188,7 +193,8 @@ export function Reproductor({ guion, alCerrar }: { guion: GuionVideo; alCerrar: 
     let raf = 0;
     const tic = (ahora: number) => {
       const t = reloj.current.acumulado + (ahora - reloj.current.inicio);
-      setAvance(Math.min(1, t / dur));
+      const a = Math.round(Math.min(1, t / dur) * 100) / 100;
+      setAvance((p) => (p === a ? p : a));
       if (t >= dur) {
         if (!final) ir(i + 1);
         else setPausa(true);
@@ -208,15 +214,27 @@ export function Reproductor({ guion, alCerrar }: { guion: GuionVideo; alCerrar: 
     if (!hayVoz) return;
     window.speechSynthesis.cancel();
     if (!voz || pausa) return;
+    let vivo = true;
     const u = new SpeechSynthesisUtterance(lista[i].voz);
     u.lang = "es-AR";
     u.rate = 1.1;
     const es = window.speechSynthesis.getVoices().find((v) => v.lang.startsWith("es-AR")) ?? window.speechSynthesis.getVoices().find((v) => v.lang.startsWith("es"));
     if (es) u.voice = es;
-    u.onend = () => (final ? setPausa(true) : ir(i + 1));
+    // Safari y Firefox disparan «end» al cancelar: solo avanza la locución viva.
+    u.onend = () => {
+      if (vivo) (final ? setPausa(true) : ir(i + 1));
+    };
+    // Sin voz en español o si falla: se apaga la voz y sigue el reloj.
+    u.onerror = () => {
+      if (vivo) setVoz(false);
+    };
     setAvance(1);
-    window.speechSynthesis.speak(u);
-    return () => window.speechSynthesis.cancel();
+    const espera = window.setTimeout(() => window.speechSynthesis.speak(u), 60);
+    return () => {
+      vivo = false;
+      window.clearTimeout(espera);
+      window.speechSynthesis.cancel();
+    };
   }, [i, voz, pausa, hayVoz, final, ir, lista]);
 
   useEffect(() => () => {
@@ -226,7 +244,7 @@ export function Reproductor({ guion, alCerrar }: { guion: GuionVideo; alCerrar: 
   const p = lista[i];
   return (
     <div className="of3-vid" role="region" aria-label="Video de los cambios">
-      <div className="of3-vid-escena" aria-live="polite">
+      <div className="of3-vid-escena" aria-live={voz ? "off" : "polite"}>
         {p.tipo === "intro" && (
           <div className="of3-vid-centro">
             <span className="of3-vid-tag">Lo que propone esta tarea</span>
@@ -244,7 +262,7 @@ export function Reproductor({ guion, alCerrar }: { guion: GuionVideo; alCerrar: 
                   Cambio {p.k + 1} de {guion.escenas.length} · Dónde está
                 </span>
                 <h6 className="of3-vid-tit">{e.titulo}</h6>
-                <MenuDibujado ruta={e.ruta ?? []} />
+                <MenuDibujado ruta={e.ruta ?? []} slug={slug} />
                 <p className="of3-vid-hoytxt">
                   <b>Hoy:</b> {e.hoy}
                 </p>
@@ -316,25 +334,25 @@ export function Reproductor({ guion, alCerrar }: { guion: GuionVideo; alCerrar: 
           type="button"
           className="cz-btn chico"
           onClick={() => {
-            if (pausa && final) ir(0);
+            if (pausa && final && avance >= 1) ir(0);
             setPausa((v) => !v);
           }}
         >
-          {pausa ? (final ? "Ver de nuevo" : "Seguir") : "Pausar"}
+          {pausa ? (final && avance >= 1 ? "Ver de nuevo" : "Seguir") : "Pausar"}
         </button>
         <button type="button" className="cz-btn sec chico" onClick={() => ir(i + 1)} disabled={final}>
           Siguiente →
         </button>
         {hayVoz && (
           <button type="button" className="cz-btn sec chico" aria-pressed={voz} onClick={() => setVoz((v) => !v)}>
-            {voz ? "Sin voz" : "Escuchar"}
+            Escuchar
           </button>
         )}
         <button type="button" className="cz-btn sec chico" onClick={alCerrar}>
           Cerrar
         </button>
       </div>
-      {guion.fuente === "resultado" && <p className="cz-muted">Video armado con el texto del resultado (Gemini no estaba disponible).</p>}
+      {guion.fuente === "resultado" && <p className="cz-muted">Video armado con el texto del resultado (Gemini no estaba disponible). Cerralo y volvé a abrirlo para reintentar.</p>}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { seccionesDePerfil } from "@/lib/menu";
 import type { SlugPerfil } from "@/lib/marca";
+import { RUBRO_IDS } from "@/lib/rubros";
 
 /**
  * Menú real del panel para el video de la Oficina (05/12): las secciones de
@@ -23,6 +24,12 @@ export function menuParaVideo(slug: SlugPerfil = "juridico"): SeccionVideo[] {
     .filter((s) => !s.oculta)
     .map((s) => ({ label: s.label, grupo: s.grupo, tabs: s.tabs.filter((t) => !t.oculto).map((t) => t.label) }));
   return [...propias, ...APARTE];
+}
+
+/** Perfil de la tarea según su rubro; sin rubro (todo el panel), Jurídico. */
+export function slugDeTarea(rubroId: string | null | undefined): SlugPerfil {
+  const hit = (Object.entries(RUBRO_IDS) as [SlugPerfil, string][]).find(([, id]) => id === rubroId);
+  return hit ? hit[0] : "juridico";
 }
 
 /** Nombres de las secciones, para validar que la ruta del video arranque en una real. */
