@@ -20,6 +20,8 @@ import { EntrenamientoCampana } from "@/components/campanas/entrenamiento-campan
 import { cantidad, motivoPausaLegible } from "@/lib/textos/pantalla";
 import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { Pastilla } from "@/components/premium";
+import { consultarEstadoLinea } from "@/lib/whatsapp/estado-linea";
+import { renglonLineaQueEnvia } from "@/lib/campanas/linea-lista";
 import "@/app/chats-campanas.css";
 
 /** Perfil según la ruta de regreso: «/campanas» es Jurídico; «/panel/<perfil>/campanas», el resto. */
@@ -101,7 +103,7 @@ export async function CampaignDetailView({
     wa
       ? Promise.resolve({ data: wa.line as any })
       : campaign.line_id
-      ? supabase.from("profile_lines").select("label, phone_display").eq("id", campaign.line_id).maybeSingle()
+      ? supabase.from("profile_lines").select("label, phone_display, credential_key").eq("id", campaign.line_id).maybeSingle()
       : Promise.resolve({ data: null as any }),
     wa
       ? Promise.resolve({ data: wa.template as any })
@@ -117,6 +119,9 @@ export async function CampaignDetailView({
       .not("error", "is", null)
       .limit(5000),
   ]);
+  // 4/12 · auditoría: el tilde de «Línea que envía» sale solo si Meta confirma la línea (antes alcanzaba con tenerla asignada).
+  const informeLinea = !wa && (line as any)?.credential_key ? await consultarEstadoLinea((line as any).credential_key, { memoria: true }).catch(() => null) : null;
+  const renglonLinea = renglonLineaQueEnvia(line as any, informeLinea, { wasender: !!wa });
   // Solo los que traen número de error de Meta (las pausas internas no son errores de envío).
   const gruposError = agruparErrores(((conError ?? []) as any[]).map((r) => r.error).filter((e) => typeof e === "string" && leerErrorGuardado(e).codigo !== null));
   const hours = effectiveSendHours(campaign);
@@ -161,7 +166,7 @@ export async function CampaignDetailView({
           ) : null}
           {/* Simple: lo que hace falta para poder enviar, en una lista corta. */}
           <ul className="solo-simple mt-2 space-y-1 text-sm text-slate-800" aria-label="Antes de enviar">
-            <li><Marca ok={!!line} /> Línea que envía: {line ? `${line.label}${line.phone_display ? ` (${line.phone_display})` : ""}` : "sin asignar"}</li>
+            <li><Marca ok={renglonLinea.ok} /> Línea que envía: {renglonLinea.texto}</li>
             <li><Marca ok={!!template} /> Plantilla: {template ? `${template.name} (${statusLabel(template.status)})` : "sin elegir del catálogo"}</li>
             <li>
               <Marca ok={!!metrics && metrics.prospectos > 0} /> Destinatarios: <span className="tabular-nums">{metrics?.prospectos ?? 0}</span> ·{" "}
