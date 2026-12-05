@@ -34,3 +34,10 @@ Los controles consultan, no prohíben (ORDENES 5, 8, 9 y 11). Subir a main permi
 **Lo que sigue (de AHORA y 08):** retomar el plan del panel del 27/11 (integrar A2 Jarvis y A4 plantillas/línea única; pendientes A3, A5 a A8, B, C y D); corregir «Agencia Kocos» en la landing de Autos; guardar el costo de cada turno de Gemini; revisar el validador de Marketing.
 
 **Del dueño (no frena a Claude):** reconectar Wasender (QR); permiso de la línea de Marketing en Meta; variables del disparo de la Oficina en Vercel y cambio del código de ingreso; qué hacer con las 3 incidencias de amenaza legal y con Autos y Marketing sin entrantes; para reels, referencias, presupuesto de prueba y qué marca primero; opcional, desactivar plugins ruidosos (superstack y squad primero; lista en `herramientas.md`) y pasar los chats de Code completos para el perfil.
+
+## Checkpoint 05/12 (el dueño: «Frena»)
+
+- **Hecho y subido a la rama `claude/eloquent-bell-qs1wy4`** (PR #87, borrador, sin publicar): lectura del negocio del 04/12 en `AHORA.md`; arranque a mano cuando la sesión abre fuera del repo; validador de Marketing (el 26,6 % eran contestadores automáticos; 2 falsas alarmas arregladas y revisadas, 980 de 981 pruebas, la que falla ya fallaba).
+- **Autos:** «Automotores Kocos» en el PR #3 de `0km-kocos-agencia` (borrador, sin publicar).
+- **Gasto de Gemini: a medias y SIN verificar.** Quedó solo en la copia local `/home/user/LEGAL-CRM/.claude/worktrees/agent-ab133ada25496f7c8` (rama local `worktree-agent-ab133ada25496f7c8`; envoltorio `src/lib/presupuesto/gemini.ts`, migración 0653, 22 archivos). Subirla a una rama remota nueva fue denegado por permisos: si el contenedor se borra, se pierde y hay que rehacerla. Faltaba: Oficina (triage y generador por el envoltorio), verificación completa y revisión.
+- Propuesta pendiente para los dueños: reintentar una vez a los 7 días los envíos frenados por Meta con 131049.
