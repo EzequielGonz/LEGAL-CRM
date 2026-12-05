@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { duracionEscena, ETIQUETA_NECESITA, type GuionVideo, type MaquetaPantalla } from "@/lib/oficina/video";
-import { menuParaVideo, slugDeTarea, type SeccionVideo } from "@/lib/oficina/menu-video";
+import { hrefDeRuta, menuParaVideo, slugDeTarea, type SeccionVideo } from "@/lib/oficina/menu-video";
 import type { TareaOficina } from "@/lib/oficina/reglas";
 
 /**
@@ -107,6 +107,49 @@ function Maqueta({ m, lado }: { m: MaquetaPantalla; lado: "antes" | "despues" })
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+/**
+ * El panel real, tal como se ve hoy (05/12, pedido del dueño: «que muestre la
+ * parte del panel como sería ahora y como pasaría a ser»). Es la misma página
+ * del panel, achicada y sin poder tocarla. En «después», encima se marca lo que
+ * se suma o se va.
+ */
+function PantallaReal({ href, titulo, despues }: { href: string; titulo: string; despues?: MaquetaPantalla }) {
+  const caja = useRef<HTMLDivElement>(null);
+  const [escala, setEscala] = useState(0.4);
+  const [listo, setListo] = useState(false);
+  useEffect(() => {
+    const el = caja.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => setEscala(Math.max(0.2, e.contentRect.width / 1280)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const nuevos = despues?.elementos.filter((x) => x.nuevo || x.quitado) ?? [];
+  return (
+    <div ref={caja} className={`of3-vid-real${despues ? " despues" : ""}`} style={{ height: Math.round(800 * escala) }}>
+      <iframe
+        src={href}
+        title={`Pantalla real: ${titulo}`}
+        tabIndex={-1}
+        aria-hidden="true"
+        loading="lazy"
+        onLoad={() => setListo(true)}
+        style={{ transform: `scale(${escala})` }}
+      />
+      {!listo && <span className="cargando">Cargando la pantalla real…</span>}
+      {despues && (
+        <div className="marcas">
+          {(nuevos.length ? nuevos : despues.elementos.slice(0, 3)).map((x, i) => (
+            <span key={`${x.texto}${i}`} className={x.quitado ? "quitado" : "nuevo"}>
+              <em>{x.quitado ? "Se va" : "Nuevo"}</em> {x.texto}
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -262,7 +305,20 @@ export function Reproductor({ guion, slug = "juridico", alCerrar }: { guion: Gui
                   Cambio {p.k + 1} de {guion.escenas.length} · Dónde está
                 </span>
                 <h6 className="of3-vid-tit">{e.titulo}</h6>
-                <MenuDibujado ruta={e.ruta ?? []} slug={slug} />
+                {hrefDeRuta(e.ruta, slug) ? (
+                  <>
+                    <ol className="of3-vid-camino" aria-label="Dónde está">
+                      {(e.ruta ?? []).map((r, n) => (
+                        <li key={`${r}${n}`} className={n === (e.ruta ?? []).length - 1 ? "fin" : undefined}>
+                          {r}
+                        </li>
+                      ))}
+                    </ol>
+                    <PantallaReal href={hrefDeRuta(e.ruta, slug)!} titulo={e.titulo} />
+                  </>
+                ) : (
+                  <MenuDibujado ruta={e.ruta ?? []} slug={slug} />
+                )}
                 <p className="of3-vid-hoytxt">
                   <b>Hoy:</b> {e.hoy}
                 </p>
@@ -272,7 +328,8 @@ export function Reproductor({ guion, slug = "juridico", alCerrar }: { guion: Gui
         {p.tipo === "cambio" &&
           (() => {
             const e = guion.escenas[p.k];
-            const conMaqueta = e.pantallaAntes || e.pantallaDespues;
+            const real = hrefDeRuta(e.ruta, slug);
+            const conMaqueta = real || e.pantallaAntes || e.pantallaDespues;
             return (
               <div className="of3-vid-cambio" key={p.clave}>
                 <span className="of3-vid-tag">
@@ -283,7 +340,7 @@ export function Reproductor({ guion, slug = "juridico", alCerrar }: { guion: Gui
                 <div className="of3-vid-dos">
                   <div className="of3-vid-hoy">
                     <b>Antes</b>
-                    {e.pantallaAntes ? <Maqueta m={e.pantallaAntes} lado="antes" /> : null}
+                    {real ? <PantallaReal href={real} titulo={e.titulo} /> : e.pantallaAntes ? <Maqueta m={e.pantallaAntes} lado="antes" /> : null}
                     <p>{e.hoy}</p>
                   </div>
                   <span className="of3-vid-flecha" aria-hidden="true">
@@ -291,7 +348,11 @@ export function Reproductor({ guion, slug = "juridico", alCerrar }: { guion: Gui
                   </span>
                   <div className="of3-vid-despues">
                     <b>Después</b>
-                    {e.pantallaDespues ? <Maqueta m={e.pantallaDespues} lado="despues" /> : null}
+                    {real ? (
+                      <PantallaReal href={real} titulo={e.titulo} despues={e.pantallaDespues ?? { titulo: e.titulo, elementos: [{ tipo: "texto", texto: e.despues, nuevo: true }] }} />
+                    ) : e.pantallaDespues ? (
+                      <Maqueta m={e.pantallaDespues} lado="despues" />
+                    ) : null}
                     <p>{e.despues}</p>
                   </div>
                 </div>

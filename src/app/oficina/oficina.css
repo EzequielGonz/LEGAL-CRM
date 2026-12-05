@@ -292,3 +292,15 @@
 .of3-vid-menu { grid-template-columns: 1fr; }
 .of3-vid-maq .nuevo { padding: 6px 10px; }
 .of3-vid-camino li.fin::before { color: #1b1408; }
+
+/* 05/12: el panel real dentro del video (achicado, sin poder tocarlo). */
+.of3-vid-real { position: relative; width: 100%; overflow: hidden; border-radius: 10px; border: 1px solid #2a2f4a; background: #0b0f1d; margin: 8px 0; }
+.of3-vid-real iframe { position: absolute; top: 0; left: 0; width: 1280px; height: 800px; border: 0; transform-origin: 0 0; pointer-events: none; background: #0b0f1d; }
+.of3-vid-real .cargando { position: absolute; inset: 0; display: grid; place-items: center; color: #8a8499; font-size: 0.82rem; }
+.of3-vid-real.despues iframe { filter: saturate(0.6) brightness(0.55); }
+.of3-vid-real .marcas { position: absolute; inset: auto 8px 8px 8px; display: grid; gap: 6px; }
+.of3-vid-real .marcas span { padding: 8px 10px; border-radius: 8px; background: #141a33f2; border: 1px solid #e9c677; color: #f3efe6; font-size: 0.8rem; box-shadow: 0 6px 18px #0008; animation: of3-vid-latido 1.6s ease-in-out infinite; }
+.of3-vid-real .marcas span.quitado { border-color: #d77; text-decoration: line-through; animation: none; }
+.of3-vid-real .marcas em { font-style: normal; font-weight: 700; color: #e9c677; margin-right: 4px; }
+.of3-vid-real .marcas span.quitado em { color: #f2a0a0; }
+@media (prefers-reduced-motion: reduce) { .of3-vid-real .marcas span { animation: none; } }

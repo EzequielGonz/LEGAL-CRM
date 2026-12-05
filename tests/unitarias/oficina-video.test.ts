@@ -89,3 +89,15 @@ test("video: la jerga en la maqueta también invalida el guion", () => {
   const malo = { ...bueno, escenas: [{ ...bueno.escenas[0], pantallaDespues: { titulo: "x", elementos: [{ tipo: "texto", texto: "Atributo ARIA", nuevo: true }] } }] };
   assert.equal(leerGuion(JSON.stringify(malo)), null);
 });
+
+test("hrefDeRuta: lleva a la pantalla real de la sección o la pestaña, nunca afuera", async () => {
+  const { hrefDeRuta, menuParaVideo } = await import("../../src/lib/oficina/menu-video");
+  const menu = menuParaVideo("juridico");
+  const sec = menu.find((s) => s.href && s.tabs.length > 1)!;
+  assert.equal(hrefDeRuta([sec.label], "juridico"), sec.href);
+  const tab = sec.tabs[1];
+  assert.equal(hrefDeRuta([sec.label, tab], "juridico"), sec.hrefs![tab]);
+  assert.equal(hrefDeRuta(["Oficina"], "juridico"), "/oficina");
+  assert.equal(hrefDeRuta(["Inventada"], "juridico"), null);
+  assert.equal(hrefDeRuta([], "juridico"), null);
+});

@@ -12,17 +12,24 @@ export interface SeccionVideo {
   label: string;
   grupo: "trabajo" | "mas" | "aparte";
   tabs: string[];
+  /** Dirección real de la sección (primera pestaña). */
+  href?: string;
+  /** Dirección real de cada pestaña visible, por nombre. */
+  hrefs?: Record<string, string>;
 }
 
 const APARTE: SeccionVideo[] = [
-  { label: "Cerebro", grupo: "aparte", tabs: [] },
-  { label: "Oficina", grupo: "aparte", tabs: ["Mesa de entrada", "En marcha", "Para repasar", "Para tu OK", "Cerradas"] },
+  { label: "Cerebro", grupo: "aparte", tabs: [], href: "/cerebro" },
+  { label: "Oficina", grupo: "aparte", tabs: ["Mesa de entrada", "En marcha", "Para repasar", "Para tu OK", "Cerradas"], href: "/oficina" },
 ];
 
 export function menuParaVideo(slug: SlugPerfil = "juridico"): SeccionVideo[] {
   const propias = seccionesDePerfil(slug)
     .filter((s) => !s.oculta)
-    .map((s) => ({ label: s.label, grupo: s.grupo, tabs: s.tabs.filter((t) => !t.oculto).map((t) => t.label) }));
+    .map((s) => {
+      const tabs = s.tabs.filter((t) => !t.oculto);
+      return { label: s.label, grupo: s.grupo, tabs: tabs.map((t) => t.label), href: s.href, hrefs: Object.fromEntries(tabs.map((t) => [t.label, t.href])) };
+    });
   return [...propias, ...APARTE];
 }
 
@@ -35,4 +42,19 @@ export function slugDeTarea(rubroId: string | null | undefined): SlugPerfil {
 /** Nombres de las secciones, para validar que la ruta del video arranque en una real. */
 export function seccionesValidas(menu: SeccionVideo[] = menuParaVideo()): string[] {
   return [...menu.map((s) => s.label), "Más"];
+}
+
+/**
+ * Dirección real del panel para una ruta del video («Conversaciones › Activos»):
+ * la pestaña si coincide, si no la sección. Solo direcciones internas del panel.
+ */
+export function hrefDeRuta(ruta: string[] | undefined, slug: SlugPerfil = "juridico"): string | null {
+  if (!ruta?.length) return null;
+  const menu = menuParaVideo(slug);
+  const sec = menu.find((s) => s.label.toLowerCase() === ruta[0].toLowerCase());
+  if (!sec) return null;
+  const tab = ruta.slice(1).map((r) => r.toLowerCase());
+  const hit = Object.entries(sec.hrefs ?? {}).find(([k]) => tab.includes(k.toLowerCase()));
+  const href = hit?.[1] ?? sec.href ?? null;
+  return href && href.startsWith("/") && !href.startsWith("//") ? href : null;
 }
