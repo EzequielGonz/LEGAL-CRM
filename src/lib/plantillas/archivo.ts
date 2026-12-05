@@ -40,6 +40,7 @@ const CAMPOS: Record<string, string[]> = {
   cuerpo: ["cuerpo", "texto", "body", "mensaje"],
   botones: ["botones", "buttons", "respuestas"],
   proposito: ["proposito", "propósito", "uso"],
+  ejemplos: ["ejemplos", "examples", "ejemplo"],
 };
 
 function campo(fila: Record<string, unknown>, clave: keyof typeof CAMPOS): unknown {
@@ -84,10 +85,14 @@ export function normalizarFilasPlantillas(filas: unknown): { validas: PlantillaP
       .filter(Boolean);
     if (botones.length > 3) return errores.push({ fila: n, nombre, motivo: "Hasta 3 botones de respuesta." });
     if (botones.some((b) => b.length > 25)) return errores.push({ fila: n, nombre, motivo: "Cada botón tiene hasta 25 caracteres." });
-    if (vistos.has(nombre)) return errores.push({ fila: n, nombre, motivo: "Nombre repetido en el archivo." });
-    vistos.add(nombre);
+    // El mismo nombre puede ir en rubros distintos (cada uno va a su línea); dentro de un rubro, no.
+    if (vistos.has(`${rubro}:${nombre}`)) return errores.push({ fila: n, nombre, motivo: "Nombre repetido en el archivo para el mismo perfil." });
+    vistos.add(`${rubro}:${nombre}`);
     const proposito = norm(campo(fila, "proposito")) || "archivo";
-    validas.push({ rubro, proposito, nombre, categoria, cuerpo, botones });
+    const ejRaw = campo(fila, "ejemplos");
+    const ejemplos = (Array.isArray(ejRaw) ? ejRaw : typeof ejRaw === "string" ? ejRaw.split(/[|;\n]/) : []).map((e) => String(e).trim()).filter(Boolean);
+    if (ejemplos.length > 0 && ejemplos.length !== esperados.length) return errores.push({ fila: n, nombre, motivo: "Tiene que haber un ejemplo por cada variable." });
+    validas.push({ rubro, proposito, nombre, categoria, cuerpo, botones, ...(ejemplos.length ? { ejemplos } : {}) });
   });
   return { validas, errores };
 }

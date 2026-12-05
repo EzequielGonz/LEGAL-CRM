@@ -35,10 +35,14 @@ export interface SessionPayload {
   ini?: number;
   /** 15/11: ingresó con el código anterior de 6 números (el panel pide cambiarlo). */
   c6?: boolean;
+  /** 05/12: sesión de la llave de captura (solo mirar). Ver captura.ts. */
+  lectura?: boolean;
 }
 
 /** 15/11: ¿la sesión venció por inactividad o por antigüedad? Pura. */
-export function sesionVencida(p: Pick<SessionPayload, "iat" | "ini">, ahoraSeg = Math.floor(Date.now() / 1000)): boolean {
+export function sesionVencida(p: Pick<SessionPayload, "iat" | "ini" | "lectura">, ahoraSeg = Math.floor(Date.now() / 1000)): boolean {
+  // 05/12: la sesión de la llave de captura (solo mirar) dura 15 minutos.
+  if (p.lectura && ahoraSeg - p.iat > 15 * 60) return true;
   if (ahoraSeg - p.iat > SESSION_IDLE_SECONDS) return true;
   return ahoraSeg - (p.ini ?? p.iat) > SESSION_ABSOLUTE_SECONDS;
 }
@@ -178,6 +182,9 @@ export async function currentSessionVersion(): Promise<SessionVersionResult> {
     const res = await fetch(`${url}/rest/v1/access_pin?select=session_version&id=eq.true`, {
       headers: { apikey: key, Authorization: `Bearer ${key}` },
       cache: "no-store",
+      // 27/11 (auditoría): si la base tarda más de 3 s, cae en el catch → «no comprobable»
+      // (503 recuperable, sin borrar la cookie) en vez de colgar cada pedido.
+      signal: AbortSignal.timeout(3000),
     });
     if (!res.ok) return { ok: false, reason: `respuesta_${res.status}` };
     const rows = (await res.json()) as { session_version: number }[];

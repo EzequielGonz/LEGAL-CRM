@@ -22,14 +22,32 @@ const CSP = [
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
-  "frame-ancestors 'none'",
+  // 05/12: el video de la Oficina muestra el panel real dentro del panel (mismo sitio, nunca afuera).
+  "frame-ancestors 'self'",
 ].join("; ");
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // 22/11: Jarvis consulta la memoria del cerebro (cerebro/**/*.md) desde estas rutas.
+  outputFileTracingIncludes: {
+    "/api/jarvis/**": ["./cerebro/**/*.md"],
+    "/api/asistente/**": ["./cerebro/**/*.md"],
+    // 22/11: «Preguntale al cerebro» y «Decisiones y órdenes» leen los .md desde la página y su ruta.
+    "/api/cerebro/**": ["./cerebro/**/*.md"],
+    // 27/11: Gemini en la Oficina recibe contexto del cerebro y de los mapas.
+    "/api/oficina/**": ["./cerebro/**/*.md"],
+    "/cerebro": ["./cerebro/**/*.md"],
+  },
   // 13/11 (seguridad): el panel no usa el optimizador de imágenes de Next; se apaga
   // para que su dirección (/_next/image) no quede expuesta a los fallos conocidos.
   images: { unoptimized: true },
+  // 22/11 (velocidad): sin la cabecera X-Powered-By, con compresión y con imports finos de las
+  // librerías con barrel (solo se empaquetan las piezas que se usan; el resultado visible es el mismo).
+  poweredByHeader: false,
+  compress: true,
+  experimental: {
+    optimizePackageImports: ["date-fns", "@supabase/supabase-js", "@react-three/drei", "three"],
+  },
   eslint: {
     ignoreDuringBuilds: false,
   },
@@ -45,11 +63,12 @@ const nextConfig = {
   },
   async headers() {
     return [
+      { source: "/modelos/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=86400" }] },
       {
         source: "/(.*)",
         headers: [
           { key: "Content-Security-Policy", value: CSP },
-          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
