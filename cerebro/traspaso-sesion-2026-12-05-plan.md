@@ -9,3 +9,5 @@
 **Campañas:** 0 en curso al 05/12 20:45 (11 pausadas, 13 finalizadas, 1 borrador): se pueden aplicar migraciones de A4. Volver a mirar antes de aplicar.
 
 **Después:** leer resultados, sumar lo útil de la arena, aplicar migraciones (0660–0697) con campañas sin enviar, respaldo de main, publicar, verificar en la base, informe al dueño con menús antes/después.
+
+**Más frentes (05/12 21:00):** flujo `negocio-acelerador-0512` (`wf_b772dc1e-618`: diagnóstico con datos, plan de 30 días, fríos, landings/SEO con commits locales en los 4 repos, orgánico con una muestra por formato, Meta Ads; entrega en `docs/negocio-0512/`) y flujo `bots-y-rutas-0512` (`wf_01fb73ff-147`: un evaluador por bot y relevamiento de rutas y velocidad; `docs/bots-0512/`, `docs/plan-0512/rutas-y-velocidad.md`). Oficina del panel: 22 tareas con arena de 20 en total (≈ USD 3,5 de Gemini), esperan «Arrancar».
