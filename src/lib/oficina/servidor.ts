@@ -1,7 +1,7 @@
 import { contextoParaGemini } from "@/lib/oficina/contexto-servidor";
-import { guionDesdeResultado, leerGuion, promptGuion, type GuionVideo } from "@/lib/oficina/video";
+import { SEGUNDOS_GEMINI_VIDEO, guionDesdeResultado, leerGuion, promptGuion, type GuionVideo } from "@/lib/oficina/video";
 import { menuParaVideo, seccionesValidas, slugDeTarea } from "@/lib/oficina/menu-video";
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { identificadorModelo } from "@/lib/agentes/modelo";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Alcance } from "@/lib/alcance";
@@ -445,9 +445,10 @@ export async function guionDeVideo(id: string): Promise<{ ok: true; guion: Guion
       gemini().models.generateContent({
         model: identificadorModelo(),
         contents: [{ role: "user", parts: [{ text: prompt }] }],
-        config: { responseMimeType: "application/json" },
+        // Respuesta corta y con poco razonamiento: con el razonamiento por defecto se cortaba a los 25 s.
+        config: { responseMimeType: "application/json", maxOutputTokens: 4096, thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } },
       }),
-      new Promise<never>((_, no) => setTimeout(() => no(new Error("tiempo")), 25000)),
+      new Promise<never>((_, no) => setTimeout(() => no(new Error("tiempo")), SEGUNDOS_GEMINI_VIDEO * 1000)),
     ]);
     const u = usoDe(r);
     const guion = leerGuion(textoDe(r), menu);

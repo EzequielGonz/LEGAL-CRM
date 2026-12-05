@@ -119,18 +119,26 @@ function Maqueta({ m, lado }: { m: MaquetaPantalla; lado: "antes" | "despues" })
  */
 function PantallaReal({ href, titulo, despues }: { href: string; titulo: string; despues?: MaquetaPantalla }) {
   const caja = useRef<HTMLDivElement>(null);
-  const [escala, setEscala] = useState(0.4);
+  // Entra ENTERA en el espacio disponible: escala = min(ancho/1280, alto/800), centrada.
+  const [medida, setMedida] = useState({ w: 0, h: 0 });
   const [listo, setListo] = useState(false);
   useEffect(() => {
     const el = caja.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(([e]) => setEscala(e.contentRect.width / 1280));
+    if (!el) return;
+    const leer = () => setMedida((m) => (m.w === el.clientWidth && m.h === el.clientHeight ? m : { w: el.clientWidth, h: el.clientHeight }));
+    leer();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(leer);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  const escala = Math.max(0.05, Math.min(medida.w / 1280, medida.h / 800));
+  const ancho = Math.round(1280 * escala);
+  const alto = Math.round(800 * escala);
   const nuevos = despues?.elementos.filter((x) => x.nuevo || x.quitado) ?? [];
   return (
-    <div ref={caja} className={`of3-vid-real${despues ? " despues" : ""}`} style={{ height: Math.round(800 * escala) }}>
+    <div ref={caja} className={`of3-vid-real${despues ? " despues" : ""}`}>
+      <div className="marco" style={{ width: ancho, height: alto, visibility: medida.w ? "visible" : "hidden" }}>
       <iframe
         src={href}
         // Solo mirar: carga como siempre (con sus datos), pero sin foco, teclado ni clics.
@@ -152,8 +160,13 @@ function PantallaReal({ href, titulo, despues }: { href: string; titulo: string;
           ))}
         </div>
       )}
+      </div>
     </div>
   );
+}
+
+function sinRotulo(t: string): string {
+  return t.replace(/^(Dónde|Qué se propone):\s*/, "");
 }
 
 export function VideoTarea({ t }: { t: TareaOficina }) {
@@ -275,9 +288,14 @@ export function Reproductor({ guion, slug = "juridico", alCerrar }: { guion: Gui
     };
     setAvance(1);
     const espera = window.setTimeout(() => window.speechSynthesis.speak(u), 60);
+    // Chrome a veces nunca avisa que terminó de hablar: si pasa el doble de lo esperable, sigue igual.
+    const tope = window.setTimeout(() => {
+      if (vivo) (final ? setPausa(true) : ir(i + 1));
+    }, duracionEscena(lista[i].texto) * 2 + 4000);
     return () => {
       vivo = false;
       window.clearTimeout(espera);
+      window.clearTimeout(tope);
       window.speechSynthesis.cancel();
     };
   }, [i, voz, pausa, hayVoz, final, ir, lista]);
@@ -287,6 +305,8 @@ export function Reproductor({ guion, slug = "juridico", alCerrar }: { guion: Gui
   }, []);
 
   const p = lista[i];
+  // Video armado sin Gemini: las cajas dicen «Dónde» y «Qué se propone», sin repetir el rótulo en el texto.
+  const planB = guion.fuente === "resultado";
   return (
     <div className="of3-vid" role="region" aria-label="Video de los cambios">
       <div className="of3-vid-escena" aria-live={voz ? "off" : "polite"}>
@@ -307,6 +327,7 @@ export function Reproductor({ guion, slug = "juridico", alCerrar }: { guion: Gui
                   Cambio {p.k + 1} de {guion.escenas.length} · Dónde está
                 </span>
                 <h6 className="of3-vid-tit">{e.titulo}</h6>
+                <div className="of3-vid-cuerpo uno">
                 {hrefDeRuta(e.ruta, slug) ? (
                   <>
                     <ol className="of3-vid-camino" aria-label="Dónde está">
@@ -321,6 +342,7 @@ export function Reproductor({ guion, slug = "juridico", alCerrar }: { guion: Gui
                 ) : (
                   <MenuDibujado ruta={e.ruta ?? []} slug={slug} />
                 )}
+                </div>
                 <p className="of3-vid-hoytxt">
                   <b>Hoy:</b> {e.hoy}
                 </p>
@@ -339,29 +361,31 @@ export function Reproductor({ guion, slug = "juridico", alCerrar }: { guion: Gui
                   {e.ruta?.length ? ` · ${e.ruta.join(" › ")}` : e.donde ? ` · ${e.donde}` : ""}
                 </span>
                 <h6 className="of3-vid-tit">{e.titulo}</h6>
-                {real && <PantallaReal href={real} titulo={e.titulo} despues={e.pantallaDespues ?? { titulo: e.titulo, elementos: [{ tipo: "texto", texto: e.despues, nuevo: true }] }} />}
+                <div className={`of3-vid-cuerpo${real ? "" : " uno"}`}>
+                {real && <PantallaReal href={real} titulo={e.titulo} despues={e.pantallaDespues ?? { titulo: e.titulo, elementos: [{ tipo: "texto", texto: sinRotulo(e.despues), nuevo: true }] }} />}
                 <div className="of3-vid-dos">
                   <div className="of3-vid-hoy">
-                    <b>Antes</b>
+                    <b>{planB ? "Dónde" : "Antes"}</b>
                     {!real && e.pantallaAntes ? <Maqueta m={e.pantallaAntes} lado="antes" /> : null}
-                    <p>{e.hoy}</p>
+                    <p>{sinRotulo(e.hoy)}</p>
                   </div>
                   <span className="of3-vid-flecha" aria-hidden="true">
                     →
                   </span>
                   <div className="of3-vid-despues">
-                    <b>Después</b>
+                    <b>{planB ? "Qué se propone" : "Después"}</b>
                     {!real && e.pantallaDespues ? <Maqueta m={e.pantallaDespues} lado="despues" /> : null}
-                    <p>{e.despues}</p>
+                    <p>{sinRotulo(e.despues)}</p>
                   </div>
                 </div>
-                {!conMaqueta && <span className="cz-muted">Este cambio no se ve en pantalla.</span>}
+                </div>
                 <div className="of3-vid-pie">
                   {e.paraQue && (
                     <p>
                       <b>Para qué te sirve:</b> {e.paraQue}
                     </p>
                   )}
+                  {!conMaqueta && <span className="cz-muted">Este cambio no se ve en pantalla.</span>}
                   <span className={`of3-vid-chip n-${e.necesita}`}>{ETIQUETA_NECESITA[e.necesita]}</span>
                 </div>
               </div>

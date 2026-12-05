@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { guionDeVideo } from "@/lib/oficina/servidor";
 
 export const dynamic = "force-dynamic";
+// Gemini espera hasta 50 s (SEGUNDOS_GEMINI_VIDEO); quedan 10 s para leer la tarea y guardar el gasto.
 export const maxDuration = 60;
 
 const UUID = /^[0-9a-f-]{36}$/i;

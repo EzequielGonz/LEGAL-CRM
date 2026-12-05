@@ -111,3 +111,50 @@ test("plan B: si un paso nombra una sección del panel, el video muestra su pant
   const g = guionDesdeResultado("Resumen\n1. Ir a la sección Bot IA del menú principal", secs);
   assert.deepEqual(g.escenas[0].ruta, ["Bot IA"]);
 });
+
+test("plan B: nunca dice «Queda arreglado como dice el título» y separa dónde y qué se propone", () => {
+  const secs = [{ label: "Bot IA", tabs: ["Instrucciones"] }];
+  const g = guionDesdeResultado("Resumen\n1. Bot IA: agregar un aviso cuando falta la instrucción.\n2. Sumar un botón de ayuda al formulario.", secs);
+  assert.doesNotMatch(JSON.stringify(g), /Queda arreglado/);
+  assert.equal(g.escenas[0].hoy, "Dónde: Bot IA.");
+  assert.match(g.escenas[0].despues, /^Qué se propone: agregar un aviso/);
+  assert.deepEqual(g.escenas[0].ruta, ["Bot IA"]);
+  assert.match(g.escenas[1].hoy, /no en una pantalla puntual/);
+  assert.equal(g.escenas[1].ruta, undefined);
+});
+
+test("plan B: los pasos de prueba se juntan en una sola escena", () => {
+  const g = guionDesdeResultado("R\n1. Entrar al panel con tu código.\n2. Abrir Conversaciones y mirar la lista.\n3. Hacer clic en Guardar.\n4. Tablas: falta el filtro de fecha.");
+  assert.equal(g.escenas.length, 2);
+  assert.equal(g.escenas[0].titulo, "Tablas");
+  assert.equal(g.escenas[1].titulo, "Cómo se prueba");
+  assert.match(g.escenas[1].despues, /Entrar al panel.*Abrir Conversaciones.*Hacer clic/);
+});
+
+test("plan B: no pasa de 5 escenas y agrupa el resto", () => {
+  const pasos = Array.from({ length: 10 }, (_, i) => `${i + 1}. Cambio ${i}: arreglar la pieza ${i}.`).join("\n");
+  const g = guionDesdeResultado(`Resumen\n${pasos}\n11. Entrar al panel.`);
+  assert.equal(g.escenas.length, 5);
+  assert.equal(g.escenas[3].titulo, "Otros 7 cambios");
+  assert.equal(g.escenas[4].titulo, "Cómo se prueba");
+  assert.equal(guionDesdeResultado(`R\n${pasos}`).escenas.length, 5);
+});
+
+test("plan B: un paso que nombra una sección real sigue siendo un cambio aunque empiece con «Ir a»", () => {
+  const g = guionDesdeResultado("R\n1. Ir a la sección Bot IA y ordenar las instrucciones.", [{ label: "Bot IA", tabs: [] }]);
+  assert.equal(g.escenas.length, 1);
+  assert.deepEqual(g.escenas[0].ruta, ["Bot IA"]);
+});
+
+test("pedido a Gemini: recorta lo mandado, pide JSON compacto y por cada cambio dónde, hoy, después y para qué", () => {
+  const largo = "x".repeat(20000);
+  const p = promptGuion({ titulo: "T", pedido: largo, resultado: largo }, ["Bot IA"]);
+  assert.deepEqual((p.match(/x{100,}/g) ?? []).map((m) => m.length), [1500, 6000]);
+  assert.ok(p.length < 12000, `el pedido mide ${p.length}`);
+  for (const re of [/JSON compacto/, /DÓNDE/, /HOY/, /DESPUÉS/, /para qué le sirve/, /No repitas el título/, /Bot IA/]) assert.match(p, re);
+});
+
+test("video: el tope de espera de Gemini deja margen dentro de los 60 s de la ruta", async () => {
+  const { SEGUNDOS_GEMINI_VIDEO } = await import("../../src/lib/oficina/video");
+  assert.ok(SEGUNDOS_GEMINI_VIDEO > 25 && SEGUNDOS_GEMINI_VIDEO <= 50);
+});
