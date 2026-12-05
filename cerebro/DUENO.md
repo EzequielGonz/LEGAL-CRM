@@ -83,6 +83,7 @@ Corto, en minúscula, con errores de tipeo; muchas órdenes en un mensaje: conte
 6. Nada en serie sin un modelo aprobado por él: antes, referencias que le gusten, presupuesto de prueba y qué marca va primero («no. pará. preguntame antes. hagamos algo mejor», 29/11).
 7. Sin suscripción a avisos de GitHub ni de Vercel de los PR (29/11).
 8. Los controles consultan, no prohíben: borrar lo grande y usar lo pago se consulta; lo chico y lo gratis, directo (29/11).
+9. Explicar cambios del panel mostrando dónde: el menú donde cambia, cómo se ve antes y cómo después, y la función que se agrega; nada de listas técnicas («eso que me mandaste no sé ni qué cambia… mostrándote el menú donde cambia», 05/12).
 
 ## Reglas del negocio que no se negocian
 
