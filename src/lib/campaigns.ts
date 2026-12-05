@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { sendWhatsAppTemplate } from "@/lib/whatsapp/client";
 import { findOrCreateConversation } from "@/lib/contacts";
 import { AUTO_CAMPAIGN_NAME, pickNextMarketingContact } from "@/lib/marketing/outreach";
+import { propuestaParaLead } from "@/lib/marketing/propuesta/servicio";
 import { markLeadContacted } from "@/lib/marketing/leads";
 import { assertOutboundAllowed, getAutomationPause } from "@/lib/automation-pause";
 import { contactBlockReason } from "@/lib/detention";
@@ -386,6 +387,7 @@ async function tickLocked(
   // Marketing elige al lead más calificado y reserva ese destinatario.
   let claimed: ClaimedRecipient | null = null;
   let marketingHook: string | null = null;
+  let marketingLeadId = "";
 
   if (campaign.area === "marketing") {
     // Marketing: no se va en orden de carga. Se elige al lead más calificado ya
@@ -403,6 +405,7 @@ async function tickLocked(
       if (!row) return { campaignId, action: "busy", detail: "Ese destinatario ya lo tomó otra ejecución." };
       claimed = { ...row, full_name: pick.name };
       marketingHook = pick.hook;
+      marketingLeadId = pick.leadId;
     }
   } else {
     const { data, error } = await supabase.rpc("campaign_claim_next", { p_campaign: campaignId, p_token: token });
@@ -494,6 +497,22 @@ async function tickLocked(
     return { campaignId, action: "failed_send", detail: `Falta ${what}` };
   }
 
+  // 04/12: plantilla con documento en el encabezado = propuesta en PDF de Marketing, hecha
+  // con Gemini para este negocio. Sin PDF no sale el mensaje (no cuenta para el ritmo).
+  let headerDocument: { link: string; filename: string } | null = null;
+  if (!wa && resolved?.analysis?.header?.format === "DOCUMENT") {
+    if (campaign.area !== "marketing") {
+      await finishClaim(supabase, claim.id, token, "fallo", { error: "La plantilla lleva un documento: solo Marketing arma la propuesta en PDF." });
+      return { campaignId, action: "failed_send", detail: "Plantilla con documento fuera de Marketing" };
+    }
+    const prop = await propuestaParaLead(marketingLeadId, name);
+    if (!prop.ok) {
+      await finishClaim(supabase, claim.id, token, "fallo", { error: `No se envió: ${prop.motivo}` });
+      return { campaignId, action: "failed_send", detail: prop.motivo };
+    }
+    headerDocument = { link: prop.link, filename: prop.filename };
+  }
+
   // Revalidación inmediatamente antes de llamar a Meta: pausa general,
   // estado de la campaña y detención, leídos de nuevo.
   const [pauseNow, { data: fresh }, blockNow] = await Promise.all([
@@ -564,7 +583,7 @@ async function tickLocked(
         template!.name,
         template!.language,
         built.parameters,
-        { credentialKey: line!.credential_key }
+        { credentialKey: line!.credential_key, headerDocument }
       );
     }
   } catch (err) {
