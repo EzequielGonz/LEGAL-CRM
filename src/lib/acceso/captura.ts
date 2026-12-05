@@ -16,10 +16,7 @@ export const LARGO_MINIMO_LLAVE = 32;
 export const SID_CAPTURA = "captura";
 
 /** Compara en tiempo constante. Sin llave configurada (o corta), nunca vale. */
-export function llaveCapturaValida(recibidaCruda: string | null | undefined, esperadaCruda: string | null | undefined): boolean {
-  // El proxy del entorno puede mandarla con «Bearer » adelante; un espacio o salto al final (Vercel) no cuenta.
-  const recibida = (recibidaCruda ?? "").trim().replace(/^bearer\s+/i, "").trim();
-  const esperada = (esperadaCruda ?? "").trim();
+export function llaveCapturaValida(recibida: string | null | undefined, esperada: string | null | undefined): boolean {
   if (!recibida || !esperada || esperada.length < LARGO_MINIMO_LLAVE) return false;
   if (recibida.length !== esperada.length) return false;
   let dif = 0;

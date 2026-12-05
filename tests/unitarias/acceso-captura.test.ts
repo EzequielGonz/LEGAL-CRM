@@ -34,9 +34,3 @@ test("captura: la sesión de solo mirar vence a los 15 minutos", async () => {
   assert.equal(sesionVencida({ iat: ahora - 16 * 60, lectura: true }, ahora), true);
   assert.equal(sesionVencida({ iat: ahora - 16 * 60 }, ahora), false);
 });
-
-test("captura: tolera «Bearer » adelante y espacios al final", () => {
-  assert.equal(llaveCapturaValida(`Bearer ${llave}`, llave), true);
-  assert.equal(llaveCapturaValida(`${llave} `, `${llave}\n`), true);
-  assert.equal(llaveCapturaValida("Bearer ", llave), false);
-});
