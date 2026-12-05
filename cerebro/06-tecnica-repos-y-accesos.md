@@ -98,7 +98,7 @@ Notas Next 15: `params`, `searchParams`, `cookies()` y `perfilActivo()` con `awa
 Pedido del dueño: que Claude pueda sacar fotos reales de las pantallas (video de la Oficina: cómo está hoy y cómo queda). Sirve para todas las sesiones.
 
 - **Qué es:** una llave de solo mirar. Con ella se ven las pantallas; no se puede cambiar, enviar, borrar ni descargar nada (solo GET y HEAD, sin exportaciones). Código: `src/lib/acceso/captura.ts`, el middleware y `requireSession` (dos barreras).
-- **Dónde vive el valor (nunca en el repo ni en el chat):** en Vercel, variable `PANEL_LLAVE_CAPTURA` (producción y preview, sensible, 32 caracteres o más); y en el entorno de Claude en claude.ai/code, como secreto de red para `legal-crm-nine.vercel.app` con el encabezado `x-llave-captura`. El proxy lo agrega solo a cada pedido a ese dominio.
+- **Dónde vive el valor (nunca en el repo ni en el chat):** en Vercel, variable `PANEL_LLAVE_CAPTURA` (producción y preview, sensible, 32 caracteres o más); y en el entorno de Claude en claude.ai/code, como secreto de red para `legal-crm-nine.vercel.app` con el encabezado `x-captura-key`. El proxy lo agrega solo a cada pedido a ese dominio.
 - **Cómo se usa:** abrir `https://legal-crm-nine.vercel.app/<pantalla>` con Playwright (ya instalado), sin ingresar. Si responde 401, la llave no coincide; si responde 403 a un GET, es una descarga bloqueada.
 - **Cuidado con los datos de prospectos:** en las fotos de chats, contactos o bases se tapan nombres, teléfonos y mensajes antes de guardar o mostrar (regla 12). Las fotos van al scratchpad y no se suben al repo.
 - **Cambiarla o apagarla:** el dueño cambia o borra `PANEL_LLAVE_CAPTURA` en Vercel y redeploya; sin la variable, la llave no abre nada.

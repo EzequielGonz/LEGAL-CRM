@@ -2,7 +2,7 @@
  * Llave de captura (05/12, pedido del dueño): deja que Claude entre al panel
  * solo a MIRAR, para sacar fotos reales de las pantallas (el video de la
  * Oficina: cómo está hoy y cómo queda). Llega en el encabezado
- * `x-llave-captura`, que agrega el proxy del entorno de Claude; el valor vive
+ * `x-captura-key`, que agrega el proxy del entorno de Claude; el valor vive
  * en la variable de Vercel PANEL_LLAVE_CAPTURA y en el entorno de Claude,
  * nunca en el repo ni en el chat.
  *
@@ -10,7 +10,7 @@
  * Corre en el middleware (Edge): solo funciones puras y Web Crypto.
  */
 
-export const HEADER_CAPTURA = "x-llave-captura";
+export const HEADER_CAPTURA = "x-captura-key";
 /** Largo mínimo de la llave: más corta no se acepta (evita llaves adivinables). */
 export const LARGO_MINIMO_LLAVE = 32;
 export const SID_CAPTURA = "captura";
