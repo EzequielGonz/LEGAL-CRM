@@ -51,6 +51,10 @@ export async function middleware(request: NextRequest) {
   const check = await validateSession(request.cookies.get(SESSION_COOKIE)?.value);
 
   if (check.status === "valida") {
+    // 05/12: una sesión de solo mirar nunca cambia nada, aunque llegue por cookie.
+    if (check.session.lectura && !permitidoEnCaptura(request.method, pathname)) {
+      return NextResponse.json({ error: TEXTO_SOLO_MIRAR, code: "captura_solo_mirar" }, { status: 403 });
+    }
     // 13/11 · cada rubro separado. Una pantalla de la raíz (panel de Jurídico)
     // pedida desde otro perfil se resuelve dentro de ese perfil: un enlace
     // suelto ya no cambia de perfil sin avisar. El perfil de origen sale de la
@@ -148,7 +152,9 @@ async function conLlaveDeCaptura(request: NextRequest, llave: string) {
   const headers = new Headers(request.headers);
   headers.set("cookie", [...otras, `${SESSION_COOKIE}=${token}`].join("; "));
   headers.delete(HEADER_CAPTURA);
-  return NextResponse.next({ request: { headers } });
+  const respuesta = NextResponse.next({ request: { headers } });
+  respuesta.headers.set("Cache-Control", "private, no-store");
+  return respuesta;
 }
 
 export const config = {

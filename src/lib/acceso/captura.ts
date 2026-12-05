@@ -27,12 +27,35 @@ export function llaveCapturaValida(recibida: string | null | undefined, esperada
 /** Descargas y exportaciones quedan afuera aunque sean GET: sacan datos del panel. */
 const DESCARGAS = /(export|exportar|descargar|download|csv|xlsx|backup|respaldo)/i;
 
+/**
+ * GET que igual escriben, gastan o sacan archivos (revisión de seguridad 05/12):
+ * el QR de WhatsApp por QR (cambia la línea y entrega el código de vinculación),
+ * los adjuntos de los chats (originales de prospectos), la vuelta de Search
+ * Console (guarda la conexión), el CSV de plantillas y el parte de Jarvis
+ * (llama a Gemini y gasta).
+ */
+const GET_PROHIBIDOS: RegExp[] = [
+  /^\/api\/adjuntos(\/|$)/,
+  /^\/api\/wasender\/lineas\/[^/]+\/estado\/?$/,
+  /^\/api\/seo\/search-console\/(conectar|vuelta)\/?$/,
+  /^\/api\/plantillas\/propuestas\/?$/,
+  /^\/api\/jarvis\/parte\/?$/,
+];
+
 /** ¿Esta pedida se puede hacer con la llave de captura? Solo mirar. */
 export function permitidoEnCaptura(metodo: string, ruta: string): boolean {
   const m = metodo.toUpperCase();
   if (m !== "GET" && m !== "HEAD") return false;
-  if (DESCARGAS.test(ruta)) return false;
-  return true;
+  let r: string;
+  try {
+    r = decodeURIComponent(ruta).toLowerCase().replace(/\/{2,}/g, "/");
+  } catch {
+    return false;
+  }
+  return !(DESCARGAS.test(r) || GET_PROHIBIDOS.some((re) => re.test(r)));
 }
+
+/** La sesión de captura vale 15 minutos: si una cookie se filtrara, muere sola. */
+export const VIDA_SESION_CAPTURA_SEG = 15 * 60;
 
 export const TEXTO_SOLO_MIRAR = "La llave de captura es de solo mirar: no puede cambiar, enviar, borrar ni descargar nada.";
