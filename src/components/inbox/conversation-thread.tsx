@@ -8,6 +8,7 @@ import { mergeAudios, mergePoll, type AudioUpdate, type DeliveryUpdate } from "@
 import { AudioTexto } from "@/components/inbox/audio-texto";
 import { explicarError, lineaError } from "@/lib/envios/explicacion";
 import { Pastilla } from "@/components/premium/pastilla";
+import { ReabrirConPlantilla } from "@/components/chat/reabrir-con-plantilla";
 import "@/app/chats-campanas.css";
 
 /** Día legible en hora argentina para el separador del hilo (formato fijo: igual en servidor y navegador). */
@@ -355,11 +356,21 @@ export function ConversationThread({
             </p>
           )}
           {ventana.aviso && (
-            // Una línea que se abre: el aviso completo ocupaba medio compositor en el celular.
-            <details className="cc-aviso-ventana mb-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-900 [overflow-wrap:anywhere]">
-              <summary className="cursor-pointer font-semibold">Ventana de 24 horas cerrada: un texto libre puede no llegar</summary>
-              <p className="mt-1">{ventana.aviso}</p>
-            </details>
+            // 05/12 (plan 27/11, A8): con la ventana cerrada, la acción principal es reabrir con una plantilla aprobada
+            // del rubro, desde el mismo chat. El aviso queda en una línea que se abre (en el celular ocupaba medio compositor).
+            <div className="rp-franja cc-aviso-ventana">
+              <details className="rp-franja__texto">
+                <summary>Ventana de 24 horas cerrada: un texto libre puede no llegar</summary>
+                <p className="mt-1">{ventana.aviso}</p>
+              </details>
+              <ReabrirConPlantilla
+                conversationId={conversationId}
+                onEnviado={() => {
+                  setAiOn(false);
+                  void traerNuevos();
+                }}
+              />
+            </div>
           )}
           {sendError && <p role="alert" className="mb-2 text-sm font-medium text-red-700">{sendError}</p>}
           <div className="flex min-w-0 gap-2">
@@ -368,9 +379,11 @@ export function ConversationThread({
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleSend()}
               placeholder={
-                aiOn
-                  ? "Escribir desactiva el agente IA para esta conversación..."
-                  : "Escribir un mensaje como administrador..."
+                ventana.cerrada
+                  ? "Ventana cerrada: reabrí con una plantilla para que llegue"
+                  : aiOn
+                    ? "Escribir desactiva el agente IA para esta conversación..."
+                    : "Escribir un mensaje como administrador..."
               }
               aria-label="Mensaje"
               className="cc-campo min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
@@ -397,7 +410,10 @@ export function ConversationThread({
           Cerrar ficha y volver al chat
         </button>
         {ficha && <div className="mb-5">{ficha}</div>}
-        <h3 className="mb-3 text-sm font-semibold text-slate-900">Datos recopilados por la IA</h3>
+        {/* 05/12: el rótulo decía «por la IA», pero acá también entran datos de la base al importar. Las columnas del
+            Excel completas están arriba, en la ficha («Datos del Excel»). */}
+        <h3 className="mb-1 text-sm font-semibold text-slate-900">Datos anotados del prospecto</h3>
+        <p className="mb-3 text-xs text-slate-600">Los anota el bot en la charla; algunos vinieron de la base al importar.</p>
         {Object.keys(contact.qualification_data ?? {}).length === 0 ? (
           <p className="text-sm text-slate-600">Todavía no hay datos recopilados.</p>
         ) : (
