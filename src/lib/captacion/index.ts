@@ -17,6 +17,7 @@
  */
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { crearLlamadaDeCaptado } from "@/lib/citas/llamada";
 import { createDetention, type DetentionMotive } from "@/lib/detention";
 import { ensureOpportunity, logOpportunityEvent, setOpportunityState, type Actor } from "@/lib/opportunities";
 import { AREA_TO_RUBRO_ID, RUBRO_IDS } from "@/lib/rubros";
@@ -122,6 +123,15 @@ export async function registrarCaptacion(input: {
     // Columna agregada en la migración 0637; si todavía no está aplicada, la captación igual queda registrada.
     const { error: errId } = await (supabase.from("capture_events") as any).update({ evidence_message_id: input.evidenciaMensajeId }).eq("id", row.event_id);
     if (errId) console.warn("[captacion] No se guardó el id del mensaje de evidencia:", errId.message);
+  }
+  if (row?.created) {
+    // 05/12: apenas queda captado se crea la llamada con sus recordatorios (los 4 rubros).
+    // Nunca frena la captación: si falla, queda en el registro y el equipo agenda a mano.
+    try {
+      await crearLlamadaDeCaptado({ opportunityId: opp.id });
+    } catch (err) {
+      console.error("[captacion] No se pudo crear la llamada del captado:", err);
+    }
   }
   return { captado: true, nuevo: !!row?.created, eventId: row?.event_id ?? null, evaluacion };
 }

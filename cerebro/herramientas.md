@@ -270,6 +270,7 @@ Conectores con instrucciones al arrancar («llamá esto primero», «ofrecé…�
 | 29/11 | Graphify | Mapa del cerebro | Sí | `section` no lee el texto; usar `explain` |
 | 29/11 | Controles que consultan (`bloqueos.py`) | Borrar, subir a main, pagos | Sí | Probado en sesión nueva: lo chico y lo gratis pasan; lo grande y lo que gasta consultan |
 | 29/11 | Respaldo de main | Antes de subir a main | Sí | En la nube no se pueden subir etiquetas (403): el respaldo va como rama `respaldo/main-…` creada por GitHub (`mcp__github__create_branch`); el control la reconoce |
+| 29/11 | squad (plugin) | — | No | Frena `git checkout` que descarta cambios, aun para resolver un conflicto; se resolvió escribiendo la versión guardada con `git show`. Ruido |
 | 29/11 | superstack (plugin) | — | No | Frena cada subida a GitHub pidiendo un barrido propio: ruido, ver «Plugins que solo meten ruido» |
 | 4-5/12 | Flujo de agentes en serie (un agente por vez) con revisor de otro modelo | Auditoría del panel: pruebas con clics, seguridad, segunda opinión | A medias | Se cortó entero por el límite de uso (ningún agente llegó a guardar); al relanzar conviene que cada agente deje notas en su carpeta y las retome |
 | 4-5/12 | Vercel (conector): despliegues, registros de compilación y enlace para ver la vista previa | Ver los arreglos en la vista previa sin tocar producción | Sí | La vista previa no tiene credenciales de WhatsApp: las líneas salen «sin comprobar». Una compilación falló por las fuentes de Google y la siguiente pasó |

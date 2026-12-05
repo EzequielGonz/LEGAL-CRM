@@ -114,6 +114,8 @@ export function analyzeTemplate(t: MetaTemplate): TemplateAnalysis {
     header = { format: hf, text: htext, variables: placeholders(htext) };
     if (hf === "TEXT" && header.variables.length > 0) {
       incompatibilities.push("El encabezado lleva una variable, que todavía no se completa desde campañas");
+    } else if (hf === "DOCUMENT") {
+      // 04/12: el documento lo arma el panel al enviar (propuesta en PDF de Marketing); el resto de los rubros lo frena el envío.
     } else if (MEDIA_HEADER_LABEL[hf]) {
       incompatibilities.push(`El encabezado lleva ${MEDIA_HEADER_LABEL[hf]}, que todavía no se envía desde campañas`);
     } else if (hf !== "TEXT") {

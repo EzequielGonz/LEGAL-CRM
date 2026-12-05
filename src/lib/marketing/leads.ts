@@ -34,6 +34,7 @@ export type MarketingEventType =
   | "lead_creado"
   | "consulta_directa"
   | "analizado"
+  | "propuesta_pdf"
   | "mensaje_inicial"
   | "respondio"
   | "repesca_enviada"

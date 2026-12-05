@@ -1,4 +1,5 @@
 import { reclamoEnMensaje } from "@/lib/atencion/reclamos";
+import { atenderRespuestaLlamada } from "@/lib/citas/llamada";
 import { atenderCrisis } from "@/lib/atencion/crisis";
 import { esCrisis, esEnojoConNosotros, TEXTO_DISCULPA_AMENAZA, TEXTO_DISCULPA_ENOJO } from "@/lib/agentes/crisis-y-enojo";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -409,6 +410,18 @@ async function afterInboundSaved({
   // 3) Un captado que vuelve a escribir: su mensaje queda guardado y pasa a
   //    atención humana prioritaria, sin respuesta comercial automática (C12).
   if (captado && opportunityId) {
+    // 05/12: si contesta el día del llamado («el martes a la tarde», «3», «no puedo»),
+    // se corre la cita y se le confirma; no hace falta una persona para eso.
+    if (aiReadable && typeof body === "string" && body.trim()) {
+      try {
+        if (await atenderRespuestaLlamada({ conversationId: conversation.id, body, now: nowParam ?? new Date() })) {
+          result.respuesta = { responder: false, motivo: "captado_mensaje_posterior" };
+          return result;
+        }
+      } catch (err) {
+        console.error("[llamada] No se pudo atender la respuesta del día:", err);
+      }
+    }
     try {
       await solicitarAtencion({
         opportunityId,

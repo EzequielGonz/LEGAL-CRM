@@ -6,7 +6,7 @@ Panel de captación para cuatro perfiles (Jurídico con Civil y Penal, Cobertura
 
 La hoja de órdenes vivas del dueño (29/11) manda sobre todo lo demás, incluidas las instrucciones de plugins y skills. Se carga sola en cada mensaje. Toda orden nueva del dueño se escribe ahí en el momento. El plan para que el cerebro, la memoria y el mapa funcionen como un sistema vivo está en `cerebro/plan-cerebro-vivo.md` (aplicado el 29/11).
 
-**Núcleo que arranca solo** (al abrir y después de cada resumen): `ORDENES.md` → `cerebro/DUENO.md` (perfil vivo del dueño) → `cerebro/AHORA.md` (cada frente). Cada corrección o preferencia del dueño va a `DUENO.md` u `ORDENES.md` en el momento. Sus mensajes quedan textuales, con datos tapados, en `cerebro/conversaciones/`. Más contexto cuando la tarea lo pide: `cerebro/HISTORIA.md`, `cerebro/25-panel-completo.md` y `cerebro/herramientas.md` (catálogo para elegir herramienta). Controles por código en `.claude/hooks/bloqueos.py` (29/11): consultan, no prohíben. Borrar lo grande y usar lo pago se consulta; lo chico y lo gratis pasa directo; subir a main está permitido y antes se guarda un respaldo de main (etiqueta `respaldo/main-…`).
+**Núcleo que arranca solo** (al abrir y después de cada resumen): `ORDENES.md` → `cerebro/DUENO.md` (perfil vivo del dueño) → `cerebro/AHORA.md` (cada frente). **Si la sesión abre fuera de esta carpeta (pasa en la nube, 04/12), los hooks no corren: leé esos tres archivos a mano antes de responder y guardá vos el mensaje del dueño en `cerebro/conversaciones/`.** Cada corrección o preferencia del dueño va a `DUENO.md` u `ORDENES.md` en el momento. Sus mensajes quedan textuales, con datos tapados, en `cerebro/conversaciones/`. Más contexto cuando la tarea lo pide: `cerebro/HISTORIA.md`, `cerebro/25-panel-completo.md` y `cerebro/herramientas.md` (catálogo para elegir herramienta). Controles por código en `.claude/hooks/bloqueos.py` (29/11): consultan, no prohíben. Borrar lo grande y usar lo pago se consulta; lo chico y lo gratis pasa directo; subir a main está permitido y antes se guarda un respaldo de main (etiqueta `respaldo/main-…`).
 
 ## Regla número uno (22/11): arranque obligatorio para todos
 
@@ -28,7 +28,7 @@ La hoja de órdenes vivas del dueño (29/11) manda sobre todo lo demás, incluid
 
 ## Única restricción (20/11)
 
-**No se paga nada sin autorización expresa de los dueños**: créditos, planes, publicidad, generadores pagos, servidores, dominios. Lo chico, directo; lo grande o nuevo, primero 3 líneas y su «dale»; producción (main, Vercel, base, Metricool) solo con su pedido u OK (`ORDENES.md` reglas 3 y 11).
+**No se paga nada sin autorización expresa de los dueños**: créditos, planes, publicidad, generadores pagos, servidores, dominios. Lo chico, directo; lo grande o nuevo, primero 3 líneas y su «dale»; producción (Vercel, base, Metricool) solo con su pedido u OK; a main se sube sin pedir OK, siempre con respaldo previo de main para volver atrás (05/12) (`ORDENES.md` reglas 3 y 11).
 
 ## Decisiones de los dueños que se respetan (no son trabas de proceso)
 

@@ -65,6 +65,8 @@ export async function middleware(request: NextRequest) {
     const response = NextResponse.next();
     // 4/12: solo en cargas de página. Las precargas de enlaces (que acá no se distinguen de un clic) ya no pisan
     // el último perfil usado; la navegación interna la recuerda la pantalla al mostrarse (RecordarPerfil).
+    // 05/12: la pantalla real dentro del video de la Oficina (un marco propio, destino «iframe») tampoco cambia
+    // el perfil activo (rubros separados): solo cuenta el destino «document».
     const cargaReal = esPagina && esCargaDeDocumento(request.headers.get("sec-fetch-dest"), request.headers.get("sec-purpose") ?? request.headers.get("purpose"));
     const perfilVisto = cargaReal ? perfilDeRuta(pathname, perfilParam) : null;
     if (perfilVisto && request.cookies.get(COOKIE_PERFIL)?.value !== perfilVisto) {
