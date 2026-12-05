@@ -709,3 +709,7 @@
 .cz-ed-tag span::before { content: none; }
 .cz-ed-tag b { font-size: 12px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
 .cz-ed-tag b { max-width: none; overflow: visible; font-size: 11.5px; }
+
+/* 05/12: en celular la lista de tareas de la Oficina no se ensancha por chips largos. */
+.cz-of-tareas > li, .cz-of-tareas .detalle { min-width: 0; }
+.cz-of-tareas .cz-chip { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
