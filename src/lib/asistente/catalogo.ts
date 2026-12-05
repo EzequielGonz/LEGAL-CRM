@@ -1314,6 +1314,7 @@ export const FUERA_DEL_CATALOGO: Record<string, string> = {
   "plantillas/archivo": "Pide subir un archivo de plantillas: se hace desde Plantillas de Meta.",
   "plantillas/asignaciones": "Asignar una plantilla a una línea pide elegirla viendo su texto y sus variables: se hace desde Plantillas de Meta.",
   "plantillas/asignaciones/[id]": "Igual que la anterior.",
+  "plantillas/por-uso": "Elegir a mano la plantilla que sale en cada uso pide ver su texto: se hace desde Plantillas por uso (05/12).",
   "redes/facebook": "Escribe directo en la página de Facebook y pisa lo que no se manda: se hace desde Redes, viendo los datos actuales.",
   "redes/whatsapp": "Escribe directo en el perfil de WhatsApp y pisa lo que no se manda: se hace desde Redes, viendo los datos actuales.",
   "revision/ahora-no": "Fue una corrección puntual de octubre; reactivaría el bot para muchas personas a la vez.",
