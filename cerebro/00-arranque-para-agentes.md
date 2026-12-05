@@ -109,3 +109,5 @@ Hay unos 280 agentes instalados por plugins. Hay que elegir el especialista, no 
 - **SEO:** `searchfit-seo:*` y `ai-advisors:ai-visibility-auditor`.
 
 Cada tarea grande termina con al menos 2 revisores independientes de especialidades distintas.
+
+**Ver el panel (05/12):** para mirar o fotografiar pantallas reales del panel está la llave de captura, de solo mirar; cómo se usa en `06-tecnica-repos-y-accesos.md` › «Llave de captura». Nunca pedir el código de ingreso.
