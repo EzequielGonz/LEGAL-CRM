@@ -133,7 +133,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
   return (
     // Teléfono y tablet chica: lista o conversación, una a la vez (la
     // conversación tiene su «Volver»); desde 768 px, las dos lado a lado.
-    <div className={`cc ${params?.id ? "hidden md:flex" : "flex"} h-full w-full shrink-0 flex-col border-r border-slate-200 bg-white md:w-72 xl:w-80`}>
+    <div className={`cc ${params?.id ? "hidden md:flex" : "flex"} h-full w-full shrink-0 flex-col border-r border-slate-200 bg-white md:w-72 lg:w-64 xl:w-80`}>
       <div className="space-y-2 border-b border-slate-200 p-3">
         <form
           onSubmit={(e) => {

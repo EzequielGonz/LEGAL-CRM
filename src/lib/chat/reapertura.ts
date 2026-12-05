@@ -1,0 +1,224 @@
+/**
+ * Reabrir un chat con una plantilla aprobada (plan del 27/11, A8 · orden del dueño: «dentro del chat de un
+ * prospecto que la ventana de Meta de 24 hs haya cerrado, pueda enviarle un mensaje con una plantilla directo de
+ * la ventana del chat». Sin tope diario).
+ *
+ * Reglas puras (sin red ni base), probadas en tests/unitarias/reapertura-plantilla.test.ts:
+ *  - qué se puede mandar en el chat según la ventana de 24 h, el canal y el proveedor;
+ *  - qué plantillas son del rubro de la conversación (nunca de otro);
+ *  - con qué dato se completa cada variable y cómo queda el texto final (vista previa = lo que sale).
+ */
+import { channelWindow } from "@/lib/contacto/reglas";
+import { rubroDeNombre } from "@/lib/plantillas/archivo";
+import { previewBody, variableToken, type BodyParameter, type SourceValues, type TemplateAnalysis } from "@/lib/plantillas/catalogo";
+
+const HORA_MS = 3_600_000;
+
+export type ModoComposicion = "texto_libre" | "plantilla" | "no_disponible";
+
+export interface DecisionComposicion {
+  modo: ModoComposicion;
+  /** Hasta cuándo se puede escribir texto libre (solo con la ventana abierta). */
+  cierraEn: Date | null;
+  /** Frase corta para la pantalla. */
+  motivo: string;
+}
+
+/**
+ * Qué deja mandar el chat ahora mismo.
+ *  - Línea por QR (Wasender): no hay ventana de Meta, se escribe libre.
+ *  - WhatsApp oficial: con la ventana abierta, texto libre; cerrada, solo una plantilla aprobada.
+ *  - Instagram o Facebook fuera de la ventana: Meta no deja escribir y no hay plantillas para esos canales.
+ *  - Formulario de la web o base sin WhatsApp: no hay por dónde mandar.
+ */
+export function decidirComposicion(o: {
+  ultimoEntrante: Date | null;
+  ahora: Date;
+  canal: string | null | undefined;
+  proveedor?: "meta" | "wasender" | null;
+}): DecisionComposicion {
+  const canal = o.canal ?? null;
+  if (canal !== "whatsapp" && canal !== "instagram" && canal !== "facebook") {
+    return { modo: "no_disponible", cierraEn: null, motivo: "Este chat llegó por un canal sin mensajería (formulario o base): no hay por dónde escribirle." };
+  }
+  if (canal === "whatsapp" && o.proveedor === "wasender") {
+    return { modo: "texto_libre", cierraEn: null, motivo: "Línea por QR: se puede escribir libre." };
+  }
+  const ventana = channelWindow(o.ultimoEntrante, o.ahora);
+  if (ventana.open) {
+    return { modo: "texto_libre", cierraEn: ventana.closesAt, motivo: "La ventana de 24 h está abierta: se puede escribir libre." };
+  }
+  if (canal !== "whatsapp") {
+    return { modo: "no_disponible", cierraEn: null, motivo: "Pasaron más de 24 h y por Instagram o Facebook Meta no deja escribir hasta que la persona vuelva a hacerlo." };
+  }
+  return {
+    modo: "plantilla",
+    cierraEn: null,
+    motivo: o.ultimoEntrante
+      ? "Pasaron más de 24 h desde su último mensaje: WhatsApp solo deja mandar una plantilla aprobada."
+      : "Esta persona todavía no escribió: el primer mensaje tiene que ser una plantilla aprobada.",
+  };
+}
+
+/** Horas que le quedan a la ventana (para avisar «quedan 3 h»). null si está cerrada o no aplica. */
+export function horasRestantes(d: DecisionComposicion, ahora: Date): number | null {
+  if (d.modo !== "texto_libre" || !d.cierraEn) return null;
+  return Math.max(0, Math.floor((d.cierraEn.getTime() - ahora.getTime()) / HORA_MS));
+}
+
+// ---------------------------------------------------------------------
+// Plantillas del rubro
+
+/** Perfil (slug) de un área de conversación. Civil y Penal son de Jurídico. */
+export function perfilDeArea(area: string | null | undefined): string | null {
+  if (area === "civil" || area === "penal") return "juridico";
+  if (area === "coberturas_medicas" || area === "agencia_0km" || area === "marketing") return area;
+  return null;
+}
+
+/**
+ * ¿La plantilla es del rubro? Vale si está asignada a la línea de la conversación (eso ya la ata al perfil) o si
+ * su nombre lleva el prefijo o sufijo del perfil (jur_, cob_, autos_, mkt_). Una plantilla con la marca de otro
+ * perfil nunca vale, aunque esté en la misma cuenta de Meta o asignada por error.
+ */
+export function esPlantillaDelRubro(nombre: string, perfil: string | null, asignadaALaLinea: boolean): boolean {
+  if (!perfil) return false;
+  const delNombre = rubroDeNombre(String(nombre ?? "").toLowerCase());
+  if (delNombre && delNombre !== perfil) return false;
+  if (asignadaALaLinea) return true;
+  return delNombre === perfil;
+}
+
+// ---------------------------------------------------------------------
+// Variables
+
+export const ETIQUETA_FUENTE: Record<string, string> = {
+  "contacto.nombre": "Nombre del contacto",
+  "perfil.presentacion": "Nombre con el que se presenta el asesor",
+  "perfil.marca": "Nombre de la marca",
+};
+
+/**
+ * Con qué dato se propone cada variable. Si la plantilla está asignada, manda su asignación. Si no, la convención
+ * con que se crean las plantillas del panel: {{1}} = nombre del contacto, {{2}} = presentación del asesor. Lo demás
+ * lo completa la persona a mano («»).
+ */
+export function fuentesPropuestas(cantidad: number, asignadas: string[] | null | undefined): string[] {
+  const lista = Array.isArray(asignadas) && asignadas.length === cantidad ? asignadas : null;
+  return Array.from({ length: cantidad }, (_, i) => {
+    if (lista) return typeof lista[i] === "string" && ETIQUETA_FUENTE[lista[i]] ? lista[i] : "";
+    if (i === 0) return "contacto.nombre";
+    if (i === 1) return "perfil.presentacion";
+    return "";
+  });
+}
+
+export interface VariableArmada {
+  /** «{{1}}» o «{{nombre}}». */
+  token: string;
+  /** Qué dato va («Nombre del contacto» o «Completalo vos»). */
+  etiqueta: string;
+  /** Valor que sale (propuesto o escrito a mano), ya recortado. */
+  valor: string;
+  /** true si lo escribió la persona en vez del dato propuesto. */
+  aMano: boolean;
+}
+
+export interface VariablesArmadas {
+  variables: VariableArmada[];
+  /** Tokens que quedaron vacíos: así no sale nada. */
+  faltan: string[];
+  /** Parámetros para Meta (null si falta alguno). */
+  parametros: BodyParameter[] | null;
+  /** Texto exacto que va a recibir la persona. */
+  vistaPrevia: string;
+}
+
+/** Largo máximo de una variable (Meta acepta más, pero un dato largo arruina el mensaje). */
+export const MAX_VARIABLE = 120;
+
+/**
+ * Arma las variables de la plantilla: el dato propuesto por su fuente o lo que escribió la persona. Nunca sale
+ * una variable vacía ni un salto de línea dentro de una variable (Meta lo rechaza).
+ */
+export function armarVariables(
+  analisis: Pick<TemplateAnalysis, "bodyText" | "bodyVariables" | "format">,
+  fuentes: string[],
+  datos: SourceValues,
+  aMano: (string | null | undefined)[] = []
+): VariablesArmadas {
+  const variables: VariableArmada[] = analisis.bodyVariables.map((v, i) => {
+    const fuente = fuentes[i] ?? "";
+    const propuesto = fuente ? String((datos as any)[fuente] ?? "") : "";
+    const escrito = typeof aMano[i] === "string" ? (aMano[i] as string) : null;
+    const crudo = escrito !== null && escrito.trim() !== "" ? escrito : propuesto;
+    const valor = limpiarVariable(crudo);
+    return {
+      token: variableToken(v),
+      etiqueta: fuente ? ETIQUETA_FUENTE[fuente] ?? fuente : "Completalo vos",
+      valor,
+      aMano: escrito !== null && escrito.trim() !== "" && limpiarVariable(escrito) !== limpiarVariable(propuesto),
+    };
+  });
+  const faltan = variables.filter((x) => !x.valor).map((x) => x.token);
+  const parametros = faltan.length
+    ? null
+    : variables.map((x, i) =>
+        analisis.format === "NAMED" ? { type: "text" as const, parameter_name: analisis.bodyVariables[i], text: x.valor } : { type: "text" as const, text: x.valor }
+      );
+  const vistaPrevia = previewBody(analisis, (_v, i) => (i >= 0 && variables[i]?.valor ? variables[i].valor : variables[i]?.token ?? ""));
+  return { variables, faltan, parametros, vistaPrevia };
+}
+
+/** Saca saltos de línea, tabulaciones y espacios de más (Meta rechaza variables con saltos o 4 espacios seguidos). */
+export function limpiarVariable(v: string | null | undefined): string {
+  return String(v ?? "")
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim()
+    .slice(0, MAX_VARIABLE);
+}
+
+// ---------------------------------------------------------------------
+// Pedido de envío
+
+export interface PedidoReapertura {
+  templateId: string;
+  valores: string[];
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Valida lo que manda la pantalla. Sin «confirmar: true» no sale nada. */
+export function leerPedidoReapertura(body: unknown): { ok: true; pedido: PedidoReapertura } | { ok: false; error: string } {
+  const b = (body ?? {}) as Record<string, unknown>;
+  if (b.confirmar !== true) return { ok: false, error: "Falta confirmar el envío." };
+  const templateId = typeof b.template_id === "string" ? b.template_id.trim() : "";
+  if (!UUID.test(templateId)) return { ok: false, error: "Elegí una plantilla." };
+  const valores = Array.isArray(b.valores) ? b.valores.slice(0, 20).map((v) => (typeof v === "string" ? v : "")) : [];
+  return { ok: true, pedido: { templateId, valores } };
+}
+
+/** Texto que queda guardado en el chat: marca de plantilla + lo que recibió la persona. */
+export function cuerpoGuardado(nombrePlantilla: string, vistaPrevia: string): string {
+  const texto = vistaPrevia.trim();
+  return texto ? `[Plantilla «${nombrePlantilla}»] ${texto}` : `[Plantilla «${nombrePlantilla}»]`;
+}
+
+/** Nombre que se propone para {{1}}: el del contacto, sin gritar (las bases suelen venir en MAYÚSCULAS). Se puede editar. */
+export function nombrePropuesto(nombreCompleto: string | null | undefined): string {
+  const t = String(nombreCompleto ?? "").replace(/\s+/g, " ").trim();
+  if (!t) return "";
+  const tieneMinusculas = /[a-záéíóúñü]/.test(t);
+  if (tieneMinusculas) return t;
+  return t.toLowerCase().replace(/(^|[\s'-])([a-záéíóúñü])/g, (_m, a: string, b: string) => a + b.toUpperCase());
+}
+
+/** Anti doble clic: si ya salió una reapertura en este chat hace menos de esto, no se manda otra. */
+export const ESPERA_ENTRE_REAPERTURAS_MS = 60_000;
+
+export function reaperturaReciente(ultimaReapertura: Date | null | undefined, ahora: Date): boolean {
+  if (!ultimaReapertura) return false;
+  const pasaron = ahora.getTime() - ultimaReapertura.getTime();
+  return pasaron >= 0 && pasaron < ESPERA_ENTRE_REAPERTURAS_MS;
+}
