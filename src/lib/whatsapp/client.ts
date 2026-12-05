@@ -140,9 +140,13 @@ export async function sendWhatsAppTemplate(
   templateName: string,
   languageCode = "es_AR",
   parameters: TemplateBodyParameter[] = [],
-  opts: { credentialKey?: string | null } = {}
+  opts: { credentialKey?: string | null; headerDocument?: { link: string; filename: string } | null } = {}
 ) {
   const { phoneNumberId, accessToken } = whatsappCredentials(area, opts.credentialKey);
+  // 04/12: plantillas con encabezado DOCUMENT (propuesta en PDF de Marketing).
+  const header = opts.headerDocument
+    ? [{ type: "header", parameters: [{ type: "document", document: { link: opts.headerDocument.link, filename: opts.headerDocument.filename } }] }]
+    : [];
   const result = await postMessage(
     phoneNumberId,
     accessToken,
@@ -153,9 +157,10 @@ export async function sendWhatsAppTemplate(
       template: {
         name: templateName,
         language: { code: languageCode },
-        components: parameters.length
+        components: parameters.length || header.length
           ? [
-              {
+              ...header,
+              ...(parameters.length ? [{
                 type: "body",
                 parameters: parameters.map((p) =>
                   typeof p === "string"
@@ -164,7 +169,7 @@ export async function sendWhatsAppTemplate(
                     ? { type: "text", parameter_name: p.parameter_name, text: p.text }
                     : { type: "text", text: p.text }
                 ),
-              },
+              }] : []),
             ]
           : undefined,
       },
