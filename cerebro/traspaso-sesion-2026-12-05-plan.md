@@ -1,17 +1,48 @@
-# Traspaso · plan del panel 05/12 (leer primero al retomar)
+# Traspaso · plan del panel y acelerador del negocio, 05/12 (LEER PRIMERO AL RETOMAR)
 
-**Base:** rama `claude/trusting-lamport-z3ikbc` @ 0be8c17a = main (sin llave, #106) + auditoría (`claude/great-meitner-w1idrk`) + 3 arreglos de la revisión cruzada. Subida a GitHub, sin publicar.
+Sesión que lo dejó: session_01FuLgni3XwqMYQwPfHGCnVY (06/12 ~00:40 UTC). Subagentes cortados por el límite de 5 h de Claude.
 
-**Corriendo:** flujo `plan-panel-0512` (corrida `wf_d7a183dc-de2`). Paquetes con roles de la Oficina, cada uno en `/home/user/p5/<id>` (rama local `p5/<id>`, sin push): chats, plantillas, captados, bots, cifras, jarvis, cerebro → revisión de Ingeniería → integración en `p5/integracion` → capa final (menus con Ctrl+K y modo tutorial, diseno con entrada 3D) → Dirección (abogado del diablo, seguridad, accesibilidad). Si se corta: mismo guion con `resumeFromRunId`. Informes en `docs/plan-0512/`.
+## Pedidos del dueño en esta sesión (vigentes; textuales en `cerebro/conversaciones/2026-12-05.md`)
 
-**Oficina del panel:** 6 tareas cargadas el 05/12 con arena de 20 (tutorial, Hoy, captado con prueba, menús y Ctrl+K, entrada 3D, Cerebro/Mapa/bots que aprenden). Gemini entra por botón: el dueño aprieta «Arrancar» en la Oficina. Costo estimado ≈ USD 0,16 por tarea.
+1. Aplicar TODO el plan del 27/11 (`cerebro/22-plan-panel-2711.md`): reabrir con plantilla desde chat y ficha; ficha con todas las columnas del Excel y el bot que las lee; plantillas a mano; Penal unido a Civil; captados ordenados y bot que capta solo con prueba de pedido de llamada; menús solo Jarvis y Bandeja; Biblioteca y Comparar dentro de Bot IA; Ctrl+K; Hoy compacto sin cifras repetidas y botones que sirvan; recordatorios por contacto; retoque de diseño (perfiles, logos, tipografía, sin pastel); entrada 3D en vez de la lámpara; velocidad.
+2. Al máximo, simple, accesible, y **modo tutorial** que se prende y apaga.
+3. Cerebro, Mapa, Graphify y entrenamiento de bots que sirvan y aprendan solos; Jarvis responde CUALQUIER pregunta y propone cambios de código que se aplican solo con su permiso (ORDENES 16).
+4. Acelerador del negocio: Claude como dueño, CEO, vendedor, marketer, CM, Meta Ads y analista; velocidad, rutas simples, fríos, orgánico, landings, SEO (ORDENES 17).
+5. Subagentes con los roles de la Oficina (escritorios de `src/lib/oficina/reglas.ts`), agentes personalizados, MCP y skills; «mil subagentes», «a fondo».
+6. Oficina del panel con arena de **50 versiones de Gemini**; después de cada arena, **consejo de 20 subagentes** (un rol cada uno) que lee TODAS las versiones, suma los puntajes de Gemini y decide una o arma la final. «Usalas para todo lo que tenés que hacer».
+7. «SACA LA LLAVE»: hecho (main 654c65ff). El código del panel NO se escribe en archivos.
 
-**Campañas:** 0 en curso al 05/12 20:45 (11 pausadas, 13 finalizadas, 1 borrador): se pueden aplicar migraciones de A4. Volver a mirar antes de aplicar.
+## Qué quedó hecho
 
-**Después:** leer resultados, sumar lo útil de la arena, aplicar migraciones (0660–0697) con campañas sin enviar, respaldo de main, publicar, verificar en la base, informe al dueño con menús antes/después.
+| Qué | Estado | Dónde |
+|---|---|---|
+| Auditoría integrada con main + 3 arreglos de la revisión cruzada (silencio pedido no pausa el chat, Salud ve Wasender, pedidos por rubro) | Hecho y probado, sin publicar | rama `claude/trusting-lamport-z3ikbc` |
+| Arena de 50 respuestas juntas + corrida automática `/api/oficina/gemini-tanda` (CRON_SECRET) | **Publicado en main `c964fe38`** (respaldo: rama `respaldo/main-20261206-oficina-auto` = 1bfe04f2). Despliegue estaba BUILDING al cerrar: verificar READY | `src/lib/oficina/ejecucion.ts`, `src/app/api/oficina/gemini-tanda/route.ts` |
+| Paquete Chats y ficha (reabrir con plantilla, Excel en la ficha y al bot, chat a 1024 px) | Hecho y probado por su agente, **falta revisión cruzada**; integrado en la rama de trabajo | `docs/plan-0512/chats.md` |
+| Paquete Plantillas (asignación por uso, Penal→Civil, plantilla de Autos marcada en revisión) | Igual que Chats. Migraciones 0665–0667 **NO aplicadas** | `docs/plan-0512/plantillas.md` |
+| Rama de trabajo con todo junto + main al día | Tipos, 1114/1114 pruebas y lint en verde (build sin correr) | `1761696d` y siguientes |
+| Diagnóstico con datos y plan de 30 días | Hecho | `docs/negocio-0512/` |
+| Evaluación de los 4 bots + texto propuesto (sin activar) | Hecho y repasado | `docs/bots-0512/` |
+| Rutas y velocidad (plan en 10 pasos) | Solo especificado | `docs/plan-0512/rutas-y-velocidad.md` |
+| Consejo de 20 sobre la arena de accesibilidad (c6330103) | Guardado como repaso «corregida» | `docs/oficina/consejo-0512/` |
+| 22 tareas de la Oficina con arena 50 («05/12 · … (arena 50)») | Cargadas, pendientes | tabla `bandeja_claude` |
+| Landings: VITA (origen para el CRM y medición) + SEO a medio hacer en Marketing, Coberturas y Autos | Subidas a `claude/trusting-lamport-z3ikbc` de cada repo; **las 3 últimas sin revisar ni compilar** | repos de landing |
 
-**Más frentes (05/12 21:00):** flujo `negocio-acelerador-0512` (`wf_b772dc1e-618`: diagnóstico con datos, plan de 30 días, fríos, landings/SEO con commits locales en los 4 repos, orgánico con una muestra por formato, Meta Ads; entrega en `docs/negocio-0512/`) y flujo `bots-y-rutas-0512` (`wf_01fb73ff-147`: un evaluador por bot y relevamiento de rutas y velocidad; `docs/bots-0512/`, `docs/plan-0512/rutas-y-velocidad.md`). Oficina del panel: 22 tareas con arena de 20 en total (≈ USD 3,5 de Gemini), esperan «Arrancar».
+## Qué falta, en orden
 
-**Consejo de 20 (05/12, pedido del dueño):** cada arena pasa por 20 subagentes con un rol de la Oficina cada uno, que votan entre todas las versiones; Dirección arma la final, el escéptico la controla y se guarda como repaso de Claude (`repaso='corregida'`) con acta en `docs/oficina/consejo-0512/<id>.md`. Guion: `docs/oficina/flujo-consejo-arena.js` (args `{"ids":[...]}`). Corriendo ya sobre 6 arenas viejas (accesibilidad 20, Hoy, recordatorios, financiación Autos, cierre diario, nota de obra social). Las 22 nuevas entran cuando el dueño apriete «Arrancar».
+1. **Tarea programada de la Oficina (pide OK del dueño: la base no dejó crearla sin permiso).** En Supabase, sin escribir la clave: `select cron.schedule('oficina-gemini-tanda','*/3 * * * *', replace(replace((select command from cron.job where jobname='campaigns-tick'),'/api/campaigns/tick','/api/oficina/gemini-tanda'),'timeout_milliseconds := 55000','timeout_milliseconds := 295000'));` y después `update bandeja_claude set ejecutor='gemini' where origen='oficina' and estado='pendiente' and titulo like '05/12 · %(arena 50)';`. Antes: despliegue `c964fe38` READY. Después: mirar que las tareas pasen a «lista» y el gasto de Gemini.
+2. Al terminar cada arena: consejo de 20 con `docs/oficina/flujo-consejo-arena.js` (args `{"ids":[...]}`, 2–3 ids por flujo). Rehacer también 556a40eb (Hoy), f2255849 (recordatorios), 09d2e53b (financiación Autos), 82f3340f (cierre diario), fede716e (nota obra social): se cortaron.
+3. Relanzar con los guiones de `docs/plan-0512/flujos/` (desde otra sesión no sirve `resumeFromRunId`):
+   - `plan-panel.js` con `{"base":"<HEAD de claude/trusting-lamport-z3ikbc>"}` y en PAQ solo lo que falta: **bots, cifras (Hoy, recordatorios, velocidad), captados, jarvis, cerebro**; revisión cruzada también de chats y plantillas; integración; capa final **menus (Ctrl+K y tutorial)** y **diseno (entrada 3D)**; Dirección.
+   - `negocio-acelerador.js` salteando diagnóstico y plan (ya están): **vendedor-frios, seo-landings (terminar lo a medio hacer y compilar), cm-organico, meta-ads**, revisión de Dirección.
+   - Sumar `rutas-y-velocidad.md` como paquete después de integrar.
+4. Migraciones solo con 0 campañas en curso (al 05/12 20:45: 0 en curso, 11 pausadas, 13 finalizadas, 1 borrador). Respaldo de main (rama `respaldo/main-…`) antes de publicar; después mirar campañas y Vercel.
+5. Informe al dueño con los menús antes y después (DUENO, corrección 9) y la verdad por punto (ORDENES 14); actualizar `cerebro/AHORA.md`.
 
-**05/12 23:55:** el dueño pidió 50 versiones de Gemini por arena: las 22 tareas pasaron a `arena_candidatos=50` (títulos «(arena 50)»). Costo estimado ≈ USD 9 en total, dentro del tope de 30 (diciembre llevaba ≈ USD 0,85). Gemini volvió a tener saldo (turnos sin error desde las 20 h). El consejo ahora lee hasta 50 versiones y suma los puntajes de Gemini como votos.
+## Cuidados
+
+- Superstack frena el primer `git push`: repetir el comando idéntico. Las etiquetas no suben por el proxy: respaldos como rama.
+- El gancho de conversaciones mete informes de subagentes (`<agent-message>`) en `cerebro/conversaciones/`: limpiarlos antes de cada commit.
+- La sesión vio la clave del latido al leer `cron.job` (no quedó en ningún archivo). Recomendado: rotar CRON_SECRET en Vercel y en el cron de Supabase.
+- Gemini: tope USD 30/mes compartido; diciembre ≈ USD 0,85 + arenas (≈ USD 9 previsto). Saldo repuesto (turnos sin error desde el 05/12 20 h).
+- Sin mensajes a personas, campañas ni publicidad; contenido en serie solo con su «este sí»; nada pago.
