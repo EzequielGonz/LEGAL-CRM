@@ -30,3 +30,7 @@ test("respuesta vacía: el turno del bot usa la regla antes de registrar el resu
   assert.ok(regla > 0 && regla < agente.indexOf("// Falla del modelo: se registra y se deja para atención humana."), "la regla corre dentro del tramo que atrapa fallas del modelo");
   assert.match(agente, /if \(sinTexto === "reintentar"\) throw new Error\(ERROR_RESPUESTA_VACIA\)/);
 });
+
+test("respuesta vacía: si una herramienta pidió no responder, no pasa a una persona (5/12)", () => {
+  assert.equal(destinoSinTexto({ texto: "", retenido: false, derivado: false, detencionPendiente: false, silencioPedido: true, herramientasUsadas: 1 }), "nada");
+});

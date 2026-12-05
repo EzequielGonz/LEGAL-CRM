@@ -317,7 +317,7 @@ function PedidosDeMejora({ nombre, vuelta, pedir, alCambiar }: { nombre: string;
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let vivo = true;
-    pedirJson<{ pedidos: { id: string; pedido?: string | null; estado?: string | null; created_at?: string | null }[] }>("/api/agentes/pedidos")
+    pedirJson<{ pedidos: { id: string; pedido?: string | null; estado?: string | null; created_at?: string | null }[] }>(`/api/agentes/pedidos?rubro=${encodeURIComponent(nombre)}`)
       .then((j) => { if (vivo) { setPedidos(pedidosDeMejoraDelRubro(j.pedidos ?? [], nombre)); setError(null); } })
       .catch((e) => { if (vivo) setError(e instanceof Error ? e.message : "No se pudieron leer los pedidos de mejora."); });
     return () => { vivo = false; };

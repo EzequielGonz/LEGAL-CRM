@@ -144,6 +144,12 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
     const { data, error } = await s.from("profile_lines").select("rubro_id, active");
     if (error) throw new Error(error.message);
     const conActiva = new Set(((data ?? []) as { rubro_id: string; active: boolean }[]).filter((l) => l.active).map((l) => SLUG_POR_RUBRO[l.rubro_id] ?? l.rubro_id));
+    // 5/12 · revisión cruzada: una línea de Wasender habilitada y conectada también atiende al perfil.
+    const { data: wa, error: errWa } = await (s.from("wasender_lineas" as any) as any).select("rubro_id, habilitada, estado").is("archivada_at", null);
+    if (errWa) throw new Error(errWa.message);
+    for (const l of (wa ?? []) as { rubro_id: string; habilitada: boolean; estado: string | null }[]) {
+      if (l.habilitada && l.estado === "connected") conActiva.add(SLUG_POR_RUBRO[l.rubro_id] ?? l.rubro_id);
+    }
     return PERFILES.map((p) => p.slug as string).filter((slug) => !conActiva.has(slug));
   }, null as string[] | null);
 

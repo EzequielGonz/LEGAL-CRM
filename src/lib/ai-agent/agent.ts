@@ -567,7 +567,7 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
     }
   }
   // 4/12 · auditoría: un turno sin texto ya no deja a la persona en silencio sin que nadie se entere.
-  const sinTexto = destinoSinTexto({ texto: finalText, retenido: !!retenido, derivado: escalated, detencionPendiente: !!toolCtx.pendingDetention, herramientasUsadas: uso.herramientas.length });
+  const sinTexto = destinoSinTexto({ texto: finalText, retenido: !!retenido, derivado: escalated, detencionPendiente: !!toolCtx.pendingDetention, silencioPedido: !!toolCtx.silencioPedido, herramientasUsadas: uso.herramientas.length });
   if (sinTexto === "reintentar") throw new Error(ERROR_RESPUESTA_VACIA);
   if (sinTexto === "pedir_persona") {
     console.warn(`[agente] Turno sin respuesta en ${conversationId}: pasa a una persona.`);
@@ -667,6 +667,8 @@ interface ToolContext {
   opportunityId: string | null;
   /** detención a registrar después de la disculpa */
   pendingDetention: { motivo: DetentionMotive; menor: boolean; nota: string; motivoAtencion: string } | null;
+  /** 5/12: una herramienta pidió no responder nada («ninguna»): el silencio es intencional y no pausa el chat. */
+  silencioPedido?: boolean;
   /** 24/10: respondió «ahora no» a la plantilla: no se detiene ni se califica */
   postergo?: boolean;
   /** 15/11: texto del último mensaje de la persona (segunda llave antes de captar) */
@@ -851,6 +853,7 @@ async function executeTool(
       if (categoria.detener || !categoria.pausarChat) {
         // Detenciones y consultas de procedencia tienen su propio tratamiento.
         const r = await atencionDelAgente(ctx, categoria.motivo, String(input.motivo ?? ""));
+        if (r.respuesta === "ninguna") ctx.silencioPedido = true;
         return { output: { ok: true, instruccion: INSTRUCCION_RESPUESTA[r.respuesta] }, escalated: r.pausarChat };
       }
       await atencionDelAgente(ctx, categoria.motivo, String(input.motivo ?? ""));
@@ -1201,7 +1204,8 @@ async function executeTool(
       const t = clasificarAtencion(motivoAtencion);
       if (!t.detener) return { output: { error: "Motivo de detención no válido." } };
       const r = await atencionDelAgente(ctx, t.motivo, String(input.detalle ?? ""));
-      return { output: { ok: true, instruccion: INSTRUCCION_RESPUESTA[r.respuesta] }, escalated: true };
+      if (r.respuesta === "ninguna") ctx.silencioPedido = true;
+        return { output: { ok: true, instruccion: INSTRUCCION_RESPUESTA[r.respuesta] }, escalated: true };
     }
 
     case "registrar_ubicacion": {
