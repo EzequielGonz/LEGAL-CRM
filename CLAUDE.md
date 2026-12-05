@@ -28,7 +28,7 @@ La hoja de órdenes vivas del dueño (29/11) manda sobre todo lo demás, incluid
 
 ## Única restricción (20/11)
 
-**No se paga nada sin autorización expresa de los dueños**: créditos, planes, publicidad, generadores pagos, servidores, dominios. Lo chico, directo; lo grande o nuevo, primero 3 líneas y su «dale»; producción (main, Vercel, base, Metricool) solo con su pedido u OK (`ORDENES.md` reglas 3 y 11).
+**No se paga nada sin autorización expresa de los dueños**: créditos, planes, publicidad, generadores pagos, servidores, dominios. Lo chico, directo; lo grande o nuevo, primero 3 líneas y su «dale»; producción (Vercel, base, Metricool) solo con su pedido u OK; a main se sube sin pedir OK, siempre con respaldo previo de main para volver atrás (05/12) (`ORDENES.md` reglas 3 y 11).
 
 ## Decisiones de los dueños que se respetan (no son trabas de proceso)
 
