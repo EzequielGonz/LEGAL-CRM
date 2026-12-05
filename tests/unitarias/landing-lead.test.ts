@@ -20,8 +20,9 @@ test("landing: formato de las landings con perfil", () => {
     assert.equal(r.nombre, "Ana Pérez");
     assert.equal(r.pagina, "/accidentes-laborales");
   }
+  // 05/12: Jurídico tiene una sola línea; lo penal entra por Civil y el tema queda en la consulta.
   const p = normalizarLead({ nombre: "Ana", telefono: "1", tipo: "Consulta penal", descripcion: "x" }, "juridico");
-  assert.ok(!("error" in p) && p.area === "penal");
+  assert.ok(!("error" in p) && p.area === "civil" && /Tipo: Consulta penal/.test(p.consulta));
   const m = normalizarLead({ nombre: "Ana", telefono: "1", descripcion: "Quiero una web" }, "marketing");
   assert.ok(!("error" in m) && m.area === "marketing");
   assert.deepEqual(normalizarLead({ nombre: "Ana", telefono: "1", descripcion: "x" }, "otro"), { error: "Perfil inválido" });
@@ -30,7 +31,9 @@ test("landing: formato de las landings con perfil", () => {
 
 test("landing: formato histórico del CRM", () => {
   const r = normalizarLead({ full_name: "Ana", phone: "1", area: "penal", consulta: "x" }, null);
-  assert.ok(!("error" in r) && r.area === "penal");
+  assert.ok(!("error" in r) && r.area === "civil" && r.consulta === "Tipo: Consulta penal\nx");
+  const c = normalizarLead({ full_name: "Ana", phone: "1", area: "civil", consulta: "x" }, null);
+  assert.ok(!("error" in c) && c.area === "civil" && c.consulta === "x");
   assert.deepEqual(normalizarLead({ full_name: "Ana", phone: "1", area: "marketing", consulta: "x" }, null), { error: "Área inválida" });
 });
 

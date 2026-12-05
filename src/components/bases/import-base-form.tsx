@@ -2,10 +2,8 @@
 
 import { ImportFlow, type AreaOption } from "./import-flow";
 
-const JURIDICO_AREAS: AreaOption[] = [
-  { value: "civil", label: "Civil" },
-  { value: "penal", label: "Penal" },
-];
+// 05/12: Jurídico importa solo a Civil (Penal quedó archivada; una sola línea).
+const JURIDICO_AREAS: AreaOption[] = [{ value: "civil", label: "Jurídico" }];
 
 /**
  * Importar una base desde la sección Bases. Usa el flujo único de

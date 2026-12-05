@@ -1,0 +1,48 @@
+/**
+ * Jurídico con una sola línea y un solo bot (orden del dueño, 27/11; plan A4, 05/12). Pura.
+ *
+ * Penal deja de ser una línea, un canal y un bot aparte: todo lo de Jurídico entra y sale por Civil.
+ * - Lo viejo marcado «penal» (contactos, chats, bases) se sigue viendo dentro de Jurídico: el valor
+ *   queda en la base y en el tipo `Area`, pero ya no se ofrece para elegir ni se crea nada nuevo con él.
+ * - «Penal» sigue existiendo como TEMA de consulta (tipo de consulta, conocimiento, laboratorio):
+ *   eso no es una línea y no se toca acá.
+ * - Nada se borra: la línea, el agente, los canales y los horarios de Penal se archivan con motivo
+ *   (migración 0666).
+ */
+import type { Area } from "@/lib/supabase/database.types";
+
+/** El área que usa hoy Jurídico para todo lo nuevo. */
+export const AREA_JURIDICO: Area = "civil";
+
+/** Áreas que quedaron archivadas: se leen (datos viejos) pero no se ofrecen ni se crean. */
+export const AREAS_ARCHIVADAS: readonly string[] = ["penal"];
+
+export const MOTIVO_PENAL_ARCHIVADO = "27/11: Penal unificado en Civil (una sola línea y un solo bot de Jurídico)";
+
+export function esAreaArchivada(area: string | null | undefined): boolean {
+  return AREAS_ARCHIVADAS.includes(String(area ?? ""));
+}
+
+/** Área con la que se crea o se responde hoy: lo que llegue como «penal» pasa a Civil. */
+export function areaVigente<T extends string>(area: T): T | "civil" {
+  return esAreaArchivada(area) ? "civil" : area;
+}
+
+/** De una lista de áreas (para leer), las que se ofrecen para elegir: sin las archivadas. */
+export function areasParaElegir<T extends string>(areas: readonly T[]): T[] {
+  return areas.filter((a) => !esAreaArchivada(a));
+}
+
+/** ¿La conexión o la línea es la de Penal (archivada)? Por nombre de la conexión o rótulo. */
+export function esLineaPenal(l: { area?: string | null; label?: string | null; credential_key?: string | null }): boolean {
+  return (
+    esAreaArchivada(l.area) ||
+    /(^|_)PENAL(_|$)/.test(String(l.credential_key ?? "").toUpperCase()) ||
+    /^\s*penal\b/i.test(String(l.label ?? ""))
+  );
+}
+
+/** ¿El texto de una consulta habla de un tema penal? Solo como tema: el área sigue siendo Civil. */
+export function temaPenal(texto: string | null | undefined): boolean {
+  return /penal/i.test(String(texto ?? ""));
+}

@@ -203,18 +203,8 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
             <option value="respondieron">Respondieron</option>
             <option value="sin_respuesta">Sin respuesta</option>
           </select>
-          {juridico ? (
-            <select
-              className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus-gold"
-              aria-label="Área"
-              value={searchParams.get("area") ?? ""}
-              onChange={(e) => setFilter("area", e.target.value)}
-            >
-              <option value="">Civil y Penal</option>
-              <option value="civil">Civil</option>
-              <option value="penal">Penal</option>
-            </select>
-          ) : null}
+          {/* 05/12: sin filtro «Civil / Penal». Jurídico tiene una sola línea (Civil); los chats viejos marcados Penal
+              se ven en la lista de Jurídico como los demás. */}
           <select
             className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus-gold"
             aria-label="Canal"

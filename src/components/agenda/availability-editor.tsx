@@ -28,7 +28,8 @@ export function AvailabilityEditor({
     }))
   );
   const [saving, setSaving] = useState(false);
-  const nombreArea = area === "civil" ? "Civil" : "Penal";
+  // 05/12: Jurídico tiene un solo horario (Civil); «Penal» queda solo para leer horarios viejos.
+  const nombreArea = area === "civil" ? "Jurídico" : "Penal (archivada)";
   const [resultado, setResultado] = useState<{ ok: boolean; texto: string } | null>(null);
 
   function addRow() {
