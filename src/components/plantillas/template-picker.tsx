@@ -14,6 +14,10 @@ interface Option {
   body_text: string | null;
   usable: boolean;
   problems: string[];
+  /** 05/12: elegida a mano en «Plantillas por uso» (viene primera). */
+  preferida?: boolean;
+  /** 05/12: motivo para revisarla; se avisa, no se bloquea. */
+  revision?: string | null;
 }
 
 /**
@@ -71,7 +75,8 @@ export function TemplatePicker({
         <option value="">{!lineId ? "Elegí primero la línea" : options === null ? "Cargando…" : "Elegir después"}</option>
         {(options ?? []).map((o) => (
           <option key={o.assignment_id} value={o.template_id} disabled={!o.usable}>
-            {o.name} ({o.language}){o.usable ? "" : ` — no disponible: ${o.problems[0] ?? ""}`}
+            {o.name} ({o.language}){o.preferida ? " · la elegida" : ""}{o.revision ? " · en revisión" : ""}
+            {o.usable ? "" : ` — no disponible: ${o.problems[0] ?? ""}`}
           </option>
         ))}
       </select>
@@ -87,6 +92,7 @@ export function TemplatePicker({
           <p className="font-medium text-slate-700">
             {selected.name} · {selected.status_label}
           </p>
+          {selected.revision && <p className="mt-1 font-medium text-amber-800">En revisión: {selected.revision}</p>}
           {selected.body_text && (
             <p className="mt-1 whitespace-pre-line">
               {previewBody({ bodyText: selected.body_text, bodyVariables: selected.variables }, (_v, i) =>

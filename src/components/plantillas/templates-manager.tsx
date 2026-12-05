@@ -60,6 +60,8 @@ interface TemplateView {
   campaigns: { id: string; name: string; status: string }[];
   legacy_campaigns: { id: string; name: string }[];
   usage: { mensajes: number; ultimo: string | null };
+  /** 05/12: motivo para revisarla (no se borra ni se bloquea: se avisa). */
+  revision?: string | null;
 }
 
 const fmt = (iso: string | null | undefined) =>
@@ -214,7 +216,11 @@ export function TemplatesManager({
                 <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${statusClass(t.status, !!t.missing_since)}`}>
                   {t.missing_since ? `Ya no figura en Meta desde ${fmt(t.missing_since)}` : statusLabel(t.status)}
                 </span>
+                {t.revision && (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">En revisión</span>
+                )}
               </div>
+              {t.revision && <p className="mt-1 text-xs text-amber-800">{t.revision}</p>}
               <p className="mt-1 text-xs text-slate-500">
                 Variables del cuerpo:{" "}
                 {t.variables?.bodyVariables?.length ? t.variables.bodyVariables.map((v) => `{{${v}}}`).join(", ") : "ninguna"}

@@ -2,11 +2,16 @@ import { createClient } from "@/lib/supabase/server";
 import { profileCatalog } from "@/lib/plantillas";
 import { TemplatesManager } from "@/components/plantillas/templates-manager";
 import { EnviarPropuestas } from "@/components/plantillas/enviar-propuestas";
+import { PlantillasPorUso } from "@/components/plantillas/plantillas-por-uso";
+import { armarMatriz, revisionDe } from "@/lib/plantillas/por-uso";
 
 /**
  * Sección "Plantillas de WhatsApp" de la Configuración de cada perfil
  * (pregunta 22): lectura del catálogo desde Meta por línea, estado real,
  * variables, uso y asignación por línea y propósito.
+ *
+ * 05/12: arriba, «Plantillas por uso» (cuál sale hoy en cada momento y cambiarla
+ * a mano) y el aviso de las plantillas que hay que revisar.
  */
 export async function TemplatesSection({ slug }: { slug: string }) {
   const supabase = createClient();
@@ -19,14 +24,16 @@ export async function TemplatesSection({ slug }: { slug: string }) {
   const catalog = await profileCatalog(profile.id);
   // Al navegador va solo lo que se muestra: ni el JSON completo de Meta ni el
   // identificador de la cuenta (de la configuración privada se ven solo los últimos dígitos).
+  const matriz = armarMatriz(catalog.lines as any, catalog.templates as any, slug);
   const templates = catalog.templates.map((t) => {
-    const view: Record<string, unknown> = { ...t };
+    const view: Record<string, unknown> = { ...t, revision: revisionDe(t as any, slug) };
     delete view.components;
     delete view.waba_id;
     return view;
   });
   return (
     <div className="space-y-4">
+      <PlantillasPorUso perfil={slug} matriz={matriz} />
       <EnviarPropuestas lines={catalog.lines as any} />
       <TemplatesManager
         profile={{
