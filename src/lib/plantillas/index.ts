@@ -10,6 +10,8 @@ import {
   type TemplateAnalysis,
   type TemplatePurpose,
 } from "@/lib/plantillas/catalogo";
+import { ordenParaElMotor, revisionDe } from "@/lib/plantillas/por-uso";
+import { slugDeRubro } from "@/lib/rubros";
 import { findWabaTemplate, listWabaPhoneNumberIds, listWabaTemplates, MetaApiError, metaErrorText } from "@/lib/plantillas/meta";
 
 /**
@@ -438,6 +440,83 @@ export async function deactivateAssignment(id: string): Promise<void> {
   });
 }
 
+/** ¿El error dice que falta la columna `preferida` (migración 0665 sin aplicar)? */
+function faltaColumnaPreferida(error: { code?: string; message?: string } | null): boolean {
+  return !!error && (error.code === "42703" || /preferida/i.test(String(error.message ?? "")));
+}
+
+/**
+ * Elige a mano la plantilla que sale para un uso en una línea (vista «Plantillas por uso», 05/12).
+ * Comprueba que la línea sea del perfil pedido; si la plantilla no estaba asignada a ese uso, la
+ * asigna (mismos controles que `createAssignment`). Deja una sola elegida por línea y uso.
+ * Con `templateId` null, quita la elección: vuelve a salir la más nueva.
+ */
+export async function marcarPreferida(input: {
+  rubroId: string;
+  lineId: string;
+  purpose: string;
+  templateId: string | null;
+  sources?: unknown;
+}): Promise<{ id: string | null }> {
+  const info = purposeInfo(input.purpose);
+  if (!info) throw new AssignmentError("Propósito desconocido");
+  const line = await getLineRow(input.lineId);
+  if (!line) throw new AssignmentError("Línea no encontrada", 404);
+  if (line.rubro_id !== input.rubroId) throw new AssignmentError("La línea es de otro perfil", 403);
+  const supabase = createAdminClient();
+
+  let id: string | null = null;
+  if (input.templateId) {
+    const { data: prev } = await supabase
+      .from("template_assignments")
+      .select("id, variable_sources")
+      .eq("line_id", line.id)
+      .eq("purpose", info.key)
+      .eq("template_id", input.templateId)
+      .eq("active", true)
+      .maybeSingle();
+    if (prev && input.sources === undefined) id = prev.id;
+    else {
+      const r = await createAssignment({
+        lineId: line.id,
+        templateId: input.templateId,
+        purpose: info.key,
+        sources: input.sources ?? prev?.variable_sources,
+        note: "Elegida a mano en «Plantillas por uso»",
+      });
+      id = r.id;
+    }
+  }
+
+  const { data: marcadas, error } = await supabase
+    .from("template_assignments")
+    .select("id")
+    .eq("line_id", line.id)
+    .eq("purpose", info.key)
+    .eq("preferida", true);
+  if (faltaColumnaPreferida(error)) {
+    throw new AssignmentError("Falta aplicar la migración 0665 para poder elegir la plantilla a mano.", 409);
+  }
+  if (error) throw new AssignmentError(error.message, 500);
+  const antes = ((marcadas ?? []) as { id: string }[]).map((m) => m.id).filter((x) => x !== id);
+  if (antes.length) {
+    const { error: e1 } = await supabase.from("template_assignments").update({ preferida: false }).in("id", antes);
+    if (e1) throw new AssignmentError(e1.message, 500);
+  }
+  if (id) {
+    const { error: e2 } = await supabase.from("template_assignments").update({ preferida: true }).eq("id", id);
+    if (e2) throw new AssignmentError(e2.message, 500);
+  }
+  await supabase.from("ops_change_log").insert({
+    actor: "panel",
+    action: "elegir_plantilla_por_uso",
+    target: `profile_lines:${line.id}`,
+    before: { purpose: info.key, preferidas: antes },
+    after: { purpose: info.key, preferida: id },
+  });
+  return { id };
+}
+
 export interface TemplateOption {
   assignment_id: string;
   template_id: string;
@@ -451,6 +530,12 @@ export interface TemplateOption {
   body_text: string | null;
   usable: boolean;
   problems: string[];
+  /** Elegida a mano en «Plantillas por uso» (0665). */
+  preferida: boolean;
+  /** La que sale hoy con la regla del motor (elegida, si no la más nueva que se pueda usar). */
+  sale_hoy: boolean;
+  /** Motivo de revisión (no se bloquea: se avisa). */
+  revision: string | null;
 }
 
 /** Plantillas asignadas a una línea para un propósito, con lo que impide usarlas. */
@@ -460,13 +545,14 @@ export async function templateOptions(lineId: string, purpose: TemplatePurpose):
   const supabase = createAdminClient();
   const { data } = await supabase
     .from("template_assignments")
-    .select("id, variable_sources, template:whatsapp_templates(*)")
+    // 05/12: «*» para traer `preferida` (0665) sin romper si la migración todavía no se aplicó.
+    .select("*, template:whatsapp_templates(*)")
     .eq("line_id", lineId)
     .eq("purpose", purpose)
-    .eq("active", true)
-    .order("created_at");
+    .eq("active", true);
   const waba = lineWabaId(line.credential_key);
-  return ((data ?? []) as any[])
+  // Mismo orden que el motor: primero la elegida a mano, después la más nueva.
+  const opciones = ordenParaElMotor((data ?? []) as any[])
     .filter((a) => a.template)
     .map((a) => {
       const tpl = a.template as CatalogTemplateRow;
@@ -484,8 +570,14 @@ export async function templateOptions(lineId: string, purpose: TemplatePurpose):
         body_text: tpl.body_text,
         usable: problems.length === 0,
         problems,
+        preferida: !!a.preferida,
+        sale_hoy: false,
+        revision: revisionDe(tpl as any, slugDeRubro(line.rubro_id)),
       };
     });
+  const sale = opciones.find((o) => o.usable);
+  if (sale) sale.sale_hoy = true;
+  return opciones;
 }
 
 // ---------------------------------------------------------------------
@@ -556,7 +648,8 @@ export async function campaignTemplateCheck(
  * Plantilla de una línea para un propósito que no es campaña (seguimiento,
  * reagendamiento, aviso interno…): una asignación activa, aprobada según
  * Meta, de la cuenta de la línea y con cada variable resuelta. Si hay varias,
- * vale la más reciente que cumpla. Si no hay ninguna válida, ese envío queda
+ * vale la elegida a mano en «Plantillas por uso» y, si no hay o no sirve, la
+ * más reciente que cumpla (05/12). Si no hay ninguna válida, ese envío queda
  * pendiente con lo que falta.
  */
 export async function purposeTemplateCheck(
@@ -569,12 +662,12 @@ export async function purposeTemplateCheck(
   for (const purpose of purposes) {
     const { data: assignments } = await supabase
       .from("template_assignments")
-      .select("id, template_id, variable_sources, created_at")
+      // 05/12: «*» trae `preferida` (0665) si ya existe; sin la migración, el orden queda como antes.
+      .select("*")
       .eq("line_id", line.id)
       .eq("purpose", purpose)
-      .eq("active", true)
-      .order("created_at", { ascending: false });
-    for (const a of assignments ?? []) {
+      .eq("active", true);
+    for (const a of ordenParaElMotor((assignments ?? []) as any[])) {
       const { data: tpl } = await supabase.from("whatsapp_templates").select("*").eq("id", a.template_id).maybeSingle();
       if (!tpl) {
         missing.push("La plantilla asignada ya no está en el catálogo");
@@ -676,7 +769,8 @@ export async function profileCatalog(rubroId: string) {
 
   const { data: assignmentsData } = await supabase
     .from("template_assignments")
-    .select("id, line_id, purpose, template_id, variable_sources, active, created_at")
+    // «*»: incluye `preferida` (0665) cuando la migración ya está aplicada.
+    .select("*")
     .eq("rubro_id", rubroId)
     .eq("active", true);
   const assignments = (assignmentsData ?? []) as any[];

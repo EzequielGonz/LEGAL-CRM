@@ -34,10 +34,8 @@ export default async function ConfiguracionPage() {
     leerAudiosDePerfil("juridico"),
   ]);
   const { calendar } = generales;
-  const [{ data: civilRules }, { data: penalRules }] = await Promise.all([
-    supabase.from("availability_rules").select("*").eq("area", "civil").eq("active", true).order("weekday"),
-    supabase.from("availability_rules").select("*").eq("area", "penal").eq("active", true).order("weekday"),
-  ]);
+  // 05/12: un solo horario de Jurídico (Civil). Los horarios de Penal quedaron archivados (migración 0666), no borrados.
+  const { data: civilRules } = await supabase.from("availability_rules").select("*").eq("area", "civil").eq("active", true).order("weekday");
 
   // 4/12 · auditoría: «Conectado» solo cuando hay una línea activa y Meta la confirma (antes alcanzaba con tener credenciales).
   const channels = await conEstadoComprobado(canalesBase);
@@ -117,9 +115,8 @@ export default async function ConfiguracionPage() {
           <HorarioAtencion />
         </SeccionAjustes>
         <SeccionAjustes id="disponibilidad" titulo="Disponibilidad para citas" alcance="perfil" nivel="simple" palabras="horarios turnos días">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="max-w-xl">
             <AvailabilityEditor area="civil" initialRules={civilRules ?? []} />
-            <AvailabilityEditor area="penal" initialRules={penalRules ?? []} />
           </div>
         </SeccionAjustes>
         <SeccionCalendarioGeneral d={generales} />

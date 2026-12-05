@@ -1,13 +1,14 @@
 /**
  * Líneas por perfil (22/11, pendiente 15d y hallazgos 15 §3 ítem 2). Pura.
  *
- * - Penal es una línea y un rol de Jurídico: se rotula «Penal» y solo se ofrece para asignar dentro de
- *   Jurídico. Antes la línea PENAL figuraba como «PENAL · Civil» y se ofrecía como «asignar» en Coberturas,
- *   Autos y Marketing (rompía «cada rubro separado»).
+ * - Penal fue una línea de Jurídico. Desde el 27/11 (aplicado el 05/12) Jurídico tiene una sola línea, la de
+ *   Civil: la conexión de Penal ya no se ofrece para asignar en ningún perfil y su línea se rotula
+ *   «Penal (archivada)». Antes (22/11) se ofrecía solo dentro de Jurídico, y antes de eso en todos.
  * - Una conexión detectada cuyo nombre es de otro perfil (`WHATSAPP_MARKETING`, `WHATSAPP_AGENCIA_0KM`…) solo
  *   se ofrece en ese perfil. Las que no tienen nombre de perfil se siguen ofreciendo como hasta ahora.
  */
 import type { SlugPerfil } from "@/lib/marca";
+import { esLineaPenal } from "@/lib/juridico/linea-unica";
 
 /** A qué perfil pertenece cada nombre de conexión. */
 const PERFIL_POR_CONEXION: Record<string, SlugPerfil> = {
@@ -27,6 +28,8 @@ export function perfilDeConexion(key: string): SlugPerfil | null {
 
 export function conexionesOfrecibles(keys: string[], slug: SlugPerfil): string[] {
   return keys.filter((k) => {
+    // 05/12: la conexión de Penal quedó archivada (Jurídico responde solo por Civil).
+    if (esLineaPenal({ credential_key: k })) return false;
     const dueno = perfilDeConexion(k);
     return dueno === null || dueno === slug;
   });
@@ -34,18 +37,17 @@ export function conexionesOfrecibles(keys: string[], slug: SlugPerfil): string[]
 
 const AREA_LABEL: Record<string, string> = {
   civil: "Civil",
-  penal: "Penal",
+  penal: "Penal (archivada)",
   agencia_0km: "Agencia 0KM",
   coberturas_medicas: "Coberturas médicas",
   marketing: "Marketing",
 };
 
-/** Rótulo del área de una línea: la línea PENAL de Jurídico es «Penal» aunque su área guardada sea Civil. */
+/** Rótulo del área de una línea: la línea PENAL de Jurídico es «Penal (archivada)» aunque su área guardada sea Civil. */
 export function rotuloAreaDeLinea(l: { area: string; label?: string | null; credential_key?: string | null }): string {
   const esDeJuridico = l.area === "civil" || l.area === "penal";
   if (esDeJuridico) {
-    const esPenal = l.area === "penal" || /penal/i.test(l.credential_key ?? "") || /^\s*penal\b/i.test(l.label ?? "");
-    return esPenal ? AREA_LABEL.penal : AREA_LABEL.civil;
+    return esLineaPenal(l) ? AREA_LABEL.penal : AREA_LABEL.civil;
   }
   return AREA_LABEL[l.area] ?? l.area;
 }

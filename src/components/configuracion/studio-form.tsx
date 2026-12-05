@@ -54,8 +54,8 @@ export function StudioForm() {
           onChange={(e) => setArea(e.target.value as "civil" | "penal")}
           className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
         >
-          <option value="civil">Civil</option>
-          <option value="penal">Penal</option>
+          {/* 05/12: Penal quedó archivada; los estudios nuevos de Jurídico van a Civil. */}
+          <option value="civil">Civil (Jurídico)</option>
         </select>
       </label>
       <label className="block text-sm font-medium text-slate-700">

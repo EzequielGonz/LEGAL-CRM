@@ -7,6 +7,7 @@ import { redDeLlegada } from "@/lib/fuente";
  * «landing» porque la consulta se cargó en el formulario del sitio.
  */
 import type { Area } from "@/lib/supabase/database.types";
+import { AREA_JURIDICO, esAreaArchivada } from "@/lib/juridico/linea-unica";
 
 export const PERFILES_LANDING = ["juridico", "coberturas_medicas", "agencia_0km", "marketing"] as const;
 export type PerfilLanding = (typeof PERFILES_LANDING)[number];
@@ -57,15 +58,17 @@ function txt(v: unknown, max: number): string {
 export function normalizarLead(body: Record<string, unknown> | null, perfilParam: string | null): LeadNormalizado | { error: string } {
   if (!body || typeof body !== "object") return { error: "Faltan campos requeridos" };
 
-  // Formato histórico (Jurídico Civil/Penal).
+  // Formato histórico (Jurídico Civil/Penal). 05/12: Jurídico tiene una sola línea (Civil); si llega
+  // «penal», entra en Civil y el tema queda escrito en la consulta.
   if (typeof body.area === "string") {
-    const area = body.area;
-    if (area !== "civil" && area !== "penal") return { error: "Área inválida" };
+    const pedida = body.area;
+    if (pedida !== "civil" && pedida !== "penal") return { error: "Área inválida" };
     const nombre = txt(body.full_name, 200);
     const telefono = txt(body.phone, 40);
-    const consulta = txt(body.consulta, 5000);
-    if (!nombre || !telefono || !consulta) return { error: "Faltan campos requeridos" };
-    return { area, nombre, telefono, email: txt(body.email, 200) || null, consulta, pagina: null };
+    const texto = txt(body.consulta, 5000);
+    if (!nombre || !telefono || !texto) return { error: "Faltan campos requeridos" };
+    const consulta = esAreaArchivada(pedida) ? `Tipo: Consulta penal\n${texto}` : texto;
+    return { area: AREA_JURIDICO, nombre, telefono, email: txt(body.email, 200) || null, consulta, pagina: null };
   }
 
   const perfil = (perfilParam ?? txt(body.perfil, 40)) as PerfilLanding;
@@ -87,8 +90,8 @@ export function normalizarLead(body: Record<string, unknown> | null, perfilParam
   const descripcion = [...extrasMarketing, txt(body.descripcion ?? body.mensaje ?? body.message, 5000)].filter(Boolean).join("\n");
   if (!nombre || !telefono || (!tipo && !descripcion)) return { error: "Faltan campos requeridos" };
   const pagina = txt(body.origen, 300) || null;
-  const area: Area =
-    perfil === "juridico" ? (/penal/i.test(`${tipo} ${descripcion}`) ? "penal" : "civil") : (perfil as Area);
+  // 05/12: Jurídico entra siempre por Civil; si la consulta es penal, el tema queda en «Tipo».
+  const area: Area = perfil === "juridico" ? AREA_JURIDICO : (perfil as Area);
   const consulta = [tipo ? `Tipo: ${tipo}` : null, descripcion || null].filter(Boolean).join("\n");
   return { area, nombre, telefono, email: txt(body.email, 200) || null, consulta, pagina, llegada: redDeLlegada(body.llegada) };
 }
