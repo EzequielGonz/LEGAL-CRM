@@ -2,13 +2,21 @@
 
 Pedido de los dueños (27/11): usar el panel entero como si fuera propio, en los cuatro rubros, y encontrar todo lo que falla, confunde o está mal diseñado. Se hizo en producción, sin lanzar campañas ni escribirle a nadie. Este informe se cerró el 5/12.
 
+## Dos avisos urgentes (5/12)
+
+| Aviso | Qué pasa | Qué hace falta |
+| --- | --- | --- |
+| **Gemini sin crédito** | El saldo prepago se agotó el 4/12 a las 16:12 (error 402 en el registro de Vercel; seguía a las 21:17). Los bots, Jarvis y el seguimiento de campañas no contestan. Hasta las 21:20 ningún mensaje había quedado sin respuesta. El panel calcula USD 0,85 gastados en diciembre: el tope de USD 30 no se tocó. | Recargar el saldo en AI Studio (lo hacen los dueños). |
+| **Contacto de la marca** | La prueba de formularios guardó la marca «sin cambios» en Autos, Marketing y Coberturas, y ese guardado pisaba el contacto. Hoy esos tres rubros tienen solo WhatsApp; no se sabe qué había antes. | Revisar si falta correo, redes u horario y volver a cargarlos. El fallo ya está arreglado en la rama. |
+
 ## En una página
 
-- **298 hallazgos confirmados**: 217 mirando el panel en el navegador y 81 leyendo el código. Cada uno lo revisó un segundo agente de otro modelo, que intentó desmentirlo; los dudosos y los falsos quedaron afuera.
-- **1 crítico y 31 graves.** De esos 32, **27 ya están arreglados en la rama de trabajo** (con prueba automática; falta publicarlos). En total hay 34 hallazgos arreglados.
+- **298 hallazgos confirmados**: 217 mirando el panel en el navegador y 81 leyendo el código. Cada uno lo revisó un segundo agente de otro modelo, que intentó desmentirlo; los dudosos y los falsos quedaron afuera. Aparte están los hallazgos de las dos pruebas con clics del 4 y 5/12, que no entran en los 298: 18 de Jarvis y Cerebro (15 confirmados por el revisor) y 16 de formularios (todavía sin revisar).
+- **1 crítico y 31 graves.** De esos 32, **27 ya están arreglados en la rama de trabajo** (con prueba automática; falta publicarlos). En total hay 35 hallazgos arreglados.
 - **Nada está publicado.** Producción sigue en la versión del 27/11. Los arreglos están en la rama `claude/great-meitner-w1idrk` (PR en borrador 86) y se pueden ver en la vista previa.
 - **Lo más importante que encontramos:** (1) pantallas que dicen que algo anda cuando no anda (canal «Conectado» sin línea, «todo contestado» con gente esperando, Salud «en orden» con seguimientos trabados); (2) el mismo número con valores distintos según la pantalla; (3) fallas que el sistema se guardaba sin avisar; (4) el chat no se podía usar a 1024 px ni en el celular; (5) el rubro activo cambiaba solo.
-- **Falta decidir (dueños):** 7 puntos, al final del informe.
+- **Falta decidir (dueños):** 9 puntos, al final del informe.
+- **Quedó sin hacer:** la prueba con clics de Chats y ficha, las dos revisiones de seguridad y la segunda opinión de diseño (dos cortes por límite de uso).
 
 ## Cifras
 
@@ -26,7 +34,7 @@ Además, en la revisión quedaron 35 dudosos (27 de navegador y 8 de código) y 
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Entrada, Perfiles, Resumen y Hoy |  | 3 | 6 | 9 | 18 | 4 |
 | Jurídico |  |  | 9 | 12 | 21 | 1 |
-| Coberturas y Autos |  | 3 | 15 | 12 | 30 | 3 |
+| Coberturas y Autos |  | 3 | 15 | 12 | 30 | 4 |
 | Marketing | 1 | 3 | 9 | 9 | 22 | 2 |
 | Chats y ficha |  | 1 | 10 | 6 | 17 | 2 |
 | Bases, campañas y líneas |  | 2 | 8 | 14 | 24 | 1 |
@@ -97,7 +105,7 @@ Quedan **2 graves sin arreglar**: W021 («Agendados» (lista) y «Cierres» (det
 | Datos de personas a la vista |  | 2 |  | 2 |  |
 | Reglas de los dueños sin aplicar | 3 | 2 |  | 5 |  |
 | El rubro se cambia solo o se mezclan rubros | 1 | 8 | 1 | 10 | 4 |
-| Líneas y canales: la pantalla dice que anda y no anda | 4 | 10 | 6 | 20 | 5 |
+| Líneas y canales: la pantalla dice que anda y no anda | 4 | 10 | 6 | 20 | 6 |
 | Números que no coinciden entre pantallas | 4 | 12 | 8 | 24 | 3 |
 | Diseño: colores, contraste y modo claro | 2 | 9 | 13 | 24 | 2 |
 | Celular | 1 | 3 | 12 | 16 | 1 |
@@ -251,11 +259,72 @@ Además de mirar, se probó haciendo clic de verdad, con cosas de prueba llamada
 | --- | --- | --- |
 | Oficina (19 acciones) | Terminado | Valida bien vacíos, datos personales y dobles clics. Fallas: pedir cambios no le llega a Gemini (la versión nueva ignora el cambio); «Arrancar ahora» no muestra ningún mensaje si el formulario está plegado; la oficina no muestra a nadie trabajando cuando lo hace Gemini; el resultado sale con símbolos de formato sin interpretar. |
 | Laboratorio y Bot IA (19 hallazgos) | Terminado | La evaluación y la prueba de «Bot IA» responden con un guion fijo y dicen «Simulación guardada»; el selector «Rol de cada base» cambia el bot en vivo sin confirmar; «Pedir mejora» no le llegaba a nadie (arreglado en la rama); dos clics lanzan dos simulaciones; «Probar el bot real» no mira el tope de gasto. |
-| Jarvis y Cerebro | En curso | Se cortó por el límite de uso el 4/12 y se relanzó. |
-| Formularios, filtros y controles | En curso | Ídem. |
-| Chats y ficha (acciones internas) | En curso | Ídem. |
+| Jarvis y Cerebro (18 hallazgos) | Terminado y revisado por otro agente | Ver abajo. Lo más grave: **Gemini sin crédito prepago** desde el 4/12. |
+| Formularios, filtros y controles (16 hallazgos) | Terminado; **falta la revisión de otro agente** | Ver abajo. Lo más grave: guardar la marca pisaba datos de contacto, y **la prueba lo disparó en producción en 3 rubros**. |
+| Chats y ficha (acciones internas) | **No se hizo** | Se cortó dos veces por el límite de uso (4/12 y 5/12). |
 
-El detalle de los dos terminados está en `docs/oficina/auditoria-web/datos/informe-acc-oficina.md` e `informe-acc-laboratorio.md`.
+El detalle de Oficina y Laboratorio está en `docs/oficina/auditoria-web/datos/informe-acc-oficina.md` e `informe-acc-laboratorio.md`.
+
+### Jarvis y Cerebro (probado con clics en producción el 4/12; revisado por otro agente contra el código)
+
+Se probó todo por la pantalla, con 17 guiones y un tope de 15 preguntas con IA. 18 hallazgos: el revisor confirmó 15, descartó 2 y dejó 1 en duda.
+
+| Qué | Resultado | Gravedad |
+| --- | --- | --- |
+| **La IA se quedó sin crédito y el panel no avisa** | 8 de 15 preguntas a Jarvis fallaron en 1 segundo con «Probá de nuevo». Causa en el registro de Vercel: Gemini devuelve 402, saldo prepago agotado. Seguía así el 5/12 a las 00:17 UTC. **Arreglado en la rama** el cartel (Salud en rojo, Jarvis lo dice). Recargar el saldo les toca a los dueños. | Crítico |
+| El asistente general dio mal la mejor campaña de Autos | Dijo una con 2 respuestas; el panel muestra otra con 63 sobre 383. Causa probable: la cuenta se corta en 1.000 filas (mismo problema que K003). | Grave |
+| El Cerebro dice «memoria al 21/11» y sus pendientes son texto fijo | Confirmado en el código: fecha, alertas, pendientes y «Recomienda» son constantes. Es el W070. | Grave |
+| «Captados esta semana» da un número distinto en cada pantalla | Jurídico, el mismo día: 2, 3 y 6. Hay tres definiciones de «semana» (7 días al minuto, semana de calendario, 7 días de calendario). | Medio |
+| El asistente general muestra símbolos de formato y nombres internos | Se ven `###`, `**` y nombres de herramientas; además escribe el nombre completo de los prospectos. | Medio |
+| Jarvis tarda entre 6 y 32 segundos | El texto llega todo junto al final; no dice qué está haciendo. | Medio |
+| El buscador del Cerebro no entiende preguntas y mezcla documentos viejos | Busca por palabras sueltas, sin fecha ni «vigente / reemplazado». | Medio |
+| El Cerebro no aprende solo | Solo guarda lo que alguien le escribe en «Enseñale» (había 1 nota). Jarvis sí usa lo aprendido. | Medio |
+| El Mapa es una lista fija | Los barrios no abren nada y el buscador no encuentra «jarvis». | Menor |
+| Con la conexión cortada, Jarvis muestra «Failed to fetch» | En inglés y sin botón para reintentar (la pregunta no se pierde). | Menor |
+| Listas y contadores del Cerebro no se actualizan solos | Hay que recargar para ver el pedido o la nota nueva. | Menor |
+| El servidor recorta la pregunta a 4.000 caracteres sin avisar | El campo deja escribir más; se pierde el final. | Menor |
+| El buscador corta a 300 caracteres sin avisar | Sin contador. | Menor |
+| El pedido a Claude lleva la fecha en formato técnico | Y en hora de Londres. | Menor |
+| Textos menores | «1 cosas aprendidas»; al pegar una clave con números el aviso habla de teléfonos. | Menor |
+| Un error interno al cargar /cerebro, una sola vez | No se pudo repetir. En duda. | Menor |
+
+Descartados por el revisor: «Decisiones dice 31 y muestra 19» (las 12 que faltaban son «Reglas de fondo», sin fecha) y «no se puede quitar una charla» (se quita desde «Charlas anteriores» en la cabecera).
+
+Anduvo bien: ningún botón manda dos veces, las validaciones frenan vacíos y datos personales, Jarvis lateral no inventa, no mezcla rubros y dice de dónde saca el dato.
+
+Lo que el revisor agregó para mirar: el asistente general no pasa por el tope de gasto ni parece anotar lo que gasta (K001); no hay límite de pedidos por sesión; el historial de charlas guarda nombres completos.
+
+Quedó de la prueba: una charla en «Charlas anteriores» del asistente (nombra prospectos); se puede quitar desde la cabecera. Notas, pedido y propuesta de prueba quedaron archivados o descartados.
+
+No se pudo probar: Jarvis lateral con respuesta buena en Coberturas y Autos (sin crédito), la voz, adjuntar archivos, «Ordenale» y «Arrancar» (gastan IA).
+
+### Formularios, filtros y controles (probado con clics en producción el 5/12; sin revisar todavía por otro agente)
+
+16 guiones por la pantalla. Lo que escribe en la base se probó con el servidor simulado, salvo el guardado de la marca.
+
+**Efecto de la prueba en producción.** Para probar «Guardar marca del perfil» se guardó «sin cambios» en Autos, Marketing y Coberturas (5/12, 00:30 UTC). Ese guardado no era neutro: el servidor armaba el contacto de la marca de cero con WhatsApp, web y dirección. Comprobado en la base: esos tres rubros tienen hoy solo WhatsApp en el contacto; Jurídico, que no se guardó, tiene además correo, Facebook, horario, Instagram y teléfono. **No se pudo saber qué tenían antes**: el registro de cambios no guarda ese dato. Si tenían correo, redes u horario cargados, se perdieron y hay que volver a cargarlos o recuperarlos de una copia de la base anterior a esa hora. El fallo quedó **arreglado en la rama** (ahora conserva lo que el formulario no muestra).
+
+| Qué | Resultado | Gravedad |
+| --- | --- | --- |
+| «Guardar marca del perfil» borra el contacto que el formulario no muestra | Explicado arriba. **Arreglado en la rama.** | Grave |
+| El rubro activo cambia solo | Al abrir pantallas comunes sin rubro en la dirección, aparece Jurídico. El arreglo del 4/12 ya está en la rama; falta publicarlo. | Grave |
+| La pausa general solo acepta un PIN de 6 números | El panel pide pasar a un código de 8; con 8 no se podría pausar. | Grave |
+| Exportar a CSV entrega 1.000 filas de 11.581 y no avisa | Con filtro (329) sale completo. Mismo corte de 1.000 que K003. | Medio |
+| «+ Agregar número» y «+ Agregar estudio» se cierran como si hubieran guardado cuando el servidor falla | Sin mensaje. | Medio |
+| «Quitar» un número de aviso lo saca al primer clic | Sin confirmar; choca con «nada se borra». | Medio |
+| El importador no lee un CSV de Excel en español | Con punto y coma y acentos de Windows no encuentra la columna de teléfono. | Medio |
+| Nueva campaña: un nombre de solo espacios pasa y el ritmo no tiene tope | No se creó nada. | Medio |
+| La lista de chats muestra «0 conversaciones» cuando falló la consulta | Sin aviso ni botón de reintentar. | Medio |
+| Pantallas que tardan más de 10 segundos | La mayoría tarda entre 3,3 y 6,5 s. | Medio |
+| Teléfono del administrador: errores genéricos y sin validar | Hoy ese campo está vacío en producción. | Menor |
+| Paginado fuera de rango muestra textos falsos | «Página 99999 de 1», «No hay prospectos todavía». | Menor |
+| Importador, nueva cita, cambiar PIN y textos | Obligatorios sin marcar, errores en inglés, «nuevo» y «repetir» sin comparar, «1 movimientos». | Menor |
+
+Anduvo bien: el doble clic no duplica, los rubros no se mezclan (0 contactos o chats compartidos entre Jurídico y los otros tres), las validaciones de cita, nota y marca son claras, y las acciones en lote piden confirmación.
+
+No se creó nada: ni campañas, ni citas, ni bases, ni notas. Mensajes a personas: 0.
+
+No se probó (por riesgo o por límite): confirmar acciones en lote, guardar una base, crear una cita, tocar líneas, plantillas, voz, pausa real y cambio de PIN real.
 
 ## Detalles de diseño
 
@@ -319,11 +388,11 @@ Son 46 hallazgos de diseño, modo claro, accesibilidad y celular.
 
 ## Segunda opinión de diseño (naksha)
 
-En curso: se cortó por el límite de uso el 4/12 y se relanzó. Se agrega a este informe cuando termine.
+**No se hizo.** Se cortó dos veces por el límite de uso (4/12 y 5/12). Queda pendiente.
 
 ## Seguridad
 
-Dos revisiones (separación entre rubros en el navegador, y sesión y permisos en el código). En curso por el mismo corte. **El detalle no se sube al repositorio, que es público:** queda en un informe privado para los dueños. En el anexo, cinco hallazgos de código figuran como «detalle reservado» por el mismo motivo.
+Dos revisiones previstas (separación entre rubros en el navegador, y sesión y permisos en el código). **No se hicieron**: se cortaron dos veces por el límite de uso. Quedan pendientes. **El detalle no se sube al repositorio, que es público:** queda en un informe privado para los dueños. En el anexo, cinco hallazgos de código figuran como «detalle reservado» por el mismo motivo.
 
 ## Cruce con las auditorías anteriores (54 del panel y 20 del Laboratorio, 27/11)
 
@@ -365,6 +434,10 @@ Ninguno de los arreglos publicados el 27/11 (turnos en hora argentina, pausar ca
 - **Un celular real:** se usó el navegador en modo iPhone 13.
 - **La escena 3D de la Oficina** no respondió a clics en el navegador de prueba (sin placa de video); se probó el plano liviano.
 - **«Conectado» en verde en la vista previa:** la vista previa no tiene las credenciales de WhatsApp, así que ahí todas las líneas salen «sin comprobar». Ese caso está cubierto por las pruebas automáticas, no visto en pantalla.
+- **La prueba con clics de Chats y ficha, las dos revisiones de seguridad y la segunda opinión de diseño:** no se hicieron (dos cortes por límite de uso).
+- **La prueba de formularios no tiene todavía la revisión de un segundo agente.** Sus hallazgos figuran como los informó quien probó; el del contacto de la marca sí se comprobó en la base.
+- **Los tres arreglos del 5/12** (IA sin crédito, línea de campañas, contacto de la marca) tienen prueba automática pero no se vieron en la vista previa.
+- **Si la campaña en curso siguió enviando el 5/12 con la IA sin crédito:** no se volvió a mirar después de las 21:20 del 4/12.
 - **Los arreglos todavía no pasaron por el revisor de otro modelo.** Tienen prueba automática y se vieron en la vista previa, pero la revisión cruzada es el paso que falta antes de publicar.
 
 ## Estado de los arreglos
@@ -373,7 +446,7 @@ Ninguno de los arreglos publicados el 27/11 (turnos en hora argentina, pausar ca
 | --- | --- |
 | Especificado | Sí: cada arreglo responde a un hallazgo numerado. |
 | Implementado | Sí, en la rama `claude/great-meitner-w1idrk` (PR en borrador 86). |
-| Probado | 1.023 pruebas automáticas pasan; tipos, lint y compilación bien. Visto en la vista previa: Configuración, Hoy, Resumen, Salud, chat a 1024, celular y 1440, cajas en oscuro y claro. |
+| Probado | 1.035 pruebas automáticas pasan; tipos, lint y compilación bien. Visto en la vista previa: Configuración, Hoy, Resumen, Salud, chat a 1024, celular y 1440, cajas en oscuro y claro. |
 | Publicado | **No.** Producción sigue en la versión del 27/11 (commit `4b43995`). |
 | Habilitado | No aplica hasta publicar. Ninguna migración nueva: no cambia la base. |
 
@@ -383,7 +456,7 @@ Ninguno de los arreglos publicados el 27/11 (turnos en hora argentina, pausar ca
 
 | Tanda | Qué entra | Cuándo |
 | --- | --- | --- |
-| 0 | Lo ya arreglado en la rama: 27 de los 32 más urgentes, el crítico incluido. Falta: revisión de otro modelo y el OK de los dueños para publicar. | Ya |
+| 0 | Lo ya arreglado en la rama: 27 de los 32 más urgentes, el crítico incluido, más tres arreglos del 5/12: cartel de «IA sin crédito», «Línea que envía» de campañas y el guardado de la marca que pisaba el contacto. Falta: revisión de otro modelo y el OK de los dueños para publicar. | Ya |
 | 1 | Los graves que quedan: cifras de campaña iguales en lista y detalle (W021) y Cerebro con datos vivos en vez de texto fijo (W070). Más: botón «Reabrir con plantilla», usos de Gemini que hoy no cuentan para el tope (K001) y cortes en 1000 filas (K003). | Siguiente |
 | 2 | Números y estados: el resto del tema «números que no coinciden» y «la pantalla dice que anda y no anda» (por ejemplo W111: tilde verde en una línea sin acceso). | Después |
 | 3 | Diseño: pastel que falta, modo claro, celular. Con capturas de antes y después para que los dueños elijan. | Después |
@@ -394,6 +467,8 @@ Ninguno de los arreglos publicados el 27/11 (turnos en hora argentina, pausar ca
 
 | N.º | Tema | Qué hay que decidir | Recomendación |
 | --- | --- | --- | --- |
+| 0 | **Gemini sin crédito** | El saldo prepago se agotó el 4/12 a las 16:12: los bots, Jarvis y el seguimiento de campañas no contestan. Hay 1 campaña en curso. | Recargar el saldo en AI Studio. Si no se puede pronto, decidir si se pausa la campaña. |
+| 0 bis | **Contacto de la marca** | La prueba de formularios guardó la marca en Autos, Marketing y Coberturas y hoy esos rubros solo tienen WhatsApp en el contacto. No se sabe qué había antes. | Revisar en Configuración si falta correo, redes u horario y volver a cargarlos, o autorizar a recuperarlos de una copia de la base anterior al 5/12 00:30 UTC. |
 | 1 | Publicar la tanda 0 | ¿Se publica lo arreglado cuando pase la revisión? | Sí, en un horario sin campaña enviando. |
 | 2 | Autos (W105) | La plantilla aprobada dice «financiación y entrega rápida» y tiene 1.265 destinatarios pendientes en una campaña pausada. | Reescribirla sin financiación ni entrega antes de reanudar. |
 | 3 | Marketing (W176) | Quien pide presupuesto sigue contando como captado; la orden del 27/11 dice «Interesado». Hay 7 captados para recalcular. | Aplicar la orden y recalcular. |
@@ -520,7 +595,7 @@ Ordenados por gravedad. El detalle de cada uno (qué se hizo, qué se esperaba, 
 | W107 | Medio | Coberturas y Autos | «Cuántos esperan»: cinco números distintos con casi las mismas palabras | Pendiente |
 | W108 | Medio | Coberturas y Autos | Autos: Bot IA dice en verde «El agente responde los mensajes que entran» con la línea caída | Pendiente |
 | W109 | Medio | Coberturas y Autos | Autos: Ajustes muestra el WhatsApp como «Conectado» y «2 de 4 canales conectados» con el token rechazado | Arreglado en la rama |
-| W111 | Medio | Coberturas y Autos | Detalle de campaña marca «✓ Línea que envía» con la línea sin token | Pendiente |
+| W111 | Medio | Coberturas y Autos | Detalle de campaña marca «✓ Línea que envía» con la línea sin token | Arreglado en la rama |
 | W112 | Medio | Coberturas y Autos | Estadísticas: «Error de contacto 0» y «Atención humana en curso 0» no coinciden con campañas ni con chats | Pendiente |
 | W113 | Medio | Coberturas y Autos | Chat a 1440x900: para escribir hay que bajar la página | Pendiente |
 | W114 | Medio | Coberturas y Autos | Coberturas: la base «oss» muestra 998 columnas llamadas __EMPTY | Pendiente |
