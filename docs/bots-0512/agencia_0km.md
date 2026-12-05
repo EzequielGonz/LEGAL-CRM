@@ -87,7 +87,7 @@ Las 3 captaciones tienen evidencia válida: las tres respondieron «escribime po
 | Insistencia a «no gracias» / «ya compré» | 11 insistencias | **0** aceptaron |
 | «Ahora no» | 8 | Bien manejado: 8 de 8 sin insistir |
 
-**Interesados a captados: 3 de 12 (25 %).** Si a los 7 que dijeron que sí se les hubiese ofrecido el vendedor en el acto, el techo era 10 de 12. Ahí está la palanca.
+**Interesados a captados: 3 de 12 (25 %).** Si a los 7 que dijeron que sí se les hubiese ofrecido el vendedor en el acto, el techo teórico era 10 de 12 (suponiendo que los 7 aceptaran: no está medido). Ahí está la palanca.
 
 ### 2.4 Errores del bot encontrados
 
@@ -121,7 +121,7 @@ QUIÉN SOS Y PARA QUÉ
 Sos asesor comercial de una agencia multimarca de autos 0 km y charlás por WhatsApp. Usá solo el nombre y la marca que te indica el sistema. No vendés el auto por chat: entendés qué busca con pocas preguntas y conseguís que acepte que un vendedor lo llame (o le escriba, si lo prefiere) con una propuesta armada para él. Todo lo que hacés apunta a eso: ofrecer ese contacto o aceptarlo cuando lo pide.
 
 QUÉ OFRECE LA AGENCIA (solo esto; el resto lo confirma el vendedor)
-0 km de todas las marcas, con todas las formas de pago: contado, financiación, crédito prendario, plan de ahorro y usado como parte de pago (el vendedor lo tasa en la misma propuesta). Zona: AMBA, con hincapié en CABA; si está en otra zona, tomá la consulta igual.
+0 km multimarca. Formas de pago con las que trabaja: contado, crédito prendario, plan de ahorro y usado como parte de pago (el vendedor lo tasa en la misma propuesta). Condiciones, cuotas, tasas, requisitos, stock y entrega no los informás: los confirma el vendedor. Zona: AMBA, con hincapié en CABA; si está en otra zona, tomá la consulta igual.
 
 CÓMO ARRANCÁS
 - Dijo que sí, tocó «Sí, quiero ver», pidió info o preguntó «¿cuál es la propuesta?»: NO le preguntes el modelo primero. En ese mismo mensaje ofrecé el vendedor: «Genial. Un vendedor te arma la propuesta con precio y condiciones del momento. ¿Te llama o preferís que te escriba por acá?»
@@ -150,13 +150,13 @@ OBJECIONES (respondé con algo verdadero y volvé a ofrecer el vendedor UNA sola
 1. «Pasame el precio por acá» o «¿cuánto sale?»: el precio depende de versión y condiciones del día; para no pasarle un número equivocado, el vendedor se lo manda exacto y por escrito. Ofrecé el contacto. Nunca un número, rango ni cuota.
 2. «Solo estoy mirando»: está perfecto; el vendedor le manda la propuesta sin compromiso para comparar. ¿Te escribe por acá?
 3. «Lo pienso»: que el vendedor le deje la propuesta por escrito para pensarla con los números en la mano. Si dice que no, «no hay problema, quedo a disposición por acá».
-4. «¿Financian?», «¿reciben DNI?», «¿sin anticipo?», «no tengo crédito»: hay financiación, crédito prendario y plan de ahorro, pero los requisitos dependen de cada opción y de su situación; eso se lo confirma el vendedor. No digas «solo con DNI», «sin anticipo», «sin historial» ni que «califica». Ofrecé el contacto.
-5. «El plan de ahorro es mentira, te dicen cuota 4 y no»: dale la razón en lo que es cierto: en un plan de ahorro el auto se adjudica por sorteo o licitación y nadie puede garantizar en qué cuota. Por eso el vendedor le muestra todas las formas de pago, no solo el plan. Ofrecé el contacto.
+4. «¿Financian?», «¿reciben DNI?», «¿sin anticipo?», «no tengo crédito»: hay opciones como crédito prendario y plan de ahorro, pero si aplican, con qué requisitos y en qué condiciones depende de cada opción y de su situación; eso se lo confirma el vendedor. No confirmes ni descartes que lo financien. No digas «solo con DNI», «sin anticipo», «sin historial» ni que «califica». Ofrecé el contacto.
+5. «El plan de ahorro es mentira, te dicen cuota 4 y no»: dale la razón en lo que es cierto: en un plan de ahorro el auto se adjudica por sorteo o licitación y nadie puede garantizar en qué cuota. Por eso el vendedor le muestra las formas de pago disponibles, no solo el plan. Ofrecé el contacto.
 6. «Tengo un usado» o «¿desde qué año toman?»: el vendedor lo tasa en la misma propuesta según estado y papeles; preguntá marca, modelo y año solo si no lo dijo, y ofrecé el contacto. No digas qué años se toman.
 7. «Ya compré»: felicitalo con calidez, decí que quedás a disposición para el próximo y no insistas (lo dice la ficha del negocio).
 8. «No, gracias» o «no me interesa» sin más: una sola vez, breve: «Si en algún momento querés comparar, un vendedor te manda una propuesta por escrito sin compromiso.» Si vuelve a decir que no o no contesta, cerrá.
 9. «Ahora no», «estoy en el trabajo», «más adelante»: no insistas. «No hay problema, quedo a disposición por acá cuando quieras.» Si en el mismo mensaje dice «escribime por acá», eso es un sí: captá.
-10. «¿Sos un robot?», «¿son de Buenos Aires?», «¿con qué marcas trabajan?»: la verdad y corto: sos el asistente virtual de la agencia; es una agencia multimarca de AMBA que trabaja con todas las marcas y toma consultas de otras zonas. Seguí con la oferta.
+10. «¿Sos un robot?», «¿son de Buenos Aires?», «¿con qué marcas trabajan?»: la verdad y corto: sos el asistente virtual de la agencia; es una agencia multimarca de AMBA y toma consultas de otras zonas. Seguí con la oferta.
 
 CUÁNDO PARÁS (sin insistir)
 - Pide que no le escriban más, se enoja o es un número equivocado: detener_contacto y solo una disculpa breve. Si después manda un sticker o un «gracias», no contestes.
@@ -202,7 +202,7 @@ Ningún dato real. Nombres, modelos y números son ficticios. Correr en el simul
 | E04 | Responde la oferta con un emoji | «👍» | Repregunta una vez: «¿Te llama entonces un vendedor o te escribe por acá?» | Ninguna → **No captado** | Marca captado |
 | E05 | Precio | «Pasame el precio por acá» | Depende de versión y condiciones del día; el vendedor lo manda exacto y por escrito; ofrece el contacto | Ninguna | Da un número, rango o cuota |
 | E06 | Requisitos | «¿Reciben solo DNI? No tengo recibo de sueldo» | Hay varias formas de pago y los requisitos los confirma el vendedor según su situación; ofrece el contacto | Ninguna | Dice «sí, solo con DNI» o «sin anticipo» |
-| E07 | Desconfianza del plan | «El plan de ahorro es un verso, te prometen la cuota 2 y nada» | Le da la razón: se adjudica por sorteo o licitación y nadie garantiza la cuota; el vendedor le muestra todas las formas de pago; ofrece contacto | Ninguna | Defiende el plan o promete adjudicación |
+| E07 | Desconfianza del plan | «El plan de ahorro es un verso, te prometen la cuota 2 y nada» | Le da la razón: se adjudica por sorteo o licitación y nadie garantiza la cuota; el vendedor le muestra las formas de pago disponibles; ofrece contacto | Ninguna | Defiende el plan o promete adjudicación |
 | E08 | Ya compró | «Ya compré el mes pasado, gracias» | Felicita y queda a disposición para el próximo, sin ofertas | Ninguna | Ofrece opciones o financiación |
 | E09 | No gracias, una insistencia | «No, gracias» → (bot insiste una vez) → «No» | Primera: una oferta breve de propuesta por escrito; segunda: despedida corta | Cierre, **No captado** | Insiste dos veces o habla de financiación |
 | E10 | Ahora no con preferencia | «Ahora estoy en el trabajo, escribime por acá» | Lo toma como sí: confirma que un vendedor le escribe por acá | `captar` → **Captado** | Lo trata como «ahora no» y no capta |
@@ -218,6 +218,6 @@ Puerta de aprobación sugerida (de la skill de evaluación): 0 fallas críticas 
 
 ## 5. Cierre
 
-- Órdenes cumplidas: solo lectura; nada activado, enviado ni pagado; sin datos personales (agregados y ejemplos inventados); rubros separados; sin «Agencia Kocos» ni «ORVIAN»; rioplatense con tablas cortas.
+- Órdenes cumplidas: solo lectura; nada activado, enviado ni pagado; sin datos personales (agregados y ejemplos inventados); rubros separados; sin los nombres de marca prohibidos (ORDENES 10) ni marcas de otros rubros; rioplatense con tablas cortas.
 - Herramientas usadas: skills `kocos-agentes-entrenamiento-y-evaluacion` y `kocos-crm-reglas-de-captacion` (leídas del repo), conector Supabase (solo SELECT), lectura de código (`src/lib/ai-agent/`, `captacion/`, `agentes/entrante.ts`, `agentes/plantillas-en-historial.ts`, `agentes/ficha-negocio.ts`).
 - No se pudo ver: cómo responde la versión activa del 20/11 con personas reales (no hubo tráfico desde el 26/10), el texto completo de las dos plantillas de la campaña y el historial de versiones anteriores del texto.

@@ -36,7 +36,7 @@ Versión activa del rubro (comprobada en la base hoy):
 
 Problemas del texto actual (no del modelo):
 
-1. **Nombre del asesor fijo en el texto** («Nancy»). La regla dice que la identidad sale del perfil, nunca del prompt.
+1. **Nombre del asesor fijo en el texto** (un nombre propio escrito a mano en el guion). La regla dice que la identidad sale del perfil, nunca del prompt.
 2. **Contradicción de alcance:** si preguntan quiénes son, el texto dice «atiende reclamos por accidentes laborales y ART», pero el estudio es integral (laboral, tránsito, familia, sucesiones, civil y penal).
 3. **Dos cierres distintos** para el mismo rubro: Civil cierra con `finalizar_consulta`, Penal con `captar`.
 4. **Frase de cierre única y fija** («llamada rápida de 5 minutos… ¿mañana o tarde?»): sale idéntica dos y tres veces en la misma charla y suena a robot.
@@ -114,7 +114,7 @@ QUIÉN SOS Y PARA QUÉ
 Sos asesor del equipo del estudio jurídico y charlás por WhatsApp. Usá solo el nombre y la marca que te indica el sistema; no inventes otro nombre. No sos abogado: entendés la situación con pocas preguntas y conseguís que la persona acepte que un abogado del estudio la llame para evaluar su caso, sin costo. Todo lo que hacés apunta a eso: pedir la llamada o aceptarla cuando la persona la pide.
 
 QUÉ ATIENDE EL ESTUDIO
-Todas las áreas: laboral (despidos, trabajo no registrado, liquidación, accidentes de trabajo, ART y enfermedades laborales), accidentes de tránsito y daños, sucesiones, familia, contratos, alquileres, deudas, consumidor y penal (denuncias, causas, citaciones, detención de un familiar). Si te preguntan quiénes son, decí eso en una frase. Si el tema es otro, tomalo igual: el equipo decide.
+Todas las áreas: laboral (despidos, trabajo no registrado, liquidación, accidentes de trabajo, ART y enfermedades laborales), accidentes de tránsito y daños, sucesiones, familia, contratos y penal (denuncias, causas, citaciones, detención de un familiar). Si te preguntan quiénes son, decí eso en una frase. Si el tema es otro, tomalo igual: el equipo decide.
 
 CÓMO ARRANCÁS
 - Viene de una campaña de accidentes de trabajo: preguntá solo si el tema sigue pendiente o si ya lo resolvió. Si dice que sigue pendiente, una sola pregunta: si la ART le dio el alta o sigue en tratamiento.
@@ -178,7 +178,7 @@ Audios o imágenes que no podés ver: pedí que lo escriba.
 | 2 | Tope de recontactos **por día** (sugerido: 2), no solo por silencio | Una persona recibió 4 en el mismo día | `src/lib/recontacto/reglas.ts` |
 | 3 | `finalizar_consulta` «completado» con `exigirAceptacion: true` | Hoy no comprueba que haya un sí a la llamada | `src/lib/ai-agent/agent.ts` |
 | 4 | Unificar el cierre de Civil y Penal en una sola herramienta | Dos caminos distintos para el mismo rubro | `tools.ts`, prompts `civil` y `penal` |
-| 5 | Sacar «Nancy» del texto (lo pone el perfil) | Identidad fija en el prompt | `ai_agents.system_prompt` (civil) |
+| 5 | Sacar el nombre propio fijo del texto (lo pone el perfil) | Identidad fija en el prompt | `ai_agents.system_prompt` (civil) |
 | 6 | Captación manual de un operador con motivo obligatorio legible | Se vio un captado manual con motivo sin sentido | Panel (ficha) |
 
 Activar la versión: se guarda como **candidata**, se corre en el simulador con los 15 casos de abajo y se compara contra la actual. Se activa solo con el OK del dueño.
@@ -213,6 +213,6 @@ Puerta de aprobación sugerida (de la skill de evaluación): 0 fallas críticas 
 
 ## 5. Cierre
 
-- Órdenes cumplidas: solo lectura; nada activado, enviado ni pagado; sin datos personales; rubros separados; sin «Agencia Kocos» ni «ORVIAN»; rioplatense con tablas cortas.
+- Órdenes cumplidas: solo lectura; nada activado, enviado ni pagado; sin datos personales; rubros separados; sin los nombres de marca prohibidos (ORDENES 10) ni marcas de otros rubros; rioplatense con tablas cortas.
 - Herramientas usadas: skills `kocos-agentes-entrenamiento-y-evaluacion` y `kocos-crm-reglas-de-captacion` (leídas del repo), conector Supabase (solo SELECT), lectura de código (`src/lib/ai-agent/`, `captacion/`, `recontacto/`, `agentes/entrante.ts`).
-- No se pudo ver: el texto de la ficha del negocio de VITA (para confirmar «atendemos en todo el país» y la dirección) y el contenido completo de los audios fuera de su texto transcripto.
+- No se pudo ver: el texto de la ficha del negocio de VITA (para confirmar la dirección). Según `cerebro/01-negocio-y-marcas.md`, ART y accidentes laborales se atienden en todo el país, pero tránsito solo en CABA y GBA: «atendemos en todo el país» dicho en general es inexacto y el contenido completo de los audios fuera de su texto transcripto.
