@@ -61,3 +61,21 @@ test("llamada: textos con el día, el menú y quién llama según el rubro", () 
   assert.match(p, /abogado del estudio/);
   assert.match(textoRecordatorioDiaAntes("coberturas_medicas", null, new Date("2026-12-08T19:00:00Z")), /^Hola, te recordamos que el martes 8 a la tarde te llama un asesor/);
 });
+
+test("llamada: las plantillas de recordatorio van a Meta como utilidad, con ejemplos creíbles y el botón de cambiar", async () => {
+  const { PLANTILLAS_PROPUESTAS } = await import("../../src/lib/plantillas/propuestas");
+  const { payloadMeta } = await import("../../src/lib/plantillas/enviar");
+  const { normalizarFilasPlantillas } = await import("../../src/lib/plantillas/archivo");
+  const recs = PLANTILLAS_PROPUESTAS.filter((p) => p.proposito === "recordatorio_llamada");
+  assert.equal(recs.length, 8);
+  for (const p of recs) {
+    const m: any = payloadMeta(p);
+    assert.equal(m.category, "UTILITY");
+    assert.deepEqual(m.components[0].example.body_text[0], p.ejemplos);
+    assert.equal(m.components[1].buttons[0].text, "Cambiar el día");
+    assert.ok(!/^\{\{|\}\}$/.test(p.cuerpo.trim()), "no empieza ni termina con variable");
+  }
+  const { validas, errores } = normalizarFilasPlantillas(recs.map((p) => ({ perfil: p.rubro, nombre: p.nombre, categoria: "utilidad", cuerpo: p.cuerpo, botones: p.botones.join("|"), ejemplos: p.ejemplos!.join("|") })));
+  assert.equal(errores.length, 0);
+  assert.deepEqual(validas[0].ejemplos, recs[0].ejemplos);
+});

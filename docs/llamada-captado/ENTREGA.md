@@ -28,16 +28,14 @@ Quién llama, según el rubro: «un abogado del estudio» (Jurídico), «un ases
   - por Meta solo con plantilla aprobada; sin plantilla queda «a revisar» y no sale.
 - La pausa del chat después de captar no frena los recordatorios (es la pausa de la gestión comercial del bot).
 
-## Plantillas para pedir en Meta (categoría «Utilidad», idioma es_AR)
+## Plantillas de Meta (categoría «Utilidad», idioma es_AR)
 
-1. `recordatorio_llamada_dia_antes`
-   > Hola, te recordamos que {{1}} te llama {{2}}. Si ese día no podés, escribinos por acá y lo pasamos al día que quieras.
-   Ejemplo: {{1}} = «el martes 8 a la tarde», {{2}} = «un abogado del estudio».
-2. `recordatorio_llamada_1h`
-   > Hola, en una hora te llama {{1}}. Si no podés atender, decinos por acá qué día te queda bien y lo reprogramamos.
-   Ejemplo: {{1}} = «un asesor».
+Están en `src/lib/plantillas/propuestas.ts` (propósito `recordatorio_llamada`), con ejemplos reales para la revisión de Meta y un botón «Cambiar el día»; tocar el botón vuelve a preguntar el día.
 
-Hay que pedirlas en cada línea de Meta que la use (Civil, Coberturas, Autos, Marketing). Meta cobra cada envío de una plantilla de utilidad, como las campañas.
+1. `recordatorio_llamada_dia_antes`: «Hola, te recordamos que {{1}} te llama {{2}}. Si ese día no podés, tocá «Cambiar el día» o escribinos por acá y lo pasamos al día que quieras.» ({{1}} = «el martes 9 a la tarde», {{2}} = quién llama según el rubro).
+2. `recordatorio_llamada_1h`: «Hola, en una hora te llama {{1}}. Si no podés atender, tocá «Cambiar el día» o decinos por acá qué día te queda bien y lo reprogramamos.»
+
+Se mandan a revisión desde el panel (Plantillas, por archivo o «Enviar a Meta» por línea). Meta cobra cada envío de una plantilla de utilidad, como las campañas.
 
 ## Archivos
 
