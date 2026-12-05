@@ -120,3 +120,16 @@ No publiques nada sin mi OK. Al cerrar cada tarea actualizá el informe docs/ofi
 **Falta después:** dos revisiones de seguridad (detalle solo en Word para el dueño) → naksha → revisión de todos los arreglos por otro modelo → informe, Word, tarea de la Oficina y cuerpo del PR 86.
 
 **Datos para no volver a buscar:** copia de trabajo de esta rama en `/home/user/LEGAL-CRM-auditoria`; `/home/user/LEGAL-CRM` quedó en `claude/trusting-lamport-z3ikbc` = main publicado. Sesión del panel ya iniciada, guardada fuera del repo en la carpeta temporal de la sesión (`sesion/sesion.json`); si se pierde, volver a entrar con `docs/oficina/auditoria-web/entrar.js` y el código por variable de entorno. Subir: el control de superstack frena la primera vez; repetir el mismo comando y pasa. Las etiquetas no se pueden subir desde la nube: el respaldo va como rama.
+
+## Checkpoint del 5/12 (~14:50 AR)
+
+**Cerrado desde el punto anterior:**
+
+- **Prueba con servidor simulado del guardado de la marca: pasó 13 de 13** (app local `next dev` en `d732608` contra una base falsa en memoria; nada real tocado). Guardar sin cambios conserva los 6 datos; cambiar o vaciar el WhatsApp toca solo esa clave; fila sin contacto o inexistente no rompe; un rubro no toca a otro; sin sesión o con firma alterada, 401. Comprobado además en la base real: los valores de contacto de las 4 marcas son todos texto y cortos (máx. 54), así que el primer guardado real no pierde nada.
+- **Se le avisó al dueño que ya pueden apretar Guardar** en Configuración → Perfil y marca → «Marca del perfil». No probado: el formulario con clics en navegador ni contra la base real. Ofrecido: mirar la base después del primer guardado real.
+- Hallazgos nuevos de esa prueba, **pendientes de sumar al informe** (ninguno afecta al formulario de hoy): (1) un PUT a `/api/contenido/brief` sin la clave `contacto` borra el WhatsApp guardado; (2) valores de contacto que no sean texto se pierden al guardar y los de más de 200 caracteres se cortan; (3) cuerpo que no es JSON devuelve «Perfil no válido.»; (4) el resto del brief (servicios, público) se reemplaza entero en cada guardado; (5) leer y guardar no es atómico: dos guardados simultáneos pueden pisarse. Más la prueba inestable de Search Console (ver punto anterior).
+- PR 101 de LEGAL-CRM en borrador (rama `claude/trusting-lamport-z3ikbc`): solo el registro de mensajes del dueño. No fusionar sin OK: subir a main publica.
+
+**Sigue corriendo (2 subagentes; el resultado llega como aviso):** revisión de los 16 hallazgos de formularios contra el código, y prueba con clics de Chats y ficha (su guion `docs/oficina/auditoria-web/flujo-chats-ficha.js` está sin guardar en git a propósito: se audita antes).
+
+**Próximo:** auditar esos dos resultados y sumarlos al informe y al Word → dos revisiones de seguridad (detalle solo en Word al dueño) → naksha → revisión de todos los arreglos por otro modelo → tarea de la Oficina y cuerpo del PR 86.
