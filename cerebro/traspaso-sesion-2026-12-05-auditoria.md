@@ -89,3 +89,10 @@ No publiques nada sin mi OK. Al cerrar cada tarea actualizá el informe docs/ofi
 **PRÓXIMO PASO, AUTORIZADO por el dueño («hacelo»):** publicar en producción SOLO el arreglo `2fc95aa` («Marca: guardar el brief conserva el contacto que el formulario no muestra»; 3 archivos: `src/app/api/contenido/brief/route.ts`, `src/lib/marca-contacto.ts`, `tests/unitarias/marca-contacto.test.ts`). Cómo: etiqueta de respaldo `respaldo/main-<fecha-hora>` sobre main → rama nueva desde main → cherry-pick de `2fc95aa` → typecheck + pruebas unitarias → subir a main → comprobar que Vercel quede en verde y anotar la versión → probar con el servidor simulado (no guardar Marca en producción) → avisar al dueño que ya pueden apretar Guardar. No publicar el resto de la rama (tanda 0 sigue esperando su OK).
 
 **Después:** retomar la lista «Falta, en este orden» desde el punto 2 (revisión de la prueba de formularios por un segundo agente).
+
+## Cierre de la sesión del 5/12 (para abrir una nueva)
+
+- Todo guardado y subido a la rama `claude/great-meitner-w1idrk` (PR 86 en borrador). Nada publicado en producción en esta sesión: el arreglo `2fc95aa` sigue solo en la rama.
+- **Lo primero en la sesión nueva:** el «PRÓXIMO PASO, AUTORIZADO» de arriba (publicar solo `2fc95aa`). Hasta que esté publicado, nadie debe apretar Guardar en Configuración → Perfil y marca → «Marca del perfil».
+- **Después:** la lista «Falta, en este orden» desde la revisión de la prueba de formularios por un segundo agente, con las reglas del dueño de esta sesión (sección «Sesión del 5/12 por la tarde»).
+- Trampas: ver «Trampas de esta sesión» (gancho de subida, stash viejo en otra rama).
