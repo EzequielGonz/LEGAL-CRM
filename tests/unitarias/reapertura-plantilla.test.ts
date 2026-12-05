@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { siguientePasoFicha } from "@/lib/inicio";
 import {
   armarVariables,
   cuerpoGuardado,
@@ -159,4 +161,43 @@ test("pedido: anti doble clic de un minuto", () => {
 test("pedido: en el chat queda la marca de plantilla y el texto que recibió la persona", () => {
   assert.equal(cuerpoGuardado("jur_seguimiento_2", " Hola Ana "), "[Plantilla «jur_seguimiento_2»] Hola Ana");
   assert.equal(cuerpoGuardado("jur_x", ""), "[Plantilla «jur_x»]");
+});
+
+// ---------------------------------------------------------------------
+// «Qué sigue» y pantallas
+
+
+test("qué sigue: con la ventana cerrada propone reabrir con plantilla, no «respondé»", () => {
+  const humano = siguientePasoFicha({ attention_state: "requiere_humano", ventanaCerrada: true });
+  assert.match(humano.texto, /reabrí el chat con una plantilla/);
+  assert.doesNotMatch(humano.texto, /respondé/);
+  assert.equal(humano.urgente, true);
+  const esperando = siguientePasoFicha({ chatTomado: true, esperaRespuesta: true, ventanaCerrada: true });
+  assert.match(esperando.texto, /está esperando/);
+  assert.match(esperando.texto, /plantilla/);
+  assert.doesNotMatch(esperando.texto, /respondele/);
+  // Con la ventana abierta (o sin saberlo) sigue igual que antes.
+  assert.match(siguientePasoFicha({ attention_state: "requiere_humano" }).texto, /respondé/);
+  assert.match(siguientePasoFicha({ chatTomado: true, esperaRespuesta: true, ventanaCerrada: false }).texto, /respondele/);
+});
+
+test("pantallas: el botón está en el chat y en la ficha, y la ficha muestra el Excel", () => {
+  const hilo = readFileSync("src/components/inbox/conversation-thread.tsx", "utf8");
+  assert.match(hilo, /<ReabrirConPlantilla[\s\S]*conversationId=\{conversationId\}/);
+  const acciones = readFileSync("src/components/ficha/ficha-actions.tsx", "utf8");
+  assert.match(acciones, /chat\.ventanaCerrada && chat\.conversationId \? <ReabrirConPlantilla/);
+  const ficha = readFileSync("src/components/ficha/ficha-section.tsx", "utf8");
+  assert.match(ficha, /ventanaCerrada,/);
+  assert.match(ficha, /Datos del Excel \(\{excel\.total\}\)/);
+  assert.match(ficha, /filasDelRubro\(aFilasDeBase\(baseRows\), contact\.area\)/);
+  const dialogo = readFileSync("src/components/chat/reabrir-con-plantilla.tsx", "utf8");
+  assert.match(dialogo, /showModal\(\)/);
+  assert.match(dialogo, /confirmar: true/);
+  assert.match(dialogo, /La ventana de 24 h está cerrada/);
+  // Toda ruta privada pide sesión.
+  const ruta = readFileSync("src/app/api/conversations/[id]/plantilla/route.ts", "utf8");
+  assert.equal((ruta.match(/requireSession\(request\)/g) ?? []).length, 2);
+  // El bot recibe el Excel solo del mismo rubro.
+  const agente = readFileSync("src/lib/ai-agent/agent.ts", "utf8");
+  assert.match(agente, /datosExcelParaBot\(filasDelRubro\(/);
 });

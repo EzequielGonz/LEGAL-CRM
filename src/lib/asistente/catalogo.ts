@@ -1303,6 +1303,7 @@ export const FUERA_DEL_CATALOGO: Record<string, string> = {
   "contenido/brief": "Reemplaza el brief entero (lo que no se manda queda vacío): se edita desde Ajustes › Marca del perfil.",
   "contenido/piezas": "Ya tiene herramienta propia (proponer_publicaciones).",
   "conversations/[id]/messages": "Ya tiene herramienta propia (proponer_respuesta_chat).",
+  "conversations/[id]/plantilla": "Reabrir con plantilla (05/12) le escribe a una persona con una plantilla aprobada: se elige, se completa y se confirma viendo el mensaje, desde el chat o la ficha.",
   "conversations/[id]/toggle-ai": "Ya tiene herramienta propia (proponer_tomar_chat y proponer_soltar_chat).",
   "limpieza": "La limpieza de lo cargado se hizo una vez y se revisa desde su pantalla, donde está la lista para deshacer cada movimiento.",
   "lineas/numero": "Verificar un número en Meta pide tipear códigos que llegan al teléfono: se hace desde Ajustes.",
