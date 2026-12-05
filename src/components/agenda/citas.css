@@ -29,3 +29,10 @@
   .ct-barra, .ct-citas-dia, .ct-cita { animation: none !important; transition: none; }
   .ct-cita:hover { transform: none; }
 }
+
+/* 05/12: menú del día del llamado (Lunes a Viernes y franja). */
+fieldset.ct-campo { border: 0; margin: 0 0 0.75rem; padding: 0; display: grid; gap: 0.35rem; }
+fieldset.ct-campo legend { font-weight: 600; margin-bottom: 0.35rem; padding: 0; }
+.ct-opcion { display: flex; align-items: center; gap: 0.5rem; min-height: 2.25rem; padding: 0.25rem 0.5rem; border-radius: 0.5rem; cursor: pointer; }
+.ct-opcion:hover { background: var(--d-acento-suave); }
+.ct-opcion input { width: 1.1rem; height: 1.1rem; accent-color: var(--d-acento, currentColor); }

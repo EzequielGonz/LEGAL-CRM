@@ -5,6 +5,7 @@ import { esUuid } from "@/lib/rutas/comprobar";
 import { ensureOpportunity, logOpportunityEvent } from "@/lib/opportunities";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { accionesDeCita, sePisan, validarHorario } from "@/lib/agenda-vista";
+import { programarTareasLlamada } from "@/lib/citas/llamada";
 
 export const dynamic = "force-dynamic";
 
@@ -29,14 +30,24 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   if (!accionesDeCita(cita as any).mover) return NextResponse.json({ error: cita.kind === "ia" ? "Las citas de Fase 2 con la IA no se mueven desde acá." : "Solo se mueve una cita pendiente o confirmada." }, { status: 400 });
   const nuevo = { starts_at: inicio!, ends_at: new Date(Date.parse(inicio!) + dur * 60000).toISOString() };
 
-  if (!body?.permitir_superposicion) {
+  // Las llamadas a captados no ocupan un turno del equipo: no cuentan para la superposición.
+  if (!body?.permitir_superposicion && cita.kind !== "llamada") {
     const { data: otras } = await supabase.from("appointments").select("id, starts_at, ends_at, kind").eq("area", cita.area).neq("id", cita.id).not("status", "in", "(cancelada,ausente)").lt("starts_at", nuevo.ends_at).gt("ends_at", nuevo.starts_at);
-    if (((otras ?? []) as any[]).some((o) => o.kind !== "ia" && sePisan(o, nuevo))) {
+    if (((otras ?? []) as any[]).some((o) => o.kind !== "ia" && o.kind !== "llamada" && sePisan(o, nuevo))) {
       return NextResponse.json({ error: "Ya hay otra cita en ese horario.", code: "superposicion" }, { status: 409 });
     }
   }
-  const { error } = await supabase.from("appointments").update(nuevo).eq("id", cita.id);
+  // Una llamada movida por el equipo queda con el día elegido (no se le vuelve a preguntar).
+  const { error } = await supabase.from("appointments").update(cita.kind === "llamada" ? { ...nuevo, llamada_estado: "confirmado" } as any : nuevo).eq("id", cita.id);
   if (error) return respuestaErrorInterno(error, "appointments/[id]/mover");
+  // 05/12: la llamada a un captado mueve también sus dos recordatorios.
+  if (cita.kind === "llamada") {
+    try {
+      await programarTareasLlamada(cita.id);
+    } catch (err) {
+      console.error("[agenda] No se pudieron reprogramar los recordatorios de la llamada:", err);
+    }
+  }
   try {
     const nota = typeof body?.nota === "string" ? body.nota.trim().slice(0, 500) : "";
     const opp = await ensureOpportunity({ contactId: cita.contact_id, conversationId: cita.conversation_id, actor: "operador" });
