@@ -96,3 +96,27 @@ No publiques nada sin mi OK. Al cerrar cada tarea actualizá el informe docs/ofi
 - **Lo primero en la sesión nueva:** el «PRÓXIMO PASO, AUTORIZADO» de arriba (publicar solo `2fc95aa`). Hasta que esté publicado, nadie debe apretar Guardar en Configuración → Perfil y marca → «Marca del perfil».
 - **Después:** la lista «Falta, en este orden» desde la revisión de la prueba de formularios por un segundo agente, con las reglas del dueño de esta sesión (sección «Sesión del 5/12 por la tarde»).
 - Trampas: ver «Trampas de esta sesión» (gancho de subida, stash viejo en otra rama).
+
+## Sesión del 5/12, segunda tarde (punto de retorno para compactar, ~14:35 AR)
+
+**Pedido vigente del dueño:** 1) publicar SOLO `2fc95aa` y avisar cuándo se puede apretar Guardar; 2) seguir «Falta, en este orden» de a una tarea (revisión de formularios → clics de Chats y ficha → dos revisiones de seguridad → naksha → revisión de todos los arreglos por otro modelo); 3) reglas: nada se guarda en producción (guardados, con servidor simulado), sin mensajes ni campañas, seguridad en Word aparte y nunca al repo, nada más se publica sin su OK, notas en el repo o entregadas, el código del panel nunca en archivos; 4) al cerrar cada tarea: informe `.md`, su Word, este traspaso, tarea de la Oficina `3273e5f1-8837-409b-ac65-784d0cd4dadf` y subir la rama. **Nuevo (5/12):** usar subagentes, con modelo y esfuerzo más chicos a criterio de Claude (anotado en `DUENO.md`, punto 10).
+
+**Hecho en esta sesión:**
+
+| Qué | Resultado |
+| --- | --- |
+| Arreglo de la marca en producción | **Publicado.** main = `d732608` (cherry-pick de `2fc95aa` sobre `b2c2e49`). Vercel `dpl_5Vx4wCrnWSoG9ZVGZ61JnTV5xr9X` en READY con alias `legal-crm-nine.vercel.app`. Nada más de la rama se publicó |
+| Respaldo de main | Rama `respaldo/main-20261205-135919` → `b2c2e49` (creada justo después de subir; el control automático no corrió porque la sesión abrió fuera de la carpeta, y GitHub rechaza etiquetas desde la nube: 403). Volver atrás = llevar main a esa rama |
+| Pruebas antes de subir | Tipos y lint bien. Unitarias: 995 de 996. Falla al azar (1 de 8 corridas, también en main sin el arreglo) «A29/Search Console… firma alterada» en `tests/unitarias/reglas-base-captacion.test.ts`: hallazgo nuevo para el informe (prueba inestable), no es del arreglo |
+| Base | Las 4 marcas con 6 datos de contacto (comprobado después de publicar) |
+| Producción real | Antes estaba en `b2c2e49` (no en `4b43995` como decía este traspaso: otras sesiones publicaron #96 a #98) |
+
+**Corriendo al compactar (3 subagentes en segundo plano; el resultado llega solo como aviso):**
+
+1. Prueba del guardado de la marca con servidor simulado (app local + base falsa en memoria, en `/home/user/LEGAL-CRM`). **Hasta que termine bien, no decirle al dueño que puede apretar Guardar.**
+2. Revisión de los 16 hallazgos de formularios contra el código (solo lectura). Al llegar: pasar el veredicto a la sección «Formularios, filtros y controles» del informe y cambiar su título a «revisado».
+3. Prueba con clics de Chats y ficha (modelo intermedio; corta toda escritura antes de salir). Deja guion en `docs/oficina/auditoria-web/flujo-chats-ficha.js` y notas en `docs/oficina/auditoria-web/datos/prueba-clics-chats-ficha.md`. Claude audita antes de sumarlo al informe (que no haya datos personales y que las escrituras reales sean 0).
+
+**Falta después:** dos revisiones de seguridad (detalle solo en Word para el dueño) → naksha → revisión de todos los arreglos por otro modelo → informe, Word, tarea de la Oficina y cuerpo del PR 86.
+
+**Datos para no volver a buscar:** copia de trabajo de esta rama en `/home/user/LEGAL-CRM-auditoria`; `/home/user/LEGAL-CRM` quedó en `claude/trusting-lamport-z3ikbc` = main publicado. Sesión del panel ya iniciada, guardada fuera del repo en la carpeta temporal de la sesión (`sesion/sesion.json`); si se pierde, volver a entrar con `docs/oficina/auditoria-web/entrar.js` y el código por variable de entorno. Subir: el control de superstack frena la primera vez; repetir el mismo comando y pasa. Las etiquetas no se pueden subir desde la nube: el respaldo va como rama.
