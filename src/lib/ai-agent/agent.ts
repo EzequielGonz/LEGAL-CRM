@@ -54,6 +54,8 @@ import { historialConPlantillas } from "@/lib/agentes/historial-servidor";
 import { esPostergaFirme, instruccionUltimaRespuesta } from "@/lib/agentes/plantillas-en-historial";
 import { motivoParaNoResponder, TEXTO_SIN_RESPUESTA } from "@/lib/agentes/automaticos";
 import { bloqueFichaNegocio, leerFichaNegocio } from "@/lib/agentes/ficha-negocio";
+import { INSTRUCCION_DATOS_EXCEL, datosExcelParaBot, filasDelRubro, type FilaDeBase } from "@/lib/bases/datos-excel";
+import { leerFilasDeBase } from "@/lib/bases/filas-del-contacto";
 import { conocimientoParaTurno, rubroDeConocimiento } from "@/lib/conocimiento/servicio";
 import { estadoLaboratorio, registrarVariante } from "@/lib/laboratorio/en-vivo";
 import { ajustesDeVersion, bloqueRolLaboratorio, componerInstrucciones, esModeloNoEncontrado, pedidoConModelo, planDelTurno, varianteRegistrable } from "@/lib/laboratorio/reglas";
@@ -391,6 +393,10 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
   // 24/10: ficha del negocio del rubro (datos reales cargados por el equipo, editable en Bot IA).
   const ficha = await leerFichaNegocio(contact.rubro_id ?? profileIdForArea(area) ?? null);
   if (ficha) systemWithBrief = `${systemWithBrief}\n\n${bloqueFichaNegocio(ficha)}`;
+  // 05/12 (plan 27/11, chats 4): lo que trajo el Excel de esta persona, solo de bases del mismo rubro y sin
+  // teléfonos, documentos ni domicilio. Suma información; no reemplaza lo que diga la persona.
+  const datosExcel = datosExcelParaBot(filasDelRubro(await leerFilasDeBase(contact.id).catch((): FilaDeBase[] => []), area));
+  if (datosExcel) systemWithBrief = `${systemWithBrief}\n\n${INSTRUCCION_DATOS_EXCEL}\n${datosExcel}`;
   // Responder siempre (21/10): llegue por campaña, landing, redes o un «hola» suelto.
   systemWithBrief = `${systemWithBrief}\n\n${BLOQUE_RESPONDER_SIEMPRE}`;
   // 13/11: la persona mandó un audio que se pudo pasar a texto. Se suma una nota; el rol no se toca.
