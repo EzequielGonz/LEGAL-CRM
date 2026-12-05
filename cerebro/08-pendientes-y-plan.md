@@ -16,7 +16,7 @@ Prioridad: **P0** hoy · **P1** esta semana · **P2** antes del 01/12 · **P3** 
 | 29c | ~~Destinatarios de avisos~~: sin destinatario por decisión de los dueños (14/11); solo si lo piden | — |
 | 29d | Corregir «Agencia Kocos» en 6 archivos de la landing de Autos | Claude (con OK para publicar) |
 | 29e | Guardar el costo de cada turno de Gemini para que funcione el aviso del 80 % | Claude |
-| 29f | Revisar el validador de Marketing (frena 26,6 % de los turnos) | Claude |
+| 29f | ~~Revisar el validador de Marketing~~ Hecho 04/12: el 26,6 % eran contestadores automáticos, no el validador (retiene 1,1 %); arreglo de 2 falsas alarmas en el PR #87 | Claude |
 
 ## P0 — hoy (20/11)
 
