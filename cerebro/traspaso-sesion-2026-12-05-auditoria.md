@@ -30,7 +30,7 @@ actualizado: 2026-12-05
 
 ## Falta, en este orden
 
-1. Comprobar en la base si Gemini volvió y si quedó algún entrante sin respuesta desde el 4/12 a las 21:20.
+1. ~~Comprobar en la base si Gemini volvió y si quedó algún entrante sin respuesta desde el 4/12 a las 21:20.~~ **Hecho 5/12 12:45 (hora AR):** Gemini volvió. Últimos 402: 4/12 21:38 y 21:41; primera respuesta buena 4/12 23:01; desde ahí 8 turnos sin error y 0 errores 402 en Vercel en las últimas 12 h. Sin respuesta quedó 1 sola charla: Coberturas, entrante del 4/12 21:38 (el turno cayó por el 402), hoy en «cerrado perdido» con IA activa. Civil: 3 charlas, todas contestadas. Contacto de la marca: Autos, Marketing y Coberturas siguen solo con WhatsApp (guardado 5/12 00:30); VITA completo (6 datos). No hay copia en el repo; recuperar solo desde un respaldo de la base, con OK de los dueños.
 2. Revisión de la prueba de formularios por un segundo agente.
 3. Prueba con clics de Chats y ficha (acciones internas, sin mandar mensajes).
 4. Las dos revisiones de seguridad (separación entre rubros; sesión y permisos). Detalle fuera del repo.
