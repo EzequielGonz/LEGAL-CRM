@@ -2,21 +2,22 @@
 
 Pedido de los dueños (27/11): usar el panel entero como si fuera propio, en los cuatro rubros, y encontrar todo lo que falla, confunde o está mal diseñado. Se hizo en producción, sin lanzar campañas ni escribirle a nadie. Este informe se cerró el 5/12.
 
-## Dos avisos urgentes (5/12)
+## Avisos del 5/12
 
-| Aviso | Qué pasa | Qué hace falta |
-| --- | --- | --- |
-| **Gemini sin crédito** | El saldo prepago se agotó el 4/12 a las 16:12 (error 402 en el registro de Vercel; seguía a las 21:17). Los bots, Jarvis y el seguimiento de campañas no contestan. Hasta las 21:20 ningún mensaje había quedado sin respuesta. El panel calcula USD 0,85 gastados en diciembre: el tope de USD 30 no se tocó. | Recargar el saldo en AI Studio (lo hacen los dueños). |
-| **Contacto de la marca** | La prueba de formularios guardó la marca «sin cambios» en Autos, Marketing y Coberturas, y ese guardado pisaba el contacto. Hoy esos tres rubros tienen solo WhatsApp; no se sabe qué había antes. | Revisar si falta correo, redes u horario y volver a cargarlos. El fallo ya está arreglado en la rama. |
+| Aviso | Estado |
+| --- | --- |
+| **Gemini sin crédito** | **Resuelto.** Se agotó el 4/12 a las 16:12 y volvió a responder el 4/12 a las 23:01. Quedó sin respuesta 1 sola charla (Coberturas), que era spam. |
+| **Contacto de la marca** | **Resuelto.** La prueba de formularios lo había dejado solo con WhatsApp en Autos, Marketing y Coberturas. Se recargó desde las landings: las 4 marcas tienen correo, Facebook, horario, Instagram, teléfono y WhatsApp. El arreglo del guardado está publicado (`d732608`): ya se puede apretar Guardar en «Marca del perfil». |
+| **Llave de solo mirar** | **Pendiente (dueños).** El panel rechaza la llave que manda el entorno de Claude: desde ahí no se puede mirar ninguna pantalla privada. Hay que igualar la del entorno con la variable `PANEL_LLAVE_CAPTURA` de Vercel. |
 
 ## En una página
 
 - **298 hallazgos confirmados**: 217 mirando el panel en el navegador y 81 leyendo el código. Cada uno lo revisó un segundo agente de otro modelo, que intentó desmentirlo; los dudosos y los falsos quedaron afuera. Aparte están los hallazgos de las dos pruebas con clics del 4 y 5/12, que no entran en los 298: 18 de Jarvis y Cerebro (15 confirmados por el revisor) y 16 de formularios (todavía sin revisar).
 - **1 crítico y 31 graves.** De esos 32, **27 ya están arreglados en la rama de trabajo** (con prueba automática; falta publicarlos). En total hay 35 hallazgos arreglados.
-- **Nada está publicado.** Producción sigue en la versión del 27/11. Los arreglos están en la rama `claude/great-meitner-w1idrk` (PR en borrador 86) y se pueden ver en la vista previa.
+- **Publicado solo el arreglo del contacto de la marca** (5/12, versión `d732608`, probado con servidor simulado). El resto no está publicado. Los arreglos están en la rama `claude/great-meitner-w1idrk` (PR en borrador 86) y se pueden ver en la vista previa.
 - **Lo más importante que encontramos:** (1) pantallas que dicen que algo anda cuando no anda (canal «Conectado» sin línea, «todo contestado» con gente esperando, Salud «en orden» con seguimientos trabados); (2) el mismo número con valores distintos según la pantalla; (3) fallas que el sistema se guardaba sin avisar; (4) el chat no se podía usar a 1024 px ni en el celular; (5) el rubro activo cambiaba solo.
 - **Falta decidir (dueños):** 9 puntos, al final del informe.
-- **Quedó sin hacer:** la prueba con clics de Chats y ficha, las dos revisiones de seguridad y la segunda opinión de diseño (dos cortes por límite de uso).
+- **Quedó sin hacer:** la prueba con clics de Chats y ficha (bloqueada el 5/12: la llave de solo mirar del entorno de Claude no coincide con la de producción), las dos revisiones de seguridad y la segunda opinión de diseño.
 
 ## Cifras
 
@@ -260,8 +261,8 @@ Además de mirar, se probó haciendo clic de verdad, con cosas de prueba llamada
 | Oficina (19 acciones) | Terminado | Valida bien vacíos, datos personales y dobles clics. Fallas: pedir cambios no le llega a Gemini (la versión nueva ignora el cambio); «Arrancar ahora» no muestra ningún mensaje si el formulario está plegado; la oficina no muestra a nadie trabajando cuando lo hace Gemini; el resultado sale con símbolos de formato sin interpretar. |
 | Laboratorio y Bot IA (19 hallazgos) | Terminado | La evaluación y la prueba de «Bot IA» responden con un guion fijo y dicen «Simulación guardada»; el selector «Rol de cada base» cambia el bot en vivo sin confirmar; «Pedir mejora» no le llegaba a nadie (arreglado en la rama); dos clics lanzan dos simulaciones; «Probar el bot real» no mira el tope de gasto. |
 | Jarvis y Cerebro (18 hallazgos) | Terminado y revisado por otro agente | Ver abajo. Lo más grave: **Gemini sin crédito prepago** desde el 4/12. |
-| Formularios, filtros y controles (16 hallazgos) | Terminado; **falta la revisión de otro agente** | Ver abajo. Lo más grave: guardar la marca pisaba datos de contacto, y **la prueba lo disparó en producción en 3 rubros**. |
-| Chats y ficha (acciones internas) | **No se hizo** | Se cortó dos veces por el límite de uso (4/12 y 5/12). |
+| Formularios, filtros y controles (16 hallazgos, 20 partes) | Terminado y **revisado por otro agente el 5/12**: 15 confirmados, 2 falsos, 3 dudosos | Ver abajo. Lo más grave: guardar la marca pisaba datos de contacto (arreglado y publicado el 5/12). |
+| Chats y ficha (acciones internas) | **Bloqueada el 5/12** | El panel rechaza la llave de solo mirar que manda el entorno de Claude («Llave de captura inválida», 401 en todas las pantallas privadas). Ver abajo. |
 
 El detalle de Oficina y Laboratorio está en `docs/oficina/auditoria-web/datos/informe-acc-oficina.md` e `informe-acc-laboratorio.md`.
 
@@ -298,7 +299,7 @@ Quedó de la prueba: una charla en «Charlas anteriores» del asistente (nombra 
 
 No se pudo probar: Jarvis lateral con respuesta buena en Coberturas y Autos (sin crédito), la voz, adjuntar archivos, «Ordenale» y «Arrancar» (gastan IA).
 
-### Formularios, filtros y controles (probado con clics en producción el 5/12; sin revisar todavía por otro agente)
+### Formularios, filtros y controles (probado con clics en producción el 5/12; revisado por otro agente contra el código el 5/12)
 
 16 guiones por la pantalla. Lo que escribe en la base se probó con el servidor simulado, salvo el guardado de la marca.
 
@@ -325,6 +326,65 @@ Anduvo bien: el doble clic no duplica, los rubros no se mezclan (0 contactos o c
 No se creó nada: ni campañas, ni citas, ni bases, ni notas. Mensajes a personas: 0.
 
 No se probó (por riesgo o por límite): confirmar acciones en lote, guardar una base, crear una cita, tocar líneas, plantillas, voz, pausa real y cambio de PIN real.
+
+**Revisión de otro agente (5/12, leyendo el código publicado y el de la rama).** Las 13 filas son 20 partes: **15 confirmadas, 2 falsas y 3 dudosas**. De las 15 confirmadas, en producción hoy queda arreglada 1 (la marca); en la rama, 2 (la marca y el rubro activo).
+
+| Parte | Veredicto | Nota |
+| --- | --- | --- |
+| Guardar marca borra el contacto | Confirmado | Arreglado y publicado el 5/12 (`d732608`). |
+| El rubro activo cambia solo | Confirmado | Arreglado en la rama; en producción sigue. |
+| Pausa general solo acepta PIN de 6 | Confirmado | Es solo de pantalla: el servidor acepta 6 u 8. Grave cuando el PIN pase a 8. |
+| CSV entrega 1.000 filas sin avisar | Confirmado por código | Pide hasta 2.000 en una sola consulta y el aviso de corte va en una cabecera que nadie lee: no puede mostrarse nunca. Las cifras no se midieron de nuevo. |
+| «+ Agregar número» y «+ Agregar estudio» se cierran aunque falle | Confirmado (los dos) | No miran la respuesta del servidor. |
+| «Quitar» número sin confirmar | Confirmado en parte | No pide confirmación, pero no borra: archiva con fecha y motivo. No hay pantalla para reactivarlo. **Baja a menor.** |
+| Importador no encuentra «Teléfono» con acentos de Windows | Confirmado | Lee el archivo como UTF-8; sin tilde o con «Celular» anda. |
+| Importador no lee punto y coma | Dudoso | La librería detecta el separador sola; la causa real parece ser el acento. |
+| Campaña: nombre de solo espacios | Confirmado | **Baja a menor.** |
+| Campaña: ritmo sin tope | Confirmado | Tampoco se comprueba mínimo ≤ máximo. En líneas por QR lo frena el cupo de la línea. |
+| Chats muestra «0 conversaciones» si falla la consulta | Confirmado | Sin mensaje ni botón; reintenta solo por intervalo. |
+| Pantallas de más de 10 s | Dudoso | No se puede comprobar leyendo. |
+| Teléfono del administrador: error genérico | Confirmado | El servidor manda el motivo y la pantalla no lo muestra. |
+| Teléfono del administrador: sin validar | **Falso** | El servidor valida formato y largo. |
+| Paginado fuera de rango | Confirmado | |
+| Importador: obligatorios sin marcar | Confirmado | El botón queda apagado sin decir por qué. |
+| Errores en inglés | Dudoso | Hay base en el importador; en «Nueva cita» no se encontró ninguno. |
+| Cambiar PIN: no compara «nuevo» y «repetir» | **Falso** | El servidor compara y la pantalla muestra el error. |
+| «1 movimientos» | Confirmado | |
+
+Hallazgos nuevos de la revisión (leídos en el código, no vistos en pantalla):
+
+| Qué | Gravedad propuesta |
+| --- | --- |
+| Números de aviso: el servidor guarda cualquier texto como teléfono. Con el cierre sin mirar la respuesta, un número mal escrito queda como destino de avisos sin error. | Medio |
+| Estudios: el servidor no valida nombre ni área, y un cuerpo inválido hace fallar la ruta. | Medio |
+| «Guardar» puede quedar trabado en esos dos formularios si se corta la conexión; «Quitar» tampoco avisa si falla. | Menor |
+| Teléfono del administrador: guardar el campo vacío borra el número y dice «guardado», sin confirmar. Es el teléfono principal de avisos. | Medio |
+
+**Prueba del arreglo de la marca con servidor simulado (5/12).** La app en la versión publicada (`d732608`) contra una base falsa en memoria: 13 de 13 comprobaciones pasan (guardar sin cambios conserva los 6 datos; cambiar o vaciar el WhatsApp toca solo ese dato; marca sin contacto o inexistente no rompe; un rubro no toca a otro; sin sesión o con sesión alterada rechaza). En la base real, los valores de contacto de las 4 marcas son texto y cortos, así que el primer guardado real no pierde nada. No se probó el formulario con clics en un navegador ni contra la base real. Detalles que dejó la prueba, ninguno alcanzable desde el formulario de hoy:
+
+| Qué | Gravedad propuesta |
+| --- | --- |
+| Si otro programa llama al guardado sin mandar el contacto, borra el WhatsApp guardado. | Menor |
+| Valores de contacto que no sean texto se pierden al guardar y los de más de 200 caracteres se cortan. Hoy no hay ninguno así. | Menor |
+| El resto de la ficha de marca (servicios, público) se reemplaza entero en cada guardado. | Menor |
+| Leer y guardar no es un solo paso: dos guardados simultáneos del mismo rubro pueden pisarse. | Menor |
+| Un cuerpo que no es JSON contesta «Perfil no válido.». | Menor |
+
+**Prueba automática inestable (5/12).** «A29/Search Console… firma alterada» (`tests/unitarias/reglas-base-captacion.test.ts`) falla al azar en 1 de cada 8 corridas, también sin ningún cambio. No tapa un error del panel, pero puede frenar una publicación sin motivo. Menor.
+
+### Chats y ficha (5/12: no se pudo probar con clics)
+
+Todas las pantallas privadas de producción contestan «Llave de captura inválida» (401) a los pedidos que salen del entorno de Claude, también con una sesión iniciada con el código. Motivo: el entorno agrega a cada pedido la llave de solo mirar, y el panel, apenas la ve, deja de lado la sesión y valida solo la llave; la que llega no coincide con la variable `PANEL_LLAVE_CAPTURA` de Vercel. No se intentó esquivarlo. Escrituras hechas: 0. **Hace falta (dueños):** igualar la llave del entorno de Claude con la de Vercel. Quedó listo el guion con el corte de escrituras (`docs/oficina/auditoria-web/flujo-chats-ficha.js`) y las notas en `docs/oficina/auditoria-web/datos/prueba-clics-chats-ficha.md`.
+
+Mientras tanto, leído en el código (comprobado por Claude; no visto en pantalla):
+
+| Qué | Gravedad propuesta |
+| --- | --- |
+| Chat, casilla «Agente IA activo»: cambia en pantalla al instante y no mira la respuesta. Si el pedido falla, la pantalla dice «Responde una persona» y el bot sigue activo (o al revés). | Grave |
+| Ficha editable de Jurídico: no mira la respuesta del servidor; muestra «Guardado» aunque haya fallado. | Grave |
+| «Cancelar» cita: un clic, sin confirmar y sin aviso si falla. | Medio |
+
+Bien resueltos en el código: «Devolver al bot» pide confirmación; las acciones de la ficha muestran el error y frenan el doble clic; agendar cita muestra el error.
 
 ## Detalles de diseño
 
@@ -434,8 +494,8 @@ Ninguno de los arreglos publicados el 27/11 (turnos en hora argentina, pausar ca
 - **Un celular real:** se usó el navegador en modo iPhone 13.
 - **La escena 3D de la Oficina** no respondió a clics en el navegador de prueba (sin placa de video); se probó el plano liviano.
 - **«Conectado» en verde en la vista previa:** la vista previa no tiene las credenciales de WhatsApp, así que ahí todas las líneas salen «sin comprobar». Ese caso está cubierto por las pruebas automáticas, no visto en pantalla.
-- **La prueba con clics de Chats y ficha, las dos revisiones de seguridad y la segunda opinión de diseño:** no se hicieron (dos cortes por límite de uso).
-- **La prueba de formularios no tiene todavía la revisión de un segundo agente.** Sus hallazgos figuran como los informó quien probó; el del contacto de la marca sí se comprobó en la base.
+- **La prueba con clics de Chats y ficha:** bloqueada el 5/12 por la llave de solo mirar (ver «Pruebas con clics»). **Las dos revisiones de seguridad y la segunda opinión de diseño:** todavía no se hicieron.
+- **De la prueba de formularios** quedaron 3 partes dudosas que no se pueden cerrar leyendo (tiempos de carga, punto y coma del importador, errores en inglés) y las cifras del CSV no se volvieron a medir.
 - **Los tres arreglos del 5/12** (IA sin crédito, línea de campañas, contacto de la marca) tienen prueba automática pero no se vieron en la vista previa.
 - **Si la campaña en curso siguió enviando el 5/12 con la IA sin crédito:** no se volvió a mirar después de las 21:20 del 4/12.
 - **Los arreglos todavía no pasaron por el revisor de otro modelo.** Tienen prueba automática y se vieron en la vista previa, pero la revisión cruzada es el paso que falta antes de publicar.
@@ -447,7 +507,7 @@ Ninguno de los arreglos publicados el 27/11 (turnos en hora argentina, pausar ca
 | Especificado | Sí: cada arreglo responde a un hallazgo numerado. |
 | Implementado | Sí, en la rama `claude/great-meitner-w1idrk` (PR en borrador 86). |
 | Probado | 1.035 pruebas automáticas pasan; tipos, lint y compilación bien. Visto en la vista previa: Configuración, Hoy, Resumen, Salud, chat a 1024, celular y 1440, cajas en oscuro y claro. |
-| Publicado | **No.** Producción sigue en la versión del 27/11 (commit `4b43995`). |
+| Publicado | **Solo el arreglo del contacto de la marca** (5/12): producción está en `d732608`, con respaldo del main anterior en la rama `respaldo/main-20261205-135919`. El resto de la rama no está publicado. |
 | Habilitado | No aplica hasta publicar. Ninguna migración nueva: no cambia la base. |
 
 **Aviso sobre las publicaciones.** Una compilación de la vista previa falló el 4/12 porque Google Fonts devolvió una dirección sin extensión; la siguiente pasó sin cambios. No es de estos arreglos, pero puede frenar una publicación a producción: conviene servir las fuentes desde el repo.

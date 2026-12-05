@@ -133,3 +133,14 @@ No publiques nada sin mi OK. Al cerrar cada tarea actualizá el informe docs/ofi
 **Sigue corriendo (2 subagentes; el resultado llega como aviso):** revisión de los 16 hallazgos de formularios contra el código, y prueba con clics de Chats y ficha (su guion `docs/oficina/auditoria-web/flujo-chats-ficha.js` está sin guardar en git a propósito: se audita antes).
 
 **Próximo:** auditar esos dos resultados y sumarlos al informe y al Word → dos revisiones de seguridad (detalle solo en Word al dueño) → naksha → revisión de todos los arreglos por otro modelo → tarea de la Oficina y cuerpo del PR 86.
+
+## Checkpoint del 5/12 (~15:40 AR, después de un corte por límite de uso)
+
+**Cerrado y ya en el informe, el Word (regenerado con pandoc desde el `.md`, usando el Word anterior como plantilla) y la tarea de la Oficina (tabla `bandeja_claude`):**
+
+- Revisión de formularios por otro agente: 20 partes → 15 confirmadas, 2 falsas, 3 dudosas; 4 hallazgos nuevos. Claude comprobó por muestreo 5 de las evidencias.
+- Prueba simulada de la marca y sus 5 detalles menores; prueba automática inestable de Search Console.
+- **Chats y ficha: BLOQUEADA.** Producción contesta 401 «Llave de captura inválida» a todo pedido privado que sale de este entorno (el proxy agrega `x-captura-key`; el panel, al verla, ignora la cookie). Comprobado por Claude con dos pedidos. No se esquivó. **Pendiente del dueño:** igualar la llave del entorno de Claude con `PANEL_LLAVE_CAPTURA` en Vercel. Mientras no se arregle, desde la nube no se puede mirar ninguna pantalla privada (afecta también a naksha si quiere ver producción y a «ver en la vista previa»: probar si la vista previa también la recibe). Quedaron el guion con corte de escrituras (`flujo-chats-ficha.js`) y 3 hallazgos leídos en el código (casilla «Agente IA activo» y ficha de Jurídico no miran la respuesta: graves; cancelar cita sin confirmar: medio).
+- PR 101: se quitó la suscripción a avisos (regla del dueño).
+
+**Próximo:** dos revisiones de seguridad leyendo el código (detalle solo en Word al dueño, fuera del repo) → naksha → revisión de todos los arreglos por otro modelo → cuerpo del PR 86.
