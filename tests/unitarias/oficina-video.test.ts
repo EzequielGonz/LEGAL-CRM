@@ -101,3 +101,13 @@ test("hrefDeRuta: lleva a la pantalla real de la sección o la pestaña, nunca a
   assert.equal(hrefDeRuta(["Inventada"], "juridico"), null);
   assert.equal(hrefDeRuta([], "juridico"), null);
 });
+
+test("plan B: si un paso nombra una sección del panel, el video muestra su pantalla real", async () => {
+  const { rutaMencionada } = await import("../../src/lib/oficina/video");
+  const secs = [{ label: "Bot IA", tabs: ["Instrucciones", "Pruebas"] }, { label: "Conversaciones", tabs: ["Activos"] }];
+  assert.deepEqual(rutaMencionada("Ir a la sección Bot IA del menú principal", secs), ["Bot IA"]);
+  assert.deepEqual(rutaMencionada("En Conversaciones, pestaña Activos, falta el filtro", secs), ["Conversaciones", "Activos"]);
+  assert.equal(rutaMencionada("Arreglar el texto de bienvenida", secs), undefined);
+  const g = guionDesdeResultado("Resumen\n1. Ir a la sección Bot IA del menú principal", secs);
+  assert.deepEqual(g.escenas[0].ruta, ["Bot IA"]);
+});

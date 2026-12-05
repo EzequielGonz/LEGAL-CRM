@@ -124,7 +124,7 @@ function PantallaReal({ href, titulo, despues }: { href: string; titulo: string;
   useEffect(() => {
     const el = caja.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(([e]) => setEscala(Math.max(0.2, e.contentRect.width / 1280)));
+    const ro = new ResizeObserver(([e]) => setEscala(e.contentRect.width / 1280));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -133,6 +133,9 @@ function PantallaReal({ href, titulo, despues }: { href: string; titulo: string;
     <div ref={caja} className={`of3-vid-real${despues ? " despues" : ""}`} style={{ height: Math.round(800 * escala) }}>
       <iframe
         src={href}
+        // Solo mirar: sin scripts (nada se carga ni se dispara solo) y sin foco ni clics.
+        sandbox="allow-same-origin"
+        inert
         title={`Pantalla real: ${titulo}`}
         tabIndex={-1}
         aria-hidden="true"
@@ -143,7 +146,7 @@ function PantallaReal({ href, titulo, despues }: { href: string; titulo: string;
       {!listo && <span className="cargando">Cargando la pantalla real…</span>}
       {despues && (
         <div className="marcas">
-          {(nuevos.length ? nuevos : despues.elementos.slice(0, 3)).map((x, i) => (
+          {(nuevos.length ? nuevos : despues.elementos).slice(0, 3).map((x, i) => (
             <span key={`${x.texto}${i}`} className={x.quitado ? "quitado" : "nuevo"}>
               <em>{x.quitado ? "Se va" : "Nuevo"}</em> {x.texto}
             </span>
@@ -337,10 +340,11 @@ export function Reproductor({ guion, slug = "juridico", alCerrar }: { guion: Gui
                   {e.ruta?.length ? ` · ${e.ruta.join(" › ")}` : e.donde ? ` · ${e.donde}` : ""}
                 </span>
                 <h6 className="of3-vid-tit">{e.titulo}</h6>
+                {real && <PantallaReal href={real} titulo={e.titulo} despues={e.pantallaDespues ?? { titulo: e.titulo, elementos: [{ tipo: "texto", texto: e.despues, nuevo: true }] }} />}
                 <div className="of3-vid-dos">
                   <div className="of3-vid-hoy">
                     <b>Antes</b>
-                    {real ? <PantallaReal href={real} titulo={e.titulo} /> : e.pantallaAntes ? <Maqueta m={e.pantallaAntes} lado="antes" /> : null}
+                    {!real && e.pantallaAntes ? <Maqueta m={e.pantallaAntes} lado="antes" /> : null}
                     <p>{e.hoy}</p>
                   </div>
                   <span className="of3-vid-flecha" aria-hidden="true">
@@ -348,11 +352,7 @@ export function Reproductor({ guion, slug = "juridico", alCerrar }: { guion: Gui
                   </span>
                   <div className="of3-vid-despues">
                     <b>Después</b>
-                    {real ? (
-                      <PantallaReal href={real} titulo={e.titulo} despues={e.pantallaDespues ?? { titulo: e.titulo, elementos: [{ tipo: "texto", texto: e.despues, nuevo: true }] }} />
-                    ) : e.pantallaDespues ? (
-                      <Maqueta m={e.pantallaDespues} lado="despues" />
-                    ) : null}
+                    {!real && e.pantallaDespues ? <Maqueta m={e.pantallaDespues} lado="despues" /> : null}
                     <p>{e.despues}</p>
                   </div>
                 </div>

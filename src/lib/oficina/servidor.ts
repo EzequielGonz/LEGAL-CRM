@@ -432,7 +432,7 @@ export async function guionDeVideo(id: string): Promise<{ ok: true; guion: Guion
   const f = leida.data as any;
   if (!f) return { ok: false, status: 404, error: "No encontré esa tarea." };
   if (!f.resultado) return { ok: false, status: 409, error: "La tarea todavía no tiene resultado para explicar." };
-  const planB = () => ({ ok: true as const, guion: guionDesdeResultado(String(f.resultado)) });
+  const planB = () => ({ ok: true as const, guion: guionDesdeResultado(String(f.resultado), menuParaVideo(slugDeTarea(f.rubro_id ?? null))) });
   if (!process.env.GEMINI_API_KEY) return planB();
   const rubroId = f.rubro_id ?? null;
   const tope = await chequearTopeGemini({ rubroId });

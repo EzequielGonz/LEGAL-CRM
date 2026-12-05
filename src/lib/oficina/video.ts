@@ -192,7 +192,19 @@ const PASOS_POR_DEFECTO = ["Claude hace los cambios aparte, sin tocar lo que and
  * Plan B sin Gemini: toma los puntos numerados del resultado («1. …»). Es
  * menos claro, pero nunca deja la tarea sin video.
  */
-export function guionDesdeResultado(resultado: string): GuionVideo {
+/** Sección (y pestaña) del panel que nombra un texto, para mostrar su pantalla real. */
+export function rutaMencionada(texto: string, secciones: { label: string; tabs: string[] }[] = []): string[] | undefined {
+  const t = texto.toLowerCase();
+  const aparece = (n: string) => n.length > 2 && new RegExp(`(^|[^\\p{L}])${n.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}])`, "u").test(t);
+  for (const s of secciones) {
+    if (!aparece(s.label)) continue;
+    const tab = s.tabs.find((x) => aparece(x));
+    return tab ? [s.label, tab] : [s.label];
+  }
+  return undefined;
+}
+
+export function guionDesdeResultado(resultado: string, secciones: { label: string; tabs: string[] }[] = []): GuionVideo {
   const lineas = resultado.split("\n").map((l) => l.trim());
   const puntos = lineas.filter((l) => /^\d+[.)]\s+/.test(l)).slice(0, MAX_ESCENAS);
   const escenas: EscenaVideo[] = puntos.map((l) => {
@@ -207,6 +219,7 @@ export function guionDesdeResultado(resultado: string): GuionVideo {
       despues: "Queda arreglado como dice el título.",
       paraQue: "",
       necesita: consulta ? "consulta" : "tu_ok",
+      ...(rutaMencionada(texto, secciones) ? { ruta: rutaMencionada(texto, secciones) } : {}),
     };
   });
   const primera = lineas.find((l) => l && !/^\d+[.)]/.test(l)) ?? "Cambios propuestos por la Oficina";
