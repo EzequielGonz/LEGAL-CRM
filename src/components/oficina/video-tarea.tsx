@@ -165,6 +165,10 @@ function PantallaReal({ href, titulo, despues }: { href: string; titulo: string;
   );
 }
 
+function sinRotulo(t: string): string {
+  return t.replace(/^(Dónde|Qué se propone):\s*/, "");
+}
+
 export function VideoTarea({ t }: { t: TareaOficina }) {
   const [guion, setGuion] = useState<GuionVideo | null>(null);
   const [cargando, setCargando] = useState(false);
@@ -301,6 +305,8 @@ export function Reproductor({ guion, slug = "juridico", alCerrar }: { guion: Gui
   }, []);
 
   const p = lista[i];
+  // Video armado sin Gemini: las cajas dicen «Dónde» y «Qué se propone», sin repetir el rótulo en el texto.
+  const planB = guion.fuente === "resultado";
   return (
     <div className="of3-vid" role="region" aria-label="Video de los cambios">
       <div className="of3-vid-escena" aria-live={voz ? "off" : "polite"}>
@@ -356,20 +362,20 @@ export function Reproductor({ guion, slug = "juridico", alCerrar }: { guion: Gui
                 </span>
                 <h6 className="of3-vid-tit">{e.titulo}</h6>
                 <div className={`of3-vid-cuerpo${real ? "" : " uno"}`}>
-                {real && <PantallaReal href={real} titulo={e.titulo} despues={e.pantallaDespues ?? { titulo: e.titulo, elementos: [{ tipo: "texto", texto: e.despues, nuevo: true }] }} />}
+                {real && <PantallaReal href={real} titulo={e.titulo} despues={e.pantallaDespues ?? { titulo: e.titulo, elementos: [{ tipo: "texto", texto: sinRotulo(e.despues), nuevo: true }] }} />}
                 <div className="of3-vid-dos">
                   <div className="of3-vid-hoy">
-                    <b>Antes</b>
+                    <b>{planB ? "Dónde" : "Antes"}</b>
                     {!real && e.pantallaAntes ? <Maqueta m={e.pantallaAntes} lado="antes" /> : null}
-                    <p>{e.hoy}</p>
+                    <p>{sinRotulo(e.hoy)}</p>
                   </div>
                   <span className="of3-vid-flecha" aria-hidden="true">
                     →
                   </span>
                   <div className="of3-vid-despues">
-                    <b>Después</b>
+                    <b>{planB ? "Qué se propone" : "Después"}</b>
                     {!real && e.pantallaDespues ? <Maqueta m={e.pantallaDespues} lado="despues" /> : null}
-                    <p>{e.despues}</p>
+                    <p>{sinRotulo(e.despues)}</p>
                   </div>
                 </div>
                 </div>

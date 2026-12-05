@@ -119,7 +119,7 @@ test("plan B: nunca dice «Queda arreglado como dice el título» y separa dónd
   assert.equal(g.escenas[0].hoy, "Dónde: Bot IA.");
   assert.match(g.escenas[0].despues, /^Qué se propone: agregar un aviso/);
   assert.deepEqual(g.escenas[0].ruta, ["Bot IA"]);
-  assert.match(g.escenas[1].hoy, /no nombra una sección/);
+  assert.match(g.escenas[1].hoy, /no en una pantalla puntual/);
   assert.equal(g.escenas[1].ruta, undefined);
 });
 

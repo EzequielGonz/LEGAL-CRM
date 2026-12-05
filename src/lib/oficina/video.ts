@@ -247,8 +247,8 @@ export function guionDesdeResultado(resultado: string, secciones: { label: strin
     const ruta = rutaMencionada(texto, secciones);
     return {
       titulo: resumirPaso(partes.length ? antes : texto.split(/[.;]/)[0], 60),
-      donde: ruta ? ruta.join(" › ") : "Sección sin identificar",
-      hoy: ruta ? `Dónde: ${ruta.join(" › ")}.` : "Dónde: el paso no nombra una sección del panel.",
+      donde: ruta ? ruta.join(" › ") : "",
+      hoy: ruta ? `Dónde: ${ruta.join(" › ")}.` : "Dónde: en general, no en una pantalla puntual.",
       despues: `Qué se propone: ${resumirPaso(cuerpo)}`,
       paraQue: "",
       necesita: /consult|aparte|decid/i.test(texto) ? "consulta" : "tu_ok",
