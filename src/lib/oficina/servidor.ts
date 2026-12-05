@@ -446,7 +446,7 @@ export async function guionDeVideo(id: string): Promise<{ ok: true; guion: Guion
         model: identificadorModelo(),
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         // Respuesta corta y con poco razonamiento: con el razonamiento por defecto se cortaba a los 25 s.
-        config: { responseMimeType: "application/json", maxOutputTokens: 4096, thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } },
+        config: { responseMimeType: "application/json", maxOutputTokens: 8192, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } },
       }),
       new Promise<never>((_, no) => setTimeout(() => no(new Error("tiempo")), SEGUNDOS_GEMINI_VIDEO * 1000)),
     ]);
