@@ -309,10 +309,12 @@ const PIDE_NUMEROS = /semana|c[oó]mo (viene|vamos|va|venimos|estamos)|resum|n[u
  * si la persona pide números de la semana, contesta con los del tablero y una tarjeta de barras; si no,
  * explica por qué no puede pensar la respuesta. Nunca inventa: todo sale del tablero.
  */
-export function respuestaSinIA(pedido: string, t: TableroJarvis | null, motivo: "sin_clave" | "tope"): { texto: string; tarjetas: TarjetaJarvis[] } {
+export function respuestaSinIA(pedido: string, t: TableroJarvis | null, motivo: "sin_clave" | "tope" | "sin_credito"): { texto: string; tarjetas: TarjetaJarvis[] } {
   const porQue =
     motivo === "tope"
       ? "Por hoy llegué al tope de gasto de IA que dejaste configurado, así que no puedo pensar respuestas nuevas."
+      : motivo === "sin_credito"
+      ? "Se terminó el crédito prepago de Gemini, así que no puedo pensar respuestas nuevas hasta que se recargue en AI Studio."
       : "En este entorno no tengo la clave de la IA, así que no puedo pensar respuestas nuevas.";
   const s = t?.semana ?? null;
   if (!PIDE_NUMEROS.test(pedido) || !s) {

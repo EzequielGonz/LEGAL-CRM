@@ -5,6 +5,7 @@ import { RUBRO_IDS } from "@/lib/rubros";
 import { conversarConJarvis, validarImagenes, type MensajeAsistente } from "@/lib/asistente/motor";
 import { pantallaDeRuta, perfilCoincideConRuta, rutaSegura } from "@/lib/jarvis/pantallas";
 import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
+import { esFaltaDeCreditoIA } from "@/lib/ia/credito";
 import { leerTablero } from "@/lib/jarvis/servidor";
 import { respuestaSinIA } from "@/lib/jarvis/tablero";
 
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
     : [];
   if (mensajes.length === 0 || mensajes[mensajes.length - 1].rol !== "usuario") return NextResponse.json({ error: "Escribí qué necesitás." }, { status: 400 });
   // Sin clave de IA (por ejemplo en una vista previa) o con el tope: respuesta por reglas con los números del panel.
-  const sinIA = async (motivo: "sin_clave" | "tope") => {
+  const sinIA = async (motivo: "sin_clave" | "tope" | "sin_credito") => {
     const tablero = await leerTablero(perfil).catch(() => null);
     const r = respuestaSinIA(mensajes[mensajes.length - 1].texto, tablero, motivo);
     return NextResponse.json({ texto: r.texto, propuestas: [], enlaces: [], borradores: [], tarjetas: r.tarjetas, descartadas: 0, sinIA: true });
@@ -50,6 +51,8 @@ export async function POST(request: Request) {
     return NextResponse.json(await conversarConJarvis(perfil, mensajes, validarImagenes(body?.imagenes), { pantalla: pantallaDeRuta(ruta).pantalla, ruta }));
   } catch (err) {
     console.error("[jarvis]", (err as Error)?.message ?? err);
+    // 5/12: sin crédito no sirve «probá de nuevo»; contesta con los números del panel y dice por qué.
+    if (esFaltaDeCreditoIA(err)) return sinIA("sin_credito");
     return NextResponse.json({ error: "No pude responder ahora. Probá de nuevo en unos segundos." }, { status: 502 });
   }
 }
