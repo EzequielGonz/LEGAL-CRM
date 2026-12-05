@@ -14,7 +14,12 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
-  const { data } = await createAdminClient().from("agent_requests").select("*").order("created_at", { ascending: false }).limit(100);
+  // 5/12 · revisión cruzada: el filtro por rubro va en el servidor. Antes llegaban los últimos 100 de todos
+  // los rubros y la pantalla filtraba: un rubro con pocos pedidos podía quedar sin ver los suyos.
+  const rubro = new URL(request.url).searchParams.get("rubro")?.trim().slice(0, 60) ?? "";
+  let consulta = createAdminClient().from("agent_requests").select("*").order("created_at", { ascending: false }).limit(100);
+  if (rubro) consulta = consulta.like("pedido", `[${rubro.replace(/[%_\\]/g, "")} · %`);
+  const { data } = await consulta;
   return NextResponse.json({ pedidos: data ?? [] });
 }
 

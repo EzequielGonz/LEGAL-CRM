@@ -1,4 +1,4 @@
-import { enlaceIndicador, indicadorPorClave, listarIndicador } from "@/lib/indicadores";
+import { contarIndicador, enlaceIndicador, indicadorPorClave, listarIndicador } from "@/lib/indicadores";
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { GRUPOS_PERSONAS, motivoLegible, resumenPersonas, type GrupoPersonas, type ResumenPersonas } from "@/lib/estadisticas-personas";
@@ -365,7 +365,9 @@ export async function TableroHoy({
 
   // ---- 22/11: la pantalla principal (bento) con los mismos datos de arriba; el detalle queda en «Ver más».
   const porDerivar = totalCaptados ?? paraDerivar.length;
-  const conteos = { esperan: atender.length, porDerivar, esperanDeMas, posibles: ((posibles.filas ?? []) as any[]).length };
+  // 4/12 · auditoría: la cifra «Esperan a una persona» (Perfiles, Resumen, Jarvis) también se ve en Hoy, con su lista.
+  const pidenPersona = await contarIndicador(rubroId, indicadorPorClave("requiere_humano")!).then((r) => r.count).catch(() => null);
+  const conteos = { esperan: atender.length, porDerivar, esperanDeMas, posibles: ((posibles.filas ?? []) as any[]).length, pidenPersona };
   const salud = saludItems ? resumenSalud(saludItems) : null;
   const primero = saludItems && salud && salud.rojo > 0 ? lecturaSimple(saludItems.filter((i) => i.estado === "rojo")[0]).que : saludItems && salud && salud.amarillo > 0 ? lecturaSimple(saludItems.filter((i) => i.estado === "amarillo")[0]).que : null;
   const franja = franjaDeEstado({
@@ -373,7 +375,9 @@ export async function TableroHoy({
     amarillos: salud?.amarillo ?? 0,
     primero,
     hrefSalud: `/salud?perfil=${encodeURIComponent(slug)}`,
-    lineas: [{ tono: chipLinea.tono as any, texto: chipLinea.texto }, ...chipsWasender.map((c) => ({ tono: c.tono as any, texto: c.texto, href: c.href })), ...motivosParo.map((m) => ({ tono: m.tono as any, texto: m.texto }))],
+    lineas: [{ tono: chipLinea.tono as any, texto: chipLinea.texto }, ...chipsWasender.map((c) => ({ tono: c.tono as any, texto: c.texto, href: c.href }))],
+    // 4/12 · auditoría: los motivos de paro iban dentro de «líneas» y la franja decía «3 líneas con problema» con una sola línea.
+    paros: motivosParo.map((m) => ({ tono: m.tono as any, texto: m.texto })),
     cifrasSinLeer,
   });
   const decidir = filasParaDecidir({
@@ -381,6 +385,7 @@ export async function TableroHoy({
     hrefResponder: `${aqui}&todo=1#hoy-cola`,
     hrefDerivar: `${aqui}&todo=1#hoy-captados`,
     hrefPosibles: enlaceIndicador(slug, "posible_captacion", aqui),
+    hrefPidenPersona: enlaceIndicador(slug, "requiere_humano", aqui),
     campana: camp ? { texto: chipCampana.texto, href: chipCampana.href ?? baseCampanas, tono: chipCampana.tono as any } : null,
   });
   return (

@@ -1,10 +1,9 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { colasDeHoy } from "@/lib/hoy/colas";
 import { indicadorPorClave, listarIndicador, rubroIdDe } from "@/lib/indicadores";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { enlaceConversacion } from "@/lib/cartera";
 import { propuestasPendientes } from "@/lib/jarvis/servidor";
-import { leerSalud } from "@/lib/salud";
+import { leerSaludCompleta } from "@/lib/salud/completa";
 import { itemsDelPerfil } from "@/lib/salud/por-perfil";
 import { startOfArgentinaDay } from "@/lib/horario";
 import type { SlugPerfil } from "@/lib/marca";
@@ -22,18 +21,20 @@ export async function leerListaCorta(slug: SlugPerfil, clave: ClaveLista, ahora 
   const areas = AREAS_DE_PERFIL[slug] ?? [slug];
   switch (clave) {
     case "esperan": {
-      const { esperan } = await colasDeHoy(rubroId, areas);
+      // 4/12 · auditoría: la cifra del Resumen cuenta «Esperan a una persona» y la lista traía otra cosa
+      // («Te escribieron»), por eso «Responder a 14» abría 4. Ahora las dos salen del mismo indicador.
+      const r = await listarIndicador(rubroId, indicadorPorClave("requiere_humano")!, { orden: "silencio" });
       return {
-        total: esperan.length,
-        items: esperan.slice(0, MAX).map((f) => ({
-          id: f.conversationId,
-          nombre: nombreCorto(f.nombre),
-          detalle: `Espera ${haceCuanto(f.desde, ahora) ?? "su respuesta"}`,
-          oportunidadId: f.oportunidadId,
-          conversationId: f.conversationId,
-          contactId: f.contactId,
-          chatHref: enlaceConversacion(slug, f.conversationId),
-          fichaHref: f.contactId ? `/ficha/${f.contactId}` : null,
+        total: r.total,
+        items: (r.filas ?? []).slice(0, MAX).map((o: any) => ({
+          id: o.id,
+          nombre: nombreCorto(o.contacts?.full_name),
+          detalle: `Pidió una persona${haceCuanto(o.last_inbound_at ?? o.updated_at, ahora) ? ` · escribió ${haceCuanto(o.last_inbound_at ?? o.updated_at, ahora)}` : ""}`,
+          oportunidadId: o.id,
+          conversationId: o.conversation_id ?? null,
+          contactId: o.contact_id ?? null,
+          chatHref: o.conversation_id ? enlaceConversacion(slug, o.conversation_id) : null,
+          fichaHref: o.contact_id ? `/ficha/${o.contact_id}` : null,
         })),
       };
     }
@@ -89,7 +90,7 @@ export async function leerListaCorta(slug: SlugPerfil, clave: ClaveLista, ahora 
       };
     }
     case "alertas": {
-      const salud = await leerSalud(ahora);
+      const salud = await leerSaludCompleta();
       const items = itemsDelPerfil(salud, slug).filter((i) => i.estado === "rojo" || i.estado === "amarillo");
       return {
         total: items.length,

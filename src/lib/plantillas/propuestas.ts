@@ -10,6 +10,8 @@ export interface PlantillaPropuesta {
   categoria: string;
   cuerpo: string;
   botones: string[];
+  /** Ejemplos para las variables que revisa Meta (uno por variable, en orden). Sin esto se usan ejemplos genéricos. */
+  ejemplos?: string[];
 }
 
 export const PLANTILLAS_PROPUESTAS: PlantillaPropuesta[] = [
@@ -70,4 +72,13 @@ export const PLANTILLAS_PROPUESTAS: PlantillaPropuesta[] = [
   {"rubro": "marketing", "proposito": "campana", "nombre": "mkt_sb_canal", "categoria": "MARKETING", "cuerpo": "Hola, ¿cómo estás? Soy {{1}}, de Kocos Marketing. Te hago una sola pregunta para ver si te podemos ayudar: ¿tus clientes te encuentran más por Instagram, por Google o por recomendación?", "botones": []},
   {"rubro": "marketing", "proposito": "campana", "nombre": "mkt_sb_freno", "categoria": "MARKETING", "cuerpo": "Hola, soy {{1}}, de Kocos Marketing. Hacemos webs, redes y automatizaciones, empezando por lo que más esté frenando a tu negocio hoy. Si tuvieras que elegir una sola cosa para mejorar, ¿cuál sería?", "botones": []},
   {"rubro": "marketing", "proposito": "seguimiento", "nombre": "mkt_sb_seguimiento_objetivo", "categoria": "MARKETING", "cuerpo": "Hola {{1}}, retomo lo que hablamos. Para que el equipo te arme una propuesta a medida me falta un dato: ¿cuál es el objetivo principal para los próximos meses?", "botones": []},
+  // 05/12: recordatorios de la llamada al captado (mismo nombre en los 4 rubros; {{…}} cambia según quién llama).
+  {"rubro": "juridico", "proposito": "recordatorio_llamada", "nombre": "recordatorio_llamada_dia_antes", "categoria": "UTILITY", "cuerpo": "Hola, te recordamos que {{1}} te llama {{2}}. Si ese día no podés, tocá «Cambiar el día» o escribinos por acá y lo pasamos al día que quieras.", "botones": ["Cambiar el día"], "ejemplos": ["el martes 9 a la tarde", "un abogado del estudio"]},
+  {"rubro": "juridico", "proposito": "recordatorio_llamada", "nombre": "recordatorio_llamada_1h", "categoria": "UTILITY", "cuerpo": "Hola, en una hora te llama {{1}}. Si no podés atender, tocá «Cambiar el día» o decinos por acá qué día te queda bien y lo reprogramamos.", "botones": ["Cambiar el día"], "ejemplos": ["un abogado del estudio"]},
+  {"rubro": "coberturas_medicas", "proposito": "recordatorio_llamada", "nombre": "recordatorio_llamada_dia_antes", "categoria": "UTILITY", "cuerpo": "Hola, te recordamos que {{1}} te llama {{2}}. Si ese día no podés, tocá «Cambiar el día» o escribinos por acá y lo pasamos al día que quieras.", "botones": ["Cambiar el día"], "ejemplos": ["el martes 9 a la tarde", "un asesor"]},
+  {"rubro": "coberturas_medicas", "proposito": "recordatorio_llamada", "nombre": "recordatorio_llamada_1h", "categoria": "UTILITY", "cuerpo": "Hola, en una hora te llama {{1}}. Si no podés atender, tocá «Cambiar el día» o decinos por acá qué día te queda bien y lo reprogramamos.", "botones": ["Cambiar el día"], "ejemplos": ["un asesor"]},
+  {"rubro": "agencia_0km", "proposito": "recordatorio_llamada", "nombre": "recordatorio_llamada_dia_antes", "categoria": "UTILITY", "cuerpo": "Hola, te recordamos que {{1}} te llama {{2}}. Si ese día no podés, tocá «Cambiar el día» o escribinos por acá y lo pasamos al día que quieras.", "botones": ["Cambiar el día"], "ejemplos": ["el martes 9 a la tarde", "un asesor comercial"]},
+  {"rubro": "agencia_0km", "proposito": "recordatorio_llamada", "nombre": "recordatorio_llamada_1h", "categoria": "UTILITY", "cuerpo": "Hola, en una hora te llama {{1}}. Si no podés atender, tocá «Cambiar el día» o decinos por acá qué día te queda bien y lo reprogramamos.", "botones": ["Cambiar el día"], "ejemplos": ["un asesor comercial"]},
+  {"rubro": "marketing", "proposito": "recordatorio_llamada", "nombre": "recordatorio_llamada_dia_antes", "categoria": "UTILITY", "cuerpo": "Hola, te recordamos que {{1}} te llama {{2}}. Si ese día no podés, tocá «Cambiar el día» o escribinos por acá y lo pasamos al día que quieras.", "botones": ["Cambiar el día"], "ejemplos": ["el martes 9 a la tarde", "una persona de nuestro equipo"]},
+  {"rubro": "marketing", "proposito": "recordatorio_llamada", "nombre": "recordatorio_llamada_1h", "categoria": "UTILITY", "cuerpo": "Hola, en una hora te llama {{1}}. Si no podés atender, tocá «Cambiar el día» o decinos por acá qué día te queda bien y lo reprogramamos.", "botones": ["Cambiar el día"], "ejemplos": ["una persona de nuestro equipo"]},
 ];

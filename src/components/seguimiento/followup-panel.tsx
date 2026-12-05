@@ -73,7 +73,7 @@ export async function FollowupPanel({ rubroId }: { rubroId: string }) {
       )}
 
       {/* 13/11: el seguimiento funciona solo. Primero qué está pasando; después la ruta completa. */}
-      <section aria-labelledby="seg-estado" className={`rounded-2xl border p-5 ${encendido && !pause.outboundPaused ? "border-emerald-200 bg-emerald-50/60" : "border-amber-300 bg-amber-50"}`}>
+      <section aria-labelledby="seg-estado" className={`rounded-2xl border p-5 ${encendido && !pause.outboundPaused ? "border-emerald-200 bg-emerald-50" : "border-amber-300 bg-amber-50"}`}>
         <h2 id="seg-estado" className="text-lg font-semibold text-slate-950">
           {pause.outboundPaused ? "La pausa general está activa: no sale ningún seguimiento" : encendido ? "El seguimiento funciona solo" : "El seguimiento de este perfil está apagado"}
         </h2>

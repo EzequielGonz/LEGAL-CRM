@@ -10,7 +10,9 @@ import { GrupoAjustes } from "@/components/configuracion/grupo-ajustes";
 import { NavegacionAjustes, type GrupoNav } from "@/components/configuracion/navegacion-ajustes";
 import { BriefMarca } from "@/components/contenido/contenido-etapa3";
 import { HorarioAtencion } from "@/components/configuracion/horario-atencion";
-import { conEstadoReal } from "@/lib/canales-estado";
+import { DESCRIPCION_CANALES, EtiquetaEstadoCanal } from "@/components/configuracion/estado-canal";
+import { resumenDeCanales } from "@/lib/canales-estado";
+import { conEstadoComprobado } from "@/lib/canales-estado-servidor";
 import { GruposAjustesGenerales, SeccionCalendarioGeneral, leerAjustesGenerales } from "@/components/configuracion/ajustes-generales";
 import { GrupoAudios, grupoNavAudios, leerAudiosDePerfil } from "@/components/configuracion/grupo-audios";
 
@@ -37,11 +39,12 @@ export default async function ConfiguracionPage() {
     supabase.from("availability_rules").select("*").eq("area", "penal").eq("active", true).order("weekday"),
   ]);
 
-  const channels = conEstadoReal(canalesBase);
-  const conectados = channels.filter((c) => c.is_connected).length;
+  // 4/12 · auditoría: «Conectado» solo cuando hay una línea activa y Meta la confirma (antes alcanzaba con tener credenciales).
+  const channels = await conEstadoComprobado(canalesBase);
+  const resumenCanales = resumenDeCanales(channels.map((c) => c.estado));
   const grupos: GrupoNav[] = [
     { id: "marca", titulo: "Perfil y marca", resumen: "Nombre, logo, colores, líneas y estudios" },
-    { id: "canales", titulo: "Canales, líneas y plantillas", resumen: `${conectados} de ${(channels ?? []).length} canales conectados` },
+    { id: "canales", titulo: "Canales, líneas y plantillas", resumen: resumenCanales },
     { id: "agenda", titulo: "Agenda, disponibilidad, horarios y excepciones", resumen: `${calendar.upcoming?.length ?? 0} excepciones próximas` },
     grupoNavAudios(audios),
     { id: "agentes", titulo: "Agentes, versiones, modelos y evaluaciones", resumen: "En Agentes IA y Comparación de agentes" },
@@ -90,7 +93,7 @@ export default async function ConfiguracionPage() {
           titulo="Canales"
           alcance="perfil"
           palabras="whatsapp instagram facebook conexión"
-          descripcion="Conectado: las credenciales del canal están cargadas en Vercel. El formulario de la landing no necesita credenciales."
+          descripcion={DESCRIPCION_CANALES}
         >
           <ul className="divide-y divide-slate-100">
             {(channels ?? []).map((c) => (
@@ -99,9 +102,7 @@ export default async function ConfiguracionPage() {
                   <AreaBadge area={c.area} />
                   <span className="text-slate-800 [overflow-wrap:anywhere]">{c.label}</span>
                 </div>
-                <span className={`text-sm font-medium ${c.is_connected ? "text-green-700" : "text-slate-600"}`}>
-                  {c.is_connected ? "Conectado" : "Sin conectar"}
-                </span>
+                <EtiquetaEstadoCanal estado={c.estado} />
               </li>
             ))}
           </ul>

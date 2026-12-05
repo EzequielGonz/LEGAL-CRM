@@ -1,3 +1,4 @@
+import { lecturaEsperan } from "@/lib/cartera-esperan";
 import { perfilActivo } from "@/lib/perfil-activo";
 import { Suspense } from "react";
 import Link from "next/link";
@@ -133,7 +134,7 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
     vista === "conversaciones" ? resumenCifras(rubroId, areas).catch(() => null) : Promise.resolve(null),
     vista === "conversaciones" || vista === "contactos" ? getProfileMetrics(rubroId).catch(() => null) : Promise.resolve(null),
     // 12/11: en Oportunidades, cuántos esperan una respuesta (se atienden desde Hoy).
-    vista === "conversaciones" ? colasDeHoy(rubroId, areas).then((c) => ({ n: c.esperan.length, masVieja: c.esperan[0]?.desde ?? null })).catch(() => ({ n: 0, masVieja: null as string | null })) : Promise.resolve({ n: 0, masVieja: null as string | null }),
+    vista === "conversaciones" ? colasDeHoy(rubroId, areas).then((c) => ({ n: c.esperan.length, masVieja: c.esperan[0]?.desde ?? null })).catch(() => ({ n: null as number | null, masVieja: null as string | null })) : Promise.resolve({ n: 0 as number | null, masVieja: null as string | null }),
     // 12/11: en Cartera, cuántos captados falta derivar (así la cartera vacía dice dónde está la gente).
     vista === "contactos" ? contarIndicador(rubroId, indicadorPorClave("captado_sin_derivar")!).then((r) => r.count ?? 0).catch(() => 0) : Promise.resolve(0),
   ]);
@@ -141,7 +142,9 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
   const conGente = def.grupos.filter((x) => (conteos[x.clave] ?? 0) > 0 || conteos[x.clave] === null);
   const vacios = def.grupos.filter((x) => conteos[x.clave] === 0);
   const todoVacio = conGente.length === 0;
-  const esperan = esperaInfo.n;
+  // 4/12 · auditoría: el anillo ya no dice «todo contestado» si hay gente en las listas de abajo o si falló la cuenta.
+  const lectura = lecturaEsperan({ esperan: esperaInfo.n, escribieron: conteos.escribieron, piden: conteos.piden });
+  const esperan = lectura.valor;
   const ahoraMs = Date.now();
   const esperaMax = esperaHace(esperaInfo.masVieja, ahoraMs);
   const totalActivos = def.grupos.reduce((a, x) => a + (conteos[x.clave] ?? 0), 0);
@@ -202,15 +205,15 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
               <div className="cc-ring">
                 <Anillo valor={esperan} meta={Math.max(totalActivos, esperan, 1)} rubro={slug} tamano="grande" unidad="personas esperando respuesta" nombre="Esperando respuesta" />
                 <div className="cc-ring__texto">
-                  <h2 className="cc-ring__titulo">{esperan === 0 ? "Nadie te está esperando" : esperan === 1 ? "Persona esperando respuesta" : "Personas esperando respuesta"}</h2>
+                  <h2 className="cc-ring__titulo">{lectura.titulo}</h2>
                   <p className="cc-ring__detalle">
-                    {esperan === 0
-                      ? "Todo contestado. Cuando alguien escriba y el bot no le conteste, aparece acá."
+                    {lectura.detalle !== null
+                      ? lectura.detalle
                       : esperaMax
                       ? `La que más espera lleva ${esperaMax.texto.replace("hace ", "")}. Escribieron y el bot no les contesta.`
                       : "Escribieron y el bot no les contesta porque el chat lo tiene una persona."}
                   </p>
-                  {esperan > 0 ? (
+                  {lectura.responder ? (
                     <div style={{ marginTop: 12 }}>
                       <Boton href={`/hoy?perfil=${slug}&cola=responder#hoy-cola`} variante="primario">
                         Responder ahora

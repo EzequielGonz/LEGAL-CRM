@@ -12,6 +12,7 @@
  *  5. Sale con texto libre por la misma línea (origen «recuperación»: respeta
  *     la pausa general y el horario de 8 a 21, y se revalida antes de enviar).
  */
+import { sumarMetadataMensaje } from "@/lib/mensajes-metadata";
 import { GoogleGenAI, type Content } from "@google/genai";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AutomaticSendBlockedError, sendOutboundMessage } from "@/lib/messaging";
@@ -378,7 +379,8 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
       );
       fase = "despues";
       if (enviado.messageId) {
-        await (s.from("messages") as any).update({ metadata: { recontacto: plan.paso, recontacto_motivo: decision.motivo || null } }).eq("id", enviado.messageId);
+        // 4/12: se suma al metadata; reemplazarlo borraba las marcas de Wasender y apagaba el bot del chat.
+        await sumarMetadataMensaje(s, enviado.messageId, { recontacto: plan.paso, recontacto_motivo: decision.motivo || null });
       }
       await marcar(s, reservado, "hecho", `recontacto ${plan.paso}`);
       r.enviados++;

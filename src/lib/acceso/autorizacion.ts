@@ -1,4 +1,3 @@
-import { TEXTO_SOLO_MIRAR, permitidoEnCaptura } from "@/lib/acceso/captura";
 import { NextResponse } from "next/server";
 import { SESSION_COOKIE, validateSession, type SessionCheck, type SessionPayload } from "@/lib/acceso/session";
 
@@ -54,12 +53,6 @@ export type SessionGuard = { ok: true; session: SessionPayload } | { ok: false; 
  */
 export async function requireSession(request: Request): Promise<SessionGuard> {
   const check = await validateSession(readCookie(request, SESSION_COOKIE));
-  if (check.status === "valida") {
-    // 05/12: la sesión de la llave de captura solo mira (segunda barrera, además del middleware).
-    if (check.session.lectura && !permitidoEnCaptura(request.method, new URL(request.url).pathname)) {
-      return { ok: false, status: "revocada", response: NextResponse.json({ error: TEXTO_SOLO_MIRAR, code: "captura_solo_mirar" }, { status: 403 }) };
-    }
-    return { ok: true, session: check.session };
-  }
+  if (check.status === "valida") return { ok: true, session: check.session };
   return { ok: false, status: check.status, response: sessionFailureResponse(check) };
 }

@@ -1272,6 +1272,7 @@ export function operacionPorClave(clave: string): OperacionPanel | null {
  * toda ruta del panel esté en el catálogo, en una herramienta propia o acá.
  */
 export const FUERA_DEL_CATALOGO: Record<string, string> = {
+  "oficina/[id]/video": "Video de una tarea de la Oficina (05/12): arma el guion con Gemini o con el resultado y lo muestra; solo lee, no cambia la tarea ni el panel.",
   "jarvis/mensaje": "Charla con Jarvis (22/11): conversa y deja propuestas con tarjeta «¿Lo hago?»; no lanza campañas, no publica ni le escribe a nadie. Es la puerta del asistente, no una acción sobre el panel.",
   "cerebro/preguntar": "Búsqueda del cerebro (22/11): solo lee la memoria y lo aprendido, sin IA.",
   "laboratorio/simular": "Simulador del bot (22/11): corre mensajes ficticios con el prompt real y herramientas simuladas; no envía nada ni cambia estados.",
@@ -1291,6 +1292,7 @@ export const FUERA_DEL_CATALOGO: Record<string, string> = {
   "agentes/simulador": "Es una prueba que no cambia nada; se usa desde Bot IA.",
   "appointments/[id]/cancel": "Duplicada: cancelar una cita se hace con «cambiar el estado de una cita», que además deja historial.",
   "appointments/[id]/mover": "Mover una cita (22/11): se hace desde Citas, con confirmación y horario; el asistente cambia el estado de una cita pero no reprograma.",
+  "appointments/[id]/llamada": "Día del llamado a un captado (05/12): se elige en Citas con el menú Lunes a Viernes y la franja; reprograma los recordatorios.",
   "bases/[id]": "Duplicada: archivar una base está en el catálogo con su motivo.",
   "campaigns": "Ya tiene herramienta propia (proponer_campana).",
   "campaigns/[id]": "El borrado es en realidad archivar (está en el catálogo); la línea de Meta y el límite tienen herramienta propia.",

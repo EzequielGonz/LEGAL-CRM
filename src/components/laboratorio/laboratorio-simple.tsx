@@ -20,8 +20,7 @@ import {
   metaDeAtendidas,
   validarFormularioRol,
   type FormularioRol,
-  type TasasBot,
-} from "@/lib/laboratorio/vista-simple";
+  type TasasBot, pedidosDeMejoraDelRubro, type PedidoDeMejora } from "@/lib/laboratorio/vista-simple";
 import { Confirmar, type PedidoConfirmacion } from "./confirmar";
 import { HistorialCambios, PublicarAgente, Simulador } from "./laboratorio-herramientas";
 import { CalidadDelRol, PruebaEnUnToque, TableroPerfiles } from "./laboratorio-tablero";
@@ -237,6 +236,8 @@ function Roles({ perfil, nombre, roles, campanas, cargando, pedir }: { perfil: S
   const idT = useId();
   const [creando, setCreando] = useState(false);
   const [abierto, setAbierto] = useState<{ id: string; modo: "mejora" | "campana" } | null>(null);
+  // 4/12: sube cada vez que se anota o se cierra un pedido, para releer la lista.
+  const [vueltaPedidos, setVueltaPedidos] = useState(0);
   return (
     <section aria-labelledby={idT} className="lab-tarjeta lab-entra">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -293,7 +294,7 @@ function Roles({ perfil, nombre, roles, campanas, cargando, pedir }: { perfil: S
                       Archivar
                     </button>
                   </div>
-                  {abierto?.id === r.id && abierto.modo === "mejora" && <PedirMejora nombre={nombre} rol={r} pedir={pedir} onListo={() => setAbierto(null)} />}
+                  {abierto?.id === r.id && abierto.modo === "mejora" && <PedirMejora nombre={nombre} rol={r} pedir={pedir} onListo={() => { setAbierto(null); setVueltaPedidos((v) => v + 1); }} />}
                   {abierto?.id === r.id && abierto.modo === "campana" && <UsarEnCampana perfil={perfil} nombre={nombre} rol={r} campanas={campanas} pedir={pedir} />}
                 </li>
               );
@@ -301,7 +302,62 @@ function Roles({ perfil, nombre, roles, campanas, cargando, pedir }: { perfil: S
           </ul>
         )}
       </div>
+      <PedidosDeMejora nombre={nombre} vuelta={vueltaPedidos} pedir={pedir} alCambiar={() => setVueltaPedidos((v) => v + 1)} />
     </section>
+  );
+}
+
+/**
+ * 4/12 · auditoría: «Pedir mejora» guardaba el pedido y ninguna pantalla lo mostraba. Acá se ven los pedidos
+ * abiertos de este rubro, con la forma de cerrarlos. Nada se borra: pasan a «resuelto» o «descartado».
+ */
+function PedidosDeMejora({ nombre, vuelta, pedir, alCambiar }: { nombre: string; vuelta: number; pedir: (p: PedidoConfirmacion) => void; alCambiar: () => void }) {
+  const idT = useId();
+  const [pedidos, setPedidos] = useState<PedidoDeMejora[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    pedirJson<{ pedidos: { id: string; pedido?: string | null; estado?: string | null; created_at?: string | null }[] }>(`/api/agentes/pedidos?rubro=${encodeURIComponent(nombre)}`)
+      .then((j) => { if (vivo) { setPedidos(pedidosDeMejoraDelRubro(j.pedidos ?? [], nombre)); setError(null); } })
+      .catch((e) => { if (vivo) setError(e instanceof Error ? e.message : "No se pudieron leer los pedidos de mejora."); });
+    return () => { vivo = false; };
+  }, [nombre, vuelta]);
+  const cerrar = (p: PedidoDeMejora, estado: "resuelto" | "descartado") =>
+    pedir({
+      titulo: estado === "resuelto" ? "¿Marco este pedido como resuelto?" : "¿Descarto este pedido?",
+      detalle: <p>«{p.texto}» No se borra: queda guardado como {estado}. El bot de {nombre} no cambia.</p>,
+      textoSi: estado === "resuelto" ? "Sí, está resuelto" : "Sí, descartar",
+      hacer: async () => {
+        const r = await fetch("/api/agentes/pedidos", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: p.id, estado }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j?.error ?? "No se pudo actualizar el pedido.");
+        alCambiar();
+        return estado === "resuelto" ? "Pedido marcado como resuelto." : "Pedido descartado.";
+      },
+    });
+  return (
+    <div className="mt-5 border-t border-white/10 pt-4">
+      <h3 id={idT} className="text-base font-semibold">Pedidos de mejora anotados</h3>
+      {error ? (
+        <p role="alert" className="lab-t2 mt-2 text-sm">{error}</p>
+      ) : pedidos === null ? (
+        <p role="status" className="lab-t2 mt-2 text-sm">Cargando los pedidos…</p>
+      ) : pedidos.length === 0 ? (
+        <p className="lab-t2 mt-2 text-sm">No hay pedidos abiertos para {nombre}.</p>
+      ) : (
+        <ul aria-labelledby={idT} className="lab-lista mt-2">
+          {pedidos.map((p) => (
+            <li key={p.id} className="lab-sub">
+              <p className="text-sm [overflow-wrap:anywhere]">{p.rol ? <strong>{p.rol}: </strong> : null}{p.texto}</p>
+              <div className="lab-acciones">
+                <button type="button" className="lab-boton-sec" onClick={() => cerrar(p, "resuelto")}>Ya está resuelto</button>
+                <button type="button" className="lab-boton-sec" onClick={() => cerrar(p, "descartado")}>Descartar</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -379,7 +435,7 @@ function PedirMejora({ nombre, rol, pedir, onListo }: { nombre: string; rol: Rol
       <div>
         <label htmlFor={id} className="lab-etiqueta">¿Qué querés que mejore?</label>
         <textarea id={id} className="lab-area" value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={1500} />
-        <p className="lab-ayuda">Queda anotado para que una persona lo revise. No cambia el bot por sí solo.</p>
+        <p className="lab-ayuda">Queda anotado en «Pedidos de mejora anotados», acá abajo, a la vista del equipo. No cambia el bot por sí solo.</p>
       </div>
       <div className="lab-acciones">
         <button

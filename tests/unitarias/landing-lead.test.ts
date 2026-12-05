@@ -43,3 +43,22 @@ test("landing: formato de Marketing con presupuesto", () => {
     assert.match(r.consulta, /Negocio: Panadería/);
   }
 });
+
+// 4/12 · auditoría (K011, K032): el primer mensaje a un formulario de la web podía repetirse.
+test("formularios: el primer mensaje no sale si no se pudo contar lo ya enviado", async () => {
+  const { puedeSalirElPrimerMensaje } = await import("../../src/lib/landing-seguimiento");
+  assert.equal(puedeSalirElPrimerMensaje(0, null), true);
+  assert.equal(puedeSalirElPrimerMensaje(1, null), false);
+  assert.equal(puedeSalirElPrimerMensaje(null, null), false, "sin cuenta, no se envía");
+  assert.equal(puedeSalirElPrimerMensaje(0, { message: "tiempo agotado" }), false, "con error de lectura, no se envía");
+});
+
+test("formularios: el mensaje se anota antes de llamar a Meta y un fallo no se reintenta solo", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const codigo = readFileSync(join(process.cwd(), "src/lib/landing-seguimiento.ts"), "utf8");
+  const reserva = codigo.indexOf('formulario_primer_mensaje: "enviando"');
+  const envio = codigo.indexOf("await sendWhatsAppTemplate(");
+  assert.ok(reserva > 0 && envio > reserva, "la reserva va antes del envío");
+  assert.match(codigo, /formulario_primer_mensaje: "fallido"/);
+});

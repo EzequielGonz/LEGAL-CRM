@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { estadoDeVentana } from "@/lib/inbox/ventana-24h";
 import type { Area, Message } from "@/lib/supabase/database.types";
 import { AreaBadge, SourceBadge, StatusBadge } from "@/components/ui/badge";
 import { mergeAudios, mergePoll, type AudioUpdate, type DeliveryUpdate } from "@/lib/inbox/estados";
@@ -87,6 +88,14 @@ export function ConversationThread({
 }) {
   const [messages, setMessages] = useState<ThreadMessage[]>(initialMessages as ThreadMessage[]);
   const [aiOn, setAiOn] = useState(aiEnabled);
+  // 4/12: en pantallas de menos de 1280 px la ficha se abre encima del chat con un botón.
+  const [fichaAbierta, setFichaAbierta] = useState(false);
+  const [ahoraMs, setAhoraMs] = useState<number | null>(null);
+  useEffect(() => {
+    setAhoraMs(Date.now());
+    const reloj = setInterval(() => setAhoraMs(Date.now()), 60_000);
+    return () => clearInterval(reloj);
+  }, []);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -212,23 +221,37 @@ export function ConversationThread({
   }
 
   const visibles = messages.filter((m) => !m.duplicate_of);
+  // 4/12 · auditoría: aviso cuando pasaron más de 24 h del último mensaje de la persona.
+  // Se calcula en el navegador (después de montar) para que el servidor y el cliente no difieran por la hora.
+  // La ventana de 24 h es de la línea oficial (Meta): en un chat por QR o de formulario no corre.
+  const porLineaOficial = /oficial \(Meta\)/i.test(entroPor ?? "");
+  const ventana = ahoraMs === null || !porLineaOficial ? { cerrada: false, horas: null, aviso: null } : estadoDeVentana(visibles, new Date(ahoraMs));
 
   return (
-    <div ref={raizRef} className="cc flex h-full min-w-0 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
-      <div className="flex min-h-[70vh] min-w-0 flex-1 flex-col lg:min-h-0">
+    // 4/12 · auditoría: a 1024 px la columna del chat quedaba de 160 px (lista + ficha al lado) y en el celular el hilo
+    // se leía por una ventana de 173 px con dos desplazamientos. Ahora el hilo es lo único que se desplaza y ocupa todo
+    // el alto; la ficha va al lado recién desde 1280 px y, en pantallas más chicas, se abre con «Ver ficha».
+    <div ref={raizRef} className="cc cc-marco-chat relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden xl:flex-row">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="chat-cabecera cc-cabecera-chat flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3 sm:px-5">
           <div className="min-w-0">
             <p className="text-sm font-semibold text-slate-900 [overflow-wrap:anywhere]">
               {contact.full_name ?? "Sin nombre"}
             </p>
             <p className="text-xs text-slate-600 [overflow-wrap:anywhere]">{contact.phone ?? contact.email ?? "—"}</p>
-            {entroPor ? <p className="text-xs font-medium text-slate-700 [overflow-wrap:anywhere]">Entró por {entroPor}</p> : null}
+            {/* En pantallas chicas la cabecera va compacta para dejarle el alto al hilo (lo demás está en la ficha). */}
+            {entroPor ? <p className="hidden text-xs font-medium text-slate-700 [overflow-wrap:anywhere] xl:block">Entró por {entroPor}</p> : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <AreaBadge area={contact.area} />
-            <StatusBadge status={contact.status as any} />
-            <SourceBadge source={contact.source} />
+            <span className="hidden xl:contents">
+              <AreaBadge area={contact.area} />
+              <StatusBadge status={contact.status as any} />
+              <SourceBadge source={contact.source} />
+            </span>
             <Pastilla estado={aiOn ? "ok" : "atencion"}>{aiOn ? "Atiende el agente IA" : "Responde una persona"}</Pastilla>
+            <button type="button" onClick={() => setFichaAbierta((v) => !v)} aria-expanded={fichaAbierta} aria-controls="cc-panel-ficha" className="tactil rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 xl:hidden">
+              {fichaAbierta ? "Cerrar ficha" : "Ver ficha"}
+            </button>
           </div>
         </div>
 
@@ -323,13 +346,20 @@ export function ConversationThread({
               <input type="checkbox" checked={aiOn} onChange={toggleAi} className="h-4 w-4" />
               Agente IA activo en esta conversación
             </label>
-            <span className="text-xs text-slate-600">{aiOn ? "Si escribís vos, el agente se apaga en este chat." : "Responde una persona; el agente no escribe."}</span>
+            <span className="hidden text-xs text-slate-600 xl:inline">{aiOn ? "Si escribís vos, el agente se apaga en este chat." : "Responde una persona; el agente no escribe."}</span>
           </div>
           {archivo && (
             <p className="cc-adjunto mb-2 flex items-center gap-2 text-xs text-slate-700">
               Adjunto: {archivo.name}
               <button type="button" onClick={() => { setArchivo(null); if (fileRef.current) fileRef.current.value = ""; }} className="underline">Quitar</button>
             </p>
+          )}
+          {ventana.aviso && (
+            // Una línea que se abre: el aviso completo ocupaba medio compositor en el celular.
+            <details className="cc-aviso-ventana mb-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-900 [overflow-wrap:anywhere]">
+              <summary className="cursor-pointer font-semibold">Ventana de 24 horas cerrada: un texto libre puede no llegar</summary>
+              <p className="mt-1">{ventana.aviso}</p>
+            </details>
           )}
           {sendError && <p role="alert" className="mb-2 text-sm font-medium text-red-700">{sendError}</p>}
           <div className="flex min-w-0 gap-2">
@@ -359,7 +389,13 @@ export function ConversationThread({
         </div>
       </div>
 
-      <div className="w-full shrink-0 border-t border-slate-200 bg-white p-4 lg:w-80 lg:overflow-y-auto lg:border-l lg:border-t-0">
+      <div
+        id="cc-panel-ficha"
+        className={`cc-panel-ficha ${fichaAbierta ? "block" : "hidden"} absolute inset-y-0 right-0 z-20 w-full max-w-sm overflow-y-auto border-l border-slate-200 bg-white p-4 shadow-2xl xl:static xl:z-auto xl:block xl:w-80 xl:max-w-none xl:shrink-0 xl:shadow-none`}
+      >
+        <button type="button" onClick={() => setFichaAbierta(false)} className="tactil mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-slate-800 underline xl:hidden">
+          Cerrar ficha y volver al chat
+        </button>
         {ficha && <div className="mb-5">{ficha}</div>}
         <h3 className="mb-3 text-sm font-semibold text-slate-900">Datos recopilados por la IA</h3>
         {Object.keys(contact.qualification_data ?? {}).length === 0 ? (
