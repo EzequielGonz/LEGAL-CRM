@@ -324,3 +324,24 @@
 .of3-vid-real .marcas em { font-style: normal; font-weight: 700; color: #e9c677; margin-right: 4px; }
 .of3-vid-real .marcas span.quitado em { color: #f2a0a0; }
 @media (prefers-reduced-motion: reduce) { .of3-vid-real .marcas span { animation: none; } }
+
+/* 05/12 · pulido del video (revisión de diseño): nunca más ancho que la pantalla, dorado del panel, sin rojo/verde, toques de 44 px en celular. */
+.of3-bloque, .of3-vid, .of3-vid-escena, .of3-vid-cuerpo { min-width: 0; }
+.of3-vid { overflow: hidden; }
+.of3-vid .acciones { flex-wrap: wrap; }
+.of3-vid .acciones .cz-btn:not(.sec) { background: linear-gradient(180deg, #f0d28a, #c9a45a); color: #1b1408; box-shadow: 0 10px 24px -12px #e9c677aa; }
+.of3-vid .acciones .cz-btn[aria-pressed="true"] { border-color: #e9c677; color: #e9c677; background: #e9c67714; }
+.of3-vid-num, .of3-vid-tabs span.on { color: #e9c677; }
+.of3-vid-hoy { background: #ffffff08; border: 1px solid #ffffff1f; border-left: 3px solid #8a8499; }
+.of3-vid-despues { background: #e9c67710; border: 1px solid #e9c67766; border-left: 3px solid #e9c677; }
+.of3-vid-hoy b, .of3-vid-hoytxt b { color: #b9b4c8; } .of3-vid-despues b { color: #e9c677; }
+.of3-vid-real .marcas span { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.of3-vid-barra button { height: 44px; padding: 19px 0; } .of3-vid-barra i { top: 19px; }
+.of3-vid-barra button::before { background: #3d4466; }
+.of3-vid-fin ol { list-style: decimal; } .of3-vid-fin li::marker { color: #e9c677; font-weight: 700; }
+@media (max-width: 640px) {
+  .of3-vid .acciones { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .of3-vid .acciones .cz-btn { min-height: 44px; }
+  .of3-vid-hoy, .of3-vid-despues, .of3-vid-hoytxt, .of3-vid-pie { font-size: 0.9rem; }
+  .of3-vid-tag, .of3-vid-chip, .of3-vid-real .marcas span { font-size: 0.8rem; }
+}

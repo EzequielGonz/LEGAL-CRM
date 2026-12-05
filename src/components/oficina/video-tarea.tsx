@@ -28,7 +28,7 @@ function placas(g: GuionVideo): Placa[] {
       voz: `${e.ruta?.length ? "" : `Cambio ${k + 1}: ${e.titulo}. Hoy: ${e.hoy} `}Después: ${e.despues} ${e.paraQue ? `Te sirve para: ${e.paraQue}` : ""} ${ETIQUETA_NECESITA[e.necesita]}.`,
     });
   });
-  lista.push({ clave: "fin", tipo: "fin", k: -1, texto: g.siAprobas.join(" "), voz: `Si aprobás: ${g.siAprobas.join(" ")} Abajo tenés Aprobar, Pedir cambios o Descartar.` });
+  lista.push({ clave: "fin", tipo: "fin", k: -1, texto: g.siAprobas.join(" "), voz: `Si aprobás: ${g.siAprobas.join(" ")} Debajo del video tenés Aprobar, Pedir cambios o Descartar.` });
   return lista;
 }
 
@@ -399,7 +399,7 @@ export function Reproductor({ guion, slug = "juridico", alCerrar }: { guion: Gui
                 <li key={s}>{s}</li>
               ))}
             </ol>
-            <p className="cz-muted">Abajo tenés Aprobar, Pedir cambios o Descartar. Nada se toca sin tu OK.</p>
+            <p className="cz-muted">Debajo del video tenés Aprobar, Pedir cambios o Descartar. Nada se toca sin tu OK.</p>
           </div>
         )}
       </div>
@@ -418,18 +418,18 @@ export function Reproductor({ guion, slug = "juridico", alCerrar }: { guion: Gui
           type="button"
           className="cz-btn chico"
           onClick={() => {
-            if (pausa && final && avance >= 1) ir(0);
+            if (pausa && final) ir(0);
             setPausa((v) => !v);
           }}
         >
-          {pausa ? (final && avance >= 1 ? "Ver de nuevo" : "Seguir") : "Pausar"}
+          {pausa ? (final ? "Ver de nuevo" : "Seguir") : "Pausar"}
         </button>
         <button type="button" className="cz-btn sec chico" onClick={() => ir(i + 1)} disabled={final}>
           Siguiente →
         </button>
         {hayVoz && (
           <button type="button" className="cz-btn sec chico" aria-pressed={voz} onClick={() => setVoz((v) => !v)}>
-            Escuchar
+            {voz ? "Silenciar" : "Escuchar"}
           </button>
         )}
         <button type="button" className="cz-btn sec chico" onClick={alCerrar}>
