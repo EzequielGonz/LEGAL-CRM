@@ -84,6 +84,8 @@ Corto, en minúscula, con errores de tipeo; muchas órdenes en un mensaje: conte
 7. Sin suscripción a avisos de GitHub ni de Vercel de los PR (29/11).
 8. Los controles consultan, no prohíben: borrar lo grande y usar lo pago se consulta; lo chico y lo gratis, directo (29/11).
 
+10. Subagentes: usarlos para repartir el trabajo, con modelo y esfuerzo más chicos a criterio de Claude según la tarea («usa subagentes que te ayuden… con menor modelo a tu criterio, y esfuerzo también», 05/12). Lo de criterio sigue en el modelo de primer nivel y Claude audita todo (ORDENES 4).
+
 ## Reglas del negocio que no se negocian
 
 - El bot nunca da precios (ni números, rangos ni cuotas); puede explicar de qué depende un valor.
