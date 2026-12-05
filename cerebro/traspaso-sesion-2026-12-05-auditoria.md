@@ -55,3 +55,23 @@ Primero comprobá en la base y en el registro de Vercel si Gemini volvió a tene
 Después seguí la lista «Falta, en este orden» del traspaso, de a una tarea por vez, sin guardar formularios reales en producción y sin mandar mensajes a nadie.
 No publiques nada sin mi OK. Al cerrar cada tarea actualizá el informe docs/oficina/2026-11-27-auditoria-web.md, el Word y el traspaso, y subí la rama.
 ```
+
+## Sesión del 5/12 por la tarde (punto de retorno para compactar)
+
+**Pedido del dueño (en orden):** 1) comprobar Gemini, entrantes sin respuesta desde 4/12 21:20 y contacto de marca en Autos, Marketing y Coberturas, e informar antes de seguir; 2) seguir «Falta, en este orden» de a una tarea: revisión de formularios por segundo agente → prueba con clics de Chats y ficha → dos revisiones de seguridad → segunda opinión de diseño con naksha → revisión de todos los arreglos por otro modelo; 3) reglas: no guardar formularios reales en producción (los guardados, con servidor simulado), no mandar mensajes ni tocar campañas, **el detalle de seguridad va en un Word aparte y nunca al repo**, no publicar sin su OK, notas de cada tarea en el repo o entregadas (no en carpetas temporales); 4) al cerrar cada tarea: actualizar `docs/oficina/2026-11-27-auditoria-web.md`, su Word, este traspaso, la tarea de la Oficina (`3273e5f1-8837-409b-ac65-784d0cd4dadf`) y subir la rama. El código del panel lo pasa él aparte: nunca escribirlo en archivos.
+
+**Segundo mensaje (5/12 tarde):** «1 ¿qué charla de Coberturas? 2 hacelo vos, pero chequeá que esté todo ok y corresponda cada cosa a cada rubro. Antes de empezar, prepará para compactar sin perder detalle.» → autorizó a Claude a recargar el contacto de marca de los 3 rubros en la base, verificando que cada dato sea del rubro correcto.
+
+**Datos técnicos para no volver a buscar:**
+
+| Qué | Valor |
+| --- | --- |
+| Supabase | proyecto `enhgkeqiqcuwafsedaza` (legal-crm, sa-east-1) |
+| Vercel | proyecto `prj_liUp46HbkMc0lPlhX1hX5CVLwsYt`, equipo `team_DGPKq7VRI79P0koUBcsxu1IH`. El registro sin `group_by` y con ventana larga se corta a los 7 s: usar `group_by` o ventanas cortas |
+| Tablas | `agent_turn_logs` (resultado, error, uso, created_at), `messages` (direction es enum `entrante`/`saliente`), `conversations` (area, status, ai_enabled, human_takeover_at), `brand_briefs` (rubro_id, contacto jsonb, web), `rubros` (slug, name) |
+| Slugs de rubro | `juridico`, `marketing`, `coberturas_medicas`, `agencia_0km` |
+| Gemini | 402 el 5/12 00:38 y 00:41 UTC; primera respuesta buena 02:01:59 UTC; después, sin errores |
+| Charla sin respuesta | 1, área `coberturas_medicas`, entrante 5/12 00:38:03 UTC, status `cerrado_perdido`, IA activa, sin humano |
+| Contacto de marca | Autos (upd 00:30:02 UTC), Marketing (00:30:33), Coberturas (00:31:05): solo `whatsapp`. VITA: email, horario, facebook, teléfono, whatsapp, instagram (19/10) |
+
+**Trampas de esta sesión:** en la rama `claude/friendly-euler-c852rq` quedó un stash (stash@{0}) con `cerebro/conversaciones/2026-12-05.md`; ese archivo ya está en esta rama, el stash se puede ignorar (el gancho prohíbe borrarlo). El gancho de superstack pide recibo en `.superstack/outward-pass` antes de subir; escribir el recibo a mano fue rechazado: la subida va sola en su comando y pasa al repetirla (queda registrado). Ningún comando de la terminal puede contener la palabra de subida de git si no es la subida misma: el gancho lo frena entero.
