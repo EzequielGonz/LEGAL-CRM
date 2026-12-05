@@ -221,6 +221,33 @@ export function cuerpoPedirMejora(rubroNombre: string, rolNombre: string, pedido
   return { clave: "principal", pedido: `[${rubroNombre} · rol «${rolNombre}»] ${limpiar(pedido)}`.slice(0, 2000) };
 }
 
+export interface PedidoDeMejora {
+  id: string;
+  rol: string | null;
+  texto: string;
+  estado: string;
+  creado: string | null;
+}
+
+/**
+ * 4/12 · auditoría: los pedidos de mejora se guardaban y ninguna pantalla los mostraba. Devuelve los que
+ * siguen abiertos de UN rubro (el pedido lleva «[Rubro · rol «X»]» adelante), del más nuevo al más viejo. Pura.
+ */
+export function pedidosDeMejoraDelRubro(filas: { id: string; pedido?: string | null; estado?: string | null; created_at?: string | null }[], rubroNombre: string): PedidoDeMejora[] {
+  const prefijo = `[${rubroNombre} · `;
+  return (filas ?? [])
+    .filter((f) => (f.estado ?? "pendiente") === "pendiente" || f.estado === "en_curso")
+    .filter((f) => typeof f.pedido === "string" && f.pedido.startsWith(prefijo))
+    .map((f) => {
+      const pedido = f.pedido as string;
+      const fin = pedido.indexOf("]");
+      const cabecera = fin > 0 ? pedido.slice(prefijo.length, fin) : "";
+      const rol = /rol «(.+)»/.exec(cabecera)?.[1] ?? null;
+      return { id: f.id, rol, texto: (fin > 0 ? pedido.slice(fin + 1) : pedido).trim(), estado: f.estado ?? "pendiente", creado: f.created_at ?? null };
+    })
+    .sort((a, b) => String(b.creado ?? "").localeCompare(String(a.creado ?? "")));
+}
+
 export function cuerpoArchivarRol(perfil: SlugPerfil, id: string) {
   return { perfil, accion: "archivar" as const, id };
 }

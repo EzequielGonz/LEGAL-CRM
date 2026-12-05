@@ -718,3 +718,8 @@ html .vv-celda:has(.vv-celda__enlace:focus-visible) { box-shadow: 0 0 0 3px var(
   html .vv-celda:hover { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), inset 0 0 0 1px rgb(var(--c-gold-400) / 0.35), 0 30px 60px -28px rgb(0 0 0 / 0.9); }
   html[data-modo="claro"] .vv-celda:hover { box-shadow: inset 0 0 0 1px rgb(var(--c-gold-500) / 0.45), 0 26px 50px -28px rgb(15 23 42 / 0.4); }
 }
+/* Lo que quedaba con tinta oscura fija dentro de las cajas (rótulo del anillo, variación, embudo de Resultados, resumen de Chats). */
+html .vv-celda .vv-anillo-pie, html .vv-celda--res .pc-contexto, html .cc-bento-color .vv-celda .cc-ring__detalle { color: color-mix(in srgb, var(--vv-tinta) 74%, transparent) !important; }
+html .vv-celda .vv-variacion { color: var(--vv-tinta); background: color-mix(in srgb, var(--vv-tinta) 10%, transparent); }
+html .vv-celda--res .pc-paso { background: color-mix(in srgb, var(--vv-tinta) 8%, transparent) !important; border-color: color-mix(in srgb, var(--vv-tinta) 14%, transparent) !important; }
+html .vv-celda--res.pc-activa { box-shadow: 0 0 0 3px var(--vv-fondo), 0 0 0 6px rgb(var(--c-gold-400)), 0 20px 40px -20px rgb(0 0 0 / 0.8); }
