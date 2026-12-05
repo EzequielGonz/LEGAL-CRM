@@ -1,4 +1,6 @@
 import { contextoParaGemini } from "@/lib/oficina/contexto-servidor";
+import { guionDesdeResultado, leerGuion, promptGuion, type GuionVideo } from "@/lib/oficina/video";
+import { menuParaVideo, seccionesValidas, slugDeTarea } from "@/lib/oficina/menu-video";
 import { GoogleGenAI } from "@google/genai";
 import { identificadorModelo } from "@/lib/agentes/modelo";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -414,3 +416,71 @@ export async function ejecutarConGemini(id: string, opciones: { candidatos?: unk
   }
 }
 
+
+// --- Video explicativo de la tarea (05/12) ----------------------------------------
+
+/**
+ * Arma el guion del mini video de una tarea con resultado. Lo escribe Gemini
+ * (una llamada, JSON, dentro del tope de USD 30 y con el gasto registrado como
+ * uso 'oficina'); si Gemini no está, está topeado, falla o mete jerga, usa el
+ * plan B a partir del resultado. Nunca lanza.
+ */
+export async function guionDeVideo(id: string): Promise<{ ok: true; guion: GuionVideo } | { ok: false; status: number; error: string }> {
+  const db = createAdminClient();
+  const leida = await db.from("bandeja_claude" as any).select("id, rubro_id, titulo, pedido, resultado").eq("id", id).maybeSingle();
+  if (leida.error) return { ok: false, status: 500, error: "No se pudo leer la tarea." };
+  const f = leida.data as any;
+  if (!f) return { ok: false, status: 404, error: "No encontré esa tarea." };
+  if (!f.resultado) return { ok: false, status: 409, error: "La tarea todavía no tiene resultado para explicar." };
+  const planB = () => ({ ok: true as const, guion: guionDesdeResultado(String(f.resultado), menuParaVideo(slugDeTarea(f.rubro_id ?? null))) });
+  if (!process.env.GEMINI_API_KEY) return planB();
+  const rubroId = f.rubro_id ?? null;
+  const tope = await chequearTopeGemini({ rubroId });
+  if (tope.bloquea) return planB();
+  const menu = seccionesValidas(menuParaVideo(slugDeTarea(rubroId)));
+  const prompt = promptGuion({ titulo: String(f.titulo ?? ""), pedido: String(f.pedido ?? ""), resultado: String(f.resultado) }, menu);
+  const inicio = Date.now();
+  try {
+    const r = await Promise.race([
+      gemini().models.generateContent({
+        model: identificadorModelo(),
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        config: { responseMimeType: "application/json" },
+      }),
+      new Promise<never>((_, no) => setTimeout(() => no(new Error("tiempo")), 25000)),
+    ]);
+    const u = usoDe(r);
+    const guion = leerGuion(textoDe(r), menu);
+    const config = await leerConfigPresupuesto().catch(() => null);
+    await registrarGastoOficina({
+      rubroId,
+      bandejaId: id,
+      llamadas: 1,
+      tokensEntrada: u.entrada,
+      tokensSalida: u.salida,
+      costoUsd: config ? costoEstimadoUsd(u, config) : null,
+      latenciaMs: Date.now() - inicio,
+      resultado: guion ? "enviado" : "sin_texto",
+      herramientas: ["video"],
+    });
+    return guion ? { ok: true, guion } : planB();
+  } catch (e) {
+    // Gemini cobra la entrada aunque se corte: se registra con una estimación (4 caracteres por token).
+    const config = await leerConfigPresupuesto().catch(() => null);
+    const u = { entrada: Math.ceil(prompt.length / 4), salida: 0 };
+    await registrarGastoOficina({
+      rubroId,
+      bandejaId: id,
+      llamadas: 1,
+      tokensEntrada: u.entrada,
+      tokensSalida: 0,
+      costoUsd: config ? costoEstimadoUsd(u, config) : null,
+      latenciaMs: Date.now() - inicio,
+      resultado: "error",
+      herramientas: ["video"],
+      error: e instanceof Error ? e.message : String(e),
+    });
+    console.error("[oficina/video]", e instanceof Error ? e.message : e);
+    return planB();
+  }
+}

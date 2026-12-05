@@ -73,7 +73,9 @@ export async function middleware(request: NextRequest) {
       if (destino) return NextResponse.redirect(new URL(destino, request.url));
     }
     const response = NextResponse.next();
-    const perfilVisto = esPagina ? perfilDeRuta(pathname, perfilParam) : null;
+    // 05/12: la pantalla real dentro del video de la Oficina no cambia el perfil activo (rubros separados).
+    const enMarco = request.headers.get("sec-fetch-dest") === "iframe";
+    const perfilVisto = esPagina && !enMarco ? perfilDeRuta(pathname, perfilParam) : null;
     if (perfilVisto && request.cookies.get(COOKIE_PERFIL)?.value !== perfilVisto) {
       response.cookies.set(COOKIE_PERFIL, perfilVisto, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 30 });
     }
