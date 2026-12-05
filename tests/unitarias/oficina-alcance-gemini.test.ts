@@ -14,6 +14,7 @@ import {
   TOPE_GASTO_POR_TAREA_USD,
   correrArena,
   entraOtraTanda,
+  elegirTareaParaTanda,
   type GastoTanda,
   enfoqueDeCandidato,
   leerVeredicto,
@@ -147,7 +148,7 @@ test("planArena nunca pasa lo que queda del mes ni el freno por tarea", () => {
   assert.equal(holgado.n, 3);
   assert.equal(holgado.aviso, null);
   const cien = planArena({ pedidos: 101, restanteMesUsd: 20, promptEjemplo: prompt, precios: PRECIOS });
-  assert.ok(cien.n >= 1 && cien.n <= MAX_CANDIDATOS_POR_CORRIDA, "27/11: hasta 20 por corrida por el tiempo de la función");
+  assert.ok(cien.n >= 1 && cien.n <= MAX_CANDIDATOS_POR_CORRIDA, "hasta 50 por corrida (05/12)");
   assert.ok(cien.n * cien.costoCandidatoUsd + cien.costoJuezUsd <= TOPE_GASTO_POR_TAREA_USD + 1e-9, "100 respuestas solo si entran en el freno por tarea");
   const justo = planArena({ pedidos: 50, restanteMesUsd: 0.02, promptEjemplo: prompt, precios: PRECIOS });
   assert.ok(justo.n < 50);
@@ -367,15 +368,15 @@ test("leerTriaje toma la clase de Gemini si es válida", () => {
 
 // --- 27/11 (auditoría): tiempo de la función, gasto por tanda y plan B del arranque ---
 
-test("arena: hasta 20 respuestas por corrida y aviso de que se recortó", () => {
-  assert.equal(MAX_CANDIDATOS_POR_CORRIDA, 20);
+test("arena: hasta 50 respuestas por corrida y aviso de que se recortó", () => {
+  assert.equal(MAX_CANDIDATOS_POR_CORRIDA, 50);
   assert.ok(SEGUNDOS_PLAZO_ARENA + 30 <= 300, "deja margen dentro de los 300 s de la función");
   const prompt = "x".repeat(350);
   const barato = PRECIOS;
   const cien = planArena({ pedidos: 101, restanteMesUsd: 20, promptEjemplo: prompt, precios: barato });
-  assert.equal(cien.n, 20);
-  assert.match(cien.aviso ?? "", /hasta 20 por corrida/);
-  assert.equal(planArena({ pedidos: 20, restanteMesUsd: 20, promptEjemplo: prompt, precios: barato }).aviso, null);
+  assert.equal(cien.n, 50);
+  assert.match(cien.aviso ?? "", /hasta 50 por corrida/);
+  assert.equal(planArena({ pedidos: 50, restanteMesUsd: 20, promptEjemplo: prompt, precios: barato }).aviso, null);
 });
 
 test("arena: una tanda nueva arranca solo si entran ella y el juez antes del plazo", () => {
@@ -393,20 +394,21 @@ test("arena: registra el gasto por tanda y corta las tandas que no entran en el 
   // Cada consulta al reloj avanza 70 s: la segunda tanda ya no entra.
   const reloj = () => (t += 70_000) - 70_000;
   const avances: string[] = [];
-  const r = await correrArena(ENTRADA, 20, gen, { precios: PRECIOS, modelo: "s", pedidos: 20, reloj, alGastar: (g) => void gastos.push(g), alAvanzar: (x) => void avances.push(x) });
-  assert.equal(llamadas.filter((l) => l.tipo === "candidato").length, 10);
-  assert.equal(r.arena.corridos, 10);
+  // 05/12: las tandas son de 50 (LLAMADAS_EN_PARALELO); con 60 pedidas la segunda no entra.
+  const r = await correrArena(ENTRADA, 60, gen, { precios: PRECIOS, modelo: "s", pedidos: 60, reloj, alGastar: (g) => void gastos.push(g), alAvanzar: (x) => void avances.push(x) });
+  assert.equal(llamadas.filter((l) => l.tipo === "candidato").length, 50);
+  assert.equal(r.arena.corridos, 50);
   assert.equal(r.recortadas, 10);
   assert.match(avances[0], /10 no entraron en el tiempo/);
   assert.deepEqual(gastos.map((g) => g.tipo), ["candidatos", "juez"]);
-  assert.equal(gastos[0].llamadas, 10);
+  assert.equal(gastos[0].llamadas, 50);
   assert.ok(Math.abs(gastos.reduce((a, g) => a + g.costoUsd, 0) - r.costoUsd) < 1e-9, "lo registrado por tanda suma el total");
 
   const sinApuro = simulado({}, '{"puntajes":[{"id":"R1","puntaje":8}]}');
   const g2: GastoTanda[] = [];
-  const r2 = await correrArena(ENTRADA, 12, sinApuro.gen, { precios: PRECIOS, modelo: "s", pedidos: 12, reloj: () => 0, alGastar: (g) => void g2.push(g) });
+  const r2 = await correrArena(ENTRADA, 52, sinApuro.gen, { precios: PRECIOS, modelo: "s", pedidos: 52, reloj: () => 0, alGastar: (g) => void g2.push(g) });
   assert.equal(r2.recortadas, 0);
-  assert.deepEqual(g2.map((g) => [g.tipo, g.llamadas]), [["candidatos", 10], ["candidatos", 2], ["juez", 1]]);
+  assert.deepEqual(g2.map((g) => [g.tipo, g.llamadas]), [["candidatos", 50], ["candidatos", 2], ["juez", 1]]);
 });
 
 test("pedir cambios: el resultado viejo no queda como vigente y nada se borra", () => {
@@ -437,4 +439,18 @@ test("arrancar sin Claude: Gemini toma solo lo que puede y avisa claro", () => {
   assert.equal(avisoFinal(2, 2, 1, "").tipo, "ok");
   assert.match(avisoFinal(2, 2, 1, "").texto, /Gemini resolvió 2 de 2.*1 queda para Claude/);
   assert.equal(avisoFinal(0, 2, 0, "falló").tipo, "err");
+});
+
+test("corrida automática (05/12): toma la tarea pedida a Gemini más vieja y respeta la que está corriendo", () => {
+  const ahora = new Date("2026-12-06T00:00:00Z");
+  const hace = (min: number) => new Date(ahora.getTime() - min * 60000).toISOString();
+  const filas = [
+    { id: "b", estado: "pendiente", ejecutor: "gemini", repaso: null, updated_at: hace(1), created_at: "2026-12-05T21:00:00Z" },
+    { id: "a", estado: "en_curso", ejecutor: "gemini", repaso: null, updated_at: hace(2), created_at: "2026-12-05T20:00:00Z" },
+    { id: "c", estado: "pendiente", ejecutor: "claude", repaso: null, updated_at: hace(1), created_at: "2026-12-05T19:00:00Z" },
+  ] as any[];
+  assert.equal(elegirTareaParaTanda(filas, ahora)?.id, "b", "la que Gemini está corriendo hace 2 min no se pisa; la de Claude no se toca");
+  filas[1].updated_at = hace(30);
+  assert.equal(elegirTareaParaTanda(filas, ahora)?.id, "a", "una corrida cortada se retoma");
+  assert.equal(elegirTareaParaTanda([], ahora), null);
 });

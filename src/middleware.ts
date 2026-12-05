@@ -16,7 +16,7 @@ import { esSlugPerfil } from "@/lib/marca";
  * llega de afuera y tiene su propia verificación:
  * - /login y /api/acceso/ingresar (para poder ingresar);
  * - /api/webhooks/* (Meta/WhatsApp: se verifica la firma X-Hub-Signature-256);
- * - /api/campaigns/tick (tarea programada: se verifica CRON_SECRET);
+ * - /api/campaigns/tick y /api/oficina/gemini-tanda (tareas programadas: se verifica CRON_SECRET);
  * - /landing y /api/landing (formulario público, con límite por origen);
  * - archivos de la app instalable (manifiesto, service worker, íconos).
  */
@@ -25,6 +25,7 @@ const PUBLIC_PATHS: RegExp[] = [
   /^\/api\/acceso\/ingresar\/?$/,
   /^\/api\/webhooks\//,
   /^\/api\/campaigns\/tick\/?$/,
+  /^\/api\/oficina\/gemini-tanda\/?$/,
   /^\/landing\/?$/,
   /^\/api\/landing\/?$/,
   /^\/manifest\.webmanifest$/,

@@ -42,7 +42,8 @@ export const TOPE_GASTO_POR_TAREA_USD = 1;
 /** Tokens de salida que se estiman por respuesta (para calcular cuántas entran). */
 export const TOKENS_SALIDA_POR_CANDIDATO = 2000;
 /** Llamadas a Gemini en paralelo (para que 100 respuestas entren en el tiempo de la función). */
-export const LLAMADAS_EN_PARALELO = 10;
+// 05/12: las 50 respuestas salen juntas (Gemini aguanta el paralelo); así una arena de 50 entra en una sola corrida.
+export const LLAMADAS_EN_PARALELO = 50;
 /** Largo máximo que se guarda de cada respuesta y el que lee el juez. */
 export const MAX_TEXTO_CANDIDATO = 6000;
 // El juez lee cada respuesta entera: si la ve cortada la puntúa como incompleta (prueba del 27/11).
@@ -50,10 +51,10 @@ export const MAX_TEXTO_AL_JUEZ = MAX_TEXTO_CANDIDATO;
 export const MAX_RESULTADO = 8000;
 /**
  * Tiempo (27/11, auditoría): la función de Vercel tiene 300 s y con muchas
- * respuestas la arena no entraba. Por corrida compiten como máximo 20, y una
- * tanda nueva arranca solo si todavía entran la tanda y el juez antes del plazo.
+ * respuestas la arena no entraba. Por corrida compiten como máximo 50 (05/12, pedido del dueño:
+ * salen todas juntas), y una tanda nueva arranca solo si todavía entran la tanda y el juez antes del plazo.
  */
-export const MAX_CANDIDATOS_POR_CORRIDA = 20;
+export const MAX_CANDIDATOS_POR_CORRIDA = 50;
 /** Lo que espera cada respuesta y el juez antes de darlos por caídos (lo usa el generador real). */
 export const SEGUNDOS_LIMITE_CANDIDATO = 90;
 export const SEGUNDOS_LIMITE_JUEZ = 120;
@@ -445,4 +446,20 @@ export function puedeReclamarParaGemini(
   }
   if (t.estado === "lista") return { ok: false, motivo: "Esta tarea ya tiene un resultado." };
   return { ok: false, motivo: "Esta tarea está cerrada." };
+}
+
+/**
+ * 05/12 · corrida automática: de las tareas pedidas a Gemini (ejecutor «gemini», todavía sin
+ * resultado), la más vieja que se puede tomar ahora. Las que Gemini ya está corriendo (menos de
+ * MINUTOS_CORRIDA_CORTADA sin avance) se saltean; las cortadas se retoman. Pura.
+ */
+export function elegirTareaParaTanda<T extends Pick<TareaOficina, "id" | "estado" | "ejecutor" | "repaso" | "updated_at"> & { created_at?: string | null }>(
+  filas: T[],
+  ahora: Date = new Date(),
+): T | null {
+  const aptas = filas
+    .filter((f) => f.ejecutor === "gemini" && (f.estado === "pendiente" || f.estado === "en_curso"))
+    .filter((f) => puedeReclamarParaGemini(f, ahora).ok)
+    .sort((a, b) => String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")));
+  return aptas[0] ?? null;
 }
