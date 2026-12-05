@@ -242,3 +242,10 @@ description: Diario de sesiones y aprendizajes. Lo más nuevo arriba. Una entrad
 - Fallas de la Oficina encontradas en la prueba real y corregidas: el juez leía respuestas cortadas, la ruta por Ingeniería marcaba «código», la escena no se refrescaba sola, «Para tu OK» listaba lo no aprobable.
 - Las dos campañas de la línea Civil se pausaron solas a las 11:19 por calidad baja en Meta. No se tocaron; la decisión de retomarlas es del dueño.
 - Pendiente de la auditoría: chats y ficha, resto de Hoy, Cerebro, perfiles, resultados (con las tandas del plan). Sin medir: la causa de los 12 segundos de Hoy y Salud.
+
+## 05/12 · Vuelta de la Oficina («Arrancar ahora» desde el panel)
+
+- Mesa de entrada vacía. 1 tarea de Gemini repasada: «Auditoría de accesibilidad y fallas en el panel» (alcance: todo el panel; arena de Gemini, ganó R18 entre 20 con 9,7).
+- Escritorios: Ingeniería (Sonnet, contra el código), forma y datos (Haiku), juicio de Dirección (Opus). Resultado **corregido**: de 7 afirmaciones, 2 ciertas, 4 a medias o viejas, 1 sin comprobar; ignoró la auditoría del 27/11. Quedó con 4 fallas reales (teclado en la Oficina 3D, foco en el Cerebro, 42 encabezados de tabla, código muerto del modo teléfono) y 3 propuestas grandes separadas para decisión del dueño.
+- Queda «lista», esperando OK del dueño. No se tocó código ni producción. Arranque `20b23465` cerrado con 1 tarea.
+- Primera vez que el disparo desde el panel llegó a una sesión de Claude con Supabase conectado.
