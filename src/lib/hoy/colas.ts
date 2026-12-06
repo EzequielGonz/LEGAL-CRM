@@ -90,15 +90,26 @@ export async function colasDeHoy(rubroId: string, areas: string[]): Promise<Cola
   if (!lista.length) return { esperan: [], descartes: [], captadosSinDerivar };
 
   const ids = lista.map((c) => c.id);
-  const [{ data: mensajes }, { data: opps }] = await Promise.all([
-    s.from("messages").select("conversation_id, direction, created_at, body").in("conversation_id", ids).gte("created_at", desde).is("duplicate_of", null).order("created_at", { ascending: false }).limit(1500),
+  // 05/12 (velocidad y cifras): el último mensaje de cada chat sale de la función de la base (una fila por chat).
+  // Antes se traían hasta 1500 mensajes y la base corta en 1000: con chats largos, los más viejos quedaban sin
+  // su último mensaje y desaparecían de la cola. Si la función no responde, se vuelve a la lectura de antes.
+  const [ultimos, { data: opps }] = await Promise.all([
+    (s as any).rpc("conversation_last_messages", { p_ids: ids }).then((r: any) => {
+      if (r.error) throw r.error;
+      return r.data as MensajeDeCola[];
+    }).catch(async () => {
+      const { data } = await s.from("messages").select("conversation_id, direction, created_at, body").in("conversation_id", ids).gte("created_at", desde).is("duplicate_of", null).order("created_at", { ascending: false }).limit(1000);
+      return (data ?? []) as MensajeDeCola[];
+    }),
     s.from("opportunities").select("id, conversation_id, attention_category, capture_state").in("conversation_id", ids),
   ]);
+  const mensajes = ultimos;
   const excluidos = new Set<string>(
     ((opps ?? []) as any[]).filter((o) => o.attention_category === "detencion" || o.capture_state === "perdido").map((o) => o.conversation_id as string)
   );
   const oppDe = new Map(((opps ?? []) as any[]).map((o) => [o.conversation_id as string, o]));
-  const filas = chatsQueEsperan(lista, (mensajes ?? []) as MensajeDeCola[], excluidos).slice(0, 60);
+  // 05/12: sin el recorte a 60: la cifra «Esperan respuesta» es el largo de esta lista y tiene que ser completa.
+  const filas = chatsQueEsperan(lista, (mensajes ?? []) as MensajeDeCola[], excluidos);
   const contactos = Array.from(new Set(filas.map((f) => f.contactId).filter(Boolean))) as string[];
   const { data: nombres } = contactos.length ? await s.from("contacts").select("id, full_name").in("id", contactos) : { data: [] as any[] };
   const porId = new Map(((nombres ?? []) as any[]).map((c) => [c.id as string, (c.full_name as string | null) ?? null]));
