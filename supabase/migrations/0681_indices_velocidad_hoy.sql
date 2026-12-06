@@ -3,13 +3,15 @@
 --
 -- 1) Cifras de la semana (Hoy y Resultados): captados y derivados por fecha dentro de un perfil.
 --    Antes se recorrían todas las oportunidades del perfil para contar las de la semana.
--- 2) Fallidos de una campaña en 24 h (el cartel «Campaña con fallas» de Hoy cuenta solo los suyos):
---    se apoya en el índice por campaña de 0609 y suma la fecha.
--- 3) «Esperan respuesta»: la lista de quienes pidieron una persona, por perfil.
+-- 2) «Esperan respuesta»: la lista de quienes pidieron una persona, por perfil.
+--
+-- 06/12 (revisión de Ingeniería): el índice de fallidos por campaña sobre public.messages salió de acá y pasó a
+-- 0682_indice_fallidos_campana.sql, con «create index concurrently» y fuera de una transacción: messages es una
+-- tabla grande con escrituras de webhooks y envíos, y un índice común bloquearía esas escrituras mientras se arma.
 --
 -- Para revertir: drop index concurrently if exists <nombre>; (no afecta datos).
--- Nota: create index sin concurrently bloquea escrituras de la tabla mientras se crea; con
--- las tablas actuales tarda segundos. Si crece, crear a mano con «concurrently» fuera de una transacción.
+-- Nota: estos índices son sobre public.opportunities (miles de filas, pocas escrituras por minuto): un índice
+-- común tarda segundos. lock_timeout solo limita la espera para tomar el bloqueo, no lo que dura después.
 
 set lock_timeout = '5s';
 
@@ -24,7 +26,3 @@ create index if not exists opportunities_rubro_derived_at_idx
 create index if not exists opportunities_rubro_requiere_humano_idx
   on public.opportunities (rubro_id, last_inbound_at)
   where attention_state = 'requiere_humano';
-
-create index if not exists messages_campaign_fallidos_idx
-  on public.messages ((metadata->>'campaign_id'), created_at)
-  where direction = 'saliente' and delivery_status = 'fallido' and (metadata->>'campaign_id') is not null;
