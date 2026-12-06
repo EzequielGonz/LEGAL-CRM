@@ -11,7 +11,7 @@ import { cuandoCorto, enlaceConversacion, iniciales } from "@/lib/cartera";
 import { conVolver } from "@/lib/navegacion";
 import { TAMANO_PAGINA_CAPTADOS, listarCaptados, listarInteresados, listarRevision, type FilaCaptado } from "@/lib/captacion/lista";
 import { VISTAS_CAPTADOS, VISTA_CAPTADOS_LABEL, citaCorta, textoBase, textoMotivoInteres, vistaCaptados, type VistaCaptados } from "@/lib/captacion/lista-reglas";
-import { BotonDeshacer, BotonesRevision } from "@/components/captados/botones-revision";
+import { AVISO_DERIVADO, BotonDeshacer, BotonesRevision, RegionAvisosRevision, TITULO_DECIDIDAS, TITULO_REVISAR } from "@/components/captados/botones-revision";
 import "../contactos.css";
 import "./captados.css";
 
@@ -194,9 +194,9 @@ async function VistaRevisar({ slug, rubroId, aqui }: { slug: SlugPerfil; rubroId
   if (!migrada) return <SinMigracion />;
   if (error) return <ErrorLectura error={error} aqui={aqui} />;
   return (
-    <>
-      <section aria-labelledby="cp-revisar" className="ct-resultado">
-        <h2 id="cp-revisar" className="ct-sub">
+    <RegionAvisosRevision>
+      <section aria-labelledby={TITULO_REVISAR} className="ct-resultado">
+        <h2 id={TITULO_REVISAR} tabIndex={-1} className="ct-sub cp-titulo">
           {pendientes.length === 0 ? "No quedan captados viejos por revisar" : `${pendientes.length.toLocaleString("es-AR")} por revisar`}
         </h2>
         {pendientes.length === 0 ? (
@@ -217,10 +217,19 @@ async function VistaRevisar({ slug, rubroId, aqui }: { slug: SlugPerfil; rubroId
                   <div role="cell">
                     <Persona f={f} />
                     <p className="ct-tenue ct-etapa">Captado {f.capturadoEn ? cuandoCorto(f.capturadoEn) : "sin fecha"}</p>
+                    {f.derivado ? (
+                      <p className="cp-derivado">
+                        <span className="pm-pastilla pm-pastilla--atencion">
+                          <span className="pm-pastilla__punto" aria-hidden="true" />
+                          Ya derivado
+                        </span>
+                        <span className="ct-solo-lector">. {AVISO_DERIVADO}</span>
+                      </p>
+                    ) : null}
                   </div>
                   <div role="cell"><Prueba f={f} /></div>
                   <div role="cell" className="ct-acciones-fila"><Abrir slug={slug} f={f} aqui={aqui} /></div>
-                  <div role="cell"><BotonesRevision perfil={slug} opportunityId={f.id} nombre={f.nombre} /></div>
+                  <div role="cell"><BotonesRevision perfil={slug} opportunityId={f.id} nombre={f.nombre} derivado={f.derivado} /></div>
                 </div>
               ))}
             </div>
@@ -228,8 +237,8 @@ async function VistaRevisar({ slug, rubroId, aqui }: { slug: SlugPerfil; rubroId
         )}
       </section>
       {revisadas.length > 0 ? (
-        <section aria-labelledby="cp-decididas" className="ct-resultado cp-decididas">
-          <h2 id="cp-decididas" className="ct-sub">Lo que ya decidiste ({revisadas.length.toLocaleString("es-AR")})</h2>
+        <section aria-labelledby={TITULO_DECIDIDAS} className="ct-resultado cp-decididas">
+          <h2 id={TITULO_DECIDIDAS} tabIndex={-1} className="ct-sub cp-titulo">Lo que ya decidiste ({revisadas.length.toLocaleString("es-AR")})</h2>
           <Tarjeta rubro={slug} como="div" className="cp-lista">
             <div className="ct-lista" role="table" aria-label="Decisiones tomadas">
               <div className="ct-cabeza" role="row">
@@ -255,7 +264,7 @@ async function VistaRevisar({ slug, rubroId, aqui }: { slug: SlugPerfil; rubroId
           </Tarjeta>
         </section>
       ) : null}
-    </>
+    </RegionAvisosRevision>
   );
 }
 

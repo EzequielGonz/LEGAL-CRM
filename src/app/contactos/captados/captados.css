@@ -11,6 +11,12 @@
 .cp-cita__base { display: block; margin-top: 0.2rem; font-size: 0.78rem; color: var(--d-texto-2); }
 .cp-explica { margin: 0 0 1rem; color: var(--d-texto-2); font-size: 0.92rem; max-width: 46rem; }
 .cp-decididas { margin-top: 1.5rem; }
+/* Títulos que reciben el foco después de decidir o deshacer (tabIndex=-1). */
+.cp-titulo { scroll-margin-top: 5rem; border-radius: var(--d-r-m); }
+.cp-titulo:focus { outline: none; }
+.cp-titulo:focus-visible { outline: 2px solid var(--d-acento, currentColor); outline-offset: 3px; }
+.cp-derivado { margin: 0.35rem 0 0; }
+.ct-ayuda.cp-derivado { padding: 0.6rem 0.8rem; border-radius: var(--d-r-m); border: 1px solid rgb(var(--d-aviso) / 0.45); background: rgb(var(--d-aviso) / 0.1); color: var(--d-texto); }
 @media (max-width: 860px) {
   .cp-lista .ct-fila { grid-template-columns: minmax(0, 1fr); padding-left: 0.75rem; }
 }
