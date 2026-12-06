@@ -1,0 +1,82 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { cuandoEnPalabras, estaVencido, finDelDiaAR, interpretarRecordatorio, limpiarTexto, posponer, recordatoriosDeHoy } from "../../src/lib/recordatorios/reglas";
+
+// 05/12 · plan B2. «Ahora» fijo: viernes 4/12/2026 a las 11:00 de Buenos Aires (14:00 UTC).
+const AHORA = new Date("2026-12-04T14:00:00Z");
+const enAR = (d: Date | null) => (d ? new Date(d.getTime() - 3 * 3_600_000).toISOString().slice(0, 16) : null);
+
+test("recordatorios: «recordame llamar el martes 10 h» → llamar, martes 8/12 a las 10", () => {
+  const r = interpretarRecordatorio("recordame llamar el martes 10 h", AHORA);
+  assert.equal(r.error, null);
+  assert.equal(r.texto, "Llamar");
+  assert.equal(enAR(r.vence), "2026-12-08T10:00");
+});
+
+test("recordatorios: mañana, pasado mañana, hoy y franjas del día", () => {
+  assert.equal(enAR(interpretarRecordatorio("mañana mandar el presupuesto", AHORA).vence), "2026-12-05T09:00");
+  assert.equal(interpretarRecordatorio("mañana mandar el presupuesto", AHORA).texto, "Mandar el presupuesto");
+  assert.equal(enAR(interpretarRecordatorio("mañana a la tarde llamar", AHORA).vence), "2026-12-05T15:00");
+  assert.equal(enAR(interpretarRecordatorio("mañana a la mañana llamar", AHORA).vence), "2026-12-05T09:00");
+  assert.equal(enAR(interpretarRecordatorio("pasado mañana a las 15:30 escribirle", AHORA).vence), "2026-12-06T15:30");
+  assert.equal(enAR(interpretarRecordatorio("hoy a la noche llamar", AHORA).vence), "2026-12-04T20:00");
+});
+
+test("recordatorios: solo la hora es hoy si no pasó, si no mañana", () => {
+  assert.equal(enAR(interpretarRecordatorio("llamar 16 h", AHORA).vence), "2026-12-04T16:00");
+  assert.equal(enAR(interpretarRecordatorio("llamar a las 9", AHORA).vence), "2026-12-05T09:00");
+  assert.equal(enAR(interpretarRecordatorio("llamar 7 pm", AHORA).vence), "2026-12-04T19:00");
+});
+
+test("recordatorios: fechas, relativos y días de la semana", () => {
+  assert.equal(enAR(interpretarRecordatorio("el 12/12 9 h volver a escribir", AHORA).vence), "2026-12-12T09:00");
+  assert.equal(enAR(interpretarRecordatorio("el 2/1 llamar", AHORA).vence), "2027-01-02T09:00", "sin año y ya pasó: el año que viene");
+  assert.equal(enAR(interpretarRecordatorio("en 2 horas llamar", AHORA).vence), "2026-12-04T13:00");
+  assert.equal(enAR(interpretarRecordatorio("en 3 días llamar", AHORA).vence), "2026-12-07T11:00");
+  // Hoy es viernes: «el viernes 10 h» ya pasó → el de la semana que viene; «el viernes 18 h» es hoy.
+  assert.equal(enAR(interpretarRecordatorio("el viernes 10 h llamar", AHORA).vence), "2026-12-11T10:00");
+  assert.equal(enAR(interpretarRecordatorio("el viernes 18 h llamar", AHORA).vence), "2026-12-04T18:00");
+  assert.equal(enAR(interpretarRecordatorio("el próximo viernes llamar", AHORA).vence), "2026-12-11T09:00");
+  assert.equal(enAR(interpretarRecordatorio("el jueves llamar", AHORA).vence), "2026-12-10T09:00");
+  assert.equal(enAR(interpretarRecordatorio("el miércoles llamar", AHORA).vence), "2026-12-09T09:00");
+});
+
+test("recordatorios: sin fecha o con una que pasó, avisa cómo decirlo", () => {
+  const r = interpretarRecordatorio("llamar", AHORA);
+  assert.equal(r.vence, null);
+  assert.match(r.error ?? "", /Decí cuándo/);
+  assert.match(interpretarRecordatorio("", AHORA).error ?? "", /Escribí qué hay que hacer/);
+  assert.equal(interpretarRecordatorio("recordame el martes", AHORA).texto, "Volver a contactar", "si no dice qué, un texto por defecto");
+});
+
+test("recordatorios: posponer nunca queda en el pasado", () => {
+  assert.equal(enAR(posponer("una_hora", AHORA)), "2026-12-04T12:00");
+  assert.equal(enAR(posponer("manana", AHORA)), "2026-12-05T09:00");
+  assert.equal(enAR(posponer("semana", AHORA)), "2026-12-11T09:00");
+  for (const o of ["una_hora", "manana", "semana"] as const) assert.ok(posponer(o, AHORA).getTime() > AHORA.getTime());
+});
+
+test("recordatorios: los de hoy son los pendientes que vencen hasta medianoche, los vencidos incluidos", () => {
+  const lista = [
+    { id: "a", vence_at: "2026-12-04T20:00:00Z", estado: "pendiente" }, // hoy 17 h
+    { id: "b", vence_at: "2026-12-03T12:00:00Z", estado: "pendiente" }, // ayer, vencido
+    { id: "c", vence_at: "2026-12-05T12:00:00Z", estado: "pendiente" }, // mañana
+    { id: "d", vence_at: "2026-12-04T12:00:00Z", estado: "hecho" },
+  ];
+  assert.deepEqual(recordatoriosDeHoy(lista, AHORA).map((r) => r.id), ["b", "a"]);
+  assert.equal(enAR(finDelDiaAR(AHORA)), "2026-12-05T00:00");
+  assert.equal(estaVencido(lista[1], AHORA), true);
+  assert.equal(estaVencido(lista[0], AHORA), false);
+});
+
+test("recordatorios: la fecha en palabras", () => {
+  assert.equal(cuandoEnPalabras(new Date("2026-12-04T20:00:00Z"), AHORA), "Hoy 17:00");
+  assert.equal(cuandoEnPalabras(new Date("2026-12-05T12:00:00Z"), AHORA), "Mañana 9:00");
+  assert.equal(cuandoEnPalabras(new Date("2026-12-03T18:30:00Z"), AHORA), "Ayer 15:30");
+  assert.equal(cuandoEnPalabras(new Date("2026-12-08T13:00:00Z"), AHORA), "Martes 8/12 10:00");
+});
+
+test("recordatorios: el texto se limpia y tiene tope", () => {
+  assert.equal(limpiarTexto("  que llamar a la   tarde "), "Llamar a la tarde");
+  assert.equal(limpiarTexto("x".repeat(500)).length, 200);
+});

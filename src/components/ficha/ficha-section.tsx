@@ -23,6 +23,7 @@ import { decidirComposicion } from "@/lib/chat/reapertura";
 import { datosDelExcel, filasDelRubro } from "@/lib/bases/datos-excel";
 import { MAX_FILAS_POR_CONTACTO, aFilasDeBase } from "@/lib/bases/filas-del-contacto";
 import { salidaDeConversacion } from "@/lib/wasender/proveedor";
+import { AnotarRecordatorio } from "@/components/recordatorios/anotar-recordatorio";
 import {
   CATEGORIA_ATENCION_LABEL,
   MOTIVO_NO_AVANCE_LABEL,
@@ -160,6 +161,8 @@ export async function FichaSection({
 
   return (
     <div className="space-y-4">
+      {/* 05/12 (plan B2): recordatorio por contacto, desde la ficha o el chat; se ve en «Hoy» el día que vence. */}
+      <AnotarRecordatorio perfil={slugPerfil} contactId={contact.id} conversationId={convId ?? null} origen={compact ? "chat" : "ficha"} />
       {opp ? (
         <dl className="grid gap-2 sm:grid-cols-2">
           <div className="min-w-0 rounded-lg border border-slate-200 px-3 py-2">
