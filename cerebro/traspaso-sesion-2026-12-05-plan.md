@@ -73,3 +73,5 @@ Sesión que lo dejó: session_01FuLgni3XwqMYQwPfHGCnVY (06/12 ~00:40 UTC). Subag
 - Negocio: fríos, orgánico y Meta Ads quedan cubiertos por las arenas + consejo (no se relanzan agentes aparte). Landings (código + build): después del panel.
 - Gasto de Gemini de las 22 arenas: USD 10,73 (en la base).
 - 04:45 consejo VITA OK (5 arenas: ec100932, b1a1122a, 931b94ec, 7476d7ce, f7ff239b). Corriendo: Marketing (wf_39b61e37-4b0), panel (wf_0bd2793d-a41). Faltan Coberturas, Autos y las 5 a rehacer.
+
+- **09:25 UTC 06/12:** actas Marketing+panel subidas (8a72da4). Relanzadas tandas del panel: wf_3c7b620f-446 (bots,captados), wf_0b6965ca-039 (cifras,jarvis), wf_1e4123ce-1c6 (cerebro,chats,plantillas). Sigue: integración → pruebas → build → migraciones (0 enviando) → main con respaldo.
