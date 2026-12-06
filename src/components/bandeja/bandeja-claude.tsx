@@ -18,6 +18,7 @@ import {
   type EstadoBandeja,
   type TareaBandeja,
 } from "@/lib/bandeja-claude";
+import { ETIQUETA_ESPERA_PERMISO, puedeAprobar } from "@/lib/jarvis/pedido-codigo";
 
 export type TareaVista = TareaBandeja & { perfil: SlugPerfil | null };
 
@@ -25,6 +26,7 @@ export type TareaVista = TareaBandeja & { perfil: SlugPerfil | null };
 const COMO_LA_TOMA = "Claude la toma cuando tocás «Arrancar ahora» en la Oficina (si está conectado) o cuando escribís «oficina» en un chat de Claude del proyecto.";
 
 const CHIP: Record<EstadoBandeja, string> = {
+  espera_permiso: "border-violet-300 bg-violet-50 text-violet-900",
   pendiente: "border-slate-300 bg-white text-slate-700",
   en_curso: "border-sky-300 bg-sky-50 text-sky-800",
   en_espera: "border-amber-300 bg-amber-50 text-amber-800",
@@ -122,6 +124,21 @@ export function BandejaClaude({
         <p role="alert" className="rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">
           No se pudo leer la bandeja. Probá recargar la página en unos segundos.
         </p>
+      )}
+
+      {resumen.espera_permiso > 0 && (
+        <div role="status" className="flex items-start gap-3 rounded-xl border border-violet-300 bg-violet-50 p-4">
+          <Icono nombre="alerta" className="mt-0.5 h-5 w-5 shrink-0 text-violet-800" />
+          <div className="text-sm text-violet-950">
+            <p className="font-semibold">
+              {resumen.espera_permiso === 1 ? "Jarvis propone un cambio de código" : `Jarvis propone ${resumen.espera_permiso} cambios de código`}
+            </p>
+            <p className="mt-0.5">
+              Leé qué cambia, por qué y qué archivos toca. Nada se programa hasta que apretás «Aprobar»: recién ahí pasa a la cola de la Oficina. Si no lo
+              querés, descartalo con un motivo.
+            </p>
+          </div>
+        </div>
       )}
 
       {resumen.en_espera > 0 && (
@@ -227,6 +244,11 @@ export function BandejaClaude({
             Abiertas
           </h2>
           <p className="text-xs text-slate-600">
+            {resumen.espera_permiso > 0 && (
+              <>
+                <span className="tabular-nums">{resumen.espera_permiso}</span> esperan tu permiso ·{" "}
+              </>
+            )}
             <span className="tabular-nums">{resumen.en_espera}</span> en espera · <span className="tabular-nums">{resumen.en_curso}</span> en curso ·{" "}
             <span className="tabular-nums">{resumen.pendiente}</span> pendientes
           </p>
@@ -280,6 +302,27 @@ function TarjetaTarea({ tarea, nombrePerfil, ahora, onCambio }: { tarea: TareaVi
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  /** 05/12: el pedido de código de Jarvis pasa a la cola de la Oficina solo con este botón. */
+  async function aprobar() {
+    setError(null);
+    setOcupado(true);
+    try {
+      const r = await fetch(`/api/bandeja-claude/${tarea.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accion: "aprobar", perfil: tarea.perfil ?? undefined }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d?.error || "No se pudo aprobar.");
+      const t = filaATarea(d.tarea);
+      if (t) onCambio({ ...t, perfil: tarea.perfil });
+    } catch (err: any) {
+      setError(err?.message || "No se pudo aprobar.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
   async function descartar(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -306,7 +349,7 @@ function TarjetaTarea({ tarea, nombrePerfil, ahora, onCambio }: { tarea: TareaVi
     <li
       className={clsx(
         "rounded-xl border border-l-4 bg-white p-4",
-        v.estado === "en_espera" ? "border-amber-300 border-l-amber-500" : v.estado === "en_curso" ? "border-slate-200 border-l-sky-500" : v.estado === "lista" ? "border-slate-200 border-l-emerald-600" : "border-slate-200 border-l-slate-300"
+        v.estado === "espera_permiso" ? "border-violet-300 border-l-violet-600" : v.estado === "en_espera" ? "border-amber-300 border-l-amber-500" : v.estado === "en_curso" ? "border-slate-200 border-l-sky-500" : v.estado === "lista" ? "border-slate-200 border-l-emerald-600" : "border-slate-200 border-l-slate-300"
       )}
     >
       <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -342,6 +385,23 @@ function TarjetaTarea({ tarea, nombrePerfil, ahora, onCambio }: { tarea: TareaVi
           <span className="font-medium">Descartada: </span>
           {tarea.motivo_descarte}
         </p>
+      )}
+
+      {puedeAprobar(tarea.estado) && !descartando && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2">
+          <p className="text-sm text-violet-950">
+            <span className="font-semibold">{ETIQUETA_ESPERA_PERMISO}.</span> Jarvis no tocó nada. Si lo aprobás, pasa a la cola de la Oficina.
+          </p>
+          <button
+            type="button"
+            onClick={aprobar}
+            disabled={ocupado}
+            aria-label="Aprobar este cambio de código y pasarlo a la cola de la Oficina"
+            className="tactil rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+          >
+            {ocupado ? "Aprobando…" : "Aprobar"}
+          </button>
+        </div>
       )}
 
       {puedeDescartar(tarea.estado) && !v.deducido && (

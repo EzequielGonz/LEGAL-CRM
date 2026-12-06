@@ -267,7 +267,7 @@ test("asistente general: pasos del plan (reintentar no repite lo hecho)", () => 
 });
 
 test("asistente general: la migración permite cada tipo de propuesta", () => {
-  const sql = readFileSync("supabase/migrations/0633_asistente_laboratorio_simple.sql", "utf8");
+  const sql = readFileSync("supabase/migrations/0685_jarvis_reabrir_plantilla.sql", "utf8");
   for (const t of TIPOS_ACCION) assert.ok(sql.includes(`'${t}'`), `falta ${t} en la migración`);
   assert.ok(!/\b(drop table|delete from|truncate)\b/i.test(sql), "la migración no borra");
 });

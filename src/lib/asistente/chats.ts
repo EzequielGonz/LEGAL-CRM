@@ -20,8 +20,8 @@ interface Ctx {
 const areasDe = (slug: string) => AREAS_DE_PERFIL[slug] ?? [slug];
 const limpiar = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
 
-/** Chats del perfil que coinciden con el nombre o el teléfono pedido. */
-async function buscar(slug: string, persona: unknown) {
+/** Chats del perfil que coinciden con el nombre o el teléfono pedido. 05/12: también la usa Jarvis para proponer reabrir con plantilla. */
+export async function buscar(slug: string, persona: unknown) {
   const pedido = limpiar(persona, 80);
   if (pedido.length < 2) return [];
   const s = createAdminClient();

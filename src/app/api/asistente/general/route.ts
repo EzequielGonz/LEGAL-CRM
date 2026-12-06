@@ -3,13 +3,17 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { conversarConAsistenteGeneral, validarImagenes, validarTextos, type MensajeAsistente } from "@/lib/asistente/motor";
 import { resolverPerfil, sanearResumenes } from "@/lib/asistente/general";
 import { AVISO_SIN_CREDITO_IA, esFaltaDeCreditoIA } from "@/lib/ia/credito";
+import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * Asistente general (15/11), desde la pantalla de Perfiles: el mismo
- * asistente, para los cuatro perfiles. body: { mensajes, imagenes?, textos?,
+ * Ruta vieja del asistente general (15/11). 05/12: el asistente general se
+ * retiró y esta ruta habla con el mismo Jarvis, con el alcance «Los cuatro
+ * perfiles» (la usan Jarvis en pantalla completa, el Cerebro y el Laboratorio
+ * del bot, con sus planillas para campañas). Ahora también respeta el tope de
+ * gasto de IA compartido. body: { mensajes, imagenes?, textos?,
  * archivos?: [resumen de cada planilla], contexto?: { tipo: "laboratorio", perfil } }. De las planillas solo llega el
  * resumen enmascarado (las filas se subieron aparte y no las ve el modelo).
  * Responde texto, propuestas (que se confirman aparte) y botones a pantallas.
@@ -27,7 +31,10 @@ export async function POST(request: Request) {
   if (mensajes.length === 0 || mensajes[mensajes.length - 1].rol !== "usuario") {
     return NextResponse.json({ error: "Escribí qué necesitás." }, { status: 400 });
   }
-  if (!process.env.GEMINI_API_KEY) return NextResponse.json({ error: "El asistente necesita la clave de Gemini configurada en el servidor." }, { status: 503 });
+  if (!process.env.GEMINI_API_KEY) return NextResponse.json({ error: "Jarvis necesita la clave de Gemini configurada en el servidor." }, { status: 503 });
+  // Tope de gasto de IA (USD 30 al mes, compartido con los bots y Jarvis).
+  const tope = await chequearTopeGemini({ rubroId: null });
+  if (tope.bloquea) return NextResponse.json({ error: `Jarvis no puede pensar respuestas nuevas: ${tope.motivo} Vuelve solo cuando haya margen.` }, { status: 503 });
   // 15/11: abierto dentro del Laboratorio del bot, con un perfil elegido.
   const perfilLab = body?.contexto?.tipo === "laboratorio" ? resolverPerfil(body.contexto.perfil) : null;
   const contexto = perfilLab && "perfil" in perfilLab ? { tipo: "laboratorio" as const, perfil: perfilLab.perfil } : null;
@@ -37,7 +44,7 @@ export async function POST(request: Request) {
     );
   } catch (err) {
     console.error("[asistente/general]", err);
-    if (esFaltaDeCreditoIA(err)) return NextResponse.json({ error: `${AVISO_SIN_CREDITO_IA} El asistente vuelve solo cuando haya saldo.` }, { status: 503 });
-    return NextResponse.json({ error: "El asistente no pudo responder ahora. Probá de nuevo en unos segundos." }, { status: 502 });
+    if (esFaltaDeCreditoIA(err)) return NextResponse.json({ error: `${AVISO_SIN_CREDITO_IA} Jarvis vuelve solo cuando haya saldo.` }, { status: 503 });
+    return NextResponse.json({ error: "Jarvis no pudo responder ahora. Probá de nuevo en unos segundos." }, { status: 502 });
   }
 }

@@ -16,10 +16,16 @@ import { RUBRO_IDS } from "@/lib/rubros";
 import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { etiquetaAlcance, expandirTareas, normalizarAlcance, validarAlcance, type Alcance } from "@/lib/alcance";
 
-export const ESTADOS_BANDEJA = ["pendiente", "en_curso", "en_espera", "lista", "descartada"] as const;
+/**
+ * 05/12: «espera_permiso» es un pedido de código que armó Jarvis. No es parte
+ * de la cola de la Oficina hasta que el dueño aprieta «Aprobar» (pasa a
+ * «pendiente»). Ver src/lib/jarvis/pedido-codigo.ts.
+ */
+export const ESTADOS_BANDEJA = ["espera_permiso", "pendiente", "en_curso", "en_espera", "lista", "descartada"] as const;
 export type EstadoBandeja = (typeof ESTADOS_BANDEJA)[number];
 
 export const ETIQUETA_ESTADO: Record<EstadoBandeja, string> = {
+  espera_permiso: "Espera tu permiso",
   pendiente: "Pendiente",
   en_curso: "En curso",
   en_espera: "En espera",
@@ -52,6 +58,11 @@ export interface TareaBandeja {
   updated_at: string;
   tomada_at: string | null;
   cerrada_at: string | null;
+  /** 05/12: «codigo» si es un pedido de cambio de código armado por Jarvis. */
+  tipo_pedido?: "codigo" | null;
+  /** 05/12: qué, por qué y archivos del pedido de código (jsonb). */
+  propuesta_codigo?: unknown;
+  aprobado_at?: string | null;
 }
 
 /** Lo que muestra el panel: el estado guardado o «en espera» si quedó trabada. */
@@ -205,14 +216,14 @@ export function validarMotivo(v: unknown): Resultado<string> {
 
 // --- Estados --------------------------------------------------------------
 
-/** Desde el panel solo se descarta lo que Claude no está trabajando ni terminó. */
-export const DESCARTABLES: EstadoBandeja[] = ["pendiente", "en_espera"];
+/** Desde el panel solo se descarta lo que Claude no está trabajando ni terminó (y lo que espera tu permiso). */
+export const DESCARTABLES: EstadoBandeja[] = ["espera_permiso", "pendiente", "en_espera"];
 
 export function puedeDescartar(estado: EstadoBandeja): boolean {
   return DESCARTABLES.includes(estado);
 }
 
-/** Lo que Claude toma en cada vuelta: lo pendiente y lo que quedó en espera. */
+/** Lo que Claude toma en cada vuelta: lo pendiente y lo que quedó en espera. Lo que espera tu permiso, nunca. */
 export const PARA_TOMAR: EstadoBandeja[] = ["pendiente", "en_espera"];
 
 export function estadoVisible(t: Pick<TareaBandeja, "estado" | "motivo_espera" | "updated_at">, ahora: Date = new Date()): EstadoVisible {
@@ -232,7 +243,7 @@ export function estadoVisible(t: Pick<TareaBandeja, "estado" | "motivo_espera" |
   return { estado: t.estado, aviso: null, deducido: false };
 }
 
-const ORDEN: Record<EstadoBandeja, number> = { en_espera: 0, en_curso: 1, pendiente: 2, lista: 3, descartada: 4 };
+const ORDEN: Record<EstadoBandeja, number> = { espera_permiso: 0, en_espera: 1, en_curso: 2, pendiente: 3, lista: 4, descartada: 5 };
 
 /** Arriba lo que necesita atención; dentro de cada estado, lo más viejo primero (lo cerrado, lo más nuevo). */
 export function ordenarTareas<T extends Pick<TareaBandeja, "estado" | "motivo_espera" | "updated_at" | "created_at">>(tareas: T[], ahora: Date = new Date()): T[] {
@@ -247,7 +258,7 @@ export function ordenarTareas<T extends Pick<TareaBandeja, "estado" | "motivo_es
 }
 
 export function resumenBandeja(tareas: Pick<TareaBandeja, "estado" | "motivo_espera" | "updated_at">[], ahora: Date = new Date()): Record<EstadoBandeja, number> {
-  const r: Record<EstadoBandeja, number> = { pendiente: 0, en_curso: 0, en_espera: 0, lista: 0, descartada: 0 };
+  const r: Record<EstadoBandeja, number> = { espera_permiso: 0, pendiente: 0, en_curso: 0, en_espera: 0, lista: 0, descartada: 0 };
   for (const t of tareas) r[estadoVisible(t, ahora).estado]++;
   return r;
 }
@@ -273,5 +284,8 @@ export function filaATarea(f: any): TareaBandeja | null {
     updated_at: String(f.updated_at ?? f.created_at ?? ""),
     tomada_at: f.tomada_at ?? null,
     cerrada_at: f.cerrada_at ?? null,
+    tipo_pedido: f.tipo_pedido === "codigo" ? "codigo" : null,
+    propuesta_codigo: f.propuesta_codigo ?? null,
+    aprobado_at: f.aprobado_at ?? null,
   };
 }

@@ -25,7 +25,7 @@ export async function GET(request: Request) {
   if (perfil && !rubroId) return NextResponse.json({ error: "Perfil no válido." }, { status: 400 });
   const db = createAdminClient();
   if (sp.get("resumen") === "1") {
-    let q = db.from("bandeja_claude" as any).select("estado, motivo_espera, updated_at").in("estado", ["pendiente", "en_curso", "en_espera"]);
+    let q = db.from("bandeja_claude" as any).select("estado, motivo_espera, updated_at").in("estado", ["espera_permiso", "pendiente", "en_curso", "en_espera"]);
     if (rubroId) q = q.eq("rubro_id", rubroId);
     const { data, error } = await q.limit(500);
     if (error) return NextResponse.json({ error: "No se pudo leer la bandeja." }, { status: 500 });
