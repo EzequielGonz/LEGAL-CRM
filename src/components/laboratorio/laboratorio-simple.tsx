@@ -59,7 +59,7 @@ async function pedirJson<T = any>(url: string, cuerpo?: unknown): Promise<T> {
  * cuatro rubros ni el tablero general, y todo lo que lee llega filtrado por el servidor.
  */
 export function LaboratorioSimple({ nombres, perfilFijo }: { nombres: Record<string, string>; perfilFijo?: SlugPerfil }) {
-  const [perfil, setPerfil] = useState<SlugPerfil>(perfilFijo ?? "juridico");
+  const [perfil, setPerfil] = useState<SlugPerfil>(perfilFijo !== undefined ? perfilFijo : SLUGS_PERFIL[0]);
   const [stats, setStats] = useState<PerfilStats[] | null>(null);
   const [biblio, setBiblio] = useState<Biblioteca | null>(null);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);

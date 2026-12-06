@@ -75,18 +75,17 @@ export function AgentesEtapa3({ perfil, rubroId, areas, volver }: { perfil: stri
           <h2 id="etapa3-agentes" className="text-lg font-semibold text-slate-900">
             Agente del perfil
           </h2>
-          <p className="solo-simple text-sm text-slate-700">Probá cómo responde o mirá los resultados de sus evaluaciones.</p>
-          <p className="solo-avanzado text-sm text-slate-700">
+          <p className="text-sm text-slate-700">
             Modelo activo: <strong>{modelo?.identificador ?? "…"}</strong> ({modelo?.proveedor ?? "…"}){modelo && !modelo.claveConfigurada ? " · sin clave configurada: las pruebas usan el generador simulado" : ""}. Las asignaciones de abajo dicen qué versión responde en cada área; sin asignación activa responde la configuración de arriba, como hasta ahora.
           </p>
         </div>
-        <a href={`${volver.split("?")[0]}?pestana=biblioteca`} className="solo-avanzado tactil inline-flex items-center rounded-lg border border-slate-300 px-3 text-sm text-slate-800 hover:bg-slate-50">
-          Configurar
+        <a href={`${volver.split("?")[0]}?pestana=biblioteca`} className="tactil inline-flex items-center rounded-lg border border-slate-300 px-3 text-sm text-slate-800 hover:bg-slate-50">
+          Ver la Biblioteca
         </a>
       </div>
       {error && <p role="alert" className="rounded-lg bg-red-50 p-2 text-sm text-red-800">{error}</p>}
 
-      <ul className="solo-avanzado grid grid-cols-1 gap-3 md:grid-cols-2">
+      <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {principal && (
           <li className="rounded-lg border border-slate-200 p-3 text-sm">
             <p className="font-medium text-slate-900">{principal.nombre} <span className="text-xs font-normal text-slate-600">· base común · v{principal.version}</span></p>
@@ -119,8 +118,8 @@ export function AgentesEtapa3({ perfil, rubroId, areas, volver }: { perfil: stri
           ["pedir", "Pedir mejora", false],
           ["crear", "Crear agente", false],
           ["asignar", "Asignar versión", false],
-        ] as const).map(([k, label, simple]) => (
-          <button key={k} type="button" onClick={() => setSeccion(seccion === k ? "ninguna" : k)} aria-expanded={seccion === k} className={`${simple ? "" : "solo-avanzado "}tactil rounded-lg px-3 text-sm font-medium ${seccion === k ? "bg-slate-900 text-white" : "border border-slate-300 text-slate-800 hover:bg-slate-50"}`}>
+        ] as const).map(([k, label]) => (
+          <button key={k} type="button" onClick={() => setSeccion(seccion === k ? "ninguna" : k)} aria-expanded={seccion === k} className={`tactil rounded-lg px-3 text-sm font-medium ${seccion === k ? "bg-slate-900 text-white" : "border border-slate-300 text-slate-800 hover:bg-slate-50"}`}>
             {label}
           </button>
         ))}
@@ -164,7 +163,7 @@ function Probar({ derivados, principalClave, areas }: { derivados: Agente[]; pri
   const [resultado, setResultado] = useState<any>(null);
   useEffect(() => {
     void pedir(`/api/agentes/simulador?perfil=${encodeURIComponent(perfil)}`).then((r) => r.ok && setCasos(r.data.casos ?? []));
-  }, []);
+  }, [perfil]);
   return (
     <form
       className="space-y-2 rounded-lg border border-slate-200 p-3"
@@ -271,7 +270,7 @@ function Resultados({ derivados, alTerminar }: { derivados: Agente[]; alTerminar
   const [umbrales, setUmbrales] = useState<any>(null);
   useEffect(() => {
     void pedir(`/api/agentes/evaluacion?perfil=${encodeURIComponent(perfil)}`).then((r) => r.ok && setUmbrales(r.data.umbrales));
-  }, []);
+  }, [perfil]);
   return (
     <div className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm">
       <p className="text-slate-700">

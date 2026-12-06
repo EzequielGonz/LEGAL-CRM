@@ -6,6 +6,7 @@ import {
   areasDelPerfil,
   casosDelPerfil,
   clavesDelRubro,
+  enlaceBotIa,
   filasDeClaves,
   filasDelRubro,
   pedidoEsDelRubro,
@@ -26,6 +27,7 @@ import {
   tocaCorrer,
 } from "../../src/lib/agentes/entrenamiento-semanal";
 import { revisarRol } from "../../src/lib/laboratorio/calidad-rol";
+import { sumarVersiones } from "../../src/lib/laboratorio/vista-simple";
 import { CASOS } from "../../src/lib/agentes/casos";
 import { RUBRO_IDS } from "../../src/lib/rubros";
 
@@ -201,4 +203,38 @@ test("calidad del rol: lo que cubre la base cuenta y un rol en uso nunca queda i
 test("una promesa escrita en el rol no la tapa la base", () => {
   const r = revisarRol({ nombre: "x", instrucciones: "Te garantizo que ganamos seguro." }, { textoBase: "No prometas resultados." });
   assert.equal(r.items.find((i) => i.clave === "promesas")?.ok, false);
+});
+
+// ---------------------------------------------------------------- tablero del laboratorio
+
+
+test("tablero: las charlas de la semana suman las dos versiones y las tasas se pesan por charlas", () => {
+  const t = sumarVersiones({ conversaciones: 10, tasa_captacion: 20, tasa_escalado: 50, tasa_sigue: 30 }, { conversaciones: 30, tasa_captacion: 40, tasa_escalado: 10, tasa_sigue: 50 });
+  assert.equal(t.conversaciones, 40);
+  assert.equal(t.tasa_captacion, 35);
+  assert.equal(t.tasa_escalado, 20);
+  assert.deepEqual(sumarVersiones(null, undefined), { conversaciones: 0, tasa_captacion: 0, tasa_escalado: 0, tasa_sigue: 0 });
+});
+
+test("Bot IA: cada perfil tiene su dirección y las páginas viejas redirigen a sus pestañas", () => {
+  assert.equal(enlaceBotIa("juridico", "biblioteca"), "/agentes?pestana=biblioteca");
+  assert.equal(enlaceBotIa("marketing", "comparar"), "/panel/marketing/agentes?pestana=comparar");
+  assert.equal(enlaceBotIa("agencia_0km"), "/panel/agencia_0km/agentes");
+  const { readFileSync } = require("node:fs") as typeof import("node:fs");
+  assert.match(readFileSync("src/app/biblioteca-agentes/page.tsx", "utf8"), /redirect\(enlaceBotIa\(p, "biblioteca"\)\)/);
+  assert.match(readFileSync("src/app/comparacion-agentes/page.tsx", "utf8"), /redirect\(enlaceBotIa\(p, "comparar"\)\)/);
+  const vista = readFileSync("src/components/agentes/agentes-perfil-view.tsx", "utf8");
+  for (const id of ["como-anda", "probar", "laboratorio", "biblioteca", "comparar", "entrenamiento", "configuracion"]) assert.ok(vista.includes(`id: "${id}"`), id);
+  assert.doesNotMatch(vista, /solo-avanzado/);
+});
+
+test("toda ruta de /api/agentes pide el perfil (salvo ajuste, que es de mantenimiento)", () => {
+  const { readFileSync, readdirSync } = require("node:fs") as typeof import("node:fs");
+  const dirs = readdirSync("src/app/api/agentes", { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+  for (const d of dirs) {
+    if (d === "ajuste") continue;
+    let codigo = "";
+    try { codigo = readFileSync(`src/app/api/agentes/${d}/route.ts`, "utf8"); } catch { continue; }
+    assert.match(codigo, /soloDelPerfil|perfilDe\(|body\.perfil in RUBRO_IDS|perfil in RUBRO_IDS/, `la ruta ${d} tiene que comprobar el perfil`);
+  }
 });

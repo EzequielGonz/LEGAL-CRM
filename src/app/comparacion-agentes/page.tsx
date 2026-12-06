@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { perfilValido } from "@/lib/agentes/rubro";
+import { enlaceBotIa } from "@/lib/agentes/rubro";
+import { perfilActivo } from "@/lib/perfil-activo";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +10,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function ComparacionRedirige(props: { searchParams: Promise<{ perfil?: string }> }) {
   const sp = await props.searchParams;
-  const p = perfilValido(sp?.perfil) ?? "juridico";
-  redirect(p === "juridico" ? "/agentes?pestana=comparar" : `/panel/${p}/agentes?pestana=comparar`);
+  // Sin perfil en la dirección: el último perfil en que se estuvo (o elegir perfil), nunca Jurídico de oficio.
+  const p = await perfilActivo(sp?.perfil);
+  redirect(enlaceBotIa(p, "comparar"));
 }

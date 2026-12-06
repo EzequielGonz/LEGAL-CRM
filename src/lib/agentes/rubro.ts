@@ -36,6 +36,12 @@ export function areaPrincipal(perfil: RubroSlug): string {
   return perfil === "juridico" ? "civil" : perfil;
 }
 
+/** Dirección de «Bot IA» del perfil, con la pestaña elegida (Jurídico vive en /agentes). */
+export function enlaceBotIa(perfil: RubroSlug, pestana?: string | null): string {
+  const base = perfil === "juridico" ? "/agentes" : `/panel/${perfil}/agentes`;
+  return pestana ? `${base}?pestana=${encodeURIComponent(pestana)}` : base;
+}
+
 export function rubroIdDe(perfil: RubroSlug): string {
   return RUBRO_IDS[perfil];
 }

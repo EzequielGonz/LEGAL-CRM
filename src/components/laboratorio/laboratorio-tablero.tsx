@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { SLUGS_PERFIL, type SlugPerfil } from "@/lib/marca";
 import { NOMBRE_RUBRO } from "@/lib/premium/rubros";
-import { cifrasDelBot, type TasasBot } from "@/lib/laboratorio/vista-simple";
+import { enlaceBotIa } from "@/lib/agentes/rubro";
+import { cifrasDelBot, sumarVersiones, type TasasBot } from "@/lib/laboratorio/vista-simple";
 import { EJEMPLOS_POR_RUBRO, enlaceMejorarRol, revisarRol } from "@/lib/laboratorio/calidad-rol";
 
 /**
@@ -30,10 +31,27 @@ function fechaCorta(iso: string | null): string {
   return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString("es-AR", { day: "numeric", month: "short" });
 }
 
-export function TableroPerfiles({ nombres, roles, cargandoRoles }: { nombres: Record<string, string>; roles: RolTablero[]; cargandoRoles: boolean }) {
+interface ResumenBot {
+  responde: { tipo: "biblioteca"; clave: string; version: number } | { tipo: "base"; encendido: boolean };
+  roles: { total: number; enUso: number } | null;
+  pedidosAbiertos: number;
+  semanal: { semana: string; estado: string } | null;
+  ultimoCambio: string | null;
+}
+
+const ESTADO_SEMANAL: Record<string, string> = { corriendo: "corriendo", sin_casos: "sin charlas", sin_cambios: "sin fallas", propuesta: "propuesta para aprobar", aprobada: "aprobada", descartada: "descartada", error: "no corrió" };
+
+
+/**
+ * 05/12 · Tablero del Laboratorio general: una tarjeta por perfil con cifras reales (charlas de la
+ * semana de las dos versiones sumadas, quién responde, roles en uso, pedidos abiertos, revisión
+ * semanal y último cambio). Cada tarjeta lleva al Laboratorio de su perfil, dentro de Bot IA.
+ * Antes decía «Bot activo: Versión N», que era la versión del conocimiento y confundía.
+ */
+export function TableroPerfiles({ nombres }: { nombres: Record<string, string>; roles?: RolTablero[]; cargandoRoles?: boolean }) {
   const idT = useId();
   const [semana, setSemana] = useState<PerfilStats[] | null | "error">(null);
-  const [ultimo, setUltimo] = useState<Record<string, string | null>>({});
+  const [resumen, setResumen] = useState<Record<string, ResumenBot | null>>({});
 
   useEffect(() => {
     let vivo = true;
@@ -41,27 +59,24 @@ export function TableroPerfiles({ nombres, roles, cargandoRoles }: { nombres: Re
       .then((j) => vivo && setSemana(j.perfiles ?? []))
       .catch(() => vivo && setSemana("error"));
     for (const p of SLUGS_PERFIL) {
-      leer<{ eventos: { cuando: string }[] }>(`/api/laboratorio/historial?perfil=${p}`)
-        .then((j) => {
-          const t = (j.eventos ?? []).map((e) => e.cuando).sort().pop() ?? null;
-          if (vivo) setUltimo((u) => ({ ...u, [p]: t }));
-        })
-        .catch(() => vivo && setUltimo((u) => ({ ...u, [p]: null })));
+      leer<ResumenBot>(`/api/agentes/resumen?perfil=${p}`)
+        .then((j) => vivo && setResumen((u) => ({ ...u, [p]: j })))
+        .catch(() => vivo && setResumen((u) => ({ ...u, [p]: null })));
     }
     return () => { vivo = false; };
   }, []);
 
   return (
     <section aria-labelledby={idT} className="space-y-3">
-      <h2 id={idT} className="text-xl font-semibold">Tablero de los bots</h2>
+      <h2 id={idT} className="text-xl font-semibold">Los bots de cada perfil</h2>
+      <p className="lab-t2 text-sm">Cifras reales de los últimos 7 días. Tocá un perfil para entrar a su laboratorio: cada uno ve y cambia solo lo suyo.</p>
       <div className="lab-tablero">
         {SLUGS_PERFIL.map((p) => {
           const nombre = nombres[p] ?? NOMBRE_RUBRO[p];
           const s = Array.isArray(semana) ? semana.find((x) => x.rubro === p) : null;
-          const version = s?.asignacion?.version ?? null;
-          const hoy = s ? (version === 1 ? s.v1 : s.v2) : null;
-          const c = hoy ? cifrasDelBot(hoy) : null;
-          const rolesDe = roles.filter((r) => r.rubro === p);
+          const c = s ? cifrasDelBot(sumarVersiones(s.v1, s.v2)) : null;
+          const r = resumen[p];
+          const responde = !r ? "—" : r.responde.tipo === "biblioteca" ? `Biblioteca v${r.responde.version}` : r.responde.encendido ? "Configuración de base" : "Apagado";
           return (
             <article key={p} className={`vv-celda vv-celda--${COLOR[p]}`} aria-label={`Bot de ${nombre}`}>
               <span className="vv-celda__etiqueta">{nombre}</span>
@@ -69,10 +84,14 @@ export function TableroPerfiles({ nombres, roles, cargandoRoles }: { nombres: Re
                 <span className="vv-num vv-num--m">{c ? c.atendidas : "—"}</span>
                 <p className="vv-celda__texto">charlas atendidas esta semana</p>
                 <dl className="lab-tablero-datos">
-                  <div><dt>Bot activo</dt><dd>{version ? `Versión ${version}` : "—"}{!cargandoRoles ? ` · ${rolesDe.length} ${rolesDe.length === 1 ? "rol" : "roles"}` : ""}</dd></div>
+                  <div><dt>Responde</dt><dd>{responde}</dd></div>
                   <div><dt>Pasaron a una persona</dt><dd>{c && c.atendidas > 0 ? `${c.tasaDerivados} %` : "—"}</dd></div>
-                  <div><dt>Último cambio</dt><dd>{fechaCorta(ultimo[p] ?? null)}</dd></div>
+                  <div><dt>Roles en uso</dt><dd>{r?.roles ? `${r.roles.enUso} de ${r.roles.total}` : "—"}</dd></div>
+                  <div><dt>Pedidos de mejora</dt><dd>{r ? r.pedidosAbiertos : "—"}</dd></div>
+                  <div><dt>Revisión semanal</dt><dd>{r?.semanal ? ESTADO_SEMANAL[r.semanal.estado] ?? r.semanal.estado : "—"}</dd></div>
+                  <div><dt>Último cambio</dt><dd>{fechaCorta(r?.ultimoCambio ?? null)}</dd></div>
                 </dl>
+                <Link href={enlaceBotIa(p, "laboratorio")} prefetch={false} className="lab-tablero-enlace">Entrar al laboratorio de {nombre} <span aria-hidden="true">→</span></Link>
               </div>
             </article>
           );

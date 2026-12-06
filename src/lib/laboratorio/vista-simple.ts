@@ -39,6 +39,19 @@ export function cifrasDelBot(t: Partial<TasasBot> | null | undefined): CifrasSim
   };
 }
 
+/**
+ * 05/12 · Tablero del Laboratorio: las charlas reales de la semana son la suma de las dos versiones del
+ * conocimiento (antes se mostraba solo la «versión activa» y el número quedaba corto). Las tasas se
+ * promedian pesadas por charlas. Pura.
+ */
+export function sumarVersiones(a: Partial<TasasBot> | null | undefined, b: Partial<TasasBot> | null | undefined): TasasBot {
+  const na = Math.max(0, Math.round(num(a?.conversaciones)));
+  const nb = Math.max(0, Math.round(num(b?.conversaciones)));
+  const n = na + nb;
+  const pesada = (x: unknown, y: unknown) => (n ? Math.round((num(x) * na + num(y) * nb) / n) : 0);
+  return { conversaciones: n, tasa_captacion: pesada(a?.tasa_captacion, b?.tasa_captacion), tasa_escalado: pesada(a?.tasa_escalado, b?.tasa_escalado), tasa_sigue: pesada(a?.tasa_sigue, b?.tasa_sigue) };
+}
+
 /** Tope redondo para el anillo de conversaciones (20, 50, 100, 200, 500…), para que el arco se lea. */
 export function metaDeAtendidas(n: number): number {
   const v = Math.max(0, Math.round(num(n)));

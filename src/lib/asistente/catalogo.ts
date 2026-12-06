@@ -78,7 +78,7 @@ export const CATALOGO: readonly OperacionPanel[] = [
     descripcion: "Deja anotado, en palabras, algo que hay que mejorar del bot para que una persona lo convierta en una versión nueva. No cambia el bot. Para cambiar las instrucciones ahora, usá proponer_cambio_bot.",
     metodo: "POST",
     ruta: "agentes/pedidos",
-    general: true,
+    perfil: { en: "cuerpo", campo: "perfil", valor: "slug" },
     campos: [
       { nombre: "pedido", tipo: "texto", obligatorio: true, descripcion: "Qué hay que mejorar (hasta 2000 caracteres)" },
       { nombre: "clave", tipo: "texto", descripcion: "Agente de la biblioteca al que se refiere (por defecto, el principal)" },
@@ -94,6 +94,7 @@ export const CATALOGO: readonly OperacionPanel[] = [
     descripcion: "Corre los casos de control (simulados, sin mensajes reales) sobre un agente de la biblioteca y guarda el resultado, que es lo que habilita publicarlo.",
     metodo: "POST",
     ruta: "agentes/evaluacion",
+    perfil: { en: "cuerpo", campo: "perfil", valor: "slug" },
     campos: [{ nombre: "clave", tipo: "texto", obligatorio: true, descripcion: "Agente a evaluar" }],
     referencias: [{ campo: "clave", que: "agente", tabla: "agent_library" }],
     nivel: "cambio",
@@ -106,7 +107,7 @@ export const CATALOGO: readonly OperacionPanel[] = [
     descripcion: "Crea un agente derivado para este perfil copiando la configuración de otro (por defecto, el principal). Nace apagado y sin publicar.",
     metodo: "POST",
     ruta: "agentes/crear",
-    perfil: { en: "cuerpo", campo: "rubroId", valor: "rubro_id" },
+    perfil: { en: "cuerpo", campo: "perfil", valor: "slug" },
     campos: [
       { nombre: "clave", tipo: "texto", obligatorio: true, descripcion: "Identificador: solo minúsculas, números y guion bajo" },
       { nombre: "nombre", tipo: "texto", obligatorio: true, descripcion: "Nombre visible (hasta 80 caracteres)" },
@@ -124,6 +125,7 @@ export const CATALOGO: readonly OperacionPanel[] = [
     descripcion: "Cambia el estado de publicación de un agente de la biblioteca de este perfil. Publicar exige una evaluación aprobada. Publicar no lo activa: para eso está proponer_asignar_agente.",
     metodo: "POST",
     ruta: "agentes/publicar",
+    perfil: { en: "cuerpo", campo: "perfil", valor: "slug" },
     campos: [
       { nombre: "clave", tipo: "texto", obligatorio: true, descripcion: "Agente" },
       { nombre: "version", tipo: "numero", obligatorio: true, descripcion: "Versión que se aprueba" },
@@ -1272,6 +1274,9 @@ export function operacionPorClave(clave: string): OperacionPanel | null {
  * toda ruta del panel esté en el catálogo, en una herramienta propia o acá.
  */
 export const FUERA_DEL_CATALOGO: Record<string, string> = {
+  "agentes/comparar": "Comparar dos versiones del bot en el simulador (05/12): gasta IA y la decisión de cuál gana la toma el dueño mirando las respuestas en la pestaña Comparar de Bot IA.",
+  "agentes/entrenamiento": "Revisión semanal del bot (05/12): correrla gasta IA y aprobar la propuesta cambia cómo responde el bot; se hace en la pestaña Entrenamiento de Bot IA, con PIN.",
+  "agentes/entrenamiento/latido": "Corrida automática de la revisión semanal (05/12): la dispara el latido con CRON_SECRET; no es una acción del dueño ni de Jarvis.",
   "oficina/gemini-tanda": "Corrida automática de la Oficina (05/12): la llama la tarea programada de Supabase con CRON_SECRET y corre con Gemini las tareas que ya se le pidieron; no es una acción del dueño ni de Jarvis.",
   "oficina/[id]/video": "Video de una tarea de la Oficina (05/12): arma el guion con Gemini o con el resultado y lo muestra; solo lee, no cambia la tarea ni el panel.",
   "jarvis/mensaje": "Charla con Jarvis (22/11): conversa y deja propuestas con tarjeta «¿Lo hago?»; no lanza campañas, no publica ni le escribe a nadie. Es la puerta del asistente, no una acción sobre el panel.",

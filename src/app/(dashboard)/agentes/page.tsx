@@ -4,14 +4,16 @@ import { RUBRO_IDS } from "@/lib/rubros";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Agentes IA" };
 
-export default function AgentesPage() {
+export default async function AgentesPage(props: { searchParams: Promise<{ pestana?: string }> }) {
+  const { pestana } = await props.searchParams;
   return (
     <AgentesPerfilView
       perfil="juridico"
       rubroId={RUBRO_IDS.juridico}
-      areas={["civil", "penal"]}
+      areas={["civil"]}
       volver="/agentes"
-      descripcion="Cada área tiene su propio agente. No deben inventar información ni presentarse como abogados."
+      pestana={pestana ?? null}
+      descripcion="El bot de Jurídico atiende Civil y Penal en una sola línea (unificadas). No debe inventar información ni presentarse como abogado."
     />
   );
 }
