@@ -8,58 +8,11 @@
  */
 
 // ---------------------------------------------------------------------
-// Anonimización
+// Anonimización (06/12: reglas en ./anonimizar, endurecidas tras la revisión de Ingeniería)
 // ---------------------------------------------------------------------
 
-const PALABRAS_NO_NOMBRE = new Set([
-  "de", "del", "la", "el", "los", "las", "un", "una", "que", "en", "con", "por", "para", "muy", "bien", "mal", "yo",
-  "interesado", "interesada", "cliente", "nuevo", "nueva", "consultando", "buscando", "jubilado", "jubilada", "monotributista",
-  "abogado", "abogada", "empleado", "empleada", "mayor", "menor", "socio", "socia", "dueño", "dueña", "casado", "casada", "soltero", "soltera",
-]);
-
-function escapar(t: string) {
-  return t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/**
- * Saca de un texto todo dato que identifique a una persona: correos, enlaces,
- * usuarios (@), CUIT/CUIL, DNI, teléfonos, patentes, números largos, nombres
- * conocidos del contacto y lo que sigue a «me llamo», «mi nombre es» o «soy».
- */
-export function anonimizarTexto(texto: string, nombresConocidos: string[] = []): string {
-  let t = String(texto ?? "").replace(/\s+/g, " ").trim();
-  t = t
-    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "[correo]")
-    .replace(/\b(?:https?:\/\/|www\.)\S+/gi, "[enlace]")
-    .replace(/(^|\s)@[\w.]{2,}/g, "$1[usuario]")
-    .replace(/\b\d{2}[-\s.]?\d{7,8}[-\s.]?\d\b/g, "[documento]")
-    .replace(/\b\d{1,2}\.\d{3}\.\d{3}\b/g, "[documento]")
-    .replace(/\+?\d[\d\s().-]{6,}\d/g, "[teléfono]")
-    .replace(/\b[A-Z]{2}\s?\d{3}\s?[A-Z]{2}\b/g, "[patente]")
-    .replace(/\b[A-Z]{3}\s?\d{3}\b/g, "[patente]")
-    .replace(/\b\d{6,}\b/g, "[número]");
-  // Nombres conocidos del contacto (nombre completo, alias del perfil de WhatsApp).
-  const palabras = new Set<string>();
-  for (const n of nombresConocidos ?? []) {
-    for (const p of String(n ?? "").split(/\s+/)) {
-      const limpia = p.replace(/[^\p{L}]/gu, "");
-      if (limpia.length >= 3 && !PALABRAS_NO_NOMBRE.has(limpia.toLowerCase())) palabras.add(limpia);
-    }
-  }
-  for (const p of palabras) t = t.replace(new RegExp(`(?<![\\p{L}])${escapar(p)}(?![\\p{L}])`, "giu"), "[nombre]");
-  // Presentaciones: «me llamo Ana Pérez», «mi nombre es Juan», «soy Carla» (no «soy jubilado»).
-  t = t.replace(/(^|[^\p{L}])([Mm]e llamo|[Mm]i nombre es|[Hh]abla|[Tt]e escribe|[Ll]es escribe)\s+([\p{L}'’-]+(?:\s+[\p{Lu}][\p{L}'’-]+){0,2})/gu, (_m, a: string, pre: string) => `${a}${pre} [nombre]`);
-  t = t.replace(/(^|[^\p{L}])([Ss]oy)\s+([\p{Lu}][\p{L}'’-]+(?:\s+[\p{Lu}][\p{L}'’-]+){0,2})/gu, (m, a: string, pre: string, nombre: string) =>
-    PALABRAS_NO_NOMBRE.has(nombre.split(/\s+/)[0].toLowerCase()) ? m : `${a}${pre} [nombre]`
-  );
-  return t.replace(/(\[nombre\]\s*){2,}/g, "[nombre] ").trim();
-}
-
-/** ¿Quedó algo que parezca un dato personal? Si sí, el mensaje se descarta entero. */
-export function quedanDatos(texto: string): boolean {
-  const t = String(texto ?? "");
-  return /\d{6,}/.test(t) || /@/.test(t) || /https?:|www\./i.test(t) || /\b\d{2,4}[\s-]\d{3,4}[\s-]\d{3,4}\b/.test(t);
-}
+import { anonimizarTexto, quedanDatos, todoEnMayusculas } from "./anonimizar";
+export { anonimizarTexto, quedanDatos, todoEnMayusculas };
 
 // ---------------------------------------------------------------------
 // Casos de evaluación desde conversaciones reales
@@ -113,6 +66,11 @@ export function armarCasosDesdeConversaciones(
     const limpios: string[] = [];
     let sucio = false;
     for (const m of entrantes.slice(0, porCaso)) {
+      // Todo en mayúsculas no deja distinguir un nombre de una palabra: se descarta la charla.
+      if (todoEnMayusculas(m.body as string)) {
+        sucio = true;
+        break;
+      }
       const t = anonimizarTexto(m.body as string, c.nombres ?? []).slice(0, LIMITES_SEMANALES.caracteresPorMensaje);
       if (quedanDatos(t)) {
         sucio = true;
@@ -285,4 +243,68 @@ export function instruccionesConPropuesta(actuales: string, propuesta: string): 
   if (!extra) return base;
   if (base.includes(extra)) return base;
   return base ? `${base}\n\n${extra}` : extra;
+}
+
+// ---------------------------------------------------------------------
+// 06/12 · Corridas trabadas y tiempo total (revisión de Ingeniería)
+// ---------------------------------------------------------------------
+
+/** Tiempo total de una corrida (entrenamiento o Comparar): la ruta tiene 60 s; se corta antes. */
+export const TIEMPO_TOTAL_MS = 45_000;
+/** Una corrida «corriendo» sin novedades por más de esto se considera trabada. */
+export const TRABADA_MS = 20 * 60_000;
+/** Intentos por semana: después de 2 corridas trabadas, pasa a «error» hasta la semana siguiente. */
+export const MAX_INTENTOS_SEMANA = 2;
+
+export interface FilaCorrida {
+  estado: string;
+  updated_at: string;
+  intentos?: number | null;
+}
+
+/**
+ * Qué hacer con la corrida de la semana de un rubro:
+ * - «correr»: no hay fila, o quedó trabada y le quedan intentos;
+ * - «cerrar»: quedó trabada y ya usó los intentos (pasa a «error», sin gastar más IA);
+ * - «nada»: ya terminó o sigue corriendo dentro del tiempo.
+ */
+export function queHacerConCorrida(fila: FilaCorrida | null | undefined, ahora: Date): "correr" | "cerrar" | "nada" {
+  if (!fila) return "correr";
+  if (fila.estado !== "corriendo") return "nada";
+  if (ahora.getTime() - Date.parse(fila.updated_at) <= TRABADA_MS) return "nada";
+  return (fila.intentos ?? 1) >= MAX_INTENTOS_SEMANA ? "cerrar" : "correr";
+}
+
+// ---------------------------------------------------------------------
+// 06/12 · Decisión de «Comparar» (la calcula el servidor con lo guardado)
+// ---------------------------------------------------------------------
+
+/** Preguntas mínimas para que ganar una comparación habilite usar la versión en el bot. */
+export const MIN_PREGUNTAS_HABILITAR = 3;
+
+export interface ComparacionGuardada {
+  A: string;
+  B: string;
+  ganador: "A" | "B" | "empate";
+  retenidasA: number;
+  retenidasB: number;
+  /** Preguntas que las dos versiones contestaron completas (las cortadas por tiempo no cuentan). */
+  preguntas: number;
+}
+
+/**
+ * Decisión que se guarda al confirmar una comparación. Solo «gana biblioteca:X@N»
+ * habilita activar esa versión sin publicarla, y solo si: ganó por números, su
+ * rival fue el bot de hoy, sin respuestas retenidas y con al menos 3 preguntas.
+ */
+export function decisionDeComparacion(c: ComparacionGuardada): { decision: string; habilita: boolean; motivo: string } {
+  if (c.ganador === "empate") return { decision: "empate", habilita: false, motivo: "Empate: no se habilita ninguna versión." };
+  const ganadora = c.ganador === "A" ? c.A : c.B;
+  const rival = c.ganador === "A" ? c.B : c.A;
+  const retenidas = c.ganador === "A" ? c.retenidasA : c.retenidasB;
+  if (retenidas > 0) return { decision: `gana_con_fallas ${ganadora}`, habilita: false, motivo: "Ganó, pero tuvo respuestas retenidas por el validador: no se habilita para el bot." };
+  if (!ganadora.startsWith("biblioteca:")) return { decision: `gana ${ganadora}`, habilita: false, motivo: "Ganó una versión que no es de la biblioteca: no hay nada que habilitar." };
+  if (rival !== "hoy") return { decision: `gana_sin_habilitar ${ganadora}`, habilita: false, motivo: "Para habilitarla tiene que ganarle al bot de hoy." };
+  if (c.preguntas < MIN_PREGUNTAS_HABILITAR) return { decision: `gana_sin_habilitar ${ganadora}`, habilita: false, motivo: `Para habilitarla hacen falta al menos ${MIN_PREGUNTAS_HABILITAR} preguntas contestadas por las dos.` };
+  return { decision: `gana ${ganadora}`, habilita: true, motivo: "Ganó sin respuestas retenidas: ya se puede usar en el bot desde la pestaña Biblioteca." };
 }
