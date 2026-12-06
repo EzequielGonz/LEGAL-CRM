@@ -343,7 +343,8 @@ export async function revertirAplicacion(id: string, nota: string, actor: string
 // Roles y fichas
 // ---------------------------------------------------------------------------
 
-export async function bibliotecaRoles() {
+/** 05/12: con perfil, solo roles, bases y campañas de ese rubro (los generales no tienen rubro y valen para todos). */
+export async function bibliotecaRoles(perfil?: Rubro | null) {
   const s = createAdminClient();
   const [roles, generales, bases, camps, apl] = await Promise.all([
     s.from("agent_roles" as any).select("id, rubro_id, nombre, objetivo, tono, instrucciones, updated_at").is("archived_at", null).order("updated_at", { ascending: false }),
@@ -357,8 +358,9 @@ export async function bibliotecaRoles() {
   const listaBases = ((bases.data as any[]) ?? []).map((b) => ({ id: b.id, nombre: b.name, rubro: rubroDeArea(b.area), rol_id: b.agent_role_id }));
   const listaCamps = ((camps.data as any[]) ?? []).map((c) => ({ id: c.id, nombre: c.name, rubro: rubroDeArea(c.area), estado: c.status, rol_id: c.agent_role_id }));
   const aplicaciones = (apl.data as any[]) ?? [];
+  const delPerfil = <T extends { rubro: Rubro | null }>(xs: T[]) => (perfil ? xs.filter((x) => x.rubro === perfil) : xs);
   return {
-    roles: ((roles.data as any[]) ?? []).map((r) => ({
+    roles: delPerfil(((roles.data as any[]) ?? []).map((r) => ({
       id: r.id,
       rubro: SLUG_POR_ID[r.rubro_id] ?? null,
       nombre: r.nombre,
@@ -366,10 +368,10 @@ export async function bibliotecaRoles() {
       tono: r.tono,
       instrucciones: r.instrucciones,
       usos: listaBases.filter((b) => b.rol_id === r.id).length + listaCamps.filter((c) => c.rol_id === r.id).length + aplicaciones.filter((a) => a.rol_id === r.id).length,
-    })),
+    }))),
     generales: (generales.data as any[]) ?? [],
-    bases: listaBases,
-    campanas: listaCamps,
+    bases: delPerfil(listaBases),
+    campanas: delPerfil(listaCamps),
   };
 }
 

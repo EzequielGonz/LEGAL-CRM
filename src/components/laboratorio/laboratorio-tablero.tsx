@@ -14,7 +14,7 @@ import { EJEMPLOS_POR_RUBRO, enlaceMejorarRol, revisarRol } from "@/lib/laborato
  */
 
 interface PerfilStats { rubro: SlugPerfil; v1: TasasBot; v2: TasasBot; asignacion: { version: number; comparar_con: number | null } | null }
-export interface RolTablero { id: string; rubro: SlugPerfil | null; nombre: string; objetivo: string; tono: string; instrucciones: string }
+export interface RolTablero { id: string; rubro: SlugPerfil | null; nombre: string; objetivo: string; tono: string; instrucciones: string; usos?: number }
 
 const COLOR: Record<SlugPerfil, string> = { juridico: "violeta", coberturas_medicas: "agua", agencia_0km: "amarillo", marketing: "rosa-claro" };
 
@@ -102,8 +102,17 @@ export function CalidadDelRol({ perfil, nombre, roles }: { perfil: SlugPerfil; n
   const idT = useId();
   const idS = useId();
   const [rolId, setRolId] = useState("");
+  const [textoBase, setTextoBase] = useState<string | null>(null);
+  // 05/12: lo que ya dice la base del bot del perfil cuenta como cubierto; un rol en uso no se marca incompleto.
+  useEffect(() => {
+    let vivo = true;
+    leer<{ bots: { instrucciones: string }[] }>(`/api/perfiles/laboratorio?vista=bots&perfil=${perfil}`)
+      .then((j) => vivo && setTextoBase((j.bots ?? []).map((b) => b.instrucciones).join("\n")))
+      .catch(() => vivo && setTextoBase(null));
+    return () => { vivo = false; };
+  }, [perfil]);
   const rol = roles.find((r) => r.id === rolId) ?? roles[0] ?? null;
-  const rev = rol ? revisarRol(rol) : null;
+  const rev = rol ? revisarRol(rol, { textoBase, usos: rol.usos ?? 0 }) : null;
   return (
     <section aria-labelledby={idT} className="lab-tarjeta lab-entra">
       {/* 4/12 · auditoría: esta revisión lee solo el texto del rol. Marcaba como «incompletos» roles en uso cuyo saludo y límites están en la base general y la ficha. */}
@@ -119,12 +128,14 @@ export function CalidadDelRol({ perfil, nombre, roles }: { perfil: SlugPerfil; n
             </select>
           </div>
           <p className="lab-t2 mt-3 text-sm" role="status">
-            {rev.cumplidos} de {rev.total} puntos están escritos en este rol. Lo que no figure acá puede estar en la base general del bot o en la ficha del negocio, que esta revisión no lee: no quiere decir que el bot no lo haga.
+            {rev.cumplidos} de {rev.total} puntos cubiertos entre el rol y la base del bot.
+            {rev.enUso ? ` Este rol está en uso (${rol.usos} ${rol.usos === 1 ? "lugar" : "lugares"}): lo que falta va como sugerencia, no está incompleto.` : ""}
+            {" "}Lo que no figure puede estar en la ficha del negocio, que esta revisión no lee: no quiere decir que el bot no lo haga.
           </p>
           <ul className="lab-lista mt-2">
             {rev.items.map((i) => (
               <li key={i.clave} className="lab-sub text-sm">
-                <strong>{i.ok ? "Lo dice el rol" : "No lo dice el rol"} · {i.titulo}</strong>
+                <strong>{i.donde === "rol" ? "Lo dice el rol" : i.donde === "base" ? "Lo cubre la base del bot" : rev.enUso ? "Sugerencia" : "No lo dice el rol"} · {i.titulo}</strong>
                 {!i.ok && <span className="lab-t2 block">{i.falta}</span>}
               </li>
             ))}

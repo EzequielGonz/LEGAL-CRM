@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
 /**
  * Etapa 3 · «Agentes IA» unificado por perfil: qué responde hoy, qué
@@ -13,6 +13,9 @@ import { useCallback, useEffect, useState } from "react";
  */
 
 type Agente = { clave: string; nombre: string; rol: string; rubro_id: string | null; version: number; publicacion: string; estado: string; objetivo: string; ultima_evaluacion: any };
+/** 05/12: cada llamada a /api/agentes/* lleva el perfil; el servidor comprueba el rubro. */
+const PerfilCtx = createContext("");
+
 type Asignacion = { area: string; agente_clave: string; version: number; estado: string; modelo_proveedor: string; modelo_identificador: string | null };
 
 async function pedir(url: string, method = "GET", body?: unknown) {
@@ -39,7 +42,7 @@ export function AgentesEtapa3({ perfil, rubroId, areas, volver }: { perfil: stri
   const [error, setError] = useState<string | null>(null);
 
   const cargar = useCallback(async () => {
-    const [b, m] = await Promise.all([pedir(`/api/agentes/biblioteca?perfil=${encodeURIComponent(perfil)}`), pedir("/api/agentes/modelo")]);
+    const [b, m] = await Promise.all([pedir(`/api/agentes/biblioteca?perfil=${encodeURIComponent(perfil)}`), pedir(`/api/agentes/modelo?perfil=${encodeURIComponent(perfil)}`)]);
     if (!b.ok) return setError("No se pudo leer la biblioteca de agentes.");
     setAgentes(b.data.agentes ?? []);
     if (m.ok) {
@@ -65,6 +68,7 @@ export function AgentesEtapa3({ perfil, rubroId, areas, volver }: { perfil: stri
   const asignadas = asignaciones.filter((a) => areas.includes(a.area));
 
   return (
+    <PerfilCtx.Provider value={perfil}>
     <section aria-labelledby="etapa3-agentes" className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
@@ -76,7 +80,7 @@ export function AgentesEtapa3({ perfil, rubroId, areas, volver }: { perfil: stri
             Modelo activo: <strong>{modelo?.identificador ?? "…"}</strong> ({modelo?.proveedor ?? "…"}){modelo && !modelo.claveConfigurada ? " · sin clave configurada: las pruebas usan el generador simulado" : ""}. Las asignaciones de abajo dicen qué versión responde en cada área; sin asignación activa responde la configuración de arriba, como hasta ahora.
           </p>
         </div>
-        <a href={`/biblioteca-agentes?perfil=${encodeURIComponent(perfil)}&volver=${encodeURIComponent(volver)}`} className="solo-avanzado tactil inline-flex items-center rounded-lg border border-slate-300 px-3 text-sm text-slate-800 hover:bg-slate-50">
+        <a href={`${volver.split("?")[0]}?pestana=biblioteca`} className="solo-avanzado tactil inline-flex items-center rounded-lg border border-slate-300 px-3 text-sm text-slate-800 hover:bg-slate-50">
           Configurar
         </a>
       </div>
@@ -129,6 +133,7 @@ export function AgentesEtapa3({ perfil, rubroId, areas, volver }: { perfil: stri
       {seccion === "asignar" && <Asignar rubroId={rubroId} derivados={derivados} areas={areas} asignaciones={asignadas} alTerminar={cargar} />}
       <p className="text-xs text-slate-600">Perfil: {perfil}. Probar y evaluar no escriben mensajes ni citas reales; usan datos ficticios.</p>
     </section>
+    </PerfilCtx.Provider>
   );
 }
 
@@ -149,6 +154,7 @@ function SelectorAgente({ derivados, principalClave, valor, onChange }: { deriva
 }
 
 function Probar({ derivados, principalClave, areas }: { derivados: Agente[]; principalClave: string; areas: string[] }) {
+  const perfil = useContext(PerfilCtx);
   const [casos, setCasos] = useState<any[]>([]);
   const [clave, setClave] = useState(derivados[0]?.clave ?? principalClave);
   const [casoId, setCasoId] = useState("");
@@ -157,7 +163,7 @@ function Probar({ derivados, principalClave, areas }: { derivados: Agente[]; pri
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [resultado, setResultado] = useState<any>(null);
   useEffect(() => {
-    void pedir("/api/agentes/simulador").then((r) => r.ok && setCasos(r.data.casos ?? []));
+    void pedir(`/api/agentes/simulador?perfil=${encodeURIComponent(perfil)}`).then((r) => r.ok && setCasos(r.data.casos ?? []));
   }, []);
   return (
     <form
@@ -168,7 +174,7 @@ function Probar({ derivados, principalClave, areas }: { derivados: Agente[]; pri
         setMsg(null);
         setResultado(null);
         const lista = mensajes.split("\n").map((m) => m.trim()).filter(Boolean);
-        const r = await pedir("/api/agentes/simulador", "POST", casoId ? { clave, casoId } : { clave, mensajes: lista, area: areas[0] });
+        const r = await pedir("/api/agentes/simulador", "POST", casoId ? { perfil, clave, casoId } : { perfil, clave, mensajes: lista, area: areas[0] });
         setBusy(false);
         if (!r.ok) return setMsg({ ok: false, text: r.data?.error ?? `No se pudo simular (error ${r.status}).` });
         setResultado(r.data);
@@ -222,6 +228,7 @@ function Probar({ derivados, principalClave, areas }: { derivados: Agente[]; pri
 }
 
 function PedirMejora({ derivados, principalClave }: { derivados: Agente[]; principalClave: string }) {
+  const perfil = useContext(PerfilCtx);
   const [clave, setClave] = useState(derivados[0]?.clave ?? principalClave);
   const [pedido, setPedido] = useState("");
   const [busy, setBusy] = useState(false);
@@ -233,7 +240,7 @@ function PedirMejora({ derivados, principalClave }: { derivados: Agente[]; princ
         e.preventDefault();
         setBusy(true);
         setMsg(null);
-        const r = await pedir("/api/agentes/pedidos", "POST", { clave, pedido });
+        const r = await pedir("/api/agentes/pedidos", "POST", { perfil, clave, pedido });
         setBusy(false);
         if (!r.ok) return setMsg({ ok: false, text: r.data?.error ?? "No se pudo guardar." });
         setPedido("");
@@ -256,13 +263,14 @@ function PedirMejora({ derivados, principalClave }: { derivados: Agente[]; princ
 }
 
 function Resultados({ derivados, alTerminar }: { derivados: Agente[]; alTerminar: () => Promise<void> }) {
+  const perfil = useContext(PerfilCtx);
   const [clave, setClave] = useState(derivados[0]?.clave ?? "principal");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [res, setRes] = useState<any>(null);
   const [umbrales, setUmbrales] = useState<any>(null);
   useEffect(() => {
-    void pedir("/api/agentes/evaluacion").then((r) => r.ok && setUmbrales(r.data.umbrales));
+    void pedir(`/api/agentes/evaluacion?perfil=${encodeURIComponent(perfil)}`).then((r) => r.ok && setUmbrales(r.data.umbrales));
   }, []);
   return (
     <div className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm">
@@ -277,7 +285,7 @@ function Resultados({ derivados, alTerminar }: { derivados: Agente[]; alTerminar
           onClick={async () => {
             setBusy(true);
             setMsg(null);
-            const r = await pedir("/api/agentes/evaluacion", "POST", { clave });
+            const r = await pedir("/api/agentes/evaluacion", "POST", { perfil, clave });
             setBusy(false);
             if (!r.ok) return setMsg({ ok: false, text: r.data?.error ?? "No se pudo evaluar." });
             setRes(r.data);
@@ -319,6 +327,7 @@ function Resultados({ derivados, alTerminar }: { derivados: Agente[]; alTerminar
 }
 
 function Crear({ rubroId, alTerminar }: { rubroId: string; alTerminar: () => Promise<void> }) {
+  const perfil = useContext(PerfilCtx);
   const [clave, setClave] = useState("");
   const [nombre, setNombre] = useState("");
   const [objetivo, setObjetivo] = useState("");
@@ -332,7 +341,7 @@ function Crear({ rubroId, alTerminar }: { rubroId: string; alTerminar: () => Pro
         e.preventDefault();
         setBusy(true);
         setMsg(null);
-        const r = await pedir("/api/agentes/crear", "POST", { clave, nombre, objetivo, rubroId, pin });
+        const r = await pedir("/api/agentes/crear", "POST", { perfil, clave, nombre, objetivo, pin });
         setBusy(false);
         setPin("");
         if (!r.ok) return setMsg({ ok: false, text: r.data?.error ?? "No se pudo crear." });
@@ -368,6 +377,7 @@ function Crear({ rubroId, alTerminar }: { rubroId: string; alTerminar: () => Pro
 }
 
 function Asignar({ rubroId, derivados, areas, asignaciones, alTerminar }: { rubroId: string; derivados: Agente[]; areas: string[]; asignaciones: Asignacion[]; alTerminar: () => Promise<void> }) {
+  const perfil = useContext(PerfilCtx);
   const [clave, setClave] = useState(derivados[0]?.clave ?? "");
   const [area, setArea] = useState(areas[0]);
   const [estado, setEstado] = useState<"apagada" | "activa" | "pausada">("apagada");
@@ -383,7 +393,7 @@ function Asignar({ rubroId, derivados, areas, asignaciones, alTerminar }: { rubr
         if (!agente) return;
         setBusy(true);
         setMsg(null);
-        const r = await pedir("/api/agentes/asignaciones", "POST", { rubroId, area, clave, version: agente.version, estado, pin });
+        const r = await pedir("/api/agentes/asignaciones", "POST", { perfil, area, clave, version: agente.version, estado, pin });
         setBusy(false);
         setPin("");
         if (!r.ok) return setMsg({ ok: false, text: r.data?.error ?? "No se pudo asignar." });

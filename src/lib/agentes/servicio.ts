@@ -236,12 +236,14 @@ export async function correrSimulacion(input: {
 }
 
 /** Corre un conjunto de casos (todos o por familia) y resume por rol. Con proveedor simulado no cuesta nada. */
-export async function correrEvaluacion(input: { clave: string; variante?: "A" | "B" | "C" | "D"; proveedor?: Proveedor; identificador?: string | null; soloReservados?: boolean; guionPorCaso?: Record<string, Record<number, any>>; actor?: string }) {
-  const casos = CASOS.filter((c) => !input.soloReservados || c.reservado);
+export async function correrEvaluacion(input: { clave: string; /** 05/12: solo los casos de ese perfil (cada rubro se evalúa con lo suyo). */ soloRubro?: RubroSlug; variante?: "A" | "B" | "C" | "D"; proveedor?: Proveedor; identificador?: string | null; soloReservados?: boolean; guionPorCaso?: Record<string, Record<number, any>>; actor?: string }) {
+  const casos = CASOS.filter((c) => (!input.soloReservados || c.reservado) && (!input.soloRubro || c.rubro === input.soloRubro));
+  if (!casos.length) throw new AgentesError("No hay casos de control para este perfil.", 409);
   const porRol: Record<string, { comercial: number; naturalidad: number; casos: number; fallos: number }> = {};
   const detalle: { caso: string; comercial: number; naturalidad: number; fallos: string[]; controles: Record<string, boolean> }[] = [];
   for (const c of casos) {
-    const r = await correrSimulacion({ ...input, casoId: c.id, guion: input.guionPorCaso?.[c.id] });
+    const { soloRubro: _soloRubro, ...resto } = input;
+    const r = await correrSimulacion({ ...resto, casoId: c.id, guion: input.guionPorCaso?.[c.id] });
     const ev = r.evaluacion!;
     const rol = c.rubro;
     const acc = (porRol[rol] ??= { comercial: 0, naturalidad: 0, casos: 0, fallos: 0 });

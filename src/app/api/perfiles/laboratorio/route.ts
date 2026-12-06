@@ -38,7 +38,7 @@ export const maxDuration = 300;
  *
  * GET ?vista=resumen                         → versiones (con insignia), pruebas A/B, aplicaciones vigentes, proveedores.
  * GET ?vista=modelos                         → modelos de Gemini disponibles para la clave del servidor.
- * GET ?vista=biblioteca                      → roles de los 4 perfiles y generales, bases y campañas.
+ * GET ?vista=biblioteca[&perfil=]            → roles (de un perfil, o de los 4) y generales, bases y campañas.
  * GET ?vista=fichas&perfil=&version=         → fichas de una versión para un perfil.
  * GET ?vista=diferencias&perfil=&version=    → qué cambia si se aplica una versión a todo el perfil.
  * GET ?vista=comparativa&perfiles=a,b&dias=  → cifras por versión y por variante de A/B.
@@ -69,7 +69,12 @@ export async function GET(request: Request) {
   try {
     if (vista === "resumen") return NextResponse.json(await resumenLaboratorio(), sinCache);
     if (vista === "modelos") return NextResponse.json(await modelosDisponibles(), sinCache);
-    if (vista === "biblioteca") return NextResponse.json(await bibliotecaRoles(), sinCache);
+    if (vista === "biblioteca") {
+      // 05/12: con ?perfil= llegan solo los del rubro (cada perfil ve lo suyo, filtrado en el servidor).
+      const perfil = url.searchParams.get("perfil");
+      if (perfil !== null && !esRubro(perfil)) return NextResponse.json({ error: "Perfil no válido." }, { status: 400 });
+      return NextResponse.json(await bibliotecaRoles(perfil as Rubro | null), sinCache);
+    }
     if (vista === "fichas" || vista === "diferencias") {
       const perfil = url.searchParams.get("perfil");
       const version = Number(url.searchParams.get("version"));
