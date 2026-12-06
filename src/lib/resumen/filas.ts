@@ -47,7 +47,8 @@ export function hrefsDePerfil(slug: SlugPerfil): Record<ClaveCifra, string> {
   const base = slug === "juridico" ? "" : `/panel/${slug}`;
   const q = encodeURIComponent(slug);
   return {
-    esperan: `/hoy?perfil=${q}&todo=1#hoy-cola`,
+    // 4/12 · auditoría: abre la lista «Esperan a una persona» (la misma cuenta que la cifra), no la cola de Hoy, que es otra.
+    esperan: `/oportunidades?perfil=${q}&indicador=requiere_humano&volver=%2Fresumen`,
     sinDerivar: `/hoy?perfil=${q}&todo=1#hoy-captados`,
     citasHoy: `${base}/agenda`,
     propuestas: `/bandeja?perfil=${q}`,

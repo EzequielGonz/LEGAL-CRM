@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { leerEtapasConError } from "./latido-etapas";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { agentReadiness } from "@/lib/profiles";
 import { envPrefixForArea, RUBRO_IDS } from "@/lib/rubros";
@@ -137,11 +138,28 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
     });
   }, [] as NonNullable<DatosSalud["accesoLineas"]>);
 
+  // 4/12 · auditoría: perfiles con credenciales pero sin ninguna línea activa (el bot no recibe ni contesta y nada lo decía).
+  // Si la lectura falla queda en null: no se inventa una alarma.
+  const perfilesSinLineaActiva = await seguro(async () => {
+    const { data, error } = await s.from("profile_lines").select("rubro_id, active");
+    if (error) throw new Error(error.message);
+    const conActiva = new Set(((data ?? []) as { rubro_id: string; active: boolean }[]).filter((l) => l.active).map((l) => SLUG_POR_RUBRO[l.rubro_id] ?? l.rubro_id));
+    // 5/12 · revisión cruzada: una línea de Wasender habilitada y conectada también atiende al perfil.
+    const { data: wa, error: errWa } = await (s.from("wasender_lineas" as any) as any).select("rubro_id, habilitada, estado").is("archivada_at", null);
+    if (errWa) throw new Error(errWa.message);
+    for (const l of (wa ?? []) as { rubro_id: string; habilitada: boolean; estado: string | null }[]) {
+      if (l.habilitada && l.estado === "connected") conActiva.add(SLUG_POR_RUBRO[l.rubro_id] ?? l.rubro_id);
+    }
+    return PERFILES.map((p) => p.slug as string).filter((slug) => !conActiva.has(slug));
+  }, null as string[] | null);
+
   const datos: DatosSalud = {
     accesoLineas,
+    perfilesSinLineaActiva,
     ahora,
     ultimoLatido: (latido as any)?.at ?? null,
     latidoHueco: (latido as any)?.hueco ?? null,
+    latidoEtapasConError: leerEtapasConError((latido as any)?.etapasConError),
     presupuestoGemini: await seguro(() => resumenPresupuesto(ahora), null),
     latidoTiempos: latido ? { ms: typeof (latido as any).ms === "number" ? (latido as any).ms : null, etapas: (latido as any).etapas ?? {} } : null,
     pausa: { ia: pausa.aiRepliesPaused, envios: pausa.outboundPaused, problema: pausa.configProblem ?? pausa.readError ?? null },

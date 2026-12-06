@@ -1,0 +1,372 @@
+{
+ "zona": "cerebro-oficina-salud",
+ "auditoria": {
+  "zona": "cerebro-oficina-salud",
+  "cobertura": "Abierto de verdad (producción, solo lectura, 0 pedidos de escritura):\n- /salud en los 4 rubros a 1440 oscuro: vista simple, «Ver detalle técnico», «Ver más», «Más opciones» (tablero técnico) y los 8 destinos de las acciones sugeridas (/campanas, /wasender?perfil=juridico y marketing, /configuracion#acceso, /seguimiento, /panel/coberturas_medicas/seguimiento, /incidencias?…vista=retenidos, /panel/agencia_0km/configuracion).\n- /cerebro: es una sola pantalla para los 4 rubros (texto idéntico entrando desde cada uno). Las 11 pantallas del anillo abiertas (Pendientes, Oficina, Jarvis, Recomienda, Aprendido, Decisiones, Semana, Salud, Laboratorio, Mapa, Claude), Escape, flechas y botones laterales, a 1440, 1024, teléfono y modo claro. Animaciones medidas por cuadros antes y después de abrir y cerrar.\n- /oficina (también única): 5 pestañas, detalle de la tarea abierta y de una cerrada, formulario «Dejar una tarea» abierto y cerrado sin enviar, lista de los 43 agentes, sala Ingeniería, chat de un agente sin escribir, «Recorrer», «Vista», a 1024, teléfono y claro.\n- /bandeja en Jurídico y Marketing. Sin sesión: /cerebro, /oficina, /salud y /bandeja mandan a /login.\n- Sin errores 4xx/5xx ni pedidos fallidos en toda la zona.\n\nNo cubierto:\n- Todo lo que escribe: Preguntale / Enseñale / Ordenale (el ayudante corta el POST, aunque Preguntale solo lee), «Ya lo hice», «Proponer cambio», «Mandar a Claude», «Convertir en pedido a la Oficina», «Arrancar ahora», aprobar o descartar, escribirle a un agente, archivar lo aprendido.\n- /salud a 1024, en teléfono y en claro: no se hizo.\n- Estados vacíos de Salud («Todo en orden») y de la Oficina con agentes trabajando: hoy no existen en producción.\n\nSkills: no cargué ninguna; trabajé con Playwright y lectura del código. Informe en /tmp/claude-0/-home-user/8c59649c-cc60-5c57-bbe5-216901928a02/scratchpad/aud-web/cerebro-oficina-salud/informe.md",
+  "hallazgos": [
+   {
+    "titulo": "El Cerebro es un cartel: pendientes, recomendaciones y alertas son texto fijo del 21-22/11",
+    "gravedad": "alto",
+    "rubro": "los 4 (pantalla única)",
+    "ruta": "/cerebro → Pendientes, Recomienda, Salud (Alertas), Decisiones (Lo que tenía mal)",
+    "que_pasa": "Abrí las 11 pantallas. Esperaba que «7 urgentes · 21 en total · 5 preguntas», «3 para hoy» y las alertas salieran de datos vivos, como dice el pie («Las cifras se leen en vivo»). Son constantes del código cargadas el 21-22/11; la cabecera dice «Memoria al 21/11/2026» mientras Decisiones ya tiene órdenes del 27/11. «Recomienda hoy» muestra siempre los mismos tres. Varias alertas ya no coinciden con el panel: «El seguimiento a 72 h no salió nunca» (Seguimiento de Jurídico muestra enviados recientes), «Retenidos de Jurídico visibles en los otros rubros» (hoy cada rubro ve solo los suyos), «Tres perfiles sin enviar hace 19 a 26 días» y «23 captados esperando derivar» con números fijos, y «Autos: calidad baja» cuando Salud dice token vencido.",
+    "archivo": "src/lib/cerebro/contenido.ts:57 (ACTUALIZADO), :78 (ALERTAS), :98 (PROPUESTAS), :109 (PENDIENTES), :154; src/lib/cerebro/recomendaciones.ts:20",
+    "arreglo": "Pasar pendientes, alertas y propuestas a la base con fecha y estado; calcular las alertas desde Salud, Seguimiento y captados; mostrar la fecha de cada dato y sacar la frase «se leen en vivo» de lo que no lo es.",
+    "certeza": "reproducido"
+   },
+   {
+    "titulo": "La barra de salud y la tarjeta Salud del Cerebro no ven las líneas de Wasender caídas",
+    "gravedad": "alto",
+    "rubro": "Marketing y Jurídico (y el Cerebro)",
+    "ruta": "/bandeja (marco de cada pantalla) y /cerebro → Salud",
+    "que_pasa": "En /salud Marketing tiene un problema rojo: su única línea de Wasender está desconectada desde el 15/11. Abrí /bandeja en Marketing esperando la barra roja «Un problema frena la operación» que sí aparece en Jurídico y Autos: no aparece. La tarjeta Salud del Cerebro dice «3 cosas para revisar · 9 de 12 controles» y lista 3 problemas; sumando las dos líneas de Wasender caídas (Jurídico y Marketing) son 5. Las dos leen solo los controles base; la pantalla /salud es la única que suma Wasender.",
+    "archivo": "src/components/salud/barra-salud.tsx:21; src/app/cerebro/page.tsx:60 (comparar con src/app/salud/page.tsx:27)",
+    "arreglo": "Una sola función que devuelva controles base + Wasender, usada por /salud, la barra y el Cerebro.",
+    "certeza": "reproducido"
+   },
+   {
+    "titulo": "Oficina: «43 agentes en línea» y «hablá con cada agente» son decorado",
+    "gravedad": "alto",
+    "rubro": "los 4 (pantalla única)",
+    "ruta": "/oficina",
+    "que_pasa": "El encabezado dice «Tus agentes, trabajando en vivo» y «43 agentes en línea» con punto verde, mientras la misma pantalla dice «Claude: sin conectar», 0/43 activos y último movimiento «hace 1 d». El 43 es el largo del catálogo de puestos, no una conexión. Abrí el chat del Orquestador: las cuatro preguntas rápidas devuelven frases armadas con el estado del puesto, sin consultar ninguna IA (lo dice el comentario del código). Escribirle crea un pedido en la mesa de entrada; no lo probé.",
+    "archivo": "src/components/cerebro/oficina-visual.tsx:369; src/lib/oficina/recorrido.ts:251",
+    "arreglo": "Mostrar el estado real («Claude sin conectar · Gemini disponible»), cambiar el título cuando no hay nadie trabajando y rotular el chat como «ficha del puesto» o conectarlo a un modelo.",
+    "certeza": "reproducido"
+   },
+   {
+    "titulo": "Oficina: la única tarea abierta lleva 34 h trabada con la barra de avance llena",
+    "gravedad": "alto",
+    "rubro": "Todo el panel",
+    "ruta": "/oficina → Tareas → Mesa de entrada → Ver detalle",
+    "que_pasa": "La tarea de auditoría del panel figura «En la mesa de entrada · Esperando hace 34 h», con la barra al 100 % y «3 de 3 escritorios · ahora: Dirección». En el detalle, el último paso es de los dueños pidiendo que Claude repase; como es cambio de código «lo hace Claude» y Claude está sin conectar, no avanza. Esperaba un aviso claro de qué falta y quién lo destraba; solo hay una línea gris chica («Falta conectar a Claude») lejos de la tarea.",
+    "archivo": "src/components/oficina/tarea-oficina.tsx",
+    "arreglo": "En la tarjeta: «Esperando a Claude (sin conectar)» con el paso para destrabarla; la barra no llena mientras haya un repaso pendiente.",
+    "certeza": "reproducido"
+   },
+   {
+    "titulo": "Salud dice «Lo demás está en orden» con 16 seguimientos que no salieron",
+    "gravedad": "alto",
+    "rubro": "Jurídico (Coberturas igual, con 1)",
+    "ruta": "/salud",
+    "que_pasa": "La tarjeta de la derecha dice «Lo demás está en orden. Fuera de lo de arriba, nada más para revisar». Abrí «Ver más · 1 falla en 24 h» y aparece «16 seguimientos no pudieron salir» (el destino /seguimiento confirma «Necesitan revisión (16)»). Las fallas de 24 h no cuentan para el título, el medidor (75 %) ni la lista «Para revisar»: quedan escondidas detrás de un desplegable. Además «1 falla» resume 16 envíos.",
+    "archivo": "src/components/salud/salud-vista.tsx:99-108 y :111",
+    "arreglo": "Si hay fallas en 24 h, listarlas en «Para revisar» con su cantidad real y no escribir «lo demás está en orden».",
+    "certeza": "reproducido"
+   },
+   {
+    "titulo": "Acciones sugeridas de Salud que no llevan al lugar donde se resuelve",
+    "gravedad": "medio",
+    "rubro": "Jurídico y Autos 0 km",
+    "ruta": "/salud → botón del problema",
+    "que_pasa": "Jurídico: «Revisar la calidad en el Administrador de WhatsApp y las plantillas» abre /campanas, que no muestra la calidad de la línea ni las plantillas ni enlaza al administrador de Meta. Autos: «Verificar el número en Configuración › Líneas» abre Configuración arriba de todo con los grupos cerrados; no existe un grupo «Líneas» (se llama «Canales, líneas y plantillas») y hay que adivinar. Los demás destinos (QR de Wasender, retenidos, seguimiento, cambiar el código) sí caen bien.",
+    "archivo": "src/lib/salud/reglas.ts:158-165 y :220-221",
+    "arreglo": "Enlazar con ancla al grupo abierto (#canales) y, para la calidad, a la pantalla de plantillas del perfil más el enlace externo de Meta; que el nombre del botón coincida con el destino.",
+    "certeza": "reproducido"
+   },
+   {
+    "titulo": "«Mensajes entrantes: en orden» es de todo el sistema y aparece en verde en un rubro que no recibe",
+    "gravedad": "medio",
+    "rubro": "Autos 0 km (y los 4)",
+    "ruta": "/salud → Más opciones",
+    "que_pasa": "En Autos el problema rojo dice que la línea no recibe ni contesta (token vencido). En el tablero técnico del mismo rubro figura «Mensajes entrantes · En orden · Último recibido hace 28 min», el mismo texto en los 4 rubros: es el último mensaje de cualquier línea. También «Gasto de IA del mes» es global y no lo dice. Cuenta como servicio en orden en el medidor de cada rubro.",
+    "archivo": "src/lib/salud/por-perfil.ts:12 (GLOBALES incluye «entrantes»)",
+    "arreglo": "Calcular «entrantes» por perfil, o rotularlo «de los 4 perfiles» y no sumarlo al medidor del rubro.",
+    "certeza": "reproducido"
+   },
+   {
+    "titulo": "«Retenido por seguridad» cuando el motivo real es que el modelo no respondió",
+    "gravedad": "medio",
+    "rubro": "Coberturas médicas",
+    "ruta": "/salud",
+    "que_pasa": "El problema rojo dice «1 mensaje que entró quedó retenido por seguridad y no se respondió». En «Más opciones» el detalle del mismo control dice «El modelo no respondió en 20 segundos». Son causas distintas y el texto simple hace pensar en un bloqueo. Además va bajo el rótulo «Sistema y WhatsApp oficial (Meta)» y el mismo mensaje se cuenta otra vez como falla de 24 h.",
+    "archivo": "src/lib/salud/reglas.ts:277",
+    "arreglo": "Armar el texto simple según el motivo guardado («el bot no llegó a contestar») y no contar el mismo hecho dos veces.",
+    "certeza": "reproducido"
+   },
+   {
+    "titulo": "Contadores del Cerebro que no coinciden con lo que abren",
+    "gravedad": "medio",
+    "rubro": "los 4 (pantalla única)",
+    "ruta": "/cerebro (anillo) contra /oficina y la pantalla Pendientes",
+    "que_pasa": "Oficina: el anillo dice «9 tareas abiertas»; /oficina muestra 1 en la mesa de entrada y 0 en el resto. El 9 suma las 8 ya aprobadas. Pendientes: «7 urgentes» y la tarjeta «Urgentes 7» lista solo 4 (las otras 3 son de Claude, en otra columna). Aprendido: «1 cosas aprendidas». En Oficina varios escritorios «Libre» muestran como último estado «ahora las puntúa el juez», de hace un día.",
+    "archivo": "src/components/cerebro/cerebro-vista.tsx:142, :149, :152",
+    "arreglo": "«Abiertas» = entrada + en marcha + repaso + para tu OK; separar urgentes de dueños y de Claude; singular; no mostrar estados viejos como actuales.",
+    "certeza": "reproducido"
+   },
+   {
+    "titulo": "Texto encimado: la esfera de contactos sobre las tarjetas de atrás",
+    "gravedad": "medio",
+    "rubro": "los 4 (pantalla única)",
+    "ruta": "/cerebro",
+    "que_pasa": "En la vista inicial la esfera con «15.198 contactos que conoce» queda sobre las tarjetas traseras del anillo y se leen «SEMANA» y «DECISIONES» cruzando la cifra. Se ve igual a 1440, a 1024 y en claro. En teléfono no hay esfera ni anillo (lista de tarjetas, sin encimado). Las animaciones sí siguen: los cuadros cambian antes y después de abrir y cerrar una pantalla.",
+    "archivo": "src/components/cerebro/centro-cerebro.tsx; src/app/cerebro/centro.css",
+    "arreglo": "Ocultar el rótulo de las tarjetas que quedan detrás de la esfera o subirla fuera del anillo.",
+    "certeza": "reproducido"
+   },
+   {
+    "titulo": "Error de React #418 al cargar el Cerebro",
+    "gravedad": "medio",
+    "rubro": "los 4 (pantalla única)",
+    "ruta": "/cerebro",
+    "que_pasa": "En 3 de 7 cargas la consola registró «Minified React error #418» (lo que arma el servidor no coincide con el navegador). La pantalla sigue andando. En la captura en claro la esfera mostró «15,198» y en las otras «15.198»: posible causa, un número formateado con el idioma del navegador; no lo confirmé.",
+    "archivo": "src/components/cerebro/escena-cerebro.tsx (sin confirmar)",
+    "arreglo": "Reproducir en desarrollo para ver el nodo; fijar \"es-AR\" en todo formato de número y fecha del Cerebro.",
+    "certeza": "reproducido"
+   },
+   {
+    "titulo": "Pendientes: cinco preguntas para los dueños sin dónde contestarlas",
+    "gravedad": "medio",
+    "rubro": "los 4 (pantalla única)",
+    "ruta": "/cerebro → Pendientes",
+    "que_pasa": "La pantalla muestra «Preguntas para ustedes» (5) y un pendiente urgente «Responder las preguntas abiertas de esta página». Busqué un campo o botón para responder: no hay. Los únicos controles son los filtros por rubro y «Ya lo hice», que según el texto deja una propuesta para Claude y no tilda el pendiente.",
+    "archivo": "src/components/cerebro/tablero-pendientes.tsx; src/lib/cerebro/contenido.ts:154",
+    "arreglo": "Campo de respuesta por pregunta que se guarde en lo aprendido y la cierre.",
+    "certeza": "reproducido"
+   },
+   {
+    "titulo": "«Mapa del código»: no hay mapa, hay una lista en jerga y media pantalla vacía",
+    "gravedad": "medio",
+    "rubro": "los 4 (pantalla única)",
+    "ruta": "/cerebro → Mapa",
+    "que_pasa": "Esperaba un mapa navegable. Hay cuatro cifras, un ranking con nombres internos («public.opportunities», «db()», «RedSimulada», «Query»), un buscador de «barrios» que devuelve nombres de archivo y una tarjeta verde clara que ocupa un tercio de la pantalla con un número y el resto vacío. Dice «Actualizado 2026-11-22». Para los dueños no dice nada útil.",
+    "archivo": "src/components/cerebro/cerebro-vista.tsx; src/lib/cerebro/anillo.ts",
+    "arreglo": "Mostrar el grafo por zonas del panel con nombres del negocio, o pasarlo a un desplegable técnico.",
+    "certeza": "reproducido"
+   },
+   {
+    "titulo": "El Cerebro muestra el nombre y el mensaje de un prospecto de Jurídico desde cualquier rubro",
+    "gravedad": "medio",
+    "rubro": "los 4 (dato de Jurídico)",
+    "ruta": "/cerebro → Jarvis",
+    "que_pasa": "«Propuestas esperando» lista una propuesta de responderle a un prospecto de Jurídico con nombre completo y el texto del mensaje; el nombre también viaja en la dirección del enlace «Abrir para confirmar». Se ve igual entrando desde Coberturas, Autos o Marketing, y el pie del Cerebro dice «sin datos de prospectos». Está rotulada «VITA (Jurídico)».",
+    "archivo": "src/app/cerebro/page.tsx:103-118; src/components/cerebro/pantallas-cerebro.tsx:126",
+    "arreglo": "En el Cerebro mostrar solo tipo y perfil («1 respuesta de Jurídico espera tu OK») y abrir por id dentro del Jarvis de ese perfil.",
+    "certeza": "reproducido"
+   },
+   {
+    "titulo": "Resultados de la Oficina con markdown crudo y jerga técnica",
+    "gravedad": "medio",
+    "rubro": "los 4 (pantalla única)",
+    "ruta": "/oficina → Tareas → Ver detalle",
+    "que_pasa": "En el detalle de una tarea abierta y de una cerrada el resultado muestra los símbolos de formato sin interpretar (**título**, ###, >, ---). Debajo aparecen «Arena · 4 respuestas · Claude con subagentes», «Sin ganador», «R1 · sin puntaje», «Costo estimado: USD 0.00 · opus+sonnet», «Gasto de Gemini: USD 0.0046». En el canal: «1 respuesta compiten».",
+    "archivo": "src/components/oficina/tarea-oficina.tsx",
+    "arreglo": "Renderizar el markdown; pasar arena, puntajes y modelos a un desplegable «detalle técnico»; corregir el plural.",
+    "certeza": "reproducido"
+   },
+   {
+    "titulo": "Oficina a 1024 y en teléfono: la barra de salas pisa el panel y los carteles se enciman",
+    "gravedad": "medio",
+    "rubro": "los 4 (pantalla única)",
+    "ruta": "/oficina",
+    "que_pasa": "A 1024 la barra de salas cae sobre el encabezado «Equipo de agentes», el panel tapa la mitad del edificio y los carteles de sala se superponen («Cerebro (dirección)» debajo de «Redes y contenido»). En teléfono quedan cortados o encimados («…ings y SEO», «Cerebro (d…»). A 1440, dentro de una sala, los carteles de los agentes se pisan y el chat de un agente tapa el «Canal del equipo». Sin desborde horizontal.",
+    "archivo": "src/app/oficina/oficina.css; src/components/cerebro/oficina-visual.tsx",
+    "arreglo": "Bajo 1200 poner la barra de salas en fila propia y el panel plegado; evitar choque de carteles (mostrar solo el más cercano o apilarlos).",
+    "certeza": "reproducido"
+   },
+   {
+    "titulo": "El parte de Jarvis tarda unos 9 segundos en cada pantalla con marco",
+    "gravedad": "medio",
+    "rubro": "Jurídico y Autos medidos",
+    "ruta": "/salud y /bandeja (pedido propio de la página a /api/jarvis/parte)",
+    "que_pasa": "Salud responde rápido (servidor 240 a 340 ms), pero la página sigue cargando 12 a 17 s porque el pedido del parte de Jarvis tardó 9,3 s y 9,4 s (dos mediciones). Es el número del globo de Jarvis. No traba la pantalla, pero explica los «12 segundos» que la propia Oficina dejó sin confirmar.",
+    "archivo": "src/app/api/jarvis/parte/route.ts",
+    "arreglo": "Cachear el parte uno o dos minutos por perfil o precalcularlo.",
+    "certeza": "reproducido"
+   },
+   {
+    "titulo": "Cerebro y Oficina ignoran el modo claro",
+    "gravedad": "bajo",
+    "rubro": "los 4 (pantallas únicas)",
+    "ruta": "/cerebro y /oficina",
+    "que_pasa": "Con el navegador en claro las dos pantallas se ven idénticas al modo oscuro, mientras el resto del panel tiene interruptor. Los recuadros con manijas alrededor de «ordenale» y «514 mensajes» parecen una selección olvidada de un editor de diseño.",
+    "archivo": "src/app/cerebro/cerebro.css",
+    "arreglo": "Decidir si son siempre oscuras (y decirlo) o darles tema claro; revisar las manijas con el dueño.",
+    "certeza": "reproducido"
+   },
+   {
+    "titulo": "Restos de pruebas y textos que se contradicen",
+    "gravedad": "bajo",
+    "rubro": "los 4",
+    "ruta": "/cerebro → Claude, /oficina → Cerradas, /bandeja",
+    "que_pasa": "«Últimos pedidos» del Cerebro y «Cerradas» de la Oficina muestran varias tareas «PRUEBA AUDITORÍA 27/11». El Cerebro dice que Claude toma un pedido cuando «digan ok»; la Bandeja dice «Arrancar ahora» o escribir «oficina». «Para repasar» dice que todo lo de Gemini pasó por Claude y hay cerradas «Hecho por Gemini · sin repasar». Plurales: «1 listas · 1 descartadas», «1 frenan la operación». En Marketing los controles van bajo «Sistema y WhatsApp oficial (Meta)» sin tener línea de Meta. En «Ver más» de Salud la cuarta tarjeta queda sola en otra fila.",
+    "archivo": "src/components/salud/salud-vista.tsx:117 y :130",
+    "arreglo": "Archivar las pruebas, unificar la instrucción, corregir plurales y rótulos.",
+    "certeza": "reproducido"
+   },
+   {
+    "titulo": "Preguntale, Enseñale y Ordenale no se pudieron probar",
+    "gravedad": "medio",
+    "rubro": "los 4 (pantalla única)",
+    "ruta": "/cerebro (barra de arriba)",
+    "que_pasa": "Las tres funciones envían datos y el ayudante las corta. Por código, «Preguntale» busca por palabras en los documentos de la memoria y lo aprendido, sin IA, y devuelve hasta 5 fragmentos; no sé si las respuestas sirven. «Lo aprendido» tiene un solo registro (25/11) en una semana de uso.",
+    "archivo": "src/app/api/cerebro/preguntar/route.ts:7; src/components/cerebro/barra-mando.tsx:114",
+    "arreglo": "Probar con permiso de escritura: 10 preguntas reales del dueño y una enseñanza de prueba.",
+    "certeza": "sin comprobar: requiere acción"
+   }
+  ],
+  "propuesta": "Cerebro que aprende y sirve, en cuatro cambios:\n1. Nada fijo en el código. Pendientes, alertas, propuestas y preguntas pasan a la base con fecha, rubro, estado y origen. Cada tarjeta muestra «actualizado hace X». Lo que no sea vivo se rotula como nota con su fecha.\n2. Alertas calculadas. «Recomienda hoy» sale de datos reales: problemas rojos de Salud (con Wasender), seguimientos que no salieron, captados sin derivar con su antigüedad, tareas de la Oficina trabadas y propuestas de Jarvis esperando. Cada una con un botón que lleva al lugar exacto.\n3. Que aprenda a la vista. Las 5 preguntas se contestan ahí mismo y la respuesta queda en «Lo aprendido». «Ya lo hice» tilda el pendiente (con deshacer). Cada corrección del dueño en Jarvis o en la Oficina propone una regla para guardar. El contador pasa a ser «aprendió N cosas esta semana», con la lista.\n4. Una sola verdad por número. La misma función de salud para /salud, la barra y el Cerebro; «tareas abiertas» igual en el Cerebro y en la Oficina; datos de personas fuera del Cerebro (solo tipo y perfil).\n\nOficina: decir el estado real (Claude sin conectar, Gemini disponible) en vez de «43 agentes en línea», marcar en cada tarea qué la frena y quién la destraba, y presentar el chat como ficha del puesto mientras no haya un modelo detrás."
+ },
+ "verificacion": {
+  "zona": "cerebro-oficina-salud",
+  "veredictos": [
+   {
+    "titulo": "El Cerebro es un cartel: pendientes, recomendaciones y alertas son texto fijo del 21-22/11",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "archivo": "src/lib/cerebro/contenido.ts:57",
+    "motivo": "Son constantes del código: ACTUALIZADO (contenido.ts:57), ALERTAS (:78), PROPUESTAS (:98), PENDIENTES (:109), PREGUNTAS_ABIERTAS (:154). «Recomienda hoy» sale solo de esas constantes (recomendaciones.ts:22-49), así que siempre da los mismos tres. El pie «Las cifras se leen en vivo» está en cerebro-vista.tsx:498. Una alerta está vencida por el propio código: «Retenidos de Jurídico visibles en los otros rubros» contradice por-perfil.ts:26 (retenidos por perfil desde el 22/11). Matiz: Oficina, Jarvis, Semana, Salud, Aprendido y Claude sí leen la base (app/cerebro/page.tsx:56-66). No comprobé contra la base las otras alertas que el auditor da por vencidas."
+   },
+   {
+    "titulo": "La barra de salud y la tarjeta Salud del Cerebro no ven las líneas de Wasender caídas",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "archivo": "src/components/salud/barra-salud.tsx:21",
+    "motivo": "La barra usa unstable_cache(() => leerSalud()) (barra-salud.tsx:21) y el Cerebro leerSalud() (app/cerebro/page.tsx:60). Solo /salud suma leerSaludWasender() (app/salud/page.tsx:27). Una línea desconectada es un control rojo que solo nace en lib/wasender/salud.ts:36-46, así que ni la barra ni el Cerebro lo ven. No encontré ninguna regla posterior que lo agregue."
+   },
+   {
+    "titulo": "Oficina: «43 agentes en línea» y «hablá con cada agente» son decorado",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/cerebro/oficina-visual.tsx:369",
+    "motivo": "«{todos.length} agentes en línea» es el largo del catálogo (oficina-visual.tsx:369). El título «Tus agentes, trabajando en vivo» y «hablá con cada agente» son texto fijo (app/oficina/page.tsx:48-62). respuestaAgente arma frases sin IA, y lo dice su comentario (lib/oficina/recorrido.ts:247-251). La captura cos-oficina-1024 muestra «43 agentes en línea» junto a «0/43 agentes activos». Bajo a medio: engaña, pero no frena la operación, y las respuestas del chat son honestas («Nada ahora (libre)»)."
+   },
+   {
+    "titulo": "Oficina: la única tarea abierta lleva 34 h trabada con la barra de avance llena",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/lib/oficina/reglas.ts:466",
+    "motivo": "avanceDeTarea cuenta solo los escritorios de la ruta (reglas.ts:466-475) y escritorioActual cae en «direccion» cuando todos pasaron (reglas.ts:271). Por eso da «3 de 3 · ahora: Dirección» al 100 % con la tarea en «pendiente». Se ve en cos-oficina-detalle y cos-oficina-tel. Bajo a medio por dos motivos. Que Claude esté sin conectar es estado de operación, no una falla del panel. Y el aviso no está «lejos»: el recuadro justo arriba de Tareas dice «Claude: sin conectar» y «Falta conectar a Claude; la tarea queda en la mesa de entrada» (oficina.tsx:259, reglas.ts:335). Lo que falta es decirlo en la tarjeta."
+   },
+   {
+    "titulo": "Salud dice «Lo demás está en orden» con 16 seguimientos que no salieron",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "archivo": "src/components/salud/salud-vista.tsx:99",
+    "motivo": "El título y la nota salen solo de rojos y amarillos (salud-vista.tsx:99, :107). Las fallas no entran al título, al medidor ni a «Para revisar». «Ver más · N fallas» usa fallas.length, que cuenta tipos de falla y no envíos (salud-vista.tsx:111; el campo cantidad de lib/salud/fallas.ts:19 no se usa). Reparo: el conteo de seguimientos incluye el estado «pendiente» y no tiene ventana de 24 h (fallas.ts:62). Parte de los 16 podrían ser seguimientos programados y no trabados. Hay que revisarlo en la base antes de darlo por 16 fallas."
+   },
+   {
+    "titulo": "Acciones sugeridas de Salud que no llevan al lugar donde se resuelve",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/lib/salud/reglas.ts:165",
+    "motivo": "«Verificar el número en Configuración › Líneas» va a rutaDePerfil(slug,\"configuracion\") sin ancla (reglas.ts:162-165). El ancla existe y no se usa: id=\"canales\" en configuracion-perfil.tsx:56. Además ese grupo es soloAvanzado, así que en nivel simple ni aparece. «Revisar la calidad en el Administrador de WhatsApp y las plantillas» va a campañas (reglas.ts:220-221). No hay ningún enlace al administrador de Meta en el código, y en campañas «calidad» solo aparece en send-limits-fields y csv-uploader."
+   },
+   {
+    "titulo": "«Mensajes entrantes: en orden» es de todo el sistema y aparece en verde en un rubro que no recibe",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/lib/salud/index.ts:79",
+    "motivo": "El último entrante se consulta sin filtro de perfil (salud/index.ts:79). El control «entrantes» está en GLOBALES (por-perfil.ts:12) y suma como verde al medidor de cada rubro (salud-vista.tsx:29-31). «presupuesto_gemini» también es global y no lo rotula."
+   },
+   {
+    "titulo": "«Retenido por seguridad» cuando el motivo real es que el modelo no respondió",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/lib/salud/reglas.ts:277",
+    "motivo": "lecturaSimple escribe siempre «retenido por seguridad» (reglas.ts:277) sin mirar el motivo guardado, que va al detalle técnico (definiciones/retenidos.ts:51). El texto «El modelo no respondió en N segundos» existe en ai-agent/reintento.ts:22. El mismo retenido se cuenta dos veces: como control rojo (reglas.ts:141) y como falla (fallas.ts:38, :64-69). El rótulo fijo «(Meta)» está en salud-vista.tsx:43. Bajo a bajo: es redacción y doble conteo; el botón «Revisarlos» lleva bien."
+   },
+   {
+    "titulo": "Contadores del Cerebro que no coinciden con lo que abren",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/cerebro/cerebro-vista.tsx:142",
+    "motivo": "abiertasOficina cuenta todo lo que no es «cerrada» (cerebro-vista.tsx:142), y etapaDe da «aprobada» a las listas ya aprobadas (reglas.ts:262). La Oficina las pone en Cerradas (reglas.ts:523). De ahí el 9 contra 1; la captura cos-cerebro-1440 muestra «9 tareas abiertas». «Aprendido» no tiene singular (cerebro-vista.tsx:152). Corrección al auditor: los 7 urgentes muestran 4 por el .slice(0, 4) de cerebro-vista.tsx:172, no por otra columna. No verifiqué el estado viejo «ahora las puntúa el juez» en escritorios libres."
+   },
+   {
+    "titulo": "Texto encimado: la esfera de contactos sobre las tarjetas de atrás",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/app/cerebro/centro.css:120",
+    "motivo": "Se ve en cos-cerebro-1440 y cos-cerebro-claro: «SEMANA» y «DECISIONES» del dorso de las tarjetas traseras asoman en la parte baja de la esfera. Es por diseño: el núcleo vive dentro del aro (centro-cerebro.tsx:263-270, centro.css:120) y el dorso lleva rótulo al 55 % (centro.css:137). Está exagerado: los rótulos quedan debajo de «contactos que conoce» y no cruzan la cifra, que se lee bien al ampliar. El núcleo es decorativo (aria-hidden, sin clics). Cosmético."
+   },
+   {
+    "titulo": "Error de React #418 al cargar el Cerebro",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/lib/premium/anillo.ts:61",
+    "motivo": "El error solo consta en la consola del auditor; no encontré la causa en el código. La hipótesis propuesta es falsa. formatoNumero no depende del idioma del navegador (premium/anillo.ts:61-66) y es lo que usa la esfera (centro-cerebro.tsx:267). Las capturas a 1440 y en claro muestran la misma cifra, «15.198»: la supuesta coma es una partícula de la esfera justo debajo del punto (lo amplié). Tampoco es el toLocaleDateString de cerebro-vivo.tsx:237, porque esa lista se carga recién en el navegador. Queda reproducir en desarrollo."
+   },
+   {
+    "titulo": "Pendientes: cinco preguntas para los dueños sin dónde contestarlas",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/cerebro/cerebro-vista.tsx:185",
+    "motivo": "Las preguntas son un <ol> de solo lectura (cerebro-vista.tsx:185-189). El tablero solo tiene filtros y «Ya lo hice», que deja una propuesta en la Bandeja y guarda la marca en el navegador (tablero-pendientes.tsx:36-47). El pendiente «Responder las preguntas abiertas de esta página» está en contenido.ts:118. La marca en localStorage no la ve el otro dueño."
+   },
+   {
+    "titulo": "«Mapa del código»: no hay mapa, hay una lista en jerga y media pantalla vacía",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/cerebro/pantallas-cerebro.tsx:220",
+    "motivo": "MapaCodigo es cuatro cifras, un ranking con nombres de código y un buscador de «barrios» (pantallas-cerebro.tsx:220-262). La tesela de color solo lleva un número y una nota (cerebro-vista.tsx:448). Bajo a bajo: los dueños son desarrolladores del panel (contenido.ts:63), así que «no les dice nada» es discutible. No abrí la captura del Mapa para confirmar el tercio vacío."
+   },
+   {
+    "titulo": "El Cerebro muestra el nombre y el mensaje de un prospecto de Jurídico desde cualquier rubro",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/cerebro/pantallas-cerebro.tsx:129",
+    "motivo": "Las propuestas se leen de los cuatro perfiles sin filtrar texto (app/cerebro/page.tsx:103-118). Los títulos llevan el nombre («Responderle a ${quien}») y el resumen el mensaje (lib/asistente/chats.ts:84, :95). El Cerebro muestra título y 220 letras del resumen (pantallas-cerebro.tsx:129-131). El título viaja en la dirección: /asistente?pedido=… (resumen/pedidos.ts:12-14, pantallas-cerebro.tsx:132). Contradice el pie «sin datos de prospectos» (cerebro-vista.tsx:498). Matiz: que el Cerebro junte los cuatro perfiles es por diseño; lo grave es el nombre en pantalla y en la dirección. No abrí la captura de Jarvis: el código alcanza."
+   },
+   {
+    "titulo": "Resultados de la Oficina con markdown crudo y jerga técnica",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/oficina/tarea-oficina.tsx:85",
+    "motivo": "El resultado se pinta como texto plano con pre-wrap (tarea-oficina.tsx:85, oficina.css:200). La captura cos-oficina-detalle muestra los ** literales. La jerga está en tarea-oficina.tsx:109 (Arena), :118 (Sin ganador), :125 (sin puntaje), :135 (costo y modelo) y :311 (gasto de Gemini). El plural «1 respuesta compiten» está en lib/oficina/servidor.ts:323: pluraliza el sustantivo y no el verbo."
+   },
+   {
+    "titulo": "Oficina a 1024 y en teléfono: la barra de salas pisa el panel y los carteles se enciman",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/app/oficina/oficina.css",
+    "motivo": "Se ve en cos-oficina-1024: la barra de salas tapa la cabecera del panel, el panel corta «Ingeniería del panel» y «Cerebro (dirección)» queda debajo de «Redes y contenido». En cos-oficina-tel los carteles quedan cortados («…ings y SEO», «…eting y análisis», «Cerebro (…»). No busqué en oficina.css una regla que lo corrija a otros anchos; las capturas son a los anchos declarados. No verifiqué el chat tapando el «Canal del equipo» a 1440."
+   },
+   {
+    "titulo": "El parte de Jarvis tarda unos 9 segundos en cada pantalla con marco",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/lib/jarvis/servidor.ts:182",
+    "motivo": "Los 9,3 s coinciden con el corte de 9.000 ms de la llamada a Gemini (jarvis/servidor.ts:180-183). Lo más probable es que Gemini agote el tiempo y caiga al texto por reglas; falta confirmarlo en los registros. «En cada pantalla» es exagerado: el navegador lo guarda 10 minutos por sesión y lo pide con 1,2 s de demora, sin bloquear (jarvis.tsx:103-131). El auditor midió con el almacenamiento limpio en cada carga. El servidor solo guarda en memoria cuando Gemini responde (servidor.ts:173-175, :189)."
+   },
+   {
+    "titulo": "Cerebro y Oficina ignoran el modo claro",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/app/cerebro/cerebro.css:1",
+    "motivo": "Es decisión de diseño, no un olvido: «escena oscura propia» con color-scheme: dark fijo bajo .cz (cerebro.css:1-11). No hay ninguna regla data-modo ni prefers-color-scheme que alcance a .cz o .of3. La segunda parte es falsa: los recuadros con manijas son intencionales («palabras clave recuadradas, como en el video de referencia del dueño», app/cerebro/page.tsx:26 y cerebro.css:2-4)."
+   },
+   {
+    "titulo": "Restos de pruebas y textos que se contradicen",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/bandeja/bandeja-claude.tsx:258",
+    "motivo": "Confirmado en código: plurales sin singular (bandeja-claude.tsx:258; salud-vista.tsx:111 «${r.rojo} frenan la operación»); «digan ok» en cerebro-vista.tsx:461; «todo lo que hizo Gemini ya pasó por Claude» (tablero-tareas.tsx:25) contra «Hecho por Gemini · sin repasar» (reglas.ts:451); rótulo «(Meta)» fijo (salud-vista.tsx:43). Las tareas «PRUEBA AUDITORÍA 27/11» son datos, no código, y no abrí esas capturas. La «cuarta tarjeta sola» es dudosa: son cuatro tarjetas de ancho 3 (salud-vista.tsx:111-126) y depende del ancho."
+   },
+   {
+    "titulo": "Preguntale, Enseñale y Ordenale no se pudieron probar",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/app/api/cerebro/preguntar/route.ts:7",
+    "motivo": "No es un hallazgo: es un hueco de cobertura que el propio auditor marca como «sin comprobar». Lo que cita del código es cierto: Preguntale busca sin IA y devuelve hasta 5 fragmentos (preguntar/route.ts:7-15, barra-mando.tsx:109-115). Ese POST solo lee, así que se podía probar sin escribir nada. «Un solo registro aprendido» es un dato de la base que no verifiqué."
+   }
+  ],
+  "faltantes": [
+   "Fallas de seguimiento: lib/salud/fallas.ts:62 cuenta también el estado «pendiente» y no tiene ventana de 24 h, pero se muestra como «no pudieron salir» y «en 24 h». Hay que ver en la base cuántos de los 16 están realmente trabados.",
+   "Nombre de prospecto en la salud: el control «errores_ia» arma el detalle con el nombre de la persona (lib/salud/reglas.ts:197-202). Ese texto llega a la barra de cada pantalla y a la tarjeta Salud del Cerebro, que además no filtra por perfil.",
+   "Nivel simple de Configuración: el grupo «Canales, líneas y plantillas» es soloAvanzado (configuracion-perfil.tsx:56). Hay que ver si el destino de «Verificar el número» muestra algo en nivel simple.",
+   "/salud a 1024, en teléfono y en claro; los estados vacíos («Todo en orden», «Sin controles»); y qué pasa cuando leerSalud falla (la barra devuelve null sin avisar).",
+   "Barra de salud guardada 60 s y compartida (barra-salud.tsx:21): puede mostrar un problema ya resuelto o tardar en mostrar uno nuevo.",
+   "Parte de Jarvis: mirar en los registros de Vercel si Gemini agota los 9 s en cada pedido. Si es así, nunca sale el texto con IA y se espera en vano.",
+   "Preguntale con preguntas reales del dueño (solo lee). Con permiso de escritura: Enseñale, Ordenale, «Ya lo hice», «Proponer cambio» y «Mandar a Claude».",
+   "«Ya lo hice» guarda la marca en el navegador (tablero-pendientes.tsx:46): un dueño no ve lo que marcó el otro, y se pierde al cambiar de equipo.",
+   "Oficina: «Orquestador · En cola» con 0 tareas en curso; «Aprobadas 8» contra «Cerradas 16»; un escritorio libre mostrando un estado viejo como actual.",
+   "Seguridad de las rutas que escriben en la zona (/api/oficina, /api/cerebro/*, /api/bandeja-claude): sesión, validación del perfil y límite de tamaño. El auditor solo probó que las páginas mandan a /login.",
+   "El filtro de datos personales solo corre en Enseñale y Ordenale (barra-mando.tsx:108). Los títulos de propuestas y pedidos que el Cerebro lista no pasan por ningún filtro.",
+   "Accesibilidad de la Oficina 3D y del anillo: recorrido con teclado, foco al abrir y cerrar el chat de un agente, movimiento reducido (centro.css:279) y la vista «liviana» cuando falla el 3D.",
+   "Reproducir el error #418 en desarrollo para ver qué nodo no coincide. La causa propuesta quedó descartada.",
+   "Pantallas del anillo de las que el informe no deja hallazgo: Laboratorio (el «4 bots» es fijo, cerebro-vista.tsx:156), Semana y Decisiones (si los números coinciden con Resultados y con cerebro/02).",
+   "Revisión hecha leyendo el código y cuatro capturas, sin skills ni conectores: no navegué producción ni consulté la base, así que los datos vivos que cita el auditor (16 seguimientos, pruebas del 27/11, un solo aprendido) quedan sin verificar por mí."
+  ]
+ }
+}

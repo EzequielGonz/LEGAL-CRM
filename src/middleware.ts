@@ -6,7 +6,7 @@ import {
   signSession,
   validateSession,
 } from "@/lib/acceso/session";
-import { COOKIE_PERFIL, equivalenteEnPerfil, esRutaRaizJuridico, perfilDeReferente, perfilDeRuta } from "@/lib/perfil-ruta";
+import { COOKIE_PERFIL, equivalenteEnPerfil, esCargaDeDocumento, esRutaRaizJuridico, opcionesCookiePerfil, perfilDeReferente, perfilDeRuta } from "@/lib/perfil-ruta";
 import { esSlugPerfil } from "@/lib/marca";
 
 /**
@@ -64,11 +64,14 @@ export async function middleware(request: NextRequest) {
       if (destino) return NextResponse.redirect(new URL(destino, request.url));
     }
     const response = NextResponse.next();
-    // 05/12: la pantalla real dentro del video de la Oficina no cambia el perfil activo (rubros separados).
-    const enMarco = request.headers.get("sec-fetch-dest") === "iframe";
-    const perfilVisto = esPagina && !enMarco ? perfilDeRuta(pathname, perfilParam) : null;
+    // 4/12: solo en cargas de página. Las precargas de enlaces (que acá no se distinguen de un clic) ya no pisan
+    // el último perfil usado; la navegación interna la recuerda la pantalla al mostrarse (RecordarPerfil).
+    // 05/12: la pantalla real dentro del video de la Oficina (un marco propio, destino «iframe») tampoco cambia
+    // el perfil activo (rubros separados): solo cuenta el destino «document».
+    const cargaReal = esPagina && esCargaDeDocumento(request.headers.get("sec-fetch-dest"), request.headers.get("sec-purpose") ?? request.headers.get("purpose"));
+    const perfilVisto = cargaReal ? perfilDeRuta(pathname, perfilParam) : null;
     if (perfilVisto && request.cookies.get(COOKIE_PERFIL)?.value !== perfilVisto) {
-      response.cookies.set(COOKIE_PERFIL, perfilVisto, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 30 });
+      response.cookies.set(COOKIE_PERFIL, perfilVisto, opcionesCookiePerfil());
     }
     // Mientras se use, la cookie se renueva (conserva la fecha de ingreso: a los 30 días vence igual).
     const ageSeconds = Math.floor(Date.now() / 1000) - check.session.iat;

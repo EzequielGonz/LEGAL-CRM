@@ -1,0 +1,52 @@
+import { NextResponse } from "next/server";
+import { requireSession } from "@/lib/acceso/autorizacion";
+import { mensajeVisible } from "@/lib/error-publico";
+import { leerPedidoReapertura } from "@/lib/chat/reapertura";
+import { ReaperturaError, contextoDeReapertura, enviarReapertura } from "@/lib/chat/reapertura-servidor";
+
+export const dynamic = "force-dynamic";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Reabrir con plantilla (05/12 · plan 27/11, A8). GET: si el chat necesita plantilla, por qué línea sale y qué
+ * plantillas del rubro hay, con las variables propuestas. POST: manda la elegida, con «confirmar: true».
+ * El servidor vuelve a comprobar todo (ventana, línea, rubro, plantilla y detención): la pantalla no decide.
+ */
+export async function GET(request: Request, props: { params: Promise<{ id: string }> }) {
+  const { id } = await props.params;
+  const auth = await requireSession(request);
+  if (!auth.ok) return auth.response;
+  if (!UUID.test(id)) return NextResponse.json({ error: "Conversación inválida." }, { status: 400 });
+  try {
+    const ctx = await contextoDeReapertura(id);
+    if (!ctx) return NextResponse.json({ error: "No se encontró la conversación." }, { status: 404 });
+    return NextResponse.json({
+      modo: ctx.decision.modo,
+      motivo: ctx.decision.motivo,
+      cierraEn: ctx.decision.cierraEn?.toISOString() ?? null,
+      linea: ctx.linea,
+      bloqueo: ctx.bloqueo,
+      fueraDeHorario: ctx.fueraDeHorario,
+      plantillas: ctx.plantillas,
+    });
+  } catch (err) {
+    return NextResponse.json({ error: mensajeVisible(err, "conversations/[id]/plantilla") }, { status: 500 });
+  }
+}
+
+export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+  const { id } = await props.params;
+  const auth = await requireSession(request);
+  if (!auth.ok) return auth.response;
+  if (!UUID.test(id)) return NextResponse.json({ error: "Conversación inválida." }, { status: 400 });
+  const leido = leerPedidoReapertura(await request.json().catch(() => null));
+  if (!leido.ok) return NextResponse.json({ error: leido.error }, { status: 400 });
+  try {
+    const r = await enviarReapertura(id, leido.pedido);
+    return NextResponse.json({ ok: true, texto: r.texto, fueraDeHorario: r.fueraDeHorario });
+  } catch (err) {
+    if (err instanceof ReaperturaError) return NextResponse.json({ error: err.message }, { status: err.status });
+    return NextResponse.json({ error: mensajeVisible(err, "conversations/[id]/plantilla") }, { status: 502 });
+  }
+}

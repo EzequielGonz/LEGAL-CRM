@@ -9,7 +9,9 @@ import { NavegacionAjustes, type GrupoNav } from "@/components/configuracion/nav
 import { BriefMarca } from "@/components/contenido/contenido-etapa3";
 import type { SlugPerfil } from "@/lib/marca";
 import { HorarioAtencion } from "@/components/configuracion/horario-atencion";
-import { conEstadoReal } from "@/lib/canales-estado";
+import { DESCRIPCION_CANALES, EtiquetaEstadoCanal } from "@/components/configuracion/estado-canal";
+import { resumenDeCanales } from "@/lib/canales-estado";
+import { conEstadoComprobado } from "@/lib/canales-estado-servidor";
 import { GruposAjustesGenerales, SeccionCalendarioGeneral, leerAjustesGenerales } from "@/components/configuracion/ajustes-generales";
 import { GrupoAudios, grupoNavAudios, leerAudiosDePerfil } from "@/components/configuracion/grupo-audios";
 
@@ -23,11 +25,12 @@ import { GrupoAudios, grupoNavAudios, leerAudiosDePerfil } from "@/components/co
 export async function ConfiguracionPerfil({ slug }: { slug: Exclude<SlugPerfil, "juridico"> }) {
   const supabase = createClient();
   const [{ data: canalesBase }, generales, audios] = await Promise.all([supabase.from("channels").select("*").eq("area", slug).order("type"), leerAjustesGenerales(), leerAudiosDePerfil(slug)]);
-  const channels = conEstadoReal(canalesBase);
-  const conectados = (channels ?? []).filter((c) => c.is_connected).length;
+  // 4/12 · auditoría: «Conectado» solo cuando hay una línea activa y Meta la confirma (antes alcanzaba con tener credenciales).
+  const channels = await conEstadoComprobado(canalesBase);
+  const resumenCanales = resumenDeCanales(channels.map((c) => c.estado));
   const grupos: GrupoNav[] = [
     { id: "marca", titulo: "Perfil y marca", resumen: "Nombre, logo, colores y líneas" },
-    { id: "canales", titulo: "Canales, líneas y plantillas", resumen: `${conectados} de ${(channels ?? []).length} canales conectados` },
+    { id: "canales", titulo: "Canales, líneas y plantillas", resumen: resumenCanales },
     { id: "agenda", titulo: "Agenda y horario de atención", resumen: "Respuesta 24 h · asesores de lunes a sábado de 8 a 21" },
     grupoNavAudios(audios),
     { id: "agentes", titulo: "Bot de este perfil", resumen: "En Bot IA" },
@@ -59,7 +62,7 @@ export async function ConfiguracionPerfil({ slug }: { slug: Exclude<SlugPerfil, 
           titulo="Canales"
           alcance="perfil"
           palabras="whatsapp conexión"
-          descripcion="Conectado: las credenciales del canal están cargadas en Vercel. El formulario de la landing no necesita credenciales."
+          descripcion={DESCRIPCION_CANALES}
         >
           <ul className="divide-y divide-slate-100">
             {(channels ?? []).map((c) => (
@@ -69,7 +72,7 @@ export async function ConfiguracionPerfil({ slug }: { slug: Exclude<SlugPerfil, 
                   <span className="text-slate-800 [overflow-wrap:anywhere]">{c.label}</span>
                   {c.phone_number && <span className="text-sm text-slate-600">({c.phone_number})</span>}
                 </div>
-                <span className={`text-sm font-medium ${c.is_connected ? "text-green-700" : "text-slate-600"}`}>{c.is_connected ? "Conectado" : "Sin conectar"}</span>
+                <EtiquetaEstadoCanal estado={c.estado} />
               </li>
             ))}
             {(channels ?? []).length === 0 && <li className="py-2 text-sm text-slate-600">Sin canales cargados.</li>}

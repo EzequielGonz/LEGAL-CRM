@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { unstable_cache } from "next/cache";
-import { leerSalud, resumenSalud, type ItemSalud } from "@/lib/salud";
+import { resumenSalud, type ItemSalud } from "@/lib/salud";
+import { leerSaludCompleta } from "@/lib/salud/completa";
 import { lecturaSimple } from "@/lib/salud/reglas";
 import { itemsDelPerfil } from "@/lib/salud/por-perfil";
 import { Icono } from "@/components/ui/icono-seccion";
@@ -17,7 +18,8 @@ const COLOR: Record<ItemSalud["estado"], string> = {
  * de en cada navegación (son ~14 consultas). El tablero /salud sigue leyendo
  * en vivo.
  */
-export const saludResumida = unstable_cache(() => leerSalud(), ["barra-salud"], { revalidate: 60 });
+// 4/12: incluye las líneas de Wasender (antes la barra no veía una línea por QR caída).
+export const saludResumida = unstable_cache(() => leerSaludCompleta(), ["barra-salud-completa"], { revalidate: 60 });
 
 /**
  * Barra de salud arriba de cada panel (16/10): lo que frena la operación se

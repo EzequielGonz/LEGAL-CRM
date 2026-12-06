@@ -26,7 +26,7 @@ export interface Falla {
 const AREAS: Record<SlugPerfil, string[]> = { juridico: ["civil", "penal"], agencia_0km: ["agencia_0km"], coberturas_medicas: ["coberturas_medicas"], marketing: ["marketing"] };
 
 /** Arma la lista a partir de los conteos. Pura: se prueba sola. */
-export function armarFallas(slug: SlugPerfil, c: { fallidos24h: number; seguimientos: number; bot24h: number; archivos: number; retenidos: number; audios24h?: number }): Falla[] {
+export function armarFallas(slug: SlugPerfil, c: { fallidos24h: number; seguimientos: number; bot24h: number; archivos: number; retenidos: number; audios24h?: number; wasender24h?: number }): Falla[] {
   const n = (x: number, uno: string, varios: string) => (x === 1 ? uno : varios.replace("{n}", x.toLocaleString("es-AR")));
   const lista: Falla[] = [];
   if (c.fallidos24h > 0) lista.push({ clave: "fallidos", titulo: n(c.fallidos24h, "1 mensaje no salió en las últimas 24 horas", "{n} mensajes no salieron en las últimas 24 horas"), cantidad: c.fallidos24h, accion: "Ver las campañas", href: rutaDePerfil(slug, "campanas"), alcance: "perfil" });
@@ -37,6 +37,9 @@ export function armarFallas(slug: SlugPerfil, c: { fallidos24h: number; seguimie
   if (audios > 0) lista.push({ clave: "audios", titulo: n(audios, "1 audio no se pudo pasar a texto en las últimas 24 horas", "{n} audios no se pudieron pasar a texto en las últimas 24 horas"), cantidad: audios, accion: "Ver los chats que esperan", href: `/conversaciones?perfil=${slug}&grupo=escribieron`, alcance: "perfil" });
   if (c.archivos > 0) lista.push({ clave: "archivos", titulo: n(c.archivos, "1 archivo recibido todavía no se guardó", "{n} archivos recibidos todavía no se guardaron"), cantidad: c.archivos, accion: "Guardarlos", href: `/incidencias?perfil=${slug}&vista=adjuntos`, alcance: "perfil" });
   if (c.retenidos > 0) lista.push({ clave: "retenidos", titulo: n(c.retenidos, "1 mensaje entrante quedó retenido por seguridad", "{n} mensajes entrantes quedaron retenidos por seguridad"), cantidad: c.retenidos, accion: "Revisarlos", href: `/incidencias?perfil=${slug}&vista=retenidos`, alcance: "perfil" });
+  // 4/12 · auditoría: entrantes de una línea por QR que fallaron al procesarse. Quedaban en una tabla que nadie leía.
+  const wasender = c.wasender24h ?? 0;
+  if (wasender > 0) lista.push({ clave: "wasender_entrantes", titulo: n(wasender, "1 mensaje de una línea por QR no se pudo procesar en las últimas 24 horas", "{n} mensajes de líneas por QR no se pudieron procesar en las últimas 24 horas"), cantidad: wasender, accion: "Ver las líneas por QR", href: `/wasender?perfil=${slug}`, alcance: "perfil" });
   return lista;
 }
 
@@ -56,7 +59,7 @@ export async function leerFallas(slug: SlugPerfil, ahora: Date = new Date()): Pr
     const r = await q;
     return r.error ? 0 : r.count ?? 0;
   };
-  const [fallidos24h, seguimientos, bot24h, archivos, retenidos, audios24h] = await Promise.all([
+  const [fallidos24h, seguimientos, bot24h, archivos, retenidos, audios24h, wasender24h] = await Promise.all([
     contarFallidos24h(AREAS[slug], ahora),
     cuenta((s.from("followup_tasks") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).in("status", ["fallida", "a_revisar", "conflicto", "pendiente"])),
     cuenta((s.from("agent_turn_logs") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).not("error", "is", null).gte("created_at", desde)),
@@ -69,6 +72,8 @@ export async function leerFallas(slug: SlugPerfil, ahora: Date = new Date()): Pr
       return cuenta(q);
     })(),
     cuenta((s.from("messages") as any).select("id, conversations!inner(area)", { count: "exact", head: true }).eq("audio_texto_estado", "error").gte("audio_texto_at", desde).in("conversations.area", AREAS[slug])),
+    // 4/12: errores al procesar entrantes de las líneas por QR de este perfil.
+    cuenta((s.from("wasender_eventos" as any) as any).select("id, wasender_lineas!inner(rubro_id)", { count: "exact", head: true }).eq("resultado", "error").gte("created_at", desde).eq("wasender_lineas.rubro_id", rubroId)),
   ]);
-  return armarFallas(slug, { fallidos24h, seguimientos, bot24h, archivos, retenidos, audios24h });
+  return armarFallas(slug, { fallidos24h, seguimientos, bot24h, archivos, retenidos, audios24h, wasender24h });
 }

@@ -1,3 +1,5 @@
+import { sumarMetadataMensaje } from "@/lib/mensajes-metadata";
+import { destinoSinTexto, ERROR_RESPUESTA_VACIA } from "@/lib/ai-agent/respuesta-vacia";
 import { bloqueHorarioAtencion } from "@/lib/horario-atencion";
 import { GoogleGenAI, type Content, type Part } from "@google/genai";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -52,6 +54,8 @@ import { historialConPlantillas } from "@/lib/agentes/historial-servidor";
 import { esPostergaFirme, instruccionUltimaRespuesta } from "@/lib/agentes/plantillas-en-historial";
 import { motivoParaNoResponder, TEXTO_SIN_RESPUESTA } from "@/lib/agentes/automaticos";
 import { bloqueFichaNegocio, leerFichaNegocio } from "@/lib/agentes/ficha-negocio";
+import { INSTRUCCION_DATOS_EXCEL, datosExcelParaBot, filasDelRubro, type FilaDeBase } from "@/lib/bases/datos-excel";
+import { leerFilasDeBase } from "@/lib/bases/filas-del-contacto";
 import { conocimientoParaTurno, rubroDeConocimiento } from "@/lib/conocimiento/servicio";
 import { estadoLaboratorio, registrarVariante } from "@/lib/laboratorio/en-vivo";
 import { ajustesDeVersion, bloqueRolLaboratorio, componerInstrucciones, esModeloNoEncontrado, pedidoConModelo, planDelTurno, varianteRegistrable } from "@/lib/laboratorio/reglas";
@@ -389,6 +393,10 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
   // 24/10: ficha del negocio del rubro (datos reales cargados por el equipo, editable en Bot IA).
   const ficha = await leerFichaNegocio(contact.rubro_id ?? profileIdForArea(area) ?? null);
   if (ficha) systemWithBrief = `${systemWithBrief}\n\n${bloqueFichaNegocio(ficha)}`;
+  // 05/12 (plan 27/11, chats 4): lo que trajo el Excel de esta persona, solo de bases del mismo rubro y sin
+  // teléfonos, documentos ni domicilio. Suma información; no reemplaza lo que diga la persona.
+  const datosExcel = datosExcelParaBot(filasDelRubro(await leerFilasDeBase(contact.id).catch((): FilaDeBase[] => []), area));
+  if (datosExcel) systemWithBrief = `${systemWithBrief}\n\n${INSTRUCCION_DATOS_EXCEL}\n${datosExcel}`;
   // Responder siempre (21/10): llegue por campaña, landing, redes o un «hola» suelto.
   systemWithBrief = `${systemWithBrief}\n\n${BLOQUE_RESPONDER_SIEMPRE}`;
   // 13/11: la persona mandó un audio que se pudo pasar a texto. Se suma una nota; el rol no se toca.
@@ -564,6 +572,14 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
       }
     }
   }
+  // 4/12 · auditoría: un turno sin texto ya no deja a la persona en silencio sin que nadie se entere.
+  const sinTexto = destinoSinTexto({ texto: finalText, retenido: !!retenido, derivado: escalated, detencionPendiente: !!toolCtx.pendingDetention, silencioPedido: !!toolCtx.silencioPedido, herramientasUsadas: uso.herramientas.length });
+  if (sinTexto === "reintentar") throw new Error(ERROR_RESPUESTA_VACIA);
+  if (sinTexto === "pedir_persona") {
+    console.warn(`[agente] Turno sin respuesta en ${conversationId}: pasa a una persona.`);
+    await atencionDelAgente(toolCtx, "consulta_fuera_alcance", "El bot registró acciones pero no generó una respuesta para la persona.");
+    escalated = true;
+  }
   } catch (err: any) {
     // Falla del modelo: se registra y se deja para atención humana.
     // Revisión 15/11: la marca «falla_modelo» separa la falla de la IA (se puede reintentar)
@@ -608,9 +624,8 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
         });
         // 24/10: después de un «ahora no» no se recontacta (la persona sigue disponible para seguimientos y campañas).
         if (esPostergaFirme(ultimaRespuesta) && (enviado as any)?.messageId) {
-          await (supabase.from("messages") as any)
-            .update({ metadata: { recontacto_estado: "descartado", recontacto_motivo: "pidió «ahora no»" } })
-            .eq("id", (enviado as any).messageId);
+          // 4/12: se suma al metadata; reemplazarlo borraba las marcas de Wasender y apagaba el bot del chat.
+          await sumarMetadataMensaje(supabase, (enviado as any).messageId, { recontacto_estado: "descartado", recontacto_motivo: "pidió «ahora no»" });
         }
       } catch (err) {
         if (err instanceof AutomaticSendBlockedError) {
@@ -658,6 +673,8 @@ interface ToolContext {
   opportunityId: string | null;
   /** detención a registrar después de la disculpa */
   pendingDetention: { motivo: DetentionMotive; menor: boolean; nota: string; motivoAtencion: string } | null;
+  /** 5/12: una herramienta pidió no responder nada («ninguna»): el silencio es intencional y no pausa el chat. */
+  silencioPedido?: boolean;
   /** 24/10: respondió «ahora no» a la plantilla: no se detiene ni se califica */
   postergo?: boolean;
   /** 15/11: texto del último mensaje de la persona (segunda llave antes de captar) */
@@ -842,6 +859,7 @@ async function executeTool(
       if (categoria.detener || !categoria.pausarChat) {
         // Detenciones y consultas de procedencia tienen su propio tratamiento.
         const r = await atencionDelAgente(ctx, categoria.motivo, String(input.motivo ?? ""));
+        if (r.respuesta === "ninguna") ctx.silencioPedido = true;
         return { output: { ok: true, instruccion: INSTRUCCION_RESPUESTA[r.respuesta] }, escalated: r.pausarChat };
       }
       await atencionDelAgente(ctx, categoria.motivo, String(input.motivo ?? ""));
@@ -1192,7 +1210,8 @@ async function executeTool(
       const t = clasificarAtencion(motivoAtencion);
       if (!t.detener) return { output: { error: "Motivo de detención no válido." } };
       const r = await atencionDelAgente(ctx, t.motivo, String(input.detalle ?? ""));
-      return { output: { ok: true, instruccion: INSTRUCCION_RESPUESTA[r.respuesta] }, escalated: true };
+      if (r.respuesta === "ninguna") ctx.silencioPedido = true;
+        return { output: { ok: true, instruccion: INSTRUCCION_RESPUESTA[r.respuesta] }, escalated: true };
     }
 
     case "registrar_ubicacion": {

@@ -7,8 +7,10 @@
 import { rutaDePerfil } from "@/lib/perfil-ruta";
 import type { SlugPerfil } from "@/lib/marca";
 import { itemAtrasoLatido, type HuecoRegistrado } from "./latido-atraso";
+import { itemEtapasLatido, type EtapaConError } from "./latido-etapas";
 import { itemsPresupuestoGemini, type ResumenParaSalud } from "@/lib/presupuesto/salud";
 import { cantidad } from "@/lib/textos/pantalla";
+import { AVISO_SIN_CREDITO_IA, esFaltaDeCreditoIA } from "@/lib/ia/credito";
 
 /** Cifra con la que empieza un título («12 mensajes…» → 12). */
 const cifraDelTitulo = (t: string) => Number(t.split(" ")[0].replace(/\./g, "")) || 0;
@@ -45,6 +47,8 @@ export interface DatosSalud {
    * no alcanza: Marketing figuraba «en orden» con una línea sin acceso al número.
    */
   accesoLineas?: { slug: string; nombre: string; linea: string; estado: string | null; ok: boolean; etiqueta?: string | null }[];
+  /** 4/12: perfiles sin ninguna línea activa (null = no se pudo leer). */
+  perfilesSinLineaActiva?: string[] | null;
   secretoMeta: boolean;
   ultimoEntrante: string | null;
   /** Por perfil: nombre visible, credenciales de WhatsApp y agente. */
@@ -56,6 +60,8 @@ export interface DatosSalud {
   avisosMeta?: { nombre: string; sinAvisos: boolean; resultado: string | null }[];
   /** 22/11: último hueco largo entre dos latidos (se recuerda una hora). */
   latidoHueco?: HuecoRegistrado | null;
+  /** 4/12: etapas del último latido que terminaron con error. */
+  latidoEtapasConError?: EtapaConError[];
   /** 22/11: gasto de IA del mes y de hoy por perfil (null = no se pudo leer). */
   presupuestoGemini?: ResumenParaSalud | null;
   /** 24/10: calidad de cada línea según Meta (la vigila el latido). */
@@ -122,6 +128,10 @@ export function evaluarSalud(d: DatosSalud): ItemSalud[] {
   const atrasoLatido = itemAtrasoLatido({ ahora: d.ahora, ultimoLatido: d.ultimoLatido, hueco: d.latidoHueco ?? null });
   if (atrasoLatido) items.push(atrasoLatido);
 
+  // 4/12: etapas del último latido que terminaron con error (antes quedaban invisibles).
+  const etapasLatido = itemEtapasLatido(d.latidoEtapasConError ?? []);
+  if (etapasLatido) items.push(etapasLatido);
+
   // Pausa general
   if (d.pausa.problema) {
     items.push({ clave: "pausa", estado: "rojo", titulo: "No se pudo leer la pausa general", detalle: d.pausa.problema, accion: "Revisar la pausa general", href: "/configuracion#pausa" });
@@ -183,6 +193,9 @@ export function evaluarSalud(d: DatosSalud): ItemSalud[] {
   for (const p of d.perfiles) {
     if (!p.whatsapp) {
       items.push({ clave: `whatsapp_${p.slug}`, estado: "amarillo", titulo: `${p.nombre}: sin línea de WhatsApp`, detalle: "Faltan las credenciales de la línea en Vercel: no puede responder ni enviar por WhatsApp.", accion: "Cargar la línea", href: rutaDePerfil(p.slug as SlugPerfil, "configuracion") });
+    } else if (d.perfilesSinLineaActiva?.includes(p.slug)) {
+      // 4/12 · auditoría: credenciales cargadas pero todas las líneas apagadas. Antes no avisaba nada y Configuración decía «Conectado».
+      items.push({ clave: `whatsapp_${p.slug}`, perfil: p.slug, estado: "rojo", titulo: `${p.nombre}: no tiene una línea de WhatsApp activa`, detalle: "Las líneas del perfil están apagadas: el bot no recibe ni contesta y no salen envíos por la línea oficial.", accion: "Revisar las líneas", href: rutaDePerfil(p.slug as SlugPerfil, "configuracion") });
     }
     if (!p.agenteListo) {
       items.push({ clave: `agente_${p.slug}`, estado: "rojo", titulo: `${p.nombre}: el agente no puede responder`, detalle: `Falta: ${p.faltante.join(", ")}.`, accion: "Completar el perfil", href: rutaDePerfil(p.slug as SlugPerfil, "configuracion") });
@@ -196,10 +209,14 @@ export function evaluarSalud(d: DatosSalud): ItemSalud[] {
     const alto = d.turnos24h.total > 0 && d.turnos24h.errores / d.turnos24h.total > 0.1;
     const u = d.turnos24h.ultimo ?? null;
     const quien = u ? `${u.nombre || "un prospecto sin nombre"}${u.perfil ? ` (${u.perfil})` : ""}` : null;
+    // 5/12: sin crédito no es un error suelto, es la IA parada hasta que se recargue.
+    const sinCredito = esFaltaDeCreditoIA(u?.error);
     items.push({
       clave: "errores_ia",
-      estado: alto ? "rojo" : "amarillo",
-      titulo: `${cantidad(d.turnos24h.errores, "respuesta de la IA", "respuestas de la IA")} con error en 24 h`,
+      estado: alto || sinCredito ? "rojo" : "amarillo",
+      titulo: sinCredito
+        ? "La IA está sin crédito: el agente no puede contestar"
+        : `${cantidad(d.turnos24h.errores, "respuesta de la IA", "respuestas de la IA")} con error en 24 h`,
       detalle: `De ${d.turnos24h.total} turnos.${quien ? ` Último: ${quien}. ${explicarErrorIA(u!.error)}` : ""}`,
       accion: u?.conversacionId ? "Abrir la conversación" : "Ver las conversaciones",
       href: u?.conversacionId ? `/conversacion/${u.conversacionId}` : "/inbox",
@@ -296,6 +313,7 @@ export function lecturaSimple(i: ItemSalud): LecturaSimple {
 export function explicarErrorIA(error: string | null | undefined): string {
   const t = String(error ?? "").toLowerCase();
   if (!t) return "No quedó registrado el motivo.";
+  if (esFaltaDeCreditoIA(t)) return `Por qué: ${AVISO_SIN_CREDITO_IA} Mientras tanto, contestá a mano a quien escriba.`;
   if (t.includes("detenido")) return "Por qué: el contacto ya estaba detenido (por ejemplo, dijo que lo resolvió) y el agente intentó responderle; el sistema lo frenó y no salió ningún mensaje. No hay que hacer nada.";
   if (t.includes("429") || t.includes("quota") || t.includes("rate")) return "Por qué: el proveedor de IA limitó la cantidad de pedidos por un momento. Si la persona sigue esperando, respondele a mano.";
   if (t.includes("timeout") || t.includes("tiempo") || t.includes("abort")) return "Por qué: la IA tardó demasiado en contestar y se cortó. Revisá si la persona quedó sin respuesta.";

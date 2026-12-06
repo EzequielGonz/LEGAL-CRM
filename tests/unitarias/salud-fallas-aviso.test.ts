@@ -35,3 +35,20 @@ test("latido: muestra cuánto tardó y la etapa más lenta, y avisa cerca del l�
   assert.equal(tiemposDelLatido({ ms: 9000, etapas: { campanas: 800, extraccion: 6100 } }), " Tardó 9,0 s; lo más lento fue búsqueda de negocios (6,1 s).");
   assert.match(tiemposDelLatido({ ms: 55_000, etapas: { marketing: 40_000 } }), /cerca del límite/);
 });
+
+test("fallas (4/12): los entrantes por QR que no se pudieron procesar se ven en Salud", async () => {
+  const { armarFallas } = await import("../../src/lib/salud/fallas");
+  const base = { fallidos24h: 0, seguimientos: 0, bot24h: 0, archivos: 0, retenidos: 0 };
+  const lista = armarFallas("marketing", { ...base, wasender24h: 3 });
+  const f = lista.find((x) => x.clave === "wasender_entrantes");
+  assert.match(f?.titulo ?? "", /3 mensajes de líneas por QR no se pudieron procesar/);
+  assert.equal(f?.href, "/wasender?perfil=marketing");
+  assert.equal(armarFallas("marketing", base).some((x) => x.clave === "wasender_entrantes"), false);
+});
+
+test("gasto del bot (4/12): si el turno no se pudo guardar, queda registrado", async () => {
+  const { readFileSync } = await import("node:fs");
+  const codigo = readFileSync("src/lib/experimento/servicio.ts", "utf8");
+  assert.match(codigo, /const \{ error \} = await s\.from\("agent_turn_logs"/);
+  assert.match(codigo, /\[gasto-sin-registrar\]/);
+});

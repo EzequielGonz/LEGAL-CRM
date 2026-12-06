@@ -164,33 +164,53 @@ export async function registrarGastoJarvis(rubroId: string, uso: UsoModelo, ms: 
 }
 
 const CACHE_PARTE_MS = 10 * 60_000;
+const TIEMPO_REDACCION_MS = 4000;
 const _cacheParte = new Map<string, { at: number; frases: string[] }>();
+/** 4/12: perfiles en los que la redacción con IA falló hace poco (no se vuelve a intentar por 10 minutos). */
+const _fallaParte = new Map<string, number>();
 
-/** Parte del día: por reglas y, si hay presupuesto, con las frases redactadas por Gemini (validadas). */
-export async function redactarParte(slug: SlugPerfil, datos: DatosParte, hrefChats: string, ahora: Date = new Date()): Promise<ParteDelDia> {
+/**
+ * Parte del día. 4/12 · auditoría (K051): por defecto sale con el texto por reglas, al instante.
+ * Antes cada pantalla de un perfil llamaba a Gemini para redactarlo y esperaba 9 s a que venciera
+ * (154 vencimientos en 24 h según los registros): era la causa principal de los 12 a 16 s de carga.
+ * La redacción con IA queda disponible solo si se pide (`conIa`), con plazo corto, corte real de la
+ * llamada y memoria de las fallas.
+ */
+export async function redactarParte(slug: SlugPerfil, datos: DatosParte, hrefChats: string, ahora: Date = new Date(), opts: { conIa?: boolean } = {}): Promise<ParteDelDia> {
   const base = armarParte(datos, hrefChats);
-  if (!process.env.GEMINI_API_KEY) return base;
+  if (!opts.conIa || !process.env.GEMINI_API_KEY) return base;
   const clave = `${slug}|${JSON.stringify(datos)}`;
   const guardado = _cacheParte.get(clave);
   if (guardado && ahora.getTime() - guardado.at < CACHE_PARTE_MS) return { ...base, frases: guardado.frases, fuente: "ia" };
+  const fallo = _fallaParte.get(slug);
+  if (fallo && ahora.getTime() - fallo < CACHE_PARTE_MS) return base;
+  const corte = new AbortController();
+  const plazo = setTimeout(() => corte.abort(), TIEMPO_REDACCION_MS);
   try {
     const tope = await chequearTopeGemini({ rubroId: RUBRO_IDS[slug] }, ahora);
     if (tope.bloquea) return base;
     const t0 = Date.now();
-    const r = await Promise.race([
-      gemini().models.generateContent({ model: identificadorModelo(), contents: [{ role: "user", parts: [{ text: promptRedaccionParte(datos, base) }] }] }),
-      new Promise<never>((_, rechazar) => setTimeout(() => rechazar(new Error("tiempo agotado")), 9000)),
-    ]);
+    const r = await gemini().models.generateContent({
+      model: identificadorModelo(),
+      contents: [{ role: "user", parts: [{ text: promptRedaccionParte(datos, base) }] }],
+      config: { abortSignal: corte.signal },
+    });
     const u: any = (r as any).usageMetadata ?? {};
     const texto = ((r as any).candidates?.[0]?.content?.parts ?? []).map((p: any) => (typeof p.text === "string" && !p.thought ? p.text : "")).join("");
     const frases = validarRedaccionParte(texto, datos);
     await registrarGastoJarvis(RUBRO_IDS[slug], { entrada: u.promptTokenCount ?? 0, salida: u.candidatesTokenCount ?? 0, razonamiento: u.thoughtsTokenCount ?? 0, llamadas: 1 }, Date.now() - t0, frases ? "enviado" : "sin_texto", ["parte_del_dia"]);
-    if (!frases) return base;
+    if (!frases) {
+      _fallaParte.set(slug, ahora.getTime());
+      return base;
+    }
     _cacheParte.set(clave, { at: ahora.getTime(), frases });
     return { ...base, frases, fuente: "ia" };
   } catch (err) {
+    _fallaParte.set(slug, ahora.getTime());
     console.error("[jarvis] No se pudo redactar el parte; queda el texto por reglas:", (err as Error)?.message ?? err);
     return base;
+  } finally {
+    clearTimeout(plazo);
   }
 }
 

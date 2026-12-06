@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { buildShareText, type ShareField } from "@/lib/ficha";
+import { ReabrirConPlantilla } from "@/components/chat/reabrir-con-plantilla";
 
 const DETENTION_OPTIONS: Record<string, string> = {
   necesidad_resuelta: "Necesidad resuelta",
@@ -30,7 +31,14 @@ export function FichaActions({
   chat = null,
 }: {
   /** 13/11: estado real del chat (quién lo atiende), para tomarlo o devolverlo al bot desde la ficha. */
-  chat?: { aiEnabled: boolean; esperaRespuesta: boolean; href: string | null } | null;
+  chat?: {
+    aiEnabled: boolean;
+    esperaRespuesta: boolean;
+    href: string | null;
+    /** 05/12: id del chat y si la ventana de 24 h de Meta está cerrada (entonces se reabre con plantilla). */
+    conversationId?: string | null;
+    ventanaCerrada?: boolean;
+  } | null;
   opportunity: {
     id: string;
     capture_state: string;
@@ -172,12 +180,16 @@ export function FichaActions({
                       ? "Escribió y está esperando. El bot no le contesta mientras el chat sea tuyo."
                       : "El bot no responde en este chat hasta que se lo devuelvas."}
               </p>
+              {chat.ventanaCerrada && !detention ? (
+                <p className="mt-1 text-[13px] font-medium text-amber-900">Pasaron más de 24 h de su último mensaje: por WhatsApp solo sale una plantilla aprobada.</p>
+              ) : null}
             </div>
             {!detention && (
               <div className="flex shrink-0 flex-wrap items-center gap-2">
+                {chat.ventanaCerrada && chat.conversationId ? <ReabrirConPlantilla conversationId={chat.conversationId} variante="ficha" /> : null}
                 {chat.href ? (
-                  <a href={chat.href} className={chat.esperaRespuesta && !botAtiende ? "btn-gold-sm" : btn}>
-                    {chat.esperaRespuesta && !botAtiende ? "Responder" : "Abrir el chat"}
+                  <a href={chat.href} className={chat.esperaRespuesta && !botAtiende && !chat.ventanaCerrada ? "btn-gold-sm" : btn}>
+                    {chat.esperaRespuesta && !botAtiende && !chat.ventanaCerrada ? "Responder" : "Abrir el chat"}
                   </a>
                 ) : null}
                 {botAtiende ? (

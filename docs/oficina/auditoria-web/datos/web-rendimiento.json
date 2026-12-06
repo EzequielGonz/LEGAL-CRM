@@ -1,0 +1,201 @@
+{
+ "zona": "rendimiento",
+ "auditoria": {
+  "zona": "rendimiento",
+  "cobertura": "Medido en producción (versión dpl_F787k8RaEkLxaDTRa9QbSnZHDBCy, rama main) el 29/11 entre 01:20 y 02:30 UTC, con Chromium real y tiempos de red del servidor.\n\nABIERTO: las 104 page.tsx, resueltas a 226 cargas con ids sacados de las listas.\n- Comunes, en los 4 rubros: /hoy, /salud, /inicio, /resumen, /resultados, /asistente, /bandeja, /biblioteca-agentes, /cerebro, /comparacion-agentes, /contactos, /contenido, /conversaciones, /derivar, /descartados, /diseno-muestra, /incidencias, /laboratorio, /landing, /limpieza, /meta/lineas, /oficina, /oportunidades, /perfiles, /prospectos-por-base, /recuperar, /redes y sus 5 subpantallas, /revision, /telefono y sus 3 subpantallas, /wasender, /wasender/plantillas, /panel/<rubro>, /conversacion/:id, /ficha/:id.\n- Jurídico: /, /agenda, /agentes, /bases, /bases/:id, /campanas, /campanas/:id, /casos-cerrados, /configuracion, /estadisticas, /seguimiento, /inbox, /inbox/:id, /prospectos, /prospectos/:id.\n- Autos 0 km, Coberturas y Marketing: /panel/<rubro>/agenda, agentes, bases, bases/:id, campanas, campanas/:id, casos-cerrados, configuracion, estadisticas, seguimiento, chats, chats/:id.\n- Solo Marketing: captacion, captacion/:id, consultas-directas, extraer, presupuestos, prospectos, lead/:id.\n- Pestaña quieta 60 s: 34 pantallas en Coberturas y 18 entre Jurídico, Marketing y Autos.\n- Segunda y tercera muestra de 19 pantallas lentas; teléfono emulado en Coberturas y Autos; /login sin sesión.\n- Fuera del navegador, solo lectura: registros de Vercel y estadísticas de consultas de la base, para cruzar los tiempos.\n\nNO CUBIERTO:\n- Tiempos de dibujo y Web Vitals finos: la máquina estaba cargada.\n- Pestaña oculta: en headless todas figuran visibles.\n- Modal de campaña en vivo (según el código sondea cada 4 s): abrirlo es tocar una campaña.\n- Peso de imágenes y fuentes.\n- p95 y p99 de un día real: cada fila es una muestra, salvo las repetidas.\n- Causa de los ratos lentos: había otros agentes cargando producción a la vez y no pude separar su efecto.\n\nEntregables:\n- /tmp/claude-0/-home-user/8c59649c-cc60-5c57-bbe5-216901928a02/scratchpad/aud-web/rendimiento/informe.md\n- /tmp/claude-0/-home-user/8c59649c-cc60-5c57-bbe5-216901928a02/scratchpad/aud-web/rendimiento/tabla-completa.md (226 filas, ordenadas por lo más lento)\n\nHerramientas: Playwright con el ayudante nav.js; conector de Vercel (registros); conector de Supabase (solo lectura de estadísticas). No cargué skills: la tarea era medir.",
+  "hallazgos": [
+   {
+    "titulo": "Hoy y Salud «tardan 12 a 16 s» por un solo pedido: el parte de Jarvis espera 9 a 10 s a Gemini",
+    "gravedad": "alto",
+    "ruta": "/hoy y /salud, y cualquier primera pantalla de un perfil (también saltó en /agentes y en /panel/<rubro>/bases)",
+    "rubro": "los 4",
+    "que_pasa": "Abrí Hoy en los 4 rubros. Esperaba que la pantalla terminara de cargar en 1 a 3 s. El HTML termina en 0,6 a 2,7 s, pero a los 2 s sale GET /api/jarvis/parte y el servidor tarda 9,2 a 10,2 s en contestar, así que el navegador figura «cargando» hasta los 11,4 a 12,2 s. Fueron 24 muestras de 24, incluidos teléfono y pestaña nueva. Lo dispara la primera pantalla del perfil, no Hoy ni Salud en particular: Salud solo lo muestra cuando es la primera. Se repite en cada pestaña nueva (2 de 2), en cada cambio de perfil y pasados 10 minutos. La pantalla se puede usar mientras tanto: lo que llega tarde es el parte. Registros de Vercel: más de 50 «tiempo agotado» en 45 minutos. Base: solo 19 partes redactados en 8 días, con 8,1 a 8,7 s de latencia media; el resto devuelve el mismo texto por reglas después de esperar 9 s.",
+    "certeza": "reproducido",
+    "archivo": "src/components/jarvis/jarvis.tsx:121 → src/app/api/jarvis/parte/route.ts:26 → src/lib/jarvis/servidor.ts:180-183 (montado en src/components/perfiles/marco-perfil.tsx:78)",
+    "arreglo": "Devolver enseguida el texto por reglas y no llamar a Gemini en la carga. Si se quiere la redacción con IA, generarla una vez por perfil y franja fuera de la carga y guardarla; guardar también los fallos 10 min; cortar la llamada con abortSignal. Se comprueba con la misma medición: jarvis/parte en menos de 1 s."
+   },
+   {
+    "titulo": "Hay ratos de 2 a 3 minutos en que todo lo que lee la base tarda 5 a 20 s",
+    "gravedad": "alto",
+    "ruta": "/agentes, /bases, /seguimiento, /prospectos, /campanas, /estadisticas, /inbox, /panel/agencia_0km/bases, /perfiles",
+    "rubro": "Jurídico sobre todo; una vez en Autos, Marketing y Coberturas",
+    "que_pasa": "En la pasada completa, 10 de las 16 pantallas del panel de Jurídico tardaron 4 a 20 s en completar el HTML en el mismo rato: /agentes 20,5 s con dos 503 en /api/agentes/informes y /api/agentes/biblioteca, /bases 10,3 s, /seguimiento 6,6 s, y /api/inbox 7,5 a 8,5 s. Esperaba menos de 2 s. Las repetí dos veces 25 minutos después y dieron 0,4 a 1,4 s. Otros picos sueltos: Autos › Bases 12,0 s (después 0,4 s), /perfiles 13,5 s y 9,0 s, /api/inbox 7,8 s en Coberturas. En la base las mismas funciones tienen media baja y máximos enormes: profile_metrics 252 ms y 7,9 s, campaign_metrics 155 ms y 7,4 s, base_quality 64 ms y 2,5 s. La causa no está comprobada: puede ser la carga de esta misma auditoría (varios agentes a la vez), los sondeos de la portada o las tareas por minuto.",
+    "certeza": "visto una vez",
+    "archivo": "",
+    "arreglo": "Antes de tocar código, medir un día sin auditoría: duración p95 y p99 por ruta en Vercel, y CPU y conexiones de Supabase. Si se repite, empezar por guardar en el servidor las cifras de perfiles/estado y unificar base_quality en una sola consulta."
+   },
+   {
+    "titulo": "La portada de Perfiles consulta cada 20 s el pedido más caro de la base",
+    "gravedad": "medio",
+    "ruta": "/perfiles (también /inicio, /derivar y /telefono, que terminan ahí)",
+    "rubro": "los 4",
+    "que_pasa": "Dejé /perfiles quieta 60 s. Pide GET /api/perfiles/estado?cifras=1 tres veces por minuto, y cada una tarda 0,5 a 1,1 s en el servidor (4,2 s una vez). Cada llamada corre profile_metrics para los 4 perfiles y campaign_metrics por campaña. En la base son los dos primeros consumidores desde el 7/9: profile_metrics con 38.836 llamadas y 9.804 s, campaign_metrics con 32.467 llamadas y 5.031 s. No comprobé qué parte de esas llamadas viene de la portada y qué parte de otras pantallas.",
+    "certeza": "reproducido",
+    "archivo": "src/components/perfiles/perfil-selector.tsx:16 y :252 → src/app/api/perfiles/estado/route.ts:17-21 → src/lib/perfiles-stats.ts:73 y src/lib/cartera-servidor.ts:198",
+    "arreglo": "Guardar el resultado 30 a 60 s en el servidor, una sola cuenta para todas las pestañas, y bajar el sondeo a 60 s."
+   },
+   {
+    "titulo": "Pasar por la portada de Perfiles cambia solo el «último perfil usado» a Marketing",
+    "gravedad": "medio",
+    "ruta": "/perfiles y después cualquier dirección sin ?perfil= (probado con /recuperar)",
+    "rubro": "mezcla de rubros: arrancando en Autos, Coberturas y Jurídico",
+    "que_pasa": "Fijé el perfil activo, abrí /perfiles, esperé 7 s y abrí /recuperar sin perfil en la dirección. Esperaba el perfil que venía usando. Terminó en /descartados?perfil=marketing las 3 veces de 3. La portada precarga los enlaces de las 4 tarjetas y el middleware graba la cookie del perfil también en esas precargas; gana la última, que es Marketing. Rompe la regla «sin perfil en la dirección vale el último usado». La portada además hace 17 precargas y 72 pedidos, el máximo del panel.",
+    "certeza": "reproducido",
+    "archivo": "src/middleware.ts:65-69",
+    "arreglo": "No grabar la cookie perfil_activo cuando el pedido trae el encabezado next-router-prefetch o purpose: prefetch."
+   },
+   {
+    "titulo": "Oficina baja 1,5 MB de JS y vuelve a pedir 115 KB cada 30 s",
+    "gravedad": "medio",
+    "ruta": "/oficina",
+    "rubro": "los 4 (igual en todos)",
+    "que_pasa": "Abrí /oficina y la dejé quieta 60 s. Baja 434 KB de JS comprimido (1.500 KB real) contra 181 KB de mediana del panel, y 529 KB de HTML. Quieta, pide GET /api/oficina dos veces por minuto con unos 115 KB comprimidos cada vez: trae todo de nuevo aunque nada haya cambiado.",
+    "certeza": "reproducido",
+    "archivo": "src/components/cerebro/oficina.tsx:87-104 y src/app/api/oficina/route.ts:17-19",
+    "arreglo": "Que el sondeo devuelva solo lo que cambió o un sello de versión, y cargar la escena 3D recién cuando se ve."
+   },
+   {
+    "titulo": "Marketing › Prospectos manda 880 KB de HTML y 4.789 nodos de una vez",
+    "gravedad": "medio",
+    "ruta": "/panel/marketing/prospectos",
+    "rubro": "Marketing",
+    "que_pasa": "Abrí la lista 3 veces: el HTML tardó 1,6, 3,9 y 1,4 s. Es la pantalla más pesada del panel porque trae hasta 300 filas sin paginar. Parecidas: /bases/:id con 470 KB y 3.363 nodos, /prospectos-por-base con 485 KB y 2.567 nodos, /cerebro con 624 KB de HTML.",
+    "certeza": "reproducido",
+    "archivo": "src/app/panel/marketing/prospectos/page.tsx:29",
+    "arreglo": "Paginar de a 50 filas en el servidor."
+   },
+   {
+    "titulo": "Bases pide la calidad de cada base con una consulta separada",
+    "gravedad": "bajo",
+    "ruta": "/bases y /panel/<rubro>/bases",
+    "rubro": "los 4 (Marketing tiene 47 bases, Jurídico 16)",
+    "que_pasa": "La lista corre una consulta base_quality por cada base. En condiciones normales tarda 0,4 a 1,4 s, pero es la pantalla que más sufre cuando la base está atorada: 12,0 s en Autos y 10,3 s en Jurídico, una vez cada una.",
+    "certeza": "reproducido",
+    "archivo": "src/components/bases/bases-list-view.tsx:35-37",
+    "arreglo": "Una sola consulta que devuelva la calidad de todas las bases de la lista."
+   },
+   {
+    "titulo": "Hoy, Salud y el detalle de campaña no se actualizan solos",
+    "gravedad": "bajo",
+    "ruta": "/hoy, /salud, /resultados, /panel/<rubro>/campanas/:id",
+    "rubro": "los 4",
+    "que_pasa": "Dejé cada pantalla quieta 60 s y no hicieron ningún pedido. Solo sondean el chat abierto (cada 5 s), la lista de chats (cada 15 s), Perfiles (cada 20 s) y Oficina (cada 30 s). Para el rendimiento es bueno, pero quien deja Hoy abierto con una campaña enviando ve cifras viejas hasta recargar. El componente de refresco automático existe y no lo usa ninguna pantalla.",
+    "certeza": "reproducido",
+    "archivo": "src/components/ui/refresco-automatico.tsx:11",
+    "arreglo": "Decidir si Hoy debe refrescar cada 60 s mientras hay una campaña en curso; si no, mostrar la hora de la última lectura."
+   },
+   {
+    "titulo": "/telefono y sus tres pantallas llevan siempre a Perfiles",
+    "gravedad": "bajo",
+    "ruta": "/telefono, /telefono/<rubro>/campana, /clientes, /estadisticas",
+    "rubro": "los 4 en escritorio; Coberturas y Autos con teléfono emulado",
+    "que_pasa": "Abrí las cuatro direcciones en escritorio y con teléfono emulado. Esperaba la versión de teléfono. Todas terminan en /perfiles. Son cuatro pantallas del código que no se ven nunca.",
+    "certeza": "reproducido",
+    "archivo": "src/app/telefono/page.tsx",
+    "arreglo": "Si la versión de teléfono se retiró, dejar un solo redireccionamiento documentado y archivar las cuatro páginas."
+   },
+   {
+    "titulo": "Error de React al cargar Cerebro",
+    "gravedad": "bajo",
+    "ruta": "/cerebro",
+    "rubro": "Autos 0 km (cookie activa)",
+    "que_pasa": "Al abrir /cerebro saltó el error de React #418 (el HTML del servidor no coincide con lo que arma el navegador). Fue 1 vez en 4 cargas. La pantalla se vio igual.",
+    "certeza": "visto una vez",
+    "archivo": "",
+    "arreglo": "Buscar en Cerebro algún texto que dependa de la hora o del navegador y dibujarlo recién en el cliente."
+   }
+  ],
+  "propuesta": "Orden sugerido, de mayor a menor ganancia:\n\n1. Jarvis: texto por reglas al instante, sin Gemini en la carga. Saca 9 a 10 s de «cargando» en la primera pantalla de cada perfil y pestaña, y resuelve la duda de Hoy y Salud.\n2. Un día de medición sin auditoría (p95 y p99 por ruta en Vercel, CPU de la base) para saber si los ratos lentos son habituales. Recién después decidir si hace falta tocar algo.\n3. Portada de Perfiles: guardar las cifras 30 a 60 s en el servidor, sondeo a 60 s y no grabar la cookie del perfil en las precargas.\n4. Oficina (sondeo liviano, 3D diferido) y paginado en Marketing › Prospectos.\n\nLínea de base para comparar después: mediana de primer byte 248 ms; mediana de HTML completo 621 ms; percentil 90 de 2,3 s; JS de 181 KB comprimido; 43 pedidos por pantalla. Se repite con 01-rutas.js y 05-cookie.js de la carpeta rendimiento."
+ },
+ "verificacion": {
+  "zona": "rendimiento",
+  "veredictos": [
+   {
+    "titulo": "Hoy y Salud «tardan 12 a 16 s» por un solo pedido: el parte de Jarvis espera 9 a 10 s a Gemini",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "/home/user/crm-main/src/lib/jarvis/servidor.ts:180-183",
+    "motivo": "No lo pude refutar: el código hace lo que dice el auditor. La gravedad baja a medio porque los 12 a 16 s son el tiempo hasta que la red queda quieta, no una espera de la persona.\n\n- Disparo: `src/components/jarvis/jarvis.tsx:118-130` pide `/api/jarvis/parte` 1,2 s después de montar. Jarvis se monta en todo panel de perfil (`src/components/perfiles/marco-perfil.tsx:78`).\n- Espera: `src/app/api/jarvis/parte/route.ts:26` espera a `redactarParte`, que corre a Gemini contra un reloj de 9 s (`servidor.ts:180-183`). Si vence, devuelve el mismo texto por reglas que ya tenía armado en la línea 171 (`servidor.ts:191-193`).\n- Los fallos no se guardan: solo el acierto entra al caché (`servidor.ts:189`). Además la clave incluye todos los datos del parte (línea 173) y el caché vive en la memoria de cada instancia, así que casi nunca acierta.\n- Se repite por pestaña, por perfil y cada 10 minutos: el caché del navegador es `sessionStorage` con clave por perfil (`src/components/jarvis/almacen.ts:108-113`).\n- No bloquea la pantalla: el pedido sale después de montar y un fallo se ignora (`jarvis.tsx:127-129`).\n\nLo que el auditor no dijo y pesa más que la demora: `Promise.race` no corta la llamada a Gemini. Cuando vence el reloj se salta el registro de gasto de la línea 187, así que el tope mensual puede estar contando de menos. Tampoco hay límite de razonamiento ni `abortSignal` en esa llamada.\n\nLos «más de 50 tiempos agotados en 45 minutos» se midieron con varios agentes de auditoría abriendo perfiles a la vez; no es el ritmo de un día normal."
+   },
+   {
+    "titulo": "Hay ratos de 2 a 3 minutos en que todo lo que lee la base tarda 5 a 20 s",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "medio",
+    "archivo": "/home/user/crm-main/src/lib/acceso/session.ts:178-183",
+    "motivo": "El rato lento existió, pero la causa no está probada y el hallazgo no cita código.\n\n- El dato está en el registro del auditor: `01-juridico.jsonl`, fila 43, `/agentes` con primer byte a 217 ms y HTML completo a 20,5 s.\n- Fue una sola vez; 25 minutos después las mismas pantallas dieron 0,4 a 1,4 s.\n- El propio auditor reconoce que había otros agentes cargando producción y que no pudo separar su efecto. Con eso no se sostiene como «alto».\n\nUn dato que sí apunta a la base y el auditor no conectó: los dos 503 en `/api/agentes/*` no salen de esas rutas (no tienen ningún 503 propio). Salen de la comprobación de sesión, que devuelve 503 cuando la base tarda más de 3 s en contestar una lectura mínima (`src/lib/acceso/session.ts:178-183` y `src/lib/acceso/autorizacion.ts:37`). O sea que en ese rato la base no contestó ni una consulta trivial.\n\nSospecha sin comprobar: la portada de Perfiles sondeando, las listas de Bases y la propia auditoría suman carga a la vez. Hace falta la medición de un día sin auditoría antes de tocar nada."
+   },
+   {
+    "titulo": "La portada de Perfiles consulta cada 20 s el pedido más caro de la base",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "/home/user/crm-main/src/components/perfiles/perfil-selector.tsx:252",
+    "motivo": "Confirmado en el código; la gravedad queda en medio.\n\n- Sondeo: `POLL_MS = 20000` (`perfil-selector.tsx:16`) y `setInterval` en la línea 252, solo con la pestaña visible (línea 245).\n- Ruta sin caché: `src/app/api/perfiles/estado/route.ts:6` es `force-dynamic` y responde `no-store` (línea 22).\n- Costo por llamada: `loadPerfiles` hace 6 consultas por perfil, incluida `getProfileMetrics` (`src/lib/perfiles-stats.ts:72-87`). `resumenCifras` suma otras 6 por perfil y hasta 3 o 4 más (`src/lib/cartera-servidor.ts:181-235`). Son unas 50 a 60 consultas cada 20 s por cada pestaña abierta en la portada.\n\nDos precisiones al texto del auditor:\n- `campaign_metrics` corre una vez por perfil (para la campaña elegida, `cartera-servidor.ts:198`), no «por campaña».\n- Qué parte de las 38.836 llamadas viene de la portada no está medido; el auditor lo admite."
+   },
+   {
+    "titulo": "Pasar por la portada de Perfiles cambia solo el «último perfil usado» a Marketing",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "archivo": "/home/user/crm-main/src/middleware.ts:65-69",
+    "motivo": "Confirmado, y lo subo a alto: toca la regla «cada rubro separado» y afecta más pantallas que la que probó el auditor.\n\n- El middleware graba `perfil_activo` en cualquier GET de página cuya dirección diga un perfil (`middleware.ts:66-68`). No mira `next-router-prefetch` ni `purpose`.\n- La portada tiene enlaces sin `prefetch={false}` hacia `/panel/<perfil>`, campañas e historial de los 4 perfiles (`src/components/perfiles/selector-pc.tsx:86`, `:90`, `:147` y `:195`). En producción Next los precarga al verse y cada precarga pasa por el middleware.\n- Busqué una regla posterior que lo pise y no hay: la cookie solo se escribe ahí. El comentario del 18/11 (`middleware.ts:58-60`) sacó el «último perfil» de la redirección, no de esta escritura.\n- El alcance es mayor que `/recuperar`: 16 pantallas comunes usan `perfilActivo()` (`src/lib/perfil-activo.ts:13-18`), entre ellas `/hoy`, `/salud`, `/contactos`, `/wasender` y `/meta/lineas`. También `/api/inbox` (`src/app/api/inbox/route.ts:36`).\n\nLímite de la prueba: que gane siempre Marketing depende del orden en que llegan las precargas. El auditor lo vio 3 de 3; el código no lo garantiza, podría ganar otro perfil.\n\nEl arreglo propuesto es correcto. Conviene sumar `prefetch={false}` en esos enlaces de la portada."
+   },
+   {
+    "titulo": "Oficina baja 1,5 MB de JS y vuelve a pedir 115 KB cada 30 s",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "/home/user/crm-main/src/components/cerebro/oficina.tsx:99-105",
+    "motivo": "El sondeo está confirmado; el peso es deliberado y la mitad del arreglo ya existe, por eso baja a bajo.\n\n- Sondeo: cada 30 s en reposo y cada 8 s con movimiento, sin consultar con la pestaña oculta (`oficina.tsx:99-105`).\n- Respuesta completa cada vez: `GET /api/oficina` devuelve `leerOficina()` entero (`src/app/api/oficina/route.ts:17-19`), que lee hasta 80 + 40 + 100 tareas (`src/lib/oficina/servidor.ts:203-205`). No hay sello de versión ni respuesta 304.\n- La escena 3D ya se carga perezosa y solo corre cuando está en pantalla (`src/components/cerebro/oficina-visual.tsx:31` y `:156-157`). «Cargar la escena 3D recién cuando se ve» ya está hecho.\n- El peso inicial es una decisión del 22/11: la página precarga los 8 modelos a propósito (`src/app/oficina/page.tsx:27-30`).\n\nLos 434 KB de JS no los puedo verificar leyendo código. El HTML de 541 KB sin comprimir sí figura en `01-juridico.jsonl` (128 KB comprimido). Es una pantalla interna del dueño, no de operación."
+   },
+   {
+    "titulo": "Marketing › Prospectos manda 880 KB de HTML y 4.789 nodos de una vez",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "/home/user/crm-main/src/app/panel/marketing/prospectos/page.tsx:29",
+    "motivo": "Cierto, pero la cifra está inflada: los 880 KB son sin comprimir.\n\n- La lista trae hasta 300 filas sin paginar (`page.tsx:24-29`).\n- En el registro del auditor (`01-marketing.jsonl`) esa carga pesa 901.512 bytes descomprimida y 60.780 bytes comprimida. Por la red viajan unos 61 KB.\n- Los 4.789 nodos coinciden con el registro.\n- El tope de 300 acota el problema: no crece con la base.\n\nPaginar de a 50 sigue siendo razonable, pero es una mejora, no un defecto de rendimiento medio. Las otras tres pantallas «parecidas» no las verifiqué en el código."
+   },
+   {
+    "titulo": "Bases pide la calidad de cada base con una consulta separada",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "/home/user/crm-main/src/components/bases/bases-list-view.tsx:35-37",
+    "motivo": "Confirmado en el código.\n\n- `bases-list-view.tsx:35-37` llama a `getBaseQuality` una vez por base, todas en paralelo.\n- Cada llamada es una función `base_quality` aparte (`src/lib/bases/quality.ts:21-23`).\n- La lista no tiene tope ni paginado (`bases-list-view.tsx:28-33`), así que crece con las bases: 47 funciones simultáneas en Marketing.\n\nLa relación con los picos de 12,0 s y 10,3 s es una hipótesis: se vio una vez en cada perfil y dentro del rato lento general. Queda en bajo mientras no se repita."
+   },
+   {
+    "titulo": "Hoy, Salud y el detalle de campaña no se actualizan solos",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "/home/user/crm-main/src/components/ui/refresco-automatico.tsx:11",
+    "motivo": "Confirmado: `RefrescoAutomatico` existe y no lo importa ninguna pantalla (busqué el nombre y el archivo en todo `src`, sin resultados fuera del propio componente).\n\nNo es un defecto sino una decisión de producto pendiente; el auditor lo plantea así.\n\nLa frase «solo sondean el chat, la lista de chats, Perfiles y Oficina» está incompleta. Hay sondeos condicionales que el auditor no pudo ver sin provocarlos:\n- modal de campaña en vivo, cada 4 s (`src/components/campanas/campaign-live-modal.tsx:95` y `:142`);\n- QR de WaSender (`src/components/wasender/lineas-wasender.tsx:135`);\n- extracción de Marketing (`src/components/marketing/extraer-negocios.tsx:59`);\n- informe de mejoras, cada 5 s (`src/components/agentes/informe-mejoras.tsx:90`);\n- simulación del laboratorio (`src/components/perfiles/laboratorio/piezas.tsx:126`)."
+   },
+   {
+    "titulo": "/telefono y sus tres pantallas llevan siempre a Perfiles",
+    "veredicto": "falso",
+    "gravedad_corregida": "bajo",
+    "archivo": "/home/user/crm-main/next.config.mjs",
+    "motivo": "El comportamiento es real, pero no es un defecto: es una decisión documentada y el arreglo que pide ya existe.\n\n- La configuración de Next tiene el redireccionamiento con su comentario: «24/10: la vista de Teléfono se retiró; el panel normal se adapta al celular». Manda `/telefono` y `/telefono/:path*` a `/perfiles`.\n- Las páginas de `src/app/telefono/` siguen en el repo por la regla «nada se borra», no por descuido.\n- La expectativa del auditor («esperaba la versión de teléfono») era equivocada.\n\nLo único rescatable es menor: `PerfilSelector` conserva `modo=\"telefono\"` con enlaces a `/telefono/<perfil>/clientes` (`src/components/perfiles/perfil-selector.tsx:312`), que hoy son inalcanzables."
+   },
+   {
+    "titulo": "Error de React al cargar Cerebro",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "archivo": "",
+    "motivo": "Sin sustento suficiente.\n\n- Se vio 1 vez en 4 cargas, sin archivo señalado y sin captura: no hay ninguna imagen de la zona «rendimiento» en la carpeta de capturas.\n- En los registros del auditor no encontré el mensaje #418 guardado; la fila de `/cerebro` solo tiene tiempos.\n- Revisé los sospechosos habituales y no encontré la causa. La fecha con `toLocaleDateString` de `src/components/cerebro/cerebro-vivo.tsx:237` se dibuja con datos que llegan después, en el cliente, así que no participa de la hidratación. Los `matchMedia` de `escena-cerebro.tsx` y `bento-cerebro.tsx` corren dentro de efectos.\n\nPuede ser real e intermitente (un valor que cambia entre el servidor y el cliente, o un corte de red con la máquina cargada). Hay que reproducirlo con una compilación de desarrollo, que da el mensaje completo."
+   }
+  ],
+  "faltantes": [
+   "Gasto de Gemini que no se registra: cuando el parte de Jarvis vence a los 9 s, la llamada sigue viva y se salta el registro de gasto (`/home/user/crm-main/src/lib/jarvis/servidor.ts:180-187`). Hay que contar cuántas llamadas vencidas hubo contra las registradas en `agent_turn_logs` y ver si el tope mensual está contando de menos.",
+   "Por qué Gemini tarda más de 8,5 s en redactar tres frases: qué modelo devuelve `identificadorModelo()` y si razona sin límite. La llamada no fija ningún presupuesto de razonamiento ni `abortSignal`.",
+   "Alcance real de la cookie `perfil_activo` pisada por las precargas: probar las 16 pantallas que usan `perfilActivo()` y `/api/inbox` sin `?perfil=` (`/home/user/crm-main/src/app/api/inbox/route.ts:36`), no solo `/recuperar`. En especial los accesos de la portada que no llevan perfil.",
+   "Qué otras pantallas precargan enlaces de otro perfil y pisan la cookie igual que la portada: `/resumen`, `/asistente`, `/cerebro` y cualquier pantalla común con enlaces a `/panel/<otro perfil>`.",
+   "Los sondeos condicionales no se midieron: modal de campaña en vivo (cada 4 s), informe de mejoras (cada 5 s), QR de WaSender, extracción de Marketing, simulación del laboratorio y Oficina con movimiento (cada 8 s). Falta el peso y el costo de cada uno.",
+   "Costo por chat abierto: qué consultas corre el sondeo de 5 s del hilo y el de 15 s de la lista (`/home/user/crm-main/src/components/inbox/conversation-thread.tsx:121` y `conversation-list.tsx:103`), y cuánto suman con varias personas trabajando a la vez. `/api/inbox` llegó a 7,5 a 8,5 s y nadie leyó su código.",
+   "El 503 de sesión como síntoma: cuántos «no comprobable» hubo en los registros de Vercel fuera de la auditoría. Es la señal más barata de que la base se atoró (`/home/user/crm-main/src/lib/acceso/session.ts:183`).",
+   "`/agentes` con primer byte a 0,2 s y HTML completo a 20,5 s: qué bloque en espera quedó colgado y si tiene tope de tiempo. Lo mismo para `/perfiles` con 13,5 s y 9,0 s, que el auditor dejó como pico suelto.",
+   "Navegación dentro del panel: solo se midieron cargas completas de documento. Faltan los tiempos y el peso de las respuestas al pasar de una pestaña a otra, que es lo que la persona hace todo el día.",
+   "Peso de los modelos 3D, imágenes y fuentes (el auditor lo declaró no cubierto). `/oficina` precarga 8 modelos con el HTML (`/home/user/crm-main/src/app/oficina/page.tsx:27-30`).",
+   "Rutas que el pedido incluía y no aparecen con cifra propia en los hallazgos: las tareas por minuto (`/api/campaigns/tick`) y su efecto sobre la base mientras alguien usa el panel.",
+   "Pestaña oculta: en el navegador sin ventana todas figuran visibles. Falta comprobar a mano que Perfiles, chats y Oficina dejan de sondear al ocultarse.",
+   "`/laboratorio` hace 11 pedidos a la API al abrir y uno tardó 2,7 s; quedó como «una muestra» sin lectura de código.",
+   "Nota de cierre: revisión hecha solo leyendo código y los registros del auditor, sin navegar producción ni editar nada. Leí el arranque del cerebro; no cargué skills ni conectores porque la tarea era contrastar hallazgos contra archivos. No hay capturas de esta zona para mirar."
+  ]
+ }
+}

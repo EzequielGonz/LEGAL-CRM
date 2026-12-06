@@ -106,7 +106,8 @@ export function CalidadDelRol({ perfil, nombre, roles }: { perfil: SlugPerfil; n
   const rev = rol ? revisarRol(rol) : null;
   return (
     <section aria-labelledby={idT} className="lab-tarjeta lab-entra">
-      <h2 id={idT} className="text-xl font-semibold">Calidad del rol · {nombre}</h2>
+      {/* 4/12 · auditoría: esta revisión lee solo el texto del rol. Marcaba como «incompletos» roles en uso cuyo saludo y límites están en la base general y la ficha. */}
+      <h2 id={idT} className="text-xl font-semibold">Qué dice el texto del rol · {nombre}</h2>
       {!rol || !rev ? (
         <p className="lab-sub mt-3 text-sm">Todavía no hay roles para {nombre}. Cuando crees uno, acá vas a ver qué le falta.</p>
       ) : (
@@ -117,11 +118,13 @@ export function CalidadDelRol({ perfil, nombre, roles }: { perfil: SlugPerfil; n
               {roles.map((r) => <option key={r.id} value={r.id}>{r.nombre}</option>)}
             </select>
           </div>
-          <p className="lab-t2 mt-3 text-sm" role="status">{rev.cumplidos} de {rev.total} puntos cubiertos.</p>
+          <p className="lab-t2 mt-3 text-sm" role="status">
+            {rev.cumplidos} de {rev.total} puntos están escritos en este rol. Lo que no figure acá puede estar en la base general del bot o en la ficha del negocio, que esta revisión no lee: no quiere decir que el bot no lo haga.
+          </p>
           <ul className="lab-lista mt-2">
             {rev.items.map((i) => (
               <li key={i.clave} className="lab-sub text-sm">
-                <strong>{i.ok ? "Listo" : "Falta"} · {i.titulo}</strong>
+                <strong>{i.ok ? "Lo dice el rol" : "No lo dice el rol"} · {i.titulo}</strong>
                 {!i.ok && <span className="lab-t2 block">{i.falta}</span>}
               </li>
             ))}

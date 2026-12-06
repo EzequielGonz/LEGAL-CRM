@@ -1,6 +1,7 @@
 import { handleInboundMessage } from "@/lib/inbound";
 import type { Area } from "@/lib/supabase/database.types";
 import { NUEVAS_AREAS_WHATSAPP, envPrefixForArea } from "@/lib/rubros";
+import { AREA_JURIDICO, areaVigente } from "@/lib/juridico/linea-unica";
 import { quarantineWebhook } from "@/lib/webhooks/security";
 import { rubroDeRetenidoPorArea } from "@/lib/definiciones/retenidos";
 import { parseWhatsAppMessage } from "@/lib/webhooks/whatsapp-parse";
@@ -26,7 +27,8 @@ export interface ProcessSummary {
  */
 export function areaForPhoneNumberId(phoneNumberId: string): Area | null {
   if (phoneNumberId === process.env.WHATSAPP_CIVIL_PHONE_NUMBER_ID) return "civil";
-  if (phoneNumberId === process.env.WHATSAPP_PENAL_PHONE_NUMBER_ID) return "penal";
+  // 05/12: el número de Penal quedó archivado; lo que todavía llegue por ahí entra en Civil (Jurídico tiene una sola línea).
+  if (phoneNumberId === process.env.WHATSAPP_PENAL_PHONE_NUMBER_ID) return AREA_JURIDICO;
   for (const area of NUEVAS_AREAS_WHATSAPP) {
     const envVar = `${envPrefixForArea(area)}_PHONE_NUMBER_ID`;
     if (process.env[envVar] && phoneNumberId === process.env[envVar]) return area;
@@ -43,7 +45,10 @@ export async function processWhatsAppPayload(payload: any): Promise<ProcessSumma
       const phoneNumberId: string | undefined = value?.metadata?.phone_number_id;
       // Primero las líneas registradas en los perfiles; si no, las conexiones de siempre.
       const line = phoneNumberId ? await findLineByPhoneNumberId(phoneNumberId) : null;
-      const area = line?.area ?? (phoneNumberId ? areaForPhoneNumberId(phoneNumberId) : null);
+      const areaLeida = line?.area ?? (phoneNumberId ? areaForPhoneNumberId(phoneNumberId) : null);
+      const area = areaLeida ? areaVigente(areaLeida) : null;
+      const porLineaPenal =
+        areaLeida === "penal" || (!!phoneNumberId && phoneNumberId === process.env.WHATSAPP_PENAL_PHONE_NUMBER_ID);
       const hasContent = (value?.messages?.length ?? 0) > 0 || (value?.statuses?.length ?? 0) > 0;
 
       if (!area) {
@@ -74,7 +79,12 @@ export async function processWhatsAppPayload(payload: any): Promise<ProcessSumma
             isButtonClick: parsed.isButtonClick,
             externalMessageId: message.id,
             messageType: parsed.messageType,
-            metadata: { ...parsed.metadata, phone_number_id: phoneNumberId },
+            metadata: {
+              ...parsed.metadata,
+              phone_number_id: phoneNumberId,
+              // 05/12: llegó por el número de Penal (archivado) y se atiende en Civil.
+              ...(porLineaPenal ? { llego_por_linea_archivada: "penal" } : {}),
+            },
             aiReadable: parsed.aiReadable,
             lineId: line?.id ?? null,
           });
@@ -117,8 +127,9 @@ export function resolveAreaAndPlatform(
   // 21/10: todos los perfiles (antes solo Civil y Penal).
   for (const area of ["civil", "penal", "agencia_0km", "coberturas_medicas", "marketing"] as Area[]) {
     const k = area.toUpperCase();
-    if (pageOrIgId === process.env[`FACEBOOK_${k}_PAGE_ID`]) return { area, platform: "facebook" };
-    if (pageOrIgId === process.env[`INSTAGRAM_${k}_BUSINESS_ID`]) return { area, platform: "instagram" };
+    // 05/12: la página y la cuenta de Penal (si siguen conectadas) entran en Civil.
+    if (pageOrIgId === process.env[`FACEBOOK_${k}_PAGE_ID`]) return { area: areaVigente(area), platform: "facebook" };
+    if (pageOrIgId === process.env[`INSTAGRAM_${k}_BUSINESS_ID`]) return { area: areaVigente(area), platform: "instagram" };
   }
   return null;
 }
