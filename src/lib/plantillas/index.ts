@@ -525,7 +525,8 @@ export async function marcarPreferida(input: {
   const rpc = await supabase.rpc("elegir_plantilla_preferida", { p_line: line.id, p_purpose: info.key, p_assignment: id });
   if (!rpc.error) {
     antes = Array.isArray((rpc.data as any)?.antes) ? ((rpc.data as any).antes as string[]) : [];
-  } else if (rpc.error.code === "23505") {
+  } else if (rpc.error.code === "23505" || rpc.error.code === "P0002") {
+    // Choque con otro pedido, o la asignación se desactivó mientras tanto.
     throw new AssignmentError(CHOQUE_ELECCION, 409);
   } else if (!faltaFuncionElegir(rpc.error)) {
     throw new AssignmentError(rpc.error.message, 500);
