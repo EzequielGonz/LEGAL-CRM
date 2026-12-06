@@ -130,7 +130,9 @@ export function armarConsulta(f: FiltrosContactos, tamano = TAMANO_PAGINA_CONTAC
     if (ind) conds.push(...ind.conds);
   }
   if (f.origen) conds.push({ col: "first_source", op: "eq", value: f.origen });
-  const o = ORDENES[f.orden];
+  // A6 (06/12): en «Captados», «Actividad más reciente» ordena por fecha de captación (lo más nuevo
+  // arriba). Antes ordenaba por la última actualización y un captado viejo tocado hoy subía arriba.
+  const o = f.etapa === "captado" && f.orden === "reciente" ? { col: "captured_at", asc: false } : ORDENES[f.orden];
   const from = (f.pagina - 1) * tamano;
   return {
     conds,
