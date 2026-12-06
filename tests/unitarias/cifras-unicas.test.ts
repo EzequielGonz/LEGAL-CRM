@@ -78,3 +78,13 @@ test("conTope: si la consulta tarda más que el tope, devuelve el respaldo", asy
   assert.equal(await conTope(Promise.resolve("rápida"), 50, "respaldo"), "rápida");
   assert.equal(await conTope(Promise.reject(new Error("x")), 50, "respaldo"), "respaldo");
 });
+
+test("cifras únicas: Hoy, Resumen, Perfiles, Activos y Chats leen la misma lista", async () => {
+  const { readFileSync } = await import("node:fs");
+  const usa = (p: string) => assert.match(readFileSync(p, "utf8"), /leerQuienesEsperan\(/, `${p} usa la lista única`);
+  for (const p of ["src/components/inicio/tablero-hoy.tsx", "src/lib/resumen/lista.ts", "src/lib/perfiles-stats.ts", "src/components/cartera/vista-cartera.tsx", "src/app/api/inbox/route.ts", "src/app/hoy/responder/page.tsx"]) usa(p);
+  // Activos ya no manda a recargar Hoy: abre la lista.
+  const activos = readFileSync("src/components/cartera/vista-cartera.tsx", "utf8");
+  assert.ok(!activos.includes("cola=responder#hoy-cola"));
+  assert.match(activos, /enlaceEsperan\(slug/);
+});
