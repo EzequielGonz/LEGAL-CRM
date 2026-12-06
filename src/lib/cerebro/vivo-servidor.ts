@@ -287,7 +287,7 @@ export async function contarSeguimientos(ahora: Date = new Date()): Promise<Cont
     const { data, error } = await createAdminClient()
       .from("followup_tasks")
       .select("rubro_id, status, status_reason, scheduled_at")
-      .or(`status.in.(fallida,conflicto,a_revisar),and(status.eq.programada,scheduled_at.lt.${limite})`)
+      .or(`status.in.(fallida,conflicto,a_revisar),and(status.eq.programada,scheduled_at.lt."${limite}")`)
       .limit(5000);
     if (error) throw error;
     const out = new Map<RubroSlug, ConteoSeguimientos>();

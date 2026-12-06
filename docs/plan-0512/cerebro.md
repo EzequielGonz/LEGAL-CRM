@@ -1,0 +1,107 @@
+# Cerebro que funciona · entrega del 06/12
+
+Rama `p5/cerebro`. Pedido del dueño del 05/12: «La animación del Cerebro no se toca: lo que falta es que funcione».
+
+Estado: **especificado, implementado y probado en la copia aislada**. **No está publicado ni habilitado**. Para habilitarlo hace falta aplicar las migraciones 0690 y 0691 en la base y desplegar la rama.
+
+Entrar al Cerebro: menú de arriba → **Cerebro** (`/cerebro`). Arriba está la barra **Preguntale · Enseñale · Ordenale**. Abajo está el anillo de pantallas: se gira con las flechas y se abre con Enter, o se toca en el celular. El anillo y su animación quedaron iguales; cambia lo que hay dentro de cada pantalla.
+
+## Qué incluye, pantalla por pantalla
+
+| Dónde | Antes | Ahora |
+|---|---|---|
+| Barra · **Preguntale** | Devolvía hasta 5 recortes de los `.md`, sin IA, y cada uno decía «Fuente · archivo». | Responde con IA (Gemini, dentro del tope de USD 30) **solo** con la memoria: los `.md` de `cerebro/`, lo que se le enseñó y los informes semanales. Cada frase lleva su cita **[1]**, **[2]** y abajo aparece «De dónde sale», con un chip por fuente: `cerebro/archivo.md`, «Lo enseñaste vos el 05/12» o «Informe semanal del 01/12». Los archivos se abren en el visor del panel. Si no hay clave, se llegó al tope o se acabó el crédito, avisa y muestra los recortes con su fuente. |
+| Barra · **Enseñale** | Guardaba en la base, pero no había forma de comprobar que el Cerebro lo usaba. | Guarda igual, con confirmación. Lo enseñado pesa más que el resto de la memoria al responder. Después de guardar aparece **«Preguntale sobre esto»**, que hace la pregunta en el momento y muestra la respuesta con «Lo enseñaste vos el …». |
+| Barra · **Ordenale** | Se elegía un solo perfil y quedaba «Listo, en la mesa de entrada», sin estado. | Al confirmar se elige **para qué rubro**: uno, los 4 juntos, los 4 por separado o todo el panel, con una frase que explica qué va a pasar. Crea la tarea en la Oficina y muestra su **estado real**: mesa de entrada, trabajando, trabada o esperando tu OK, y en qué escritorio está. Se actualiza solo cada 15 s. |
+| Pantalla **Pendientes** | Era texto fijo del 21/11. «Ya lo hice» solo dejaba una propuesta y se recordaba en el navegador. Con «Todos», mandaba a Marketing. | Sale de la base. Tiene 4 columnas: **Ustedes**, **Preguntas abiertas**, **Claude y la Oficina** (las tareas abiertas de verdad) y **Más adelante**. Cada pendiente tiene **Hecho** (o **Responder** si es pregunta), **Delegar** y **Archivar**, todos con confirmación, y **Deshacer**. Al responder, la respuesta queda como regla en lo aprendido. Al delegar se crea la tarea en la Oficina con el rubro del pendiente; si es de todos, se elige. Hay **+ Sumar uno** por columna y filtro por rubro. |
+| Pantalla **Recomienda** | Eran 3 tarjetas armadas con las alertas fijas del 21/11 y una tabla de propuestas del 21/11. Con «Todos», mandaba a Jurídico. | Hasta 3 recomendaciones **en vivo**, salidas de las alertas de ahora. Cada una tiene **Ir a arreglarlo**, **Hacerlo con Jarvis** y **Mandar a la Oficina**, siempre con el rubro de la alerta o todo el panel, nunca otro. La tabla vieja se cambió por «De dónde salen». |
+| Pantalla **Salud** | Mostraba una lista de frases sin botones y abajo las alertas fijas del 21/11, que terminaban en «No toqué ninguna». | Junta los controles del panel, **las líneas de Wasender** y, como novedad, **los seguimientos que no salieron por rubro**: fallidos, en conflicto, inciertos y atrasados más de 2 horas. Cada problema trae sus botones: **ir a la pantalla donde se arregla**; para una línea, **Revisar la conexión ahora**, que consulta Wasender en el momento; para los seguimientos fallidos, **Reintentar los que fallaron (N)**, hasta 25 por vez y por rubro; y **Que lo vea la Oficina**, con su rubro. Abajo, **Alertas para ustedes en vivo**: salud, gasto de Gemini desde el 80 %, tareas de la Oficina trabadas más de 48 h, rubros activos que no enviaron en la semana y pendientes urgentes. |
+| Pantalla **Mapa** | Mostraba cifras, piezas centrales y un filtro de «barrios» que no llevaba a ningún lado. | Suma **Buscar en el mapa**: escribís «seguimiento», «Wasender» u «órdenes vigentes» y aparecen pantallas, memoria, archivos y piezas de código. Las pantallas **se abren en el panel**, la memoria se abre en el visor (`/cerebro/archivo`, en la línea justa) y el código se abre en el repositorio. Las cifras y los barrios siguen igual, debajo. |
+| Pantalla **Lo aprendido** | No aprendía solo. | Suma **«Lo que aprendí solo, cada semana»**: un informe del panel cada lunes (velocidad de los bots, errores, gasto y captados por rubro, **solo cifras**) que se agrega a la memoria sin pisar ninguno anterior, y que «Preguntale» usa. Botón **Armar el informe ahora**, con confirmación. |
+| Pantalla **Laboratorio** | El número estaba fijo en 4. | Cuenta los rubros activos. |
+| Cabecera | «memoria al 21/11/2026». | «memoria en vivo · 14:05», la hora de la lectura. |
+| Anillo (textos encimados) | El número del centro se leía mezclado con los títulos en mayúscula del dorso de las pantallas de atrás. La pista de abajo tenía dos reglas que se pisaban. | El número y su rótulo tienen un fondo oscuro propio. El dorso de cada pantalla se apaga según lo lejos que está, así que las de atrás casi no se ven. La pista quedó en una sola regla y con mejor contraste. La animación no cambió. |
+
+Herramientas usadas: lectura del cerebro y de la memoria del repo, los dos mapas de Graphify (para generar el índice) y las pruebas del proyecto. No se usó nada pago.
+
+## Piezas nuevas
+
+| Pieza | Qué hace |
+|---|---|
+| `src/lib/cerebro/memoria.ts` | Elige y numera los fragmentos, sin tildes. Lo enseñado pesa ×1,6 y lo reciente desempata. Arma el pedido a la IA y lee la respuesta descartando citas inventadas. Funciones puras. |
+| `src/lib/cerebro/pendientes.ts` | Valida las acciones, calcula el cambio que se guarda, convierte una respuesta en regla, arma el pedido de delegación y filtra por rubro. Funciones puras. |
+| `src/lib/cerebro/vivo.ts` | Alertas y recomendaciones en vivo, cada una con su rubro. Funciones puras. |
+| `src/lib/cerebro/salud-cerebro.ts` | Controles de seguimientos por rubro, botones de arreglo por control y tapado de números largos antes de mandar texto a la Oficina. Funciones puras. |
+| `src/lib/cerebro/mapa.ts` | Índice liviano del mapa, dirección de cada pantalla y búsqueda. Funciones puras. |
+| `src/lib/cerebro/informe.ts` | Informe semanal (percentiles, turnos por rubro, conclusiones con reglas fijas). Funciones puras. |
+| `src/lib/cerebro/vivo-servidor.ts` y `informe-servidor.ts` | Lecturas y escrituras con la clave de servicio. |
+| `cerebro/mapa-indice/indice.json` | 858 KB contra 8,4 MB de los dos `graph.json`. Tiene 8.057 entradas: 83 pantallas, 1.885 títulos de memoria, 845 archivos y 5.244 piezas. Se regenera con `npx --yes tsx@4.23.12 cerebro/mapa-indice/generar.ts`. |
+| Rutas | `POST /api/cerebro/preguntar` (con IA), `GET/POST/PATCH /api/cerebro/pendientes`, `POST /api/cerebro/arreglar`, `GET /api/cerebro/tareas?ids=`, `GET /api/cerebro/mapa?q=` y `POST /api/cerebro/informe-semanal`. Todas llaman a `requireSession`. La del informe acepta en cambio el `CRON_SECRET`, comparado de forma segura, y por eso está en la lista pública del middleware. |
+| Página | `/cerebro/archivo?ruta=…`: visor de la memoria. Pide sesión, solo lee `.md` dentro de `cerebro/` y rechaza `..`, rutas absolutas y otras extensiones. |
+
+## Rubros separados
+
+- Las alertas, recomendaciones y arreglos llevan el rubro del problema. «Mandar a la Oficina» usa ese alcance, o «todo el panel» si el problema es del sistema.
+- Se sacaron los dos mapeos que mezclaban rubros: «Todos» pasaba a Marketing en el tablero y a Jurídico en las recomendaciones.
+- Un pendiente de un rubro **solo** se delega a ese rubro, y el servidor lo comprueba (400 si no).
+- «Reintentar los que fallaron» actúa sobre `followup_tasks` de ese `rubro_id`, nada más.
+- Preguntale acepta `perfil`: con un rubro elegido no entra lo enseñado para otro rubro.
+
+## Qué se probó y qué no
+
+| Comprobación | Resultado |
+|---|---|
+| `npm run typecheck` | Sin errores |
+| `npx tsc -p tests/tsconfig.json --noEmit` | Sin errores |
+| `npm run lint` | Sin advertencias ni errores |
+| Pruebas unitarias (`tests/unitarias/*.test.ts`) | **1145 de 1145 pasan**. Son 31 nuevas en 4 archivos: `cerebro-memoria-ia`, `cerebro-pendientes-vivos`, `cerebro-vivo` y `cerebro-mapa-informe`. |
+| Generación del índice del mapa con los `graph.json` reales | 8.057 entradas |
+
+**No se probó:**
+
+- La IA real de Preguntale: no hay clave en la copia.
+- Las migraciones contra una base: se pidió no aplicarlas.
+- Las rutas contra Supabase.
+- El reintento real de seguimientos.
+- La consulta en vivo a Wasender.
+- El cron.
+- Cómo se ve en el navegador: no se levantó el panel porque necesita la base y las claves, y no se corrió `npm run build`, como se pidió.
+- El arreglo de los textos encimados es de CSS y se razonó sobre la geometría (núcleo, dorsos con `--cerca`). Hay que mirarlo en la Preview.
+
+## Migraciones
+
+| Número | Qué hace |
+|---|---|
+| `0690_cerebro_vivo.sql` | Crea `cerebro_pendientes`, `cerebro_informes` (uno por semana y versión, nunca se pisa) y `cerebro_preguntas`. Las tres tienen RLS, no dan permisos a `anon` ni a `authenticated` y llevan un disparador que **impide DELETE**. Suma `'cerebro'` al `uso` de `agent_turn_logs` con la técnica de la 0652, que conserva todos los valores. Carga una sola vez los pendientes y preguntas del 21/11 con origen «memoria 21/11» (`on conflict do nothing`). No cargué la columna «Claude» del 21/11, que ahora se lee de la Oficina, ni lo que ya estaba resuelto: la pregunta de Penal unificado con Civil y «Responder las preguntas de esta página». |
+| `0691_cerebro_informe_cron.sql` | Programa el job `cerebro-informe-semanal`: lunes a las 12:07 UTC, que son las 9:07 en Argentina. Usa pg_net y el secreto `crm_cron_secret` de Vault, igual que el latido. Si falta pg_cron, pg_net, Vault, el secreto o la 0690, no hace nada y avisa. |
+
+**Aplicar**, en este orden, desde el editor SQL de Supabase o con la herramienta de migraciones:
+
+1. 0690.
+2. 0691.
+
+Las dos son repetibles. En Vercel no hace falta ninguna variable nueva: usa `GEMINI_API_KEY` y `CRON_SECRET`, que ya existen. Si falta aplicar la 0690, el panel no se rompe: Pendientes dice «falta activar», los informes no aparecen y Preguntale sigue andando con los `.md` y lo aprendido.
+
+**Revertir sin perder datos:**
+
+- Cron: `select cron.unschedule('cerebro-informe-semanal');`.
+- Tablas: copiarlas a un respaldo (`create table respaldo_cerebro_pendientes as select * from public.cerebro_pendientes;`, y lo mismo para las otras dos) y volver al código anterior. Las tablas pueden quedar, porque nadie las lee.
+- El valor `'cerebro'` del uso se deja: no estorba. Si se quiere sacar, recrear el CHECK sin ese valor solo si no hay filas con `uso = 'cerebro'`.
+- Nada se borra.
+
+## Riesgos
+
+- **Gasto de IA.** Cada pregunta es una llamada a Gemini, dentro del tope único de USD 30 y registrada como uso `cerebro`; hasta aplicar la 0690 se registra como `analisis`. Si el tope corta, responde sin IA. No hay límite por minuto propio de Preguntale.
+- **Reintentar seguimientos envía mensajes reales.** Lo hace el motor, con todos sus controles, y solo los fallidos con teléfono, hasta 25 por vez. Siempre pide confirmación y no toca los inciertos. La Preview comparte la base con producción: probar ese botón en la Preview tiene efectos reales.
+- **Enlaces al código.** Llevan al repositorio de GitHub. Si el repositorio pasa a privado (está pedido), solo los ve quien tenga acceso. Las pantallas y la memoria se abren en el panel y no dependen de eso.
+- **El índice del mapa no se regenera solo.** Hay que correr el generador después de rehacer los mapas de Graphify. Si falta el archivo, el buscador lo dice.
+- **Conteo de seguimientos.** Lee hasta 5.000 filas no enviadas por vez. Con más, el conteo se queda corto, pero el control igual se pone en rojo.
+- **Ordenale y Delegar** usan la misma creación de tareas que la Oficina (`origen 'oficina'`). Si la Oficina cambia su forma de crear tareas en otra rama, `crearTareaDesdeCerebro` repite la lógica de `POST /api/oficina` y habría que alinearla.
+- **Archivos compartidos con otras ramas.** Hay cambios chicos en `src/middleware.ts` (una línea pública más), `next.config.mjs` (el índice y el visor en el tracing) y `src/lib/asistente/catalogo.ts` (motivo de las rutas nuevas). Pueden dar conflictos al juntar ramas, pero son fáciles de resolver.
+
+## Pendiente
+
+- Aplicar la 0690 y la 0691 en la base, con el OK de los dueños.
+- Mirar el anillo en la Preview para confirmar que no quedan textos encimados.
+- Probar Preguntale con la clave real.
+- Decidir si el informe semanal también se avisa por notificación.
