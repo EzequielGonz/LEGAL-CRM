@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ItemSalud } from "@/lib/salud/reglas";
 import { arreglosDe, type Arreglo } from "@/lib/cerebro/salud-cerebro";
 import type { AlertaViva } from "@/lib/cerebro/vivo";
@@ -34,14 +34,28 @@ const ESTADO_LINEA: Record<string, string> = {
 };
 
 // ---------------------------------------------------------------------------
-function BotonArreglo({ a, item }: { a: Arreglo; item: ItemSalud }) {
+/** Id estable para asociar los botones de arreglo con el título de su control. */
+const idDeTitulo = (clave: string) => `salud-${clave.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+
+function BotonArreglo({ a, tituloId }: { a: Arreglo; tituloId: string }) {
   const [confirmar, setConfirmar] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
+  // Teclado y lector de pantalla: al abrir la confirmación el foco va a «Sí»;
+  // al cancelar vuelve al botón que la abrió; al terminar, al mensaje.
+  const [foco, setFoco] = useState<{ a: "si" | "boton" | "aviso"; n: number } | null>(null);
+  const siRef = useRef<HTMLButtonElement>(null);
+  const botonRef = useRef<HTMLButtonElement>(null);
+  const avisoRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!foco) return;
+    (foco.a === "si" ? siRef : foco.a === "boton" ? botonRef : avisoRef).current?.focus();
+  }, [foco]);
+  const enfocar = (destino: "si" | "boton" | "aviso") => setFoco((f) => ({ a: destino, n: (f?.n ?? 0) + 1 }));
 
   if (a.tipo === "enlace") {
     return (
-      <Link href={a.href} prefetch={false} className="cz-btn chico">
+      <Link href={a.href} prefetch={false} className="cz-btn chico" aria-describedby={tituloId}>
         {a.etiqueta}
       </Link>
     );
@@ -67,6 +81,7 @@ function BotonArreglo({ a, item }: { a: Arreglo; item: ItemSalud }) {
     } finally {
       setOcupado(false);
       setConfirmar(false);
+      enfocar("aviso");
     }
   }
 
@@ -81,26 +96,43 @@ function BotonArreglo({ a, item }: { a: Arreglo; item: ItemSalud }) {
   return (
     <span className="cz-arreglo">
       {confirmar ? (
-        <span className="cz-ens-acc" role="group" aria-label={`Confirmar: ${a.etiqueta}`}>
+        <span className="cz-ens-acc" role="group" aria-label={`Confirmar: ${a.etiqueta}`} aria-describedby={tituloId}>
           <span>{pregunta}</span>
-          <button type="button" className="cz-btn chico" disabled={ocupado} onClick={correr}>
+          <button ref={siRef} type="button" className="cz-btn chico" disabled={ocupado} onClick={correr}>
             {ocupado ? "Un momento…" : "Sí"}
           </button>
-          <button type="button" className="cz-btn sec chico" disabled={ocupado} onClick={() => setConfirmar(false)}>
+          <button
+            type="button"
+            className="cz-btn sec chico"
+            disabled={ocupado}
+            onClick={() => {
+              setConfirmar(false);
+              enfocar("boton");
+            }}
+          >
             No
           </button>
         </span>
       ) : (
-        <button type="button" className="cz-btn sec chico" disabled={ocupado} onClick={() => (pideConfirmar ? setConfirmar(true) : correr())}>
+        <button
+          ref={botonRef}
+          type="button"
+          className="cz-btn sec chico"
+          disabled={ocupado}
+          aria-describedby={tituloId}
+          onClick={() => {
+            if (pideConfirmar) {
+              setConfirmar(true);
+              enfocar("si");
+            } else correr();
+          }}
+        >
           {ocupado ? "Revisando…" : a.etiqueta}
         </button>
       )}
-      {aviso && (
-        <small role="status" className={aviso.ok ? "cz-ok" : "cz-err"}>
-          {aviso.texto}
-        </small>
-      )}
-      <span className="cz-sr">{item.titulo}</span>
+      <small ref={avisoRef} tabIndex={-1} role="status" className={aviso?.ok === false ? "cz-err" : "cz-ok"}>
+        {aviso?.texto ?? ""}
+      </small>
     </span>
   );
 }
@@ -116,12 +148,12 @@ export function SaludCerebro({ items, reintentables }: { items: ItemSalud[] | nu
         return (
           <li key={i.clave} data-estado={i.estado} style={{ ["--sev" as string]: i.estado === "rojo" ? "var(--red)" : "var(--amber)" }}>
             <p>
-              <span className={`cz-chip ${i.estado === "rojo" ? "c-bad" : "c-warn"}`}>{i.estado === "rojo" ? "Ahora" : "Revisar"}</span> {i.titulo}
+              <span className={`cz-chip ${i.estado === "rojo" ? "c-bad" : "c-warn"}`}>{i.estado === "rojo" ? "Ahora" : "Revisar"}</span> <span id={idDeTitulo(i.clave)}>{i.titulo}</span>
               <small>{i.detalle}</small>
             </p>
             <div className="cz-salud__acc">
               {arreglos.map((a, k) => (
-                <BotonArreglo key={`${a.tipo}-${k}`} a={a} item={i} />
+                <BotonArreglo key={`${a.tipo}-${k}`} a={a} tituloId={idDeTitulo(i.clave)} />
               ))}
             </div>
           </li>
@@ -253,6 +285,16 @@ export function InformesCerebro({ informes }: { informes: InformeVista[] | null 
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
   const [abierto, setAbierto] = useState<string | null>(informes?.[0]?.id ?? null);
+  // Mismo manejo del foco que los arreglos: «Sí» al abrir, el botón al cancelar, el mensaje al terminar.
+  const [foco, setFoco] = useState<{ a: "si" | "boton" | "aviso"; n: number } | null>(null);
+  const siRef = useRef<HTMLButtonElement>(null);
+  const botonRef = useRef<HTMLButtonElement>(null);
+  const avisoRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!foco) return;
+    (foco.a === "si" ? siRef : foco.a === "boton" ? botonRef : avisoRef).current?.focus();
+  }, [foco]);
+  const enfocar = (destino: "si" | "boton" | "aviso") => setFoco((f) => ({ a: destino, n: (f?.n ?? 0) + 1 }));
 
   async function armar() {
     setOcupado(true);
@@ -265,6 +307,7 @@ export function InformesCerebro({ informes }: { informes: InformeVista[] | null 
     } finally {
       setOcupado(false);
       setConfirmar(false);
+      enfocar("aviso");
     }
   }
 
@@ -288,22 +331,38 @@ export function InformesCerebro({ informes }: { informes: InformeVista[] | null 
           ))}
         </ul>
       )}
-      <p role="status" aria-live="polite" className={aviso?.ok === false ? "cz-err" : "cz-ok"}>
+      <p ref={avisoRef} tabIndex={-1} role="status" aria-live="polite" className={aviso?.ok === false ? "cz-err" : "cz-ok"}>
         {aviso?.texto ?? ""}
       </p>
       {informes !== null &&
         (confirmar ? (
           <span className="cz-ens-acc" role="group" aria-label="Confirmar el informe">
-            <span>¿Armo el informe de esta semana ahora? Solo cifras, y no pisa ninguno.</span>
-            <button type="button" className="cz-btn chico" disabled={ocupado} onClick={armar}>
+            <span>¿Armo ahora el informe de los últimos 7 días? Solo cifras, y no pisa ninguno.</span>
+            <button ref={siRef} type="button" className="cz-btn chico" disabled={ocupado} onClick={armar}>
               {ocupado ? "Armando…" : "Sí"}
             </button>
-            <button type="button" className="cz-btn sec chico" disabled={ocupado} onClick={() => setConfirmar(false)}>
+            <button
+              type="button"
+              className="cz-btn sec chico"
+              disabled={ocupado}
+              onClick={() => {
+                setConfirmar(false);
+                enfocar("boton");
+              }}
+            >
               No
             </button>
           </span>
         ) : (
-          <button type="button" className="cz-btn sec chico" onClick={() => setConfirmar(true)}>
+          <button
+            ref={botonRef}
+            type="button"
+            className="cz-btn sec chico"
+            onClick={() => {
+              setConfirmar(true);
+              enfocar("si");
+            }}
+          >
             Armar el informe ahora
           </button>
         ))}

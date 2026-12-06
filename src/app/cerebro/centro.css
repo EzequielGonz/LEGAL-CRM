@@ -309,6 +309,7 @@
 .cz-fuentes li:target { outline: 2px solid var(--amarillo, #f2b600); outline-offset: 4px; border-radius: 12px; }
 .cz-fuentes li[data-origen="aprendido"] .cz-fuente-chip { background: #ff9cc6; }
 .cz-fuentes li[data-origen="informe"] .cz-fuente-chip { background: #8fe3c0; }
+.cz-mando > .cz-estado-tareas { grid-column: 1 / -1; }
 .cz-estado-tareas ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; }
 .cz-estado-tareas li { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(185, 166, 255, 0.2); }
 .cz-estado-tareas li i { grid-row: span 2; width: 10px; height: 10px; border-radius: 50%; background: #8a8599; }

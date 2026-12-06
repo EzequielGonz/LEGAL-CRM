@@ -6,6 +6,7 @@ import { PedirAJarvis } from "@/components/resumen/pedir-a-jarvis";
 import { pareceDatoPersonal } from "@/lib/bandeja-claude";
 import { NOMBRE_TIPO, TIPOS_CONOCIMIENTO, validarEntrada, type TipoConocimiento } from "@/lib/cerebro/conocimiento";
 import { pedidoOrden } from "@/lib/cerebro/anillo";
+import { idsAConsultar, ordenSeguidaTras, type EventoOrden, type OrdenSeguida } from "@/lib/cerebro/orden-seguida";
 import { CIERRE_CONFIRMAR } from "@/lib/resumen/pedidos";
 import { NOMBRE_AREA, type Area } from "@/lib/oficina/reglas";
 import { pedidoParaSector } from "@/lib/oficina/panel";
@@ -21,7 +22,9 @@ import { OPCIONES_DESTINO, alcanceDeSelector, explicarAlcance, type OpcionDestin
  * - Enseñale: guarda una nota o regla en la base, con confirmación; después se le puede preguntar
  *   y lo enseñado pesa más que el resto de la memoria.
  * - Ordenale (06/12): crea la tarea en la Oficina con el alcance elegido (un rubro, los 4 juntos o
- *   por separado, o todo el panel) y muestra su estado real, que se actualiza solo cada 15 s.
+ *   por separado, o todo el panel) y muestra su estado real, que se actualiza solo cada 15 s. La
+ *   orden seguida es un estado aparte (revisión del 06/12): sigue a la vista después de «Arrancar
+ *   ahora» o «Todavía no», hasta que llega otra orden o el dueño toca «Dejar de seguir».
  * Lo que escribe pide confirmación siempre. Sin datos de personas.
  */
 
@@ -48,7 +51,7 @@ type Resultado =
   | { tipo: "confirmar-ensenar" }
   | { tipo: "ensenado"; titulo: string }
   | { tipo: "confirmar-orden"; pedido: string }
-  | { tipo: "ordenado"; titulo: string; ruta: Area[]; plan: string | null; ordenadaPor: string; ids: string[]; alcance: string }
+  | { tipo: "ordenado"; titulo: string; ruta: Area[]; plan: string | null; ordenadaPor: string; alcance: string }
   | { tipo: "confirmar-arranque" }
   | { tipo: "arrancado"; nota: string };
 
@@ -112,6 +115,9 @@ export function BarraMando({ alPensar }: { alPensar: (pensando: boolean) => void
   // Ordenale
   const [destinoOrden, setDestinoOrden] = useState<OpcionDestino>("juridico");
   const [estados, setEstados] = useState<EstadoTarea[] | null>(null);
+  const [seguida, setSeguida] = useState<OrdenSeguida | null>(null);
+  const [ultimoOrdenado, setUltimoOrdenado] = useState<Extract<Resultado, { tipo: "ordenado" }> | null>(null);
+  const seguir = (e: EventoOrden) => setSeguida((s) => ordenSeguidaTras(s, e));
   const [deptoOrden, setDeptoOrden] = useState<Area | "">("");
   const campo = useRef<HTMLTextAreaElement>(null);
   const idAyuda = useId();
@@ -122,6 +128,7 @@ export function BarraMando({ alPensar }: { alPensar: (pensando: boolean) => void
     setModo(m);
     setError(null);
     setRes(null);
+    seguir({ tipo: "cambiar-modo" });
     campo.current?.focus();
   }
 
@@ -168,8 +175,9 @@ export function BarraMando({ alPensar }: { alPensar: (pensando: boolean) => void
     void preguntar(tema);
   }
 
-  // Ordenale: el estado real de las tareas creadas, cada 15 s mientras se muestra.
-  const idsOrden = res?.tipo === "ordenado" ? res.ids.join(",") : "";
+  // Ordenale: el estado real de las tareas creadas, cada 15 s mientras se siga la orden
+  // (no depende del paso de la barra: sigue después de arrancar).
+  const idsOrden = idsAConsultar(seguida);
   useEffect(() => {
     if (!idsOrden) return;
     let vivo = true;
@@ -217,7 +225,10 @@ export function BarraMando({ alPensar }: { alPensar: (pensando: boolean) => void
       if (!alcance) throw new Error("Elegí para qué rubro es la tarea.");
       const j = await api<{ tareas: { id: string; titulo: string; ruta: Area[] }[]; tarea: { titulo: string; ruta: Area[] } | null; plan: string | null; ordenadaPor: string }>("/api/oficina", { alcance, pedido: pedidoParaSector(deptoOrden || null, pedido) });
       setEstados(null);
-      setRes({ tipo: "ordenado", titulo: j.tarea?.titulo ?? "Pedido nuevo", ruta: j.tarea?.ruta ?? [], plan: j.plan, ordenadaPor: j.ordenadaPor, ids: (j.tareas ?? []).map((x) => x.id), alcance: explicarAlcance(alcance) });
+      const hecho: Extract<Resultado, { tipo: "ordenado" }> = { tipo: "ordenado", titulo: j.tarea?.titulo ?? "Pedido nuevo", ruta: j.tarea?.ruta ?? [], plan: j.plan, ordenadaPor: j.ordenadaPor, alcance: explicarAlcance(alcance) };
+      setRes(hecho);
+      setUltimoOrdenado(hecho);
+      seguir({ tipo: "ordenada", orden: { titulo: hecho.titulo, ids: (j.tareas ?? []).map((x) => x.id), alcance: hecho.alcance } });
       setTexto("");
     } catch (er) {
       setError((er as Error).message);
@@ -234,6 +245,7 @@ export function BarraMando({ alPensar }: { alPensar: (pensando: boolean) => void
     try {
       const j = await api<{ arranque: { nota?: string; estado?: string } }>("/api/oficina/arrancar", {});
       setRes({ tipo: "arrancado", nota: j.arranque?.nota || "Los agentes ya arrancaron. Mirá cómo avanzan en la Oficina." });
+      seguir({ tipo: "arrancada" });
     } catch (er) {
       // 27/11: sin Claude conectado (503/502), arranca Gemini igual (orden del dueño).
       if (pideGemini((er as { status?: number }).status ?? 0)) {
@@ -485,31 +497,17 @@ export function BarraMando({ alPensar }: { alPensar: (pensando: boolean) => void
               </ol>
             )}
             {res.plan && <p className="cz-muted">{res.plan}</p>}
-            <p className="cz-muted">{res.alcance}</p>
-            <div className="cz-estado-tareas" aria-live="polite">
-              <p className="cz-resp-sub">Estado real {estados ? "(se actualiza cada 15 s)" : "· leyendo…"}</p>
-              {estados && estados.length > 0 && (
-                <ul>
-                  {estados.map((t) => (
-                    <li key={t.id} data-etapa={t.etapa}>
-                      <i aria-hidden="true" />
-                      <b>{t.titulo}</b>
-                      <span>
-                        {t.etiqueta}
-                        {t.donde ? ` · en ${t.donde}` : ""}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
             <div className="cz-resp-acc">
-              <button type="button" className="cz-btn" onClick={() => setRes({ tipo: "confirmar-arranque" })}>
+              <button
+                type="button"
+                className="cz-btn"
+                onClick={() => {
+                  setRes({ tipo: "confirmar-arranque" });
+                  seguir({ tipo: "pedir-arranque" });
+                }}
+              >
                 Arrancar ahora
               </button>
-              <Link href="/oficina" prefetch={false} className="cz-btn sec">
-                Ver en la Oficina
-              </Link>
             </div>
           </div>
         )}
@@ -520,7 +518,16 @@ export function BarraMando({ alPensar }: { alPensar: (pensando: boolean) => void
               <button type="button" className="cz-btn" disabled={cargando} onClick={arrancar}>
                 {cargando ? "Arrancando…" : "Sí, arrancar"}
               </button>
-              <button type="button" className="cz-btn sec" disabled={cargando} onClick={() => setRes(null)}>
+              <button
+                type="button"
+                className="cz-btn sec"
+                disabled={cargando}
+                onClick={() => {
+                  // Vuelve a la orden recién mandada (con su estado real), no a la nada.
+                  setRes(ultimoOrdenado);
+                  seguir({ tipo: "todavia-no" });
+                }}
+              >
                 Todavía no
               </button>
             </div>
@@ -535,6 +542,46 @@ export function BarraMando({ alPensar }: { alPensar: (pensando: boolean) => void
           </div>
         )}
       </div>
+
+      {seguida && (
+        <section className="cz-resp-caja cz-estado-tareas" aria-label={`Estado real de la orden: ${seguida.titulo}`}>
+          <p className="cz-resp-sub">
+            Estado real de «{seguida.titulo}» {estados ? "(se actualiza cada 15 s)" : "· leyendo…"}
+          </p>
+          <p className="cz-muted">{seguida.alcance}</p>
+          {estados && estados.length > 0 && (
+            <ul aria-live="polite">
+              {estados.map((t) => (
+                <li key={t.id} data-etapa={t.etapa}>
+                  <i aria-hidden="true" />
+                  <b>{t.titulo}</b>
+                  <span>
+                    {t.etiqueta}
+                    {t.donde ? ` · en ${t.donde}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {estados && estados.length === 0 && <p className="cz-muted">No encontré la tarea en la Oficina: puede que la hayan archivado.</p>}
+          <div className="cz-resp-acc">
+            <Link href="/oficina" prefetch={false} className="cz-btn sec chico">
+              Ver en la Oficina
+            </Link>
+            <button
+              type="button"
+              className="cz-btn sec chico"
+              onClick={() => {
+                seguir({ tipo: "dejar-de-seguir" });
+                setEstados(null);
+                campo.current?.focus();
+              }}
+            >
+              Dejar de seguir
+            </button>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

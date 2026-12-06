@@ -11,7 +11,10 @@ export const dynamic = "force-dynamic";
  * Visor de un archivo de la memoria (06/12). Adonde lleva «Preguntale» cuando
  * cita un archivo y el buscador del Mapa cuando el resultado es de la memoria.
  * Solo lee `.md` dentro de `cerebro/` (viajan con el despliegue); cada línea
- * tiene su ancla (#L12) para caer justo en el título citado.
+ * tiene su ancla (#L12) para caer justo en el título citado. Los números de
+ * línea quedan fuera del orden de tabulación (con cientos de líneas había que
+ * pasar cientos de Tab para salir) y en slate-400 para el contraste AA sobre
+ * el fondo #0d0b12 (revisión de Ingeniería del 06/12).
  */
 export default async function ArchivoMemoriaPage(props: { searchParams: Promise<{ ruta?: string }> }) {
   const sesion = await requirePageSession();
@@ -45,7 +48,7 @@ export default async function ArchivoMemoriaPage(props: { searchParams: Promise<
           <ol className="overflow-x-auto rounded-xl border border-white/10 bg-black/40 py-3 font-mono text-[13px] leading-6">
             {lineas.map((l, i) => (
               <li key={i} id={`L${i + 1}`} className="grid grid-cols-[3.5rem_1fr] gap-3 px-3 target:bg-amber-300/15">
-                <a href={`#L${i + 1}`} className="select-none text-right text-slate-500 hover:text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300" aria-label={`Línea ${i + 1}`}>
+                <a href={`#L${i + 1}`} tabIndex={-1} className="select-none text-right text-slate-400 hover:text-slate-200" aria-label={`Línea ${i + 1}`}>
                   {i + 1}
                 </a>
                 <span className={`whitespace-pre-wrap break-words ${/^#{1,3}\s/.test(l) ? "font-semibold text-amber-200" : "text-slate-200"}`}>{l || " "}</span>
