@@ -80,3 +80,33 @@ test("recordatorios: el texto se limpia y tiene tope", () => {
   assert.equal(limpiarTexto("  que llamar a la   tarde "), "Llamar a la tarde");
   assert.equal(limpiarTexto("x".repeat(500)).length, 200);
 });
+
+// 06/12 · revisión de Ingeniería: casos que se entendían mal sin dar error.
+test("recordatorios: «a las 3» sin am/pm es de la tarde; con «a la mañana», de la mañana", () => {
+  assert.equal(enAR(interpretarRecordatorio("llamar a las 3", AHORA).vence), "2026-12-04T15:00");
+  assert.equal(enAR(interpretarRecordatorio("mañana a las 5 llamar", AHORA).vence), "2026-12-05T17:00");
+  assert.equal(enAR(interpretarRecordatorio("el martes 4 h llamar", AHORA).vence), "2026-12-08T16:00");
+  assert.equal(enAR(interpretarRecordatorio("mañana a la mañana a las 7 llamar", AHORA).vence), "2026-12-05T07:00");
+  assert.equal(enAR(interpretarRecordatorio("hoy a la noche a las 9 llamar", AHORA).vence), "2026-12-04T21:00");
+  assert.equal(enAR(interpretarRecordatorio("llamar 3 am", AHORA).vence), "2026-12-05T03:00", "con am se respeta");
+  assert.equal(enAR(interpretarRecordatorio("llamar a las 9", AHORA).vence), "2026-12-05T09:00", "de 8 a 12 sigue siendo a la mañana");
+});
+
+test("recordatorios: una fecha que no existe da error (antes el 31/02 pasaba al 3/3)", () => {
+  const r = interpretarRecordatorio("el 31/02 llamar", AHORA);
+  assert.equal(r.vence, null);
+  assert.match(r.error ?? "", /no existe/);
+  assert.match(interpretarRecordatorio("el 31/11 llamar", AHORA).error ?? "", /no existe/);
+  assert.match(interpretarRecordatorio("el 29/02/2027 llamar", AHORA).error ?? "", /no existe/);
+  assert.equal(enAR(interpretarRecordatorio("el 29/02/2028 llamar", AHORA).vence), "2028-02-29T09:00", "año bisiesto");
+  assert.equal(enAR(interpretarRecordatorio("el 31/12 llamar", AHORA).vence), "2026-12-31T09:00");
+});
+
+test("recordatorios: «dentro de 2 horas» es relativo (antes se leía como las 2:00)", () => {
+  const r = interpretarRecordatorio("dentro de 2 horas llamar", AHORA);
+  assert.equal(r.error, null);
+  assert.equal(enAR(r.vence), "2026-12-04T13:00");
+  assert.equal(r.texto, "Llamar");
+  assert.equal(enAR(interpretarRecordatorio("llamar dentro de una hora", AHORA).vence), "2026-12-04T12:00");
+  assert.equal(enAR(interpretarRecordatorio("dentro de 30 minutos escribirle", AHORA).vence), "2026-12-04T11:30");
+});

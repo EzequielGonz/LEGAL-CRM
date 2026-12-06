@@ -74,8 +74,8 @@ export function interpretarRecordatorio(frase: string, ahora: Date): Interpretac
   let minuto = 0;
   let relativo: number | null = null;
 
-  // «en 2 horas», «en 30 minutos», «en 3 dias».
-  const rel = /\ben (\d{1,3}|una|un) (hora|horas|minuto|minutos|min|dia|dias)\b/.exec(t);
+  // «en 2 horas», «dentro de 30 minutos», «en 3 dias». 06/12: «dentro de» se leía como una hora («las 2:00»).
+  const rel = /\b(?:dentro de|en) (\d{1,3}|una|un) (hora|horas|minuto|minutos|min|dia|dias)\b/.exec(t);
   if (rel) {
     const n = /^\d/.test(rel[1]) ? Number(rel[1]) : 1;
     const unidad = rel[2].startsWith("hora") ? 3_600_000 : rel[2].startsWith("min") ? 60_000 : DIA_MS;
@@ -93,7 +93,11 @@ export function interpretarRecordatorio(frase: string, ahora: Date): Interpretac
     if (d >= 1 && d <= 31 && m >= 0 && m <= 11) {
       // Sin año y ya pasó: el año que viene.
       if (!fecha[3] && instanteAR(a, m, d, 23, 59).getTime() < ahora.getTime()) a += 1;
+      // 06/12 (revisión): «31/02» no existe. Antes la fecha se desbordaba en silencio (al 3/3).
+      if (!fechaExiste(a, m, d)) return { texto: limpiarTexto(original), vence: null, error: "Esa fecha no existe. Revisá el día y el mes." };
       dia = { anio: a, mes: m, dia: d };
+    } else {
+      return { texto: limpiarTexto(original), vence: null, error: "Esa fecha no existe. Revisá el día y el mes." };
     }
     quitar(new RegExp(fecha[0].replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")));
   }
@@ -139,6 +143,12 @@ export function interpretarRecordatorio(frase: string, ahora: Date): Interpretac
     const mi = hm[2] ? Number(hm[2]) : 0;
     if (hm[3] === "pm" && h < 12) h += 12;
     if (hm[3] === "am" && h === 12) h = 0;
+    // 06/12 (revisión): sin «am» ni «pm», de 1 a 7 es de la tarde («llamar a las 3» = 15 h; en la oficina nadie
+    // llama a las 3 de la madrugada). Con «a la mañana» queda a la mañana; con «a la tarde/noche», de la tarde.
+    if (hm[3] !== "am" && hm[3] !== "pm" && h < 12) {
+      if (horaFranja === 15 || horaFranja === 20) h += 12;
+      else if (horaFranja !== 9 && h >= 1 && h <= 7) h += 12;
+    }
     if (h >= 0 && h <= 23 && mi >= 0 && mi <= 59) {
       hora = h;
       minuto = mi;
@@ -170,6 +180,12 @@ export function interpretarRecordatorio(frase: string, ahora: Date): Interpretac
   if (!vence) return { texto, vence: null, error: "Decí cuándo, por ejemplo: «el martes 10 h», «mañana», «en 2 horas»." };
   if (vence.getTime() < ahora.getTime() - 60_000) return { texto, vence, error: "Esa fecha ya pasó. Elegí otra." };
   return { texto: texto || "Volver a contactar", vence, error: null };
+}
+
+/** ¿Existe ese día en ese mes? (29/02 solo en años bisiestos). */
+function fechaExiste(anio: number, mes: number, dia: number): boolean {
+  const p = partesAR(instanteAR(anio, mes, dia, 12, 0));
+  return p.anio === anio && p.mes === mes && p.dia === dia;
 }
 
 /** Recupera del original las palabras que quedaron (con tildes y mayúsculas). */
