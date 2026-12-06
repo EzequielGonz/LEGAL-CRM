@@ -75,3 +75,4 @@ Sesión que lo dejó: session_01FuLgni3XwqMYQwPfHGCnVY (06/12 ~00:40 UTC). Subag
 - 04:45 consejo VITA OK (5 arenas: ec100932, b1a1122a, 931b94ec, 7476d7ce, f7ff239b). Corriendo: Marketing (wf_39b61e37-4b0), panel (wf_0bd2793d-a41). Faltan Coberturas, Autos y las 5 a rehacer.
 
 - **09:25 UTC 06/12:** actas Marketing+panel subidas (8a72da4). Relanzadas tandas del panel: wf_3c7b620f-446 (bots,captados), wf_0b6965ca-039 (cifras,jarvis), wf_1e4123ce-1c6 (cerebro,chats,plantillas). Sigue: integración → pruebas → build → migraciones (0 enviando) → main con respaldo.
+- **09:55 UTC 06/12:** las 7 tandas del panel terminaron (jarvis aprobado; resto con hallazgos en /home/user/p5/hallazgos-0612.json). Lanzada integración wf_94ae5283-9d3 (docs/plan-0512/flujos/integracion-0612.js, args base de12918…): fusión → arreglos a/b → menús+tutorial+diseño → Dirección.
