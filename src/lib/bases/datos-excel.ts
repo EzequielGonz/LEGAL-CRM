@@ -5,7 +5,9 @@
  * Al importar una base, cada fila queda entera en imported_base_rows.raw_data. Estas funciones puras:
  *  - juntan todas las filas del contacto (de la más nueva a la más vieja) en una lista ordenada y legible;
  *  - se quedan con las filas del mismo rubro (nunca se mezcla una base de otro perfil);
- *  - arman el bloque que recibe el bot, sin teléfonos, correos, documentos ni domicilio exacto.
+ *  - arman el bloque que recibe el bot, sin teléfonos, correos, documentos, nombres (de la persona ni de terceros),
+ *    fecha de nacimiento, números de afiliado o credencial ni domicilio exacto. Además, en los valores de texto libre
+ *    se tapan los números largos (7 dígitos o más) y los correos.
  *
  * Probadas en tests/unitarias/datos-excel.test.ts, siempre con filas ficticias.
  */
@@ -115,6 +117,8 @@ function sinTildes(t: string): string {
 
 /** Clave estable para unir columnas de distintas bases: «FECHA DE NACMIENTO» → «fecha_de_nacimiento». */
 export function claveDeColumna(titulo: string): string {
+  const sinTitulo = numeroDeColumnaSinTitulo(titulo);
+  if (sinTitulo !== null) return `${CLAVE_SIN_TITULO}${sinTitulo}`;
   const base = sinTildes(String(titulo ?? ""))
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "_")
@@ -128,6 +132,8 @@ export function claveDeColumna(titulo: string): string {
 
 /** Rótulo legible: «MOVIL 2» → «Móvil 2», «anio_nac» → «Año nacimiento», «FECHA DE NACMIENTO» → «Fecha de nacimiento». */
 export function etiquetaDeColumna(titulo: string): string {
+  const sinTitulo = numeroDeColumnaSinTitulo(titulo);
+  if (sinTitulo !== null) return `Columna sin título ${sinTitulo}`;
   const clave = claveDeColumna(titulo);
   if (!clave) return String(titulo ?? "").trim();
   const palabras = clave.split("_").map((p) => PALABRA_VISIBLE[p] ?? p);
@@ -141,11 +147,30 @@ export function esColumnaVacia(titulo: string): boolean {
   return /^__empty(_\d+)?$/i.test(String(titulo ?? "").trim());
 }
 
+/**
+ * Número visible de una columna sin título: «__EMPTY» es la 1, «__EMPTY_1» la 2, «__EMPTY_n» la n + 1.
+ * null si la columna tiene título.
+ */
+export function numeroDeColumnaSinTitulo(titulo: string): number | null {
+  const m = /^__empty(?:_(\d+))?$/i.exec(String(titulo ?? "").trim());
+  if (!m) return null;
+  return m[1] ? Number(m[1]) + 1 : 1;
+}
+
+/** Prefijo de la clave de las columnas sin título («columna_sin_titulo_1»). */
+const CLAVE_SIN_TITULO = "columna_sin_titulo_";
+
+/** ¿La clave es de una columna sin título? Se muestran en la ficha, pero no van al bot (no se sabe qué traen). */
+export function esClaveSinTitulo(clave: string): boolean {
+  return String(clave ?? "").startsWith(CLAVE_SIN_TITULO);
+}
+
 const tiene = (partes: string[], ...palabras: string[]) => partes.some((p) => palabras.includes(p));
 const empieza = (partes: string[], ...raices: string[]) => partes.some((p) => raices.some((r) => p.startsWith(r)));
 
 /** En qué grupo va una columna, por las palabras de su título. */
 export function grupoDeColumna(titulo: string): GrupoExcel {
+  if (numeroDeColumnaSinTitulo(titulo) !== null || esClaveSinTitulo(titulo)) return "otros";
   const partes = claveDeColumna(titulo).split("_");
   if (empieza(partes, "tel", "movil", "celular", "cel", "whatsapp", "mail", "correo") || tiene(partes, "email", "wsp", "contacto")) return "contacto";
   if (
@@ -180,14 +205,45 @@ export function esDatoDeSalud(titulo: string): boolean {
   return empieza(partes, "diagnostico", "lesion", "patologia", "enfermedad", "tratamiento", "incapacidad", "medicacion", "discapacidad");
 }
 
-/** Columnas que identifican a la persona o dicen dónde vive exactamente: nunca van al bot. */
+/**
+ * Columnas que identifican a la persona (o a un tercero) o dicen dónde vive exactamente: nunca van al bot.
+ * Incluye nombres propios y de familiares o titulares, fecha de nacimiento en cualquiera de sus formas («Fecha nac»,
+ * «F. NAC.»), números de documento, afiliado, credencial, socio, legajo o expediente, y el domicilio exacto.
+ * Ante la duda, afuera: al bot le alcanza con el caso y la zona.
+ */
 export function esDatoIdentificatorio(titulo: string): boolean {
   const partes = claveDeColumna(titulo).split("_");
   if (grupoDeColumna(titulo) === "contacto") return true;
   return (
-    tiene(partes, "dni", "cuil", "cuit", "documento", "pasaporte", "numero", "piso", "depto", "altura", "cbu", "patente") ||
-    empieza(partes, "nombre", "apellido", "domicilio", "direccion", "calle", "nacimiento")
+    tiene(
+      partes,
+      "dni", "cuil", "cuit", "documento", "pasaporte", "numero", "nro", "num", "n", "piso", "depto", "altura", "cbu", "patente",
+      "nac", "fnac", "nacim", "fecnac", "fechanac", "socio", "carnet", "carne", "hc"
+    ) ||
+    empieza(
+      partes,
+      "nombre", "apellido", "domicilio", "direccion", "calle", "nacimiento", "afiliad", "credencial", "legajo", "expediente",
+      "titular", "familiar", "conyug", "esposa", "esposo", "hijo", "hija", "madre", "padre", "responsable", "referente", "tutor",
+      "apoderad", "beneficiari", "pariente"
+    )
   );
+}
+
+/** Correos dentro de un texto libre. */
+const CORREO_EN_TEXTO = /[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[a-z]{2,}/gi;
+/** Secuencias de dígitos con espacios o guiones sueltos entre medio (teléfonos, documentos, credenciales). */
+const NUMERO_EN_TEXTO = /\+?\d(?:[ -]?\d)+/g;
+/** Desde cuántos dígitos un número se tapa (un teléfono o un documento tienen 7 o más). */
+export const DIGITOS_PARA_TAPAR = 7;
+
+/**
+ * Tapa en un texto libre los correos y los números de 7 dígitos o más («su hija Maria 1144445555» → «su hija Maria
+ * [número]»). Los números cortos (edad, año, kilómetros, porcentaje) quedan como están.
+ */
+export function taparDatosEnTexto(texto: string): string {
+  return String(texto ?? "")
+    .replace(CORREO_EN_TEXTO, "[correo]")
+    .replace(NUMERO_EN_TEXTO, (m) => (m.replace(/\D/g, "").length >= DIGITOS_PARA_TAPAR ? "[número]" : m));
 }
 
 /** Valor como texto, sin espacios de más. Vacíos, «-», «null» y similares no cuentan. */
@@ -224,9 +280,10 @@ function ordenarDeNuevaAVieja(filas: FilaDeBase[]): FilaDeBase[] {
 }
 
 /**
- * Todas las columnas del Excel del contacto, unidas y ordenadas por grupo. No esconde nada: solo saca las columnas
- * sin título y las celdas vacías. Si dos bases traen valores distintos para la misma columna, gana la más nueva y la
- * otra queda a la vista con su base.
+ * Todas las columnas del Excel del contacto, unidas y ordenadas por grupo. No esconde nada: solo saca las celdas
+ * vacías. Las columnas sin título del Excel también se muestran, en «Otros datos», como «Columna sin título 1, 2…»
+ * (suelen traer un segundo teléfono o una nota). Si dos bases traen valores distintos para la misma columna, gana la
+ * más nueva y la otra queda a la vista con su base.
  */
 export function datosDelExcel(filas: FilaDeBase[] | null | undefined): DatosExcel {
   const porClave = new Map<string, DatoExcel & { grupo: GrupoExcel }>();
@@ -236,7 +293,6 @@ export function datosDelExcel(filas: FilaDeBase[] | null | undefined): DatosExce
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
     let aporto = false;
     for (const [titulo, celda] of Object.entries(raw as Record<string, unknown>)) {
-      if (esColumnaVacia(titulo)) continue;
       const valor = valorDeCelda(celda);
       const clave = claveDeColumna(titulo);
       if (!valor || !clave) continue;
@@ -275,8 +331,10 @@ export const BOT_MAX_TOTAL = 1600;
 
 /**
  * Bloque de texto para el contexto del bot: las columnas del Excel del contacto, sin teléfonos, correos,
- * documentos, nombres ni domicilio exacto. Los datos de salud van marcados para que no los nombre si la persona no
- * los trae. Devuelve null si no queda nada.
+ * documentos, nombres (de la persona ni de terceros), fecha de nacimiento, números de afiliado o credencial ni
+ * domicilio exacto. Las columnas sin título no van (no se sabe qué traen). En los valores se tapan los números de
+ * 7 dígitos o más y los correos (un teléfono dentro de «Observaciones»). Los datos de salud van marcados para que no
+ * los nombre si la persona no los trae. Devuelve null si no queda nada.
  */
 export function datosExcelParaBot(filas: FilaDeBase[] | null | undefined): string | null {
   const datos = datosDelExcel(filas);
@@ -285,8 +343,9 @@ export function datosExcelParaBot(filas: FilaDeBase[] | null | undefined): strin
   for (const grupo of datos.grupos) {
     for (const d of grupo.datos) {
       if (lineas.length >= BOT_MAX_CAMPOS) break;
-      if (esDatoIdentificatorio(d.clave)) continue;
-      const valor = d.valor.length > BOT_MAX_VALOR ? `${d.valor.slice(0, BOT_MAX_VALOR - 1)}…` : d.valor;
+      if (esClaveSinTitulo(d.clave) || esDatoIdentificatorio(d.clave)) continue;
+      const tapado = taparDatosEnTexto(d.valor);
+      const valor = tapado.length > BOT_MAX_VALOR ? `${tapado.slice(0, BOT_MAX_VALOR - 1)}…` : tapado;
       const marca = esDatoDeSalud(d.clave) ? " (dato de salud: no lo nombres si la persona no lo trae)" : "";
       const linea = `- ${d.etiqueta}: ${valor}${marca}`;
       if (largo + linea.length > BOT_MAX_TOTAL) break;
