@@ -64,14 +64,14 @@ export async function crearAgente(input: { clave: string; nombre: string; rubroI
 // ---------------------------------------------------------------------
 // Asignaciones: qué agente/versión/modelo responde en cada perfil y área
 // ---------------------------------------------------------------------
-export async function asignarAgente(input: { rubroId: string; area: Area; clave: string; version: number; proveedor?: Proveedor; identificador?: string | null; estado: "apagada" | "activa" | "pausada"; motivo?: string; actor?: string }) {
+export async function asignarAgente(input: { rubroId: string; area: Area; clave: string; version: number; proveedor?: Proveedor; identificador?: string | null; estado: "apagada" | "activa" | "pausada"; motivo?: string; actor?: string; /** 05/12: ganó una comparación sin respuestas retenidas en este rubro (lo comprueba la ruta). */ ganoComparacion?: boolean }) {
   const s = createAdminClient();
   const { data: ag } = await s.from("agent_library").select("clave, version, rubro_id, rol, publicacion").eq("clave", input.clave).maybeSingle();
   if (!ag) throw new AgentesError("Agente no encontrado.", 404);
   if (ag.rol === "principal") throw new AgentesError("El principal no se asigna: se asigna un derivado.");
   if (ag.rubro_id !== input.rubroId) throw new AgentesError("El agente pertenece a otro perfil: no se cruzan perfiles.", 409);
   if (input.version > ag.version) throw new AgentesError("Esa versión no existe.");
-  if (input.estado === "activa" && ag.publicacion !== "publicado") throw new AgentesError("Solo se activa una versión publicada (aprobada por evaluación).", 409);
+  if (input.estado === "activa" && ag.publicacion !== "publicado" && !input.ganoComparacion) throw new AgentesError("Solo se activa una versión publicada o que ganó una comparación sin respuestas retenidas en este perfil.", 409);
   const { data, error } = await s
     .from("agent_assignments")
     .upsert(

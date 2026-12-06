@@ -3,7 +3,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { confirmPin } from "@/lib/acceso/confirmar-pin";
 import { asignarAgente } from "@/lib/agentes/servicio";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { agenteDelPerfil, responderError, soloDelPerfil } from "../_comun";
+import { agenteDelPerfil, faltaColumna, responderError, soloDelPerfil } from "../_comun";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +12,10 @@ export const dynamic = "force-dynamic";
  * GET ?perfil= → las del perfil. POST { perfil, area, clave, version, estado, motivo?, pin }.
  * 05/12: el rubro sale del perfil (no del cuerpo), el área tiene que ser del perfil
  * y el bot, un derivado del mismo rubro.
- * Activar exige versión publicada y PIN (queda en access_events como asignacion_agente).
+ * Activar exige PIN (queda en access_events como asignacion_agente) y una versión publicada o que haya
+ * ganado una comparación sin respuestas retenidas en este perfil («Comparar»).
+ * Si se elige una versión anterior, primero se restaura su foto como versión nueva (el bot en vivo
+ * lee la fila actual de la biblioteca): nada se pisa ni se borra.
  * Mientras la pausa general siga, una asignación activa tampoco envía nada.
  */
 export async function GET(request: Request) {
@@ -39,7 +42,32 @@ export async function POST(request: Request) {
   const pin = await confirmPin(request, body?.pin, "asignacion_agente", { perfil: sp.p.perfil, area: body?.area, clave: body?.clave, version: body?.version, estado });
   if (!pin.ok) return NextResponse.json({ error: pin.error }, { status: pin.status });
   try {
-    const asignacion = await asignarAgente({ rubroId: sp.p.rubroId, area: body.area, clave: ag.agente.clave, version: Number(body?.version ?? 0), estado, motivo: typeof body?.motivo === "string" ? body.motivo.slice(0, 300) : undefined });
+    const s = createAdminClient();
+    let version = Number(body?.version ?? 0);
+    if (!Number.isInteger(version) || version < 1 || version > ag.agente.version) return NextResponse.json({ error: "Esa versión no existe." }, { status: 400 });
+    let ganoComparacion = false;
+    if (estado === "activa") {
+      const { data: comp, error } = await s.from("model_comparisons").select("id").eq("rubro_id", sp.p.rubroId).eq("decision", `gana biblioteca:${ag.agente.clave}@${version}`).limit(1);
+      ganoComparacion = !error && (comp ?? []).length > 0;
+      if (error && !faltaColumna(error)) console.error("[agentes/asignaciones] comparaciones:", error.message);
+      const publicadaEsa = ag.agente.publicacion === "publicado" && (ag.agente.version_aprobada ?? ag.agente.version) === version;
+      if (!publicadaEsa && !ganoComparacion) return NextResponse.json({ error: "Para usarla en el bot, esa versión tiene que estar publicada o haber ganado una comparación sin respuestas retenidas en este perfil." }, { status: 409 });
+    }
+    if (version < ag.agente.version) {
+      // Restaurar la foto N como versión nueva: el bot en vivo lee la fila actual, no la foto.
+      const { data: foto } = await s.from("agent_library_versions").select("snapshot").eq("clave", ag.agente.clave).eq("version", version).maybeSingle();
+      if (!foto) return NextResponse.json({ error: "Esa versión no tiene foto guardada: no se puede volver a ella." }, { status: 409 });
+      const f = (foto as any).snapshot ?? {};
+      const nueva = ag.agente.version + 1;
+      const campos: Record<string, unknown> = {};
+      for (const k of ["nombre", "objetivo", "modos", "limites", "conocimiento", "instrucciones"]) if (f[k] !== undefined) campos[k] = f[k];
+      const { data: guardado, error } = await s.from("agent_library").update({ ...campos, version: nueva, updated_at: new Date().toISOString(), updated_by: "operador" }).eq("clave", ag.agente.clave).eq("version", ag.agente.version).select("*").maybeSingle();
+      if (error || !guardado) return NextResponse.json({ error: "Otra persona cambió este bot recién. Recargá y volvé a intentar." }, { status: 409 });
+      const { id: _id, ...snapshot } = guardado as any;
+      await s.from("agent_library_versions").insert({ clave: ag.agente.clave, version: nueva, snapshot, motivo: `Vuelve a la versión ${version}`, created_by: "operador" });
+      version = nueva;
+    }
+    const asignacion = await asignarAgente({ rubroId: sp.p.rubroId, area: body.area, clave: ag.agente.clave, version, estado, ganoComparacion, motivo: typeof body?.motivo === "string" ? body.motivo.slice(0, 300) : undefined });
     return NextResponse.json({ ok: true, asignacion });
   } catch (err) {
     return responderError(err);
