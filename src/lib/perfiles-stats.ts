@@ -24,8 +24,11 @@ export type PerfilStats = RubroRow & {
   agendados: number;
   /** captados sin derivar */
   cerrados: number;
-  /** Qué requiere acción de una persona (atención humana, captados sin derivar, revisión). */
-  accion: { humano: number; sin_derivar: number; revision: number };
+  /**
+   * Qué requiere acción de una persona. `humano` = «Esperan respuesta» (la lista única de Hoy, Resumen, Activos y
+   * Chats); null = no se pudo leer (se muestra «—», nunca otra cuenta ni cero).
+   */
+  accion: { humano: number | null; sin_derivar: number; revision: number };
   casos: { id: string; full_name: string | null; phone: string | null }[];
   /** Personas que escribieron en las últimas 24 h (24/10; null = no se pudo leer). */
   recibidos24h: number | null;
@@ -57,12 +60,13 @@ async function leerRubrosActivosSinCache(): Promise<RubroRow[]> {
 /** 22/11 (velocidad): la lista de rubros casi no cambia; se guarda 60 s en el servidor (no lleva datos de personas ni cifras). La sesión se comprueba antes, en cada pantalla. */
 export const leerRubrosActivos: () => Promise<RubroRow[]> = unstable_cache(leerRubrosActivosSinCache, ["rubros-activos"], { revalidate: 60, tags: ["rubros"] });
 
-const memoriaPerfiles = crearMemoriaCorta<PerfilStats[]>(30_000);
+const memoriaPerfiles = crearMemoriaCorta<PerfilStats[]>(30_000, Date.now, { deCifras: true });
 
 /**
  * Con `rubrosLeidos` no vuelve a leer los rubros (la pantalla de perfiles ya los tiene).
  * 05/12 (velocidad): se guarda 30 s en la memoria de la instancia (no en la caché de datos: lleva nombres).
  * La portada de Perfiles, el Resumen y el teléfono piden lo mismo en segundos: ahora leen la base una vez.
+ * 06/12: es una memoria «de cifras»: las rutas que responden, derivan o toman un chat la vacían (`olvidarCifras`).
  */
 export function loadPerfiles(rubrosLeidos?: RubroRow[]): Promise<PerfilStats[]> {
   const clave = rubrosLeidos ? rubrosLeidos.map((r) => r.id).join(",") : "todos";
@@ -98,7 +102,9 @@ async function loadPerfilesSinMemoria(rubrosLeidos?: RubroRow[]): Promise<Perfil
         ...r,
         agendados: metrics?.captacion.captado ?? 0,
         cerrados: metrics?.derivacion.no_derivado ?? 0,
-        accion: { humano: piden ?? metrics?.atencion.requiere_humano ?? 0, sin_derivar: metrics?.derivacion.no_derivado ?? 0, revision: metrics?.revision_pendiente ?? 0 },
+        // 06/12 (revisión): si la lista no se pudo leer, null («—»). Antes caía en `requiere_humano`, otra cuenta
+        // bajo el mismo rótulo «esperan respuesta».
+        accion: { humano: piden, sin_derivar: metrics?.derivacion.no_derivado ?? 0, revision: metrics?.revision_pendiente ?? 0 },
         casos: ((ultimos ?? []) as any[]).map((o) => ({
           id: o.contact_id,
           full_name: o.contacts?.full_name ?? null,

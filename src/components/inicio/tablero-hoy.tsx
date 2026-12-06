@@ -279,7 +279,8 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
 
   // ---- Pantalla principal: cada cifra una vez, con su lista.
   const espera = cifrasDeEspera(quienes.lista);
-  const porDerivar = quienes.captadosSinDerivar ?? 0;
+  // 06/12 (revisión): «no se pudo leer» no se convierte en 0.
+  const porDerivar = quienes.captadosSinDerivar;
   const recordatoriosHoy = recordatorios
     ? recordatorios.map((r) => ({
         id: r.id,
@@ -291,10 +292,10 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
         chatHref: r.conversation_id ? conVolver(enlaceConversacion(slug, r.conversation_id), aqui) : null,
       }))
     : null;
-  const conteos = { esperan: espera.esperanRespuesta, porDerivar, esperanDeMas: captadosViejos, posibles: posibles ?? 0, pidenPersona: espera.pidieronPersona, recordatorios: recordatoriosHoy?.length ?? 0 };
+  const sinLeer = [quienes.lista === null, quienes.captadosSinDerivar === null, posibles === null].filter(Boolean).length;
+  const conteos = { esperan: espera.esperanRespuesta, porDerivar, esperanDeMas: captadosViejos, posibles: posibles ?? 0, pidenPersona: espera.pidieronPersona, recordatorios: recordatoriosHoy?.length ?? 0, sinLeer };
   const salud = saludItems ? resumenSalud(saludItems) : null;
   const primero = saludItems && salud && salud.rojo > 0 ? lecturaSimple(saludItems.filter((i) => i.estado === "rojo")[0]).que : saludItems && salud && salud.amarillo > 0 ? lecturaSimple(saludItems.filter((i) => i.estado === "amarillo")[0]).que : null;
-  const sinLeer = [quienes.lista === null, quienes.captadosSinDerivar === null, posibles === null].filter(Boolean).length;
   const franja = franjaDeEstado({
     rojos: salud?.rojo ?? 0,
     amarillos: salud?.amarillo ?? 0,
@@ -332,6 +333,7 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
         franja,
         detalle,
         verMasAbierto: verTodo || !!elegido,
+        cifrasSinLeer: sinLeer,
       }}
     />
   );

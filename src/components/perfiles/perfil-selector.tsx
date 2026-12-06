@@ -306,7 +306,8 @@ export function PerfilSelector({ perfiles: initial, marcas: marcasIniciales, mod
           const original = marcaDe(slug);
           const m = marcas[slug] ?? { nombre: original.nombre, logo: null, acento: null };
           const estilo = (variablesAcento(m.acento) ?? undefined) as React.CSSProperties | undefined;
-          const pendientes = p.accion.sin_derivar + p.accion.humano;
+          // 06/12: si «esperan respuesta» no se pudo leer, no se dice «Todo al día».
+          const pendientes = p.accion.humano === null ? null : p.accion.sin_derivar + p.accion.humano;
           return (
             <li key={p.id} data-tema={slug} style={estilo} className="tarjeta-perfil group relative overflow-hidden rounded-3xl border border-slate-200 !bg-white shadow-sm transition-shadow hover:shadow-md">
               <span className="absolute inset-x-0 top-0 h-1 bg-gold-500" aria-hidden="true" />
@@ -330,7 +331,11 @@ export function PerfilSelector({ perfiles: initial, marcas: marcasIniciales, mod
                 </div>
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {p.accion.sin_derivar > 0 && <Chip tono="urgente">{p.accion.sin_derivar === 1 ? "1 captado sin derivar" : `${p.accion.sin_derivar} captados sin derivar`}</Chip>}
-                  {p.accion.humano > 0 && <Chip tono="urgente">{p.accion.humano === 1 ? "1 espera respuesta" : `${p.accion.humano} esperan respuesta`}</Chip>}
+                  {p.accion.humano === null ? (
+                        <Chip tono="info">— esperan respuesta (no se pudo contar)</Chip>
+                      ) : p.accion.humano > 0 ? (
+                        <Chip tono="urgente">{p.accion.humano === 1 ? "1 espera respuesta" : `${p.accion.humano} esperan respuesta`}</Chip>
+                      ) : null}
                   {(p.recibidos24h ?? 0) > 0 && <Chip tono="info">{cantidad(p.recibidos24h, "mensaje")} hoy</Chip>}
                   {p.campana && <Chip tono={p.campana.estado === "en_curso" ? "ok" : "info"}>Campaña {ESTADO_CAMPANA[p.campana.estado] ?? p.campana.estado}</Chip>}
                   {(p.programadas ?? 0) > 0 && <Chip tono="info">{p.programadas} publicaciones programadas</Chip>}

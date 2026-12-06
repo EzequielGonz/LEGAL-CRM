@@ -35,6 +35,8 @@ export interface DatosHoyBento {
   /** Lo que no entra en la pantalla principal: líneas y campaña, descartes, lo que hace el bot. */
   detalle: ReactNode;
   verMasAbierto?: boolean;
+  /** Cifras que no se pudieron leer (06/12): con alguna, «Para decidir» no dice «Todo al día». */
+  cifrasSinLeer?: number;
 }
 
 /** Filas visibles de «Para decidir» antes de «Ver más». */
@@ -84,7 +86,11 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
           ) : null}
           {d.recordatorios === null ? <p className="hy-vacio">No se pudieron leer los recordatorios de hoy.</p> : null}
           {d.decidir.length === 0 && !hayRecordatorios ? (
-            <p className="hy-vacio">Todo al día. Cuando haya algo para decidir, aparece acá.</p>
+            <p className="hy-vacio">
+              {(d.cifrasSinLeer ?? 0) > 0 || d.recordatorios === null
+                ? "No pude comprobar si hay algo para decidir: faltan cifras. Probá de nuevo en un rato."
+                : "Todo al día. Cuando haya algo para decidir, aparece acá."}
+            </p>
           ) : (
             <>
               <FilasDecidir filas={visibles} slug={d.slug} />
