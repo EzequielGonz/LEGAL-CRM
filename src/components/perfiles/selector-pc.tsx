@@ -100,7 +100,7 @@ export function SelectorPerfilesPC({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap gap-1.5">
                       {p.accion.sin_derivar > 0 && <Chip tono="urgente">{p.accion.sin_derivar === 1 ? "1 captado sin derivar" : `${p.accion.sin_derivar} captados sin derivar`}</Chip>}
-                      {p.accion.humano > 0 && <Chip tono="urgente">{p.accion.humano === 1 ? "1 pide una persona" : `${p.accion.humano} piden una persona`}</Chip>}
+                      {p.accion.humano > 0 && <Chip tono="urgente">{p.accion.humano === 1 ? "1 espera respuesta" : `${p.accion.humano} esperan respuesta`}</Chip>}
                       {(p.recibidos24h ?? 0) > 0 && <Chip tono="info">{p.recibidos24h === 1 ? "1 persona escribió" : `${cantidad(p.recibidos24h, "persona")} escribieron`} en 24 h</Chip>}
                       {p.campana && <Chip tono={p.campana.estado === "en_curso" ? "ok" : "info"}>Campaña {ESTADO_CAMPANA[p.campana.estado] ?? p.campana.estado}</Chip>}
                       {(p.programadas ?? 0) > 0 && <Chip tono="info">{p.programadas} publicaciones programadas</Chip>}

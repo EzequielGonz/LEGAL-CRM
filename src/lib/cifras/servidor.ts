@@ -31,7 +31,7 @@ async function leerSinMemoria(rubroId: string, areas: string[]): Promise<Quienes
   const s = createAdminClient();
   const [colas, pidieron] = await Promise.all([
     colasDeHoy(rubroId, areas).catch(() => null),
-    (aplicarCondiciones((s.from("opportunities") as any).select("contact_id, conversation_id, last_inbound_at, updated_at, interest_reason, contacts(full_name)").eq("rubro_id", rubroId), ESPERAN_A_UNA_PERSONA) as any)
+    (aplicarCondiciones((s.from("opportunities") as any).select("id, contact_id, conversation_id, last_inbound_at, updated_at, interest_reason, contacts(full_name)").eq("rubro_id", rubroId), ESPERAN_A_UNA_PERSONA) as any)
       .order("last_inbound_at", { ascending: true, nullsFirst: false })
       .limit(TOPE_PIDIERON)
       .then((r: any) => (r.error ? null : ((r.data ?? []) as any[])))
@@ -39,8 +39,8 @@ async function leerSinMemoria(rubroId: string, areas: string[]): Promise<Quienes
   ]);
   if (!colas && !pidieron) return { lista: null, descartes: [], captadosSinDerivar: null };
   const lista = personasQueEsperan({
-    escribieron: (colas?.esperan ?? []).map((f) => ({ contactId: f.contactId, conversationId: f.conversationId, nombre: f.nombre, desde: f.desde, texto: f.texto ? `«${f.texto}»` : null })),
-    pidieron: ((pidieron ?? []) as any[]).map((o: any) => ({ contactId: o.contact_id ?? null, conversationId: o.conversation_id ?? null, nombre: o.contacts?.full_name ?? null, desde: o.last_inbound_at ?? o.updated_at ?? null, texto: o.interest_reason ?? null })),
+    escribieron: (colas?.esperan ?? []).map((f) => ({ contactId: f.contactId, conversationId: f.conversationId, nombre: f.nombre, desde: f.desde, texto: f.texto ? `«${f.texto}»` : null, oportunidadId: f.oportunidadId })),
+    pidieron: ((pidieron ?? []) as any[]).map((o: any) => ({ contactId: o.contact_id ?? null, conversationId: o.conversation_id ?? null, nombre: o.contacts?.full_name ?? null, desde: o.last_inbound_at ?? o.updated_at ?? null, texto: o.interest_reason ?? null, oportunidadId: o.id ?? null })),
     descartadas: (colas?.descartes ?? []).map((d) => d.conversationId),
   });
   // Si una de las dos fuentes falló, la cifra no es completa: se avisa como «sin leer» en vez de mostrar menos.

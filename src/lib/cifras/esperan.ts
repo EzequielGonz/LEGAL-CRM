@@ -27,6 +27,8 @@ export interface EntradaEspera {
   desde: string | null;
   /** Texto corto del último mensaje o del motivo. Nunca el teléfono. */
   texto?: string | null;
+  /** Oportunidad del perfil (para tomar el chat o derivar desde la lista). */
+  oportunidadId?: string | null;
 }
 
 export interface PersonaQueEspera {
@@ -37,6 +39,7 @@ export interface PersonaQueEspera {
   nombre: string | null;
   desde: string | null;
   texto: string | null;
+  oportunidadId: string | null;
   /** Por qué está en la lista (puede ser por las dos razones). */
   motivos: MotivoEspera[];
 }
@@ -66,7 +69,7 @@ export function personasQueEsperan(e: { escribieron: EntradaEspera[]; pidieron: 
     if (!clave) return;
     const previo = porClave.get(clave);
     if (!previo) {
-      porClave.set(clave, { clave, contactId: x.contactId, conversationId: x.conversationId, nombre: x.nombre, desde: x.desde, texto: x.texto ?? null, motivos: [motivo] });
+      porClave.set(clave, { clave, contactId: x.contactId, conversationId: x.conversationId, nombre: x.nombre, desde: x.desde, texto: x.texto ?? null, oportunidadId: x.oportunidadId ?? null, motivos: [motivo] });
       return;
     }
     if (!previo.motivos.includes(motivo)) previo.motivos.push(motivo);
@@ -74,6 +77,7 @@ export function personasQueEsperan(e: { escribieron: EntradaEspera[]; pidieron: 
     previo.conversationId ??= x.conversationId;
     previo.nombre ??= x.nombre;
     previo.texto ??= x.texto ?? null;
+    previo.oportunidadId ??= x.oportunidadId ?? null;
     // Espera desde lo más viejo que se sepa.
     if (x.desde && tiempo(x.desde) < tiempo(previo.desde)) previo.desde = x.desde;
   };

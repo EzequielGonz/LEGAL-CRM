@@ -8,7 +8,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { textoBusquedaSeguro } from "@/lib/busqueda";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { rubroIdDe } from "@/lib/indicadores";
-import { colasDeHoy } from "@/lib/hoy/colas";
+import { leerQuienesEsperan } from "@/lib/cifras/servidor";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 
 export const dynamic = "force-dynamic";
@@ -82,20 +82,11 @@ export async function GET(request: Request) {
     const ids = Array.from(new Set((det ?? []).map((d: any) => d.contact_id as string)));
     query = ids.length ? query.in("contact_id", ids) : query.eq("id", "00000000-0000-0000-0000-000000000000");
   } else if (atencion === "esperan") {
-    // La misma lista que «Atención humana» de Hoy: el chat lo tiene una persona y la última palabra es de afuera.
+    // 05/12 · cifras únicas: la misma lista que «Esperan respuesta» en Hoy, Resumen, Perfiles y Activos
+    // (te escribieron o pidieron una persona, sin repetir y sin descartes). Antes este filtro sumaba otra cosa.
     const rubroId = rubroIdDe(perfil);
-    const { esperan } = rubroId ? await colasDeHoy(rubroId, areasPerfil) : { esperan: [] as { conversationId: string }[] };
-    const ids = new Set(esperan.map((e) => e.conversationId));
-    // Más los captados sin derivar que volvieron a escribir (en Hoy salen con «Te escribió» en su lista),
-    // aunque el chat siga a nombre del bot: a un captado le contesta una persona.
-    if (rubroId) {
-      const { data: capt } = await supabase.from("opportunities").select("conversation_id").eq("rubro_id", rubroId).eq("capture_state", "captado").eq("derivation_state", "no_derivado").not("conversation_id", "is", null).limit(300);
-      const cids = ((capt ?? []) as any[]).map((o) => o.conversation_id as string);
-      if (cids.length) {
-        const { data: ult } = await supabase.rpc("conversation_last_messages", { p_ids: cids });
-        for (const m of (ult ?? []) as any[]) if (m.direction === "entrante") ids.add(m.conversation_id);
-      }
-    }
+    const { lista } = rubroId ? await leerQuienesEsperan(rubroId, areasPerfil) : { lista: [] as { conversationId: string | null }[] };
+    const ids = new Set((lista ?? []).map((e) => e.conversationId).filter(Boolean) as string[]);
     query = ids.size ? query.in("id", Array.from(ids)) : query.eq("id", "00000000-0000-0000-0000-000000000000");
   } else if (atencion === "tomados") {
     query = query.eq("ai_enabled", false);

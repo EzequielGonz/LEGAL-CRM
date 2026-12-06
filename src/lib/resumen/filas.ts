@@ -1,3 +1,4 @@
+import { enlaceEsperan } from "@/lib/cifras";
 import type { SlugPerfil } from "@/lib/marca";
 
 /**
@@ -47,9 +48,10 @@ export function hrefsDePerfil(slug: SlugPerfil): Record<ClaveCifra, string> {
   const base = slug === "juridico" ? "" : `/panel/${slug}`;
   const q = encodeURIComponent(slug);
   return {
-    // 4/12 · auditoría: abre la lista «Esperan a una persona» (la misma cuenta que la cifra), no la cola de Hoy, que es otra.
-    esperan: `/oportunidades?perfil=${q}&indicador=requiere_humano&volver=%2Fresumen`,
-    sinDerivar: `/hoy?perfil=${q}&todo=1#hoy-captados`,
+    // 05/12 · cifras únicas: «Esperan respuesta» abre su lista única, la misma que cuentan Hoy, Perfiles, Activos y Chats.
+    esperan: enlaceEsperan(slug, "/resumen"),
+    // 05/12: antes recargaba Hoy con «Ver más» abierto; ahora abre la lista de esa misma cifra.
+    sinDerivar: `/oportunidades?perfil=${q}&indicador=captado_sin_derivar&volver=%2Fresumen`,
     citasHoy: `${base}/agenda`,
     propuestas: `/bandeja?perfil=${q}`,
     alertas: `/salud?perfil=${q}`,

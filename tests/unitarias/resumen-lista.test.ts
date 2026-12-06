@@ -48,15 +48,15 @@ test("pantallas de Más: Bot, Redes, Ajustes, Seguimiento, Bandeja; no Contactos
   assert.equal(esPantallaMas("trabajo", "conversaciones", "Activos", "/bandeja"), true);
 });
 
-test("Resumen (4/12): la cifra «Esperan respuesta» y su lista salen del mismo indicador", () => {
+test("Resumen (05/12, cifras únicas): la cifra «Esperan respuesta» y su lista salen de la misma lectura que Hoy", () => {
   const lista = readFileSync("src/lib/resumen/lista.ts", "utf8");
   const tramo = lista.slice(lista.indexOf('case "esperan"'), lista.indexOf('case "sinDerivar"'));
-  assert.match(tramo, /indicadorPorClave\("requiere_humano"\)/);
-  assert.doesNotMatch(tramo, /colasDeHoy/);
-  assert.match(tramo, /total: r\.total/);
-  assert.match(hrefsDePerfil("marketing").esperan, /indicador=requiere_humano/);
-  // La cifra: Perfiles la cuenta con la misma definición.
-  assert.match(readFileSync("src/lib/perfiles-stats.ts", "utf8"), /ESPERAN_A_UNA_PERSONA/);
+  assert.match(tramo, /leerQuienesEsperan\(/);
+  assert.match(tramo, /total: lista \? lista\.length : null/);
+  assert.equal(hrefsDePerfil("marketing").esperan, "/hoy/responder?perfil=marketing&volver=%2Fresumen");
+  assert.match(hrefsDePerfil("marketing").sinDerivar, /indicador=captado_sin_derivar/);
+  // La cifra: Perfiles (y por ella el Resumen) la cuenta con la misma lectura.
+  assert.match(readFileSync("src/lib/perfiles-stats.ts", "utf8"), /leerQuienesEsperan/);
 });
 
 test("Resumen (4/12): las alertas usan la Salud completa, con las líneas por QR", () => {
