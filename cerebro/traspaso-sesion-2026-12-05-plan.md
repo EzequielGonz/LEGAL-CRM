@@ -64,3 +64,11 @@ Sesión que lo dejó: session_01FuLgni3XwqMYQwPfHGCnVY (06/12 ~00:40 UTC). Subag
 - Panel: 3 lotes relanzados (resume de wf_3c7b620f-446, wf_0b6965ca-039, wf_1e4123ce-1c6). Negocio: wf_c166ba27-623.
 - Consejo en curso: VITA bot + fríos VITA (wf_311776d7-f7b), captado con prueba + SEO VITA (wf_20dc2c57-92d).
 - Consejo en cola (en este orden): f7ff239b (muestras VITA), 032e09d3, 6bdb8495, 189fddfe, 3f839bcc (Marketing); d17a8342, b52f5986, 7d2e4c83, 364cf6df, 120e1a97 (panel); b5c3e229, c0ea346d, b0d07ced, e5a969f2 (Coberturas); a483f12e, f08f2be5, 7e8058c9, 637428f7 (Autos); rehacer 556a40eb, f2255849, 09d2e53b, 82f3340f, fede716e.
+
+### 04:30 UTC · segundo corte por límite y cambio de plan
+- 03:15–03:25 todo se volvió a cortar (límite de 5 h; reseteó 04:20). Nada hecho en esa vuelta.
+- Lección: 20 agentes de Claude leyendo 50 versiones (≈300 KB por arena) agotan el límite. Un pedido de la Oficina admite hasta 4.000 caracteres, así que Gemini no puede hacer el consejo leyendo las versiones sin cambiar código.
+- Nuevo guion `docs/oficina/flujo-consejo-0612.js`: un agente por arena simula los 20 roles y suma los votos de Gemini; un escéptico por tanda. Unas 7 veces menos uso.
+- Corriendo (04:25): panel ×3 (mismos run ids, resume) y consejo VITA (wf_e0016cfc-51a: ec100932, b1a1122a, 931b94ec, 7476d7ce, f7ff239b).
+- Negocio: fríos, orgánico y Meta Ads quedan cubiertos por las arenas + consejo (no se relanzan agentes aparte). Landings (código + build): después del panel.
+- Gasto de Gemini de las 22 arenas: USD 10,73 (en la base).
