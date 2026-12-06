@@ -2,7 +2,10 @@
  * Genera el índice liviano del Mapa del Cerebro (06/12) a partir de los dos
  * mapas de Graphify. Se corre después de regenerar los mapas:
  *
- *   npx --yes tsx@4.23.12 cerebro/mapa-indice/generar.ts
+ *   npm run mapa:indice   (= npx --yes tsx@4.23.12 cerebro/mapa-indice/generar.ts)
+ *
+ * La prueba tests/unitarias/cerebro-mapa-indice-al-dia.test.ts falla si el
+ * índice ya no coincide con los graph.json (revisión de Ingeniería del 06/12).
  *
  * Escribe `cerebro/mapa-indice/indice.json`, que viaja con el panel (ver
  * next.config.mjs) y lo lee la ruta /api/cerebro/mapa.
