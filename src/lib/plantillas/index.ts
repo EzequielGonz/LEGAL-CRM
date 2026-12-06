@@ -10,8 +10,9 @@ import {
   type TemplateAnalysis,
   type TemplatePurpose,
 } from "@/lib/plantillas/catalogo";
-import { ordenParaElMotor, revisionDe } from "@/lib/plantillas/por-uso";
+import { motivoOtroRubro, ordenParaElMotor, revisionDe } from "@/lib/plantillas/por-uso";
 import { slugDeRubro } from "@/lib/rubros";
+import { esPlantillaDelRubro } from "@/lib/chat/reapertura";
 import { findWabaTemplate, listWabaPhoneNumberIds, listWabaTemplates, MetaApiError, metaErrorText } from "@/lib/plantillas/meta";
 
 /**
@@ -445,10 +446,20 @@ function faltaColumnaPreferida(error: { code?: string; message?: string } | null
   return !!error && (error.code === "42703" || /preferida/i.test(String(error.message ?? "")));
 }
 
+/** ¿El error dice que la función de la 0665 no está (versión vieja de la migración)? */
+function faltaFuncionElegir(error: { code?: string; message?: string } | null): boolean {
+  return !!error && (error.code === "PGRST202" || error.code === "42883" || /elegir_plantilla_preferida/i.test(String(error.message ?? "")));
+}
+
+const CHOQUE_ELECCION = "Alguien cambió la elección de esta línea al mismo tiempo. Recargá la página y probá de nuevo.";
+
 /**
  * Elige a mano la plantilla que sale para un uso en una línea (vista «Plantillas por uso», 05/12).
- * Comprueba que la línea sea del perfil pedido; si la plantilla no estaba asignada a ese uso, la
- * asigna (mismos controles que `createAssignment`). Deja una sola elegida por línea y uso.
+ * Comprueba que la línea sea del perfil pedido y esté activa, que el uso esté habilitado y que la
+ * plantilla sea del rubro (06/12: dos perfiles pueden compartir la cuenta de Meta). Antes de asignar
+ * nada comprueba que exista la columna `preferida` (0665): si falta, responde 409 sin tocar la base.
+ * Si la plantilla no estaba asignada a ese uso, la asigna (mismos controles que `createAssignment`).
+ * El cambio de elegida va en un solo paso (función de la 0665): una sola elegida por línea y uso.
  * Con `templateId` null, quita la elección: vuelve a salir la más nueva.
  */
 export async function marcarPreferida(input: {
@@ -460,26 +471,47 @@ export async function marcarPreferida(input: {
 }): Promise<{ id: string | null }> {
   const info = purposeInfo(input.purpose);
   if (!info) throw new AssignmentError("Propósito desconocido");
+  if (!info.enabled) throw new AssignmentError(`«${info.label}»: ${info.when}.`, 409);
   const line = await getLineRow(input.lineId);
   if (!line) throw new AssignmentError("Línea no encontrada", 404);
   if (line.rubro_id !== input.rubroId) throw new AssignmentError("La línea es de otro perfil", 403);
+  if (!line.active) throw new AssignmentError(`La línea «${line.label}» está desactivada`);
   const supabase = createAdminClient();
 
+  // 1) La columna primero: sin la 0665 no se crea ninguna asignación.
+  const { error: sinColumna } = await supabase.from("template_assignments").select("preferida").eq("line_id", line.id).limit(0);
+  if (faltaColumnaPreferida(sinColumna)) {
+    throw new AssignmentError("Falta aplicar la migración 0665 para poder elegir la plantilla a mano.", 409);
+  }
+  if (sinColumna) throw new AssignmentError(sinColumna.message, 500);
+
+  // 2) La plantilla tiene que ser del rubro.
   let id: string | null = null;
   if (input.templateId) {
+    const { data: tpl } = await supabase.from("whatsapp_templates").select("id, name").eq("id", input.templateId).maybeSingle();
+    if (!tpl) throw new AssignmentError("La plantilla no está en el catálogo", 404);
+    const { count } = await supabase
+      .from("template_assignments")
+      .select("id", { count: "exact", head: true })
+      .eq("rubro_id", line.rubro_id)
+      .eq("template_id", tpl.id)
+      .eq("active", true);
+    const motivo = motivoOtroRubro(String(tpl.name ?? ""), slugDeRubro(line.rubro_id), (count ?? 0) > 0);
+    if (motivo) throw new AssignmentError(motivo, 403);
+
     const { data: prev } = await supabase
       .from("template_assignments")
       .select("id, variable_sources")
       .eq("line_id", line.id)
       .eq("purpose", info.key)
-      .eq("template_id", input.templateId)
+      .eq("template_id", tpl.id)
       .eq("active", true)
       .maybeSingle();
     if (prev && input.sources === undefined) id = prev.id;
     else {
       const r = await createAssignment({
         lineId: line.id,
-        templateId: input.templateId,
+        templateId: tpl.id,
         purpose: info.key,
         sources: input.sources ?? prev?.variable_sources,
         note: "Elegida a mano en «Plantillas por uso»",
@@ -488,25 +520,38 @@ export async function marcarPreferida(input: {
     }
   }
 
-  const { data: marcadas, error } = await supabase
-    .from("template_assignments")
-    .select("id")
-    .eq("line_id", line.id)
-    .eq("purpose", info.key)
-    .eq("preferida", true);
-  if (faltaColumnaPreferida(error)) {
-    throw new AssignmentError("Falta aplicar la migración 0665 para poder elegir la plantilla a mano.", 409);
+  // 3) Cambio de elegida en un solo paso.
+  let antes: string[] = [];
+  const rpc = await supabase.rpc("elegir_plantilla_preferida", { p_line: line.id, p_purpose: info.key, p_assignment: id });
+  if (!rpc.error) {
+    antes = Array.isArray((rpc.data as any)?.antes) ? ((rpc.data as any).antes as string[]) : [];
+  } else if (rpc.error.code === "23505") {
+    throw new AssignmentError(CHOQUE_ELECCION, 409);
+  } else if (!faltaFuncionElegir(rpc.error)) {
+    throw new AssignmentError(rpc.error.message, 500);
+  } else {
+    // Versión vieja de la 0665 sin la función: dos pasos, y si el segundo falla se vuelve atrás.
+    const { data: marcadas, error } = await supabase
+      .from("template_assignments")
+      .select("id")
+      .eq("line_id", line.id)
+      .eq("purpose", info.key)
+      .eq("preferida", true);
+    if (error) throw new AssignmentError(error.message, 500);
+    antes = ((marcadas ?? []) as { id: string }[]).map((m) => m.id).filter((x) => x !== id);
+    if (antes.length) {
+      const { error: e1 } = await supabase.from("template_assignments").update({ preferida: false }).in("id", antes);
+      if (e1) throw new AssignmentError(e1.code === "23505" ? CHOQUE_ELECCION : e1.message, e1.code === "23505" ? 409 : 500);
+    }
+    if (id) {
+      const { error: e2 } = await supabase.from("template_assignments").update({ preferida: true }).eq("id", id);
+      if (e2) {
+        if (antes.length) await supabase.from("template_assignments").update({ preferida: true }).in("id", antes.slice(0, 1));
+        throw new AssignmentError(e2.code === "23505" ? CHOQUE_ELECCION : e2.message, e2.code === "23505" ? 409 : 500);
+      }
+    }
   }
-  if (error) throw new AssignmentError(error.message, 500);
-  const antes = ((marcadas ?? []) as { id: string }[]).map((m) => m.id).filter((x) => x !== id);
-  if (antes.length) {
-    const { error: e1 } = await supabase.from("template_assignments").update({ preferida: false }).in("id", antes);
-    if (e1) throw new AssignmentError(e1.message, 500);
-  }
-  if (id) {
-    const { error: e2 } = await supabase.from("template_assignments").update({ preferida: true }).eq("id", id);
-    if (e2) throw new AssignmentError(e2.message, 500);
-  }
+
   await supabase.from("ops_change_log").insert({
     actor: "panel",
     action: "elegir_plantilla_por_uso",
@@ -538,10 +583,14 @@ export interface TemplateOption {
   revision: string | null;
 }
 
-/** Plantillas asignadas a una línea para un propósito, con lo que impide usarlas. */
-export async function templateOptions(lineId: string, purpose: TemplatePurpose): Promise<TemplateOption[]> {
+/**
+ * Plantillas asignadas a una línea para un propósito, con lo que impide usarlas. Con `rubroId`, la
+ * línea tiene que ser de ese perfil (403 si no) y no se devuelven plantillas con la marca de otro rubro.
+ */
+export async function templateOptions(lineId: string, purpose: TemplatePurpose, rubroId?: string): Promise<TemplateOption[]> {
   const line = await getLineRow(lineId);
   if (!line) return [];
+  if (rubroId !== undefined && line.rubro_id !== rubroId) throw new AssignmentError("La línea es de otro perfil", 403);
   const supabase = createAdminClient();
   const { data } = await supabase
     .from("template_assignments")
@@ -552,8 +601,9 @@ export async function templateOptions(lineId: string, purpose: TemplatePurpose):
     .eq("active", true);
   const waba = lineWabaId(line.credential_key);
   // Mismo orden que el motor: primero la elegida a mano, después la más nueva.
+  const slug = slugDeRubro(line.rubro_id);
   const opciones = ordenParaElMotor((data ?? []) as any[])
-    .filter((a) => a.template)
+    .filter((a) => a.template && esPlantillaDelRubro(String(a.template.name ?? ""), slug, true))
     .map((a) => {
       const tpl = a.template as CatalogTemplateRow;
       const problems = [...templateProblems(tpl, waba), ...sourcesProblems(tpl.variables, a.variable_sources)];
@@ -572,7 +622,7 @@ export async function templateOptions(lineId: string, purpose: TemplatePurpose):
         problems,
         preferida: !!a.preferida,
         sale_hoy: false,
-        revision: revisionDe(tpl as any, slugDeRubro(line.rubro_id)),
+        revision: revisionDe(tpl as any, slug),
       };
     });
   const sale = opciones.find((o) => o.usable);
