@@ -18,6 +18,7 @@ import { registrarDetencion, rubroSlugDe, solicitarAtencion } from "@/lib/captac
 import { pideOrigenOBajaDeDatos, TEXTO_DISCULPA_DATOS } from "@/lib/agentes/automaticos";
 import { agentReadiness } from "@/lib/profiles";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
+import { decidirLineaArchivada } from "@/lib/juridico/linea-unica";
 import { TEXTO_PEDIDO_TEXTO, correspondePedidoTexto, detectarFuente, identificadoresValidos } from "@/lib/fuente";
 import { AutomaticSendBlockedError, sendOutboundMessage } from "@/lib/messaging";
 import { audioDeAdjunto, transcribirEntrante, type AudioCrudo } from "@/lib/audios/transcribir";
@@ -324,6 +325,38 @@ async function afterInboundSaved({
       messageId: insertedId ?? null,
     });
     result.respuesta = { responder: false, motivo: "crisis" } as any;
+    return result;
+  }
+
+  // 06/12 (revisión de Ingeniería): lo que llega al número de Penal (archivado) se guarda en Civil, pero el bot no
+  // contesta: la ventana de 24 h de Meta es por número y desde el de Civil la respuesta no le llegaría. Queda para
+  // una persona, con un aviso en el panel (sin datos de la persona). La crisis de arriba se atiende igual.
+  const porLineaArchivada = decidirLineaArchivada(metadata);
+  if (porLineaArchivada) {
+    try {
+      await solicitarAtencion({
+        opportunityId,
+        contactId: contact.id,
+        conversationId: conversation.id,
+        motivo: "llego_por_linea_archivada",
+        actor: "sistema",
+        nota: porLineaArchivada.nota,
+      });
+    } catch (err) {
+      console.error("[linea archivada] No se pudo pasar a atención humana:", err);
+    }
+    try {
+      await supabase.from("admin_notifications").insert({
+        contact_id: contact.id,
+        area,
+        message_body: porLineaArchivada.aviso,
+        sent: false,
+        error: "Aviso solo en el panel: no se manda por WhatsApp.",
+      } as any);
+    } catch (err) {
+      console.error("[linea archivada] No se pudo guardar el aviso:", err);
+    }
+    result.respuesta = { responder: false, motivo: porLineaArchivada.motivo } as any;
     return result;
   }
 
