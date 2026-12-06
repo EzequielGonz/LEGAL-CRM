@@ -16,7 +16,8 @@
 --    «Revisar captados viejos», con «Deshacer».
 -- 4) capture_register: ignora eventos revocados (si alguien vuelve a pedir
 --    la llamada después de una revisión, se capta de nuevo).
--- 5) captados_revisar / captados_deshacer: cambios atómicos por fila.
+-- 5) captados_revisar / captados_deshacer: cambios atómicos por fila. Pasar a
+--    Interesado suspende la llamada del captado (0653) y Deshacer la repone.
 --
 -- Repetible (if not exists / create or replace). Con RLS, sin permisos para
 -- la clave pública. Sin borrados de datos. SIN APLICAR: la aplica el dueño.
@@ -24,7 +25,7 @@
 -- Reversión (manual; no se pierden datos de captación):
 --   drop function if exists public.captados_deshacer(uuid, uuid, text);
 --   drop function if exists public.captados_revisar(uuid, uuid, text, text);
---   -- volver a crear capture_register con el cuerpo de 0203 (sección 5);
+--   -- volver a crear capture_register con el cuerpo de 0203 (o de la última migración que la redefinió antes de 0670);
 --   -- solo si no hay eventos revocados:
 --   drop index if exists public.capture_events_vigente_por_oportunidad;
 --   alter table public.capture_events add constraint capture_events_opportunity_id_key unique (opportunity_id);
@@ -199,6 +200,8 @@ declare
   v_ev public.capture_events%rowtype;
   v_rev uuid;
   v_nota text := nullif(left(btrim(coalesce(p_nota, '')), 500), '');
+  v_tareas jsonb := '[]'::jsonb;
+  v_citas jsonb := '[]'::jsonb;
 begin
   if p_decision not in ('interesado', 'confirmado') then raise exception 'Decisión no válida'; end if;
   select * into v_opp from public.opportunities where id = p_opportunity for update;
@@ -233,6 +236,22 @@ begin
        set revoked_at = now(), revoked_by = 'operador',
            revoked_reason = coalesce(v_nota, 'Revisión: no pidió ni aceptó la llamada')
      where id = v_ev.id;
+    -- La llamada del captado (0653) se suspende: sin captado no se le manda la pregunta del
+    -- día ni los recordatorios. Queda anotado qué se suspendió para poder deshacerlo.
+    select coalesce(jsonb_agg(id), '[]'::jsonb) into v_tareas from public.cita_tareas
+     where opportunity_id = v_opp.id and status = 'programada'
+       and kind in ('llamada_pregunta', 'recordatorio_dia_antes', 'recordatorio_1h');
+    update public.cita_tareas
+       set status = 'cancelada', status_reason = 'revision_interesado', updated_at = now()
+     where id in (select (jsonb_array_elements_text(v_tareas))::uuid);
+    select coalesce(jsonb_agg(jsonb_build_object('id', id, 'status', status)), '[]'::jsonb) into v_citas
+      from public.appointments
+     where opportunity_id = v_opp.id and kind = 'llamada' and status in ('pendiente', 'confirmada');
+    update public.appointments set status = 'cancelada'
+     where id in (select (x->>'id')::uuid from jsonb_array_elements(v_citas) x);
+    update public.captados_revisiones
+       set antes = antes || jsonb_build_object('tareas_suspendidas', v_tareas, 'citas_suspendidas', v_citas)
+     where id = v_rev;
     update public.opportunities
        set capture_state = 'en_conversacion',
            captured_at = null,
@@ -283,6 +302,18 @@ begin
       raise exception 'La persona ya volvió a captarse';
     end if;
     update public.capture_events set revoked_at = null, revoked_by = null, revoked_reason = null where id = v_rev.capture_event_id;
+    -- Vuelve la llamada suspendida (si no hay otra abierta) y solo los avisos que todavía no vencieron.
+    update public.appointments a
+       set status = (x->>'status')::appointment_status
+      from jsonb_array_elements(coalesce(v_rev.antes->'citas_suspendidas', '[]'::jsonb)) x
+     where a.id = (x->>'id')::uuid and a.status = 'cancelada'
+       and not exists (select 1 from public.appointments o
+                        where o.opportunity_id = v_opp.id and o.kind = 'llamada'
+                          and o.status in ('pendiente', 'confirmada') and o.id <> a.id);
+    update public.cita_tareas
+       set status = 'programada', status_reason = null, updated_at = now()
+     where id in (select (jsonb_array_elements_text(coalesce(v_rev.antes->'tareas_suspendidas', '[]'::jsonb)))::uuid)
+       and status = 'cancelada' and status_reason = 'revision_interesado' and scheduled_at > now();
     update public.opportunities
        set capture_state = coalesce(v_rev.antes->>'capture_state', 'captado'),
            captured_at = (v_rev.antes->>'captured_at')::timestamptz,
