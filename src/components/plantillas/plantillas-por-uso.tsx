@@ -147,6 +147,7 @@ function Celda({
 
   const sale = celda.sale;
   const selectId = `${baseId}-sel`;
+  const noUsables = celda.opciones.filter((o) => !o.usable).length;
   return (
     <div className="rounded-md bg-slate-50 p-2">
       {mostrarLinea && <p className="text-xs font-semibold uppercase text-slate-500">{linea}</p>}
@@ -177,7 +178,10 @@ function Celda({
       {celda.aviso && <p className="mt-1 text-xs text-amber-800">{celda.aviso}</p>}
 
       {celda.opciones.length === 0 ? (
-        <p className="mt-2 text-xs text-slate-500">No hay plantillas aprobadas en la cuenta de esta línea. Leelas de Meta más abajo.</p>
+        <p className="mt-2 text-xs text-slate-500">
+          No hay plantillas aprobadas de este perfil en la cuenta de esta línea: sincronizalas desde Meta con «Leer plantillas de
+          Meta», más abajo en esta misma sección.
+        </p>
       ) : (
         <div className="mt-2 space-y-2">
           <div className="flex flex-wrap items-end gap-2">
@@ -190,17 +194,23 @@ function Celda({
                 value={elegida}
                 onChange={(e) => elegir(e.target.value)}
                 disabled={ocupado}
+                aria-describedby={noUsables > 0 ? `${selectId}-nota` : undefined}
                 className="mt-0.5 w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm"
               >
                 <option value="">Elegí una plantilla…</option>
                 {celda.opciones.map((o) => (
                   <option key={o.template_id} value={o.template_id} disabled={!o.usable}>
                     {o.name} ({o.language}){o.asignada ? "" : " · nueva para este uso"}
-                    {o.usable ? "" : " · no se puede usar"}
                     {o.revision ? " · en revisión" : ""}
+                    {o.usable ? "" : ` — no disponible: ${o.problemas[0] ?? "no se puede usar en esta línea"}`}
                   </option>
                 ))}
               </select>
+              {noUsables > 0 && (
+                <p id={`${selectId}-nota`} className="mt-0.5 text-xs text-slate-500">
+                  {noUsables === 1 ? "Una no se puede elegir" : `${noUsables} no se pueden elegir`}: el motivo está al lado del nombre.
+                </p>
+              )}
             </div>
             <button
               type="button"
