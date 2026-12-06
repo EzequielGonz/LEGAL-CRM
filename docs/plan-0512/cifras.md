@@ -141,7 +141,7 @@ Otros cambios de velocidad:
 **Probado en la copia:**
 - `npm run typecheck` y `npx tsc -p tests/tsconfig.json --noEmit`: sin errores.
 - `npm run lint`: sin avisos.
-- Pruebas unitarias: toda la suite pasa (ver el número en el informe de cierre). Nuevas:
+- Pruebas unitarias: 1140 de 1140 pasan (06/12). Nuevas:
   - `cifras-unicas.test.ts`: la unión sin repetidos, los descartes, «sin leer» en vez de cero, la memoria corta, el tope y que todas las pantallas lean la misma lista.
   - `recordatorios.test.ts`: frases («martes 10 h», «mañana a la tarde», «en 2 horas», «el 12/12», «próximo viernes»), fechas pasadas, posponer, los del día y la fecha en palabras.
   - `velocidad-hoy.test.ts`: una sola tanda en Hoy, Meta con tope, cartel de campaña con sus fallas, Salud en paralelo, sondeo a 60 s.
