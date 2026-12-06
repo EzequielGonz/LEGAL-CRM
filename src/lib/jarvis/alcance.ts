@@ -17,6 +17,8 @@ import { SLUGS_PERFIL, esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { perfilCoincideConRuta } from "@/lib/jarvis/pantallas";
 import type { EstadoPresupuesto } from "@/lib/presupuesto/reglas";
+import { pareceDatoPersonal } from "@/lib/bandeja-claude";
+import type { SeccionCerebro } from "@/lib/jarvis/cerebro-memoria";
 
 export type AlcanceJarvis = { tipo: "perfil"; perfil: SlugPerfil } | { tipo: "todos" };
 
@@ -30,6 +32,16 @@ export const AYUDA_ALCANCE = {
   perfil: "Ve y propone solo sobre el perfil abierto.",
   todos: "Ve los cuatro perfiles; cada cosa que propone dice a cuál va.",
 } as const;
+
+/**
+ * Clave con la que se guarda la charla en la sesión (06/12): una por perfil
+ * en «Este perfil» y una sola para «Los cuatro perfiles». Así lo que Jarvis
+ * contestó mirando los cuatro (con datos de otros rubros) nunca vuelve como
+ * historial cuando se pasa a «Este perfil».
+ */
+export function claveCharla(slug: SlugPerfil, alcance: "perfil" | "todos"): string {
+  return alcance === "todos" ? "todos" : slug;
+}
 
 type Resultado<T> = { ok: true; valor: T } | { ok: false; error: string };
 
@@ -98,4 +110,73 @@ export function puedeBuscarEnInternet(p: { tieneClave: boolean; estadoPresupuest
   if (p.estadoPresupuesto !== "libre") return { puede: false, motivo: "El gasto de IA del mes está cerca del tope compartido: no busco en internet para no gastar de más." };
   if (p.busquedasEnTurno >= MAX_BUSQUEDAS_POR_TURNO) return { puede: false, motivo: "Ya busqué en internet en esta respuesta." };
   return { puede: true };
+}
+
+/**
+ * 06/12: lo que se busca en internet nunca lleva datos de una persona. El
+ * servidor lo comprueba (no depende solo de lo que diga el prompt): con un
+ * teléfono, un documento o un correo la búsqueda no sale. Pura.
+ */
+export function consultaDeBusquedaSegura(q: string): { ok: true } | { ok: false; motivo: string } {
+  const dato = pareceDatoPersonal(q);
+  if (dato) return { ok: false, motivo: dato === "correo" ? "La búsqueda tenía un correo: no se buscan datos de personas en internet." : "La búsqueda tenía un teléfono o un documento: no se buscan datos de personas en internet." };
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// 06/12 · Memoria del cerebro (.md) filtrada por rubro.
+// ---------------------------------------------------------------------------
+
+const sinTildes = (t: string) => t.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+
+/** Cómo se nombra cada rubro en los documentos del cerebro (sin tildes). */
+const PALABRAS_RUBRO: Record<SlugPerfil, RegExp> = {
+  juridico: /juridic|\bvita\b|\bpenal\b|\bcivil\b|abogad/,
+  coberturas_medicas: /cobertura|prepaga|obra social|compara tu obra/,
+  agencia_0km: /\b0 ?km\b|agencia_0km|cero kilometro|automotor|concesionari/,
+  marketing: /marketing/,
+};
+
+/** Rubros que nombra un texto. Pura. */
+export function rubrosNombrados(texto: string): SlugPerfil[] {
+  const t = sinTildes(texto);
+  return SLUGS_PERFIL.filter((s) => PALABRAS_RUBRO[s].test(t));
+}
+
+/** Carpetas del cerebro con mensajes y charlas de todos los rubros mezclados: no entran en «Este perfil». */
+const CARPETAS_MEZCLADAS = /^(conversaciones|chats)\//;
+
+/**
+ * Secciones de los .md del cerebro que puede ver Jarvis en «Este perfil»
+ * (06/12). Sin perfil (null, «Los cuatro perfiles»): todas. Con perfil:
+ *  - fuera conversaciones/ y chats/ (mensajes de todos los rubros);
+ *  - fuera la sección cuyo título o archivo nombra otro rubro y no este;
+ *  - del resto, fuera cada renglón que nombra otro rubro y no este (así un
+ *    tablero de frentes como AHORA.md deja solo el renglón del perfil y lo
+ *    general). Si no queda nada, la sección no entra. Pura.
+ */
+export function filtrarSeccionesPorRubro(secciones: readonly SeccionCerebro[], slug: SlugPerfil | null): SeccionCerebro[] {
+  if (slug === null) return [...secciones];
+  const ajeno = (texto: string) => {
+    const r = rubrosNombrados(texto);
+    return r.length > 0 && !r.includes(slug);
+  };
+  const out: SeccionCerebro[] = [];
+  for (const s of secciones) {
+    if (CARPETAS_MEZCLADAS.test(s.archivo.replace(/\\/g, "/"))) continue;
+    if (ajeno(`${s.archivo} ${s.titulo}`)) continue;
+    const texto = s.texto
+      .split("\n")
+      .filter((l) => !ajeno(l))
+      .join("\n")
+      .trim();
+    if (texto) out.push({ ...s, texto });
+  }
+  return out;
+}
+
+/** Perfil de un id de rubro (null si no es de ninguno). Pura. */
+export function perfilDeRubro(rubroId: string | null): SlugPerfil | null {
+  if (!rubroId) return null;
+  return SLUGS_PERFIL.find((s) => RUBRO_IDS[s] === rubroId) ?? null;
 }
