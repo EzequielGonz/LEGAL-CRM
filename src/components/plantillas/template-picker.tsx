@@ -32,8 +32,11 @@ export function TemplatePicker({
   onChange,
   className,
   ariaLabel,
+  perfil,
 }: {
   lineId: string | null;
+  /** 06/12: perfil de la pantalla; el servidor comprueba que la línea sea suya (si falta, usa el perfil activo). */
+  perfil?: string;
   value: string;
   onChange: (templateId: string) => void;
   className?: string;
@@ -48,10 +51,18 @@ export function TemplatePicker({
     setOptions(null);
     setError(null);
     if (!lineId) return;
-    fetch(`/api/plantillas/opciones?line_id=${encodeURIComponent(lineId)}&purpose=campana`, { cache: "no-store" })
-      .then((r) => r.json())
-      .then((d) => {
-        if (!cancelled) setOptions(Array.isArray(d?.opciones) ? d.opciones : []);
+    const q = new URLSearchParams({ line_id: lineId, purpose: "campana" });
+    if (perfil) q.set("perfil", perfil);
+    fetch(`/api/plantillas/opciones?${q.toString()}`, { cache: "no-store" })
+      .then(async (r) => ({ ok: r.ok, d: await r.json().catch(() => null) }))
+      .then(({ ok, d }) => {
+        if (cancelled) return;
+        if (!ok) {
+          setOptions([]);
+          setError(typeof d?.error === "string" ? d.error : "No se pudieron leer las plantillas de la línea.");
+          return;
+        }
+        setOptions(Array.isArray(d?.opciones) ? d.opciones : []);
       })
       .catch(() => {
         if (!cancelled) setError("No se pudieron leer las plantillas de la línea.");
@@ -59,7 +70,7 @@ export function TemplatePicker({
     return () => {
       cancelled = true;
     };
-  }, [lineId]);
+  }, [lineId, perfil]);
 
   const selected = options?.find((o) => o.template_id === value) ?? null;
 
@@ -81,7 +92,7 @@ export function TemplatePicker({
         ))}
       </select>
       {error && <p role="alert" className="mt-1 text-xs text-red-600">{error}</p>}
-      {lineId && options && options.length === 0 && (
+      {lineId && options && options.length === 0 && !error && (
         <p className="mt-1 text-xs text-amber-700">
           Esta línea no tiene plantillas asignadas para campañas. Se leen de Meta y se asignan en Configuración → Plantillas de
           WhatsApp. Sin plantilla la campaña queda en borrador.

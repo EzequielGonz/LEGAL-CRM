@@ -309,7 +309,7 @@ export function NewCampaignForm({
       </div>
       <div>
         <p className="mb-1 block text-sm font-medium text-slate-700">Plantilla (catálogo de la línea)</p>
-        <TemplatePicker lineId={lineId || null} value={template} onChange={setTemplate} ariaLabel="Plantilla (catálogo de la línea)" />
+        <TemplatePicker lineId={lineId || null} value={template} onChange={setTemplate} ariaLabel="Plantilla (catálogo de la línea)" perfil={perfil} />
         <p className="mt-1 text-xs text-slate-600">
           Solo plantillas aprobadas según Meta y asignadas a la línea para campañas. Se puede elegir después.
         </p>
