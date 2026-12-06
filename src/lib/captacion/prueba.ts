@@ -119,9 +119,9 @@ export function proponeLlamada(rubro: RubroSlug, textoSaliente: string | null | 
   const t = normalizarTexto(textoSaliente);
   if (!t) return false;
   if (rubro === "marketing") {
-    return /\b(llamad[ao]|llamarte|llamemos|te llam\w*|reunion|reunirnos|videollamada|charla|hablar con)\b/.test(t);
+    return /\b(llamad[ao]|llamarte|llamemos|te llam\w*|reunion|reunirnos|videollamada|charla|hablar con|te (contactemos|comuniquemos))\b/.test(t);
   }
-  if (/\b(llamad[ao]|llamarte|te llam\w*|te (contacte|contacten|escriba|escriban|comunique|comuniquen)|contactarte|comunicarse con vos|comunicarte)\b/.test(t)) return true;
+  if (/\b(llamad[ao]|llamarte|te llam\w*|te (contacte|contacten|contactemos|escriba|escriban|escribamos|comunique|comuniquen|comuniquemos)|contactarte|comunicarse con vos|comunicarte)\b/.test(t)) return true;
   return VERBO_CONTACTO.test(t) && (QUIEN_CONTACTA[rubro].test(t) || QUIEN_GENERICO.test(t));
 }
 

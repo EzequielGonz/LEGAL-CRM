@@ -73,6 +73,11 @@ export async function registrarCaptacion(input: {
   datos?: Record<string, unknown>;
   zona?: unknown;
   soloPrecio?: boolean;
+  /**
+   * A6 (06/12): prueba de la captación. `cita_textual` = frase validada del mensaje de la persona
+   * (`validarPruebaDeCaptacion`); `operador` = lo anotó una persona del equipo. Se guarda en el evento.
+   */
+  prueba?: { cita: string | null; basis: "cita_textual" | "operador" };
 }): Promise<ResultadoCaptacion> {
   const supabase = createAdminClient();
   const { data: opp } = await supabase
@@ -124,6 +129,13 @@ export async function registrarCaptacion(input: {
     const { error: errId } = await (supabase.from("capture_events") as any).update({ evidence_message_id: input.evidenciaMensajeId }).eq("id", row.event_id);
     if (errId) console.warn("[captacion] No se guardó el id del mensaje de evidencia:", errId.message);
   }
+  if (row?.created && row?.event_id && input.prueba) {
+    // Columnas de la migración 0670; si todavía no está aplicada, la captación igual queda registrada.
+    const { error: errPrueba } = await (supabase.from("capture_events") as any)
+      .update({ call_quote: input.prueba.cita ? input.prueba.cita.slice(0, 600) : null, basis: input.prueba.basis })
+      .eq("id", row.event_id);
+    if (errPrueba) console.warn("[captacion] No se guardó la prueba de la captación:", errPrueba.message);
+  }
   if (row?.created) {
     // 05/12: apenas queda captado se crea la llamada con sus recordatorios (los 4 rubros).
     // Nunca frena la captación: si falla, queda en el registro y el equipo agenda a mano.
@@ -134,6 +146,45 @@ export async function registrarCaptacion(input: {
     }
   }
   return { captado: true, nuevo: !!row?.created, eventId: row?.event_id ?? null, evaluacion };
+}
+
+export type MotivoInteres = "pidio_presupuesto" | "sin_prueba_de_llamada" | "operador";
+
+/**
+ * A6 (06/12): estado «Interesado», separado de la captación. Mostró interés (o, en Marketing, pidió
+ * presupuesto) pero no pidió ni aceptó la llamada. Nunca toca a un captado. El pedido de presupuesto
+ * pisa un interés anterior más débil. Si la migración 0670 no está aplicada, no frena al bot.
+ */
+export async function marcarInteresado(input: { opportunityId: string; motivo: MotivoInteres; actor: Actor; nota?: string | null }): Promise<boolean> {
+  const supabase = createAdminClient();
+  const { data: opp, error } = await (supabase.from("opportunities") as any)
+    .select("id, capture_state, interest_state, interest_reason")
+    .eq("id", input.opportunityId)
+    .maybeSingle();
+  if (error) {
+    console.warn("[captacion] No se pudo leer el interés:", error.message);
+    return false;
+  }
+  if (!opp || opp.capture_state === "captado" || opp.capture_state === "perdido") return false;
+  if (opp.interest_state === "interesado" && (opp.interest_reason === input.motivo || input.motivo !== "pidio_presupuesto")) return false;
+  const now = new Date().toISOString();
+  const { error: errUp } = await (supabase.from("opportunities") as any)
+    .update({ interest_state: "interesado", interest_reason: input.motivo, interest_at: now, updated_at: now })
+    .eq("id", opp.id);
+  if (errUp) {
+    console.warn("[captacion] No se pudo marcar Interesado:", errUp.message);
+    return false;
+  }
+  await logOpportunityEvent({
+    opportunityId: opp.id,
+    actor: input.actor,
+    dimension: "captacion",
+    from: opp.capture_state,
+    to: "interesado",
+    reason: input.nota ?? (input.motivo === "pidio_presupuesto" ? "Pidió presupuesto (Interesado, no captado)" : "Mostró interés sin pedir la llamada"),
+    detail: { motivo: input.motivo },
+  });
+  return true;
 }
 
 /** Zona explícita en tres valores (nunca se infiere AMBA). */

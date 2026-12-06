@@ -235,6 +235,7 @@ export function guiaVenta(input: {
   }
   l.push(
     "Cierre: cuando haya interés, preguntá SIEMPRE si quiere que le preparemos un presupuesto. Si dice que sí, usá pedir_presupuesto y decile que va a estar listo en menos de 24 horas. Nunca armes ni estimes el presupuesto vos.",
+    "El presupuesto deja a la persona como «Interesado», no captado. Para captar, proponé una llamada o una reunión corta con el equipo; si la pide o la acepta, usá captar con su frase textual en cita_textual.",
     "Registrá lo que vayas sabiendo con registrar_venta (necesidad, servicios conversados, precios mencionados, objeciones, plazo deseado y etapa)."
   );
   return l;

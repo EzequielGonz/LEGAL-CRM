@@ -39,7 +39,7 @@ export const VISTAS_CARTERA: Record<VistaCartera, { titulo: string; bajada: stri
     titulo: "Activos",
     bajada: "Las conversaciones que sirven, de la más cerca de cerrar a la más lejos. Lo urgente está en Hoy; los descartados, en su pestaña.",
     grupos: [
-      { clave: "captados", titulo: "Para cerrar", detalle: "Captados: aceptaron el siguiente paso. Pasalos al profesional.", tono: "caliente", accion: "derivar", fuente: op("captado_sin_derivar") },
+      { clave: "captados", titulo: "Para cerrar", detalle: "Captados: pidieron o aceptaron la llamada. Pasalos al profesional.", tono: "caliente", accion: "derivar", fuente: op("captado_sin_derivar") },
       { clave: "posibles", titulo: "Posible captación a revisar", detalle: "El bot no está seguro de que hayan concretado la llamada: decidilo vos.", tono: "caliente", accion: "ficha", fuente: op("posible_captacion") },
       { clave: "escribieron", titulo: "Te escribieron", detalle: "La última palabra es de ellos y nadie les contestó.", tono: "alerta", accion: "chat", fuente: op("te_escribio") },
       { clave: "piden", titulo: "Oportunidades reales", detalle: "Esperan a una persona y tienen interés, ordenados del más cerca de cerrar al más lejos.", tono: "alerta", accion: "chat", fuente: op("piden_persona") },

@@ -10,7 +10,7 @@ export type RubroSlug = "juridico" | "coberturas_medicas" | "agencia_0km" | "mar
 
 /** Criterio de captación por rubro, como configuración (no como prompt). */
 export interface CriterioCaptacion {
-  /** Qué tiene que aceptar la persona para que haya captación. */
+  /** Qué tiene que pedir o aceptar la persona para que haya captación (A6, 27/11: la llamada o el contacto de una persona). */
   aceptacion: string;
   /** Datos deseables: faltar no impide captar, pero deja una advertencia. */
   deseables: string[];
@@ -22,25 +22,25 @@ export interface CriterioCaptacion {
 
 export const CRITERIO_POR_RUBRO: Record<RubroSlug, CriterioCaptacion> = {
   juridico: {
-    aceptacion: "Aceptación del análisis del caso y del contacto del profesional (o del contacto del profesional, como excepción)",
+    aceptacion: "que la persona pida o acepte la llamada de un abogado del estudio (por ejemplo «sí, que me llame el abogado»)",
     deseables: ["relato", "lesion", "lugar_del_accidente", "denuncia", "art", "asistencia", "alta_o_tratamiento", "localidad"],
     zonaAplica: true,
     limites: ["indemnización", "resultado", "viabilidad", "asesoramiento definitivo"],
   },
   coberturas_medicas: {
-    aceptacion: "Interés y aceptación de continuar con el asesor",
+    aceptacion: "que la persona pida o acepte que la llame o la contacte un asesor",
     deseables: ["cobertura_actual", "localidad", "integrantes_y_edades", "trabajo", "objetivo_de_cambio"],
     zonaAplica: true,
     limites: ["planes", "precios", "cobertura garantizada", "elegibilidad", "exclusión por edad"],
   },
   agencia_0km: {
-    aceptacion: "Interés y aceptación del contacto del vendedor",
+    aceptacion: "que la persona pida o acepte que la llame o la contacte un vendedor de la concesionaria",
     deseables: ["modelo", "zona", "anticipo", "usado", "necesidad"],
     zonaAplica: true,
     limites: ["stock", "cuotas", "financiación", "entrega"],
   },
   marketing: {
-    aceptacion: "Proyecto o necesidad y siguiente paso aceptado (análisis, presupuesto o reunión)",
+    aceptacion: "que la persona pida o acepte una llamada o una reunión con el equipo de Kocos (pedir un presupuesto no alcanza: queda como «Interesado»)",
     deseables: ["negocio", "necesidad", "sitio_web_o_redes", "zona"],
     zonaAplica: false,
     limites: ["precios", "rangos", "plazos", "retorno prometido"],

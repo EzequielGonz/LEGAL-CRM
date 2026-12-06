@@ -192,3 +192,11 @@ test("A6: la nota para el bot propone la llamada del rubro que corresponde", () 
   assert.match(notaSinPrueba("marketing", "solo_presupuesto"), /Interesado/);
   assert.doesNotMatch(notaSinPrueba("juridico", "no_pide_llamada"), /vendedor|Kocos|asesor/);
 });
+
+test("A6: «¿querés que te contactemos?» también es proponer la llamada", () => {
+  assert.equal(proponeLlamada("coberturas_medicas", "¿Querés que te contactemos para ver los planes?"), true);
+  assert.equal(proponeLlamada("agencia_0km", "¿Te escribamos con un vendedor?"), true);
+  assert.equal(proponeLlamada("marketing", "¿Querés que te contactemos para una charla?"), true);
+  const h = [sal("¿Querés que te comuniquemos con un asesor?"), ent("Sí, dale")];
+  assert.equal(validarPruebaDeCaptacion("coberturas_medicas", h, "Sí, dale").ok, true);
+});

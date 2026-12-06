@@ -146,7 +146,7 @@ export async function ejecutarAccionChat(a: { tipo: string; rubro_id: string; pa
       await s.from("conversations").update({ ai_enabled: true, status: "en_conversacion" }).eq("id", (conv as any).id);
       return { devuelto_al_bot: true };
     case "marcar_captado": {
-      const r = await registrarCaptacion({ opportunityId: String(p.opportunity_id), actor: "operador", aceptacion: true, evidencia: String(p.evidencia ?? "") });
+      const r = await registrarCaptacion({ opportunityId: String(p.opportunity_id), actor: "operador", aceptacion: true, evidencia: String(p.evidencia ?? ""), prueba: { cita: String(p.evidencia ?? "") || null, basis: "operador" } });
       if (!r.captado) throw new Error(`No se pudo captar: ${r.evaluacion.motivo ?? "sin evidencia suficiente"}.`);
       return { captado: true };
     }

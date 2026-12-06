@@ -76,7 +76,7 @@ export function filasParaDecidir(e: EntradaDecidir): FilaDecidir[] {
     f.push({
       clave: "derivar",
       titulo: `Derivar a ${plural(e.porDerivar, "captado", "captados")}`,
-      detalle: e.esperanDeMas > 0 ? `${e.esperanDeMas === 1 ? "Uno espera" : `${e.esperanDeMas.toLocaleString("es-AR")} esperan`} hace más de 24 horas` : "Ya aceptaron el siguiente paso",
+      detalle: e.esperanDeMas > 0 ? `${e.esperanDeMas === 1 ? "Uno espera" : `${e.esperanDeMas.toLocaleString("es-AR")} esperan`} hace más de 24 horas` : "Pidieron o aceptaron la llamada",
       boton: "Derivar",
       href: e.hrefDerivar,
       urgencia: e.esperanDeMas > 0 ? 1 : 2,

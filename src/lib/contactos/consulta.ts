@@ -20,7 +20,7 @@ export const ETAPAS = [
   { clave: "sin_respuesta", rotulo: "Sin respuesta", indicador: "contactado_sin_respuesta", nota: "se les escribió y no contestaron" },
   { clave: "respondio", rotulo: "Respondieron", indicador: "respondio", nota: "contestaron al menos una vez" },
   { clave: "en_conversacion", rotulo: "En conversación", indicador: "en_conversacion", nota: "charla en curso" },
-  { clave: "captado", rotulo: "Captados", indicador: "captado", nota: "aceptaron el siguiente paso" },
+  { clave: "captado", rotulo: "Captados", indicador: "captado", nota: "pidieron o aceptaron la llamada" },
   { clave: "derivado", rotulo: "Derivados", indicador: "derivado", nota: "pasados a quien los atiende" },
   { clave: "perdido", rotulo: "Perdidos", indicador: "perdido", nota: "marcados como perdidos, con motivo" },
   { clave: "no_contactar", rotulo: "No contactar", indicador: "detencion_reciente", nota: "pidieron no recibir mensajes o se detuvo la charla" },
@@ -217,7 +217,7 @@ export interface DefAccion {
 }
 
 export const ACCIONES: Record<AccionContacto, DefAccion> = {
-  captar: { clave: "captar", rotulo: "Captado", pide: "nota", pregunta: "¿Qué aceptó la persona?", ayuda: "Es la evidencia de la captación; queda en el historial.", obligatorio: true },
+  captar: { clave: "captar", rotulo: "Captado", pide: "nota", pregunta: "¿Dónde pidió o aceptó la llamada? Pegá su mensaje", ayuda: "Es la prueba de la captación; queda en el historial.", obligatorio: true },
   derivar: { clave: "derivar", rotulo: "Derivado", pide: "destinatario", pregunta: "¿A quién se lo pasaste? (opcional)", ayuda: "Marca como Derivado. No envía ningún mensaje.", obligatorio: false },
   no_derivar: { clave: "no_derivar", rotulo: "Volver a «sin derivar»", pide: "nota", pregunta: "¿Por qué vuelve a sin derivar?", ayuda: "Queda anotado en el historial.", obligatorio: true },
   perder: { clave: "perder", rotulo: "Perdido", pide: "motivo", pregunta: "¿Por qué se perdió?", ayuda: "La persona no se borra: queda como perdida, con el motivo.", obligatorio: true },

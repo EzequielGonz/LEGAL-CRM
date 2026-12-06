@@ -16,7 +16,9 @@ import { esCrisis, esEnojoConNosotros, TEXTO_CRISIS, TEXTO_DISCULPA_AMENAZA, TEX
 import { esRespuestaAutomatica } from "@/lib/agentes/automaticos";
 import { reclamoEnMensaje } from "@/lib/atencion/reclamos";
 import { cierreDeReserva, esCierreValido, instruccionCierre, pedidoDeCierre } from "@/lib/agentes/cierre-captacion";
-import { aceptacionReal } from "@/lib/agentes/aceptacion";
+import { notaSinPrueba, validarPruebaDeCaptacion, type MensajeDeHistorial } from "@/lib/captacion/prueba";
+import { AREA_TO_RUBRO_ID, RUBRO_IDS } from "@/lib/rubros";
+import type { RubroSlug } from "@/lib/captacion/reglas";
 import { instruccionReparacion, validarTextoSalida } from "@/lib/agentes/contrato";
 
 /** 15/11: herramientas que, si salen bien, dejan la respuesta como cierre (igual que en vivo). */
@@ -187,7 +189,7 @@ export async function probarBotReal(input: { area: Area; rubroId: string | null;
             functionResponse: {
               ...(p.functionCall!.id ? { id: p.functionCall!.id } : {}),
               name: nombre,
-              response: respuestaSimulada(input.area, nombre, p.functionCall!.args ?? {}, m, () => (cierre = true)),
+              response: respuestaSimulada(input.area, nombre, p.functionCall!.args ?? {}, turnos, () => (cierre = true)),
             },
           };
         }),
@@ -229,12 +231,15 @@ export async function probarBotReal(input: { area: Area; rubroId: string | null;
 }
 
 /** 15/11: respuesta simulada de una herramienta, con la llave de aceptación y la instrucción de cierre reales. */
-function respuestaSimulada(area: Area, nombre: string, args: Record<string, unknown>, ultimo: string, marcarCierre: () => void): Record<string, unknown> {
+function respuestaSimulada(area: Area, nombre: string, args: Record<string, unknown>, turnos: TurnoPrueba[], marcarCierre: () => void): Record<string, unknown> {
   if (nombre === "consultar_disponibilidad") return { simulado: true, horarios: ["mañana 10:00", "mañana 16:30", "pasado mañana 11:00"] };
+  // A6 (06/12): la misma llave que en vivo: captar exige la cita textual de la persona pidiendo o aceptando la llamada.
   if (nombre === "captar" && args.solo_precio !== true) {
-    const llave = aceptacionReal(ultimo);
-    if (!llave.ok && llave.motivo !== "vacio") {
-      return { ok: false, captado: false, simulado: true, motivo: llave.motivo, nota: "Su último mensaje no es una aceptación. No captes: seguí la charla." };
+    const rubro = rubroDeArea(area);
+    if (rubro) {
+      const historial: MensajeDeHistorial[] = turnos.map((t, i) => ({ id: `t${i}`, direction: t.rol === "persona" ? "entrante" : "saliente", body: t.texto }));
+      const prueba = validarPruebaDeCaptacion(rubro, historial, String(args.cita_textual ?? args.evidencia ?? ""));
+      if (!prueba.ok) return { ok: false, captado: false, simulado: true, motivo: prueba.motivo, nota: notaSinPrueba(rubro, prueba.motivo) };
     }
   }
   // Revisión 15/11: «captar» con solo_precio no cierra (en vivo pasa a una persona sin cierre).
@@ -247,4 +252,10 @@ function respuestaSimulada(area: Area, nombre: string, args: Record<string, unkn
     }
   }
   return { ok: true, simulado: true, nota: "Prueba: la herramienta no se ejecutó. Seguí la charla como si hubiera salido bien." };
+}
+
+/** Rubro del área, sin tocar la base (misma resolución que captacion/rubroSlugDe). */
+function rubroDeArea(area: Area): RubroSlug | null {
+  const id = AREA_TO_RUBRO_ID[area];
+  return (Object.entries(RUBRO_IDS) as [RubroSlug, string][]).find(([, v]) => v === id)?.[0] ?? null;
 }

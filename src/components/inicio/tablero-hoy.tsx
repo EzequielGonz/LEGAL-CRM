@@ -268,7 +268,7 @@ export async function TableroHoy({
           id="hoy-captados"
           titulo="Captados para derivar"
           kicker="Pasalos"
-          bajada="Ya aceptaron el siguiente paso: pasalos a quien los atiende."
+          bajada="Pidieron o aceptaron la llamada: pasalos a quien los atiende."
           estado={paraDerivar.length ? "ok" : "apagado"}
           filas={verTodo ? paraDerivar : paraDerivar.slice(0, VISIBLES_EN_COLA)}
           total={paraDerivar.length}

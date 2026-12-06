@@ -26,6 +26,7 @@ import type { Area } from "@/lib/supabase/database.types";
 import { ensureOpportunity } from "@/lib/opportunities";
 import {
   elegirRutaJuridica,
+  marcarInteresado,
   registrarCaptacion,
   registrarDetencion,
   registrarZona,
@@ -40,7 +41,9 @@ import { cierreDeReserva, esCierreValido, instruccionCierre, pedidoDeCierre } fr
 import { armarContexto, armarResumen } from "@/lib/agentes/contexto";
 import { asignacionActiva } from "@/lib/agentes/servicio";
 import { identificadorModelo } from "@/lib/agentes/modelo";
-import { evidenciaDeCaptacion, NOTA_SIN_EVIDENCIA, type MensajeParaEvidencia } from "@/lib/captacion/evidencia";
+import { textoDeEvidencia, type MensajeParaEvidencia } from "@/lib/captacion/evidencia";
+import { buscarPruebaEnHistorial, notaSinPrueba, validarPruebaDeCaptacion, type PruebaDeCaptacion } from "@/lib/captacion/prueba";
+import type { RubroSlug } from "@/lib/captacion/reglas";
 import { registrarTurno } from "@/lib/experimento/servicio";
 import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
 import { MARCA_TOPE_GASTO } from "@/lib/presupuesto/reglas";
@@ -757,6 +760,36 @@ async function pauseWithFinalAck(
   ctx.finalAckToken = typeof data === "string" ? data : null;
 }
 
+/** A6: rubro de la conversación del agente (null si el área no pertenece a ningún perfil). */
+function rubroDelAgente(area: Area): RubroSlug | null {
+  try {
+    return rubroSlugDe({ area });
+  } catch {
+    return null;
+  }
+}
+
+/** A6: prueba para un cierre que dispara otra herramienta: la cita que mandó el bot o, si no, la busca en el chat. */
+function pruebaDelCierre(ctx: ToolContext, cita: unknown): PruebaDeCaptacion {
+  const rubro = rubroDelAgente(ctx.area);
+  if (!rubro) return { ok: false, motivo: "sin_cita" };
+  const historial = ctx.historialEvidencia ?? [];
+  if (typeof cita === "string" && cita.trim()) {
+    const r = validarPruebaDeCaptacion(rubro, historial, cita);
+    if (r.ok) return r;
+  }
+  return buscarPruebaEnHistorial(rubro, historial);
+}
+
+/** A6: interés sin llamada (o presupuesto en Marketing) queda como «Interesado». Nunca frena al bot. */
+async function interesSinLlamada(opportunityId: string, motivo: "pidio_presupuesto" | "sin_prueba_de_llamada", nota?: string) {
+  try {
+    await marcarInteresado({ opportunityId, motivo, actor: "ia", nota: nota ?? null });
+  } catch (err) {
+    console.error("[agente] No se pudo marcar Interesado:", err);
+  }
+}
+
 async function executeTool(
   name: string,
   input: Record<string, any>,
@@ -920,19 +953,26 @@ async function executeTool(
         await supabase.from("contacts").update({ qualification_data: merged }).eq("id", ctx.contact.id);
         ctx.contact.qualification_data = merged;
 
+        // A6 (06/12): sin prueba de que pidió o aceptó que la llame un abogado, el caso no se cierra:
+        // queda como Interesado y el bot sigue proponiendo la llamada.
+        const prueba = pruebaDelCierre(ctx, input.cita_textual);
+        if (!prueba.ok) {
+          // Jurídico no usa «Interesado» (es de Marketing): sin prueba, sigue la charla buscando la llamada.
+          return { output: { ok: false, captado: false, motivo: prueba.motivo, error: notaSinPrueba("juridico", prueba.motivo) } };
+        }
+
         await pauseWithFinalAck(ctx, "requiere_atencion_humana", "completado");
         await supabase.from("contacts").update({ status: "cerrado_ganado" }).eq("id", ctx.contact.id);
         if (ctx.opportunityId) {
           try {
-            const ev = evidenciaDeCaptacion(ctx.historialEvidencia ?? [], `Aceptó el contacto del profesional. Disponibilidad: ${disponibilidad}`, { exigirAceptacion: false });
-            if (!ev.ok) throw new Error(`Sin evidencia de la persona (${ev.motivo}): no se registra la captación.`);
             await registrarCaptacion({
               opportunityId: ctx.opportunityId,
               actor: "ia",
               aceptacion: true,
-              evidencia: ev.evidencia,
-              evidenciaMensajeId: ev.messageId,
+              evidencia: textoDeEvidencia(prueba.messageId, prueba.mensaje, `Pidió o aceptó la llamada del abogado. Disponibilidad: ${disponibilidad}`),
+              evidenciaMensajeId: prueba.messageId,
               datos: merged,
+              prueba: { cita: prueba.cita, basis: "cita_textual" },
             });
           } catch (err) {
             console.error("[agente] No se pudo registrar la captación:", err);
@@ -990,10 +1030,22 @@ async function executeTool(
       });
 
       if (resultado === "aprobado" && ctx.opportunityId) {
+        // A6 (06/12): aprobar la propuesta capta solo si en el chat pidió o aceptó una llamada o
+        // reunión con el equipo; si no, queda como Interesado (lo sigue una persona igual).
         try {
-          const ev = evidenciaDeCaptacion(ctx.historialEvidencia ?? [], motivo, { exigirAceptacion: false });
-          if (!ev.ok) throw new Error(`Sin evidencia de la persona (${ev.motivo}): no se registra la captación.`);
-          await registrarCaptacion({ opportunityId: ctx.opportunityId, actor: "ia", aceptacion: true, evidencia: ev.evidencia, evidenciaMensajeId: ev.messageId });
+          const prueba = buscarPruebaEnHistorial("marketing", ctx.historialEvidencia ?? []);
+          if (prueba.ok) {
+            await registrarCaptacion({
+              opportunityId: ctx.opportunityId,
+              actor: "ia",
+              aceptacion: true,
+              evidencia: textoDeEvidencia(prueba.messageId, prueba.mensaje, motivo),
+              evidenciaMensajeId: prueba.messageId,
+              prueba: { cita: prueba.cita, basis: "cita_textual" },
+            });
+          } else {
+            await interesSinLlamada(ctx.opportunityId, "sin_prueba_de_llamada");
+          }
         } catch (err) {
           console.error("[agente] No se pudo registrar la captación de Marketing:", err);
         }
@@ -1058,16 +1110,9 @@ async function executeTool(
         urgencia: typeof input.urgencia === "string" ? input.urgencia : null,
       });
       if (r.nuevo) {
-        // «Pide presupuesto» cuenta como captado (decisión del 16/10).
-        if (ctx.opportunityId) {
-          try {
-            const ev = evidenciaDeCaptacion(ctx.historialEvidencia ?? [], `Pidió presupuesto: ${detalle}`, { exigirAceptacion: false });
-            if (!ev.ok) throw new Error(`Sin evidencia de la persona (${ev.motivo}): no se registra la captación.`);
-            await registrarCaptacion({ opportunityId: ctx.opportunityId, actor: "ia", aceptacion: true, evidencia: ev.evidencia, evidenciaMensajeId: ev.messageId });
-          } catch (err) {
-            console.error("[agente] No se pudo registrar la captación por presupuesto:", err);
-          }
-        }
+        // A6 (06/12, regla del dueño): pedir presupuesto es «Interesado», no captado (reemplaza la
+        // decisión del 16/10). Captado solo si pide o acepta una llamada o reunión con el equipo.
+        if (ctx.opportunityId) await interesSinLlamada(ctx.opportunityId, "pidio_presupuesto", `Pidió presupuesto: ${detalle}`);
         try {
           await notifyMarketingHandoff(ctx.contact.id, `🧾 PIDIÓ PRESUPUESTO — prepararlo y cargarlo en «Pide presupuesto» en menos de 24 h. Lo que pidió: ${detalle}`, "atender");
         } catch (err) {
@@ -1077,7 +1122,8 @@ async function executeTool(
       return {
         output: {
           ok: true,
-          instruccion: "Confirmale con calidez que el presupuesto va a estar listo en menos de 24 horas y que se lo mandás por acá. No des montos ni condiciones.",
+          instruccion:
+            "Confirmale con calidez que el presupuesto va a estar listo en menos de 24 horas y que se lo mandás por acá. No des montos ni condiciones. Después proponé una llamada o reunión corta con el equipo de Kocos para repasarlo, con dos opciones simples (por ejemplo, hoy a la tarde o mañana a la mañana).",
         },
       };
     }
@@ -1174,18 +1220,26 @@ async function executeTool(
         await atencionDelAgente(ctx, "precio_fuera_alcance", String(input.evidencia ?? "Consultó solo el precio"));
         return { output: { ok: true, captado: false, instruccion: INSTRUCCION_RESPUESTA.aviso_de_persona }, escalated: true };
       }
-      // 22/11: la evidencia es el mensaje real de la persona (con su id): un contestador, un rechazo, una
-      // pregunta sin aceptación o la falta de mensaje no captan.
-      const ev = evidenciaDeCaptacion(ctx.historialEvidencia ?? [], String(input.evidencia ?? ""));
-      if (!ev.ok) {
-        return { output: { ok: false, captado: false, motivo: ev.motivo, nota: NOTA_SIN_EVIDENCIA[ev.motivo] } };
+      // A6 (06/12): la prueba es la cita textual del mensaje de la persona donde pide o acepta la llamada
+      // o el contacto de una persona del rubro, validada contra el chat real. Sin prueba válida no se
+      // capta: queda como Interesado (si mostró interés) y el bot sigue proponiendo la llamada.
+      const rubro = rubroDelAgente(ctx.area);
+      if (!rubro) return { output: { ok: false, captado: false, nota: "No se reconoce el perfil de esta conversación: no se capta." } };
+      const prueba = validarPruebaDeCaptacion(rubro, ctx.historialEvidencia ?? [], String(input.cita_textual ?? input.evidencia ?? ""));
+      if (!prueba.ok) {
+        // «Interesado» es solo de Marketing (27/11); los demás rubros siguen buscando la llamada sin cambiar de estado.
+        if (rubro === "marketing" && (prueba.motivo === "solo_presupuesto" || prueba.motivo === "no_pide_llamada")) {
+          await interesSinLlamada(ctx.opportunityId, prueba.motivo === "solo_presupuesto" ? "pidio_presupuesto" : "sin_prueba_de_llamada");
+        }
+        return { output: { ok: false, captado: false, motivo: prueba.motivo, nota: notaSinPrueba(rubro, prueba.motivo) } };
       }
       const r = await registrarCaptacion({
         opportunityId: ctx.opportunityId,
         actor: "ia",
-        aceptacion: input.aceptacion === true,
-        evidencia: ev.evidencia,
-        evidenciaMensajeId: ev.messageId,
+        aceptacion: input.aceptacion !== false,
+        evidencia: textoDeEvidencia(prueba.messageId, prueba.mensaje, String(input.evidencia ?? "")),
+        evidenciaMensajeId: prueba.messageId,
+        prueba: { cita: prueba.cita, basis: "cita_textual" },
       });
       if (!r.captado) {
         return { output: { ok: false, captado: false, motivo: r.evaluacion.motivo, nota: "Sin aceptación con evidencia no hay captación. Seguí la conversación." } };
