@@ -298,7 +298,8 @@ async function ejecutar(nombre: string, args: Record<string, unknown>, ctx: Cont
     case "proponer_cambio_bot": {
       const pedido = typeof args.pedido === "string" ? args.pedido.trim().slice(0, 1500) : "";
       if (pedido.length < 4) return { error: "Falta qué cambiar." };
-      const area = ctx.slug === "juridico" ? (args.area === "penal" ? "penal" : "civil") : AREA_POR_SLUG[ctx.slug];
+      // 06/12: un solo bot de Jurídico (Civil); el de Penal quedó archivado.
+      const area = ctx.slug === "juridico" ? "civil" : AREA_POR_SLUG[ctx.slug];
       const { data: agente } = await s.from("ai_agents").select("id, area, display_name, system_prompt").eq("area", area).maybeSingle();
       if (!agente) return { error: "No se encontró el bot de este perfil." };
       const actual = String((agente as any).system_prompt ?? "");
