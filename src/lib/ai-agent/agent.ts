@@ -954,11 +954,12 @@ async function executeTool(
         ctx.contact.qualification_data = merged;
 
         // A6 (06/12): sin prueba de que pidió o aceptó que la llame un abogado, el caso no se cierra:
-        // queda como Interesado y el bot sigue proponiendo la llamada.
+        // el bot sigue proponiendo la llamada.
         const prueba = pruebaDelCierre(ctx, input.cita_textual);
         if (!prueba.ok) {
-          // Jurídico no usa «Interesado» (es de Marketing): sin prueba, sigue la charla buscando la llamada.
-          return { output: { ok: false, captado: false, motivo: prueba.motivo, error: notaSinPrueba("juridico", prueba.motivo) } };
+          const rubroCierre = rubroDelAgente(ctx.area);
+          const nota = rubroCierre ? notaSinPrueba(rubroCierre, prueba.motivo) : "No se registró la captación: seguí la conversación y proponé la llamada.";
+          return { output: { ok: false, captado: false, motivo: prueba.motivo, error: nota } };
         }
 
         await pauseWithFinalAck(ctx, "requiere_atencion_humana", "completado");
@@ -969,7 +970,7 @@ async function executeTool(
               opportunityId: ctx.opportunityId,
               actor: "ia",
               aceptacion: true,
-              evidencia: textoDeEvidencia(prueba.messageId, prueba.mensaje, `Pidió o aceptó la llamada del abogado. Disponibilidad: ${disponibilidad}`),
+              evidencia: textoDeEvidencia(prueba.messageId, prueba.mensaje, `Pidió o aceptó la llamada. Disponibilidad: ${disponibilidad}`),
               evidenciaMensajeId: prueba.messageId,
               datos: merged,
               prueba: { cita: prueba.cita, basis: "cita_textual" },
@@ -1222,7 +1223,7 @@ async function executeTool(
       }
       // A6 (06/12): la prueba es la cita textual del mensaje de la persona donde pide o acepta la llamada
       // o el contacto de una persona del rubro, validada contra el chat real. Sin prueba válida no se
-      // capta: queda como Interesado (si mostró interés) y el bot sigue proponiendo la llamada.
+      // capta y el bot sigue proponiendo la llamada (en Marketing, además, queda como Interesado).
       const rubro = rubroDelAgente(ctx.area);
       if (!rubro) return { output: { ok: false, captado: false, nota: "No se reconoce el perfil de esta conversación: no se capta." } };
       const prueba = validarPruebaDeCaptacion(rubro, ctx.historialEvidencia ?? [], String(input.cita_textual ?? input.evidencia ?? ""));
