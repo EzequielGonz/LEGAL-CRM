@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
-import { conversarConJarvis, validarImagenes, validarTextos, type MensajeAsistente } from "@/lib/asistente/motor";
+import { adjuntosDescartados, avisoDescartados, conversarConJarvis, validarImagenes, validarTextos, type MensajeAsistente } from "@/lib/asistente/motor";
 import { sanearResumenes } from "@/lib/asistente/general";
 import { leerAlcance, rubroDelAlcance } from "@/lib/jarvis/alcance";
 import { pantallaDeRuta, perfilCoincideConRuta, rutaSegura } from "@/lib/jarvis/pantallas";
@@ -52,17 +52,20 @@ export async function POST(request: Request) {
   // Tope de gasto de IA (USD 30 al mes, compartido): si se llegó, Jarvis no llama al modelo y lo dice claro.
   const tope = await chequearTopeGemini({ rubroId: rubroDelAlcance(alcance) });
   if (tope.bloquea) return sinIA("tope");
+  // 06/12: imágenes o PDF que no entran (tope de 3,5 MB o más de tres) se cuentan; Jarvis lo dice y la hoja lo muestra.
+  const imagenes = validarImagenes(body?.imagenes);
+  const descartados = adjuntosDescartados(body?.imagenes, imagenes);
+  const conAviso = descartados > 0 ? avisoDescartados(mensajes, descartados) : mensajes;
   try {
     const ruta = rutaSegura(body?.ruta);
-    return NextResponse.json(
-      await conversarConJarvis(alcance, mensajes, validarImagenes(body?.imagenes), {
-        pantalla: pantallaDeRuta(ruta).pantalla,
-        ruta,
-        textos: validarTextos(body?.textos),
-        // Las planillas subidas para campañas son del flujo de los cuatro perfiles.
-        archivos: alcance.tipo === "todos" ? sanearResumenes(body?.archivos) : [],
-      })
-    );
+    const r = await conversarConJarvis(alcance, conAviso, imagenes, {
+      pantalla: pantallaDeRuta(ruta).pantalla,
+      ruta,
+      textos: validarTextos(body?.textos),
+      // Las planillas subidas para campañas son del flujo de los cuatro perfiles.
+      archivos: alcance.tipo === "todos" ? sanearResumenes(body?.archivos) : [],
+    });
+    return NextResponse.json({ ...r, adjuntosDescartados: descartados });
   } catch (err) {
     console.error("[jarvis]", (err as Error)?.message ?? err);
     // 5/12: sin crédito no sirve «probá de nuevo»; contesta con los números del panel y dice por qué.

@@ -28,7 +28,7 @@ import { DECLARACIONES_JARVIS, JARVIS_SIN_PERFIL, NOMBRES_JARVIS } from "@/lib/j
 import { HERRAMIENTAS_VEDADAS, sinVedadas } from "@/lib/jarvis/seguridad";
 import { ejecutarHerramientaJarvis, registrarGastoJarvis, type BorradorJarvis, type CtxJarvis, type UsoModelo } from "@/lib/jarvis/servidor";
 import { perfilDeHerramienta, rubroDelAlcance, type AlcanceJarvis } from "@/lib/jarvis/alcance";
-import type { PantallaId } from "@/lib/jarvis/pantallas";
+import { pantallaDeRuta, rutaSegura, type PantallaId } from "@/lib/jarvis/pantallas";
 import { tarjetasDeResultados, type TarjetaJarvis } from "@/lib/jarvis/tablero";
 import { DECLARACIONES_LABORATORIO, NOMBRES_LABORATORIO, REGLAS_LABORATORIO, ejecutarHerramientaLaboratorio } from "@/lib/laboratorio/asistente";
 
@@ -85,6 +85,27 @@ export function validarImagenes(v: unknown): ImagenAdjunta[] {
     out.push({ mime, datos });
   }
   return out;
+}
+
+/**
+ * Cuántas imágenes o PDF mandó el navegador que no llegan al modelo (formato
+ * raro, más de 3 o pasado el tope de bytes). Pura. 06/12: la ruta lo devuelve
+ * y se lo cuenta a Jarvis para que lo diga, en vez de callarlo.
+ */
+export function adjuntosDescartados(enviados: unknown, validas: readonly unknown[]): number {
+  return Array.isArray(enviados) ? Math.max(0, enviados.length - validas.length) : 0;
+}
+
+/**
+ * Le agrega al último mensaje de la persona una nota del panel con los
+ * adjuntos que no llegaron, para que Jarvis lo diga. Es un dato, no una orden
+ * de la persona. Pura.
+ */
+export function avisoDescartados(mensajes: MensajeAsistente[], descartados: number): MensajeAsistente[] {
+  if (descartados <= 0 || mensajes.length === 0) return mensajes;
+  const ultimo = mensajes[mensajes.length - 1];
+  const nota = `[Nota del panel: ${descartados === 1 ? "un adjunto (imagen o PDF) no llegó" : `${descartados} adjuntos (imágenes o PDF) no llegaron`} porque pasaban el tope de 3 MB por mensaje o eran más de tres. Decile a la persona que no los pudiste leer y que los mande en otro mensaje.]`;
+  return [...mensajes.slice(0, -1), { ...ultimo, texto: `${ultimo.texto}\n\n${nota}` }];
 }
 
 export interface PropuestaVista {
@@ -702,8 +723,9 @@ export const DECLARACIONES_DEL_GENERAL = DECLARACIONES_DEL_GENERAL_BASE();
 export async function conversarConAsistenteGeneral(
   mensajes: MensajeAsistente[],
   imagenes: ImagenAdjunta[] = [],
-  opciones: { textos?: TextoAdjunto[]; archivos?: ResumenArchivo[]; contexto?: ContextoGeneral | null } = {}
+  opciones: { textos?: TextoAdjunto[]; archivos?: ResumenArchivo[]; contexto?: ContextoGeneral | null; ruta?: string } = {}
 ): Promise<RespuestaJarvis> {
-  const ruta = opciones.contexto ? "/laboratorio" : "/asistente";
-  return conversarConJarvis({ tipo: "todos" }, mensajes, imagenes, { pantalla: "asistente", ruta, textos: opciones.textos, archivos: opciones.archivos, contexto: opciones.contexto ?? null });
+  // 06/12: la pantalla real (Jarvis en /asistente, el Cerebro o el Laboratorio), no siempre «asistente».
+  const ruta = opciones.ruta ? rutaSegura(opciones.ruta) : opciones.contexto ? "/laboratorio" : "/asistente";
+  return conversarConJarvis({ tipo: "todos" }, mensajes, imagenes, { pantalla: pantallaDeRuta(ruta).pantalla, ruta, textos: opciones.textos, archivos: opciones.archivos, contexto: opciones.contexto ?? null });
 }

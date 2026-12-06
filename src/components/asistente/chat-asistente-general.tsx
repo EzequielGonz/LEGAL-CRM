@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Icono } from "@/components/ui/icono-seccion";
 import { TarjetaPropuesta, type Propuesta } from "@/components/asistente/asistente-panel";
 import { BocetoCampanas } from "@/components/asistente/boceto-campanas";
@@ -10,6 +11,10 @@ import { TextoVivo } from "@/components/jarvis/jv-resultado";
 import { OrbeVivo } from "@/components/jarvis/jv-orbe-vivo";
 import { JvConfirmar } from "@/components/jarvis/jv-confirmar";
 import { CharlasAnteriores, type CharlaResumen } from "@/components/asistente/charlas-anteriores";
+import { ResultadosJarvis } from "@/components/asistente/resultados-jarvis";
+import { MAX_ADJUNTOS_BINARIOS, bytesDeBase64, excedeTopeBinarios } from "@/lib/jarvis/adjuntos";
+import type { BorradorVista } from "@/components/jarvis/jv-borrador";
+import type { TarjetaJarvis } from "@/lib/jarvis/tablero";
 
 /**
  * Chat de Jarvis con «Los cuatro perfiles» (05/12; nació el 15/11 como el
@@ -53,6 +58,9 @@ interface Mensaje {
   texto: string;
   propuestas?: Propuesta[];
   enlaces?: { href: string; texto: string }[];
+  /** 06/12: borradores para copiar y tarjetas con datos que deja Jarvis (antes no se mostraban). */
+  borradores?: BorradorVista[];
+  tarjetas?: TarjetaJarvis[];
   error?: boolean;
 }
 
@@ -69,7 +77,6 @@ export interface ContextoChat {
   perfil: string;
 }
 
-const MAX_BYTES_ADJUNTOS = 3_400_000;
 const esPlanilla = (f: File) => /\.(csv|xlsx|xls)$/i.test(f.name);
 
 function leerComoDataUrl(f: Blob): Promise<string> {
@@ -120,6 +127,8 @@ export function ChatAsistenteGeneral({
   variante?: "clasica" | "jarvis";
 }) {
   const jv = variante === "jarvis";
+  // 06/12: la pantalla real (Jarvis, Cerebro o Laboratorio) va con cada pedido.
+  const ruta = usePathname() ?? "/asistente";
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   /** Vuelta 6: la última respuesta recién llegada se escribe en vivo (solo en la variante Jarvis). */
   const [nuevo, setNuevo] = useState<number | null>(null);
@@ -339,6 +348,8 @@ export function ChatAsistenteGeneral({
   async function adjuntar(files: FileList | null) {
     if (!files) return;
     setAviso(null);
+    // 06/12: tope conjunto de 3 MB entre imágenes y PDF (lo que pasa no llega entero al servidor) y de 3 archivos, con aviso.
+    let actuales = adjuntos;
     for (const f of Array.from(files)) {
       if (esPlanilla(f)) {
         if (planillas.length >= MAX_ARCHIVOS) {
@@ -348,24 +359,36 @@ export function ChatAsistenteGeneral({
         void leerPlanilla(f);
         continue;
       }
+      if (!f.type.startsWith("image/") && f.type !== "application/pdf") {
+        setAviso(`«${f.name}» no es una imagen, un PDF ni una planilla (Excel o CSV).`);
+        continue;
+      }
+      if (actuales.length >= MAX_ADJUNTOS_BINARIOS) {
+        setAviso(`Podés adjuntar hasta ${MAX_ADJUNTOS_BINARIOS} imágenes o PDF por mensaje.`);
+        continue;
+      }
+      const ya = actuales.reduce((n, a) => n + bytesDeBase64(a.datos), 0);
       try {
-        if (f.type.startsWith("image/")) {
-          const url = await imagenReducida(f);
-          setAdjuntos((x) => [...x, { mime: "image/jpeg", datos: url.split(",")[1], vista: url, nombre: f.name }].slice(0, 3));
-        } else if (f.type === "application/pdf") {
-          if (f.size > MAX_BYTES_ADJUNTOS) {
-            setAviso(`«${f.name}» pesa demasiado (máximo 3 MB).`);
+        if (f.type === "application/pdf") {
+          const exceso = excedeTopeBinarios(f.name, ya, f.size);
+          if (exceso) {
+            setAviso(exceso);
             continue;
           }
-          const url = await leerComoDataUrl(f);
-          setAdjuntos((x) => [...x, { mime: "application/pdf", datos: url.split(",")[1], vista: null, nombre: f.name }].slice(0, 3));
-        } else {
-          setAviso(`«${f.name}» no es una imagen, un PDF ni una planilla (Excel o CSV).`);
         }
+        const url = f.type === "application/pdf" ? await leerComoDataUrl(f) : await imagenReducida(f);
+        const datos = url.split(",")[1] ?? "";
+        const exceso = excedeTopeBinarios(f.name, ya, bytesDeBase64(datos));
+        if (exceso) {
+          setAviso(exceso);
+          continue;
+        }
+        actuales = [...actuales, f.type === "application/pdf" ? { mime: "application/pdf", datos, vista: null, nombre: f.name } : { mime: "image/jpeg", datos, vista: url, nombre: f.name }];
       } catch {
         setAviso(`No se pudo leer «${f.name}».`);
       }
     }
+    setAdjuntos(actuales);
     if (archivo.current) archivo.current.value = "";
   }
 
@@ -396,12 +419,21 @@ export function ChatAsistenteGeneral({
             mensajes: historial.filter((m) => !m.error).map((m) => ({ rol: m.rol, texto: m.texto })),
             imagenes: enviados.map((i) => ({ mime: i.mime, datos: i.datos })),
             archivos: resumenesListos(),
+            ruta,
             ...(contexto ? { contexto } : {}),
           }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data?.error ?? "No pude responder.");
-        const respuesta: Mensaje = { rol: "asistente", texto: data.texto, propuestas: data.propuestas ?? [], enlaces: data.enlaces ?? [] };
+        const descartados = Number(data?.adjuntosDescartados) || 0;
+        const respuesta: Mensaje = {
+          rol: "asistente",
+          texto: descartados > 0 ? `${data.texto}\n\n(${descartados === 1 ? "Un adjunto no llegó" : `${descartados} adjuntos no llegaron`}: entre imágenes y PDF el máximo es 3 MB por mensaje. Mandalos en otro mensaje.)` : data.texto,
+          propuestas: data.propuestas ?? [],
+          enlaces: data.enlaces ?? [],
+          borradores: data.borradores ?? [],
+          tarjetas: data.tarjetas ?? [],
+        };
         setMensajes((m) => {
           setNuevo(m.length);
           return [...m, respuesta];
@@ -546,6 +578,7 @@ export function ChatAsistenteGeneral({
                       ) : (
                         <p className={jv ? "jv-burbuja-texto" : `whitespace-pre-wrap text-sm ${m.rol === "usuario" ? "" : m.error ? "text-red-700" : "text-slate-800"}`}>{m.texto}</p>
                       )}
+                      <ResultadosJarvis tarjetas={m.tarjetas} borradores={m.borradores} variante={jv ? "jarvis" : "clasica"} />
                       {planes.length > 0 && <BocetoCampanas propuestas={planes} alCambiar={(np) => actualizarPropuesta(i, np)} />}
                       {otras.map((p) =>
                         jv ? <JvConfirmar key={p.id} p={p} alCambiar={(np) => actualizarPropuesta(i, np)} /> : <TarjetaPropuesta key={p.id} p={p} alCambiar={(np) => actualizarPropuesta(i, np)} />

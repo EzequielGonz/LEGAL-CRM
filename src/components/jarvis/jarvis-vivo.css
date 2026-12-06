@@ -536,7 +536,8 @@ html .jv-escenario .jv-panel, html[data-modo] .jv-escenario .jv-panel { backgrou
 .jv-adjunto { display: inline-flex; align-items: center; gap: 0.4rem; max-width: 100%; padding: 0.25rem 0.35rem 0.25rem 0.7rem; font-size: 0.8rem; }
 .jv-adjunto-tipo { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: rgb(56 225 255); }
 .jv-adjunto-nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 14rem; }
-.jv-adjunto-quitar { display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border: 0; border-radius: 9999px; background: rgb(255 255 255 / 0.08); color: var(--jv-texto); cursor: pointer; }
+/* 06/12: área táctil de 44 px (2,75rem), como el resto del panel. */
+.jv-adjunto-quitar { flex: none; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; min-width: 2.75rem; min-height: 2.75rem; border: 0; border-radius: 9999px; background: rgb(255 255 255 / 0.08); color: var(--jv-texto); cursor: pointer; }
 .jv-adjunto-quitar:hover { background: rgb(255 255 255 / 0.16); }
 .jv-adjunto-quitar:focus-visible { outline: 2px solid rgb(56 225 255 / 0.9); outline-offset: 2px; }
 .jv-modo .jv-adjunto-aviso { color: #ff8fa3; }

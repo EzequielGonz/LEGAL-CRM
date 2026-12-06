@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
-import { conversarConAsistenteGeneral, validarImagenes, validarTextos, type MensajeAsistente } from "@/lib/asistente/motor";
+import { adjuntosDescartados, avisoDescartados, conversarConAsistenteGeneral, validarImagenes, validarTextos, type MensajeAsistente } from "@/lib/asistente/motor";
 import { resolverPerfil, sanearResumenes } from "@/lib/asistente/general";
 import { AVISO_SIN_CREDITO_IA, esFaltaDeCreditoIA } from "@/lib/ia/credito";
 import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
@@ -14,7 +14,7 @@ export const maxDuration = 60;
  * perfiles» (la usan Jarvis en pantalla completa, el Cerebro y el Laboratorio
  * del bot, con sus planillas para campañas). Ahora también respeta el tope de
  * gasto de IA compartido. body: { mensajes, imagenes?, textos?,
- * archivos?: [resumen de cada planilla], contexto?: { tipo: "laboratorio", perfil } }. De las planillas solo llega el
+ * archivos?: [resumen de cada planilla], contexto?: { tipo: "laboratorio", perfil }, ruta? }. De las planillas solo llega el
  * resumen enmascarado (las filas se subieron aparte y no las ve el modelo).
  * Responde texto, propuestas (que se confirman aparte) y botones a pantallas.
  * No envía mensajes a nadie ni ejecuta acciones por su cuenta.
@@ -38,10 +38,18 @@ export async function POST(request: Request) {
   // 15/11: abierto dentro del Laboratorio del bot, con un perfil elegido.
   const perfilLab = body?.contexto?.tipo === "laboratorio" ? resolverPerfil(body.contexto.perfil) : null;
   const contexto = perfilLab && "perfil" in perfilLab ? { tipo: "laboratorio" as const, perfil: perfilLab.perfil } : null;
+  // 06/12: imágenes o PDF que no entran se cuentan y Jarvis lo dice (antes se descartaban callados).
+  const imagenes = validarImagenes(body?.imagenes);
+  const descartados = adjuntosDescartados(body?.imagenes, imagenes);
   try {
-    return NextResponse.json(
-      await conversarConAsistenteGeneral(mensajes, validarImagenes(body?.imagenes), { textos: validarTextos(body?.textos), archivos: sanearResumenes(body?.archivos), contexto })
-    );
+    const r = await conversarConAsistenteGeneral(avisoDescartados(mensajes, descartados), imagenes, {
+      textos: validarTextos(body?.textos),
+      archivos: sanearResumenes(body?.archivos),
+      contexto,
+      // 06/12: la pantalla real desde donde se habla (Jarvis, Cerebro o Laboratorio).
+      ruta: typeof body?.ruta === "string" ? body.ruta : undefined,
+    });
+    return NextResponse.json({ ...r, adjuntosDescartados: descartados });
   } catch (err) {
     console.error("[asistente/general]", err);
     if (esFaltaDeCreditoIA(err)) return NextResponse.json({ error: `${AVISO_SIN_CREDITO_IA} Jarvis vuelve solo cuando haya saldo.` }, { status: 503 });
