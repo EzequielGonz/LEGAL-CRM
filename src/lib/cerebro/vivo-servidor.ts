@@ -28,12 +28,8 @@ import {
 } from "@/lib/cerebro/memoria";
 import { COLUMNAS_SQL_PENDIENTE, filaAPendiente, type PendienteVivo } from "@/lib/cerebro/pendientes";
 import { MAX_REINTENTOS_CEREBRO, type ConteoSeguimientos } from "@/lib/cerebro/salud-cerebro";
-import { filasDeAlcance, validarPedido } from "@/lib/bandeja-claude";
-import { claseFinal } from "@/lib/oficina/clases";
-import { COLUMNAS_OFICINA, triar } from "@/lib/oficina/servidor";
+import { COLUMNAS_OFICINA } from "@/lib/oficina/servidor";
 import { filaATareaOficina, type TareaOficina } from "@/lib/oficina/reglas";
-import { marcaDe } from "@/lib/marca";
-import type { Alcance } from "@/lib/alcance";
 import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
 import { reviewFollowupTask } from "@/lib/seguimiento/panel";
 
@@ -229,43 +225,6 @@ export async function leerTareasAbiertas(limite = 30): Promise<TareaOficina[]> {
   }
 }
 
-/**
- * Deja una tarea en la Oficina desde el Cerebro, igual que POST /api/oficina
- * (mismo triaje, mismas filas por alcance; origen 'oficina' para que la
- * Oficina la muestre en todas sus listas). No ejecuta nada.
- */
-export async function crearTareaDesdeCerebro(alcance: Alcance, pedidoCrudo: string): Promise<{ ok: true; tareas: TareaOficina[] } | { ok: false; error: string }> {
-  const pedido = validarPedido(pedidoCrudo);
-  if (!pedido.ok) return pedido;
-  const filas = filasDeAlcance(alcance);
-  const triaje = await triar(pedido.valor, alcance, filas.length === 1 ? filas[0].rubro_id : null);
-  const clase = claseFinal(triaje.clase, pedido.valor, triaje.ruta);
-  const grupo = filas.length > 1 ? crypto.randomUUID() : null;
-  const { data, error } = await createAdminClient()
-    .from("bandeja_claude" as any)
-    .insert(
-      filas.map((f) => ({
-        rubro_id: f.rubro_id,
-        alcance,
-        grupo_id: grupo,
-        pedido: pedido.valor,
-        estado: "pendiente",
-        origen: "oficina",
-        titulo: (filas.length > 1 && f.slug ? `${triaje.titulo} · ${marcaDe(f.slug).nombre}` : triaje.titulo).slice(0, 120),
-        area: triaje.ruta[0],
-        ruta: triaje.ruta,
-        triaje: triaje.plan || null,
-        clase,
-      })),
-    )
-    .select(COLUMNAS_OFICINA);
-  if (error) {
-    console.error("[cerebro/oficina]", error.message);
-    return { ok: false, error: "No se pudo dejar la tarea en la Oficina." };
-  }
-  return { ok: true, tareas: ((data ?? []) as unknown[]).map(filaATareaOficina).filter((t): t is TareaOficina => !!t) };
-}
-
 /** Tareas por id (para mostrar el estado real después de «Ordenale»). */
 export async function leerTareasPorId(ids: readonly string[]): Promise<TareaOficina[]> {
   if (ids.length === 0) return [];
@@ -277,32 +236,42 @@ export async function leerTareasPorId(ids: readonly string[]): Promise<TareaOfic
 // --------------------------------------------------------------------------
 // Seguimientos que no salieron
 
-const SLUG_DE: Record<string, RubroSlug> = Object.fromEntries(Object.entries(RUBRO_IDS).map(([s, id]) => [id, s as RubroSlug]));
 const DOS_HORAS = 2 * 3_600_000;
 
-/** Conteo por rubro de seguimientos fallidos, en conflicto, inciertos y atrasados. null si no se pudo leer. */
+/** Los que no se pueden reintentar (sin teléfono): mismo criterio que /tel[eé]fono/i. */
+const PATRON_SIN_TELEFONO = "%tel_fono%";
+/** Filtro PostgREST: fallidos que SÍ se pueden reintentar (sin motivo, o un motivo que no es el teléfono). */
+const SIN_MOTIVO_TELEFONO = `status_reason.is.null,status_reason.not.ilike.${PATRON_SIN_TELEFONO.replace(/%/g, "*")}`;
+
+/**
+ * Conteo por rubro de seguimientos fallidos, en conflicto, inciertos y
+ * atrasados. null si no se pudo leer. Cuenta con `count: "exact"` y `head`
+ * (sin traer filas): antes se leían hasta 5.000 filas, pero Supabase corta en
+ * `max_rows` (1.000 por defecto) y el conteo quedaba corto sin aviso
+ * (revisión de Ingeniería del 06/12). Son 20 conteos chicos en paralelo.
+ */
 export async function contarSeguimientos(ahora: Date = new Date()): Promise<ConteoSeguimientos[] | null> {
   try {
+    const db = createAdminClient();
     const limite = new Date(ahora.getTime() - DOS_HORAS).toISOString();
-    const { data, error } = await createAdminClient()
-      .from("followup_tasks")
-      .select("rubro_id, status, status_reason, scheduled_at")
-      .or(`status.in.(fallida,conflicto,a_revisar),and(status.eq.programada,scheduled_at.lt."${limite}")`)
-      .limit(5000);
-    if (error) throw error;
-    const out = new Map<RubroSlug, ConteoSeguimientos>();
-    for (const slug of Object.keys(RUBRO_IDS) as RubroSlug[]) out.set(slug, { slug, fallida: 0, fallidaSinTelefono: 0, conflicto: 0, aRevisar: 0, atrasados: 0 });
-    for (const f of (data ?? []) as any[]) {
-      const c = out.get(SLUG_DE[f.rubro_id]);
-      if (!c) continue;
-      if (f.status === "fallida") {
-        c.fallida++;
-        if (/tel[eé]fono/i.test(f.status_reason ?? "")) c.fallidaSinTelefono++;
-      } else if (f.status === "conflicto") c.conflicto++;
-      else if (f.status === "a_revisar") c.aRevisar++;
-      else if (f.status === "programada") c.atrasados++;
-    }
-    return [...out.values()];
+    const contar = async (rubroId: string, filtro: (q: any) => any): Promise<number> => {
+      const { count, error } = await filtro(db.from("followup_tasks").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId));
+      if (error) throw error;
+      return count ?? 0;
+    };
+    return await Promise.all(
+      (Object.keys(RUBRO_IDS) as RubroSlug[]).map(async (slug): Promise<ConteoSeguimientos> => {
+        const id = RUBRO_IDS[slug];
+        const [fallida, fallidaSinTelefono, conflicto, aRevisar, atrasados] = await Promise.all([
+          contar(id, (q) => q.eq("status", "fallida")),
+          contar(id, (q) => q.eq("status", "fallida").ilike("status_reason", PATRON_SIN_TELEFONO)),
+          contar(id, (q) => q.eq("status", "conflicto")),
+          contar(id, (q) => q.eq("status", "a_revisar")),
+          contar(id, (q) => q.eq("status", "programada").lt("scheduled_at", limite)),
+        ]);
+        return { slug, fallida, fallidaSinTelefono, conflicto, aRevisar, atrasados };
+      }),
+    );
   } catch (e) {
     console.error("[cerebro/seguimientos]", e instanceof Error ? e.message : e);
     return null;
@@ -321,8 +290,9 @@ export async function reintentarFallidos(slug: RubroSlug): Promise<{ reintentado
     .select("id, status_reason")
     .eq("rubro_id", RUBRO_IDS[slug])
     .eq("status", "fallida")
+    .or(SIN_MOTIVO_TELEFONO)
     .order("updated_at", { ascending: true })
-    .limit(MAX_REINTENTOS_CEREBRO + 100);
+    .limit(MAX_REINTENTOS_CEREBRO + 25);
   if (error) throw error;
   const candidatos = ((data ?? []) as { id: string; status_reason: string | null }[]).filter((t) => !/tel[eé]fono/i.test(t.status_reason ?? ""));
   let reintentados = 0;
@@ -335,5 +305,13 @@ export async function reintentarFallidos(slug: RubroSlug): Promise<{ reintentado
       saltados++;
     }
   }
-  return { reintentados, saltados, quedan: Math.max(0, candidatos.length - MAX_REINTENTOS_CEREBRO) };
+  // Cuántos fallidos reintentables quedan de verdad (no solo entre las filas leídas).
+  const { count, error: errQ } = await createAdminClient()
+    .from("followup_tasks")
+    .select("id", { count: "exact", head: true })
+    .eq("rubro_id", RUBRO_IDS[slug])
+    .eq("status", "fallida")
+    .or(SIN_MOTIVO_TELEFONO);
+  const quedan = errQ || count == null ? Math.max(0, candidatos.length - reintentados - saltados) : count;
+  return { reintentados, saltados, quedan };
 }

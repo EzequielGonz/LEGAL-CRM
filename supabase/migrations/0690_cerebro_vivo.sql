@@ -10,7 +10,10 @@
 -- Qué hace (solo agrega; no cambia ni borra datos):
 --  1. cerebro_pendientes: lo que depende de los dueños, las preguntas abiertas
 --     y las ideas para más adelante. Estado abierto / hecho / delegado /
---     archivado; respuesta; la tarea de la Oficina a la que se delegó.
+--     archivado; respuesta; la tarea de la Oficina a la que se delegó (y el
+--     grupo, si se delegó «los 4 por separado»); la regla de lo aprendido
+--     que dejó la respuesta (conocimiento_id), para archivarla si se
+--     deshace (revisión de Ingeniería del 06/12).
 --     Rubro opcional (null = para todos) y alcance jsonb cuando se delega.
 --  2. cerebro_informes: el informe semanal del panel (velocidad, bots,
 --     captados por rubro), SOLO cifras agregadas, sin datos de personas. Se
@@ -43,12 +46,18 @@ create table if not exists public.cerebro_pendientes (
   respuesta text check (respuesta is null or char_length(respuesta) <= 2000),
   alcance jsonb check (alcance is null or jsonb_typeof(alcance) = 'object'),
   delegado_bandeja_id uuid references public.bandeja_claude(id),
+  delegado_grupo_id uuid,
+  conocimiento_id uuid references public.cerebro_conocimiento(id),
   origen text not null default 'panel' check (char_length(origen) <= 60),
   clave_origen text unique,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   cerrado_at timestamptz
 );
+
+-- Por si una versión anterior de esta migración ya creó la tabla sin estas columnas.
+alter table public.cerebro_pendientes add column if not exists delegado_grupo_id uuid;
+alter table public.cerebro_pendientes add column if not exists conocimiento_id uuid references public.cerebro_conocimiento(id);
 
 create index if not exists cerebro_pendientes_abiertos_idx
   on public.cerebro_pendientes (columna, created_at)

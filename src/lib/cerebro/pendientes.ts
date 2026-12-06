@@ -35,13 +35,17 @@ export interface PendienteVivo {
   respuesta: string | null;
   alcance: Alcance | null;
   delegado_bandeja_id: string | null;
+  /** Si se delegó «por separado» (una tarea por rubro), el grupo de esas tareas. */
+  delegado_grupo_id: string | null;
+  /** La fila de lo aprendido que dejó «Responder»; se archiva si se deshace. */
+  conocimiento_id: string | null;
   origen: string;
   created_at: string;
   updated_at: string;
   cerrado_at: string | null;
 }
 
-export const COLUMNAS_SQL_PENDIENTE = "id, columna, texto, rubro_id, urgente, estado, respuesta, alcance, delegado_bandeja_id, origen, created_at, updated_at, cerrado_at";
+export const COLUMNAS_SQL_PENDIENTE = "id, columna, texto, rubro_id, urgente, estado, respuesta, alcance, delegado_bandeja_id, delegado_grupo_id, conocimiento_id, origen, created_at, updated_at, cerrado_at";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const esUuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
@@ -114,7 +118,12 @@ export function accionPermitida(estado: EstadoPendiente, accion: AccionPendiente
   return estado === "abierto";
 }
 
-/** El cambio que se guarda en la fila (sin el id de la tarea delegada, que lo pone el servidor). */
+/**
+ * El cambio que se guarda en la fila. Para «delegar» es la reserva (abierto →
+ * delegado) que se hace ANTES de crear la tarea en la Oficina; los ids de la
+ * tarea se guardan después con `datosDelegacion`. Si la Oficina falla, la
+ * reserva se deshace con `deshacerReserva` (revisión de Ingeniería del 06/12).
+ */
 export function cambioDeAccion(a: AccionValidada, ahora: Date = new Date()): Partial<PendienteVivo> {
   const at = ahora.toISOString();
   switch (a.accion) {
@@ -127,8 +136,24 @@ export function cambioDeAccion(a: AccionValidada, ahora: Date = new Date()): Par
     case "archivar":
       return { estado: "archivado", cerrado_at: at, updated_at: at };
     case "reabrir":
-      return { estado: "abierto", cerrado_at: null, updated_at: at };
+      // La regla que dejó «Responder» se archiva en el servidor; acá se suelta el vínculo.
+      return { estado: "abierto", cerrado_at: null, conocimiento_id: null, updated_at: at };
   }
+}
+
+/** Vuelve a «abierto» un pendiente reservado para delegar cuando la Oficina no pudo crear la tarea. */
+export function deshacerReserva(ahora: Date = new Date()): Partial<PendienteVivo> {
+  return { estado: "abierto", alcance: null, cerrado_at: null, updated_at: ahora.toISOString() };
+}
+
+/** Qué tarea (o grupo de tareas «por separado») quedó en la Oficina. */
+export function datosDelegacion(tareas: readonly { id: string; grupo_id?: string | null }[], grupoId: string | null): Pick<PendienteVivo, "delegado_bandeja_id" | "delegado_grupo_id"> {
+  return { delegado_bandeja_id: tareas[0]?.id ?? null, delegado_grupo_id: grupoId ?? tareas[0]?.grupo_id ?? null };
+}
+
+/** La regla de lo aprendido que hay que archivar al deshacer (null si no dejó ninguna). */
+export function conocimientoAArchivar(p: Pick<PendienteVivo, "conocimiento_id">, accion: AccionPendiente): string | null {
+  return accion === "reabrir" && esUuid(p.conocimiento_id) ? p.conocimiento_id : null;
 }
 
 /** Una respuesta a una pregunta abierta queda como regla en lo aprendido (así el Cerebro la usa al responder). */
@@ -174,6 +199,8 @@ export function filaAPendiente(f: unknown): PendienteVivo | null {
     respuesta: typeof o.respuesta === "string" ? o.respuesta : null,
     alcance: o.alcance ? normalizarAlcance(o.alcance) : null,
     delegado_bandeja_id: typeof o.delegado_bandeja_id === "string" ? o.delegado_bandeja_id : null,
+    delegado_grupo_id: typeof o.delegado_grupo_id === "string" ? o.delegado_grupo_id : null,
+    conocimiento_id: typeof o.conocimiento_id === "string" ? o.conocimiento_id : null,
     origen: typeof o.origen === "string" ? o.origen : "panel",
     created_at: typeof o.created_at === "string" ? o.created_at : "",
     updated_at: typeof o.updated_at === "string" ? o.updated_at : "",

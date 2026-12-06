@@ -1,12 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { destinoDeCuerpo, filasDeAlcance, validarPedido } from "@/lib/bandeja-claude";
-import { claseFinal } from "@/lib/oficina/clases";
-import { normalizarCandidatos } from "@/lib/oficina/ejecucion";
-import { esArea, filaATareaOficina, normalizarRuta } from "@/lib/oficina/reglas";
-import { COLUMNAS_OFICINA, leerOficina, triar } from "@/lib/oficina/servidor";
-import { marcaDe } from "@/lib/marca";
+import { destinoDeCuerpo } from "@/lib/bandeja-claude";
+import { esArea } from "@/lib/oficina/reglas";
+import { crearTareasOficina, leerOficina } from "@/lib/oficina/servidor";
 
 export const dynamic = "force-dynamic";
 
@@ -34,42 +30,10 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => ({}));
   const destino = destinoDeCuerpo(body);
   if (!destino.ok) return NextResponse.json({ error: destino.error }, { status: 400 });
-  const pedido = validarPedido(body?.pedido);
-  if (!pedido.ok) return NextResponse.json({ error: pedido.error }, { status: 400 });
   const depto = esArea(body?.departamento) && body.departamento !== "direccion" ? body.departamento : null;
 
-  const alcance = destino.valor;
-  const filas = filasDeAlcance(alcance);
-  const triaje = await triar(pedido.valor, alcance, filas.length === 1 ? filas[0].rubro_id : null);
-  const ruta = depto ? normalizarRuta([depto, ...triaje.ruta]) : triaje.ruta;
-  const clase = claseFinal(triaje.clase, pedido.valor, ruta);
-  const grupo = filas.length > 1 ? crypto.randomUUID() : null;
-  const candidatos = body?.candidatos === undefined ? null : normalizarCandidatos(body.candidatos);
-
-  const { data, error } = await createAdminClient()
-    .from("bandeja_claude" as any)
-    .insert(
-      filas.map((f) => ({
-        rubro_id: f.rubro_id,
-        alcance,
-        grupo_id: grupo,
-        pedido: pedido.valor,
-        estado: "pendiente",
-        origen: "oficina",
-        titulo: (filas.length > 1 && f.slug ? `${triaje.titulo} · ${marcaDe(f.slug).nombre}` : triaje.titulo).slice(0, 120),
-        area: ruta[0],
-        ruta,
-        triaje: triaje.plan || null,
-        clase,
-        arena_candidatos: candidatos,
-      })),
-    )
-    .select(COLUMNAS_OFICINA);
-  if (error) {
-    console.error("[oficina/crear]", error.message);
-    return NextResponse.json({ error: "No se pudo guardar la tarea." }, { status: 500 });
-  }
-  const tareas = (data ?? []).map(filaATareaOficina).filter(Boolean);
+  const r = await crearTareasOficina({ alcance: destino.valor, pedido: body?.pedido, departamento: depto, candidatos: body?.candidatos });
+  if (!r.ok) return NextResponse.json({ error: r.status === 500 ? "No se pudo guardar la tarea." : r.error }, { status: r.status });
   // `tarea` se mantiene para quienes leen una sola (barra del Cerebro).
-  return NextResponse.json({ tareas, tarea: tareas[0] ?? null, grupo_id: grupo, plan: triaje.plan, rapida: triaje.rapida, ordenadaPor: triaje.fuente }, { status: 201 });
+  return NextResponse.json({ tareas: r.tareas, tarea: r.tareas[0] ?? null, grupo_id: r.grupo_id, plan: r.plan, rapida: r.rapida, ordenadaPor: r.ordenadaPor }, { status: 201 });
 }

@@ -21,7 +21,9 @@ import {
   type GeneradorOficina,
   type RespuestaGenerador,
 } from "@/lib/oficina/ejecucion";
-import { TEXTO_SIN_CLAUDE, filaATareaOficina, leerTriaje, promptTriaje, rutaPorPalabras, tituloDePedido, type Paso, type TareaOficina, type Triaje } from "@/lib/oficina/reglas";
+import { TEXTO_SIN_CLAUDE, filaATareaOficina, leerTriaje, normalizarRuta, promptTriaje, rutaPorPalabras, tituloDePedido, type Area, type Paso, type TareaOficina, type Triaje } from "@/lib/oficina/reglas";
+import { filasDeAlcance, validarPedido } from "@/lib/bandeja-claude";
+import { marcaDe } from "@/lib/marca";
 
 /**
  * Oficina de agentes, lado servidor (22/11, ampliado el 27/11):
@@ -134,6 +136,53 @@ export async function triar(pedido: string, alcance: Alcance | null = null, rubr
 /** Columnas de antes de la 0651/0652 (por si la base todavía no tiene las nuevas). */
 const COLUMNAS_BASE = "id, rubro_id, estado, area, ruta, recorrido, titulo, pedido, triaje, decision, decision_nota, resultado, resultado_enlaces, motivo_espera, tomada_at, updated_at, created_at";
 export const COLUMNAS_OFICINA = `${COLUMNAS_BASE}, alcance, grupo_id, ejecutor, clase, repaso, repaso_nota, resultado_gemini, arena, arena_candidatos, costo_usd, intentos, ultimo_error`;
+
+/** Lo que devuelve dejar una tarea en la Oficina (una fila por rubro si es «por separado»). */
+export type TareasCreadas =
+  | { ok: true; tareas: TareaOficina[]; grupo_id: string | null; plan: string; rapida: boolean; ordenadaPor: "gemini" | "palabras" }
+  | { ok: false; status: number; error: string };
+
+/**
+ * Deja una tarea en la Oficina: triaje (una sola vez aunque sean varias filas),
+ * clase, grupo si es «por separado» y una fila por rubro. No ejecuta nada.
+ * La usan POST /api/oficina y el Cerebro (Delegar), para no tener dos copias
+ * que se desalineen (revisión de Ingeniería del 06/12).
+ */
+export async function crearTareasOficina(o: { alcance: Alcance; pedido: unknown; departamento?: Area | null; candidatos?: unknown }): Promise<TareasCreadas> {
+  const pedido = validarPedido(o.pedido);
+  if (!pedido.ok) return { ok: false, status: 400, error: pedido.error };
+  const filas = filasDeAlcance(o.alcance);
+  const triaje = await triar(pedido.valor, o.alcance, filas.length === 1 ? filas[0].rubro_id : null);
+  const ruta = o.departamento ? normalizarRuta([o.departamento, ...triaje.ruta]) : triaje.ruta;
+  const clase = claseFinal(triaje.clase, pedido.valor, ruta);
+  const grupo = filas.length > 1 ? crypto.randomUUID() : null;
+  const candidatos = o.candidatos === undefined ? null : normalizarCandidatos(o.candidatos);
+  const { data, error } = await createAdminClient()
+    .from("bandeja_claude" as any)
+    .insert(
+      filas.map((f) => ({
+        rubro_id: f.rubro_id,
+        alcance: o.alcance,
+        grupo_id: grupo,
+        pedido: pedido.valor,
+        estado: "pendiente",
+        origen: "oficina",
+        titulo: (filas.length > 1 && f.slug ? `${triaje.titulo} · ${marcaDe(f.slug).nombre}` : triaje.titulo).slice(0, 120),
+        area: ruta[0],
+        ruta,
+        triaje: triaje.plan || null,
+        clase,
+        arena_candidatos: candidatos,
+      })),
+    )
+    .select(COLUMNAS_OFICINA);
+  if (error) {
+    console.error("[oficina/crear]", error.message);
+    return { ok: false, status: 500, error: "No se pudo guardar la tarea en la Oficina." };
+  }
+  const tareas = ((data ?? []) as unknown[]).map(filaATareaOficina).filter((t): t is TareaOficina => !!t);
+  return { ok: true, tareas, grupo_id: grupo, plan: triaje.plan, rapida: triaje.rapida, ordenadaPor: triaje.fuente };
+}
 
 /** Error de Postgres «la columna no existe»: la migración todavía no se aplicó. */
 const sinColumna = (e: any) => e?.code === "42703" || /column .* does not exist/i.test(String(e?.message ?? ""));

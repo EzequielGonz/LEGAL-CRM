@@ -5,19 +5,24 @@ import {
   COLUMNAS_SQL_PENDIENTE,
   accionPermitida,
   cambioDeAccion,
+  conocimientoAArchivar,
   conocimientoDeRespuesta,
+  datosDelegacion,
+  deshacerReserva,
   filaAPendiente,
   pedidoDelegacion,
   validarAccion,
   validarNuevoPendiente,
 } from "@/lib/cerebro/pendientes";
-import { crearTareaDesdeCerebro, leerPendientes, leerTareasAbiertas } from "@/lib/cerebro/vivo-servidor";
+import { leerPendientes, leerTareasAbiertas } from "@/lib/cerebro/vivo-servidor";
+import { crearTareasOficina } from "@/lib/oficina/servidor";
 import { etapaDe, ETIQUETA_ETAPA } from "@/lib/oficina/reglas";
 import { RUBRO_IDS } from "@/lib/rubros";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
+const CAMBIO = "Ese pendiente ya cambió: actualizá la pantalla.";
 const SIN_0690 = "Todavía falta activar los pendientes del Cerebro (migración 0690). Avisale a Claude.";
 
 /** Pendientes del Cerebro (base) y lo que Claude tiene abierto en la Oficina. */
@@ -49,8 +54,12 @@ export async function POST(request: Request) {
 
 /**
  * Hecho, responder, delegar, archivar o reabrir: { id, accion, respuesta?, alcance? }.
- * Responder deja la respuesta como regla en lo aprendido (el Cerebro la usa al contestar).
- * Delegar deja una tarea en la Oficina con el alcance elegido (el rubro del pendiente si tiene).
+ * Responder deja la respuesta como regla en lo aprendido (el Cerebro la usa al
+ * contestar) y guarda cuál; «Deshacer» archiva esa regla (no la borra).
+ * Delegar primero reserva el pendiente (abierto → delegado, condicional) y
+ * recién después crea la tarea en la Oficina con el alcance elegido; si la
+ * Oficina falla, el pendiente vuelve a abierto. Así un doble envío o dos
+ * pestañas no dejan tareas duplicadas (revisión de Ingeniería del 06/12).
  */
 export async function PATCH(request: Request) {
   const auth = await requireSession(request);
@@ -60,12 +69,12 @@ export async function PATCH(request: Request) {
   const db = createAdminClient();
   const { data: fila, error: errLeer } = await db.from("cerebro_pendientes" as any).select(COLUMNAS_SQL_PENDIENTE).eq("id", v.valor.id).maybeSingle();
   if (errLeer) {
-    const falta = /does not exist|relation|schema cache/i.test(errLeer.message);
+    const falta = /does not exist|relation|schema cache|column/i.test(errLeer.message);
     return NextResponse.json({ error: falta ? SIN_0690 : "No se pudo leer el pendiente." }, { status: falta ? 503 : 500 });
   }
   const p = filaAPendiente(fila);
   if (!p) return NextResponse.json({ error: "Pendiente no encontrado." }, { status: 404 });
-  if (!accionPermitida(p.estado, v.valor.accion)) return NextResponse.json({ error: "Ese pendiente ya cambió: actualizá la pantalla." }, { status: 409 });
+  if (!accionPermitida(p.estado, v.valor.accion)) return NextResponse.json({ error: CAMBIO }, { status: 409 });
 
   // Rubros separados: un pendiente de un rubro solo se delega a ese rubro.
   if (v.valor.accion === "delegar" && p.rubro_id && v.valor.alcance) {
@@ -74,28 +83,57 @@ export async function PATCH(request: Request) {
     if (!propio) return NextResponse.json({ error: "Este pendiente es de un rubro: delegalo a ese rubro." }, { status: 400 });
   }
 
-  const cambio: Record<string, unknown> = { ...cambioDeAccion(v.valor) };
-  let tareaId: string | null = null;
-  if (v.valor.accion === "delegar" && v.valor.alcance) {
-    const t = await crearTareaDesdeCerebro(v.valor.alcance, pedidoDelegacion(p));
-    if (!t.ok) return NextResponse.json({ error: t.error }, { status: 500 });
-    tareaId = t.tareas[0]?.id ?? null;
-    cambio.delegado_bandeja_id = tareaId;
+  // Deshacer una respuesta: la regla que dejó se archiva antes de reabrir.
+  const archivar = conocimientoAArchivar(p, v.valor.accion);
+  if (archivar) {
+    const { error: errA } = await db.from("cerebro_conocimiento" as any).update({ archivada_at: new Date().toISOString() }).eq("id", archivar).is("archivada_at", null);
+    if (errA) {
+      console.error("[cerebro/pendientes→archivar regla]", errA.message);
+      return NextResponse.json({ error: "No se pudo archivar la regla que dejó la respuesta. Probá de nuevo." }, { status: 500 });
+    }
   }
 
-  const { data, error } = await db.from("cerebro_pendientes" as any).update(cambio).eq("id", p.id).eq("estado", p.estado).select(COLUMNAS_SQL_PENDIENTE).maybeSingle();
+  // Reserva condicional: solo cambia si sigue en el estado que se leyó.
+  const { data, error } = await db.from("cerebro_pendientes" as any).update(cambioDeAccion(v.valor)).eq("id", p.id).eq("estado", p.estado).select(COLUMNAS_SQL_PENDIENTE).maybeSingle();
   if (error) {
     console.error("[cerebro/pendientes]", error.message);
     return NextResponse.json({ error: "No se pudo guardar. Probá de nuevo." }, { status: 500 });
   }
-  if (!data) return NextResponse.json({ error: "Ese pendiente ya cambió: actualizá la pantalla." }, { status: 409 });
+  if (!data) return NextResponse.json({ error: CAMBIO }, { status: 409 });
+  let item = filaAPendiente(data);
+
+  let tareaId: string | null = null;
+  let tareas = 0;
+  if (v.valor.accion === "delegar" && v.valor.alcance) {
+    const t = await crearTareasOficina({ alcance: v.valor.alcance, pedido: pedidoDelegacion(p) });
+    if (!t.ok) {
+      // Solo se deshace esta reserva (misma marca de tiempo), no una delegación anterior ni otra pestaña.
+      let atras = db.from("cerebro_pendientes" as any).update(deshacerReserva()).eq("id", p.id).eq("estado", "delegado");
+      if (item?.updated_at) atras = atras.eq("updated_at", item.updated_at);
+      const { error: errV } = await atras;
+      if (errV) console.error("[cerebro/pendientes→volver a abierto]", errV.message);
+      return NextResponse.json({ error: `${t.error} El pendiente sigue abierto.` }, { status: t.status === 400 ? 400 : 500 });
+    }
+    tareas = t.tareas.length;
+    const datos = datosDelegacion(t.tareas, t.grupo_id);
+    tareaId = datos.delegado_bandeja_id;
+    const { data: d2, error: errD } = await db.from("cerebro_pendientes" as any).update(datos).eq("id", p.id).select(COLUMNAS_SQL_PENDIENTE).maybeSingle();
+    if (errD) console.error("[cerebro/pendientes→ids de la tarea]", errD.message);
+    else if (d2) item = filaAPendiente(d2);
+  }
 
   let aprendido = false;
   if (v.valor.accion === "responder" && v.valor.respuesta) {
     const c = conocimientoDeRespuesta(p, v.valor.respuesta);
-    const { error: errC } = await db.from("cerebro_conocimiento" as any).insert({ ...c, rubro_id: p.rubro_id, creado_por: "operador" });
-    aprendido = !errC;
+    const { data: k, error: errC } = await db.from("cerebro_conocimiento" as any).insert({ ...c, rubro_id: p.rubro_id, creado_por: "operador" }).select("id").single();
     if (errC) console.error("[cerebro/pendientes→conocimiento]", errC.message);
+    const kid = (k as { id?: unknown } | null)?.id;
+    if (!errC && typeof kid === "string") {
+      aprendido = true;
+      const { data: d3, error: errK } = await db.from("cerebro_pendientes" as any).update({ conocimiento_id: kid }).eq("id", p.id).select(COLUMNAS_SQL_PENDIENTE).maybeSingle();
+      if (errK) console.error("[cerebro/pendientes→id de la regla]", errK.message);
+      else if (d3) item = filaAPendiente(d3);
+    }
   }
-  return NextResponse.json({ item: filaAPendiente(data), tarea: tareaId, aprendido });
+  return NextResponse.json({ item, tarea: tareaId, tareas, aprendido, reglaArchivada: !!archivar });
 }
