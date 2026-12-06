@@ -104,10 +104,66 @@ Probado en la copia, sin build:
 
 1. **La Preview comparte la base y las líneas con producción.** Confirmar una reapertura con plantilla en la Preview **le escribe a una persona real**.
 2. **Gasto de IA.** Cada búsqueda en internet es una llamada más a Gemini. Está limitada a una por respuesta, solo con el gasto en «libre», y queda registrada en el mismo tope compartido de USD 30. La búsqueda de Google de Gemini puede tener un costo aparte según el plan de Google; el proyecto ya la usa en Marketing.
-3. **Planillas.** Jarvis ve hasta 150 filas por hoja con los datos tapados, igual que en el resto del panel. Los nombres quedan como «María G.». Si eso parece mucho, se baja el tope en `MAX_FILAS_TEXTO`.
+3. **Planillas.** Cambió el 06/12 (ver «Revisión de Ingeniería del 06/12»): ahora Jarvis ve conteos por categoría y 20 filas de ejemplo, sin columnas personales.
 4. **Pantalla completa y Laboratorio.** Ahora usan el motor de Jarvis, con el bloque v1.3 encima del prompt de los cuatro perfiles. El comportamiento de campañas desde planillas no cambió, pero conviene una prueba a mano antes de publicar.
-5. **Tarjetas en «Los cuatro perfiles».** Se arman por perfil y nunca se mezclan. El bento de la hoja sigue mostrando el perfil abierto.
+5. **Tarjetas en «Los cuatro perfiles».** Se arman por perfil y nunca se mezclan. Desde el 06/12 el estado del día (bento) solo aparece con «Este perfil».
 6. **Oficina.** Lo que «espera tu permiso» no aparece en la Oficina: su cola sigue siendo `pendiente` o `en_espera`. Se ve y se aprueba en la Bandeja del perfil, y Jarvis deja el enlace.
+
+## Revisión de Ingeniería del 06/12
+
+Arreglos de los ocho puntos que marcó la revisión. No hay migraciones nuevas.
+
+### Qué cambia, pantalla por pantalla
+
+**Jarvis en el perfil (botón de Jarvis abajo a la derecha, en cualquier pantalla del perfil)**
+
+| Dónde | Antes | Ahora |
+|---|---|---|
+| Adjuntar una planilla (clip junto al cuadro de texto) | Jarvis recibía hasta 150 filas con nombres a medias, y el resto de las columnas (domicilio, DNI, notas) en claro | Jarvis recibe los encabezados, la lista de columnas personales que no se muestran, conteos por categoría (por ejemplo «Córdoba (3)») y 20 filas de ejemplo. Nombre, apellido, DNI, CUIL, domicilio, correo, observaciones, diagnóstico y texto libre salen como «•••». El nombre completo queda «María G.» |
+| Adjuntar imágenes y PDF | Cada archivo tenía su tope, pero juntos podían pasar el límite del servidor y se perdían sin aviso | Entre imágenes y PDF el tope es 3 MB por mensaje. Si te pasás, avisa en el momento cuál quedó afuera. Si el servidor descarta alguno igual, Jarvis te lo dice en la respuesta |
+| X para quitar un adjunto | Botón chico, difícil de tocar en el celular | Botón de 44 px |
+| Selector «Este perfil / Los cuatro perfiles» | Una sola charla para los dos: lo de los cuatro perfiles quedaba en el historial del perfil | Cada opción tiene su propia charla. Al cambiar, aparece la charla de esa opción y un aviso que lo dice |
+| Estado del día (bento) | Se veía también con «Los cuatro perfiles», con datos de un solo perfil | Solo con «Este perfil». Con «Los cuatro perfiles» aparece la nota «El estado del día es de cada perfil. Para verlo, elegí «Este perfil».» |
+| Borrador que deja Jarvis | «Abrir los chats» llevaba siempre al perfil abierto | Lleva a los chats del perfil del borrador |
+
+**Jarvis en pantalla completa (menú lateral → Asistente), el Cerebro y el Laboratorio**
+
+| Dónde | Antes | Ahora |
+|---|---|---|
+| Respuesta con borrador o tarjeta | Jarvis decía «Borrador listo» y no se veía nada | Aparece la tarjeta (barras, personas o checklist) y el borrador con «Copiar» y «Abrir los chats». No se envía nada solo |
+| Qué pantalla le dice a Jarvis | Siempre «asistente», aunque estuvieras en el Cerebro o el Laboratorio | La pantalla real (el Laboratorio cuenta como «agentes») |
+| Adjuntos | Mismo problema de tope que en la hoja | Mismo arreglo: 3 MB entre imágenes y PDF, con aviso |
+| Bases creadas desde acá | Rótulo «Creada desde el asistente general» | Rótulo «Creada desde Jarvis (los cuatro perfiles)». Las bases con el rótulo viejo se siguen pudiendo adoptar |
+
+**Por dentro (no se ve en pantalla)**
+
+- Cada búsqueda en internet de Jarvis anota en el gasto un cargo fijo de USD 0,035 (lo que cobra Google por búsqueda con Gemini), expresado en tokens equivalentes. Así cuenta para el tope compartido sin migración.
+- El servidor rechaza buscar en internet frases con datos de personas (teléfonos, correos, DNI), aunque el navegador no lo haya frenado.
+- La memoria del cerebro que lee Jarvis se filtra por rubro: desde un perfil no ve secciones ni líneas que hablan de otro rubro, ni conversaciones ni chats.
+
+### Qué se probó y qué no
+
+| Qué | Estado |
+|---|---|
+| `npm run typecheck` y `npx tsc -p tests/tsconfig.json --noEmit` | Pasan |
+| `npm run lint` | Sin avisos ni errores |
+| Pruebas unitarias completas | 1146 de 1146 pasan |
+| Pruebas nuevas | Planillas sin columnas personales y con conteos; «Apellido y nombre»; tope de 3 MB; descartados; charla por alcance; filtro por rubro; consulta de búsqueda segura; cargo fijo igual a `costoEstimadoUsd`; pantalla real; botón de 44 px; rótulo nuevo y viejo |
+| Prueba en el navegador | No se hizo |
+| `npm run build` | No se corrió (pedido expreso) |
+| Llamada real a Gemini o a Google | No se hizo |
+
+### Migraciones
+
+Ninguna nueva. Siguen las 0685 y 0686 de la entrega del 05/12, con el mismo orden para aplicar y revertir. El cargo fijo de la búsqueda se guarda como tokens en `agent_turn_logs`, que ya existe.
+
+### Riesgos
+
+1. **Costo de la búsqueda.** USD 0,035 es una estimación conservadora del precio de Google. Si el plan cobra distinto, se cambia `COSTO_BUSQUEDA_GOOGLE_USD`.
+2. **Filtro por rubro.** Usa palabras clave (VITA, penal, prepaga, 0 km, marketing…). Una línea general que nombre otro rubro puede quedar afuera desde un perfil. Es preferible a que se vea de más.
+3. **Charla vieja en el navegador.** La charla guardada antes del cambio con la clave del perfil puede tener mezcla de las dos opciones hasta que se borre la charla o se cierre la pestaña.
+4. **20 filas de ejemplo.** Falta que los dueños confirmen si alcanzan. Se cambia en `MAX_FILAS_TEXTO`.
+5. **La Preview comparte la base y las líneas con producción.** Sigue valiendo lo de arriba.
 
 ## Herramientas usadas
 
