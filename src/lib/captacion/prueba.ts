@@ -31,6 +31,7 @@ export type MotivoSinPrueba =
   | "sin_cita"
   | "cita_no_encontrada"
   | "sin_id"
+  | "cita_incompleta"
   | "respuesta_automatica"
   | "rechazo"
   | "rechazo_posterior"
@@ -66,7 +67,49 @@ export function citaEstaEnMensaje(mensaje: string | null | undefined, cita: stri
 }
 
 // ---------------------------------------------------------------------------
-// Vocabulario
+// Oraciones y cláusulas
+// ---------------------------------------------------------------------------
+
+/** Oraciones del mensaje, cortadas en . ! ? ; y saltos de línea (texto original, sin vacías). */
+export function oraciones(texto: string | null | undefined): string[] {
+  return (texto ?? "")
+    .split(/[.!?¡¿;\n]+/)
+    .map((s) => s.trim())
+    .filter((s) => normalizarTexto(s));
+}
+
+/** Cláusulas de un texto, ya normalizadas: además de las oraciones, se corta en comas, «pero», «aunque» y «sino». */
+export function clausulas(texto: string | null | undefined): string[] {
+  return oraciones(texto)
+    .flatMap((o) => o.split(/[,:()"“”«»]+|\s[-–—]\s|\b(?:pero|aunque|sino)\b/i))
+    .map((c) => normalizarTexto(c))
+    .filter(Boolean);
+}
+
+/** La oración del mensaje que contiene la cita (si la cita cruza oraciones, el mensaje entero). */
+export function oracionDeLaCita(mensaje: string | null | undefined, cita: string | null | undefined): string {
+  const encontrada = oraciones(mensaje).find((o) => citaEstaEnMensaje(o, cita));
+  return encontrada ?? (mensaje ?? "");
+}
+
+/** Cantidad mínima de palabras de una cita que no es una cláusula entera. */
+export const PALABRAS_MINIMAS_CITA = 3;
+
+/**
+ * ¿La cita alcanza? Tiene que tener al menos 3 palabras o ser una cláusula u oración entera
+ * («Dale», «Contactenme», «A la tarde»). Una palabra suelta sacada del medio («llamarme» de
+ * «Ni se te ocurra llamarme») no prueba nada. Pura.
+ */
+export function citaSuficiente(oracion: string | null | undefined, cita: string | null | undefined): boolean {
+  const c = normalizarTexto(cita);
+  if (!c) return false;
+  if (c.split(" ").length >= PALABRAS_MINIMAS_CITA) return true;
+  if (normalizarTexto(oracion) === c) return true;
+  return clausulas(oracion).includes(c);
+}
+
+// ---------------------------------------------------------------------------
+// Vocabulario (sobre texto normalizado: minúsculas, sin tildes ni signos)
 // ---------------------------------------------------------------------------
 
 /** Quién contacta en cada rubro (además de los genéricos). No se mezclan. */
@@ -80,102 +123,240 @@ export const QUIEN_CONTACTA: Record<RubroSlug, RegExp> = {
 /** Quién contacta, en cualquier rubro. */
 const QUIEN_GENERICO = /\b(alguien|una persona|persona del equipo|el equipo|ustedes|un humano|una humana)\b/;
 
-/** Pedido de llamada con sus palabras («llamame», «pueden llamarme», «por teléfono»). Excluye «me llamo» y «se llama». */
-const PIDE_LLAMADA =
-  /\b(llamame|llamenme|llameme|llamarme|llamarnos|me llamen|me llame|me llames|me llaman|me (pueden|podes|puede|podrian|podria) llamar|que me llamen|que llamen|llamada|llamado telefonico|videollamada|por telefono|telefonicamente|hablar por telefono|me pueden llamar)\b/;
+const PODER = "(pueden|podes|puede|podrian|podria|podrias|podran|podras)";
+const QUERER = "(quiero|quisiera|prefiero|necesito|me gustaria|pido|solicito|acepto)";
 
-/** Reunión (vale como contacto de una persona en Marketing). */
-const PIDE_REUNION = /\b(reunion|reunirnos|reunamos|juntarnos|juntemos|videollamada|zoom|meet|una llamada|charla por telefono)\b/;
+/**
+ * Pedido de llamada con las formas en que la persona PIDE: «llamame», «que me llame(n)»,
+ * «pueden/podés llamarme», «quiero/prefiero una llamada», «hablemos por teléfono».
+ * Las menciones que cuentan algo no valen: «recibí una llamada», «me dijo por teléfono»,
+ * «me llaman de otras prepagas», «me hicieron una videollamada».
+ */
+const PIDE_LLAMADA = new RegExp(
+  "\\b(" +
+    [
+      "llamame",
+      "llamenme",
+      "llameme",
+      "llamanos",
+      "llamenos",
+      "que (me|nos) llamen?",
+      "que me llames",
+      `me ${PODER} llamar`,
+      `nos ${PODER} llamar`,
+      `${PODER} llamarme`,
+      `${PODER} llamarnos`,
+      `${QUERER} (que me (llamen?|hagan una llamada)|(una |un )?(llamada|llamado|videollamada)|hablar por telefono)`,
+      "(hablemos|hablamos|charlemos|charlamos) por telefono",
+      "(mejor|prefiero) (por telefono|telefonicamente|una llamada)",
+      "(agendemos|agendar|coordinemos|coordinar|hagamos|hacemos|arreglemos|programemos|podemos hacer|podriamos hacer) (una |un )?(llamada|llamado|videollamada)",
+    ].join("|") +
+    ")\\b"
+);
 
-/** Verbos de que lo contacte o lo atienda alguien. */
-const VERBO_CONTACTO =
-  /\b(contacten|contactenme|contactame|contacteme|contacte|contactarme|contactar|contactarse|comuniquen|comunique|comuniquese|comuniquense|comunicarse|comunicarme|escriba|escriban|escribanme|hablar|hablemos|hable|atienda|atiendan|llame|llamen)\b/;
+/** Pedido de reunión (vale como contacto de una persona en Marketing). Solo formas de pedido. */
+const PIDE_REUNION = new RegExp(
+  "\\b(" +
+    [
+      `(hagamos|hacemos|agendemos|agendar|coordinemos|coordinar|armemos|tengamos|podemos hacer|podriamos hacer|podemos tener|podriamos tener|podemos armar|${QUERER}) (una |un )?(reunion|videollamada|zoom|meet|llamada)`,
+      "reunamonos|juntemonos|reunamos",
+      "(podemos|podriamos|quiero|quisiera|me gustaria|prefiero) (reunirnos|juntarnos|vernos)",
+    ].join("|") +
+    ")\\b"
+);
 
 /** Pedido directo y sin destinatario que igual es para una persona del negocio. */
 const PIDE_CONTACTO_DIRECTO = /\b(contactenme|contactame|contacteme|comuniquense conmigo|comuniquese conmigo)\b/;
 
+/** Pedido de que lo contacte o lo atienda alguien (vale si nombra a alguien del rubro o a «alguien»). */
+const PIDE_CONTACTO = new RegExp(
+  "\\b(" +
+    [
+      "que (me|nos) (contacte|contacten|escriba|escriban|hable|hablen|atienda|atiendan|llame|llamen|comunique|comuniquen|asesore|asesoren)",
+      "que (se )?(comunique|comuniquen) conmigo",
+      "(quiero|quisiera|necesito|prefiero|me gustaria|busco|pido) (hablar|consultar|charlar|comunicarme|que me atienda)",
+      `${PODER} (contactarme|escribirme|atenderme|comunicarse conmigo)`,
+      `me ${PODER} (contactar|escribir|atender)`,
+    ].join("|") +
+    ")\\b"
+);
+
 /** Negaciones de contacto: «no me llamen», «no quiero que me contacten». */
 const NIEGA_CONTACTO =
-  /\b(no (me|nos) (llamen|llames|llame|contacten|contactes|contacte|escriban|escribas|molesten)|no (quiero|necesito) (que me (llamen|llame|contacten|contacte|escriban)|una llamada|ninguna llamada|reunion|ninguna reunion)|no quiero hablar con nadie|no atiendo llamadas|no puedo atender llamadas)\b/;
+  /\b((no|nunca|jamas|ni) (me|nos) (llamen|llames|llame|contacten|contactes|contacte|escriban|escribas|molesten)|no (quiero|necesito) (que me (llamen|llame|contacten|contacte|escriban)|una llamada|ninguna llamada|reunion|ninguna reunion)|no quiero hablar con nadie|no atiendo llamadas|no puedo atender llamadas)\b/;
 
-/** Rechazos firmes (valen para el mensaje citado y para lo que escribió después). */
+/** Rechazos firmes dentro de una cláusula. */
 const RECHAZO_FIRME =
-  /\b(no me interesa|no estoy interesad[oa]|no gracias|no quiero nada|dejen de escribir(me)?|borren mis datos|numero equivocado|se equivocaron de numero)\b|^no$/;
+  /\b(no me interesa|no estoy interesad[oa]|no gracias|no quiero nada|dejen de escribir(me)?|borren mis datos|numero equivocado|se equivocaron de numero)\b/;
 
-/** Rechazos suaves: un «sí» o un horario con esto no es aceptación. */
-const RECHAZO_SUAVE = /\b(ahora no|no por ahora|prefiero no|mas adelante|lo voy a pensar|lo pienso|dejame pensarlo|despues te aviso)\b/;
+/**
+ * Rechazos suaves: un «sí» o un horario con esto no es aceptación («hoy no puedo», «no sé, a la
+ * tarde trabajo», «no tengo tiempo»).
+ */
+const RECHAZO_SUAVE =
+  /\b(ahora no|no por ahora|prefiero no|mas adelante|lo voy a pensar|lo pienso|dejame pensarlo|despues te aviso|te (confirmo|aviso)|les (confirmo|aviso)|veo y te (digo|aviso)|no puedo|no podria|no se(?! (preocupe|preocupen|preocupes|moleste|molesten|haga|hagan))|ni idea|no tengo tiempo|no me (queda|sirve|viene|da)|estoy trabajando|imposible|complicado|complicada)\b|(?<!\b(?:del|el|mi|al|un|de) )\btrabajo\b/;
+
+/** «No hay problema» y parecidas empiezan con «no» pero aceptan. */
+const NO_QUE_ACEPTA = /^no (hay|tengo) (problema|drama|inconveniente|rollo)|^no me molesta/;
 
 /** «Sí» corto o un horario: respuesta a una propuesta de llamada. */
 const AFIRMA =
-  /^(si+|sii|dale|ok|okey|oka|okis|de una|de acuerdo|perfecto|listo|bueno|claro|obvio|genial|joya|barbaro|me parece bien|esta bien|me sirve|me viene bien|por favor|si por favor|cuando quieran|cuando puedan|cuando quieras)\b/;
+  /^(si+|sii|dale|ok|okey|oka|okis|de una|de acuerdo|perfecto|listo|bueno|claro|obvio|genial|joya|barbaro|me parece bien|esta bien|me sirve|me viene bien|por favor|si por favor|cuando quieran|cuando puedan|cuando quieras|no hay problema|no tengo problema)\b/;
 const HORARIO =
   /\b(manana|tarde|noche|mediodia|a la manana|a la tarde|a las \d{1,2}|despues de las|antes de las|desde las|hasta las|lunes|martes|miercoles|jueves|viernes|sabado|hoy|cualquier hora|cualquier momento|\d{1,2} ?(hs|h|horas))\b/;
 
 /** Presupuesto o precio (Marketing: sin llamada ni reunión es «Interesado»). */
 const PIDE_PRESUPUESTO = /\b(presupuesto|presupuestos|cotizacion|cotizar|cotizame|precio|precios|cuanto sale|cuanto cuesta|cuanto cobran|tarifa)\b/;
 
-/** ¿El mensaje del negocio propone una llamada o el contacto de una persona del rubro? */
-export function proponeLlamada(rubro: RubroSlug, textoSaliente: string | null | undefined): boolean {
-  const t = normalizarTexto(textoSaliente);
-  if (!t) return false;
-  if (rubro === "marketing") {
-    return /\b(llamad[ao]|llamarte|llamemos|te llam\w*|reunion|reunirnos|videollamada|charla|hablar con|te (contactemos|comuniquemos))\b/.test(t);
-  }
-  if (/\b(llamad[ao]|llamarte|te llam\w*|te (contacte|contacten|contactemos|escriba|escriban|escribamos|comunique|comuniquen|comuniquemos)|contactarte|comunicarse con vos|comunicarte)\b/.test(t)) return true;
-  return VERBO_CONTACTO.test(t) && (QUIEN_CONTACTA[rubro].test(t) || QUIEN_GENERICO.test(t));
+/** Una negación delante del pedido, dentro de su cláusula: «ni se te ocurra», «no», «nunca», «jamás». */
+const NEGACION = /\b(no|nunca|jamas|ni|tampoco)\b/;
+/** «No» que habla de la persona y no del pedido («ahora no puedo llamame»), y las fórmulas de cortesía. */
+const NO_QUE_NO_NIEGA = /\bno (puedo|pude|tengo|se|estoy|hay|llego|alcanzo|entiendo|encuentro|consigo)\b|\bsi no (te|les|le) (molesta|jode|complica)\b|\bsi no es (molestia|mucha molestia)\b/g;
+
+/** Mención de la llamada o el contacto (sin ser un pedido) y las negaciones fuertes que la rechazan. */
+const MENCION_LLAMADA = /\b(llamarme|llamarnos|contactarme|escribirme|llamada|llamadas|llamado|llamar|contactar)\b/;
+const NEGACION_FUERTE = /\b(ni se (te|les|le) ocurra|no hace falta|no es necesario|no (tenes|tienen|tiene|necesitas|necesitan|necesita) que|no (quiero|necesito|deseo))\b/;
+
+function hayNegacion(prefijo: string): boolean {
+  return NEGACION.test(prefijo.replace(NO_QUE_NO_NIEGA, " "));
 }
 
-/** ¿El texto (de la persona) pide la llamada o el contacto de una persona del rubro? Pura. */
-export function pideLlamada(rubro: RubroSlug, texto: string | null | undefined): boolean {
-  const t = normalizarTexto(texto);
-  if (!t || NIEGA_CONTACTO.test(t)) return false;
-  if (/\bme llamo\b|\bse llama\b/.test(t) && !PIDE_LLAMADA.test(t.replace(/\bme llamo\b|\bse llama\b/g, ""))) return false;
+type Senal = "pide" | "niega" | "rechaza";
+
+/** ¿La cláusula pide (en el rubro, o en cualquiera si `rubro` es null), lo niega o no dice nada? */
+function pedidoEnClausula(rubro: RubroSlug | null, c: string, textoEntero: string): "pide" | "niega" | null {
+  if (NIEGA_CONTACTO.test(c)) return "niega";
+  const quienEnRubro = (r: RubroSlug) => QUIEN_CONTACTA[r].test(textoEntero) || QUIEN_GENERICO.test(textoEntero);
+  const quien = rubro ? quienEnRubro(rubro) : (Object.keys(QUIEN_CONTACTA) as RubroSlug[]).some(quienEnRubro);
+  const candidatos: RegExp[] = [PIDE_LLAMADA, PIDE_CONTACTO_DIRECTO];
+  if (!rubro || rubro === "marketing") candidatos.push(PIDE_REUNION);
+  if (quien) candidatos.push(PIDE_CONTACTO);
+  let hallado: "pide" | "niega" | null = null;
+  for (const re of candidatos) {
+    const m = re.exec(c);
+    if (!m) continue;
+    if (!hayNegacion(c.slice(0, m.index))) return "pide";
+    hallado = "niega";
+  }
+  if (hallado) return hallado;
+  // «Ni se te ocurra llamarme», «no hace falta una llamada»: rechaza el contacto aunque no lo pida.
+  const mencion = MENCION_LLAMADA.exec(c);
+  if (mencion && NEGACION_FUERTE.test(c.slice(0, mencion.index))) return "niega";
+  return null;
+}
+
+/** Qué dice cada cláusula sobre el contacto, en orden. */
+function senales(texto: string | null | undefined): Senal[] {
+  const t = texto ?? "";
+  const tn = normalizarTexto(t);
+  const out: Senal[] = [];
+  for (const c of clausulas(t)) {
+    if (RECHAZO_FIRME.test(c)) {
+      out.push("rechaza");
+      continue;
+    }
+    const p = pedidoEnClausula(null, c, tn);
+    if (p) out.push(p);
+  }
+  return out;
+}
+
+/** Verbos con los que el negocio ofrece que hable con alguien («¿querés hablar con un abogado?»). */
+const VERBO_PROPUESTA =
+  /\b(contacten|contacte|contactar|contactarse|comuniquen|comunique|comunicarse|escriba|escriban|hablar|hablemos|hable|atienda|atiendan|llame|llamen)\b/;
+
+/** ¿El mensaje del negocio propone una llamada o el contacto de una persona del rubro? */
+export function proponeLlamada(rubro: RubroSlug, textoSaliente: string | null | undefined): boolean {
+  // «¿Cómo te llamás?» es la pregunta del nombre, no una propuesta de llamada.
+  const t = normalizarTexto(textoSaliente).replace(/\bcomo te (llamas|llaman)\b|\bte llamas\b/g, " ").replace(/\s+/g, " ").trim();
+  if (!t) return false;
+  const llamada =
+    /\b(llamad[ao]|videollamada|llamarte|llamemos|te (llamo|llamamos|llame|llamen|llama|llaman|llamaria|llamariamos|llamara|llamaran|llamare|llamaremos)|te (va|van|vamos) a (llamar|contactar|escribir))\b/.test(t);
   if (rubro === "marketing") {
-    return PIDE_LLAMADA.test(t) || PIDE_REUNION.test(t) || (VERBO_CONTACTO.test(t) && (QUIEN_CONTACTA.marketing.test(t) || QUIEN_GENERICO.test(t))) || PIDE_CONTACTO_DIRECTO.test(t);
+    const reunion = /\b(reunion|reunirnos|reunamos)\b/.test(t);
+    if (llamada || reunion) return true;
+    // Hablar de presupuesto sin ofrecer una llamada o reunión no es una propuesta de llamada.
+    if (PIDE_PRESUPUESTO.test(t)) return false;
+    return /\bte (contactemos|comuniquemos|contactamos|contacta|contacte)\b/.test(t);
   }
-  if (PIDE_LLAMADA.test(t)) {
-    // «que me llame un vendedor» en Jurídico: la llamada la pide, pero de alguien que no es de este rubro.
-    const deOtro = (Object.keys(QUIEN_CONTACTA) as RubroSlug[]).filter((r) => r !== rubro && r !== "marketing").some((r) => QUIEN_CONTACTA[r].test(t));
-    return !(deOtro && !QUIEN_CONTACTA[rubro].test(t) && !QUIEN_GENERICO.test(t));
+  if (llamada) return true;
+  if (/\b(te (contacte|contacten|contactemos|escriba|escriban|escribamos|comunique|comuniquen|comuniquemos)|contactarte|comunicarse con vos|comunicarte)\b/.test(t)) return true;
+  return VERBO_PROPUESTA.test(t) && (QUIEN_CONTACTA[rubro].test(t) || QUIEN_GENERICO.test(t));
+}
+
+/**
+ * ¿El texto (de la persona) pide la llamada o el contacto de una persona del rubro? Pura.
+ * Mira cláusula por cláusula: un pedido con una negación delante («ni se te ocurra», «no»,
+ * «nunca») no cuenta.
+ */
+export function pideLlamada(rubro: RubroSlug, texto: string | null | undefined): boolean {
+  const tn = normalizarTexto(texto);
+  if (!tn) return false;
+  for (const c of clausulas(texto)) {
+    if (pedidoEnClausula(rubro, c, tn) !== "pide") continue;
+    if (rubro === "marketing") return true;
+    // «que me llame un vendedor» en Jurídico: pide la llamada, pero de alguien que no es de este rubro.
+    const deOtro = (Object.keys(QUIEN_CONTACTA) as RubroSlug[]).filter((r) => r !== rubro && r !== "marketing").some((r) => QUIEN_CONTACTA[r].test(tn));
+    if (deOtro && !QUIEN_CONTACTA[rubro].test(tn) && !QUIEN_GENERICO.test(tn)) continue;
+    return true;
   }
-  if (PIDE_CONTACTO_DIRECTO.test(t)) return true;
-  return VERBO_CONTACTO.test(t) && (QUIEN_CONTACTA[rubro].test(t) || QUIEN_GENERICO.test(t));
+  return false;
 }
 
 /** ¿Es un «sí» corto o un horario (sirve solo como respuesta a una propuesta de llamada)? */
 export function esAfirmacionOHorario(texto: string | null | undefined): boolean {
   const t = normalizarTexto(texto);
-  if (!t || NIEGA_CONTACTO.test(t) || RECHAZO_FIRME.test(t) || RECHAZO_SUAVE.test(t)) return false;
+  if (!t || t === "no" || NIEGA_CONTACTO.test(t) || RECHAZO_FIRME.test(t) || RECHAZO_SUAVE.test(t)) return false;
+  // Empieza con una negativa («no, a la tarde trabajo»): no es aceptación, salvo «no hay problema».
+  if (/^(no|nunca|jamas|tampoco|ni)\b/.test(t) && !NO_QUE_ACEPTA.test(t)) return false;
+  // Contestar el nombre («perfecto, me llamo Ana») no es aceptar una llamada.
+  if (/\bme llamo\b/.test(t)) return false;
   // Un relato largo con un «sí» al principio no es una respuesta a la propuesta.
   if (t.split(" ").length > 14) return false;
   return AFIRMA.test(t) || HORARIO.test(t);
 }
 
-function esRechazo(texto: string | null | undefined): boolean {
+/**
+ * ¿El mensaje es un rechazo? Manda lo último que dijo sobre el contacto: «no me interesa la
+ * promo, pero llamame» no es rechazo; «llamame mañana. No, mejor no me llames» sí; «ni se te
+ * ocurra llamarme, escribime por acá» también. Pura.
+ */
+export function esRechazo(texto: string | null | undefined): boolean {
   const t = normalizarTexto(texto);
   if (!t) return false;
-  if (pideLlamadaGenerica(t)) return false;
-  return RECHAZO_FIRME.test(t) || NIEGA_CONTACTO.test(t);
+  if (t === "no") return true;
+  const s = senales(texto);
+  const ultima = s[s.length - 1];
+  return ultima === "niega" || ultima === "rechaza";
 }
 
-/** Pide contacto (en cualquier rubro) sin negación: «no me interesa la promo, pero llamame» no es rechazo. */
-function pideLlamadaGenerica(t: string): boolean {
-  return /\b(llamame|llamenme|llameme|contactenme|contactame|pueden llamarme)\b/.test(t);
+/** ¿Hay una negación delante de la cita, dentro de su cláusula? («Ni se te ocurra | que me llame el abogado»). */
+function citaNegada(oracion: string, cita: string): boolean {
+  const primera = clausulas(cita)[0];
+  if (!primera) return false;
+  for (const c of clausulas(oracion)) {
+    const i = ` ${c} `.indexOf(` ${primera} `);
+    if (i >= 0) return hayNegacion(c.slice(0, i));
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------------------
 // Validación
 // ---------------------------------------------------------------------------
 
+/** ¿Este mensaje nuestro pregunta el día o el horario (después de proponer la llamada)? */
+const PREGUNTA_HORARIO = /\b(horario|hora|que dia|cuando|manana|tarde|noche|mediodia|lunes|martes|miercoles|jueves|viernes|sabado)\b/;
+
 /**
  * Valida la cita que manda el bot. `historial` de más viejo a más nuevo.
  *
- * Vale si la cita está textual en un mensaje reciente de la persona (no un
- * contestador) y ese mensaje:
+ * Vale si la cita está textual en un mensaje reciente de la persona (no un contestador), alcanza
+ * (3 palabras o la cláusula entera), no tiene una negación delante en su oración y:
  *  - pide la llamada o el contacto de una persona del rubro con sus palabras, o
- *  - es un «sí» corto o un horario que responde a un mensaje nuestro que
- *    proponía la llamada o el contacto;
- * y nada de lo que escribió después es un rechazo.
+ *  - es un «sí» corto o un horario que responde a nuestro último mensaje, que proponía la
+ *    llamada (o a la pregunta del horario que vino justo después de la propuesta);
+ * y ni ese mensaje ni lo que escribió después es un rechazo.
  * En Marketing, si solo habla de presupuesto o precio, no vale: es «Interesado».
  */
 export function validarPruebaDeCaptacion(rubro: RubroSlug, historial: MensajeDeHistorial[], cita: string | null | undefined): PruebaDeCaptacion {
@@ -197,15 +378,25 @@ export function validarPruebaDeCaptacion(rubro: RubroSlug, historial: MensajeDeH
   const posteriores = historial.slice(idx + 1).filter((x) => x.direction === "entrante");
   if (posteriores.some((x) => esRechazo(x.body))) return { ok: false, motivo: "rechazo_posterior" };
 
+  // Se valida la oración entera que contiene la cita: una palabra suelta no alcanza y una
+  // negación delante («ni se te ocurra…») la invalida.
+  const oracion = oracionDeLaCita(texto, citaLimpia);
+  if (!citaSuficiente(oracion, citaLimpia)) return { ok: false, motivo: "cita_incompleta" };
+  if (citaNegada(oracion, citaLimpia)) return { ok: false, motivo: "rechazo" };
+
   const base = { messageId: String(m.id), cita: citaLimpia.slice(0, LARGO_MAXIMO_CITA), mensaje: texto.slice(0, 1000), creadoEn: m.created_at ?? null };
 
   // La prueba tiene que estar en lo citado, no solo en otra parte del mensaje.
   if (pideLlamada(rubro, citaLimpia)) return { ok: true, tipo: "pidio", ...base };
 
   if (esAfirmacionOHorario(citaLimpia)) {
-    // Los dos últimos mensajes nuestros antes del suyo (la propuesta y, a veces, la pregunta del horario).
-    const previos = historial.slice(0, idx).filter((x) => x.direction === "saliente").slice(-2);
-    if (previos.some((x) => proponeLlamada(rubro, x.body))) return { ok: true, tipo: "acepto_propuesta", ...base };
+    // Responde a nuestro último mensaje; o al anterior, si el último solo preguntaba el horario.
+    const previos = historial.slice(0, idx).filter((x) => x.direction === "saliente");
+    const ultimo = previos[previos.length - 1];
+    const anterior = previos[previos.length - 2];
+    const aceptaUltimo = !!ultimo && proponeLlamada(rubro, ultimo.body);
+    const aceptaAnterior = !!anterior && !!ultimo && proponeLlamada(rubro, anterior.body) && PREGUNTA_HORARIO.test(normalizarTexto(ultimo.body));
+    if (aceptaUltimo || aceptaAnterior) return { ok: true, tipo: "acepto_propuesta", ...base };
   }
 
   if (rubro === "marketing" && PIDE_PRESUPUESTO.test(normalizarTexto(texto))) return { ok: false, motivo: "solo_presupuesto" };
@@ -213,17 +404,19 @@ export function validarPruebaDeCaptacion(rubro: RubroSlug, historial: MensajeDeH
 }
 
 /**
- * Busca sola la prueba en los mensajes recientes de la persona (cuando el
- * cierre lo dispara otra herramienta: `finalizar_consulta` o la aprobación de
- * Marketing). Devuelve la más nueva que valga. Pura.
+ * Busca sola la prueba en los mensajes recientes de la persona (cuando el cierre lo dispara otra
+ * herramienta: `finalizar_consulta` o la aprobación de Marketing). Prueba oración por oración (no
+ * el mensaje entero, para que la cita sea la frase justa) y devuelve la más nueva que valga. Pura.
  */
 export function buscarPruebaEnHistorial(rubro: RubroSlug, historial: MensajeDeHistorial[]): PruebaDeCaptacion {
   const entrantes = historial.filter((m) => m.direction === "entrante").slice(-VENTANA_DE_MENSAJES).reverse();
   let primerMotivo: MotivoSinPrueba | null = null;
   for (const m of entrantes) {
-    const r = validarPruebaDeCaptacion(rubro, historial, m.body);
-    if (r.ok) return r;
-    if (!primerMotivo) primerMotivo = r.motivo;
+    for (const o of oraciones(m.body)) {
+      const r = validarPruebaDeCaptacion(rubro, historial, o);
+      if (r.ok) return r;
+      if (!primerMotivo) primerMotivo = r.motivo;
+    }
   }
   return { ok: false, motivo: primerMotivo ?? "sin_cita" };
 }
@@ -258,6 +451,8 @@ export function notaSinPrueba(rubro: RubroSlug, motivo: MotivoSinPrueba): string
       return `La cita_textual no está en los mensajes recientes de la persona: tiene que ser copia textual de lo que escribió. ${sigue}`;
     case "sin_id":
       return `No se pudo identificar el mensaje citado. ${sigue}`;
+    case "cita_incompleta":
+      return `La cita_textual tiene que ser la frase entera de la persona (al menos 3 palabras o la oración completa), no una palabra suelta. ${sigue}`;
     case "respuesta_automatica":
       return "Lo citado es una respuesta automática de otro negocio, no una persona. No captes ni respondas al menú.";
     case "rechazo":
@@ -276,6 +471,7 @@ export const MOTIVO_SIN_PRUEBA_LABEL: Record<MotivoSinPrueba, string> = {
   sin_cita: "Sin cita",
   cita_no_encontrada: "La cita no está en el chat",
   sin_id: "Mensaje sin identificar",
+  cita_incompleta: "Cita incompleta",
   respuesta_automatica: "Respuesta automática",
   rechazo: "Es un rechazo",
   rechazo_posterior: "Rechazó después",
