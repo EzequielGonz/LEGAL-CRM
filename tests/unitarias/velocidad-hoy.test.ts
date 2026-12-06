@@ -34,7 +34,7 @@ test("velocidad: Salud arranca Meta y lo demás junto con la primera tanda, con 
 
 test("velocidad: Perfiles sondea cada 60 s y guarda las cifras un minuto, sin la caché de datos para nombres", () => {
   assert.match(leer("src/components/perfiles/perfil-selector.tsx"), /const POLL_MS = 60000;/);
-  assert.match(leer("src/lib/perfiles-stats.ts"), /crearMemoriaCorta<PerfilStats\[\]>\(30_000\)/);
+  assert.match(leer("src/lib/perfiles-stats.ts"), /crearMemoriaCorta<PerfilStats\[\]>\(30_000, Date\.now, \{ deCifras: true \}\)/);
   // Lo que lleva nombres no va a unstable_cache (quedaría escrito en la caché de datos).
   assert.ok(!/unstable_cache\(loadPerfiles/.test(leer("src/lib/perfiles-stats.ts")));
   assert.ok(!leer("src/lib/cifras/servidor.ts").includes("unstable_cache"));
