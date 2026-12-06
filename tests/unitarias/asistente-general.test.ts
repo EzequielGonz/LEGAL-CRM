@@ -12,6 +12,7 @@ import {
   enmascararTelefono,
   celdaDeEjemplo,
   fuenteDePropuesta,
+  ROTULO_ORIGEN_ANTERIOR,
   puedeAdoptarBase,
   lanzamientoVencido,
   nombreParte,
@@ -127,6 +128,9 @@ test("asistente general: una base existente se adopta solo si es de esta propues
   assert.deepEqual(puedeAdoptarBase({ ...propia, source_label: "Otra carga" }, propuesta, 100), { ok: false, motivo: "ajena" }, "de otra carga: no se adopta");
   assert.deepEqual(puedeAdoptarBase({ ...propia, created_at: "2026-11-15T11:00:00Z" }, propuesta, 100), { ok: false, motivo: "ajena" });
   assert.ok(VENCE_PASO_MS > 60_000, "un paso tomado no vence antes de que termine la ruta (60 s)");
+  // 06/12: lo nuevo dice Jarvis; una base cargada antes con el rótulo viejo se sigue adoptando.
+  assert.match(fuenteDePropuesta(propuesta.id), /^Creada desde Jarvis \(los cuatro perfiles\)/);
+  assert.deepEqual(puedeAdoptarBase({ ...propia, source_label: fuenteDePropuesta(propuesta.id, ROTULO_ORIGEN_ANTERIOR) }, propuesta, 100), { ok: true });
 });
 
 test("asistente general: repetidos entre planillas", () => {

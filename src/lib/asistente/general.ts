@@ -33,8 +33,13 @@ export const NOMBRE_PERFIL: Record<SlugPerfil, string> = {
   marketing: "Marketing",
 };
 
-/** Rótulo con el que quedan las bases y el registro de cambios de lo creado desde acá. */
-export const ROTULO_ORIGEN = "Creada desde el asistente general";
+/**
+ * Rótulo con el que quedan las bases y el registro de cambios de lo creado desde acá.
+ * 06/12: el asistente general se retiró; lo nuevo dice «Jarvis». Lo viejo no se toca y se
+ * sigue reconociendo (ROTULO_ORIGEN_ANTERIOR) para retomar una propuesta empezada antes.
+ */
+export const ROTULO_ORIGEN = "Creada desde Jarvis (los cuatro perfiles)";
+export const ROTULO_ORIGEN_ANTERIOR = "Creada desde el asistente general";
 
 const sinTildes = (t: unknown) =>
   String(t ?? "")
@@ -499,8 +504,8 @@ export function diasEnPalabras(runDays: number[] | null): string {
 }
 
 /** Fuente con la que se guarda la base importada por una propuesta (así se reconoce como propia). */
-export function fuenteDePropuesta(propuestaId: string): string {
-  return `${ROTULO_ORIGEN} (propuesta ${propuestaId.slice(0, 8)})`;
+export function fuenteDePropuesta(propuestaId: string, rotulo: string = ROTULO_ORIGEN): string {
+  return `${rotulo} (propuesta ${propuestaId.slice(0, 8)})`;
 }
 
 /**
@@ -513,7 +518,8 @@ export function puedeAdoptarBase(
   propuesta: { id: string; created_at: string },
   filasEsperadas: number
 ): { ok: true } | { ok: false; motivo: "ajena" | "incompleta" } {
-  const propia = b.source_label === fuenteDePropuesta(propuesta.id) && Date.parse(b.created_at) >= Date.parse(propuesta.created_at);
+  const fuentes = [fuenteDePropuesta(propuesta.id), fuenteDePropuesta(propuesta.id, ROTULO_ORIGEN_ANTERIOR)];
+  const propia = b.source_label !== null && fuentes.includes(b.source_label) && Date.parse(b.created_at) >= Date.parse(propuesta.created_at);
   if (!propia) return { ok: false, motivo: "ajena" };
   const marcada = !!(b.import_summary && typeof b.import_summary === "object" && (b.import_summary as any).incompleta);
   if (marcada || b.filas_guardadas < filasEsperadas) return { ok: false, motivo: "incompleta" };
