@@ -18,6 +18,9 @@ import { leerAprendido } from "@/lib/cerebro/conocimiento-servidor";
 import { resumenGrafo, type ResumenGrafo } from "@/lib/cerebro/anillo";
 import { sinVedadas } from "@/lib/jarvis/seguridad";
 import type { PropuestaJarvisCerebro } from "@/components/cerebro/cerebro-vista";
+import { contarSeguimientos, leerInformes, leerPendientes, leerTareasAbiertas } from "@/lib/cerebro/vivo-servidor";
+import { resumenPresupuesto } from "@/lib/presupuesto/servidor";
+import { etapaDe, ETIQUETA_ETAPA } from "@/lib/oficina/reglas";
 
 export const metadata = { title: "Cerebro del negocio" };
 export const dynamic = "force-dynamic";
@@ -34,6 +37,9 @@ const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["ita
  * decisiones, la semana, salud, laboratorio, mapa del código y pedidos a Claude). Lee el panel en
  * vivo; todo lo que escribe (enseñar, archivar, ordenar a la Oficina, arrancar agentes, mandar a
  * Claude, proponer cambios) pide confirmación antes.
+ * 06/12: pendientes, alertas y recomendaciones salen de la base y de reglas vivas (ya no del texto
+ * del 21/11); la Salud suma los seguimientos que no salieron y trae botones de arreglo; el Mapa
+ * busca; el Cerebro guarda un informe semanal propio.
  */
 
 /** Una sola lectura de la semana por pedido, compartida por los bloques. */
@@ -52,7 +58,7 @@ async function contarContactos(): Promise<number | null> {
 export default async function CerebroPage() {
   const sesion = await requirePageSession();
   if (!sesion.ok) return sesion.fallback;
-  const [semana, contactos, salud, pedidos, rubros, oficina, aprendido, propuestas, grafo] = await Promise.all([
+  const [semana, contactos, salud, pedidos, rubros, oficina, aprendido, propuestas, grafo, pendientes, abiertas, seguimientos, presupuesto, informes] = await Promise.all([
     leerSemana(),
     contarContactos(),
     // 4/12: con las líneas de Wasender, igual que /salud y la barra.
@@ -63,6 +69,11 @@ export default async function CerebroPage() {
     leerAprendido(200).catch(() => null),
     leerPropuestasJarvis(),
     leerGrafo(),
+    leerPendientes().catch(() => ({ disponible: false, items: [] })),
+    leerTareasAbiertas().catch(() => null),
+    contarSeguimientos().catch(() => null),
+    resumenPresupuesto().catch(() => null),
+    leerInformes(6).catch(() => ({ disponible: false, items: [] })),
   ]);
   return (
     <CerebroVista
@@ -80,6 +91,12 @@ export default async function CerebroPage() {
       aprendidos={aprendido?.disponible ? aprendido.items.length : null}
       propuestas={propuestas}
       grafo={grafo}
+      pendientes={pendientes}
+      claude={abiertas ? abiertas.map((t) => ({ id: t.id, titulo: t.titulo, rubro_id: t.rubro_id, etapa: ETIQUETA_ETAPA[etapaDe(t)] })) : null}
+      seguimientos={seguimientos}
+      gasto={presupuesto ? { porcentajeMes: presupuesto.porcentajeMes, mesUsd: presupuesto.mesUsd, topeMesUsd: presupuesto.config.mensualUsd } : null}
+      informes={informes.disponible ? informes.items.map((i) => ({ id: i.id, semana: i.semana, version: i.version, titulo: i.titulo, texto: i.texto, origen: i.origen })) : null}
+      ahora={new Date().toISOString()}
     />
   );
 }

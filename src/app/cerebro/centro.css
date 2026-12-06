@@ -122,7 +122,8 @@
 .cz-nucleo canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cz-nucleo__halo { position: absolute; inset: 18%; border-radius: 50%; background: radial-gradient(circle, rgba(255, 79, 154, 0.35) 0%, rgba(124, 108, 255, 0.18) 45%, transparent 70%); filter: blur(10px); transition: opacity 0.4s, transform 0.4s; opacity: 0.7; }
 .cz-centro[data-pensando="1"] .cz-nucleo__halo { opacity: 1; transform: scale(1.25); animation: czLatido 0.9s ease-in-out infinite; }
-.cz-nucleo__txt { position: relative; display: grid; justify-items: center; gap: 2px; text-align: center; }
+/* 06/12: el número y su rótulo llevan un fondo propio: los dorsos de las pantallas de atrás ya no se leen a través. */
+.cz-nucleo__txt { position: relative; z-index: 1; display: grid; justify-items: center; gap: 2px; text-align: center; padding: 10px 18px 12px; border-radius: 18px; background: radial-gradient(120% 140% at 50% 40%, rgba(13, 11, 18, 0.86), rgba(13, 11, 18, 0.62)); box-shadow: 0 0 0 1px rgba(255, 143, 191, 0.14), 0 10px 30px -12px rgba(0, 0, 0, 0.9); }
 .cz-nucleo__txt b { font-size: 2.1rem; font-weight: 800; letter-spacing: -0.04em; color: #fff; text-shadow: 0 0 24px rgba(255, 79, 154, 0.6); font-variant-numeric: tabular-nums; }
 .cz-nucleo__txt span { font: 500 0.68rem/1.2 var(--cz-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase; color: #ff8fbf; }
 
@@ -135,7 +136,7 @@
 .cz-pant[data-frente="1"] .cz-pant__cara { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 -10px 24px rgba(0, 0, 0, 0.12), 0 30px 60px -16px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(0, 0, 0, 0.25), 0 0 70px -10px var(--c); }
 .cz-pant:focus-visible { outline: none; }
 .cz-pant:focus-visible .cz-pant__cara { outline: 3px solid #fff; outline-offset: 4px; }
-.cz-pant__dorso { transform: rotateY(180deg); display: grid; place-items: center; background: linear-gradient(160deg, rgba(40, 36, 58, 0.9), rgba(16, 14, 24, 0.95)); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); color: color-mix(in srgb, var(--c) 80%, #fff); font: 600 0.9rem/1 var(--cz-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.55; }
+.cz-pant__dorso { transform: rotateY(180deg); display: grid; place-items: center; background: linear-gradient(160deg, rgba(40, 36, 58, 0.9), rgba(16, 14, 24, 0.95)); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); color: color-mix(in srgb, var(--c) 80%, #fff); font: 600 0.9rem/1 var(--cz-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase; opacity: calc(0.12 + var(--cerca, 0) * 0.5); transition: opacity 0.5s; }
 .cz-pant__et { font: 600 0.72rem/1 var(--cz-mono), ui-monospace, monospace; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.85; }
 .cz-pant__num { font-size: 3.3rem; font-weight: 800; letter-spacing: -0.05em; line-height: 1; margin-top: 14px; font-variant-numeric: tabular-nums; }
 .cz-pant__uni { font-size: 0.9rem; font-weight: 600; line-height: 1.2; }
@@ -159,7 +160,8 @@
 .cz-saltos button:hover { transform: translateY(-1px); color: #fff; }
 .cz-saltos button[aria-current="true"] { background: var(--c); color: var(--tinta); border-color: transparent; font-weight: 700; }
 .cz-saltos button[aria-current="true"] i { background: var(--tinta); box-shadow: none; }
-.cz-pista { text-align: center; margin-top: 10px; font: 500 0.7rem/1 var(--cz-mono), monospace; letter-spacing: 0.1em; text-transform: uppercase; color: #6f6a80; }
+/* 22/11 y 06/12: una sola regla para la pista (antes había dos que se pisaban); no se encima con los botones de funciones. */
+.cz-pista { position: relative; clear: both; text-align: center; margin-top: 22px; font: 500 0.7rem/1.4 var(--cz-mono), monospace; letter-spacing: 0.1em; text-transform: uppercase; color: #8a8599; }
 
 /* Lista bento (celular y menos movimiento) */
 .cz-lista { display: none; list-style: none; margin: 6px 0 0; padding: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -295,7 +297,45 @@
 .cz-b .cz-ens-fila select { min-width: 0; width: 100%; }
 .cz-reco select, .cz-b .cz-inline select { min-height: 44px; border-radius: 12px; border: 1px solid #34304a; background: #0d0c14; color: #fff; padding: 0 10px; font: inherit; }
 
-/* 22/11: la pista no se encima con los botones de funciones; botón de abrir en tono suave. */
-.cz-pista { position: relative; clear: both; margin-top: 22px; line-height: 1.4; }
+/* 22/11: botón de abrir en tono suave (la pista quedó en una sola regla, arriba). */
 .cz-saltos { height: auto; }
 .cz-controles .cz-btn.chico { background: #d6c4cc; color: #1d1a28; box-shadow: none; }
+
+/* 06/12 · Cerebro que funciona: respuestas con citas, estado real de las órdenes, Salud con arreglos, buscador del mapa e informes. */
+.cz-resp-texto { font-size: 1rem; line-height: 1.55; color: #f1eef8; }
+.cz-resp-sub { font: 600 0.72rem/1 var(--cz-mono), monospace; letter-spacing: 0.1em; text-transform: uppercase; color: #b9a6ff; margin-top: 4px; }
+.cz-citanum { display: inline-grid; place-items: center; min-width: 1.35em; height: 1.35em; margin: 0 2px; padding: 0 4px; border-radius: 6px; vertical-align: 0.15em; font: 700 0.7rem/1 var(--cz-mono), monospace; color: #15121c; background: var(--amarillo, #f2b600); text-decoration: none; }
+.cz-citanum:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.cz-fuentes li:target { outline: 2px solid var(--amarillo, #f2b600); outline-offset: 4px; border-radius: 12px; }
+.cz-fuentes li[data-origen="aprendido"] .cz-fuente-chip { background: #ff9cc6; }
+.cz-fuentes li[data-origen="informe"] .cz-fuente-chip { background: #8fe3c0; }
+.cz-estado-tareas ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; }
+.cz-estado-tareas li { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(185, 166, 255, 0.2); }
+.cz-estado-tareas li i { grid-row: span 2; width: 10px; height: 10px; border-radius: 50%; background: #8a8599; }
+.cz-estado-tareas li[data-etapa="trabajando"] i { background: #46d9e6; box-shadow: 0 0 10px #46d9e6; }
+.cz-estado-tareas li[data-etapa="trabada"] i { background: #ff6b6b; }
+.cz-estado-tareas li[data-etapa="esperando_ok"] i { background: #f2b600; }
+.cz-estado-tareas li[data-etapa="aprobada"] i, .cz-estado-tareas li[data-etapa="cerrada"] i { background: #5ee08f; }
+.cz-estado-tareas li span { color: #b8b3c7; font-size: 0.85rem; }
+.cz-salud { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; gap: 10px; }
+.cz-salud > li { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; background: var(--card, rgba(255, 255, 255, 0.04)); border: 1px solid var(--line, #2a2838); border-left: 3px solid var(--sev); }
+.cz-salud > li p { font-size: 0.92rem; }
+.cz-salud > li small { display: block; color: var(--muted, #a8a3b8); font-size: 0.84rem; margin-top: 4px; }
+.cz-salud__acc { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.cz-arreglo { display: inline-grid; gap: 4px; max-width: 100%; }
+.cz-mapa-res { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.cz-mapa-res li { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: baseline; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line, #2a2838); background: var(--bg2, #12111a); }
+.cz-mapa-res li b { min-width: 0; overflow-wrap: anywhere; }
+.cz-mapa-res li code, .cz-mapa-res li a { grid-column: 2; min-width: 0; overflow-wrap: anywhere; font-size: 0.8rem; }
+.cz-mapa-res li code { color: #a8a3b8; }
+.cz-mapa-res li[data-tipo="pantalla"] .cz-tag { color: #46d9e6; }
+.cz-informes { list-style: none; margin: 6px 0 10px; padding: 0; display: grid; gap: 8px; }
+.cz-informe { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0 0; padding: 12px 14px; border-radius: 12px; background: #0d0c14; border: 1px solid #2a2838; font: 400 0.84rem/1.5 var(--cz-mono), monospace; color: #dcd8e8; max-height: 50vh; overflow: auto; }
+.cz-board--4 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.cz-task__acc { display: flex; flex-wrap: wrap; gap: 6px; }
+.cz-ens-acc--col { flex-direction: column; align-items: stretch; }
+.cz-ens-acc--col label { display: grid; gap: 6px; font-size: 0.85rem; color: #b8b3c7; }
+.cz-ens-acc--col textarea, .cz-ens-acc--col input, .cz-ens-acc--col select { min-height: 44px; border-radius: 10px; border: 1px solid #34304a; background: #0d0c14; color: #fff; padding: 8px 10px; font: inherit; }
+.cz-ens-acc--col textarea:focus-visible, .cz-ens-acc--col input:focus-visible, .cz-ens-acc--col select:focus-visible { outline: 2px solid #b9a6ff; outline-offset: 2px; }
+.cz-col .cz-link { justify-self: start; }
+@media (prefers-reduced-motion: reduce) { .cz-pant__dorso { transition: none; } }
