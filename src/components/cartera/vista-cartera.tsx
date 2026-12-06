@@ -11,7 +11,7 @@ import { enlaceEsperan } from "@/lib/cifras";
 import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { conVolver } from "@/lib/navegacion";
 import { VISTAS_CARTERA, cuandoCorto, enlaceConversacion, grupoElegido, iniciales, type Tono, type VistaCartera } from "@/lib/cartera";
-import { AREAS_DE_PERFIL, contarDetenidos, contarVista, listarGrupo, resumenCifras, type FichaCartera } from "@/lib/cartera-servidor";
+import { AREAS_DE_PERFIL, contarDetenidos, contarVista, listarGrupo, resumenCifrasConMemoria, type FichaCartera } from "@/lib/cartera-servidor";
 import { getProfileMetrics } from "@/lib/metrics";
 import { nivelDeInteres } from "@/lib/atencion/interes";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -132,7 +132,7 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
     Promise.resolve(null as number | null),
     Promise.resolve(null as number | null),
     // 20/10: en Conversaciones, la semana más reciente y el historial completo.
-    vista === "conversaciones" ? resumenCifras(rubroId, areas).catch(() => null) : Promise.resolve(null),
+    vista === "conversaciones" ? resumenCifrasConMemoria(rubroId, areas).catch(() => null) : Promise.resolve(null),
     vista === "conversaciones" || vista === "contactos" ? getProfileMetrics(rubroId).catch(() => null) : Promise.resolve(null),
     // 12/11: en Oportunidades, cuántos esperan una respuesta (se atienden desde Hoy).
     // 05/12 (cifras únicas): la misma lista que Hoy, Resumen y Perfiles («Esperan respuesta»).

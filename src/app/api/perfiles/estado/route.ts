@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { loadPerfiles } from "@/lib/perfiles-stats";
-import { AREAS_DE_PERFIL, resumenCifras } from "@/lib/cartera-servidor";
+import { AREAS_DE_PERFIL, resumenCifrasConMemoria } from "@/lib/cartera-servidor";
 import { requireSession } from "@/lib/acceso/autorizacion";
+
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,7 @@ export async function GET(request: Request) {
   const perfiles = await loadPerfiles();
   if (new URL(request.url).searchParams.get("cifras") !== "1") return NextResponse.json({ perfiles });
   const filas = await Promise.all(
-    perfiles.map(async (p) => [p.id, await resumenCifras(p.id, AREAS_DE_PERFIL[p.slug] ?? [p.slug]).catch(() => null)] as const)
+    perfiles.map(async (p) => [p.id, await resumenCifrasConMemoria(p.id, AREAS_DE_PERFIL[p.slug] ?? [p.slug]).catch(() => null)] as const)
   );
   return NextResponse.json({ perfiles, cifras: Object.fromEntries(filas) }, { headers: { "Cache-Control": "no-store" } });
 }

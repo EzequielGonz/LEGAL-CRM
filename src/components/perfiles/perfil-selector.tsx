@@ -12,8 +12,11 @@ import { pedirConfirmacion } from "@/components/ui/dialogo-confirmar";
 import { mensajeDeError } from "@/lib/errores-ui";
 import { cantidad } from "@/lib/textos/pantalla";
 
-/** La vista previa se vuelve a pedir al servidor cada 20 s (pestaña visible) y al abrir la pantalla. */
-const POLL_MS = 20000;
+/**
+ * La vista previa se vuelve a pedir al servidor cada 60 s (pestaña visible) y al abrir la pantalla.
+ * 05/12 (velocidad): antes cada 20 s, y cada pedido recalculaba las cifras de los cuatro perfiles.
+ */
+const POLL_MS = 60000;
 
 export interface MarcaTarjeta {
   nombre: string;
@@ -212,7 +215,7 @@ export function EditarPerfil({ p, marca, onCerrar, onGuardado }: { p: PerfilStat
 
 /**
  * Vista previa en vivo de los perfiles (teléfono y computadora): se vuelve a
- * pedir al abrir y cada 20 s con la pestaña visible, y permite pausar la campaña en curso.
+ * pedir al abrir y cada 60 s con la pestaña visible, y permite pausar la campaña en curso.
  */
 export function usePerfilesEnVivo<C = unknown>(initial: PerfilStats[], opciones: { cifras?: C } = {}) {
   const [perfiles, setPerfiles] = useState(initial);
