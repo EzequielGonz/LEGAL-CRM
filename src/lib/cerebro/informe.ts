@@ -11,6 +11,7 @@
 import type { CifrasPerfilSemana } from "@/lib/asistente/semana-reglas";
 import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
 import { NOMBRE_RUBRO } from "@/lib/cerebro/salud-cerebro";
+import { ddmm } from "@/lib/cerebro/memoria";
 
 export interface FilaTurno {
   rubro_id: string | null;
@@ -39,7 +40,11 @@ export interface CaptacionRubro {
 }
 
 export interface DatosInforme {
-  /** Lunes (AAAA-MM-DD, hora de Argentina) de la semana en que se arma. */
+  /**
+   * Clave de la semana: el lunes (AAAA-MM-DD, hora de Argentina) en que EMPIEZA
+   * el período medido (`semanaDelPeriodo(desde)`), no el lunes en que corre el
+   * cron (revisión de Ingeniería del 06/12).
+   */
   semana: string;
   desde: string;
   hasta: string;
@@ -94,6 +99,21 @@ export function lunesDe(ahora: Date): string {
   const dia = (ar.getUTCDay() + 6) % 7; // 0 = lunes
   const lunes = new Date(Date.UTC(ar.getUTCFullYear(), ar.getUTCMonth(), ar.getUTCDate() - dia));
   return lunes.toISOString().slice(0, 10);
+}
+
+/**
+ * La semana que mide un informe: el lunes en que empieza el período. El cron
+ * del lunes 07/12 mide del 30/11 al 07/12, así que su semana es la del 30/11.
+ */
+export function semanaDelPeriodo(desde: string | Date): string {
+  return lunesDe(typeof desde === "string" ? new Date(desde) : desde);
+}
+
+/** Título del informe con el período en dd/mm, como el resto del panel. */
+export function tituloInforme(desde: string, hasta: string): string {
+  const a = ddmm(desde);
+  const b = ddmm(hasta);
+  return a && b ? `Informe semanal del panel · del ${a} al ${b}` : "Informe semanal del panel";
 }
 
 function seg(ms: number | null): string {
@@ -175,7 +195,7 @@ export function armarInforme(d: DatosInforme): Informe {
   cifras.totalCaptados = conDatos ? totalCaptados : null;
 
   return {
-    titulo: `Informe semanal del panel · semana del ${d.semana}`,
+    titulo: tituloInforme(d.desde, d.hasta),
     texto: lineas.join("\n").slice(0, 8000),
     cifras,
   };

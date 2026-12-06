@@ -9,7 +9,7 @@ import { resumenSemana } from "@/lib/asistente/semana";
 import { leerRubrosActivos } from "@/lib/perfiles-stats";
 import { CLAVE_LATIDO } from "@/lib/salud";
 import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
-import { armarInforme, lunesDe, siguienteVersion, type FilaTurno } from "@/lib/cerebro/informe";
+import { armarInforme, semanaDelPeriodo, siguienteVersion, type FilaTurno } from "@/lib/cerebro/informe";
 
 const SEMANA_MS = 7 * 86_400_000;
 const PAGINA = 1000;
@@ -53,7 +53,8 @@ export async function generarInformeSemanal(origen: "cron" | "panel", ahora: Dat
     leerRubrosActivos().catch(() => []),
   ]);
   const activos = rubros.map((r) => r.slug).filter((s): s is RubroSlug => s in RUBRO_IDS);
-  const lunes = lunesDe(ahora);
+  // Clave = lunes en que empieza lo medido (el cron del lunes 07/12 guarda la semana del 30/11).
+  const lunes = semanaDelPeriodo(desde);
   const informe = armarInforme({ semana: lunes, desde, hasta: ahora.toISOString(), turnos, captacion: semana.perfiles, latidoMs: latido, rubrosActivos: activos });
 
   const db = createAdminClient();

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buscarEnMapa, cifrasDelIndice, destinoDeEntrada, indiceDeGrafos, lineaDe, rutaDePagina } from "../../src/lib/cerebro/mapa";
-import { armarInforme, lunesDe, percentil, resumenTurnos, siguienteVersion } from "../../src/lib/cerebro/informe";
+import { armarInforme, lunesDe, percentil, resumenTurnos, semanaDelPeriodo, siguienteVersion, tituloInforme } from "../../src/lib/cerebro/informe";
 import type { CifrasPerfilSemana } from "../../src/lib/asistente/semana-reglas";
 
 test("rutaDePagina saca los grupos y descarta direcciones con datos", () => {
@@ -83,7 +83,8 @@ test("armarInforme: solo cifras, por rubro, con aprendizajes", () => {
     latidoMs: 12000,
     rubrosActivos: ["juridico", "marketing"],
   });
-  assert.match(inf.titulo, /2026-11-30/);
+  assert.equal(inf.titulo, "Informe semanal del panel · del 30/11 al 07/12");
+  assert.doesNotMatch(inf.titulo, /\d{4}-\d{2}-\d{2}/);
   assert.match(inf.texto, /## Captación por rubro/);
   assert.match(inf.texto, /Jurídico: 50 enviados/);
   assert.match(inf.texto, /se duplicaron/);
@@ -96,6 +97,12 @@ test("lunesDe y siguienteVersion", () => {
   assert.equal(lunesDe(new Date("2026-12-07T12:00:00Z")), "2026-12-07");
   assert.equal(lunesDe(new Date("2026-12-06T12:00:00Z")), "2026-11-30");
   assert.equal(lunesDe(new Date("2026-12-07T02:00:00Z")), "2026-11-30");
+  // El informe que arma el cron del lunes 07/12 (09:07 en Argentina) mide del 30/11 al 07/12: es la semana del 30/11.
+  const cron = new Date("2026-12-07T12:07:00Z");
+  const desde = new Date(cron.getTime() - 7 * 86_400_000).toISOString();
+  assert.equal(semanaDelPeriodo(desde), "2026-11-30");
+  assert.equal(tituloInforme(desde, cron.toISOString()), "Informe semanal del panel · del 30/11 al 07/12");
+  assert.equal(tituloInforme("", cron.toISOString()), "Informe semanal del panel");
   assert.equal(siguienteVersion([]), 1);
   assert.equal(siguienteVersion([1, 2]), 3);
 });
