@@ -130,3 +130,40 @@ export function errorDeRevision(mensaje: string | null | undefined): { texto: st
   }
   return { texto: "No se pudo guardar. Probá de nuevo.", estado: 500 };
 }
+
+/**
+ * La base todavía no tiene la versión de una función (por ejemplo, `capture_register`
+ * con `p_basis` y `p_call_quote` de 0670). PostgREST responde PGRST202. Pura.
+ */
+export function faltaFuncionRpc(error: { code?: string | null; message?: string | null } | null | undefined): boolean {
+  if (!error) return false;
+  if (error.code === "PGRST202" || error.code === "42883") return true;
+  return /could not find the function|function .* does not exist/i.test(String(error.message ?? ""));
+}
+
+export interface EventoCaptacion {
+  id: string;
+  basis: string | null;
+  revoked_at: string | null;
+  created_at?: string | null;
+}
+
+/** El evento de captación vigente (sin revocar), el más nuevo si hubiera más de uno. Pura. */
+export function eventoVigente<T extends EventoCaptacion>(eventos: T[] | null | undefined): T | null {
+  const vigentes = (eventos ?? []).filter((e) => !e.revoked_at);
+  if (!vigentes.length) return null;
+  return [...vigentes].sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")))[0];
+}
+
+/**
+ * Un captado va a «Revisar captados viejos» si no tiene evento vigente (se captó
+ * antes de que existieran los eventos o por la limpieza) o si su evento no tiene
+ * prueba guardada y el dueño todavía no lo decidió. Pura.
+ */
+export function necesitaRevision(
+  evento: EventoCaptacion | null,
+  eventosRevisados: ReadonlySet<string>
+): boolean {
+  if (!evento) return true;
+  return esCaptadoViejo(evento, eventosRevisados.has(evento.id));
+}

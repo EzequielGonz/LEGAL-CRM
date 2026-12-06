@@ -10,6 +10,9 @@ import {
   elegirLlamada,
   errorDeRevision,
   esCaptadoViejo,
+  eventoVigente,
+  faltaFuncionRpc,
+  necesitaRevision,
   estadoLlamada,
   ordenarCaptados,
   textoBase,
@@ -93,4 +96,35 @@ test("A6: los errores de la base se traducen para el dueño", () => {
   assert.equal(errorDeRevision("Ya se revisó").estado, 409);
   assert.match(errorDeRevision("Could not find the function public.captados_revisar").texto, /0670/);
   assert.equal(errorDeRevision("algo raro").estado, 500);
+});
+
+test("A6 revisión: un captado sin evento también va a «Revisar captados viejos»", () => {
+  const nada = new Set<string>();
+  assert.equal(necesitaRevision(null, nada), true);
+  assert.equal(necesitaRevision({ id: "e1", basis: null, revoked_at: null }, nada), true);
+  assert.equal(necesitaRevision({ id: "e1", basis: null, revoked_at: null }, new Set(["e1"])), false);
+  assert.equal(necesitaRevision({ id: "e1", basis: "cita_textual", revoked_at: null }, nada), false);
+  assert.equal(necesitaRevision({ id: "e1", basis: "operador", revoked_at: null }, nada), false);
+  assert.equal(necesitaRevision({ id: "e1", basis: "confirmado_dueno", revoked_at: null }, nada), false);
+});
+
+test("A6 revisión: el evento vigente es el más nuevo sin revocar (left join sin eventos = ninguno)", () => {
+  assert.equal(eventoVigente([]), null);
+  assert.equal(eventoVigente(null), null);
+  assert.equal(eventoVigente([{ id: "a", basis: null, revoked_at: "2026-11-01T00:00:00Z" }]), null);
+  const e = eventoVigente([
+    { id: "viejo", basis: null, revoked_at: null, created_at: "2026-10-01T00:00:00Z" },
+    { id: "revocado", basis: null, revoked_at: "2026-11-02T00:00:00Z", created_at: "2026-11-02T00:00:00Z" },
+    { id: "nuevo", basis: "cita_textual", revoked_at: null, created_at: "2026-11-05T00:00:00Z" },
+  ]);
+  assert.equal(e?.id, "nuevo");
+});
+
+test("A6 revisión: se reconoce cuando la base todavía no tiene capture_register con la prueba (0670)", () => {
+  assert.equal(faltaFuncionRpc({ code: "PGRST202", message: "Could not find the function public.capture_register(p_actor, p_basis, ...)" }), true);
+  assert.equal(faltaFuncionRpc({ message: "Could not find the function public.capture_register in the schema cache" }), true);
+  assert.equal(faltaFuncionRpc({ code: "42883", message: "function public.capture_register(uuid) does not exist" }), true);
+  assert.equal(faltaFuncionRpc({ code: "23505", message: "duplicate key value violates unique constraint" }), false);
+  assert.equal(faltaFuncionRpc({ message: "permission denied for function capture_register" }), false);
+  assert.equal(faltaFuncionRpc(null), false);
 });

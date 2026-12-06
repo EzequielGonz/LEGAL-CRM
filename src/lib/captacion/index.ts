@@ -32,6 +32,7 @@ import {
   type TratamientoAtencion,
   type Zona,
 } from "@/lib/captacion/reglas";
+import { faltaFuncionRpc } from "@/lib/captacion/lista-reglas";
 
 export class CaptacionError extends Error {
   constructor(message: string, public status = 400) {
@@ -115,13 +116,26 @@ export async function registrarCaptacion(input: {
     return { captado: false, nuevo: false, eventId: null, evaluacion };
   }
 
-  const { data, error } = await supabase.rpc("capture_register", {
+  const base = {
     p_opportunity: opp.id,
     p_actor: input.actor,
     p_evidence: input.evidencia,
     p_warnings: evaluacion.advertencias,
     p_zone: evaluacion.zona,
-  });
+  };
+  const cita = input.prueba?.cita ? input.prueba.cita.slice(0, 600) : null;
+  // A6: la prueba viaja en la misma llamada que crea el evento (0670). Así nunca queda un
+  // captado nuevo sin su cita aunque se corte después. Si la base todavía no tiene 0670,
+  // se registra igual con la versión anterior y la prueba se guarda aparte (abajo).
+  let pruebaEnElEvento = false;
+  let { data, error } = input.prueba
+    ? await supabase.rpc("capture_register", { ...base, p_basis: input.prueba.basis, p_call_quote: cita } as any)
+    : await supabase.rpc("capture_register", base);
+  if (input.prueba && !error) pruebaEnElEvento = true;
+  if (input.prueba && error && faltaFuncionRpc(error)) {
+    console.warn("[captacion] La base no tiene capture_register con la prueba (0670): se registra sin ella y se guarda aparte.");
+    ({ data, error } = await supabase.rpc("capture_register", base));
+  }
   if (error) throw new CaptacionError(`No se pudo registrar la captación: ${error.message}`, 500);
   const row = Array.isArray(data) ? data[0] : data;
   if (row?.created && row?.event_id && input.evidenciaMensajeId) {
@@ -129,12 +143,28 @@ export async function registrarCaptacion(input: {
     const { error: errId } = await (supabase.from("capture_events") as any).update({ evidence_message_id: input.evidenciaMensajeId }).eq("id", row.event_id);
     if (errId) console.warn("[captacion] No se guardó el id del mensaje de evidencia:", errId.message);
   }
-  if (row?.created && row?.event_id && input.prueba) {
-    // Columnas de la migración 0670; si todavía no está aplicada, la captación igual queda registrada.
+  if (row?.created && row?.event_id && input.prueba && !pruebaEnElEvento) {
+    // Solo sin 0670: se intenta guardar aparte y, si las columnas tampoco están, la prueba
+    // queda en el registro de la oportunidad para que el paso 4b de 0670 la complete.
     const { error: errPrueba } = await (supabase.from("capture_events") as any)
-      .update({ call_quote: input.prueba.cita ? input.prueba.cita.slice(0, 600) : null, basis: input.prueba.basis })
+      .update({ call_quote: cita, basis: input.prueba.basis })
       .eq("id", row.event_id);
-    if (errPrueba) console.warn("[captacion] No se guardó la prueba de la captación:", errPrueba.message);
+    if (errPrueba) {
+      console.warn("[captacion] No se guardó la prueba en el evento; queda en el registro:", errPrueba.message);
+      try {
+        await logOpportunityEvent({
+          opportunityId: opp.id,
+          actor: input.actor,
+          dimension: "captacion",
+          from: null,
+          to: "prueba",
+          reason: "Prueba de la captación (pendiente de guardar en el evento)",
+          detail: { evento: row.event_id, prueba: { basis: input.prueba.basis, cita } },
+        });
+      } catch (err) {
+        console.error("[captacion] Tampoco se pudo anotar la prueba en el registro:", err);
+      }
+    }
   }
   if (row?.created) {
     // 05/12: apenas queda captado se crea la llamada con sus recordatorios (los 4 rubros).
