@@ -4,11 +4,21 @@
  * Si la migración 0670 todavía no está aplicada, se lee lo que hay y se avisa.
  */
 import { createAdminClient } from "@/lib/supabase/admin";
-import { elegirLlamada, esCaptadoViejo, estadoLlamada, ordenarCaptados, type CitaLlamada, type EstadoLlamada } from "@/lib/captacion/lista-reglas";
+import {
+  elegirLlamada,
+  estadoLlamada,
+  eventoVigente,
+  necesitaRevision,
+  ordenarCaptados,
+  type CitaLlamada,
+  type EstadoLlamada,
+} from "@/lib/captacion/lista-reglas";
 
 export const TAMANO_PAGINA_CAPTADOS = 50;
 /** Tope de captados viejos que se revisan por pantalla (los más nuevos primero). */
 export const TOPE_REVISION = 200;
+/** Captados del perfil que se leen para armar la revisión (con o sin evento). */
+export const TOPE_LECTURA_REVISION = 1000;
 
 export interface FilaCaptado {
   id: string;
@@ -22,6 +32,8 @@ export interface FilaCaptado {
   basis: string | null;
   actor: string | null;
   llamada: EstadoLlamada;
+  /** Ya se le pasó al profesional: si pasa a Interesado sigue derivado, pero no cuenta en «Derivados». */
+  derivado: boolean;
 }
 
 export interface FilaRevisada {
@@ -80,7 +92,7 @@ export async function listarCaptados(rubroId: string, pagina = 1): Promise<{ fil
   const s = createAdminClient();
   const from = (Math.max(1, pagina) - 1) * TAMANO_PAGINA_CAPTADOS;
   const { data, count, error } = await (s.from("opportunities") as any)
-    .select("id, contact_id, conversation_id, area, captured_at, post_derivation_state, contacts!inner(full_name)", { count: "exact" })
+    .select("id, contact_id, conversation_id, area, captured_at, post_derivation_state, derivation_state, contacts!inner(full_name)", { count: "exact" })
     .eq("rubro_id", rubroId)
     .eq("capture_state", "captado")
     .order("captured_at", { ascending: false, nullsFirst: false })
@@ -105,6 +117,7 @@ export async function listarCaptados(rubroId: string, pagina = 1): Promise<{ fil
         basis: ev?.basis ?? null,
         actor: ev?.actor ?? null,
         llamada: estadoLlamada(elegirLlamada(llamadas.get(o.id) ?? []), o.post_derivation_state ?? null),
+        derivado: o.derivation_state === "derivado",
       };
     });
     return { filas: ordenarCaptados(filas), total: count ?? filas.length, migrada, error: null };
@@ -113,23 +126,28 @@ export async function listarCaptados(rubroId: string, pagina = 1): Promise<{ fil
   }
 }
 
-/** Captados viejos (sin prueba guardada y sin decisión) y lo ya decidido, para «Deshacer». */
+/**
+ * Captados viejos y lo ya decidido, para «Deshacer». Se arma desde las personas captadas
+ * del perfil (no desde los eventos): así aparecen también las que quedaron captadas sin
+ * evento (antes de los eventos o por la limpieza). Pendiente = sin evento vigente, o con
+ * evento sin prueba guardada y sin decisión del dueño.
+ */
 export async function listarRevision(rubroId: string): Promise<{ pendientes: FilaCaptado[]; revisadas: FilaRevisada[]; migrada: boolean; error: string | null }> {
   const s = createAdminClient();
-  const ev = await (s.from("capture_events") as any)
-    .select("id, opportunity_id, evidence, call_quote, basis, actor, created_at, revoked_at, opportunities!inner(id, rubro_id, capture_state, contact_id, conversation_id, area, captured_at, post_derivation_state, contacts(full_name))")
+  const op = await (s.from("opportunities") as any)
+    .select(
+      "id, rubro_id, contact_id, conversation_id, area, captured_at, capture_reason, post_derivation_state, derivation_state, contacts(full_name), capture_events(id, evidence, call_quote, basis, actor, created_at, revoked_at)"
+    )
     .eq("rubro_id", rubroId)
-    .eq("opportunities.rubro_id", rubroId)
-    .eq("opportunities.capture_state", "captado")
-    .is("revoked_at", null)
-    .is("basis", null)
-    .order("created_at", { ascending: false })
-    .limit(TOPE_REVISION);
-  if (ev.error) {
-    if (faltaColumna(ev.error)) return { pendientes: [], revisadas: [], migrada: false, error: null };
-    return { pendientes: [], revisadas: [], migrada: true, error: String(ev.error.message ?? ev.error) };
+    .eq("capture_state", "captado")
+    .order("captured_at", { ascending: false, nullsFirst: false })
+    .order("id", { ascending: true })
+    .limit(TOPE_LECTURA_REVISION);
+  if (op.error) {
+    if (faltaColumna(op.error)) return { pendientes: [], revisadas: [], migrada: false, error: null };
+    return { pendientes: [], revisadas: [], migrada: true, error: String(op.error.message ?? op.error) };
   }
-  const eventos = (ev.data ?? []) as any[];
+  const opps = ((op.data ?? []) as any[]).filter((o) => o.rubro_id === rubroId);
   const rev = await (s.from("captados_revisiones") as any)
     .select("id, opportunity_id, capture_event_id, decision, created_at, opportunities!inner(rubro_id, contacts(full_name))")
     .eq("rubro_id", rubroId)
@@ -139,27 +157,27 @@ export async function listarRevision(rubroId: string): Promise<{ pendientes: Fil
     .limit(TOPE_REVISION);
   if (rev.error) return { pendientes: [], revisadas: [], migrada: !faltaColumna(rev.error), error: faltaColumna(rev.error) ? null : String(rev.error.message ?? rev.error) };
   const revisadas = (rev.data ?? []) as any[];
-  const yaDecididos = new Set(revisadas.map((r) => r.capture_event_id));
-  const ids = eventos.map((e) => e.opportunity_id);
-  const llamadas = await llamadasDe(s, ids);
-  const pendientes = eventos
-    .filter((e) => esCaptadoViejo(e, yaDecididos.has(e.id)))
-    .map((e): FilaCaptado => {
-      const o = e.opportunities ?? {};
-      return {
-        id: e.opportunity_id,
-        contactId: o.contact_id ?? null,
-        conversationId: o.conversation_id ?? null,
-        nombre: o.contacts?.full_name?.trim() || "Sin nombre",
-        area: o.area ?? null,
-        capturadoEn: o.captured_at ?? e.created_at ?? null,
-        cita: e.call_quote ?? null,
-        evidencia: e.evidence ?? null,
-        basis: e.basis ?? null,
-        actor: e.actor ?? null,
-        llamada: estadoLlamada(elegirLlamada(llamadas.get(e.opportunity_id) ?? []), o.post_derivation_state ?? null),
-      };
-    });
+  const yaDecididos = new Set<string>(revisadas.map((r) => r.capture_event_id));
+  const aRevisar = opps
+    .map((o) => ({ o, e: eventoVigente((o.capture_events ?? []) as any[]) as any }))
+    .filter(({ e }) => necesitaRevision(e, yaDecididos))
+    .slice(0, TOPE_REVISION);
+  const llamadas = await llamadasDe(s, aRevisar.map(({ o }) => o.id));
+  const pendientes = aRevisar.map(({ o, e }): FilaCaptado => ({
+    id: o.id,
+    contactId: o.contact_id ?? null,
+    conversationId: o.conversation_id ?? null,
+    nombre: o.contacts?.full_name?.trim() || "Sin nombre",
+    area: o.area ?? null,
+    capturadoEn: o.captured_at ?? e?.created_at ?? null,
+    cita: e?.call_quote ?? null,
+    // Sin evento, lo único que quedó anotado es el motivo de la captación.
+    evidencia: e?.evidence ?? o.capture_reason ?? null,
+    basis: e?.basis ?? null,
+    actor: e?.actor ?? null,
+    llamada: estadoLlamada(elegirLlamada(llamadas.get(o.id) ?? []), o.post_derivation_state ?? null),
+    derivado: o.derivation_state === "derivado",
+  }));
   return {
     pendientes: ordenarCaptados(pendientes),
     revisadas: revisadas.map((r) => ({
