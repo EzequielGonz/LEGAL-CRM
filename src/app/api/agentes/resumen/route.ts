@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { bibliotecaRoles } from "@/lib/laboratorio/servicio";
-import { pedidoEsDelRubro, nombresViejosDelPerfil } from "@/lib/agentes/rubro";
-import { soloDelPerfil } from "../_comun";
+import { pedidosDelPerfil, soloDelPerfil } from "../_comun";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +20,8 @@ export async function GET(request: Request) {
   const [asig, agentes, pedidos, semanal, historial, roles] = await Promise.all([
     s.from("agent_assignments").select("area, agente_clave, version, estado").eq("rubro_id", sp.p.rubroId).eq("estado", "activa"),
     s.from("ai_agents").select("area, active, updated_at").in("area", sp.p.areas as any),
-    s.from("agent_requests").select("*").in("estado", ["pendiente", "en_curso"]).order("created_at", { ascending: false }).limit(400),
+    // 06/12: filtrados por rubro en la consulta (antes, en memoria sobre los últimos 400 de todos).
+    pedidosDelPerfil(sp.p, { estados: ["pendiente", "en_curso"], limite: 1000 }).catch(() => null),
     s.from("bot_entrenamiento_semanal" as any).select("semana, estado, created_at").eq("rubro_id", sp.p.rubroId).order("created_at", { ascending: false }).limit(1),
     s.from("ai_agent_prompt_history").select("captured_at").in("area", sp.p.areas as any).order("captured_at", { ascending: false }).limit(1),
     bibliotecaRoles(sp.p.perfil).catch(() => null),
@@ -33,7 +33,7 @@ export async function GET(request: Request) {
     {
       responde: activa ? { tipo: "biblioteca", clave: activa.agente_clave, version: activa.version } : { tipo: "base", encendido: bots.some((b) => b.active) },
       roles: roles ? { total: roles.roles.length, enUso: roles.roles.filter((r: any) => r.usos > 0).length } : null,
-      pedidosAbiertos: ((pedidos.data ?? []) as any[]).filter((p) => pedidoEsDelRubro(p, sp.p.rubroId, nombresViejosDelPerfil(sp.p.perfil))).length,
+      pedidosAbiertos: pedidos ? pedidos.length : null,
       semanal: semanal.error ? null : (((semanal.data ?? []) as any[])[0] ?? null),
       ultimoCambio: cambios.pop() ?? null,
     },

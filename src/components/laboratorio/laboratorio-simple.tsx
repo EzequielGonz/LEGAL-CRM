@@ -325,7 +325,7 @@ function PedidosDeMejora({ nombre, perfil, vuelta, pedir, alCambiar }: { nombre:
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let vivo = true;
-    pedirJson<{ pedidos: { id: string; pedido?: string | null; estado?: string | null; created_at?: string | null }[] }>(`/api/agentes/pedidos?perfil=${perfil}&nombre=${encodeURIComponent(nombre)}`)
+    pedirJson<{ pedidos: { id: string; pedido?: string | null; estado?: string | null; created_at?: string | null }[] }>(`/api/agentes/pedidos?perfil=${perfil}`)
       .then((j) => { if (vivo) { setPedidos(pedidosDeMejoraDelRubro(j.pedidos ?? [], nombre, true)); setError(null); } })
       .catch((e) => { if (vivo) setError(e instanceof Error ? e.message : "No se pudieron leer los pedidos de mejora."); });
     return () => { vivo = false; };
@@ -336,7 +336,7 @@ function PedidosDeMejora({ nombre, perfil, vuelta, pedir, alCambiar }: { nombre:
       detalle: <p>«{p.texto}» No se borra: queda guardado como {estado}. El bot de {nombre} no cambia.</p>,
       textoSi: estado === "resuelto" ? "Sí, está resuelto" : "Sí, descartar",
       hacer: async () => {
-        const r = await fetch("/api/agentes/pedidos", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ perfil, nombre, id: p.id, estado }) });
+        const r = await fetch("/api/agentes/pedidos", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ perfil, id: p.id, estado }) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j?.error ?? "No se pudo actualizar el pedido.");
         alCambiar();

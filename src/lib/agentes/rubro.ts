@@ -103,13 +103,67 @@ export function pedidoEsDelRubro(p: { rubro_id?: string | null; pedido?: string 
   return nombres.some((n) => n && texto.startsWith(`[${n} · `));
 }
 
-/** Nombres con que pudo quedar escrito el perfil en pedidos viejos. */
-export function nombresViejosDelPerfil(perfil: RubroSlug, extra?: string | null): string[] {
-  const base: Record<RubroSlug, string[]> = {
-    juridico: ["Jurídico", "Juridico", "VITA", "Estudio Jurídico"],
-    coberturas_medicas: ["Coberturas médicas", "Coberturas", "Compara Tu Obra Social"],
-    agencia_0km: ["Autos 0 km", "Agencia 0 km", "Automotores Kocos"],
-    marketing: ["Marketing", "Kocos Marketing"],
-  };
-  return [...new Set([...(base[perfil] ?? []), ...(extra ? [extra] : [])])];
+const NOMBRES_VIEJOS: Record<RubroSlug, string[]> = {
+  juridico: ["Jurídico", "Juridico", "VITA", "Estudio Jurídico"],
+  coberturas_medicas: ["Coberturas médicas", "Coberturas", "Compara Tu Obra Social"],
+  agencia_0km: ["Autos 0 km", "Agencia 0 km", "Automotores Kocos"],
+  marketing: ["Marketing", "Kocos Marketing"],
+};
+
+/**
+ * Nombres con que pudo quedar escrito el perfil en pedidos viejos. 06/12: ya no acepta
+ * nombres que mande el navegador (con «perfil=marketing&nombre=Jurídico» se leían
+ * pedidos de otro rubro); el nombre de marca lo agrega `nombresDelPerfil`, en el servidor.
+ */
+export function nombresViejosDelPerfil(perfil: RubroSlug): string[] {
+  return [...(NOMBRES_VIEJOS[perfil] ?? [])];
+}
+
+/** Un nombre que puede ir dentro de un filtro de la base sin romperlo (sin comas, comillas ni paréntesis). */
+function nombreSeguro(n: unknown): n is string {
+  return typeof n === "string" && /^[\p{L}\p{N} .'’-]{2,40}$/u.test(n.trim());
+}
+
+/**
+ * 06/12 · Prefijos aceptados para los pedidos viejos (sin rubro_id) de un perfil: los
+ * nombres fijos más el nombre de marca resuelto EN EL SERVIDOR (marcasResueltas), solo
+ * si no choca con el de otro perfil (un perfil no puede «llamarse» como otro).
+ */
+export function nombresDelPerfil(perfil: RubroSlug, marcas?: Partial<Record<RubroSlug, string | null | undefined>> | null): string[] {
+  const propios = nombresViejosDelPerfil(perfil);
+  const marca = marcas?.[perfil]?.trim();
+  if (!nombreSeguro(marca)) return propios;
+  const ajenos = new Set<string>();
+  for (const otro of PERFILES_BOT) {
+    if (otro === perfil) continue;
+    for (const n of NOMBRES_VIEJOS[otro]) ajenos.add(n.toLowerCase());
+    const m = marcas?.[otro]?.trim();
+    if (m) ajenos.add(m.toLowerCase());
+  }
+  if (ajenos.has(marca.toLowerCase())) return propios;
+  return [...new Set([...propios, marca])];
+}
+
+/**
+ * 06/12 · Filtro de PostgREST para traer los pedidos del rubro EN LA CONSULTA (no en memoria
+ * sobre los últimos 400 de todos): rubro_id del perfil, o sin rubro_id y con su prefijo.
+ * Sin la columna (0675 sin aplicar), solo por prefijo.
+ */
+export function filtroPedidosDelRubro(rubroId: string, nombres: string[], conColumna = true): string {
+  const prefijos = nombres.filter(nombreSeguro).map((n) => `pedido.like."[${n} · %"`);
+  if (!conColumna) return prefijos.join(",");
+  if (!prefijos.length) return `rubro_id.eq.${rubroId}`;
+  return `rubro_id.eq.${rubroId},and(rubro_id.is.null,or(${prefijos.join(",")}))`;
+}
+
+/**
+ * 06/12 · Texto del pedido con el prefijo del perfil al frente, para que un pedido guardado
+ * sin rubro_id (respaldo sin la 0675) siga apareciendo en su perfil y en ningún otro. Si ya
+ * empieza con un prefijo propio, queda igual; cualquier otro texto (incluso uno que imite el
+ * prefijo de otro perfil) lleva delante el del perfil.
+ */
+export function textoPedidoConPrefijo(perfil: RubroSlug, clave: string, pedido: string, nombres: string[] = nombresViejosDelPerfil(perfil)): string {
+  const t = String(pedido ?? "").trim();
+  if (nombres.some((n) => n && t.startsWith(`[${n} · `))) return t.slice(0, 2000);
+  return `[${NOMBRE_PERFIL[perfil]} · bot «${clave}»] ${t}`.slice(0, 2000);
 }

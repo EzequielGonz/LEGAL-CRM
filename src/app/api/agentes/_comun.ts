@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { AgentesError } from "@/lib/agentes/servicio";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { areasDelPerfil, perfilValido, puedeTocarAgente, rubroIdDe } from "@/lib/agentes/rubro";
+import { areasDelPerfil, filtroPedidosDelRubro, nombresDelPerfil, pedidoEsDelRubro, perfilValido, puedeTocarAgente, rubroIdDe } from "@/lib/agentes/rubro";
+import { marcasResueltas } from "@/lib/marca-servidor";
 import type { RubroSlug } from "@/lib/rubros";
 
 /** Respuesta uniforme de error para las rutas de agentes (Etapa 3). */
@@ -45,4 +46,31 @@ export async function agenteDelPerfil(clave: unknown, rubroId: string): Promise<
 export function faltaColumna(error: { message?: string; code?: string } | null | undefined): boolean {
   if (!error) return false;
   return error.code === "42703" || error.code === "PGRST204" || /column .* does not exist|Could not find the .* column/i.test(error.message ?? "");
+}
+
+/**
+ * 06/12 · Prefijos de pedidos viejos del perfil, armados en el servidor: nombres fijos
+ * más el nombre de marca guardado en Configuración (si no choca con otro perfil).
+ */
+export async function nombresDelPerfilServidor(perfil: RubroSlug): Promise<string[]> {
+  const marcas = await marcasResueltas().catch(() => null);
+  const soloNombres = marcas ? (Object.fromEntries(Object.entries(marcas).map(([k, v]) => [k, v?.nombre ?? null])) as Partial<Record<RubroSlug, string | null>>) : null;
+  return nombresDelPerfil(perfil, soloNombres);
+}
+
+/**
+ * 06/12 · Pedidos de mejora del rubro, filtrados EN LA CONSULTA (rubro_id o, sin rubro_id, su
+ * prefijo). Sin la 0675 cae al filtro por prefijo. `pedidoEsDelRubro` queda como segundo control.
+ */
+export async function pedidosDelPerfil(p: PerfilPedido, opciones: { estados?: string[]; limite?: number } = {}): Promise<any[]> {
+  const nombres = await nombresDelPerfilServidor(p.perfil);
+  const consulta = (conColumna: boolean) => {
+    let q = createAdminClient().from("agent_requests").select("*").or(filtroPedidosDelRubro(p.rubroId, nombres, conColumna));
+    if (opciones.estados?.length) q = q.in("estado", opciones.estados);
+    return q.order("created_at", { ascending: false }).limit(opciones.limite ?? 100);
+  };
+  let r = await consulta(true);
+  if (r.error && faltaColumna(r.error)) r = await consulta(false);
+  if (r.error) throw r.error;
+  return ((r.data ?? []) as any[]).filter((x) => pedidoEsDelRubro(x, p.rubroId, nombres));
 }
