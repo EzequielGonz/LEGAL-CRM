@@ -22,6 +22,8 @@ export function AnotarRecordatorio({ perfil, contactId, conversationId, origen }
   const [error, setError] = useState<string | null>(null);
   const [pendientes, setPendientes] = useState<Pendiente[] | null>(null);
   const [ahora, setAhora] = useState<Date | null>(null);
+  /** Lo que se le lee al lector de pantalla al salir del campo (no en cada tecla). */
+  const [anuncio, setAnuncio] = useState("");
   const idCampo = useId();
   const idAyuda = useId();
 
@@ -55,6 +57,7 @@ export function AnotarRecordatorio({ perfil, contactId, conversationId, origen }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error ?? "No se pudo guardar.");
       setFrase("");
+      setAnuncio("");
       setAviso(`Anotado: «${data.recordatorio.texto}» · ${cuandoEnPalabras(new Date(data.recordatorio.vence_at), new Date())}. Lo vas a ver en «Hoy» ese día.`);
       void cargar();
     } catch (e) {
@@ -85,12 +88,18 @@ export function AnotarRecordatorio({ perfil, contactId, conversationId, origen }
           maxLength={200}
           placeholder="Ej.: llamar el martes 10 h"
           aria-describedby={idAyuda}
+          onBlur={() => {
+            // 06/12 (accesibilidad): la interpretación se anuncia al salir del campo. Antes la ayuda tenía
+            // aria-live y el lector la repetía con cada tecla.
+            if (!vista) return setAnuncio("");
+            setAnuncio(vista.error ? vista.error : vista.vence ? `Se va a anotar: ${vista.texto}, ${cuandoEnPalabras(vista.vence, ahora ?? new Date())}.` : "");
+          }}
           className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950"
         />
         <button type="submit" className="btn-gold-sm" disabled={enviando || !frase.trim()}>
           {enviando ? "Guardando…" : "Guardar"}
         </button>
-        <p id={idAyuda} className="w-full text-[13px] text-slate-600" aria-live="polite">
+        <p id={idAyuda} className="w-full text-[13px] text-slate-600">
           {vista && !vista.error && vista.vence ? (
             <>
               Se va a anotar: <strong className="text-slate-950">{vista.texto}</strong> · {cuandoEnPalabras(vista.vence, ahora ?? new Date())}
@@ -109,6 +118,9 @@ export function AnotarRecordatorio({ perfil, contactId, conversationId, origen }
       ) : null}
       <p role="status" aria-live="polite" className={aviso ? "mt-1 text-[13px] text-slate-800" : "sr-only"}>
         {aviso ?? ""}
+      </p>
+      <p role="status" aria-live="polite" className="sr-only">
+        {anuncio}
       </p>
       {pendientes && pendientes.length > 0 ? (
         <ul className="mt-3 divide-y divide-slate-100" aria-label="Recordatorios pendientes de este contacto">

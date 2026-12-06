@@ -8,13 +8,14 @@ import { ListaEnLugar } from "@/components/resumen/lista-en-lugar";
 /**
  * «Resolver acá» de una fila de «Para decidir» (05/12, plan B2): abre debajo la lista corta con las
  * acciones en el lugar (responder, tomar el chat, derivar), la misma del Resumen. Se carga recién al abrir.
+ * 06/12 (accesibilidad): `aria-controls` solo mientras el panel existe en la página.
  */
 export function ResolverAca({ slug, clave, titulo, hrefLista }: { slug: SlugPerfil; clave: ClaveLista; titulo: string; hrefLista: string }) {
   const [abierto, setAbierto] = useState(false);
   const id = useId();
   return (
     <div className="hy-resolver">
-      <button type="button" className="hy-enlace" aria-expanded={abierto} aria-controls={id} onClick={() => setAbierto((v) => !v)}>
+      <button type="button" className="hy-enlace" aria-expanded={abierto} aria-controls={abierto ? id : undefined} onClick={() => setAbierto((v) => !v)}>
         {abierto ? "Cerrar" : "Resolver acá"}
         <span className="sr-only"> · {titulo}</span>
       </button>

@@ -1,27 +1,44 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { OPCIONES_POSPONER, ROTULO_POSPONER, type OpcionPosponer } from "@/lib/recordatorios/reglas";
 
 /**
- * Botones «Hecho» y «Posponer» de un recordatorio (05/12, plan B2). Llaman a la ruta del panel, que
+ * Botones «Hecho», «Posponer» y «Archivar» de un recordatorio (05/12, plan B2). Llaman a la ruta del panel, que
  * comprueba la sesión y que el recordatorio sea del perfil. Al terminar avisan con `alTerminar`.
+ * 06/12 (revisión): «Archivar» pide el motivo (nada se borra) y `aria-controls` se pone solo con el panel abierto.
  */
 export function AccionesRecordatorio({ id, perfil, texto, alTerminar }: { id: string; perfil: string; texto: string; alTerminar: (mensaje: string, nuevaFecha?: string) => void }) {
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [abierto, setAbierto] = useState(false);
+  const [abierto, setAbierto] = useState<null | "posponer" | "archivar">(null);
+  const [motivo, setMotivo] = useState("");
   const idMenu = useId();
+  const idMotivo = useId();
+  const campoMotivo = useRef<HTMLInputElement>(null);
 
-  const enviar = async (accion: "hecho" | "posponer", opcion?: OpcionPosponer) => {
+  const enviar = async (accion: "hecho" | "posponer" | "archivar", opcion?: OpcionPosponer) => {
+    if (accion === "archivar" && motivo.trim().length < 3) {
+      setError("Escribí por qué lo archivás (unas palabras alcanzan).");
+      campoMotivo.current?.focus();
+      return;
+    }
     setEnviando(true);
     setError(null);
     try {
-      const res = await fetch(`/api/recordatorios/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ perfil, accion, opcion }) });
+      const res = await fetch(`/api/recordatorios/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ perfil, accion, opcion, motivo: accion === "archivar" ? motivo.trim() : undefined }),
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error ?? "No se pudo guardar.");
-      setAbierto(false);
-      alTerminar(accion === "hecho" ? `Listo: «${texto}» quedó hecho.` : `Pospuesto: «${texto}».`, accion === "posponer" ? data?.recordatorio?.vence_at : undefined);
+      setAbierto(null);
+      setMotivo("");
+      alTerminar(
+        accion === "hecho" ? `Listo: «${texto}» quedó hecho.` : accion === "archivar" ? `Archivado: «${texto}». Queda guardado con su motivo; no se borró.` : `Pospuesto: «${texto}».`,
+        accion === "posponer" ? data?.recordatorio?.vence_at : undefined
+      );
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -29,15 +46,23 @@ export function AccionesRecordatorio({ id, perfil, texto, alTerminar }: { id: st
     }
   };
 
+  const alternar = (que: "posponer" | "archivar") => {
+    setError(null);
+    setAbierto((v) => (v === que ? null : que));
+  };
+
   return (
     <div className="flex flex-wrap items-center gap-2">
       <button type="button" className="btn-gold-sm" disabled={enviando} onClick={() => enviar("hecho")}>
         Hecho<span className="sr-only">: {texto}</span>
       </button>
-      <button type="button" className="btn-suave-sm" disabled={enviando} aria-expanded={abierto} aria-controls={idMenu} onClick={() => setAbierto((v) => !v)}>
+      <button type="button" className="btn-suave-sm" disabled={enviando} aria-expanded={abierto === "posponer"} aria-controls={abierto === "posponer" ? idMenu : undefined} onClick={() => alternar("posponer")}>
         Posponer<span className="sr-only">: {texto}</span>
       </button>
-      {abierto ? (
+      <button type="button" className="btn-suave-sm" disabled={enviando} aria-expanded={abierto === "archivar"} aria-controls={abierto === "archivar" ? idMenu : undefined} onClick={() => alternar("archivar")}>
+        Archivar<span className="sr-only">: {texto}</span>
+      </button>
+      {abierto === "posponer" ? (
         <div id={idMenu} role="group" aria-label={`Posponer «${texto}»`} className="flex flex-wrap gap-2">
           {OPCIONES_POSPONER.map((o) => (
             <button key={o} type="button" className="btn-suave-sm" disabled={enviando} onClick={() => enviar("posponer", o)}>
@@ -45,6 +70,38 @@ export function AccionesRecordatorio({ id, perfil, texto, alTerminar }: { id: st
             </button>
           ))}
         </div>
+      ) : null}
+      {abierto === "archivar" ? (
+        <form
+          id={idMenu}
+          aria-label={`Archivar «${texto}»`}
+          className="flex w-full flex-wrap items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void enviar("archivar");
+          }}
+        >
+          <label htmlFor={idMotivo} className="text-[13px] text-slate-700">
+            ¿Por qué lo archivás?
+          </label>
+          <input
+            id={idMotivo}
+            ref={campoMotivo}
+            autoFocus
+            type="text"
+            value={motivo}
+            maxLength={300}
+            onChange={(e) => setMotivo(e.target.value)}
+            placeholder="Ej.: ya lo llamé por teléfono"
+            className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-950"
+          />
+          <button type="submit" className="btn-gold-sm" disabled={enviando}>
+            {enviando ? "Archivando…" : "Archivar"}
+          </button>
+          <button type="button" className="btn-suave-sm" disabled={enviando} onClick={() => setAbierto(null)}>
+            Cancelar
+          </button>
+        </form>
       ) : null}
       {error ? (
         <p role="alert" className="w-full text-[13px] text-red-700">
