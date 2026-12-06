@@ -393,3 +393,37 @@ html:not([data-modo="oscuro"]) .cc .pm-anillo__pista { filter: none; }
 .hy-atajo:hover { border-color: var(--d-linea-fuerte); transform: translateY(-1px); }
 .hy-atajo:focus-visible { outline: 2px solid rgb(var(--c-gold-600)); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .hy-atajo { transition: none; } .hy-atajo:hover { transform: none; } }
+
+/* 05/12 · «Hoy» compacto (plan A7 + B2): encabezado corto, «Para decidir» arriba y una fila de cifras con enlace. */
+.hy-encabezado { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--d-e3) var(--d-e4); }
+.hy-encabezado__ante { margin: 0; font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.02em; color: var(--d-texto-2); }
+.hy-encabezado__titulo { margin: 2px 0 0; font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem); font-weight: 650; letter-spacing: -0.02em; color: var(--d-texto); }
+.hy-encabezado__frases { margin: 4px 0 0; max-width: 60ch; font-size: 0.95rem; color: var(--d-texto-2); }
+.hy-bloque { display: grid; gap: var(--d-e2); padding-bottom: var(--d-e3); margin-bottom: var(--d-e2); border-bottom: 1px solid var(--d-linea); }
+.hy-bloque__titulo { margin: 0; font-size: 0.875rem; font-weight: 650; color: var(--d-texto-2); }
+.hy-acciones { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--d-e2); flex: none; }
+.hy-resolver { display: contents; }
+.hy-resolver__cuerpo { flex: 1 0 100%; order: 3; min-width: 0; }
+.hy-decidir > li { flex-wrap: wrap; }
+.hy-semana-fila { display: grid; gap: var(--d-e2); }
+.hy-semana-fila__titulo { margin: 0; font-size: 0.875rem; font-weight: 650; color: var(--d-texto-2); }
+.hy-cifras { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--d-e2); }
+.hy-cifra {
+  display: grid;
+  gap: 2px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--d-linea);
+  background: rgb(var(--d-tarjeta));
+  color: var(--d-texto);
+  text-decoration: none;
+}
+.hy-cifra:hover { border-color: var(--d-texto-2); }
+.hy-cifra:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.hy-cifra__valor { font-size: 1.35rem; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.hy-cifra__nombre { font-size: 0.8125rem; color: var(--d-texto-2); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 639.98px) {
+  .hy-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hy-acciones { width: 100%; justify-content: stretch; }
+}

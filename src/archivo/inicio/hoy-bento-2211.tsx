@@ -1,3 +1,9 @@
+/**
+ * ARCHIVADO el 05/12 (plan A7 + B2, «Hoy compacto»). No se usa en ninguna pantalla; queda para volver atrás.
+ * Motivo: repetía cada cifra varias veces («19 captados» aparecía 4 veces), tenía una tarjeta de vidrio
+ * decorativa, atajos que duplicaban el menú, cajitas y barras sin enlace, y «Para decidir» quedaba debajo
+ * del primer pantallazo. Lo reemplaza src/components/inicio/hoy-bento.tsx.
+ */
 import type { ReactNode } from "react";
 // Imports directos (no el índice): Hoy no arrastra componentes que no usa (vercel-react-best-practices, bundle-barrel-imports).
 import { Anillo } from "@/components/premium/anillo";
@@ -25,7 +31,7 @@ import type { FilaDecidir, Franja } from "@/lib/hoy/resumen-hoy";
  * sombras en capas, borde con brillo superior, inclinación 3D leve y entradas escalonadas.
  * Un solo acento: el del perfil (el marco lo fija con `data-tema`).
  */
-export interface DatosHoyBento {
+export interface DatosHoyBento2211 {
   slug: SlugPerfil;
   saludo: string;
   frases: [string, string?];
@@ -52,7 +58,7 @@ function NumeroCelda({ valor, medio = false }: { valor: number | null; medio?: b
   return <span className={`vv-num${medio ? " vv-num--m" : ""}`}>{valor === null ? "—" : <Cifra valor={valor} tamano="xl" />}</span>;
 }
 
-export function HoyBento({ d }: { d: DatosHoyBento }) {
+export function HoyBento2211({ d }: { d: DatosHoyBento2211 }) {
   const visibles = d.decidir.slice(0, FILAS_VISIBLES);
   const resto = d.decidir.slice(FILAS_VISIBLES);
   const franja = (
@@ -214,7 +220,7 @@ function FilasDecidir({ filas }: { filas: FilaDecidir[] }) {
 }
 
 /** Estado de carga: el saludo y el marco se pintan enseguida; los datos llegan apenas están. */
-export function EsqueletoHoyBento({ saludo }: { saludo: string }) {
+export function EsqueletoHoyBento2211({ saludo }: { saludo: string }) {
   return (
     <div className="hy-pagina vv-hoy" role="status" aria-label="Cargando el resumen de hoy">
       <div className="vv-hoy__fila">

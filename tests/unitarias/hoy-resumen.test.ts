@@ -39,8 +39,8 @@ test("para decidir: una fila por pendiente, lo urgente primero, sin nombres ni t
     porDerivar: 15,
     esperanDeMas: 4,
     posibles: 3,
-    hrefResponder: "/hoy?perfil=juridico&todo=1#hoy-cola",
-    hrefDerivar: "/hoy?perfil=juridico&todo=1#hoy-captados",
+    hrefResponder: "/hoy/responder?perfil=juridico",
+    hrefDerivar: "/oportunidades?perfil=juridico&indicador=captado_sin_derivar",
     hrefPosibles: "/oportunidades?perfil=juridico&indicador=posible_captacion",
     campana: { texto: "Campaña pausada", href: "/campanas/1", tono: "amarillo" },
   });
@@ -77,13 +77,28 @@ test("anillo grande: la meta nunca es cero ni menor que lo que espera", () => {
   assert.equal(metaDelAnillo(15, null), 15);
 });
 
-test("Hoy (4/12): los que pidieron una persona tienen su fila y su lista, aunque la cola diga menos", () => {
-  const filas = filasParaDecidir({ esperan: 2, porDerivar: 0, esperanDeMas: 0, posibles: 0, pidenPersona: 14, hrefResponder: "/r", hrefDerivar: "/d", hrefPosibles: "/p", hrefPidenPersona: "/lista" });
-  const fila = filas.find((f) => f.clave === "piden_persona");
-  assert.equal(fila?.titulo, "Atender a 14 personas que pidieron hablar con alguien");
-  assert.equal(fila?.href, "/lista");
-  assert.equal(filasParaDecidir({ esperan: 2, porDerivar: 0, esperanDeMas: 0, posibles: 0, pidenPersona: 0, hrefResponder: "/r", hrefDerivar: "/d", hrefPosibles: "/p", hrefPidenPersona: "/lista" }).some((f) => f.clave === "piden_persona"), false);
-  assert.equal(filasParaDecidir({ esperan: 2, porDerivar: 0, esperanDeMas: 0, posibles: 0, pidenPersona: null, hrefResponder: "/r", hrefDerivar: "/d", hrefPosibles: "/p", hrefPidenPersona: "/lista" }).some((f) => f.clave === "piden_persona"), false);
+test("Hoy (05/12, cifras únicas): los que pidieron una persona están dentro de «Responder a N», sin fila aparte", () => {
+  // Antes: «Responder a 2» y aparte «Atender a 14 que pidieron hablar con alguien». Ahora es una sola cifra con su lista.
+  const filas = filasParaDecidir({ esperan: 15, porDerivar: 0, esperanDeMas: 0, posibles: 0, pidenPersona: 14, hrefResponder: "/hoy/responder?perfil=juridico", hrefDerivar: "/d", hrefPosibles: "/p" });
+  assert.equal(filas.some((f) => f.clave === "piden_persona"), false);
+  assert.equal(filas[0].titulo, "Responder a 15 personas");
+  assert.equal(filas[0].detalle, "14 de 15 personas pidieron hablar con alguien");
+  assert.equal(filas[0].href, "/hoy/responder?perfil=juridico");
+  assert.equal(filas[0].enLugar, "esperan");
+  assert.equal(filasParaDecidir({ esperan: 1, porDerivar: 0, esperanDeMas: 0, posibles: 0, pidenPersona: 1, hrefResponder: "/r", hrefDerivar: "/d", hrefPosibles: "/p" })[0].detalle, "Pidió hablar con una persona");
+});
+
+test("Hoy (05/12): ningún botón de «Para decidir» recarga Hoy", () => {
+  const filas = filasParaDecidir({ esperan: 3, porDerivar: 2, esperanDeMas: 0, posibles: 1, hrefResponder: "/hoy/responder?perfil=marketing", hrefDerivar: "/oportunidades?perfil=marketing&indicador=captado_sin_derivar", hrefPosibles: "/oportunidades?perfil=marketing&indicador=posible_captacion" });
+  for (const f of filas) assert.doesNotMatch(f.href, /^\/hoy\?|todo=1/, `${f.clave} lleva a su lista, no a recargar Hoy`);
+});
+
+test("Hoy (05/12): «Todo al día» solo si de verdad no hay nada pendiente", () => {
+  assert.doesNotMatch(frasesDeHoy({ esperan: 1, porDerivar: 0, esperanDeMas: 0, posibles: 0, pidenPersona: 1 })[0], /Todo al día/);
+  assert.doesNotMatch(frasesDeHoy({ esperan: 0, porDerivar: 0, esperanDeMas: 0, posibles: 2 })[0], /Todo al día/);
+  assert.doesNotMatch(frasesDeHoy({ esperan: 0, porDerivar: 0, esperanDeMas: 0, posibles: 0, recordatorios: 1 })[0], /Todo al día/);
+  assert.doesNotMatch(frasesDeHoy({ esperan: null, porDerivar: 0, esperanDeMas: 0, posibles: 0 })[0], /Todo al día/);
+  assert.match(frasesDeHoy({ esperan: 0, porDerivar: 0, esperanDeMas: 0, posibles: 0, recordatorios: 0 })[0], /Todo al día/);
 });
 
 test("Hoy (4/12): los frenos del perfil no se cuentan como líneas", () => {
