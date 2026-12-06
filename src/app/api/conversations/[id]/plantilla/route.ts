@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { mensajeVisible } from "@/lib/error-publico";
 import { leerPedidoReapertura } from "@/lib/chat/reapertura";
 import { ReaperturaError, contextoDeReapertura, enviarReapertura } from "@/lib/chat/reapertura-servidor";
+import { conOlvido } from "@/lib/cifras/servidor";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
   }
 }
 
-export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+async function postSinOlvido(request: Request, props: { params: Promise<{ id: string }> }) {
   const { id } = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
@@ -49,4 +50,9 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
     if (err instanceof ReaperturaError) return NextResponse.json({ error: err.message }, { status: err.status });
     return NextResponse.json({ error: mensajeVisible(err, "conversations/[id]/plantilla") }, { status: 502 });
   }
+}
+
+// 06/12 (revisión de Ingeniería): si sale bien, las cifras de «Esperan respuesta» (y Perfiles) se vuelven a leer.
+export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+  return conOlvido(postSinOlvido)(request, props);
 }

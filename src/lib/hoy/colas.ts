@@ -66,56 +66,69 @@ export interface ColasHoy {
   captadosSinDerivar: number | null;
 }
 
+/**
+ * Último mensaje de cada chat (una fila por chat), con la función de la base `conversation_last_messages`.
+ * 05/12: antes se traían hasta 1500 mensajes y la base corta en 1000: con chats largos, los más viejos quedaban sin
+ * su último mensaje. Si la función no responde, se vuelve a la lectura de antes (21 días). Si las dos fallan, error.
+ */
+export async function ultimosMensajesDe(ids: string[]): Promise<MensajeDeCola[]> {
+  if (!ids.length) return [];
+  const s = createAdminClient();
+  const r = await (s as any).rpc("conversation_last_messages", { p_ids: ids }).then(
+    (x: any) => x,
+    (e: unknown) => ({ error: e })
+  );
+  if (!r.error) return (r.data ?? []) as MensajeDeCola[];
+  const desde = new Date(Date.now() - DIAS_VENTANA * 24 * 3600 * 1000).toISOString();
+  const { data, error } = await s.from("messages").select("conversation_id, direction, created_at, body").in("conversation_id", ids).gte("created_at", desde).is("duplicate_of", null).order("created_at", { ascending: false }).limit(1000);
+  if (error) throw error;
+  return (data ?? []) as MensajeDeCola[];
+}
+
 export async function colasDeHoy(rubroId: string, areas: string[]): Promise<ColasHoy> {
   const s = createAdminClient();
-  const desde = new Date(Date.now() - DIAS_VENTANA * 24 * 3600 * 1000).toISOString();
   // 13/11 · una sola definición de «Te escribieron» (indicador `te_escribio`): la última
   // palabra es de la persona y nadie le contestó. Antes Hoy miraba solo los chats sin bot
   // y el filtro de chats usaba otra cuenta: no coincidían.
   const ind = indicadorPorClave("te_escribio")!;
-  const [{ data: opps0 }, { count: captados, error: errorCaptados }] = await Promise.all([
-    (aplicarCondiciones((s.from("opportunities") as any).select("conversation_id, contact_id, last_inbound_at").eq("rubro_id", rubroId), ind.conds) as any)
+  const [{ data: opps0, error: errorOpps }, { count: captados, error: errorCaptados }] = await Promise.all([
+    (aplicarCondiciones((s.from("opportunities") as any).select("id, conversation_id, contact_id, last_inbound_at, attention_category, capture_state, contacts(full_name)").eq("rubro_id", rubroId), ind.conds) as any)
       .not("conversation_id", "is", null)
       .order("last_inbound_at", { ascending: false })
       .limit(150),
     s.from("opportunities").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("capture_state", "captado").eq("derivation_state", "no_derivado"),
   ]);
+  // 06/12 (revisión): si la lectura principal falla, la cola no se puede armar. Antes quedaba vacía y la cifra
+  // decía 0 («nadie espera»); ahora el error sube y la cifra figura «—».
+  if (errorOpps) throw errorOpps;
+  const captadosSinDerivar = errorCaptados ? null : captados ?? 0;
   const candidatos = ((opps0 ?? []) as any[]).map((o) => ({ id: o.conversation_id as string, contact_id: (o.contact_id as string | null) ?? null, last_message_at: (o.last_inbound_at as string | null) ?? null }));
+  if (!candidatos.length) return { esperan: [], descartes: [], captadosSinDerivar };
+
+  const ids = candidatos.map((c) => c.id);
+  // 06/12 (velocidad, revisión de Ingeniería): antes eran cuatro idas a la base una detrás de otra
+  // (oportunidades → chats → último mensaje + oportunidades → nombres). Ahora los nombres vienen con la primera
+  // lectura y el bot de cada chat, el último mensaje y las oportunidades del chat se piden juntos: dos idas.
+  const [{ data: convs }, mensajes, { data: opps }] = await Promise.all([
+    s.from("conversations").select("id, ai_enabled").in("id", ids),
+    ultimosMensajesDe(ids),
+    s.from("opportunities").select("id, conversation_id, attention_category, capture_state").in("conversation_id", ids),
+  ]);
   // Si el bot atiende el chat, se le dan diez minutos para contestar antes de mostrarlo como pendiente.
-  const { data: convs } = candidatos.length ? await s.from("conversations").select("id, ai_enabled").in("id", candidatos.map((c) => c.id)) : { data: [] as any[] };
   const conBot = new Set(((convs ?? []) as any[]).filter((c) => c.ai_enabled).map((c) => c.id as string));
   const margen = Date.now() - GRACIA_BOT_MIN * 60_000;
   const lista: ChatDeCola[] = candidatos.filter((c) => !(conBot.has(c.id) && c.last_message_at && Date.parse(c.last_message_at) > margen));
-  const captadosSinDerivar = errorCaptados ? null : captados ?? 0;
-  if (!lista.length) return { esperan: [], descartes: [], captadosSinDerivar };
-
-  const ids = lista.map((c) => c.id);
-  // 05/12 (velocidad y cifras): el último mensaje de cada chat sale de la función de la base (una fila por chat).
-  // Antes se traían hasta 1500 mensajes y la base corta en 1000: con chats largos, los más viejos quedaban sin
-  // su último mensaje y desaparecían de la cola. Si la función no responde, se vuelve a la lectura de antes.
-  const [ultimos, { data: opps }] = await Promise.all([
-    (s as any).rpc("conversation_last_messages", { p_ids: ids }).then((r: any) => {
-      if (r.error) throw r.error;
-      return r.data as MensajeDeCola[];
-    }).catch(async () => {
-      const { data } = await s.from("messages").select("conversation_id, direction, created_at, body").in("conversation_id", ids).gte("created_at", desde).is("duplicate_of", null).order("created_at", { ascending: false }).limit(1000);
-      return (data ?? []) as MensajeDeCola[];
-    }),
-    s.from("opportunities").select("id, conversation_id, attention_category, capture_state").in("conversation_id", ids),
-  ]);
-  const mensajes = ultimos;
   const excluidos = new Set<string>(
     ((opps ?? []) as any[]).filter((o) => o.attention_category === "detencion" || o.capture_state === "perdido").map((o) => o.conversation_id as string)
   );
   const oppDe = new Map(((opps ?? []) as any[]).map((o) => [o.conversation_id as string, o]));
+  const nombreDe = new Map<string, string | null>();
+  for (const o of (opps0 ?? []) as any[]) if (o.contact_id) nombreDe.set(o.contact_id as string, (o.contacts?.full_name as string | null) ?? null);
   // 05/12: sin el recorte a 60: la cifra «Esperan respuesta» es el largo de esta lista y tiene que ser completa.
-  const filas = chatsQueEsperan(lista, (mensajes ?? []) as MensajeDeCola[], excluidos);
-  const contactos = Array.from(new Set(filas.map((f) => f.contactId).filter(Boolean))) as string[];
-  const { data: nombres } = contactos.length ? await s.from("contacts").select("id, full_name").in("id", contactos) : { data: [] as any[] };
-  const porId = new Map(((nombres ?? []) as any[]).map((c) => [c.id as string, (c.full_name as string | null) ?? null]));
+  const filas = chatsQueEsperan(lista, mensajes, excluidos);
   const completas: FilaConNombre[] = filas.map((f) => ({
     ...f,
-    nombre: f.contactId ? porId.get(f.contactId) ?? null : null,
+    nombre: f.contactId ? nombreDe.get(f.contactId) ?? null : null,
     oportunidadId: (oppDe.get(f.conversationId)?.id as string | undefined) ?? null,
     captado: oppDe.get(f.conversationId)?.capture_state === "captado",
   }));

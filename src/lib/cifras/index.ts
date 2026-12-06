@@ -7,7 +7,7 @@
 import type { SlugPerfil } from "@/lib/marca";
 import type { PersonaQueEspera } from "@/lib/cifras/esperan";
 
-export { personasQueEsperan, claveDePersona, etiquetaDeEspera, type PersonaQueEspera, type EntradaEspera, type MotivoEspera } from "@/lib/cifras/esperan";
+export { personasQueEsperan, claveDePersona, etiquetaDeEspera, siguenEsperando, sinChat, type PersonaQueEspera, type EntradaEspera, type MotivoEspera, type UltimoMensaje, type RespuestaHumana } from "@/lib/cifras/esperan";
 
 /** Cifras de un rubro. null = no se pudo leer (se muestra «—», nunca cero). */
 export interface CifrasRubro {

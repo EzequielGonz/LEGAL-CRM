@@ -10,9 +10,22 @@ interface Entrada<T> {
 
 const MAX_ENTRADAS = 200;
 
-export function crearMemoriaCorta<T>(ttlMs: number, reloj: () => number = Date.now) {
+/**
+ * Memorias que guardan cifras de «Esperan respuesta» o que se apoyan en ellas (06/12, revisión de Ingeniería).
+ * Después de responder, derivar, tomar un chat o cerrar descartes, `olvidarCifras()` las vacía todas juntas: así
+ * Hoy, Resumen y Perfiles no muestran por 20-50 s una lista que ya no tiene esas personas.
+ * Alcance: la instancia del servidor que atendió el cambio. Otra instancia en caliente puede tardar hasta su TTL.
+ */
+const memoriasDeCifras = new Set<{ olvidar: (clave?: string) => void }>();
+
+/** Vacía todas las memorias de cifras de esta instancia. */
+export function olvidarCifras(): void {
+  for (const m of memoriasDeCifras) m.olvidar();
+}
+
+export function crearMemoriaCorta<T>(ttlMs: number, reloj: () => number = Date.now, opciones: { deCifras?: boolean } = {}) {
   const mapa = new Map<string, Entrada<T>>();
-  return {
+  const memoria = {
     leer(clave: string, leer: () => Promise<T>): Promise<T> {
       const ahora = reloj();
       const hay = mapa.get(clave);
@@ -37,6 +50,8 @@ export function crearMemoriaCorta<T>(ttlMs: number, reloj: () => number = Date.n
       return mapa.size;
     },
   };
+  if (opciones.deCifras) memoriasDeCifras.add(memoria);
+  return memoria;
 }
 
 /** Espera una promesa como máximo `ms`; si tarda más, devuelve el respaldo (la lectura sigue y se descarta). */

@@ -2,10 +2,10 @@ import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { aplicarCondiciones, contarIndicador, indicadorPorClave } from "@/lib/indicadores";
 import { ESPERAN_A_UNA_PERSONA } from "@/lib/definiciones/cifras";
-import { colasDeHoy, type FilaConNombre } from "@/lib/hoy/colas";
-import { personasQueEsperan, type PersonaQueEspera } from "@/lib/cifras/esperan";
+import { colasDeHoy, ultimosMensajesDe, type FilaConNombre } from "@/lib/hoy/colas";
+import { personasQueEsperan, siguenEsperando, type EntradaEspera, type PersonaQueEspera, type RespuestaHumana } from "@/lib/cifras/esperan";
 import { cifrasDeEspera, type CifrasRubro } from "@/lib/cifras";
-import { crearMemoriaCorta } from "@/lib/cifras/memoria";
+import { crearMemoriaCorta, olvidarCifras } from "@/lib/cifras/memoria";
 
 /**
  * Lectura única de las cifras de un rubro (05/12, plan A7). Todas las pantallas que muestran
@@ -13,7 +13,8 @@ import { crearMemoriaCorta } from "@/lib/cifras/memoria";
  * Solo lectura, con la clave de servicio; quien llama ya comprobó la sesión y el perfil.
  *
  * Velocidad: se guarda 20 segundos en la memoria de la instancia (nunca en la caché de datos: lleva
- * nombres) y, dentro de un mismo pedido, se comparte entre los componentes que la piden.
+ * nombres) y, dentro de un mismo pedido, se comparte entre los componentes que la piden. Las rutas que responden,
+ * derivan, toman el chat o cierran descartes la vacían (`conOlvido`).
  */
 
 export interface QuienesEsperan {
@@ -27,34 +28,67 @@ export interface QuienesEsperan {
 
 const TOPE_PIDIERON = 500;
 
-async function leerSinMemoria(rubroId: string, areas: string[]): Promise<QuienesEsperan> {
+/**
+ * Quienes pidieron una persona y siguen sin respuesta de alguien del equipo (06/12, revisión de Ingeniería).
+ * Una ida para las oportunidades y otra, en paralelo, para el último mensaje de cada chat y los mensajes del equipo
+ * posteriores. Si algo falla, error: la cifra figura «—» y no se cuenta de más ni de menos.
+ */
+async function pidieronSinRespuesta(rubroId: string): Promise<EntradaEspera[]> {
   const s = createAdminClient();
-  const [colas, pidieron] = await Promise.all([
-    colasDeHoy(rubroId, areas).catch(() => null),
-    (aplicarCondiciones((s.from("opportunities") as any).select("id, contact_id, conversation_id, last_inbound_at, updated_at, interest_reason, contacts(full_name)").eq("rubro_id", rubroId), ESPERAN_A_UNA_PERSONA) as any)
-      .order("last_inbound_at", { ascending: true, nullsFirst: false })
-      .limit(TOPE_PIDIERON)
-      .then((r: any) => (r.error ? null : ((r.data ?? []) as any[])))
-      .catch(() => null),
+  const r = await (aplicarCondiciones((s.from("opportunities") as any).select("id, contact_id, conversation_id, last_inbound_at, updated_at, interest_reason, contacts(full_name)").eq("rubro_id", rubroId), ESPERAN_A_UNA_PERSONA) as any)
+    .order("last_inbound_at", { ascending: true, nullsFirst: false })
+    .limit(TOPE_PIDIERON);
+  if (r.error) throw r.error;
+  const entradas: EntradaEspera[] = ((r.data ?? []) as any[]).map((o: any) => ({ contactId: o.contact_id ?? null, conversationId: o.conversation_id ?? null, nombre: o.contacts?.full_name ?? null, desde: o.last_inbound_at ?? o.updated_at ?? null, texto: o.interest_reason ?? null, oportunidadId: o.id ?? null }));
+  const ids = Array.from(new Set(entradas.map((e) => e.conversationId).filter(Boolean) as string[]));
+  if (!ids.length) return entradas;
+  const fechas = entradas.map((e) => (e.desde ? Date.parse(e.desde) : NaN));
+  const masVieja = fechas.every(Number.isFinite) ? new Date(Math.min(...fechas)).toISOString() : null;
+  const [ultimos, humanas] = await Promise.all([
+    ultimosMensajesDe(ids),
+    (async () => {
+      let q = (s.from("messages") as any).select("conversation_id, created_at").in("conversation_id", ids).eq("sender_type", "admin").is("duplicate_of", null);
+      if (masVieja) q = q.gte("created_at", masVieja);
+      const x = await q.order("created_at", { ascending: false }).limit(1000);
+      if (x.error) throw x.error;
+      return (x.data ?? []) as RespuestaHumana[];
+    })(),
   ]);
+  return siguenEsperando(entradas, ultimos, humanas);
+}
+
+async function leerSinMemoria(rubroId: string, areas: string[]): Promise<QuienesEsperan> {
+  const [colas, pidieron] = await Promise.all([colasDeHoy(rubroId, areas).catch(() => null), pidieronSinRespuesta(rubroId).catch(() => null)]);
   if (!colas && !pidieron) return { lista: null, descartes: [], captadosSinDerivar: null };
   const lista = personasQueEsperan({
     escribieron: (colas?.esperan ?? []).map((f) => ({ contactId: f.contactId, conversationId: f.conversationId, nombre: f.nombre, desde: f.desde, texto: f.texto ? `«${f.texto}»` : null, oportunidadId: f.oportunidadId })),
-    pidieron: ((pidieron ?? []) as any[]).map((o: any) => ({ contactId: o.contact_id ?? null, conversationId: o.conversation_id ?? null, nombre: o.contacts?.full_name ?? null, desde: o.last_inbound_at ?? o.updated_at ?? null, texto: o.interest_reason ?? null, oportunidadId: o.id ?? null })),
+    pidieron: pidieron ?? [],
     descartadas: (colas?.descartes ?? []).map((d) => d.conversationId),
   });
   // Si una de las dos fuentes falló, la cifra no es completa: se avisa como «sin leer» en vez de mostrar menos.
   return { lista: colas && pidieron ? lista : null, descartes: colas?.descartes ?? [], captadosSinDerivar: colas?.captadosSinDerivar ?? null };
 }
 
-const memoria = crearMemoriaCorta<QuienesEsperan>(20_000);
+const memoria = crearMemoriaCorta<QuienesEsperan>(20_000, Date.now, { deCifras: true });
 
 /** Quiénes esperan una respuesta en un rubro (lista única + descartes + captados sin derivar). */
 export const leerQuienesEsperan = cache((rubroId: string, areas: string[]): Promise<QuienesEsperan> => memoria.leer(`${rubroId}|${areas.join(",")}`, () => leerSinMemoria(rubroId, areas)));
 
-/** Después de responder, derivar o descartar, la próxima lectura vuelve a la base. */
+/**
+ * Después de responder, derivar, tomar el chat o cerrar descartes, la próxima lectura vuelve a la base.
+ * Vacía también la memoria de Perfiles (que cuenta con esta lista): se llama desde esas rutas con `conOlvido`.
+ */
 export function olvidarQuienesEsperan() {
-  memoria.olvidar();
+  olvidarCifras();
+}
+
+/** Envuelve una ruta que cambia a quién hay que responder: si sale bien, olvida las cifras guardadas. */
+export function conOlvido<A extends unknown[]>(ruta: (...a: A) => Promise<Response>): (...a: A) => Promise<Response> {
+  return async (...a: A) => {
+    const r = await ruta(...a);
+    if (r.ok) olvidarCifras();
+    return r;
+  };
 }
 
 /** Todas las cifras del rubro que se repiten entre pantallas, de una vez. */

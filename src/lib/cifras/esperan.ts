@@ -86,6 +86,55 @@ export function personasQueEsperan(e: { escribieron: EntradaEspera[]; pidieron: 
   return [...porClave.values()].sort((a, b) => tiempo(a.desde) - tiempo(b.desde));
 }
 
+/** Último mensaje de un chat (una fila por chat, de `conversation_last_messages`). */
+export interface UltimoMensaje {
+  conversation_id: string;
+  direction: string;
+  created_at: string;
+}
+
+/** Mensaje que mandó una persona del equipo (`sender_type = 'admin'`). */
+export interface RespuestaHumana {
+  conversation_id: string;
+  created_at: string;
+}
+
+/**
+ * De quienes pidieron una persona, deja solo a los que nadie del equipo les contestó (06/12, revisión de
+ * Ingeniería). Pura. Antes se contaba a todo `requiere_humano` aunque una persona ya hubiera respondido desde el
+ * panel (contestar no limpia `attention_state`): la lista decía «nadie les contestó» y la cifra no bajaba nunca.
+ *
+ * Sigue esperando si:
+ *  - no tiene chat (pidió por otro lado: la cifra lo cuenta y Chats lo avisa aparte), o
+ *  - el chat no tiene mensajes, o el último mensaje es de la persona, o
+ *  - lo último que salió es del bot (el aviso «te paso con alguien» no es una respuesta) y ningún mensaje del
+ *    equipo llegó después de lo último que escribió la persona.
+ * Sale si una persona del equipo le escribió después de su último mensaje.
+ */
+export function siguenEsperando<T extends { conversationId: string | null; desde: string | null }>(pidieron: T[], ultimos: UltimoMensaje[], humanas: RespuestaHumana[]): T[] {
+  const ultimo = new Map(ultimos.map((m) => [m.conversation_id, m]));
+  const ultimaHumana = new Map<string, number>();
+  for (const h of humanas) {
+    const t = Date.parse(h.created_at);
+    if (Number.isFinite(t) && t > (ultimaHumana.get(h.conversation_id) ?? Number.NEGATIVE_INFINITY)) ultimaHumana.set(h.conversation_id, t);
+  }
+  return pidieron.filter((p) => {
+    if (!p.conversationId) return true;
+    const m = ultimo.get(p.conversationId);
+    if (!m || m.direction === "entrante") return true;
+    const humana = ultimaHumana.get(p.conversationId);
+    if (humana === undefined) return true;
+    const desde = p.desde ? Date.parse(p.desde) : NaN;
+    // Sin fecha de su último mensaje: alguien del equipo ya le escribió, así que no se dice «nadie le contestó».
+    return Number.isFinite(desde) && humana < desde;
+  });
+}
+
+/** Personas de la lista sin chat (pidieron una persona por otro canal): la cifra las cuenta y Chats no las muestra. */
+export function sinChat(lista: Pick<PersonaQueEspera, "conversationId">[] | null): number | null {
+  return lista ? lista.filter((p) => !p.conversationId).length : null;
+}
+
 /** Etiqueta corta del motivo, para la lista. */
 export function etiquetaDeEspera(p: Pick<PersonaQueEspera, "motivos">): string {
   const escribio = p.motivos.includes("te_escribio");
