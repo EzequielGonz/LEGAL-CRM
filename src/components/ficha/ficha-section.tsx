@@ -20,8 +20,8 @@ import { fuenteDe, origenEnPalabras } from "@/lib/resultados";
 import { enlaceConversacion } from "@/lib/cartera";
 import { esSlugPerfil } from "@/lib/marca";
 import { decidirComposicion } from "@/lib/chat/reapertura";
-import { datosDelExcel, filasDelRubro } from "@/lib/bases/datos-excel";
-import { MAX_FILAS_POR_CONTACTO, aFilasDeBase } from "@/lib/bases/filas-del-contacto";
+import { datosDelExcel } from "@/lib/bases/datos-excel";
+import { filasDeBaseDelRubro } from "@/lib/bases/filas-del-contacto";
 import { salidaDeConversacion } from "@/lib/wasender/proveedor";
 import {
   CATEGORIA_ATENCION_LABEL,
@@ -55,11 +55,17 @@ export async function FichaSection({
   fullHref?: string;
 }) {
   const supabase = createClient();
-  const [{ data: contact }, { data: opp }, { data: baseRows }, block, { data: attachments }] = await Promise.all([
-    supabase.from("contacts").select("id, full_name, phone, email, dni_cuil, area, qualification_data").eq("id", contactId).maybeSingle(),
+  // Una sola lectura del contacto (Promise.resolve la ejecuta una vez): la usan la ficha y la lectura del Excel.
+  const contactoP = Promise.resolve(
+    supabase.from("contacts").select("id, full_name, phone, email, dni_cuil, area, qualification_data").eq("id", contactId).maybeSingle()
+  );
+  const [{ data: contact }, { data: opp }, filasExcel, block, { data: attachments }] = await Promise.all([
+    contactoP,
     supabase.from("opportunities").select("*").eq("contact_id", contactId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
-    // 05/12 (plan 27/11, chats 3): todas las filas del Excel del contacto (hasta 10), con el nombre y el área de su base.
-    supabase.from("imported_base_rows").select("raw_data, created_at, imported_bases(name, area)").eq("contact_id", contactId).order("created_at", { ascending: true }).limit(MAX_FILAS_POR_CONTACTO),
+    // 05/12 (plan 27/11, chats 3): las filas del Excel del contacto (hasta 10), con el nombre y el área de su base.
+    // 06/12 (revisión de Ingeniería): igual que el bot, de la más nueva a la más vieja y solo bases de su perfil,
+    // filtradas en la consulta (rubros separados).
+    contactoP.then(({ data }) => (data ? filasDeBaseDelRubro(supabase, contactId, (data as any).area) : [])),
     contactBlockReason(contactId),
     // Originales que mandó (audios, fotos, videos, documentos): solo para ver; no se comparten solos.
     supabase
@@ -86,9 +92,9 @@ export async function FichaSection({
   const fuente: unknown = (opp as any)?.first_source;
   const motivoPost = esMotivoNoAvance(postReason) ? postReason : null;
 
-  // Solo las bases del mismo perfil (rubros separados). La primera fila sigue dando el barrio y el domicilio para compartir.
-  const filasExcel = filasDelRubro(aFilasDeBase(baseRows), contact.area);
-  const baseData = (filasExcel[0]?.raw_data as Record<string, unknown> | null | undefined) ?? null;
+  // Solo las bases del mismo perfil (rubros separados). La fila más vieja sigue dando el barrio y el domicilio para
+  // compartir, como antes (las filas vienen de la más nueva a la más vieja).
+  const baseData = (filasExcel.at(-1)?.raw_data as Record<string, unknown> | null | undefined) ?? null;
   // Orden del dueño (27/11): las columnas del Excel a la vista, todas, sin «ver datos sensibles».
   const excel = datosDelExcel(filasExcel);
   // El barrio sale del campo "barrio" (o localidad, partido...); el domicilio

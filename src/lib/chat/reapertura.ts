@@ -11,6 +11,7 @@
 import { channelWindow } from "@/lib/contacto/reglas";
 import { rubroDeNombre } from "@/lib/plantillas/archivo";
 import { previewBody, variableToken, type BodyParameter, type SourceValues, type TemplateAnalysis } from "@/lib/plantillas/catalogo";
+import { primerNombre } from "@/lib/wasender/ritmo";
 
 const HORA_MS = 3_600_000;
 
@@ -205,10 +206,16 @@ export function cuerpoGuardado(nombrePlantilla: string, vistaPrevia: string): st
   return texto ? `[Plantilla «${nombrePlantilla}»] ${texto}` : `[Plantilla «${nombrePlantilla}»]`;
 }
 
-/** Nombre que se propone para {{1}}: el del contacto, sin gritar (las bases suelen venir en MAYÚSCULAS). Se puede editar. */
+/**
+ * Nombre que se propone para {{1}}: el primer nombre, igual que el resto de los envíos de plantillas («Juan Carlos
+ * Pérez Gómez» → «Juan»; «PÉREZ, JUAN» → «Juan»). Si lo guardado no parece un nombre de persona (un negocio, por
+ * ejemplo), se propone completo y sin gritar (las bases suelen venir en MAYÚSCULAS). Siempre se puede editar.
+ */
 export function nombrePropuesto(nombreCompleto: string | null | undefined): string {
   const t = String(nombreCompleto ?? "").replace(/\s+/g, " ").trim();
   if (!t) return "";
+  const primero = primerNombre(t);
+  if (primero) return primero;
   const tieneMinusculas = /[a-záéíóúñü]/.test(t);
   if (tieneMinusculas) return t;
   return t.toLowerCase().replace(/(^|[\s'-])([a-záéíóúñü])/g, (_m, a: string, b: string) => a + b.toUpperCase());
@@ -221,4 +228,38 @@ export function reaperturaReciente(ultimaReapertura: Date | null | undefined, ah
   if (!ultimaReapertura) return false;
   const pasaron = ahora.getTime() - ultimaReapertura.getTime();
   return pasaron >= 0 && pasaron < ESPERA_ENTRE_REAPERTURAS_MS;
+}
+
+// ---------------------------------------------------------------------
+// Reserva antes de llamar a Meta (06/12 · revisión de Ingeniería)
+
+/**
+ * Freno de doble clic que no depende de que el mensaje ya esté guardado: antes de llamar a Meta, cada pedido deja
+ * una reserva en el registro (ops_change_log) y después lee las reservas del chat. Si ve otra reserva vigente (del
+ * último minuto y no liberada) que no es la suya, no manda. Así dos pedidos casi simultáneos (dos pestañas, o el
+ * botón del chat y el de la ficha) nunca mandan dos plantillas: como mucho uno sale, y si se cruzan exacto no sale
+ * ninguno y se puede volver a probar. Una reserva se libera cuando es seguro que no salió nada.
+ */
+export const ACCION_RESERVA = "reabrir_con_plantilla_reserva";
+export const ACCION_LIBERADA = "reabrir_con_plantilla_liberada";
+
+export interface ReservaRegistrada {
+  id: number | string;
+  at: string | Date | null;
+}
+
+export function ganaLaReserva(
+  miReserva: number | string,
+  reservas: ReservaRegistrada[],
+  liberadas: Iterable<number | string>,
+  ahora: Date
+): boolean {
+  const libres = new Set([...liberadas].map((x) => String(x)));
+  return !reservas.some((r) => {
+    if (String(r.id) === String(miReserva) || libres.has(String(r.id))) return false;
+    const t = r.at ? new Date(r.at).getTime() : NaN;
+    if (!Number.isFinite(t)) return true; // sin fecha legible: ante la duda, frena
+    // Un reloj de la base apenas adelantado cuenta como reciente.
+    return ahora.getTime() - t < ESPERA_ENTRE_REAPERTURAS_MS;
+  });
 }

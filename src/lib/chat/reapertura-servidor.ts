@@ -6,7 +6,10 @@
  *  - la línea es la de la conversación (o la única activa del perfil para esa área), del mismo rubro y activa;
  *  - la plantilla es del rubro, de la cuenta de Meta de esa línea, aprobada, vigente y con solo texto en el cuerpo;
  *  - el contacto no tiene una detención que impida escribirle a mano;
- *  - no salió otra reapertura en este chat en el último minuto (doble clic).
+ *  - no salió otra reapertura en este chat en el último minuto (doble clic), con una reserva que se deja ANTES de
+ *    llamar a Meta (06/12 · revisión de Ingeniería): dos pedidos casi simultáneos no mandan dos plantillas.
+ * Orden (06/12): primero todo lo que puede frenar el envío (detención, plantilla viva en Meta, reserva) y recién
+ * después se toma el chat y se pausa el bot. Así, si no sale nada, el chat no queda tomado sin que nadie escriba.
  * Sin tope diario (decisión del dueño, 27/11). Fuera de 8 a 21 avisa, pero sale: la manda una persona.
  */
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -22,11 +25,14 @@ import { loadContactCalendar } from "@/lib/contacto/calendario";
 import type { Area } from "@/lib/supabase/database.types";
 import type { SourceValues } from "@/lib/plantillas/catalogo";
 import {
+  ACCION_LIBERADA,
+  ACCION_RESERVA,
   armarVariables,
   cuerpoGuardado,
   decidirComposicion,
   esPlantillaDelRubro,
   fuentesPropuestas,
+  ganaLaReserva,
   nombrePropuesto,
   perfilDeArea,
   reaperturaReciente,
@@ -195,6 +201,51 @@ export async function contextoDeReapertura(conversationId: string, ahora = new D
   };
 }
 
+/** Destino de la reserva en el registro (sin datos personales: solo el id del chat). */
+const destinoReserva = (conversationId: string) => `conversations:${conversationId}`;
+
+/**
+ * Deja la reserva en el registro y lee las del chat. Devuelve su id si este pedido puede mandar, o null si hay otra
+ * vigente (y en ese caso libera la propia). Si no se puede reservar, no sale nada.
+ */
+async function reservarEnvio(conversationId: string, plantilla: string, lineaId: string, ahora: Date): Promise<number | string | null> {
+  const s = createAdminClient();
+  const log = () => s.from("ops_change_log" as any) as any;
+  const { data: mia, error } = await log()
+    .insert({ actor: "panel", action: ACCION_RESERVA, target: destinoReserva(conversationId), before: null, after: { plantilla, linea: lineaId } })
+    .select("id")
+    .single();
+  if (error || !mia?.id) throw new ReaperturaError("No se pudo preparar el envío. Probá de nuevo en un momento.", 502);
+  const desde = new Date(ahora.getTime() - 2 * 60_000).toISOString();
+  const { data: registro, error: lecturaError } = await log()
+    .select("id, at, action, after")
+    .eq("target", destinoReserva(conversationId))
+    .in("action", [ACCION_RESERVA, ACCION_LIBERADA])
+    .gte("at", desde)
+    .order("id", { ascending: true })
+    .limit(200);
+  if (lecturaError) {
+    await liberarReserva(conversationId, mia.id, "no se pudo leer el registro");
+    throw new ReaperturaError("No se pudo preparar el envío. Probá de nuevo en un momento.", 502);
+  }
+  const filas = (registro ?? []) as { id: number | string; at: string | null; action: string; after: any }[];
+  const reservas = filas.filter((f) => f.action === ACCION_RESERVA).map((f) => ({ id: f.id, at: f.at }));
+  const liberadas = filas.filter((f) => f.action === ACCION_LIBERADA && f.after?.reserva != null).map((f) => f.after.reserva as number | string);
+  if (ganaLaReserva(mia.id, reservas, liberadas, ahora)) return mia.id;
+  await liberarReserva(conversationId, mia.id, "otro envío en curso");
+  return null;
+}
+
+/** Libera una reserva cuando es seguro que no salió nada (el registro no se borra: se agrega la liberación). */
+async function liberarReserva(conversationId: string, reserva: number | string, motivo: string): Promise<void> {
+  await (createAdminClient().from("ops_change_log" as any) as any)
+    .insert({ actor: "panel", action: ACCION_LIBERADA, target: destinoReserva(conversationId), before: null, after: { reserva, motivo } })
+    .then(
+      () => undefined,
+      () => undefined
+    );
+}
+
 /** Manda la plantilla elegida. Devuelve el texto que quedó en el chat. */
 export async function enviarReapertura(conversationId: string, pedido: PedidoReapertura, ahora = new Date()): Promise<{ texto: string; fueraDeHorario: boolean }> {
   const s = createAdminClient();
@@ -224,7 +275,7 @@ export async function enviarReapertura(conversationId: string, pedido: PedidoRea
   const armado = armarVariables(elegida.tpl.variables, fuentes, datos, pedido.valores);
   if (!armado.parametros) throw new ReaperturaError(`Completá ${armado.faltan.join(", ")} antes de enviar.`, 400);
 
-  // Doble clic: una sola reapertura por minuto en el mismo chat.
+  // Doble clic: una sola reapertura por minuto en el mismo chat (lo ya guardado en el chat).
   const { data: previa } = await (s.from("messages") as any)
     .select("created_at")
     .eq("conversation_id", conversationId)
@@ -237,15 +288,30 @@ export async function enviarReapertura(conversationId: string, pedido: PedidoRea
     throw new ReaperturaError("Ya salió una plantilla en este chat hace menos de un minuto.", 429);
   }
 
-  // Igual que un mensaje a mano: la persona toma el chat y se respeta la detención.
-  const { error: tomaError } = await s.rpc("claim_manual_send", { p_conversation: conversationId });
-  if (tomaError) throw new ReaperturaError("No se pudo pausar el bot del chat antes de enviar.", 502);
-  const check = await manualContactCheck(c.contact_id, conversationId);
-  if (!check.allowed) throw new ReaperturaError(check.reason ?? "Contacto detenido: no se le puede escribir.");
-
+  // Lo que puede frenar el envío va ANTES de tomar el chat: si no sale nada, el bot sigue como estaba.
+  const antes = await manualContactCheck(c.contact_id, conversationId);
+  if (!antes.allowed) throw new ReaperturaError(antes.reason ?? "Contacto detenido: no se le puede escribir.");
   // Meta al momento de enviar: si la plantilla cambió o ya no está, no sale.
   const viva = await confirmTemplateLive(elegida.tpl.id, line);
   if (!viva.ok) throw new ReaperturaError(viva.message ?? "La plantilla ya no está aprobada en Meta.");
+
+  // Reserva antes de llamar a Meta: si hay otro envío en curso o reciente en este chat, este no sale.
+  const reserva = await reservarEnvio(conversationId, elegida.tpl.name, line.id, ahora);
+  if (reserva === null) {
+    throw new ReaperturaError("Ya hay otro envío de plantilla en este chat (o salió uno hace menos de un minuto). Mirá el chat antes de volver a probar.", 429);
+  }
+
+  // Igual que un mensaje a mano: la persona toma el chat y se respeta la detención (otra vez, por si cambió recién).
+  const { error: tomaError } = await s.rpc("claim_manual_send", { p_conversation: conversationId });
+  if (tomaError) {
+    await liberarReserva(conversationId, reserva, "no se pudo tomar el chat");
+    throw new ReaperturaError("No se pudo pausar el bot del chat antes de enviar.", 502);
+  }
+  const check = await manualContactCheck(c.contact_id, conversationId);
+  if (!check.allowed) {
+    await liberarReserva(conversationId, reserva, "contacto detenido");
+    throw new ReaperturaError(check.reason ?? "Contacto detenido: no se le puede escribir.");
+  }
 
   let externalId: string | null = null;
   try {
@@ -255,6 +321,8 @@ export async function enviarReapertura(conversationId: string, pedido: PedidoRea
     const f = classifySendFailure(err);
     const nota = failureNote(f);
     if (f.kind === "plantilla" || f.kind === "cuenta") await recordTemplateSendError(elegida.tpl.id, nota);
+    // Si es seguro que no salió, se puede reintentar enseguida; si quedó en duda, la reserva sigue frenando un minuto.
+    if (f.certainNotSent) await liberarReserva(conversationId, reserva, "Meta no lo mandó");
     throw new ReaperturaError(nota, 502);
   }
 
@@ -279,7 +347,7 @@ export async function enviarReapertura(conversationId: string, pedido: PedidoRea
     action: "reabrir_con_plantilla",
     target: `conversations:${conversationId}`,
     before: null,
-    after: { plantilla: elegida.tpl.name, linea: line.id, mensaje_meta: externalId, guardado: !insertError },
+    after: { plantilla: elegida.tpl.name, linea: line.id, mensaje_meta: externalId, guardado: !insertError, reserva },
   });
   if (insertError) {
     throw new ReaperturaError(`Meta aceptó la plantilla (${externalId ?? "sin id"}) pero no se pudo guardar en el chat. No la mandes de nuevo.`, 502);

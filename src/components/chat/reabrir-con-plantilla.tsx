@@ -10,7 +10,14 @@ import "@/components/chat/reabrir.css";
  * una plantilla aprobada. Este botón abre un diálogo: se elige la plantilla del rubro, se completan las variables, se
  * ve el mensaje tal cual le llega a la persona y se confirma. El servidor vuelve a comprobar todo antes de mandar.
  * Sin tope diario (decisión del dueño). Diálogo nativo: foco atrapado, Escape cierra y el foco vuelve al botón.
+ * 06/12 (revisión de Ingeniería): si se corta la conexión se avisa (y al enviar se trae el estado real del chat, porque
+ * la plantilla pudo haber salido); el aviso de «ventana cerrada» se muestra solo cuando de verdad hace falta plantilla.
  */
+
+/** Texto cuando se corta la conexión al enviar: la plantilla pudo haber salido igual. */
+const ERROR_CONEXION_ENVIO =
+  "No se pudo confirmar el envío por un problema de conexión. Antes de reintentar, mirá en el chat si la plantilla ya salió.";
+const ERROR_CONEXION_LECTURA = "No se pudieron traer las plantillas por un problema de conexión. Cerrá y probá de nuevo.";
 
 interface Opcion {
   id: string;
@@ -45,8 +52,11 @@ export function ReabrirConPlantilla({
   conversationId: string;
   /** «chat»: botón principal en el compositor. «ficha»: botón de la ficha. */
   variante?: "chat" | "ficha";
-  /** Después de enviar (el chat trae el mensaje nuevo; la ficha se refresca). */
-  onEnviado?: (texto: string) => void;
+  /**
+   * Después de enviar (el chat trae el mensaje nuevo; la ficha se refresca). Con `incierto` se cortó la conexión: no se
+   * sabe si salió, así que solo se trae el estado real.
+   */
+  onEnviado?: (texto: string, info?: { incierto: boolean }) => void;
 }) {
   const router = useRouter();
   const ref = useRef<HTMLDialogElement>(null);
@@ -83,6 +93,9 @@ export function ReabrirConPlantilla({
       const primera = (d as Contexto).plantillas[0];
       setElegida(primera?.id ?? "");
       setValores(primera ? primera.variables.map((v) => v.propuesto) : []);
+    } catch {
+      setCtx(null);
+      setError(ERROR_CONEXION_LECTURA);
     } finally {
       setCargando(false);
     }
@@ -125,6 +138,11 @@ export function ReabrirConPlantilla({
       setAviso(d.fueraDeHorario ? "Plantilla enviada (fuera del horario de 8 a 21). Si responde, se reabre la ventana." : "Plantilla enviada. Si la persona responde, se reabre la ventana y podés escribir libre.");
       if (onEnviado) onEnviado(d.texto ?? "");
       else router.refresh();
+    } catch {
+      // La red se cortó: el servidor pudo haber mandado la plantilla. Se avisa y se trae el estado real del chat.
+      setError(ERROR_CONEXION_ENVIO);
+      if (onEnviado) onEnviado("", { incierto: true });
+      else router.refresh();
     } finally {
       setEnviando(false);
     }
@@ -147,7 +165,7 @@ export function ReabrirConPlantilla({
         ref={ref}
         className="rp-dialogo"
         aria-labelledby={tituloId}
-        aria-describedby={ayudaId}
+        aria-describedby={cargando || ctx ? ayudaId : undefined}
         onClose={() => setAbierto(false)}
         onClick={(e) => {
           if (e.target === ref.current) setAbierto(false);
@@ -158,16 +176,21 @@ export function ReabrirConPlantilla({
             <h2 id={tituloId} className="rp-titulo">
               Reabrir con plantilla
             </h2>
-            <p id={ayudaId} className="rp-aviso" role="note">
-              <strong>La ventana de 24 h está cerrada.</strong> WhatsApp solo deja mandar una plantilla aprobada por Meta. Si la persona responde, se reabre y podés escribir libre.
-            </p>
+            {/* El aviso de ventana cerrada solo cuando de verdad hace falta plantilla (o mientras se comprueba). */}
+            {cargando || ctx?.modo === "plantilla" ? (
+              <p id={ayudaId} className="rp-aviso" role="note">
+                <strong>La ventana de 24 h está cerrada.</strong> WhatsApp solo deja mandar una plantilla aprobada por Meta. Si la persona responde, se reabre y podés escribir libre.
+              </p>
+            ) : null}
 
             {cargando ? (
               <p className="rp-texto-2" role="status">
                 Buscando las plantillas del perfil…
               </p>
             ) : ctx && ctx.modo !== "plantilla" ? (
-              <p className="rp-texto-2">{ctx.modo === "texto_libre" ? "La ventana está abierta: escribile directo desde el chat." : ctx.motivo}</p>
+              <p id={ayudaId} className="rp-texto-2">
+                {ctx.modo === "texto_libre" ? "La ventana está abierta: no hace falta plantilla, escribile directo desde el chat." : ctx.motivo}
+              </p>
             ) : ctx && ctx.bloqueo ? (
               <p className="rp-error" role="alert">
                 {ctx.bloqueo}
@@ -213,7 +236,8 @@ export function ReabrirConPlantilla({
 
                 <div className="rp-previa">
                   <span className="rp-etiqueta">Así le llega</span>
-                  <p className="rp-burbuja" aria-live="polite">
+                  {/* Sin aria-live: se anunciaba en cada tecla. Se lee al recorrer el diálogo. */}
+                  <p className="rp-burbuja">
                     {armado?.vistaPrevia || opcion.texto}
                   </p>
                 </div>
