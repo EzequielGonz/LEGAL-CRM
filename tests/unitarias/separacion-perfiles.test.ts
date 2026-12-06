@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { equivalenteEnPerfil, esCargaDeDocumento, esRutaRaizJuridico, perfilDeReferente, perfilDeRuta, rutaDePerfil } from "../../src/lib/perfil-ruta";
+import { equivalenteEnPerfil, esCargaDeDocumento, esRutaRaizJuridico, perfilDeReferente, perfilDeRuta, perfilParaRecordar, rutaDePerfil } from "../../src/lib/perfil-ruta";
 import { itemsDelPerfil } from "../../src/lib/salud/por-perfil";
 import type { ItemSalud } from "../../src/lib/salud/reglas";
 
@@ -11,7 +11,9 @@ import type { ItemSalud } from "../../src/lib/salud/reglas";
 test("separación: una dirección dice de qué perfil es", () => {
   assert.equal(perfilDeRuta("/panel/marketing/chats", null), "marketing");
   assert.equal(perfilDeRuta("/panel/agencia_0km", null), "agencia_0km");
-  assert.equal(perfilDeRuta("/inbox/abc", null), "juridico");
+  // 05/12: un elemento por id en la raíz puede ser de otro perfil: la dirección sola no lo dice.
+  assert.equal(perfilDeRuta("/inbox/abc", null), null);
+  assert.equal(perfilDeRuta("/campanas/abc", "marketing"), "marketing");
   assert.equal(perfilDeRuta("/campanas", null), "juridico");
   assert.equal(perfilDeRuta("/hoy", "coberturas_medicas"), "coberturas_medicas");
   assert.equal(perfilDeRuta("/hoy", null), null, "una pantalla común sin perfil no se atribuye a ninguno");
@@ -147,4 +149,21 @@ test("separación: una precarga no cambia el último perfil usado", () => {
   assert.match(pantalla, /\/api\/perfiles\/activo/, "la pantalla mostrada avisa su perfil");
   const raiz = readFileSync(join(process.cwd(), "src/app/layout.tsx"), "utf8");
   assert.match(raiz, /<RecordarPerfil/, "montado una sola vez para todo el panel");
+});
+
+test("perfil activo (05/12): no cambia solo, ni a Jurídico ni por mirar", () => {
+  // Dentro del video de la Oficina no se anota nada.
+  assert.equal(perfilParaRecordar({ pathname: "/hoy", perfilParam: "marketing", anterior: "juridico", enMarco: true }), null);
+  // Desde Autos, un enlace fijo a /campanas (pantalla de Jurídico) no deja Jurídico como activo.
+  assert.equal(perfilParaRecordar({ pathname: "/campanas", perfilParam: null, anterior: "agencia_0km" }), null);
+  // Navegando dentro de Jurídico, sí.
+  assert.equal(perfilParaRecordar({ pathname: "/campanas", perfilParam: null, anterior: "juridico" }), "juridico");
+  assert.equal(perfilParaRecordar({ pathname: "/inbox", perfilParam: "juridico", anterior: "marketing" }), "juridico", "si la dirección lo dice, cuenta");
+  // La portada de Perfiles, una ficha o un chat por id no dicen perfil: no cambian nada.
+  assert.equal(perfilParaRecordar({ pathname: "/perfiles", perfilParam: null, anterior: "marketing" }), null);
+  assert.equal(perfilParaRecordar({ pathname: "/ficha/abc", perfilParam: null, anterior: "marketing" }), null);
+  assert.equal(perfilParaRecordar({ pathname: "/inbox/abc", perfilParam: null, anterior: "juridico" }), null);
+  // Una pantalla que dice su perfil, sí (elegirlo es usarlo).
+  assert.equal(perfilParaRecordar({ pathname: "/hoy", perfilParam: "coberturas_medicas", anterior: "juridico" }), "coberturas_medicas");
+  assert.equal(perfilParaRecordar({ pathname: "/panel/marketing/chats", perfilParam: null, anterior: "juridico" }), "marketing");
 });
