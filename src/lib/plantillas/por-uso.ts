@@ -67,8 +67,8 @@ export const USOS: UsoInfo[] = [
     key: "reapertura",
     purpose: "reapertura",
     label: "Reapertura",
-    cuando: "Para volver a escribir a mano en un chat con la ventana de 24 h vencida.",
-    siFalta: "Sin esta, para reabrir un chat hay que elegir la plantilla cada vez.",
+    cuando: "Al reabrir a mano un chat con la ventana de 24 h vencida, aparece primera y ya marcada. No sale sola: se envía recién cuando la persona confirma.",
+    siFalta: "Sin esta, al reabrir un chat se elige la plantilla de la lista cada vez.",
   },
 ];
 

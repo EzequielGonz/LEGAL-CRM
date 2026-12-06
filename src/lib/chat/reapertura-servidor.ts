@@ -27,7 +27,10 @@ import {
   decidirComposicion,
   esPlantillaDelRubro,
   fuentesPropuestas,
+  marcaReapertura,
   nombrePropuesto,
+  ordenarAsignacionesParaReabrir,
+  ordenarParaReabrir,
   perfilDeArea,
   reaperturaReciente,
   type DecisionComposicion,
@@ -50,6 +53,10 @@ export interface OpcionPlantilla {
   categoria: string | null;
   texto: string;
   asignada: boolean;
+  /** Asignada a la línea para «Reapertura» (Plantillas por uso). */
+  paraReabrir: boolean;
+  /** La elegida a mano para «Reapertura»: viene primera y ya marcada en el diálogo. */
+  elegida: boolean;
   variables: { token: string; etiqueta: string; propuesto: string }[];
   vistaPrevia: string;
 }
@@ -134,32 +141,49 @@ async function valoresDelPerfil(c: Conversacion): Promise<SourceValues> {
   };
 }
 
-/** Plantillas que se pueden usar en esta línea: las asignadas a la línea y las aprobadas del rubro en su cuenta de Meta. */
-async function plantillasDeLaLinea(line: ProfileLine, area: Area): Promise<{ tpl: CatalogTemplateRow; fuentes: string[] | null; asignada: boolean }[]> {
+type Candidata = { tpl: CatalogTemplateRow; fuentes: string[] | null; asignada: boolean; paraReabrir: boolean; elegida: boolean };
+
+/**
+ * Plantillas que se pueden usar en esta línea: las asignadas a la línea y las aprobadas del rubro en su cuenta de Meta.
+ * 06/12: la fila «Reapertura» de «Plantillas por uso» manda el orden: primero la elegida para reabrir, después las
+ * otras asignadas a «Reapertura», las asignadas para otro uso y al final las demás del rubro.
+ */
+async function plantillasDeLaLinea(line: ProfileLine, area: Area): Promise<Candidata[]> {
   const s = createAdminClient();
   const waba = lineWabaId(line.credential_key);
   const perfil = perfilDeArea(area);
   const [{ data: asignaciones }, { data: delWaba }] = await Promise.all([
-    s.from("template_assignments").select("variable_sources, template:whatsapp_templates(*)").eq("line_id", line.id).eq("active", true).order("created_at"),
+    // «*» para traer `purpose` y `preferida` (0665) sin romper si la migración todavía no se aplicó.
+    s.from("template_assignments").select("*, template:whatsapp_templates(*)").eq("line_id", line.id).eq("active", true),
     waba
       ? s.from("whatsapp_templates").select("*").eq("waba_id", waba).eq("status", "APPROVED").is("missing_since", null).order("name").limit(200)
       : Promise.resolve({ data: [] as any[] }),
   ]);
-  const porId = new Map<string, { tpl: CatalogTemplateRow; fuentes: string[] | null; asignada: boolean }>();
-  for (const a of (asignaciones ?? []) as any[]) {
+  const ordenadas = ordenarAsignacionesParaReabrir(((asignaciones ?? []) as any[]).map((a) => ({ ...a, purpose: String(a.purpose ?? "") })));
+  const porTemplate = new Map<string, any[]>();
+  for (const a of ordenadas) {
     const tpl = a.template as CatalogTemplateRow | null;
-    if (!tpl || porId.has(tpl.id)) continue;
-    porId.set(tpl.id, { tpl, fuentes: Array.isArray(a.variable_sources) ? a.variable_sources : null, asignada: true });
+    if (!tpl) continue;
+    porTemplate.set(tpl.id, [...(porTemplate.get(tpl.id) ?? []), a]);
+  }
+  const porId = new Map<string, Candidata>();
+  for (const lista of porTemplate.values()) {
+    const tpl = lista[0].template as CatalogTemplateRow;
+    // Las fuentes de la asignación que más importa (la de «Reapertura» si la hay).
+    const fuentes = Array.isArray(lista[0].variable_sources) ? (lista[0].variable_sources as string[]) : null;
+    porId.set(tpl.id, { tpl, fuentes, ...marcaReapertura(lista) });
   }
   for (const tpl of (delWaba ?? []) as CatalogTemplateRow[]) {
-    if (!porId.has(tpl.id)) porId.set(tpl.id, { tpl, fuentes: null, asignada: false });
+    if (!porId.has(tpl.id)) porId.set(tpl.id, { tpl, fuentes: null, asignada: false, paraReabrir: false, elegida: false });
   }
-  return [...porId.values()].filter(
-    (x) => esPlantillaDelRubro(x.tpl.name, perfil, x.asignada) && templateProblems(x.tpl, waba).length === 0 && x.tpl.variables?.bodyText
+  return ordenarParaReabrir(
+    [...porId.values()].filter(
+      (x) => esPlantillaDelRubro(x.tpl.name, perfil, x.asignada) && templateProblems(x.tpl, waba).length === 0 && x.tpl.variables?.bodyText
+    )
   );
 }
 
-function opcion(x: { tpl: CatalogTemplateRow; fuentes: string[] | null; asignada: boolean }, datos: SourceValues): OpcionPlantilla {
+function opcion(x: Candidata, datos: SourceValues): OpcionPlantilla {
   const fuentes = fuentesPropuestas(x.tpl.variables.bodyVariables.length, x.fuentes);
   const armado = armarVariables(x.tpl.variables, fuentes, datos);
   return {
@@ -169,6 +193,8 @@ function opcion(x: { tpl: CatalogTemplateRow; fuentes: string[] | null; asignada
     categoria: x.tpl.category,
     texto: x.tpl.variables.bodyText ?? "",
     asignada: x.asignada,
+    paraReabrir: x.paraReabrir,
+    elegida: x.elegida,
     variables: armado.variables.map((v) => ({ token: v.token, etiqueta: v.etiqueta, propuesto: v.valor })),
     vistaPrevia: armado.vistaPrevia,
   };

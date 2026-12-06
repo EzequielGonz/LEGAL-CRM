@@ -90,6 +90,68 @@ export function esPlantillaDelRubro(nombre: string, perfil: string | null, asign
 }
 
 // ---------------------------------------------------------------------
+// Orden del diálogo (06/12: la fila «Reapertura» de «Plantillas por uso» manda acá)
+
+export interface AsignacionParaReabrir {
+  purpose: string;
+  preferida?: boolean | null;
+  created_at?: string | null;
+}
+
+export interface MarcaReapertura {
+  /** Asignada a la línea para cualquier uso. */
+  asignada: boolean;
+  /** Asignada a la línea para «Reapertura». */
+  paraReabrir: boolean;
+  /** La elegida a mano para «Reapertura» en «Plantillas por uso». */
+  elegida: boolean;
+}
+
+/**
+ * Prioridad de una asignación de la línea para el diálogo: 0 = elegida para reabrir, 1 = asignada a «Reapertura»,
+ * 2 = asignada para otro uso. Sirve para quedarse con las fuentes de la asignación que más importa.
+ */
+export function prioridadAsignacion(a: AsignacionParaReabrir): number {
+  if (a.purpose === "reapertura" && a.preferida) return 0;
+  if (a.purpose === "reapertura") return 1;
+  return 2;
+}
+
+/** Asignaciones ordenadas: primero la elegida para reabrir, después «Reapertura» (más nueva primero) y el resto. */
+export function ordenarAsignacionesParaReabrir<T extends AsignacionParaReabrir>(xs: readonly T[]): T[] {
+  return xs
+    .slice()
+    .sort((a, b) => prioridadAsignacion(a) - prioridadAsignacion(b) || String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
+}
+
+/** Qué marca le dejan a una plantilla sus asignaciones en la línea. */
+export function marcaReapertura(asignaciones: readonly AsignacionParaReabrir[]): MarcaReapertura {
+  return {
+    asignada: asignaciones.length > 0,
+    paraReabrir: asignaciones.some((a) => a.purpose === "reapertura"),
+    elegida: asignaciones.some((a) => a.purpose === "reapertura" && !!a.preferida),
+  };
+}
+
+/**
+ * Orden de las plantillas en «Reabrir con plantilla»: la elegida para reabrir, las otras de «Reapertura», las
+ * asignadas a la línea para otro uso y al final las del rubro en la cuenta de Meta. Dentro de cada grupo se
+ * conserva el orden que traen (estable).
+ */
+export function ordenarParaReabrir<T extends MarcaReapertura>(xs: readonly T[]): T[] {
+  const grupo = (x: MarcaReapertura) => (x.elegida ? 0 : x.paraReabrir ? 1 : x.asignada ? 2 : 3);
+  return xs
+    .map((x, i) => ({ x, i }))
+    .sort((a, b) => grupo(a.x) - grupo(b.x) || a.i - b.i)
+    .map((y) => y.x);
+}
+
+/** La que viene marcada al abrir el diálogo: la elegida para reabrir; si no hay, la primera de la lista. */
+export function preseleccionReapertura<T extends { id: string; elegida: boolean }>(xs: readonly T[]): T | null {
+  return xs.find((x) => x.elegida) ?? xs[0] ?? null;
+}
+
+// ---------------------------------------------------------------------
 // Variables
 
 export const ETIQUETA_FUENTE: Record<string, string> = {

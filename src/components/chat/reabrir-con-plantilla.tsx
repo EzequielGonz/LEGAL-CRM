@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { armarVariables, type ModoComposicion } from "@/lib/chat/reapertura";
+import { armarVariables, preseleccionReapertura, type ModoComposicion } from "@/lib/chat/reapertura";
 import "@/components/chat/reabrir.css";
 
 /**
@@ -19,6 +19,10 @@ interface Opcion {
   categoria: string | null;
   texto: string;
   asignada: boolean;
+  /** Asignada a «Reapertura» en «Plantillas por uso». */
+  paraReabrir: boolean;
+  /** La elegida para «Reapertura»: viene primera y ya marcada. */
+  elegida: boolean;
   variables: { token: string; etiqueta: string; propuesto: string }[];
   vistaPrevia: string;
 }
@@ -80,7 +84,8 @@ export function ReabrirConPlantilla({
         return;
       }
       setCtx(d as Contexto);
-      const primera = (d as Contexto).plantillas[0];
+      // La elegida para «Reapertura» en Plantillas por uso viene marcada; si no hay, la primera.
+      const primera = preseleccionReapertura((d as Contexto).plantillas);
       setElegida(primera?.id ?? "");
       setValores(primera ? primera.variables.map((v) => v.propuesto) : []);
     } finally {
@@ -183,11 +188,16 @@ export function ReabrirConPlantilla({
                     {ctx.plantillas.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.nombre}
-                        {p.asignada ? " · asignada a la línea" : ""}
+                        {p.elegida ? " · la elegida para reabrir" : p.paraReabrir ? " · para reabrir" : p.asignada ? " · asignada a la línea" : ""}
                       </option>
                     ))}
                   </select>
                 </label>
+                <p className="rp-texto-2">
+                  {ctx.plantillas.some((p) => p.elegida)
+                    ? "Viene marcada la elegida en Configuración › Plantillas de WhatsApp › Plantillas por uso (fila «Reapertura»). Podés cambiarla: igual se envía recién cuando confirmás."
+                    : "Ninguna está elegida para reabrir: podés dejar una fija en Configuración › Plantillas de WhatsApp › Plantillas por uso (fila «Reapertura»)."}
+                </p>
 
                 {opcion.variables.length ? (
                   <fieldset className="rp-variables">
