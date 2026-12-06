@@ -42,6 +42,13 @@ export function PestanasBot({ pestanas, inicial, etiqueta }: { pestanas: Pestana
         setAbiertas((s) => new Set(s).add(p));
       }
     };
+    // Enlaces viejos con ancla (#probar-bot, #agentes-config) abren la pestaña que corresponde.
+    const ancla: Record<string, string> = { "#probar-bot": "probar", "#agentes-probar": "configuracion", "#agentes-config": "configuracion", "#agentes": "como-anda" };
+    const deAncla = valida(ancla[window.location.hash]);
+    if (deAncla && !new URLSearchParams(window.location.search).get("pestana")) {
+      setActiva(deAncla);
+      setAbiertas((s) => new Set(s).add(deAncla));
+    }
     window.addEventListener("popstate", leer);
     window.addEventListener("bot-pestana", leer);
     return () => {

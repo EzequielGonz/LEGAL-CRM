@@ -6,6 +6,7 @@ import { Icono } from "@/components/ui/icono-seccion";
 import { useDialogo } from "@/components/ui/use-dialogo";
 import type { SlugPerfil } from "@/lib/marca";
 import type { SeccionMenu } from "@/lib/menu";
+import { enlaceBotIa } from "@/lib/agentes/rubro";
 
 /**
  * Panel «Más» (22/11, simplificación): todo lo que salió de la barra sigue a un toque.
@@ -33,8 +34,9 @@ export function HojaMas({
   if (!abierto) return null;
   const extras = [
     { href: `/asistente?perfil=${slug}`, label: "Asistente general" },
-    { href: `/biblioteca-agentes?perfil=${slug}`, label: "Biblioteca de agentes" },
-    { href: `/comparacion-agentes?perfil=${slug}`, label: "Comparar agentes" },
+    // 05/12: Biblioteca y Comparar viven como pestañas de «Bot IA» del perfil (las rutas viejas redirigen).
+    { href: enlaceBotIa(slug, "biblioteca"), label: "Biblioteca de agentes" },
+    { href: enlaceBotIa(slug, "comparar"), label: "Comparar agentes" },
     { href: "/perfiles", label: "Cambiar de perfil" },
   ];
   return (
