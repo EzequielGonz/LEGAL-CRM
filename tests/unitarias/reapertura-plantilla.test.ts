@@ -244,3 +244,16 @@ test("servidor: lo que frena el envío va antes de tomar el chat y la reserva an
   assert.match(cuerpo, /if \(f\.certainNotSent\) await liberarReserva/);
 });
 
+test("diálogo: avisa si se corta la conexión y el aviso de ventana cerrada solo con plantilla", () => {
+  const dialogo = readFileSync("src/components/chat/reabrir-con-plantilla.tsx", "utf8");
+  // Las dos llamadas tienen catch; al enviar, el texto pide mirar el chat y se trae el estado real.
+  assert.equal((dialogo.match(/\} catch \{/g) ?? []).length, 2);
+  assert.match(dialogo, /Antes de reintentar, mirá en el chat si la plantilla ya salió\./);
+  assert.match(dialogo, /onEnviado\("", \{ incierto: true \}\)/);
+  // El aviso amarillo depende del modo, y la vista previa ya no se anuncia en cada tecla.
+  assert.match(dialogo, /cargando \|\| ctx\?\.modo === "plantilla" \?/);
+  assert.doesNotMatch(dialogo, /rp-burbuja" aria-live/);
+  const hilo = readFileSync("src/components/inbox/conversation-thread.tsx", "utf8");
+  assert.match(hilo, /if \(!info\?\.incierto\) setAiOn\(false\)/);
+});
+

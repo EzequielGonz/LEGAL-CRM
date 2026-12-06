@@ -365,8 +365,9 @@ export function ConversationThread({
               </details>
               <ReabrirConPlantilla
                 conversationId={conversationId}
-                onEnviado={() => {
-                  setAiOn(false);
+                onEnviado={(_texto, info) => {
+                  // Si se cortó la conexión no se sabe si salió: solo se trae lo real del chat.
+                  if (!info?.incierto) setAiOn(false);
                   void traerNuevos();
                 }}
               />
