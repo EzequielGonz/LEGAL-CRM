@@ -360,7 +360,11 @@ export function ConversationThread({
             // del rubro, desde el mismo chat. El aviso queda en una línea que se abre (en el celular ocupaba medio compositor).
             <div className="rp-franja cc-aviso-ventana">
               <details className="rp-franja__texto">
-                <summary>Ventana de 24 horas cerrada: un texto libre puede no llegar</summary>
+                {/* 06/12: en pantallas angostas se ve «Ventana de 24 h cerrada» y el resto queda para el lector de pantalla
+                    (la franja va en una sola línea con el botón). */}
+                <summary>
+                  Ventana de 24 h cerrada<span className="rp-franja__resto">: un texto libre puede no llegar</span>
+                </summary>
                 <p className="mt-1">{ventana.aviso}</p>
               </details>
               <ReabrirConPlantilla
