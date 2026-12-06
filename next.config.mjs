@@ -33,10 +33,12 @@ const nextConfig = {
     "/api/jarvis/**": ["./cerebro/**/*.md"],
     "/api/asistente/**": ["./cerebro/**/*.md"],
     // 22/11: «Preguntale al cerebro» y «Decisiones y órdenes» leen los .md desde la página y su ruta.
-    "/api/cerebro/**": ["./cerebro/**/*.md"],
+    "/api/cerebro/**": ["./cerebro/**/*.md", "./cerebro/mapa-indice/indice.json"],
     // 27/11: Gemini en la Oficina recibe contexto del cerebro y de los mapas.
     "/api/oficina/**": ["./cerebro/**/*.md"],
     "/cerebro": ["./cerebro/**/*.md"],
+    // 06/12: visor de la memoria (adonde llevan las fuentes de «Preguntale» y el buscador del Mapa).
+    "/cerebro/archivo": ["./cerebro/**/*.md"],
   },
   // 13/11 (seguridad): el panel no usa el optimizador de imágenes de Next; se apaga
   // para que su dirección (/_next/image) no quede expuesta a los fallos conocidos.
