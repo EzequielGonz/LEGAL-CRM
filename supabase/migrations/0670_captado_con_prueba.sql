@@ -11,13 +11,24 @@
 --    de ser irreversible: una revisión del dueño puede pasarla a Interesado
 --    y deshacerlo. Nada se borra: el evento revocado queda guardado.
 -- 2) opportunities: estado «Interesado» propio (sin tocar el CHECK de
---    capture_state): interest_state, interest_reason, interest_at.
+--    capture_state): interest_state, interest_state_reason, interest_at.
 -- 3) captados_revisiones: historial de lo que decidió el dueño en
 --    «Revisar captados viejos», con «Deshacer».
 -- 4) capture_register: ignora eventos revocados (si alguien vuelve a pedir
---    la llamada después de una revisión, se capta de nuevo).
+--    la llamada después de una revisión, se capta de nuevo) y guarda la
+--    prueba (p_basis, p_call_quote) en el mismo insert del evento: una
+--    captación nueva con prueba nunca queda con basis null.
+-- 4b) Completa la prueba de las captaciones registradas con el código nuevo
+--    antes de aplicar 0670 (quedó anotada en opportunity_events).
 -- 5) captados_revisar / captados_deshacer: cambios atómicos por fila. Pasar a
 --    Interesado suspende la llamada del captado (0653) y Deshacer la repone.
+--    Un captado sin evento (antes de 0203, o de la limpieza del 13/11) se
+--    puede revisar: se le crea el evento (actor 'sistema', sin prueba) y se
+--    decide sobre ese. Si ya estaba derivado, sigue derivado y queda anotado.
+--
+-- ORDEN: aplicar 0670 ANTES de publicar el código de la rama p5/captados.
+-- Si el código sale antes, capta igual (sin la prueba en el evento) y anota
+-- la prueba aparte; al aplicar 0670 se completa sola (paso 4b).
 --
 -- Repetible (if not exists / create or replace). Con RLS, sin permisos para
 -- la clave pública. Sin borrados de datos. SIN APLICAR: la aplica el dueño.
@@ -25,7 +36,8 @@
 -- Reversión (manual; no se pierden datos de captación):
 --   drop function if exists public.captados_deshacer(uuid, uuid, text);
 --   drop function if exists public.captados_revisar(uuid, uuid, text, text);
---   -- volver a crear capture_register con el cuerpo de 0203 (o de la última migración que la redefinió antes de 0670);
+--   drop function if exists public.capture_register(uuid, text, text, jsonb, text, text, text);
+--   -- volver a crear capture_register(uuid, text, text, jsonb, text) con el cuerpo de 0203 y sus permisos;
 --   -- solo si no hay eventos revocados:
 --   drop index if exists public.capture_events_vigente_por_oportunidad;
 --   alter table public.capture_events add constraint capture_events_opportunity_id_key unique (opportunity_id);
@@ -63,16 +75,16 @@ create index if not exists capture_events_opportunity_idx
 -- 2) Estado «Interesado» (separado de la captación).
 alter table public.opportunities
   add column if not exists interest_state text,
-  add column if not exists interest_reason text,
+  add column if not exists interest_state_reason text,
   add column if not exists interest_at timestamptz;
 do $$ begin
   if not exists (select 1 from pg_constraint where conname = 'opportunities_interest_state_check') then
     alter table public.opportunities add constraint opportunities_interest_state_check
       check (interest_state is null or interest_state = 'interesado');
   end if;
-  if not exists (select 1 from pg_constraint where conname = 'opportunities_interest_reason_check') then
-    alter table public.opportunities add constraint opportunities_interest_reason_check
-      check (interest_reason is null or interest_reason in ('pidio_presupuesto', 'revision_captado', 'sin_prueba_de_llamada', 'operador'));
+  if not exists (select 1 from pg_constraint where conname = 'opportunities_interest_state_reason_check') then
+    alter table public.opportunities add constraint opportunities_interest_state_reason_check
+      check (interest_state_reason is null or interest_state_reason in ('pidio_presupuesto', 'revision_captado', 'sin_prueba_de_llamada', 'operador'));
   end if;
 end $$;
 create index if not exists opportunities_interesados_idx
@@ -104,13 +116,19 @@ do $$ begin
   end if;
 end $$;
 
--- 4) Registro atómico de la captación: ignora los eventos revocados.
+-- 4) Registro atómico de la captación: ignora los eventos revocados y guarda la
+--    prueba en el mismo insert. Se reemplaza la firma de 5 parámetros por una de 7
+--    con los dos nuevos opcionales (las llamadas con 5 parámetros siguen andando);
+--    se quita la vieja para que no haya dos funciones con el mismo nombre.
+drop function if exists public.capture_register(uuid, text, text, jsonb, text);
 create or replace function public.capture_register(
   p_opportunity uuid,
   p_actor text,
   p_evidence text,
   p_warnings jsonb default '[]'::jsonb,
-  p_zone text default 'sin_confirmar'
+  p_zone text default 'sin_confirmar',
+  p_basis text default null,
+  p_call_quote text default null
 )
 returns table (event_id uuid, created boolean)
 language plpgsql
@@ -122,6 +140,8 @@ declare
   v_previos int;
   v_recipients jsonb;
   v_zone text := case when p_zone in ('amba', 'fuera', 'sin_confirmar') then p_zone else 'sin_confirmar' end;
+  v_basis text := case when p_basis in ('cita_textual', 'operador') then p_basis else null end;
+  v_quote text := nullif(left(btrim(coalesce(p_call_quote, '')), 600), '');
   r jsonb;
 begin
   if p_actor not in ('ia', 'operador', 'sistema') then raise exception 'actor inválido'; end if;
@@ -139,10 +159,10 @@ begin
   -- Si hubo una captación revocada, el evento nuevo lleva otra clave.
   select count(*) into v_previos from public.capture_events ce where ce.opportunity_id = p_opportunity;
 
-  insert into public.capture_events (event_key, rubro_id, opportunity_id, contact_id, conversation_id, actor, evidence, warnings, location_zone)
+  insert into public.capture_events (event_key, rubro_id, opportunity_id, contact_id, conversation_id, actor, evidence, warnings, location_zone, basis, call_quote)
   values ('captacion:' || p_opportunity::text || case when v_previos > 0 then ':' || (v_previos + 1)::text else '' end,
           v_opp.rubro_id, v_opp.id, v_opp.contact_id, v_opp.conversation_id,
-          p_actor, left(btrim(p_evidence), 2000), coalesce(p_warnings, '[]'::jsonb), v_zone)
+          p_actor, left(btrim(p_evidence), 2000), coalesce(p_warnings, '[]'::jsonb), v_zone, v_basis, v_quote)
   returning id into v_event;
 
   update public.opportunities
@@ -184,7 +204,33 @@ begin
 end;
 $$;
 
+-- 4b) Captaciones registradas con el código nuevo antes de aplicar 0670: la prueba
+--     quedó anotada en opportunity_events (to_value 'prueba'). Se completa una sola
+--     vez y solo donde basis sigue vacío (repetible).
+update public.capture_events ce
+   set basis = x.basis,
+       call_quote = coalesce(ce.call_quote, x.cita)
+  from (
+    select distinct on (oe.detail->>'evento')
+           (oe.detail->>'evento')::uuid as evento,
+           oe.opportunity_id,
+           oe.detail->'prueba'->>'basis' as basis,
+           nullif(left(btrim(coalesce(oe.detail->'prueba'->>'cita', '')), 600), '') as cita
+      from public.opportunity_events oe
+     where oe.dimension = 'captacion'
+       and oe.to_value = 'prueba'
+       and oe.detail->>'evento' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+       and oe.detail->'prueba'->>'basis' in ('cita_textual', 'operador')
+     order by oe.detail->>'evento', oe.at desc
+  ) x
+ where ce.id = x.evento
+   and ce.opportunity_id = x.opportunity_id
+   and ce.basis is null;
+
 -- 5a) El dueño decide sobre un captado viejo: «confirmado» o «interesado».
+--     Si el captado no tiene evento (antes de 0203 o de la limpieza del 13/11), se le
+--     crea uno (actor 'sistema', sin prueba, evidencia = el motivo que quedó anotado)
+--     y se decide sobre ese, así Deshacer funciona igual.
 create or replace function public.captados_revisar(
   p_opportunity uuid,
   p_rubro uuid,
@@ -202,6 +248,8 @@ declare
   v_nota text := nullif(left(btrim(coalesce(p_nota, '')), 500), '');
   v_tareas jsonb := '[]'::jsonb;
   v_citas jsonb := '[]'::jsonb;
+  v_creado boolean := false;
+  v_previos int;
 begin
   if p_decision not in ('interesado', 'confirmado') then raise exception 'Decisión no válida'; end if;
   select * into v_opp from public.opportunities where id = p_opportunity for update;
@@ -210,7 +258,19 @@ begin
   if v_opp.rubro_id is distinct from p_rubro then raise exception 'La persona es de otro perfil'; end if;
   if v_opp.capture_state <> 'captado' then raise exception 'Ya no está captada'; end if;
   select * into v_ev from public.capture_events where opportunity_id = p_opportunity and revoked_at is null for update;
-  if not found then raise exception 'No hay captación vigente'; end if;
+  if not found then
+    if v_opp.contact_id is null then raise exception 'No hay captación vigente'; end if;
+    select count(*) into v_previos from public.capture_events where opportunity_id = p_opportunity;
+    insert into public.capture_events (event_key, rubro_id, opportunity_id, contact_id, conversation_id, actor, evidence, warnings, location_zone, created_at)
+    values ('captacion:' || p_opportunity::text || ':revision' || case when v_previos > 0 then ':' || (v_previos + 1)::text else '' end,
+            v_opp.rubro_id, v_opp.id, v_opp.contact_id, v_opp.conversation_id, 'sistema',
+            left(coalesce(nullif(btrim(v_opp.capture_reason), ''), 'Captado antes de la regla de la prueba: no quedó evento de captación'), 2000),
+            coalesce(v_opp.capture_warnings, '[]'::jsonb),
+            case when v_opp.location_zone in ('amba', 'fuera', 'sin_confirmar') then v_opp.location_zone else 'sin_confirmar' end,
+            coalesce(v_opp.captured_at, now()))
+    returning * into v_ev;
+    v_creado := true;
+  end if;
   if exists (select 1 from public.captados_revisiones where capture_event_id = v_ev.id and deshecho_at is null) then
     raise exception 'Ya se revisó';
   end if;
@@ -220,9 +280,11 @@ begin
     'capture_state', v_opp.capture_state,
     'captured_at', v_opp.captured_at,
     'interest_state', v_opp.interest_state,
-    'interest_reason', v_opp.interest_reason,
+    'interest_state_reason', v_opp.interest_state_reason,
     'interest_at', v_opp.interest_at,
-    'basis', v_ev.basis))
+    'basis', v_ev.basis,
+    'derivation_state', v_opp.derivation_state,
+    'evento_creado_en_revision', v_creado))
   returning id into v_rev;
 
   if p_decision = 'confirmado' then
@@ -256,7 +318,7 @@ begin
        set capture_state = 'en_conversacion',
            captured_at = null,
            interest_state = 'interesado',
-           interest_reason = 'revision_captado',
+           interest_state_reason = 'revision_captado',
            interest_at = coalesce(interest_at, now()),
            updated_at = now()
      where id = v_opp.id;
@@ -264,6 +326,14 @@ begin
     values (v_opp.id, 'operador', 'captacion', 'captado', 'en_conversacion',
             coalesce(v_nota, 'Revisión: pasa a Interesado (no pidió ni aceptó la llamada)'),
             jsonb_build_object('revision', v_rev, 'evento_revocado', v_ev.id));
+    -- Si ya se le había pasado al profesional, eso pasó de verdad: sigue derivado y queda anotado.
+    -- Deja de contar en «Derivados» (que cuenta solo captados); Deshacer lo vuelve a contar.
+    if v_opp.derivation_state = 'derivado' then
+      insert into public.opportunity_events (opportunity_id, actor, dimension, from_value, to_value, reason, detail)
+      values (v_opp.id, 'operador', 'derivacion', 'derivado', 'derivado',
+              'Revisión: pasó a Interesado ya derivado. Sigue marcado como derivado, pero no cuenta en «Derivados» mientras no sea captado',
+              jsonb_build_object('revision', v_rev));
+    end if;
   end if;
   return v_rev;
 end;
@@ -318,7 +388,7 @@ begin
        set capture_state = coalesce(v_rev.antes->>'capture_state', 'captado'),
            captured_at = (v_rev.antes->>'captured_at')::timestamptz,
            interest_state = v_rev.antes->>'interest_state',
-           interest_reason = v_rev.antes->>'interest_reason',
+           interest_state_reason = v_rev.antes->>'interest_state_reason',
            interest_at = (v_rev.antes->>'interest_at')::timestamptz,
            updated_at = now()
      where id = v_opp.id;
@@ -336,8 +406,8 @@ $$;
 alter table public.captados_revisiones enable row level security;
 revoke all on public.captados_revisiones from anon, authenticated;
 grant select, insert, update on public.captados_revisiones to service_role;
-revoke all on function public.capture_register(uuid, text, text, jsonb, text) from public, anon, authenticated;
-grant execute on function public.capture_register(uuid, text, text, jsonb, text) to service_role;
+revoke all on function public.capture_register(uuid, text, text, jsonb, text, text, text) from public, anon, authenticated;
+grant execute on function public.capture_register(uuid, text, text, jsonb, text, text, text) to service_role;
 revoke all on function public.captados_revisar(uuid, uuid, text, text) from public, anon, authenticated;
 grant execute on function public.captados_revisar(uuid, uuid, text, text) to service_role;
 revoke all on function public.captados_deshacer(uuid, uuid, text) from public, anon, authenticated;

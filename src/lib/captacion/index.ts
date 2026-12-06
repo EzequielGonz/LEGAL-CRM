@@ -158,7 +158,7 @@ export type MotivoInteres = "pidio_presupuesto" | "sin_prueba_de_llamada" | "ope
 export async function marcarInteresado(input: { opportunityId: string; motivo: MotivoInteres; actor: Actor; nota?: string | null }): Promise<boolean> {
   const supabase = createAdminClient();
   const { data: opp, error } = await (supabase.from("opportunities") as any)
-    .select("id, capture_state, interest_state, interest_reason")
+    .select("id, capture_state, interest_state, interest_state_reason")
     .eq("id", input.opportunityId)
     .maybeSingle();
   if (error) {
@@ -166,10 +166,10 @@ export async function marcarInteresado(input: { opportunityId: string; motivo: M
     return false;
   }
   if (!opp || opp.capture_state === "captado" || opp.capture_state === "perdido") return false;
-  if (opp.interest_state === "interesado" && (opp.interest_reason === input.motivo || input.motivo !== "pidio_presupuesto")) return false;
+  if (opp.interest_state === "interesado" && (opp.interest_state_reason === input.motivo || input.motivo !== "pidio_presupuesto")) return false;
   const now = new Date().toISOString();
   const { error: errUp } = await (supabase.from("opportunities") as any)
-    .update({ interest_state: "interesado", interest_reason: input.motivo, interest_at: now, updated_at: now })
+    .update({ interest_state: "interesado", interest_state_reason: input.motivo, interest_at: now, updated_at: now })
     .eq("id", opp.id);
   if (errUp) {
     console.warn("[captacion] No se pudo marcar Interesado:", errUp.message);

@@ -179,7 +179,7 @@ export async function listarInteresados(rubroId: string, pagina = 1): Promise<{ 
   const s = createAdminClient();
   const from = (Math.max(1, pagina) - 1) * TAMANO_PAGINA_CAPTADOS;
   const { data, count, error } = await (s.from("opportunities") as any)
-    .select("id, contact_id, conversation_id, area, interest_reason, interest_at, contacts!inner(full_name)", { count: "exact" })
+    .select("id, contact_id, conversation_id, area, interest_state_reason, interest_at, contacts!inner(full_name)", { count: "exact" })
     .eq("rubro_id", rubroId)
     .eq("interest_state", "interesado")
     .neq("capture_state", "captado")
@@ -197,7 +197,7 @@ export async function listarInteresados(rubroId: string, pagina = 1): Promise<{ 
     conversationId: o.conversation_id ?? null,
     nombre: o.contacts?.full_name?.trim() || "Sin nombre",
     area: o.area ?? null,
-    motivo: o.interest_reason ?? null,
+    motivo: o.interest_state_reason ?? null,
     desde: o.interest_at ?? null,
   }));
   return { filas, total: count ?? filas.length, migrada: true, error: null };

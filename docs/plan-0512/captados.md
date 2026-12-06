@@ -83,7 +83,7 @@ Donde decía «aceptaron el siguiente paso», ahora dice **«pidieron o aceptaro
    - la revocación con motivo (`revoked_at`, `revoked_by`, `revoked_reason`).
 
    La regla «un evento por oportunidad» pasa a ser «un evento **vigente** por oportunidad», así una revisión puede revocar sin borrar.
-2. **`opportunities`** suma `interest_state` («interesado»), `interest_reason` e `interest_at`, sin tocar los estados de captación.
+2. **`opportunities`** suma `interest_state` («interesado»), `interest_state_reason` e `interest_at`, sin tocar los estados de captación.
 3. Tabla nueva **`captados_revisiones`**: cada decisión del dueño, con foto de cómo estaba antes y la marca de deshecho. Tiene RLS, bloqueo de borrado y una sola decisión vigente por evento.
 4. **`capture_register`** ignora los eventos revocados: si alguien vuelve a pedir la llamada, se capta de nuevo.
 5. **`captados_revisar`** y **`captados_deshacer`** hacen cada cambio de una sola vez:
