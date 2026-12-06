@@ -8,15 +8,27 @@ import "@/components/laboratorio/laboratorio.css";
 /**
  * 05/12 · Pestaña «Comparar» de Bot IA (antes «Comparar agentes», cerrada el 21/10).
  * Corre dos versiones del bot de ESTE perfil con las mismas preguntas en el simulador (herramientas
- * simuladas: no escribe a nadie ni agenda) y dice con números cuál anduvo mejor. La decisión
- * («Gana A / Gana B / Empate») queda guardada en el perfil y habilita usar esa versión en Biblioteca.
+ * simuladas: no escribe a nadie ni agenda) y dice con números cuál anduvo mejor.
+ * 06/12 (revisión de Ingeniería): el ganador no se elige. El servidor guarda cada corrida y, al
+ * confirmar, saca el resultado de lo guardado. Habilita usar una versión de la biblioteca en el bot
+ * solo si le ganó al bot de hoy, sin respuestas retenidas y con 3 preguntas o más. Si se cambia
+ * A, B o las preguntas después de comparar, el resultado se borra (hay que volver a comparar).
  */
 
 type Variante = { tipo: "hoy" } | { tipo: "biblioteca"; clave: string; version: number } | { tipo: "propuesta"; id: string };
 interface Opcion { valor: string; texto: string; variante: Variante }
 interface Resumen { respuestas: number; retenidas: number; vacias: number; largas: number; conPregunta: number; largoPromedio: number; motivos: string[] }
-interface Caso { id: string; mensajes: string[]; respuestas: string[]; resumen: Resumen }
-interface Resultado { a: string; b: string; preguntas: { pregunta: string; a: Caso; b: Caso }[]; resultado: { ganador: "A" | "B" | "empate"; puntosA: number; puntosB: number; frase: string }; tokens: { entrada: number; salida: number } }
+interface Caso { id: string; mensajes: string[]; respuestas: string[]; resumen: Resumen; cortado?: boolean }
+interface Resultado {
+  id: string | null;
+  aviso: string | null;
+  a: string;
+  b: string;
+  preguntas: { pregunta: string; a: Caso; b: Caso; cuenta: boolean }[];
+  resultado: { ganador: "A" | "B" | "empate"; puntosA: number; puntosB: number; frase: string };
+  alConfirmar: { habilita: boolean; motivo: string };
+  tokens: { entrada: number; salida: number };
+}
 
 const clave = (v: Variante) => (v.tipo === "hoy" ? "hoy" : v.tipo === "biblioteca" ? `b:${v.clave}@${v.version}` : `p:${v.id}`);
 
@@ -53,6 +65,9 @@ export function CompararVersiones({ perfil, nombre }: { perfil: SlugPerfil; nomb
   const [preguntas, setPreguntas] = useState(EJEMPLOS_POR_RUBRO[perfil].slice(0, 3).join("\n"));
   const [ocupado, setOcupado] = useState(false);
   const [res, setRes] = useState<Resultado | null>(null);
+  // Lo que se comparó de verdad (los selectores pueden cambiar después).
+  const [comparado, setComparado] = useState<{ a: string; b: string } | null>(null);
+  const [confirmada, setConfirmada] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
 
@@ -90,14 +105,23 @@ export function CompararVersiones({ perfil, nombre }: { perfil: SlugPerfil; nomb
   const vb = opciones.find((o) => o.valor === b)?.variante;
   const lista = preguntas.split("\n").map((p) => p.trim()).filter((p) => p.length >= 3).slice(0, 4);
 
+  // Cambiar A, B o las preguntas invalida el resultado: no se puede confirmar algo que no se comparó.
+  function olvidarResultado() {
+    setRes(null);
+    setComparado(null);
+    setConfirmada(false);
+    setOk(null);
+  }
+
   async function comparar() {
     if (!va || !vb) return;
     setOcupado(true);
     setError(null);
-    setOk(null);
-    setRes(null);
+    olvidarResultado();
     try {
-      setRes(await pedir<Resultado>("/api/agentes/comparar", { perfil, a: va, b: vb, preguntas: lista }));
+      const r = await pedir<Resultado>("/api/agentes/comparar", { perfil, a: va, b: vb, preguntas: lista });
+      setRes(r);
+      setComparado({ a, b });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -105,21 +129,20 @@ export function CompararVersiones({ perfil, nombre }: { perfil: SlugPerfil; nomb
     }
   }
 
-  async function decidir(ganador: "A" | "B" | "empate") {
-    if (!res || !va || !vb) return;
+  async function confirmar() {
+    if (!res?.id) return;
     setError(null);
     try {
-      const retenidasA = res.preguntas.reduce((n, p) => n + p.a.resumen.retenidas, 0);
-      const retenidasB = res.preguntas.reduce((n, p) => n + p.b.resumen.retenidas, 0);
-      const r = await pedir<{ comparacion: { decision: string } }>("/api/agentes/comparar", { perfil, accion: "decidir", a: va, b: vb, preguntas: res.preguntas.map((p) => p.pregunta), ganador, resumen: { ...res.resultado, retenidasA, retenidasB } });
-      const d = r.comparacion?.decision ?? "";
-      setOk(d.startsWith("gana biblioteca:") ? "Guardado. Esa versión ya se puede usar en el bot desde la pestaña Biblioteca." : d.startsWith("gana_con_fallas") ? "Guardado. Ganó, pero tuvo respuestas retenidas: no se habilita para el bot." : "Guardado.");
+      const r = await pedir<{ habilita: boolean; motivo: string }>("/api/agentes/comparar", { perfil, accion: "decidir", id: res.id });
+      setConfirmada(true);
+      setOk(`Guardado. ${r.motivo}`);
     } catch (e) {
       setError((e as Error).message);
     }
   }
 
   const nombreDe = (v: string) => opciones.find((o) => o.valor === v)?.texto ?? v;
+  const noCuentan = res ? res.preguntas.filter((p) => !p.cuenta).length : 0;
 
   return (
     <section aria-labelledby={idT} className="lab space-y-4">
@@ -129,13 +152,19 @@ export function CompararVersiones({ perfil, nombre }: { perfil: SlugPerfil; nomb
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <div>
             <label htmlFor={idA} className="lab-etiqueta">Versión A</label>
-            <select id={idA} className="lab-select" value={a} onChange={(e) => setA(e.target.value)}>
+            <select id={idA} className="lab-select" value={a} onChange={(e) => {
+              setA(e.target.value);
+              olvidarResultado();
+            }}>
               {opciones.map((o) => <option key={o.valor} value={o.valor}>{o.texto}</option>)}
             </select>
           </div>
           <div>
             <label htmlFor={idB} className="lab-etiqueta">Versión B</label>
-            <select id={idB} className="lab-select" value={b} onChange={(e) => setB(e.target.value)}>
+            <select id={idB} className="lab-select" value={b} onChange={(e) => {
+              setB(e.target.value);
+              olvidarResultado();
+            }}>
               <option value="">Elegí una versión</option>
               {opciones.map((o) => <option key={o.valor} value={o.valor}>{o.texto}</option>)}
             </select>
@@ -144,8 +173,11 @@ export function CompararVersiones({ perfil, nombre }: { perfil: SlugPerfil; nomb
         {opciones.length < 2 && <p className="lab-ayuda mt-2">Todavía no hay otra versión para comparar: guardá una en Configuración o esperá la propuesta semanal.</p>}
         <div className="mt-3">
           <label htmlFor={idP} className="lab-etiqueta">Preguntas (una por línea, hasta 4)</label>
-          <textarea id={idP} className="lab-area" value={preguntas} onChange={(e) => setPreguntas(e.target.value)} maxLength={1200} />
-          <p className="lab-ayuda">Son de prueba: sin nombres, teléfonos ni datos de nadie.</p>
+          <textarea id={idP} className="lab-area" value={preguntas} onChange={(e) => {
+            setPreguntas(e.target.value);
+            olvidarResultado();
+          }} maxLength={1200} />
+          <p className="lab-ayuda">Son de prueba: sin nombres, teléfonos ni datos de nadie. Para habilitar una versión en el bot hacen falta 3 preguntas o más, contra «El bot de hoy».</p>
         </div>
         <div className="lab-acciones mt-3">
           <button type="button" className="lab-boton" disabled={ocupado || !va || !vb || a === b || !lista.length} onClick={comparar}>
@@ -157,10 +189,11 @@ export function CompararVersiones({ perfil, nombre }: { perfil: SlugPerfil; nomb
       {error && <p role="alert" className="lab-msg lab-msg-error">{error}</p>}
       {ok && <p role="status" className="lab-msg lab-msg-ok">{ok}</p>}
 
-      {res && (
+      {res && comparado && (
         <div className="lab-tarjeta space-y-4">
           <p role="status" className="text-lg font-semibold">{res.resultado.frase}</p>
-          <p className="lab-t2 text-sm">A: {nombreDe(a)} · B: {nombreDe(b)}</p>
+          <p className="lab-t2 text-sm">A: {nombreDe(comparado.a)} · B: {nombreDe(comparado.b)}</p>
+          {noCuentan > 0 && <p className="lab-ayuda">{noCuentan === 1 ? "Una pregunta no cuenta" : `${noCuentan} preguntas no cuentan`}: se cortó por tiempo antes de que contestaran las dos.</p>}
           {res.preguntas.map((p, i) => (
             <div key={i} className="lab-sub">
               <p className="text-sm font-semibold">Pregunta: «{p.pregunta}»</p>
@@ -171,13 +204,18 @@ export function CompararVersiones({ perfil, nombre }: { perfil: SlugPerfil; nomb
             </div>
           ))}
           <div>
-            <p className="text-sm font-semibold">¿Con cuál te quedás?</p>
-            <div className="lab-acciones mt-2">
-              <button type="button" className="lab-boton-sec" onClick={() => decidir("A")}>Gana A</button>
-              <button type="button" className="lab-boton-sec" onClick={() => decidir("B")}>Gana B</button>
-              <button type="button" className="lab-boton-sec" onClick={() => decidir("empate")}>Empate</button>
-            </div>
-            <p className="lab-ayuda">Queda guardado en {nombre}. Si gana una versión de la biblioteca sin respuestas retenidas, se puede usar en el bot.</p>
+            <p className="text-sm font-semibold">Guardar el resultado</p>
+            <p className="lab-t2 mt-1 text-sm">{res.alConfirmar.motivo}</p>
+            {res.id ? (
+              <div className="lab-acciones mt-2">
+                <button type="button" className="lab-boton-sec" disabled={confirmada} onClick={confirmar}>
+                  {confirmada ? "Resultado guardado" : res.resultado.ganador === "empate" ? "Guardar empate" : `Guardar: gana ${res.resultado.ganador}`}
+                </button>
+              </div>
+            ) : (
+              <p className="lab-ayuda mt-2">{res.aviso ?? "Esta comparación no se pudo guardar."}</p>
+            )}
+            <p className="lab-ayuda">El ganador sale de los números, no se elige. Queda guardado en {nombre}.</p>
           </div>
         </div>
       )}

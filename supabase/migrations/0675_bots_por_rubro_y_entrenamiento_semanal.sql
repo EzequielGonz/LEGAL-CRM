@@ -10,6 +10,7 @@
 -- 3) bot_entrenamiento_semanal: una corrida por rubro y semana (único rubro_id + semana).
 --    Guarda casos YA ANONIMIZADOS (sin nombres, teléfonos ni datos), el resumen de las respuestas
 --    del simulador, la propuesta y su estado. Nunca cambia el bot: aprobar es otro paso, con PIN.
+--    intentos (06/12): cuántas veces se arrancó en la semana; con 2 trabadas queda en error.
 --
 -- Reversión (manual, sin borrar filas):
 --   Las columnas nuevas pueden quedar: sin uso no cambian nada. Para apagar el entrenamiento semanal
@@ -64,12 +65,17 @@ create table if not exists public.bot_entrenamiento_semanal (
     check (estado in ('corriendo', 'sin_casos', 'sin_cambios', 'propuesta', 'aprobada', 'descartada', 'error')),
   pedido_id uuid references public.agent_requests(id),
   error text,
+  -- 06/12: intentos de la semana; después de 2 corridas trabadas la fila pasa a error y no se reintenta.
+  intentos integer not null default 0,
   aprobada_por text,
   aprobada_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (rubro_id, semana)
 );
+
+-- Repetible si la tabla ya existía sin la columna.
+alter table public.bot_entrenamiento_semanal add column if not exists intentos integer not null default 0;
 
 alter table public.bot_entrenamiento_semanal enable row level security;
 revoke all on public.bot_entrenamiento_semanal from anon, authenticated;

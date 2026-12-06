@@ -65,6 +65,8 @@ export async function probarBotReal(input: { area: Area; rubroId: string | null;
   rolLaboratorio?: string | null;
   /** 15/11 (laboratorio): tiempo máximo por llamada a Gemini en milisegundos (las simulaciones tienen un presupuesto total). */
   timeoutMs?: number | null;
+  /** 06/12: corte general (entrenamiento semanal y Comparar): si se dispara, no se hacen más llamadas. */
+  signal?: AbortSignal | null;
   /**
    * 05/12 (comparar versiones): una versión de la biblioteca (principal + derivado) armada igual que
    * en vivo cuando hay una asignación activa (agent.ts: armarContexto + reglas estrictas + criterio).
@@ -122,10 +124,13 @@ export async function probarBotReal(input: { area: Area; rubroId: string | null;
 
   let systemActual = "";
   const pedir = async (cs: Content[]) => {
+    if (input.signal?.aborted) throw new Error("corte general: sin tiempo");
+    const senales = [input.timeoutMs ? AbortSignal.timeout(input.timeoutMs) : null, input.signal ?? null].filter(Boolean) as AbortSignal[];
+    const abortSignal = senales.length > 1 ? AbortSignal.any(senales) : senales[0];
     const r = await gemini().models.generateContent({
       model: modelo,
       contents: cs,
-      config: { systemInstruction: systemActual, tools: [{ functionDeclarations: tools as any }], ...(input.timeoutMs ? { abortSignal: AbortSignal.timeout(input.timeoutMs) } : {}) },
+      config: { systemInstruction: systemActual, tools: [{ functionDeclarations: tools as any }], ...(abortSignal ? { abortSignal } : {}) },
     });
     const u: any = (r as any).usageMetadata ?? {};
     tokens.entrada += u.promptTokenCount ?? 0;

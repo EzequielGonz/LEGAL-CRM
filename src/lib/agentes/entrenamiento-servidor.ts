@@ -23,8 +23,11 @@ import {
   armarCasosDesdeConversaciones,
   armarPropuesta,
   compararResumenes,
+  decisionDeComparacion,
   instruccionesConPropuesta,
+  queHacerConCorrida,
   resumirCaso,
+  TIEMPO_TOTAL_MS,
   semanaIso,
   textoPedidoSemanal,
   type CasoSemanal,
@@ -100,14 +103,23 @@ export interface RespuestaCaso {
   mensajes: string[];
   respuestas: string[];
   resumen: ResumenCaso;
+  /** 06/12: no llegó a terminar antes del corte general: no cuenta para la propuesta ni para comparar. */
+  cortado?: boolean;
 }
 
-async function correrCasos(perfil: RubroSlug, casos: CasoSemanal[], op: OpcionesSimulador = {}): Promise<{ resultados: RespuestaCaso[]; tokens: { entrada: number; salida: number } }> {
+/** 06/12: corte general para toda una corrida (la ruta tiene 60 s; se corta a los 45). */
+export function corteGeneral(ms: number = TIEMPO_TOTAL_MS): AbortSignal {
+  return AbortSignal.timeout(ms);
+}
+
+async function correrCasos(perfil: RubroSlug, casos: CasoSemanal[], op: OpcionesSimulador = {}, signal?: AbortSignal): Promise<{ resultados: RespuestaCaso[]; tokens: { entrada: number; salida: number } }> {
   const tokens = { entrada: 0, salida: 0 };
   const resultados = await Promise.all(
     casos.map(async (c) => {
+      if (signal?.aborted) return { id: c.id, mensajes: c.mensajes, respuestas: ["(sin tiempo: no se llegó a probar)"], resumen: { respuestas: 0, retenidas: 0, vacias: 0, largas: 0, conPregunta: 0, largoPromedio: 0, motivos: [] }, cortado: true };
       try {
         const r = await probarBotReal({
+          signal: signal ?? null,
           area: areaPrincipal(perfil) as Area,
           rubroId: rubroIdDe(perfil),
           mensajes: c.mensajes,
@@ -120,6 +132,8 @@ async function correrCasos(perfil: RubroSlug, casos: CasoSemanal[], op: Opciones
         const turnos = r.turnos.map((t) => ({ rol: t.rol, texto: t.texto }));
         return { id: c.id, mensajes: c.mensajes, respuestas: turnos.filter((t) => t.rol === "bot").map((t) => t.texto), resumen: resumirCaso(turnos) };
       } catch (err: any) {
+        // Cortado por el tiempo total: no cuenta (no es culpa del bot).
+        if (signal?.aborted) return { id: c.id, mensajes: c.mensajes, respuestas: ["(sin tiempo: se cortó antes de terminar)"], resumen: { respuestas: 0, retenidas: 0, vacias: 0, largas: 0, conPregunta: 0, largoPromedio: 0, motivos: [] }, cortado: true };
         // Una llamada que no responde cuenta como respuesta vacía: no se inventa nada.
         const texto = `(sin respuesta: ${String(err?.message ?? "error").slice(0, 80)})`;
         return { id: c.id, mensajes: c.mensajes, respuestas: [texto], resumen: { respuestas: 1, retenidas: 0, vacias: 1, largas: 0, conPregunta: 0, largoPromedio: 0, motivos: [] } };
@@ -138,17 +152,31 @@ async function exigirTope(perfil: RubroSlug) {
 // Entrenamiento semanal
 // ---------------------------------------------------------------------
 
-/** Rubros que todavía no tienen corrida esta semana (o quedaron trabadas «corriendo» más de 20 minutos). */
+/**
+ * Rubros que todavía no tienen corrida esta semana (o quedaron trabadas «corriendo» más de 20 minutos
+ * y les quedan intentos). 06/12: una corrida trabada dos veces pasa a «error» y no se reintenta hasta
+ * la semana siguiente (no se gasta IA en un bucle).
+ */
 export async function rubrosPendientes(ahora: Date = new Date()): Promise<RubroSlug[]> {
   const semana = semanaIso(ahora);
-  const { data, error } = await createAdminClient().from("bot_entrenamiento_semanal" as any).select("rubro_id, estado, updated_at").eq("semana", semana);
+  const s = createAdminClient();
+  const { data, error } = await s.from("bot_entrenamiento_semanal" as any).select("id, rubro_id, estado, updated_at, intentos").eq("semana", semana);
   if (error) throw error;
   const filas = (data ?? []) as any[];
-  return PERFILES_BOT.filter((p) => {
+  const pendientes: RubroSlug[] = [];
+  for (const p of PERFILES_BOT) {
     const f = filas.find((x) => x.rubro_id === rubroIdDe(p));
-    if (!f) return true;
-    return f.estado === "corriendo" && ahora.getTime() - Date.parse(f.updated_at) > 20 * 60_000;
-  });
+    const que = queHacerConCorrida(f, ahora);
+    if (que === "correr") pendientes.push(p);
+    if (que === "cerrar") {
+      await s
+        .from("bot_entrenamiento_semanal" as any)
+        .update({ estado: "error", error: "Se trabó dos veces esta semana: se vuelve a intentar la semana que viene (o con «Correr ahora»).", updated_at: ahora.toISOString() })
+        .eq("id", f.id)
+        .eq("updated_at", f.updated_at);
+    }
+  }
+  return pendientes;
 }
 
 async function claveDelPedido(perfil: RubroSlug): Promise<string> {
@@ -168,16 +196,20 @@ export async function correrEntrenamientoSemanal(perfil: RubroSlug, opciones: { 
   let id: string;
   if (previa) {
     const p = previa as any;
-    const trabada = p.estado === "corriendo" && ahora.getTime() - Date.parse(p.updated_at) > 20 * 60_000;
+    const que = queHacerConCorrida(p, ahora);
+    const trabada = que !== "nada" && p.estado === "corriendo";
     if (p.estado === "aprobada") throw new EntrenamientoError("La propuesta de esta semana ya se aprobó.", 409);
-    if (!opciones.forzar && !trabada) return { yaCorrida: true, fila: p };
+    // Sin forzar (latido): solo se reintenta una trabada a la que le quedan intentos.
+    if (!opciones.forzar && que !== "correr") return { yaCorrida: true, fila: p };
     if (p.estado === "corriendo" && !trabada) throw new EntrenamientoError("Ya está corriendo: esperá un par de minutos.", 409);
     if (p.pedido_id) await s.from("agent_requests").update({ estado: "descartado", resolucion: "Reemplazado por una corrida nueva de la misma semana.", updated_at: ahora.toISOString() }).eq("id", p.pedido_id).eq("estado", "pendiente");
-    const { error } = await tabla().update({ estado: "corriendo", error: null, pedido_id: null, updated_at: ahora.toISOString() }).eq("id", p.id).eq("updated_at", p.updated_at);
+    // Con «Correr ahora» (forzar) la persona decide: vuelve a contar desde 1.
+    const intentos = opciones.forzar ? 1 : Number(p.intentos ?? 1) + 1;
+    const { error } = await tabla().update({ estado: "corriendo", error: null, pedido_id: null, intentos, updated_at: ahora.toISOString() }).eq("id", p.id).eq("updated_at", p.updated_at);
     if (error) throw error;
     id = p.id;
   } else {
-    const { data, error } = await tabla().insert({ rubro_id: rubroId, semana, estado: "corriendo" }).select("id").single();
+    const { data, error } = await tabla().insert({ rubro_id: rubroId, semana, estado: "corriendo", intentos: 1 }).select("id").single();
     // Otro proceso la creó recién (único rubro + semana): no se corre dos veces.
     if (error) throw new EntrenamientoError("Ya hay una corrida de esta semana para este perfil.", 409);
     id = (data as any).id;
@@ -191,8 +223,11 @@ export async function correrEntrenamientoSemanal(perfil: RubroSlug, opciones: { 
       await tabla().update({ estado: "sin_casos", casos: [], descartadas, updated_at: new Date().toISOString() }).eq("id", id);
       return { yaCorrida: false, id, estado: "sin_casos", casos: 0 };
     }
-    const { resultados, tokens } = await correrCasos(perfil, casos);
-    const propuesta = armarPropuesta(resultados.map((r) => r.resumen), NOMBRE_PERFIL[perfil]);
+    // 06/12: se prueba el bot que atiende de verdad (si hay una versión de la biblioteca activa, esa).
+    const { resultados, tokens } = await correrCasos(perfil, casos, await opcionesDe(perfil, { tipo: "hoy" }), corteGeneral());
+    const completos = resultados.filter((r) => !r.cortado);
+    if (!completos.length) throw new EntrenamientoError("No alcanzó el tiempo para probar ningún caso. Probá de nuevo más tarde.", 503);
+    const propuesta = armarPropuesta(completos.map((r) => r.resumen), NOMBRE_PERFIL[perfil]);
     let pedidoId: string | null = null;
     if (propuesta.texto) {
       const clave = await claveDelPedido(perfil);
@@ -200,7 +235,7 @@ export async function correrEntrenamientoSemanal(perfil: RubroSlug, opciones: { 
         .from("agent_requests")
         .insert({
           agente_clave: clave,
-          pedido: textoPedidoSemanal(NOMBRE_PERFIL[perfil], semana, casos.length, propuesta),
+          pedido: textoPedidoSemanal(NOMBRE_PERFIL[perfil], semana, completos.length, propuesta),
           rubro_id: rubroId,
           origen: "entrenamiento_semanal",
           propuesta: { semana, texto: propuesta.texto, motivos: propuesta.motivos, entrenamiento_id: id },
@@ -221,7 +256,7 @@ export async function correrEntrenamientoSemanal(perfil: RubroSlug, opciones: { 
         updated_at: new Date().toISOString(),
       })
       .eq("id", id);
-    return { yaCorrida: false, id, estado: propuesta.texto ? "propuesta" : "sin_cambios", casos: casos.length, tokens };
+    return { yaCorrida: false, id, estado: propuesta.texto ? "propuesta" : "sin_cambios", casos: completos.length, cortados: resultados.length - completos.length, tokens };
   } catch (err: any) {
     await tabla().update({ estado: "error", error: String(err?.message ?? err).slice(0, 300), updated_at: new Date().toISOString() }).eq("id", id);
     throw err;
@@ -328,12 +363,39 @@ export function leerVariante(x: unknown): Variante | null {
   return null;
 }
 
+/**
+ * 06/12 · El bot que atiende hoy en el perfil, armado igual que en vivo (agent.ts): si hay una
+ * asignación ACTIVA de la biblioteca en el área principal y es del rubro, responde esa versión
+ * (instrucciones del principal + las del derivado, con los límites del derivado). Si no, null:
+ * responde la configuración de base (ai_agents).
+ */
+export async function bibliotecaEnVivo(perfil: RubroSlug): Promise<{ clave: string; instrucciones: string; limites: string[] } | null> {
+  const asig = await asignacionActiva(areaPrincipal(perfil) as Area);
+  if (!asig || asig.rubro_id !== rubroIdDe(perfil)) return null;
+  const s = createAdminClient();
+  const { data: ag } = await s.from("agent_library").select("clave, rol, rubro_id, instrucciones, limites").eq("clave", asig.agente_clave).maybeSingle();
+  if (!ag || !puedeTocarAgente(ag as any, rubroIdDe(perfil))) return null;
+  const { data: principal } = await s.from("agent_library").select("instrucciones").eq("clave", "principal").maybeSingle();
+  return {
+    clave: (ag as any).clave,
+    instrucciones: [String((principal as any)?.instrucciones ?? ""), String((ag as any).instrucciones ?? "")].filter(Boolean).join("\n\n"),
+    limites: ((ag as any).limites as string[]) ?? [],
+  };
+}
+
 async function opcionesDe(perfil: RubroSlug, v: Variante): Promise<OpcionesSimulador> {
   const s = createAdminClient();
-  if (v.tipo === "hoy") return {};
+  if (v.tipo === "hoy") {
+    const vivo = await bibliotecaEnVivo(perfil);
+    return vivo ? { biblioteca: { instrucciones: vivo.instrucciones, limites: vivo.limites } } : {};
+  }
   if (v.tipo === "propuesta") {
     const f = await corridaDelPerfil(perfil, v.id);
     if (!f.propuesta) throw new EntrenamientoError("Esa corrida no tiene propuesta.", 409);
+    // Igual que al aprobar: sobre la versión de la biblioteca en vivo, el bloque va en sus instrucciones;
+    // sobre el bot de base, se suma a sus instrucciones (acá, como ajuste en el mismo lugar).
+    const vivo = await bibliotecaEnVivo(perfil);
+    if (vivo) return { biblioteca: { instrucciones: instruccionesConPropuesta(vivo.instrucciones, f.propuesta), limites: vivo.limites } };
     return { extras: f.propuesta };
   }
   const { data: ag } = await s.from("agent_library").select("clave, rol, rubro_id, version, instrucciones, limites").eq("clave", v.clave).maybeSingle();
@@ -350,17 +412,82 @@ async function opcionesDe(perfil: RubroSlug, v: Variante): Promise<OpcionesSimul
   return { biblioteca: { instrucciones: [String((principal as any)?.instrucciones ?? ""), instrucciones].filter(Boolean).join("\n\n"), limites } };
 }
 
+/**
+ * Corre las dos versiones con las mismas preguntas y GUARDA la corrida en el rubro
+ * (model_comparisons, decisión «sin_decidir»). Devuelve su id: confirmar la decisión
+ * solo acepta ese id y el servidor saca de ahí el ganador y las retenidas.
+ */
 export async function compararVersiones(perfil: RubroSlug, a: Variante, b: Variante, preguntas: string[]) {
   await exigirTope(perfil);
   const casos: CasoSemanal[] = preguntas.map((p, i) => ({ id: `P${i + 1}`, mensajes: [p] }));
   const [opA, opB] = await Promise.all([opcionesDe(perfil, a), opcionesDe(perfil, b)]);
-  const [ra, rb] = await Promise.all([correrCasos(perfil, casos, opA), correrCasos(perfil, casos, opB)]);
-  const resultado = compararResumenes(ra.resultados.map((r) => r.resumen), rb.resultados.map((r) => r.resumen));
+  const corte = corteGeneral();
+  const [ra, rb] = await Promise.all([correrCasos(perfil, casos, opA, corte), correrCasos(perfil, casos, opB, corte)]);
+  // Solo cuentan las preguntas que las dos contestaron completas (lo cortado por tiempo no se compara).
+  const completas = casos.map((_, i) => !ra.resultados[i].cortado && !rb.resultados[i].cortado);
+  const resA = ra.resultados.filter((_, i) => completas[i]).map((r) => r.resumen);
+  const resB = rb.resultados.filter((_, i) => completas[i]).map((r) => r.resumen);
+  if (!resA.length) throw new EntrenamientoError("No alcanzó el tiempo para comparar. Probá con menos preguntas o más tarde.", 503);
+  const resultado = compararResumenes(resA, resB);
+  const retenidasA = resA.reduce((n, r) => n + r.retenidas, 0);
+  const retenidasB = resB.reduce((n, r) => n + r.retenidas, 0);
+  const guardada = { A: etiquetaVariante(a), B: etiquetaVariante(b), ganador: resultado.ganador, retenidasA, retenidasB, preguntas: resA.length };
+  const previa = decisionDeComparacion(guardada);
+  let id: string | null = null;
+  let aviso: string | null = null;
+  const { data, error } = await createAdminClient()
+    .from("model_comparisons")
+    .insert({
+      nombre: `Comparar ${guardada.A} vs ${guardada.B}`.slice(0, 200),
+      casos: preguntas,
+      resultados: { ...guardada, puntosA: resultado.puntosA, puntosB: resultado.puntosB, frase: resultado.frase, cortadas: casos.length - resA.length },
+      decision: "sin_decidir",
+      rubro_id: rubroIdDe(perfil),
+    } as any)
+    .select("id")
+    .single();
+  if (error) {
+    aviso = /rubro_id/.test(error.message ?? "") ? "Falta aplicar la migración 0675 para guardar comparaciones por perfil: el resultado vale, pero no se puede confirmar." : "No se pudo guardar la comparación: el resultado vale, pero no se puede confirmar.";
+    console.error("[comparar] No se pudo guardar la corrida:", error.message);
+  } else id = (data as any)?.id ?? null;
   return {
-    a: etiquetaVariante(a),
-    b: etiquetaVariante(b),
-    preguntas: casos.map((c, i) => ({ pregunta: c.mensajes[0], a: ra.resultados[i], b: rb.resultados[i] })),
+    id,
+    aviso,
+    a: guardada.A,
+    b: guardada.B,
+    preguntas: casos.map((c, i) => ({ pregunta: c.mensajes[0], a: ra.resultados[i], b: rb.resultados[i], cuenta: completas[i] })),
     resultado,
+    // Lo que pasaría al confirmar (lo vuelve a calcular el servidor con lo guardado).
+    alConfirmar: { habilita: previa.habilita, motivo: previa.motivo },
     tokens: { entrada: ra.tokens.entrada + rb.tokens.entrada, salida: ra.tokens.salida + rb.tokens.salida },
   };
+}
+
+/**
+ * Confirma una comparación guardada. El ganador, las retenidas y las preguntas salen de
+ * la fila (nunca del navegador); si mandan un ganador distinto del calculado, se rechaza.
+ */
+export async function confirmarComparacion(perfil: RubroSlug, id: string, ganadorPedido?: unknown) {
+  const s = createAdminClient();
+  const { data, error } = await s.from("model_comparisons").select("*").eq("id", id).maybeSingle();
+  if (error) throw error;
+  const fila = data as any;
+  if (!fila) throw new EntrenamientoError("No encontramos esa comparación.", 404);
+  if (fila.rubro_id !== rubroIdDe(perfil)) throw new EntrenamientoError("Esa comparación es de otro perfil.", 403);
+  if (fila.decision !== "sin_decidir") throw new EntrenamientoError("Esa comparación ya se confirmó.", 409);
+  const r = fila.resultados ?? {};
+  const guardada = { A: String(r.A ?? ""), B: String(r.B ?? ""), ganador: r.ganador, retenidasA: Number(r.retenidasA ?? 0), retenidasB: Number(r.retenidasB ?? 0), preguntas: Number(r.preguntas ?? 0) };
+  if (!["A", "B", "empate"].includes(guardada.ganador) || !guardada.A || !guardada.B) throw new EntrenamientoError("Esa comparación quedó incompleta: corré una nueva.", 409);
+  if (ganadorPedido !== undefined && ganadorPedido !== guardada.ganador) throw new EntrenamientoError("El ganador sale de los números de la comparación, no se elige.", 409);
+  const d = decisionDeComparacion(guardada);
+  const { data: hecha, error: e2 } = await s
+    .from("model_comparisons")
+    .update({ decision: d.decision, decidido_por: "operador" } as any)
+    .eq("id", id)
+    .eq("decision", "sin_decidir")
+    .select("id, decision, created_at")
+    .maybeSingle();
+  if (e2) throw e2;
+  if (!hecha) throw new EntrenamientoError("Esa comparación ya se confirmó.", 409);
+  return { comparacion: hecha, habilita: d.habilita, motivo: d.motivo };
 }
