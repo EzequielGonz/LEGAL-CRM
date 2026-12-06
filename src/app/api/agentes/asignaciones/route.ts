@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { confirmPin } from "@/lib/acceso/confirmar-pin";
-import { asignarAgente } from "@/lib/agentes/servicio";
+import { asignarAgente, comprobarAsignacion } from "@/lib/agentes/servicio";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { agenteDelPerfil, faltaColumna, responderError, soloDelPerfil } from "../_comun";
 
@@ -14,8 +14,9 @@ export const dynamic = "force-dynamic";
  * y el bot, un derivado del mismo rubro.
  * Activar exige PIN (queda en access_events como asignacion_agente) y una versión publicada o que haya
  * ganado una comparación sin respuestas retenidas en este perfil («Comparar»).
- * Si se elige una versión anterior, primero se restaura su foto como versión nueva (el bot en vivo
- * lee la fila actual de la biblioteca): nada se pisa ni se borra.
+ * Si se ACTIVA una versión anterior, primero se restaura su foto como versión nueva (el bot en vivo
+ * lee la fila actual de la biblioteca): nada se pisa ni se borra. 06/12: apagar o pausar solo cambia
+ * la asignación (con la versión actual) y no toca la biblioteca; las validaciones corren antes de escribir.
  * Mientras la pausa general siga, una asignación activa tampoco envía nada.
  */
 export async function GET(request: Request) {
@@ -52,9 +53,15 @@ export async function POST(request: Request) {
       if (error && !faltaColumna(error)) console.error("[agentes/asignaciones] comparaciones:", error.message);
       const publicadaEsa = ag.agente.publicacion === "publicado" && (ag.agente.version_aprobada ?? ag.agente.version) === version;
       if (!publicadaEsa && !ganoComparacion) return NextResponse.json({ error: "Para usarla en el bot, esa versión tiene que estar publicada o haber ganado una comparación sin respuestas retenidas en este perfil." }, { status: 409 });
+    } else {
+      // 06/12: apagar o pausar no toca la biblioteca: la asignación queda con la versión actual.
+      version = ag.agente.version;
     }
-    if (version < ag.agente.version) {
+    // 06/12: todas las validaciones antes de escribir nada (si algo falla, la biblioteca no cambió).
+    comprobarAsignacion(ag.agente, { rubroId: sp.p.rubroId, version, estado, ganoComparacion });
+    if (estado === "activa" && version < ag.agente.version) {
       // Restaurar la foto N como versión nueva: el bot en vivo lee la fila actual, no la foto.
+      // Solo al ACTIVAR una versión anterior (06/12: apagar o pausar ya no revierte el contenido).
       const { data: foto } = await s.from("agent_library_versions").select("snapshot").eq("clave", ag.agente.clave).eq("version", version).maybeSingle();
       if (!foto) return NextResponse.json({ error: "Esa versión no tiene foto guardada: no se puede volver a ella." }, { status: 409 });
       const f = (foto as any).snapshot ?? {};

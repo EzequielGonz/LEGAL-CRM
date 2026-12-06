@@ -64,14 +64,25 @@ export async function crearAgente(input: { clave: string; nombre: string; rubroI
 // ---------------------------------------------------------------------
 // Asignaciones: qué agente/versión/modelo responde en cada perfil y área
 // ---------------------------------------------------------------------
-export async function asignarAgente(input: { rubroId: string; area: Area; clave: string; version: number; proveedor?: Proveedor; identificador?: string | null; estado: "apagada" | "activa" | "pausada"; motivo?: string; actor?: string; /** 05/12: ganó una comparación sin respuestas retenidas en este rubro (lo comprueba la ruta). */ ganoComparacion?: boolean }) {
-  const s = createAdminClient();
-  const { data: ag } = await s.from("agent_library").select("clave, version, rubro_id, rol, publicacion").eq("clave", input.clave).maybeSingle();
+/**
+ * 06/12 · Validaciones de una asignación, sin escribir nada. La ruta las corre ANTES de restaurar
+ * una foto vieja (así, si algo falla, la biblioteca no quedó cambiada) y asignarAgente las repite.
+ */
+export function comprobarAsignacion(
+  ag: { version: number; rubro_id: string | null; rol: string | null; publicacion: string | null } | null | undefined,
+  input: { rubroId: string; version: number; estado: "apagada" | "activa" | "pausada"; ganoComparacion?: boolean }
+) {
   if (!ag) throw new AgentesError("Agente no encontrado.", 404);
   if (ag.rol === "principal") throw new AgentesError("El principal no se asigna: se asigna un derivado.");
   if (ag.rubro_id !== input.rubroId) throw new AgentesError("El agente pertenece a otro perfil: no se cruzan perfiles.", 409);
-  if (input.version > ag.version) throw new AgentesError("Esa versión no existe.");
+  if (!Number.isInteger(input.version) || input.version < 1 || input.version > ag.version) throw new AgentesError("Esa versión no existe.");
   if (input.estado === "activa" && ag.publicacion !== "publicado" && !input.ganoComparacion) throw new AgentesError("Solo se activa una versión publicada o que ganó una comparación sin respuestas retenidas en este perfil.", 409);
+}
+
+export async function asignarAgente(input: { rubroId: string; area: Area; clave: string; version: number; proveedor?: Proveedor; identificador?: string | null; estado: "apagada" | "activa" | "pausada"; motivo?: string; actor?: string; /** 05/12: ganó una comparación sin respuestas retenidas en este rubro (lo comprueba la ruta). */ ganoComparacion?: boolean }) {
+  const s = createAdminClient();
+  const { data: ag } = await s.from("agent_library").select("clave, version, rubro_id, rol, publicacion").eq("clave", input.clave).maybeSingle();
+  comprobarAsignacion(ag, input);
   const { data, error } = await s
     .from("agent_assignments")
     .upsert(
