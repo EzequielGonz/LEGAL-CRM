@@ -315,6 +315,13 @@ export function datosDelExcel(filas: FilaDeBase[] | null | undefined): DatosExce
   return { grupos, total: porClave.size, bases };
 }
 
+/** Áreas de base que son del mismo perfil que el contacto (Civil y Penal son Jurídico). Vacío si el área no es conocida. */
+export function areasDelPerfil(areaDelContacto: string | null | undefined): string[] {
+  const perfil = perfilDeArea(areaDelContacto);
+  if (!perfil) return [];
+  return perfil === "juridico" ? ["civil", "penal"] : [perfil];
+}
+
 /** Solo las filas de bases del mismo perfil que el contacto (Civil y Penal cuentan como Jurídico). */
 export function filasDelRubro<T extends { area?: string | null }>(filas: T[] | null | undefined, areaDelContacto: string | null | undefined): T[] {
   const perfil = perfilDeArea(areaDelContacto);

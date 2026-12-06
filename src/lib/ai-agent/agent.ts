@@ -395,7 +395,7 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
   if (ficha) systemWithBrief = `${systemWithBrief}\n\n${bloqueFichaNegocio(ficha)}`;
   // 05/12 (plan 27/11, chats 4): lo que trajo el Excel de esta persona, solo de bases del mismo rubro y sin
   // teléfonos, documentos ni domicilio. Suma información; no reemplaza lo que diga la persona.
-  const datosExcel = datosExcelParaBot(filasDelRubro(await leerFilasDeBase(contact.id).catch((): FilaDeBase[] => []), area));
+  const datosExcel = datosExcelParaBot(filasDelRubro(await leerFilasDeBase(contact.id, area).catch((): FilaDeBase[] => []), area));
   if (datosExcel) systemWithBrief = `${systemWithBrief}\n\n${INSTRUCCION_DATOS_EXCEL}\n${datosExcel}`;
   // Responder siempre (21/10): llegue por campaña, landing, redes o un «hola» suelto.
   systemWithBrief = `${systemWithBrief}\n\n${BLOQUE_RESPONDER_SIEMPRE}`;
