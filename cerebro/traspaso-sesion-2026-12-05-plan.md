@@ -46,3 +46,16 @@ Sesión que lo dejó: session_01FuLgni3XwqMYQwPfHGCnVY (06/12 ~00:40 UTC). Subag
 - La sesión vio la clave del latido al leer `cron.job` (no quedó en ningún archivo). Recomendado: rotar CRON_SECRET en Vercel y en el cron de Supabase.
 - Gemini: tope USD 30/mes compartido; diciembre ≈ USD 0,85 + arenas (≈ USD 9 previsto). Saldo repuesto (turnos sin error desde el 05/12 20 h).
 - Sin mensajes a personas, campañas ni publicidad; contenido en serie solo con su «este sí»; nada pago.
+
+## Retoma del 06/12 (sesión session_01FuLgnjTFEtcNaTKwP4S3xJ) · punto de retorno
+
+| Paso | Estado (06/12 03:10 UTC) |
+|---|---|
+| Despliegue `c964fe38` en Vercel | READY (comprobado) |
+| Tarea programada `oficina-gemini-tanda` (cada 3 min) | Creada con OK del dueño (job 2). Queda activa: sin tareas para Gemini no gasta |
+| 22 tareas «(arena 50)» | **Las 22 en «lista», 1.100 versiones** (comprobado en la base) |
+| Consejo de 20 | Sin empezar: correr `docs/oficina/flujo-consejo-arena.js` con 2-3 ids por flujo sobre las 22 + las 5 cortadas |
+| Flujos del panel | Guion nuevo `docs/plan-0512/flujos/plan-panel-0612.js` (args `{"base":"de12918…","paq":[...]}`). Lanzado en 3 lotes (bots+captados, cifras+jarvis, cerebro+chats+plantillas): **se cortaron por el límite de 5 h sin hacer nada**. Quedaron copias vacías en /home/user/p5/{bots,captados,cerebro,cifras,jarvis} (en de12918): reusarlas |
+| Flujo del negocio | Guion nuevo `docs/plan-0512/flujos/negocio-0612.js` (fríos, orgánico, Meta Ads y SEO por landing): sin lanzar |
+| Después | Integración (p5/integracion), capa final menús + diseño, rutas y velocidad, build, migraciones con 0 campañas enviando (al 06/12: 0 enviando, 11 pausadas, 13 finalizadas, 1 borrador), respaldo de main y publicar |
+| Ramas | Trabajo en `claude/trusting-lamport-z3ikbc` local; se sube a `claude/cool-dirac-4q0m5w` (rama de esta sesión) |
