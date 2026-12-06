@@ -9,6 +9,7 @@ import { textoBusquedaSeguro } from "@/lib/busqueda";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { rubroIdDe } from "@/lib/indicadores";
 import { leerQuienesEsperan } from "@/lib/cifras/servidor";
+import { sinChat } from "@/lib/cifras";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 
 export const dynamic = "force-dynamic";
@@ -64,6 +65,7 @@ export async function GET(request: Request) {
   // 15/11: la lista pide ?sin_total=1 en las consultas periódicas que ya conocen el total de esos
   // filtros; así no se cuenta toda la tabla cada 15 segundos (el total vuelve como null).
   const sinTotal = sp.get("sin_total") === "1";
+  let esperanSinChat: number | null = null;
   let query = supabase
     .from("conversations")
     .select(`id, area, status, last_message_at, ai_enabled, contact_id, wasender_line_id, ${contactsSel}, ${channelsSel}, ${oppSel}`, sinTotal ? undefined : { count: "exact" })
@@ -86,6 +88,9 @@ export async function GET(request: Request) {
     // (te escribieron o pidieron una persona, sin repetir y sin descartes). Antes este filtro sumaba otra cosa.
     const rubroId = rubroIdDe(perfil);
     const { lista } = rubroId ? await leerQuienesEsperan(rubroId, areasPerfil) : { lista: [] as { conversationId: string | null }[] };
+    // 06/12 (revisión): quienes pidieron una persona sin chat entran en la cifra pero no en esta lista de chats;
+    // se devuelve cuántos son para que la pantalla lo avise con un enlace a la lista completa.
+    esperanSinChat = sinChat(lista);
     const ids = new Set((lista ?? []).map((e) => e.conversationId).filter(Boolean) as string[]);
     query = ids.size ? query.in("id", Array.from(ids)) : query.eq("id", "00000000-0000-0000-0000-000000000000");
   } else if (atencion === "tomados") {
@@ -125,6 +130,7 @@ export async function GET(request: Request) {
     page,
     pageSize: PAGE_SIZE,
     total: sinTotal ? null : count ?? 0,
+    ...(atencion === "esperan" ? { esperanSinChat } : {}),
     items: rows.map((r) => {
       const opp = Array.isArray(r.opportunities) ? r.opportunities[0] : r.opportunities;
       const lm = lastById.get(r.id);
