@@ -32,7 +32,8 @@ export function HojaMas({
   const ref = useDialogo<HTMLDivElement>(abierto, alCerrar, { enfocarPrimero: true });
   if (!abierto) return null;
   const extras = [
-    { href: `/asistente?perfil=${slug}`, label: "Asistente general" },
+    // 05/12: el «Asistente general» se retiró: hay un solo Jarvis. Acá queda su pantalla completa con los cuatro perfiles.
+    { href: "/asistente", label: "Jarvis · los cuatro perfiles" },
     { href: `/biblioteca-agentes?perfil=${slug}`, label: "Biblioteca de agentes" },
     { href: `/comparacion-agentes?perfil=${slug}`, label: "Comparar agentes" },
     { href: "/perfiles", label: "Cambiar de perfil" },

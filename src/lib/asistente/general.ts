@@ -94,7 +94,7 @@ export function declaracionesConPerfil<T extends Declaracion>(lista: readonly T[
     ...d,
     description: d.description
       .replace("El perfil es siempre el que está abierto: no lo mandes.", "Indicá el perfil en «perfil».")
-      .concat(" (Asistente general: indicá el perfil.)"),
+      .concat(" (Los cuatro perfiles: indicá el perfil.)"),
     parametersJsonSchema: {
       ...d.parametersJsonSchema,
       properties: { perfil: PARAM_PERFIL, ...(d.parametersJsonSchema.properties ?? {}) },

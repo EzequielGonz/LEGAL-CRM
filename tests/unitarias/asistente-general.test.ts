@@ -286,7 +286,8 @@ test("asistente general: las filas guardadas solo se leen por su identificador, 
 });
 
 test("asistente general: no escucha el evento del asistente de perfil ni lo monta (convive con el Laboratorio)", () => {
-  for (const f of ["src/components/asistente/asistente-general.tsx", "src/components/asistente/chat-asistente-general.tsx", "src/components/asistente/boceto-campanas.tsx"]) {
+  // 05/12: el acceso viejo se archivó en src/archivo/asistente-general/ (no se borra).
+  for (const f of ["src/archivo/asistente-general/asistente-general.tsx", "src/components/asistente/chat-asistente-general.tsx", "src/components/asistente/boceto-campanas.tsx"]) {
     const codigo = readFileSync(f, "utf8");
     assert.ok(!/crm:asistente|abrirAsistente|<AsistentePanel\b/.test(codigo), `${f} no debe abrir ni escuchar el asistente de perfil`);
   }

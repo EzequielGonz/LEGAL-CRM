@@ -17,7 +17,10 @@ export const metadata = { title: "Jarvis" };
 export const dynamic = "force-dynamic";
 
 /**
- * Jarvis en pantalla completa (vuelta 6, 22/11). Mismo lenguaje visual que el modo Jarvis: cabecera con
+ * Jarvis en pantalla completa (vuelta 6, 22/11). 05/12 · Jarvis único: es el
+ * alcance «Los cuatro perfiles» del mismo Jarvis (el asistente general se
+ * retiró; /asistente-general y /jarvis redirigen acá). Para un solo perfil,
+ * Jarvis se abre dentro del perfil con «Este perfil». Mismo lenguaje visual que el modo Jarvis: cabecera con
  * degradé de colores en capas que se mueven (parallax), orbe vivo y cartel animado; arriba, la semana de
  * los cuatro perfiles en bento de colores con gráficos; abajo, la charla y a la derecha los botones
  * neumórficos y lo que espera tu OK en tarjetas de vidrio. Todo cambio queda como propuesta hasta el Sí.
@@ -69,6 +72,7 @@ export default async function AsistentePage({ searchParams }: { searchParams: Pr
             </p>
             <Cartel como="h1" texto="Tu *secretario* de todo el panel" className="jv-hero-titulo" />
             <Cartel texto="Propone con datos reales y vos confirmás: *nada cambia* sin tu «Sí»." className="jv-hero-sub" retrasoMs={420} />
+            <p className="jv-nota-chica">Estás en «Los cuatro perfiles». Para mirar uno solo, abrí Jarvis dentro de ese perfil y elegí «Este perfil».</p>
             <div className="jv-hero-botones">
               <Link href="/perfiles" prefetch={false} className="jv-ctrl">
                 Volver a Perfiles
@@ -96,7 +100,7 @@ export default async function AsistentePage({ searchParams }: { searchParams: Pr
               accesos={ACCESOS}
               titulo="Jarvis"
               bajada="Charla con los cuatro perfiles: propone, vos confirmás"
-              vacio="Preguntame lo que quieras o pedime algo de los cuatro perfiles. Podés adjuntar planillas (Excel o CSV): de cada una veo solo un resumen, con los teléfonos ocultos. Antes de cambiar cualquier cosa te pregunto «¿Lo hago?»."
+              vacio="Preguntame lo que quieras: de los cuatro perfiles o de cualquier tema. Si hace falta un dato de hoy, te digo si lo puedo buscar en internet. Podés adjuntar planillas (Excel o CSV), imágenes y PDF: de las planillas veo un resumen con los teléfonos ocultos. Antes de cambiar cualquier cosa te pregunto «¿Lo hago?»."
               placeholder="Escribile a Jarvis, por ejemplo: con estas planillas armá una campaña por perfil"
             />
           </section>

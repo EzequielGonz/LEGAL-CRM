@@ -109,3 +109,20 @@ test("el servidor comprueba el alcance: la ruta de Jarvis lee el alcance y repit
   const motor = readFileSync(join(__dirname, "../../src/lib/asistente/motor.ts"), "utf8");
   assert.match(motor, /perfilDeHerramienta\(alcance, a\.perfil\)/, "en «Este perfil» se rechaza otro perfil");
 });
+
+test("reabrir con plantilla: siempre pregunta antes de enviar (confirmación reforzada en el servidor)", async () => {
+  const { decisionConfirmar, esPropuestaSensible } = await import("../../src/lib/jarvis/seguridad");
+  const { faltaParaConfirmar, nivelDeAccion } = await import("../../src/lib/asistente/permisos");
+  assert.equal(nivelDeAccion("reabrir_plantilla"), "contacto");
+  assert.equal(esPropuestaSensible({ tipo: "reabrir_plantilla" }), true);
+  assert.deepEqual(
+    { nivel: decisionConfirmar({ tipo: "reabrir_plantilla" }).nivel, extra: decisionConfirmar({ tipo: "reabrir_plantilla" }).extra },
+    { nivel: "contacto", extra: "reforzada" }
+  );
+  assert.equal(faltaParaConfirmar("contacto", {})?.codigo, "envio", "sin marcar que se revisó, no sale");
+  assert.equal(faltaParaConfirmar("contacto", { confirmar_envio: true }), null);
+  const reabrir = readFileSync(join(__dirname, "../../src/lib/jarvis/reabrir-servidor.ts"), "utf8");
+  const proponer = reabrir.slice(reabrir.indexOf("export async function proponerReabrirConPlantilla"), reabrir.indexOf("export async function ejecutarReabrirConPlantilla"));
+  assert.ok(!proponer.includes("enviarReapertura("), "proponer nunca envía");
+  assert.match(reabrir, /no es de este perfil/, "al confirmar vuelve a comprobar que el chat sea del perfil");
+});

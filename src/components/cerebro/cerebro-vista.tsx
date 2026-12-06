@@ -218,14 +218,14 @@ export function CerebroVista({ fuentes, semana, contactos, salud, pedidos, rubro
           <JarvisPropuestas propuestas={propuestas} />
         </B>
         <B c={6} vidrio i={2}>
-          <h3 className="cz-sub">Asistente del panel</h3>
-          <p className="cz-muted">Preguntas rápidas sobre los cuatro perfiles. Lo que proponga queda para confirmar.</p>
+          <h3 className="cz-sub">Jarvis · los cuatro perfiles</h3>
+          <p className="cz-muted">Preguntale lo que quieras de los cuatro perfiles o de cualquier tema. Lo que proponga queda para confirmar.</p>
           <div className="cz-ventana">
             <div className="barra">
               <i />
               <i />
               <i />
-              <span>Pedile algo</span>
+              <span>Jarvis</span>
             </div>
             <div className="cuerpo">
               <ChatAsistenteGeneral accesos={ACCESOS} alto="h-[min(52vh,30rem)]" />

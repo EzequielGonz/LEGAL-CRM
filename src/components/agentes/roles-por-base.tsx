@@ -88,7 +88,7 @@ export function RolesPorBase({ perfil }: { perfil: string }) {
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn-suave" onClick={() => abrirAsistente("Armemos un rol para el agente: quiero que con la base … ")}>
-            Armarlo con «Pedile algo»
+            Armarlo con Jarvis
           </button>
           <button type="button" className="btn-gold" onClick={() => setForm({ ...VACIO })}>
             Nuevo rol
@@ -144,7 +144,7 @@ export function RolesPorBase({ perfil }: { perfil: string }) {
           {cargando ? (
             <p className="mt-2 text-sm text-slate-600">Cargando…</p>
           ) : roles.length === 0 ? (
-            <p className="mt-2 text-sm text-slate-600">Todavía no hay roles. Creá uno o pedíselo a «Pedile algo».</p>
+            <p className="mt-2 text-sm text-slate-600">Todavía no hay roles. Creá uno o pedíselo a Jarvis.</p>
           ) : (
             <ul className="mt-2 space-y-2">
               {roles.map((r) => (

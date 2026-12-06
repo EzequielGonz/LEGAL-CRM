@@ -12,7 +12,9 @@ import { JvConfirmar } from "@/components/jarvis/jv-confirmar";
 import { CharlasAnteriores, type CharlaResumen } from "@/components/asistente/charlas-anteriores";
 
 /**
- * Chat del asistente general (15/11). Desde el pedido de la responsable
+ * Chat de Jarvis con «Los cuatro perfiles» (05/12; nació el 15/11 como el
+ * chat del asistente general, que se retiró: ahora habla con el mismo Jarvis
+ * por la ruta /api/asistente/general). Desde el pedido de la responsable
  * («demasiado complicado; que sea sencillo pero funcional») ya no es un
  * diálogo al costado: se usa en su pantalla propia (/asistente), con accesos
  * directos grandes arriba, y embebido en el Laboratorio del bot con el perfil
@@ -92,7 +94,7 @@ async function imagenReducida(f: File): Promise<string> {
 export function ChatAsistenteGeneral({
   accesos = [],
   contexto = null,
-  titulo = "Asistente general",
+  titulo = "Jarvis",
   bajada = "Los cuatro perfiles · nada cambia sin tu confirmación",
   vacio,
   placeholder = "Ej.: con estas planillas armá una campaña por perfil",
@@ -520,7 +522,7 @@ export function ChatAsistenteGeneral({
               {pendientes.length > 0 && (
                 <div className="rounded-xl border border-amber-300 bg-amber-50 p-3">
                   <p className="text-sm font-semibold text-amber-950">Quedaron campañas por revisar o a medio hacer</p>
-                  <p className="mt-0.5 text-sm text-amber-900">Las armaste antes con el asistente general. Revisalas: podés confirmarlas, seguir donde quedaron o descartarlas.</p>
+                  <p className="mt-0.5 text-sm text-amber-900">Las armaste antes con Jarvis. Revisalas: podés confirmarlas, seguir donde quedaron o descartarlas.</p>
                   <BocetoCampanas propuestas={pendientes} alCambiar={(np) => setPendientes((ps) => ps.map((x) => (x.id === np.id ? np : x)))} />
                 </div>
               )}

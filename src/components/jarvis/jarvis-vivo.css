@@ -514,9 +514,36 @@ html .jv-escenario .jv-panel, html[data-modo] .jv-escenario .jv-panel { backgrou
 .jv-g-perfiles li { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.82rem; font-weight: 700; }
 .jv-g-perfiles b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 
+/* -------------------------- 05/12 · Jarvis único: alcance y adjuntos */
+.jv-alcance { flex: none; margin: 0; padding: 0.5rem 1rem 0.6rem; border: 0; border-bottom: 1px solid rgb(255 255 255 / 0.08); min-width: 0; }
+@media (min-width: 1024px) { .jv-alcance { padding: 0.5rem 1.4rem 0.7rem; } }
+.jv-alcance-titulo { padding: 0; margin-bottom: 0.35rem; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--jv-texto-3); }
+.jv-alcance-opciones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; max-width: 44rem; }
+.jv-alcance-opcion {
+  position: relative; display: flex; flex-direction: column; gap: 0.1rem; min-height: 2.75rem; padding: 0.45rem 0.8rem; cursor: pointer;
+  border-radius: 0.9rem; border: 1px solid rgb(255 255 255 / 0.14); background: rgb(255 255 255 / 0.05);
+  transition: background 160ms ease, border-color 160ms ease;
+}
+.jv-alcance-opcion:hover { background: rgb(255 255 255 / 0.1); }
+.jv-alcance-opcion[data-activa="1"] { background: rgb(56 225 255 / 0.14); border-color: rgb(56 225 255 / 0.55); }
+.jv-alcance-radio { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.jv-alcance-opcion:focus-within { outline: 2px solid rgb(56 225 255 / 0.9); outline-offset: 2px; }
+.jv-alcance-nombre { font-size: 0.86rem; font-weight: 700; color: var(--jv-texto); }
+.jv-alcance-ayuda { font-size: 0.74rem; line-height: 1.35; color: var(--jv-texto-2); }
+@media (max-width: 479px) { .jv-alcance-ayuda { display: none; } }
+.jv-adjuntos { display: flex; flex-direction: column; gap: 0.35rem; }
+.jv-adjuntos-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.jv-adjunto { display: inline-flex; align-items: center; gap: 0.4rem; max-width: 100%; padding: 0.25rem 0.35rem 0.25rem 0.7rem; font-size: 0.8rem; }
+.jv-adjunto-tipo { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: rgb(56 225 255); }
+.jv-adjunto-nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 14rem; }
+.jv-adjunto-quitar { display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border: 0; border-radius: 9999px; background: rgb(255 255 255 / 0.08); color: var(--jv-texto); cursor: pointer; }
+.jv-adjunto-quitar:hover { background: rgb(255 255 255 / 0.16); }
+.jv-adjunto-quitar:focus-visible { outline: 2px solid rgb(56 225 255 / 0.9); outline-offset: 2px; }
+.jv-modo .jv-adjunto-aviso { color: #ff8fa3; }
+
 /* ---------------------------------------------- reducir movimiento: quieto */
 @media (prefers-reduced-motion: reduce) {
-  .jv-orbe2, .jv-b, .jv-neu, .jv-ctrl, .jv-redondo { transition: none; }
+  .jv-orbe2, .jv-b, .jv-neu, .jv-ctrl, .jv-redondo, .jv-alcance-opcion { transition: none; }
   .jv-b:hover, .jv-orbe2:hover, .jv-neu:hover { transform: none; }
 }
 .jv-vidrio-grupo { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 0.35rem; align-items: flex-start; }
