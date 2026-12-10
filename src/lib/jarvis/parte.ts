@@ -8,6 +8,8 @@
  * como datos, así el servidor y el navegador muestran lo mismo.
  */
 
+import { textoResponder } from "@/lib/cifras";
+
 export interface DatosParte {
   /** Nombre del perfil para hablar («Coberturas médicas»). */
   perfil: string;
@@ -17,8 +19,12 @@ export interface DatosParte {
   dia: string;
   captadosHoy: number;
   captadosAyer: number;
-  /** Personas que piden que alguien les responda (definición única de «Esperan a una persona»). */
-  esperandoPersona: number;
+  /**
+   * Personas que esperan respuesta: la misma lista única que Hoy (`leerQuienesEsperan`), así
+   * «Responder a N personas» da la misma N en Hoy y en Jarvis (10/12). null = no se pudo leer:
+   * se muestra «—» y Jarvis nunca dice «Todo al día» (no se cuenta como cero).
+   */
+  esperandoPersona: number | null;
   enConversacion: number;
   sinDerivar: number;
   /** Propuestas (de Jarvis o del asistente) que esperan el OK y se pueden confirmar desde Jarvis. */
@@ -35,7 +41,8 @@ export interface DatosParte {
 export interface AnilloParte {
   clave: "captados" | "chats" | "tareas";
   etiqueta: string;
-  valor: number;
+  /** null = no se pudo leer (se muestra «—»). */
+  valor: number | null;
   /** Total de referencia para llenar el anillo (0 = anillo vacío). */
   meta: number;
   nota: string;
@@ -90,14 +97,17 @@ export function frasesPorReglas(d: DatosParte): string[] {
   // 2) Qué espera una decisión.
   const espera: string[] = [];
   if (d.tareasParaOk > 0) espera.push(`${d.tareasParaOk} ${plural(d.tareasParaOk, "tarea espera", "tareas esperan")} tu OK`);
-  if (d.esperandoPersona > 0) espera.push(`${d.esperandoPersona} ${plural(d.esperandoPersona, "persona espera", "personas esperan")} que le respondan`);
+  const esperan = d.esperandoPersona;
+  if (esperan !== null && esperan > 0) espera.push(`${esperan} ${plural(esperan, "persona espera", "personas esperan")} que le respondan`);
   if (espera.length > 0) frases.push(`${espera.join(" y ")}.`.replace(/^./, (c) => c.toUpperCase()));
+  // 10/12: si no se pudo leer quién espera, se dice; nunca «todo al día».
+  if (esperan === null) frases.push("No pude leer quiénes esperan respuesta: miralo en la lista.");
 
   // 3) Qué conviene mirar hoy.
   if (d.lineasCaidas !== null && d.lineasCaidas > 0) frases.push(`Conviene mirar primero las líneas: ${d.lineasCaidas} ${plural(d.lineasCaidas, "tiene un problema", "tienen problemas")}.`);
-  else if (d.esperandoPersona > 0) frases.push("Conviene arrancar por los chats.");
+  else if (esperan !== null && esperan > 0) frases.push("Conviene arrancar por los chats.");
   else if (d.sinDerivar > 0) frases.push(`Hay ${d.sinDerivar} ${plural(d.sinDerivar, "captado", "captados")} sin derivar.`);
-  else if (espera.length === 0) frases.push("Está todo al día.");
+  else if (espera.length === 0 && esperan !== null) frases.push("Está todo al día.");
 
   return frases.slice(0, 3);
 }
@@ -105,16 +115,23 @@ export function frasesPorReglas(d: DatosParte): string[] {
 export function anillosDe(d: DatosParte): AnilloParte[] {
   return [
     { clave: "captados", etiqueta: "Captados hoy", valor: d.captadosHoy, meta: metaCaptados(d.captadosHoy, d.captadosAyer), nota: d.captadosAyer > 0 ? `ayer ${d.captadosAyer}` : "meta del día" },
-    { clave: "chats", etiqueta: "Chats esperando", valor: d.esperandoPersona, meta: Math.max(d.esperandoPersona, d.enConversacion), nota: d.enConversacion > 0 ? `de ${Math.max(d.esperandoPersona, d.enConversacion)} charlas` : "sin charlas abiertas" },
+    d.esperandoPersona === null
+      ? { clave: "chats", etiqueta: "Esperan respuesta", valor: null, meta: 0, nota: "no se pudo leer" }
+      : { clave: "chats", etiqueta: "Esperan respuesta", valor: d.esperandoPersona, meta: Math.max(d.esperandoPersona, d.enConversacion), nota: d.enConversacion > 0 ? `de ${Math.max(d.esperandoPersona, d.enConversacion)} charlas` : "sin charlas abiertas" },
     { clave: "tareas", etiqueta: "Tareas para tu OK", valor: d.tareasParaOk, meta: d.tareasParaOk + d.tareasResueltasHoy, nota: d.tareasResueltasHoy > 0 ? `${d.tareasResueltasHoy} resuelta${d.tareasResueltasHoy === 1 ? "" : "s"} hoy` : "esperando" },
   ];
 }
 
-/** Hasta tres cosas para decidir, en orden de urgencia. */
-export function decisionesDe(d: DatosParte, hrefChats: string): DecisionParte[] {
+/**
+ * Hasta tres cosas para decidir, en orden de urgencia. `hrefEsperan` es la lista de «Esperan respuesta»
+ * del perfil (`enlaceEsperan`): abre exactamente las N personas que cuenta la cifra, igual que Hoy.
+ */
+export function decisionesDe(d: DatosParte, hrefEsperan: string): DecisionParte[] {
   const lista: DecisionParte[] = [];
-  if (d.esperandoPersona > 0) {
-    lista.push({ texto: `Responder a ${d.esperandoPersona} ${plural(d.esperandoPersona, "persona", "personas")}`, boton: "Ver chats", accion: { tipo: "ir", href: hrefChats } });
+  if (d.esperandoPersona === null) {
+    lista.push({ texto: "No pude leer quiénes esperan respuesta", boton: "Ver la lista", accion: { tipo: "ir", href: hrefEsperan } });
+  } else if (d.esperandoPersona > 0) {
+    lista.push({ texto: textoResponder(d.esperandoPersona), boton: "Ver quiénes", accion: { tipo: "ir", href: hrefEsperan } });
   }
   if (d.lineasCaidas !== null && d.lineasCaidas > 0) {
     lista.push({ texto: `Revisar ${d.lineasCaidas} ${plural(d.lineasCaidas, "línea con problema", "líneas con problemas")}`, boton: "Ver estado", accion: { tipo: "jarvis", pedido: "Decime el estado de las líneas y cómo arreglo la que falla" } });
@@ -126,13 +143,13 @@ export function decisionesDe(d: DatosParte, hrefChats: string): DecisionParte[] 
 }
 
 /** Parte completo por reglas, sin IA. */
-export function armarParte(d: DatosParte, hrefChats: string): ParteDelDia {
+export function armarParte(d: DatosParte, hrefEsperan: string): ParteDelDia {
   return {
     dia: d.dia,
     saludo: saludoPorHora(d.hora),
     frases: frasesPorReglas(d),
     anillos: anillosDe(d),
-    decisiones: decisionesDe(d, hrefChats),
+    decisiones: decisionesDe(d, hrefEsperan),
     fuente: "reglas",
   };
 }
@@ -154,7 +171,7 @@ export function ultimaVisitaValida(v: unknown, ahoraMs: number): string | null {
 }
 
 /** Cuánto se llena un anillo (0 a 1). Sin meta o sin valor, vacío; nunca pasa de 1. */
-export function proporcionAnillo(valor: number, meta: number): number {
-  if (!(meta > 0) || !(valor > 0)) return 0;
+export function proporcionAnillo(valor: number | null, meta: number): number {
+  if (valor === null || !(meta > 0) || !(valor > 0)) return 0;
   return Math.min(1, valor / meta);
 }

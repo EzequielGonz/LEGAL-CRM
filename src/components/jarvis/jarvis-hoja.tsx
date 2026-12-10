@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { SlugPerfil } from "@/lib/marca";
+import { enlaceEsperan } from "@/lib/cifras";
 import { NOMBRE_PANTALLA, pantallaDeRuta, sugerenciasDe, todasLasAcciones } from "@/lib/jarvis/pantallas";
 import { agregarHecho, hechosDeHoy, horaCorta, type HechoJarvis } from "@/lib/jarvis/historial";
 import type { TableroJarvis } from "@/lib/jarvis/tablero";
@@ -368,7 +369,7 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
           <div className="jv-modo-principal">
             <div className="jv-modo-scroll">
               {alcance === "perfil" ? (
-                <JvBento parte={parte} tablero={tablero} errorTablero={errorTablero} hrefChats={hrefChats} perfilNombre={nombrePerfil} />
+                <JvBento parte={parte} tablero={tablero} errorTablero={errorTablero} hrefEsperan={enlaceEsperan(slug)} perfilNombre={nombrePerfil} />
               ) : (
                 // 06/12: en «Los cuatro perfiles» no se muestra el estado de un solo perfil (cada rubro separado).
                 <p className="jv-nota-chica">El estado del día es de cada perfil. Para verlo, elegí «{ETIQUETA_ALCANCE.perfil}».</p>

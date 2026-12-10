@@ -57,7 +57,7 @@ export function promptRedaccionParte(d: DatosParte, base: ParteDelDia): string {
     "Redactá el parte del día de un panel de atención para quien lo atiende (hombre; hablale de vos, sin nombre).",
     "Reglas: español rioplatense con voseo; entre 2 y 3 frases cortas; nada técnico; sin emojis ni viñetas; no empieces con un saludo (el saludo va aparte); usá SOLO los números de los datos y no inventes ninguno; no prometas nada.",
     `Perfil: ${d.perfil}.`,
-    `Datos: captados hoy ${d.captadosHoy}; captados ayer ${d.captadosAyer}; personas esperando respuesta ${d.esperandoPersona}; charlas en curso ${d.enConversacion}; captados sin derivar ${d.sinDerivar}; tareas esperando el OK ${d.tareasParaOk}; líneas con problema ${d.lineasCaidas ?? "sin comprobar"}; contactos nuevos desde la última visita ${d.nuevosDesdeUltimaVisita ?? "sin dato"}.`,
+    `Datos: captados hoy ${d.captadosHoy}; captados ayer ${d.captadosAyer}; personas esperando respuesta ${d.esperandoPersona ?? "no se pudo leer"}; charlas en curso ${d.enConversacion}; captados sin derivar ${d.sinDerivar}; tareas esperando el OK ${d.tareasParaOk}; líneas con problema ${d.lineasCaidas ?? "sin comprobar"}; contactos nuevos desde la última visita ${d.nuevosDesdeUltimaVisita ?? "sin dato"}.`,
     `Texto base por reglas (mejoralo, no lo contradigas): ${base.frases.join(" ")}`,
     "Respondé solo con las frases.",
   ].join("\n");

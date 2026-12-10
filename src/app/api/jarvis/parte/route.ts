@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { esSlugPerfil } from "@/lib/marca";
 import { ultimaVisitaValida } from "@/lib/jarvis/parte";
+import { enlaceEsperan } from "@/lib/cifras";
 import { leerDatosParte, redactarParte } from "@/lib/jarvis/servidor";
 
 export const dynamic = "force-dynamic";
@@ -22,9 +23,10 @@ export async function GET(request: Request) {
   const ahora = new Date();
   try {
     const { datos, pendientes, otrasEnAsistente } = await leerDatosParte(perfil, ahora, ultimaVisitaValida(url.searchParams.get("desde"), ahora.getTime()));
-    const hrefChats = perfil === "juridico" ? "/inbox" : `/panel/${perfil}/chats`;
+    // 10/12: «Responder a N personas» abre la misma lista que Hoy (exactamente esas N).
+    const hrefEsperan = enlaceEsperan(perfil);
     // 4/12: al cargar una pantalla el parte sale por reglas, al instante. La redacción con IA solo si se pide (?ia=1).
-    const parte = await redactarParte(perfil, datos, hrefChats, ahora, { conIa: url.searchParams.get("ia") === "1" });
+    const parte = await redactarParte(perfil, datos, hrefEsperan, ahora, { conIa: url.searchParams.get("ia") === "1" });
     return NextResponse.json({ parte, pendientes, otrasEnAsistente });
   } catch (err) {
     console.error("[jarvis/parte]", (err as Error)?.message ?? err);

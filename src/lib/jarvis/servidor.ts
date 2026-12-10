@@ -25,6 +25,8 @@ import { chequearTopeGemini, leerConfigPresupuesto } from "@/lib/presupuesto/ser
 import { COSTO_BUSQUEDA_GOOGLE_USD, CONFIG_PRESUPUESTO_POR_DEFECTO, tokensEquivalentesUsd } from "@/lib/presupuesto/reglas";
 import { registrarTurno } from "@/lib/experimento/servicio";
 import { consultarEstadosLineas } from "@/lib/whatsapp/estado-linea";
+import { leerQuienesEsperan } from "@/lib/cifras/servidor";
+import { cifrasDeEspera } from "@/lib/cifras";
 import { armarParte, diasEntre, type DatosParte, type ParteDelDia } from "@/lib/jarvis/parte";
 import { promptRedaccionParte, validarRedaccionParte } from "@/lib/jarvis/prompt";
 import { buscarEnGlosario } from "@/lib/jarvis/herramientas";
@@ -85,7 +87,7 @@ async function lineasConProblema(slug: SlugPerfil): Promise<number | null> {
   return claves.filter((k) => estados[k]?.ok !== true).length;
 }
 
-/** Cifras del parte. Cada dato que falla queda en cero o «sin comprobar»; nunca rompe el parte. */
+/** Cifras del parte. Cada dato que falla queda en cero o «sin comprobar» («esperan» queda null); nunca rompe el parte. */
 export async function leerDatosParte(slug: SlugPerfil, ahora: Date, ultimaVisitaIso: string | null): Promise<{ datos: DatosParte; pendientes: PropuestaPendiente[]; otrasEnAsistente: number }> {
   const s = createAdminClient();
   const rubroId = RUBRO_IDS[slug];
@@ -93,7 +95,7 @@ export async function leerDatosParte(slug: SlugPerfil, ahora: Date, ultimaVisita
   const inicioAyer = new Date(inicioHoy.getTime() - 86_400_000);
   const contar = async (q: PromiseLike<{ count: number | null }>) => (await q).count ?? 0;
 
-  const [captadosHoy, captadosAyer, sinDerivar, metricas, pend, resueltas, lineas, nuevos] = await Promise.all([
+  const [captadosHoy, captadosAyer, sinDerivar, metricas, pend, resueltas, lineas, esperan, nuevos] = await Promise.all([
     seguro(contar(s.from("opportunities").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("capture_state", "captado").gte("captured_at", inicioHoy.toISOString())), 0, "captados de hoy"),
     seguro(contar(s.from("opportunities").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("capture_state", "captado").gte("captured_at", inicioAyer.toISOString()).lt("captured_at", inicioHoy.toISOString())), 0, "captados de ayer"),
     seguro(contar(s.from("opportunities").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("capture_state", "captado").eq("derivation_state", "no_derivado")), 0, "captados sin derivar"),
@@ -101,6 +103,8 @@ export async function leerDatosParte(slug: SlugPerfil, ahora: Date, ultimaVisita
     seguro(propuestasPendientes(slug, ahora), { visibles: [] as PropuestaPendiente[], otrasEnAsistente: 0 }, "las propuestas"),
     seguro(contar(s.from("asistente_acciones" as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("estado", "ejecutada").gte("decidida_at", inicioHoy.toISOString())), 0, "las tareas resueltas"),
     seguro(lineasConProblema(slug), null as number | null, "las líneas"),
+    // 10/12: «esperan» sale de la misma lista que Hoy; si no se pudo leer, null («—»), nunca cero.
+    seguro(leerQuienesEsperan(rubroId, AREAS_DE_PERFIL[slug] ?? []).then((q) => cifrasDeEspera(q.lista).esperanRespuesta), null as number | null, "quiénes esperan respuesta"),
     ultimaVisitaIso ? seguro(contar(s.from("contacts").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).gte("created_at", ultimaVisitaIso)), 0, "los contactos nuevos") : Promise.resolve(null as number | null),
   ]);
 
@@ -113,7 +117,7 @@ export async function leerDatosParte(slug: SlugPerfil, ahora: Date, ultimaVisita
       dia,
       captadosHoy,
       captadosAyer,
-      esperandoPersona: metricas?.atencion.requiere_humano ?? 0,
+      esperandoPersona: esperan,
       enConversacion: metricas?.captacion.en_conversacion ?? 0,
       sinDerivar,
       tareasParaOk: pend.visibles.length,
@@ -195,8 +199,8 @@ const _fallaParte = new Map<string, number>();
  * La redacción con IA queda disponible solo si se pide (`conIa`), con plazo corto, corte real de la
  * llamada y memoria de las fallas.
  */
-export async function redactarParte(slug: SlugPerfil, datos: DatosParte, hrefChats: string, ahora: Date = new Date(), opts: { conIa?: boolean } = {}): Promise<ParteDelDia> {
-  const base = armarParte(datos, hrefChats);
+export async function redactarParte(slug: SlugPerfil, datos: DatosParte, hrefEsperan: string, ahora: Date = new Date(), opts: { conIa?: boolean } = {}): Promise<ParteDelDia> {
+  const base = armarParte(datos, hrefEsperan);
   if (!opts.conIa || !process.env.GEMINI_API_KEY) return base;
   const clave = `${slug}|${JSON.stringify(datos)}`;
   const guardado = _cacheParte.get(clave);
