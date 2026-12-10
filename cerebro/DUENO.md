@@ -103,3 +103,5 @@ Detalle completo: cerebro/14-estilo-del-dueno.md y cerebro/02-ordenes-vigentes.m
 - No usar herramientas pesadas (naksha, plugins de diseño) para cosas simples: primero lo propio del panel (cerebro, Oficina, Mapa, graphify) y agentes por rol, con el modelo y el esfuerzo que pida cada tarea. «No gastar por gastar.»
 - Todo el hilo del proyecto (cambios, errores, decisiones) se va actualizando en el cerebro y en la rama, sin esperar al final.
 - «Hay demasiado análisis»: quiere ejecución y publicación, no más diagnósticos.
+- Los artefactos de claude.ai que hay hoy son viejos: no se usan como fuente. AutosMix, Trading y Física no sirven para este proyecto (10/12).
+- Plugins y skills de terceros que no ayudan (memorias externas, avisos de diseño, «coach» de prompts, portones de publicación) gastan tokens: no usarlos ni contestarles salvo que la tarea los necesite (10/12).
