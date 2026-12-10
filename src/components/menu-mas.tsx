@@ -32,7 +32,8 @@ export function HojaMas({
   const ref = useDialogo<HTMLDivElement>(abierto, alCerrar, { enfocarPrimero: true });
   if (!abierto) return null;
   const extras = [
-    { href: `/asistente?perfil=${slug}`, label: "Asistente general" },
+    // 05/12: el «Asistente general» se retiró: hay un solo Jarvis. Acá queda su pantalla completa con los cuatro perfiles.
+    { href: "/asistente", label: "Jarvis · los cuatro perfiles" },
     { href: `/biblioteca-agentes?perfil=${slug}`, label: "Biblioteca de agentes" },
     { href: `/comparacion-agentes?perfil=${slug}`, label: "Comparar agentes" },
     { href: "/perfiles", label: "Cambiar de perfil" },
@@ -92,10 +93,11 @@ export function HojaMas({
 
 /** Bandeja para Claude (19/10), ahora dentro de «Más»: avisa si alguna tarea quedó en espera. */
 function EntradaBandeja({ slug }: { slug: SlugPerfil }) {
-  const [resumen, setResumen] = useState<{ pendiente: number; en_curso: number; en_espera: number } | null>(null);
+  const [resumen, setResumen] = useState<{ espera_permiso?: number; pendiente: number; en_curso: number; en_espera: number } | null>(null);
   useEffect(() => {
     let vivo = true;
-    fetch("/api/bandeja-claude?resumen=1", { cache: "no-store" })
+    // 05/12: solo lo de este perfil (rubros separados).
+    fetch(`/api/bandeja-claude?resumen=1&perfil=${slug}`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => vivo && d?.resumen && setResumen(d.resumen))
       .catch(() => {});
@@ -103,9 +105,16 @@ function EntradaBandeja({ slug }: { slug: SlugPerfil }) {
       vivo = false;
     };
   }, [slug]);
-  const espera = resumen?.en_espera ?? 0;
+  const permiso = resumen?.espera_permiso ?? 0;
+  const espera = (resumen?.en_espera ?? 0) + permiso;
   const abiertas = (resumen?.pendiente ?? 0) + (resumen?.en_curso ?? 0);
-  const detalle = espera ? `${espera} en espera` : abiertas ? `${abiertas} abierta${abiertas === 1 ? "" : "s"}` : "Tareas para Claude";
+  const detalle = permiso
+    ? `${permiso} espera${permiso === 1 ? "" : "n"} tu permiso`
+    : resumen?.en_espera
+      ? `${resumen.en_espera} en espera`
+      : abiertas
+        ? `${abiertas} abierta${abiertas === 1 ? "" : "s"}`
+        : "Tareas para Claude";
   return (
     <Link href={`/bandeja?perfil=${slug}`} className="mas-enlace mas-enlace--bandeja">
       <span>Bandeja para Claude</span>

@@ -93,7 +93,7 @@ test("bandeja: orden y resumen ponen arriba lo que necesita atención", () => {
   const t = (id: string, estado: any, creada: number, tocada = creada) => ({ id, estado, motivo_espera: null, created_at: hace(creada), updated_at: hace(tocada) });
   const lista = [t("l1", "lista", 50), t("p2", "pendiente", 2), t("c1", "en_curso", 3, 1), t("p1", "pendiente", 5), t("c0", "en_curso", 20, 10), t("d1", "descartada", 1), t("l2", "lista", 10)];
   assert.deepEqual(ordenarTareas(lista, AHORA).map((x) => x.id), ["c0", "c1", "p1", "p2", "l2", "l1", "d1"]);
-  assert.deepEqual(resumenBandeja(lista, AHORA), { en_espera: 1, en_curso: 1, pendiente: 2, lista: 2, descartada: 1 });
+  assert.deepEqual(resumenBandeja(lista, AHORA), { espera_permiso: 0, en_espera: 1, en_curso: 1, pendiente: 2, lista: 2, descartada: 1 });
 });
 
 test("bandeja: perfil ↔ rubro y normalización de filas", () => {

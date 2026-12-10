@@ -19,8 +19,9 @@ test("Jarvis tiene todas las herramientas del asistente, incluidas las que enví
   for (const ok of ["buscar_chat", "ir_a_pantalla", "pedir_cambio_de_codigo", "resumen_perfil", "estado_lineas", "explicar_cifra", "dejar_borrador", "proponer_campana", "proponer_lanzamiento"]) assert.ok(deJarvis.includes(ok), ok);
 });
 
-test("las herramientas propias de Jarvis no cambian datos: están declaradas y son cuatro", () => {
-  assert.deepEqual([...NOMBRES_JARVIS], ["dejar_borrador", "estado_lineas", "explicar_cifra", "consultar_cerebro"]);
+test("las herramientas propias de Jarvis no cambian datos solas: están declaradas y son seis", () => {
+  // 05/12: buscar_en_internet solo lee; proponer_reabrir_con_plantilla deja una propuesta (nada sale sin confirmar).
+  assert.deepEqual([...NOMBRES_JARVIS], ["dejar_borrador", "estado_lineas", "explicar_cifra", "consultar_cerebro", "buscar_en_internet", "proponer_reabrir_con_plantilla"]);
   assert.deepEqual((DECLARACIONES_JARVIS as any[]).map((d) => d.name), [...NOMBRES_JARVIS]);
 });
 
@@ -85,11 +86,13 @@ test("las rutas nuevas de la API piden sesión, validan el perfil y están lista
     assert.ok(existsSync(archivo), ruta);
     const src = readFileSync(archivo, "utf8");
     assert.match(src, /requireSession\(request\)/);
-    assert.match(src, /esSlugPerfil/);
+    // 05/12: el mensaje valida el perfil a través del alcance (leerAlcance usa esSlugPerfil).
+    assert.match(src, ruta === "mensaje" ? /leerAlcance/ : /esSlugPerfil/);
     assert.ok(FUERA_DEL_CATALOGO[`jarvis/${ruta}`], `jarvis/${ruta} en FUERA_DEL_CATALOGO`);
   }
   const mensaje = readFileSync(join(__dirname, "../../src/app/api/jarvis/mensaje/route.ts"), "utf8");
   assert.match(mensaje, /perfilCoincideConRuta/); // cada rubro separado
+  assert.match(readFileSync(join(__dirname, "../../src/lib/jarvis/alcance.ts"), "utf8"), /esSlugPerfil/);
   assert.match(mensaje, /chequearTopeGemini/); // tope de gasto de IA
 });
 
@@ -99,8 +102,9 @@ test("el gasto de Jarvis se registra como el resto de la IA del panel y el texto
   assert.match(servidor, /chequearTopeGemini/);
   const motor = readFileSync(join(__dirname, "../../src/lib/asistente/motor.ts"), "utf8");
   // El sistema de Jarvis solo lleva la ruta saneada y el nombre del perfil; los mensajes van como contenidos de usuario.
-  assert.match(motor, /bloqueJarvis\(\{ pantalla: opciones\.pantalla, ruta: opciones\.ruta, perfilNombre: nombre \}\)/);
-  assert.match(motor, /armarContenidos\(mensajes, imagenes, \[\]\)/);
+  assert.match(motor, /bloqueJarvis\(\{ pantalla: opciones\.pantalla, ruta: opciones\.ruta, perfilNombre: nombre, alcance: alcance\.tipo \}\)/);
+  // 05/12: los adjuntos (planillas como texto enmascarado) también van como contenido de usuario, nunca al sistema.
+  assert.match(motor, /armarContenidos\(mensajes, imagenes, opciones\.textos \?\? \[\], extra\)/);
 });
 
 test("corrección del dueño: la estética de Jarvis es la clásica del panel, sin gradient mesh ni esferas de color ni fuentes ajenas", () => {

@@ -1,3 +1,10 @@
+/*
+ * ARCHIVADO el 05/12 (Jarvis único). Motivo: el «asistente general» se
+ * retiró de menús y textos; hay un solo Jarvis con dos alcances («Este
+ * perfil» y «Los cuatro perfiles»). Este acceso ya no estaba enlazado desde
+ * el 22/11. No se borra (regla de los dueños): queda acá sin uso. La ruta
+ * /asistente-general redirige a /asistente (Jarvis en pantalla completa).
+ */
 import Link from "next/link";
 import { Icono } from "@/components/ui/icono-seccion";
 

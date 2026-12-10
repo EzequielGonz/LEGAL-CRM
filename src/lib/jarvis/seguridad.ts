@@ -15,7 +15,7 @@ export const HERRAMIENTAS_VEDADAS: readonly string[] = [];
 export const HERRAMIENTAS_SENSIBLES: readonly string[] = ["proponer_lanzamiento", "proponer_publicaciones", "proponer_respuesta_chat", "proponer_plan_campanas"];
 
 /** Tipos de propuesta que hacen salir mensajes o publican: confirmación reforzada. */
-export const TIPOS_SENSIBLES: readonly string[] = ["lanzar_campana", "publicaciones", "responder_chat"];
+export const TIPOS_SENSIBLES: readonly string[] = ["lanzar_campana", "publicaciones", "responder_chat", "reabrir_plantilla"];
 
 /** Claves de operación del panel que publican, lanzan o envían: confirmación reforzada. */
 // 22/11 (revisión): también lo que hace salir mensajes o los habilita sin lanzar una campaña con ese nombre:

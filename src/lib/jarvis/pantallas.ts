@@ -75,6 +75,8 @@ const PRIMER_TRAMO: Record<string, PantallaId> = {
   incidencias: "salud",
   meta: "lineas",
   cerebro: "cerebro",
+  // 06/12: el Laboratorio es el entrenamiento de los bots (agentes).
+  laboratorio: "agentes",
   perfiles: "perfiles",
   bandeja: "bandeja",
   asistente: "asistente",

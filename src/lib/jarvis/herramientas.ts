@@ -7,7 +7,10 @@
  * leen.
  */
 
-export const NOMBRES_JARVIS = ["dejar_borrador", "estado_lineas", "explicar_cifra", "consultar_cerebro"] as const;
+export const NOMBRES_JARVIS = ["dejar_borrador", "estado_lineas", "explicar_cifra", "consultar_cerebro", "buscar_en_internet", "proponer_reabrir_con_plantilla"] as const;
+
+/** 05/12: herramientas de Jarvis que no necesitan perfil en «Los cuatro perfiles» (leen el cerebro o internet). */
+export const JARVIS_SIN_PERFIL: readonly string[] = ["explicar_cifra", "consultar_cerebro", "buscar_en_internet"];
 
 export const DECLARACIONES_JARVIS = [
   {
@@ -37,6 +40,25 @@ export const DECLARACIONES_JARVIS = [
     name: "consultar_cerebro",
     description: "Busca en la memoria del cerebro del negocio: órdenes vigentes del dueño, reglas, estado verificado, pendientes y plan, bitácora de lo hecho, estilo del dueño, propuestas (líneas, Oficina, Jarvis), el mapa del código y lo que el dueño le enseñó al cerebro (notas, reglas, documentos, aprendizajes). Usala antes de responder sobre reglas, decisiones, qué se hizo, qué falta o cómo funciona algo del panel. Solo lectura.",
     parametersJsonSchema: { type: "object", properties: { pregunta: { type: "string", description: "Qué querés saber, en palabras simples" } }, required: ["pregunta"] },
+  },
+  {
+    name: "buscar_en_internet",
+    description:
+      "Busca en internet (Google) cuando la respuesta necesita datos actuales que no están en el panel ni en tu conocimiento (precios de hoy, noticias, normas recientes, datos de un negocio). Una vez por respuesta como máximo y solo si el gasto de IA lo permite: si devuelve que no se puede, decí que esa respuesta necesitaría datos actuales de internet y que ahora no los podés buscar. Devuelve un resumen y las fuentes: citá las fuentes. Nunca busques datos de una persona.",
+    parametersJsonSchema: { type: "object", properties: { pregunta: { type: "string", description: "Qué buscar, en una frase" } }, required: ["pregunta"] },
+  },
+  {
+    name: "proponer_reabrir_con_plantilla",
+    description:
+      "Propone reabrir el chat de una persona con una plantilla aprobada de WhatsApp (cuando pasaron las 24 h y ya no se puede escribir libre). Busca el chat en el perfil, elige la plantilla (la pedida o la asignada a la línea) y arma la vista previa. NO envía nada: queda como propuesta y siempre preguntás «¿La envío?»; sale solo cuando el dueño confirma con la confirmación reforzada.",
+    parametersJsonSchema: {
+      type: "object",
+      properties: {
+        persona: { type: "string", description: "Nombre de la persona o final del teléfono, como figura en el chat" },
+        plantilla: { type: "string", description: "Nombre de la plantilla, si la pidieron; si no, va la asignada a la línea" },
+      },
+      required: ["persona"],
+    },
   },
 ] as const;
 

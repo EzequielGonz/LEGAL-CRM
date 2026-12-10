@@ -59,6 +59,9 @@ const nextConfig = {
     return [
       { source: "/telefono", destination: "/perfiles", permanent: false },
       { source: "/telefono/:path*", destination: "/perfiles", permanent: false },
+      // 05/12: el asistente general se retiró; hay un solo Jarvis (pantalla completa en /asistente, alcance «Los cuatro perfiles»).
+      { source: "/asistente-general", destination: "/asistente", permanent: false },
+      { source: "/jarvis", destination: "/asistente", permanent: false },
     ];
   },
   async headers() {
