@@ -73,8 +73,31 @@ export function esRutaRaizJuridico(pathname: string): boolean {
 export function perfilDeRuta(pathname: string, perfilParam?: string | null): SlugPerfil | null {
   const enPanel = /^\/panel\/([a-z0-9_]+)(\/|$)/.exec(pathname)?.[1];
   if (enPanel) return esSlugPerfil(enPanel) ? enPanel : null;
-  if (esRutaRaizJuridico(pathname)) return "juridico";
+  if (esRutaRaizJuridico(pathname)) {
+    // 05/12: un elemento por id en la raíz (/inbox/<id>, /campanas/<id>…) puede ser de otro perfil (la pantalla
+    // lo redirige a la suya): la dirección sola no dice de qué perfil es. Antes contaba como Jurídico.
+    if (pathname.split("/").filter(Boolean).length > 1) return esSlugPerfil(perfilParam) ? perfilParam : null;
+    return "juridico";
+  }
   return esSlugPerfil(perfilParam) ? perfilParam : null;
+}
+
+/**
+ * Qué perfil anota la pantalla como «último usado» al mostrarse (05/12, plan A7: «el rubro activo no cambia
+ * solo»). Pura. Devuelve null cuando no hay que tocarlo:
+ *  - dentro de un marco (la pantalla real del video de la Oficina): mirar no es usar;
+ *  - una pantalla de la raíz de Jurídico a la que se llegó desde otro perfil sin pasar por Jurídico
+ *    (por ejemplo, un enlace fijo a /campanas desde una ficha): antes eso dejaba Jurídico como activo;
+ *  - la primera pantalla de la pestaña (la carga de página ya la anotó el middleware).
+ * `anterior` es el último perfil que dijo una pantalla de esta pestaña (undefined = ninguna todavía).
+ */
+export function perfilParaRecordar(e: { pathname: string; perfilParam?: string | null; anterior?: SlugPerfil | null; enMarco?: boolean }): SlugPerfil | null {
+  if (e.enMarco) return null;
+  const perfil = perfilDeRuta(e.pathname, e.perfilParam);
+  if (!perfil) return null;
+  const raizSinPerfil = perfil === "juridico" && esRutaRaizJuridico(e.pathname) && e.perfilParam !== "juridico";
+  if (raizSinPerfil && e.anterior !== "juridico") return null;
+  return perfil;
 }
 
 /**

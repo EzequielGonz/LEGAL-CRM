@@ -1272,6 +1272,8 @@ export function operacionPorClave(clave: string): OperacionPanel | null {
  * toda ruta del panel esté en el catálogo, en una herramienta propia o acá.
  */
 export const FUERA_DEL_CATALOGO: Record<string, string> = {
+  recordatorios: "Recordatorios por contacto (05/12, plan B2): los anota una persona desde la ficha o el chat («recordame llamar el martes 10 h»); solo avisan en Hoy, no le escriben a nadie.",
+  "recordatorios/[id]": "Marca un recordatorio como hecho, lo pospone o lo archiva con motivo (05/12): lo toca una persona desde Hoy o la ficha; no le escribe a nadie.",
   "oficina/gemini-tanda": "Corrida automática de la Oficina (05/12): la llama la tarea programada de Supabase con CRON_SECRET y corre con Gemini las tareas que ya se le pidieron; no es una acción del dueño ni de Jarvis.",
   "oficina/[id]/video": "Video de una tarea de la Oficina (05/12): arma el guion con Gemini o con el resultado y lo muestra; solo lee, no cambia la tarea ni el panel.",
   "jarvis/mensaje": "Charla con Jarvis (22/11): conversa y deja propuestas con tarjeta «¿Lo hago?»; no lanza campañas, no publica ni le escribe a nadie. Es la puerta del asistente, no una acción sobre el panel.",

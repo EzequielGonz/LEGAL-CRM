@@ -5,6 +5,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { enlaceFirmado, tipoAdjunto } from "@/lib/adjuntos/salientes";
 import { COLUMNAS_HILO } from "@/lib/chat-mensajes";
 import { mensajeVisible, respuestaErrorInterno } from "@/lib/error-publico";
+import { conOlvido } from "@/lib/cifras/servidor";
 
 /**
  * 15/11: en cada consulta periódica (con ?after) los audios pasados a texto se
@@ -72,7 +73,7 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
  * humana ANTES de enviar (dentro de sendOutboundMessage), así una
  * respuesta de la IA que se estuviera generando ya no puede salir encima.
  */
-export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+async function postSinOlvido(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
@@ -109,4 +110,9 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   }
 
   return NextResponse.json({ ok: true });
+}
+
+// 06/12 (revisión de Ingeniería): si sale bien, las cifras de «Esperan respuesta» (y Perfiles) se vuelven a leer.
+export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+  return conOlvido(postSinOlvido)(request, props);
 }

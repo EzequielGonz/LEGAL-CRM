@@ -7,6 +7,7 @@ import { itemsDelPerfil } from "@/lib/salud/por-perfil";
 import { startOfArgentinaDay } from "@/lib/horario";
 import { marcaDe, SLUGS_PERFIL, type SlugPerfil } from "@/lib/marca";
 import { armarCifras, type PerfilResumen } from "@/lib/resumen/filas";
+import { leerQuienesEsperan } from "@/lib/cifras/servidor";
 
 async function citasDeHoy(areas: string[], ahora: Date): Promise<number | null> {
   try {
@@ -34,12 +35,20 @@ export async function leerResumenTodo(ahora = new Date()): Promise<PerfilResumen
   return Promise.all(
     slugs.map(async (slug: SlugPerfil) => {
       const p = porSlug.get(slug);
-      const [citas, prop] = await Promise.all([citasDeHoy(AREAS_DE_PERFIL[slug] ?? [slug], ahora), propuestasPendientes(slug, ahora).then((r) => r.visibles.length).catch(() => null)]);
+      const rubroId = rubros.find((r) => r.slug === slug)?.id ?? p?.id ?? null;
+      // 06/12 (revisión): «Esperan respuesta» sale de la misma lectura que la lista que abre «Responder a N»
+      // (`leerQuienesEsperan`, 20 s de memoria). Antes venía de Perfiles, con otros 30 s de memoria encima, y la
+      // cifra podía no coincidir con la lista durante casi un minuto.
+      const [citas, prop, esperan] = await Promise.all([
+        citasDeHoy(AREAS_DE_PERFIL[slug] ?? [slug], ahora),
+        propuestasPendientes(slug, ahora).then((r) => r.visibles.length).catch(() => null),
+        rubroId ? leerQuienesEsperan(rubroId, AREAS_DE_PERFIL[slug] ?? [slug]).then((q) => (q.lista ? q.lista.length : null)).catch(() => null) : Promise.resolve(null),
+      ]);
       const items = salud ? itemsDelPerfil(salud, slug).filter((i) => i.estado === "rojo" || i.estado === "amarillo").length : null;
       return {
         slug,
         nombre: marcaDe(slug).nombre,
-        cifras: armarCifras(slug, { esperan: p ? p.accion.humano : null, sinDerivar: p ? p.accion.sin_derivar : null, citasHoy: citas, propuestas: prop, alertas: items }),
+        cifras: armarCifras(slug, { esperan, sinDerivar: p ? p.accion.sin_derivar : null, citasHoy: citas, propuestas: prop, alertas: items }),
       };
     })
   );

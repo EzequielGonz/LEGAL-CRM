@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { EsqueletoPagina } from "@/components/ui/esqueleto-pagina";
 import { leerFallas, type Falla } from "@/lib/salud/fallas";
 import { perfilActivo } from "@/lib/perfil-activo";
+import { requirePageSession } from "@/lib/acceso/pagina";
 import { MarcoPerfil } from "@/components/perfiles/marco-perfil";
 import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { leerSalud, type ItemSalud } from "@/lib/salud";
@@ -20,6 +21,9 @@ export const metadata = { title: "Salud del sistema" };
  */
 export default async function SaludPage(props: { searchParams: Promise<{ perfil?: string }> }) {
   const searchParams = await props.searchParams;
+  // 05/12 (auditoría): Salud no comprobaba la sesión en la propia pantalla (dependía solo del middleware).
+  const sesion = await requirePageSession();
+  if (!sesion.ok) return sesion.fallback;
   const slug: SlugPerfil = await perfilActivo(searchParams.perfil);
   // 15/11: los datos se empiezan a pedir acá y se esperan adentro del marco, así la marca y el
   // menú del marco se leen a la vez que la salud (antes el marco esperaba a que terminara todo).

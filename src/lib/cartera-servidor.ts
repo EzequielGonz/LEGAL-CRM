@@ -5,6 +5,7 @@
  */
 import { personasQueEscribieron } from "@/lib/estadisticas-personas";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { crearMemoriaCorta } from "@/lib/cifras/memoria";
 import { contarIndicador, indicadorPorClave, listarIndicador } from "@/lib/indicadores";
 import { estadoCorto } from "@/lib/inicio";
 import { VISTAS_CARTERA, cuandoCorto, inicioDeSemana, type FiltroCitas, type GrupoCartera, type VistaCartera } from "@/lib/cartera";
@@ -170,6 +171,16 @@ export interface ResumenCifras {
 }
 
 /** Cifras chicas del Inicio: la última base cargada y la semana en curso. */
+const memoriaResumen = crearMemoriaCorta<ResumenCifras>(60_000);
+
+/**
+ * «Esta semana» de un perfil con memoria de 60 s por instancia (05/12, velocidad): la portada de Perfiles, su
+ * sondeo y Activos piden lo mismo en segundos. Son cantidades y nombres de bases o campañas, sin personas.
+ */
+export function resumenCifrasConMemoria(rubroId: string, areas: string[]): Promise<ResumenCifras> {
+  return memoriaResumen.leer(`${rubroId}|${areas.join(",")}`, () => resumenCifras(rubroId, areas));
+}
+
 export async function resumenCifras(rubroId: string, areas: string[], ahora = new Date()): Promise<ResumenCifras> {
   const s = createAdminClient();
   const desde = inicioDeSemana(ahora).toISOString();

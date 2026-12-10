@@ -2,22 +2,32 @@
 
 import { useEffect } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { perfilDeRuta } from "@/lib/perfil-ruta";
+import { perfilDeRuta, perfilParaRecordar } from "@/lib/perfil-ruta";
+import type { SlugPerfil } from "@/lib/marca";
 
 /** Último perfil avisado desde esta pestaña: evita repetir el aviso en cada pantalla del mismo perfil. */
 let avisado: string | null = null;
+/** Último perfil que dijo una pantalla de esta pestaña (undefined = ninguna todavía). */
+let ultimoVisto: SlugPerfil | null | undefined;
 
 /**
  * Recuerda como «último perfil usado» el de la pantalla que se está mostrando (4/12 · auditoría web).
  * Antes lo anotaba el middleware en cada pedido, incluidas las precargas de enlaces: pasar por la portada
  * de Perfiles o por un aviso con enlace a Configuración cambiaba el perfil sin que nadie hiciera clic.
  * Solo cuentan las direcciones que dicen su perfil; una ficha o un chat por id no lo cambian.
+ * 05/12: tampoco cuenta lo que se ve dentro del video de la Oficina, ni una pantalla de Jurídico a la que se
+ * llegó desde otro perfil por un enlace fijo (`perfilParaRecordar`).
  */
 export function RecordarPerfil() {
   const ruta = usePathname();
   const perfilPedido = useSearchParams().get("perfil");
   useEffect(() => {
-    const perfil = perfilDeRuta(ruta, perfilPedido);
+    // 05/12: dentro del marco de la Oficina (window.top distinto) no se anota nada.
+    const enMarco = typeof window !== "undefined" && window.top !== window.self;
+    const perfil = perfilParaRecordar({ pathname: ruta, perfilParam: perfilPedido, anterior: ultimoVisto, enMarco });
+    const visto = perfilDeRuta(ruta, perfilPedido);
+    if (visto && !enMarco && (perfil || ultimoVisto === undefined || visto !== "juridico")) ultimoVisto = visto;
+    else if (ultimoVisto === undefined) ultimoVisto = null;
     if (!perfil || perfil === avisado) return;
     avisado = perfil;
     fetch("/api/perfiles/activo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ perfil }), keepalive: true })

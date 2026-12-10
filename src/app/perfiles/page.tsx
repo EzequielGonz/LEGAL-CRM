@@ -9,7 +9,7 @@ import "@/components/perfiles/accesos-centrales.css";
 import { SalaLampara } from "@/components/ui/lampara-dibujo";
 import { MarcaPanel } from "@/components/ui/marca-panel";
 import { leerRubrosActivos, loadPerfiles, type RubroRow } from "@/lib/perfiles-stats";
-import { AREAS_DE_PERFIL, resumenCifras, type ResumenCifras } from "@/lib/cartera-servidor";
+import { AREAS_DE_PERFIL, resumenCifrasConMemoria, type ResumenCifras } from "@/lib/cartera-servidor";
 import { requirePageSession } from "@/lib/acceso/pagina";
 import { marcasResueltas } from "@/lib/marca-servidor";
 import { SLUGS_PERFIL, type SlugPerfil } from "@/lib/marca";
@@ -73,7 +73,7 @@ async function TarjetasPerfiles({ rubros, marcas }: { rubros: RubroRow[]; marcas
   // 15/11: las cifras de la semana ya no esperan a la vista previa (antes, una después de la otra).
   const [perfiles, filas] = await Promise.all([
     loadPerfiles(rubros),
-    Promise.all(rubros.map(async (p) => [p.id, await resumenCifras(p.id, AREAS_DE_PERFIL[p.slug] ?? [p.slug]).catch(() => null)] as const)),
+    Promise.all(rubros.map(async (p) => [p.id, await resumenCifrasConMemoria(p.id, AREAS_DE_PERFIL[p.slug] ?? [p.slug]).catch(() => null)] as const)),
   ]);
   const cifras: Record<string, ResumenCifras | null> = Object.fromEntries(filas);
   return <SelectorPerfilesPC perfiles={perfiles} marcas={marcas} cifras={cifras} />;

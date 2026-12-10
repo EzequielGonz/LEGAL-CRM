@@ -5,6 +5,7 @@ import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { esSlugPerfil } from "@/lib/marca";
 import { colasDeHoy } from "@/lib/hoy/colas";
 import { setOpportunityState } from "@/lib/opportunities";
+import { conOlvido } from "@/lib/cifras/servidor";
 
 /**
  * Cierra como perdidos los descartes que «Hoy» reconoció (12/11): personas
@@ -13,7 +14,7 @@ import { setOpportunityState } from "@/lib/opportunities";
  * calcular la lista (no confía en lo que manda el navegador). No borra nada:
  * la oportunidad queda «perdido» con su motivo y el chat sigue en el historial.
  */
-export async function POST(request: Request) {
+async function postSinOlvido(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   const body = await request.json().catch(() => null);
@@ -44,4 +45,9 @@ export async function POST(request: Request) {
     }
   }
   return NextResponse.json({ ok: errores.length === 0, cerrados, errores: errores.slice(0, 3) });
+}
+
+// 06/12 (revisión de Ingeniería): si sale bien, las cifras de «Esperan respuesta» (y Perfiles) se vuelven a leer.
+export async function POST(request: Request) {
+  return conOlvido(postSinOlvido)(request);
 }

@@ -24,7 +24,10 @@ export interface DatosCampana {
   enviados: number;
   /** Destinatarios cuyo envío falló (campaña completa). */
   fallidos: number;
-  /** Mensajes salientes fallidos del perfil en las últimas 24 horas (misma cuenta que Salud). */
+  /**
+   * Mensajes fallidos de ESTA campaña en las últimas 24 horas (05/12). Antes era la cuenta de todo el perfil
+   * y el cartel culpaba a la campaña de fallas ajenas. Salud sigue mostrando la cuenta del perfil, con su nombre.
+   */
   fallidos24h: number;
 }
 

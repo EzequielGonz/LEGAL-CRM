@@ -75,7 +75,8 @@ export function SelectorPerfilesPC({
           const estilo = (variablesAcento(m.acento) ?? undefined) as React.CSSProperties | undefined;
           const c = cifras[p.id] ?? null;
           const b = c?.ultimaBase ?? null;
-          const pendientes = p.accion.sin_derivar + p.accion.humano;
+          // 06/12: si «esperan respuesta» no se pudo leer, no se dice «Todo al día».
+          const pendientes = p.accion.humano === null ? null : p.accion.sin_derivar + p.accion.humano;
           const ficha = (id: string) => (slug === "juridico" ? `/prospectos/${id}` : `/ficha/${id}`);
           return (
             <li key={p.id} data-tema={slug} data-inclinar style={{ ...estilo, animationDelay: `${i * 70}ms` }} className="perfil-pc tarjeta-perfil d-tarjeta--brillo relative isolate flex flex-col overflow-hidden rounded-3xl">
@@ -100,7 +101,11 @@ export function SelectorPerfilesPC({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap gap-1.5">
                       {p.accion.sin_derivar > 0 && <Chip tono="urgente">{p.accion.sin_derivar === 1 ? "1 captado sin derivar" : `${p.accion.sin_derivar} captados sin derivar`}</Chip>}
-                      {p.accion.humano > 0 && <Chip tono="urgente">{p.accion.humano === 1 ? "1 pide una persona" : `${p.accion.humano} piden una persona`}</Chip>}
+                      {p.accion.humano === null ? (
+                        <Chip tono="info">— esperan respuesta (no se pudo contar)</Chip>
+                      ) : p.accion.humano > 0 ? (
+                        <Chip tono="urgente">{p.accion.humano === 1 ? "1 espera respuesta" : `${p.accion.humano} esperan respuesta`}</Chip>
+                      ) : null}
                       {(p.recibidos24h ?? 0) > 0 && <Chip tono="info">{p.recibidos24h === 1 ? "1 persona escribió" : `${cantidad(p.recibidos24h, "persona")} escribieron`} en 24 h</Chip>}
                       {p.campana && <Chip tono={p.campana.estado === "en_curso" ? "ok" : "info"}>Campaña {ESTADO_CAMPANA[p.campana.estado] ?? p.campana.estado}</Chip>}
                       {(p.programadas ?? 0) > 0 && <Chip tono="info">{p.programadas} publicaciones programadas</Chip>}
