@@ -1,5 +1,4 @@
 import { cache } from "react";
-import { Inter_Tight, JetBrains_Mono, Instrument_Serif } from "next/font/google";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import "./cerebro.css";
@@ -25,10 +24,15 @@ import { etapaDe, ETIQUETA_ETAPA } from "@/lib/oficina/reglas";
 export const metadata = { title: "Cerebro del negocio" };
 export const dynamic = "force-dynamic";
 
-const fuente = Inter_Tight({ subsets: ["latin"], weight: ["300", "400", "500", "600", "800"], display: "swap", variable: "--cz-f" });
-const mono = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "500", "700"], display: "swap", variable: "--cz-mono" });
-/** Serif itálica de los carteles (palabras clave recuadradas, como en el video de referencia del dueño). */
-const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["italic", "normal"], display: "swap", variable: "--cz-serif" });
+/**
+ * 10/12 · retoque visual (plan C): el Cerebro ya no carga fuentes propias (eran archivos repetidos de
+ * Inter Tight, JetBrains Mono e Instrument Serif). Usa las dos del panel que carga el layout: la sans
+ * para texto y rótulos, y Playfair para las palabras recuadradas. La animación no cambia.
+ */
+const FUENTES_CEREBRO = {
+  clase: "",
+  estilo: { ["--cz-f" as string]: "var(--font-sans)", ["--cz-mono" as string]: "var(--font-sans)", ["--cz-serif" as string]: "var(--font-serif)" },
+};
 
 /**
  * Cerebro del negocio (21/11, pedido de los dueños; vuelta 6 del 22/11: centro de mando).
@@ -77,10 +81,7 @@ export default async function CerebroPage() {
   ]);
   return (
     <CerebroVista
-      fuentes={{
-        clase: `${fuente.variable} ${mono.variable} ${serif.variable}`,
-        estilo: { ["--cz-f" as string]: fuente.style.fontFamily, ["--cz-mono" as string]: mono.style.fontFamily, ["--cz-serif" as string]: serif.style.fontFamily },
-      }}
+      fuentes={FUENTES_CEREBRO}
       semana={semana}
       contactos={contactos}
       salud={salud}
