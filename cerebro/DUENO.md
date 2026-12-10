@@ -70,6 +70,7 @@ Corto, en minúscula, con errores de tipeo; muchas órdenes en un mensaje: conte
 | Premium, «como un editor profesional» | Genérico, «muy hecho por IA», numeritos |
 | Reels: personajes animados, guion, voz rioplatense, logo, gancho al segundo 1 | Caras reales, carteles en pantalla, cifras inventadas, texto sobre fondo de color |
 |  | Los reels en serie del 28/11 (rechazados el 29/11): «genéricos, no tienen gancho, no tienen guion… no tienen alma… la voz es muy lenta, hay errores» |
+|  | Reels «tan básicos» y carruseles, posts e historias «super genéricos» en cualquiera de las 4 marcas (10/12) |
 
 ## Correcciones que no se repiten
 
