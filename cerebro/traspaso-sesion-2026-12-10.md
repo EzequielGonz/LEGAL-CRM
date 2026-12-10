@@ -91,3 +91,8 @@ Todas las ramas: tipos, lint y pruebas unitarias en verde en su copia. **Ninguna
 **Lo que no se pudo:** pausar `oficina-gemini-tanda` (permiso denegado; sin tareas Gemini pendientes, no gasta). Escribir recibo del portón de superstack (denegado: el push pasa repitiendo el mismo comando).
 
 **Herramientas para lo que sigue (pedido del dueño 10/12):** usar las skills de «mentes» del repo en el momento justo, no al abrir: `10x-Team` (roles sre / security-engineer / staff-engineer / qa-engineer) para Jarvis, urgentes y la revisión antes de publicar; `16-minds:cast` para decisiones con varias opciones (por ejemplo, cómo frenar campañas con Meta 131049). Cuidar el contexto: el trabajo pesado va a subagentes.
+
+## Cambio 10/12 23:43 UTC (orden del dueño)
+- Campaña Coberturas «3000D Base Fría» **pausada** (motivo en pause_reason). 0 campañas en curso: las migraciones ya pueden aplicarse. La reanuda el dueño.
+- Artefactos: **para mañana**, no ahora (aviso de las 00:07 borrado).
+- Retoma del panel programada a la **01:00 hora argentina (04:00 UTC 11/12)**, aviso `trig_01B8J5vapda6nPVFuZwkXp1v`, en esta sesión.
