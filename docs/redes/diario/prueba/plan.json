@@ -1,0 +1,99 @@
+{
+  "fecha": "prueba",
+  "nota": "Plan de prueba del motor de reels v2: un reel por marca, con el formato de BRIEF.md y los personajes de SERIES.md.",
+  "marcas": {
+    "vita": {
+      "reels": [{
+        "id": "vita-prueba-r1", "hora": "13:30", "serie": "El alta de Ramiro", "palabra": "ALTA",
+        "voz": "es-AR-TomasNeural", "velocidad": "+18%",
+        "personaje": "Ramiro, 34, repartidor en moto de Parque Patricios. A todo le dice «no es nada».",
+        "lugar": "vereda de Parque Patricios, a la tarde, al lado de la moto",
+        "escenas": [
+          {"dice": "Te dieron el alta… y la rodilla te sigue doliendo.", "plano": "objeto", "objeto": "celular", "emocion": "preocupado",
+           "muestra": "notificación de la ART en el celular: «ALTA MÉDICA»", "enfasis": ["alta", "doliendo"]},
+          {"dice": "Y vos, como Ramiro, decís: no es nada.", "plano": "personaje", "emocion": "neutro", "muestra": "Ramiro en la vereda, le quita importancia con la mano"},
+          {"dice": "Volvés a la moto con la rodilla hinchada.", "plano": "calle", "emocion": "preocupado", "muestra": "Ramiro camina rengueando hacia la moto"},
+          {"dice": "Pará. El alta no es una sentencia.", "plano": "impacto", "enfasis": ["sentencia"]},
+          {"dice": "Si no estás de acuerdo, se puede revisar en la Comisión Médica.", "plano": "documento", "objeto": "formulario", "emocion": "neutro",
+           "muestra": "«Alta médica», «Fecha de alta», «Revisión ante la Comisión Médica»", "enfasis": ["Comisión", "Médica"]},
+          {"dice": "Callarte te deja sin tratamiento. Preguntar te da opciones.", "plano": "contraste", "muestra": "«Callarte y volver con dolor» · «Preguntar antes de volver»"},
+          {"dice": "Antes de volver a trabajar con dolor, preguntá.", "plano": "personaje", "emocion": "aliviado", "muestra": "Ramiro respira tranquilo"},
+          {"dice": "Escribinos ALTA al WhatsApp.", "plano": "cierre"}
+        ],
+        "ganchos": ["¿Te dieron el alta y todavía te duele?", {"dice": "Alta médica con dolor: no firmes callado.", "plano": "impacto", "enfasis": ["dolor"]}],
+        "ganchos_tipo": ["situación", "pregunta", "orden"],
+        "texto_publicacion": "Te dieron el alta y seguís con dolor. ¿Qué podés hacer?\n\nEl alta de la ART se puede revisar si no estás de acuerdo. Antes de volver a trabajar con dolor, preguntá.\n\nComentá o mandanos ALTA por mensaje. Escribinos por WhatsApp desde estudiojuridicovita.com\n\nSituación ilustrativa. Información general: no reemplaza una consulta. Voz generada con IA.",
+        "hashtags": ["#VITAAbogados", "#ART", "#AltaMedica", "#ParquePatricios"]
+      }]
+    },
+    "mkt": {
+      "reels": [{
+        "id": "mkt-prueba-r1", "hora": "13:30", "serie": "¿Cuándo es la brevedad?", "palabra": "RESPUESTA",
+        "voz": "es-AR-ElenaNeural", "velocidad": "+18%",
+        "personaje": "Lucía, 41, dueña de una casa de aberturas en Villa Lynch. Contesta todo con audios.",
+        "lugar": "local de aberturas en Villa Lynch, al mediodía",
+        "escenas": [
+          {"dice": "Te escribieron a las nueve. Son las once.", "plano": "chat", "emocion": "preocupado",
+           "muestra": "«Hola, ¿hacen ventanas de aluminio a medida?» «Gracias por comunicarte. Te responderemos a la brevedad.»", "enfasis": ["once"], "contacto": "Cliente"},
+          {"dice": "Lucía, ¿cuándo es la brevedad?", "plano": "personaje", "emocion": "sorprendido", "muestra": "Lucía en el local con el celular"},
+          {"dice": "Mientras esperaba, ese cliente le escribió a otro local.", "plano": "objeto", "objeto": "reloj", "emocion": "preocupado", "muestra": "reloj que corre"},
+          {"dice": "Le escribimos a 271 negocios: 182 contestaron con un automático.", "plano": "impacto", "enfasis": ["182", "automático"]},
+          {"dice": "A la brevedad, no. Hoy antes de las seis, sí.", "plano": "contraste", "muestra": "«A la brevedad» · «Hoy antes de las 18»"},
+          {"dice": "Un horario real y una pregunta útil cambian la charla.", "plano": "personaje", "emocion": "aliviado", "muestra": "Lucía contesta con un audio corto"},
+          {"dice": "Escribinos RESPUESTA al WhatsApp.", "plano": "cierre"}
+        ],
+        "ganchos": ["¿Tu mensaje automático dice «a la brevedad»?"],
+        "ganchos_tipo": ["situación", "pregunta"],
+        "texto_publicacion": "«A la brevedad» no es un horario.\n\nDe 271 negocios a los que les escribimos, 182 contestaron con un mensaje automático. Un horario real y una pregunta útil cambian la charla.\n\nComentá o mandanos RESPUESTA por mensaje. Escribinos por WhatsApp desde kocosmkt.com\n\nSituación ilustrativa. Voz generada con IA.",
+        "hashtags": ["#KocosMarketing", "#WhatsAppBusiness", "#Pymes", "#VillaLynch"]
+      }]
+    },
+    "cob": {
+      "reels": [{
+        "id": "cob-prueba-r1", "hora": "20:30", "serie": "La guardia de las 3 a.m.", "palabra": "GUARDIA",
+        "voz": "es-AR-ElenaNeural", "velocidad": "+17%",
+        "personaje": "Paula, 35, de Banfield, mamá de dos. Tiene la cartilla impresa del año pasado.",
+        "lugar": "calle de Banfield de noche, a las 3 a.m., auto en marcha",
+        "escenas": [
+          {"dice": "Tres de la mañana. Tu hija con fiebre.", "plano": "personaje", "emocion": "preocupado", "muestra": "Paula en la vereda de noche, con las llaves del auto", "enfasis": ["fiebre"]},
+          {"dice": "Y la cartilla que tenés… es del año pasado.", "plano": "documento", "objeto": "cartilla", "emocion": "sorprendido",
+           "muestra": "«Guardias de la zona», «Clínica de turno», «Vigencia: año pasado»", "enfasis": ["pasado"]},
+          {"dice": "¿Esa guardia todavía te atiende?", "plano": "personaje", "emocion": "sorprendido", "muestra": "Paula duda con la cartilla en la mano"},
+          {"dice": "No lo averigües a las tres.", "plano": "impacto", "enfasis": ["tres"]},
+          {"dice": "Pedí hoy la cartilla vigente y anotá dos guardias cerca de casa.", "plano": "chat", "emocion": "neutro",
+           "muestra": "«Hola, ¿me pasan la cartilla actualizada?» «Sí, te la enviamos por mail.»", "contacto": "Prepaga"},
+          {"dice": "Cartilla vieja: dudas. Cartilla al día: ya sabés adónde ir.", "plano": "contraste", "muestra": "«Cartilla vieja» · «Cartilla al día»"},
+          {"dice": "Y si tu plan no tiene guardia cerca, se puede comparar.", "plano": "personaje", "emocion": "aliviado", "muestra": "Paula tranquila"},
+          {"dice": "Escribinos GUARDIA al WhatsApp.", "plano": "cierre"}
+        ],
+        "ganchos": ["Fiebre a las tres de la mañana. ¿Sabés adónde ir?"],
+        "ganchos_tipo": ["situación", "pregunta"],
+        "texto_publicacion": "Tres de la mañana y la cartilla es del año pasado.\n\nPedí hoy la cartilla vigente y anotá dos guardias cerca de casa. Si tu plan no tiene guardia cerca, se puede comparar.\n\nComentá o mandanos GUARDIA por mensaje. Escribinos por WhatsApp desde comparatuobrasocial.com\n\nSituación ilustrativa. Voz generada con IA.",
+        "hashtags": ["#CompararTuObraSocial", "#Prepagas", "#Cartilla", "#Banfield"]
+      }]
+    },
+    "autos": {
+      "reels": [{
+        "id": "autos-prueba-r1", "hora": "20:30", "serie": "El ticket de Lean", "palabra": "LLAVE",
+        "voz": "es-AR-TomasNeural", "velocidad": "+18%",
+        "personaje": "Lean, 31, de Villa Luro, va por su primer 0 km. Calcula todo en el celular y se olvida algo.",
+        "lugar": "concesionaria, frente al auto nuevo",
+        "escenas": [
+          {"dice": "Ese no es el precio que vas a pagar.", "plano": "objeto", "objeto": "ticket", "emocion": "sorprendido",
+           "muestra": "«Precio de lista»", "enfasis": ["no"]},
+          {"dice": "Lean hizo la cuenta con la calculadora del celular.", "plano": "personaje", "emocion": "neutro", "muestra": "Lean frente al auto, calculando"},
+          {"dice": "Pero se olvidó el flete, los formularios y el patentamiento.", "plano": "objeto", "objeto": "ticket", "emocion": "sorprendido",
+           "muestra": "«Precio de lista», «Flete», «Formularios», «Patentamiento», «Precio llave en mano»", "enfasis": ["flete", "formularios", "patentamiento"]},
+          {"dice": "Pedí siempre el precio llave en mano.", "plano": "impacto", "enfasis": ["llave", "mano"]},
+          {"dice": "Precio de lista: un número. Llave en mano: lo que pagás de verdad.", "plano": "contraste", "muestra": "«Precio de lista» · «Precio llave en mano»"},
+          {"dice": "Con todo por escrito, comparás en serio.", "plano": "personaje", "emocion": "aliviado", "muestra": "Lean tranquilo con el presupuesto"},
+          {"dice": "Escribinos LLAVE al WhatsApp.", "plano": "cierre"}
+        ],
+        "ganchos": ["¿El precio de lista es lo que pagás? No."],
+        "ganchos_tipo": ["situación", "pregunta"],
+        "texto_publicacion": "El precio de lista no es lo que pagás.\n\nFlete, formularios y patentamiento se suman. Pedí siempre el precio llave en mano y por escrito.\n\nComentá o mandanos LLAVE por mensaje. Escribinos por WhatsApp desde autoskocos.com\n\nSituación ilustrativa. Voz generada con IA.",
+        "hashtags": ["#AutosKocos", "#0km", "#PrecioLlaveEnMano", "#VillaLuro"]
+      }]
+    }
+  }
+}

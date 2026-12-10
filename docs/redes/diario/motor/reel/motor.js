@@ -126,11 +126,12 @@ function escObjeto(ctx, e, t, ei, documento) {
   ctx.translate(cx, cy + caida + flota);
   let z = (tipo === 1 ? 1.75 : tipo === 2 ? 1.18 : .96) + cam.us * .03; if (esCel) z *= .95;
   ctx.rotate(tipo === 2 ? -.07 : 0);
+  const esPapel = !esCel && !/ticket|reloj|llave|auto|lupa|local|sobre|carta|mail|cuenta|presupuesto/.test(tipoObj);
+  if (tipo === 1) { const fy = esPapel ? -270 + (o.resaltar ?? 1) * 74 : /ticket/.test(tipoObj) ? 60 : -60; ctx.translate(0, -fy * z * .85); }
   // sombra de contacto
   ctx.save(); ctx.scale(z, z); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(0, 520, 330, 40, 0, 0, 7); if (!documento) ctx.fill();
-  const foco = dibujarObjeto({...ctx, __proto__: ctx} === ctx ? ctx : ctx, tipoObj, o);
+  dibujarObjeto(ctx, tipoObj, o);
   ctx.restore(); ctx.restore();
-  if (tipo === 1) { /* el macro se hace moviendo el foco al centro */ }
   // sello (documentos): cae en e.sello
   if (documento && e.sello) { const ks = (t - e.sello) / .5; if (ks > 0) { ctx.save(); ctx.translate(560, 980); const tx = {vita: 'ESPERÁ', mkt: 'OJO', cob: 'REVISÁ', autos: 'OJO'}[TL.marca];
     dibSello(ctx, {M, k: clamp(ks, 0, 1), texto: e.sello_texto || tx}); ctx.restore(); if (ks < .25) { ctx.fillStyle = `rgba(255,255,255,${.25 * (1 - ks * 4)})`; ctx.fillRect(0, 0, W, H); } } }
