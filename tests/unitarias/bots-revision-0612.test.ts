@@ -197,3 +197,18 @@ test("pedidos: la ruta ya no usa el nombre que manda el navegador", () => {
   const pantalla = readFileSync("src/components/laboratorio/laboratorio-simple.tsx", "utf8");
   assert.doesNotMatch(pantalla, /&nombre=/);
 });
+
+// Arreglos de la integración (06/12): nombres que se escapaban del anonimizador.
+test("anonimizar: tapa el nombre suelto que abre la oración, el que va antes de «acá» y el que sigue a un saludo", () => {
+  assert.equal(anonimizarTexto("Yamila. Quiero info del plan"), "[nombre]. Quiero info del plan");
+  assert.equal(anonimizarTexto("Yamila acá, quería saber precios"), "[nombre] acá, quería saber precios");
+  assert.equal(anonimizarTexto("hola, yamila aca, quiero info"), "hola, [nombre] aca, quiero info");
+  assert.equal(anonimizarTexto("hola yamila quiero info"), "hola [nombre] quiero info");
+});
+
+test("anonimizar: no tapa palabras comunes con mayúscula ni saludos", () => {
+  assert.equal(anonimizarTexto("Hola Quisiera saber"), "Hola Quisiera saber");
+  assert.equal(anonimizarTexto("Perfecto, gracias por la info"), "Perfecto, gracias por la info");
+  assert.equal(anonimizarTexto("Te escribo acá por la consulta"), "Te escribo acá por la consulta");
+  assert.equal(anonimizarTexto("Buenas! Quisiera saber precio"), "Buenas! Quisiera saber precio");
+});

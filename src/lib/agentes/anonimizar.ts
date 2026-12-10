@@ -40,7 +40,29 @@ export const PALABRAS_NO_NOMBRE = conjunto(`
   responsable encargado encargada gerente vendedor vendedora administrador administradora
   otro otra mismo misma ese esa este esta aquel aquella ahi aca aqui
   hola buenas buenos buen dia dias tardes noches gracias ok dale si no
+  quiero quisiera queria necesito necesitaria necesitaba busco consulto tengo estoy
 `);
+
+/**
+ * 06/12 (revisión de Ingeniería de bots): palabras comunes que pueden ir sueltas, con mayúscula o después de un
+ * saludo y no son nombres (pedidos, saludos, muletillas). Sin nombres ambiguos («Rosa», «Franco»): esos se tapan.
+ */
+const PALABRAS_COMUNES = conjunto(`
+  quiero quisiera queria necesito necesitaria necesitaba busco buscaba consulto consulta consultas pregunto pregunta
+  tengo tenia tenemos tienen tenes estoy estaba estamos vi vengo vine les los las te me nos mi mis un una el la por para
+  pueden puede podes podrian podria sabes saben hacen trabajan venden
+  hola holaa holis buen buena buenas buenos dia dias tardes noches gracias muchas perfecto perfecta bueno dale ok okey
+  listo si no claro genial joya barbaro excelente igualmente saludos disculpa disculpe perdon exacto correcto obvio seguro
+  entiendo entendido ah ahh mmm ja jaja jajaja che mira bien mal todo nada info informacion precio precios plan planes
+  cuanto cuanta como que quien cuando donde porque ustedes usted vos senor senora doctor doctora chicos gente amigo amiga
+  manana hoy ahora despues luego tarde temprano siempre nunca ya todavia vale hello hi
+`);
+
+/** Saludos después de los que suele ir el nombre («hola, yamila acá»). */
+const SALUDOS = conjunto(`hola holaa holis buenas buenos buen dia dias tardes noches`);
+
+/** Palabras que indican que quien escribe se presenta: «Yamila acá», «yamila aca». */
+const ACA = conjunto(`aca aqui`);
 
 /** Palabras con mayúscula que no son datos de nadie (marcas, obras sociales, lugares, saludos). */
 export const LISTA_BLANCA = conjunto(`
@@ -172,13 +194,33 @@ function taparNombresSueltos(t: string): string {
     if (esMarcador(k) || w.length < 2 || LISTA_BLANCA.has(n)) return false;
     return mayuscula(w) && !esInicio(k);
   };
+  // 06/12 (revisión de Ingeniería de bots): señales de que una palabra suelta es el nombre de quien escribe.
+  const comun = (n: string) => PALABRAS_COMUNES.has(n) || CORTAN.has(n) || LISTA_BLANCA.has(n);
+  const entre = (a: number, b: number) => t.slice(fichas[a].f, fichas[b].i);
+  // Después de la palabra viene un corte (punto, coma, dos puntos) o el final del texto.
+  const sigueCorte = (k: number) => {
+    const resto = k + 1 < fichas.length ? entre(k, k + 1) : t.slice(fichas[k].f);
+    return k + 1 >= fichas.length ? /^[\s.,;:!?…]*$/u.test(resto) : /^\s*[.,;:]/u.test(resto);
+  };
+  // La palabra que sigue es «acá», «aca» o «aquí».
+  const sigueAca = (k: number) => k + 1 < fichas.length && ACA.has(normal(fichas[k + 1].w)) && /^\s+$/.test(entre(k, k + 1));
+  // Abre una cláusula: inicio de la oración, después de una coma o justo después de un saludo.
+  const trasSaludo = (k: number) => k > 0 && SALUDOS.has(normal(fichas[k - 1].w)) && /^[\s,!¡]+$/u.test(entre(k - 1, k));
+  const abreClausula = (k: number) => esInicio(k) || (k > 0 && /,\s*$/u.test(entre(k - 1, k))) || trasSaludo(k);
   const tapar: boolean[] = fichas.map((_, k) => {
     const { w } = fichas[k];
     const n = normal(w);
     if (esMarcador(k) || LISTA_BLANCA.has(n)) return false;
     if (NOMBRES_FRECUENTES.has(n)) return true;
+    // «yamila aca», «hola, yamila acá»: la palabra suelta antes de «acá» que abre la cláusula es un nombre, en
+    // cualquier forma. También la que sigue a un saludo («hola yamila, quiero info»).
+    if (w.length >= 2 && !comun(n) && !PALABRAS_NO_NOMBRE.has(n) && abreClausula(k) && sigueAca(k)) return true;
+    if (w.length >= 2 && !comun(n) && !PALABRAS_NO_NOMBRE.has(n) && trasSaludo(k)) return true;
     if (!mayuscula(w) || w.length < 2) return false;
-    if (!esInicio(k)) return true;
+    // Con mayúscula en medio de la oración: nombre, salvo palabras comunes («Hola Quisiera saber»).
+    if (!esInicio(k)) return !PALABRAS_COMUNES.has(n);
+    // Al abrir la oración y sola antes de un punto o una coma («Yamila. Quiero info»): nombre, salvo palabras comunes.
+    if (!comun(n) && !PALABRAS_NO_NOMBRE.has(n) && (sigueCorte(k) || sigueAca(k))) return true;
     // Al abrir la oración: es nombre si es uno ambiguo («Rosa») o si lo sigue otro nombre («Martina Gómez acá»).
     if (NOMBRES_AMBIGUOS.has(n)) return true;
     const sig = fichas[k + 1];
