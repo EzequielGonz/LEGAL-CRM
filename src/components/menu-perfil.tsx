@@ -12,14 +12,17 @@ import { LogoPerfil } from "@/components/ui/logo-perfil";
 import { abrirAsistente } from "@/components/asistente/asistente-panel";
 import { HojaMas } from "@/components/menu-mas";
 import { SelectorModo } from "@/components/ui/selector-modo";
+import { InterruptorTutorial } from "@/components/ayuda/interruptor-tutorial";
+import { abrirBuscador } from "@/components/ayuda/eventos";
 
 /**
  * Menú de los cuatro perfiles (renovado 18/10; 24/10: grupos «Trabajo» y
  * «Configurar», modo oscuro o claro), igual en todos los perfiles. Cambia la marca (logo, nombre y
  * color del acento). Las vistas de cada sección se eligen con las pestañas
  * de arriba del contenido. En pantallas chicas se pliega en una barra con
- * botón «Menú». Abajo, la Bandeja para Claude (tarjeta negra, 19/10) justo
- * arriba del asistente IA («Pedile algo», Gemini).
+ * botón «Menú». Abajo: Cerebro, modo oscuro, modo tutorial (10/12, B1), cambiar de perfil y salir.
+ * Barra del menú (10/12, B1): Hoy · Chats · Contactos · Campañas · Resultados · Más. Jarvis y la Bandeja
+ * son los dos asistentes (Jarvis en el encabezado, la Bandeja en «Más»).
  */
 const CLAVE_PLEGADO = "menu-plegado";
 
@@ -125,9 +128,18 @@ export function MenuPerfil({ slug, nombre, logo, menu = null }: { slug: SlugPerf
           <LogoPerfil slug={slug} src={logoUrl} tamano="sm" />
           <p className="truncate text-sm font-semibold text-slate-950">{titulo}</p>
         </div>
-        <button type="button" onClick={() => abrirAsistente()} className="tactil inline-flex items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100" aria-label="Abrir Jarvis">
-          <Icono nombre="asistente" className="h-5 w-5 text-gold-600" />
-        </button>
+        <div className="flex items-center gap-1">
+          {/* 10/12 (B1): buscar en el perfil desde el celular. */}
+          <button type="button" onClick={abrirBuscador} className="tactil inline-flex items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100" aria-label="Buscar en este perfil">
+            <svg aria-hidden="true" viewBox="0 0 20 20" className="h-5 w-5">
+              <circle cx="9" cy="9" r="6" fill="none" stroke="currentColor" strokeWidth="1.8" />
+              <path d="M13.5 13.5 17 17" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+            </svg>
+          </button>
+          <button type="button" onClick={() => abrirAsistente()} className="tactil inline-flex items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100" aria-label="Abrir Jarvis">
+            <Icono nombre="asistente" className="h-5 w-5 text-gold-600" />
+          </button>
+        </div>
       </div>
 
       {/* 22/11: barra inferior del celular con los cinco destinos y «Más». La activa muestra su nombre. */}
@@ -228,6 +240,7 @@ export function MenuPerfil({ slug, nombre, logo, menu = null }: { slug: SlugPerf
           </Link>
           <div className="menu-texto">
             <SelectorModo />
+            <InterruptorTutorial />
             <Link href="/perfiles" className="block min-h-[2.75rem] content-center rounded-lg px-3 py-1.5 text-xs font-medium lg:min-h-0">
               Cambiar de perfil
             </Link>

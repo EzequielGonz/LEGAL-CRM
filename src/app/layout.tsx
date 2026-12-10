@@ -19,6 +19,7 @@ import "./vivo.css";
 import { Suspense } from "react";
 import { SCRIPT_MODO } from "@/lib/modo";
 import { RecordarPerfil } from "@/components/perfiles/recordar-perfil";
+import { AyudaGlobal } from "@/components/ayuda/ayuda-global";
 
 // Fuentes autoalojadas por Next (16/10). 22/11: Inter Tight para toda la
 // operación y JetBrains Mono para rótulos y cifras chicas, como /cerebro;
@@ -79,6 +80,8 @@ export default function RootLayout({
         <Suspense fallback={null}>
           <RecordarPerfil />
         </Suspense>
+        {/* 10/12 (B1): búsqueda Ctrl+K y modo tutorial, una sola vez para todo el panel (no en /login ni /landing). */}
+        <AyudaGlobal />
       </body>
     </html>
   );
