@@ -191,9 +191,18 @@ export function crearPersonaje(asp) {
     if (o.entero && o.camina !== undefined && !o.prop && emo !== 'sorprendido') { const sw = Math.sin(o.camina) * 70; TR = [-150 - Math.abs(sw) * .2, 360 + sw]; TL = [150 + Math.abs(sw) * .2, 360 - sw]; }
     if (emo === 'enojado') { TR[1] += Math.sin(t * 14) * 10; TL[1] += Math.sin(t * 14 + 1) * 10; }
     if (o.prop) TL = [70, 250];
+    // gesto propio del personaje (su firma), en los planos tranquilos
+    const gs = (emo === 'neutro' || emo === 'aliviado') ? o.gesto : null; let gAb = false;
+    if (gs === 'nada') { TR = [-110 + Math.sin(t * 7) * 34, -40]; gAb = true; }
+    if (gs === 'palmas') { TR = [-215, 130]; if (!o.prop) TL = [215, 130]; gAb = true; }
+    if (gs === 'hombros') { TR = [-245, 300]; if (!o.prop) TL = [245, 300]; gAb = true; }
+    if (gs === 'audio' && o.prop) TL = [34, -30];
+    if (gs === 'lejos' && o.prop) TL = [175, -95];
+    if (gs === 'cuenta' && o.prop) { TL = [70, 110]; TR = [-10, 160]; }
+    if (gs === 'subraya' && o.prop) TL = [50, 170 + Math.sin(t * 5) * 20];
     const kk = eOut(clamp(o.tEmo ?? 1, 0, 1) * 1.6);
     const base = GESTO.neutro; TR = [lerp(base.R[0], TR[0], kk), lerp(base.R[1], TR[1], kk)]; if (!o.prop) TL = [lerp(base.L[0], TL[0], kk), lerp(base.L[1], TL[1], kk)];
-    const tipoR = ges.puno ? 'puno' : ges.abierta ? 'abierta' : 'normal';
+    const tipoR = gAb ? 'abierta' : ges.puno ? 'puno' : ges.abierta ? 'abierta' : 'normal';
     brazo(ctx, [-158, 52], TR, -1, tipoR, manga);
     const ML = brazo(ctx, [158, 52], TL, 1, o.prop ? 'normal' : (ges.puno ? 'puno' : emo === 'sorprendido' ? 'abierta' : 'normal'), manga);
     if (o.prop) { ctx.save(); ctx.translate(ML[0] - 20, ML[1] - 40); o.prop(ctx); ctx.restore(); mano(ctx, ML, 'normal', 1); }
