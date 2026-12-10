@@ -88,7 +88,7 @@ function BotonArreglo({ a, tituloId }: { a: Arreglo; tituloId: string }) {
   const pideConfirmar = a.tipo !== "revisar_linea";
   const pregunta =
     a.tipo === "reintentar_seguimientos"
-      ? `¿Vuelvo a poner en cola los que fallaron de ${ETIQUETA_RUBRO[a.perfil]} (hasta 25)? No toca los que no se sabe si llegaron.`
+      ? `¿Vuelvo a poner en cola ${Math.min(a.cantidad, 25)} ${Math.min(a.cantidad, 25) === 1 ? "mensaje que falló" : "mensajes que fallaron"} de ${ETIQUETA_RUBRO[a.perfil]}? Se mandan de verdad a esas personas (también desde la Preview, que usa la misma base). No toca los que no se sabe si llegaron.`
       : a.tipo === "oficina"
         ? `¿Lo mando a la Oficina${a.alcance.tipo === "rubros" ? ` solo para ${ETIQUETA_RUBRO[a.alcance.rubros[0]]}` : " para todo el panel"}?`
         : "";

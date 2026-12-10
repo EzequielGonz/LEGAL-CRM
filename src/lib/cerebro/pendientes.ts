@@ -137,7 +137,7 @@ export function cambioDeAccion(a: AccionValidada, ahora: Date = new Date()): Par
       return { estado: "archivado", cerrado_at: at, updated_at: at };
     case "reabrir":
       // La regla que dejó «Responder» se archiva en el servidor; acá se suelta el vínculo.
-      return { estado: "abierto", cerrado_at: null, conocimiento_id: null, updated_at: at };
+      return { estado: "abierto", cerrado_at: null, conocimiento_id: null, respuesta: null, updated_at: at };
   }
 }
 
@@ -206,4 +206,13 @@ export function filaAPendiente(f: unknown): PendienteVivo | null {
     updated_at: typeof o.updated_at === "string" ? o.updated_at : "",
     cerrado_at: typeof o.cerrado_at === "string" ? o.cerrado_at : null,
   };
+}
+
+/**
+ * 06/12 (revisión de Ingeniería): un pendiente delegado no se reabre mientras su tarea siga abierta en la
+ * Oficina; si no, al delegarlo otra vez quedarían dos tareas para lo mismo.
+ */
+export const ESTADOS_TAREA_ABIERTA = ["pendiente", "en_curso", "en_espera"] as const;
+export function tareaDelegadaAbierta(estadoTarea: string | null | undefined): boolean {
+  return !!estadoTarea && (ESTADOS_TAREA_ABIERTA as readonly string[]).includes(estadoTarea);
 }

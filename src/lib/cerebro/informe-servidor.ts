@@ -24,6 +24,7 @@ async function turnosDeLaSemana(desde: string): Promise<FilaTurno[]> {
       .select("rubro_id, latencia_ms, resultado, uso, costo_usd")
       .gte("created_at", desde)
       .order("created_at", { ascending: true })
+      .order("id", { ascending: true }) // created_at se repite: con id, las páginas no repiten ni saltean filas.
       .range(de, de + PAGINA - 1);
     if (error) throw error;
     const filas = (data ?? []) as unknown as FilaTurno[];
@@ -72,6 +73,10 @@ export async function generarInformeSemanal(origen: "cron" | "panel", ahora: Dat
       .select("id")
       .single();
     if (!error) return { ok: true, id: String((data as any).id), semana: lunes, version, titulo: informe.titulo };
+    // 23514: el límite de 50 versiones por semana (0690). Se avisa claro en vez de un 500 genérico.
+    if ((error as any).code === "23514" || version > 50) {
+      return { ok: false, error: "Ya hay 50 versiones de esta semana: no se pueden generar más hasta la semana que viene.", status: 409 };
+    }
     if ((error as any).code !== "23505") {
       console.error("[cerebro/informe]", error.message);
       return { ok: false, error: "No se pudo guardar el informe.", status: 500 };

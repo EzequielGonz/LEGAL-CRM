@@ -112,8 +112,8 @@ export function alertasVivas(d: DatosVivos): AlertaViva[] {
     out.push({
       clave: `semana:${p.slug}`,
       gravedad: "media",
-      titulo: `${NOMBRE_RUBRO[p.slug]} no envió nada esta semana`,
-      detalle: "Ni campañas ni seguimientos en 7 días. Revisá las líneas y las campañas de ese perfil.",
+      titulo: `${NOMBRE_RUBRO[p.slug]} no envió campañas esta semana`,
+      detalle: "Ninguna campaña envió mensajes en 7 días. Revisá las líneas y las campañas de ese perfil.",
       perfil: p.slug,
       href: p.slug === "juridico" ? "/campanas" : `/panel/${p.slug}/campanas`,
     });

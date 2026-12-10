@@ -6,6 +6,7 @@ import {
   accionPermitida,
   cambioDeAccion,
   conocimientoAArchivar,
+  tareaDelegadaAbierta,
   conocimientoDeRespuesta,
   datosDelegacion,
   deshacerReserva,
@@ -83,13 +84,11 @@ export async function PATCH(request: Request) {
     if (!propio) return NextResponse.json({ error: "Este pendiente es de un rubro: delegalo a ese rubro." }, { status: 400 });
   }
 
-  // Deshacer una respuesta: la regla que dejó se archiva antes de reabrir.
-  const archivar = conocimientoAArchivar(p, v.valor.accion);
-  if (archivar) {
-    const { error: errA } = await db.from("cerebro_conocimiento" as any).update({ archivada_at: new Date().toISOString() }).eq("id", archivar).is("archivada_at", null);
-    if (errA) {
-      console.error("[cerebro/pendientes→archivar regla]", errA.message);
-      return NextResponse.json({ error: "No se pudo archivar la regla que dejó la respuesta. Probá de nuevo." }, { status: 500 });
+  // Un delegado no se reabre mientras su tarea siga abierta en la Oficina (si no, quedan dos tareas para lo mismo).
+  if (v.valor.accion === "reabrir" && p.estado === "delegado" && p.delegado_bandeja_id) {
+    const { data: t } = await db.from("bandeja_claude" as any).select("estado").eq("id", p.delegado_bandeja_id).maybeSingle();
+    if (tareaDelegadaAbierta((t as { estado?: string } | null)?.estado)) {
+      return NextResponse.json({ error: "La tarea delegada sigue abierta en la Oficina: terminala o descartala allá antes de reabrir." }, { status: 409 });
     }
   }
 
@@ -101,6 +100,19 @@ export async function PATCH(request: Request) {
   }
   if (!data) return NextResponse.json({ error: CAMBIO }, { status: 409 });
   let item = filaAPendiente(data);
+
+  // Deshacer una respuesta: la regla que dejó se archiva recién cuando el pendiente se reabrió de verdad
+  // (si otro lo cambió antes, el 409 de arriba corta y la regla sigue viva). Nada se borra: se archiva.
+  const archivar = conocimientoAArchivar(p, v.valor.accion);
+  let reglaArchivada = false;
+  let aviso: string | null = null;
+  if (archivar) {
+    const { error: errA } = await db.from("cerebro_conocimiento" as any).update({ archivada_at: new Date().toISOString() }).eq("id", archivar).is("archivada_at", null);
+    if (errA) {
+      console.error("[cerebro/pendientes→archivar regla]", errA.message);
+      aviso = "El pendiente se reabrió, pero la regla que dejó la respuesta sigue activa: archivala desde la Memoria.";
+    } else reglaArchivada = true;
+  }
 
   let tareaId: string | null = null;
   let tareas = 0;
@@ -135,5 +147,5 @@ export async function PATCH(request: Request) {
       else if (d3) item = filaAPendiente(d3);
     }
   }
-  return NextResponse.json({ item, tarea: tareaId, tareas, aprendido, reglaArchivada: !!archivar });
+  return NextResponse.json({ item, tarea: tareaId, tareas, aprendido, reglaArchivada, aviso });
 }

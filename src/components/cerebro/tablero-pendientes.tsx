@@ -130,7 +130,7 @@ export function TableroPendientes({ disponible, items: inicial, claude }: { disp
         responder: j.aprendido ? "Listo: guardé la respuesta y el Cerebro ya la usa al contestar." : "Listo: guardé la respuesta.",
         delegar: j.tareas > 1 ? `Listo: quedaron ${j.tareas} tareas (una por rubro) en la mesa de entrada de la Oficina.` : "Listo: quedó en la mesa de entrada de la Oficina.",
         archivar: "Listo: lo archivé (no se borra).",
-        reabrir: j.reglaArchivada ? "Listo: volvió a la lista y la regla que había dejado la respuesta quedó archivada (el Cerebro ya no la usa)." : "Listo: volvió a la lista.",
+        reabrir: j.aviso ? `Volvió a la lista. ${j.aviso}` : j.reglaArchivada ? "Listo: volvió a la lista y la regla que había dejado la respuesta quedó archivada (el Cerebro ya no la usa)." : "Listo: volvió a la lista.",
       };
       setAviso({ ok: true, texto: textos[accion], deshacer: accion === "reabrir" || accion === "delegar" ? undefined : p.id });
       setAbierto(null);

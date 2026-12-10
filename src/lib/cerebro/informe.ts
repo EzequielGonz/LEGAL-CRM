@@ -139,7 +139,7 @@ export function armarInforme(d: DatosInforme): Informe {
   const cifras: Record<string, unknown> = { desde: d.desde, hasta: d.hasta, latidoMs: d.latidoMs, rubros: {} as Record<string, unknown> };
   const porRubro = cifras.rubros as Record<string, unknown>;
 
-  lineas.push(`Semana del ${d.desde.slice(0, 10)} al ${d.hasta.slice(0, 10)}. Solo cifras agregadas, sin datos de personas.`);
+  lineas.push(`Semana del ${ddmm(d.desde) || d.desde.slice(0, 10)} al ${ddmm(d.hasta) || d.hasta.slice(0, 10)}. Solo cifras agregadas, sin datos de personas.`);
   lineas.push("");
   lineas.push("## Velocidad");
   lineas.push(`- Latido del servidor (tareas automáticas): ${seg(d.latidoMs)} la última vuelta.`);
@@ -209,7 +209,7 @@ export function aprendizajesDe(d: DatosInforme, bots: Partial<Record<RubroSlug, 
     const c = d.captacion.find((x) => x.perfil === slug)?.cifras;
     if (b && b.turnos >= 10 && b.errores / b.turnos >= 0.1) out.push(`${NOMBRE_RUBRO[slug]}: más del 10 % de las respuestas del bot dieron error. Revisar en Salud.`);
     if (b && b.p90Ms != null && b.p90Ms > 30_000) out.push(`${NOMBRE_RUBRO[slug]}: el bot tarda más de 30 s en el 10 % más lento de las respuestas.`);
-    if (c && (c.enviados.actual ?? 0) === 0) out.push(`${NOMBRE_RUBRO[slug]}: no salió ningún mensaje de campaña en la semana.`);
+    if (c && c.enviados.actual === 0) out.push(`${NOMBRE_RUBRO[slug]}: no salió ningún mensaje de campaña en la semana.`);
     const ca = c?.captados.actual;
     const cb = c?.captados.anterior;
     if (ca != null && cb != null && cb >= 3 && ca <= cb / 2) out.push(`${NOMBRE_RUBRO[slug]}: los captados cayeron a la mitad o menos (${ca} contra ${cb}).`);
