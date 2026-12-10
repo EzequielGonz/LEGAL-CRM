@@ -8,7 +8,9 @@ import assert from "node:assert/strict";
 import {
   buscarPruebaEnHistorial,
   citaEstaEnMensaje,
+  esRechazo,
   notaSinPrueba,
+  PROPUESTA_DE_LLAMADA,
   pideLlamada,
   proponeLlamada,
   validarPruebaDeCaptacion,
@@ -330,4 +332,51 @@ test("A6 revisión: horario con negativa no es aceptar la llamada", () => {
   for (const frase of ["Mañana a la tarde", "No hay problema, a la tarde", "Dale, salgo del trabajo a las 18"]) {
     assert.equal(valida("juridico", frase, propuesta).ok, true, frase);
   }
+});
+
+// ---------------------------------------------------------------------------
+// Arreglos de la integración (06/12): revisión de Ingeniería de p5/captados.
+// ---------------------------------------------------------------------------
+
+test("06/12: respuestas a la propuesta que no aceptan la llamada no captan, en los 4 rubros", () => {
+  const rubros: RubroSlug[] = ["juridico", "coberturas_medicas", "agencia_0km", "marketing"];
+  const frases = [
+    "Por favor no",
+    "Sí pero no ahora",
+    "Mañana tengo turno con el médico",
+    "Mañana viajo",
+    "Ok gracias",
+    "Perfecto, gracias por la info",
+    "Dale, pasame precios por acá",
+    "Bueno, mandame info por acá",
+    "Sí, me interesa el plan",
+  ];
+  for (const rubro of rubros) {
+    const propuesta = PROPUESTA_DE_LLAMADA[rubro].match(/«([^»]+)»/)?.[1] ?? "¿Te llamamos a la mañana o a la tarde?";
+    for (const frase of frases) {
+      const r = valida(rubro, frase, propuesta);
+      assert.equal(r.ok, false, `${rubro} · «${frase}»: ${JSON.stringify(r)}`);
+    }
+    // Y una aceptación clara sigue valiendo.
+    assert.equal(valida(rubro, "Dale, a la tarde", propuesta).ok, true, `${rubro} · «Dale, a la tarde»`);
+  }
+});
+
+test("06/12: dudas, contacto propio y retractación no son pedido de llamada", () => {
+  assert.equal(pideLlamada("juridico", "No sé si me conviene que me llamen"), false);
+  assert.equal(pideLlamada("juridico", "Quiero hablar con mi abogado primero"), false);
+  assert.equal(pideLlamada("juridico", "Pueden llamarme? o mejor no"), false);
+  assert.equal(pideLlamada("coberturas_medicas", "Prefiero consultarlo con mi asesor"), false);
+  assert.equal(pideLlamada("agencia_0km", "Lo hablo con mi vendedor de siempre"), false);
+  // Los pedidos claros siguen valiendo.
+  assert.equal(pideLlamada("juridico", "Quiero hablar con un abogado del estudio"), true);
+  assert.equal(pideLlamada("juridico", "Mejor no, llamame a la tarde"), true);
+  assert.equal(esRechazo("Pueden llamarme? o mejor no"), true);
+});
+
+test("06/12: «Lo pienso. Dale» no capta, ni citado ni buscado en el historial", () => {
+  const propuesta = "¿Querés que te llame un abogado del estudio?";
+  assert.equal(valida("juridico", "Lo pienso. Dale", propuesta).ok, false);
+  const h = [sal(propuesta), ent("Lo pienso. Dale")];
+  assert.equal(buscarPruebaEnHistorial("juridico", h).ok, false);
 });

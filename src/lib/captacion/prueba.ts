@@ -205,6 +205,24 @@ const AFIRMA =
 const HORARIO =
   /\b(manana|tarde|noche|mediodia|a la manana|a la tarde|a las \d{1,2}|despues de las|antes de las|desde las|hasta las|lunes|martes|miercoles|jueves|viernes|sabado|hoy|cualquier hora|cualquier momento|\d{1,2} ?(hs|h|horas))\b/;
 
+/**
+ * 06/12 (revisión de Ingeniería de captados): respuestas a la propuesta que NO aceptan la llamada.
+ * «Por favor no», «Sí pero no ahora», «Mañana viajo», «Ok gracias», «Dale, pasame precios por acá»,
+ * «Sí, me interesa el plan»: si no hay prueba válida, no se capta.
+ */
+const ACEPTA_PERO_NO = /\bno$|\b(mejor no|por favor no|no ahora|si pero|pero no)\b/;
+const SIGUE_POR_ESCRITO = /\b(por aca|por aqui|por mensaje|por whatsapp|por wsp|por escrito|mandame|mandenme|pasame|pasenme|enviame|envienme|escribime|escribanme)\b/;
+const CORTESIA_SIN_ACEPTAR = /^(ok|okey|perfecto|bueno|listo|genial|joya)? ?(muchas )?gracias( por la (info|informacion))?$|\bgracias por la (info|informacion)\b/;
+const OCUPADO = /\b(tengo|viajo|viajando|turno|estoy|me voy|voy a estar)\b|(?<!\b(?:del|el|mi|al|un|de) )\btrabajo\b/;
+const LIBRE = /\b(libre|disponible|desocupad[oa]|tengo tiempo|puedo)\b/;
+const SOLO_INTERES = /\bme interesa\b/;
+/** Retractarse en la cláusula siguiente: «Pueden llamarme? o mejor no». */
+const RETRACTA = /^(o )?(mejor )?no$|^o mejor no\b|^mejor no$/;
+/** Duda delante del pedido: «no sé si me conviene que me llamen». */
+const DUDA = /\b(no se si|ni se si|no estoy segur[oa]|dudo (que|si))\b/;
+/** Contacto propio de la persona, no del negocio: «quiero hablar con mi abogado primero». */
+const CONTACTO_PROPIO = /\b(mi|mis|nuestr[oa]s?) (abogad[oa]s?|doctor[a]?|dr|dra|letrad[oa]s?|profesional(es)?|estudio|asesor(a|es|as)?|ejecutiv[oa]s?|promotor(a|es)?|vendedor(a|es|as)?|concesionari[ao]s?|agencia|especialista(s)?|consultor(a|es)?|contador(a)?|medic[oa]s?)\b/g;
+
 /** Presupuesto o precio (Marketing: sin llamada ni reunión es «Interesado»). */
 const PIDE_PRESUPUESTO = /\b(presupuesto|presupuestos|cotizacion|cotizar|cotizame|precio|precios|cuanto sale|cuanto cuesta|cuanto cobran|tarifa)\b/;
 
@@ -225,8 +243,9 @@ type Senal = "pide" | "niega" | "rechaza";
 
 /** ¿La cláusula pide (en el rubro, o en cualquiera si `rubro` es null), lo niega o no dice nada? */
 function pedidoEnClausula(rubro: RubroSlug | null, c: string, textoEntero: string): "pide" | "niega" | null {
-  if (NIEGA_CONTACTO.test(c)) return "niega";
-  const quienEnRubro = (r: RubroSlug) => QUIEN_CONTACTA[r].test(textoEntero) || QUIEN_GENERICO.test(textoEntero);
+  if (NIEGA_CONTACTO.test(c) || RETRACTA.test(c)) return "niega";
+  const sinPropios = textoEntero.replace(CONTACTO_PROPIO, " ");
+  const quienEnRubro = (r: RubroSlug) => QUIEN_CONTACTA[r].test(sinPropios) || QUIEN_GENERICO.test(sinPropios);
   const quien = rubro ? quienEnRubro(rubro) : (Object.keys(QUIEN_CONTACTA) as RubroSlug[]).some(quienEnRubro);
   const candidatos: RegExp[] = [PIDE_LLAMADA, PIDE_CONTACTO_DIRECTO];
   if (!rubro || rubro === "marketing") candidatos.push(PIDE_REUNION);
@@ -235,6 +254,8 @@ function pedidoEnClausula(rubro: RubroSlug | null, c: string, textoEntero: strin
   for (const re of candidatos) {
     const m = re.exec(c);
     if (!m) continue;
+    // Con una duda delante («no sé si me conviene que me llamen») no pide ni niega.
+    if (DUDA.test(c.slice(0, m.index))) continue;
     if (!hayNegacion(c.slice(0, m.index))) return "pide";
     hallado = "niega";
   }
@@ -292,8 +313,12 @@ export function proponeLlamada(rubro: RubroSlug, textoSaliente: string | null | 
 export function pideLlamada(rubro: RubroSlug, texto: string | null | undefined): boolean {
   const tn = normalizarTexto(texto);
   if (!tn) return false;
-  for (const c of clausulas(texto)) {
+  const cs = clausulas(texto);
+  for (let i = 0; i < cs.length; i++) {
+    const c = cs[i];
     if (pedidoEnClausula(rubro, c, tn) !== "pide") continue;
+    // «Pueden llamarme? o mejor no»: se retractó después.
+    if (cs.slice(i + 1).some((x) => RETRACTA.test(x) || NIEGA_CONTACTO.test(x))) continue;
     if (rubro === "marketing") return true;
     // «que me llame un vendedor» en Jurídico: pide la llamada, pero de alguien que no es de este rubro.
     const deOtro = (Object.keys(QUIEN_CONTACTA) as RubroSlug[]).filter((r) => r !== rubro && r !== "marketing").some((r) => QUIEN_CONTACTA[r].test(tn));
@@ -313,7 +338,13 @@ export function esAfirmacionOHorario(texto: string | null | undefined): boolean 
   if (/\bme llamo\b/.test(t)) return false;
   // Un relato largo con un «sí» al principio no es una respuesta a la propuesta.
   if (t.split(" ").length > 14) return false;
-  return AFIRMA.test(t) || HORARIO.test(t);
+  // «Por favor no», «Sí pero no ahora», «Dale, pasame precios por acá», «Ok gracias», «Sí, me interesa el plan».
+  if (ACEPTA_PERO_NO.test(t) || SIGUE_POR_ESCRITO.test(t) || CORTESIA_SIN_ACEPTAR.test(t) || SOLO_INTERES.test(t)) return false;
+  // «Mañana viajo», «Mañana tengo turno con el médico»: un horario con algo que lo ocupa no acepta.
+  if (HORARIO.test(t) && OCUPADO.test(t) && !LIBRE.test(t)) return false;
+  if (AFIRMA.test(t)) return true;
+  // Un horario solo vale si es casi solo la franja («A la tarde», «Mañana a las 10»).
+  return HORARIO.test(t) && t.split(" ").length <= 7;
 }
 
 /**
@@ -389,7 +420,8 @@ export function validarPruebaDeCaptacion(rubro: RubroSlug, historial: MensajeDeH
   // La prueba tiene que estar en lo citado, no solo en otra parte del mensaje.
   if (pideLlamada(rubro, citaLimpia)) return { ok: true, tipo: "pidio", ...base };
 
-  if (esAfirmacionOHorario(citaLimpia)) {
+  // «Lo pienso. Dale»: un «sí» con una duda o un rechazo suave en el mismo mensaje no acepta la propuesta.
+  if (esAfirmacionOHorario(citaLimpia) && !RECHAZO_SUAVE.test(normalizarTexto(texto))) {
     // Responde a nuestro último mensaje; o al anterior, si el último solo preguntaba el horario.
     const previos = historial.slice(0, idx).filter((x) => x.direction === "saliente");
     const ultimo = previos[previos.length - 1];
