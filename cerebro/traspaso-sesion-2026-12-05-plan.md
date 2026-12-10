@@ -1,5 +1,7 @@
 # Traspaso · plan del panel y acelerador del negocio, 05/12 (LEER PRIMERO AL RETOMAR)
 
+> **10/12: para retomar, leé primero `cerebro/traspaso-sesion-2026-12-10.md`.** Este archivo queda como detalle de los pedidos del 05/12.
+
 Sesión que lo dejó: session_01FuLgni3XwqMYQwPfHGCnVY (06/12 ~00:40 UTC). Subagentes cortados por el límite de 5 h de Claude.
 
 ## Pedidos del dueño en esta sesión (vigentes; textuales en `cerebro/conversaciones/2026-12-05.md`)
