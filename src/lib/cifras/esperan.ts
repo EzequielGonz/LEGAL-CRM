@@ -97,6 +97,8 @@ export interface UltimoMensaje {
 export interface RespuestaHumana {
   conversation_id: string;
   created_at: string;
+  /** 10/12: un mensaje del equipo que no llegó («fallido») no cuenta como respuesta. */
+  delivery_status?: string | null;
 }
 
 /**
@@ -115,6 +117,7 @@ export function siguenEsperando<T extends { conversationId: string | null; desde
   const ultimo = new Map(ultimos.map((m) => [m.conversation_id, m]));
   const ultimaHumana = new Map<string, number>();
   for (const h of humanas) {
+    if (h.delivery_status === "fallido") continue;
     const t = Date.parse(h.created_at);
     if (Number.isFinite(t) && t > (ultimaHumana.get(h.conversation_id) ?? Number.NEGATIVE_INFINITY)) ultimaHumana.set(h.conversation_id, t);
   }

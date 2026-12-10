@@ -6,6 +6,7 @@ import { colasDeHoy, ultimosMensajesDe, type FilaConNombre } from "@/lib/hoy/col
 import { personasQueEsperan, siguenEsperando, type EntradaEspera, type PersonaQueEspera, type RespuestaHumana } from "@/lib/cifras/esperan";
 import { cifrasDeEspera, type CifrasRubro } from "@/lib/cifras";
 import { crearMemoriaCorta, olvidarCifras } from "@/lib/cifras/memoria";
+import { enTandas, leerTodasLasPaginas } from "@/lib/cifras/paginar";
 
 /**
  * Lectura única de las cifras de un rubro (05/12, plan A7). Todas las pantallas que muestran
@@ -26,7 +27,8 @@ export interface QuienesEsperan {
   captadosSinDerivar: number | null;
 }
 
-const TOPE_PIDIERON = 500;
+/** Tope de seguridad (no de pantalla): si se pasa, la cifra figura «—». */
+const TOPE_PIDIERON = 5000;
 
 /**
  * Quienes pidieron una persona y siguen sin respuesta de alguien del equipo (06/12, revisión de Ingeniería).
@@ -35,24 +37,40 @@ const TOPE_PIDIERON = 500;
  */
 async function pidieronSinRespuesta(rubroId: string): Promise<EntradaEspera[]> {
   const s = createAdminClient();
-  const r = await (aplicarCondiciones((s.from("opportunities") as any).select("id, contact_id, conversation_id, last_inbound_at, updated_at, interest_reason, contacts(full_name)").eq("rubro_id", rubroId), ESPERAN_A_UNA_PERSONA) as any)
-    .order("last_inbound_at", { ascending: true, nullsFirst: false })
-    .limit(TOPE_PIDIERON);
-  if (r.error) throw r.error;
-  const entradas: EntradaEspera[] = ((r.data ?? []) as any[]).map((o: any) => ({ contactId: o.contact_id ?? null, conversationId: o.conversation_id ?? null, nombre: o.contacts?.full_name ?? null, desde: o.last_inbound_at ?? o.updated_at ?? null, texto: o.interest_reason ?? null, oportunidadId: o.id ?? null }));
+  // 10/12: completa, de a páginas; si pasa el tope de seguridad, error («—»), nunca una cifra recortada.
+  const r = await leerTodasLasPaginas<any>(
+    (desde, hasta) =>
+      (aplicarCondiciones((s.from("opportunities") as any).select("id, contact_id, conversation_id, last_inbound_at, updated_at, interest_reason, contacts(full_name)").eq("rubro_id", rubroId), ESPERAN_A_UNA_PERSONA) as any)
+        .order("last_inbound_at", { ascending: true, nullsFirst: false })
+        .order("id", { ascending: true })
+        .range(desde, hasta),
+    { pagina: 1000, tope: TOPE_PIDIERON }
+  );
+  if (!r.completa) throw new Error(`Más de ${TOPE_PIDIERON} pidieron una persona: la cifra no se puede contar completa.`);
+  const entradas: EntradaEspera[] = (r.filas as any[]).map((o: any) => ({ contactId: o.contact_id ?? null, conversationId: o.conversation_id ?? null, nombre: o.contacts?.full_name ?? null, desde: o.last_inbound_at ?? o.updated_at ?? null, texto: o.interest_reason ?? null, oportunidadId: o.id ?? null }));
   const ids = Array.from(new Set(entradas.map((e) => e.conversationId).filter(Boolean) as string[]));
   if (!ids.length) return entradas;
   const fechas = entradas.map((e) => (e.desde ? Date.parse(e.desde) : NaN));
   const masVieja = fechas.every(Number.isFinite) ? new Date(Math.min(...fechas)).toISOString() : null;
   const [ultimos, humanas] = await Promise.all([
     ultimosMensajesDe(ids),
-    (async () => {
-      let q = (s.from("messages") as any).select("conversation_id, created_at").in("conversation_id", ids).eq("sender_type", "admin").is("duplicate_of", null);
-      if (masVieja) q = q.gte("created_at", masVieja);
-      const x = await q.order("created_at", { ascending: false }).limit(1000);
-      if (x.error) throw x.error;
-      return (x.data ?? []) as RespuestaHumana[];
-    })(),
+    // 10/12 (revisión de Ingeniería): sin tope global de 1000 (con mucho movimiento se caía el último mensaje del
+    // equipo en los chats más viejos y la persona se contaba de más). De a tandas de chats y de a páginas hasta
+    // agotar; si pasa el tope de seguridad, error («—»). Trae `delivery_status`: un mensaje fallido no es respuesta.
+    Promise.all(
+      enTandas(ids, 100).map(async (tanda) => {
+        const r = await leerTodasLasPaginas<RespuestaHumana>(
+          (desde, hasta) => {
+            let q = (s.from("messages") as any).select("conversation_id, created_at, delivery_status").in("conversation_id", tanda).eq("sender_type", "admin").is("duplicate_of", null);
+            if (masVieja) q = q.gte("created_at", masVieja);
+            return q.order("created_at", { ascending: false }).order("id", { ascending: false }).range(desde, hasta);
+          },
+          { pagina: 1000, tope: 20_000 }
+        );
+        if (!r.completa) throw new Error("Demasiados mensajes del equipo para contar «pidieron una persona» completo.");
+        return r.filas;
+      })
+    ).then((partes) => partes.flat()),
   ]);
   return siguenEsperando(entradas, ultimos, humanas);
 }
