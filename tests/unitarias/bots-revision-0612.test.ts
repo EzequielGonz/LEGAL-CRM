@@ -227,3 +227,13 @@ test("activar por comparación: además hace falta la evaluación de esa versió
   const vieja = { created_at: "2026-12-01T10:00:00Z", comercial: 9, fallos_criticos: ["x"] };
   assert.equal(evaluacionHabilitaVersion([vieja, ...ok]).habilita, true);
 });
+
+test("Laboratorio: un recurso de otro perfil no se toca desde esta pestaña", async () => {
+  const { recursoDelPerfil } = await import("../../src/lib/laboratorio/reglas");
+  assert.equal(recursoDelPerfil({ rubro: "coberturas_medicas" }, "coberturas_medicas", "id-cob"), true);
+  assert.equal(recursoDelPerfil({ rubro: "agencia_0km" }, "coberturas_medicas", "id-cob"), false);
+  assert.equal(recursoDelPerfil({ rubro_id: "id-cob" }, "coberturas_medicas", "id-cob"), true);
+  assert.equal(recursoDelPerfil({ rubro_id: "id-otro" }, "coberturas_medicas", "id-cob"), false);
+  assert.equal(recursoDelPerfil(null, "coberturas_medicas", "id-cob"), false);
+  assert.equal(recursoDelPerfil({}, "coberturas_medicas", "id-cob"), false);
+});
