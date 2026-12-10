@@ -23,6 +23,7 @@ import { salidaDeConversacion } from "@/lib/wasender/proveedor";
 import { isContactAllowed } from "@/lib/contacto/reglas";
 import { loadContactCalendar } from "@/lib/contacto/calendario";
 import type { Area } from "@/lib/supabase/database.types";
+import { decidirLineaArchivada } from "@/lib/juridico/linea-unica";
 import type { SourceValues } from "@/lib/plantillas/catalogo";
 import {
   ACCION_LIBERADA,
@@ -106,17 +107,35 @@ async function cargarConversacion(conversationId: string): Promise<Conversacion 
   };
 }
 
-async function ultimoEntrante(conversationId: string): Promise<Date | null> {
+async function ultimoEntrante(conversationId: string): Promise<{ fecha: Date | null; porLineaArchivada: boolean }> {
   const { data } = await createAdminClient()
     .from("messages")
-    .select("created_at")
+    .select("created_at, metadata")
     .eq("conversation_id", conversationId)
     .eq("direction", "entrante")
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
   const t = (data as any)?.created_at ? new Date((data as any).created_at) : null;
-  return t && Number.isFinite(t.getTime()) ? t : null;
+  return {
+    fecha: t && Number.isFinite(t.getTime()) ? t : null,
+    // 06/12: si llegó al número de Penal (archivado), desde Civil solo sale una plantilla.
+    porLineaArchivada: !!decidirLineaArchivada((data as any)?.metadata ?? null),
+  };
+}
+
+/**
+ * 06/12 (revisión de Ingeniería): ¿el texto libre de una persona del panel no puede salir porque la persona le
+ * escribió al número de Penal (archivado)? Devuelve el motivo o null. Lo usa el envío de texto del chat.
+ */
+export async function bloqueoTextoLibre(conversationId: string, ahora = new Date()): Promise<string | null> {
+  const c = await cargarConversacion(conversationId);
+  if (!c || c.canal !== "whatsapp") return null;
+  const entrante = await ultimoEntrante(conversationId);
+  if (!entrante.porLineaArchivada) return null;
+  const salida = await salidaDeConversacion(conversationId).catch(() => null);
+  const decision = decidirComposicion({ ultimoEntrante: entrante.fecha, ahora, canal: c.canal, proveedor: salida?.proveedor ?? "meta", llegoPorLineaArchivada: true });
+  return decision.modo === "texto_libre" ? null : decision.motivo;
 }
 
 /** La línea por la que sale, con las mismas reglas que el seguimiento: nunca se cambia de número ni de rubro. */
@@ -211,7 +230,8 @@ export async function contextoDeReapertura(conversationId: string, ahora = new D
   const c = await cargarConversacion(conversationId);
   if (!c) return null;
   const salida = c.canal === "whatsapp" ? await salidaDeConversacion(conversationId) : null;
-  const decision = decidirComposicion({ ultimoEntrante: await ultimoEntrante(conversationId), ahora, canal: c.canal, proveedor: salida?.proveedor ?? null });
+  const entrante = await ultimoEntrante(conversationId);
+  const decision = decidirComposicion({ ultimoEntrante: entrante.fecha, ahora, canal: c.canal, proveedor: salida?.proveedor ?? null, llegoPorLineaArchivada: entrante.porLineaArchivada });
   const { calendar } = await loadContactCalendar(ahora);
   const fueraDeHorario = !isContactAllowed(ahora, calendar);
   if (decision.modo !== "plantilla") return { decision, linea: null, bloqueo: null, fueraDeHorario, plantillas: [] };
@@ -312,7 +332,8 @@ export async function enviarReapertura(conversationId: string, pedido: PedidoRea
   if (c.canal !== "whatsapp") throw new ReaperturaError("Solo se puede reabrir con plantilla un chat de WhatsApp.");
   if (!c.telefono) throw new ReaperturaError("El contacto no tiene teléfono cargado.");
   const salida = await salidaDeConversacion(conversationId);
-  const decision = decidirComposicion({ ultimoEntrante: await ultimoEntrante(conversationId), ahora, canal: c.canal, proveedor: salida.proveedor });
+  const entrante = await ultimoEntrante(conversationId);
+  const decision = decidirComposicion({ ultimoEntrante: entrante.fecha, ahora, canal: c.canal, proveedor: salida.proveedor, llegoPorLineaArchivada: entrante.porLineaArchivada });
   if (decision.modo !== "plantilla") {
     throw new ReaperturaError(
       decision.modo === "texto_libre" ? "La ventana de 24 h está abierta (o es una línea por QR): escribile directo desde el chat." : decision.motivo

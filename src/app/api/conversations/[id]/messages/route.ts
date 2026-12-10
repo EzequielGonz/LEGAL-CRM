@@ -6,6 +6,7 @@ import { enlaceFirmado, tipoAdjunto } from "@/lib/adjuntos/salientes";
 import { COLUMNAS_HILO } from "@/lib/chat-mensajes";
 import { mensajeVisible, respuestaErrorInterno } from "@/lib/error-publico";
 import { conOlvido } from "@/lib/cifras/servidor";
+import { bloqueoTextoLibre } from "@/lib/chat/reapertura-servidor";
 
 /**
  * 15/11: en cada consulta periódica (con ?after) los audios pasados a texto se
@@ -100,6 +101,11 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
   if (!texto.trim() && !media) {
     return NextResponse.json({ error: "Falta el mensaje o el adjunto." }, { status: 400 });
   }
+
+  // 06/12 (revisión de Ingeniería): si la persona le escribió al número de Penal (archivado), el texto libre saldría
+  // por Civil sin ventana abierta: Meta lo rechaza o le llega desde un número que no conoce. No se manda.
+  const bloqueo = await bloqueoTextoLibre(params.id).catch(() => null);
+  if (bloqueo) return NextResponse.json({ error: bloqueo, code: "linea_archivada" }, { status: 409 });
 
   try {
     await sendOutboundMessage({

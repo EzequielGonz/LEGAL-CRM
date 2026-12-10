@@ -51,6 +51,7 @@ export function PhoneCampaignFlow({
           campaigns={campaigns.filter((c) => c.area === summary.area)}
           channels={channels.filter((c) => c.area === summary.area)}
           lines={lines}
+          perfil={perfil}
         />
       )}
     />
@@ -63,7 +64,9 @@ function CampaignStep({
   campaigns,
   channels,
   lines,
+  perfil,
 }: {
+  perfil: string;
   baseId: string;
   area: string;
   campaigns: CampaignOption[];

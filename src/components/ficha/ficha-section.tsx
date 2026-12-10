@@ -20,6 +20,7 @@ import { fuenteDe, origenEnPalabras } from "@/lib/resultados";
 import { enlaceConversacion } from "@/lib/cartera";
 import { esSlugPerfil } from "@/lib/marca";
 import { decidirComposicion } from "@/lib/chat/reapertura";
+import { decidirLineaArchivada } from "@/lib/juridico/linea-unica";
 import { datosDelExcel } from "@/lib/bases/datos-excel";
 import { filasDeBaseDelRubro } from "@/lib/bases/filas-del-contacto";
 import { salidaDeConversacion } from "@/lib/wasender/proveedor";
@@ -123,18 +124,20 @@ export async function FichaSection({
     ? await Promise.all([
         supabase.from("conversations").select("ai_enabled, channels(type)").eq("id", convId).maybeSingle(),
         supabase.from("messages").select("direction").eq("conversation_id", convId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
-        supabase.from("messages").select("created_at").eq("conversation_id", convId).eq("direction", "entrante").order("created_at", { ascending: false }).limit(1).maybeSingle(),
+        supabase.from("messages").select("created_at, metadata").eq("conversation_id", convId).eq("direction", "entrante").order("created_at", { ascending: false }).limit(1).maybeSingle(),
       ])
     : [{ data: null }, { data: null }, { data: null }];
   // 05/12 (plan 27/11, A8): ventana de 24 h de Meta. Cerrada → «Qué sigue» propone reabrir con plantilla, no «respondé».
   const canalChat = ((conv as any)?.channels?.type as string | undefined) ?? null;
   const entranteEn = (ultimoEntranteMsj as any)?.created_at ? new Date((ultimoEntranteMsj as any).created_at) : null;
   const ahoraFicha = new Date();
-  let composicion = decidirComposicion({ ultimoEntrante: entranteEn, ahora: ahoraFicha, canal: canalChat, proveedor: "meta" });
+  // 06/12: si escribió al número de Penal (archivado), desde Civil solo sale una plantilla.
+  const porLineaArchivada = !!decidirLineaArchivada((ultimoEntranteMsj as any)?.metadata ?? null);
+  let composicion = decidirComposicion({ ultimoEntrante: entranteEn, ahora: ahoraFicha, canal: canalChat, proveedor: "meta", llegoPorLineaArchivada: porLineaArchivada });
   if (convId && composicion.modo === "plantilla") {
     // Solo si de verdad sale por Meta: en una línea por QR (Wasender) no hay ventana.
     const salida = await salidaDeConversacion(convId).catch(() => null);
-    composicion = decidirComposicion({ ultimoEntrante: entranteEn, ahora: ahoraFicha, canal: canalChat, proveedor: salida?.proveedor ?? "meta" });
+    composicion = decidirComposicion({ ultimoEntrante: entranteEn, ahora: ahoraFicha, canal: canalChat, proveedor: salida?.proveedor ?? "meta", llegoPorLineaArchivada: porLineaArchivada });
   }
   const ventanaCerrada = composicion.modo === "plantilla";
 

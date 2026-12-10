@@ -37,6 +37,8 @@ export function decidirComposicion(o: {
   ahora: Date;
   canal: string | null | undefined;
   proveedor?: "meta" | "wasender" | null;
+  /** 06/12: el último mensaje de la persona llegó al número de Penal (archivado). */
+  llegoPorLineaArchivada?: boolean;
 }): DecisionComposicion {
   const canal = o.canal ?? null;
   if (canal !== "whatsapp" && canal !== "instagram" && canal !== "facebook") {
@@ -44,6 +46,15 @@ export function decidirComposicion(o: {
   }
   if (canal === "whatsapp" && o.proveedor === "wasender") {
     return { modo: "texto_libre", cierraEn: null, motivo: "Línea por QR: se puede escribir libre." };
+  }
+  // 06/12 (revisión de Ingeniería): la persona le escribió al número de Penal (archivado). La ventana abierta es la de
+  // ese número: desde Civil el texto libre no le llega. Solo se puede reabrir con una plantilla aprobada desde Civil.
+  if (canal === "whatsapp" && o.llegoPorLineaArchivada) {
+    return {
+      modo: "plantilla",
+      cierraEn: null,
+      motivo: "Escribió al número de Penal (archivado): desde Civil no hay ventana abierta. Solo se puede reabrir con una plantilla aprobada.",
+    };
   }
   const ventana = channelWindow(o.ultimoEntrante, o.ahora);
   if (ventana.open) {
