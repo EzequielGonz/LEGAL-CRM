@@ -253,6 +253,11 @@ export interface TareaOficina {
   triaje: string | null;
   created_at: string;
   tomada_at: string | null;
+  /**
+   * 10/12 (urgentes): la lista que se consulta sola NO trae `arena` ni `resultado_gemini` (eran 3,5 MB y
+   * vencían el tiempo de la base). false = vino de la lista liviana; el detalle se pide al abrir la tarea.
+   */
+  detalle_completo?: boolean;
 }
 
 export function etapaDe(t: Pick<TareaOficina, "estado" | "decision">): Etapa {
@@ -389,7 +394,26 @@ export function filaATareaOficina(f: any): TareaOficina | null {
     triaje: typeof f.triaje === "string" ? f.triaje : null,
     created_at: String(f.created_at ?? f.updated_at ?? ""),
     tomada_at: typeof f.tomada_at === "string" ? f.tomada_at : null,
+    detalle_completo: "arena" in f || "resultado_gemini" in f,
   };
+}
+
+/**
+ * ¿Hay que pedir el detalle de la tarea al abrirla? Sí si vino de la lista liviana y no hay un detalle
+ * de esta misma versión (mismo `updated_at`) ya cargado. Pura.
+ */
+export function necesitaDetalle(t: Pick<TareaOficina, "id" | "updated_at" | "detalle_completo">, d: Pick<TareaOficina, "id" | "updated_at"> | null): boolean {
+  if (t.detalle_completo !== false) return false;
+  return !d || d.id !== t.id || d.updated_at !== t.updated_at;
+}
+
+/**
+ * Junta la tarea de la lista con su detalle (arena y resultado completo de Gemini). Si el detalle es de
+ * otra versión de la tarea, se ignora: manda lo que dice la lista. Pura.
+ */
+export function mezclarDetalle(t: TareaOficina, d: TareaOficina | null): TareaOficina {
+  if (!d || d.id !== t.id || d.updated_at !== t.updated_at) return t;
+  return { ...t, arena: d.arena, resultado_gemini: d.resultado_gemini, detalle_completo: true };
 }
 
 /** Solo enlaces web (nada de javascript: ni data:), como en la Bandeja. */

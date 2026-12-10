@@ -28,7 +28,7 @@ import {
 } from "@/lib/cerebro/memoria";
 import { COLUMNAS_SQL_PENDIENTE, filaAPendiente, type PendienteVivo } from "@/lib/cerebro/pendientes";
 import { MAX_REINTENTOS_CEREBRO, type ConteoSeguimientos } from "@/lib/cerebro/salud-cerebro";
-import { COLUMNAS_OFICINA } from "@/lib/oficina/servidor";
+import { COLUMNAS_LISTA_OFICINA } from "@/lib/oficina/servidor";
 import { filaATareaOficina, type TareaOficina } from "@/lib/oficina/reglas";
 import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
 import { reviewFollowupTask } from "@/lib/seguimiento/panel";
@@ -214,7 +214,7 @@ export async function leerTareasAbiertas(limite = 30): Promise<TareaOficina[]> {
   try {
     const { data, error } = await createAdminClient()
       .from("bandeja_claude" as any)
-      .select(COLUMNAS_OFICINA)
+      .select(COLUMNAS_LISTA_OFICINA)
       .in("estado", ["pendiente", "en_curso", "en_espera"])
       .order("created_at", { ascending: true })
       .limit(limite);
@@ -228,7 +228,7 @@ export async function leerTareasAbiertas(limite = 30): Promise<TareaOficina[]> {
 /** Tareas por id (para mostrar el estado real después de «Ordenale»). */
 export async function leerTareasPorId(ids: readonly string[]): Promise<TareaOficina[]> {
   if (ids.length === 0) return [];
-  const { data, error } = await createAdminClient().from("bandeja_claude" as any).select(COLUMNAS_OFICINA).in("id", ids as string[]);
+  const { data, error } = await createAdminClient().from("bandeja_claude" as any).select(COLUMNAS_LISTA_OFICINA).in("id", ids as string[]);
   if (error) throw error;
   return ((data ?? []) as unknown[]).map(filaATareaOficina).filter((t): t is TareaOficina => !!t);
 }
