@@ -21,13 +21,14 @@ import { seccionesDePerfil } from "@/lib/menu";
 import { fusionarMenu } from "@/lib/personalizacion/menu";
 import { leerMenuPersonal } from "@/lib/personalizacion/servidor";
 import { dejarPedidoDeCodigo } from "@/lib/jarvis/pedido-codigo-servidor";
+import { taparDatosPersonales } from "@/lib/bandeja-claude";
 import { DECLARACIONES_GENERALES, NOMBRE_PERFIL, NOMBRES_GENERALES, declaracionesConPerfil, resolverPerfil, sinPerfil, textoArchivosParaModelo, type ResumenArchivo } from "@/lib/asistente/general";
 import { ejecutarHerramientaGeneral, type CtxGeneral } from "@/lib/asistente/general-servidor";
 import { bloqueJarvis } from "@/lib/jarvis/prompt";
 import { DECLARACIONES_JARVIS, JARVIS_SIN_PERFIL, NOMBRES_JARVIS } from "@/lib/jarvis/herramientas";
 import { HERRAMIENTAS_VEDADAS, sinVedadas } from "@/lib/jarvis/seguridad";
 import { ejecutarHerramientaJarvis, registrarGastoJarvis, type BorradorJarvis, type CtxJarvis, type UsoModelo } from "@/lib/jarvis/servidor";
-import { perfilDeHerramienta, rubroDelAlcance, type AlcanceJarvis } from "@/lib/jarvis/alcance";
+import { nombresDeResultados, perfilDeHerramienta, rubroDelAlcance, type AlcanceJarvis } from "@/lib/jarvis/alcance";
 import { pantallaDeRuta, rutaSegura, type PantallaId } from "@/lib/jarvis/pantallas";
 import { tarjetasDeResultados, type TarjetaJarvis } from "@/lib/jarvis/tablero";
 import { DECLARACIONES_LABORATORIO, NOMBRES_LABORATORIO, REGLAS_LABORATORIO, ejecutarHerramientaLaboratorio } from "@/lib/laboratorio/asistente";
@@ -64,7 +65,8 @@ export function validarTextos(v: unknown): TextoAdjunto[] {
     const contenido = x.contenido.slice(0, Math.max(0, MAX_CARACTERES_TEXTOS - total));
     if (!contenido) break;
     total += contenido.length;
-    out.push({ nombre: String(x?.nombre ?? "archivo").slice(0, 80), contenido });
+    // Arreglos 06/12: el servidor vuelve a tapar correos, teléfonos y documentos (no confía solo en el navegador).
+    out.push({ nombre: taparDatosPersonales(String(x?.nombre ?? "archivo").slice(0, 80)), contenido: taparDatosPersonales(contenido) });
   }
   return out;
 }
@@ -523,12 +525,33 @@ export interface OpcionesJarvis {
   contexto?: ContextoGeneral | null;
 }
 
+/** Arreglos 06/12: en «Los cuatro perfiles», el pedido de código también puede ser de todo el panel («todos»). */
+function conTodoElPanel(d: any): any {
+  if (d?.name !== "pedir_cambio_de_codigo") return d;
+  const perfil = d.parametersJsonSchema?.properties?.perfil ?? {};
+  return {
+    ...d,
+    description: `${d.description} Si el cambio toca todo el panel y no un solo perfil, mandá perfil «todos»: queda en la Oficina.`,
+    parametersJsonSchema: {
+      ...d.parametersJsonSchema,
+      properties: { ...d.parametersJsonSchema.properties, perfil: { ...perfil, enum: [...(perfil.enum ?? []), "todos"] } },
+    },
+  };
+}
+
 /** Declaraciones de Jarvis en «Los cuatro perfiles»: las del panel con «perfil», las generales y las propias. */
 export const DECLARACIONES_JARVIS_TODOS = [
   ...DECLARACIONES_DEL_GENERAL_BASE().filter((d: any) => !HERRAMIENTAS_VEDADAS.includes(d.name)),
   ...declaracionesConPerfil((DECLARACIONES_JARVIS as unknown as any[]).filter((d) => !JARVIS_SIN_PERFIL.includes(d.name))),
   ...(DECLARACIONES_JARVIS as unknown as any[]).filter((d) => JARVIS_SIN_PERFIL.includes(d.name)),
-];
+].map(conTodoElPanel);
+
+/** En «Los cuatro perfiles», ¿el pedido de código es para todo el panel? (sin perfil, o «todos»/«panel»). */
+export function esPedidoDeTodoElPanel(perfil: unknown): boolean {
+  if (perfil === undefined || perfil === null) return true;
+  const t = String(perfil).trim().toLowerCase();
+  return t === "" || t === "todos" || t === "panel" || t === "todo el panel" || t === "todo_el_panel";
+}
 
 export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: MensajeAsistente[], imagenes: ImagenAdjunta[], opciones: OpcionesJarvis): Promise<RespuestaJarvis> {
   const propuestas: PropuestaVista[] = [];
@@ -554,6 +577,7 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
     rubroCerebro,
     busquedas,
     rubroGasto,
+    nombresDelTurno: () => leidos.flatMap((l) => nombresDeResultados(l.resultado)),
     guardar: async (tipo, titulo, resumen, payload) => {
       const prop = await guardarPropuesta(RUBRO_IDS[slug], tipo, titulo, resumen, payload);
       propuestas.push(prop);
@@ -605,6 +629,15 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
         const pedido = a.perfil ? resolverPerfil(a.perfil) : null;
         const slug = pedido && "perfil" in pedido ? pedido.perfil : SLUGS_PERFIL[0];
         return ejecutarHerramientaJarvis(n, sinPerfil(a), ctxJarvis(slug, pedido && "perfil" in pedido ? RUBRO_IDS[pedido.perfil] : null));
+      }
+      if (n === "pedir_cambio_de_codigo" && esPedidoDeTodoElPanel(a.perfil)) {
+        // Arreglos 06/12: un cambio que toca todo el panel no queda en la Bandeja de un solo rubro.
+        // Va sin rubro («Todo el panel») y se aprueba desde la Oficina con el mismo botón «Aprobar».
+        const r = await dejarPedidoDeCodigo(sinPerfil(a), { rubroId: null, perfilNombre: "todo el panel" });
+        if (!r.ok) return { error: r.sinMigracion ? "Falta aplicar la migración 0686: indicá a qué perfil va el pedido." : r.error };
+        enlaces.push({ href: "/oficina", texto: "Ver en la Oficina" });
+        leidos.push({ nombre: n, resultado: { pedido: r.id }, perfil: null });
+        return { pedido: r.id, estado: "espera_permiso", resumen: r.resumen, aviso: "No cambié nada: queda en la Oficina esperando que el dueño apriete «Aprobar»." };
       }
       const resuelto = resolverPerfil(a.perfil);
       const destino = perfilDeHerramienta(alcance, "perfil" in resuelto ? resuelto.perfil : a.perfil);

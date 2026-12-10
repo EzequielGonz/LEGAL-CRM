@@ -5,6 +5,7 @@ import "../cerebro/cerebro.css";
 import "./oficina.css";
 import { requirePageSession } from "@/lib/acceso/pagina";
 import { Oficina } from "@/components/cerebro/oficina";
+import { PermisosCodigo } from "@/components/oficina/permisos-codigo";
 import { Clasico } from "@/components/premium";
 import { leerOficina } from "@/lib/oficina/servidor";
 import { esSector } from "@/lib/oficina/sectores";
@@ -66,6 +67,7 @@ export default async function OficinaPage({ searchParams }: { searchParams: Prom
         <main>
           <section id="oficina" className="of3-seccion">
             <div className="of3-ancho">
+              <PermisosCodigo />
               {oficina ? <Oficina inicial={oficina.tareas} arranqueInicial={oficina.arranque} sector={sector} disparoInicial={oficina.disparo} geminiInicial={oficina.gemini} /> : <p className="cz-muted">No pude leer la oficina ahora. Probá recargar en un rato.</p>}
             </div>
           </section>

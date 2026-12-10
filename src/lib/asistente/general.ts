@@ -63,7 +63,7 @@ const SINONIMOS: [SlugPerfil, RegExp][] = [
  */
 export function resolverPerfil(v: unknown): { perfil: SlugPerfil } | { error: string } {
   const t = sinTildes(v).replace(/_/g, " ");
-  if (!t) return { error: `Falta el perfil. Preguntale a la responsable en cuál: ${SLUGS_PERFIL.map((s) => NOMBRE_PERFIL[s]).join(", ")}.` };
+  if (!t) return { error: `Falta el perfil. Preguntale al dueño en cuál: ${SLUGS_PERFIL.map((s) => NOMBRE_PERFIL[s]).join(", ")}.` };
   const exacto = SLUGS_PERFIL.find((s) => s.replace(/_/g, " ") === t);
   if (exacto) return { perfil: exacto };
   const hit = SINONIMOS.find(([, re]) => re.test(t));
@@ -87,7 +87,7 @@ const PARAM_PERFIL = {
   type: "string",
   enum: [...SLUGS_PERFIL],
   description:
-    "Perfil sobre el que se hace: juridico (Estudio Jurídico, Civil y Penal), coberturas_medicas, agencia_0km (Autos 0 km) o marketing. Si la responsable no lo dijo y no está claro, preguntale antes de usar la herramienta. Para varios perfiles, usá la herramienta una vez por perfil.",
+    "Perfil sobre el que se hace: juridico (Estudio Jurídico, Civil y Penal), coberturas_medicas, agencia_0km (Autos 0 km) o marketing. Si el dueño no lo dijo y no está claro, preguntale antes de usar la herramienta. Para varios perfiles, usá la herramienta una vez por perfil.",
 };
 
 /**

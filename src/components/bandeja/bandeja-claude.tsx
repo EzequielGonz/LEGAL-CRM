@@ -19,6 +19,7 @@ import {
   type TareaBandeja,
 } from "@/lib/bandeja-claude";
 import { ETIQUETA_ESPERA_PERMISO, puedeAprobar } from "@/lib/jarvis/pedido-codigo";
+import { PropuestaCodigo } from "@/components/bandeja/propuesta-codigo";
 
 export type TareaVista = TareaBandeja & { perfil: SlugPerfil | null };
 
@@ -361,6 +362,7 @@ function TarjetaTarea({ tarea, nombrePerfil, ahora, onCambio }: { tarea: TareaVi
       </div>
       <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-900 [overflow-wrap:anywhere]">{tarea.pedido}</p>
       {tarea.enlaces.length > 0 && <ListaEnlaces enlaces={tarea.enlaces} titulo="Referencias" />}
+      {tarea.tipo_pedido === "codigo" && <PropuestaCodigo propuesta={tarea.propuesta_codigo} aprobadoAt={tarea.aprobado_at} />}
 
       {v.aviso && (
         <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">

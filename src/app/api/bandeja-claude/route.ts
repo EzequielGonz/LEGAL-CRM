@@ -7,6 +7,8 @@ export const dynamic = "force-dynamic";
 
 const COLUMNAS_BASE = "id, rubro_id, pedido, enlaces, estado, motivo_espera, resultado, resultado_enlaces, motivo_descarte, created_at, updated_at, tomada_at, cerrada_at";
 const COLUMNAS = `${COLUMNAS_BASE}, alcance, grupo_id`;
+/** Arreglos 06/12: la propuesta de código de Jarvis (qué, por qué, archivos) y cuándo se aprobó (0686). */
+const COLUMNAS_CODIGO = `${COLUMNAS}, tipo_pedido, propuesta_codigo, aprobado_at`;
 const sinColumna = (e: any) => e?.code === "42703";
 
 /**
@@ -36,7 +38,8 @@ export async function GET(request: Request) {
     if (rubroId) q = q.eq("rubro_id", rubroId);
     return q.order("created_at", { ascending: false }).limit(100);
   };
-  let r = await listar(COLUMNAS);
+  let r = await listar(COLUMNAS_CODIGO);
+  if (sinColumna(r.error)) r = await listar(COLUMNAS);
   if (sinColumna(r.error)) r = await listar(COLUMNAS_BASE);
   if (r.error) {
     console.error("[bandeja-claude/listar]", r.error.message);

@@ -26,6 +26,8 @@ export async function dejarPedidoDeCodigo(
     .from("bandeja_claude" as any)
     .insert({
       rubro_id: ctx.rubroId,
+      // Sin rubro = «Todo el panel» (arreglos 06/12): se ve y se aprueba en la Oficina, nunca dentro de un perfil.
+      ...(ctx.rubroId === null ? { alcance: { tipo: "panel" } } : {}),
       pedido: pedido.valor,
       enlaces: [],
       estado: ESTADO_ESPERA_PERMISO,

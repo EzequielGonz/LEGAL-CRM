@@ -7,6 +7,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { filaATarea, perfilDeRubroId, type TareaBandeja } from "@/lib/bandeja-claude";
 
 export const dynamic = "force-dynamic";
+
+const COLUMNAS_BANDEJA = "id, rubro_id, pedido, enlaces, estado, motivo_espera, resultado, resultado_enlaces, motivo_descarte, created_at, updated_at, tomada_at, cerrada_at";
 export const metadata = { title: "Bandeja para Claude" };
 
 /**
@@ -24,12 +26,17 @@ export default async function BandejaPage(props: { searchParams: Promise<{ perfi
   let tareas: TareaBandeja[] = [];
   let errorLectura = false;
   try {
-    const { data, error } = await createAdminClient()
-      .from("bandeja_claude" as any)
-      .select("id, rubro_id, pedido, enlaces, estado, motivo_espera, resultado, resultado_enlaces, motivo_descarte, created_at, updated_at, tomada_at, cerrada_at")
-      .eq("rubro_id", RUBRO_IDS[slug])
-      .order("created_at", { ascending: false })
-      .limit(100);
+    const leer = (cols: string) =>
+      createAdminClient()
+        .from("bandeja_claude" as any)
+        .select(cols)
+        .eq("rubro_id", RUBRO_IDS[slug])
+        .order("created_at", { ascending: false })
+        .limit(100);
+    // Arreglos 06/12: con la 0686, también la propuesta de código (qué, por qué, archivos) y cuándo se aprobó.
+    let r = await leer(`${COLUMNAS_BANDEJA}, tipo_pedido, propuesta_codigo, aprobado_at`);
+    if ((r.error as any)?.code === "42703") r = await leer(COLUMNAS_BANDEJA);
+    const { data, error } = r;
     if (error) throw error;
     tareas = (data ?? []).map(filaATarea).filter((t): t is TareaBandeja => t !== null);
   } catch (err) {
