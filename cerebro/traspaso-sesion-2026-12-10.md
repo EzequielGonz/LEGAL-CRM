@@ -52,3 +52,18 @@ Todas las ramas: tipos, lint y pruebas unitarias en verde en su copia. **Ninguna
 - El portón de `superstack` bloquea el primer `git push`: repetir el mismo comando.
 - La Preview comparte la base con producción: «Reintentar los que fallaron» y «Reabrir con plantilla» mandan mensajes reales.
 - Las ramas `p5/*` son locales: si se hace trabajo nuevo, volver a crear el respaldo (`git bundle create docs/plan-0512/respaldo/p5-0612.bundle $(git branch --list 'p5/*' --format='%(refname)') ^de12918f…`) y subirlo.
+
+## Retoma 10/12 22:30 UTC (sesión nueva, rama `claude/adoring-pascal-y12qrm` = trusting-lamport + esto)
+
+- `restaurar.sh` → OK. `npm ci` hecho. Guion relanzado como Workflow (run `wf_aad81b71-3d3`); para retomar: `Workflow({scriptPath: "docs/plan-0512/flujos/integracion-0612.js", resumeFromRunId: "wf_aad81b71-3d3"})`.
+- Se sumó al guion el paso **urgentes** (después de integrar A): Oficina sin la columna `arena` en la lista, caché de `profile_metrics`, freno automático por Meta 131049 y aviso de Gemini sin crédito.
+- Diagnóstico de producción (base + Vercel, 10/12):
+  | Síntoma | Causa |
+  |---|---|
+  | VITA no envía | Meta 131049 (tope de marketing por persona): 50–90 % de rechazo en bases frías desde el 03/12 |
+  | Bots mudos | Gemini 402 «prepayment credits are depleted» desde el 05/12 (el bot deriva a persona) |
+  | Lentitud | `profile_metrics` 276 ms × 45 mil llamadas; pool agotado |
+  | Oficina caída | La lista baja 3,5 MB de arenas cada 8 s → statement timeout |
+  | Meta | 1 rechazo «Business eligibility payment issue» el 10/12 20:01 |
+- No se pudo pausar la tarea `oficina-gemini-tanda` (control de permisos); hoy no tiene tareas Gemini pendientes.
+- Campañas al 10/12 22:20: **1 en curso** (Coberturas «3000D Base Fría»), 12 pausadas, 15 finalizadas, 2 borradores → migraciones esperan a que no haya ninguna enviando.
