@@ -33,7 +33,9 @@
 --   (los canales vuelven a conectarse desde Meta; las filas que pasaron a Civil están en ops_change_log,
 --    acción 'penal_a_civil', con sus ids: se vuelven con un update area = 'penal' where id in (...).
 --    Las bases archivadas por archivo repetido: update imported_bases set archived_at = null,
---    archived_note = null, area = 'penal' where id in (<bases_archivadas_por_archivo_repetido_en_civil>).)
+--    archived_note = null, area = 'penal' where id in (<bases_archivadas_por_archivo_repetido_en_civil>).
+--    Las conversaciones que cambiaron de canal: por cada {id, canal_anterior} de
+--    'conversaciones_pasadas_al_canal_de_civil', update conversations set channel_id = canal_anterior where id = id.)
 
 begin;
 
@@ -55,7 +57,7 @@ declare
   n_linea int; n_agente int; n_canales int; n_horarios int; n_asign int;
   ids_conv uuid[]; ids_opp uuid[]; ids_camp uuid[]; ids_bases uuid[]; ids_cont uuid[]; ids_ident uuid[];
   ids_conv_quedan uuid[]; ids_opp_quedan uuid[]; ids_bases_archivadas uuid[];
-  ids_conv_canal uuid[]; ids_conv_canal_choque uuid[]; ident_quedan jsonb;
+  ids_conv_canal uuid[]; ids_conv_canal_choque uuid[]; ident_quedan jsonb; conv_canal_antes jsonb;
   n_cont_choque int; n_ident_choque int;
   n_citas int := 0; n_bloqueos int := 0; n_avisos int := 0; n_landing int := 0;
 begin
@@ -131,7 +133,7 @@ begin
   -- al canal de Civil del mismo tipo. Si ya hay una conversación del mismo contacto en ese canal
   -- (único contact_id, channel_id), no se toca y se anota para unirla a mano (06/12).
   with destino as (
-    select v.id, v.contact_id,
+    select v.id, v.contact_id, v.channel_id as anterior,
            (select ch2.id from public.channels ch2
              where ch2.area = 'civil' and ch2.type = ch.type and ch2.archived_at is null
              order by ch2.created_at limit 1) as nuevo
@@ -147,8 +149,10 @@ begin
     update public.conversations v set channel_id = e.nuevo
       from elegidas e
      where v.id = e.id and e.n = 1
-    returning v.id)
-  select coalesce(array_agg(id), '{}') into ids_conv_canal from u;
+    returning v.id, e.anterior)
+  select coalesce(array_agg(id), '{}'),
+         coalesce(jsonb_agg(jsonb_build_object('id', id, 'canal_anterior', anterior)), '[]'::jsonb)
+    into ids_conv_canal, conv_canal_antes from u;
   select coalesce(array_agg(v.id), '{}') into ids_conv_canal_choque
     from public.conversations v join public.channels ch on ch.id = v.channel_id
    where v.area = 'civil' and ch.area::text = 'penal';
@@ -224,7 +228,7 @@ begin
               'conversaciones_que_quedan_en_penal_con_su_contacto', to_jsonb(ids_conv_quedan),
               'oportunidades_que_quedan_en_penal_con_su_contacto', to_jsonb(ids_opp_quedan),
               'identidades_que_quedan_en_penal_con_su_contacto', ident_quedan,
-              'conversaciones_pasadas_al_canal_de_civil', to_jsonb(ids_conv_canal),
+              'conversaciones_pasadas_al_canal_de_civil', conv_canal_antes,
               'conversaciones_con_canal_de_penal_para_unir_a_mano', to_jsonb(ids_conv_canal_choque)),
             motivo);
   end if;
