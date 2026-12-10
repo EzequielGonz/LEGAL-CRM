@@ -154,8 +154,8 @@ body{{background:#666;width:1160px;padding:40px;display:flex;flex-direction:colu
 .fle{{width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center}}
 .osc .fle{{border:2.5px solid {t["osc_acc"]}}} .cla .fle{{border:2.5px solid {t["cla_lin"] if m != "mkt" else "#FC6E20"}}}
 .osc .fle path{{stroke:{t["osc_acc"]}}} .cla .fle path{{stroke:{t["cla_acc"] if m != "mkt" else "#FC6E20"}}}
-.ctap{{font-family:{t["bf"]};font-weight:600;font-size:31px;display:flex;align-items:center;gap:12px;white-space:nowrap}}
-.osc .ctap{{color:{t["osc_txt"]}}} .cla .ctap{{color:{t["cla_txt"]}}}
+.ctapl{{font-family:{t["bf"]};font-weight:600;line-height:1.5;white-space:nowrap}}
+.osc .ctapl{{color:{t["osc_txt"]}}} .cla .ctapl{{color:{t["cla_txt"]}}}
 /* lista */
 .li{{display:flex;flex-direction:column}}
 .it{{display:flex;gap:30px;align-items:flex-start;padding:30px 0;border-top:1.5px solid}}
@@ -323,8 +323,8 @@ def rail(m, k=None, n=None, cta=None):
     t = TEMAS[m]
     nombre = f'<span>{t["rail_nombre"]}</span>' if t['rail_nombre'] else ''
     izq = f'<div class="mca">{logo(m, t["rail_logo"])}{nombre}</div>'
-    if cta is not None:
-        der = f'<div class="ctap">Comentá o mandanos {palabra_chip(m, cta, 40)} por mensaje</div>'
+    if n is None:
+        der = ''
     else:
         segs = ''.join(f'<i class="{"on" if i <= k else ""}"></i>' for i in range(1, n + 1))
         flecha = '' if k == n else '<div class="fle"><svg viewBox="0 0 40 40" width="34" height="34"><path d="M9 20 H30 M22 12 L30 20 L22 28" fill="none" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>'
@@ -333,8 +333,9 @@ def rail(m, k=None, n=None, cta=None):
     return f'<div class="rail">{izq}{der}</div>'
 
 
-def palabra_chip(m, palabra, fs):
-    return f'<span class="pal" style="font-size:{fs}px;margin:0;display:inline-block"><span class="palc">{html.escape(palabra.upper())}</span></span>'
+def palabra_chip(m, palabra, fs=None):
+    tam = f'font-size:{fs}px;' if fs else 'font-size:1.2em;'
+    return f'<span class="pal" style="{tam}margin:0 .12em;display:inline-block;vertical-align:-.08em"><span class="palc">{html.escape(palabra.upper())}</span></span>'
 
 
 def palabra_bloque(m, palabra, fs, mn):
@@ -350,13 +351,16 @@ def deco_fondo(m, fondo, formato, variante=0):
     return ''
 
 
-def pieza(m, pid, formato, fondo, contenido, alt='', variante=0):
-    a = f' data-alt="{alt}"' if alt else ''
+def pieza(m, pid, formato, fondo, contenido, alt='', variante=0, smin=0.86):
+    a = f' data-alt="{alt}" data-smin="{smin}"' if alt else ''
     return (f'<div class="ab {formato} {fondo} {m}" id="{pid}" data-formato="{formato}"{a}>'
             f'{deco_fondo(m, fondo, formato, variante)}{contenido}</div>')
 
 
 # ───────────────────────── Láminas de carrusel y post ─────────────────────────
+YMAX = 1160   # borde inferior del contenido en carrusel; el post lo sube para su cierre
+
+
 def objeto_de(m, l, *textos):
     return objetos.elegir(m, l.get('titulo'), l.get('cuerpo'), *textos, pedido=l.get('objeto'))
 
@@ -365,9 +369,9 @@ def l_gancho(m, l, fondo='osc'):
     T = TEMAS[m]['t']
     o = objeto_de(m, l)
     titulo = tx('t', l.get('titulo'), int(T * 1.22), 80)
-    cuerpo = '<div class="regla" style="margin-bottom:30px"></div>' + parrafos(l.get('cuerpo'), 42, 38) if l.get('cuerpo') else ''
+    cuerpo = '<div class="regla" style="margin-bottom:32px"></div>' + parrafos(l.get('cuerpo'), 48, 40) if l.get('cuerpo') else ''
     h = zona(M, 120, W - 2 * M, 560, titulo, 'top', 'título')
-    h += zona(M, 720, 470, 440, cuerpo, 'bottom', 'apoyo', 'transition:none') if cuerpo else ''
+    h += zona(M, 720, 490, YMAX - 720, cuerpo, 'bottom', 'apoyo') if cuerpo else ''
     h += obj(m, fondo, o, 572, 690, 460, 460, -5 if m != 'autos' else 0)
     return h, 'sin-obj', fondo
 
@@ -376,9 +380,9 @@ def l_lista(m, l, fondo='cla'):
     T = TEMAS[m]['t']
     o = objeto_de(m, l)
     its = ''.join(
-        f'<div class="it">{marcador(m, fondo)}{tx("itx", _negrita(x), 44, 36)}</div>' for x in items(l))
+        f'<div class="it">{marcador(m, fondo)}{tx("itx", _negrita(x), 50, 38)}</div>' for x in items(l))
     inner = tx('t', l.get('titulo'), int(T * 0.84), 64, 'max-width:700px') + f'<div class="li" style="margin-top:54px">{its}</div>'
-    h = zona(M, 112, W - 2 * M, 1056, inner, 'top', 'lista')
+    h = zona(M, 112, W - 2 * M, YMAX + 8 - 112, inner, 'top', 'lista')
     h += obj(m, fondo, o, 812, 92, 196, 196, 6)
     return h, 'dos', fondo
 
@@ -393,9 +397,10 @@ def _negrita(x):
 
 def l_paso(m, l, n, fondo='osc'):
     T = TEMAS[m]['t']
-    num = f'<div class="numeral t" data-deco data-encima data-sangrado style="right:{40 if m != "mkt" else -30}px;top:{30 if m != "vita" else 40}px;font-size:{640 if m != "autos" else 600}px">{n}</div>'
-    inner = tx('t', l.get('titulo'), int(T * 0.95), 68) + '<div class="regla" style="margin:36px 0 32px"></div>' + parrafos(l.get('cuerpo'), 44, 38)
-    return num + zona(M, 330, W - 2 * M, 832, inner, 'bottom', 'paso'), '', fondo
+    der = {'vita': 120, 'mkt': -30, 'cob': 70, 'autos': 60}[m]
+    num = f'<div class="numeral t" data-deco data-encima data-sangrado style="right:{der}px;top:{30 if m != "vita" else 70}px;font-size:{600 if m != "autos" else 560}px">{n}</div>'
+    inner = tx('t', l.get('titulo'), int(T * 0.98), 68) + '<div class="regla" style="margin:36px 0 32px"></div>' + parrafos(l.get('cuerpo'), 48, 40)
+    return num + zona(M, 330, W - 2 * M, YMAX - 330, inner, 'bottom', 'paso'), '', fondo
 
 
 def l_contraste(m, l, fondo):
@@ -403,10 +408,10 @@ def l_contraste(m, l, fondo):
     mal, bien = dos_partes(l)
     cards = ''
     if mal:
-        cards += f'<div class="card mal">{icono_mal_bien(m, False, fondo)}{tx("ctx", mal, 42, 34)}</div>'
-    cards += f'<div class="card bien">{icono_mal_bien(m, True, fondo)}{tx("ctx", bien, 46, 36)}</div>'
-    inner = tx('t', l.get('titulo'), int(T * 0.86), 64) + f'<div class="cards" style="margin-top:56px">{cards}</div>'
-    return zona(M, 120, W - 2 * M, 1040, inner, 'center', 'contraste'), '', fondo
+        cards += f'<div class="card mal">{icono_mal_bien(m, False, fondo)}{tx("ctx", mal, 46, 36)}</div>'
+    cards += f'<div class="card bien">{icono_mal_bien(m, True, fondo)}{tx("ctx", bien, 54, 38)}</div>'
+    inner = tx('t', l.get('titulo'), int(T * 1.0), 66) + f'<div class="cards" style="margin-top:60px">{cards}</div>'
+    return zona(M, 120, W - 2 * M, YMAX - 120, inner, 'center', 'contraste'), '', fondo
 
 
 def figura_html(m, fig, fondo, fs):
@@ -445,9 +450,9 @@ def l_dato(m, l, fondo='osc', escala=1.0):
             f'<div style="flex:1;min-width:0">{figura_html(m, fig, fondo, int(250 * escala))}</div>{lado}</div>')
     inner = fila + '<div class="regla" style="margin:44px 0 36px"></div>'
     if cab:
-        inner += tx('t', cab, int(T * 0.62 * escala), 52)
+        inner += tx('t', cab, int(T * 0.7 * escala), 54)
     if l.get('cuerpo'):
-        inner += f'<div style="margin-top:28px">{parrafos(l.get("cuerpo"), int(42 * escala), 38)}</div>'
+        inner += f'<div style="margin-top:30px">{parrafos(l.get("cuerpo"), int(46 * escala), 40)}</div>'
     if l.get('fuente'):
         inner += f'<div class="fu">{fmt("Fuente: " + l["fuente"])}</div>'
     return inner, 'sin-obj', fondo
@@ -455,14 +460,16 @@ def l_dato(m, l, fondo='osc', escala=1.0):
 
 def l_cierre(m, l, palabra, fondo='osc'):
     T = TEMAS[m]['t']
-    arriba = tx('t', l.get('titulo'), int(T * 0.9), 66)
+    o = objeto_de(m, l)
+    arriba = tx('t', l.get('titulo'), int(T * 0.98), 68)
     if l.get('cuerpo'):
-        arriba += f'<div style="margin-top:30px">{parrafos(l.get("cuerpo"), 42, 38)}</div>'
-    cta = (tx('ctal', 'Comentá o mandanos', 46, 38) + palabra_bloque(m, palabra, 150, 84)
-           + tx('ctal', 'por mensaje', 46, 38))
-    h = zona(M, 120, W - 2 * M, 540, arriba, 'top', 'cierre')
-    h += zona(M, 690, W - 2 * M, 470, cta, 'bottom', 'cta', '')
-    return h, '', fondo
+        arriba += f'<div style="margin-top:32px">{parrafos(l.get("cuerpo"), 48, 40)}</div>'
+    cta = (tx('ctal', 'Escribinos', 50, 40) + palabra_bloque(m, palabra, 150, 84)
+           + tx('ctal', 'al WhatsApp', 50, 40))
+    h = zona(M, 120, W - 2 * M, 560, arriba, 'top', 'cierre')
+    h += obj(m, fondo, o, W - M - 290, 500, 270, 270, 6)
+    h += zona(M, 700, W - 2 * M, YMAX - 700, cta, 'bottom', 'cta')
+    return h, 'sin-obj', fondo
 
 
 def l_frase(m, l, fondo='osc'):
@@ -470,8 +477,8 @@ def l_frase(m, l, fondo='osc'):
     o = objeto_de(m, l)
     inner = tx('t', l.get('titulo'), int(T * 1.08), 76)
     if l.get('cuerpo'):
-        inner += '<div class="regla" style="margin:40px 0 32px"></div>' + parrafos(l.get('cuerpo'), 42, 38)
-    h = obj(m, fondo, o, 732, 96, 260, 260, 6) + zona(M, 380, W - 2 * M, 760, inner, 'bottom', 'frase')
+        inner += '<div class="regla" style="margin:40px 0 32px"></div>' + parrafos(l.get('cuerpo'), 48, 40)
+    h = obj(m, fondo, o, 732, 96, 260, 260, 6) + zona(M, 380, W - 2 * M, YMAX - 380, inner, 'bottom', 'frase')
     return h, 'sin-obj', fondo
 
 
@@ -507,7 +514,7 @@ def carrusel(m, c):
         elif rec == 'dato':
             f = fondo or FONDO_POR_RECURSO[m]['dato']
             inner, alt, f = l_dato(m, l, f)
-            h = zona(M, 110, W - 2 * M, 1050, inner, 'center', 'dato')
+            h = zona(M, 110, W - 2 * M, YMAX - 110, inner, 'center', 'dato')
         else:
             h, alt, f = l_frase(m, l, fondo or FONDO_POR_RECURSO[m]['frase'])
         pid = f'{c["id"]}-{k}'
@@ -517,6 +524,22 @@ def carrusel(m, c):
 
 
 def post(m, p):
+    global YMAX
+    YMAX = 1052
+    try:
+        return _post(m, p)
+    finally:
+        YMAX = 1160
+
+
+def cta_post(m, palabra):
+    # «Escribinos PALABRA al WhatsApp» en una línea; si no entra, el ajuste la achica.
+    linea = (f'<div class="ctapl" data-fs="44" data-min="32" style="font-size:44px">Escribinos '
+             f'{palabra_chip(m, palabra, None)} al WhatsApp</div>')
+    return zona(M, 1076, W - 2 * M, 112, linea, 'center', 'cierre-post')
+
+
+def _post(m, p):
     rec = (p.get('recurso') or 'frase').strip().lower()
     fondo = p.get('fondo')
     if rec == 'lista':
@@ -524,7 +547,7 @@ def post(m, p):
     elif rec == 'dato':
         f = fondo or FONDO_POR_RECURSO[m]['dato']
         inner, alt, f = l_dato(m, p, f)
-        h = zona(M, 110, W - 2 * M, 1050, inner, 'center', 'dato')
+        h = zona(M, 110, W - 2 * M, YMAX - 110, inner, 'center', 'dato')
     elif rec == 'contraste':
         h, alt, f = l_contraste(m, p, fondo or FONDO_POR_RECURSO[m]['contraste'])
     elif rec == 'paso':
@@ -532,7 +555,7 @@ def post(m, p):
     else:
         h, alt, f = l_frase(m, p, fondo or 'osc')
     pid = p['id']
-    return [pieza(m, pid, 'post', f, h + rail(m, cta=p.get('palabra') or 'INFO'), alt, variante=1)], [{'id': pid, 'archivo': f'{pid}.png'}]
+    return [pieza(m, pid, 'post', f, h + cta_post(m, p.get('palabra') or 'INFO') + rail(m), alt, variante=1)], [{'id': pid, 'archivo': f'{pid}.png'}]
 
 
 # ───────────────────────── Historias ─────────────────────────
@@ -542,7 +565,7 @@ YC0, YC1 = 1400, 1620       # zona del cierre (300 px libres abajo)
 
 def h_cta(m, palabra):
     return (zona(M, YC0, W - 2 * M, YC1 - YC0,
-                 tx('ctal', 'Respondé esta historia con', 42, 40) + palabra_bloque(m, palabra, 96, 64),
+                 tx('ctal', 'Respondé esta historia con', 46, 40) + palabra_bloque(m, palabra, 104, 64),
                  'bottom', 'cierre-historia'))
 
 
@@ -561,7 +584,7 @@ def historia(m, hst, idx):
         ic = icono_mal_bien(m, False, fondo).replace('class="ic"', 'class="ic" style="width:64px;height:64px;flex:none;margin-top:10px"')
         inner = (f'<div style="display:flex;gap:30px">{ic}{cita}</div>'
                  + tx('t', ver, 230, 140, f'color:{a};margin:56px 0 40px;{"font-style:italic;" if m == "vita" else ""}line-height:.9')
-                 + parrafos(hst.get('cuerpo'), 46, 40))
+                 + parrafos(hst.get('cuerpo'), 50, 42))
         body = zona(M, Y0, W - 2 * M, Y1 - Y0, inner, 'center', 'mito')
         alt = ''
     elif tipo == 'te-paso':
@@ -570,16 +593,16 @@ def historia(m, hst, idx):
         burb = (f'<div class="burbuja" data-objeto-no>{tx("bt", hst.get("titulo"), 52, 40)}'
                 f'<div class="bm"><svg viewBox="0 0 48 24" width="48" height="24"><path d="M3 13 L10 20 L24 5 M20 17 L23 20 L37 5" fill="none" stroke="{check if m != "autos" else "#207CCF"}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>')
         inner = (burb + tx('t', '¿Te pasó?', int(T * 1.2), 90, 'margin:70px 0 34px')
-                 + parrafos(cuerpo, 46, 40))
+                 + parrafos(cuerpo, 50, 42))
         body = zona(M, Y0, W - 2 * M, Y1 - Y0, inner, 'center', 'te-pasó')
         alt = ''
     elif tipo == 'dato':
         inner, alt, _ = l_dato(m, hst, fondo, escala=1.08)
         body = zona(M, Y0, W - 2 * M, Y1 - Y0, inner, 'center', 'dato')
     else:  # pregunta
-        inner = (obj(m, fondo, o, w=330, h=330, rot=-4, flujo=True).replace('class="obj fl"', 'class="obj fl" style="margin-bottom:50px"', 1)
-                 + tx('t', hst.get('titulo'), int(T * 1.12), 80) + '<div class="regla" style="margin:44px 0 34px"></div>'
-                 + parrafos(hst.get('cuerpo'), 46, 40))
+        inner = (obj(m, fondo, o, w=290, h=290, rot=-4, flujo=True).replace('style="', 'style="margin-bottom:46px;', 1)
+                 + tx('t', hst.get('titulo'), int(T * 1.06), 80) + '<div class="regla" style="margin:44px 0 34px"></div>'
+                 + parrafos(hst.get('cuerpo'), 50, 42))
         body = zona(M, Y0 - 40, W - 2 * M, Y1 - Y0 + 40, inner, 'center', 'pregunta')
     pid = hst['id']
     return pieza(m, pid, 'historia', fondo, cab + body + h_cta(m, hst.get('palabra') or 'INFO'), alt, variante=1), {'id': pid, 'archivo': f'{pid}.png'}
