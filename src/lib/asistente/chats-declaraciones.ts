@@ -45,7 +45,7 @@ export const DECLARACIONES_CHATS = [
     description: "Deja como PROPUESTA marcar como captada a una persona. Necesita la evidencia: qué aceptó, en sus palabras.",
     parametersJsonSchema: {
       type: "object",
-      properties: { persona, evidencia: { type: "string", description: "Qué aceptó la persona (lo que dijo)" } },
+      properties: { persona, evidencia: { type: "string", description: "El mensaje textual donde la persona pidió o aceptó la llamada" } },
       required: ["persona", "evidencia"],
     },
   },

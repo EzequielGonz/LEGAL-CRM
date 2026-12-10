@@ -234,7 +234,7 @@ export function FichaActions({
             {opportunity.posible_captacion_reason || "Parece que aceptó una llamada, pero no queda claro."} Mirá el chat y decidí.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" className={btn} disabled={busy} onClick={() => setForm({ accion: "captar", label: "Es captado", field: "nota", placeholder: "Qué aceptó la persona (por ejemplo: pidió que la llamen mañana a las 10)" })}>
+            <button type="button" className={btn} disabled={busy} onClick={() => setForm({ accion: "captar", label: "Es captado", field: "nota", placeholder: "Pegá su mensaje pidiendo o aceptando la llamada (por ejemplo: «sí, llamame mañana a las 10»)" })}>
               Es captado
             </button>
             <button type="button" className={btn} disabled={busy} onClick={() => void run("no_es_captacion", {})}>
@@ -257,7 +257,7 @@ export function FichaActions({
               </button>
             )
           ) : (
-            <button type="button" className={btn} disabled={busy} onClick={() => setForm({ accion: "captar", label: "Marcar como captado", field: "nota", placeholder: "Qué aceptó la persona" })}>
+            <button type="button" className={btn} disabled={busy} onClick={() => setForm({ accion: "captar", label: "Marcar como captado", field: "nota", placeholder: "Pegá su mensaje pidiendo o aceptando la llamada" })}>
               Marcar como captado
             </button>
           )}

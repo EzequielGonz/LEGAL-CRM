@@ -80,10 +80,10 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
       case "captar": {
         if (opp.capture_state === "captado") return NextResponse.json({ ok: true, sin_cambios: true });
         if (!nota) {
-          return NextResponse.json({ error: "Anotá qué aceptó la persona (la evidencia de la captación)." }, { status: 400 });
+          return NextResponse.json({ error: "Pegá el mensaje donde la persona pidió o aceptó la llamada (la prueba de la captación)." }, { status: 400 });
         }
         // Evento único con evidencia, advertencias y avisos internos pendientes.
-        await registrarCaptacion({ opportunityId: opp.id, actor: "operador", aceptacion: true, evidencia: nota, zona: body?.zona });
+        await registrarCaptacion({ opportunityId: opp.id, actor: "operador", aceptacion: true, evidencia: nota, zona: body?.zona, prueba: { cita: nota, basis: "operador" } });
         if ((opp as any).posible_captacion) await (supabase.from("opportunities") as any).update({ posible_captacion: false }).eq("id", opp.id);
         break;
       }

@@ -182,7 +182,7 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
                   ["Sin respuesta", historico.contacto.contactado_sin_respuesta, "contactado_sin_respuesta", "se les escribió y no contestaron"],
                   ["Respondieron", historico.contacto.respondio, "respondio", "contestaron al menos una vez"],
                   ["En conversación", historico.captacion.en_conversacion, "hablando_ahora", "charla en curso"],
-                  ["Captados", historico.captacion.captado, "captado", "aceptaron el siguiente paso"],
+                  ["Captados", historico.captacion.captado, "captado", "pidieron o aceptaron la llamada"],
                   ["Derivados", historico.derivacion.derivado, "derivado", "pasados a quien los atiende"],
                 ] as [string, number | null | undefined, string, string][]
               ).map(([titulo, n, clave, nota], k) => (

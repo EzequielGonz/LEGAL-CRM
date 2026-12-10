@@ -108,6 +108,8 @@ function seccionesDeFabrica(slug: SlugPerfil): SeccionMenu[] {
 
   const contactos: ItemMenu[] = [
     { href: comun(slug, "contactos"), label: "Etapas", match: "/contactos" },
+    // A6 (06/12): una sola lista de captados por perfil (con la prueba y la llamada), «Revisar captados viejos» e «Interesados».
+    { href: comun(slug, "contactos/captados"), label: "Captados", match: "/contactos/captados" },
     { href: `${base}/agenda`, label: "Citas" },
     { href: `${base}/seguimiento`, label: "Seguimiento" },
     // 13/11: captados, derivados y perdidos se ven en Hoy → Resultados (con origen y quién lo hizo).

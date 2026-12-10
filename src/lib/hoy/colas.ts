@@ -7,7 +7,7 @@ import { aplicarCondiciones, indicadorPorClave } from "@/lib/indicadores";
  *  - «Esperan tu respuesta»: la persona escribió último y el chat está en manos
  *    de una persona (el bot no le va a contestar). Antes solo se veían en
  *    «Todos los chats».
- *  - «Captados para derivar»: ya aceptaron el siguiente paso y nadie los pasó.
+ *  - «Captados para derivar»: pidieron o aceptaron la llamada y nadie los pasó.
  * Solo lectura.
  */
 

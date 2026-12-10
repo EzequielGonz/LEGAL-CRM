@@ -96,15 +96,18 @@ export const AGENT_TOOLS: FunctionDeclaration[] = [
   {
     name: "captar",
     description:
-      "Registra la captación SOLO cuando la persona aceptó el siguiente paso que corresponde al rubro (ver las reglas de captación). Agendar no es captar. Si la persona solo preguntó el precio, usá solo_precio=true: no capta y pasa a una persona.",
+      "Registra la captación SOLO cuando la persona PIDIÓ o ACEPTÓ la llamada o que la contacte una persona del equipo de este rubro (ver las reglas de captación). " +
+      "Exige una prueba: en cita_textual copiá TEXTUAL la frase de su mensaje que lo demuestra (por ejemplo «sí, que me llamen a la tarde»). El sistema la compara con el chat: si no está, si es un rechazo o si solo muestra interés sin pedir la llamada, NO capta y tenés que seguir la conversación proponiendo la llamada. " +
+      "Agendar no es captar. Si la persona solo preguntó el precio, usá solo_precio=true: no capta y pasa a una persona.",
     parametersJsonSchema: {
       type: "object",
       properties: {
-        aceptacion: { type: "boolean", description: "true si aceptó el siguiente paso." },
-        evidencia: { type: "string", description: "Qué aceptó, con sus palabras." },
+        aceptacion: { type: "boolean", description: "true si pidió o aceptó la llamada o el contacto de una persona." },
+        cita_textual: { type: "string", description: "Copia textual de la frase de la persona donde pide o acepta la llamada o el contacto. Sin cambiar palabras." },
+        evidencia: { type: "string", description: "Qué pidió o aceptó, en una frase (nota para el equipo)." },
         solo_precio: { type: "boolean" },
       },
-      required: ["aceptacion", "evidencia"],
+      required: ["aceptacion", "cita_textual", "evidencia"],
     },
   },
   {
@@ -121,7 +124,7 @@ export const AGENT_TOOLS: FunctionDeclaration[] = [
     name: "finalizar_consulta",
     description:
       "Cierra la conversación de una consulta legal de cualquier tema (accidente laboral, despido, tránsito, familia, sucesión, penal u otro; solo línea Civil). Usala UNA sola vez, al final. " +
-      "resultado='completado': ya tenés los datos del caso y la persona te dijo cuándo le queda cómodo que la contacten de nuevo; el caso pasa al equipo del estudio. " +
+      "resultado='completado': ya tenés los datos del caso, la persona pidió o aceptó que la llame un abogado del estudio y te dijo cuándo le queda cómodo; el caso pasa al equipo del estudio. " +
       "resultado='caso_resuelto': la persona ya resolvió su situación. " +
       "resultado='no_interesado': pidió que no la contactemos más o no quiere seguir. " +
       "Apaga tus respuestas automáticas en esta conversación, así que después solo despedite con un mensaje corto y cálido.",
@@ -136,6 +139,11 @@ export const AGENT_TOOLS: FunctionDeclaration[] = [
           type: "string",
           description:
             "Día y/o horario que la persona dijo que le queda cómodo para volver a contactarla, tal cual lo dijo. Obligatorio si resultado='completado'.",
+        },
+        cita_textual: {
+          type: "string",
+          description:
+            "Si resultado='completado': copia textual de la frase de la persona donde pide o acepta que la llame un abogado del estudio. Sin esa prueba el caso no se cierra y tenés que proponer la llamada.",
         },
       },
       required: ["resultado"],
@@ -152,7 +160,7 @@ export const MARKETING_TOOLS: FunctionDeclaration[] = [
     name: "registrar_resultado_marketing",
     description:
       "Registra cómo quedó la conversación con el prospecto. Es obligatorio llamarla cuando se define: " +
-      "resultado='aprobado': aceptó la propuesta y quiere avanzar (el sistema avisa al equipo técnico y cierra el caso: después avisale al prospecto que lo derivás al equipo técnico para empezar el proyecto). " +
+      "resultado='aprobado': aceptó la propuesta y quiere avanzar (el sistema avisa al equipo técnico y cierra el caso: después avisale al prospecto que lo derivás al equipo técnico para empezar el proyecto). Cuenta como captado solo si en el chat pidió o aceptó una llamada o reunión con el equipo; si no, queda como «Interesado». " +
       "resultado='en_duda': duda, quiere pensarlo o dice que en otro momento (el sistema le hace seguimiento por WhatsApp). " +
       "resultado='no_interesado': dijo claramente que no o pidió que no lo contactemos más. " +
       "Solo en 'aprobado' apaga tus respuestas automáticas (sigue una persona); en 'no_interesado' disculpate, quedá a disposición y seguí atendiendo si vuelve a escribir.",
@@ -172,8 +180,8 @@ export const MARKETING_TOOLS: FunctionDeclaration[] = [
   {
     name: "pedir_presupuesto",
     description:
-      "Registra que el prospecto QUIERE que le preparemos un presupuesto (preguntáselo siempre al cerrar). Cuenta como captado y avisa al equipo. " +
-      "Después decile que el presupuesto va a estar listo en menos de 24 horas. Nunca armes ni estimes el presupuesto vos.",
+      "Registra que el prospecto QUIERE que le preparemos un presupuesto (preguntáselo siempre al cerrar). NO es captado: queda como «Interesado» y avisa al equipo. " +
+      "Después decile que el presupuesto va a estar listo en menos de 24 horas y proponé una llamada o reunión corta con el equipo para repasarlo: si la pide o la acepta, usá captar con su frase textual. Nunca armes ni estimes el presupuesto vos.",
     parametersJsonSchema: {
       type: "object",
       properties: {
