@@ -6,6 +6,8 @@ import { CargarPresupuesto } from "@/components/marketing/cargar-presupuesto";
 import { AccionConPin } from "@/components/accion-con-pin";
 import { describirProgramacion, instanteAHoraArgentina } from "@/lib/marketing/programacion";
 import { nextAllowedInstant } from "@/lib/contacto/reglas";
+import { RUBRO_IDS } from "@/lib/rubros";
+import { textoMotivoInteres } from "@/lib/captacion/lista-reglas";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +28,8 @@ function horasDesde(iso: string) {
 
 /**
  * Marketing · Pide presupuesto (16/10). Lo que pidió cada persona, el plazo
- * de 24 h, la carga del archivo y el resultado. Pide presupuesto = captado;
+ * de 24 h, la carga del archivo y el resultado. Pide presupuesto = Interesado
+ * (06/12: captado es solo quien pide o acepta una llamada o reunión);
  * aprobado = cerrado.
  */
 export default async function PidePresupuestoPage(props: { searchParams: Promise<{ ver?: string }> }) {
@@ -49,6 +52,19 @@ export default async function PidePresupuestoPage(props: { searchParams: Promise
   const media = 30 * 60_000;
   const proxima = new Date(Math.ceil((ahora.getTime() + 15 * 60_000) / media) * media);
   const sugerido = instanteAHoraArgentina(nextAllowedInstant(proxima) ?? proxima);
+  // 06/12 (revisión de captados): «Interesado» visible donde se trabaja el caso. Sin la migración 0670 no hay
+  // columna interest_state: la consulta falla sola y la pastilla no aparece.
+  const idsContacto = [...new Set(filas.map((b) => b.contacts?.id).filter((x): x is string => typeof x === "string"))];
+  const interesados = new Map<string, string | null>();
+  if (idsContacto.length) {
+    const { data: ops } = await (s.from("opportunities") as any)
+      .select("contact_id, interest_state_reason")
+      .eq("rubro_id", RUBRO_IDS.marketing)
+      .eq("interest_state", "interesado")
+      .neq("capture_state", "captado")
+      .in("contact_id", idsContacto);
+    for (const o of (ops ?? []) as { contact_id: string; interest_state_reason: string | null }[]) interesados.set(o.contact_id, o.interest_state_reason);
+  }
   const { data: convs } = await s
     .from("conversations")
     .select("id, contacts(full_name, phone)")
@@ -99,7 +115,14 @@ export default async function PidePresupuestoPage(props: { searchParams: Promise
             <li key={b.id} className={`rounded-xl border bg-white p-4 ${vencido ? "border-red-300" : "border-slate-200"}`}>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="font-semibold text-slate-900">{c.full_name ?? "Sin nombre"}</p>
+                  <p className="font-semibold text-slate-900">
+                    {c.full_name ?? "Sin nombre"}
+                    {c.id && interesados.has(c.id) && (
+                      <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 align-middle text-xs font-medium text-amber-900" title="Pidió presupuesto: todavía no pidió ni aceptó una llamada o reunión">
+                        {textoMotivoInteres(interesados.get(c.id))}
+                      </span>
+                    )}
+                  </p>
                   <p className="text-xs text-slate-600">
                     {c.phone ?? "—"} · {(c.qualification_data?.rubro_buscado as string) ?? "negocio"} · pedido hace {h} h
                   </p>
