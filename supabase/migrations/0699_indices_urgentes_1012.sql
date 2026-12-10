@@ -1,5 +1,5 @@
 -- 0699 · Índices de los urgentes del 10/12 (lentitud del panel y freno por Meta 131049).
--- Solo agrega índices; repetible (if not exists); no borra ni cambia datos. Sin permisos nuevos: la RLS de las
+-- Agrega dos índices y una columna nula (campaigns.reanudada_at); repetible (if not exists); no borra ni cambia datos. Sin permisos nuevos: la RLS de las
 -- tablas no cambia y la clave pública sigue sin acceso.
 --
 -- 1) messages_conv_direccion_vigentes_idx: `profile_metrics(p_rubro)` cuenta los mensajes enviados y recibidos
