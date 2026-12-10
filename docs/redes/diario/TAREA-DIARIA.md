@@ -1,0 +1,69 @@
+# Tarea diaria de redes (del 11/12 al 23/12/2026)
+
+La tarea programada «Redes: contenido diario de las 4 marcas» corre una vez por día. Hace el contenido de **mañana**: fecha de publicación P = hoy + 1, en hora de Buenos Aires. Lo deja programado en Metricool. Pedido del dueño del 10/12 (ORDENES.md, regla 16).
+
+## 0. Arranque
+
+1. Leer, en este orden:
+   - `cerebro/00-arranque-para-agentes.md`, `ORDENES.md`, `cerebro/DUENO.md`
+   - `docs/redes/diario/BRIEF.md`, `SERIES.md`, `CALENDARIO.md`, `APRENDIZAJE.md`
+   - `motor/README.md` y `motor/ESTATICOS.md`
+2. Los 5 repos tienen que estar en `/home/user/`: `LEGAL-CRM`, `estudio-juridico-vita-final`, `coberturas-sociales-landing`, `0km-kocos-agencia` y `agencia-kocos-mkt`. Si falta alguno, sumarlo con `add_repo` (con push) y clonarlo.
+3. En `LEGAL-CRM`, la rama de trabajo es `claude/wizardly-fermi-7gul13`: hacer `git fetch origin claude/wizardly-fermi-7gul13` y `git checkout`. En las landings, `git fetch origin main`.
+4. Instalar las dependencias que pidan los README del motor (`pip install edge-tts`; `npm ci` donde haga falta). Playwright y Chromium ya están.
+5. Si `docs/redes/diario/P/programadas.json` ya existe y está completo, la tarea ya se hizo: terminar sin repetir.
+
+## 1. Aprender de lo publicado
+
+- Con Metricool, medir por marca las piezas de los últimos 3 días: reproducciones, alcance, tiempo de visualización, comentarios, guardados y compartidos.
+- Anotar en `docs/redes/diario/APRENDIZAJE.md`, con fecha:
+  - qué series, ganchos y formatos rinden y cuáles no;
+  - qué cambia el plan de hoy.
+- Lo que rinde se repite con un ángulo nuevo. Lo que queda dos días seguidos abajo de la mediana se cambia.
+
+## 2. Plan del día
+
+- Escribir `docs/redes/diario/P/plan.json` con el formato de BRIEF.md, a partir de `CALENDARIO.md` y ajustado por el aprendizaje.
+- Por marca: 3 reels, 1 carrusel, 1 post y 2 historias.
+- **Subagentes:** 4 guionistas en paralelo con el modelo de primer nivel, uno por marca. Después, 1 revisor independiente, también de primer nivel, que:
+  - ataque los ganchos: ¿corta el scroll en el segundo 1? ¿Suena a rioplatense real?;
+  - verifique cada dato (lo jurídico, con JurisprudenciaARG; sin cifras inventadas);
+  - pida cambios.
+- Validar el JSON.
+
+## 3. Producir
+
+- Reels con el motor (`motor/README.md`), respetando el paralelismo que indica.
+- Carruseles, posts e historias con `motor/estaticos.py`.
+- Lo mecánico (correr comandos, validar archivos) lo puede hacer un modelo más barato. Siempre lo audita Claude.
+
+## 4. Revisar (obligatorio)
+
+- Hojas de contactos de cada reel y PNG a tamaño completo y chico, mirados con Read.
+- Que la voz coincida con los subtítulos. Ortografía.
+- Nada cortado ni encimado, ningún cartel y ninguna cara real.
+- Lo que falla se corrige y se vuelve a producir. Si no hay forma, esa pieza no sale y se anota.
+
+## 5. Alojar y programar
+
+1. Correr `python3 docs/redes/diario/publicar.py P`. Hace el respaldo de main de cada landing, sube a main, espera las URL en 200 y arma `programar.json`.
+2. Por cada marca, `getScheduledPosts` del día P, para no duplicar.
+3. `createScheduledPost` por cada entrada de `programar.json` (`blogId`, `date` e `info` tal cual).
+4. Guardar en `docs/redes/diario/P/programadas.json` el id que devuelve cada una y las que fallaron con el error.
+5. Una falla se reintenta una vez. Si sigue, se anota.
+
+## 6. Cerrar
+
+- Hacer commit y push a `claude/wizardly-fermi-7gul13` de LEGAL-CRM con: `plan.json`, `programar.json`, `programadas.json`, `APRENDIZAJE.md` y `P/INFORME.md`.
+- `P/INFORME.md` tiene una tabla por marca: reels, carrusel, post e historias programados, las que fallaron y el porqué.
+- Nunca subir `salida/` al CRM. No tocar `main` del CRM, `src/`, la base ni Vercel.
+- Si hoy es posterior al 23/12/2026: desactivar esta tarea con `list_triggers` + `update_trigger` (`enabled=false`) y terminar.
+
+## Reglas que no se negocian
+
+- Nada pago: ElevenLabs no tiene crédito; la voz va con edge-tts. No se lanza publicidad.
+- No tocar la bio ni el botón de las redes.
+- Sin caras reales, sin carteles, sin cifras inventadas.
+- Los rubros no se mezclan.
+- Nunca «Agencia Kocos» ni «ORVIAN».
+- Ningún dato de prospectos en archivos ni chats.

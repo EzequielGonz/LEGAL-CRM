@@ -1,0 +1,120 @@
+# Producción diaria de redes · guía (10/12/2026)
+
+Orden del dueño (ORDENES.md, regla 16): por rubro y por día, **3 reels, 1 carrusel, 1 post y 2 historias**. Se usa el motor propio y solo herramientas gratis. Una tarea diaria hace el contenido de ese día y lo programa en Metricool para el día siguiente, hasta el 23/12. No hay bocetos: lo que sale tiene que funcionar y verse bien. Objetivo: **clientes orgánicos ya**.
+
+## Marcas
+
+| Clave | Marca | Metricool brandId | Instagram | Landing (repo local) | Área del bot |
+|---|---|---|---|---|---|
+| vita | VITA Abogados (Civil y Penal) | 7549864 | @estudiojuridicovita | /home/user/estudio-juridico-vita-final | civil, penal |
+| mkt | Kocos Marketing | 7242607 | @kocosmkt | /home/user/agencia-kocos-mkt | marketing |
+| cob | Compara Tu Obra Social | 7549939 | @comparatuobrasocial | /home/user/coberturas-sociales-landing | coberturas_medicas |
+| autos | Automotores Kocos (Autos Kocos) | 7552104 | @autoskocos | /home/user/0km-kocos-agencia | agencia_0km |
+
+Nunca «Agencia Kocos» ni «ORVIAN». Los rubros no se mezclan.
+
+## Por qué se rechazó lo anterior (29/11 y 10/12)
+
+«Genéricos, no tienen gancho, no tienen guion… no tienen alma… la voz es muy lenta, hay errores». También rechazó los carruseles, posts e historias «super genéricos». Eso es lo que hay que evitar.
+
+## Qué tiene que tener cada pieza
+
+- **Reel (20 a 35 s, 1080×1920, 30 fps):**
+  - Personaje animado y una situación concreta de Buenos Aires.
+  - Conflicto o gancho en el **segundo 1**, con imagen y voz a la vez. Nada de presentaciones.
+  - Un cambio visual cada 1,5 a 3 s.
+  - Subtítulos grandes sincronizados palabra por palabra.
+  - Voz rioplatense ágil: edge-tts es-AR (Tomás o Elena), rate +12 % a +20 %.
+  - Música de fondo baja y efectos de sonido en los cortes.
+  - Logo fijo de la marca.
+  - Final con giro útil y el cierre «Comentá o mandanos PALABRA por mensaje».
+- **Carrusel (5 a 8 láminas, 1080×1350):**
+  - La lámina 1 es un gancho que da ganas de deslizar.
+  - Cada lámina deja una idea concreta: pasos, lista de control o error y solución.
+  - La última lámina cierra con «Comentá o mandanos PALABRA por mensaje».
+  - Diseño editorial de la marca, no plantilla.
+- **Post (1080×1350):** una sola idea fuerte, para guardar o compartir: una lista de control, un «¿sabías que…?» con dato verificable o una frase de situación.
+- **Historia (1080×1920):** pensada para que respondan: pregunta directa, «¿te pasó?», mito o verdad. Cierre «Respondé esta historia con PALABRA».
+
+## Prohibido
+
+- Caras reales o fotos de personas.
+- Carteles en pantalla: «Situación ilustrativa», «no reemplaza una consulta» y «Voz generada con IA» van en el texto de la publicación, nunca dentro del video o la imagen.
+- Cifras, precios, porcentajes o fallos inventados.
+- Promesas de resultado.
+- Decir que hay un botón en el perfil.
+- Texto sobre fondo de color plano sin diseño, pasteles o tipografías mezcladas.
+- Datos personales de prospectos.
+- Repetir una pieza tal cual.
+
+## Texto de la publicación
+
+1. Gancho.
+2. Dos o tres líneas de valor.
+3. «Comentá o mandanos PALABRA por mensaje.» Y una línea con el sitio para el WhatsApp (estudiojuridicovita.com · kocosmkt.com · comparatuobrasocial.com · autoskocos.com).
+4. Aclaración: «Situación ilustrativa.» En VITA suma «Información general: no reemplaza una consulta.» En reels con voz sintética: «Voz generada con IA.»
+5. De 3 a 5 hashtags de la marca y la zona.
+
+## Horarios (America/Argentina/Buenos_Aires)
+
+| Pieza | Horario |
+|---|---|
+| Reels | 08:30, 13:30 y 20:30 |
+| Carrusel | 11:00 |
+| Post | 18:00 |
+| Historias | 09:30 y 19:30 |
+
+Metricool: reels con `instagramData {type: REEL, showReelOnFeed: true, isAiGenerated: true}`, `facebookData {type: REEL}` y `videoThumbnailUrl`. Historias: STORY en IG y FB.
+
+## Formato del plan diario: `docs/redes/diario/AAAA-MM-DD/plan.json`
+
+La fecha es la de **publicación**.
+
+```json
+{
+  "fecha": "2026-12-11",
+  "marcas": {
+    "vita": {
+      "reels": [{
+        "id": "vita-1211-r1", "hora": "08:30", "serie": "…", "palabra": "DESPIDO",
+        "voz": "es-AR-TomasNeural", "velocidad": "+16%",
+        "personaje": "…", "lugar": "…",
+        "escenas": [
+          {"dice": "frase hablada (corta)", "plano": "personaje|objeto|chat|documento|calle|contraste|impacto|cierre",
+           "objeto": "telegrama|celular|recibo|llave|contrato|auto|local|…", "emocion": "preocupado|enojado|aliviado|sorprendido|neutro",
+           "muestra": "detalle libre de lo que se ve", "enfasis": ["palabra"]}
+        ],
+        "texto_publicacion": "…", "hashtags": ["#…"]
+      }],
+      "carrusel": {"id": "vita-1211-c", "hora": "11:00", "palabra": "…",
+                   "laminas": [{"titulo": "…", "cuerpo": "…", "recurso": "lista|paso|contraste|dato|cierre"}],
+                   "texto_publicacion": "…", "hashtags": []},
+      "post": {"id": "vita-1211-p", "hora": "18:00", "palabra": "…", "titulo": "…", "cuerpo": "…", "recurso": "…",
+               "texto_publicacion": "…", "hashtags": []},
+      "historias": [{"id": "vita-1211-h1", "hora": "09:30", "palabra": "…", "tipo": "pregunta|mito|te-paso|dato",
+                     "titulo": "…", "cuerpo": "…"}]
+    }
+  }
+}
+```
+
+## Salida de los motores
+
+`docs/redes/diario/AAAA-MM-DD/salida/<id>.mp4`, `<id>-portada.jpg` y `<id>.png` (los carruseles, `<id>-1.png` … `<id>-N.png`). Esta carpeta no se sube al repo del CRM, solo a las landings.
+
+## Alojar y programar
+
+- Copiar a `apps/web/public/redes/diario/AAAA-MM-DD/` de la landing de cada marca.
+- Antes de subir a main, guardar un respaldo `respaldo/main-AAAAMMDD-HHMM`. Después commit y push a main.
+- Esperar a que la URL responda 200 en el dominio.
+- Antes de programar, consultar lo ya programado con `getScheduledPosts` para no duplicar.
+
+## Revisión antes de programar (obligatoria)
+
+- Video: cuadros cada 0,5 s y hoja de contactos. Revisar que no haya nada cortado ni texto encimado, que el audio no sature y que la voz coincida con los subtítulos.
+- Imágenes: revisarlas a tamaño completo y a ~390 px. Ortografía rioplatense.
+- Si algo falla, se corrige o la pieza no sale.
+
+## Dato clave (10/12)
+
+Los comentarios y los mensajes de Instagram y Facebook **no les llegan a los bots**: el CRM solo recibe WhatsApp (comprobado en la base, `contact_identities`). Hasta conectarlos, alguien tiene que responder a mano desde la bandeja de Meta o de Metricool. Por eso el cierre invita también a mandar mensaje y el texto de la publicación lleva el sitio con el WhatsApp.
