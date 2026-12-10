@@ -6,7 +6,7 @@ Para la producción diaria de la regla 16 de `ORDENES.md` (2 reels desde el 10/1
 
 ## Protagonista por marca: una historia por capítulos
 
-Cada marca tiene un personaje fijo, con nombre y un gesto propio, que sale **todos los días en el reel de las 20:30** como capítulo de una historia que avanza (14 capítulos del 11/12 al 24/12). La gente vuelve para ver qué le pasa. Los otros dos reels del día alternan las series secundarias.
+Cada marca tiene un personaje fijo, con nombre y un gesto propio, que sale **todos los días en el reel B de las 20:30** como capítulo de una historia que avanza (14 capítulos del 11/12 al 24/12). La gente vuelve para ver qué le pasa. El reel A de las 13:30 alterna las series secundarias (cambio del dueño del 10/12: 2 reels por marca y por día).
 
 | Marca | Protagonista | Gesto propio (se ve en la escena 1 o 2) | Arco de los 14 capítulos |
 | --- | --- | --- | --- |
@@ -99,5 +99,5 @@ Voz: `es-AR-TomasNeural` para Lean y Don Carlos; `es-AR-ElenaNeural` para Norma 
 2. Tensión → dato o paso concreto → giro → «Escribinos PALABRA al WhatsApp» → frase que empalma con el inicio.
 3. Rioplatense real, con voseo; frases de 4 a 12 palabras.
 4. Nada de cifras, plazos, montos ni porcentajes inventados. Plazo legal = norma citada en el texto de la publicación. Dato propio = del CRM, agregado.
-5. Ningún tema se repite en el período; las series se alternan para que el mismo personaje no salga dos veces seguidas en el día.
+5. Ningún tema se repite en el período; el protagonista sale cada día a las 20:30 y las series secundarias se alternan a las 13:30.
 6. Palabras clave: se usan primero las que los bots ya reconocen (`docs/redes/palabras-clave-bot*.md`). Las nuevas están marcadas en `CALENDARIO.md` para sumarlas al bot si los dueños quieren.
