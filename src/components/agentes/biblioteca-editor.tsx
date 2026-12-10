@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
  * Edición de nombre y objetivo de un agente de la biblioteca (pide el PIN).
  * Solo dice «Guardado» cuando el servidor lo confirma. No activa nada.
  */
-export function BibliotecaEditor({ clave, nombre, objetivo }: { clave: string; nombre: string; objetivo: string }) {
+export function BibliotecaEditor({ perfil, clave, nombre, objetivo }: { perfil: string; clave: string; nombre: string; objetivo: string }) {
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);
   const [n, setN] = useState(nombre);
@@ -25,7 +25,7 @@ export function BibliotecaEditor({ clave, nombre, objetivo }: { clave: string; n
       const res = await fetch("/api/agentes/biblioteca", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clave, cambios: { nombre: n, objetivo: o }, motivo, pin }),
+        body: JSON.stringify({ perfil, clave, cambios: { nombre: n, objetivo: o }, motivo, pin }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {

@@ -5,7 +5,8 @@ import { areasParaElegir } from "@/lib/juridico/linea-unica";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Agentes IA" };
 
-export default function AgentesPage() {
+export default async function AgentesPage(props: { searchParams: Promise<{ pestana?: string }> }) {
+  const { pestana } = await props.searchParams;
   return (
     <AgentesPerfilView
       perfil="juridico"
@@ -13,7 +14,8 @@ export default function AgentesPage() {
       // 06/12: un solo bot de Jurídico. El agente de Penal queda archivado (0666) y no se ofrece.
       areas={areasParaElegir(["civil", "penal"])}
       volver="/agentes"
-      descripcion="Jurídico tiene un solo agente (Civil). No debe inventar información ni presentarse como abogado."
+      pestana={pestana ?? null}
+      descripcion="Jurídico tiene un solo agente (Civil), que atiende también las consultas penales en la misma línea. No debe inventar información ni presentarse como abogado."
     />
   );
 }

@@ -128,8 +128,8 @@ export default async function ConfiguracionPage() {
         <SeccionAjustes id="agentes-config" titulo="Dónde se configuran los agentes" alcance="perfil" palabras="modelo versión prompt evaluación entrenamiento">
           <p className="text-sm text-slate-700">
             La configuración de cada agente (versión, modelo, parámetros y biblioteca) está en{" "}
-            <Link href="/agentes" className="font-medium underline">Agentes IA</Link>; las evaluaciones y el experimento, en{" "}
-            <Link href="/comparacion-agentes?perfil=juridico" className="font-medium underline">Comparación de agentes</Link>. Cambiarlos no se hace desde acá.
+            <Link href="/agentes" className="font-medium underline">Bot IA</Link> de cada perfil; comparar dos versiones, en su pestaña{" "}
+            <Link href="/agentes?pestana=comparar" className="font-medium underline">Comparar</Link>. Cambiarlos no se hace desde acá.
           </p>
         </SeccionAjustes>
       </GrupoAjustes>

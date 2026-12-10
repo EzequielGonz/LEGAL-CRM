@@ -177,7 +177,7 @@ export function PublicarAgente({ perfil, nombre, pedirConfirmacion }: { perfil: 
                   textoSi: estado === "publicado" ? "Sí, publicar" : "Sí, pausar",
                   hacer: async () => {
                     try {
-                      await pedir("/api/agentes/publicar", { clave: ag.clave, version: ag.version, publicacion: estado, pin: codigo });
+                      await pedir("/api/agentes/publicar", { perfil, clave: ag.clave, version: ag.version, publicacion: estado, pin: codigo });
                     } finally {
                       setCodigo("");
                     }

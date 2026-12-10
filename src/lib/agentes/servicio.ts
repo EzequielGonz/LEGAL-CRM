@@ -64,14 +64,25 @@ export async function crearAgente(input: { clave: string; nombre: string; rubroI
 // ---------------------------------------------------------------------
 // Asignaciones: qué agente/versión/modelo responde en cada perfil y área
 // ---------------------------------------------------------------------
-export async function asignarAgente(input: { rubroId: string; area: Area; clave: string; version: number; proveedor?: Proveedor; identificador?: string | null; estado: "apagada" | "activa" | "pausada"; motivo?: string; actor?: string }) {
-  const s = createAdminClient();
-  const { data: ag } = await s.from("agent_library").select("clave, version, rubro_id, rol, publicacion").eq("clave", input.clave).maybeSingle();
+/**
+ * 06/12 · Validaciones de una asignación, sin escribir nada. La ruta las corre ANTES de restaurar
+ * una foto vieja (así, si algo falla, la biblioteca no quedó cambiada) y asignarAgente las repite.
+ */
+export function comprobarAsignacion(
+  ag: { version: number; rubro_id: string | null; rol: string | null; publicacion: string | null } | null | undefined,
+  input: { rubroId: string; version: number; estado: "apagada" | "activa" | "pausada"; ganoComparacion?: boolean }
+) {
   if (!ag) throw new AgentesError("Agente no encontrado.", 404);
   if (ag.rol === "principal") throw new AgentesError("El principal no se asigna: se asigna un derivado.");
   if (ag.rubro_id !== input.rubroId) throw new AgentesError("El agente pertenece a otro perfil: no se cruzan perfiles.", 409);
-  if (input.version > ag.version) throw new AgentesError("Esa versión no existe.");
-  if (input.estado === "activa" && ag.publicacion !== "publicado") throw new AgentesError("Solo se activa una versión publicada (aprobada por evaluación).", 409);
+  if (!Number.isInteger(input.version) || input.version < 1 || input.version > ag.version) throw new AgentesError("Esa versión no existe.");
+  if (input.estado === "activa" && ag.publicacion !== "publicado" && !input.ganoComparacion) throw new AgentesError("Solo se activa una versión publicada o que ganó una comparación sin respuestas retenidas en este perfil.", 409);
+}
+
+export async function asignarAgente(input: { rubroId: string; area: Area; clave: string; version: number; proveedor?: Proveedor; identificador?: string | null; estado: "apagada" | "activa" | "pausada"; motivo?: string; actor?: string; /** 05/12: ganó una comparación sin respuestas retenidas en este rubro (lo comprueba la ruta). */ ganoComparacion?: boolean }) {
+  const s = createAdminClient();
+  const { data: ag } = await s.from("agent_library").select("clave, version, rubro_id, rol, publicacion").eq("clave", input.clave).maybeSingle();
+  comprobarAsignacion(ag, input);
   const { data, error } = await s
     .from("agent_assignments")
     .upsert(
@@ -236,12 +247,14 @@ export async function correrSimulacion(input: {
 }
 
 /** Corre un conjunto de casos (todos o por familia) y resume por rol. Con proveedor simulado no cuesta nada. */
-export async function correrEvaluacion(input: { clave: string; variante?: "A" | "B" | "C" | "D"; proveedor?: Proveedor; identificador?: string | null; soloReservados?: boolean; guionPorCaso?: Record<string, Record<number, any>>; actor?: string }) {
-  const casos = CASOS.filter((c) => !input.soloReservados || c.reservado);
+export async function correrEvaluacion(input: { clave: string; /** 05/12: solo los casos de ese perfil (cada rubro se evalúa con lo suyo). */ soloRubro?: RubroSlug; variante?: "A" | "B" | "C" | "D"; proveedor?: Proveedor; identificador?: string | null; soloReservados?: boolean; guionPorCaso?: Record<string, Record<number, any>>; actor?: string }) {
+  const casos = CASOS.filter((c) => (!input.soloReservados || c.reservado) && (!input.soloRubro || c.rubro === input.soloRubro));
+  if (!casos.length) throw new AgentesError("No hay casos de control para este perfil.", 409);
   const porRol: Record<string, { comercial: number; naturalidad: number; casos: number; fallos: number }> = {};
   const detalle: { caso: string; comercial: number; naturalidad: number; fallos: string[]; controles: Record<string, boolean> }[] = [];
   for (const c of casos) {
-    const r = await correrSimulacion({ ...input, casoId: c.id, guion: input.guionPorCaso?.[c.id] });
+    const { soloRubro: _soloRubro, ...resto } = input;
+    const r = await correrSimulacion({ ...resto, casoId: c.id, guion: input.guionPorCaso?.[c.id] });
     const ev = r.evaluacion!;
     const rol = c.rubro;
     const acc = (porRol[rol] ??= { comercial: 0, naturalidad: 0, casos: 0, fallos: 0 });

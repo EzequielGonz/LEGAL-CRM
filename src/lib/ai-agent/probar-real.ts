@@ -2,7 +2,9 @@ import { GoogleGenAI, type Content, type Part } from "@google/genai";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getProfile, profileIdForArea } from "@/lib/profiles";
 import type { Area } from "@/lib/supabase/database.types";
-import { buildSystemPrompt, criterioDelRubro } from "./prompt";
+import { buildSystemPrompt, criterioDelRubro, REGLAS_ESTRICTAS } from "./prompt";
+import { armarContexto, armarResumen } from "@/lib/agentes/contexto";
+import { perfilDeRubroId } from "@/lib/agentes/rubro";
 import { GUIA_CAPTACION_Y_CIERRE } from "@/lib/agentes/guia-cierre";
 import { instruccionesDeRol } from "@/lib/agentes/roles";
 import { modoDelContacto } from "@/lib/agentes/entrante";
@@ -65,6 +67,14 @@ export async function probarBotReal(input: { area: Area; rubroId: string | null;
   rolLaboratorio?: string | null;
   /** 15/11 (laboratorio): tiempo máximo por llamada a Gemini en milisegundos (las simulaciones tienen un presupuesto total). */
   timeoutMs?: number | null;
+  /** 06/12: corte general (entrenamiento semanal y Comparar): si se dispara, no se hacen más llamadas. */
+  signal?: AbortSignal | null;
+  /**
+   * 05/12 (comparar versiones): una versión de la biblioteca (principal + derivado) armada igual que
+   * en vivo cuando hay una asignación activa (agent.ts: armarContexto + reglas estrictas + criterio).
+   * Sin dato, responde la configuración de hoy del área.
+   */
+  biblioteca?: { instrucciones: string; limites: string[] } | null;
 }): Promise<{
   turnos: TurnoPrueba[];
   version: number;
@@ -116,10 +126,13 @@ export async function probarBotReal(input: { area: Area; rubroId: string | null;
 
   let systemActual = "";
   const pedir = async (cs: Content[]) => {
+    if (input.signal?.aborted) throw new Error("corte general: sin tiempo");
+    const senales = [input.timeoutMs ? AbortSignal.timeout(input.timeoutMs) : null, input.signal ?? null].filter(Boolean) as AbortSignal[];
+    const abortSignal = senales.length > 1 ? AbortSignal.any(senales) : senales[0];
     const r = await gemini().models.generateContent({
       model: modelo,
       contents: cs,
-      config: { systemInstruction: systemActual, tools: [{ functionDeclarations: tools as any }], ...(input.timeoutMs ? { abortSignal: AbortSignal.timeout(input.timeoutMs) } : {}) },
+      config: { systemInstruction: systemActual, tools: [{ functionDeclarations: tools as any }], ...(abortSignal ? { abortSignal } : {}) },
     });
     const u: any = (r as any).usageMetadata ?? {};
     tokens.entrada += u.promptTokenCount ?? 0;
@@ -142,7 +155,13 @@ export async function probarBotReal(input: { area: Area; rubroId: string | null;
     const instr = instruccionUltimaRespuesta({ texto: m, esBoton, aPlantilla: !!apertura && idx === 0, clase: clasificarRespuesta(m) });
     const con = await conocimientoParaTurno({ rubroId: input.rubroId, area: input.area, conversationId: null, entrantes: lista.slice(0, idx + 1), forzarVersion: input.version ?? null });
     versionUsada = con.version;
-    const system = `${antes}${con.texto ? `\n\n${con.texto}` : ""}${input.extras ? `\n\n${input.extras}` : ""}${despues}`;
+    let baseTurno = antes;
+    if (input.biblioteca) {
+      const slug = perfilDeRubroId(input.rubroId) ?? (input.area === "civil" || input.area === "penal" ? "juridico" : (input.area as any));
+      const ctx = armarContexto({ rubro: slug, modo: apertura ? "frio" : "consulta_actual", identidad, instruccionesAgente: input.biblioteca.instrucciones, limites: input.biblioteca.limites, resumen: armarResumen({ rubro: slug, qualificationData: {} }), ultimoMensaje: m, primerTurno: !!apertura && idx === 0 });
+      baseTurno = [ctx.systemInstruction, REGLAS_ESTRICTAS, crit].filter(Boolean).join("\n\n");
+    }
+    const system = `${baseTurno}${con.texto ? `\n\n${con.texto}` : ""}${input.extras ? `\n\n${input.extras}` : ""}${despues}`;
     const systemTurno = instr ? `${system}\n\nRespuesta a la plantilla (regla del sistema, manda sobre el guion):\n${instr}` : system;
     systemActual = systemTurno;
     contents.push({ role: "user", parts: [{ text: esBoton ? bloqueBoton(m) : m }] });

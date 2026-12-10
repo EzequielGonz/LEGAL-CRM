@@ -102,3 +102,7 @@
 .lab-tablero-datos dt { font-weight: 500; }
 .lab-tablero-datos dd { margin: 0; font-weight: 700; color: var(--vv-tinta); text-align: right; }
 a.lab-boton { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+
+/* 05/12 · Enlace de cada tarjeta del tablero al laboratorio de su perfil. */
+.lab-tablero-enlace { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 44px; margin-top: 0.5rem; font-size: 0.9rem; font-weight: 650; color: var(--vv-tinta, #1d1a28); text-decoration: underline; text-underline-offset: 3px; }
+.lab-tablero-enlace:focus-visible { outline: 3px solid #3b4fd8; outline-offset: 2px; border-radius: 0.4rem; }
