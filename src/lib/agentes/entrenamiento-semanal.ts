@@ -342,3 +342,28 @@ export function evaluacionHabilitaVersion(filas: FilaEvaluacionVersion[]): { hab
   if (promedio < COMERCIAL_MINIMO_ACTIVAR) return { habilita: false, motivo: `La última evaluación de esa versión dio comercial ${Math.round(promedio)} (hace falta ${COMERCIAL_MINIMO_ACTIVAR}).` };
   return { habilita: true, motivo: "Pasó la evaluación del perfil sin fallos críticos." };
 }
+
+/**
+ * 06/12 (revisión de Ingeniería): qué se guarda de una corrida antes de volver a correr la misma semana.
+ * Nada se borra: si la fila ya tenía casos, resultados, propuesta o un error, se devuelve una copia para el
+ * registro de cambios. Una fila vacía (recién creada o trabada sin nada) no necesita copia.
+ */
+export function corridaParaArchivar(fila: Record<string, any> | null | undefined): Record<string, unknown> | null {
+  if (!fila) return null;
+  const tieneCasos = Array.isArray(fila.casos) && fila.casos.length > 0;
+  const tieneAlgo = tieneCasos || fila.resultados != null || !!fila.propuesta || !!fila.error;
+  if (!tieneAlgo) return null;
+  return {
+    semana: fila.semana ?? null,
+    estado: fila.estado ?? null,
+    casos: fila.casos ?? null,
+    descartadas: fila.descartadas ?? null,
+    resultados: fila.resultados ?? null,
+    propuesta: fila.propuesta ?? null,
+    motivos: fila.motivos ?? null,
+    pedido_id: fila.pedido_id ?? null,
+    error: fila.error ?? null,
+    intentos: fila.intentos ?? null,
+    updated_at: fila.updated_at ?? null,
+  };
+}

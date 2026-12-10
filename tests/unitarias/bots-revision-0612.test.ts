@@ -237,3 +237,14 @@ test("Laboratorio: un recurso de otro perfil no se toca desde esta pestaña", as
   assert.equal(recursoDelPerfil(null, "coberturas_medicas", "id-cob"), false);
   assert.equal(recursoDelPerfil({}, "coberturas_medicas", "id-cob"), false);
 });
+
+test("Entrenamiento semanal: antes de volver a correr la semana se guarda la corrida anterior", async () => {
+  const { corridaParaArchivar } = await import("../../src/lib/agentes/entrenamiento-semanal");
+  assert.equal(corridaParaArchivar(null), null);
+  assert.equal(corridaParaArchivar({ estado: "corriendo", casos: [], resultados: null, propuesta: null, error: null }), null);
+  const copia = corridaParaArchivar({ semana: "2026-W49", estado: "propuesta", casos: [{ id: 1 }], resultados: { casos: [] }, propuesta: "Sumar X", motivos: ["m"], pedido_id: "p1" });
+  assert.ok(copia);
+  assert.equal(copia!.propuesta, "Sumar X");
+  assert.equal(copia!.estado, "propuesta");
+  assert.ok(corridaParaArchivar({ estado: "error", error: "se trabó" }));
+});

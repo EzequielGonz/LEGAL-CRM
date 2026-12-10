@@ -26,6 +26,7 @@ import {
   decisionDeComparacion,
   instruccionesConPropuesta,
   queHacerConCorrida,
+  corridaParaArchivar,
   resumirCaso,
   TIEMPO_TOTAL_MS,
   semanaIso,
@@ -202,11 +203,31 @@ export async function correrEntrenamientoSemanal(perfil: RubroSlug, opciones: { 
     // Sin forzar (latido): solo se reintenta una trabada a la que le quedan intentos.
     if (!opciones.forzar && que !== "correr") return { yaCorrida: true, fila: p };
     if (p.estado === "corriendo" && !trabada) throw new EntrenamientoError("Ya está corriendo: esperá un par de minutos.", 409);
+    // 06/12 (revisión de Ingeniería): nada se borra. Antes de volver a correr la semana, lo que había queda guardado
+    // en el registro de cambios. Si no se puede guardar, no se pisa.
+    const archivo = corridaParaArchivar(p);
+    if (archivo) {
+      const { error: errArchivo } = await s.from("ops_change_log").insert({
+        actor: opciones.actor ?? (opciones.forzar ? "operador" : "latido"),
+        action: "archivar_corrida_semanal_bot",
+        target: `bot_entrenamiento_semanal:${p.id}`,
+        before: archivo,
+        after: null,
+        note: "Entrenamiento semanal: corrida anterior guardada antes de volver a correr la semana",
+      } as any);
+      if (errArchivo) throw new EntrenamientoError("No se pudo guardar la corrida anterior: no se vuelve a correr para no perderla.", 503);
+    }
     if (p.pedido_id) await s.from("agent_requests").update({ estado: "descartado", resolucion: "Reemplazado por una corrida nueva de la misma semana.", updated_at: ahora.toISOString() }).eq("id", p.pedido_id).eq("estado", "pendiente");
     // Con «Correr ahora» (forzar) la persona decide: vuelve a contar desde 1.
     const intentos = opciones.forzar ? 1 : Number(p.intentos ?? 1) + 1;
-    const { error } = await tabla().update({ estado: "corriendo", error: null, pedido_id: null, intentos, updated_at: ahora.toISOString() }).eq("id", p.id).eq("updated_at", p.updated_at);
+    const { data: tomada, error } = await tabla()
+      .update({ estado: "corriendo", error: null, pedido_id: null, intentos, updated_at: ahora.toISOString() })
+      .eq("id", p.id)
+      .eq("updated_at", p.updated_at)
+      .select("id");
     if (error) throw error;
+    // Dos «Correr ahora» seguidos, o el botón y el latido a la vez: solo sigue el primero.
+    if (!tomada || !(tomada as any[]).length) throw new EntrenamientoError("Ya está corriendo: esperá un par de minutos.", 409);
     id = p.id;
   } else {
     const { data, error } = await tabla().insert({ rubro_id: rubroId, semana, estado: "corriendo", intentos: 1 }).select("id").single();
@@ -231,7 +252,7 @@ export async function correrEntrenamientoSemanal(perfil: RubroSlug, opciones: { 
     let pedidoId: string | null = null;
     if (propuesta.texto) {
       const clave = await claveDelPedido(perfil);
-      const { data: ped } = await s
+      const { data: ped, error: errPedido } = await s
         .from("agent_requests")
         .insert({
           agente_clave: clave,
@@ -243,6 +264,15 @@ export async function correrEntrenamientoSemanal(perfil: RubroSlug, opciones: { 
         .select("id")
         .single();
       pedidoId = (ped as any)?.id ?? null;
+      if (errPedido || !pedidoId) {
+        // Sin pedido nadie se entera de que hay algo para aprobar: queda en error, con la propuesta guardada y registrado.
+        const motivo = `La propuesta se armó pero no se pudo crear el pedido en Bandeja (${String(errPedido?.message ?? "sin id").slice(0, 160)}). Probá «Correr ahora».`;
+        await tabla()
+          .update({ estado: "error", error: motivo, casos, descartadas, resultados: { casos: resultados, tokens }, propuesta: propuesta.texto, motivos: propuesta.motivos, pedido_id: null, updated_at: new Date().toISOString() })
+          .eq("id", id);
+        await s.from("ops_change_log").insert({ actor: opciones.actor ?? "latido", action: "entrenamiento_semanal_sin_pedido", target: `bot_entrenamiento_semanal:${id}`, before: null, after: { perfil, semana }, note: motivo } as any);
+        return { yaCorrida: false, id, estado: "error", casos: completos.length, cortados: resultados.length - completos.length, tokens };
+      }
     }
     await tabla()
       .update({
