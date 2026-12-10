@@ -27,11 +27,11 @@ Nunca «Agencia Kocos» ni «ORVIAN». Los rubros no se mezclan.
   - Voz rioplatense ágil: edge-tts es-AR (Tomás o Elena), rate +12 % a +20 %.
   - Música de fondo baja y efectos de sonido en los cortes.
   - Logo fijo de la marca.
-  - Final con giro útil y el cierre «Comentá o mandanos PALABRA por mensaje».
+  - Final con giro útil y el cierre «Escribinos PALABRA al WhatsApp».
 - **Carrusel (5 a 8 láminas, 1080×1350):**
   - La lámina 1 es un gancho que da ganas de deslizar.
   - Cada lámina deja una idea concreta: pasos, lista de control o error y solución.
-  - La última lámina cierra con «Comentá o mandanos PALABRA por mensaje».
+  - La última lámina cierra con «Escribinos PALABRA al WhatsApp».
   - Diseño editorial de la marca, no plantilla.
 - **Post (1080×1350):** una sola idea fuerte, para guardar o compartir: una lista de control, un «¿sabías que…?» con dato verificable o una frase de situación.
 - **Historia (1080×1920):** pensada para que respondan: pregunta directa, «¿te pasó?», mito o verdad. Cierre «Respondé esta historia con PALABRA».
@@ -118,3 +118,13 @@ La fecha es la de **publicación**.
 ## Dato clave (10/12)
 
 Los comentarios y los mensajes de Instagram y Facebook **no les llegan a los bots**: el CRM solo recibe WhatsApp (comprobado en la base, `contact_identities`). Hasta conectarlos, alguien tiene que responder a mano desde la bandeja de Meta o de Metricool. Por eso el cierre invita también a mandar mensaje y el texto de la publicación lleva el sitio con el WhatsApp.
+
+## Revisión de 5 mentes (10/12, 16-minds: INFJ, ENTP, ENTJ, ISTP, ESTP)
+
+Puntaje del plan: 4 a 5 de 10. Coinciden en:
+1. **El embudo estaba cortado:** el cierre manda a WhatsApp (donde está el bot), «Escribinos PALABRA al WhatsApp». `publicar.py` agrega un primer comentario con el enlace de WhatsApp que publica cada landing.
+2. **Gancho = escena de dolor en el segundo 1** (el telegrama en la mano, la prepaga que rechaza, el flete escondido), conflicto en las primeras 8 palabras, sin logo ni presentación al inicio, voz a 1,15–1,2x con silencios recortados, corte cada ~1,5 s.
+3. **Personaje fijo por marca con historia por capítulos:** la gente vuelve por la historia.
+4. **Los 3 reels del día son una prueba de ganchos:** cada uno con un tipo de gancho distinto y registrado; a las 48 h se mide quién pasa los 3 s, el que pierde se archiva y el que gana se repite con variaciones.
+5. **Metas:** al 24/12, que al menos el 40 % siga mirando pasados los 3 s y más de 6 s de visualización promedio. Al 10/01, conversaciones de WhatsApp con origen «reel» en el CRM.
+6. Todos recomendaron bajar a 1 reel por marca por día. Se mantienen 3 por orden del dueño, usados como prueba de ganchos.

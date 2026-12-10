@@ -36,20 +36,26 @@ const ZONAS = { historia: [250, 60, 280, 60], carrusel: [48, 34, 48, 34], post: 
         for (const z of ab.querySelectorAll('.z')) {
           const c = z.firstElementChild; if (!c) continue;
           const zr = z.getBoundingClientRect(), cr = c.getBoundingClientRect();
-          if (cr.height > zr.height + 1 || c.scrollWidth > z.clientWidth + 1) return z.dataset.nombre || 'zona';
+          // Tolerancia: las cursivas sobresalen unos px de su caja sin estar cortadas.
+          if (cr.height > zr.height + 1 || c.scrollWidth > z.clientWidth + 6) return z.dataset.nombre || 'zona';
         }
-        for (const e of fits) if (e.scrollWidth > e.clientWidth + 1) return 'palabra larga: ' + e.textContent.trim().slice(0, 30);
+        for (const e of fits) {
+          const tol = Math.max(2, parseFloat(e.style.fontSize) * 0.09);
+          if (e.scrollWidth > e.clientWidth + tol) return 'palabra larga: ' + e.textContent.trim().slice(0, 30);
+        }
         return null;
       };
-      const probar = () => {
+      const probar = (piso = 0.3) => {
         let s = 1; aplicar(s);
-        while (desborde() && s > 0.3) {
+        while (desborde() && s > piso) {
           s = +(s - 0.02).toFixed(3); aplicar(s);
           if (fits.every((e) => +e.dataset.fs * s <= +e.dataset.min)) break;
         }
         return s;
       };
-      let s = probar();
+      // data-smin: cuánto se deja achicar el texto antes de probar la variante (repartir o sacar el objeto).
+      const smin = ab.dataset.smin ? +ab.dataset.smin : 0.3;
+      let s = probar(ab.dataset.alt ? smin : 0.3);
       let variante = null;
       if (desborde() && ab.dataset.alt) {
         for (const v of ab.dataset.alt.split(' ')) { ab.classList.add(v); variante = (variante ? variante + '+' : '') + v; s = probar(); if (!desborde()) break; }

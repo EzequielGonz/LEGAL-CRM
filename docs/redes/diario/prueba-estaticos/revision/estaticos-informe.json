@@ -1,0 +1,73 @@
+{
+  "vita": {
+    "segundos": 5.7,
+    "piezas": [
+      {
+        "id": "vita-prueba-c-1",
+        "archivo": "vita-prueba-c-1.png",
+        "escala": 0.8,
+        "variante": null,
+        "avisos": []
+      },
+      {
+        "id": "vita-prueba-c-2",
+        "archivo": "vita-prueba-c-2.png",
+        "escala": 1,
+        "variante": null,
+        "avisos": []
+      },
+      {
+        "id": "vita-prueba-c-3",
+        "archivo": "vita-prueba-c-3.png",
+        "escala": 1,
+        "variante": null,
+        "avisos": []
+      },
+      {
+        "id": "vita-prueba-c-4",
+        "archivo": "vita-prueba-c-4.png",
+        "escala": 1,
+        "variante": null,
+        "avisos": []
+      },
+      {
+        "id": "vita-prueba-c-5",
+        "archivo": "vita-prueba-c-5.png",
+        "escala": 1,
+        "variante": "sin-obj",
+        "avisos": []
+      },
+      {
+        "id": "vita-prueba-c-6",
+        "archivo": "vita-prueba-c-6.png",
+        "escala": 0.8,
+        "variante": null,
+        "avisos": []
+      },
+      {
+        "id": "vita-prueba-p",
+        "archivo": "vita-prueba-p.png",
+        "escala": 1,
+        "variante": null,
+        "avisos": [
+          "Texto fuera de la pieza: «Comentá o mandanos CHOQUE por me»"
+        ]
+      },
+      {
+        "id": "vita-prueba-h1",
+        "archivo": "vita-prueba-h1.png",
+        "escala": 0.92,
+        "variante": "sin-obj",
+        "avisos": []
+      },
+      {
+        "id": "vita-prueba-h2",
+        "archivo": "vita-prueba-h2.png",
+        "escala": 0.92,
+        "variante": null,
+        "avisos": []
+      }
+    ],
+    "fuentesConError": []
+  }
+}

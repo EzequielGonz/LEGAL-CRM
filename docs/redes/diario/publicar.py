@@ -4,7 +4,7 @@
 # 2) respaldo de main (rama respaldo/main-AAAAMMDD-HHMM), commit y push a main
 # 3) espera a que cada URL responda 200
 # 4) escribe docs/redes/diario/<fecha>/programar.json (una entrada por publicación, lista para createScheduledPost)
-import json, os, shutil, subprocess, sys, time, datetime, urllib.request
+import json, os, re, shutil, subprocess, sys, time, datetime, urllib.request
 
 FECHA = sys.argv[1]
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -59,12 +59,23 @@ def texto(tipo, marca, pz):
     return (t + ('\n\n' + tags if tags else '')).strip()
 
 
+def whatsapp(dom):
+    """Enlace de WhatsApp que la landing ya publica (se lee en vivo; no se guarda en archivos)."""
+    try:
+        html = urllib.request.urlopen(dom + '/', timeout=20).read().decode('utf-8', 'ignore')
+        m = re.search(r'https://wa\.me/\d+', html)
+        return m.group(0) if m else None
+    except Exception:
+        return None
+
+
 faltan, programar = [], []
 for marca, p in PLAN['marcas'].items():
     cfg = M[marca]
     dest = os.path.join(cfg['repo'], 'apps/web/public/redes/diario', FECHA)
     os.makedirs(dest, exist_ok=True)
     url = f"{cfg['dom']}/redes/diario/{FECHA}/"
+    wa = whatsapp(cfg['dom'])
     for tipo, pz, fs, portada in archivos(marca, p):
         todos = fs + ([portada] if portada else [])
         perdidos = [f for f in todos if not os.path.exists(os.path.join(SAL, f))]
@@ -85,6 +96,8 @@ for marca, p in PLAN['marcas'].items():
             info.update(instagramData={'type': 'STORY'}, facebookData={'type': 'STORY'})
         else:
             info.update(text=texto(tipo, marca, pz), instagramData={'type': 'POST'}, facebookData={'type': 'POST'})
+        if wa and tipo != 'historia' and pz.get('palabra'):
+            info['firstCommentText'] = f"Escribinos {pz['palabra']} al WhatsApp y te respondemos al toque 👉 {wa}"
         programar.append({'marca': marca, 'id': pz['id'], 'tipo': tipo, 'blogId': cfg['blog'],
                           'date': fecha_hora + '-03:00', 'info': info})
 
