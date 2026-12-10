@@ -57,7 +57,11 @@ html .lienzo-contenido h1:not(.sr-only):not(.vv-cartel__titulo)::after {
 .vv-barras__b { background: linear-gradient(180deg, rgb(var(--c-gold-500)), rgb(var(--c-gold-400))); }
 .vv-barras__i--fuerte .vv-barras__b { background: rgb(var(--c-gold-500)); }
 
-/* Escena en capas (ingreso y Hoy): montañas en azul noche en vez de violeta. */
+/* Escena en capas (ingreso y Hoy): cielo y montañas en azul noche en vez de violeta y rosa; luna dorada suave. */
+.vv-paralaje { background: #10131c; }
+.vv-paralaje__cielo { background: linear-gradient(180deg, #0d1220 0%, #182136 52%, #2a2c33 84%, #3a3326 100%); }
+.vv-paralaje__sol { background: radial-gradient(circle at 40% 35%, #f6ebcd, #d9b46a 62%, #b8914a); box-shadow: 0 0 46px 6px rgb(217 180 106 / 0.28); }
+.vv-trazo rect { stroke: rgb(var(--c-gold-500)); filter: drop-shadow(0 0 5px rgb(var(--c-gold-500) / 0.55)); }
 .vv-paralaje__capa--lejos { fill: #2c3448 !important; opacity: 0.6 !important; }
 .vv-paralaje__capa--medio { fill: #1b2130 !important; }
 .vv-paralaje__capa--cerca { fill: #0e1119 !important; }
@@ -157,7 +161,15 @@ html:not([data-modo="oscuro"])[data-tema="marketing"], html:not([data-modo="oscu
 .jv-perfil-et { background: rgb(10 11 16 / 0.55); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22); color: #fff; }
 
 /* ------------------------------------------------ 5. Entrada 3D del ingreso */
-.entrada-ingreso { flex-direction: column; }
+/* El ingreso es siempre oscuro (la regla general de [data-tema] le ponía el fondo del modo). */
+html main.entrada-ingreso {
+  flex-direction: column;
+  background-color: var(--sala-pared-alta) !important;
+  background-image:
+    radial-gradient(60% 50% at 50% 0%, rgb(201 168 90 / 0.08), transparent 70%),
+    linear-gradient(180deg, var(--sala-pared-alta), var(--sala-pared-baja)) !important;
+  color: #f6f4ee;
+}
 .entrada-contenido {
   position: relative;
   z-index: 1;
