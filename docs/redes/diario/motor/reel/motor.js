@@ -5,7 +5,7 @@ import {crearPersonaje} from './pj.js';
 import {personajeDe, PROPS} from './personajes.js';
 import {dibujarObjeto, sello as dibSello, celular} from './objetos.js';
 
-let TL, M, PJ, PER, C, X, bufA, bufB, bufC, LOGO, VIN, TINTE, GRANOS = [], PLACAS = {}, NOMBRES = [], FONDO_OBJ, MESA, SUBS = [];
+let FORZAR = null, TL, M, PJ, PER, C, X, bufA, bufB, bufC, LOGO, VIN, TINTE, GRANOS = [], PLACAS = {}, NOMBRES = [], FONDO_OBJ, MESA, SUBS = [];
 const SUB_Y = 1330;            // centro de los subtítulos (fuera de la franja de abajo de Instagram)
 const SEGURO = {x0: 70, x1: 940, y0: 230, y1: 1500};
 
@@ -26,7 +26,7 @@ export async function cargar(tl, opciones = {}) {
   PER = personajeDe(tl.personaje, tl.semilla); PJ = crearPersonaje({...PER, color: PER.color || M.apoyo});
   // placas 3D (de caché o renderizadas ahora)
   const lug = tl.lugar === 'calle' ? 'calle' : 'interior';
-  const clave = `${tl.marca}-${lug}-${tl.lugar}-${tl.momento}-v3`;
+  const clave = `${tl.marca}-${lug}-${tl.lugar}-${tl.momento}-v4`;
   const nombres = lug === 'calle' ? ['vereda', 'esquina', 'cielo'] : ['sala', 'ventana', 'detalle'];
   let faltan = false; for (const n of nombres) { try { PLACAS[n] = await cargarImg(`/cache/placas/${clave}-${n}.jpg`); } catch { faltan = true; } }
   if (faltan) { const {renderPlacas} = await import('./m3d/placas.js');
@@ -81,7 +81,7 @@ const propDe = () => PER.prop ? (c => PROPS[PER.prop](c, {acc: M.acc})) : null;
 // ------------------------------------------------------------------ escenas
 function escPersonaje(ctx, e, t, ei) {
   const cam = camara(e, t); const emo = e.emocion || 'neutro'; const luz = (ei % 2) ? -1 : 1;
-  const tipo = ei === 0 && cam.v === 0 ? 1 : [0, 1, 2][(cam.v + ei) % 3]; // 0 medio, 1 primer plano, 2 general
+  const tipo = FORZAR ?? (ei === 0 && cam.v === 0 ? 1 : [0, 1, 2][(cam.v + ei) % 3]); // 0 medio, 1 primer plano, 2 general
   const nom = NOMBRES[(ei + cam.v) % NOMBRES.length];
   const z = [1.06, 1.18, 1.0][tipo] + cam.us * .025; const dx = Math.sin(t * .35 + ei) * 26;
   ctx.save(); placa(ctx, nom, tipo === 1 ? 'f' : tipo === 0 ? 'm' : 's', z, dx * .5, -40); ctx.restore();
@@ -98,10 +98,10 @@ function escPersonaje(ctx, e, t, ei) {
 }
 
 function escCalle(ctx, e, t, ei) {
-  const cam = camara(e, t); const u = t - e.t0; const nom = cam.v % 2 ? 'esquina' : (NOMBRES.includes('vereda') ? 'vereda' : NOMBRES[0]);
+  const cam = camara(e, t); const u = t - e.t0; const nom = NOMBRES.includes('vereda') ? (cam.v % 2 ? 'esquina' : 'vereda') : NOMBRES[cam.v % 2];
   ctx.save(); placa(ctx, nom, 's', 1.04 + u * .02, -u * 14, -30); ctx.restore();
   ctx.save(); aplicar(ctx, cam, 1); const x = 330 + u * 90;
-  PJ.dibujar(ctx, {emo: e.emocion || 'neutro', t, habla: hablaEn(e, t), luz: 1, x, y: 1000, s: .66, entero: true, camina: u * 6.8, tEmo: u / .7, prop: propDe(), gesto: null});
+  PJ.dibujar(ctx, {emo: e.emocion || 'neutro', t, habla: hablaEn(e, t), luz: 1, x, y: 930, s: .8, entero: true, camina: u * 6.8, tEmo: u / .7, prop: propDe(), gesto: null});
   ctx.restore();
 }
 
@@ -109,7 +109,7 @@ function lineasDoc(e) { const q = citas(e.muestra); let L = q.length ? q : Strin
   if (!L.length) L = (e.enfasis || []).length ? [e.enfasis.join(' ')] : []; return L.slice(0, 4).map(s => s.charAt(0).toUpperCase() + s.slice(1)); }
 
 function escObjeto(ctx, e, t, ei, documento) {
-  const cam = camara(e, t); const u = t - e.t0; const k = eOut(clamp(u / .45, 0, 1));
+  const cam = camara(e, t); const u = t - e.t0; const k = ei === 0 ? 1 : eOut(clamp(u / .45, 0, 1));
   const tipoObj = (e.objeto || (documento ? 'documento' : 'celular')).toLowerCase(); const esCel = /celular|notific|whatsapp|mensaje|telefono/.test(tipoObj);
   ctx.drawImage(documento && !esCel ? MESA : FONDO_OBJ, 0, 0, W, H);
   // haz de luz
@@ -124,16 +124,16 @@ function escObjeto(ctx, e, t, ei, documento) {
   ctx.save(); aplicar(ctx, cam, 1);
   const cx = 540, cy = documento ? 800 : 780;
   ctx.translate(cx, cy + caida + flota);
-  let z = (tipo === 1 ? 1.75 : tipo === 2 ? 1.18 : .96) + cam.us * .03; if (esCel) z *= .95;
+  let z = (tipo === 1 ? 1.75 : tipo === 2 ? 1.18 : .96) + cam.us * .03; if (esCel) z *= 1.22;
   ctx.rotate(tipo === 2 ? -.07 : 0);
   const esPapel = !esCel && !/ticket|reloj|llave|auto|lupa|local|sobre|carta|mail|cuenta|presupuesto/.test(tipoObj);
-  if (tipo === 1) { const fy = esPapel ? -270 + (o.resaltar ?? 1) * 74 : /ticket/.test(tipoObj) ? 60 : -60; ctx.translate(0, -fy * z * .85); }
+  if (tipo === 1) { const fy = esPapel ? -270 + (o.resaltar ?? 1) * 84 : /ticket/.test(tipoObj) ? 60 : -60; ctx.translate(0, -fy * z * .85); }
   // sombra de contacto
   ctx.save(); ctx.scale(z, z); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(0, 520, 330, 40, 0, 0, 7); if (!documento) ctx.fill();
   dibujarObjeto(ctx, tipoObj, o);
   ctx.restore(); ctx.restore();
   // sello (documentos): cae en e.sello
-  if (documento && e.sello) { const ks = (t - e.sello) / .5; if (ks > 0) { ctx.save(); ctx.translate(560, 980); const tx = {vita: 'ESPERÁ', mkt: 'OJO', cob: 'REVISÁ', autos: 'OJO'}[TL.marca];
+  if (documento && e.sello) { const ks = (t - e.sello) / .5; if (ks > 0) { ctx.save(); ctx.translate(600, 1080); const tx = {vita: 'ESPERÁ', mkt: 'OJO', cob: 'REVISÁ', autos: 'OJO'}[TL.marca];
     dibSello(ctx, {M, k: clamp(ks, 0, 1), texto: e.sello_texto || tx}); ctx.restore(); if (ks < .25) { ctx.fillStyle = `rgba(255,255,255,${.25 * (1 - ks * 4)})`; ctx.fillRect(0, 0, W, H); } } }
 }
 
@@ -180,16 +180,16 @@ function escContraste(ctx, e, t, ei) {
   const panel = (y0, h, malo, txt, k, tachar) => { ctx.save(); ctx.beginPath(); ctx.rect(0, y0, W, h); ctx.clip();
     const g = ctx.createLinearGradient(0, y0, W, y0 + h); if (malo) { g.addColorStop(0, '#2a2d33'); g.addColorStop(1, '#17181c'); } else { g.addColorStop(0, sh(M.base, .1)); g.addColorStop(1, sh(M.fondo, -.1)); }
     ctx.fillStyle = g; ctx.fillRect(0, y0, W, h);
-    ctx.fillStyle = rgba(malo ? M.malo : M.acc, .14); ctx.beginPath(); ctx.arc(malo ? 860 : 220, y0 + h / 2, 330, 0, 7); ctx.fill();
+    ctx.strokeStyle = rgba(malo ? '#ffffff' : M.acc, .05); ctx.lineWidth = 26; for (let d = -h; d < W + h; d += 90) { ctx.beginPath(); ctx.moveTo(d, y0); ctx.lineTo(d - h * .6, y0 + h); ctx.stroke(); }
     const xo = (1 - eOut(k)) * (malo ? -W : W); ctx.translate(xo, 0);
     // ícono
-    const ix = 160, iy = y0 + 210; ctx.lineWidth = 16; ctx.lineCap = 'round'; ctx.strokeStyle = malo ? M.malo : M.acc; ctx.beginPath(); ctx.arc(ix, iy, 62, 0, 7); ctx.stroke();
+    const ix = 540, iy = y0 + (malo ? 250 : 110); ctx.lineWidth = 16; ctx.lineCap = 'round'; ctx.strokeStyle = malo ? M.malo : M.acc; ctx.beginPath(); ctx.arc(ix, iy, 74, 0, 7); ctx.stroke();
     ctx.beginPath(); if (malo) { ctx.moveTo(ix - 26, iy - 26); ctx.lineTo(ix + 26, iy + 26); ctx.moveTo(ix + 26, iy - 26); ctx.lineTo(ix - 26, iy + 26); } else { ctx.moveTo(ix - 30, iy + 2); ctx.lineTo(ix - 8, iy + 26); ctx.lineTo(ix + 32, iy - 22); } ctx.stroke();
-    const {s, lineas} = ajustar(ctx, mayus(txt), M.ft, M.ftw, 760, 3, 92, 50, M.ftItal && !malo);
-    ctx.font = F(M.ftw, s, M.ft, M.ftItal && !malo); ctx.fillStyle = malo ? '#c9c9cf' : M.claro; ctx.textAlign = 'left';
-    const ty = y0 + 330 + s; lineas.forEach((l, i) => ctx.fillText(l, 110, ty + i * s * 1.08)); registrar('titulo', 110 + xo, ty - s, Math.max(...lineas.map(l => ctx.measureText(l).width)), lineas.length * s * 1.08, txt);
-    if (tachar > 0) { ctx.strokeStyle = M.malo; ctx.lineWidth = 12; lineas.forEach((l, i) => { const w = ctx.measureText(l).width * clamp(tachar * 1.3 - i * .3, 0, 1); const yy = ty + i * s * 1.08 - s * .32; ctx.beginPath(); ctx.moveTo(105, yy); ctx.lineTo(115 + w, yy); ctx.stroke(); }); }
-    ctx.restore(); };
+    const {s, lineas} = ajustar(ctx, mayus(txt), M.ft, M.ftw, 820, 3, 124, 60, M.ftItal && !malo);
+    ctx.font = F(M.ftw, s, M.ft, M.ftItal && !malo); ctx.fillStyle = malo ? '#c9c9cf' : M.claro; ctx.textAlign = 'center';
+    const ty = y0 + (malo ? 400 : 220) + s; lineas.forEach((l, i) => ctx.fillText(l, 540, ty + i * s * 1.08)); const mw = Math.max(...lineas.map(l => ctx.measureText(l).width)); if (k >= 1) registrar('titulo', 540 - mw / 2, ty - s, mw, lineas.length * s * 1.08, txt);
+    if (tachar > 0) { ctx.strokeStyle = M.malo; ctx.lineWidth = 12; lineas.forEach((l, i) => { const lw = ctx.measureText(l).width; const w = lw * clamp(tachar * 1.3 - i * .3, 0, 1); const yy = ty + i * s * 1.08 - s * .32; ctx.beginPath(); ctx.moveTo(540 - lw / 2 - 6, yy); ctx.lineTo(540 - lw / 2 + w + 6, yy); ctx.stroke(); }); }
+    ctx.textAlign = 'left'; ctx.restore(); };
   const kA = clamp(u / .3, 0, 1), kB = clamp((t - tB + .1) / .3, 0, 1);
   panel(0, 960, true, A, kA, clamp((t - tB + .3) / .4, 0, 1)); panel(960, 960, false, B, kB, 0);
   ctx.fillStyle = M.acc; ctx.fillRect(0, 954, W * eOut(kA), 12);
@@ -202,9 +202,9 @@ function escImpacto(ctx, e, t, ei) {
   lineasVelocidad(ctx, clamp(1 - u / .45, 0, 1), 900);
   const pal = e.palabras.length ? e.palabras : [[e.t0, e.t1, e.dice]]; const enf = (e.enfasis || []).map(nw);
   // armado de líneas con la fuente de títulos
-  const todo = pal.map(p => mayus(p[2])).join(' '); const {s, lineas} = ajustar(ctx, todo, M.ft, M.ftw, 860, 4, 150, 70, M.ftItal);
+  const todo = pal.map(p => mayus(p[2])).join(' '); const {s, lineas} = ajustar(ctx, todo, M.ft, M.ftw, 840, 4, 172, 76, M.ftItal);
   ctx.font = F(M.ftw, s, M.ft, M.ftItal); ctx.textBaseline = 'alphabetic';
-  let idx = 0; const alto = lineas.length * s * 1.05; const y0 = 900 - alto / 2 + s * .8;
+  let idx = 0; const alto = lineas.length * s * 1.05; const y0 = 860 - alto / 2 + s * .8;
   const sacud = u < .15 ? (1 - u / .15) * 14 : 0;
   lineas.forEach((l, li) => { const ws = l.split(' '); const lw = ctx.measureText(l).width; let x = 540 - lw / 2; const y = y0 + li * s * 1.05;
     ws.forEach(w => { const p = pal[Math.min(idx, pal.length - 1)]; idx++; const kw = clamp((t - p[0] + .06) / .16, 0, 1); const ww = ctx.measureText(w + ' ').width;
@@ -225,17 +225,17 @@ function escCierre(ctx, e, t, ei) {
   const r = rng(3); for (let i = 0; i < 26; i++) { const x = r() * W, y = (r() * H - t * 30 * (.5 + r())) % H; ctx.fillStyle = rgba(M.acc, .1 + r() * .15); ctx.beginPath(); ctx.arc(x, (y + H) % H, 2 + r() * 5, 0, 7); ctx.fill(); }
   const k1 = eOut(clamp(u / .4, 0, 1)), k2 = clamp((u - .12) / .3, 0, 1), k3 = clamp((u - .32) / .45, 0, 1), k4 = clamp((u - .55) / .35, 0, 1);
   // logo grande
-  const lh = 200, lw = LOGO.width / LOGO.height * lh; const ly = 330 + (1 - k1) * -60; ctx.globalAlpha = k1;
+  const lh = 250, lw = LOGO.width / LOGO.height * lh; const ly = 330 + (1 - k1) * -60; ctx.globalAlpha = k1;
   ctx.drawImage(LOGO, 540 - Math.min(lw, 560) / 2, ly, Math.min(lw, 560), Math.min(lw, 560) / lw * lh); registrar('logo', 540 - Math.min(lw, 560) / 2, ly, Math.min(lw, 560), lh, 'logo'); ctx.globalAlpha = 1;
-  ctx.textAlign = 'center'; ctx.fillStyle = M.claro; ctx.globalAlpha = k2; ctx.font = F(700, 74, M.fs); ctx.fillText(mayus('Escribinos'), 540, 720 + (1 - eOut(k2)) * 30); registrar('titulo', 300, 660, 480, 80, 'Escribinos'); ctx.globalAlpha = 1;
+  ctx.textAlign = 'center'; ctx.fillStyle = M.claro; ctx.globalAlpha = k2; ctx.font = F(800, 100, M.fs); ctx.fillText(mayus('Escribinos'), 540, 730 + (1 - eOut(k2)) * 30); registrar('titulo', 250, 650, 580, 100, 'Escribinos'); ctx.globalAlpha = 1;
   // PALABRA, enorme
   if (k3 > 0) { const pw = TL.palabra; const {s} = ajustar(ctx, pw, M.ft, 900, 820, 1, 190, 80); ctx.font = F(900, s, M.ft); const tw = ctx.measureText(pw).width;
-    const sc = eBack(k3) * (1 + Math.sin(Math.max(0, u - 1) * 5) * .02); ctx.save(); ctx.translate(540, 900); ctx.scale(sc, sc); ctx.rotate(-.03);
+    const sc = eBack(k3) * (1 + Math.sin(Math.max(0, u - 1) * 5) * .02); ctx.save(); ctx.translate(540, 920); ctx.scale(sc, sc); ctx.rotate(-.03);
     sombra(ctx, rgba(M.acc, .55), 60, 0); ctx.fillStyle = M.acc; rr(ctx, -tw / 2 - 50, -s * .62, tw + 100, s * 1.22, 34); ctx.fill(); sinSombra(ctx);
-    ctx.fillStyle = M.tinta; ctx.textBaseline = 'middle'; ctx.fillText(pw, 0, 6); ctx.textBaseline = 'alphabetic'; ctx.restore(); registrar('titulo', 540 - tw / 2 - 50, 900 - s * .62, tw + 100, s * 1.22, pw); }
+    ctx.fillStyle = M.tinta; ctx.textBaseline = 'middle'; ctx.fillText(pw, 0, 6); ctx.textBaseline = 'alphabetic'; ctx.restore(); registrar('titulo', 540 - tw / 2 - 50, 920 - s * .62, tw + 100, s * 1.22, pw); }
   // al WhatsApp
-  if (k4 > 0) { ctx.globalAlpha = k4; ctx.font = F(700, 70, M.fs); const tx = mayus('al WhatsApp'); const tw = ctx.measureText(tx).width; const x0 = 540 - (tw + 100) / 2; ctx.textAlign = 'left';
-    waIcono(ctx, x0 + 38, 1112 + (1 - eOut(k4)) * 30, 40 * (1 + Math.max(0, Math.sin((u - .9) * 6)) * .06)); ctx.fillStyle = M.claro; ctx.fillText(tx, x0 + 100, 1136 + (1 - eOut(k4)) * 30); registrar('titulo', x0, 1070, tw + 100, 90, tx); ctx.globalAlpha = 1; }
+  if (k4 > 0) { ctx.globalAlpha = k4; ctx.font = F(800, 86, M.fs); const tx = mayus('al WhatsApp'); const tw = ctx.measureText(tx).width; const x0 = 540 - (tw + 100) / 2; ctx.textAlign = 'left';
+    waIcono(ctx, x0 + 40, 1104 + (1 - eOut(k4)) * 30, 40 * (1 + Math.max(0, Math.sin((u - .9) * 6)) * .06)); ctx.fillStyle = M.claro; ctx.fillText(tx, x0 + 104, 1134 + (1 - eOut(k4)) * 30); registrar('titulo', x0, 1070, tw + 100, 90, tx); ctx.globalAlpha = 1; }
   ctx.textAlign = 'left';
 }
 
@@ -254,9 +254,9 @@ function escena(ctx, ei, t) { const e = TL.escenas[ei];
 // ------------------------------------------------------------------ capas fijas
 function subtitulos(ctx, t) {
   const s = SUBS.find(x => t >= x.t0 - .04 && t < x.fin); if (!s) return; const e = TL.escenas[s.ei]; if (t >= e.t1) return;
-  const tam = 74; const enf = (e.enfasis || []).map(nw); ctx.font = F(800, tam, M.fs); ctx.textBaseline = 'middle';
-  let ws = s.pal.map(p => ({p, txt: mayus(p[2]), w: 0})); ws.forEach(w => w.w = ctx.measureText(w.txt).width); const esp = ctx.measureText(' ').width;
-  let total = ws.reduce((a, w) => a + w.w, 0) + esp * (ws.length - 1); let sc = Math.min(1, 830 / total);
+  const tam = 84; const enf = (e.enfasis || []).map(nw); ctx.font = F(800, tam, M.fs); ctx.textBaseline = 'middle';
+  let ws = s.pal.map(p => ({p, txt: mayus(p[2]), w: 0})); ws.forEach(w => w.w = ctx.measureText(w.txt).width); const esp = ctx.measureText(' ').width + 30;
+  let total = ws.reduce((a, w) => a + w.w, 0) + esp * (ws.length - 1); let sc = Math.min(1, 800 / total);
   const kin = eOut(clamp((t - s.t0 + .04) / .12, 0, 1)); const pop = lerp(.82, 1, eBack(kin));
   ctx.save(); ctx.translate(520, SUB_Y); ctx.scale(sc * pop, sc * pop); let x = -total / 2;
   // fondo suave para leer sobre cualquier imagen
@@ -270,7 +270,7 @@ function subtitulos(ctx, t) {
 }
 
 function logo(ctx, t, e) { if (t < TL.logo_desde || e.plano === 'cierre') return; const k = eOut(clamp((t - TL.logo_desde) / .4, 0, 1));
-  const h = 96, w = Math.min(LOGO.width / LOGO.height * h, 300), hh = w / (LOGO.width / LOGO.height); const x = 64, y = 236 + (1 - k) * -20;
+  const ar = LOGO.width / LOGO.height; const h = ar < 1.2 ? 124 : 84, w = Math.min(ar * h, 280), hh = w / (LOGO.width / LOGO.height); const x = 64, y = 236 + (1 - k) * -20;
   ctx.globalAlpha = k * .96; sombra(ctx, 'rgba(0,0,0,.6)', 18, 4); ctx.drawImage(LOGO, x, y, w, hh); sinSombra(ctx); ctx.globalAlpha = 1; registrar('logo', x, y, w, hh, 'logo'); }
 
 function grado(ctx, t, i) {
@@ -315,12 +315,14 @@ export function cuadro(i) {
 
 // portada: el gancho con el título grande
 export function portada() {
-  REG.cajas = []; const e = TL.escenas[0]; escena(X, 0, Math.min(e.t1 - .1, e.t0 + 1.0)); grado(X, 1, 1);
-  const g = X.createLinearGradient(0, 200, 0, 1000); g.addColorStop(0, rgba(M.fondo, .88)); g.addColorStop(1, rgba(M.fondo, 0)); X.fillStyle = g; X.fillRect(0, 0, W, 1100);
-  const titulo = TL.titulo_portada || e.dice; const {s, lineas} = ajustar(X, mayus(titulo), M.ft, M.ftw, 860, 3, 112, 64, M.ftItal); X.font = F(M.ftw, s, M.ft, M.ftItal);
-  const enf = (e.enfasis || []).map(nw); let y = 420; X.textAlign = 'left';
+  REG.cajas = []; const e = TL.escenas[0]; const ip = TL.escenas.findIndex(x => x.plano === 'personaje');
+  if (ip >= 0) { FORZAR = 2; escena(X, ip, TL.escenas[ip].t0 + .9); FORZAR = null; } else escena(X, 0, Math.min(e.t1 - .1, e.t0 + 1.0));
+  grado(X, 1, 1);
+  const g = X.createLinearGradient(0, 180, 0, 1050); g.addColorStop(0, rgba(M.fondo, .92)); g.addColorStop(.7, rgba(M.fondo, .55)); g.addColorStop(1, rgba(M.fondo, 0)); X.fillStyle = g; X.fillRect(0, 0, W, 1100);
+  const titulo = TL.titulo_portada || e.dice; const {s, lineas} = ajustar(X, mayus(titulo), M.ft, M.ftw, 860, 3, 118, 64, M.ftItal); X.font = F(M.ftw, s, M.ft, M.ftItal);
+  const enf = (e.enfasis || []).map(nw); let y = 450 + s; X.textAlign = 'left';
   lineas.forEach(l => { let x = 110; for (const w of l.split(' ')) { X.fillStyle = enf.includes(nw(w)) ? M.acc : '#fff'; sombra(X, 'rgba(0,0,0,.5)', 20, 4); X.fillText(w, x, y); sinSombra(X); x += X.measureText(w + ' ').width; } registrar('titulo', 110, y - s, X.measureText(l).width, s * 1.1, l); y += s * 1.08; });
   X.fillStyle = M.acc; X.fillRect(110, y - s * .55, 160, 12);
-  const h = 90, w = Math.min(LOGO.width / LOGO.height * h, 300); X.drawImage(LOGO, 110, 260 - h + 30, w, w / (LOGO.width / LOGO.height));
+  const ar = LOGO.width / LOGO.height; const h = ar < 1.2 ? 150 : 90, w = Math.min(ar * h, 300), hh = w / ar; X.drawImage(LOGO, 110, 250, w, hh); registrar('logo', 110, 250, w, hh, 'logo');
   return REG.cajas;
 }

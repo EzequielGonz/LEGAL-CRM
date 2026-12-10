@@ -21,7 +21,7 @@ export function celular(ctx, o) {
   ctx.save(); rr(ctx, -W / 2 + 16, -H / 2 + 16, W - 32, H - 32, 48); ctx.clip();
   ctx.fillStyle = rgba(M.acc, .18); ctx.beginPath(); ctx.arc(120, -260, 260, 0, 7); ctx.fill();
   ctx.fillStyle = '#000'; rr(ctx, -60, -H / 2 + 30, 120, 34, 17); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.font = `300 120px "${M.fs}"`; ctx.textAlign = 'center'; ctx.fillText(o.hora || '22:47', 0, -200);
+  ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = `300 96px "${M.fs}"`; ctx.textAlign = 'center'; ctx.fillText(o.hora || '22:47', 0, -200);
   ctx.font = ft(M, 600, 26); ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.fillText(o.fecha || 'jueves', 0, -150);
   const notis = o.notis || ['Aviso'];
   notis.forEach((n, i) => { const kk = eOut(clamp((o.k * 1.4 - i * .3), 0, 1)); if (kk <= 0) return; const y = -70 + i * 150 + (1 - kk) * 60;
@@ -29,7 +29,7 @@ export function celular(ctx, o) {
     ctx.fillStyle = i === 0 ? M.malo : M.acc; rr(ctx, -W / 2 + 52, y + 20, 44, 44, 12); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.font = '800 28px "Manrope"'; ctx.fillText('!', -W / 2 + 74, y + 53);
     ctx.textAlign = 'left'; ctx.fillStyle = '#6a6a72'; ctx.font = '700 19px "Manrope"'; ctx.fillText((o.app || 'AVISO').toUpperCase() + ' · ahora', -W / 2 + 108, y + 36);
-    texto(ctx, M, n, -W / 2 + 56, y + 92, W - 112, 34, 800, '#111', 1); registrar('objeto', -W / 2 + 34, y, W - 68, 130, n); ctx.textAlign = 'center'; ctx.globalAlpha = 1; });
+    texto(ctx, M, n, -W / 2 + 56, y + 96, W - 112, 44, 800, '#111', 1); registrar('objeto', -W / 2 + 34, y, W - 68, 130, n); ctx.textAlign = 'center'; ctx.globalAlpha = 1; });
   ctx.restore();
   ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.beginPath(); ctx.moveTo(-W / 2, -H / 2); ctx.lineTo(W / 2 - 120, -H / 2); ctx.lineTo(-W / 2, H / 2 - 200); ctx.fill();
 }
@@ -47,10 +47,10 @@ export function papel(ctx, o) {
   // renglones con texto real (lo que dice la escena) y líneas de relleno
   const L = o.lineas || []; let y = -H / 2 + 200;
   for (let i = 0; i < 9; i++) { const real = L[i];
-    if (o.resaltar === i && real) { const w = Math.min(W - 92, ctx.measureText ? 610 : 610); ctx.fillStyle = rgba('#f5d90a', .62); ctx.fillRect(-W / 2 + 40, y - 40, (w + 12) * clamp(o.kRes ?? 1, 0, 1), 54); }
-    if (real) { const h = texto(ctx, M, real, -W / 2 + 46, y, W - 92, 34, i === o.resaltar ? 800 : 600, '#23201b', 1); registrar('objeto', -W / 2 + 46, y - 34, W - 92, h, real); }
+    if (o.resaltar === i && real) { const w = Math.min(W - 92, ctx.measureText ? 610 : 610); ctx.fillStyle = rgba('#f5d90a', .7); ctx.fillRect(-W / 2 + 36, y - 46, (w + 16) * clamp(o.kRes ?? 1, 0, 1), 62); }
+    if (real) { const h = texto(ctx, M, real, -W / 2 + 46, y, W - 92, 42, i === o.resaltar ? 800 : 600, '#23201b', 1); registrar('objeto', -W / 2 + 46, y - 34, W - 92, h, real); }
     else { ctx.fillStyle = 'rgba(60,50,40,.16)'; ctx.fillRect(-W / 2 + 46, y - 18, (W - 92) * (.55 + ((i * 37) % 40) / 100), 14); }
-    y += 74; }
+    y += 84; }
   ctx.strokeStyle = 'rgba(40,30,20,.5)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(W / 2 - 300, H / 2 - 90); ctx.bezierCurveTo(W / 2 - 250, H / 2 - 140, W / 2 - 200, H / 2 - 60, W / 2 - 80, H / 2 - 110); ctx.stroke();
   ctx.restore();
 }
@@ -58,7 +58,7 @@ export function papel(ctx, o) {
 // sello de la marca que cae y golpea
 export function sello(ctx, o) {
   const {M, k} = o; if (k <= 0) return; const caida = 1 - eOut(clamp(k * 3, 0, 1)); const s = 1 + caida * 1.6; const a = clamp(k * 3, 0, 1);
-  ctx.save(); ctx.rotate(-.16); ctx.scale(s, s); ctx.globalAlpha = a;
+  ctx.save(); ctx.rotate(-.16); ctx.scale(s, s); ctx.globalAlpha = a; sombra(ctx, 'rgba(0,0,0,.35)', 10, 4);
   const c = M.mayus ? M.acc : (M === undefined ? '#c33' : (o.color || M.acc)); ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = 12;
   const txt = o.texto || 'OJO'; ctx.font = `900 92px "${M.ft}"`; const w = Math.max(320, ctx.measureText(txt).width + 90);
   rr(ctx, -w / 2, -80, w, 160, 26); ctx.stroke(); ctx.lineWidth = 4; rr(ctx, -w / 2 + 16, -64, w - 32, 128, 18); ctx.stroke();

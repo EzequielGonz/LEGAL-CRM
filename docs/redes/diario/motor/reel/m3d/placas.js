@@ -8,7 +8,7 @@ const X = 200; // el interior está corrido en x
 export const TOMAS = {
   calle: {
     vereda:  {p: [-6, 1.5, 2.4], l: [14, 3.2, 0.2]},
-    cielo:   {p: [-2, .75, 1.15], l: [12, 7.5, .2]},
+    cielo:   {p: [6, 1.35, 2.3], l: [-10, 2.8, 1.0]},
     esquina: {p: [7, 1.3, 9.5], l: [-14, 3.4, 0.6]},
   },
   interior: {

@@ -128,3 +128,7 @@ Puntaje del plan: 4 a 5 de 10. Coinciden en:
 4. **Los 2 reels del día son una prueba de ganchos:** cada uno con un tipo de gancho distinto y registrado; a las 48 h se mide quién pasa los 3 s, el que pierde se archiva y el que gana se repite con variaciones.
 5. **Metas:** al 24/12, que al menos el 40 % siga mirando pasados los 3 s y más de 6 s de visualización promedio. Al 10/01, conversaciones de WhatsApp con origen «reel» en el CRM.
 6. Todos recomendaron bajar a 1 reel por marca por día. El dueño decidió 2 por día (10/12), usados como prueba de ganchos A/B.
+
+## Datos propios aprobados (10/12)
+
+El dueño aprobó publicar los datos agregados de la base de Kocos Marketing (de 271 negocios que contestaron, 182 con mensaje automático, 109 con «a la brevedad», 55 sin horario). Siempre agregados, sin nombres ni datos de ningún negocio.
