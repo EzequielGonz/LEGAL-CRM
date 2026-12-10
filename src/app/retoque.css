@@ -1,0 +1,220 @@
+/* =====================================================================
+   retoque.css · 10/12 · retoque visual (plan C del 05/12). Va última en el layout.
+   Retoque, no rediseño: mismas pantallas, mismos bloques y mismas animaciones.
+   1. Cajas sin pastel: los tonos lila, rosa, menta, arena y celeste pasan a tonos
+      profundos con letra clara y anillo dorado (mismos tokens --vv-*, otro valor).
+   2. Tarjetas de perfiles: banda con la paleta de la marca, placa del logo con el
+      fondo de cada marca, un solo borde y una sola sombra.
+   3. Tipografía: sin tercera familia; los rótulos «mono» quedan en la sans con
+      cifras tabulares.
+   4. Contrastes AA que fallaban (gris 400 en los dos modos, títulos en escenas
+      oscuras con el modo claro, etiquetas sobre color).
+   5. Entrada 3D del ingreso (reemplaza la lámpara).
+   No toca las animaciones de Cerebro ni de Oficina. Para volver atrás alcanza con
+   sacar el import de este archivo en src/app/layout.tsx.
+   ===================================================================== */
+
+/* ------------------------------------------------ 1. Cajas sin pastel */
+:root {
+  --vv-violeta: #2a2740;
+  --vv-violeta-2: #c9a85a;
+  --vv-rosa: #3a2630;
+  --vv-amarillo: #3a3220;
+  --vv-agua: #1c3330;
+  --vv-lila: #2e2a3e;
+  --vv-rosa-claro: #34262c;
+  --vv-celeste: #1e2c3a;
+  --vv-tinta: #f3f4fa;
+  --rt-anillo: rgb(var(--c-gold-400) / 0.55);
+}
+
+/* «Más»: íconos de cada sección en tono profundo, letra clara y anillo dorado (mismo orden de colores). */
+html .mas-grilla > .mas-tarjeta .mas-icono {
+  color: #f3f4fa !important;
+  box-shadow: inset 0 0 0 1px var(--rt-anillo), inset 0 1px 0 rgb(255 255 255 / 0.08), 0 8px 18px -10px rgb(0 0 0 / 0.7) !important;
+}
+
+/* Chats: avatares en tono profundo con letra clara y anillo dorado; la fila abierta se marca en dorado. */
+html :is(.cc-fila, .cc-ficha, .cc-cabecera-chat) .avatar-ficha {
+  color: #f3f4fa !important;
+  box-shadow: inset 0 0 0 1px var(--rt-anillo), 0 6px 14px -8px rgb(0 0 0 / 0.8);
+}
+html .cc-fila[aria-current="page"] {
+  box-shadow: inset 4px 0 0 rgb(var(--c-gold-500)), inset 0 0 0 1px rgb(var(--c-gold-500) / 0.3) !important;
+  background: linear-gradient(90deg, rgb(var(--c-gold-500) / 0.14), transparent) !important;
+}
+html[data-modo="claro"] .cc-fila[aria-current="page"] {
+  box-shadow: inset 4px 0 0 rgb(var(--c-gold-600)), inset 0 0 0 1px rgb(var(--c-gold-600) / 0.3) !important;
+  background: linear-gradient(90deg, rgb(var(--c-gold-600) / 0.1), transparent) !important;
+}
+
+/* Raya bajo los títulos: dorado a dorado (antes terminaba en rosa). */
+html .lienzo-contenido h1:not(.sr-only):not(.vv-cartel__titulo)::after {
+  background: linear-gradient(90deg, rgb(var(--c-gold-400)), rgb(var(--c-gold-600) / 0.35));
+}
+
+/* Barras fuera de las cajas: sin violeta. */
+.vv-barras__b { background: linear-gradient(180deg, rgb(var(--c-gold-500)), rgb(var(--c-gold-400))); }
+.vv-barras__i--fuerte .vv-barras__b { background: rgb(var(--c-gold-500)); }
+
+/* Escena en capas (ingreso y Hoy): montañas en azul noche en vez de violeta. */
+.vv-paralaje__capa--lejos { fill: #2c3448 !important; opacity: 0.6 !important; }
+.vv-paralaje__capa--medio { fill: #1b2130 !important; }
+.vv-paralaje__capa--cerca { fill: #0e1119 !important; }
+.vv-paralaje__escena::after { background: linear-gradient(90deg, rgb(10 11 16 / 0.8) 0%, rgb(10 11 16 / 0.5) 50%, rgb(10 11 16 / 0.05) 100%); }
+.vv-ingreso-escena .vv-paralaje__escena::after { background: radial-gradient(circle at 50% 50%, rgb(10 11 16 / 0.45), rgb(10 11 16 / 0.05) 70%); }
+
+/* Botones redondos (focos): ícono y foco dorados. */
+.vv-neu__icono { color: rgb(var(--c-gold-500)); }
+.vv-neu:focus-visible { outline-color: rgb(var(--c-gold-400)); }
+
+/* Laboratorio: los datos de cada tablero leen la tinta de su caja (antes, gris oscuro fijo sobre caja oscura). */
+.lab-tablero-datos div { color: color-mix(in srgb, var(--vv-tinta) 74%, transparent); }
+.lab-tablero-enlace:focus-visible { outline-color: rgb(var(--c-gold-400)); }
+
+/* Insignia de Marketing (bg-purple-100): en oscuro no tenía regla y quedaba lila claro. */
+html[data-modo="oscuro"] .bg-purple-100 { background-color: rgb(252 110 32 / 0.14) !important; }
+html[data-modo="oscuro"] .text-purple-700 { color: rgb(254 197 166) !important; }
+
+/* ------------------------------------------------ 2. Tarjetas de perfiles */
+/* Placa del logo con el fondo que pide cada marca (guía de marcas). Antes, negro para todas. */
+html .placa-logo[data-perfil="juridico"] { background: #0e1218 !important; }
+html .placa-logo[data-perfil="coberturas_medicas"] { background: #003d3b !important; }
+html .placa-logo[data-perfil="agencia_0km"] { background: #000521 !important; }
+html .placa-logo[data-perfil="marketing"] { background: #1b1b1b !important; }
+html .placa-logo img { object-fit: contain; }
+html .perfil-pc-placa img { width: 82%; height: 82%; }
+
+/* Banda de marca: paleta propia (de la más oscura a la segunda) y una línea del acento. */
+.perfil-banda {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 108px;
+  padding: 18px 20px;
+  background: linear-gradient(120deg, var(--banda-a, #111318), var(--banda-b, #1b1d26));
+  color: var(--banda-texto, #f6f4ee);
+  border-bottom: 2px solid var(--banda-linea, rgb(var(--c-gold-500)));
+}
+.perfil-banda__marca { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; color: inherit; }
+.perfil-banda__bajada { font-size: 13px; font-weight: 500; color: color-mix(in srgb, var(--banda-texto, #f6f4ee) 82%, transparent); }
+.perfil-banda .vv-perfil-logo {
+  display: block;
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--banda-placa, #000);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14), 0 10px 22px -12px rgb(0 0 0 / 0.75);
+  transition: transform 300ms var(--vv-suave);
+}
+.perfil-banda .vv-perfil-logo:focus-visible,
+.perfil-banda__marca:focus-visible { outline: 3px solid rgb(var(--c-gold-500)); outline-offset: 3px; }
+
+/* Un solo borde y una sola sombra; la inclinación queda en la mitad y el logo ya no gira. */
+html li.perfil-pc {
+  border: 1px solid rgb(255 255 255 / 0.08);
+  box-shadow: 0 28px 60px -34px rgb(0 0 0 / 0.9) !important;
+  transform: perspective(1100px) rotateX(calc(var(--rx, 0deg) * 0.5)) rotateY(calc(var(--ry, 0deg) * 0.5)) translateZ(0);
+}
+html[data-modo="claro"] li.perfil-pc { border-color: rgb(15 23 42 / 0.1); box-shadow: 0 1px 2px rgb(15 23 42 / 0.06), 0 22px 44px -30px rgb(15 23 42 / 0.35) !important; }
+@media (hover: hover) {
+  html li.perfil-pc:hover { border-color: rgb(var(--c-gold-500) / 0.5); box-shadow: 0 34px 70px -34px rgb(0 0 0 / 0.95) !important; }
+  html[data-modo="claro"] li.perfil-pc:hover { box-shadow: 0 26px 50px -28px rgb(15 23 42 / 0.4) !important; }
+}
+html li.perfil-pc:hover .vv-perfil-logo { transform: scale(1.04); }
+@media (prefers-reduced-motion: reduce) {
+  html li.perfil-pc { transform: none !important; }
+  html li.perfil-pc:hover .vv-perfil-logo { transform: none; }
+}
+
+/* ------------------------------------------------ 3. Tipografía */
+/* Lo que era «mono» queda en la sans del panel: las cifras siguen alineadas. */
+html .font-mono { font-variant-numeric: tabular-nums; letter-spacing: 0; }
+
+/* ------------------------------------------------ 4. Contrastes AA */
+/* Gris 400: en oscuro daba 3,2–3,7:1 sobre las superficies; ahora ≥ 4,6:1. */
+html[data-modo="oscuro"], html[data-modo="oscuro"] [data-tema] { --c-slate-400: 142 137 123; }
+/* Gris 400 en claro: daba 2,9–3,3:1 sobre blanco; ahora ≥ 4,6:1 con el tono de cada perfil. */
+html:not([data-modo="oscuro"]), html:not([data-modo="oscuro"]) [data-tema="juridico"] { --c-slate-400: 97 109 134; }
+html:not([data-modo="oscuro"])[data-tema="coberturas_medicas"], html:not([data-modo="oscuro"]) [data-tema="coberturas_medicas"] { --c-slate-400: 92 118 101; }
+html:not([data-modo="oscuro"])[data-tema="agencia_0km"], html:not([data-modo="oscuro"]) [data-tema="agencia_0km"] { --c-slate-400: 85 112 164; }
+html:not([data-modo="oscuro"])[data-tema="marketing"], html:not([data-modo="oscuro"]) [data-tema="marketing"] { --c-slate-400: 116 112 107; }
+
+/* Títulos sobre escenas que siempre son oscuras (ingreso, perfiles, Jarvis): con el modo claro
+   tomaban la letra oscura del modo claro y quedaban casi invisibles (1,1:1). */
+:is(.pin-tarjeta, .escena-oscura, .lampara-escena, .jv-escenario) .vv-cartel__titulo { color: #f6f4ee; }
+:is(.pin-tarjeta, .escena-oscura, .lampara-escena, .jv-escenario) .vv-cartel__ante { color: rgb(246 244 238 / 0.72); }
+:is(.pin-tarjeta, .escena-oscura, .lampara-escena, .jv-escenario) .vv-cartel__ante .vv-p:last-child { color: #f6f4ee; }
+.escena-oscura .escena-gris { color: rgb(246 244 238 / 0.74) !important; }
+
+/* Vidrio de Hoy: la nota chica («2 urgentes») daba 3,5:1. */
+.vv-vidrio__panel .vv-vidrio__nota { color: rgb(255 255 255 / 0.9); }
+.vv-vidrio__panel .vv-vidrio__chico { color: rgb(255 255 255 / 0.95); }
+
+/* Etiqueta de perfil de Jarvis: blanca sobre color daba 2,9:1; ahora sobre placa oscura. */
+.jv-perfil-et { background: rgb(10 11 16 / 0.55); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22); color: #fff; }
+
+/* ------------------------------------------------ 5. Entrada 3D del ingreso */
+.entrada-ingreso { flex-direction: column; }
+.entrada-contenido {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 1.5rem;
+  width: 100%;
+  max-width: 26rem;
+  perspective: 900px;
+}
+.entrada-placas {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transform-style: preserve-3d;
+}
+.entrada-placa {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgb(var(--c-gold-500) / 0.35), 0 14px 28px -16px rgb(0 0 0 / 0.9);
+  backface-visibility: hidden;
+}
+.entrada-placa .placa-logo { width: 100%; height: 100%; border-radius: inherit; }
+.entrada-placa .placa-logo img { width: 80%; height: 80%; }
+.entrada-tarjeta { width: 100%; }
+
+@keyframes entrada-placa {
+  0% { opacity: 0; transform: translate3d(0, 24px, -220px) rotateY(-150deg) rotateX(24deg) scale(0.7); }
+  60% { opacity: 1; }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes entrada-tarjeta {
+  from { opacity: 0; transform: translate3d(0, 18px, -60px) rotateX(10deg); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes entrada-fundido { from { opacity: 0; } to { opacity: 1; } }
+
+/* Primera vez en la sesión y con movimiento: giro 3D de las placas y la tarjeta sube detrás. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-entrada-vista]) .entrada-placa {
+    animation: entrada-placa var(--ent-placa, 780ms) cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+    animation-delay: calc(var(--i, 0) * var(--ent-escalon, 110ms));
+  }
+  html:not([data-entrada-vista]) .entrada-tarjeta {
+    transform-origin: 50% 0;
+    animation: entrada-tarjeta var(--ent-tarjeta, 720ms) cubic-bezier(0.16, 1, 0.3, 1) var(--ent-tarjeta-desde, 320ms) both;
+  }
+}
+/* Con «reducir movimiento»: solo un fundido corto, sin giros. */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-entrada-vista]) :is(.entrada-placas, .entrada-tarjeta) {
+    animation: entrada-fundido var(--ent-fundido, 280ms) ease-out both;
+  }
+}
+/* Saltada (clic o tecla) o ya vista: todo en su lugar al instante. */
+html[data-entrada-vista] :is(.entrada-placa, .entrada-tarjeta, .entrada-placas) { animation: none !important; opacity: 1; transform: none; }

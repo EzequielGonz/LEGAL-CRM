@@ -16,6 +16,8 @@ import "./panel-premium.css";
 import "./motion.css";
 // Vuelta 6: los elementos marcados del video (bento de colores, vidrio, neumorfismo, mesh, parallax, carteles). Va última.
 import "./vivo.css";
+// 10/12 · retoque visual (plan C): cajas sin pastel, tarjetas de perfil, contrastes AA y entrada 3D. Va última.
+import "./retoque.css";
 import { Suspense } from "react";
 import { SCRIPT_MODO } from "@/lib/modo";
 import { RecordarPerfil } from "@/components/perfiles/recordar-perfil";

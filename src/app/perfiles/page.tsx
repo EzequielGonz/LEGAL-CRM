@@ -54,14 +54,14 @@ export default async function PerfilesPage() {
             <PildoraAmarilla>Panel central · cuatro perfiles</PildoraAmarilla>
             <Cartel como="h1" tamano="xl" texto="¿Con qué [perfil] trabajás?" retrasoMs={150} />
           </div>
-          <p className="mt-2 text-sm text-slate-400">Lo pendiente de cada perfil, la semana y la última base. Elegí uno para entrar al panel.</p>
+          <p className="escena-gris mt-2 text-sm">Lo pendiente de cada perfil, la semana y la última base. Elegí uno para entrar al panel.</p>
         </div>
         <Suspense fallback={<EsqueletoTarjetas cantidad={rubros.length} />}>
           <TarjetasPerfiles rubros={rubros} marcas={tarjetas} />
         </Suspense>
         {/* 22/11: el asistente general vive en /asistente (Jarvis) y el laboratorio de bots en /laboratorio; nada se borró. */}
         <div className="mt-12 flex items-center justify-center gap-6 text-sm">
-          <LogoutButton className="!text-slate-400 hover:!text-white" />
+          <LogoutButton className="escena-gris hover:!text-white" />
         </div>
       </main>
     </div>
