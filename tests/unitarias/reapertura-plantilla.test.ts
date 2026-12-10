@@ -140,7 +140,9 @@ test("variables: nombre propuesto, el primer nombre como en los demás envíos y
   assert.equal(nombrePropuesto("PÉREZ, JUAN"), "Juan");
   assert.equal(nombrePropuesto("  ana   de la Fuente "), "Ana");
   // Si no parece un nombre de persona, va completo y sin gritar (sigue siendo editable).
-  assert.equal(nombrePropuesto("TALLER DEMO SRL"), "Taller Demo Srl");
+  assert.equal(nombrePropuesto("TALLER DEMO SRL"), "Taller Demo SRL");
+  assert.equal(nombrePropuesto("AUTOS DEL SUR SA"), "Autos del Sur SA");
+  assert.equal(nombrePropuesto("DE LA COSTA S.R.L."), "De la Costa S.R.L.");
   assert.equal(nombrePropuesto("Kiosco Demo"), "Kiosco Demo");
   assert.equal(nombrePropuesto(null), "");
 });
@@ -241,7 +243,10 @@ test("servidor: lo que frena el envío va antes de tomar el chat y la reserva an
   // Después de tomar el chat se vuelve a mirar la detención (carrera), como en sendOutboundMessage.
   assert.ok(cuerpo.indexOf("manualContactCheck(", toma) > toma);
   // Si es seguro que no salió, la reserva se libera.
-  assert.match(cuerpo, /if \(f\.certainNotSent\) await liberarReserva/);
+  assert.match(cuerpo, /if \(f\.certainNotSent\) \{\s*\/\/[^\n]*\n\s*await devolverBot\(conversationId, previo\);\s*await liberarReserva/);
+  // Arreglos 06/12: si no sale nada después de tomar el chat, el bot vuelve a como estaba.
+  assert.ok(cuerpo.indexOf("estadoDelBot(conversationId)") < cuerpo.indexOf('s.rpc("claim_manual_send"'), "se guarda el estado del bot antes de tomar el chat");
+  assert.match(cuerpo, /if \(!check\.allowed\) \{\s*await devolverBot\(conversationId, previo\);/);
 });
 
 test("diálogo: avisa si se corta la conexión y el aviso de ventana cerrada solo con plantilla", () => {

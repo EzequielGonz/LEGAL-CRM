@@ -280,8 +280,22 @@ export function nombrePropuesto(nombreCompleto: string | null | undefined): stri
   if (primero) return primero;
   const tieneMinusculas = /[a-záéíóúñü]/.test(t);
   if (tieneMinusculas) return t;
-  return t.toLowerCase().replace(/(^|[\s'-])([a-záéíóúñü])/g, (_m, a: string, b: string) => a + b.toUpperCase());
+  return t
+    .toLowerCase()
+    .split(" ")
+    .map((palabra, i) => {
+      const limpia = palabra.replace(/\./g, "");
+      if (SIGLAS_DE_SOCIEDAD.has(limpia)) return palabra.toUpperCase();
+      if (i > 0 && CONECTORES.has(palabra)) return palabra;
+      return palabra.replace(/(^|['-])([a-záéíóúñü])/g, (_m, a: string, b: string) => a + b.toUpperCase());
+    })
+    .join(" ");
 }
+
+/** Siglas de sociedad que quedan en mayúsculas («TALLER DEMO SRL» → «Taller Demo SRL»). */
+const SIGLAS_DE_SOCIEDAD = new Set(["sa", "srl", "sas", "sh", "sca", "scs", "sau"]);
+/** Conectores que no se suben en el medio del nombre («AUTOS DEL SUR SA» → «Autos del Sur SA»). */
+const CONECTORES = new Set(["de", "del", "la", "las", "los", "y", "e"]);
 
 /** Anti doble clic: si ya salió una reapertura en este chat hace menos de esto, no se manda otra. */
 export const ESPERA_ENTRE_REAPERTURAS_MS = 60_000;

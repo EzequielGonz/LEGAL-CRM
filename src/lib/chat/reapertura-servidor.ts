@@ -263,6 +263,38 @@ async function reservarEnvio(conversationId: string, plantilla: string, lineaId:
 }
 
 /** Libera una reserva cuando es seguro que no salió nada (el registro no se borra: se agrega la liberación). */
+type EstadoBot = { ai_enabled: boolean; status: string | null; human_takeover_at: string | null } | null;
+
+/** Cómo estaba el bot del chat antes de tomarlo (null si no se pudo leer: entonces no se toca nada después). */
+async function estadoDelBot(conversationId: string): Promise<EstadoBot> {
+  try {
+    const { data, error } = await (createAdminClient().from("conversations") as any)
+      .select("ai_enabled, status, human_takeover_at")
+      .eq("id", conversationId)
+      .maybeSingle();
+    if (error || !data) return null;
+    return { ai_enabled: Boolean(data.ai_enabled), status: data.status ?? null, human_takeover_at: data.human_takeover_at ?? null };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Si no salió nada después de tomar el chat, lo devuelve como estaba. Solo si el bot estaba
+ * encendido antes y nadie lo volvió a tocar desde la toma (sigue apagado): nunca pisa una decisión nueva.
+ */
+async function devolverBot(conversationId: string, previo: EstadoBot): Promise<void> {
+  if (!previo || !previo.ai_enabled) return;
+  await (createAdminClient().from("conversations") as any)
+    .update({ ai_enabled: true, status: previo.status, human_takeover_at: previo.human_takeover_at })
+    .eq("id", conversationId)
+    .eq("ai_enabled", false)
+    .then(
+      () => undefined,
+      () => undefined
+    );
+}
+
 async function liberarReserva(conversationId: string, reserva: number | string, motivo: string): Promise<void> {
   await (createAdminClient().from("ops_change_log" as any) as any)
     .insert({ actor: "panel", action: ACCION_LIBERADA, target: destinoReserva(conversationId), before: null, after: { reserva, motivo } })
@@ -328,13 +360,23 @@ export async function enviarReapertura(conversationId: string, pedido: PedidoRea
   }
 
   // Igual que un mensaje a mano: la persona toma el chat y se respeta la detención (otra vez, por si cambió recién).
+  // Antes de tomar el chat se guarda cómo estaba el bot, para devolverlo así si al final no sale nada.
+  const previo = await estadoDelBot(conversationId);
   const { error: tomaError } = await s.rpc("claim_manual_send", { p_conversation: conversationId });
   if (tomaError) {
     await liberarReserva(conversationId, reserva, "no se pudo tomar el chat");
     throw new ReaperturaError("No se pudo pausar el bot del chat antes de enviar.", 502);
   }
-  const check = await manualContactCheck(c.contact_id, conversationId);
+  let check: Awaited<ReturnType<typeof manualContactCheck>>;
+  try {
+    check = await manualContactCheck(c.contact_id, conversationId);
+  } catch (err) {
+    await devolverBot(conversationId, previo);
+    await liberarReserva(conversationId, reserva, "no se pudo comprobar la detención");
+    throw err;
+  }
   if (!check.allowed) {
+    await devolverBot(conversationId, previo);
     await liberarReserva(conversationId, reserva, "contacto detenido");
     throw new ReaperturaError(check.reason ?? "Contacto detenido: no se le puede escribir.");
   }
@@ -348,7 +390,11 @@ export async function enviarReapertura(conversationId: string, pedido: PedidoRea
     const nota = failureNote(f);
     if (f.kind === "plantilla" || f.kind === "cuenta") await recordTemplateSendError(elegida.tpl.id, nota);
     // Si es seguro que no salió, se puede reintentar enseguida; si quedó en duda, la reserva sigue frenando un minuto.
-    if (f.certainNotSent) await liberarReserva(conversationId, reserva, "Meta no lo mandó");
+    if (f.certainNotSent) {
+      // No salió nada: el chat vuelve a quedar como estaba.
+      await devolverBot(conversationId, previo);
+      await liberarReserva(conversationId, reserva, "Meta no lo mandó");
+    }
     throw new ReaperturaError(nota, 502);
   }
 
