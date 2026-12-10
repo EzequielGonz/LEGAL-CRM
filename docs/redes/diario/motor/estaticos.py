@@ -346,7 +346,7 @@ def palabra_bloque(m, palabra, fs, mn):
 def deco_fondo(m, fondo, formato, variante=0):
     if m == 'vita':
         return '<div class="marco"></div>'
-    if m == 'mkt' and fondo == 'osc' and variante == 1:
+    if m == 'mkt' and fondo == 'osc' and variante == 1 and formato != 'historia':
         return '<div class="bola" data-figura data-sangrado style="width:520px;height:520px;right:-260px;top:-260px;opacity:.95"></div>'
     return ''
 
