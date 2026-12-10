@@ -26,3 +26,13 @@ actualizado: 2026-12-05
 Pendientes de los dueños: reconectar Wasender de Civil y Marketing (QR; Autos ya está conectada), revisar el permiso de la línea de Marketing en Meta, cargar las variables del disparo de la Oficina y cambiar el código de ingreso, y decidir qué hacer con las 3 incidencias de amenaza legal abiertas en Jurídico.
 
 Detalle: `07-estado-verificado.md` (foto del 20/11), `08-pendientes-y-plan.md` y `HISTORIA.md` › Aprendido del negocio.
+
+## 10/12 22:40 · frente principal (lo más nuevo arriba)
+| Frente | Estado |
+|---|---|
+| Integración del plan (7 paquetes) | Corriendo (Workflow `wf_aad81b71-3d3`): ya fusionó chats, plantillas, cifras, jarvis y captados en `p5/integracion` |
+| Urgentes de producción | En el guion: Oficina liviana, caché de cifras, freno por Meta 131049, aviso Gemini sin crédito |
+| Gemini | Sin crédito prepago desde el 05/12 (402): lo cargan los dueños |
+| Jurídico | Orden nueva: una línea (Civil) cuyo agente sabe también Penal; **0666 no se aplica** |
+| Jarvis | El dueño dice que «anda pésimo»: causas vistas = Gemini 402 y «tiempo agotado» al redactar el parte (41 veces) |
+| Migraciones | Esperan: 1 campaña enviando (Coberturas «3000D Base Fría») |

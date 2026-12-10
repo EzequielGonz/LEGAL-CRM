@@ -98,3 +98,8 @@ Corto, en minúscula, con errores de tipeo; muchas órdenes en un mensaje: conte
 - Más reglas: `.claude/referencias/reglas-comunes.md` y `02-ordenes-vigentes.md`.
 
 Detalle completo: cerebro/14-estilo-del-dueno.md y cerebro/02-ordenes-vigentes.md
+
+## Correcciones del 10/12
+- No usar herramientas pesadas (naksha, plugins de diseño) para cosas simples: primero lo propio del panel (cerebro, Oficina, Mapa, graphify) y agentes por rol, con el modelo y el esfuerzo que pida cada tarea. «No gastar por gastar.»
+- Todo el hilo del proyecto (cambios, errores, decisiones) se va actualizando en el cerebro y en la rama, sin esperar al final.
+- «Hay demasiado análisis»: quiere ejecución y publicación, no más diagnósticos.
