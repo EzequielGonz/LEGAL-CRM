@@ -2,7 +2,12 @@ import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import type { TareaOficina } from "@/lib/oficina/reglas";
 import { colasDeTareas, etapaDe, vistaEscritorios } from "@/lib/oficina/reglas";
-import { TableroPendientes } from "@/components/cerebro/tablero-pendientes";
+import { TableroPendientes, type TareaClaude } from "@/components/cerebro/tablero-pendientes";
+import { AlertasVivas, BuscadorMapa, InformesCerebro, SaludCerebro, type InformeVista } from "@/components/cerebro/cerebro-funciona";
+import { alertasVivas, conteoVivo, horaAr, recomendacionesVivas, type GastoParaAlertas } from "@/lib/cerebro/vivo";
+import { reintentables as reintentablesDe, saludSeguimientos, type ConteoSeguimientos } from "@/lib/cerebro/salud-cerebro";
+import { pendientesVisibles, type PendienteVivo } from "@/lib/cerebro/pendientes";
+import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
 import { HablarConClaude } from "@/components/cerebro/hablar-con-claude";
 import { ChatAsistenteGeneral, type AccesoAsistente } from "@/components/asistente/chat-asistente-general";
 import { ConocimientoBot } from "@/components/perfiles/conocimiento-bot";
@@ -10,7 +15,6 @@ import { AccesosCerebro, BuscadorCerebro, EnsenarCerebro } from "@/components/ce
 import { AprendidoCerebro, DecisionesCerebro } from "@/components/cerebro/cerebro-vivo";
 import type { Decision } from "@/lib/cerebro/decisiones";
 import { ReglasVigentesCerebro } from "@/components/cerebro/reglas-vigentes";
-import { recomendacionesDeHoy } from "@/lib/cerebro/recomendaciones";
 import { CentroCerebro, type DatoPantalla } from "@/components/cerebro/centro-cerebro";
 import { JarvisPropuestas, MapaCodigo, OficinaAhora, RecomendacionesAccion, type PropuestaVista } from "@/components/cerebro/pantallas-cerebro";
 import { Circulo, Malla, Pildora, VidrioCirculos } from "@/components/cerebro/bento-cerebro";
@@ -18,26 +22,19 @@ import { Clasico } from "@/components/premium";
 import { formatoNumero } from "@/lib/premium/anillo";
 import { CIFRAS_SEMANA, totalSemana, variacion } from "@/lib/asistente/semana-reglas";
 import type { leerSalud } from "@/lib/salud";
-import { lecturaSimple, resumenSalud } from "@/lib/salud/reglas";
+import { resumenSalud } from "@/lib/salud/reglas";
 import { perfilDeRubroId, ETIQUETA_ESTADO, type TareaBandeja } from "@/lib/bandeja-claude";
 import { recortar, type IdPantalla, type ResumenGrafo } from "@/lib/cerebro/anillo";
 import {
-  ACTUALIZADO,
-  ALERTAS,
   CORRECCIONES,
   ENTIENDO,
   ETIQUETA_RUBRO,
   MARCAS_CEREBRO,
-  PENDIENTES,
-  PREGUNTAS_ABIERTAS,
-  PROPUESTAS,
   RESUMEN,
-  conteoAlertas,
   fotoParaClaude,
   indiceBusqueda,
   frasesDelCerebro,
   lecturasDelPanel,
-  type Gravedad,
   type PerfilSemana,
 } from "@/lib/cerebro/contenido";
 
@@ -50,12 +47,6 @@ import {
  * de su pantalla. Separada de la lectura de datos para poder verla con datos de ejemplo.
  */
 export type PropuestaJarvisCerebro = PropuestaVista;
-
-const SEV: Record<Gravedad, { color: string; chip: string; texto: string }> = {
-  alta: { color: "var(--red)", chip: "c-bad", texto: "Alta" },
-  media: { color: "var(--amber)", chip: "c-warn", texto: "Media" },
-  info: { color: "var(--cyan)", chip: "c-idk", texto: "Para tener en cuenta" },
-};
 /** Degradé tipo nube de cada marca (tarjeta gradient mesh): su color de siempre más dos vecinos. */
 const MALLA_MARCA: Record<string, [string, string, string]> = {
   juridico: ["#d4af37", "#7c6cff", "#ff7eb6"],
@@ -90,6 +81,18 @@ type Vista = {
   propuestas?: PropuestaJarvisCerebro[] | null;
   /** Resumen del mapa del código (Graphify). */
   grafo?: ResumenGrafo | null;
+  /** 06/12: pendientes en la base (0690). */
+  pendientes?: { disponible: boolean; items: PendienteVivo[] };
+  /** 06/12: lo que Claude y la Oficina tienen abierto de verdad. */
+  claude?: TareaClaude[] | null;
+  /** 06/12: seguimientos que no salieron, por rubro. */
+  seguimientos?: ConteoSeguimientos[] | null;
+  /** 06/12: gasto de Gemini del mes contra el tope. */
+  gasto?: GastoParaAlertas | null;
+  /** 06/12: informes semanales que el Cerebro guardó solo (null = falta la 0690). */
+  informes?: InformeVista[] | null;
+  /** Momento de la lectura (ISO), para «en vivo · hh:mm». */
+  ahora?: string;
 };
 
 /** Tesela del bento abierto. `c` columnas (de 6) y `f` filas. */
@@ -121,19 +124,50 @@ function Cifra({ color, etiqueta, numero, unidad, parte, nota, i = 0, c = 2 }: {
   );
 }
 
-export function CerebroVista({ fuentes, semana, contactos, salud, pedidos, rubros, oficina = null, decisiones = [], aprendidos = null, propuestas = null, grafo = null }: Vista) {
-  const conteo = conteoAlertas(ALERTAS);
-  const frases = frasesDelCerebro(semana?.perfiles ?? null, conteo.alta, PREGUNTAS_ABIERTAS.length);
+export function CerebroVista({
+  fuentes,
+  semana,
+  contactos,
+  salud: saludBase,
+  pedidos,
+  rubros,
+  oficina = null,
+  decisiones = [],
+  aprendidos = null,
+  propuestas = null,
+  grafo = null,
+  pendientes = { disponible: false, items: [] },
+  claude = null,
+  seguimientos = null,
+  gasto = null,
+  informes = null,
+  ahora,
+}: Vista) {
+  const momento = ahora ? new Date(ahora) : new Date();
+  // Salud del Cerebro: los controles del panel (con Wasender) más los seguimientos que no salieron.
+  const salud = saludBase ? [...saludBase, ...(seguimientos ? saludSeguimientos(seguimientos) : [])] : null;
+  const reintentables: Record<string, number> = Object.fromEntries((seguimientos ?? []).map((c) => [c.slug, reintentablesDe(c)]));
+  const activos = rubros.map((r) => r.slug).filter((s): s is RubroSlug => s in RUBRO_IDS);
+  const abiertosPend = pendientesVisibles(pendientes.items, null);
+  const preguntasAbiertas = abiertosPend.filter((p) => p.columna === "pregunta").length;
+  const pendientesTotal = abiertosPend.length;
+  const pendientesUrgentes = abiertosPend.filter((p) => p.urgente).length;
+  const alertas = alertasVivas({
+    salud: salud ?? [],
+    gasto,
+    tareas: oficina ? oficina.map((t) => ({ id: t.id, etapa: etapaDe(t), actualizada: t.updated_at, perfil: perfilDeRubroId(t.rubro_id) })) : null,
+    perfiles: semana ? semana.perfiles.map((p) => ({ slug: p.perfil as RubroSlug, enviados: p.cifras.enviados.actual ?? 1, activo: activos.includes(p.perfil as RubroSlug) })) : null,
+    pendientesUrgentes,
+    ahora: momento,
+  });
+  const conteo = conteoVivo(alertas);
+  const frases = frasesDelCerebro(semana?.perfiles ?? null, conteo.alta, preguntasAbiertas);
   const lecturas = semana ? lecturasDelPanel(semana.perfiles) : null;
   const total = semana ? totalSemana(semana.perfiles.map((p) => p.cifras)) : null;
   const problemas = (salud ?? []).filter((i) => i.estado !== "verde");
   const semaforo = salud ? resumenSalud(salud) : null;
   const nombres = Object.fromEntries(rubros.map((r) => [r.slug, r.name]));
-  const recos = recomendacionesDeHoy(3);
-
-  const pendientesTotal = PENDIENTES.reduce((n, c) => n + c.items.length, 0);
-  const pendientesUrgentes = PENDIENTES.reduce((n, c) => n + c.items.filter((x) => x.urgente).length, 0);
-  const duenos = PENDIENTES.find((c) => c.clave === "duenos");
+  const recos = recomendacionesVivas(alertas, 3);
 
   const escritorios = oficina ? vistaEscritorios(oficina) : null;
   const trabajando = escritorios ? escritorios.filter((e) => e.estado === "trabajando").length : null;
@@ -145,7 +179,7 @@ export function CerebroVista({ fuentes, semana, contactos, salud, pedidos, rubro
   const vEnviados = total ? variacion(total.enviados.actual, total.enviados.anterior) : null;
 
   const datos: DatoPantalla[] = [
-    { id: "pendientes", numero: pendientesUrgentes, unidad: pendientesUrgentes === 1 ? "urgente" : "urgentes", contexto: `${pendientesTotal} en total · ${PREGUNTAS_ABIERTAS.length} preguntas`, parte: pendientesTotal ? pendientesUrgentes / pendientesTotal : null },
+    { id: "pendientes", numero: pendientes.disponible ? pendientesUrgentes : null, unidad: pendientesUrgentes === 1 ? "urgente" : "urgentes", contexto: pendientes.disponible ? `${pendientesTotal} abiertos · ${preguntasAbiertas} preguntas` : "Falta activar (0690)", parte: pendientesTotal ? pendientesUrgentes / pendientesTotal : null },
     { id: "oficina", numero: trabajando, unidad: trabajando === 1 ? "escritorio trabajando" : "escritorios trabajando", contexto: oficina ? `${abiertasOficina} tareas abiertas · ${esperanOk} esperan tu OK` : "No pude leer la Oficina", parte: escritorios ? (trabajando ?? 0) / Math.max(1, escritorios.length) : null },
     { id: "jarvis", numero: propuestas ? propuestas.length : null, unidad: propuestas?.length === 1 ? "propuesta esperando" : "propuestas esperando", contexto: "Las abrís y confirmás en Jarvis", parte: null },
     { id: "recomienda", numero: recos.length, unidad: recos.length === 1 ? "para hoy" : "para hoy", contexto: recos[0] ? recortar(recos[0].titulo, 64) : "Nada urgente hoy", parte: null },
@@ -153,7 +187,7 @@ export function CerebroVista({ fuentes, semana, contactos, salud, pedidos, rubro
     { id: "decisiones", numero: decisiones.length, unidad: "decisiones y órdenes", contexto: decisiones[0] ? recortar(decisiones[0].titulo, 64) : "Órdenes vigentes", parte: null },
     { id: "semana", numero: enviados, unidad: "mensajes esta semana", contexto: vEnviados && vEnviados.flecha !== "sin_dato" ? `${vEnviados.texto} contra la anterior` : "En los 4 perfiles", parte: null },
     { id: "salud", numero: salud ? problemas.length : null, unidad: problemas.length === 1 ? "cosa para revisar" : "cosas para revisar", contexto: salud ? `${semaforo?.verde ?? 0} de ${salud.length} controles en verde` : "No pude leer la salud", parte: salud && salud.length ? (semaforo?.verde ?? 0) / salud.length : null },
-    { id: "laboratorio", numero: 4, unidad: "bots en el laboratorio", contexto: "Versiones, rendimiento y pruebas", parte: null },
+    { id: "laboratorio", numero: rubros.length || null, unidad: rubros.length === 1 ? "bot en el laboratorio" : "bots en el laboratorio", contexto: "Versiones, rendimiento y pruebas", parte: null },
     { id: "mapa", numero: grafo?.nodos ?? null, unidad: "piezas del código", contexto: grafo ? `${formatoNumero(grafo.relaciones ?? 0)} conexiones · Graphify` : "Mapa sin armar", parte: null },
     { id: "claude", numero: pedidosAbiertos, unidad: pedidosAbiertos === 1 ? "pedido abierto" : "pedidos abiertos", contexto: "Bandeja para Claude", parte: null },
   ];
@@ -164,14 +198,17 @@ export function CerebroVista({ fuentes, semana, contactos, salud, pedidos, rubro
         <Cifra
           color="amarillo"
           etiqueta="Urgentes"
-          numero={pendientesUrgentes}
-          unidad={`de ${pendientesTotal} pendientes`}
+          numero={pendientes.disponible ? pendientesUrgentes : null}
+          unidad={`de ${pendientesTotal} abiertos`}
           parte={pendientesTotal ? pendientesUrgentes / pendientesTotal : null}
           nota={
             <ul className="cz-b__lista">
-              {PENDIENTES.flatMap((c) => c.items.filter((x) => x.urgente)).slice(0, 4).map((x) => (
-                <li key={x.texto}>{x.texto}</li>
-              ))}
+              {abiertosPend
+                .filter((x) => x.urgente)
+                .slice(0, 4)
+                .map((x) => (
+                  <li key={x.id}>{x.texto}</li>
+                ))}
             </ul>
           }
           i={0}
@@ -179,18 +216,22 @@ export function CerebroVista({ fuentes, semana, contactos, salud, pedidos, rubro
         <B c={4} i={1} className="cz-b--sinpad">
           <VidrioCirculos tonos={["#ffd23f", "#ff7eb6", "#7c6cff"]}>
             <Pildora>Preguntas para ustedes</Pildora>
-            <p className="cz-cita">«Lo que no puedo saber mirando el panel.»</p>
+            <p className="cz-cita">«Lo que no puedo saber mirando el panel.» Respondelas abajo: quedan como regla.</p>
             <ol className="cz-qs">
-              {PREGUNTAS_ABIERTAS.map((q) => (
-                <li key={q}>{q}</li>
-              ))}
+              {abiertosPend
+                .filter((p) => p.columna === "pregunta")
+                .slice(0, 6)
+                .map((q) => (
+                  <li key={q.id}>{q.texto}</li>
+                ))}
+              {preguntasAbiertas === 0 && <li>No hay preguntas abiertas.</li>}
             </ol>
           </VidrioCirculos>
         </B>
         <B c={6} vidrio i={2}>
           <h3 className="cz-sub">Tablero de pendientes</h3>
-          <p className="cz-muted">«Ya lo hice» deja una propuesta para Claude (pide confirmación). {duenos ? `${duenos.items.length} son de los dueños.` : ""}</p>
-          <TableroPendientes columnas={PENDIENTES} />
+          <p className="cz-muted">«Hecho», «Responder», «Delegar» y «Archivar» quedan guardados. Delegar manda la tarea a la Oficina con el rubro del pendiente.</p>
+          <TableroPendientes disponible={pendientes.disponible} items={pendientes.items} claude={claude} />
         </B>
       </div>
     ),
@@ -242,28 +283,11 @@ export function CerebroVista({ fuentes, semana, contactos, salud, pedidos, rubro
           <RecomendacionesAccion items={recos} />
         </B>
         <B c={6} vidrio i={2}>
-          <h3 className="cz-sub">Propuestas sin aplicar</h3>
-          <p className="cz-muted">Ninguna está hecha. Cada una necesita su OK.</p>
-          <div className="cz-tbl">
-            <table>
-              <thead>
-                <tr>
-                  <th>Qué</th>
-                  <th>Por qué</th>
-                  <th>Tamaño</th>
-                </tr>
-              </thead>
-              <tbody>
-                {PROPUESTAS.map((p) => (
-                  <tr key={p.titulo}>
-                    <td>{p.titulo}</td>
-                    <td>{p.porque}</td>
-                    <td>{p.tamano}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <h3 className="cz-sub">De dónde salen</h3>
+          <p className="cz-muted">
+            De las alertas de ahora ({conteo.alta} altas, {conteo.media} medias): Salud con las líneas de Wasender y los seguimientos, el gasto de Gemini, las tareas trabadas de la Oficina y los rubros
+            que no enviaron en la semana. Cada una va a la Oficina solo con su rubro.
+          </p>
         </B>
       </div>
     ),
@@ -286,6 +310,11 @@ export function CerebroVista({ fuentes, semana, contactos, salud, pedidos, rubro
           <h3 className="cz-sub">Entrenar con propuesta</h3>
           <p className="cz-muted">Una regla que cambia bots queda como propuesta en la Bandeja. No se aplica sin tu confirmación.</p>
           <EnsenarCerebro />
+        </B>
+        <B c={6} vidrio i={4}>
+          <h3 className="cz-sub">Lo que aprendí solo, cada semana</h3>
+          <p className="cz-muted">Los lunes guardo un informe del panel: velocidad, bots y captados por rubro, solo cifras. Se suma a la memoria sin pisar nada y «Preguntale» lo usa.</p>
+          <InformesCerebro informes={informes} />
         </B>
       </div>
     ),
@@ -376,19 +405,8 @@ export function CerebroVista({ fuentes, semana, contactos, salud, pedidos, rubro
         <Cifra color="lima" etiqueta="Para revisar" numero={salud ? problemas.length : null} unidad={salud ? `de ${salud.length} controles` : "sin leer"} parte={salud && salud.length ? (semaforo?.verde ?? 0) / salud.length : null} nota={semaforo ? `${semaforo.rojo} en rojo · ${semaforo.amarillo} en amarillo` : undefined} i={0} />
         <B c={4} vidrio i={1}>
           <h3 className="cz-sub">Salud del sistema</h3>
-          {!salud ? (
-            <p className="cz-muted">No pude leer la salud ahora.</p>
-          ) : problemas.length === 0 ? (
-            <p className="cz-muted">Todo en orden ({salud.length} controles).</p>
-          ) : (
-            <ul className="cz-list">
-              {problemas.slice(0, 8).map((i) => (
-                <li key={i.clave} style={{ ["--sev" as string]: i.estado === "rojo" ? "var(--red)" : "var(--amber)" }}>
-                  {lecturaSimple(i).que}
-                </li>
-              ))}
-            </ul>
-          )}
+          <p className="cz-muted">Con las líneas de Wasender y los seguimientos que no salieron. Cada problema trae su arreglo.</p>
+          <SaludCerebro items={salud} reintentables={reintentables} />
           <Link href="/salud" prefetch={false} className="cz-btn sec chico">
             Ver la salud completa
           </Link>
@@ -396,19 +414,9 @@ export function CerebroVista({ fuentes, semana, contactos, salud, pedidos, rubro
         <B c={6} vidrio i={2}>
           <h3 className="cz-sub">Alertas para ustedes</h3>
           <p className="cz-muted">
-            {conteo.alta} alta{conteo.alta === 1 ? "" : "s"} · {conteo.media} media{conteo.media === 1 ? "" : "s"} · {conteo.info} para tener en cuenta. No toqué ninguna.
+            En vivo · {conteo.alta} alta{conteo.alta === 1 ? "" : "s"} · {conteo.media} media{conteo.media === 1 ? "" : "s"} · {conteo.info} para tener en cuenta.
           </p>
-          <div className="cz-facts">
-            {ALERTAS.map((a) => (
-              <div key={a.titulo} className="cz-alert" style={{ ["--sev" as string]: SEV[a.gravedad].color }}>
-                <span className={`cz-chip ${SEV[a.gravedad].chip}`}>{SEV[a.gravedad].texto}</span>
-                <p>
-                  {a.titulo}
-                  <small>{a.detalle}</small>
-                </p>
-              </div>
-            ))}
-          </div>
+          <AlertasVivas alertas={alertas} />
         </B>
       </div>
     ),
@@ -447,6 +455,10 @@ export function CerebroVista({ fuentes, semana, contactos, salud, pedidos, rubro
       <div className="cz-bento">
         <Cifra color="menta" etiqueta="Mapa del código" numero={grafo?.nodos ?? null} unidad="piezas conectadas" nota={grafo ? `${formatoNumero(grafo.comunidades ?? 0)} barrios` : undefined} i={0} />
         <B c={4} vidrio i={1}>
+          <h3 className="cz-sub">Buscar en el mapa</h3>
+          <BuscadorMapa />
+        </B>
+        <B c={6} vidrio i={2}>
           <MapaCodigo grafo={grafo} />
         </B>
       </div>
@@ -491,7 +503,7 @@ export function CerebroVista({ fuentes, semana, contactos, salud, pedidos, rubro
     <div className={`cz cz--v6 ${fuentes.clase}`} style={fuentes.estilo}>
       <Clasico cerebro>
         <main>
-          <CentroCerebro datos={datos} abiertas={abiertas} frase={frase} contactos={contactos} fecha={ACTUALIZADO} />
+          <CentroCerebro datos={datos} abiertas={abiertas} frase={frase} contactos={contactos} fecha={`en vivo · ${horaAr(momento)}`} />
         </main>
         <footer className="cz-foot">
           <div className="cz-in">

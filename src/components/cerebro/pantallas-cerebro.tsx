@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { PedirAJarvis } from "@/components/resumen/pedir-a-jarvis";
-import { ETIQUETA_RUBRO, type RubroCerebro } from "@/lib/cerebro/contenido";
-import type { Recomendacion } from "@/lib/cerebro/recomendaciones";
-import { filtrarBarrios, pedidoDeRecomendacion, type ResumenGrafo } from "@/lib/cerebro/anillo";
+import { ETIQUETA_RUBRO } from "@/lib/cerebro/contenido";
+import type { RecomendacionViva } from "@/lib/cerebro/vivo";
+import { filtrarBarrios, type ResumenGrafo } from "@/lib/cerebro/anillo";
 import { CIERRE_CONFIRMAR } from "@/lib/resumen/pedidos";
 import { ETIQUETA_ETAPA, NOMBRE_AREA, escritorioActual, etapaDe, vistaEscritorios, type TareaOficina } from "@/lib/oficina/reglas";
 import { formatoNumero } from "@/lib/premium/anillo";
@@ -24,7 +24,6 @@ async function post<T = any>(url: string, cuerpo: unknown): Promise<T> {
   return j as T;
 }
 
-const PERFIL_DE: Record<RubroCerebro, string> = { todos: "juridico", juridico: "juridico", coberturas_medicas: "coberturas_medicas", agencia_0km: "agencia_0km", marketing: "marketing" };
 const NOMBRE_PERFIL: Record<string, string> = { juridico: "VITA (Jurídico)", marketing: "Kocos Marketing", coberturas_medicas: "Coberturas médicas", agencia_0km: "Autos 0 km" };
 
 // ---------------------------------------------------------------------------
@@ -140,20 +139,24 @@ export function JarvisPropuestas({ propuestas }: { propuestas: PropuestaVista[] 
 }
 
 // ---------------------------------------------------------------------------
-/** Recomendaciones con dos salidas: «Hacerlo con Jarvis» o convertirla en pedido a la Oficina (con confirmación). */
-export function RecomendacionesAccion({ items }: { items: Recomendacion[] }) {
+/**
+ * Recomendaciones en vivo (06/12) con dos salidas: «Hacerlo con Jarvis» o mandarla a la Oficina
+ * (con confirmación). Cada una va con el alcance de su alerta: el rubro del problema o todo el
+ * panel. Antes, una recomendación general se mandaba al rubro elegido a mano (y por defecto a
+ * Jurídico), lo que mezclaba rubros.
+ */
+export function RecomendacionesAccion({ items }: { items: RecomendacionViva[] }) {
   const [pregunta, setPregunta] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [hechas, setHechas] = useState<string[]>([]);
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
-  const [perfilGeneral, setPerfilGeneral] = useState("juridico");
-  if (items.length === 0) return <p className="cz-muted">Hoy no hay nada para recomendar.</p>;
+  if (items.length === 0) return <p className="cz-muted">Hoy no hay nada para recomendar: no hay alertas abiertas.</p>;
 
-  async function mandar(r: Recomendacion) {
+  async function mandar(r: RecomendacionViva) {
     setOcupado(true);
     setAviso(null);
     try {
-      await post("/api/oficina", { perfil: r.rubro === "todos" ? perfilGeneral : PERFIL_DE[r.rubro], pedido: pedidoDeRecomendacion(r.titulo, r.porque) });
+      await post("/api/oficina", { alcance: r.alcance, pedido: r.pedido });
       setHechas((h) => [...h, r.clave]);
       setAviso({ ok: true, texto: "Listo: quedó en la mesa de entrada de la Oficina. Arranca cuando toques «Arrancar ahora»." });
     } catch (e) {
@@ -172,30 +175,23 @@ export function RecomendacionesAccion({ items }: { items: Recomendacion[] }) {
       <ul className="cz-recos">
         {items.map((r, i) => (
           <li key={r.clave} className="cz-reco" style={{ ["--i" as string]: i }}>
-            <span className="cz-reco__rubro">{ETIQUETA_RUBRO[r.rubro]}</span>
+            <span className="cz-reco__rubro">{r.perfil ? ETIQUETA_RUBRO[r.perfil] : "Todo el panel"}</span>
             <h3>{r.titulo}</h3>
             <p>{r.porque}</p>
             <div className="cz-ens-acc">
-              <PedirAJarvis pedido={r.pedido} className="cz-btn chico">
+              {r.href && (
+                <Link href={r.href} prefetch={false} className="cz-btn chico">
+                  Ir a arreglarlo
+                </Link>
+              )}
+              <PedirAJarvis pedido={`${r.pedido} ${CIERRE_CONFIRMAR}`} className="cz-btn sec chico">
                 Hacerlo con Jarvis
               </PedirAJarvis>
               {hechas.includes(r.clave) ? (
                 <small className="cz-ok">En la Oficina</small>
               ) : pregunta === r.clave ? (
                 <span className="cz-ens-acc" role="group" aria-label="Confirmar">
-                  {r.rubro === "todos" ? (
-                    <label className="cz-inline">
-                      ¿Para qué rubro?
-                      <select value={perfilGeneral} onChange={(e) => setPerfilGeneral(e.target.value)}>
-                        {Object.entries(NOMBRE_PERFIL).map(([slug, nombre]) => (
-                          <option key={slug} value={slug}>
-                            {nombre}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ) : null}
-                  <span>¿La mando a la Oficina?</span>
+                  <span>¿La mando a la Oficina{r.perfil ? ` para ${ETIQUETA_RUBRO[r.perfil]}` : " para todo el panel"}?</span>
                   <button type="button" className="cz-btn chico" disabled={ocupado} onClick={() => mandar(r)}>
                     {ocupado ? "Mandando…" : "Sí"}
                   </button>
@@ -205,7 +201,7 @@ export function RecomendacionesAccion({ items }: { items: Recomendacion[] }) {
                 </span>
               ) : (
                 <button type="button" className="cz-btn sec chico" onClick={() => setPregunta(r.clave)}>
-                  Convertir en pedido a la Oficina
+                  Mandar a la Oficina
                 </button>
               )}
             </div>

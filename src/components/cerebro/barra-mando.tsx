@@ -1,24 +1,30 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { PedirAJarvis } from "@/components/resumen/pedir-a-jarvis";
 import { pareceDatoPersonal } from "@/lib/bandeja-claude";
 import { NOMBRE_TIPO, TIPOS_CONOCIMIENTO, validarEntrada, type TipoConocimiento } from "@/lib/cerebro/conocimiento";
 import { pedidoOrden } from "@/lib/cerebro/anillo";
+import { idsAConsultar, ordenSeguidaTras, type EventoOrden, type OrdenSeguida } from "@/lib/cerebro/orden-seguida";
 import { CIERRE_CONFIRMAR } from "@/lib/resumen/pedidos";
 import { NOMBRE_AREA, type Area } from "@/lib/oficina/reglas";
 import { pedidoParaSector } from "@/lib/oficina/panel";
 import { arrancarConGemini, leerTareasOficina, pideGemini } from "@/lib/oficina/arranque-cliente";
 import { ORDEN_SECTORES, SECTORES } from "@/lib/oficina/sectores";
+import { OPCIONES_DESTINO, alcanceDeSelector, explicarAlcance, type OpcionDestino } from "@/lib/oficina/alcance-ui";
 
 /**
  * La barra para hablarle al cerebro (vuelta 6): tres modos claros, en botones en relieve que «salen
  * de la pantalla» y se hunden al elegirlos.
- * - Preguntale: busca en la memoria y en lo aprendido; la respuesta aparece acá mismo, con su fuente.
- * - Enseñale: guarda una nota o regla en la memoria del cerebro, con confirmación.
- * - Ordenale: crea el pedido y lo reparte a la Oficina (Gemini lo ordena por escritorios), con
- *   confirmación; después se puede arrancar a los agentes (otra confirmación) o pasárselo a Jarvis.
+ * - Preguntale (06/12: con IA): responde con toda la memoria (los .md, lo enseñado y los informes
+ *   semanales) y marca de dónde sale cada parte con [1], [2]…; cada fuente abre su archivo.
+ * - Enseñale: guarda una nota o regla en la base, con confirmación; después se le puede preguntar
+ *   y lo enseñado pesa más que el resto de la memoria.
+ * - Ordenale (06/12): crea la tarea en la Oficina con el alcance elegido (un rubro, los 4 juntos o
+ *   por separado, o todo el panel) y muestra su estado real, que se actualiza solo cada 15 s. La
+ *   orden seguida es un estado aparte (revisión del 06/12): sigue a la vista después de «Arrancar
+ *   ahora» o «Todavía no», hasta que llega otra orden o el dueño toca «Dejar de seguir».
  * Lo que escribe pide confirmación siempre. Sin datos de personas.
  */
 
@@ -37,13 +43,15 @@ const PERFILES = [
   { slug: "agencia_0km", nombre: "Autos 0 km" },
 ] as const;
 
-type Respuesta = { fuente: string; titulo: string; texto: string };
+type Fuente = { n: number; origen: "archivo" | "aprendido" | "informe"; etiqueta: string; titulo: string; texto: string; href: string | null };
+type RespuestaCerebro = { respuesta: string; fuentes: Fuente[]; conIA: boolean; aviso: string | null };
+type EstadoTarea = { id: string; titulo: string; etapa: string; etiqueta: string; donde: string | null };
 type Resultado =
-  | { tipo: "respuestas"; pregunta: string; items: Respuesta[] }
+  | { tipo: "respuestas"; pregunta: string; r: RespuestaCerebro }
   | { tipo: "confirmar-ensenar" }
   | { tipo: "ensenado"; titulo: string }
   | { tipo: "confirmar-orden"; pedido: string }
-  | { tipo: "ordenado"; titulo: string; ruta: Area[]; plan: string | null; ordenadaPor: string }
+  | { tipo: "ordenado"; titulo: string; ruta: Area[]; plan: string | null; ordenadaPor: string; alcance: string }
   | { tipo: "confirmar-arranque" }
   | { tipo: "arrancado"; nota: string };
 
@@ -75,6 +83,24 @@ function Icono({ modo }: { modo: Modo }) {
   );
 }
 
+/** La respuesta con sus citas [n] como enlaces a la fuente de abajo. */
+function TextoConCitas({ texto, fuentes, base }: { texto: string; fuentes: Fuente[]; base: string }) {
+  const partes = texto.split(/(\[\d{1,2}\])/g);
+  const nodos: ReactNode[] = partes.map((p, i) => {
+    const m = /^\[(\d{1,2})\]$/.exec(p);
+    if (!m) return <span key={i}>{p}</span>;
+    const n = Number(m[1]);
+    const f = fuentes.find((x) => x.n === n);
+    if (!f) return null;
+    return (
+      <a key={i} href={`#${base}-${n}`} className="cz-citanum" aria-label={`Fuente ${n}: ${f.etiqueta}`}>
+        {n}
+      </a>
+    );
+  });
+  return <>{nodos}</>;
+}
+
 export function BarraMando({ alPensar }: { alPensar: (pensando: boolean) => void }) {
   const [modo, setModo] = useState<Modo>("preguntar");
   const [texto, setTexto] = useState("");
@@ -87,16 +113,22 @@ export function BarraMando({ alPensar }: { alPensar: (pensando: boolean) => void
   const [fuente, setFuente] = useState("");
   const [perfil, setPerfil] = useState("");
   // Ordenale
-  const [perfilOrden, setPerfilOrden] = useState<string>("juridico");
+  const [destinoOrden, setDestinoOrden] = useState<OpcionDestino>("juridico");
+  const [estados, setEstados] = useState<EstadoTarea[] | null>(null);
+  const [seguida, setSeguida] = useState<OrdenSeguida | null>(null);
+  const [ultimoOrdenado, setUltimoOrdenado] = useState<Extract<Resultado, { tipo: "ordenado" }> | null>(null);
+  const seguir = (e: EventoOrden) => setSeguida((s) => ordenSeguidaTras(s, e));
   const [deptoOrden, setDeptoOrden] = useState<Area | "">("");
   const campo = useRef<HTMLTextAreaElement>(null);
   const idAyuda = useId();
+  const idCitas = useId().replace(/:/g, "");
   const actual = MODOS.find((m) => m.id === modo)!;
 
   function elegir(m: Modo) {
     setModo(m);
     setError(null);
     setRes(null);
+    seguir({ tipo: "cambiar-modo" });
     campo.current?.focus();
   }
 
@@ -106,21 +138,7 @@ export function BarraMando({ alPensar }: { alPensar: (pensando: boolean) => void
     const t = texto.trim();
     setError(null);
     if (modo !== "preguntar" && pareceDatoPersonal(t)) return setError("Sacá teléfonos, documentos o correos: el cerebro no guarda datos de personas.");
-    if (modo === "preguntar") {
-      if (t.length < 3) return setError("Escribí una pregunta (al menos 3 letras).");
-      setCargando(true);
-      alPensar(true);
-      try {
-        const j = await api<{ respuestas: Respuesta[] }>("/api/cerebro/preguntar", { pregunta: t });
-        setRes({ tipo: "respuestas", pregunta: t, items: j.respuestas });
-      } catch (er) {
-        setError((er as Error).message);
-      } finally {
-        setCargando(false);
-        alPensar(false);
-      }
-      return;
-    }
+    if (modo === "preguntar") return preguntar(t);
     if (modo === "ensenar") {
       const tit = titulo.trim() || t.split(/[.!?\n]/)[0].slice(0, 80);
       const v = validarEntrada({ tipo, titulo: tit, contenido: t, fuente });
@@ -133,6 +151,52 @@ export function BarraMando({ alPensar }: { alPensar: (pensando: boolean) => void
     if (!o.ok) return setError(o.error);
     setRes({ tipo: "confirmar-orden", pedido: o.pedido });
   }
+
+  async function preguntar(t: string) {
+    if (t.length < 3) return setError("Escribí una pregunta (al menos 3 letras).");
+    setCargando(true);
+    alPensar(true);
+    setError(null);
+    try {
+      const j = await api<RespuestaCerebro>("/api/cerebro/preguntar", { pregunta: t });
+      setRes({ tipo: "respuestas", pregunta: t, r: j });
+    } catch (er) {
+      setError((er as Error).message);
+    } finally {
+      setCargando(false);
+      alPensar(false);
+    }
+  }
+
+  /** Después de enseñar: preguntarle sobre eso mismo para ver que lo usa. */
+  function preguntarSobre(tema: string) {
+    setModo("preguntar");
+    setTexto(tema);
+    void preguntar(tema);
+  }
+
+  // Ordenale: el estado real de las tareas creadas, cada 15 s mientras se siga la orden
+  // (no depende del paso de la barra: sigue después de arrancar).
+  const idsOrden = idsAConsultar(seguida);
+  useEffect(() => {
+    if (!idsOrden) return;
+    let vivo = true;
+    const leer = async () => {
+      try {
+        const r = await fetch(`/api/cerebro/tareas?ids=${encodeURIComponent(idsOrden)}`, { cache: "no-store" });
+        const j = await r.json().catch(() => ({}));
+        if (vivo && r.ok) setEstados(j.tareas ?? []);
+      } catch {
+        /* se reintenta en la próxima vuelta */
+      }
+    };
+    void leer();
+    const t = setInterval(leer, 15000);
+    return () => {
+      vivo = false;
+      clearInterval(t);
+    };
+  }, [idsOrden]);
 
   async function guardarEnsenanza() {
     setCargando(true);
@@ -157,8 +221,14 @@ export function BarraMando({ alPensar }: { alPensar: (pensando: boolean) => void
     alPensar(true);
     setError(null);
     try {
-      const j = await api<{ tarea: { titulo: string; ruta: Area[] } | null; plan: string | null; ordenadaPor: string }>("/api/oficina", { perfil: perfilOrden, pedido: pedidoParaSector(deptoOrden || null, pedido) });
-      setRes({ tipo: "ordenado", titulo: j.tarea?.titulo ?? "Pedido nuevo", ruta: j.tarea?.ruta ?? [], plan: j.plan, ordenadaPor: j.ordenadaPor });
+      const alcance = alcanceDeSelector(destinoOrden);
+      if (!alcance) throw new Error("Elegí para qué rubro es la tarea.");
+      const j = await api<{ tareas: { id: string; titulo: string; ruta: Area[] }[]; tarea: { titulo: string; ruta: Area[] } | null; plan: string | null; ordenadaPor: string }>("/api/oficina", { alcance, pedido: pedidoParaSector(deptoOrden || null, pedido) });
+      setEstados(null);
+      const hecho: Extract<Resultado, { tipo: "ordenado" }> = { tipo: "ordenado", titulo: j.tarea?.titulo ?? "Pedido nuevo", ruta: j.tarea?.ruta ?? [], plan: j.plan, ordenadaPor: j.ordenadaPor, alcance: explicarAlcance(alcance) };
+      setRes(hecho);
+      setUltimoOrdenado(hecho);
+      seguir({ tipo: "ordenada", orden: { titulo: hecho.titulo, ids: (j.tareas ?? []).map((x) => x.id), alcance: hecho.alcance } });
       setTexto("");
     } catch (er) {
       setError((er as Error).message);
@@ -175,6 +245,7 @@ export function BarraMando({ alPensar }: { alPensar: (pensando: boolean) => void
     try {
       const j = await api<{ arranque: { nota?: string; estado?: string } }>("/api/oficina/arrancar", {});
       setRes({ tipo: "arrancado", nota: j.arranque?.nota || "Los agentes ya arrancaron. Mirá cómo avanzan en la Oficina." });
+      seguir({ tipo: "arrancada" });
     } catch (er) {
       // 27/11: sin Claude conectado (503/502), arranca Gemini igual (orden del dueño).
       if (pideGemini((er as { status?: number }).status ?? 0)) {
@@ -258,37 +329,51 @@ export function BarraMando({ alPensar }: { alPensar: (pensando: boolean) => void
       <div className="cz-resp-zona" aria-live="polite">
         {error && <p className="cz-err cz-aparece">{error}</p>}
 
-        {res?.tipo === "respuestas" &&
-          (res.items.length === 0 ? (
-            <div className="cz-resp-caja cz-aparece">
+        {res?.tipo === "respuestas" && (
+          <div className="cz-resp-caja cz-aparece">
+            <p className="cz-resp-cab">
+              Sobre <em>«{res.pregunta}»</em>
+              {res.r.conIA ? " · respondió la IA con tu memoria" : ""}
+            </p>
+            {res.r.aviso && <p className="cz-muted">{res.r.aviso}</p>}
+            <p className="cz-resp-texto">
+              <TextoConCitas texto={res.r.respuesta} fuentes={res.r.fuentes} base={idCitas} />
+            </p>
+            {res.r.fuentes.length === 0 ? (
               <p>
-                No encontré nada sobre «{res.pregunta}». Probá con otras palabras o <button type="button" className="cz-link" onClick={() => elegir("ensenar")}>enseñáselo</button>.
+                Probá con otras palabras o <button type="button" className="cz-link" onClick={() => elegir("ensenar")}>enseñáselo</button>.
               </p>
+            ) : (
+              <>
+                <p className="cz-resp-sub">De dónde sale</p>
+                <ol className="cz-fuentes">
+                  {res.r.fuentes.map((f, i) => (
+                    <li key={f.n} id={`${idCitas}-${f.n}`} style={{ ["--i" as string]: i }} data-origen={f.origen}>
+                      <span className="cz-fuente-chip">
+                        [{f.n}] {f.etiqueta}
+                      </span>
+                      <b>{f.titulo}</b>
+                      {!res.r.conIA && <p>{f.texto}</p>}
+                      {f.href && (
+                        <Link href={f.href} prefetch={false} className="cz-link">
+                          Abrir el archivo
+                        </Link>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </>
+            )}
+            <div className="cz-resp-acc">
+              <PedirAJarvis pedido={`Explicame en simple lo que dice el cerebro sobre: ${res.pregunta}`} className="cz-btn sec chico">
+                Que Jarvis me lo explique
+              </PedirAJarvis>
+              <button type="button" className="cz-btn sec chico" onClick={() => setRes(null)}>
+                Cerrar
+              </button>
             </div>
-          ) : (
-            <div className="cz-resp-caja cz-aparece">
-              <p className="cz-resp-cab">
-                Encontré {res.items.length === 1 ? "1 respuesta" : `${res.items.length} respuestas`} sobre <em>«{res.pregunta}»</em>
-              </p>
-              <ol className="cz-fuentes">
-                {res.items.map((r, i) => (
-                  <li key={i} style={{ ["--i" as string]: i }}>
-                    <span className="cz-fuente-chip">Fuente · {r.fuente}</span>
-                    <b>{r.titulo}</b>
-                    <p>{r.texto}</p>
-                  </li>
-                ))}
-              </ol>
-              <div className="cz-resp-acc">
-                <PedirAJarvis pedido={`Explicame en simple lo que dice el cerebro sobre: ${res.pregunta}`} className="cz-btn sec chico">
-                  Que Jarvis me lo explique
-                </PedirAJarvis>
-                <button type="button" className="cz-btn sec chico" onClick={() => setRes(null)}>
-                  Cerrar
-                </button>
-              </div>
-            </div>
-          ))}
+          </div>
+        )}
 
         {res?.tipo === "confirmar-ensenar" && (
           <div className="cz-resp-caja cz-aparece" role="group" aria-label="Confirmar lo que aprende">
@@ -326,7 +411,7 @@ export function BarraMando({ alPensar }: { alPensar: (pensando: boolean) => void
               </label>
             </div>
             <p>
-              Se guarda en la memoria del cerebro: <b>{titulo || "sin título"}</b>. Desde ahora Jarvis y la búsqueda lo usan. ¿Lo guardo?
+              Se guarda en la memoria del cerebro: <b>{titulo || "sin título"}</b>. Desde ahora «Preguntale» y Jarvis lo usan, y pesa más que el resto de la memoria. ¿Lo guardo?
             </p>
             <div className="cz-resp-acc">
               <button type="button" className="cz-btn" disabled={cargando || !titulo.trim()} onClick={guardarEnsenanza}>
@@ -343,6 +428,11 @@ export function BarraMando({ alPensar }: { alPensar: (pensando: boolean) => void
             <p>
               Listo: el cerebro ya sabe <b>«{res.titulo}»</b>. Lo ves en la pantalla «Lo aprendido» y Jarvis lo usa desde ahora.
             </p>
+            <div className="cz-resp-acc">
+              <button type="button" className="cz-btn sec chico" onClick={() => preguntarSobre(res.titulo)}>
+                Preguntale sobre esto
+              </button>
+            </div>
           </div>
         )}
 
@@ -350,14 +440,21 @@ export function BarraMando({ alPensar }: { alPensar: (pensando: boolean) => void
           <div className="cz-resp-caja cz-aparece" role="group" aria-label="Confirmar la orden">
             <label className="cz-inline">
               Para qué rubro
-              <select value={perfilOrden} onChange={(e) => setPerfilOrden(e.target.value)}>
-                {PERFILES.map((p) => (
-                  <option key={p.slug} value={p.slug}>
-                    {p.nombre}
-                  </option>
+              <select value={destinoOrden} onChange={(e) => setDestinoOrden(e.target.value as OpcionDestino)}>
+                {OPCIONES_DESTINO.map((g) => (
+                  <optgroup key={g.grupo} label={g.grupo}>
+                    {g.opciones
+                      .filter((o) => o.valor !== "varios")
+                      .map((o) => (
+                        <option key={o.valor} value={o.valor}>
+                          {o.etiqueta}
+                        </option>
+                      ))}
+                  </optgroup>
                 ))}
               </select>
             </label>
+            <p className="cz-muted">{explicarAlcance(alcanceDeSelector(destinoOrden))}</p>
             <label className="cz-inline">
               Para qué departamento
               <select value={deptoOrden} onChange={(e) => setDeptoOrden((e.target.value || "") as Area | "")}>
@@ -401,12 +498,16 @@ export function BarraMando({ alPensar }: { alPensar: (pensando: boolean) => void
             )}
             {res.plan && <p className="cz-muted">{res.plan}</p>}
             <div className="cz-resp-acc">
-              <button type="button" className="cz-btn" onClick={() => setRes({ tipo: "confirmar-arranque" })}>
+              <button
+                type="button"
+                className="cz-btn"
+                onClick={() => {
+                  setRes({ tipo: "confirmar-arranque" });
+                  seguir({ tipo: "pedir-arranque" });
+                }}
+              >
                 Arrancar ahora
               </button>
-              <Link href="/oficina" prefetch={false} className="cz-btn sec">
-                Ver en la Oficina
-              </Link>
             </div>
           </div>
         )}
@@ -417,7 +518,16 @@ export function BarraMando({ alPensar }: { alPensar: (pensando: boolean) => void
               <button type="button" className="cz-btn" disabled={cargando} onClick={arrancar}>
                 {cargando ? "Arrancando…" : "Sí, arrancar"}
               </button>
-              <button type="button" className="cz-btn sec" disabled={cargando} onClick={() => setRes(null)}>
+              <button
+                type="button"
+                className="cz-btn sec"
+                disabled={cargando}
+                onClick={() => {
+                  // Vuelve a la orden recién mandada (con su estado real), no a la nada.
+                  setRes(ultimoOrdenado);
+                  seguir({ tipo: "todavia-no" });
+                }}
+              >
                 Todavía no
               </button>
             </div>
@@ -432,6 +542,46 @@ export function BarraMando({ alPensar }: { alPensar: (pensando: boolean) => void
           </div>
         )}
       </div>
+
+      {seguida && (
+        <section className="cz-resp-caja cz-estado-tareas" aria-label={`Estado real de la orden: ${seguida.titulo}`}>
+          <p className="cz-resp-sub">
+            Estado real de «{seguida.titulo}» {estados ? "(se actualiza cada 15 s)" : "· leyendo…"}
+          </p>
+          <p className="cz-muted">{seguida.alcance}</p>
+          {estados && estados.length > 0 && (
+            <ul aria-live="polite">
+              {estados.map((t) => (
+                <li key={t.id} data-etapa={t.etapa}>
+                  <i aria-hidden="true" />
+                  <b>{t.titulo}</b>
+                  <span>
+                    {t.etiqueta}
+                    {t.donde ? ` · en ${t.donde}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {estados && estados.length === 0 && <p className="cz-muted">No encontré la tarea en la Oficina: puede que la hayan archivado.</p>}
+          <div className="cz-resp-acc">
+            <Link href="/oficina" prefetch={false} className="cz-btn sec chico">
+              Ver en la Oficina
+            </Link>
+            <button
+              type="button"
+              className="cz-btn sec chico"
+              onClick={() => {
+                seguir({ tipo: "dejar-de-seguir" });
+                setEstados(null);
+                campo.current?.focus();
+              }}
+            >
+              Dejar de seguir
+            </button>
+          </div>
+        </section>
+      )}
     </div>
   );
 }
