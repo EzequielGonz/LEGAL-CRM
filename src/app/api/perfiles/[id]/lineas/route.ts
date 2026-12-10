@@ -5,6 +5,7 @@ import type { Area } from "@/lib/supabase/database.types";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { perfilDeConexion } from "@/lib/definiciones/lineas";
 import { RUBRO_IDS } from "@/lib/rubros";
+import { areasParaLineaNueva, esAreaArchivada } from "@/lib/juridico/linea-unica";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +19,12 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   const body = await request.json().catch(() => ({}));
-  const areas = areasForProfile(params.id);
+  // 06/12: Penal está archivada (0666): no se ofrece ni se acepta para una línea nueva.
+  const areas = areasParaLineaNueva(areasForProfile(params.id));
   const area = body?.area as Area;
+  if (esAreaArchivada(area)) {
+    return NextResponse.json({ error: "Penal está archivada: las líneas nuevas de Jurídico van por Civil." }, { status: 400 });
+  }
   const label = typeof body?.label === "string" ? body.label.trim().slice(0, 80) : "";
   const key = typeof body?.credential_key === "string" ? body.credential_key.trim().toUpperCase() : "";
   if (!areas.includes(area)) return NextResponse.json({ error: "Área inválida para este perfil." }, { status: 400 });

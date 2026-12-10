@@ -35,6 +35,9 @@ export interface ProfileLine {
   use_for_campaigns: boolean;
   daily_limit: number | null;
   active: boolean;
+  /** 0666: línea archivada (Penal unificado en Civil). Se lee, no se reactiva. */
+  archived_at?: string | null;
+  archived_reason?: string | null;
 }
 
 /** Áreas internas de cada perfil (Civil y Penal son áreas internas de Jurídico). */

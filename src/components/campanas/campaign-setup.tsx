@@ -28,7 +28,10 @@ export function CampaignSetup({
   dailyLimit = null,
   wasender = null,
   proveedor = wasender ? "wasender" : "meta",
+  perfil,
 }: {
+  /** 06/12: perfil de la campaña; el selector de plantillas lo manda al servidor. */
+  perfil?: string;
   /** 17/11: método de envío actual; se puede cambiar mientras la campaña no esté en curso. */
   proveedor?: "meta" | "wasender";
   /** 10/11: campaña por Wasender: línea y plantilla propias en lugar de las de Meta. */
@@ -204,7 +207,7 @@ export function CampaignSetup({
             ) : running ? (
               <p className="text-slate-500">Pausá la campaña para cambiar la plantilla.</p>
             ) : (
-              <TemplatePicker lineId={line || null} value={tpl} onChange={setTpl} />
+              <TemplatePicker lineId={line || null} value={tpl} onChange={setTpl} perfil={perfil} />
             )}
           </div>
           {!templateId && legacyTemplateName && (

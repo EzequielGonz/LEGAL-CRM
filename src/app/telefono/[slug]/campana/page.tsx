@@ -45,6 +45,7 @@ export default async function TelefonoCampanaPage(props: { params: Promise<{ slu
       <PhoneHeader eyebrow={rubro?.name ?? params.slug} title="Cargar base y preparar campaña" subtitle="Cargar no envía nada. Solo el último paso, que se confirma aparte, empieza los envíos." backHref="/telefono" />
       <main className="mx-auto max-w-md px-4 py-5">
         <PhoneCampaignFlow
+          perfil={profile.slug}
           areas={profile.areas}
           basesPath={profile.basesPath}
           campaigns={(campaigns ?? []).map((c: any) => ({

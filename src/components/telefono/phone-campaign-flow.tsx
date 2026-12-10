@@ -28,7 +28,10 @@ export function PhoneCampaignFlow({
   campaigns,
   channels,
   lines,
+  perfil,
 }: {
+  /** 06/12: perfil de la página (/telefono/[slug]); el selector de plantillas lo manda al servidor. */
+  perfil: string;
   areas: AreaOption[];
   basesPath: string;
   campaigns: CampaignOption[];
@@ -176,7 +179,7 @@ function CampaignStep({
               </option>
             ))}
           </select>
-          <TemplatePicker lineId={lineId || null} value={template} onChange={setTemplate} className={inputCls} />
+          <TemplatePicker lineId={lineId || null} value={template} onChange={setTemplate} className={inputCls} perfil={perfil} />
           {channels.length === 0 && <p className="text-xs text-red-600">Este perfil no tiene canal de WhatsApp cargado.</p>}
           <button
             type="button"

@@ -79,3 +79,25 @@ export function decidirLineaArchivada(metadata: Record<string, unknown> | null |
       "Llegó un mensaje al número de Penal (archivado). El bot no contesta: desde el número de Civil la respuesta no le llegaría. Lo atiende una persona. Conviene desconectar o redirigir ese número en Meta.",
   };
 }
+
+// ---------------------------------------------------------------------
+// Líneas archivadas: no se reactivan ni se crean (revisión de Ingeniería de plantillas-arreglos, 06/12)
+
+/** Áreas que se ofrecen para crear una línea nueva en un perfil: sin las archivadas. */
+export function areasParaLineaNueva<T extends string>(areasDelPerfil: readonly T[]): T[] {
+  return areasParaElegir(areasDelPerfil);
+}
+
+/**
+ * ¿Se puede pedir `active = true` sobre esta línea? Una línea archivada (Penal, 0666) no vuelve a
+ * activarse desde el panel: quedaría habilitada para campañas y se mandarían mensajes reales desde
+ * un número archivado. Devuelve el motivo del bloqueo o null si se puede.
+ */
+export function bloqueoReactivarLinea(
+  linea: { archived_at?: string | null; archived_reason?: string | null } | null | undefined,
+  pideActivar: boolean,
+): string | null {
+  if (!pideActivar || !linea?.archived_at) return null;
+  const motivo = String(linea.archived_reason ?? "").trim();
+  return `Esta línea está archivada${motivo ? ` (${motivo})` : ""}: no se puede volver a activar desde el panel.`;
+}

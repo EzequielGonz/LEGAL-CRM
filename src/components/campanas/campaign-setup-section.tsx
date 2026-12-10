@@ -33,6 +33,7 @@ export async function CampaignSetupSection({ campaignId }: { campaignId: string 
   return (
     <div className="space-y-4">
     <CampaignSetup
+      perfil={rubroId ? slugDeRubro(rubroId) : undefined}
       campaignId={campaign.id}
       lineId={campaign.line_id}
       runDays={campaign.run_days}
