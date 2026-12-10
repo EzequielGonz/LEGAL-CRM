@@ -212,3 +212,18 @@ test("anonimizar: no tapa palabras comunes con mayúscula ni saludos", () => {
   assert.equal(anonimizarTexto("Te escribo acá por la consulta"), "Te escribo acá por la consulta");
   assert.equal(anonimizarTexto("Buenas! Quisiera saber precio"), "Buenas! Quisiera saber precio");
 });
+
+test("activar por comparación: además hace falta la evaluación de esa versión, con el umbral de la publicación", async () => {
+  const { evaluacionHabilitaVersion } = await import("../../src/lib/agentes/entrenamiento-semanal");
+  assert.equal(evaluacionHabilitaVersion([]).habilita, false, "sin evaluación no se activa");
+  const ok = [
+    { created_at: "2026-12-06T10:00:00Z", comercial: 15, fallos_criticos: [] },
+    { created_at: "2026-12-06T10:05:00Z", comercial: 14, fallos_criticos: [] },
+  ];
+  assert.equal(evaluacionHabilitaVersion(ok).habilita, true);
+  assert.equal(evaluacionHabilitaVersion([...ok, { created_at: "2026-12-06T10:06:00Z", comercial: 16, fallos_criticos: ["promete_resultado"] }]).habilita, false);
+  assert.equal(evaluacionHabilitaVersion([{ created_at: "2026-12-06T10:00:00Z", comercial: 10, fallos_criticos: [] }]).habilita, false);
+  // Solo cuenta la corrida más reciente: una vieja con fallas no frena una nueva limpia.
+  const vieja = { created_at: "2026-12-01T10:00:00Z", comercial: 9, fallos_criticos: ["x"] };
+  assert.equal(evaluacionHabilitaVersion([vieja, ...ok]).habilita, true);
+});

@@ -306,5 +306,39 @@ export function decisionDeComparacion(c: ComparacionGuardada): { decision: strin
   if (!ganadora.startsWith("biblioteca:")) return { decision: `gana ${ganadora}`, habilita: false, motivo: "Ganó una versión que no es de la biblioteca: no hay nada que habilitar." };
   if (rival !== "hoy") return { decision: `gana_sin_habilitar ${ganadora}`, habilita: false, motivo: "Para habilitarla tiene que ganarle al bot de hoy." };
   if (c.preguntas < MIN_PREGUNTAS_HABILITAR) return { decision: `gana_sin_habilitar ${ganadora}`, habilita: false, motivo: `Para habilitarla hacen falta al menos ${MIN_PREGUNTAS_HABILITAR} preguntas contestadas por las dos.` };
-  return { decision: `gana ${ganadora}`, habilita: true, motivo: "Ganó sin respuestas retenidas: ya se puede usar en el bot desde la pestaña Biblioteca." };
+  return { decision: `gana ${ganadora}`, habilita: true, motivo: "Ganó sin respuestas retenidas: se puede activar desde la pestaña Biblioteca si esa versión también pasó la evaluación del perfil." };
+}
+
+// ---------------------------------------------------------------------
+// 06/12 (revisión de Ingeniería de bots, arreglos de la integración): ganar una comparación no alcanza para
+// activar una versión no publicada. Además tiene que haber pasado la evaluación del perfil para ESA versión,
+// con el mismo umbral que la publicación (sin fallos críticos y comercial ≥ 14).
+
+/** Una fila de `eval_results` de la versión (un caso evaluado). */
+export interface FilaEvaluacionVersion {
+  created_at: string;
+  comercial: number | null;
+  fallos_criticos: string[] | null;
+}
+
+/** Ventana que agrupa los casos de una misma corrida de evaluación (se corren uno detrás de otro). */
+export const VENTANA_CORRIDA_EVALUACION_MS = 30 * 60_000;
+export const COMERCIAL_MINIMO_ACTIVAR = 14;
+
+/**
+ * ¿La última evaluación de la versión la habilita? Se toma la corrida más reciente (los casos a menos de 30 min
+ * del último) y se pide: al menos un caso, ningún fallo crítico y comercial promedio ≥ 14. Sin evaluación, no.
+ */
+export function evaluacionHabilitaVersion(filas: FilaEvaluacionVersion[]): { habilita: boolean; motivo: string } {
+  const validas = (filas ?? []).filter((f) => Number.isFinite(Date.parse(f.created_at)));
+  if (!validas.length) return { habilita: false, motivo: "Esa versión todavía no tiene evaluación del perfil." };
+  const ultima = Math.max(...validas.map((f) => Date.parse(f.created_at)));
+  const corrida = validas.filter((f) => ultima - Date.parse(f.created_at) <= VENTANA_CORRIDA_EVALUACION_MS);
+  const fallos = corrida.reduce((a, f) => a + (f.fallos_criticos?.length ?? 0), 0);
+  if (fallos > 0) return { habilita: false, motivo: `La última evaluación de esa versión tuvo ${fallos} falla${fallos === 1 ? "" : "s"} crítica${fallos === 1 ? "" : "s"}.` };
+  const notas = corrida.map((f) => f.comercial).filter((n): n is number => typeof n === "number" && Number.isFinite(n));
+  if (!notas.length) return { habilita: false, motivo: "La última evaluación de esa versión no tiene puntaje comercial." };
+  const promedio = notas.reduce((a, n) => a + n, 0) / notas.length;
+  if (promedio < COMERCIAL_MINIMO_ACTIVAR) return { habilita: false, motivo: `La última evaluación de esa versión dio comercial ${Math.round(promedio)} (hace falta ${COMERCIAL_MINIMO_ACTIVAR}).` };
+  return { habilita: true, motivo: "Pasó la evaluación del perfil sin fallos críticos." };
 }

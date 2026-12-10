@@ -4,6 +4,7 @@ import { confirmPin } from "@/lib/acceso/confirmar-pin";
 import { asignarAgente, comprobarAsignacion } from "@/lib/agentes/servicio";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { agenteDelPerfil, faltaColumna, responderError, soloDelPerfil } from "../_comun";
+import { evaluacionHabilitaVersion } from "@/lib/agentes/entrenamiento-semanal";
 
 export const dynamic = "force-dynamic";
 
@@ -53,6 +54,21 @@ export async function POST(request: Request) {
       if (error && !faltaColumna(error)) console.error("[agentes/asignaciones] comparaciones:", error.message);
       const publicadaEsa = ag.agente.publicacion === "publicado" && (ag.agente.version_aprobada ?? ag.agente.version) === version;
       if (!publicadaEsa && !ganoComparacion) return NextResponse.json({ error: "Para usarla en el bot, esa versión tiene que estar publicada o haber ganado una comparación sin respuestas retenidas en este perfil." }, { status: 409 });
+      if (!publicadaEsa) {
+        // 06/12 (revisión de Ingeniería): ganar la comparación no alcanza. Esa versión exacta también tiene que haber
+        // pasado la evaluación del perfil con el umbral de la publicación (sin fallos críticos, comercial ≥ 14).
+        const { data: filas, error: errEval } = await s
+          .from("eval_results")
+          .select("created_at, comercial, fallos_criticos")
+          .eq("agente_clave", ag.agente.clave)
+          .eq("version", version)
+          .order("created_at", { ascending: false })
+          .limit(300);
+        const ev = errEval ? { habilita: false, motivo: "No se pudo leer la evaluación de esa versión." } : evaluacionHabilitaVersion((filas ?? []) as any);
+        if (!ev.habilita) {
+          return NextResponse.json({ error: `Ganó la comparación, pero para activarla falta la evaluación: ${ev.motivo} Corré la evaluación del perfil o publicala.` }, { status: 409 });
+        }
+      }
     } else {
       // 06/12: apagar o pausar no toca la biblioteca: la asignación queda con la versión actual.
       version = ag.agente.version;
