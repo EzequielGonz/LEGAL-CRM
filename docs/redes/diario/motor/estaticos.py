@@ -44,8 +44,8 @@ TEMAS = {
         cla_txt='#112250', cla_sub='#3A3E44', cla_acc='#3B507D', cla_lin='#C1AE7A',
         em_osc='color:#D4AF37;font-style:italic', em_cla='color:#3B507D;font-style:italic',
         num_style='font-style:italic;color:transparent;-webkit-text-stroke:3px #D4AF37',
-        pal_osc=dict(P='rgba(212,175,55,.07)', P2='rgba(212,175,55,.16)', O='#D4AF37', I='#D4AF37', A='#D4AF37', B='rgba(212,175,55,.07)', S='none'),
-        pal_cla=dict(P='#FFFFFF', P2='#E7E2CE', O='#112250', I='#3B507D', A='#D4AF37', B='#112250', S='#112250'),
+        pal_osc=dict(P='rgba(212,175,55,.07)', P2='rgba(212,175,55,.16)', O='#D4AF37', I='#D4AF37', A='#D4AF37', B='rgba(212,175,55,.07)', S='none', X='#112250'),
+        pal_cla=dict(P='#FFFFFF', P2='#E7E2CE', O='#112250', I='#3B507D', A='#D4AF37', B='#112250', S='#112250', X='#112250'),
         his_fondo='osc', sitio='estudiojuridicovita.com',
     ),
     'mkt': dict(
@@ -59,8 +59,8 @@ TEMAS = {
         em_osc='color:#FC6E20;font-style:normal',
         em_cla='font-style:normal;color:#1B1B1B;background:linear-gradient(transparent 70%, #FC6E20 70%, #FC6E20 92%, transparent 92%);-webkit-box-decoration-break:clone;box-decoration-break:clone',
         num_style='color:#FC6E20',
-        pal_osc=dict(P='#FFE7D0', P2='#C9AC93', O='#FFE7D0', I='#5D493D', A='#FC6E20', B='#323232', S='#000000'),
-        pal_cla=dict(P='#FFFFFF', P2='#C9AC93', O='#1B1B1B', I='#5D493D', A='#FC6E20', B='#1B1B1B', S='#5D493D'),
+        pal_osc=dict(P='#FFE7D0', P2='#C9AC93', O='#FFE7D0', I='#5D493D', A='#FC6E20', B='#323232', S='#000000', X='#1B1B1B'),
+        pal_cla=dict(P='#FFFFFF', P2='#C9AC93', O='#1B1B1B', I='#5D493D', A='#FC6E20', B='#1B1B1B', S='#5D493D', X='#1B1B1B'),
         his_fondo='alterna', sitio='kocosmkt.com',
     ),
     'cob': dict(
@@ -74,8 +74,8 @@ TEMAS = {
         em_osc='color:#8EB69B;font-style:normal',
         em_cla='font-style:normal;color:#0B2B26;background:linear-gradient(transparent 70%, #8EB69B 70%, #8EB69B 92%, transparent 92%);-webkit-box-decoration-break:clone;box-decoration-break:clone',
         num_style='color:#8EB69B',
-        pal_osc=dict(P='#FFFFFF', P2='#D5E6DA', O='#DAF1DE', I='#235347', A='#8EB69B', B='#235347', S='#000000'),
-        pal_cla=dict(P='#FFFFFF', P2='#D5E6DA', O='#0B2B26', I='#235347', A='#235347', B='#003D3B', S='#0B2B26'),
+        pal_osc=dict(P='#FFFFFF', P2='#D5E6DA', O='#DAF1DE', I='#235347', A='#8EB69B', B='#235347', S='#000000', X='#003D3B'),
+        pal_cla=dict(P='#FFFFFF', P2='#D5E6DA', O='#0B2B26', I='#235347', A='#235347', B='#003D3B', S='#0B2B26', X='#FFFFFF'),
         his_fondo='cla', sitio='comparatuobrasocial.com',
     ),
     'autos': dict(
@@ -88,8 +88,8 @@ TEMAS = {
         cla_txt='#000521', cla_sub='#2A3552', cla_acc='#0E4EB2', cla_lin='#207CCF',
         em_osc='color:#4E9BE4;font-style:normal', em_cla='color:#0E4EB2;font-style:normal',
         num_style='color:transparent;-webkit-text-stroke:4px #4E9BE4;font-style:italic',
-        pal_osc=dict(P='#FFFFFF', P2='#4E9BE4', O='#FFFFFF', I='#011F65', A='#207CCF', B='#0E4EB2', S='#000000'),
-        pal_cla=dict(P='#FFFFFF', P2='#C9DBF2', O='#000521', I='#0E4EB2', A='#207CCF', B='#011F65', S='#011F65'),
+        pal_osc=dict(P='#FFFFFF', P2='#4E9BE4', O='#FFFFFF', I='#011F65', A='#207CCF', B='#0E4EB2', S='#000000', X='#FFFFFF'),
+        pal_cla=dict(P='#FFFFFF', P2='#C9DBF2', O='#000521', I='#0E4EB2', A='#207CCF', B='#011F65', S='#011F65', X='#FFFFFF'),
         his_fondo='osc', sitio='autoskocos.com',
     ),
 }
@@ -270,10 +270,10 @@ def zona(x, y, w, h, inner, v='top', nombre='zona', extra=''):
             f'<div class="c">{inner}</div></div>')
 
 
-def obj(m, fondo, nombre, x=None, y=None, w=300, h=300, rot=0, flujo=False, sangrado=False):
+def obj(m, fondo, nombre, x=None, y=None, w=300, h=300, rot=0, flujo=False, sangrado=False, escena=False):
     t = TEMAS[m]
     pal = t['pal_osc'] if fondo == 'osc' else t['pal_cla']
-    s = objetos.svg(nombre, pal)
+    s = objetos.svg_escena(nombre, pal) if escena else objetos.svg(nombre, pal)
     pos = '' if flujo else f'left:{x}px;top:{y}px;'
     cls = 'obj fl' if flujo else 'obj'
     sg = ' data-sangrado' if sangrado else ''
@@ -347,12 +347,17 @@ def deco_fondo(m, fondo, formato, variante=0):
     if m == 'vita':
         return '<div class="marco"></div>'
     if m == 'mkt' and fondo == 'osc' and variante == 1:
-        return '<div class="bola" data-sangrado style="width:520px;height:520px;right:-260px;top:-260px;opacity:.95"></div>'
+        return '<div class="bola" data-figura data-sangrado style="width:520px;height:520px;right:-260px;top:-260px;opacity:.95"></div>'
     return ''
 
 
 def pieza(m, pid, formato, fondo, contenido, alt='', variante=0, smin=0.86):
-    a = f' data-alt="{alt}" data-smin="{smin}"' if alt else ''
+    # alt: variantes para cuando el texto no entra ('dos' reparte en dos columnas, 'sin-obj' saca el objeto);
+    # 'encima': el objeto se saca solo si un renglón lo pisa.
+    toks = (alt or '').split()
+    enc = ' data-encima="1"' if 'encima' in toks else ''
+    alt = ' '.join(x for x in toks if x != 'encima')
+    a = (f' data-alt="{alt}" data-smin="{smin}"' if alt else '') + enc
     return (f'<div class="ab {formato} {fondo} {m}" id="{pid}" data-formato="{formato}"{a}>'
             f'{deco_fondo(m, fondo, formato, variante)}{contenido}</div>')
 
@@ -370,10 +375,11 @@ def l_gancho(m, l, fondo='osc'):
     o = objeto_de(m, l)
     titulo = tx('t', l.get('titulo'), int(T * 1.22), 80)
     cuerpo = '<div class="regla" style="margin-bottom:32px"></div>' + parrafos(l.get('cuerpo'), 48, 40) if l.get('cuerpo') else ''
-    h = zona(M, 120, W - 2 * M, 560, titulo, 'top', 'título')
+    ancho = W - 2 * M - (170 if m == 'mkt' else 0)   # en Marketing, libre del círculo naranja
+    h = zona(M, 120, ancho, 560, titulo, 'top', 'título')
     h += zona(M, 720, 490, YMAX - 720, cuerpo, 'bottom', 'apoyo') if cuerpo else ''
-    h += obj(m, fondo, o, 572, 690, 460, 460, -5 if m != 'autos' else 0)
-    return h, 'sin-obj', fondo
+    h += obj(m, fondo, o, 590, 700, 446, 446, 0, escena=True)
+    return h, 'encima', fondo
 
 
 def l_lista(m, l, fondo='cla'):
@@ -384,7 +390,7 @@ def l_lista(m, l, fondo='cla'):
     inner = tx('t', l.get('titulo'), int(T * 0.84), 64, 'max-width:700px') + f'<div class="li" style="margin-top:54px">{its}</div>'
     h = zona(M, 112, W - 2 * M, YMAX + 8 - 112, inner, 'top', 'lista')
     h += obj(m, fondo, o, 812, 92, 196, 196, 6)
-    return h, 'dos', fondo
+    return h, 'dos encima', fondo
 
 
 def _negrita(x):
@@ -397,8 +403,8 @@ def _negrita(x):
 
 def l_paso(m, l, n, fondo='osc'):
     T = TEMAS[m]['t']
-    der = {'vita': 120, 'mkt': -30, 'cob': 70, 'autos': 60}[m]
-    num = f'<div class="numeral t" data-deco data-encima data-sangrado style="right:{der}px;top:{30 if m != "vita" else 70}px;font-size:{600 if m != "autos" else 560}px">{n}</div>'
+    der = {'vita': 120, 'mkt': 70, 'cob': 70, 'autos': 100}[m]
+    num = f'<div class="numeral t" data-deco data-encima data-sangrado style="right:{der}px;top:{70 if m in ("vita", "autos") else 50}px;font-size:{600 if m != "autos" else 560}px">{n}</div>'
     inner = tx('t', l.get('titulo'), int(T * 0.98), 68) + '<div class="regla" style="margin:36px 0 32px"></div>' + parrafos(l.get('cuerpo'), 48, 40)
     return num + zona(M, 330, W - 2 * M, YMAX - 330, inner, 'bottom', 'paso'), '', fondo
 
@@ -460,16 +466,12 @@ def l_dato(m, l, fondo='osc', escala=1.0):
 
 def l_cierre(m, l, palabra, fondo='osc'):
     T = TEMAS[m]['t']
-    o = objeto_de(m, l)
-    arriba = tx('t', l.get('titulo'), int(T * 0.98), 68)
+    inner = tx('t', l.get('titulo'), int(T * 1.0), 68)
     if l.get('cuerpo'):
-        arriba += f'<div style="margin-top:32px">{parrafos(l.get("cuerpo"), 48, 40)}</div>'
-    cta = (tx('ctal', 'Escribinos', 50, 40) + palabra_bloque(m, palabra, 150, 84)
-           + tx('ctal', 'al WhatsApp', 50, 40))
-    h = zona(M, 120, W - 2 * M, 560, arriba, 'top', 'cierre')
-    h += obj(m, fondo, o, W - M - 290, 500, 270, 270, 6)
-    h += zona(M, 700, W - 2 * M, YMAX - 700, cta, 'bottom', 'cta')
-    return h, 'sin-obj', fondo
+        inner += f'<div style="margin-top:32px">{parrafos(l.get("cuerpo"), 48, 40)}</div>'
+    inner += ('<div class="regla" style="margin:64px 0 40px"></div>' + tx('ctal', 'Escribinos', 52, 40)
+              + palabra_bloque(m, palabra, 150, 84) + tx('ctal', 'al WhatsApp', 52, 40))
+    return zona(M, 110, W - 2 * M, YMAX - 110, inner, 'center', 'cierre'), '', fondo
 
 
 def l_frase(m, l, fondo='osc'):
@@ -479,7 +481,7 @@ def l_frase(m, l, fondo='osc'):
     if l.get('cuerpo'):
         inner += '<div class="regla" style="margin:40px 0 32px"></div>' + parrafos(l.get('cuerpo'), 48, 40)
     h = obj(m, fondo, o, 732, 96, 260, 260, 6) + zona(M, 380, W - 2 * M, YMAX - 380, inner, 'bottom', 'frase')
-    return h, 'sin-obj', fondo
+    return h, 'encima', fondo
 
 
 FONDO_POR_RECURSO = {
@@ -560,7 +562,7 @@ def _post(m, p):
 
 # ───────────────────────── Historias ─────────────────────────
 Y0, Y1 = 470, 1360          # zona de contenido
-YC0, YC1 = 1400, 1620       # zona del cierre (300 px libres abajo)
+YC0, YC1 = 1380, 1640       # zona del cierre (280 px libres abajo)
 
 
 def h_cta(m, palabra):
@@ -585,8 +587,8 @@ def historia(m, hst, idx):
         inner = (f'<div style="display:flex;gap:30px">{ic}{cita}</div>'
                  + tx('t', ver, 230, 140, f'color:{a};margin:56px 0 40px;{"font-style:italic;" if m == "vita" else ""}line-height:.9')
                  + parrafos(hst.get('cuerpo'), 50, 42))
-        body = zona(M, Y0, W - 2 * M, Y1 - Y0, inner, 'center', 'mito')
-        alt = ''
+        body = obj(m, fondo, o, W - M - 240, 226, 236, 236, -5) + zona(M, Y0 + 20, W - 2 * M, Y1 - Y0 - 20, inner, 'center', 'mito')
+        alt = 'encima'
     elif tipo == 'te-paso':
         cuerpo = re.sub(r'^\s*¿\s*te pas[oó]\??\s*', '', hst.get('cuerpo') or '', flags=re.I)
         check = acento(m, 'osc' if fondo == 'cla' else 'cla') if m != 'mkt' else '#FC6E20'
@@ -594,16 +596,17 @@ def historia(m, hst, idx):
                 f'<div class="bm"><svg viewBox="0 0 48 24" width="48" height="24"><path d="M3 13 L10 20 L24 5 M20 17 L23 20 L37 5" fill="none" stroke="{check if m != "autos" else "#207CCF"}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>')
         inner = (burb + tx('t', '¿Te pasó?', int(T * 1.2), 90, 'margin:70px 0 34px')
                  + parrafos(cuerpo, 50, 42))
-        body = zona(M, Y0, W - 2 * M, Y1 - Y0, inner, 'center', 'te-pasó')
-        alt = ''
+        body = obj(m, fondo, o, W - M - 240, 226, 236, 236, -5) + zona(M, Y0 + 20, W - 2 * M, Y1 - Y0 - 20, inner, 'center', 'te-pasó')
+        alt = 'encima'
     elif tipo == 'dato':
         inner, alt, _ = l_dato(m, hst, fondo, escala=1.08)
         body = zona(M, Y0, W - 2 * M, Y1 - Y0, inner, 'center', 'dato')
     else:  # pregunta
-        inner = (obj(m, fondo, o, w=290, h=290, rot=-4, flujo=True).replace('style="', 'style="margin-bottom:46px;', 1)
-                 + tx('t', hst.get('titulo'), int(T * 1.06), 80) + '<div class="regla" style="margin:44px 0 34px"></div>'
+        # El objeto va arriba a la derecha, frente al logo: el texto conserva todo el alto.
+        inner = (tx('t', hst.get('titulo'), int(T * 1.1), 80) + '<div class="regla" style="margin:44px 0 34px"></div>'
                  + parrafos(hst.get('cuerpo'), 50, 42))
-        body = zona(M, Y0 - 40, W - 2 * M, Y1 - Y0 + 40, inner, 'center', 'pregunta')
+        body = obj(m, fondo, o, W - M - 240, 226, 236, 236, -5) + zona(M, Y0 + 20, W - 2 * M, Y1 - Y0 - 20, inner, 'center', 'pregunta')
+        alt = 'encima'
     pid = hst['id']
     return pieza(m, pid, 'historia', fondo, cab + body + h_cta(m, hst.get('palabra') or 'INFO'), alt, variante=1), {'id': pid, 'archivo': f'{pid}.png'}
 

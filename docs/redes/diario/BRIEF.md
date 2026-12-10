@@ -1,6 +1,6 @@
 # Producción diaria de redes · guía (10/12/2026)
 
-Orden del dueño (ORDENES.md, regla 16): por rubro y por día, **3 reels, 1 carrusel, 1 post y 2 historias**. Se usa el motor propio y solo herramientas gratis. Una tarea diaria hace el contenido de ese día y lo programa en Metricool para el día siguiente, hasta el 23/12. No hay bocetos: lo que sale tiene que funcionar y verse bien. Objetivo: **clientes orgánicos ya**.
+Orden del dueño (ORDENES.md, regla 16): por rubro y por día, **2 reels, 1 carrusel, 1 post y 2 historias**. Se usa el motor propio y solo herramientas gratis. Una tarea diaria hace el contenido de ese día y lo programa en Metricool para el día siguiente, hasta el 23/12. No hay bocetos: lo que sale tiene que funcionar y verse bien. Objetivo: **clientes orgánicos ya**.
 
 ## Marcas
 
@@ -59,7 +59,7 @@ Nunca «Agencia Kocos» ni «ORVIAN». Los rubros no se mezclan.
 
 | Pieza | Horario |
 |---|---|
-| Reels | 08:30, 13:30 y 20:30 |
+| Reels | 13:30 y 20:30 |
 | Carrusel | 11:00 |
 | Post | 18:00 |
 | Historias | 09:30 y 19:30 |
@@ -76,7 +76,7 @@ La fecha es la de **publicación**.
   "marcas": {
     "vita": {
       "reels": [{
-        "id": "vita-1211-r1", "hora": "08:30", "serie": "…", "palabra": "DESPIDO",
+        "id": "vita-1211-r1", "hora": "13:30", "serie": "…", "palabra": "DESPIDO",
         "voz": "es-AR-TomasNeural", "velocidad": "+16%",
         "personaje": "…", "lugar": "…",
         "escenas": [
@@ -125,6 +125,6 @@ Puntaje del plan: 4 a 5 de 10. Coinciden en:
 1. **El embudo estaba cortado:** el cierre manda a WhatsApp (donde está el bot), «Escribinos PALABRA al WhatsApp». `publicar.py` agrega un primer comentario con el enlace de WhatsApp que publica cada landing.
 2. **Gancho = escena de dolor en el segundo 1** (el telegrama en la mano, la prepaga que rechaza, el flete escondido), conflicto en las primeras 8 palabras, sin logo ni presentación al inicio, voz a 1,15–1,2x con silencios recortados, corte cada ~1,5 s.
 3. **Personaje fijo por marca con historia por capítulos:** la gente vuelve por la historia.
-4. **Los 3 reels del día son una prueba de ganchos:** cada uno con un tipo de gancho distinto y registrado; a las 48 h se mide quién pasa los 3 s, el que pierde se archiva y el que gana se repite con variaciones.
+4. **Los 2 reels del día son una prueba de ganchos:** cada uno con un tipo de gancho distinto y registrado; a las 48 h se mide quién pasa los 3 s, el que pierde se archiva y el que gana se repite con variaciones.
 5. **Metas:** al 24/12, que al menos el 40 % siga mirando pasados los 3 s y más de 6 s de visualización promedio. Al 10/01, conversaciones de WhatsApp con origen «reel» en el CRM.
-6. Todos recomendaron bajar a 1 reel por marca por día. Se mantienen 3 por orden del dueño, usados como prueba de ganchos.
+6. Todos recomendaron bajar a 1 reel por marca por día. El dueño decidió 2 por día (10/12), usados como prueba de ganchos A/B.

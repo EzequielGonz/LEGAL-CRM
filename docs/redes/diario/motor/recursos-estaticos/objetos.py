@@ -212,3 +212,33 @@ def svg(nombre, pal):
     for k in ('P2', 'P', 'O', 'I', 'A', 'B', 'S'):
         cuerpo = cuerpo.replace('{' + k + '}', pal.get(k, 'none'))
     return f'<svg viewBox="0 0 400 400" width="100%" height="100%" aria-hidden="true">{cuerpo}</svg>'
+
+
+# Escena de dolor: el objeto principal con lo que lo vuelve urgente (el plazo, la hora, el costo que se suma).
+SEGUNDO = {
+    'telegrama': 'calendario', 'contrato': 'calendario', 'recibo': 'credencial', 'credencial': 'recibo',
+    'celular': 'reloj', 'grafico': 'celular', 'ticket': 'auto', 'auto': 'ticket', 'llave': 'ticket',
+    'casco': 'calendario', 'calendario': 'reloj', 'reloj': 'celular', 'lupa': 'contrato', 'sobre': 'calendario',
+    'lista': 'reloj', 'velocimetro': 'ticket',
+}
+
+
+def _pinta(cuerpo, pal):
+    for k in ('P2', 'P', 'O', 'I', 'A', 'B', 'S'):
+        cuerpo = cuerpo.replace('{' + k + '}', pal.get(k, 'none'))
+    return cuerpo
+
+
+def svg_escena(nombre, pal):
+    """Dos objetos compuestos + una señal de alerta: se lee como una situación, no como un ícono."""
+    a = DIBUJOS.get(nombre, DIBUJOS['contrato'])
+    b = DIBUJOS.get(SEGUNDO.get(nombre, 'reloj'), DIBUJOS['reloj'])
+    acc = pal.get('A', '#D4AF37')
+    fondo = pal.get('X', '#FFFFFF')
+    alerta = (f'<g transform="translate(318 92)"><circle r="34" fill="{acc}"/>'
+              f'<path d="M0 -17 V5" stroke="{fondo}" stroke-width="8" stroke-linecap="round"/>'
+              f'<circle cy="17" r="5" fill="{fondo}"/></g>'
+              f'<path d="M352 40 L370 24 M364 70 L388 66 M330 30 L334 8" stroke="{acc}" stroke-width="5" stroke-linecap="round"/>')
+    cuerpo = (f'<g transform="translate(-6 -2) scale(.56) rotate(-9 200 200)" opacity=".92">{b}</g>'
+              f'<g transform="translate(92 78) scale(.78)">{a}</g>' + alerta)
+    return f'<svg viewBox="0 0 400 400" width="100%" height="100%" aria-hidden="true">{_pinta(cuerpo, pal)}</svg>'

@@ -25,7 +25,7 @@ La tarea programada «Redes: contenido diario de las 4 marcas» corre una vez po
 ## 2. Plan del día
 
 - Escribir `docs/redes/diario/P/plan.json` con el formato de BRIEF.md, a partir de `CALENDARIO.md` y ajustado por el aprendizaje.
-- Por marca: 3 reels, 1 carrusel, 1 post y 2 historias.
+- Por marca: 2 reels, 1 carrusel, 1 post y 2 historias.
 - **Subagentes:** 4 guionistas en paralelo con el modelo de primer nivel, uno por marca. Después, 1 revisor independiente, también de primer nivel, que:
   - ataque los ganchos: ¿corta el scroll en el segundo 1? ¿Suena a rioplatense real?;
   - verifique cada dato (lo jurídico, con JurisprudenciaARG; sin cifras inventadas);

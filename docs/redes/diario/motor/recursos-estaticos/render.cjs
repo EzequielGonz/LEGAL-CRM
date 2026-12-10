@@ -30,28 +30,33 @@ const ZONAS = { historia: [250, 60, 280, 60], carrusel: [48, 34, 48, 34], post: 
     // 1) Ajuste del texto.
     const ajuste = await page.evaluate((sel) => {
       const ab = document.querySelector(sel);
-      const fits = [...ab.querySelectorAll('[data-fs]')];
-      const aplicar = (s) => fits.forEach((e) => { e.style.fontSize = Math.max(+e.dataset.fs * s, +e.dataset.min) + 'px'; });
-      const desborde = () => {
-        for (const z of ab.querySelectorAll('.z')) {
-          const c = z.firstElementChild; if (!c) continue;
-          const zr = z.getBoundingClientRect(), cr = c.getBoundingClientRect();
-          // Tolerancia: las cursivas sobresalen unos px de su caja sin estar cortadas.
-          if (cr.height > zr.height + 1 || c.scrollWidth > z.clientWidth + 6) return z.dataset.nombre || 'zona';
-        }
-        for (const e of fits) {
+      // Cada zona se ajusta sola: si el título no entra se achica el título, no el resto de la pieza.
+      const zonas = [...ab.querySelectorAll('.z')];
+      const fitsDe = (z) => [...z.querySelectorAll('[data-fs]')];
+      const aplicar = (fs, s) => fs.forEach((e) => { e.style.fontSize = Math.max(+e.dataset.fs * s, +e.dataset.min) + 'px'; });
+      const sobra = (z) => {
+        const c = z.firstElementChild; if (!c) return null;
+        const zr = z.getBoundingClientRect(), cr = c.getBoundingClientRect();
+        // Tolerancia: las cursivas sobresalen unos px de su caja sin estar cortadas.
+        if (cr.height > zr.height + 1 || c.scrollWidth > z.clientWidth + 6) return z.dataset.nombre || 'zona';
+        for (const e of fitsDe(z)) {
           const tol = Math.max(2, parseFloat(e.style.fontSize) * 0.09);
           if (e.scrollWidth > e.clientWidth + tol) return 'palabra larga: ' + e.textContent.trim().slice(0, 30);
         }
         return null;
       };
+      const desborde = () => { for (const z of zonas) { const r = sobra(z); if (r) return r; } return null; };
       const probar = (piso = 0.3) => {
-        let s = 1; aplicar(s);
-        while (desborde() && s > piso) {
-          s = +(s - 0.02).toFixed(3); aplicar(s);
-          if (fits.every((e) => +e.dataset.fs * s <= +e.dataset.min)) break;
+        let peor = 1;
+        for (const z of zonas) {
+          const fs = fitsDe(z); let s = 1; aplicar(fs, s);
+          while (sobra(z) && s > piso) {
+            s = +(s - 0.02).toFixed(3); aplicar(fs, s);
+            if (fs.every((e) => +e.dataset.fs * s <= +e.dataset.min)) break;
+          }
+          peor = Math.min(peor, s);
         }
-        return s;
+        return peor;
       };
       // data-smin: cuánto se deja achicar el texto antes de probar la variante (repartir o sacar el objeto).
       const smin = ab.dataset.smin ? +ab.dataset.smin : 0.3;
@@ -59,6 +64,17 @@ const ZONAS = { historia: [250, 60, 280, 60], carrusel: [48, 34, 48, 34], post: 
       let variante = null;
       if (desborde() && ab.dataset.alt) {
         for (const v of ab.dataset.alt.split(' ')) { ab.classList.add(v); variante = (variante ? variante + '+' : '') + v; s = probar(); if (!desborde()) break; }
+      }
+      // data-encima: el objeto ilustrado se saca solo si algún renglón de texto lo pisa.
+      if (ab.dataset.encima) {
+        const lineas = [];
+        for (const e of ab.querySelectorAll('.z *')) {
+          if (![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+          const rg = document.createRange(); rg.selectNodeContents(e); lineas.push(...rg.getClientRects());
+        }
+        const pisa = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
+        const objs = [...ab.querySelectorAll('[data-objeto]')].map((o) => o.getBoundingClientRect());
+        if (objs.some((o) => lineas.some((l) => pisa(l, o)))) { ab.classList.add('sin-obj'); variante = (variante ? variante + '+' : '') + 'sin-obj'; }
       }
       return { escala: s, variante, noEntra: desborde() };
     }, sel);
@@ -84,7 +100,7 @@ const ZONAS = { historia: [250, 60, 280, 60], carrusel: [48, 34, 48, 34], post: 
         }
       }
       const pisa = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
-      const objetos = [...ab.querySelectorAll('[data-objeto], img')].filter(visible).map((e) => ({ e, r: e.getBoundingClientRect() }));
+      const objetos = [...ab.querySelectorAll('[data-objeto], [data-figura], img')].filter(visible).map((e) => ({ e, r: e.getBoundingClientRect() }));
       for (let i = 0; i < cajas.length; i++) {
         const a = cajas[i];
         if (a.e.closest('[data-deco]')) continue;
@@ -132,10 +148,17 @@ const ZONAS = { historia: [250, 60, 280, 60], carrusel: [48, 34, 48, 34], post: 
         const st = getComputedStyle(e);
         const m = st.color.match(/[\d.]+/g).map(Number);
         const [tr, tg, tb, ta = 1] = m;
-        const rg = document.createRange(); rg.selectNodeContents(e);
+        // Solo los nodos de texto propios (no los hijos con otro fondo, como la palabra clave dentro de una frase),
+        // y la franja central del renglón: la caja de la fuente es más alta que la letra y que su fondo.
+        const rects = [];
+        for (const n of e.childNodes) {
+          if (n.nodeType !== 3 || !n.textContent.trim()) continue;
+          const rg = document.createRange(); rg.selectNodeContents(n); rects.push(...rg.getClientRects());
+        }
         const ratios = [];
-        for (const r of rg.getClientRects()) {
-          for (let y = Math.max(0, r.top - r0.top + 2); y < Math.min(cv.height, r.bottom - r0.top - 2); y += 3) {
+        for (const r of rects) {
+          const mg = r.height * 0.22;
+          for (let y = Math.max(0, r.top - r0.top + mg); y < Math.min(cv.height, r.bottom - r0.top - mg); y += 3) {
             for (let x = Math.max(0, r.left - r0.left + 2); x < Math.min(cv.width, r.right - r0.left - 2); x += 3) {
               const i = (Math.floor(y) * cv.width + Math.floor(x)) * 4;
               const br = px[i], bg = px[i + 1], bb = px[i + 2];

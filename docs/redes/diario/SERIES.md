@@ -1,8 +1,30 @@
 # Series por marca · desde el 11/12/2026
 
-Para la producción diaria de la regla 16 de `ORDENES.md` (3 reels, 1 carrusel, 1 post y 2 historias por marca y por día). Reemplaza el «5 consejos» genérico que rechazó el dueño el 29/11 y el 10/12: cada serie tiene un personaje fijo, un objeto que se repite, un formato que se reconoce en 1 segundo y un cierre con palabra.
+Para la producción diaria de la regla 16 de `ORDENES.md` (2 reels desde el 10/12, 1 carrusel, 1 post y 2 historias por marca y por día). Reemplaza el «5 consejos» genérico que rechazó el dueño el 29/11 y el 10/12: cada serie tiene un personaje fijo, un objeto que se repite, un formato que se reconoce en 1 segundo y un cierre con palabra.
 
-**Cierre de todas las piezas (cambio del 10/12):** los comentarios y mensajes de Instagram no llegan a los bots (el CRM solo recibe WhatsApp). Reels, carruseles y posts cierran con «Comentá o mandanos PALABRA por mensaje»; las historias, con «Respondé esta historia con PALABRA». El texto de la publicación lleva, justo antes de los hashtags, la línea del sitio: «Escribinos por WhatsApp desde estudiojuridicovita.com» (kocosmkt.com, comparatuobrasocial.com o autoskocos.com, según la marca).
+**Cierre de todas las piezas (revisión del 10/12):** los comentarios y mensajes de Instagram no llegan a los bots (el CRM solo recibe WhatsApp). Reels, carruseles y posts cierran con «Escribinos PALABRA al WhatsApp». Las historias, con «Respondé esta historia o escribinos PALABRA al WhatsApp». El texto de la publicación lleva la misma línea con el sitio: «Escribinos PALABRA al WhatsApp desde estudiojuridicovita.com» (kocosmkt.com, comparatuobrasocial.com o autoskocos.com, según la marca). El primer comentario con el enlace lo pone `publicar.py`.
+
+## Protagonista por marca: una historia por capítulos
+
+Cada marca tiene un personaje fijo, con nombre y un gesto propio, que sale **todos los días en el reel de las 20:30** como capítulo de una historia que avanza (14 capítulos del 11/12 al 24/12). La gente vuelve para ver qué le pasa. Los otros dos reels del día alternan las series secundarias.
+
+| Marca | Protagonista | Gesto propio (se ve en la escena 1 o 2) | Arco de los 14 capítulos |
+| --- | --- | --- | --- |
+| VITA | **Ramiro** (El alta de Ramiro) | Se toca la rodilla y dice «no es nada». | Del alta con dolor a la Comisión Médica, con abogado, papeles y el acuerdo que no firma apurado. |
+| Kocos Marketing | **Lucía** (¿Cuándo es la brevedad?) | Mantiene apretado el botón del micrófono para grabar audios eternos. | Su WhatsApp pasa del «a la brevedad» al orden: horario real, respuestas, seguimiento, Google y enero. |
+| Compara Tu Obra Social | **Paula** (La guardia de las 3 a.m.) | Despliega la cartilla impresa, doblada en cuatro. | De la noche de la guardia en la costa a tener su cobertura entendida y a mano. |
+| Automotores Kocos | **Lean** (El ticket de Lean) | Saca la calculadora del celular y suma en voz alta. | Del «llego» al ticket final y la entrega de enero, renglón por renglón. |
+
+Cada capítulo arranca donde terminó el anterior (una línea basta: «Ayer Ramiro guardó el alta. Hoy, la ART no llama.») y termina con algo pendiente para mañana.
+
+## Reglas de retención (revisión del 10/12)
+
+- **Gancho:** una escena de dolor con conflicto en las primeras 8 palabras («Te dieron el alta y te sigue doliendo»). Nunca la marca, el logo ni una presentación al inicio.
+- **Prueba de ganchos:** los 2 reels del día usan 2 tipos de gancho distintos, anotados en el campo `tipo_gancho`: `pregunta que duele`, `error caro`, `dato que sorprende`, `escena en curso` o `contradicción`.
+- **Interrupciones:** algo cambia cada 2 o 3 segundos: plano, objeto, una palabra seca («Pará.», «Ojo.», «Error.») o un golpe del objeto de marca.
+- **Giro útil:** el dato o el paso concreto llega después de la tensión, no antes.
+- **Final que empalma con el inicio:** la última frase retoma la primera (el reel vuelve a empezar y se entiende igual), justo después de «Escribinos PALABRA al WhatsApp».
+
 
 ## De dónde salen los temas: lo que escribe la gente de verdad
 
@@ -73,8 +95,8 @@ Voz: `es-AR-TomasNeural` para Lean y Don Carlos; `es-AR-ElenaNeural` para Norma 
 
 ## Reglas que las 4 marcas comparten
 
-1. Gancho en la escena 1: una situación que le pasa al espectador, en segunda persona o en primera del personaje. Nunca el logo ni una presentación.
-2. Tensión → dato o paso concreto → giro → «Comentá o mandanos PALABRA por mensaje».
+1. Gancho en la escena 1: escena de dolor con conflicto en las primeras 8 palabras, en segunda persona o en primera del personaje. Nunca el logo ni una presentación.
+2. Tensión → dato o paso concreto → giro → «Escribinos PALABRA al WhatsApp» → frase que empalma con el inicio.
 3. Rioplatense real, con voseo; frases de 4 a 12 palabras.
 4. Nada de cifras, plazos, montos ni porcentajes inventados. Plazo legal = norma citada en el texto de la publicación. Dato propio = del CRM, agregado.
 5. Ningún tema se repite en el período; las series se alternan para que el mismo personaje no salga dos veces seguidas en el día.

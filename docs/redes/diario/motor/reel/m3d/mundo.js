@@ -46,6 +46,8 @@ export function crearMundo(canvas, M, opt) {
   const key = new THREE.DirectionalLight('#fff0dc', opt.momento === 'noche' ? 1.6 : .9); const rim = new THREE.DirectionalLight(M.acc, opt.momento === 'noche' ? 3.2 : 2.2);
   const fill = new THREE.DirectionalLight(mo.hemi[0], .35); for (const l of [key, rim, fill]) { S.add(l); S.add(l.target); }
 
+  // modo placa: el personaje se dibuja aparte, así que las luces de retrato se apagan; de noche el ambiente baja
+  if (opt.placa) { key.intensity = 0; rim.intensity = 0; fill.intensity = 0; S.environmentIntensity = opt.momento === 'noche' ? .05 : .28; }
   const mundo = {R, S, cam, sol, hemi, key, rim, fill, mo, sets: {}, animables: [], momento: opt.momento};
 
   // ----- materiales comunes -----
@@ -108,6 +110,7 @@ export function crearMundo(canvas, M, opt) {
     const f = new THREE.Mesh(new THREE.SphereGeometry(.3, 16, 12), new THREE.MeshStandardMaterial({color: '#fff7e6', emissive: '#ffd79a', emissiveIntensity: encendida ? 2.6 : .4, roughness: .3})); f.position.y = 4.75; g.add(f);
     const c = new THREE.Mesh(new THREE.ConeGeometry(.36, .3, 12), mHierro); c.position.y = 5.08; g.add(c);
     if (encendida) { const s = new THREE.Sprite(new THREE.SpriteMaterial({map: T.brillo(), color: '#ffcf8a', transparent: true, opacity: .75, depthWrite: false, blending: THREE.AdditiveBlending, fog: false})); s.scale.set(3.2, 3.2, 1); s.position.y = 4.75; g.add(s); }
+    if (encendida && opt.momento === 'noche') { const pl = new THREE.PointLight('#ffc27a', 22, 16, 1.4); pl.position.y = 4.5; g.add(pl); }
     g.position.set(px, 0, pz); return g; }
   function colectivo(colorA, colorB) { const g = new THREE.Group(); const cuerpo = new THREE.Mesh(new RoundedBoxGeometry(11.5, 3.0, 2.55, 4, .32), mat({color: colorA, roughness: .35, metalness: .2}));
     cuerpo.position.y = 1.85; cuerpo.castShadow = true; g.add(cuerpo); const franja = new THREE.Mesh(new THREE.BoxGeometry(11.6, .5, 2.6), mat({color: colorB, roughness: .4})); franja.position.y = 1.0; g.add(franja);
