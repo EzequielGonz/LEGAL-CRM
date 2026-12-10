@@ -90,3 +90,14 @@ Ninguna. La reserva usa la tabla de registro que ya existe (`ops_change_log`, so
 - Skills del repo como guía: `kocos-crm-reglas-de-captacion` (rubros separados, datos personales), `kocos-crm-diseno-y-accesibilidad` (44 px, lector de pantalla, sin anuncios por tecla), `kocos-crm-pruebas-de-aceptacion`, `vercel-react-best-practices` (una sola lectura del contacto, lecturas en paralelo) y `supabase-postgres-best-practices` (filtro en la consulta con `!inner`).
 - Chrome sin interfaz para medir la franja en el arnés.
 - Sin conectores ni servicios pagos.
+
+## Arreglos de la integración (06/12)
+
+| Gravedad | Qué estaba mal | Qué quedó |
+|---|---|---|
+| Importante | El bot recibía DNI y teléfonos con puntos, la columna «Doc» y nombres de terceros («Hermano», «Pareja»…). | Se tapan números con punto, barra, espacio o guion; «doc» y parentescos o vínculos (hermano, abuela, pareja, concubino, nieto, sobrino, tío, suegro, cuñado, empleado, empleador, vecino…) cuentan como identificatorios. Pruebas con datos inventados. |
+| Media | Después de un envío dudoso de plantilla el chat mostraba el bot encendido aunque estuviera apagado. | Ante un 502 posterior a tomar el chat o un corte, el hilo vuelve a leer el estado real del bot del servidor (`?bot=1` devuelve `ai_enabled`). |
+| Baja | Si después de tomar el chat no salía nada, el bot quedaba apagado. | Se guarda cómo estaba antes y se devuelve si la segunda comprobación de detención falla o Meta seguro no lo mandó (solo si nadie lo tocó desde la toma). |
+| Baja | La lectura de reservas en `ops_change_log` no tenía índice. | Migración **0698** (`idx_ops_change_log_target_at`), sin aplicar. |
+| Menor | «TALLER DEMO SRL» → «Taller Demo Srl». | «Taller Demo SRL», «Autos del Sur SA». |
+| Baja | Sin build ni Preview. | **Pendiente**: build al integrar y mirar en Preview (sin enviar) una ficha con filas de Excel y un chat con la ventana cerrada a 1024×768 y 390×844. |

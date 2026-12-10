@@ -204,3 +204,20 @@ Detalle completo en [`cifras/MIGRACIONES.md`](cifras/MIGRACIONES.md).
 ## 8. Herramientas usadas
 
 Lectura del cerebro (`ORDENES.md`, `cerebro/DUENO.md`, `cerebro/00-arranque-para-agentes.md`, plan 27/11 y análisis del 27/11), los informes de rendimiento de la Oficina y `docs/plan-0512/rutas-y-velocidad.md`. Bash, git, TypeScript, ESLint y las pruebas de Node. Sin conectores, sin servicios pagos, sin acceso a la base. Skills y plugins: ninguno hizo falta para los arreglos del 06/12 (código y pruebas a mano).
+
+## Arreglos de la integración (06/12)
+
+Lo que marcó la revisión de Ingeniería, resuelto en la rama `p5/integracion` (no en `p5/cifras`).
+
+| Gravedad | Qué estaba mal | Qué quedó |
+|---|---|---|
+| Alta | Jarvis contaba «esperan» con otra cuenta (`requiere_humano ?? 0`) y, si la lectura fallaba, decía «Está todo al día». | Jarvis usa la misma lista que Hoy (`leerQuienesEsperan` + `cifrasDeEspera`). El anillo se llama «Esperan respuesta»; el botón «Ver quiénes» abre `/hoy/responder?perfil=…`. Si no se pudo leer, muestra «—» y dice «No pude leer quiénes esperan respuesta», nunca «todo al día». |
+| Media | Pausar una campaña dejaba la tarjeta de Perfiles con la copia vieja (30 s). | Pausar y lanzar vacían la memoria; la tarjeta pide el estado fresco (`?fresco=1`). |
+| Media | «Esperan respuesta» se cortaba en 150 candidatos (y 500/1000 en «pidieron»). | Lectura paginada completa (`src/lib/cifras/paginar.ts`), con tope de seguridad de 5000; si no se pudo leer completa, falla (y se ve «—»), no cuenta de menos. Un mensaje del equipo que falló al salir ya no cuenta como respuesta. |
+| Media | Si fallaba un perfil, el cierre automático de descartes cortaba los otros tres. | Cada perfil por separado; `/api/hoy/descartar` contesta 503 con un texto claro y sin cerrar nada. |
+| Media | Sin medición «después» de Hoy, Salud, /perfiles ni /oportunidades. | **Pendiente**: hace falta la Preview con sesión (`tests/velocidad/medir.mjs`). /oportunidades ya lee en paralelo. |
+| Baja | Al marcar «Hecho/Posponer/Archivar» el foco caía al `body`. | El foco pasa a la fila siguiente (o al aviso si no quedan). |
+| Baja | El motivo aceptaba 300 caracteres y el servidor guardaba 200. | Mismos límites en los dos lados (3 a 200), con el mismo mensaje. |
+| Baja | Desde /perfiles, «Campañas» e «Historial» de Jurídico abrían sin perfil. | Llevan `?perfil=juridico`. |
+
+Pruebas: `tests/unitarias/arreglos-integracion-1012.test.ts` y las de Jarvis actualizadas.

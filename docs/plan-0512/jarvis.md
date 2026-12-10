@@ -168,3 +168,21 @@ Ninguna nueva. Siguen las 0685 y 0686 de la entrega del 05/12, con el mismo orde
 ## Herramientas usadas
 
 Lectura de código y del cerebro (Bash y Read), edición en la copia aislada, typecheck, lint y las pruebas unitarias del proyecto. No se usó nada pago, no se aplicaron migraciones, no se desplegó y no se mandaron mensajes.
+
+## Arreglos de la integración (06/12)
+
+| Gravedad | Qué estaba mal | Qué quedó |
+|---|---|---|
+| Media | En «Los cuatro perfiles» un pedido de código para todo el panel quedaba en la Bandeja de un solo rubro. | Con perfil «todos» (o sin perfil) queda sin rubro, como «Todo el panel», y se aprueba desde la **Oficina** en el bloque nuevo «Cambios de código que esperan tu permiso», con el mismo botón «Aprobar». |
+| Media | La Bandeja no mostraba la propuesta (qué, por qué, archivos) ni cuándo se aprobó. | La tarjeta violeta muestra qué cambia, por qué, pantalla, archivos y cómo se comprueba antes de «Aprobar», y «Aprobado el …» después. Sin la 0686 se lee como antes. |
+| Baja | Fechas de nacimiento en claro ante Gemini; el servidor confiaba en el navegador. | Columnas de nacimiento o edad salen solo como rango («30 a 39», «menor de 18»). El servidor vuelve a tapar correos, teléfonos y documentos de todo texto adjunto. |
+| Baja | En «Los cuatro», `consultar_cerebro` leía `conversaciones/` y `chats/`. | Esas carpetas no entran nunca. |
+| Baja | La búsqueda en internet podía llevar un nombre de contacto. | Se bloquea si nombra a una persona que devolvieron las herramientas en el mismo turno. |
+| Baja | «Aprobar» validaba con una constante (decorativo). | Lee el estado actual, valida y la actualización sigue condicional; si alguien lo aprobó recién, 409 claro. |
+| Nit | Varios `role="status"` fijos por borrador. | Solo el aviso «Copiado» es región viva. |
+| Nit | El alcance se guardaba global. | Se guarda por perfil (`jarvis:alcance:<perfil>`). |
+| Nit | En «Los cuatro» el prompt ofrecía campañas desde planillas que esa vista no manda. | El prompt lo aclara y deriva a Bases del perfil. |
+| Nit | «la responsable». | «el dueño». |
+| Nit | Costo fijo de la búsqueda (USD 0,035) sin fuente. | **Valor a revisar**: comentario con la página oficial de precios de Gemini («Grounding with Google Search»); no se pudo confirmar sin red. |
+
+Pruebas: `tests/unitarias/arreglos-jarvis-0612.test.ts` (8) y `jarvis-revision-0612.test.ts` actualizada.
