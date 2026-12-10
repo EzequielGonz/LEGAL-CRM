@@ -59,13 +59,18 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
   // audio_texto_at se escribe junto con el estado (guardarTranscripcion); sin fecha, se sigue mandando.
   if (cambiosDesde) qAudios = qAudios.or(`audio_texto_at.gte.${cambiosDesde},audio_texto_at.is.null`);
 
-  const [{ data, error }, { data: estados }, { data: audios }] = await Promise.all([
+  // 10/12 (revisión de chats): con ?bot=1 también dice si el bot está encendido (después de un envío dudoso, el
+  // hilo vuelve a leer el estado real en vez de suponerlo).
+  const conBot = searchParams.get("bot") === "1";
+  const [{ data, error }, { data: estados }, { data: audios }, bot] = await Promise.all([
     query,
     qEstados.order("created_at", { ascending: false }).limit(200),
     qAudios.order("created_at", { ascending: false }).limit(50),
+    conBot ? supabase.from("conversations").select("ai_enabled").eq("id", params.id).maybeSingle() : Promise.resolve(null),
   ]);
   if (error) return respuestaErrorInterno(error, "conversations/[id]/messages");
-  return NextResponse.json({ messages: data ?? [], estados: estados ?? [], audios: audios ?? [] });
+  const aiEnabled = bot && !bot.error && bot.data ? (bot.data as { ai_enabled: boolean | null }).ai_enabled : undefined;
+  return NextResponse.json({ messages: data ?? [], estados: estados ?? [], audios: audios ?? [], ...(typeof aiEnabled === "boolean" ? { ai_enabled: aiEnabled } : {}) });
 }
 
 /**

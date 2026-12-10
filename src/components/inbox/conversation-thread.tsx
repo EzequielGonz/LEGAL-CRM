@@ -211,6 +211,17 @@ export function ConversationThread({
     }
   }
 
+  /** Estado real del bot en el servidor (después de un envío dudoso). Si no se puede leer, queda como estaba. */
+  async function leerEstadoBot() {
+    try {
+      const r = await fetch(`/api/conversations/${conversationId}/messages?bot=1&after=${encodeURIComponent(new Date().toISOString())}`, { cache: "no-store" });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && typeof d.ai_enabled === "boolean") setAiOn(d.ai_enabled);
+    } catch {
+      /* sin conexión: el próximo cambio de chat vuelve a leerlo */
+    }
+  }
+
   async function toggleAi() {
     const next = !aiOn;
     setAiOn(next);
@@ -370,8 +381,10 @@ export function ConversationThread({
               <ReabrirConPlantilla
                 conversationId={conversationId}
                 onEnviado={(_texto, info) => {
-                  // Si se cortó la conexión no se sabe si salió: solo se trae lo real del chat.
+                  // Si salió, el chat ya está tomado. Si se cortó la conexión o el servidor falló después de tomar el
+                  // chat, no se sabe: se lee el estado real del bot (10/12, revisión) y se trae lo real del chat.
                   if (!info?.incierto) setAiOn(false);
+                  else void leerEstadoBot();
                   void traerNuevos();
                 }}
               />

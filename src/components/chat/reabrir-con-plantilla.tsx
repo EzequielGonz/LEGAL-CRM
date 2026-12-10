@@ -137,6 +137,9 @@ export function ReabrirConPlantilla({
       const d = await r.json().catch(() => ({}));
       if (!r.ok) {
         setError(d.error ?? "No se pudo enviar la plantilla.");
+        // 10/12 (revisión): un 502 que no sea «No se pudo pausar» llega después de tomar el chat: el bot ya quedó
+        // apagado en el servidor. Se avisa como dudoso para que el hilo lea el estado real del bot.
+        if (r.status === 502 && !String(d.error ?? "").startsWith("No se pudo pausar") && onEnviado) onEnviado("", { incierto: true });
         return;
       }
       setAbierto(false);
