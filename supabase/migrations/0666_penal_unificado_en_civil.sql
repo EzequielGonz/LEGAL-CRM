@@ -15,6 +15,11 @@
 --    Bases: si una de Penal tiene el mismo archivo que una de Civil no archivada (índice único), se
 --    archiva con motivo y pasa a Civil archivada; las demás pasan a Civil. Campañas, citas, bloqueos
 --    de agenda, avisos y envíos de la landing pasan a Civil.
+--    06/12 (revisión de Ingeniería): una identidad pasa a Civil solo si su contacto ya es de Civil (si
+--    no, el próximo mensaje por Civil resolvería a un contacto de Penal y mezclaría áreas); las que
+--    quedan se anotan con su contacto. Las conversaciones que pasan a Civil dejan el canal de Penal
+--    (archivado, desconectado) y toman el canal de Civil del mismo tipo; si eso choca con el único
+--    (contact_id, channel_id), se quedan como están y se anotan para unirlas a mano.
 -- 5) Deja los conteos en ops_change_log. El valor 'penal' queda en el tipo area_type (datos viejos).
 --
 -- Al 05/12 (lectura de la base): 1 agente, 4 canales y 10 horarios de Penal; 0 conversaciones,
@@ -50,6 +55,7 @@ declare
   n_linea int; n_agente int; n_canales int; n_horarios int; n_asign int;
   ids_conv uuid[]; ids_opp uuid[]; ids_camp uuid[]; ids_bases uuid[]; ids_cont uuid[]; ids_ident uuid[];
   ids_conv_quedan uuid[]; ids_opp_quedan uuid[]; ids_bases_archivadas uuid[];
+  ids_conv_canal uuid[]; ids_conv_canal_choque uuid[]; ident_quedan jsonb;
   n_cont_choque int; n_ident_choque int;
   n_citas int := 0; n_bloqueos int := 0; n_avisos int := 0; n_landing int := 0;
 begin
@@ -96,16 +102,20 @@ begin
   select coalesce(array_agg(id), '{}') into ids_cont from u;
   select count(*) into n_cont_choque from public.contacts where area::text = 'penal';
 
-  -- Identidades: solo si no hay ya una de Civil con el mismo canal y usuario.
+  -- Identidades: solo si su contacto ya es de Civil (06/12) y no hay ya una de Civil con el mismo
+  -- canal y usuario.
   with u as (
     update public.contact_identities i set area = 'civil'
      where i.area::text = 'penal'
+       and exists (select 1 from public.contacts c where c.id = i.contact_id and c.area = 'civil')
        and not exists (
              select 1 from public.contact_identities x
               where x.area = 'civil' and x.channel_type = i.channel_type and x.external_user_id = i.external_user_id)
     returning i.id)
   select coalesce(array_agg(id), '{}') into ids_ident from u;
   select count(*) into n_ident_choque from public.contact_identities where area::text = 'penal';
+  select coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'contact_id', i.contact_id)), '[]'::jsonb)
+    into ident_quedan from public.contact_identities i where i.area::text = 'penal';
 
   -- Conversaciones y oportunidades: pasan con su contacto. Las de un contacto que quedó en Penal
   -- no se mueven (se anotan en el registro para unirlas a mano).
@@ -116,6 +126,32 @@ begin
     returning v.id)
   select coalesce(array_agg(id), '{}') into ids_conv from u;
   select coalesce(array_agg(id), '{}') into ids_conv_quedan from public.conversations where area::text = 'penal';
+
+  -- Conversaciones de Civil que siguen colgadas de un canal de Penal (archivado y desconectado): pasan
+  -- al canal de Civil del mismo tipo. Si ya hay una conversación del mismo contacto en ese canal
+  -- (único contact_id, channel_id), no se toca y se anota para unirla a mano (06/12).
+  with destino as (
+    select v.id, v.contact_id,
+           (select ch2.id from public.channels ch2
+             where ch2.area = 'civil' and ch2.type = ch.type and ch2.archived_at is null
+             order by ch2.created_at limit 1) as nuevo
+      from public.conversations v
+      join public.channels ch on ch.id = v.channel_id
+     where v.area = 'civil' and ch.area::text = 'penal'
+  ), elegidas as (
+    select d.*, row_number() over (partition by d.contact_id, d.nuevo order by d.id) as n
+      from destino d
+     where d.nuevo is not null
+       and not exists (select 1 from public.conversations x where x.contact_id = d.contact_id and x.channel_id = d.nuevo)
+  ), u as (
+    update public.conversations v set channel_id = e.nuevo
+      from elegidas e
+     where v.id = e.id and e.n = 1
+    returning v.id)
+  select coalesce(array_agg(id), '{}') into ids_conv_canal from u;
+  select coalesce(array_agg(v.id), '{}') into ids_conv_canal_choque
+    from public.conversations v join public.channels ch on ch.id = v.channel_id
+   where v.area = 'civil' and ch.area::text = 'penal';
 
   with u as (
     update public.opportunities o set area = 'civil'
@@ -170,7 +206,7 @@ begin
   -- 5) Registro (solo si hubo algo que hacer: repetir la migración no duplica entradas vacías).
   if n_linea + n_agente + n_canales + n_horarios + n_asign + cardinality(ids_conv) + cardinality(ids_opp)
      + cardinality(ids_camp) + cardinality(ids_bases) + cardinality(ids_cont) + cardinality(ids_ident)
-     + cardinality(ids_bases_archivadas)
+     + cardinality(ids_bases_archivadas) + cardinality(ids_conv_canal)
      + n_citas + n_bloqueos + n_avisos + n_landing > 0 then
     insert into public.ops_change_log (actor, action, target, before, after, note)
     values ('migracion_0666', 'penal_a_civil', 'area:penal',
@@ -186,7 +222,10 @@ begin
               'identidades_que_quedan_en_penal_por_choque', n_ident_choque,
               'bases_archivadas_por_archivo_repetido_en_civil', to_jsonb(ids_bases_archivadas),
               'conversaciones_que_quedan_en_penal_con_su_contacto', to_jsonb(ids_conv_quedan),
-              'oportunidades_que_quedan_en_penal_con_su_contacto', to_jsonb(ids_opp_quedan)),
+              'oportunidades_que_quedan_en_penal_con_su_contacto', to_jsonb(ids_opp_quedan),
+              'identidades_que_quedan_en_penal_con_su_contacto', ident_quedan,
+              'conversaciones_pasadas_al_canal_de_civil', to_jsonb(ids_conv_canal),
+              'conversaciones_con_canal_de_penal_para_unir_a_mano', to_jsonb(ids_conv_canal_choque)),
             motivo);
   end if;
 end $$;
