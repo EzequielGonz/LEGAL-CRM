@@ -7,6 +7,7 @@ import type { PerfilStats } from "@/lib/perfiles-stats";
 import type { ResumenCifras } from "@/lib/cartera-servidor";
 import { marcaDe, temaDe, type SlugPerfil } from "@/lib/marca";
 import { variablesAcento } from "@/lib/acento";
+import { enlaceDePerfil } from "@/lib/perfil-ruta";
 import { LogoPerfil } from "@/components/ui/logo-perfil";
 import { TarjetaMesh } from "@/components/vivo/tarjeta-mesh";
 
@@ -29,12 +30,12 @@ function fechaCorta(iso: string) {
 
 /** Accesos directos de cada perfil (las páginas comunes reciben ?perfil=). */
 function accesos(slug: SlugPerfil) {
-  const base = slug === "juridico" ? "" : `/panel/${slug}`;
   return [
     { href: `/conversaciones?perfil=${slug}`, texto: "Chats", icono: "inbox" },
     { href: `/contactos?perfil=${slug}`, texto: "Contactos", icono: "cerrados" },
-    { href: `${base}/campanas`, texto: "Campañas", icono: "campanas" },
-    { href: `${base}/estadisticas`, texto: "Historial", icono: "estadisticas" },
+    // 10/12: Jurídico lleva ?perfil=juridico (su pantalla está en la raíz y si no, el perfil activo quedaba en otro).
+    { href: enlaceDePerfil(slug, "campanas"), texto: "Campañas", icono: "campanas" },
+    { href: enlaceDePerfil(slug, "estadisticas"), texto: "Historial", icono: "estadisticas" },
   ];
 }
 
@@ -149,7 +150,7 @@ export function SelectorPerfilesPC({
                       <div className="mt-2">
                         <p className="truncate text-sm font-medium text-slate-900" title={b.nombre}>
                           {b.tipo === "campana" && b.campanaId ? (
-                            <Link href={`${slug === "juridico" ? "" : `/panel/${slug}`}/campanas/${b.campanaId}`} className="hover:underline">
+                            <Link href={enlaceDePerfil(slug, "campanas", b.campanaId)} className="hover:underline">
                               {b.nombre}
                             </Link>
                           ) : (

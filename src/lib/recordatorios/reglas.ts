@@ -10,6 +10,16 @@ const DIA_MS = 86_400_000;
 export const HORA_POR_DEFECTO = 9;
 export const LARGO_MAXIMO = 200;
 
+/** Motivo de archivo (10/12): los mismos límites en el campo y en el servidor, con el mismo mensaje. */
+export const MOTIVO_MIN = 3;
+export const MOTIVO_MAX = 200;
+export const MENSAJE_MOTIVO = "Escribí por qué lo archivás (unas palabras alcanzan).";
+/** El motivo limpio si sirve, o null (corto o vacío). Pura. */
+export function motivoDeArchivo(v: unknown): string | null {
+  const m = String(v ?? "").trim().slice(0, MOTIVO_MAX);
+  return m.length >= MOTIVO_MIN ? m : null;
+}
+
 export const ORIGENES = ["ficha", "chat", "hoy"] as const;
 export type OrigenRecordatorio = (typeof ORIGENES)[number];
 export const OPCIONES_POSPONER = ["una_hora", "manana", "semana"] as const;

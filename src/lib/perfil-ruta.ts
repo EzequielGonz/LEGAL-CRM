@@ -128,3 +128,12 @@ export function perfilDeReferente(referer: string | null | undefined, origin: st
     return null;
   }
 }
+
+/**
+ * Como `rutaDePerfil`, para enlazar desde una página sin perfil (10/12, revisión de cifras): Jurídico vive en la
+ * raíz (`/campanas`), así que su enlace lleva `?perfil=juridico` para que el perfil activo y lo que se ve coincidan.
+ */
+export function enlaceDePerfil(slug: SlugPerfil, seccion: SeccionPerfil, id?: string | null): string {
+  const ruta = rutaDePerfil(slug, seccion, id);
+  return slug === "juridico" ? `${ruta}?perfil=juridico` : ruta;
+}

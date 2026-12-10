@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { cuandoEnPalabras, interpretarRecordatorio, type OrigenRecordatorio } from "@/lib/recordatorios/reglas";
 import { AccionesRecordatorio } from "@/components/recordatorios/acciones-recordatorio";
+import { useFocoTrasQuitar } from "@/components/recordatorios/use-foco-tras-quitar";
 
 interface Pendiente {
   id: string;
@@ -26,6 +27,7 @@ export function AnotarRecordatorio({ perfil, contactId, conversationId, origen }
   const [anuncio, setAnuncio] = useState("");
   const idCampo = useId();
   const idAyuda = useId();
+  const foco = useFocoTrasQuitar();
 
   useEffect(() => setAhora(new Date()), [frase]);
   const vista = useMemo(() => (ahora && frase.trim() ? interpretarRecordatorio(frase, ahora) : null), [frase, ahora]);
@@ -116,7 +118,7 @@ export function AnotarRecordatorio({ perfil, contactId, conversationId, origen }
           {error}
         </p>
       ) : null}
-      <p role="status" aria-live="polite" className={aviso ? "mt-1 text-[13px] text-slate-800" : "sr-only"}>
+      <p ref={foco.estado} tabIndex={-1} role="status" aria-live="polite" className={aviso ? "mt-1 text-[13px] text-slate-800" : "sr-only"}>
         {aviso ?? ""}
       </p>
       <p role="status" aria-live="polite" className="sr-only">
@@ -125,7 +127,7 @@ export function AnotarRecordatorio({ perfil, contactId, conversationId, origen }
       {pendientes && pendientes.length > 0 ? (
         <ul className="mt-3 divide-y divide-slate-100" aria-label="Recordatorios pendientes de este contacto">
           {pendientes.map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <li key={r.id} ref={foco.fila(r.id)} tabIndex={-1} className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 flex flex-wrap items-center justify-between gap-2 py-2">
               <span className="min-w-0 text-sm text-slate-950">
                 <strong>{r.texto}</strong> <span className="text-slate-600">· {cuandoEnPalabras(new Date(r.vence_at), new Date())}</span>
               </span>
@@ -135,6 +137,9 @@ export function AnotarRecordatorio({ perfil, contactId, conversationId, origen }
                 texto={r.texto}
                 alTerminar={(m) => {
                   setAviso(m);
+                  // 10/12: el foco pasa a la fila siguiente antes de volver a leer la lista.
+                  foco.alQuitar(r.id, pendientes.map((x) => x.id));
+                  setPendientes((l) => (l ? l.filter((x) => x.id !== r.id) : l));
                   void cargar();
                 }}
               />

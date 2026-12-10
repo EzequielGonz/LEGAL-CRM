@@ -1,7 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AREA_TO_RUBRO_ID, RUBRO_IDS } from "@/lib/rubros";
 import type { SlugPerfil } from "@/lib/marca";
-import { finDelDiaAR, posponer, type OpcionPosponer, type OrigenRecordatorio } from "@/lib/recordatorios/reglas";
+import { MENSAJE_MOTIVO, finDelDiaAR, motivoDeArchivo, posponer, type OpcionPosponer, type OrigenRecordatorio } from "@/lib/recordatorios/reglas";
 
 /**
  * Recordatorios por contacto (05/12, plan B2). Lectura y escritura con la clave de servicio; quien llama ya
@@ -85,8 +85,8 @@ export async function cambiarRecordatorio(e: { perfil: SlugPerfil; id: string; a
   if (e.accion === "hecho") Object.assign(cambios, { estado: "hecho", hecho_at: ahora.toISOString() });
   else if (e.accion === "posponer") Object.assign(cambios, { vence_at: posponer(e.opcion ?? "manana", ahora).toISOString(), pospuesto_veces: (actual as Recordatorio).pospuesto_veces + 1 });
   else {
-    const motivo = String(e.motivo ?? "").trim().slice(0, 200);
-    if (!motivo) throw new ErrorRecordatorio("Para archivarlo, decí por qué.");
+    const motivo = motivoDeArchivo(e.motivo);
+    if (!motivo) throw new ErrorRecordatorio(MENSAJE_MOTIVO);
     Object.assign(cambios, { estado: "archivado", archivado_at: ahora.toISOString(), motivo_archivo: motivo });
   }
   const { data, error } = await tabla().update(cambios).eq("id", e.id).eq("estado", "pendiente").select(CAMPOS).single();

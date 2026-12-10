@@ -7,6 +7,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { enTandas, leerTodasLasPaginas } from "../../src/lib/cifras/paginar";
 import { siguenEsperando } from "../../src/lib/cifras/esperan";
+import { enlaceDePerfil, perfilParaRecordar } from "../../src/lib/perfil-ruta";
+import { MOTIVO_MAX, motivoDeArchivo } from "../../src/lib/recordatorios/reglas";
 
 const leer = (p: string) => readFileSync(p, "utf8");
 
@@ -68,4 +70,20 @@ test("cifras: el cierre automático de descartes sigue con los demás perfiles s
   assert.match(motor, /try \{\s*\(\{ descartes \} = await colasDeHoy[\s\S]{0,200}r\.errores\+\+;[\s\S]{0,120}continue;/);
   const ruta = leer("src/app/api/hoy/descartar/route.ts");
   assert.match(ruta, /status: 503/);
+});
+
+test("cifras: los accesos de la tarjeta de Jurídico llevan ?perfil=juridico (el perfil activo coincide con lo que se ve)", () => {
+  assert.equal(enlaceDePerfil("juridico", "campanas"), "/campanas?perfil=juridico");
+  assert.equal(enlaceDePerfil("juridico", "campanas", "c1"), "/campanas/c1?perfil=juridico");
+  assert.equal(enlaceDePerfil("agencia_0km", "estadisticas"), "/panel/agencia_0km/estadisticas");
+  // Con ?perfil=juridico, una pantalla de la raíz se recuerda como Jurídico aunque se venga de Autos.
+  assert.equal(perfilParaRecordar({ pathname: "/campanas", perfilParam: "juridico", anterior: "agencia_0km" }), "juridico");
+  assert.equal(perfilParaRecordar({ pathname: "/campanas", perfilParam: null, anterior: "agencia_0km" }), null);
+});
+
+test("cifras: el motivo de archivo tiene los mismos límites en el campo y en el servidor", () => {
+  assert.equal(motivoDeArchivo("  ok "), null);
+  assert.equal(motivoDeArchivo("ya está"), "ya está");
+  assert.equal(motivoDeArchivo("x".repeat(500))!.length, MOTIVO_MAX);
+  assert.match(leer("src/components/recordatorios/acciones-recordatorio.tsx"), /maxLength=\{MOTIVO_MAX\}/);
 });

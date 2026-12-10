@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { AccionesRecordatorio } from "@/components/recordatorios/acciones-recordatorio";
+import { useFocoTrasQuitar } from "@/components/recordatorios/use-foco-tras-quitar";
 
 export interface RecordatorioDeHoy {
   id: string;
@@ -18,13 +19,15 @@ export interface RecordatorioDeHoy {
 /**
  * Recordatorios del día en «Hoy» (05/12, plan B2): uno por renglón, con «Hecho» y «Posponer» ahí mismo.
  * Lo hecho o pospuesto sale de la lista sin recargar la página.
+ * 10/12: al sacar una fila, el foco pasa a la siguiente (o al mensaje de estado) y no se pierde.
  */
 export function RecordatoriosHoy({ perfil, items }: { perfil: string; items: RecordatorioDeHoy[] }) {
   const [lista, setLista] = useState(items);
   const [aviso, setAviso] = useState<string | null>(null);
+  const foco = useFocoTrasQuitar();
   return (
     <div>
-      <p role="status" aria-live="polite" className={aviso ? "hy-aviso text-[13px] text-slate-800" : "sr-only"}>
+      <p ref={foco.estado} tabIndex={-1} role="status" aria-live="polite" className={aviso ? "hy-aviso text-[13px] text-slate-800" : "sr-only"}>
         {aviso ?? ""}
       </p>
       {lista.length === 0 ? (
@@ -32,7 +35,7 @@ export function RecordatoriosHoy({ perfil, items }: { perfil: string; items: Rec
       ) : (
         <ul className="hy-decidir" aria-label="Recordatorios de hoy">
           {lista.map((r) => (
-            <li key={r.id}>
+            <li key={r.id} ref={foco.fila(r.id)} tabIndex={-1} className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500">
               <span className="hy-quien">
                 <strong>
                   {r.texto} · {r.nombre}
@@ -63,6 +66,7 @@ export function RecordatoriosHoy({ perfil, items }: { perfil: string; items: Rec
                 texto={r.texto}
                 alTerminar={(m) => {
                   setAviso(m);
+                  foco.alQuitar(r.id, lista.map((x) => x.id));
                   setLista((l) => l.filter((x) => x.id !== r.id));
                 }}
               />

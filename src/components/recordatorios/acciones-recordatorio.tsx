@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { OPCIONES_POSPONER, ROTULO_POSPONER, type OpcionPosponer } from "@/lib/recordatorios/reglas";
+import { MENSAJE_MOTIVO, MOTIVO_MAX, MOTIVO_MIN, OPCIONES_POSPONER, ROTULO_POSPONER, type OpcionPosponer } from "@/lib/recordatorios/reglas";
 
 /**
  * Botones «Hecho», «Posponer» y «Archivar» de un recordatorio (05/12, plan B2). Llaman a la ruta del panel, que
@@ -18,8 +18,8 @@ export function AccionesRecordatorio({ id, perfil, texto, alTerminar }: { id: st
   const campoMotivo = useRef<HTMLInputElement>(null);
 
   const enviar = async (accion: "hecho" | "posponer" | "archivar", opcion?: OpcionPosponer) => {
-    if (accion === "archivar" && motivo.trim().length < 3) {
-      setError("Escribí por qué lo archivás (unas palabras alcanzan).");
+    if (accion === "archivar" && motivo.trim().length < MOTIVO_MIN) {
+      setError(MENSAJE_MOTIVO);
       campoMotivo.current?.focus();
       return;
     }
@@ -90,7 +90,7 @@ export function AccionesRecordatorio({ id, perfil, texto, alTerminar }: { id: st
             autoFocus
             type="text"
             value={motivo}
-            maxLength={300}
+            maxLength={MOTIVO_MAX}
             onChange={(e) => setMotivo(e.target.value)}
             placeholder="Ej.: ya lo llamé por teléfono"
             className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-950"
