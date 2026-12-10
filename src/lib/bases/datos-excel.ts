@@ -217,22 +217,30 @@ export function esDatoIdentificatorio(titulo: string): boolean {
   return (
     tiene(
       partes,
-      "dni", "cuil", "cuit", "documento", "pasaporte", "numero", "nro", "num", "n", "piso", "depto", "altura", "cbu", "patente",
-      "nac", "fnac", "nacim", "fecnac", "fechanac", "socio", "carnet", "carne", "hc"
+      "dni", "cuil", "cuit", "documento", "doc", "pasaporte", "numero", "nro", "num", "n", "piso", "depto", "altura", "cbu", "patente",
+      "nac", "fnac", "nacim", "fecnac", "fechanac", "socio", "carnet", "carne", "hc",
+      // 10/12 (revisión): terceros con nombre corto o que chocan con otras palabras, solo enteros.
+      "tio", "tia", "tios", "tias", "primo", "prima", "primos", "primas", "novio", "novia"
     ) ||
     empieza(
       partes,
       "nombre", "apellido", "domicilio", "direccion", "calle", "nacimiento", "afiliad", "credencial", "legajo", "expediente",
       "titular", "familiar", "conyug", "esposa", "esposo", "hijo", "hija", "madre", "padre", "responsable", "referente", "tutor",
-      "apoderad", "beneficiari", "pariente"
+      "apoderad", "beneficiari", "pariente",
+      // 10/12 (revisión): más terceros (hermano, pareja, abuela, concubino, nieto, sobrino, suegro, cuñado, empleador…).
+      "herman", "abuel", "parej", "concubin", "niet", "sobrin", "suegr", "cunad", "emplead", "patron", "vecin"
     )
   );
 }
 
 /** Correos dentro de un texto libre. */
 const CORREO_EN_TEXTO = /[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[a-z]{2,}/gi;
-/** Secuencias de dígitos con espacios o guiones sueltos entre medio (teléfonos, documentos, credenciales). */
-const NUMERO_EN_TEXTO = /\+?\d(?:[ -]?\d)+/g;
+/**
+ * Secuencias de dígitos con un separador suelto entre medio: espacio, guion, punto o barra (teléfonos, documentos,
+ * credenciales). 10/12 (revisión): el punto y la barra también, porque el DNI se escribe «31.222.333». Es preferible
+ * tapar también un monto como «1.500.000» o una fecha «10/12/2026» que dejar pasar un documento.
+ */
+const NUMERO_EN_TEXTO = /\+?\d(?:[ .\/-]?\d)+/g;
 /** Desde cuántos dígitos un número se tapa (un teléfono o un documento tienen 7 o más). */
 export const DIGITOS_PARA_TAPAR = 7;
 

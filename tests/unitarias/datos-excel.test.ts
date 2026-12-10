@@ -213,3 +213,35 @@ test("excel al bot: se tapan números largos y correos, los cortos quedan", () =
   assert.equal(taparDatosEnTexto("Período 2020 - 2021"), "Período 2020 - 2021");
   assert.equal(taparDatosEnTexto(""), "");
 });
+
+test("excel al bot (10/12): DNI y teléfono con puntos, columna «Doc» y terceros quedan afuera", () => {
+  assert.equal(taparDatosEnTexto("DNI 31.222.333"), "DNI [número]");
+  assert.equal(taparDatosEnTexto("tel 11.4444.5555"), "tel [número]");
+  assert.equal(taparDatosEnTexto("exp 1234/2025-1"), "exp [número]");
+  assert.equal(taparDatosEnTexto("Modelo 2021, 45000 km, 3 cuotas"), "Modelo 2021, 45000 km, 3 cuotas");
+  for (const titulo of ["Doc", "Hermano", "Pareja", "Abuela", "Concubino", "Empleador", "Nieto", "Sobrina", "Suegra", "Cuñado", "Tío", "Prima", "Novia", "Vecino"]) {
+    assert.equal(esDatoIdentificatorio(titulo), true, `debería quedar afuera: ${titulo}`);
+  }
+  for (const titulo of ["Tipo de cobertura", "Primera consulta", "Doctor tratante"]) {
+    // «Primera consulta» y «Tipo» no son terceros; «Doctor» tampoco es documento.
+    assert.equal(esDatoIdentificatorio(titulo), false, `debería ir: ${titulo}`);
+  }
+  const texto = datosExcelParaBot([
+    {
+      base: "Base demo",
+      area: "civil",
+      fecha: "2026-05-01T00:00:00Z",
+      raw_data: {
+        Doc: "30.123.456",
+        Hermano: "Pedro Demo",
+        Pareja: "Ana Demo",
+        Accidente: "Choque en moto",
+        Observaciones: "DNI 31.222.333, tel 11.4444.5555",
+      },
+    },
+  ])!;
+  assert.match(texto, /Accidente: Choque en moto/);
+  for (const prohibido of ["30.123.456", "Pedro Demo", "Ana Demo", "31.222.333", "11.4444.5555"]) {
+    assert.ok(!texto.includes(prohibido), `no debería ir ${prohibido}`);
+  }
+});
