@@ -98,3 +98,23 @@ Para aplicar: en el editor SQL de Supabase, pegar cada archivo entero en ese ord
 ## Herramientas usadas
 
 Mapa del código y búsquedas en el repositorio, Postgres 16 local para las migraciones, las pruebas unitarias del proyecto. Criterios de las skills del repo: reglas de captación (rubros separados, nada sin confirmar), diseño y accesibilidad (motivo legible por lector de pantalla, textos cortos con voseo) y buenas prácticas de Postgres (transacción, candado, permisos de la función).
+
+## Arreglos de la integración (06/12)
+
+Revisión de Ingeniería de `p5/plantillas-arreglos`, resuelta en la rama `p5/integracion`.
+
+| Dónde (menú) | Antes | Después |
+|---|---|---|
+| **Perfiles → Jurídico → Ajustes → Líneas** | Se podía crear una línea nueva de Penal y volver a activar la línea de Penal archivada. | Penal no aparece al crear una línea (las líneas nuevas de Jurídico van por Civil). La línea archivada muestra «Archivada: motivo» en vez de «Activar», y el casillero «Campañas» queda bloqueado. El servidor también lo frena (400 y 409). |
+| **Campaña nueva** (desde el teléfono, desde una base y desde Campañas) | El selector de plantillas tomaba el perfil de la cookie, no el de la pantalla. | Manda el perfil de la pantalla: no se mezclan plantillas de otro rubro. |
+| **Chats → un chat** de alguien que escribió al número de Penal | El chat parecía con la ventana abierta; el texto libre se intentaba mandar y no llegaba. | Cartel «Escribió al número archivado: el texto libre no le llega»; el panel ofrece solo reabrir con plantilla y el servidor rechaza el texto libre (409). |
+| **Hoy → cola de atención** | Además se guardaba un aviso en una tabla que nadie leía. | El aviso queda solo en la cola de Hoy (motivo «llegó por línea archivada») y en el cartel del chat. |
+
+Migración `0666_penal_unificado_en_civil.sql` (sigue sin aplicar a la base real):
+
+- Las identidades pasan a Civil solo si su contacto pasó; las que quedan en Penal se anotan con su contacto.
+- Las conversaciones de Civil que seguían en un canal de Penal pasan al canal de Civil del mismo tipo. Si eso choca con otra conversación del mismo contacto en ese canal, no se toca y se anota para unir a mano.
+- El registro (`ops_change_log`, acción `penal_a_civil`) guarda cada conversación movida con su `canal_anterior`. Para volver atrás: `update conversations set channel_id = canal_anterior where id = id`, una por una.
+- Probada dos veces seguidas en un Postgres 16 local con datos inventados: repetible y sin errores.
+
+Pruebas nuevas: `tests/unitarias/arreglos-0612-plantillas-integracion.test.ts`.

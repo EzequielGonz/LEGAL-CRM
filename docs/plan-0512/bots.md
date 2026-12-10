@@ -160,3 +160,19 @@ La lectura del corpus (`GET`) y la revisión de un caso (`PATCH`) sí van por pe
 - Bash, lectura del código y de `cerebro/biblioteca/analisis-2026-11-27/bots.md`.
 - Criterios de las skills del repo: `kocos-crm-reglas-de-captacion` (rubros separados, nada se envía), `kocos-agentes-entrenamiento-y-evaluacion` (casos, evaluación y aprobación), `kocos-crm-diseno-y-accesibilidad` (pestañas accesibles), `supabase-postgres-best-practices` (migración repetible con RLS).
 - Sin conectores ni nada pago. No se tocó la base, Vercel ni main.
+
+## Arreglos de la integración (06/12)
+
+Revisión de Ingeniería de `p5/bots`, resuelta en la rama `p5/integracion`.
+
+| Dónde (menú) | Antes | Después |
+|---|---|---|
+| **Entrenamiento semanal** (la propuesta que llega a Bandeja) | El texto anonimizado dejaba ver nombres sueltos («Yamila. Quiero info…», «hola, yamila acá»). | Esos nombres salen como «[nombre]»; los saludos y las palabras comunes quedan. |
+| **Perfil → Bot IA → Comparar** | Ganar una comparación alcanzaba para activar una versión. | Además tiene que haber pasado la evaluación del perfil (sin fallas graves y nota comercial 14 o más). Si falta, el panel lo dice: «Ganó la comparación, pero para activarla falta la evaluación». |
+| **Perfil → Bot IA → Laboratorio** | Volver atrás, copiar un rol o cortar una prueba A/B no miraban de qué perfil era. | Si la aplicación, el rol o la prueba son de otro perfil: «Eso es de otro perfil: no se cruzan rubros» (403). |
+| **Bot IA → Entrenamiento semanal → «Correr ahora»** | Pisaba la corrida anterior de la semana; dos clics corrían dos veces; si no se creaba el pedido en Bandeja, nadie se enteraba. | La corrida anterior queda guardada en el registro antes de volver a correr; el segundo clic dice «Ya está corriendo»; sin pedido, la corrida queda en «error» con el motivo y la propuesta guardada. Una semana aprobada no se vuelve a correr. |
+| **Configuración (Jurídico)** | Los enlaces a Bot IA y Comparar estaban escritos a mano. | Usan el mismo armado que el resto (`enlaceBotIa`). Esa Configuración es la de Jurídico. |
+
+Sin migraciones nuevas: la corrida anterior se guarda en `ops_change_log` (acción `archivar_corrida_semanal_bot`).
+
+Queda pendiente (baja): un endpoint por perfil con las versiones habilitadas para elegir en Comparar.

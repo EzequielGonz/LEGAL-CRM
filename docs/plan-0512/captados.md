@@ -188,3 +188,28 @@ Para volver atrás el código, se revierten los commits de la rama desde `813a2a
 - Pruebas: `tests/unitarias/captacion-prueba.test.ts` y `tests/unitarias/captados-lista.test.ts`.
 
 Herramientas usadas: la skill de reglas de captación del proyecto, un PostgreSQL 16 local descartable para la migración (también en la revisión) y las verificaciones del repositorio (tipos, lint y pruebas unitarias).
+
+## Arreglos de la integración (06/12)
+
+Revisión de Ingeniería de `p5/captados`, resuelta en la rama `p5/integracion`. Regla central: si no hay prueba válida, no se capta.
+
+| Qué contesta la persona a «¿Te llaman a la mañana o a la tarde?» | Antes | Después |
+|---|---|---|
+| «Por favor no», «Sí pero no ahora» | Captado | No cuenta |
+| «Mañana viajo», «Mañana tengo turno con el médico» | Captado | No cuenta |
+| «Ok gracias», «Perfecto, gracias por la info» | Captado | No cuenta |
+| «Dale, pasame precios por acá», «Bueno, mandame info por acá» | Captado | No cuenta (sigue por escrito) |
+| «Sí, me interesa el plan» | Captado | No cuenta |
+| «Lo pienso. Dale» | Captado con la cita «Dale» | No cuenta |
+| «Dale, a la tarde», «A la tarde, después de las 17», «Dale, salgo del trabajo a las 18» | Captado | Captado (sin cambios) |
+
+Pedidos de llamada que ya no cuentan: «No sé si me conviene que me llamen» (duda), «Quiero hablar con mi abogado primero» (contacto propio, no del negocio) y «¿Pueden llamarme? o mejor no» (se retractó: ahora también es rechazo).
+
+| Dónde (menú) | Antes | Después |
+|---|---|---|
+| **Marketing → Circuitos** | «se pide el presupuesto (captado)» | «se pide el presupuesto (queda como Interesado; captado es quien pide o acepta una llamada o reunión)» |
+| **Marketing → Pide presupuesto** | No se veía quién estaba en Interesado. | Pastilla «Interesado» (con el motivo) al lado del nombre. |
+
+La prueba que falló una vez de cuatro en la revisión no apareció en esta integración: la suite completa dio 1422 de 1422 en una corrida. No se localizó cuál era; si vuelve a fallar, hay que anotar su nombre (la única intermitente conocida es A29/Search Console).
+
+Pendiente (bajo): la misma pastilla «Interesado» en la ficha de la persona.

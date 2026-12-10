@@ -123,3 +123,20 @@ Las dos son repetibles. En Vercel no hace falta ninguna variable nueva: usa `GEM
 - Mirar el anillo en la Preview para confirmar que no quedan textos encimados.
 - Probar Preguntale con la clave real.
 - Decidir si el informe semanal también se avisa por notificación.
+
+## Arreglos de la integración (06/12)
+
+Revisión de Ingeniería de `p5/cerebro`, resuelta en la rama `p5/integracion`.
+
+| Dónde (menú) | Antes | Después |
+|---|---|---|
+| **Cerebro → alertas en vivo** | «Marketing no envió nada esta semana · Ni campañas ni seguimientos en 7 días», aunque hubieran salido seguimientos. | «Marketing no envió campañas esta semana · Ninguna campaña envió mensajes en 7 días.» |
+| **Cerebro → informe semanal** | Si no se podía leer cuántos mensajes salieron, guardaba en la memoria «no salió ningún mensaje». | Sin dato no guarda nada. Las fechas del texto van en dd/mm, como el título. Con 50 versiones en la semana: «Ya hay 50 versiones de esta semana». El costo de IA se pagina sin repetir ni saltear filas. |
+| **Cerebro → Pendientes → «Reabrir»** | Archivaba la regla aprendida aunque el pendiente no se reabriera, y dejaba la respuesta vieja. Un delegado se podía reabrir con la tarea abierta en la Oficina (y al volver a delegarlo quedaban dos tareas). | Primero se reabre y recién después se archiva la regla; la respuesta vieja se limpia. Con la tarea abierta: «La tarea delegada sigue abierta en la Oficina: terminala o descartala allá antes de reabrir». |
+| **Cerebro → Salud → «Reintentar los que fallaron»** | «¿Vuelvo a poner en cola los que fallaron… (hasta 25)?» | «¿Vuelvo a poner en cola N mensajes que fallaron de …? Se mandan de verdad a esas personas (también desde la Preview, que usa la misma base).» |
+
+Corrección del documento: la barra de Preguntale del Cerebro pregunta sobre todo el panel y no manda perfil. La ruta `/api/cerebro/preguntar` acepta `perfil` para quien lo mande, pero esa barra no lo usa.
+
+Sin migraciones nuevas. Pendiente (bajo): los enlaces del Mapa a archivos de código apuntan al repositorio público; si el repo pasa a privado, se muestran sin enlace. Los documentos de la memoria ya abren en el visor interno.
+
+Pruebas nuevas: `tests/unitarias/arreglos-0612-cerebro-integracion.test.ts`.

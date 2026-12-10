@@ -72,3 +72,48 @@ Las columnas de la propuesta de código son de la 0686 (ya en la rama); sin ella
 - Tapar números en el servidor puede tapar también montos largos sin «$» en una planilla.
 - Olvidar las cifras vale en la instancia que atendió el pedido; en otras puede tardar 20–30 s.
 - El costo fijo de la búsqueda en internet (USD 0,035) es una estimación a confirmar en la factura.
+
+---
+
+# Arreglos B (06/12) · hallazgos de Ingeniería de cerebro, plantillas-arreglos, bots y captados
+
+Escritorio Ingeniería · Desarrollador + Seguridad. Detalle por paquete en la sección «Arreglos de la integración (06/12)» de `cerebro.md`, `plantillas-arreglos.md`, `bots.md` y `captados.md`. Sin push, sin base real, sin envíos.
+
+## Qué cambia, por pantalla (con el menú donde cambia)
+
+| Pantalla (dónde) | Antes | Después |
+|---|---|---|
+| **Perfiles → Jurídico → Ajustes → Líneas** | Penal se ofrecía al crear una línea, y la línea de Penal archivada tenía «Activar». | Penal no se ofrece. La línea archivada muestra «Archivada: motivo», sin «Activar» y con «Campañas» bloqueado. |
+| **Campaña nueva** (Teléfono, Bases → una base, Campañas) | Plantillas del perfil de la cookie. | Plantillas del perfil de la pantalla. |
+| **Chats → un chat** (escribió al número de Penal) | Parecía ventana abierta. | Cartel «Escribió al número archivado: el texto libre no le llega»; solo plantilla. |
+| **Perfil → Bot IA → Comparar** | Ganar alcanzaba para activar. | Además tiene que pasar la evaluación del perfil. |
+| **Perfil → Bot IA → Laboratorio** | Acciones sin mirar el perfil. | Lo de otro perfil responde «Eso es de otro perfil: no se cruzan rubros». |
+| **Bot IA → Entrenamiento semanal → «Correr ahora»** | Pisaba la corrida anterior; dos clics, dos corridas. | La anterior queda guardada; el segundo clic: «Ya está corriendo». |
+| **Cerebro → alertas** | «no envió nada… Ni campañas ni seguimientos». | «no envió campañas… Ninguna campaña envió mensajes». |
+| **Cerebro → Pendientes → «Reabrir»** | Podía archivar la regla sin reabrir y dejaba la respuesta vieja. | Reabre primero, después archiva; limpia la respuesta; con la tarea abierta en la Oficina, no deja. |
+| **Cerebro → Salud → «Reintentar los que fallaron»** | «(hasta 25)». | Dice cuántos mensajes salen y que se mandan de verdad. |
+| **Marketing → Circuitos** y **Marketing → Pide presupuesto** | «presupuesto (captado)»; Interesado no se veía. | «queda como Interesado»; pastilla «Interesado» en cada pedido. |
+| **Captación del bot** (en todos los rubros) | «Por favor no», «Mañana viajo», «Ok gracias», «pasame precios por acá», «Lo pienso. Dale» captaban. | No captan. Ver la tabla de `captados.md`. |
+
+Los menús no cambian de lugar ni de nombre.
+
+## Qué se probó y qué no
+
+- Probado en `/home/user/p5/integracion`: `npm run typecheck`, `npx tsc -p tests/tsconfig.json --noEmit`, `npm run lint` (sin avisos), la suite unitaria completa (1422 de 1422) y `npm run build` (salida 0; la primera vez falló al bajar las fuentes de Google por la red y la segunda salió bien, sin cambios en el código).
+- `0666` corrida dos veces más en un Postgres 16 local con datos inventados: repetible; identidades, conversaciones movidas con su canal anterior y choques anotados.
+- No probado: pantallas en el navegador, Preview con sesión, la base real, envíos reales, Gemini real (entrenamiento semanal), lector de pantalla y zoom.
+
+## Migraciones
+
+| Archivo | Qué cambió | Aplicar | Revertir |
+|---|---|---|---|
+| `0666_penal_unificado_en_civil.sql` (modificada, sin aplicar) | Identidades solo con su contacto; conversaciones de Civil en canal de Penal pasan al canal de Civil (con `canal_anterior` en el registro); choques anotados. | Con el OK de los dueños y cero campañas enviando, el archivo entero en el editor SQL, después de 0665. | El encabezado del archivo. Las conversaciones movidas: `update conversations set channel_id = canal_anterior where id = …` con la lista de `conversaciones_pasadas_al_canal_de_civil`. |
+
+No hay migraciones nuevas en esta tanda.
+
+## Riesgos
+
+- Captación más estricta: alguna aceptación real con un horario y «tengo/estoy» («mañana estoy en casa, llamame») no cuenta como aceptación de la propuesta. Si dice «llamame», sí cuenta como pedido. Lado seguro: no se capta sin prueba.
+- El anonimizador tapa más palabras con mayúscula en medio de la frase: puede tapar una marca o un lugar en las propuestas semanales.
+- Activar una versión que ganó una comparación ahora pide evaluación: hasta correrla, el botón responde 409.
+- Si `ops_change_log` no deja escribir, «Correr ahora» no vuelve a correr la semana (prefiere no perder la anterior).
