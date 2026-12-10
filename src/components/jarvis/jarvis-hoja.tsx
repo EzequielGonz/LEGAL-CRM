@@ -25,11 +25,12 @@ import { AYUDA_ALCANCE, ETIQUETA_ALCANCE, claveCharla } from "@/lib/jarvis/alcan
 import { JvBorrador } from "@/components/jarvis/jv-borrador";
 
 type Alcance = "perfil" | "todos";
-const CLAVE_ALCANCE = "jarvis:alcance";
+/** Arreglos 06/12: el alcance se guarda por perfil, así elegir «Los cuatro» en uno no abre así los otros. */
+const claveAlcance = (slug: SlugPerfil) => `jarvis:alcance:${slug}`;
 
-function leerAlcanceGuardado(): Alcance {
+function leerAlcanceGuardado(slug: SlugPerfil): Alcance {
   try {
-    return window.sessionStorage.getItem(CLAVE_ALCANCE) === "todos" ? "todos" : "perfil";
+    return window.sessionStorage.getItem(claveAlcance(slug)) === "todos" ? "todos" : "perfil";
   } catch {
     return "perfil";
   }
@@ -111,7 +112,7 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
 
   useEffect(() => {
     // 06/12: la charla se guarda por perfil y alcance: lo de «Los cuatro perfiles» no vuelve en «Este perfil».
-    const alcanceGuardado = leerAlcanceGuardado();
+    const alcanceGuardado = leerAlcanceGuardado(slug);
     setMensajes(leerCharla(claveCharla(slug, alcanceGuardado)));
     setTodosHechos(leerHechos(slug));
     setVozOk(crearReconocedor() !== null);
@@ -236,7 +237,7 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
     if (a === alcance) return;
     setAlcance(a);
     try {
-      window.sessionStorage.setItem(CLAVE_ALCANCE, a);
+      window.sessionStorage.setItem(claveAlcance(slug), a);
     } catch {
       /* sin almacenamiento: queda solo en esta charla */
     }

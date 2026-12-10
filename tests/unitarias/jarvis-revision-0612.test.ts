@@ -40,7 +40,12 @@ test("memoria del cerebro (.md): en «Este perfil» no entran conversaciones ni 
   assert.ok(texto.includes("el panel anda"), "lo general queda");
   assert.ok(texto.includes("Nada se borra"));
   for (const ajeno of ["Coberturas", "concesionaria", "Marketing", "PDF a los negocios", "conversaciones/", "prepagas"]) assert.ok(!texto.includes(ajeno), `no debe entrar «${ajeno}»`);
-  assert.equal(filtrarSeccionesPorRubro(secciones, null).length, secciones.length, "«Los cuatro perfiles» ve todo");
+  // Arreglos 06/12: «Los cuatro perfiles» ve todo menos las carpetas mezcladas (conversaciones/ y chats/).
+  assert.equal(
+    filtrarSeccionesPorRubro(secciones, null).length,
+    secciones.filter((s) => !/^(conversaciones|chats)\//.test(s.archivo)).length,
+    "«Los cuatro perfiles» ve todo salvo conversaciones/ y chats/"
+  );
   const marketing = filtrarSeccionesPorRubro(secciones, "marketing").map((s) => s.texto).join("\n");
   assert.ok(marketing.includes("PDF a los negocios"));
   assert.ok(!marketing.includes("VITA"));
@@ -63,7 +68,7 @@ test("internet: el servidor no busca datos de personas y anota el cargo fijo de 
   assert.deepEqual(tokensEquivalentesUsd(0.01, { precioEntradaMillon: 0, precioSalidaMillon: 2 }), { entrada: 0, salida: 5000 });
   assert.deepEqual(tokensEquivalentesUsd(0.01, { precioEntradaMillon: 0, precioSalidaMillon: 0 }), { entrada: 0, salida: 0 });
   const servidor = readFileSync(join(raiz, "src/lib/jarvis/servidor.ts"), "utf8");
-  assert.match(servidor, /consultaDeBusquedaSegura\(q\)/);
+  assert.match(servidor, /consultaDeBusquedaSegura\(q, ctx\.nombresDelTurno\?\.\(\) \?\? \[\]\)/);
   assert.match(servidor, /cargoFijoUsd: COSTO_BUSQUEDA_GOOGLE_USD/);
 });
 

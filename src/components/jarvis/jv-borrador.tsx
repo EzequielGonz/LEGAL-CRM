@@ -54,8 +54,8 @@ export function JvBorrador({ b, hrefDefecto, alIr, variante = "jarvis" }: { b: B
             </Link>
           )}
         </div>
-        <p className="mt-1 text-xs text-slate-600" role="status">
-          {copiado ? "Copiado. " : ""}No se envió nada: lo mandás vos desde el chat.
+        <p className="mt-1 text-xs text-slate-600">
+          <span role="status">{copiado ? "Copiado. " : ""}</span>No se envió nada: lo mandás vos desde el chat.
         </p>
       </div>
     );
@@ -74,8 +74,8 @@ export function JvBorrador({ b, hrefDefecto, alIr, variante = "jarvis" }: { b: B
           </Link>
         )}
       </div>
-      <p className="jv-nota-chica" role="status">
-        {copiado ? "Copiado. " : ""}No se envió nada: lo mandás vos desde el chat.
+      <p className="jv-nota-chica">
+        <span role="status">{copiado ? "Copiado. " : ""}</span>No se envió nada: lo mandás vos desde el chat.
       </p>
     </div>
   );

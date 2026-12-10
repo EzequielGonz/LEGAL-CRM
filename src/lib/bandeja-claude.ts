@@ -164,6 +164,22 @@ export function pareceDatoPersonal(texto: string): "correo" | "numero" | null {
   return null;
 }
 
+/**
+ * Arreglos 06/12: tapa con ••• lo que parece un dato personal (correos,
+ * teléfonos, documentos), con el mismo criterio que pareceDatoPersonal:
+ * fechas, rangos de años y precios quedan. Lo usa el servidor para no
+ * confiar solo en el enmascarado que hizo el navegador.
+ */
+const TELEFONO_EN_CSV = /(^|[^\d.$])(\+?\d(?:[\s()-]*\d){7,})/g;
+
+export function taparDatosPersonales(texto: string): string {
+  return texto
+    .replace(new RegExp(EMAIL.source, "gi"), "•••")
+    // Acá también después de una coma (las planillas llegan como CSV: «Demo,1155550000»).
+    .replace(TELEFONO_EN_CSV, (todo, antes: string, numero: string) => (FECHA_ISO.test(numero.trim()) || RANGO_ANIOS.test(numero.trim()) ? todo : `${antes}•••`))
+    .replace(DOCUMENTO, (todo, antes: string, precio: string | undefined) => (precio ? todo : `${antes}•••`));
+}
+
 const AVISO_DATO: Record<"correo" | "numero", string> = {
   correo: "Sacá el correo: la bandeja no guarda datos personales. Nombrá la base, la campaña o la landing.",
   numero: "Sacá el número largo (teléfono o documento): la bandeja no guarda datos personales. Nombrá la base, la campaña o la landing.",

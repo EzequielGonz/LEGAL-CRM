@@ -101,6 +101,10 @@ export function costoEstimadoUsd(t: TokensTurno, c: Pick<ConfigPresupuesto, "pre
  * 06/12: cargo fijo de cada búsqueda de Google con Gemini, que se cobra aparte
  * de los tokens. Valor conservador (USD 35 cada 1000 búsquedas, el más alto de
  * la lista de precios de Gemini) hasta confirmarlo en la factura.
+ * Fuente a revisar: página oficial de precios de la API de Gemini, sección
+ * «Grounding with Google Search» (ai.google.dev/gemini-api/docs/pricing). Sin
+ * red desde la copia de trabajo no se pudo confirmar la tarifa vigente
+ * (arreglos 06/12): queda anotado como valor a revisar en docs/plan-0512/jarvis.md.
  */
 export const COSTO_BUSQUEDA_GOOGLE_USD = 0.035;
 

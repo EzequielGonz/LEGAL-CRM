@@ -82,7 +82,7 @@ export function perfilDeHerramienta(alcance: AlcanceJarvis, pedido: unknown): Re
     if (vacio || pedido === alcance.perfil) return { ok: true, valor: alcance.perfil };
     return { ok: false, error: "Desde «Este perfil» no se ve ni se toca otro perfil. Para eso, cambiá a «Los cuatro perfiles»." };
   }
-  if (vacio) return { ok: false, error: "Falta el perfil: preguntale a la responsable a cuál va antes de seguir." };
+  if (vacio) return { ok: false, error: "Falta el perfil: preguntale al dueño a cuál va antes de seguir." };
   if (!esSlugPerfil(pedido)) return { ok: false, error: `Perfil no válido. Los perfiles son: ${SLUGS_PERFIL.join(", ")}.` };
   return { ok: true, valor: pedido };
 }
@@ -117,10 +117,35 @@ export function puedeBuscarEnInternet(p: { tieneClave: boolean; estadoPresupuest
  * servidor lo comprueba (no depende solo de lo que diga el prompt): con un
  * teléfono, un documento o un correo la búsqueda no sale. Pura.
  */
-export function consultaDeBusquedaSegura(q: string): { ok: true } | { ok: false; motivo: string } {
+export function consultaDeBusquedaSegura(q: string, nombresDelTurno: readonly string[] = []): { ok: true } | { ok: false; motivo: string } {
   const dato = pareceDatoPersonal(q);
   if (dato) return { ok: false, motivo: dato === "correo" ? "La búsqueda tenía un correo: no se buscan datos de personas en internet." : "La búsqueda tenía un teléfono o un documento: no se buscan datos de personas en internet." };
+  // Arreglos 06/12: tampoco sale si nombra a una persona que apareció en este turno (un contacto o un prospecto).
+  const palabras = new Set(sinTildes(q).split(/[^a-z0-9ñ]+/).filter(Boolean));
+  for (const n of nombresDelTurno) {
+    const partes = sinTildes(n).split(/[^a-z0-9ñ]+/).filter((p) => p.length >= 4);
+    if (partes.some((p) => palabras.has(p))) return { ok: false, motivo: "La búsqueda nombraba a una persona de tus chats o tus bases: no se buscan datos de personas en internet." };
+  }
   return { ok: true };
+}
+
+const CLAVE_DE_NOMBRE = /^(nombre|name|contacto|persona|nombre_contacto|contact_name|cliente)$/i;
+
+/**
+ * Arreglos 06/12: nombres de personas que devolvieron las herramientas en este turno (claves
+ * «nombre», «contacto», etc.), para que la búsqueda en internet no los lleve. Pura y con topes.
+ */
+export function nombresDeResultados(valor: unknown, profundidad = 0, out: string[] = []): string[] {
+  if (out.length >= 300 || profundidad > 5 || valor === null || typeof valor !== "object") return out;
+  if (Array.isArray(valor)) {
+    for (const x of valor.slice(0, 200)) nombresDeResultados(x, profundidad + 1, out);
+    return out;
+  }
+  for (const [k, v] of Object.entries(valor as Record<string, unknown>)) {
+    if (typeof v === "string" && CLAVE_DE_NOMBRE.test(k) && v.trim()) out.push(v.trim().slice(0, 80));
+    else if (v && typeof v === "object") nombresDeResultados(v, profundidad + 1, out);
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -143,7 +168,7 @@ export function rubrosNombrados(texto: string): SlugPerfil[] {
   return SLUGS_PERFIL.filter((s) => PALABRAS_RUBRO[s].test(t));
 }
 
-/** Carpetas del cerebro con mensajes y charlas de todos los rubros mezclados: no entran en «Este perfil». */
+/** Carpetas del cerebro con mensajes y charlas de todos los rubros mezclados: no entran nunca (ni en «Los cuatro»). */
 const CARPETAS_MEZCLADAS = /^(conversaciones|chats)\//;
 
 /**
@@ -156,14 +181,15 @@ const CARPETAS_MEZCLADAS = /^(conversaciones|chats)\//;
  *    general). Si no queda nada, la sección no entra. Pura.
  */
 export function filtrarSeccionesPorRubro(secciones: readonly SeccionCerebro[], slug: SlugPerfil | null): SeccionCerebro[] {
-  if (slug === null) return [...secciones];
+  // Arreglos 06/12: las carpetas con mensajes y charlas mezcladas no entran nunca, tampoco en «Los cuatro perfiles».
+  const sinMezcladas = secciones.filter((s) => !CARPETAS_MEZCLADAS.test(s.archivo.replace(/\\/g, "/")));
+  if (slug === null) return sinMezcladas;
   const ajeno = (texto: string) => {
     const r = rubrosNombrados(texto);
     return r.length > 0 && !r.includes(slug);
   };
   const out: SeccionCerebro[] = [];
-  for (const s of secciones) {
-    if (CARPETAS_MEZCLADAS.test(s.archivo.replace(/\\/g, "/"))) continue;
+  for (const s of sinMezcladas) {
     if (ajeno(`${s.archivo} ${s.titulo}`)) continue;
     const texto = s.texto
       .split("\n")

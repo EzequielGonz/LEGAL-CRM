@@ -255,6 +255,8 @@ export interface CtxJarvis {
   busquedas?: { hechas: number };
   /** 05/12: rubro al que se le anota el gasto de la búsqueda (null en «Los cuatro»). */
   rubroGasto?: string | null;
+  /** Arreglos 06/12: nombres de personas que devolvieron las herramientas en este turno (la búsqueda no los lleva). */
+  nombresDelTurno?: () => string[];
   /** 05/12: guarda una propuesta (reabrir con plantilla). */
   guardar?: (tipo: string, titulo: string, resumen: string, payload: unknown) => Promise<{ id: string }>;
 }
@@ -270,7 +272,7 @@ async function buscarEnInternet(pregunta: string, ctx: CtxJarvis): Promise<Recor
   const q = limpio(pregunta, 300);
   if (q.length < 3) return { error: "Falta qué buscar." };
   // 06/12: el servidor no deja salir una búsqueda con datos de una persona (no depende solo del prompt).
-  const segura = consultaDeBusquedaSegura(q);
+  const segura = consultaDeBusquedaSegura(q, ctx.nombresDelTurno?.() ?? []);
   if (!segura.ok) return { no_se_puede: segura.motivo, nota: "Decí que no buscás datos de personas en internet. Si hace falta, buscá el tema sin teléfonos, documentos ni correos." };
   const hechas = ctx.busquedas?.hechas ?? 0;
   const tope = process.env.GEMINI_API_KEY ? await chequearTopeGemini({ rubroId: ctx.rubroGasto ?? null }) : null;

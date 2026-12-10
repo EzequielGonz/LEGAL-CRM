@@ -96,7 +96,30 @@ const COLUMNA_TELEFONO = /^(tel|cel|whats|wsp|movil|phone|nrotel|nrocel|numerode
 const COLUMNA_PERSONAL =
   /(apell|apelid|nombre|name|dni|cuil|cuit|documento|pasaporte|domicil|direcc|calle|address|piso|depto|codigopostal|^cp$|correo|mail|observ|nota|coment|diagnos|lesion|enfermedad|patolog|tratamiento|medicac|historia|detalle|descripcion|mensaje|texto|chat)/;
 
-type TipoColumna = "telefono" | "nombre" | "personal" | "otro";
+/** Arreglos 06/12: fecha de nacimiento o edad. Solo sale el rango de edad («30 a 39»), nunca la fecha. */
+const COLUMNA_EDAD = /(nacim|fechanac|fnac|^nac$|^nac[a-z]?$|edad)/;
+
+type TipoColumna = "telefono" | "nombre" | "personal" | "edad" | "otro";
+
+/** Rango de edad (por décadas) desde una edad o una fecha de nacimiento; si no se entiende, •••. Pura. */
+export function rangoDeEdad(valor: unknown, hoy = new Date()): string {
+  const t = String(valor ?? "").trim();
+  if (!t) return "";
+  let edad: number | null = null;
+  if (/^\d{1,3}$/.test(t)) edad = Number(t);
+  else {
+    const iso = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    const local = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
+    const [a, m, d] = iso ? [Number(iso[1]), Number(iso[2]), Number(iso[3])] : local ? [Number(local[3]), Number(local[2]), Number(local[1])] : [NaN, NaN, NaN];
+    if (Number.isFinite(a)) {
+      edad = hoy.getFullYear() - a - (hoy.getMonth() + 1 < m || (hoy.getMonth() + 1 === m && hoy.getDate() < d) ? 1 : 0);
+    }
+  }
+  if (edad === null || !Number.isFinite(edad) || edad < 0 || edad > 120) return "•••";
+  if (edad < 18) return "menor de 18";
+  const desde = Math.floor(edad / 10) * 10;
+  return `${desde} a ${desde + 9}`;
+}
 
 /** Qué es cada columna para Jarvis. Pura (se exporta para las pruebas). */
 export function tipoDeColumna(columna: string, detectadas: { telefono: string | null; nombre: string | null }): TipoColumna {
@@ -104,6 +127,7 @@ export function tipoDeColumna(columna: string, detectadas: { telefono: string | 
   if (columna === detectadas.nombre) return "nombre";
   const n = normal(columna);
   if (COLUMNA_TELEFONO.test(n)) return "telefono";
+  if (COLUMNA_EDAD.test(n)) return "edad";
   if (COLUMNA_PERSONAL.test(n)) return "personal";
   return "otro";
 }
@@ -162,6 +186,7 @@ export function planillaATexto(nombre: string, hojas: { nombre: string | null; f
       const t = String(f[c] ?? "").trim();
       if (!t) return "";
       if (tipo === "personal") return "•••";
+      if (tipo === "edad") return rangoDeEdad(t);
       const m = conteos.get(c);
       return celdaDeEjemplo(t, m?.get(t.toLowerCase())?.n ?? 0, m?.size ?? 0, h.filas.length);
     };
