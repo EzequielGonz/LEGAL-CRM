@@ -4,8 +4,11 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { enTandas, leerTodasLasPaginas } from "../../src/lib/cifras/paginar";
 import { siguenEsperando } from "../../src/lib/cifras/esperan";
+
+const leer = (p: string) => readFileSync(p, "utf8");
 
 function pedidorDe<T>(todas: T[]) {
   const pedidos: [number, number][] = [];
@@ -57,4 +60,12 @@ test("cifras: una respuesta del equipo que falló no saca a la persona de «pidi
   assert.equal(siguenEsperando(pidieron, ultimos, fallida).length, 1, "el mensaje fallido no es respuesta");
   assert.equal(siguenEsperando(pidieron, ultimos, llego).length, 0, "el que llegó sí es respuesta");
   assert.equal(siguenEsperando(pidieron, ultimos, [{ conversation_id: "v1", created_at: "2026-12-10T10:05:00Z" }]).length, 0, "sin estado de entrega cuenta como respuesta (como antes)");
+});
+
+
+test("cifras: el cierre automático de descartes sigue con los demás perfiles si uno falla, y la ruta contesta 503", () => {
+  const motor = leer("src/lib/hoy/descartes-motor.ts");
+  assert.match(motor, /try \{\s*\(\{ descartes \} = await colasDeHoy[\s\S]{0,200}r\.errores\+\+;[\s\S]{0,120}continue;/);
+  const ruta = leer("src/app/api/hoy/descartar/route.ts");
+  assert.match(ruta, /status: 503/);
 });

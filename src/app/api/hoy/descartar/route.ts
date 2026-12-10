@@ -23,7 +23,14 @@ async function postSinOlvido(request: Request) {
   if (!rubroId || !esSlugPerfil(perfil)) return NextResponse.json({ error: "Perfil inválido." }, { status: 400 });
   const pedidos: string[] | null = Array.isArray(body?.oportunidades) ? body.oportunidades.filter((x: unknown) => typeof x === "string") : null;
 
-  const { descartes } = await colasDeHoy(rubroId, AREAS_DE_PERFIL[perfil]);
+  // 10/12: si no se pudo leer la lista, 503 con un texto claro (antes un 500 sin manejar). No se cierra nada.
+  let descartes: Awaited<ReturnType<typeof colasDeHoy>>["descartes"];
+  try {
+    ({ descartes } = await colasDeHoy(rubroId, AREAS_DE_PERFIL[perfil]));
+  } catch (err: any) {
+    console.error("[hoy/descartar]", err?.message ?? err);
+    return NextResponse.json({ error: "No se pudo leer la lista de descartes ahora. No se cerró nada: probá de nuevo en un rato." }, { status: 503 });
+  }
   const elegidos = descartes.filter((d) => d.oportunidadId && (!pedidos || pedidos.includes(d.oportunidadId)));
   let cerrados = 0;
   const errores: string[] = [];
