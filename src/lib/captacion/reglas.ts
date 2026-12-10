@@ -204,6 +204,7 @@ export const MOTIVOS_ATENCION = [
   "datos_sensibles",
   "mensaje_posterior_captado",
   "contacto_detenido_escribio",
+  "llego_por_linea_archivada",
   // Reclamo serio (13/11): lo único que queda como incidencia de una persona
   "amenaza_legal",
   "queja_cliente_captado",
@@ -299,6 +300,8 @@ export const TRATAMIENTO_ATENCION: Record<MotivoAtencion, TratamientoAtencion> =
   datos_sensibles: T("comercial", "Datos sensibles con tratamiento específico", { principal: true, pausarChat: true, respuesta: "aviso_de_persona" }),
   mensaje_posterior_captado: T("comercial", "Mensaje posterior de una persona captada", { principal: true, pausarChat: true }),
   contacto_detenido_escribio: T("comercial", "Escribió un contacto detenido", { principal: true, pausarChat: true }),
+  // 06/12: llegó al número de Penal (archivado). El bot no contesta (la ventana de 24 h es por número): una persona.
+  llego_por_linea_archivada: T("comercial", "Llegó por un número archivado: responde una persona", { principal: true, pausarChat: true }),
 
   // 13/11 (decisión de la responsable): «una incidencia tiene que ser un
   // reclamo serio, un problema real». Solo estos dos motivos abren una

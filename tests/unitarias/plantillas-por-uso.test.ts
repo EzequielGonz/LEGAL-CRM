@@ -5,7 +5,9 @@ import {
   armarMatriz,
   cualSale,
   fuentesSugeridas,
+  esDelPerfil,
   lineasVigentes,
+  motivoOtroRubro,
   motivoRevision,
   ordenParaElMotor,
   type AsignacionUso,
@@ -170,7 +172,7 @@ test("por uso: el motivo guardado en la base tiene prioridad", () => {
     [
       {
         id: "T1",
-        name: "x",
+        name: "jur_x",
         language: "es_AR",
         status: "APPROVED",
         body_text: "Hola",
@@ -185,4 +187,99 @@ test("por uso: el motivo guardado en la base tiene prioridad", () => {
     "juridico"
   );
   assert.deepEqual(m.enRevision.map((t) => t.motivo), ["Marcada a mano"]);
+});
+
+test("por uso: con la cuenta de Meta compartida, Jurídico no ve ni puede elegir plantillas de Autos", () => {
+  const lineas: LineaMatriz[] = [{ id: "L1", label: "Civil", area: "civil", credential_key: "WHATSAPP_CIVIL", active: true }];
+  const base = {
+    language: "es_AR",
+    status: "APPROVED",
+    variables: { bodyVariables: [], format: "POSITIONAL" as const },
+    campaign_compatible: true,
+    missing_since: null,
+    lines: ["L1"],
+  };
+  const plantillas: PlantillaMatriz[] = [
+    { ...base, id: "TA", name: "autos_base_fria_a", body_text: "0 km con financiación y entrega rápida.", assignments: [] },
+    // Asignada por error a una línea de Jurídico: igual no se ofrece (la marca manda).
+    {
+      ...base,
+      id: "TB",
+      name: "autos_seguimiento",
+      body_text: "Hola",
+      assignments: [{ id: "b1", line_id: "L1", purpose: "seguimiento", template_id: "TB", variable_sources: [], active: true, created_at: "2026-11-01" }],
+    },
+    { ...base, id: "TJ", name: "jur_bienvenida", body_text: "Hola, te escribe el estudio.", assignments: [] },
+    { ...base, id: "TS", name: "sin_marca", body_text: "Hola", assignments: [] },
+    {
+      ...base,
+      id: "TM",
+      name: "sin_marca_asignada",
+      body_text: "Hola, resultado garantizado.",
+      assignments: [{ id: "m1", line_id: "L1", purpose: "campana", template_id: "TM", variable_sources: [], active: true, created_at: "2026-11-01" }],
+    },
+  ];
+  const m = armarMatriz(lineas, plantillas, "juridico");
+  const nombres = m.filas.find((f) => f.key === "seguimiento")!.celdas[0].opciones.map((o) => o.name).sort();
+  assert.deepEqual(nombres, ["jur_bienvenida", "sin_marca_asignada"]);
+  assert.equal(m.filas.find((f) => f.key === "seguimiento")!.celdas[0].estado, "sin_plantilla");
+  // El aviso de Autos no aparece en Jurídico; el de la plantilla propia, sí.
+  assert.deepEqual(m.enRevision.map((t) => t.name), ["sin_marca_asignada"]);
+
+  assert.equal(esDelPerfil(plantillas[0], "juridico"), false);
+  assert.equal(esDelPerfil(plantillas[0], "agencia_0km"), true);
+  assert.equal(esDelPerfil(plantillas[3], "juridico"), false);
+  assert.equal(esDelPerfil(plantillas[4], "juridico"), true);
+});
+
+test("por uso: el servidor rechaza elegir una plantilla de otro rubro", () => {
+  assert.match(motivoOtroRubro("autos_base_fria_a", "juridico", true) ?? "", /otro perfil/);
+  assert.match(motivoOtroRubro("cob_bienvenida", "agencia_0km", false) ?? "", /otro perfil/);
+  assert.match(motivoOtroRubro("bienvenida", "juridico", false) ?? "", /marca de este perfil/);
+  assert.equal(motivoOtroRubro("bienvenida", "juridico", true), null);
+  assert.equal(motivoOtroRubro("jur_bienvenida", "juridico", false), null);
+  assert.equal(motivoOtroRubro("seguimiento_mkt", "marketing", false), null);
+});
+
+test("por uso: cada opción que no se puede usar dice por qué", () => {
+  const lineas: LineaMatriz[] = [{ id: "L1", label: "Civil", area: "civil", credential_key: "WHATSAPP_CIVIL", active: true }];
+  const m = armarMatriz(
+    lineas,
+    [
+      {
+        id: "TP",
+        name: "jur_pausada",
+        language: "es_AR",
+        status: "PAUSED",
+        body_text: "Hola",
+        variables: { bodyVariables: [], format: "POSITIONAL" },
+        campaign_compatible: true,
+        missing_since: null,
+        lines: ["L1"],
+        assignments: [{ id: "p1", line_id: "L1", purpose: "recontacto", template_id: "TP", variable_sources: [], active: true, created_at: "2026-11-01" }],
+      },
+      {
+        id: "TO",
+        name: "jur_ok",
+        language: "es_AR",
+        status: "APPROVED",
+        body_text: "Hola",
+        variables: { bodyVariables: [], format: "POSITIONAL" },
+        campaign_compatible: true,
+        missing_since: null,
+        lines: ["L1"],
+        assignments: [],
+      },
+    ],
+    "juridico"
+  );
+  const opciones = m.filas.find((f) => f.key === "recontacto")!.celdas[0].opciones;
+  const pausada = opciones.find((o) => o.name === "jur_pausada")!;
+  assert.equal(pausada.usable, false);
+  assert.match(pausada.problemas[0], /^Está /);
+  assert.deepEqual(opciones.find((o) => o.name === "jur_ok")!.problemas, []);
+});
+
+test("por uso: «Primer mensaje» aclara que no envía nada por sí sola", () => {
+  assert.match(USOS.find((u) => u.key === "primer_mensaje")!.cuando, /No envía nada por sí sola/);
 });

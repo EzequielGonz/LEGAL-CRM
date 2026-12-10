@@ -46,3 +46,36 @@ export function esLineaPenal(l: { area?: string | null; label?: string | null; c
 export function temaPenal(texto: string | null | undefined): boolean {
   return /penal/i.test(String(texto ?? ""));
 }
+
+// ---------------------------------------------------------------------
+// Mensajes que llegan al número de Penal (archivado) · revisión de Ingeniería del 06/12
+
+/** Marca que deja el webhook en el mensaje (`metadata.llego_por_linea_archivada`). */
+export const MARCA_LINEA_ARCHIVADA = "llego_por_linea_archivada";
+
+export interface DecisionLineaArchivada {
+  responder: false;
+  motivo: "linea_archivada";
+  /** Nota corta para la atención humana (sin datos de la persona). */
+  nota: string;
+  /** Aviso del panel (sin datos de la persona). */
+  aviso: string;
+}
+
+/**
+ * ¿El bot contesta un mensaje que llegó por una línea archivada? Nunca. La ventana de 24 h de Meta es por número
+ * de la empresa: la persona le escribió al número de Penal, así que el de Civil no tiene ventana abierta con ella y
+ * la respuesta libre del bot fallaría (error de reenganche) o le llegaría desde un número que no conoce. El mensaje
+ * se guarda en Civil y queda para una persona.
+ */
+export function decidirLineaArchivada(metadata: Record<string, unknown> | null | undefined): DecisionLineaArchivada | null {
+  const linea = metadata?.[MARCA_LINEA_ARCHIVADA];
+  if (typeof linea !== "string" || !esAreaArchivada(linea)) return null;
+  return {
+    responder: false,
+    motivo: "linea_archivada",
+    nota: "Llegó al número de Penal (archivado)",
+    aviso:
+      "Llegó un mensaje al número de Penal (archivado). El bot no contesta: desde el número de Civil la respuesta no le llegaría. Lo atiende una persona. Conviene desconectar o redirigir ese número en Meta.",
+  };
+}

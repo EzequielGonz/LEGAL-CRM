@@ -20,6 +20,8 @@ import {
   type VariableSource,
 } from "@/lib/plantillas/catalogo";
 import { esLineaPenal } from "@/lib/juridico/linea-unica";
+import { esPlantillaDelRubro } from "@/lib/chat/reapertura";
+import { rubroDeNombre } from "@/lib/plantillas/archivo";
 
 export type UsoKey = "primer_mensaje" | "seguimiento" | "seguimiento_3" | "recontacto" | "reapertura";
 
@@ -39,7 +41,8 @@ export const USOS: UsoInfo[] = [
     key: "primer_mensaje",
     purpose: "campana",
     label: "Primer mensaje",
-    cuando: "Abre la conversación en las campañas con bases. La elegida aparece primera al armar la campaña.",
+    cuando:
+      "Abre la conversación en las campañas con bases. No envía nada por sí sola: la elegida aparece primera, con la marca «la elegida», al armar una campaña, que se lanza a mano.",
     siFalta: "Sin esta, no se puede lanzar una campaña por esta línea.",
   },
   {
@@ -67,8 +70,8 @@ export const USOS: UsoInfo[] = [
     key: "reapertura",
     purpose: "reapertura",
     label: "Reapertura",
-    cuando: "Para volver a escribir a mano en un chat con la ventana de 24 h vencida.",
-    siFalta: "Sin esta, para reabrir un chat hay que elegir la plantilla cada vez.",
+    cuando: "Al reabrir a mano un chat con la ventana de 24 h vencida, aparece primera y ya marcada. No sale sola: se envía recién cuando la persona confirma.",
+    siFalta: "Sin esta, al reabrir un chat se elige la plantilla de la lista cada vez.",
   },
 ];
 
@@ -211,6 +214,8 @@ export interface OpcionCelda {
   language: string;
   status_label: string;
   usable: boolean;
+  /** Por qué no se puede usar en esta línea (vacío si se puede). */
+  problemas: string[];
   asignada: boolean;
   preferida: boolean;
   revision: string | null;
@@ -249,6 +254,24 @@ export function revisionDe(t: Pick<PlantillaMatriz, "revision_motivo" | "body_te
   return (t.revision_motivo && t.revision_motivo.trim()) || motivoRevision(rubroSlug, t.body_text);
 }
 
+/**
+ * ¿La plantilla es de este perfil? (06/12, revisión de Ingeniería) Dos perfiles pueden compartir la
+ * cuenta de Meta: una plantilla con la marca de otro rubro (autos_…, cob_…) nunca se ofrece ni se
+ * avisa desde este. Una sin marca vale si ya está asignada a alguna línea del perfil.
+ */
+export function esDelPerfil(t: Pick<PlantillaMatriz, "name" | "assignments">, rubroSlug: string | null | undefined): boolean {
+  return esPlantillaDelRubro(t.name, rubroSlug ?? null, t.assignments.some((a) => a.active));
+}
+
+/** Motivo para rechazar (403) una plantilla elegida a mano desde un perfil que no es el suyo, o null. */
+export function motivoOtroRubro(nombre: string, rubroSlug: string | null | undefined, asignadaAlPerfil: boolean): string | null {
+  if (esPlantillaDelRubro(nombre, rubroSlug ?? null, asignadaAlPerfil)) return null;
+  const otro = rubroDeNombre(String(nombre ?? "").toLowerCase());
+  return otro && otro !== rubroSlug
+    ? "La plantilla es de otro perfil: no se puede elegir desde este."
+    : "La plantilla no lleva la marca de este perfil ni está asignada a una de sus líneas.";
+}
+
 function problemasEnLinea(t: PlantillaMatriz, lineId: string, fuentes: unknown): string[] {
   const p: string[] = [];
   if (!isSendable(t.status)) p.push(`Está ${statusLabel(t.status)}`);
@@ -259,8 +282,10 @@ function problemasEnLinea(t: PlantillaMatriz, lineId: string, fuentes: unknown):
   return p;
 }
 
-export function armarMatriz(lines: readonly LineaMatriz[], templates: readonly PlantillaMatriz[], rubroSlug: string | null | undefined): Matriz {
+export function armarMatriz(lines: readonly LineaMatriz[], todas: readonly PlantillaMatriz[], rubroSlug: string | null | undefined): Matriz {
   const vigentes = lineasVigentes(lines);
+  // Rubros separados: lo de otro perfil en la misma cuenta de Meta no se ofrece ni se avisa acá.
+  const templates = todas.filter((t) => esDelPerfil(t, rubroSlug));
   const porId = new Map(templates.map((t) => [t.id, t]));
 
   const filas: FilaMatriz[] = USOS.map((uso) => ({
@@ -271,12 +296,14 @@ export function armarMatriz(lines: readonly LineaMatriz[], templates: readonly P
         const a = ordenParaElMotor(asign.filter((x) => x.template_id === t.id))[0];
         const vars = t.variables?.bodyVariables ?? [];
         const fuentes = a && Array.isArray(a.variable_sources) ? (a.variable_sources as string[]) : fuentesSugeridas(vars.length);
+        const problemas = problemasEnLinea(t, l.id, fuentes);
         return {
           template_id: t.id,
           name: t.name,
           language: t.language,
           status_label: statusLabel(t.status),
-          usable: problemasEnLinea(t, l.id, fuentes).length === 0,
+          usable: problemas.length === 0,
+          problemas,
           asignada: !!a,
           preferida: !!a?.preferida,
           revision: revisionDe(t, rubroSlug),
