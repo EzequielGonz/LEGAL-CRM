@@ -6,6 +6,7 @@ import { leerAlcance, rubroDelAlcance } from "@/lib/jarvis/alcance";
 import { pantallaDeRuta, perfilCoincideConRuta, rutaSegura } from "@/lib/jarvis/pantallas";
 import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
 import { esFaltaDeCreditoIA } from "@/lib/ia/credito";
+import { geminiFrenadoPorCredito, marcarSinCreditoIA } from "@/lib/ia/credito-servidor";
 import { leerTablero } from "@/lib/jarvis/servidor";
 import { respuestaSinIA } from "@/lib/jarvis/tablero";
 
@@ -52,6 +53,8 @@ export async function POST(request: Request) {
   // Tope de gasto de IA (USD 30 al mes, compartido): si se llegó, Jarvis no llama al modelo y lo dice claro.
   const tope = await chequearTopeGemini({ rubroId: rubroDelAlcance(alcance) });
   if (tope.bloquea) return sinIA("tope");
+  // 10/12: si Gemini contestó 402 (sin crédito) hace menos de 15 min, no se vuelve a llamar: se contesta con los números.
+  if (await geminiFrenadoPorCredito().catch(() => false)) return sinIA("sin_credito");
   // 06/12: imágenes o PDF que no entran (tope de 3,5 MB o más de tres) se cuentan; Jarvis lo dice y la hoja lo muestra.
   const imagenes = validarImagenes(body?.imagenes);
   const descartados = adjuntosDescartados(body?.imagenes, imagenes);
@@ -69,7 +72,8 @@ export async function POST(request: Request) {
   } catch (err) {
     console.error("[jarvis]", (err as Error)?.message ?? err);
     // 5/12: sin crédito no sirve «probá de nuevo»; contesta con los números del panel y dice por qué.
-    if (esFaltaDeCreditoIA(err)) return sinIA("sin_credito");
+    // 10/12: además lo recuerda 15 min (Jarvis, la tanda de la Oficina y el rescate no vuelven a llamar).
+    if (await marcarSinCreditoIA(err).catch(() => esFaltaDeCreditoIA(err))) return sinIA("sin_credito");
     return NextResponse.json({ error: "No pude responder ahora. Probá de nuevo en unos segundos." }, { status: 502 });
   }
 }

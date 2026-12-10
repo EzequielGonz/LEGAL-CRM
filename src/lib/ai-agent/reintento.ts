@@ -1,3 +1,5 @@
+import { esFaltaDeCreditoGemini } from "@/lib/ia/credito";
+
 /**
  * 15/11 (auditoría): una llamada al modelo que tarda demasiado o falla se corta
  * a los 20 segundos y se reintenta una sola vez. Si vuelve a fallar, el error
@@ -11,6 +13,8 @@ export const MARCA_FALLA_MODELO = "falla_modelo";
 /** Revisión 15/11: solo vale reintentar una falla pasajera (tiempo agotado, 429, 5xx o red). Pura. */
 export function esFallaTransitoria(err: unknown): boolean {
   if (err instanceof TiempoAgotadoError) return true;
+  // 10/12: el 402 de Gemini sin crédito trae «RESOURCE_EXHAUSTED» en el texto, pero no es pasajero: no se reintenta.
+  if (esFaltaDeCreditoGemini(err)) return false;
   const e: any = err;
   const status = Number(e?.status ?? e?.code ?? e?.response?.status);
   if (Number.isFinite(status) && status > 0) return status === 408 || status === 429 || status >= 500;

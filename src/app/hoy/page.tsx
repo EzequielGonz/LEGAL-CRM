@@ -9,6 +9,7 @@ import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { CircuitosMarketing } from "@/components/marketing/circuitos-marketing";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { TableroHoy } from "@/components/inicio/tablero-hoy";
+import { AvisoCreditoIA } from "@/components/salud/aviso-credito-ia";
 import { EsqueletoHoyBento } from "@/components/inicio/hoy-bento";
 import { horaEnBuenosAires, saludoPorHora } from "@/lib/hoy/resumen-hoy";
 
@@ -54,6 +55,10 @@ export default async function InicioPerfilPage(
 async function CuerpoHoy({ slug, rubroId, searchParams, saludo }: { slug: SlugPerfil; rubroId: string; saludo: string; searchParams: { grupo?: string; cola?: string; todo?: string; periodo?: string } }) {
   return (
     <>
+      {/* 10/12 · urgentes: aviso si Gemini se quedó sin crédito (no frena el tablero). */}
+      <Suspense fallback={null}>
+        <AvisoCreditoIA />
+      </Suspense>
       <TableroHoy slug={slug} rubroId={rubroId} areas={AREAS_DE_PERFIL[slug]} grupo={searchParams.grupo} verTodo={searchParams.todo === "1"} saludo={saludo} />
 
       {slug === "marketing" ? <CircuitosMarketing /> : null}

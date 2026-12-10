@@ -63,6 +63,7 @@ import { conocimientoParaTurno, rubroDeConocimiento } from "@/lib/conocimiento/s
 import { estadoLaboratorio, registrarVariante } from "@/lib/laboratorio/en-vivo";
 import { ajustesDeVersion, bloqueRolLaboratorio, componerInstrucciones, esModeloNoEncontrado, pedidoConModelo, planDelTurno, varianteRegistrable } from "@/lib/laboratorio/reglas";
 import { NOTA_AUDIO_PARA_AGENTE, cuerpoParaAgente, hayAudioSinContestar } from "@/lib/audios/reglas";
+import { marcarCreditoIAOk, marcarSinCreditoIA } from "@/lib/ia/credito-servidor";
 
 const MAX_TOOL_ITERATIONS = 6;
 
@@ -589,11 +590,16 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
     // de la falla de un envío (podría haber salido: no se reintenta).
     const detalle = `${MARCA_FALLA_MODELO} ${String(err?.message ?? err)}`.slice(0, 400);
     await registrar("error", { error: detalle });
+    // 10/12: sin crédito de Gemini no hay reintento que sirva (el rescate se frena 15 min): se recuerda
+    // el 402 y el chat pasa a una persona en este mismo turno.
+    const sinCredito = await marcarSinCreditoIA(err).catch(() => false);
     // 15/11: si el mismo mensaje ya tuvo un turno con error (el rescate lo
     // reintentó), el chat pasa a una persona: no queda nadie sin respuesta.
-    await derivarSiFallaDeNuevo({ conversationId, contactId: contact.id, opportunityId, desde: ultimoEntranteVisto });
+    await derivarSiFallaDeNuevo({ conversationId, contactId: contact.id, opportunityId, desde: ultimoEntranteVisto, yaMismo: sinCredito });
     throw err;
   }
+  // 10/12: si había aviso de Gemini sin crédito, una respuesta buena lo apaga (escribe solo esa vez).
+  void marcarCreditoIAOk().catch(() => {});
 
   // 24/10: si mientras tanto llegó otro mensaje de la persona (lo responde ese
   // turno, con todo el contexto) o ya salió otra respuesta del bot, esta no sale.
@@ -1301,24 +1307,28 @@ async function executeTool(
 }
 
 /** 15/11: segunda falla del modelo para el mismo mensaje → atención humana. */
-async function derivarSiFallaDeNuevo(input: { conversationId: string; contactId: string; opportunityId: string | null; desde: string | null }) {
-  if (!input.desde) return;
+async function derivarSiFallaDeNuevo(input: { conversationId: string; contactId: string; opportunityId: string | null; desde: string | null; yaMismo?: boolean }) {
+  if (!input.desde && !input.yaMismo) return;
   try {
     const supabase = createAdminClient();
-    const { count } = await (supabase.from("agent_turn_logs" as any) as any)
-      .select("id", { count: "exact", head: true })
-      .eq("conversation_id", input.conversationId)
-      .eq("resultado", "error")
-      .like("error", `${MARCA_FALLA_MODELO}%`)
-      .gte("created_at", input.desde);
-    if ((count ?? 0) < 2) return;
+    if (!input.yaMismo) {
+      const { count } = await (supabase.from("agent_turn_logs" as any) as any)
+        .select("id", { count: "exact", head: true })
+        .eq("conversation_id", input.conversationId)
+        .eq("resultado", "error")
+        .like("error", `${MARCA_FALLA_MODELO}%`)
+        .gte("created_at", input.desde);
+      if ((count ?? 0) < 2) return;
+    }
     await solicitarAtencion({
       opportunityId: input.opportunityId,
       contactId: input.contactId,
       conversationId: input.conversationId,
       motivo: "consulta_fuera_alcance",
       actor: "sistema",
-      nota: "El bot no pudo responder: la IA falló dos veces con el mismo mensaje",
+      nota: input.yaMismo
+        ? "El bot no pudo responder: Gemini se quedó sin crédito prepago. Contestá vos."
+        : "El bot no pudo responder: la IA falló dos veces con el mismo mensaje",
     });
   } catch (e) {
     console.error("[agente] No se pudo derivar tras la falla del modelo:", e);

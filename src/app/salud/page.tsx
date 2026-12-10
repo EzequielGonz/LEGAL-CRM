@@ -8,6 +8,7 @@ import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { leerSalud, type ItemSalud } from "@/lib/salud";
 import { leerSaludWasender } from "@/lib/wasender/salud";
 import { SaludVista } from "@/components/salud/salud-vista";
+import { AvisoCreditoIA } from "@/components/salud/aviso-credito-ia";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Salud del sistema" };
@@ -44,5 +45,11 @@ export default async function SaludPage(props: { searchParams: Promise<{ perfil?
 
 async function SaludContenido({ slug, datos }: { slug: SlugPerfil; datos: Promise<[ItemSalud[], ItemSalud[], Falla[]]> }) {
   const [base, wasender, fallas] = await datos;
-  return <SaludVista slug={slug} base={base} wasender={wasender} fallas={fallas} />;
+  return (
+    <>
+      {/* 10/12 · urgentes: aviso si Gemini se quedó sin crédito prepago. */}
+      <AvisoCreditoIA />
+      <SaludVista slug={slug} base={base} wasender={wasender} fallas={fallas} />
+    </>
+  );
 }
