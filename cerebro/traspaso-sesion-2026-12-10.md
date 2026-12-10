@@ -67,3 +67,27 @@ Todas las ramas: tipos, lint y pruebas unitarias en verde en su copia. **Ninguna
   | Meta | 1 rechazo «Business eligibility payment issue» el 10/12 20:01 |
 - No se pudo pausar la tarea `oficina-gemini-tanda` (control de permisos); hoy no tiene tareas Gemini pendientes.
 - Campañas al 10/12 22:20: **1 en curso** (Coberturas «3000D Base Fría»), 12 pausadas, 15 finalizadas, 2 borradores → migraciones esperan a que no haya ninguna enviando.
+
+## PUNTO DE RETORNO COMPLETO · 10/12 23:15 UTC (antes de compactar; leer esto primero)
+
+**Rama:** `claude/adoring-pascal-y12qrm` (= trusting-lamport + diagnóstico + órdenes nuevas). PR borrador [EzequielGonz/LEGAL-CRM#108](https://github.com/EzequielGonz/LEGAL-CRM/pull/108), **sin suscripción** a avisos (orden del dueño). Copia de integración: `/home/user/p5/integracion` (rama local `p5/integracion`; si el contenedor se pierde: `bash docs/plan-0512/respaldo/restaurar.sh` + volver a hacer el bundle si hay trabajo nuevo).
+
+**Workflow en curso:** `wf_aad81b71-3d3` (tarea `wkjamljj8`), guion `docs/plan-0512/flujos/integracion-0612.js`. Ya fusionó en `p5/integracion`: chats-arreglos, plantillas-arreglos, cifras, jarvis, captados (faltan cerebro y bots al momento). Pasos que siguen solos: urgentes → arreglos A → arreglos B (con build) → menús+Ctrl+K+tutorial y diseño+entrada 3D (en paralelo) → integración B → Dirección (3 lentes) → arreglos. Retomar: `Workflow({scriptPath, resumeFromRunId: "wf_aad81b71-3d3"})`.
+
+**Después del workflow, en orden (lo hago yo):**
+1. Revisar el resultado del workflow y `docs/plan-0512/INTEGRACION-*.md`, `URGENTES-1012.md`.
+2. **Orden 18 (Jurídico):** que el agente de Civil sepa también Penal (prompt del agente de Civil, por rubro, sin mezclar otros rubros). **No aplicar 0666** ni archivar Penal; revisar que el código integrado no archive ni oculte nada de Penal en la base (solo que no se ofrezca como línea aparte). Escribe el modelo de primer nivel; revisa un segundo agente.
+3. **Jarvis:** «tiempo agotado» al redactar el parte (41 veces) → acortar o pasar a segundo plano; sin Gemini, respuesta por reglas clara.
+4. Build + pruebas en `p5/integracion`; pasar a la rama de sesión.
+5. Migraciones **solo con 0 campañas enviando** (al 10/12 22:20 había 1: Coberturas «3000D Base Fría»). Orden: 0665 → (0666 NO) → 0667 → 0670 → 0675 → 0680 → 0681 → 0682 (sola) → 0685 → 0686 → 0690 → 0691 → 0699 si la crea urgentes → las de menús.
+6. Respaldo `respaldo/main-AAAAMMDD-…`, publicar a main, comprobar deploy READY en Vercel (prj_liUp46HbkMc0lPlhX1hX5CVLwsYt, team_DGPKq7VRI79P0koUBcsxu1IH) y verificar en la base (Supabase enhgkeqiqcuwafsedaza).
+7. Informe final con tablas (hecho / publicado y encendido con versión / menús antes y después / qué no se vio). Recomendar rotar `CRON_SECRET` (está en el texto de las tareas de pg_cron).
+8. Consejos de 20 que faltan y landings (ver lista arriba).
+
+**Programado:** recordatorio `trig_011kc996qo5mR4FX9s1J8BAT` a las 00:07 UTC del 11/12 vuelve a esta sesión: lanzar UN agente sonnet que actualice los 6 artefactos del panel (slugs en el mensaje) y mueva AutosMix/Trading/Física a «Fuera del CRM». No hacerlo en el contexto principal.
+
+**Pendientes de los dueños:** cargar crédito de Gemini **en el mismo proyecto de la clave** (no saben qué cuenta; la clave en Vercel es secreta; cargada el 15/10); revisar pago de Meta («Business eligibility payment issue» 10/12 20:01); avisar si pausan la campaña de Coberturas.
+
+**Lo que no se pudo:** pausar `oficina-gemini-tanda` (permiso denegado; sin tareas Gemini pendientes, no gasta). Escribir recibo del portón de superstack (denegado: el push pasa repitiendo el mismo comando).
+
+**Herramientas para lo que sigue (pedido del dueño 10/12):** usar las skills de «mentes» del repo en el momento justo, no al abrir: `10x-Team` (roles sre / security-engineer / staff-engineer / qa-engineer) para Jarvis, urgentes y la revisión antes de publicar; `16-minds:cast` para decisiones con varias opciones (por ejemplo, cómo frenar campañas con Meta 131049). Cuidar el contexto: el trabajo pesado va a subagentes.

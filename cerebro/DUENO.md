@@ -105,3 +105,4 @@ Detalle completo: cerebro/14-estilo-del-dueno.md y cerebro/02-ordenes-vigentes.m
 - «Hay demasiado análisis»: quiere ejecución y publicación, no más diagnósticos.
 - Los artefactos de claude.ai que hay hoy son viejos: no se usan como fuente. AutosMix, Trading y Física no sirven para este proyecto (10/12).
 - Plugins y skills de terceros que no ayudan (memorias externas, avisos de diseño, «coach» de prompts, portones de publicación) gastan tokens: no usarlos ni contestarles salvo que la tarea los necesite (10/12).
+- Quiere que se usen las skills de «mentes» (`10x-Team`, `16-minds`) cuando sirvan, y que antes de compactar quede todo guardado sin perder nada (10/12).
