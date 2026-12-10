@@ -6,7 +6,8 @@ import { itemActivo, menuDePerfil, seccionActiva, seccionesDePerfil } from "@/li
 test("cada perfil tiene marca, logo https y tema propio; lo desconocido cae en Jurídico", () => {
   for (const s of SLUGS_PERFIL) {
     assert.equal(MARCAS[s].slug, s);
-    assert.match(MARCAS[s].logo, /^\/logos\/[a-z0-9_]+\.svg$/);
+    // 10/12 · retoque visual: logo cuadrado del panel (PNG generado de los originales de la marca).
+    assert.match(MARCAS[s].logo, /^\/logos\/[a-z0-9_]+-panel\.png$/);
     assert.equal(temaDe(s), s);
   }
   assert.equal(temaDe("otro"), "juridico");

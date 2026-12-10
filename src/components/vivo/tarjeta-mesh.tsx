@@ -3,6 +3,9 @@ import type { ReactNode } from "react";
 /**
  * Tarjeta con gradient mesh (vuelta 6, «Tu marca aquí» del video): colores que se mezclan como nubes
  * y se mueven lento. Es una tarjeta, no el fondo del panel. Lleva la marca de cada perfil abajo.
+ *
+ * ARCHIVADO 10/12 (retoque visual, plan C): sin enlace. La tarjeta de perfiles usa la banda con la
+ * paleta de cada marca (`src/lib/tarjeta-perfil.ts`); el dueño rechazó el fondo mesh («ese fondo raro no»).
  */
 export function TarjetaMesh({ children, className, tono = "violeta" }: { children?: ReactNode; className?: string; tono?: "violeta" | "dorado" | "azul" | "verde" | "naranja" }) {
   return (
