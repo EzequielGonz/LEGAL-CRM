@@ -21,6 +21,7 @@ import { cortarTanda, elegirTextoAlAzar, esperaParaRepartir, estadoDelPlan, fech
 import { enviarPorWasender } from "@/lib/wasender/envio";
 import { frenaPorTope, TEXTO_TOPE } from "@/lib/contacto/tope";
 import { frenoRespuestaSalteado, PREFIJO_FRENO_RESPUESTA } from "@/lib/wasender/ritmo";
+import { FRENO_131049, desdeFreno131049, evaluarFreno131049 } from "@/lib/envios/freno-131049";
 import { reordenarPendientesPorGravedad } from "@/lib/campaign-recipients";
 
 // El horario vive en src/lib/horario.ts (sin dependencias, se prueba solo); se
@@ -254,6 +255,15 @@ async function tickLocked(
   const readiness = wa ? null : await campaignReadiness(campaign);
   if (readiness && (!readiness.ready || !readiness.line || !readiness.template)) {
     return { campaignId, action: "not_running", detail: `Falta configurar: ${readiness.missing.join("; ")}` };
+  }
+  // 10/12 (urgentes): freno por Meta 131049 (tope de marketing por persona). Si en los últimos 40 intentos
+  // (desde que se reanudó y en las últimas 48 h) la mitad o más volvió con 131049, se pausa sola.
+  if (!wa) {
+    const freno131049 = await frenoPor131049(supabase, campaignId, (campaign as any).reanudada_at ?? null, now);
+    if (freno131049) {
+      await (supabase.from("campaigns") as any).update({ status: "pausada", pause_reason: freno131049.slice(0, 500), paused_at: new Date().toISOString() }).eq("id", campaignId).eq("status", "en_curso");
+      return { campaignId, action: "not_running", detail: freno131049 };
+    }
   }
   const line = readiness?.line ?? null;
   const resolved = readiness?.template ?? null;
@@ -714,6 +724,26 @@ async function tickLocked(
 }
 
 /** Le da un paso a todas las campañas activas. Esto es lo que llama el endpoint de cron. */
+/**
+ * Lee los últimos intentos de la campaña y aplica el freno por 131049 (regla pura en `envios/freno-131049`).
+ * Si no se puede leer, no frena (el resto de los frenos sigue igual) y lo deja en el registro.
+ */
+async function frenoPor131049(supabase: ReturnType<typeof createAdminClient>, campaignId: string, reanudadaAt: string | null, now: Date): Promise<string | null> {
+  const { data, error } = await supabase
+    .from("campaign_contacts")
+    .select("status, error")
+    .eq("campaign_id", campaignId)
+    .not("sent_at", "is", null)
+    .gte("sent_at", desdeFreno131049(reanudadaAt, now))
+    .order("sent_at", { ascending: false })
+    .limit(FRENO_131049.ventana);
+  if (error) {
+    console.error(`[campañas] no se pudo revisar el freno 131049 de ${campaignId}:`, error.message);
+    return null;
+  }
+  return evaluarFreno131049((data ?? []) as any[]).motivo;
+}
+
 export async function tickAllActiveCampaigns(): Promise<TickResult[]> {
   if ((await getAutomationPause()).outboundPaused) return [];
   const supabase = createAdminClient();
@@ -838,6 +868,12 @@ export async function launchCampaign(campaignId: string): Promise<TickResult> {
       ...(!(campaign as any).started_at && (campaign as any).entrenamiento_desde ? { entrenamiento_desde: new Date().toISOString() } : {}),
     } as any)
     .eq("id", campaignId);
+  // 10/12: desde cuándo cuenta el freno por 131049 (así reanudar no vuelve a pausar por los fallos viejos).
+  // Aparte y sin frenar el lanzamiento: si la columna todavía no existe (migración 0699), no pasa nada.
+  {
+    const { error: errReanudada } = await (supabase.from("campaigns") as any).update({ reanudada_at: new Date().toISOString() }).eq("id", campaignId);
+    if (errReanudada) console.warn(`[campañas] reanudada_at sin guardar (¿falta la migración 0699?): ${errReanudada.message}`);
+  }
 
   return tickCampaign(campaignId);
 }

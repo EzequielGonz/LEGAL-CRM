@@ -16,6 +16,8 @@ import { detalleWasender } from "@/lib/wasender/campanas";
 import { CAMPAIGN_STATUS_LABEL } from "@/lib/campaign-status";
 import { EnlaceAvanzado } from "@/components/nivel/nivel";
 import { agruparErrores, explicarError, leerErrorGuardado, lineaError } from "@/lib/envios/explicacion";
+import { CODIGO_LIMITE_MARKETING, esReintentable131049 } from "@/lib/envios/freno-131049";
+import { ReintentarLimitados } from "@/components/campanas/reintentar-limitados";
 import { EntrenamientoCampana } from "@/components/campanas/entrenamiento-campana";
 import { cantidad, motivoPausaLegible } from "@/lib/textos/pantalla";
 import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
@@ -113,7 +115,7 @@ export async function CampaignDetailView({
     // 23/10: por qué fallaron (o quedaron pendientes por un error de Meta), agrupado por número de error.
     supabase
       .from("campaign_contacts")
-      .select("error")
+      .select("error, status")
       .eq("campaign_id", campaignId)
       .in("status", ["fallo", "pendiente", "revisar"])
       .not("error", "is", null)
@@ -124,6 +126,8 @@ export async function CampaignDetailView({
   const renglonLinea = renglonLineaQueEnvia(line as any, informeLinea, { wasender: !!wa });
   // Solo los que traen número de error de Meta (las pausas internas no son errores de envío).
   const gruposError = agruparErrores(((conError ?? []) as any[]).map((r) => r.error).filter((e) => typeof e === "string" && leerErrorGuardado(e).codigo !== null));
+  // 10/12 · urgentes: los que Meta limitó (131049) se pueden volver a la cola con la campaña quieta.
+  const limitadosReintentables = ((conError ?? []) as any[]).filter((r) => esReintentable131049(r)).length;
   const hours = effectiveSendHours(campaign);
   const detailPath = `${backHref}/${campaignId}`;
   // 20/10: desde cada destinatario se entra a su ficha y a su chat.
@@ -229,6 +233,9 @@ export async function CampaignDetailView({
                 </p>
                 <p className="mt-1 text-slate-700"><strong className="font-semibold">Por qué ocurre:</strong> {g.porque}</p>
                 <p className="mt-1 text-slate-700"><strong className="font-semibold">Qué hacer:</strong> {g.queHacer}</p>
+                {g.codigo === CODIGO_LIMITE_MARKETING && !campaign.archived_at && limitadosReintentables > 0 && (
+                  <ReintentarLimitados campaignId={campaign.id} cantidad={limitadosReintentables} enCurso={campaign.status === "en_curso"} />
+                )}
                 {(g.origen === "cuenta" || g.origen === "plantilla") && (
                   <p className="mt-1 text-xs font-medium text-red-800">Es un problema de la {g.origen === "cuenta" ? "cuenta o la línea" : "plantilla"}, no de los destinatarios.</p>
                 )}

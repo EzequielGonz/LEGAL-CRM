@@ -1,0 +1,85 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { mensajeDeError } from "@/lib/errores-ui";
+
+/**
+ * «Volver a la cola los limitados por Meta» (10/12, urgentes). Los destinatarios con 131049 no se dan por
+ * perdidos: con la campaña pausada, una persona los vuelve a la cola en dos pasos (pedir y confirmar).
+ * Nada sale desde acá: salen cuando se reanuda la campaña. No se borra nada.
+ */
+export function ReintentarLimitados({ campaignId, cantidad, enCurso }: { campaignId: string; cantidad: number; enCurso: boolean }) {
+  const router = useRouter();
+  const [confirmar, setConfirmar] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const [aviso, setAviso] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
+
+  async function volverALaCola() {
+    setOcupado(true);
+    setAviso(null);
+    try {
+      const res = await fetch(`/api/campaigns/${campaignId}/reintentar-limitados`, { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAviso({ tipo: "error", texto: data.error ?? "No se pudo. Probá de nuevo." });
+      } else {
+        const texto =
+          data.vueltos > 0
+            ? `Listo: ${data.vueltos} ${data.vueltos === 1 ? "destinatario volvió" : "destinatarios volvieron"} a la cola.${data.quedan ? " Quedan más: volvé a tocar el botón." : ""} Salen cuando reanudes la campaña.`
+            : "No había destinatarios para volver a la cola.";
+        setAviso({ tipo: "ok", texto });
+        setConfirmar(false);
+        router.refresh();
+      }
+    } catch (e) {
+      setAviso({ tipo: "error", texto: mensajeDeError(e, "No se pudo. Probá de nuevo.") });
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
+      <p className="text-slate-700">
+        {cantidad} {cantidad === 1 ? "destinatario quedó frenado" : "destinatarios quedaron frenados"} por Meta. No están perdidos: podés volver a ponerlos en la cola.
+      </p>
+      {enCurso ? (
+        <p className="mt-1 text-xs font-medium text-amber-800">Pausá la campaña primero: si no, salen enseguida y Meta los vuelve a frenar.</p>
+      ) : !confirmar ? (
+        <button
+          type="button"
+          onClick={() => setConfirmar(true)}
+          className="mt-2 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+        >
+          Volver a la cola los limitados por Meta
+        </button>
+      ) : (
+        <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Confirmar volver a la cola">
+          <span className="text-sm text-slate-700">¿Seguro? Conviene esperar 48 h o bajar los envíos por día antes de reanudar.</span>
+          <button
+            type="button"
+            disabled={ocupado}
+            onClick={volverALaCola}
+            className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+          >
+            {ocupado ? "Volviendo a la cola…" : "Sí, volver a la cola"}
+          </button>
+          <button
+            type="button"
+            disabled={ocupado}
+            onClick={() => setConfirmar(false)}
+            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+          >
+            Cancelar
+          </button>
+        </div>
+      )}
+      {aviso && (
+        <p role={aviso.tipo === "error" ? "alert" : "status"} className={`mt-2 text-sm ${aviso.tipo === "error" ? "text-red-800" : "text-emerald-800"}`}>
+          {aviso.texto}
+        </p>
+      )}
+    </div>
+  );
+}

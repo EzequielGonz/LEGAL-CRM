@@ -1311,6 +1311,7 @@ export const FUERA_DEL_CATALOGO: Record<string, string> = {
   "campaigns/[id]/destinatarios/[ccId]": "Decidir un destinatario dudoso pide verlo en la pantalla de la campaña.",
   "campaigns/[id]/launch": "Ya tiene herramienta propia (proponer_lanzamiento).",
   "campaigns/[id]/pause": "Ya tiene herramienta propia (proponer_pausa_campana).",
+  "campaigns/[id]/reintentar-limitados": "Volver a la cola los limitados por Meta (131049) pide ver la campaña pausada y confirmar en su pantalla.",
   "campaigns/plan": "Solo calcula una vista previa: no cambia nada.",
   "contenido/brief": "Reemplaza el brief entero (lo que no se manda queda vacío): se edita desde Ajustes › Marca del perfil.",
   "contenido/piezas": "Ya tiene herramienta propia (proponer_publicaciones).",
