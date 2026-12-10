@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { pauseCampaign } from "@/lib/campaigns";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { esUuid } from "@/lib/rutas/comprobar";
+import { conOlvido } from "@/lib/cifras/servidor";
 
 /** Pausa con motivo (bloque 1.8). body opcional: { motivo } */
-export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+async function postSinOlvido(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
@@ -18,4 +19,9 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
     return NextResponse.json({ error: "No se pudo pausar la campaña." }, { status: 500 });
   }
   return NextResponse.json({ ok: true });
+}
+
+/** 10/12: si pausa, vacía la memoria de Perfiles (la tarjeta deja de decir «Campaña en curso» enseguida). */
+export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+  return conOlvido(postSinOlvido)(request, props);
 }

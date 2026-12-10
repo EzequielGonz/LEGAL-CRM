@@ -224,9 +224,10 @@ export function usePerfilesEnVivo<C = unknown>(initial: PerfilStats[], opciones:
   const [avisoError, setAvisoError] = useState(false);
   const conCifras = opciones.cifras !== undefined;
 
-  const refrescar = useCallback(async () => {
+  const refrescar = useCallback(async (fresco = false) => {
     try {
-      const res = await fetch(`/api/perfiles/estado${conCifras ? "?cifras=1" : ""}`, { cache: "no-store" });
+      const qs = [conCifras ? "cifras=1" : "", fresco ? "fresco=1" : ""].filter(Boolean).join("&");
+      const res = await fetch(`/api/perfiles/estado${qs ? `?${qs}` : ""}`, { cache: "no-store" });
       if (!res.ok) return;
       const data = (await res.json()) as { perfiles: PerfilStats[]; cifras?: C };
       if (Array.isArray(data.perfiles)) setPerfiles(data.perfiles);
@@ -274,7 +275,8 @@ export function usePerfilesEnVivo<C = unknown>(initial: PerfilStats[], opciones:
       setAvisoError(true);
       setAviso("No se pudo pausar: la campaña puede seguir enviando. Revisá la conexión y probá de nuevo.");
     }
-    refrescar();
+    // 10/12: pide el estado sin la copia guardada, así la tarjeta no sigue diciendo «Campaña en curso».
+    refrescar(true);
   }
 
   return { perfiles, setPerfiles, cifras, aviso, avisoError, pausar };

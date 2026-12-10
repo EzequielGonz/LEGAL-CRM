@@ -68,8 +68,10 @@ const memoriaPerfiles = crearMemoriaCorta<PerfilStats[]>(30_000, Date.now, { deC
  * La portada de Perfiles, el Resumen y el teléfono piden lo mismo en segundos: ahora leen la base una vez.
  * 06/12: es una memoria «de cifras»: las rutas que responden, derivan o toman un chat la vacían (`olvidarCifras`).
  */
-export function loadPerfiles(rubrosLeidos?: RubroRow[]): Promise<PerfilStats[]> {
+export function loadPerfiles(rubrosLeidos?: RubroRow[], opciones: { fresco?: boolean } = {}): Promise<PerfilStats[]> {
   const clave = rubrosLeidos ? rubrosLeidos.map((r) => r.id).join(",") : "todos";
+  // 10/12: después de pausar o lanzar desde la tarjeta, el navegador pide «fresco» (otra instancia puede tener la copia vieja).
+  if (opciones.fresco) memoriaPerfiles.olvidar(clave);
   return memoriaPerfiles.leer(clave, () => loadPerfilesSinMemoria(rubrosLeidos));
 }
 

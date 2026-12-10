@@ -15,8 +15,10 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
-  const perfiles = await loadPerfiles();
-  if (new URL(request.url).searchParams.get("cifras") !== "1") return NextResponse.json({ perfiles });
+  const url = new URL(request.url);
+  // 10/12: ?fresco=1 después de pausar o lanzar: no usa la copia guardada de esta instancia.
+  const perfiles = await loadPerfiles(undefined, { fresco: url.searchParams.get("fresco") === "1" });
+  if (url.searchParams.get("cifras") !== "1") return NextResponse.json({ perfiles });
   const filas = await Promise.all(
     perfiles.map(async (p) => [p.id, await resumenCifrasConMemoria(p.id, AREAS_DE_PERFIL[p.slug] ?? [p.slug]).catch(() => null)] as const)
   );
