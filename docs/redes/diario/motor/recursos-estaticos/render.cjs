@@ -1,0 +1,167 @@
+// Renderiza y revisa las piezas fijas de una marca (carrusel, post, historias).
+// Uso: node render.cjs <pagina.html> <spec.json> <resultado.json>
+// spec: { salida, revision, marca, piezas: [{ id, archivo }] }
+// Por pieza: 1) ajusta el texto (achica y, si no alcanza, reparte con la variante data-alt),
+// 2) revisa desbordes, cortes, encimados, zona segura y contraste, 3) exporta el PNG a 1080 de ancho.
+// Al final arma la hoja a tamaño de teléfono (~390 px) en la carpeta de revisión.
+const { chromium } = require('playwright');
+const fs = require('fs');
+const path = require('path');
+const { pathToFileURL } = require('url');
+
+const [pagina, specRuta, resultadoRuta] = process.argv.slice(2);
+const spec = JSON.parse(fs.readFileSync(specRuta, 'utf8'));
+// Márgenes libres por formato (px a 1080 de ancho): arriba, derecha, abajo, izquierda.
+const ZONAS = { historia: [250, 60, 280, 60], carrusel: [48, 34, 48, 34], post: [48, 34, 48, 34] };
+
+(async () => {
+  const nav = await chromium.launch();
+  const page = await nav.newPage({ viewport: { width: 1200, height: 2000 }, deviceScaleFactor: 1 });
+  await page.goto(pathToFileURL(path.resolve(pagina)).href, { waitUntil: 'networkidle' });
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(250);
+  const faltan = await page.evaluate(() => [...document.fonts].filter((f) => f.status === 'error').map((f) => f.family));
+  const resultado = { piezas: [], fuentesConError: faltan };
+  fs.mkdirSync(spec.salida, { recursive: true });
+  fs.mkdirSync(spec.revision, { recursive: true });
+
+  for (const pz of spec.piezas) {
+    const sel = '#' + pz.id;
+    // 1) Ajuste del texto.
+    const ajuste = await page.evaluate((sel) => {
+      const ab = document.querySelector(sel);
+      const fits = [...ab.querySelectorAll('[data-fs]')];
+      const aplicar = (s) => fits.forEach((e) => { e.style.fontSize = Math.max(+e.dataset.fs * s, +e.dataset.min) + 'px'; });
+      const desborde = () => {
+        for (const z of ab.querySelectorAll('.z')) {
+          const c = z.firstElementChild; if (!c) continue;
+          const zr = z.getBoundingClientRect(), cr = c.getBoundingClientRect();
+          if (cr.height > zr.height + 1 || c.scrollWidth > z.clientWidth + 1) return z.dataset.nombre || 'zona';
+        }
+        for (const e of fits) if (e.scrollWidth > e.clientWidth + 1) return 'palabra larga: ' + e.textContent.trim().slice(0, 30);
+        return null;
+      };
+      const probar = () => {
+        let s = 1; aplicar(s);
+        while (desborde() && s > 0.3) {
+          s = +(s - 0.02).toFixed(3); aplicar(s);
+          if (fits.every((e) => +e.dataset.fs * s <= +e.dataset.min)) break;
+        }
+        return s;
+      };
+      let s = probar();
+      let variante = null;
+      if (desborde() && ab.dataset.alt) {
+        for (const v of ab.dataset.alt.split(' ')) { ab.classList.add(v); variante = (variante ? variante + '+' : '') + v; s = probar(); if (!desborde()) break; }
+      }
+      return { escala: s, variante, noEntra: desborde() };
+    }, sel);
+
+    // 2) Revisión geométrica (texto cortado, fuera de la pieza o de la zona segura, encimado).
+    const avisos = await page.evaluate(({ sel, ZONAS }) => {
+      const ab = document.querySelector(sel);
+      const r0 = ab.getBoundingClientRect();
+      const z = ZONAS[ab.dataset.formato];
+      const out = [];
+      const nombre = (e) => `«${(e.textContent || '').trim().slice(0, 32)}»`;
+      const visible = (e) => { const s = getComputedStyle(e); return s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > 0.05; };
+      const textos = [...ab.querySelectorAll('*')].filter((e) => visible(e) && !e.closest('svg') && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
+      const cajas = textos.map((e) => { const rg = document.createRange(); rg.selectNodeContents(e); return { e, r: rg.getBoundingClientRect() }; });
+      for (const { e, r } of cajas) {
+        const st = getComputedStyle(e);
+        if (e.scrollWidth > e.clientWidth + 2 && st.overflow !== 'visible') out.push('Texto cortado: ' + nombre(e));
+        if (e.closest('[data-deco]')) continue;
+        if (r.left < r0.left - 1 || r.right > r0.right + 1 || r.top < r0.top - 1 || r.bottom > r0.bottom + 1) out.push('Texto fuera de la pieza: ' + nombre(e));
+        else if (z) {
+          const [zt, zr, zb, zl] = z;
+          if (r.top < r0.top + zt || r.bottom > r0.bottom - zb || r.left < r0.left + zl || r.right > r0.right - zr) out.push(`Texto fuera de la zona segura (${ab.dataset.formato}): ` + nombre(e));
+        }
+      }
+      const pisa = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
+      const objetos = [...ab.querySelectorAll('[data-objeto], img')].filter(visible).map((e) => ({ e, r: e.getBoundingClientRect() }));
+      for (let i = 0; i < cajas.length; i++) {
+        const a = cajas[i];
+        if (a.e.closest('[data-deco]')) continue;
+        for (let j = i + 1; j < cajas.length; j++) {
+          const b = cajas[j];
+          if (a.e.contains(b.e) || b.e.contains(a.e) || b.e.closest('[data-deco]')) continue;
+          const dy = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+          if (pisa(a.r, b.r) && dy > 0.3 * Math.min(a.r.height, b.r.height)) out.push('Textos encimados: ' + nombre(a.e) + ' y ' + nombre(b.e));
+        }
+        for (const o of objetos) if (!o.e.contains(a.e) && pisa(a.r, o.r)) out.push('Texto sobre ilustración o logo: ' + nombre(a.e));
+      }
+      for (const img of ab.querySelectorAll('img')) {
+        if (!img.naturalWidth) { out.push('Imagen sin cargar: ' + img.getAttribute('src')); continue; }
+        const r = img.getBoundingClientRect();
+        if (Math.abs(r.width / r.height - img.naturalWidth / img.naturalHeight) > 0.02) out.push('Logo deformado: ' + img.getAttribute('src'));
+      }
+      for (const e of ab.querySelectorAll('[data-objeto], .rail, .cta')) {
+        if (e.closest('[data-sangrado]')) continue;
+        const r = e.getBoundingClientRect();
+        if (r.width && (r.left < r0.left - 1 || r.right > r0.right + 1 || r.top < r0.top - 1 || r.bottom > r0.bottom + 1)) out.push('Elemento fuera de la pieza: ' + (e.className || e.tagName));
+      }
+      return [...new Set(out)];
+    }, { sel, ZONAS });
+
+    // 3) Contraste: se compara el color de cada texto contra el fondo real que tiene detrás
+    // (captura sin texto), y se toma el percentil 10 del contraste en toda la caja del texto.
+    const el = await page.$(sel);
+    const archivo = path.join(spec.salida, pz.archivo);
+    await el.screenshot({ path: archivo });
+    await page.evaluate((sel) => document.querySelector(sel).classList.add('sin-texto'), sel);
+    const fondo = (await el.screenshot()).toString('base64');
+    await page.evaluate((sel) => document.querySelector(sel).classList.remove('sin-texto'), sel);
+    const contraste = await page.evaluate(async ({ sel, fondo }) => {
+      const ab = document.querySelector(sel);
+      const r0 = ab.getBoundingClientRect();
+      const img = new Image(); img.src = 'data:image/png;base64,' + fondo; await img.decode();
+      const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+      const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0);
+      const px = cx.getImageData(0, 0, cv.width, cv.height).data;
+      const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+      const lum = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+      const out = [];
+      const textos = [...ab.querySelectorAll('*')].filter((e) => !e.closest('[data-deco]') && !e.closest('svg') && getComputedStyle(e).visibility !== 'hidden' && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
+      for (const e of textos) {
+        const st = getComputedStyle(e);
+        const m = st.color.match(/[\d.]+/g).map(Number);
+        const [tr, tg, tb, ta = 1] = m;
+        const rg = document.createRange(); rg.selectNodeContents(e);
+        const ratios = [];
+        for (const r of rg.getClientRects()) {
+          for (let y = Math.max(0, r.top - r0.top + 2); y < Math.min(cv.height, r.bottom - r0.top - 2); y += 3) {
+            for (let x = Math.max(0, r.left - r0.left + 2); x < Math.min(cv.width, r.right - r0.left - 2); x += 3) {
+              const i = (Math.floor(y) * cv.width + Math.floor(x)) * 4;
+              const br = px[i], bg = px[i + 1], bb = px[i + 2];
+              const fr = tr * ta + br * (1 - ta), fg = tg * ta + bg * (1 - ta), fb = tb * ta + bb * (1 - ta);
+              const l1 = lum(fr, fg, fb), l2 = lum(br, bg, bb);
+              ratios.push((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05));
+            }
+          }
+        }
+        if (!ratios.length) continue;
+        ratios.sort((a, b) => a - b);
+        const p10 = ratios[Math.floor(ratios.length * 0.1)];
+        const fs = parseFloat(st.fontSize), peso = Number(st.fontWeight) || 400;
+        const pide = fs >= 46 || (fs >= 36 && peso >= 700) ? 3 : 4.5;
+        if (p10 < pide) out.push(`Contraste bajo (${p10.toFixed(2)} < ${pide}): «${e.textContent.trim().slice(0, 32)}»`);
+      }
+      return out;
+    }, { sel, fondo });
+
+    const todos = [...avisos, ...contraste];
+    if (ajuste.noEntra) todos.unshift('NO ENTRA: ' + ajuste.noEntra + ' (acortá el texto)');
+    resultado.piezas.push({ id: pz.id, archivo: pz.archivo, escala: ajuste.escala, variante: ajuste.variante, avisos: todos });
+  }
+
+  // Hoja a tamaño de teléfono.
+  const cols = 4;
+  const hojaHtml = path.join(spec.revision, `${spec.marca}-telefono.html`);
+  fs.writeFileSync(hojaHtml, `<!doctype html><body style="margin:0;background:#8a8a8a;display:flex;flex-wrap:wrap;align-items:flex-start;gap:14px;padding:14px;width:${cols * 404 - 14}px">${spec.piezas.map((p) => `<img src="${pathToFileURL(path.join(path.resolve(spec.salida), p.archivo)).href}" style="width:390px">`).join('')}</body>`);
+  const hoja = await nav.newPage({ viewport: { width: cols * 404 + 14, height: 800 }, deviceScaleFactor: 1 });
+  await hoja.goto(pathToFileURL(path.resolve(hojaHtml)).href, { waitUntil: 'load' });
+  await hoja.screenshot({ path: path.join(spec.revision, `${spec.marca}-telefono.png`), fullPage: true });
+  fs.unlinkSync(hojaHtml);
+  fs.writeFileSync(resultadoRuta, JSON.stringify(resultado, null, 2));
+  await nav.close();
+})().catch((e) => { console.error(e); process.exit(1); });
