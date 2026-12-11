@@ -69,3 +69,13 @@ fuentes: ORDENES.md (reglas 16 y 17), docs/redes/diario/ (BRIEF, TAREA-DIARIA, S
 ## 11/12: Vercel y la verificación
 
 Desde la máquina de la nube las landings devuelven el control de seguridad de Vercel (403), incluso `robots.txt`. Desde un servidor externo (Firecrawl) responden 200 y Metricool copia los archivos sin problema. `publicar.py` ahora, ante un 403, comprueba la URL desde afuera.
+
+## 11/12, mañana: mejora con tres equipos
+
+| Equipo | Estado | Qué trae |
+|---|---|---|
+| Personaje y animación | Sumado (`26dee00`, `f93a811`, `68b621f`) | Boca por sílabas (visemas), noche real con luz cálida sobre los objetos, personaje con oficio de animación (anticipación, arcos, pelo y ropa que siguen, parpadeo variable, mirada), rodilla rehecha |
+| Revisión, retención y estáticos | Sumado (`86bf90a`) | Revisión con voz contra guion (faster-whisper), detector de cuadros partidos calibrado, franjas y letra mínima; reel con problemas sale `REV` y no se publica. `validar_plan.py` exige 8–9 escenas, 25–30 s, gancho de 10 palabras y corte de patrón. Estáticos con mano en la portada, ilustración por lámina, historias con encuesta y sin huecos |
+| Escenas, objetos y música | En curso | Objetos nuevos, ticket que se estira, cierre por marca, corte limpio en vez de barrido, música en capas |
+
+Cada reel tarda ~25 s más por la transcripción.
