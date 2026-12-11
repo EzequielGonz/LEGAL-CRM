@@ -327,7 +327,10 @@ html[data-modo="oscuro"] .menu-plegar { color: rgb(255 255 255 / 0.8); }
     clip: rect(0 0 0 0);
     white-space: nowrap;
   }
-  #menu-perfil[data-plegado="1"] .menu-pie { display: none; }
+  /* 11/12 (auditoría de interfaz): plegado, el pie ya no desaparece entero: quedan Cerebro y Claude como íconos
+     (con su título); el modo, el tutorial, cambiar de perfil y Salir siguen al desplegar el menú. */
+  #menu-perfil[data-plegado="1"] .menu-pie { padding-left: 0.5rem; padding-right: 0.5rem; }
+  #menu-perfil[data-plegado="1"] .menu-pie > div.menu-texto { display: none; }
   #menu-perfil[data-plegado="1"] :is(.menu-item, .menu-marca, .menu-tarjeta) { justify-content: center; padding-left: 0; padding-right: 0; gap: 0; }
   #menu-perfil[data-plegado="1"] .menu-marca { margin-left: 0.5rem; margin-right: 0.5rem; }
   #menu-perfil[data-plegado="1"] .menu-item { min-height: 2.75rem; }

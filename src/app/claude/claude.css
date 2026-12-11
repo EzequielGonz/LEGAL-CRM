@@ -1642,3 +1642,69 @@
     animation: none;
   }
 }
+
+/* ---- Pantalla única (11/12, «simplificalo en uno solo»): chats y agente en la misma lista y la misma caja ---- */
+.cl-item-texto {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cl-item-etiqueta {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--cl-acento-2);
+}
+.cl-menu a.cl-menu-enlace {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border-radius: 0.5rem;
+  color: var(--cl-texto);
+  text-decoration: none;
+}
+.cl-menu a.cl-menu-enlace:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+.cl-menu button:focus-visible,
+.cl-menu a.cl-menu-enlace:focus-visible {
+  outline: 2px solid var(--cl-acento-2);
+  outline-offset: -2px;
+}
+.cl-linea-agente {
+  color: var(--cl-suave);
+}
+.cl-select optgroup {
+  color: var(--cl-suave);
+  font-style: normal;
+}
+.ag-cuerpo {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.ag-cuerpo-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.ag-cuerpo .ag-cambios {
+  flex: 1;
+}
+@media (min-width: 1280px) {
+  .ag-cuerpo.ag-con-cambios .ag-cambios {
+    flex: 0 0 26rem;
+    height: auto;
+    position: static;
+  }
+}
+.cl-cargando {
+  margin: 18vh auto 0;
+  text-align: center;
+}

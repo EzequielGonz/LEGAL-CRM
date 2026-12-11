@@ -1,6 +1,9 @@
 "use client";
 /**
- * Modo «Agente» de la pantalla Claude (11/12, ORDENES 19 y 20). Pedido del
+ * El agente de la pantalla Claude (11/12, ORDENES 19 y 20). Desde el pedido del
+ * dueño «simplificalo en uno solo» (11/12) vive adentro de la pantalla única
+ * (`ChatClaude`, prop `embebido`): sin lista ni barra propias, con la misma caja
+ * que el chat. Sin `embebido` conserva su pantalla completa (sin uso hoy). Pedido del
  * dueño: «que sea literalmente como este chat… que ejecute que haga todo
  * todo, que sea igual q aca». Un agente de Claude Managed Agents con el repo,
  * los controles, las herramientas del panel y Gemini. Muestra los pasos en
@@ -16,7 +19,7 @@ import { leerEstadoClaude, type EstadoClaude } from "@/components/ia/preferencia
 import { usdCorto } from "@/lib/claude/precios";
 import { usdDeCentavos, type PreferenciaIA } from "@/lib/claude/agente/reglas";
 
-interface EstadoAgente {
+export interface EstadoAgente {
   hayClave: boolean;
   hayTokenGithub: boolean;
   hayGemini: boolean;
@@ -33,7 +36,7 @@ interface EstadoAgente {
   aviso?: string;
 }
 
-interface Sesion {
+export interface Sesion {
   id: string;
   titulo: string;
   code_sesion_id: string | null;
@@ -201,24 +204,25 @@ function TarjetaConfirmacion({ paso, ocupado, alResponder }: { paso: PasoConfirm
   );
 }
 
-export function AgenteClaude({
-  alUsarChatSimple,
-  alSaberSiEstaListo,
-  selectorModo,
-  sesionPedida = null,
-  alAbrirChat,
-}: {
-  alUsarChatSimple: () => void;
-  /** Pantalla única (11/12): avisa si el agente puede trabajar; si no, la pantalla cae sola al chat. */
-  alSaberSiEstaListo?: (listo: boolean) => void;
-  /** Selector «Agente / Chat»: va adentro de la caja. */
-  selectorModo?: ReactNode;
-  /** Sesión elegida en la lista del chat: se abre al entrar. */
-  sesionPedida?: string | null;
-  /** Abre un chat de la lista de la izquierda (lo muestra el chat). */
-  alAbrirChat?: (c: { id: string; titulo: string }) => void;
-}) {
-  const [estado, setEstado] = useState<EstadoAgente | null>(null);
+/** Lo que le pasa la pantalla única cuando el agente vive adentro. */
+export interface AgenteEmbebido {
+  estado: EstadoAgente;
+  /** La sesión elegida en la lista única (null: conversación nueva). */
+  sesion: Sesion | null;
+  preferencia: PreferenciaIA;
+  verCambios: boolean;
+  saludo: string;
+  /** El selector de modelo, el mismo de la charla, adentro de la caja. */
+  selectorModelo: ReactNode;
+  herramientas?: ReactNode;
+  /** Avisa la sesión activa (al crearla, al abrirla o cuando cambia su costo o estado). */
+  alSesion: (s: Sesion | null) => void;
+  alCambiarLista: () => void;
+}
+
+export function AgenteClaude({ alUsarChatSimple, embebido }: { alUsarChatSimple?: () => void; embebido?: AgenteEmbebido }) {
+  const [estadoPropio, setEstado] = useState<EstadoAgente | null>(null);
+  const estado = embebido?.estado ?? estadoPropio;
   const [modelos, setModelos] = useState<EstadoClaude | null>(null);
   const [modeloPreparar, setModeloPreparar] = useState("");
   const [preparando, setPreparando] = useState(false);
@@ -239,7 +243,13 @@ export function AgenteClaude({
   const [listaAbierta, setListaAbierta] = useState(false);
   const canal = useRef<AbortController | null>(null);
   const finCharla = useRef<HTMLDivElement | null>(null);
+  const cajaTexto = useRef<HTMLTextAreaElement | null>(null);
   const idCaja = useId();
+  const embebidoRef = useRef(embebido);
+  embebidoRef.current = embebido;
+  const esEmbebido = !!embebido;
+  const preferenciaActual = embebido?.preferencia ?? preferencia;
+  const verCambiosActual = embebido ? embebido.verCambios : verCambios;
 
   const cargarEstado = useCallback(async () => {
     try {
@@ -251,6 +261,8 @@ export function AgenteClaude({
   }, []);
 
   const cargarSesiones = useCallback(async () => {
+    // Adentro de la pantalla única, la lista es de la pantalla: solo se le avisa.
+    if (embebidoRef.current) return embebidoRef.current.alCambiarLista();
     const r = await fetch("/api/claude/agente/sesiones", { cache: "no-store" }).catch(() => null);
     const d = r ? await r.json().catch(() => ({})) : {};
     if (Array.isArray(d?.sesiones)) setSesiones(d.sesiones);
@@ -258,8 +270,10 @@ export function AgenteClaude({
 
   useEffect(() => {
     setPreferencia(leerLocal(PREF_MODO) === "gemini" ? "gemini" : "claude");
-    void cargarEstado();
-    void cargarSesiones();
+    if (!embebidoRef.current) {
+      void cargarEstado();
+      void cargarSesiones();
+    }
     void leerEstadoClaude().then((e) => {
       setModelos(e);
       const guardado = leerLocal(PREF_MODELO);
@@ -373,6 +387,24 @@ export function AgenteClaude({
     [conectar]
   );
 
+  // Pantalla única: avisa la sesión activa y sigue la que se elige en la lista.
+  const activaRef = useRef<Sesion | null>(null);
+  activaRef.current = activa;
+  useEffect(() => {
+    embebidoRef.current?.alSesion(activa);
+  }, [activa]);
+  const pedidaId = embebido?.sesion?.id ?? null;
+  useEffect(() => {
+    if (!esEmbebido) return;
+    const pedida = embebidoRef.current?.sesion ?? null;
+    if (!pedida) {
+      if (activaRef.current) nuevaSesion();
+      return;
+    }
+    if (activaRef.current?.id !== pedida.id) void abrirSesion(pedida);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [esEmbebido, pedidaId]);
+
   function nuevaSesion() {
     canal.current?.abort();
     setActiva(null);
@@ -392,19 +424,22 @@ export function AgenteClaude({
     setError(null);
     try {
       if (!activa) {
-        const r = await fetch("/api/claude/agente/sesiones", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto: t, preferencia }) });
+        const r = await fetch("/api/claude/agente/sesiones", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto: t, preferencia: preferenciaActual }) });
         const d = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(d?.error ?? "No pude abrir la sesión.");
         setTexto("");
+        if (cajaTexto.current) cajaTexto.current.style.height = "auto";
         setAviso(d.aviso ?? null);
         setActiva(d.sesion);
         setSesiones((prev) => [d.sesion, ...prev]);
+        void cargarSesiones();
         void conectar(d.sesion.id);
       } else {
-        const r = await fetch(`/api/claude/agente/sesiones/${activa.id}/mensaje`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto: t, preferencia }) });
+        const r = await fetch(`/api/claude/agente/sesiones/${activa.id}/mensaje`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto: t, preferencia: preferenciaActual }) });
         const d = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(d?.error ?? "No pude mandar el mensaje.");
         setTexto("");
+        if (cajaTexto.current) cajaTexto.current.style.height = "auto";
         if (!trabajando) void conectar(activa.id);
       }
     } catch (e) {
@@ -470,38 +505,6 @@ export function AgenteClaude({
     guardarLocal(PREF_MODO, p);
     if (activa) void fetch(`/api/claude/agente/sesiones/${activa.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ preferencia: p }) }).catch(() => null);
   }
-
-  // ---- Pantalla única (11/12): una sola pantalla Claude, sin pestañas. ----
-  // Le avisa a la pantalla si el agente puede trabajar. Si no puede, la pantalla cae al chat y dice por qué.
-  const listo = Boolean(estado && estado.hayClave && estado.migracion && estado.hayTokenGithub && estado.preparado);
-  useEffect(() => {
-    if (estado) alSaberSiEstaListo?.(listo);
-  }, [estado, listo, alSaberSiEstaListo]);
-
-  // Sesión elegida en la lista del chat: se abre una sola vez, cuando la lista ya cargó.
-  const pedidaAbierta = useRef<string | null>(null);
-  useEffect(() => {
-    if (!listo || !sesionPedida || pedidaAbierta.current === sesionPedida) return;
-    const s = sesiones.find((x) => x.id === sesionPedida);
-    if (!s) return;
-    pedidaAbierta.current = sesionPedida;
-    void abrirSesion(s);
-  }, [listo, sesionPedida, sesiones, abrirSesion]);
-
-  // Los chats también se ven en la lista de la izquierda; al tocar uno lo abre el chat.
-  const [chats, setChats] = useState<{ id: string; titulo: string }[]>([]);
-  useEffect(() => {
-    let vivo = true;
-    void fetch("/api/claude/chats", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (vivo && Array.isArray(d?.chats)) setChats(d.chats.map((c: any) => ({ id: String(c.id), titulo: String(c.titulo || "Chat") })));
-      })
-      .catch(() => undefined);
-    return () => {
-      vivo = false;
-    };
-  }, []);
 
   // Costo de la sesión: el último informado por Anthropic o el guardado.
   const costoCentavos = useMemo(() => {
@@ -587,9 +590,11 @@ export function AgenteClaude({
               {error}
             </p>
           )}
-          <button type="button" className="cl-boton" onClick={alUsarChatSimple}>
-            Usar el Chat simple
-          </button>
+          {alUsarChatSimple ? (
+            <button type="button" className="cl-boton" onClick={alUsarChatSimple}>
+              Usar el Chat simple
+            </button>
+          ) : null}
         </section>
       </div>
     );
@@ -597,8 +602,160 @@ export function AgenteClaude({
 
   const presupuesto = activa?.presupuesto_centavos ?? Math.round(estado.presupuestoSesionUsd * 100);
 
+  const charla = (
+    <div className="cl-charla ag-charla" role="log" aria-live="polite" aria-relevant="additions" aria-busy={trabajando}>
+      {!activa && pasos.length === 0 && (
+        <div className="cl-vacio">
+          {embebido ? (
+            <p className="cl-chispa" aria-hidden="true">
+              ✻
+            </p>
+          ) : null}
+          <p className="cl-vacio-titulo">{embebido ? `${embebido.saludo}, ¿qué hacemos?` : "¿Qué hacemos?"}</p>
+          <p className="cl-nota">Lee y edita el código, corre los controles, consulta el panel y prepara cambios en los datos. Antes de lo delicado (publicar, la base, mensajes, campañas, borrar o gastar) te pide confirmación con un botón.</p>
+          <ul className="cl-sugerencias" aria-label="Ideas para empezar">
+            {SUGERENCIAS.map((s) => (
+              <li key={s}>
+                <button type="button" className="cl-sugerencia" onClick={() => void enviar(s)} disabled={enviando}>
+                  {s}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {bloques.map((b, i) => {
+        if (b.tipo === "grupo") return <GrupoPasos key={`g-${b.id}`} pasos={b.pasos} abierto={trabajando && i === bloques.length - 1} />;
+        const p = b.paso;
+        if (p.tipo === "usuario")
+          return (
+            <div key={p.id} className="cl-msj cl-msj-usuario">
+              <div className="cl-burbuja">{p.detalle}</div>
+            </div>
+          );
+        if (p.tipo === "mensaje")
+          return (
+            <div key={p.id} className="cl-msj cl-msj-claude">
+              <Markdown texto={p.detalle ?? ""} />
+            </div>
+          );
+        if (p.tipo === "confirmacion") return <TarjetaConfirmacion key={p.id} paso={p as PasoConfirmacion} ocupado={enviando} alResponder={(ok) => void responder(p as PasoConfirmacion, ok)} />;
+        if (p.tipo === "propuesta") {
+          const prop = propuestas[(p as PasoPropuesta).propuesta.id] ?? (p as PasoPropuesta).propuesta;
+          return (
+            <div key={p.id} className="ag-propuesta">
+              {LANZAN_DUENOS.has(prop.tipo) && <p className="ag-propuesta-etiqueta">La lanzan los dueños</p>}
+              <TarjetaPropuesta p={prop} alCambiar={(n) => setPropuestas((prev) => ({ ...prev, [n.id]: n }))} />
+            </div>
+          );
+        }
+        return null;
+      })}
+      {Object.entries(parciales).map(([id, t]) => (
+        <div key={`parcial-${id}`} className="cl-msj cl-msj-claude">
+          <Markdown texto={t} />
+        </div>
+      ))}
+      {trabajando && (
+        <p className="cl-nota ag-trabajando" role="status">
+          <span className="ag-punto" aria-hidden="true" /> {pendientes > 0 ? `Espera tu confirmación (${pendientes}).` : "Trabajando…"}
+        </p>
+      )}
+      {aviso && <p className="cl-nota cl-aviso">{aviso}</p>}
+      {error && (
+        <p role="alert" className="cl-nota cl-error">
+          {error}
+        </p>
+      )}
+      <div ref={finCharla} />
+    </div>
+  );
+
+  const caja = (
+    <form
+      className="cl-caja ag-caja"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void enviar();
+      }}
+    >
+      <label htmlFor={idCaja} className="sr-only">
+        Pedido para el agente
+      </label>
+      <textarea
+        id={idCaja}
+        ref={cajaTexto}
+        className="cl-texto"
+        rows={1}
+        value={texto}
+        placeholder={activa ? "Seguí la charla o pedile otra cosa…" : "Contale qué querés hacer: código, datos del panel, campañas, documentos…"}
+        onChange={(e) => {
+          setTexto(e.target.value);
+          e.target.style.height = "auto";
+          e.target.style.height = `${Math.min(e.target.scrollHeight, 320)}px`;
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            void enviar();
+          }
+        }}
+      />
+      <div className="cl-herramientas">
+        <span className="cl-izq">{embebido?.herramientas}</span>
+        <span className="cl-der">
+          {embebido?.selectorModelo}
+          {trabajando && activa ? (
+            <button type="button" className="cl-enviar cl-enviar-parar" aria-label="Frenar al agente" title="Frenar" onClick={frenar}>
+              ■
+            </button>
+          ) : null}
+          <button type="submit" className="cl-enviar" aria-label={enviando ? "Mandando" : activa ? "Mandar" : "Empezar"} disabled={enviando || !texto.trim()}>
+            ↑
+          </button>
+        </span>
+      </div>
+      <p className="cl-nota cl-precio" title="Costo de lista de esta sesión (tiempo del contenedor más tokens) y su presupuesto">
+        Trabaja el agente: ejecuta y te pide confirmación antes de lo delicado · {usdCorto(usdDeCentavos(costoCentavos))} de {usdCorto(usdDeCentavos(presupuesto))}
+        {estado.gasto ? ` · mes ${Math.round(estado.gasto.porcentajeMes)} %` : ""}
+      </p>
+    </form>
+  );
+
+  const cambios = activa?.code_sesion_id ? (
+      <aside className="ag-cambios" aria-label="Archivos cambiados">
+        {activa.rama && <p className="cl-nota">Rama de la sesión: <code className="cc-rama">{activa.rama}</code></p>}
+        <PanelCambios
+          sesionId={activa.code_sesion_id}
+          estadoSesion={activa.estado_code}
+          version={versionCambios}
+          ocupado={trabajando}
+          onPublicada={() => {
+            setActiva((s) => (s ? { ...s, estado_code: "publicada" } : s));
+            void cargarSesiones();
+          }}
+          onDescartada={() => {
+            setActiva((s) => (s ? { ...s, estado_code: "archivada" } : s));
+            void cargarSesiones();
+          }}
+        />
+      </aside>
+    ) : null;
+
+  if (embebido) {
+    return (
+      <div className={`ag-cuerpo${verCambiosActual ? " ag-ver-cambios" : ""}${activa?.code_sesion_id ? " ag-con-cambios" : ""}`}>
+        <div className="ag-cuerpo-col">
+          {charla}
+          {caja}
+        </div>
+        {cambios}
+      </div>
+    );
+  }
+
   return (
-    <div className={`cl ag${verCambios ? " ag-ver-cambios" : ""}${activa?.code_sesion_id ? " ag-con-cambios" : ""}`}>
+    <div className={`cl ag${verCambiosActual ? " ag-ver-cambios" : ""}${activa?.code_sesion_id ? " ag-con-cambios" : ""}`}>
       <aside className={`cl-lado ag-lado${listaAbierta ? " cl-lado-abierto" : ""}`} aria-label="Sesiones del agente">
         <div className="cl-lado-cab">
           <button type="button" className="cl-boton cl-boton-fuerte ag-nueva" onClick={nuevaSesion}>
@@ -619,21 +776,6 @@ export function AgenteClaude({
             </li>
           ))}
         </ul>
-        {alAbrirChat && chats.length > 0 && (
-          <section aria-label="Chats">
-            <h2 className="cl-grupo">Chats</h2>
-            <ul className="ag-sesiones">
-              {chats.map((c) => (
-                <li key={c.id}>
-                  <button type="button" className="ag-sesion" onClick={() => alAbrirChat(c)}>
-                    <span className="ag-sesion-titulo">{c.titulo}</span>
-                    <span className="ag-sesion-dato">Chat</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
       </aside>
 
       <section className="cl-centro ag-centro-col" aria-label="Agente">
@@ -680,125 +822,12 @@ export function AgenteClaude({
           </ul>
         )}
 
-        <div className="cl-charla ag-charla" role="log" aria-live="polite" aria-relevant="additions" aria-busy={trabajando}>
-          {!activa && pasos.length === 0 && (
-            <div className="cl-vacio">
-              <p className="cl-vacio-titulo">¿Qué hacemos?</p>
-              <p className="cl-nota">Lee y edita el código, corre los controles, consulta el panel y prepara cambios en los datos. Antes de lo delicado (publicar, la base, mensajes, campañas, borrar o gastar) te pide confirmación con un botón.</p>
-              <ul className="cl-sugerencias">
-                {SUGERENCIAS.map((s) => (
-                  <li key={s}>
-                    <button type="button" className="cl-sugerencia" onClick={() => void enviar(s)} disabled={enviando}>
-                      {s}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {bloques.map((b, i) => {
-            if (b.tipo === "grupo") return <GrupoPasos key={`g-${b.id}`} pasos={b.pasos} abierto={trabajando && i === bloques.length - 1} />;
-            const p = b.paso;
-            if (p.tipo === "usuario")
-              return (
-                <div key={p.id} className="cl-msj cl-msj-usuario">
-                  <div className="cl-burbuja">{p.detalle}</div>
-                </div>
-              );
-            if (p.tipo === "mensaje")
-              return (
-                <div key={p.id} className="cl-msj cl-msj-claude">
-                  <Markdown texto={p.detalle ?? ""} />
-                </div>
-              );
-            if (p.tipo === "confirmacion") return <TarjetaConfirmacion key={p.id} paso={p as PasoConfirmacion} ocupado={enviando} alResponder={(ok) => void responder(p as PasoConfirmacion, ok)} />;
-            if (p.tipo === "propuesta") {
-              const prop = propuestas[(p as PasoPropuesta).propuesta.id] ?? (p as PasoPropuesta).propuesta;
-              return (
-                <div key={p.id} className="ag-propuesta">
-                  {LANZAN_DUENOS.has(prop.tipo) && <p className="ag-propuesta-etiqueta">La lanzan los dueños</p>}
-                  <TarjetaPropuesta p={prop} alCambiar={(n) => setPropuestas((prev) => ({ ...prev, [n.id]: n }))} />
-                </div>
-              );
-            }
-            return null;
-          })}
-          {Object.entries(parciales).map(([id, t]) => (
-            <div key={`parcial-${id}`} className="cl-msj cl-msj-claude">
-              <Markdown texto={t} />
-            </div>
-          ))}
-          {trabajando && (
-            <p className="cl-nota ag-trabajando" role="status">
-              <span className="ag-punto" aria-hidden="true" /> {pendientes > 0 ? `Espera tu confirmación (${pendientes}).` : "Trabajando…"}
-            </p>
-          )}
-          {aviso && <p className="cl-nota cl-aviso">{aviso}</p>}
-          {error && (
-            <p role="alert" className="cl-nota cl-error">
-              {error}
-            </p>
-          )}
-          <div ref={finCharla} />
-        </div>
+        {charla}
 
-        <form
-          className="cl-caja ag-caja"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void enviar();
-          }}
-        >
-          <label htmlFor={idCaja} className="sr-only">
-            Pedido para el agente
-          </label>
-          <textarea
-            id={idCaja}
-            className="ag-texto"
-            rows={2}
-            value={texto}
-            placeholder={activa ? "Seguí la charla o pedile otra cosa…" : "Contale qué querés hacer: código, datos del panel, campañas, documentos…"}
-            onChange={(e) => setTexto(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                void enviar();
-              }
-            }}
-          />
-          <div className="ag-caja-botones">
-            {selectorModo}
-            {trabajando && activa && (
-              <button type="button" className="cl-boton cl-boton-parar" onClick={frenar}>
-                Frenar
-              </button>
-            )}
-            <button type="submit" className="cl-boton cl-boton-fuerte" disabled={enviando || !texto.trim()}>
-              {enviando ? "Mandando…" : activa ? "Mandar" : "Empezar"}
-            </button>
-          </div>
-        </form>
+        {caja}
       </section>
 
-      {activa?.code_sesion_id && (
-        <aside className="ag-cambios" aria-label="Archivos cambiados">
-          {activa.rama && <p className="cl-nota">Rama de la sesión: <code className="cc-rama">{activa.rama}</code></p>}
-          <PanelCambios
-            sesionId={activa.code_sesion_id}
-            estadoSesion={activa.estado_code}
-            version={versionCambios}
-            ocupado={trabajando}
-            onPublicada={() => {
-              setActiva((s) => (s ? { ...s, estado_code: "publicada" } : s));
-              void cargarSesiones();
-            }}
-            onDescartada={() => {
-              setActiva((s) => (s ? { ...s, estado_code: "archivada" } : s));
-              void cargarSesiones();
-            }}
-          />
-        </aside>
-      )}
+      {cambios}
     </div>
   );
 }

@@ -277,15 +277,13 @@ export function MenuPerfil({
               Cerebro<span className="sr-only"> (se abre en una pestaña nueva)</span>
             </span>
           </Link>
-          {/* 11/12 (ORDENES 19): Claude, al lado del Cerebro y aparte de Jarvis: chat con modelo y esfuerzo. */}
+          {/* 11/12 (ORDENES 19): Claude, al lado del Cerebro y aparte de Jarvis. Un solo acceso (pedido del dueño, 11/12: «simplificalo en uno solo»): el agente y el chat viven en la misma pantalla; /claude-code redirige ahí. */}
           <Link href="/claude" prefetch={false} target="_blank" rel="noopener" title={plegado ? "Claude (se abre en una pestaña nueva)" : undefined} className="menu-item menu-pie-claude flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium">
             <Icono nombre="claude" className="h-[18px] w-[18px] shrink-0" />
             <span className="menu-texto">
               Claude<span className="sr-only"> (se abre en una pestaña nueva)</span>
             </span>
           </Link>
-          {/* 11/12 (traspaso p7/interfaz): un solo botón «Claude». Claude Code del panel y claude.ai/code
-              están adentro de Claude, en su menú «⋯» (y en Ctrl+K). */}
           <div className="menu-texto">
             <SelectorModo />
             <InterruptorTutorial />

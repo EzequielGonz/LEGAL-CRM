@@ -1,12 +1,16 @@
 "use client";
 /**
  * Pantalla Claude (11/12, ORDENES 19): un chat como claude.ai en el tema oscuro del panel.
+ * Pantalla única (11/12, pedido del dueño: «simplificalo en uno solo… así literal como esta
+ * aplicación»): una sola lista con los chats y las sesiones del agente, una sola caja y el
+ * selector de modelo adentro, que decide quién trabaja. Por defecto trabaja el agente
+ * (ejecuta y pide confirmación); si no está listo responde el chat y lo dice en una línea.
  * Lateral plegable con chats agrupados (nunca se borra: se archiva), conversación en columna
  * central con respuestas en streaming y Markdown, y una caja con adjuntos, «Pensar más»,
  * búsqueda web opcional, dictado por voz, modelo (de la API de modelos) y esfuerzo.
  * Celular primero: una columna y la lista en un cajón.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ESFUERZOS, NOMBRE_ESFUERZO, type Esfuerzo } from "@/lib/claude/modelos";
 import { usdCorto } from "@/lib/claude/precios";
 import { MAX_ADJUNTOS, MAX_BYTES_ADJUNTOS, TEXTO_LIMITE_ADJUNTOS, TIPO_PDF, TIPOS_IMAGEN, bytesDeBase64, formatoTamano, type AdjuntoMeta } from "@/lib/claude/adjuntos";
@@ -18,6 +22,9 @@ import { ID_GEMINI, PREGUNTAS_CON_CONEXIONES } from "@/lib/claude/conexiones";
 import { leerEstadoClaude, type EstadoClaude } from "@/components/ia/preferencia-claude";
 import { Markdown } from "./markdown";
 import { UsoClaude } from "./uso-claude";
+import { AgenteClaude, type EstadoAgente, type Sesion as SesionAgente } from "./agente/agente-claude";
+import { decidirQuienTrabaja, leerValorModelo, lineaSinAgente, unirConversaciones, VALOR_AGENTE } from "@/lib/claude/conversaciones";
+import type { PreferenciaIA } from "@/lib/claude/agente/reglas";
 
 interface Chat {
   id: string;
@@ -59,6 +66,8 @@ interface Mensaje {
 }
 
 const PREF = "claude-chat:pref";
+const PREF_AGENTE = "claude-agente-preferencia";
+const PREF_MODELO_AGENTE = "claude-agente-modelo";
 const PLANTILLAS = "claude-chat:plantillas";
 const LADO_MAX_IMAGEN = 1568;
 const SUGERENCIAS: Plantilla[] = [
@@ -70,7 +79,7 @@ const SUGERENCIAS: Plantilla[] = [
 const ATAJOS: [string, string][] = [
   ["Enter", "Enviar el mensaje"],
   ["Mayús + Enter", "Nueva línea"],
-  ["Ctrl + K", "Buscar entre tus chats"],
+  ["Ctrl + K", "Buscar entre tus conversaciones"],
   ["/", "Plantillas guardadas (al empezar el mensaje)"],
   ["?", "Mostrar u ocultar esta ayuda"],
   ["Esc", "Cerrar menús y cuadros"],
@@ -122,6 +131,24 @@ async function prepararArchivo(f: File): Promise<AdjuntoLocal> {
   return { nombre: f.name, tipo, datos, bytes: bytesDeBase64(datos) };
 }
 
+/** Menús «⋯» con teclado (patrón de menú de ARIA): al abrir, el foco va a la primera opción; flechas, Inicio y Fin. */
+function enfocarPrimeraOpcion(el: HTMLDivElement | null) {
+  el?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
+}
+function teclasDeMenu(e: ReactKeyboardEvent<HTMLDivElement>) {
+  const opciones = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)'));
+  if (!opciones.length) return;
+  const i = opciones.indexOf(document.activeElement as HTMLElement);
+  let j: number | null = null;
+  if (e.key === "ArrowDown") j = (i + 1) % opciones.length;
+  else if (e.key === "ArrowUp") j = (i - 1 + opciones.length) % opciones.length;
+  else if (e.key === "Home") j = 0;
+  else if (e.key === "End") j = opciones.length - 1;
+  if (j === null) return;
+  e.preventDefault();
+  opciones[j].focus();
+}
+
 function nombreModelo(estado: EstadoClaude | null, id: string | null | undefined) {
   return estado?.modelos.find((m) => m.id === id)?.nombre ?? null;
 }
@@ -136,26 +163,9 @@ function esSoporteVoz(): { dictado: boolean; lectura: boolean } {
   return { dictado: !!(w.SpeechRecognition || w.webkitSpeechRecognition), lectura: "speechSynthesis" in window };
 }
 
-export function ChatClaude({
-  hayClave,
-  selectorModo,
-  avisoAgente,
-  chatPedido = null,
-  alAbrirSesion,
-}: {
-  hayClave: boolean;
-  /** Pantalla única (11/12): selector «Agente / Chat». Va adentro de la caja, al lado del modelo. */
-  selectorModo?: ReactNode;
-  /** Aviso de por qué estás en el chat cuando el agente todavía no está listo. */
-  avisoAgente?: ReactNode;
-  /** Chat elegido en la lista del agente: se abre al entrar. */
-  chatPedido?: { id: string; titulo: string } | null;
-  /** Abre una sesión del agente desde la lista de la izquierda. */
-  alAbrirSesion?: (id: string) => void;
-}) {
+export function ChatClaude({ hayClave }: { hayClave: boolean }) {
   const [estado, setEstado] = useState<EstadoClaude | null>(null);
   const [chats, setChats] = useState<Chat[]>([]);
-  const [sesionesAgente, setSesionesAgente] = useState<{ id: string; titulo: string }[]>([]);
   const [verArchivados, setVerArchivados] = useState(false);
   const [busqueda, setBusqueda] = useState("");
   const [avisoLista, setAvisoLista] = useState<string | null>(null);
@@ -200,9 +210,26 @@ export function ChatClaude({
   const entrada = useRef<HTMLTextAreaElement | null>(null);
   const botonPanel = useRef<HTMLButtonElement | null>(null);
   const buscador = useRef<HTMLInputElement | null>(null);
+  const botonMas = useRef<HTMLButtonElement | null>(null);
   const archivoInput = useRef<HTMLInputElement | null>(null);
   const reconocimiento = useRef<any>(null);
   const contadorArrastre = useRef(0);
+  // Pantalla única: el agente y sus sesiones en la misma lista y la misma caja.
+  const [agente, setAgente] = useState<EstadoAgente | null>(null);
+  const [agenteConsultado, setAgenteConsultado] = useState(false);
+  const [sesiones, setSesiones] = useState<SesionAgente[]>([]);
+  const [vista, setVista] = useState<"chat" | "agente">("chat");
+  const [sesionAbierta, setSesionAbierta] = useState<SesionAgente | null>(null);
+  const [sesionInfo, setSesionInfo] = useState<SesionAgente | null>(null);
+  const [preferencia, setPreferencia] = useState<PreferenciaIA>("claude");
+  const [verCambios, setVerCambios] = useState(false);
+  const [menuSesion, setMenuSesion] = useState<string | null>(null);
+  const [prepararAbierto, setPrepararAbierto] = useState(false);
+  const [modeloAgente, setModeloAgente] = useState("");
+  const [preparando, setPreparando] = useState(false);
+  const [resultadoPreparar, setResultadoPreparar] = useState<string[] | null>(null);
+  const tocado = useRef(false);
+  const pendienteAdjuntar = useRef(false);
 
   // Modelos, preferencias guardadas y plantillas.
   useEffect(() => {
@@ -224,8 +251,42 @@ export function ChatClaude({
       setPensarMas(guardado.pensarMas === true);
       setLateralPlegado(guardado.plegado === true);
       setEsfuerzo((ESFUERZOS as readonly string[]).includes(guardado.esfuerzo ?? "") ? (guardado.esfuerzo as Esfuerzo) : "");
+      let modeloAg: string | null = null;
+      try {
+        modeloAg = localStorage.getItem(PREF_MODELO_AGENTE);
+      } catch {
+        /* modo privado */
+      }
+      setModeloAgente(e.modelos.find((x) => x.id === modeloAg)?.id ?? e.predeterminadoAgente ?? e.modelos[0]?.id ?? "");
     });
   }, []);
+
+  // El agente: si está listo, una conversación nueva la trabaja él.
+  const cargarAgente = useCallback(async () => {
+    const r = await fetch("/api/claude/agente/estado", { cache: "no-store" }).catch(() => null);
+    const d = r && r.ok ? ((await r.json().catch(() => null)) as EstadoAgente | null) : null;
+    setAgente(d);
+    setAgenteConsultado(true);
+    return d;
+  }, []);
+  const cargarSesiones = useCallback(async (archivadas: boolean) => {
+    const r = await fetch(`/api/claude/agente/sesiones${archivadas ? "?archivadas=1" : ""}`, { cache: "no-store" }).catch(() => null);
+    const d = r && r.ok ? await r.json().catch(() => ({})) : {};
+    setSesiones(Array.isArray(d?.sesiones) ? d.sesiones : []);
+  }, []);
+  useEffect(() => {
+    try {
+      setPreferencia(localStorage.getItem(PREF_AGENTE) === "gemini" ? "gemini" : "claude");
+    } catch {
+      /* modo privado */
+    }
+    void cargarAgente().then((e) => {
+      if (decidirQuienTrabaja(e).trabaja === "agente" && !tocado.current) setVista("agente");
+    });
+  }, [cargarAgente]);
+  useEffect(() => {
+    void cargarSesiones(verArchivados);
+  }, [verArchivados, cargarSesiones]);
 
   useEffect(() => {
     if (!modelo) return;
@@ -281,8 +342,10 @@ export function ChatClaude({
         setAyuda((v) => !v);
       } else if (e.key === "Escape") {
         if (ayuda) setAyuda(false);
-        else if (menuChat || menuCab || plantillasAbiertas) {
+        else if (menuChat || menuSesion || menuCab || plantillasAbiertas) {
+          if (menuCab) botonMas.current?.focus();
           setMenuChat(null);
+          setMenuSesion(null);
           setMenuCab(false);
           setPlantillasAbiertas(false);
         } else if (panelAbierto) {
@@ -293,7 +356,7 @@ export function ChatClaude({
     };
     window.addEventListener("keydown", al);
     return () => window.removeEventListener("keydown", al);
-  }, [ayuda, menuChat, menuCab, plantillasAbiertas, panelAbierto]);
+  }, [ayuda, menuChat, menuSesion, menuCab, plantillasAbiertas, panelAbierto]);
 
   useEffect(
     () => () => {
@@ -313,7 +376,22 @@ export function ChatClaude({
   const aceptaArchivos = aceptaImagenes || aceptaPdf;
   const tiposAceptados = [...(aceptaImagenes ? TIPOS_IMAGEN : []), ...(aceptaPdf ? [TIPO_PDF] : [])].join(",");
   const bytesAdjuntos = adjuntos.reduce((n, a) => n + a.bytes, 0);
-  const grupos = useMemo(() => agruparChats(chats), [chats]);
+  const quien = useMemo(() => decidirQuienTrabaja(agente), [agente]);
+  const agenteListo = quien.trabaja === "agente";
+  const idSesion = sesionInfo?.id ?? sesionAbierta?.id ?? null;
+  const enAgente = vista === "agente" && !!agente && (agenteListo || !!idSesion);
+  const items = useMemo(() => unirConversaciones(chats, sesiones, busqueda), [chats, sesiones, busqueda]);
+  const grupos = useMemo(() => agruparChats(items), [items]);
+  const chatPorId = useMemo(() => new Map(chats.map((c) => [c.id, c])), [chats]);
+  const sesionPorId = useMemo(() => new Map(sesiones.map((x) => [x.id, x])), [sesiones]);
+
+  // «Adjuntar» desde la caja del agente: pasa a charla y abre el selector de archivos.
+  useEffect(() => {
+    if (vista === "chat" && pendienteAdjuntar.current) {
+      pendienteAdjuntar.current = false;
+      archivoInput.current?.click();
+    }
+  }, [vista]);
 
   function reiniciarAjustes(c?: Chat) {
     setInstrucciones(c?.instrucciones ?? "");
@@ -323,6 +401,12 @@ export function ChatClaude({
 
   async function abrirChat(c: Chat) {
     if (generando) return;
+    tocado.current = true;
+    setVista("chat");
+    setSesionAbierta(null);
+    setSesionInfo(null);
+    setVerCambios(false);
+    setPrepararAbierto(false);
     setPanelAbierto(false);
     setMenuChat(null);
     setError(null);
@@ -359,31 +443,13 @@ export function ChatClaude({
     if (c.esfuerzo) setEsfuerzo(c.esfuerzo);
   }
 
-  // ---- Pantalla única (11/12): la lista de la izquierda muestra también las sesiones del agente. ----
-  useEffect(() => {
-    let vivo = true;
-    void fetch("/api/claude/agente/sesiones", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (vivo && Array.isArray(d?.sesiones)) setSesionesAgente(d.sesiones.map((s: any) => ({ id: String(s.id), titulo: String(s.titulo || "Sesión") })));
-      })
-      .catch(() => undefined);
-    return () => {
-      vivo = false;
-    };
-  }, []);
-
-  // Chat elegido en la lista del agente: se abre una sola vez al entrar.
-  const pedidoAbierto = useRef<string | null>(null);
-  useEffect(() => {
-    if (!chatPedido || pedidoAbierto.current === chatPedido.id) return;
-    pedidoAbierto.current = chatPedido.id;
-    void abrirChat({ id: chatPedido.id, titulo: chatPedido.titulo, modelo: null, esfuerzo: null, archivado_at: null, updated_at: "" });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chatPedido]);
-
   function chatNuevo() {
     if (generando) return;
+    setVista(agenteListo ? "agente" : "chat");
+    setSesionAbierta(null);
+    setSesionInfo(null);
+    setVerCambios(false);
+    setPrepararAbierto(false);
     setChatId(null);
     setTituloChat("");
     setMensajes([]);
@@ -393,6 +459,84 @@ export function ChatClaude({
     setPanelAbierto(false);
     reiniciarAjustes();
     window.setTimeout(() => entrada.current?.focus(), 0);
+  }
+
+  function abrirSesionAgente(x: SesionAgente) {
+    if (generando) return;
+    tocado.current = true;
+    setPanelAbierto(false);
+    setMenuSesion(null);
+    setError(null);
+    setChatId(null);
+    setTituloChat("");
+    setMensajes([]);
+    setAdjuntos([]);
+    setEditandoId(null);
+    setAjustesAbiertos(false);
+    setPrepararAbierto(false);
+    setVerCambios(false);
+    setPreferencia(x.preferencia);
+    setSesionAbierta(x);
+    setSesionInfo(x);
+    setVista("agente");
+  }
+
+  const alSesionAgente = useCallback((x: SesionAgente | null) => {
+    setSesionInfo(x);
+    if (!x) return;
+    setSesionAbierta((prev) => (prev?.id === x.id ? prev : x));
+    setSesiones((l) => (l.some((y) => y.id === x.id) ? l.map((y) => (y.id === x.id ? x : y)) : [x, ...l]));
+  }, []);
+
+  async function archivarSesion(id: string) {
+    setMenuSesion(null);
+    setMenuCab(false);
+    const r = await fetch(`/api/claude/agente/sesiones/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ archivar: true }) }).catch(() => null);
+    if (!r?.ok) return setError("No pude archivar la conversación.");
+    setSesiones((l) => l.filter((x) => x.id !== id));
+    if (idSesion === id) chatNuevo();
+  }
+
+  /** El selector de modelo es la única forma de elegir quién trabaja: el agente o la charla. */
+  function elegirModelo(v: string) {
+    const e = leerValorModelo(v);
+    tocado.current = true;
+    if (e.tipo === "agente") {
+      setPreferencia(e.preferencia);
+      try {
+        localStorage.setItem(PREF_AGENTE, e.preferencia);
+      } catch {
+        /* modo privado */
+      }
+      if (enAgente && idSesion) void fetch(`/api/claude/agente/sesiones/${idSesion}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ preferencia: e.preferencia }) }).catch(() => null);
+      setVista("agente");
+    } else {
+      setModelo(e.modelo);
+      if (enAgente && !idSesion) setVista("chat");
+    }
+  }
+
+  async function prepararAgente() {
+    setPreparando(true);
+    setError(null);
+    setResultadoPreparar(null);
+    try {
+      try {
+        if (modeloAgente) localStorage.setItem(PREF_MODELO_AGENTE, modeloAgente);
+      } catch {
+        /* modo privado */
+      }
+      const r = await fetch("/api/claude/agente/preparar", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ modelo: modeloAgente || null }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok && !Array.isArray(d?.avisos)) throw new Error(d?.error ?? "No pude preparar el agente.");
+      setResultadoPreparar([...(d.pasos ?? []), ...(d.avisos ?? [])]);
+      const e = await cargarAgente();
+      if (decidirQuienTrabaja(e).trabaja === "agente" && !chatId && mensajes.length === 0) setVista("agente");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPreparando(false);
+    }
   }
 
   async function cambiarChat(id: string, cuerpo: Record<string, unknown>, mensajeError: string) {
@@ -507,6 +651,11 @@ export function ChatClaude({
     e.preventDefault();
     contadorArrastre.current = 0;
     setArrastrando(false);
+    if (enAgente) {
+      // El agente no recibe archivos: una conversación nueva pasa a charla.
+      if (idSesion) return setError("El agente no recibe archivos: para adjuntarlos, empezá una conversación nueva de charla.");
+      setVista("chat");
+    }
     void agregarArchivos(Array.from(e.dataTransfer?.files ?? []));
   }
 
@@ -710,7 +859,70 @@ export function ChatClaude({
   }
 
   const p = estado?.presupuesto ?? null;
-  const tituloActual = tituloChat || chats.find((c) => c.id === chatId)?.titulo || (chatId ? "Chat" : "Chat nuevo");
+  const tituloActual = enAgente ? sesionInfo?.titulo || sesionAbierta?.titulo || "Conversación nueva" : tituloChat || chats.find((c) => c.id === chatId)?.titulo || (chatId ? "Chat" : "Conversación nueva");
+  const nombreAgente = nombreModelo(estado, agente?.modelo) ?? agente?.modelo ?? null;
+  const prefMostrada: PreferenciaIA = agente?.hayGemini ? preferencia : "claude";
+  const lineaCharla = !agenteConsultado ? null : agenteListo ? (chatId ? null : "Charla: responde sin hacer cambios. Para que los haga, elegí «Agente» en el modelo.") : lineaSinAgente(quien);
+
+  function selectorModelo(id: string) {
+    const conAgente = !!agente && agenteListo && (enAgente || (!chatId && mensajes.length === 0));
+    const conCharla = !enAgente || !idSesion;
+    const cargando = !estado && !enAgente;
+    return (
+      <>
+        <label htmlFor={id} className="sr-only">
+          Modelo: quién responde
+        </label>
+        <select id={id} className="cl-select" value={enAgente ? VALOR_AGENTE[prefMostrada] : modelo} disabled={generando || cargando} onChange={(e) => elegirModelo(e.target.value)}>
+          {cargando ? <option value="">Cargando modelos…</option> : null}
+          {conAgente ? (
+            <optgroup label="Agente: hace los cambios y te pide confirmación">
+              <option value={VALOR_AGENTE.claude}>{`Agente${nombreAgente ? ` · ${nombreAgente}` : ""}${agente?.hayGemini ? " · Claude primero" : ""}`}</option>
+              {agente?.hayGemini ? <option value={VALOR_AGENTE.gemini}>Agente · Gemini primero</option> : null}
+            </optgroup>
+          ) : null}
+          {conCharla && !cargando ? (
+            <optgroup label="Charla: responde sin hacer cambios">
+              {estado && todosModelos.length === 0 ? <option value="">Sin modelos</option> : null}
+              {todosModelos.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.nombre}
+                </option>
+              ))}
+            </optgroup>
+          ) : null}
+        </select>
+      </>
+    );
+  }
+
+  function itemSesion(x: SesionAgente) {
+    const activaX = enAgente && idSesion === x.id;
+    return (
+      <li key={`agente-${x.id}`} className={`cl-item ${activaX ? "cl-item-activo" : ""}`}>
+        <button type="button" className="cl-item-abrir" onClick={() => abrirSesionAgente(x)} aria-current={activaX ? "true" : undefined}>
+          <span className="cl-item-texto">{x.titulo}</span>
+          <span className="cl-item-etiqueta">
+            Agente{x.estado_code === "publicada" ? " · publicado" : ""}
+          </span>
+        </button>
+        {!verArchivados ? (
+          <>
+            <button type="button" className="cl-item-mas" aria-haspopup="menu" aria-expanded={menuSesion === x.id} aria-label={`Opciones de «${x.titulo}»`} onClick={() => setMenuSesion(menuSesion === x.id ? null : x.id)}>
+              ···
+            </button>
+            {menuSesion === x.id ? (
+              <div className="cl-menu" role="menu" aria-label={`Opciones de «${x.titulo}»`} ref={enfocarPrimeraOpcion} onKeyDown={teclasDeMenu}>
+                <button type="button" role="menuitem" onClick={() => void archivarSesion(x.id)}>
+                  Archivar
+                </button>
+              </div>
+            ) : null}
+          </>
+        ) : null}
+      </li>
+    );
+  }
   const ultimoUsuarioId = [...mensajes].reverse().find((m) => m.rol === "usuario")?.id;
   const ultimoClaudeId = [...mensajes].reverse().find((m) => m.rol === "claude")?.id;
   const saludo = hora === null ? "Hola" : saludoPorHora(hora);
@@ -743,7 +955,7 @@ export function ChatClaude({
               ···
             </button>
             {menuChat === c.id ? (
-              <div className="cl-menu" role="menu" aria-label={`Opciones de «${c.titulo}»`}>
+              <div className="cl-menu" role="menu" aria-label={`Opciones de «${c.titulo}»`} ref={enfocarPrimeraOpcion} onKeyDown={teclasDeMenu}>
                 {!verArchivados ? (
                   <>
                     <button type="button" role="menuitem" onClick={() => void fijar(c.id, !c.fijado_at)}>
@@ -775,22 +987,22 @@ export function ChatClaude({
 
   return (
     <div className={`cl ${lateralPlegado ? "cl-plegado" : ""}`} onDragEnter={(e) => alArrastrar(e, true)} onDragLeave={(e) => alArrastrar(e, false)} onDragOver={(e) => e.preventDefault()} onDrop={alSoltar}>
-      <aside id="cl-chats" className={`cl-lado ${panelAbierto ? "cl-lado-abierto" : ""}`} aria-label="Chats de Claude">
+      <aside id="cl-chats" className={`cl-lado ${panelAbierto ? "cl-lado-abierto" : ""}`} aria-label="Conversaciones de Claude">
         <div className="cl-lado-cab">
           <button type="button" className="cl-boton cl-boton-fuerte cl-nuevo" onClick={chatNuevo}>
-            + Chat nuevo
+            + Conversación nueva
           </button>
-          <button type="button" className="cl-boton cl-solo-celu" onClick={() => setPanelAbierto(false)} aria-label="Cerrar la lista de chats">
+          <button type="button" className="cl-boton cl-solo-celu" onClick={() => setPanelAbierto(false)} aria-label="Cerrar la lista de conversaciones">
             Cerrar
           </button>
         </div>
         <div className="cl-buscar">
           <label className="sr-only" htmlFor="cl-buscar">
-            Buscar en tus chats
+            Buscar en tus conversaciones
           </label>
-          <input ref={buscador} id="cl-buscar" type="search" className="cl-input" placeholder="Buscar chats (Ctrl + K)" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+          <input ref={buscador} id="cl-buscar" type="search" className="cl-input" placeholder="Buscar (Ctrl + K)" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
         </div>
-        <div className="cl-pestanas" role="group" aria-label="Qué chats ver">
+        <div className="cl-pestanas" role="group" aria-label="Qué conversaciones ver">
           <button type="button" className="cl-pestana" aria-pressed={!verArchivados} onClick={() => setVerArchivados(false)}>
             Activos
           </button>
@@ -800,27 +1012,20 @@ export function ChatClaude({
         </div>
         {avisoLista ? <p className="cl-nota cl-aviso">{avisoLista}</p> : null}
         <div className="cl-grupos">
-          {alAbrirSesion && !verArchivados && !busqueda && sesionesAgente.length > 0 ? (
-            <section aria-label="Agente">
-              <h2 className="cl-grupo">Agente</h2>
-              <ul className="cl-lista">
-                {sesionesAgente.map((s) => (
-                  <li key={s.id} className="cl-item">
-                    <button type="button" className="cl-item-abrir" disabled={generando} onClick={() => alAbrirSesion(s.id)}>
-                      {s.titulo}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-          {chats.length === 0 && !avisoLista ? <p className="cl-nota">{busqueda ? "No encontré chats con eso." : verArchivados ? "No hay chats archivados." : "Todavía no hay chats."}</p> : null}
-          {(verArchivados ? [{ nombre: "Archivados", chats }] : grupos).map((g) =>
+          {items.length === 0 && !avisoLista ? <p className="cl-nota">{busqueda ? "No encontré conversaciones con eso." : verArchivados ? "No hay conversaciones archivadas." : "Todavía no hay conversaciones."}</p> : null}
+          {(verArchivados ? [{ nombre: "Archivados", chats: items }] : grupos).map((g) =>
             g.chats.length ? (
               <section key={g.nombre} aria-label={g.nombre}>
                 <h2 className="cl-grupo">{g.nombre}</h2>
                 <ul className="cl-lista">
-                  {g.chats.map((c) => itemChat(c))}
+                  {g.chats.map((it) => {
+                    if (it.tipo === "agente") {
+                      const x = sesionPorId.get(it.id);
+                      return x ? itemSesion(x) : null;
+                    }
+                    const c = chatPorId.get(it.id);
+                    return c ? itemChat(c) : null;
+                  })}
                 </ul>
               </section>
             ) : null
@@ -828,17 +1033,17 @@ export function ChatClaude({
         </div>
         <UsoClaude presupuesto={p} />
       </aside>
-      {panelAbierto ? <button type="button" className="cl-velo" aria-label="Cerrar la lista de chats" onClick={() => setPanelAbierto(false)} /> : null}
+      {panelAbierto ? <button type="button" className="cl-velo" aria-label="Cerrar la lista de conversaciones" onClick={() => setPanelAbierto(false)} /> : null}
 
       <section className="cl-centro" aria-labelledby="cl-titulo">
         <header className="cl-cab">
           <button ref={botonPanel} type="button" className="cl-boton cl-solo-celu" aria-expanded={panelAbierto} aria-controls="cl-chats" onClick={() => setPanelAbierto(true)}>
-            Chats
+            Conversaciones
           </button>
-          <button type="button" className="cl-boton cl-solo-escritorio cl-icono" aria-pressed={lateralPlegado} aria-controls="cl-chats" aria-label={lateralPlegado ? "Mostrar la lista de chats" : "Ocultar la lista de chats"} onClick={() => setLateralPlegado((v) => !v)}>
+          <button type="button" className="cl-boton cl-solo-escritorio cl-icono" aria-pressed={lateralPlegado} aria-controls="cl-chats" aria-label={lateralPlegado ? "Mostrar la lista de conversaciones" : "Ocultar la lista de conversaciones"} onClick={() => setLateralPlegado((v) => !v)}>
             ☰
           </button>
-          {editandoTitulo && chatId ? (
+          {editandoTitulo && chatId && !enAgente ? (
             <form
               className="cl-titulo-form"
               onSubmit={(e) => {
@@ -853,7 +1058,7 @@ export function ChatClaude({
             </form>
           ) : (
             <h1 id="cl-titulo" className="cl-titulo">
-              {chatId ? (
+              {chatId && !enAgente ? (
                 <button
                   type="button"
                   className="cl-titulo-boton"
@@ -871,29 +1076,70 @@ export function ChatClaude({
             </h1>
           )}
           <div className="cl-menu-wrap">
-            <button type="button" className="cl-boton cl-icono" aria-haspopup="menu" aria-expanded={menuCab} aria-label="Más opciones del chat" onClick={() => setMenuCab((v) => !v)}>
+            <button ref={botonMas} type="button" className="cl-boton cl-icono" aria-haspopup="menu" aria-expanded={menuCab} aria-label="Más opciones" onClick={() => setMenuCab((v) => !v)}>
               ···
             </button>
             {menuCab ? (
-              <div className="cl-menu cl-menu-der" role="menu" aria-label="Opciones del chat">
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuCab(false);
-                    setAjustesAbiertos(true);
-                  }}
-                >
-                  Instrucciones y estilo
-                </button>
-                <button type="button" role="menuitem" disabled={mensajes.length === 0} onClick={exportar}>
-                  Exportar a Markdown
-                </button>
-                {chatId ? (
-                  <button type="button" role="menuitem" onClick={() => void archivar(chatId, true)}>
-                    Archivar
+              <div className="cl-menu cl-menu-der" role="menu" aria-label="Opciones de la conversación" ref={enfocarPrimeraOpcion} onKeyDown={teclasDeMenu}>
+                {enAgente ? (
+                  <>
+                    {sesionInfo?.code_sesion_id ? (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuCab(false);
+                          setVerCambios((v) => !v);
+                        }}
+                      >
+                        {verCambios ? "Volver a la conversación" : "Archivos cambiados"}
+                      </button>
+                    ) : null}
+                    {idSesion ? (
+                      <button type="button" role="menuitem" onClick={() => void archivarSesion(idSesion)}>
+                        Archivar
+                      </button>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuCab(false);
+                        setAjustesAbiertos(true);
+                      }}
+                    >
+                      Instrucciones y estilo
+                    </button>
+                    <button type="button" role="menuitem" disabled={mensajes.length === 0} onClick={exportar}>
+                      Exportar a Markdown
+                    </button>
+                    {chatId ? (
+                      <button type="button" role="menuitem" onClick={() => void archivar(chatId, true)}>
+                        Archivar
+                      </button>
+                    ) : null}
+                  </>
+                )}
+                {agente && (agenteListo || quien.sePuedePreparar) ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuCab(false);
+                      setPrepararAbierto(true);
+                    }}
+                  >
+                    {agenteListo ? "Actualizar agente" : "Preparar agente"}
                   </button>
                 ) : null}
+                <a role="menuitem" className="cl-menu-enlace" href="https://claude.ai/code" target="_blank" rel="noopener noreferrer" onClick={() => setMenuCab(false)}>
+                  Abrir en claude.ai/code
+                  <span aria-hidden="true"> ↗</span>
+                  <span className="sr-only"> (se abre en una pestaña nueva)</span>
+                </a>
                 <button
                   type="button"
                   role="menuitem"
@@ -909,7 +1155,88 @@ export function ChatClaude({
           </div>
         </header>
 
-        {avisoAgente}
+        {prepararAbierto && agente ? (
+          <section className="cl-ajustes" aria-labelledby="cl-preparar-t">
+            <h2 id="cl-preparar-t" className="cl-ajustes-titulo">
+              {agenteListo ? "Actualizar el agente" : "Preparar el agente"}
+            </h2>
+            <p className="cl-nota">
+              {agenteListo
+                ? "Sube las skills que cambiaron y crea una versión nueva del agente si hace falta."
+                : "Se hace una sola vez: crea en Anthropic el entorno, guarda el token de GitHub en un lugar seguro, sube las skills del proyecto y arma el agente. Las claves no pasan por la pantalla."}
+            </p>
+            <div className="cl-ajustes-fila">
+              <label htmlFor="cl-modelo-preparar" className="cl-nota">
+                Modelo del agente
+              </label>
+              <select id="cl-modelo-preparar" className="cl-select" value={modeloAgente} onChange={(e) => setModeloAgente(e.target.value)}>
+                {(estado?.modelos ?? []).map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.nombre} · {usdCorto(m.precioEntradaMillon)} / {usdCorto(m.precioSalidaMillon)} por millón
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="cl-ajustes-fila">
+              <button type="button" className="cl-boton cl-boton-fuerte" disabled={preparando} onClick={() => void prepararAgente()}>
+                {preparando ? "Preparando…" : agenteListo ? "Actualizar agente" : "Preparar agente"}
+              </button>
+              <button type="button" className="cl-boton" onClick={() => setPrepararAbierto(false)}>
+                Cerrar
+              </button>
+            </div>
+            {resultadoPreparar?.length ? (
+              <ul className="ag-lista-nota" role="status">
+                {resultadoPreparar.map((t, i) => (
+                  <li key={i}>{t}</li>
+                ))}
+              </ul>
+            ) : null}
+            {agente.ultimoError ? <p className="cl-nota cl-error">Último error al preparar: {agente.ultimoError}</p> : null}
+          </section>
+        ) : null}
+
+        {!agenteConsultado && vista === "chat" && !chatId && mensajes.length === 0 ? (
+          // Un instante al abrir: se consulta si el agente está listo, para no mostrar la charla y saltar al agente.
+          <div className="cl-charla-wrap">
+            <p className="cl-nota cl-cargando" role="status">
+              Preparando Claude…
+            </p>
+          </div>
+        ) : enAgente && agente ? (
+          <>
+            {error ? (
+              <p className="cl-banda cl-banda-error" role="alert">
+                {error}
+              </p>
+            ) : null}
+            <AgenteClaude
+              embebido={{
+                estado: agente,
+                sesion: sesionAbierta,
+                preferencia: prefMostrada,
+                verCambios,
+                saludo,
+                selectorModelo: selectorModelo("cl-modelo-agente"),
+                herramientas: !idSesion ? (
+                  <button
+                    type="button"
+                    className="cl-herr"
+                    onClick={() => {
+                      pendienteAdjuntar.current = true;
+                      setVista("chat");
+                    }}
+                  >
+                    Adjuntar<span className="sr-only"> (pasa a charla: el agente no recibe archivos)</span>
+                  </button>
+                ) : null,
+                alSesion: alSesionAgente,
+                alCambiarLista: () => void cargarSesiones(verArchivados),
+              }}
+            />
+          </>
+        ) : (
+          <>
         {esGeminiSel ? null : !hayClave || (estado && !estado.hayClave) ? (
           <p className="cl-banda cl-banda-aviso" role="alert">
             Falta cargar la clave de Claude en Vercel (variable ANTHROPIC_API_KEY). La cargan los dueños; mientras tanto podés ver los chats guardados.
@@ -964,7 +1291,7 @@ export function ChatClaude({
                   ✻
                 </p>
                 <p className="cl-vacio-titulo">{saludo}, ¿en qué te ayudo?</p>
-                <p className="cl-nota">{conexiones ? "Consulta el panel, el Cerebro y el mapa del código, con nombres y teléfonos tapados. Para hacer cambios usá el modo Agente: te pide confirmación antes de lo delicado." : "Con «Conexiones» apagadas no ve el panel. Elegí modelo y esfuerzo abajo."}</p>
+                <p className="cl-nota">{conexiones ? "Consulta el panel, el Cerebro y el mapa del código, con nombres y teléfonos tapados. Para que haga cambios, elegí «Agente» en el modelo: te pide confirmación antes de lo delicado." : "Con «Conexiones» apagadas no ve el panel. Elegí modelo y esfuerzo abajo."}</p>
                 <ul className="cl-sugerencias" aria-label="Ideas para empezar">
                   {SUGERENCIAS.map((s) => (
                     <li key={s.nombre}>
@@ -1234,19 +1561,7 @@ export function ChatClaude({
               ) : null}
             </span>
             <span className="cl-der">
-              {selectorModo}
-              <label htmlFor="cl-modelo" className="sr-only">
-                Modelo
-              </label>
-              <select id="cl-modelo" className="cl-select" value={modelo} disabled={!todosModelos.length || generando} onChange={(e) => setModelo(e.target.value)}>
-                {!estado ? <option value="">Cargando modelos…</option> : null}
-                {estado && todosModelos.length === 0 ? <option value="">Sin modelos</option> : null}
-                {todosModelos.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.nombre}
-                  </option>
-                ))}
-              </select>
+              {selectorModelo("cl-modelo")}
               {esfuerzosModelo.length > 0 ? (
                 <>
                   <label htmlFor="cl-esfuerzo" className="sr-only">
@@ -1289,7 +1604,10 @@ export function ChatClaude({
               {modeloActual.nombre}: USD {String(modeloActual.precioEntradaMillon).replace(".", ",")} por millón de tokens de entrada y USD {String(modeloActual.precioSalidaMillon).replace(".", ",")} de salida{modeloActual.precioEstimado ? " (estimado)" : ""}.
             </p>
           ) : null}
+          {lineaCharla ? <p className="cl-nota cl-precio cl-linea-agente">{lineaCharla}</p> : null}
         </form>
+          </>
+        )}
       </section>
 
       {arrastrando ? <div className="cl-capa-soltar" aria-hidden="true">Soltá para adjuntar</div> : null}

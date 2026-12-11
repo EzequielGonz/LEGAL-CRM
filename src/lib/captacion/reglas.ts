@@ -300,7 +300,7 @@ export const TRATAMIENTO_ATENCION: Record<MotivoAtencion, TratamientoAtencion> =
   datos_sensibles: T("comercial", "Datos sensibles con tratamiento específico", { principal: true, pausarChat: true, respuesta: "aviso_de_persona" }),
   mensaje_posterior_captado: T("comercial", "Mensaje posterior de una persona captada", { principal: true, pausarChat: true }),
   contacto_detenido_escribio: T("comercial", "Escribió un contacto detenido", { principal: true, pausarChat: true }),
-  // 06/12: llegó al línea de Penal (sin uso en Meta). El bot no contesta (la ventana de 24 h es por número): una persona.
+  // 06/12: llegó a la línea de Penal (sin uso en Meta). El bot no contesta (la ventana de 24 h es por número): una persona.
   llego_por_linea_archivada: T("comercial", "Escribió a la línea de Penal (sin uso en Meta): responde una persona", { principal: true, pausarChat: true }),
 
   // 13/11 (decisión de la responsable): «una incidencia tiene que ser un

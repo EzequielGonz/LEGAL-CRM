@@ -292,7 +292,7 @@ export function CentroCerebro({
                     data-color={p.color}
                     data-frente={alFrenteYa ? "1" : "0"}
                     tabIndex={alFrenteYa ? 0 : -1}
-                    aria-label={`${p.titulo}: ${d?.numero == null ? "sin dato" : formatoNumero(d.numero)} ${d?.unidad ?? ""}. ${d?.contexto ?? ""}. ${alFrenteYa ? "Enter para abrir" : "Traer al frente"}`}
+                    aria-label={`${p.corto} ${d?.numero == null ? "sin dato" : formatoNumero(d.numero)} ${d?.unidad ?? ""}. ${p.titulo !== p.corto ? `${p.titulo}. ` : ""}${d?.contexto ?? ""}. ${alFrenteYa ? "Enter para abrir" : "Traer al frente"}`}
                     onClick={() => tocar(i)}
                     onKeyDown={teclas}
                     style={{ transform: `rotateY(${i * paso(n)}deg) translateZ(var(--r))`, ["--cerca" as string]: pos.cercania.toFixed(3) } as CSSProperties}
