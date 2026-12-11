@@ -1,0 +1,91 @@
+diff --git a/src/app/api/agentes/probar-real/route.ts b/src/app/api/agentes/probar-real/route.ts
+index d1f47907..cadee560 100644
+--- a/src/app/api/agentes/probar-real/route.ts
++++ b/src/app/api/agentes/probar-real/route.ts
+@@ -40,7 +40,7 @@ export async function POST(request: Request) {
+     campaignId = (camp as any).id;
+   }
+   // 11/12 (auditoría B): con el tope de gasto del mes alcanzado no se prueba el bot real.
+-  const tope = await chequearTopeGemini({ rubroId: RUBRO_IDS[perfil] });
++  const tope = await chequearTopeGemini({ rubroId: RUBRO_IDS[perfil] }, new Date(), "en_vivo");
+   if (tope.bloquea) return NextResponse.json({ error: "Se llegó al tope de gasto de IA configurado: por ahora no se puede probar el bot real." }, { status: 429 });
+   try {
+     const r = await probarBotReal({
+diff --git a/src/app/api/asistente/general/route.ts b/src/app/api/asistente/general/route.ts
+index 350729b1..a1663a08 100644
+--- a/src/app/api/asistente/general/route.ts
++++ b/src/app/api/asistente/general/route.ts
+@@ -41,7 +41,7 @@ export async function POST(request: Request) {
+   if (!conClaude) {
+     if (!process.env.GEMINI_API_KEY) return NextResponse.json({ error: motor.aviso ?? "Jarvis necesita la clave de Gemini configurada en el servidor." }, { status: 503 });
+     // Tope de gasto de IA (USD 30 al mes, compartido con los bots y Jarvis).
+-    const tope = await chequearTopeGemini({ rubroId: null });
++    const tope = await chequearTopeGemini({ rubroId: null }, new Date(), "en_vivo");
+     if (tope.bloquea) return NextResponse.json({ error: `Jarvis no puede pensar respuestas nuevas: ${tope.motivo} Vuelve solo cuando haya margen.` }, { status: 503 });
+   }
+   // 15/11: abierto dentro del Laboratorio del bot, con un perfil elegido.
+diff --git a/src/app/api/asistente/route.ts b/src/app/api/asistente/route.ts
+index 12292c60..396c281e 100644
+--- a/src/app/api/asistente/route.ts
++++ b/src/app/api/asistente/route.ts
+@@ -29,7 +29,7 @@ export async function POST(request: Request) {
+   }
+   if (!process.env.GEMINI_API_KEY) return NextResponse.json({ error: "El asistente necesita la clave de Gemini configurada en el servidor." }, { status: 503 });
+   // 11/12 (auditoría B): con el tope de gasto del mes alcanzado el asistente no llama a la IA.
+-  const tope = await chequearTopeGemini({ rubroId: RUBRO_IDS[body.perfil as keyof typeof RUBRO_IDS] ?? null });
++  const tope = await chequearTopeGemini({ rubroId: RUBRO_IDS[body.perfil as keyof typeof RUBRO_IDS] ?? null }, new Date(), "en_vivo");
+   if (tope.bloquea) return NextResponse.json({ error: "Se llegó al tope de gasto de IA configurado: por ahora el asistente no puede responder." }, { status: 429 });
+   try {
+     return NextResponse.json(await conversarConAsistente(body.perfil, mensajes, validarImagenes(body?.imagenes), { modo: body?.modo === "campanas" ? "campanas" : "general", textos: validarTextos(body?.textos) }));
+diff --git a/src/app/api/jarvis/mensaje/route.ts b/src/app/api/jarvis/mensaje/route.ts
+index 6aab0885..7d40577c 100644
+--- a/src/app/api/jarvis/mensaje/route.ts
++++ b/src/app/api/jarvis/mensaje/route.ts
+@@ -77,7 +77,7 @@ export async function POST(request: Request) {
+   if (!process.env.GEMINI_API_KEY) return sinIA("sin_clave");
+ 
+   // Tope de gasto de IA (USD 30 al mes, compartido): si se llegó, Jarvis no llama al modelo y lo dice claro.
+-  const tope = await chequearTopeGemini({ rubroId: rubroDelAlcance(alcance) });
++  const tope = await chequearTopeGemini({ rubroId: rubroDelAlcance(alcance) }, new Date(), "en_vivo");
+   if (tope.bloquea) return sinIA("tope");
+   // 10/12: si Gemini contestó 402 (sin crédito) hace menos de 15 min, no se vuelve a llamar: se contesta con los números.
+   if (await geminiFrenadoPorCredito().catch(() => false)) return sinIA("sin_credito");
+diff --git a/src/app/api/laboratorio/simular/route.ts b/src/app/api/laboratorio/simular/route.ts
+index d957e5f5..67332526 100644
+--- a/src/app/api/laboratorio/simular/route.ts
++++ b/src/app/api/laboratorio/simular/route.ts
+@@ -27,7 +27,7 @@ export async function POST(request: Request) {
+   const pedidos: (string | null)[] = Array.isArray(body?.roles) && body.roles.length ? body.roles.slice(0, 2).map((r: unknown) => (typeof r === "string" && r ? r : null)) : [null];
+   if (!process.env.GEMINI_API_KEY) return NextResponse.json({ error: "Falta la clave de Gemini en el servidor." }, { status: 503 });
+   const rubroId = RUBRO_IDS[perfil];
+-  const tope = await chequearTopeGemini({ rubroId });
++  const tope = await chequearTopeGemini({ rubroId }, new Date(), "en_vivo");
+   if (tope.bloquea) return NextResponse.json({ error: "Se llegó al tope de gasto de IA configurado: por ahora no se puede simular." }, { status: 429 });
+ 
+   const roles = await listarRoles(rubroId);
+diff --git a/src/lib/ai-agent/agent.ts b/src/lib/ai-agent/agent.ts
+index 848179fd..5629e5a6 100644
+--- a/src/lib/ai-agent/agent.ts
++++ b/src/lib/ai-agent/agent.ts
+@@ -469,7 +469,7 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
+   // cierre de reserva del rubro (el mismo que sale si el modelo no da uno válido), el chat
+   // pasa a una persona con su tarea de atención y Salud lo muestra. Por debajo del tope no
+   // cambia nada. Si no se puede medir el gasto, el bot sigue (ver chequearTopeGemini).
+-  const tope = await chequearTopeGemini({ area, rubroId: contact.rubro_id ?? null });
++  const tope = await chequearTopeGemini({ area, rubroId: contact.rubro_id ?? null }, new Date(), "en_vivo");
+   if (tope.bloquea) {
+     const marcaTope = `${MARCA_TOPE_GASTO}_${tope.estado === "tope_mes" ? "mes" : "dia"}: ${tope.motivo}`.slice(0, 400);
+     console.warn(`[agente] Tope de gasto de IA en ${conversationId}: ${tope.motivo}`);
+diff --git a/src/lib/jarvis/servidor.ts b/src/lib/jarvis/servidor.ts
+index c26522a5..3a0a6076 100644
+--- a/src/lib/jarvis/servidor.ts
++++ b/src/lib/jarvis/servidor.ts
+@@ -339,7 +339,7 @@ async function buscarEnInternet(pregunta: string, ctx: CtxJarvis): Promise<Recor
+   // leerían el mismo «hechas» y se pasaría el tope por turno.
+   const hechas = ctx.busquedas?.hechas ?? 0;
+   if (ctx.busquedas) ctx.busquedas.hechas += 1;
+-  const tope = process.env.GEMINI_API_KEY ? await chequearTopeGemini({ rubroId: ctx.rubroGasto ?? null }) : null;
++  const tope = process.env.GEMINI_API_KEY ? await chequearTopeGemini({ rubroId: ctx.rubroGasto ?? null }, new Date(), "en_vivo") : null;
+   const permiso = puedeBuscarEnInternet({ tieneClave: Boolean(process.env.GEMINI_API_KEY), estadoPresupuesto: tope?.estado ?? "tope_mes", busquedasEnTurno: hechas });
+   if (!permiso.puede) {
+     if (ctx.busquedas) ctx.busquedas.hechas -= 1;
