@@ -320,6 +320,55 @@ def construir(reel, marca, esc, voces_audio):
     return escenas, cursor, voz_total
 
 
+# ---------------------------------------------------------------- eventos que comparten imagen y sonido
+_CITA = re.compile(r'«([^»]+)»|"([^"]+)"')
+def _sint(s):
+    import unicodedata
+    return ''.join(c for c in unicodedata.normalize('NFD', str(s or '')) if unicodedata.category(c) != 'Mn').lower()
+def _lineas_doc(e):
+    """Igual que lineasDoc() del motor: los renglones citados o, si no, los de después de los dos puntos."""
+    q = [a or b for a, b in _CITA.findall(e.get('muestra', ''))]
+    if q:
+        return q[:5]
+    m = str(e.get('muestra', '')); tras = m[m.rfind(':') + 1:] if ':' in m else ''
+    L = [x.strip() for x in re.split(r',|;|·|\by\b', tras) if x.strip()] if tras else []
+    if len(L) < 2 or any(len(x.split()) > 4 for x in L):
+        L = []
+    return L[:5]
+def fin_placa(e):
+    """Fin de la placa de cierre (igual que finPlaca() del motor): 2 s como máximo."""
+    fw = next((b + .3 for a, b, w in e['palabras'] if 'whatsapp' in w.lower()), e['t0'] + 1.6)
+    return min(e['t0'] + 2.0, max(e['t0'] + 1.25, fw), e['t1'])
+def eventos_compartidos(escenas):
+    """Tiempos que usan el motor (imagen) y la mezcla (sonido): renglones del ticket, corte del contraste, inserto."""
+    ticket = 1
+    for i, e in enumerate(escenas):
+        ob = (e.get('objeto') or '').lower(); plano = e.get('plano', 'personaje'); pal = e['palabras']
+        dur = max(.6, (pal[-1][1] if pal else e['t1']) - e['t0'])
+        previo = ticket
+        if re.search(r'ticket|presupuesto', ob) and plano != 'personaje':
+            d = re.sub(r'[.!?¿¡]', '', e.get('dice', '')).strip()
+            if d and len(d.split()) <= 4:
+                ticket += len([x for x in re.split(r',|\by\b', d) if x.strip()])
+        if 'ticket' in ob and plano in ('objeto', 'impacto', 'documento'):
+            L = _lineas_doc(e); gancho = i == 0 or any(re.search(r'llave en mano|total', x, re.I) for x in L)
+            n, desde = ((len(L) if len(L) >= 3 else 5), 0) if gancho else (ticket, min(ticket, previo))
+            if n > desde:
+                paso = min(.42, max(.22, dur * .72 / max(1, n - desde)))
+                e['renglones_t'] = [round(e['t0'] + (-.3 if desde == 0 and k == 0 else .15 + k * paso), 3) for k in range(n - desde)]
+                e['ticket_total'] = gancho
+        if plano == 'contraste' and not (e.get('objeto') and not re.search(r'partid|tachad|\bvs\b|·|mitad|del otro lado', _sint(e.get('muestra')))):
+            im = next((k for k in range(1, len(pal)) if re.search(r'[.:;]$', pal[k - 1][2])), -1)
+            if im < 1:
+                im = len(pal) // 2
+            e['corte_t'] = round(pal[im][0] - .1, 3) if pal else round((e['t0'] + e['t1']) / 2, 3)
+        if plano == 'personaje' and re.search(r'celular|notific|telefono', ob) and _CITA.search(e.get('muestra', '')) \
+                and re.search(r'notific|aviso|mensaje|mira el celular', _sint(e.get('muestra'))) and (i == 0 or len(e['tomas']) > 1):
+            e['inserto_t'] = e['t0']
+        if plano == 'cierre':
+            e['fin_placa'] = round(fin_placa(e), 3)
+
+
 # ---------------------------------------------------------------- audio
 def mezclar(tl, voz_total, marca, out_wav):
     T = tl['dur']; N = int(T * SR) + 1
@@ -342,11 +391,21 @@ def mezclar(tl, voz_total, marca, out_wav):
             for b in e.get('burbujas_t', []):
                 sfx.append((b, 'popin', .55))
         elif p == 'cierre':
-            sfx += [(t0 + .05, 'hit', .45), (t0 + .35, 'ding', .45)]
+            sfx += [(t0 + .05, 'hit', .45), (t0 + .3, 'ding', .4)]
+            if e.get('fin_placa') and e['t1'] - e['fin_placa'] >= .5:
+                sfx += [(e['fin_placa'] - .12, 'whoosh', .35), (e['fin_placa'] + .25, 'popin', .35)]
         elif p == 'contraste':
-            sfx += [(t0 + .05, 'glitch', .5), (e['t0'] + (e['t1'] - e['t0']) * .5, 'popout', .5)]
+            tc = e.get('corte_t', e['t0'] + (e['t1'] - e['t0']) * .5)
+            sfx += [(t0 + .05, 'glitch', .5), (tc, 'click', .6), (tc, 'popout', .45)]
         elif p == 'objeto':
             sfx += [(t0 + .05, 'thud', .5)]
+        for k, rt in enumerate(e.get('renglones_t', [])):  # cada renglón del ticket: la impresora y un tic
+            if rt >= 0:
+                sfx += [(rt, lambda: SND.S_printer()[:int(.22 * SR)], .7), (rt + .18, 'tick', .35)]
+        if e.get('renglones_t') and e.get('ticket_total'):
+            sfx += [(e['renglones_t'][-1] + .22, 'thud', .7), (e['renglones_t'][-1] + .24, 'popout', .35)]
+        if e.get('inserto_t') is not None:  # el celular vibra y suena en el inserto del gancho
+            sfx += [(e['inserto_t'] + .02, lambda: SND.S_vibra(.45), .9), (e['inserto_t'] + .18, 'ding', .3)]
         for tm in e['tomas'][1:]:
             sfx.append((tm[0] - .03, 'click', .35))
         for a, b, w in e['palabras']:
@@ -356,13 +415,24 @@ def mezclar(tl, voz_total, marca, out_wav):
         sfx.append((0.0, 'hit', .55))  # golpe en el cuadro 1
     for t, k, g in sfx:
         SND.add(S, t, (k() if callable(k) else SND.SFX[k]()), g)
-    M = SND.musica_loop(tl['marca'], T)
-    M = np.pad(M, (0, max(0, N - len(M))))[:N]
-    # ducking de la música con la envolvente de la voz
+    # música en capas (estéreo): se corta antes de cada impacto y resuelve en la tónica en el cierre
+    quiebres = [(max(0, e['t0'] - .5), e['t0']) for e in tl['escenas'] if e.get('plano') == 'impacto' and e['t0'] > .6]
+    cierre = next((e['t0'] for e in tl['escenas'] if e.get('plano') == 'cierre'), None)
+    try:
+        M = SND.musica_loop2(tl['marca'], T, quiebres, cierre)
+        M = np.pad(M, ((0, max(0, N - len(M))), (0, 0)))[:N]
+        gm = .32
+    except Exception as ex:  # si la música nueva falla, vuelve la de antes (el motor nunca queda roto)
+        log(tl['id'], f'música v2 falló ({ex}); uso la v1')
+        M = SND.musica_loop(tl['marca'], T); M = np.pad(M, (0, max(0, N - len(M))))[:N]; M = np.stack([M, M], 1); gm = .34
+    # ducking de la música con la envolvente de la voz (la voz manda)
     env = np.convolve(np.abs(V), np.ones(int(.08 * SR)) / int(.08 * SR), 'same')
-    duck = 1 - .62 * np.clip(env / .05, 0, 1)
-    mix = V * 1.0 + S * .5 + M * .34 * duck
-    mix[-int(.04 * SR):] *= np.linspace(1, .6, int(.04 * SR))
+    duck = 1 - .72 * np.clip(env / .05, 0, 1)
+    voz = V * 1.0 + S * .5
+    mix = voz[:, None] + M * gm * duck[:, None]
+    mix[-int(.04 * SR):] *= np.linspace(1, .6, int(.04 * SR))[:, None]
+    if os.environ.get('MOTOR_STEMS'):  # para medir: voz+efectos y música por separado, con la misma ganancia
+        SND.guardar(voz * .7, str(out_wav.with_suffix('.voz.wav'))); SND.guardar(M * gm * duck[:, None] * .7, str(out_wav.with_suffix('.mus.wav')))
     tmp = out_wav.with_suffix('.pre.wav')
     SND.guardar(mix * .7, str(tmp))
     # loudnorm en dos pasadas a −14 LUFS, pico real −1,5 dB
@@ -428,6 +498,7 @@ def un_reel(plan_path, rid, gancho=0, sufijo='', revisar=True):
 
     # 2) línea de tiempo
     escenas, T, voz_total = construir(reel, marca, esc, voces)
+    eventos_compartidos(escenas)
     for e in escenas:  # tiempos de eventos que comparten imagen y sonido
         if e.get('plano') == 'documento':
             e['sello'] = round(e['t0'] + (e['t1'] - e['t0']) * .62, 3)

@@ -1,9 +1,9 @@
 // Motor de reels v2 · composición cuadro a cuadro (Canvas 2D sobre placas 3D de Three.js).
 // Tiempo de cada cuadro = i / fps: determinístico y atado a los tiempos reales de la voz.
-import {W, H, clamp, lerp, inv, eOut, eIn, eIO, eBack, eElast, rng, hash, ruido, sh, rgba, mix, lienzo, rr, sombra, sinSombra, MARCAS, REG, registrar, ajustar} from './base.js';
+import {W, H, clamp, lerp, inv, eOut, eIn, eIO, eBack, eElast, rng, hash, ruido, sh, rgba, mix, lienzo, rr, sombra, sinSombra, MARCAS, REG, registrar, registrarCtx, ajustar} from './base.js';
 import {crearPersonaje} from './pj.js';
 import {personajeDe, PROPS} from './personajes.js';
-import {dibujarObjeto, sello as dibSello, celular} from './objetos.js';
+import {dibujarObjeto, sello as dibSello, celular, setEscala, altoPapel, altoTicket, radiografia, papel as dibPapel, lupaSobre, MIN_PX} from './objetos.js';
 
 let TICKET = ['Precio de lista'], FORZAR = null, TL, M, PJ, PER, C, X, bufA, bufB, bufC, LOGO, VIN, TINTE, GRANOS = [], PLACAS = {}, NOMBRES = [], FONDO_OBJ, MESA, SUBS = [];
 const SUB_Y = 1330;            // centro de los subtítulos (fuera de la franja de abajo de Instagram)
@@ -23,7 +23,7 @@ export async function cargar(tl, opciones = {}) {
   TL = tl; M = MARCAS[tl.marca]; C = opciones.canvas; X = C.getContext('2d');
   bufA = lienzo(W, H); bufB = lienzo(W, H); bufC = lienzo(W, H);
   // renglones del ticket que se acumulan de una escena a la otra (sin montos inventados)
-  TICKET = ['Precio de lista']; for (const e of tl.escenas) { if (/ticket|presupuesto/.test((e.objeto || '').toLowerCase()) && e.plano !== 'personaje') {
+  TICKET = ['Precio de lista']; for (const e of tl.escenas) { e.ticketPrev = TICKET.length; if (/ticket|presupuesto/.test((e.objeto || '').toLowerCase()) && e.plano !== 'personaje') {
     const d = String(e.dice || '').replace(/[.!?¿¡]/g, '').trim(); if (d && d.split(/\s+/).length <= 4) for (const r of d.split(/,|\by\b/)) { const v = r.trim(); if (v) TICKET.push(v.charAt(0).toUpperCase() + v.slice(1)); } }
     e.ticketN = TICKET.length; }
   await Promise.all([`800 80px "${M.fs}"`, `${M.ftw} 120px "${M.ft}"`, `italic ${M.ftw} 120px "${M.ft}"`, `600 40px "${M.fs}"`, `300 100px "${M.fs}"`, '800 40px "Manrope"', '800 40px "Archivo"'].map(f => document.fonts.load(f)));
@@ -31,7 +31,7 @@ export async function cargar(tl, opciones = {}) {
   PER = personajeDe(tl.personaje, tl.semilla); PJ = crearPersonaje({...PER, color: PER.color || M.apoyo});
   // placas 3D (de caché o renderizadas ahora)
   const lug = tl.lugar === 'calle' ? 'calle' : 'interior';
-  const clave = `${tl.marca}-${lug}-${tl.lugar}-${tl.momento}-v5`;
+  const clave = `${tl.marca}-${lug}-${tl.lugar}-${tl.momento}-${/^(local|taller)$/.test(tl.lugar) ? 'v6' : 'v5'}`; // v6: local y taller rehechos (11/12)
   const nombres = lug === 'calle' ? ['vereda', 'esquina', 'cielo'] : ['oficina', 'casa'].includes(tl.lugar) ? ['sala', 'ventana', 'detalle'] : ['sala', 'ventana'];
   let faltan = false; for (const n of nombres) { try { PLACAS[n] = await cargarImg(`/cache/placas/${clave}-${n}.jpg`); } catch { faltan = true; } }
   if (faltan) { const {renderPlacas} = await import('./m3d/placas.js');
@@ -145,6 +145,31 @@ function insertoRodilla(ctx, e, t, ei, cam) {
   ctx.restore();
 }
 
+// inserto del gancho: el celular en la mano, con la notificación que se lee al segundo 1 (sin caras ni carteles).
+// Va en la primera toma de una escena de personaje con celular y una notificación citada («…») en «muestra».
+const quiereInserto = (e, ei) => e.plano === 'personaje' && /celular|notific|telefono/.test((e.objeto || '').toLowerCase()) && citas(e.muestra).length > 0 && /notific|aviso|mensaje|mira el celular/.test(sinT(e.muestra || '')) && (ei === 0 || e.tomas.length > 1);
+function insertoCelular(ctx, e, t, ei, cam) {
+  ctx.save(); placa(ctx, lugarFijo(ei + 1), 'f', 1.15, 0, 0); ctx.restore(); ctx.fillStyle = rgba(M.fondo, .42); ctx.fillRect(0, 0, W, H);
+  const u = t - e.t0; const piel = PJ.A.piel || '#c98f6a', manga = PJ.A.color || M.apoyo; const borde = rgba(sh(piel, -.45), .55);
+  const noti = citas(e.muestra)[0]; const vib = u < .7 ? Math.sin(u * 90) * 6 * (1 - u / .7) : 0;
+  // luz del aviso detrás del teléfono
+  const hl = ctx.createRadialGradient(540, 560, 40, 540, 600, 620); hl.addColorStop(0, rgba(M.luzGrade, .3)); hl.addColorStop(1, rgba(M.luzGrade, 0)); ctx.fillStyle = hl; ctx.fillRect(0, 0, W, H);
+  const z = .9; ctx.save(); aplicar(ctx, cam, 1 + .02 * u); ctx.translate(540 + vib, 610); ctx.rotate(-.06 + vib * .002); ctx.scale(z, z);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // antebrazo y palma por detrás del teléfono
+  ctx.strokeStyle = manga; ctx.lineWidth = 230; ctx.beginPath(); ctx.moveTo(-520, 1150); ctx.lineTo(-150, 560); ctx.stroke();
+  ctx.strokeStyle = rgba('#000', .18); ctx.lineWidth = 60; ctx.beginPath(); ctx.moveTo(-430, 1150); ctx.lineTo(-90, 600); ctx.stroke();
+  ctx.fillStyle = piel; ctx.strokeStyle = borde; ctx.lineWidth = 5; ctx.beginPath(); ctx.ellipse(-60, 430, 240, 170, -.35, 0, 7); ctx.fill(); ctx.stroke();
+  setEscala(z); celular(ctx, {M, t, k: 1, notis: [noti], app: e.app || ({vita: 'ART', mkt: 'Mensajes', cob: 'Prepaga', autos: 'Concesionaria'}[TL.marca]), notiTam: 76, cae: clamp((u + .12) / .4, 0, 1)}); setEscala(null);
+  // pulgar por la izquierda y cuatro dedos que abrazan el borde derecho
+  const dedo = (x0, y0, x1, y1, a) => { ctx.strokeStyle = borde; ctx.lineWidth = a + 10; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.strokeStyle = piel; ctx.lineWidth = a; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    ctx.fillStyle = rgba('#fff', .25); ctx.beginPath(); ctx.ellipse(x1 + (x1 > x0 ? -8 : 8), y1, a * .22, a * .14, 0, 0, 7); ctx.fill(); };
+  dedo(-300, 420, -238, 250, 74);
+  for (const [i, y] of [180, 262, 344, 420].entries()) dedo(300, y + 20, 226 - i * 4, y, 66 - i * 4);
+  ctx.restore();
+  cortarAbajo(ctx, LIM_OBJ + 60);
+}
+
 function escPersonaje(ctx, e, t, ei, extra = 1) {
   const cam = camara(e, t); const emo = emoDe(e); const luz = (ei % 2) ? -1 : 1;
   const accion = accionDe(e);
@@ -193,12 +218,22 @@ function selloDe(e) { const m = String(e.dice || '').match(/[Ss]ello[^:]*:\s*([A
 // fondo del mundo: la placa del lugar, muy desenfocada y oscurecida, para que el objeto viva «ahí»
 function fondoMundo(ctx, ei, t, oscuro = .45) { placa(ctx, lugarFijo(ei + 1), 'f', 1.12 + Math.sin(t * .2) * .02, 0, 0); ctx.fillStyle = rgba(M.fondo, oscuro); ctx.fillRect(0, 0, W, H); }
 const LIMITE = 1190; // los objetos terminan acá con un fundido: abajo viven los subtítulos y nunca se pisan
-function cortarAbajo(ctx) { const g = ctx.createLinearGradient(0, LIMITE - 40, 0, H); g.addColorStop(0, rgba(sh(M.fondo, -.3), 0)); g.addColorStop(.35, rgba(sh(M.fondo, -.3), .55)); g.addColorStop(1, rgba(sh(M.fondo, -.35), .75)); ctx.fillStyle = g; ctx.fillRect(0, LIMITE - 40, W, H - LIMITE + 40); }
+// planos de objeto: el objeto vive en el 55 % de arriba del cuadro (hasta y = 1056) y se centra un poco más arriba
+const LIM_OBJ = 1056, CY_OBJ = 640;
+function cortarAbajo(ctx, lim = LIMITE) { const g = ctx.createLinearGradient(0, lim - 40, 0, H); g.addColorStop(0, rgba(sh(M.fondo, -.3), 0)); g.addColorStop(.3, rgba(sh(M.fondo, -.3), .6)); g.addColorStop(1, rgba(sh(M.fondo, -.35), .8)); ctx.fillStyle = g; ctx.fillRect(0, lim - 40, W, H - lim + 40); }
+
+// renglones del ticket: cuántos hay impresos en t (con fracción para el que está saliendo) y cuándo salta el total
+function renglones(e, t, n, desde, dur) {
+  let rt = Array.isArray(e.renglones_t) && e.renglones_t.length === n - desde ? e.renglones_t : null;
+  if (!rt) { const paso = Math.min(.42, Math.max(.22, (dur * .72) / Math.max(1, n - desde))); rt = Array.from({length: n - desde}, (_, i) => e.t0 + (desde === 0 && i === 0 ? -.3 : .15 + i * paso)); }
+  let v = desde; for (const r of rt) v += clamp((t - r) / .22, 0, 1); return {v, tTotal: rt[rt.length - 1] + .22};
+}
 
 function escObjeto(ctx, e, t, ei, documento, impacto = false) {
   const cam = camara(e, t); const u = t - e.t0; const k = ei === 0 ? 1 : eOut(clamp(u / .45, 0, 1));
   const tipoObj = (e.objeto || (documento ? 'documento' : 'celular')).toLowerCase(); const esCel = /celular|notific|whatsapp|mensaje|telefono/.test(tipoObj);
-  if (documento && !esCel && !/calendario|monitor|grafico|contador|credencial/.test(tipoObj)) ctx.drawImage(MESA, 0, 0, W, H); else fondoMundo(ctx, ei, t, impacto ? .5 : .4);
+  const radio = /lupa/.test(tipoObj) && /radiograf/.test(sinT(e.muestra || '')) || /radiograf/.test(tipoObj);
+  if (documento && !esCel && !radio && !/calendario|monitor|grafico|contador|credencial/.test(tipoObj)) ctx.drawImage(MESA, 0, 0, W, H); else fondoMundo(ctx, ei, t, impacto ? .5 : .4);
   const g = ctx.createLinearGradient(540, 0, 540, 1300); g.addColorStop(0, rgba(M.luzGrade, .2)); g.addColorStop(1, rgba(M.luzGrade, 0)); ctx.fillStyle = g;
   ctx.beginPath(); ctx.moveTo(400, 0); ctx.lineTo(680, 0); ctx.lineTo(980, 1400); ctx.lineTo(100, 1400); ctx.fill();
   const L = lineasDoc(e); const enf = (e.enfasis || []).map(nw); let res = L.findIndex(l => enf.some(w => nw(l).includes(w))); if (res < 0) res = 0;
@@ -212,35 +247,43 @@ function escObjeto(ctx, e, t, ei, documento, impacto = false) {
   if (/credencial|tarjeta/.test(tipoObj)) { o.lineas = (e.enfasis || []).filter(w => w.length > 2).map(w => w.charAt(0).toUpperCase() + w.slice(1)); o.malo = /sorprendido|preocupado|enojado/.test(e.emocion || ''); }
   if (/reloj/.test(tipoObj)) { const tx = sinT((e.dice || '') + ' ' + (e.muestra || '')); const hm = tx.match(/\b(\d{1,2}):(\d{2})\b/); const pal = tx.match(/las (una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\b/);
     if (!/gira|retrocede|vuela|corre|sin agujas/.test(tx)) { if (hm) { o.horaFija = +hm[1]; o.minFija = +hm[2]; } else if (pal) { o.horaFija = NUM[pal[1]]; o.minFija = 0; } } }
-  if (/ticket/.test(tipoObj)) { const gancho = ei === 0 || L.some(l => /llave en mano|total/i.test(l));
-    if (gancho) { o.lineas = L.length >= 3 ? L : ['Precio de lista', 'Flete', 'Formularios', 'Patentamiento', 'Precio llave en mano']; o.total = true; }
-    else { o.lineas = TICKET.slice(0, Math.max(1, e.ticketN || 1)); o.total = false; o.kRes = 1; } }
+  const esTicket = /ticket/.test(tipoObj);
+  if (esTicket) { const gancho = ei === 0 || L.some(l => /llave en mano|total/i.test(l));
+    // el ticket se estira renglón por renglón: en el gancho sale entero; en las otras escenas, solo los renglones nuevos
+    if (gancho) { o.lineas = L.length >= 3 ? L : ['Precio de lista', 'Flete', 'Formularios', 'Patentamiento', 'Precio llave en mano']; o.total = true;
+      const r = renglones(e, t, o.lineas.length, 0, dur); o.v = r.v; o.kTotal = clamp((t - r.tTotal) / .3, 0, 1); }
+    else { o.lineas = TICKET.slice(0, Math.max(1, e.ticketN || 1)); o.total = false; o.kRes = 1; const desde = Math.min(o.lineas.length, Math.max(0, e.ticketPrev ?? 0));
+      o.v = desde < o.lineas.length ? renglones(e, t, o.lineas.length, desde, dur).v : o.lineas.length; } }
   const tipo = (ei === 0 && cam.v === 0) ? 1 : impacto ? 1 : cam.v % 3; const caida = (1 - k) * 220; const flota = Math.sin(t * 1.6) * 8;
   // golpe de cámara del impacto: entra de muy cerca y se asienta, con temblor
   const slam = impacto ? 1 + .45 * (1 - eOut(clamp(u / .3, 0, 1))) : 1; const tiembla = impacto && u < .5 ? (1 - u / .5) * 16 : 0;
   ctx.save(); aplicar(ctx, cam, slam); ctx.translate(Math.sin(t * 70) * tiembla, Math.cos(t * 63) * tiembla);
-  const cx = 540, cy = 715;
+  const cx = 540, cy = CY_OBJ;
   ctx.translate(cx, cy + caida + flota);
   const grande = /calendario|monitor|grafico|contador|credencial|lista|pantalla|pizarra/.test(tipoObj);
   let z = (tipo === 1 ? (grande ? 1.35 : 1.5) : tipo === 2 ? (grande ? 1.2 : 1.08) : (grande ? 1.05 : .9)) + cam.us * .03; if (esCel) z *= 1.15;
   ctx.rotate(tipo === 2 ? -.06 : 0);
-  const esPapel = !esCel && !grande && !/ticket|reloj|llave|auto|lupa|local|sobre|carta|mail|cuenta|presupuesto/.test(tipoObj);
+  const esPapel = !esCel && !grande && !radio && !/ticket|reloj|llave|auto|lupa|local|sobre|carta|mail|cuenta|presupuesto|casco|termometro|termómetro/.test(tipoObj);
   const nL = (o.lineas || []).length || 3;
-  const media = esCel ? 450 : esPapel ? 480 : /ticket/.test(tipoObj) ? (230 + nL * 100) / 2 + 80 : /lista|checklist|pasos/.test(tipoObj) ? (220 + nL * 120) / 2 + 60
+  const media = esCel ? 370 : radio ? 440 : esPapel || /lupa/.test(tipoObj) ? altoPapel((o.lineas || []).length) / 2 + 10 : esTicket ? altoTicket(nL) / 2 + 80 : /lista|checklist|pasos/.test(tipoObj) ? (220 + nL * 120) / 2 + 60
     : /calendario|fecha|agenda/.test(tipoObj) ? 380 : /credencial|tarjeta/.test(tipoObj) ? 240 : /monitor|grafico|contador|pantalla|pizarra|cartel|numero|barra/.test(tipoObj) ? 300
-    : /reloj/.test(tipoObj) ? 320 : /lupa/.test(tipoObj) ? 480 : /sobre|carta|mail/.test(tipoObj) ? 250 : 400;
-  const ancho = esCel ? 480 : esPapel ? 700 : /credencial|tarjeta/.test(tipoObj) ? 680 : /monitor|grafico|contador|pantalla|pizarra|cartel|numero|barra/.test(tipoObj) ? 820 : /lista|checklist|pasos/.test(tipoObj) ? 730 : /calendario|fecha|agenda/.test(tipoObj) ? 640 : /sobre|carta|mail/.test(tipoObj) ? 720 : 640;
-  const zMax = Math.min(z, (LIMITE - 40 - cy) / media, (cy - 250) / media, 960 / ancho); z = Math.min(zMax, zMax * .92 * (1 + .03 * Math.max(0, u)));
-  if (/ticket/.test(tipoObj)) { const hT = 230 + nL * 100 + 90; z = Math.min(1.12, (LIMITE - 70 - 245) / hT) * (tipo === 2 ? .92 : 1); ctx.translate(0, (245 + LIMITE - 70) / 2 - cy + 35 * z); }
-  REG.limiteY = LIMITE;
-  ctx.save(); ctx.scale(z, z); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(0, 520, 330, 40, 0, 0, 7); if (!documento) ctx.fill();
-  if (/lupa/.test(tipoObj)) { const m = sinT(e.muestra || ''); o.titulo = o.titulo || (/radiograf/.test(m) ? 'RADIOGRAFÍA' : /cartilla/.test(m) ? 'CARTILLA' : /contrato/.test(m) ? 'CONTRATO' : 'DOCUMENTO');
-    dibujarObjeto(ctx, 'papel', o); ctx.save(); ctx.translate(Math.sin(t * 1.4) * 170, -120 + Math.cos(t * 1.1) * 160); ctx.scale(.55, .55); dibujarObjeto(ctx, 'lupa', o); ctx.restore(); }
-  else dibujarObjeto(ctx, tipoObj, o);
+    : /reloj/.test(tipoObj) ? 320 : /casco/.test(tipoObj) ? 330 : /termometro|termómetro/.test(tipoObj) ? 370 : /sobre|carta|mail/.test(tipoObj) ? 250 : 400;
+  const ancho = esCel ? 480 : radio ? 700 : esPapel || /lupa/.test(tipoObj) ? 700 : /credencial|tarjeta/.test(tipoObj) ? 680 : /monitor|grafico|contador|pantalla|pizarra|cartel|numero|barra/.test(tipoObj) ? 820 : /lista|checklist|pasos/.test(tipoObj) ? 730 : /calendario|fecha|agenda/.test(tipoObj) ? 640 : /sobre|carta|mail/.test(tipoObj) ? 720 : /casco/.test(tipoObj) ? 680 : 640;
+  const zMax = Math.min(z, (LIM_OBJ - 30 - cy) / media, (cy - (esCel ? 220 : 270)) / media, 900 / ancho); z = Math.min(zMax, zMax * .92 * (1 + .03 * Math.max(0, u)));
+  if (esTicket) { // la cámara sigue al ticket: arranca cerca del primer renglón y se abre a medida que el papel crece
+    const vis = Math.max(1, Math.min(nL, o.v ?? nL)); const zT = Math.min(1.12, (LIM_OBJ - 40 - 270) / (altoTicket(vis) + 130)) * (tipo === 2 ? .95 : 1);
+    z = zT; ctx.translate(0, (270 + LIM_OBJ - 40) / 2 + (altoTicket(vis) - 120) * z / 2 - cy); }
+  REG.limiteY = LIM_OBJ; setEscala(z); // escala de reposo: la letra mínima se cumple con el objeto quieto
+  ctx.save(); ctx.scale(z, z); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(0, Math.min(520, media + 40), 330, 40, 0, 0, 7); if (!documento && !esTicket) ctx.fill();
+  if (/lupa/.test(tipoObj)) { // la lupa recorre el papel o la radiografía y agranda de verdad lo que tiene abajo
+    const m = sinT(e.muestra || ''); o.titulo = o.titulo || (radio ? 'RADIOGRAFÍA' : /cartilla/.test(m) ? 'CARTILLA' : /contrato/.test(m) ? 'CONTRATO' : 'DOCUMENTO');
+    const base = radio ? () => radiografia(ctx, o) : () => dibPapel(ctx, {...o, tipo: /cartilla/.test(m) ? 'cartilla' : 'documento'}); base();
+    const lx = radio ? Math.sin(t * 1.3) * 120 : Math.sin(t * 1.4) * 150, ly = radio ? 30 + Math.cos(t * 1.1) * 150 : -60 + Math.cos(t * 1.1) * 170; lupaSobre(ctx, o, base, lx, ly, 175, 1.7); }
+  else dibujarObjeto(ctx, radio ? 'radiografia' : tipoObj, o);
   const ts = impacto && /contrato|recibo|papel|documento|formulario|telegrama|alta|folleto/.test(tipoObj) ? e.t0 + .35 : e.sello;
   if (ts && esPapel) { const ks = (t - ts) / .5; if (ks > 0) { ctx.save(); ctx.translate(90, 60); dibSello(ctx, {M, k: clamp(ks, 0, 1), texto: selloDe(e)}); ctx.restore(); } }
-  ctx.restore(); ctx.restore(); REG.limiteY = undefined;
-  cortarAbajo(ctx);
+  ctx.restore(); ctx.restore(); REG.limiteY = undefined; setEscala(null);
+  cortarAbajo(ctx, LIM_OBJ + 60);
   if (impacto) lineasVelocidad(ctx, clamp(1 - u / .4, 0, 1), 680);
   if (ts) { const ks = (t - ts) / .5; if (ks > 0 && ks < .25) { ctx.fillStyle = `rgba(255,255,255,${.25 * (1 - ks * 4)})`; ctx.fillRect(0, 0, W, H); } }
 }
@@ -265,10 +308,10 @@ function escChat(ctx, e, t, ei) {
   msgs.slice(0, 4).forEach((m, i) => { const kb = clamp((t - bt[i]) / .25, 0, 1); const sale = i % 2 === 1; const escribiendo = !sale && t > bt[i] - .7 && t < bt[i];
     if (escribiendo) { ctx.fillStyle = '#fff'; rr(ctx, -Wp / 2 + 34, y, 110, 60, 24); ctx.fill(); for (let d = 0; d < 3; d++) { ctx.fillStyle = `rgba(90,90,90,${.4 + .5 * Math.max(0, Math.sin(t * 9 - d))})`; ctx.beginPath(); ctx.arc(-Wp / 2 + 64 + d * 25, y + 30, 7, 0, 7); ctx.fill(); } }
     if (kb <= 0) return; const s = eBack(kb);
-    const {s: ts, lineas} = ajustar(ctx, m, M.fs, 600, Wp - 120, 7, 52, 40); const bh = lineas.length * ts * 1.25 + 56; const bw = Math.min(Wp - 90, Math.max(...lineas.map(l => (ctx.font = F(600, ts, M.fs), ctx.measureText(l).width))) + 44);
+    const minB = Math.ceil(MIN_PX / z); const {s: ts, lineas} = ajustar(ctx, m, M.fs, 600, Wp - 120, 8, Math.max(52, minB), minB); /* 40 px efectivos como mínimo */ const bh = lineas.length * ts * 1.25 + 56; const bw = Math.min(Wp - 90, Math.max(...lineas.map(l => (ctx.font = F(600, ts, M.fs), ctx.measureText(l).width))) + 44);
     const bx = sale ? Wp / 2 - 34 - bw : -Wp / 2 + 34; ctx.save(); ctx.translate(bx + (sale ? bw : 0), y); ctx.scale(s, s); ctx.translate(-(bx + (sale ? bw : 0)), -y);
     sombra(ctx, 'rgba(0,0,0,.12)', 6, 3); ctx.fillStyle = sale ? '#d9fdd3' : '#fff'; rr(ctx, bx, y, bw, bh, 22); ctx.fill(); sinSombra(ctx);
-    ctx.fillStyle = '#1b1b1b'; ctx.font = F(600, ts, M.fs); lineas.forEach((l, j) => ctx.fillText(l, bx + 22, y + 22 + ts + j * ts * 1.25));
+    ctx.fillStyle = '#1b1b1b'; ctx.font = F(600, ts, M.fs); lineas.forEach((l, j) => ctx.fillText(l, bx + 22, y + 22 + ts + j * ts * 1.25)); registrarCtx(ctx, 'objeto', bx, y, bw, bh, m, ts * z);
     ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.font = F(600, 17, M.fs); ctx.textAlign = 'right'; ctx.fillText(sale ? `${9 + i}:0${i} ✓✓` : `9:0${i}`, bx + bw - 16, y + bh - 12); ctx.textAlign = 'left';
     ctx.restore(); y += bh + 22; });
   ctx.restore(); ctx.restore(); REG.limiteY = undefined; cortarAbajo(ctx);
@@ -289,7 +332,7 @@ function insignia(ctx, malo, k) { if (k <= 0) return; const x = 930, y = 330, r 
 function escContraste(ctx, e, t, ei) {
   if (e.objeto && !/partid|tachad|\bvs\b|·|mitad|del otro lado/.test(sinT(e.muestra || ''))) return escObjeto(ctx, e, t, ei, false);
   const u = t - e.t0; const pal = e.palabras; let iMid = pal.findIndex((p, i) => i > 0 && /[.:;]$/.test(pal[i - 1][2])); if (iMid < 1) iMid = Math.floor(pal.length / 2);
-  const tB = pal[iMid] ? pal[iMid][0] - .1 : e.t0 + (e.t1 - e.t0) / 2;
+  const tB = e.corte_t ?? (pal[iMid] ? pal[iMid][0] - .1 : e.t0 + (e.t1 - e.t0) / 2);
   const malo = ['enojado', 'preocupado', 'sorprendido', 'dolor'].includes(emoDe(e)) ? emoDe(e) : 'preocupado';
   const bueno = emoDe(e) === 'aliviado' ? 'aliviado' : 'neutro';
   const pintar = (c, emo, frio, tt) => { FORZAR = frio ? 0 : 1; escPersonaje(c, {...e, emocion: emo, plano: 'personaje'}, tt, ei + (frio ? 0 : 1)); FORZAR = null;
@@ -299,10 +342,10 @@ function escContraste(ctx, e, t, ei) {
   const bienMal = emoDe(e) === 'aliviado' || /\bno es\b|\bsino\b|en vez|mejor|asi si|arreglo|correct/.test(sinT(e.dice || ''));
   const pintarB = c => { if (bienMal) pintar(c, bueno, false, t); else if (e.objeto) escObjeto(c, {...e, plano: 'objeto'}, t, ei + 1, false); else pintar(c, malo, false, t); };
   if (t < tB) { pintar(ctx, malo, true, t); if (bienMal) insignia(ctx, true, clamp(u / .25, 0, 1)); return; }
-  const kw = eIO(clamp((t - tB) / .35, 0, 1));
-  if (kw < 1) { const b = bufC.getContext('2d'); pintar(b, malo, true, t); ctx.drawImage(bufC, 0, 0); }
-  ctx.save(); ctx.beginPath(); const x = W * 1.6 * kw - W * .3; ctx.moveTo(x - 400, 0); ctx.lineTo(x + 400, 0); ctx.lineTo(x - 400 + 0, H); ctx.lineTo(x - 1200, H); ctx.lineTo(-W, H); ctx.lineTo(-W, 0); ctx.closePath(); if (kw < 1) ctx.clip();
-  pintarB(ctx); ctx.restore(); if (kw < 1) { ctx.strokeStyle = M.acc; ctx.lineWidth = 14; ctx.beginPath(); ctx.moveTo(x + 400, 0); ctx.lineTo(x - 400, H); ctx.stroke(); }
+  // corte limpio en la frase: B entra entera con un empujón de cámara (nunca dos escenas en el mismo cuadro)
+  const kc = clamp((t - tB) / .3, 0, 1); const zc = 1 + .09 * (1 - eOut(kc));
+  ctx.save(); ctx.translate(540, 760); ctx.scale(zc, zc); ctx.translate(-540, -760); pintarB(ctx); ctx.restore();
+  if (kc < .3) { ctx.fillStyle = rgba(M.luzGrade, .22 * (1 - kc / .3)); ctx.fillRect(0, 0, W, H); }
   if (bienMal) insignia(ctx, false, clamp((t - tB - .2) / .25, 0, 1));
 }
 
@@ -310,23 +353,82 @@ function waIcono(ctx, x, y, r) { ctx.fillStyle = '#25D366'; ctx.beginPath(); ctx
   ctx.strokeStyle = '#fff'; ctx.lineWidth = r * .12; ctx.beginPath(); ctx.arc(x, y, r * .62, 0, 7); ctx.stroke();
   ctx.fillStyle = '#fff'; ctx.save(); ctx.translate(x, y); ctx.rotate(-.6); rr(ctx, -r * .14, -r * .34, r * .28, r * .68, r * .12); ctx.fill(); ctx.restore(); }
 
-function escCierre(ctx, e, t, ei) {
-  const u = t - e.t0; const g = ctx.createRadialGradient(540, 760, 60, 540, 900, 1250); g.addColorStop(0, sh(M.base, .12)); g.addColorStop(1, sh(M.fondo, -.35)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  const r = rng(3); for (let i = 0; i < 26; i++) { const x = r() * W, y = (r() * H - t * 30 * (.5 + r())) % H; ctx.fillStyle = rgba(M.acc, .1 + r() * .15); ctx.beginPath(); ctx.arc(x, (y + H) % H, 2 + r() * 5, 0, 7); ctx.fill(); }
-  const k1 = eOut(clamp(u / .4, 0, 1)), k2 = clamp((u - .12) / .3, 0, 1), k3 = clamp((u - .32) / .45, 0, 1), k4 = clamp((u - .55) / .35, 0, 1);
-  // logo grande
-  const lh = 250, lw = LOGO.width / LOGO.height * lh; const ly = 330 + (1 - k1) * -60; ctx.globalAlpha = k1;
-  ctx.drawImage(LOGO, 540 - Math.min(lw, 560) / 2, ly, Math.min(lw, 560), Math.min(lw, 560) / lw * lh); registrar('logo', 540 - Math.min(lw, 560) / 2, ly, Math.min(lw, 560), lh, 'logo'); ctx.globalAlpha = 1;
-  ctx.textAlign = 'center'; ctx.fillStyle = M.claro; ctx.globalAlpha = k2; ctx.font = F(800, 100, M.fs); ctx.fillText(mayus('Escribinos'), 540, 730 + (1 - eOut(k2)) * 30); registrar('titulo', 250, 650, 580, 100, 'Escribinos'); ctx.globalAlpha = 1;
-  // PALABRA, enorme
-  if (k3 > 0) { const pw = TL.palabra; const {s} = ajustar(ctx, pw, M.ft, 900, 820, 1, 190, 80); ctx.font = F(900, s, M.ft); const tw = ctx.measureText(pw).width;
-    const sc = eBack(k3) * (1 + Math.sin(Math.max(0, u - 1) * 5) * .02); ctx.save(); ctx.translate(540, 920); ctx.scale(sc, sc); ctx.rotate(-.03);
-    sombra(ctx, rgba(M.acc, .55), 60, 0); ctx.fillStyle = M.acc; rr(ctx, -tw / 2 - 50, -s * .62, tw + 100, s * 1.22, 34); ctx.fill(); sinSombra(ctx);
-    ctx.fillStyle = M.tinta; ctx.textBaseline = 'middle'; ctx.fillText(pw, 0, 6); ctx.textBaseline = 'alphabetic'; ctx.restore(); registrar('titulo', 540 - tw / 2 - 50, 920 - s * .62, tw + 100, s * 1.22, pw); }
-  // al WhatsApp
-  if (k4 > 0) { ctx.globalAlpha = k4; ctx.font = F(800, 86, M.fs); const tx = mayus('al WhatsApp'); const tw = ctx.measureText(tx).width; const x0 = 540 - (tw + 100) / 2; ctx.textAlign = 'left';
-    waIcono(ctx, x0 + 40, 1104 + (1 - eOut(k4)) * 30, 40 * (1 + Math.max(0, Math.sin((u - .9) * 6)) * .06)); ctx.fillStyle = M.claro; ctx.fillText(tx, x0 + 104, 1134 + (1 - eOut(k4)) * 30); registrar('titulo', x0, 1070, tw + 100, 90, tx); ctx.globalAlpha = 1; }
+// ------------------------------------------------------------------ cierre
+// Placa de cierre propia de cada marca (colores, letras y logo del kit), de 2 s como máximo: logo, «Escribinos»,
+// la PALABRA y «al WhatsApp». Después, si la voz sigue, vuelve la historia con un botón chico arriba.
+const NOMBRE_KIT = {vita: 'VITA Abogados', mkt: 'Kocos Marketing', cob: 'Compara Tu Obra Social', autos: 'Automotores Kocos'};
+function finPlaca(e) { const w = e.palabras.findIndex(p => /whatsapp/i.test(p[2])); const fw = w >= 0 ? e.palabras[w][1] + .3 : e.t0 + 1.6; return Math.min(e.t0 + 2.0, Math.max(e.t0 + 1.25, fw), e.t1); }
+function logoEn(ctx, x, y, h, a = 1) { const ar = LOGO.width / LOGO.height; const w = ar * h; ctx.globalAlpha = a; ctx.drawImage(LOGO, x - w / 2, y, w, h); ctx.globalAlpha = 1; registrar('logo', x - w / 2, y, w, h, 'logo'); return w; }
+function textoC(ctx, txt, x, y, fuente, a = 1, color = M.claro) { if (a <= 0) return; ctx.globalAlpha = a; ctx.fillStyle = color; ctx.font = fuente; ctx.textAlign = 'center'; ctx.fillText(txt, x, y); const w = ctx.measureText(txt).width; const px = +(/(\d+)px/.exec(fuente) || [0, 0])[1];
+  registrar('titulo', x - w / 2, y - px * .8, w, px, txt, px); ctx.globalAlpha = 1; }
+function lineaWa(ctx, y, k, tam, color = M.claro, fam = M.fs) { if (k <= 0) return; const tx = mayus('al WhatsApp'); ctx.font = F(800, tam, fam); const tw = ctx.measureText(tx).width; const r = tam * .48; const x0 = 540 - (tw + r * 2 + 24) / 2; const dy = (1 - eOut(k)) * 26;
+  ctx.globalAlpha = k; waIcono(ctx, x0 + r, y - tam * .34 + dy, r); ctx.fillStyle = color; ctx.textAlign = 'left'; ctx.fillText(tx, x0 + r * 2 + 24, y + dy); ctx.textAlign = 'center'; registrar('titulo', x0, y - tam * .85, tw + r * 2 + 24, tam * 1.1, tx, tam); ctx.globalAlpha = 1; }
+
+function placaCierre(ctx, u, t) {
+  const k1 = eOut(clamp(u / .3, 0, 1)), k2 = clamp((u - .08) / .25, 0, 1), k3 = clamp((u - .16) / .28, 0, 1), k4 = clamp((u - .34) / .28, 0, 1);
+  const pw = TL.palabra; const m = TL.marca; ctx.textBaseline = 'alphabetic';
+  if (m === 'vita') { // editorial: azul noche, marco fino dorado que se dibuja, Playfair en cursiva
+    const g = ctx.createRadialGradient(540, 760, 80, 540, 900, 1250); g.addColorStop(0, '#1d3270'); g.addColorStop(.55, M.base); g.addColorStop(1, M.fondo); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = rgba(M.acc, .85); ctx.lineWidth = 3; const per = 2 * (W - 140 + H - 380); ctx.setLineDash([per * k1, per]); ctx.strokeRect(70, 200, W - 140, H - 380); ctx.setLineDash([]);
+    ctx.strokeStyle = rgba(M.acc2, .4); ctx.lineWidth = 1.5; ctx.strokeRect(88, 218, W - 176, H - 416);
+    logoEn(ctx, 540, 330 - (1 - k1) * 30, 330, k1);
+    textoC(ctx, NOMBRE_KIT.vita, 540, 726, F(700, 44, 'Playfair Display'), k1 * .9, M.acc2);
+    textoC(ctx, 'Escribinos', 540, 878 + (1 - eOut(k2)) * 24, F(700, 96, 'Playfair Display', true), k2);
+    if (k3 > 0) { const {s} = ajustar(ctx, pw, 'Playfair Display', 700, 820, 1, 200, 90); ctx.save(); ctx.translate(540, 1090); const sc = .92 + .08 * eBack(k3); ctx.scale(sc, sc); ctx.globalAlpha = clamp(k3 * 2, 0, 1);
+      sombra(ctx, rgba(M.acc, .45), 40, 0); ctx.fillStyle = M.acc; ctx.font = F(700, s, 'Playfair Display'); ctx.textAlign = 'center'; ctx.fillText(pw, 0, s * .34); sinSombra(ctx); const tw = ctx.measureText(pw).width; ctx.restore();
+      ctx.globalAlpha = 1; ctx.fillStyle = M.acc; const lw = (tw / 2 + 40) * eOut(k3); ctx.fillRect(540 - lw, 1090 + s * .55, lw * 2, 4); registrar('titulo', 540 - tw / 2, 1090 - s * .6, tw, s, pw, s); }
+    lineaWa(ctx, 1310, k4, 66);
+  } else if (m === 'mkt') { // picante: carbón, dos bandas naranjas en diagonal y la PALABRA como sticker que cae
+    ctx.fillStyle = M.fondo; ctx.fillRect(0, 0, W, H);
+    ctx.save(); ctx.translate(540, 980); ctx.rotate(-.32); const sx = (1 - eOut(k1)) * 1400; ctx.fillStyle = M.acc; ctx.fillRect(-1400 + sx, -380, 2800, 64); ctx.fillStyle = rgba(M.acc, .35); ctx.fillRect(-1400 - sx, 420, 2800, 28); ctx.restore();
+    ctx.fillStyle = rgba('#fff', .035); for (let i = 0; i < 14; i++) for (let j = 0; j < 24; j++) { ctx.beginPath(); ctx.arc(40 + i * 78, 40 + j * 80, 3, 0, 7); ctx.fill(); }
+    logoEn(ctx, 540, 330 - (1 - k1) * 30, 200, k1);
+    textoC(ctx, NOMBRE_KIT.mkt, 540, 610, F(700, 46, 'Outfit'), k1, M.claro);
+    textoC(ctx, 'Escribinos', 540, 800 + (1 - eOut(k2)) * 24, F(800, 104, 'Outfit'), k2);
+    if (k3 > 0) { const {s} = ajustar(ctx, pw, 'Outfit', 900, 760, 1, 190, 90); ctx.font = F(900, s, 'Outfit'); const tw = ctx.measureText(pw).width; const caida = (1 - eOut(clamp(k3 * 1.6, 0, 1))) * -260;
+      ctx.save(); ctx.translate(540, 1030 + caida); ctx.rotate(-.06); const sc = .7 + .3 * eBack(k3); ctx.scale(sc, sc);
+      sombra(ctx, 'rgba(0,0,0,.5)', 30, 14); ctx.fillStyle = M.claro; rr(ctx, -tw / 2 - 64, -s * .72, tw + 128, s * 1.44, 40); ctx.fill(); sinSombra(ctx);
+      ctx.fillStyle = M.acc; rr(ctx, -tw / 2 - 48, -s * .6, tw + 96, s * 1.2, 30); ctx.fill(); ctx.fillStyle = M.tinta; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(pw, 0, 6); ctx.textBaseline = 'alphabetic'; ctx.restore();
+      registrar('titulo', 540 - tw / 2 - 64, 1030 - s * .72, tw + 128, s * 1.44, pw, s); }
+    lineaWa(ctx, 1270, k4, 74);
+  } else if (m === 'cob') { // cercano: verde profundo, luces suaves y una tarjeta redondeada clara con la PALABRA
+    const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, M.base); g.addColorStop(1, M.fondo); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    const r = rng(5); for (let i = 0; i < 9; i++) { const x = r() * W, y = r() * H, rad = 120 + r() * 220; const b = ctx.createRadialGradient(x, y + Math.sin(t + i) * 20, 0, x, y, rad); b.addColorStop(0, rgba(M.acc, .16)); b.addColorStop(1, rgba(M.acc, 0)); ctx.fillStyle = b; ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2); }
+    logoEn(ctx, 540, 320 - (1 - k1) * 30, 220, k1);
+    textoC(ctx, NOMBRE_KIT.cob, 540, 630, F(800, 46, 'Manrope'), k1, M.acc2);
+    const ky = (1 - eOut(k2)) * 60; ctx.globalAlpha = clamp(k2 * 1.5, 0, 1); sombra(ctx, 'rgba(0,0,0,.35)', 50, 18); ctx.fillStyle = M.acc2; rr(ctx, 110, 700 + ky, 860, 540, 56); ctx.fill(); sinSombra(ctx); ctx.globalAlpha = 1;
+    textoC(ctx, 'Escribinos', 540, 845 + ky, F(800, 88, 'Manrope'), k2, M.tinta);
+    if (k3 > 0) { const {s} = ajustar(ctx, pw, 'Manrope', 800, 700, 1, 150, 80); ctx.font = F(800, s, 'Manrope'); const tw = ctx.measureText(pw).width; ctx.save(); ctx.translate(540, 1015 + ky); const sc = .85 + .15 * eBack(k3); ctx.scale(sc, sc); ctx.globalAlpha = clamp(k3 * 2, 0, 1);
+      ctx.fillStyle = M.apoyo; rr(ctx, -tw / 2 - 50, -s * .62, tw + 100, s * 1.24, s * .62); ctx.fill(); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(pw, 0, 4); ctx.textBaseline = 'alphabetic'; ctx.restore(); ctx.globalAlpha = 1;
+      registrar('titulo', 540 - tw / 2 - 50, 1015 - s * .62, tw + 100, s * 1.24, pw, s); }
+    lineaWa(ctx, 1170 + ky, k4, 62, M.tinta);
+  } else { // autos: azul profundo, franjas de velocidad y la PALABRA en un paralelogramo eléctrico
+    const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, M.base); g.addColorStop(1, M.fondo); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.save(); ctx.transform(1, 0, -.35, 1, 0, 0); for (let i = 0; i < 7; i++) { const y = 140 + i * 260, w = 600 + (i % 3) * 300, sp = ((t * (700 + i * 90) + i * 400) % 2600) - 900; ctx.fillStyle = rgba(i % 2 ? M.acc : M.apoyo, .12 + (i % 3) * .05); ctx.fillRect(sp, y, w, 10 + (i % 2) * 14); } ctx.restore();
+    logoEn(ctx, 540, 290 - (1 - k1) * 30, 300, k1);
+    textoC(ctx, mayus(NOMBRE_KIT.autos), 540, 680, F(800, 42, 'Archivo'), k1, M.acc);
+    if (k2 > 0) { const tx = mayus('Escribinos'); ctx.save(); ctx.translate(540 - (1 - eOut(k2)) * 200, 830); ctx.transform(1, 0, -.12, 1, 0, 0); ctx.globalAlpha = k2; ctx.fillStyle = M.claro; ctx.font = F(800, 96, 'Archivo'); ctx.textAlign = 'center'; ctx.fillText(tx, 0, 0); const w = ctx.measureText(tx).width; ctx.restore(); ctx.globalAlpha = 1; registrar('titulo', 540 - w / 2, 830 - 77, w, 96, tx, 96); }
+    if (k3 > 0) { const {s} = ajustar(ctx, pw, 'Archivo', 900, 760, 1, 180, 90); ctx.font = F(900, s, 'Archivo'); const tw = ctx.measureText(pw).width; const ent = (1 - eOut(k3)) * 900;
+      ctx.save(); ctx.translate(540 + ent, 1040); ctx.transform(1, 0, -.18, 1, 0, 0); sombra(ctx, rgba(M.acc, .6), 50, 0); ctx.fillStyle = M.apoyo; ctx.fillRect(-tw / 2 - 60, -s * .62, tw + 120, s * 1.24); sinSombra(ctx);
+      ctx.fillStyle = M.acc; ctx.fillRect(-tw / 2 - 60, s * .5, tw + 120, s * .12); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(pw, 0, 6); ctx.textBaseline = 'alphabetic'; ctx.restore();
+      registrar('titulo', 540 - tw / 2 - 60, 1040 - s * .62, tw + 120, s * 1.24, pw, s); }
+    lineaWa(ctx, 1270, k4, 70, '#fff', 'Archivo');
+  }
   ctx.textAlign = 'left';
+}
+
+// botón chico de la llamada a la acción, arriba, mientras termina la voz del cierre
+function chipCierre(ctx, k) { if (k <= 0) return; const tx = mayus(`${TL.palabra} al WhatsApp`); ctx.font = F(800, 46, M.fs); const tw = ctx.measureText(tx).width; const w = tw + 130, h = 92, x = 540 - w / 2, y = 250 - (1 - eOut(k)) * 40;
+  ctx.globalAlpha = k; sombra(ctx, 'rgba(0,0,0,.45)', 24, 8); ctx.fillStyle = rgba(M.fondo, .88); rr(ctx, x, y, w, h, h / 2); ctx.fill(); sinSombra(ctx); ctx.strokeStyle = M.acc; ctx.lineWidth = 4; rr(ctx, x, y, w, h, h / 2); ctx.stroke();
+  waIcono(ctx, x + 52, y + h / 2, 26); ctx.fillStyle = M.claro; ctx.textAlign = 'left'; ctx.fillText(tx, x + 96, y + h / 2 + 16); ctx.globalAlpha = 1; registrar('titulo', x, y, w, h, tx, 46); }
+
+function escCierre(ctx, e, t, ei) {
+  const u = t - e.t0; const fin = finPlaca(e);
+  if (t < fin || e.t1 - fin < .5) return placaCierre(ctx, u, t);
+  // cola de la voz: vuelve la historia (corte limpio, cámara nueva) y el botón queda arriba
+  const e2 = {...e, plano: 'personaje', tomas: [[fin, e.t1, 1]]}; const ob = (e.objeto || '').toLowerCase();
+  if (/llave|reloj|ticket|credencial|calendario/.test(ob)) escObjeto(ctx, {...e2, plano: 'objeto'}, t, ei, false); else escPersonaje(ctx, e2, t, ei);
+  chipCierre(ctx, clamp((t - fin) / .3, 0, 1));
 }
 
 function lineasVelocidad(ctx, k, cy = 900) { if (k <= 0) return; const r = rng(11); ctx.fillStyle = `rgba(255,255,255,${.22 * k})`;
@@ -337,7 +439,8 @@ function escena(ctx, ei, t) { const e = TL.escenas[ei];
   ctx.save(); ctx.fillStyle = M.fondo; ctx.fillRect(0, 0, W, H);
   switch (e.plano) { case 'objeto': escObjeto(ctx, e, t, ei, false); break; case 'documento': escObjeto(ctx, e, t, ei, true); break; case 'chat': escChat(ctx, e, t, ei); break;
     case 'contraste': escContraste(ctx, e, t, ei); break; case 'impacto': escImpacto(ctx, e, t, ei); break; case 'cierre': escCierre(ctx, e, t, ei); break;
-    case 'calle': escCalle(ctx, e, t, ei); break; default: escPersonaje(ctx, e, t, ei); }
+    case 'calle': escCalle(ctx, e, t, ei); break;
+    default: if (FORZAR == null && quiereInserto(e, ei) && camara(e, t).v === 0) insertoCelular(ctx, e, t, ei, camara(e, t)); else escPersonaje(ctx, e, t, ei); }
   if (ei === 0 && t < .35) lineasVelocidad(ctx, 1 - t / .35);
   ctx.restore(); }
 

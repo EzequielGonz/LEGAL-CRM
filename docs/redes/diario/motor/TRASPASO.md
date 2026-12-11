@@ -150,3 +150,25 @@ Sin commit. Sin render nuevo desde el reinicio. El código parsea entero (`node 
   Después mirar `prueba/retencion/salida/ganchos.json` (3 entradas g0–g2) y `salida/revision/vita-1230-r2-g*-revision.json`; luego `--gancho 2` solo.
 - **Estáticos:** la portada con poco cuerpo todavía puede dar «espacio muerto» (vita-prueba-c-1, cob-prueba-c-3). Falta la pasada con `naksha:design-critique` y `slop-patterns`.
 - **APRENDIZAJE.md** (método de medición con Metricool): no empezado.
+## Equipo escenas, objetos, cierre y música · 11/12
+
+Trabajo en paralelo con los equipos de personaje y de revisión: no se tocaron `pj.js`, `escPersonaje`, `escCalle`, `grado()`, los visemas, `revisar_reel.py` ni `estaticos.py`.
+
+| Punto | Qué quedó | Dónde |
+|---|---|---|
+| Objetos nuevos | Radiografía de rodilla en negatoscopio (con el pulso en la articulación), casco de reparto, termómetro de vidrio sin números. La lupa ahora agranda de verdad lo que tiene abajo (papel o radiografía). | `reel/objetos.js` (`radiografia`, `casco`, `termometro`, `lupaSobre`, despacho de `dibujarObjeto`) |
+| Inserto del celular | En una escena de personaje con celular y una notificación citada («…»), la primera toma es el celular en la mano con la notificación grande (VITA: «ALTA MÉDICA» legible al segundo 1). El celular vibra y suena. | `reel/motor.js` (`quiereInserto`, `insertoCelular`, despacho en `escena`), `reel.py` (`inserto_t`) |
+| Ticket que se estira | La impresora está abajo y el papel crece hacia arriba renglón por renglón, con la cámara que lo sigue; el total salta al final con «?» (sin montos). En las escenas siguientes solo se imprimen los renglones nuevos. Cada renglón tiene su sonido de impresora. | `objetos.js` (`ticket`, `altoTicket`), `motor.js` (`renglones`, `escObjeto`), `reel.py` (`renglones_t`) |
+| Letra mínima | `texto()` sube la letra hasta 40 px efectivos (escala de reposo del objeto), suma un renglón o recorta con «…» si no entra. Las cajas de texto llevan el campo `px` con el tamaño efectivo en pantalla, para que la revisión lo controle. Burbujas del chat con el mismo mínimo. | `objetos.js`, `base.js` (`registrar`/`registrarCtx` con `px` opcional), `motor.js` (`escChat`) |
+| 55 % de arriba | En los planos de objeto el objeto vive entre y = 250 y 1056 (`LIM_OBJ`, `CY_OBJ` = 640) y el fundido de abajo arranca en 1076: el subtítulo (1265–1395) no lo pisa. El papel tiene el alto de sus renglones reales, así entra más grande. | `motor.js` (`escObjeto`), `objetos.js` (`altoPapel`) |
+| Contraste | El barrido diagonal se cambió por un corte limpio en la frase, con empujón de cámara y un destello corto: nunca dos escenas en un cuadro. El sonido del corte cae en el mismo instante. | `motor.js` (`escContraste`), `reel.py` (`corte_t`) |
+| Cierre por marca | Placa propia, 2 s como máximo: VITA editorial (azul noche, marco dorado que se dibuja, Playfair); Kocos Marketing con bandas naranjas y la palabra como sticker; Compara Tu Obra Social con tarjeta clara redondeada; Automotores Kocos con franjas de velocidad y paralelogramo eléctrico. Si la voz del cierre sigue, vuelve la historia con un botón chico «PALABRA al WhatsApp» arriba. | `motor.js` (`placaCierre`, `escCierre`, `chipCierre`, `finPlaca`), `reel.py` (`fin_placa`) |
+| Música | Síntesis propia en capas y estéreo: pad con coro, arpegio en ping-pong con eco, bajo, batería con swing y dinámica, campanas FM de contramelodía, reverb por convolución. Hueco en 1–4 kHz para la voz, corte con barrido antes de cada impacto, resolución en la tónica en el cierre. Si falla, vuelve la música de antes. `MOTOR_STEMS=1` guarda voz y música por separado para medir. | `sonido.py` (`musica2`, `musica_loop2`), `reel.py` (`mezclar`) |
+| Placas | Taller: el auto tapado (parecía garaje) se cambió por un 0 km de código, laqueado en el azul de la marca, sobre plataforma con aro de luz, piso pulido y tiras de luz en el techo. Local: el cuadro ya no queda detrás de la estantería, piso de tono medio, mostrador más chico y aberturas de aluminio apoyadas contra la pared. Clave `-v6` solo para local y taller. | `m3d/mundo.js` (`auto0km`, `setInterior`), `m3d/ambientes.js`, `motor.js` (clave) |
+
+**A medias y paso siguiente (equipo escenas):**
+- Música: con ganancia .32 y achique .72 queda, medida con los stems (`MOTOR_STEMS=1`), 9 a 10 dB bajo la voz en integrado y una mediana de −14 a −15 dB mientras se habla; final −14,0 LUFS, picos −1,3 a −1,5 dBFS (lote 11/12 13:23 UTC, ya con el trabajo del equipo de personaje sumado).
+- Casco y termómetro existen en `objetos.js`, pero ningún plano de objeto del plan de prueba los pide. Hoy solo aparecen en escenas de personaje.
+- `base.js` guarda `px` (tamaño efectivo de letra) en cada caja registrada: falta que `revisar_reel.py` (otro equipo) marque las menores de 40.
+- La heurística de «cuadro partido» de la revisión avisa en los cuadros del ticket (impresora arriba de fondo liso). Es un falso aviso: conviene que la revisión excluya ese plano.
+- La mano del inserto del celular se puede afinar (dedos).
