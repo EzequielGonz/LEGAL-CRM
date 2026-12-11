@@ -56,6 +56,7 @@ def main():
     if pico is not None and pico > -0.5: prob.append(f'pico {pico} dBFS: satura')
     for s0, s1 in sil:
         if s1 - s0 > 1.2 and s1 < dur - .3: avisos.append(f'silencio de {s1 - s0:.1f} s en {s0:.1f}')
+    if not 28 <= dur <= 35.5: avisos.append(f'duración {dur:.1f} s (pedido: 28 a 35 s)')
     # cajas de texto: desbordes y solapes
     if a.cajas and Path(a.cajas).exists():
         cajas = json.loads(Path(a.cajas).read_text())
@@ -71,6 +72,11 @@ def main():
                         continue  # líneas de un mismo bloque
                     if solapa(tx[i], tx[j]) > .08:
                         prob.append(f"{t}: texto encimado «{tx[i]['texto']}» con «{tx[j]['texto']}»")
+            # el subtítulo no pisa el texto de un objeto (pantalla del celu, papel, monitor)
+            for su in (c for c in lista if c['tipo'] == 'sub'):
+                for ob in (c for c in lista if c['tipo'] == 'objeto'):
+                    if solapa(su, ob) > .08:
+                        prob.append(f"{t}: el subtítulo «{su['texto']}» pisa «{ob['texto']}» del objeto")
     # hoja de contactos (cuadros cada 0,5 s)
     with tempfile.TemporaryDirectory() as d:
         subprocess.run(['ffmpeg', '-v', 'error', '-i', str(mp4), '-vf', 'fps=2,scale=216:384', f'{d}/c%04d.jpg'], check=True)

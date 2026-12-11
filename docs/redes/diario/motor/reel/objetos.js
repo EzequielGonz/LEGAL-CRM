@@ -1,6 +1,7 @@
 // Objetos protagonistas de los planos «objeto» y «documento», dibujados a mano en Canvas (sin fotos ni marcas reales).
 // Todos se dibujan centrados en el origen, para un cuadro de ~760 px de ancho. o: {t, k (0..1 entrada), M, textos, foco}
-import {rr, sh, rgba, clamp, eOut, lerp, ajustar, registrar, sombra, sinSombra} from './base.js';
+import {rr, sh, rgba, clamp, eOut, eBack, lerp, ajustar, registrarCtx, sombra, sinSombra} from './base.js';
+const registrar = () => {};
 
 const ft = (M, w = 800, s = 40) => `${w} ${s}px "${M.fs}"`;
 
@@ -29,7 +30,7 @@ export function celular(ctx, o) {
     ctx.fillStyle = i === 0 ? M.malo : M.acc; rr(ctx, -W / 2 + 52, y + 20, 44, 44, 12); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.font = '800 28px "Manrope"'; ctx.fillText('!', -W / 2 + 74, y + 53);
     ctx.textAlign = 'left'; ctx.fillStyle = '#6a6a72'; ctx.font = '700 19px "Manrope"'; ctx.fillText((o.app || 'AVISO').toUpperCase() + ' · ahora', -W / 2 + 108, y + 36);
-    texto(ctx, M, n, -W / 2 + 56, y + 96, W - 112, 44, 800, '#111', 1); registrar('objeto', -W / 2 + 34, y, W - 68, 130, n); ctx.textAlign = 'center'; ctx.globalAlpha = 1; });
+    texto(ctx, M, n, -W / 2 + 56, y + 98, W - 112, 50, 800, '#111', 1); registrarCtx(ctx, 'objeto', -W / 2 + 34, y, W - 68, 130, n); ctx.textAlign = 'center'; ctx.globalAlpha = 1; });
   ctx.restore();
   ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.beginPath(); ctx.moveTo(-W / 2, -H / 2); ctx.lineTo(W / 2 - 120, -H / 2); ctx.lineTo(-W / 2, H / 2 - 200); ctx.fill();
 }
@@ -43,14 +44,14 @@ export function papel(ctx, o) {
   // encabezado
   const cab = o.titulo || {telegrama: 'TELEGRAMA', recibo: 'RECIBO DE SUELDO', contrato: 'CONTRATO', formulario: 'FORMULARIO', folleto: 'PLAN 0 KM', cartilla: 'CARTILLA', carta: 'AVISO'}[tipo] || 'DOCUMENTO';
   ctx.fillStyle = tipo === 'telegrama' ? '#2d3f7a' : sh(M.base, -.1); ctx.fillRect(-W / 2, -H / 2, W, 120);
-  texto(ctx, M, cab, -W / 2 + 46, -H / 2 + 78, W - 92, 46, 800, '#fff', 1); registrar('objeto', -W / 2, -H / 2, W, 120, cab);
+  texto(ctx, M, cab, -W / 2 + 46, -H / 2 + 80, W - 92, 54, 800, '#fff', 1); registrarCtx(ctx, 'objeto', -W / 2, -H / 2, W, 120, cab);
   // renglones con texto real (lo que dice la escena) y líneas de relleno
   const L = o.lineas || []; let y = -H / 2 + 200;
   for (let i = 0; i < 9; i++) { const real = L[i];
     if (o.resaltar === i && real) { const w = Math.min(W - 92, ctx.measureText ? 610 : 610); ctx.fillStyle = rgba('#f5d90a', .7); ctx.fillRect(-W / 2 + 36, y - 46, (w + 16) * clamp(o.kRes ?? 1, 0, 1), 62); }
-    if (real) { const h = texto(ctx, M, real, -W / 2 + 46, y, W - 92, 42, i === o.resaltar ? 800 : 600, '#23201b', 1); registrar('objeto', -W / 2 + 46, y - 34, W - 92, h, real); }
+    if (real) { const h = texto(ctx, M, real, -W / 2 + 46, y, W - 92, 50, i === o.resaltar ? 800 : 600, '#23201b', 1); registrarCtx(ctx, 'objeto', -W / 2 + 46, y - 34, W - 92, h, real); }
     else { ctx.fillStyle = 'rgba(60,50,40,.16)'; ctx.fillRect(-W / 2 + 46, y - 18, (W - 92) * (.55 + ((i * 37) % 40) / 100), 14); }
-    y += 84; }
+    y += 96; }
   ctx.strokeStyle = 'rgba(40,30,20,.5)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(W / 2 - 300, H / 2 - 90); ctx.bezierCurveTo(W / 2 - 250, H / 2 - 140, W / 2 - 200, H / 2 - 60, W / 2 - 80, H / 2 - 110); ctx.stroke();
   ctx.restore();
 }
@@ -62,24 +63,25 @@ export function sello(ctx, o) {
   const c = M.mayus ? M.acc : (M === undefined ? '#c33' : (o.color || M.acc)); ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = 12;
   const txt = o.texto || 'OJO'; ctx.font = `900 92px "${M.ft}"`; const w = Math.max(320, ctx.measureText(txt).width + 90);
   rr(ctx, -w / 2, -80, w, 160, 26); ctx.stroke(); ctx.lineWidth = 4; rr(ctx, -w / 2 + 16, -64, w - 32, 128, 18); ctx.stroke();
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, 0, 6); registrar('objeto', -w / 2, -80, w, 160, txt);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, 0, 6); registrarCtx(ctx, 'objeto', -w / 2, -80, w, 160, txt);
   ctx.restore(); ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic';
 }
 
 // ticket que se imprime renglón por renglón (sin montos inventados)
 export function ticket(ctx, o) {
-  const {M} = o; const W = 560; const L = o.lineas || ['PRECIO DE LISTA']; const n = L.length; const H = 230 + n * 92;
+  const {M} = o; const W = 640; const L = o.lineas || ['PRECIO DE LISTA']; const n = L.length; const H = 230 + n * 100;
   const sale = clamp(o.k * 1.15, 0, 1); const vis = H * sale;
   ctx.save(); ctx.fillStyle = '#1b1e24'; rr(ctx, -W / 2 - 50, -H / 2 - 70, W + 100, 90, 24); ctx.fill(); ctx.fillStyle = '#0a0b0e'; ctx.fillRect(-W / 2 - 10, -H / 2 - 22, W + 20, 12);
   ctx.beginPath(); ctx.rect(-W / 2 - 20, -H / 2 - 16, W + 40, vis + 30); ctx.clip();
   sombra(ctx, 'rgba(0,0,0,.45)', 40, 20); ctx.fillStyle = '#fbfaf6'; ctx.beginPath(); ctx.moveTo(-W / 2, -H / 2 - 16); ctx.lineTo(W / 2, -H / 2 - 16); ctx.lineTo(W / 2, H / 2 - 16);
   for (let i = 0; i <= 14; i++) ctx.lineTo(W / 2 - i * W / 14, H / 2 - 16 + (i % 2 ? 16 : 0)); ctx.closePath(); ctx.fill(); sinSombra(ctx);
   ctx.fillStyle = '#222'; ctx.font = `800 28px "${M.fs}"`; ctx.textAlign = 'center'; ctx.fillText('— — — — — — — — — —', 0, -H / 2 + 40);
-  L.forEach((l, i) => { const y = -H / 2 + 120 + i * 92; const ult = i === n - 1;
-    if (ult) { ctx.fillStyle = M.acc; ctx.fillRect(-W / 2 + 30, y - 52, W - 60, 76); }
-    texto(ctx, M, l, -W / 2 + 50, y, W - 100, ult ? 40 : 34, 800, ult ? '#fff' : '#1b1b1b', 1);
+  L.forEach((l, i) => { const y = -H / 2 + 125 + i * 100; const ult = i === n - 1 && n > 1 && o.total !== false; const kd = ult ? clamp(o.kTotal ?? 1, 0, 1) : 1;
+    if (ult) { ctx.save(); ctx.translate(0, y - 14); const sc = 1 + (1 - eBack(kd)) * .5 + (o.duele || 0) * Math.sin(o.t * 40) * .02; ctx.scale(sc, sc); ctx.translate(0, -(y - 14));
+      ctx.fillStyle = o.duele ? M.malo : M.acc; ctx.fillRect(-W / 2 + 26, y - 58, W - 52, 86); }
+    texto(ctx, M, l, -W / 2 + 50, y, W - 100, ult ? 48 : 44, 800, ult ? '#fff' : '#1b1b1b', 1); if (ult) ctx.restore();
     if (!ult) { ctx.fillStyle = '#1b1b1b'; ctx.font = `800 34px "${M.fs}"`; ctx.textAlign = 'right'; ctx.fillText('+', W / 2 - 50, y); ctx.textAlign = 'left'; }
-    registrar('objeto', -W / 2 + 30, y - 40, W - 60, 50, l); });
+    registrarCtx(ctx, 'objeto', -W / 2 + 30, y - 40, W - 60, 50, l); });
   ctx.restore();
 }
 
@@ -131,6 +133,10 @@ export function sobre(ctx, o) { ctx.save(); sombra(ctx, 'rgba(0,0,0,.45)', 50, 2
 // elige y dibuja. Devuelve el «foco» (punto donde la cámara hace el primer plano), en coordenadas del objeto.
 export function dibujarObjeto(ctx, tipo, o) {
   const t = (tipo || '').toLowerCase();
+  if (/calendario|fecha|agenda/.test(t)) { calendario(ctx, o); return [0, 0]; }
+  if (/credencial|tarjeta/.test(t)) { credencial(ctx, o); return [0, 0]; }
+  if (/grafico|gráfico|contador|monitor|pantalla|pizarra|cartel|numero|número|barra|termometro|termómetro/.test(t)) { monitor(ctx, o); return [0, 0]; }
+  if (/lista|checklist|pasos/.test(t)) { lista(ctx, o); return [0, 0]; }
   if (/celular|whatsapp|notific|telefono|teléfono|mensaje/.test(t)) { celular(ctx, o); return [0, 0]; }
   if (/ticket|presupuesto|cuenta/.test(t)) { ticket(ctx, o); return [0, 120]; }
   if (/reloj|hora|tiempo|cron/.test(t)) { reloj(ctx, o); return [0, 0]; }
@@ -141,4 +147,54 @@ export function dibujarObjeto(ctx, tipo, o) {
   if (/sobre|carta|mail/.test(t)) { sobre(ctx, o); return [0, 0]; }
   const tp = /telegrama/.test(t) ? 'telegrama' : /recibo/.test(t) ? 'recibo' : /contrato/.test(t) ? 'contrato' : /folleto|plan/.test(t) ? 'folleto' : /cartilla/.test(t) ? 'cartilla' : /formulario|alta/.test(t) ? 'formulario' : 'documento';
   papel(ctx, {...o, tipo: tp}); return [0, -150 + (o.resaltar ?? 2) * 74];
+}
+
+// calendario de pared: marca los días que nombra la escena
+export function calendario(ctx, o) {
+  const {M} = o; const W = 640, H = 720; const dias = o.dias || []; const mes = (o.mes || 'DICIEMBRE').toUpperCase();
+  sombra(ctx, 'rgba(0,0,0,.5)', 60, 30); ctx.fillStyle = '#f7f4ec'; rr(ctx, -W / 2, -H / 2, W, H, 18); ctx.fill(); sinSombra(ctx);
+  ctx.fillStyle = M.malo; rr(ctx, -W / 2, -H / 2, W, 140, 18); ctx.fill(); ctx.fillRect(-W / 2, -H / 2 + 100, W, 40);
+  for (const x of [-180, 180]) { ctx.fillStyle = '#333'; rr(ctx, x - 12, -H / 2 - 30, 24, 60, 10); ctx.fill(); }
+  ctx.fillStyle = '#fff'; ctx.font = `900 64px "${M.ft}"`; ctx.textAlign = 'center'; ctx.fillText(mes, 0, -H / 2 + 96); registrarCtx(ctx, 'objeto', -W / 2, -H / 2, W, 140, mes);
+  const c0 = 4; for (let d = 1; d <= 31; d++) { const k = d - 1 + c0; const cx = -W / 2 + 60 + (k % 7) * 87, cy = -H / 2 + 220 + Math.floor(k / 7) * 92;
+    const marc = dias.includes(d) || (dias.length === 2 && d >= dias[0] && d <= dias[1]);
+    if (marc) { const kk = eOut(clamp((o.k ?? 1) * 1.6 - (d - (dias[0] || d)) * .04, 0, 1)); ctx.fillStyle = rgba(M.acc, .95); ctx.beginPath(); ctx.arc(cx, cy - 16, 38 * kk, 0, 7); ctx.fill(); }
+    ctx.fillStyle = marc ? '#fff' : '#3a3530'; ctx.font = `${marc ? 900 : 700} 40px "${M.fs}"`; ctx.fillText(String(d), cx, cy); }
+  ctx.textAlign = 'left';
+}
+// credencial plástica de la cobertura (sin marca real)
+export function credencial(ctx, o) {
+  const {M} = o; const W = 680, H = 430; ctx.save(); ctx.rotate(-.06 + Math.sin(o.t * 1.3) * .03);
+  sombra(ctx, 'rgba(0,0,0,.5)', 60, 30); const g = ctx.createLinearGradient(-W / 2, -H / 2, W / 2, H / 2); g.addColorStop(0, sh(M.acc, .2)); g.addColorStop(1, sh(M.base, -.1));
+  ctx.fillStyle = g; rr(ctx, -W / 2, -H / 2, W, H, 34); ctx.fill(); sinSombra(ctx);
+  ctx.fillStyle = '#e8c46a'; rr(ctx, -W / 2 + 50, -60, 90, 70, 12); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 2; for (let i = 1; i < 3; i++) { ctx.beginPath(); ctx.moveTo(-W / 2 + 50, -60 + i * 23); ctx.lineTo(-W / 2 + 140, -60 + i * 23); ctx.stroke(); }
+  ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.font = `800 44px "${M.fs}"`; ctx.fillText(o.titulo || 'CREDENCIAL', -W / 2 + 50, -H / 2 + 80); registrarCtx(ctx, 'objeto', -W / 2 + 50, -H / 2 + 40, 400, 50, 'credencial');
+  ctx.fillStyle = 'rgba(255,255,255,.55)'; for (let i = 0; i < 3; i++) rr(ctx, -W / 2 + 50, 60 + i * 40, 330 - i * 60, 16, 8), ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.beginPath(); ctx.arc(W / 2 - 80, -H / 2 + 60, 160, 0, 7); ctx.fill(); ctx.restore();
+}
+// monitor o pizarra del lugar: un número que sube, o la frase clave escrita
+export function monitor(ctx, o) {
+  const {M} = o; const W = 820, H = 560; ctx.fillStyle = '#15171c'; sombra(ctx, 'rgba(0,0,0,.55)', 60, 30); rr(ctx, -W / 2, -H / 2, W, H, 26); ctx.fill(); sinSombra(ctx);
+  ctx.fillStyle = '#2a2d33'; ctx.fillRect(-30, H / 2, 60, 90); rr(ctx, -150, H / 2 + 80, 300, 24, 12); ctx.fill();
+  const g = ctx.createLinearGradient(0, -H / 2, 0, H / 2); g.addColorStop(0, sh(M.fondo, .12)); g.addColorStop(1, sh(M.fondo, -.2)); ctx.fillStyle = g; rr(ctx, -W / 2 + 24, -H / 2 + 24, W - 48, H - 48, 14); ctx.fill();
+  ctx.save(); rr(ctx, -W / 2 + 24, -H / 2 + 24, W - 48, H - 48, 14); ctx.clip();
+  // barras de fondo
+  for (let i = 0; i < 9; i++) { const hb = (40 + ((i * 53) % 170)) * clamp((o.k ?? 1) * 1.4 - i * .05, 0, 1); ctx.fillStyle = rgba(i === 6 ? M.malo : M.acc, .25); ctx.fillRect(-W / 2 + 60 + i * 80, H / 2 - 60 - hb, 50, hb); }
+  ctx.textAlign = 'center';
+  if (o.numero != null) { const v = Math.round(o.numero * eOut(clamp((o.k ?? 1) * 1.2, 0, 1))); ctx.fillStyle = o.malo ? M.malo : M.acc; ctx.font = `900 230px "${M.ft}"`; ctx.fillText(String(v), 0, 70);
+    registrarCtx(ctx, 'objeto', -300, -110, 600, 200, String(o.numero)); if (o.de) { ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.font = `700 52px "${M.fs}"`; ctx.fillText(`de ${o.de}`, 0, 170); } }
+  else { const {s, lineas} = ajustar(ctx, (o.frase || '').toUpperCase(), M.ft, 900, W - 140, 3, 120, 50); ctx.font = `900 ${s}px "${M.ft}"`; ctx.fillStyle = '#fff';
+    lineas.forEach((l, i) => ctx.fillText(l, 0, -((lineas.length - 1) * s * .55) + i * s * 1.1 + s * .35)); registrarCtx(ctx, 'objeto', -W / 2 + 70, -s * lineas.length * .6, W - 140, s * lineas.length * 1.1, o.frase || ''); }
+  ctx.restore(); ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.beginPath(); ctx.moveTo(-W / 2 + 24, -H / 2 + 24); ctx.lineTo(0, -H / 2 + 24); ctx.lineTo(-W / 2 + 24, H / 2 - 100); ctx.fill();
+}
+// lista que se tilda renglón por renglón
+export function lista(ctx, o) {
+  const {M} = o; const L = (o.lineas && o.lineas.length ? o.lineas : ['Paso 1', 'Paso 2', 'Paso 3']).slice(0, 5); const W = 680, H = 220 + L.length * 120;
+  ctx.save(); ctx.rotate(-.03); sombra(ctx, 'rgba(0,0,0,.5)', 60, 30); ctx.fillStyle = '#6b4a2b'; rr(ctx, -W / 2 - 24, -H / 2 - 24, W + 48, H + 48, 22); ctx.fill(); sinSombra(ctx);
+  ctx.fillStyle = '#fbf8f0'; rr(ctx, -W / 2, -H / 2, W, H, 12); ctx.fill(); ctx.fillStyle = '#9aa0a8'; rr(ctx, -80, -H / 2 - 50, 160, 56, 14); ctx.fill();
+  L.forEach((l, i) => { const y = -H / 2 + 150 + i * 120; const kk = clamp((o.k ?? 1) * (L.length + 1) - i - .5, 0, 1);
+    ctx.strokeStyle = '#8a8378'; ctx.lineWidth = 5; rr(ctx, -W / 2 + 50, y - 48, 64, 64, 12); ctx.stroke();
+    if (kk > 0) { ctx.strokeStyle = M.acc; ctx.lineWidth = 12; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-W / 2 + 62, y - 16); ctx.lineTo(-W / 2 + 62 + 18 * Math.min(1, kk * 2), y - 16 + 18 * Math.min(1, kk * 2)); if (kk > .5) ctx.lineTo(-W / 2 + 80 + 34 * (kk - .5) * 2, y - 2 - 44 * (kk - .5) * 2); ctx.stroke(); }
+    texto(ctx, M, l.charAt(0).toUpperCase() + l.slice(1), -W / 2 + 140, y, W - 180, 52, 800, '#23201b', 1); registrarCtx(ctx, 'objeto', -W / 2 + 140, y - 52, W - 180, 60, l); });
+  ctx.restore();
 }

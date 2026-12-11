@@ -7,7 +7,8 @@ const PELOS = ['#1d1512', '#2f2119', '#4a3020', '#6b4528', '#8a5a2b', '#b07a3a']
 
 // Expresiones: cejas (subida del lado interno, altura), ojos (apertura, párpado), boca (curva, apertura, ancho)
 const EXP = {
-  neutro:      {ci: .1, cy: 0, ojo: 1, parp: .18, bc: .25, ab: 0, an: 1, rubor: 0, cab: 0, feliz: 0},
+  neutro:      {ci: .15, cy: 0, ojo: 1, parp: .2, bc: .02, ab: 0, an: .92, rubor: 0, cab: 0, feliz: 0},
+  dolor:       {ci: 1.7, cy: 7, ojo: .78, parp: .45, bc: -.85, ab: .22, an: 1.12, rubor: .35, cab: -7, feliz: 0},
   preocupado:  {ci: 1.5, cy: 4, ojo: 1.08, parp: .22, bc: -.55, ab: .08, an: .78, rubor: 0, cab: -5, feliz: 0},
   enojado:     {ci: -1.15, cy: 6, ojo: .86, parp: .42, bc: -.7, ab: .32, an: 1.08, rubor: 1, cab: 3, feliz: 0},
   sorprendido: {ci: .55, cy: -16, ojo: 1.34, parp: 0, bc: 0, ab: .85, an: .58, rubor: 0, cab: -2, feliz: 0},
@@ -20,6 +21,7 @@ const GESTO = {
   enojado: {R: [-150, 215], L: [150, 215], puno: true},
   sorprendido: {R: [-185, -120], L: [185, -120], abierta: true},
   aliviado: {R: [-28, 150], L: [176, 430], abierta: true},
+  dolor: {R: [-96, 330], L: [150, 420], puno: true},
 };
 
 export function aspectoDe(a = {}) {
@@ -82,7 +84,7 @@ export function crearPersonaje(asp) {
       ctx.fillStyle = A.ojos; ctx.beginPath(); ctx.arc(mx, my + 2, 11.5, 0, 7); ctx.fill(); ctx.fillStyle = '#0b0705'; ctx.beginPath(); ctx.arc(mx, my + 2, ex.ojo > 1.2 ? 5 : 6.5, 0, 7); ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.beginPath(); ctx.arc(mx + 4, my - 3, 3.6, 0, 7); ctx.fill();
       // párpado superior inclinado según la emoción
-      const p = clamp(ex.parp + parpadeo, 0, 1); const incl = (o.emo === 'enojado' ? 1 : o.emo === 'preocupado' ? -1 : 0) * s * 10;
+      const p = clamp(ex.parp + parpadeo, 0, 1); const incl = (o.emo === 'enojado' ? 1 : (o.emo === 'preocupado' || o.emo === 'dolor') ? -1 : 0) * s * 10;
       ctx.fillStyle = sh(P, -.05); ctx.beginPath(); ctx.moveTo(-rx - 4, -ry - 4); ctx.lineTo(rx + 4, -ry - 4); ctx.lineTo(rx + 4, -ry + p * 2 * ry - incl); ctx.lineTo(-rx - 4, -ry + p * 2 * ry + incl); ctx.closePath(); ctx.fill();
       ctx.strokeStyle = '#21140f'; ctx.lineWidth = 3.4; ctx.beginPath(); ctx.moveTo(-rx - 2, -ry + p * 2 * ry + incl); ctx.lineTo(rx + 2, -ry + p * 2 * ry - incl); ctx.stroke();
       ctx.restore(); ctx.strokeStyle = 'rgba(40,22,16,.55)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, 7); ctx.stroke(); ctx.restore();
@@ -95,7 +97,7 @@ export function crearPersonaje(asp) {
     ctx.fillStyle = rgba(sh(P, -.3), .5); ctx.beginPath(); ctx.ellipse(luz * -3, -128, 12, 8, 0, 0, 7); ctx.fill();
     ctx.fillStyle = rgba(sh(P, .25), .55); ctx.beginPath(); ctx.ellipse(luz * 4, -138, 5, 7, 0, 0, 7); ctx.fill();
     // boca con sincronía de labios
-    const ab = clamp(ex.ab + habla * (o.emo === 'sorprendido' ? .2 : .62), 0, 1.1); const an = 27 * ex.an; const my = -98; const cv = ex.bc * 15;
+    const ab = clamp(ex.ab + habla * (o.emo === 'sorprendido' ? .2 : o.emo === 'aliviado' ? .62 : .5), 0, 1.1); const an = 27 * ex.an; const my = -98; const cv = ex.bc * 15;
     if (ab < .07) { ctx.strokeStyle = '#4a1d1d'; ctx.lineWidth = 6.5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-an, my - cv); ctx.quadraticCurveTo(0, my + cv * 1.3, an, my - cv); ctx.stroke(); }
     else { const h = 8 + ab * 34; const w = o.emo === 'sorprendido' ? an * .9 + ab * 2 : an;
       ctx.fillStyle = '#4b1518'; ctx.beginPath(); ctx.moveTo(-w, my - cv);
@@ -171,7 +173,7 @@ export function crearPersonaje(asp) {
   // o: {emo, k, t, habla, x, y, s, entero, camina, prop(dibujaProp), sacude, luz, mira}
   return {A, dibujar(ctx, o) {
     const emo = o.emo || 'neutro'; const ex = esp(emo, o.k ?? 1); const t = o.t; const luz = o.luz ?? 1;
-    const resp = Math.sin(t * 2.1 + fase) * .012; const temb = emo === 'enojado' ? ruido(t * 9, 3) * 3.5 : emo === 'preocupado' ? ruido(t * 4, 1) * 1.2 : 0;
+    const resp = Math.sin(t * 2.1 + fase) * .012; const temb = emo === 'enojado' ? ruido(t * 9, 3) * 3.5 : emo === 'dolor' ? ruido(t * 11, 2) * 2.2 : emo === 'preocupado' ? ruido(t * 4, 1) * 1.2 : 0;
     const salto = emo === 'sorprendido' ? -Math.max(0, Math.sin(clamp(o.tEmo ?? 1, 0, 1) * Math.PI)) * 40 : 0;
     ctx.save(); ctx.translate(o.x + temb, o.y + salto); ctx.scale(o.s * (o.flip || 1), o.s);
     if (o.entero) { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(0, 880, 190, 30, 0, 0, 7); ctx.fill(); piernas(ctx, o.camina || 0); }
@@ -208,7 +210,7 @@ export function crearPersonaje(asp) {
     if (o.prop) { ctx.save(); ctx.translate(ML[0] - 20, ML[1] - 40); o.prop(ctx); ctx.restore(); mano(ctx, ML, 'normal', 1); }
     ctx.restore();
     // efectos de emoción (sin texto)
-    if (emo === 'preocupado') { const f = ((t * .7 + fase) % 1); ctx.fillStyle = 'rgba(190,225,255,.9)'; ctx.beginPath(); const sx = 100, sy = -250 + f * 120;
+    if (emo === 'preocupado' || emo === 'dolor') { const f = ((t * .7 + fase) % 1); ctx.fillStyle = 'rgba(190,225,255,.9)'; ctx.beginPath(); const sx = 100, sy = -250 + f * 120;
       ctx.moveTo(sx, sy - 22); ctx.bezierCurveTo(sx + 14, sy, sx + 14, sy + 14, sx, sy + 14); ctx.bezierCurveTo(sx - 14, sy + 14, sx - 14, sy, sx, sy - 22); ctx.globalAlpha = 1 - f * .7; ctx.fill(); ctx.globalAlpha = 1; }
     if (emo === 'enojado') { for (let i = 0; i < 2; i++) { const f = ((t * .9 + i * .5) % 1); ctx.fillStyle = `rgba(235,235,240,${.55 * (1 - f)})`;
       for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(s * (120 + f * 30), -330 - f * 110, 10 + f * 22, 0, 7); ctx.fill(); } } }

@@ -185,7 +185,10 @@ def compactar(x, pal):
         a0 = max(0, a - (.03 if i == 0 else 0)); b0 = b
         if i + 1 < len(pal):
             gap = pal[i + 1][0] - b
-            keep = gap if gap < .1 else min(gap, .1 + (gap - .1) * .25, .17)
+            if re.search(r'[.,:;?!…»]$', w):   # respiro de puntuación: corto, pero se nota
+                keep = min(gap, .24)
+            else:
+                keep = gap if gap < .1 else min(gap, .1 + (gap - .1) * .25, .17)
             b0 = b + keep
         else:
             b0 = b + .08
@@ -223,7 +226,7 @@ def construir(reel, marca, esc, voces_audio):
     for k, (e, (x, pal)) in enumerate(zip(esc, voces_audio)):
         ini = cursor + (.04 if k == 0 else .1)
         dur_voz = len(x) / SR
-        cola = 1.5 if e.get('plano') == 'cierre' else .16
+        cola = 1.7 if e.get('plano') == 'cierre' else .3   # un golpe entre escenas para el corte y el efecto
         t1 = max(ini + dur_voz + cola, cursor + 1.3)
         palabras = [[round(ini + a, 3), round(ini + b, 3), w] for a, b, w in pal]
         escenas.append({**e, 't0': round(cursor, 3), 't1': round(t1, 3), 'voz0': round(ini, 3), 'palabras': palabras,

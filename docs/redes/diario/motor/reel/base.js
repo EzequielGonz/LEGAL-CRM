@@ -57,3 +57,10 @@ export function ajustar(ctx, texto, fuente, peso, maxW, maxLineas, tam, tamMin =
   }
   ctx.font = `${ital ? 'italic ' : ''}${peso} ${tamMin}px "${fuente}"`; return {s: tamMin, lineas: [palabras.join(' ')]};
 }
+// registra una caja dibujada con transformaciones: la pasa a coordenadas de pantalla
+export function registrarCtx(ctx, tipo, x, y, w, h, texto = '') {
+  const m = ctx.getTransform(); const P = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(([a, b]) => [m.a * a + m.c * b + m.e, m.b * a + m.d * b + m.f]);
+  const xs = P.map(p => p[0]), ys = P.map(p => p[1]); const x0 = Math.min(...xs), y0 = Math.min(...ys), x1 = Math.max(...xs), y1 = Math.max(...ys);
+  if (x1 < 0 || y1 < 0 || x0 > W || y0 > (REG.limiteY ?? H)) return; // fuera de cuadro o tapado por el corte del objeto
+  REG.cajas.push({tipo, x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(Math.min(y1, REG.limiteY ?? H) - y0), texto: String(texto).slice(0, 40)});
+}
