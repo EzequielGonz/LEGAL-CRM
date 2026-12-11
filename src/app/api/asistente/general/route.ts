@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   if (!conClaude) {
     if (!process.env.GEMINI_API_KEY) return NextResponse.json({ error: motor.aviso ?? "Jarvis necesita la clave de Gemini configurada en el servidor." }, { status: 503 });
     // Tope de gasto de IA (USD 30 al mes, compartido con los bots y Jarvis).
-    const tope = await chequearTopeGemini({ rubroId: null });
+    const tope = await chequearTopeGemini({ rubroId: null }, new Date(), "en_vivo");
     if (tope.bloquea) return NextResponse.json({ error: `Jarvis no puede pensar respuestas nuevas: ${tope.motivo} Vuelve solo cuando haya margen.` }, { status: 503 });
   }
   // 15/11: abierto dentro del Laboratorio del bot, con un perfil elegido.

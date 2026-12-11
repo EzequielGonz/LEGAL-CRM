@@ -469,7 +469,7 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
   // cierre de reserva del rubro (el mismo que sale si el modelo no da uno válido), el chat
   // pasa a una persona con su tarea de atención y Salud lo muestra. Por debajo del tope no
   // cambia nada. Si no se puede medir el gasto, el bot sigue (ver chequearTopeGemini).
-  const tope = await chequearTopeGemini({ area, rubroId: contact.rubro_id ?? null });
+  const tope = await chequearTopeGemini({ area, rubroId: contact.rubro_id ?? null }, new Date(), "en_vivo");
   if (tope.bloquea) {
     const marcaTope = `${MARCA_TOPE_GASTO}_${tope.estado === "tope_mes" ? "mes" : "dia"}: ${tope.motivo}`.slice(0, 400);
     console.warn(`[agente] Tope de gasto de IA en ${conversationId}: ${tope.motivo}`);

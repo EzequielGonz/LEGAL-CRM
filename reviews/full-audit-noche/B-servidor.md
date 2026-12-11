@@ -24,8 +24,8 @@ Estado: **a medias** (el orquestador cortó la sesión). Este informe dice qué 
    - lo que tiene a una persona esperando sigue con 10 llamadas por minuto por instancia.
    - Regla pura `decidirSinLectura` en `src/lib/presupuesto/reglas.ts`.
    - `llamarGemini` pasa el modo: «en vivo» si `uso === "conversacion"` o `enVivo: true`.
-   - **Falta:** marcar `"en_vivo"` en las llamadas con una persona esperando (`ai-agent/agent.ts:472`, `api/jarvis/mensaje/route.ts:80`, `jarvis/servidor.ts:342`, `api/asistente/route.ts:32`, `api/asistente/general/route.ts:44`, `api/laboratorio/simular/route.ts:30`, `api/agentes/probar-real/route.ts:43`). Sin eso, esas llamadas esperan como «fondo» cuando la base falla.
-   - **Falta:** prueba unitaria `tests/unitarias/presupuesto-sin-lectura.test.ts`.
+   - Marcadas «en vivo» las llamadas con una persona esperando: `ai-agent/agent.ts`, `api/jarvis/mensaje`, `jarvis/servidor.ts` (respuesta de Jarvis), `api/asistente` y `api/asistente/general`, `api/laboratorio/simular`, `api/agentes/probar-real`. El resto (Oficina, recontacto, cerebro, informes, experimento) queda «fondo».
+   - Prueba: `tests/unitarias/presupuesto-sin-lectura.test.ts` (5 casos, pasan).
 
 ## Crítico nuevo encontrado (código nuevo desde 48a5931)
 
@@ -44,7 +44,6 @@ Plan (pendiente):
 
 ## Pendiente (en orden)
 
-1. Terminar B4 (llamadas en vivo y prueba).
 2. N1: validador, tapado, prueba y migración 0706.
 3. C4: tope por hora de cuerpos sin firma (regla pura `debeGuardarSinFirma`).
 4. C10: `src/lib/contenido/svg-seguro.ts` `limpiarSvg` (lista blanca de etiquetas y atributos, sin `on*`, href solo `#`, `https://` o `data:image/...;base64`), con prueba, aplicado en los dos componentes.
