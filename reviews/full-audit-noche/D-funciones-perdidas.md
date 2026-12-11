@@ -4,7 +4,7 @@ Queja del dueño (11/12 noche): «otra vez hasta perdió funciones». Rama `p7/f
 Referencias: 22/11 aprobado = `f238025f`; esta mañana = `48a5931`. La copia de git es superficial:
 no hay historia anterior al 22/11 (merge `ffb5c803`), así que «desde cuándo falta» se fecha solo desde el 22/11.
 
-Estado: **EN CURSO (WIP)**. Columna «Qué hice»: `pendiente` = falta decidir o hacer.
+Estado: **CERRADO** (11/12 noche). Volvieron 4 funciones; el resto estaba reemplazado a propósito o con otro nombre.
 
 ## Tabla
 
@@ -23,7 +23,15 @@ Estado: **EN CURSO (WIP)**. Columna «Qué hice»: `pendiente` = falta decidir o
 | Oficina vieja: canal del equipo («quién dejó qué») | Panel derecho de `/oficina` | 11/12 (`52a9b79a`) | **Volvió**: bloque «Canal del equipo» en el lateral del edificio, debajo de «Actividad». Sale de los pasos reales de las tareas; sin mensajes inventados de café. |
 | Oficina vieja: recorrido caminando en 3D (WASD) | Escena 3D de `/oficina` | 11/12 (`52a9b79a`) | Reemplazado por la navegación por pisos del edificio (flechas, directorio y corte). No se toca la escena 3D (`edificio-escena*`). No vuelve. |
 | «Editar nombre y objetivo» de un bot de la biblioteca (`agentes/biblioteca-editor.tsx`) | `/biblioteca-agentes` | 05/12 (`6b9b4101`, la página pasó a la pestaña «Biblioteca» de Bot IA y el editor quedó afuera) | **Volvió**: botón «Editar nombre y objetivo» en cada bot de la pestaña «Biblioteca» de Bot IA (`biblioteca-perfil.tsx`), con el código de confirmación de la tarjeta. Guarda una versión nueva; no cambia la que responde hoy ni la publica. La ruta (`PATCH /api/agentes/biblioteca`) ya existía y no se tocó. |
-| Huérfanos ya antes del 22/11: `entrada-cerebro`, `paneles-cerebro`, `recomendaciones-cerebro`, `asistente/resumen-semana`, `jarvis/jv-parte`, `derivar/caso-card`, `ui/refresco-automatico`, `oficina-3d`, `oficina-diorama`, `oficina-edificio-3d`, `oficina-sectores`, `ui/ilustraciones`, `ui/tarjeta-luz` | Sin uso ya el 22/11 | Antes del 22/11 | pendiente: revisar qué hacía cada uno y si algo útil no existe hoy con otro nombre |
+| Píldora «Cerebro» en Inicio (`cerebro/entrada-cerebro.tsx`) | Inicio, antes del 22/11 | Antes del 22/11 | Reemplazada por el acceso «Cerebro» de `/perfiles` (accesos centrales) y el menú. No vuelve. |
+| «Ver más» del Cerebro en pestañas (`cerebro/paneles-cerebro.tsx`) | `/cerebro`, antes del 22/11 | Antes del 22/11 | Reemplazado por las 11 funciones del anillo (`SeccionesCerebro`). No vuelve. |
+| «Lo que el cerebro recomienda hoy» con «Hacerlo» (`cerebro/recomendaciones-cerebro.tsx`) | `/cerebro` | Antes del 22/11 | Sigue con otro nombre: función «Recomendaciones» del Cerebro (`pantallas-cerebro.tsx`, con «Hacerlo»). No se duplica. |
+| La semana de los cuatro perfiles en Jarvis (`asistente/resumen-semana.tsx`) | `/asistente` | Antes del 22/11 | Sigue con otro nombre: `JvBentoGeneral` arriba de `/asistente`, y «La semana» en el Cerebro y en `/resumen`. No se duplica. |
+| Parte del día de Jarvis en bento (`jarvis/jv-parte.tsx`) | Jarvis | Antes del 22/11 | Sigue con otro nombre: `jv-bento.tsx` dentro de Jarvis (`/api/jarvis/parte`). No se duplica. |
+| «Casos listos para derivar» con «Enviar a WhatsApp» (`derivar/caso-card.tsx`) | `/derivar` | Etapa 1 (antes del 22/11) | Reemplazado a propósito por el modo teléfono (`/telefono/<perfil>/clientes`): compartir no cambia el estado y «Derivado» se marca a mano. `/derivar` redirige. No vuelve. |
+| Refresco automático de la portada (`ui/refresco-automatico.tsx`) | `/perfiles` | 15/11 | Reemplazado por `usePerfilesEnVivo` (las tarjetas se actualizan solas cada 20 s y al volver a la pestaña). No vuelve. |
+| Oficina 3D anterior (`oficina-3d`, `oficina-diorama`, `oficina-edificio-3d`, `oficina-sectores`, `oficina-visual`) | `/oficina` y Cerebro | Antes del 22/11 y 11/12 | Reemplazadas por el edificio por pisos (`oficina/edificio-oficina.tsx`). Lo que el dueño usaba volvió (filas de arriba). Quedan en el repo, sin borrar. |
+| Ilustraciones 3D y tarjeta de luz de las pantallas de entrada (`ui/ilustraciones.tsx`, `ui/tarjeta-luz.tsx`) | Entrada (16/10) | Antes del 22/11 | Reemplazadas por el diseño oscuro y dorado del 22/11. Son decoración, no funciones. No vuelven. |
 
 ## Verificado hasta ahora
 
@@ -35,5 +43,5 @@ Estado: **EN CURSO (WIP)**. Columna «Qué hice»: `pendiente` = falta decidir o
 
 1. ~~Revisar diffs `48a5931..HEAD`~~ Hecho: `/perfiles`, `/oficina`, `/asistente`, `/salud`, `accesos-centrales`, `selector-pc`, `encabezado-panel`, `marco-perfil`, `menu-perfil` y `prospectos` solo suman o reemplazan a propósito (ver tabla). El recorrido guiado sigue encontrando a Jarvis (cae en la burbuja `.jv-orbe2`). Ninguna página de las del 22/11 (`f238025f`) desapareció.
 2. ~~Oficina: sumar canal del equipo y sugerencias del chat al edificio nuevo.~~ Hecho (commit «Oficina: vuelven…»).
-3. ~~Decidir «En vivo por rubro»~~ (no vuelve: orden del 19/11). Falta: los huérfanos viejos.
+3. ~~Decidir «En vivo por rubro» y los huérfanos viejos.~~ Hecho (ver tabla).
 4. Correr los 5 controles y commit.
