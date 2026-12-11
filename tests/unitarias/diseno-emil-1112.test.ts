@@ -160,3 +160,16 @@ test("extra · una sola escala de capas: los diálogos arriba de las hojas y de 
     assert.doesNotMatch(sinComentarios(leer(p)), /z-index: (40|50|60|61|70|80|85|90);/, `${p} sin números sueltos de capa`);
   }
 });
+
+test("extra · orbe de Jarvis con el color de cada perfil, sin violeta ni cian fijos", async () => {
+  const { paletaOrbe, mezclar } = await import("../../src/lib/jarvis/orbe-paleta");
+  assert.deepEqual(mezclar([0, 0, 0], [255, 255, 255], 0.5), [128, 128, 128]);
+  const naranja = paletaOrbe([252, 110, 32]);
+  assert.deepEqual(naranja.acento, [252, 110, 32]);
+  assert.ok(naranja.claro.every((v, i) => v >= naranja.acento[i]), "el claro es más claro");
+  assert.ok(naranja.fondo[2].every((v, i) => v <= naranja.fondo[0][i]), "el fondo se oscurece hacia el borde");
+  const orbe = leer("src/components/jarvis/jv-orbe-vivo.tsx");
+  assert.match(orbe, /paletaOrbe\(leerRgb\("--c-gold-500"/);
+  assert.doesNotMatch(orbe, /\[124, 92, 255\]|\[56, 225, 255\]|\[236, 72, 153\]|rgba\(86,64,220,1\)/);
+  assert.doesNotMatch(leer("src/components/jarvis/jarvis-vivo.css"), /rgb\(76 56 220/);
+});

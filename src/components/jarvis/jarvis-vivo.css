@@ -55,14 +55,18 @@
   background: transparent;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  filter: drop-shadow(0 10px 22px rgb(76 56 220 / 0.45)) drop-shadow(0 2px 4px rgb(0 0 0 / 0.35));
+  /* 11/12 · revisión Emil #12: la sombra toma el color del perfil (antes, violeta en todos). */
+  filter: drop-shadow(0 10px 22px rgb(var(--c-gold-500) / 0.4)) drop-shadow(0 2px 4px rgb(0 0 0 / 0.35));
   transition: transform 260ms var(--jv-ease), filter 260ms var(--jv-ease);
 }
 @media (min-width: 1024px) {
   .jv-orbe2 { right: 1.4rem; bottom: 1.4rem; }
 }
 .jv-orbe2-lienzo { width: 100%; height: 100%; }
-.jv-orbe2:hover { transform: scale(1.07) translateY(-2px); filter: drop-shadow(0 14px 30px rgb(76 56 220 / 0.65)) drop-shadow(0 2px 4px rgb(0 0 0 / 0.35)); }
+/* 11/12 · revisión Emil #4: el orbe crece con el mouse; al tocarlo en el celular no queda agrandado. */
+@media (hover: hover) and (pointer: fine) {
+  .jv-orbe2:hover { transform: scale(1.07) translateY(-2px); filter: drop-shadow(0 14px 30px rgb(var(--c-gold-500) / 0.6)) drop-shadow(0 2px 4px rgb(0 0 0 / 0.35)); }
+}
 .jv-orbe2:active { transform: scale(0.96); }
 .jv-orbe2:focus-visible { outline: 3px solid var(--jv-foco); outline-offset: 3px; }
 .jv-orbe2-cuenta {
@@ -71,7 +75,7 @@
   background: #ff4d6d; color: #fff; font-size: 0.75rem; font-weight: 700; line-height: 1;
   border: 2px solid #0e1020; box-shadow: 0 4px 10px -2px rgb(255 77 109 / 0.6);
 }
-.jv-orbe2-punto { position: absolute; top: 0.4rem; right: 0.4rem; width: 0.75rem; height: 0.75rem; border-radius: 9999px; background: #38e1ff; border: 2px solid #0e1020; }
+.jv-orbe2-punto { position: absolute; top: 0.4rem; right: 0.4rem; width: 0.75rem; height: 0.75rem; border-radius: 9999px; background: rgb(var(--c-gold-400, var(--c-gold-500))); border: 2px solid #0e1020; }
 .jv-orbe2-tip {
   position: absolute; right: calc(100% + 0.6rem); top: 50%; transform: translate(6px, -50%); opacity: 0; pointer-events: none;
   white-space: nowrap; padding: 0.35rem 0.6rem; border-radius: 0.6rem; font-size: 0.78rem; font-weight: 600;

@@ -1,5 +1,6 @@
 "use client";
 
+import { paletaOrbe } from "@/lib/jarvis/orbe-paleta";
 import { useEffect, useRef } from "react";
 
 export type EstadoOrbe = "reposo" | "pensando" | "hablando" | "escuchando";
@@ -39,16 +40,18 @@ export function OrbeVivo({ tamano, estado = "reposo", brillo = 0, className }: P
     c.height = lado;
     const quieto = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    // Color del perfil (variable del tema: «r g b»), con violeta y cian de Jarvis.
+    // Color del perfil (variable del tema: «r g b»). 11/12 (revisión Emil #12): todo el orbe sale de ese
+    // color, aclarado u oscurecido; antes llevaba violeta, cian y rosa iguales en los cuatro perfiles.
     const leerRgb = (v: string, def: [number, number, number]): [number, number, number] => {
       const crudo = getComputedStyle(c).getPropertyValue(v).trim();
       const p = crudo.split(/[\s,]+/).map(Number);
       return p.length >= 3 && p.every((n) => Number.isFinite(n)) ? [p[0], p[1], p[2]] : def;
     };
-    const acento = leerRgb("--c-gold-500", [96, 165, 250]);
-    const violeta: [number, number, number] = [124, 92, 255];
-    const cian: [number, number, number] = [56, 225, 255];
-    const rosa: [number, number, number] = [236, 72, 153];
+    const paleta = paletaOrbe(leerRgb("--c-gold-500", [96, 165, 250]));
+    const acento = paleta.acento;
+    const violeta = paleta.acento;
+    const cian = paleta.claro;
+    const rosa = paleta.hondo;
     const rgba = (k: [number, number, number], a: number) => `rgba(${k[0]},${k[1]},${k[2]},${a})`;
 
     let mx = 0;
@@ -122,9 +125,9 @@ export function OrbeVivo({ tamano, estado = "reposo", brillo = 0, className }: P
       ctx.closePath();
       ctx.clip();
       const fondo = ctx.createRadialGradient(cx - R * 0.3, cy - R * 0.35, R * 0.1, cx, cy, R * 1.05);
-      fondo.addColorStop(0, "rgba(86,64,220,1)");
-      fondo.addColorStop(0.55, "rgba(38,24,120,1)");
-      fondo.addColorStop(1, "rgba(10,8,40,1)");
+      fondo.addColorStop(0, rgba(paleta.fondo[0], 1));
+      fondo.addColorStop(0.55, rgba(paleta.fondo[1], 1));
+      fondo.addColorStop(1, rgba(paleta.fondo[2], 1));
       ctx.fillStyle = fondo;
       ctx.fillRect(0, 0, W, W);
 
