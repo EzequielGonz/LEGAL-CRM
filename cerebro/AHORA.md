@@ -13,6 +13,7 @@ actualizado: 2026-12-11
 - Gemini responde 402 por falta de crédito: el dueño carga crédito en su misma cuenta de AI Studio.
 - Auditoría completa de 10 miradas en `reviews/audit-plan-full.md`: aprobado con cambios, 12 críticos ordenados. Sigue arreglarlos de a tandas (primero Gemini con tope, el formulario y los webhooks, y terminar la orden 18 en la interfaz).
 - Mapas de graphify regenerados el 11/12.
+- VITA: ficha nueva `juridico_penal_abordaje` («Penal: cómo abordar una consulta penal») sumada al entrenamiento v2 de Jurídico el 11/12, sin tocar las demás. La línea de Civil responde todo.
 - Pendiente para después: artefactos, consejos de 20 y landings.
 
 Última lectura del negocio: 2026-12-04 16:00 (base de Supabase, solo lectura, conteos propios de Claude; redes: programado de VITA en Metricool). La anterior, del 29/11, queda en la bitácora.
