@@ -64,6 +64,7 @@ import { estadoLaboratorio, registrarVariante } from "@/lib/laboratorio/en-vivo"
 import { ajustesDeVersion, bloqueRolLaboratorio, componerInstrucciones, esModeloNoEncontrado, pedidoConModelo, planDelTurno, varianteRegistrable } from "@/lib/laboratorio/reglas";
 import { NOTA_AUDIO_PARA_AGENTE, cuerpoParaAgente, hayAudioSinContestar } from "@/lib/audios/reglas";
 import { marcarCreditoIAOk, marcarSinCreditoIA } from "@/lib/ia/credito-servidor";
+import { datosConMarcaPenal, estaMarcadaPenal, notasConMarcaPenal, ramaDeConsulta, ULTIMOS_ENTRANTES_PARA_MARCA, urgenciaPenal, type DatosMarcaPenal } from "@/lib/juridico/rama-penal";
 
 const MAX_TOOL_ITERATIONS = 6;
 
@@ -692,6 +693,44 @@ interface ToolContext {
   historialEvidencia?: MensajeParaEvidencia[];
 }
 
+/**
+ * Orden 18 (10/12): marca la consulta como penal en el contacto (datos de calificación + nota), sin cambiar el
+ * área. Solo en Civil, la única línea de Meta de Jurídico. Devuelve si quedó marcada.
+ */
+async function marcarPenalEnContacto(ctx: ToolContext, extra: DatosMarcaPenal): Promise<boolean> {
+  if (ctx.area !== "civil") return false;
+  const supabase = createAdminClient();
+  const qd = datosConMarcaPenal(ctx.contact.qualification_data ?? {}, extra);
+  const notes = notasConMarcaPenal(ctx.contact.notes ?? null, qd.urgencia_penal === true);
+  const { error } = await supabase.from("contacts").update({ qualification_data: qd, notes } as any).eq("id", ctx.contact.id);
+  if (error) {
+    console.error("[agente] No se pudo marcar la consulta como penal:", error.message);
+    return false;
+  }
+  ctx.contact.qualification_data = qd;
+  ctx.contact.notes = notes;
+  return true;
+}
+
+/**
+ * Respaldo de la marca penal antes de captar, cerrar o escalar: si el modelo no usó marcar_consulta_penal pero los
+ * datos o los mensajes de la persona son de un tema penal, la marca igual para que el dueño la derive bien.
+ */
+async function asegurarMarcaPenal(ctx: ToolContext): Promise<void> {
+  if (ctx.area !== "civil" || estaMarcadaPenal(ctx.contact.qualification_data)) return;
+  // Solo los últimos mensajes de la persona (no todo el historial) y señales fuertes: ver ramaDeConsulta.
+  const entrantes = (ctx.historialEvidencia ?? [])
+    .filter((m) => m.direction === "entrante")
+    .map((m) => m.body ?? "")
+    .slice(-ULTIMOS_ENTRANTES_PARA_MARCA);
+  if (ramaDeConsulta({ datos: ctx.contact.qualification_data, entrantes }) !== "penal") return;
+  try {
+    await marcarPenalEnContacto(ctx, { urgente: entrantes.some((t) => urgenciaPenal(t)) });
+  } catch (err) {
+    console.error("[agente] No se pudo asegurar la marca penal:", err);
+  }
+}
+
 const NOTA_AHORA_NO =
   "Es un «ahora no»: no se detiene ni se califica (regla del 24/10). Respondé solo un cierre corto y cálido: quedás a disposición por acá cuando quiera retomarlo.";
 
@@ -894,6 +933,7 @@ async function executeTool(
     }
 
     case "escalar_a_humano": {
+      await asegurarMarcaPenal(ctx);
       const categoria = clasificarAtencion(input.categoria ?? "pide_persona");
       if (categoria.detener || !categoria.pausarChat) {
         // Detenciones y consultas de procedencia tienen su propio tratamiento.
@@ -968,6 +1008,7 @@ async function executeTool(
           return { output: { ok: false, captado: false, motivo: prueba.motivo, error: nota } };
         }
 
+        await asegurarMarcaPenal(ctx);
         await pauseWithFinalAck(ctx, "requiere_atencion_humana", "completado");
         await supabase.from("contacts").update({ status: "cerrado_ganado" }).eq("id", ctx.contact.id);
         if (ctx.opportunityId) {
@@ -1240,6 +1281,7 @@ async function executeTool(
         }
         return { output: { ok: false, captado: false, motivo: prueba.motivo, nota: notaSinPrueba(rubro, prueba.motivo) } };
       }
+      await asegurarMarcaPenal(ctx);
       const r = await registrarCaptacion({
         opportunityId: ctx.opportunityId,
         actor: "ia",
@@ -1279,6 +1321,28 @@ async function executeTool(
       if (!ctx.opportunityId) return { output: { error: "No hay oportunidad para registrar." } };
       const zona = await registrarZona({ opportunityId: ctx.opportunityId, zona: input.zona, actor: "ia" });
       return { output: { ok: true, zona } };
+    }
+
+    case "marcar_consulta_penal": {
+      // Orden 18 (10/12): la línea de Civil atiende lo penal y lo marca para derivarlo al abogado penal.
+      if (ctx.area !== "civil") return { output: { error: "Solo para la línea de Civil (que atiende también lo penal)." } };
+      const extra: DatosMarcaPenal = {
+        rol: typeof input.rol === "string" ? input.rol : null,
+        tipo_de_causa: typeof input.tipo_de_causa === "string" ? input.tipo_de_causa : null,
+        estado_de_la_causa: typeof input.estado_de_la_causa === "string" ? input.estado_de_la_causa : null,
+        urgente: input.urgente === true || urgenciaPenal(ctx.ultimoEntrante),
+      };
+      const ok = await marcarPenalEnContacto(ctx, extra);
+      if (!ok) return { output: { ok: false, error: "No se pudo guardar la marca penal. Seguí la conversación igual." } };
+      return {
+        output: {
+          ok: true,
+          rama: "penal",
+          instruccion: extra.urgente
+            ? "Es urgente: usá escalar_a_humano ahora para que un abogado penal la contacte. Sin cuestionario; a lo sumo preguntá dónde está la persona o la fecha y el organismo de la citación."
+            : "Seguí la admisión penal de a una pregunta por vez y proponé que el abogado penal del estudio la llame. Sin promesas de resultado ni montos.",
+        },
+      };
     }
 
     case "elegir_ruta_juridica": {

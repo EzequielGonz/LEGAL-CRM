@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Area } from "@/lib/supabase/database.types";
 import { requireSession } from "@/lib/acceso/autorizacion";
-import { areaVigente } from "@/lib/juridico/linea-unica";
 
 /**
  * Genera una URL firmada para que el navegador suba el archivo original
@@ -36,8 +35,7 @@ export async function POST(request: Request) {
   const supabase = createAdminClient();
 
   const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
-  // 06/12: lo pedido para «Penal» se guarda como Civil (Jurídico tiene una sola línea).
-  const path = `${areaVigente(area as Area)}/${crypto.randomUUID()}/${safeName}`;
+  const path = `${area as Area}/${crypto.randomUUID()}/${safeName}`;
 
   const { data, error } = await supabase.storage
     .from("bases-originales")

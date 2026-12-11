@@ -259,13 +259,35 @@ export const JURIDICO_TOOLS: FunctionDeclaration[] = [
   },
 ];
 
+/**
+ * Orden 18 (10/12): la línea de Civil atiende también lo penal. Esta herramienta marca la consulta como penal
+ * (en los datos de calificación y en las notas, sin cambiar el área) para que el dueño la derive al abogado penal.
+ */
+export const RAMA_PENAL_TOOLS: FunctionDeclaration[] = [
+  {
+    name: "marcar_consulta_penal",
+    description:
+      "Marca la consulta como PENAL para derivarla al abogado penal del estudio. Usala apenas reconozcas un tema penal (detención, citación, allanamiento, denuncia en contra o para hacer, causa abierta, excarcelación). No capta ni cierra: después seguí la admisión penal, o si es urgente usá escalar_a_humano.",
+    parametersJsonSchema: {
+      type: "object",
+      properties: {
+        rol: { type: "string", enum: ["denunciado", "denunciante", "familiar", "victima", "otro"], description: "Quién consulta respecto de la causa." },
+        tipo_de_causa: { type: "string", description: "Tipo de situación en pocas palabras, sin relato ni nombres (p. ej. «citación a declarar», «detención de un familiar»)." },
+        estado_de_la_causa: { type: "string", description: "Etapa: sin denuncia todavía, denuncia hecha, citación recibida, causa en trámite o persona detenida." },
+        urgente: { type: "boolean", description: "true si hay detención en curso, allanamiento o una citación o audiencia inminente." },
+      },
+    },
+  },
+];
+
 /** Herramientas disponibles según el área del agente. */
 export function toolsForArea(area: Area): FunctionDeclaration[] {
   if (area === "marketing") {
     // Marketing no usa finalizar_consulta (es del cuestionario de Civil).
     return [...AGENT_TOOLS.filter((t) => t.name !== "finalizar_consulta"), ...MARKETING_TOOLS];
   }
-  if (area === "civil" || area === "penal") return [...AGENT_TOOLS, ...JURIDICO_TOOLS];
+  if (area === "civil") return [...AGENT_TOOLS, ...JURIDICO_TOOLS, ...RAMA_PENAL_TOOLS];
+  if (area === "penal") return [...AGENT_TOOLS, ...JURIDICO_TOOLS];
   // Coberturas y Autos: sin el cierre propio de Civil.
   return AGENT_TOOLS.filter((t) => t.name !== "finalizar_consulta");
 }

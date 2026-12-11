@@ -9,6 +9,7 @@ import { CRITERIO_POR_RUBRO, type RubroSlug } from "@/lib/captacion/reglas";
 import { EJEMPLOS_DE_PRUEBA, PROPUESTA_DE_LLAMADA } from "@/lib/captacion/prueba";
 import { reglaDeRechazo } from "@/lib/captacion/insistencia";
 import { guionSegunModo, type ModoContacto } from "@/lib/agentes/entrante";
+import { SABER_PENAL } from "@/lib/juridico/rama-penal";
 
 export type { ModoContacto } from "@/lib/agentes/entrante";
 
@@ -50,6 +51,8 @@ export function criterioDelRubro(area: Area, rubroId: string | null, modo: ModoC
     `- Nunca prometas ni informes: ${c.limites.join(", ")}.`,
     ...reglaDeRechazo(slug, modo),
     "- Si pide una persona, pregunta algo fuera de tu alcance o comparte datos sensibles: usá escalar_a_humano con la categoría que corresponda.",
+    // Orden 18 (10/12): la única línea de Meta de Jurídico es la de Civil y su agente sabe también lo penal.
+    area === "civil" ? `\n${SABER_PENAL}` : "",
   ]
     .filter(Boolean)
     .join("\n");

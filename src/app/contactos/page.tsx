@@ -13,7 +13,6 @@ import { Anillo, Tarjeta } from "@/components/premium";
 import { Pager } from "@/components/ui/pager";
 import { FiltrosContactos } from "@/components/contactos/filtros-contactos";
 import { TablaContactos } from "@/components/contactos/tabla-contactos";
-import { areasParaElegir } from "@/lib/juridico/linea-unica";
 import "./contactos.css";
 
 export const dynamic = "force-dynamic";
@@ -45,7 +44,7 @@ export default async function Pagina(props: { searchParams: Promise<Record<strin
         <Suspense fallback={<div className="ct-esqueleto" role="status" aria-label="Cargando etapas" style={{ height: 112 }} />}>
           <Etapas slug={slug} rubroId={rubroId} activa={filtros.etapa} filtros={filtros} />
         </Suspense>
-        <FiltrosContactos slug={slug} f={filtros} areas={areasParaElegir(AREAS_DE_PERFIL[slug] ?? [])} />
+        <FiltrosContactos slug={slug} f={filtros} areas={AREAS_DE_PERFIL[slug] ?? []} />
         <Suspense key={JSON.stringify(filtros)} fallback={<div className="ct-esqueleto" role="status" aria-label="Cargando contactos" style={{ height: 360 }} />}>
           <Lista slug={slug} rubroId={rubroId} filtros={filtros} />
         </Suspense>

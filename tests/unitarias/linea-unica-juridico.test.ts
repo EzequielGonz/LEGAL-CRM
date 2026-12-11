@@ -2,28 +2,32 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   AREA_JURIDICO,
-  areaVigente,
+  areaDeEntradaMeta,
   areasParaElegir,
   esAreaArchivada,
+  esLineaMetaEnDesuso,
   esLineaPenal,
   temaPenal,
 } from "@/lib/juridico/linea-unica";
 
-test("Jurídico línea única: todo lo nuevo de Jurídico va a Civil", () => {
+test("Jurídico línea única (orden 18): lo que entra por Meta de Jurídico va a Civil", () => {
   assert.equal(AREA_JURIDICO, "civil");
-  assert.equal(areaVigente("penal"), "civil");
-  assert.equal(areaVigente("civil"), "civil");
+  assert.equal(areaDeEntradaMeta("penal"), "civil");
+  assert.equal(areaDeEntradaMeta("civil"), "civil");
   // Los otros rubros no se tocan.
-  assert.equal(areaVigente("coberturas"), "coberturas");
-  assert.equal(areaVigente("agencia_0km"), "agencia_0km");
-  assert.equal(areaVigente("marketing"), "marketing");
+  assert.equal(areaDeEntradaMeta("coberturas"), "coberturas");
+  assert.equal(areaDeEntradaMeta("agencia_0km"), "agencia_0km");
+  assert.equal(areaDeEntradaMeta("marketing"), "marketing");
 });
 
-test("Jurídico línea única: Penal se lee pero no se ofrece para elegir", () => {
-  assert.equal(esAreaArchivada("penal"), true);
+test("Jurídico (orden 18): Penal NO está archivada; solo su línea de Meta quedó sin uso", () => {
+  assert.equal(esAreaArchivada("penal"), false);
   assert.equal(esAreaArchivada("civil"), false);
   assert.equal(esAreaArchivada(null), false);
-  assert.deepEqual(areasParaElegir(["civil", "penal"]), ["civil"]);
+  assert.equal(esLineaMetaEnDesuso("penal"), true);
+  assert.equal(esLineaMetaEnDesuso("civil"), false);
+  // Penal se ofrece para elegir en filtros, selectores, bases, estudios, agentes y horarios.
+  assert.deepEqual(areasParaElegir(["civil", "penal"]), ["civil", "penal"]);
   assert.deepEqual(areasParaElegir(["coberturas"]), ["coberturas"]);
 });
 
@@ -49,7 +53,7 @@ test("Jurídico línea única: lo que llega al número de Penal no lo contesta e
   assert.ok(d);
   assert.equal(d!.responder, false);
   assert.equal(d!.motivo, "linea_archivada");
-  assert.match(d!.nota, /número de Penal \(archivado\)/);
+  assert.match(d!.nota, /número de Penal \(línea de Meta sin uso\)/);
   // El aviso del panel no lleva datos de la persona.
   assert.doesNotMatch(d!.aviso, /\d{6,}/);
   // Lo que llega por Civil o por otro rubro sigue como siempre.
@@ -78,30 +82,30 @@ test("Jurídico línea única: el webhook marca lo del número de Penal y el ent
   assert.ok(corte < inbound.indexOf("esEnojoConNosotros(body)"));
 });
 
-test("Jurídico línea única: Penal no se ofrece para crear nada nuevo (06/12)", async () => {
+test("Jurídico (orden 18): Penal vuelve a ofrecerse para crear y editar (bases, estudios, agentes, horarios)", async () => {
   const { PHONE_PROFILES } = await import("@/lib/telefono");
-  // Celular › Campaña: solo Civil para cargar bases; las listas siguen leyendo Penal.
-  assert.deepEqual(PHONE_PROFILES.juridico.areas.map((a) => a.value), ["civil"]);
+  assert.deepEqual(PHONE_PROFILES.juridico.areas.map((a) => a.value), ["civil", "penal"]);
   assert.deepEqual(PHONE_PROFILES.juridico.areasLectura, ["civil", "penal"]);
   assert.deepEqual(PHONE_PROFILES.marketing.areasLectura, ["marketing"]);
-  // Jarvis: una campaña o un archivo de Jurídico es de Civil aunque pidan «penal».
+  // Jarvis: si piden «penal» en Jurídico, es Penal; sin pedir nada, Civil.
   const { areaDePerfil } = await import("@/lib/asistente/general");
-  assert.equal(areaDePerfil("juridico", "penal"), "civil");
+  assert.equal(areaDePerfil("juridico", "penal"), "penal");
   assert.equal(areaDePerfil("juridico"), "civil");
   assert.equal(areaDePerfil("marketing", "penal"), "marketing");
 
   const { readFileSync } = await import("node:fs");
   const leer = (p: string) => readFileSync(p, "utf8");
-  // Las rutas que crean normalizan o rechazan «penal».
-  assert.match(leer("src/app/api/bases/route.ts"), /const area = areaVigente\(areaPedida\)/);
-  assert.match(leer("src/app/api/bases/upload-url/route.ts"), /areaVigente\(area as Area\)/);
-  assert.match(leer("src/app/api/studios/route.ts"), /areaVigente\(body\.area\)/);
-  assert.match(leer("src/app/api/agents/[area]/route.ts"), /esAreaArchivada\(params\.area\)[\s\S]*status: 400/);
-  assert.match(leer("src/app/api/agenda/availability/route.ts"), /esAreaArchivada\(area\)[\s\S]*status: 400/);
-  assert.match(leer("src/lib/wasender/rutas.ts"), /areasParaElegir\(areasForProfile\(rubroId\)\)/);
-  // /agentes: un solo agente de Jurídico.
+  // Las rutas que crean ya no normalizan ni rechazan «penal».
+  for (const ruta of ["src/app/api/bases/route.ts", "src/app/api/bases/upload-url/route.ts", "src/app/api/studios/route.ts"]) {
+    assert.doesNotMatch(leer(ruta), /areaVigente/, ruta);
+  }
+  assert.doesNotMatch(leer("src/app/api/agents/[area]/route.ts"), /esAreaArchivada/);
+  assert.doesNotMatch(leer("src/app/api/agenda/availability/route.ts"), /esAreaArchivada/);
+  assert.match(leer("src/lib/wasender/rutas.ts"), /areas: areasForProfile\(rubroId\)/);
+  // /agentes: los dos agentes de Jurídico; Civil atiende la línea y sabe lo penal.
   const agentes = leer("src/app/(dashboard)/agentes/page.tsx");
-  assert.match(agentes, /areasParaElegir\(\["civil", "penal"\]\)/);
-  assert.match(agentes, /Jurídico tiene un solo agente \(Civil\)/);
-  assert.doesNotMatch(agentes, /Cada área tiene su propio agente/);
+  assert.match(agentes, /areas=\{\["civil", "penal"\]\}/);
+  assert.match(agentes, /responde también las consultas penales/);
+  // El filtro de la bandeja vuelve a tener Penal.
+  assert.match(leer("src/components/inbox/conversation-list.tsx"), /Penal/);
 });

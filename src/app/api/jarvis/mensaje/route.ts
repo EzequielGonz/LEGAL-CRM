@@ -1,14 +1,16 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
-import { adjuntosDescartados, avisoDescartados, conversarConJarvis, validarImagenes, validarTextos, type MensajeAsistente } from "@/lib/asistente/motor";
+import { adjuntosDescartados, avisoDescartados, conversarConJarvis, parcialesDelError, validarImagenes, validarTextos, type MensajeAsistente } from "@/lib/asistente/motor";
 import { sanearResumenes } from "@/lib/asistente/general";
 import { leerAlcance, rubroDelAlcance } from "@/lib/jarvis/alcance";
 import { pantallaDeRuta, perfilCoincideConRuta, rutaSegura } from "@/lib/jarvis/pantallas";
 import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
 import { esFaltaDeCreditoIA } from "@/lib/ia/credito";
 import { geminiFrenadoPorCredito, marcarSinCreditoIA } from "@/lib/ia/credito-servidor";
-import { leerTablero } from "@/lib/jarvis/servidor";
 import { respuestaSinIA } from "@/lib/jarvis/tablero";
+import { leerPanelSinIA, leerTablero } from "@/lib/jarvis/servidor";
+import { conLimite, motivoDeFalla, PLAZOS_JARVIS, respuestaPorReglas, type MotivoSinIA, type PanelSinIA } from "@/lib/jarvis/sin-ia";
+import { SLUGS_PERFIL } from "@/lib/marca";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -41,12 +43,29 @@ export async function POST(request: Request) {
         .slice(-20)
     : [];
   if (mensajes.length === 0 || mensajes[mensajes.length - 1].rol !== "usuario") return NextResponse.json({ error: "Escribí qué necesitás." }, { status: 400 });
-  // Sin clave de IA (por ejemplo en una vista previa) o con el tope: respuesta por reglas con los números del panel.
-  const sinIA = async (motivo: "sin_clave" | "tope" | "sin_credito") => {
-    // En «Los cuatro perfiles» no hay un tablero único: el aviso va sin números (nunca se mezclan perfiles).
-    const tablero = alcance.tipo === "perfil" ? await leerTablero(alcance.perfil).catch(() => null) : null;
-    const r = respuestaSinIA(mensajes[mensajes.length - 1].texto, tablero, motivo);
-    return NextResponse.json({ texto: r.texto, propuestas: [], enlaces: [], borradores: [], tarjetas: r.tarjetas, descartadas: 0, sinIA: true });
+  // Sin IA (sin clave, con el tope, sin crédito, caída o con tiempo agotado): respuesta por reglas con las cifras del
+  // panel. 11/12: esperan (la misma lista que Hoy), captados y campañas pausadas con su motivo, y una línea que dice
+  // por qué no hay IA. En «Los cuatro perfiles» va un bloque por perfil (nunca se suman perfiles distintos).
+  const sinIA = async (motivo: MotivoSinIA, parciales: ReturnType<typeof parcialesDelError> = null) => {
+    const slugs = alcance.tipo === "perfil" ? [alcance.perfil] : [...SLUGS_PERFIL];
+    const [paneles, tablero] = await Promise.all([
+      Promise.all(slugs.map((sl) => leerPanelSinIA(sl).catch(() => null))),
+      alcance.tipo === "perfil" ? conLimite(leerTablero(alcance.perfil).catch(() => null), PLAZOS_JARVIS.lecturaMs, null) : Promise.resolve(null),
+    ]);
+    const r = respuestaPorReglas(paneles.filter((p): p is PanelSinIA => p !== null), motivo, parciales?.cuenta ?? null);
+    // Si preguntó por la semana, se suman los números de la semana de siempre (sin IA).
+    const semana = tablero ? respuestaSinIA(mensajes[mensajes.length - 1].texto, tablero, "sin_clave").tarjetas : [];
+    // 11/12 (revisión): lo que Jarvis guardó antes del corte (propuestas, borradores) se muestra igual para confirmar.
+    return NextResponse.json({
+      texto: r.texto,
+      propuestas: parciales?.propuestas ?? [],
+      enlaces: parciales?.enlaces ?? [],
+      borradores: parciales?.borradores ?? [],
+      tarjetas: [...r.tarjetas, ...semana],
+      descartadas: 0,
+      sinIA: true,
+      motivoSinIA: motivo,
+    });
   };
   if (!process.env.GEMINI_API_KEY) return sinIA("sin_clave");
 
@@ -73,7 +92,13 @@ export async function POST(request: Request) {
     console.error("[jarvis]", (err as Error)?.message ?? err);
     // 5/12: sin crédito no sirve «probá de nuevo»; contesta con los números del panel y dice por qué.
     // 10/12: además lo recuerda 15 min (Jarvis, la tanda de la Oficina y el rescate no vuelven a llamar).
-    if (await marcarSinCreditoIA(err).catch(() => esFaltaDeCreditoIA(err))) return sinIA("sin_credito");
-    return NextResponse.json({ error: "No pude responder ahora. Probá de nuevo en unos segundos." }, { status: 502 });
+    const parciales = parcialesDelError(err);
+    if (await marcarSinCreditoIA(err).catch(() => esFaltaDeCreditoIA(err))) return sinIA("sin_credito", parciales);
+    // 11/12: tiempo agotado o cualquier otra falla de Gemini: Jarvis contesta igual, por reglas, con las cifras.
+    try {
+      return await sinIA(motivoDeFalla(err), parciales);
+    } catch {
+      return NextResponse.json({ error: "No pude responder ahora. Probá de nuevo en unos segundos." }, { status: 502 });
+    }
   }
 }

@@ -5,7 +5,6 @@
  * pantalla con la sesión de quien confirma.
  */
 import { createAdminClient } from "@/lib/supabase/admin";
-import { areasParaElegir } from "@/lib/juridico/linea-unica";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { CATALOGO, operacionPorClave } from "@/lib/asistente/catalogo";
 import {
@@ -84,8 +83,8 @@ export async function resolverRecurso(s: Db, r: RecursoOperacion, pedido: unknow
   const t = TABLAS[r.tabla];
   if (t.perfil === "es_el_perfil") return { uno: { id: ctx.rubroId, nombre: "este perfil" } };
   if (t.perfil === "es_un_area") {
-    // 06/12: para elegir, Jurídico tiene una sola área (Civil); Penal quedó archivada. Los demás perfiles, una sola.
-    const lista = areasParaElegir(areasDe(ctx.slug));
+    // Jurídico tiene dos áreas (civil y penal; 10/12, orden 18: Penal no se archiva); los demás perfiles, una sola.
+    const lista = areasDe(ctx.slug);
     const pedida = limpio(pedido).toLowerCase();
     if (!pedida && lista.length === 1) return { uno: { id: lista[0], nombre: lista[0] } };
     if (lista.includes(pedida)) return { uno: { id: pedida, nombre: pedida } };

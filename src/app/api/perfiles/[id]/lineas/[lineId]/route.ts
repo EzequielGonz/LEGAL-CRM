@@ -42,7 +42,7 @@ export async function PATCH(
     .eq("rubro_id", params.id)
     .maybeSingle();
   if (!before) return NextResponse.json({ error: "Línea no encontrada" }, { status: 404 });
-  // 06/12: una línea archivada (Penal, 0666) no vuelve a activarse ni a quedar para campañas.
+  // 06/12: una línea archivada (con fecha de archivo) no vuelve a activarse ni a quedar para campañas. 10/12: la 0666 no se aplica, hoy ninguna lo está.
   const bloqueo = bloqueoReactivarLinea(before as any, update.active === true || update.use_for_campaigns === true);
   if (bloqueo) return NextResponse.json({ error: bloqueo }, { status: 409 });
   const { error } = await supabase.from("profile_lines").update(update).eq("id", params.lineId);

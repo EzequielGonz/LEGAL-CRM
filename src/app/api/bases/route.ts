@@ -3,7 +3,6 @@ import { importBase, RepeatedImportError } from "@/lib/bases/import";
 import type { Area } from "@/lib/supabase/database.types";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
-import { areaVigente } from "@/lib/juridico/linea-unica";
 
 // Margen de seguridad: con el importador en lotes (ver src/lib/bases/import.ts)
 // esto no debería hacer falta ni de cerca, pero por las dudas le damos más
@@ -45,7 +44,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Body inválido" }, { status: 400 });
   }
 
-  const { area: areaPedida, name, source_label, file_name, rows, storage_path, mapping, allow_repeat } = body as {
+  const { area, name, source_label, file_name, rows, storage_path, mapping, allow_repeat } = body as {
     area: Area;
     name: string;
     source_label: string;
@@ -56,11 +55,10 @@ export async function POST(request: Request) {
     allow_repeat?: boolean;
   };
 
-  if (!AREAS.includes(areaPedida)) {
+  if (!AREAS.includes(area)) {
     return NextResponse.json({ error: "Área inválida" }, { status: 400 });
   }
-  // 06/12: Jurídico tiene una sola línea. Una base pedida para «Penal» (pantalla vieja) entra a Civil: no se crea nada nuevo en Penal.
-  const area = areaVigente(areaPedida);
+  // 10/12 (orden 18): Penal no se unifica en Civil; una base de Penal queda en Penal.
   if (!name?.trim() || !source_label?.trim()) {
     return NextResponse.json({ error: "Faltan nombre o fuente de la base" }, { status: 400 });
   }

@@ -1,7 +1,13 @@
--- 11/12 (Dirección) · NO APLICAR sin el OK escrito del dueño de que el número de Penal está redirigido o
--- desconectado en Meta: si se aplica antes, los mensajes que entren a ese número quedan con el área Penal ya
--- archivada. Aplicar siempre DESPUÉS de 0665, entera dentro de su transacción, y al terminar revisar
--- «select * from ops_change_log order by created_at desc limit 50;» (lo que movió y lo que quedó para unir a mano).
+-- NO APLICAR: orden 18 del 10/12.
+-- Movida a supabase/migrations/no-aplicar/ el 11/12 para que ningún «db push» ni la base de pruebas la tomen.
+-- ============================================================================================
+-- El dueño decidió el 10/12 que en Meta queda una sola línea (la de Civil) y que su agente responde
+-- también lo penal, pero que Penal NO se unifica ni se archiva en la base: sus datos, su vista, su
+-- agente y sus horarios siguen. Esta migración hacía justamente lo contrario (archivaba la línea, el
+-- agente, los canales y los horarios de Penal y pasaba a Civil lo marcado Penal), así que no se aplica.
+-- Queda en el repo sin borrar (regla 9: nada importante se borra) como registro de la idea del 27/11.
+-- El saber penal del agente de Civil vive en el código (src/lib/juridico/rama-penal.ts), sin migración.
+-- ============================================================================================
 -- 0666 · Penal se une a Civil: una sola línea y un solo bot de Jurídico (orden del 27/11; plan A4, 05/12).
 -- SIN APLICAR: la aplica el dueño. Repetible sin error, en una transacción.
 -- Sin borrados: lo de Penal se ARCHIVA con motivo (queda guardado, apagado y fuera de las pantallas).

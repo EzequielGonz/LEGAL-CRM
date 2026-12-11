@@ -7,7 +7,7 @@ import { redDeLlegada } from "@/lib/fuente";
  * «landing» porque la consulta se cargó en el formulario del sitio.
  */
 import type { Area } from "@/lib/supabase/database.types";
-import { AREA_JURIDICO, esAreaArchivada } from "@/lib/juridico/linea-unica";
+import { AREA_JURIDICO, esLineaMetaEnDesuso } from "@/lib/juridico/linea-unica";
 
 export const PERFILES_LANDING = ["juridico", "coberturas_medicas", "agencia_0km", "marketing"] as const;
 export type PerfilLanding = (typeof PERFILES_LANDING)[number];
@@ -67,7 +67,7 @@ export function normalizarLead(body: Record<string, unknown> | null, perfilParam
     const telefono = txt(body.phone, 40);
     const texto = txt(body.consulta, 5000);
     if (!nombre || !telefono || !texto) return { error: "Faltan campos requeridos" };
-    const consulta = esAreaArchivada(pedida) ? `Tipo: Consulta penal\n${texto}` : texto;
+    const consulta = esLineaMetaEnDesuso(pedida) ? `Tipo: Consulta penal\n${texto}` : texto;
     return { area: AREA_JURIDICO, nombre, telefono, email: txt(body.email, 200) || null, consulta, pagina: null };
   }
 

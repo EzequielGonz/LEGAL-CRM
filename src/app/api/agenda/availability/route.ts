@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { validarReglasDeAgenda } from "@/lib/rutas/comprobar";
-import { esAreaArchivada } from "@/lib/juridico/linea-unica";
 
 /**
  * Reemplaza los horarios de un área (días, horarios, duración). 13/11: se
@@ -15,11 +14,8 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.response;
   const body = await request.json().catch(() => null);
   const area = body?.area;
-  if (esAreaArchivada(area)) {
-    // 06/12: Jurídico tiene un solo horario (Civil); los de Penal quedaron archivados (0666).
-    return NextResponse.json({ error: "Los horarios de Penal están archivados: Jurídico usa un solo horario (Civil)." }, { status: 400 });
-  }
-  if (area !== "civil") {
+  // 10/12 (orden 18): los horarios de Penal siguen vivos y editables.
+  if (area !== "civil" && area !== "penal") {
     return NextResponse.json({ error: "Área inválida" }, { status: 400 });
   }
   const v = validarReglasDeAgenda(body?.rules ?? []);

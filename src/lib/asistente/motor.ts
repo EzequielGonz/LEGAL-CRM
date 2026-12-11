@@ -31,6 +31,10 @@ import { ejecutarHerramientaJarvis, registrarGastoJarvis, type BorradorJarvis, t
 import { nombresDeResultados, perfilDeHerramienta, rubroDelAlcance, type AlcanceJarvis } from "@/lib/jarvis/alcance";
 import { pantallaDeRuta, rutaSegura, type PantallaId } from "@/lib/jarvis/pantallas";
 import { tarjetasDeResultados, type TarjetaJarvis } from "@/lib/jarvis/tablero";
+import { leerQuienesEsperan } from "@/lib/cifras/servidor";
+import { cifrasDeEspera } from "@/lib/cifras";
+import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
+import { conLimite, historialLiviano, motivoDePausaLegible, JarvisSinTiempoError, PLAZOS_JARVIS, planDeHerramientas, plazoParaHerramienta, plazoParaLlamada, SALIDA_HERRAMIENTA_VENCIDA, salidaLiviana, type ParcialesJarvis } from "@/lib/jarvis/sin-ia";
 import { DECLARACIONES_LABORATORIO, NOMBRES_LABORATORIO, REGLAS_LABORATORIO, ejecutarHerramientaLaboratorio } from "@/lib/laboratorio/asistente";
 
 export interface MensajeAsistente {
@@ -246,13 +250,20 @@ async function ejecutar(nombre: string, args: Record<string, unknown>, ctx: Cont
   const s = createAdminClient();
   switch (nombre) {
     case "resumen_perfil": {
-      const [m, camp, piezas] = await Promise.all([
+      const areas = AREAS_DE_PERFIL[ctx.slug] ?? [ctx.slug];
+      const [m, camp, piezas, quienes] = await Promise.all([
         getProfileMetrics(ctx.rubroId),
-        s.from("campaigns").select("name, status").in("area", ctx.slug === "juridico" ? ["civil", "penal"] : [ctx.slug]).is("archived_at", null).order("created_at", { ascending: false }).limit(5),
+        (s.from("campaigns") as any).select("name, status, pause_reason").in("area", areas).is("archived_at", null).order("created_at", { ascending: false }).limit(5),
         s.from("content_pieces").select("estado", { count: "exact", head: true }).eq("rubro_id", ctx.rubroId).eq("estado", "programada"),
+        // 11/12: «esperan» con la misma lista que Hoy, así Jarvis y Hoy dicen la misma N.
+        leerQuienesEsperan(ctx.rubroId, areas).catch(() => ({ lista: null })),
       ]);
       if (!m) return { error: "No se pudieron leer las cifras en este momento." };
+      const esperan = cifrasDeEspera((quienes as { lista: Parameters<typeof cifrasDeEspera>[0] }).lista).esperanRespuesta;
       return {
+        // null = no se pudo leer: decilo, no lo cuentes como cero.
+        esperan_respuesta: esperan,
+        esperan_respuesta_nota: "Es la misma cifra que «Responder a N personas» de Hoy: usá esta para hablar de quiénes esperan.",
         captados: m.captacion.captado,
         captados_sin_derivar: m.derivacion.no_derivado,
         piden_una_persona: m.atencion.requiere_humano,
@@ -260,7 +271,7 @@ async function ejecutar(nombre: string, args: Record<string, unknown>, ctx: Cont
         en_seguimiento: m.captacion.en_seguimiento,
         perdidos: m.captacion.perdido,
         revision_pendiente: m.revision_pendiente,
-        campanas: (camp.data ?? []).map((c: any) => ({ nombre: c.name, estado: c.status })),
+        campanas: (camp.data ?? []).map((c: any) => ({ nombre: c.name, estado: c.status, ...(c.status === "pausada" ? { motivo_pausa: motivoDePausaLegible(c.pause_reason) } : {}) })),
         publicaciones_programadas: piezas.count ?? 0,
       };
     }
@@ -322,8 +333,8 @@ async function ejecutar(nombre: string, args: Record<string, unknown>, ctx: Cont
     case "proponer_cambio_bot": {
       const pedido = typeof args.pedido === "string" ? args.pedido.trim().slice(0, 1500) : "";
       if (pedido.length < 4) return { error: "Falta qué cambiar." };
-      // 06/12: un solo bot de Jurídico (Civil); el de Penal quedó archivado.
-      const area = ctx.slug === "juridico" ? "civil" : AREA_POR_SLUG[ctx.slug];
+      // 10/12 (orden 18): el bot de Penal no se archiva; se puede pedir el cambio para él.
+      const area = ctx.slug === "juridico" ? (args.area === "penal" ? "penal" : "civil") : AREA_POR_SLUG[ctx.slug];
       const { data: agente } = await s.from("ai_agents").select("id, area, display_name, system_prompt").eq("area", area).maybeSingle();
       if (!agente) return { error: "No se encontró el bot de este perfil." };
       const actual = String((agente as any).system_prompt ?? "");
@@ -439,40 +450,76 @@ async function bucleConHerramientas(
   /** 22/11 (Jarvis): recibe los tokens de cada vuelta para dejar el gasto registrado. */
   alUso?: (u: { entrada: number; salida: number; razonamiento: number }) => void
 ): Promise<string> {
-  let texto = "";
+  // 11/12: límite claro por llamada (15 s, con corte real) y presupuesto total (40 s) por debajo del máximo de la
+  // ruta: antes una llamada colgada dejaba a Jarvis esperando hasta que Vercel cortaba («tiempo agotado»).
+  const inicio = Date.now();
   for (let i = 0; i < 8; i++) {
-    const r = await gemini().models.generateContent({
-      model: identificadorModelo(),
-      contents,
-      config: { systemInstruction, tools: [{ functionDeclarations: declaraciones as any }] },
-    });
+    const plazo = plazoParaLlamada(inicio, Date.now());
+    // Sin tiempo para otra vuelta: se avisa como tiempo agotado (lo que ya quedó guardado se informa aparte).
+    if (plazo === 0) throw new JarvisSinTiempoError("total", PLAZOS_JARVIS.totalMs);
+    const corte = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let r: any;
+    try {
+      r = await Promise.race([
+        gemini().models.generateContent({
+          model: identificadorModelo(),
+          contents,
+          config: { systemInstruction, tools: [{ functionDeclarations: declaraciones as any }], abortSignal: corte.signal },
+        }),
+        new Promise<never>((_, rej) => {
+          timer = setTimeout(() => {
+            corte.abort();
+            rej(new JarvisSinTiempoError("llamada", plazo));
+          }, plazo);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
     if (alUso) {
       const u: any = (r as any).usageMetadata ?? {};
       alUso({ entrada: u.promptTokenCount ?? 0, salida: u.candidatesTokenCount ?? 0, razonamiento: u.thoughtsTokenCount ?? 0 });
     }
     const partes: any[] = r.candidates?.[0]?.content?.parts ?? [];
-    texto = partes.filter((p) => typeof p.text === "string").map((p) => p.text).join("\n").trim();
     const llamadas = partes.filter((p) => p.functionCall);
-    if (llamadas.length === 0) break;
+    // 11/12 (revisión): el texto de una vuelta con herramientas es un preámbulo («dame un segundo…»), no la
+    // respuesta: solo vale el texto de la vuelta final, la que no pide herramientas.
+    if (llamadas.length === 0) return partes.filter((p) => typeof p.text === "string").map((p) => p.text).join("\n").trim();
     contents.push({ role: "model", parts: partes });
-    const respuestas: any[] = [];
-    for (const p of llamadas) {
-      let salida: Record<string, unknown>;
+    // Cada herramienta tiene como límite lo que queda del total; si vence, el modelo recibe «tardó demasiado».
+    const correr = async (p: any): Promise<Record<string, unknown>> => {
+      const ms = plazoParaHerramienta(inicio, Date.now());
+      if (ms === 0) return { ...SALIDA_HERRAMIENTA_VENCIDA };
+      const VENCIDA = Symbol("vencida");
       try {
-        salida = await ejecutarUna(p.functionCall.name ?? "", (p.functionCall.args ?? {}) as Record<string, unknown>);
+        const salida = await conLimite<Record<string, unknown> | typeof VENCIDA>(ejecutarUna(p.functionCall.name ?? "", (p.functionCall.args ?? {}) as Record<string, unknown>), ms, VENCIDA);
+        return salida === VENCIDA ? { ...SALIDA_HERRAMIENTA_VENCIDA } : salidaLiviana(salida);
       } catch (err) {
-        salida = { error: String((err as Error)?.message ?? err).slice(0, 200) };
+        return { error: String((err as Error)?.message ?? err).slice(0, 200) };
       }
-      respuestas.push({ functionResponse: { ...(p.functionCall.id ? { id: p.functionCall.id } : {}), name: p.functionCall.name, response: salida } });
+    };
+    // Herramientas de una misma vuelta en paralelo, salvo que haya una delicada (la búsqueda en internet, que usa
+    // los nombres que leyeron las demás): entonces van en serie y ella al final.
+    const plan = planDeHerramientas(llamadas.map((p) => String(p.functionCall.name ?? "")));
+    const salidas: Record<string, unknown>[] = new Array(llamadas.length);
+    if (plan.enSerie) {
+      for (const k of plan.orden) salidas[k] = await correr(llamadas[k]);
+    } else {
+      const todas = await Promise.all(llamadas.map(correr));
+      todas.forEach((x, k) => (salidas[k] = x));
     }
+    const respuestas = llamadas.map((p, k) => ({ functionResponse: { ...(p.functionCall.id ? { id: p.functionCall.id } : {}), name: p.functionCall.name, response: salidas[k] } }));
     contents.push({ role: "user", parts: respuestas });
   }
-  return texto;
+  // Ocho vueltas de herramientas sin respuesta final: no se devuelve un preámbulo.
+  return "";
 }
 
 /** Historial para Gemini, con las imágenes y los textos adjuntos en el último mensaje. */
 function armarContenidos(mensajes: MensajeAsistente[], imagenes: ImagenAdjunta[], textos: TextoAdjunto[], extra?: string): any[] {
-  const contents: any[] = mensajes.slice(-16).map((m) => ({ role: m.rol === "usuario" ? "user" : "model", parts: [{ text: m.texto.slice(0, 4000) }] }));
+  // 11/12: contexto más chico (últimos 10 mensajes; los viejos recortados) para que el modelo conteste a tiempo.
+  const contents: any[] = historialLiviano(mensajes).map((m) => ({ role: m.rol === "usuario" ? "user" : "model", parts: [{ text: m.texto }] }));
   if (imagenes.length > 0 && contents.length > 0 && contents[contents.length - 1].role === "user") {
     for (const im of imagenes) contents[contents.length - 1].parts.push({ inlineData: { mimeType: im.mime, data: im.datos } });
   }
@@ -512,6 +559,18 @@ export interface RespuestaJarvis extends RespuestaAsistente {
   tarjetas: TarjetaJarvis[];
   /** Propuestas que se descartaron por ser de las que Jarvis no hace. */
   descartadas: number;
+}
+
+/** Error de una charla cortada que ya había dejado propuestas o borradores guardados (11/12). */
+export interface CortadoConParciales {
+  parcialesJarvis?: { propuestas: PropuestaVista[]; enlaces: { href: string; texto: string }[]; borradores: BorradorJarvis[] };
+}
+
+/** Lo que quedó guardado antes del corte, leído del error (o null). Para la respuesta sin IA. */
+export function parcialesDelError(err: unknown): (CortadoConParciales["parcialesJarvis"] & { cuenta: ParcialesJarvis }) | null {
+  const p = (err as CortadoConParciales | null)?.parcialesJarvis;
+  if (!p) return null;
+  return { ...p, cuenta: { propuestas: p.propuestas.length, borradores: p.borradores.length } };
 }
 
 export interface OpcionesJarvis {
@@ -673,6 +732,13 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
     );
   } catch (err) {
     await registrarGastoJarvis(rubroGasto, uso, Date.now() - t0, "error", Array.from(usadas));
+    // 11/12 (revisión): si se cortó (tiempo agotado, 402, caída) después de guardar propuestas o borradores, no se
+    // pierden: viajan pegados al error y la respuesta sin IA los muestra y lo dice.
+    const { visibles } = sinVedadas(propuestas);
+    if (err && typeof err === "object" && (visibles.length > 0 || borradores.length > 0)) {
+      const parciales: CortadoConParciales["parcialesJarvis"] = { propuestas: visibles, enlaces, borradores };
+      Object.assign(err, { parcialesJarvis: parciales });
+    }
     throw err;
   }
   await registrarGastoJarvis(rubroGasto, uso, Date.now() - t0, texto ? "enviado" : "sin_texto", Array.from(usadas));

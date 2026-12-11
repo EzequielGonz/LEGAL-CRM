@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { areasForProfile } from "@/lib/profiles";
-import { areasParaElegir } from "@/lib/juridico/linea-unica";
 import { WasenderError } from "@/lib/wasender/cliente";
 import { ErrorLinea, lineaInterna } from "@/lib/wasender/lineas";
 import type { Area } from "@/lib/supabase/database.types";
@@ -12,8 +11,8 @@ import type { Area } from "@/lib/supabase/database.types";
 export function perfilDe(valor: unknown): { slug: SlugPerfil; rubroId: string; areas: Area[] } | null {
   if (!esSlugPerfil(valor)) return null;
   const rubroId = RUBRO_IDS[valor];
-  // 06/12: una línea nueva de Jurídico es de Civil; Penal quedó archivada y no se ofrece.
-  return { slug: valor, rubroId, areas: areasParaElegir(areasForProfile(rubroId)) };
+  // 10/12 (orden 18): Penal no se archiva; sus áreas se ofrecen como siempre.
+  return { slug: valor, rubroId, areas: areasForProfile(rubroId) };
 }
 
 /** Relación línea ↔ perfil: una línea de otro perfil no se toca desde acá. */

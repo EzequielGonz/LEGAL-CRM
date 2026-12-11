@@ -36,7 +36,7 @@ export async function ProfileSettingsSection({ slug, soloLineas = false }: { slu
   const estados = await consultarEstadosLineas(((linesData ?? []) as ProfileLine[]).filter((l) => l.active).map((l) => l.credential_key));
   const lines = ((linesData ?? []) as ProfileLine[]).map((l) => ({ ...l, credentials: credentialStatus(l.credential_key), estado: estados[l.credential_key] ?? null }));
 
-  // 06/12: Penal archivada no se ofrece para una línea nueva.
+  // 10/12 (orden 18): todas las áreas del perfil (Penal incluida) se ofrecen para una línea nueva.
   const areas = areasParaLineaNueva(areasForProfile(profile.id));
   // 24/10: una conexión que ya usa otro perfil no se ofrece para «asignar» acá (evita mezclar líneas).
   const { data: todasLasLineas } = await supabase.from("profile_lines").select("credential_key, active");
