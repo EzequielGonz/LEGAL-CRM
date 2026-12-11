@@ -1,47 +1,31 @@
 "use client";
 
-import { useEffect } from "react";
-import { ATRIBUTO_ENTRADA, CLAVE_ENTRADA, MAXIMO_ENTRADA_MS, esTeclaSaltar, variablesEntrada } from "@/lib/entrada";
-import { SLUGS_PERFIL, marcaDe } from "@/lib/marca";
-import { LogoPerfil } from "@/components/ui/logo-perfil";
+import { ATRIBUTO_ENTRADA, CLAVE_ENTRADA, PLACAS_ENTRADA, variablesEntrada } from "@/lib/entrada";
+import { useEntradaUnaVez } from "@/components/acceso/usar-entrada";
 
 /**
  * Entrada 3D del ingreso (10/12). Reemplaza la escena de la lámpara, que queda archivada en
- * src/components/acceso/lampara-ingreso.tsx (sin enlace). Es CSS 3D liviano: las cuatro placas
- * de los perfiles giran y se acomodan arriba de la tarjeta del PIN; dura menos de 2 s, se ve una
- * vez por sesión y se salta con un clic o una tecla. Con «reducir movimiento», fundido simple.
- * El PIN se puede escribir desde el primer momento: la escena no tapa nada.
+ * src/components/acceso/lampara-ingreso.tsx (sin enlace). Es CSS 3D liviano: cuatro placas giran y
+ * se acomodan arriba de la tarjeta del PIN; dura menos de 2 s, se ve una vez por sesión y se salta
+ * con un clic o una tecla (el corte alcanza a todo lo que se mueve al entrar, también adentro de la
+ * tarjeta). Con «reducir movimiento», fundido simple. El PIN se puede escribir desde el primer momento.
+ *
+ * 11/12 (revisión): las placas NO llevan los logos ni los nombres de las marcas. El ingreso es
+ * público y mostrar las cuatro marcas juntas las vincula ante cualquiera («cada rubro separado»).
+ * Son formas abstractas del panel, decorativas (aria-hidden). Mostrar las marcas queda a decisión
+ * del dueño (pendiente en docs/plan-0512/diseno.md). Sin sessionStorage no se anima (lo marca
+ * SCRIPT_ENTRADA antes de pintar; ver useEntradaUnaVez).
  */
 export function EntradaIngreso({ children }: { children: React.ReactNode }) {
-  useEffect(() => {
-    const raiz = document.documentElement;
-    try {
-      sessionStorage.setItem(CLAVE_ENTRADA, "1");
-    } catch {
-      /* sin sessionStorage: la entrada se ve y listo */
-    }
-    const terminar = () => raiz.setAttribute(ATRIBUTO_ENTRADA, "");
-    const alTeclear = (e: KeyboardEvent) => {
-      if (esTeclaSaltar(e.key)) terminar();
-    };
-    const reloj = window.setTimeout(terminar, MAXIMO_ENTRADA_MS);
-    window.addEventListener("pointerdown", terminar, { once: true });
-    window.addEventListener("keydown", alTeclear);
-    return () => {
-      window.clearTimeout(reloj);
-      window.removeEventListener("pointerdown", terminar);
-      window.removeEventListener("keydown", alTeclear);
-    };
-  }, []);
+  useEntradaUnaVez(CLAVE_ENTRADA, ATRIBUTO_ENTRADA);
 
   return (
     <main data-tema="neutro" className="lampara-escena entrada-ingreso" style={variablesEntrada() as React.CSSProperties}>
       <div className="entrada-contenido">
-        <ul className="entrada-placas" aria-label="Los cuatro perfiles del panel">
-          {SLUGS_PERFIL.map((slug, i) => (
-            <li key={slug} className="entrada-placa" style={{ ["--i" as string]: i } as React.CSSProperties}>
-              <LogoPerfil slug={slug} alt="" tamano="lg" />
-              <span className="sr-only">{marcaDe(slug).nombre}</span>
+        <ul className="entrada-placas" aria-hidden="true">
+          {Array.from({ length: PLACAS_ENTRADA }, (_, i) => (
+            <li key={i} className={`entrada-placa entrada-placa--${i + 1}`} style={{ ["--i" as string]: i } as React.CSSProperties}>
+              <span className="entrada-placa__forma" />
             </li>
           ))}
         </ul>

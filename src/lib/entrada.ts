@@ -27,8 +27,30 @@ export const TIEMPOS_ENTRADA = {
 
 export const MAXIMO_ENTRADA_MS = 2000;
 
+/** Placas de la escena: formas abstractas del panel, sin logos ni nombres de marcas (el ingreso es público). */
+export const PLACAS_ENTRADA = 4;
+
+/**
+ * Todo lo que se mueve al entrar, también adentro de la tarjeta del PIN (motion.css y vivo.css):
+ * con la entrada vista o saltada, retoque.css corta estas animaciones de una vez. Quedan fuera a
+ * propósito las respuestas a lo que hace la persona (error, sacudida, salida, rueda de carga).
+ */
+export const PIEZAS_ENTRADA = [
+  ".entrada-placa",
+  ".entrada-placas",
+  ".entrada-tarjeta",
+  ".lampara-tarjeta",
+  ".pin-tarjeta > :not(.pin-error):not([role=\"alert\"])",
+  ".pin-tarjeta > div > *",
+  ".vv-paralaje",
+  ".vv-paralaje__sol",
+  ".vv-trazo rect",
+  ".vv-p",
+  ".marca-maestra--anima svg",
+] as const;
+
 /** Cuánto dura la entrada completa con `placas` placas (la última en terminar marca el final). */
-export function duracionEntrada(placas = 4): number {
+export function duracionEntrada(placas: number = PLACAS_ENTRADA): number {
   const t = TIEMPOS_ENTRADA;
   const ultimaPlaca = Math.max(0, placas - 1) * t.escalonMs + t.placaMs;
   return Math.max(ultimaPlaca, t.tarjetaDesdeMs + t.tarjetaMs);
@@ -48,10 +70,23 @@ export function esTeclaSaltar(tecla: string): boolean {
 }
 
 /**
- * Se corre antes de pintar la pantalla: si la entrada ya se vio en esta sesión, marca <html> para
- * que el CSS no la anime (sin parpadeo). Si sessionStorage no existe, no se anima.
+ * Script que se corre antes de pintar: si la entrada ya se vio en esta sesión, marca <html> para que
+ * el CSS no la anime (sin parpadeo). Si sessionStorage no existe, también la marca: no se anima.
  */
-export const SCRIPT_ENTRADA = `(function(){try{if(sessionStorage.getItem("${CLAVE_ENTRADA}")==="1")document.documentElement.setAttribute("${ATRIBUTO_ENTRADA}","");}catch(e){document.documentElement.setAttribute("${ATRIBUTO_ENTRADA}","");}})();`;
+export function scriptEntrada(clave: string, atributo: string): string {
+  return `(function(){try{if(sessionStorage.getItem("${clave}")==="1")document.documentElement.setAttribute("${atributo}","");}catch(e){document.documentElement.setAttribute("${atributo}","");}})();`;
+}
+
+export const SCRIPT_ENTRADA = scriptEntrada(CLAVE_ENTRADA, ATRIBUTO_ENTRADA);
+
+/**
+ * Perfiles (11/12, orden del 27/11 «lo mismo en Perfiles»): las tarjetas entran con el mismo giro 3D
+ * liviano, una vez por sesión, se salta con clic o tecla y con «reducir movimiento» es un fundido.
+ * Tiene su propia marca para que ver el ingreso no apague la de Perfiles.
+ */
+export const CLAVE_ENTRADA_PERFILES = "panel-entrada-perfiles-vista";
+export const ATRIBUTO_ENTRADA_PERFILES = "data-entrada-perfiles-vista";
+export const SCRIPT_ENTRADA_PERFILES = scriptEntrada(CLAVE_ENTRADA_PERFILES, ATRIBUTO_ENTRADA_PERFILES);
 
 /** Variables CSS de la escena, para que el CSS use los mismos números que las pruebas. */
 export function variablesEntrada(): Record<string, string> {
