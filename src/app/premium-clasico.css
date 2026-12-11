@@ -118,7 +118,10 @@ html[data-modo="oscuro"] .pm-clasico .pm-anillo--relieve svg { filter: drop-shad
   font-weight: 600;
   padding: 0 18px;
 }
-.pm-clasico .pm-boton:hover { filter: none; border-color: var(--pc-linea-fuerte); transform: translateY(-1px); }
+/* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
+@media (hover: hover) and (pointer: fine) {
+  .pm-clasico .pm-boton:hover { filter: none; border-color: var(--pc-linea-fuerte); transform: translateY(-1px); }
+}
 .pm-clasico .pm-boton:active,
 .pm-clasico .pm-boton[aria-pressed="true"] { box-shadow: var(--pc-boton-hundido); transform: translateY(1px); }
 .pm-clasico .pm-boton--primario {

@@ -574,6 +574,10 @@ main#contenido,
 .encabezado-sep { color: rgb(var(--c-slate-400)); }
 .encabezado-fecha {
   display: inline-block;
+  /* 11/12 · revisión Emil #5: la fecha se escribe después de hidratar; su lugar ya está reservado
+     y alineado a la derecha, así los botones de al lado no se corren cuando aparece. */
+  min-width: 12rem;
+  text-align: right;
   color: rgb(var(--c-slate-600));
   font-variant-numeric: tabular-nums;
 }

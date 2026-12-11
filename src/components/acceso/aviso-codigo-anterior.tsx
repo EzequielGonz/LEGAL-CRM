@@ -17,12 +17,14 @@ export async function AvisoCodigoAnterior() {
   }
   if (!c6) return null;
   // 22/11 (lista del 20/11, punto i): una sola línea; en el celular ocupaba media pantalla.
+  // 11/12 (revisión Emil #7): en el celular, sin la aclaración, para que entre en un renglón.
   return (
     <div role="status" className="aviso-codigo">
       <p>
         <span className="d-luz" data-estado="aviso" aria-hidden="true" />
         <span>
-          <strong className="font-semibold">Cambiá el código de ingreso</strong> por uno de 8 números.
+          <strong className="font-semibold">Cambiá el código de ingreso</strong>
+          <span className="aviso-largo"> por uno de 8 números.</span>
         </span>
       </p>
       <Link href="/configuracion#acceso">Cambiar el código</Link>

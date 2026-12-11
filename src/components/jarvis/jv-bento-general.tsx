@@ -22,11 +22,11 @@ export function JvBentoGeneral({ perfiles }: { perfiles: { perfil: string; nombr
         </p>
         <p className="jv-g-leyenda" aria-hidden="true">
           <span>
-            <i style={{ background: "#fff" }} />
+            <i style={{ background: "rgb(var(--c-gold-500))" }} />
             enviados
           </span>
           <span>
-            <i style={{ background: "#ffd43b" }} />
+            <i style={{ background: "rgb(255 255 255 / 0.55)" }} />
             respondieron
           </span>
         </p>

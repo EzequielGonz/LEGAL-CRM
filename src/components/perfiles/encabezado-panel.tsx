@@ -100,12 +100,13 @@ export function PestanasSeccion({ slug, menu = null }: { slug: SlugPerfil; menu?
   const activa = seccionActiva(seccionesDePerfil(slug, menu), pathname, search?.toString() ?? null);
   const visibles = activa ? activa.seccion.tabs.filter((t) => !t.oculto && !t.soloEnMas) : [];
   // 12/11: en el celular la pestaña en la que estás queda a la vista (antes podía quedar cortada).
+  // 11/12 (revisión Emil #7): queda a 48 px del borde, a la derecha de la flecha «‹», no debajo.
   const riel = useRef<HTMLElement>(null);
   const caja = useRef<HTMLDivElement>(null);
   const hrefActivo = activa?.tab.href ?? null;
   useEffect(() => {
     const actual = riel.current?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (actual && riel.current) riel.current.scrollLeft = Math.max(0, actual.offsetLeft - 16);
+    if (actual && riel.current) riel.current.scrollLeft = Math.max(0, actual.offsetLeft - 48);
   }, [hrefActivo]);
   // 22/11 (lista del 20/11, punto i): si hay más pestañas a un costado, el borde se desvanece y
   // aparece una flecha que las trae (antes se cortaban sin ninguna señal de deslizar).

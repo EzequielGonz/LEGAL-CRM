@@ -126,12 +126,12 @@ html:not([data-modo="oscuro"]) .pp .menu-estudio { background: rgb(255 255 255 /
 .mas-velo {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: var(--z-hoja, 60);
   background: rgb(4 6 12 / 0.5);
 }
 .mas-hoja {
   position: fixed;
-  z-index: 61;
+  z-index: calc(var(--z-hoja, 60) + 1);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -390,7 +390,10 @@ html:not([data-modo="oscuro"]) .cc .pm-anillo__pista { filter: none; }
   box-shadow: var(--pp-brillo, inset 0 1px 0 rgb(255 255 255 / 0.07)), 0 1px 2px rgb(0 0 0 / 0.12);
   transition: transform 150ms ease, border-color 150ms ease;
 }
-.hy-atajo:hover { border-color: var(--d-linea-fuerte); transform: translateY(-1px); }
+/* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
+@media (hover: hover) and (pointer: fine) {
+  .hy-atajo:hover { border-color: var(--d-linea-fuerte); transform: translateY(-1px); }
+}
 .hy-atajo:focus-visible { outline: 2px solid rgb(var(--c-gold-600)); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .hy-atajo { transition: none; } .hy-atajo:hover { transform: none; } }
 

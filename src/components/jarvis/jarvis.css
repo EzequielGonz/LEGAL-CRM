@@ -56,7 +56,7 @@ html[data-modo="oscuro"] .jv-boton-acento { color: #0b0d12; }
 /* ------------------------------------------------------------------ orbe */
 .jv-orbe {
   position: fixed;
-  z-index: 30;
+  z-index: var(--z-orbe, 35);
   right: 0.9rem;
   bottom: calc(5.4rem + env(safe-area-inset-bottom, 0px));
   width: 3.5rem;
@@ -114,11 +114,11 @@ html[data-modo="oscuro"] .jv-boton-acento { color: #0b0d12; }
 }
 
 /* ------------------------------------------------------------------ hoja */
-.jv-velo { position: fixed; inset: 0; z-index: 40; background: rgb(var(--c-slate-950) / 0.45); }
+.jv-velo { position: fixed; inset: 0; z-index: var(--z-hoja, 60); background: rgb(var(--c-slate-950) / 0.45); }
 @media (min-width: 1024px) { .jv-velo { display: none; } }
 .jv-hoja {
   position: fixed;
-  z-index: 50;
+  z-index: calc(var(--z-hoja, 60) + 1);
   inset: 0;
   display: flex;
   flex-direction: column;

@@ -14,6 +14,7 @@ import { HojaMas } from "@/components/menu-mas";
 import { SelectorModo } from "@/components/ui/selector-modo";
 import { InterruptorTutorial } from "@/components/ayuda/interruptor-tutorial";
 import { abrirBuscador } from "@/components/ayuda/eventos";
+import { cookiePlegado } from "@/lib/menu-plegado";
 
 /**
  * Menú de los cuatro perfiles (renovado 18/10; 24/10: grupos «Trabajo» y
@@ -26,7 +27,20 @@ import { abrirBuscador } from "@/components/ayuda/eventos";
  */
 const CLAVE_PLEGADO = "menu-plegado";
 
-export function MenuPerfil({ slug, nombre, logo, menu = null }: { slug: SlugPerfil; nombre?: string | null; logo?: string | null; menu?: MenuPersonal | null }) {
+export function MenuPerfil({
+  slug,
+  nombre,
+  logo,
+  menu = null,
+  plegadoInicial = false,
+}: {
+  slug: SlugPerfil;
+  nombre?: string | null;
+  logo?: string | null;
+  menu?: MenuPersonal | null;
+  /** 11/12 (revisión Emil #6): lo lee el servidor de la cookie, para que el menú no se abra y se cierre al cargar. */
+  plegadoInicial?: boolean;
+}) {
   const pathname = usePathname() ?? "/";
   const search = useSearchParams();
   const marca = marcaDe(slug);
@@ -38,18 +52,24 @@ export function MenuPerfil({ slug, nombre, logo, menu = null }: { slug: SlugPerf
   const [masAbierto, setMasAbierto] = useState(false);
   const botonMas = useRef<HTMLButtonElement | null>(null);
   // 13/11: en la computadora el menú se pliega a una barra de íconos. Se recuerda en el navegador.
-  const [plegado, setPlegado] = useState(false);
+  // 11/12 (revisión Emil #6): arranca con lo que leyó el servidor de la cookie; ya no salta al cargar.
+  const [plegado, setPlegado] = useState(plegadoInicial);
   useEffect(() => {
+    // Quien lo había plegado antes de la cookie lo tiene solo en localStorage: se pasa a la cookie una vez.
     try {
-      setPlegado(localStorage.getItem(CLAVE_PLEGADO) === "1");
+      if (!plegadoInicial && localStorage.getItem(CLAVE_PLEGADO) === "1") {
+        document.cookie = cookiePlegado(true);
+        setPlegado(true);
+      }
     } catch {
-      // sin almacenamiento: arranca desplegado
+      // sin almacenamiento: queda como vino del servidor
     }
-  }, []);
+  }, [plegadoInicial]);
   const plegar = () =>
     setPlegado((v) => {
       try {
         localStorage.setItem(CLAVE_PLEGADO, v ? "0" : "1");
+        document.cookie = cookiePlegado(!v);
       } catch {
         // no se recuerda, pero funciona
       }

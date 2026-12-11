@@ -19,6 +19,17 @@
 
 /* ------------------------------------------------------------------ tokens */
 :root {
+  /* 11/12 · revisión Emil #8: una sola escala de capas. Los diálogos de confirmación quedan arriba de
+     las hojas («Más», Jarvis) y de los botones flotantes de ayuda; el tutorial, la paleta y el salto al
+     contenido, arriba de todo. Antes cada archivo tenía su número y un «¿Seguro?» podía quedar tapado. */
+  --z-barra: 30;
+  --z-orbe: 35;
+  --z-hoja: 60;
+  --z-flotante: 70;
+  --z-dialogo: 75;
+  --z-tutorial: 80;
+  --z-paleta: 90;
+  --z-salto: 100;
   /* Espacios (escala de 4/8 px). */
   --d-e1: 4px;
   --d-e2: 8px;
@@ -470,9 +481,11 @@ html[data-modo="oscuro"] .menu-tarjeta-sub[data-espera] { color: rgb(255 200 110
 .pestanas-riel > .pestanas-seccion { margin-bottom: 0; }
 .pestanas-riel:not([data-mas-izquierda]):not([data-mas-derecha]) > .pestanas-seccion { -webkit-mask-image: none; mask-image: none; padding-right: 0.25rem; }
 @media (max-width: 640px) { .pestanas-riel { width: 100%; } }
-.pestanas-riel[data-mas-derecha] > .pestanas-seccion { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); }
-.pestanas-riel[data-mas-izquierda] > .pestanas-seccion { -webkit-mask-image: linear-gradient(90deg, transparent, #000 44px); mask-image: linear-gradient(90deg, transparent, #000 44px); }
-.pestanas-riel[data-mas-izquierda][data-mas-derecha] > .pestanas-seccion { -webkit-mask-image: linear-gradient(90deg, transparent, #000 44px, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(90deg, transparent, #000 44px, #000 calc(100% - 44px), transparent); }
+/* 11/12 · revisión Emil #7: debajo de la flecha (32 px) el texto queda del todo oculto y se desvanece
+   recién después; antes se veía media letra pegada a la flecha («‹dos los chats»). */
+.pestanas-riel[data-mas-derecha] > .pestanas-seccion { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 60px), transparent calc(100% - 34px)); mask-image: linear-gradient(90deg, #000 calc(100% - 60px), transparent calc(100% - 34px)); }
+.pestanas-riel[data-mas-izquierda] > .pestanas-seccion { -webkit-mask-image: linear-gradient(90deg, transparent 34px, #000 60px); mask-image: linear-gradient(90deg, transparent 34px, #000 60px); }
+.pestanas-riel[data-mas-izquierda][data-mas-derecha] > .pestanas-seccion { -webkit-mask-image: linear-gradient(90deg, transparent 34px, #000 60px, #000 calc(100% - 60px), transparent calc(100% - 34px)); mask-image: linear-gradient(90deg, transparent 34px, #000 60px, #000 calc(100% - 60px), transparent calc(100% - 34px)); }
 .pestanas-flecha {
   position: absolute;
   top: 50%;
@@ -530,6 +543,27 @@ html[data-modo="oscuro"] .menu-tarjeta-sub[data-espera] { color: rgb(255 200 110
   text-underline-offset: 0.2em;
 }
 .lienzo-contenido > .aviso-codigo { max-width: var(--columna, 100%); margin-left: auto; margin-right: auto; }
+/* 11/12 · revisión Emil #5: lugar del aviso de salud mientras llega (solo si la última vez hubo aviso,
+   ver src/lib/aviso-salud.ts). Mide lo mismo que el aviso de un renglón, así la pantalla no salta. */
+.barra-salud-lugar { min-height: calc(2.9rem + 2px); margin-bottom: 1.25rem; }
+.lienzo-contenido > .barra-salud-lugar { max-width: var(--columna, 100%); margin-left: auto; margin-right: auto; }
+@media (max-width: 640px) { .barra-salud-lugar { min-height: calc(44px + 0.7rem + 2px); margin-bottom: 10px; } }
+
+/* 11/12 · revisión Emil #7: en el celular los avisos van en un renglón, para que la primera
+   conversación de Chats aparezca sin desplazarse. El detalle sigue en Salud y en Configuración. */
+@media (max-width: 640px) {
+  .aviso-codigo { flex-wrap: nowrap; gap: 8px; margin-bottom: 10px; }
+  .aviso-codigo p { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: block; }
+  .aviso-codigo .d-luz { display: inline-block; margin-right: 6px; vertical-align: middle; }
+  .aviso-codigo .aviso-largo { display: none; }
+  .aviso-codigo a { flex: none; }
+  .barra-salud { margin-bottom: 10px; padding-top: 0.35rem; padding-bottom: 0.35rem; }
+  .barra-salud .solo-simple { flex-wrap: nowrap; }
+  .barra-salud .solo-simple p { flex: 1; align-items: center; }
+  .barra-salud .solo-simple p > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .barra-salud .barra-salud-detalle, .barra-salud .barra-salud-lista { display: none; }
+  .barra-salud a[class~="rounded-lg"] { display: inline-flex; align-items: center; min-height: 44px; }
+}
 
 /* -------------------------------------- detalle de chat */
 /* Lista del 20/11, punto c: «Más opciones» quedaba pegado debajo de donde se escribe.

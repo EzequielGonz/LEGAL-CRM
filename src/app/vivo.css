@@ -312,8 +312,11 @@ html:not([data-modo="oscuro"]) .vv-cita { color: rgb(15 23 42 / 0.75); }
 }
 .vv-neu--solo { min-width: 60px; min-height: 60px; border-radius: 18px; }
 .vv-neu__icono { display: grid; place-items: center; color: var(--vv-violeta-2); transition: transform 300ms var(--vv-resorte); }
-.vv-neu:hover { transform: translateY(-3px); box-shadow: -9px -9px 20px rgb(255 255 255 / 1), 11px 12px 24px rgb(150 158 182 / 0.8), inset 0 1px 0 #fff; }
-.vv-neu:hover .vv-neu__icono { transform: scale(1.14) rotate(-6deg); }
+/* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
+@media (hover: hover) and (pointer: fine) {
+  .vv-neu:hover { transform: translateY(-3px); box-shadow: -9px -9px 20px rgb(255 255 255 / 1), 11px 12px 24px rgb(150 158 182 / 0.8), inset 0 1px 0 #fff; }
+  .vv-neu:hover .vv-neu__icono { transform: scale(1.14) rotate(-6deg); }
+}
 .vv-neu:active { transform: translateY(1px); background: linear-gradient(145deg, #dde1ea, #eef1f7); box-shadow: inset 6px 6px 12px rgb(150 158 182 / 0.75), inset -6px -6px 12px rgb(255 255 255 / 0.95); }
 .vv-neu:focus-visible { outline: 3px solid var(--vv-violeta-2); outline-offset: 3px; }
 
@@ -341,7 +344,10 @@ html[data-modo="oscuro"] :is(.pm-boton--secundario, .btn-suave, .btn-suave-sm, .
   box-shadow: -3px -3px 9px rgb(255 255 255 / 0.04), 6px 7px 16px rgb(0 0 0 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.1);
   transition: transform 220ms var(--vv-resorte), box-shadow 220ms var(--vv-suave);
 }
-html[data-modo="oscuro"] :is(.pm-boton--secundario, .btn-suave, .btn-suave-sm, .ac-volver, .hy-atajo):hover { transform: translateY(-2px); }
+/* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
+@media (hover: hover) and (pointer: fine) {
+  html[data-modo="oscuro"] :is(.pm-boton--secundario, .btn-suave, .btn-suave-sm, .ac-volver, .hy-atajo):hover { transform: translateY(-2px); }
+}
 html[data-modo="oscuro"] :is(.pm-boton--secundario, .btn-suave, .btn-suave-sm, .ac-volver, .hy-atajo):active { transform: translateY(1px); box-shadow: inset 4px 4px 10px rgb(0 0 0 / 0.55), inset -3px -3px 8px rgb(255 255 255 / 0.05); }
 
 /* ============================================ MENÚ LATERAL ========== */
@@ -357,31 +363,24 @@ html #menu-perfil .menu-item svg { transition: transform 360ms var(--vv-resorte)
 }
 html #menu-perfil .menu-texto { transition: transform 260ms var(--vv-suave); }
 html #menu-perfil .menu-item[aria-current="page"] svg { color: rgb(var(--c-gold-400)); filter: drop-shadow(0 0 6px rgb(var(--c-gold-500) / 0.8)); }
+/* 11/12 · revisión Emil #10: el menú entra una sola vez, en la primera carga de la sesión, en 180 ms y sin cascada. */
 @media (prefers-reduced-motion: no-preference) {
-  html #menu-perfil nav li { animation: vv-menu 560ms var(--vv-suave) backwards; }
-  html #menu-perfil nav li:nth-child(2) { animation-delay: 50ms; }
-  html #menu-perfil nav li:nth-child(3) { animation-delay: 100ms; }
-  html #menu-perfil nav li:nth-child(4) { animation-delay: 150ms; }
-  html #menu-perfil nav li:nth-child(5) { animation-delay: 200ms; }
-  html #menu-perfil nav li:nth-child(6) { animation-delay: 250ms; }
-  html #menu-perfil nav li:nth-child(7) { animation-delay: 300ms; }
+  html[data-primera] #menu-perfil nav li { animation: vv-menu 180ms var(--vv-suave) backwards; }
 }
-@keyframes vv-menu { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+@keyframes vv-menu { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
 html .barra-inferior-item[aria-current="page"] svg { transform: translateY(-2px) scale(1.12); color: rgb(var(--c-gold-400)); transition: transform 300ms var(--vv-resorte); }
 
 /* ======================================= ENTRADA ENTRE PANTALLAS ==== */
 .vv-entrada { display: contents; }
-@keyframes vv-sube { from { opacity: 0; transform: translate3d(0, 22px, 0) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes vv-sube { from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.995); } to { opacity: 1; transform: none; } }
+/* 11/12 · revisión Emil #10: antes 640 ms en cascada hasta 280 ms en cada navegación. Ahora 170 ms, todo junto y
+   solo en la primera carga de la sesión (html[data-primera], ver src/lib/primera-carga.ts). */
 @media (prefers-reduced-motion: no-preference) {
-  .vv-entrada > *, .escena-capa > *, .cc > * { animation: vv-sube 640ms var(--vv-suave) backwards; }
-  .vv-entrada > *:nth-child(2), .escena-capa > *:nth-child(2), .cc > *:nth-child(2) { animation-delay: 70ms; }
-  .vv-entrada > *:nth-child(3), .escena-capa > *:nth-child(3), .cc > *:nth-child(3) { animation-delay: 140ms; }
-  .vv-entrada > *:nth-child(4), .escena-capa > *:nth-child(4), .cc > *:nth-child(4) { animation-delay: 210ms; }
-  .vv-entrada > *:nth-child(n + 5), .escena-capa > *:nth-child(n + 5), .cc > *:nth-child(n + 5) { animation-delay: 280ms; }
+  html[data-primera] :is(.vv-entrada, .escena-capa, .cc) > * { animation: vv-sube 170ms var(--vv-suave) backwards; }
 }
 @view-transition { navigation: auto; }
-::view-transition-old(root) { animation: 220ms ease both vv-vt-sale; }
-::view-transition-new(root) { animation: 420ms var(--vv-suave) both vv-vt-entra; }
+::view-transition-old(root) { animation: 150ms ease-out both vv-vt-sale; }
+::view-transition-new(root) { animation: 180ms var(--vv-suave) both vv-vt-entra; }
 @keyframes vv-vt-sale { to { opacity: 0; transform: scale(0.985); } }
 @keyframes vv-vt-entra { from { opacity: 0; transform: translateY(14px); } }
 @media (prefers-reduced-motion: reduce) { ::view-transition-old(root), ::view-transition-new(root) { animation: none; } }
@@ -421,7 +420,7 @@ html:not([data-modo="oscuro"]) :is(.d-esqueleto, .animate-pulse)::after { backgr
 @media (prefers-reduced-motion: no-preference) {
   html .cc-hilo .justify-start > .cc-burbuja { transform-origin: bottom left; animation: vv-burbuja-izq 460ms var(--vv-resorte) backwards !important; }
   html .cc-hilo .justify-end > .cc-burbuja { transform-origin: bottom right; animation: vv-burbuja-der 460ms var(--vv-resorte) backwards !important; }
-  html .cc-ficha { animation: vv-sube 560ms var(--vv-suave) backwards; animation-delay: calc(var(--cc-i, 0) * 60ms); }
+  html[data-primera] .cc-ficha { animation: vv-sube 170ms var(--vv-suave) backwards; }
 }
 html[data-modo="oscuro"] .cc-hilo .justify-end > .cc-burbuja:not(.cc-escribiendo) { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 8px 20px -12px rgb(var(--c-gold-500) / 0.7); }
 html[data-modo="oscuro"] .cc-hilo .justify-start > .cc-burbuja { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 8px 20px -14px rgb(0 0 0 / 0.8); }
@@ -450,16 +449,10 @@ html[data-modo="oscuro"] .lienzo-contenido table thead th { background: rgb(24 2
 html:not([data-modo="oscuro"]) .lienzo-contenido table thead th { background: rgb(248 249 252 / 0.85); }
 html .lienzo-contenido table tbody tr { transition: background-color 180ms ease, box-shadow 180ms ease; }
 html .lienzo-contenido table tbody tr:hover { background-color: rgb(var(--c-gold-500) / 0.08); box-shadow: inset 3px 0 0 rgb(var(--c-gold-500)); }
-@keyframes vv-fila { from { opacity: 0; transform: translate3d(0, 8px, 0); } to { opacity: 1; transform: none; } }
+@keyframes vv-fila { from { opacity: 0; transform: translate3d(0, 6px, 0); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: no-preference) {
-  html .lienzo-contenido :is(table tbody tr, .ficha-cartera, .hy-decidir > li, .rs li.rs-fila, ul.divide-y > li) { animation: vv-fila 460ms var(--vv-suave) backwards; }
-  html .lienzo-contenido :is(table tbody tr, .hy-decidir > li, ul.divide-y > li):nth-child(2) { animation-delay: 40ms; }
-  html .lienzo-contenido :is(table tbody tr, .hy-decidir > li, ul.divide-y > li):nth-child(3) { animation-delay: 80ms; }
-  html .lienzo-contenido :is(table tbody tr, .hy-decidir > li, ul.divide-y > li):nth-child(4) { animation-delay: 120ms; }
-  html .lienzo-contenido :is(table tbody tr, .hy-decidir > li, ul.divide-y > li):nth-child(5) { animation-delay: 160ms; }
-  html .lienzo-contenido :is(table tbody tr, .hy-decidir > li, ul.divide-y > li):nth-child(6) { animation-delay: 200ms; }
-  html .lienzo-contenido :is(table tbody tr, .hy-decidir > li, ul.divide-y > li):nth-child(7) { animation-delay: 240ms; }
-  html .lienzo-contenido :is(table tbody tr, .hy-decidir > li, ul.divide-y > li):nth-child(n + 8) { animation-delay: 280ms; }
+  /* 11/12 · revisión Emil #10: filas de trabajo sin cascada, 170 ms y solo en la primera carga de la sesión. */
+  html[data-primera] .lienzo-contenido :is(table tbody tr, .ficha-cartera, .hy-decidir > li, .rs li.rs-fila, ul.divide-y > li) { animation: vv-fila 170ms var(--vv-suave) backwards; }
 }
 html .lienzo-contenido ul.divide-y > li { transition: background-color 180ms ease; }
 html .lienzo-contenido ul.divide-y > li:hover { background-color: rgb(var(--c-gold-500) / 0.06); }
@@ -476,10 +469,16 @@ html .lienzo-contenido ul.divide-y > li:hover { background-color: rgb(var(--c-go
 }
 .vv-perfil-banda .vv-perfil-logo img { image-rendering: auto; }
 html li.perfil-pc { transform: perspective(1100px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(0); transition: transform 260ms var(--vv-suave), box-shadow 300ms var(--vv-suave); transform-style: preserve-3d; }
-html li.perfil-pc:hover { box-shadow: 0 40px 80px -40px rgb(0 0 0 / 0.95), 0 0 0 1px rgb(var(--c-gold-500) / 0.45), 0 0 60px -20px rgb(var(--c-gold-500) / 0.55) !important; }
-html li.perfil-pc:hover .vv-perfil-logo { transform: translateZ(30px) scale(1.06) rotate(-3deg); }
+/* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
+@media (hover: hover) and (pointer: fine) {
+  html li.perfil-pc:hover { box-shadow: 0 40px 80px -40px rgb(0 0 0 / 0.95), 0 0 0 1px rgb(var(--c-gold-500) / 0.45), 0 0 60px -20px rgb(var(--c-gold-500) / 0.55) !important; }
+  html li.perfil-pc:hover .vv-perfil-logo { transform: translateZ(30px) scale(1.06) rotate(-3deg); }
+}
 .vv-luz { position: absolute; inset: 0; z-index: 3; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 300ms ease; background: radial-gradient(520px circle at var(--bx, 50%) var(--by, 0%), rgb(255 255 255 / 0.16), transparent 42%); mix-blend-mode: soft-light; }
-html li.perfil-pc:hover .vv-luz { opacity: 1; }
+/* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
+@media (hover: hover) and (pointer: fine) {
+  html li.perfil-pc:hover .vv-luz { opacity: 1; }
+}
 @media (prefers-reduced-motion: no-preference) {
   html ul > li.perfil-pc { animation: vv-crece 780ms var(--vv-resorte) backwards !important; }
   html ul > li.perfil-pc:nth-child(2) { animation-delay: 110ms !important; }
@@ -654,7 +653,8 @@ html .cc-fila { transition: transform 260ms var(--vv-resorte), background-color 
 @media (hover: hover) { html .cc-fila:hover { transform: translateX(4px); } }
 html .cc-fila[aria-current="page"] { box-shadow: inset 4px 0 0 var(--vv-violeta), inset 0 0 0 1px rgb(138 123 255 / 0.35) !important; background: linear-gradient(90deg, rgb(138 123 255 / 0.18), transparent) !important; }
 @media (prefers-reduced-motion: no-preference) {
-  html .cc-fila { animation: vv-fila 480ms var(--vv-suave) backwards; animation-delay: calc(var(--cc-i, 0) * 45ms); }
+  /* 11/12 · revisión Emil #10: la lista de chats sin cascada, 170 ms y solo en la primera carga de la sesión. */
+  html[data-primera] .cc-fila { animation: vv-fila 170ms var(--vv-suave) backwards; }
 }
 html :is(.cc-fila, .cc-ficha, .cc-cabecera-chat) .avatar-ficha { color: var(--vv-tinta) !important; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 6px 14px -8px rgb(0 0 0 / 0.8); }
 html .cc-fila:nth-child(5n + 1) .avatar-ficha, html .cc-ficha:nth-child(5n + 1) .avatar-ficha { background: var(--vv-violeta) !important; }

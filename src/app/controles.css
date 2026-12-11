@@ -81,10 +81,12 @@ main#contenido {
   -webkit-user-select: none;
   user-select: none;
 }
-/* En teléfono, 16 px evita que iOS haga zoom al tocar un campo */
+/* En teléfono, 16 px evita que iOS haga zoom al tocar un campo.
+   11/12 (revisión Emil #3): vale en todo el panel, no solo dentro de [data-tema]: Jarvis a pantalla
+   completa, el Cerebro y la paleta de búsqueda quedaban en 14,7-15 px y el iPhone hacía zoom. */
 @media (max-width: 640px) {
-  [data-tema] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
-    font-size: 16px;
+  :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
+    font-size: max(16px, 1em);
   }
 }
 

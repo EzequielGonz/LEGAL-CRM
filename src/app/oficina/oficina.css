@@ -156,6 +156,8 @@
 .of3-chat .acc { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 .of3-chat .acc .of3-neu { min-height: 40px; font-size: 0.8rem; }
 .of3-chat .acc button.of3-neu { background: linear-gradient(145deg, #7c5cf0, #5b3fb0); color: #fff; }
+/* 11/12 · revisión Emil #7: en pantallas táctiles el selector y las acciones del chat también llegan a 44 px de toque. */
+@media (pointer: coarse) { :is(.of3-seg, .of3-chat .acc) .of3-neu { min-height: 44px; } }
 .of3-chat .nota { font-size: 0.68rem; color: #8f8aa0; line-height: 1.35; }
 
 /* --- Celular ---------------------------------------------------------------------------- */
@@ -163,7 +165,10 @@
 @media (max-width: 767px) {
   .of3 .of3-escena { height: auto; min-height: 0; border-radius: 0; border: 0; box-shadow: none; background: none; display: grid; gap: 10px; }
   .of3 .cz-ed-canvas { display: block; position: relative; inset: auto; height: 72vh; min-height: 440px; aspect-ratio: auto; border-radius: 18px; border: 1px solid #2a2635; overflow: hidden; order: 1; }
-  .of3 .cz-ed-plano { order: 1; }
+  /* 11/12 · revisión Emil #5: el plano ocupa la misma caja que la escena 3D (antes flotaba sin alto y,
+     cuando llegaba la 3D, la pantalla se estiraba de golpe). Mientras la 3D carga, va encima del plano. */
+  .of3 .cz-ed-plano { order: 1; position: relative; inset: auto; height: 72vh; min-height: 440px; border-radius: 18px; border: 1px solid #2a2635; overflow: hidden; }
+  .of3 .cz-ed-plano + .cz-ed-canvas { margin-top: calc(-1 * max(72vh, 440px) - 10px); }
   .of3-barra { position: relative; top: auto; left: auto; right: auto; order: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .of3-marca { margin-right: 92px; }
   .of3-seg .of3-neu { flex: 1; }

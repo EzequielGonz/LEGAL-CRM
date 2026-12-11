@@ -169,7 +169,10 @@ html[data-modo="oscuro"] .cc {
   font-weight: 550;
   transition: box-shadow 150ms var(--d-curva), transform 150ms var(--d-curva);
 }
-.cc-filtro:hover { transform: translateY(-1px); }
+/* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
+@media (hover: hover) and (pointer: fine) {
+  .cc-filtro:hover { transform: translateY(-1px); }
+}
 .cc-filtro[aria-current="page"] {
   box-shadow: var(--cc-neu-hundido);
   transform: none;
@@ -187,6 +190,15 @@ html[data-modo="oscuro"] .cc {
 .cc-filtro__punto--alerta { background: rgb(var(--d-aviso)); }
 .cc-filtro__punto--ok { background: rgb(var(--d-ok)); }
 .cc-filtro__rotulo { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* 11/12 · revisión Emil #7: en el celular los filtros van en una sola fila que se desliza de costado
+   (antes se partían en dos renglones y empujaban la lista hacia abajo). */
+@media (max-width: 640px) {
+  .cc-filtros { display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; padding: 4px 2px 8px; }
+  .cc-filtros::-webkit-scrollbar { display: none; }
+  .cc-filtros > li { flex: none; scroll-snap-align: start; }
+  .cc-filtro { min-height: 44px; padding: 6px 12px; gap: 8px; font-size: 13.5px; white-space: nowrap; }
+  .cc-filtro__n { font-size: 1.05rem; }
+}
 
 /* -------------------------------------------------------------- fichas */
 .cc-fichas {
@@ -210,14 +222,23 @@ html[data-modo="oscuro"] .cc {
   background: rgb(var(--d-tarjeta));
   box-shadow: var(--cc-brillo), var(--cc-capas);
   transition: transform 180ms var(--d-curva), box-shadow 220ms var(--d-curva), border-color 150ms;
-  animation: cc-entra 320ms var(--d-curva) backwards;
-  animation-delay: calc(var(--cc-i, 0) * 45ms);
 }
-.cc-ficha:hover,
+/* 11/12 · revisión Emil #10: las fichas entran en 170 ms, sin cascada y solo en la primera carga de la sesión. */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-primera] .cc-ficha { animation: cc-entra 170ms var(--d-curva) backwards; }
+}
 .cc-ficha:focus-within {
   border-color: var(--d-linea-fuerte);
   transform: translateY(-2px);
   box-shadow: var(--cc-brillo), var(--cc-capas-alta);
+}
+/* 11/12 · revisión Emil #4: la ficha se levanta con el mouse; al tocarla en el celular ya no queda levantada. */
+@media (hover: hover) and (pointer: fine) {
+  .cc-ficha:hover {
+    border-color: var(--d-linea-fuerte);
+    transform: translateY(-2px);
+    box-shadow: var(--cc-brillo), var(--cc-capas-alta);
+  }
 }
 .cc-ficha__fila { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
 .cc-ficha__pie { margin-top: auto; padding-top: 14px; display: flex; gap: 8px; position: relative; z-index: 1; }
@@ -236,8 +257,8 @@ html[data-modo="oscuro"] .cc {
   border-bottom: 1px solid var(--d-linea);
   border-left: 3px solid transparent;
   transition: background-color 150ms, border-color 150ms;
-  animation: cc-entra 280ms var(--d-curva) backwards;
-  animation-delay: calc(var(--cc-i, 0) * 30ms);
+  /* 11/12 · revisión Emil #10: la entrada de la fila (170 ms, sin cascada, solo en la primera carga
+     y con movimiento permitido) está en vivo.css; antes entraba en cascada en cada navegación. */
 }
 .cc-fila:hover { background: rgb(var(--d-tarjeta-2)); }
 .cc-fila[aria-current="page"] {
@@ -485,7 +506,10 @@ html[data-modo="oscuro"] .cc-campo { box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5
   box-shadow: var(--cc-neu-sale);
   transition: box-shadow 150ms, transform 150ms, border-color 150ms;
 }
-.cc-adjuntar:hover { border-color: rgb(var(--c-gold-500) / 0.6); transform: translateY(-1px); }
+/* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
+@media (hover: hover) and (pointer: fine) {
+  .cc-adjuntar:hover { border-color: rgb(var(--c-gold-500) / 0.6); transform: translateY(-1px); }
+}
 .cc-adjuntar:active { box-shadow: var(--cc-neu-hundido); transform: none; }
 .cc-adjuntar:focus-within { outline: 2px solid var(--m-foco, currentColor); outline-offset: 2px; }
 .cc-adjunto {
