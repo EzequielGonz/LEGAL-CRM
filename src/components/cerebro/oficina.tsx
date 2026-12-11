@@ -87,10 +87,15 @@ export function Oficina({
   const [aviso, setAviso] = useState<{ tipo: "ok" | "err"; texto: string } | null>(null);
   const [arrancando, setArrancando] = useState(false);
 
+  // 11/12 noche (auditoría C8): manda la firma de lo que ya tiene; si no cambió, el servidor no lo repite.
+  const firmaOficina = useRef<string | null>(null);
   const recargar = useCallback(async () => {
-    const r = await fetch("/api/oficina", { cache: "no-store" }).catch(() => null);
+    const qs = firmaOficina.current ? `?firma=${encodeURIComponent(firmaOficina.current)}` : "";
+    const r = await fetch(`/api/oficina${qs}`, { cache: "no-store" }).catch(() => null);
     if (!r?.ok) return;
     const d = await r.json().catch(() => null);
+    if (typeof d?.firma === "string") firmaOficina.current = d.firma;
+    if (d?.sinCambios) return;
     if (d?.tareas) setTareas(d.tareas);
     if (d && "arranque" in d) setArranque(d.arranque);
     if (d?.disparo) setDisparo(d.disparo);

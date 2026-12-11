@@ -276,13 +276,16 @@ export async function leerOficina(): Promise<LecturaOficina | null> {
         cerradasDe(cols, conEjecutor).in("estado", ["lista", "descartada"]).order("updated_at", { ascending: false }).limit(40),
         cerradasDe(cols, conEjecutor).eq("estado", "lista").is("decision", null).order("updated_at", { ascending: false }).limit(100),
       ]);
-    let [abiertas, cerradas, sinDecision] = await consultar(COLUMNAS_LISTA_OFICINA, true);
-    if (sinColumna(abiertas.error) || sinColumna(cerradas.error) || sinColumna(sinDecision.error)) [abiertas, cerradas, sinDecision] = await consultar(COLUMNAS_BASE, false);
-    if (abiertas.error || cerradas.error || sinDecision.error) throw abiertas.error ?? cerradas.error ?? sinDecision.error;
-    const [arr, gem] = await Promise.all([
+    // 11/12 noche (auditoría C8): el último arranque y el estado de Gemini salen junto con las tareas (antes, en
+    // una segunda tanda después).
+    const extra = Promise.all([
       db.from("oficina_arranques" as any).select("pedido_at, estado, nota, tareas, terminado_at").order("pedido_at", { ascending: false }).limit(1).maybeSingle(),
       estadoGemini(),
     ]);
+    let [abiertas, cerradas, sinDecision] = await consultar(COLUMNAS_LISTA_OFICINA, true);
+    if (sinColumna(abiertas.error) || sinColumna(cerradas.error) || sinColumna(sinDecision.error)) [abiertas, cerradas, sinDecision] = await consultar(COLUMNAS_BASE, false);
+    if (abiertas.error || cerradas.error || sinDecision.error) throw abiertas.error ?? cerradas.error ?? sinDecision.error;
+    const [arr, gem] = await extra;
     const vistas = new Set<string>();
     const filas = [...(abiertas.data ?? []), ...(sinDecision.data ?? []), ...(cerradas.data ?? [])].filter((f: any) => {
       if (!f?.id || vistas.has(f.id)) return false;

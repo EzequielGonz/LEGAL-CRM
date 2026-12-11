@@ -6,6 +6,7 @@ import type { Area, Message } from "@/lib/supabase/database.types";
 import { AreaBadge, PenalBadge, SourceBadge, StatusBadge } from "@/components/ui/badge";
 import { datosLegibles, etiquetaPenal } from "@/lib/juridico/marca-penal-vista";
 import { mergeAudios, mergePoll, type AudioUpdate, type DeliveryUpdate } from "@/lib/inbox/estados";
+import { useSondeo } from "@/lib/sondeo/use-sondeo";
 import { AudioTexto } from "@/components/inbox/audio-texto";
 import { explicarError, lineaError } from "@/lib/envios/explicacion";
 import { Pastilla } from "@/components/premium/pastilla";
@@ -61,8 +62,11 @@ function attachmentCount(m: ThreadMessage): number {
   return Array.isArray(list) && list.length > 1 ? Math.min(list.length, 10) : 1;
 }
 
-/** Cada cuánto se consultan mensajes nuevos mientras la pestaña está visible. */
-const POLL_MS = 5000;
+/**
+ * Cada cuánto se consultan mensajes nuevos mientras la pestaña está visible (11/12 noche, auditoría C8):
+ * 5 s con movimiento, 10 s si no hubo nada nuevo en 2 minutos y 20 s después de 10 minutos quieto.
+ */
+const RITMO_HILO = { baseMs: 5000, quietoMs: 10_000, dormidoMs: 20_000 };
 
 const DELIVERY_LABEL: Record<string, string> = {
   enviado: "Enviado",
@@ -115,27 +119,20 @@ export function ConversationThread({
     const qs = lastAtRef.current ? `?after=${encodeURIComponent(lastAtRef.current)}` : "";
     try {
       const res = await fetch(`/api/conversations/${conversationId}/messages${qs}`, { cache: "no-store" });
-      if (!res.ok) return;
+      if (!res.ok) return false;
       const data = (await res.json()) as { messages?: ThreadMessage[]; estados?: DeliveryUpdate[]; audios?: AudioUpdate[] };
       const recibidos = data.messages ?? [];
       setMessages((prev) => mergeAudios(mergePoll(prev, recibidos, data.estados ?? []), data.audios ?? []));
       if (recibidos.length) lastAtRef.current = recibidos[recibidos.length - 1].created_at;
+      return recibidos.length > 0;
     } catch {
       // sin conexión: se reintenta en el próximo ciclo
+      return false;
     }
   }, [conversationId]);
 
-  useEffect(() => {
-    const tick = () => {
-      if (document.visibilityState === "visible") traerNuevos();
-    };
-    const interval = setInterval(tick, POLL_MS);
-    document.addEventListener("visibilitychange", tick);
-    return () => {
-      clearInterval(interval);
-      document.removeEventListener("visibilitychange", tick);
-    };
-  }, [traerNuevos]);
+  // Con la pestaña oculta no consulta; al volver, se pone al día una vez (useSondeo).
+  const despertarSondeo = useSondeo(traerNuevos, RITMO_HILO, { clave: conversationId });
 
   // 22/11 (lista del 20/11, punto c): antes `scrollIntoView` corría también la página y el
   // encabezado del chat quedaba cortado al abrir. Ahora se baja solo dentro del chat: en la
@@ -207,6 +204,8 @@ export function ConversationThread({
       // El chat pasa a atención humana antes de enviar el mensaje manual.
       setAiOn(false);
       await traerNuevos();
+      // Después de enviar vienen los «Entregado / Leído»: el sondeo vuelve al ritmo rápido.
+      despertarSondeo();
     } finally {
       setSending(false);
     }

@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSondeo } from "@/lib/sondeo/use-sondeo";
+import { firmaDe } from "@/lib/sondeo/reglas";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { atencionDeLaLista } from "@/lib/inbox/vista-inicial";
 import { AreaBadge, PenalBadge } from "@/components/ui/badge";
@@ -32,8 +34,11 @@ export interface ConversationListItem {
   etiqueta_penal?: { texto: string; urgente: boolean } | null;
 }
 
-/** La lista se vuelve a pedir al servidor cada 15 s (mientras se ve la pestaña). */
-const LIST_REFRESH_MS = 15000;
+/**
+ * La lista se vuelve a pedir cada 15 s mientras se ve la pestaña; 11/12 noche (auditoría C8): si no cambia, el
+ * ritmo afloja a 30 s y después a 60 s, vuelve a 15 s con el primer cambio, y al volver a la pestaña se pone al día.
+ */
+const RITMO_LISTA = { baseMs: 15_000, quietoMs: 30_000, dormidoMs: 60_000 };
 /** Cada cuántas consultas se vuelve a contar el total (4 × 15 s = un minuto). */
 const TOTAL_CADA_CONSULTAS = 4;
 
@@ -87,6 +92,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
   // un filtro y, para que no quede viejo, una vez por minuto; cambiar de página o las consultas
   // periódicas reusan el que ya se tiene.
   const totalDe = useRef<{ filtros: string; consultas: number } | null>(null);
+  const firmaLista = useRef<string | null>(null);
   const load = useCallback(async () => {
     try {
       const sp = new URLSearchParams(qs);
@@ -102,9 +108,13 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
       const reusar = !!conocido && conocido.filtros === filtros && conocido.consultas < TOTAL_CADA_CONSULTAS;
       if (reusar) sp.set("sin_total", "1");
       const res = await fetch(`/api/inbox?${sp.toString()}`, { cache: "no-store" });
-      if (!res.ok) return;
+      if (!res.ok) return false;
       const data = await res.json();
-      setItems(data.items ?? []);
+      // Si la lista no cambió, no se redibuja (y el sondeo afloja).
+      const firma = firmaDe(data.items ?? []);
+      const cambio = firma !== firmaLista.current;
+      firmaLista.current = firma;
+      if (cambio) setItems(data.items ?? []);
       setSinChat(typeof data.esperanSinChat === "number" ? data.esperanSinChat : 0);
       if (typeof data.total === "number") {
         setTotal(data.total);
@@ -113,18 +123,13 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
         totalDe.current = { filtros, consultas: conocido.consultas + 1 };
       }
       setPageSize(data.pageSize ?? 40);
+      return cambio;
     } finally {
       setLoading(false);
     }
   }, [qs, perfil, atencion]);
 
-  useEffect(() => {
-    load();
-    const interval = setInterval(() => {
-      if (document.visibilityState === "visible") load();
-    }, LIST_REFRESH_MS);
-    return () => clearInterval(interval);
-  }, [load]);
+  useSondeo(load, RITMO_LISTA, { clave: `${qs}|${perfil}|${atencion}`, alMontar: true });
 
   function setFilter(key: string, value: string) {
     const sp = new URLSearchParams(searchParams.toString());
