@@ -6,7 +6,7 @@
  * búsqueda web opcional, dictado por voz, modelo (de la API de modelos) y esfuerzo.
  * Celular primero: una columna y la lista en un cajón.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
 import { ESFUERZOS, NOMBRE_ESFUERZO, type Esfuerzo } from "@/lib/claude/modelos";
 import { usdCorto } from "@/lib/claude/precios";
 import { MAX_ADJUNTOS, MAX_BYTES_ADJUNTOS, TEXTO_LIMITE_ADJUNTOS, TIPO_PDF, TIPOS_IMAGEN, bytesDeBase64, formatoTamano, type AdjuntoMeta } from "@/lib/claude/adjuntos";
@@ -136,9 +136,26 @@ function esSoporteVoz(): { dictado: boolean; lectura: boolean } {
   return { dictado: !!(w.SpeechRecognition || w.webkitSpeechRecognition), lectura: "speechSynthesis" in window };
 }
 
-export function ChatClaude({ hayClave }: { hayClave: boolean }) {
+export function ChatClaude({
+  hayClave,
+  selectorModo,
+  avisoAgente,
+  chatPedido = null,
+  alAbrirSesion,
+}: {
+  hayClave: boolean;
+  /** Pantalla única (11/12): selector «Agente / Chat». Va adentro de la caja, al lado del modelo. */
+  selectorModo?: ReactNode;
+  /** Aviso de por qué estás en el chat cuando el agente todavía no está listo. */
+  avisoAgente?: ReactNode;
+  /** Chat elegido en la lista del agente: se abre al entrar. */
+  chatPedido?: { id: string; titulo: string } | null;
+  /** Abre una sesión del agente desde la lista de la izquierda. */
+  alAbrirSesion?: (id: string) => void;
+}) {
   const [estado, setEstado] = useState<EstadoClaude | null>(null);
   const [chats, setChats] = useState<Chat[]>([]);
+  const [sesionesAgente, setSesionesAgente] = useState<{ id: string; titulo: string }[]>([]);
   const [verArchivados, setVerArchivados] = useState(false);
   const [busqueda, setBusqueda] = useState("");
   const [avisoLista, setAvisoLista] = useState<string | null>(null);
@@ -341,6 +358,29 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
     if (c.modelo && todosModelos.some((m) => m.id === c.modelo)) setModelo(c.modelo);
     if (c.esfuerzo) setEsfuerzo(c.esfuerzo);
   }
+
+  // ---- Pantalla única (11/12): la lista de la izquierda muestra también las sesiones del agente. ----
+  useEffect(() => {
+    let vivo = true;
+    void fetch("/api/claude/agente/sesiones", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (vivo && Array.isArray(d?.sesiones)) setSesionesAgente(d.sesiones.map((s: any) => ({ id: String(s.id), titulo: String(s.titulo || "Sesión") })));
+      })
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, []);
+
+  // Chat elegido en la lista del agente: se abre una sola vez al entrar.
+  const pedidoAbierto = useRef<string | null>(null);
+  useEffect(() => {
+    if (!chatPedido || pedidoAbierto.current === chatPedido.id) return;
+    pedidoAbierto.current = chatPedido.id;
+    void abrirChat({ id: chatPedido.id, titulo: chatPedido.titulo, modelo: null, esfuerzo: null, archivado_at: null, updated_at: "" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatPedido]);
 
   function chatNuevo() {
     if (generando) return;
@@ -760,6 +800,20 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
         </div>
         {avisoLista ? <p className="cl-nota cl-aviso">{avisoLista}</p> : null}
         <div className="cl-grupos">
+          {alAbrirSesion && !verArchivados && !busqueda && sesionesAgente.length > 0 ? (
+            <section aria-label="Agente">
+              <h2 className="cl-grupo">Agente</h2>
+              <ul className="cl-lista">
+                {sesionesAgente.map((s) => (
+                  <li key={s.id} className="cl-item">
+                    <button type="button" className="cl-item-abrir" disabled={generando} onClick={() => alAbrirSesion(s.id)}>
+                      {s.titulo}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           {chats.length === 0 && !avisoLista ? <p className="cl-nota">{busqueda ? "No encontré chats con eso." : verArchivados ? "No hay chats archivados." : "Todavía no hay chats."}</p> : null}
           {(verArchivados ? [{ nombre: "Archivados", chats }] : grupos).map((g) =>
             g.chats.length ? (
@@ -855,6 +909,7 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
           </div>
         </header>
 
+        {avisoAgente}
         {esGeminiSel ? null : !hayClave || (estado && !estado.hayClave) ? (
           <p className="cl-banda cl-banda-aviso" role="alert">
             Falta cargar la clave de Claude en Vercel (variable ANTHROPIC_API_KEY). La cargan los dueños; mientras tanto podés ver los chats guardados.
@@ -1179,6 +1234,7 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
               ) : null}
             </span>
             <span className="cl-der">
+              {selectorModo}
               <label htmlFor="cl-modelo" className="sr-only">
                 Modelo
               </label>
