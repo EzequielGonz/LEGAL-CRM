@@ -12,7 +12,7 @@ const { pathToFileURL } = require('url');
 const [pagina, specRuta, resultadoRuta] = process.argv.slice(2);
 const spec = JSON.parse(fs.readFileSync(specRuta, 'utf8'));
 // Márgenes libres por formato (px a 1080 de ancho): arriba, derecha, abajo, izquierda.
-const ZONAS = { historia: [250, 60, 280, 60], carrusel: [48, 34, 48, 34], post: [48, 34, 48, 34] };
+const ZONAS = { historia: [250, 60, 250, 60], carrusel: [48, 34, 48, 34], post: [48, 34, 48, 34] };
 
 (async () => {
   const nav = await chromium.launch();
@@ -50,6 +50,13 @@ const ZONAS = { historia: [250, 60, 280, 60], carrusel: [48, 34, 48, 34], post: 
         let peor = 1;
         for (const z of zonas) {
           const fs = fitsDe(z); let s = 1; aplicar(fs, s);
+          // Una palabra que no entra a lo ancho (la palabra clave larga) se achica sola, sin arrastrar al resto.
+          for (const e of fs) {
+            let k = 1;
+            const ancha = () => e.scrollWidth > e.clientWidth + Math.max(2, parseFloat(e.style.fontSize) * 0.09);
+            while (ancha() && +e.dataset.fs * k > +e.dataset.min) { k = +(k - 0.02).toFixed(3); e.style.fontSize = Math.max(+e.dataset.fs * k, +e.dataset.min) + 'px'; }
+            if (k < 1) e.dataset.fs = String(+e.dataset.fs * k);
+          }
           while (sobra(z) && s > piso) {
             s = +(s - 0.02).toFixed(3); aplicar(fs, s);
             if (fs.every((e) => +e.dataset.fs * s <= +e.dataset.min)) break;
@@ -76,7 +83,14 @@ const ZONAS = { historia: [250, 60, 280, 60], carrusel: [48, 34, 48, 34], post: 
         const objs = [...ab.querySelectorAll('[data-objeto]')].map((o) => o.getBoundingClientRect());
         if (objs.some((o) => lineas.some((l) => pisa(l, o)))) { ab.classList.add('sin-obj'); variante = (variante ? variante + '+' : '') + 'sin-obj'; }
       }
-      return { escala: s, variante, noEntra: desborde() };
+      // Renglones de más (portada: máximo 3; no se achica, se acorta).
+      let lineas = null;
+      for (const e of ab.querySelectorAll('[data-max-lineas]')) {
+        const st = getComputedStyle(e);
+        const n = Math.round(e.getBoundingClientRect().height / parseFloat(st.lineHeight));
+        if (n > +e.dataset.maxLineas) lineas = `título en ${n} renglones, máximo ${e.dataset.maxLineas}`;
+      }
+      return { escala: s, variante, noEntra: desborde(), lineas };
     }, sel);
 
     // 2) Revisión geométrica (texto cortado, fuera de la pieza o de la zona segura, encimado).
@@ -179,7 +193,8 @@ const ZONAS = { historia: [250, 60, 280, 60], carrusel: [48, 34, 48, 34], post: 
     }, { sel, fondo });
 
     const todos = [...avisos, ...contraste];
-    if (ajuste.noEntra) todos.unshift('NO ENTRA: ' + ajuste.noEntra + ' (acortá el texto)');
+    if (ajuste.noEntra && !(ajuste.lineas && ajuste.noEntra === 'título')) todos.unshift('NO ENTRA: ' + ajuste.noEntra + ' (acortá el texto)');
+    if (ajuste.lineas) todos.unshift('NO ENTRA: ' + ajuste.lineas + ' (acortá el título)');
     resultado.piezas.push({ id: pz.id, archivo: pz.archivo, escala: ajuste.escala, variante: ajuste.variante, avisos: todos });
   }
 

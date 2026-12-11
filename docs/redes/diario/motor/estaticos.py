@@ -179,6 +179,8 @@ body{{background:#666;width:1160px;padding:40px;display:flex;flex-direction:colu
 /* cierre */
 .ctal{{font-family:{t["bf"]};font-weight:600;line-height:1.25}}
 .osc .ctal{{color:{t["osc_sub"]}}} .cla .ctal{{color:{t["cla_sub"]}}}
+.web{{font-family:{t["bf"]};font-weight:600;line-height:1.3;letter-spacing:.01em;margin-top:18px}}
+.osc .web{{color:{t["osc_sub"]}}} .cla .web{{color:{t["cla_sub"]}}}
 .pal{{align-self:flex-start;max-width:100%;font-family:{t["tf"]};line-height:1;white-space:nowrap;margin:24px 0}}
 .palc{{display:inline-block;font-weight:800;border-radius:12px;padding:.08em .34em .12em}}
 /* chat */
@@ -363,6 +365,9 @@ def pieza(m, pid, formato, fondo, contenido, alt='', variante=0, smin=0.86):
 
 
 # ───────────────────────── Láminas de carrusel y post ─────────────────────────
+WEB = {'vita': 'estudiojuridicovita.com', 'mkt': 'kocosmkt.com',
+       'cob': 'comparatuobrasocial.com', 'autos': 'autoskocos.com'}
+
 YMAX = 1160   # borde inferior del contenido en carrusel; el post lo sube para su cierre
 
 
@@ -373,7 +378,9 @@ def objeto_de(m, l, *textos):
 def l_gancho(m, l, fondo='osc'):
     T = TEMAS[m]['t']
     o = objeto_de(m, l)
-    titulo = tx('t', l.get('titulo'), int(T * 1.22), 80)
+    fs = int(T * 1.22)
+    # Portada: el título no se achica. Si pasa de 3 renglones, el motor avisa «acortá el título» (código 2).
+    titulo = tx('t', l.get('titulo'), fs, fs).replace('<div class="t"', '<div class="t" data-max-lineas="3"', 1)
     cuerpo = '<div class="regla" style="margin-bottom:32px"></div>' + parrafos(l.get('cuerpo'), 48, 40) if l.get('cuerpo') else ''
     ancho = W - 2 * M - (170 if m == 'mkt' else 0)   # en Marketing, libre del círculo naranja
     h = zona(M, 120, ancho, 560, titulo, 'top', 'título')
@@ -470,7 +477,8 @@ def l_cierre(m, l, palabra, fondo='osc'):
     if l.get('cuerpo'):
         inner += f'<div style="margin-top:32px">{parrafos(l.get("cuerpo"), 48, 40)}</div>'
     inner += ('<div class="regla" style="margin:64px 0 40px"></div>' + tx('ctal', 'Escribinos', 52, 40)
-              + palabra_bloque(m, palabra, 150, 84) + tx('ctal', 'al WhatsApp', 52, 40))
+              + palabra_bloque(m, palabra, 150, 84) + tx('ctal', 'al WhatsApp', 52, 40)
+              + tx('web', WEB[m], 32, 28))
     return zona(M, 110, W - 2 * M, YMAX - 110, inner, 'center', 'cierre'), '', fondo
 
 
@@ -527,7 +535,7 @@ def carrusel(m, c):
 
 def post(m, p):
     global YMAX
-    YMAX = 1052
+    YMAX = 1024
     try:
         return _post(m, p)
     finally:
@@ -537,8 +545,8 @@ def post(m, p):
 def cta_post(m, palabra):
     # «Escribinos PALABRA al WhatsApp» en una línea; si no entra, el ajuste la achica.
     linea = (f'<div class="ctapl" data-fs="44" data-min="32" style="font-size:44px">Escribinos '
-             f'{palabra_chip(m, palabra, None)} al WhatsApp</div>')
-    return zona(M, 1076, W - 2 * M, 112, linea, 'center', 'cierre-post')
+             f'{palabra_chip(m, palabra, None)} al WhatsApp</div>' + tx('web', WEB[m], 30, 26, 'margin-top:6px'))
+    return zona(M, 1046, W - 2 * M, 150, linea, 'center', 'cierre-post')
 
 
 def _post(m, p):
@@ -561,14 +569,12 @@ def _post(m, p):
 
 
 # ───────────────────────── Historias ─────────────────────────
-Y0, Y1 = 470, 1360          # zona de contenido
-YC0, YC1 = 1380, 1640       # zona del cierre (280 px libres abajo)
+Y0, Y1 = 470, 1670          # contenido + cierre, en un solo bloque centrado (250 px libres abajo)
 
 
 def h_cta(m, palabra):
-    return (zona(M, YC0, W - 2 * M, YC1 - YC0,
-                 tx('ctal', 'Respondé esta historia con', 46, 40) + palabra_bloque(m, palabra, 104, 64),
-                 'bottom', 'cierre-historia'))
+    return ('<div style="height:96px;flex:none"></div>'
+            + tx('ctal', 'Respondé esta historia con', 46, 40) + palabra_bloque(m, palabra, 104, 64))
 
 
 def historia(m, hst, idx):
@@ -578,6 +584,7 @@ def historia(m, hst, idx):
     fondo = hst.get('fondo') or (t['his_fondo'] if t['his_fondo'] != 'alterna' else ('osc' if idx % 2 == 0 else 'cla'))
     o = objeto_de(m, hst)
     cab = f'<div style="position:absolute;left:{M}px;top:262px">{logo(m, t["his_logo"])}</div>'
+    cta = h_cta(m, hst.get('palabra') or 'INFO')
     alt = 'sin-obj'
     if tipo == 'mito':
         a = acento(m, fondo)
@@ -587,7 +594,7 @@ def historia(m, hst, idx):
         inner = (f'<div style="display:flex;gap:30px">{ic}{cita}</div>'
                  + tx('t', ver, 230, 140, f'color:{a};margin:56px 0 40px;{"font-style:italic;" if m == "vita" else ""}line-height:.9')
                  + parrafos(hst.get('cuerpo'), 50, 42))
-        body = obj(m, fondo, o, W - M - 240, 226, 236, 236, -5) + zona(M, Y0 + 20, W - 2 * M, Y1 - Y0 - 20, inner, 'center', 'mito')
+        body = obj(m, fondo, o, W - M - 240, 226, 236, 236, -5) + zona(M, Y0 + 20, W - 2 * M, Y1 - Y0 - 20, inner + cta, 'center', 'mito')
         alt = 'encima'
     elif tipo == 'te-paso':
         cuerpo = re.sub(r'^\s*¿\s*te pas[oó]\??\s*', '', hst.get('cuerpo') or '', flags=re.I)
@@ -596,19 +603,19 @@ def historia(m, hst, idx):
                 f'<div class="bm"><svg viewBox="0 0 48 24" width="48" height="24"><path d="M3 13 L10 20 L24 5 M20 17 L23 20 L37 5" fill="none" stroke="{check if m != "autos" else "#207CCF"}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>')
         inner = (burb + tx('t', '¿Te pasó?', int(T * 1.2), 90, 'margin:70px 0 34px')
                  + parrafos(cuerpo, 50, 42))
-        body = obj(m, fondo, o, W - M - 240, 226, 236, 236, -5) + zona(M, Y0 + 20, W - 2 * M, Y1 - Y0 - 20, inner, 'center', 'te-pasó')
+        body = obj(m, fondo, o, W - M - 240, 226, 236, 236, -5) + zona(M, Y0 + 20, W - 2 * M, Y1 - Y0 - 20, inner + cta, 'center', 'te-pasó')
         alt = 'encima'
     elif tipo == 'dato':
         inner, alt, _ = l_dato(m, hst, fondo, escala=1.08)
-        body = zona(M, Y0, W - 2 * M, Y1 - Y0, inner, 'center', 'dato')
+        body = zona(M, Y0, W - 2 * M, Y1 - Y0, inner + cta, 'center', 'dato')
     else:  # pregunta
         # El objeto va arriba a la derecha, frente al logo: el texto conserva todo el alto.
         inner = (tx('t', hst.get('titulo'), int(T * 1.1), 80) + '<div class="regla" style="margin:44px 0 34px"></div>'
                  + parrafos(hst.get('cuerpo'), 50, 42))
-        body = obj(m, fondo, o, W - M - 240, 226, 236, 236, -5) + zona(M, Y0 + 20, W - 2 * M, Y1 - Y0 - 20, inner, 'center', 'pregunta')
+        body = obj(m, fondo, o, W - M - 240, 226, 236, 236, -5) + zona(M, Y0 + 20, W - 2 * M, Y1 - Y0 - 20, inner + cta, 'center', 'pregunta')
         alt = 'encima'
     pid = hst['id']
-    return pieza(m, pid, 'historia', fondo, cab + body + h_cta(m, hst.get('palabra') or 'INFO'), alt, variante=1), {'id': pid, 'archivo': f'{pid}.png'}
+    return pieza(m, pid, 'historia', fondo, cab + body, alt, variante=1), {'id': pid, 'archivo': f'{pid}.png'}
 
 
 # ───────────────────────── Armado y render ─────────────────────────

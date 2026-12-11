@@ -3,110 +3,311 @@
   "marcas": {
     "vita": {
       "carrusel": {
-        "id": "vita-prueba-c", "hora": "11:00", "palabra": "TELEGRAMA",
+        "id": "vita-prueba-c",
+        "hora": "11:00",
+        "palabra": "TELEGRAMA",
         "laminas": [
-          {"titulo": "Te llegó un telegrama de *despido*. Antes de contestar, leé esto.", "cuerpo": "Lo que hagas en los próximos días pesa en el reclamo.", "recurso": "gancho", "objeto": "telegrama"},
-          {"titulo": "Primero, mirá *qué dice*", "cuerpo": "Fecha: anotá el día en que lo recibiste.\nCausa: si invoca una causa o es sin causa.\nRemitente: quién lo firma y desde dónde lo mandan.\nPago: si menciona la liquidación final.", "recurso": "lista", "objeto": "lupa"},
-          {"titulo": "Guardá el original", "cuerpo": "No lo rompas ni lo tires. Sacale fotos de los dos lados y guardalo junto con tus recibos de sueldo.", "recurso": "paso"},
-          {"titulo": "Antes de firmar *nada*", "cuerpo": "Firmar en el momento lo que te dan en la oficina.\nPedir copia, leerlo con calma y firmar recién cuando entiendas qué dice.", "recurso": "contraste"},
-          {"cifra": "Gratis", "titulo": "El telegrama laboral no te cuesta nada", "cuerpo": "Si trabajás en relación de dependencia, podés responder o intimar a tu empleador por Correo Argentino sin pagar el envío.", "fuente": "Ley 23.789", "recurso": "dato", "objeto": "sobre"},
-          {"titulo": "Cada caso se mira con *tu telegrama* en la mano.", "cuerpo": "Contanos qué te llegó y te decimos qué revisar primero.", "recurso": "cierre"}
+          {
+            "titulo": "Te llegó un *telegrama de despido*.",
+            "cuerpo": "Antes de contestar, leé esto: lo que hagas en los próximos días pesa en el reclamo.",
+            "recurso": "gancho",
+            "objeto": "telegrama"
+          },
+          {
+            "titulo": "Primero, mirá *qué dice*",
+            "cuerpo": "Fecha: anotá el día en que lo recibiste.\nCausa: si invoca una causa o es sin causa.\nRemitente: quién lo firma y desde dónde lo mandan.\nPago: si menciona la liquidación final.",
+            "recurso": "lista",
+            "objeto": "lupa"
+          },
+          {
+            "titulo": "Guardá el original",
+            "cuerpo": "No lo rompas ni lo tires. Sacale fotos de los dos lados y guardalo junto con tus recibos de sueldo.",
+            "recurso": "paso"
+          },
+          {
+            "titulo": "Antes de firmar *nada*",
+            "cuerpo": "Firmar en el momento lo que te dan en la oficina.\nPedir copia, leerlo con calma y firmar recién cuando entiendas qué dice.",
+            "recurso": "contraste"
+          },
+          {
+            "cifra": "Gratis",
+            "titulo": "El telegrama laboral no te cuesta nada",
+            "cuerpo": "Si trabajás en relación de dependencia, podés responder o intimar a tu empleador por Correo Argentino sin pagar el envío.",
+            "fuente": "Ley 23.789",
+            "recurso": "dato",
+            "objeto": "sobre"
+          },
+          {
+            "titulo": "Cada caso se mira con *tu telegrama* en la mano.",
+            "cuerpo": "Contanos qué te llegó y te decimos qué revisar primero.",
+            "recurso": "cierre"
+          }
         ],
-        "texto_publicacion": "…", "hashtags": []
+        "texto_publicacion": "…",
+        "hashtags": []
       },
       "post": {
-        "id": "vita-prueba-p", "hora": "18:00", "palabra": "CHOQUE", "recurso": "lista", "objeto": "celular",
+        "id": "vita-prueba-p",
+        "hora": "18:00",
+        "palabra": "CHOQUE",
+        "recurso": "lista",
+        "objeto": "celular",
         "titulo": "Chocaste. Sacá estas fotos *antes de irte*.",
         "cuerpo": "Las dos patentes.\nLos daños de cada auto, de cerca y de lejos.\nLa esquina, con carteles y semáforos.\nEl registro y la póliza del otro conductor.",
-        "texto_publicacion": "…", "hashtags": []
+        "texto_publicacion": "…",
+        "hashtags": []
       },
       "historias": [
-        {"id": "vita-prueba-h1", "hora": "09:30", "palabra": "LIQUIDACIÓN", "tipo": "pregunta", "objeto": "recibo",
-         "titulo": "¿Te despidieron y *todavía no te pagaron* la liquidación?", "cuerpo": "Contanos en una palabra y te decimos qué revisar."},
-        {"id": "vita-prueba-h2", "hora": "19:30", "palabra": "RECIBO", "tipo": "mito",
-         "titulo": "«Si firmé el recibo, ya no puedo reclamar nada.»", "veredicto": "Mito.",
-         "cuerpo": "Firmar el recibo no te hace renunciar a lo que te corresponde por ley. Igual, conviene revisarlo antes."}
+        {
+          "id": "vita-prueba-h1",
+          "hora": "09:30",
+          "palabra": "LIQUIDACIÓN",
+          "tipo": "pregunta",
+          "objeto": "recibo",
+          "titulo": "¿Te despidieron y *todavía no te pagaron* la liquidación?",
+          "cuerpo": "Contanos en una palabra y te decimos qué revisar."
+        },
+        {
+          "id": "vita-prueba-h2",
+          "hora": "19:30",
+          "palabra": "RECIBO",
+          "tipo": "mito",
+          "titulo": "«Si firmé el recibo, ya no puedo reclamar nada.»",
+          "veredicto": "Mito.",
+          "cuerpo": "Firmar el recibo no te hace renunciar a lo que te corresponde por ley. Igual, conviene revisarlo antes."
+        }
       ]
     },
     "mkt": {
       "carrusel": {
-        "id": "mkt-prueba-c", "hora": "11:00", "palabra": "ORDEN",
+        "id": "mkt-prueba-c",
+        "hora": "11:00",
+        "palabra": "ORDEN",
         "laminas": [
-          {"titulo": "Te escribieron a las 21:03. *Contestaste a las 10.*", "cuerpo": "Para ese momento, ya le habían respondido en otro lado.", "recurso": "gancho", "objeto": "celular"},
-          {"titulo": "Tres funciones que *ya tenés* en WhatsApp Business", "cuerpo": "Bienvenida: responde apenas alguien te escribe por primera vez.\nAusencia: avisa cuándo vas a contestar.\nRespuestas rápidas: precios, horarios y medios de pago con un atajo.", "recurso": "lista", "objeto": "lista"},
-          {"titulo": "Etiquetá cada chat", "cuerpo": "Nuevo, presupuesto enviado, pagó, entregado. Con etiquetas ves en qué etapa está cada cliente sin releer toda la conversación.", "recurso": "paso"},
-          {"titulo": "Mismo cliente, *otro final*", "cuerpo": "«Hola, ¿precio?» y lo leíste a la noche.\n«Hola, ¿precio?» y le llegó al toque el catálogo con precios y horarios.", "recurso": "contraste"},
-          {"cifra": "24 h", "titulo": "La ventana para contestar por la API de WhatsApp", "cuerpo": "Desde el último mensaje del cliente tenés 24 horas para responderle libremente. Después, solo con plantillas aprobadas.", "fuente": "Meta, Plataforma de WhatsApp Business", "recurso": "dato", "objeto": "reloj"},
-          {"titulo": "Te armamos el *orden* de tu WhatsApp.", "cuerpo": "Etiquetas, respuestas y seguimiento, conectados a un CRM.", "recurso": "cierre"}
+          {
+            "titulo": "Te escribieron *a las 21:03*.",
+            "cuerpo": "Contestaste a las 10. Para ese momento, ya le habían respondido en otro lado.",
+            "recurso": "gancho",
+            "objeto": "celular"
+          },
+          {
+            "titulo": "Tres funciones que *ya tenés* en WhatsApp Business",
+            "cuerpo": "Bienvenida: responde apenas alguien te escribe por primera vez.\nAusencia: avisa cuándo vas a contestar.\nRespuestas rápidas: precios, horarios y medios de pago con un atajo.",
+            "recurso": "lista",
+            "objeto": "lista"
+          },
+          {
+            "titulo": "Etiquetá cada chat",
+            "cuerpo": "Nuevo, presupuesto enviado, pagó, entregado. Con etiquetas ves en qué etapa está cada cliente sin releer toda la conversación.",
+            "recurso": "paso"
+          },
+          {
+            "titulo": "Mismo cliente, *otro final*",
+            "cuerpo": "«Hola, ¿precio?» y lo leíste a la noche.\n«Hola, ¿precio?» y le llegó al toque el catálogo con precios y horarios.",
+            "recurso": "contraste"
+          },
+          {
+            "cifra": "24 h",
+            "titulo": "La ventana para contestar por la API de WhatsApp",
+            "cuerpo": "Desde el último mensaje del cliente tenés 24 horas para responderle libremente. Después, solo con plantillas aprobadas.",
+            "fuente": "Meta, Plataforma de WhatsApp Business",
+            "recurso": "dato",
+            "objeto": "reloj"
+          },
+          {
+            "titulo": "Te armamos el *orden* de tu WhatsApp.",
+            "cuerpo": "Etiquetas, respuestas y seguimiento, conectados a un CRM.",
+            "recurso": "cierre"
+          }
         ],
-        "texto_publicacion": "…", "hashtags": []
+        "texto_publicacion": "…",
+        "hashtags": []
       },
       "post": {
-        "id": "mkt-prueba-p", "hora": "18:00", "palabra": "REVISAR", "recurso": "lista", "objeto": "lupa",
+        "id": "mkt-prueba-p",
+        "hora": "18:00",
+        "palabra": "REVISAR",
+        "recurso": "lista",
+        "objeto": "lupa",
         "titulo": "Antes de pagar publicidad, *revisá esto*",
         "cuerpo": "Que tu WhatsApp tenga mensaje de bienvenida.\nQue la bio diga qué vendés y dónde.\nQue tu web cargue bien en el celular.\nQue alguien conteste los mensajes el mismo día.",
-        "texto_publicacion": "…", "hashtags": []
+        "texto_publicacion": "…",
+        "hashtags": []
       },
       "historias": [
-        {"id": "mkt-prueba-h1", "hora": "09:30", "palabra": "RESPUESTA", "tipo": "te-paso",
-         "titulo": "«¿Sigue disponible?» … y lo viste a los tres días.", "cuerpo": "Respondé y te mostramos cómo no volver a perder esa venta."},
-        {"id": "mkt-prueba-h2", "hora": "19:30", "palabra": "CHATS", "tipo": "pregunta", "objeto": "celular",
-         "titulo": "¿Cuántos chats tenés *sin contestar* ahora mismo?", "cuerpo": "Sin culpa: contanos y te decimos por dónde empezar."}
+        {
+          "id": "mkt-prueba-h1",
+          "hora": "09:30",
+          "palabra": "RESPUESTA",
+          "tipo": "te-paso",
+          "titulo": "«¿Sigue disponible?» … y lo viste a los tres días.",
+          "cuerpo": "Respondé y te mostramos cómo no volver a perder esa venta."
+        },
+        {
+          "id": "mkt-prueba-h2",
+          "hora": "19:30",
+          "palabra": "CHATS",
+          "tipo": "pregunta",
+          "objeto": "celular",
+          "titulo": "¿Cuántos chats tenés *sin contestar* ahora mismo?",
+          "cuerpo": "Sin culpa: contanos y te decimos por dónde empezar."
+        }
       ]
     },
     "cob": {
       "carrusel": {
-        "id": "cob-prueba-c", "hora": "11:00", "palabra": "APORTES",
+        "id": "cob-prueba-c",
+        "hora": "11:00",
+        "palabra": "APORTES",
         "laminas": [
-          {"titulo": "Todos los meses *pagás* una obra social. ¿Sabés cuál?", "cuerpo": "Está en tu recibo de sueldo. Te mostramos dónde mirar.", "recurso": "gancho", "objeto": "recibo"},
-          {"cifra": "3 %", "titulo": "Es lo que aportás de tu sueldo a la obra social", "cuerpo": "Tu empleador suma una contribución aparte. Ese aporte lo podés derivar a otra obra social.", "fuente": "Ley 23.660, art. 16", "recurso": "dato"},
-          {"titulo": "Qué mirar en tu recibo", "cuerpo": "Obra social: el nombre o el código que figura.\nAporte: la línea del descuento para salud.\nSueldo bruto: si cambia, cambia lo que aportás.", "recurso": "lista", "objeto": "recibo"},
-          {"titulo": "Compará antes de cambiar", "cuerpo": "Mirá la cartilla, qué tan cerca te quedan los prestadores y los copagos. La cuota sola no te dice si la cobertura te sirve.", "recurso": "paso"},
-          {"titulo": "No es lo mismo", "cuerpo": "Elegir por la cuota más baja.\nElegir por los médicos y las clínicas que de verdad vas a usar.", "recurso": "contraste"},
-          {"titulo": "Te ayudamos a *comparar* con tu recibo en la mano.", "cuerpo": "Te decimos qué opciones tenés según tu aporte y tu zona.", "recurso": "cierre"}
+          {
+            "titulo": "¿Sabés a qué obra social *le pagás*?",
+            "cuerpo": "Sale todos los meses de tu sueldo. Está en tu recibo: te mostramos dónde mirar.",
+            "recurso": "gancho",
+            "objeto": "recibo"
+          },
+          {
+            "cifra": "3 %",
+            "titulo": "Es lo que aportás de tu sueldo a la obra social",
+            "cuerpo": "Tu empleador suma una contribución aparte. Ese aporte lo podés derivar a otra obra social.",
+            "fuente": "Ley 23.660, art. 16",
+            "recurso": "dato"
+          },
+          {
+            "titulo": "Qué mirar en tu recibo",
+            "cuerpo": "Obra social: el nombre o el código que figura.\nAporte: la línea del descuento para salud.\nSueldo bruto: si cambia, cambia lo que aportás.",
+            "recurso": "lista",
+            "objeto": "recibo"
+          },
+          {
+            "titulo": "Compará antes de cambiar",
+            "cuerpo": "Mirá la cartilla, qué tan cerca te quedan los prestadores y los copagos. La cuota sola no te dice si la cobertura te sirve.",
+            "recurso": "paso"
+          },
+          {
+            "titulo": "No es lo mismo",
+            "cuerpo": "Elegir por la cuota más baja.\nElegir por los médicos y las clínicas que de verdad vas a usar.",
+            "recurso": "contraste"
+          },
+          {
+            "titulo": "Te ayudamos a *comparar* con tu recibo en la mano.",
+            "cuerpo": "Te decimos qué opciones tenés según tu aporte y tu zona.",
+            "recurso": "cierre"
+          }
         ],
-        "texto_publicacion": "…", "hashtags": []
+        "texto_publicacion": "…",
+        "hashtags": []
       },
       "post": {
-        "id": "cob-prueba-p", "hora": "18:00", "palabra": "EDAD", "recurso": "dato", "objeto": "calendario",
+        "id": "cob-prueba-p",
+        "hora": "18:00",
+        "palabra": "EDAD",
+        "recurso": "dato",
+        "objeto": "calendario",
         "cifra": "65 + 10",
         "titulo": "Con 65 años o más y 10 de antigüedad en tu prepaga, no te pueden aumentar *por edad*.",
         "cuerpo": "Si te llegó un aumento por cumplir años, revisalo.",
         "fuente": "Ley 26.682, art. 12",
-        "texto_publicacion": "…", "hashtags": []
+        "texto_publicacion": "…",
+        "hashtags": []
       },
       "historias": [
-        {"id": "cob-prueba-h1", "hora": "09:30", "palabra": "PREVIA", "tipo": "mito",
-         "titulo": "«Si tengo una enfermedad previa, ninguna prepaga me acepta.»", "veredicto": "Mito.",
-         "cuerpo": "La ley no permite rechazarte por una preexistencia. Pueden fijarte una cuota diferencial, autorizada por la Superintendencia."},
-        {"id": "cob-prueba-h2", "hora": "19:30", "palabra": "CAMBIO", "tipo": "dato", "objeto": "calendario",
-         "cifra": "1 vez", "titulo": "Por año podés cambiar de obra social", "cuerpo": "Es el derecho de opción. No hace falta cambiar de trabajo para hacerlo.", "fuente": "Decreto 504/98"}
+        {
+          "id": "cob-prueba-h1",
+          "hora": "09:30",
+          "palabra": "PREVIA",
+          "tipo": "mito",
+          "titulo": "«Si tengo una enfermedad previa, ninguna prepaga me acepta.»",
+          "veredicto": "Mito.",
+          "cuerpo": "La ley no permite rechazarte por una preexistencia. Pueden fijarte una cuota diferencial, autorizada por la Superintendencia."
+        },
+        {
+          "id": "cob-prueba-h2",
+          "hora": "19:30",
+          "palabra": "CAMBIO",
+          "tipo": "dato",
+          "objeto": "calendario",
+          "cifra": "1 vez",
+          "titulo": "Por año podés cambiar de obra social",
+          "cuerpo": "Es el derecho de opción. No hace falta cambiar de trabajo para hacerlo.",
+          "fuente": "Decreto 504/98"
+        }
       ]
     },
     "autos": {
       "carrusel": {
-        "id": "autos-prueba-c", "hora": "11:00", "palabra": "PRECIO",
+        "id": "autos-prueba-c",
+        "hora": "11:00",
+        "palabra": "PRECIO",
         "laminas": [
-          {"titulo": "El precio de lista *no es* lo que vas a pagar.", "cuerpo": "Antes de señar, pedí el número completo por escrito.", "recurso": "gancho", "objeto": "ticket"},
-          {"titulo": "Qué se suma al *precio de lista*", "cuerpo": "Flete y gastos de entrega.\nFormularios y patentamiento.\nSellos, según la provincia.\nSeguro, desde el día en que lo retirás.", "recurso": "lista", "objeto": "ticket"},
-          {"titulo": "Pedí el presupuesto por escrito", "cuerpo": "Con cada ítem separado y la fecha. Así comparás agencias con los mismos números.", "recurso": "paso"},
-          {"titulo": "Cuota baja *no es* auto barato", "cuerpo": "Mirar solo cuánto pagás por mes.\nMirar cuántas cuotas son, la tasa y el total que vas a pagar.", "recurso": "contraste"},
-          {"cifra": "08", "titulo": "El formulario con el que entregás tu usado", "cuerpo": "Si lo dejás como parte de pago, la transferencia se hace con el 08 firmado y la verificación policial.", "fuente": "DNRPA", "recurso": "dato", "objeto": "contrato"},
-          {"titulo": "Te pasamos el *precio final* desglosado.", "cuerpo": "Contado, prendario o plan de ahorro, con todo sumado.", "recurso": "cierre"}
+          {
+            "titulo": "El precio de lista *no es el final*.",
+            "cuerpo": "Se le suman gastos. Antes de señar, pedí el número completo por escrito.",
+            "recurso": "gancho",
+            "objeto": "ticket"
+          },
+          {
+            "titulo": "Qué se suma al *precio de lista*",
+            "cuerpo": "Flete y gastos de entrega.\nFormularios y patentamiento.\nSellos, según la provincia.\nSeguro, desde el día en que lo retirás.",
+            "recurso": "lista",
+            "objeto": "ticket"
+          },
+          {
+            "titulo": "Pedí el presupuesto por escrito",
+            "cuerpo": "Con cada ítem separado y la fecha. Así comparás agencias con los mismos números.",
+            "recurso": "paso"
+          },
+          {
+            "titulo": "Cuota baja *no es* auto barato",
+            "cuerpo": "Mirar solo cuánto pagás por mes.\nMirar cuántas cuotas son, la tasa y el total que vas a pagar.",
+            "recurso": "contraste"
+          },
+          {
+            "cifra": "08",
+            "titulo": "El formulario con el que entregás tu usado",
+            "cuerpo": "Si lo dejás como parte de pago, la transferencia se hace con el 08 firmado y la verificación policial.",
+            "fuente": "DNRPA",
+            "recurso": "dato",
+            "objeto": "contrato"
+          },
+          {
+            "titulo": "Te pasamos el *precio final* desglosado.",
+            "cuerpo": "Contado, prendario o plan de ahorro, con todo sumado.",
+            "recurso": "cierre"
+          }
         ],
-        "texto_publicacion": "…", "hashtags": []
+        "texto_publicacion": "…",
+        "hashtags": []
       },
       "post": {
-        "id": "autos-prueba-p", "hora": "18:00", "palabra": "RETIRO", "recurso": "lista", "objeto": "llave",
+        "id": "autos-prueba-p",
+        "hora": "18:00",
+        "palabra": "RETIRO",
+        "recurso": "lista",
+        "objeto": "llave",
         "titulo": "Retirás tu 0 km: *revisá esto* antes de firmar",
         "cuerpo": "Chasis y motor: que coincidan con los papeles.\nDocumentación: cédula y patente.\nCarrocería: rayones y golpes, con buena luz.\nAccesorios: manual, llave de repuesto y auxilio.",
-        "texto_publicacion": "…", "hashtags": []
+        "texto_publicacion": "…",
+        "hashtags": []
       },
       "historias": [
-        {"id": "autos-prueba-h1", "hora": "09:30", "palabra": "PLAN", "tipo": "pregunta", "objeto": "auto",
-         "titulo": "¿Contado, prendario o *plan de ahorro*?", "cuerpo": "Respondé cuál te tienta y te contamos lo que nadie dice de cada uno."},
-        {"id": "autos-prueba-h2", "hora": "19:30", "palabra": "CUOTA", "tipo": "te-paso",
-         "titulo": "«La cuota del plan subió otra vez.»", "cuerpo": "En los planes de ahorro la cuota sigue el valor del auto. Respondé y te explicamos cómo se calcula."}
+        {
+          "id": "autos-prueba-h1",
+          "hora": "09:30",
+          "palabra": "PLAN",
+          "tipo": "pregunta",
+          "objeto": "auto",
+          "titulo": "¿Contado, prendario o *plan de ahorro*?",
+          "cuerpo": "Respondé cuál te tienta y te contamos lo que nadie dice de cada uno."
+        },
+        {
+          "id": "autos-prueba-h2",
+          "hora": "19:30",
+          "palabra": "CUOTA",
+          "tipo": "te-paso",
+          "titulo": "«La cuota del plan subió otra vez.»",
+          "cuerpo": "En los planes de ahorro la cuota sigue el valor del auto. Respondé y te explicamos cómo se calcula."
+        }
       ]
     }
   }
