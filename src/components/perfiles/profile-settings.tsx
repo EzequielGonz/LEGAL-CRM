@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { areasParaLineaNueva } from "@/lib/juridico/linea-unica";
 import { useRouter } from "next/navigation";
 import { rotuloAreaDeLinea } from "@/lib/definiciones/lineas";
 import type { InformeLinea } from "@/lib/whatsapp/estado-linea";
@@ -34,7 +35,7 @@ const AREA_LABEL: Record<string, string> = {
 
 export function ProfileSettings({
   profile,
-  areas,
+  areas: areasRecibidas,
   lines,
   detected,
   missing,
@@ -62,6 +63,8 @@ export function ProfileSettings({
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // 11/12 (Dirección): Penal está archivada: nunca se ofrece para una línea nueva, aunque llegue en la lista.
+  const areas = areasParaLineaNueva(areasRecibidas);
   const [newLine, setNewLine] = useState({ area: areas[0] ?? "", label: "", phone_display: "", credential_key: "", daily_limit: "" });
   const [lineMsg, setLineMsg] = useState<{ ok: boolean; text: string } | null>(null);
 

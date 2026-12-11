@@ -5,7 +5,7 @@ import type { Area } from "@/lib/supabase/database.types";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { perfilDeConexion } from "@/lib/definiciones/lineas";
 import { RUBRO_IDS } from "@/lib/rubros";
-import { areasParaLineaNueva, esAreaArchivada } from "@/lib/juridico/linea-unica";
+import { areasParaLineaNueva, esAreaArchivada, esLineaPenal } from "@/lib/juridico/linea-unica";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +28,11 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const label = typeof body?.label === "string" ? body.label.trim().slice(0, 80) : "";
   const key = typeof body?.credential_key === "string" ? body.credential_key.trim().toUpperCase() : "";
   if (!areas.includes(area)) return NextResponse.json({ error: "Área inválida para este perfil." }, { status: 400 });
+  // 11/12 (Dirección): tampoco por la puerta de atrás: la conexión o el nombre de Penal con el área Civil
+  // reabrirían el número archivado.
+  if (esLineaPenal({ area, label, credential_key: key })) {
+    return NextResponse.json({ error: "Penal está archivada: no se registra una línea con su conexión ni con su nombre." }, { status: 400 });
+  }
   if (!label) return NextResponse.json({ error: "Poné un nombre para la línea." }, { status: 400 });
   if (!/^[A-Z][A-Z0-9_]{2,60}$/.test(key)) {
     return NextResponse.json({ error: "El prefijo de las variables tiene que ser algo como WHATSAPP_CIVIL." }, { status: 400 });
