@@ -71,6 +71,94 @@ Otras miradas al código nuevo:
 - **Rutas nuevas** (`api/claude/**`, `api/oficina/empresa/**`): todas llaman a `requireSession`. El latido de la empresa y `gemini-tanda` aceptan además CRON_SECRET, comparado con `timingSafeEqual`. Las únicas rutas públicas son `landing`, `acceso/*` y los webhooks, que van con firma.
 - **Marketing:** `analysis.ts:413` tenía el identificador de un modelo escrito en el código. Ahora usa `identificadorModelo()`. Arreglado.
 
+## Mirada 1 · Ingeniería de backend (`audit-suite:audit-as-backend-eng`)
+
+La skill piensa en Tauri y Rust. Acá se aplicó a las rutas de Next.js (`src/app/api/**`), a `src/lib/**` del lado del servidor y a Supabase.
+
+**Resumen:** el código nuevo (chat Claude, agente, Claude Code, empresa de la Oficina) está bien armado:
+- toda ruta privada llama a `requireSession`;
+- los topes frenan si no se puede medir el gasto;
+- un índice único impide dos turnos de la empresa a la vez.
+
+Los huecos eran del lado de las barreras: el SQL del agente y el tope de Gemini.
+
+### Archivos revisados
+
+| Archivo | Rol | Riesgo |
+|---|---|---|
+| `src/lib/presupuesto/{reglas,servidor,llamada}.ts` | Tope y registro de gasto de Gemini y Claude | Alto (plata) |
+| `src/lib/claude/agente/{reglas,herramientas-servidor,definicion,sesion}.ts` | Agente con herramientas propias, SQL, GitHub | Alto (datos y claves) |
+| `supabase/migrations/0704_claude_agente.sql` | Función `claude_agente_sql_lectura` | Alto |
+| `src/app/api/claude/**` (chat, agente, sesiones, confirmar) | Rutas del chat y del agente | Medio |
+| `src/lib/claude-code/{ejecutor,herramientas}.ts` | Claude Code sobre el repo | Medio |
+| `src/lib/oficina/empresa/{servidor,presupuesto,salidas}.ts`, `src/app/api/oficina/empresa/**`, `0705` | Empresa de agentes, latido, cupos | Medio |
+| `src/lib/wasender/entrada.ts`, `src/lib/webhooks/*.ts`, `api/revision/retenidos/[id]` | Webhooks y retenidos | Medio |
+| `src/app/api/landing/route.ts`, `src/lib/landing-{lead,seguimiento}.ts` | Formulario público | Medio |
+| `src/lib/marketing/analysis.ts`, `src/lib/campaigns.ts` | Gemini con búsqueda, envíos | Medio |
+
+### Veredicto: APROBADO CON CAMBIOS (los cambios ya están en esta rama, salvo los marcados «Pendiente»)
+
+### Críticos
+
+| # | Problema | Archivo | Qué pasa | Estado |
+|---|---|---|---|---|
+| B-C1 | La consulta SQL del agente se esquiva | `claude/agente/reglas.ts`, `0704` | Lectura de `vault` y de tablas con claves | Arreglado (9826cd5f) + 0706 sin aplicar |
+| B-C2 | El tope de Gemini dejaba pasar todo sin lectura | `presupuesto/servidor.ts` | Con la base caída, gasto sin límite | Arreglado (6325e22f, 7c5d3ee4) |
+| B-C3 | Cuerpos sin firma sin tope de cantidad | `wasender/entrada.ts`, `webhooks/security.ts` | Llenar la base con POST anónimos | Arreglado (d7b1af2a) |
+
+### Recomendaciones
+
+| # | Problema | Archivo | Estado |
+|---|---|---|---|
+| B-R1 | El error de la base llegaba crudo al agente (puede repetir un teléfono) | `herramientas-servidor.ts:88` | Arreglado (9826cd5f) |
+| B-R2 | «Reprocesar» mostraba `err.message` crudo | `retenidos/[id]/route.ts:60` | Arreglado (d7b1af2a) |
+| B-R3 | Cuatro copias del control de CRON_SECRET (latido de la empresa, `gemini-tanda`, entrenamiento, informe semanal) | rutas | Pendiente: hoy todas comparan bien (`timingSafeEqual`); unificarlas es mantenimiento, sin riesgo |
+| B-R4 | Rol propio de solo lectura para el agente | `0706` siguiente | Pendiente: necesita decisión y aplicar en la base |
+| B-R5 | Identificadores de modelo escritos como valor por defecto | `api/agentes/ajuste/route.ts:31`, `experimento/acciones.ts:242` | Pendiente: son valores por defecto de variables de ajuste fino; pasarlos a `modelo.ts` en otra vuelta |
+
+### Análisis de los caminos de error
+
+**Tope de Gemini.** La lectura de la base falla y `leerGastoGemini` lanza. Entonces `chequearTopeGemini` (en el `catch`):
+- antes: devolvía «libre» y la IA seguía sin tope;
+- ahora: decide con la última lectura buena o frena lo de fondo;
+- en vivo: siguen 10 llamadas por minuto.
+
+El registro dice cuál de los tres caminos tomó, sin datos de personas.
+
+**`llamarGemini`.**
+- Un error del proveedor se anota como «error» en `agent_turn_logs` y se vuelve a lanzar.
+- Si el registro falla, se anota `[gasto-sin-registrar]` y la tarea no se corta. Riesgo aceptado: ese gasto no suma al tope.
+
+**SQL del agente.**
+- El validador devuelve un texto claro.
+- La base, con 0706, repite las barreras.
+- Un error de Postgres vuelve al agente tapado y recortado a 300 caracteres.
+
+**Empresa de la Oficina.** Si no lee el gasto o el gasto de los bots (`leerGeminiNoOficinaUsd`, que da null), no trabaja. Queda en la bitácora con el motivo (`pausaPorBots`). Bien.
+
+**Chat Claude.** Los `catch {}` de `chat/route.ts:170,342,353` son de cierre del flujo (el navegador ya se fue) y del título. Correctos.
+
+**Webhooks.**
+- Si el guardado del retenido falla, se registran solo el motivo y los bytes, y la respuesta a Meta o Wasender sigue siendo 200, para que no reintenten en bucle.
+- Si falla el conteo por hora (null), se guarda igual, recortado a 4 KB.
+
+### Ciclo de vida de recursos
+
+| Recurso | Se abre en | Se cierra en | En error | Riesgo |
+|---|---|---|---|---|
+| Llamada a Gemini | `llamarGemini` → `conTiempoMaximo` | Corta con `AbortSignal` al vencer | Anota y relanza | Bajo |
+| Memoria del tope (`_cache`, `_sinMedir`) | Módulo de `presupuesto/servidor.ts` | Se reemplaza en cada lectura buena; `_sinMedir` se poda por minuto | — | Bajo (por instancia: con N instancias, el límite en vivo es N×10/min) |
+| Turno de la empresa | Fila `corriendo` en `oficina_empresa_turnos` | Se cierra al terminar; los colgados los cierra el siguiente | Índice único: no hay dos a la vez | Bajo |
+| Sesión del agente | `claude/agente/sesion.ts` | Se archiva con motivo (nada se borra) | `.catch(() => null)` al archivar en Anthropic | Bajo (queda viva del otro lado hasta que vence) |
+| Flujo del chat (stream) | `chat/route.ts` | `control.close()` en `finally` | `cerrado = true` si el navegador se fue | Bajo |
+
+### Detalle del veredicto
+- Manejo de errores: BIEN (después de los arreglos).
+- Concurrencia: BIEN. Turnos con índice único; reserva antes de la llamada a Meta en el formulario; el límite en vivo es por instancia (anotado).
+- Recursos: BIEN.
+- Contratos entre capas (los tipos de la base hechos a mano): A REVISAR (C11, pendiente).
+- Archivos: no aplica (no se escriben archivos del servidor; `aplicar.yml` ahora rechaza rutas fuera del zip).
+
 ## Pendiente (en orden)
 
 6. Baratas:
