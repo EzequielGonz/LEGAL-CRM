@@ -67,3 +67,10 @@ test("campañas: lanzar, pausar y reintentar limitados comprueban el perfil (400
     assert.match(ruta, /controlPerfilCampana\(/, r);
   }
 });
+
+test("cerebro/arreglar: reenviar seguimientos exige la confirmación también en el servidor", () => {
+  const ruta = readFileSync("src/app/api/cerebro/arreglar/route.ts", "utf8");
+  assert.match(ruta, /body\?\.confirmado !== true\)[^\n]*status: 409/);
+  const pantalla = readFileSync("src/components/cerebro/cerebro-funciona.tsx", "utf8");
+  assert.match(pantalla, /confirmado: true/);
+});

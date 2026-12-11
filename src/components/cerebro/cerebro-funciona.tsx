@@ -70,7 +70,7 @@ function BotonArreglo({ a, tituloId }: { a: Arreglo; tituloId: string }) {
         const e = j.linea?.estado ?? "";
         setAviso({ ok: e === "connected", texto: e === "connected" ? "Ya está conectada. Si los envíos siguen apagados, prendelos en Wasender." : `Sigue ${ESTADO_LINEA[e] ?? "sin conexión"}: hay que escanear el QR en Wasender.` });
       } else if (a.tipo === "reintentar_seguimientos") {
-        const j = await pedir<{ reintentados: number; saltados: number; quedan: number }>("/api/cerebro/arreglar", "POST", { accion: "reintentar_seguimientos", perfil: a.perfil });
+        const j = await pedir<{ reintentados: number; saltados: number; quedan: number }>("/api/cerebro/arreglar", "POST", { accion: "reintentar_seguimientos", perfil: a.perfil, confirmado: true });
         setAviso({ ok: true, texto: `Listo: ${j.reintentados} volvieron a la cola${j.saltados ? ` (${j.saltados} ya habían cambiado)` : ""}. El motor repite todos sus controles antes de enviar.${j.quedan ? ` Quedan ${j.quedan}: volvé a tocar en un rato.` : ""}` });
       } else if (a.tipo === "oficina") {
         await pedir("/api/oficina", "POST", { alcance: a.alcance, pedido: a.pedido });
