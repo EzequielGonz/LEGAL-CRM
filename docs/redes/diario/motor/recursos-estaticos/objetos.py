@@ -207,6 +207,28 @@ def elegir(marca, *textos, pedido=None):
     return DEFECTO.get(marca, 'contrato')
 
 
+ROTA = {'vita': ['contrato', 'telegrama', 'calendario', 'recibo', 'sobre', 'lupa'],
+        'mkt': ['celular', 'grafico', 'reloj', 'lista', 'lupa'],
+        'cob': ['credencial', 'recibo', 'lupa', 'calendario', 'celular'],
+        'autos': ['llave', 'ticket', 'auto', 'velocimetro', 'calendario']}
+
+
+def candidatos(marca, *textos, pedido=None):
+    """Todos los objetos que le corresponden al texto, en orden de preferencia, y después la rotación de la
+    marca: sirve para no repetir la misma ilustración en dos láminas del mismo carrusel."""
+    if pedido in DIBUJOS:
+        return [pedido]
+    t = ' ' + plano(' '.join(x for x in textos if x)) + ' '
+    out = []
+    for clave, obj in CLAVES:
+        if clave in t and obj not in out:
+            out.append(obj)
+    for o in [DEFECTO.get(marca, 'contrato')] + ROTA.get(marca, []):
+        if o not in out and o in DIBUJOS:
+            out.append(o)
+    return out
+
+
 def svg(nombre, pal):
     cuerpo = DIBUJOS.get(nombre, DIBUJOS['contrato'])
     for k in ('P2', 'P', 'O', 'I', 'A', 'B', 'S'):
@@ -230,7 +252,8 @@ def _pinta(cuerpo, pal):
 
 
 def svg_escena(nombre, pal):
-    """Dos objetos compuestos + una señal de alerta: se lee como una situación, no como un ícono."""
+    """Dos objetos compuestos, una mano que toca el principal y una señal de alerta: se lee como una situación
+    en curso (alguien hace algo), no como un ícono."""
     a = DIBUJOS.get(nombre, DIBUJOS['contrato'])
     b = DIBUJOS.get(SEGUNDO.get(nombre, 'reloj'), DIBUJOS['reloj'])
     acc = pal.get('A', '#D4AF37')
@@ -239,6 +262,16 @@ def svg_escena(nombre, pal):
               f'<path d="M0 -17 V5" stroke="{fondo}" stroke-width="8" stroke-linecap="round"/>'
               f'<circle cy="17" r="5" fill="{fondo}"/></g>'
               f'<path d="M352 40 L370 24 M364 70 L388 66 M330 30 L334 8" stroke="{acc}" stroke-width="5" stroke-linecap="round"/>')
+    # Tercer elemento con acción: una mano que entra desde abajo y toca el objeto principal (con ondas de toque).
+    mano = (f'<g transform="translate(308 318) rotate(-36) scale(.72)">'
+            f'<g stroke="{acc}" stroke-width="5" fill="none" stroke-linecap="round" opacity=".9">'
+            f'<path d="M-20 -146 A26 26 0 0 1 20 -146"/><path d="M-34 -160 A44 44 0 0 1 34 -160"/></g>'
+            f'<rect x="-46" y="52" width="92" height="40" rx="8" fill="{{P2}}" stroke="{{O}}" stroke-width="6"/>'
+            f'<rect x="-48" y="30" width="96" height="26" rx="7" fill="{acc}" stroke="{{O}}" stroke-width="6"/>'
+            f'<path d="M-40 34 V-30 Q-40 -50 -20 -50 H24 Q44 -50 44 -30 V34 Z" fill="{{P}}" stroke="{{O}}" stroke-width="6" stroke-linejoin="round"/>'
+            f'<rect x="-15" y="-124" width="30" height="88" rx="15" fill="{{P}}" stroke="{{O}}" stroke-width="6"/>'
+            f'<path d="M-40 -6 Q-64 -14 -62 -36 Q-60 -52 -42 -44" fill="{{P}}" stroke="{{O}}" stroke-width="6" stroke-linejoin="round"/>'
+            f'<path d="M16 -50 V-24 M30 -48 V-24" stroke="{{O}}" stroke-width="4" stroke-linecap="round" opacity=".55"/></g>')
     cuerpo = (f'<g transform="translate(-6 -2) scale(.56) rotate(-9 200 200)" opacity=".92">{b}</g>'
-              f'<g transform="translate(92 78) scale(.78)">{a}</g>' + alerta)
+              f'<g transform="translate(92 78) scale(.78)">{a}</g>' + mano + alerta)
     return f'<svg viewBox="0 0 400 400" width="100%" height="100%" aria-hidden="true">{_pinta(cuerpo, pal)}</svg>'

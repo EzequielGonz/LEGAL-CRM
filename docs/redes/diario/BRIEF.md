@@ -19,10 +19,11 @@ Nunca «Agencia Kocos» ni «ORVIAN». Los rubros no se mezclan.
 
 ## Qué tiene que tener cada pieza
 
-- **Reel (20 a 35 s, 1080×1920, 30 fps):**
+- **Reel (25 a 30 s, 8 o 9 escenas, 1080×1920, 30 fps; `validar_plan.py` lo controla, ver `motor/GUIONES.md`):**
   - Personaje animado y una situación concreta de Buenos Aires.
   - Conflicto o gancho en el **segundo 1**, con imagen y voz a la vez. Nada de presentaciones.
-  - Un cambio visual cada 1,5 a 3 s.
+  - Un cambio visual cada 1,5 a 3 s; ninguna escena pasa de 4,6 s ni de 14 palabras.
+  - Un corte de patrón (`impacto` o `contraste`) entre las escenas 3 y 6.
   - Subtítulos grandes sincronizados palabra por palabra.
   - Voz rioplatense ágil: edge-tts es-AR (Tomás o Elena), rate +12 % a +20 %.
   - Música de fondo baja y efectos de sonido en los cortes.
@@ -148,4 +149,6 @@ El dueño aprobó publicar los datos agregados de la base de Kocos Marketing (de
 | Composición | El foco va en los tercios de la pantalla, no siempre en el centro |
 | Subtítulos | Dentro del 60 % central de la altura (fuera del 15 % de arriba y del 20 % de abajo, donde tapa la interfaz de Instagram); máximo 6–8 palabras por renglón; la palabra clave queda en pantalla al menos 1 s |
 | Ritmo de 30 s | Gancho 0–4 s · problema 4–10 s · solución 10–24 s · cierre al WhatsApp 24–30 s |
-| Ningún cuadro partido | La revisión automática rechaza cuadros con dos escenas mezcladas |
+| Ningún cuadro partido | La revisión automática (`motor/revisar_reel.py`) rechaza cuadros con dos escenas quietas mezcladas; el barrido diagonal de `contraste` da aviso hasta que se cambie por corte limpio (con `REVISION_BARRIDO=falla` rechaza) |
+| La voz dice lo que dice el guion | La revisión transcribe el audio (faster-whisper) y rechaza si no se oye una palabra de énfasis o la palabra del cierre |
+| Letra y franjas | La revisión rechaza subtítulos fuera de la franja central, textos de objeto debajo del 55 % de arriba y letra de menos de 40 px efectivos (si `cajas.json` trae el tamaño) |

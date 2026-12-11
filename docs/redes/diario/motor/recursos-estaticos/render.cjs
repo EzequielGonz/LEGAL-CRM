@@ -139,6 +139,17 @@ const ZONAS = { historia: [250, 60, 250, 60], carrusel: [48, 34, 48, 34], post: 
         const r = e.getBoundingClientRect();
         if (r.width && (r.left < r0.left - 1 || r.right > r0.right + 1 || r.top < r0.top - 1 || r.bottom > r0.bottom + 1)) out.push('Elemento fuera de la pieza: ' + (e.className || e.tagName));
       }
+      // Espacio muerto: la franja vertical más alta sin texto, ilustración, número ni logo dentro de la zona útil.
+      const llenos = [...cajas.map((c) => c.r), ...objetos.map((o) => o.r),
+        ...[...ab.querySelectorAll('.numeral, .op, .burbuja, .rail')].filter(visible).map((e) => e.getBoundingClientRect())]
+        .filter((r) => r.height > 4).map((r) => [r.top - r0.top, r.bottom - r0.top]).sort((a, b) => a[0] - b[0]);
+      if (z && llenos.length) {
+        let y = z[0], hueco = 0, donde = 0;
+        for (const [a, b] of llenos) { if (a - y > hueco) { hueco = a - y; donde = y; } y = Math.max(y, b); }
+        const fin = r0.height - z[2];
+        if (fin - y > hueco) { hueco = fin - y; donde = y; }
+        if (hueco > 0.22 * r0.height) out.push(`Espacio muerto: ${Math.round(hueco)} px vacíos desde y=${Math.round(donde)} (llenalo o acercá los bloques)`);
+      }
       return [...new Set(out)];
     }, { sel, ZONAS });
 

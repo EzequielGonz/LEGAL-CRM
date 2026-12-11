@@ -28,9 +28,11 @@ def main():
         t = time.time()
         cmd = [sys.executable, str(AQUI / 'reel.py'), a.plan, rid] + (['--sin-revision'] if a.sin_revision else [])
         with open(log / f'{rid}.log', 'w') as f:
-            ok = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT).returncode == 0
+            rc = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT).returncode
+        ok = rc == 0
         res[rid] = (ok, time.time() - t)
-        print(f"{'OK ' if ok else 'ERR'} {rid}  {res[rid][1]:.0f} s", flush=True)
+        estado = 'OK ' if ok else 'REV' if rc == 3 else 'ERR'  # REV: hecho, pero la revisión marcó problemas
+        print(f"{estado} {rid}  {res[rid][1]:.0f} s", flush=True)
 
     with ThreadPoolExecutor(max_workers=max(1, a.j)) as ex:
         list(ex.map(uno, ids))

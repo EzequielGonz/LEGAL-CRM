@@ -95,3 +95,51 @@ Sin commit. Sin render nuevo desde el reinicio. El código parsea entero (`node 
 - 10. Control cuadro a cuadro de transiciones y calibración del detector de cuadros partidos, para distinguir un corte mezclado de un movimiento rápido comparando el color medio de cada lado con los vecinos. Después la revisión tiene que fallar (`sys.exit(1)`). Además hay que cambiar el barrido diagonal de `escContraste`, que mezcla dos escenas en un cuadro, por un corte limpio.
 - Del coordinador: objetos radiografía, casco y termómetro; inserto del celular con «ALTA MÉDICA» legible en el gancho de VITA; placa de cierre propia por marca; música con más capas o pistas CC0; revisar a ojo las 4 hojas finales.
 - Render de los 8 reels, revisión y actualización de `README.md`.
+
+## Checkpoint 11/12 · equipo de revisión, retención y estáticos
+
+### Hecho y probado
+- **`revisar_reel.py`**
+  - **Voz contra guion (faster-whisper `small`/cpu/int8, audio por ffmpeg a 16 kHz como array):** falla si no se oye una palabra de énfasis o la palabra del cierre. Tolera errores del transcriptor con plegado fonético («Ainaldo» = aguinaldo). Si la palabra se oye fuera de su escena, solo da aviso. El parecido general se mide por palabras, sin `autojunk`: con letras daba 0,08 a 0,24 falsos; con palabras, los 7 aprobados medidos dan de 0,89 a 0,98.
+  - **Cuadros partidos recalibrados** (vecinos de 2 a 8 cuadros) y separados en dos tipos:
+    - *partido* (dos escenas quietas en un mismo cuadro) es problema;
+    - *barrido* (la costura viaja: el diagonal de `escContraste`) es aviso, y falla con `REVISION_BARRIDO=falla` cuando el otro equipo lo cambie por corte limpio.
+  - **Resultados del detector:**
+    - 8 aprobados y 4 de prueba: 0 partidos. Los 5 barridos conocidos (autos-r2 15,5 s; cob-r1 20,5 s; mkt-r1 15,2 s; mkt-r2 13,6 s; vita-r1 12,8 s) quedan como aviso.
+    - 4 videos sintéticos: detecta 7 de 12 partidos, sin falsos. No ve los cortes entre escenas con el mismo fondo.
+    - Tarda unos 5 s por reel.
+  - **Franjas y letra:**
+    - subtítulo fuera de y 288–1536, problema;
+    - texto de objeto debajo de y 1056 (salvo portada), problema;
+    - campo opcional `"px"` por caja en `cajas.json` (tamaño efectivo en px del video final = fuente × escala); menos de 40 es problema;
+    - sin `px` o sin `cajas.json`, no falla.
+    - **Formato para el equipo de objetos:** `{cuadro: [{tipo, x, y, w, h, texto, px}]}`.
+  - Duración: aviso fuera de 24 a 31,5 s.
+  - Sale con 1 si hay problemas; `--no-cortar` lo deja en 0.
+- **`reel.py` (solo la llamada a la revisión) y `lote_reels.py`:** una revisión con problemas ya no rompe el reel. El mp4 queda, el log dice «REVISIÓN CON PROBLEMAS» y el reel sale con 3; el lote lo marca `REV` (distinto de `ERR`).
+- **`validar_plan.py`:**
+  - controles de retención: 8 o 9 escenas, 25 a 30 s estimados, gancho de 10 palabras o 3,3 s como máximo sin saludo ni marca, escenas de 14 palabras o 4,6 s como máximo, corte de patrón en las escenas 3 a 6, al menos 4 planos, cierre y palabra, variantes de gancho alineadas, una historia por marca que pida respuesta;
+  - avisos que no frenan;
+  - la duración se estima con lo medido en los 8 reels (error medio de 0,3 s).
+  - El plan del 11/12 da errores con las reglas nuevas, como se esperaba (10 escenas, 30 a 35 s).
+  - `prueba/retencion/plan.json`: copia con fecha 30/12 y `vita-1230-r2` reescrito en 9 escenas y 27,7 s, con 2 variantes de gancho. Ese reel pasa.
+- **Documentos:** GUIONES.md (sección «Controles automáticos»), BRIEF.md y TAREA-DIARIA.md actualizados.
+- **Estáticos (`estaticos.py`, `recursos-estaticos/objetos.py`, `render.cjs`):**
+  - la escena de portada suma una mano que toca el objeto principal, con ondas;
+  - paso: ilustración frente al número;
+  - dato sin cifra, lista corta y frase/post: escena grande y texto que crece (`crece()`, data-crecer);
+  - el carrusel no repite ilustración (`objetos.candidatos` + `USADOS`);
+  - historias con encuesta A/B/C: toma `opciones` del plan o las saca de «¿A, B o C?»; te-paso y mito llevan sus dos respuestas; con encuesta, el cierre va en una línea;
+  - «Mito.» de Marketing en claro, con contraste;
+  - `render.cjs` avisa «Espacio muerto» cuando una franja vacía pasa del 22 % del alto.
+  - Resultado: plan 11/12 sin avisos en las 4 marcas (antes, 12 avisos de espacio muerto y 1 de contraste); prueba-estaticos con 2 avisos de espacio muerto.
+
+### A medias
+- **Revisión con whisper sobre los 8 aprobados:** corrida con el parecido viejo; el nuevo se recalculó a mano sobre 7. Falta una corrida completa de los 8 (vita-1211-r2 sin revisar):
+  `bash /tmp/claude-0/s/529144586413/scratchpad/rev_todos.sh` (usa symlinks en scratchpad/rev8 y tl/cajas en scratchpad/aprobados).
+  Falta también la prueba negativa: un tl con un énfasis que no se dice tiene que fallar.
+- **Ítem 9, `--gancho N` y `--variantes` de punta a punta:** no se corrió. Paso siguiente exacto:
+  `python3 docs/redes/diario/motor/reel.py docs/redes/diario/prueba/retencion/plan.json vita-1230-r2 --variantes`
+  Después mirar `prueba/retencion/salida/ganchos.json` (3 entradas g0–g2) y `salida/revision/vita-1230-r2-g*-revision.json`; luego `--gancho 2` solo.
+- **Estáticos:** la portada con poco cuerpo todavía puede dar «espacio muerto» (vita-prueba-c-1, cob-prueba-c-3). Falta la pasada con `naksha:design-critique` y `slop-patterns`.
+- **APRENDIZAJE.md** (método de medición con Metricool): no empezado.
