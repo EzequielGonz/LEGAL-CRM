@@ -1,0 +1,153 @@
+/*
+ * Cerebro funcional (11/12). Pantalla oscura con los tokens del panel (los de `.pm-clasico` en modo
+ * oscuro, los mismos que usan Hoy y Salud): superficie sólida, borde fino, sombra en capas suave.
+ * Sin pasteles, sin fondo raro, sin recuadros de editor. Celular primero: una columna, toques de 44 px.
+ * Todo vive bajo `.czf` para no tocar la vista animada (`.cz-centro`), que conserva su estilo.
+ */
+.cz.czf {
+  background: rgb(var(--d-fondo));
+  font-size: 15px;
+}
+.czf-ancho {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 12px max(16px, env(safe-area-inset-left, 0px)) 40px max(16px, env(safe-area-inset-right, 0px));
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+
+/* Navegación */
+.czf-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.czf-nav__der { display: flex; gap: 8px; flex-wrap: wrap; }
+.czf-nav__a {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px;
+  border-radius: 12px; border: 1px solid var(--pc-linea); background: var(--pc-sup);
+  color: var(--pc-t2); text-decoration: none; font-size: 0.875rem; font-weight: 500;
+  box-shadow: var(--pc-brillo);
+  transition: color 0.15s, border-color 0.15s;
+}
+.czf-nav__a:hover { color: var(--pc-t); border-color: var(--pc-linea-fuerte); }
+
+/* Cabecera: título simple, sin recuadros */
+.czf-cab { display: grid; gap: 4px; }
+.czf .czf-h1 { font-size: clamp(1.5rem, 4.5vw, 2rem); font-weight: 650; letter-spacing: -0.02em; line-height: 1.15; color: var(--pc-t); }
+.czf-bajada { color: var(--pc-t2); font-size: 0.95rem; }
+.czf .czf-h2 { font-size: 1.05rem; font-weight: 600; letter-spacing: -0.01em; color: var(--pc-t); }
+.czf .czf-h3 { font-size: 0.98rem; font-weight: 600; color: var(--pc-t); }
+.czf-bloque-pag { display: grid; gap: 12px; min-width: 0; }
+
+/* Caja de mando: la misma barra; acá sin vidrio ni blur, como una tarjeta del panel */
+.czf-mando .cz-mando {
+  width: 100%; margin-top: 0; border-radius: 16px;
+  background: var(--pc-sup); border: 1px solid var(--pc-linea);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  box-shadow: var(--pc-brillo), var(--pc-sombra);
+}
+.czf-mando[data-pensando="1"] .cz-mando { border-color: var(--pc-linea-fuerte); box-shadow: var(--pc-brillo), var(--pc-sombra), 0 0 0 3px rgb(255 255 255 / 0.06); }
+@media (max-width: 640px) { .czf-mando .cz-mando { grid-template-columns: 1fr; padding: 10px; } }
+
+/* Grilla de tarjetas: una columna en el celular */
+.czf-tarjetas { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 640px) { .czf-tarjetas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .czf-tarjetas { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.czf-tarjetas > li { min-width: 0; display: flex; }
+.czf-tarjeta {
+  flex: 1; display: grid; align-content: start; gap: 8px; min-height: 44px; padding: 18px;
+  border-radius: 16px; border: 1px solid var(--pc-linea); background: var(--pc-sup);
+  color: var(--pc-t); text-decoration: none; box-shadow: var(--pc-brillo), var(--pc-sombra);
+  transition: border-color 0.15s, transform 0.15s;
+  min-width: 0;
+}
+.czf-tarjeta:hover { border-color: var(--pc-linea-fuerte); transform: translateY(-1px); }
+.czf-tarjeta:active { transform: translateY(0); }
+.czf-tarjeta[data-estado="grave"] { border-left: 3px solid rgb(var(--d-mal)); }
+.czf-tarjeta[data-estado="atencion"] { border-left: 3px solid rgb(var(--d-aviso)); }
+.czf-tarjeta__cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.czf-tarjeta__tit { font-size: 0.8rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--pc-t2); }
+.czf-tarjeta__cifra { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; }
+.czf-tarjeta__cifra b { font-size: 2.25rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; color: var(--pc-t); }
+.czf-tarjeta__cifra span { font-size: 0.92rem; color: var(--pc-t2); }
+.czf-tarjeta__det { font-size: 0.875rem; line-height: 1.45; color: var(--pc-t2); overflow-wrap: anywhere; }
+.czf-tarjeta__accion { margin-top: 2px; font-size: 0.875rem; font-weight: 600; color: var(--pc-t); }
+.czf-tarjeta:hover .czf-tarjeta__accion { text-decoration: underline; text-underline-offset: 3px; }
+
+.czf-estado { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; border: 1px solid var(--pc-linea); color: var(--pc-t2); background: var(--pc-sup2); }
+.czf-estado::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.czf-estado[data-estado="grave"] { color: rgb(var(--d-mal)); }
+.czf-estado[data-estado="atencion"] { color: rgb(var(--d-aviso)); }
+.czf-estado[data-estado="ok"] { color: rgb(var(--d-ok)); }
+
+/* Todas las funciones: lista plegable */
+.czf-secciones { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.czf-seccion { border-radius: 14px; border: 1px solid var(--pc-linea); background: var(--pc-sup); box-shadow: var(--pc-brillo); min-width: 0; }
+.czf-seccion[open] { border-color: var(--pc-linea-fuerte); }
+.czf-seccion__cab {
+  list-style: none; cursor: pointer; display: grid; gap: 2px; min-height: 44px;
+  padding: 12px 44px 12px 16px; position: relative; border-radius: 14px;
+}
+.czf-seccion__cab::-webkit-details-marker { display: none; }
+.czf-seccion__cab::after {
+  content: ""; position: absolute; right: 18px; top: 50%; width: 9px; height: 9px; margin-top: -6px;
+  border-right: 2px solid var(--pc-t2); border-bottom: 2px solid var(--pc-t2); transform: rotate(45deg); transition: transform 0.15s;
+}
+.czf-seccion[open] > .czf-seccion__cab::after { transform: rotate(225deg); margin-top: -2px; }
+.czf-seccion__tit { font-weight: 600; color: var(--pc-t); }
+.czf-seccion__res { font-size: 0.85rem; color: var(--pc-t2); overflow-wrap: anywhere; }
+.czf-seccion__cuerpo { padding: 0 12px 12px; min-width: 0; }
+.czf-seccion { scroll-margin-top: 16px; }
+
+.czf-grilla-det { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) { .czf-grilla-det { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.czf-det { display: grid; gap: 10px; align-content: start; padding: 16px; border-radius: 12px; background: var(--pc-sup2); border: 1px solid var(--pc-linea); min-width: 0; overflow-wrap: anywhere; }
+@media (min-width: 900px) { .czf-det--ancho { grid-column: 1 / -1; } }
+
+.czf-lista, .czf-lista-num { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; color: var(--pc-t); font-size: 0.92rem; }
+.czf-lista { list-style: disc; }
+.czf-lista small { display: block; color: var(--pc-t2); font-size: 0.8rem; }
+.czf-cifras { margin: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); }
+.czf-cifras > div { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--pc-linea); background: var(--pc-sup); }
+.czf-cifras dt { font-size: 0.8rem; color: var(--pc-t2); }
+.czf-cifras dd { margin: 2px 0 0; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.czf-cifras dd b { font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--pc-t); }
+.czf-cifras dd span { font-size: 0.8rem; color: var(--pc-t2); }
+.czf-cifras dd span[data-flecha="sube"] { color: rgb(var(--d-ok)); }
+.czf-cifras dd span[data-flecha="baja"] { color: rgb(var(--d-mal)); }
+.czf-marcas { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+.czf-marcas li { display: grid; gap: 4px; padding: 12px; border-radius: 10px; border: 1px solid var(--pc-linea); background: var(--pc-sup); font-size: 0.88rem; color: var(--pc-t2); }
+.czf-marcas b { color: var(--pc-t); }
+
+.czf-enlace { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--pc-linea-fuerte); color: var(--pc-t); text-decoration: none; font-size: 0.875rem; font-weight: 600; background: var(--pc-sup); }
+.czf-enlace:hover { background: var(--pc-sup2); }
+
+/* Vista animada (opcional) */
+.czf-animada { display: grid; gap: 10px; padding-top: 8px; border-top: 1px solid var(--pc-linea); min-width: 0; }
+.czf-animada__cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.czf-animada__escena { border-radius: 16px; overflow: hidden; border: 1px solid var(--pc-linea); }
+.czf-animada__escena .cz-centro { min-height: 0; }
+.czf-nota { color: var(--pc-t2); font-size: 0.875rem; }
+.czf-interruptor { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--pc-linea); background: var(--pc-sup); color: var(--pc-t); font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; }
+.czf-interruptor__pista { position: relative; width: 40px; height: 24px; border-radius: 999px; background: var(--pc-pista); border: 1px solid var(--pc-linea-fuerte); transition: background 0.15s; }
+.czf-interruptor__bola { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--pc-t2); transition: transform 0.15s, background 0.15s; }
+.czf-interruptor[aria-checked="true"] .czf-interruptor__pista { background: rgb(var(--d-ok) / 0.35); }
+.czf-interruptor[aria-checked="true"] .czf-interruptor__bola { transform: translateX(16px); background: var(--pc-t); }
+
+/* Dentro de la vista animada, las pantallas pasan a oscuras (los pasteles se rechazaron el 11/12). */
+.czf-animada .cz-pant,
+.czf-animada .cz-tesela { --tinta: #f1eff5; }
+.czf-animada .cz-pant__cara,
+.czf-animada .cz-tesela {
+  background: linear-gradient(160deg, #1d1d28 0%, #13131b 100%);
+  border: 1px solid color-mix(in srgb, var(--c) 35%, #2a2a38);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 18px 40px -12px rgb(0 0 0 / 0.8);
+}
+.czf-animada .cz-pant__et { color: color-mix(in srgb, var(--c) 70%, #fff); }
+
+.czf-pie { color: var(--pc-t3); font-size: 0.8rem; }
+
+/* Foco visible y movimiento reducido */
+.czf a:focus-visible, .czf button:focus-visible, .czf summary:focus-visible { outline: 2px solid var(--pc-t); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .czf-tarjeta, .czf-interruptor__bola, .czf-seccion__cab::after { transition: none; }
+  .czf-tarjeta:hover { transform: none; }
+}

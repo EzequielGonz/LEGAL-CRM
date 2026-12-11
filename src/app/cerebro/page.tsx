@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import "./cerebro.css";
 import "./centro.css";
+import "./funcional.css";
 import { requirePageSession } from "@/lib/acceso/pagina";
 import { CerebroVista } from "@/components/cerebro/cerebro-vista";
 import { resumenSemanaEnMemoria } from "@/lib/asistente/semana-cache";
@@ -90,6 +91,7 @@ export default async function CerebroPage() {
       decisiones={leerDecisiones()}
       oficina={oficina?.tareas ?? null}
       aprendidos={aprendido?.disponible ? aprendido.items.length : null}
+      ultimosAprendidos={aprendido?.disponible ? aprendido.items.map((i) => ({ titulo: i.titulo, created_at: i.created_at })) : null}
       propuestas={propuestas}
       grafo={grafo}
       pendientes={pendientes}

@@ -42,7 +42,10 @@ export function CentroCerebro({
   frase,
   contactos,
   fecha,
+  compacto = false,
 }: {
+  /** 11/12: dentro del Cerebro funcional («Vista animada»), sin cabecera ni barra propias (ya están arriba) y sin abrir con el ancla. */
+  compacto?: boolean;
   datos: DatoPantalla[];
   abiertas: Partial<Record<IdPantalla, ReactNode>>;
   frase: [string, string, string];
@@ -94,6 +97,7 @@ export function CentroCerebro({
 
   // Direcciones con #pantalla (y las secciones viejas: #alertas, #preguntas…) abren su pantalla.
   useEffect(() => {
+    if (compacto) return;
     const leer = () => {
       const id = pantallaDeAncla(window.location.hash);
       if (id) abrir(id);
@@ -101,7 +105,7 @@ export function CentroCerebro({
     leer();
     window.addEventListener("hashchange", leer);
     return () => window.removeEventListener("hashchange", leer);
-  }, [abrir]);
+  }, [abrir, compacto]);
 
   // El diálogo nativo da el foco atrapado y Escape.
   useEffect(() => {
@@ -204,13 +208,14 @@ export function CentroCerebro({
   const datoAbierta = abierta ? porId[abierta] : undefined;
 
   return (
-    <div ref={raiz} className="cz-centro" data-pensando={pensando ? "1" : "0"}>
+    <div ref={raiz} className={`cz-centro${compacto ? " cz-centro--compacto" : ""}`} data-pensando={pensando ? "1" : "0"}>
       <svg className="cz-particulas" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
         {PARTICULAS.map((p, i) => (
           <circle key={i} cx={p.x} cy={p.y} r={p.t * 0.09} style={{ ["--d" as string]: `${p.d}s`, opacity: p.o }} />
         ))}
       </svg>
 
+      {compacto ? null : (
       <header className="cz-cabeza">
         <nav className="cz-nav" aria-label="Volver y accesos">
           <Link href="/perfiles" prefetch={false} className="cz-nav__a">
@@ -244,6 +249,7 @@ export function CentroCerebro({
           }}
         />
       </header>
+      )}
 
       <section className="cz-escenario" aria-labelledby="cz-anillo-tit">
         <h2 id="cz-anillo-tit" className="cz-sr">
