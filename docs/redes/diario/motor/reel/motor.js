@@ -137,7 +137,7 @@ function escObjeto(ctx, e, t, ei, documento, impacto = false) {
   const g = ctx.createLinearGradient(540, 0, 540, 1300); g.addColorStop(0, rgba(M.luzGrade, .2)); g.addColorStop(1, rgba(M.luzGrade, 0)); ctx.fillStyle = g;
   ctx.beginPath(); ctx.moveTo(400, 0); ctx.lineTo(680, 0); ctx.lineTo(980, 1400); ctx.lineTo(100, 1400); ctx.fill();
   const L = lineasDoc(e); const enf = (e.enfasis || []).map(nw); let res = L.findIndex(l => enf.some(w => nw(l).includes(w))); if (res < 0) res = 0;
-  const notis = citas(e.muestra).length ? citas(e.muestra) : [e.dice.split(/[.!?]/)[0]]; const nums = numeros(e.dice).length ? numeros(e.dice) : numeros(e.muestra || '');
+  const notis = citas(e.muestra).length ? citas(e.muestra) : ei === 0 ? [e.dice.split(/[.!?]/)[0]] : ['Nuevo mensaje']; const nums = numeros(e.dice).length ? numeros(e.dice) : numeros(e.muestra || '');
   const dur = Math.max(.6, (e.palabras.length ? e.palabras[e.palabras.length - 1][1] : e.t1) - e.t0);
   const o = {t, k: ei === 0 ? 1 : clamp(u / Math.min(1.4, dur), 0, 1), M, lineas: L.length ? L : undefined, resaltar: L.length ? res : undefined, kRes: clamp((u - .4) / .6, 0, 1), notis: notis.slice(0, 2),
     app: e.app || ({vita: 'ART', mkt: 'Mensajes', cob: 'Prepaga', autos: 'Concesionaria'}[TL.marca]), titulo: tituloDe(e),
@@ -157,15 +157,16 @@ function escObjeto(ctx, e, t, ei, documento, impacto = false) {
   const cx = 540, cy = 715;
   ctx.translate(cx, cy + caida + flota);
   const grande = /calendario|monitor|grafico|contador|credencial|lista|pantalla|pizarra/.test(tipoObj);
-  let z = (tipo === 1 ? (grande ? 1.12 : 1.5) : tipo === 2 ? 1.08 : .9) + cam.us * .03; if (esCel) z *= 1.15;
+  let z = (tipo === 1 ? (grande ? 1.35 : 1.5) : tipo === 2 ? (grande ? 1.2 : 1.08) : (grande ? 1.05 : .9)) + cam.us * .03; if (esCel) z *= 1.15;
   ctx.rotate(tipo === 2 ? -.06 : 0);
   const esPapel = !esCel && !grande && !/ticket|reloj|llave|auto|lupa|local|sobre|carta|mail|cuenta|presupuesto/.test(tipoObj);
   const nL = (o.lineas || []).length || 3;
   const media = esCel ? 450 : esPapel ? 480 : /ticket/.test(tipoObj) ? (230 + nL * 100) / 2 + 80 : /lista|checklist|pasos/.test(tipoObj) ? (220 + nL * 120) / 2 + 60
     : /calendario|fecha|agenda/.test(tipoObj) ? 380 : /credencial|tarjeta/.test(tipoObj) ? 240 : /monitor|grafico|contador|pantalla|pizarra|cartel|numero|barra/.test(tipoObj) ? 300
     : /reloj/.test(tipoObj) ? 320 : /lupa/.test(tipoObj) ? 480 : /sobre|carta|mail/.test(tipoObj) ? 250 : 400;
-  z = Math.min(z, (LIMITE - 40 - cy) / media, (cy - 250) / media);
-  if (/ticket/.test(tipoObj)) { const hT = 230 + nL * 100 + 90; z = Math.min(1.45, (LIMITE - 70 - 245) / hT) * (tipo === 2 ? .92 : 1); ctx.translate(0, (245 + LIMITE - 70) / 2 - cy + 35 * z); }
+  const ancho = esCel ? 480 : esPapel ? 700 : /credencial|tarjeta/.test(tipoObj) ? 680 : /monitor|grafico|contador|pantalla|pizarra|cartel|numero|barra/.test(tipoObj) ? 820 : /lista|checklist|pasos/.test(tipoObj) ? 730 : /calendario|fecha|agenda/.test(tipoObj) ? 640 : /sobre|carta|mail/.test(tipoObj) ? 720 : 640;
+  z = Math.min(z, (LIMITE - 40 - cy) / media, (cy - 250) / media, 960 / ancho);
+  if (/ticket/.test(tipoObj)) { const hT = 230 + nL * 100 + 90; z = Math.min(1.12, (LIMITE - 70 - 245) / hT) * (tipo === 2 ? .92 : 1); ctx.translate(0, (245 + LIMITE - 70) / 2 - cy + 35 * z); }
   REG.limiteY = LIMITE;
   ctx.save(); ctx.scale(z, z); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(0, 520, 330, 40, 0, 0, 7); if (!documento) ctx.fill();
   if (/lupa/.test(tipoObj)) { const m = sinT(e.muestra || ''); o.titulo = o.titulo || (/radiograf/.test(m) ? 'RADIOGRAFÍA' : /cartilla/.test(m) ? 'CARTILLA' : /contrato/.test(m) ? 'CONTRATO' : 'DOCUMENTO');

@@ -139,6 +139,7 @@ body{{background:#666;width:1160px;padding:40px;display:flex;flex-direction:colu
 .osc .regla{{background:{t["osc_lin"]}}} .cla .regla{{background:{t["cla_lin"]}}}
 .fu{{font-family:{t["bf"]};font-weight:500;font-size:30px;line-height:1.3;margin-top:28px}}
 .osc .fu{{color:{t["osc_sub"]}}} .cla .fu{{color:{t["cla_sub"]}}}
+.llena>.c{{height:100%}} .llena>.c>*{{flex-shrink:0}} .llena .esp{{flex:1 1 0;flex-shrink:1}}
 .obj{{position:absolute}} .obj.fl{{position:relative;flex:none}}
 /* barra inferior: logo + avance */
 .rail{{position:absolute;left:{M}px;right:{M}px;top:1200px;height:100px;display:flex;align-items:center;justify-content:space-between}}
@@ -573,7 +574,8 @@ Y0, Y1 = 470, 1670          # contenido + cierre, en un solo bloque centrado (25
 
 
 def h_cta(m, palabra):
-    return ('<div style="height:96px;flex:none"></div>'
+    # El contenido queda centrado en el espacio libre y el cierre apoyado abajo, justo sobre la zona segura.
+    return ('<div class="esp" style="min-height:90px"></div>'
             + tx('ctal', 'Respondé esta historia con', 46, 40) + palabra_bloque(m, palabra, 104, 64))
 
 
@@ -614,7 +616,8 @@ def historia(m, hst, idx):
                  + parrafos(hst.get('cuerpo'), 50, 42))
         body = obj(m, fondo, o, W - M - 240, 226, 236, 236, -5) + zona(M, Y0 + 20, W - 2 * M, Y1 - Y0 - 20, inner + cta, 'center', 'pregunta')
         alt = 'encima'
-    body = body.replace('class="z v-center"', 'class="z v-center" data-crecer="1.24"', 1)
+    body = body.replace('class="z v-center"', 'class="z v-center llena" data-crecer="1.24"', 1)
+    body = body.replace('<div class="c">', '<div class="c"><div class="esp"></div>', 1)
     pid = hst['id']
     return pieza(m, pid, 'historia', fondo, cab + body, alt, variante=1), {'id': pid, 'archivo': f'{pid}.png'}
 

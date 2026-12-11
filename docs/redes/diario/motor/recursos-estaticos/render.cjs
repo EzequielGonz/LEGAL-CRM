@@ -38,7 +38,7 @@ const ZONAS = { historia: [250, 60, 250, 60], carrusel: [48, 34, 48, 34], post: 
         const c = z.firstElementChild; if (!c) return null;
         const zr = z.getBoundingClientRect(), cr = c.getBoundingClientRect();
         // Tolerancia: las cursivas sobresalen unos px de su caja sin estar cortadas.
-        if (cr.height > zr.height + 1 || c.scrollWidth > z.clientWidth + 6) return z.dataset.nombre || 'zona';
+        if (Math.max(cr.height, c.scrollHeight) > zr.height + 1 || c.scrollWidth > z.clientWidth + 6) return z.dataset.nombre || 'zona';
         for (const e of fitsDe(z)) {
           const tol = Math.max(2, parseFloat(e.style.fontSize) * 0.09);
           if (e.scrollWidth > e.clientWidth + tol) return 'palabra larga: ' + e.textContent.trim().slice(0, 30);
@@ -125,7 +125,9 @@ const ZONAS = { historia: [250, 60, 250, 60], carrusel: [48, 34, 48, 34], post: 
           const dy = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
           if (pisa(a.r, b.r) && dy > 0.3 * Math.min(a.r.height, b.r.height)) out.push('Textos encimados: ' + nombre(a.e) + ' y ' + nombre(b.e));
         }
-        for (const o of objetos) if (!o.e.contains(a.e) && pisa(a.r, o.r)) out.push('Texto sobre ilustración o logo: ' + nombre(a.e));
+        // Contra ilustraciones se mide renglón por renglón (la caja entera de un párrafo da falsos avisos).
+        const rg = document.createRange(); rg.selectNodeContents(a.e); const lns = [...rg.getClientRects()];
+        for (const o of objetos) if (!o.e.contains(a.e) && lns.some((l) => pisa(l, o.r))) out.push('Texto sobre ilustración o logo: ' + nombre(a.e));
       }
       for (const img of ab.querySelectorAll('img')) {
         if (!img.naturalWidth) { out.push('Imagen sin cargar: ' + img.getAttribute('src')); continue; }
