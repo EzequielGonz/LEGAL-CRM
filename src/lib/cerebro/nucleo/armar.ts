@@ -261,6 +261,9 @@ export function armarNucleo(f: FuentesNucleo, pedido: PedidoNucleo): NucleoArmad
   let usado = encabezado.length;
   const bloques: BloqueArmado[] = [];
   const faltan: BloqueId[] = [];
+  // El lugar de los bloques que vienen vacíos se reparte entre los que tienen algo (las órdenes, primero que nadie, ganan renglones más largos).
+  const suma = BLOQUES.filter((id) => textos[id].trim() && reparto[id] > 0).reduce((t, id) => t + reparto[id], 0);
+  const factor = suma > 0 && suma < 1 ? 1 / suma : 1;
   for (const id of BLOQUES) {
     const crudo = textos[id].trim();
     if (!crudo) {
@@ -269,7 +272,7 @@ export function armarNucleo(f: FuentesNucleo, pedido: PedidoNucleo): NucleoArmad
     }
     const titulo = `### ${TITULO_BLOQUE[id]}`;
     const disponible = limite - usado - titulo.length - 3;
-    const tope = Math.min(Math.floor(limite * reparto[id]), disponible);
+    const tope = Math.min(Math.floor(limite * reparto[id] * factor), disponible);
     // Las órdenes entran siempre; los demás, solo si queda lugar para algo útil.
     if (reparto[id] <= 0 || tope < (id === "ordenes" ? 1 : 160)) {
       faltan.push(id);
