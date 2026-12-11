@@ -29,18 +29,17 @@ test("biblioteca: la ruta de asignaciones pasa la evaluación y pide PIN", () =>
   assert.match(ruta, /comprobarAsignacion\(ag\.agente, \{[^}]*evaluacionAprobada/);
 });
 
-test("líneas: Penal no se registra ni por área, ni por conexión, ni por nombre", () => {
+test("líneas: la ruta pide sesión y, por la orden 18, no rechaza Penal", () => {
   const ruta = readFileSync("src/app/api/perfiles/[id]/lineas/route.ts", "utf8");
   assert.match(ruta, /requireSession\(/);
-  assert.match(ruta, /esAreaArchivada\(area\)[\s\S]*status: 400/);
-  assert.match(ruta, /esLineaPenal\(\{ area, label, credential_key: key \}\)/);
+  assert.doesNotMatch(ruta, /esAreaArchivada\(area\)/);
   const pantalla = readFileSync("src/components/perfiles/profile-settings.tsx", "utf8");
   assert.match(pantalla, /const areas = areasParaLineaNueva\(areasRecibidas\)/);
 });
 
-test("líneas: areasParaLineaNueva saca Penal del selector", async () => {
+test("líneas: areasParaLineaNueva deja Penal en el selector (orden 18) y esLineaPenal la reconoce", async () => {
   const { areasParaLineaNueva, esLineaPenal } = await import("../../src/lib/juridico/linea-unica");
-  assert.deepEqual(areasParaLineaNueva(["civil", "penal"]), ["civil"]);
+  assert.deepEqual(areasParaLineaNueva(["civil", "penal"]), ["civil", "penal"]);
   assert.equal(esLineaPenal({ area: "civil", credential_key: "WHATSAPP_PENAL" }), true);
   assert.equal(esLineaPenal({ area: "civil", label: "Penal viejo" }), true);
   assert.equal(esLineaPenal({ area: "civil", credential_key: "WHATSAPP_CIVIL", label: "Civil" }), false);
