@@ -81,3 +81,14 @@ Desde la máquina de la nube las landings devuelven el control de seguridad de V
 Cada reel tarda ~25 s más por la transcripción.
 
 Prueba de humo del motor completo (11/12 10:30): `vita-1211-r1`, 31,5 s, −14 LUFS, revisión con voz: 0 problemas y 0 avisos.
+
+## 11/12, tarea de las 15:17 (P = 12/12): producido, sin programar
+
+- **Bloqueo:** la sesión programada no trae los repos con permiso de push. El proxy de git responde 403 en los 5 repos y la herramienta `add_repo` no existe en esa sesión. El conector de GitHub sube texto, pero no mp4 ni png. Sin las piezas en las landings, Metricool no puede programar. **Arreglo:** la tarea programada tiene que tener los 5 repos como fuentes, con push. Pasos para destrabar en `docs/redes/diario/2026-12-12/INFORME.md`.
+- **Hecho:** plan del 12/12 (4 guionistas y 1 revisor, normas verificadas con JurisprudenciaARG), 8 reels en OK (voz contra guion con un parecido de 0,93 a 0,98) y 44 estáticos en OK, todos revisados a ojo. `programar.json` listo con 24 entradas. Las piezas no quedan guardadas porque el contenedor se borra: se vuelven a producir desde el plan en unos 10 minutos.
+- **Aprendido:**
+  - edge-tts lee «ART» como la palabra «art»: en la voz se dice «la aseguradora» (o «la A-R-T»), y en el texto queda ART.
+  - «Error.» sola, como golpe, la transcripción la oye «¡Terror!»: es mejor «Pará.» u «Ojo.».
+  - En los carruseles, los títulos no llevan «1.», porque el diseño ya pone el número grande.
+  - La Res. SRT 298/2017 art. 3 deja iniciar el trámite «personalmente», pero la ley 27.348 art. 1 exige patrocinio letrado ante la Comisión Médica: se aclaran las dos cosas.
+- **Validador para una sola marca** (útil para los guionistas): una copia de `validar_plan.py` que recorre `tuple(d['marcas'])` en vez de las 4 marcas fijas.
