@@ -9,6 +9,7 @@ import { leerSalud, type ItemSalud } from "@/lib/salud";
 import { leerSaludWasender } from "@/lib/wasender/salud";
 import { SaludVista } from "@/components/salud/salud-vista";
 import { AvisoCreditoIA } from "@/components/salud/aviso-credito-ia";
+import { AvisoRetenidos } from "@/components/salud/aviso-retenidos";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Salud del sistema" };
@@ -49,6 +50,8 @@ async function SaludContenido({ slug, datos }: { slug: SlugPerfil; datos: Promis
     <>
       {/* 10/12 · urgentes: aviso si Gemini se quedó sin crédito prepago. */}
       <AvisoCreditoIA />
+      {/* 11/12 (QA B6): mensajes retenidos del webhook sin revisar. */}
+      <AvisoRetenidos slug={slug} />
       <SaludVista slug={slug} base={base} wasender={wasender} fallas={fallas} />
     </>
   );

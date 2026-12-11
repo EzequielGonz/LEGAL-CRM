@@ -10,7 +10,7 @@ const ACTION_MESSAGE: Record<string, string> = {
   sent: "Primer mensaje enviado. El resto de los envíos van a seguir en segundo plano, solos, respetando el ritmo configurado — no hace falta dejar esta pantalla abierta.",
   finished: "No había destinatarios pendientes: la campaña ya está finalizada.",
   daily_limit_reached:
-    "Se alcanzó el límite de envíos de hoy. La campaña quedó pausada — se reanuda sola apenas la reactives.",
+    "Se alcanzó el límite de envíos de hoy. La campaña sigue en curso: mañana retoma sola, dentro del horario de envío.",
   failed_send: "El primer intento de envío falló (revisá el detalle en la tabla de destinatarios). El sistema va a seguir intentando con los siguientes en segundo plano.",
   waiting_interval: "Campaña lanzada. Todavía no le tocaba enviar el primer mensaje según el ritmo configurado — va a salir solo en los próximos minutos.",
   batch_pause: "Campaña lanzada, está en pausa entre lotes en este momento — va a seguir sola cuando termine la pausa.",

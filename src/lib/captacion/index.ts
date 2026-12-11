@@ -20,6 +20,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { crearLlamadaDeCaptado } from "@/lib/citas/llamada";
 import { createDetention, type DetentionMotive } from "@/lib/detention";
 import { ensureOpportunity, logOpportunityEvent, setOpportunityState, type Actor } from "@/lib/opportunities";
+import { interesBloqueadoPorCierre } from "@/lib/hoy/descartes";
 import { AREA_TO_RUBRO_ID, RUBRO_IDS } from "@/lib/rubros";
 import {
   clasificarAtencion,
@@ -185,7 +186,9 @@ export type MotivoInteres = "pidio_presupuesto" | "sin_prueba_de_llamada" | "ope
  * presupuesto) pero no pidió ni aceptó la llamada. Nunca toca a un captado. El pedido de presupuesto
  * pisa un interés anterior más débil. Si la migración 0670 no está aplicada, no frena al bot.
  */
-export async function marcarInteresado(input: { opportunityId: string; motivo: MotivoInteres; actor: Actor; nota?: string | null }): Promise<boolean> {
+export async function marcarInteresado(input: { opportunityId: string; motivo: MotivoInteres; actor: Actor; nota?: string | null; ultimoEntrante?: string | null }): Promise<boolean> {
+  // 11/12 (pedido del dueño): si lo último que escribió fue un cierre («ya lo resolví», «no me escriban más»), no es Interesado.
+  if (interesBloqueadoPorCierre(input.ultimoEntrante)) return false;
   const supabase = createAdminClient();
   const { data: opp, error } = await (supabase.from("opportunities") as any)
     .select("id, capture_state, interest_state, interest_state_reason")

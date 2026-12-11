@@ -29,6 +29,8 @@ export interface EntradaEspera {
   texto?: string | null;
   /** Oportunidad del perfil (para tomar el chat o derivar desde la lista). */
   oportunidadId?: string | null;
+  /** 11/12 (QA B1): nadie le contestó nada (ni el bot) y su último mensaje sonaba a descarte. Va arriba. */
+  sinRespuesta?: boolean;
 }
 
 export interface PersonaQueEspera {
@@ -42,6 +44,8 @@ export interface PersonaQueEspera {
   oportunidadId: string | null;
   /** Por qué está en la lista (puede ser por las dos razones). */
   motivos: MotivoEspera[];
+  /** 11/12 (QA B1): nadie le contestó nada, ni el bot. Va arriba con el aviso «Sin respuesta». */
+  sinRespuesta: boolean;
 }
 
 /** Clave de una persona: el contacto manda; sin contacto, el chat. null = no se puede identificar (no se cuenta). */
@@ -57,7 +61,8 @@ const tiempo = (s: string | null) => {
 };
 
 /**
- * Lista única de quienes esperan una respuesta. El que más esperó va primero; sin fecha, al final.
+ * Lista única de quienes esperan una respuesta. Arriba los que no recibieron ninguna respuesta (11/12, QA B1); después,
+ * el que más esperó primero; sin fecha, al final.
  * `descartadas` son chats (conversation_id) con un descarte claro: no entran aunque figuren en las fuentes.
  */
 export function personasQueEsperan(e: { escribieron: EntradaEspera[]; pidieron: EntradaEspera[]; descartadas?: Iterable<string> }): PersonaQueEspera[] {
@@ -69,7 +74,7 @@ export function personasQueEsperan(e: { escribieron: EntradaEspera[]; pidieron: 
     if (!clave) return;
     const previo = porClave.get(clave);
     if (!previo) {
-      porClave.set(clave, { clave, contactId: x.contactId, conversationId: x.conversationId, nombre: x.nombre, desde: x.desde, texto: x.texto ?? null, oportunidadId: x.oportunidadId ?? null, motivos: [motivo] });
+      porClave.set(clave, { clave, contactId: x.contactId, conversationId: x.conversationId, nombre: x.nombre, desde: x.desde, texto: x.texto ?? null, oportunidadId: x.oportunidadId ?? null, motivos: [motivo], sinRespuesta: !!x.sinRespuesta });
       return;
     }
     if (!previo.motivos.includes(motivo)) previo.motivos.push(motivo);
@@ -78,12 +83,14 @@ export function personasQueEsperan(e: { escribieron: EntradaEspera[]; pidieron: 
     previo.nombre ??= x.nombre;
     previo.texto ??= x.texto ?? null;
     previo.oportunidadId ??= x.oportunidadId ?? null;
+    if (x.sinRespuesta) previo.sinRespuesta = true;
     // Espera desde lo más viejo que se sepa.
     if (x.desde && tiempo(x.desde) < tiempo(previo.desde)) previo.desde = x.desde;
   };
   for (const x of e.escribieron) sumar(x, "te_escribio");
   for (const x of e.pidieron) sumar(x, "pidio_persona");
-  return [...porClave.values()].sort((a, b) => tiempo(a.desde) - tiempo(b.desde));
+  // 11/12 (QA B1): primero los que no recibieron ninguna respuesta; dentro de cada grupo, el que más esperó.
+  return [...porClave.values()].sort((a, b) => Number(b.sinRespuesta) - Number(a.sinRespuesta) || tiempo(a.desde) - tiempo(b.desde));
 }
 
 /** Último mensaje de un chat (una fila por chat, de `conversation_last_messages`). */

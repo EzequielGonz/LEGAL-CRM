@@ -90,7 +90,8 @@ test("Hoy: si «esperan» o los captados no se pudieron leer, hay fila con botó
 test("velocidad: la cola de Hoy hace dos idas a la base en serie (antes cuatro)", () => {
   const colas = leer("src/lib/hoy/colas.ts");
   assert.match(colas, /contacts\(full_name\)/, "los nombres vienen con la primera lectura");
-  assert.match(colas, /s\.from\("conversations"\)\.select\("id, ai_enabled"\)[\s\S]{0,40}ultimosMensajesDe\(ids\)/, "el bot de cada chat y el último mensaje se piden juntos");
+  // 11/12 (QA B1): la lectura de los chats suma el estado (status) para no cerrar solos los derivados.
+  assert.match(colas, /s\.from\("conversations"\)\.select\("id, ai_enabled(, status)?"\)[\s\S]{0,40}ultimosMensajesDe\(ids\)/, "el bot de cada chat y el último mensaje se piden juntos");
   assert.match(colas, /leerTodasLasPaginas<any>\(/, "si falla la lectura principal, el error sube: «—» y no 0");
   assert.match(colas, /if \(!lectura\.completa\) throw/, "si no se pudo leer completa, «—» y no una cifra recortada");
   assert.doesNotMatch(colas, /\.limit\(150\)/, "sin el tope de 150 candidatos");

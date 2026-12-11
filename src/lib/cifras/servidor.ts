@@ -79,7 +79,7 @@ async function leerSinMemoria(rubroId: string, areas: string[]): Promise<Quienes
   const [colas, pidieron] = await Promise.all([colasDeHoy(rubroId, areas).catch(() => null), pidieronSinRespuesta(rubroId).catch(() => null)]);
   if (!colas && !pidieron) return { lista: null, descartes: [], captadosSinDerivar: null };
   const lista = personasQueEsperan({
-    escribieron: (colas?.esperan ?? []).map((f) => ({ contactId: f.contactId, conversationId: f.conversationId, nombre: f.nombre, desde: f.desde, texto: f.texto ? `«${f.texto}»` : null, oportunidadId: f.oportunidadId })),
+    escribieron: (colas?.esperan ?? []).map((f) => ({ contactId: f.contactId, conversationId: f.conversationId, nombre: f.nombre, desde: f.desde, texto: f.texto ? `«${f.texto}»` : null, oportunidadId: f.oportunidadId, sinRespuesta: !!f.sinRespuesta })),
     pidieron: pidieron ?? [],
     descartadas: (colas?.descartes ?? []).map((d) => d.conversationId),
   });

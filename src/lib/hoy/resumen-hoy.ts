@@ -81,6 +81,8 @@ export interface EntradaDecidir extends ConteosHoy {
   hrefDerivar: string;
   hrefPosibles: string;
   campana?: { texto: string; href: string; tono: "rojo" | "amarillo" | "verde" | "gris" } | null;
+  /** 11/12 (QA B1): de los que esperan, cuántos no recibieron ninguna respuesta (ni del bot). */
+  sinRespuesta?: number;
 }
 
 /**
@@ -99,8 +101,11 @@ export function filasParaDecidir(e: EntradaDecidir): FilaDecidir[] {
   if ((e.esperan ?? 0) > 0) {
     const n = e.esperan as number;
     const piden = Math.min(e.pidenPersona ?? 0, n);
-    const detalle =
+    const sinNada = Math.min(e.sinRespuesta ?? 0, n);
+    const base =
       piden === 0 ? "Te escribieron y nadie les contestó" : piden === n ? (n === 1 ? "Pidió hablar con una persona" : "Pidieron hablar con una persona") : `${piden.toLocaleString("es-AR")} de ${plural(n, "persona", "personas")} pidieron hablar con alguien`;
+    // 11/12 (QA B1): se dice primero cuántos no recibieron ninguna respuesta (van arriba en la lista).
+    const detalle = sinNada > 0 ? `${sinNada.toLocaleString("es-AR")} sin ninguna respuesta · ${base}` : base;
     f.push({ clave: "responder", titulo: `Responder a ${plural(n, "persona", "personas")}`, detalle, boton: "Responder", href: e.hrefResponder, urgencia: 1, enLugar: "esperan" });
   }
   if (e.porDerivar !== null && e.porDerivar > 0)
