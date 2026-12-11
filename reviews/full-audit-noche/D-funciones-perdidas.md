@@ -1,0 +1,36 @@
+# D · Funciones perdidas del panel (auditoría de la noche, 11/12)
+
+Queja del dueño (11/12 noche): «otra vez hasta perdió funciones». Rama `p7/funciones`.
+Referencias: 22/11 aprobado = `f238025f`; esta mañana = `48a5931`. La copia de git es superficial:
+no hay historia anterior al 22/11 (merge `ffb5c803`), así que «desde cuándo falta» se fecha solo desde el 22/11.
+
+Estado: **EN CURSO (WIP)**. Columna «Qué hice»: `pendiente` = falta decidir o hacer.
+
+## Tabla
+
+| Función | Dónde estaba | Desde cuándo falta | Qué hice |
+| --- | --- | --- | --- |
+| Aviso «Gemini sin crédito» arriba de Hoy y Salud (`salud/aviso-credito-ia.tsx`) | `/hoy`, `/salud` | 11/12 (`6166fb9a`) | Reemplazado por el aviso único del sistema y el ítem `ia_credito` de Salud. No vuelve. |
+| Aviso de mensajes retenidos (`salud/aviso-retenidos.tsx`) | `/hoy`, `/salud` | 11/12 (`6166fb9a`) | Reemplazado por el ítem `cuarentena` de Salud y el aviso único. No vuelve. |
+| Franja del código de ingreso anterior (`acceso/aviso-codigo-anterior.tsx`) | Marco de cada perfil | 11/12 (`6166fb9a`) | Reemplazado por el ítem `codigo_ingreso` del aviso único y de Salud. No vuelve. |
+| Botón Jarvis en el encabezado del celular y «Hablar con Jarvis» en Hoy | Menú del perfil, `/hoy` | 11/12 (`6166fb9a`) | Reemplazado a propósito por la burbuja de Jarvis, Ctrl+J y Buscar (pedido del dueño). No vuelve. |
+| Frase viva del Cerebro («Esta semana salieron N mensajes…», `frasesDelCerebro`) | Cabecera del anillo del Cerebro | 11/12 (rediseño del Cerebro) | Reemplazado por las tarjetas «Lo que necesita tu atención» y «La semana». No vuelve. |
+| Lámpara de ingreso (`acceso/lampara-ingreso.tsx`) | `/login` | 10/12 (`fa5cf216`) | Reemplazada por la entrada 3D liviana. No vuelve. |
+| Fondo mesh de las tarjetas (`vivo/tarjeta-mesh.tsx`) | `/perfiles` | 10/12 (`672e120e`) | Rechazado por el dueño («ese fondo raro no»). No vuelve. |
+| «En vivo por rubro» en `/perfiles` (`perfiles/en-vivo-rubros.tsx`) | `/perfiles` | Antes de esta mañana (comentario «por si se quiere volver a mostrar») | pendiente |
+| Oficina vieja: recorrido caminando, canal del equipo, sugerencias del chat (`cerebro/oficina-visual.tsx`) | `/oficina` | 11/12 (`52a9b79a`, edificio nuevo) | pendiente: sumar al edificio en sección aparte, sin tocar `edificio-escena*` |
+| Editor de la biblioteca de agentes (`agentes/biblioteca-editor.tsx`) | `/biblioteca-agentes` | 06/12 (`6b9b4101`, página archivada en `src/archivo/`) | pendiente: verificar si se reemplazó |
+| Huérfanos ya antes del 22/11: `entrada-cerebro`, `paneles-cerebro`, `recomendaciones-cerebro`, `asistente/resumen-semana`, `jarvis/jv-parte`, `derivar/caso-card`, `ui/refresco-automatico`, `oficina-3d`, `oficina-diorama`, `oficina-edificio-3d`, `oficina-sectores`, `ui/ilustraciones`, `ui/tarjeta-luz` | Sin uso ya el 22/11 | Antes del 22/11 | pendiente: revisar qué hacía cada uno y si algo útil no existe hoy con otro nombre |
+
+## Verificado hasta ahora
+
+- Los 21 componentes de la lista no los importa nadie (búsqueda de imports en `src/`). Falsos positivos descartados: `laboratorio-bot` (import dinámico), `agente-claude` (relativo), `premium/index.ts` (barril).
+- El Cerebro de hoy conserva las 11 funciones del anillo (pendientes, Oficina, Jarvis, recomendaciones, aprendido, decisiones, semana, salud, laboratorio, mapa, Claude) en lista y en la vista animada.
+- Hoy: cambió el encabezado (saludo chico) y cada fila tiene una sola acción; «Resolver acá» sigue (ahora es el botón principal de la fila).
+
+## Pendiente para quien siga
+
+1. Revisar diffs `48a5931..HEAD` de `/perfiles`, `/oficina`, `/asistente`, `/salud`, `accesos-centrales`, `conversation-list` (Chats lo toca el agente de interfaz).
+2. Oficina: sumar canal del equipo y sugerencias del chat al edificio nuevo.
+3. Decidir «En vivo por rubro» y los huérfanos viejos.
+4. Correr los 5 controles y commit.
