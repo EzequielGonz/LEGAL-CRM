@@ -33,3 +33,11 @@ test("solo el perfil Jurídico con Civil y Penal usa la consulta extra", () => {
   assert.equal(esFiltroPenal("penal", ["coberturas_medicas"]), false);
   assert.equal(esFiltroPenal(null, ["civil", "penal"]), false);
 });
+
+test("Chats: la ruta de la lista usa el filtro «Penal» con los contactos marcados del rubro", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync("src/app/api/inbox/route.ts", "utf8");
+  assert.match(src, /esFiltroPenal\(area, areasPerfil\)/);
+  assert.match(src, /qualification_data->>rama", "penal"/);
+  assert.match(src, /exprPenal \? query\.or\(exprPenal\)/);
+});
