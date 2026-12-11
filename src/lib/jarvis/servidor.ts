@@ -99,25 +99,33 @@ async function lineasConProblema(slug: SlugPerfil): Promise<number | null> {
   return claves.filter((k) => estados[k]?.ok !== true).length;
 }
 
-/** Cifras del parte. Cada dato que falla queda en cero o «sin comprobar» («esperan» queda null); nunca rompe el parte. */
+/**
+ * Cifras del parte. 11/12 (revisión): cada dato que falla o tarda queda en null (nunca en 0: «no pude leer X»), y
+ * el conteo mira también el `error` de la respuesta (Supabase no lanza: devuelve el error). Todo en paralelo.
+ */
 export async function leerDatosParte(slug: SlugPerfil, ahora: Date, ultimaVisitaIso: string | null): Promise<{ datos: DatosParte; pendientes: PropuestaPendiente[]; otrasEnAsistente: number }> {
   const s = createAdminClient();
   const rubroId = RUBRO_IDS[slug];
   const inicioHoy = startOfArgentinaDay(ahora);
   const inicioAyer = new Date(inicioHoy.getTime() - 86_400_000);
-  const contar = async (q: PromiseLike<{ count: number | null }>) => (await q).count ?? 0;
+  const contar = async (q: PromiseLike<{ count: number | null; error?: unknown }>): Promise<number | null> => {
+    const r = await q;
+    if (r.error) throw new Error("conteo");
+    return r.count ?? 0;
+  };
+  const NULO = null as number | null;
 
   const [captadosHoy, captadosAyer, sinDerivar, metricas, pend, resueltas, lineas, esperan, nuevos] = await Promise.all([
-    seguro(contar(s.from("opportunities").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("capture_state", "captado").gte("captured_at", inicioHoy.toISOString())), 0, "captados de hoy"),
-    seguro(contar(s.from("opportunities").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("capture_state", "captado").gte("captured_at", inicioAyer.toISOString()).lt("captured_at", inicioHoy.toISOString())), 0, "captados de ayer"),
-    seguro(contar(s.from("opportunities").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("capture_state", "captado").eq("derivation_state", "no_derivado")), 0, "captados sin derivar"),
+    seguro(contar(s.from("opportunities").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("capture_state", "captado").gte("captured_at", inicioHoy.toISOString())), NULO, "captados de hoy"),
+    seguro(contar(s.from("opportunities").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("capture_state", "captado").gte("captured_at", inicioAyer.toISOString()).lt("captured_at", inicioHoy.toISOString())), NULO, "captados de ayer"),
+    seguro(contar(s.from("opportunities").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("capture_state", "captado").eq("derivation_state", "no_derivado")), NULO, "captados sin derivar"),
     seguro(getProfileMetrics(rubroId), null, "las cifras del perfil"),
-    seguro(propuestasPendientes(slug, ahora), { visibles: [] as PropuestaPendiente[], otrasEnAsistente: 0 }, "las propuestas"),
-    seguro(contar(s.from("asistente_acciones" as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("estado", "ejecutada").gte("decidida_at", inicioHoy.toISOString())), 0, "las tareas resueltas"),
-    seguro(lineasConProblema(slug), null as number | null, "las líneas"),
+    seguro(propuestasPendientes(slug, ahora) as Promise<{ visibles: PropuestaPendiente[]; otrasEnAsistente: number } | null>, null, "las propuestas"),
+    seguro(contar(s.from("asistente_acciones" as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("estado", "ejecutada").gte("decidida_at", inicioHoy.toISOString())), NULO, "las tareas resueltas"),
+    seguro(lineasConProblema(slug), NULO, "las líneas"),
     // 10/12: «esperan» sale de la misma lista que Hoy; si no se pudo leer, null («—»), nunca cero.
-    seguro(leerQuienesEsperan(rubroId, AREAS_DE_PERFIL[slug] ?? []).then((q) => cifrasDeEspera(q.lista).esperanRespuesta), null as number | null, "quiénes esperan respuesta"),
-    ultimaVisitaIso ? seguro(contar(s.from("contacts").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).gte("created_at", ultimaVisitaIso)), 0, "los contactos nuevos") : Promise.resolve(null as number | null),
+    seguro(leerQuienesEsperan(rubroId, AREAS_DE_PERFIL[slug] ?? []).then((q) => cifrasDeEspera(q.lista).esperanRespuesta), NULO, "quiénes esperan respuesta"),
+    ultimaVisitaIso ? seguro(contar(s.from("contacts").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).gte("created_at", ultimaVisitaIso)), NULO, "los contactos nuevos") : Promise.resolve(NULO),
   ]);
 
   const horaAr = new Date(ahora.getTime() - 3 * 3_600_000).getUTCHours();
@@ -130,16 +138,16 @@ export async function leerDatosParte(slug: SlugPerfil, ahora: Date, ultimaVisita
       captadosHoy,
       captadosAyer,
       esperandoPersona: esperan,
-      enConversacion: metricas?.captacion.en_conversacion ?? 0,
+      enConversacion: metricas ? metricas.captacion.en_conversacion : null,
       sinDerivar,
-      tareasParaOk: pend.visibles.length,
+      tareasParaOk: pend ? pend.visibles.length : null,
       tareasResueltasHoy: resueltas,
       lineasCaidas: lineas,
       nuevosDesdeUltimaVisita: nuevos,
       diasDesdeUltimaVisita: diasEntre(ultimaVisitaIso, ahora.getTime()),
     },
-    pendientes: pend.visibles.slice(0, 3),
-    otrasEnAsistente: pend.otrasEnAsistente,
+    pendientes: pend?.visibles.slice(0, 3) ?? [],
+    otrasEnAsistente: pend?.otrasEnAsistente ?? 0,
   };
 }
 
@@ -325,11 +333,16 @@ async function buscarEnInternet(pregunta: string, ctx: CtxJarvis): Promise<Recor
   // 06/12: el servidor no deja salir una búsqueda con datos de una persona (no depende solo del prompt).
   const segura = consultaDeBusquedaSegura(q, ctx.nombresDelTurno?.() ?? []);
   if (!segura.ok) return { no_se_puede: segura.motivo, nota: "Decí que no buscás datos de personas en internet. Si hace falta, buscá el tema sin teléfonos, documentos ni correos." };
+  // 11/12: el lugar se reserva ANTES del primer await. Si dos búsquedas del mismo turno corrieran a la vez, las dos
+  // leerían el mismo «hechas» y se pasaría el tope por turno.
   const hechas = ctx.busquedas?.hechas ?? 0;
+  if (ctx.busquedas) ctx.busquedas.hechas += 1;
   const tope = process.env.GEMINI_API_KEY ? await chequearTopeGemini({ rubroId: ctx.rubroGasto ?? null }) : null;
   const permiso = puedeBuscarEnInternet({ tieneClave: Boolean(process.env.GEMINI_API_KEY), estadoPresupuesto: tope?.estado ?? "tope_mes", busquedasEnTurno: hechas });
-  if (!permiso.puede) return { no_se_puede: permiso.motivo, nota: "Decí que esa respuesta necesitaría datos actuales de internet y que ahora no los podés buscar. Respondé con lo que sabés, aclarando que puede estar desactualizado." };
-  if (ctx.busquedas) ctx.busquedas.hechas += 1;
+  if (!permiso.puede) {
+    if (ctx.busquedas) ctx.busquedas.hechas -= 1;
+    return { no_se_puede: permiso.motivo, nota: "Decí que esa respuesta necesitaría datos actuales de internet y que ahora no los podés buscar. Respondé con lo que sabés, aclarando que puede estar desactualizado." };
+  }
   const t0 = Date.now();
   const uso: UsoModelo = { entrada: 0, salida: 0, razonamiento: 0, llamadas: 0 };
   try {

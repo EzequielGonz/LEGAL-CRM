@@ -108,6 +108,47 @@ export function salidaLiviana(salida: Record<string, unknown>, max = 8000): Reco
   return { resumen_recortado: `${texto.slice(0, max)}…`, nota: "La respuesta era muy larga y se recortó: pedí algo más puntual si hace falta." };
 }
 
+/**
+ * Herramientas que no corren en paralelo con otras: la búsqueda en internet controla que no salgan nombres de
+ * personas con `nombresDelTurno`, que se arma con lo que devolvieron las demás herramientas del turno. Si una vuelta
+ * trae alguna de estas, toda la vuelta va en serie y ellas al final (11/12, revisión).
+ */
+export const HERRAMIENTAS_EN_SERIE: readonly string[] = ["buscar_en_internet"];
+
+/** Orden de ejecución de las herramientas de una vuelta: en paralelo, o en serie con las delicadas al final. */
+export function planDeHerramientas(nombres: readonly string[]): { enSerie: boolean; orden: number[] } {
+  const indices = nombres.map((_, i) => i);
+  const delicada = (n: string) => HERRAMIENTAS_EN_SERIE.includes(n);
+  if (!nombres.some(delicada)) return { enSerie: false, orden: indices };
+  return { enSerie: true, orden: [...indices.filter((i) => !delicada(nombres[i])), ...indices.filter((i) => delicada(nombres[i]))] };
+}
+
+/** Tiempo que le queda a una herramienta: lo que falta del total. Menos de 1 s = no se corre. */
+export function plazoParaHerramienta(inicioMs: number, ahoraMs: number, totalMs: number = PLAZOS_JARVIS.totalMs): number {
+  const queda = totalMs - Math.max(0, ahoraMs - inicioMs);
+  return queda < 1_000 ? 0 : queda;
+}
+
+/** Lo que recibe el modelo cuando una herramienta no terminó a tiempo. */
+export const SALIDA_HERRAMIENTA_VENCIDA = { error: "tardó demasiado" } as const;
+
+/** Lo que Jarvis ya dejó guardado en una charla que se cortó (propuestas y borradores no se pierden). */
+export interface ParcialesJarvis {
+  propuestas: number;
+  borradores: number;
+}
+
+/** Línea para la respuesta sin IA cuando ya quedaron cosas guardadas antes del corte. Vacía si no hay nada. */
+export function lineaParciales(p: ParcialesJarvis | null | undefined): string {
+  if (!p) return "";
+  const partes: string[] = [];
+  if (p.propuestas > 0) partes.push(p.propuestas === 1 ? "quedó 1 propuesta guardada" : `quedaron ${p.propuestas} propuestas guardadas`);
+  if (p.borradores > 0) partes.push(p.borradores === 1 ? "quedó 1 borrador listo" : `quedaron ${p.borradores} borradores listos`);
+  if (partes.length === 0) return "";
+  const t = `Antes del corte ${partes.join(" y ")}: las ves abajo para revisar y confirmar.`;
+  return t;
+}
+
 export type MotivoSinIA = "sin_clave" | "tope" | "sin_credito" | "tiempo" | "caida";
 
 /** Por qué no contestó Gemini, a partir del error: 402 = sin crédito; plazo vencido o corte = tiempo; resto = caída. */
@@ -199,9 +240,13 @@ export function frasesDelPanel(p: PanelSinIA): string[] {
  * Respuesta armada por reglas cuando Gemini no está. Uno o varios perfiles (en «Los cuatro perfiles» va un
  * bloque por perfil: cada rubro separado, nunca se suman cifras de perfiles distintos).
  */
-export function respuestaPorReglas(paneles: readonly PanelSinIA[], motivo: MotivoSinIA): { texto: string; tarjetas: TarjetaJarvis[] } {
-  const estado = lineaEstadoIA(motivo);
-  if (paneles.length === 0) return { texto: `${estado.replace(/: te contesto con los números del panel\.$/, ".")} No pude leer los números del panel ahora.`, tarjetas: [] };
+export function respuestaPorReglas(paneles: readonly PanelSinIA[], motivo: MotivoSinIA, parciales?: ParcialesJarvis | null): { texto: string; tarjetas: TarjetaJarvis[] } {
+  const guardado = lineaParciales(parciales);
+  const estado = guardado ? `${lineaEstadoIA(motivo)} ${guardado}` : lineaEstadoIA(motivo);
+  if (paneles.length === 0) {
+    const sinNumeros = lineaEstadoIA(motivo).replace(/: te contesto con los números del panel\.$/, ".");
+    return { texto: [sinNumeros, guardado, "No pude leer los números del panel ahora."].filter(Boolean).join(" "), tarjetas: [] };
+  }
   const bloques = paneles.length === 1 ? [frasesDelPanel(paneles[0]).join(" ")] : paneles.map((p) => `${p.perfil}: ${frasesDelPanel(p).join(" ")}`);
   const texto = [estado, ...bloques].join("\n\n");
   const tarjetas: TarjetaJarvis[] = paneles.map((p) => ({

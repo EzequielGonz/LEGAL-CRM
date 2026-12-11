@@ -13,6 +13,10 @@ import {
   PLAZOS_JARVIS,
   conLimite,
   fraseParteSinIA,
+  lineaParciales,
+  planDeHerramientas,
+  plazoParaHerramienta,
+  SALIDA_HERRAMIENTA_VENCIDA,
   frasesDelPanel,
   historialLiviano,
   lineaEstadoIA,
@@ -24,7 +28,7 @@ import {
   type PanelSinIA,
 } from "@/lib/jarvis/sin-ia";
 import { cifrasDeEspera, textoResponder } from "@/lib/cifras";
-import { armarParte, type DatosParte } from "@/lib/jarvis/parte";
+import { anillosDe, armarParte, datosSinLeer, frasesPorReglas, type DatosParte } from "@/lib/jarvis/parte";
 import type { PersonaQueEspera } from "@/lib/cifras/esperan";
 import { TiempoAgotadoError } from "@/lib/ai-agent/reintento";
 
@@ -151,11 +155,11 @@ test("límites de tiempo: por llamada, total y nunca una vuelta sin margen", () 
   const ruta = readFileSync("src/app/api/jarvis/mensaje/route.ts", "utf8");
   assert.match(ruta, /maxDuration = 60/);
   // Ninguna falla deja a Jarvis sin contestar: cae a la respuesta por reglas.
-  assert.match(ruta, /return await sinIA\(motivoDeFalla\(err\)\)/);
+  assert.match(ruta, /return await sinIA\(motivoDeFalla\(err\), parciales\)/);
   const motor = readFileSync("src/lib/asistente/motor.ts", "utf8");
   assert.match(motor, /abortSignal: corte\.signal/);
   assert.match(motor, /plazoParaLlamada\(inicio, Date\.now\(\)\)/);
-  assert.match(motor, /await Promise\.all\(\s*llamadas\.map/, "herramientas de una vuelta en paralelo");
+  assert.match(motor, /await Promise\.all\(llamadas\.map\(correr\)\)/, "herramientas de una vuelta en paralelo");
 });
 
 test("conLimite: devuelve el valor a tiempo, o el de reserva si tarda o falla", async () => {
@@ -187,4 +191,72 @@ test("motivo de pausa en palabras simples", () => {
   assert.equal(motivoDePausaLegible("  "), "sin motivo anotado");
   assert.equal(motivoDePausaLegible("Pausa general del dueño"), "la pausaron a mano");
   assert.equal(motivoDePausaLegible("Otro motivo 1234567"), "Otro motivo");
+});
+
+// ---------------------------------------------------------------------------
+// Revisión del 11/12
+// ---------------------------------------------------------------------------
+
+test("revisión: la búsqueda en internet va en serie y al final; el lugar se reserva antes del primer await", () => {
+  assert.deepEqual(planDeHerramientas(["resumen_perfil", "listar_captados"]), { enSerie: false, orden: [0, 1] });
+  assert.deepEqual(planDeHerramientas(["buscar_en_internet", "listar_captados", "buscar_chat"]), { enSerie: true, orden: [1, 2, 0] });
+  assert.deepEqual(planDeHerramientas(["buscar_en_internet", "buscar_en_internet"]), { enSerie: true, orden: [0, 1] });
+  const servidor = readFileSync("src/lib/jarvis/servidor.ts", "utf8");
+  const reserva = servidor.indexOf("if (ctx.busquedas) ctx.busquedas.hechas += 1;");
+  const primerAwait = servidor.indexOf("await chequearTopeGemini({ rubroId: ctx.rubroGasto ?? null })");
+  assert.ok(reserva > 0 && primerAwait > reserva, "hechas se incrementa antes del await");
+  const motor = readFileSync("src/lib/asistente/motor.ts", "utf8");
+  assert.match(motor, /if \(plan\.enSerie\) \{\s*for \(const k of plan\.orden\) salidas\[k\] = await correr\(llamadas\[k\]\);/);
+});
+
+test("revisión: cada herramienta tiene como límite lo que queda del total y, si vence, «tardó demasiado»", async () => {
+  const t0 = 1_000_000;
+  assert.equal(plazoParaHerramienta(t0, t0), PLAZOS_JARVIS.totalMs);
+  assert.equal(plazoParaHerramienta(t0, t0 + 39_500), 0, "menos de 1 s: no se corre");
+  assert.deepEqual(SALIDA_HERRAMIENTA_VENCIDA, { error: "tardó demasiado" });
+  const VENCIDA = Symbol("v");
+  const r = await conLimite(new Promise((res) => setTimeout(() => res({ ok: true }), 200)), 20, VENCIDA);
+  assert.equal(r, VENCIDA);
+  const motor = readFileSync("src/lib/asistente/motor.ts", "utf8");
+  assert.match(motor, /salida === VENCIDA \? \{ \.\.\.SALIDA_HERRAMIENTA_VENCIDA \}/);
+});
+
+test("revisión: el preámbulo de una vuelta con herramientas no es la respuesta; lo guardado antes del corte se informa", () => {
+  const motor = readFileSync("src/lib/asistente/motor.ts", "utf8");
+  // Solo la vuelta final (sin herramientas) devuelve texto; al agotar las vueltas no se devuelve un preámbulo.
+  assert.match(motor, /if \(llamadas\.length === 0\) return partes\.filter/);
+  assert.doesNotMatch(motor, /texto = partes\.filter\(\(p\) => typeof p\.text === "string"\)/);
+  assert.match(motor, /Object\.assign\(err, \{ parcialesJarvis: parciales \}\)/);
+  const ruta = readFileSync("src/app/api/jarvis/mensaje/route.ts", "utf8");
+  assert.match(ruta, /propuestas: parciales\?\.propuestas \?\? \[\]/);
+  assert.match(ruta, /borradores: parciales\?\.borradores \?\? \[\]/);
+
+  assert.equal(lineaParciales(null), "");
+  assert.equal(lineaParciales({ propuestas: 0, borradores: 0 }), "");
+  assert.match(lineaParciales({ propuestas: 2, borradores: 0 }), /quedaron 2 propuestas guardadas/);
+  assert.match(lineaParciales({ propuestas: 1, borradores: 1 }), /quedó 1 propuesta guardada y quedó 1 borrador listo/);
+  const r = respuestaPorReglas([panel()], "tiempo", { propuestas: 3, borradores: 0 });
+  assert.match(r.texto, /La IA está caída o tardó demasiado.*quedaron 3 propuestas guardadas/);
+  assert.match(respuestaPorReglas([], "tiempo", { propuestas: 1, borradores: 0 }).texto, /quedó 1 propuesta guardada/);
+});
+
+test("revisión: el parte dice «no pude leer X» y nunca cuenta como cero lo que no leyó", () => {
+  const base: DatosParte = { perfil: "Jurídico", hora: 10, dia: "2026-12-11", captadosHoy: 0, captadosAyer: 0, esperandoPersona: 0, enConversacion: 0, sinDerivar: 0, tareasParaOk: 0, tareasResueltasHoy: 0, lineasCaidas: 0, nuevosDesdeUltimaVisita: null, diasDesdeUltimaVisita: null };
+  assert.deepEqual(datosSinLeer(base), []);
+  assert.ok(frasesPorReglas(base).includes("Está todo al día."));
+  const sinLeer = { ...base, captadosHoy: null, tareasParaOk: null };
+  assert.deepEqual(datosSinLeer(sinLeer), ["los captados de hoy", "las tareas para tu OK"]);
+  const f = frasesPorReglas(sinLeer);
+  assert.ok(f.some((x) => /No pude leer los captados de hoy ni las tareas para tu OK/.test(x)), f.join(" | "));
+  assert.ok(!f.some((x) => /todo al día|Todavía no hay captados/.test(x)));
+  const anillos = anillosDe(sinLeer);
+  assert.equal(anillos.find((a) => a.clave === "captados")?.valor, null);
+  assert.equal(anillos.find((a) => a.clave === "tareas")?.valor, null);
+  // El servidor deja null (no 0) y el conteo mira el error de la respuesta.
+  const servidor = readFileSync("src/lib/jarvis/servidor.ts", "utf8");
+  const parte = servidor.slice(servidor.indexOf("export async function leerDatosParte"), servidor.indexOf("export async function leerPanelSinIA"));
+  assert.match(parte, /if \(r\.error\) throw new Error\("conteo"\)/);
+  assert.doesNotMatch(parte, /, 0, "/, "ningún dato cae a 0 si falla");
+  assert.match(parte, /enConversacion: metricas \? metricas\.captacion\.en_conversacion : null/);
+  assert.match(parte, /tareasParaOk: pend \? pend\.visibles\.length : null/);
 });

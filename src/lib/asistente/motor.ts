@@ -34,7 +34,7 @@ import { tarjetasDeResultados, type TarjetaJarvis } from "@/lib/jarvis/tablero";
 import { leerQuienesEsperan } from "@/lib/cifras/servidor";
 import { cifrasDeEspera } from "@/lib/cifras";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
-import { historialLiviano, motivoDePausaLegible, JarvisSinTiempoError, PLAZOS_JARVIS, plazoParaLlamada, salidaLiviana } from "@/lib/jarvis/sin-ia";
+import { conLimite, historialLiviano, motivoDePausaLegible, JarvisSinTiempoError, PLAZOS_JARVIS, planDeHerramientas, plazoParaHerramienta, plazoParaLlamada, SALIDA_HERRAMIENTA_VENCIDA, salidaLiviana, type ParcialesJarvis } from "@/lib/jarvis/sin-ia";
 import { DECLARACIONES_LABORATORIO, NOMBRES_LABORATORIO, REGLAS_LABORATORIO, ejecutarHerramientaLaboratorio } from "@/lib/laboratorio/asistente";
 
 export interface MensajeAsistente {
@@ -450,17 +450,13 @@ async function bucleConHerramientas(
   /** 22/11 (Jarvis): recibe los tokens de cada vuelta para dejar el gasto registrado. */
   alUso?: (u: { entrada: number; salida: number; razonamiento: number }) => void
 ): Promise<string> {
-  let texto = "";
   // 11/12: límite claro por llamada (15 s, con corte real) y presupuesto total (40 s) por debajo del máximo de la
   // ruta: antes una llamada colgada dejaba a Jarvis esperando hasta que Vercel cortaba («tiempo agotado»).
   const inicio = Date.now();
   for (let i = 0; i < 8; i++) {
     const plazo = plazoParaLlamada(inicio, Date.now());
-    if (plazo === 0) {
-      // Sin tiempo para otra vuelta: si ya hay texto, sale ese; si no, se avisa como tiempo agotado.
-      if (texto) break;
-      throw new JarvisSinTiempoError("total", PLAZOS_JARVIS.totalMs);
-    }
+    // Sin tiempo para otra vuelta: se avisa como tiempo agotado (lo que ya quedó guardado se informa aparte).
+    if (plazo === 0) throw new JarvisSinTiempoError("total", PLAZOS_JARVIS.totalMs);
     const corte = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let r: any;
@@ -486,25 +482,38 @@ async function bucleConHerramientas(
       alUso({ entrada: u.promptTokenCount ?? 0, salida: u.candidatesTokenCount ?? 0, razonamiento: u.thoughtsTokenCount ?? 0 });
     }
     const partes: any[] = r.candidates?.[0]?.content?.parts ?? [];
-    texto = partes.filter((p) => typeof p.text === "string").map((p) => p.text).join("\n").trim();
     const llamadas = partes.filter((p) => p.functionCall);
-    if (llamadas.length === 0) break;
+    // 11/12 (revisión): el texto de una vuelta con herramientas es un preámbulo («dame un segundo…»), no la
+    // respuesta: solo vale el texto de la vuelta final, la que no pide herramientas.
+    if (llamadas.length === 0) return partes.filter((p) => typeof p.text === "string").map((p) => p.text).join("\n").trim();
     contents.push({ role: "model", parts: partes });
-    // 11/12: las herramientas de una misma vuelta corren en paralelo y su salida va recortada (sin datos pesados).
-    const respuestas: any[] = await Promise.all(
-      llamadas.map(async (p) => {
-        let salida: Record<string, unknown>;
-        try {
-          salida = salidaLiviana(await ejecutarUna(p.functionCall.name ?? "", (p.functionCall.args ?? {}) as Record<string, unknown>));
-        } catch (err) {
-          salida = { error: String((err as Error)?.message ?? err).slice(0, 200) };
-        }
-        return { functionResponse: { ...(p.functionCall.id ? { id: p.functionCall.id } : {}), name: p.functionCall.name, response: salida } };
-      })
-    );
+    // Cada herramienta tiene como límite lo que queda del total; si vence, el modelo recibe «tardó demasiado».
+    const correr = async (p: any): Promise<Record<string, unknown>> => {
+      const ms = plazoParaHerramienta(inicio, Date.now());
+      if (ms === 0) return { ...SALIDA_HERRAMIENTA_VENCIDA };
+      const VENCIDA = Symbol("vencida");
+      try {
+        const salida = await conLimite<Record<string, unknown> | typeof VENCIDA>(ejecutarUna(p.functionCall.name ?? "", (p.functionCall.args ?? {}) as Record<string, unknown>), ms, VENCIDA);
+        return salida === VENCIDA ? { ...SALIDA_HERRAMIENTA_VENCIDA } : salidaLiviana(salida);
+      } catch (err) {
+        return { error: String((err as Error)?.message ?? err).slice(0, 200) };
+      }
+    };
+    // Herramientas de una misma vuelta en paralelo, salvo que haya una delicada (la búsqueda en internet, que usa
+    // los nombres que leyeron las demás): entonces van en serie y ella al final.
+    const plan = planDeHerramientas(llamadas.map((p) => String(p.functionCall.name ?? "")));
+    const salidas: Record<string, unknown>[] = new Array(llamadas.length);
+    if (plan.enSerie) {
+      for (const k of plan.orden) salidas[k] = await correr(llamadas[k]);
+    } else {
+      const todas = await Promise.all(llamadas.map(correr));
+      todas.forEach((x, k) => (salidas[k] = x));
+    }
+    const respuestas = llamadas.map((p, k) => ({ functionResponse: { ...(p.functionCall.id ? { id: p.functionCall.id } : {}), name: p.functionCall.name, response: salidas[k] } }));
     contents.push({ role: "user", parts: respuestas });
   }
-  return texto;
+  // Ocho vueltas de herramientas sin respuesta final: no se devuelve un preámbulo.
+  return "";
 }
 
 /** Historial para Gemini, con las imágenes y los textos adjuntos en el último mensaje. */
@@ -550,6 +559,18 @@ export interface RespuestaJarvis extends RespuestaAsistente {
   tarjetas: TarjetaJarvis[];
   /** Propuestas que se descartaron por ser de las que Jarvis no hace. */
   descartadas: number;
+}
+
+/** Error de una charla cortada que ya había dejado propuestas o borradores guardados (11/12). */
+export interface CortadoConParciales {
+  parcialesJarvis?: { propuestas: PropuestaVista[]; enlaces: { href: string; texto: string }[]; borradores: BorradorJarvis[] };
+}
+
+/** Lo que quedó guardado antes del corte, leído del error (o null). Para la respuesta sin IA. */
+export function parcialesDelError(err: unknown): (CortadoConParciales["parcialesJarvis"] & { cuenta: ParcialesJarvis }) | null {
+  const p = (err as CortadoConParciales | null)?.parcialesJarvis;
+  if (!p) return null;
+  return { ...p, cuenta: { propuestas: p.propuestas.length, borradores: p.borradores.length } };
 }
 
 export interface OpcionesJarvis {
@@ -711,6 +732,13 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
     );
   } catch (err) {
     await registrarGastoJarvis(rubroGasto, uso, Date.now() - t0, "error", Array.from(usadas));
+    // 11/12 (revisión): si se cortó (tiempo agotado, 402, caída) después de guardar propuestas o borradores, no se
+    // pierden: viajan pegados al error y la respuesta sin IA los muestra y lo dice.
+    const { visibles } = sinVedadas(propuestas);
+    if (err && typeof err === "object" && (visibles.length > 0 || borradores.length > 0)) {
+      const parciales: CortadoConParciales["parcialesJarvis"] = { propuestas: visibles, enlaces, borradores };
+      Object.assign(err, { parcialesJarvis: parciales });
+    }
     throw err;
   }
   await registrarGastoJarvis(rubroGasto, uso, Date.now() - t0, texto ? "enviado" : "sin_texto", Array.from(usadas));
