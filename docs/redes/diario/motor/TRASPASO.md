@@ -89,7 +89,7 @@ Sin commit. Sin render nuevo desde el reinicio. El código parsea entero (`node 
 - `reel/pj.js` v3, todo en función del tiempo (sin estado): transición suave de expresión desde la emoción anterior (`o.emoPrev`), parpadeos irregulares (a veces dobles) y uno al cambiar de emoción, mirada por sacadas (mira a cámara al hablar y al objeto en silencio), respiración según la emoción con suspiro al llegar al alivio, compás del habla (`o.acento`: las palabras de énfasis levantan cejas, asientan la cabeza y golpean la mano), gestos con anticipación, arco y rebote, pelo y cola que siguen a la cabeza con retraso, estirar y encoger medido en el salto de sorpresa, sombra de contacto, peso en una pierna, contorno propio, manos con pulgar (normal, abierta, puño), brazos que se afinan, pliegues de ropa, párpado inferior y arrugas de expresión. Proporción de cabeza igual (HS 1,42).
 - Acciones nuevas que salen del guion (`accionDe` en `motor.js`): `escribe`, `para`, `encoge`, `muestra`, además de `cabeza` y `rodilla`.
 - El gesto `audio` ahora lleva el celular al costado de la boca, que antes la tapaba.
-- Falta: el inserto de la rodilla (`insertoRodilla` en `motor.js`) sigue tosco; caminata con apoyo de talón; manos que agarran el objeto con dedos por delante.
+- Inserto de la rodilla (`insertoRodilla`) rehecho: pierna sentada con muslo, rodilla y canilla de jean (costura, pliegues, luz), sombra en el piso y mano con dedos y pulgar que la frota. Falta: caminata con apoyo de talón; manos que agarran el objeto con dedos por delante.
 
 ### No empezado
 

@@ -111,21 +111,37 @@ function insertoRodilla(ctx, e, t, ei, cam) {
   ctx.save(); placa(ctx, lugarFijo(ei + 1), 'f', 1.15, 0, 0); ctx.restore(); ctx.fillStyle = rgba(M.fondo, .35); ctx.fillRect(0, 0, W, H);
   const piel = PJ.A.piel, remera = PJ.A.color || M.apoyo, pant = '#2b2f3a'; const u = t - e.t0;
   ctx.save(); aplicar(ctx, cam, 1.04 + .03 * u); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  const K = [560, 800];
-  // pierna: muslo y canilla, con volumen
-  ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 330; ctx.beginPath(); ctx.moveTo(-160, 1320); ctx.lineTo(K[0], K[1] + 20); ctx.lineTo(820, 1700); ctx.stroke();
-  ctx.strokeStyle = pant; ctx.lineWidth = 300; ctx.beginPath(); ctx.moveTo(-160, 1300); ctx.lineTo(K[0], K[1]); ctx.lineTo(800, 1680); ctx.stroke();
-  ctx.strokeStyle = sh(pant, .18); ctx.lineWidth = 60; ctx.beginPath(); ctx.moveTo(-100, 1180); ctx.lineTo(K[0] - 30, K[1] - 110); ctx.stroke();
-  ctx.strokeStyle = sh(pant, .3); ctx.lineWidth = 6; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(K[0] + 10, K[1] + 10, 70 + i * 22, -2.6, -1.2); ctx.stroke(); }
+  const K = [560, 800]; const lin = c => rgba(sh(c, -.6), .9);
+  // miembro con volumen: contorno que se afina entre puntos (ancho por punto), relleno, luz de un lado y sombra del otro
+  const miembro = (P, A, col) => { const izq = [], der = []; for (let i = 0; i < P.length; i++) { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)];
+      const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1, nx = -dy / d, ny = dx / d; izq.push([P[i][0] + nx * A[i] / 2, P[i][1] + ny * A[i] / 2]); der.push([P[i][0] - nx * A[i] / 2, P[i][1] - ny * A[i] / 2]); }
+    const forma = () => { ctx.beginPath(); ctx.moveTo(izq[0][0], izq[0][1]); for (let i = 1; i < izq.length; i++) { const m = [(izq[i - 1][0] + izq[i][0]) / 2, (izq[i - 1][1] + izq[i][1]) / 2]; ctx.quadraticCurveTo(izq[i - 1][0], izq[i - 1][1], m[0], m[1]); }
+      ctx.lineTo(izq[izq.length - 1][0], izq[izq.length - 1][1]); for (let i = der.length - 1; i >= 0; i--) ctx.lineTo(der[i][0], der[i][1]); ctx.closePath(); };
+    const g = ctx.createLinearGradient(izq[1][0], izq[1][1], der[1][0], der[1][1]); g.addColorStop(0, sh(col, .16)); g.addColorStop(.45, col); g.addColorStop(1, sh(col, -.3));
+    ctx.fillStyle = g; forma(); ctx.fill(); ctx.strokeStyle = lin(col); ctx.lineWidth = 7; ctx.stroke(); return {izq, der, forma}; };
+  // sombra de la pierna en el piso del plano
+  ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(520, 1660, 560, 90, -.1, 0, 7); ctx.fill();
+  // pierna sentada: muslo que viene de abajo a la izquierda, rodilla marcada y canilla que baja (jean con costura y luz)
+  const pierna = miembro([[-200, 1330], [140, 1060], [440, 860], [K[0], K[1] - 6], [650, 900], [760, 1260], [840, 1720]], [330, 312, 280, 262, 236, 210, 196], pant);
+  ctx.save(); pierna.forma(); ctx.clip();
+  ctx.strokeStyle = rgba(sh(pant, .55), .5); ctx.lineWidth = 4; ctx.setLineDash([14, 10]); ctx.beginPath(); ctx.moveTo(-200, 1450); ctx.quadraticCurveTo(300, 1000, K[0] + 40, 900); ctx.quadraticCurveTo(700, 1100, 860, 1760); ctx.stroke(); ctx.setLineDash([]);
+  ctx.strokeStyle = rgba(sh(pant, .25), .45); ctx.lineWidth = 5; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(K[0] + 30, K[1] + 90, 70 + i * 26, -2.4, -1.3); ctx.stroke(); } // pliegues detrás de la rodilla
+  const kn = ctx.createRadialGradient(K[0] - 20, K[1] - 40, 10, K[0], K[1], 170); kn.addColorStop(0, rgba(sh(pant, .35), .55)); kn.addColorStop(1, rgba(pant, 0)); ctx.fillStyle = kn; ctx.fillRect(K[0] - 200, K[1] - 200, 400, 400);
+  ctx.restore();
   // dolor: anillos que laten desde la rodilla
-  for (let i = 0; i < 3; i++) { const f = ((t * 1.6 + i / 3) % 1); ctx.strokeStyle = rgba(M.malo, (1 - f) * .75); ctx.lineWidth = 14 * (1 - f) + 2; ctx.beginPath(); ctx.arc(K[0], K[1], 120 + f * 260, 0, 7); ctx.stroke(); }
-  // brazo y mano que frota la rodilla
-  const hx = K[0] - 30 + Math.cos(t * 5) * 22, hy = K[1] - 40 + Math.sin(t * 5) * 14;
-  ctx.strokeStyle = rgba('#000', .25); ctx.lineWidth = 170; ctx.beginPath(); ctx.moveTo(-120, 240); ctx.lineTo(hx - 70, hy - 30); ctx.stroke();
-  ctx.strokeStyle = remera; ctx.lineWidth = 150; ctx.beginPath(); ctx.moveTo(-120, 220); ctx.lineTo(hx - 110, hy - 60); ctx.stroke();
-  ctx.strokeStyle = piel; ctx.lineWidth = 120; ctx.beginPath(); ctx.moveTo(hx - 150, hy - 90); ctx.lineTo(hx - 40, hy - 10); ctx.stroke();
-  ctx.fillStyle = piel; ctx.strokeStyle = rgba(sh(piel, -.4), .55); ctx.lineWidth = 5; ctx.beginPath(); ctx.ellipse(hx, hy, 105, 82, .5, 0, 7); ctx.fill(); ctx.stroke();
-  for (let i = 0; i < 4; i++) { const a = .1 + i * .32; ctx.beginPath(); ctx.ellipse(hx + Math.cos(a) * 112, hy + Math.sin(a) * 92, 26, 52, a + Math.PI / 2, 0, 7); ctx.fill(); ctx.stroke(); }
+  for (let i = 0; i < 3; i++) { const f = ((t * 1.6 + i / 3) % 1); ctx.strokeStyle = rgba(M.malo, (1 - f) * .7); ctx.lineWidth = 12 * (1 - f) + 2; ctx.beginPath(); ctx.arc(K[0], K[1], 150 + f * 260, 0, 7); ctx.stroke(); }
+  // brazo y mano que frota la rodilla en un óvalo chico (los dedos la abrazan por arriba)
+  const hx = K[0] - 20 + Math.cos(t * 5) * 20, hy = K[1] - 70 + Math.sin(t * 5) * 12; const ang = Math.atan2(hy - 160, hx + 140);
+  miembro([[-180, 150], [hx - 330, hy - 230], [hx - 140, hy - 96]], [210, 176, 150], remera);
+  ctx.fillStyle = sh(remera, -.18); ctx.save(); ctx.translate(hx - 140, hy - 96); ctx.rotate(ang); ctx.beginPath(); ctx.roundRect(-30, -78, 44, 156, 18); ctx.fill(); ctx.restore(); // puño de la manga
+  miembro([[hx - 140, hy - 96], [hx - 60, hy - 40]], [118, 112], piel);
+  ctx.save(); ctx.translate(hx, hy); ctx.rotate(ang); ctx.scale(1.3, 1.3); ctx.fillStyle = piel; ctx.strokeStyle = lin(piel); ctx.lineWidth = 5; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.ellipse(-10, 0, 92, 74, 0, 0, 7); ctx.fill(); ctx.stroke();
+  for (let i = 0; i < 4; i++) { const y = -48 + i * 32; ctx.beginPath(); ctx.roundRect(40, y - 15, 104 - Math.abs(i - 1.3) * 14, 30, 15); ctx.fill(); ctx.stroke(); } // dedos sobre la rodilla
+  ctx.fillStyle = piel; ctx.beginPath(); ctx.ellipse(28, 0, 40, 64, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.save(); ctx.translate(-10, -64); ctx.rotate(-.5); ctx.roundRect(0, -18, 92, 36, 18); ctx.restore(); ctx.fill(); ctx.stroke(); // pulgar
+  ctx.strokeStyle = rgba(sh(piel, -.4), .45); ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(-20, 10, 40, -.6, .8); ctx.stroke();
+  ctx.restore();
   ctx.restore();
 }
 
