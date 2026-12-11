@@ -6,6 +6,7 @@
 import { personasQueEscribieron } from "@/lib/estadisticas-personas";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { crearMemoriaCorta } from "@/lib/cifras/memoria";
+import { contarIndicadorCompartido } from "@/lib/cifras/conteos";
 import { contarIndicador, indicadorPorClave, listarIndicador } from "@/lib/indicadores";
 import { estadoCorto } from "@/lib/inicio";
 import { VISTAS_CARTERA, cuandoCorto, inicioDeSemana, type FiltroCitas, type GrupoCartera, type VistaCartera } from "@/lib/cartera";
@@ -74,11 +75,8 @@ export function detalleDeFicha(indicador: string, o: { interest_reason?: string 
 const LIMITE_CONTEO_CITAS = 500;
 
 export async function contarGrupo(rubroId: string, areas: string[], g: GrupoCartera): Promise<number | null> {
-  if (g.fuente.tipo === "oportunidades") {
-    const ind = indicadorPorClave(g.fuente.indicador);
-    if (!ind) return null;
-    return (await contarIndicador(rubroId, ind)).count;
-  }
+  // 11/12 (velocidad): solo la cantidad, guardada 30 s y compartida entre instancias (sin nombres).
+  if (g.fuente.tipo === "oportunidades") return contarIndicadorCompartido(rubroId, g.fuente.indicador);
   const r = await leerCitas(rubroId, areas, g.fuente.filtro, LIMITE_CONTEO_CITAS);
   return r.error ? null : r.filas.length;
 }

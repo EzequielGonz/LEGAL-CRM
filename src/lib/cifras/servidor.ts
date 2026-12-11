@@ -1,4 +1,6 @@
 import { cache } from "react";
+import { revalidateTag } from "next/cache";
+import { ETIQUETA_CONTEOS } from "@/lib/cifras/conteos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { aplicarCondiciones, contarIndicador, indicadorPorClave } from "@/lib/indicadores";
 import { ESPERAN_A_UNA_PERSONA } from "@/lib/definiciones/cifras";
@@ -104,7 +106,15 @@ export function olvidarQuienesEsperan() {
 export function conOlvido<A extends unknown[]>(ruta: (...a: A) => Promise<Response>): (...a: A) => Promise<Response> {
   return async (...a: A) => {
     const r = await ruta(...a);
-    if (r.ok) olvidarCifras();
+    if (r.ok) {
+      olvidarCifras();
+      // 11/12: los conteos compartidos entre instancias también se renuevan (son solo cantidades).
+      try {
+        revalidateTag(ETIQUETA_CONTEOS);
+      } catch {
+        // Fuera de un pedido de Next (pruebas): alcanza con la memoria.
+      }
+    }
     return r;
   };
 }
