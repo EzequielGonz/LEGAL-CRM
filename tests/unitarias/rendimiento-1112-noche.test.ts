@@ -84,3 +84,28 @@ test("chat: la consulta periódica hace 2 lecturas (no 3) y al abrir, 1", () => 
   assert.match(hilo, /useSondeo\(traerNuevos/);
   assert.doesNotMatch(hilo, /setInterval\(tick/);
 });
+
+import { contactosYaEscritos } from "@/lib/landing-seguimiento";
+
+test("latido: «¿ya le escribimos?» de una vez para todos los formularios, sin suponer «nunca»", () => {
+  const convs = [
+    { id: "c1", contact_id: "p1" },
+    { id: "c2", contact_id: "p2" },
+  ];
+  const ya = contactosYaEscritos(convs, [{ conversation_id: "c1" }, { conversation_id: "c1" }]);
+  assert.ok(ya);
+  assert.equal(ya!.has("p1"), true);
+  assert.equal(ya!.has("p2"), false);
+  // si la lectura llegó al tope o falló, no se sabe: se cuenta de a uno (null)
+  assert.equal(contactosYaEscritos(convs, [{ conversation_id: "c1" }], 1), null);
+  assert.equal(contactosYaEscritos(null, []), null);
+  assert.equal(contactosYaEscritos(convs, null), null);
+});
+
+test("migración 0707: repetible, sin borrados y sin permisos para anon ni authenticated", () => {
+  const sql = leer("supabase/migrations/0707_indices_latido_y_fk.sql");
+  const sentencias = sql.split("\n").filter((l) => !l.trim().startsWith("--")).join("\n");
+  assert.doesNotMatch(sentencias, /\b(drop|delete|truncate|grant)\b/i);
+  for (const m of sentencias.matchAll(/create index[^;]*/gi)) assert.match(m[0], /concurrently if not exists/i);
+  assert.match(sentencias, /where source = 'landing' and phone is not null/);
+});
