@@ -19,7 +19,18 @@ export function respuestaDeError(e: unknown, donde: string): Response {
   if (faltaMigracionAgente(err)) return json({ error: AVISO_FALTA_MIGRACION_AGENTE, falta: "migracion" }, 503);
   if (faltaMigracionCode(err)) return json({ error: AVISO_FALTA_MIGRACION_CODE, falta: "migracion" }, 503);
   if (e instanceof ErrorGithub || (e as any)?.name === "ErrorGithub") return json({ error: mensajeErrorGithub(e) }, 502);
-  if (e instanceof Anthropic.APIError) return json({ error: mensajeErrorClaude(e) }, e.status && e.status >= 400 && e.status < 500 ? 409 : 502);
+  if (e instanceof Anthropic.APIError) {
+    // El detalle de Anthropic (sin claves) ayuda a ver qué pidió mal el panel; se anota en el registro de Vercel.
+    const detalle = String((e as any)?.error?.error?.message ?? e.message ?? "")
+      .replace(/sk-ant-[A-Za-z0-9_-]+/g, "[tapado]")
+      .replace(/gh[pousr]_[A-Za-z0-9]+|github_pat_[A-Za-z0-9_]+/g, "[tapado]")
+      .slice(0, 300);
+    const paso = typeof (e as any)?.pasoPreparar === "string" ? (e as any).pasoPreparar : null;
+    console.error(`[agente/${donde}]`, e.status, paso ?? "", detalle);
+    const base = mensajeErrorClaude(e);
+    const error = donde === "preparar" && detalle ? `${base} Paso: ${paso ?? "inicio"}. Detalle de Anthropic: ${detalle}` : base;
+    return json({ error, detalle: detalle || null, paso }, e.status && e.status >= 400 && e.status < 500 ? 409 : 502);
+  }
   console.error(`[agente/${donde}]`, err?.message ?? e);
   return json({ error: "Algo falló del lado del servidor. Probá de nuevo en un rato." }, 500);
 }

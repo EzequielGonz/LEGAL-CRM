@@ -127,12 +127,16 @@ export async function prepararAgente(opciones: { modelo?: string | null } = {}):
   const modelo = (pedido ? lista.find((m) => m.id === pedido) : null) ?? modeloEquilibrado(lista, "opus", null);
   if (!modelo) return { ok: false, pasos, avisos: [...avisos, "No pude leer la lista de modelos de Claude."], agenteVersion: null, modelo: null };
 
+  let paso = "entorno";
   try {
     const entornoId = await prepararEntorno(c, pasos);
+    paso = "vault";
     const { vaultId, credencialId } = await prepararVault(c, pasos);
     await guardarConfig({ entorno_id: entornoId, vault_id: vaultId, credencial_id: credencialId });
+    paso = "skills";
     const skills = await prepararSkills(c, pasos, avisos);
     await guardarConfig({ skills });
+    paso = "agente";
 
     const definicion = definicionAgente({ modelo: modelo.id, panel: declaracionesDelPanelParaAgente(), skillsPropias: skills });
     const huella = huellaDe(definicion);
@@ -170,8 +174,9 @@ export async function prepararAgente(opciones: { modelo?: string | null } = {}):
     await guardarConfig({ agente_id: agenteId, agente_version: version, modelo: modelo.id, huella, preparado_at: new Date().toISOString(), ultimo_error: null });
     return { ok: true, pasos, avisos, agenteVersion: version, modelo: modelo.nombre };
   } catch (e) {
-    const msg = e instanceof Error ? e.message.slice(0, 400) : "error";
-    await guardarConfig({ ultimo_error: msg }).catch(() => null);
+    const msg = `[${paso}] ${e instanceof Error ? e.message.slice(0, 380) : "error"}`;
+    if (e && typeof e === "object") (e as { pasoPreparar?: string }).pasoPreparar = paso;
+    await guardarConfig({ ultimo_error: msg }).catch((g) => console.error("[agente/preparar] no pude anotar el error", g?.message ?? g));
     throw e;
   }
 }
