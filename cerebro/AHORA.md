@@ -67,3 +67,18 @@ En curso: Claude en el panel (orden 19, rama p6/claude); siguen la tanda de inte
 - Cortados por el límite (retomar con SendMessage o relanzar): chat de Claude con más funciones y diseño (rama p6/claude2, brief en reviews/brief-diseno-claude-2026-12-11.md), revisión de diseño (reviews/design-review-2026-12-11.md), auditoría de accesibilidad de todo el panel (reviews/accesibilidad-2026-12-11.md).
 - Revisión del ingeniero senior lista en rama p6/senior (`8f84ced3`, .10x/decisions/senior-engineer/panel-trabajo-diario.md): arreglos 1–7 por hacer (derivar en un paso, devolver al bot tras corte de Gemini, responder rápido, Oficina en «Para tu OK», contador por rubro, filtro Penal, falla del interruptor de IA).
 - Luego: 0691 (con OK), artefactos, consejos de 20, landings con investigación, repetir auditoría completa, mapas graphify.
+
+## Punto de retorno · 11/12 19:20 UTC
+- **Publicado en main:** `08cb5046`, con respaldos `respaldo/main-20261211-1848` y el siguiente. Incluye el estilo del 22/11 reversionado, el chat Claude completo y el retoque del Cerebro. Vercel READY: `fd11d1d6` comprobado. Capturas sin errores de página.
+- **Base:** la 0703 (funciones del chat Claude) quedó **aplicada** con el OK del dueño («si aplica, anda aplicando todo»).
+- **Agentes trabajando, en worktrees de /home/user/p6:**
+  - `agente`: chat Claude con acceso total (Managed Agents), botón «Preparar agente», Gemini y tools del panel. Migración 0704 sin aplicar.
+  - `empresa`: motor de la Oficina (Director, pisos, turnos con cupo y latido por pg_cron). Migración 0705 sin aplicar. Arranca apagada.
+  - `edificio`: escena por pisos en ultra HD más la auditoría.
+- **Después:**
+  1. Revisar cada rama, sumarla, correr los 5 controles y publicar.
+  2. Aplicar la 0704 y la 0705: el dueño ya autorizó aplicar todo.
+  3. Apretar «Preparar agente» y probar en vivo.
+  4. Prender la empresa con cupo, después de una prueba.
+  5. Mandar el informe con capturas.
+- **Pendiente para decidir:** el token `--d-acento-texto` queda cerca de 3:1 en oscuro, debajo de AA (lo detectó el agente de estilo).
