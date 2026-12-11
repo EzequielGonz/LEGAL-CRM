@@ -63,3 +63,15 @@ export function perfilDeLaPantalla(): SlugPerfil | null {
   const tema = document.querySelector(".marco-panel[data-tema]")?.getAttribute("data-tema");
   return esSlugPerfil(tema) ? tema : null;
 }
+
+/**
+ * 11/12 (Dirección): el atajo de la búsqueda como se ve en el teclado de la persona: «⌘K» en Mac, «Ctrl K» en el
+ * resto. Se averigua en el navegador, después de hidratar (en el servidor, «Ctrl K»).
+ */
+export function useTextoAtajoBuscar(): string {
+  const [texto, setTexto] = useState("Ctrl K");
+  useEffect(() => {
+    if (/Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)) setTexto("⌘K");
+  }, []);
+  return texto;
+}

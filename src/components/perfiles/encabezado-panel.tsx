@@ -10,7 +10,7 @@ import type { MenuPersonal } from "@/lib/personalizacion/menu";
 import { marcaDe, type SlugPerfil } from "@/lib/marca";
 import { Icono } from "@/components/ui/icono-seccion";
 import { abrirAsistente } from "@/components/asistente/asistente-panel";
-import { abrirBuscador } from "@/components/ayuda/eventos";
+import { abrirBuscador, useTextoAtajoBuscar, verRecorrido } from "@/components/ayuda/eventos";
 
 /**
  * Franja superior del panel (renovada 18/10): dónde se está (perfil ›
@@ -29,6 +29,8 @@ export function EncabezadoPanel({ slug, nombre, menu = null }: { slug: SlugPerfi
   useEffect(() => {
     setHoy(new Intl.DateTimeFormat("es-AR", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date()));
   }, []);
+  // 11/12 (Dirección): en Mac el atajo es ⌘K, no Ctrl K.
+  const atajo = useTextoAtajoBuscar();
   // 13/11 · cada rubro separado: la pestaña del navegador dice primero en qué perfil se está.
   const vista = activa?.tab.label ?? activa?.seccion.label ?? null;
   useEffect(() => {
@@ -49,6 +51,19 @@ export function EncabezadoPanel({ slug, nombre, menu = null }: { slug: SlugPerfi
         <span className="encabezado-fecha" aria-hidden="true">
           {hoy}
         </span>
+        {/* 11/12 (Dirección): el recorrido de la pantalla, a la vista (antes solo por Ctrl+K o el interruptor). */}
+        <button
+          type="button"
+          onClick={verRecorrido}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm hover:border-slate-300 hover:text-slate-950"
+        >
+          <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4">
+            <circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+            <path d="M8 7.8a2 2 0 1 1 2.6 1.9c-.4.2-.6.5-.6.9v.6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            <circle cx="10" cy="13.6" r=".9" fill="currentColor" />
+          </svg>
+          Ver cómo se usa
+        </button>
         {/* 10/12 (B1): búsqueda del perfil. También se abre con Ctrl+K o Cmd+K. */}
         <button
           type="button"
@@ -62,7 +77,7 @@ export function EncabezadoPanel({ slug, nombre, menu = null }: { slug: SlugPerfi
             <path d="M13.5 13.5 17 17" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
           </svg>
           Buscar
-          <kbd aria-hidden="true" className="hidden sm:inline">Ctrl K</kbd>
+          <kbd aria-hidden="true" className="hidden sm:inline">{atajo}</kbd>
         </button>
         <button
           type="button"

@@ -119,3 +119,13 @@ test("tutorial con teclado: Escape global, F6 vuelve a la tarjeta, el paso se an
   assert.match(comp, /role="status" aria-live="polite"/);
   assert.match(comp, /const empezar = useCallback\(\(\) => \{[\s\S]{0,200}setHash\(window\.location\.hash\)/);
 });
+
+test("dentro de un perfil hay un botón visible para ver el recorrido, y el atajo dice ⌘K en Mac", () => {
+  const enc = readFileSync("src/components/perfiles/encabezado-panel.tsx", "utf8");
+  assert.match(enc, /onClick=\{verRecorrido\}[\s\S]{0,700}Ver cómo se usa/);
+  assert.match(enc, /useTextoAtajoBuscar\(\)/);
+  const ev = readFileSync("src/components/ayuda/eventos.ts", "utf8");
+  assert.match(ev, /"⌘K"/);
+  const global = readFileSync("src/components/ayuda/ayuda-global.tsx", "utf8");
+  assert.doesNotMatch(global, /<kbd>Ctrl K<\/kbd>/);
+});
