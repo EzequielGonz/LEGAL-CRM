@@ -872,6 +872,7 @@ export function ChatClaude({
           </div>
         </header>
 
+        {avisoAgente}
         {esGeminiSel ? null : !hayClave || (estado && !estado.hayClave) ? (
           <p className="cl-banda cl-banda-aviso" role="alert">
             Falta cargar la clave de Claude en Vercel (variable ANTHROPIC_API_KEY). La cargan los dueños; mientras tanto podés ver los chats guardados.
