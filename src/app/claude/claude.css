@@ -1704,3 +1704,7 @@
     position: static;
   }
 }
+.cl-cargando {
+  margin: 18vh auto 0;
+  text-align: center;
+}

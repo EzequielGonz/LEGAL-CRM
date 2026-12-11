@@ -1176,7 +1176,14 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
           </section>
         ) : null}
 
-        {enAgente && agente ? (
+        {!agenteConsultado && vista === "chat" && !chatId && mensajes.length === 0 ? (
+          // Un instante al abrir: se consulta si el agente está listo, para no mostrar la charla y saltar al agente.
+          <div className="cl-charla-wrap">
+            <p className="cl-nota cl-cargando" role="status">
+              Preparando Claude…
+            </p>
+          </div>
+        ) : enAgente && agente ? (
           <>
             {error ? (
               <p className="cl-banda cl-banda-error" role="alert">
