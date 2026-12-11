@@ -162,8 +162,14 @@ export function crearPersonaje(asp) {
     ctx.strokeStyle = 'rgba(255,240,215,.28)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(luz * 176, 52); ctx.bezierCurveTo(luz * 198, 92, luz * 200, 160, luz * 196, 300); ctx.stroke();
   }
 
-  function piernas(ctx, ciclo) {
+  function piernas(ctx, ciclo, rodilla = 0) {
     const pant = ropa === 'overol' ? '#2f4f7a' : '#2b2f3a';
+    if (rodilla > 0) { // se agarra la rodilla: la pierna derecha (a la izquierda de la pantalla) sube, la otra sostiene
+      const r = rodilla; const HL = [70, 430 + 50 * r], FL = [80, 880]; const KL = [80, 655 + 25 * r];
+      const HR = [-70, 430 + 50 * r], KR = [-70 - 45 * r, 655 - 220 * r], FR = [-70 - 40 * r, 880 - 210 * r];
+      for (const [H0, K, F, os] of [[HL, KL, FL, true], [HR, KR, FR, false]]) { ctx.strokeStyle = os ? sh(pant, -.15) : pant; ctx.lineCap = 'round'; ctx.lineWidth = 74;
+        ctx.beginPath(); ctx.moveTo(H0[0], H0[1]); ctx.lineTo(K[0], K[1]); ctx.lineTo(F[0], F[1]); ctx.stroke(); ctx.fillStyle = '#17171c'; ctx.beginPath(); ctx.ellipse(F[0] + 22, F[1] + 26, 52, 24, 0, 0, 7); ctx.fill(); }
+      return; }
     for (const s of [-1, 1]) { const a = Math.sin(ciclo + (s > 0 ? Math.PI : 0)) * .42; const rod = Math.max(0, Math.sin(ciclo + (s > 0 ? Math.PI : 0) + 1.2)) * .5;
       const H0 = [s * 70, 430]; const K = [H0[0] + Math.sin(a) * 210, H0[1] + Math.cos(a) * 210]; const F = [K[0] + Math.sin(a - rod) * 200, K[1] + Math.cos(a - rod) * 200];
       ctx.strokeStyle = s > 0 ? sh(pant, -.15) : pant; ctx.lineCap = 'round'; ctx.lineWidth = 74; ctx.beginPath(); ctx.moveTo(H0[0], H0[1]); ctx.lineTo(K[0], K[1]); ctx.lineTo(F[0], F[1]); ctx.stroke();
@@ -176,8 +182,8 @@ export function crearPersonaje(asp) {
     const resp = Math.sin(t * 2.1 + fase) * .012; const temb = emo === 'enojado' ? ruido(t * 9, 3) * 3.5 : emo === 'dolor' ? ruido(t * 11, 2) * 2.2 : emo === 'preocupado' ? ruido(t * 4, 1) * 1.2 : 0;
     const salto = emo === 'sorprendido' ? -Math.max(0, Math.sin(clamp(o.tEmo ?? 1, 0, 1) * Math.PI)) * 40 : 0;
     ctx.save(); ctx.translate(o.x + temb, o.y + salto); ctx.scale(o.s * (o.flip || 1), o.s);
-    if (o.entero) { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(0, 880, 190, 30, 0, 0, 7); ctx.fill(); piernas(ctx, o.camina || 0); }
-    ctx.save(); ctx.scale(1, 1 + resp);
+    if (o.entero) { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(0, 880, 190, 30, 0, 0, 7); ctx.fill(); piernas(ctx, o.camina || 0, o.accion === 'rodilla' ? clamp((o.tEmo ?? 1) * 2.2, 0, 1) : 0); }
+    const ag = o.entero && o.accion === 'rodilla' ? clamp((o.tEmo ?? 1) * 2.2, 0, 1) : 0; ctx.save(); ctx.translate(0, 50 * ag); ctx.scale(1, 1 + resp);
     const cab = (ex.cab + ruido(t * .8, fase) * 2.5) * Math.PI / 180; const HS = 1.24;
     const enCabeza = f => { ctx.save(); ctx.translate(0, -20); ctx.rotate(cab); ctx.translate(0, 20 + Math.sin(t * 2.1 + fase) * 2); ctx.translate(0, -20); ctx.scale(HS, HS); ctx.translate(0, 20); f(); ctx.restore(); };
     enCabeza(() => peloAtras(ctx));
@@ -193,8 +199,10 @@ export function crearPersonaje(asp) {
     if (o.entero && o.camina !== undefined && !o.prop && emo !== 'sorprendido') { const sw = Math.sin(o.camina) * 70; TR = [-150 - Math.abs(sw) * .2, 360 + sw]; TL = [150 + Math.abs(sw) * .2, 360 - sw]; }
     if (emo === 'enojado') { TR[1] += Math.sin(t * 14) * 10; TL[1] += Math.sin(t * 14 + 1) * 10; }
     if (o.prop) TL = [70, 250];
+    if (o.accion === 'rodilla' && o.entero) { TR = [-112, 372 + Math.sin(t * 5) * 6]; if (!o.prop) TL = [-30, 400]; }
+    if (o.accion === 'cabeza') TR = [-118, -270];
     // gesto propio del personaje (su firma), en los planos tranquilos
-    const gs = (emo === 'neutro' || emo === 'aliviado') ? o.gesto : null; let gAb = false;
+    const gs = (emo === 'neutro' || emo === 'aliviado') && !o.accion ? o.gesto : null; let gAb = false;
     if (gs === 'nada') { TR = [-110 + Math.sin(t * 7) * 34, -40]; gAb = true; }
     if (gs === 'palmas') { TR = [-215, 130]; if (!o.prop) TL = [215, 130]; gAb = true; }
     if (gs === 'hombros') { TR = [-245, 300]; if (!o.prop) TL = [245, 300]; gAb = true; }

@@ -86,16 +86,18 @@ const propDe = () => PER.prop ? (c => PROPS[PER.prop](c, {acc: M.acc})) : null;
 // ------------------------------------------------------------------ escenas
 function escPersonaje(ctx, e, t, ei, extra = 1) {
   const cam = camara(e, t); const emo = emoDe(e); const luz = (ei % 2) ? -1 : 1;
-  const tipo = FORZAR ?? (ei === 0 && cam.v === 0 ? 1 : [0, 1, 2][(cam.v + ei) % 3]); // 0 medio, 1 primer plano, 2 general
+  const txa = sinT((e.dice || '') + ' ' + (e.muestra || '')); const accion = /rodilla/.test(txa) && /toca|agarra|frota|duele|mano/.test(txa) ? 'rodilla' : /se toca la cabeza|mano en la frente|se agarra la cabeza/.test(txa) ? 'cabeza' : null;
+  const tipo = accion === 'rodilla' ? 2 : FORZAR ?? (ei === 0 && cam.v === 0 ? 1 : [0, 1, 2][(cam.v + ei) % 3]); // 0 medio, 1 primer plano, 2 general
   const nom = NOMBRES[(ei + cam.v) % NOMBRES.length];
   const z = [1.06, 1.18, 1.0][tipo] + cam.us * .025; const dx = Math.sin(t * .35 + ei) * 26;
   ctx.save(); placa(ctx, nom, tipo === 1 ? 'f' : tipo === 0 ? 'm' : 's', z, dx * .5, -40); ctx.restore();
   // luz de ambiente detrás del personaje (separa figura y fondo)
   const halo = ctx.createRadialGradient(540, 700, 40, 540, 760, 760); halo.addColorStop(0, rgba(M.luzGrade, .22)); halo.addColorStop(1, rgba(M.luzGrade, 0)); ctx.fillStyle = halo; ctx.fillRect(0, 0, W, H);
   ctx.save(); aplicar(ctx, cam, extra);
-  const o = {emo, k: 1, t, habla: hablaEn(e, t), luz, tEmo: (t - e.t0) / .7, prop: propDe(), gesto: PER.gesto};
+  const o = {emo, k: 1, t, habla: hablaEn(e, t), luz, tEmo: (t - e.t0) / .7, prop: accion === 'rodilla' ? null : propDe(), gesto: PER.gesto, accion};
   if (tipo === 0) PJ.dibujar(ctx, {...o, x: 540 + dx * .3, y: 1110, s: 1.32});
   else if (tipo === 1) PJ.dibujar(ctx, {...o, x: 540 + dx * .2, y: 1270, s: 2.25, mira: [luz * -.5, .1]});
+  else if (accion === 'rodilla') PJ.dibujar(ctx, {...o, x: 540 + dx * .4, y: cam.v % 2 ? 720 : 830, s: cam.v % 2 ? 1.0 : .88, entero: true});
   else PJ.dibujar(ctx, {...o, x: 500 + dx, y: 950, s: .8, entero: true, camina: e.plano === 'calle' ? t * 6.5 : undefined});
   ctx.restore();
   // luz de borde en el color de la marca, del lado de la luz
@@ -165,7 +167,7 @@ function escObjeto(ctx, e, t, ei, documento, impacto = false) {
     : /calendario|fecha|agenda/.test(tipoObj) ? 380 : /credencial|tarjeta/.test(tipoObj) ? 240 : /monitor|grafico|contador|pantalla|pizarra|cartel|numero|barra/.test(tipoObj) ? 300
     : /reloj/.test(tipoObj) ? 320 : /lupa/.test(tipoObj) ? 480 : /sobre|carta|mail/.test(tipoObj) ? 250 : 400;
   const ancho = esCel ? 480 : esPapel ? 700 : /credencial|tarjeta/.test(tipoObj) ? 680 : /monitor|grafico|contador|pantalla|pizarra|cartel|numero|barra/.test(tipoObj) ? 820 : /lista|checklist|pasos/.test(tipoObj) ? 730 : /calendario|fecha|agenda/.test(tipoObj) ? 640 : /sobre|carta|mail/.test(tipoObj) ? 720 : 640;
-  z = Math.min(z, (LIMITE - 40 - cy) / media, (cy - 250) / media, 960 / ancho);
+  const zMax = Math.min(z, (LIMITE - 40 - cy) / media, (cy - 250) / media, 960 / ancho); z = Math.min(zMax, zMax * .92 * (1 + .03 * Math.max(0, u)));
   if (/ticket/.test(tipoObj)) { const hT = 230 + nL * 100 + 90; z = Math.min(1.12, (LIMITE - 70 - 245) / hT) * (tipo === 2 ? .92 : 1); ctx.translate(0, (245 + LIMITE - 70) / 2 - cy + 35 * z); }
   REG.limiteY = LIMITE;
   ctx.save(); ctx.scale(z, z); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(0, 520, 330, 40, 0, 0, 7); if (!documento) ctx.fill();
@@ -312,20 +314,20 @@ function grado(ctx, t, i) {
 }
 
 // ------------------------------------------------------------------ transiciones
-const TR = .24;
+const TR = 6 / 30;
 function transicion(ctx, tipo, k, A, B) { // k 0..1, A escena saliente, B entrante
   const e = eIO(k);
   if (tipo === 'flash') { ctx.drawImage(k < .5 ? A : B, 0, 0); const z = k < .5 ? 1 + e * .15 : 1.15 - (e - .5) * .3; if (k >= .5) { ctx.save(); ctx.translate(540, 960); ctx.scale(z, z); ctx.drawImage(B, -540, -960); ctx.restore(); }
     ctx.fillStyle = `rgba(255,255,255,${.7 * (1 - Math.abs(k - .5) * 2)})`; ctx.fillRect(0, 0, W, H); return; }
   if (tipo === 'subir') { ctx.drawImage(A, 0, -e * H * .35); ctx.fillStyle = `rgba(0,0,0,${e * .5})`; ctx.fillRect(0, 0, W, H); sombra(ctx, 'rgba(0,0,0,.6)', 60, -20); ctx.drawImage(B, 0, (1 - e) * H); sinSombra(ctx); return; }
-  if (tipo === 'zoom') { ctx.save(); ctx.translate(540, 960); ctx.scale(1 + e * .5, 1 + e * .5); ctx.globalAlpha = 1; ctx.drawImage(A, -540, -960); ctx.restore();
-    ctx.save(); ctx.globalAlpha = e; ctx.translate(540, 960); ctx.scale(1.35 - e * .35, 1.35 - e * .35); ctx.drawImage(B, -540, -960); ctx.restore(); ctx.globalAlpha = 1; return; }
+  if (tipo === 'corte') { ctx.drawImage(k < .5 ? A : B, 0, 0); if (k >= .5 && k < .85) { ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(0, 0, W, H); } return; }
+  if (tipo === 'zoom') { const z = k < .5 ? 1 + e * .4 : 1.2 - (e - .5) * .4; ctx.save(); ctx.translate(540, 960); ctx.scale(z, z); ctx.drawImage(k < .5 ? A : B, -540, -960); ctx.restore(); return; }
   if (tipo === 'glitch') { const src = k < .5 ? A : B; const r = rng(Math.floor(k * 20) + 1); ctx.drawImage(src, 0, 0); for (let i = 0; i < 9; i++) { const y = r() * H, h = 30 + r() * 140, dx = (r() - .5) * 160 * (1 - Math.abs(k - .5) * 2);
     ctx.drawImage(src, 0, y, W, h, dx, y, W, h); } ctx.fillStyle = rgba(M.acc, .12 * (1 - Math.abs(k - .5) * 2)); ctx.fillRect(0, 0, W, H); return; }
   // barrido con estela (whip)
-  const off = e * W; for (let j = 3; j >= 0; j--) { ctx.globalAlpha = j ? .22 : 1; const d = j * 46 * Math.sin(k * Math.PI); ctx.drawImage(A, -off - d, 0); ctx.drawImage(B, W - off + d, 0); } ctx.globalAlpha = 1;
+  const off = e * W; ctx.drawImage(A, -off, 0); ctx.drawImage(B, W - off, 0); lineasVelocidad(ctx, Math.sin(k * Math.PI) * .8, 960);
 }
-const tipoTr = p => ({impacto: 'flash', chat: 'subir', documento: 'subir', contraste: 'glitch', cierre: 'zoom'}[p] || 'barrido');
+const tipoTr = p => ({impacto: 'corte', chat: 'subir', documento: 'subir', contraste: 'glitch', cierre: 'zoom'}[p] || 'barrido');
 
 // ------------------------------------------------------------------ cuadro
 export function cuadro(i) {

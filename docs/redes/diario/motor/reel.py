@@ -75,6 +75,16 @@ def asegurar_cierre(esc, palabra):
             esc[-1]['dice'] = (d.rstrip('. ') + '. ' if d else '') + linea
     else:
         esc.append({'dice': linea, 'plano': 'cierre', 'emocion': 'aliviado'})
+    # la placa dice solo «Escribinos PALABRA al WhatsApp» (≤ 2 s); el resto de la frase de cierre
+    # va antes, en una escena con el personaje, para no perder retención en la placa
+    c = esc[-1]
+    frases = re.findall(r'[^.!?…]+[.!?…]*', c.get('dice', ''))
+    wa = [f.strip() for f in frases if 'whatsapp' in f.lower()]
+    resto = ' '.join(f.strip() for f in frases if f.strip() and 'whatsapp' not in f.lower())
+    if wa and resto:
+        esc.insert(len(esc) - 1, {'dice': resto, 'plano': 'personaje', 'emocion': c.get('emocion_frase') or ('neutro' if c.get('emocion') in (None, 'neutro') else c.get('emocion')),
+                                  'muestra': c.get('muestra', ''), 'enfasis': [w for w in c.get('enfasis', []) if w.lower() in resto.lower()]})
+        c['dice'] = wa[0]
     return esc
 
 
@@ -234,7 +244,7 @@ def construir(reel, marca, esc, voces_audio):
     for k, (e, (x, pal)) in enumerate(zip(esc, voces_audio)):
         ini = cursor + (.04 if k == 0 else .1)
         dur_voz = len(x) / SR
-        cola = 1.7 if e.get('plano') == 'cierre' else .3   # un golpe entre escenas para el corte y el efecto
+        cola = .25 if e.get('plano') == 'cierre' else .34   # un golpe entre escenas para el corte y el efecto
         t1 = max(ini + dur_voz + cola, cursor + 1.3)
         palabras = [[round(ini + a, 3), round(ini + b, 3), w] for a, b, w in pal]
         escenas.append({**e, 't0': round(cursor, 3), 't1': round(t1, 3), 'voz0': round(ini, 3), 'palabras': palabras,

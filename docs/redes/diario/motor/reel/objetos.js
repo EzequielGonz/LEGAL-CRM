@@ -91,10 +91,11 @@ export function ticket(ctx, o) {
 export function reloj(ctx, o) {
   const R = 300; sombra(ctx, 'rgba(0,0,0,.5)', 60, 30); ctx.fillStyle = '#f4f1ea'; ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.fill(); sinSombra(ctx);
   ctx.strokeStyle = '#222'; ctx.lineWidth = 22; ctx.stroke(); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; ctx.lineWidth = i % 3 ? 6 : 12; ctx.beginPath(); ctx.moveTo(Math.cos(a) * (R - 40), Math.sin(a) * (R - 40)); ctx.lineTo(Math.cos(a) * (R - 70), Math.sin(a) * (R - 70)); ctx.stroke(); }
-  const fija = o.horaFija != null; const m = fija ? (o.minFija || 0) / 60 * Math.PI * 2 + Math.sin(o.t * 6) * .01 : (o.t * 4) % (Math.PI * 2), h = fija ? ((o.horaFija % 12) + (o.minFija || 0) / 60) / 12 * Math.PI * 2 : o.t * .33; ctx.lineCap = 'round';
+  const fija = o.horaFija != null; const m = fija ? (o.minFija || 0) / 60 * Math.PI * 2 + Math.sin(o.t * 6) * .01 : (o.t * 7) % (Math.PI * 2), h = fija ? ((o.horaFija % 12) + (o.minFija || 0) / 60) / 12 * Math.PI * 2 : o.t * .6; ctx.lineCap = 'round';
   ctx.lineWidth = 16; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.sin(h) * 150, -Math.cos(h) * 150); ctx.stroke();
   ctx.strokeStyle = o.M.malo; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.sin(m) * 230, -Math.cos(m) * 230); ctx.stroke();
   ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(0, 0, 18, 0, 7); ctx.fill();
+  ctx.strokeStyle = o.M.acc; ctx.lineWidth = 4; const sg = o.t * 6.2832; ctx.beginPath(); ctx.moveTo(-Math.sin(sg) * 40, Math.cos(sg) * 40); ctx.lineTo(Math.sin(sg) * 250, -Math.cos(sg) * 250); ctx.stroke(); // segundero
 }
 
 export function llave(ctx, o) {
@@ -199,7 +200,7 @@ export function lista(ctx, o) {
   ctx.fillStyle = '#fbf8f0'; rr(ctx, -W / 2, -H / 2, W, H, 12); ctx.fill(); ctx.fillStyle = '#9aa0a8'; rr(ctx, -80, -H / 2 - 50, 160, 56, 14); ctx.fill();
   L.forEach((l, i) => { const y = -H / 2 + 150 + i * 120; const kk = clamp((o.k ?? 1) * (L.length + 1) - i - .5, 0, 1);
     ctx.strokeStyle = '#8a8378'; ctx.lineWidth = 5; rr(ctx, -W / 2 + 50, y - 48, 64, 64, 12); ctx.stroke();
-    if (kk > 0) { ctx.strokeStyle = M.acc; ctx.lineWidth = 12; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-W / 2 + 62, y - 16); ctx.lineTo(-W / 2 + 62 + 18 * Math.min(1, kk * 2), y - 16 + 18 * Math.min(1, kk * 2)); if (kk > .5) ctx.lineTo(-W / 2 + 80 + 34 * (kk - .5) * 2, y - 2 - 44 * (kk - .5) * 2); ctx.stroke(); }
+    if (kk > 0) { const bx = -W / 2 + 82, by = y - 16, sp = 1 + .1 * Math.sin(Math.PI * clamp(kk * 1.4, 0, 1)); ctx.save(); ctx.translate(bx, by); ctx.scale(sp, sp); ctx.translate(-bx, -by); ctx.strokeStyle = M.acc; ctx.lineWidth = 12; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-W / 2 + 62, y - 16); ctx.lineTo(-W / 2 + 62 + 18 * Math.min(1, kk * 2), y - 16 + 18 * Math.min(1, kk * 2)); if (kk > .5) ctx.lineTo(-W / 2 + 80 + 34 * (kk - .5) * 2, y - 2 - 44 * (kk - .5) * 2); ctx.stroke(); ctx.restore(); }
     texto(ctx, M, l.charAt(0).toUpperCase() + l.slice(1), -W / 2 + 140, y, W - 180, 52, 800, '#23201b', 1); registrarCtx(ctx, 'objeto', -W / 2 + 140, y - 52, W - 180, 60, l); });
   ctx.restore();
 }
