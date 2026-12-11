@@ -119,3 +119,9 @@ test("#8 Chats en el celular: avisos de un renglón, flecha sin tapar texto y fi
   const chats = leer("src/app/chats-campanas.css");
   assert.match(chats, /@media \(max-width: 640px\) \{\n  \.cc-filtros \{ display: flex;[^}]*overflow-x: auto/);
 });
+
+test("#9 fondo quieto: sin manchas animadas infinitas en el marco ni en el contenido", () => {
+  const css = sinComentarios(leer("src/app/vidrio.css"));
+  assert.doesNotMatch(css, /animation:\s*mancha-[ab]/);
+  assert.doesNotMatch(css, /\.marco-panel::(before|after) \{ animation/);
+});

@@ -199,13 +199,13 @@ html[data-modo="oscuro"] .anillo-avance .anillo-pista { stroke: rgb(255 255 255 
 
 /* ----------------------------------------------------------------- movimiento */
 @media (prefers-reduced-motion: no-preference) {
-  /* Fondo: deriva muy lenta (40 a 55 s por ida). */
-  .marco-panel::before { animation: mancha-a 44s ease-in-out infinite alternate; }
-  .marco-panel::after { animation: mancha-b 56s ease-in-out infinite alternate; }
-  main#contenido::before { animation: mancha-a 38s ease-in-out infinite alternate-reverse; }
+  /* 11/12 · revisión Emil #11: el fondo queda quieto. Antes las tres «manchas» derivaban sin parar
+     (44, 56 y 38 s, infinitas) en todas las pantallas: gastaban batería y se acercaban al «fondo raro».
+     Es el mismo degradado, sin movimiento. Los fotogramas mancha-a y mancha-b quedan abajo por si se
+     quiere volver a usarlos en una sola pantalla. */
 
   /* 11/12 · revisión Emil #10: la pantalla entra con un fundido de 170 ms y 6 px, solo en la primera carga
-     de la sesión (html[data-primera], ver src/lib/entrada.ts). Al navegar adentro aparece sin animación.
+     de la sesión (html[data-primera], ver src/lib/primera-carga.ts). Al navegar adentro aparece sin animación.
      Las filas de Hoy y Resultados ya no entran en cascada (la regla de listas está en motion.css, sin escalonado). */
   html[data-primera] .lienzo-contenido > :not(.barra-salud):not(.pestanas-seccion):not([data-sin-entrada]) {
     animation: pantalla-entra 170ms cubic-bezier(0.2, 0.8, 0.2, 1) both;

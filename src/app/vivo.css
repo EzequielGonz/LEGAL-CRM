@@ -374,7 +374,7 @@ html .barra-inferior-item[aria-current="page"] svg { transform: translateY(-2px)
 .vv-entrada { display: contents; }
 @keyframes vv-sube { from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.995); } to { opacity: 1; transform: none; } }
 /* 11/12 · revisión Emil #10: antes 640 ms en cascada hasta 280 ms en cada navegación. Ahora 170 ms, todo junto y
-   solo en la primera carga de la sesión (html[data-primera], ver src/lib/entrada.ts). */
+   solo en la primera carga de la sesión (html[data-primera], ver src/lib/primera-carga.ts). */
 @media (prefers-reduced-motion: no-preference) {
   html[data-primera] :is(.vv-entrada, .escena-capa, .cc) > * { animation: vv-sube 170ms var(--vv-suave) backwards; }
 }
