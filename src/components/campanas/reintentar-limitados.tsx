@@ -9,7 +9,7 @@ import { mensajeDeError } from "@/lib/errores-ui";
  * perdidos: con la campaña pausada, una persona los vuelve a la cola en dos pasos (pedir y confirmar).
  * Nada sale desde acá: salen cuando se reanuda la campaña. No se borra nada.
  */
-export function ReintentarLimitados({ campaignId, cantidad, enCurso }: { campaignId: string; cantidad: number; enCurso: boolean }) {
+export function ReintentarLimitados({ campaignId, cantidad, enCurso, perfil }: { campaignId: string; cantidad: number; enCurso: boolean; /** 11/12: perfil de la página (lo comprueba el servidor). */ perfil?: string }) {
   const router = useRouter();
   const [confirmar, setConfirmar] = useState(false);
   const [ocupado, setOcupado] = useState(false);
@@ -19,7 +19,7 @@ export function ReintentarLimitados({ campaignId, cantidad, enCurso }: { campaig
     setOcupado(true);
     setAviso(null);
     try {
-      const res = await fetch(`/api/campaigns/${campaignId}/reintentar-limitados`, { method: "POST" });
+      const res = await fetch(`/api/campaigns/${campaignId}/reintentar-limitados`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ perfil }) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setAviso({ tipo: "error", texto: data.error ?? "No se pudo. Probá de nuevo." });

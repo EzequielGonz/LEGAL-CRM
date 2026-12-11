@@ -268,7 +268,7 @@ export function usePerfilesEnVivo<C = unknown>(initial: PerfilStats[], opciones:
     const campana = p.campana;
     if (!(await pedirConfirmacion({ titulo: `¿Pausar la campaña «${campana.nombre}»?`, texto: "Deja de enviar hasta que la reanudes.", confirmar: "Pausar" }))) return;
     try {
-      const res = await fetch(`/api/campaigns/${campana.id}/pause`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ motivo: "Pausada desde la pantalla de perfiles" }) });
+      const res = await fetch(`/api/campaigns/${campana.id}/pause`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ motivo: "Pausada desde la pantalla de perfiles", perfil: p.slug }) });
       setAvisoError(!res.ok);
       setAviso(res.ok ? `Campaña «${campana.nombre}» pausada.` : "No se pudo pausar: la campaña puede seguir enviando. Probá de nuevo.");
     } catch {

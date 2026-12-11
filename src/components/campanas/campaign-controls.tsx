@@ -21,10 +21,13 @@ export function CampaignControls({
   campaignId,
   campaignName,
   status,
+  perfil,
 }: {
   campaignId: string;
   campaignName: string;
   status: string;
+  /** 11/12: perfil de la página; el servidor comprueba que la campaña sea de ese perfil. */
+  perfil?: string;
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -57,7 +60,7 @@ export function CampaignControls({
     setMessage(null);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/campaigns/${campaignId}/launch`, { method: "POST" });
+      const res = await fetch(`/api/campaigns/${campaignId}/launch`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ perfil }) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.error) {
         setErrorMsg(data.error ? `Error: ${data.error}` : "No se pudo lanzar. Probá de nuevo.");
@@ -83,7 +86,7 @@ export function CampaignControls({
       const res = await fetch(`/api/campaigns/${campaignId}/pause`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ motivo: pauseReason.trim() || undefined }),
+        body: JSON.stringify({ motivo: pauseReason.trim() || undefined, perfil }),
       });
       if (!res.ok) {
         setErrorMsg("No se pudo pausar: la campaña puede seguir enviando. Probá de nuevo.");

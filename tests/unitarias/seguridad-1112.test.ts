@@ -45,3 +45,25 @@ test("líneas: areasParaLineaNueva saca Penal del selector", async () => {
   assert.equal(esLineaPenal({ area: "civil", label: "Penal viejo" }), true);
   assert.equal(esLineaPenal({ area: "civil", credential_key: "WHATSAPP_CIVIL", label: "Civil" }), false);
 });
+
+test("campañas: lanzar, pausar y reintentar limitados comprueban el perfil (400 sin perfil, 403 de otro)", async () => {
+  const { controlPerfilCampana, perfilDelPedido, campanaEsDelPerfil } = await import("../../src/lib/campanas/perfil-campana");
+  assert.equal(controlPerfilCampana("civil", null)?.status, 400);
+  assert.equal(controlPerfilCampana("marketing", "juridico")?.status, 403);
+  assert.equal(controlPerfilCampana("civil", "juridico"), null);
+  assert.equal(controlPerfilCampana("penal", "juridico"), null);
+  assert.equal(controlPerfilCampana("agencia_0km", "coberturas_medicas")?.status, 403);
+  assert.equal(campanaEsDelPerfil(null, "marketing"), false);
+  const url = "https://panel.example/api/campaigns/x/launch";
+  assert.equal(perfilDelPedido({ cuerpo: { perfil: "marketing" }, url }), "marketing");
+  assert.equal(perfilDelPedido({ cuerpo: { perfil: "otro" }, url }), null);
+  assert.equal(perfilDelPedido({ cuerpo: {}, url: `${url}?perfil=agencia_0km` }), "agencia_0km");
+  assert.equal(perfilDelPedido({ cuerpo: {}, url, referer: "https://panel.example/panel/marketing/campanas/1" }), "marketing");
+  // Una página de otro sitio no cuenta.
+  assert.equal(perfilDelPedido({ cuerpo: {}, url, referer: "https://otro.example/panel/marketing/campanas/1" }), null);
+  for (const r of ["launch", "pause", "reintentar-limitados"]) {
+    const ruta = readFileSync(`src/app/api/campaigns/[id]/${r}/route.ts`, "utf8");
+    assert.match(ruta, /requireSession\(/, r);
+    assert.match(ruta, /controlPerfilCampana\(/, r);
+  }
+});

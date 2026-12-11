@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { esUuid } from "@/lib/rutas/comprobar";
+import { controlPerfilCampana, perfilDelPedido } from "@/lib/campanas/perfil-campana";
 import { errorAlReintentar131049, esReintentable131049, puedeReintentarLimitados } from "@/lib/envios/freno-131049";
 
 export const dynamic = "force-dynamic";
@@ -21,15 +22,20 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   if (!esUuid(id)) return NextResponse.json({ error: "Campaña inválida" }, { status: 400 });
+  // 11/12 (Dirección): solo una campaña del perfil desde el que se pide.
+  const cuerpo = await request.json().catch(() => ({}));
+  const perfil = perfilDelPedido({ cuerpo, url: request.url, referer: request.headers.get("referer") });
 
   const supabase = createAdminClient();
   const { data: campana, error: errCampana } = await supabase
     .from("campaigns")
-    .select("id, status, archived_at")
+    .select("id, status, archived_at, area")
     .eq("id", id)
     .maybeSingle();
   if (errCampana) return respuestaErrorInterno(errCampana, "campaigns/[id]/reintentar-limitados");
   if (!campana) return NextResponse.json({ error: "Campaña no encontrada" }, { status: 404 });
+  const fueraDePerfil = controlPerfilCampana((campana as { area?: string | null }).area, perfil);
+  if (fueraDePerfil) return NextResponse.json({ error: fueraDePerfil.error }, { status: fueraDePerfil.status });
   const permiso = puedeReintentarLimitados(campana as { status: string | null; archived_at: string | null });
   if (!permiso.ok) return NextResponse.json({ error: permiso.motivo }, { status: 409 });
 
@@ -70,7 +76,7 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
       action: "campana_reintentar_131049",
       target: id,
       before: { limitados: candidatas.length },
-      after: { vueltos_a_la_cola: vueltos },
+      after: { vueltos_a_la_cola: vueltos, perfil },
       note: "Una persona volvió a la cola los destinatarios que Meta había limitado (131049).",
     });
     if (errLog) console.warn("[reintentar-limitados] no se pudo anotar en ops_change_log", errLog.message);

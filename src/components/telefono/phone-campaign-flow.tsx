@@ -127,7 +127,7 @@ function CampaignStep({
             contactados quedaron afuera). Todavía no se envió nada.
           </div>
         )}
-        <LaunchStep campaignId={confirmedCampaign} />
+        <LaunchStep campaignId={confirmedCampaign} perfil={perfil} />
       </div>
     );
   }
@@ -203,7 +203,7 @@ function CampaignStep({
 }
 
 /** Confirmación final: muestra qué falta y solo deja iniciar si la campaña está lista. */
-function LaunchStep({ campaignId }: { campaignId: string }) {
+function LaunchStep({ campaignId, perfil }: { campaignId: string; perfil: string }) {
   const [prep, setPrep] = useState<{ ready: boolean; missing: string[]; pausa_general: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -220,7 +220,7 @@ function LaunchStep({ campaignId }: { campaignId: string }) {
     setBusy(true);
     setMsg(null);
     try {
-      const res = await fetch(`/api/campaigns/${campaignId}/launch`, { method: "POST" });
+      const res = await fetch(`/api/campaigns/${campaignId}/launch`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ perfil }) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.error) setMsg({ ok: false, text: data.error ?? "No se pudo iniciar" });
       else setMsg({ ok: true, text: "Campaña iniciada. Los envíos siguen solos con el ritmo configurado." });

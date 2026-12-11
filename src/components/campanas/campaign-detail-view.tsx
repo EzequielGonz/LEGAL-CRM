@@ -207,6 +207,7 @@ export async function CampaignDetailView({
             campaignId={campaign.id}
             campaignName={campaign.name}
             status={campaign.status}
+            perfil={rubroDe(backHref)}
           />
           <span className="solo-avanzado">
           <DeleteCampaignButton
@@ -234,7 +235,7 @@ export async function CampaignDetailView({
                 <p className="mt-1 text-slate-700"><strong className="font-semibold">Por qué ocurre:</strong> {g.porque}</p>
                 <p className="mt-1 text-slate-700"><strong className="font-semibold">Qué hacer:</strong> {g.queHacer}</p>
                 {g.codigo === CODIGO_LIMITE_MARKETING && !campaign.archived_at && limitadosReintentables > 0 && (
-                  <ReintentarLimitados campaignId={campaign.id} cantidad={limitadosReintentables} enCurso={campaign.status === "en_curso"} />
+                  <ReintentarLimitados campaignId={campaign.id} cantidad={limitadosReintentables} enCurso={campaign.status === "en_curso"} perfil={rubroDe(backHref)} />
                 )}
                 {(g.origen === "cuenta" || g.origen === "plantilla") && (
                   <p className="mt-1 text-xs font-medium text-red-800">Es un problema de la {g.origen === "cuenta" ? "cuenta o la línea" : "plantilla"}, no de los destinatarios.</p>
