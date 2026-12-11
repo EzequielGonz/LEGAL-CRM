@@ -5,6 +5,8 @@ import { Tarjeta } from "@/components/premium/tarjeta";
 import { VerMas } from "@/components/premium/ver-mas";
 import { ResolverAca } from "@/components/inicio/resolver-aca";
 import { RecordatoriosHoy, type RecordatorioDeHoy } from "@/components/recordatorios/recordatorios-hoy";
+import { QueSignifica } from "@/components/ui/que-significa";
+import { significaCifraHoy } from "@/lib/didactico";
 import type { SlugPerfil } from "@/lib/marca";
 import type { FilaDecidir, Franja } from "@/lib/hoy/resumen-hoy";
 
@@ -119,15 +121,23 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
           Esta semana
         </h2>
         <ul className="hy-cifras">
-          {d.semana.map((c) => (
-            <li key={c.clave}>
-              <Link prefetch={false} href={c.href} className="hy-cifra">
-                <span className="hy-cifra__valor">{c.valor === null ? "—" : c.valor.toLocaleString("es-AR")}</span>
-                <span className="hy-cifra__nombre">{c.nombre}</span>
-                <span className="sr-only">{c.valor === null ? " (no se pudo leer)" : ""}: ver la lista</span>
-              </Link>
-            </li>
-          ))}
+          {d.semana.map((c) => {
+            // 11/12 tarde (modo didáctico): el «?» va al lado del enlace, no adentro (nada interactivo dentro de un enlace).
+            const ayuda = significaCifraHoy(c.clave);
+            return (
+              <li key={c.clave} className="hy-cifra-caja">
+                <Link prefetch={false} href={c.href} className="hy-cifra">
+                  <span className="hy-cifra__valor">{c.valor === null ? "—" : c.valor.toLocaleString("es-AR")}</span>
+                  <span className="hy-cifra__nombre">{c.nombre}</span>
+                  <span className="hy-cifra__ver" aria-hidden="true">
+                    Ver la lista →
+                  </span>
+                  <span className="sr-only">{c.valor === null ? " (no se pudo leer)" : ""}: ver la lista</span>
+                </Link>
+                {ayuda ? <QueSignifica tema={c.nombre} texto={ayuda} className="hy-cifra__ayuda" /> : null}
+              </li>
+            );
+          })}
         </ul>
       </section>
 

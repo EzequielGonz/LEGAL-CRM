@@ -30,6 +30,16 @@ export interface TarjetaCerebro {
   href: string;
   /** Texto del enlace, con verbo. */
   accion: string;
+  /** 11/12 tarde (estilo del 22/11 reversionado): 0 a 1 para el anillo del medallón; null = anillo fino sin arco. */
+  parte: number | null;
+  /** El desglose en chips cortos (misma fuente que la cifra), para leer de un vistazo. */
+  chips: string[];
+  /** Una línea didáctica: para qué sirve la tarjeta. */
+  paraQue: string;
+  /** Lo primero que conviene mirar (solo cuando hay un problema concreto). */
+  foco?: string;
+  /** «Qué significa» la cifra, en palabras simples (se abre al pasar o tocar el «?»). */
+  significa: string;
 }
 
 export interface CifrasOficina {
@@ -67,6 +77,12 @@ export function fechaCorta(iso: string | null | undefined): string | null {
   return `${String(ar.getUTCDate()).padStart(2, "0")}/${String(ar.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
+/** Parte de un total para el anillo (0 a 1); null si no hay total. */
+export function proporcion(parte: number, total: number): number | null {
+  if (!Number.isFinite(parte) || !Number.isFinite(total) || total <= 0) return null;
+  return Math.max(0, Math.min(1, parte / total));
+}
+
 function recorte(t: string, max: number): string {
   const s = t.replace(/\s+/g, " ").trim();
   return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
@@ -86,8 +102,15 @@ export interface EntradaTarjetas {
 }
 
 export function tarjetaDecidir(e: Pick<EntradaTarjetas, "pendientes" | "propuestasJarvis">): TarjetaCerebro {
-  const base = { id: "decidir" as const, titulo: "Para decidir", href: "#pendientes", accion: "Ver pendientes" };
-  if (!e.pendientes.disponible) return { ...base, numero: null, unidad: "pendientes", detalle: "No pude leer los pendientes (falta la migración 0690 o la base no respondió).", estado: "sin_dato" };
+  const base = {
+    id: "decidir" as const,
+    titulo: "Para decidir",
+    href: "#pendientes",
+    accion: "Ver pendientes",
+    paraQue: "Lo que espera una respuesta de ustedes antes de seguir.",
+    significa: "Pendientes abiertos: tareas y preguntas que el Cerebro no puede cerrar solo. Los urgentes van primero; las propuestas de Jarvis esperan tu OK.",
+  };
+  if (!e.pendientes.disponible) return { ...base, numero: null, unidad: "pendientes", detalle: "No pude leer los pendientes (falta la migración 0690 o la base no respondió).", estado: "sin_dato", parte: null, chips: [] };
   const abiertos = pendientesVisibles(e.pendientes.items, null);
   const urgentes = abiertos.filter((p) => p.urgente).length;
   const preguntas = abiertos.filter((p) => p.columna === "pregunta").length;
@@ -99,12 +122,21 @@ export function tarjetaDecidir(e: Pick<EntradaTarjetas, "pendientes" | "propuest
     unidad: abiertos.length === 1 ? "pendiente abierto" : "pendientes abiertos",
     detalle: abiertos.length === 0 && !(e.propuestasJarvis && e.propuestasJarvis > 0) ? "Nada para decidir ahora." : partes.join(" · "),
     estado: urgentes > 0 ? "grave" : abiertos.length > 0 || (e.propuestasJarvis ?? 0) > 0 ? "atencion" : "ok",
+    parte: proporcion(urgentes, abiertos.length),
+    chips: abiertos.length === 0 && !(e.propuestasJarvis && e.propuestasJarvis > 0) ? [] : partes,
   };
 }
 
 export function tarjetaOficina(tareas: EntradaTarjetas["oficina"]): TarjetaCerebro {
-  const base = { id: "oficina" as const, titulo: "Oficina", href: "/oficina", accion: "Abrir la Oficina" };
-  if (!tareas) return { ...base, numero: null, unidad: "esperan tu OK", detalle: "No pude leer la Oficina ahora.", estado: "sin_dato" };
+  const base = {
+    id: "oficina" as const,
+    titulo: "Oficina",
+    href: "/oficina",
+    accion: "Abrir la Oficina",
+    paraQue: "Donde los agentes trabajan las tareas y te las devuelven para aprobar.",
+    significa: "Esperan tu OK: trabajos terminados por los agentes que no salen sin tu aprobación. El anillo muestra qué parte de lo abierto ya está listo para revisar.",
+  };
+  if (!tareas) return { ...base, numero: null, unidad: "esperan tu OK", detalle: "No pude leer la Oficina ahora.", estado: "sin_dato", parte: null, chips: [] };
   const c = cifrasOficina(tareas);
   const partes = [`${c.enMarcha.toLocaleString("es-AR")} en marcha`, `${c.repasar.toLocaleString("es-AR")} para repasar`, `${c.entrada.toLocaleString("es-AR")} en la mesa de entrada`];
   return {
@@ -113,12 +145,21 @@ export function tarjetaOficina(tareas: EntradaTarjetas["oficina"]): TarjetaCereb
     unidad: c.esperanOk === 1 ? "espera tu OK" : "esperan tu OK",
     detalle: c.abiertas === 0 ? "Sin tareas abiertas." : partes.join(" · "),
     estado: c.esperanOk > 0 ? "atencion" : "ok",
+    parte: proporcion(c.esperanOk, c.abiertas),
+    chips: c.abiertas === 0 ? [] : partes,
   };
 }
 
 export function tarjetaSalud(items: EntradaTarjetas["salud"]): TarjetaCerebro {
-  const base = { id: "salud" as const, titulo: "Salud", href: "/salud", accion: "Abrir Salud" };
-  if (!items) return { ...base, numero: null, unidad: "problemas activos", detalle: "No pude leer la salud ahora.", estado: "sin_dato" };
+  const base = {
+    id: "salud" as const,
+    titulo: "Salud",
+    href: "/salud",
+    accion: "Abrir Salud",
+    paraQue: "Si las líneas, los bots y los envíos andan bien.",
+    significa: "Problemas activos: controles en rojo (frenan el trabajo) o en amarillo (para revisar). El anillo muestra la parte de los controles que está en verde.",
+  };
+  if (!items) return { ...base, numero: null, unidad: "problemas activos", detalle: "No pude leer la salud ahora.", estado: "sin_dato", parte: null, chips: [] };
   const r = resumenSalud(items as ItemSalud[]);
   const activos = r.rojo + r.amarillo;
   let detalle: string;
@@ -128,12 +169,33 @@ export function tarjetaSalud(items: EntradaTarjetas["salud"]): TarjetaCerebro {
     const conteo = r.rojo ? `${r.rojo.toLocaleString("es-AR")} ${r.rojo === 1 ? "frena" : "frenan"} el trabajo · ${r.amarillo.toLocaleString("es-AR")} para revisar` : `${r.amarillo.toLocaleString("es-AR")} para revisar`;
     detalle = primero ? `${conteo} · ${recorte(primero.titulo, 60)}` : conteo;
   }
-  return { ...base, numero: activos, unidad: activos === 1 ? "problema activo" : "problemas activos", detalle, estado: r.rojo ? "grave" : r.amarillo ? "atencion" : "ok" };
+  const primeroActivo = activos ? items.find((i) => i.estado === "rojo") ?? items.find((i) => i.estado === "amarillo") : undefined;
+  const chips: string[] = [];
+  if (r.rojo) chips.push(`${r.rojo.toLocaleString("es-AR")} ${r.rojo === 1 ? "frena" : "frenan"}`);
+  if (r.amarillo) chips.push(`${r.amarillo.toLocaleString("es-AR")} para revisar`);
+  if (r.verde) chips.push(`${r.verde.toLocaleString("es-AR")} en verde`);
+  return {
+    ...base,
+    numero: activos,
+    unidad: activos === 1 ? "problema activo" : "problemas activos",
+    detalle,
+    estado: r.rojo ? "grave" : r.amarillo ? "atencion" : "ok",
+    parte: proporcion(r.verde, items.length),
+    chips,
+    ...(primeroActivo ? { foco: `Lo primero: ${recorte(primeroActivo.titulo, 70)}` } : {}),
+  };
 }
 
 export function tarjetaAprendido(items: EntradaTarjetas["aprendido"]): TarjetaCerebro {
-  const base = { id: "aprendido" as const, titulo: "Aprendido", href: "#aprendido", accion: "Ver y enseñar" };
-  if (!items) return { ...base, numero: null, unidad: "notas y reglas", detalle: "El cuaderno no está activado o no se pudo leer.", estado: "sin_dato" };
+  const base = {
+    id: "aprendido" as const,
+    titulo: "Aprendido",
+    href: "#aprendido",
+    accion: "Ver y enseñar",
+    paraQue: "Lo que el Cerebro sabe porque se lo enseñaron o lo aprendió solo.",
+    significa: "Notas y reglas vigentes: lo que usa para responder y para los bots. Lo archivado no cuenta (no se borra).",
+  };
+  if (!items) return { ...base, numero: null, unidad: "notas y reglas", detalle: "El cuaderno no está activado o no se pudo leer.", estado: "sin_dato", parte: null, chips: [] };
   const ultimo = items[0];
   const fecha = ultimo ? fechaCorta(ultimo.created_at) : null;
   return {
@@ -142,16 +204,33 @@ export function tarjetaAprendido(items: EntradaTarjetas["aprendido"]): TarjetaCe
     unidad: items.length === 1 ? "nota o regla vigente" : "notas y reglas vigentes",
     detalle: ultimo ? `Lo último${fecha ? ` (${fecha})` : ""}: «${recorte(ultimo.titulo, 70)}»` : "Todavía no aprendió nada: enseñale desde la caja de arriba.",
     estado: "ok",
+    parte: null,
+    chips: fecha ? [`Último: ${fecha}`] : [],
   };
 }
 
 export function tarjetaMemoria(e: Pick<EntradaTarjetas, "decisiones" | "grafo">): TarjetaCerebro {
-  const base = { id: "memoria" as const, titulo: "Memoria y mapa", href: "#mapa", accion: "Buscar en el mapa" };
+  const base = {
+    id: "memoria" as const,
+    titulo: "Memoria y mapa",
+    href: "#mapa",
+    accion: "Buscar en el mapa",
+    paraQue: "Las órdenes guardadas y el mapa del código para encontrar cualquier cosa.",
+    significa: "Piezas en el mapa del código: archivos y funciones que Graphify unió con sus conexiones. Sirve para ubicar dónde está cada parte del panel.",
+  };
   const nodos = e.grafo?.nodos ?? null;
   const partes = [contar(e.decisiones, "decisión guardada", "decisiones guardadas")];
   if (e.grafo?.relaciones != null) partes.push(contar(e.grafo.relaciones, "conexión", "conexiones"));
   if (e.grafo?.fecha) partes.push(`mapa del ${e.grafo.fecha}`);
-  return { ...base, numero: nodos, unidad: "piezas en el mapa del código", detalle: nodos == null ? `${partes[0]} · el mapa del código no está armado` : partes.join(" · "), estado: nodos == null ? "sin_dato" : "ok" };
+  return {
+    ...base,
+    numero: nodos,
+    unidad: "piezas en el mapa del código",
+    detalle: nodos == null ? `${partes[0]} · el mapa del código no está armado` : partes.join(" · "),
+    estado: nodos == null ? "sin_dato" : "ok",
+    parte: null,
+    chips: partes,
+  };
 }
 
 /** Las cinco tarjetas, en el orden de la pantalla: lo que pide una decisión primero. */

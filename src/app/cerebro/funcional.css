@@ -53,24 +53,42 @@
 @media (min-width: 1024px) { .czf-tarjetas { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .czf-tarjetas > li { min-width: 0; display: flex; }
 .czf-tarjeta {
-  flex: 1; display: grid; align-content: start; gap: 8px; min-height: 44px; padding: 18px;
-  border-radius: 16px; border: 1px solid var(--pc-linea); background: var(--pc-sup);
-  color: var(--pc-t); text-decoration: none; box-shadow: var(--pc-brillo), var(--pc-sombra);
-  transition: border-color 0.15s, transform 0.15s;
+  position: relative;
+  flex: 1; display: grid; align-content: start; gap: 12px; padding: 18px;
+  border-radius: 18px; border: 1px solid var(--e-aro);
+  background: radial-gradient(130% 80% at 100% 0%, var(--e-oro-suave), transparent 55%), var(--pc-sup);
+  color: var(--pc-t); box-shadow: var(--pc-brillo), var(--pc-sombra);
+  transition: border-color 0.2s, box-shadow 0.2s;
   min-width: 0;
 }
-.czf-tarjeta:hover { border-color: var(--pc-linea-fuerte); transform: translateY(-1px); }
-.czf-tarjeta:active { transform: translateY(0); }
-.czf-tarjeta[data-estado="grave"] { border-left: 3px solid rgb(var(--d-mal)); }
-.czf-tarjeta[data-estado="atencion"] { border-left: 3px solid rgb(var(--d-aviso)); }
+.czf-tarjeta:hover { border-color: var(--e-aro-fuerte); box-shadow: var(--pc-brillo), var(--pc-sombra-alta, var(--pc-sombra)); }
+/* El estado no pinta la tarjeta: una raya fina arriba y el chip con su nombre (no depende solo del color). */
+.czf-tarjeta[data-estado="grave"]::before,
+.czf-tarjeta[data-estado="atencion"]::before {
+  content: ""; position: absolute; left: 18px; right: 18px; top: -1px; height: 2px; border-radius: 2px;
+  background: linear-gradient(90deg, transparent, rgb(var(--d-mal)), transparent);
+}
+.czf-tarjeta[data-estado="atencion"]::before { background: linear-gradient(90deg, transparent, rgb(var(--d-aviso)), transparent); }
 .czf-tarjeta__cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.czf-tarjeta__tit { font-size: 0.8rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--pc-t2); }
-.czf-tarjeta__cifra { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; }
-.czf-tarjeta__cifra b { font-size: 2.25rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; color: var(--pc-t); }
-.czf-tarjeta__cifra span { font-size: 0.92rem; color: var(--pc-t2); }
+.czf-tarjeta__tit { font-size: 0.8rem; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pc-t2); }
+.czf-tarjeta__cifra { position: relative; display: flex; align-items: center; gap: 14px; min-width: 0; }
+.czf-tarjeta__uni { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; font-size: 0.92rem; line-height: 1.35; color: var(--pc-t2); }
 .czf-tarjeta__det { font-size: 0.875rem; line-height: 1.45; color: var(--pc-t2); overflow-wrap: anywhere; }
-.czf-tarjeta__accion { margin-top: 2px; font-size: 0.875rem; font-weight: 600; color: var(--pc-t); }
-.czf-tarjeta:hover .czf-tarjeta__accion { text-decoration: underline; text-underline-offset: 3px; }
+.czf-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.czf-chips li {
+  padding: 4px 10px; border-radius: 999px; border: 1px solid var(--pc-linea);
+  background: var(--pc-sup2); color: var(--pc-t); font-size: 0.8rem; line-height: 1.35; overflow-wrap: anywhere;
+}
+.czf-tarjeta__foco { display: flex; gap: 8px; align-items: baseline; font-size: 0.875rem; line-height: 1.4; color: var(--pc-t); overflow-wrap: anywhere; }
+.czf-tarjeta__foco::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--e-oro); transform: translateY(-1px); }
+.czf-tarjeta__paraque { padding-top: 10px; border-top: 1px solid var(--pc-linea); font-size: 0.82rem; line-height: 1.45; color: var(--pc-t2); }
+.czf-tarjeta__accion {
+  justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px;
+  border-radius: 12px; border: 1px solid var(--e-aro-fuerte); background: var(--e-oro-suave);
+  color: var(--e-oro-texto); font-size: 0.875rem; font-weight: 650; text-decoration: none;
+  touch-action: manipulation; transition: background-color 0.15s, border-color 0.15s;
+}
+.czf-tarjeta__accion:hover { border-color: var(--e-oro); background: rgb(var(--c-gold-500) / 0.16); }
 
 .czf-estado { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; border: 1px solid var(--pc-linea); color: var(--pc-t2); background: var(--pc-sup2); }
 .czf-estado::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
@@ -146,8 +164,83 @@
 .czf-pie { color: var(--pc-t3); font-size: 0.8rem; }
 
 /* Foco visible y movimiento reducido */
-.czf a:focus-visible, .czf button:focus-visible, .czf summary:focus-visible { outline: 2px solid var(--pc-t); outline-offset: 2px; }
+.czf a:focus-visible, .czf button:focus-visible, .czf summary:focus-visible { outline: 2px solid var(--e-oro); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) {
-  .czf-tarjeta, .czf-interruptor__bola, .czf-seccion__cab::after { transition: none; }
-  .czf-tarjeta:hover { transform: none; }
+  .czf-tarjeta, .czf-tarjeta__accion, .czf-interruptor__bola, .czf-seccion__cab::after { transition: none; }
+}
+
+/* ======================================================================
+ * 11/12 tarde · estilo del 22/11 reversionado: el anillo vuelve a ser el protagonista, en oscuro y
+ * dorado; cabecera con un aro chico y «en vivo»; una línea de ayuda por bloque («Para qué sirve»).
+ * ====================================================================== */
+.czf .czf-h1 { display: flex; align-items: center; gap: 12px; }
+.czf-h1__aro {
+  width: 22px; height: 22px; flex: none; border-radius: 50%;
+  border: 2px solid var(--e-oro); box-shadow: 0 0 0 4px var(--e-oro-suave), 0 0 18px -4px rgb(var(--c-gold-500) / 0.6);
+}
+.czf-vivo {
+  display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; padding: 2px 10px; border-radius: 999px;
+  border: 1px solid var(--e-aro); color: var(--e-oro-texto); font-size: 0.8rem; font-weight: 600; white-space: nowrap;
+}
+.czf-vivo__luz { width: 7px; height: 7px; border-radius: 50%; background: rgb(var(--d-ok)); box-shadow: 0 0 0 3px rgb(var(--d-ok) / 0.2); animation: czfLatido 2.4s ease-in-out infinite; }
+@keyframes czfLatido { 50% { box-shadow: 0 0 0 6px rgb(var(--d-ok) / 0.05); } }
+
+.czf-tit-bloque { display: grid; gap: 2px; min-width: 0; }
+.czf-ayuda { color: var(--pc-t2); font-size: 0.875rem; line-height: 1.45; }
+
+/* Caja de mando con anillo fino y los tres modos explicados en una línea cada uno. */
+.czf-mando .cz-mando { border-color: var(--e-aro); }
+.czf-mando[data-pensando="1"] .cz-mando { border-color: var(--e-aro-fuerte); box-shadow: var(--pc-brillo), var(--pc-sombra), 0 0 0 3px var(--e-oro-suave); }
+.czf .cz-mando__form textarea:focus-visible { border-color: var(--e-oro); box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.5), 0 0 0 3px rgb(var(--c-gold-500) / 0.3); }
+.czf .cz-neu { --ic: rgb(var(--c-gold-500)); }
+.czf .cz-neu:focus-visible, .czf .cz-ens-acc--col textarea:focus-visible, .czf .cz-ens-acc--col input:focus-visible, .czf .cz-ens-acc--col select:focus-visible { outline-color: var(--e-oro); }
+.czf .cz-resp-caja { border-color: var(--e-aro); }
+.czf .cz-ruta li::before, .czf .cz-resp-sub { color: var(--e-oro-texto); }
+.czf-modos { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px 16px; grid-template-columns: minmax(0, 1fr); font-size: 0.85rem; line-height: 1.45; color: var(--pc-t2); }
+@media (min-width: 900px) { .czf-modos { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.czf-modos li { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.czf-modos li::before { content: ""; width: 7px; height: 7px; flex: none; border-radius: 50%; border: 1.5px solid var(--e-oro); transform: translateY(-1px); }
+.czf-modos b { color: var(--pc-t); font-weight: 650; }
+
+/* «Para qué sirve» arriba de cada función (en la lista y dentro del anillo). */
+.czf-con-ayuda { display: grid; gap: 12px; min-width: 0; }
+.czf-paraque { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin: 0; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--e-aro); background: linear-gradient(var(--e-oro-suave), var(--e-oro-suave)), var(--pc-sup); color: var(--pc-t); font-size: 0.875rem; line-height: 1.45; }
+.czf-paraque__rot { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--e-oro-texto); }
+
+/* El anillo, protagonista: más aire, fondo profundo con un halo dorado y borde fino. */
+.czf-animada { border-top: 0; padding-top: 0; }
+.czf-animada__escena {
+  position: relative; border-radius: 22px; border: 1px solid var(--e-aro);
+  background: radial-gradient(70% 60% at 50% 45%, rgb(var(--c-gold-500) / 0.09), transparent 70%), radial-gradient(120% 80% at 50% 0%, #121019 0%, #08080c 60%);
+  box-shadow: var(--pc-brillo), var(--pc-sombra);
+}
+/* Dentro del Cerebro el anillo deja el rosa y los pasteles: dorado sobre negro (estilo aprobado del 22/11). */
+.cz.czf [data-color] { --c: rgb(var(--c-gold-400)); }
+.czf .cz-particulas circle { fill: rgb(var(--c-gold-200)); opacity: 0.7; }
+.czf .cz-nucleo__halo { background: radial-gradient(circle, rgb(var(--c-gold-500) / 0.32) 0%, rgb(var(--c-gold-700) / 0.14) 45%, transparent 70%); }
+.czf .cz-nucleo__txt { box-shadow: 0 0 0 1px rgb(var(--c-gold-500) / 0.22), 0 10px 30px -12px rgba(0, 0, 0, 0.9); }
+.czf .cz-nucleo__txt b { text-shadow: 0 0 24px rgb(var(--c-gold-500) / 0.55); }
+.czf .cz-nucleo__txt span { color: rgb(var(--c-gold-300)); }
+.czf .cz-piso { background: radial-gradient(50% 50% at 50% 50%, rgb(var(--c-gold-500) / 0.16), transparent 70%); }
+.czf .cz-nav__marca i { background: rgb(var(--c-gold-500)); box-shadow: 0 0 12px rgb(var(--c-gold-500)); }
+.czf .cz-nav__a:focus-visible, .czf .cz-saltos button:focus-visible, .czf .cz-tesela:focus-visible, .czf .cz-link:focus-visible { outline-color: rgb(var(--c-gold-400)); }
+.czf-animada .cz-pant__cara,
+.czf-animada .cz-tesela { border-color: rgb(var(--c-gold-500) / 0.28); }
+
+/* Marco quieto mientras llega el 3D: el mismo alto, tres aros dorados. */
+.czf-escena-quieta {
+  display: grid; place-items: center; align-content: center; gap: 18px; min-height: 600px; padding: 24px;
+}
+@media (max-width: 760px) { .czf-escena-quieta { min-height: 320px; } }
+.czf-escena-quieta__aros { position: relative; width: 200px; height: 200px; }
+.czf-escena-quieta__aros i { position: absolute; border-radius: 50%; border: 1px solid rgb(var(--c-gold-500) / 0.45); }
+.czf-escena-quieta__aros i:nth-child(1) { inset: 0; box-shadow: 0 0 40px -10px rgb(var(--c-gold-500) / 0.4); }
+.czf-escena-quieta__aros i:nth-child(2) { inset: 24px; border-style: dashed; border-color: rgb(var(--c-gold-400) / 0.5); animation: czfGira 18s linear infinite; }
+.czf-escena-quieta__aros i:nth-child(3) { inset: 62px; background: radial-gradient(circle, rgb(var(--c-gold-500) / 0.28), transparent 70%); border-color: rgb(var(--c-gold-400) / 0.7); }
+@keyframes czfGira { to { transform: rotate(360deg); } }
+.czf-escena-quieta .czf-nota { color: var(--pc-t2); }
+
+@media (prefers-reduced-motion: reduce) {
+  .czf-vivo__luz, .czf-escena-quieta__aros i { animation: none; }
+  .czf-tarjeta__accion { transition: none; }
 }

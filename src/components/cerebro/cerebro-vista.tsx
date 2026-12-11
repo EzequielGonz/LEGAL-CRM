@@ -19,9 +19,12 @@ import type { DatoPantalla } from "@/components/cerebro/centro-cerebro";
 import { VistaAnimada } from "@/components/cerebro/vista-animada";
 import { MandoCerebro } from "@/components/cerebro/mando-cerebro";
 import { SeccionesCerebro, type SeccionCerebroVista } from "@/components/cerebro/secciones-cerebro";
-import { armarTarjetas, cifrasOficina, contar, type TarjetaCerebro } from "@/lib/cerebro/tarjetas";
+import { armarTarjetas, cifrasOficina, type TarjetaCerebro } from "@/lib/cerebro/tarjetas";
 import { JarvisPropuestas, MapaCodigo, OficinaAhora, RecomendacionesAccion, type PropuestaVista } from "@/components/cerebro/pantallas-cerebro";
 import { Clasico } from "@/components/premium";
+import { Medallon } from "@/components/ui/medallon";
+import { QueSignifica } from "@/components/ui/que-significa";
+import { PARA_QUE_PANTALLA } from "@/lib/didactico";
 import { formatoNumero } from "@/lib/premium/anillo";
 import { CIFRAS_SEMANA, totalSemana, variacion } from "@/lib/asistente/semana-reglas";
 import type { leerSalud } from "@/lib/salud";
@@ -389,7 +392,21 @@ export function CerebroVista({
     ),
   };
 
-  const secciones: SeccionCerebroVista[] = PANTALLAS.map((p) => ({ id: p.id, titulo: p.titulo, resumen: resumenDe[p.id], contenido: funciones[p.id] }));
+  // 11/12 tarde (modo didáctico): cada función arranca con una línea de «Para qué sirve», igual en el anillo y en la lista.
+  const conAyuda = Object.fromEntries(
+    PANTALLAS.map((p) => [
+      p.id,
+      funciones[p.id] ? (
+        <div className="czf-con-ayuda">
+          <p className="czf-paraque">
+            <span className="czf-paraque__rot">Para qué sirve</span> {PARA_QUE_PANTALLA[p.id]}
+          </p>
+          {funciones[p.id]}
+        </div>
+      ) : null,
+    ])
+  ) as Partial<Record<IdPantalla, ReactNode>>;
+  const secciones: SeccionCerebroVista[] = PANTALLAS.map((p) => ({ id: p.id, titulo: p.titulo, resumen: resumenDe[p.id], contenido: conAyuda[p.id] }));
   const hora = horaAr(momento);
 
   return (
@@ -414,20 +431,46 @@ export function CerebroVista({
           </nav>
 
           <header className="czf-cab">
-            <h1 className="czf-h1">Cerebro del negocio</h1>
+            <h1 className="czf-h1">
+              <span className="czf-h1__aro" aria-hidden="true" />
+              Cerebro del negocio
+            </h1>
             <p className="czf-bajada">
-              Preguntale, enseñale u ordenale algo. Cifras en vivo · {hora}.
+              Lo que sabe del negocio, lo que espera tu decisión y lo que hace la Oficina, en un solo lugar.{" "}
+              <span className="czf-vivo">
+                <span className="czf-vivo__luz" aria-hidden="true" />
+                En vivo · {hora}
+              </span>
             </p>
           </header>
 
-          <MandoCerebro />
+          <section aria-labelledby="czf-mando-tit" className="czf-bloque-pag">
+            <h2 id="czf-mando-tit" className="sr-only">
+              Hablale al Cerebro
+            </h2>
+            <MandoCerebro />
+            <ul className="czf-modos" aria-label="Qué hace cada modo">
+              <li>
+                <b>Preguntale</b> responde con lo que sabe del panel.
+              </li>
+              <li>
+                <b>Enseñale</b> guarda una nota o una regla (te pregunta antes).
+              </li>
+              <li>
+                <b>Ordenale</b> manda una tarea a la Oficina.
+              </li>
+            </ul>
+          </section>
 
-          <VistaAnimada datos={datos} funciones={funciones} contactos={contactos} fecha={`en vivo · ${hora}`} />
+          <VistaAnimada datos={datos} funciones={conAyuda} contactos={contactos} fecha={`en vivo · ${hora}`} />
 
           <section aria-labelledby="czf-tarjetas-tit" className="czf-bloque-pag">
-            <h2 id="czf-tarjetas-tit" className="czf-h2">
-              Lo que necesita tu atención
-            </h2>
+            <div className="czf-tit-bloque">
+              <h2 id="czf-tarjetas-tit" className="czf-h2">
+                Lo que necesita tu atención
+              </h2>
+              <p className="czf-ayuda">Cada tarjeta: la cifra, qué significa y el botón para resolverlo.</p>
+            </div>
             <ul className="czf-tarjetas">
               {tarjetas.map((x) => (
                 <li key={x.id}>
@@ -438,9 +481,12 @@ export function CerebroVista({
           </section>
 
           <section aria-labelledby="czf-funciones-tit" className="czf-bloque-pag">
-            <h2 id="czf-funciones-tit" className="czf-h2">
-              Todas las funciones
-            </h2>
+            <div className="czf-tit-bloque">
+              <h2 id="czf-funciones-tit" className="czf-h2">
+                Todas las funciones
+              </h2>
+              <p className="czf-ayuda">Las mismas del anillo, en lista. Abrí la que necesites: cada una dice para qué sirve.</p>
+            </div>
             <SeccionesCerebro secciones={secciones} />
           </section>
 
@@ -464,34 +510,60 @@ function Bloque({ titulo, ancho = false, children }: { titulo: string; ancho?: b
 }
 
 const TEXTO_ESTADO: Record<TarjetaCerebro["estado"], string> = { grave: "Urgente", atencion: "Para mirar", ok: "Al día", sin_dato: "Sin dato" };
+/** Qué mide el arco dorado de cada tarjeta (para el lector de pantalla). */
+const QUE_MIDE: Partial<Record<TarjetaCerebro["id"], string>> = { decidir: "Urgentes sobre lo abierto", oficina: "Listo para tu OK sobre lo abierto", salud: "Controles en verde" };
 
-/** Tarjeta de la grilla: toda la tarjeta es el enlace (toque grande en el celular). */
+/**
+ * Tarjeta del Cerebro (11/12 tarde, estilo del 22/11 reversionado): anillo fino dorado, sombra suave,
+ * medallón con la cifra, chips con el desglose, una línea de «Para qué sirve», el «?» de «Qué
+ * significa» y un solo botón de acción. La tarjeta ya no es un enlace entero: adentro hay dos controles.
+ */
 function TarjetaCifra({ t }: { t: TarjetaCerebro }) {
-  const etiqueta = `${t.titulo}: ${t.numero == null ? "sin dato" : contar(t.numero, t.unidad, t.unidad)}. ${t.detalle}. ${t.accion}.`;
-  const cuerpo = (
+  const valor = t.numero == null ? "—" : formatoNumero(t.numero);
+  const esAncla = t.href.startsWith("#");
+  const accion = (
     <>
-      <span className="czf-tarjeta__cab">
-        <span className="czf-tarjeta__tit">{t.titulo}</span>
+      {t.accion}
+      <span className="sr-only"> · {t.titulo}</span> <span aria-hidden="true">→</span>
+    </>
+  );
+  return (
+    <article className="czf-tarjeta" data-estado={t.estado} aria-labelledby={`czf-t-${t.id}`}>
+      <header className="czf-tarjeta__cab">
+        <h3 id={`czf-t-${t.id}`} className="czf-tarjeta__tit">
+          {t.titulo}
+        </h3>
         <span className="czf-estado" data-estado={t.estado}>
           {TEXTO_ESTADO[t.estado]}
         </span>
-      </span>
-      <span className="czf-tarjeta__cifra">
-        <b>{t.numero == null ? "—" : formatoNumero(t.numero)}</b> <span>{t.unidad}</span>
-      </span>
-      <span className="czf-tarjeta__det">{t.detalle}</span>
-      <span className="czf-tarjeta__accion">
-        {t.accion} <span aria-hidden="true">→</span>
-      </span>
-    </>
-  );
-  return t.href.startsWith("#") ? (
-    <a href={t.href} className="czf-tarjeta" data-estado={t.estado} aria-label={etiqueta}>
-      {cuerpo}
-    </a>
-  ) : (
-    <Link href={t.href} prefetch={false} className="czf-tarjeta" data-estado={t.estado} aria-label={etiqueta}>
-      {cuerpo}
-    </Link>
+      </header>
+      <div className="czf-tarjeta__cifra">
+        <Medallon valor={valor} parte={t.parte} etiquetaParte={QUE_MIDE[t.id]} />
+        <span className="czf-tarjeta__uni">
+          <span>{t.numero == null ? "sin dato" : t.unidad}</span>
+          <QueSignifica tema={t.titulo} texto={t.significa} />
+        </span>
+      </div>
+      {t.chips.length ? (
+        <ul className="czf-chips" aria-label={`Desglose de ${t.titulo}`}>
+          {t.chips.map((c) => (
+            <li key={c}>{c}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="czf-tarjeta__det">{t.detalle}</p>
+      )}
+      {t.foco ? <p className="czf-tarjeta__foco">{t.foco}</p> : null}
+      <p className="czf-tarjeta__paraque">{t.paraQue}</p>
+      {esAncla ? (
+        <a href={t.href} className="czf-tarjeta__accion">
+          {accion}
+        </a>
+      ) : (
+        <Link href={t.href} prefetch={false} className="czf-tarjeta__accion">
+          {accion}
+        </Link>
+      )}
+    </article>
   );
 }
