@@ -185,6 +185,14 @@ body{{background:#666;width:1160px;padding:40px;display:flex;flex-direction:colu
 .pal{{align-self:flex-start;max-width:100%;font-family:{t["tf"]};line-height:1;white-space:nowrap;margin:24px 0}}
 .palc{{display:inline-block;font-weight:800;border-radius:12px;padding:.08em .34em .12em}}
 /* chat */
+.ops{{display:flex;flex-direction:column;gap:22px;width:100%}}
+.op{{display:flex;align-items:center;gap:30px;border-radius:30px;padding:26px 34px;border:3px solid}}
+.op .opl{{flex:none;width:74px;height:74px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:{t["bf"]};font-weight:800;font-size:38px}}
+.op .opt{{font-family:{t["bf"]};font-weight:700;line-height:1.15}}
+.osc .op{{border-color:{t["osc_lin"]};background:rgba(255,255,255,.06)}} .cla .op{{border-color:{t["cla_lin"]};background:rgba(255,255,255,.7)}}
+.osc .op .opt{{color:{t["osc_txt"]}}} .cla .op .opt{{color:{t["cla_txt"]}}}
+.osc .op .opl{{background:{t["osc_acc"] if m != "mkt" else "#FC6E20"};color:{t["osc_bg_liso"] if "osc_bg_liso" in t else "#111"}}} .cla .op .opl{{background:{t["cla_txt"]};color:#fff}}
+.opk{{font-family:{t["bf"]};font-weight:600;letter-spacing:.02em;margin-bottom:22px}} .osc .opk{{color:{t["osc_sub"]}}} .cla .opk{{color:{t["cla_sub"]}}}
 .burbuja{{position:relative;align-self:flex-start;max-width:92%;border-radius:12px 40px 40px 40px;padding:40px 46px 34px}}
 .burbuja .bt{{font-family:{t["bf"]};font-weight:600;line-height:1.3}}
 .burbuja .bm{{display:flex;justify-content:flex-end;margin-top:12px}}
@@ -271,6 +279,12 @@ def dos_partes(l):
 def zona(x, y, w, h, inner, v='top', nombre='zona', extra=''):
     return (f'<div class="z v-{v}" data-nombre="{nombre}" style="left:{x}px;top:{y}px;width:{w}px;height:{h}px;{extra}">'
             f'<div class="c">{inner}</div></div>')
+
+
+def crece(h, k=1.3):
+    """La primera zona del bloque arranca con el texto k veces más grande y baja hasta que entra:
+    con poco texto, la lámina se llena en vez de quedar con un hueco."""
+    return h.replace('<div class="z ', f'<div data-crecer="{k}" class="z ', 1)
 
 
 def obj(m, fondo, nombre, x=None, y=None, w=300, h=300, rot=0, flujo=False, sangrado=False, escena=False):
@@ -372,8 +386,14 @@ WEB = {'vita': 'estudiojuridicovita.com', 'mkt': 'kocosmkt.com',
 YMAX = 1160   # borde inferior del contenido en carrusel; el post lo sube para su cierre
 
 
+USADOS = set()   # objetos ya dibujados en la pieza en curso (el carrusel los reparte sin repetir)
+
+
 def objeto_de(m, l, *textos):
-    return objetos.elegir(m, l.get('titulo'), l.get('cuerpo'), *textos, pedido=l.get('objeto'))
+    cs = objetos.candidatos(m, l.get('titulo'), l.get('cuerpo'), *textos, pedido=l.get('objeto'))
+    o = next((c for c in cs if c not in USADOS), cs[0])
+    USADOS.add(o)
+    return o
 
 
 def l_gancho(m, l, fondo='osc'):
@@ -386,7 +406,7 @@ def l_gancho(m, l, fondo='osc'):
     ancho = W - 2 * M - (170 if m == 'mkt' else 0)   # en Marketing, libre del círculo naranja
     h = zona(M, 120, ancho, 560, titulo, 'top', 'título')
     h += zona(M, 720, 490, YMAX - 720, cuerpo, 'bottom', 'apoyo') if cuerpo else ''
-    h += obj(m, fondo, o, 590, 700, 446, 446, 0, escena=True)
+    h += obj(m, fondo, o, 584, 560, 470, 470, 0, escena=True)   # sube para no dejar hueco bajo el título
     return h, 'encima', fondo
 
 
@@ -396,6 +416,10 @@ def l_lista(m, l, fondo='cla'):
     its = ''.join(
         f'<div class="it">{marcador(m, fondo)}{tx("itx", _negrita(x), 50, 38)}</div>' for x in items(l))
     inner = tx('t', l.get('titulo'), int(T * 0.84), 64, 'max-width:700px') + f'<div class="li" style="margin-top:54px">{its}</div>'
+    if len(items(l)) <= 2:  # lista corta: el renglón crece y una escena llena el resto
+        h = crece(zona(M, 112, W - 2 * M, YMAX - 112 - 400, inner, 'top', 'lista'), 1.3)
+        h += obj(m, fondo, o, W - M - 400, YMAX - 400, 400, 400, 0, escena=True)
+        return h, 'encima', fondo
     h = zona(M, 112, W - 2 * M, YMAX + 8 - 112, inner, 'top', 'lista')
     h += obj(m, fondo, o, 812, 92, 196, 196, 6)
     return h, 'dos encima', fondo
@@ -414,7 +438,10 @@ def l_paso(m, l, n, fondo='osc'):
     der = {'vita': 120, 'mkt': 70, 'cob': 70, 'autos': 100}[m]
     num = f'<div class="numeral t" data-deco data-encima data-sangrado style="right:{der}px;top:{70 if m in ("vita", "autos") else 50}px;font-size:{600 if m != "autos" else 560}px">{n}</div>'
     inner = tx('t', l.get('titulo'), int(T * 0.98), 68) + '<div class="regla" style="margin:36px 0 32px"></div>' + parrafos(l.get('cuerpo'), 48, 40)
-    return num + zona(M, 330, W - 2 * M, YMAX - 330, inner, 'bottom', 'paso'), '', fondo
+    # La ilustración del paso ocupa el hueco frente al número; si un renglón la pisa, se saca sola.
+    o = objeto_de(m, l)
+    ilu = obj(m, fondo, o, M - 10, 96, 380, 380, -4, escena=True)
+    return num + ilu + crece(zona(M, 500, W - 2 * M, YMAX - 500, inner, 'bottom', 'paso'), 1.22), 'encima', fondo
 
 
 def l_contraste(m, l, fondo):
@@ -458,14 +485,14 @@ def l_dato(m, l, fondo='osc', escala=1.0):
     if not l.get('cifra'):
         # Sin cifra corta, el título va como título (no como cifra gigante) con el objeto al lado.
         o = objeto_de(m, l)
-        lado = obj(m, fondo, o, w=200, h=200, rot=4, flujo=True)
-        fila = (f'<div style="display:flex;align-items:center;gap:40px;width:100%">'
-                f'<div style="flex:1;min-width:0">{tx("t", l.get("titulo"), int(T * 0.92 * escala), 66)}</div>{lado}</div>')
-        inner = fila + '<div class="regla" style="margin:44px 0 36px"></div>'
+        inner = tx("t", l.get("titulo"), int(T * 0.98 * escala), 66) + '<div class="regla" style="margin:40px 0 34px"></div>'
         if l.get('cuerpo'):
-            inner += parrafos(l.get('cuerpo'), int(48 * escala), 40)
+            inner += parrafos(l.get('cuerpo'), int(52 * escala), 40)
         if l.get('fuente'):
             inner += f'<div class="fu">{fmt("Fuente: " + l["fuente"])}</div>'
+        # Escena ilustrada debajo, alineada a la derecha: la lámina cuenta algo aunque el texto sea corto.
+        inner += (f'<div style="display:flex;justify-content:flex-end;width:100%;margin-top:26px">'
+                  f'{obj(m, fondo, o, w=360, h=360, rot=0, flujo=True, escena=True)}</div>')
         return inner, 'sin-obj', fondo
     fig = l.get('cifra')
     cab = l.get('titulo')
@@ -501,7 +528,7 @@ def l_frase(m, l, fondo='osc'):
     inner = tx('t', l.get('titulo'), int(T * 1.08), 76)
     if l.get('cuerpo'):
         inner += '<div class="regla" style="margin:40px 0 32px"></div>' + parrafos(l.get('cuerpo'), 48, 40)
-    h = obj(m, fondo, o, 732, 96, 260, 260, 6) + zona(M, 380, W - 2 * M, YMAX - 380, inner, 'bottom', 'frase')
+    h = obj(m, fondo, o, W - M - 390, 80, 390, 390, 0, escena=True) + crece(zona(M, 500, W - 2 * M, YMAX - 500, inner, 'bottom', 'frase'), 1.2)
     return h, 'encima', fondo
 
 
@@ -514,6 +541,7 @@ FONDO_POR_RECURSO = {
 
 
 def carrusel(m, c):
+    USADOS.clear()
     ls = c.get('laminas') or []
     n = len(ls)
     piezas, specs = [], []
@@ -537,7 +565,7 @@ def carrusel(m, c):
         elif rec == 'dato':
             f = fondo or FONDO_POR_RECURSO[m]['dato']
             inner, alt, f = l_dato(m, l, f)
-            h = zona(M, 110, W - 2 * M, YMAX - 110, inner, 'center', 'dato')
+            h = crece(zona(M, 110, W - 2 * M, YMAX - 110, inner, 'center', 'dato'), 1.2)
         else:
             h, alt, f = l_frase(m, l, fondo or FONDO_POR_RECURSO[m]['frase'])
         pid = f'{c["id"]}-{k}'
@@ -591,6 +619,52 @@ def h_cta(m, palabra):
             + tx('ctal', 'Respondé esta historia con', 46, 40) + palabra_bloque(m, palabra, 104, 64))
 
 
+PREP = {'para', 'de', 'del', 'con', 'en', 'por', 'a', 'al', 'sin'}
+
+
+def _corta(frase):
+    """Deja una opción en 5 palabras como máximo (si pasa, se queda con el final: «… la elegiste»)."""
+    w = frase.strip(' ,.¿?').split()
+    if len(w) > 5:
+        k = 3 if len(w) >= 3 and w[-2].lower() in PREP else 2
+        w = w[-k:]
+    t = ' '.join(w)
+    return t[:1].upper() + t[1:]
+
+
+def opciones_de(hst):
+    """Opciones de la encuesta: las del plan («opciones») o, si no hay, las de la pregunta «¿A, B o C?»
+    del título o del cuerpo. Te-paso y mito llevan sus dos respuestas. Devuelve (opciones, pregunta usada)."""
+    ops = hst.get('opciones')
+    if ops:
+        return [str(o) for o in ops][:3], None
+    tipo = (hst.get('tipo') or 'pregunta').lower()
+    if tipo == 'te-paso':
+        return ['Sí, me pasó', 'Todavía no'], None
+    if tipo == 'mito':
+        return ['Lo creía', 'Ya lo sabía'], None
+    for campo in ('cuerpo', 'titulo'):
+        for q in re.findall(r'¿([^?¿]{3,140})\?', hst.get(campo) or ''):
+            if re.match(r'\s*(qu[eé]|cu[aá]l|c[oó]mo|cu[aá]ndo|d[oó]nde|qui[eé]n|cu[aá]nt|por qu[eé])\b', q, re.I):
+                continue
+            mt = re.match(r'(.+?)\s+o\s+(.+)$', q)
+            if not mt:
+                continue
+            partes = [x for x in re.split(r',\s*', mt.group(1)) if x.strip()] + [mt.group(2)]
+            if not 2 <= len(partes) <= 3:
+                continue
+            ops = [_corta(x) for x in partes]
+            if all(1 <= len(o.split()) <= 5 for o in ops):
+                return ops, ('¿' + q + '?') if campo == 'cuerpo' else None
+    return [], None
+
+
+def opciones_html(m, ops, fs=46):
+    letras = 'ABC'
+    filas = ''.join(f'<div class="op"><div class="opl">{letras[i]}</div>{tx("opt", o, fs, 32)}</div>' for i, o in enumerate(ops))
+    return tx('opk', 'Elegí una y respondé la historia con la letra', 36, 28) + f'<div class="ops">{filas}</div>'
+
+
 def historia(m, hst, idx):
     T = TEMAS[m]['t']
     t = TEMAS[m]
@@ -598,13 +672,25 @@ def historia(m, hst, idx):
     fondo = hst.get('fondo') or (t['his_fondo'] if t['his_fondo'] != 'alterna' else ('osc' if idx % 2 == 0 else 'cla'))
     o = objeto_de(m, hst)
     cab = f'<div style="position:absolute;left:{M}px;top:262px">{logo(m, t["his_logo"])}</div>'
-    cta = h_cta(m, hst.get('palabra') or 'INFO')
     alt = 'sin-obj'
+    ops, usada = opciones_de(hst)
+    if ops:  # con encuesta, el cierre va en una línea: la respuesta principal es la letra
+        cta = ('<div class="esp" data-cta></div>'
+               f'<div class="ctapl" data-fs="44" data-min="32" style="font-size:44px;padding:10px 0;line-height:1.5">o escribinos '
+               f'{palabra_chip(m, hst.get("palabra") or "INFO", None)} al WhatsApp</div>')
+    else:
+        cta = h_cta(m, hst.get('palabra') or 'INFO')
+    if usada:  # la pregunta ya está en las opciones: no se repite en el cuerpo
+        hst = dict(hst, cuerpo=(hst.get('cuerpo') or '').replace(usada, '').strip())
+    if tipo == 'encuesta':
+        tipo = 'pregunta'
     if tipo == 'mito':
         a = acento(m, fondo)
         ver = hst.get('veredicto') or 'Mito.'
         cita = tx('t', hst.get('titulo'), int(T * 0.74), 56, f'opacity:.92;{"font-style:italic;" if m == "vita" else ""}')
         ic = icono_mal_bien(m, False, fondo).replace('class="ic"', 'class="ic" style="width:64px;height:64px;flex:none;margin-top:10px"')
+        if m == 'mkt' and fondo == 'cla':  # el naranja sobre crema no da contraste: letra negra, subrayado naranja
+            a = '#1B1B1B;text-decoration:underline;text-decoration-color:#FC6E20;text-decoration-thickness:16px;text-underline-offset:10px'
         inner = (f'<div style="display:flex;gap:30px">{ic}{cita}</div>'
                  + tx('t', ver, 230, 140, f'color:{a};margin:56px 0 40px;{"font-style:italic;" if m == "vita" else ""}line-height:.9')
                  + parrafos(hst.get('cuerpo'), 50, 42))
@@ -612,6 +698,7 @@ def historia(m, hst, idx):
         alt = 'encima'
     elif tipo == 'te-paso':
         cuerpo = re.sub(r'^\s*¿\s*te pas[oó]\??\s*', '', hst.get('cuerpo') or '', flags=re.I)
+        cuerpo = re.sub(r'\s*¿\s*te pas[oó]\?\s*', ' ', cuerpo, flags=re.I).strip()
         check = acento(m, 'osc' if fondo == 'cla' else 'cla') if m != 'mkt' else '#FC6E20'
         burb = (f'<div class="burbuja" data-objeto-no>{tx("bt", hst.get("titulo"), 52, 40)}'
                 f'<div class="bm"><svg viewBox="0 0 48 24" width="48" height="24"><path d="M3 13 L10 20 L24 5 M20 17 L23 20 L37 5" fill="none" stroke="{check if m != "autos" else "#207CCF"}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>')
@@ -624,10 +711,17 @@ def historia(m, hst, idx):
         body = zona(M, Y0, W - 2 * M, Y1 - Y0, inner + cta, 'center', 'dato')
     else:  # pregunta
         # El objeto va arriba a la derecha, frente al logo: el texto conserva todo el alto.
-        inner = (tx('t', hst.get('titulo'), int(T * 1.1), 80) + '<div class="regla" style="margin:44px 0 34px"></div>'
+        inner = (tx('t', hst.get('titulo'), int(T * 1.1), 60 if ops else 80) + '<div class="regla" style="margin:44px 0 34px"></div>'
                  + parrafos(hst.get('cuerpo'), 50, 42))
         body = obj(m, fondo, o, W - M - 240, 226, 236, 236, -5) + zona(M, Y0 + 20, W - 2 * M, Y1 - Y0 - 20, inner + cta, 'center', 'pregunta')
         alt = 'encima'
+    if ops:  # la encuesta va entre el contenido y el cierre: pide una respuesta de un toque
+        # Sin el objeto de arriba: la encuesta necesita ese alto; el texto arranca debajo del logo.
+        body = re.sub(r'<div class="obj"[^>]*data-objeto[^>]*>.*?</svg></div>', '', body, count=1, flags=re.S)
+        top = 262 + t['his_logo'] + 40
+        body = body.replace(f'top:{Y0 + 20}px', f'top:{top}px', 1).replace(f'height:{Y1 - Y0 - 20}px', f'height:{Y1 - top}px', 1)
+        bloque = '<div style="margin-top:48px;width:100%">' + opciones_html(m, ops) + '</div>'
+        body = body.replace('<div class="esp" data-cta></div>', bloque + '<div class="esp" style="min-height:36px"></div>', 1)
     body = body.replace('class="z v-center"', 'class="z v-center llena" data-crecer="1.24"', 1)
     body = body.replace('<div class="c">', '<div class="c"><div class="esp"></div>', 1)
     pid = hst['id']

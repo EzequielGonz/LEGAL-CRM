@@ -466,10 +466,16 @@ def un_reel(plan_path, rid, gancho=0, sufijo='', revisar=True):
                  'renderizado': time.strftime('%Y-%m-%d %H:%M')})
     reg.write_text(json.dumps(data, ensure_ascii=False, indent=1))
 
-    if revisar:
-        run([sys.executable, str(AQUI / 'revisar_reel.py'), str(mp4), '--cajas', str(trabajo / 'cajas.json'), '--tl', str(trabajo / 'tl.json')])
+    rev_ok = True
+    if revisar:  # sale 1 si la revisión encontró problemas: el mp4 queda, pero no se publica sin corregir
+        rc = subprocess.run([sys.executable, str(AQUI / 'revisar_reel.py'), str(mp4), '--cajas', str(trabajo / 'cajas.json'),
+                             '--tl', str(trabajo / 'tl.json')]).returncode
+        if rc == 1:
+            rev_ok = False; log(rid + sufijo, 'REVISIÓN CON PROBLEMAS: ver salida/revision/' + rid + sufijo + '-revision.json')
+        elif rc:
+            raise subprocess.CalledProcessError(rc, 'revisar_reel.py')
     log(rid, 'LISTO', f'{time.time() - t_ini:.1f}s')
-    return time.time() - t_ini
+    return rev_ok
 
 
 def main():
@@ -482,11 +488,11 @@ def main():
     plan = json.loads(Path(a.plan).read_text())
     _, reel = buscar_reel(plan, a.id)
     if a.variantes and reel.get('ganchos'):
-        for n in range(len(reel['ganchos']) + 1):
-            un_reel(a.plan, a.id, n, f'-g{n}', not a.sin_revision)
+        oks = [un_reel(a.plan, a.id, n, f'-g{n}', not a.sin_revision) for n in range(len(reel['ganchos']) + 1)]
     else:
         g = a.gancho if a.gancho is not None else int(reel.get('gancho_elegido', 0) or 0)
-        un_reel(a.plan, a.id, g, '', not a.sin_revision)
+        oks = [un_reel(a.plan, a.id, g, '', not a.sin_revision)]
+    sys.exit(0 if all(oks) else 3)  # 3 = renderizado, con problemas en la revisión
 
 
 if __name__ == '__main__':

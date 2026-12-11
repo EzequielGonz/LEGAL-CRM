@@ -38,18 +38,18 @@ La tarea programada «Redes: contenido diario de las 4 marcas» corre una vez po
   - ataque los ganchos: ¿corta el scroll en el segundo 1? ¿Suena a rioplatense real?;
   - verifique cada dato (lo jurídico, con JurisprudenciaARG; sin cifras inventadas);
   - pida cambios.
-- Validar el JSON.
+- Validar el plan: `python3 docs/redes/diario/validar_plan.py P/plan.json` tiene que decir OK (8 o 9 escenas, 25 a 30 s estimados, gancho de 10 palabras como máximo, corte de patrón, cierre al WhatsApp; detalle en `motor/GUIONES.md`, «Controles automáticos»). Si da errores, se reescribe el guion; no se produce con errores.
+- Una historia por marca, como mínimo, pide respuesta: `encuesta` con `opciones` (2 o 3, de 4 palabras como máximo), `pregunta` o `te-paso`.
 
 ## 3. Producir
 
-- Reels con el motor (`motor/README.md`): `python3 motor/lote_reels.py P/plan.json -j 3`. Cada reel tarda 70–80 s sin placa de video.
-- Validar antes el plan con `python3 validar_plan.py P/plan.json`.
+- Reels con el motor (`motor/README.md`): `python3 motor/lote_reels.py P/plan.json -j 3`. Cada reel tarda 70–80 s sin placa de video, más ~25 s de revisión con transcripción. `OK` = hecho y revisado; `REV` = hecho, pero la revisión encontró problemas (ver `salida/revision/<id>-revision.json`); `ERR` = no se hizo.
 - Carruseles, posts e historias con `motor/estaticos.py`.
 - Lo mecánico (correr comandos, validar archivos) lo puede hacer un modelo más barato. Siempre lo audita Claude.
 
 ## 4. Revisar (obligatorio)
 
-- Correr `python3 motor/revisar_reel.py` sobre cada reel: tiene que pasar sin errores.
+- La revisión automática corre sola al final de cada reel (`motor/revisar_reel.py`): formato, sonoridad, cuadros partidos, franjas y letra (`cajas.json`) y voz contra guion (faster-whisper). Un reel con `REV` no se publica hasta corregirlo. Los avisos se leen; los de barrido diagonal y duración son conocidos.
 - Hojas de contactos de cada reel y PNG a tamaño completo y chico, mirados con Read.
 - Reels, además: gancho visible en el cuadro 0 sin sonido; cierre de 2 s como máximo; el gesto coincide con lo que dice el subtítulo; transiciones de 8 cuadros como máximo; ningún cuadro partido o con dos escenas mezcladas; siempre algo en movimiento; subtítulos dentro del 60 % central de la altura.
 - Estáticos: portadas de 3 renglones como máximo, la web de la marca en el cierre, historias sin espacio vacío abajo y contraste AA (dorado de VITA sobre claro solo como adorno).
