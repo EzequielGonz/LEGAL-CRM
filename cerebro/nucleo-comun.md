@@ -51,19 +51,20 @@ Es una sola puerta para leer y otra para escribir, y todas las piezas usan las m
 - `bitacora-servidor.ts`: escribe y lee la bitácora; sin la tabla, avisa y sigue.
 - `contexto-servidor.ts`: `contextoDelCerebro`.
 - `herramientas.ts`: declaraciones de `leer_cerebro` y `anotar_en_cerebro`.
+- `herramientas-servidor.ts`: ejecutor de las dos herramientas (`herramientaDelCerebro`).
+- Migración `0709_cerebro_bitacora.sql` escrita, **sin aplicar**.
+- `tsc` del proyecto pasa con todo lo nuevo.
 
 **Falta:**
 
-1. Migración `supabase/migrations/0709_cerebro_bitacora.sql`, que no se aplica.
-2. Ejecutor de las herramientas: `src/lib/cerebro/nucleo/herramientas-servidor.ts`.
-3. Pruebas en `tests/unitarias/cerebro-nucleo.test.ts`.
-4. En `next.config.mjs`, sumar `./ORDENES.md` a todas las rutas y sumar `/api/claude/**` y `/api/claude-code/**`.
-5. Conectar las piezas, con cambios chicos:
+1. Pruebas en `tests/unitarias/cerebro-nucleo.test.ts`.
+2. En `next.config.mjs`, sumar `./ORDENES.md` a todas las rutas y sumar `/api/claude/**` y `/api/claude-code/**`.
+3. Conectar las piezas, con cambios chicos:
    - **Jarvis:** sumar el núcleo a `sistemaJarvis` en `src/lib/asistente/motor.ts` y anotar en `api/jarvis/mensaje` cuando hubo propuestas.
    - **Chat Claude:** sumar el núcleo al `sistema` en `api/claude/chat/route.ts` y anotar.
    - **Agente:** en `definicion.ts`, agregar `...HERRAMIENTAS_DEL_CEREBRO` y pasar el núcleo en `mensajeInicial`; en `herramientas-servidor.ts`, sumar los dos `case`.
    - **Claude Code:** sumar `contexto?` a `correrAgenteCode` y pasarlo desde la ruta.
    - **Oficina y empresa:** hacer `contextoParaGemini` async con el núcleo y agregar `await` en los dos lugares donde se llama; anotar las entregas.
-6. Pantalla del Cerebro: bloque «Lo que hizo cada uno» (componente y CSS nuevos), revisado con `mcp__21st__check`.
-7. Una línea en `cerebro/AHORA.md`.
-8. Correr los 5 controles y hacer el commit.
+4. Pantalla del Cerebro: bloque «Lo que hizo cada uno» (componente y CSS nuevos), revisado con `mcp__21st__check`.
+5. Una línea en `cerebro/AHORA.md`.
+6. Correr los 5 controles y hacer el commit.
