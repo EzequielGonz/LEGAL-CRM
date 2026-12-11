@@ -114,3 +114,15 @@ Todas las ramas: tipos, lint y pruebas unitarias en verde en su copia. **Ninguna
 | Revisión de código de TODO el panel → `reviews/code-review-panel.md` | acacc2e9331f38d6a | Cron revisado; seguía con webhooks |
 | Auditoría de rendimiento de TODO el panel → `reviews/audit-as-perf-eng.md` (con Top 10) | a58b17a4b8943b013 | Iba por /api/oficina y el estado de perfiles |
 **Al retomar, en orden:** 1) terminar migraciones y verificarlas en la base; 2) respaldo `respaldo/main-AAAAMMDD-…` y publicar a main; confirmar deploy READY en Vercel; 3) cerrar las 3 auditorías y armar un plan de arreglos (rol senior-engineer de 10x-Team, pedido por el dueño); 4) actualizar cerebro, memoria, AHORA, mapa de graphify y los .md (pedido del dueño); 5) informe final con tablas. Artefactos: mañana.
+
+## Cierre 11/12 08:30 UTC
+
+Publicado en main `48a5931`, con respaldo en `respaldo/main-20261211-0816`. Vercel quedó READY y sin errores. La base tiene 13 de 14 migraciones (falta la 0691: secreto en Vault, con el OK del dueño). La auditoría completa está en `reviews/audit-plan-full.md`, con los informes A, B y C en `reviews/full-audit/`. Los mapas quedaron regenerados.
+
+**Lo próximo, en orden:**
+
+1. Arreglar los críticos de la auditoría: Gemini por un único punto con tope; franja horaria, tope y límites en el formulario y los webhooks; orden 18 en la interfaz; rendimiento.
+2. La 0691, si el dueño da el OK.
+3. Artefactos.
+4. Consejos de 20.
+5. Landings.

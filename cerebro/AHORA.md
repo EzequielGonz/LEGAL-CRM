@@ -1,9 +1,19 @@
 ---
 description: Una línea por frente con el estado verificado y qué sigue. Se carga entera al abrir cada sesión. Se actualiza al cerrar cada tarea y en cada lectura del negocio (más de 24 h).
-actualizado: 2026-12-05
+actualizado: 2026-12-11
 ---
 
 # Ahora: cada frente
+
+**Vuelta del 11/12 (08:30 UTC), verificada:**
+
+- Producción quedó en main `48a5931` (Vercel `dpl_CYHEJxM8…`, READY, sin errores 15 min después). El respaldo anterior es `respaldo/main-20261211-0816` (`c964fe3`).
+- Base: 13 de 14 migraciones aplicadas y verificadas (0665 a 0699, 0 índices inválidos). Falta la 0691 (informe del Cerebro): necesita cargar en Vault el secreto `crm_cron_secret`, con el OK del dueño. La 0666 no se aplica (orden 18).
+- Campañas: 0 enviando y 13 pausadas. «3000D Base Fría» (Coberturas) la pausé a pedido del dueño; la reanuda él.
+- Gemini responde 402 por falta de crédito: el dueño carga crédito en su misma cuenta de AI Studio.
+- Auditoría completa de 10 miradas en `reviews/audit-plan-full.md`: aprobado con cambios, 12 críticos ordenados. Sigue arreglarlos de a tandas (primero Gemini con tope, el formulario y los webhooks, y terminar la orden 18 en la interfaz).
+- Mapas de graphify regenerados el 11/12.
+- Pendiente para después: artefactos, consejos de 20 y landings.
 
 Última lectura del negocio: 2026-12-04 16:00 (base de Supabase, solo lectura, conteos propios de Claude; redes: programado de VITA en Metricool). La anterior, del 29/11, queda en la bitácora.
 
