@@ -14,6 +14,8 @@ import { identificadorModelo } from "@/lib/agentes/modelo";
 import { llamarGemini } from "@/lib/presupuesto/llamada";
 import { chequearTopeClaude, vaciarCachePresupuestoClaude } from "@/lib/presupuesto/servidor";
 import { anotarGastoClaude } from "@/lib/presupuesto/llamada";
+import { contextoDelCerebro } from "@/lib/cerebro/nucleo/contexto-servidor";
+import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
 
 export const dynamic = "force-dynamic";
 // Respuestas largas con pensamiento: el plazo largo de la casa.
@@ -156,7 +158,8 @@ export async function POST(request: Request) {
 
   const inicio = Date.now();
   const codificar = new TextEncoder();
-  const sistema = textoSistema({ hoy: hoy(), instrucciones, estilo, busquedaWeb: busquedaWeb && !esG, conexiones });
+  // Orden 22: el chat toma su contexto del núcleo común del Cerebro (lo mismo que las demás piezas).
+  const sistema = [textoSistema({ hoy: hoy(), instrucciones, estilo, busquedaWeb: busquedaWeb && !esG, conexiones }), await contextoDelCerebro({ para: "chat_claude" })].filter(Boolean).join("\n\n");
   const herramientas = [...(conexiones ? declaracionesClaude() : []), ...(busquedaWeb && !esG ? [herramientaBusqueda(modelo.pensamientoAdaptativo)] : [])];
   let actual: ReturnType<ReturnType<typeof claude>["messages"]["stream"]> | null = null;
 
@@ -316,6 +319,8 @@ export async function POST(request: Request) {
         esG ? Promise.resolve() : anotarGastoClaude({ origen: "chat", modelo: modelo.id, precio: modelo.precio, uso, extraUsd, chatId, latenciaMs: Date.now() - inicio, resultado: estado === "error" ? "error" : estado === "cortado" ? "cortado" : texto ? "enviado" : "sin_texto", error }),
         actualizarChat(chatId, {}).catch(() => null),
       ]);
+      // Orden 22: la respuesta que usó datos del panel queda en la bitácora común del Cerebro.
+      if (texto && consultas.length > 0) anotarAlTerminar({ pieza: "chat_claude", rol: "chat", queHizo: `Respondió en el chat de Claude con datos del panel: ${consultas.join(", ")}.`, referencia: `chat ${chatId}` });
 
       // Título automático con el modelo más barato de la lista (solo en el chat nuevo y si respondió bien).
       if (esNuevo && estado === "ok" && texto && !esG) {

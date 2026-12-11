@@ -29,7 +29,7 @@ Es una sola puerta para leer y otra para escribir, y todas las piezas usan las m
 | Pieza (`para`) | Lee el núcleo | Anota en la bitácora |
 | --- | --- | --- |
 | `jarvis` | pendiente de conectar | pendiente |
-| `chat_claude` | pendiente | pendiente |
+| `chat_claude` | sí: el sistema del chat suma el núcleo (`api/claude/chat/route.ts`) | sí: cada respuesta que usó datos del panel |
 | `agente` | pendiente (en el primer mensaje) | herramienta `anotar_en_cerebro` (declarada; falta conectarla) |
 | `claude_code` | pendiente | pendiente |
 | `oficina` | pendiente (`contextoParaGemini` → núcleo) | pendiente |
