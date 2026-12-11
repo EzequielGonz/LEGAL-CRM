@@ -27,6 +27,7 @@ import {
   type UsoGastoIA,
 } from "./reglas";
 import { conTiempoMaximo } from "./tiempo";
+import { filaGastoClaude, type GastoClaude } from "@/lib/claude/precios";
 
 export interface PedidoIA {
   /** Perfil que paga: `area` o `rubroId` (sin perfil, suma solo al mes). */
@@ -70,6 +71,22 @@ export async function anotarGastoIA(g: GastoLlamadaIA): Promise<void> {
     if (error) console.error("[gasto-sin-registrar] No se pudo guardar el gasto de IA (no se cuenta en el tope):", error.message, { uso: g.uso, herramientas: g.herramientas });
   } catch (err) {
     console.error("[gasto-sin-registrar] No se pudo guardar el gasto de IA:", err instanceof Error ? err.message : err);
+  }
+}
+
+/**
+ * Anota el gasto de una llamada a Claude en claude_gasto (11/12): es la tabla
+ * del tope de Claude, separado del de Gemini (agent_turn_logs no se toca).
+ * Nunca lanza.
+ */
+export async function anotarGastoClaude(g: GastoClaude): Promise<void> {
+  try {
+    const { error } = await createAdminClient()
+      .from("claude_gasto" as any)
+      .insert(filaGastoClaude(g) as any);
+    if (error) console.error("[gasto-sin-registrar] No se pudo guardar el gasto de Claude (no se cuenta en el tope):", error.message, { origen: g.origen });
+  } catch (err) {
+    console.error("[gasto-sin-registrar] No se pudo guardar el gasto de Claude:", err instanceof Error ? err.message : err);
   }
 }
 

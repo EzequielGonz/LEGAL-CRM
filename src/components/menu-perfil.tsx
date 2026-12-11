@@ -258,6 +258,13 @@ export function MenuPerfil({
               Cerebro<span className="sr-only"> (se abre en una pestaña nueva)</span>
             </span>
           </Link>
+          {/* 11/12 (ORDENES 19): Claude, al lado del Cerebro y aparte de Jarvis: chat con modelo y esfuerzo. */}
+          <Link href="/claude" prefetch={false} target="_blank" rel="noopener" title={plegado ? "Claude (se abre en una pestaña nueva)" : undefined} className="menu-item menu-pie-claude flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium">
+            <Icono nombre="claude" className="h-[18px] w-[18px] shrink-0" />
+            <span className="menu-texto">
+              Claude<span className="sr-only"> (se abre en una pestaña nueva)</span>
+            </span>
+          </Link>
           <div className="menu-texto">
             <SelectorModo />
             <InterruptorTutorial />

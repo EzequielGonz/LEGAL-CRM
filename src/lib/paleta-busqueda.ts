@@ -88,6 +88,7 @@ export function pantallasDelMenu(secciones: SeccionMenu[]): ResultadoPaleta[] {
 export function pantallasGenerales(slug: SlugPerfil | null): ResultadoPaleta[] {
   const lista: ResultadoPaleta[] = [
     { id: "pantalla:/cerebro", tipo: "pantalla", titulo: "Cerebro", detalle: "Memoria, pendientes y órdenes", href: "/cerebro", palabras: "memoria preguntale ensenale ordenale" },
+    { id: "pantalla:/claude", tipo: "pantalla", titulo: "Claude", detalle: "Chat con modelo y esfuerzo, aparte de Jarvis", href: "/claude", palabras: "claude anthropic chat modelo esfuerzo" },
     { id: "pantalla:/cerebro#mapa", tipo: "pantalla", titulo: "Mapa del código", detalle: "Dentro del Cerebro", href: "/cerebro#mapa", palabras: "graphify mapa codigo" },
     { id: "pantalla:/oficina", tipo: "pantalla", titulo: "Oficina", detalle: "Tareas para los agentes", href: "/oficina", palabras: "tareas agentes arena gemini" },
     { id: "pantalla:/asistente", tipo: "pantalla", titulo: "Jarvis · los cuatro perfiles", detalle: "Pantalla completa", href: "/asistente", palabras: "asistente secretario" },

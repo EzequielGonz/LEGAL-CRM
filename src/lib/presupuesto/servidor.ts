@@ -11,13 +11,16 @@ import { AREA_TO_RUBRO_ID, RUBRO_IDS } from "@/lib/rubros";
 import { startOfArgentinaDay } from "@/lib/horario";
 import {
   calcularGasto,
+  CLAVE_PRESUPUESTO_CLAUDE,
   CLAVE_PRESUPUESTO_GEMINI,
+  CONFIG_PRESUPUESTO_CLAUDE_POR_DEFECTO,
   CONFIG_PRESUPUESTO_POR_DEFECTO,
   evaluarPresupuesto,
   inicioDeMesArgentina,
   mesAr,
   normalizarConfig,
   textoAvisoPresupuesto,
+  textoAvisoPresupuestoClaude,
   type ConfigPresupuesto,
   type DecisionPresupuesto,
   type FilaGasto,
@@ -133,6 +136,86 @@ export async function vigilarPresupuesto(ahora: Date = new Date()): Promise<{ av
     if (d.estado === "tope_dia") await enviar(`presupuesto:gemini:tope_dia:${p.slug}:${dia}`, d, p.nombre);
   }
   return { avisados, estadoMes: mesDecision.estado };
+}
+
+// --- Claude (11/12, ORDENES 19): el mismo sistema, otro proveedor y otro tope ------------
+//
+// Diferencia con Gemini: si no se puede medir el gasto de Claude (por ejemplo,
+// falta aplicar la migración 0700), Claude NO se llama. Es un gasto a pedido de
+// los dueños, no la respuesta de un bot a una persona (mismo criterio que la Oficina).
+
+export async function leerConfigPresupuestoClaude(): Promise<ConfigPresupuesto> {
+  const { data } = await createAdminClient().from("system_settings").select("value").eq("key", CLAVE_PRESUPUESTO_CLAUDE).maybeSingle();
+  return normalizarConfig((data as any)?.value ?? null, CONFIG_PRESUPUESTO_CLAUDE_POR_DEFECTO);
+}
+
+/** Gasto de Claude del mes (USD), de la tabla claude_gasto. Lanza si no se puede leer. */
+export async function leerGastoClaude(ahora: Date = new Date()): Promise<{ config: ConfigPresupuesto; mesUsd: number }> {
+  const [config, r] = await Promise.all([
+    leerConfigPresupuestoClaude().catch(() => CONFIG_PRESUPUESTO_CLAUDE_POR_DEFECTO),
+    (createAdminClient() as any).rpc("gasto_claude_resumen", { p_desde_mes: inicioDeMesArgentina(ahora).toISOString() }),
+  ]);
+  if (r.error) throw new Error(`No se pudo leer el gasto de Claude: ${r.error.message}`);
+  const mesUsd = Number(r.data);
+  return { config, mesUsd: Number.isFinite(mesUsd) ? mesUsd : 0 };
+}
+
+let _cacheClaude: { at: number; config: ConfigPresupuesto; mesUsd: number } | null = null;
+
+/** Solo pruebas y después de anotar un gasto grande: vacía la memoria del tope de Claude. */
+export function vaciarCachePresupuestoClaude() {
+  _cacheClaude = null;
+}
+
+/**
+ * ¿Se puede llamar a Claude ahora? Memoria de 20 s (el chat consulta en cada
+ * mensaje). Si no se puede medir, frena con el motivo.
+ */
+export async function chequearTopeClaude(ahora: Date = new Date()): Promise<DecisionPresupuesto> {
+  try {
+    if (!_cacheClaude || ahora.getTime() - _cacheClaude.at >= 20_000) {
+      const { config, mesUsd } = await leerGastoClaude(ahora);
+      _cacheClaude = { at: ahora.getTime(), config, mesUsd };
+    }
+    return evaluarPresupuesto({ mesUsd: _cacheClaude.mesUsd, diaPerfilUsd: 0 }, _cacheClaude.config);
+  } catch (err) {
+    console.error("[presupuesto/claude] No se pudo medir el gasto; Claude no corre:", (err as any)?.message ?? err);
+    return { estado: "tope_mes", bloquea: true, gastoMesUsd: 0, gastoDiaPerfilUsd: 0, porcentajeMes: 0, motivo: "No pude medir el gasto de Claude (¿falta aplicar la migración 0700?)." };
+  }
+}
+
+export interface ResumenPresupuestoClaude {
+  mensualUsd: number;
+  mesUsd: number;
+  porcentajeMes: number;
+  estado: DecisionPresupuesto["estado"];
+  bloquea: boolean;
+  motivo: string;
+  medido: boolean;
+}
+
+/** Resumen para la pantalla Claude y los interruptores. Nunca lanza. */
+export async function resumenPresupuestoClaude(ahora: Date = new Date()): Promise<ResumenPresupuestoClaude> {
+  try {
+    const { config, mesUsd } = await leerGastoClaude(ahora);
+    const d = evaluarPresupuesto({ mesUsd, diaPerfilUsd: 0 }, config);
+    return { mensualUsd: config.mensualUsd, mesUsd, porcentajeMes: d.porcentajeMes, estado: d.estado, bloquea: d.bloquea, motivo: d.motivo, medido: true };
+  } catch {
+    const d = CONFIG_PRESUPUESTO_CLAUDE_POR_DEFECTO;
+    return { mensualUsd: d.mensualUsd, mesUsd: 0, porcentajeMes: 0, estado: "tope_mes", bloquea: true, motivo: "No pude medir el gasto de Claude (¿falta aplicar la migración 0700?).", medido: false };
+  }
+}
+
+/** Lo corre el latido junto con el de Gemini: aviso al 80 % y al tope del mes de Claude (uno por mes). */
+export async function vigilarPresupuestoClaude(ahora: Date = new Date()): Promise<{ avisados: number; estadoMes: string }> {
+  if (!process.env.ANTHROPIC_API_KEY) return { avisados: 0, estadoMes: "sin_clave" };
+  const { config, mesUsd } = await leerGastoClaude(ahora);
+  const d = evaluarPresupuesto({ mesUsd, diaPerfilUsd: 0 }, config);
+  if (d.estado !== "aviso" && d.estado !== "tope_mes") return { avisados: 0, estadoMes: d.estado };
+  const { sendToDevices } = await import("@/lib/push");
+  const clave = `presupuesto:claude:${d.estado === "tope_mes" ? "tope_mes" : "80"}:${mesAr(ahora)}`;
+  const { results } = await sendToDevices({ ...textoAvisoPresupuestoClaude(d), tag: "presupuesto-claude", kind: "aviso", eventKey: clave });
+  return { avisados: results.some((x) => x.status === "enviado") ? 1 : 0, estadoMes: d.estado };
 }
 
 export { CONFIG_PRESUPUESTO_POR_DEFECTO };

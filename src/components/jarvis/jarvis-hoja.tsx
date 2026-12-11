@@ -23,6 +23,8 @@ import { cuerpoAdjuntos, prepararAdjunto, type AdjuntoListo } from "@/components
 import { ACEPTA_ADJUNTOS } from "@/lib/jarvis/adjuntos";
 import { AYUDA_ALCANCE, ETIQUETA_ALCANCE, claveCharla } from "@/lib/jarvis/alcance";
 import { JvBorrador } from "@/components/jarvis/jv-borrador";
+import { InterruptorClaude } from "@/components/ia/interruptor-claude";
+import { motorParaEnviar } from "@/components/ia/preferencia-claude";
 
 type Alcance = "perfil" | "todos";
 /** Arreglos 06/12: el alcance se guarda por perfil, así elegir «Los cuatro» en uno no abre así los otros. */
@@ -210,6 +212,8 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
             ruta,
             mensajes: historial.filter((m) => !m.error).map((m) => ({ rol: m.rol === "jarvis" ? "asistente" : "usuario", texto: m.texto })),
             ...envio,
+            // 11/12 (ORDENES 19): interruptor «Usar Claude» (mismo que en /asistente).
+            motor: motorParaEnviar("jarvis") ?? { usar: "gemini" },
           }),
         });
         const data = await res.json().catch(() => ({}));
@@ -469,6 +473,7 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
                   )}
                 </div>
               )}
+              <InterruptorClaude ambito="jarvis" compacto className="jv-claude" />
               <form
                 className={escuchando ? "jv-form2 jv-form2-escucha" : "jv-form2"}
                 onSubmit={(e) => {
