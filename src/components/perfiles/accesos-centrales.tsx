@@ -8,10 +8,9 @@ import Link from "next/link";
  */
 const PASTILLAS: readonly { href: string; texto: string; externo?: boolean }[] = [
   { href: "/cerebro", texto: "Cerebro" },
+  // Un solo acceso a Claude (11/12, pedido del dueño: «simplificalo en uno solo»). «Claude Code»
+  // redirige a /claude y «Abrir en claude.ai/code» queda en el menú «⋯» de esa pantalla.
   { href: "/claude", texto: "Claude" },
-  { href: "/claude-code", texto: "Claude Code" },
-  // 11/12 (ORDENES 20): la versión web abre claude.ai/code en una pestaña nueva.
-  { href: "https://claude.ai/code", texto: "Claude Code web", externo: true },
   { href: "/oficina", texto: "Oficina" },
   { href: "/laboratorio", texto: "Laboratorio de bots" },
   { href: "/asistente", texto: "Jarvis" },

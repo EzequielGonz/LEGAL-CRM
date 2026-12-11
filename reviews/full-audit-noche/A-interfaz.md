@@ -64,4 +64,5 @@ No se llegaron a correr (`audit-as-design-eng`, `audit-as-ux-eng`, `audit-as-fro
 
 | Paso | Estado | Commit |
 |---|---|---|
-| Informe inicial con lo comprobado | Hecho | este commit |
+| Informe inicial con lo comprobado | Hecho | `dce1c6b8` |
+| Un solo acceso «Claude» en el menú, en `/perfiles` y en Ctrl+K; `/claude-code` redirige a `/claude` (archivos conservados, con nota) | Hecho | ver `git log` («Claude: un solo acceso…») |

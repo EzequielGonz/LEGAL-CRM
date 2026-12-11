@@ -1,36 +1,19 @@
-import Link from "next/link";
-import { requirePageSession } from "@/lib/acceso/pagina";
-import { ClaudeCode } from "@/components/claude-code/claude-code";
-import { hayClaveClaude } from "@/lib/claude/cliente";
-import { hayTokenGithub } from "@/lib/github/repo";
-import "../claude/claude.css";
-import "./claude-code.css";
+import { redirect } from "next/navigation";
 
-export const metadata = { title: "Claude Code" };
 export const dynamic = "force-dynamic";
 
 /**
- * Claude Code en el panel (11/12, ORDENES 20). Pedido del dueño: «desde el
- * mismo panel que pueda usarte como aca… y pueda editar absolutamente todo» ·
- * «replica este mismo claude en el panel. literalmente». Un agente programador
- * que trabaja sobre el repo en una rama nueva por sesión; los dueños publican
- * en main con respaldo previo. No toca la base, Vercel ni las claves.
+ * /claude-code redirige a /claude (11/12, pedido del dueño: «por qué pusiste 3
+ * botones de claude, simplificalo en uno solo»). Hay un solo Claude: el agente
+ * que hace los cambios y el chat viven en la misma pantalla.
+ *
+ * Nada se borra: la pantalla vieja de Claude Code sigue en
+ * `src/components/claude-code/claude-code.tsx` y `./claude-code.css` (este CSS lo
+ * sigue importando /claude para el panel de cambios). Sus rutas de la API
+ * (`/api/claude-code/**`) siguen andando: las usa el panel de archivos
+ * cambiados del agente. Para volver a mostrarla, restaurar esta página desde
+ * el historial de git (commit anterior a este cambio).
  */
-export default async function ClaudeCodePage() {
-  const sesion = await requirePageSession();
-  if (!sesion.ok) return sesion.fallback;
-  return (
-    <main id="claude-code" className="cl-pagina">
-      <nav className="cl-arriba" aria-label="Volver">
-        <Link href="/perfiles" prefetch={false} className="cl-volver">
-          ← Panel
-        </Link>
-        <span className="cl-marca">Claude Code</span>
-        <Link href="/claude" prefetch={false} className="cl-volver cc-arriba-enlace">
-          Chat de Claude
-        </Link>
-      </nav>
-      <ClaudeCode hayClave={hayClaveClaude()} hayToken={hayTokenGithub()} />
-    </main>
-  );
+export default function ClaudeCodePage() {
+  redirect("/claude");
 }
