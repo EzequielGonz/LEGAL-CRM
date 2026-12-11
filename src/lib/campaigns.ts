@@ -20,6 +20,7 @@ import { mapConTope } from "@/lib/concurrencia";
 import { cortarTanda, elegirTextoAlAzar, esperaParaRepartir, estadoDelPlan, fechaArgentina, instanteDelDia, minutosArgentina, pausaEntreTandas, planDelDia } from "@/lib/wasender/ritmo-humano";
 import { enviarPorWasender } from "@/lib/wasender/envio";
 import { frenaPorTope, TEXTO_TOPE } from "@/lib/contacto/tope";
+import { taparTelefono, taparTelefonosEnObjeto } from "@/lib/privacidad/registros";
 import { frenoRespuestaSalteado, PREFIJO_FRENO_RESPUESTA } from "@/lib/wasender/ritmo";
 import { FRENO_131049, desdeFreno131049, evaluarFreno131049 } from "@/lib/envios/freno-131049";
 import { reordenarPendientesPorGravedad } from "@/lib/campaign-recipients";
@@ -636,13 +637,14 @@ async function tickLocked(
     return { campaignId, action: "failed_send", detail: note };
   }
 
-  // Log completo de la respuesta de Meta: antes esto se descartaba, así que
-  // si un mensaje quedaba marcado "enviado" en el panel pero nunca llegaba
-  // al celular, no había forma de ver qué había contestado realmente la
-  // API. Con este log, la próxima vez se puede revisar en los logs de Vercel.
+  // Log de la respuesta de Meta: antes esto se descartaba, así que si un
+  // mensaje quedaba marcado "enviado" en el panel pero nunca llegaba al
+  // celular, no había forma de ver qué había contestado realmente la API.
+  // 11/12 (auditoría B, P5): sin teléfonos en los registros: van el id del
+  // destinatario y del mensaje, y la respuesta con los números tapados.
   console.log(
-    `[campaigns] Respuesta de ${wa ? "Wasender" : "Meta"} al enviar a ${phone} (campaña ${campaign.id}):`,
-    JSON.stringify(sendResult)
+    `[campaigns] Respuesta de ${wa ? "Wasender" : "Meta"} al enviar (campaña ${campaign.id}, destinatario ${claim.id}, ${taparTelefono(phone)}):`,
+    JSON.stringify(taparTelefonosEnObjeto(sendResult))
   );
 
   const messageId: string = sendResult.messages[0].id;

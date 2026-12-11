@@ -6,6 +6,7 @@ import { INCIDENCE_LABEL, QUARANTINE_REASON_LABEL, summarizeQuarantine } from "@
 import { filtroRetenidosDelPerfil, rotuloPerfilDeRetenido } from "@/lib/definiciones/retenidos";
 import { DETENTION_LABEL, type DetentionMotive } from "@/lib/detention";
 import { ReviewAction } from "@/components/revision/review-action";
+import { AVISO_SIN_FIRMA, CONFIRMAR_SIN_FIRMA, esSinFirma } from "@/lib/webhooks/reprocesar";
 import { Pager, pageFromParam } from "@/components/ui/pager";
 import { AdjuntosLista } from "@/components/adjuntos/adjuntos-lista";
 import { ResumenSeccion } from "@/components/nivel/resumen-seccion";
@@ -416,10 +417,16 @@ async function Retenidos({ searchParams, page, slug }: { searchParams: { estado?
                     {` · ${rotuloPerfilDeRetenido(q.rubro_id)}`}
                     {q.reviewed_action ? ` · ${q.reviewed_action}${q.note ? `: ${q.note}` : ""}` : ""}
                   </p>
+                  {esSinFirma(q.reason) && !q.reviewed_at && <p className="mt-1 text-xs font-medium text-red-700">{AVISO_SIN_FIRMA}</p>}
                 </div>
                 {!q.reviewed_at && (
                   <div className="flex shrink-0 flex-wrap gap-2 sm:max-w-xs">
-                    <ReviewAction endpoint={`/api/revision/retenidos/${q.id}`} extra={{ accion: "reprocesar" }} label="Reprocesar" />
+                    {esSinFirma(q.reason) ? (
+                      // 11/12 (auditoría B, C6): sin firma de Meta, reprocesar pide escribir «SIN FIRMA».
+                      <ReviewAction endpoint={`/api/revision/retenidos/${q.id}`} extra={{ accion: "reprocesar" }} label="Reprocesar" tone="danger" confirmWord={CONFIRMAR_SIN_FIRMA} />
+                    ) : (
+                      <ReviewAction endpoint={`/api/revision/retenidos/${q.id}`} extra={{ accion: "reprocesar" }} label="Reprocesar" />
+                    )}
                     <ReviewAction endpoint={`/api/revision/retenidos/${q.id}`} extra={{ accion: "descartar" }} label="Descartar" tone="plain" />
                   </div>
                 )}

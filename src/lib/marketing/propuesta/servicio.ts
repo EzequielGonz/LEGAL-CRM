@@ -1,6 +1,6 @@
 /**
  * Propuesta en PDF para el primer mensaje de Marketing (04/12).
- * Gemini (el mismo de los bots, dentro del tope autorizado) escribe el
+ * Gemini (el mismo de los bots, dentro del tope autorizado, 11/12: por llamarGemini) escribe el
  * contenido con el análisis del negocio; pdf-lib arma el PDF; se guarda en
  * el depósito privado y se entrega un enlace firmado para que Meta lo
  * descargue. Una propuesta por negocio: si ya existe, se reutiliza.
@@ -8,6 +8,8 @@
 import { GoogleGenAI } from "@google/genai";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { identificadorModelo } from "@/lib/agentes/modelo";
+import { IAFrenadaPorTopeError, llamarGemini } from "@/lib/presupuesto/llamada";
+import { RUBRO_IDS } from "@/lib/rubros";
 import { BUCKET_SALIENTES } from "@/lib/adjuntos/salientes";
 import { logMarketingEvent } from "../leads";
 import { armarPdfPropuesta } from "./pdf";
@@ -20,12 +22,18 @@ export type ResultadoPropuesta =
 /** Generador del contenido, separable para pruebas. */
 export type GeneradorContenido = (prompt: string) => Promise<{ texto: string; tokensEntrada: number; tokensSalida: number }>;
 
+// 11/12 (auditoría B): la propuesta pasa por el tope de gasto del mes, con tiempo máximo y gasto anotado
+// en agent_turn_logs. Con el tope alcanzado no se arma el PDF y, sin PDF, no sale el mensaje (orden 15).
 const generadorGemini: GeneradorContenido = async (prompt) => {
-  const r = await new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }).models.generateContent({
-    model: identificadorModelo(),
-    contents: [{ role: "user", parts: [{ text: prompt }] }],
-    config: { responseMimeType: "application/json", temperature: 0.4, maxOutputTokens: 2500 },
-  });
+  const llamada = await llamarGemini({ quien: { rubroId: RUBRO_IDS.marketing }, uso: "analisis", herramientas: ["marketing", "propuesta_pdf"], tiempoMaximoMs: 25_000 }, (abortSignal) =>
+    new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }).models.generateContent({
+      model: identificadorModelo(),
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      config: { responseMimeType: "application/json", temperature: 0.4, maxOutputTokens: 2500, abortSignal },
+    })
+  );
+  if (llamada.frenada) throw new IAFrenadaPorTopeError(llamada.decision);
+  const r = llamada.respuesta;
   const u: any = (r as any).usageMetadata ?? {};
   return { texto: r.text ?? "", tokensEntrada: u.promptTokenCount ?? 0, tokensSalida: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0) };
 };
@@ -60,6 +68,7 @@ export async function propuestaParaLead(leadId: string, nombreNegocio: string): 
         tokens = { entrada: tokens.entrada + r.tokensEntrada, salida: tokens.salida + r.tokensSalida };
         contenido = validarContenido(r.texto, datos.nombre);
       } catch (e: any) {
+        if (e instanceof IAFrenadaPorTopeError) return { ok: false, motivo: "La IA está frenada por el tope de gasto del mes: no se armó la propuesta en PDF y el mensaje no sale." };
         if (i === 1) return { ok: false, motivo: `Gemini no pudo escribir la propuesta: ${String(e?.message ?? e).slice(0, 160)}` };
       }
     }

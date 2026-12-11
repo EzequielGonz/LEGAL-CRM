@@ -9,6 +9,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { resumenConocimiento } from "@/lib/conocimiento/panel";
 import { getProfileMetrics } from "@/lib/metrics";
 import { identificadorModelo } from "@/lib/agentes/modelo";
+import { IAFrenadaPorTopeError, anotarGastoIA, llamarGemini } from "@/lib/presupuesto/llamada";
 import { puntajeBot } from "@/lib/agentes/puntaje";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { SLUGS_PERFIL, marcaDe, type SlugPerfil } from "@/lib/marca";
@@ -135,12 +136,18 @@ function gemini() {
   return _cliente;
 }
 
-async function textoJson(prompt: string): Promise<string> {
-  const r = await gemini().models.generateContent({
-    model: identificadorModelo(),
-    contents: [{ role: "user", parts: [{ text: prompt }] }],
-    config: { responseMimeType: "application/json" },
-  });
+// 11/12 (auditoría B): pasa por el tope de gasto del mes, con tiempo máximo y gasto anotado. Frenada,
+// lanza: quien la usa ya trata el error (sin propuesta, con el aviso de siempre).
+async function textoJson(prompt: string, rubroId: string | null): Promise<string> {
+  const llamada = await llamarGemini({ quien: { rubroId }, uso: "analisis", herramientas: ["asistente", "texto_json"], tiempoMaximoMs: 25_000 }, (abortSignal) =>
+    gemini().models.generateContent({
+      model: identificadorModelo(),
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      config: { responseMimeType: "application/json", abortSignal },
+    })
+  );
+  if (llamada.frenada) throw new IAFrenadaPorTopeError(llamada.decision);
+  const r = llamada.respuesta;
   return (r.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? "").join("");
 }
 
@@ -222,14 +229,14 @@ async function guardarPropuesta(rubroId: string, tipo: string, titulo: string, r
 
 const FORMATO_LABEL: Record<string, string> = { post: "posteos", historia: "historias", carrusel: "carruseles" };
 
-async function generarPiezas(brief: BriefCorto, huecos: Hueco[], temas: string | null): Promise<{ piezas: (PiezaGenerada & { hueco: Hueco })[]; descartadas: number }> {
+async function generarPiezas(brief: BriefCorto, huecos: Hueco[], temas: string | null, rubroId: string | null): Promise<{ piezas: (PiezaGenerada & { hueco: Hueco })[]; descartadas: number }> {
   const TAMANO = 14;
   const tandas: Hueco[][] = [];
   for (let i = 0; i < huecos.length; i += TAMANO) tandas.push(huecos.slice(i, i + TAMANO));
   const resultados = await Promise.all(
     tandas.map(async (t) => {
       try {
-        return validarPiezas(await textoJson(promptPublicaciones(brief, t, temas)), t);
+        return validarPiezas(await textoJson(promptPublicaciones(brief, t, temas), rubroId), t);
       } catch {
         return { piezas: [], descartadas: t.length };
       }
@@ -317,7 +324,7 @@ async function ejecutar(nombre: string, args: Record<string, unknown>, ctx: Cont
       if (huecos.length > 120) return { error: "Es demasiado para una sola vez: pedí hasta 120 piezas (por ejemplo, un mes)." };
       const brief = await briefCorto(ctx.rubroId, ctx.slug);
       const temas = typeof args.temas === "string" && args.temas.trim() ? args.temas.trim().slice(0, 300) : null;
-      const { piezas, descartadas } = await generarPiezas(brief, huecos, temas);
+      const { piezas, descartadas } = await generarPiezas(brief, huecos, temas, ctx.rubroId);
       if (piezas.length === 0) return { error: "No se pudieron redactar las piezas ahora. Probá de nuevo en un rato." };
       const plan: PiezaPlan[] = piezas.flatMap((p) =>
         pedido.redes.map((canal) => ({ canal, formato: p.formato, fecha: p.hueco.fecha, titular: p.titular, texto: p.texto, diapositivas: p.diapositivas, tema: p.tema }))
@@ -338,7 +345,7 @@ async function ejecutar(nombre: string, args: Record<string, unknown>, ctx: Cont
       const { data: agente } = await s.from("ai_agents").select("id, area, display_name, system_prompt").eq("area", area).maybeSingle();
       if (!agente) return { error: "No se encontró el bot de este perfil." };
       const actual = String((agente as any).system_prompt ?? "");
-      const cambio = validarCambioBot(await textoJson(promptCambioBot(actual, pedido)), actual);
+      const cambio = validarCambioBot(await textoJson(promptCambioBot(actual, pedido), ctx.rubroId), actual);
       if (!cambio) return { error: "No pude preparar un cambio seguro con ese pedido. Probá decirlo de otra forma." };
       const prop = await guardarPropuesta(ctx.rubroId, "cambio_agente", `Cambio en el bot (${area})`, cambio.resumen, {
         area,
@@ -540,7 +547,23 @@ export async function conversarConAsistente(
   const ctx: Contexto = { slug, rubroId, propuestas: [], enlaces: [], vistas: new Map() };
   const nombre = (await briefCorto(rubroId, slug)).nombre;
   const contents = armarContenidos(mensajes, imagenes, opciones.textos ?? []);
-  const texto = await bucleConHerramientas(contents, sistema(slug, nombre, opciones.modo), DECLARACIONES, (n, a) => ejecutar(n, a, ctx));
+  // 11/12 (auditoría B): el gasto de cada charla queda anotado en agent_turn_logs (el tope lo mira la ruta).
+  const tokens = { entrada: 0, salida: 0, razonamiento: 0 };
+  const t0 = Date.now();
+  const anotar = (resultado: "enviado" | "sin_texto" | "error", error?: string) =>
+    anotarGastoIA({ rubroId, uso: "analisis", herramientas: ["asistente"], modelo: identificadorModelo(), tokens, latenciaMs: Date.now() - t0, resultado, error });
+  let texto = "";
+  try {
+    texto = await bucleConHerramientas(contents, sistema(slug, nombre, opciones.modo), DECLARACIONES, (n, a) => ejecutar(n, a, ctx), (u) => {
+      tokens.entrada += u.entrada;
+      tokens.salida += u.salida;
+      tokens.razonamiento += u.razonamiento;
+    });
+  } catch (err) {
+    await anotar("error", String((err as Error)?.message ?? err));
+    throw err;
+  }
+  await anotar(texto ? "enviado" : "sin_texto");
   return { texto: texto || "Listo.", propuestas: ctx.propuestas, enlaces: ctx.enlaces };
 }
 

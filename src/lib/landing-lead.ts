@@ -95,3 +95,42 @@ export function normalizarLead(body: Record<string, unknown> | null, perfilParam
   const consulta = [tipo ? `Tipo: ${tipo}` : null, descripcion || null].filter(Boolean).join("\n");
   return { area, nombre, telefono, email: txt(body.email, 200) || null, consulta, pagina, llegada: redDeLlegada(body.llegada) };
 }
+
+// ---------------------------------------------------------------------------
+// 11/12 (auditoría B, C3): qué deja escrito el formulario según la persona sea
+// nueva o ya exista. El formulario es público y el teléfono no se verifica:
+// cualquiera que sepa un número podía escribir en la ficha de otro. Con una
+// persona que ya existe no se tocan sus notas ni se le mete un mensaje en el
+// chat; queda un evento aparte en el historial de su oportunidad.
+// ---------------------------------------------------------------------------
+
+/** Motivo del evento que deja un formulario que llega con el teléfono de alguien que ya existe. */
+export const MOTIVO_FORMULARIO_EXISTENTE = "formulario_web_contacto_existente";
+/** Largo máximo de la consulta que se guarda en ese evento. */
+export const MAX_CONSULTA_EVENTO = 1000;
+
+export interface PlanFormulario {
+  /** Escribir la consulta en las notas del contacto (solo si lo creó este formulario). */
+  notas: string | null;
+  /** Mensaje en el chat (solo para un contacto nuevo), marcado como formulario web sin verificar. */
+  mensaje: { body: string; metadata: Record<string, unknown> } | null;
+  /** Acreditar la fuente «landing» en la oportunidad (solo si la creó este formulario). */
+  acreditarFuente: boolean;
+  /** Registro aparte para un contacto que ya existía. */
+  evento: { reason: string; detail: Record<string, unknown> } | null;
+}
+
+/** Texto de la consulta tal como queda guardado: siempre dice que vino del formulario web. */
+export function textoConsultaWeb(consulta: string, pagina: string | null): string {
+  return pagina ? `Consulta desde la web (${pagina}):\n${consulta}` : `Consulta desde la web:\n${consulta}`;
+}
+
+export function planFormulario(input: { contactoNuevo: boolean; consulta: string; pagina: string | null; llegada?: string | null }): PlanFormulario {
+  const texto = textoConsultaWeb(input.consulta, input.pagina);
+  const origen = { origen: "formulario_web", verificado: false, pagina: input.pagina, llegada: input.llegada ?? null };
+  if (input.contactoNuevo) {
+    return { notas: `[Landing] ${texto}`, mensaje: { body: texto, metadata: origen }, acreditarFuente: true, evento: null };
+  }
+  const consulta = input.consulta.length > MAX_CONSULTA_EVENTO ? `${input.consulta.slice(0, MAX_CONSULTA_EVENTO)}… [recortado]` : input.consulta;
+  return { notas: null, mensaje: null, acreditarFuente: false, evento: { reason: MOTIVO_FORMULARIO_EXISTENTE, detail: { ...origen, consulta } } };
+}

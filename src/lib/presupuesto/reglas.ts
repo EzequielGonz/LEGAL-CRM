@@ -210,3 +210,72 @@ export function textoAvisoPresupuesto(d: DecisionPresupuesto, perfilNombre?: str
   }
   return { title: "Gasto de IA al 80 % del mes", body: `${d.motivo} Tocá para verlo en Salud.`, url: "/salud" };
 }
+
+// ---------------------------------------------------------------------------
+// 11/12 (auditoría B, C1 y C2): un solo punto de salida a Gemini para lo que
+// corre sin una persona delante (seguimiento, análisis de Marketing,
+// relectura, transcripción, propuesta en PDF…). Estas son sus reglas puras;
+// la llamada está en ./llamada.
+// ---------------------------------------------------------------------------
+
+/** Usos que acepta `agent_turn_logs.uso` (restricción de las migraciones 0638, 0652 y 0690). */
+export type UsoGastoIA = "conversacion" | "analisis" | "evaluacion_plantillas" | "recontacto" | "oficina" | "cerebro";
+
+/** Tiempo máximo por llamada cuando quien llama no indica otro. Por debajo de los 60 s del latido. */
+export const TIEMPO_MAXIMO_IA_MS = 20_000;
+
+/** Tokens que informa Gemini en `usageMetadata` (el razonamiento se cobra como salida). Pura. */
+export function tokensDeRespuestaGemini(r: unknown): Required<TokensTurno> {
+  const u = ((r as any)?.usageMetadata ?? {}) as Record<string, unknown>;
+  const n = (v: unknown) => {
+    const x = Number(v);
+    return Number.isFinite(x) && x > 0 ? Math.round(x) : 0;
+  };
+  return { entrada: n(u.promptTokenCount), salida: n(u.candidatesTokenCount), razonamiento: n(u.thoughtsTokenCount) };
+}
+
+export interface GastoLlamadaIA {
+  rubroId: string | null;
+  uso: UsoGastoIA;
+  herramientas: string[];
+  modelo: string;
+  tokens: TokensTurno;
+  latenciaMs: number;
+  resultado: "enviado" | "sin_texto" | "error";
+  error?: string | null;
+  /** Cargo fijo aparte de los tokens (la búsqueda de Google): se suma como tokens equivalentes. */
+  cargoFijoUsd?: number;
+}
+
+/**
+ * Fila de `agent_turn_logs` para una llamada a Gemini: la misma tabla que usan
+ * los bots, así el gasto cuenta para el tope único del mes. Sin datos de
+ * personas: solo tokens, tiempos y etiquetas. Pura.
+ */
+export function filaGastoIA(g: GastoLlamadaIA, config: Pick<ConfigPresupuesto, "precioEntradaMillon" | "precioSalidaMillon">): Record<string, unknown> {
+  const extra = g.cargoFijoUsd && g.cargoFijoUsd > 0 ? tokensEquivalentesUsd(g.cargoFijoUsd, config) : { entrada: 0, salida: 0 };
+  const entrada = Math.max(0, Math.round(Number(g.tokens.entrada) || 0)) + extra.entrada;
+  const salida = Math.max(0, Math.round(Number(g.tokens.salida) || 0)) + extra.salida;
+  const razonamiento = Math.max(0, Math.round(Number(g.tokens.razonamiento) || 0));
+  return {
+    experiment_id: null,
+    candidato: null,
+    opportunity_id: null,
+    conversation_id: null,
+    rubro_id: g.rubroId,
+    proveedor: "gemini_api",
+    modelo_pedido: g.modelo,
+    modelo_respuesta: null,
+    llamadas: 1,
+    tokens_entrada: entrada,
+    tokens_salida: salida,
+    tokens_razonamiento: razonamiento,
+    costo_usd: costoEstimadoUsd({ entrada, salida, razonamiento }, config),
+    latencia_ms: Math.max(0, Math.round(g.latenciaMs)),
+    herramientas: [...g.herramientas, ...(extra.entrada || extra.salida ? [`cargo_fijo_usd:${g.cargoFijoUsd}`] : [])],
+    resultado: g.resultado,
+    validador_motivos: [],
+    error: g.error ? String(g.error).slice(0, 500) : null,
+    uso: g.uso,
+  };
+}
