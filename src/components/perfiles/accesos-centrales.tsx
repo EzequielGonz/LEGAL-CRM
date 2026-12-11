@@ -8,10 +8,9 @@ import Link from "next/link";
  */
 const PASTILLAS: readonly { href: string; texto: string; externo?: boolean }[] = [
   { href: "/cerebro", texto: "Cerebro" },
+  // 11/12 (traspaso p7/interfaz): un solo botón «Claude». Claude Code del panel y claude.ai/code
+  // están adentro, en el menú «⋯» de la barra de Claude (y en Ctrl+K).
   { href: "/claude", texto: "Claude" },
-  { href: "/claude-code", texto: "Claude Code" },
-  // 11/12 (ORDENES 20): la versión web abre claude.ai/code en una pestaña nueva.
-  { href: "https://claude.ai/code", texto: "Claude Code web", externo: true },
   { href: "/oficina", texto: "Oficina" },
   { href: "/laboratorio", texto: "Laboratorio de bots" },
   { href: "/asistente", texto: "Jarvis" },
