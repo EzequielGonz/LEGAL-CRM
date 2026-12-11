@@ -254,15 +254,17 @@ export const DECLARACIONES = [
   {
     name: "pedir_cambio_de_codigo",
     description:
-      "Para lo que no se puede hacer desde el panel porque hay que programarlo (una pantalla nueva, cambiar cómo funciona algo, un diseño, un arreglo): deja como PROPUESTA una tarea en la Bandeja para Claude con el pedido completo. Al confirmar queda anotada; Claude la toma cuando la responsable le avisa. No cambia nada en el momento.",
+      "Para lo que no se puede hacer desde el panel porque hay que programarlo (una pantalla nueva, cambiar cómo funciona algo, un diseño, un arreglo). Vos NUNCA cambiás código: armás la propuesta (qué, por qué y qué archivos probablemente toca) y queda en la Bandeja para Claude con el estado «Espera tu permiso». Recién cuando el dueño aprieta «Aprobar» en la Bandeja pasa a la cola de la Oficina. No cambia nada en el momento.",
     parametersJsonSchema: {
       type: "object",
       properties: {
         pantalla: { type: "string", description: "Qué pantalla o parte del panel" },
         que_cambiar: { type: "string", description: "Qué hay que cambiar, con el detalle que dio la responsable" },
+        por_que: { type: "string", description: "Por qué conviene el cambio (lo que pidió o lo que se vio)" },
+        archivos: { type: "array", items: { type: "string" }, description: "Archivos del repo que probablemente toca (rutas como src/app/…); si no sabés, dejalo vacío" },
         como_se_comprueba: { type: "string", description: "Cómo se ve que quedó bien hecho" },
       },
-      required: ["que_cambiar"],
+      required: ["que_cambiar", "por_que"],
     },
   },
   {

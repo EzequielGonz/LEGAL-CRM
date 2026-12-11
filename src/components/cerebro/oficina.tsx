@@ -94,14 +94,22 @@ export function Oficina({
   }, []);
 
   const hayMovimiento = tareas.some((t) => t.estado === "en_curso") || arranque?.estado === "disparado" || arranque?.estado === "tomado";
-  // Siempre se refresca sola: cada 8 s si hay movimiento y cada 30 s en reposo (así se ve cuando
-  // Claude o Gemini toman una tarea desde otro lado). Con la pestaña oculta no consulta.
+  // Siempre se refresca sola (así se ve cuando Claude o Gemini toman una tarea desde otro lado). Con la
+  // pestaña oculta no consulta y, al volver, se pone al día una vez.
+  // 10/12 (urgentes): de 8 s a 20 s con movimiento (30 s en reposo): cada consulta cada 8 s ayudaba a agotar la base.
   useEffect(() => {
     const id = setInterval(() => {
       if (typeof document !== "undefined" && document.hidden) return;
       void recargar();
-    }, hayMovimiento ? 8000 : 30000);
-    return () => clearInterval(id);
+    }, hayMovimiento ? 20000 : 30000);
+    const alVolver = () => {
+      if (!document.hidden) void recargar();
+    };
+    document.addEventListener("visibilitychange", alVolver);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", alVolver);
+    };
   }, [hayMovimiento, recargar]);
 
   // «hace 5 min» depende de la hora: se dibuja recién en el cliente para que no difiera del servidor.

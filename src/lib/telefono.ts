@@ -8,7 +8,10 @@ import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
 export interface PhoneProfile {
   slug: RubroSlug;
   rubroId: string;
+  /** Áreas que se ofrecen para elegir (cargar bases, campañas). 10/12 (orden 18): Penal incluida. */
   areas: { value: string; label: string }[];
+  /** Áreas que se leen (datos viejos incluidos): listas y estadísticas. */
+  areasLectura: string[];
   basesPath: string;
   campaignsPath: string;
 }
@@ -17,16 +20,19 @@ export const PHONE_PROFILES: Record<RubroSlug, PhoneProfile> = {
   juridico: {
     slug: "juridico",
     rubroId: RUBRO_IDS.juridico,
+    // 10/12 (orden 18): Penal no se archiva: se lee y se elige como siempre.
     areas: [
       { value: "civil", label: "Civil" },
       { value: "penal", label: "Penal" },
     ],
+    areasLectura: ["civil", "penal"],
     basesPath: "/bases",
     campaignsPath: "/campanas",
   },
   agencia_0km: {
     slug: "agencia_0km",
     rubroId: RUBRO_IDS.agencia_0km,
+    areasLectura: ["agencia_0km"],
     areas: [{ value: "agencia_0km", label: "Agencia 0KM" }],
     basesPath: "/panel/agencia_0km/bases",
     campaignsPath: "/panel/agencia_0km/campanas",
@@ -34,6 +40,7 @@ export const PHONE_PROFILES: Record<RubroSlug, PhoneProfile> = {
   coberturas_medicas: {
     slug: "coberturas_medicas",
     rubroId: RUBRO_IDS.coberturas_medicas,
+    areasLectura: ["coberturas_medicas"],
     areas: [{ value: "coberturas_medicas", label: "Coberturas médicas" }],
     basesPath: "/panel/coberturas_medicas/bases",
     campaignsPath: "/panel/coberturas_medicas/campanas",
@@ -41,6 +48,7 @@ export const PHONE_PROFILES: Record<RubroSlug, PhoneProfile> = {
   marketing: {
     slug: "marketing",
     rubroId: RUBRO_IDS.marketing,
+    areasLectura: ["marketing"],
     areas: [{ value: "marketing", label: "Marketing" }],
     basesPath: "/panel/marketing/bases",
     campaignsPath: "/panel/marketing/campanas",

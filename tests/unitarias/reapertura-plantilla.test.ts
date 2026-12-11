@@ -8,6 +8,7 @@ import {
   decidirComposicion,
   esPlantillaDelRubro,
   fuentesPropuestas,
+  ganaLaReserva,
   horasRestantes,
   leerPedidoReapertura,
   limpiarVariable,
@@ -133,9 +134,16 @@ test("variables: nunca salen saltos de línea, tabulaciones ni textos larguísim
   assert.deepEqual(r.faltan, ["{{3}}"]);
 });
 
-test("variables: nombre propuesto sin mayúsculas sostenidas", () => {
-  assert.equal(nombrePropuesto("ANA MARÍA PÉREZ"), "Ana María Pérez");
-  assert.equal(nombrePropuesto("  ana   de la Fuente "), "ana de la Fuente");
+test("variables: nombre propuesto, el primer nombre como en los demás envíos y sin mayúsculas sostenidas", () => {
+  assert.equal(nombrePropuesto("ANA MARÍA PÉREZ"), "Ana");
+  assert.equal(nombrePropuesto("Juan Carlos Pérez Gómez"), "Juan");
+  assert.equal(nombrePropuesto("PÉREZ, JUAN"), "Juan");
+  assert.equal(nombrePropuesto("  ana   de la Fuente "), "Ana");
+  // Si no parece un nombre de persona, va completo y sin gritar (sigue siendo editable).
+  assert.equal(nombrePropuesto("TALLER DEMO SRL"), "Taller Demo SRL");
+  assert.equal(nombrePropuesto("AUTOS DEL SUR SA"), "Autos del Sur SA");
+  assert.equal(nombrePropuesto("DE LA COSTA S.R.L."), "De la Costa S.R.L.");
+  assert.equal(nombrePropuesto("Kiosco Demo"), "Kiosco Demo");
   assert.equal(nombrePropuesto(null), "");
 });
 
@@ -156,6 +164,23 @@ test("pedido: anti doble clic de un minuto", () => {
   assert.equal(reaperturaReciente(new Date(ahora.getTime() - 30_000), ahora), true);
   assert.equal(reaperturaReciente(new Date(ahora.getTime() - 61_000), ahora), false);
   assert.equal(reaperturaReciente(null, ahora), false);
+});
+
+test("pedido: la reserva antes de Meta deja salir uno solo", () => {
+  const seg = (s: number) => new Date(ahora.getTime() - s * 1000).toISOString();
+  // Solo la mía: sale.
+  assert.equal(ganaLaReserva(7, [{ id: 7, at: seg(0) }], [], ahora), true);
+  // Otra vigente (anterior o posterior a la mía): no sale.
+  assert.equal(ganaLaReserva(7, [{ id: 6, at: seg(1) }, { id: 7, at: seg(0) }], [], ahora), false);
+  assert.equal(ganaLaReserva(7, [{ id: 7, at: seg(0) }, { id: 8, at: seg(0) }], [], ahora), false);
+  // Una liberada (falló seguro sin salir) o de hace más de un minuto no frena.
+  assert.equal(ganaLaReserva(7, [{ id: 6, at: seg(5) }, { id: 7, at: seg(0) }], [6], ahora), true);
+  assert.equal(ganaLaReserva(7, [{ id: 5, at: seg(61) }, { id: 7, at: seg(0) }], [], ahora), true);
+  // Reloj de la base apenas adelantado: cuenta como reciente. Sin fecha: ante la duda, frena.
+  assert.equal(ganaLaReserva(7, [{ id: 6, at: new Date(ahora.getTime() + 2000) }, { id: 7, at: seg(0) }], [], ahora), false);
+  assert.equal(ganaLaReserva(7, [{ id: 6, at: null }, { id: 7, at: seg(0) }], [], ahora), false);
+  // Ids como texto (bigint de la base) también.
+  assert.equal(ganaLaReserva("7", [{ id: 7, at: seg(0) }, { id: "6", at: seg(3) }], ["6"], ahora), true);
 });
 
 test("pedido: en el chat queda la marca de plantilla y el texto que recibió la persona", () => {
@@ -189,7 +214,7 @@ test("pantallas: el botón está en el chat y en la ficha, y la ficha muestra el
   const ficha = readFileSync("src/components/ficha/ficha-section.tsx", "utf8");
   assert.match(ficha, /ventanaCerrada,/);
   assert.match(ficha, /Datos del Excel \(\{excel\.total\}\)/);
-  assert.match(ficha, /filasDelRubro\(aFilasDeBase\(baseRows\), contact\.area\)/);
+  assert.match(ficha, /filasDeBaseDelRubro\(supabase, contactId, \(data as any\)\.area\)/);
   const dialogo = readFileSync("src/components/chat/reabrir-con-plantilla.tsx", "utf8");
   assert.match(dialogo, /showModal\(\)/);
   assert.match(dialogo, /confirmar: true/);
@@ -201,3 +226,39 @@ test("pantallas: el botón está en el chat y en la ficha, y la ficha muestra el
   const agente = readFileSync("src/lib/ai-agent/agent.ts", "utf8");
   assert.match(agente, /datosExcelParaBot\(filasDelRubro\(/);
 });
+
+test("servidor: lo que frena el envío va antes de tomar el chat y la reserva antes de Meta", () => {
+  const servidor = readFileSync("src/lib/chat/reapertura-servidor.ts", "utf8");
+  const cuerpo = servidor.slice(servidor.indexOf("export async function enviarReapertura"));
+  const pos = (t: string) => {
+    const i = cuerpo.indexOf(t);
+    assert.ok(i >= 0, `falta ${t}`);
+    return i;
+  };
+  const toma = pos('s.rpc("claim_manual_send"');
+  assert.ok(pos("manualContactCheck(") < toma, "la detención se mira antes de tomar el chat");
+  assert.ok(pos("confirmTemplateLive(") < toma, "la plantilla viva se mira antes de tomar el chat");
+  assert.ok(pos("reservarEnvio(") < toma, "la reserva va antes de tomar el chat");
+  assert.ok(toma < pos("sendWhatsAppTemplate("), "se toma el chat antes de mandar");
+  // Después de tomar el chat se vuelve a mirar la detención (carrera), como en sendOutboundMessage.
+  assert.ok(cuerpo.indexOf("manualContactCheck(", toma) > toma);
+  // Si es seguro que no salió, la reserva se libera.
+  assert.match(cuerpo, /if \(f\.certainNotSent\) \{\s*\/\/[^\n]*\n\s*await devolverBot\(conversationId, previo\);\s*await liberarReserva/);
+  // Arreglos 06/12: si no sale nada después de tomar el chat, el bot vuelve a como estaba.
+  assert.ok(cuerpo.indexOf("estadoDelBot(conversationId)") < cuerpo.indexOf('s.rpc("claim_manual_send"'), "se guarda el estado del bot antes de tomar el chat");
+  assert.match(cuerpo, /if \(!check\.allowed\) \{\s*await devolverBot\(conversationId, previo\);/);
+});
+
+test("diálogo: avisa si se corta la conexión y el aviso de ventana cerrada solo con plantilla", () => {
+  const dialogo = readFileSync("src/components/chat/reabrir-con-plantilla.tsx", "utf8");
+  // Las dos llamadas tienen catch; al enviar, el texto pide mirar el chat y se trae el estado real.
+  assert.equal((dialogo.match(/\} catch \{/g) ?? []).length, 2);
+  assert.match(dialogo, /Antes de reintentar, mirá en el chat si la plantilla ya salió\./);
+  assert.match(dialogo, /onEnviado\("", \{ incierto: true \}\)/);
+  // El aviso amarillo depende del modo, y la vista previa ya no se anuncia en cada tecla.
+  assert.match(dialogo, /cargando \|\| ctx\?\.modo === "plantilla" \?/);
+  assert.doesNotMatch(dialogo, /rp-burbuja" aria-live/);
+  const hilo = readFileSync("src/components/inbox/conversation-thread.tsx", "utf8");
+  assert.match(hilo, /if \(!info\?\.incierto\) setAiOn\(false\)/);
+});
+

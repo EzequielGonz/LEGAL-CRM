@@ -12,7 +12,7 @@ export interface MensajeJarvis {
   texto: string;
   propuestas?: Propuesta[];
   enlaces?: { href: string; texto: string }[];
-  borradores?: { para: string | null; texto: string }[];
+  borradores?: { para: string | null; texto: string; perfil?: string }[];
   /** Vuelta 6: gráficos y listas armados con lo que leyó Jarvis. */
   tarjetas?: TarjetaJarvis[];
   error?: boolean;

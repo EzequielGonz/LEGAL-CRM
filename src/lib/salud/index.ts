@@ -7,6 +7,7 @@ import { leerEstadoCalidad } from "@/lib/whatsapp/calidad-servidor";
 import { leerEstadoAvisos } from "@/lib/whatsapp/avisos-servidor";
 import { resumenPresupuesto } from "@/lib/presupuesto/servidor";
 import { consultarEstadosLineas } from "@/lib/whatsapp/estado-linea";
+import { conTope } from "@/lib/cifras/memoria";
 import { resumenRetenidosDelPerfil, type RetenidoMinimo } from "@/lib/definiciones/retenidos";
 import type { SlugPerfil } from "@/lib/marca";
 import { evaluarSalud, type DatosSalud, type ItemSalud } from "./reglas";
@@ -67,6 +68,40 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
   const listosP = Promise.all(PERFILES.map((p) => seguro(() => agentReadiness(p.area as any), { ready: false, missing: ["Perfil"] })));
   const calidadP = seguro(() => leerEstadoCalidad(), { at: null, lineas: {} } as Awaited<ReturnType<typeof leerEstadoCalidad>>);
 
+  const SLUG_POR_RUBRO: Record<string, string> = Object.fromEntries(Object.entries(RUBRO_IDS).map(([slug, id]) => [id, slug]));
+  // 22/11: acceso real de cada línea de Meta (se le pregunta a Meta; solo lectura, con memoria corta).
+  // 05/12 (velocidad): esto y lo que sigue arrancan junto con la primera tanda (antes esperaban a que terminara).
+  const accesoLineasP = seguro(async () => {
+    const { data: lineas } = await s.from("profile_lines").select("label, rubro_id, credential_key").eq("active", true);
+    const filas = ((lineas ?? []) as { label: string; rubro_id: string; credential_key: string }[]).filter((l) => l.credential_key);
+    // 05/12 (velocidad): con tope de 2,5 s. Si Meta tarda más, esta vez no se informa el acceso de las líneas
+    // (no se inventa una alarma); la memoria de dos minutos guarda la respuesta para la próxima vista.
+    const estados = await conTope(consultarEstadosLineas(filas.map((l) => l.credential_key), { memoria: true }), 2_500, null);
+    if (!estados) return [];
+    return filas.map((l) => {
+      const slug = SLUG_POR_RUBRO[l.rubro_id] ?? l.rubro_id;
+      const inf = estados[l.credential_key];
+      return { slug, nombre: PERFILES.find((p) => p.slug === slug)?.nombre ?? slug, linea: l.label, estado: inf?.estado ?? null, ok: !!inf?.ok, etiqueta: inf?.etiqueta ?? null };
+    });
+  }, [] as NonNullable<DatosSalud["accesoLineas"]>);
+
+  // 4/12 · auditoría: perfiles con credenciales pero sin ninguna línea activa (el bot no recibe ni contesta y nada lo decía).
+  // Si la lectura falla queda en null: no se inventa una alarma.
+  const perfilesSinLineaActivaP = seguro(async () => {
+    const { data, error } = await s.from("profile_lines").select("rubro_id, active");
+    if (error) throw new Error(error.message);
+    const conActiva = new Set(((data ?? []) as { rubro_id: string; active: boolean }[]).filter((l) => l.active).map((l) => SLUG_POR_RUBRO[l.rubro_id] ?? l.rubro_id));
+    // 5/12 · revisión cruzada: una línea de Wasender habilitada y conectada también atiende al perfil.
+    const { data: wa, error: errWa } = await (s.from("wasender_lineas" as any) as any).select("rubro_id, habilitada, estado").is("archivada_at", null);
+    if (errWa) throw new Error(errWa.message);
+    for (const l of (wa ?? []) as { rubro_id: string; habilitada: boolean; estado: string | null }[]) {
+      if (l.habilitada && l.estado === "connected") conActiva.add(SLUG_POR_RUBRO[l.rubro_id] ?? l.rubro_id);
+    }
+    return PERFILES.map((p) => p.slug as string).filter((slug) => !conActiva.has(slug));
+  }, null as string[] | null);
+
+  const presupuestoP = seguro(() => resumenPresupuesto(ahora), null);
+
   const [[latido, pausa, cuarentena, entrante, agentes, turnos, errores, avisos, presupuestos, ultimoError], listos, calidad] = await Promise.all([Promise.all([
     seguro(async () => ((await s.from("system_settings").select("value").eq("key", CLAVE_LATIDO).maybeSingle()).data as any)?.value ?? null, null),
     getAutomationPause(),
@@ -87,7 +122,8 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
     seguro(async () => {
       const { data } = await s
         .from("agent_turn_logs" as any)
-        .select("conversation_id, error, created_at, conversations(contact_id, area, contacts(full_name))")
+        // 11/12: sin contacts(full_name): Salud no muestra datos de prospectos.
+        .select("conversation_id, error, created_at, conversations(contact_id, area)")
         .gte("created_at", hace24)
         .eq("resultado", "error")
         .order("created_at", { ascending: false })
@@ -99,8 +135,8 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
       return {
         conversacionId: d.conversation_id ?? null,
         contactoId: d.conversations?.contact_id ?? null,
-        nombre: d.conversations?.contacts?.full_name ?? null,
         perfil: area ? PERFILES.find((p) => p.area === area || (p.slug === "juridico" && area === "penal"))?.nombre ?? area : null,
+        perfilSlug: area ? PERFILES.find((p) => p.area === area || (p.slug === "juridico" && area === "penal"))?.slug ?? null : null,
         error: d.error ?? null,
         at: d.created_at,
       };
@@ -120,39 +156,12 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
   });
 
   // 24/10: calidad de las líneas (lo último que consultó el latido; se pidió arriba, en paralelo).
-  const SLUG_POR_RUBRO: Record<string, string> = Object.fromEntries(Object.entries(RUBRO_IDS).map(([slug, id]) => [id, slug]));
   const calidadLineas = Object.values(calidad.lineas).map((l) => {
     const slug = SLUG_POR_RUBRO[l.rubroId] ?? l.rubroId;
     return { slug, nombre: PERFILES.find((p) => p.slug === slug)?.nombre ?? slug, linea: l.label, calidad: l.calidad, pausadas: l.pausadas ?? [] };
   });
 
-  // 22/11: acceso real de cada línea de Meta (se le pregunta a Meta; solo lectura, con memoria corta).
-  const accesoLineas = await seguro(async () => {
-    const { data: lineas } = await s.from("profile_lines").select("label, rubro_id, credential_key").eq("active", true);
-    const filas = ((lineas ?? []) as { label: string; rubro_id: string; credential_key: string }[]).filter((l) => l.credential_key);
-    const estados = await consultarEstadosLineas(filas.map((l) => l.credential_key), { memoria: true });
-    return filas.map((l) => {
-      const slug = SLUG_POR_RUBRO[l.rubro_id] ?? l.rubro_id;
-      const inf = estados[l.credential_key];
-      return { slug, nombre: PERFILES.find((p) => p.slug === slug)?.nombre ?? slug, linea: l.label, estado: inf?.estado ?? null, ok: !!inf?.ok, etiqueta: inf?.etiqueta ?? null };
-    });
-  }, [] as NonNullable<DatosSalud["accesoLineas"]>);
-
-  // 4/12 · auditoría: perfiles con credenciales pero sin ninguna línea activa (el bot no recibe ni contesta y nada lo decía).
-  // Si la lectura falla queda en null: no se inventa una alarma.
-  const perfilesSinLineaActiva = await seguro(async () => {
-    const { data, error } = await s.from("profile_lines").select("rubro_id, active");
-    if (error) throw new Error(error.message);
-    const conActiva = new Set(((data ?? []) as { rubro_id: string; active: boolean }[]).filter((l) => l.active).map((l) => SLUG_POR_RUBRO[l.rubro_id] ?? l.rubro_id));
-    // 5/12 · revisión cruzada: una línea de Wasender habilitada y conectada también atiende al perfil.
-    const { data: wa, error: errWa } = await (s.from("wasender_lineas" as any) as any).select("rubro_id, habilitada, estado").is("archivada_at", null);
-    if (errWa) throw new Error(errWa.message);
-    for (const l of (wa ?? []) as { rubro_id: string; habilitada: boolean; estado: string | null }[]) {
-      if (l.habilitada && l.estado === "connected") conActiva.add(SLUG_POR_RUBRO[l.rubro_id] ?? l.rubro_id);
-    }
-    return PERFILES.map((p) => p.slug as string).filter((slug) => !conActiva.has(slug));
-  }, null as string[] | null);
-
+  const [accesoLineas, perfilesSinLineaActiva, presupuestoGemini] = await Promise.all([accesoLineasP, perfilesSinLineaActivaP, presupuestoP]);
   const datos: DatosSalud = {
     accesoLineas,
     perfilesSinLineaActiva,
@@ -160,7 +169,7 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
     ultimoLatido: (latido as any)?.at ?? null,
     latidoHueco: (latido as any)?.hueco ?? null,
     latidoEtapasConError: leerEtapasConError((latido as any)?.etapasConError),
-    presupuestoGemini: await seguro(() => resumenPresupuesto(ahora), null),
+    presupuestoGemini,
     latidoTiempos: latido ? { ms: typeof (latido as any).ms === "number" ? (latido as any).ms : null, etapas: (latido as any).etapas ?? {} } : null,
     pausa: { ia: pausa.aiRepliesPaused, envios: pausa.outboundPaused, problema: pausa.configProblem ?? pausa.readError ?? null },
     cuarentena24h: { cantidad: 0, motivo: null },

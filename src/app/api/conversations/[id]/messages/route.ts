@@ -5,6 +5,8 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { enlaceFirmado, tipoAdjunto } from "@/lib/adjuntos/salientes";
 import { COLUMNAS_HILO } from "@/lib/chat-mensajes";
 import { mensajeVisible, respuestaErrorInterno } from "@/lib/error-publico";
+import { conOlvido } from "@/lib/cifras/servidor";
+import { bloqueoTextoLibre } from "@/lib/chat/reapertura-servidor";
 
 /**
  * 15/11: en cada consulta periódica (con ?after) los audios pasados a texto se
@@ -58,13 +60,18 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
   // audio_texto_at se escribe junto con el estado (guardarTranscripcion); sin fecha, se sigue mandando.
   if (cambiosDesde) qAudios = qAudios.or(`audio_texto_at.gte.${cambiosDesde},audio_texto_at.is.null`);
 
-  const [{ data, error }, { data: estados }, { data: audios }] = await Promise.all([
+  // 10/12 (revisión de chats): con ?bot=1 también dice si el bot está encendido (después de un envío dudoso, el
+  // hilo vuelve a leer el estado real en vez de suponerlo).
+  const conBot = searchParams.get("bot") === "1";
+  const [{ data, error }, { data: estados }, { data: audios }, bot] = await Promise.all([
     query,
     qEstados.order("created_at", { ascending: false }).limit(200),
     qAudios.order("created_at", { ascending: false }).limit(50),
+    conBot ? supabase.from("conversations").select("ai_enabled").eq("id", params.id).maybeSingle() : Promise.resolve(null),
   ]);
   if (error) return respuestaErrorInterno(error, "conversations/[id]/messages");
-  return NextResponse.json({ messages: data ?? [], estados: estados ?? [], audios: audios ?? [] });
+  const aiEnabled = bot && !bot.error && bot.data ? (bot.data as { ai_enabled: boolean | null }).ai_enabled : undefined;
+  return NextResponse.json({ messages: data ?? [], estados: estados ?? [], audios: audios ?? [], ...(typeof aiEnabled === "boolean" ? { ai_enabled: aiEnabled } : {}) });
 }
 
 /**
@@ -72,7 +79,7 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
  * humana ANTES de enviar (dentro de sendOutboundMessage), así una
  * respuesta de la IA que se estuviera generando ya no puede salir encima.
  */
-export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+async function postSinOlvido(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
@@ -95,6 +102,11 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
     return NextResponse.json({ error: "Falta el mensaje o el adjunto." }, { status: 400 });
   }
 
+  // 06/12 (revisión de Ingeniería): si la persona le escribió al número de Penal (archivado), el texto libre saldría
+  // por Civil sin ventana abierta: Meta lo rechaza o le llega desde un número que no conoce. No se manda.
+  const bloqueo = await bloqueoTextoLibre(params.id).catch(() => null);
+  if (bloqueo) return NextResponse.json({ error: bloqueo, code: "linea_archivada" }, { status: 409 });
+
   try {
     await sendOutboundMessage({
       conversationId: params.id,
@@ -109,4 +121,9 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   }
 
   return NextResponse.json({ ok: true });
+}
+
+// 06/12 (revisión de Ingeniería): si sale bien, las cifras de «Esperan respuesta» (y Perfiles) se vuelven a leer.
+export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+  return conOlvido(postSinOlvido)(request, props);
 }

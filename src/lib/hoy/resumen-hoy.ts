@@ -21,23 +21,41 @@ export function saludoPorHora(hora: number): string {
 const plural = (n: number, uno: string, varios: string) => `${n.toLocaleString("es-AR")} ${n === 1 ? uno : varios}`;
 
 export interface ConteosHoy {
-  /** Personas a las que hay que responder (el bot no les contesta). */
-  esperan: number;
-  /** Captados que faltan derivar. */
-  porDerivar: number;
+  /**
+   * 05/12 · cifras únicas: «Esperan respuesta» (te escribieron o pidieron una persona, sin repetir a nadie).
+   * Es la misma cifra de Resumen, Perfiles, Activos y Chats. null = no se pudo leer.
+   */
+  esperan: number | null;
+  /** Captados que faltan derivar. null = no se pudo leer (06/12: antes se convertía en 0). */
+  porDerivar: number | null;
   /** De esos captados, cuántos esperan el llamado hace más de 24 horas. */
   esperanDeMas: number;
   /** Posibles captaciones para revisar. */
   posibles: number;
-  /** 4/12: «Esperan a una persona» (la cifra de Perfiles, Resumen y Jarvis). null = no se pudo leer. */
+  /** De los que esperan, cuántos pidieron hablar con una persona (ya están dentro de `esperan`). */
   pidenPersona?: number | null;
+  /** Recordatorios que vencen hoy o ya vencieron. */
+  recordatorios?: number;
+  /** Cifras que no se pudieron leer (06/12): con alguna, nunca se dice «Todo al día». */
+  sinLeer?: number;
 }
 
-/** Las dos frases cortas de Jarvis, sin jerga. */
+/**
+ * Las dos frases cortas de Jarvis, sin jerga.
+ * 05/12: «Todo al día» solo si de verdad no hay nada: antes lo decía con gente que había pedido una persona
+ * (en Autos, «Todo al día» con una persona esperando) porque solo miraba la cola del bot.
+ */
 export function frasesDeHoy(c: ConteosHoy): [string, string?] {
   const a: string[] = [];
-  if (c.esperan > 0) a.push(c.esperan === 1 ? "Una persona te espera para que le respondas." : `${c.esperan.toLocaleString("es-AR")} personas te esperan para que les respondas.`);
-  if (c.porDerivar > 0) a.push(c.porDerivar === 1 ? "Hay un captado para pasar a quien lo atiende." : `Hay ${c.porDerivar.toLocaleString("es-AR")} captados para pasar a quien los atiende.`);
+  // 06/12 (revisión): sin «mirá la lista de abajo»: esa lista (la cola «Atención humana») se archivó el 05/12.
+  if (c.esperan === null) a.push("No pude contar quién espera una respuesta: abrí «Ver quiénes esperan» en «Para decidir».");
+  else if (c.esperan > 0) a.push(c.esperan === 1 ? "Una persona te espera para que le respondas." : `${c.esperan.toLocaleString("es-AR")} personas te esperan para que les respondas.`);
+  if (c.porDerivar === null) a.push("No pude contar los captados sin derivar.");
+  else if (c.porDerivar > 0) a.push(c.porDerivar === 1 ? "Hay un captado para pasar a quien lo atiende." : `Hay ${c.porDerivar.toLocaleString("es-AR")} captados para pasar a quien los atiende.`);
+  const rec = c.recordatorios ?? 0;
+  if (rec > 0) a.push(rec === 1 ? "Tenés un recordatorio para hoy." : `Tenés ${rec.toLocaleString("es-AR")} recordatorios para hoy.`);
+  if (c.posibles > 0) a.push(c.posibles === 1 ? "Hay una posible captación para revisar." : `Hay ${c.posibles.toLocaleString("es-AR")} posibles captaciones para revisar.`);
+  if (a.length === 0 && (c.sinLeer ?? 0) > 0) return ["No pude leer todas las cifras de hoy.", "Las que faltan figuran como «—» y no son cero."];
   if (a.length === 0) return ["Todo al día: no hay nadie esperando una respuesta tuya.", "Cuando entre algo, lo vas a ver acá."];
   if (a.length === 1 && c.esperanDeMas > 0) a.push(c.esperanDeMas === 1 ? "Uno espera hace más de 24 horas." : `${c.esperanDeMas.toLocaleString("es-AR")} esperan hace más de 24 horas.`);
   return [a[0], a[1]];
@@ -48,38 +66,52 @@ export interface FilaDecidir {
   titulo: string;
   detalle: string;
   boton: string;
+  /** Adónde lleva el botón: la lista con exactamente las personas que cuenta el título. */
   href: string;
   /** Para ordenar: lo urgente primero. */
   urgencia: number;
+  /** Lista corta que se puede resolver ahí mismo, sin salir de Hoy (responder, tomar el chat, derivar). */
+  enLugar?: "esperan" | "sinDerivar";
 }
 
 export interface EntradaDecidir extends ConteosHoy {
-  /** Lista «Esperan a una persona». */
-  hrefPidenPersona?: string;
-  /** Enlace a la lista de a quién responder (en «Hoy», «Ver más» abierto). */
+  /** Lista «Esperan respuesta» (la misma cifra que el título). */
   hrefResponder: string;
+  /** Lista «Captados sin derivar». */
   hrefDerivar: string;
   hrefPosibles: string;
   campana?: { texto: string; href: string; tono: "rojo" | "amarillo" | "verde" | "gris" } | null;
 }
 
-/** Filas de «Para decidir»: una por tipo de pendiente, con verbo y botón; no lleva nombres ni teléfonos. */
+/**
+ * Filas de «Para decidir»: una por tipo de pendiente, con verbo y botón; no lleva nombres ni teléfonos.
+ * 05/12: cada botón abre la lista de esa cifra (antes «Responder» y «Derivar» solo recargaban Hoy con «Ver más»
+ * abierto). «Pidieron una persona» ya no es una fila aparte: esas personas están dentro de «Responder a N».
+ */
 export function filasParaDecidir(e: EntradaDecidir): FilaDecidir[] {
   const f: FilaDecidir[] = [];
-  if (e.esperan > 0)
-    f.push({ clave: "responder", titulo: `Responder a ${plural(e.esperan, "persona", "personas")}`, detalle: "Escribieron y el bot no les contesta", boton: "Responder", href: e.hrefResponder, urgencia: 1 });
-  // 4/12 · auditoría: Perfiles, Resumen y Jarvis decían «14 piden una persona» y Hoy «2 te esperan», sin camino a los otros 12.
-  // Son dos cuentas distintas; Hoy ahora muestra las dos, cada una con su lista.
-  if ((e.pidenPersona ?? 0) > 0 && e.hrefPidenPersona)
-    f.push({ clave: "piden_persona", titulo: `Atender a ${plural(e.pidenPersona as number, "persona que pidió", "personas que pidieron")} hablar con alguien`, detalle: "La misma cifra que ves en Perfiles y en Resumen", boton: "Ver la lista", href: e.hrefPidenPersona, urgencia: 1 });
-  if (e.porDerivar > 0)
+  // 06/12 (revisión): una cifra que no se pudo leer no desaparece: queda su fila con el botón a la lista.
+  // Antes no se agregaba nada y, sin otras filas, «Para decidir» decía «Todo al día» con gente que quizá esperaba.
+  if (e.esperan === null)
+    f.push({ clave: "responder", titulo: "No se pudo contar quién espera respuesta", detalle: "Abrí la lista para ver quiénes esperan", boton: "Ver quiénes esperan", href: e.hrefResponder, urgencia: 1 });
+  if (e.porDerivar === null)
+    f.push({ clave: "derivar", titulo: "No se pudo contar los captados sin derivar", detalle: "Abrí la lista para ver quiénes faltan", boton: "Ver captados", href: e.hrefDerivar, urgencia: 1 });
+  if ((e.esperan ?? 0) > 0) {
+    const n = e.esperan as number;
+    const piden = Math.min(e.pidenPersona ?? 0, n);
+    const detalle =
+      piden === 0 ? "Te escribieron y nadie les contestó" : piden === n ? (n === 1 ? "Pidió hablar con una persona" : "Pidieron hablar con una persona") : `${piden.toLocaleString("es-AR")} de ${plural(n, "persona", "personas")} pidieron hablar con alguien`;
+    f.push({ clave: "responder", titulo: `Responder a ${plural(n, "persona", "personas")}`, detalle, boton: "Responder", href: e.hrefResponder, urgencia: 1, enLugar: "esperan" });
+  }
+  if (e.porDerivar !== null && e.porDerivar > 0)
     f.push({
       clave: "derivar",
       titulo: `Derivar a ${plural(e.porDerivar, "captado", "captados")}`,
-      detalle: e.esperanDeMas > 0 ? `${e.esperanDeMas === 1 ? "Uno espera" : `${e.esperanDeMas.toLocaleString("es-AR")} esperan`} hace más de 24 horas` : "Ya aceptaron el siguiente paso",
+      detalle: e.esperanDeMas > 0 ? `${e.esperanDeMas === 1 ? "Uno espera" : `${e.esperanDeMas.toLocaleString("es-AR")} esperan`} hace más de 24 horas` : "Pidieron o aceptaron la llamada",
       boton: "Derivar",
       href: e.hrefDerivar,
       urgencia: e.esperanDeMas > 0 ? 1 : 2,
+      enLugar: "sinDerivar",
     });
   if (e.campana && (e.campana.tono === "rojo" || e.campana.tono === "amarillo")) f.push({ clave: "campana", titulo: "Revisar la campaña", detalle: e.campana.texto, boton: "Ver", href: e.campana.href, urgencia: e.campana.tono === "rojo" ? 2 : 3 });
   if (e.posibles > 0) f.push({ clave: "posibles", titulo: `Revisar ${plural(e.posibles, "posible captación", "posibles captaciones")}`, detalle: "Mostraron interés y falta confirmarlo", boton: "Revisar", href: e.hrefPosibles, urgencia: 3 });

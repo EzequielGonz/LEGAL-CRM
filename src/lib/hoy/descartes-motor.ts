@@ -31,7 +31,15 @@ export async function cerrarDescartesAutomaticos(opts: { ahora?: Date } = {}): P
   for (const perfil of Object.keys(AREAS_DE_PERFIL) as (keyof typeof AREAS_DE_PERFIL)[]) {
     const rubroId = rubroIdDe(perfil);
     if (!rubroId) continue;
-    const { descartes } = await colasDeHoy(rubroId, AREAS_DE_PERFIL[perfil]);
+    // 10/12 (revisión de Ingeniería): una falla al leer un perfil no corta la tarea de los demás.
+    let descartes: Awaited<ReturnType<typeof colasDeHoy>>["descartes"];
+    try {
+      ({ descartes } = await colasDeHoy(rubroId, AREAS_DE_PERFIL[perfil]));
+    } catch (err: any) {
+      r.errores++;
+      console.error(`[descartes] no se pudo leer ${perfil}:`, err?.message ?? err);
+      continue;
+    }
     for (const d of descartesVencidos(descartes, ahora)) {
       try {
         const motivo = `Descarte automático: ${d.descarte.etiqueta.toLowerCase()} (su último mensaje lo dice y pasaron ${ESPERA_DESCARTE_HORAS} h sin novedades).`;

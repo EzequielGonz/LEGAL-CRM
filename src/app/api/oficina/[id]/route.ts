@@ -2,13 +2,33 @@ import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { filaATareaOficina, leerRecorrido, puedeAprobar, resultadoAlPedirCambios, validarDecision } from "@/lib/oficina/reglas";
-import { COLUMNAS_OFICINA, ejecutarConGemini } from "@/lib/oficina/servidor";
+import { COLUMNAS_OFICINA, ejecutarConGemini, leerTareaOficina } from "@/lib/oficina/servidor";
 
 export const dynamic = "force-dynamic";
 // «Que lo haga Gemini» (POST) puede correr hasta 101 respuestas en tandas: el plazo largo que ya usa el laboratorio.
 export const maxDuration = 300;
 
 const UUID = /^[0-9a-f-]{36}$/i;
+
+/**
+ * El detalle de una tarea (10/12): la lista de la Oficina ya no trae la arena ni el resultado completo de
+ * Gemini; la tarjeta los pide acá al abrirse. La Oficina es la pantalla general (todos los rubros), igual que
+ * la lista: no expone nada que la lista no muestre ya.
+ */
+export async function GET(request: Request, props: { params: Promise<{ id: string }> }) {
+  const { id } = await props.params;
+  const auth = await requireSession(request);
+  if (!auth.ok) return auth.response;
+  if (!UUID.test(id)) return NextResponse.json({ error: "Tarea no válida." }, { status: 400 });
+  try {
+    const tarea = await leerTareaOficina(id);
+    if (!tarea) return NextResponse.json({ error: "No encontré esa tarea." }, { status: 404 });
+    return NextResponse.json({ tarea }, { headers: { "Cache-Control": "no-store" } });
+  } catch (e) {
+    console.error("[oficina/detalle]", e instanceof Error ? e.message : e);
+    return NextResponse.json({ error: "No se pudo leer la tarea." }, { status: 500 });
+  }
+}
 
 /**
  * La decisión del dueño sobre una tarea «esperando tu OK».

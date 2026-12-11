@@ -54,7 +54,11 @@ export interface DatosSalud {
   /** Por perfil: nombre visible, credenciales de WhatsApp y agente. */
   perfiles: { slug: string; nombre: string; whatsapp: boolean; agenteActivo: boolean; agenteListo: boolean; faltante: string[] }[];
   /** Turnos del agente con error en las últimas 24 h y total de turnos. */
-  turnos24h: { errores: number; total: number; ultimo?: { conversacionId: string | null; contactoId: string | null; nombre: string | null; perfil: string | null; error: string | null; at: string } | null };
+  /**
+   * 11/12 (revisión de Dirección): el último error ya no trae el nombre del prospecto (datos personales fuera);
+   * solo el perfil (nombre y slug, para mostrarlo solo en su rubro) y el enlace a la conversación.
+   */
+  turnos24h: { errores: number; total: number; ultimo?: { conversacionId: string | null; contactoId: string | null; perfil: string | null; perfilSlug?: string | null; error: string | null; at: string } | null };
   presupuestosAtrasados: number;
   /** Líneas que mandan pero no reciben avisos de Meta (mensajes entrantes ni estados). */
   avisosMeta?: { nombre: string; sinAvisos: boolean; resultado: string | null }[];
@@ -208,11 +212,13 @@ export function evaluarSalud(d: DatosSalud): ItemSalud[] {
   if (d.turnos24h.errores > 0) {
     const alto = d.turnos24h.total > 0 && d.turnos24h.errores / d.turnos24h.total > 0.1;
     const u = d.turnos24h.ultimo ?? null;
-    const quien = u ? `${u.nombre || "un prospecto sin nombre"}${u.perfil ? ` (${u.perfil})` : ""}` : null;
+    // 11/12: sin el nombre de la persona; el perfil y el enlace a la conversación alcanzan para resolverlo.
+    const quien = u ? `una conversación${u.perfil ? ` (${u.perfil})` : ""}` : null;
     // 5/12: sin crédito no es un error suelto, es la IA parada hasta que se recargue.
     const sinCredito = esFaltaDeCreditoIA(u?.error);
     items.push({
       clave: "errores_ia",
+      ...(u?.perfilSlug ? { perfil: u.perfilSlug } : {}),
       estado: alto || sinCredito ? "rojo" : "amarillo",
       titulo: sinCredito
         ? "La IA está sin crédito: el agente no puede contestar"

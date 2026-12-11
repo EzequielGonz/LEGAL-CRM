@@ -35,6 +35,9 @@ export interface ProfileLine {
   use_for_campaigns: boolean;
   daily_limit: number | null;
   active: boolean;
+  /** Fecha de archivo de la línea (la agregaba la 0666, que no se aplica: orden 18 del 10/12). Si existe, se lee y no se reactiva. */
+  archived_at?: string | null;
+  archived_reason?: string | null;
 }
 
 /** Áreas internas de cada perfil (Civil y Penal son áreas internas de Jurídico). */

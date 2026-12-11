@@ -7,6 +7,7 @@ export async function POST(request: Request, props: { params: Promise<{ area: st
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  // 10/12 (orden 18): Penal no se archiva; su agente se sigue viendo y editando (hoy no tiene línea de Meta).
   if (params.area !== "civil" && params.area !== "penal") {
     return NextResponse.json({ error: "Área inválida" }, { status: 400 });
   }

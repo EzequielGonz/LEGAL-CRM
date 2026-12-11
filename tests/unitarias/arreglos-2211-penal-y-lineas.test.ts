@@ -17,11 +17,11 @@ test("22/11: una conexión con el nombre de otro perfil no se ofrece en este", (
   assert.ok(!conexionesOfrecibles(todas, "agencia_0km").includes("WHATSAPP_COBERTURAS_MEDICAS"));
 });
 
-test("22/11 y 05/12: la línea Penal se rotula «Penal (archivada)» (no «Civil»); el resto, por su área", () => {
-  assert.equal(rotuloAreaDeLinea({ area: "civil", label: "PENAL", credential_key: "WHATSAPP_PENAL" }), "Penal (archivada)");
+test("22/11 y 10/12: la línea Penal se rotula «Penal (sin uso en Meta)» (no «Civil»); el resto, por su área", () => {
+  assert.equal(rotuloAreaDeLinea({ area: "civil", label: "PENAL", credential_key: "WHATSAPP_PENAL" }), "Penal (sin uso en Meta)");
   assert.equal(rotuloAreaDeLinea({ area: "civil", label: "CIVIL", credential_key: "WHATSAPP_CIVIL" }), "Civil");
   assert.equal(rotuloAreaDeLinea({ area: "marketing", label: "Marketing", credential_key: "WHATSAPP_MARKETING" }), "Marketing");
-  assert.equal(rotuloAreaDeLinea({ area: "penal", label: "x", credential_key: "WHATSAPP_X" }), "Penal (archivada)");
+  assert.equal(rotuloAreaDeLinea({ area: "penal", label: "x", credential_key: "WHATSAPP_X" }), "Penal (sin uso en Meta)");
 });
 
 test("22/11: «Penal» no figura como rótulo fuera de Jurídico aunque el dato lo traiga", () => {

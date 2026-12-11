@@ -1,7 +1,9 @@
 import { after, NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { mensajeVisible, respuestaErrorInterno } from "@/lib/error-publico";
-import { esRubro, RUBROS, type Rubro } from "@/lib/laboratorio/reglas";
+import { esRubro, recursoDelPerfil, RUBROS, type Rubro } from "@/lib/laboratorio/reglas";
+import { RUBRO_IDS } from "@/lib/rubros";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { modelosDisponibles } from "@/lib/laboratorio/modelos";
 import {
   LaboratorioError,
@@ -38,7 +40,7 @@ export const maxDuration = 300;
  *
  * GET ?vista=resumen                         → versiones (con insignia), pruebas A/B, aplicaciones vigentes, proveedores.
  * GET ?vista=modelos                         → modelos de Gemini disponibles para la clave del servidor.
- * GET ?vista=biblioteca                      → roles de los 4 perfiles y generales, bases y campañas.
+ * GET ?vista=biblioteca[&perfil=]            → roles (de un perfil, o de los 4) y generales, bases y campañas.
  * GET ?vista=fichas&perfil=&version=         → fichas de una versión para un perfil.
  * GET ?vista=diferencias&perfil=&version=    → qué cambia si se aplica una versión a todo el perfil.
  * GET ?vista=comparativa&perfiles=a,b&dias=  → cifras por versión y por variante de A/B.
@@ -69,7 +71,12 @@ export async function GET(request: Request) {
   try {
     if (vista === "resumen") return NextResponse.json(await resumenLaboratorio(), sinCache);
     if (vista === "modelos") return NextResponse.json(await modelosDisponibles(), sinCache);
-    if (vista === "biblioteca") return NextResponse.json(await bibliotecaRoles(), sinCache);
+    if (vista === "biblioteca") {
+      // 05/12: con ?perfil= llegan solo los del rubro (cada perfil ve lo suyo, filtrado en el servidor).
+      const perfil = url.searchParams.get("perfil");
+      if (perfil !== null && !esRubro(perfil)) return NextResponse.json({ error: "Perfil no válido." }, { status: 400 });
+      return NextResponse.json(await bibliotecaRoles(perfil as Rubro | null), sinCache);
+    }
     if (vista === "fichas" || vista === "diferencias") {
       const perfil = url.searchParams.get("perfil");
       const version = Number(url.searchParams.get("version"));
@@ -112,6 +119,17 @@ export async function POST(request: Request) {
   const actor = auth.session?.sid ? `panel:${String(auth.session.sid).slice(0, 8)}` : "panel";
   const texto = (v: unknown) => (typeof v === "string" ? v : "");
   const faltaId = (que: string) => NextResponse.json({ error: `Falta ${que} o no es válido.` }, { status: 400 });
+  // 06/12 (revisión de Ingeniería): el Laboratorio es una pestaña de cada perfil. Las acciones por id comprueban que el
+  // recurso (aplicación, prueba A/B o rol de origen) sea de ese perfil: nada de un rubro se toca desde otro.
+  const perfilPedido: Rubro | null = esRubro(body.perfil) ? (body.perfil as Rubro) : null;
+  const ajeno = () => NextResponse.json({ error: "Eso es de otro perfil: no se cruzan rubros." }, { status: 403 });
+  const delPerfil = async (tabla: string, id: string, columnas: string) => {
+    const { data } = await createAdminClient().from(tabla as any).select(columnas).eq("id", id).maybeSingle();
+    return recursoDelPerfil(data as any, perfilPedido as Rubro, RUBRO_IDS[perfilPedido as Rubro]);
+  };
+  if (["volver_atras", "rol_copia_editada", "copiar_rol", "cortar_ab"].includes(accion) && !perfilPedido) {
+    return NextResponse.json({ error: "Falta el perfil." }, { status: 400 });
+  }
   try {
     switch (accion) {
       case "crear_version":
@@ -140,16 +158,21 @@ export async function POST(request: Request) {
       case "volver_atras":
         if (!esUuid(body.id)) return faltaId("la aplicación");
         if (body.confirmado !== true) return NextResponse.json({ error: "Falta confirmar la vuelta atrás." }, { status: 400 });
+        if (!(await delPerfil("bot_lab_aplicaciones", body.id, "rubro"))) return ajeno();
         return NextResponse.json(await revertirAplicacion(body.id, texto(body.nota), actor));
       case "rol_nuevo":
         if (!esRubro(body.perfil)) return NextResponse.json({ error: "Perfil no válido" }, { status: 400 });
         return NextResponse.json({ rol: await crearRol(body.perfil, body, actor) });
       case "rol_copia_editada":
         if (!esUuid(body.rol_id)) return faltaId("el rol");
+        if (!(await delPerfil("agent_roles", body.rol_id, "rubro_id"))) return ajeno();
         return NextResponse.json({ rol: await editarRolComoCopia(body.rol_id, body, actor) });
       case "copiar_rol":
         if (!esRubro(body.destino)) return NextResponse.json({ error: "Perfil de destino no válido" }, { status: 400 });
         if (!esUuid(body.rol_id) && !esUuid(body.general_id)) return faltaId("el rol");
+        // El destino es el perfil de la pestaña y el rol de origen también (los generales no tienen rubro).
+        if (body.destino !== perfilPedido) return ajeno();
+        if (esUuid(body.rol_id) && !(await delPerfil("agent_roles", body.rol_id, "rubro_id"))) return ajeno();
         return NextResponse.json({ rol: await copiarRol({ rolId: uuidONulo(body.rol_id), generalId: uuidONulo(body.general_id) }, body.destino, actor) });
       case "rol_general":
         return NextResponse.json({ rol: await crearRolGeneral(body, actor) });
@@ -167,6 +190,7 @@ export async function POST(request: Request) {
       }
       case "cortar_ab":
         if (!esUuid(body.id)) return faltaId("la prueba");
+        if (!(await delPerfil("bot_lab_pruebas_ab", body.id, "rubro"))) return ajeno();
         return NextResponse.json(await cortarPruebaAB(body.id, texto(body.nota), actor));
       case "instrucciones_bot":
       case "volver_instrucciones": {

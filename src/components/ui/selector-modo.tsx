@@ -17,6 +17,9 @@ export function leerModo(): Modo {
   }
 }
 
+/** 11/12: aviso para que cada botón «Modo oscuro» se actualice cuando el modo cambia desde otro lado (Ctrl+K). */
+export const EVENTO_MODO = "panel:modo";
+
 export function aplicarModo(m: Modo) {
   document.documentElement.dataset.modo = m;
   try {
@@ -24,11 +27,32 @@ export function aplicarModo(m: Modo) {
   } catch {
     /* sin almacenamiento: queda para esta visita */
   }
+  window.dispatchEvent(new CustomEvent<Modo>(EVENTO_MODO, { detail: m }));
 }
 
 export function SelectorModo({ className }: { className?: string }) {
   const [modo, setModo] = useState<Modo>("oscuro");
-  useEffect(() => setModo(leerModo()), []);
+  useEffect(() => {
+    setModo(leerModo());
+    // 11/12 (revisión de Dirección, WCAG 4.1.2): si el modo cambia desde Ctrl+K o desde otra pestaña, el botón
+    // sigue diciendo la verdad (antes anunciaba «Modo oscuro, presionado» con el panel en claro).
+    const alCambiar = (e: Event) => {
+      const m = (e as CustomEvent<Modo>).detail;
+      setModo(m === "claro" ? "claro" : "oscuro");
+    };
+    const alAlmacenar = (e: StorageEvent) => {
+      if (e.key !== CLAVE_MODO) return;
+      const m: Modo = e.newValue === "claro" ? "claro" : "oscuro";
+      document.documentElement.dataset.modo = m;
+      setModo(m);
+    };
+    window.addEventListener(EVENTO_MODO, alCambiar);
+    window.addEventListener("storage", alAlmacenar);
+    return () => {
+      window.removeEventListener(EVENTO_MODO, alCambiar);
+      window.removeEventListener("storage", alAlmacenar);
+    };
+  }, []);
   const cambiar = () => {
     const nuevo: Modo = modo === "oscuro" ? "claro" : "oscuro";
     setModo(nuevo);

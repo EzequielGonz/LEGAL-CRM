@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { SlugPerfil } from "@/lib/marca";
+import { enlaceEsperan } from "@/lib/cifras";
 import { NOMBRE_PANTALLA, pantallaDeRuta, sugerenciasDe, todasLasAcciones } from "@/lib/jarvis/pantallas";
 import { agregarHecho, hechosDeHoy, horaCorta, type HechoJarvis } from "@/lib/jarvis/historial";
 import type { TableroJarvis } from "@/lib/jarvis/tablero";
@@ -18,6 +19,22 @@ import { TarjetaResultado, TextoVivo } from "@/components/jarvis/jv-resultado";
 import { callar, guardarVozActiva, hablar, leerVozActiva, OndaVoz, vozDisponible } from "@/components/jarvis/jv-voz";
 import { BotonesNeumorficos } from "@/components/jarvis/jv-neumorfico";
 import type { DatosParte } from "@/components/jarvis/jarvis";
+import { cuerpoAdjuntos, prepararAdjunto, type AdjuntoListo } from "@/components/jarvis/jv-adjuntos";
+import { ACEPTA_ADJUNTOS } from "@/lib/jarvis/adjuntos";
+import { AYUDA_ALCANCE, ETIQUETA_ALCANCE, claveCharla } from "@/lib/jarvis/alcance";
+import { JvBorrador } from "@/components/jarvis/jv-borrador";
+
+type Alcance = "perfil" | "todos";
+/** Arreglos 06/12: el alcance se guarda por perfil, así elegir «Los cuatro» en uno no abre así los otros. */
+const claveAlcance = (slug: SlugPerfil) => `jarvis:alcance:${slug}`;
+
+function leerAlcanceGuardado(slug: SlugPerfil): Alcance {
+  try {
+    return window.sessionStorage.getItem(claveAlcance(slug)) === "todos" ? "todos" : "perfil";
+  } catch {
+    return "perfil";
+  }
+}
 
 interface PropsHoja {
   slug: SlugPerfil;
@@ -66,10 +83,16 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
   const [leerVoz, setLeerVoz] = useState(false);
   const [puedeLeer, setPuedeLeer] = useState(false);
   const [hablando, setHablando] = useState(false);
-  const [copiado, setCopiado] = useState<string | null>(null);
   const [todosHechos, setTodosHechos] = useState<HechoJarvis[]>([]);
   const [tablero, setTablero] = useState<TableroJarvis | null>(null);
   const [errorTablero, setErrorTablero] = useState(false);
+  // 05/12 · Jarvis único: «Este perfil» o «Los cuatro perfiles» (el servidor lo vuelve a comprobar).
+  const [alcance, setAlcance] = useState<Alcance>("perfil");
+  const [adjuntos, setAdjuntos] = useState<AdjuntoListo[]>([]);
+  const [leyendo, setLeyendo] = useState(false);
+  const [avisoAdjunto, setAvisoAdjunto] = useState<string | null>(null);
+  const [avisoAlcance, setAvisoAlcance] = useState<string | null>(null);
+  const archivo = useRef<HTMLInputElement>(null);
   const ultimo = useRef<HTMLDivElement>(null);
   const entrada = useRef<HTMLTextAreaElement>(null);
   const reconocedor = useRef<Reconocedor | null>(null);
@@ -84,14 +107,18 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
   const pendientes = datosParte?.pendientes ?? [];
 
   const estadoOrbe: EstadoOrbe = escuchando ? "escuchando" : pensando ? "pensando" : hablando || escribiendo ? "hablando" : "reposo";
-  const textoEstado = escuchando ? "Te escucho…" : pensando ? "Pensando…" : hablando ? "Hablando…" : `Listo · ${NOMBRE_PANTALLA[pantalla]} · ${nombrePerfil}`;
+  const quien = alcance === "todos" ? ETIQUETA_ALCANCE.todos.toLowerCase() : nombrePerfil;
+  const textoEstado = escuchando ? "Te escucho…" : pensando ? "Pensando…" : hablando ? "Hablando…" : `Listo · ${NOMBRE_PANTALLA[pantalla]} · ${quien}`;
 
   useEffect(() => {
-    setMensajes(leerCharla(slug));
+    // 06/12: la charla se guarda por perfil y alcance: lo de «Los cuatro perfiles» no vuelve en «Este perfil».
+    const alcanceGuardado = leerAlcanceGuardado(slug);
+    setMensajes(leerCharla(claveCharla(slug, alcanceGuardado)));
     setTodosHechos(leerHechos(slug));
     setVozOk(crearReconocedor() !== null);
     setPuedeLeer(vozDisponible());
     setLeerVoz(leerVozActiva());
+    setAlcance(alcanceGuardado);
     setListo(true);
     if (parte) {
       guardarParteCerrado(slug, parte.dia);
@@ -126,8 +153,8 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
   }, [slug]);
 
   useEffect(() => {
-    if (listo) guardarCharla(slug, mensajes);
-  }, [mensajes, listo, slug]);
+    if (listo) guardarCharla(claveCharla(slug, alcance), mensajes);
+  }, [mensajes, listo, slug, alcance]);
 
   useEffect(() => {
     if (pedido?.texto) {
@@ -160,22 +187,37 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
 
   const enviar = useCallback(
     async (contenido: string) => {
-      const limpio = contenido.trim();
-      if (!limpio || pensando) return;
+      const escrito = contenido.trim();
+      const conAdjuntos = adjuntos.length > 0;
+      if ((!escrito && !conAdjuntos) || pensando || leyendo) return;
       callar();
+      // La charla guardada lleva solo los nombres de los adjuntos, nunca su contenido.
+      const limpio = [escrito || "Mirá lo que te adjunto.", conAdjuntos ? `(Adjuntos: ${adjuntos.map((a) => a.nombre).join(", ")})` : ""].filter(Boolean).join("\n");
       const historial: MensajeJarvis[] = [...mensajes, { rol: "usuario", texto: limpio }];
+      const envio = cuerpoAdjuntos(adjuntos);
       setMensajes(historial);
       setTexto("");
+      setAdjuntos([]);
+      setAvisoAdjunto(null);
       setPensando(true);
       try {
         const res = await fetch("/api/jarvis/mensaje", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ perfil: slug, ruta, mensajes: historial.filter((m) => !m.error).map((m) => ({ rol: m.rol === "jarvis" ? "asistente" : "usuario", texto: m.texto })) }),
+          body: JSON.stringify({
+            alcance,
+            perfil: slug,
+            ruta,
+            mensajes: historial.filter((m) => !m.error).map((m) => ({ rol: m.rol === "jarvis" ? "asistente" : "usuario", texto: m.texto })),
+            ...envio,
+          }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data?.error ?? "No pude responder.");
-        const respuesta: MensajeJarvis = { rol: "jarvis", texto: data.texto, propuestas: data.propuestas ?? [], enlaces: data.enlaces ?? [], borradores: data.borradores ?? [], tarjetas: data.tarjetas ?? [] };
+        const descartados = Number(data?.adjuntosDescartados) || 0;
+        const textoRespuesta =
+          descartados > 0 ? `${data.texto}\n\n(${descartados === 1 ? "Un adjunto no llegó" : `${descartados} adjuntos no llegaron`}: entre imágenes y PDF el máximo es 3 MB por mensaje. Mandalos en otro mensaje.)` : data.texto;
+        const respuesta: MensajeJarvis = { rol: "jarvis", texto: textoRespuesta, propuestas: data.propuestas ?? [], enlaces: data.enlaces ?? [], borradores: data.borradores ?? [], tarjetas: data.tarjetas ?? [] };
         setMensajes((m) => {
           setNuevo(m.length);
           return [...m, respuesta];
@@ -188,23 +230,45 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
         setPensando(false);
       }
     },
-    [mensajes, pensando, slug, ruta, leerVoz]
+    [mensajes, pensando, leyendo, adjuntos, alcance, slug, ruta, leerVoz]
   );
+
+  function cambiarAlcance(a: Alcance) {
+    if (a === alcance) return;
+    setAlcance(a);
+    try {
+      window.sessionStorage.setItem(claveAlcance(slug), a);
+    } catch {
+      /* sin almacenamiento: queda solo en esta charla */
+    }
+    // 06/12: cada alcance tiene su propia charla. Al cambiar se abre la del otro alcance y lo de antes no
+    // viaja como historial (así «Este perfil» nunca recibe lo que se contestó mirando los cuatro).
+    setMensajes(leerCharla(claveCharla(slug, a)));
+    setNuevo(null);
+    setAvisoAlcance(a === "todos" ? "Ahora miro los cuatro perfiles. Esta charla es aparte de la de este perfil." : `Ahora miro solo ${nombrePerfil}. Esta charla es aparte de la de los cuatro perfiles.`);
+  }
+
+  async function sumarArchivos(lista: FileList | null) {
+    if (!lista || lista.length === 0) return;
+    setLeyendo(true);
+    setAvisoAdjunto(null);
+    let actuales = adjuntos;
+    for (const f of Array.from(lista)) {
+      const r = await prepararAdjunto(f, actuales);
+      if (r.ok) actuales = [...actuales, r.adjunto];
+      else setAvisoAdjunto(r.aviso);
+    }
+    setAdjuntos(actuales);
+    setLeyendo(false);
+    if (archivo.current) archivo.current.value = "";
+    entrada.current?.focus();
+  }
 
   const cambiarPropuesta = (i: number, p: Propuesta) => {
     anotar(p);
     setMensajes((ms) => ms.map((m, k) => (k === i ? { ...m, propuestas: (m.propuestas ?? []).map((x) => (x.id === p.id ? p : x)) } : m)));
   };
 
-  async function copiar(textoBorrador: string) {
-    try {
-      await navigator.clipboard.writeText(textoBorrador);
-      setCopiado(textoBorrador);
-      window.setTimeout(() => setCopiado(null), 2000);
-    } catch {
-      /* el navegador no deja copiar */
-    }
-  }
 
   function alternarVoz() {
     if (escuchando) {
@@ -286,10 +350,31 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
           </div>
         </header>
 
+        <fieldset className="jv-alcance">
+          <legend className="jv-alcance-titulo">Qué mira Jarvis</legend>
+          <div className="jv-alcance-opciones">
+            {(["perfil", "todos"] as const).map((a) => (
+              <label key={a} className="jv-alcance-opcion" data-activa={alcance === a ? "1" : undefined}>
+                <input type="radio" name="jv-alcance" value={a} checked={alcance === a} disabled={pensando} onChange={() => cambiarAlcance(a)} className="jv-alcance-radio" />
+                <span className="jv-alcance-nombre">{a === "perfil" ? `${ETIQUETA_ALCANCE.perfil} · ${nombrePerfil}` : ETIQUETA_ALCANCE.todos}</span>
+                <span className="jv-alcance-ayuda">{AYUDA_ALCANCE[a]}</span>
+              </label>
+            ))}
+          </div>
+          <p className="jv-nota-chica" role="status" aria-live="polite">
+            {avisoAlcance ?? ""}
+          </p>
+        </fieldset>
+
         <div className="jv-modo-cuerpo">
           <div className="jv-modo-principal">
             <div className="jv-modo-scroll">
-              <JvBento parte={parte} tablero={tablero} errorTablero={errorTablero} hrefChats={hrefChats} perfilNombre={nombrePerfil} />
+              {alcance === "perfil" ? (
+                <JvBento parte={parte} tablero={tablero} errorTablero={errorTablero} hrefEsperan={enlaceEsperan(slug)} perfilNombre={nombrePerfil} />
+              ) : (
+                // 06/12: en «Los cuatro perfiles» no se muestra el estado de un solo perfil (cada rubro separado).
+                <p className="jv-nota-chica">El estado del día es de cada perfil. Para verlo, elegí «{ETIQUETA_ALCANCE.perfil}».</p>
+              )}
 
               <section className="jv-charla" aria-labelledby="jv-charla-t">
                 <h3 id="jv-charla-t" className="jv-sec-titulo">
@@ -310,19 +395,7 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
                           <TarjetaResultado key={k} t={t} alIr={alCerrar} />
                         ))}
                         {(m.borradores ?? []).map((b, k) => (
-                          <div key={k} className="jv-tarjeta jv-borrador">
-                            <p className="jv-tarjeta-titulo">Borrador{b.para ? ` para ${b.para}` : ""}</p>
-                            <p className="jv-tarjeta-texto jv-borrador-texto">{b.texto}</p>
-                            <div className="jv-fila-botones">
-                              <button type="button" className="jv-boton jv-boton-acento" onClick={() => copiar(b.texto)}>
-                                {copiado === b.texto ? "Copiado" : "Copiar"}
-                              </button>
-                              <Link prefetch={false} href={hrefChats} onClick={alCerrar} className="jv-boton">
-                                Abrir los chats
-                              </Link>
-                            </div>
-                            <p className="jv-nota-chica">No se envió nada: lo mandás vos desde el chat.</p>
-                          </div>
+                          <JvBorrador key={k} b={b} hrefDefecto={hrefChats} alIr={alCerrar} />
                         ))}
                         {(m.propuestas ?? []).length > 0 && (
                           <div className="jv-vidrio-escena jv-vidrio-escena-chica">
@@ -370,6 +443,32 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
                   </button>
                 ))}
               </div>
+              {(adjuntos.length > 0 || avisoAdjunto || leyendo) && (
+                <div className="jv-adjuntos" aria-live="polite">
+                  {adjuntos.length > 0 && (
+                    <ul className="jv-adjuntos-lista" aria-label="Archivos adjuntos para el próximo mensaje">
+                      {adjuntos.map((a) => (
+                        <li key={a.id} className="jv-chip jv-adjunto">
+                          <span className="jv-adjunto-tipo">{a.tipo === "planilla" ? "Planilla" : a.tipo === "pdf" ? "PDF" : "Imagen"}</span>
+                          <span className="jv-adjunto-nombre">{a.nombre}</span>
+                          <button type="button" className="jv-adjunto-quitar" onClick={() => setAdjuntos((l) => l.filter((x) => x.id !== a.id))} aria-label={`Quitar ${a.nombre}`}>
+                            <Icono nombre="cerrar" className="h-3.5 w-3.5" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {leyendo && <p className="jv-nota-chica" role="status">Leyendo el archivo…</p>}
+                  {avisoAdjunto && (
+                    <p className="jv-nota-chica jv-adjunto-aviso" role="alert">
+                      {avisoAdjunto}
+                    </p>
+                  )}
+                  {adjuntos.some((a) => a.tipo === "planilla") && (
+                    <p className="jv-nota-chica">De las planillas Jarvis ve cuántas filas hay, conteos por categoría y 20 filas de ejemplo: teléfonos recortados, solo el nombre con inicial; apellidos, documentos, domicilios, correos y textos libres ocultos. Nada se guarda.</p>
+                  )}
+                </div>
+              )}
               <form
                 className={escuchando ? "jv-form2 jv-form2-escucha" : "jv-form2"}
                 onSubmit={(e) => {
@@ -392,10 +491,23 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
                       enviar(texto);
                     }
                   }}
-                  placeholder={escuchando ? "Te escucho…" : "Escribile a Jarvis o dictale"}
+                  placeholder={escuchando ? "Te escucho…" : alcance === "todos" ? "Preguntá lo que quieras de los cuatro perfiles" : "Preguntá lo que quieras o pedile algo"}
                   className="jv-texto2"
                 />
                 <OndaVoz activa={escuchando} />
+                <input ref={archivo} id="jarvis-adjuntar" type="file" accept={ACEPTA_ADJUNTOS} multiple className="sr-only" tabIndex={-1} onChange={(e) => sumarArchivos(e.target.files)} />
+                <button
+                  type="button"
+                  className="jv-redondo jv-redondo-clip"
+                  onClick={() => archivo.current?.click()}
+                  disabled={pensando || leyendo}
+                  aria-label="Adjuntar Excel, CSV, imagen o PDF"
+                  title="Adjuntar Excel, CSV, imagen o PDF (hasta 3 MB entre imágenes y PDF; no se guarda)"
+                >
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="m20.5 11.5-8.3 8.3a5 5 0 0 1-7.1-7.1l8.3-8.3a3.4 3.4 0 0 1 4.8 4.8l-8.3 8.3a1.7 1.7 0 0 1-2.4-2.4l7.6-7.6" />
+                  </svg>
+                </button>
                 {vozOk && (
                   <button type="button" className={escuchando ? "jv-redondo jv-redondo-mic jv-escuchando" : "jv-redondo jv-redondo-mic"} onClick={alternarVoz} aria-pressed={escuchando} aria-label={escuchando ? "Dejar de dictar" : "Dictar por voz"}>
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
@@ -404,7 +516,7 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
                     </svg>
                   </button>
                 )}
-                <button type="submit" className="jv-redondo jv-redondo-enviar" disabled={pensando || !texto.trim()} aria-label="Enviar">
+                <button type="submit" className="jv-redondo jv-redondo-enviar" disabled={pensando || leyendo || (!texto.trim() && adjuntos.length === 0)} aria-label="Enviar">
                   <Icono nombre="enviar" className="h-4 w-4" />
                 </button>
               </form>
@@ -457,7 +569,7 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
                   <p className="jv-nota-chica">
                     Hay más propuestas en{" "}
                     <Link prefetch={false} href="/asistente" onClick={alCerrar}>
-                      Jarvis general
+                      Jarvis · los cuatro perfiles
                     </Link>
                     .
                   </p>

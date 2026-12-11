@@ -11,6 +11,7 @@
 import { channelWindow } from "@/lib/contacto/reglas";
 import { rubroDeNombre } from "@/lib/plantillas/archivo";
 import { previewBody, variableToken, type BodyParameter, type SourceValues, type TemplateAnalysis } from "@/lib/plantillas/catalogo";
+import { primerNombre } from "@/lib/wasender/ritmo";
 
 const HORA_MS = 3_600_000;
 
@@ -36,6 +37,8 @@ export function decidirComposicion(o: {
   ahora: Date;
   canal: string | null | undefined;
   proveedor?: "meta" | "wasender" | null;
+  /** 06/12: el último mensaje de la persona llegó al número de Penal (archivado). */
+  llegoPorLineaArchivada?: boolean;
 }): DecisionComposicion {
   const canal = o.canal ?? null;
   if (canal !== "whatsapp" && canal !== "instagram" && canal !== "facebook") {
@@ -43,6 +46,15 @@ export function decidirComposicion(o: {
   }
   if (canal === "whatsapp" && o.proveedor === "wasender") {
     return { modo: "texto_libre", cierraEn: null, motivo: "Línea por QR: se puede escribir libre." };
+  }
+  // 06/12 (revisión de Ingeniería): la persona le escribió al número de Penal (archivado). La ventana abierta es la de
+  // ese número: desde Civil el texto libre no le llega. Solo se puede reabrir con una plantilla aprobada desde Civil.
+  if (canal === "whatsapp" && o.llegoPorLineaArchivada) {
+    return {
+      modo: "plantilla",
+      cierraEn: null,
+      motivo: "Escribió al número de Penal (archivado): desde Civil no hay ventana abierta. Solo se puede reabrir con una plantilla aprobada.",
+    };
   }
   const ventana = channelWindow(o.ultimoEntrante, o.ahora);
   if (ventana.open) {
@@ -87,6 +99,68 @@ export function esPlantillaDelRubro(nombre: string, perfil: string | null, asign
   if (delNombre && delNombre !== perfil) return false;
   if (asignadaALaLinea) return true;
   return delNombre === perfil;
+}
+
+// ---------------------------------------------------------------------
+// Orden del diálogo (06/12: la fila «Reapertura» de «Plantillas por uso» manda acá)
+
+export interface AsignacionParaReabrir {
+  purpose: string;
+  preferida?: boolean | null;
+  created_at?: string | null;
+}
+
+export interface MarcaReapertura {
+  /** Asignada a la línea para cualquier uso. */
+  asignada: boolean;
+  /** Asignada a la línea para «Reapertura». */
+  paraReabrir: boolean;
+  /** La elegida a mano para «Reapertura» en «Plantillas por uso». */
+  elegida: boolean;
+}
+
+/**
+ * Prioridad de una asignación de la línea para el diálogo: 0 = elegida para reabrir, 1 = asignada a «Reapertura»,
+ * 2 = asignada para otro uso. Sirve para quedarse con las fuentes de la asignación que más importa.
+ */
+export function prioridadAsignacion(a: AsignacionParaReabrir): number {
+  if (a.purpose === "reapertura" && a.preferida) return 0;
+  if (a.purpose === "reapertura") return 1;
+  return 2;
+}
+
+/** Asignaciones ordenadas: primero la elegida para reabrir, después «Reapertura» (más nueva primero) y el resto. */
+export function ordenarAsignacionesParaReabrir<T extends AsignacionParaReabrir>(xs: readonly T[]): T[] {
+  return xs
+    .slice()
+    .sort((a, b) => prioridadAsignacion(a) - prioridadAsignacion(b) || String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
+}
+
+/** Qué marca le dejan a una plantilla sus asignaciones en la línea. */
+export function marcaReapertura(asignaciones: readonly AsignacionParaReabrir[]): MarcaReapertura {
+  return {
+    asignada: asignaciones.length > 0,
+    paraReabrir: asignaciones.some((a) => a.purpose === "reapertura"),
+    elegida: asignaciones.some((a) => a.purpose === "reapertura" && !!a.preferida),
+  };
+}
+
+/**
+ * Orden de las plantillas en «Reabrir con plantilla»: la elegida para reabrir, las otras de «Reapertura», las
+ * asignadas a la línea para otro uso y al final las del rubro en la cuenta de Meta. Dentro de cada grupo se
+ * conserva el orden que traen (estable).
+ */
+export function ordenarParaReabrir<T extends MarcaReapertura>(xs: readonly T[]): T[] {
+  const grupo = (x: MarcaReapertura) => (x.elegida ? 0 : x.paraReabrir ? 1 : x.asignada ? 2 : 3);
+  return xs
+    .map((x, i) => ({ x, i }))
+    .sort((a, b) => grupo(a.x) - grupo(b.x) || a.i - b.i)
+    .map((y) => y.x);
+}
+
+/** La que viene marcada al abrir el diálogo: la elegida para reabrir; si no hay, la primera de la lista. */
+export function preseleccionReapertura<T extends { id: string; elegida: boolean }>(xs: readonly T[]): T | null {
+  return xs.find((x) => x.elegida) ?? xs[0] ?? null;
 }
 
 // ---------------------------------------------------------------------
@@ -205,14 +279,34 @@ export function cuerpoGuardado(nombrePlantilla: string, vistaPrevia: string): st
   return texto ? `[Plantilla «${nombrePlantilla}»] ${texto}` : `[Plantilla «${nombrePlantilla}»]`;
 }
 
-/** Nombre que se propone para {{1}}: el del contacto, sin gritar (las bases suelen venir en MAYÚSCULAS). Se puede editar. */
+/**
+ * Nombre que se propone para {{1}}: el primer nombre, igual que el resto de los envíos de plantillas («Juan Carlos
+ * Pérez Gómez» → «Juan»; «PÉREZ, JUAN» → «Juan»). Si lo guardado no parece un nombre de persona (un negocio, por
+ * ejemplo), se propone completo y sin gritar (las bases suelen venir en MAYÚSCULAS). Siempre se puede editar.
+ */
 export function nombrePropuesto(nombreCompleto: string | null | undefined): string {
   const t = String(nombreCompleto ?? "").replace(/\s+/g, " ").trim();
   if (!t) return "";
+  const primero = primerNombre(t);
+  if (primero) return primero;
   const tieneMinusculas = /[a-záéíóúñü]/.test(t);
   if (tieneMinusculas) return t;
-  return t.toLowerCase().replace(/(^|[\s'-])([a-záéíóúñü])/g, (_m, a: string, b: string) => a + b.toUpperCase());
+  return t
+    .toLowerCase()
+    .split(" ")
+    .map((palabra, i) => {
+      const limpia = palabra.replace(/\./g, "");
+      if (SIGLAS_DE_SOCIEDAD.has(limpia)) return palabra.toUpperCase();
+      if (i > 0 && CONECTORES.has(palabra)) return palabra;
+      return palabra.replace(/(^|['-])([a-záéíóúñü])/g, (_m, a: string, b: string) => a + b.toUpperCase());
+    })
+    .join(" ");
 }
+
+/** Siglas de sociedad que quedan en mayúsculas («TALLER DEMO SRL» → «Taller Demo SRL»). */
+const SIGLAS_DE_SOCIEDAD = new Set(["sa", "srl", "sas", "sh", "sca", "scs", "sau"]);
+/** Conectores que no se suben en el medio del nombre («AUTOS DEL SUR SA» → «Autos del Sur SA»). */
+const CONECTORES = new Set(["de", "del", "la", "las", "los", "y", "e"]);
 
 /** Anti doble clic: si ya salió una reapertura en este chat hace menos de esto, no se manda otra. */
 export const ESPERA_ENTRE_REAPERTURAS_MS = 60_000;
@@ -221,4 +315,38 @@ export function reaperturaReciente(ultimaReapertura: Date | null | undefined, ah
   if (!ultimaReapertura) return false;
   const pasaron = ahora.getTime() - ultimaReapertura.getTime();
   return pasaron >= 0 && pasaron < ESPERA_ENTRE_REAPERTURAS_MS;
+}
+
+// ---------------------------------------------------------------------
+// Reserva antes de llamar a Meta (06/12 · revisión de Ingeniería)
+
+/**
+ * Freno de doble clic que no depende de que el mensaje ya esté guardado: antes de llamar a Meta, cada pedido deja
+ * una reserva en el registro (ops_change_log) y después lee las reservas del chat. Si ve otra reserva vigente (del
+ * último minuto y no liberada) que no es la suya, no manda. Así dos pedidos casi simultáneos (dos pestañas, o el
+ * botón del chat y el de la ficha) nunca mandan dos plantillas: como mucho uno sale, y si se cruzan exacto no sale
+ * ninguno y se puede volver a probar. Una reserva se libera cuando es seguro que no salió nada.
+ */
+export const ACCION_RESERVA = "reabrir_con_plantilla_reserva";
+export const ACCION_LIBERADA = "reabrir_con_plantilla_liberada";
+
+export interface ReservaRegistrada {
+  id: number | string;
+  at: string | Date | null;
+}
+
+export function ganaLaReserva(
+  miReserva: number | string,
+  reservas: ReservaRegistrada[],
+  liberadas: Iterable<number | string>,
+  ahora: Date
+): boolean {
+  const libres = new Set([...liberadas].map((x) => String(x)));
+  return !reservas.some((r) => {
+    if (String(r.id) === String(miReserva) || libres.has(String(r.id))) return false;
+    const t = r.at ? new Date(r.at).getTime() : NaN;
+    if (!Number.isFinite(t)) return true; // sin fecha legible: ante la duda, frena
+    // Un reloj de la base apenas adelantado cuenta como reciente.
+    return ahora.getTime() - t < ESPERA_ENTRE_REAPERTURAS_MS;
+  });
 }

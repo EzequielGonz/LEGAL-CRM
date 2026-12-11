@@ -9,10 +9,12 @@ import "@/components/perfiles/accesos-centrales.css";
 import { SalaLampara } from "@/components/ui/lampara-dibujo";
 import { MarcaPanel } from "@/components/ui/marca-panel";
 import { leerRubrosActivos, loadPerfiles, type RubroRow } from "@/lib/perfiles-stats";
-import { AREAS_DE_PERFIL, resumenCifras, type ResumenCifras } from "@/lib/cartera-servidor";
+import { AREAS_DE_PERFIL, resumenCifrasConMemoria, type ResumenCifras } from "@/lib/cartera-servidor";
 import { requirePageSession } from "@/lib/acceso/pagina";
 import { marcasResueltas } from "@/lib/marca-servidor";
 import { SLUGS_PERFIL, type SlugPerfil } from "@/lib/marca";
+import { SCRIPT_ENTRADA_PERFILES } from "@/lib/entrada";
+import { EntradaPerfiles } from "@/components/perfiles/entrada-perfiles";
 
 export const metadata = { title: "Perfiles" };
 
@@ -37,6 +39,9 @@ export default async function PerfilesPage() {
 
   return (
     <div className="escena-oscura sala-perfil flex min-h-screen items-start justify-center px-4 py-12 sm:px-6">
+      {/* 11/12: entrada 3D liviana de las tarjetas, una vez por sesión (como el ingreso); el script corre antes de pintar. */}
+      <script dangerouslySetInnerHTML={{ __html: SCRIPT_ENTRADA_PERFILES }} />
+      <EntradaPerfiles />
       <SalaLampara />
       {/* 13/11: las tarjetas se inclinan con el cursor, como las cifras del panel. */}
       <EfectosVidrio />
@@ -54,14 +59,14 @@ export default async function PerfilesPage() {
             <PildoraAmarilla>Panel central · cuatro perfiles</PildoraAmarilla>
             <Cartel como="h1" tamano="xl" texto="¿Con qué [perfil] trabajás?" retrasoMs={150} />
           </div>
-          <p className="mt-2 text-sm text-slate-400">Lo pendiente de cada perfil, la semana y la última base. Elegí uno para entrar al panel.</p>
+          <p className="escena-gris mt-2 text-sm">Lo pendiente de cada perfil, la semana y la última base. Elegí uno para entrar al panel.</p>
         </div>
         <Suspense fallback={<EsqueletoTarjetas cantidad={rubros.length} />}>
           <TarjetasPerfiles rubros={rubros} marcas={tarjetas} />
         </Suspense>
         {/* 22/11: el asistente general vive en /asistente (Jarvis) y el laboratorio de bots en /laboratorio; nada se borró. */}
         <div className="mt-12 flex items-center justify-center gap-6 text-sm">
-          <LogoutButton className="!text-slate-400 hover:!text-white" />
+          <LogoutButton className="escena-gris hover:!text-white" />
         </div>
       </main>
     </div>
@@ -73,7 +78,7 @@ async function TarjetasPerfiles({ rubros, marcas }: { rubros: RubroRow[]; marcas
   // 15/11: las cifras de la semana ya no esperan a la vista previa (antes, una después de la otra).
   const [perfiles, filas] = await Promise.all([
     loadPerfiles(rubros),
-    Promise.all(rubros.map(async (p) => [p.id, await resumenCifras(p.id, AREAS_DE_PERFIL[p.slug] ?? [p.slug]).catch(() => null)] as const)),
+    Promise.all(rubros.map(async (p) => [p.id, await resumenCifrasConMemoria(p.id, AREAS_DE_PERFIL[p.slug] ?? [p.slug]).catch(() => null)] as const)),
   ]);
   const cifras: Record<string, ResumenCifras | null> = Object.fromEntries(filas);
   return <SelectorPerfilesPC perfiles={perfiles} marcas={marcas} cifras={cifras} />;

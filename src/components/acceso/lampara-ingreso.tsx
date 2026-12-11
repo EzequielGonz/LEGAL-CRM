@@ -16,6 +16,10 @@ import { AnclaSala, LamparaCuerpo, LamparaDefs, LamparaLuz, SalaLampara } from "
  * Es solo visual: no cambia nada del ingreso con PIN. Con «reducir
  * movimiento» no hay resorte: el cordón se acciona igual y la luz cambia sin
  * animaciones.
+ *
+ * ARCHIVADA 10/12 (retoque visual, plan C): sin enlace. El ingreso usa la entrada 3D de
+ * `entrada-ingreso.tsx`. Se deja el archivo para poder volver atrás; las piezas de
+ * `lampara-dibujo.tsx` siguen en uso como fondo de otras pantallas.
  */
 
 const UMBRAL_TIRON = 14; // unidades del dibujo (viewBox) para que cuente como tirón

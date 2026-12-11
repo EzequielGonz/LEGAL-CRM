@@ -18,6 +18,7 @@ import { registrarDetencion, rubroSlugDe, solicitarAtencion } from "@/lib/captac
 import { pideOrigenOBajaDeDatos, TEXTO_DISCULPA_DATOS } from "@/lib/agentes/automaticos";
 import { agentReadiness } from "@/lib/profiles";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
+import { decidirLineaArchivada } from "@/lib/juridico/linea-unica";
 import { TEXTO_PEDIDO_TEXTO, correspondePedidoTexto, detectarFuente, identificadoresValidos } from "@/lib/fuente";
 import { AutomaticSendBlockedError, sendOutboundMessage } from "@/lib/messaging";
 import { audioDeAdjunto, transcribirEntrante, type AudioCrudo } from "@/lib/audios/transcribir";
@@ -324,6 +325,30 @@ async function afterInboundSaved({
       messageId: insertedId ?? null,
     });
     result.respuesta = { responder: false, motivo: "crisis" } as any;
+    return result;
+  }
+
+  // 06/12 (revisión de Ingeniería): lo que llega al número de Penal (archivado) se guarda en Civil, pero el bot no
+  // contesta: la ventana de 24 h de Meta es por número y desde el de Civil la respuesta no le llegaría. Queda para
+  // una persona (cola de atención de «Hoy»). La crisis de arriba se atiende igual.
+  const porLineaArchivada = decidirLineaArchivada(metadata);
+  if (porLineaArchivada) {
+    try {
+      await solicitarAtencion({
+        opportunityId,
+        contactId: contact.id,
+        conversationId: conversation.id,
+        motivo: "llego_por_linea_archivada",
+        actor: "sistema",
+        nota: porLineaArchivada.nota,
+      });
+    } catch (err) {
+      console.error("[linea archivada] No se pudo pasar a atención humana:", err);
+    }
+    // 06/12 (revisión de Ingeniería): ya no se escribe en admin_notifications (ninguna pantalla la lee y quedaba
+    // una fila por mensaje, con cara de envío fallido). Lo visible es la cola de atención de «Hoy» con el motivo
+    // «Llegó por un número archivado» y, en el chat, el cartel que solo ofrece reabrir con plantilla desde Civil.
+    result.respuesta = { responder: false, motivo: porLineaArchivada.motivo } as any;
     return result;
   }
 

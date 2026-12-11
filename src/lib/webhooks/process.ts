@@ -1,7 +1,7 @@
 import { handleInboundMessage } from "@/lib/inbound";
 import type { Area } from "@/lib/supabase/database.types";
 import { NUEVAS_AREAS_WHATSAPP, envPrefixForArea } from "@/lib/rubros";
-import { AREA_JURIDICO, areaVigente } from "@/lib/juridico/linea-unica";
+import { AREA_JURIDICO, areaDeEntradaMeta } from "@/lib/juridico/linea-unica";
 import { quarantineWebhook } from "@/lib/webhooks/security";
 import { rubroDeRetenidoPorArea } from "@/lib/definiciones/retenidos";
 import { parseWhatsAppMessage } from "@/lib/webhooks/whatsapp-parse";
@@ -27,7 +27,7 @@ export interface ProcessSummary {
  */
 export function areaForPhoneNumberId(phoneNumberId: string): Area | null {
   if (phoneNumberId === process.env.WHATSAPP_CIVIL_PHONE_NUMBER_ID) return "civil";
-  // 05/12: el número de Penal quedó archivado; lo que todavía llegue por ahí entra en Civil (Jurídico tiene una sola línea).
+  // 10/12 (orden 18): la línea de Meta de Penal no se usa; lo que todavía llegue por ahí entra en Civil (Jurídico tiene una sola línea en Meta).
   if (phoneNumberId === process.env.WHATSAPP_PENAL_PHONE_NUMBER_ID) return AREA_JURIDICO;
   for (const area of NUEVAS_AREAS_WHATSAPP) {
     const envVar = `${envPrefixForArea(area)}_PHONE_NUMBER_ID`;
@@ -46,7 +46,7 @@ export async function processWhatsAppPayload(payload: any): Promise<ProcessSumma
       // Primero las líneas registradas en los perfiles; si no, las conexiones de siempre.
       const line = phoneNumberId ? await findLineByPhoneNumberId(phoneNumberId) : null;
       const areaLeida = line?.area ?? (phoneNumberId ? areaForPhoneNumberId(phoneNumberId) : null);
-      const area = areaLeida ? areaVigente(areaLeida) : null;
+      const area = areaLeida ? areaDeEntradaMeta(areaLeida) : null;
       const porLineaPenal =
         areaLeida === "penal" || (!!phoneNumberId && phoneNumberId === process.env.WHATSAPP_PENAL_PHONE_NUMBER_ID);
       const hasContent = (value?.messages?.length ?? 0) > 0 || (value?.statuses?.length ?? 0) > 0;
@@ -127,9 +127,9 @@ export function resolveAreaAndPlatform(
   // 21/10: todos los perfiles (antes solo Civil y Penal).
   for (const area of ["civil", "penal", "agencia_0km", "coberturas_medicas", "marketing"] as Area[]) {
     const k = area.toUpperCase();
-    // 05/12: la página y la cuenta de Penal (si siguen conectadas) entran en Civil.
-    if (pageOrIgId === process.env[`FACEBOOK_${k}_PAGE_ID`]) return { area: areaVigente(area), platform: "facebook" };
-    if (pageOrIgId === process.env[`INSTAGRAM_${k}_BUSINESS_ID`]) return { area: areaVigente(area), platform: "instagram" };
+    // 05/12 y 10/12 (orden 18): la página y la cuenta de Penal (si siguen conectadas) entran en Civil.
+    if (pageOrIgId === process.env[`FACEBOOK_${k}_PAGE_ID`]) return { area: areaDeEntradaMeta(area), platform: "facebook" };
+    if (pageOrIgId === process.env[`INSTAGRAM_${k}_BUSINESS_ID`]) return { area: areaDeEntradaMeta(area), platform: "instagram" };
   }
   return null;
 }

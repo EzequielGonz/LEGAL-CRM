@@ -6,9 +6,12 @@ import {
   datosDelExcel,
   datosExcelParaBot,
   esColumnaVacia,
+  esDatoIdentificatorio,
   etiquetaDeColumna,
   filasDelRubro,
   grupoDeColumna,
+  numeroDeColumnaSinTitulo,
+  taparDatosEnTexto,
   valorDeCelda,
 } from "@/lib/bases/datos-excel";
 
@@ -46,10 +49,18 @@ test("excel: claves y rótulos legibles, con los errores de tipeo corregidos", (
   assert.equal(etiquetaDeColumna("CUIL"), "CUIL");
 });
 
-test("excel: las columnas sin título y las celdas vacías no se muestran", () => {
+test("excel: las columnas sin título se reconocen y se rotulan; las celdas vacías no cuentan", () => {
   assert.equal(esColumnaVacia("__EMPTY"), true);
   assert.equal(esColumnaVacia("__EMPTY_692"), true);
   assert.equal(esColumnaVacia("EMPTY"), false);
+  assert.equal(numeroDeColumnaSinTitulo("__EMPTY"), 1);
+  assert.equal(numeroDeColumnaSinTitulo("__EMPTY_1"), 2);
+  assert.equal(numeroDeColumnaSinTitulo("__EMPTY_3"), 4);
+  assert.equal(numeroDeColumnaSinTitulo("LOCALIDAD"), null);
+  assert.equal(etiquetaDeColumna("__EMPTY"), "Columna sin título 1");
+  assert.equal(etiquetaDeColumna("__EMPTY_1"), "Columna sin título 2");
+  assert.equal(claveDeColumna("__EMPTY_1"), "columna_sin_titulo_2");
+  assert.equal(grupoDeColumna("__EMPTY_1"), "otros");
   assert.equal(valorDeCelda("  "), null);
   assert.equal(valorDeCelda("-"), null);
   assert.equal(valorDeCelda("S/D"), null);
@@ -85,7 +96,13 @@ test("excel: une todas las filas, gana la base más nueva y la otra queda a la v
   for (const clave of ["apellido_y_nombre", "fecha_de_nacimiento", "movil_1", "movil_2", "lesion", "observaciones"]) {
     assert.ok(todos.some((x) => x.clave === clave), `falta ${clave}`);
   }
-  assert.ok(!todos.some((x) => x.clave.startsWith("empty") || x.clave === "detalle"));
+  // La columna sin título con dato se muestra en «Otros datos»; la vacía y la celda en blanco, no.
+  const sinTitulo = todos.find((x) => x.clave === "columna_sin_titulo_1")!;
+  assert.ok(sinTitulo, "falta la columna sin título con dato");
+  assert.equal(sinTitulo.etiqueta, "Columna sin título 1");
+  assert.equal(sinTitulo.valor, "basura");
+  assert.ok(d.grupos.find((g) => g.grupo === "otros")!.datos.some((x) => x.clave === "columna_sin_titulo_1"));
+  assert.ok(!todos.some((x) => x.clave === "columna_sin_titulo_4" || x.clave === "detalle"));
   assert.equal(d.total, todos.length);
   // Grupos en orden fijo.
   assert.deepEqual(
@@ -134,4 +151,97 @@ test("excel al bot: con tope de campos y de largo", () => {
   assert.ok(lineas.every((l) => l.length < 200));
   assert.equal(datosExcelParaBot([]), null);
   assert.equal(datosExcelParaBot([{ base: "b", fecha: null, raw_data: { "MOVIL 1": "1100000000" } }]), null);
+});
+
+test("excel al bot: fecha de nacimiento, afiliado, credencial y terceros no van", () => {
+  for (const titulo of [
+    "Fecha nac",
+    "F. NAC.",
+    "FNAC",
+    "anio_nac",
+    "N° AFILIADO",
+    "Nro afiliado",
+    "CREDENCIAL",
+    "Legajo",
+    "Expediente",
+    "Titular",
+    "Familiar a cargo",
+    "Cónyuge",
+    "Hijo",
+    "Nombre de la madre",
+    "Padre",
+    "Responsable",
+    "Referente",
+  ]) {
+    assert.equal(esDatoIdentificatorio(titulo), true, `debería quedar afuera: ${titulo}`);
+  }
+  for (const titulo of ["Localidad", "Plan", "Obra social", "Accidente", "Nacionalidad", "Edad", "Marca"]) {
+    assert.equal(esDatoIdentificatorio(titulo), false, `debería ir: ${titulo}`);
+  }
+  const texto = datosExcelParaBot([
+    {
+      base: "Base demo coberturas",
+      area: "coberturas_medicas",
+      fecha: "2026-05-01T00:00:00Z",
+      raw_data: {
+        "Fecha nac": "02/02/1980",
+        "F. NAC.": "03/03/1981",
+        "N° AFILIADO": "123456789/01",
+        CREDENCIAL: "AB-998877",
+        Titular: "TITULAR DEMO",
+        "Familiar a cargo": "FAMILIAR DEMO",
+        "Obra social": "Obra Demo",
+        Observaciones: "Llamar a su hija Maria 1144445555 o a demo.contacto@ejemplo.com, tiene 3 hijos y 45 años",
+        __EMPTY: "1155556666",
+      },
+    },
+  ])!;
+  assert.ok(texto);
+  assert.match(texto, /Obra social: Obra Demo/);
+  assert.match(texto, /Observaciones: Llamar a su hija Maria \[número\] o a \[correo\], tiene 3 hijos y 45 años/);
+  for (const prohibido of ["02/02/1980", "03/03/1981", "123456789", "AB-998877", "TITULAR DEMO", "FAMILIAR DEMO", "1144445555", "demo.contacto@ejemplo.com", "1155556666", "sin título"]) {
+    assert.ok(!texto.includes(prohibido), `no debería ir ${prohibido}`);
+  }
+});
+
+test("excel al bot: se tapan números largos y correos, los cortos quedan", () => {
+  assert.equal(taparDatosEnTexto("cel 11 4444-5555"), "cel [número]");
+  assert.equal(taparDatosEnTexto("+54 9 11 4444 5555"), "[número]");
+  assert.equal(taparDatosEnTexto("DNI 30123456 y CUIL 20-30123456-7"), "DNI [número] y CUIL [número]");
+  assert.equal(taparDatosEnTexto("mail: demo@ejemplo.com.ar."), "mail: [correo].");
+  assert.equal(taparDatosEnTexto("Modelo 2021, 45000 km, 3 cuotas"), "Modelo 2021, 45000 km, 3 cuotas");
+  assert.equal(taparDatosEnTexto("Período 2020 - 2021"), "Período 2020 - 2021");
+  assert.equal(taparDatosEnTexto(""), "");
+});
+
+test("excel al bot (10/12): DNI y teléfono con puntos, columna «Doc» y terceros quedan afuera", () => {
+  assert.equal(taparDatosEnTexto("DNI 31.222.333"), "DNI [número]");
+  assert.equal(taparDatosEnTexto("tel 11.4444.5555"), "tel [número]");
+  assert.equal(taparDatosEnTexto("exp 1234/2025-1"), "exp [número]");
+  assert.equal(taparDatosEnTexto("Modelo 2021, 45000 km, 3 cuotas"), "Modelo 2021, 45000 km, 3 cuotas");
+  for (const titulo of ["Doc", "Hermano", "Pareja", "Abuela", "Concubino", "Empleador", "Nieto", "Sobrina", "Suegra", "Cuñado", "Tío", "Prima", "Novia", "Vecino"]) {
+    assert.equal(esDatoIdentificatorio(titulo), true, `debería quedar afuera: ${titulo}`);
+  }
+  for (const titulo of ["Tipo de cobertura", "Primera consulta", "Doctor tratante"]) {
+    // «Primera consulta» y «Tipo» no son terceros; «Doctor» tampoco es documento.
+    assert.equal(esDatoIdentificatorio(titulo), false, `debería ir: ${titulo}`);
+  }
+  const texto = datosExcelParaBot([
+    {
+      base: "Base demo",
+      area: "civil",
+      fecha: "2026-05-01T00:00:00Z",
+      raw_data: {
+        Doc: "30.123.456",
+        Hermano: "Pedro Demo",
+        Pareja: "Ana Demo",
+        Accidente: "Choque en moto",
+        Observaciones: "DNI 31.222.333, tel 11.4444.5555",
+      },
+    },
+  ])!;
+  assert.match(texto, /Accidente: Choque en moto/);
+  for (const prohibido of ["30.123.456", "Pedro Demo", "Ana Demo", "31.222.333", "11.4444.5555"]) {
+    assert.ok(!texto.includes(prohibido), `no debería ir ${prohibido}`);
+  }
 });

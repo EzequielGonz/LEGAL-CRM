@@ -37,7 +37,7 @@ export const MARCAS: Record<SlugPerfil, Marca> = {
     slug: "juridico",
     nombre: "Estudio Jurídico VITA",
     bajada: "Civil y Penal",
-    logo: "/logos/juridico.svg",
+    logo: "/logos/juridico-panel.png",
     paleta: ["#112250", "#3B507D", "#BEB7A7", "#E7E2CE", "#F5F4F0"],
     acento: "#C9A85A",
     escalaOptica: 1,
@@ -46,16 +46,16 @@ export const MARCAS: Record<SlugPerfil, Marca> = {
     slug: "coberturas_medicas",
     nombre: "Compara tu Obra Social",
     bajada: "Coberturas médicas",
-    logo: "/logos/coberturas_medicas.svg",
+    logo: "/logos/coberturas_medicas-panel.png",
     paleta: ["#051F20", "#0B2B26", "#163832", "#235347", "#8EB69B", "#DAF1DE"],
     acento: "#8EB69B",
-    escalaOptica: 0.9,
+    escalaOptica: 1,
   },
   agencia_0km: {
     slug: "agencia_0km",
     nombre: "Automotores Kocos",
     bajada: "Autos 0 km",
-    logo: "/logos/agencia_0km.svg",
+    logo: "/logos/agencia_0km-panel.png",
     paleta: ["#000521", "#020C47", "#011F65", "#0E4EB2", "#2078CF"],
     acento: "#2078CF",
     escalaOptica: 1,
@@ -64,10 +64,10 @@ export const MARCAS: Record<SlugPerfil, Marca> = {
     slug: "marketing",
     nombre: "Kocos Marketing",
     bajada: "Agencia de marketing",
-    logo: "/logos/marketing.svg",
+    logo: "/logos/marketing-panel.png",
     paleta: ["#1B1B1B", "#323232", "#FFE7D0", "#FC6E20"],
     acento: "#FC6E20",
-    escalaOptica: 1.04,
+    escalaOptica: 1,
   },
 };
 
@@ -82,6 +82,15 @@ export function temaDe(slug: unknown): SlugPerfil {
 
 export function marcaDe(slug: unknown): Marca {
   return MARCAS[temaDe(slug)];
+}
+
+/**
+ * Logo oficial de la marca (el original de la guía, el mismo de siempre). El panel usa su
+ * versión PNG (`MARCAS[slug].logo`, 320 px, recortada para la placa); las piezas de Contenido y
+ * el brief usan este (11/12, revisión del retoque).
+ */
+export function logoOficialDe(slug: unknown): string {
+  return `/logos/${temaDe(slug)}.svg`;
 }
 
 /* ───────────── Colores: una sola clave ───────────── */
@@ -133,7 +142,7 @@ export interface MarcaResuelta extends Marca {
   logoPanel: string;
   /** De dónde salió el logo del panel, para mostrarlo en Configuración. */
   origenLogo: "configuracion" | "original";
-  /** Logo de las piezas de Contenido (si no hay uno propio, el del panel). */
+  /** Logo de las piezas de Contenido: el de la landing, el cargado en Configuración o el oficial (nunca el PNG del panel). */
   logoPiezas: string;
   colores: Record<string, string>;
 }
@@ -141,8 +150,8 @@ export interface MarcaResuelta extends Marca {
 /**
  * Marca efectiva de un perfil. Prioridad: lo guardado en Configuración
  * (`logo_panel`, `nombre_publico`, `colores`) → valores por defecto de
- * `MARCAS`. El logo de las piezas usa `logo_ref` (el de la landing) y, si no
- * hay, el del panel.
+ * `MARCAS`. El logo de las piezas usa `logo_ref` (el de la landing); si no
+ * hay, el cargado en Configuración y, si tampoco, el oficial (`logoOficialDe`).
  */
 export function resolverMarca(slug: unknown, fila?: FilaMarca | null): MarcaResuelta {
   const base = marcaDe(slug);
@@ -155,7 +164,8 @@ export function resolverMarca(slug: unknown, fila?: FilaMarca | null): MarcaResu
     logo: logoPanel,
     logoPanel,
     origenLogo: propio ? "configuracion" : "original",
-    logoPiezas: logoValido(fila?.logo_ref) ?? logoPanel,
+    // Nunca el PNG del panel: logo de la landing, el cargado en Configuración o el oficial.
+    logoPiezas: logoValido(fila?.logo_ref) ?? propio ?? logoOficialDe(slug),
     colores,
   };
 }

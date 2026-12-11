@@ -561,3 +561,18 @@ export function referenciaComun(rubros: Rubro[], asignaciones: { rubro: string; 
 export function datosSuficientes(conversaciones: number[]): boolean {
   return conversaciones.length > 0 && conversaciones.every((n) => n >= MINIMO_POR_VARIANTE);
 }
+
+/**
+ * 06/12 (revisión de Ingeniería de bots): ¿el recurso (aplicación, prueba A/B o rol) es del perfil de la pestaña?
+ * Se compara el rubro guardado en el recurso (`rubro` como slug o `rubro_id`) con el perfil. Sin dato, no.
+ */
+export function recursoDelPerfil(
+  recurso: { rubro?: string | null; rubro_id?: string | null } | null | undefined,
+  perfil: Rubro,
+  rubroIdDelPerfil: string,
+): boolean {
+  if (!recurso) return false;
+  if (recurso.rubro != null) return recurso.rubro === perfil;
+  if (recurso.rubro_id != null) return recurso.rubro_id === rubroIdDelPerfil;
+  return false;
+}

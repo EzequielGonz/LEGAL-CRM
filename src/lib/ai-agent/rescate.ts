@@ -16,6 +16,7 @@ import { agentReadiness } from "@/lib/profiles";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import { loadContactCalendar } from "@/lib/contacto/calendario";
 import { decidirRespuestaEntrante } from "@/lib/contacto/origen";
+import { geminiFrenadoPorCredito } from "@/lib/ia/credito-servidor";
 
 /** Desde cuándo y hasta cuándo se busca un mensaje sin responder. */
 export const RESCATE = { minMin: 2, maxMin: 60 };
@@ -29,6 +30,9 @@ export function enFranjaDeRescate(creado: string, ahora: Date): boolean {
 
 export async function rescatarTurnosPerdidos({ presupuestoMs = 15_000, maximo = 1, ahora = new Date() } = {}): Promise<unknown> {
   const t0 = Date.now();
+  // 10/12: con Gemini sin crédito (un 402 en los últimos 15 min) no se reintenta en bucle: el bot ya pasó
+  // esos chats a una persona.
+  if (await geminiFrenadoPorCredito(ahora).catch(() => false)) return { revisadas: 0, rescatadas: 0, frenado: "gemini_sin_credito" };
   const s = createAdminClient();
   const desde = new Date(ahora.getTime() - RESCATE.maxMin * 60_000).toISOString();
   const hasta = new Date(ahora.getTime() - RESCATE.minMin * 60_000).toISOString();

@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { estadoDeVentana } from "@/lib/inbox/ventana-24h";
+import { estadoDeVentana, type EstadoVentana } from "@/lib/inbox/ventana-24h";
 import type { Area, Message } from "@/lib/supabase/database.types";
 import { AreaBadge, SourceBadge, StatusBadge } from "@/components/ui/badge";
 import { mergeAudios, mergePoll, type AudioUpdate, type DeliveryUpdate } from "@/lib/inbox/estados";
@@ -211,6 +211,17 @@ export function ConversationThread({
     }
   }
 
+  /** Estado real del bot en el servidor (después de un envío dudoso). Si no se puede leer, queda como estaba. */
+  async function leerEstadoBot() {
+    try {
+      const r = await fetch(`/api/conversations/${conversationId}/messages?bot=1&after=${encodeURIComponent(new Date().toISOString())}`, { cache: "no-store" });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && typeof d.ai_enabled === "boolean") setAiOn(d.ai_enabled);
+    } catch {
+      /* sin conexión: el próximo cambio de chat vuelve a leerlo */
+    }
+  }
+
   async function toggleAi() {
     const next = !aiOn;
     setAiOn(next);
@@ -226,7 +237,7 @@ export function ConversationThread({
   // Se calcula en el navegador (después de montar) para que el servidor y el cliente no difieran por la hora.
   // La ventana de 24 h es de la línea oficial (Meta): en un chat por QR o de formulario no corre.
   const porLineaOficial = /oficial \(Meta\)/i.test(entroPor ?? "");
-  const ventana = ahoraMs === null || !porLineaOficial ? { cerrada: false, horas: null, aviso: null } : estadoDeVentana(visibles, new Date(ahoraMs));
+  const ventana: EstadoVentana = ahoraMs === null || !porLineaOficial ? { cerrada: false, horas: null, aviso: null } : estadoDeVentana(visibles, new Date(ahoraMs));
 
   return (
     // 4/12 · auditoría: a 1024 px la columna del chat quedaba de 160 px (lista + ficha al lado) y en el celular el hilo
@@ -360,13 +371,25 @@ export function ConversationThread({
             // del rubro, desde el mismo chat. El aviso queda en una línea que se abre (en el celular ocupaba medio compositor).
             <div className="rp-franja cc-aviso-ventana">
               <details className="rp-franja__texto">
-                <summary>Ventana de 24 horas cerrada: un texto libre puede no llegar</summary>
+                {/* 06/12: en pantallas angostas se ve «Ventana de 24 h cerrada» y el resto queda para el lector de pantalla
+                    (la franja va en una sola línea con el botón). */}
+                <summary>
+                  {ventana.porLineaArchivada ? (
+                    // 06/12: escribió al número de Penal (archivado): solo plantilla desde Civil.
+                    <>Escribió al número archivado<span className="rp-franja__resto">: el texto libre no le llega</span></>
+                  ) : (
+                    <>Ventana de 24 h cerrada<span className="rp-franja__resto">: un texto libre puede no llegar</span></>
+                  )}
+                </summary>
                 <p className="mt-1">{ventana.aviso}</p>
               </details>
               <ReabrirConPlantilla
                 conversationId={conversationId}
-                onEnviado={() => {
-                  setAiOn(false);
+                onEnviado={(_texto, info) => {
+                  // Si salió, el chat ya está tomado. Si se cortó la conexión o el servidor falló después de tomar el
+                  // chat, no se sabe: se lee el estado real del bot (10/12, revisión) y se trae lo real del chat.
+                  if (!info?.incierto) setAiOn(false);
+                  else void leerEstadoBot();
                   void traerNuevos();
                 }}
               />

@@ -13,7 +13,6 @@ import { Anillo, Tarjeta } from "@/components/premium";
 import { Pager } from "@/components/ui/pager";
 import { FiltrosContactos } from "@/components/contactos/filtros-contactos";
 import { TablaContactos } from "@/components/contactos/tabla-contactos";
-import { areasParaElegir } from "@/lib/juridico/linea-unica";
 import "./contactos.css";
 
 export const dynamic = "force-dynamic";
@@ -38,11 +37,14 @@ export default async function Pagina(props: { searchParams: Promise<Record<strin
         <header className="ct-encabezado">
           <h1 className="ct-titulo">Contactos</h1>
           <p className="ct-bajada">Buscá, filtrá y trabajá cada persona del perfil: abrí su ficha o su chat, movela de etapa, derivala, agendale una cita o exportá.</p>
+          <p className="ct-bajada">
+            <Link prefetch={false} href={`/contactos/captados?perfil=${slug}`} className="ct-link">Ver los captados con su prueba y la llamada →</Link>
+          </p>
         </header>
         <Suspense fallback={<div className="ct-esqueleto" role="status" aria-label="Cargando etapas" style={{ height: 112 }} />}>
           <Etapas slug={slug} rubroId={rubroId} activa={filtros.etapa} filtros={filtros} />
         </Suspense>
-        <FiltrosContactos slug={slug} f={filtros} areas={areasParaElegir(AREAS_DE_PERFIL[slug] ?? [])} />
+        <FiltrosContactos slug={slug} f={filtros} areas={AREAS_DE_PERFIL[slug] ?? []} />
         <Suspense key={JSON.stringify(filtros)} fallback={<div className="ct-esqueleto" role="status" aria-label="Cargando contactos" style={{ height: 360 }} />}>
           <Lista slug={slug} rubroId={rubroId} filtros={filtros} />
         </Suspense>

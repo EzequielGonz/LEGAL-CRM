@@ -39,6 +39,19 @@ export function cifrasDelBot(t: Partial<TasasBot> | null | undefined): CifrasSim
   };
 }
 
+/**
+ * 05/12 · Tablero del Laboratorio: las charlas reales de la semana son la suma de las dos versiones del
+ * conocimiento (antes se mostraba solo la «versión activa» y el número quedaba corto). Las tasas se
+ * promedian pesadas por charlas. Pura.
+ */
+export function sumarVersiones(a: Partial<TasasBot> | null | undefined, b: Partial<TasasBot> | null | undefined): TasasBot {
+  const na = Math.max(0, Math.round(num(a?.conversaciones)));
+  const nb = Math.max(0, Math.round(num(b?.conversaciones)));
+  const n = na + nb;
+  const pesada = (x: unknown, y: unknown) => (n ? Math.round((num(x) * na + num(y) * nb) / n) : 0);
+  return { conversaciones: n, tasa_captacion: pesada(a?.tasa_captacion, b?.tasa_captacion), tasa_escalado: pesada(a?.tasa_escalado, b?.tasa_escalado), tasa_sigue: pesada(a?.tasa_sigue, b?.tasa_sigue) };
+}
+
 /** Tope redondo para el anillo de conversaciones (20, 50, 100, 200, 500…), para que el arco se lea. */
 export function metaDeAtendidas(n: number): number {
   const v = Math.max(0, Math.round(num(n)));
@@ -233,15 +246,17 @@ export interface PedidoDeMejora {
  * 4/12 · auditoría: los pedidos de mejora se guardaban y ninguna pantalla los mostraba. Devuelve los que
  * siguen abiertos de UN rubro (el pedido lleva «[Rubro · rol «X»]» adelante), del más nuevo al más viejo. Pura.
  */
-export function pedidosDeMejoraDelRubro(filas: { id: string; pedido?: string | null; estado?: string | null; created_at?: string | null }[], rubroNombre: string): PedidoDeMejora[] {
+export function pedidosDeMejoraDelRubro(filas: { id: string; pedido?: string | null; estado?: string | null; created_at?: string | null }[], rubroNombre: string, yaFiltradosPorElServidor = false): PedidoDeMejora[] {
   const prefijo = `[${rubroNombre} · `;
   return (filas ?? [])
     .filter((f) => (f.estado ?? "pendiente") === "pendiente" || f.estado === "en_curso")
-    .filter((f) => typeof f.pedido === "string" && f.pedido.startsWith(prefijo))
+    // 05/12: el servidor ya filtra por rubro_id (y por el prefijo, en los viejos): no se vuelve a filtrar por nombre.
+    .filter((f) => typeof f.pedido === "string" && (yaFiltradosPorElServidor || f.pedido.startsWith(prefijo)))
     .map((f) => {
       const pedido = f.pedido as string;
-      const fin = pedido.indexOf("]");
-      const cabecera = fin > 0 ? pedido.slice(prefijo.length, fin) : "";
+      const fin = pedido.startsWith("[") ? pedido.indexOf("]") : -1;
+      const sep = pedido.indexOf(" · ");
+      const cabecera = fin > 0 && sep > 0 && sep < fin ? pedido.slice(sep + 3, fin) : "";
       const rol = /rol «(.+)»/.exec(cabecera)?.[1] ?? null;
       return { id: f.id, rol, texto: (fin > 0 ? pedido.slice(fin + 1) : pedido).trim(), estado: f.estado ?? "pendiente", creado: f.created_at ?? null };
     })

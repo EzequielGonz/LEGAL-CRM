@@ -1,7 +1,7 @@
 "use client";
 
 import { VideoTarea } from "@/components/oficina/video-tarea";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { marcaDe } from "@/lib/marca";
 import { etiquetaDeTarea, perfilDeRubroId } from "@/lib/bandeja-claude";
 import { ETIQUETA_CLASE, puedeGemini } from "@/lib/oficina/clases";
@@ -16,6 +16,8 @@ import {
   esperaDeTarea,
   etapaDe,
   etiquetaEjecutor,
+  mezclarDetalle,
+  necesitaDetalle,
   puedeAprobar,
   type TareaOficina,
 } from "@/lib/oficina/reglas";
@@ -283,9 +285,33 @@ export function DecisionDueno({ t, alDecidir }: { t: TareaOficina; alDecidir: ()
  * plan, el recorrido, el resultado, la arena, el botón de Gemini y la
  * decisión.
  */
-export function TarjetaTarea({ t, todas, ahora, alCambiar }: { t: TareaOficina; todas: TareaOficina[]; ahora: Date | null; alCambiar: () => Promise<void> }) {
+export function TarjetaTarea({ t: deLista, todas, ahora, alCambiar }: { t: TareaOficina; todas: TareaOficina[]; ahora: Date | null; alCambiar: () => Promise<void> }) {
   const [abierta, setAbierta] = useState(false);
   const [ocupado, setOcupado] = useState(false);
+  // 10/12: la lista no trae la arena ni el resultado completo de Gemini; se piden al abrir la tarea
+  // (y otra vez si la tarea cambió mientras estaba abierta).
+  const [detalle, setDetalle] = useState<TareaOficina | null>(null);
+  const [cargaDetalle, setCargaDetalle] = useState<"nada" | "cargando" | "error">("nada");
+  const pedirDetalle = abierta && necesitaDetalle(deLista, detalle);
+  useEffect(() => {
+    if (!pedirDetalle) return;
+    let vivo = true;
+    setCargaDetalle("cargando");
+    fetch(`/api/oficina/${deLista.id}`, { cache: "no-store" })
+      .then(async (r) => {
+        const j = await r.json().catch(() => null);
+        if (!vivo) return;
+        if (r.ok && j?.tarea) {
+          setDetalle(j.tarea as TareaOficina);
+          setCargaDetalle("nada");
+        } else setCargaDetalle("error");
+      })
+      .catch(() => vivo && setCargaDetalle("error"));
+    return () => {
+      vivo = false;
+    };
+  }, [pedirDetalle, deLista.id, deLista.updated_at]);
+  const t = mezclarDetalle(deLista, detalle);
   const etapa = etapaDe(t);
   const chip = etapa === "trabada" ? "c-bad" : etapa === "trabajando" ? "c-warn" : etapa === "esperando_ok" || etapa === "aprobada" ? "c-ok" : "c-idk";
   const geminiCorriendo = ocupado || (t.estado === "en_curso" && t.ejecutor === "gemini");
@@ -316,6 +342,16 @@ export function TarjetaTarea({ t, todas, ahora, alCambiar }: { t: TareaOficina; 
           <Pasos t={t} />
           <Resultado t={t} />
           <VideoTarea t={t} />
+          {cargaDetalle === "cargando" && t.detalle_completo === false && (
+            <p className="cz-muted" role="status">
+              Cargando la arena y el detalle de Gemini…
+            </p>
+          )}
+          {cargaDetalle === "error" && t.detalle_completo === false && (
+            <p className="cz-err" role="alert">
+              No se pudo cargar la arena de esta tarea. Cerrá y volvé a abrir el detalle.
+            </p>
+          )}
           <Arena t={t} />
           <BotonGemini t={t} alTerminar={alCambiar} ocupado={ocupado} setOcupado={setOcupado} />
           <DecisionDueno t={t} alDecidir={alCambiar} />

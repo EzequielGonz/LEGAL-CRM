@@ -15,6 +15,7 @@ import { resumenDeCanales } from "@/lib/canales-estado";
 import { conEstadoComprobado } from "@/lib/canales-estado-servidor";
 import { GruposAjustesGenerales, SeccionCalendarioGeneral, leerAjustesGenerales } from "@/components/configuracion/ajustes-generales";
 import { GrupoAudios, grupoNavAudios, leerAudiosDePerfil } from "@/components/configuracion/grupo-audios";
+import { enlaceBotIa } from "@/lib/agentes/rubro"; // Esta Configuración es la de Jurídico: los otros perfiles tienen la suya en /panel/<rubro>/configuracion.
 
 export const dynamic = "force-dynamic";
 
@@ -34,8 +35,11 @@ export default async function ConfiguracionPage() {
     leerAudiosDePerfil("juridico"),
   ]);
   const { calendar } = generales;
-  // 05/12: un solo horario de Jurídico (Civil). Los horarios de Penal quedaron archivados (migración 0666), no borrados.
-  const { data: civilRules } = await supabase.from("availability_rules").select("*").eq("area", "civil").eq("active", true).order("weekday");
+  // 10/12 (orden 18): Penal no se archiva; sus horarios se ven y se editan como los de Civil.
+  const [{ data: civilRules }, { data: penalRules }] = await Promise.all([
+    supabase.from("availability_rules").select("*").eq("area", "civil").eq("active", true).order("weekday"),
+    supabase.from("availability_rules").select("*").eq("area", "penal").eq("active", true).order("weekday"),
+  ]);
 
   // 4/12 · auditoría: «Conectado» solo cuando hay una línea activa y Meta la confirma (antes alcanzaba con tener credenciales).
   const channels = await conEstadoComprobado(canalesBase);
@@ -115,8 +119,9 @@ export default async function ConfiguracionPage() {
           <HorarioAtencion />
         </SeccionAjustes>
         <SeccionAjustes id="disponibilidad" titulo="Disponibilidad para citas" alcance="perfil" nivel="simple" palabras="horarios turnos días">
-          <div className="max-w-xl">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <AvailabilityEditor area="civil" initialRules={civilRules ?? []} />
+            <AvailabilityEditor area="penal" initialRules={penalRules ?? []} />
           </div>
         </SeccionAjustes>
         <SeccionCalendarioGeneral d={generales} />
@@ -128,8 +133,8 @@ export default async function ConfiguracionPage() {
         <SeccionAjustes id="agentes-config" titulo="Dónde se configuran los agentes" alcance="perfil" palabras="modelo versión prompt evaluación entrenamiento">
           <p className="text-sm text-slate-700">
             La configuración de cada agente (versión, modelo, parámetros y biblioteca) está en{" "}
-            <Link href="/agentes" className="font-medium underline">Agentes IA</Link>; las evaluaciones y el experimento, en{" "}
-            <Link href="/comparacion-agentes?perfil=juridico" className="font-medium underline">Comparación de agentes</Link>. Cambiarlos no se hace desde acá.
+            <Link href={enlaceBotIa("juridico")} className="font-medium underline">Bot IA</Link> de cada perfil; comparar dos versiones, en su pestaña{" "}
+            <Link href={enlaceBotIa("juridico", "comparar")} className="font-medium underline">Comparar</Link>. Cambiarlos no se hace desde acá.
           </p>
         </SeccionAjustes>
       </GrupoAjustes>

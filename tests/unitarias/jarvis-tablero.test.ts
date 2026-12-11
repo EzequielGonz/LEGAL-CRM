@@ -176,8 +176,8 @@ test("pedirle una tarea a la Oficina y enseñarle al cerebro son propuestas con 
   assert.ok("oficina/[id]" in FUERA_DEL_CATALOGO);
 });
 
-test("el prompt v1.2 enseña las funciones nuevas y sigue pidiendo la tarjeta", () => {
-  assert.equal(VERSION_PROMPT_JARVIS, "1.2");
+test("el prompt v1.3 enseña las funciones nuevas y sigue pidiendo la tarjeta", () => {
+  assert.equal(VERSION_PROMPT_JARVIS, "1.3");
   const b = bloqueJarvis({ pantalla: "hoy", ruta: "/hoy", perfilNombre: "Autos 0 km" });
   for (const clave of ["oficina_pedir_tarea", "cerebro_ensenar", "cita_agendar", "proponer_marcar_derivado", "proponer_campana", "proponer_respuesta_chat", "consultar_cerebro"]) assert.ok(b.includes(clave), clave);
   assert.match(b, /siempre como propuesta con tarjeta/);
@@ -186,7 +186,8 @@ test("el prompt v1.2 enseña las funciones nuevas y sigue pidiendo la tarjeta", 
 
 test("Jarvis devuelve tarjetas armadas con lo que leyeron sus herramientas, sin tocar la seguridad", () => {
   const motor = readFileSync(join(__dirname, "../../src/lib/asistente/motor.ts"), "utf8");
-  assert.match(motor, /tarjetas: tarjetasDeResultados\(leidos, slug\)/);
+  // 05/12: cada tarjeta con lo que leyó su perfil (en «Los cuatro perfiles» nunca se mezclan).
+  assert.match(motor, /tarjetasDeResultados\(propios, slug\)/);
   const ruta = readFileSync(join(__dirname, "../../src/app/api/jarvis/tablero/route.ts"), "utf8");
   assert.match(ruta, /requireSession/);
   assert.doesNotMatch(ruta, /export async function (POST|PATCH|PUT|DELETE)/, "el tablero solo lee");

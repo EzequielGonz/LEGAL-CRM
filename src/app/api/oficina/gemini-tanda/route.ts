@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { elegirTareaParaTanda } from "@/lib/oficina/ejecucion";
 import { ejecutarConGemini } from "@/lib/oficina/servidor";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { geminiFrenadoPorCredito } from "@/lib/ia/credito-servidor";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -28,6 +29,8 @@ function autorizado(request: Request): boolean {
 export async function POST(request: Request) {
   if (!autorizado(request)) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   try {
+    // 10/12: Gemini sin crédito (402 en los últimos 15 min): la tanda no toma nada, así no reintenta en bucle.
+    if (await geminiFrenadoPorCredito().catch(() => false)) return NextResponse.json({ ok: true, nada: true, motivo: "gemini_sin_credito" });
     const { data, error } = await createAdminClient()
       .from("bandeja_claude" as any)
       .select("id, estado, ejecutor, repaso, updated_at, created_at")

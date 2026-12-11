@@ -5,6 +5,7 @@ import type { Area } from "@/lib/supabase/database.types";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { perfilDeConexion } from "@/lib/definiciones/lineas";
 import { RUBRO_IDS } from "@/lib/rubros";
+import { areasParaLineaNueva } from "@/lib/juridico/linea-unica";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,8 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   const body = await request.json().catch(() => ({}));
-  const areas = areasForProfile(params.id);
+  // 10/12 (orden 18): Penal no se archiva; se puede registrar una línea en cualquier área del perfil.
+  const areas = areasParaLineaNueva(areasForProfile(params.id));
   const area = body?.area as Area;
   const label = typeof body?.label === "string" ? body.label.trim().slice(0, 80) : "";
   const key = typeof body?.credential_key === "string" ? body.credential_key.trim().toUpperCase() : "";

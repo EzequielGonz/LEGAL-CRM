@@ -1,5 +1,4 @@
 import { cache } from "react";
-import { Inter_Tight, JetBrains_Mono, Instrument_Serif } from "next/font/google";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import "./cerebro.css";
@@ -18,14 +17,22 @@ import { leerAprendido } from "@/lib/cerebro/conocimiento-servidor";
 import { resumenGrafo, type ResumenGrafo } from "@/lib/cerebro/anillo";
 import { sinVedadas } from "@/lib/jarvis/seguridad";
 import type { PropuestaJarvisCerebro } from "@/components/cerebro/cerebro-vista";
+import { contarSeguimientos, leerInformes, leerPendientes, leerTareasAbiertas } from "@/lib/cerebro/vivo-servidor";
+import { resumenPresupuesto } from "@/lib/presupuesto/servidor";
+import { etapaDe, ETIQUETA_ETAPA } from "@/lib/oficina/reglas";
 
 export const metadata = { title: "Cerebro del negocio" };
 export const dynamic = "force-dynamic";
 
-const fuente = Inter_Tight({ subsets: ["latin"], weight: ["300", "400", "500", "600", "800"], display: "swap", variable: "--cz-f" });
-const mono = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "500", "700"], display: "swap", variable: "--cz-mono" });
-/** Serif itálica de los carteles (palabras clave recuadradas, como en el video de referencia del dueño). */
-const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["italic", "normal"], display: "swap", variable: "--cz-serif" });
+/**
+ * 10/12 · retoque visual (plan C): el Cerebro ya no carga fuentes propias (eran archivos repetidos de
+ * Inter Tight, JetBrains Mono e Instrument Serif). Usa las dos del panel que carga el layout: la sans
+ * para texto y rótulos, y Playfair para las palabras recuadradas. La animación no cambia.
+ */
+const FUENTES_CEREBRO = {
+  clase: "",
+  estilo: { ["--cz-f" as string]: "var(--font-sans)", ["--cz-mono" as string]: "var(--font-sans)", ["--cz-serif" as string]: "var(--font-serif)" },
+};
 
 /**
  * Cerebro del negocio (21/11, pedido de los dueños; vuelta 6 del 22/11: centro de mando).
@@ -34,6 +41,9 @@ const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["ita
  * decisiones, la semana, salud, laboratorio, mapa del código y pedidos a Claude). Lee el panel en
  * vivo; todo lo que escribe (enseñar, archivar, ordenar a la Oficina, arrancar agentes, mandar a
  * Claude, proponer cambios) pide confirmación antes.
+ * 06/12: pendientes, alertas y recomendaciones salen de la base y de reglas vivas (ya no del texto
+ * del 21/11); la Salud suma los seguimientos que no salieron y trae botones de arreglo; el Mapa
+ * busca; el Cerebro guarda un informe semanal propio.
  */
 
 /** Una sola lectura de la semana por pedido, compartida por los bloques. */
@@ -52,7 +62,7 @@ async function contarContactos(): Promise<number | null> {
 export default async function CerebroPage() {
   const sesion = await requirePageSession();
   if (!sesion.ok) return sesion.fallback;
-  const [semana, contactos, salud, pedidos, rubros, oficina, aprendido, propuestas, grafo] = await Promise.all([
+  const [semana, contactos, salud, pedidos, rubros, oficina, aprendido, propuestas, grafo, pendientes, abiertas, seguimientos, presupuesto, informes] = await Promise.all([
     leerSemana(),
     contarContactos(),
     // 4/12: con las líneas de Wasender, igual que /salud y la barra.
@@ -63,13 +73,15 @@ export default async function CerebroPage() {
     leerAprendido(200).catch(() => null),
     leerPropuestasJarvis(),
     leerGrafo(),
+    leerPendientes().catch(() => ({ disponible: false, items: [] })),
+    leerTareasAbiertas().catch(() => null),
+    contarSeguimientos().catch(() => null),
+    resumenPresupuesto().catch(() => null),
+    leerInformes(6).catch(() => ({ disponible: false, items: [] })),
   ]);
   return (
     <CerebroVista
-      fuentes={{
-        clase: `${fuente.variable} ${mono.variable} ${serif.variable}`,
-        estilo: { ["--cz-f" as string]: fuente.style.fontFamily, ["--cz-mono" as string]: mono.style.fontFamily, ["--cz-serif" as string]: serif.style.fontFamily },
-      }}
+      fuentes={FUENTES_CEREBRO}
       semana={semana}
       contactos={contactos}
       salud={salud}
@@ -80,6 +92,12 @@ export default async function CerebroPage() {
       aprendidos={aprendido?.disponible ? aprendido.items.length : null}
       propuestas={propuestas}
       grafo={grafo}
+      pendientes={pendientes}
+      claude={abiertas ? abiertas.map((t) => ({ id: t.id, titulo: t.titulo, rubro_id: t.rubro_id, etapa: ETIQUETA_ETAPA[etapaDe(t)] })) : null}
+      seguimientos={seguimientos}
+      gasto={presupuesto ? { porcentajeMes: presupuesto.porcentajeMes, mesUsd: presupuesto.mesUsd, topeMesUsd: presupuesto.config.mensualUsd } : null}
+      informes={informes.disponible ? informes.items.map((i) => ({ id: i.id, semana: i.semana, version: i.version, titulo: i.titulo, texto: i.texto, origen: i.origen })) : null}
+      ahora={new Date().toISOString()}
     />
   );
 }

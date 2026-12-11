@@ -7,6 +7,8 @@ import { AreaBadge } from "@/components/ui/badge";
 import { cuandoCorto, iniciales, previaLegible } from "@/lib/cartera";
 import { Pastilla } from "@/components/premium/pastilla";
 import { esperaHace } from "@/lib/premium/espera";
+import { enlaceEsperan } from "@/lib/cifras";
+import { esSlugPerfil } from "@/lib/marca";
 import "@/app/chats-campanas.css";
 
 export interface ConversationListItem {
@@ -57,6 +59,8 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
   }, [perfil]);
   const [items, setItems] = useState<ConversationListItem[]>([]);
   const [total, setTotal] = useState(0);
+  /** 06/12: con «Esperan tu respuesta», cuántos de la cifra no tienen chat (pidieron una persona por otro lado). */
+  const [sinChat, setSinChat] = useState(0);
   const [pageSize, setPageSize] = useState(40);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState(searchParams.get("q") ?? "");
@@ -86,6 +90,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
       if (!res.ok) return;
       const data = await res.json();
       setItems(data.items ?? []);
+      setSinChat(typeof data.esperanSinChat === "number" ? data.esperanSinChat : 0);
       if (typeof data.total === "number") {
         setTotal(data.total);
         totalDe.current = { filtros, consultas: 1 };
@@ -203,8 +208,19 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
             <option value="respondieron">Respondieron</option>
             <option value="sin_respuesta">Sin respuesta</option>
           </select>
-          {/* 05/12: sin filtro «Civil / Penal». Jurídico tiene una sola línea (Civil); los chats viejos marcados Penal
-              se ven en la lista de Jurídico como los demás. */}
+          {/* 10/12 (orden 18): Penal no se unifica en Civil; el filtro por área vuelve (solo la línea de Meta es una). */}
+          {juridico ? (
+            <select
+              className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus-gold"
+              aria-label="Área"
+              value={searchParams.get("area") ?? ""}
+              onChange={(e) => setFilter("area", e.target.value)}
+            >
+              <option value="">Civil y Penal</option>
+              <option value="civil">Civil</option>
+              <option value="penal">Penal</option>
+            </select>
+          ) : null}
           <select
             className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus-gold"
             aria-label="Canal"
@@ -238,6 +254,16 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
       </div>
 
       <div className="flex-1 overflow-y-auto">
+        {/* 06/12 (revisión): la cifra «Esperan respuesta» cuenta también a quienes pidieron una persona y no tienen chat.
+            Acá no aparecen (es una lista de chats): se avisa cuántos son y se enlaza la lista completa. */}
+        {searchParams.get("atencion") === "esperan" && sinChat > 0 && esSlugPerfil(perfil) ? (
+          <p className="border-b border-slate-200 px-3 py-2 text-[13px] text-slate-800">
+            {sinChat === 1 ? "1 persona espera respuesta y no tiene chat." : `${sinChat.toLocaleString("es-AR")} personas esperan respuesta y no tienen chat.`}{" "}
+            <Link prefetch={false} href={enlaceEsperan(perfil, lista)} className="font-medium underline underline-offset-2">
+              Ver la lista completa
+            </Link>
+          </p>
+        ) : null}
         {items.map((item, idx) => (
           <Link prefetch={false}
             key={item.id}

@@ -54,8 +54,12 @@ async function pedirJson<T = any>(url: string, cuerpo?: unknown): Promise<T> {
   return j as T;
 }
 
-export function LaboratorioSimple({ nombres }: { nombres: Record<string, string> }) {
-  const [perfil, setPerfil] = useState<SlugPerfil>("juridico");
+/**
+ * 05/12: con `perfilFijo` es la pestaña «Laboratorio» de Bot IA de ese perfil: sin las pestañas de los
+ * cuatro rubros ni el tablero general, y todo lo que lee llega filtrado por el servidor.
+ */
+export function LaboratorioSimple({ nombres, perfilFijo }: { nombres: Record<string, string>; perfilFijo?: SlugPerfil }) {
+  const [perfil, setPerfil] = useState<SlugPerfil>(perfilFijo !== undefined ? perfilFijo : SLUGS_PERFIL[0]);
   const [stats, setStats] = useState<PerfilStats[] | null>(null);
   const [biblio, setBiblio] = useState<Biblioteca | null>(null);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
@@ -68,22 +72,24 @@ export function LaboratorioSimple({ nombres }: { nombres: Record<string, string>
   const mensajeRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (perfilFijo) return;
     try {
       const p = localStorage.getItem("laboratorio-simple-perfil");
       if ((SLUGS_PERFIL as readonly string[]).includes(p ?? "")) setPerfil(p as SlugPerfil);
     } catch { /* sin almacenamiento */ }
-  }, []);
+  }, [perfilFijo]);
 
   const cargar = useCallback(async () => {
     try {
-      const [c, b] = await Promise.all([pedirJson<{ perfiles: PerfilStats[] }>("/api/perfiles/conocimiento?dias=30"), pedirJson<Biblioteca>("/api/perfiles/laboratorio?vista=biblioteca")]);
+      const solo = perfilFijo ? `&perfil=${perfilFijo}` : "";
+      const [c, b] = await Promise.all([pedirJson<{ perfiles: PerfilStats[] }>(`/api/perfiles/conocimiento?dias=30${solo}`), pedirJson<Biblioteca>(`/api/perfiles/laboratorio?vista=biblioteca${solo}`)]);
       setStats(c.perfiles ?? []);
       setBiblio(b);
       setErrorCarga(null);
     } catch (e) {
       setErrorCarga((e as Error).message);
     }
-  }, []);
+  }, [perfilFijo]);
   useEffect(() => { cargar(); }, [cargar]);
 
   function elegir(p: SlugPerfil) {
@@ -120,7 +126,8 @@ export function LaboratorioSimple({ nombres }: { nombres: Record<string, string>
 
   return (
     <div className="lab space-y-5">
-      <TableroPerfiles nombres={nombres} roles={biblio?.roles ?? []} cargandoRoles={!biblio && !errorCarga} />
+      {!perfilFijo && <TableroPerfiles nombres={nombres} roles={biblio?.roles ?? []} cargandoRoles={!biblio && !errorCarga} />}
+      {!perfilFijo && (
       <ul role="tablist" aria-label="Perfil" className="lab-pestanas">
         {SLUGS_PERFIL.map((p, i) => (
           <li key={p}>
@@ -140,13 +147,14 @@ export function LaboratorioSimple({ nombres }: { nombres: Record<string, string>
           </li>
         ))}
       </ul>
+      )}
 
       <div ref={mensajeRef} tabIndex={-1} className="space-y-2 empty:hidden focus:outline-none">
         {ok && <p role="status" className="lab-msg lab-msg-ok">{ok}</p>}
         {error && <p role="alert" className="lab-msg lab-msg-error">{error}</p>}
       </div>
 
-      <div role="tabpanel" id={`${idBase}-panel`} aria-labelledby={`${idBase}-tab-${perfil}`} className={`space-y-5 ${CLASE[perfil]}`}>
+      <div {...(perfilFijo ? {} : { role: "tabpanel", "aria-labelledby": `${idBase}-tab-${perfil}` })} id={`${idBase}-panel`} className={`space-y-5 ${CLASE[perfil]}`}>
         {errorCarga && <p role="alert" className="lab-msg lab-msg-error">{errorCarga}</p>}
         <PruebaEnUnToque
           key={`u-${perfil}`}
@@ -294,7 +302,7 @@ function Roles({ perfil, nombre, roles, campanas, cargando, pedir }: { perfil: S
                       Archivar
                     </button>
                   </div>
-                  {abierto?.id === r.id && abierto.modo === "mejora" && <PedirMejora nombre={nombre} rol={r} pedir={pedir} onListo={() => { setAbierto(null); setVueltaPedidos((v) => v + 1); }} />}
+                  {abierto?.id === r.id && abierto.modo === "mejora" && <PedirMejora perfil={perfil} nombre={nombre} rol={r} pedir={pedir} onListo={() => { setAbierto(null); setVueltaPedidos((v) => v + 1); }} />}
                   {abierto?.id === r.id && abierto.modo === "campana" && <UsarEnCampana perfil={perfil} nombre={nombre} rol={r} campanas={campanas} pedir={pedir} />}
                 </li>
               );
@@ -302,7 +310,7 @@ function Roles({ perfil, nombre, roles, campanas, cargando, pedir }: { perfil: S
           </ul>
         )}
       </div>
-      <PedidosDeMejora nombre={nombre} vuelta={vueltaPedidos} pedir={pedir} alCambiar={() => setVueltaPedidos((v) => v + 1)} />
+      <PedidosDeMejora nombre={nombre} perfil={perfil} vuelta={vueltaPedidos} pedir={pedir} alCambiar={() => setVueltaPedidos((v) => v + 1)} />
     </section>
   );
 }
@@ -311,24 +319,24 @@ function Roles({ perfil, nombre, roles, campanas, cargando, pedir }: { perfil: S
  * 4/12 · auditoría: «Pedir mejora» guardaba el pedido y ninguna pantalla lo mostraba. Acá se ven los pedidos
  * abiertos de este rubro, con la forma de cerrarlos. Nada se borra: pasan a «resuelto» o «descartado».
  */
-function PedidosDeMejora({ nombre, vuelta, pedir, alCambiar }: { nombre: string; vuelta: number; pedir: (p: PedidoConfirmacion) => void; alCambiar: () => void }) {
+function PedidosDeMejora({ nombre, perfil, vuelta, pedir, alCambiar }: { nombre: string; perfil: SlugPerfil; vuelta: number; pedir: (p: PedidoConfirmacion) => void; alCambiar: () => void }) {
   const idT = useId();
   const [pedidos, setPedidos] = useState<PedidoDeMejora[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let vivo = true;
-    pedirJson<{ pedidos: { id: string; pedido?: string | null; estado?: string | null; created_at?: string | null }[] }>(`/api/agentes/pedidos?rubro=${encodeURIComponent(nombre)}`)
-      .then((j) => { if (vivo) { setPedidos(pedidosDeMejoraDelRubro(j.pedidos ?? [], nombre)); setError(null); } })
+    pedirJson<{ pedidos: { id: string; pedido?: string | null; estado?: string | null; created_at?: string | null }[] }>(`/api/agentes/pedidos?perfil=${perfil}`)
+      .then((j) => { if (vivo) { setPedidos(pedidosDeMejoraDelRubro(j.pedidos ?? [], nombre, true)); setError(null); } })
       .catch((e) => { if (vivo) setError(e instanceof Error ? e.message : "No se pudieron leer los pedidos de mejora."); });
     return () => { vivo = false; };
-  }, [nombre, vuelta]);
+  }, [nombre, perfil, vuelta]);
   const cerrar = (p: PedidoDeMejora, estado: "resuelto" | "descartado") =>
     pedir({
       titulo: estado === "resuelto" ? "¿Marco este pedido como resuelto?" : "¿Descarto este pedido?",
       detalle: <p>«{p.texto}» No se borra: queda guardado como {estado}. El bot de {nombre} no cambia.</p>,
       textoSi: estado === "resuelto" ? "Sí, está resuelto" : "Sí, descartar",
       hacer: async () => {
-        const r = await fetch("/api/agentes/pedidos", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: p.id, estado }) });
+        const r = await fetch("/api/agentes/pedidos", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ perfil, id: p.id, estado }) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j?.error ?? "No se pudo actualizar el pedido.");
         alCambiar();
@@ -427,7 +435,7 @@ function CrearRol({ perfil, nombre, pedir, onListo }: { perfil: SlugPerfil; nomb
   );
 }
 
-function PedirMejora({ nombre, rol, pedir, onListo }: { nombre: string; rol: RolLista; pedir: (p: PedidoConfirmacion) => void; onListo: () => void }) {
+function PedirMejora({ perfil, nombre, rol, pedir, onListo }: { perfil: SlugPerfil; nombre: string; rol: RolLista; pedir: (p: PedidoConfirmacion) => void; onListo: () => void }) {
   const id = useId();
   const [texto, setTexto] = useState("");
   return (
@@ -448,7 +456,7 @@ function PedirMejora({ nombre, rol, pedir, onListo }: { nombre: string; rol: Rol
               detalle: <p>«{texto.trim()}» Queda anotado como pendiente. El bot de {nombre} no cambia.</p>,
               textoSi: "Sí, anotar",
               hacer: async () => {
-                await pedirJson("/api/agentes/pedidos", cuerpoPedirMejora(nombre, rol.nombre, texto));
+                await pedirJson("/api/agentes/pedidos", { ...cuerpoPedirMejora(nombre, rol.nombre, texto), perfil });
                 onListo();
                 return "Pedido anotado.";
               },

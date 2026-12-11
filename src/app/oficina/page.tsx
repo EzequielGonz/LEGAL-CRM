@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { preload } from "react-dom";
-import { Inter_Tight, JetBrains_Mono } from "next/font/google";
 import "../cerebro/cerebro.css";
 import "./oficina.css";
 import { requirePageSession } from "@/lib/acceso/pagina";
 import { Oficina } from "@/components/cerebro/oficina";
+import { PermisosCodigo } from "@/components/oficina/permisos-codigo";
 import { Clasico } from "@/components/premium";
 import { leerOficina } from "@/lib/oficina/servidor";
 import { esSector } from "@/lib/oficina/sectores";
@@ -12,8 +12,8 @@ import { esSector } from "@/lib/oficina/sectores";
 export const metadata = { title: "Oficina de agentes" };
 export const dynamic = "force-dynamic";
 
-const fuente = Inter_Tight({ subsets: ["latin"], weight: ["300", "400", "500", "600", "800"], display: "swap", variable: "--cz-f" });
-const mono = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "500", "700"], display: "swap", variable: "--cz-mono" });
+/** 10/12 · retoque visual (plan C): sin fuentes propias; usa las dos del panel (layout). */
+const FUENTES_OFICINA = { ["--cz-f" as string]: "var(--font-sans)", ["--cz-mono" as string]: "var(--font-sans)" } as React.CSSProperties;
 
 /**
  * Oficina de agentes (22/11): pantalla propia, con la Oficina 3D que antes vivía dentro del
@@ -32,7 +32,7 @@ export default async function OficinaPage({ searchParams }: { searchParams: Prom
   const sector = esSector(sp.sector) ? sp.sector : null;
   const oficina = await leerOficina();
     return (
-    <div className={`cz of3-pagina ${fuente.variable} ${mono.variable}`} style={{ ["--cz-f" as string]: fuente.style.fontFamily, ["--cz-mono" as string]: mono.style.fontFamily }}>
+    <div className="cz of3-pagina" style={FUENTES_OFICINA}>
       <Clasico cerebro>
         <nav className="cz-top" aria-label="Volver">
           <Link href="/cerebro" prefetch={false}>
@@ -66,6 +66,7 @@ export default async function OficinaPage({ searchParams }: { searchParams: Prom
         <main>
           <section id="oficina" className="of3-seccion">
             <div className="of3-ancho">
+              <PermisosCodigo />
               {oficina ? <Oficina inicial={oficina.tareas} arranqueInicial={oficina.arranque} sector={sector} disparoInicial={oficina.disparo} geminiInicial={oficina.gemini} /> : <p className="cz-muted">No pude leer la oficina ahora. Probá recargar en un rato.</p>}
             </div>
           </section>

@@ -48,6 +48,8 @@ export interface ItemCalidad {
   ok: boolean;
   /** Qué hace falta para tildarlo (vacío si ya está). */
   falta: string;
+  /** 05/12: dónde está escrito: en el rol, en la base del bot o en ningún lado. */
+  donde: "rol" | "base" | "ninguno";
 }
 
 export interface RevisionRol {
@@ -55,6 +57,20 @@ export interface RevisionRol {
   cumplidos: number;
   total: number;
   faltan: ItemCalidad[];
+  /**
+   * 05/12: «incompleto» solo si el rol NO está en uso. Un rol que ya usan bases o
+   * campañas responde con la base del bot y la ficha detrás: lo que le falta se
+   * muestra como sugerencia, nunca como rol incompleto.
+   */
+  incompleto: boolean;
+  enUso: boolean;
+}
+
+export interface OpcionesRevision {
+  /** Texto de la base del bot del perfil (instrucciones del área). Lo que esté ahí cuenta como cubierto. */
+  textoBase?: string | null;
+  /** Cantidad de bases o campañas que usan el rol. */
+  usos?: number | null;
 }
 
 const juntar = (r: RolParaRevisar) => [r.nombre, r.objetivo, r.tono, r.instrucciones].filter(Boolean).join("\n").toLowerCase();
@@ -67,22 +83,30 @@ const RE_NO_PROMETER = /\b(no (debe |deb[eé]s |hay que |podés |pod[eé]s )?(pr
 const RE_PROMETE = /\b(garantizamos|te garantizo|te aseguro|aseguramos|100 ?% (seguro|garantizado)|ganamos seguro|sin riesgo)/;
 
 /** Checklist de calidad de un rol: saludo, datos mínimos, derivación a persona y no prometer resultados. */
-export function revisarRol(rol: RolParaRevisar): RevisionRol {
+export function revisarRol(rol: RolParaRevisar, opciones: OpcionesRevision = {}): RevisionRol {
   const t = juntar(rol);
+  const b = String(opciones.textoBase ?? "").toLowerCase();
   const promete = RE_PROMETE.test(t);
-  const items: ItemCalidad[] = [
-    { clave: "saludo", titulo: "Tiene saludo", ok: RE_SALUDO.test(t), falta: "Sumá cómo saluda y se presenta el bot al empezar." },
-    { clave: "datos", titulo: "Pide los datos mínimos", ok: RE_PEDIR.test(t) && RE_DATO.test(t), falta: "Indicá qué datos pide (por ejemplo nombre, zona y motivo de la consulta)." },
-    { clave: "persona", titulo: "Deriva a una persona", ok: RE_PERSONA.test(t), falta: "Aclará cuándo pasa la charla a una persona del equipo." },
+  const chequeos: { clave: ClaveCheck; titulo: string; prueba: (x: string) => boolean; falta: string }[] = [
+    { clave: "saludo", titulo: "Tiene saludo", prueba: (x) => RE_SALUDO.test(x), falta: "Sumá cómo saluda y se presenta el bot al empezar." },
+    { clave: "datos", titulo: "Pide los datos mínimos", prueba: (x) => RE_PEDIR.test(x) && RE_DATO.test(x), falta: "Indicá qué datos pide (por ejemplo nombre, zona y motivo de la consulta)." },
+    { clave: "persona", titulo: "Deriva a una persona", prueba: (x) => RE_PERSONA.test(x), falta: "Aclará cuándo pasa la charla a una persona del equipo." },
     {
       clave: "promesas",
       titulo: "Evita prometer resultados",
-      ok: RE_NO_PROMETER.test(t) && !promete,
+      prueba: (x) => RE_NO_PROMETER.test(x),
       falta: promete ? "El texto promete o garantiza algo: sacalo y dejalo en manos de una persona." : "Escribí qué no debe prometer (precios, plazos, resultados).",
     },
   ];
+  const items: ItemCalidad[] = chequeos.map((c) => {
+    // Una promesa escrita en el rol nunca queda cubierta por la base: el rol manda en esa charla.
+    const enRol = c.prueba(t) && !(c.clave === "promesas" && promete);
+    const enBase = !enRol && !!b && c.prueba(b) && !(c.clave === "promesas" && promete);
+    return { clave: c.clave, titulo: c.titulo, ok: enRol || enBase, falta: c.falta, donde: enRol ? "rol" : enBase ? "base" : "ninguno" };
+  });
   const faltan = items.filter((i) => !i.ok);
-  return { items, cumplidos: items.length - faltan.length, total: items.length, faltan };
+  const enUso = (opciones.usos ?? 0) > 0;
+  return { items, cumplidos: items.length - faltan.length, total: items.length, faltan, enUso, incompleto: faltan.length > 0 && !enUso };
 }
 
 /** Pedido precargado para Jarvis: revisar el rol y proponer mejoras, siempre con confirmación. Máx. 1000 letras (lo que lee /asistente). */

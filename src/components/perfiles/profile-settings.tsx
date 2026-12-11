@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { areasParaLineaNueva } from "@/lib/juridico/linea-unica";
 import { useRouter } from "next/navigation";
 import { rotuloAreaDeLinea } from "@/lib/definiciones/lineas";
 import type { InformeLinea } from "@/lib/whatsapp/estado-linea";
@@ -17,6 +18,8 @@ interface LineView {
   use_for_campaigns: boolean;
   daily_limit: number | null;
   active: boolean;
+  archived_at?: string | null;
+  archived_reason?: string | null;
   credentials: { phoneNumberId: boolean; accessToken: boolean; ok: boolean };
   /** Estado real que informa Meta (solo líneas activas). */
   estado: InformeLinea | null;
@@ -32,7 +35,7 @@ const AREA_LABEL: Record<string, string> = {
 
 export function ProfileSettings({
   profile,
-  areas,
+  areas: areasRecibidas,
   lines,
   detected,
   missing,
@@ -60,6 +63,8 @@ export function ProfileSettings({
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // 11/12 (orden 18): Penal no se archiva; la lista de áreas para una línea nueva sale de areasParaLineaNueva.
+  const areas = areasParaLineaNueva(areasRecibidas);
   const [newLine, setNewLine] = useState({ area: areas[0] ?? "", label: "", phone_display: "", credential_key: "", daily_limit: "" });
   const [lineMsg, setLineMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -195,12 +200,19 @@ export function ProfileSettings({
                   Agente
                 </label>
                 <label className="tactil flex items-center gap-2">
-                  <input type="checkbox" aria-label={`Se usa para campañas: ${l.label}`} className="h-4 w-4" checked={l.use_for_campaigns} onChange={(e) => patchLine(l.id, { use_for_campaigns: e.target.checked })} />
+                  <input type="checkbox" aria-label={`Se usa para campañas: ${l.label}`} className="h-4 w-4" checked={l.use_for_campaigns} disabled={!!l.archived_at} onChange={(e) => patchLine(l.id, { use_for_campaigns: e.target.checked })} />
                   Campañas
                 </label>
-                <button type="button" onClick={() => patchLine(l.id, { active: !l.active })} aria-label={`${l.active ? "Desactivar" : "Activar"} la línea ${l.label}`} className="tactil rounded border border-slate-300 px-3 hover:bg-slate-50">
-                  {l.active ? "Desactivar" : "Activar"}
-                </button>
+                {l.archived_at ? (
+                  // 06/12: una línea archivada (con fecha de archivo) no se reactiva. 10/12: la 0666 no se aplica, hoy ninguna lo está.
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-inset ring-slate-300">
+                    Archivada{l.archived_reason ? `: ${l.archived_reason}` : ""}
+                  </span>
+                ) : (
+                  <button type="button" onClick={() => patchLine(l.id, { active: !l.active })} aria-label={`${l.active ? "Desactivar" : "Activar"} la línea ${l.label}`} className="tactil rounded border border-slate-300 px-3 hover:bg-slate-50">
+                    {l.active ? "Desactivar" : "Activar"}
+                  </button>
+                )}
               </div>
             </li>
           ))}

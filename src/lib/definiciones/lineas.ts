@@ -3,7 +3,7 @@
  *
  * - Penal fue una línea de Jurídico. Desde el 27/11 (aplicado el 05/12) Jurídico tiene una sola línea, la de
  *   Civil: la conexión de Penal ya no se ofrece para asignar en ningún perfil y su línea se rotula
- *   «Penal (archivada)». Antes (22/11) se ofrecía solo dentro de Jurídico, y antes de eso en todos.
+ *   «Penal (sin uso en Meta)». 10/12 (orden 18): el área Penal no se archiva; solo su línea de Meta quedó sin uso. Antes (22/11) se ofrecía solo dentro de Jurídico, y antes de eso en todos.
  * - Una conexión detectada cuyo nombre es de otro perfil (`WHATSAPP_MARKETING`, `WHATSAPP_AGENCIA_0KM`…) solo
  *   se ofrece en ese perfil. Las que no tienen nombre de perfil se siguen ofreciendo como hasta ahora.
  */
@@ -28,7 +28,7 @@ export function perfilDeConexion(key: string): SlugPerfil | null {
 
 export function conexionesOfrecibles(keys: string[], slug: SlugPerfil): string[] {
   return keys.filter((k) => {
-    // 05/12: la conexión de Penal quedó archivada (Jurídico responde solo por Civil).
+    // 05/12 y 10/12 (orden 18): la línea de Meta de Penal no se usa (Jurídico responde solo por Civil, que sabe también lo penal).
     if (esLineaPenal({ credential_key: k })) return false;
     const dueno = perfilDeConexion(k);
     return dueno === null || dueno === slug;
@@ -37,13 +37,13 @@ export function conexionesOfrecibles(keys: string[], slug: SlugPerfil): string[]
 
 const AREA_LABEL: Record<string, string> = {
   civil: "Civil",
-  penal: "Penal (archivada)",
+  penal: "Penal (sin uso en Meta)",
   agencia_0km: "Agencia 0KM",
   coberturas_medicas: "Coberturas médicas",
   marketing: "Marketing",
 };
 
-/** Rótulo del área de una línea: la línea PENAL de Jurídico es «Penal (archivada)» aunque su área guardada sea Civil. */
+/** Rótulo del área de una línea: la línea PENAL de Jurídico es «Penal (sin uso en Meta)» aunque su área guardada sea Civil. */
 export function rotuloAreaDeLinea(l: { area: string; label?: string | null; credential_key?: string | null }): string {
   const esDeJuridico = l.area === "civil" || l.area === "penal";
   if (esDeJuridico) {

@@ -11,7 +11,8 @@ import { proporcionAnillo } from "@/lib/jarvis/parte";
  */
 
 interface Props {
-  valor: number;
+  /** null = no se pudo leer: se muestra «—» y el anillo queda vacío (nunca cero). */
+  valor: number | null;
   meta: number;
   etiqueta: string;
   nota?: string;
@@ -24,16 +25,17 @@ export function JvAnillo({ valor, meta, etiqueta, nota, tamano = 76, grosor = 7 
   const circ = 2 * Math.PI * r;
   const objetivo = proporcionAnillo(valor, meta);
   const [prop, setProp] = useState(objetivo);
-  const [cifra, setCifra] = useState(valor);
+  const [cifra, setCifra] = useState(valor ?? 0);
   const hecho = useRef(false);
 
   useEffect(() => {
     if (hecho.current) {
       setProp(objetivo);
-      setCifra(valor);
+      setCifra(valor ?? 0);
       return;
     }
     hecho.current = true;
+    if (valor === null) return;
     if (typeof window === "undefined" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     setProp(0);
     setCifra(0);
@@ -57,7 +59,7 @@ export function JvAnillo({ valor, meta, etiqueta, nota, tamano = 76, grosor = 7 
   }, [valor, objetivo]);
 
   return (
-    <div className="jv-anillo" role="img" aria-label={`${etiqueta}: ${valor}${meta > 0 ? ` de ${meta}` : ""}`}>
+    <div className="jv-anillo" role="img" aria-label={valor === null ? `${etiqueta}: no se pudo leer` : `${etiqueta}: ${valor}${meta > 0 ? ` de ${meta}` : ""}`}>
       <svg width={tamano} height={tamano} viewBox={`0 0 ${tamano} ${tamano}`} aria-hidden="true" focusable="false">
         <circle className="jv-anillo-relieve" cx={tamano / 2} cy={tamano / 2} r={r} fill="none" strokeWidth={grosor + 2} />
         <circle className="jv-anillo-pista" cx={tamano / 2} cy={tamano / 2} r={r} fill="none" strokeWidth={grosor} />
@@ -75,7 +77,7 @@ export function JvAnillo({ valor, meta, etiqueta, nota, tamano = 76, grosor = 7 
         />
       </svg>
       <span className="jv-anillo-cifra" aria-hidden="true">
-        {cifra}
+        {valor === null ? "—" : cifra}
       </span>
       <span className="sr-only">{nota}</span>
     </div>

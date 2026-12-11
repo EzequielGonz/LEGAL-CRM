@@ -45,6 +45,8 @@ export const TIPOS_ACCION = [
   "version_bot_crear",
   "version_bot_usar",
   "version_bot_volver",
+  // 05/12: Jarvis propone reabrir un chat con plantilla (le escribe a una persona: confirmación reforzada).
+  "reabrir_plantilla",
 ] as const;
 export type TipoAccion = (typeof TIPOS_ACCION)[number];
 
@@ -57,7 +59,7 @@ export function nivelDeAccion(tipo: string, payload: Record<string, unknown> = {
   // servidor lo vuelve a calcular al confirmar. Sin dato válido, el más exigente.
   if (tipo === "operacion_panel") return payload.nivel === "cambio" || payload.nivel === "contacto" ? payload.nivel : "pin";
   // Lanzar una campaña o responder un chat le escriben a personas reales.
-  if (tipo === "lanzar_campana" || tipo === "responder_chat") return "contacto";
+  if (tipo === "lanzar_campana" || tipo === "responder_chat" || tipo === "reabrir_plantilla") return "contacto";
   // Plan de campañas (asistente general): si incluye lanzar, confirmación reforzada (sin código,
   // decisión de la responsable del 15/11); si solo importa y crea en borrador, un clic.
   if (tipo === "plan_campanas") return payload.lanzar === true ? "contacto" : "cambio";

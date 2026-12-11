@@ -217,7 +217,7 @@ export function CentroCerebro({
             <span aria-hidden="true">←</span> Perfiles
           </Link>
           <span className="cz-nav__marca">
-            <i aria-hidden="true" /> Cerebro del negocio <small>· memoria al {fecha}</small>
+            <i aria-hidden="true" /> Cerebro del negocio <small>· memoria {fecha}</small>
           </span>
           <span className="cz-nav__der">
             <Link href="/oficina" prefetch={false} className="cz-nav__a">

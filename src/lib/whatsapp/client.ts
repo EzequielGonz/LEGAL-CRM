@@ -22,7 +22,7 @@ function metaCodeOf(raw: string): number | null {
 /** Parámetro del cuerpo: texto simple (variables numeradas) o con nombre (variables con nombre). */
 export type TemplateBodyParameter = string | { text: string; parameter_name?: string };
 
-// Jurídico usa las variables de Civil (Penal quedó archivada el 05/12). Los rubros
+// Jurídico usa las variables de Civil: en Meta queda una sola línea (orden 18, 10/12). Los rubros
 // nuevos arman el nombre de la variable a partir del area (ver
 // envPrefixForArea) — agregar un rubro más no requiere tocar esta función,
 // solo cargar sus variables en Vercel con el nombre que corresponde.

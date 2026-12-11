@@ -2,6 +2,9 @@
  * Menú del panel (reorganización 18/10). Seis secciones iguales en los
  * cuatro perfiles; cada sección agrupa sus vistas en pestañas:
  *
+ * 10/12 (B1): barra Hoy · Chats · Contactos · Campañas · Resultados · Más. Contactos abre en Captados;
+ * Salud pasa a «Más»; Bot IA suma atajos a sus pestañas (Biblioteca, Comparar…) en «Más» y en Ctrl+K.
+ *
  * 22/11 (simplificación): cinco destinos de trabajo (Hoy · Chats · Campañas ·
  * Resultados · Salud) y «Más», que junta todo lo demás (Contactos, Bot IA,
  * WhatsApp, Redes, Ajustes). Nada se borra: lo que sale de la barra sigue
@@ -37,6 +40,11 @@ export interface ItemMenu {
   indicadores?: string[];
   /** Marca la sección como activa pero no se muestra como pestaña (listas completas, vistas viejas). */
   oculto?: boolean;
+  /**
+   * 10/12 (B1): atajo que se muestra solo en la hoja «Más» (y en Ctrl+K), no como pestaña arriba del contenido.
+   * Lo usan las pestañas internas de Bot IA (Biblioteca, Comparar…), que la pantalla ya muestra con sus propias pestañas.
+   */
+  soloEnMas?: boolean;
 }
 
 export type ClaveSeccion = "inicio" | "conversaciones" | "contactos" | "captacion" | "resultados" | "salud" | "wasender" | "bot" | "linea" | "redes" | "configuracion";
@@ -107,6 +115,9 @@ function seccionesDeFabrica(slug: SlugPerfil): SeccionMenu[] {
   ];
 
   const contactos: ItemMenu[] = [
+    // A6 (06/12): una sola lista de captados por perfil (con la prueba y la llamada), «Revisar captados viejos» e «Interesados».
+    // 10/12 (B1): Captados va primero: el ítem «Contactos» de la barra lleva directo a esa lista.
+    { href: comun(slug, "contactos/captados"), label: "Captados", match: "/contactos/captados" },
     { href: comun(slug, "contactos"), label: "Etapas", match: "/contactos" },
     { href: `${base}/agenda`, label: "Citas" },
     { href: `${base}/seguimiento`, label: "Seguimiento" },
@@ -158,22 +169,33 @@ function seccionesDeFabrica(slug: SlugPerfil): SeccionMenu[] {
   ];
 
   // 24/10: el bot tiene sección propia (antes estaba dentro de Configuración).
-  const bot: ItemMenu[] = [{ href: `${base}/agentes`, label: "Bot IA" }];
+  // 10/12 (B1): Biblioteca y Comparar viven como pestañas de Bot IA (paquete bots, 05/12). Acá quedan como atajos
+  // de la hoja «Más» y de Ctrl+K; arriba del contenido no se repiten porque Bot IA ya tiene sus pestañas.
+  const botBase = j ? "/agentes" : `${base}/agentes`;
+  const bot: ItemMenu[] = [
+    { href: botBase, label: "Bot IA", match: botBase },
+    { href: `${botBase}?pestana=probar`, label: "Probar", match: botBase, soloEnMas: true },
+    { href: `${botBase}?pestana=biblioteca`, label: "Biblioteca", match: botBase, soloEnMas: true },
+    { href: `${botBase}?pestana=comparar`, label: "Comparar", match: botBase, soloEnMas: true },
+    { href: `${botBase}?pestana=entrenamiento`, label: "Entrenamiento", match: botBase, soloEnMas: true },
+  ];
 
   const configuracion: ItemMenu[] = [{ href: `${base}/configuracion`, label: "Ajustes" }];
 
+  // 10/12 (B1, plan del 27/11): Contactos (con Captados primero) sube a la barra; Salud baja a «Más».
+  // La barra de salud sigue apareciendo arriba de cada pantalla cuando algo frena la operación.
   return [
     seccion("inicio", "Hoy", "inicio", inicio),
     seccion("conversaciones", "Chats", "inbox", conversaciones),
+    seccion("contactos", "Contactos", "prospectos", contactos),
     seccion("captacion", "Campañas", "campanas", captacion),
     seccion("resultados", "Resultados", "estadisticas", resultados),
-    seccion("salud", "Salud", "salud", salud),
-    // «Más»: Contactos y la configuración. Siguen todos accesibles desde el panel «Más».
-    seccion("contactos", "Contactos", "prospectos", contactos, "mas"),
+    // «Más»: la configuración y Salud. Siguen todos accesibles desde el panel «Más» y por su dirección.
     seccion("bot", "Bot IA", "agentes", bot, "mas"),
     seccion("linea", "WhatsApp oficial (Meta)", "redes", linea, "mas"),
     seccion("wasender", "WhatsApp por QR (Wasender)", "wasender", wasender, "mas"),
     seccion("redes", "Redes", "redes", redes, "mas"),
+    seccion("salud", "Salud", "salud", salud, "mas"),
     seccion("configuracion", "Ajustes", "configuracion", configuracion, "mas"),
   ];
 }

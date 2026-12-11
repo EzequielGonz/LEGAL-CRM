@@ -14,7 +14,7 @@ import { Pager, pageFromParam } from "@/components/ui/pager";
 import { getBaseQuality } from "@/lib/bases/quality";
 import { MATCH_KIND_LABEL, type MatchKind } from "@/lib/bases/import";
 import { DETENTION_LABEL, type DetentionMotive } from "@/lib/detention";
-import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
+import { AREA_TO_RUBRO_ID, slugDeRubro } from "@/lib/rubros";
 
 const PAGE_SIZE = 100;
 
@@ -252,6 +252,7 @@ export async function BaseDetailView({
         gridView={<BaseRawGrid rows={rawRows} />}
         contactsView={
           <BaseRowsTable
+            perfil={rubroId ? slugDeRubro(rubroId) : undefined}
             rows={items}
             baseId={base.id}
             baseContactCount={quality?.contactos ?? 0}

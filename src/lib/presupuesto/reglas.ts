@@ -97,6 +97,31 @@ export function costoEstimadoUsd(t: TokensTurno, c: Pick<ConfigPresupuesto, "pre
   return Math.round(v * 1_000_000) / 1_000_000;
 }
 
+/**
+ * 06/12: cargo fijo de cada búsqueda de Google con Gemini, que se cobra aparte
+ * de los tokens. Valor conservador (USD 35 cada 1000 búsquedas, el más alto de
+ * la lista de precios de Gemini) hasta confirmarlo en la factura.
+ * Fuente a revisar: página oficial de precios de la API de Gemini, sección
+ * «Grounding with Google Search» (ai.google.dev/gemini-api/docs/pricing). Sin
+ * red desde la copia de trabajo no se pudo confirmar la tarifa vigente
+ * (arreglos 06/12): queda anotado como valor a revisar en docs/plan-0512/jarvis.md.
+ */
+export const COSTO_BUSQUEDA_GOOGLE_USD = 0.035;
+
+/**
+ * Tokens de entrada equivalentes a un monto en USD con el precio configurado.
+ * El tope se calcula con tokens: así un cargo fijo (la búsqueda) suma al mismo
+ * cálculo sin migrar la base. Si el precio de entrada es 0, se usa el de
+ * salida; si los dos son 0, no hay cómo expresarlo (0). Pura.
+ */
+export function tokensEquivalentesUsd(usd: number, c: Pick<ConfigPresupuesto, "precioEntradaMillon" | "precioSalidaMillon">): { entrada: number; salida: number } {
+  const monto = Math.max(0, Number(usd) || 0);
+  if (monto === 0) return { entrada: 0, salida: 0 };
+  if (c.precioEntradaMillon > 0) return { entrada: Math.ceil((monto * 1_000_000) / c.precioEntradaMillon), salida: 0 };
+  if (c.precioSalidaMillon > 0) return { entrada: 0, salida: Math.ceil((monto * 1_000_000) / c.precioSalidaMillon) };
+  return { entrada: 0, salida: 0 };
+}
+
 export type EstadoPresupuesto = "libre" | "aviso" | "tope_dia" | "tope_mes";
 
 export interface DecisionPresupuesto {

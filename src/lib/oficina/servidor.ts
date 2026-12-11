@@ -21,7 +21,11 @@ import {
   type GeneradorOficina,
   type RespuestaGenerador,
 } from "@/lib/oficina/ejecucion";
-import { TEXTO_SIN_CLAUDE, filaATareaOficina, leerTriaje, promptTriaje, rutaPorPalabras, tituloDePedido, type Paso, type TareaOficina, type Triaje } from "@/lib/oficina/reglas";
+import { TEXTO_SIN_CLAUDE, filaATareaOficina, leerTriaje, normalizarRuta, promptTriaje, rutaPorPalabras, tituloDePedido, type Area, type Paso, type TareaOficina, type Triaje } from "@/lib/oficina/reglas";
+import { filasDeAlcance, validarPedido } from "@/lib/bandeja-claude";
+import { marcaDe } from "@/lib/marca";
+import { geminiFrenadoPorCredito, marcarSinCreditoIA } from "@/lib/ia/credito-servidor";
+import { AVISO_GEMINI_SIN_CREDITO } from "@/lib/ia/credito";
 
 /**
  * Oficina de agentes, lado servidor (22/11, ampliado el 27/11):
@@ -134,6 +138,59 @@ export async function triar(pedido: string, alcance: Alcance | null = null, rubr
 /** Columnas de antes de la 0651/0652 (por si la base todavía no tiene las nuevas). */
 const COLUMNAS_BASE = "id, rubro_id, estado, area, ruta, recorrido, titulo, pedido, triaje, decision, decision_nota, resultado, resultado_enlaces, motivo_espera, tomada_at, updated_at, created_at";
 export const COLUMNAS_OFICINA = `${COLUMNAS_BASE}, alcance, grupo_id, ejecutor, clase, repaso, repaso_nota, resultado_gemini, arena, arena_candidatos, costo_usd, intentos, ultimo_error`;
+/**
+ * 10/12 (urgentes): la lista liviana, sin `arena` (hasta 50 respuestas por tarea) ni `resultado_gemini`.
+ * Con esas dos columnas la lista pesaba 3,5 MB, vencía el tiempo de la base (57014) y agotaba las conexiones,
+ * lo que volvía lentos también Cerebro y Perfiles. El detalle se pide al abrir una tarea (`leerTareaOficina`).
+ */
+export const COLUMNAS_LISTA_OFICINA = `${COLUMNAS_BASE}, alcance, grupo_id, ejecutor, clase, repaso, repaso_nota, arena_candidatos, costo_usd, intentos, ultimo_error`;
+
+/** Lo que devuelve dejar una tarea en la Oficina (una fila por rubro si es «por separado»). */
+export type TareasCreadas =
+  | { ok: true; tareas: TareaOficina[]; grupo_id: string | null; plan: string; rapida: boolean; ordenadaPor: "gemini" | "palabras" }
+  | { ok: false; status: number; error: string };
+
+/**
+ * Deja una tarea en la Oficina: triaje (una sola vez aunque sean varias filas),
+ * clase, grupo si es «por separado» y una fila por rubro. No ejecuta nada.
+ * La usan POST /api/oficina y el Cerebro (Delegar), para no tener dos copias
+ * que se desalineen (revisión de Ingeniería del 06/12).
+ */
+export async function crearTareasOficina(o: { alcance: Alcance; pedido: unknown; departamento?: Area | null; candidatos?: unknown }): Promise<TareasCreadas> {
+  const pedido = validarPedido(o.pedido);
+  if (!pedido.ok) return { ok: false, status: 400, error: pedido.error };
+  const filas = filasDeAlcance(o.alcance);
+  const triaje = await triar(pedido.valor, o.alcance, filas.length === 1 ? filas[0].rubro_id : null);
+  const ruta = o.departamento ? normalizarRuta([o.departamento, ...triaje.ruta]) : triaje.ruta;
+  const clase = claseFinal(triaje.clase, pedido.valor, ruta);
+  const grupo = filas.length > 1 ? crypto.randomUUID() : null;
+  const candidatos = o.candidatos === undefined ? null : normalizarCandidatos(o.candidatos);
+  const { data, error } = await createAdminClient()
+    .from("bandeja_claude" as any)
+    .insert(
+      filas.map((f) => ({
+        rubro_id: f.rubro_id,
+        alcance: o.alcance,
+        grupo_id: grupo,
+        pedido: pedido.valor,
+        estado: "pendiente",
+        origen: "oficina",
+        titulo: (filas.length > 1 && f.slug ? `${triaje.titulo} · ${marcaDe(f.slug).nombre}` : triaje.titulo).slice(0, 120),
+        area: ruta[0],
+        ruta,
+        triaje: triaje.plan || null,
+        clase,
+        arena_candidatos: candidatos,
+      })),
+    )
+    .select(COLUMNAS_OFICINA);
+  if (error) {
+    console.error("[oficina/crear]", error.message);
+    return { ok: false, status: 500, error: "No se pudo guardar la tarea en la Oficina." };
+  }
+  const tareas = ((data ?? []) as unknown[]).map(filaATareaOficina).filter((t): t is TareaOficina => !!t);
+  return { ok: true, tareas, grupo_id: grupo, plan: triaje.plan, rapida: triaje.rapida, ordenadaPor: triaje.fuente };
+}
 
 /** Error de Postgres «la columna no existe»: la migración todavía no se aplicó. */
 const sinColumna = (e: any) => e?.code === "42703" || /column .* does not exist/i.test(String(e?.message ?? ""));
@@ -206,7 +263,7 @@ export async function leerOficina(): Promise<LecturaOficina | null> {
         cerradasDe(cols, conEjecutor).in("estado", ["lista", "descartada"]).order("updated_at", { ascending: false }).limit(40),
         cerradasDe(cols, conEjecutor).eq("estado", "lista").is("decision", null).order("updated_at", { ascending: false }).limit(100),
       ]);
-    let [abiertas, cerradas, sinDecision] = await consultar(COLUMNAS_OFICINA, true);
+    let [abiertas, cerradas, sinDecision] = await consultar(COLUMNAS_LISTA_OFICINA, true);
     if (sinColumna(abiertas.error) || sinColumna(cerradas.error) || sinColumna(sinDecision.error)) [abiertas, cerradas, sinDecision] = await consultar(COLUMNAS_BASE, false);
     if (abiertas.error || cerradas.error || sinDecision.error) throw abiertas.error ?? cerradas.error ?? sinDecision.error;
     const [arr, gem] = await Promise.all([
@@ -225,6 +282,19 @@ export async function leerOficina(): Promise<LecturaOficina | null> {
     console.error("[oficina/leer]", e instanceof Error ? e.message : e);
     return null;
   }
+}
+
+/**
+ * Una tarea completa (con la arena y el resultado de Gemini), para cuando el dueño la abre (10/12).
+ * null si no existe; lanza si la base falla.
+ */
+export async function leerTareaOficina(id: string): Promise<TareaOficina | null> {
+  const db = createAdminClient();
+  let leida: any = await db.from("bandeja_claude" as any).select(COLUMNAS_OFICINA).eq("id", id).maybeSingle();
+  if (sinColumna(leida.error)) leida = await db.from("bandeja_claude" as any).select(COLUMNAS_BASE).eq("id", id).maybeSingle();
+  if (leida.error) throw leida.error;
+  const t = filaATareaOficina(leida.data);
+  return t ? { ...t, detalle_completo: true } : null;
 }
 
 /**
@@ -290,6 +360,8 @@ const paso = (nota: string, agente: string, modelo: string, area: Paso["area"] =
  */
 export async function ejecutarConGemini(id: string, opciones: { candidatos?: unknown } = {}, generar?: GeneradorOficina): Promise<ResultadoEjecucion> {
   if (!generar && !process.env.GEMINI_API_KEY) return { ok: false, status: 503, error: "Gemini no está configurado en el panel." };
+  // 10/12: con un 402 de crédito en los últimos 15 min no se reclama la tarea ni se llama a Gemini.
+  if (!generar && (await geminiFrenadoPorCredito().catch(() => false))) return { ok: false, status: 409, error: AVISO_GEMINI_SIN_CREDITO };
   const db = createAdminClient();
   const leida = await db.from("bandeja_claude" as any).select(COLUMNAS_OFICINA).eq("id", id).maybeSingle();
   if (leida.error) return { ok: false, status: sinColumna(leida.error) ? 503 : 500, error: sinColumna(leida.error) ? "Falta aplicar la migración de la Oficina (0652)." : "No se pudo leer la tarea." };
@@ -409,7 +481,9 @@ export async function ejecutarConGemini(id: string, opciones: { candidatos?: unk
     });
     return tarea ? { ok: true, tarea, aviso } : { ok: false, status: 409, error: "La tarea cambió mientras Gemini trabajaba." };
   } catch (e) {
-    const motivo = e instanceof Error ? e.message.slice(0, 200) : "Gemini falló.";
+    // 10/12: el 402 de crédito agotado se recuerda (15 min sin llamar desde lo automático) y se explica claro.
+    const sinCredito = await marcarSinCreditoIA(e).catch(() => false);
+    const motivo = sinCredito ? AVISO_GEMINI_SIN_CREDITO : e instanceof Error ? e.message.slice(0, 200) : "Gemini falló.";
     console.error("[oficina/gemini]", motivo);
     await cerrar({ estado: "en_espera", motivo_espera: `Gemini no pudo terminar: ${motivo}`, ultimo_error: motivo, recorrido: [...recorrido, paso(`No pudo terminar: ${motivo}`, "Gemini", modelo, areaTrabajo)] });
     return { ok: false, status: 502, error: `Gemini no pudo terminar: ${motivo}` };

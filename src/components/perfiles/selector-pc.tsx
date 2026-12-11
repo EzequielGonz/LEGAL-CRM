@@ -6,11 +6,12 @@ import { useRouter } from "next/navigation";
 import type { PerfilStats } from "@/lib/perfiles-stats";
 import type { ResumenCifras } from "@/lib/cartera-servidor";
 import { marcaDe, temaDe, type SlugPerfil } from "@/lib/marca";
-import { variablesAcento } from "@/lib/acento";
+import { acentoTarjeta } from "@/lib/acento";
+import { estiloTarjeta } from "@/lib/tarjeta-perfil";
+import { enlaceDePerfil } from "@/lib/perfil-ruta";
 import { LogoPerfil } from "@/components/ui/logo-perfil";
-import { TarjetaMesh } from "@/components/vivo/tarjeta-mesh";
-
-const TONO_MESH: Record<SlugPerfil, "dorado" | "verde" | "azul" | "naranja"> = { juridico: "dorado", coberturas_medicas: "verde", agencia_0km: "azul", marketing: "naranja" };
+// 10/12 · retoque visual (plan C): la banda deja el «gradient mesh» (src/components/vivo/tarjeta-mesh.tsx
+// queda sin enlace, archivado) y usa la paleta de la marca con letra que da AA.
 import { Icono } from "@/components/ui/icono-seccion";
 import { cantidad } from "@/lib/textos/pantalla";
 import { Chip, ESTADO_CAMPANA, EditarPerfil, MenuAcciones, usePerfilesEnVivo, type MarcaTarjeta } from "@/components/perfiles/perfil-selector";
@@ -29,12 +30,12 @@ function fechaCorta(iso: string) {
 
 /** Accesos directos de cada perfil (las páginas comunes reciben ?perfil=). */
 function accesos(slug: SlugPerfil) {
-  const base = slug === "juridico" ? "" : `/panel/${slug}`;
   return [
     { href: `/conversaciones?perfil=${slug}`, texto: "Chats", icono: "inbox" },
     { href: `/contactos?perfil=${slug}`, texto: "Contactos", icono: "cerrados" },
-    { href: `${base}/campanas`, texto: "Campañas", icono: "campanas" },
-    { href: `${base}/estadisticas`, texto: "Historial", icono: "estadisticas" },
+    // 10/12: Jurídico lleva ?perfil=juridico (su pantalla está en la raíz y si no, el perfil activo quedaba en otro).
+    { href: enlaceDePerfil(slug, "campanas"), texto: "Campañas", icono: "campanas" },
+    { href: enlaceDePerfil(slug, "estadisticas"), texto: "Historial", icono: "estadisticas" },
   ];
 }
 
@@ -72,27 +73,30 @@ export function SelectorPerfilesPC({
           const slug = temaDe(p.slug);
           const original = marcaDe(slug);
           const m = marcas[slug] ?? { nombre: original.nombre, logo: null, acento: null };
-          const estilo = (variablesAcento(m.acento) ?? undefined) as React.CSSProperties | undefined;
+          const estilo = (acentoTarjeta(m.acento) ?? undefined) as React.CSSProperties | undefined;
+          const banda = estiloTarjeta(slug, m.acento);
           const c = cifras[p.id] ?? null;
           const b = c?.ultimaBase ?? null;
-          const pendientes = p.accion.sin_derivar + p.accion.humano;
+          // 06/12: si «esperan respuesta» no se pudo leer, no se dice «Todo al día».
+          const pendientes = p.accion.humano === null ? null : p.accion.sin_derivar + p.accion.humano;
           const ficha = (id: string) => (slug === "juridico" ? `/prospectos/${id}` : `/ficha/${id}`);
           return (
             <li key={p.id} data-tema={slug} data-inclinar style={{ ...estilo, animationDelay: `${i * 70}ms` }} className="perfil-pc tarjeta-perfil d-tarjeta--brillo relative isolate flex flex-col overflow-hidden rounded-3xl">
-              {/* Vuelta 6: luz que sigue al mouse y tarjeta de marca con gradient mesh (los colores del perfil, animados). */}
+              {/* Vuelta 6: luz que sigue al mouse. 10/12: banda con los colores de la marca (antes, mesh animado). */}
               <span className="vv-luz" aria-hidden="true" />
-              <div className="vv-perfil-banda">
-                <TarjetaMesh tono={TONO_MESH[slug]}>
-                  <Link href={`/panel/${slug}`} className="vv-perfil-logo" aria-label={`Entrar a ${m.nombre}`}>
-                    <LogoPerfil slug={slug} src={m.logo} alt="" tamano="lg" className="perfil-pc-placa" />
+              <div
+                className="vv-perfil-banda perfil-banda"
+                style={{ ["--banda-a" as string]: banda.fondo, ["--banda-b" as string]: banda.fondo2, ["--banda-linea" as string]: banda.linea, ["--banda-texto" as string]: banda.texto, ["--banda-placa" as string]: banda.placa } as React.CSSProperties}
+              >
+                <Link href={`/panel/${slug}`} className="vv-perfil-logo" aria-label={`Entrar a ${m.nombre}`}>
+                  <LogoPerfil slug={slug} src={m.logo} alt="" tamano="lg" className="perfil-pc-placa" />
+                </Link>
+                <span className="min-w-0">
+                  <Link href={`/panel/${slug}`} className="perfil-banda__marca block truncate hover:underline">
+                    {m.nombre}
                   </Link>
-                  <span className="min-w-0">
-                    <Link href={`/panel/${slug}`} className="vv-mesh__marca block truncate text-white hover:underline">
-                      {m.nombre}
-                    </Link>
-                    <span className="vv-mesh__bajada block truncate">{p.name}</span>
-                  </span>
-                </TarjetaMesh>
+                  <span className="perfil-banda__bajada block truncate">{p.name}</span>
+                </span>
               </div>
               <div className="flex flex-1 flex-col p-5 pt-4">
                 {/* Marca */}
@@ -100,7 +104,11 @@ export function SelectorPerfilesPC({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap gap-1.5">
                       {p.accion.sin_derivar > 0 && <Chip tono="urgente">{p.accion.sin_derivar === 1 ? "1 captado sin derivar" : `${p.accion.sin_derivar} captados sin derivar`}</Chip>}
-                      {p.accion.humano > 0 && <Chip tono="urgente">{p.accion.humano === 1 ? "1 pide una persona" : `${p.accion.humano} piden una persona`}</Chip>}
+                      {p.accion.humano === null ? (
+                        <Chip tono="info">— esperan respuesta (no se pudo contar)</Chip>
+                      ) : p.accion.humano > 0 ? (
+                        <Chip tono="urgente">{p.accion.humano === 1 ? "1 espera respuesta" : `${p.accion.humano} esperan respuesta`}</Chip>
+                      ) : null}
                       {(p.recibidos24h ?? 0) > 0 && <Chip tono="info">{p.recibidos24h === 1 ? "1 persona escribió" : `${cantidad(p.recibidos24h, "persona")} escribieron`} en 24 h</Chip>}
                       {p.campana && <Chip tono={p.campana.estado === "en_curso" ? "ok" : "info"}>Campaña {ESTADO_CAMPANA[p.campana.estado] ?? p.campana.estado}</Chip>}
                       {(p.programadas ?? 0) > 0 && <Chip tono="info">{p.programadas} publicaciones programadas</Chip>}
@@ -144,7 +152,7 @@ export function SelectorPerfilesPC({
                       <div className="mt-2">
                         <p className="truncate text-sm font-medium text-slate-900" title={b.nombre}>
                           {b.tipo === "campana" && b.campanaId ? (
-                            <Link href={`${slug === "juridico" ? "" : `/panel/${slug}`}/campanas/${b.campanaId}`} className="hover:underline">
+                            <Link href={enlaceDePerfil(slug, "campanas", b.campanaId)} className="hover:underline">
                               {b.nombre}
                             </Link>
                           ) : (

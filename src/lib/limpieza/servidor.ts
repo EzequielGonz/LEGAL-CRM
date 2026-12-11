@@ -228,8 +228,10 @@ function cambioPorAccion(accion: Accion, contexto: ContextoRelectura, o: any, r:
   }
   if (accion === "captar") {
     const texto = `Concretó una llamada y nadie le había contestado${dicho ? `: ${dicho}` : ""}`;
-    // Un captado lo atiende una persona: el bot deja de responder en ese chat.
-    return { ...base, regla: "concreto_llamada", motivo: texto, oportunidad: { capture_state: "captado", capture_reason: texto, captured_at: ahora.toISOString(), posible_captacion: false }, conversacion: o.conversations?.ai_enabled ? { ai_enabled: false } : {} };
+    // A6 (06/12): la relectura no capta sola. Sin la frase de la persona guardada como prueba,
+    // nadie pasa a Captados automáticamente: queda en «Posible captación» para que lo decida
+    // el dueño. El bot sigue en el chat (no es un captado todavía).
+    return { ...base, regla: "concreto_llamada", motivo: texto, oportunidad: { posible_captacion: true, posible_captacion_reason: texto } };
   }
   if (accion === "posible_captacion") {
     const texto = dicho || "Parece que aceptó una llamada, pero no queda claro";

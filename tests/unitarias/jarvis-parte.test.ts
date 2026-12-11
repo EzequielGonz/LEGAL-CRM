@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { cifrasDeEspera, enlaceEsperan, textoResponder, personasQueEsperan } from "../../src/lib/cifras";
 import { anillosDe, armarParte, decisionesDe, diasEntre, frasesPorReglas, metaCaptados, proporcionAnillo, saludoPorHora, ultimaVisitaValida, type DatosParte } from "../../src/lib/jarvis/parte";
 import { numerosPermitidos, promptRedaccionParte, validarRedaccionParte, bloqueJarvis, VERSION_PROMPT_JARVIS } from "../../src/lib/jarvis/prompt";
 
@@ -71,7 +72,7 @@ test("una línea con problema pasa adelante en lo que conviene mirar", () => {
 test("tres anillos: captados hoy, chats esperando y tareas para tu OK", () => {
   const a = anillosDe(base);
   assert.deepEqual(a.map((x) => x.clave), ["captados", "chats", "tareas"]);
-  assert.deepEqual(a.map((x) => x.etiqueta), ["Captados hoy", "Chats esperando", "Tareas para tu OK"]);
+  assert.deepEqual(a.map((x) => x.etiqueta), ["Captados hoy", "Esperan respuesta", "Tareas para tu OK"]);
   assert.equal(a[0].valor, 3);
   assert.equal(a[0].meta, 5);
   assert.equal(a[1].valor, 2);
@@ -90,10 +91,10 @@ test("la meta del anillo de captados nunca queda por debajo de lo de hoy ni de 5
   assert.equal(proporcionAnillo(4, 0), 0);
 });
 
-test("«para decidir» tiene como máximo 3 ítems, con el chat primero y el botón a los chats del perfil", () => {
-  const d = decisionesDe(con({ lineasCaidas: 1, sinDerivar: 4 }), "/panel/agencia_0km/chats");
+test("«para decidir» tiene como máximo 3 ítems, con los que esperan primero y el botón a su lista", () => {
+  const d = decisionesDe(con({ lineasCaidas: 1, sinDerivar: 4 }), "/hoy/responder?perfil=agencia_0km");
   assert.ok(d.length <= 3);
-  assert.deepEqual(d[0].accion, { tipo: "ir", href: "/panel/agencia_0km/chats" });
+  assert.deepEqual(d[0].accion, { tipo: "ir", href: "/hoy/responder?perfil=agencia_0km" });
   assert.match(d[0].texto, /Responder a 2 personas/);
 });
 
@@ -164,4 +165,35 @@ test("estilo del dueño: es hombre, sin saludo con nombre inventado y sin femeni
   const textos = [...armarParte(base, "/inbox").frases, ...armarParte(base, "/inbox").anillos.map((a) => a.etiqueta + a.nota), ...armarParte(base, "/inbox").decisiones.map((d) => d.texto + d.boton)];
   for (const t of textos) assert.doesNotMatch(t, /\b(Ana|María|responsable|productora|usuaria)\b/);
   assert.doesNotMatch(promptRedaccionParte(base, armarParte(base, "/inbox")), /responsable/);
+});
+
+// 10/12 (revisión de Ingeniería de cifras): Hoy y Jarvis cuentan «esperan» con la misma lista.
+
+test("Hoy y Jarvis dan la misma N de «Responder a N personas» con la misma lista, y el botón abre esa lista", () => {
+  const lista = personasQueEsperan({
+    escribieron: [
+      { contactId: "c1", conversationId: "v1", nombre: "Persona Demo", desde: "2026-12-10T10:00:00Z", texto: "«hola»", oportunidadId: "o1" },
+      { contactId: "c2", conversationId: "v2", nombre: "Otra Demo", desde: "2026-12-10T11:00:00Z", texto: "«consulta»", oportunidadId: "o2" },
+    ],
+    pidieron: [{ contactId: "c1", conversationId: "v1", nombre: "Persona Demo", desde: "2026-12-10T10:00:00Z", texto: null, oportunidadId: "o1" }],
+    descartadas: [],
+  });
+  const nHoy = cifrasDeEspera(lista).esperanRespuesta;
+  assert.equal(nHoy, 2);
+  const d = decisionesDe(con({ esperandoPersona: nHoy }), enlaceEsperan("coberturas_medicas"));
+  assert.equal(d[0].texto, textoResponder(nHoy!));
+  assert.deepEqual(d[0].accion, { tipo: "ir", href: "/hoy/responder?perfil=coberturas_medicas" });
+});
+
+test("si no se pudo leer quiénes esperan, Jarvis no dice «todo al día» ni cuenta cero", () => {
+  const vacio = con({ captadosHoy: 0, captadosAyer: 0, esperandoPersona: null, enConversacion: 0, sinDerivar: 0, tareasParaOk: 0, tareasResueltasHoy: 0, lineasCaidas: 0, nuevosDesdeUltimaVisita: 0, diasDesdeUltimaVisita: 0 });
+  const f = frasesPorReglas(vacio);
+  assert.ok(!f.some((x) => /todo al día/i.test(x)));
+  assert.ok(f.some((x) => /No pude leer quiénes esperan/.test(x)));
+  const d = decisionesDe(vacio, enlaceEsperan("marketing"));
+  assert.equal(d.length, 1, "queda algo para decidir: la hoja no muestra «Todo al día»");
+  assert.equal(d[0].accion.tipo, "ir");
+  const anillo = anillosDe(vacio).find((a) => a.clave === "chats")!;
+  assert.equal(anillo.valor, null);
+  assert.equal(proporcionAnillo(null, 5), 0);
 });

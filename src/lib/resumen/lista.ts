@@ -7,6 +7,8 @@ import { leerSaludCompleta } from "@/lib/salud/completa";
 import { itemsDelPerfil } from "@/lib/salud/por-perfil";
 import { startOfArgentinaDay } from "@/lib/horario";
 import type { SlugPerfil } from "@/lib/marca";
+import { leerQuienesEsperan } from "@/lib/cifras/servidor";
+import { etiquetaDeEspera } from "@/lib/cifras";
 import { haceCuanto, nombreCorto, type ClaveLista, type ItemLista } from "@/lib/resumen/lista-reglas";
 
 const MAX = 8;
@@ -21,20 +23,20 @@ export async function leerListaCorta(slug: SlugPerfil, clave: ClaveLista, ahora 
   const areas = AREAS_DE_PERFIL[slug] ?? [slug];
   switch (clave) {
     case "esperan": {
-      // 4/12 · auditoría: la cifra del Resumen cuenta «Esperan a una persona» y la lista traía otra cosa
-      // («Te escribieron»), por eso «Responder a 14» abría 4. Ahora las dos salen del mismo indicador.
-      const r = await listarIndicador(rubroId, indicadorPorClave("requiere_humano")!, { orden: "silencio" });
+      // 05/12 · cifras únicas: la cifra y la lista salen de la misma lectura («Esperan respuesta»), la que usan
+      // Hoy, Perfiles, Activos y Chats. Antes contaba «Esperan a una persona» y Hoy otra cosa.
+      const { lista } = await leerQuienesEsperan(rubroId, areas);
       return {
-        total: r.total,
-        items: (r.filas ?? []).slice(0, MAX).map((o: any) => ({
-          id: o.id,
-          nombre: nombreCorto(o.contacts?.full_name),
-          detalle: `Pidió una persona${haceCuanto(o.last_inbound_at ?? o.updated_at, ahora) ? ` · escribió ${haceCuanto(o.last_inbound_at ?? o.updated_at, ahora)}` : ""}`,
-          oportunidadId: o.id,
-          conversationId: o.conversation_id ?? null,
-          contactId: o.contact_id ?? null,
-          chatHref: o.conversation_id ? enlaceConversacion(slug, o.conversation_id) : null,
-          fichaHref: o.contact_id ? `/ficha/${o.contact_id}` : null,
+        total: lista ? lista.length : null,
+        items: (lista ?? []).slice(0, MAX).map((p) => ({
+          id: p.clave,
+          nombre: nombreCorto(p.nombre),
+          detalle: `${etiquetaDeEspera(p)}${haceCuanto(p.desde, ahora) ? ` · ${haceCuanto(p.desde, ahora)}` : ""}`,
+          oportunidadId: p.oportunidadId ?? null,
+          conversationId: p.conversationId ?? null,
+          contactId: p.contactId ?? null,
+          chatHref: p.conversationId ? enlaceConversacion(slug, p.conversationId) : null,
+          fichaHref: p.contactId ? `/ficha/${p.contactId}` : null,
         })),
       };
     }

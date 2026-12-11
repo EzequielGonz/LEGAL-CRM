@@ -30,11 +30,12 @@ interface Props {
   tablero: TableroJarvis | null;
   /** El tablero falló: se muestra el aviso en vez de cifras inventadas. */
   errorTablero: boolean;
-  hrefChats: string;
+  /** Lista de «Esperan respuesta» del perfil (la misma que abre Hoy). */
+  hrefEsperan: string;
   perfilNombre: string;
 }
 
-export function JvBento({ parte, tablero, errorTablero, hrefChats, perfilNombre }: Props) {
+export function JvBento({ parte, tablero, errorTablero, hrefEsperan, perfilNombre }: Props) {
   const sem = tablero?.semana ?? null;
   const enviadosSemana = tablero ? sumaSerie(tablero.enviadosPorDia) : null;
   const captadosSemana = sem?.captados.actual ?? (tablero ? sumaSerie(tablero.captadosPorDia) : null);
@@ -89,8 +90,8 @@ export function JvBento({ parte, tablero, errorTablero, hrefChats, perfilNombre 
         <p className="jv-b-et">Esperan respuesta</p>
         <Aro valor={chats?.valor ?? null} total={chats?.meta ?? null} etiqueta="Personas que esperan respuesta" tamano={128} />
         <p className="jv-b-nota">{chats ? chats.nota : "Leyendo los chats…"}</p>
-        <Link prefetch={false} href={hrefChats} className="jv-b-boton">
-          Ver chats
+        <Link prefetch={false} href={hrefEsperan} className="jv-b-boton">
+          Ver quiénes
         </Link>
       </div>
 

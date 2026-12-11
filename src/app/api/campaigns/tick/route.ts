@@ -25,6 +25,8 @@ import { vigilarCalidadLineas } from "@/lib/whatsapp/calidad-servidor";
 import { procesarPedidoPlantillas } from "@/lib/plantillas/pedido-meta";
 import { avisarAtrasoDeLatido, avisarFallasDelSistema, avisarLatidoFallido } from "@/lib/salud/avisar-fallas";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { dispararEntrenamiento } from "@/lib/agentes/entrenamiento-latido";
+import { tocaCorrer } from "@/lib/agentes/entrenamiento-semanal";
 
 // El análisis de negocios (descargar la web + IA) necesita más de los 10s por defecto.
 export const maxDuration = 60;
@@ -308,13 +310,26 @@ export async function POST(request: Request) {
       marca("presupuesto_ia");
     }
 
+    // 10 ter) Entrenamiento semanal de los bots (05/12): los lunes desde las 9 de Argentina, cada 10 minutos,
+    //    se dispara aparte (con su propio tiempo) la revisión de un rubro pendiente. Deja una propuesta para
+    //    aprobar; nunca cambia el bot ni le escribe a nadie.
+    let entrenamiento: unknown = null;
+    if (tocaCorrer(new Date(), 1) && Date.now() - inicio < 50_000) {
+      try {
+        entrenamiento = dispararEntrenamiento(request);
+      } catch (err: any) {
+        entrenamiento = { error: String(err?.message ?? err) };
+      }
+      marca("entrenamiento");
+    }
+
     // Tablero de salud: deja la hora del último latido y cuánto tardó cada etapa.
     // 4/12 · auditoría: las etapas que fallaron quedan anotadas con el latido y se ven en Salud.
-    const fallasDeEtapas = etapasConError({ plantillas, seguimiento, recontacto, segundoIntento, descartes, rescate, calidad, marketing, servidor, extraccion, avisos, formularios, presupuestos, catalogo, fallas, presupuestoIa });
+    const fallasDeEtapas = etapasConError({ plantillas, seguimiento, recontacto, segundoIntento, descartes, rescate, calidad, marketing, servidor, extraccion, avisos, formularios, presupuestos, catalogo, fallas, presupuestoIa, entrenamiento });
     for (const f of fallasDeEtapas) console.error(`[latido] La etapa «${f.etapa}» falló: ${f.error}`);
     await registrarLatido(true, { ms: Date.now() - inicio, etapas, hueco, etapasConError: fallasDeEtapas });
     if (huecoParaAvisar(Number.isFinite(huecoMs as number) ? huecoMs : null)) await avisarAtrasoDeLatido(huecoMs as number, new Date());
-    return NextResponse.json({ ok: true, results, plantillas, seguimiento, recontacto, segundoIntento, descartes, rescate, calidad, marketing, servidor, extraccion, avisos, formularios, presupuestos, catalogo, fallas, presupuestoIa });
+    return NextResponse.json({ ok: true, results, plantillas, seguimiento, recontacto, segundoIntento, descartes, rescate, calidad, marketing, servidor, extraccion, avisos, formularios, presupuestos, catalogo, fallas, presupuestoIa, entrenamiento });
   } catch (err: any) {
     await registrarLatido(false, { error: String(err?.message ?? err).slice(0, 200), ms: Date.now() - inicio, etapas, hueco });
     await avisarLatidoFallido();

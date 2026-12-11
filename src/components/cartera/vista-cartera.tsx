@@ -6,11 +6,12 @@ import { notFound } from "next/navigation";
 import { requirePageSession } from "@/lib/acceso/pagina";
 import { MarcoPerfil } from "@/components/perfiles/marco-perfil";
 import { contarIndicador, indicadorPorClave, rubroIdDe, enlaceIndicador } from "@/lib/indicadores";
-import { colasDeHoy } from "@/lib/hoy/colas";
+import { leerQuienesEsperan } from "@/lib/cifras/servidor";
+import { enlaceEsperan } from "@/lib/cifras";
 import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { conVolver } from "@/lib/navegacion";
 import { VISTAS_CARTERA, cuandoCorto, enlaceConversacion, grupoElegido, iniciales, type Tono, type VistaCartera } from "@/lib/cartera";
-import { AREAS_DE_PERFIL, contarDetenidos, contarVista, listarGrupo, resumenCifras, type FichaCartera } from "@/lib/cartera-servidor";
+import { AREAS_DE_PERFIL, contarDetenidos, contarVista, listarGrupo, resumenCifrasConMemoria, type FichaCartera } from "@/lib/cartera-servidor";
 import { getProfileMetrics } from "@/lib/metrics";
 import { nivelDeInteres } from "@/lib/atencion/interes";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -131,10 +132,11 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
     Promise.resolve(null as number | null),
     Promise.resolve(null as number | null),
     // 20/10: en Conversaciones, la semana más reciente y el historial completo.
-    vista === "conversaciones" ? resumenCifras(rubroId, areas).catch(() => null) : Promise.resolve(null),
+    vista === "conversaciones" ? resumenCifrasConMemoria(rubroId, areas).catch(() => null) : Promise.resolve(null),
     vista === "conversaciones" || vista === "contactos" ? getProfileMetrics(rubroId).catch(() => null) : Promise.resolve(null),
     // 12/11: en Oportunidades, cuántos esperan una respuesta (se atienden desde Hoy).
-    vista === "conversaciones" ? colasDeHoy(rubroId, areas).then((c) => ({ n: c.esperan.length, masVieja: c.esperan[0]?.desde ?? null })).catch(() => ({ n: null as number | null, masVieja: null as string | null })) : Promise.resolve({ n: 0 as number | null, masVieja: null as string | null }),
+    // 05/12 (cifras únicas): la misma lista que Hoy, Resumen y Perfiles («Esperan respuesta»).
+    vista === "conversaciones" ? leerQuienesEsperan(rubroId, areas).then((q) => ({ n: q.lista ? q.lista.length : null, masVieja: q.lista?.[0]?.desde ?? null })).catch(() => ({ n: null as number | null, masVieja: null as string | null })) : Promise.resolve({ n: 0 as number | null, masVieja: null as string | null }),
     // 12/11: en Cartera, cuántos captados falta derivar (así la cartera vacía dice dónde está la gente).
     vista === "contactos" ? contarIndicador(rubroId, indicadorPorClave("captado_sin_derivar")!).then((r) => r.count ?? 0).catch(() => 0) : Promise.resolve(0),
   ]);
@@ -180,7 +182,7 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
                   ["Sin respuesta", historico.contacto.contactado_sin_respuesta, "contactado_sin_respuesta", "se les escribió y no contestaron"],
                   ["Respondieron", historico.contacto.respondio, "respondio", "contestaron al menos una vez"],
                   ["En conversación", historico.captacion.en_conversacion, "hablando_ahora", "charla en curso"],
-                  ["Captados", historico.captacion.captado, "captado", "aceptaron el siguiente paso"],
+                  ["Captados", historico.captacion.captado, "captado", "pidieron o aceptaron la llamada"],
                   ["Derivados", historico.derivacion.derivado, "derivado", "pasados a quien los atiende"],
                 ] as [string, number | null | undefined, string, string][]
               ).map(([titulo, n, clave, nota], k) => (
@@ -210,12 +212,12 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
                     {lectura.detalle !== null
                       ? lectura.detalle
                       : esperaMax
-                      ? `La que más espera lleva ${esperaMax.texto.replace("hace ", "")}. Escribieron y el bot no les contesta.`
-                      : "Escribieron y el bot no les contesta porque el chat lo tiene una persona."}
+                      ? `La que más espera lleva ${esperaMax.texto.replace("hace ", "")}. Te escribieron o pidieron una persona, y nadie les contestó.`
+                      : "Te escribieron o pidieron una persona, y nadie les contestó."}
                   </p>
                   {lectura.responder ? (
                     <div style={{ marginTop: 12 }}>
-                      <Boton href={`/hoy?perfil=${slug}&cola=responder#hoy-cola`} variante="primario">
+                      <Boton href={enlaceEsperan(slug, `/conversaciones?perfil=${slug}`)} variante="primario">
                         Responder ahora
                       </Boton>
                     </div>
@@ -288,7 +290,7 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               {vista === "contactos" && porDerivar > 0 ? (
-                <Link prefetch={false} href={`/hoy?perfil=${slug}&cola=derivar#hoy-cola`} className="btn-gold-sm">
+                <Link prefetch={false} href={enlaceIndicador(slug, "captado_sin_derivar", `/contactos?perfil=${slug}`)} className="btn-gold-sm">
                   Derivar a los {porDerivar} captados
                 </Link>
               ) : null}

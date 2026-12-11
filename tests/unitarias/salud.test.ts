@@ -68,13 +68,15 @@ test("línea sin avisos de Meta: rojo y explicado sin nombres técnicos", () => 
 test("error de la IA: lleva a la conversación y lo explica", () => {
   const items = evaluarSalud({
     ...base,
-    turnos24h: { errores: 1, total: 40, ultimo: { conversacionId: "c1", contactoId: "p1", nombre: "Prospecto de prueba", perfil: "Jurídico", error: "Contacto detenido: Necesidad resuelta.", at: "2026-10-16T11:00:00Z" } },
+    turnos24h: { errores: 1, total: 40, ultimo: { conversacionId: "c1", contactoId: "p1", perfil: "Jurídico", perfilSlug: "juridico", error: "Contacto detenido: Necesidad resuelta.", at: "2026-10-16T11:00:00Z" } },
   });
   const i = items.find((x) => x.clave === "errores_ia")!;
   // 13/11: por /conversacion/<id>, que abre el chat en el perfil al que pertenece.
   assert.equal(i.href, "/conversacion/c1");
   const l = lecturaSimple(i);
   assert.equal(l.accion, "Abrir la conversación");
-  assert.match(l.que, /Prospecto de prueba \(Jurídico\)/);
+  // 11/12: sin el nombre del prospecto; el perfil y el enlace bastan, y el aviso queda solo en su rubro.
+  assert.match(l.que, /una conversación \(Jurídico\)/);
+  assert.equal(i.perfil, "juridico");
   assert.match(l.que, /detenido/);
 });

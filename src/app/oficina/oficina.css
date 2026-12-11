@@ -4,7 +4,7 @@
  * neumórficos para las acciones y carteles con la palabra clave en itálica serif recuadrada
  * (pedido del dueño sobre el video de diseño). Fondo de la página: el oscuro de siempre, sin manchas.
  */
-.of3-pagina { --of3-vidrio: rgba(16, 15, 24, 0.62); --of3-borde: rgba(255, 255, 255, 0.11); --of3-oro: #e9c677; --of3-serif-f: "Instrument Serif", "Playfair Display", Georgia, "Times New Roman", serif; }
+.of3-pagina { --of3-vidrio: rgba(16, 15, 24, 0.62); --of3-borde: rgba(255, 255, 255, 0.11); --of3-oro: #e9c677; --of3-serif-f: var(--font-serif), Georgia, "Times New Roman", serif; }
 
 /* --- Cartel de la cabecera ------------------------------------------------------------------ */
 .of3-cab .cz-in { max-width: 1200px; }

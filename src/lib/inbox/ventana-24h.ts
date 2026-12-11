@@ -3,7 +3,13 @@
  * dentro de las 24 h del último mensaje de la persona; después hace falta una plantilla aprobada. El chat
  * no avisaba nada: se escribía igual y el mensaje fallaba. Pura.
  */
+import { decidirLineaArchivada } from "@/lib/juridico/linea-unica";
+
 export const VENTANA_HORAS = 24;
+
+/** 06/12: aviso cuando la persona escribió al número de Penal (archivado). */
+export const AVISO_LINEA_ARCHIVADA =
+  "Esta persona le escribió al número de Penal, que está archivado. Desde el número de Civil no hay ventana abierta con ella: un texto libre no le llega o le llega desde un número que no conoce. Reabrí con una plantilla aprobada desde Civil, o contestale desde el teléfono de Penal hasta que ese número se redirija.";
 
 export interface EstadoVentana {
   /** true = pasaron más de 24 h del último mensaje de la persona (o nunca escribió). */
@@ -11,14 +17,29 @@ export interface EstadoVentana {
   /** Horas desde el último mensaje de la persona; null si nunca escribió. */
   horas: number | null;
   aviso: string | null;
+  /** 06/12: el último mensaje de la persona llegó por una línea archivada (Penal): solo plantilla desde Civil. */
+  porLineaArchivada?: boolean;
 }
 
-export function estadoDeVentana(mensajes: { direction: string; created_at: string }[], ahora: Date = new Date()): EstadoVentana {
+export function estadoDeVentana(
+  mensajes: { direction: string; created_at: string; metadata?: Record<string, unknown> | null }[],
+  ahora: Date = new Date(),
+): EstadoVentana {
   let ultimo: number | null = null;
+  let ultimoMeta: Record<string, unknown> | null | undefined = null;
   for (const m of mensajes) {
     if (m.direction !== "entrante") continue;
     const t = Date.parse(m.created_at);
-    if (Number.isFinite(t) && (ultimo === null || t > ultimo)) ultimo = t;
+    if (Number.isFinite(t) && (ultimo === null || t > ultimo)) {
+      ultimo = t;
+      ultimoMeta = m.metadata;
+    }
+  }
+  // 06/12 (revisión de Ingeniería): si el último mensaje llegó al número de Penal (archivado), la ventana abierta
+  // es la de ese número, no la de Civil: el texto libre no llega. Solo plantilla.
+  if (ultimo !== null && decidirLineaArchivada(ultimoMeta)) {
+    const horas = Math.max(0, (ahora.getTime() - ultimo) / 3_600_000);
+    return { cerrada: true, horas, aviso: AVISO_LINEA_ARCHIVADA, porLineaArchivada: true };
   }
   if (ultimo === null) {
     return { cerrada: true, horas: null, aviso: "Esta persona todavía no escribió. Por la línea oficial de WhatsApp, el primer mensaje tiene que ser una plantilla aprobada: un texto libre puede no llegar." };
