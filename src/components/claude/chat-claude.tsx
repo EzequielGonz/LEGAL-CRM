@@ -359,6 +359,29 @@ export function ChatClaude({
     if (c.esfuerzo) setEsfuerzo(c.esfuerzo);
   }
 
+  // ---- Pantalla única (11/12): la lista de la izquierda muestra también las sesiones del agente. ----
+  useEffect(() => {
+    let vivo = true;
+    void fetch("/api/claude/agente/sesiones", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (vivo && Array.isArray(d?.sesiones)) setSesionesAgente(d.sesiones.map((s: any) => ({ id: String(s.id), titulo: String(s.titulo || "Sesión") })));
+      })
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, []);
+
+  // Chat elegido en la lista del agente: se abre una sola vez al entrar.
+  const pedidoAbierto = useRef<string | null>(null);
+  useEffect(() => {
+    if (!chatPedido || pedidoAbierto.current === chatPedido.id) return;
+    pedidoAbierto.current = chatPedido.id;
+    void abrirChat({ id: chatPedido.id, titulo: chatPedido.titulo, modelo: null, esfuerzo: null, archivado_at: null, updated_at: "" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatPedido]);
+
   function chatNuevo() {
     if (generando) return;
     setChatId(null);
