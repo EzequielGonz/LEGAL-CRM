@@ -201,7 +201,23 @@ function TarjetaConfirmacion({ paso, ocupado, alResponder }: { paso: PasoConfirm
   );
 }
 
-export function AgenteClaude({ alUsarChatSimple }: { alUsarChatSimple: () => void }) {
+export function AgenteClaude({
+  alUsarChatSimple,
+  alSaberSiEstaListo,
+  selectorModo,
+  sesionPedida = null,
+  alAbrirChat,
+}: {
+  alUsarChatSimple: () => void;
+  /** Pantalla única (11/12): avisa si el agente puede trabajar; si no, la pantalla cae sola al chat. */
+  alSaberSiEstaListo?: (listo: boolean) => void;
+  /** Selector «Agente / Chat»: va adentro de la caja. */
+  selectorModo?: ReactNode;
+  /** Sesión elegida en la lista del chat: se abre al entrar. */
+  sesionPedida?: string | null;
+  /** Abre un chat de la lista de la izquierda (lo muestra el chat). */
+  alAbrirChat?: (c: { id: string; titulo: string }) => void;
+}) {
   const [estado, setEstado] = useState<EstadoAgente | null>(null);
   const [modelos, setModelos] = useState<EstadoClaude | null>(null);
   const [modeloPreparar, setModeloPreparar] = useState("");
