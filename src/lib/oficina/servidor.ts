@@ -26,6 +26,8 @@ import { filasDeAlcance, validarPedido } from "@/lib/bandeja-claude";
 import { marcaDe } from "@/lib/marca";
 import { geminiFrenadoPorCredito, marcarSinCreditoIA } from "@/lib/ia/credito-servidor";
 import { AVISO_GEMINI_SIN_CREDITO } from "@/lib/ia/credito";
+import { generarTextoClaude, type MotorClaude } from "@/lib/ia/motor";
+import { chequearTopeClaude, leerGastoClaude } from "@/lib/presupuesto/servidor";
 
 /**
  * Oficina de agentes, lado servidor (22/11, ampliado el 27/11):
@@ -100,8 +102,18 @@ export async function registrarGastoOficina(r: {
   }
 }
 
-export async function triar(pedido: string, alcance: Alcance | null = null, rubroId: string | null = null): Promise<Triaje & { fuente: "gemini" | "palabras" }> {
+export async function triar(pedido: string, alcance: Alcance | null = null, rubroId: string | null = null, claude: MotorClaude | null = null): Promise<Triaje & { fuente: "gemini" | "claude" | "palabras" }> {
   const porPalabras = () => ({ titulo: tituloDePedido(pedido), ruta: rutaPorPalabras(pedido), plan: "", rapida: false, clase: null, fuente: "palabras" as const });
+  // 11/12 (ORDENES 19): con «Usar Claude» prendido en la Oficina, ordena Claude (gasto al tope de Claude).
+  if (claude) {
+    try {
+      const r = await generarTextoClaude({ motor: claude, prompt: promptTriaje(pedido, alcance), origen: "oficina", maxTokens: 4_000, tiempoMaximoMs: 25_000, etiqueta: "triaje" });
+      return { ...leerTriaje(r.texto, pedido), fuente: "claude" };
+    } catch (e) {
+      console.error("[oficina/triaje/claude]", e instanceof Error ? e.message : e);
+      return porPalabras();
+    }
+  }
   if (!process.env.GEMINI_API_KEY) return porPalabras();
   const tope = await chequearTopeGemini({ rubroId });
   if (tope.bloquea) return porPalabras();
@@ -147,7 +159,7 @@ export const COLUMNAS_LISTA_OFICINA = `${COLUMNAS_BASE}, alcance, grupo_id, ejec
 
 /** Lo que devuelve dejar una tarea en la Oficina (una fila por rubro si es «por separado»). */
 export type TareasCreadas =
-  | { ok: true; tareas: TareaOficina[]; grupo_id: string | null; plan: string; rapida: boolean; ordenadaPor: "gemini" | "palabras" }
+  | { ok: true; tareas: TareaOficina[]; grupo_id: string | null; plan: string; rapida: boolean; ordenadaPor: "gemini" | "claude" | "palabras" }
   | { ok: false; status: number; error: string };
 
 /**
@@ -156,11 +168,11 @@ export type TareasCreadas =
  * La usan POST /api/oficina y el Cerebro (Delegar), para no tener dos copias
  * que se desalineen (revisión de Ingeniería del 06/12).
  */
-export async function crearTareasOficina(o: { alcance: Alcance; pedido: unknown; departamento?: Area | null; candidatos?: unknown }): Promise<TareasCreadas> {
+export async function crearTareasOficina(o: { alcance: Alcance; pedido: unknown; departamento?: Area | null; candidatos?: unknown; claude?: MotorClaude | null }): Promise<TareasCreadas> {
   const pedido = validarPedido(o.pedido);
   if (!pedido.ok) return { ok: false, status: 400, error: pedido.error };
   const filas = filasDeAlcance(o.alcance);
-  const triaje = await triar(pedido.valor, o.alcance, filas.length === 1 ? filas[0].rubro_id : null);
+  const triaje = await triar(pedido.valor, o.alcance, filas.length === 1 ? filas[0].rubro_id : null, o.claude ?? null);
   const ruta = o.departamento ? normalizarRuta([o.departamento, ...triaje.ruta]) : triaje.ruta;
   const clase = claseFinal(triaje.clase, pedido.valor, ruta);
   const grupo = filas.length > 1 ? crypto.randomUUID() : null;
@@ -344,6 +356,24 @@ export function generadorGemini(modelo = identificadorModelo()): GeneradorOficin
   };
 }
 
+/**
+ * Generador con Claude (11/12, ORDENES 19): mismo contrato que el de Gemini. Cada
+ * llamada anota su gasto en claude_gasto (tope de Claude), no en el de Gemini.
+ */
+export function generadorClaude(motor: MotorClaude): GeneradorOficina {
+  return async (prompt, tipo): Promise<RespuestaGenerador> => {
+    const r = await generarTextoClaude({
+      motor,
+      prompt,
+      origen: "oficina",
+      maxTokens: tipo === "juez" ? 4_000 : 8_000,
+      tiempoMaximoMs: (tipo === "juez" ? SEGUNDOS_LIMITE_JUEZ : SEGUNDOS_LIMITE_CANDIDATO) * 1000,
+      etiqueta: tipo,
+    });
+    return { texto: r.texto, tokensEntrada: r.tokensEntrada, tokensSalida: r.tokensSalida };
+  };
+}
+
 export type ResultadoEjecucion = { ok: true; tarea: TareaOficina; aviso: string | null } | { ok: false; status: number; error: string };
 
 const paso = (nota: string, agente: string, modelo: string, area: Paso["area"] = "direccion", ahora = new Date()): Paso => ({ area, agente, nota: nota.slice(0, 400), at: ahora.toISOString(), ejecutor: "gemini", modelo });
@@ -358,10 +388,15 @@ const paso = (nota: string, agente: string, modelo: string, area: Paso["area"] =
  *  5. Corre la arena, registra el gasto (uso 'oficina') y deja el resultado
  *     «Hecho por Gemini · sin repasar», o la deja en espera con el motivo.
  */
-export async function ejecutarConGemini(id: string, opciones: { candidatos?: unknown } = {}, generar?: GeneradorOficina): Promise<ResultadoEjecucion> {
-  if (!generar && !process.env.GEMINI_API_KEY) return { ok: false, status: 503, error: "Gemini no está configurado en el panel." };
+export async function ejecutarConGemini(id: string, opciones: { candidatos?: unknown; claude?: MotorClaude | null } = {}, generar?: GeneradorOficina): Promise<ResultadoEjecucion> {
+  // 11/12 (ORDENES 19): con «Usar Claude» prendido, la misma arena corre con Claude (su tope, sus precios y su
+  // registro de gasto). En la base la tarea queda con ejecutor «gemini» (= hecha por la API, sin repasar), así
+  // el repaso y el OK siguen igual; el recorrido dice que la hizo Claude.
+  const conClaude = opciones.claude ?? null;
+  const quien = conClaude ? "Claude" : "Gemini";
+  if (!conClaude && !generar && !process.env.GEMINI_API_KEY) return { ok: false, status: 503, error: "Gemini no está configurado en el panel." };
   // 10/12: con un 402 de crédito en los últimos 15 min no se reclama la tarea ni se llama a Gemini.
-  if (!generar && (await geminiFrenadoPorCredito().catch(() => false))) return { ok: false, status: 409, error: AVISO_GEMINI_SIN_CREDITO };
+  if (!conClaude && !generar && (await geminiFrenadoPorCredito().catch(() => false))) return { ok: false, status: 409, error: AVISO_GEMINI_SIN_CREDITO };
   const db = createAdminClient();
   const leida = await db.from("bandeja_claude" as any).select(COLUMNAS_OFICINA).eq("id", id).maybeSingle();
   if (leida.error) return { ok: false, status: sinColumna(leida.error) ? 503 : 500, error: sinColumna(leida.error) ? "Falta aplicar la migración de la Oficina (0652)." : "No se pudo leer la tarea." };
@@ -376,25 +411,41 @@ export async function ejecutarConGemini(id: string, opciones: { candidatos?: unk
 
   // Tope único de USD 30 compartido con los bots. A diferencia de un bot, la Oficina NO corre si no
   // se puede medir el gasto (más conservador: es un gasto a pedido, no una respuesta a una persona).
+  let config: { mensualUsd: number; precioEntradaMillon: number; precioSalidaMillon: number };
+  let gastoMesUsd: number;
+  if (conClaude) {
+    const tope = await chequearTopeClaude();
+    if (tope.bloquea) return { ok: false, status: 409, error: `Claude no puede correrla: ${tope.motivo}` };
+    try {
+      const g = await leerGastoClaude();
+      gastoMesUsd = g.mesUsd;
+      config = { mensualUsd: g.config.mensualUsd, precioEntradaMillon: conClaude.modelo.precio.entradaMillon, precioSalidaMillon: conClaude.modelo.precio.salidaMillon };
+    } catch {
+      return { ok: false, status: 503, error: "No pude medir el gasto de Claude del mes: por las dudas no corre." };
+    }
+  } else {
   let lectura: Awaited<ReturnType<typeof leerGastoGemini>>;
   try {
     lectura = await leerGastoGemini();
   } catch {
     return { ok: false, status: 503, error: "No pude medir el gasto de Gemini del mes: por las dudas no corre. Probá en un rato o dejala para Claude." };
   }
-  const { config, gasto } = lectura;
-  const tope = evaluarPresupuesto({ mesUsd: gasto.mesUsd, diaPerfilUsd: t.rubro_id ? gasto.porRubro[t.rubro_id]?.diaUsd ?? 0 : 0 }, config);
-  if (tope.bloquea || gasto.mesUsd >= config.mensualUsd) return { ok: false, status: 409, error: `Tope del mes de Gemini alcanzado: ${tope.motivo} La tarea queda para Claude.` };
-  const modelo = identificadorModelo();
+  const { gasto } = lectura;
+  config = lectura.config;
+  gastoMesUsd = gasto.mesUsd;
+  const tope = evaluarPresupuesto({ mesUsd: gasto.mesUsd, diaPerfilUsd: t.rubro_id ? gasto.porRubro[t.rubro_id]?.diaUsd ?? 0 : 0 }, lectura.config);
+  if (tope.bloquea || gasto.mesUsd >= lectura.config.mensualUsd) return { ok: false, status: 409, error: `Tope del mes de Gemini alcanzado: ${tope.motivo} La tarea queda para Claude.` };
+  }
+  const modelo = conClaude ? conClaude.modelo.id : identificadorModelo();
   const entrada = { titulo: t.titulo, pedido: t.pedido, plan: t.triaje, ruta: t.ruta, alcance: t.alcance, contexto: contextoParaGemini(t.titulo, t.pedido) };
   const pedidos = normalizarCandidatos(opciones.candidatos ?? t.arena_candidatos ?? undefined);
-  const plan = planArena({ pedidos, restanteMesUsd: config.mensualUsd - gasto.mesUsd, promptEjemplo: promptCandidato(entrada, enfoqueDeCandidato(0, t.ruta)), precios: config });
-  if (plan.n === 0) return { ok: false, status: 409, error: plan.aviso ?? "No queda presupuesto de Gemini para esta tarea." };
+  const plan = planArena({ pedidos, restanteMesUsd: config.mensualUsd - gastoMesUsd, promptEjemplo: promptCandidato(entrada, enfoqueDeCandidato(0, t.ruta)), precios: config });
+  if (plan.n === 0) return { ok: false, status: 409, error: plan.aviso ?? `No queda presupuesto de ${quien} para esta tarea.` };
 
   const ahora = new Date();
   // Los pasos de avance van al primer escritorio de la ruta; el del juez, a Dirección.
   const areaTrabajo: Paso["area"] = t.ruta.find((a) => a !== "direccion") ?? "direccion";
-  let recorrido = [...t.recorrido, paso(`Gemini arrancó la arena: ${plan.n} respuesta${plan.n === 1 ? "" : "s"} compiten${plan.aviso ? ` (${plan.aviso})` : ""}.`, "Gemini", modelo, areaTrabajo, ahora)];
+  let recorrido = [...t.recorrido, paso(`${quien} arrancó la arena: ${plan.n} respuesta${plan.n === 1 ? "" : "s"} compiten${plan.aviso ? ` (${plan.aviso})` : ""}.`, quien, modelo, areaTrabajo, ahora)];
   const reclamada = await db
     .from("bandeja_claude" as any)
     .update({
@@ -423,17 +474,19 @@ export async function ejecutarConGemini(id: string, opciones: { candidatos?: unk
 
   try {
     let ultimoGasto = Date.now();
-    const corrida = await correrArena(entrada, plan.n, generar ?? generadorGemini(modelo), {
+    const corrida = await correrArena(entrada, plan.n, generar ?? (conClaude ? generadorClaude(conClaude) : generadorGemini(modelo)), {
       precios: config,
       modelo,
       pedidos,
       alAvanzar: async (texto) => {
-        recorrido = [...recorrido, paso(texto, "Gemini", modelo, areaTrabajo)];
+        recorrido = [...recorrido, paso(texto, quien, modelo, areaTrabajo)];
         await db.from("bandeja_claude" as any).update({ recorrido }).eq("id", id).eq("estado", "en_curso");
       },
       // 27/11 (auditoría): el gasto se registra por tanda y no solo al final, para que
       // cuente en el tope de USD 30 aunque la función se corte a mitad de camino.
       alGastar: async (g) => {
+        // Con Claude, cada llamada ya quedó anotada en claude_gasto (no suma al tope de Gemini).
+        if (conClaude) return;
         const ahoraMs = Date.now();
         await registrarGastoOficina({
           rubroId: t.rubro_id,
@@ -452,20 +505,20 @@ export async function ejecutarConGemini(id: string, opciones: { candidatos?: unk
     });
     // Aviso para el dueño: presupuesto o tope por corrida, y si el plazo cortó tandas.
     const recorte = corrida.recortadas
-      ? `Por el tiempo de la función corrieron ${corrida.arena.corridos} de ${plan.n} respuestas; podés volver a pedirle a Gemini otra vuelta.`
+      ? `Por el tiempo de la función corrieron ${corrida.arena.corridos} de ${plan.n} respuestas; podés volver a pedirle a ${quien} otra vuelta.`
       : null;
     const aviso = [plan.aviso, recorte].filter(Boolean).join(" ") || null;
     const costo = Math.round((t.costo_usd + corrida.costoUsd) * 10_000) / 10_000;
     if (!corrida.resultado) {
-      recorrido = [...recorrido, paso(corrida.falla ?? "Sin ganador.", "Juez de la arena (Gemini)", modelo)];
+      recorrido = [...recorrido, paso(corrida.falla ?? "Sin ganador.", `Juez de la arena (${quien})`, modelo)];
       const tarea = await cerrar({ estado: "en_espera", motivo_espera: corrida.falla, ultimo_error: corrida.falla, arena: corrida.arena, costo_usd: costo, recorrido });
-      return tarea ? { ok: true, tarea, aviso: [corrida.falla, recorte].filter(Boolean).join(" ") || null } : { ok: false, status: 409, error: "La tarea cambió mientras Gemini trabajaba." };
+      return tarea ? { ok: true, tarea, aviso: [corrida.falla, recorte].filter(Boolean).join(" ") || null } : { ok: false, status: 409, error: `La tarea cambió mientras ${quien} trabajaba.` };
     }
     const nota =
       corrida.arena.corridos > 1
         ? `Ganó ${corrida.arena.ganadorId} entre ${corrida.arena.corridos} respuestas${corrida.arena.promedio !== null ? ` (${corrida.arena.promedio}/10)` : ""}. ${corrida.arena.porque}`
         : corrida.arena.porque;
-    recorrido = [...recorrido, paso(nota, "Juez de la arena (Gemini)", modelo)];
+    recorrido = [...recorrido, paso(nota, `Juez de la arena (${quien})`, modelo)];
     const tarea = await cerrar({
       estado: "lista",
       resultado: resultadoConArena(corrida.resultado, corrida.arena),
@@ -479,14 +532,14 @@ export async function ejecutarConGemini(id: string, opciones: { candidatos?: unk
       cerrada_at: new Date().toISOString(),
       recorrido,
     });
-    return tarea ? { ok: true, tarea, aviso } : { ok: false, status: 409, error: "La tarea cambió mientras Gemini trabajaba." };
+    return tarea ? { ok: true, tarea, aviso } : { ok: false, status: 409, error: `La tarea cambió mientras ${quien} trabajaba.` };
   } catch (e) {
     // 10/12: el 402 de crédito agotado se recuerda (15 min sin llamar desde lo automático) y se explica claro.
-    const sinCredito = await marcarSinCreditoIA(e).catch(() => false);
-    const motivo = sinCredito ? AVISO_GEMINI_SIN_CREDITO : e instanceof Error ? e.message.slice(0, 200) : "Gemini falló.";
-    console.error("[oficina/gemini]", motivo);
-    await cerrar({ estado: "en_espera", motivo_espera: `Gemini no pudo terminar: ${motivo}`, ultimo_error: motivo, recorrido: [...recorrido, paso(`No pudo terminar: ${motivo}`, "Gemini", modelo, areaTrabajo)] });
-    return { ok: false, status: 502, error: `Gemini no pudo terminar: ${motivo}` };
+    const sinCredito = conClaude ? false : await marcarSinCreditoIA(e).catch(() => false);
+    const motivo = sinCredito ? AVISO_GEMINI_SIN_CREDITO : e instanceof Error ? e.message.slice(0, 200) : `${quien} falló.`;
+    console.error("[oficina/gemini]", quien, motivo);
+    await cerrar({ estado: "en_espera", motivo_espera: `${quien} no pudo terminar: ${motivo}`, ultimo_error: motivo, recorrido: [...recorrido, paso(`No pudo terminar: ${motivo}`, quien, modelo, areaTrabajo)] });
+    return { ok: false, status: 502, error: `${quien} no pudo terminar: ${motivo}` };
   }
 }
 

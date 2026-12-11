@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { destinoDeCuerpo } from "@/lib/bandeja-claude";
 import { esArea } from "@/lib/oficina/reglas";
 import { crearTareasOficina, leerOficina } from "@/lib/oficina/servidor";
+import { motorDeRequest } from "@/lib/ia/motor";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,9 @@ export async function POST(request: Request) {
   if (!destino.ok) return NextResponse.json({ error: destino.error }, { status: 400 });
   const depto = esArea(body?.departamento) && body.departamento !== "direccion" ? body.departamento : null;
 
-  const r = await crearTareasOficina({ alcance: destino.valor, pedido: body?.pedido, departamento: depto, candidatos: body?.candidatos });
+  // 11/12 (ORDENES 19): con «Usar Claude» prendido en la Oficina (galleta del interruptor), ordena Claude.
+  const motor = await motorDeRequest(request, body, "oficina");
+  const r = await crearTareasOficina({ alcance: destino.valor, pedido: body?.pedido, departamento: depto, candidatos: body?.candidatos, claude: motor.motor === "claude" ? motor.claude : null });
   if (!r.ok) return NextResponse.json({ error: r.status === 500 ? "No se pudo guardar la tarea." : r.error }, { status: r.status });
   // `tarea` se mantiene para quienes leen una sola (barra del Cerebro).
   return NextResponse.json({ tareas: r.tareas, tarea: r.tareas[0] ?? null, grupo_id: r.grupo_id, plan: r.plan, rapida: r.rapida, ordenadaPor: r.ordenadaPor }, { status: 201 });

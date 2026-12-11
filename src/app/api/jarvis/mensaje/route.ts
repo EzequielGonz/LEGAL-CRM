@@ -11,6 +11,8 @@ import { respuestaSinIA } from "@/lib/jarvis/tablero";
 import { leerPanelSinIA, leerTablero } from "@/lib/jarvis/servidor";
 import { conLimite, motivoDeFalla, PLAZOS_JARVIS, respuestaPorReglas, type MotivoSinIA, type PanelSinIA } from "@/lib/jarvis/sin-ia";
 import { SLUGS_PERFIL } from "@/lib/marca";
+import { motorDeRequest } from "@/lib/ia/motor";
+import { textoConAvisoMotor } from "@/lib/ia/eleccion";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -67,6 +69,11 @@ export async function POST(request: Request) {
       motivoSinIA: motivo,
     });
   };
+  // 11/12 (ORDENES 19): interruptor «Usar Claude». Si Claude no se puede (sin clave, tope, falla), sigue Gemini con aviso.
+  const motor = await motorDeRequest(request, body, "jarvis");
+  const conClaude = motor.motor === "claude" ? motor.claude : null;
+  const avisoMotor = motor.aviso;
+  if (!conClaude) {
   if (!process.env.GEMINI_API_KEY) return sinIA("sin_clave");
 
   // Tope de gasto de IA (USD 30 al mes, compartido): si se llegó, Jarvis no llama al modelo y lo dice claro.
@@ -74,6 +81,7 @@ export async function POST(request: Request) {
   if (tope.bloquea) return sinIA("tope");
   // 10/12: si Gemini contestó 402 (sin crédito) hace menos de 15 min, no se vuelve a llamar: se contesta con los números.
   if (await geminiFrenadoPorCredito().catch(() => false)) return sinIA("sin_credito");
+  }
   // 06/12: imágenes o PDF que no entran (tope de 3,5 MB o más de tres) se cuentan; Jarvis lo dice y la hoja lo muestra.
   const imagenes = validarImagenes(body?.imagenes);
   const descartados = adjuntosDescartados(body?.imagenes, imagenes);
@@ -86,8 +94,10 @@ export async function POST(request: Request) {
       textos: validarTextos(body?.textos),
       // Las planillas subidas para campañas son del flujo de los cuatro perfiles.
       archivos: alcance.tipo === "todos" ? sanearResumenes(body?.archivos) : [],
+      claude: conClaude,
+      origenClaude: "jarvis",
     });
-    return NextResponse.json({ ...r, adjuntosDescartados: descartados });
+    return NextResponse.json({ ...r, texto: textoConAvisoMotor(r.texto, avisoMotor), motor: conClaude ? "claude" : "gemini", adjuntosDescartados: descartados });
   } catch (err) {
     console.error("[jarvis]", (err as Error)?.message ?? err);
     // 5/12: sin crédito no sirve «probá de nuevo»; contesta con los números del panel y dice por qué.

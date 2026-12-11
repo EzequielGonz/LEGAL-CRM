@@ -4,6 +4,8 @@ import { adjuntosDescartados, avisoDescartados, conversarConAsistenteGeneral, va
 import { resolverPerfil, sanearResumenes } from "@/lib/asistente/general";
 import { AVISO_SIN_CREDITO_IA, esFaltaDeCreditoIA } from "@/lib/ia/credito";
 import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
+import { motorDeRequest } from "@/lib/ia/motor";
+import { textoConAvisoMotor } from "@/lib/ia/eleccion";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -31,10 +33,17 @@ export async function POST(request: Request) {
   if (mensajes.length === 0 || mensajes[mensajes.length - 1].rol !== "usuario") {
     return NextResponse.json({ error: "Escribí qué necesitás." }, { status: 400 });
   }
-  if (!process.env.GEMINI_API_KEY) return NextResponse.json({ error: "Jarvis necesita la clave de Gemini configurada en el servidor." }, { status: 503 });
-  // Tope de gasto de IA (USD 30 al mes, compartido con los bots y Jarvis).
-  const tope = await chequearTopeGemini({ rubroId: null });
-  if (tope.bloquea) return NextResponse.json({ error: `Jarvis no puede pensar respuestas nuevas: ${tope.motivo} Vuelve solo cuando haya margen.` }, { status: 503 });
+  // 11/12 (ORDENES 19): interruptor «Usar Claude». Lo usan Jarvis (/asistente) y el Cerebro (ruta /cerebro…):
+  // `motor` en el cuerpo manda; si no viene, la galleta del ámbito. Sin Claude posible, sigue Gemini con aviso.
+  const ambito = typeof body?.ruta === "string" && body.ruta.startsWith("/cerebro") ? "cerebro" : "jarvis";
+  const motor = await motorDeRequest(request, body, ambito);
+  const conClaude = motor.motor === "claude" ? motor.claude : null;
+  if (!conClaude) {
+    if (!process.env.GEMINI_API_KEY) return NextResponse.json({ error: motor.aviso ?? "Jarvis necesita la clave de Gemini configurada en el servidor." }, { status: 503 });
+    // Tope de gasto de IA (USD 30 al mes, compartido con los bots y Jarvis).
+    const tope = await chequearTopeGemini({ rubroId: null });
+    if (tope.bloquea) return NextResponse.json({ error: `Jarvis no puede pensar respuestas nuevas: ${tope.motivo} Vuelve solo cuando haya margen.` }, { status: 503 });
+  }
   // 15/11: abierto dentro del Laboratorio del bot, con un perfil elegido.
   const perfilLab = body?.contexto?.tipo === "laboratorio" ? resolverPerfil(body.contexto.perfil) : null;
   const contexto = perfilLab && "perfil" in perfilLab ? { tipo: "laboratorio" as const, perfil: perfilLab.perfil } : null;
@@ -48,10 +57,13 @@ export async function POST(request: Request) {
       contexto,
       // 06/12: la pantalla real desde donde se habla (Jarvis, Cerebro o Laboratorio).
       ruta: typeof body?.ruta === "string" ? body.ruta : undefined,
+      claude: conClaude,
+      origenClaude: ambito,
     });
-    return NextResponse.json({ ...r, adjuntosDescartados: descartados });
+    return NextResponse.json({ ...r, texto: textoConAvisoMotor(r.texto, motor.aviso), motor: conClaude ? "claude" : "gemini", adjuntosDescartados: descartados });
   } catch (err) {
     console.error("[asistente/general]", err);
+    if (conClaude) return NextResponse.json({ error: `Claude no pudo responder: ${(err as Error)?.message ?? "falló"} Apagá «Usar Claude» para seguir con Gemini.` }, { status: 502 });
     if (esFaltaDeCreditoIA(err)) return NextResponse.json({ error: `${AVISO_SIN_CREDITO_IA} Jarvis vuelve solo cuando haya saldo.` }, { status: 503 });
     return NextResponse.json({ error: "Jarvis no pudo responder ahora. Probá de nuevo en unos segundos." }, { status: 502 });
   }

@@ -1,13 +1,14 @@
 import Link from "next/link";
 
 /**
- * Accesos centrales de /perfiles (22/11, pedido del dueño): Cerebro, Oficina,
+ * Accesos centrales de /perfiles (22/11, pedido del dueño): Cerebro, Claude (11/12), Oficina,
  * Laboratorio de bots y Jarvis como pastillas iguales, y «Resumen de todo»
  * resaltado en dorado. Reemplaza a la pastilla suelta «Cerebro del negocio».
  * Objetivos de 44 px y foco visible (ver accesos-centrales.css).
  */
 const PASTILLAS = [
   { href: "/cerebro", texto: "Cerebro" },
+  { href: "/claude", texto: "Claude" },
   { href: "/oficina", texto: "Oficina" },
   { href: "/laboratorio", texto: "Laboratorio de bots" },
   { href: "/asistente", texto: "Jarvis" },

@@ -36,6 +36,8 @@ import { leerQuienesEsperan } from "@/lib/cifras/servidor";
 import { cifrasDeEspera } from "@/lib/cifras";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { conLimite, historialLiviano, motivoDePausaLegible, JarvisSinTiempoError, PLAZOS_JARVIS, planDeHerramientas, plazoParaHerramienta, plazoParaLlamada, SALIDA_HERRAMIENTA_VENCIDA, salidaLiviana, type ParcialesJarvis } from "@/lib/jarvis/sin-ia";
+import { bucleConHerramientasClaude } from "@/lib/claude/bucle";
+import type { MotorClaude } from "@/lib/ia/motor";
 import { DECLARACIONES_LABORATORIO, NOMBRES_LABORATORIO, REGLAS_LABORATORIO, ejecutarHerramientaLaboratorio } from "@/lib/laboratorio/asistente";
 
 export interface MensajeAsistente {
@@ -605,6 +607,14 @@ export interface OpcionesJarvis {
   archivos?: ResumenArchivo[];
   /** Abierto dentro del Laboratorio del bot. */
   contexto?: ContextoGeneral | null;
+  /**
+   * 11/12 (ORDENES 19): interruptor «Usar Claude». Con un motor de Claude, el
+   * mismo bucle de herramientas corre con Claude y el gasto va al tope de Claude.
+   * Sin él, todo igual que antes (Gemini).
+   */
+  claude?: MotorClaude | null;
+  /** Para el registro del gasto de Claude: quién lo pidió. */
+  origenClaude?: "jarvis" | "cerebro";
 }
 
 /** Arreglos 06/12: en «Los cuatro perfiles», el pedido de código también puede ser de todo el panel («todos»). */
@@ -737,15 +747,19 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
   const t0 = Date.now();
   let texto = "";
   try {
-    texto = await bucleConHerramientas(
+    const ejecutarSegura = async (n: string, a: Record<string, unknown>) => {
+      usadas.add(n);
+      if (HERRAMIENTAS_VEDADAS.includes(n)) return { error: "Jarvis no tiene esa herramienta: lanzar, publicar y escribirle a una persona lo hacen los dueños." };
+      return ejecutarUna(n, a);
+    };
+    texto = opciones.claude
+      ? // Con Claude no se llama a `alUso`: su gasto va a claude_gasto y `registrarGastoJarvis` no anota nada de Gemini.
+        await bucleConHerramientasClaude(armarContenidos(mensajes, imagenes, opciones.textos ?? [], extra), sistemaJarvis, declaraciones, ejecutarSegura, opciones.claude, opciones.origenClaude ?? "jarvis")
+      : await bucleConHerramientas(
       armarContenidos(mensajes, imagenes, opciones.textos ?? [], extra),
       sistemaJarvis,
       declaraciones,
-      async (n, a) => {
-        usadas.add(n);
-        if (HERRAMIENTAS_VEDADAS.includes(n)) return { error: "Jarvis no tiene esa herramienta: lanzar, publicar y escribirle a una persona lo hacen los dueños." };
-        return ejecutarUna(n, a);
-      },
+      ejecutarSegura,
       (u) => {
         uso.entrada += u.entrada;
         uso.salida += u.salida;
@@ -846,9 +860,9 @@ export const DECLARACIONES_DEL_GENERAL = DECLARACIONES_DEL_GENERAL_BASE();
 export async function conversarConAsistenteGeneral(
   mensajes: MensajeAsistente[],
   imagenes: ImagenAdjunta[] = [],
-  opciones: { textos?: TextoAdjunto[]; archivos?: ResumenArchivo[]; contexto?: ContextoGeneral | null; ruta?: string } = {}
+  opciones: { textos?: TextoAdjunto[]; archivos?: ResumenArchivo[]; contexto?: ContextoGeneral | null; ruta?: string; claude?: MotorClaude | null; origenClaude?: "jarvis" | "cerebro" } = {}
 ): Promise<RespuestaJarvis> {
   // 06/12: la pantalla real (Jarvis en /asistente, el Cerebro o el Laboratorio), no siempre «asistente».
   const ruta = opciones.ruta ? rutaSegura(opciones.ruta) : opciones.contexto ? "/laboratorio" : "/asistente";
-  return conversarConJarvis({ tipo: "todos" }, mensajes, imagenes, { pantalla: pantallaDeRuta(ruta).pantalla, ruta, textos: opciones.textos, archivos: opciones.archivos, contexto: opciones.contexto ?? null });
+  return conversarConJarvis({ tipo: "todos" }, mensajes, imagenes, { pantalla: pantallaDeRuta(ruta).pantalla, ruta, textos: opciones.textos, archivos: opciones.archivos, contexto: opciones.contexto ?? null, claude: opciones.claude ?? null, origenClaude: opciones.origenClaude });
 }

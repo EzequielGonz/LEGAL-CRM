@@ -115,6 +115,7 @@ html:not([data-modo="oscuro"]) .pp .menu-estudio { background: rgb(255 255 255 /
 .pp .menu-mas[aria-expanded="true"] { background: rgb(var(--c-gold-500) / 0.14); color: var(--d-texto); }
 .pp .menu-pie { display: grid; gap: 2px; }
 .pp .menu-pie-cerebro { min-height: 2.5rem; }
+.pp .menu-pie-claude { min-height: 2.5rem; }
 .pp .barra-inferior-item[data-activa="1"] { color: var(--d-texto); }
 .pp .barra-inferior-item[data-activa="1"] svg { color: rgb(var(--c-gold-500)); }
 @media (max-width: 1023.98px) {

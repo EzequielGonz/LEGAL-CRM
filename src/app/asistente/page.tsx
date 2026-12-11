@@ -90,6 +90,7 @@ export default async function AsistentePage({ searchParams }: { searchParams: Pr
             </h2>
             <ChatAsistenteGeneral
               variante="jarvis"
+              interruptorClaude="jarvis"
               ocultarAccesos
               pedidoInicial={pedido}
               accesos={ACCESOS}

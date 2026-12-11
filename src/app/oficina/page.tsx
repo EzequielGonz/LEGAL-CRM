@@ -5,6 +5,7 @@ import "./oficina.css";
 import { requirePageSession } from "@/lib/acceso/pagina";
 import { Oficina } from "@/components/cerebro/oficina";
 import { PermisosCodigo } from "@/components/oficina/permisos-codigo";
+import { InterruptorClaude } from "@/components/ia/interruptor-claude";
 import { Clasico } from "@/components/premium";
 import { leerOficina } from "@/lib/oficina/servidor";
 import { esSector } from "@/lib/oficina/sectores";
@@ -67,6 +68,10 @@ export default async function OficinaPage({ searchParams }: { searchParams: Prom
           <section id="oficina" className="of3-seccion">
             <div className="of3-ancho">
               <PermisosCodigo />
+              {/* 11/12 (ORDENES 19): prendido, ordenar las tareas nuevas y «Que lo haga Gemini» los hace Claude. */}
+              <div className="of3-claude">
+                <InterruptorClaude ambito="oficina" ayuda="Con esto prendido, Claude ordena las tareas nuevas y corre la arena cuando tocás «Que lo haga Gemini» (con su tope de USD 100, aparte del de Gemini)." />
+              </div>
               {oficina ? <Oficina inicial={oficina.tareas} arranqueInicial={oficina.arranque} sector={sector} disparoInicial={oficina.disparo} geminiInicial={oficina.gemini} /> : <p className="cz-muted">No pude leer la oficina ahora. Probá recargar en un rato.</p>}
             </div>
           </section>

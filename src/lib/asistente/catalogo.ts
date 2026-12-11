@@ -1274,6 +1274,9 @@ export function operacionPorClave(clave: string): OperacionPanel | null {
  * toda ruta del panel esté en el catálogo, en una herramienta propia o acá.
  */
 export const FUERA_DEL_CATALOGO: Record<string, string> = {
+  "claude/chat": "Chat de la pantalla Claude (11/12, ORDENES 19): conversación de los dueños con Claude, aparte de Jarvis; no ve ni cambia el panel y gasta del tope de Claude.",
+  "claude/chats": "Lista y alta de chats de la pantalla Claude (11/12): los maneja el dueño en persona; no tocan el panel.",
+  "claude/chats/[id]": "Renombrar o archivar un chat de Claude (11/12): lo hace el dueño en persona; nada se borra y no toca el panel.",
   recordatorios: "Recordatorios por contacto (05/12, plan B2): los anota una persona desde la ficha o el chat («recordame llamar el martes 10 h»); solo avisan en Hoy, no le escriben a nadie.",
   "recordatorios/[id]": "Marca un recordatorio como hecho, lo pospone o lo archiva con motivo (05/12): lo toca una persona desde Hoy o la ficha; no le escribe a nadie.",
   "captados/revision": "Revisar captados viejos (A6, 06/12): decide el dueño en persona, fila por fila, leyendo el chat de cada uno (pasar a Interesado, confirmar o deshacer); el asistente no reclasifica captados.",

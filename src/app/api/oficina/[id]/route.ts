@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { filaATareaOficina, leerRecorrido, puedeAprobar, resultadoAlPedirCambios, validarDecision } from "@/lib/oficina/reglas";
 import { COLUMNAS_OFICINA, ejecutarConGemini, leerTareaOficina } from "@/lib/oficina/servidor";
+import { motorDeRequest } from "@/lib/ia/motor";
 
 export const dynamic = "force-dynamic";
 // «Que lo haga Gemini» (POST) puede correr hasta 101 respuestas en tandas: el plazo largo que ya usa el laboratorio.
@@ -108,7 +109,11 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   if (!UUID.test(id)) return NextResponse.json({ error: "Tarea no válida." }, { status: 400 });
   const body = await request.json().catch(() => ({}));
   if (body?.accion !== "gemini") return NextResponse.json({ error: "Acción no válida." }, { status: 400 });
-  const r = await ejecutarConGemini(id, { candidatos: body?.candidatos });
-  if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });
-  return NextResponse.json({ tarea: r.tarea, aviso: r.aviso });
+  // 11/12 (ORDENES 19): con «Usar Claude» prendido en la Oficina, la arena la corre Claude (su tope y su gasto).
+  const motor = await motorDeRequest(request, body, "oficina");
+  if (motor.motor === null) return NextResponse.json({ error: motor.aviso }, { status: 503 });
+  const r = await ejecutarConGemini(id, { candidatos: body?.candidatos, claude: motor.motor === "claude" ? motor.claude : null });
+  const aviso = [motor.aviso, r.ok ? r.aviso : null].filter(Boolean).join(" ") || null;
+  if (!r.ok) return NextResponse.json({ error: [r.error, motor.aviso].filter(Boolean).join(" ") }, { status: r.status });
+  return NextResponse.json({ tarea: r.tarea, aviso });
 }

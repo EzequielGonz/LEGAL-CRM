@@ -15,6 +15,9 @@ import { ResultadosJarvis } from "@/components/asistente/resultados-jarvis";
 import { MAX_ADJUNTOS_BINARIOS, bytesDeBase64, excedeTopeBinarios } from "@/lib/jarvis/adjuntos";
 import type { BorradorVista } from "@/components/jarvis/jv-borrador";
 import type { TarjetaJarvis } from "@/lib/jarvis/tablero";
+import { InterruptorClaude } from "@/components/ia/interruptor-claude";
+import { motorParaEnviar } from "@/components/ia/preferencia-claude";
+import type { AmbitoIA } from "@/lib/ia/eleccion";
 
 /**
  * Chat de Jarvis con «Los cuatro perfiles» (05/12; nació el 15/11 como el
@@ -110,7 +113,13 @@ export function ChatAsistenteGeneral({
   variante = "clasica",
   pedidoInicial = "",
   ocultarAccesos = false,
+  interruptorClaude,
 }: {
+  /**
+   * 11/12 (ORDENES 19): muestra el interruptor «Usar Claude» de ese ámbito y lo respeta al pedir.
+   * Sin esta prop todo sigue con Gemini (así el Cerebro y el Laboratorio no cambian hasta enchufarlo).
+   */
+  interruptorClaude?: AmbitoIA;
   /** Vuelta 6: en /asistente los accesos van como botones neumórficos al costado (llegan por el evento «jarvis:acceso»). */
   ocultarAccesos?: boolean;
   /** Texto precargado (por ejemplo desde «Pedile a Jarvis» en Resumen o Cerebro). No se envía solo. */
@@ -421,6 +430,7 @@ export function ChatAsistenteGeneral({
             archivos: resumenesListos(),
             ruta,
             ...(contexto ? { contexto } : {}),
+            motor: (interruptorClaude && motorParaEnviar(interruptorClaude)) || { usar: "gemini" },
           }),
         });
         const data = await res.json().catch(() => ({}));
@@ -617,6 +627,7 @@ export function ChatAsistenteGeneral({
                 enviar(texto);
               }}
             >
+              {interruptorClaude ? <InterruptorClaude ambito={interruptorClaude} compacto className="mb-2" ayuda="Responde Claude con las mismas herramientas de Jarvis; su gasto va al tope de Claude." /> : null}
               {jv && !ocultarAccesos && accesos.length > 0 && (
                 <div className="jv-sugerencias" role="group" aria-label="Sugerencias rápidas">
                   {accesos.map((a) => (
