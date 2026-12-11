@@ -40,7 +40,8 @@ Esta carpeta es la memoria de trabajo de Claude. Reemplaza tener que releer los 
 | `02-ordenes-vigentes.md` | Todas las órdenes del dueño reconciliadas (Fase 1 + Fase 2), lo que no quiere y la única restricción |
 | `03-crm-y-bots.md` | Cómo funciona el panel, secciones, estados, bots, captación por rubro, seguimiento, Meta y Wasender, automatizaciones |
 | `13-lo-aprendido-de-los-chats.md` | Qué se aprendió de los chats volcados, contradicciones resueltas y qué hay que actuar |
-| `04-redes-y-contenido.md` | Estrategia, cronograma vigente, motor de reels, dirección de arte, Metricool, series y palabras clave |
+| `04-redes-y-contenido.md` | Estrategia, dirección de arte, Metricool, series y palabras clave (el motor del 20/11 quedó archivado ahí) |
+| `26-redes-motor-diario.md` | **Motor propio de redes y producción diaria 11–23/12** (reels, estáticos, revisión, tarea programada) |
 | `05-landings-seo-google.md` | Landings, SEO, medición, Search Console, Perfil de Empresa, YouTube |
 | `06-tecnica-repos-y-accesos.md` | Pila, repos, ramas, base, comandos, cómo publicar, variables (solo nombres), conectores |
 | `07-estado-verificado.md` | Foto del estado real con fecha y fuente, y cómo volver a comprobarlo |

@@ -1,6 +1,6 @@
 ---
 description: Textos para cargar en la cuenta de claude.ai del dueño (preferencias personales, memoria e instrucciones del proyecto «CRM COMPLETO») con todo lo durable del cerebro, de septiembre al 22/11/2026. Los carga la sesión «memoria» desde Chrome.
-actualizado: 2026-11-22
+actualizado: 2026-12-11
 ---
 
 # Perfil y memoria de claude.ai (listo para cargar)
@@ -134,13 +134,13 @@ Recordá que a futuro queremos un gestor propio de muchos teléfonos, con IP pro
 
 REDES Y CONTENIDO
 Recordá que solo Metricool publica en las redes de las cuatro marcas (Instagram y Facebook), que se programa en hora America/Argentina/Buenos_Aires y que antes de programar se mira lo ya programado para no duplicar.
-Recordá que el flujo de contenido es boceto de un solo rubro (reel, posteo, carrusel o historia), aprobamos el diseño, se produce y se programa en Metricool, y que lo que se mejora en un rubro pasa al motor compartido y después a los otros tres.
+Recordá que desde el 10/12 el contenido de redes es diario: por marca y por día 2 reels (13:30 y 20:30, como prueba de ganchos), 1 carrusel, 1 post y 2 historias, hechos con el motor propio y gratis y programados en Metricool para el día siguiente por una tarea diaria hasta el 23/12; sin bocetos ni consultas, Claude decide y revisa, y el motor de reels tiene que estar a nivel antes de producir.
 Recordá que los reels son mini historias animadas de 20 a 40 s con personaje recurrente, guion, un lugar de Buenos Aires y una situación creíble, con voz rioplatense natural y sin caras reales ni personas grabadas.
 Recordá que los reels arrancan con un conflicto en el segundo 1, cambian de imagen cada 1,5 a 3 s, usan planos rápidos e irreales, golpes de cámara, «dopamina a cada rato», sonido y pausas de cine, en 1080×1920 a 30 fps o en 4K cuando se pueda.
 Recordá que dentro del video no va ningún cartel («Situación ilustrativa», «Voz generada con IA»): eso va en el texto de la publicación, y la voz sintética lleva la marca de contenido con IA en Metricool.
 Recordá que cada pieza cierra con «Comentá PALABRA» o «Respondé esta historia con PALABRA», con una palabra clave única por pieza o serie, y nunca con «el botón está en el perfil».
-Recordá que no se baja el ritmo («No bajamos ningún ritmo, pegamos o pegamos», 20/11): cronograma doble del 20 al 29/11 (632 piezas) más hasta 4 historias extra y 1 reel de prueba por día y marca.
-Recordá que el contenido no usa generadores pagos: se hace con el motor de reels propio en código y herramientas gratis.
+Recordá que cada marca tiene un protagonista fijo por capítulos (Ramiro en VITA, Lucía en Kocos Marketing, Paula en Compara Tu Obra Social y Lean en Automotores Kocos) y que todas las piezas cierran con «Escribinos PALABRA al WhatsApp», porque los comentarios y mensajes de Instagram y Facebook todavía no les llegan a los bots.
+Recordá que el contenido no usa generadores pagos: se hace con el motor de reels propio en código y herramientas gratis (modelos 3D de Poly Haven, voz edge-tts, transcripción con faster-whisper), y que los retoques visuales chicos en las landings van si son sutiles, sin rediseñar logos ni marcas.
 Recordá que la ortografía se revisa pieza por pieza antes de programar y que hay correcciones fijas, como «plata rápida» y no «rápido».
 Recordá que el contenido va sin clichés («¿Sabías que…?», «No te lo pierdas»), sin testimonios ni casos reales, sin empresas reales como villanas y con fuente y fecha en cada dato.
 Recordá que las destacadas de las cuatro marcas las armamos a mano el 20/11 y que el feed y la estética del kit de perfil están aprobados.

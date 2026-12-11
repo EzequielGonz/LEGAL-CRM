@@ -9,7 +9,7 @@ Cubre los procedimientos «crm-premium-content» (25.6) y «crm-content-publishi
 
 ## Redes: producción diaria (orden 16, 10/12)
 
-Para las redes de las 4 marcas manda este procedimiento, que reemplaza el «nada en serie sin un modelo aprobado» para redes:
+Para las redes de las 4 marcas manda este procedimiento, que reemplaza el «nada en serie sin un modelo aprobado» para redes. Todo el motor, la revisión y la tarea programada están en `cerebro/26-redes-motor-diario.md`:
 
 - **Volumen por marca y por día:** 2 reels, 1 carrusel, 1 post y 2 historias. Una tarea programada por día los hace y los programa en Metricool para el día siguiente, hasta el 23/12.
 - **Dónde está todo:** `docs/redes/diario/BRIEF.md` (guía de producción), `TAREA-DIARIA.md` (procedimiento), `SERIES.md` y `CALENDARIO.md` (qué se cuenta), `motor/` (motor propio y gratis) y `publicar.py` (alojamiento y programación).

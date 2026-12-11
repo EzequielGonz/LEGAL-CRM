@@ -71,6 +71,8 @@ Corto, en minúscula, con errores de tipeo; muchas órdenes en un mensaje: conte
 | Reels: personajes animados, guion, voz rioplatense, logo, gancho al segundo 1 | Caras reales, carteles en pantalla, cifras inventadas, texto sobre fondo de color |
 |  | Los reels en serie del 28/11 (rechazados el 29/11): «genéricos, no tienen gancho, no tienen guion… no tienen alma… la voz es muy lenta, hay errores» |
 |  | Reels «tan básicos» y carruseles, posts e historias «super genéricos» en cualquiera de las 4 marcas (10/12) |
+| Volumen diario por marca: 2 reels, 1 carrusel, 1 post y 2 historias («USA 2 REELS», 10/12); motor propio y gratis «mejorado al máximo» antes de producir | Pagar generadores de video: «tenés mil plugins… para dejarlo mejor que algo pago» (10/12) |
+| Retoques visuales chicos si son sutiles: «si es muy sutil ok» (11/12) | Rediseñar logos o marcas: «sin rediseñar usando los mismos» (11/12) |
 
 ## Correcciones que no se repiten
 
@@ -85,6 +87,7 @@ Corto, en minúscula, con errores de tipeo; muchas órdenes en un mensaje: conte
 7. Sin suscripción a avisos de GitHub ni de Vercel de los PR (29/11).
 8. Los controles consultan, no prohíben: borrar lo grande y usar lo pago se consulta; lo chico y lo gratis, directo (29/11).
 9. Explicar cambios del panel mostrando dónde: el menú donde cambia, cómo se ve antes y cómo después, y la función que se agrega; nada de listas técnicas («eso que me mandaste no sé ni qué cambia… mostrándote el menú donde cambia», 05/12).
+10. Lo que un equipo deja «flojo» se corrige, no se informa y ya: «esto que quedó flojo… corregilo, apoyate de naksha» (11/12). Usar las guías de los complementos instalados antes de decir que algo no se puede.
 
 ## Reglas del negocio que no se negocian
 

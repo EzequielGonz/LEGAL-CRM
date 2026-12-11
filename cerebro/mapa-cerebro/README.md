@@ -1,6 +1,6 @@
 # Mapa del cerebro y la memoria (Graphify)
 
-Grafo de los documentos del proyecto (regenerado el 29/11 con el núcleo nuevo: ORDENES, DUENO, AHORA, HISTORIA, herramientas y 25-panel-completo; 3.070 nodos): `cerebro/**/*.md`, `ORDENES.md` (órdenes, estado, pendientes, bitácora, traspasos, chats volcados, biblioteca), `CLAUDE.md` y `.claude/referencias/` (reglas, casos de aceptación, redes). El mapa del **código** está aparte, en `cerebro/mapa-codigo/`.
+Grafo de los documentos del proyecto (regenerado el 11/12 con la ficha del motor de redes `26`, `docs/redes/diario/` y el motor; 3.286 nodos): `cerebro/**/*.md`, `ORDENES.md` (órdenes, estado, pendientes, bitácora, traspasos, chats volcados, biblioteca), `CLAUDE.md` y `.claude/referencias/` (reglas, casos de aceptación, redes). El mapa del **código** está aparte, en `cerebro/mapa-codigo/`.
 
 Uso (antes de buscar con grep):
 
