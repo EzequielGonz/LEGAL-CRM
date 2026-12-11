@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { preload } from "react-dom";
 import "../cerebro/cerebro.css";
 import "./oficina.css";
 import "./empresa.css";
+import "./edificio.css";
 import { requirePageSession } from "@/lib/acceso/pagina";
 import { Oficina } from "@/components/cerebro/oficina";
 import { PermisosCodigo } from "@/components/oficina/permisos-codigo";
@@ -20,23 +20,18 @@ export const dynamic = "force-dynamic";
 const FUENTES_OFICINA = { ["--cz-f" as string]: "var(--font-sans)", ["--cz-mono" as string]: "var(--font-sans)" } as React.CSSProperties;
 
 /**
- * Oficina de agentes (22/11): pantalla propia, con la Oficina 3D que antes vivía dentro del
- * Cerebro. Misma escena oscura y mismos datos; la escena 3D se carga perezosa (ssr:false)
- * dentro de `OficinaVisual`. Lo único que escribe: dejar una tarea, «Arrancar ahora» y
- * aprobar o descartar entregas, desde el panel lateral.
+ * Oficina de agentes (22/11): pantalla propia. Desde el 11/12 es un edificio de seis pisos
+ * (`EdificioOficina`); la escena 3D se carga perezosa, después de pintar, y sin modelos GLB.
+ * Lo único que escribe: dejar una tarea, «Arrancar ahora» y aprobar o descartar entregas.
  */
 export default async function OficinaPage({ searchParams }: { searchParams: Promise<{ sector?: string | string[] }> }) {
   const sesion = await requirePageSession();
   if (!sesion.ok) return sesion.fallback;
-  // Velocidad (22/11): los modelos 3D empiezan a bajar con el HTML, en paralelo con el código de la escena.
-  for (const m of ["muebles", "animaciones", "casual_male", "casual_female", "suit_male", "suit_female", "worker_female", "casual2_male"]) {
-    preload(`/modelos/oficina/${m}.glb`, { as: "fetch", crossOrigin: "anonymous" });
-  }
   const sp = await searchParams;
   const sector = esSector(sp.sector) ? sp.sector : null;
   // 11/12: la empresa de agentes (Director, pisos, cola, gasto y Bitácora) se lee en paralelo con la Oficina.
   const [oficina, empresa] = await Promise.all([leerOficina(), estadoEmpresa()]);
-    return (
+  return (
     <div className="cz of3-pagina" style={FUENTES_OFICINA}>
       <Clasico cerebro>
         <nav className="cz-top" aria-label="Volver">
@@ -64,7 +59,7 @@ export default async function OficinaPage({ searchParams }: { searchParams: Prom
               </span>
             </h1>
             <p className="cz-lead of3-lead">
-              Entrá a cada sala, caminá entre los escritorios y hablá con cada agente. Cada tarea se resuelve con varias respuestas que compiten y un juez elige la mejor; los que terminan llevan su carpeta al <q>Cerebro</q>, que revisa todo antes de que te llegue. Nada se publica sin tu OK.
+              Un edificio con un piso por área y el Director arriba. Tocá un piso para entrar, mirá quién trabaja en qué y pedile algo a cada agente. Los que terminan llevan su carpeta a «Para tu OK», en Dirección, y nada se publica sin tu OK.
             </p>
           </div>
         </header>
@@ -76,7 +71,7 @@ export default async function OficinaPage({ searchParams }: { searchParams: Prom
               <div className="of3-claude">
                 <InterruptorClaude ambito="oficina" ayuda="Con esto prendido, Claude ordena las tareas nuevas y corre la arena cuando tocás «Que lo haga Gemini» (con su tope de USD 100, aparte del de Gemini)." />
               </div>
-              {oficina ? <Oficina inicial={oficina.tareas} arranqueInicial={oficina.arranque} sector={sector} disparoInicial={oficina.disparo} geminiInicial={oficina.gemini} /> : <p className="cz-muted">No pude leer la oficina ahora. Probá recargar en un rato.</p>}
+              {oficina ? <Oficina inicial={oficina.tareas} arranqueInicial={oficina.arranque} sector={sector} disparoInicial={oficina.disparo} geminiInicial={oficina.gemini} empresa={empresa} /> : <p className="cz-muted">No pude leer la oficina ahora. Probá recargar en un rato.</p>}
             </div>
           </section>
           <section id="empresa" className="of3-seccion">

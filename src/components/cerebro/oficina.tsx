@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import type { EstadoEmpresa as EstadoMotor } from "@/lib/oficina/empresa/tipos";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MAX_PEDIDO, pareceDatoPersonal } from "@/lib/bandeja-claude";
-import { OficinaVisual, type ResultadoEnvio } from "@/components/cerebro/oficina-visual";
+import { EdificioOficina, type ResultadoEnvio } from "@/components/oficina/edificio-oficina";
 import { SELECTOR_INICIAL, SelectorAlcance, type EstadoSelector } from "@/components/oficina/selector-alcance";
 import { TableroTareas } from "@/components/oficina/tablero-tareas";
 import { TarjetaTarea } from "@/components/oficina/tarea-oficina";
@@ -64,12 +65,15 @@ export function Oficina({
   sector = null,
   disparoInicial = null,
   geminiInicial = null,
+  empresa = null,
 }: {
   inicial: TareaOficina[];
   arranqueInicial: ArranqueVista | null;
   sector?: Area | null;
   disparoInicial?: { conectado: boolean } | null;
   geminiInicial?: GeminiVista | null;
+  /** Estado del motor de la empresa, para que el edificio muestre a sus agentes. */
+  empresa?: EstadoMotor | null;
 }) {
   const [tareas, setTareas] = useState(inicial);
   const [arranque, setArranque] = useState(arranqueInicial);
@@ -186,6 +190,7 @@ export function Oficina({
   }
 
   const trabajando = tareas.filter((t) => t.estado === "en_curso").length;
+  const gastoEdificio = useMemo(() => (gemini ? { mesUsd: gemini.mesUsd, topeUsd: gemini.mensualUsd } : null), [gemini]);
 
   // Chat con un agente: el pedido va por el mismo canal de la Oficina (mesa de entrada), dirigido a su sector.
   async function mandarAAgente(area: Area, nombre: string, pedidoTexto: string): Promise<ResultadoEnvio> {
@@ -251,9 +256,11 @@ export function Oficina({
 
   return (
     <div className="cz-of">
-      <OficinaVisual
+      <EdificioOficina
         sector={sector}
         tareas={tareas}
+        gasto={gastoEdificio}
+        motor={empresa}
         renderEnMarcha={(t) => <TarjetaTarea key={t.id} t={t} todas={tareas} ahora={ahora} alCambiar={recargar} />}
         renderAprobar={(t) => <TarjetaTarea key={t.id} t={t} todas={tareas} ahora={ahora} alCambiar={recargar} />}
         renderFormulario={formularioDeTarea}
