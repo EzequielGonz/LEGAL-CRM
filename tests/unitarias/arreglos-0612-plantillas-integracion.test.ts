@@ -6,8 +6,8 @@ import { decidirComposicion } from "@/lib/chat/reapertura";
 
 // Revisión de Ingeniería de plantillas-arreglos (06/12), arreglos de la integración.
 
-test("Penal archivada no se ofrece para una línea nueva de Jurídico", () => {
-  assert.deepEqual(areasParaLineaNueva(["civil", "penal"]), ["civil"]);
+test("orden 18 (10/12): Penal no está archivada y se ofrece para una línea nueva de Jurídico", () => {
+  assert.deepEqual(areasParaLineaNueva(["civil", "penal"]), ["civil", "penal"]);
   assert.deepEqual(areasParaLineaNueva(["marketing"]), ["marketing"]);
 });
 

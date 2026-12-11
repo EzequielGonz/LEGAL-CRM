@@ -71,9 +71,9 @@ export function resolverPerfil(v: unknown): { perfil: SlugPerfil } | { error: st
   return { error: `No reconozco el perfil «${String(v).slice(0, 40)}». Los perfiles son: ${SLUGS_PERFIL.map((s) => `${NOMBRE_PERFIL[s]} (${s})`).join(", ")}.` };
 }
 
-/** Área de la campaña dentro del perfil. 06/12: Jurídico tiene una sola línea (Civil), aunque se pida «penal». */
-export function areaDePerfil(perfil: SlugPerfil, _pedida?: unknown): string {
-  if (perfil === "juridico") return "civil";
+/** Área de la campaña dentro del perfil (Jurídico: civil, o penal si se pide; 10/12, orden 18: Penal no se archiva). */
+export function areaDePerfil(perfil: SlugPerfil, pedida?: unknown): string {
+  if (perfil === "juridico") return sinTildes(pedida) === "penal" ? "penal" : "civil";
   return perfil;
 }
 

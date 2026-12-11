@@ -201,7 +201,7 @@ export function ProfileSettings({
                   Campañas
                 </label>
                 {l.archived_at ? (
-                  // 06/12: una línea archivada (Penal, 0666) no se reactiva: quedaría para campañas desde un número archivado.
+                  // 06/12: una línea archivada (con fecha de archivo) no se reactiva. 10/12: la 0666 no se aplica, hoy ninguna lo está.
                   <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-inset ring-slate-300">
                     Archivada{l.archived_reason ? `: ${l.archived_reason}` : ""}
                   </span>

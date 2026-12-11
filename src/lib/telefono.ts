@@ -1,5 +1,4 @@
 import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
-import { areasParaElegir } from "@/lib/juridico/linea-unica";
 
 /**
  * Datos fijos de cada perfil para el modo teléfono (bloque 1.9): qué áreas
@@ -9,7 +8,7 @@ import { areasParaElegir } from "@/lib/juridico/linea-unica";
 export interface PhoneProfile {
   slug: RubroSlug;
   rubroId: string;
-  /** Áreas que se ofrecen para elegir (cargar bases, campañas). Sin las archivadas (Penal, 05/12). */
+  /** Áreas que se ofrecen para elegir (cargar bases, campañas). 10/12 (orden 18): Penal incluida. */
   areas: { value: string; label: string }[];
   /** Áreas que se leen (datos viejos incluidos): listas y estadísticas. */
   areasLectura: string[];
@@ -21,11 +20,11 @@ export const PHONE_PROFILES: Record<RubroSlug, PhoneProfile> = {
   juridico: {
     slug: "juridico",
     rubroId: RUBRO_IDS.juridico,
-    // 06/12: Jurídico tiene una sola línea (Civil). Penal se sigue leyendo, pero no se ofrece.
+    // 10/12 (orden 18): Penal no se archiva: se lee y se elige como siempre.
     areas: [
       { value: "civil", label: "Civil" },
       { value: "penal", label: "Penal" },
-    ].filter((a) => areasParaElegir([a.value]).length > 0),
+    ],
     areasLectura: ["civil", "penal"],
     basesPath: "/bases",
     campaignsPath: "/campanas",

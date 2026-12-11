@@ -245,7 +245,7 @@ export interface Matriz {
   enRevision: { id: string; name: string; language: string; motivo: string }[];
 }
 
-/** Líneas que se muestran: activas y sin la de Penal (archivada). */
+/** Líneas que se muestran: activas y sin la de Penal (línea de Meta sin uso, orden 18). */
 export function lineasVigentes<T extends Pick<LineaMatriz, "active" | "area" | "label" | "credential_key">>(lines: readonly T[]): T[] {
   return lines.filter((l) => l.active && !esLineaPenal(l));
 }

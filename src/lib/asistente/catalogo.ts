@@ -62,7 +62,7 @@ export const CATALOGO: readonly OperacionPanel[] = [
     clave: "bot_encender_apagar",
     grupo: "bot",
     titulo: "Encender o apagar el bot de un área",
-    descripcion: "Enciende o apaga el bot que contesta los mensajes de un área del perfil (en Jurídico: solo civil; Penal está archivado). Apagado, los mensajes quedan para una persona.",
+    descripcion: "Enciende o apaga el bot que contesta los mensajes de un área del perfil (en Jurídico: civil o penal; la línea de Meta es una sola, la de Civil, que responde también lo penal). Apagado, los mensajes quedan para una persona.",
     metodo: "POST",
     ruta: "agents/[area]",
     recursos: [{ param: "area", que: "área", tabla: "area_del_perfil" }],
@@ -862,7 +862,7 @@ export const CATALOGO: readonly OperacionPanel[] = [
     campos: [
       { nombre: "nombre", tipo: "texto", obligatorio: true, descripcion: "Nombre de la línea" },
       { nombre: "telefono", tipo: "texto", obligatorio: true, descripcion: "Número con código de país, solo dígitos" },
-      { nombre: "area", tipo: "texto", descripcion: "Área (en Jurídico: civil; Penal está archivado)" },
+      { nombre: "area", tipo: "texto", descripcion: "Área (en Jurídico: civil o penal)" },
       { nombre: "confirma_fuera_de_meta", tipo: "si_no", descripcion: "sí = la responsable confirmó que ese número ya no está en Meta" },
     ],
     referencias: [{ campo: "area", que: "área", tabla: "area_del_perfil" }],
@@ -1181,7 +1181,7 @@ export const CATALOGO: readonly OperacionPanel[] = [
     ruta: "studios",
     campos: [
       { nombre: "name", tipo: "texto", obligatorio: true, descripcion: "Nombre" },
-      { nombre: "area", tipo: "texto", obligatorio: true, descripcion: "Área (en Jurídico: civil; en los demás, la del perfil)" },
+      { nombre: "area", tipo: "texto", obligatorio: true, descripcion: "Área (en Jurídico: civil o penal; en los demás, la del perfil)" },
       { nombre: "contact_phone", tipo: "texto", descripcion: "Teléfono" },
       { nombre: "contact_email", tipo: "texto", descripcion: "Correo" },
     ],

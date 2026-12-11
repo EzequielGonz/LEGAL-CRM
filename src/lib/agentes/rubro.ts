@@ -24,8 +24,8 @@ export function perfilValido(v: unknown): RubroSlug | null {
 }
 
 /**
- * Áreas de cada perfil. Jurídico conserva «penal» para leer datos viejos
- * (la migración 0666 unificó Penal en Civil), pero el bot nuevo se asigna en «civil».
+ * Áreas de cada perfil. Jurídico tiene «civil» y «penal» (10/12, orden 18: Penal no se unifica ni se
+ * archiva; la migración 0666 no se aplica). El bot que responde la única línea de Meta es el de «civil».
  */
 export function areasDelPerfil(perfil: RubroSlug): string[] {
   return perfil === "juridico" ? ["civil", "penal"] : [perfil];
