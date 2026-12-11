@@ -25,7 +25,7 @@ Cada pieza (o cada pantalla de un reel o carrusel) arranca con cinco líneas. Si
   - **Historia 1080 × 1920:** 250 px libres arriba y 300 px abajo, donde va la barra de respuesta.
   - **Carrusel 1080 × 1350:** el texto, dentro de 1012 px centrales, por el recorte 3:4 de la grilla del perfil.
 - **Nunca:** superposiciones que tapen información, títulos cortados, logos deformados, recoloreados o con efectos, ni elementos encima del texto.
-- **Preferencias de la responsable:**
+- **Preferencias de los dueños:**
   - Sin etiquetas en mayúsculas sobre el título («eyebrows») ni textos o numeración en las esquinas.
   - Sin personas: nada se graba y no se usan caras.
   - Nada genérico «hecho con IA»: nada de ilustraciones infantiles, degradés al azar ni íconos de relleno.

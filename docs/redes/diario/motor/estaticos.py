@@ -614,6 +614,7 @@ def historia(m, hst, idx):
                  + parrafos(hst.get('cuerpo'), 50, 42))
         body = obj(m, fondo, o, W - M - 240, 226, 236, 236, -5) + zona(M, Y0 + 20, W - 2 * M, Y1 - Y0 - 20, inner + cta, 'center', 'pregunta')
         alt = 'encima'
+    body = body.replace('class="z v-center"', 'class="z v-center" data-crecer="1.24"', 1)
     pid = hst['id']
     return pieza(m, pid, 'historia', fondo, cab + body, alt, variante=1), {'id': pid, 'archivo': f'{pid}.png'}
 

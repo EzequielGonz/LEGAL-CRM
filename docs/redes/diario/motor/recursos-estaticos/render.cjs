@@ -49,7 +49,8 @@ const ZONAS = { historia: [250, 60, 250, 60], carrusel: [48, 34, 48, 34], post: 
       const probar = (piso = 0.3) => {
         let peor = 1;
         for (const z of zonas) {
-          const fs = fitsDe(z); let s = 1; aplicar(fs, s);
+          // data-crecer: si el texto es corto, la zona arranca más grande y baja hasta que entra (llena la historia).
+          const fs = fitsDe(z); let s = z.dataset.crecer ? +z.dataset.crecer : 1; aplicar(fs, s);
           // Una palabra que no entra a lo ancho (la palabra clave larga) se achica sola, sin arrastrar al resto.
           for (const e of fs) {
             let k = 1;
@@ -61,7 +62,7 @@ const ZONAS = { historia: [250, 60, 250, 60], carrusel: [48, 34, 48, 34], post: 
             s = +(s - 0.02).toFixed(3); aplicar(fs, s);
             if (fs.every((e) => +e.dataset.fs * s <= +e.dataset.min)) break;
           }
-          peor = Math.min(peor, s);
+          peor = Math.min(peor, Math.min(s, 1));
         }
         return peor;
       };

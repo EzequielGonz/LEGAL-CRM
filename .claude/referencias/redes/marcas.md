@@ -4,7 +4,7 @@ Fuente de verdad para piezas de redes. Valores tomados de las landings publicada
 
 Reglas comunes a las cuatro: logo original sin deformar (escalar solo en proporción, sin sombras, contornos ni recolorear), dos familias tipográficas como máximo por pieza y paleta propia. Una pieza de una marca nunca usa colores, logos ni frases de otra.
 
-Logos listos para usar: `logos/<marca>.png`, PNG transparente recortado al dibujo con 4 px de aire, sacado de los originales que entregó la responsable el 09/11/2026. Esos originales están sin tocar en `logos/originales/`. La proporción indicada es ancho ÷ alto del dibujo. **Tamaño máximo nítido**, con la pieza exportada a 2×: el alto del dibujo en px dividido 2 da el alto máximo en el diseño a 1080 de ancho. Hasta 1,5 veces ese valor se acepta en logos planos con degradé, nunca en el grabado de VITA.
+Logos listos para usar: `logos/<marca>.png`, PNG transparente recortado al dibujo con 4 px de aire, sacado de los originales que entregaron los dueños el 09/11/2026. Esos originales están sin tocar en `logos/originales/`. La proporción indicada es ancho ÷ alto del dibujo. **Tamaño máximo nítido**, con la pieza exportada a 2×: el alto del dibujo en px dividido 2 da el alto máximo en el diseño a 1080 de ancho. Hasta 1,5 veces ese valor se acepta en logos planos con degradé, nunca en el grabado de VITA.
 
 ## Estudio Jurídico VITA
 
@@ -24,7 +24,7 @@ Logos listos para usar: `logos/<marca>.png`, PNG transparente recortado al dibuj
 
 | Dato | Valor |
 | --- | --- |
-| Nombre en piezas | Automotores Kocos (así lo usa la responsable y el CRM; ver contradicciones) |
+| Nombre en piezas | Automotores Kocos (así lo usan los dueños y el CRM; ver contradicciones) |
 | Logo | `logos/autos.png`: «S» en cinta azul con degradé. Proporción 0,74, dibujo de 303 × 408 px: hasta 200 px de alto en el diseño. Sobre fondos oscuros (`#000521`, `#011F65`) o blanco. |
 | Paleta | Tinta `#000521` (fondo dominante) · Profundo `#020C47` · Navy `#011F65` · Medio `#0E4EB2` · Azul `#207CCF` (acento) · Azul claro `#4E9BE4` · Blanco `#FFFFFF` |
 | Tipografías | Archivo (títulos, mayúsculas permitidas) + Plus Jakarta Sans (apoyo) |
@@ -69,12 +69,12 @@ Los originales que hay son PNG de 500 px (VITA también en 800 px sobre oscuro),
 1. **Originales vectoriales (SVG, AI o PDF) de los cuatro logos**, o PNG de 2000 px o más.
 2. **Logotipo (nombre dibujado) de cada marca:** no existe en ninguna. Por eso el nombre se compone con la tipografía de la marca.
 
-## Contradicciones detectadas (decide la responsable)
+## Contradicciones detectadas (deciden los dueños)
 
 - **Logo de VITA en la landing:** `estudio-juridico-vita-final/apps/web/public/logo-marca.png` es una reconstrucción con relleno crema que el original no tiene. Hay que reemplazarlo por `logos/originales/vita-transparente.png`.
 - **Logos de Coberturas y Autos en las landings:** son ampliaciones del logo de 128 px del CRM, con un borde claro. Conviene reemplazarlos por los originales.
 
-- **Nombre de la marca de autos:** la landing dice «Agencia Kocos» (`0km-kocos-agencia/apps/web/src/constants/brand.ts`) y el CRM y la responsable dicen «Automotores Kocos». Las piezas usan «Automotores Kocos» hasta que se unifique.
+- **Nombre de la marca de autos:** la landing dice «Agencia Kocos» (`0km-kocos-agencia/apps/web/src/constants/brand.ts`) y el CRM y los dueños dicen «Automotores Kocos». Las piezas usan «Automotores Kocos» hasta que se unifique.
 - **Dorado de VITA:** hay tres. El logo original usa `#D4AF37`, la landing `#C1AE7A` y el CRM (`src/app/redes-pieza`) `#B8914A`. Las piezas de redes usan `#D4AF37` como acento sobre oscuro y `#C1AE7A` para líneas finas.
-- **Piezas automáticas del CRM** (`src/app/redes-pieza`): llevan una etiqueta en mayúsculas sobre el título y textos en las esquinas, que la responsable pidió no usar. No se cambió porque es una función del CRM. Queda para un bloque aparte.
+- **Piezas automáticas del CRM** (`src/app/redes-pieza`): llevan una etiqueta en mayúsculas sobre el título y textos en las esquinas, que los dueños pidieron no usar. No se cambió porque es una función del CRM. Queda para un bloque aparte.
 - **Tipografías del CRM:** las piezas automáticas usan Inter en las cuatro marcas, no las tipografías de cada landing.
