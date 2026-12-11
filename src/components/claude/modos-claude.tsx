@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { ChatClaude } from "./chat-claude";
 import { AgenteClaude } from "./agente/agente-claude";
+import { MenuMasClaude } from "./menu-mas-claude";
 
 type Modo = "agente" | "chat";
 const CLAVE = "claude-modo";
