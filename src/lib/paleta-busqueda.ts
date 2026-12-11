@@ -91,7 +91,8 @@ export function pantallasGenerales(slug: SlugPerfil | null): ResultadoPaleta[] {
   const lista: ResultadoPaleta[] = [
     { id: "pantalla:/cerebro", tipo: "pantalla", titulo: "Cerebro", detalle: "Memoria, pendientes y órdenes", href: "/cerebro", palabras: "memoria preguntale ensenale ordenale" },
     { id: "pantalla:/claude", tipo: "pantalla", titulo: "Claude", detalle: "Chat con modelo y esfuerzo, aparte de Jarvis", href: "/claude", palabras: "claude anthropic chat modelo esfuerzo" },
-    { id: "pantalla:claude-code", tipo: "pantalla", titulo: "Claude Code", detalle: "Se abre claude.ai/code en una pestaña nueva", href: "https://claude.ai/code", externo: true, palabras: "claude code programador codigo agente anthropic" },
+    { id: "pantalla:/claude-code", tipo: "pantalla", titulo: "Claude Code", detalle: "Agente programador dentro del panel: cambios y publicar con respaldo", href: "/claude-code", palabras: "claude code programador codigo agente editar publicar" },
+    { id: "pantalla:claude-code-web", tipo: "pantalla", titulo: "Claude Code web", detalle: "Se abre claude.ai/code en una pestaña nueva", href: "https://claude.ai/code", externo: true, palabras: "claude code programador codigo agente anthropic" },
     { id: "pantalla:/cerebro#mapa", tipo: "pantalla", titulo: "Mapa del código", detalle: "Dentro del Cerebro", href: "/cerebro#mapa", palabras: "graphify mapa codigo" },
     { id: "pantalla:/oficina", tipo: "pantalla", titulo: "Oficina", detalle: "Tareas para los agentes", href: "/oficina", palabras: "tareas agentes arena gemini" },
     { id: "pantalla:/asistente", tipo: "pantalla", titulo: "Jarvis · los cuatro perfiles", detalle: "Pantalla completa", href: "/asistente", palabras: "asistente secretario" },
