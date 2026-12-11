@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requirePageSession } from "@/lib/acceso/pagina";
 import { ClaudeCode } from "@/components/claude-code/claude-code";
+import { MenuMasClaude } from "@/components/claude/menu-mas-claude";
 import { hayClaveClaude } from "@/lib/claude/cliente";
 import { hayTokenGithub } from "@/lib/github/repo";
 import "../claude/claude.css";
