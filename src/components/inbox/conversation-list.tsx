@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { AreaBadge } from "@/components/ui/badge";
+import { AreaBadge, PenalBadge } from "@/components/ui/badge";
 import { cuandoCorto, iniciales, previaLegible } from "@/lib/cartera";
 import { Pastilla } from "@/components/premium/pastilla";
 import { esperaHace } from "@/lib/premium/espera";
@@ -27,6 +27,8 @@ export interface ConversationListItem {
   attention_state: string | null;
   attention_reason: string | null;
   detained: "detenido" | "retenido" | null;
+  /** 10/12 (orden 18): consulta penal que entró por Civil. */
+  etiqueta_penal?: { texto: string; urgente: boolean } | null;
 }
 
 /** La lista se vuelve a pedir al servidor cada 15 s (mientras se ve la pestaña). */
@@ -289,6 +291,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
                   <Pastilla estado={esperaHace(item.last_message_at, ahoraMs)?.nivel ?? "info"}>Espera {esperaHace(item.last_message_at, ahoraMs)?.texto ?? "respuesta"}</Pastilla>
                 ) : null}
                 <AreaBadge area={item.area as any} />
+                <PenalBadge etiqueta={item.etiqueta_penal} />
                 {item.channel_type === "whatsapp" ? <Pastilla>{item.via === "wasender" ? "Wasender" : "Meta"}</Pastilla> : null}
                 {item.attention_state && ATTENTION_LABEL[item.attention_state] ? (
                   <Pastilla estado="atencion">
