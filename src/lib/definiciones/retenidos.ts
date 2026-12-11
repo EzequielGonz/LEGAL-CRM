@@ -50,3 +50,22 @@ export function resumenRetenidosDelPerfil(rows: RetenidoMinimo[], slug: SlugPerf
   const mios = rows.filter((r) => !r.reviewed_at && retenidoEsDelPerfil(r.rubro_id, slug));
   return { cantidad: mios.length, motivo: mios[0] ? mios[0].detail ?? mios[0].reason ?? null : null };
 }
+
+/**
+ * Aviso de mensajes retenidos sin revisar (11/12, QA B6). Pura.
+ *
+ * Qué pasaba: con el 402 de Gemini, 18 mensajes entrantes quedaron retenidos y nadie se enteró: la cifra estaba solo
+ * dentro de Salud y de Incidencias. Ahora se avisa arriba de Hoy y de Salud, junto al aviso de Gemini sin crédito,
+ * con el enlace a la pestaña donde se revisan. Solo avisa: nada se reprocesa solo.
+ * `porFalla` = cuántos son por error al procesar (por ejemplo, el bot sin crédito), no por firma.
+ */
+export function avisoDeRetenidos(slug: SlugPerfil, c: { cantidad: number; porFalla: number }): { titulo: string; detalle: string; href: string } | null {
+  if (!c.cantidad || c.cantidad <= 0) return null;
+  const uno = c.cantidad === 1;
+  const titulo = `${c.cantidad.toLocaleString("es-AR")} ${uno ? "mensaje retenido sin revisar" : "mensajes retenidos sin revisar"}`;
+  const porQue =
+    c.porFalla > 0
+      ? `${c.porFalla === c.cantidad ? (uno ? "Llegó por WhatsApp y no se pudo procesar" : "Llegaron por WhatsApp y no se pudieron procesar") : `${c.porFalla.toLocaleString("es-AR")} no se pudieron procesar`} (por ejemplo, cuando el bot se quedó sin crédito): ${uno ? "esa persona puede estar esperando" : "esas personas pueden estar esperando"} una respuesta.`
+      : `${uno ? "Llegó por WhatsApp y no se pudo procesar" : "Llegaron por WhatsApp y no se pudieron procesar"} con seguridad.`;
+  return { titulo, detalle: `${porQue} Revisalos y decidí qué hacer con cada uno: no se reprocesa solo.`, href: `/incidencias?perfil=${slug}&vista=retenidos` };
+}

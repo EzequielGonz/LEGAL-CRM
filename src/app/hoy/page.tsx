@@ -10,6 +10,7 @@ import { CircuitosMarketing } from "@/components/marketing/circuitos-marketing";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { TableroHoy } from "@/components/inicio/tablero-hoy";
 import { AvisoCreditoIA } from "@/components/salud/aviso-credito-ia";
+import { AvisoRetenidos } from "@/components/salud/aviso-retenidos";
 import { EsqueletoHoyBento } from "@/components/inicio/hoy-bento";
 import { horaEnBuenosAires, saludoPorHora } from "@/lib/hoy/resumen-hoy";
 
@@ -58,6 +59,10 @@ async function CuerpoHoy({ slug, rubroId, searchParams, saludo }: { slug: SlugPe
       {/* 10/12 · urgentes: aviso si Gemini se quedó sin crédito (no frena el tablero). */}
       <Suspense fallback={null}>
         <AvisoCreditoIA />
+      </Suspense>
+      {/* 11/12 (QA B6): mensajes retenidos del webhook sin revisar, con el enlace a donde se revisan. */}
+      <Suspense fallback={null}>
+        <AvisoRetenidos slug={slug} />
       </Suspense>
       <TableroHoy slug={slug} rubroId={rubroId} areas={AREAS_DE_PERFIL[slug]} grupo={searchParams.grupo} verTodo={searchParams.todo === "1"} saludo={saludo} />
 
