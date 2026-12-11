@@ -25,7 +25,7 @@ import { EntradaContenido } from "@/components/vivo/entrada";
  * asistente IA (Jarvis). Arriba de cada pantalla, un solo aviso del sistema (11/12: solo cuando
  * hay algo para resolver), transmitido aparte para no demorar el contenido.
  */
-export async function MarcoPerfil({ slug, children, sinSalud = false }: { slug: SlugPerfil; children: React.ReactNode; sinSalud?: boolean }) {
+export async function MarcoPerfil({ slug, children, sinSalud = true }: { slug: SlugPerfil; children: React.ReactNode; sinSalud?: boolean }) {
   let marca: { nombre: string | null; logo: string | null; acento: string | null } = { nombre: null, logo: null, acento: null };
   // 14/11: marca y menú se leen a la vez (antes, una después de la otra).
   // 13/11: menú a medida de este perfil (nombres, orden y secciones ocultas). Sin dato, el de fábrica.
@@ -75,7 +75,7 @@ export async function MarcoPerfil({ slug, children, sinSalud = false }: { slug: 
             <Suspense fallback={null}>
               <CartelCrisis slug={slug} />
             </Suspense>
-            {/* 11/12: un solo aviso del sistema (antes, la franja del código de ingreso y la barra de salud por separado,
+            {/* 11/12 tarde (reclamo: «te vuelven loco las advertencias»): el aviso va solo en Hoy; en el resto alcanza el contador rojo de Salud del menú. 11/12: un solo aviso del sistema (antes, la franja del código de ingreso y la barra de salud por separado,
                 con ancho y estilo distintos según la pantalla). En /salud no va: la pantalla ya es el detalle. */}
             {!sinSalud && (
               <Suspense fallback={lugarSalud ? <div className="aviso-sistema-lugar" data-sin-entrada="" aria-hidden="true" /> : null}>

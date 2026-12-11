@@ -274,6 +274,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
             style={{ "--cc-i": Math.min(idx, 10) } as React.CSSProperties}
             href={hrefChat(item.id)}
             aria-current={params?.id === item.id ? "page" : undefined}
+            title={item.channel_type === "whatsapp" ? `WhatsApp por ${item.via === "wasender" ? "Wasender" : "Meta"}` : undefined}
             className="cc-fila"
           >
             {/* 13/11: fila más clara: quién es, qué dijo último (en palabras) y cuándo. */}
@@ -292,14 +293,13 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
                 {item.last_from_contact && !item.detained ? (
                   <Pastilla estado={esperaHace(item.last_message_at, ahoraMs)?.nivel ?? "info"}>Espera {esperaHace(item.last_message_at, ahoraMs)?.texto ?? "respuesta"}</Pastilla>
                 ) : null}
-                <AreaBadge area={item.area as any} />
+                {/* 11/12 tarde (reclamo: «los chats todos distorsionados»): una sola línea de marcas.
+                    Civil, el canal y «Requiere atención humana» se repetían en cada fila: el rubro solo se
+                    muestra si no es Civil, el canal va en el título de la fila y la atención en corto. */}
+                {item.area !== "civil" ? <AreaBadge area={item.area as any} /> : null}
                 <PenalBadge etiqueta={item.etiqueta_penal} />
-                {item.channel_type === "whatsapp" ? <Pastilla>{item.via === "wasender" ? "Wasender" : "Meta"}</Pastilla> : null}
                 {item.attention_state && ATTENTION_LABEL[item.attention_state] ? (
-                  <Pastilla estado="atencion">
-                    {ATTENTION_LABEL[item.attention_state]}
-                    {item.attention_reason ? <span className="solo-avanzado font-normal"> · {item.attention_reason}</span> : null}
-                  </Pastilla>
+                  <Pastilla estado="atencion">{item.attention_state === "requiere_humano" ? "Pide persona" : ATTENTION_LABEL[item.attention_state]}</Pastilla>
                 ) : null}
                 {!item.ai_enabled && !item.attention_state ? <Pastilla estado="atencion">La atiende una persona</Pastilla> : null}
                 {item.detained ? <Pastilla estado="error">{item.detained === "detenido" ? "Detenido" : "Retenido"}</Pastilla> : null}

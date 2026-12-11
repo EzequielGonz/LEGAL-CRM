@@ -422,6 +422,8 @@ export function CerebroVista({
 
           <MandoCerebro />
 
+          <VistaAnimada datos={datos} funciones={funciones} contactos={contactos} fecha={`en vivo · ${hora}`} />
+
           <section aria-labelledby="czf-tarjetas-tit" className="czf-bloque-pag">
             <h2 id="czf-tarjetas-tit" className="czf-h2">
               Lo que necesita tu atención
@@ -441,8 +443,6 @@ export function CerebroVista({
             </h2>
             <SeccionesCerebro secciones={secciones} />
           </section>
-
-          <VistaAnimada datos={datos} funciones={funciones} contactos={contactos} fecha={`en vivo · ${hora}`} />
 
           <footer className="czf-pie">
             <p>Memoria de Claude, sin claves, sin el código del panel y sin datos de prospectos. Las cifras se leen en vivo; todo lo que escribe pide confirmación.</p>

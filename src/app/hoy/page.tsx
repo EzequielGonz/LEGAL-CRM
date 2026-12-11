@@ -36,7 +36,7 @@ export default async function InicioPerfilPage(
   const saludo = saludoPorHora(horaEnBuenosAires(new Date()));
   return (
     // 11/12: sin `sinSalud`: el aviso único del sistema va también en Hoy (igual que en todas las pantallas).
-    <MarcoPerfil slug={slug}>
+    <MarcoPerfil slug={slug} sinSalud={false}>
       <div className="mx-auto max-w-[80rem]">
         <h1 className="sr-only">Hoy</h1>
         {/* 13/11: el marco y el saludo se pintan enseguida; los datos llegan apenas están. */}
