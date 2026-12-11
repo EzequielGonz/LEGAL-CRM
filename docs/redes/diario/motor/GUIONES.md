@@ -40,7 +40,7 @@ Variantes que también sirven: **mito tachado** (impacto con el mito → contras
 
 ## Prueba de ganchos (2 reels por marca por día)
 
-Cada reel puede traer `"ganchos": [...]`, alternativas para la escena 1 (una frase, o una escena completa con `plano`, `muestra` y `enfasis`), y `"ganchos_tipo"` (`situación`, `pregunta`, `orden`, `dato`, `contradicción`), uno por variante y empezando por el gancho original. Con `--gancho N` el motor usa esa variante y con `--variantes` las renderiza todas. Cada render queda anotado en `salida/ganchos.json` (pieza, gancho usado, texto y tipo). Los 2 reels del día llevan **tipos de gancho distintos**; a las 48 h se mira quién pasa los 3 s y se repite el ganador con variaciones.
+Cada reel puede traer `"ganchos": [...]`, alternativas para la escena 1 (una frase, o una escena completa con `plano`, `muestra` y `enfasis`), y `"ganchos_tipo"` (`situación`, `pregunta`, `orden`, `dato`, `contradicción`), uno por cada entrada de `ganchos` (el tipo del gancho original va en `tipo_gancho`). Con `--gancho N` el motor usa esa variante y con `--variantes` las renderiza todas. Cada render queda anotado en `salida/ganchos.json` (pieza, gancho usado, texto y tipo). Los 2 reels del día llevan **tipos de gancho distintos**; a las 48 h se mira quién pasa los 3 s y se repite el ganador con variaciones.
 
 ## Cómo escribir cada campo para el motor
 

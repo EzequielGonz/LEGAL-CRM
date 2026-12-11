@@ -13,7 +13,7 @@ function texto(ctx, M, txt, x, y, maxW, tam, peso = 800, col = '#1a1a1a', lineas
 }
 
 export function celular(ctx, o) {
-  const {M, t} = o; const W = 430, H = 880;
+  const {M, t} = o; const W = 480, H = 900;
   sombra(ctx, 'rgba(0,0,0,.55)', 70, 40); ctx.fillStyle = '#0d0f13'; rr(ctx, -W / 2, -H / 2, W, H, 62); ctx.fill(); sinSombra(ctx);
   ctx.strokeStyle = '#3a3f48'; ctx.lineWidth = 5; rr(ctx, -W / 2 + 3, -H / 2 + 3, W - 6, H - 6, 60); ctx.stroke();
   // pantalla bloqueada con la notificación (el golpe del gancho)
@@ -25,12 +25,15 @@ export function celular(ctx, o) {
   ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = `300 96px "${M.fs}"`; ctx.textAlign = 'center'; ctx.fillText(o.hora || '22:47', 0, -200);
   ctx.font = ft(M, 600, 26); ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.fillText(o.fecha || 'jueves', 0, -150);
   const notis = o.notis || ['Aviso'];
-  notis.forEach((n, i) => { const kk = eOut(clamp((o.k * 1.4 - i * .3), 0, 1)); if (kk <= 0) return; const y = -70 + i * 150 + (1 - kk) * 60;
-    ctx.globalAlpha = kk; ctx.fillStyle = 'rgba(245,245,248,.94)'; rr(ctx, -W / 2 + 34, y, W - 68, 130, 26); ctx.fill();
+  let yAcum = -110;
+  notis.forEach((n, i) => { const kk = eOut(clamp((o.k * 1.4 - i * .3), 0, 1));
+    const aj = ajustar(ctx, M.mayus ? n.toUpperCase() : n, M.fs, 800, W - 108, 3, 46, 34); const ch = 84 + aj.lineas.length * aj.s * 1.15; const y0 = yAcum; yAcum += ch + 18;
+    if (kk <= 0) return; const y = y0 + (1 - kk) * 60;
+    ctx.globalAlpha = kk; ctx.fillStyle = 'rgba(245,245,248,.95)'; rr(ctx, -W / 2 + 28, y, W - 56, ch, 26); ctx.fill();
     ctx.fillStyle = i === 0 ? M.malo : M.acc; rr(ctx, -W / 2 + 52, y + 20, 44, 44, 12); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.font = '800 28px "Manrope"'; ctx.fillText('!', -W / 2 + 74, y + 53);
     ctx.textAlign = 'left'; ctx.fillStyle = '#6a6a72'; ctx.font = '700 19px "Manrope"'; ctx.fillText((o.app || 'AVISO').toUpperCase() + ' · ahora', -W / 2 + 108, y + 36);
-    texto(ctx, M, n, -W / 2 + 56, y + 98, W - 112, 50, 800, '#111', 1); registrarCtx(ctx, 'objeto', -W / 2 + 34, y, W - 68, 130, n); ctx.textAlign = 'center'; ctx.globalAlpha = 1; });
+    texto(ctx, M, n, -W / 2 + 50, y + 70 + aj.s * .85, W - 108, 46, 800, '#111', 3); registrarCtx(ctx, 'objeto', -W / 2 + 28, y, W - 56, ch, n); ctx.textAlign = 'center'; ctx.globalAlpha = 1; });
   ctx.restore();
   ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.beginPath(); ctx.moveTo(-W / 2, -H / 2); ctx.lineTo(W / 2 - 120, -H / 2); ctx.lineTo(-W / 2, H / 2 - 200); ctx.fill();
 }
@@ -69,7 +72,7 @@ export function sello(ctx, o) {
 
 // ticket que se imprime renglón por renglón (sin montos inventados)
 export function ticket(ctx, o) {
-  const {M} = o; const W = 640; const L = o.lineas || ['PRECIO DE LISTA']; const n = L.length; const H = 230 + n * 100;
+  const {M} = o; const W = 740; const L = o.lineas || ['PRECIO DE LISTA']; const n = L.length; const H = 230 + n * 100;
   const sale = clamp(o.k * 1.15, 0, 1); const vis = H * sale;
   ctx.save(); ctx.fillStyle = '#1b1e24'; rr(ctx, -W / 2 - 50, -H / 2 - 70, W + 100, 90, 24); ctx.fill(); ctx.fillStyle = '#0a0b0e'; ctx.fillRect(-W / 2 - 10, -H / 2 - 22, W + 20, 12);
   ctx.beginPath(); ctx.rect(-W / 2 - 20, -H / 2 - 16, W + 40, vis + 30); ctx.clip();
@@ -79,7 +82,7 @@ export function ticket(ctx, o) {
   L.forEach((l, i) => { const y = -H / 2 + 125 + i * 100; const ult = i === n - 1 && n > 1 && o.total !== false; const kd = ult ? clamp(o.kTotal ?? 1, 0, 1) : 1;
     if (ult) { ctx.save(); ctx.translate(0, y - 14); const sc = 1 + (1 - eBack(kd)) * .5 + (o.duele || 0) * Math.sin(o.t * 40) * .02; ctx.scale(sc, sc); ctx.translate(0, -(y - 14));
       ctx.fillStyle = o.duele ? M.malo : M.acc; ctx.fillRect(-W / 2 + 26, y - 58, W - 52, 86); }
-    texto(ctx, M, l, -W / 2 + 50, y, W - 100, ult ? 48 : 44, 800, ult ? '#fff' : '#1b1b1b', 1); if (ult) ctx.restore();
+    texto(ctx, M, l, -W / 2 + 50, y, W - 110, ult ? 58 : 54, 800, ult ? '#fff' : '#1b1b1b', 1); if (ult) ctx.restore();
     if (!ult) { ctx.fillStyle = '#1b1b1b'; ctx.font = `800 34px "${M.fs}"`; ctx.textAlign = 'right'; ctx.fillText('+', W / 2 - 50, y); ctx.textAlign = 'left'; }
     registrarCtx(ctx, 'objeto', -W / 2 + 30, y - 40, W - 60, 50, l); });
   ctx.restore();
@@ -88,7 +91,7 @@ export function ticket(ctx, o) {
 export function reloj(ctx, o) {
   const R = 300; sombra(ctx, 'rgba(0,0,0,.5)', 60, 30); ctx.fillStyle = '#f4f1ea'; ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.fill(); sinSombra(ctx);
   ctx.strokeStyle = '#222'; ctx.lineWidth = 22; ctx.stroke(); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; ctx.lineWidth = i % 3 ? 6 : 12; ctx.beginPath(); ctx.moveTo(Math.cos(a) * (R - 40), Math.sin(a) * (R - 40)); ctx.lineTo(Math.cos(a) * (R - 70), Math.sin(a) * (R - 70)); ctx.stroke(); }
-  const m = (o.t * 4) % (Math.PI * 2), h = o.t * .33; ctx.lineCap = 'round';
+  const fija = o.horaFija != null; const m = fija ? (o.minFija || 0) / 60 * Math.PI * 2 + Math.sin(o.t * 6) * .01 : (o.t * 4) % (Math.PI * 2), h = fija ? ((o.horaFija % 12) + (o.minFija || 0) / 60) / 12 * Math.PI * 2 : o.t * .33; ctx.lineCap = 'round';
   ctx.lineWidth = 16; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.sin(h) * 150, -Math.cos(h) * 150); ctx.stroke();
   ctx.strokeStyle = o.M.malo; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.sin(m) * 230, -Math.cos(m) * 230); ctx.stroke();
   ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(0, 0, 18, 0, 7); ctx.fill();
@@ -168,8 +171,10 @@ export function credencial(ctx, o) {
   sombra(ctx, 'rgba(0,0,0,.5)', 60, 30); const g = ctx.createLinearGradient(-W / 2, -H / 2, W / 2, H / 2); g.addColorStop(0, sh(M.acc, .2)); g.addColorStop(1, sh(M.base, -.1));
   ctx.fillStyle = g; rr(ctx, -W / 2, -H / 2, W, H, 34); ctx.fill(); sinSombra(ctx);
   ctx.fillStyle = '#e8c46a'; rr(ctx, -W / 2 + 50, -60, 90, 70, 12); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 2; for (let i = 1; i < 3; i++) { ctx.beginPath(); ctx.moveTo(-W / 2 + 50, -60 + i * 23); ctx.lineTo(-W / 2 + 140, -60 + i * 23); ctx.stroke(); }
-  ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.font = `800 44px "${M.fs}"`; ctx.fillText(o.titulo || 'CREDENCIAL', -W / 2 + 50, -H / 2 + 80); registrarCtx(ctx, 'objeto', -W / 2 + 50, -H / 2 + 40, 400, 50, 'credencial');
-  ctx.fillStyle = 'rgba(255,255,255,.55)'; for (let i = 0; i < 3; i++) rr(ctx, -W / 2 + 50, 60 + i * 40, 330 - i * 60, 16, 8), ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.font = `800 52px "${M.fs}"`; ctx.fillText(o.titulo || 'CREDENCIAL', -W / 2 + 50, -H / 2 + 80); registrarCtx(ctx, 'objeto', -W / 2 + 50, -H / 2 + 40, 400, 50, 'credencial');
+  const datos = (o.lineas || []).slice(0, 2);
+  if (datos.length) datos.forEach((d, i) => { texto(ctx, M, d, -W / 2 + 170, -12 + i * 74, W - 220, 52, 800, i === datos.length - 1 && o.malo ? '#ffd2c8' : '#fff', 1); registrarCtx(ctx, 'objeto', -W / 2 + 170, -56 + i * 74, W - 220, 60, d); });
+  ctx.fillStyle = 'rgba(255,255,255,.55)'; for (let i = datos.length; i < 3; i++) rr(ctx, -W / 2 + 50, 60 + i * 40, 330 - i * 60, 16, 8), ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.beginPath(); ctx.arc(W / 2 - 80, -H / 2 + 60, 160, 0, 7); ctx.fill(); ctx.restore();
 }
 // monitor o pizarra del lugar: un número que sube, o la frase clave escrita

@@ -46,6 +46,14 @@ def velocidad(v):
     return f'+{max(15, min(20, n))}%'
 
 
+def tipo_gancho(reel, idx):
+    """0 = el gancho del guion (campo tipo_gancho); 1..N = ganchos[N-1] (ganchos_tipo va alineado con ganchos)."""
+    if not idx:
+        return reel.get('tipo_gancho')
+    tt = reel.get('ganchos_tipo') or []
+    return tt[(idx - 1) % len(tt)] if tt else None
+
+
 def aplicar_gancho(reel, idx):
     """Devuelve (escenas, texto_del_gancho). ganchos[i] puede ser una escena completa o solo la frase."""
     esc = [dict(e) for e in reel['escenas']]
@@ -377,7 +385,7 @@ def un_reel(plan_path, rid, gancho=0, sufijo='', revisar=True):
     data = json.loads(reg.read_text()) if reg.exists() else []
     data = [d for d in data if d.get('pieza') != rid + sufijo]
     data.append({'pieza': rid + sufijo, 'reel': rid, 'marca': marca, 'gancho': gancho, 'texto': texto_gancho,
-                 'plano': esc[0].get('plano'), 'tipo': (reel.get('ganchos_tipo') or [None] * 9)[gancho] if reel.get('ganchos_tipo') else None,
+                 'plano': esc[0].get('plano'), 'tipo': tipo_gancho(reel, gancho),
                  'renderizado': time.strftime('%Y-%m-%d %H:%M')})
     reg.write_text(json.dumps(data, ensure_ascii=False, indent=1))
 

@@ -121,7 +121,7 @@ function lineasDoc(e) { const q = citas(e.muestra); if (q.length) return q.slice
   const m = String(e.muestra || ''); const tras = m.includes(':') ? m.slice(m.lastIndexOf(':') + 1) : '';
   let L = tras ? tras.split(/,|;|·|\by\b/).map(s => s.trim()).filter(Boolean) : [];
   if (L.length < 2 || L.some(l => l.split(/\s+/).length > 4)) L = /lista|checklist|pasos/.test((e.objeto || '').toLowerCase()) ? (e.enfasis || []).filter(w => isNaN(+w)) : []; return L.slice(0, 5).map(s => s.charAt(0).toUpperCase() + s.slice(1)); }
-function tituloDe(e) { const cap = String(e.muestra || '').match(/\b[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ0-9 ]{2,}\b/g); return e.titulo || (cap ? cap[0].trim() : undefined); }
+function tituloDe(e) { const ms = sinT(e.muestra || ''); const kw = ['presupuesto', 'recibo', 'telegrama', 'cartilla', 'contrato'].find(k => ms.includes(k)); if (kw && !e.titulo) return kw.toUpperCase(); const cap = String(e.muestra || '').match(/\b[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ0-9 ]{2,}\b/g); return e.titulo || (cap ? cap[0].trim() : undefined); }
 function selloDe(e) { const m = String(e.dice || '').match(/[Ss]ello[^:]*:\s*([A-ZÁÉÍÓÚÑ¿?]+)/); if (m) return m[1].replace(/[¿?]/g, '');
   const w = (e.enfasis || []).find(x => x.length <= 9 && !/\d/.test(x)); return e.sello_texto || (w ? w.toUpperCase() : {vita: 'ESPERÁ', mkt: 'OJO', cob: 'REVISÁ', autos: 'OJO'}[TL.marca]); }
 
@@ -144,6 +144,9 @@ function escObjeto(ctx, e, t, ei, documento, impacto = false) {
     dias: nums.filter(n => n >= 1 && n <= 31).slice(0, 2), mes: MESES.find(m => sinT(e.dice + ' ' + (e.muestra || '')).includes(m)),
     numero: nums.length ? nums[nums.length > 1 ? 1 : 0] : null, de: nums.length > 1 ? nums[0] : null, malo: /enojado|sorprendido|preocupado/.test(e.emocion || ''),
     frase: citas(e.muestra)[0] || (e.enfasis || []).join(' '), kTotal: ei === 0 ? clamp((u - .25) / .3, 0, 1) : clamp((u - dur * .7) / .3, 0, 1), duele: ei === 0 ? 1 : 0};
+  if (/credencial|tarjeta/.test(tipoObj)) { o.lineas = (e.enfasis || []).filter(w => w.length > 2).map(w => w.charAt(0).toUpperCase() + w.slice(1)); o.malo = /sorprendido|preocupado|enojado/.test(e.emocion || ''); }
+  if (/reloj/.test(tipoObj)) { const tx = sinT((e.dice || '') + ' ' + (e.muestra || '')); const hm = tx.match(/\b(\d{1,2}):(\d{2})\b/); const pal = tx.match(/las (una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\b/);
+    if (!/gira|retrocede|vuela|corre|sin agujas/.test(tx)) { if (hm) { o.horaFija = +hm[1]; o.minFija = +hm[2]; } else if (pal) { o.horaFija = NUM[pal[1]]; o.minFija = 0; } } }
   if (/ticket/.test(tipoObj)) { const gancho = ei === 0 || L.some(l => /llave en mano|total/i.test(l));
     if (gancho) { o.lineas = L.length >= 3 ? L : ['Precio de lista', 'Flete', 'Formularios', 'Patentamiento', 'Precio llave en mano']; o.total = true; }
     else { o.lineas = TICKET.slice(0, Math.max(1, e.ticketN || 1)); o.total = false; o.kRes = 1; } }
@@ -157,12 +160,12 @@ function escObjeto(ctx, e, t, ei, documento, impacto = false) {
   let z = (tipo === 1 ? (grande ? 1.12 : 1.5) : tipo === 2 ? 1.08 : .9) + cam.us * .03; if (esCel) z *= 1.15;
   ctx.rotate(tipo === 2 ? -.06 : 0);
   const esPapel = !esCel && !grande && !/ticket|reloj|llave|auto|lupa|local|sobre|carta|mail|cuenta|presupuesto/.test(tipoObj);
-  if (tipo === 1 && /ticket/.test(tipoObj)) z *= .8;
   const nL = (o.lineas || []).length || 3;
   const media = esCel ? 450 : esPapel ? 480 : /ticket/.test(tipoObj) ? (230 + nL * 100) / 2 + 80 : /lista|checklist|pasos/.test(tipoObj) ? (220 + nL * 120) / 2 + 60
     : /calendario|fecha|agenda/.test(tipoObj) ? 380 : /credencial|tarjeta/.test(tipoObj) ? 240 : /monitor|grafico|contador|pantalla|pizarra|cartel|numero|barra/.test(tipoObj) ? 300
     : /reloj/.test(tipoObj) ? 320 : /lupa/.test(tipoObj) ? 480 : /sobre|carta|mail/.test(tipoObj) ? 250 : 400;
   z = Math.min(z, (LIMITE - 40 - cy) / media, (cy - 250) / media);
+  if (/ticket/.test(tipoObj)) { const hT = 230 + nL * 100 + 90; z = Math.min(1.45, (LIMITE - 70 - 245) / hT) * (tipo === 2 ? .92 : 1); ctx.translate(0, (245 + LIMITE - 70) / 2 - cy + 35 * z); }
   REG.limiteY = LIMITE;
   ctx.save(); ctx.scale(z, z); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(0, 520, 330, 40, 0, 0, 7); if (!documento) ctx.fill();
   if (/lupa/.test(tipoObj)) { const m = sinT(e.muestra || ''); o.titulo = o.titulo || (/radiograf/.test(m) ? 'RADIOGRAFÍA' : /cartilla/.test(m) ? 'CARTILLA' : /contrato/.test(m) ? 'CONTRATO' : 'DOCUMENTO');
@@ -181,7 +184,7 @@ function escChat(ctx, e, t, ei) {
   ctx.save(); placa(ctx, NOMBRES[ei % NOMBRES.length], 'f', 1.1, 0, 0); ctx.restore(); ctx.fillStyle = rgba(M.fondo, .45); ctx.fillRect(0, 0, W, H);
   const z = (cam.v % 2 ? 1.06 : .95) + cam.us * .02; const ent = ei === 0 ? 1 : eOut(clamp(u / .35, 0, 1));
   REG.limiteY = LIMITE; ctx.save(); aplicar(ctx, cam, 1); ctx.translate(540, 705 + (1 - ent) * 500); ctx.scale(z, z); ctx.rotate(-.025);
-  const Wp = 520, Hp = 1000; sombra(ctx, 'rgba(0,0,0,.6)', 80, 40); ctx.fillStyle = '#0d0f13'; rr(ctx, -Wp / 2, -Hp / 2, Wp, Hp, 66); ctx.fill(); sinSombra(ctx);
+  const Wp = 620, Hp = 1000; sombra(ctx, 'rgba(0,0,0,.6)', 80, 40); ctx.fillStyle = '#0d0f13'; rr(ctx, -Wp / 2, -Hp / 2, Wp, Hp, 66); ctx.fill(); sinSombra(ctx);
   ctx.fillStyle = '#ece5dd'; rr(ctx, -Wp / 2 + 16, -Hp / 2 + 16, Wp - 32, Hp - 32, 52); ctx.fill();
   ctx.save(); rr(ctx, -Wp / 2 + 16, -Hp / 2 + 16, Wp - 32, Hp - 32, 52); ctx.clip();
   // fondo con trama suave
@@ -196,7 +199,7 @@ function escChat(ctx, e, t, ei) {
   msgs.slice(0, 4).forEach((m, i) => { const kb = clamp((t - bt[i]) / .25, 0, 1); const sale = i % 2 === 1; const escribiendo = !sale && t > bt[i] - .7 && t < bt[i];
     if (escribiendo) { ctx.fillStyle = '#fff'; rr(ctx, -Wp / 2 + 34, y, 110, 60, 24); ctx.fill(); for (let d = 0; d < 3; d++) { ctx.fillStyle = `rgba(90,90,90,${.4 + .5 * Math.max(0, Math.sin(t * 9 - d))})`; ctx.beginPath(); ctx.arc(-Wp / 2 + 64 + d * 25, y + 30, 7, 0, 7); ctx.fill(); } }
     if (kb <= 0) return; const s = eBack(kb);
-    const {s: ts, lineas} = ajustar(ctx, m, M.fs, 600, Wp - 130, 5, 44, 30); const bh = lineas.length * ts * 1.25 + 56; const bw = Math.min(Wp - 90, Math.max(...lineas.map(l => (ctx.font = F(600, ts, M.fs), ctx.measureText(l).width))) + 44);
+    const {s: ts, lineas} = ajustar(ctx, m, M.fs, 600, Wp - 120, 7, 52, 40); const bh = lineas.length * ts * 1.25 + 56; const bw = Math.min(Wp - 90, Math.max(...lineas.map(l => (ctx.font = F(600, ts, M.fs), ctx.measureText(l).width))) + 44);
     const bx = sale ? Wp / 2 - 34 - bw : -Wp / 2 + 34; ctx.save(); ctx.translate(bx + (sale ? bw : 0), y); ctx.scale(s, s); ctx.translate(-(bx + (sale ? bw : 0)), -y);
     sombra(ctx, 'rgba(0,0,0,.12)', 6, 3); ctx.fillStyle = sale ? '#d9fdd3' : '#fff'; rr(ctx, bx, y, bw, bh, 22); ctx.fill(); sinSombra(ctx);
     ctx.fillStyle = '#1b1b1b'; ctx.font = F(600, ts, M.fs); lineas.forEach((l, j) => ctx.fillText(l, bx + 22, y + 22 + ts + j * ts * 1.25));
@@ -226,12 +229,15 @@ function escContraste(ctx, e, t, ei) {
   const pintar = (c, emo, frio, tt) => { FORZAR = frio ? 0 : 1; escPersonaje(c, {...e, emocion: emo, plano: 'personaje'}, tt, ei + (frio ? 0 : 1)); FORZAR = null;
     c.globalCompositeOperation = frio ? 'saturation' : 'soft-light'; c.fillStyle = frio ? 'rgba(40,40,40,.85)' : rgba(M.luzGrade, .5); c.fillRect(0, 0, W, H); c.globalCompositeOperation = 'source-over';
     if (frio) { c.fillStyle = 'rgba(10,20,45,.28)'; c.fillRect(0, 0, W, H); } };
-  if (t < tB) { pintar(ctx, malo, true, t); insignia(ctx, true, clamp(u / .25, 0, 1)); return; }
+  // bien/mal solo si el guion lo plantea así; si no, dos caras del mismo problema (personaje y objeto)
+  const bienMal = emoDe(e) === 'aliviado' || /\bno es\b|\bsino\b|en vez|mejor|asi si|arreglo|correct/.test(sinT(e.dice || ''));
+  const pintarB = c => { if (bienMal) pintar(c, bueno, false, t); else if (e.objeto) escObjeto(c, {...e, plano: 'objeto'}, t, ei + 1, false); else pintar(c, malo, false, t); };
+  if (t < tB) { pintar(ctx, malo, true, t); if (bienMal) insignia(ctx, true, clamp(u / .25, 0, 1)); return; }
   const kw = eIO(clamp((t - tB) / .35, 0, 1));
   if (kw < 1) { const b = bufC.getContext('2d'); pintar(b, malo, true, t); ctx.drawImage(bufC, 0, 0); }
   ctx.save(); ctx.beginPath(); const x = W * 1.6 * kw - W * .3; ctx.moveTo(x - 400, 0); ctx.lineTo(x + 400, 0); ctx.lineTo(x - 400 + 0, H); ctx.lineTo(x - 1200, H); ctx.lineTo(-W, H); ctx.lineTo(-W, 0); ctx.closePath(); if (kw < 1) ctx.clip();
-  pintar(ctx, bueno, false, t); ctx.restore(); if (kw < 1) { ctx.strokeStyle = M.acc; ctx.lineWidth = 14; ctx.beginPath(); ctx.moveTo(x + 400, 0); ctx.lineTo(x - 400, H); ctx.stroke(); }
-  insignia(ctx, false, clamp((t - tB - .2) / .25, 0, 1));
+  pintarB(ctx); ctx.restore(); if (kw < 1) { ctx.strokeStyle = M.acc; ctx.lineWidth = 14; ctx.beginPath(); ctx.moveTo(x + 400, 0); ctx.lineTo(x - 400, H); ctx.stroke(); }
+  if (bienMal) insignia(ctx, false, clamp((t - tB - .2) / .25, 0, 1));
 }
 
 function waIcono(ctx, x, y, r) { ctx.fillStyle = '#25D366'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.beginPath(); ctx.moveTo(x - r * .55, y + r * .78); ctx.lineTo(x - r * .9, y + r * .95); ctx.lineTo(x - r * .75, y + r * .55); ctx.fill();
@@ -293,7 +299,10 @@ function logo(ctx, t, e) { if (t < TL.logo_desde || e.plano === 'cierre') return
   ctx.globalAlpha = k * .96; sombra(ctx, 'rgba(0,0,0,.6)', 18, 4); ctx.drawImage(LOGO, x, y, w, hh); sinSombra(ctx); ctx.globalAlpha = 1; registrar('logo', x, y, w, hh, 'logo'); }
 
 function grado(ctx, t, i) {
-  if (TL.momento === 'noche') { ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = 'rgb(105,120,170)'; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over'; }
+  if (TL.momento === 'noche' && !(TL.escenas.find(e => t >= e.t0 && t < e.t1) || {}).plano?.includes('cierre')) {
+    ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = 'rgb(120,138,190)'; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'screen'; const gl = ctx.createRadialGradient(540, 520, 40, 540, 520, 720); gl.addColorStop(0, 'rgba(255,190,110,.22)'); gl.addColorStop(1, 'rgba(255,190,110,0)'); ctx.fillStyle = gl; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'source-over'; }
   ctx.globalCompositeOperation = 'soft-light'; ctx.drawImage(TINTE, 0, 0, W, H);
   ctx.globalCompositeOperation = 'screen'; const lx = 540 + Math.sin(t * .4) * 420, ly = 300 + Math.cos(t * .3) * 200; const g = ctx.createRadialGradient(lx, ly, 10, lx, ly, 700);
   g.addColorStop(0, rgba(M.luzGrade, .13)); g.addColorStop(1, rgba(M.luzGrade, 0)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
