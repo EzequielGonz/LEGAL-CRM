@@ -18,7 +18,9 @@ La tarea programada «Redes: contenido diario de las 4 marcas» corre una vez po
 
 ## 1. Aprender de lo publicado
 
-- Con Metricool, medir por marca las piezas de los últimos 3 días: reproducciones, alcance, tiempo de visualización, comentarios, guardados y compartidos.
+- Con Metricool (`getAnalyticsAvailableMetrics` y `getAnalyticsDataByMetrics`, por marca e Instagram y Facebook), medir las piezas de los últimos 3 días que ya tengan 48 h publicadas: reproducciones, alcance, tiempo medio de visualización, retención a los 3 s si está, comentarios, guardados y compartidos. Desde el 13/12 ya hay datos.
+- Con esos números, correr la skill `naksha:social-analytics` en modo informe (`report instagram,facebook últimos 3 días`): arma el informe con el método de su guía de crecimiento. Usar solo números reales de Metricool, nunca inventados. Si todavía no hay datos (piezas de menos de 48 h), anotarlo y seguir.
+- Comparar los 2 reels de cada marca (son prueba de ganchos): el que retuvo más gana y su tipo de gancho se repite con un ángulo nuevo.
 - Anotar en `docs/redes/diario/APRENDIZAJE.md`, con fecha:
   - qué series, ganchos y formatos rinden y cuáles no;
   - qué cambia el plan de hoy.
