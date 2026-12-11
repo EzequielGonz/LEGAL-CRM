@@ -6,7 +6,7 @@ import { Icono } from "@/components/ui/icono-seccion";
 import { useDialogo } from "@/components/ui/use-dialogo";
 import type { SlugPerfil } from "@/lib/marca";
 import type { SeccionMenu } from "@/lib/menu";
-import { abrirBuscador } from "@/components/ayuda/eventos";
+import { abrirBuscador, verRecorrido } from "@/components/ayuda/eventos";
 import { InterruptorTutorial } from "@/components/ayuda/interruptor-tutorial";
 
 /**
@@ -99,7 +99,15 @@ export function HojaMas({
               </button>
             </li>
             <li>
-              <InterruptorTutorial className="mas-enlace flex w-full items-center justify-between" />
+              {/* 11/12: primero se cierra la hoja (modal, deja todo lo de afuera inerte) y después arranca el
+                  recorrido, igual que «Buscar». Así la tarjeta se puede tocar y recibe el foco. */}
+              <InterruptorTutorial
+                className="mas-enlace flex w-full items-center justify-between"
+                alPrender={() => {
+                  alCerrar();
+                  window.setTimeout(verRecorrido, 0);
+                }}
+              />
             </li>
           </ul>
         </div>

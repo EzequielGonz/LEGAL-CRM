@@ -122,7 +122,8 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
     seguro(async () => {
       const { data } = await s
         .from("agent_turn_logs" as any)
-        .select("conversation_id, error, created_at, conversations(contact_id, area, contacts(full_name))")
+        // 11/12: sin contacts(full_name): Salud no muestra datos de prospectos.
+        .select("conversation_id, error, created_at, conversations(contact_id, area)")
         .gte("created_at", hace24)
         .eq("resultado", "error")
         .order("created_at", { ascending: false })
@@ -134,8 +135,8 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
       return {
         conversacionId: d.conversation_id ?? null,
         contactoId: d.conversations?.contact_id ?? null,
-        nombre: d.conversations?.contacts?.full_name ?? null,
         perfil: area ? PERFILES.find((p) => p.area === area || (p.slug === "juridico" && area === "penal"))?.nombre ?? area : null,
+        perfilSlug: area ? PERFILES.find((p) => p.area === area || (p.slug === "juridico" && area === "penal"))?.slug ?? null : null,
         error: d.error ?? null,
         at: d.created_at,
       };

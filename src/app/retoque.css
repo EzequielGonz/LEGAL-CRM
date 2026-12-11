@@ -279,3 +279,35 @@ html[data-entrada-vista] .entrada-ingreso .marca-maestra--anima::after { animati
   html:not([data-entrada-perfiles-vista]) ul > li.perfil-pc { animation: entrada-fundido 280ms ease-out backwards !important; }
 }
 html[data-entrada-perfiles-vista] ul > li.perfil-pc { animation: none !important; }
+
+/* ------------------------------------------------ 6. Modo claro sin cajas pastel (11/12, revisión de Dirección)
+   El dueño rechazó los pasteles («infantiles, de colegio») y pidió tonos profundos. En oscuro ya estaban
+   mapeados (tema-premium.css); en claro las clases *-50 / *-100 de Tailwind seguían dando lila, arena o menta.
+   Acá pasan a una superficie neutra con un filete del color en tono profundo; la letra (*-800/900) no cambia y
+   sigue con contraste AA. Las placas del ingreso (.pin-tarjeta) tienen su propio tono y no se tocan. */
+html[data-modo="claro"] :is(.bg-violet-50, .bg-violet-100, .bg-purple-50, .bg-purple-100, .bg-fuchsia-50, .bg-pink-50, .bg-rose-50, .bg-indigo-50):not(.pin-tarjeta *) {
+  background-color: #f6f7f9 !important;
+  box-shadow: inset 0 0 0 1px rgb(76 29 149 / 0.28);
+}
+html[data-modo="claro"] :is(.bg-amber-50, .bg-amber-100, .bg-yellow-50, .bg-orange-50):not(.pin-tarjeta *) {
+  background-color: #f6f7f9 !important;
+  box-shadow: inset 0 0 0 1px rgb(120 53 15 / 0.3);
+}
+html[data-modo="claro"] :is(.bg-emerald-50, .bg-emerald-100, .bg-green-50, .bg-teal-50, .bg-lime-50):not(.pin-tarjeta *) {
+  background-color: #f6f7f9 !important;
+  box-shadow: inset 0 0 0 1px rgb(6 78 59 / 0.3);
+}
+html[data-modo="claro"] :is(.bg-sky-50, .bg-sky-100, .bg-blue-50, .bg-cyan-50):not(.pin-tarjeta *) {
+  background-color: #f6f7f9 !important;
+  box-shadow: inset 0 0 0 1px rgb(12 74 110 / 0.3);
+}
+html[data-modo="claro"] :is(.bg-red-50, .bg-red-100):not(.pin-tarjeta *) {
+  background-color: #f6f7f9 !important;
+  box-shadow: inset 0 0 0 1px rgb(127 29 29 / 0.32);
+}
+/* Los bordes pastel que acompañan a esas cajas (border-*-200/300) pasan al mismo tono profundo, suave. */
+html[data-modo="claro"] :is(.border-violet-200, .border-violet-300, .border-purple-200, .border-purple-300) { border-color: rgb(76 29 149 / 0.35) !important; }
+html[data-modo="claro"] :is(.border-amber-200, .border-amber-300) { border-color: rgb(120 53 15 / 0.35) !important; }
+html[data-modo="claro"] :is(.border-emerald-200, .border-emerald-300) { border-color: rgb(6 78 59 / 0.35) !important; }
+html[data-modo="claro"] :is(.border-sky-200, .border-sky-300) { border-color: rgb(12 74 110 / 0.35) !important; }
+html[data-modo="claro"] :is(.border-red-200, .border-red-300) { border-color: rgb(127 29 29 / 0.38) !important; }

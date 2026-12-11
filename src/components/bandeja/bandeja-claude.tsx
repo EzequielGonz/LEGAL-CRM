@@ -27,11 +27,11 @@ export type TareaVista = TareaBandeja & { perfil: SlugPerfil | null };
 const COMO_LA_TOMA = "Claude la toma cuando tocás «Arrancar ahora» en la Oficina (si está conectado) o cuando escribís «oficina» en un chat de Claude del proyecto.";
 
 const CHIP: Record<EstadoBandeja, string> = {
-  espera_permiso: "border-violet-300 bg-violet-50 text-violet-900",
+  espera_permiso: "border-violet-700 bg-white text-violet-900",
   pendiente: "border-slate-300 bg-white text-slate-700",
-  en_curso: "border-sky-300 bg-sky-50 text-sky-800",
-  en_espera: "border-amber-300 bg-amber-50 text-amber-800",
-  lista: "border-emerald-300 bg-emerald-50 text-emerald-800",
+  en_curso: "border-sky-700 bg-white text-sky-900",
+  en_espera: "border-amber-700 bg-white text-amber-900",
+  lista: "border-emerald-700 bg-white text-emerald-900",
   descartada: "border-slate-200 bg-slate-100 text-slate-500",
 };
 
@@ -122,15 +122,15 @@ export function BandejaClaude({
       </div>
 
       {errorLectura && (
-        <p role="alert" className="rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">
+        <p role="alert" className="rounded-xl border border-slate-300 border-l-4 border-l-red-700 bg-white p-4 text-sm text-red-800">
           No se pudo leer la bandeja. Probá recargar la página en unos segundos.
         </p>
       )}
 
       {resumen.espera_permiso > 0 && (
-        <div role="status" className="flex items-start gap-3 rounded-xl border border-violet-300 bg-violet-50 p-4">
+        <div role="status" className="flex items-start gap-3 rounded-xl border border-slate-300 border-l-4 border-l-violet-700 bg-white p-4">
           <Icono nombre="alerta" className="mt-0.5 h-5 w-5 shrink-0 text-violet-800" />
-          <div className="text-sm text-violet-950">
+          <div className="text-sm text-slate-900">
             <p className="font-semibold">
               {resumen.espera_permiso === 1 ? "Jarvis propone un cambio de código" : `Jarvis propone ${resumen.espera_permiso} cambios de código`}
             </p>
@@ -143,9 +143,9 @@ export function BandejaClaude({
       )}
 
       {resumen.en_espera > 0 && (
-        <div role="status" className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4">
+        <div role="status" className="flex items-start gap-3 rounded-xl border border-slate-300 border-l-4 border-l-amber-600 bg-white p-4">
           <Icono nombre="alerta" className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
-          <div className="text-sm text-amber-900">
+          <div className="text-sm text-slate-900">
             <p className="font-semibold">
               {resumen.en_espera === 1 ? "Una tarea está en espera" : `${resumen.en_espera} tareas están en espera`}
             </p>
@@ -199,12 +199,12 @@ export function BandejaClaude({
               : `Sin datos personales de prospectos: nombrá la base, la campaña o la landing. Hasta ${MAX_PEDIDO} caracteres y ${MAX_ENLACES} enlaces.`}
           </p>
           {error && (
-            <p role="alert" className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
+            <p role="alert" className="rounded-lg border border-slate-300 border-l-4 border-l-red-700 bg-white px-3 py-2 text-sm text-red-800">
               {error}
             </p>
           )}
           {aviso && (
-            <p role="status" className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+            <p role="status" className="rounded-lg border border-slate-300 border-l-4 border-l-emerald-700 bg-white px-3 py-2 text-sm text-emerald-900">
               {aviso}
             </p>
           )}
@@ -371,7 +371,7 @@ function TarjetaTarea({ tarea, nombrePerfil, ahora, onCambio }: { tarea: TareaVi
       {tarea.tipo_pedido === "codigo" && <PropuestaCodigo propuesta={tarea.propuesta_codigo} aprobadoAt={tarea.aprobado_at} estado={tarea.estado} />}
 
       {v.aviso && (
-        <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+        <p className="mt-3 rounded-lg border border-slate-300 border-l-4 border-l-amber-600 bg-white px-3 py-2 text-sm text-amber-900">
           <span className="font-medium">En espera: </span>
           {v.aviso}
         </p>
@@ -396,8 +396,8 @@ function TarjetaTarea({ tarea, nombrePerfil, ahora, onCambio }: { tarea: TareaVi
       )}
 
       {puedeAprobar(tarea.estado) && !descartando && (
-        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2">
-          <p className="text-sm text-violet-950">
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-slate-300 border-l-4 border-l-violet-700 bg-white px-3 py-2">
+          <p className="text-sm text-slate-900">
             <span className="font-semibold">{ETIQUETA_ESPERA_PERMISO}.</span> Jarvis no tocó nada. Si lo aprobás, pasa a la cola de la Oficina y, si Claude está conectado, arranca solo.
           </p>
           <button

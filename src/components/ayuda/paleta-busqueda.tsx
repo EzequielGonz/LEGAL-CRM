@@ -97,7 +97,9 @@ export function PaletaBusqueda() {
     };
   }, [abierta, slug, q]);
 
-  const locales = useMemo(() => filtrarLocales(itemsLocales(slug, tutorial), q, q.trim() ? 8 : 10), [slug, tutorial, q]);
+  // 11/12: el modo de color actual, para que la acción diga «Pasar a modo claro» u «oscuro».
+  const modoColor = useMemo(() => (abierta && typeof document !== "undefined" && document.documentElement.dataset.modo === "claro" ? "claro" : "oscuro"), [abierta]);
+  const locales = useMemo(() => filtrarLocales(itemsLocales(slug, tutorial, modoColor), q, q.trim() ? 8 : 10), [slug, tutorial, modoColor, q]);
   const grupos = useMemo(() => agruparResultados([...remotos, ...locales], q.trim().length > 0), [remotos, locales, q]);
   const lista = useMemo(() => ordenVisible(grupos), [grupos]);
   const indice = lista.length ? Math.min(activo, lista.length - 1) : -1;

@@ -98,21 +98,22 @@ export function pantallasGenerales(slug: SlugPerfil | null): ResultadoPaleta[] {
 }
 
 /** Acciones que se pueden hacer desde la paleta. */
-export function accionesDePaleta(slug: SlugPerfil | null, tutorialActivo: boolean): ResultadoPaleta[] {
+export function accionesDePaleta(slug: SlugPerfil | null, tutorialActivo: boolean, modoColor: "oscuro" | "claro" = "oscuro"): ResultadoPaleta[] {
   const lista: ResultadoPaleta[] = [];
   if (slug) lista.push({ id: "accion:jarvis", tipo: "accion", titulo: "Hablar con Jarvis", detalle: "Ctrl+J", accion: "jarvis", palabras: "asistente preguntar" });
   lista.push(
     { id: "accion:tutorial", tipo: "accion", titulo: tutorialActivo ? "Apagar el modo tutorial" : "Prender el modo tutorial", detalle: "Explica cada pantalla paso a paso", accion: "tutorial", palabras: "ayuda tour guia recorrido" },
     { id: "accion:recorrido", tipo: "accion", titulo: "Ver el recorrido de esta pantalla", detalle: "Modo tutorial", accion: "recorrido", palabras: "ayuda tour guia explicar" },
-    { id: "accion:modo", tipo: "accion", titulo: "Cambiar entre modo oscuro y claro", accion: "modo", palabras: "tema oscuro claro colores" },
+    // 11/12: el título dice a qué modo pasa (antes «Cambiar entre modo oscuro y claro»).
+    { id: "accion:modo", tipo: "accion", titulo: modoColor === "oscuro" ? "Pasar a modo claro" : "Pasar a modo oscuro", accion: "modo", palabras: "tema oscuro claro colores cambiar" },
   );
   return lista;
 }
 
 /** Todo lo que la paleta tiene sin preguntar al servidor (pantallas y acciones del perfil). */
-export function itemsLocales(slug: SlugPerfil | null, tutorialActivo = false): ResultadoPaleta[] {
+export function itemsLocales(slug: SlugPerfil | null, tutorialActivo = false, modoColor: "oscuro" | "claro" = "oscuro"): ResultadoPaleta[] {
   const menu = slug ? pantallasDelMenu(seccionesDePerfil(slug)) : [];
-  return [...accionesDePaleta(slug, tutorialActivo), ...menu, ...pantallasGenerales(slug)];
+  return [...accionesDePaleta(slug, tutorialActivo, modoColor), ...menu, ...pantallasGenerales(slug)];
 }
 
 /**

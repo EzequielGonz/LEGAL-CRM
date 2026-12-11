@@ -28,7 +28,10 @@
 .paleta-pie { margin: 0; padding: 8px 14px; font-size: 12px; color: #a9b0bc; border-top: 1px solid #222731; }
 
 /* Interruptor del modo tutorial (en el pie del menú y en «Más»). */
-.ayuda-interruptor { position: relative; display: inline-block; width: 30px; height: 17px; border-radius: 999px; background: #3a404c; border: 1px solid #555d6b; flex: none; }
+.ayuda-interruptor-grupo { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.ayuda-interruptor-estado { font-size: 11px; font-weight: 600; color: #c3c8d1; }
+/* 11/12: borde apagado #6b7383 (más de 3:1 sobre el menú oscuro, WCAG 1.4.11). */
+.ayuda-interruptor { position: relative; display: inline-block; width: 30px; height: 17px; border-radius: 999px; background: #3a404c; border: 1px solid #6b7383; flex: none; }
 .ayuda-interruptor::after { content: ""; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: #d7dbe2; transition: transform 0.15s ease; }
 .ayuda-interruptor[data-prendido="1"] { background: #8a6a2c; border-color: #c9a45c; }
 .ayuda-interruptor[data-prendido="1"]::after { transform: translateX(13px); background: #fff; }
@@ -69,7 +72,16 @@ html[data-modo="claro"] .paleta-cerrar, html[data-modo="claro"] .tutorial-boton,
 html[data-modo="claro"] .tutorial-boton--principal { background: #7a5c22; border-color: #7a5c22; color: #fff; }
 html[data-modo="claro"] .tutorial-progreso { color: #7a5c22; }
 html[data-modo="claro"] .tutorial-foco { border-color: #7a5c22; box-shadow: 0 0 0 4px rgba(122, 92, 34, 0.22); }
-html[data-modo="claro"] .ayuda-interruptor { background: #cfd4dc; border-color: #9aa2ae; }
+/* 11/12 (revisión de Dirección): en claro, prendido y apagado se distinguen sin depender de la posición.
+   Apagado: riel blanco con borde #6b7280 (4,8:1 sobre blanco) y bolita #5a6270 (6:1). Prendido: riel dorado
+   profundo #7a5c22 y bolita blanca (6,2:1). Antes la regla de claro (0,2,1) le ganaba a la de prendido (0,2,0). */
+html[data-modo="claro"] .ayuda-interruptor { background: #ffffff; border-color: #6b7280; }
+html[data-modo="claro"] .ayuda-interruptor::after { background: #5a6270; }
+html[data-modo="claro"] .ayuda-interruptor[data-prendido="1"] { background: #7a5c22; border-color: #7a5c22; }
+html[data-modo="claro"] .ayuda-interruptor[data-prendido="1"]::after { background: #ffffff; }
+html[data-modo="claro"] .ayuda-interruptor-estado { color: #3b424d; }
+/* 11/12: el foco con teclado en claro. El dorado #e0bd73 daba 1,8:1 sobre blanco; #7a5c22 da 6,2:1 (AA 1.4.11 y 2.4.7). */
+html[data-modo="claro"] :is(.paleta-cerrar, .ayuda-flotante-boton, .tutorial-boton, .tutorial-saltar):focus-visible { outline-color: #7a5c22; }
 
 @media (prefers-reduced-motion: reduce) {
   .tutorial-foco, .ayuda-interruptor::after { transition: none; }

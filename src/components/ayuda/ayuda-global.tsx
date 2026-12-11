@@ -31,7 +31,7 @@ export function AyudaGlobal() {
             Buscar <kbd>Ctrl K</kbd>
           </button>
           <button type="button" onClick={verRecorrido} className="ayuda-flotante-boton" data-prendido={modo ? "1" : undefined}>
-            Recorrido
+            Ver recorrido
           </button>
         </div>
       )}

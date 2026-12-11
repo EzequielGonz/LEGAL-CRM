@@ -16,7 +16,7 @@ export function PropuestaCodigo({ propuesta, aprobadoAt, estado, oscuro = false 
   const titulo = oscuro ? "text-xs font-semibold uppercase tracking-wide text-slate-300" : "text-xs font-semibold uppercase tracking-wide text-violet-900";
   const cuerpo = oscuro ? "mt-0.5 whitespace-pre-wrap text-sm leading-relaxed text-slate-100 [overflow-wrap:anywhere]" : "mt-0.5 whitespace-pre-wrap text-sm leading-relaxed text-slate-900 [overflow-wrap:anywhere]";
   return (
-    <div className={oscuro ? "mt-2 rounded-lg border border-slate-600 bg-slate-900/60 px-3 py-2" : "mt-3 rounded-lg border border-violet-200 bg-white px-3 py-2"}>
+    <div className={oscuro ? "mt-2 rounded-lg border border-slate-600 bg-slate-900/60 px-3 py-2" : "mt-3 rounded-lg border border-slate-300 bg-white px-3 py-2"}>
       {p && (
         <dl className="space-y-2">
           <div>
