@@ -134,12 +134,13 @@ test("#10 sin salto al cargar: lugar del aviso de salud, fecha reservada y esque
   assert.equal(reservarAvisoSalud("0"), false);
   assert.equal(reservarAvisoSalud(undefined), false);
   assert.match(cookieAvisoSalud("marketing", true), /^aviso-salud-marketing=1; path=\/; max-age=\d+; samesite=lax$/);
+  // 11/12: el aviso único del sistema reemplaza a la barra de salud y reserva su lugar igual.
   const marco = leer("src/components/perfiles/marco-perfil.tsx");
-  assert.match(marco, /fallback=\{lugarSalud \? <div className="barra-salud-lugar"/);
-  const barra = leer("src/components/salud/barra-salud.tsx");
-  assert.match(barra, /<RecordarAvisoSalud slug=\{slug\} visible \/>/);
-  assert.match(barra, /return <RecordarAvisoSalud slug=\{slug\} visible=\{false\} \/>/);
-  assert.match(leer("src/app/diseno.css"), /\.barra-salud-lugar \{ min-height:/);
+  assert.match(marco, /fallback=\{lugarSalud \? <div className="aviso-sistema-lugar"/);
+  const aviso = leer("src/components/salud/aviso-sistema.tsx");
+  assert.match(aviso, /return <RecordarAvisoSalud slug=\{slug\} visible=\{false\} \/>/);
+  assert.match(leer("src/components/salud/aviso-sistema-vista.tsx"), /document\.cookie = cookieAvisoSalud\(slug, !cerrado\)/);
+  assert.match(leer("src/app/diseno.css"), /\.aviso-sistema-lugar \{ align-self: stretch; min-height:/);
   assert.match(leer("src/app/panel.css"), /\.encabezado-fecha \{[^}]*min-width: 12rem;[^}]*text-align: right;/);
   assert.match(leer("src/app/conversaciones/loading.tsx"), /forma="fichas"/);
   const esq = leer("src/components/ui/esqueleto-pagina.tsx");

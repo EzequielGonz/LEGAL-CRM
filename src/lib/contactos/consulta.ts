@@ -32,7 +32,19 @@ export const ORDENES_CONTACTOS: Orden[] = ["reciente", "antiguo", "creado", "int
 export type CampoFecha = "actividad" | "alta";
 const COLUMNA_FECHA: Record<CampoFecha, string> = { actividad: "updated_at", alta: "created_at" };
 
+/**
+ * Vista de la lista (11/12, pedido del dueño): «Esperan a una persona» (la que abre por defecto en la pantalla)
+ * o «Todos». Usa el indicador único `requiere_humano`, el mismo de Hoy, Estadísticas y las listas.
+ */
+export type VistaContactos = "esperan" | "todos";
+export const VISTAS_CONTACTOS: { clave: VistaContactos; rotulo: string }[] = [
+  { clave: "esperan", rotulo: "Esperan a una persona" },
+  { clave: "todos", rotulo: "Todos" },
+];
+
 export interface FiltrosContactos {
+  /** 11/12: vista de la lista. Elegir una etapa del recorrido implica «Todos». */
+  vista: VistaContactos;
   q: string;
   etapa: ClaveEtapa | null;
   origen: Fuente | null;
@@ -60,8 +72,12 @@ function primero(v: unknown): string | undefined {
 }
 
 /** Lee los filtros de la dirección. Todo lo desconocido se descarta (nada llega crudo a la consulta). */
-export function parsearFiltros(sp: Record<string, unknown>, areasValidas: readonly string[] = []): FiltrosContactos {
+export function parsearFiltros(sp: Record<string, unknown>, areasValidas: readonly string[] = [], opciones: { vistaInicial?: VistaContactos } = {}): FiltrosContactos {
   const etapa = ETAPAS.find((e) => e.clave === primero(sp.etapa))?.clave ?? null;
+  // Sin `vista` en la dirección: la de la pantalla (Contactos abre en «Esperan a una persona»), salvo que se haya
+  // elegido una etapa. La exportación no pasa opciones y, sin `vista`, exporta todos (como siempre).
+  const vistaCruda = primero(sp.vista);
+  const vista: VistaContactos = vistaCruda === "esperan" || vistaCruda === "todos" ? vistaCruda : etapa ? "todos" : opciones.vistaInicial ?? "todos";
   const origenCrudo = primero(sp.origen);
   const origen = (FUENTES as readonly string[]).includes(origenCrudo ?? "") ? (origenCrudo as Fuente) : null;
   const areaCruda = primero(sp.area);
@@ -73,6 +89,7 @@ export function parsearFiltros(sp: Record<string, unknown>, areasValidas: readon
   const orden = ordenCrudo && ORDENES_CONTACTOS.includes(ordenCrudo) ? ordenCrudo : "reciente";
   const pagina = Math.max(1, Math.min(10_000, Number.parseInt(primero(sp.pagina) ?? "1", 10) || 1));
   return {
+    vista,
     q: textoBusquedaSeguro(primero(sp.q) ?? ""),
     etapa,
     origen,
@@ -124,6 +141,7 @@ export interface ConsultaContactos {
 /** Arma la consulta completa a partir de los filtros. Pura. */
 export function armarConsulta(f: FiltrosContactos, tamano = TAMANO_PAGINA_CONTACTOS): ConsultaContactos {
   const conds: Condicion[] = [];
+  if (f.vista === "esperan") conds.push(...(indicadorPorClave("requiere_humano")?.conds ?? []));
   if (f.etapa) {
     const e = ETAPAS.find((x) => x.clave === f.etapa);
     const ind = e ? indicadorPorClave(e.indicador) : null;
@@ -149,9 +167,12 @@ export function armarConsulta(f: FiltrosContactos, tamano = TAMANO_PAGINA_CONTAC
 }
 
 /** Dirección con los filtros actuales más los cambios pedidos (`undefined` o "" quitan el parámetro). */
-export function enlaceContactos(base: string, slug: string, f: FiltrosContactos, cambios: Partial<Record<"q" | "etapa" | "origen" | "area" | "fecha" | "desde" | "hasta" | "orden" | "pagina", string | undefined>> = {}): string {
+export function enlaceContactos(base: string, slug: string, f: FiltrosContactos, cambios: Partial<Record<"vista" | "q" | "etapa" | "origen" | "area" | "fecha" | "desde" | "hasta" | "orden" | "pagina", string | undefined>> = {}): string {
   const actual: Record<string, string | undefined> = {
     perfil: slug,
+    // 11/12: la vista va siempre en la dirección, así la exportación y la paginación muestran lo mismo que se ve.
+    // Elegir una etapa del recorrido pasa a «Todos» (la etapa ya dice a quiénes se ve).
+    vista: cambios.etapa && !("vista" in cambios) ? "todos" : f.vista,
     q: f.q || undefined,
     etapa: f.etapa ?? undefined,
     origen: f.origen ?? undefined,

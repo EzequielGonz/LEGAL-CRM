@@ -11,7 +11,7 @@ const etiquetas = (s: { label: string }[]) => s.map((x) => x.label);
 test("sin nada guardado, el menú es el de fábrica", () => {
   assert.deepEqual(seccionesDePerfil("marketing", null), fabrica);
   assert.deepEqual(aplicarMenuPersonal(fabrica, {}), fabrica);
-  assert.deepEqual(etiquetas(fabrica), ["Hoy", "Chats", "Contactos", "Campañas", "Resultados", "Bot IA", "WhatsApp oficial (Meta)", "WhatsApp por QR (Wasender)", "Redes", "Salud", "Ajustes"]);
+  assert.deepEqual(etiquetas(fabrica), ["Hoy", "Chats", "Contactos", "Campañas", "Resultados", "Salud", "Bot IA", "WhatsApp oficial (Meta)", "WhatsApp por QR (Wasender)", "Redes", "Ajustes"]);
 });
 
 test("renombrar, ocultar y mover una sección", () => {
@@ -19,13 +19,13 @@ test("renombrar, ocultar y mover una sección", () => {
   assert.equal(f.ok, true);
   if (!f.ok) return;
   const menu = seccionesDePerfil("marketing", f.valor);
-  assert.deepEqual(etiquetas(menu.filter((s) => s.grupo === "trabajo")), ["Campañas", "Hoy", "Chats", "Clientes", "Resultados"]);
-  assert.deepEqual(etiquetas(menu.filter((s) => s.grupo === "mas")), ["Bot IA", "WhatsApp oficial (Meta)", "WhatsApp por QR (Wasender)", "Redes", "Salud", "Ajustes"]);
+  assert.deepEqual(etiquetas(menu.filter((s) => s.grupo === "trabajo")), ["Campañas", "Hoy", "Chats", "Clientes", "Resultados", "Salud"]);
+  assert.deepEqual(etiquetas(menu.filter((s) => s.grupo === "mas")), ["Bot IA", "WhatsApp oficial (Meta)", "WhatsApp por QR (Wasender)", "Redes", "Ajustes"]);
   assert.equal(menu.find((s) => s.clave === "redes")?.oculta, true);
   assert.equal(menu.find((s) => s.clave === "contactos")?.href, fabrica.find((s) => s.clave === "contactos")?.href, "cambia el nombre, no a dónde lleva");
   assert.equal(f.descripcion.length, 3);
-  // Mover no saca a «Más» de su lugar: va después de los cinco destinos.
-  assert.deepEqual(etiquetas(menu).slice(5), ["Bot IA", "WhatsApp oficial (Meta)", "WhatsApp por QR (Wasender)", "Redes", "Salud", "Ajustes"]);
+  // Mover no saca a «Más» de su lugar: va después de los destinos principales (11/12: seis, con Salud).
+  assert.deepEqual(etiquetas(menu).slice(6), ["Bot IA", "WhatsApp oficial (Meta)", "WhatsApp por QR (Wasender)", "Redes", "Ajustes"]);
 });
 
 test("se puede seguir nombrando a una sección por su nombre nuevo, y volver al original", () => {

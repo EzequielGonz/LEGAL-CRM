@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { atencionDeLaLista } from "@/lib/inbox/vista-inicial";
 import { AreaBadge, PenalBadge } from "@/components/ui/badge";
 import { cuandoCorto, iniciales, previaLegible } from "@/lib/cartera";
 import { Pastilla } from "@/components/premium/pastilla";
@@ -45,6 +46,13 @@ const ATTENTION_LABEL: Record<string, string> = {
  * Lista del Inbox con filtros, búsqueda, total y páginas del lado del
  * servidor (bloques 1.5 y 1.8). Lo que entra se ve sin recargar.
  */
+/** Vistas rápidas de la lista (13/11: mismas definiciones que Hoy y la ficha, por el estado real del chat). */
+const VISTAS_RAPIDAS = [
+  { v: "esperan", t: "Esperan tu respuesta" },
+  { v: "tomados", t: "Los atiende una persona" },
+  { v: "todas", t: "Todas" },
+] as const;
+
 export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
   const params = useParams<{ id?: string }>();
   const router = useRouter();
@@ -71,6 +79,9 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
 
   const page = Math.max(1, Number(searchParams.get("pagina")) || 1);
   const qs = searchParams.toString();
+  // 11/12 (pedido del dueño): Chats abre en «Esperan tu respuesta». Sin `atencion` en la dirección se ve esa
+  // vista; «Todas» se pide con `atencion=todas` (que no se manda a la API: ahí significa sin filtro).
+  const atencion = atencionDeLaLista(searchParams.get("atencion"));
 
   // 15/11: el total (que cuenta todas las conversaciones de esos filtros) se pide al abrir, al cambiar
   // un filtro y, para que no quede viejo, una vez por minuto; cambiar de página o las consultas
@@ -80,6 +91,8 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
     try {
       const sp = new URLSearchParams(qs);
       sp.set("perfil", perfil);
+      if (atencion === "todas") sp.delete("atencion");
+      else sp.set("atencion", atencion);
       const filtros = (() => {
         const f = new URLSearchParams(sp);
         f.delete("pagina");
@@ -103,7 +116,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
     } finally {
       setLoading(false);
     }
-  }, [qs, perfil]);
+  }, [qs, perfil, atencion]);
 
   useEffect(() => {
     load();
@@ -140,7 +153,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
   return (
     // Teléfono y tablet chica: lista o conversación, una a la vez (la
     // conversación tiene su «Volver»); desde 768 px, las dos lado a lado.
-    <div className={`cc ${params?.id ? "hidden md:flex" : "flex"} h-full w-full shrink-0 flex-col border-r border-slate-200 bg-white md:w-72 lg:w-64 xl:w-80`}>
+    <div className={`cc ${params?.id ? "hidden md:flex" : "flex"} h-full w-full shrink-0 flex-col border-r border-slate-200 bg-white md:w-80 lg:w-[22rem] xl:w-[26rem]`}>
       <div className="space-y-2 border-b border-slate-200 p-3">
         <form
           onSubmit={(e) => {
@@ -156,36 +169,23 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
             className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus-gold"
           />
         </form>
-        {/* Simple: los tres conjuntos de todos los días. Los filtros detallados, en Avanzado (se siguen aplicando). */}
-        <div role="group" aria-label="Vistas rápidas" className="flex flex-wrap gap-1.5">
-          {[
-            { v: "", t: "Todas" },
-            // 13/11: mismas definiciones que Hoy y la ficha (estado real del chat).
-            { v: "esperan", t: "Esperan tu respuesta" },
-            { v: "tomados", t: "Los atiende una persona" },
-          ].map((o) => {
-            const activa = (searchParams.get("atencion") ?? "") === o.v;
-            return (
-              <button
-                key={o.t}
-                type="button"
-                aria-pressed={activa}
-                onClick={() => setFilter("atencion", o.v)}
-                className="pm-boton cc-chico"
-              >
-                {o.t}
-              </button>
-            );
-          })}
+        {/* Simple: los tres conjuntos de todos los días. Los filtros detallados, en Avanzado (se siguen aplicando).
+            11/12: en una sola fila que se desliza de costado (antes ocupaban tres renglones), con «Más filtros» al final. */}
+        <div role="group" aria-label="Vistas rápidas" className="cc-filtros-fila">
+          {VISTAS_RAPIDAS.map((o) => (
+            <button key={o.v} type="button" aria-pressed={atencion === o.v} onClick={() => setFilter("atencion", o.v)} className="pm-boton cc-chico">
+              {o.t}
+            </button>
+          ))}
+          <button type="button" aria-expanded={verFiltros} aria-controls="cc-mas-filtros" onClick={() => setVerFiltros((v) => !v)} className="pm-boton cc-chico">
+            {verFiltros ? "Ocultar filtros" : "Más filtros"}
+            {filtrosPuestos > 0 ? <span className="ml-1.5 rounded-full bg-gold-500/20 px-2 py-0.5 text-xs font-semibold text-gold-900">{filtrosPuestos}<span className="sr-only">{filtrosPuestos === 1 ? " puesto" : " puestos"}</span></span> : null}
+          </button>
         </div>
         {/* 13/11: la lista primero. Los filtros finos quedan plegados y avisan cuántos hay puestos. */}
-        <div className="rounded-lg border border-slate-200">
-          <button type="button" aria-expanded={verFiltros} onClick={() => setVerFiltros((v) => !v)} className="tactil flex w-full items-center justify-between px-3 text-left text-sm font-medium text-slate-800">
-            <span>{verFiltros ? "Ocultar filtros" : "Más filtros"}</span>
-            {filtrosPuestos > 0 ? <span className="rounded-full bg-gold-500/20 px-2 py-0.5 text-xs font-semibold text-gold-900">{filtrosPuestos === 1 ? "1 puesto" : `${filtrosPuestos} puestos`}</span> : <span className="text-xs text-slate-500">base, respuesta, canal</span>}
-          </button>
+        <div id="cc-mas-filtros">
           {verFiltros ? (
-          <div className="p-2 pt-0">
+          <div className="rounded-lg border border-slate-200 p-2">
         <div className="grid grid-cols-2 gap-2">
           <select
             className="col-span-2 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus-gold"
@@ -244,10 +244,12 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
         <select
           className="solo-avanzado w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus-gold"
           aria-label="Atención"
-          defaultValue={searchParams.get("atencion") ?? ""}
+          value={atencion}
           onChange={(e) => setFilter("atencion", e.target.value)}
         >
-          <option value="">Toda la atención</option>
+          <option value="todas">Toda la atención</option>
+          <option value="esperan">Esperan tu respuesta</option>
+          <option value="tomados">Los atiende una persona</option>
           <option value="requiere_humano">Requiere atención humana</option>
           <option value="humano_en_curso">Atención humana en curso</option>
           <option value="ia">Gestionado por IA</option>
@@ -258,7 +260,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
       <div className="flex-1 overflow-y-auto">
         {/* 06/12 (revisión): la cifra «Esperan respuesta» cuenta también a quienes pidieron una persona y no tienen chat.
             Acá no aparecen (es una lista de chats): se avisa cuántos son y se enlaza la lista completa. */}
-        {searchParams.get("atencion") === "esperan" && sinChat > 0 && esSlugPerfil(perfil) ? (
+        {atencion === "esperan" && sinChat > 0 && esSlugPerfil(perfil) ? (
           <p className="border-b border-slate-200 px-3 py-2 text-[13px] text-slate-800">
             {sinChat === 1 ? "1 persona espera respuesta y no tiene chat." : `${sinChat.toLocaleString("es-AR")} personas esperan respuesta y no tienen chat.`}{" "}
             <Link prefetch={false} href={enlaceEsperan(perfil, lista)} className="font-medium underline underline-offset-2">

@@ -102,9 +102,11 @@ function seccionesDeFabrica(slug: SlugPerfil): SeccionMenu[] {
   // Reorganización 2 (18/10): Conversaciones y Contactos muestran solo lo que
   // vale la pena, agrupado; la base fría vive en Prospectos, por base.
   const conversaciones: ItemMenu[] = [
+    // 11/12 (pedido del dueño): «Chats» abre en la lista de chats, que arranca en «Esperan tu respuesta»
+    // (antes abría en «Activos» y la lista completa estaba en «Todos los chats»).
+    // 21/10: la lista de chats en los cuatro perfiles, cada uno con los suyos.
+    { href: j ? "/inbox" : `${base}/chats`, label: "Chats" },
     { href: comun(slug, "conversaciones"), label: "Activos", match: "/conversaciones" },
-    // 21/10: «Todos los chats» en los cuatro perfiles, cada uno con los suyos.
-    { href: j ? "/inbox" : `${base}/chats`, label: "Todos los chats" },
     ...(mk ? [{ href: `${base}/consultas-directas`, label: "Consultas directas" }] : []),
     // 12/11: lo que no sirve tiene su lugar y no se mezcla con lo que sí.
     { href: comun(slug, "descartados"), label: "Descartados", match: "/descartados" },
@@ -116,9 +118,10 @@ function seccionesDeFabrica(slug: SlugPerfil): SeccionMenu[] {
 
   const contactos: ItemMenu[] = [
     // A6 (06/12): una sola lista de captados por perfil (con la prueba y la llamada), «Revisar captados viejos» e «Interesados».
-    // 10/12 (B1): Captados va primero: el ítem «Contactos» de la barra lleva directo a esa lista.
+    // 11/12 (pedido del dueño): «Contactos» del menú lleva a la pantalla Contactos (mismo título), que abre en
+    // «Esperan a una persona». Captados sigue a un toque, como segunda pestaña (antes iba primero, 10/12 B1).
+    { href: comun(slug, "contactos"), label: "Contactos", match: "/contactos" },
     { href: comun(slug, "contactos/captados"), label: "Captados", match: "/contactos/captados" },
-    { href: comun(slug, "contactos"), label: "Etapas", match: "/contactos" },
     { href: `${base}/agenda`, label: "Citas" },
     { href: `${base}/seguimiento`, label: "Seguimiento" },
     // 13/11: captados, derivados y perdidos se ven en Hoy → Resultados (con origen y quién lo hizo).
@@ -190,12 +193,13 @@ function seccionesDeFabrica(slug: SlugPerfil): SeccionMenu[] {
     seccion("contactos", "Contactos", "prospectos", contactos),
     seccion("captacion", "Campañas", "campanas", captacion),
     seccion("resultados", "Resultados", "estadisticas", resultados),
-    // «Más»: la configuración y Salud. Siguen todos accesibles desde el panel «Más» y por su dirección.
+    // 11/12 (pedido del dueño: «la salud del sistema está súper escondida»): Salud sube al menú principal.
+    seccion("salud", "Salud", "salud", salud),
+    // «Más»: la configuración. Siguen todos accesibles desde el panel «Más» y por su dirección.
     seccion("bot", "Bot IA", "agentes", bot, "mas"),
     seccion("linea", "WhatsApp oficial (Meta)", "redes", linea, "mas"),
     seccion("wasender", "WhatsApp por QR (Wasender)", "wasender", wasender, "mas"),
     seccion("redes", "Redes", "redes", redes, "mas"),
-    seccion("salud", "Salud", "salud", salud, "mas"),
     seccion("configuracion", "Ajustes", "configuracion", configuracion, "mas"),
   ];
 }

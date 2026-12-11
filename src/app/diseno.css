@@ -565,6 +565,64 @@ html[data-modo="oscuro"] .menu-tarjeta-sub[data-espera] { color: rgb(255 200 110
   .barra-salud a[class~="rounded-lg"] { display: inline-flex; align-items: center; min-height: 44px; }
 }
 
+/* -------------------------------------- aviso único del sistema (11/12) */
+/* Reemplaza a .aviso-codigo y .barra-salud: un renglón igual en todas las pantallas (también en Chats),
+   a todo el ancho del lienzo, con el problema principal, «y N más», enlace a Salud y cruz para cerrarlo por hoy. */
+.aviso-sistema {
+  --aviso-tono: var(--d-aviso);
+  display: flex;
+  align-items: stretch;
+  align-self: stretch;
+  width: 100%;
+  min-height: 44px;
+  margin: 0 0 var(--d-e3, 12px);
+  border-radius: var(--d-r-m);
+  border: 1px solid rgb(var(--aviso-tono) / 0.4);
+  border-left-width: 3px;
+  background: rgb(var(--aviso-tono) / 0.08);
+  color: var(--d-texto);
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+.aviso-sistema[data-tono="rojo"] { --aviso-tono: var(--d-mal); }
+.aviso-sistema__enlace {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 12px;
+  border-radius: var(--d-r-m) 0 0 var(--d-r-m);
+  color: inherit;
+  text-decoration: none;
+}
+.aviso-sistema__icono { width: 16px; height: 16px; flex: none; color: rgb(var(--aviso-tono)); }
+.aviso-sistema__texto { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.aviso-sistema__texto strong { font-weight: 600; }
+.aviso-sistema__mas { flex: none; color: var(--d-texto-2); white-space: nowrap; }
+.aviso-sistema__ir { flex: none; margin-left: auto; padding-left: 8px; font-weight: 600; white-space: nowrap; text-decoration: underline; text-underline-offset: 0.2em; }
+.aviso-sistema__cerrar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  border-radius: 0 var(--d-r-m) var(--d-r-m) 0;
+  color: var(--d-texto-2);
+}
+.aviso-sistema__enlace:hover .aviso-sistema__ir { color: rgb(var(--aviso-tono)); }
+.aviso-sistema__cerrar:hover { color: var(--d-texto); background: rgb(var(--aviso-tono) / 0.1); }
+.aviso-sistema__enlace:focus-visible,
+.aviso-sistema__cerrar:focus-visible { outline: 2px solid rgb(var(--aviso-tono)); outline-offset: -2px; }
+/* El lugar reservado mide lo mismo que el renglón, así la pantalla no salta mientras llega. */
+.aviso-sistema-lugar { align-self: stretch; min-height: calc(44px + 2px); margin-bottom: var(--d-e3, 12px); }
+@media (max-width: 640px) {
+  .aviso-sistema { font-size: 0.8125rem; margin-bottom: 10px; }
+  .aviso-sistema__ir-texto { display: none; }
+  /* Sin textos cortados en el celular: el problema puede ocupar hasta dos renglones cortos. */
+  .aviso-sistema__texto { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .aviso-sistema-lugar { margin-bottom: 10px; }
+}
+
 /* -------------------------------------- detalle de chat */
 /* Lista del 20/11, punto c: «Más opciones» quedaba pegado debajo de donde se escribe.
    En las pantallas de chat va arriba del chat, alineado a la derecha y chico. */
@@ -593,4 +651,29 @@ html[data-modo="oscuro"] .pin-kicker { color: rgb(var(--c-gold-600)); }
 @media (prefers-reduced-motion: reduce) {
   .d-revelar > *, .d-luz--late::after, .d-esqueleto, .d-cargando i { animation: none !important; }
   a.d-tarjeta, .d-tarjeta--enlace { transition: none !important; transform: none !important; }
+}
+
+/* -------------------------------------- contador rojo de Salud en el menú (11/12) */
+/* Cuántos problemas frenan la operación. En el menú desplegado va a la derecha del nombre; plegado o en
+   el celular, arriba a la derecha del ícono. Blanco sobre rojo intenso: contraste AA. */
+.menu-contador {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  margin-left: auto;
+  padding: 0 0.35rem;
+  border-radius: var(--d-r-pildora);
+  background: rgb(185 28 28);
+  color: #fff;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  box-shadow: 0 0 0 2px rgb(var(--d-tarjeta));
+}
+.menu-salud-movil .menu-contador,
+#menu-perfil[data-plegado="1"] .menu-contador { position: absolute; top: 4px; right: 4px; margin: 0; min-width: 1.05rem; height: 1.05rem; font-size: 0.625rem; padding: 0 0.25rem; }
+@media (min-width: 1024px) {
+  #menu-perfil[data-plegado="1"] .menu-contador { right: 10px; }
 }

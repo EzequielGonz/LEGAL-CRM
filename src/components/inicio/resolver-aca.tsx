@@ -10,13 +10,14 @@ import { ListaEnLugar } from "@/components/resumen/lista-en-lugar";
  * acciones en el lugar (responder, tomar el chat, derivar), la misma del Resumen. Se carga recién al abrir.
  * 06/12 (accesibilidad): `aria-controls` solo mientras el panel existe en la página.
  */
-export function ResolverAca({ slug, clave, titulo, hrefLista }: { slug: SlugPerfil; clave: ClaveLista; titulo: string; hrefLista: string }) {
+export function ResolverAca({ slug, clave, titulo, hrefLista, etiqueta = "Resolver acá", primario = false }: { slug: SlugPerfil; clave: ClaveLista; titulo: string; hrefLista: string; etiqueta?: string; primario?: boolean }) {
   const [abierto, setAbierto] = useState(false);
   const id = useId();
   return (
     <div className="hy-resolver">
-      <button type="button" className="hy-enlace" aria-expanded={abierto} aria-controls={abierto ? id : undefined} onClick={() => setAbierto((v) => !v)}>
-        {abierto ? "Cerrar" : "Resolver acá"}
+      {/* 11/12: es la única acción de la fila (antes, «Resolver acá» más un botón que hacía casi lo mismo). */}
+      <button type="button" className={`pm-boton pm-boton--${primario ? "primario" : "secundario"}`} aria-expanded={abierto} aria-controls={abierto ? id : undefined} onClick={() => setAbierto((v) => !v)}>
+        {abierto ? "Cerrar" : etiqueta}
         <span className="sr-only"> · {titulo}</span>
       </button>
       {abierto ? (

@@ -41,7 +41,7 @@ test("pantallas de Más: Bot, Redes, Ajustes, Seguimiento, Bandeja; no Contactos
   assert.equal(esPantallaMas("mas", "bot", "Bot IA", "/agentes"), true);
   assert.equal(esPantallaMas("mas", "redes", "Accesos", "/redes/accesos"), true);
   assert.equal(esPantallaMas("mas", "contactos", "Seguimiento", "/seguimiento"), true);
-  assert.equal(esPantallaMas("mas", "contactos", "Etapas", "/contactos"), false);
+  assert.equal(esPantallaMas("mas", "contactos", "Contactos", "/contactos"), false);
   assert.equal(esPantallaMas("mas", "contactos", "Citas", "/agenda"), false);
   assert.equal(esPantallaMas("trabajo", "inicio", "Resumen", "/hoy"), false);
   assert.equal(esPantallaMas("trabajo", "conversaciones", "Descartados", "/descartados"), true);

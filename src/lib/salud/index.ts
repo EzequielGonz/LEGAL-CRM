@@ -1,3 +1,4 @@
+import { avisoCreditoVigente } from "@/lib/ia/credito-servidor";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { leerEtapasConError } from "./latido-etapas";
 import { getAutomationPause } from "@/lib/automation-pause";
@@ -161,7 +162,8 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
     return { slug, nombre: PERFILES.find((p) => p.slug === slug)?.nombre ?? slug, linea: l.label, calidad: l.calidad, pausadas: l.pausadas ?? [] };
   });
 
-  const [accesoLineas, perfilesSinLineaActiva, presupuestoGemini] = await Promise.all([accesoLineasP, perfilesSinLineaActivaP, presupuestoP]);
+  // 11/12: Gemini sin crédito pasa a ser un ítem de Salud (antes, una franja aparte en Hoy y en Salud).
+  const [accesoLineas, perfilesSinLineaActiva, presupuestoGemini, iaSinCredito] = await Promise.all([accesoLineasP, perfilesSinLineaActivaP, presupuestoP, avisoCreditoVigente(ahora).catch(() => false)]);
   const datos: DatosSalud = {
     accesoLineas,
     perfilesSinLineaActiva,
@@ -178,6 +180,7 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
     ultimoEntrante: entrante,
     perfiles,
     turnos24h: { errores, total: turnos, ultimo: ultimoError },
+    iaSinCredito,
     presupuestosAtrasados: presupuestos,
     calidadLineas,
     avisosMeta: Object.values(avisos).map((a) => ({

@@ -111,3 +111,27 @@ textarea.ct-input { min-height: 5rem; resize: vertical; }
   .ct-anillo, .ct-input { transition: none; }
   .ct-anillo:hover { transform: none; }
 }
+
+/* 11/12 (pedido del dueño): pestañas de la lista, con la activa marcada. Abre en «Esperan a una persona». */
+.ct-vistas { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 0; }
+.ct-vistas::-webkit-scrollbar { display: none; }
+.ct-vista {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--d-linea);
+  background: rgb(var(--d-tarjeta));
+  color: var(--d-texto-2);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.ct-vista:hover { color: var(--d-texto); border-color: var(--d-linea-fuerte); }
+.ct-vista--on { color: var(--d-texto); border-color: var(--d-acento); background: var(--d-acento-suave); box-shadow: inset 0 0 0 1px var(--d-acento); }
+.ct-vista:focus-visible { outline: 2px solid var(--d-acento); outline-offset: 2px; }
+/* Con JavaScript la búsqueda y los filtros se aplican solos: los botones quedan solo para cuando no hay. */
+.ct-filtros[data-js="1"] .ct-sin-js { display: none; }

@@ -9,8 +9,6 @@ import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { CircuitosMarketing } from "@/components/marketing/circuitos-marketing";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { TableroHoy } from "@/components/inicio/tablero-hoy";
-import { AvisoCreditoIA } from "@/components/salud/aviso-credito-ia";
-import { AvisoRetenidos } from "@/components/salud/aviso-retenidos";
 import { EsqueletoHoyBento } from "@/components/inicio/hoy-bento";
 import { horaEnBuenosAires, saludoPorHora } from "@/lib/hoy/resumen-hoy";
 
@@ -37,7 +35,8 @@ export default async function InicioPerfilPage(
   // armado que viaja como dato: el navegador no vuelve a leer la hora, así que no hay diferencias de hidratación.
   const saludo = saludoPorHora(horaEnBuenosAires(new Date()));
   return (
-    <MarcoPerfil slug={slug} sinSalud>
+    // 11/12: sin `sinSalud`: el aviso único del sistema va también en Hoy (igual que en todas las pantallas).
+    <MarcoPerfil slug={slug}>
       <div className="mx-auto max-w-[80rem]">
         <h1 className="sr-only">Hoy</h1>
         {/* 13/11: el marco y el saludo se pintan enseguida; los datos llegan apenas están. */}
@@ -56,14 +55,7 @@ export default async function InicioPerfilPage(
 async function CuerpoHoy({ slug, rubroId, searchParams, saludo }: { slug: SlugPerfil; rubroId: string; saludo: string; searchParams: { grupo?: string; cola?: string; todo?: string; periodo?: string } }) {
   return (
     <>
-      {/* 10/12 · urgentes: aviso si Gemini se quedó sin crédito (no frena el tablero). */}
-      <Suspense fallback={null}>
-        <AvisoCreditoIA />
-      </Suspense>
-      {/* 11/12 (QA B6): mensajes retenidos del webhook sin revisar, con el enlace a donde se revisan. */}
-      <Suspense fallback={null}>
-        <AvisoRetenidos slug={slug} />
-      </Suspense>
+      {/* 11/12: el crédito de la IA y los retenidos ya no van en franjas sueltas: son ítems del aviso único y de Salud. */}
       <TableroHoy slug={slug} rubroId={rubroId} areas={AREAS_DE_PERFIL[slug]} grupo={searchParams.grupo} verTodo={searchParams.todo === "1"} saludo={saludo} />
 
       {slug === "marketing" ? <CircuitosMarketing /> : null}

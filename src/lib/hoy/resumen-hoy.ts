@@ -147,6 +147,11 @@ export interface Franja {
   detalle: string | null;
   accion: string | null;
   href: string | null;
+  /**
+   * 11/12: la franja solo repite lo de Salud. El aviso único del sistema (arriba de todas las pantallas) ya lo
+   * dice, así que Hoy no la muestra otra vez.
+   */
+  deSalud?: boolean;
 }
 
 /** Una sola franja de estado: «Todo en orden» o lo más grave, con su enlace. Lo grave nunca queda detrás de «Ver más». */
@@ -154,7 +159,7 @@ export function franjaDeEstado(e: EntradaFranja): Franja {
   const lineasRojas = e.lineas.filter((l) => l.tono === "rojo");
   const lineasAmarillas = e.lineas.filter((l) => l.tono === "amarillo");
   if (e.rojos > 0)
-    return { estado: "mal", titulo: e.rojos === 1 ? "Un problema frena la operación" : `${e.rojos} problemas frenan la operación`, detalle: e.primero ?? null, accion: "Ver qué hacer", href: e.hrefSalud };
+    return { estado: "mal", titulo: e.rojos === 1 ? "Un problema frena la operación" : `${e.rojos} problemas frenan la operación`, detalle: e.primero ?? null, accion: "Ver qué hacer", href: e.hrefSalud, deSalud: true };
   if (lineasRojas.length > 0)
     return { estado: "mal", titulo: lineasRojas.length === 1 ? "Una línea con problema" : `${lineasRojas.length} líneas con problema`, detalle: lineasRojas[0].texto, accion: "Ver", href: lineasRojas[0].href ?? e.hrefSalud };
   const parosRojos = (e.paros ?? []).filter((p) => p.tono === "rojo");
@@ -162,7 +167,7 @@ export function franjaDeEstado(e: EntradaFranja): Franja {
   if (parosRojos.length > 0)
     return { estado: "mal", titulo: parosRojos.length === 1 ? "Algo frena este perfil" : `${parosRojos.length} cosas frenan este perfil`, detalle: parosRojos[0].texto, accion: "Ver", href: parosRojos[0].href ?? e.hrefSalud };
   const puntos = e.amarillos + lineasAmarillas.length + parosAmarillos.length;
-  if (puntos > 0) return { estado: "aviso", titulo: puntos === 1 ? "Un punto para revisar" : `${puntos} puntos para revisar`, detalle: e.primero ?? lineasAmarillas[0]?.texto ?? parosAmarillos[0]?.texto ?? null, accion: "Ver", href: e.hrefSalud };
+  if (puntos > 0) return { estado: "aviso", titulo: puntos === 1 ? "Un punto para revisar" : `${puntos} puntos para revisar`, detalle: e.primero ?? lineasAmarillas[0]?.texto ?? parosAmarillos[0]?.texto ?? null, accion: "Ver", href: e.hrefSalud, ...(lineasAmarillas.length + parosAmarillos.length === 0 ? { deSalud: true } : {}) };
   if ((e.cifrasSinLeer ?? 0) > 0)
     return { estado: "aviso", titulo: "Faltan algunas cifras", detalle: "No se pudieron leer; figuran como «—» y no son cero.", accion: null, href: null };
   return { estado: "ok", titulo: "Todo en orden", detalle: "La línea y las campañas andan bien.", accion: null, href: null };
