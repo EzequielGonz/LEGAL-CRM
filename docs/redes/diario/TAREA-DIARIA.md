@@ -5,7 +5,7 @@ La tarea programada «Redes: contenido diario de las 4 marcas» corre una vez po
 ## 0. Arranque
 
 1. Leer, en este orden:
-   - `cerebro/00-arranque-para-agentes.md`, `ORDENES.md`, `cerebro/DUENO.md`
+   - `cerebro/00-arranque-para-agentes.md`, `ORDENES.md`, `cerebro/DUENO.md`, `cerebro/26-redes-motor-diario.md` (ficha completa del motor y de esta tarea)
    - `docs/redes/diario/BRIEF.md`, `SERIES.md`, `CALENDARIO.md`, `APRENDIZAJE.md`
    - `motor/README.md`, `motor/GUIONES.md` y `motor/ESTATICOS.md`
    - `.claude/referencias/redes/kit/tokens.json` (colores y letras de cada marca, con los contrastes medidos)
@@ -79,3 +79,8 @@ La tarea programada «Redes: contenido diario de las 4 marcas» corre una vez po
 - Los rubros no se mezclan.
 - Nunca «Agencia Kocos» ni «ORVIAN».
 - Ningún dato de prospectos en archivos ni chats.
+
+## Al cerrar el día (11/12)
+
+- Sumar a `cerebro/26-redes-motor-diario.md` y a `cerebro/AHORA.md` (fila Redes) lo que cambió: piezas programadas por marca, lo que falló y lo aprendido.
+- Si cambió el motor, actualizar `motor/README.md` y `motor/TRASPASO.md`.
