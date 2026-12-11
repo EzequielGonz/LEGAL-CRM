@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import type { TareaOficina } from "@/lib/oficina/reglas";
-import { colasDeTareas, etapaDe, vistaEscritorios } from "@/lib/oficina/reglas";
+import { etapaDe } from "@/lib/oficina/reglas";
 import { TableroPendientes, type TareaClaude } from "@/components/cerebro/tablero-pendientes";
 import { AlertasVivas, BuscadorMapa, InformesCerebro, SaludCerebro, type InformeVista } from "@/components/cerebro/cerebro-funciona";
 import { alertasVivas, conteoVivo, horaAr, recomendacionesVivas, type GastoParaAlertas } from "@/lib/cerebro/vivo";
@@ -15,16 +15,19 @@ import { AccesosCerebro, BuscadorCerebro, EnsenarCerebro } from "@/components/ce
 import { AprendidoCerebro, DecisionesCerebro } from "@/components/cerebro/cerebro-vivo";
 import type { Decision } from "@/lib/cerebro/decisiones";
 import { ReglasVigentesCerebro } from "@/components/cerebro/reglas-vigentes";
-import { CentroCerebro, type DatoPantalla } from "@/components/cerebro/centro-cerebro";
+import type { DatoPantalla } from "@/components/cerebro/centro-cerebro";
+import { VistaAnimada } from "@/components/cerebro/vista-animada";
+import { MandoCerebro } from "@/components/cerebro/mando-cerebro";
+import { SeccionesCerebro, type SeccionCerebroVista } from "@/components/cerebro/secciones-cerebro";
+import { armarTarjetas, cifrasOficina, contar, type TarjetaCerebro } from "@/lib/cerebro/tarjetas";
 import { JarvisPropuestas, MapaCodigo, OficinaAhora, RecomendacionesAccion, type PropuestaVista } from "@/components/cerebro/pantallas-cerebro";
-import { Circulo, Malla, Pildora, VidrioCirculos } from "@/components/cerebro/bento-cerebro";
 import { Clasico } from "@/components/premium";
 import { formatoNumero } from "@/lib/premium/anillo";
 import { CIFRAS_SEMANA, totalSemana, variacion } from "@/lib/asistente/semana-reglas";
 import type { leerSalud } from "@/lib/salud";
 import { resumenSalud } from "@/lib/salud/reglas";
 import { perfilDeRubroId, ETIQUETA_ESTADO, type TareaBandeja } from "@/lib/bandeja-claude";
-import { recortar, type IdPantalla, type ResumenGrafo } from "@/lib/cerebro/anillo";
+import { PANTALLAS, recortar, type IdPantalla, type ResumenGrafo } from "@/lib/cerebro/anillo";
 import {
   CORRECCIONES,
   ENTIENDO,
@@ -33,29 +36,20 @@ import {
   RESUMEN,
   fotoParaClaude,
   indiceBusqueda,
-  frasesDelCerebro,
   lecturasDelPanel,
   type PerfilSemana,
 } from "@/lib/cerebro/contenido";
 
 /**
- * Presentación del Cerebro del negocio. Vuelta 6 (22/11): centro de mando. Arriba de todo, la
- * barra para hablarle (Preguntale · Enseñale · Ordenale); debajo, el anillo de pantallas con cada
- * función viva. Cada pantalla se abre a pantalla completa como un bento de colores y tarjetas de
- * vidrio, con su función operable. No se perdió ninguna sección: «Lo que veo», alertas, preguntas,
- * asistente, laboratorio, lo que entiendo, pendientes, propuestas y correcciones viven ahora dentro
- * de su pantalla. Separada de la lectura de datos para poder verla con datos de ejemplo.
+ * Presentación del Cerebro del negocio. 11/12 (pedido del dueño: «el cerebro está súper mal hecho»):
+ * pantalla funcional y oscura, con el lenguaje del resto del panel. Arriba, la caja para hablarle
+ * (Preguntale · Enseñale · Ordenale); debajo, cinco tarjetas con cifras reales y su enlace (Para
+ * decidir, Oficina, Salud, Aprendido, Memoria y mapa, todas de `lib/cerebro/tarjetas`); después, todas
+ * las funciones en una lista plegable (las mismas que abría el anillo) y, al final, la «Vista animada»
+ * (el anillo 3D de la vuelta 6, 22/11), apagada por defecto y cargada solo al prenderla.
+ * Separada de la lectura de datos para poder verla con datos de ejemplo.
  */
 export type PropuestaJarvisCerebro = PropuestaVista;
-/** Degradé tipo nube de cada marca (tarjeta gradient mesh): su color de siempre más dos vecinos. */
-const MALLA_MARCA: Record<string, [string, string, string]> = {
-  juridico: ["#d4af37", "#7c6cff", "#ff7eb6"],
-  marketing: ["#fc6e20", "#ff5c9a", "#7c6cff"],
-  coberturas_medicas: ["#58c7a5", "#46d9e6", "#7c6cff"],
-  agencia_0km: ["#4e9be4", "#46d9e6", "#ff7eb6"],
-};
-const COLORES_CIFRAS = ["violeta", "rosa", "amarillo", "agua", "lila", "coral", "cielo"] as const;
-
 const ACCESOS: AccesoAsistente[] = [
   { titulo: "¿Cómo vienen los 4 perfiles?", descripcion: "Un resumen corto de cada perfil.", accion: "enviar", texto: "¿Cómo vienen los cuatro perfiles? Resumilo corto, perfil por perfil." },
   { titulo: "Captados sin derivar", descripcion: "Quién dejó sus datos y falta pasar.", accion: "enviar", texto: "¿Qué captados falta derivar en los cuatro perfiles?" },
@@ -77,6 +71,8 @@ type Vista = {
   decisiones?: Decision[];
   /** Cuántas cosas aprendió el cerebro (null: el cuaderno no está activado o no se pudo leer). */
   aprendidos?: number | null;
+  /** 11/12: lo aprendido vigente (título y fecha), lo más nuevo primero, para la tarjeta «Aprendido». */
+  ultimosAprendidos?: { titulo: string; created_at: string }[] | null;
   /** Propuestas de Jarvis esperando el OK, de los cuatro perfiles. */
   propuestas?: PropuestaJarvisCerebro[] | null;
   /** Resumen del mapa del código (Graphify). */
@@ -95,35 +91,6 @@ type Vista = {
   ahora?: string;
 };
 
-/** Tesela del bento abierto. `c` columnas (de 6) y `f` filas. */
-function B({ c = 2, f = 1, color, vidrio, children, className, i = 0 }: { c?: number; f?: number; color?: string; vidrio?: boolean; children: ReactNode; className?: string; i?: number }) {
-  return (
-    <div className={`cz-b${color ? " cz-b--color" : ""}${vidrio ? " cz-b--vidrio" : ""}${className ? ` ${className}` : ""}`} data-color={color} data-c={c} data-f={f} style={{ ["--i" as string]: i }}>
-      {children}
-    </div>
-  );
-}
-
-/** Tesela de color con la cifra grande (la de la pantalla) y su estadística circular. */
-function Cifra({ color, etiqueta, numero, unidad, parte, nota, i = 0, c = 2 }: { color: string; etiqueta: string; numero: number | null; unidad: string; parte?: number | null; nota?: ReactNode; i?: number; c?: number }) {
-  return (
-    <B c={c} color={color} i={i}>
-      <span className="cz-capas" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-      </span>
-      <span className="cz-b__et">{etiqueta}</span>
-      <div className="cz-b__cifra">
-        <b>{numero == null ? "—" : formatoNumero(numero)}</b>
-        {parte != null && <Circulo parte={parte} tam={64} grosor={8} color="#15121c" etiqueta={`${Math.round(parte * 100)} %`} />}
-      </div>
-      <span className="cz-b__uni">{unidad}</span>
-      {nota && <div className="cz-b__nota">{nota}</div>}
-    </B>
-  );
-}
-
 export function CerebroVista({
   fuentes,
   semana,
@@ -134,6 +101,7 @@ export function CerebroVista({
   oficina = null,
   decisiones = [],
   aprendidos = null,
+  ultimosAprendidos = null,
   propuestas = null,
   grafo = null,
   pendientes = { disponible: false, items: [] },
@@ -161,178 +129,128 @@ export function CerebroVista({
     ahora: momento,
   });
   const conteo = conteoVivo(alertas);
-  const frases = frasesDelCerebro(semana?.perfiles ?? null, conteo.alta, preguntasAbiertas);
   const lecturas = semana ? lecturasDelPanel(semana.perfiles) : null;
   const total = semana ? totalSemana(semana.perfiles.map((p) => p.cifras)) : null;
-  const problemas = (salud ?? []).filter((i) => i.estado !== "verde");
-  const semaforo = salud ? resumenSalud(salud) : null;
   const nombres = Object.fromEntries(rubros.map((r) => [r.slug, r.name]));
   const recos = recomendacionesVivas(alertas, 3);
 
-  const escritorios = oficina ? vistaEscritorios(oficina) : null;
-  const trabajando = escritorios ? escritorios.filter((e) => e.estado === "trabajando").length : null;
-  const enCola = escritorios ? escritorios.filter((e) => e.estado === "en_cola").length : 0;
-  const esperanOk = oficina ? colasDeTareas(oficina).ok.length : 0;
-  const abiertasOficina = oficina ? oficina.filter((t) => etapaDe(t) !== "cerrada").length : null;
+  // 11/12: una cifra, una fuente. Las tarjetas y la vista animada leen lo mismo (lib/cerebro/tarjetas).
+  const tarjetas = armarTarjetas({
+    pendientes,
+    propuestasJarvis: propuestas ? propuestas.length : null,
+    oficina,
+    salud: saludBase,
+    aprendido: ultimosAprendidos,
+    decisiones: decisiones.length,
+    grafo,
+  });
+  const t = Object.fromEntries(tarjetas.map((x) => [x.id, x])) as Record<TarjetaCerebro["id"], TarjetaCerebro>;
+  const ofi = oficina ? cifrasOficina(oficina) : null;
   const pedidosAbiertos = pedidos ? pedidos.filter((p) => p.estado === "pendiente" || p.estado === "en_curso" || p.estado === "en_espera").length : null;
   const enviados = total?.enviados.actual ?? null;
   const vEnviados = total ? variacion(total.enviados.actual, total.enviados.anterior) : null;
+  const deTarjeta = (id: IdPantalla, x: TarjetaCerebro, parte: number | null = null): DatoPantalla => ({ id, numero: x.numero, unidad: x.unidad, contexto: x.detalle, parte });
 
   const datos: DatoPantalla[] = [
-    { id: "pendientes", numero: pendientes.disponible ? pendientesUrgentes : null, unidad: pendientesUrgentes === 1 ? "urgente" : "urgentes", contexto: pendientes.disponible ? `${pendientesTotal} abiertos · ${preguntasAbiertas} preguntas` : "Falta activar (0690)", parte: pendientesTotal ? pendientesUrgentes / pendientesTotal : null },
-    { id: "oficina", numero: trabajando, unidad: trabajando === 1 ? "escritorio trabajando" : "escritorios trabajando", contexto: oficina ? `${abiertasOficina} tareas abiertas · ${esperanOk} esperan tu OK` : "No pude leer la Oficina", parte: escritorios ? (trabajando ?? 0) / Math.max(1, escritorios.length) : null },
+    deTarjeta("pendientes", t.decidir, pendientesTotal ? pendientesUrgentes / pendientesTotal : null),
+    deTarjeta("oficina", t.oficina, ofi && ofi.abiertas ? ofi.esperanOk / ofi.abiertas : null),
     { id: "jarvis", numero: propuestas ? propuestas.length : null, unidad: propuestas?.length === 1 ? "propuesta esperando" : "propuestas esperando", contexto: "Las abrís y confirmás en Jarvis", parte: null },
-    { id: "recomienda", numero: recos.length, unidad: recos.length === 1 ? "para hoy" : "para hoy", contexto: recos[0] ? recortar(recos[0].titulo, 64) : "Nada urgente hoy", parte: null },
-    { id: "aprendido", numero: aprendidos, unidad: "cosas aprendidas", contexto: aprendidos == null ? "Cuaderno sin activar" : "Notas, reglas y aprendizajes", parte: null },
+    { id: "recomienda", numero: recos.length, unidad: "para hoy", contexto: recos[0] ? recortar(recos[0].titulo, 64) : "Nada urgente hoy", parte: null },
+    deTarjeta("aprendido", t.aprendido),
     { id: "decisiones", numero: decisiones.length, unidad: "decisiones y órdenes", contexto: decisiones[0] ? recortar(decisiones[0].titulo, 64) : "Órdenes vigentes", parte: null },
     { id: "semana", numero: enviados, unidad: "mensajes esta semana", contexto: vEnviados && vEnviados.flecha !== "sin_dato" ? `${vEnviados.texto} contra la anterior` : "En los 4 perfiles", parte: null },
-    { id: "salud", numero: salud ? problemas.length : null, unidad: problemas.length === 1 ? "cosa para revisar" : "cosas para revisar", contexto: salud ? `${semaforo?.verde ?? 0} de ${salud.length} controles en verde` : "No pude leer la salud", parte: salud && salud.length ? (semaforo?.verde ?? 0) / salud.length : null },
+    deTarjeta("salud", t.salud, saludBase && saludBase.length ? resumenSalud(saludBase).verde / saludBase.length : null),
     { id: "laboratorio", numero: rubros.length || null, unidad: rubros.length === 1 ? "bot en el laboratorio" : "bots en el laboratorio", contexto: "Versiones, rendimiento y pruebas", parte: null },
-    { id: "mapa", numero: grafo?.nodos ?? null, unidad: "piezas del código", contexto: grafo ? `${formatoNumero(grafo.relaciones ?? 0)} conexiones · Graphify` : "Mapa sin armar", parte: null },
+    deTarjeta("mapa", t.memoria),
     { id: "claude", numero: pedidosAbiertos, unidad: pedidosAbiertos === 1 ? "pedido abierto" : "pedidos abiertos", contexto: "Bandeja para Claude", parte: null },
   ];
+  const resumenDe = Object.fromEntries(datos.map((d) => [d.id, `${d.numero == null ? "—" : formatoNumero(d.numero)} ${d.unidad} · ${d.contexto}`])) as Record<IdPantalla, string>;
 
-  const abiertas: Partial<Record<IdPantalla, ReactNode>> = {
+  const funciones: Partial<Record<IdPantalla, ReactNode>> = {
     pendientes: (
-      <div className="cz-bento">
-        <Cifra
-          color="amarillo"
-          etiqueta="Urgentes"
-          numero={pendientes.disponible ? pendientesUrgentes : null}
-          unidad={`de ${pendientesTotal} abiertos`}
-          parte={pendientesTotal ? pendientesUrgentes / pendientesTotal : null}
-          nota={
-            <ul className="cz-b__lista">
-              {abiertosPend
-                .filter((x) => x.urgente)
-                .slice(0, 4)
-                .map((x) => (
-                  <li key={x.id}>{x.texto}</li>
-                ))}
-            </ul>
-          }
-          i={0}
-        />
-        <B c={4} i={1} className="cz-b--sinpad">
-          <VidrioCirculos tonos={["#ffd23f", "#ff7eb6", "#7c6cff"]}>
-            <Pildora>Preguntas para ustedes</Pildora>
-            <p className="cz-cita">«Lo que no puedo saber mirando el panel.» Respondelas abajo: quedan como regla.</p>
-            <ol className="cz-qs">
-              {abiertosPend
-                .filter((p) => p.columna === "pregunta")
-                .slice(0, 6)
-                .map((q) => (
-                  <li key={q.id}>{q.texto}</li>
-                ))}
-              {preguntasAbiertas === 0 && <li>No hay preguntas abiertas.</li>}
-            </ol>
-          </VidrioCirculos>
-        </B>
-        <B c={6} vidrio i={2}>
-          <h3 className="cz-sub">Tablero de pendientes</h3>
+      <div className="czf-grilla-det">
+        <Bloque titulo="Tablero de pendientes" ancho>
           <p className="cz-muted">«Hecho», «Responder», «Delegar» y «Archivar» quedan guardados. Delegar manda la tarea a la Oficina con el rubro del pendiente.</p>
           <TableroPendientes disponible={pendientes.disponible} items={pendientes.items} claude={claude} />
-        </B>
+        </Bloque>
+        <Bloque titulo="Preguntas para ustedes">
+          <p className="cz-muted">Lo que no puedo saber mirando el panel. Respondelas en el tablero: quedan como regla.</p>
+          <ol className="czf-lista-num">
+            {abiertosPend
+              .filter((p) => p.columna === "pregunta")
+              .slice(0, 6)
+              .map((q) => (
+                <li key={q.id}>{q.texto}</li>
+              ))}
+            {preguntasAbiertas === 0 && <li>No hay preguntas abiertas.</li>}
+          </ol>
+        </Bloque>
       </div>
     ),
     oficina: (
-      <div className="cz-bento">
-        <Cifra color="violeta" etiqueta="Trabajando ahora" numero={trabajando} unidad="escritorios con agentes" parte={escritorios ? (trabajando ?? 0) / Math.max(1, escritorios.length) : null} nota={`${enCola} en cola · ${esperanOk} esperan tu OK`} i={0} />
-        <B c={4} i={1} className="cz-b--sinpad">
-          <Malla tonos={["#7c6cff", "#46d9e6", "#ff7eb6"]}>
-            <Pildora>Cómo funciona</Pildora>
-            <p className="cz-malla__grande">
-              Gemini <em>ordena</em>, los agentes de Claude trabajan y todo vuelve como borrador para tu OK.
-            </p>
-          </Malla>
-        </B>
-        <B c={6} vidrio i={2}>
+      <div className="czf-grilla-det">
+        <Bloque titulo="La Oficina ahora" ancho>
+          <p className="cz-muted">Gemini ordena, los agentes de Claude trabajan y todo vuelve como borrador para tu OK.</p>
           <OficinaAhora tareas={oficina} />
-        </B>
+          <Link href="/oficina" prefetch={false} className="czf-enlace">
+            Abrir la Oficina <span aria-hidden="true">→</span>
+          </Link>
+        </Bloque>
       </div>
     ),
     jarvis: (
-      <div className="cz-bento">
-        <Cifra color="rosa" etiqueta="Esperan tu OK" numero={propuestas ? propuestas.length : null} unidad="propuestas de Jarvis (7 días)" i={0} />
-        <B c={4} vidrio i={1}>
-          <h3 className="cz-sub">Propuestas esperando</h3>
+      <div className="czf-grilla-det">
+        <Bloque titulo="Propuestas esperando tu OK">
           <JarvisPropuestas propuestas={propuestas} />
-        </B>
-        <B c={6} vidrio i={2}>
-          <h3 className="cz-sub">Jarvis · los cuatro perfiles</h3>
+        </Bloque>
+        <Bloque titulo="Jarvis · los cuatro perfiles" ancho>
           <p className="cz-muted">Preguntale lo que quieras de los cuatro perfiles o de cualquier tema. Lo que proponga queda para confirmar.</p>
-          <div className="cz-ventana">
-            <div className="barra">
-              <i />
-              <i />
-              <i />
-              <span>Jarvis</span>
-            </div>
-            <div className="cuerpo">
-              <ChatAsistenteGeneral accesos={ACCESOS} alto="h-[min(52vh,30rem)]" />
-            </div>
-          </div>
-        </B>
+          <ChatAsistenteGeneral accesos={ACCESOS} alto="h-[min(52vh,30rem)]" />
+        </Bloque>
       </div>
     ),
     recomienda: (
-      <div className="cz-bento">
-        <Cifra color="agua" etiqueta="Para hoy" numero={recos.length} unidad="recomendaciones" i={0} />
-        <B c={4} vidrio i={1}>
-          <h3 className="cz-sub">Lo que el cerebro recomienda hoy</h3>
+      <div className="czf-grilla-det">
+        <Bloque titulo="Lo que el cerebro recomienda hoy" ancho>
           <RecomendacionesAccion items={recos} />
-        </B>
-        <B c={6} vidrio i={2}>
-          <h3 className="cz-sub">De dónde salen</h3>
           <p className="cz-muted">
-            De las alertas de ahora ({conteo.alta} altas, {conteo.media} medias): Salud con las líneas de Wasender y los seguimientos, el gasto de Gemini, las tareas trabadas de la Oficina y los rubros
+            Salen de las alertas de ahora ({conteo.alta} altas, {conteo.media} medias): Salud con las líneas de Wasender y los seguimientos, el gasto de Gemini, las tareas trabadas de la Oficina y los rubros
             que no enviaron en la semana. Cada una va a la Oficina solo con su rubro.
           </p>
-        </B>
+        </Bloque>
       </div>
     ),
     aprendido: (
-      <div className="cz-bento">
-        <Cifra color="lila" etiqueta="Aprendió" numero={aprendidos} unidad="notas, reglas y aprendizajes" i={0} />
-        <B c={4} i={1} className="cz-b--sinpad">
-          <VidrioCirculos tonos={["#b9a6ff", "#ff7eb6", "#46d9e6"]}>
-            <Pildora>Buscar y saltar</Pildora>
-            <BuscadorCerebro indice={indiceBusqueda()} />
-            <AccesosCerebro />
-          </VidrioCirculos>
-        </B>
-        <B c={4} vidrio i={2}>
-          <h3 className="cz-sub">Lo que sabe y lo que le enseñás</h3>
+      <div className="czf-grilla-det">
+        <Bloque titulo="Lo que sabe y lo que le enseñás" ancho>
           <p className="cz-muted">Guardá una nota o una regla; archivá lo que ya no sirve (no se borra). Antes de guardar o archivar te pregunta.</p>
           <AprendidoCerebro />
-        </B>
-        <B c={2} vidrio i={3}>
-          <h3 className="cz-sub">Entrenar con propuesta</h3>
+        </Bloque>
+        <Bloque titulo="Buscar y saltar">
+          <BuscadorCerebro indice={indiceBusqueda()} />
+          <AccesosCerebro />
+        </Bloque>
+        <Bloque titulo="Entrenar con propuesta">
           <p className="cz-muted">Una regla que cambia bots queda como propuesta en la Bandeja. No se aplica sin tu confirmación.</p>
           <EnsenarCerebro />
-        </B>
-        <B c={6} vidrio i={4}>
-          <h3 className="cz-sub">Lo que aprendí solo, cada semana</h3>
+        </Bloque>
+        <Bloque titulo="Lo que aprendí solo, cada semana" ancho>
           <p className="cz-muted">Los lunes guardo un informe del panel: velocidad, bots y captados por rubro, solo cifras. Se suma a la memoria sin pisar nada y «Preguntale» lo usa.</p>
           <InformesCerebro informes={informes} />
-        </B>
+        </Bloque>
       </div>
     ),
     decisiones: (
-      <div className="cz-bento">
-        <Cifra color="coral" etiqueta="Decisiones" numero={decisiones.length} unidad="órdenes por fecha" i={0} />
-        <B c={4} vidrio i={1}>
-          <h3 className="cz-sub">Decisiones y órdenes</h3>
+      <div className="czf-grilla-det">
+        <Bloque titulo="Decisiones y órdenes" ancho>
           <p className="cz-muted">Lo que decidiste, de lo más nuevo a lo más viejo.</p>
           <DecisionesCerebro decisiones={decisiones} />
-        </B>
-        <B c={3} vidrio i={2}>
-          <h3 className="cz-sub">Reglas vigentes</h3>
+        </Bloque>
+        <Bloque titulo="Reglas vigentes">
           <p className="cz-muted">Un cambio queda como propuesta y necesita tu confirmación.</p>
           <ReglasVigentesCerebro />
-        </B>
-        <B c={3} vidrio i={3}>
-          <h3 className="cz-sub">Lo que tenía mal y corregí</h3>
+        </Bloque>
+        <Bloque titulo="Lo que tenía mal y corregí">
           <div className="cz-corr">
             {CORRECCIONES.map((c) => (
               <div key={c.decia}>
@@ -341,146 +259,120 @@ export function CerebroVista({
               </div>
             ))}
           </div>
-        </B>
+        </Bloque>
       </div>
     ),
     semana: (
-      <div className="cz-bento">
-        {total ? (
-          CIFRAS_SEMANA.map((c, k) => {
-            const v = variacion(total[c.clave].actual, total[c.clave].anterior);
-            return (
-              <Cifra
-                key={c.clave}
-                c={k < 2 || k > 4 ? 3 : 2}
-                color={COLORES_CIFRAS[k % COLORES_CIFRAS.length]}
-                etiqueta={c.titulo}
-                numero={total[c.clave].actual}
-                unidad={c.ayuda}
-                nota={v.flecha !== "sin_dato" ? <span aria-label={v.largo}>{v.flecha === "sube" ? "▲" : v.flecha === "baja" ? "▼" : "="} {v.texto}</span> : undefined}
-                i={k}
-              />
-            );
-          })
-        ) : (
-          <B c={6} vidrio>
+      <div className="czf-grilla-det">
+        <Bloque titulo="La semana en cifras" ancho>
+          {total ? (
+            <dl className="czf-cifras">
+              {CIFRAS_SEMANA.map((c) => {
+                const v = variacion(total[c.clave].actual, total[c.clave].anterior);
+                return (
+                  <div key={c.clave}>
+                    <dt>{c.titulo}</dt>
+                    <dd>
+                      <b>{total[c.clave].actual == null ? "—" : formatoNumero(total[c.clave].actual as number)}</b>
+                      {v.flecha !== "sin_dato" ? (
+                        <span aria-label={v.largo} data-flecha={v.flecha}>
+                          {v.flecha === "sube" ? "▲" : v.flecha === "baja" ? "▼" : "="} {v.texto}
+                        </span>
+                      ) : null}
+                    </dd>
+                  </div>
+                );
+              })}
+            </dl>
+          ) : (
             <p className="cz-muted">No pude leer las cifras de la semana ahora.</p>
-          </B>
-        )}
-        <B c={3} vidrio i={8}>
-          <h3 className="cz-sub">Lo que leo en las cifras</h3>
+          )}
+        </Bloque>
+        <Bloque titulo="Lo que leo en las cifras">
           <p className="cz-muted">{RESUMEN}</p>
           {lecturas ? (
-            <ul className="cz-list cz-veo">
+            <ul className="czf-lista">
               {lecturas.map((l) => (
                 <li key={l}>{l}</li>
               ))}
             </ul>
           ) : null}
-        </B>
-        <B c={3} vidrio i={9}>
-          <h3 className="cz-sub">Lo que entiendo del negocio</h3>
+        </Bloque>
+        <Bloque titulo="Lo que entiendo del negocio">
           <div className="cz-entiendo">
             {ENTIENDO.map((e) => (
               <p key={e}>{e}</p>
             ))}
           </div>
-        </B>
-        {MARCAS_CEREBRO.map((m, k) => (
-          <B key={m.rubro} c={3} i={10 + k} className="cz-b--sinpad">
-            <Malla tonos={MALLA_MARCA[m.rubro] ?? ["#7c6cff", "#46d9e6", "#ff7eb6"]}>
-              <span className="cz-malla__meta">
-                Prioridad {m.prioridad} · {m.semanal} por semana
-              </span>
-              <p className="cz-malla__grande">{m.nombre}</p>
-              <p>Deriva a {m.derivaA}.</p>
-              <p className="cz-malla__chico">{m.queVale}</p>
-            </Malla>
-          </B>
-        ))}
+        </Bloque>
+        <Bloque titulo="Las cuatro marcas" ancho>
+          <ul className="czf-marcas">
+            {MARCAS_CEREBRO.map((m) => (
+              <li key={m.rubro}>
+                <b>{m.nombre}</b>
+                <span>
+                  Prioridad {m.prioridad} · {m.semanal} por semana · deriva a {m.derivaA}.
+                </span>
+                <span>{m.queVale}</span>
+              </li>
+            ))}
+          </ul>
+        </Bloque>
       </div>
     ),
     salud: (
-      <div className="cz-bento">
-        <Cifra color="lima" etiqueta="Para revisar" numero={salud ? problemas.length : null} unidad={salud ? `de ${salud.length} controles` : "sin leer"} parte={salud && salud.length ? (semaforo?.verde ?? 0) / salud.length : null} nota={semaforo ? `${semaforo.rojo} en rojo · ${semaforo.amarillo} en amarillo` : undefined} i={0} />
-        <B c={4} vidrio i={1}>
-          <h3 className="cz-sub">Salud del sistema</h3>
-          <p className="cz-muted">Con las líneas de Wasender y los seguimientos que no salieron. Cada problema trae su arreglo.</p>
+      <div className="czf-grilla-det">
+        <Bloque titulo="Salud del sistema" ancho>
+          <p className="cz-muted">Con las líneas de Wasender y, acá abajo, también los seguimientos que no salieron. Cada problema trae su arreglo.</p>
           <SaludCerebro items={salud} reintentables={reintentables} />
-          <Link href="/salud" prefetch={false} className="cz-btn sec chico">
-            Ver la salud completa
+          <Link href="/salud" prefetch={false} className="czf-enlace">
+            Ver la salud completa <span aria-hidden="true">→</span>
           </Link>
-        </B>
-        <B c={6} vidrio i={2}>
-          <h3 className="cz-sub">Alertas para ustedes</h3>
+        </Bloque>
+        <Bloque titulo="Alertas para ustedes" ancho>
           <p className="cz-muted">
             En vivo · {conteo.alta} alta{conteo.alta === 1 ? "" : "s"} · {conteo.media} media{conteo.media === 1 ? "" : "s"} · {conteo.info} para tener en cuenta.
           </p>
           <AlertasVivas alertas={alertas} />
-        </B>
+        </Bloque>
       </div>
     ),
     laboratorio: (
-      <div className="cz-bento">
-        <B c={2} i={0} className="cz-b--sinpad">
-          <Malla tonos={["#ffb38a", "#ff7eb6", "#7c6cff"]}>
-            <Pildora>Laboratorio</Pildora>
-            <p className="cz-malla__grande">
-              Probá antes de que <em>rija</em>.
-            </p>
-            <p className="cz-malla__chico">Ningún botón envía mensajes.</p>
-          </Malla>
-        </B>
-        <B c={4} vidrio i={1}>
-          <h3 className="cz-sub">Conocimiento y laboratorio de bots</h3>
-          <p className="cz-muted">Qué versión rige en cada perfil, cómo rinde contra la anterior y el laboratorio para probar cambios.</p>
-          <div className="cz-ventana">
-            <div className="barra">
-              <i />
-              <i />
-              <i />
-              <span>Conocimiento y laboratorio</span>
-            </div>
-            <div className="cuerpo">
-              <ConocimientoBot nombres={nombres} />
-            </div>
-          </div>
-          <Link href="/laboratorio" prefetch={false} className="cz-btn sec chico">
-            Abrir el laboratorio completo
+      <div className="czf-grilla-det">
+        <Bloque titulo="Conocimiento y laboratorio de bots" ancho>
+          <p className="cz-muted">Qué versión rige en cada perfil, cómo rinde contra la anterior y el laboratorio para probar cambios. Ningún botón envía mensajes.</p>
+          <ConocimientoBot nombres={nombres} />
+          <Link href="/laboratorio" prefetch={false} className="czf-enlace">
+            Abrir el laboratorio completo <span aria-hidden="true">→</span>
           </Link>
-        </B>
+        </Bloque>
       </div>
     ),
     mapa: (
-      <div className="cz-bento">
-        <Cifra color="menta" etiqueta="Mapa del código" numero={grafo?.nodos ?? null} unidad="piezas conectadas" nota={grafo ? `${formatoNumero(grafo.comunidades ?? 0)} barrios` : undefined} i={0} />
-        <B c={4} vidrio i={1}>
-          <h3 className="cz-sub">Buscar en el mapa</h3>
+      <div className="czf-grilla-det">
+        <Bloque titulo="Buscar en la memoria y el mapa" ancho>
           <BuscadorMapa />
-        </B>
-        <B c={6} vidrio i={2}>
+        </Bloque>
+        <Bloque titulo="Mapa del código" ancho>
           <MapaCodigo grafo={grafo} />
-        </B>
+        </Bloque>
       </div>
     ),
     claude: (
-      <div className="cz-bento">
-        <Cifra color="fucsia" etiqueta="Abiertos" numero={pedidosAbiertos} unidad="pedidos a Claude" i={0} />
-        <B c={4} vidrio i={1}>
-          <h3 className="cz-sub">Hablale a Claude</h3>
+      <div className="czf-grilla-det">
+        <Bloque titulo="Hablale a Claude">
           <p className="cz-muted">Va a la Bandeja para Claude con el contexto del cerebro y, si querés, la foto de la semana. Lo toma cuando abran un chat del proyecto y digan «ok».</p>
           <HablarConClaude foto={semana ? fotoParaClaude(semana.perfiles, semana.desde) : null} />
-        </B>
-        <B c={6} vidrio i={2}>
-          <h3 className="cz-sub">Últimos pedidos</h3>
+        </Bloque>
+        <Bloque titulo="Últimos pedidos">
           {!pedidos ? (
             <p className="cz-muted">No pude leer la bandeja ahora.</p>
           ) : pedidos.length === 0 ? (
             <p className="cz-muted">Todavía no hay pedidos.</p>
           ) : (
-            <ul className="cz-list">
+            <ul className="czf-lista">
               {pedidos.map((x) => (
-                <li key={x.id} style={{ ["--sev" as string]: "var(--box)" }}>
+                <li key={x.id}>
                   {x.pedido.replace(/^Desde el cerebro:\s*/, "").split("\n")[0].slice(0, 140)}
                   <small>
                     {ETIQUETA_ESTADO[x.estado]} · {ETIQUETA_RUBRO[perfilDeRubroId(x.rubro_id) ?? "todos"]}
@@ -489,28 +381,117 @@ export function CerebroVista({
               ))}
             </ul>
           )}
-          <Link href="/bandeja" prefetch={false} className="cz-btn sec chico">
-            Abrir la bandeja
+          <Link href="/bandeja" prefetch={false} className="czf-enlace">
+            Abrir la bandeja <span aria-hidden="true">→</span>
           </Link>
-        </B>
+        </Bloque>
       </div>
     ),
   };
 
-  const frase = frases[1] ?? frases[0];
+  const secciones: SeccionCerebroVista[] = PANTALLAS.map((p) => ({ id: p.id, titulo: p.titulo, resumen: resumenDe[p.id], contenido: funciones[p.id] }));
+  const hora = horaAr(momento);
 
   return (
-    <div className={`cz cz--v6 ${fuentes.clase}`} style={fuentes.estilo}>
-      <Clasico cerebro>
-        <main>
-          <CentroCerebro datos={datos} abiertas={abiertas} frase={frase} contactos={contactos} fecha={`en vivo · ${horaAr(momento)}`} />
-        </main>
-        <footer className="cz-foot">
-          <div className="cz-in">
+    <div className={`cz cz--v6 czf ${fuentes.clase}`} style={fuentes.estilo}>
+      <Clasico>
+        <div className="czf-ancho">
+          <nav className="czf-nav" aria-label="Volver y accesos">
+            <Link href="/perfiles" prefetch={false} className="czf-nav__a">
+              <span aria-hidden="true">←</span> Perfiles
+            </Link>
+            <span className="czf-nav__der">
+              <Link href="/oficina" prefetch={false} className="czf-nav__a">
+                Oficina
+              </Link>
+              <Link href="/asistente" prefetch={false} className="czf-nav__a">
+                Jarvis
+              </Link>
+              <Link href="/bandeja" prefetch={false} className="czf-nav__a">
+                Bandeja
+              </Link>
+            </span>
+          </nav>
+
+          <header className="czf-cab">
+            <h1 className="czf-h1">Cerebro del negocio</h1>
+            <p className="czf-bajada">
+              Preguntale, enseñale u ordenale algo. Cifras en vivo · {hora}.
+            </p>
+          </header>
+
+          <MandoCerebro />
+
+          <section aria-labelledby="czf-tarjetas-tit" className="czf-bloque-pag">
+            <h2 id="czf-tarjetas-tit" className="czf-h2">
+              Lo que necesita tu atención
+            </h2>
+            <ul className="czf-tarjetas">
+              {tarjetas.map((x) => (
+                <li key={x.id}>
+                  <TarjetaCifra t={x} />
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section aria-labelledby="czf-funciones-tit" className="czf-bloque-pag">
+            <h2 id="czf-funciones-tit" className="czf-h2">
+              Todas las funciones
+            </h2>
+            <SeccionesCerebro secciones={secciones} />
+          </section>
+
+          <VistaAnimada datos={datos} funciones={funciones} contactos={contactos} fecha={`en vivo · ${hora}`} />
+
+          <footer className="czf-pie">
             <p>Memoria de Claude, sin claves, sin el código del panel y sin datos de prospectos. Las cifras se leen en vivo; todo lo que escribe pide confirmación.</p>
-          </div>
-        </footer>
+          </footer>
+        </div>
       </Clasico>
     </div>
+  );
+}
+
+/** Bloque oscuro de una función (11/12): título y contenido, sin colores de juego. */
+function Bloque({ titulo, ancho = false, children }: { titulo: string; ancho?: boolean; children: ReactNode }) {
+  return (
+    <div className={`czf-det${ancho ? " czf-det--ancho" : ""}`}>
+      <h3 className="czf-h3">{titulo}</h3>
+      {children}
+    </div>
+  );
+}
+
+const TEXTO_ESTADO: Record<TarjetaCerebro["estado"], string> = { grave: "Urgente", atencion: "Para mirar", ok: "Al día", sin_dato: "Sin dato" };
+
+/** Tarjeta de la grilla: toda la tarjeta es el enlace (toque grande en el celular). */
+function TarjetaCifra({ t }: { t: TarjetaCerebro }) {
+  const etiqueta = `${t.titulo}: ${t.numero == null ? "sin dato" : contar(t.numero, t.unidad, t.unidad)}. ${t.detalle}. ${t.accion}.`;
+  const cuerpo = (
+    <>
+      <span className="czf-tarjeta__cab">
+        <span className="czf-tarjeta__tit">{t.titulo}</span>
+        <span className="czf-estado" data-estado={t.estado}>
+          {TEXTO_ESTADO[t.estado]}
+        </span>
+      </span>
+      <span className="czf-tarjeta__cifra">
+        <b>{t.numero == null ? "—" : formatoNumero(t.numero)}</b> <span>{t.unidad}</span>
+      </span>
+      <span className="czf-tarjeta__det">{t.detalle}</span>
+      <span className="czf-tarjeta__accion">
+        {t.accion} <span aria-hidden="true">→</span>
+      </span>
+    </>
+  );
+  return t.href.startsWith("#") ? (
+    <a href={t.href} className="czf-tarjeta" data-estado={t.estado} aria-label={etiqueta}>
+      {cuerpo}
+    </a>
+  ) : (
+    <Link href={t.href} prefetch={false} className="czf-tarjeta" data-estado={t.estado} aria-label={etiqueta}>
+      {cuerpo}
+    </Link>
   );
 }
