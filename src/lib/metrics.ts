@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { aplicarCondiciones } from "@/lib/indicadores";
 import { ESPERAN_A_UNA_PERSONA } from "@/lib/definiciones/cifras";
 import { crearMemoriaCorta } from "@/lib/cifras/memoria";
+import { conEsperan, type ConteoEsperan } from "@/lib/cifras/metricas-esperan";
 
 /**
  * Cifras del perfil (bloque 1.5): un solo cálculo en la base
