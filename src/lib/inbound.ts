@@ -328,7 +328,7 @@ async function afterInboundSaved({
     return result;
   }
 
-  // 06/12 (revisión de Ingeniería): lo que llega al número de Penal (archivado) se guarda en Civil, pero el bot no
+  // 06/12 (revisión de Ingeniería): lo que llega al línea de Penal (sin uso en Meta) se guarda en Civil, pero el bot no
   // contesta: la ventana de 24 h de Meta es por número y desde el de Civil la respuesta no le llegaría. Queda para
   // una persona (cola de atención de «Hoy»). La crisis de arriba se atiende igual.
   const porLineaArchivada = decidirLineaArchivada(metadata);
@@ -347,7 +347,7 @@ async function afterInboundSaved({
     }
     // 06/12 (revisión de Ingeniería): ya no se escribe en admin_notifications (ninguna pantalla la lee y quedaba
     // una fila por mensaje, con cara de envío fallido). Lo visible es la cola de atención de «Hoy» con el motivo
-    // «Llegó por un número archivado» y, en el chat, el cartel que solo ofrece reabrir con plantilla desde Civil.
+    // «Escribió a la línea de Penal» y, en el chat, el cartel que solo ofrece reabrir con plantilla desde Civil.
     result.respuesta = { responder: false, motivo: porLineaArchivada.motivo } as any;
     return result;
   }

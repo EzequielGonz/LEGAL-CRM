@@ -119,14 +119,14 @@ async function ultimoEntrante(conversationId: string): Promise<{ fecha: Date | n
   const t = (data as any)?.created_at ? new Date((data as any).created_at) : null;
   return {
     fecha: t && Number.isFinite(t.getTime()) ? t : null,
-    // 06/12: si llegó al número de Penal (archivado), desde Civil solo sale una plantilla.
+    // 06/12: si llegó al línea de Penal (sin uso en Meta), desde Civil solo sale una plantilla.
     porLineaArchivada: !!decidirLineaArchivada((data as any)?.metadata ?? null),
   };
 }
 
 /**
  * 06/12 (revisión de Ingeniería): ¿el texto libre de una persona del panel no puede salir porque la persona le
- * escribió al número de Penal (archivado)? Devuelve el motivo o null. Lo usa el envío de texto del chat.
+ * escribió al línea de Penal (sin uso en Meta)? Devuelve el motivo o null. Lo usa el envío de texto del chat.
  */
 export async function bloqueoTextoLibre(conversationId: string, ahora = new Date()): Promise<string | null> {
   const c = await cargarConversacion(conversationId);

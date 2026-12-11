@@ -35,6 +35,25 @@ export function AreaBadge({ area }: { area: Area }) {
   );
 }
 
+/**
+ * Etiqueta chica «Penal» / «Penal · urgente» para la consulta penal que entra por la línea de Civil (orden 18).
+ * Mismo estilo que `AreaBadge`; la urgente va en rojo suave como el resto de los avisos.
+ */
+export function PenalBadge({ etiqueta }: { etiqueta: { texto: string; urgente: boolean } | null | undefined }) {
+  if (!etiqueta) return null;
+  return (
+    <span
+      title="Consulta penal que entró por la línea de Civil: derivar al abogado penal"
+      className={clsx(
+        "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ring-black/5",
+        etiqueta.urgente ? "bg-red-100 text-red-700" : "bg-penal-light text-penal"
+      )}
+    >
+      {etiqueta.texto}
+    </span>
+  );
+}
+
 export const STATUS_LABEL: Record<ConversationStatus, string> = {
   nuevo: "Nuevo",
   en_conversacion: "En conversación",

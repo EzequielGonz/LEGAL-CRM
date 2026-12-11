@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { TRATAMIENTO_ATENCION } from "@/lib/captacion/reglas";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { detainedContactIds } from "@/lib/detention";
+import { etiquetaPenal } from "@/lib/juridico/marca-penal-vista";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { textoBusquedaSeguro } from "@/lib/busqueda";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
@@ -55,7 +56,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ bases: (bases ?? []).map((b: any) => ({ id: b.id, nombre: b.name, fecha: b.created_at })) });
   }
 
-  const contactsSel = q || base ? "contacts!inner(full_name, phone, imported_base_id)" : "contacts(full_name, phone, imported_base_id)";
+  const contactsSel = q || base ? "contacts!inner(full_name, phone, imported_base_id, qualification_data)" : "contacts(full_name, phone, imported_base_id, qualification_data)";
   const channelsSel = canal ? "channels!inner(type)" : "channels(type)";
   // 13/11: «esperan» y «tomados» miran el estado real del chat (igual que Hoy y la ficha), no la etiqueta de la oportunidad.
   const porChat = atencion === "esperan" || atencion === "tomados";
@@ -150,6 +151,8 @@ export async function GET(request: Request) {
         attention_state: opp?.attention_state ?? null,
         // Etapa 3: la cola humana muestra el motivo en palabras (12.2).
         attention_reason: opp?.attention_reason ? (TRATAMIENTO_ATENCION as any)[opp.attention_reason]?.label ?? opp.attention_reason : null,
+        // 10/12 (orden 18): la consulta penal que entra por Civil queda marcada en los datos del contacto.
+        etiqueta_penal: etiquetaPenal(r.contacts?.qualification_data, r.area),
         detained: det ? (det.motive === "motivo_no_confirmado" ? "retenido" : "detenido") : null,
       };
     }),

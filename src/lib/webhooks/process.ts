@@ -82,7 +82,7 @@ export async function processWhatsAppPayload(payload: any): Promise<ProcessSumma
             metadata: {
               ...parsed.metadata,
               phone_number_id: phoneNumberId,
-              // 05/12: llegó por el número de Penal (archivado) y se atiende en Civil.
+              // 05/12: llegó por el línea de Penal (sin uso en Meta) y se atiende en Civil.
               ...(porLineaPenal ? { llego_por_linea_archivada: "penal" } : {}),
             },
             aiReadable: parsed.aiReadable,

@@ -134,7 +134,7 @@ export async function FichaSection({
   const canalChat = ((conv as any)?.channels?.type as string | undefined) ?? null;
   const entranteEn = (ultimoEntranteMsj as any)?.created_at ? new Date((ultimoEntranteMsj as any).created_at) : null;
   const ahoraFicha = new Date();
-  // 06/12: si escribió al número de Penal (archivado), desde Civil solo sale una plantilla.
+  // 06/12: si escribió al línea de Penal (sin uso en Meta), desde Civil solo sale una plantilla.
   const porLineaArchivada = !!decidirLineaArchivada((ultimoEntranteMsj as any)?.metadata ?? null);
   let composicion = decidirComposicion({ ultimoEntrante: entranteEn, ahora: ahoraFicha, canal: canalChat, proveedor: "meta", llegoPorLineaArchivada: porLineaArchivada });
   if (convId && composicion.modo === "plantilla") {
