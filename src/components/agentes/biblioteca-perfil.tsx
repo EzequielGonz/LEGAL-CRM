@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { Confirmar, type PedidoConfirmacion } from "@/components/laboratorio/confirmar";
 import { irAPestana } from "./pestanas-bot";
 import "@/components/laboratorio/laboratorio.css";
+import { fechaAR } from "@/lib/fecha-ar";
 
 /**
  * 05/12 · Pestaña «Biblioteca» de Bot IA (antes /biblioteca-agentes, con los cuatro rubros juntos).
@@ -27,7 +28,7 @@ async function pedir<T = any>(url: string, cuerpo?: unknown): Promise<T> {
 function fecha(iso: string | null | undefined) {
   if (!iso) return "";
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("es-AR", { day: "numeric", month: "short", year: "numeric" });
+  return Number.isNaN(d.getTime()) ? "" : fechaAR(d, { day: "numeric", month: "short", year: "numeric" });
 }
 
 export function BibliotecaPerfil({ perfil, nombre, area }: { perfil: string; nombre: string; area: string }) {

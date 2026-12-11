@@ -112,6 +112,12 @@
 .of3-sala small { font: 500 9.5px/1 var(--cz-mono), monospace; letter-spacing: 0.08em; text-transform: uppercase; color: #a9a4b8; }
 .of3-sala.activa small { color: #f2c531; }
 
+/* QA B2/B5/B9 (11/12): aviso a la vista cuando la Oficina pasa sola al plano liviano. */
+.of3-aviso-vista { position: absolute; z-index: 46; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100% - 32px); margin: 0; padding: 8px 14px; border-radius: 14px; background: rgba(12, 11, 20, 0.82); border: 1px solid #ffffff24; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); font: 500 0.78rem/1.4 var(--cz-f), system-ui, sans-serif; color: #e9e4f2; text-align: center; }
+.of3-aviso-vista button { min-height: 32px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--of3-oro); background: none; color: #f6efe2; font: 600 0.76rem/1 var(--cz-f), system-ui, sans-serif; cursor: pointer; }
+.of3-aviso-vista button:hover { background: #ffffff10; }
+.of3-aviso-vista button:focus-visible { outline: 2px solid var(--of3-oro); outline-offset: 2px; }
+
 /* --- Cartel al entrar a una sala -------------------------------------------------------- */
 .of3-cartel-lugar { position: absolute; z-index: 55; left: 50%; top: 18%; transform: translateX(-50%); display: grid; justify-items: center; gap: 10px; pointer-events: none; text-align: center; animation: of3-cartel-sale 3.2s ease forwards; }
 .of3-cartel-lugar .pildora { padding: 5px 12px; border-radius: 999px; background: #f2c531; color: #1b1408; font: 700 0.64rem/1 var(--cz-mono), monospace; letter-spacing: 0.14em; text-transform: uppercase; }
@@ -173,8 +179,10 @@
   .of3-marca { margin-right: 92px; }
   .of3-seg .of3-neu { flex: 1; }
   .of3-salas { width: 100%; box-sizing: border-box; }
-  .of3-sala { padding: 5px 10px; }
-  .of3-sala small { display: none; }
+  /* QA B13 (11/12): en el celular las etiquetas 3D de las salas se pisaban entre sí. Las salas ya
+     están arriba, en la barra «Ir a una sala», con su nombre completo: las etiquetas flotantes se ocultan. */
+  .of3-sala { display: none; }
+  .of3-aviso-vista { position: static; transform: none; width: auto; max-width: none; }
   .of3 .of3-panel { order: 3; width: auto; top: auto; max-height: none; position: static; }
   .of3-volver { position: fixed; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 30; }
   .of3-teclas { display: none; }

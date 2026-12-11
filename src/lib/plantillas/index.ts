@@ -14,6 +14,7 @@ import { motivoOtroRubro, ordenParaElMotor, revisionDe } from "@/lib/plantillas/
 import { slugDeRubro } from "@/lib/rubros";
 import { esPlantillaDelRubro } from "@/lib/chat/reapertura";
 import { findWabaTemplate, listWabaPhoneNumberIds, listWabaTemplates, MetaApiError, metaErrorText } from "@/lib/plantillas/meta";
+import { fechaAR } from "@/lib/fecha-ar";
 
 /**
  * Catálogo de plantillas (pregunta 22, bloque 1.8): lectura desde Meta,
@@ -346,7 +347,7 @@ export class AssignmentError extends Error {
 export function templateProblems(tpl: CatalogTemplateRow, lineWaba: string | null): string[] {
   const p: string[] = [];
   if (!isSendable(tpl.status)) p.push(`Está ${statusLabel(tpl.status)}: solo se envían plantillas aprobadas`);
-  if (tpl.missing_since) p.push(`Ya no figura en Meta desde el ${new Date(tpl.missing_since).toLocaleDateString("es-AR")}`);
+  if (tpl.missing_since) p.push(`Ya no figura en Meta desde el ${fechaAR(tpl.missing_since)}`);
   if (!tpl.campaign_compatible) p.push(...(tpl.incompatibilities ?? []));
   if (!lineWaba) p.push("La línea no tiene cargado el identificador de su cuenta de WhatsApp Business");
   else if (lineWaba !== tpl.waba_id) p.push("Es de otra cuenta de WhatsApp Business que la de la línea");

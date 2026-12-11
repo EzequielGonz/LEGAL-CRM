@@ -8,6 +8,7 @@ import { CancelAppointmentButton } from "@/components/prospectos/cancel-appointm
 import { FichaSection } from "@/components/ficha/ficha-section";
 import { EnlaceDetalle, EnlaceVolver } from "@/components/ui/enlaces-navegacion";
 import { volverSeguro } from "@/lib/navegacion";
+import { fechaHoraAR } from "@/lib/fecha-ar";
 
 export const dynamic = "force-dynamic";
 
@@ -134,7 +135,7 @@ export default async function ProspectoDetailPage(
           <ul className="mb-4 space-y-2">
             {appointments.map((a) => (
               <li key={a.id} className="flex items-center justify-between text-sm">
-                <span>{new Date(a.starts_at).toLocaleString("es-AR")}</span>
+                <span>{fechaHoraAR(a.starts_at)}</span>
                 <div className="flex items-center gap-3">
                   <span className="text-slate-500">{a.status}</span>
                   {a.status !== "cancelada" && <CancelAppointmentButton appointmentId={a.id} />}

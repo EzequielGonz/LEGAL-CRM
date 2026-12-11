@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { abrirAsistente } from "@/components/asistente/asistente-panel";
 import { pedirConfirmacion } from "@/components/ui/dialogo-confirmar";
+import { fechaAR } from "@/lib/fecha-ar";
 
 interface Rol {
   id: string;
@@ -187,7 +188,7 @@ export function RolesPorBase({ perfil }: { perfil: string }) {
                   <div className="min-w-0">
                     <p className="truncate font-medium text-slate-900">{b.name}</p>
                     <p className="text-xs text-slate-600">
-                      {b.created_rows ?? 0} contactos · {new Date(b.created_at).toLocaleDateString("es-AR")}
+                      {b.created_rows ?? 0} contactos · {fechaAR(b.created_at)}
                     </p>
                   </div>
                   <select

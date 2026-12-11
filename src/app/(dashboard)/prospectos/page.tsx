@@ -15,6 +15,7 @@ import { RUBRO_IDS } from "@/lib/rubros";
 import { textoBusquedaSeguro } from "@/lib/busqueda";
 import { EnlaceDetalle } from "@/components/ui/enlaces-navegacion";
 import { estadoCorto } from "@/lib/inicio";
+import { fechaAR } from "@/lib/fecha-ar";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Prospectos" };
@@ -270,7 +271,7 @@ export default async function ProspectosPage(props: { searchParams: Promise<Para
                     )}
                   </td>
                   <td className="solo-avanzado px-4 py-3 text-xs text-slate-700">{ATTENTION_STATE_LABEL[r.attention_state] ?? r.attention_state}</td>
-                  <td className="px-4 py-3 tabular-nums text-slate-600">{new Date(r.created_at).toLocaleDateString("es-AR")}</td>
+                  <td className="px-4 py-3 tabular-nums text-slate-600">{fechaAR(r.created_at)}</td>
                 </tr>
               );
             })}

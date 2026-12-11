@@ -15,6 +15,7 @@ import { getBaseQuality } from "@/lib/bases/quality";
 import { MATCH_KIND_LABEL, type MatchKind } from "@/lib/bases/import";
 import { DETENTION_LABEL, type DetentionMotive } from "@/lib/detention";
 import { AREA_TO_RUBRO_ID, slugDeRubro } from "@/lib/rubros";
+import { fechaAR, fechaHoraAR } from "@/lib/fecha-ar";
 
 const PAGE_SIZE = 100;
 
@@ -34,7 +35,7 @@ const FILTERS: { key: string; label: string }[] = [
 function previousLabel(p: any): string | null {
   if (!p) return null;
   const parts: string[] = [];
-  if (p.fecha) parts.push(new Date(p.fecha).toLocaleDateString("es-AR"));
+  if (p.fecha) parts.push(fechaAR(p.fecha));
   if (p.campana) parts.push(`campaña «${p.campana}»`);
   if (p.linea) parts.push(`línea ${p.linea}`);
   if (p.estado === "respondio") parts.push("respondió");
@@ -179,8 +180,8 @@ export async function BaseDetailView({
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">{base.name}</h1>
           <p className="text-sm text-slate-500">
-            {base.source_label} · {base.file_name ?? "sin archivo"} · {new Date(base.created_at).toLocaleString("es-AR")}
-            {base.archived_at ? ` · archivada el ${new Date(base.archived_at).toLocaleDateString("es-AR")}` : ""}
+            {base.source_label} · {base.file_name ?? "sin archivo"} · {fechaHoraAR(base.created_at)}
+            {base.archived_at ? ` · archivada el ${fechaAR(base.archived_at)}` : ""}
           </p>
         </div>
         <div className="flex items-center gap-3">

@@ -14,8 +14,7 @@
  * Funciones que se mantienen: aprobar, pedir cambios, descartar, dejar tarea y «Arrancar ahora»
  * (este componente recibe esas piezas ya armadas desde `oficina.tsx`).
  */
-import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PlanoEdificio } from "@/components/cerebro/oficina-edificio-css";
 import { anuncioDeEntrega, COLOR_AREA, COLOR_ESTADO, ETIQUETA_VISUAL, type EstadoVisual, type PuestoVisual } from "@/lib/oficina/escena";
 import { SALAS_ORDEN } from "@/lib/oficina/edificio";
@@ -24,23 +23,64 @@ import { etapaDe, type Area, type TareaOficina } from "@/lib/oficina/reglas";
 import { NOMBRE_MOTOR, SECTORES } from "@/lib/oficina/sectores";
 import { SUGERENCIAS, enlaceJarvis, iniciales, mensajesDelEquipo, respuestaAgente, type Lugar, type Pregunta } from "@/lib/oficina/recorrido";
 import type { Calidad, Vista3D } from "@/components/cerebro/oficina-reel-3d";
+import { cargarConReintento, clasificarGPU, elegirModoInicial } from "@/lib/oficina/capacidad";
 
-const cargarEscena3D = () => import("@/components/cerebro/oficina-reel-3d");
+const importarEscena3D = () => import("@/components/cerebro/oficina-reel-3d");
+let escenaEnCamino: ReturnType<typeof importarEscena3D> | null = null;
+/**
+ * QA B2 (11/12): si un trozo de three.js no baja (red del celular, publicación nueva en el medio),
+ * se reintenta una vez. Si falla igual, se olvida la promesa: «Ver en 3D» la vuelve a pedir de cero.
+ */
+function cargarEscena3D(): ReturnType<typeof importarEscena3D> {
+  escenaEnCamino ??= cargarConReintento(importarEscena3D, { reintentos: 1, esperaMs: 800 }).catch((error: unknown) => {
+    escenaEnCamino = null;
+    throw error;
+  });
+  return escenaEnCamino;
+}
 // Velocidad: el código de la escena empieza a bajar apenas carga este módulo en el navegador, sin esperar el chequeo de WebGL.
-if (typeof window !== "undefined") void cargarEscena3D();
-const Escena3D = dynamic(cargarEscena3D, { ssr: false, loading: () => null });
+if (typeof window !== "undefined") void cargarEscena3D().catch(() => undefined);
+
+/**
+ * Barrera AFUERA de la carga perezosa (QA B2): antes el error de un trozo que no bajaba subía hasta
+ * `error.tsx` y la pantalla entera mostraba «Algo salió mal». Ahora la Oficina pasa al plano liviano.
+ */
+class BarreraEscena extends Component<{ alFallar: () => void; children: ReactNode }, { error: boolean }> {
+  state = { error: false };
+  static getDerivedStateFromError() {
+    return { error: true };
+  }
+  componentDidCatch(error: unknown) {
+    console.error("Oficina 3D: no se pudo cargar la escena, paso al plano liviano.", error);
+    this.props.alFallar();
+  }
+  render() {
+    return this.state.error ? null : this.props.children;
+  }
+}
 
 type Modo = "pendiente" | "3d" | "liviano";
 type Seccion = "agentes" | "ok" | "tarea" | "actividad";
 
-function hayWebGL(): boolean {
+/** WebGL 2 y el nombre del renderizador (para no pedirle calidad alta a un equipo sin placa, QA B9). */
+function detectarWebGL(): { ok: boolean; renderer: string | null } {
   try {
     const c = document.createElement("canvas");
-    return !!c.getContext("webgl2");
+    const gl = c.getContext("webgl2");
+    if (!gl) return { ok: false, renderer: null };
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    const renderer = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? "") || null;
+    // El lienzo de prueba no se usa más: se suelta su contexto para no ocupar memoria de gráficos.
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return { ok: true, renderer };
   } catch {
-    return false;
+    return { ok: false, renderer: null };
   }
 }
+
+const AVISO_SIN_PLACA = "Este equipo dibuja sin placa de video: te muestro el plano liviano, que anda rápido.";
+const AVISO_FALLO_CARGA = "No se pudo cargar la vista 3D (la conexión cortó una parte). Te muestro el plano liviano.";
+const AVISO_CONTEXTO = "La vista 3D se cortó porque el equipo liberó la memoria de gráficos. Te muestro el plano liviano.";
 
 function hace(iso: string): string {
   const min = Math.round((Date.now() - Date.parse(iso)) / 60000);
@@ -100,7 +140,13 @@ export function OficinaVisual({
   const [forzado, setForzado] = useState<"3d" | "liviano" | null>(null);
   const [reducido, setReducido] = useState(false);
   const [movil, setMovil] = useState(false);
-  const [calidad, setCalidad] = useState<Calidad>("alta");
+  const [calidad, setCalidad] = useState<Calidad>("media");
+  const [preferirLiviano, setPreferirLiviano] = useState(false);
+  const [avisoVista, setAvisoVista] = useState<string | null>(null);
+  // La escena perezosa vive en estado: si la carga falló, «Ver en 3D» arma una nueva (React recuerda el error de la anterior).
+  const [Escena3D, setEscena3D] = useState(() => lazy(cargarEscena3D));
+  const [falloCarga, setFalloCarga] = useState(false);
+  const [intento3d, setIntento3d] = useState(0);
   const [listo3d, setListo3d] = useState(false);
   const [pausa, setPausa] = useState(false);
   const [enPantalla, setEnPantalla] = useState(true);
@@ -127,11 +173,19 @@ export function OficinaVisual({
     };
     leer();
     setMontado(true);
-    setWebgl(hayWebGL());
+    const gl = detectarWebGL();
+    setWebgl(gl.ok);
     setPanelAbierto(!mq.matches);
-    const q = new URLSearchParams(window.location.search).get("calidad");
-    const memoria = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
-    setCalidad(q === "alta" || q === "media" || q === "baja" ? q : mq.matches || memoria <= 4 ? "baja" : "alta");
+    const inicial = elegirModoInicial({
+      pedida: new URLSearchParams(window.location.search).get("calidad"),
+      movil: mq.matches,
+      memoriaGB: (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
+      nucleos: navigator.hardwareConcurrency || undefined,
+      gpu: clasificarGPU(gl.renderer),
+    });
+    setCalidad(inicial.calidad);
+    setPreferirLiviano(inicial.liviano);
+    if (gl.ok && inicial.liviano) setAvisoVista(AVISO_SIN_PLACA);
     mq.addEventListener("change", leer);
     rm.addEventListener("change", leer);
     return () => {
@@ -142,9 +196,31 @@ export function OficinaVisual({
 
   useEffect(() => {
     if (!montado) return;
-    const por = forzado ?? (webgl ? "3d" : "liviano");
+    const por = forzado ?? (webgl && !preferirLiviano ? "3d" : "liviano");
     setModo(por === "3d" && !webgl ? "liviano" : por);
-  }, [forzado, webgl, montado]);
+  }, [forzado, webgl, preferirLiviano, montado]);
+
+  /** Algo de la escena 3D falló: plano liviano, con aviso a la vista (nunca la pantalla de error general). */
+  const pasarALiviano = useCallback((aviso: string) => {
+    setForzado("liviano");
+    setAvisoVista(aviso);
+    setAnuncio(aviso);
+  }, []);
+  const falloLaCarga = useCallback(() => {
+    setFalloCarga(true);
+    pasarALiviano(AVISO_FALLO_CARGA);
+  }, [pasarALiviano]);
+  const falloLaEscena = useCallback(() => pasarALiviano(AVISO_FALLO_CARGA), [pasarALiviano]);
+  const seCortoElContexto = useCallback(() => pasarALiviano(AVISO_CONTEXTO), [pasarALiviano]);
+  const verEn3D = useCallback(() => {
+    if (falloCarga) {
+      setEscena3D(() => lazy(cargarEscena3D));
+      setFalloCarga(false);
+    }
+    setIntento3d((n) => n + 1);
+    setAvisoVista(null);
+    setForzado("3d");
+  }, [falloCarga]);
 
   useEffect(() => {
     if (modo !== "3d") setListo3d(false);
@@ -337,24 +413,40 @@ export function OficinaVisual({
         )}
         {escena3d && (
           <div className="cz-ed-canvas" aria-hidden="true">
-            <Escena3D
-              salas={salas}
-              hojas={hojas}
-              vista={vista}
-              conPanel={conPanel}
-              animar={animar}
-              activa={enPantalla && pestanaVisible}
-              reducido={reducido}
-              calidad={calidad}
-              resaltada={resaltada}
-              agenteSel={agenteSel}
-              alEntrar={entrar}
-              alCambiarLugar={alCambiarLugar}
-              alElegirAgente={elegirAgente}
-              alListo={() => setListo3d(true)}
-              alFallar={() => setForzado("liviano")}
-            />
+            <BarreraEscena key={intento3d} alFallar={falloLaCarga}>
+              <Suspense fallback={null}>
+                <Escena3D
+                  salas={salas}
+                  hojas={hojas}
+                  vista={vista}
+                  conPanel={conPanel}
+                  animar={animar}
+                  activa={enPantalla && pestanaVisible}
+                  reducido={reducido}
+                  calidad={calidad}
+                  resaltada={resaltada}
+                  agenteSel={agenteSel}
+                  alEntrar={entrar}
+                  alCambiarLugar={alCambiarLugar}
+                  alElegirAgente={elegirAgente}
+                  alListo={() => setListo3d(true)}
+                  alFallar={falloLaEscena}
+                  alPerderContexto={seCortoElContexto}
+                />
+              </Suspense>
+            </BarreraEscena>
           </div>
+        )}
+
+        {!escena3d && avisoVista && (
+          <p className="of3-aviso-vista">
+            {avisoVista}
+            {webgl && (
+              <button type="button" onClick={verEn3D}>
+                Probar el 3D
+              </button>
+            )}
+          </p>
         )}
 
         {/* Barra de arriba, como en el reel: marca, vista aérea / recorrer y salas. */}
@@ -541,7 +633,7 @@ export function OficinaVisual({
               {pausa || reducido ? "Animaciones en pausa" : "Pausar animaciones"}
             </button>
             {webgl && (
-              <button type="button" onClick={() => setForzado(escena3d ? "liviano" : "3d")}>
+              <button type="button" onClick={() => (escena3d ? setForzado("liviano") : verEn3D())}>
                 {escena3d ? "Ver plano liviano" : "Ver en 3D"}
               </button>
             )}

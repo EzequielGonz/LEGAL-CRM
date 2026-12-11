@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { fechaHoraAR } from "@/lib/fecha-ar";
 
 const EVENT_LABEL: Record<string, string> = {
   ingreso: "Ingreso",
@@ -103,7 +104,7 @@ export function AccessSettings({
         Después de 5 intentos desde un mismo dispositivo o red, ese origen espera 15 minutos; si hay 30 intentos fallidos en total, el ingreso se pausa 15 minutos para todos (no afecta a las sesiones abiertas).
         {pinUpdatedAt && (
           <>
-            {" "}Último cambio: {new Date(pinUpdatedAt).toLocaleString("es-AR")}
+            {" "}Último cambio: {fechaHoraAR(pinUpdatedAt)}
             {pinSource === "inicial" ? " (PIN inicial)" : pinSource === "recuperacion" ? " (recuperación)" : " (desde el panel)"}.
           </>
         )}
@@ -157,7 +158,7 @@ export function AccessSettings({
                 <span className="text-slate-700">{EVENT_LABEL[e.kind] ?? e.kind}</span>
                 <span className="text-slate-400">
                   {e.device ? `${e.device} · ` : ""}
-                  {new Date(e.at).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                  {fechaHoraAR(e.at, { hourCycle: "h23", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
                 </span>
               </li>
             ))}

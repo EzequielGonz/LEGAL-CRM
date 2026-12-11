@@ -4,6 +4,7 @@ import { resolveRowFields, type ColumnMapping } from "./mapping";
 import { checkRow } from "./validate";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import type { Area } from "@/lib/supabase/database.types";
+import { fechaHoraAR } from "@/lib/fecha-ar";
 
 const UNIQUE_VIOLATION = "23505";
 
@@ -85,7 +86,7 @@ export interface ImportBaseSummary {
 
 export class RepeatedImportError extends Error {
   constructor(public previous: { id: string; name: string; created_at: string }) {
-    super(`Este archivo ya se importó en la base «${previous.name}» el ${new Date(previous.created_at).toLocaleString("es-AR")}.`);
+    super(`Este archivo ya se importó en la base «${previous.name}» el ${fechaHoraAR(previous.created_at)}.`);
     this.name = "RepeatedImportError";
   }
 }

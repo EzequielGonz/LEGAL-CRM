@@ -5,6 +5,7 @@ import { abrirAsistente } from "@/components/asistente/asistente-panel";
 import { pedidoParaAsistente } from "@/lib/agentes/informe-mejoras-texto";
 import { pedirConfirmacion } from "@/components/ui/dialogo-confirmar";
 import { cantidad } from "@/lib/textos/pantalla";
+import { fechaAR, fechaHoraAR } from "@/lib/fecha-ar";
 
 type Destino = "conocimiento" | "rol";
 
@@ -170,9 +171,9 @@ function VistaInforme({ perfil, informe, onAplicada }: { perfil: string; informe
   const r = informe.resultado ?? {};
   const m = informe.metricas ?? {};
   return (
-    <article className="space-y-4" aria-label={`Informe del ${new Date(informe.creado_at).toLocaleDateString("es-AR")}`}>
+    <article className="space-y-4" aria-label={`Informe del ${fechaAR(informe.creado_at)}`}>
       <p className="text-xs text-slate-600">
-        {new Date(informe.creado_at).toLocaleString("es-AR")} · últimos {informe.dias} días · {informe.conversaciones} conversaciones leídas
+        {fechaHoraAR(informe.creado_at)} · últimos {informe.dias} días · {informe.conversaciones} conversaciones leídas
         {m.conversaciones != null ? ` · ${m.con_respuesta_de_la_persona ?? 0} con respuesta de la persona, ${m.con_respuesta_del_bot ?? 0} con respuesta del bot, ${m.atendidas_por_el_equipo ?? 0} con intervención del equipo` : ""}
       </p>
       {informe.estado === "procesando" ? (

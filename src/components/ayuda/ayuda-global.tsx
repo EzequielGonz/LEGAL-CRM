@@ -27,9 +27,9 @@ export function AyudaGlobal() {
       <PaletaBusqueda />
       <RecorridoTutorial />
       {general && (
-        <div className="ayuda-flotante" role="group" aria-label="Ayuda">
+        <div className="ayuda-flotante" role="group" aria-label="Ayuda" data-pantalla={pathname.split("/")[1] || undefined}>
           <button type="button" onClick={abrirBuscador} className="ayuda-flotante-boton" aria-keyshortcuts="Control+K Meta+K">
-            Buscar <kbd aria-hidden="true">{atajo}</kbd>
+            Buscar {atajo ? <kbd aria-hidden="true">{atajo}</kbd> : null}
           </button>
           <button type="button" onClick={verRecorrido} className="ayuda-flotante-boton" data-prendido={modo ? "1" : undefined}>
             Ver recorrido

@@ -37,9 +37,10 @@ import {
 import { COLOR_AREA, COLOR_ESTADO, type PuestoVisual } from "@/lib/oficina/escena";
 import type { Area } from "@/lib/oficina/reglas";
 import type { SalaVisual } from "@/lib/oficina/panel";
+import type { CalidadEscena } from "@/lib/oficina/capacidad";
 
 export type Vista3D = { tipo: "aerea" } | { tipo: "dentro"; lugar: Lugar; n: number };
-export type Calidad = "alta" | "media" | "baja";
+export type Calidad = CalidadEscena;
 
 export interface Escena3DProps {
   salas: Record<Area, SalaVisual>;
@@ -57,6 +58,8 @@ export interface Escena3DProps {
   alElegirAgente: (clave: string) => void;
   alListo: () => void;
   alFallar: () => void;
+  /** El navegador soltó el contexto WebGL (iPhone al cambiar de app, poca memoria): el lienzo queda negro. */
+  alPerderContexto?: () => void;
 }
 
 const MODELOS = ["casual_male", "casual_female", "suit_male", "suit_female", "worker_female", "casual2_male"] as const;
@@ -662,6 +665,29 @@ function PantallaCarga({ visible }: { visible: boolean }) {
   );
 }
 
+/**
+ * QA B5 (11/12): si el navegador pierde el contexto WebGL la escena quedaba negra con las etiquetas
+ * flotando. Se avisa arriba para pasar al plano liviano; desde ahí «Ver en 3D» arma un lienzo nuevo.
+ */
+function VigiaContexto({ alPerder }: { alPerder?: () => void }) {
+  const gl = useThree((s) => s.gl);
+  const aviso = useRef(alPerder);
+  useEffect(() => {
+    aviso.current = alPerder;
+  }, [alPerder]);
+  useEffect(() => {
+    const lienzo = gl.domElement;
+    const perdido = (e: Event) => {
+      // Sin preventDefault el navegador no intenta devolver el contexto.
+      e.preventDefault();
+      aviso.current?.();
+    };
+    lienzo.addEventListener("webglcontextlost", perdido);
+    return () => lienzo.removeEventListener("webglcontextlost", perdido);
+  }, [gl]);
+  return null;
+}
+
 class Barrera extends Component<{ alFallar: () => void; children: ReactNode }, { error: boolean }> {
   state = { error: false };
   static getDerivedStateFromError() {
@@ -676,7 +702,7 @@ class Barrera extends Component<{ alFallar: () => void; children: ReactNode }, {
 }
 
 export default function OficinaReel3D(props: Escena3DProps) {
-  const { salas, hojas, vista, conPanel, animar, activa, reducido, resaltada, agenteSel, alEntrar, alCambiarLugar, alElegirAgente, alListo, alFallar } = props;
+  const { salas, hojas, vista, conPanel, animar, activa, reducido, resaltada, agenteSel, alEntrar, alCambiarLugar, alElegirAgente, alListo, alFallar, alPerderContexto } = props;
   const [calidad, setCalidad] = useState<Calidad>(props.calidad);
   const [listo, setListo] = useState(false);
   const caminata = useRef<Recorrido>({ x: 0, z: 0, yaw: 0, pitch: 0, destino: null, teclas: new Set() });
@@ -709,6 +735,7 @@ export default function OficinaReel3D(props: Escena3DProps) {
             scene.fog = new THREE.Fog("#0a0e1a", 70, 150);
           }}
         >
+          <VigiaContexto alPerder={alPerderContexto} />
           <PerformanceMonitor onDecline={() => setCalidad((c) => (c === "alta" ? "media" : "baja"))} flipflops={2} />
           <hemisphereLight args={["#6f80b8", "#3a2614", 1.1]} />
           <ambientLight intensity={0.25} />

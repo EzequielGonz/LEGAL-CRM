@@ -66,12 +66,14 @@ export function perfilDeLaPantalla(): SlugPerfil | null {
 
 /**
  * 11/12 (Dirección): el atajo de la búsqueda como se ve en el teclado de la persona: «⌘K» en Mac, «Ctrl K» en el
- * resto. Se averigua en el navegador, después de hidratar (en el servidor, «Ctrl K»).
+ * resto, y nada en pantallas táctiles sin teclado. Se averigua en el navegador, después de hidratar (en el servidor, «Ctrl K»).
  */
 export function useTextoAtajoBuscar(): string {
   const [texto, setTexto] = useState("Ctrl K");
   useEffect(() => {
-    if (/Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)) setTexto("⌘K");
+    // QA B13 (11/12): en un teléfono o una tableta sin teclado el atajo no sirve; no se muestra.
+    if (window.matchMedia("(hover: none) and (pointer: coarse)").matches) setTexto("");
+    else if (/Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)) setTexto("⌘K");
   }, []);
   return texto;
 }
