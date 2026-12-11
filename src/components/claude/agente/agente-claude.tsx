@@ -7,7 +7,7 @@
  * vivo (qué ejecuta y qué edita), los archivos cambiados con su diff, los
  * botones de confirmación, «Frenar» y el costo de la sesión.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Markdown } from "@/components/claude/markdown";
 import { PanelCambios } from "@/components/claude-code/panel-cambios";
 import { TarjetaPropuesta } from "@/components/asistente/asistente-panel";
