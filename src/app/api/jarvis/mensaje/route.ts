@@ -77,7 +77,7 @@ export async function POST(request: Request) {
   if (!process.env.GEMINI_API_KEY) return sinIA("sin_clave");
 
   // Tope de gasto de IA (USD 30 al mes, compartido): si se llegó, Jarvis no llama al modelo y lo dice claro.
-  const tope = await chequearTopeGemini({ rubroId: rubroDelAlcance(alcance) });
+  const tope = await chequearTopeGemini({ rubroId: rubroDelAlcance(alcance) }, new Date(), "en_vivo");
   if (tope.bloquea) return sinIA("tope");
   // 10/12: si Gemini contestó 402 (sin crédito) hace menos de 15 min, no se vuelve a llamar: se contesta con los números.
   if (await geminiFrenadoPorCredito().catch(() => false)) return sinIA("sin_credito");

@@ -12,7 +12,8 @@ export async function POST(request: Request, props: { params: Promise<{ area: st
     return NextResponse.json({ error: "Área inválida" }, { status: 400 });
   }
 
-  const body = await request.json();
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== "object") return NextResponse.json({ error: "El pedido no trae un JSON válido." }, { status: 400 });
   const supabase = createAdminClient();
 
   const { error } = await supabase

@@ -40,7 +40,7 @@ export async function POST(request: Request) {
     campaignId = (camp as any).id;
   }
   // 11/12 (auditoría B): con el tope de gasto del mes alcanzado no se prueba el bot real.
-  const tope = await chequearTopeGemini({ rubroId: RUBRO_IDS[perfil] });
+  const tope = await chequearTopeGemini({ rubroId: RUBRO_IDS[perfil] }, new Date(), "en_vivo");
   if (tope.bloquea) return NextResponse.json({ error: "Se llegó al tope de gasto de IA configurado: por ahora no se puede probar el bot real." }, { status: 429 });
   try {
     const r = await probarBotReal({

@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { bytesDelCuerpo, limitarCuerpoSinFirma } from "@/lib/webhooks/cuerpo-limitado";
+import { bytesDelCuerpo, debeGuardarSinFirma, limitarCuerpoSinFirma } from "@/lib/webhooks/cuerpo-limitado";
 import { esSinFirma } from "@/lib/webhooks/reprocesar";
 
 export { esSinFirma };
@@ -56,6 +56,11 @@ export async function quarantineWebhook(input: {
 }): Promise<void> {
   try {
     const supabase = createAdminClient();
+    // 11/12 noche: sin firma, además del tamaño, un máximo por hora (lo demás solo se cuenta acá).
+    if (esSinFirma(input.reason) && !debeGuardarSinFirma(await retenidosSinFirmaUltimaHora(supabase))) {
+      console.warn("[webhook] Demasiados retenidos sin firma en la última hora: no se guarda el cuerpo.", { source: input.source, reason: input.reason, bytes: bytesDelCuerpo(input.payload) });
+      return;
+    }
     const fila = {
       source: input.source,
       reason: input.reason,
@@ -82,6 +87,20 @@ export async function quarantineWebhook(input: {
  * `rubro_id` (migración 0637 sin aplicar), vuelve a intentar sin ella: un mensaje retenido
  * nunca se pierde por el orden en que se publica el código y se aplica la base.
  */
+/** Retenidos sin firma sin revisar de la última hora (null si no se pudo contar). */
+async function retenidosSinFirmaUltimaHora(supabase: ReturnType<typeof createAdminClient>): Promise<number | null> {
+  try {
+    const { count, error } = await (supabase.from("webhook_quarantine") as any)
+      .select("id", { count: "exact", head: true })
+      .is("reviewed_at", null)
+      .in("reason", ["firma_invalida", "firma_ausente"])
+      .gte("received_at", new Date(Date.now() - 3_600_000).toISOString());
+    return error ? null : Number(count ?? 0);
+  } catch {
+    return null;
+  }
+}
+
 export async function insertarRetenido<F extends { rubro_id?: string | null }>(
   fila: F,
   insertar: (fila: Omit<F, "rubro_id"> | F) => Promise<{ message: string } | null>

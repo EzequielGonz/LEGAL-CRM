@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { enfocarCampo } from "@/components/nivel/nivel";
+import { limpiarSvg } from "@/lib/contenido/svg-seguro";
 import { fechaAR, fechaHoraAR } from "@/lib/fecha-ar";
 
 /**
@@ -240,7 +241,7 @@ export function GeneradorPiezas({ perfil }: { perfil: string }) {
         <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {vista.map((p, i) => (
             <li key={i} className="rounded-lg border border-slate-200 p-2">
-              <div className="mb-1 aspect-square w-full overflow-hidden rounded bg-slate-100" dangerouslySetInnerHTML={{ __html: p.svg }} />
+              <div className="mb-1 aspect-square w-full overflow-hidden rounded bg-slate-100" dangerouslySetInnerHTML={{ __html: limpiarSvg(p.svg) }} />
               <p className="text-xs text-slate-500">
                 {p.canal} · {p.pilar} · {fechaHoraAR(p.fecha, { hourCycle: "h23", dateStyle: "short", timeStyle: "short" })}
               </p>
