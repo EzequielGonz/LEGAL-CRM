@@ -81,6 +81,27 @@ function placa(ctx, nombre, blur, z, ox, oy) { const b = PLACAS[nombre + ':b'][b
 
 function aplicar(ctx, cam, z, cx = W / 2, cy = H / 2) { ctx.translate(W / 2 + cam.mano.x, H / 2 + cam.mano.y); ctx.rotate(cam.mano.r); ctx.scale(z * cam.punch, z * cam.punch); ctx.translate(-cx, -cy); }
 
+// boca por sílabas: el visema del cuadro solo mientras suena la frase de la escena
+const vozEn = (e, t) => e.palabras.length > 0 && t >= e.palabras[0][0] - .05 && t <= e.palabras[e.palabras.length - 1][1] + .05;
+const visemaEn = (e, t) => vozEn(e, t) && TL.visemas ? (TL.visemas[Math.floor(t * TL.fps)] || null) : null;
+// acentos: las palabras de énfasis (y las largas, más suave) marcan el compás del gesto, la cabeza y las cejas.
+// El golpe arranca ~0,1 s antes de la palabra, como en el habla real (el gesto se adelanta a la sílaba tónica).
+const ACENTOS = new Map();
+function acentoDe(e) { const clave = e.t0 + '|' + (e.dice || ''); if (ACENTOS.has(clave)) return ACENTOS.get(clave);
+  const enf = (e.enfasis || []).flatMap(x => String(x).split(/\s+/)).map(nw).filter(Boolean);
+  const golpes = (e.palabras || []).map(p => [p[0], enf.includes(nw(p[2])) ? 1 : nw(p[2]).length >= 7 ? .45 : 0]).filter(g => g[1] > 0);
+  const f = tt => { let v = 0; for (const [a, amp] of golpes) { const d = tt - a + .1; if (d <= 0 || d > .9) continue; v = Math.max(v, amp * (d < .1 ? d / .1 : Math.exp(-(d - .1) * 6))); } return v; };
+  ACENTOS.set(clave, f); return f; }
+// gesto que coincide con lo que se dice (sin texto en pantalla)
+function accionDe(e) { const txa = sinT((e.dice || '') + ' ' + (e.muestra || ''));
+  if (/rodilla/.test(txa) && /toca|agarra|frota|duele|mano/.test(txa)) return 'rodilla';
+  if (/se toca la cabeza|mano en la frente|se agarra la cabeza/.test(txa)) return 'cabeza';
+  if (/anota|escribe|calculadora|suma|tipea|teclea/.test(txa)) return 'escribe';
+  if (/\bpara\.|\bfrena\b|\bstop\b/.test(sinT(e.dice || ''))) return 'para';
+  if (/no sabe|tampoco sabe|ni idea|quien sabe/.test(txa)) return 'encoge';
+  if (/despliega|abre la|muestra el|muestra la/.test(txa)) return 'muestra';
+  return null; }
+const emoAntes = ei => { for (let j = ei - 1; j >= 0; j--) { const p = TL.escenas[j]; if (['personaje', 'calle', 'impacto', 'contraste'].includes(p.plano)) return emoDe(p); } return null; };
 const hablaEn = (e, t) => { const f = Math.floor(t * TL.fps); const en = e.palabras.length && t >= e.palabras[0][0] - .05 && t <= e.palabras[e.palabras.length - 1][1] + .05; return en ? (TL.boca[f] || 0) : 0; };
 const propDe = () => PER.prop ? (c => PROPS[PER.prop](c, {acc: M.acc})) : null;
 
@@ -90,21 +111,37 @@ function insertoRodilla(ctx, e, t, ei, cam) {
   ctx.save(); placa(ctx, lugarFijo(ei + 1), 'f', 1.15, 0, 0); ctx.restore(); ctx.fillStyle = rgba(M.fondo, .35); ctx.fillRect(0, 0, W, H);
   const piel = PJ.A.piel, remera = PJ.A.color || M.apoyo, pant = '#2b2f3a'; const u = t - e.t0;
   ctx.save(); aplicar(ctx, cam, 1.04 + .03 * u); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  const K = [560, 800];
-  // pierna: muslo y canilla, con volumen
-  ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 330; ctx.beginPath(); ctx.moveTo(-160, 1320); ctx.lineTo(K[0], K[1] + 20); ctx.lineTo(820, 1700); ctx.stroke();
-  ctx.strokeStyle = pant; ctx.lineWidth = 300; ctx.beginPath(); ctx.moveTo(-160, 1300); ctx.lineTo(K[0], K[1]); ctx.lineTo(800, 1680); ctx.stroke();
-  ctx.strokeStyle = sh(pant, .18); ctx.lineWidth = 60; ctx.beginPath(); ctx.moveTo(-100, 1180); ctx.lineTo(K[0] - 30, K[1] - 110); ctx.stroke();
-  ctx.strokeStyle = sh(pant, .3); ctx.lineWidth = 6; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(K[0] + 10, K[1] + 10, 70 + i * 22, -2.6, -1.2); ctx.stroke(); }
+  const K = [560, 800]; const lin = c => rgba(sh(c, -.6), .9);
+  // miembro con volumen: contorno que se afina entre puntos (ancho por punto), relleno, luz de un lado y sombra del otro
+  const miembro = (P, A, col) => { const izq = [], der = []; for (let i = 0; i < P.length; i++) { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)];
+      const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1, nx = -dy / d, ny = dx / d; izq.push([P[i][0] + nx * A[i] / 2, P[i][1] + ny * A[i] / 2]); der.push([P[i][0] - nx * A[i] / 2, P[i][1] - ny * A[i] / 2]); }
+    const forma = () => { ctx.beginPath(); ctx.moveTo(izq[0][0], izq[0][1]); for (let i = 1; i < izq.length; i++) { const m = [(izq[i - 1][0] + izq[i][0]) / 2, (izq[i - 1][1] + izq[i][1]) / 2]; ctx.quadraticCurveTo(izq[i - 1][0], izq[i - 1][1], m[0], m[1]); }
+      ctx.lineTo(izq[izq.length - 1][0], izq[izq.length - 1][1]); for (let i = der.length - 1; i >= 0; i--) ctx.lineTo(der[i][0], der[i][1]); ctx.closePath(); };
+    const g = ctx.createLinearGradient(izq[1][0], izq[1][1], der[1][0], der[1][1]); g.addColorStop(0, sh(col, .16)); g.addColorStop(.45, col); g.addColorStop(1, sh(col, -.3));
+    ctx.fillStyle = g; forma(); ctx.fill(); ctx.strokeStyle = lin(col); ctx.lineWidth = 7; ctx.stroke(); return {izq, der, forma}; };
+  // sombra de la pierna en el piso del plano
+  ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(520, 1660, 560, 90, -.1, 0, 7); ctx.fill();
+  // pierna sentada: muslo que viene de abajo a la izquierda, rodilla marcada y canilla que baja (jean con costura y luz)
+  const pierna = miembro([[-200, 1330], [140, 1060], [440, 860], [K[0], K[1] - 6], [650, 900], [760, 1260], [840, 1720]], [330, 312, 280, 262, 236, 210, 196], pant);
+  ctx.save(); pierna.forma(); ctx.clip();
+  ctx.strokeStyle = rgba(sh(pant, .55), .5); ctx.lineWidth = 4; ctx.setLineDash([14, 10]); ctx.beginPath(); ctx.moveTo(-200, 1450); ctx.quadraticCurveTo(300, 1000, K[0] + 40, 900); ctx.quadraticCurveTo(700, 1100, 860, 1760); ctx.stroke(); ctx.setLineDash([]);
+  ctx.strokeStyle = rgba(sh(pant, .25), .45); ctx.lineWidth = 5; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(K[0] + 30, K[1] + 90, 70 + i * 26, -2.4, -1.3); ctx.stroke(); } // pliegues detrás de la rodilla
+  const kn = ctx.createRadialGradient(K[0] - 20, K[1] - 40, 10, K[0], K[1], 170); kn.addColorStop(0, rgba(sh(pant, .35), .55)); kn.addColorStop(1, rgba(pant, 0)); ctx.fillStyle = kn; ctx.fillRect(K[0] - 200, K[1] - 200, 400, 400);
+  ctx.restore();
   // dolor: anillos que laten desde la rodilla
-  for (let i = 0; i < 3; i++) { const f = ((t * 1.6 + i / 3) % 1); ctx.strokeStyle = rgba(M.malo, (1 - f) * .75); ctx.lineWidth = 14 * (1 - f) + 2; ctx.beginPath(); ctx.arc(K[0], K[1], 120 + f * 260, 0, 7); ctx.stroke(); }
-  // brazo y mano que frota la rodilla
-  const hx = K[0] - 30 + Math.cos(t * 5) * 22, hy = K[1] - 40 + Math.sin(t * 5) * 14;
-  ctx.strokeStyle = rgba('#000', .25); ctx.lineWidth = 170; ctx.beginPath(); ctx.moveTo(-120, 240); ctx.lineTo(hx - 70, hy - 30); ctx.stroke();
-  ctx.strokeStyle = remera; ctx.lineWidth = 150; ctx.beginPath(); ctx.moveTo(-120, 220); ctx.lineTo(hx - 110, hy - 60); ctx.stroke();
-  ctx.strokeStyle = piel; ctx.lineWidth = 120; ctx.beginPath(); ctx.moveTo(hx - 150, hy - 90); ctx.lineTo(hx - 40, hy - 10); ctx.stroke();
-  ctx.fillStyle = piel; ctx.strokeStyle = rgba(sh(piel, -.4), .55); ctx.lineWidth = 5; ctx.beginPath(); ctx.ellipse(hx, hy, 105, 82, .5, 0, 7); ctx.fill(); ctx.stroke();
-  for (let i = 0; i < 4; i++) { const a = .1 + i * .32; ctx.beginPath(); ctx.ellipse(hx + Math.cos(a) * 112, hy + Math.sin(a) * 92, 26, 52, a + Math.PI / 2, 0, 7); ctx.fill(); ctx.stroke(); }
+  for (let i = 0; i < 3; i++) { const f = ((t * 1.6 + i / 3) % 1); ctx.strokeStyle = rgba(M.malo, (1 - f) * .7); ctx.lineWidth = 12 * (1 - f) + 2; ctx.beginPath(); ctx.arc(K[0], K[1], 150 + f * 260, 0, 7); ctx.stroke(); }
+  // brazo y mano que frota la rodilla en un óvalo chico (los dedos la abrazan por arriba)
+  const hx = K[0] - 20 + Math.cos(t * 5) * 20, hy = K[1] - 70 + Math.sin(t * 5) * 12; const ang = Math.atan2(hy - 160, hx + 140);
+  miembro([[-180, 150], [hx - 330, hy - 230], [hx - 140, hy - 96]], [210, 176, 150], remera);
+  ctx.fillStyle = sh(remera, -.18); ctx.save(); ctx.translate(hx - 140, hy - 96); ctx.rotate(ang); ctx.beginPath(); ctx.roundRect(-30, -78, 44, 156, 18); ctx.fill(); ctx.restore(); // puño de la manga
+  miembro([[hx - 140, hy - 96], [hx - 60, hy - 40]], [118, 112], piel);
+  ctx.save(); ctx.translate(hx, hy); ctx.rotate(ang); ctx.scale(1.3, 1.3); ctx.fillStyle = piel; ctx.strokeStyle = lin(piel); ctx.lineWidth = 5; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.ellipse(-10, 0, 92, 74, 0, 0, 7); ctx.fill(); ctx.stroke();
+  for (let i = 0; i < 4; i++) { const y = -48 + i * 32; ctx.beginPath(); ctx.roundRect(40, y - 15, 104 - Math.abs(i - 1.3) * 14, 30, 15); ctx.fill(); ctx.stroke(); } // dedos sobre la rodilla
+  ctx.fillStyle = piel; ctx.beginPath(); ctx.ellipse(28, 0, 40, 64, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.save(); ctx.translate(-10, -64); ctx.rotate(-.5); ctx.roundRect(0, -18, 92, 36, 18); ctx.restore(); ctx.fill(); ctx.stroke(); // pulgar
+  ctx.strokeStyle = rgba(sh(piel, -.4), .45); ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(-20, 10, 40, -.6, .8); ctx.stroke();
+  ctx.restore();
   ctx.restore();
 }
 
@@ -135,7 +172,7 @@ function insertoCelular(ctx, e, t, ei, cam) {
 
 function escPersonaje(ctx, e, t, ei, extra = 1) {
   const cam = camara(e, t); const emo = emoDe(e); const luz = (ei % 2) ? -1 : 1;
-  const txa = sinT((e.dice || '') + ' ' + (e.muestra || '')); const accion = /rodilla/.test(txa) && /toca|agarra|frota|duele|mano/.test(txa) ? 'rodilla' : /se toca la cabeza|mano en la frente|se agarra la cabeza/.test(txa) ? 'cabeza' : null;
+  const accion = accionDe(e);
   if (accion === 'rodilla' && FORZAR == null && cam.v % 2 === (ei === 0 ? 1 : 0)) return insertoRodilla(ctx, e, t, ei, cam);
   const tipo = FORZAR ?? (ei === 0 && cam.v === 0 ? 1 : [0, 1, 2][(cam.v + ei) % 3]); // 0 medio, 1 primer plano, 2 general
   const nom = lugarFijo(ei + cam.v);
@@ -144,7 +181,8 @@ function escPersonaje(ctx, e, t, ei, extra = 1) {
   // luz de ambiente detrás del personaje (separa figura y fondo)
   const halo = ctx.createRadialGradient(540, 700, 40, 540, 760, 760); halo.addColorStop(0, rgba(M.luzGrade, .22)); halo.addColorStop(1, rgba(M.luzGrade, 0)); ctx.fillStyle = halo; ctx.fillRect(0, 0, W, H);
   ctx.save(); aplicar(ctx, cam, extra);
-  const o = {emo, k: 1, t, habla: hablaEn(e, t), luz, tEmo: (t - e.t0) / .7, prop: propDe(), gesto: PER.gesto, accion: accion === 'cabeza' ? 'cabeza' : null};
+  const o = {emo, k: 1, t, t0: e.t0, habla: hablaEn(e, t), vis: visemaEn(e, t), habla0: vozEn(e, t), acento: acentoDe(e), emoPrev: ei > 0 ? emoAntes(ei) : null,
+    luz, tEmo: (t - e.t0) / .7, prop: propDe(), gesto: PER.gesto, accion: accion === 'rodilla' ? null : accion, plano: tipo};
   if (tipo === 0) PJ.dibujar(ctx, {...o, x: 540 + dx * .3, y: 1110, s: 1.32});
   else if (tipo === 1) PJ.dibujar(ctx, {...o, x: 540 + dx * .2, y: 1270, s: 2.25, mira: [luz * -.5, .1]});
   else PJ.dibujar(ctx, {...o, x: 500 + dx, y: 950, s: .8, entero: true, camina: e.plano === 'calle' ? t * 6.5 : undefined});
@@ -157,7 +195,8 @@ function escCalle(ctx, e, t, ei) {
   const cam = camara(e, t); const u = t - e.t0; const nom = NOMBRES.includes('vereda') ? (cam.v % 2 ? 'esquina' : 'vereda') : NOMBRES[cam.v % 2];
   ctx.save(); placa(ctx, nom, 's', 1.04 + u * .02, -u * 14, -30); ctx.restore();
   ctx.save(); aplicar(ctx, cam, 1); const x = 330 + u * 90;
-  PJ.dibujar(ctx, {emo: emoDe(e), t, habla: hablaEn(e, t), luz: 1, x, y: 930, s: .8, entero: true, camina: u * 6.8, tEmo: u / .7, prop: propDe(), gesto: null});
+  PJ.dibujar(ctx, {emo: emoDe(e), t, t0: e.t0, habla: hablaEn(e, t), vis: visemaEn(e, t), habla0: vozEn(e, t), acento: acentoDe(e), emoPrev: ei > 0 ? emoAntes(ei) : null,
+    luz: 1, x, y: 930, s: .8, entero: true, camina: u * 6.8, tEmo: u / .7, prop: propDe(), gesto: null, plano: 2});
   ctx.restore();
 }
 
@@ -428,12 +467,32 @@ function logo(ctx, t, e) { if (t < TL.logo_desde || e.plano === 'cierre') return
   const ar = LOGO.width / LOGO.height; const h = ar < 1.2 ? 124 : 84, w = Math.min(ar * h, 280), hh = w / (LOGO.width / LOGO.height); const x = 64, y = 236 + (1 - k) * -20;
   ctx.globalAlpha = k * .96; sombra(ctx, 'rgba(0,0,0,.6)', 18, 4); ctx.drawImage(LOGO, x, y, w, hh); sinSombra(ctx); ctx.globalAlpha = 1; registrar('logo', x, y, w, hh, 'logo'); }
 
+// noche real: el cuadro baja a azul frío casi negro y solo vuelven las luces que ya estaban encendidas
+// (faroles, ventanas, la lámpara, la cara iluminada), con un halo cálido. Las luces se sacan de una copia a
+// media resolución con umbral (contraste alto) y se suman en modo screen.
+let LUCES = null;
+function noche(ctx, objeto) { // noche real: el cuadro baja a azul profundo y solo las fuentes de luz (lámparas, ventanas) quedan encendidas y brillan
+  if (!LUCES) LUCES = lienzo(W / 2, H / 2); const g = LUCES.getContext('2d');
+  g.globalCompositeOperation = 'source-over'; g.filter = 'grayscale(1) brightness(.53) contrast(16)'; g.drawImage(ctx.canvas, 0, 0, W / 2, H / 2); g.filter = 'none';
+  g.globalCompositeOperation = 'multiply'; g.fillStyle = 'rgb(255,200,140)'; g.fillRect(0, 0, W / 2, H / 2); g.globalCompositeOperation = 'source-over';
+  if (objeto) { // planos de objeto: pozo de luz cálida de la lámpara sobre el objeto (se lee con contraste) y noche azul alrededor
+    ctx.globalCompositeOperation = 'multiply'; const p = ctx.createRadialGradient(540, 700, 120, 540, 760, 900);
+    p.addColorStop(0, 'rgb(255,244,226)'); p.addColorStop(.38, 'rgb(236,220,200)'); p.addColorStop(.7, 'rgb(122,128,170)'); p.addColorStop(1, 'rgb(64,80,134)'); ctx.fillStyle = p; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = .9; ctx.drawImage(LUCES, 0, 0, W, H);
+    ctx.filter = 'blur(22px)'; ctx.globalAlpha = .75; ctx.drawImage(LUCES, 0, 0, W, H); ctx.filter = 'none'; ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over'; return; }
+  ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = 'rgb(80,96,152)'; ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = 'screen'; const k = ctx.createRadialGradient(560, 700, 40, 540, 760, 700); // luz práctica cálida sobre el personaje (que se le lea la cara)
+  k.addColorStop(0, 'rgba(255,170,105,.34)'); k.addColorStop(.55, 'rgba(255,170,105,.12)'); k.addColorStop(1, 'rgba(255,170,105,0)'); ctx.fillStyle = k; ctx.fillRect(0, 0, W, H);
+  const v = ctx.createRadialGradient(540, 820, 260, 540, 900, 1250); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(6,10,30,.6)'); ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = .9; ctx.drawImage(LUCES, 0, 0, W, H);
+  ctx.filter = 'blur(22px)'; ctx.globalAlpha = .75; ctx.drawImage(LUCES, 0, 0, W, H); ctx.filter = 'none'; ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over'; }
 function grado(ctx, t, i) {
-  if (TL.momento === 'noche' && !(TL.escenas.find(e => t >= e.t0 && t < e.t1) || {}).plano?.includes('cierre')) {
-    ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = 'rgb(120,138,190)'; ctx.fillRect(0, 0, W, H);
-    ctx.globalCompositeOperation = 'screen'; const gl = ctx.createRadialGradient(540, 520, 40, 540, 520, 720); gl.addColorStop(0, 'rgba(255,190,110,.22)'); gl.addColorStop(1, 'rgba(255,190,110,0)'); ctx.fillStyle = gl; ctx.fillRect(0, 0, W, H);
-    ctx.globalCompositeOperation = 'source-over'; }
-  ctx.globalCompositeOperation = 'soft-light'; ctx.drawImage(TINTE, 0, 0, W, H);
+  const escA = TL.escenas.find(e => t >= e.t0 && t < e.t1) || {}; const esNoche = TL.momento === 'noche' && !escA.plano?.includes('cierre');
+  if (esNoche) noche(ctx, !['personaje', 'calle'].includes(escA.plano));
+  ctx.globalCompositeOperation = 'soft-light'; ctx.globalAlpha = esNoche ? .5 : 1; ctx.drawImage(TINTE, 0, 0, W, H); ctx.globalAlpha = 1;
+  if (esNoche) { ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = .07; ctx.drawImage(GRANOS[i % 4], 0, 0, W, H); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(VIN, 0, 0, W, H); return; }
   ctx.globalCompositeOperation = 'screen'; const lx = 540 + Math.sin(t * .4) * 420, ly = 300 + Math.cos(t * .3) * 200; const g = ctx.createRadialGradient(lx, ly, 10, lx, ly, 700);
   g.addColorStop(0, rgba(M.luzGrade, .13)); g.addColorStop(1, rgba(M.luzGrade, 0)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = .07; ctx.drawImage(GRANOS[i % 4], 0, 0, W, H); ctx.globalAlpha = 1;

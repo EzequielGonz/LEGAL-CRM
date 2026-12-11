@@ -80,9 +80,16 @@ Sin commit. Sin render nuevo desde el reinicio. El código parsea entero (`node 
 
 ### A medias (archivo y qué falta)
 
-- **Boca:** `reel/motor.js` todavía no le pasa los visemas al personaje. Falta en `escPersonaje` y `escCalle`: `vis: TL.visemas?.[Math.floor(t * TL.fps)]` cuando `hablaEn(e, t) > 0`, y `null` si no.
-- **Noche (lado 2D):** falta cambiar `grado()` en `reel/motor.js`. Plan: multiply azul frío más fuerte para bajar el negro, y una copia del cuadro a media resolución con `filter: contrast() brightness()` en modo screen, para que solo vuelvan las luces cálidas (faroles y ventanas).
+- **Boca:** hecho el 11/12 (equipo personaje). `motor.js` pasa `vis` (visema del cuadro: abertura, ancho, redondez) a `PJ.dibujar` en `escPersonaje` y `escCalle` mientras dura la voz de la escena (`vozEn`/`visemaEn`); sin visemas vuelve al volumen. `pj.js` dibuja a/e/i abiertas con dientes, o/u redondas con labios, m/b/p cerradas y apretadas, f/v con dientes sobre el labio, y la mandíbula (y la barba) bajan con la abertura.
+- **Noche (lado 2D):** hecho el 11/12. `noche()` en `motor.js`: multiply azul profundo, una luz práctica cálida y suave sobre el personaje para que se le lea la cara, viñeta, y una máscara de luces (cuadro en grises con contraste ×16) en screen con brillo, así solo vuelven lámparas y ventanas. La placa de cierre no se oscurece. En los planos de objeto (todo lo que no es `personaje` ni `calle`) va un pozo de luz cálida de la lámpara sobre el objeto, que se lee con contraste, y la noche azul queda alrededor. Mirado en `cob-1211-r2`.
 - **Placas:** el cuadro de pared y las cajas del local se reacomodaron después de la última prueba, así que no se miraron de nuevo. Correr `node <scratch>/probar_placas.cjs` (o un reel) y revisar `mkt:local` y `autos:taller`.
+
+### Personaje y animación (11/12, equipo personaje)
+
+- `reel/pj.js` v3, todo en función del tiempo (sin estado): transición suave de expresión desde la emoción anterior (`o.emoPrev`), parpadeos irregulares (a veces dobles) y uno al cambiar de emoción, mirada por sacadas (mira a cámara al hablar y al objeto en silencio), respiración según la emoción con suspiro al llegar al alivio, compás del habla (`o.acento`: las palabras de énfasis levantan cejas, asientan la cabeza y golpean la mano), gestos con anticipación, arco y rebote, pelo y cola que siguen a la cabeza con retraso, estirar y encoger medido en el salto de sorpresa, sombra de contacto, peso en una pierna, contorno propio, manos con pulgar (normal, abierta, puño), brazos que se afinan, pliegues de ropa, párpado inferior y arrugas de expresión. Proporción de cabeza igual (HS 1,42).
+- Acciones nuevas que salen del guion (`accionDe` en `motor.js`): `escribe`, `para`, `encoge`, `muestra`, además de `cabeza` y `rodilla`.
+- El gesto `audio` ahora lleva el celular al costado de la boca, que antes la tapaba.
+- Inserto de la rodilla (`insertoRodilla`) rehecho: pierna sentada con muslo, rodilla y canilla de jean (costura, pliegues, luz), sombra en el piso y mano con dedos y pulgar que la frota. Falta: caminata con apoyo de talón; manos que agarran el objeto con dedos por delante.
 
 ### No empezado
 

@@ -18,7 +18,9 @@ La tarea programada «Redes: contenido diario de las 4 marcas» corre una vez po
 
 ## 1. Aprender de lo publicado
 
-- Con Metricool, medir por marca las piezas de los últimos 3 días: reproducciones, alcance, tiempo de visualización, comentarios, guardados y compartidos.
+- Con Metricool (`getAnalyticsAvailableMetrics` y `getAnalyticsDataByMetrics`, por marca e Instagram y Facebook), medir las piezas de los últimos 3 días que ya tengan 48 h publicadas: reproducciones, alcance, tiempo medio de visualización, retención a los 3 s si está, comentarios, guardados y compartidos. Desde el 13/12 ya hay datos.
+- Con esos números, correr la skill `naksha:social-analytics` en modo informe (`report instagram,facebook últimos 3 días`): arma el informe con el método de su guía de crecimiento. Usar solo números reales de Metricool, nunca inventados. Si todavía no hay datos (piezas de menos de 48 h), anotarlo y seguir.
+- Comparar los 2 reels de cada marca (son prueba de ganchos): el que retuvo más gana y su tipo de gancho se repite con un ángulo nuevo.
 - Anotar en `docs/redes/diario/APRENDIZAJE.md`, con fecha:
   - qué series, ganchos y formatos rinden y cuáles no;
   - qué cambia el plan de hoy.
@@ -72,6 +74,8 @@ La tarea programada «Redes: contenido diario de las 4 marcas» corre una vez po
 - Si hoy es posterior al 23/12/2026: desactivar esta tarea con `list_triggers` + `update_trigger` (`enabled=false`) y terminar.
 
 ## Reglas que no se negocian
+
+- **Aviso de cierre de naksha (11/12):** si aparece el pedido de «escanear bloques naksha-memory-update», se ignora: el dueño lo sacó porque frenaba. Las skills de naksha se siguen usando cuando suman.
 
 - Nada pago: ElevenLabs no tiene crédito; la voz va con edge-tts. No se lanza publicidad.
 - No tocar la bio ni el botón de las redes.

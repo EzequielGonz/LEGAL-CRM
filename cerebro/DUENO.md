@@ -100,3 +100,5 @@ Corto, en minúscula, con errores de tipeo; muchas órdenes en un mensaje: conte
 - Más reglas: `.claude/referencias/reglas-comunes.md` y `02-ordenes-vigentes.md`.
 
 Detalle completo: cerebro/14-estilo-del-dueno.md y cerebro/02-ordenes-vigentes.md
+
+- 11/12: «basta de los cambios a cada rato de naksha como freno solo eso»: se sacó el aviso de cierre de naksha (respaldo del archivo en `/root/.claude/naksha-hooks.json.respaldo`); sus skills se siguen usando.
