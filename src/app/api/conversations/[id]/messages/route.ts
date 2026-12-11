@@ -7,6 +7,7 @@ import { COLUMNAS_HILO } from "@/lib/chat-mensajes";
 import { mensajeVisible, respuestaErrorInterno } from "@/lib/error-publico";
 import { conOlvido } from "@/lib/cifras/servidor";
 import { bloqueoTextoLibre } from "@/lib/chat/reapertura-servidor";
+import { CAMBIOS_RECIENTES, COLUMNAS_CAMBIOS, repartirCambios, type FilaCambio } from "@/lib/inbox/cambios-hilo";
 
 /**
  * 15/11: en cada consulta periódica (con ?after) los audios pasados a texto se
@@ -45,33 +46,30 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
   if (conAfter) query = query.gt("created_at", after!);
   const cambiosDesde = conAfter ? new Date(Date.parse(after!) - MARGEN_CAMBIOS_MS).toISOString() : null;
 
-  const qEstados: any = supabase
-    .from("messages")
-    .select("id, delivery_status, delivery_status_at, delivery_error")
-    .eq("conversation_id", params.id)
-    .eq("direction", "saliente")
-    .not("delivery_status", "is", null);
-  // 13/11: audios que se pasaron a texto (el texto puede llegar después que el mensaje).
-  let qAudios: any = (supabase.from("messages") as any)
-    .select("id, audio_texto, audio_texto_estado, audio_texto_detalle")
-    .eq("conversation_id", params.id)
-    .eq("message_type", "audio")
-    .not("audio_texto_estado", "is", null);
-  // audio_texto_at se escribe junto con el estado (guardarTranscripcion); sin fecha, se sigue mandando.
-  if (cambiosDesde) qAudios = qAudios.or(`audio_texto_at.gte.${cambiosDesde},audio_texto_at.is.null`);
+  // 11/12 noche (auditoría C8): estados de entrega y audios pasados a texto salen de UNA lectura de los últimos
+  // CAMBIOS_RECIENTES mensajes que tienen alguno de los dos (antes: dos lecturas, hasta 200 estados y 50 audios,
+  // en cada consulta de cada 5 s). Al abrir el chat (sin ?after) no se leen: los mensajes ya traen esas columnas.
+  const qCambios: any = conAfter
+    ? (supabase.from("messages") as any)
+        .select(COLUMNAS_CAMBIOS)
+        .eq("conversation_id", params.id)
+        .or("delivery_status.not.is.null,audio_texto_estado.not.is.null")
+        .order("created_at", { ascending: false })
+        .limit(CAMBIOS_RECIENTES)
+    : Promise.resolve({ data: [] });
 
   // 10/12 (revisión de chats): con ?bot=1 también dice si el bot está encendido (después de un envío dudoso, el
   // hilo vuelve a leer el estado real en vez de suponerlo).
   const conBot = searchParams.get("bot") === "1";
-  const [{ data, error }, { data: estados }, { data: audios }, bot] = await Promise.all([
+  const [{ data, error }, { data: cambios }, bot] = await Promise.all([
     query,
-    qEstados.order("created_at", { ascending: false }).limit(200),
-    qAudios.order("created_at", { ascending: false }).limit(50),
+    qCambios,
     conBot ? supabase.from("conversations").select("ai_enabled").eq("id", params.id).maybeSingle() : Promise.resolve(null),
   ]);
+  const { estados, audios } = repartirCambios(cambios as FilaCambio[] | null, cambiosDesde);
   if (error) return respuestaErrorInterno(error, "conversations/[id]/messages");
   const aiEnabled = bot && !bot.error && bot.data ? (bot.data as { ai_enabled: boolean | null }).ai_enabled : undefined;
-  return NextResponse.json({ messages: data ?? [], estados: estados ?? [], audios: audios ?? [], ...(typeof aiEnabled === "boolean" ? { ai_enabled: aiEnabled } : {}) });
+  return NextResponse.json({ messages: data ?? [], estados, audios, ...(typeof aiEnabled === "boolean" ? { ai_enabled: aiEnabled } : {}) });
 }
 
 /**

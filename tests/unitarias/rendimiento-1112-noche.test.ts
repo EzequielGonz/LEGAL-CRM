@@ -28,3 +28,59 @@ test("campañas: caché de 60 s con etiqueta por campaña (una campaña es de un
   // la cartera ya no calcula directo: pasa por la caché
   assert.doesNotMatch(leer("src/lib/cartera-servidor.ts"), /rpc\("campaign_metrics"/);
 });
+
+import { DORMIDO_DESDE_MS, QUIETO_DESDE_MS, firmaDe, intervaloSondeo, tocaAlVolver } from "@/lib/sondeo/reglas";
+import { CAMBIOS_RECIENTES, repartirCambios } from "@/lib/inbox/cambios-hilo";
+
+test("sondeo: el ritmo afloja sin cambios y vuelve a la base con movimiento", () => {
+  const r = { baseMs: 5000, quietoMs: 10_000, dormidoMs: 20_000 };
+  assert.equal(intervaloSondeo(r, 0), 5000);
+  assert.equal(intervaloSondeo(r, QUIETO_DESDE_MS - 1), 5000);
+  assert.equal(intervaloSondeo(r, QUIETO_DESDE_MS), 10_000);
+  assert.equal(intervaloSondeo(r, DORMIDO_DESDE_MS), 20_000);
+  // sin ritmos propios: el doble y cuatro veces la base
+  assert.equal(intervaloSondeo({ baseMs: 15_000 }, QUIETO_DESDE_MS), 30_000);
+  assert.equal(intervaloSondeo({ baseMs: 15_000 }, DORMIDO_DESDE_MS), 60_000);
+  // un valor raro no deja el sondeo dormido
+  assert.equal(intervaloSondeo(r, Number.NaN), 5000);
+});
+
+test("sondeo: al volver a la pestaña consulta solo si ya tocaba", () => {
+  assert.equal(tocaAlVolver(null, 1000, 5000), true);
+  assert.equal(tocaAlVolver(1000, 3000, 5000), false);
+  assert.equal(tocaAlVolver(1000, 6000, 5000), true);
+});
+
+test("sondeo: la firma cambia si cambia el contenido y no depende de la hora", () => {
+  assert.equal(firmaDe({ a: 1, b: [1, 2] }), firmaDe({ a: 1, b: [1, 2] }));
+  assert.notEqual(firmaDe({ a: 1 }), firmaDe({ a: 2 }));
+  assert.notEqual(firmaDe([]), firmaDe(null));
+});
+
+test("chat: estados y audios salen de una sola lectura y respetan los filtros de antes", () => {
+  const desde = "2026-12-11T10:00:00.000Z";
+  const { estados, audios } = repartirCambios(
+    [
+      { id: "s1", direction: "saliente", delivery_status: "leido", delivery_status_at: "2026-12-11T09:00:00Z" },
+      { id: "e1", direction: "entrante", delivery_status: "recibido" },
+      { id: "a1", direction: "entrante", message_type: "audio", audio_texto_estado: "listo", audio_texto: "hola", audio_texto_at: "2026-12-11T10:01:00Z" },
+      { id: "a2", direction: "entrante", message_type: "audio", audio_texto_estado: "listo", audio_texto_at: "2026-12-11T09:00:00Z" },
+      { id: "a3", direction: "entrante", message_type: "audio", audio_texto_estado: "pendiente", audio_texto_at: null },
+    ],
+    desde
+  );
+  assert.deepEqual(estados.map((e) => e.id), ["s1"]);
+  // a2 es anterior al margen: ya llegó antes; a3 no tiene fecha: se sigue mandando
+  assert.deepEqual(audios.map((a) => a.id), ["a1", "a3"]);
+  assert.equal(repartirCambios(null, null).estados.length, 0);
+  assert.ok(CAMBIOS_RECIENTES <= 60);
+});
+
+test("chat: la consulta periódica hace 2 lecturas (no 3) y al abrir, 1", () => {
+  const src = leer("src/app/api/conversations/[id]/messages/route.ts");
+  assert.doesNotMatch(src, /\.limit\(200\)/);
+  assert.match(src, /conAfter\s*\?/);
+  const hilo = leer("src/components/inbox/conversation-thread.tsx");
+  assert.match(hilo, /useSondeo\(traerNuevos/);
+  assert.doesNotMatch(hilo, /setInterval\(tick/);
+});
