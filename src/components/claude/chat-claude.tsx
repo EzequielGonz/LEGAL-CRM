@@ -909,7 +909,7 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
                   ✻
                 </p>
                 <p className="cl-vacio-titulo">{saludo}, ¿en qué te ayudo?</p>
-                <p className="cl-nota">{conexiones ? "Puede consultar el panel, el Cerebro y el mapa del código (solo lectura; nombres y teléfonos tapados). No cambia nada: para eso está Jarvis." : "Con «Conexiones» apagadas no ve el panel. Elegí modelo y esfuerzo abajo."}</p>
+                <p className="cl-nota">{conexiones ? "Consulta el panel, el Cerebro y el mapa del código, con nombres y teléfonos tapados. Para hacer cambios usá el modo Agente: te pide confirmación antes de lo delicado." : "Con «Conexiones» apagadas no ve el panel. Elegí modelo y esfuerzo abajo."}</p>
                 <ul className="cl-sugerencias" aria-label="Ideas para empezar">
                   {SUGERENCIAS.map((s) => (
                     <li key={s.nombre}>

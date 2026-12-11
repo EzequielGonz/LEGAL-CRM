@@ -139,3 +139,19 @@ export function opcionParaPantalla(o: OpcionModelo) {
   return { id: o.id, nombre: o.nombre, esfuerzos: o.esfuerzos, imagenes: o.imagenes, pdf: o.pdf, pensamiento: o.pensamientoAdaptativo, precioEntradaMillon: o.precio.entradaMillon, precioSalidaMillon: o.precio.salidaMillon, precioEstimado: o.precio.estimado };
 }
 export type OpcionModeloPantalla = ReturnType<typeof opcionParaPantalla>;
+
+/** El más nuevo de una familia (la Models API lista primero los más nuevos). Null si no hay de esa familia. Pura. */
+export function masNuevoDeLinea(opciones: OpcionModelo[], linea: LineaClaude): OpcionModelo | null {
+  return opciones.find((o) => o.linea === linea) ?? null;
+}
+
+/**
+ * Predeterminado equilibrado (11/12, pedido del dueño: que no arranque en el
+ * más caro). Manda la variable de entorno si está en la lista; si no, el más
+ * nuevo de la familia pedida (Sonnet para el chat, Opus para el agente); si no
+ * hay de esa familia, el más barato. Sin identificadores fijos. Pura.
+ */
+export function modeloEquilibrado(opciones: OpcionModelo[], linea: LineaClaude, predeterminado?: string | null): OpcionModelo | null {
+  const delEntorno = predeterminado ? opciones.find((o) => o.id === predeterminado.trim()) ?? null : null;
+  return delEntorno ?? masNuevoDeLinea(opciones, linea) ?? modeloMasBarato(opciones);
+}
