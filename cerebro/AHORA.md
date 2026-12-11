@@ -5,6 +5,14 @@ actualizado: 2026-12-11
 
 # Ahora: cada frente
 
+**Vuelta del 11/12 noche (23:50 UTC), verificada:**
+
+- Main `fa738b36` (respaldo `respaldo/main-20261211-2348`): junta lo que publicó el Claude Code del panel (`199cec75`) con las cinco ramas `p7` (interfaz, servidor, rendimiento, funciones, núcleo) y el filtro «Penal» de Chats. 5 controles OK (1822 pruebas).
+- Claude: un solo botón; `/claude` con una sola lista y el modelo adentro de la caja (agente por defecto). Se eligió la versión de `p7/interfaz` sobre la del panel por ser la más parecida a la app de Claude; la del panel queda en la historia de git (`199cec75`).
+- Base: aplicadas y comprobadas 0704, 0705 (empresa apagada), 0706 (barrera del SQL del agente: frena bóveda, SQL en texto y tablas con claves), 0707 (índices) y 0709 (bitácora del Cerebro, 0 filas, sin borrado).
+- Falta de los dueños: secreto `crm_cron_secret` en Vault (latido de la empresa y 0691) y tocar «Preparar agente» para que el agente tome las herramientas del Cerebro.
+- Auditoría de la noche: `reviews/audit-plan-full.md` (lo arreglado y 10 pendientes en orden).
+
 **Vuelta del 11/12 (08:30 UTC), verificada:**
 
 - Producción quedó en main `48a5931` (Vercel `dpl_CYHEJxM8…`, READY, sin errores 15 min después). El respaldo anterior es `respaldo/main-20261211-0816` (`c964fe3`).
