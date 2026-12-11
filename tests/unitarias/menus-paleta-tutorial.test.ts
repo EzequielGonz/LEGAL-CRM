@@ -47,7 +47,7 @@ test("paleta: pantallas y acciones son las del perfil activo, nunca las de otro"
   }
   // Fuera de un perfil: solo lo general, sin Jarvis del perfil ni Bandeja.
   const general = itemsLocales(null);
-  assert.ok(general.every((i) => i.tipo === "accion" || ["/cerebro", "/cerebro#mapa", "/claude", "https://claude.ai/code", "/oficina", "/asistente", "/perfiles"].includes(i.href ?? "")));
+  assert.ok(general.every((i) => i.tipo === "accion" || ["/cerebro", "/cerebro#mapa", "/claude", "/claude-code", "https://claude.ai/code", "/oficina", "/asistente", "/perfiles"].includes(i.href ?? "")));
 });
 
 test("paleta: filtra lo local y ordena por coincidencia", () => {

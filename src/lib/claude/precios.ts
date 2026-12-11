@@ -130,7 +130,7 @@ export function usdCorto(v: number): string {
   return `USD ${v.toFixed(dec).replace(".", ",")}`;
 }
 
-export type OrigenGastoClaude = "chat" | "jarvis" | "oficina" | "cerebro";
+export type OrigenGastoClaude = "chat" | "jarvis" | "oficina" | "cerebro" | "code";
 
 export interface GastoClaude {
   origen: OrigenGastoClaude;
@@ -139,6 +139,8 @@ export interface GastoClaude {
   uso: UsoClaude;
   llamadas?: number;
   chatId?: string | null;
+  /** Sesión del agente programador (origen «code», migración 0701). */
+  codeSesionId?: string | null;
   latenciaMs: number;
   /** Cargo fijo aparte de los tokens (las búsquedas web). */
   extraUsd?: number;
@@ -152,6 +154,8 @@ export function filaGastoClaude(g: GastoClaude): Record<string, unknown> {
     origen: g.origen,
     modelo: g.modelo.slice(0, 100),
     chat_id: g.chatId ?? null,
+    // Solo con la sesión: así las filas de chat, Jarvis, Oficina y Cerebro no dependen de la migración 0701.
+    ...(g.codeSesionId ? { code_sesion_id: g.codeSesionId } : {}),
     llamadas: Math.max(0, Math.round(g.llamadas ?? 1)),
     tokens_entrada: tok(g.uso.entrada),
     tokens_salida: tok(g.uso.salida),

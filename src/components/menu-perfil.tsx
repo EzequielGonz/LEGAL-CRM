@@ -283,13 +283,13 @@ export function MenuPerfil({
               Claude<span className="sr-only"> (se abre en una pestaña nueva)</span>
             </span>
           </Link>
-          {/* 11/12 (ORDENES 20): Claude Code, debajo de Claude; abre claude.ai/code en una pestaña nueva. */}
-          <a href="https://claude.ai/code" target="_blank" rel="noopener noreferrer" title={plegado ? "Claude Code (se abre en una pestaña nueva)" : undefined} className="menu-item menu-pie-claude menu-pie-claudecode flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium">
+          {/* 11/12 (ORDENES 20): Claude Code dentro del panel, debajo de Claude (la versión web está en /perfiles, Ctrl+K y la pantalla misma). */}
+          <Link href="/claude-code" prefetch={false} target="_blank" rel="noopener" title={plegado ? "Claude Code (se abre en una pestaña nueva)" : undefined} className="menu-item menu-pie-claude menu-pie-claudecode flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium">
             <Icono nombre="claudecode" className="h-[18px] w-[18px] shrink-0" />
             <span className="menu-texto">
               Claude Code<span className="sr-only"> (se abre en una pestaña nueva)</span>
             </span>
-          </a>
+          </Link>
           <div className="menu-texto">
             <SelectorModo />
             <InterruptorTutorial />

@@ -6,6 +6,35 @@ fuentes: Supabase enhgkeqiqcuwafsedaza (SELECT, advisors, list_migrations), Verc
 
 # Estado verificado
 
+## 11/12 · foto más nueva (vuelta de la tarde)
+
+Comprobado el 11/12: base (solo lectura y migraciones), Vercel y main. Lo que no se pudo ver figura abajo.
+
+**Versiones publicadas en main** (todas READY en Vercel, cada una con respaldo previo de main):
+
+| Versión | Qué se publicó | Respaldo |
+| --- | --- | --- |
+| 6a1f34b3 | Diseño (arreglos), Oficina sin caídas, arreglos de VITA | `respaldo/main-20261211-1351` |
+| db08c6e3 | Cerebro nuevo: tarjetas con cifras reales, 3D apagado | `respaldo/main-20261211-1401` |
+| 0eededd0 | Claude en el panel (orden 19): pantalla /claude, interruptor «Usar Claude» en Jarvis, Oficina y Cerebro, tope USD 100 por mes con aviso al 80 % | `respaldo/main-20261211-1409` |
+| ff773100 | Pantallas: Salud en el menú con contador, aviso único, Chats en «Esperan tu respuesta», Contactos en «Esperan a una persona»; velocidad de Hoy (conteos en paralelo y cachés) | `respaldo/main-20261211-1428` |
+
+**Qué está encendido:**
+
+| Qué | Estado | Dato |
+| --- | --- | --- |
+| Base · migraciones 0700 y 0701 | Aplicadas | Tablas de Claude (chats, mensajes y gasto, sin borrado) e índices de velocidad (3, válidos) |
+| Base · plan de migraciones | 13 de 14 aplicadas | Falta la 0691: necesita el secreto del cron en Vault y pide OK del dueño |
+| Claude API | Clave cargada | 13 modelos listados desde la API; gasto del mes USD 0 al comprobar |
+| Claude en el panel | Publicado | Interruptor presente en Jarvis, Oficina y Cerebro; tope USD 100 por mes |
+| Pantallas nuevas | Publicadas | Salud, aviso único, Chats y Contactos (ver versiones) |
+| Oficina | 9 entregas aprobadas | El resto, cerrado con motivo; falta repasar la orden f8b94b9c (botón para subir el tope con autorización) |
+| Campañas (08:30 UTC) | 0 enviando, 13 pausadas | «3000D Base Fría» (Coberturas) la pausó Claude a pedido del dueño; la reanuda el dueño |
+
+**En curso, no publicado:** Claude Code dentro del panel (orden 20): botón «Claude Code» y bloque de uso.
+
+**No se vio:** las pantallas nuevas en navegador real, y la Oficina en un equipo real.
+
 > **29/11:** la foto más nueva está en `AHORA.md` (lectura de la base, landings y redes del 29/11). Esta hoja queda como foto del 20/11 y por las consultas para volver a comprobar.
 
 Si esta foto tiene más de 24 h, volver a comprobar antes de afirmar algo (consultas al final).

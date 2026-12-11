@@ -15,19 +15,19 @@ const CentroCerebro = dynamic(() => import("@/components/cerebro/centro-cerebro"
   ),
 });
 
-const CLAVE = "cerebro-vista-animada";
+const CLAVE = "v2-cerebro-vista-animada";
 
 /**
  * «Vista animada» del Cerebro (11/12): el anillo de pantallas con la esfera que le gustaba al dueño
- * («me encantan pero no es funcional») queda como opción, apagada por defecto. El interruptor se
+ * («me encantan pero no es funcional») vuelve a estar prendida por defecto y arriba (reclamo del dueño, 11/12 tarde: «sacaste animaciones»); se puede apagar. El interruptor se
  * recuerda en este navegador. Las funciones son las mismas de la lista de abajo.
  */
 export function VistaAnimada({ datos, funciones, contactos, fecha }: { datos: DatoPantalla[]; funciones: Partial<Record<IdPantalla, ReactNode>>; contactos: number | null; fecha: string }) {
-  const [prendida, setPrendida] = useState(false);
+  const [prendida, setPrendida] = useState(true);
 
   useEffect(() => {
     try {
-      if (localStorage.getItem(CLAVE) === "1") setPrendida(true);
+      if (localStorage.getItem(CLAVE) === "0") setPrendida(false);
     } catch {
       /* sin almacenamiento: queda apagada */
     }
@@ -63,7 +63,7 @@ export function VistaAnimada({ datos, funciones, contactos, fecha }: { datos: Da
           <CentroCerebro compacto datos={datos} abiertas={funciones} frase={["", "", ""]} contactos={contactos} fecha={fecha} />
         </div>
       ) : (
-        <p className="czf-nota">El anillo de pantallas con la esfera. Es opcional: las mismas funciones están en la lista de arriba.</p>
+        <p className="czf-nota">El anillo de pantallas con la esfera. Apagada: las mismas funciones están en la lista de abajo.</p>
       )}
     </section>
   );
