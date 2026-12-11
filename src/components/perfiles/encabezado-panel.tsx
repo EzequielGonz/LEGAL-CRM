@@ -77,7 +77,7 @@ export function EncabezadoPanel({ slug, nombre, menu = null }: { slug: SlugPerfi
             <path d="M13.5 13.5 17 17" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
           </svg>
           Buscar
-          <kbd aria-hidden="true" className="hidden sm:inline">{atajo}</kbd>
+          {atajo ? <kbd aria-hidden="true" className="hidden sm:inline">{atajo}</kbd> : null}
         </button>
         <button
           type="button"
