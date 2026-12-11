@@ -282,6 +282,63 @@ Las deudas son viejas: tipos de la base a mano, 1 389 `as any` en `src/**/*.ts` 
 - Reutilización: BIEN.
 - Lint y tipos: A REVISAR (deuda vieja de `as any`; nada nuevo).
 
+## Mirada 4 · Experiencia del desarrollador (`audit-suite:audit-as-dx-eng`)
+
+**Resumen.** El que trabaja en el repo (persona o agente) antes no tenía `npm test` ni un control automático en los PR. Ahora tiene:
+- `npm test`, `npm run test:tipos`, `npm run verificar` y el flujo `Verificar`;
+- los errores de las rutas, en general, ya dicen qué pasó sin filtrar datos de la base (`mensajeVisible`).
+
+### Archivos revisados
+- `package.json`, `tests/tsconfig.json`, `.github/workflows/*`;
+- `src/lib/error-publico.ts`;
+- las rutas con `request.json()`;
+- los textos de error del agente, del tope y de los webhooks.
+
+### Veredicto: APROBADO CON CAMBIOS
+
+### Críticos
+
+| # | Problema | Efecto | Estado |
+|---|---|---|---|
+| X-C1 | Sin `npm test` ni CI con tipos y pruebas (C12) | Los errores llegaban a main y se veían en producción | Arreglado (32370cbd) |
+
+### Recomendaciones
+
+| # | Problema | Estado |
+|---|---|---|
+| X-R1 | 7 rutas con `await request.json()` sin protección (B9): un JSON roto daba un 500 sin explicación | Arreglado: 400 «El pedido no trae un JSON válido.» (`notification-phones`, `agents/[area]`, `agent/process`, `contacts/[id]`, `contacts/[id]/appointments`, `studios`, `campaigns`) |
+| X-R2 | Para correr las pruebas había que copiar un comando largo de `CLAUDE.md` | Arreglado: `npm test` |
+| X-R3 | `CLAUDE.md` todavía muestra los comandos largos | Pendiente: `CLAUDE.md` es del dueño; sumar `npm test` y `npm run verificar` en la próxima vuelta de memoria |
+| X-R4 | Textos de error con formas distintas entre rutas viejas (X2 de la mañana) | Pendiente: migrar de a poco a `respuestaErrorInterno` y `mensajeVisible` |
+
+### Auditoría de mensajes de error
+
+| Situación | Antes | Ahora |
+|---|---|---|
+| El agente pide SQL de una tabla con claves | Se ejecutaba | «Esa parte de la base es interna (usuarios o claves): no se consulta.» |
+| El agente usa `table_to_xml` y similares | Se ejecutaba | «Esa función no está permitida en la consulta.» |
+| La base rechaza el SQL del agente | Mensaje crudo (podía traer un teléfono) | «La base no aceptó la consulta: …» con datos tapados |
+| No se puede medir el gasto (tarea de fondo) | Seguía sin tope | «No pude medir el gasto de Gemini: las tareas de fondo esperan hasta poder medirlo.» |
+| No se puede medir el gasto (en vivo, después de 10/min) | Seguía sin tope | «No pude medir el gasto de Gemini y ya pasaron 10 respuestas sin medir en este minuto.» |
+| «Reprocesar» falla | `No se pudo reprocesar: <error crudo de la base>` | `No se pudo reprocesar: <mensaje visible>`; el detalle queda en el registro |
+| Cuerpo JSON roto en 7 rutas | 500 sin texto | 400 «El pedido no trae un JSON válido.» |
+| El zip de `aplicar.yml` trae rutas fuera de la carpeta | Se descomprimía | «El zip trae rutas fuera de la carpeta: no se aplica.» |
+| Error genérico | «No se pudo completar la operación. Probá de nuevo en un momento.» | Igual: correcto para la pantalla; el detalle va al registro con contexto (`[api] <ruta>`) |
+
+### Recorrido del desarrollador
+- **Primera vez:** `npm ci`, `npm run dev`; `npm run verificar` corre todo menos el build.
+- **Todos los días:** `npm test` (unas 1 750 pruebas en segundos); en un PR, `Verificar` marca tipos, lint o pruebas rotos.
+- **Fricción que queda:**
+  - las pruebas que leen el código como texto fallan con cambios de forma (pasó con Jarvis en esta rama);
+  - `npm test` baja `tsx` con `npx` la primera vez.
+
+### Detalle del veredicto
+- Calidad de los errores: BIEN.
+- Valores por defecto: BIEN (por defecto, «fondo», el modo seguro).
+- Teclado: no aplica (servidor).
+- Descubrir funciones: A REVISAR (falta sumar los scripts nuevos a `CLAUDE.md`).
+- Integración con el flujo de trabajo: BIEN.
+
 ## Pendiente (en orden)
 
 6. Baratas:
