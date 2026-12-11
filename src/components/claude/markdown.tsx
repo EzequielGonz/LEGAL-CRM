@@ -1,7 +1,8 @@
 "use client";
 /** Dibuja el Markdown de Claude con elementos de React (sin HTML crudo). */
-import { memo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { bloques, type Bloque, type Linea } from "@/lib/claude/markdown";
+import { resaltar } from "@/lib/claude/resaltar";
 
 function EnLinea({ v }: { v: Linea[] }) {
   return (
@@ -29,26 +30,43 @@ function EnLinea({ v }: { v: Linea[] }) {
 
 function BloqueCodigo({ lenguaje, v }: { lenguaje: string; v: string }) {
   const [copiado, setCopiado] = useState(false);
+  const [vista, setVista] = useState(false);
+  const esHtml = /^(html?|svg)$/i.test(lenguaje.trim());
+  const trozos = useMemo(() => resaltar(v, lenguaje.toLowerCase()), [v, lenguaje]);
   return (
     <div className="cl-codigo">
       <div className="cl-codigo-cab">
         <span>{lenguaje || "código"}</span>
-        <button
-          type="button"
-          className="cl-mini"
-          onClick={() => {
-            void navigator.clipboard?.writeText(v).then(() => {
-              setCopiado(true);
-              window.setTimeout(() => setCopiado(false), 1600);
-            });
-          }}
-        >
-          {copiado ? "Copiado" : "Copiar"}
-        </button>
+        <span className="cl-codigo-acciones">
+          {esHtml ? (
+            <button type="button" className="cl-mini" aria-pressed={vista} onClick={() => setVista((x) => !x)}>
+              {vista ? "Ver código" : "Vista previa"}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="cl-mini"
+            onClick={() => {
+              void navigator.clipboard?.writeText(v).then(() => {
+                setCopiado(true);
+                window.setTimeout(() => setCopiado(false), 1600);
+              });
+            }}
+          >
+            {copiado ? "Copiado" : "Copiar"}
+          </button>
+        </span>
       </div>
-      <pre>
-        <code>{v}</code>
-      </pre>
+      {vista ? (
+        // Marco aislado: sin scripts, sin formularios y sin acceso al panel.
+        <iframe className="cl-vista" sandbox="" srcDoc={v} title="Vista previa del HTML" referrerPolicy="no-referrer" />
+      ) : (
+        <pre>
+          <code>
+            {trozos.map((t, i) => (t.t === "txt" ? t.v : <span key={i} className={`cl-tk-${t.t}`}>{t.v}</span>))}
+          </code>
+        </pre>
+      )}
     </div>
   );
 }

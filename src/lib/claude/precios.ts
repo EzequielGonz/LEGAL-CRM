@@ -142,6 +142,8 @@ export interface GastoClaude {
   /** Sesión del agente programador (origen «code», migración 0701). */
   codeSesionId?: string | null;
   latenciaMs: number;
+  /** Cargo fijo aparte de los tokens (las búsquedas web). */
+  extraUsd?: number;
   resultado: "enviado" | "sin_texto" | "cortado" | "error";
   error?: string | null;
 }
@@ -159,7 +161,7 @@ export function filaGastoClaude(g: GastoClaude): Record<string, unknown> {
     tokens_salida: tok(g.uso.salida),
     tokens_cache_escritura: tok(g.uso.cacheEscritura),
     tokens_cache_lectura: tok(g.uso.cacheLectura),
-    costo_usd: costoClaudeUsd(g.uso, g.precio),
+    costo_usd: Math.round((costoClaudeUsd(g.uso, g.precio) + Math.max(0, g.extraUsd ?? 0)) * 1_000_000) / 1_000_000,
     precio_estimado: g.precio.estimado,
     latencia_ms: Math.max(0, Math.round(g.latenciaMs)),
     resultado: g.resultado,

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { AVISO_FALTA_MIGRACION, actualizarChat, esIdValido, faltaMigracion, leerChat } from "@/lib/claude/servidor";
 import { validarTitulo } from "@/lib/claude/mensajes";
+import { ESTILOS, validarInstrucciones } from "@/lib/claude/estilos";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +23,7 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
 }
 
 /**
- * Renombrar o archivar (nunca borrar). body: { titulo } | { archivar: true, motivo? } | { archivar: false }.
+ * Renombrar, fijar, archivar (nunca borrar) o ajustar instrucciones. body: { titulo } | { fijar } | { instrucciones?, estilo?, busquedaWeb? } | { archivar, motivo? }.
  */
 export async function PATCH(request: Request, props: { params: Promise<{ id: string }> }) {
   const { id } = await props.params;
@@ -30,10 +31,23 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
   if (!auth.ok) return auth.response;
   if (!esIdValido(id)) return NextResponse.json({ error: "Chat no válido." }, { status: 400 });
   const body = await request.json().catch(() => ({}));
-  let cambios: Parameters<typeof actualizarChat>[1];
+  let cambios: Parameters<typeof actualizarChat>[1] = {};
   if (typeof body?.archivar === "boolean") {
     const motivo = typeof body?.motivo === "string" ? body.motivo.trim().slice(0, 300) : "";
     cambios = body.archivar ? { archivado_at: new Date().toISOString(), archivado_motivo: motivo || "Archivado desde la pantalla Claude" } : { archivado_at: null, archivado_motivo: null };
+  } else if (typeof body?.fijar === "boolean") {
+    cambios = { fijado_at: body.fijar ? new Date().toISOString() : null };
+  } else if (body?.instrucciones !== undefined || body?.estilo !== undefined || typeof body?.busquedaWeb === "boolean") {
+    if (body.instrucciones !== undefined) {
+      const i = validarInstrucciones(body.instrucciones);
+      if (!i.ok) return NextResponse.json({ error: i.error }, { status: 400 });
+      cambios.instrucciones = i.texto;
+    }
+    if (body.estilo !== undefined) {
+      if (!(ESTILOS as readonly string[]).includes(body.estilo)) return NextResponse.json({ error: "Estilo no válido." }, { status: 400 });
+      cambios.estilo = body.estilo;
+    }
+    if (typeof body.busquedaWeb === "boolean") cambios.busqueda_web = body.busquedaWeb;
   } else {
     const t = validarTitulo(body?.titulo);
     if (!t.ok) return NextResponse.json({ error: t.error }, { status: 400 });

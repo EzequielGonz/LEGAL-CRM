@@ -7,10 +7,13 @@
  *    mismo Jarvis corre con cualquiera de los dos sin reescribir sus herramientas.
  */
 
+import { MAX_ADJUNTOS_EN_HISTORIAL, bloquesDeAdjuntos, type AdjuntoDatos } from "./adjuntos";
+
 export type RolGuardado = "usuario" | "claude";
 export interface MensajeGuardado {
   rol: RolGuardado;
   texto: string;
+  adjuntos?: AdjuntoDatos[];
 }
 
 type BloqueTexto = { type: "text"; text: string };
@@ -35,14 +38,29 @@ export const MAX_TITULO = 80;
  * largo, se quedan los últimos que entran en el límite. Pura.
  */
 export function armarMensajesClaude(historial: MensajeGuardado[], maxCaracteres = MAX_CARACTERES_HISTORIAL): MensajeClaude[] {
-  const limpios = historial
-    .map((m) => ({ role: m.rol === "claude" ? ("assistant" as const) : ("user" as const), texto: String(m.texto ?? "").trim() }))
-    .filter((m) => m.texto.length > 0);
-  const juntos: { role: "user" | "assistant"; texto: string }[] = [];
+  // Solo los adjuntos más nuevos viajan de nuevo; los viejos quedan como una nota.
+  let cupo = MAX_ADJUNTOS_EN_HISTORIAL;
+  const conAdj = historial.map((m) => ({ ...m }));
+  for (let i = conAdj.length - 1; i >= 0; i--) {
+    const adj = conAdj[i].adjuntos ?? [];
+    if (adj.length === 0) continue;
+    if (cupo >= adj.length) {
+      cupo -= adj.length;
+    } else {
+      const notas = adj.map((a) => `[Adjunto de antes: ${a.nombre}]`).join("\n");
+      conAdj[i] = { ...conAdj[i], texto: `${conAdj[i].texto ?? ""}\n${notas}`.trim(), adjuntos: [] };
+    }
+  }
+  const limpios = conAdj
+    .map((m) => ({ role: m.rol === "claude" ? ("assistant" as const) : ("user" as const), texto: String(m.texto ?? "").trim(), adj: m.rol === "claude" ? [] : m.adjuntos ?? [] }))
+    .filter((m) => m.texto.length > 0 || m.adj.length > 0);
+  const juntos: { role: "user" | "assistant"; texto: string; adj: AdjuntoDatos[] }[] = [];
   for (const m of limpios) {
     const ult = juntos[juntos.length - 1];
-    if (ult && ult.role === m.role) ult.texto = `${ult.texto}\n\n${m.texto}`;
-    else juntos.push({ ...m });
+    if (ult && ult.role === m.role) {
+      ult.texto = ult.texto && m.texto ? `${ult.texto}\n\n${m.texto}` : ult.texto || m.texto;
+      ult.adj = [...ult.adj, ...m.adj];
+    } else juntos.push({ ...m });
   }
   // Los últimos que entran en el límite (el último siempre, recortado si hace falta).
   const elegidos: typeof juntos = [];
@@ -51,11 +69,14 @@ export function armarMensajesClaude(historial: MensajeGuardado[], maxCaracteres 
     const m = juntos[i];
     if (elegidos.length > 0 && total + m.texto.length > maxCaracteres) break;
     const texto = elegidos.length === 0 && m.texto.length > maxCaracteres ? m.texto.slice(-maxCaracteres) : m.texto;
-    elegidos.unshift({ role: m.role, texto });
+    elegidos.unshift({ ...m, texto });
     total += texto.length;
   }
   while (elegidos.length > 0 && elegidos[0].role !== "user") elegidos.shift();
-  return elegidos.map((m) => ({ role: m.role, content: m.texto }));
+  return elegidos.map((m) => ({
+    role: m.role,
+    content: m.adj.length > 0 ? [...bloquesDeAdjuntos(m.adj), ...(m.texto ? [{ type: "text", text: m.texto }] : [])] : m.texto,
+  }));
 }
 
 /** Título automático de un chat nuevo: la primera línea del primer mensaje, corta. Pura. */
@@ -79,8 +100,9 @@ export function validarTitulo(v: unknown): { ok: true; titulo: string } | { ok: 
 }
 
 /** Valida el texto de un mensaje nuevo. Pura. */
-export function validarTextoMensaje(v: unknown): { ok: true; texto: string } | { ok: false; error: string } {
+export function validarTextoMensaje(v: unknown, conAdjuntos = false): { ok: true; texto: string } | { ok: false; error: string } {
   const t = typeof v === "string" ? v.trim() : "";
+  if (!t && conAdjuntos) return { ok: true, texto: "" };
   if (!t) return { ok: false, error: "Escribí algo para mandar." };
   if (t.length > MAX_CARACTERES_MENSAJE) return { ok: false, error: "El mensaje es demasiado largo: partilo en dos." };
   return { ok: true, texto: t };
@@ -154,4 +176,41 @@ export function avisoDeCorte(stopReason: unknown): string | null {
   if (stopReason === "refusal") return "Claude no quiso responder esto (su filtro de seguridad lo frenó). Probá reformularlo.";
   if (stopReason === "max_tokens") return "La respuesta llegó al largo máximo y quedó cortada. Pedile que siga.";
   return null;
+}
+
+/** Pedido para que el modelo más barato ponga título al chat nuevo. Pura. */
+export function promptTitulo(pregunta: string, respuesta: string): string {
+  return [
+    "Poné un título corto (de 3 a 6 palabras, en español, sin comillas ni punto final) para esta charla.",
+    "Respondé solo con el título.",
+    "",
+    `Pregunta: ${String(pregunta ?? "").slice(0, 600)}`,
+    `Respuesta: ${String(respuesta ?? "").slice(0, 400)}`,
+  ].join("\n");
+}
+
+/** Limpia el título que devolvió el modelo; null si no sirve. Pura. */
+export function limpiarTituloGenerado(crudo: unknown): string | null {
+  const linea = String(crudo ?? "")
+    .split("\n")
+    .map((l) => l.trim())
+    .find((l) => l.length > 0);
+  if (!linea) return null;
+  const t = linea
+    .replace(/^(t[ií]tulo\s*:\s*)/i, "")
+    .replace(/[#*_`>"«»“”]+/g, "")
+    .replace(/[.:;,\s]+$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!t) return null;
+  return t.length > 60 ? `${t.slice(0, 57).trimEnd()}…` : t;
+}
+
+/** Texto de búsqueda seguro para el filtro de la base (sin los caracteres que usa el filtro). Pura. */
+export function limpiarBusqueda(q: unknown): string {
+  return String(q ?? "")
+    .replace(/[,()%_\\*"'`:]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 60);
 }

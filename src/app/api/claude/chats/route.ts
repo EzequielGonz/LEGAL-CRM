@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { AVISO_FALTA_MIGRACION, crearChat, faltaMigracion, listarChats } from "@/lib/claude/servidor";
 import { leerEsfuerzo } from "@/lib/claude/modelos";
-import { validarTitulo } from "@/lib/claude/mensajes";
+import { limpiarBusqueda, validarTitulo } from "@/lib/claude/mensajes";
+import { leerEstilo, validarInstrucciones } from "@/lib/claude/estilos";
 
 export const dynamic = "force-dynamic";
 
@@ -10,9 +11,11 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
-  const archivados = new URL(request.url).searchParams.get("archivados") === "1";
+  const params = new URL(request.url).searchParams;
+  const archivados = params.get("archivados") === "1";
+  const q = limpiarBusqueda(params.get("q"));
   try {
-    return NextResponse.json({ chats: await listarChats(archivados) }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ chats: await listarChats(archivados, q || undefined) }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     if (faltaMigracion(e as any)) return NextResponse.json({ chats: [], aviso: AVISO_FALTA_MIGRACION });
     console.error("[claude/chats]", (e as Error).message);
@@ -20,7 +23,7 @@ export async function GET(request: Request) {
   }
 }
 
-/** Chat nuevo vacío. body: { titulo?, modelo?, esfuerzo? }. */
+/** Chat nuevo vacío. body: { titulo?, modelo?, esfuerzo?, instrucciones?, estilo?, busquedaWeb? }. */
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
@@ -28,8 +31,10 @@ export async function POST(request: Request) {
   const t = body?.titulo === undefined ? { ok: true as const, titulo: "Chat nuevo" } : validarTitulo(body.titulo);
   if (!t.ok) return NextResponse.json({ error: t.error }, { status: 400 });
   const modelo = typeof body?.modelo === "string" && /^[A-Za-z0-9._:@-]{1,100}$/.test(body.modelo) ? body.modelo : null;
+  const instr = validarInstrucciones(body?.instrucciones);
+  if (!instr.ok) return NextResponse.json({ error: instr.error }, { status: 400 });
   try {
-    const chat = await crearChat({ titulo: t.titulo, modelo, esfuerzo: leerEsfuerzo(body?.esfuerzo) });
+    const chat = await crearChat({ titulo: t.titulo, modelo, esfuerzo: leerEsfuerzo(body?.esfuerzo), instrucciones: instr.texto, estilo: leerEstilo(body?.estilo), busquedaWeb: body?.busquedaWeb === true });
     return NextResponse.json({ chat }, { status: 201 });
   } catch (e) {
     if (faltaMigracion(e as any)) return NextResponse.json({ error: AVISO_FALTA_MIGRACION }, { status: 503 });

@@ -93,6 +93,29 @@ export function esfuerzoParaModelo(opcion: OpcionModelo, pedido: Esfuerzo | null
 }
 
 /**
+ * «Pensar más»: sube el esfuerzo a «alto» (o al más alto que acepte el modelo)
+ * si el elegido es menor; nunca baja el que ya eligió el dueño. Sin interruptor
+ * queda el esfuerzo elegido. Los modelos sin niveles de esfuerzo no cambian. Pura.
+ */
+export function esfuerzoConPensar(opcion: OpcionModelo, esfuerzo: Esfuerzo | null, pensarMas: boolean): Esfuerzo | null {
+  const base = esfuerzoParaModelo(opcion, esfuerzo);
+  if (!pensarMas || opcion.esfuerzos.length === 0) return base;
+  const orden = (e: Esfuerzo) => ESFUERZOS.indexOf(e);
+  const objetivo = opcion.esfuerzos.includes("high") ? "high" : opcion.esfuerzos.reduce((a, b) => (orden(b) > orden(a) ? b : a));
+  return base && orden(base) >= orden(objetivo) ? base : objetivo;
+}
+
+/** El modelo más barato de la lista (para los títulos automáticos); null con la lista vacía. Pura. */
+export function modeloMasBarato(opciones: OpcionModelo[]): OpcionModelo | null {
+  return opciones.reduce<OpcionModelo | null>((mejor, o) => {
+    if (!mejor) return o;
+    const a = o.precio.salidaMillon + o.precio.entradaMillon;
+    const b = mejor.precio.salidaMillon + mejor.precio.entradaMillon;
+    return a < b ? o : mejor;
+  }, null);
+}
+
+/**
  * Parámetros de pensamiento y esfuerzo de un pedido a la API, según lo que el
  * modelo acepta. El pensamiento va adaptativo con resumen visible (así el chat
  * muestra qué está pensando); el esfuerzo va dentro de `output_config`. Pura.
@@ -113,6 +136,6 @@ export function parametrosDeModelo(
 
 /** Lo que viaja al navegador (sin nada que no haga falta para elegir). Pura. */
 export function opcionParaPantalla(o: OpcionModelo) {
-  return { id: o.id, nombre: o.nombre, esfuerzos: o.esfuerzos, imagenes: o.imagenes, precioEntradaMillon: o.precio.entradaMillon, precioSalidaMillon: o.precio.salidaMillon, precioEstimado: o.precio.estimado };
+  return { id: o.id, nombre: o.nombre, esfuerzos: o.esfuerzos, imagenes: o.imagenes, pdf: o.pdf, pensamiento: o.pensamientoAdaptativo, precioEntradaMillon: o.precio.entradaMillon, precioSalidaMillon: o.precio.salidaMillon, precioEstimado: o.precio.estimado };
 }
 export type OpcionModeloPantalla = ReturnType<typeof opcionParaPantalla>;
