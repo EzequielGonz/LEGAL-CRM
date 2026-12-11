@@ -619,6 +619,21 @@ export function AgenteClaude({
             </li>
           ))}
         </ul>
+        {alAbrirChat && chats.length > 0 && (
+          <section aria-label="Chats">
+            <h2 className="cl-grupo">Chats</h2>
+            <ul className="ag-sesiones">
+              {chats.map((c) => (
+                <li key={c.id}>
+                  <button type="button" className="ag-sesion" disabled={trabajando} onClick={() => alAbrirChat(c)}>
+                    <span className="ag-sesion-titulo">{c.titulo}</span>
+                    <span className="ag-sesion-dato">Chat</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </aside>
 
       <section className="cl-centro ag-centro-col" aria-label="Agente">
