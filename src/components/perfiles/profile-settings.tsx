@@ -63,7 +63,7 @@ export function ProfileSettings({
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
-  // 11/12 (Dirección): Penal está archivada: nunca se ofrece para una línea nueva, aunque llegue en la lista.
+  // 11/12 (orden 18): Penal no se archiva; la lista de áreas para una línea nueva sale de areasParaLineaNueva.
   const areas = areasParaLineaNueva(areasRecibidas);
   const [newLine, setNewLine] = useState({ area: areas[0] ?? "", label: "", phone_display: "", credential_key: "", daily_limit: "" });
   const [lineMsg, setLineMsg] = useState<{ ok: boolean; text: string } | null>(null);
