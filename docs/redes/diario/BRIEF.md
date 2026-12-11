@@ -51,7 +51,7 @@ Nunca «Agencia Kocos» ni «ORVIAN». Los rubros no se mezclan.
 
 1. Gancho.
 2. Dos o tres líneas de valor.
-3. «Comentá o mandanos PALABRA por mensaje.» Y una línea con el sitio para el WhatsApp (estudiojuridicovita.com · kocosmkt.com · comparatuobrasocial.com · autoskocos.com).
+3. «Escribinos PALABRA al WhatsApp.» (historias: «Respondé esta historia o escribinos PALABRA al WhatsApp.») Y una línea con el sitio de la marca (estudiojuridicovita.com · kocosmkt.com · comparatuobrasocial.com · autoskocos.com). El cierre viejo «Comentá o mandanos…» quedó prohibido el 10/12 y el validador lo rechaza.
 4. Aclaración: «Situación ilustrativa.» En VITA suma «Información general: no reemplaza una consulta.» En reels con voz sintética: «Voz generada con IA.»
 5. De 3 a 5 hashtags de la marca y la zona.
 
