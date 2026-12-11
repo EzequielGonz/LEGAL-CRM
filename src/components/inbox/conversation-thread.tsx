@@ -3,7 +3,8 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { estadoDeVentana, type EstadoVentana } from "@/lib/inbox/ventana-24h";
 import type { Area, Message } from "@/lib/supabase/database.types";
-import { AreaBadge, SourceBadge, StatusBadge } from "@/components/ui/badge";
+import { AreaBadge, PenalBadge, SourceBadge, StatusBadge } from "@/components/ui/badge";
+import { datosLegibles, etiquetaPenal } from "@/lib/juridico/marca-penal-vista";
 import { mergeAudios, mergePoll, type AudioUpdate, type DeliveryUpdate } from "@/lib/inbox/estados";
 import { AudioTexto } from "@/components/inbox/audio-texto";
 import { explicarError, lineaError } from "@/lib/envios/explicacion";
@@ -257,6 +258,7 @@ export function ConversationThread({
           <div className="flex flex-wrap items-center gap-2">
             <span className="hidden xl:contents">
               <AreaBadge area={contact.area} />
+              <PenalBadge etiqueta={etiquetaPenal(contact.qualification_data, contact.area)} />
               <StatusBadge status={contact.status as any} />
               <SourceBadge source={contact.source} />
             </span>
@@ -375,8 +377,8 @@ export function ConversationThread({
                     (la franja va en una sola línea con el botón). */}
                 <summary>
                   {ventana.porLineaArchivada ? (
-                    // 06/12: escribió al número de Penal (archivado): solo plantilla desde Civil.
-                    <>Escribió al número archivado<span className="rp-franja__resto">: el texto libre no le llega</span></>
+                    // 10/12 (orden 18): escribió a la línea de Penal en Meta (sin uso): solo plantilla desde Civil.
+                    <>Escribió a la línea de Penal<span className="rp-franja__resto">: el texto libre no le llega</span></>
                   ) : (
                     <>Ventana de 24 h cerrada<span className="rp-franja__resto">: un texto libre puede no llegar</span></>
                   )}
@@ -441,12 +443,10 @@ export function ConversationThread({
           <p className="text-sm text-slate-600">Todavía no hay datos recopilados.</p>
         ) : (
           <dl className="space-y-2">
-            {Object.entries(contact.qualification_data).map(([key, value]) => (
-              <div key={key}>
-                <dt className="text-xs font-medium text-slate-600">
-                  {key.replaceAll("_", " ")}
-                </dt>
-                <dd className="text-sm text-slate-800 [overflow-wrap:anywhere]">{String(value)}</dd>
+            {datosLegibles(contact.qualification_data).map((d) => (
+              <div key={d.clave}>
+                <dt className="text-xs font-medium text-slate-600">{d.etiqueta}</dt>
+                <dd className="text-sm text-slate-800 [overflow-wrap:anywhere]">{d.valor}</dd>
               </div>
             ))}
           </dl>

@@ -5,6 +5,9 @@
  * extras se eligen a mano y se ven antes de compartir. Origen, notas y
  * conversación nunca salen solos. Compartir no cambia ningún estado.
  */
+import { estaMarcadaPenal } from "@/lib/juridico/rama-penal";
+import { etiquetaDeClave, valorLegible } from "@/lib/juridico/marca-penal-vista";
+
 export interface ShareField {
   key: string;
   label: string;
@@ -101,11 +104,19 @@ export function optionalShareFields(input: {
   };
   if (str(input.dni)) push({ key: "dni", label: "DNI/CUIL", value: str(input.dni)! }, false);
   if (str(input.email)) push({ key: "email", label: "Email", value: str(input.email)! }, false);
-  if (str(input.areaLabel)) push({ key: "area", label: "Área", value: str(input.areaLabel)! }, false);
+  // 10/12 (orden 18): una consulta penal que entró por Civil se deriva con «Área: Civil · consulta penal» y no con
+  // «Área: Civil» + «Rama: penal», que no dejaba claro si era para el abogado penal.
+  const esPenal = estaMarcadaPenal(input.qualificationData);
+  if (str(input.areaLabel)) {
+    const area = str(input.areaLabel)!;
+    push({ key: "area", label: "Área", value: esPenal && area.toLowerCase() !== "penal" ? `${area} · consulta penal` : area }, false);
+  }
   for (const [k, v] of Object.entries(input.qualificationData ?? {})) {
     if (barrioRank(k) !== null) continue; // el barrio ya va siempre en el texto
+    if (esPenal && k === "rama") continue; // ya va dentro del área
     const value = typeof v === "object" ? null : str(v);
-    if (value) push({ key: `q:${k}`, label: humanizeKey(k), value }, isAddressKey(k));
+    // Las claves de la marca penal van en palabras («Etapa: citación recibida», «Urgente: sí»).
+    if (value) push({ key: `q:${k}`, label: etiquetaDeClave(k), value: valorLegible(k, v) }, isAddressKey(k));
   }
   for (const [k, v] of Object.entries(input.baseRow ?? {})) {
     if (!isAddressKey(k)) continue; // de la base original solo se ofrece el domicilio

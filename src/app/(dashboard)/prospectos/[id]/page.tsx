@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { AreaBadge, SourceBadge, StatusBadge } from "@/components/ui/badge";
+import { AreaBadge, PenalBadge, SourceBadge, StatusBadge } from "@/components/ui/badge";
+import { datosLegibles, etiquetaPenal } from "@/lib/juridico/marca-penal-vista";
 import { ContactEditForm } from "@/components/prospectos/contact-edit-form";
 import { ScheduleAppointmentForm } from "@/components/prospectos/schedule-appointment-form";
 import { CancelAppointmentButton } from "@/components/prospectos/cancel-appointment-button";
@@ -66,6 +67,7 @@ export default async function ProspectoDetailPage(
         </div>
         <div className="flex gap-2">
           <AreaBadge area={contact.area} />
+          <PenalBadge etiqueta={etiquetaPenal(contact.qualification_data as Record<string, unknown> | null, contact.area)} />
           <SourceBadge source={contact.source} />
         </div>
       </div>
@@ -102,16 +104,13 @@ export default async function ProspectoDetailPage(
           <p className="text-sm text-slate-400">Sin datos recopilados todavía.</p>
         ) : (
           <dl className="grid grid-cols-2 gap-4">
-            {Object.entries(contact.qualification_data as Record<string, unknown>).map(
-              ([key, value]) => (
-                <div key={key}>
-                  <dt className="text-xs font-medium uppercase text-slate-400">
-                    {key.replaceAll("_", " ")}
-                  </dt>
-                  <dd className="text-sm text-slate-800">{String(value)}</dd>
-                </div>
-              )
-            )}
+            {/* 10/12 (orden 18): en palabras («Rama: Penal», «Urgente: sí»), no las claves crudas. */}
+            {datosLegibles(contact.qualification_data as Record<string, unknown>).map((d) => (
+              <div key={d.clave}>
+                <dt className="text-xs font-medium uppercase text-slate-400">{d.etiqueta}</dt>
+                <dd className="text-sm text-slate-800 [overflow-wrap:anywhere]">{d.valor}</dd>
+              </div>
+            ))}
           </dl>
         )}
         {contact.meets_criteria !== null && (
