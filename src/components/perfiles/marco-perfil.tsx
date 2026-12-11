@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import { cookies } from "next/headers";
+import { COOKIE_MENU_PLEGADO, leerPlegado } from "@/lib/menu-plegado";
 import { marcasResueltas } from "@/lib/marca-servidor";
 import { MenuPerfil } from "@/components/menu-perfil";
 import { BarraSalud } from "@/components/salud/barra-salud";
@@ -26,13 +28,16 @@ export async function MarcoPerfil({ slug, children, sinSalud = false }: { slug: 
   let marca: { nombre: string | null; logo: string | null; acento: string | null } = { nombre: null, logo: null, acento: null };
   // 14/11: marca y menú se leen a la vez (antes, una después de la otra).
   // 13/11: menú a medida de este perfil (nombres, orden y secciones ocultas). Sin dato, el de fábrica.
-  const [marcas, menu] = await Promise.all([
+  const [marcas, menu, galletas] = await Promise.all([
     marcasResueltas().catch((err) => {
       console.error("[marco] No se pudo leer la marca del perfil:", err);
       return null;
     }),
     leerMenuPersonal(RUBRO_IDS[slug]).catch(() => null),
+    cookies(),
   ]);
+  // 11/12 (revisión Emil #6): el menú plegado se pinta plegado desde el servidor (sin salto al cargar).
+  const plegado = leerPlegado(galletas.get(COOKIE_MENU_PLEGADO)?.value);
   const m = marcas?.[slug];
   if (m) marca = { nombre: m.nombre, logo: m.logoPanel, acento: m.colores?.panel ?? null };
   const estilo = (variablesAcento(marca.acento) ?? undefined) as React.CSSProperties | undefined;
@@ -44,8 +49,8 @@ export async function MarcoPerfil({ slug, children, sinSalud = false }: { slug: 
           Saltar al contenido
         </a>
         {/* 22/11: `pp` baja los detalles premium (sombras en capas, relieve) sobre la estética clásica del panel; sin mesh ni esferas. */}
-        <Suspense fallback={<div className="hidden w-[16rem] shrink-0 border-r border-slate-200 bg-white lg:block" aria-hidden="true" />}>
-          <MenuPerfil slug={slug} nombre={marca.nombre} logo={marca.logo} menu={menu} />
+        <Suspense fallback={<div className={`hidden ${plegado ? "w-[4.5rem]" : "w-[16rem]"} shrink-0 border-r border-slate-200 bg-white lg:block`} aria-hidden="true" />}>
+          <MenuPerfil slug={slug} nombre={marca.nombre} logo={marca.logo} menu={menu} plegadoInicial={plegado} />
         </Suspense>
         <main id="contenido" tabIndex={-1} className="min-w-0 flex-1 bg-slate-50 lg:h-screen lg:overflow-y-auto">
           <Suspense fallback={<div className="encabezado-panel" aria-hidden="true" />}>

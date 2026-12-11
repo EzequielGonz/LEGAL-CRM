@@ -74,3 +74,19 @@ test("#1/#5 Jarvis oscuro: sin mesh, baldosas con la superficie del panel y acen
     assert.match(tsx, /className="jv-brillo"/);
   }
 });
+
+test("#6 menú plegado: el servidor lo lee de una cookie y el menú arranca con ese valor", async () => {
+  const { leerPlegado, cookiePlegado, COOKIE_MENU_PLEGADO } = await import("../../src/lib/menu-plegado");
+  assert.equal(leerPlegado("1"), true);
+  assert.equal(leerPlegado("0"), false);
+  assert.equal(leerPlegado(undefined), false);
+  assert.equal(leerPlegado("si"), false);
+  assert.match(cookiePlegado(true), new RegExp(`^${COOKIE_MENU_PLEGADO}=1; path=/; max-age=\\d+; samesite=lax$`));
+  assert.match(cookiePlegado(false), /=0;/);
+  const marco = leer("src/components/perfiles/marco-perfil.tsx");
+  assert.match(marco, /cookies\(\)/);
+  assert.match(marco, /plegadoInicial=\{plegado\}/);
+  const menu = leer("src/components/menu-perfil.tsx");
+  assert.match(menu, /useState\(plegadoInicial\)/);
+  assert.match(menu, /document\.cookie = cookiePlegado\(!v\)/);
+});
