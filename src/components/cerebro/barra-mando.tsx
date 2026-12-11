@@ -31,9 +31,9 @@ import { OPCIONES_DESTINO, alcanceDeSelector, explicarAlcance, type OpcionDestin
 export type Modo = "preguntar" | "ensenar" | "ordenar";
 
 const MODOS: { id: Modo; nombre: string; ayuda: string; ejemplo: string; color: string }[] = [
-  { id: "preguntar", nombre: "Preguntale", ayuda: "Busca en toda la memoria y te dice de dónde sale", ejemplo: "¿Cada cuánto sale el recontacto?", color: "#7c6cff" },
-  { id: "ensenar", nombre: "Enseñale", ayuda: "Guarda una nota o una regla, con tu confirmación", ejemplo: "Los domingos Coberturas no envía mensajes.", color: "#ff5c9a" },
-  { id: "ordenar", nombre: "Ordenale", ayuda: "Crea el pedido y lo reparte a la Oficina, con tu confirmación", ejemplo: "Armá el plan de reels de la semana para Autos 0 km.", color: "#f2b600" },
+  { id: "preguntar", nombre: "Preguntale", ayuda: "Busca en toda la memoria y te dice de dónde sale", ejemplo: "¿Cada cuánto sale el recontacto?", color: "#d9b96b" },
+  { id: "ensenar", nombre: "Enseñale", ayuda: "Guarda una nota o una regla, con tu confirmación", ejemplo: "Los domingos Coberturas no envía mensajes.", color: "#c99a6e" },
+  { id: "ordenar", nombre: "Ordenale", ayuda: "Crea el pedido y lo reparte a la Oficina, con tu confirmación", ejemplo: "Armá el plan de reels de la semana para Autos 0 km.", color: "#e8d3a0" },
 ];
 
 const PERFILES = [

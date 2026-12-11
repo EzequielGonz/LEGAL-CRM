@@ -244,3 +244,25 @@
   .czf-vivo__luz, .czf-escena-quieta__aros i { animation: none; }
   .czf-tarjeta__accion { transition: none; }
 }
+
+/* 11/12 noche · Auditoría de capturas: la regla vieja `.cz section` (cerebro.css) metía 72 px arriba de cada
+   bloque y dejaba un hueco entre la cabecera y la caja. Acá el espaciado lo da la grilla (gap). */
+.cz.czf section { padding-block: 0; }
+
+/* Botones de la caja (Preguntale, Enseñale, Ordenale y flechas): eran neumórficos claros, fuera del estilo
+   oscuro dorado del 22/11. Ahora superficie oscura con anillo dorado fino; el elegido, con el dorado lleno. */
+.czf .cz-neu {
+  color: var(--pc-t, #ecebe7);
+  background: linear-gradient(145deg, rgb(32 33 38), rgb(21 22 26));
+  border: 1px solid var(--e-aro);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 10px 22px -14px rgb(0 0 0 / 0.85);
+}
+.czf .cz-neu:hover:not(:disabled) { border-color: var(--e-aro-fuerte); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 14px 26px -14px rgb(0 0 0 / 0.9); }
+.czf .cz-neu:active:not(:disabled), .czf .cz-neu[aria-checked="true"] {
+  background: linear-gradient(145deg, rgb(44 39 28), rgb(28 25 19));
+  border-color: var(--e-oro);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 0 0 3px var(--e-oro-suave);
+}
+.czf .cz-neu__ic { color: var(--ic); background: rgb(255 255 255 / 0.05); box-shadow: none; }
+.czf .cz-neu[aria-checked="true"] .cz-neu__ic { color: rgb(20 18 13); background: var(--ic); }
+.czf .cz-neu--ir { color: var(--ic); }
