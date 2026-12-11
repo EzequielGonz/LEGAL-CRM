@@ -23,6 +23,9 @@ export default async function ClaudePage() {
           ← Panel
         </Link>
         <span className="cl-marca">Claude</span>
+        <Link href="/claude-code" prefetch={false} className="cl-volver" style={{ marginLeft: "auto", fontSize: "0.875rem" }}>
+          Claude Code en el panel
+        </Link>
       </nav>
       <ChatClaude hayClave={hayClaveClaude()} />
     </main>

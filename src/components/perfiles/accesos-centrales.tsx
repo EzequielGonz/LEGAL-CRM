@@ -9,6 +9,7 @@ import Link from "next/link";
 const PASTILLAS = [
   { href: "/cerebro", texto: "Cerebro" },
   { href: "/claude", texto: "Claude" },
+  { href: "/claude-code", texto: "Claude Code" },
   { href: "/oficina", texto: "Oficina" },
   { href: "/laboratorio", texto: "Laboratorio de bots" },
   { href: "/asistente", texto: "Jarvis" },
