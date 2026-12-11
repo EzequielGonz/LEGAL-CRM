@@ -293,7 +293,7 @@ body {
   position: absolute;
   left: 0.75rem;
   top: -4rem;
-  z-index: 100;
+  z-index: var(--z-salto, 100);
   border-radius: 0.5rem;
   background: rgb(var(--c-slate-900));
   color: #ffffff;

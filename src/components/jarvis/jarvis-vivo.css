@@ -44,7 +44,7 @@
 /* ------------------------------------------------------- orbe flotante */
 .jv-orbe2 {
   position: fixed;
-  z-index: 30;
+  z-index: var(--z-orbe, 35);
   right: 0.6rem;
   bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
   width: 4.25rem;
@@ -84,13 +84,13 @@
 
 /* --------------------------------------------- modo Jarvis (inmersivo) */
 .jv-velo2 {
-  position: fixed; inset: 0; z-index: 60;
+  position: fixed; inset: 0; z-index: var(--z-hoja, 60);
   background: rgb(6 7 16 / 0.62);
   -webkit-backdrop-filter: blur(16px) saturate(1.2);
   backdrop-filter: blur(16px) saturate(1.2);
 }
 .jv-modo {
-  position: fixed; z-index: 61; inset: 0;
+  position: fixed; z-index: calc(var(--z-hoja, 60) + 1); inset: 0;
   display: flex; flex-direction: column;
   color: var(--jv-texto);
   background:

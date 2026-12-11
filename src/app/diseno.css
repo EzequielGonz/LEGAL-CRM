@@ -19,6 +19,17 @@
 
 /* ------------------------------------------------------------------ tokens */
 :root {
+  /* 11/12 · revisión Emil #8: una sola escala de capas. Los diálogos de confirmación quedan arriba de
+     las hojas («Más», Jarvis) y de los botones flotantes de ayuda; el tutorial, la paleta y el salto al
+     contenido, arriba de todo. Antes cada archivo tenía su número y un «¿Seguro?» podía quedar tapado. */
+  --z-barra: 30;
+  --z-orbe: 35;
+  --z-hoja: 60;
+  --z-flotante: 70;
+  --z-dialogo: 75;
+  --z-tutorial: 80;
+  --z-paleta: 90;
+  --z-salto: 100;
   /* Espacios (escala de 4/8 px). */
   --d-e1: 4px;
   --d-e2: 8px;

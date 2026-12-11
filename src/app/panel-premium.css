@@ -126,12 +126,12 @@ html:not([data-modo="oscuro"]) .pp .menu-estudio { background: rgb(255 255 255 /
 .mas-velo {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: var(--z-hoja, 60);
   background: rgb(4 6 12 / 0.5);
 }
 .mas-hoja {
   position: fixed;
-  z-index: 61;
+  z-index: calc(var(--z-hoja, 60) + 1);
   display: flex;
   flex-direction: column;
   overflow: hidden;

@@ -147,3 +147,16 @@ test("#10 sin salto al cargar: lugar del aviso de salud, fecha reservada y esque
   assert.match(esq, /className="cc-fichas"/);
   assert.match(leer("src/app/oficina/oficina.css"), /\.of3 \.cz-ed-plano \{ order: 1; position: relative;[^}]*height: 72vh/);
 });
+
+test("extra · una sola escala de capas: los diálogos arriba de las hojas y de los flotantes", () => {
+  const raiz = leer("src/app/diseno.css");
+  const n = (v: string) => Number(new RegExp(`--z-${v}: (\\d+);`).exec(raiz)?.[1]);
+  assert.ok(n("dialogo") > n("hoja") && n("dialogo") > n("flotante") && n("dialogo") > n("orbe"));
+  assert.ok(n("tutorial") > n("dialogo") && n("paleta") > n("tutorial") && n("salto") > n("paleta"));
+  for (const p of ["src/components/ui/dialogo-confirmar.tsx", "src/components/campanas/campaign-live-modal.tsx"]) {
+    assert.match(leer(p), /z-\[var\(--z-dialogo\)\]/, p);
+  }
+  for (const p of ["src/app/panel-premium.css", "src/components/jarvis/jarvis-vivo.css", "src/components/jarvis/jarvis.css", "src/components/ayuda/ayuda.css"]) {
+    assert.doesNotMatch(sinComentarios(leer(p)), /z-index: (40|50|60|61|70|80|85|90);/, `${p} sin números sueltos de capa`);
+  }
+});
