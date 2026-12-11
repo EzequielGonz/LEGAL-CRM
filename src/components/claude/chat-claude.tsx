@@ -11,6 +11,7 @@ import { ESFUERZOS, NOMBRE_ESFUERZO, type Esfuerzo } from "@/lib/claude/modelos"
 import { usdCorto } from "@/lib/claude/precios";
 import { leerEstadoClaude, type EstadoClaude } from "@/components/ia/preferencia-claude";
 import { Markdown } from "./markdown";
+import { UsoClaude } from "./uso-claude";
 
 interface Chat {
   id: string;
@@ -302,13 +303,7 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
             </li>
           ))}
         </ul>
-        {p ? (
-          <p className={`cl-nota cl-gasto ${p.estado === "aviso" ? "cl-aviso" : p.bloquea ? "cl-error" : ""}`}>
-            {p.medido ? `Este mes: ${usdCorto(p.mesUsd)} de USD ${p.mensualUsd} (${String(p.porcentajeMes).replace(".", ",")} %).` : p.motivo}
-            {p.medido && p.estado === "aviso" ? " Pasó el 80 %." : ""}
-            {p.medido && p.bloquea ? " Tope alcanzado: Claude queda en pausa." : ""}
-          </p>
-        ) : null}
+        <UsoClaude presupuesto={p} />
       </aside>
       {panelAbierto ? <button type="button" className="cl-velo" aria-label="Cerrar la lista de chats" onClick={() => setPanelAbierto(false)} /> : null}
 

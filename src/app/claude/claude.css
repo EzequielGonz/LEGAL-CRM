@@ -163,10 +163,51 @@
   color: var(--cl-texto);
   font: inherit;
 }
-.cl-gasto {
+.cl-uso {
   margin-top: auto;
   padding-top: 0.5rem;
   border-top: 1px solid var(--cl-borde);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.cl-uso-titulo {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--cl-suave);
+}
+.cl-uso-barra {
+  height: 0.4rem;
+  border-radius: 999px;
+  background: var(--cl-sup2);
+  overflow: hidden;
+}
+.cl-uso-relleno {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--cl-acento);
+}
+.cl-uso-aviso {
+  background: #e0a458;
+}
+.cl-uso-tope {
+  background: #e06a6a;
+}
+.cl-uso-enlace {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--cl-acento-2);
+  font-size: 0.9rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cl-uso-aclara {
+  font-size: 0.76rem;
 }
 
 /* Centro */
