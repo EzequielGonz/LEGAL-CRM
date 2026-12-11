@@ -22,6 +22,7 @@ import { RAMA_PRINCIPAL } from "@/lib/claude-code/ramas";
 import { NOMBRES_CONEXIONES_AGENTE, NOMBRES_PROPIAS } from "./definicion";
 import { taparFilas, taparProfundo, taparTexto, usdDeCentavos, validarSqlLectura } from "./reglas";
 import { leerPropuestas, propuestasDeLaSesion, type SesionAgente } from "./servidor";
+import { herramientaDelCerebro } from "@/lib/cerebro/nucleo/herramientas-servidor";
 
 export interface SalidaHerramienta {
   /** Texto que vuelve al agente (JSON tapado). */
@@ -161,6 +162,9 @@ export async function ejecutarHerramientaAgente(sesion: SesionAgente, nombre: st
           return salida(await estadoDePropuesta(sesion, args));
         case "gasto_de_claude":
           return salida(await gastoDeClaude(sesion));
+        case "leer_cerebro":
+        case "anotar_en_cerebro":
+          return salida(await herramientaDelCerebro(nombre, args, { pieza: "agente", rol: "sesión", referencia: `sesión ${sesion.id}` }));
       }
     }
     if (NOMBRES_CONEXIONES_AGENTE.includes(nombre)) {

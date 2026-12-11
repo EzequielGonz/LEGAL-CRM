@@ -22,6 +22,8 @@ import { decidirPedido, montoLista, pasoDeEvento, presupuestoSesion, presupuesto
 import { anotarCostoSesion, configLista, crearSesionAgente, leerAccionPorEvento, leerConfig, moverAccion, reclamarAccion, type AccionAgente, type SesionAgente } from "./servidor";
 import { ejecutarHerramientaAgente, type SalidaHerramienta } from "./herramientas-servidor";
 import { centavosDeMonto } from "./reglas";
+import { contextoDelCerebro } from "@/lib/cerebro/nucleo/contexto-servidor";
+import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
 
 export class ErrorAgente extends Error {
   constructor(
@@ -76,7 +78,7 @@ export async function abrirSesion(p: { texto: string; preferencia: PreferenciaIA
       budget: { type: "limit", max_list_cost: montoLista(centavos) },
       title: titulo,
       metadata: { panel: "legal-crm", code_sesion_id: code.id },
-      initial_events: [{ type: "user.message", content: [{ type: "text", text: textoConPreferencia(mensajeInicial({ rama, texto: p.texto, perfil: p.perfil ?? null }), p.preferencia) }] }],
+      initial_events: [{ type: "user.message", content: [{ type: "text", text: textoConPreferencia(mensajeInicial({ rama, texto: p.texto, perfil: p.perfil ?? null, nucleo: await contextoDelCerebro({ para: "agente", perfil: p.perfil }) }), p.preferencia) }] }],
     });
     maId = s.id;
   } catch (e) {
@@ -84,6 +86,7 @@ export async function abrirSesion(p: { texto: string; preferencia: PreferenciaIA
     throw e;
   }
   const sesion = await crearSesionAgente({ ma_sesion_id: maId, code_sesion_id: code.id, titulo, modelo: config.modelo, preferencia: p.preferencia, presupuesto_centavos: centavos });
+  anotarAlTerminar({ pieza: "agente", rol: "sesión", rubro: p.perfil ?? null, queHizo: `Abrió una sesión del agente Claude en la rama ${rama}.`, referencia: `sesión ${sesion.id}` });
   return { sesion, aviso };
 }
 

@@ -42,11 +42,14 @@ export const esPiezaBitacora = (v: unknown): v is PiezaBitacora => typeof v === 
 /** Topes de largo (los mismos que los `check` de la migración 0709). */
 export const TOPES_BITACORA = { rol: 60, que_hizo: 600, que_aprendio: 600, pendiente: 400, referencia: 400 } as const;
 
-/** Lo que manda una pieza para anotar. `rubro` es el slug del perfil, si el hecho es de uno solo. */
+/**
+ * Lo que manda una pieza para anotar. `rubro` es el slug del perfil o el id del rubro, si el hecho
+ * es de uno solo (vacío o null: general). Un rubro que no se reconoce no se adivina: se rechaza.
+ */
 export interface AnotacionCerebro {
   pieza: PiezaBitacora;
   rol?: string | null;
-  rubro?: SlugPerfil | null;
+  rubro?: SlugPerfil | string | null;
   queHizo: string;
   queAprendio?: string | null;
   pendiente?: string | null;
@@ -101,7 +104,7 @@ export function validarAnotacion(a: unknown): { ok: true; fila: FilaBitacora } |
     const t = limpiarTexto(x, tope);
     return t ? t : null;
   };
-  const rubro = v.rubro == null || v.rubro === "" ? null : esSlugPerfil(v.rubro) ? v.rubro : undefined;
+  const rubro = v.rubro == null || v.rubro === "" ? null : esSlugPerfil(v.rubro) ? v.rubro : (perfilDeRubro(typeof v.rubro === "string" ? v.rubro : null) ?? undefined);
   if (rubro === undefined) return { ok: false, error: "Rubro desconocido." };
   return {
     ok: true,
