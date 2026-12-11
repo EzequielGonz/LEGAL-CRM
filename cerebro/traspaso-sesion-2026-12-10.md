@@ -96,3 +96,9 @@ Todas las ramas: tipos, lint y pruebas unitarias en verde en su copia. **Ninguna
 - Campaña Coberturas «3000D Base Fría» **pausada** (motivo en pause_reason). 0 campañas en curso: las migraciones ya pueden aplicarse. La reanuda el dueño.
 - Artefactos: **para mañana**, no ahora (aviso de las 00:07 borrado).
 - Retoma del panel programada a la **01:00 hora argentina (04:00 UTC 11/12)**, aviso `trig_01B8J5vapda6nPVFuZwkXp1v`, en esta sesión.
+
+## Retoma 11/12 03:15 UTC (después del corte por límite)
+- Integración: 7 de 12 pasos hechos (fusión, urgentes, arreglos A y B, menús, diseño). Faltaban integrar:b, revisar:diseño y Dirección (3): relanzada con resumeFromRunId wf_aad81b71-3d3 (tarea wifnas0gm).
+- Último commit de p5/integracion: 445831d. p5/menus y p5/diseno van 5 y 6 commits adelante, y los fusiona integrar:b.
+- En paralelo: agente en `/home/user/p5/civil-jarvis` (rama p5/civil-jarvis) para la orden 18 (Civil con saber penal; 0666 marcada NO APLICAR) y para Jarvis (tiempos agotados, respuesta sin Gemini, «esperan» igual que Hoy).
+- Siguiente paso: fusionar p5/civil-jarvis en integracion → build y pruebas → migraciones (0 campañas en curso) → respaldo y main.
