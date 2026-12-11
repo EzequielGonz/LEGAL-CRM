@@ -4,6 +4,7 @@ import { join } from "node:path";
 import "./cerebro.css";
 import "./centro.css";
 import "./funcional.css";
+import "./bitacora.css";
 import { requirePageSession } from "@/lib/acceso/pagina";
 import { CerebroVista } from "@/components/cerebro/cerebro-vista";
 import { resumenSemanaEnMemoria } from "@/lib/asistente/semana-cache";
@@ -21,6 +22,8 @@ import type { PropuestaJarvisCerebro } from "@/components/cerebro/cerebro-vista"
 import { contarSeguimientos, leerInformes, leerPendientes, leerTareasAbiertas } from "@/lib/cerebro/vivo-servidor";
 import { resumenPresupuesto } from "@/lib/presupuesto/servidor";
 import { etapaDe, ETIQUETA_ETAPA } from "@/lib/oficina/reglas";
+import { leerBitacora } from "@/lib/cerebro/nucleo/bitacora-servidor";
+import { BitacoraComun } from "@/components/cerebro/bitacora-comun";
 
 export const metadata = { title: "Cerebro del negocio" };
 export const dynamic = "force-dynamic";
@@ -63,7 +66,7 @@ async function contarContactos(): Promise<number | null> {
 export default async function CerebroPage() {
   const sesion = await requirePageSession();
   if (!sesion.ok) return sesion.fallback;
-  const [semana, contactos, salud, pedidos, rubros, oficina, aprendido, propuestas, grafo, pendientes, abiertas, seguimientos, presupuesto, informes] = await Promise.all([
+  const [semana, contactos, salud, pedidos, rubros, oficina, aprendido, propuestas, grafo, pendientes, abiertas, seguimientos, presupuesto, informes, bitacora] = await Promise.all([
     leerSemana(),
     contarContactos(),
     // 4/12: con las líneas de Wasender, igual que /salud y la barra.
@@ -79,6 +82,8 @@ export default async function CerebroPage() {
     contarSeguimientos().catch(() => null),
     resumenPresupuesto().catch(() => null),
     leerInformes(6).catch(() => ({ disponible: false, items: [] })),
+    // 11/12 (orden 22): «Lo que hizo cada uno», la bitácora común (null si falta la 0709).
+    leerBitacora(10).catch(() => ({ disponible: false, entradas: [], aviso: undefined })),
   ]);
   return (
     <CerebroVista
@@ -100,6 +105,7 @@ export default async function CerebroPage() {
       gasto={presupuesto ? { porcentajeMes: presupuesto.porcentajeMes, mesUsd: presupuesto.mesUsd, topeMesUsd: presupuesto.config.mensualUsd } : null}
       informes={informes.disponible ? informes.items.map((i) => ({ id: i.id, semana: i.semana, version: i.version, titulo: i.titulo, texto: i.texto, origen: i.origen })) : null}
       ahora={new Date().toISOString()}
+      bitacora={<BitacoraComun entradas={bitacora.disponible ? bitacora.entradas : null} aviso={bitacora.aviso} />}
     />
   );
 }

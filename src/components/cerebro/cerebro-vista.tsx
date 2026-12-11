@@ -92,6 +92,8 @@ type Vista = {
   informes?: InformeVista[] | null;
   /** Momento de la lectura (ISO), para «en vivo · hh:mm». */
   ahora?: string;
+  /** 11/12 (orden 22): bloque «Lo que hizo cada uno» (bitácora común), ya armado por la página. */
+  bitacora?: ReactNode;
 };
 
 export function CerebroVista({
@@ -113,6 +115,7 @@ export function CerebroVista({
   gasto = null,
   informes = null,
   ahora,
+  bitacora,
 }: Vista) {
   const momento = ahora ? new Date(ahora) : new Date();
   // Salud del Cerebro: los controles del panel (con Wasender) más los seguimientos que no salieron.
@@ -479,6 +482,8 @@ export function CerebroVista({
               ))}
             </ul>
           </section>
+
+          {bitacora}
 
           <section aria-labelledby="czf-funciones-tit" className="czf-bloque-pag">
             <div className="czf-tit-bloque">
