@@ -10,7 +10,7 @@ Estado: **a medias** (el orquestador cortó la sesión). Este informe dice qué 
 | C1 · Gemini sin tope ni registro (seguimiento, marketing, limpieza) | Arreglado antes (718418e3, 8ef6dd65): todo pasa por `llamarGemini`. **Faltaba:** el tope dejaba pasar todo si no leía el gasto. Arreglado en esta rama (commit WIP): `decidirSinLectura`. | `src/lib/presupuesto/{reglas,servidor,llamada}.ts` |
 | C2 · Primer mensaje a un formulario sin franja ni tope | Arreglado antes (7d42d119) | `src/lib/landing-seguimiento.ts` |
 | C3 · Formulario pegado a un contacto existente y notas | Arreglado antes (a73c2a79) | `src/app/api/landing/route.ts` |
-| C4 · Webhooks sin límite y «Reprocesar» sin aviso | Arreglado antes (82083573): 4 KB y confirmación «SIN FIRMA». **Pendiente:** tope por hora de cuerpos sin firma guardados. | `src/lib/wasender/entrada.ts`, `src/lib/webhooks/security.ts` |
+| C4 · Webhooks sin límite y «Reprocesar» sin aviso | Arreglado antes (82083573): 4 KB y confirmación «SIN FIRMA». Completado acá: como máximo 120 cuerpos sin firma por hora y por tabla (`debeGuardarSinFirma`), y «Reprocesar» ya no muestra el error crudo. | `src/lib/wasender/entrada.ts`, `src/lib/webhooks/security.ts` |
 | Teléfonos en registros (`campaigns.ts`, `webhooks/security.ts`) | Arreglado antes (f9e13fab, 82083573) | — |
 | C10 · SVG sin limpiar en `dangerouslySetInnerHTML` | **Pendiente** (plan abajo) | `contenido-etapa3.tsx:243`, `creador-guiado.tsx:233` |
 | C12 · CI sin tipos ni pruebas; falta `npm test` | **Pendiente** (plan abajo) | `.github/workflows/aplicar.yml`, `package.json` |
@@ -26,6 +26,10 @@ Estado: **a medias** (el orquestador cortó la sesión). Este informe dice qué 
    - `llamarGemini` pasa el modo: «en vivo» si `uso === "conversacion"` o `enVivo: true`.
    - Marcadas «en vivo» las llamadas con una persona esperando: `ai-agent/agent.ts`, `api/jarvis/mensaje`, `jarvis/servidor.ts` (respuesta de Jarvis), `api/asistente` y `api/asistente/general`, `api/laboratorio/simular`, `api/agentes/probar-real`. El resto (Oficina, recontacto, cerebro, informes, experimento) queda «fondo».
    - Prueba: `tests/unitarias/presupuesto-sin-lectura.test.ts` (5 casos, pasan).
+
+2. **Webhooks sin firma, cantidad (C4).** `debeGuardarSinFirma` en `src/lib/webhooks/cuerpo-limitado.ts`; lo usan `wasender/entrada.ts` (`registrarSinFirma`) y `webhooks/security.ts` (`quarantineWebhook`). Cuentan con los índices que ya existen (`wasender_eventos_resultado_idx`, `webhook_quarantine_pending_idx`). Pasado el tope, solo queda una línea en el registro del servidor, sin cuerpo ni teléfono. Prueba en `webhooks-cuerpo-sin-firma.test.ts`.
+3. **Reprocesar (B8).** `api/revision/retenidos/[id]` devuelve `mensajeVisible(err)`, no el mensaje crudo.
+4. **Formulario y teléfonos (C2, C3, P5).** Comprobados en el código actual: `franjaDelPrimerMensaje` y `frenaPorTope` en `landing-seguimiento.ts:60,111`; `planFormulario` no escribe notas ni mensajes a un contacto existente (`landing-lead.ts:128-136`); `taparTelefono` en `campaigns.ts:639`; `security.ts` registra solo motivo y bytes.
 
 ## Crítico nuevo encontrado (código nuevo desde 48a5931)
 
@@ -45,12 +49,10 @@ Plan (pendiente):
 ## Pendiente (en orden)
 
 2. N1: validador, tapado, prueba y migración 0706.
-3. C4: tope por hora de cuerpos sin firma (regla pura `debeGuardarSinFirma`).
 4. C10: `src/lib/contenido/svg-seguro.ts` `limpiarSvg` (lista blanca de etiquetas y atributos, sin `on*`, href solo `#`, `https://` o `data:image/...;base64`), con prueba, aplicado en los dos componentes.
 5. C12: en `package.json`, `test` y `test:tipos`; `.github/workflows/verificar.yml` (pull_request y push a main: typecheck, tipos de pruebas, lint, `npm test`); `aplicar.yml` que corra typecheck y pruebas antes del push, más control de rutas del zip.
 6. Baratas:
    - `marketing/analysis.ts:413` sin el identificador de modelo escrito (usar `identificadorModelo()`);
-   - `api/revision/retenidos/[id]/route.ts` sin el mensaje crudo del error (`mensajeVisible`);
    - `herramientas-servidor.ts` sin devolver el error crudo de la base al agente;
    - un `autorizadoPorCron` común para las 4 copias del control de CRON_SECRET.
 7. Correr las cuatro miradas (`audit-suite:*`) y completar este informe con sus secciones.

@@ -60,3 +60,19 @@ export function limitarCuerpoSinFirma(payload: unknown, limite = LIMITE_CUERPO_S
 export function estaRecortado(payload: unknown): payload is CuerpoRecortado {
   return !!payload && typeof payload === "object" && (payload as any).__recortado === true;
 }
+
+/**
+ * 11/12 noche: además del tamaño, la cantidad. Cuerpos sin firma que se
+ * guardan por hora en cada tabla (retenidos o eventos de Wasender); pasado
+ * eso, solo se cuenta en el registro del servidor, sin guardar el cuerpo.
+ */
+export const MAXIMO_SIN_FIRMA_POR_HORA = 120;
+
+/**
+ * ¿Se guarda otro cuerpo sin firma? Si no se pudo contar (null), sí: ya va
+ * recortado a 4 KB y no se pierde lo que quizás sea un aviso legítimo. Pura.
+ */
+export function debeGuardarSinFirma(cantidadUltimaHora: number | null | undefined, limite: number = MAXIMO_SIN_FIRMA_POR_HORA): boolean {
+  if (cantidadUltimaHora === null || cantidadUltimaHora === undefined || !Number.isFinite(cantidadUltimaHora)) return true;
+  return cantidadUltimaHora < limite;
+}

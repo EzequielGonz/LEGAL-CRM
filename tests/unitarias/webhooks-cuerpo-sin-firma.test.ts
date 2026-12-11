@@ -74,11 +74,27 @@ test("reprocesar: la nota deja constancia de la confirmación", () => {
 test("el webhook de Wasender, los retenidos y la ruta de reprocesar usan estas reglas", () => {
   const leer = (r: string) => readFileSync(join(process.cwd(), r), "utf8");
   const wasender = leer("src/lib/wasender/entrada.ts");
-  assert.equal((wasender.match(/payload: limitarCuerpoSinFirma\(entrada\.payload\)/g) ?? []).length, 2, "línea desconocida y firma mala");
+  // 11/12 noche: los dos casos (línea desconocida y firma mala) pasan por registrarSinFirma, que recorta y cuenta por hora.
+  assert.equal((wasender.match(/await registrarSinFirma\(supabase, \{/g) ?? []).length, 2, "línea desconocida y firma mala");
+  assert.match(wasender, /debeGuardarSinFirma\(await retenidosUltimaHora\(supabase\)\)/);
+  assert.match(wasender, /payload: limitarCuerpoSinFirma\(fila\.payload\)/);
   const seguridad = leer("src/lib/webhooks/security.ts");
   assert.match(seguridad, /esSinFirma\(input\.reason\) \? limitarCuerpoSinFirma\(input\.payload\)/);
+  assert.match(seguridad, /debeGuardarSinFirma\(await retenidosSinFirmaUltimaHora\(supabase\)\)/);
   const ruta = leer("src/app/api/revision/retenidos/[id]/route.ts");
   assert.match(ruta, /requireSession\(request\)/);
   assert.match(ruta, /decidirReprocesar\(/);
   assert.match(ruta, /retenido_reprocesado_sin_firma/);
+  assert.doesNotMatch(ruta, /err\?\.message/, "el error crudo no vuelve a la pantalla");
+});
+
+test("sin firma: como máximo unos pocos cuerpos por hora", async () => {
+  const { debeGuardarSinFirma, MAXIMO_SIN_FIRMA_POR_HORA } = await import("@/lib/webhooks/cuerpo-limitado");
+  assert.equal(debeGuardarSinFirma(0), true);
+  assert.equal(debeGuardarSinFirma(MAXIMO_SIN_FIRMA_POR_HORA - 1), true);
+  assert.equal(debeGuardarSinFirma(MAXIMO_SIN_FIRMA_POR_HORA), false);
+  assert.equal(debeGuardarSinFirma(5, 3), false);
+  // Si no se pudo contar, se guarda (ya va recortado a 4 KB).
+  assert.equal(debeGuardarSinFirma(null), true);
+  assert.equal(debeGuardarSinFirma(Number.NaN), true);
 });
