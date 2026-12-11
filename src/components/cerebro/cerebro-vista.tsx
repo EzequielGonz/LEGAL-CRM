@@ -205,7 +205,7 @@ export function CerebroVista({
         </Bloque>
         <Bloque titulo="Jarvis · los cuatro perfiles" ancho>
           <p className="cz-muted">Preguntale lo que quieras de los cuatro perfiles o de cualquier tema. Lo que proponga queda para confirmar.</p>
-          <ChatAsistenteGeneral accesos={ACCESOS} alto="h-[min(52vh,30rem)]" />
+          <ChatAsistenteGeneral interruptorClaude="cerebro" accesos={ACCESOS} alto="h-[min(52vh,30rem)]" />
         </Bloque>
       </div>
     ),
