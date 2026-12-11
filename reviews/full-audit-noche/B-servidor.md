@@ -159,6 +159,70 @@ El registro dice cuál de los tres caminos tomó, sin datos de personas.
 - Contratos entre capas (los tipos de la base hechos a mano): A REVISAR (C11, pendiente).
 - Archivos: no aplica (no se escriben archivos del servidor; `aplicar.yml` ahora rechaza rutas fuera del zip).
 
+## Mirada 2 · Preparación para producción (`audit-suite:audit-as-prod-readiness`)
+
+**Resumen:** lo que sale a producción con esta rama son barreras nuevas, no funciones nuevas. Qué puede romperse:
+- con la base caída, el tope ahora frena lo de fondo: es a propósito;
+- un SQL legítimo del agente que nombre una tabla con claves ahora se rechaza;
+- más de 120 eventos sin firma por hora se cuentan pero no se guardan.
+
+### Archivos revisados
+Los mismos de la mirada 1, más:
+- `src/lib/meta/client.ts`;
+- `.github/workflows/*.yml`;
+- `.env.example` y `env.example`;
+- `package.json`.
+
+### Veredicto: APROBADO CON CAMBIOS
+
+### Críticos
+
+| # | Problema | Qué pasa en producción | Estado |
+|---|---|---|---|
+| P-C1 | Tope de Gemini abierto con la base caída | Gasto sin límite durante una caída de Supabase | Arreglado (6325e22f) |
+| P-C2 | Agente con lectura de `vault` y de claves | Una instrucción escondida en un mensaje o una página podría pedir claves | Arreglado en el servidor (9826cd5f). En la base, cuando se aplique 0706 |
+
+### Recomendaciones
+
+| # | Problema | Por qué | Estado |
+|---|---|---|---|
+| P-R1 | `sendMetaMessage` sin tiempo máximo (`meta/client.ts:26`) | Un Meta colgado retiene la función hasta 300 s | Arreglado: 30 s y error recortado a 500 caracteres (commit de este paso) |
+| P-R2 | Token de Meta en la URL (`?access_token=`) | Puede quedar en registros intermedios | Pendiente: pasar a encabezado no se puede probar sin mandar mensajes reales (prohibido acá) |
+| P-R3 | Sin control de variables de entorno al arrancar | Una variable faltante aparece recién al usarse | Pendiente: lista de variables obligatorias por función en `src/lib/entorno.ts`, a la vista en Salud |
+| P-R4 | El límite en vivo sin lectura es por instancia | Con muchas instancias pasan N×10 por minuto | Aceptado: solo durante una caída de la base, y la última lectura buena se usa primero |
+| P-R5 | Migración 0706 sin aplicar | Hasta aplicarla, solo frena el validador del servidor | Pendiente: la aplican los dueños; la reversión está escrita en el encabezado |
+
+### Análisis de los modos de falla
+
+| Escenario | Qué falla | Efecto | Recuperación | ¿Cubierto? |
+|---|---|---|---|---|
+| Supabase caído o lento | Lectura del gasto | Lo de fondo espera, el bot responde hasta 10/min, la empresa no trabaja | Sola, al volver la base | Sí |
+| Gemini sin crédito (402) | Las llamadas | `geminiFrenadoPorCredito`: no reintenta en bucle | Sola, a los 15 min | Sí |
+| Meta colgado | El envío | Antes la función quedaba colgada; ahora corta a los 30 s y queda como error | El reintento de la campaña | Sí |
+| Lluvia de POST sin firma | Webhooks | Hasta 120 por hora se guardan recortados; el resto, solo una línea en el registro | — | Sí |
+| El agente pide SQL de claves | Su herramienta | Rechazado con el motivo | — | Sí (servidor); en la base con 0706 |
+| Una pieza con SVG manipulado en la base | La pantalla de Contenido | Se pinta limpia (sin scripts) | — | Sí |
+| Un cambio rompe tipos o pruebas | El deploy | Antes llegaba a main; ahora `Verificar` lo marca en el PR | Corregir antes de unir | Sí (desde que corra en GitHub) |
+| Turno de la empresa colgado | El latido | Índice único; el siguiente cierra los colgados | Sola | Sí |
+
+### Lista del entorno
+
+| Tema | Local | Producción | ¿Diferencia? |
+|---|---|---|---|
+| Base | La misma (la Preview comparte base y líneas con producción) | Supabase | Sí, conocida: probar en Preview tiene efectos reales |
+| Red | Libre | Vercel + Meta, Wasender, Gemini, Anthropic | No |
+| Permisos | Clave de servicio en el servidor | Igual; RLS en las 117 tablas públicas | No |
+| Configuración | `.env.example` y `env.example` duplicados (difieren en comentarios y orden) | Variables de Vercel | Pendiente: dejar uno y archivar el otro |
+| Salida del build | `next build` | Vercel | No (el build pasa) |
+| Tareas programadas | — | pg_cron + secreto en Vault (0705) | El latido no se programa si falta el secreto (avisa) |
+
+### Detalle del veredicto
+- Flujo de punta a punta: BIEN.
+- Recuperación de errores: BIEN.
+- Integridad de datos: BIEN. Nada se borra; los retenidos quedan recortados y marcados.
+- Paridad de entornos: A REVISAR (Preview comparte la base; duplicado de ejemplos de entorno).
+- Observabilidad: BIEN. Registros con prefijo (`[presupuesto]`, `[gasto-sin-registrar]`, `[webhook]`), sin teléfonos.
+
 ## Pendiente (en orden)
 
 6. Baratas:
