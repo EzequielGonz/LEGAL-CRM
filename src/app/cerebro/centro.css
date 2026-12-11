@@ -340,3 +340,9 @@
 .cz-ens-acc--col textarea:focus-visible, .cz-ens-acc--col input:focus-visible, .cz-ens-acc--col select:focus-visible { outline: 2px solid #b9a6ff; outline-offset: 2px; }
 .cz-col .cz-link { justify-self: start; }
 @media (prefers-reduced-motion: reduce) { .cz-pant__dorso { transition: none; } }
+
+/* 11/12 (auditoría de interfaz, axe en producción): en modo claro la ayuda de la barra quedaba con los grises
+   del modo oscuro sobre blanco (2,5:1 y 1,2:1). Mismo tono violáceo, oscurecido para AA. */
+html:not([data-modo="oscuro"]) .cz-mando__ayuda { color: #5a566b; }
+html:not([data-modo="oscuro"]) .cz-mando__ayuda b { color: #1f1c2b; }
+html:not([data-modo="oscuro"]) .cz-mando__tecla { color: #3a3648; border-color: #c9c5d6; }
