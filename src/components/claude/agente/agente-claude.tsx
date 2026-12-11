@@ -471,6 +471,38 @@ export function AgenteClaude({
     if (activa) void fetch(`/api/claude/agente/sesiones/${activa.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ preferencia: p }) }).catch(() => null);
   }
 
+  // ---- Pantalla única (11/12): una sola pantalla Claude, sin pestañas. ----
+  // Le avisa a la pantalla si el agente puede trabajar. Si no puede, la pantalla cae al chat y dice por qué.
+  const listo = Boolean(estado && estado.hayClave && estado.migracion && estado.hayTokenGithub && estado.preparado);
+  useEffect(() => {
+    if (estado) alSaberSiEstaListo?.(listo);
+  }, [estado, listo, alSaberSiEstaListo]);
+
+  // Sesión elegida en la lista del chat: se abre una sola vez, cuando la lista ya cargó.
+  const pedidaAbierta = useRef<string | null>(null);
+  useEffect(() => {
+    if (!listo || !sesionPedida || pedidaAbierta.current === sesionPedida) return;
+    const s = sesiones.find((x) => x.id === sesionPedida);
+    if (!s) return;
+    pedidaAbierta.current = sesionPedida;
+    void abrirSesion(s);
+  }, [listo, sesionPedida, sesiones, abrirSesion]);
+
+  // Los chats también se ven en la lista de la izquierda; al tocar uno lo abre el chat.
+  const [chats, setChats] = useState<{ id: string; titulo: string }[]>([]);
+  useEffect(() => {
+    let vivo = true;
+    void fetch("/api/claude/chats", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (vivo && Array.isArray(d?.chats)) setChats(d.chats.map((c: any) => ({ id: String(c.id), titulo: String(c.titulo || "Chat") })));
+      })
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, []);
+
   // Costo de la sesión: el último informado por Anthropic o el guardado.
   const costoCentavos = useMemo(() => {
     const ultimo = [...pasos].reverse().find((p) => p.tipo === "costo" && typeof p.centavos === "number");
