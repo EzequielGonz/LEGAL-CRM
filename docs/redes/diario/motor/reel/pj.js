@@ -57,7 +57,7 @@ export function crearPersonaje(asp) {
       if (A.mujer) for (const s of [-1, 1]) for (let j = 0; j < 4; j++) { ctx.beginPath(); ctx.arc(s * (112 + (j % 2) * 8), -150 + j * 42, 32, 0, 7); ctx.fill(); } }
   }
   function cara(ctx, o) {
-    const {ex, t, habla, mira, luz} = o;
+    const {ex, t, habla, mira, luz} = o; 
     // orejas
     ctx.fillStyle = sh(P, -.06); for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * 94, -158, 17, 25, 0, 0, 7); ctx.fill(); }
     // cara
@@ -96,13 +96,19 @@ export function crearPersonaje(asp) {
     // nariz
     ctx.fillStyle = rgba(sh(P, -.3), .5); ctx.beginPath(); ctx.ellipse(luz * -3, -128, 12, 8, 0, 0, 7); ctx.fill();
     ctx.fillStyle = rgba(sh(P, .25), .55); ctx.beginPath(); ctx.ellipse(luz * 4, -138, 5, 7, 0, 0, 7); ctx.fill();
-    // boca con sincronía de labios
-    const ab = clamp(ex.ab + habla * (o.emo === 'sorprendido' ? .2 : o.emo === 'aliviado' ? .62 : .5), 0, 1.1); const an = 27 * ex.an; const my = -98; const cv = ex.bc * 15;
-    if (ab < .07) { ctx.strokeStyle = '#4a1d1d'; ctx.lineWidth = 6.5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-an, my - cv); ctx.quadraticCurveTo(0, my + cv * 1.3, an, my - cv); ctx.stroke(); }
-    else { const h = 8 + ab * 34; const w = o.emo === 'sorprendido' ? an * .9 + ab * 2 : an;
+    // boca con sincronía de labios por sílaba: o.vis = [abertura, ancho, redondez] de la vocal que suena (a, e, i, o, u o cerrada)
+    const my = -98; const cv = ex.bc * 15; const vis = o.vis;
+    const ab = vis ? clamp(Math.max(ex.ab * .45, vis[0] * (o.emo === 'sorprendido' ? .7 : 1)), 0, 1.1) : clamp(ex.ab + habla * (o.emo === 'sorprendido' ? .2 : o.emo === 'aliviado' ? .62 : .5), 0, 1.1);
+    const an = 27 * ex.an * (vis ? vis[1] : 1); const rd = vis ? vis[2] : 0;
+    if (ab < .07) { ctx.strokeStyle = '#4a1d1d'; ctx.lineWidth = vis && vis[1] < .97 && ab < .02 ? 8 : 6.5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-an, my - cv); ctx.quadraticCurveTo(0, my + cv * 1.3, an, my - cv); ctx.stroke(); }
+    else if (rd > .5) { // o / u: boca redonda con labios
+      const h = 10 + ab * 30, w = an; ctx.fillStyle = sh(P, -.38); ctx.beginPath(); ctx.ellipse(0, my + h * .35, w + 7, h * .62 + 7, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#4b1518'; ctx.beginPath(); ctx.ellipse(0, my + h * .35, w, h * .62, 0, 0, 7); ctx.fill();
+      ctx.save(); ctx.clip(); ctx.fillStyle = '#c4545a'; ctx.beginPath(); ctx.ellipse(0, my + h * .85, w * .7, h * .3, 0, 0, 7); ctx.fill(); ctx.restore(); }
+    else { const h = 6 + ab * 36; const w = o.emo === 'sorprendido' ? an * .9 + ab * 2 : an;
       ctx.fillStyle = '#4b1518'; ctx.beginPath(); ctx.moveTo(-w, my - cv);
       ctx.quadraticCurveTo(0, my - h * .25 + cv * .4, w, my - cv); ctx.quadraticCurveTo(w * .7, my + h, 0, my + h * .95 + cv * .3); ctx.quadraticCurveTo(-w * .7, my + h, -w, my - cv); ctx.fill();
-      ctx.save(); ctx.clip(); if (o.emo !== 'sorprendido') { ctx.fillStyle = '#f6f0e8'; ctx.fillRect(-w, my - h * .3 - 4, w * 2, 10 + (o.emo === 'enojado' ? 6 : 0)); }
+      ctx.save(); ctx.clip(); if (o.emo !== 'sorprendido') { ctx.fillStyle = '#f6f0e8'; ctx.fillRect(-w, my - h * .3 - 4, w * 2, 10 + (o.emo === 'enojado' ? 6 : 0) + (vis && vis[1] > 1.1 ? 4 : 0)); }
       ctx.fillStyle = '#c4545a'; ctx.beginPath(); ctx.ellipse(0, my + h * .9, w * .62, h * .38, 0, 0, 7); ctx.fill(); ctx.restore(); }
     if (A.anteojos) { ctx.strokeStyle = '#1c1c22'; ctx.lineWidth = 5; for (const s of [-1, 1]) { ctx.beginPath(); ctx.roundRect(s * ox - 27, oy - 23, 54, 44, 14); ctx.stroke(); }
       ctx.beginPath(); ctx.moveTo(-10, oy - 6); ctx.quadraticCurveTo(0, oy - 13, 10, oy - 6); ctx.stroke(); ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 3;
@@ -162,14 +168,8 @@ export function crearPersonaje(asp) {
     ctx.strokeStyle = 'rgba(255,240,215,.28)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(luz * 176, 52); ctx.bezierCurveTo(luz * 198, 92, luz * 200, 160, luz * 196, 300); ctx.stroke();
   }
 
-  function piernas(ctx, ciclo, rodilla = 0) {
+  function piernas(ctx, ciclo) {
     const pant = ropa === 'overol' ? '#2f4f7a' : '#2b2f3a';
-    if (rodilla > 0) { // se agarra la rodilla: la pierna derecha (a la izquierda de la pantalla) sube, la otra sostiene
-      const r = rodilla; const HL = [70, 430 + 50 * r], FL = [80, 880]; const KL = [80, 655 + 25 * r];
-      const HR = [-70, 430 + 50 * r], KR = [-70 - 45 * r, 655 - 220 * r], FR = [-70 - 40 * r, 880 - 210 * r];
-      for (const [H0, K, F, os] of [[HL, KL, FL, true], [HR, KR, FR, false]]) { ctx.strokeStyle = os ? sh(pant, -.15) : pant; ctx.lineCap = 'round'; ctx.lineWidth = 74;
-        ctx.beginPath(); ctx.moveTo(H0[0], H0[1]); ctx.lineTo(K[0], K[1]); ctx.lineTo(F[0], F[1]); ctx.stroke(); ctx.fillStyle = '#17171c'; ctx.beginPath(); ctx.ellipse(F[0] + 22, F[1] + 26, 52, 24, 0, 0, 7); ctx.fill(); }
-      return; }
     for (const s of [-1, 1]) { const a = Math.sin(ciclo + (s > 0 ? Math.PI : 0)) * .42; const rod = Math.max(0, Math.sin(ciclo + (s > 0 ? Math.PI : 0) + 1.2)) * .5;
       const H0 = [s * 70, 430]; const K = [H0[0] + Math.sin(a) * 210, H0[1] + Math.cos(a) * 210]; const F = [K[0] + Math.sin(a - rod) * 200, K[1] + Math.cos(a - rod) * 200];
       ctx.strokeStyle = s > 0 ? sh(pant, -.15) : pant; ctx.lineCap = 'round'; ctx.lineWidth = 74; ctx.beginPath(); ctx.moveTo(H0[0], H0[1]); ctx.lineTo(K[0], K[1]); ctx.lineTo(F[0], F[1]); ctx.stroke();
@@ -182,9 +182,9 @@ export function crearPersonaje(asp) {
     const resp = Math.sin(t * 2.1 + fase) * .012; const temb = emo === 'enojado' ? ruido(t * 9, 3) * 3.5 : emo === 'dolor' ? ruido(t * 11, 2) * 2.2 : emo === 'preocupado' ? ruido(t * 4, 1) * 1.2 : 0;
     const salto = emo === 'sorprendido' ? -Math.max(0, Math.sin(clamp(o.tEmo ?? 1, 0, 1) * Math.PI)) * 40 : 0;
     ctx.save(); ctx.translate(o.x + temb, o.y + salto); ctx.scale(o.s * (o.flip || 1), o.s);
-    if (o.entero) { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(0, 880, 190, 30, 0, 0, 7); ctx.fill(); piernas(ctx, o.camina || 0, o.accion === 'rodilla' ? clamp((o.tEmo ?? 1) * 2.2, 0, 1) : 0); }
-    const ag = o.entero && o.accion === 'rodilla' ? clamp((o.tEmo ?? 1) * 2.2, 0, 1) : 0; ctx.save(); ctx.translate(0, 50 * ag); ctx.scale(1, 1 + resp);
-    const cab = (ex.cab + ruido(t * .8, fase) * 2.5) * Math.PI / 180; const HS = 1.24;
+    if (o.entero) { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(0, 880, 190, 30, 0, 0, 7); ctx.fill(); piernas(ctx, o.camina || 0); }
+    ctx.save(); ctx.scale(1, 1 + resp);
+    const cab = (ex.cab + ruido(t * .8, fase) * 2.5) * Math.PI / 180; const HS = 1.42;
     const enCabeza = f => { ctx.save(); ctx.translate(0, -20); ctx.rotate(cab); ctx.translate(0, 20 + Math.sin(t * 2.1 + fase) * 2); ctx.translate(0, -20); ctx.scale(HS, HS); ctx.translate(0, 20); f(); ctx.restore(); };
     enCabeza(() => peloAtras(ctx));
     // cuerpo
@@ -192,14 +192,13 @@ export function crearPersonaje(asp) {
     ctx.fillStyle = sh(P, -.14); ctx.beginPath(); ctx.roundRect(-40, -100, 80, 100, 22); ctx.fill();
     ctx.fillStyle = rgba('#000', .12); ctx.beginPath(); ctx.ellipse(0, -60, 44, 26, 0, 0, 7); ctx.fill();
     const mira = o.mira || [Math.sin(t * .7 + fase) * .4, emo === 'preocupado' ? .4 : 0];
-    enCabeza(() => cara(ctx, {ex, t, habla: o.habla || 0, mira, luz, emo}));
+    enCabeza(() => cara(ctx, {ex, t, habla: o.habla || 0, vis: o.vis, mira, luz, emo}));
     // brazos y gesto
     const ges = GESTO[emo] || GESTO.neutro; const manga = ropa === 'saco' ? sh(col, -.05) : col;
     let TR = ges.R.slice(), TL = ges.L.slice();
     if (o.entero && o.camina !== undefined && !o.prop && emo !== 'sorprendido') { const sw = Math.sin(o.camina) * 70; TR = [-150 - Math.abs(sw) * .2, 360 + sw]; TL = [150 + Math.abs(sw) * .2, 360 - sw]; }
     if (emo === 'enojado') { TR[1] += Math.sin(t * 14) * 10; TL[1] += Math.sin(t * 14 + 1) * 10; }
     if (o.prop) TL = [70, 250];
-    if (o.accion === 'rodilla' && o.entero) { TR = [-112, 372 + Math.sin(t * 5) * 6]; if (!o.prop) TL = [-30, 400]; }
     if (o.accion === 'cabeza') TR = [-118, -270];
     // gesto propio del personaje (su firma), en los planos tranquilos
     const gs = (emo === 'neutro' || emo === 'aliviado') && !o.accion ? o.gesto : null; let gAb = false;

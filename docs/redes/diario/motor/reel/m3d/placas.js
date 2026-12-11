@@ -3,6 +3,7 @@
 // reel se mueve después en 2D sobre la placa, con desenfoque de profundidad y grado de color.
 import * as THREE from '../vendor/three.module.min.js';
 import {crearMundo} from './mundo.js';
+import {UTILERIA, CALLE, HDRI, cargarModelos, cargarHDRI} from './ambientes.js';
 
 const X = 200; // el interior está corrido en x
 export const TOMAS = {
@@ -19,9 +20,14 @@ export const TOMAS = {
 };
 
 // devuelve {nombre: canvas} para el lugar pedido
-export function renderPlacas(M, lugar, momento, semilla, interior, w = 1296, h = 2304) {
+export async function renderPlacas(M, lugar, momento, semilla, interior, w = 1296, h = 2304) {
   const gl = document.createElement('canvas'); gl.width = w; gl.height = h;
-  const m = crearMundo(gl, M, {momento, semilla, interior, placa: true});
+  // utilería glTF y luz HDRI de Poly Haven (CC0); si algo no carga, queda el mundo hecho por código
+  let assets = {};
+  try { const nombres = [...(UTILERIA[interior] || UTILERIA.casa).map(u => u[0]), CALLE.farol, ...CALLE.canteros];
+    const hd = momento === 'noche' ? HDRI.noche : lugar === 'calle' ? null : HDRI[interior] || HDRI.casa;
+    assets = {modelos: await cargarModelos(nombres), hdri: hd ? await cargarHDRI(hd) : null}; } catch (e) { console.warn('assets-cc0 sin cargar', e && e.message); }
+  const m = crearMundo(gl, M, {momento, semilla, interior, placa: true, assets});
   const out = {}; const tomas = TOMAS[lugar === 'calle' ? 'calle' : 'interior'];
   for (const [nom, c] of Object.entries(tomas)) {
     m.cam.fov = 38; m.cam.updateProjectionMatrix();

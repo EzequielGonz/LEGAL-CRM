@@ -31,11 +31,11 @@ export async function cargar(tl, opciones = {}) {
   PER = personajeDe(tl.personaje, tl.semilla); PJ = crearPersonaje({...PER, color: PER.color || M.apoyo});
   // placas 3D (de caché o renderizadas ahora)
   const lug = tl.lugar === 'calle' ? 'calle' : 'interior';
-  const clave = `${tl.marca}-${lug}-${tl.lugar}-${tl.momento}-v4`;
+  const clave = `${tl.marca}-${lug}-${tl.lugar}-${tl.momento}-v5`;
   const nombres = lug === 'calle' ? ['vereda', 'esquina', 'cielo'] : ['oficina', 'casa'].includes(tl.lugar) ? ['sala', 'ventana', 'detalle'] : ['sala', 'ventana'];
   let faltan = false; for (const n of nombres) { try { PLACAS[n] = await cargarImg(`/cache/placas/${clave}-${n}.jpg`); } catch { faltan = true; } }
   if (faltan) { const {renderPlacas} = await import('./m3d/placas.js');
-    const P = renderPlacas(M, lug, tl.momento, clave, tl.lugar === 'calle' ? 'casa' : tl.lugar);
+    const P = await renderPlacas(M, lug, tl.momento, clave, tl.lugar === 'calle' ? 'casa' : tl.lugar);
     for (const n of nombres) { PLACAS[n] = P[n]; await fetch(`/cache/placas/${clave}-${n}.jpg`, {method: 'PUT', body: P[n].toDataURL('image/jpeg', .9)}); } }
   NOMBRES = nombres;
   // versiones desenfocadas (profundidad de campo) hechas una sola vez

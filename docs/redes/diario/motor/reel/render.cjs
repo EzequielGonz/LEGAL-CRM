@@ -5,7 +5,7 @@ let chromium; try { chromium = require('playwright').chromium; } catch { chromiu
 const ROOT = __dirname; const CACHE = process.env.MOTOR_REELS_CACHE || path.join(os.homedir(), '.cache', 'motor-reels');
 const [tlPath, outMkv, outPortada, outCajas] = process.argv.slice(2);
 const TL = JSON.parse(fs.readFileSync(tlPath, 'utf8'));
-const TIPOS = {'.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.ttf': 'font/ttf', '.html': 'text/html', '.json': 'application/json'};
+const TIPOS = {'.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.ttf': 'font/ttf', '.html': 'text/html', '.json': 'application/json', '.gltf': 'model/gltf+json', '.bin': 'application/octet-stream', '.hdr': 'application/octet-stream'};
 const srv = http.createServer((q, r) => {
   const u = decodeURIComponent(q.url.split('?')[0]);
   if (u.startsWith('/cache/')) { const f = path.join(CACHE, u.slice(7)); if (q.method === 'PUT') { let b = ''; q.on('data', d => b += d); q.on('end', () => { fs.mkdirSync(path.dirname(f), {recursive: true});

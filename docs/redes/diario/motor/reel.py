@@ -196,15 +196,20 @@ def alinear(texto, pal):
 
 def compactar(x, pal):
     """Recorta silencios: entre palabras deja la pausa natural si es corta y la acorta si es larga.
+    Entre frases (punto, signo de pregunta o exclamación) asegura una pausa mínima de 0,28 s, y si hace falta
+    la agrega en silencio: sin ella la palabra siguiente se pega a la anterior («nada. Error» sonaba «nada, Terror»).
+    Cada palabra arranca 20 ms antes y tiene fundidos de 8 ms para no cortar consonantes ni dejar clics.
     Devuelve el audio nuevo y las palabras con los tiempos reales del audio nuevo."""
     seg, nuevas, t = [], [], 0.0
-    fade = int(.004 * SR)
+    fade = int(.008 * SR)
     for i, (a, b, w) in enumerate(pal):
-        a0 = max(0, a - (.03 if i == 0 else 0)); b0 = b
+        a0 = max(0, a - (.03 if i == 0 else .02)); pausa = 0.0
         if i + 1 < len(pal):
-            gap = pal[i + 1][0] - b
-            if re.search(r'[.,:;?!…»]$', w):   # respiro de puntuación: corto, pero se nota
-                keep = min(gap, .24)
+            gap = max(0.0, pal[i + 1][0] - .02 - b)
+            if re.search(r'[.?!…]["»]?$', w):      # fin de frase: pausa mínima garantizada
+                keep = min(gap, .34); pausa = max(0.0, .28 - keep)
+            elif re.search(r'[,:;»]$', w):        # coma: respiro corto
+                keep = min(gap, .2); pausa = max(0.0, .1 - keep)
             else:
                 keep = gap if gap < .1 else min(gap, .1 + (gap - .1) * .25, .17)
             b0 = b + keep
@@ -213,9 +218,70 @@ def compactar(x, pal):
         s = x[int(a0 * SR):int(b0 * SR)].copy()
         if len(s) > 2 * fade:
             s[:fade] *= np.linspace(0, 1, fade); s[-fade:] *= np.linspace(1, 0, fade)
+        if pausa > 0:
+            s = np.concatenate([s, np.zeros(int(pausa * SR))])
         nuevas.append([round(t + (a - a0), 3), round(t + (b - a0), 3), w])
         seg.append(s); t += len(s) / SR
     return (np.concatenate(seg) if seg else np.zeros(1)), nuevas
+
+
+# ---------------------------------------------------------------- boca por sílabas (visemas)
+# Cada vocal es una forma de boca; m, b y p cierran los labios; f y v muerden apenas. Las demás consonantes
+# se mezclan con la vocal que sigue (coarticulación). [abertura, ancho, redondez]
+VIS = {'a': (.95, 1.0, 0), 'e': (.55, 1.16, 0), 'i': (.3, 1.28, 0), 'o': (.72, .72, .9), 'u': (.42, .52, 1),
+       'm': (0, .94, 0), 'f': (.1, 1.05, 0), 'c': (.2, 1.0, 0), '-': (0, 1.0, 0)}
+VOCAL = {'a': 'a', 'á': 'a', 'e': 'e', 'é': 'e', 'i': 'i', 'í': 'i', 'o': 'o', 'ó': 'o', 'u': 'u', 'ú': 'u', 'ü': 'u'}
+NUM_TXT = {'0': 'cero', '1': 'uno', '2': 'dos', '3': 'tres', '4': 'cuatro', '5': 'cinco', '6': 'seis', '7': 'siete', '8': 'ocho', '9': 'nueve'}
+
+
+def unidades(palabra):
+    """Secuencia de visemas de una palabra, con su peso relativo en el tiempo."""
+    w = palabra.lower()
+    w = ''.join(NUM_TXT.get(c, c) for c in w)
+    w = re.sub(r'[^a-záéíóúüñ]', '', w).replace('qu', 'k').replace('gu', 'g')
+    out = []
+    for j, c in enumerate(w):
+        if c in VOCAL:
+            v = VOCAL[c]
+            prev = w[j - 1] if j else ''
+            if c in 'iu' and prev in VOCAL and VOCAL[prev] in 'aeo' and (j + 1 >= len(w) or w[j + 1] not in VOCAL):
+                out.append((v, .45))            # diptongo: la i/u final es corta
+            elif prev in VOCAL and VOCAL[prev] == v:
+                continue
+            else:
+                out.append((v, 1.0))
+        elif c in 'mbp':
+            out.append(('m', .5))
+        elif c in 'fv':
+            out.append(('f', .35))
+        elif c == 'y' and (j + 1 >= len(w)):
+            out.append(('i', .6))
+        elif out and out[-1][0] not in 'cmf' and j + 1 < len(w):
+            out.append(('c', .25))              # consonante entre vocales: la boca se entrecierra (marca la sílaba)
+    return out or [('a', 1.0)]
+
+
+def visemas(tl):
+    """Por cuadro: [abertura, ancho, redondez], repartiendo las vocales dentro de cada palabra según los
+    tiempos de WordBoundary de edge-tts. La abertura se modula con el volumen real (tl['boca'])."""
+    nf, fps = tl['nframes'], tl['fps']
+    obj = [VIS['-']] * nf
+    for e in tl['escenas']:
+        for a, b, w in e['palabras']:
+            us = unidades(w); tot = sum(p for _, p in us); t = a
+            for v, p in us:
+                d = (b - a) * p / tot
+                for f in range(int(t * fps), min(nf, int(np.ceil((t + d) * fps)))):
+                    obj[f] = VIS[v]
+                t += d
+    out, cur = [], np.array(VIS['-'], float)
+    for f in range(nf):
+        tgt = np.array(obj[f], float); amp = tl['boca'][f] if f < len(tl['boca']) else 0
+        if tgt[0] > 0:
+            tgt[0] = min(1.05, tgt[0] * (.45 + .75 * amp))
+        cur = cur + (tgt - cur) * (.75 if tgt[0] > cur[0] else .6)   # abre rápido y cierra un poco más lento
+        out.append([round(float(v), 3) for v in cur])
+    return out
 
 
 # ---------------------------------------------------------------- línea de tiempo
@@ -375,6 +441,7 @@ def un_reel(plan_path, rid, gancho=0, sufijo='', revisar=True):
           'logo_desde': 2.0}
     wav = trabajo / 'audio.wav'
     tl['boca'] = mezclar(tl, voz_total, marca, wav)
+    tl['visemas'] = visemas(tl)
     (trabajo / 'tl.json').write_text(json.dumps(tl, ensure_ascii=False))
     log(rid, f'dur {T:.1f}s, {tl["nframes"]} cuadros, audio listo', f'{time.time() - t_ini:.1f}s')
 
