@@ -1,5 +1,5 @@
 -- ---------------------------------------------------------------------
--- 0701 · Claude Code en el panel: sesiones del agente programador (11/12, ORDENES 20)
+-- 0702 · Claude Code en el panel: sesiones del agente programador (11/12, ORDENES 20)
 --
 -- Pedido del dueño (11/12): «desde el mismo panel que pueda usarte como aca…
 -- y pueda editar absolutamente todo» · «esas dos, replica este mismo claude en

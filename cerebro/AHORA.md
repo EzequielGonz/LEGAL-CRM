@@ -60,3 +60,10 @@ Detalle: `07-estado-verificado.md` (foto del 20/11), `08-pendientes-y-plan.md` y
 | db08c6e3 | Cerebro funcional: tarjetas oscuras con cifras de una sola fuente; 3D opcional apagado | respaldo/main-20261211-1401 |
 En curso: Claude en el panel (orden 19, rama p6/claude); siguen la tanda de interfaces (aviso único, Salud en el menú, Chats/Contactos/Hoy) y velocidad.
 | 0eededd0 (READY) | Claude en el panel (orden 19): /claude con modelo y esfuerzo, interruptor en Jarvis, Oficina y Cerebro; migración 0700 aplicada; clave cargada y comprobada (13 modelos desde la API, gasto del mes medido, tope USD 100) | respaldo/main-20261211-1409 |
+
+**PUNTO DE RETORNO · 11/12 ~14:50 UTC (límite de uso; se libera 18:10 UTC):**
+- Publicado en main con respaldo: `3d361013` (botón Claude Code + bloque Uso; respaldo/main-20261211-1437, Vercel READY) y `3e1b3082` (Claude Code dentro del panel en /claude-code; respaldo/main-20261211-1444; verificar READY). Migración 0702_claude_code APLICADA en producción.
+- Orden nueva: Jarvis con Claude de respaldo cuando Gemini falla (ORDENES 19). Falta programarlo.
+- Cortados por el límite (retomar con SendMessage o relanzar): chat de Claude con más funciones y diseño (rama p6/claude2, brief en reviews/brief-diseno-claude-2026-12-11.md), revisión de diseño (reviews/design-review-2026-12-11.md), auditoría de accesibilidad de todo el panel (reviews/accesibilidad-2026-12-11.md).
+- Revisión del ingeniero senior lista en rama p6/senior (`8f84ced3`, .10x/decisions/senior-engineer/panel-trabajo-diario.md): arreglos 1–7 por hacer (derivar en un paso, devolver al bot tras corte de Gemini, responder rápido, Oficina en «Para tu OK», contador por rubro, filtro Penal, falla del interruptor de IA).
+- Luego: 0691 (con OK), artefactos, consejos de 20, landings con investigación, repetir auditoría completa, mapas graphify.
