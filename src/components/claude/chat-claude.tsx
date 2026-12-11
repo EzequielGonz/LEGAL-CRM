@@ -6,7 +6,7 @@
  * búsqueda web opcional, dictado por voz, modelo (de la API de modelos) y esfuerzo.
  * Celular primero: una columna y la lista en un cajón.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
 import { ESFUERZOS, NOMBRE_ESFUERZO, type Esfuerzo } from "@/lib/claude/modelos";
 import { usdCorto } from "@/lib/claude/precios";
 import { MAX_ADJUNTOS, MAX_BYTES_ADJUNTOS, TEXTO_LIMITE_ADJUNTOS, TIPO_PDF, TIPOS_IMAGEN, bytesDeBase64, formatoTamano, type AdjuntoMeta } from "@/lib/claude/adjuntos";
