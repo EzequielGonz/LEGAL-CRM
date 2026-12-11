@@ -1,3 +1,7 @@
+-- 11/12 (Dirección) · ANTES DE APLICAR: con cero campañas enviando (ninguna en «enviando»). «supabase db push»
+-- la corre dentro de una transacción y falla, y deja la cadena a medio aplicar: aplicarla A MANO, una sentencia por
+-- vez, en el editor SQL de Supabase o con psql (sin begin). Después, registrarla en el historial para que el push
+-- no la repita: «supabase migration repair --status applied 0699». Ver docs/plan-0512/integracion.md.
 -- 0699 · Índices de los urgentes del 10/12 (lentitud del panel y freno por Meta 131049).
 -- Agrega dos índices y una columna nula (campaigns.reanudada_at); repetible (if not exists); no borra ni cambia datos. Sin permisos nuevos: la RLS de las
 -- tablas no cambia y la clave pública sigue sin acceso.

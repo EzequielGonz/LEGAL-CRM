@@ -1,3 +1,11 @@
+-- 11/12 (Dirección) · ANTES DE APLICAR: con cero campañas enviando (ninguna en «enviando»). «supabase db push»
+-- la corre dentro de una transacción y falla, y deja la cadena a medio aplicar: aplicarla A MANO, una sentencia por
+-- vez, en el editor SQL de Supabase o con psql (sin begin). Después, registrarla en el historial para que el push
+-- no la repita: «supabase migration repair --status applied 0695». Ver docs/plan-0512/integracion.md.
+-- 0695 · pg_trgm: comprobar primero en qué esquema está la extensión:
+--   select n.nspname from pg_extension e join pg_namespace n on n.oid = e.extnamespace where e.extname = 'pg_trgm';
+-- Si dice «public», cambiar «extensions.gin_trgm_ops» por «public.gin_trgm_ops» en los índices (el «create
+-- extension … with schema extensions» no la mueve si ya existe en public).
 -- 0695 · Búsqueda Ctrl+K (B1, 10/12): índices de trigramas para buscar contactos por nombre o teléfono.
 -- OPCIONAL: el código funciona igual sin esta migración (la paleta busca con «ilike» acotado por rubro y con
 -- tope de 10 filas). Sirve para que la búsqueda siga rápida cuando la tabla de contactos crece.

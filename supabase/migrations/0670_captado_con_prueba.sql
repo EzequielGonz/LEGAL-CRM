@@ -42,9 +42,21 @@
 --   drop index if exists public.capture_events_vigente_por_oportunidad;
 --   alter table public.capture_events add constraint capture_events_opportunity_id_key unique (opportunity_id);
 --   La tabla captados_revisiones y las columnas nuevas pueden quedar.
+--
+-- 11/12 (Dirección): todo el archivo va dentro de una transacción (begin … commit). Borra la firma vieja de
+-- capture_register y la unicidad capture_events_opportunity_id_key y las vuelve a crear: si algo falla a mitad,
+-- se deshace entero y la base queda como estaba (nunca sin la función ni sin la unicidad).
+-- Comprobar después de aplicar:
+--   select pg_get_function_identity_arguments(p.oid) from pg_proc p
+--     where p.proname = 'capture_register' and p.pronamespace = 'public'::regnamespace;
+--     -- una sola fila, con 7 argumentos (uuid, text, text, jsonb, text, text, text)
+--   select indexdef from pg_indexes where schemaname = 'public' and indexname = 'capture_events_vigente_por_oportunidad';
+--     -- CREATE UNIQUE INDEX … WHERE (revoked_at IS NULL)
 -- ---------------------------------------------------------------------
 
-set lock_timeout = '5s';
+begin;
+
+set local lock_timeout = '5s';
 
 -- 1) Prueba, base y revocación del evento de captación.
 alter table public.capture_events
@@ -412,3 +424,5 @@ revoke all on function public.captados_revisar(uuid, uuid, text, text) from publ
 grant execute on function public.captados_revisar(uuid, uuid, text, text) to service_role;
 revoke all on function public.captados_deshacer(uuid, uuid, text) from public, anon, authenticated;
 grant execute on function public.captados_deshacer(uuid, uuid, text) to service_role;
+
+commit;

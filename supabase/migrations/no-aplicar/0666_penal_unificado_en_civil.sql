@@ -1,3 +1,7 @@
+-- 11/12 (Dirección) · NO APLICAR sin el OK escrito del dueño de que el número de Penal está redirigido o
+-- desconectado en Meta: si se aplica antes, los mensajes que entren a ese número quedan con el área Penal ya
+-- archivada. Aplicar siempre DESPUÉS de 0665, entera dentro de su transacción, y al terminar revisar
+-- «select * from ops_change_log order by created_at desc limit 50;» (lo que movió y lo que quedó para unir a mano).
 -- 0666 · Penal se une a Civil: una sola línea y un solo bot de Jurídico (orden del 27/11; plan A4, 05/12).
 -- SIN APLICAR: la aplica el dueño. Repetible sin error, en una transacción.
 -- Sin borrados: lo de Penal se ARCHIVA con motivo (queda guardado, apagado y fuera de las pantallas).
