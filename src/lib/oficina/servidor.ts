@@ -1,4 +1,5 @@
 import { contextoParaGemini } from "@/lib/oficina/contexto-servidor";
+import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
 import { SEGUNDOS_GEMINI_VIDEO, guionDesdeResultado, leerGuion, promptGuion, type GuionVideo } from "@/lib/oficina/video";
 import { menuParaVideo, seccionesValidas, slugDeTarea } from "@/lib/oficina/menu-video";
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
@@ -441,7 +442,7 @@ export async function ejecutarConGemini(id: string, opciones: { candidatos?: unk
   if (tope.bloquea || gasto.mesUsd >= lectura.config.mensualUsd) return { ok: false, status: 409, error: `Tope del mes de Gemini alcanzado: ${tope.motivo} La tarea queda para Claude.` };
   }
   const modelo = conClaude ? conClaude.modelo.id : identificadorModelo();
-  const entrada = { titulo: t.titulo, pedido: t.pedido, plan: t.triaje, ruta: t.ruta, alcance: t.alcance, contexto: contextoParaGemini(t.titulo, t.pedido) };
+  const entrada = { titulo: t.titulo, pedido: t.pedido, plan: t.triaje, ruta: t.ruta, alcance: t.alcance, contexto: await contextoParaGemini(t.titulo, t.pedido, { para: "oficina", rubro: t.rubro_id }) };
   const pedidos = normalizarCandidatos(opciones.candidatos ?? t.arena_candidatos ?? undefined);
   const plan = planArena({ pedidos, restanteMesUsd: config.mensualUsd - gastoMesUsd, promptEjemplo: promptCandidato(entrada, enfoqueDeCandidato(0, t.ruta)), precios: config });
   if (plan.n === 0) return { ok: false, status: 409, error: plan.aviso ?? `No queda presupuesto de ${quien} para esta tarea.` };
@@ -536,6 +537,8 @@ export async function ejecutarConGemini(id: string, opciones: { candidatos?: unk
       cerrada_at: new Date().toISOString(),
       recorrido,
     });
+    // Orden 22: la tarea terminada queda en la bitácora común del Cerebro.
+    if (tarea) anotarAlTerminar({ pieza: "oficina", rol: quien, rubro: t.rubro_id, queHizo: `Terminó la tarea «${t.titulo}» (${corrida.arena.corridos} ${corrida.arena.corridos === 1 ? "respuesta" : "respuestas"} y juez).`, pendiente: "Espera el repaso y el OK del dueño.", referencia: `tarea ${t.id}` });
     return tarea ? { ok: true, tarea, aviso } : { ok: false, status: 409, error: `La tarea cambió mientras ${quien} trabajaba.` };
   } catch (e) {
     // 10/12: el 402 de crédito agotado se recuerda (15 min sin llamar desde lo automático) y se explica claro.

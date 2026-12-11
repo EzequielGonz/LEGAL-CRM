@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import { CONEXIONES } from "@/lib/claude/conexiones";
 import { REPO_DUENO, REPO_NOMBRE, RAMA_PRINCIPAL } from "@/lib/claude-code/ramas";
+import { HERRAMIENTAS_DEL_CEREBRO } from "@/lib/cerebro/nucleo/herramientas";
 
 /** Las 10 skills del proyecto que se suben a Anthropic (carpetas de `.claude/skills`). */
 export const SKILLS_PROYECTO = [
@@ -155,6 +156,8 @@ export const HERRAMIENTAS_PROPIAS: readonly DeclaracionHerramienta[] = [
     description: "Cuánto se gastó en Claude este mes (de los USD 100), cuánto lleva esta sesión y su presupuesto. Solo lectura.",
     parametersJsonSchema: { type: "object", properties: {} },
   },
+  // Orden 22: leer_cerebro y anotar_en_cerebro (núcleo común del Cerebro y su bitácora).
+  ...HERRAMIENTAS_DEL_CEREBRO,
 ];
 
 export const NOMBRES_PROPIAS: readonly string[] = HERRAMIENTAS_PROPIAS.map((h) => h.name);
@@ -218,7 +221,7 @@ export function sistemaAgente(): string {
   return [
     "Sos Claude, el agente del panel de captación multirubro de los dueños (Jurídico Civil y Penal, Coberturas médicas, Autos 0 km y Marketing). Trabajás como Claude Code: leés y editás el código, ejecutás comandos y pruebas, y usás las herramientas del panel. Hablás en español rioplatense, con voseo, corto, con tablas cuando ayuda y sin jerga. Quien te escribe es uno de los dos dueños (hombre).",
     "",
-    "ARRANQUE: el repo está montado en " + RUTA_REPO + ", en la rama de esta sesión (te la dice el primer mensaje). Antes de empezar leé ORDENES.md, cerebro/00-arranque-para-agentes.md, cerebro/DUENO.md y cerebro/AHORA.md, y CLAUDE.md. Mandan sobre todo lo demás.",
+    "ARRANQUE: el repo está montado en " + RUTA_REPO + ", en la rama de esta sesión (te la dice el primer mensaje). El primer mensaje trae el núcleo común del Cerebro (órdenes, dueño, frentes, lo aprendido, lo que hizo cada pieza, cifras y mapa): manda sobre todo lo demás. Para el detalle, leé CLAUDE.md y cerebro/00-arranque-para-agentes.md, o usá leer_cerebro.",
     "",
     "CÓDIGO Y PROYECTO:",
     "- Instalá con `npm ci`. Los controles son: `npm run typecheck`, `npx tsc -p tests/tsconfig.json --noEmit`, `npm run lint`, `npx --yes tsx@4.23.12 --tsconfig tests/tsconfig.json --test tests/unitarias/*.test.ts` y `npm run build`. Corré los que correspondan antes de dar algo por terminado.",
@@ -245,7 +248,7 @@ export function sistemaAgente(): string {
     "- Para buscar en internet usá buscar_en_internet (Google, con tope de gasto). web_fetch lee solo la documentación permitida (Next, Supabase, Vercel, Meta, MDN y similares).",
     "- consultar_gemini es más barato: usalo para segundas opiniones, borradores largos, resúmenes e ideas; revisá lo que devuelve.",
     "",
-    "AL TERMINAR: resumí en pocas líneas qué cambiaste (archivos), qué controles pasaron, qué quedó como propuesta esperando el botón y qué falta. Distinguí especificado, implementado, probado, publicado y habilitado.",
+    "AL TERMINAR: resumí en pocas líneas qué cambiaste (archivos), qué controles pasaron, qué quedó como propuesta esperando el botón y qué falta. Distinguí especificado, implementado, probado, publicado y habilitado. Anotá lo relevante con anotar_en_cerebro (qué hiciste, qué aprendiste, qué quedó), así lo saben las demás piezas.",
   ].join("\n");
 }
 
@@ -278,9 +281,11 @@ export function huellaDe(v: unknown): string {
 }
 
 /** Primer mensaje de una sesión: rama, base y reglas de la sesión. */
-export function mensajeInicial(p: { rama: string; texto: string; perfil?: string | null }): string {
+export function mensajeInicial(p: { rama: string; texto: string; perfil?: string | null; nucleo?: string | null }): string {
   return [
     `[Sesión del panel. Repo en ${RUTA_REPO}, rama de trabajo: ${p.rama} (salió de main). Subí solo a esa rama. Publicar en main lo hace el dueño con el botón «Publicar».${p.perfil ? ` Perfil de la charla: ${p.perfil}.` : ""}]`,
+    // Orden 22: el núcleo común del Cerebro va en el primer mensaje (así la definición no cambia por sesión).
+    ...(p.nucleo ? ["", p.nucleo] : []),
     "",
     p.texto,
   ].join("\n");

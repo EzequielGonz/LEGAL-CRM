@@ -16,6 +16,7 @@ import path from "node:path";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { leerSaludCompleta } from "@/lib/salud/completa";
 import { contextoParaGemini } from "@/lib/oficina/contexto-servidor";
+import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
 import { gemini } from "@/lib/oficina/servidor";
 import { identificadorModelo } from "@/lib/agentes/modelo";
 import { llamarGemini } from "@/lib/presupuesto/llamada";
@@ -169,6 +170,8 @@ async function anotar(r: { tipo: string; texto: string; proveedor?: ProveedorEmp
       .from("oficina_empresa_registro")
       .insert({ tipo: r.tipo, texto: r.texto.slice(0, 1200) || "—", proveedor: r.proveedor ?? null, costo_usd: costo, tarea_id: r.tareaId ?? null, turno_id: r.turnoId ?? null });
     if (error) console.error("[oficina/empresa] No se pudo anotar en el registro:", error.message, { tipo: r.tipo, costo });
+    // Orden 22: cada entrega de la empresa también queda en la bitácora común del Cerebro.
+    if (r.tipo === "entrega") anotarAlTerminar({ pieza: "empresa", rol: "entrega", queHizo: r.texto, pendiente: "Espera el OK del dueño («Para tu OK»).", referencia: r.tareaId ? `tarea ${r.tareaId}` : null });
   } catch (e) {
     console.error("[oficina/empresa] No se pudo anotar en el registro:", (e as Error)?.message ?? e);
   }
@@ -750,7 +753,7 @@ async function ejecutarTexto(t: FilaTareaEmpresa, ctx: Contexto): Promise<Result
   const tope = Math.min(ctx.topes.topeTareaUsd, num(t.tope_usd) || ctx.topes.topeTareaUsd);
   // Corte duro dentro de la tarea: la salida de Gemini se limita a lo que deja libre el tope, reservando la revisión.
   const reservaRevision = estimarTarea(tarea.tipo, ctx.precios, tope).revision.usd;
-  const prompt = promptProduccion(tarea, productor, puestoDeRol(productor)?.tarea ?? null, contextoParaGemini(t.titulo, tarea.detalle));
+  const prompt = promptProduccion(tarea, productor, puestoDeRol(productor)?.tarea ?? null, await contextoParaGemini(t.titulo, tarea.detalle, { para: "empresa", rubro: t.rubro }));
   const maxSalida = tokensSalidaParaTope(tope - reservaRevision, tokensEstimados(prompt), ctx.precios.gemini, 8_192);
   if (maxSalida < 512) {
     await trabar(t, `El tope por tarea (USD ${tope}) no alcanza para producir y revisar.`, ctx.turnoId);
@@ -877,6 +880,7 @@ async function ejecutarCodigo(t: FilaTareaEmpresa, ctx: Contexto, presupuestoAge
     plazoMs: Math.max(30_000, Math.min(150_000, restante - 60_000)),
     maxPasos: 15,
     topeUsd: presupuestoAgente,
+    contexto: await contextoParaGemini(t.titulo, t.detalle ?? "", { para: "empresa", rubro: t.rubro }),
   });
   const textoAgente = r.textos.join("\n\n");
   await guardarMensajeCode({ sesionId: sesion.id, rol: "claude", texto: textoAgente || r.aviso || "", herramientas: r.usadas, modelo: ctx.modelo.id, esfuerzo: ctx.esfuerzo, estado: r.estado, tokensEntrada: r.total.entrada + r.total.cacheEscritura + r.total.cacheLectura, tokensSalida: r.total.salida, costoUsd: r.costoUsd, error: r.error });

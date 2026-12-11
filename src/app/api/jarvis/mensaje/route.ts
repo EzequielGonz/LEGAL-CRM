@@ -13,6 +13,8 @@ import { conLimite, motivoDeFalla, PLAZOS_JARVIS, respuestaPorReglas, type Motiv
 import { SLUGS_PERFIL } from "@/lib/marca";
 import { motorDeRequest } from "@/lib/ia/motor";
 import { textoConAvisoMotor } from "@/lib/ia/eleccion";
+import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
+import { queHizoConPropuestas } from "@/lib/cerebro/nucleo/bitacora";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -97,6 +99,8 @@ export async function POST(request: Request) {
       claude: conClaude,
       origenClaude: "jarvis",
     });
+    // Orden 22: la respuesta con acción (propuestas o borradores) queda en la bitácora común del Cerebro.
+    if (r.propuestas.length > 0 || r.borradores.length > 0) anotarAlTerminar({ pieza: "jarvis", rol: alcance.tipo === "perfil" ? "este perfil" : "los cuatro perfiles", rubro: alcance.tipo === "perfil" ? alcance.perfil : null, queHizo: queHizoConPropuestas(r.propuestas.map((p) => p.tipo), r.borradores.length), pendiente: r.propuestas.length > 0 ? "Esperan el botón del dueño." : null, referencia: ruta });
     return NextResponse.json({ ...r, texto: textoConAvisoMotor(r.texto, avisoMotor), motor: conClaude ? "claude" : "gemini", adjuntosDescartados: descartados });
   } catch (err) {
     console.error("[jarvis]", (err as Error)?.message ?? err);

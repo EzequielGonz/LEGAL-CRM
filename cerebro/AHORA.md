@@ -68,6 +68,8 @@ En curso: Claude en el panel (orden 19, rama p6/claude); siguen la tanda de inte
 - Revisión del ingeniero senior lista en rama p6/senior (`8f84ced3`, .10x/decisions/senior-engineer/panel-trabajo-diario.md): arreglos 1–7 por hacer (derivar en un paso, devolver al bot tras corte de Gemini, responder rápido, Oficina en «Para tu OK», contador por rubro, filtro Penal, falla del interruptor de IA).
 - Luego: 0691 (con OK), artefactos, consejos de 20, landings con investigación, repetir auditoría completa, mapas graphify.
 
+- **Orden 22 (11/12) · núcleo común del Cerebro, en la rama `p7/nucleo`.** Jarvis, el chat Claude, el agente, Claude Code, la Oficina y la empresa leen el mismo contexto (`contextoDelCerebro`) y anotan en una bitácora común. El Cerebro muestra «Lo que hizo cada uno». Falta: aplicar la 0709, que la aplican los dueños; tocar «Preparar agente»; y publicar. Detalle en `nucleo-comun.md`.
+
 ## Punto de retorno · 11/12 19:20 UTC
 - **Publicado en main:** `08cb5046`, con respaldos `respaldo/main-20261211-1848` y el siguiente. Incluye el estilo del 22/11 reversionado, el chat Claude completo y el retoque del Cerebro. Vercel READY: `fd11d1d6` comprobado. Capturas sin errores de página.
 - **Base:** la 0703 (funciones del chat Claude) quedó **aplicada** con el OK del dueño («si aplica, anda aplicando todo»).

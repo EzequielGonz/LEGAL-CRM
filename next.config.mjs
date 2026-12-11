@@ -30,21 +30,29 @@ const CSP = [
 const nextConfig = {
   // 22/11: Jarvis consulta la memoria del cerebro (cerebro/**/*.md) desde estas rutas.
   outputFileTracingIncludes: {
-    "/api/jarvis/**": ["./cerebro/**/*.md"],
-    "/api/asistente/**": ["./cerebro/**/*.md"],
+    // 11/12 (orden 22): todas las piezas toman su contexto del núcleo común del Cerebro, que lee
+    // además ORDENES.md (en la raíz) y el índice del mapa. Por eso viajan con cada ruta que lo usa.
+    "/api/jarvis/**": ["./cerebro/**/*.md", "./ORDENES.md", "./cerebro/mapa-indice/indice.json"],
+    "/api/asistente/**": ["./cerebro/**/*.md", "./ORDENES.md", "./cerebro/mapa-indice/indice.json"],
     // 22/11: «Preguntale al cerebro» y «Decisiones y órdenes» leen los .md desde la página y su ruta.
-    "/api/cerebro/**": ["./cerebro/**/*.md", "./cerebro/mapa-indice/indice.json"],
+    "/api/cerebro/**": ["./cerebro/**/*.md", "./ORDENES.md", "./cerebro/mapa-indice/indice.json"],
     // 27/11: Gemini en la Oficina recibe contexto del cerebro y de los mapas.
     // 11/12: el Director de la empresa de agentes lee además los hallazgos de las auditorías (reviews/).
-    "/api/oficina/**": ["./cerebro/**/*.md", "./reviews/**/*.md"],
-    "/cerebro": ["./cerebro/**/*.md"],
+    "/api/oficina/**": ["./cerebro/**/*.md", "./reviews/**/*.md", "./ORDENES.md", "./cerebro/mapa-indice/indice.json"],
+    "/oficina": ["./cerebro/**/*.md", "./ORDENES.md", "./cerebro/mapa-indice/indice.json"],
+    "/cerebro": ["./cerebro/**/*.md", "./ORDENES.md", "./cerebro/mapa-indice/indice.json"],
     // 06/12: visor de la memoria (adonde llevan las fuentes de «Preguntale» y el buscador del Mapa).
     "/cerebro/archivo": ["./cerebro/**/*.md"],
+    // 11/12 (orden 22): el chat Claude y Claude Code del panel también leen el núcleo común.
+    "/api/claude/**": ["./cerebro/**/*.md", "./ORDENES.md", "./cerebro/mapa-indice/indice.json"],
+    "/api/claude-code/**": ["./cerebro/**/*.md", "./ORDENES.md", "./cerebro/mapa-indice/indice.json"],
+    "/api/bandeja-claude/**": ["./cerebro/**/*.md", "./ORDENES.md", "./cerebro/mapa-indice/indice.json"],
     // 11/12: modo Agente de Claude. «Preparar agente» sube las skills del proyecto desde el disco
     // y las herramientas del panel leen el cerebro y el índice del mapa.
     "/api/claude/agente/**": [
       "./.claude/skills/{kocos-*,accesos,memoria,oficina}/SKILL.md",
       "./cerebro/**/*.md",
+      "./ORDENES.md",
       "./cerebro/mapa-indice/indice.json",
     ],
   },
