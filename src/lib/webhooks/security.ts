@@ -1,5 +1,9 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { bytesDelCuerpo, limitarCuerpoSinFirma } from "@/lib/webhooks/cuerpo-limitado";
+import { esSinFirma } from "@/lib/webhooks/reprocesar";
+
+export { esSinFirma };
 
 /**
  * Verificación de la firma de Meta (X-Hub-Signature-256 = "sha256=" + HMAC
@@ -56,15 +60,20 @@ export async function quarantineWebhook(input: {
       source: input.source,
       reason: input.reason,
       account_id: input.accountId ?? null,
-      payload: input.payload ?? {},
+      // 11/12 (auditoría B, C6): sin firma válida lo puede mandar cualquiera: se guarda recortado y marcado.
+      payload: (esSinFirma(input.reason) ? limitarCuerpoSinFirma(input.payload) : input.payload) ?? {},
       detail: input.detail ?? null,
       rubro_id: input.rubroId ?? null,
     };
     const error = await insertarRetenido(fila, async (f) => (await (supabase.from("webhook_quarantine") as any).insert(f)).error ?? null);
     if (error) throw new Error(error.message);
   } catch (err) {
-    // Último recurso: que quede en los logs de Vercel con el contenido completo.
-    console.error("[webhook] No se pudo guardar en retenidos:", err, JSON.stringify(input).slice(0, 20000));
+    // 11/12 (auditoría B, P5): en los registros, solo el motivo y el tamaño (sin cuerpos ni teléfonos).
+    console.error("[webhook] No se pudo guardar en retenidos:", (err as Error)?.message ?? String(err), {
+      source: input.source,
+      reason: input.reason,
+      bytes: bytesDelCuerpo(input.payload),
+    });
   }
 }
 

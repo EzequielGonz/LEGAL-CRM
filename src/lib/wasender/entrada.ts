@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { limitarCuerpoSinFirma } from "@/lib/webhooks/cuerpo-limitado";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { handleInboundMessage } from "@/lib/inbound";
 import { applyDeliveryStatus } from "@/lib/delivery-status";
@@ -45,7 +46,7 @@ async function registrarEvento(
   try {
     await (supabase.from("wasender_eventos" as any) as any).insert({
       linea_id: fila.linea_id,
-      evento: fila.evento,
+      evento: fila.evento ? String(fila.evento).slice(0, 100) : null,
       resultado: fila.resultado,
       detalle: fila.detalle ? String(fila.detalle).slice(0, 1000) : null,
       payload: fila.payload ?? null,
@@ -397,7 +398,8 @@ export async function procesarWebhook(
   const evento = typeof entrada.payload?.event === "string" ? entrada.payload.event : null;
   const linea = /^[0-9a-f-]{36}$/i.test(entrada.lineaId) ? await lineaInterna(entrada.lineaId, supabase) : null;
   if (!linea) {
-    await registrarEvento(supabase, { linea_id: null, evento, resultado: "retenido", detalle: "Llegó para una línea que no existe.", payload: entrada.payload });
+    // 11/12 (auditoría B, C5): sin línea ni firma lo puede mandar cualquiera: se guarda recortado.
+    await registrarEvento(supabase, { linea_id: null, evento, resultado: "retenido", detalle: "Llegó para una línea que no existe.", payload: limitarCuerpoSinFirma(entrada.payload) });
     return { ok: false, motivo: "linea_desconocida", resultados: [] };
   }
   const secreto = descifrar(linea.webhook_secret_cifrado);
@@ -407,7 +409,7 @@ export async function procesarWebhook(
       evento,
       resultado: "retenido",
       detalle: secreto ? "La firma no coincide con el secreto de la línea." : "La línea no tiene su secreto guardado.",
-      payload: entrada.payload,
+      payload: limitarCuerpoSinFirma(entrada.payload),
     });
     return { ok: false, motivo: "firma_invalida", resultados: [] };
   }
