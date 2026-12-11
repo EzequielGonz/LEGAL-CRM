@@ -31,7 +31,9 @@ test("menú (22/11): cinco destinos y «Más», iguales en los cuatro perfiles, 
     assert.ok(!hrefs.some((h) => h.includes("comparacion-agentes")), "sin comparación de agentes (21/10)");
     // La agenda vive dentro de Contactos (como «Citas»).
     assert.ok(secc[2].tabs.some((t) => t.label === "Citas"));
-    assert.equal(secc[2].tabs[0].label, "Captados", "Contactos abre en Captados");
+    // 11/12 (pedido del dueño): «Contactos» abre en la pantalla Contactos (mismo título); Captados, segunda.
+    assert.equal(secc[2].tabs[0].label, "Contactos", "Contactos abre en Contactos");
+    assert.equal(secc[2].tabs[1].label, "Captados");
     // Resultados (con el Historial) y Salud tienen su propio destino.
     assert.ok(secc[4].tabs.some((t) => t.label === "Historial"));
     assert.equal(secc[5].tabs[0].label, "Salud del sistema");

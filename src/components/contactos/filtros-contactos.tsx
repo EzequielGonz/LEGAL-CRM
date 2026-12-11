@@ -1,19 +1,24 @@
 import Link from "next/link";
 import { ETAPAS, ORDENES_CONTACTOS, enlaceContactos, filtrosActivos, type FiltrosContactos } from "@/lib/contactos/consulta";
 import { FUENTES, FUENTE_LABEL } from "@/lib/fuente";
+import { FormularioVivo } from "@/components/contactos/formulario-vivo";
 import { ORDENES } from "@/lib/indicadores";
 
-/** Buscador y filtros (formulario GET: funciona sin JavaScript y conserva todo en la dirección). */
+/**
+ * Buscador y filtros (formulario GET: funciona sin JavaScript y conserva todo en la dirección).
+ * 11/12: con JavaScript filtra al escribir (con una espera corta) y al cambiar un filtro, sin botón obligatorio.
+ */
 export function FiltrosContactos({ slug, f, areas, base = "/contactos" }: { slug: string; f: FiltrosContactos; areas: string[]; base?: string }) {
   const n = filtrosActivos(f);
   return (
-    <form method="get" action={base} role="search" aria-label="Buscar y filtrar contactos" className="ct-filtros">
+    <FormularioVivo action={base} etiqueta="Buscar y filtrar contactos" className="ct-filtros">
       <input type="hidden" name="perfil" value={slug} />
+      <input type="hidden" name="vista" value={f.vista} />
       {f.etapa ? <input type="hidden" name="etapa" value={f.etapa} /> : null}
       <div className="ct-busca">
         <label htmlFor="ct-q" className="ct-solo-lector">Buscar por nombre o teléfono</label>
         <input id="ct-q" name="q" type="search" defaultValue={f.q} placeholder="Buscar por nombre o teléfono" autoComplete="off" className="ct-input ct-input--busca" />
-        <button type="submit" className="pm-boton pm-boton--primario">Buscar</button>
+        <button type="submit" className="pm-boton pm-boton--primario ct-sin-js">Buscar</button>
       </div>
       <div className="ct-fila-filtros">
         <div className="ct-campo">
@@ -53,9 +58,9 @@ export function FiltrosContactos({ slug, f, areas, base = "/contactos" }: { slug
             {ORDENES_CONTACTOS.map((o) => (<option key={o} value={o}>{ORDENES[o].label}</option>))}
           </select>
         </div>
-        <button type="submit" className="pm-boton pm-boton--secundario">Aplicar</button>
+        <button type="submit" className="pm-boton pm-boton--secundario ct-sin-js">Aplicar</button>
         {n > 0 ? (
-          <Link prefetch={false} href={`${base}?perfil=${slug}`} className="ct-link">Quitar los {n} filtros</Link>
+          <Link prefetch={false} href={`${base}?perfil=${slug}&vista=${f.vista}`} className="ct-link">Quitar los {n} filtros</Link>
         ) : null}
       </div>
       {f.etapa ? (
@@ -64,6 +69,6 @@ export function FiltrosContactos({ slug, f, areas, base = "/contactos" }: { slug
           <Link prefetch={false} className="ct-link" href={enlaceContactos(base, slug, f, { etapa: undefined })}>quitar</Link>
         </p>
       ) : null}
-    </form>
+    </FormularioVivo>
   );
 }

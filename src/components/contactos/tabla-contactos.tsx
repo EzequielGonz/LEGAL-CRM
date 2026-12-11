@@ -10,6 +10,7 @@ import { ACCIONES, cuerpoDeAccion, faltaTexto, planDeLote, puedeHacer, TOPE_LOTE
 import type { FilaContacto } from "@/lib/contactos/servidor";
 import { Dialogo } from "./dialogo";
 import { FormularioCita } from "@/components/agenda/formulario-cita";
+import { telefonoLegible } from "@/lib/telefono-legible";
 
 const ORDEN_ACCIONES: AccionContacto[] = ["captar", "derivar", "no_derivar", "perder", "no_contactar"];
 const ESTADO_PASTILLA = { ok: "ok", atencion: "atencion", bloqueo: "error", info: "neutro" } as const;
@@ -121,7 +122,8 @@ export function TablaContactos({ filas, slug, aqui, filtrosCsv }: { filas: FilaC
                 <div className="ct-persona__datos">
                   <p className="ct-nombre">{f.nombre}</p>
                   <p className="ct-tel">
-                    {f.telefono ?? "Sin teléfono"}
+                    {/* 11/12: formato argentino («11 2345-6789»), sin el 549 pegado. */}
+                    {telefonoLegible(f.telefono) ?? "Sin teléfono"}
                     {f.area && slug === "juridico" ? ` · ${f.area === "penal" ? "Penal" : "Civil"}` : ""}
                     {f.origen ? ` · ${f.origen}` : ""}
                   </p>
