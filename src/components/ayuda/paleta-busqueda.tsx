@@ -126,6 +126,10 @@ export function PaletaBusqueda() {
     }
     if (r.accion === "recorrido") return window.setTimeout(verRecorrido, 0);
     if (r.accion === "modo") return aplicarModo(leerModoColor() === "oscuro" ? "claro" : "oscuro");
+    if (r.href && r.externo) {
+      window.open(r.href, "_blank", "noopener,noreferrer");
+      return;
+    }
     if (r.href) router.push(r.href);
   };
 

@@ -6,13 +6,15 @@ import Link from "next/link";
  * resaltado en dorado. Reemplaza a la pastilla suelta «Cerebro del negocio».
  * Objetivos de 44 px y foco visible (ver accesos-centrales.css).
  */
-const PASTILLAS = [
+const PASTILLAS: readonly { href: string; texto: string; externo?: boolean }[] = [
   { href: "/cerebro", texto: "Cerebro" },
   { href: "/claude", texto: "Claude" },
+  // 11/12 (ORDENES 20): Claude Code abre claude.ai/code en una pestaña nueva.
+  { href: "https://claude.ai/code", texto: "Claude Code", externo: true },
   { href: "/oficina", texto: "Oficina" },
   { href: "/laboratorio", texto: "Laboratorio de bots" },
   { href: "/asistente", texto: "Jarvis" },
-] as const;
+];
 
 export function AccesosCentrales() {
   return (
@@ -20,9 +22,16 @@ export function AccesosCentrales() {
       <ul className="ac-fila">
         {PASTILLAS.map((p, i) => (
           <li key={p.href}>
-            <Link href={p.href} prefetch={false} className="ac-pastilla" style={{ ["--i" as string]: i }}>
-              {p.texto}
-            </Link>
+            {p.externo ? (
+              <a href={p.href} target="_blank" rel="noopener noreferrer" className="ac-pastilla" style={{ ["--i" as string]: i }}>
+                {p.texto}
+                <span className="sr-only"> (se abre en una pestaña nueva)</span>
+              </a>
+            ) : (
+              <Link href={p.href} prefetch={false} className="ac-pastilla" style={{ ["--i" as string]: i }}>
+                {p.texto}
+              </Link>
+            )}
           </li>
         ))}
         <li className="ac-fila__destacado">
