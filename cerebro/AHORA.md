@@ -52,3 +52,10 @@ Detalle: `07-estado-verificado.md` (foto del 20/11), `08-pendientes-y-plan.md` y
 - Aprobadas (9): menús y Ctrl+K, captado con prueba, tutorial, Hoy compacto (ya publicados); y como plan: bot VITA, bot Marketing, fríos VITA, fríos Marketing, SEO landing VITA. Aprobar no aplica nada: campañas y publicidad las lanzan los dueños.
 - Cerradas con motivo (3, nada borrado): auditoría de accesibilidad del 30/11 (superada por las del 11/12), entrada 3D y Cerebro (ya publicados).
 - Quedan esperando (12): muestras de contenido VITA (necesita su «este sí», orden 6); 10 borradores de Gemini sin repasar = los consejos de 20 que faltan (Coberturas, Autos, SEO Marketing, muestras Marketing); y la orden nueva f8b94b9c «poder cargar créditos a Gemini con autorización nuestra» (sin repasar; Google no deja cargar saldo por programa: lo viable es subir el tope interno con su OK y un enlace a la facturación de Google).
+
+### Publicado 11/12 tarde
+| Versión main | Qué | Respaldo |
+|---|---|---|
+| 6a1f34b3 (READY) | Diseño Emil (10 arreglos), Oficina sin caídas (barrera + WebGL + GPU), fechas en hora AR (#418), VITA: no se cierran charlas sin respuesta, cierres claros/bajas por último mensaje de la persona (25 se cierran en la próxima vuelta), bot no vuelve a vender ante cierre, campañas Meta siguen al otro día tras el tope, aviso de retenidos | respaldo/main-20261211-1351 |
+| db08c6e3 | Cerebro funcional: tarjetas oscuras con cifras de una sola fuente; 3D opcional apagado | respaldo/main-20261211-1401 |
+En curso: Claude en el panel (orden 19, rama p6/claude); siguen la tanda de interfaces (aviso único, Salud en el menú, Chats/Contactos/Hoy) y velocidad.
