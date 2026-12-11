@@ -1,0 +1,118 @@
+/**
+ * Núcleo común del Cerebro (orden 22, 11/12) · servidor.
+ *
+ * `contextoDelCerebro({ para, perfil, limite })` es la única puerta por la que Jarvis, el chat
+ * Claude, el agente, Claude Code, la Oficina y la empresa toman su contexto del Cerebro: lee las
+ * órdenes (ORDENES.md), el perfil del dueño (cerebro/DUENO.md), los frentes (cerebro/AHORA.md),
+ * lo aprendido en la base, lo último de la bitácora común, las cifras de la semana por rubro y el
+ * índice del mapa, y se lo pasa a `armarNucleo` (pura), que decide qué entra y en qué orden.
+ *
+ * Nunca rompe: si falta un archivo, una tabla o la base tarda, ese bloque no entra y el resto sí.
+ * Caché corta (60 s por pieza, rubro y tope) para no releer en cada mensaje.
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
+import { perfilDeRubro } from "@/lib/jarvis/alcance";
+import { leerAprendido } from "@/lib/cerebro/conocimiento-servidor";
+import { resumenSemanaEnMemoria } from "@/lib/asistente/semana-cache";
+import { armarNucleo, type FuentesNucleo, type MapaNucleo, type NucleoArmado } from "./armar";
+import { leerBitacora } from "./bitacora-servidor";
+import type { Pieza } from "./bitacora";
+
+const TTL_MS = 60_000;
+const ESPERA_MS = 4_000;
+
+const cacheTexto = new Map<string, { hasta: number; valor: NucleoArmado }>();
+const cacheArchivo = new Map<string, { hasta: number; valor: string | null }>();
+
+/** Lee un archivo del repo (viaja con el despliegue, ver next.config). Null si no está. */
+function leerArchivo(relativo: string): string | null {
+  const ahora = Date.now();
+  const guardado = cacheArchivo.get(relativo);
+  if (guardado && guardado.hasta > ahora) return guardado.valor;
+  let valor: string | null = null;
+  try {
+    valor = readFileSync(join(process.cwd(), relativo), "utf8");
+  } catch {
+    valor = null;
+  }
+  cacheArchivo.set(relativo, { hasta: ahora + TTL_MS, valor });
+  return valor;
+}
+
+/** Del índice del mapa, solo cuántas entradas tiene y cuándo se generó. */
+function leerMapa(): MapaNucleo | null {
+  const crudo = leerArchivo("cerebro/mapa-indice/indice.json");
+  if (!crudo) return null;
+  try {
+    const j = JSON.parse(crudo) as { generado?: unknown; entradas?: unknown };
+    return { entradas: Array.isArray(j.entradas) ? j.entradas.length : null, generado: typeof j.generado === "string" ? j.generado : null };
+  } catch {
+    return { entradas: null, generado: null };
+  }
+}
+
+function conTiempo<T>(p: Promise<T>, siFalla: T): Promise<T> {
+  return Promise.race([p.catch(() => siFalla), new Promise<T>((resolver) => setTimeout(() => resolver(siFalla), ESPERA_MS))]);
+}
+
+/** Acepta el slug de un perfil o el id de un rubro; cualquier otra cosa es «los cuatro». */
+export function perfilDe(v: unknown): SlugPerfil | null {
+  if (esSlugPerfil(v)) return v;
+  return typeof v === "string" ? perfilDeRubro(v) : null;
+}
+
+/** Lee todas las fuentes en paralelo, cada una con su red de seguridad. */
+async function leerFuentes(perfil: SlugPerfil | null): Promise<FuentesNucleo> {
+  const [aprendido, bitacora, semana] = await Promise.all([
+    conTiempo(leerAprendido(60), { disponible: false, items: [] }),
+    conTiempo(leerBitacora(12, perfil), { disponible: false, entradas: [] }),
+    conTiempo(
+      (async () => {
+        try {
+          return await resumenSemanaEnMemoria();
+        } catch {
+          return null;
+        }
+      })(),
+      null,
+    ),
+  ]);
+  return {
+    ordenes: leerArchivo("ORDENES.md"),
+    dueno: leerArchivo("cerebro/DUENO.md"),
+    ahora: leerArchivo("cerebro/AHORA.md"),
+    aprendido: aprendido.items,
+    bitacora: bitacora.entradas,
+    cifras: semana?.perfiles ?? null,
+    mapa: leerMapa(),
+  };
+}
+
+/** El núcleo armado con el detalle de qué entró (para pruebas manuales y la pantalla del Cerebro). */
+export async function nucleoDelCerebro(p: { para: Pieza; perfil?: unknown; limite?: number | null }): Promise<NucleoArmado> {
+  const perfil = perfilDe(p.perfil);
+  const clave = `${p.para}|${perfil ?? "todos"}|${p.limite ?? ""}`;
+  const ahora = Date.now();
+  const guardado = cacheTexto.get(clave);
+  if (guardado && guardado.hasta > ahora) return guardado.valor;
+  let valor: NucleoArmado;
+  try {
+    valor = armarNucleo(await leerFuentes(perfil), { para: p.para, perfil, limite: p.limite });
+  } catch {
+    valor = { texto: "", bloques: [], faltan: [] };
+  }
+  cacheTexto.set(clave, { hasta: ahora + TTL_MS, valor });
+  if (cacheTexto.size > 64) cacheTexto.delete(cacheTexto.keys().next().value as string);
+  return valor;
+}
+
+/**
+ * El contexto común del Cerebro para una pieza, listo para pegar en su sistema o en su primer
+ * mensaje. `perfil` acepta el slug o el id del rubro: con uno, solo entra ese rubro. Nunca tira
+ * error: en el peor caso devuelve "".
+ */
+export async function contextoDelCerebro(p: { para: Pieza; perfil?: unknown; limite?: number | null }): Promise<string> {
+  return (await nucleoDelCerebro(p)).texto;
+}
