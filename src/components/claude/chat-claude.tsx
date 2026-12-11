@@ -136,9 +136,26 @@ function esSoporteVoz(): { dictado: boolean; lectura: boolean } {
   return { dictado: !!(w.SpeechRecognition || w.webkitSpeechRecognition), lectura: "speechSynthesis" in window };
 }
 
-export function ChatClaude({ hayClave }: { hayClave: boolean }) {
+export function ChatClaude({
+  hayClave,
+  selectorModo,
+  avisoAgente,
+  chatPedido = null,
+  alAbrirSesion,
+}: {
+  hayClave: boolean;
+  /** Pantalla única (11/12): selector «Agente / Chat». Va adentro de la caja, al lado del modelo. */
+  selectorModo?: ReactNode;
+  /** Aviso de por qué estás en el chat cuando el agente todavía no está listo. */
+  avisoAgente?: ReactNode;
+  /** Chat elegido en la lista del agente: se abre al entrar. */
+  chatPedido?: { id: string; titulo: string } | null;
+  /** Abre una sesión del agente desde la lista de la izquierda. */
+  alAbrirSesion?: (id: string) => void;
+}) {
   const [estado, setEstado] = useState<EstadoClaude | null>(null);
   const [chats, setChats] = useState<Chat[]>([]);
+  const [sesionesAgente, setSesionesAgente] = useState<{ id: string; titulo: string }[]>([]);
   const [verArchivados, setVerArchivados] = useState(false);
   const [busqueda, setBusqueda] = useState("");
   const [avisoLista, setAvisoLista] = useState<string | null>(null);
