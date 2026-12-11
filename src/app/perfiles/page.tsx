@@ -13,6 +13,8 @@ import { AREAS_DE_PERFIL, resumenCifrasConMemoria, type ResumenCifras } from "@/
 import { requirePageSession } from "@/lib/acceso/pagina";
 import { marcasResueltas } from "@/lib/marca-servidor";
 import { SLUGS_PERFIL, type SlugPerfil } from "@/lib/marca";
+import { SCRIPT_ENTRADA_PERFILES } from "@/lib/entrada";
+import { EntradaPerfiles } from "@/components/perfiles/entrada-perfiles";
 
 export const metadata = { title: "Perfiles" };
 
@@ -37,6 +39,9 @@ export default async function PerfilesPage() {
 
   return (
     <div className="escena-oscura sala-perfil flex min-h-screen items-start justify-center px-4 py-12 sm:px-6">
+      {/* 11/12: entrada 3D liviana de las tarjetas, una vez por sesión (como el ingreso); el script corre antes de pintar. */}
+      <script dangerouslySetInnerHTML={{ __html: SCRIPT_ENTRADA_PERFILES }} />
+      <EntradaPerfiles />
       <SalaLampara />
       {/* 13/11: las tarjetas se inclinan con el cursor, como las cifras del panel. */}
       <EfectosVidrio />
