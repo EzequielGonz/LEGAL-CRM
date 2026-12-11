@@ -189,7 +189,7 @@ test("modelos: esfuerzo solo si el modelo lo acepta; parámetros del pedido", ()
   const simple = normalizarModelo({ id: "modelo-b", display_name: "B", max_tokens: 8000 })!;
   assert.deepEqual(parametrosDeModelo(simple, "high", 64_000), { max_tokens: 8000 });
   const pantalla = opcionParaPantalla(m);
-  assert.deepEqual(Object.keys(pantalla).sort(), ["esfuerzos", "id", "imagenes", "nombre", "precioEntradaMillon", "precioEstimado", "precioSalidaMillon"]);
+  assert.deepEqual(Object.keys(pantalla).sort(), ["esfuerzos", "id", "imagenes", "nombre", "pdf", "pensamiento", "precioEntradaMillon", "precioEstimado", "precioSalidaMillon"]);
 });
 
 // --- Mensajes ------------------------------------------------------------------------

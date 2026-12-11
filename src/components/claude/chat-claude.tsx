@@ -1,14 +1,19 @@
 "use client";
 /**
- * Pantalla Claude (11/12, ORDENES 19): un chat como claude.ai, en el tema oscuro
- * del panel. Lista de chats (nuevo, renombrar, archivar; nunca borrar), la
- * charla en el centro con respuestas en streaming y Markdown, y abajo la caja
- * con modelo (de la API de modelos), esfuerzo, detener y copiar.
- * Celular primero: una columna y la lista en un panel que se abre.
+ * Pantalla Claude (11/12, ORDENES 19): un chat como claude.ai en el tema oscuro del panel.
+ * Lateral plegable con chats agrupados (nunca se borra: se archiva), conversación en columna
+ * central con respuestas en streaming y Markdown, y una caja con adjuntos, «Pensar más»,
+ * búsqueda web opcional, dictado por voz, modelo (de la API de modelos) y esfuerzo.
+ * Celular primero: una columna y la lista en un cajón.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
 import { ESFUERZOS, NOMBRE_ESFUERZO, type Esfuerzo } from "@/lib/claude/modelos";
 import { usdCorto } from "@/lib/claude/precios";
+import { MAX_ADJUNTOS, MAX_BYTES_ADJUNTOS, TEXTO_LIMITE_ADJUNTOS, TIPO_PDF, TIPOS_IMAGEN, bytesDeBase64, formatoTamano, type AdjuntoMeta } from "@/lib/claude/adjuntos";
+import { ESTILOS, MAX_INSTRUCCIONES, NOMBRE_ESTILO, type EstiloRespuesta } from "@/lib/claude/estilos";
+import { AVISO_COSTO_BUSQUEDA, type Cita } from "@/lib/claude/busqueda";
+import { chatAMarkdown, nombreArchivoChat } from "@/lib/claude/exportar";
+import { agruparChats, leerPlantillas, saludoPorHora, textoParaLeer, type Plantilla } from "@/lib/claude/grupos";
 import { leerEstadoClaude, type EstadoClaude } from "@/components/ia/preferencia-claude";
 import { Markdown } from "./markdown";
 import { UsoClaude } from "./uso-claude";
@@ -18,11 +23,23 @@ interface Chat {
   titulo: string;
   modelo: string | null;
   esfuerzo: Esfuerzo | null;
+  instrucciones?: string | null;
+  estilo?: EstiloRespuesta;
+  fijado_at?: string | null;
+  busqueda_web?: boolean;
   archivado_at: string | null;
   updated_at: string;
 }
+interface AdjuntoLocal {
+  nombre: string;
+  tipo: string;
+  datos: string;
+  bytes: number;
+}
 interface Mensaje {
   id: string;
+  /** Id real en la base (el local se cambia por este cuando el servidor lo informa). */
+  idServidor?: string;
   rol: "usuario" | "claude";
   texto: string;
   pensamiento?: string;
@@ -30,49 +47,159 @@ interface Mensaje {
   modelo?: string | null;
   aviso?: string | null;
   costoUsd?: number;
+  tokensEntrada?: number;
+  tokensSalida?: number;
+  busquedas?: number;
+  buscando?: boolean;
+  citas?: Cita[];
+  adjuntos?: AdjuntoMeta[];
 }
 
 const PREF = "claude-chat:pref";
+const PLANTILLAS = "claude-chat:plantillas";
+const LADO_MAX_IMAGEN = 1568;
+const SUGERENCIAS: Plantilla[] = [
+  { nombre: "Redactar una respuesta a un cliente", texto: "Redactá una respuesta cordial y clara para un cliente que pregunta por el estado de su consulta. Tono profesional, en voseo, sin promesas de resultado." },
+  { nombre: "Resumir un PDF", texto: "Resumí el PDF adjunto en una página: puntos clave, fechas, montos y qué falta definir." },
+  { nombre: "Ideas de contenido", texto: "Dame 10 ideas de contenido para redes sociales de esta semana, con gancho para los primeros segundos y un pedido de acción al final." },
+  { nombre: "Revisar un texto legal", texto: "Revisá el siguiente texto legal: marcá ambigüedades, cláusulas riesgosas y propuestas de redacción más clara.\n\n" },
+];
+const ATAJOS: [string, string][] = [
+  ["Enter", "Enviar el mensaje"],
+  ["Mayús + Enter", "Nueva línea"],
+  ["Ctrl + K", "Buscar entre tus chats"],
+  ["/", "Plantillas guardadas (al empezar el mensaje)"],
+  ["?", "Mostrar u ocultar esta ayuda"],
+  ["Esc", "Cerrar menús y cuadros"],
+];
+
 let _n = 0;
 const idLocal = () => `local-${Date.now()}-${++_n}`;
 
+function leerArchivoBase64(f: Blob): Promise<string> {
+  return new Promise((ok, mal) => {
+    const lector = new FileReader();
+    lector.onload = () => ok(String(lector.result ?? "").split(",")[1] ?? "");
+    lector.onerror = () => mal(new Error("No pude leer el archivo."));
+    lector.readAsDataURL(f);
+  });
+}
+
+/** Achica las imágenes grandes en el navegador (lado máximo y JPEG) para que entren en el tope. */
+async function prepararArchivo(f: File): Promise<AdjuntoLocal> {
+  const tipo = f.type;
+  const esImagenAchicable = (TIPOS_IMAGEN as readonly string[]).includes(tipo) && tipo !== "image/gif";
+  if (esImagenAchicable && typeof createImageBitmap === "function") {
+    try {
+      const img = await createImageBitmap(f);
+      const escala = Math.min(1, LADO_MAX_IMAGEN / Math.max(img.width, img.height));
+      if (escala < 1 || f.size > 800 * 1024) {
+        const lienzo = document.createElement("canvas");
+        lienzo.width = Math.max(1, Math.round(img.width * escala));
+        lienzo.height = Math.max(1, Math.round(img.height * escala));
+        const c = lienzo.getContext("2d");
+        if (c) {
+          c.fillStyle = "#ffffff";
+          c.fillRect(0, 0, lienzo.width, lienzo.height);
+          c.drawImage(img, 0, 0, lienzo.width, lienzo.height);
+          const blob: Blob | null = await new Promise((r) => lienzo.toBlob(r, "image/jpeg", 0.85));
+          img.close?.();
+          if (blob && blob.size < f.size) {
+            const datos = await leerArchivoBase64(blob);
+            return { nombre: f.name.replace(/\.[^.]+$/, "") + ".jpg", tipo: "image/jpeg", datos, bytes: bytesDeBase64(datos) };
+          }
+        }
+      }
+      img.close?.();
+    } catch {
+      /* si no se puede achicar, va como está */
+    }
+  }
+  const datos = await leerArchivoBase64(f);
+  return { nombre: f.name, tipo, datos, bytes: bytesDeBase64(datos) };
+}
+
 function nombreModelo(estado: EstadoClaude | null, id: string | null | undefined) {
   return estado?.modelos.find((m) => m.id === id)?.nombre ?? null;
+}
+
+function metaDeLocal(a: AdjuntoLocal[]): AdjuntoMeta[] {
+  return a.map((x) => ({ nombre: x.nombre, tipo: x.tipo, bytes: x.bytes }));
+}
+
+function esSoporteVoz(): { dictado: boolean; lectura: boolean } {
+  if (typeof window === "undefined") return { dictado: false, lectura: false };
+  const w = window as any;
+  return { dictado: !!(w.SpeechRecognition || w.webkitSpeechRecognition), lectura: "speechSynthesis" in window };
 }
 
 export function ChatClaude({ hayClave }: { hayClave: boolean }) {
   const [estado, setEstado] = useState<EstadoClaude | null>(null);
   const [chats, setChats] = useState<Chat[]>([]);
   const [verArchivados, setVerArchivados] = useState(false);
+  const [busqueda, setBusqueda] = useState("");
   const [avisoLista, setAvisoLista] = useState<string | null>(null);
   const [chatId, setChatId] = useState<string | null>(null);
+  const [tituloChat, setTituloChat] = useState("");
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   const [texto, setTexto] = useState("");
   const [modelo, setModelo] = useState<string>("");
   const [esfuerzo, setEsfuerzo] = useState<Esfuerzo | "">("");
+  const [pensarMas, setPensarMas] = useState(false);
+  const [busquedaWeb, setBusquedaWeb] = useState(false);
+  const [instrucciones, setInstrucciones] = useState("");
+  const [estilo, setEstilo] = useState<EstiloRespuesta>("normal");
+  const [ajustesAbiertos, setAjustesAbiertos] = useState(false);
+  const [adjuntos, setAdjuntos] = useState<AdjuntoLocal[]>([]);
+  const [avisoAdjuntos, setAvisoAdjuntos] = useState<string | null>(null);
+  const [arrastrando, setArrastrando] = useState(false);
   const [generando, setGenerando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [panelAbierto, setPanelAbierto] = useState(false);
+  const [lateralPlegado, setLateralPlegado] = useState(false);
+  const [menuChat, setMenuChat] = useState<string | null>(null);
+  const [menuCab, setMenuCab] = useState(false);
   const [renombrando, setRenombrando] = useState<string | null>(null);
   const [nombreNuevo, setNombreNuevo] = useState("");
+  const [editandoTitulo, setEditandoTitulo] = useState(false);
+  const [editandoId, setEditandoId] = useState<string | null>(null);
+  const [textoEdicion, setTextoEdicion] = useState("");
   const [copiado, setCopiado] = useState<string | null>(null);
+  const [leyendo, setLeyendo] = useState<string | null>(null);
+  const [dictando, setDictando] = useState(false);
+  const [voz, setVoz] = useState({ dictado: false, lectura: false });
+  const [ayuda, setAyuda] = useState(false);
+  const [plantillasAbiertas, setPlantillasAbiertas] = useState(false);
+  const [plantillas, setPlantillas] = useState<Plantilla[]>([]);
+  const [alFinal, setAlFinal] = useState(true);
+  const [hora, setHora] = useState<number | null>(null);
   const corte = useRef<AbortController | null>(null);
+  const charla = useRef<HTMLDivElement | null>(null);
   const fin = useRef<HTMLDivElement | null>(null);
   const entrada = useRef<HTMLTextAreaElement | null>(null);
   const botonPanel = useRef<HTMLButtonElement | null>(null);
+  const buscador = useRef<HTMLInputElement | null>(null);
+  const archivoInput = useRef<HTMLInputElement | null>(null);
+  const reconocimiento = useRef<any>(null);
+  const contadorArrastre = useRef(0);
 
-  // Modelos, esfuerzo guardado y tope del mes.
+  // Modelos, preferencias guardadas y plantillas.
   useEffect(() => {
+    setVoz(esSoporteVoz());
+    setHora(new Date().getHours());
     void leerEstadoClaude().then((e) => {
       setEstado(e);
-      let guardado: { modelo?: string; esfuerzo?: string } = {};
+      let guardado: { modelo?: string; esfuerzo?: string; pensarMas?: boolean; plegado?: boolean } = {};
       try {
         guardado = JSON.parse(localStorage.getItem(PREF) ?? "{}") ?? {};
+        setPlantillas(leerPlantillas(JSON.parse(localStorage.getItem(PLANTILLAS) ?? "[]")));
       } catch {
         /* nada guardado */
       }
       const m = e.modelos.find((x) => x.id === guardado.modelo)?.id ?? e.predeterminado ?? e.modelos[0]?.id ?? "";
       setModelo(m);
+      setPensarMas(guardado.pensarMas === true);
+      setLateralPlegado(guardado.plegado === true);
       setEsfuerzo((ESFUERZOS as readonly string[]).includes(guardado.esfuerzo ?? "") ? (guardado.esfuerzo as Esfuerzo) : "");
     });
   }, []);
@@ -80,14 +207,17 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
   useEffect(() => {
     if (!modelo) return;
     try {
-      localStorage.setItem(PREF, JSON.stringify({ modelo, esfuerzo }));
+      localStorage.setItem(PREF, JSON.stringify({ modelo, esfuerzo, pensarMas, plegado: lateralPlegado }));
     } catch {
       /* modo privado */
     }
-  }, [modelo, esfuerzo]);
+  }, [modelo, esfuerzo, pensarMas, lateralPlegado]);
 
-  const cargarChats = useCallback(async (archivados: boolean) => {
-    const r = await fetch(`/api/claude/chats${archivados ? "?archivados=1" : ""}`, { cache: "no-store" }).catch(() => null);
+  const cargarChats = useCallback(async (archivados: boolean, q: string) => {
+    const qs = new URLSearchParams();
+    if (archivados) qs.set("archivados", "1");
+    if (q.trim()) qs.set("q", q.trim());
+    const r = await fetch(`/api/claude/chats${qs.size ? `?${qs}` : ""}`, { cache: "no-store" }).catch(() => null);
     const d = r ? await r.json().catch(() => ({})) : {};
     if (!r || !r.ok) {
       setAvisoLista(d?.error ?? "No pude leer los chats.");
@@ -97,41 +227,108 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
     setChats(Array.isArray(d?.chats) ? d.chats : []);
   }, []);
 
+  // La búsqueda espera un instante a que termines de escribir.
   useEffect(() => {
-    void cargarChats(verArchivados);
-  }, [verArchivados, cargarChats]);
+    const t = window.setTimeout(() => void cargarChats(verArchivados, busqueda), busqueda ? 250 : 0);
+    return () => window.clearTimeout(t);
+  }, [verArchivados, busqueda, cargarChats]);
 
+  // Seguir el final solo si ya estabas abajo.
   useEffect(() => {
-    fin.current?.scrollIntoView({ block: "end" });
-  }, [mensajes]);
+    if (alFinal) fin.current?.scrollIntoView({ block: "end" });
+  }, [mensajes, alFinal]);
 
-  // Panel de chats en el celular: Escape lo cierra y el foco vuelve al botón.
+  function alScroll() {
+    const el = charla.current;
+    if (!el) return;
+    setAlFinal(el.scrollHeight - el.scrollTop - el.clientHeight < 140);
+  }
+
+  // Atajos globales: Ctrl/Cmd+K busca chats, «?» abre la ayuda y Escape cierra lo abierto.
   useEffect(() => {
-    if (!panelAbierto) return;
     const al = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setPanelAbierto(false);
-        botonPanel.current?.focus();
+      const enCampo = (e.target as HTMLElement | null)?.closest("input, textarea, select, [contenteditable='true']");
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setLateralPlegado(false);
+        setPanelAbierto(true);
+        window.setTimeout(() => buscador.current?.focus(), 30);
+      } else if (e.key === "?" && !enCampo) {
+        e.preventDefault();
+        setAyuda((v) => !v);
+      } else if (e.key === "Escape") {
+        if (ayuda) setAyuda(false);
+        else if (menuChat || menuCab || plantillasAbiertas) {
+          setMenuChat(null);
+          setMenuCab(false);
+          setPlantillasAbiertas(false);
+        } else if (panelAbierto) {
+          setPanelAbierto(false);
+          botonPanel.current?.focus();
+        }
       }
     };
     window.addEventListener("keydown", al);
     return () => window.removeEventListener("keydown", al);
-  }, [panelAbierto]);
+  }, [ayuda, menuChat, menuCab, plantillasAbiertas, panelAbierto]);
+
+  useEffect(
+    () => () => {
+      reconocimiento.current?.stop?.();
+      if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+    },
+    []
+  );
 
   const modeloActual = estado?.modelos.find((m) => m.id === modelo) ?? null;
   const esfuerzosModelo = modeloActual?.esfuerzos ?? [];
   const bloqueado = !hayClave || !estado?.hayClave || !!estado?.presupuesto?.bloquea || !modeloActual;
+  const aceptaImagenes = !!modeloActual?.imagenes;
+  const aceptaPdf = !!modeloActual?.pdf;
+  const aceptaArchivos = aceptaImagenes || aceptaPdf;
+  const tiposAceptados = [...(aceptaImagenes ? TIPOS_IMAGEN : []), ...(aceptaPdf ? [TIPO_PDF] : [])].join(",");
+  const bytesAdjuntos = adjuntos.reduce((n, a) => n + a.bytes, 0);
+  const grupos = useMemo(() => agruparChats(chats), [chats]);
+
+  function reiniciarAjustes(c?: Chat) {
+    setInstrucciones(c?.instrucciones ?? "");
+    setEstilo(c?.estilo ?? "normal");
+    setBusquedaWeb(c?.busqueda_web === true);
+  }
 
   async function abrirChat(c: Chat) {
     if (generando) return;
     setPanelAbierto(false);
+    setMenuChat(null);
     setError(null);
     setChatId(c.id);
+    setTituloChat(c.titulo);
     setMensajes([]);
+    setAdjuntos([]);
+    setEditandoId(null);
+    reiniciarAjustes(c);
+    setAlFinal(true);
     const r = await fetch(`/api/claude/chats/${c.id}`, { cache: "no-store" }).catch(() => null);
     const d = r ? await r.json().catch(() => ({})) : {};
     if (!r || !r.ok) return setError(d?.error ?? "No pude abrir el chat.");
-    setMensajes(((d.mensajes ?? []) as any[]).map((m) => ({ id: m.id, rol: m.rol, texto: m.texto, estado: m.estado, modelo: m.modelo, costoUsd: m.costo_usd })));
+    if (d.chat) reiniciarAjustes(d.chat);
+    setMensajes(
+      ((d.mensajes ?? []) as any[]).map((m) => ({
+        id: m.id,
+        idServidor: m.id,
+        rol: m.rol,
+        texto: m.texto,
+        estado: m.estado,
+        modelo: m.modelo,
+        costoUsd: m.costo_usd,
+        tokensEntrada: m.tokens_entrada,
+        tokensSalida: m.tokens_salida,
+        pensamiento: m.pensamiento ?? "",
+        citas: m.citas ?? [],
+        busquedas: m.busquedas ?? 0,
+        adjuntos: m.adjuntos ?? [],
+      }))
+    );
     if (c.modelo && estado?.modelos.some((m) => m.id === c.modelo)) setModelo(c.modelo);
     if (c.esfuerzo) setEsfuerzo(c.esfuerzo);
   }
@@ -139,37 +336,216 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
   function chatNuevo() {
     if (generando) return;
     setChatId(null);
+    setTituloChat("");
     setMensajes([]);
+    setAdjuntos([]);
+    setEditandoId(null);
     setError(null);
     setPanelAbierto(false);
+    reiniciarAjustes();
     window.setTimeout(() => entrada.current?.focus(), 0);
   }
 
-  async function guardarNombre(id: string) {
-    const titulo = nombreNuevo.trim();
+  async function cambiarChat(id: string, cuerpo: Record<string, unknown>, mensajeError: string) {
+    const r = await fetch(`/api/claude/chats/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) }).catch(() => null);
+    const d = r ? await r.json().catch(() => ({})) : {};
+    if (!r || !r.ok) {
+      setError(d?.error ?? mensajeError);
+      return null;
+    }
+    return d.chat as Chat;
+  }
+
+  async function guardarNombre(id: string, titulo: string) {
+    const t = titulo.trim();
     setRenombrando(null);
-    if (!titulo) return;
-    const r = await fetch(`/api/claude/chats/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ titulo }) }).catch(() => null);
-    const d = r ? await r.json().catch(() => ({})) : {};
-    if (!r || !r.ok) return setError(d?.error ?? "No pude cambiar el nombre.");
-    setChats((cs) => cs.map((c) => (c.id === id ? { ...c, titulo: d.chat.titulo } : c)));
+    setEditandoTitulo(false);
+    if (!t) return;
+    const c = await cambiarChat(id, { titulo: t }, "No pude cambiar el nombre.");
+    if (!c) return;
+    setChats((cs) => cs.map((x) => (x.id === id ? { ...x, titulo: c.titulo } : x)));
+    if (id === chatId) setTituloChat(c.titulo);
   }
 
-  async function archivar(id: string, archivar: boolean) {
-    const r = await fetch(`/api/claude/chats/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ archivar }) }).catch(() => null);
-    const d = r ? await r.json().catch(() => ({})) : {};
-    if (!r || !r.ok) return setError(d?.error ?? "No pude guardar el cambio.");
-    setChats((cs) => cs.filter((c) => c.id !== id));
-    if (archivar && chatId === id) chatNuevo();
+  async function archivar(id: string, accion: boolean) {
+    setMenuChat(null);
+    setMenuCab(false);
+    const c = await cambiarChat(id, { archivar: accion }, "No pude guardar el cambio.");
+    if (!c) return;
+    setChats((cs) => cs.filter((x) => x.id !== id));
+    if (accion && chatId === id) chatNuevo();
   }
 
-  async function enviar() {
-    const limpio = texto.trim();
-    if (!limpio || generando || bloqueado) return;
+  async function fijar(id: string, fijado: boolean) {
+    setMenuChat(null);
+    const c = await cambiarChat(id, { fijar: fijado }, "No pude fijar el chat.");
+    if (c) void cargarChats(verArchivados, busqueda);
+  }
+
+  async function guardarAjustes() {
+    if (!chatId) {
+      setAjustesAbiertos(false);
+      return;
+    }
+    const c = await cambiarChat(chatId, { instrucciones, estilo, busquedaWeb }, "No pude guardar las instrucciones.");
+    if (c) setAjustesAbiertos(false);
+  }
+
+  function exportar() {
+    setMenuCab(false);
+    const md = chatAMarkdown(
+      tituloChat || "Chat",
+      mensajes.map((m) => ({ rol: m.rol, texto: m.texto, adjuntos: m.adjuntos })),
+      nombreModelo(estado, modelo)
+    );
+    const url = URL.createObjectURL(new Blob([md], { type: "text/markdown;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = nombreArchivoChat(tituloChat || "chat");
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  // ---- Adjuntos: clip, arrastrar y pegar ----
+  async function agregarArchivos(lista: File[]) {
+    setAvisoAdjuntos(null);
+    if (!lista.length) return;
+    if (!aceptaArchivos) return setAvisoAdjuntos("Este modelo no recibe archivos. Elegí otro para adjuntar.");
+    const nuevos: AdjuntoLocal[] = [];
+    let total = bytesAdjuntos;
+    for (const f of lista) {
+      const esImg = (TIPOS_IMAGEN as readonly string[]).includes(f.type);
+      const esPdf = f.type === TIPO_PDF;
+      if (!(esImg && aceptaImagenes) && !(esPdf && aceptaPdf)) {
+        setAvisoAdjuntos(`«${f.name}» no se puede adjuntar: ${esImg ? "este modelo no lee imágenes" : esPdf ? "este modelo no lee PDF" : "solo imágenes JPG, PNG, GIF, WebP y PDF"}.`);
+        continue;
+      }
+      if (adjuntos.length + nuevos.length >= MAX_ADJUNTOS) {
+        setAvisoAdjuntos(`Máximo ${MAX_ADJUNTOS} archivos por mensaje.`);
+        break;
+      }
+      try {
+        const a = await prepararArchivo(f);
+        if (total + a.bytes > MAX_BYTES_ADJUNTOS) {
+          setAvisoAdjuntos(`«${f.name}» no entra: el total pasaría los ${formatoTamano(MAX_BYTES_ADJUNTOS)} (hay ${formatoTamano(total)}). ${TEXTO_LIMITE_ADJUNTOS}`);
+          continue;
+        }
+        total += a.bytes;
+        nuevos.push(a);
+      } catch (e) {
+        setAvisoAdjuntos((e as Error).message);
+      }
+    }
+    if (nuevos.length) setAdjuntos((a) => [...a, ...nuevos]);
+  }
+
+  function alPegar(e: ClipboardEvent<HTMLTextAreaElement>) {
+    const archivos = Array.from(e.clipboardData?.files ?? []);
+    if (archivos.length) {
+      e.preventDefault();
+      void agregarArchivos(archivos);
+    }
+  }
+  function alArrastrar(e: DragEvent<HTMLElement>, entra: boolean) {
+    if (!Array.from(e.dataTransfer?.types ?? []).includes("Files")) return;
+    e.preventDefault();
+    contadorArrastre.current = Math.max(0, contadorArrastre.current + (entra ? 1 : -1));
+    setArrastrando(contadorArrastre.current > 0);
+  }
+  function alSoltar(e: DragEvent<HTMLElement>) {
+    e.preventDefault();
+    contadorArrastre.current = 0;
+    setArrastrando(false);
+    void agregarArchivos(Array.from(e.dataTransfer?.files ?? []));
+  }
+
+  // ---- Voz del navegador (sin costo) ----
+  function dictar() {
+    if (dictando) {
+      reconocimiento.current?.stop?.();
+      return;
+    }
+    const w = window as any;
+    const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!Ctor) return;
+    const rec = new Ctor();
+    rec.lang = "es-AR";
+    rec.interimResults = false;
+    rec.continuous = true;
+    rec.onresult = (ev: any) => {
+      let dicho = "";
+      for (let i = ev.resultIndex; i < ev.results.length; i++) if (ev.results[i].isFinal) dicho += ev.results[i][0].transcript;
+      if (dicho) setTexto((t) => `${t}${t && !/\s$/.test(t) ? " " : ""}${dicho.trim()}`);
+    };
+    rec.onend = () => setDictando(false);
+    rec.onerror = () => setDictando(false);
+    reconocimiento.current = rec;
+    setDictando(true);
+    rec.start();
+  }
+
+  function leerEnVoz(m: Mensaje) {
+    const s = window.speechSynthesis;
+    if (!s) return;
+    if (leyendo === m.id) {
+      s.cancel();
+      setLeyendo(null);
+      return;
+    }
+    s.cancel();
+    const u = new SpeechSynthesisUtterance(textoParaLeer(m.texto));
+    u.lang = "es-AR";
+    u.onend = () => setLeyendo(null);
+    u.onerror = () => setLeyendo(null);
+    setLeyendo(m.id);
+    s.speak(u);
+  }
+
+  function guardarPlantilla() {
+    const t = texto.trim();
+    if (!t) return;
+    const nombre = t.split("\n")[0].slice(0, 40) || "Plantilla";
+    const lista = [{ nombre, texto: t }, ...plantillas.filter((p) => p.texto !== t)].slice(0, 30);
+    setPlantillas(lista);
+    try {
+      localStorage.setItem(PLANTILLAS, JSON.stringify(lista));
+    } catch {
+      /* modo privado */
+    }
+    setPlantillasAbiertas(false);
+  }
+
+  function usarPlantilla(p: Plantilla) {
+    setTexto(p.texto);
+    setPlantillasAbiertas(false);
+    window.setTimeout(() => entrada.current?.focus(), 0);
+  }
+
+  // ---- Enviar, editar y volver a generar ----
+  async function ejecutar(a: { accion: "enviar" | "regenerar" | "editar"; texto: string; adjuntos?: AdjuntoLocal[]; mensajeId?: string }) {
+    if (generando || bloqueado) return;
     setError(null);
-    setTexto("");
+    setAlFinal(true);
     const idRespuesta = idLocal();
-    setMensajes((ms) => [...ms, { id: idLocal(), rol: "usuario", texto: limpio, estado: "ok" }, { id: idRespuesta, rol: "claude", texto: "", pensamiento: "", estado: "escribiendo", modelo }]);
+    const idUsuario = idLocal();
+    const placeholder: Mensaje = { id: idRespuesta, rol: "claude", texto: "", pensamiento: "", estado: "escribiendo", modelo };
+    const meta = metaDeLocal(a.adjuntos ?? []);
+    setMensajes((ms) => {
+      if (a.accion === "regenerar") {
+        let i = ms.length;
+        while (i > 0 && ms[i - 1].rol !== "usuario") i--;
+        return [...ms.slice(0, i), placeholder];
+      }
+      if (a.accion === "editar") {
+        const i = ms.findIndex((m) => (m.idServidor ?? m.id) === a.mensajeId);
+        const previo = i >= 0 ? ms[i] : null;
+        const base = i >= 0 ? ms.slice(0, i) : ms;
+        return [...base, { id: idUsuario, rol: "usuario", texto: a.texto, estado: "ok", adjuntos: previo?.adjuntos ?? [] }, placeholder];
+      }
+      return [...ms, { id: idUsuario, rol: "usuario", texto: a.texto, estado: "ok", adjuntos: meta }, placeholder];
+    });
     setGenerando(true);
     const ctrl = new AbortController();
     corte.current = ctrl;
@@ -179,7 +555,19 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
       const r = await fetch("/api/claude/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ chatId, texto: limpio, modelo, esfuerzo: esfuerzo || null }),
+        body: JSON.stringify({
+          chatId,
+          accion: a.accion,
+          mensajeId: a.mensajeId,
+          texto: a.texto,
+          ...(a.adjuntos ? { adjuntos: a.adjuntos.map(({ nombre, tipo, datos }) => ({ nombre, tipo, datos })) } : {}),
+          modelo,
+          esfuerzo: esfuerzo || null,
+          pensarMas,
+          busquedaWeb,
+          instrucciones: instrucciones.trim() || null,
+          estilo,
+        }),
         signal: ctrl.signal,
       });
       if (!r.ok || !r.body) {
@@ -199,30 +587,66 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
           if (!l.trim()) continue;
           const ev = JSON.parse(l);
           if (ev.tipo === "inicio") {
+            if (ev.mensajeUsuarioId) setMensajes((ms) => ms.map((m) => (m.id === idUsuario ? { ...m, idServidor: ev.mensajeUsuarioId } : m)));
             if (!chatDelPedido) {
               chatDelPedido = ev.chatId;
               setChatId(ev.chatId);
-              void cargarChats(false);
               setVerArchivados(false);
+              setTituloChat(a.texto.slice(0, 60));
+              void cargarChats(false, busqueda);
             }
             if (ev.aviso) cambiar((m) => ({ ...m, aviso: ev.aviso }));
           } else if (ev.tipo === "pensando") cambiar((m) => ({ ...m, pensamiento: (m.pensamiento ?? "") + ev.texto }));
-          else if (ev.tipo === "texto") cambiar((m) => ({ ...m, texto: m.texto + ev.texto }));
-          else if (ev.tipo === "fin") cambiar((m) => ({ ...m, estado: ev.estado === "cortado" ? "cortado" : "ok", aviso: ev.aviso ?? m.aviso ?? null, costoUsd: ev.costoUsd, texto: m.texto || ev.aviso || "" }));
-          else if (ev.tipo === "error") cambiar((m) => ({ ...m, estado: "error", texto: m.texto, aviso: ev.mensaje }));
+          else if (ev.tipo === "buscando") cambiar((m) => ({ ...m, buscando: true, busquedas: (m.busquedas ?? 0) + 1 }));
+          else if (ev.tipo === "texto") cambiar((m) => ({ ...m, texto: m.texto + ev.texto, buscando: false }));
+          else if (ev.tipo === "titulo") {
+            setTituloChat(ev.titulo);
+            setChats((cs) => cs.map((c) => (c.id === ev.chatId ? { ...c, titulo: ev.titulo } : c)));
+          } else if (ev.tipo === "fin")
+            cambiar((m) => ({
+              ...m,
+              idServidor: ev.mensajeId ?? undefined,
+              buscando: false,
+              estado: ev.estado === "cortado" ? "cortado" : "ok",
+              aviso: ev.aviso ?? m.aviso ?? null,
+              costoUsd: ev.costoUsd,
+              tokensEntrada: ev.tokensEntrada,
+              tokensSalida: ev.tokensSalida,
+              busquedas: ev.busquedas ?? m.busquedas,
+              citas: ev.citas ?? [],
+              texto: m.texto || ev.aviso || "",
+            }));
+          else if (ev.tipo === "error") cambiar((m) => ({ ...m, estado: "error", buscando: false, aviso: ev.mensaje }));
         }
       }
       void leerEstadoClaude(true).then(setEstado);
+      void cargarChats(verArchivados, busqueda);
     } catch (e) {
-      if ((e as Error).name === "AbortError") cambiar((m) => ({ ...m, estado: "cortado" }));
-      else {
-        cambiar((m) => ({ ...m, estado: "error", aviso: (e as Error).message }));
-      }
+      if ((e as Error).name === "AbortError") cambiar((m) => ({ ...m, estado: "cortado", buscando: false }));
+      else cambiar((m) => ({ ...m, estado: "error", buscando: false, aviso: (e as Error).message }));
     } finally {
       setGenerando(false);
       corte.current = null;
       setMensajes((ms) => ms.map((m) => (m.id === idRespuesta && m.estado === "escribiendo" ? { ...m, estado: "cortado" } : m)));
     }
+  }
+
+  function enviar() {
+    const limpio = texto.trim();
+    if ((!limpio && adjuntos.length === 0) || generando || bloqueado) return;
+    const lista = adjuntos;
+    setTexto("");
+    setAdjuntos([]);
+    setAvisoAdjuntos(null);
+    if (entrada.current) entrada.current.style.height = "auto";
+    void ejecutar({ accion: "enviar", texto: limpio, adjuntos: lista });
+  }
+
+  function reenviarEdicion(m: Mensaje) {
+    const limpio = textoEdicion.trim();
+    if (!limpio) return;
+    setEditandoId(null);
+    void ejecutar({ accion: "editar", texto: limpio, mensajeId: m.idServidor ?? m.id });
   }
 
   function copiar(m: Mensaje) {
@@ -233,18 +657,85 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
   }
 
   const p = estado?.presupuesto ?? null;
-  const tituloActual = chats.find((c) => c.id === chatId)?.titulo ?? (chatId ? "Chat" : "Chat nuevo");
+  const tituloActual = tituloChat || chats.find((c) => c.id === chatId)?.titulo || (chatId ? "Chat" : "Chat nuevo");
+  const ultimoUsuarioId = [...mensajes].reverse().find((m) => m.rol === "usuario")?.id;
+  const ultimoClaudeId = [...mensajes].reverse().find((m) => m.rol === "claude")?.id;
+  const saludo = hora === null ? "Hola" : saludoPorHora(hora);
+
+  function itemChat(c: Chat) {
+    return (
+      <li key={c.id} className={`cl-item ${c.id === chatId ? "cl-item-activo" : ""}`}>
+        {renombrando === c.id ? (
+          <form
+            className="cl-renombrar"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void guardarNombre(c.id, nombreNuevo);
+            }}
+          >
+            <label className="sr-only" htmlFor={`nombre-${c.id}`}>
+              Nombre del chat
+            </label>
+            <input id={`nombre-${c.id}`} className="cl-input" value={nombreNuevo} maxLength={80} autoFocus onChange={(e) => setNombreNuevo(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setRenombrando(null)} />
+            <button type="submit" className="cl-mini">
+              Guardar
+            </button>
+          </form>
+        ) : (
+          <>
+            <button type="button" className="cl-item-abrir" onClick={() => void abrirChat(c)} aria-current={c.id === chatId ? "true" : undefined}>
+              {c.titulo}
+            </button>
+            <button type="button" className="cl-item-mas" aria-haspopup="menu" aria-expanded={menuChat === c.id} aria-label={`Opciones de «${c.titulo}»`} onClick={() => setMenuChat(menuChat === c.id ? null : c.id)}>
+              ···
+            </button>
+            {menuChat === c.id ? (
+              <div className="cl-menu" role="menu" aria-label={`Opciones de «${c.titulo}»`}>
+                {!verArchivados ? (
+                  <>
+                    <button type="button" role="menuitem" onClick={() => void fijar(c.id, !c.fijado_at)}>
+                      {c.fijado_at ? "Soltar" : "Fijar arriba"}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuChat(null);
+                        setRenombrando(c.id);
+                        setNombreNuevo(c.titulo);
+                      }}
+                    >
+                      Renombrar
+                    </button>
+                  </>
+                ) : null}
+                <button type="button" role="menuitem" onClick={() => void archivar(c.id, !verArchivados)}>
+                  {verArchivados ? "Restaurar" : "Archivar"}
+                </button>
+              </div>
+            ) : null}
+          </>
+        )}
+      </li>
+    );
+  }
 
   return (
-    <div className="cl">
+    <div className={`cl ${lateralPlegado ? "cl-plegado" : ""}`} onDragEnter={(e) => alArrastrar(e, true)} onDragLeave={(e) => alArrastrar(e, false)} onDragOver={(e) => e.preventDefault()} onDrop={alSoltar}>
       <aside id="cl-chats" className={`cl-lado ${panelAbierto ? "cl-lado-abierto" : ""}`} aria-label="Chats de Claude">
         <div className="cl-lado-cab">
-          <button type="button" className="cl-boton cl-boton-fuerte" onClick={chatNuevo}>
+          <button type="button" className="cl-boton cl-boton-fuerte cl-nuevo" onClick={chatNuevo}>
             + Chat nuevo
           </button>
           <button type="button" className="cl-boton cl-solo-celu" onClick={() => setPanelAbierto(false)} aria-label="Cerrar la lista de chats">
             Cerrar
           </button>
+        </div>
+        <div className="cl-buscar">
+          <label className="sr-only" htmlFor="cl-buscar">
+            Buscar en tus chats
+          </label>
+          <input ref={buscador} id="cl-buscar" type="search" className="cl-input" placeholder="Buscar chats (Ctrl + K)" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
         </div>
         <div className="cl-pestanas" role="group" aria-label="Qué chats ver">
           <button type="button" className="cl-pestana" aria-pressed={!verArchivados} onClick={() => setVerArchivados(false)}>
@@ -255,54 +746,19 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
           </button>
         </div>
         {avisoLista ? <p className="cl-nota cl-aviso">{avisoLista}</p> : null}
-        <ul className="cl-lista">
-          {chats.length === 0 && !avisoLista ? <li className="cl-nota">{verArchivados ? "No hay chats archivados." : "Todavía no hay chats."}</li> : null}
-          {chats.map((c) => (
-            <li key={c.id} className={`cl-item ${c.id === chatId ? "cl-item-activo" : ""}`}>
-              {renombrando === c.id ? (
-                <form
-                  className="cl-renombrar"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void guardarNombre(c.id);
-                  }}
-                >
-                  <label className="sr-only" htmlFor={`nombre-${c.id}`}>
-                    Nombre del chat
-                  </label>
-                  <input id={`nombre-${c.id}`} className="cl-input" value={nombreNuevo} maxLength={80} autoFocus onChange={(e) => setNombreNuevo(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setRenombrando(null)} />
-                  <button type="submit" className="cl-mini">
-                    Guardar
-                  </button>
-                </form>
-              ) : (
-                <>
-                  <button type="button" className="cl-item-abrir" onClick={() => void abrirChat(c)} aria-current={c.id === chatId ? "true" : undefined}>
-                    {c.titulo}
-                  </button>
-                  <span className="cl-item-acciones">
-                    {!verArchivados ? (
-                      <button
-                        type="button"
-                        className="cl-mini"
-                        onClick={() => {
-                          setRenombrando(c.id);
-                          setNombreNuevo(c.titulo);
-                        }}
-                        aria-label={`Renombrar «${c.titulo}»`}
-                      >
-                        Renombrar
-                      </button>
-                    ) : null}
-                    <button type="button" className="cl-mini" onClick={() => void archivar(c.id, !verArchivados)} aria-label={`${verArchivados ? "Restaurar" : "Archivar"} «${c.titulo}»`}>
-                      {verArchivados ? "Restaurar" : "Archivar"}
-                    </button>
-                  </span>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
+        <div className="cl-grupos">
+          {chats.length === 0 && !avisoLista ? <p className="cl-nota">{busqueda ? "No encontré chats con eso." : verArchivados ? "No hay chats archivados." : "Todavía no hay chats."}</p> : null}
+          {(verArchivados ? [{ nombre: "Archivados", chats }] : grupos).map((g) =>
+            g.chats.length ? (
+              <section key={g.nombre} aria-label={g.nombre}>
+                <h2 className="cl-grupo">{g.nombre}</h2>
+                <ul className="cl-lista">
+                  {g.chats.map((c) => itemChat(c))}
+                </ul>
+              </section>
+            ) : null
+          )}
+        </div>
         <UsoClaude presupuesto={p} />
       </aside>
       {panelAbierto ? <button type="button" className="cl-velo" aria-label="Cerrar la lista de chats" onClick={() => setPanelAbierto(false)} /> : null}
@@ -312,12 +768,78 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
           <button ref={botonPanel} type="button" className="cl-boton cl-solo-celu" aria-expanded={panelAbierto} aria-controls="cl-chats" onClick={() => setPanelAbierto(true)}>
             Chats
           </button>
-          <h1 id="cl-titulo" className="cl-titulo">
-            {tituloActual}
-          </h1>
-          <button type="button" className="cl-boton cl-solo-celu" onClick={chatNuevo} aria-label="Chat nuevo">
-            +
+          <button type="button" className="cl-boton cl-solo-escritorio cl-icono" aria-pressed={lateralPlegado} aria-controls="cl-chats" aria-label={lateralPlegado ? "Mostrar la lista de chats" : "Ocultar la lista de chats"} onClick={() => setLateralPlegado((v) => !v)}>
+            ☰
           </button>
+          {editandoTitulo && chatId ? (
+            <form
+              className="cl-titulo-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void guardarNombre(chatId, nombreNuevo);
+              }}
+            >
+              <label className="sr-only" htmlFor="cl-titulo-input">
+                Nombre del chat
+              </label>
+              <input id="cl-titulo-input" className="cl-input" value={nombreNuevo} maxLength={80} autoFocus onChange={(e) => setNombreNuevo(e.target.value)} onBlur={() => void guardarNombre(chatId, nombreNuevo)} onKeyDown={(e) => e.key === "Escape" && setEditandoTitulo(false)} />
+            </form>
+          ) : (
+            <h1 id="cl-titulo" className="cl-titulo">
+              {chatId ? (
+                <button
+                  type="button"
+                  className="cl-titulo-boton"
+                  title="Cambiar el nombre"
+                  onClick={() => {
+                    setNombreNuevo(tituloActual);
+                    setEditandoTitulo(true);
+                  }}
+                >
+                  {tituloActual}
+                </button>
+              ) : (
+                tituloActual
+              )}
+            </h1>
+          )}
+          <div className="cl-menu-wrap">
+            <button type="button" className="cl-boton cl-icono" aria-haspopup="menu" aria-expanded={menuCab} aria-label="Más opciones del chat" onClick={() => setMenuCab((v) => !v)}>
+              ···
+            </button>
+            {menuCab ? (
+              <div className="cl-menu cl-menu-der" role="menu" aria-label="Opciones del chat">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuCab(false);
+                    setAjustesAbiertos(true);
+                  }}
+                >
+                  Instrucciones y estilo
+                </button>
+                <button type="button" role="menuitem" disabled={mensajes.length === 0} onClick={exportar}>
+                  Exportar a Markdown
+                </button>
+                {chatId ? (
+                  <button type="button" role="menuitem" onClick={() => void archivar(chatId, true)}>
+                    Archivar
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuCab(false);
+                    setAyuda(true);
+                  }}
+                >
+                  Atajos del teclado
+                </button>
+              </div>
+            ) : null}
+          </div>
         </header>
 
         {!hayClave || (estado && !estado.hayClave) ? (
@@ -334,66 +856,240 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
           </p>
         ) : null}
 
-        <div className="cl-charla" aria-live="polite" aria-busy={generando}>
-          {mensajes.length === 0 ? (
-            <div className="cl-vacio">
-              <p className="cl-vacio-titulo">¿En qué te ayudo?</p>
-              <p className="cl-nota">Es un chat aparte de Jarvis: no ve el panel. Elegí modelo y esfuerzo abajo.</p>
-            </div>
-          ) : null}
-          {mensajes.map((m) =>
-            m.rol === "usuario" ? (
-              <div key={m.id} className="cl-msj cl-msj-usuario">
-                <p className="sr-only">Vos:</p>
-                <div className="cl-burbuja">{m.texto}</div>
-              </div>
-            ) : (
-              <article key={m.id} className="cl-msj cl-msj-claude">
-                <p className="sr-only">Claude:</p>
-                {m.pensamiento ? (
-                  <details className="cl-pensar" open={m.estado === "escribiendo" && !m.texto}>
-                    <summary>{m.estado === "escribiendo" && !m.texto ? "Pensando…" : "Lo que pensó"}</summary>
-                    <div className="cl-pensar-texto">{m.pensamiento}</div>
-                  </details>
-                ) : m.estado === "escribiendo" && !m.texto ? (
-                  <p className="cl-nota" role="status">
-                    Escribiendo…
-                  </p>
-                ) : null}
-                {m.texto ? <Markdown texto={m.texto} /> : null}
-                {m.aviso ? <p className={`cl-nota ${m.estado === "error" ? "cl-error" : "cl-aviso"}`}>{m.aviso}</p> : null}
-                {m.estado !== "escribiendo" ? (
-                  <div className="cl-msj-pie">
-                    {m.texto ? (
-                      <button type="button" className="cl-mini" onClick={() => copiar(m)}>
-                        {copiado === m.id ? "Copiado" : "Copiar"}
-                      </button>
-                    ) : null}
-                    {m.estado === "cortado" ? <span className="cl-nota">Detenida</span> : null}
-                    <span className="cl-nota">
-                      {nombreModelo(estado, m.modelo) ?? ""}
-                      {typeof m.costoUsd === "number" && m.costoUsd > 0 ? ` · ${usdCorto(m.costoUsd)}` : ""}
-                    </span>
-                  </div>
-                ) : null}
-              </article>
-            )
-          )}
-          {error ? (
-            <p className="cl-nota cl-error" role="alert">
-              {error}
+        {ajustesAbiertos ? (
+          <section className="cl-ajustes" aria-label="Instrucciones del chat">
+            <label htmlFor="cl-instr" className="cl-ajustes-titulo">
+              Instrucciones para este chat
+            </label>
+            <textarea id="cl-instr" className="cl-instr" rows={4} maxLength={MAX_INSTRUCCIONES} value={instrucciones} placeholder="Por ejemplo: respondé en tono formal y citá siempre la fuente." onChange={(e) => setInstrucciones(e.target.value)} />
+            <p className="cl-nota">
+              {instrucciones.length} de {MAX_INSTRUCCIONES} caracteres. Claude las tiene presentes en todo el chat.
             </p>
+            <div className="cl-ajustes-fila">
+              <label htmlFor="cl-estilo" className="cl-nota">
+                Estilo de respuesta
+              </label>
+              <select id="cl-estilo" className="cl-select" value={estilo} onChange={(e) => setEstilo(e.target.value as EstiloRespuesta)}>
+                {ESTILOS.map((x) => (
+                  <option key={x} value={x}>
+                    {NOMBRE_ESTILO[x]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="cl-ajustes-fila">
+              <button type="button" className="cl-boton cl-boton-fuerte" onClick={() => void guardarAjustes()}>
+                {chatId ? "Guardar" : "Listo"}
+              </button>
+              <button type="button" className="cl-boton" onClick={() => setAjustesAbiertos(false)}>
+                Cerrar
+              </button>
+            </div>
+          </section>
+        ) : null}
+
+        <div className="cl-charla-wrap">
+          <div ref={charla} className="cl-charla" onScroll={alScroll} aria-live="polite" aria-busy={generando}>
+            {mensajes.length === 0 ? (
+              <div className="cl-vacio">
+                <p className="cl-chispa" aria-hidden="true">
+                  ✻
+                </p>
+                <p className="cl-vacio-titulo">{saludo}, ¿en qué te ayudo?</p>
+                <p className="cl-nota">Es un chat aparte de Jarvis: no ve el panel. Elegí modelo y esfuerzo abajo.</p>
+                <ul className="cl-sugerencias" aria-label="Ideas para empezar">
+                  {SUGERENCIAS.map((s) => (
+                    <li key={s.nombre}>
+                      <button type="button" className="cl-sugerencia" onClick={() => usarPlantilla(s)}>
+                        {s.nombre}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {mensajes.map((m) =>
+              m.rol === "usuario" ? (
+                <div key={m.id} className="cl-msj cl-msj-usuario">
+                  <p className="sr-only">Vos:</p>
+                  {editandoId === m.id ? (
+                    <form
+                      className="cl-edicion"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        reenviarEdicion(m);
+                      }}
+                    >
+                      <label className="sr-only" htmlFor="cl-edicion">
+                        Editar tu mensaje
+                      </label>
+                      <textarea id="cl-edicion" className="cl-input cl-edicion-texto" rows={3} value={textoEdicion} autoFocus onChange={(e) => setTextoEdicion(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setEditandoId(null)} />
+                      <div className="cl-ajustes-fila">
+                        <button type="submit" className="cl-boton cl-boton-fuerte" disabled={!textoEdicion.trim()}>
+                          Guardar y reenviar
+                        </button>
+                        <button type="button" className="cl-boton" onClick={() => setEditandoId(null)}>
+                          Cancelar
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <div className="cl-usuario-col">
+                      {m.adjuntos?.length ? (
+                        <ul className="cl-chips cl-chips-msj" aria-label="Adjuntos">
+                          {m.adjuntos.map((x, i) => (
+                            <li key={i} className="cl-chip">
+                              {x.nombre} · {formatoTamano(x.bytes)}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      {m.texto ? <div className="cl-burbuja">{m.texto}</div> : null}
+                      <div className="cl-acciones">
+                        <button type="button" className="cl-mini" onClick={() => copiar(m)}>
+                          {copiado === m.id ? "Copiado" : "Copiar"}
+                        </button>
+                        {m.id === ultimoUsuarioId && !generando && !m.id.startsWith("local-") ? (
+                          <button
+                            type="button"
+                            className="cl-mini"
+                            onClick={() => {
+                              setEditandoId(m.id);
+                              setTextoEdicion(m.texto);
+                            }}
+                          >
+                            Editar
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <article key={m.id} className="cl-msj cl-msj-claude">
+                  <span className="cl-avatar" aria-hidden="true">
+                    ✻
+                  </span>
+                  <div className="cl-claude-col">
+                    <p className="sr-only">Claude:</p>
+                    {m.pensamiento ? (
+                      <details className="cl-pensar" open={m.estado === "escribiendo" && !m.texto}>
+                        <summary className={m.estado === "escribiendo" && !m.texto ? "cl-pensando" : undefined}>{m.estado === "escribiendo" && !m.texto ? "Pensando…" : "Lo que pensó"}</summary>
+                        <div className="cl-pensar-texto">{m.pensamiento}</div>
+                      </details>
+                    ) : m.estado === "escribiendo" && !m.texto ? (
+                      <p className="cl-nota cl-pensando" role="status">
+                        {m.buscando ? "Buscando en la web…" : "Escribiendo…"}
+                      </p>
+                    ) : null}
+                    {m.buscando && m.texto ? (
+                      <p className="cl-nota cl-pensando" role="status">
+                        Buscando en la web…
+                      </p>
+                    ) : null}
+                    {m.texto ? <Markdown texto={m.texto} /> : null}
+                    {m.citas?.length ? (
+                      <div className="cl-fuentes">
+                        <p className="cl-nota">Fuentes</p>
+                        <ul>
+                          {m.citas.map((c) => (
+                            <li key={c.url}>
+                              <a href={c.url} target="_blank" rel="noopener noreferrer">
+                                {c.titulo || c.url}
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                    {m.aviso ? <p className={`cl-nota ${m.estado === "error" ? "cl-error" : "cl-aviso"}`}>{m.aviso}</p> : null}
+                    {m.estado !== "escribiendo" ? (
+                      <div className="cl-msj-pie">
+                        <span className="cl-acciones">
+                          {m.texto ? (
+                            <button type="button" className="cl-mini" onClick={() => copiar(m)}>
+                              {copiado === m.id ? "Copiado" : "Copiar"}
+                            </button>
+                          ) : null}
+                          {m.texto && voz.lectura ? (
+                            <button type="button" className="cl-mini" aria-pressed={leyendo === m.id} onClick={() => leerEnVoz(m)}>
+                              {leyendo === m.id ? "Parar lectura" : "Leer en voz alta"}
+                            </button>
+                          ) : null}
+                          {m.id === ultimoClaudeId && !generando && chatId ? (
+                            <button type="button" className="cl-mini" onClick={() => void ejecutar({ accion: "regenerar", texto: "" })}>
+                              Volver a generar
+                            </button>
+                          ) : null}
+                        </span>
+                        {m.estado === "cortado" ? <span className="cl-nota">Detenida</span> : null}
+                        <span className="cl-nota cl-costo">
+                          {nombreModelo(estado, m.modelo) ?? ""}
+                          {m.tokensEntrada || m.tokensSalida ? ` · ${(m.tokensEntrada ?? 0).toLocaleString("es-AR")} entrada, ${(m.tokensSalida ?? 0).toLocaleString("es-AR")} salida` : ""}
+                          {m.busquedas ? ` · ${m.busquedas} ${m.busquedas === 1 ? "búsqueda" : "búsquedas"}` : ""}
+                          {typeof m.costoUsd === "number" && m.costoUsd > 0 ? ` · ${usdCorto(m.costoUsd)}` : ""}
+                        </span>
+                      </div>
+                    ) : null}
+                  </div>
+                </article>
+              )
+            )}
+            {error ? (
+              <p className="cl-nota cl-error" role="alert">
+                {error}
+              </p>
+            ) : null}
+            <div ref={fin} />
+          </div>
+          {!alFinal && mensajes.length > 0 ? (
+            <button type="button" className="cl-ir-final" aria-label="Ir al final de la charla" onClick={() => fin.current?.scrollIntoView({ block: "end", behavior: "smooth" })}>
+              ↓
+            </button>
           ) : null}
-          <div ref={fin} />
         </div>
 
         <form
           className="cl-caja"
           onSubmit={(e) => {
             e.preventDefault();
-            void enviar();
+            enviar();
           }}
         >
+          {arrastrando ? (
+            <div className="cl-soltar" role="status">
+              Soltá para adjuntar
+            </div>
+          ) : null}
+          {adjuntos.length ? (
+            <ul className="cl-chips" aria-label="Archivos para enviar">
+              {adjuntos.map((x, i) => (
+                <li key={`${x.nombre}-${i}`} className="cl-chip">
+                  {x.nombre} · {formatoTamano(x.bytes)}
+                  <button type="button" className="cl-chip-quitar" aria-label={`Quitar ${x.nombre}`} onClick={() => setAdjuntos((l) => l.filter((_, k) => k !== i))}>
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {avisoAdjuntos ? (
+            <p className="cl-nota cl-aviso" role="alert">
+              {avisoAdjuntos}
+            </p>
+          ) : null}
+          {plantillasAbiertas ? (
+            <div className="cl-menu cl-menu-arriba" role="menu" aria-label="Plantillas">
+              {[...plantillas, ...SUGERENCIAS].map((pl, i) => (
+                <button key={`${pl.nombre}-${i}`} type="button" role="menuitem" onClick={() => usarPlantilla(pl)}>
+                  {pl.nombre}
+                </button>
+              ))}
+              <button type="button" role="menuitem" disabled={!texto.trim()} onClick={guardarPlantilla}>
+                Guardar lo escrito como plantilla
+              </button>
+            </div>
+          ) : null}
           <label htmlFor="cl-texto" className="sr-only">
             Mensaje para Claude
           </label>
@@ -403,22 +1099,46 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
             className="cl-texto"
             rows={1}
             value={texto}
-            placeholder={bloqueado ? "Claude no está disponible ahora" : "Escribile a Claude"}
+            placeholder={bloqueado ? "Claude no está disponible ahora" : "Escribile a Claude (con «/» abrís las plantillas)"}
             disabled={bloqueado}
+            onPaste={alPegar}
             onChange={(e) => {
               setTexto(e.target.value);
+              setPlantillasAbiertas(e.target.value === "/");
               e.target.style.height = "auto";
               e.target.style.height = `${Math.min(e.target.scrollHeight, 320)}px`;
             }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
-                void enviar();
+                enviar();
               }
             }}
           />
-          <div className="cl-caja-pie">
-            <span className="cl-selectores">
+          <div className="cl-herramientas">
+            <span className="cl-izq">
+              <input ref={archivoInput} type="file" className="sr-only" tabIndex={-1} multiple accept={tiposAceptados} onChange={(e) => {
+                void agregarArchivos(Array.from(e.target.files ?? []));
+                e.target.value = "";
+              }} />
+              <button type="button" className="cl-herr" disabled={bloqueado || !aceptaArchivos || generando} aria-label="Adjuntar imágenes o PDF" title={aceptaArchivos ? TEXTO_LIMITE_ADJUNTOS : "Este modelo no recibe archivos"} onClick={() => archivoInput.current?.click()}>
+                Adjuntar
+              </button>
+              {modeloActual?.pensamiento ? (
+                <button type="button" className="cl-herr" aria-pressed={pensarMas} title="Más razonamiento antes de responder: tarda más y gasta más tokens" onClick={() => setPensarMas((v) => !v)}>
+                  Pensar más
+                </button>
+              ) : null}
+              <button type="button" className="cl-herr" aria-pressed={busquedaWeb} aria-describedby="cl-costo-web" title={AVISO_COSTO_BUSQUEDA} onClick={() => setBusquedaWeb((v) => !v)}>
+                Búsqueda web
+              </button>
+              {voz.dictado ? (
+                <button type="button" className="cl-herr" aria-pressed={dictando} disabled={bloqueado} onClick={dictar}>
+                  {dictando ? "Parar dictado" : "Dictar"}
+                </button>
+              ) : null}
+            </span>
+            <span className="cl-der">
               <label htmlFor="cl-modelo" className="sr-only">
                 Modelo
               </label>
@@ -446,17 +1166,26 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
                   </select>
                 </>
               ) : null}
+              {generando ? (
+                <button type="button" className="cl-enviar cl-enviar-parar" aria-label="Detener la respuesta" onClick={() => corte.current?.abort()}>
+                  ■
+                </button>
+              ) : (
+                <button type="submit" className="cl-enviar" aria-label="Enviar" disabled={bloqueado || (!texto.trim() && adjuntos.length === 0)}>
+                  ↑
+                </button>
+              )}
             </span>
-            {generando ? (
-              <button type="button" className="cl-boton cl-boton-parar" onClick={() => corte.current?.abort()}>
-                Detener
-              </button>
-            ) : (
-              <button type="submit" className="cl-boton cl-boton-fuerte" disabled={bloqueado || !texto.trim()}>
-                Enviar
-              </button>
-            )}
           </div>
+          {busquedaWeb ? (
+            <p id="cl-costo-web" className="cl-nota cl-aviso">
+              Búsqueda web activada. {AVISO_COSTO_BUSQUEDA}
+            </p>
+          ) : (
+            <span id="cl-costo-web" className="sr-only">
+              {AVISO_COSTO_BUSQUEDA}
+            </span>
+          )}
           {modeloActual ? (
             <p className="cl-nota cl-precio">
               {modeloActual.nombre}: USD {String(modeloActual.precioEntradaMillon).replace(".", ",")} por millón de tokens de entrada y USD {String(modeloActual.precioSalidaMillon).replace(".", ",")} de salida{modeloActual.precioEstimado ? " (estimado)" : ""}.
@@ -464,6 +1193,31 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
           ) : null}
         </form>
       </section>
+
+      {arrastrando ? <div className="cl-capa-soltar" aria-hidden="true">Soltá para adjuntar</div> : null}
+
+      {ayuda ? (
+        <div className="cl-modal-fondo" onClick={() => setAyuda(false)}>
+          <div className="cl-modal" role="dialog" aria-modal="true" aria-labelledby="cl-ayuda-t" onClick={(e) => e.stopPropagation()}>
+            <h2 id="cl-ayuda-t" className="cl-modal-titulo">
+              Atajos del teclado
+            </h2>
+            <dl className="cl-atajos">
+              {ATAJOS.map(([tecla, que]) => (
+                <div key={tecla}>
+                  <dt>
+                    <kbd>{tecla}</kbd>
+                  </dt>
+                  <dd>{que}</dd>
+                </div>
+              ))}
+            </dl>
+            <button type="button" className="cl-boton cl-boton-fuerte" autoFocus onClick={() => setAyuda(false)}>
+              Cerrar
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
