@@ -26,7 +26,7 @@ import { itemsDelPerfil } from "@/lib/salud/por-perfil";
 import { leerQuienesEsperan } from "@/lib/cifras/servidor";
 import { cifrasDeEspera, enlaceEsperan } from "@/lib/cifras";
 import { conTope } from "@/lib/cifras/memoria";
-import { recordatoriosDeHoyDelPerfil } from "@/lib/recordatorios/servidor";
+import { recordatoriosDeHoyDelPerfil, SIN_TABLA } from "@/lib/recordatorios/servidor";
 import { cuandoEnPalabras, estaVencido } from "@/lib/recordatorios/reglas";
 
 /**
@@ -281,7 +281,11 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
   const espera = cifrasDeEspera(quienes.lista);
   // 06/12 (revisión): «no se pudo leer» no se convierte en 0.
   const porDerivar = quienes.captadosSinDerivar;
-  const recordatoriosHoy = recordatorios
+  // 11/12: si falta la migración 0680, «Hoy» lo dice tal cual (no «no se pudo leer» ni «faltan cifras»).
+  const recordatoriosSinMigracion = recordatorios === SIN_TABLA;
+  const recordatoriosHoy = recordatoriosSinMigracion
+    ? []
+    : recordatorios
     ? recordatorios.map((r) => ({
         id: r.id,
         texto: r.texto,
@@ -329,6 +333,7 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
         frases: frasesDeHoy(conteos),
         decidir,
         recordatorios: recordatoriosHoy,
+        recordatoriosSinMigracion,
         semana: cifrasSemana,
         franja,
         detalle,

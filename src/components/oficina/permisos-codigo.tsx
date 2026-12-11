@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { PropuestaCodigo } from "@/components/bandeja/propuesta-codigo";
 import { etiquetaDeTarea, filaATarea, type TareaBandeja } from "@/lib/bandeja-claude";
-import { ESTADO_ESPERA_PERMISO } from "@/lib/jarvis/pedido-codigo";
+import { ESTADO_ESPERA_PERMISO, textoTrasAprobar } from "@/lib/jarvis/pedido-codigo";
 import { marcaDe, type SlugPerfil } from "@/lib/marca";
 
 const nombreDe = (s: SlugPerfil | null) => (s ? marcaDe(s).nombre : "Todo el panel");
@@ -45,7 +45,8 @@ export function PermisosCodigo() {
       const r = await fetch(`/api/bandeja-claude/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accion: "aprobar" }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d?.error || "No se pudo aprobar.");
-      setAviso("Aprobado: pasó a la cola de la Oficina.");
+      // 11/12: dice si arrancó sola o si hay que apretar «Arrancar ahora» (está en esta misma pantalla).
+      setAviso(textoTrasAprobar(d?.disparo?.estado).texto);
       await cargar();
     } catch (err: any) {
       setAviso(err?.message || "No se pudo aprobar.");

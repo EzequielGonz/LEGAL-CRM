@@ -103,8 +103,11 @@ export function RecorridoTutorial() {
   useLayoutEffect(() => {
     if (!abierto) return;
     const quieto = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const selector = primerSelector(paso.donde, (s) => !!document.querySelector(s));
-    const el = selector ? document.querySelector<HTMLElement>(selector) : null;
+    // 11/12: el primer elemento VISIBLE (con caja en pantalla). En el celular, el menú del costado y la franja de
+    // arriba existen pero están ocultos: antes el paso salía centrado y sin señalar nada.
+    const visible = (s: string) => Array.from(document.querySelectorAll<HTMLElement>(s)).find((e) => e.getClientRects().length > 0) ?? null;
+    const selector = primerSelector(paso.donde, (s) => visible(s) !== null);
+    const el = selector ? visible(selector) : null;
     if (el) el.scrollIntoView({ block: "center", behavior: quieto ? "auto" : "smooth" });
     const medir = () => {
       if (!el || !document.contains(el)) return setCaja(null);

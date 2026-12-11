@@ -141,7 +141,12 @@ test("paleta: Ctrl+K y Cmd+K abren; con Alt o Mayúsculas no", () => {
 // ——— Modo tutorial ———
 
 test("tutorial: cada pantalla pedida tiene pasos cortos y con dónde señalar", () => {
-  const pedidas: PantallaTutorial[] = ["hoy", "chats", "ficha", "captados", "campanas", "bot", "oficina", "cerebro", "mapa", "jarvis", "bandeja"];
+  // 11/12: se suman las pantallas que faltaban (menú «Más», Contactos, Resultados, conversación, ficha de Marketing…).
+  const pedidas: PantallaTutorial[] = [
+    "hoy", "chats", "ficha", "captados", "campanas", "bot", "oficina", "cerebro", "mapa", "jarvis", "bandeja",
+    "conversacion", "ficha_marketing", "etapas", "citas", "seguimiento", "prospectos", "presupuestos", "por_base", "bases", "extraer",
+    "resultados", "salud", "configuracion", "lineas", "plantillas", "perfil_whatsapp", "wasender", "redes", "laboratorio", "perfiles",
+  ];
   assert.deepEqual(Object.keys(PASOS).sort(), [...pedidas].sort());
   for (const p of pedidas) {
     assert.ok(NOMBRE_PANTALLA[p], p);
@@ -174,7 +179,12 @@ test("tutorial: reconoce la pantalla por la dirección, en los cuatro perfiles",
     ["/cerebro", "#mapa", "mapa"],
     ["/asistente", "", "jarvis"],
     ["/bandeja", "", "bandeja"],
-    ["/prospectos", "", null],
+    ["/prospectos", "", "prospectos"],
+    ["/conversacion/abc", "", "conversacion"],
+    ["/panel/marketing/lead/abc", "", "ficha_marketing"],
+    ["/contactos", "", "etapas"],
+    ["/redes/plantillas", "", "plantillas"],
+    ["/redes", "", "redes"],
     ["/login", "", null],
   ];
   for (const [ruta, hash, esperado] of casos) assert.equal(pantallaTutorialDeRuta(ruta, hash), esperado, `${ruta}${hash}`);

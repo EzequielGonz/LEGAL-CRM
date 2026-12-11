@@ -6,7 +6,13 @@
  * que exista. Si ninguno existe (la pantalla cambió o está vacía), el paso se muestra igual, centrado y sin
  * resaltar nada. Los selectores comunes del marco: `#menu-perfil` (menú del costado), `.pestanas-seccion`
  * (vistas de la sección), `.encabezado-panel` (franja de arriba).
+ *
+ * 11/12 (revisión de Dirección): el recorrido cubre todas las pantallas del menú (una prueba recorre
+ * src/lib/menu.ts y falla si una ruta no tiene paso), la conversación abierta, la ficha de Marketing,
+ * Laboratorio y Perfiles. Captados enseña las pestañas reales y la definición vigente (27/11). En el celular
+ * se señala el primer elemento visible y la búsqueda se explica con la lupa.
  */
+import { VISTA_CAPTADOS_LABEL } from "@/lib/captacion/lista-reglas";
 
 export type PantallaTutorial =
   | "hoy"
@@ -19,7 +25,27 @@ export type PantallaTutorial =
   | "cerebro"
   | "mapa"
   | "jarvis"
-  | "bandeja";
+  | "bandeja"
+  | "conversacion"
+  | "ficha_marketing"
+  | "etapas"
+  | "citas"
+  | "seguimiento"
+  | "prospectos"
+  | "presupuestos"
+  | "por_base"
+  | "bases"
+  | "extraer"
+  | "resultados"
+  | "salud"
+  | "configuracion"
+  | "lineas"
+  | "plantillas"
+  | "perfil_whatsapp"
+  | "wasender"
+  | "redes"
+  | "laboratorio"
+  | "perfiles";
 
 export interface PasoTutorial {
   /** Selectores CSS, en orden de preferencia. */
@@ -40,13 +66,51 @@ export const NOMBRE_PANTALLA: Record<PantallaTutorial, string> = {
   mapa: "Mapa",
   jarvis: "Jarvis",
   bandeja: "Bandeja",
+  conversacion: "Conversación",
+  ficha_marketing: "Ficha de Marketing",
+  etapas: "Etapas",
+  citas: "Citas",
+  seguimiento: "Seguimiento",
+  prospectos: "Prospectos",
+  presupuestos: "Piden presupuesto",
+  por_base: "Por base",
+  bases: "Bases",
+  extraer: "Extraer negocios",
+  resultados: "Resultados",
+  salud: "Salud",
+  configuracion: "Ajustes",
+  lineas: "Líneas de Meta",
+  plantillas: "Plantillas",
+  perfil_whatsapp: "Perfil de WhatsApp",
+  wasender: "WhatsApp por QR",
+  redes: "Redes",
+  laboratorio: "Laboratorio",
+  perfiles: "Perfiles",
 };
+
+/** Pestañas reales de Contactos → Captados, en el orden en que se ven (las toma de la pantalla misma). */
+export const PESTANAS_CAPTADOS_EN_TEXTO = Object.values(VISTA_CAPTADOS_LABEL)
+  .map((l) => `«${l}»`)
+  .join(", ")
+  .replace(/, ([^,]*)$/, " o $1");
 
 /** Paso que sirve en cualquier pantalla del perfil: cómo buscar. */
 const BUSCAR: PasoTutorial = {
   donde: ['[data-tutorial="buscar"]', ".encabezado-panel"],
   titulo: "Buscar sin perderte",
-  texto: "Apretá Ctrl+K (Cmd+K en Mac) para buscar contactos, chats, campañas y pantallas de este perfil.",
+  texto: "Tocá Buscar (la lupa en el celular) o apretá Ctrl+K en la compu para encontrar contactos, chats, campañas y pantallas de este perfil.",
+};
+
+/** Paso general de una pantalla: qué es y qué hacer, señalando el título. */
+function general(titulo: string, texto: string, donde: string[] = ["main h1", ".pestanas-seccion"]): PasoTutorial {
+  return { donde, titulo, texto };
+}
+
+/** Las pestañas de arriba de cada sección. */
+const PESTANAS: PasoTutorial = {
+  donde: [".pestanas-seccion", "main h1"],
+  titulo: "Las pestañas",
+  texto: "Arriba cambiás entre las vistas de esta sección. Lo que no ves acá está en «Más».",
 };
 
 export const PASOS: Record<PantallaTutorial, PasoTutorial[]> = {
@@ -67,12 +131,16 @@ export const PASOS: Record<PantallaTutorial, PasoTutorial[]> = {
     { donde: ['[data-tutorial="jarvis"]', ".jv-orbe2"], titulo: "Pedile a Jarvis", texto: "Si no sabés qué hacer con este contacto, preguntale a Jarvis: ve la ficha que tenés abierta." },
   ],
   captados: [
-    { donde: ['[aria-label="Vistas de captados"]', ".pestanas-seccion"], titulo: "Captados", texto: "Son las personas que el bot ya calificó. Elegí la vista: para derivar, derivados o todos." },
-    { donde: ["#cp-resultado", "main h1"], titulo: "La lista", texto: "Lo más nuevo arriba. Abrí uno para ver la ficha y derivarlo." },
+    {
+      donde: ['[aria-label="Vistas de captados"]', ".pestanas-seccion"],
+      titulo: "Captados",
+      texto: `Captado es quien pidió o aceptó la llamada o el contacto por WhatsApp. Arriba elegís la vista: ${PESTANAS_CAPTADOS_EN_TEXTO}.`,
+    },
+    { donde: ["#cp-resultado", "main h1"], titulo: "La lista", texto: "Lo más nuevo arriba, con la frase que lo prueba. Abrí uno para ver la ficha y llamarlo o derivarlo." },
   ],
   campanas: [
     { donde: ['[aria-label="Campañas"]', "main h1"], titulo: "Campañas", texto: "Acá ves cada envío a una base: cuántos salieron, cuántos respondieron y su estado." },
-    { donde: ["#camp", "main section"], titulo: "Abrir una campaña", texto: "Tocá una para ver el detalle. Las campañas las lanzan los dueños; acá quedan listas." },
+    { donde: ["#camp", "main section"], titulo: "Abrir una campaña", texto: "Tocá una para ver el detalle. Quedan listas acá y vos las lanzás cuando quieras." },
   ],
   bot: [
     { donde: ['[role="tablist"].bot-pestanas__lista', "main h1"], titulo: "Bot IA", texto: "El bot que atiende los chats de este perfil. Las pestañas separan cada tarea." },
@@ -97,4 +165,34 @@ export const PASOS: Record<PantallaTutorial, PasoTutorial[]> = {
     { donde: ["#bandeja-abiertas", "main h1"], titulo: "Bandeja para Claude", texto: "Las tareas que le pediste a Claude y en qué estado están." },
     { donde: ["#bandeja-nueva", "main form"], titulo: "Pedir algo nuevo", texto: "Escribí el pedido. Si necesita tu permiso, aparece arriba como «espera tu permiso»." },
   ],
+  conversacion: [
+    general("La conversación", "Acá leés el chat completo con esta persona y le respondés. Lo más nuevo queda abajo.", ["main h1", "main section"]),
+    { donde: ["main form", "main textarea"], titulo: "Responder", texto: "Escribí abajo y mandá. Si tomás el chat, el bot deja de contestar hasta que lo devuelvas." },
+    { donde: ['[data-tutorial="jarvis"]', ".jv-orbe2"], titulo: "Pedile a Jarvis", texto: "Si no sabés qué contestar, preguntale a Jarvis: ve el chat que tenés abierto." },
+  ],
+  ficha_marketing: [
+    general("Ficha del negocio", "Todo lo de este negocio de Marketing: datos, análisis, propuesta y chat."),
+    general("Qué hacer", "Revisá el análisis y la propuesta antes de escribirle. Lo que cambies queda guardado con fecha.", ["main section", "main h1"]),
+  ],
+  etapas: [general("Etapas", "Los contactos de este perfil según en qué etapa están. Tocá uno para abrir su ficha."), PESTANAS],
+  citas: [general("Citas", "Las llamadas y reuniones agendadas de este perfil, por día. Abrí una para ver con quién es."), PESTANAS],
+  seguimiento: [general("Seguimiento", "A quién hay que volver a escribirle y cuándo. Lo vencido va primero."), PESTANAS],
+  prospectos: [general("Prospectos", "La lista de personas o negocios para contactar en este perfil. Abrí uno para ver su ficha."), PESTANAS],
+  presupuestos: [general("Piden presupuesto", "Negocios que pidieron un presupuesto. Respondé desde su ficha."), PESTANAS],
+  por_base: [general("Por base", "Los contactos agrupados por la base (Excel) de la que vinieron."), PESTANAS],
+  bases: [general("Bases", "Los Excel que subiste para las campañas de este perfil. Desde acá ves cuántos contactos tiene cada uno."), PESTANAS],
+  extraer: [general("Extraer negocios", "Buscá negocios por rubro y zona para sumarlos como prospectos de Marketing."), PESTANAS],
+  resultados: [
+    general("Resultados", "Cuántos se captaron, se derivaron o se cerraron, con quiénes son y de dónde vinieron."),
+    { donde: [".pestanas-seccion", "main h1"], titulo: "Historial", texto: "En «Historial» ves las cifras de semanas y meses anteriores." },
+  ],
+  salud: [general("Salud del sistema", "Si algo frena el trabajo (línea, bot, campañas), aparece acá en rojo o amarillo con qué hacer.")],
+  configuracion: [general("Ajustes", "Lo que configura este perfil: nombre, horarios, líneas y menú. Los cambios quedan guardados.")],
+  lineas: [general("Líneas de Meta", "Los números de WhatsApp oficial de este perfil y su calidad. Si una baja, aparece acá."), PESTANAS],
+  plantillas: [general("Plantillas", "Los mensajes aprobados para escribir primero por WhatsApp. Sin plantilla aprobada no sale una campaña."), PESTANAS],
+  perfil_whatsapp: [general("Perfil de WhatsApp", "Cómo ven tu WhatsApp los clientes: foto, descripción y horarios."), PESTANAS],
+  wasender: [general("WhatsApp por QR", "Las líneas conectadas por QR (Wasender) y sus plantillas. Están separadas de las oficiales de Meta."), PESTANAS],
+  redes: [general("Redes", "Instagram y Facebook de este perfil: accesos, publicaciones, contenido y publicidad."), PESTANAS],
+  laboratorio: [general("Laboratorio de bots", "Una tarjeta por perfil con cómo le va al bot. Tocá una para probarlo en su perfil.")],
+  perfiles: [general("Perfiles", "Los cuatro rubros, separados. Elegí uno para entrar: lo de un perfil no se ve desde otro.")],
 };

@@ -18,7 +18,7 @@ import {
   type EstadoBandeja,
   type TareaBandeja,
 } from "@/lib/bandeja-claude";
-import { ETIQUETA_ESPERA_PERMISO, puedeAprobar } from "@/lib/jarvis/pedido-codigo";
+import { ETIQUETA_ESPERA_PERMISO, puedeAprobar, textoTrasAprobar } from "@/lib/jarvis/pedido-codigo";
 import { PropuestaCodigo } from "@/components/bandeja/propuesta-codigo";
 
 export type TareaVista = TareaBandeja & { perfil: SlugPerfil | null };
@@ -302,6 +302,8 @@ function TarjetaTarea({ tarea, nombrePerfil, ahora, onCambio }: { tarea: TareaVi
   const [motivo, setMotivo] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** 11/12: qué pasó con la ejecución después de aprobar (arrancó sola o queda esperando). */
+  const [avisoAprobado, setAvisoAprobado] = useState<string | null>(null);
 
   /** 05/12: el pedido de código de Jarvis pasa a la cola de la Oficina solo con este botón. */
   async function aprobar() {
@@ -315,6 +317,7 @@ function TarjetaTarea({ tarea, nombrePerfil, ahora, onCambio }: { tarea: TareaVi
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d?.error || "No se pudo aprobar.");
+      setAvisoAprobado(textoTrasAprobar(d?.disparo?.estado).texto);
       const t = filaATarea(d.tarea);
       if (t) onCambio({ ...t, perfil: tarea.perfil });
     } catch (err: any) {
@@ -362,7 +365,10 @@ function TarjetaTarea({ tarea, nombrePerfil, ahora, onCambio }: { tarea: TareaVi
       </div>
       <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-900 [overflow-wrap:anywhere]">{tarea.pedido}</p>
       {tarea.enlaces.length > 0 && <ListaEnlaces enlaces={tarea.enlaces} titulo="Referencias" />}
-      {tarea.tipo_pedido === "codigo" && <PropuestaCodigo propuesta={tarea.propuesta_codigo} aprobadoAt={tarea.aprobado_at} />}
+      <p role="status" aria-live="polite" className={avisoAprobado ? "mt-2 text-sm font-medium text-slate-900" : "sr-only"}>
+        {avisoAprobado ?? ""}
+      </p>
+      {tarea.tipo_pedido === "codigo" && <PropuestaCodigo propuesta={tarea.propuesta_codigo} aprobadoAt={tarea.aprobado_at} estado={tarea.estado} />}
 
       {v.aviso && (
         <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -392,7 +398,7 @@ function TarjetaTarea({ tarea, nombrePerfil, ahora, onCambio }: { tarea: TareaVi
       {puedeAprobar(tarea.estado) && !descartando && (
         <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2">
           <p className="text-sm text-violet-950">
-            <span className="font-semibold">{ETIQUETA_ESPERA_PERMISO}.</span> Jarvis no tocó nada. Si lo aprobás, pasa a la cola de la Oficina.
+            <span className="font-semibold">{ETIQUETA_ESPERA_PERMISO}.</span> Jarvis no tocó nada. Si lo aprobás, pasa a la cola de la Oficina y, si Claude está conectado, arranca solo.
           </p>
           <button
             type="button"

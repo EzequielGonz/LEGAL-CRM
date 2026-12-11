@@ -108,3 +108,20 @@ export function propuestaGuardada(v: unknown): PropuestaCodigo | null {
   const r = validarPropuestaCodigo(v);
   return r.ok ? r.valor : null;
 }
+
+/**
+ * 11/12 (revisión de Dirección) · Qué pasó con la ejecución después de «Aprobar». Antes la tarjeta decía «pasó a
+ * la cola de la Oficina» y el dueño creía que ya estaba en marcha, cuando sin disparo conectado nadie arrancaba.
+ * - disparado: Claude recibió el aviso y lo toma.
+ * - trabajando: hubo un arranque hace menos de 15 minutos; lo toman en esa vuelta o en la siguiente.
+ * - sin_disparador / fallo: queda esperando; hay que apretar «Arrancar ahora» en la Oficina.
+ */
+export type EstadoDisparoAprobacion = "disparado" | "trabajando" | "sin_disparador" | "fallo";
+
+export const RUTA_OFICINA = "/oficina";
+
+export function textoTrasAprobar(estado: EstadoDisparoAprobacion | null | undefined): { texto: string; arrancoSolo: boolean } {
+  if (estado === "disparado") return { texto: "Aprobado. Claude ya recibió el aviso y lo va a tomar.", arrancoSolo: true };
+  if (estado === "trabajando") return { texto: "Aprobado. Los agentes ya están trabajando: lo toman en esta vuelta o en la siguiente.", arrancoSolo: true };
+  return { texto: "Aprobado. Queda esperando: apretá «Arrancar ahora» en la Oficina.", arrancoSolo: false };
+}

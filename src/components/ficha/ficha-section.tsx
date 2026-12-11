@@ -25,6 +25,7 @@ import { datosDelExcel } from "@/lib/bases/datos-excel";
 import { filasDeBaseDelRubro } from "@/lib/bases/filas-del-contacto";
 import { salidaDeConversacion } from "@/lib/wasender/proveedor";
 import { AnotarRecordatorio } from "@/components/recordatorios/anotar-recordatorio";
+import { tablaRecordatoriosLista } from "@/lib/recordatorios/servidor";
 import {
   CATEGORIA_ATENCION_LABEL,
   MOTIVO_NO_AVANCE_LABEL,
@@ -61,7 +62,7 @@ export async function FichaSection({
   const contactoP = Promise.resolve(
     supabase.from("contacts").select("id, full_name, phone, email, dni_cuil, area, qualification_data").eq("id", contactId).maybeSingle()
   );
-  const [{ data: contact }, { data: opp }, filasExcel, block, { data: attachments }] = await Promise.all([
+  const [{ data: contact }, { data: opp }, filasExcel, block, { data: attachments }, recordatoriosListos] = await Promise.all([
     contactoP,
     supabase.from("opportunities").select("*").eq("contact_id", contactId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     // 05/12 (plan 27/11, chats 3): las filas del Excel del contacto (hasta 10), con el nombre y el área de su base.
@@ -76,6 +77,8 @@ export async function FichaSection({
       .eq("contact_id", contactId)
       .order("received_at", { ascending: false })
       .limit(compact ? 6 : 30),
+    // 11/12 (revisión de Dirección): sin la migración 0680, «Anotar recordatorio» no se muestra.
+    tablaRecordatoriosLista(),
   ]);
   if (!contact) return null;
 
@@ -171,7 +174,7 @@ export async function FichaSection({
   return (
     <div className="space-y-4">
       {/* 05/12 (plan B2): recordatorio por contacto, desde la ficha o el chat; se ve en «Hoy» el día que vence. */}
-      <AnotarRecordatorio perfil={slugPerfil} contactId={contact.id} conversationId={convId ?? null} origen={compact ? "chat" : "ficha"} />
+      {recordatoriosListos ? <AnotarRecordatorio perfil={slugPerfil} contactId={contact.id} conversationId={convId ?? null} origen={compact ? "chat" : "ficha"} /> : null}
       {opp ? (
         <dl className="grid gap-2 sm:grid-cols-2">
           <div className="min-w-0 rounded-lg border border-slate-200 px-3 py-2">

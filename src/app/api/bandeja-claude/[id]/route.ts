@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { DESCARTABLES, filaATarea, rubroIdDePerfil, validarMotivo } from "@/lib/bandeja-claude";
-import { ESTADO_ESPERA_PERMISO, transicionPedidoCodigo } from "@/lib/jarvis/pedido-codigo";
+import { ESTADO_ESPERA_PERMISO, transicionPedidoCodigo, type EstadoDisparoAprobacion } from "@/lib/jarvis/pedido-codigo";
+import { puedeArrancar, TEXTO_ARRANQUE } from "@/lib/oficina/reglas";
+import { disparar, disparoConectado } from "@/lib/oficina/servidor";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +19,12 @@ const sinColumna = (e: any) => e?.code === "42703";
  * 05/12 · Aprobar un pedido de código de Jarvis: pasa de «espera_permiso» a
  * «pendiente» (la cola de la Oficina). Solo lo que espera permiso; con
  * `perfil`, solo de ese rubro. Sin `perfil` (la Oficina) también los de
- * «Todo el panel». No ejecuta nada ni toca código.
+ * «Todo el panel». No toca código por sí mismo.
+ *
+ * 11/12 (revisión de Dirección): el permiso ya no queda en el aire. Si el disparo de la Oficina está conectado
+ * (OFICINA_DISPARO_URL y OFICINA_DISPARO_TOKEN) se despierta a Claude en el momento, respetando la espera de
+ * 15 minutos entre arranques, y el intento queda en el historial de arranques. Si no está conectado, la respuesta
+ * lo dice («Queda esperando: apretá Arrancar ahora en la Oficina») y la tarjeta muestra el enlace.
  *
  * Arreglos 06/12: se lee el estado actual y se valida la transición con él;
  * igual la actualización es condicional (.eq estado), así dos clics no lo
@@ -51,7 +58,26 @@ async function aprobar(id: string, rubroId: string | null) {
     return NextResponse.json({ error: "No se pudo aprobar el pedido." }, { status: 500 });
   }
   if (!r.data) return NextResponse.json({ error: "Este pedido ya no espera tu permiso: alguien lo aprobó o descartó recién. Recargá la página." }, { status: 409 });
-  return NextResponse.json({ tarea: filaATarea(r.data) });
+  const disparo = await arrancarTrasAprobar(db);
+  return NextResponse.json({ tarea: filaATarea(r.data), disparo });
+}
+
+/** Despierta a la Oficina después de aprobar, si se puede. Nunca hace fallar la aprobación (ya quedó guardada). */
+async function arrancarTrasAprobar(db: ReturnType<typeof createAdminClient>): Promise<{ estado: EstadoDisparoAprobacion }> {
+  if (!disparoConectado()) return { estado: "sin_disparador" };
+  try {
+    const ultimo = await db.from("oficina_arranques" as any).select("pedido_at, estado").order("pedido_at", { ascending: false }).limit(1).maybeSingle();
+    if (!ultimo.error && !puedeArrancar(ultimo.data as any).ok) return { estado: "trabajando" };
+    const d = await disparar(TEXTO_ARRANQUE);
+    const estado: EstadoDisparoAprobacion = d.estado === "disparado" ? "disparado" : d.estado === "sin_disparador" ? "sin_disparador" : "fallo";
+    const nota = `Al aprobar un pedido de código. ${d.nota}`.slice(0, 300);
+    const reg = await db.from("oficina_arranques" as any).insert({ origen: "panel", estado: d.estado, nota, tareas: 1 });
+    if (reg.error) console.error("[bandeja-claude/aprobar] arranque sin registrar:", reg.error.message);
+    return { estado };
+  } catch (e) {
+    console.error("[bandeja-claude/aprobar] disparo:", e instanceof Error ? e.message : e);
+    return { estado: "fallo" };
+  }
 }
 
 /**

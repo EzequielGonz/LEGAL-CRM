@@ -30,6 +30,8 @@ export interface DatosHoyBento {
   frases: [string, string?];
   decidir: FilaDecidir[];
   recordatorios: RecordatorioDeHoy[] | null;
+  /** 11/12: la tabla de recordatorios todavía no existe (falta aplicar la 0680). No es «faltan cifras». */
+  recordatoriosSinMigracion?: boolean;
   semana: CifraSemana[];
   franja: Franja;
   /** Lo que no entra en la pantalla principal: líneas y campaña, descartes, lo que hace el bot. */
@@ -84,11 +86,21 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
               <RecordatoriosHoy perfil={d.slug} items={d.recordatorios ?? []} />
             </div>
           ) : null}
-          {d.recordatorios === null ? <p className="hy-vacio">No se pudieron leer los recordatorios de hoy.</p> : null}
+          {d.recordatoriosSinMigracion ? (
+            <p className="hy-vacio" role="status">
+              Recordatorios: falta aplicar la migración 0680 de la base. Hasta entonces no se pueden anotar ni ver acá. Nada se perdió.
+            </p>
+          ) : d.recordatorios === null ? (
+            <p className="hy-vacio">No se pudieron leer los recordatorios de hoy. Probá de nuevo en un rato.</p>
+          ) : null}
           {d.decidir.length === 0 && !hayRecordatorios ? (
             <p className="hy-vacio">
-              {(d.cifrasSinLeer ?? 0) > 0 || d.recordatorios === null
+              {/* 11/12 (revisión de Dirección): «faltan cifras» solo si faltan cifras; si solo fallaron los
+                  recordatorios, ya lo dice el aviso de arriba y el resto sí se comprobó. */}
+              {(d.cifrasSinLeer ?? 0) > 0
                 ? "No pude comprobar si hay algo para decidir: faltan cifras. Probá de nuevo en un rato."
+                : d.recordatorios === null || d.recordatoriosSinMigracion
+                ? "Fuera de los recordatorios, no hay nada para decidir."
                 : "Todo al día. Cuando haya algo para decidir, aparece acá."}
             </p>
           ) : (

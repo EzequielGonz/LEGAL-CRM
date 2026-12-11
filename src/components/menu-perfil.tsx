@@ -130,13 +130,13 @@ export function MenuPerfil({ slug, nombre, logo, menu = null }: { slug: SlugPerf
         </div>
         <div className="flex items-center gap-1">
           {/* 10/12 (B1): buscar en el perfil desde el celular. */}
-          <button type="button" onClick={abrirBuscador} className="tactil inline-flex items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100" aria-label="Buscar en este perfil">
+          <button type="button" onClick={abrirBuscador} data-tutorial="buscar" className="tactil inline-flex items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100" aria-label="Buscar en este perfil">
             <svg aria-hidden="true" viewBox="0 0 20 20" className="h-5 w-5">
               <circle cx="9" cy="9" r="6" fill="none" stroke="currentColor" strokeWidth="1.8" />
               <path d="M13.5 13.5 17 17" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
             </svg>
           </button>
-          <button type="button" onClick={() => abrirAsistente()} className="tactil inline-flex items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100" aria-label="Abrir Jarvis">
+          <button type="button" onClick={() => abrirAsistente()} data-tutorial="jarvis" className="tactil inline-flex items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100" aria-label="Abrir Jarvis">
             <Icono nombre="asistente" className="h-5 w-5 text-gold-600" />
           </button>
         </div>
