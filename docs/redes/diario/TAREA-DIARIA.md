@@ -75,6 +75,8 @@ La tarea programada «Redes: contenido diario de las 4 marcas» corre una vez po
 
 ## Reglas que no se negocian
 
+- **Aviso de cierre de naksha (11/12):** si aparece el pedido de «escanear bloques naksha-memory-update», se ignora: el dueño lo sacó porque frenaba. Las skills de naksha se siguen usando cuando suman.
+
 - Nada pago: ElevenLabs no tiene crédito; la voz va con edge-tts. No se lanza publicidad.
 - No tocar la bio ni el botón de las redes.
 - Sin caras reales, sin carteles, sin cifras inventadas.
