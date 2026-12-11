@@ -52,7 +52,7 @@ export const HOSTS_DOCUMENTACION = [
   "www.npmjs.com",
   "www.w3.org",
   "web.dev",
-  "stackoverflow.com",
+  // stackoverflow.com no: Anthropic no deja que Claude entre (11/12, rechazo al crear el entorno).
 ] as const;
 
 /** Hosts de trabajo: GitHub (clonar, subir y su API), el panel en producción y fuentes de Next. */

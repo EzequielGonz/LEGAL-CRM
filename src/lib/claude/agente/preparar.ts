@@ -30,21 +30,41 @@ export interface ResultadoPreparar {
 
 const esNoEncontrado = (e: unknown) => e instanceof Anthropic.NotFoundError;
 
-async function prepararEntorno(c: ConfigAgente, pasos: string[]): Promise<string> {
+/** Si Anthropic rechaza un sitio de la lista («names a site that Claude cannot access»), devuelve cuál. */
+export function hostRechazado(e: unknown): string | null {
+  // Por estado y no por clase: el SDK puede cargarse dos veces (ESM y CJS).
+  if (!e || typeof e !== "object" || (e as { status?: number }).status !== 400) return null;
+  const m = String((e as any)?.error?.error?.message ?? (e as { message?: string }).message ?? "");
+  const r = /allowed_hosts`? entry "([^"]+)" names a site/i.exec(m);
+  return r ? r[1] : null;
+}
+
+async function prepararEntorno(c: ConfigAgente, pasos: string[], avisos: string[]): Promise<string> {
   const config = configEntorno(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.CLAUDE_AGENTE_HOSTS_EXTRA);
   const api = claude().beta.environments;
-  if (c.entorno_id) {
+  // Hasta 5 sitios rechazados: se sacan de la lista, se avisa y se sigue.
+  for (let intento = 0; intento < 6; intento++) {
     try {
-      await api.update(c.entorno_id, { config, name: NOMBRE_ENTORNO });
-      pasos.push("Entorno actualizado (red: npm, GitHub, el panel, Supabase y documentación).");
-      return c.entorno_id;
+      if (c.entorno_id) {
+        try {
+          await api.update(c.entorno_id, { config, name: NOMBRE_ENTORNO });
+          pasos.push("Entorno actualizado (red: npm, GitHub, el panel, Supabase y documentación).");
+          return c.entorno_id;
+        } catch (e) {
+          if (!esNoEncontrado(e)) throw e;
+        }
+      }
+      const nuevo = await api.create({ name: NOMBRE_ENTORNO, description: "Contenedor del agente Claude del panel: repo, npm y controles.", config });
+      pasos.push("Entorno creado.");
+      return nuevo.id;
     } catch (e) {
-      if (!esNoEncontrado(e)) throw e;
+      const host = hostRechazado(e);
+      if (!host || intento === 5) throw e;
+      config.networking.allowed_hosts = config.networking.allowed_hosts.filter((h) => h !== host);
+      avisos.push(`Anthropic no deja entrar a ${host}: lo saqué de la lista de sitios del agente.`);
     }
   }
-  const nuevo = await api.create({ name: NOMBRE_ENTORNO, description: "Contenedor del agente Claude del panel: repo, npm y controles.", config });
-  pasos.push("Entorno creado.");
-  return nuevo.id;
+  throw new Error("No pude crear el entorno.");
 }
 
 async function prepararVault(c: ConfigAgente, pasos: string[]): Promise<{ vaultId: string; credencialId: string }> {
@@ -129,7 +149,7 @@ export async function prepararAgente(opciones: { modelo?: string | null } = {}):
 
   let paso = "entorno";
   try {
-    const entornoId = await prepararEntorno(c, pasos);
+    const entornoId = await prepararEntorno(c, pasos, avisos);
     paso = "vault";
     const { vaultId, credencialId } = await prepararVault(c, pasos);
     await guardarConfig({ entorno_id: entornoId, vault_id: vaultId, credencial_id: credencialId });

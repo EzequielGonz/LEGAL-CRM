@@ -262,3 +262,14 @@ test("textos: preferencia «Gemini primero», validación del mensaje y título 
   assert.equal(validarMensaje("x".repeat(20_001)).ok, false);
   assert.ok(!tituloDeSesion("Llamá al 1155550000 mañana").includes("1155550000"));
 });
+
+test("Preparar agente: reconoce el sitio que Anthropic rechaza en allowed_hosts", async () => {
+  const { default: Anthropic } = await import("@anthropic-ai/sdk");
+  const { hostRechazado } = await import("../../src/lib/claude/agente/preparar");
+  const msg = '`allowed_hosts` entry "stackoverflow.com" names a site that Claude cannot access. Remove the entry and try again.';
+  const e = new Anthropic.BadRequestError(400, { error: { type: "invalid_request_error", message: msg } }, msg, new Headers());
+  assert.equal(hostRechazado(e), "stackoverflow.com");
+  assert.equal(hostRechazado(new Error(msg)), null);
+  const { HOSTS_DOCUMENTACION } = await import("../../src/lib/claude/agente/definicion");
+  assert.ok(!(HOSTS_DOCUMENTACION as readonly string[]).includes("stackoverflow.com"));
+});
