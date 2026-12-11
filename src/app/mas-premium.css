@@ -81,20 +81,14 @@ main#contenido:has([data-mas="1"]) .lienzo-contenido :is(input, select, textarea
 }
 main#contenido:has([data-mas="1"]) .lienzo-contenido textarea { min-height: 5.5rem; }
 
-/* Entradas escalonadas. */
-main#contenido:has([data-mas="1"]) .lienzo-contenido :is(h1, section, article, form, table, details, [class*="rounded-xl"][class*="border"], [class*="rounded-2xl"][class*="border"]):not(:is([class*="rounded-xl"], [class*="rounded-2xl"]) :is([class*="rounded-xl"], [class*="rounded-2xl"])) {
-  animation: mas-entra 0.5s var(--mas-curva) backwards;
+/* Entrada: 11/12 · revisión Emil #10, 170 ms, sin cascada y solo en la primera carga de la sesión (antes 0,5 s escalonado). */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-primera] main#contenido:has([data-mas="1"]) .lienzo-contenido :is(h1, section, article, form, table, details, [class*="rounded-xl"][class*="border"], [class*="rounded-2xl"][class*="border"]):not(:is([class*="rounded-xl"], [class*="rounded-2xl"]) :is([class*="rounded-xl"], [class*="rounded-2xl"])) {
+    animation: mas-entra 170ms var(--mas-curva) backwards;
+  }
 }
-main#contenido:has([data-mas="1"]) .lienzo-contenido > :nth-child(2),
-main#contenido:has([data-mas="1"]) .lienzo-contenido > * > :nth-child(2) { animation-delay: 60ms; }
-main#contenido:has([data-mas="1"]) .lienzo-contenido > :nth-child(3),
-main#contenido:has([data-mas="1"]) .lienzo-contenido > * > :nth-child(3) { animation-delay: 120ms; }
-main#contenido:has([data-mas="1"]) .lienzo-contenido > :nth-child(4),
-main#contenido:has([data-mas="1"]) .lienzo-contenido > * > :nth-child(4) { animation-delay: 180ms; }
-main#contenido:has([data-mas="1"]) .lienzo-contenido > :nth-child(5),
-main#contenido:has([data-mas="1"]) .lienzo-contenido > * > :nth-child(n+5) { animation-delay: 240ms; }
 
-@keyframes mas-entra { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes mas-entra { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes mas-trazo { from { transform: scaleX(0); opacity: 0; } to { transform: none; opacity: 1; } }
 
 @media (prefers-reduced-motion: reduce) {

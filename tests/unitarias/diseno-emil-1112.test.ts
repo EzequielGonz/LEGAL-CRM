@@ -1,0 +1,61 @@
+/**
+ * 11/12 · Top 10 de la revisión de diseño con el método Emil (`reviews/diseno-emil-2026-12-11.md`).
+ * Cada prueba fija un arreglo para que no vuelva atrás.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { SCRIPT_PRIMERA_ENTRADA, CLAVE_PRIMERA_CARGA, DURACION_ENTRADA_MS } from "../../src/lib/primera-carga";
+
+const leer = (p: string) => readFileSync(p, "utf8");
+const sinComentarios = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
+
+test("#2 chips de área: en oscuro, color del área al 14 % y texto claro", () => {
+  const badge = leer("src/components/ui/badge.tsx");
+  assert.match(badge, /data-area=\{area\}/);
+  assert.match(badge, /"chip-area /);
+  const css = leer("src/app/retoque.css");
+  assert.match(css, /html\[data-modo="oscuro"\] \.chip-area\[data-area="civil"\][\s\S]*?rgb\(37 99 235 \/ 0\.14\)/);
+  assert.match(css, /\.chip-area\[data-area="penal"\]/);
+});
+
+test("#3 campos de 16 px en el celular en todo el panel (no solo dentro de [data-tema])", () => {
+  const css = leer("src/app/controles.css");
+  const bloque = css.slice(css.indexOf("@media (max-width: 640px)"), css.indexOf("@media (max-width: 640px)") + 300);
+  assert.match(bloque, /font-size: max\(16px, 1em\)/);
+  assert.doesNotMatch(bloque, /\[data-tema\] :is\(input/);
+});
+
+test("#4 hover solo con mouse: Tailwind y los :hover que mueven", () => {
+  assert.match(leer("tailwind.config.ts"), /hoverOnlyWhenSupported: true/);
+  for (const [archivo, regla] of [
+    ["src/app/chats-campanas.css", ".cc-filtro:hover"],
+    ["src/app/panel-premium.css", ".hy-atajo:hover"],
+    ["src/app/premium-clasico.css", ".pm-clasico .pm-boton:hover"],
+  ] as const) {
+    const css = sinComentarios(leer(archivo));
+    const i = css.indexOf(regla);
+    assert.ok(i > 0, `${regla} existe`);
+    const antes = css.slice(Math.max(0, i - 80), i);
+    assert.match(antes, /@media \(hover: hover\) and \(pointer: fine\) \{\s*$/, `${regla} va dentro de (hover: hover)`);
+  }
+});
+
+test("#10 entradas cortas: 150-180 ms, sin escalonado y solo en la primera carga", () => {
+  assert.ok(DURACION_ENTRADA_MS >= 150 && DURACION_ENTRADA_MS <= 180);
+  assert.match(SCRIPT_PRIMERA_ENTRADA, new RegExp(`sessionStorage\\.getItem\\("${CLAVE_PRIMERA_CARGA}"\\)`));
+  assert.match(SCRIPT_PRIMERA_ENTRADA, /removeAttribute\("data-primera"\)/);
+  assert.match(leer("src/app/layout.tsx"), /SCRIPT_PRIMERA_ENTRADA/);
+  const hojas = ["src/app/vidrio.css", "src/app/motion.css", "src/app/vivo.css"].map((p) => sinComentarios(leer(p))).join("\n");
+  // Sin cascada en las entradas de pantalla y listas.
+  assert.doesNotMatch(hojas, /fila-entra \d+ms/);
+  assert.doesNotMatch(hojas, /li:nth-child\(\d\)[^{]*\{ animation-delay/);
+  assert.doesNotMatch(hojas, /vv-sube (?:640|560)ms/);
+  // Toda entrada de pantalla del panel dura 180 ms o menos y depende de la marca de primera carga.
+  // La tarjeta del PIN (ingreso, una vez por sesión) tiene su propia entrada y queda afuera.
+  for (const m of hojas.matchAll(/([^{}\n]+)\{\s*animation: (?:pantalla-entra|m-sube-t|vv-sube|vv-menu) (\d+)ms/g)) {
+    if (m[1].includes("pin-tarjeta")) continue;
+    assert.ok(Number(m[2]) <= 180, `entrada de ${m[2]} ms en «${m[1].trim()}»`);
+    assert.match(m[1], /html\[data-primera\]/, `«${m[1].trim()}» sin data-primera`);
+  }
+});

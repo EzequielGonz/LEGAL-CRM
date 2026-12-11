@@ -44,9 +44,9 @@ html[data-modo="oscuro"] {
 @media (prefers-reduced-motion: no-preference) {
   /* ------------------------------------------- entrada de página suave */
   /* `backwards`: al terminar no queda ningún transform (no rompe fixed/sticky). */
-  main#contenido,
-  .modo-telefono > main {
-    animation: m-pagina-entra 380ms var(--m-ease) backwards;
+  /* 11/12 · revisión Emil #10: 170 ms y solo en la primera carga de la sesión (antes 380 ms en cada navegación). */
+  html[data-primera] :is(main#contenido, .modo-telefono > main) {
+    animation: m-pagina-entra 170ms var(--m-ease) backwards;
   }
 
   /* ----------------------------------- elevación en tarjetas (al pasar) */
@@ -246,23 +246,18 @@ main#contenido :is(h1, h2, h3, .d-titulo) { font-feature-settings: "ss01", "cv11
 :is([role="dialog"], [role="menu"], [role="listbox"], dialog[open], #menu-perfil, .menu-flotante) { box-shadow: var(--sh-4); }
 /* `translate` y `scale` individuales: componen con el transform propio del menú (centrado, etc.). */
 @keyframes m-pop { from { opacity: 0; translate: 0 6px; scale: 0.98; } to { opacity: 1; translate: 0 0; scale: 1; } }
-@keyframes m-sube-t { from { opacity: 0; translate: 0 10px; } to { opacity: 1; translate: 0 0; } }
+@keyframes m-sube-t { from { opacity: 0; translate: 0 6px; } to { opacity: 1; translate: 0 0; } }
 @keyframes m-velo { from { opacity: 0; } to { opacity: 1; } }
 
 @media (prefers-reduced-motion: no-preference) {
   :is([role="dialog"], [role="menu"], [role="listbox"], dialog[open], #menu-perfil, .menu-flotante):not([data-sin-entrada]) { animation: m-pop 200ms var(--m-ease) backwards; }
 
-  /* ------------------------------------------- listas escalonadas */
-  /* Los primeros ocho elementos de cada lista entran de a uno. Solo opacity/transform. */
-  main#contenido :is(ul.divide-y, ul.hy-semana, ul.hy-decidir, ul.ac-fila, ul.grid, ul.cc-camp, ul.cc-metricas) > li:nth-child(-n + 8) {
-    animation: m-sube-t 420ms var(--m-ease) backwards;
+  /* ------------------------------------------- listas */
+  /* 11/12 · revisión Emil #10: una sola entrada de 170 ms, sin escalonado y solo en la primera carga de la
+     sesión. Antes eran 420 ms en cascada hasta 300 ms en cada navegación, y vidrio.css animaba los mismos li. */
+  html[data-primera] main#contenido :is(ul.divide-y, ul.hy-semana, ul.hy-decidir, ul.ac-fila, ul.grid, ul.cc-camp, ul.cc-metricas) > li:nth-child(-n + 8) {
+    animation: m-sube-t 170ms var(--m-ease) backwards;
   }
-  main#contenido :is(ul.divide-y, ul.hy-semana, ul.hy-decidir, ul.ac-fila, ul.grid, ul.cc-camp, ul.cc-metricas) > li:nth-child(2) { animation-delay: 50ms; }
-  main#contenido :is(ul.divide-y, ul.hy-semana, ul.hy-decidir, ul.ac-fila, ul.grid, ul.cc-camp, ul.cc-metricas) > li:nth-child(3) { animation-delay: 100ms; }
-  main#contenido :is(ul.divide-y, ul.hy-semana, ul.hy-decidir, ul.ac-fila, ul.grid, ul.cc-camp, ul.cc-metricas) > li:nth-child(4) { animation-delay: 150ms; }
-  main#contenido :is(ul.divide-y, ul.hy-semana, ul.hy-decidir, ul.ac-fila, ul.grid, ul.cc-camp, ul.cc-metricas) > li:nth-child(5) { animation-delay: 200ms; }
-  main#contenido :is(ul.divide-y, ul.hy-semana, ul.hy-decidir, ul.ac-fila, ul.grid, ul.cc-camp, ul.cc-metricas) > li:nth-child(6) { animation-delay: 250ms; }
-  main#contenido :is(ul.divide-y, ul.hy-semana, ul.hy-decidir, ul.ac-fila, ul.grid, ul.cc-camp, ul.cc-metricas) > li:nth-child(n + 7) { animation-delay: 300ms; }
 
   /* Pestañas: el cambio de vista se siente (la activa sube un pelo y el texto se afirma). */
   .pestana { transition-property: color, background-color, box-shadow, translate; }
@@ -273,7 +268,7 @@ main#contenido :is(h1, h2, h3, .d-titulo) { font-feature-settings: "ss01", "cv11
   .barra-inferior-item:active svg { transform: scale(0.92); }
   .menu-item:active { scale: 0.985; }
   /* Fotos y logos del encabezado: entran con un fundido. */
-  .placa-logo { animation: m-velo 400ms var(--m-ease) backwards; }
+  html[data-primera] .placa-logo { animation: m-velo 170ms var(--m-ease) backwards; }
 }
 /* Sombra y contorno del menú y de la barra inferior (relieve consistente). */
 .barra-inferior { box-shadow: 0 -1px 0 var(--d-linea, rgb(15 23 42 / 0.08)), 0 -10px 28px -14px rgb(15 23 42 / 0.28); }

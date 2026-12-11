@@ -213,8 +213,10 @@ html[data-modo="oscuro"] .cc {
   background: rgb(var(--d-tarjeta));
   box-shadow: var(--cc-brillo), var(--cc-capas);
   transition: transform 180ms var(--d-curva), box-shadow 220ms var(--d-curva), border-color 150ms;
-  animation: cc-entra 320ms var(--d-curva) backwards;
-  animation-delay: calc(var(--cc-i, 0) * 45ms);
+}
+/* 11/12 · revisión Emil #10: las fichas entran en 170 ms, sin cascada y solo en la primera carga de la sesión. */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-primera] .cc-ficha { animation: cc-entra 170ms var(--d-curva) backwards; }
 }
 .cc-ficha:hover,
 .cc-ficha:focus-within {

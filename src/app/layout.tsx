@@ -20,6 +20,7 @@ import "./vivo.css";
 import "./retoque.css";
 import { Suspense } from "react";
 import { SCRIPT_MODO } from "@/lib/modo";
+import { SCRIPT_PRIMERA_ENTRADA } from "@/lib/primera-carga";
 import { RecordarPerfil } from "@/components/perfiles/recordar-perfil";
 import { AyudaGlobal } from "@/components/ayuda/ayuda-global";
 
@@ -81,6 +82,8 @@ export default function RootLayout({
       <head>
         {/* 24/10: modo oscuro premium por defecto; el claro se elige en el menú y se recuerda. */}
         <script dangerouslySetInnerHTML={{ __html: SCRIPT_MODO }} />
+        {/* 11/12 (revisión Emil #10): la entrada animada solo en la primera carga de la sesión. */}
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_PRIMERA_ENTRADA }} />
       </head>
       <body className="antialiased">
         {children}
