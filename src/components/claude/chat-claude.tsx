@@ -10,7 +10,7 @@
  * búsqueda web opcional, dictado por voz, modelo (de la API de modelos) y esfuerzo.
  * Celular primero: una columna y la lista en un cajón.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ESFUERZOS, NOMBRE_ESFUERZO, type Esfuerzo } from "@/lib/claude/modelos";
 import { usdCorto } from "@/lib/claude/precios";
 import { MAX_ADJUNTOS, MAX_BYTES_ADJUNTOS, TEXTO_LIMITE_ADJUNTOS, TIPO_PDF, TIPOS_IMAGEN, bytesDeBase64, formatoTamano, type AdjuntoMeta } from "@/lib/claude/adjuntos";
@@ -131,6 +131,24 @@ async function prepararArchivo(f: File): Promise<AdjuntoLocal> {
   return { nombre: f.name, tipo, datos, bytes: bytesDeBase64(datos) };
 }
 
+/** Menús «⋯» con teclado (patrón de menú de ARIA): al abrir, el foco va a la primera opción; flechas, Inicio y Fin. */
+function enfocarPrimeraOpcion(el: HTMLDivElement | null) {
+  el?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
+}
+function teclasDeMenu(e: ReactKeyboardEvent<HTMLDivElement>) {
+  const opciones = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)'));
+  if (!opciones.length) return;
+  const i = opciones.indexOf(document.activeElement as HTMLElement);
+  let j: number | null = null;
+  if (e.key === "ArrowDown") j = (i + 1) % opciones.length;
+  else if (e.key === "ArrowUp") j = (i - 1 + opciones.length) % opciones.length;
+  else if (e.key === "Home") j = 0;
+  else if (e.key === "End") j = opciones.length - 1;
+  if (j === null) return;
+  e.preventDefault();
+  opciones[j].focus();
+}
+
 function nombreModelo(estado: EstadoClaude | null, id: string | null | undefined) {
   return estado?.modelos.find((m) => m.id === id)?.nombre ?? null;
 }
@@ -192,6 +210,7 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
   const entrada = useRef<HTMLTextAreaElement | null>(null);
   const botonPanel = useRef<HTMLButtonElement | null>(null);
   const buscador = useRef<HTMLInputElement | null>(null);
+  const botonMas = useRef<HTMLButtonElement | null>(null);
   const archivoInput = useRef<HTMLInputElement | null>(null);
   const reconocimiento = useRef<any>(null);
   const contadorArrastre = useRef(0);
@@ -324,6 +343,7 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
       } else if (e.key === "Escape") {
         if (ayuda) setAyuda(false);
         else if (menuChat || menuSesion || menuCab || plantillasAbiertas) {
+          if (menuCab) botonMas.current?.focus();
           setMenuChat(null);
           setMenuSesion(null);
           setMenuCab(false);
@@ -892,7 +912,7 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
               ···
             </button>
             {menuSesion === x.id ? (
-              <div className="cl-menu" role="menu" aria-label={`Opciones de «${x.titulo}»`}>
+              <div className="cl-menu" role="menu" aria-label={`Opciones de «${x.titulo}»`} ref={enfocarPrimeraOpcion} onKeyDown={teclasDeMenu}>
                 <button type="button" role="menuitem" onClick={() => void archivarSesion(x.id)}>
                   Archivar
                 </button>
@@ -935,7 +955,7 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
               ···
             </button>
             {menuChat === c.id ? (
-              <div className="cl-menu" role="menu" aria-label={`Opciones de «${c.titulo}»`}>
+              <div className="cl-menu" role="menu" aria-label={`Opciones de «${c.titulo}»`} ref={enfocarPrimeraOpcion} onKeyDown={teclasDeMenu}>
                 {!verArchivados ? (
                   <>
                     <button type="button" role="menuitem" onClick={() => void fijar(c.id, !c.fijado_at)}>
@@ -1056,11 +1076,11 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
             </h1>
           )}
           <div className="cl-menu-wrap">
-            <button type="button" className="cl-boton cl-icono" aria-haspopup="menu" aria-expanded={menuCab} aria-label="Más opciones" onClick={() => setMenuCab((v) => !v)}>
+            <button ref={botonMas} type="button" className="cl-boton cl-icono" aria-haspopup="menu" aria-expanded={menuCab} aria-label="Más opciones" onClick={() => setMenuCab((v) => !v)}>
               ···
             </button>
             {menuCab ? (
-              <div className="cl-menu cl-menu-der" role="menu" aria-label="Opciones de la conversación">
+              <div className="cl-menu cl-menu-der" role="menu" aria-label="Opciones de la conversación" ref={enfocarPrimeraOpcion} onKeyDown={teclasDeMenu}>
                 {enAgente ? (
                   <>
                     {sesionInfo?.code_sesion_id ? (
