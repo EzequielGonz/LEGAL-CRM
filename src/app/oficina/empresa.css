@@ -79,10 +79,10 @@
 .emp-bots-pausa { color: #ffd9d2; }
 
 .emp-topes { margin-top: 12px; padding: 10px 14px; border-radius: 14px; background: #14121c; border: 1px solid var(--emp-borde); }
-.emp-topes summary { cursor: pointer; font-weight: 600; font-size: 0.88rem; color: var(--emp-oro); min-height: 28px; display: flex; align-items: center; }
+.emp-topes summary { cursor: pointer; font-weight: 600; font-size: 0.88rem; color: var(--emp-oro); min-height: 44px; display: flex; align-items: center; }
 .emp-topes form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-top: 10px; align-items: end; }
 .emp-topes label { display: grid; gap: 6px; font-size: 0.8rem; color: var(--emp-sutil); }
-.emp-topes input { min-height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid #ffffff26; background: #0f0d16; color: var(--emp-texto); font: 500 0.9rem/1 var(--cz-f, system-ui), sans-serif; font-variant-numeric: tabular-nums; }
+.emp-topes input { min-height: 44px; padding: 0 10px; border-radius: 10px; border: 1px solid #ffffff26; background: #0f0d16; color: var(--emp-texto); font: 500 0.9rem/1 var(--cz-f, system-ui), sans-serif; font-variant-numeric: tabular-nums; }
 
 .emp-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .emp-item { padding: 10px 12px; border-radius: 14px; background: var(--emp-tarjeta); border: 1px solid var(--emp-borde); }
