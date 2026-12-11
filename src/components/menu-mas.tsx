@@ -6,7 +6,8 @@ import { Icono } from "@/components/ui/icono-seccion";
 import { useDialogo } from "@/components/ui/use-dialogo";
 import type { SlugPerfil } from "@/lib/marca";
 import type { SeccionMenu } from "@/lib/menu";
-import { enlaceBotIa } from "@/lib/agentes/rubro";
+import { abrirBuscador } from "@/components/ayuda/eventos";
+import { InterruptorTutorial } from "@/components/ayuda/interruptor-tutorial";
 
 /**
  * Panel «Más» (22/11, simplificación): todo lo que salió de la barra sigue a un toque.
@@ -35,9 +36,7 @@ export function HojaMas({
   const extras = [
     // 05/12: el «Asistente general» se retiró: hay un solo Jarvis. Acá queda su pantalla completa con los cuatro perfiles.
     { href: "/asistente", label: "Jarvis · los cuatro perfiles" },
-    // 05/12: Biblioteca y Comparar viven como pestañas de «Bot IA» del perfil (las rutas viejas redirigen).
-    { href: enlaceBotIa(slug, "biblioteca"), label: "Biblioteca de agentes" },
-    { href: enlaceBotIa(slug, "comparar"), label: "Comparar agentes" },
+    // 10/12 (B1): Biblioteca y Comparar ya no van sueltos: están en la tarjeta «Bot IA» de arriba (atajos de sus pestañas).
     { href: "/perfiles", label: "Cambiar de perfil" },
   ];
   return (
@@ -86,6 +85,22 @@ export function HojaMas({
                 </Link>
               </li>
             ))}
+            {/* 10/12 (B1): buscar y modo tutorial, también desde el celular. */}
+            <li>
+              <button
+                type="button"
+                className="mas-enlace"
+                onClick={() => {
+                  alCerrar();
+                  window.setTimeout(abrirBuscador, 0);
+                }}
+              >
+                Buscar <span className="mas-enlace-sub">Ctrl+K</span>
+              </button>
+            </li>
+            <li>
+              <InterruptorTutorial className="mas-enlace flex w-full items-center justify-between" />
+            </li>
           </ul>
         </div>
       </div>

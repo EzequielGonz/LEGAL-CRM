@@ -10,6 +10,7 @@ import type { MenuPersonal } from "@/lib/personalizacion/menu";
 import { marcaDe, type SlugPerfil } from "@/lib/marca";
 import { Icono } from "@/components/ui/icono-seccion";
 import { abrirAsistente } from "@/components/asistente/asistente-panel";
+import { abrirBuscador } from "@/components/ayuda/eventos";
 
 /**
  * Franja superior del panel (renovada 18/10): dónde se está (perfil ›
@@ -48,8 +49,24 @@ export function EncabezadoPanel({ slug, nombre, menu = null }: { slug: SlugPerfi
         <span className="encabezado-fecha" aria-hidden="true">
           {hoy}
         </span>
+        {/* 10/12 (B1): búsqueda del perfil. También se abre con Ctrl+K o Cmd+K. */}
         <button
           type="button"
+          onClick={abrirBuscador}
+          data-tutorial="buscar"
+          aria-keyshortcuts="Control+K Meta+K"
+          className="ayuda-buscar border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-slate-300 hover:text-slate-950"
+        >
+          <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4">
+            <circle cx="9" cy="9" r="6" fill="none" stroke="currentColor" strokeWidth="1.8" />
+            <path d="M13.5 13.5 17 17" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          </svg>
+          Buscar
+          <kbd aria-hidden="true" className="hidden sm:inline">Ctrl K</kbd>
+        </button>
+        <button
+          type="button"
+          data-tutorial="jarvis"
           onClick={() => abrirAsistente()}
           className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm hover:border-slate-300 hover:text-slate-950"
         >
@@ -66,7 +83,7 @@ export function PestanasSeccion({ slug, menu = null }: { slug: SlugPerfil; menu?
   const pathname = usePathname() ?? "/";
   const search = useSearchParams();
   const activa = seccionActiva(seccionesDePerfil(slug, menu), pathname, search?.toString() ?? null);
-  const visibles = activa ? activa.seccion.tabs.filter((t) => !t.oculto) : [];
+  const visibles = activa ? activa.seccion.tabs.filter((t) => !t.oculto && !t.soloEnMas) : [];
   // 12/11: en el celular la pestaña en la que estás queda a la vista (antes podía quedar cortada).
   const riel = useRef<HTMLElement>(null);
   const caja = useRef<HTMLDivElement>(null);

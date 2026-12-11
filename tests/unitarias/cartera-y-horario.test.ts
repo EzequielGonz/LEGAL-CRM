@@ -95,8 +95,10 @@ test("menú: Conversaciones y Contactos abren la cartera; las listas completas s
   const s = seccionesDePerfil("agencia_0km");
   assert.ok(s[1].href.startsWith("/conversaciones?"));
   const contactos = s.find((x) => x.clave === "contactos")!;
-  assert.ok(contactos.href.startsWith("/contactos?"));
-  assert.equal(contactos.grupo, "mas", "Contactos pasó a «Más» y sigue abriendo por su dirección");
+  // 10/12 (B1): Contactos vuelve a la barra y abre en Captados.
+  assert.ok(contactos.href.startsWith("/contactos/captados?"));
+  assert.equal(contactos.grupo, "trabajo", "Contactos está en la barra");
+  assert.ok(contactos.tabs.some((t) => t.label === "Etapas" && t.href.startsWith("/contactos?")));
   assert.ok(contactos.tabs.some((t) => t.label === "Por base" && t.href.startsWith("/prospectos-por-base?")));
   // 10/11: se busca por clave (Wasender sumó una sección antes de esta).
   assert.ok(s.find((x) => x.clave === "linea")!.tabs.some((t) => t.label === "Perfil de WhatsApp y redes" && !t.oculto));
