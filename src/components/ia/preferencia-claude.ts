@@ -60,6 +60,8 @@ export function usePreferenciaClaude(ambito: AmbitoIA): [PedidoMotor, (p: Pedido
 
 export interface EstadoClaude {
   hayClave: boolean;
+  /** Gemini como opción del selector del chat Claude (si hay clave de Gemini). */
+  gemini?: (OpcionModeloPantalla & { proveedor: "gemini" }) | null;
   aviso: string | null;
   modelos: OpcionModeloPantalla[];
   predeterminado: string | null;
@@ -73,7 +75,7 @@ export function leerEstadoClaude(refrescar = false): Promise<EstadoClaude> {
   if (!_estado || refrescar) {
     _estado = fetch("/api/claude/modelos", { cache: "no-store" })
       .then((r) => r.json())
-      .then((d) => ({ hayClave: !!d?.hayClave, aviso: d?.aviso ?? null, modelos: Array.isArray(d?.modelos) ? d.modelos : [], predeterminado: d?.predeterminado ?? null, presupuesto: d?.presupuesto ?? null }))
+      .then((d) => ({ hayClave: !!d?.hayClave, gemini: d?.gemini ?? null, aviso: d?.aviso ?? null, modelos: Array.isArray(d?.modelos) ? d.modelos : [], predeterminado: d?.predeterminado ?? null, presupuesto: d?.presupuesto ?? null }))
       .catch(() => {
         _estado = null;
         return { hayClave: false, aviso: "No pude consultar Claude. Probá recargar.", modelos: [], predeterminado: null, presupuesto: null };

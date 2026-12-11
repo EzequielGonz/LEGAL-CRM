@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { AVISO_SIN_CLAVE_CLAUDE, hayClaveClaude, listarModelosClaude, mensajeErrorClaude, modeloPredeterminadoEnv } from "@/lib/claude/cliente";
 import { elegirModelo, opcionParaPantalla } from "@/lib/claude/modelos";
+import { ID_GEMINI } from "@/lib/claude/conexiones";
 import { resumenPresupuestoClaude } from "@/lib/presupuesto/servidor";
 
 export const dynamic = "force-dynamic";
@@ -15,13 +16,17 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
-  if (!hayClaveClaude()) return NextResponse.json({ hayClave: false, aviso: AVISO_SIN_CLAVE_CLAUDE, modelos: [], predeterminado: null, presupuesto: null }, { headers: { "Cache-Control": "no-store" } });
+  // Gemini va en el mismo selector (si hay clave): pasa por el tope de Gemini, no por el de Claude.
+  const gemini = (process.env.GEMINI_API_KEY ?? "").trim()
+    ? { id: ID_GEMINI, nombre: "Gemini", esfuerzos: [] as never[], imagenes: true, pdf: true, pensamiento: false, precioEntradaMillon: 0, precioSalidaMillon: 0, precioEstimado: true, proveedor: "gemini" as const }
+    : null;
+  if (!hayClaveClaude()) return NextResponse.json({ hayClave: false, gemini, aviso: AVISO_SIN_CLAVE_CLAUDE, modelos: [], predeterminado: null, presupuesto: null }, { headers: { "Cache-Control": "no-store" } });
   const presupuesto = await resumenPresupuestoClaude();
   try {
     const lista = await listarModelosClaude();
     const pred = elegirModelo(lista, null, modeloPredeterminadoEnv());
-    return NextResponse.json({ hayClave: true, aviso: null, modelos: lista.map(opcionParaPantalla), predeterminado: pred?.id ?? null, presupuesto }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ hayClave: true, aviso: null, gemini, modelos: lista.map(opcionParaPantalla), predeterminado: pred?.id ?? null, presupuesto }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
-    return NextResponse.json({ hayClave: true, aviso: `No pude leer los modelos de Claude: ${mensajeErrorClaude(e)}`, modelos: [], predeterminado: null, presupuesto }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ hayClave: true, gemini, aviso: `No pude leer los modelos de Claude: ${mensajeErrorClaude(e)}`, modelos: [], predeterminado: null, presupuesto }, { headers: { "Cache-Control": "no-store" } });
   }
 }

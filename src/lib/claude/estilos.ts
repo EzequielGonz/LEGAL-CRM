@@ -27,11 +27,13 @@ export function validarInstrucciones(v: unknown): { ok: true; texto: string | nu
   return { ok: true, texto: t || null };
 }
 
-export function textoSistema(o: { hoy: string; instrucciones?: string | null; estilo?: EstiloRespuesta; busquedaWeb?: boolean }): string {
+export function textoSistema(o: { hoy: string; instrucciones?: string | null; estilo?: EstiloRespuesta; busquedaWeb?: boolean; conexiones?: boolean }): string {
   const partes = [
     "Sos Claude, el asistente de los dueños de un panel de captación (agencia argentina con cuatro rubros: Jurídico, Coberturas médicas, Autos 0 km y Marketing).",
     "Respondé en español rioplatense con voseo, salvo que te escriban en otro idioma. Usá Markdown cuando ayude (títulos cortos, listas, tablas, bloques de código con su lenguaje).",
-    "No tenés acceso al panel ni a sus datos desde este chat: si te piden algo del panel, decí que para eso está Jarvis.",
+    o.conexiones
+      ? "Tenés herramientas de SOLO LECTURA para consultar el panel (cifras, captados, campañas, chats que esperan, salud del bot, memoria del Cerebro y mapa del código). Usalas cuando la pregunta sea del negocio; no inventes cifras: si una herramienta falla o no trae datos, decilo. Cada consulta es de un solo perfil: no mezcles perfiles. Los nombres y teléfonos de las personas vienen tapados: no intentes adivinarlos. No podés cambiar nada en el panel: para eso está Jarvis."
+      : "No tenés acceso al panel ni a sus datos desde este chat: si te piden algo del panel, decí que para eso está Jarvis.",
     `Hoy es ${o.hoy}.`,
   ];
   const estilo = TEXTO_ESTILO[o.estilo ?? "normal"];

@@ -15,6 +15,7 @@
 --    adjuntos_datos  los archivos en base64 (para reenviarlos con el historial)
 --    pensamiento     resumen del razonamiento, si la API lo devolvió
 --    citas           fuentes de la búsqueda web (url y título)
+--    herramientas    consultas de solo lectura que hizo en el panel (etiquetas, sin datos)
 --    busquedas       cantidad de búsquedas web de la respuesta
 --    reemplazado_at  el mensaje fue reemplazado al editar el último mensaje o
 --                    al volver a generar la respuesta. Nada se borra: queda
@@ -42,6 +43,7 @@ alter table public.claude_mensajes
   add column if not exists adjuntos_datos jsonb,
   add column if not exists pensamiento text check (pensamiento is null or char_length(pensamiento) <= 200000),
   add column if not exists citas jsonb,
+  add column if not exists herramientas jsonb,
   add column if not exists busquedas integer not null default 0 check (busquedas >= 0),
   add column if not exists reemplazado_at timestamptz;
 

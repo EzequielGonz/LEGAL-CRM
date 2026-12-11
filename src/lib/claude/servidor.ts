@@ -36,13 +36,14 @@ export interface MensajeChatClaude {
   tokens_salida: number;
   pensamiento: string | null;
   citas: Cita[] | null;
+  herramientas: string[] | null;
   busquedas: number;
   adjuntos: AdjuntoMeta[] | null;
   created_at: string;
 }
 
 const COLUMNAS_CHAT = "id, titulo, modelo, esfuerzo, instrucciones, estilo, fijado_at, busqueda_web, archivado_at, created_at, updated_at";
-const COLUMNAS_MENSAJE = "id, rol, texto, modelo, esfuerzo, estado, costo_usd, tokens_entrada, tokens_salida, pensamiento, citas, busquedas, adjuntos, created_at";
+const COLUMNAS_MENSAJE = "id, rol, texto, modelo, esfuerzo, estado, costo_usd, tokens_entrada, tokens_salida, pensamiento, citas, herramientas, busquedas, adjuntos, created_at";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function esIdValido(id: unknown): id is string {
@@ -145,6 +146,7 @@ export async function guardarMensaje(m: {
   adjuntos?: AdjuntoDatos[];
   pensamiento?: string | null;
   citas?: Cita[] | null;
+  herramientas?: string[] | null;
   busquedas?: number;
 }): Promise<string | null> {
   const { data, error } = await db()
@@ -164,6 +166,7 @@ export async function guardarMensaje(m: {
       adjuntos_datos: m.adjuntos?.length ? m.adjuntos : null,
       pensamiento: m.pensamiento ? m.pensamiento.slice(0, 200_000) : null,
       citas: m.citas?.length ? m.citas : null,
+      herramientas: m.herramientas?.length ? m.herramientas.slice(0, 20) : null,
       busquedas: Math.max(0, Math.round(m.busquedas ?? 0)),
     })
     .select("id")

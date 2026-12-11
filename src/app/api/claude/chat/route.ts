@@ -1,3 +1,4 @@
+import { GoogleGenAI } from "@google/genai";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { AVISO_SIN_CLAVE_CLAUDE, claude, esCorteDelUsuario, hayClaveClaude, listarModelosClaude, mensajeErrorClaude, modeloPredeterminadoEnv } from "@/lib/claude/cliente";
 import { elegirModelo, esfuerzoConPensar, esfuerzoParaModelo, leerEsfuerzo, modeloMasBarato, parametrosDeModelo } from "@/lib/claude/modelos";
@@ -7,6 +8,10 @@ import { validarAdjuntos, type AdjuntoDatos } from "@/lib/claude/adjuntos";
 import { leerEstilo, textoSistema, validarInstrucciones } from "@/lib/claude/estilos";
 import { busquedasDeUso, citasDeBloques, costoBusquedasUsd, herramientaBusqueda } from "@/lib/claude/busqueda";
 import { AVISO_FALTA_MIGRACION, actualizarChat, crearChat, esIdValido, faltaMigracion, guardarMensaje, leerChat, leerHistorial, marcarReemplazados } from "@/lib/claude/servidor";
+import { ID_GEMINI, declaracionesClaude, declaracionesGemini, esGemini, etiquetaConsulta } from "@/lib/claude/conexiones";
+import { ejecutarConexion } from "@/lib/claude/conexiones-servidor";
+import { identificadorModelo } from "@/lib/agentes/modelo";
+import { llamarGemini } from "@/lib/presupuesto/llamada";
 import { chequearTopeClaude, vaciarCachePresupuestoClaude } from "@/lib/presupuesto/servidor";
 import { anotarGastoClaude } from "@/lib/presupuesto/llamada";
 
@@ -19,7 +24,7 @@ function hoy(): string {
 }
 
 /** Tras una pausa del servidor (búsquedas largas) se sigue la misma respuesta hasta este máximo de vueltas. */
-const MAX_VUELTAS = 4;
+const MAX_VUELTAS = 8;
 
 const json = (cuerpo: unknown, status: number) => new Response(JSON.stringify(cuerpo), { status, headers: { "content-type": "application/json" } });
 
@@ -35,8 +40,12 @@ const json = (cuerpo: unknown, status: number) => new Response(JSON.stringify(cu
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
-  if (!hayClaveClaude()) return json({ error: AVISO_SIN_CLAVE_CLAUDE }, 503);
   const body = await request.json().catch(() => ({}));
+  // Gemini es elegible en el selector: pasa por el tope de Gemini (USD 30 al mes) y su control de gasto.
+  const esG = esGemini(body?.modelo);
+  if (esG && !(process.env.GEMINI_API_KEY ?? "").trim()) return json({ error: "Falta la clave de Gemini en Vercel." }, 503);
+  if (!esG && !hayClaveClaude()) return json({ error: AVISO_SIN_CLAVE_CLAUDE }, 503);
+  const conexiones = body?.conexiones !== false;
   const accion: "enviar" | "regenerar" | "editar" = body?.accion === "regenerar" || body?.accion === "editar" ? body.accion : "enviar";
   const hayChatId = body?.chatId !== undefined && body?.chatId !== null;
   if (hayChatId && !esIdValido(body.chatId)) return json({ error: "Chat no válido." }, 400);
@@ -44,17 +53,23 @@ export async function POST(request: Request) {
   if (accion === "editar" && !esIdValido(body?.mensajeId)) return json({ error: "Mensaje no válido." }, 400);
 
   // Tope de Claude (USD 100 al mes, separado del de Gemini): al 100 % no se llama.
-  const tope = await chequearTopeClaude();
+  const tope = esG ? { bloquea: false, estado: "ok", motivo: "" } : await chequearTopeClaude();
   if (tope.bloquea) return json({ error: `Claude está en pausa: ${tope.motivo}` }, 409);
 
-  let lista;
-  try {
-    lista = await listarModelosClaude();
-  } catch (e) {
-    return json({ error: `No pude leer los modelos de Claude: ${mensajeErrorClaude(e)}` }, 502);
+  let lista: Awaited<ReturnType<typeof listarModelosClaude>> = [];
+  let modelo: NonNullable<ReturnType<typeof elegirModelo>>;
+  if (esG) {
+    modelo = { id: ID_GEMINI, nombre: "Gemini", esfuerzos: [], imagenes: true, pdf: true, pensamientoAdaptativo: false, precio: { entradaMillon: 0, salidaMillon: 0, estimado: true } } as unknown as typeof modelo;
+  } else {
+    try {
+      lista = await listarModelosClaude();
+    } catch (e) {
+      return json({ error: `No pude leer los modelos de Claude: ${mensajeErrorClaude(e)}` }, 502);
+    }
+    const elegido = elegirModelo(lista, typeof body?.modelo === "string" ? body.modelo : null, modeloPredeterminadoEnv());
+    if (!elegido) return json({ error: "La cuenta de Claude no tiene modelos disponibles." }, 502);
+    modelo = elegido;
   }
-  const modelo = elegirModelo(lista, typeof body?.modelo === "string" ? body.modelo : null, modeloPredeterminadoEnv());
-  if (!modelo) return json({ error: "La cuenta de Claude no tiene modelos disponibles." }, 502);
   const esfuerzoBase = esfuerzoParaModelo(modelo, leerEsfuerzo(body?.esfuerzo));
   const esfuerzo = esfuerzoConPensar(modelo, esfuerzoBase, body?.pensarMas === true);
 
@@ -72,7 +87,7 @@ export async function POST(request: Request) {
   let historial: { id: string; rol: "usuario" | "claude"; texto: string; adjuntos: AdjuntoDatos[] }[] = [];
   let instrucciones: string | null = instr.texto;
   let estilo = leerEstilo(body?.estilo);
-  let busquedaWeb = body?.busquedaWeb === true;
+  let busquedaWeb = body?.busquedaWeb === true && !esG;
   let textoUsuario = "";
   let adjuntosUsuario: AdjuntoDatos[] = adjNuevos.adjuntos;
   let mensajeUsuarioId: string | null = null;
@@ -141,8 +156,8 @@ export async function POST(request: Request) {
 
   const inicio = Date.now();
   const codificar = new TextEncoder();
-  const sistema = textoSistema({ hoy: hoy(), instrucciones, estilo, busquedaWeb });
-  const herramientas = busquedaWeb ? [herramientaBusqueda(modelo.pensamientoAdaptativo)] : undefined;
+  const sistema = textoSistema({ hoy: hoy(), instrucciones, estilo, busquedaWeb: busquedaWeb && !esG, conexiones });
+  const herramientas = [...(conexiones ? declaracionesClaude() : []), ...(busquedaWeb && !esG ? [herramientaBusqueda(modelo.pensamientoAdaptativo)] : [])];
   let actual: ReturnType<ReturnType<typeof claude>["messages"]["stream"]> | null = null;
 
   const cuerpo = new ReadableStream<Uint8Array>({
@@ -169,15 +184,60 @@ export async function POST(request: Request) {
       let busquedas = 0;
       let busquedasVistas = 0;
       const contenido: unknown[] = [];
+      const consultas: string[] = [];
+      const usoGemini = { entrada: 0, salida: 0 };
       let seguirMensajes: unknown[] = mensajes;
       try {
+        if (esG) {
+          const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+          const contents: any[] = historial
+            .filter((m) => m.texto.trim() || m.adjuntos.length)
+            .map((m, i, todos) => ({
+              role: m.rol === "usuario" ? "user" : "model",
+              parts: [...(m.texto.trim() ? [{ text: m.texto }] : []), ...(m.rol === "usuario" && i >= todos.length - 2 ? m.adjuntos.map((x) => ({ inlineData: { mimeType: x.tipo, data: x.datos } })) : [])],
+            }));
+          const decl = conexiones ? declaracionesGemini() : [];
+          for (let vuelta = 0; vuelta < MAX_VUELTAS; vuelta++) {
+            const r = await llamarGemini({ quien: { rubroId: null }, uso: "conversacion", herramientas: ["claude_chat"], tiempoMaximoMs: 55_000, senal: request.signal }, (senal) =>
+              ai.models.generateContent({ model: identificadorModelo(), contents, config: { systemInstruction: sistema, ...(decl.length ? { tools: [{ functionDeclarations: decl as any }] } : {}), abortSignal: senal } })
+            );
+            if (r.frenada) {
+              estado = "error";
+              error = `Gemini está en pausa: ${r.decision.motivo || "se llegó al tope del mes."}`;
+              break;
+            }
+            const resp: any = r.respuesta;
+            usoGemini.entrada += resp.usageMetadata?.promptTokenCount ?? 0;
+            usoGemini.salida += (resp.usageMetadata?.candidatesTokenCount ?? 0) + (resp.usageMetadata?.thoughtsTokenCount ?? 0);
+            const partes: any[] = resp.candidates?.[0]?.content?.parts ?? [];
+            const llamadas = partes.filter((x) => x.functionCall);
+            if (llamadas.length === 0) {
+              texto = partes.filter((x) => typeof x.text === "string").map((x) => x.text).join("").trim();
+              if (texto) enviar({ tipo: "texto", texto });
+              break;
+            }
+            contents.push({ role: "model", parts: partes });
+            const respuestas: any[] = [];
+            for (const x of llamadas) {
+              const nombre = String(x.functionCall.name ?? "");
+              const args = (x.functionCall.args ?? {}) as Record<string, unknown>;
+              const etiqueta = etiquetaConsulta(nombre, args);
+              if (!consultas.includes(etiqueta)) consultas.push(etiqueta);
+              enviar({ tipo: "herramienta", etiqueta });
+              respuestas.push({ functionResponse: { ...(x.functionCall.id ? { id: x.functionCall.id } : {}), name: nombre, response: await ejecutarConexion(nombre, args) } });
+            }
+            contents.push({ role: "user", parts: respuestas });
+          }
+          uso.entrada = usoGemini.entrada;
+          uso.salida = usoGemini.salida;
+        } else
         for (let vuelta = 0; vuelta < MAX_VUELTAS; vuelta++) {
           const stream = claude().messages.stream({
             model: modelo.id,
             ...parametrosDeModelo(modelo, esfuerzo, 64_000),
             system: sistema,
             messages: seguirMensajes,
-            ...(herramientas ? { tools: herramientas } : {}),
+            ...(herramientas.length ? { tools: herramientas } : {}),
           } as any);
           actual = stream;
           if (request.signal.aborted) stream.abort();
@@ -207,6 +267,19 @@ export async function POST(request: Request) {
             seguirMensajes = [...(seguirMensajes as unknown[]), { role: "assistant", content: final.content }];
             continue;
           }
+          if (final.stop_reason === "tool_use" && vuelta < MAX_VUELTAS - 1) {
+            const pedidas = ((final.content ?? []) as any[]).filter((b) => b?.type === "tool_use");
+            const resultados: unknown[] = [];
+            for (const b of pedidas) {
+              const etiqueta = etiquetaConsulta(String(b.name), b.input);
+              if (!consultas.includes(etiqueta)) consultas.push(etiqueta);
+              enviar({ tipo: "herramienta", etiqueta });
+              const salida = await ejecutarConexion(String(b.name), (b.input ?? {}) as Record<string, unknown>);
+              resultados.push({ type: "tool_result", tool_use_id: String(b.id), content: JSON.stringify(salida).slice(0, 30_000), ...("error" in salida ? { is_error: true } : {}) });
+            }
+            seguirMensajes = [...(seguirMensajes as unknown[]), { role: "assistant", content: final.content }, { role: "user", content: resultados }];
+            continue;
+          }
           aviso = avisoDeCorte(final.stop_reason);
           if (final.stop_reason === "refusal") estado = "cortado";
           break;
@@ -234,18 +307,18 @@ export async function POST(request: Request) {
 
       busquedas = Math.max(busquedas, busquedasVistas);
       const extraUsd = costoBusquedasUsd(busquedas);
-      const costoUsd = Math.round((costoClaudeUsd(uso, modelo.precio) + extraUsd) * 1_000_000) / 1_000_000;
+      const costoUsd = esG ? 0 : Math.round((costoClaudeUsd(uso, modelo.precio) + extraUsd) * 1_000_000) / 1_000_000;
       const citas = citasDeBloques(contenido);
       const [mensajeId] = await Promise.all([
         texto || estado !== "error"
-          ? guardarMensaje({ chatId, rol: "claude", texto: aviso && !texto ? aviso : texto, modelo: modelo.id, esfuerzo, estado, tokensEntrada: uso.entrada, tokensSalida: uso.salida, costoUsd, error, pensamiento, citas, busquedas })
+          ? guardarMensaje({ chatId, rol: "claude", texto: aviso && !texto ? aviso : texto, modelo: modelo.id, esfuerzo, estado, tokensEntrada: uso.entrada, tokensSalida: uso.salida, costoUsd, error, pensamiento, citas, herramientas: consultas, busquedas })
           : Promise.resolve(null),
-        anotarGastoClaude({ origen: "chat", modelo: modelo.id, precio: modelo.precio, uso, extraUsd, chatId, latenciaMs: Date.now() - inicio, resultado: estado === "error" ? "error" : estado === "cortado" ? "cortado" : texto ? "enviado" : "sin_texto", error }),
+        esG ? Promise.resolve() : anotarGastoClaude({ origen: "chat", modelo: modelo.id, precio: modelo.precio, uso, extraUsd, chatId, latenciaMs: Date.now() - inicio, resultado: estado === "error" ? "error" : estado === "cortado" ? "cortado" : texto ? "enviado" : "sin_texto", error }),
         actualizarChat(chatId, {}).catch(() => null),
       ]);
 
       // Título automático con el modelo más barato de la lista (solo en el chat nuevo y si respondió bien).
-      if (esNuevo && estado === "ok" && texto) {
+      if (esNuevo && estado === "ok" && texto && !esG) {
         const barato = modeloMasBarato(lista);
         if (barato) {
           try {
@@ -273,7 +346,7 @@ export async function POST(request: Request) {
       }
       vaciarCachePresupuestoClaude();
       if (estado === "error") enviar({ tipo: "error", mensaje: error, chatId });
-      else enviar({ tipo: "fin", chatId, mensajeId, estado, aviso, costoUsd, tokensEntrada: uso.entrada, tokensSalida: uso.salida, busquedas, citas, precioEstimado: modelo.precio.estimado });
+      else enviar({ tipo: "fin", chatId, mensajeId, estado, aviso, costoUsd, herramientas: consultas, tokensEntrada: uso.entrada, tokensSalida: uso.salida, busquedas, citas, precioEstimado: modelo.precio.estimado });
       cerrado = true;
       try {
         control.close();

@@ -230,3 +230,51 @@ test("saludo, lectura en voz alta y plantillas", () => {
   assert.deepEqual(leerPlantillas("roto"), []);
   assert.deepEqual(leerPlantillas([{ nombre: " A ", texto: " t " }, { nombre: "", texto: "x" }, 5]), [{ nombre: "A", texto: "t" }]);
 });
+
+// --- Conexiones del chat con el panel (solo lectura) ---------------------------------------
+
+import { CONEXIONES, ID_GEMINI, NOMBRES_CONEXIONES, declaracionesClaude, declaracionesGemini, errorDeArgumentos, esGemini, etiquetaConsulta, perfilDeArgs } from "@/lib/claude/conexiones";
+import { taparSalida } from "@/lib/claude/conexiones-servidor";
+
+test("conexiones: declaraciones para Claude y Gemini, todas de lectura", () => {
+  assert.equal(declaracionesClaude().length, CONEXIONES.length);
+  assert.equal(declaracionesGemini().length, CONEXIONES.length);
+  assert.ok(declaracionesClaude().every((d) => d.input_schema.type === "object" && /Solo lectura/.test(d.description)));
+  assert.ok(declaracionesGemini().every((d) => (d as any).parametersJsonSchema));
+  // Ninguna herramienta propone, crea, envía ni cambia nada.
+  assert.ok(NOMBRES_CONEXIONES.every((n) => !/^(proponer|crear|enviar|borrar|cambiar|lanzar)/.test(n)));
+  assert.equal(esGemini(ID_GEMINI), true);
+  assert.equal(esGemini("otro"), false);
+});
+
+test("conexiones: perfil obligatorio y validado, sin mezclar", () => {
+  assert.equal(perfilDeArgs({ perfil: "juridico" }), "juridico");
+  assert.equal(perfilDeArgs({ perfil: "todos" }), null);
+  assert.match(String(errorDeArgumentos("chats_que_esperan", {})), /perfil/i);
+  assert.equal(errorDeArgumentos("chats_que_esperan", { perfil: "marketing" }), null);
+  assert.equal(errorDeArgumentos("memoria_del_cerebro", { pregunta: "reglas" }), null);
+  assert.ok(errorDeArgumentos("memoria_del_cerebro", { pregunta: "x", perfil: "nada" }));
+  assert.ok(errorDeArgumentos("mapa_del_codigo", {}));
+  assert.ok(errorDeArgumentos("inventada", {}));
+});
+
+test("conexiones: etiquetas del chip «Consultó»", () => {
+  assert.equal(etiquetaConsulta("chats_que_esperan", { perfil: "juridico" }), "Chats de VITA");
+  assert.equal(etiquetaConsulta("mapa_del_codigo", {}), "Mapa del código");
+  assert.equal(etiquetaConsulta("memoria_del_cerebro", {}), "Memoria del Cerebro");
+  assert.equal(etiquetaConsulta("rara", {}), "Consulta del panel");
+});
+
+test("conexiones: la salida sale con los datos personales tapados", () => {
+  const v = taparSalida({ nombre: "María G.", ultimo: "Mi correo es ana@mail.com y mi cel 11 5555 0000", lista: [{ t: "llamame al 1155550000" }] });
+  const texto = JSON.stringify(v);
+  assert.doesNotMatch(texto, /ana@mail\.com/);
+  assert.doesNotMatch(texto, /1155550000/);
+  assert.doesNotMatch(texto, /5555 0000/);
+  assert.match(texto, /María G\./);
+});
+
+test("sistema con conexiones menciona la lectura y sin ellas no", () => {
+  assert.match(textoSistema({ hoy: "x", conexiones: true }), /SOLO LECTURA/);
+  assert.doesNotMatch(textoSistema({ hoy: "x" }), /SOLO LECTURA/);
+});

@@ -14,6 +14,7 @@ import { ESTILOS, MAX_INSTRUCCIONES, NOMBRE_ESTILO, type EstiloRespuesta } from 
 import { AVISO_COSTO_BUSQUEDA, type Cita } from "@/lib/claude/busqueda";
 import { chatAMarkdown, nombreArchivoChat } from "@/lib/claude/exportar";
 import { agruparChats, leerPlantillas, saludoPorHora, textoParaLeer, type Plantilla } from "@/lib/claude/grupos";
+import { ID_GEMINI, PREGUNTAS_CON_CONEXIONES } from "@/lib/claude/conexiones";
 import { leerEstadoClaude, type EstadoClaude } from "@/components/ia/preferencia-claude";
 import { Markdown } from "./markdown";
 import { UsoClaude } from "./uso-claude";
@@ -52,6 +53,8 @@ interface Mensaje {
   busquedas?: number;
   buscando?: boolean;
   citas?: Cita[];
+  herramientas?: string[];
+  consultando?: boolean;
   adjuntos?: AdjuntoMeta[];
 }
 
@@ -147,6 +150,7 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
   const [esfuerzo, setEsfuerzo] = useState<Esfuerzo | "">("");
   const [pensarMas, setPensarMas] = useState(false);
   const [busquedaWeb, setBusquedaWeb] = useState(false);
+  const [conexiones, setConexiones] = useState(true);
   const [instrucciones, setInstrucciones] = useState("");
   const [estilo, setEstilo] = useState<EstiloRespuesta>("normal");
   const [ajustesAbiertos, setAjustesAbiertos] = useState(false);
@@ -189,14 +193,16 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
     setHora(new Date().getHours());
     void leerEstadoClaude().then((e) => {
       setEstado(e);
-      let guardado: { modelo?: string; esfuerzo?: string; pensarMas?: boolean; plegado?: boolean } = {};
+      let guardado: { modelo?: string; esfuerzo?: string; pensarMas?: boolean; plegado?: boolean; conexiones?: boolean } = {};
       try {
         guardado = JSON.parse(localStorage.getItem(PREF) ?? "{}") ?? {};
         setPlantillas(leerPlantillas(JSON.parse(localStorage.getItem(PLANTILLAS) ?? "[]")));
       } catch {
         /* nada guardado */
       }
-      const m = e.modelos.find((x) => x.id === guardado.modelo)?.id ?? e.predeterminado ?? e.modelos[0]?.id ?? "";
+      const todos = [...e.modelos, ...(e.gemini ? [e.gemini] : [])];
+      const m = todos.find((x) => x.id === guardado.modelo)?.id ?? e.predeterminado ?? todos[0]?.id ?? "";
+      setConexiones(guardado.conexiones !== false);
       setModelo(m);
       setPensarMas(guardado.pensarMas === true);
       setLateralPlegado(guardado.plegado === true);
@@ -207,11 +213,11 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
   useEffect(() => {
     if (!modelo) return;
     try {
-      localStorage.setItem(PREF, JSON.stringify({ modelo, esfuerzo, pensarMas, plegado: lateralPlegado }));
+      localStorage.setItem(PREF, JSON.stringify({ modelo, esfuerzo, pensarMas, plegado: lateralPlegado, conexiones }));
     } catch {
       /* modo privado */
     }
-  }, [modelo, esfuerzo, pensarMas, lateralPlegado]);
+  }, [modelo, esfuerzo, pensarMas, lateralPlegado, conexiones]);
 
   const cargarChats = useCallback(async (archivados: boolean, q: string) => {
     const qs = new URLSearchParams();
@@ -280,9 +286,11 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
     []
   );
 
-  const modeloActual = estado?.modelos.find((m) => m.id === modelo) ?? null;
+  const todosModelos = useMemo(() => [...(estado?.modelos ?? []), ...(estado?.gemini ? [estado.gemini] : [])], [estado]);
+  const modeloActual = todosModelos.find((m) => m.id === modelo) ?? null;
+  const esGeminiSel = modelo === ID_GEMINI;
   const esfuerzosModelo = modeloActual?.esfuerzos ?? [];
-  const bloqueado = !hayClave || !estado?.hayClave || !!estado?.presupuesto?.bloquea || !modeloActual;
+  const bloqueado = esGeminiSel ? !estado?.gemini : !hayClave || !estado?.hayClave || !!estado?.presupuesto?.bloquea || !modeloActual;
   const aceptaImagenes = !!modeloActual?.imagenes;
   const aceptaPdf = !!modeloActual?.pdf;
   const aceptaArchivos = aceptaImagenes || aceptaPdf;
@@ -325,11 +333,12 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
         tokensSalida: m.tokens_salida,
         pensamiento: m.pensamiento ?? "",
         citas: m.citas ?? [],
+        herramientas: m.herramientas ?? [],
         busquedas: m.busquedas ?? 0,
         adjuntos: m.adjuntos ?? [],
       }))
     );
-    if (c.modelo && estado?.modelos.some((m) => m.id === c.modelo)) setModelo(c.modelo);
+    if (c.modelo && todosModelos.some((m) => m.id === c.modelo)) setModelo(c.modelo);
     if (c.esfuerzo) setEsfuerzo(c.esfuerzo);
   }
 
@@ -564,7 +573,8 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
           modelo,
           esfuerzo: esfuerzo || null,
           pensarMas,
-          busquedaWeb,
+          busquedaWeb: busquedaWeb && !esGeminiSel,
+          conexiones,
           instrucciones: instrucciones.trim() || null,
           estilo,
         }),
@@ -597,8 +607,9 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
             }
             if (ev.aviso) cambiar((m) => ({ ...m, aviso: ev.aviso }));
           } else if (ev.tipo === "pensando") cambiar((m) => ({ ...m, pensamiento: (m.pensamiento ?? "") + ev.texto }));
+          else if (ev.tipo === "herramienta") cambiar((m) => ({ ...m, consultando: true, herramientas: (m.herramientas ?? []).includes(ev.etiqueta) ? m.herramientas : [...(m.herramientas ?? []), ev.etiqueta] }));
           else if (ev.tipo === "buscando") cambiar((m) => ({ ...m, buscando: true, busquedas: (m.busquedas ?? 0) + 1 }));
-          else if (ev.tipo === "texto") cambiar((m) => ({ ...m, texto: m.texto + ev.texto, buscando: false }));
+          else if (ev.tipo === "texto") cambiar((m) => ({ ...m, texto: m.texto + ev.texto, buscando: false, consultando: false }));
           else if (ev.tipo === "titulo") {
             setTituloChat(ev.titulo);
             setChats((cs) => cs.map((c) => (c.id === ev.chatId ? { ...c, titulo: ev.titulo } : c)));
@@ -607,6 +618,8 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
               ...m,
               idServidor: ev.mensajeId ?? undefined,
               buscando: false,
+              consultando: false,
+              herramientas: ev.herramientas?.length ? ev.herramientas : m.herramientas,
               estado: ev.estado === "cortado" ? "cortado" : "ok",
               aviso: ev.aviso ?? m.aviso ?? null,
               costoUsd: ev.costoUsd,
@@ -842,7 +855,7 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
           </div>
         </header>
 
-        {!hayClave || (estado && !estado.hayClave) ? (
+        {esGeminiSel ? null : !hayClave || (estado && !estado.hayClave) ? (
           <p className="cl-banda cl-banda-aviso" role="alert">
             Falta cargar la clave de Claude en Vercel (variable ANTHROPIC_API_KEY). La cargan los dueños; mientras tanto podés ver los chats guardados.
           </p>
@@ -896,7 +909,7 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
                   ✻
                 </p>
                 <p className="cl-vacio-titulo">{saludo}, ¿en qué te ayudo?</p>
-                <p className="cl-nota">Es un chat aparte de Jarvis: no ve el panel. Elegí modelo y esfuerzo abajo.</p>
+                <p className="cl-nota">{conexiones ? "Puede consultar el panel, el Cerebro y el mapa del código (solo lectura; nombres y teléfonos tapados). No cambia nada: para eso está Jarvis." : "Con «Conexiones» apagadas no ve el panel. Elegí modelo y esfuerzo abajo."}</p>
                 <ul className="cl-sugerencias" aria-label="Ideas para empezar">
                   {SUGERENCIAS.map((s) => (
                     <li key={s.nombre}>
@@ -906,6 +919,20 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
                     </li>
                   ))}
                 </ul>
+                {conexiones ? (
+                  <>
+                    <p className="cl-preguntas-titulo">Probá preguntarle al panel (consulta en vivo, solo lectura):</p>
+                    <ul className="cl-sugerencias" aria-label="Preguntas sobre el panel">
+                      {PREGUNTAS_CON_CONEXIONES.map((q) => (
+                        <li key={q}>
+                          <button type="button" className="cl-sugerencia" onClick={() => usarPlantilla({ nombre: q, texto: q })}>
+                            {q}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ) : null}
               </div>
             ) : null}
             {mensajes.map((m) =>
@@ -981,6 +1008,16 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
                       <p className="cl-nota cl-pensando" role="status">
                         {m.buscando ? "Buscando en la web…" : "Escribiendo…"}
                       </p>
+                    ) : null}
+                    {m.herramientas?.length ? (
+                      <ul className={`cl-consulto ${m.consultando ? "cl-consultando" : ""}`} aria-label="Consultas que hizo en el panel">
+                        <li className="cl-consulto-rotulo">Consultó:</li>
+                        {m.herramientas.map((h) => (
+                          <li key={h} className="cl-consulto-chip">
+                            {h}
+                          </li>
+                        ))}
+                      </ul>
                     ) : null}
                     {m.buscando && m.texto ? (
                       <p className="cl-nota cl-pensando" role="status">
@@ -1129,8 +1166,11 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
                   Pensar más
                 </button>
               ) : null}
-              <button type="button" className="cl-herr" aria-pressed={busquedaWeb} aria-describedby="cl-costo-web" title={AVISO_COSTO_BUSQUEDA} onClick={() => setBusquedaWeb((v) => !v)}>
+              <button type="button" className="cl-herr" aria-pressed={busquedaWeb && !esGeminiSel} disabled={esGeminiSel} aria-describedby="cl-costo-web" title={esGeminiSel ? "La búsqueda web es de Claude" : AVISO_COSTO_BUSQUEDA} onClick={() => setBusquedaWeb((v) => !v)}>
                 Búsqueda web
+              </button>
+              <button type="button" className="cl-herr" aria-pressed={conexiones} title="Que el chat pueda consultar el panel, el Cerebro y el mapa del código (solo lectura, sin datos personales)" onClick={() => setConexiones((v) => !v)}>
+                Conexiones
               </button>
               {voz.dictado ? (
                 <button type="button" className="cl-herr" aria-pressed={dictando} disabled={bloqueado} onClick={dictar}>
@@ -1142,10 +1182,10 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
               <label htmlFor="cl-modelo" className="sr-only">
                 Modelo
               </label>
-              <select id="cl-modelo" className="cl-select" value={modelo} disabled={!estado?.modelos.length || generando} onChange={(e) => setModelo(e.target.value)}>
+              <select id="cl-modelo" className="cl-select" value={modelo} disabled={!todosModelos.length || generando} onChange={(e) => setModelo(e.target.value)}>
                 {!estado ? <option value="">Cargando modelos…</option> : null}
-                {estado && estado.modelos.length === 0 ? <option value="">Sin modelos</option> : null}
-                {estado?.modelos.map((m) => (
+                {estado && todosModelos.length === 0 ? <option value="">Sin modelos</option> : null}
+                {todosModelos.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.nombre}
                   </option>
@@ -1177,7 +1217,7 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
               )}
             </span>
           </div>
-          {busquedaWeb ? (
+          {busquedaWeb && !esGeminiSel ? (
             <p id="cl-costo-web" className="cl-nota cl-aviso">
               Búsqueda web activada. {AVISO_COSTO_BUSQUEDA}
             </p>
@@ -1186,7 +1226,9 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
               {AVISO_COSTO_BUSQUEDA}
             </span>
           )}
-          {modeloActual ? (
+          {esGeminiSel ? (
+            <p className="cl-nota cl-precio">Gemini cuenta en el tope de Gemini del panel (USD 30 al mes), no en el de Claude.</p>
+          ) : modeloActual ? (
             <p className="cl-nota cl-precio">
               {modeloActual.nombre}: USD {String(modeloActual.precioEntradaMillon).replace(".", ",")} por millón de tokens de entrada y USD {String(modeloActual.precioSalidaMillon).replace(".", ",")} de salida{modeloActual.precioEstimado ? " (estimado)" : ""}.
             </p>
