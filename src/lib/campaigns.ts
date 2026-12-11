@@ -1,4 +1,5 @@
 import { insertMessageRow } from "@/lib/messaging";
+import { topeDiarioDeCampana } from "@/lib/campanas/tope-diario";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendWhatsAppTemplate } from "@/lib/whatsapp/client";
 import { findOrCreateConversation } from "@/lib/contacts";
@@ -356,18 +357,10 @@ async function tickLocked(
       .gte("sent_at", startOfToday.toISOString());
 
     if (wa) faltanHoyWa = Math.min(faltanHoyWa, campaign.daily_send_limit - (sentToday ?? 0));
-    // 14/11 (solo Wasender): el límite de la campaña frena el día, no la campaña: mañana sigue sola
-    // (lunes a sábado sin tener que reanudarla a mano). Meta queda como estaba.
-    if (wa && (sentToday ?? 0) >= campaign.daily_send_limit) {
-      return { campaignId, action: "daily_limit_reached", detail: `La campaña llegó a su límite de ${campaign.daily_send_limit} envíos por hoy. Mañana sigue sola.` };
-    }
-    if ((sentToday ?? 0) >= campaign.daily_send_limit) {
-      await supabase
-        .from("campaigns")
-        .update({ status: "pausada", pause_reason: "Límite diario alcanzado", paused_at: new Date().toISOString() })
-        .eq("id", campaignId);
-      return { campaignId, action: "daily_limit_reached" };
-    }
+    // 14/11: el límite de la campaña frena el día, no la campaña: mañana sigue sola (lunes a sábado sin tener que
+    // reanudarla a mano). 11/12 (QA B4): Meta hace lo mismo que Wasender; antes quedaba pausada para siempre.
+    const tope = topeDiarioDeCampana({ proveedor: wa ? "wasender" : "meta", enviadosHoy: sentToday ?? 0, limite: campaign.daily_send_limit });
+    if (tope) return { campaignId, action: "daily_limit_reached", detail: tope.detalle };
   }
 
   // 3) ¿Ya pasó el intervalo (al azar, entre min y max) desde el último
