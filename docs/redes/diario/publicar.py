@@ -5,6 +5,19 @@
 # 3) espera a que cada URL responda 200
 # 4) escribe docs/redes/diario/<fecha>/programar.json (una entrada por publicación, lista para createScheduledPost)
 import json, os, re, shutil, subprocess, sys, time, datetime, urllib.request
+import urllib.error
+
+
+def desde_afuera(u):
+    """True si la URL responde 200 desde un servidor externo (Firecrawl)."""
+    try:
+        body = json.dumps({'url': u, 'formats': ['markdown']}).encode()
+        req = urllib.request.Request('https://api.firecrawl.dev/v2/scrape', data=body, method='POST',
+                                     headers={'Content-Type': 'application/json', 'Authorization': 'Bearer x'})
+        d = json.loads(urllib.request.urlopen(req, timeout=90).read())
+        return d.get('success') and d.get('data', {}).get('metadata', {}).get('statusCode') == 200
+    except Exception:
+        return False
 
 FECHA = sys.argv[1]
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -136,6 +149,11 @@ if '--sin-push' not in sys.argv:
             try:
                 req = urllib.request.Request(u, method='HEAD')
                 if urllib.request.urlopen(req, timeout=15).status == 200:
+                    pend.discard(u)
+            except urllib.error.HTTPError as e:
+                # 11/12: Vercel muestra su control de seguridad (403) a esta máquina;
+                # en ese caso se comprueba desde afuera con Firecrawl (la clave la pone el proxy).
+                if e.code == 403 and desde_afuera(u):
                     pend.discard(u)
             except Exception:
                 pass

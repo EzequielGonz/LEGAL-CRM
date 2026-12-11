@@ -35,6 +35,7 @@ fuentes: ORDENES.md (reglas 16 y 17), docs/redes/diario/ (BRIEF, TAREA-DIARIA, S
   - `python3 docs/redes/diario/motor/revisar_reel.py <mp4>`
 - **Tiempos:** ~100–155 s por reel; 8 reels con `-j 3` en ~8–10 min. 3D cuadro a cuadro: ~9–10 min por reel, por eso se usan placas.
 - **Revisión automática:** hoja de contactos (un cuadro cada 0,5 s), formato, peso, LUFS, pico, silencios, zonas seguras, textos encimados, subtítulo sobre objeto, cuadros partidos (en calibración) y duración de 28 a 35 s. En curso (equipo v3): transcripción con faster-whisper comparada con el guion, control cuadro por cuadro de las transiciones y tamaño mínimo de letra.
+- **Estado al 11/12 05:45:** motor dado por listo (`motor/LISTO.md`). Los 8 reels del 11/12 pasaron la revisión y salieron programados. Lo pendiente de la v3 sigue en `motor/TRASPASO.md` y no frena la producción.
 - **Estado al 11/12 04:15:** v2 entregada (sin carteles, cara según la emoción, cierre de 2 s como máximo con la frase final del personaje, transiciones de 6 cuadros, un lugar por reel, noche azul, objetos vivos, `--variantes` probado). **No está listo** (`motor/LISTO.md` no existe). El equipo v3 corrige: fondos con modelos y cielos CC0 de Poly Haven (en `motor/reel/assets-cc0/`), boca por sílabas, noche real, 8–9 escenas de 25–30 s, gancho de Autos (presupuesto que se estira), texto mínimo legible, subtítulos fuera de los objetos, audio verificado por transcripción, objetos que faltan (radiografía, casco, termómetro), notificación «ALTA MÉDICA» legible, placa de cierre por marca y mejor música.
 - **Detalle técnico:** `motor/README.md`, `motor/TRASPASO.md`, `motor/GUIONES.md`.
 
@@ -64,3 +65,7 @@ fuentes: ORDENES.md (reglas 16 y 17), docs/redes/diario/ (BRIEF, TAREA-DIARIA, S
 - Los comentarios y los mensajes de Instagram y Facebook **no les llegan a los bots** (el CRM solo recibe WhatsApp). Los contestan los dueños a mano hasta que se conecte Meta (pasos en la conversación del 10/12; el código espera a que termine la sesión del panel).
 - Sin placa de video en la nube. La PC del dueño (DESKTOP-18ERABB) no se pudo conectar por Remote Control: la carpeta figura como «no disponible».
 - ElevenLabs casi sin crédito hasta ~23/12: la voz va con edge-tts.
+
+## 11/12: Vercel y la verificación
+
+Desde la máquina de la nube las landings devuelven el control de seguridad de Vercel (403), incluso `robots.txt`. Desde un servidor externo (Firecrawl) responden 200 y Metricool copia los archivos sin problema. `publicar.py` ahora, ante un 403, comprueba la URL desde afuera.

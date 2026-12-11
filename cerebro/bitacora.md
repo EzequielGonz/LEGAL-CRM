@@ -252,3 +252,11 @@ description: Diario de sesiones y aprendizajes. Lo más nuevo arriba. Una entrad
 - **Kit de marca** en `.claude/referencias/redes/kit/` (colores, letras y contrastes medidos, sin rediseño). Los logos de las landings ya eran los originales.
 - **Skills:** 4 skills del proyecto actualizadas con skill-doctor (respaldo fuera del repo y en git).
 - **Aprendido:** el contenido de Instagram y Facebook no llega a los bots (solo WhatsApp), por eso el cierre va al WhatsApp. La PC del dueño no se pudo usar desde la nube (carpeta «no disponible»). El complemento naksha repite su aviso de cierre aunque no haya nada que aplicar.
+
+## 11/12, madrugada: primer día de producción diaria
+
+- **Publicado:** 24 piezas del 11/12 de las 4 marcas, alojadas en las landings y programadas en Metricool (09:30, 11:00, 13:30, 18:00, 19:30 y 20:30). Informe en `docs/redes/diario/2026-12-11/INFORME.md`.
+- **Motor:** `LISTO.md` creado; la tarea diaria produce desde el 12/12.
+- **Arreglado:** textos que no entraban en los estáticos, la lámina de dato sin cifra, y el auto que aparecía en Marketing por la palabra «automático».
+- **Aprendido:** Vercel bloquea a la máquina de la nube con su control de seguridad; se verifica desde afuera con Firecrawl.
+- **Herramientas:** motor propio, faster-whisper, Firecrawl, Metricool.
