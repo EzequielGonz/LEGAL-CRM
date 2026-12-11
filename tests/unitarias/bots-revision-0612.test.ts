@@ -141,7 +141,9 @@ test("asignaciones: valida perfil, versión y publicación antes de escribir", (
   assert.throws(() => comprobarAsignacion(ag, { rubroId: rubroIdDe("marketing"), version: 1, estado: "apagada" }), /otro perfil/);
   assert.throws(() => comprobarAsignacion(ag, { rubroId: rubro, version: 4, estado: "apagada" }), /versión/);
   assert.throws(() => comprobarAsignacion(ag, { rubroId: rubro, version: 3, estado: "activa" }), /publicada/);
-  assert.doesNotThrow(() => comprobarAsignacion(ag, { rubroId: rubro, version: 3, estado: "activa", ganoComparacion: true }));
+  // 11/12 (Dirección): ganar la comparación sin evaluación aprobada ya no alcanza.
+  assert.throws(() => comprobarAsignacion(ag, { rubroId: rubro, version: 3, estado: "activa", ganoComparacion: true }), /evaluación/);
+  assert.doesNotThrow(() => comprobarAsignacion(ag, { rubroId: rubro, version: 3, estado: "activa", ganoComparacion: true, evaluacionAprobada: true }));
   assert.doesNotThrow(() => comprobarAsignacion(ag, { rubroId: rubro, version: 2, estado: "pausada" }));
 });
 
