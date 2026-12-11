@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useSondeo } from "@/lib/sondeo/use-sondeo";
+import { firmaDe } from "@/lib/sondeo/reglas";
 import { PedirAJarvis } from "@/components/resumen/pedir-a-jarvis";
 import { pareceDatoPersonal } from "@/lib/bandeja-claude";
 import { NOMBRE_TIPO, TIPOS_CONOCIMIENTO, validarEntrada, type TipoConocimiento } from "@/lib/cerebro/conocimiento";
@@ -177,26 +179,22 @@ export function BarraMando({ alPensar }: { alPensar: (pensando: boolean) => void
 
   // Ordenale: el estado real de las tareas creadas, cada 15 s mientras se siga la orden
   // (no depende del paso de la barra: sigue después de arrancar).
+  // 11/12 noche (auditoría C8): con la pestaña oculta no consulta, al volver se pone al día y, si las tareas no
+  // cambian, afloja a 30 s y 60 s.
   const idsOrden = idsAConsultar(seguida);
-  useEffect(() => {
-    if (!idsOrden) return;
-    let vivo = true;
-    const leer = async () => {
-      try {
-        const r = await fetch(`/api/cerebro/tareas?ids=${encodeURIComponent(idsOrden)}`, { cache: "no-store" });
-        const j = await r.json().catch(() => ({}));
-        if (vivo && r.ok) setEstados(j.tareas ?? []);
-      } catch {
-        /* se reintenta en la próxima vuelta */
-      }
-    };
-    void leer();
-    const t = setInterval(leer, 15000);
-    return () => {
-      vivo = false;
-      clearInterval(t);
-    };
+  const firmaTareas = useRef<string | null>(null);
+  const leerTareas = useCallback(async () => {
+    if (!idsOrden) return false;
+    const r = await fetch(`/api/cerebro/tareas?ids=${encodeURIComponent(idsOrden)}`, { cache: "no-store" });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return false;
+    const firma = firmaDe(j.tareas ?? []);
+    if (firma === firmaTareas.current) return false;
+    firmaTareas.current = firma;
+    setEstados(j.tareas ?? []);
+    return true;
   }, [idsOrden]);
+  useSondeo(leerTareas, { baseMs: 15_000, quietoMs: 30_000, dormidoMs: 60_000 }, { clave: idsOrden ?? "", activo: !!idsOrden, alMontar: true });
 
   async function guardarEnsenanza() {
     setCargando(true);

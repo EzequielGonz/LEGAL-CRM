@@ -109,3 +109,17 @@ test("migración 0707: repetible, sin borrados y sin permisos para anon ni authe
   for (const m of sentencias.matchAll(/create index[^;]*/gi)) assert.match(m[0], /concurrently if not exists/i);
   assert.match(sentencias, /where source = 'landing' and phone is not null/);
 });
+
+test("sondeos: lista de Chats, barra del Cerebro y Oficina pausan ocultos y no redibujan si no cambió", () => {
+  const lista = leer("src/components/inbox/conversation-list.tsx");
+  assert.match(lista, /useSondeo\(load, RITMO_LISTA/);
+  assert.match(lista, /if \(cambio\) setItems/);
+  const barra = leer("src/components/cerebro/barra-mando.tsx");
+  assert.match(barra, /useSondeo\(leerTareas/);
+  assert.doesNotMatch(barra, /setInterval\(leer, 15000\)/);
+  const ruta = leer("src/app/api/oficina/route.ts");
+  assert.match(ruta, /sinCambios: true/);
+  const ofi = leer("src/lib/oficina/servidor.ts");
+  // el arranque y Gemini se piden antes de esperar las tareas (una sola tanda)
+  assert.ok(ofi.indexOf("const extra = Promise.all") < ofi.indexOf("await consultar(COLUMNAS_LISTA_OFICINA, true)"));
+});
