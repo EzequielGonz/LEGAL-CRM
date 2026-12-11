@@ -54,6 +54,8 @@ import { conTiempoYReintento, esFallaTransitoria, MARCA_FALLA_MODELO } from "@/l
 import { marcaDeTiempo } from "@/lib/agentes/tiempo-historial";
 import { modoDelContacto } from "@/lib/agentes/entrante";
 import { historialConPlantillas } from "@/lib/agentes/historial-servidor";
+import { respuestaAnteCierre } from "@/lib/agentes/ante-cierre";
+import { cierreClaroDe } from "@/lib/hoy/descartes";
 import { esPostergaFirme, instruccionUltimaRespuesta } from "@/lib/agentes/plantillas-en-historial";
 import { motivoParaNoResponder, TEXTO_SIN_RESPUESTA } from "@/lib/agentes/automaticos";
 import { bloqueFichaNegocio, leerFichaNegocio } from "@/lib/agentes/ficha-negocio";
@@ -576,6 +578,13 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
         retenido = v.motivos;
       }
     }
+  }
+  // 11/12 (pedido del dueño): si la persona cerró la charla, el bot no le contesta con otra pregunta de venta.
+  // Ante un cierre claro sale una despedida corta; ante una baja, nada (la baja la registra la herramienta o el motor).
+  if (!toolCtx.cierre && !escalated && !retenido) {
+    const anteCierre = respuestaAnteCierre(cierreClaroDe(toolCtx.ultimoEntrante), finalText);
+    finalText = anteCierre.texto;
+    if (anteCierre.silencio) toolCtx.silencioPedido = true;
   }
   // 4/12 · auditoría: un turno sin texto ya no deja a la persona en silencio sin que nadie se entere.
   const sinTexto = destinoSinTexto({ texto: finalText, retenido: !!retenido, derivado: escalated, detencionPendiente: !!toolCtx.pendingDetention, silencioPedido: !!toolCtx.silencioPedido, herramientasUsadas: uso.herramientas.length });

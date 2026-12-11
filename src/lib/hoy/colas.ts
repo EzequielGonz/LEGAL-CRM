@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { cierreClaroDe, descarteDe, type CierreClaro, type Descarte } from "@/lib/hoy/descartes";
+import { cierreClaroDe, cierreDelUltimoMensajeDeLaPersona, descarteDe, type CierreClaro, type Descarte } from "@/lib/hoy/descartes";
 import { aplicarCondiciones, indicadorPorClave } from "@/lib/indicadores";
 import { enTandas, leerTodasLasPaginas } from "@/lib/cifras/paginar";
 import { esperaAUnaPersona, estadoDeRespuesta, puedeCerrarseSolo, type EstadoDeRespuesta, type TurnoDelBot } from "@/lib/hoy/sin-respuesta";
@@ -299,3 +299,58 @@ export function captadoEsperaDeMas(capturadoEn: string | null | undefined, ahora
   return Number.isFinite(t) && ahora.getTime() - t > ESPERA_CAPTADO_HORAS * 3_600_000;
 }
 
+
+/** Días hacia atrás en que se buscan cierres con respuesta posterior del bot. */
+export const DIAS_CIERRES_CON_BOT = 60;
+
+/**
+ * 11/12 (decisión del coordinador): oportunidades abiertas cuyo último mensaje de la persona es un cierre claro o una
+ * baja, aunque después le haya escrito el bot (por eso no aparecen en «Esperan tu respuesta»). Solo lectura: las cierra
+ * el motor de descartes en su vuelta normal. Si una tanda de mensajes no se puede leer completa, esas charlas no se
+ * cierran (mejor de menos que de más).
+ */
+export async function cierresConRespuestaPosterior(rubroId: string): Promise<
+  { conversationId: string; contactId: string | null; desde: string; texto: string | null; nombre: string | null; oportunidadId: string; captado: false; respuesta: null; descarte: Descarte; cierre: CierreClaro }[]
+> {
+  const s = createAdminClient();
+  const limite = new Date(Date.now() - DIAS_CIERRES_CON_BOT * 24 * 3600 * 1000).toISOString();
+  const lectura = await leerTodasLasPaginas<any>(
+    (desde, hasta) =>
+      (s.from("opportunities") as any)
+        .select("id, conversation_id, contact_id, last_inbound_at, attention_category, capture_state")
+        .eq("rubro_id", rubroId)
+        .not("conversation_id", "is", null)
+        .not("capture_state", "in", "(captado,perdido)")
+        .gte("last_inbound_at", limite)
+        .order("id", { ascending: true })
+        .range(desde, hasta),
+    { pagina: 1000, tope: TOPE_CANDIDATOS_TE_ESCRIBIO }
+  );
+  if (!lectura.completa) throw new Error(`Más de ${TOPE_CANDIDATOS_TE_ESCRIBIO} oportunidades abiertas: no se buscan cierres.`);
+  const opps = (lectura.filas as any[]).filter((o) => o.attention_category !== "detencion");
+  if (!opps.length) return [];
+  const oppDe = new Map(opps.map((o) => [o.conversation_id as string, o]));
+  const salida: Awaited<ReturnType<typeof cierresConRespuestaPosterior>> = [];
+  for (const tanda of enTandas([...oppDe.keys()], 100)) {
+    const desdeTanda = tanda.map((id) => oppDe.get(id)!.last_inbound_at as string).sort()[0];
+    const { data, error } = await s
+      .from("messages")
+      .select("conversation_id, direction, created_at, body")
+      .in("conversation_id", tanda)
+      .eq("direction", "entrante")
+      .is("duplicate_of", null)
+      .gte("created_at", desdeTanda)
+      .order("created_at", { ascending: false })
+      .limit(1000);
+    if (error) throw error;
+    const porChat = new Map<string, MensajeDeCola[]>();
+    for (const m of (data ?? []) as MensajeDeCola[]) porChat.set(m.conversation_id, [...(porChat.get(m.conversation_id) ?? []), m]);
+    for (const [conversationId, mensajes] of porChat) {
+      const c = cierreDelUltimoMensajeDeLaPersona(mensajes);
+      const o = oppDe.get(conversationId);
+      if (!c || !o) continue;
+      salida.push({ conversationId, contactId: (o.contact_id as string | null) ?? null, desde: c.desde, texto: null, nombre: null, oportunidadId: o.id as string, captado: false, respuesta: null, descarte: c.cierre.descarte, cierre: c.cierre });
+    }
+  }
+  return salida;
+}

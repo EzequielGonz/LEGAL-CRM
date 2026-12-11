@@ -16,7 +16,7 @@
  */
 import { rubroIdDe } from "@/lib/indicadores";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
-import { colasDeHoy } from "@/lib/hoy/colas";
+import { cierresConRespuestaPosterior, colasDeHoy } from "@/lib/hoy/colas";
 import { setOpportunityState } from "@/lib/opportunities";
 import { puedeCerrarseSolo, type EstadoDeRespuesta } from "@/lib/hoy/sin-respuesta";
 import type { CierreClaro } from "@/lib/hoy/descartes";
@@ -43,6 +43,15 @@ export function descartesVencidos<T extends { desde: string; oportunidadId: stri
   });
 }
 
+/**
+ * 11/12 (decisión del coordinador): suma a los descartes de la cola los cierres claros cuyo último mensaje de la
+ * persona es un cierre aunque después le haya escrito el bot. Sin repetir oportunidades: manda la de la cola. Pura.
+ */
+export function unirDescartes<T extends { oportunidadId: string | null }, U extends { oportunidadId: string | null }>(cola: T[], cierres: U[]): (T | U)[] {
+  const ya = new Set(cola.map((d) => d.oportunidadId));
+  return [...cola, ...cierres.filter((c) => c.oportunidadId && !ya.has(c.oportunidadId))];
+}
+
 export async function cerrarDescartesAutomaticos(opts: { ahora?: Date } = {}): Promise<{ cerrados: number; errores: number; porPerfil: Record<string, number> }> {
   const ahora = opts.ahora ?? new Date();
   const r = { cerrados: 0, errores: 0, porPerfil: {} as Record<string, number> };
@@ -58,7 +67,15 @@ export async function cerrarDescartesAutomaticos(opts: { ahora?: Date } = {}): P
       console.error(`[descartes] no se pudo leer ${perfil}:`, err?.message ?? err);
       continue;
     }
-    for (const d of descartesVencidos(descartes, ahora)) {
+    // 11/12: también los que cerraron y el bot les escribió después (no aparecen en la cola: el último fue el bot).
+    let conBot: Awaited<ReturnType<typeof cierresConRespuestaPosterior>> = [];
+    try {
+      conBot = await cierresConRespuestaPosterior(rubroId);
+    } catch (err: any) {
+      r.errores++;
+      console.error(`[descartes] no se pudieron leer los cierres de ${perfil}:`, err?.message ?? err);
+    }
+    for (const d of descartesVencidos(unirDescartes(descartes, conBot), ahora)) {
       try {
         const motivo =
           d.cierre?.tipo === "baja"
@@ -72,7 +89,8 @@ export async function cerrarDescartesAutomaticos(opts: { ahora?: Date } = {}): P
           actor: "sistema",
           reason: motivo,
           // 11/12: con el motivo de atención del grupo «No interesados» (ya resuelto, desinterés, baja…).
-          extra: { capture_reason: motivo, ...(d.cierre ? { attention_reason: d.cierre.motivoAtencion } : {}) },
+          // Un cierre claro deja de figurar «Interesado» (la persona dijo que no).
+          extra: { capture_reason: motivo, ...(d.cierre ? { attention_reason: d.cierre.motivoAtencion, interest_state: null, interest_state_reason: null } : {}) },
         });
         // 11/12 (pedido del dueño): la baja usa la detención que ya existe (`no_contacto`): no sale nada más.
         if (d.cierre?.detencion && d.contactId) {

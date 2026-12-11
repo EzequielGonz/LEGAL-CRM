@@ -214,3 +214,58 @@ test("B1 bis: no se marca «interesado» si el último mensaje de la persona es 
   assert.equal(interesBloqueadoPorCierre("Me interesa, ¿cuánto sale?"), false);
   assert.equal(interesBloqueadoPorCierre(null), false);
 });
+
+// ---- B1 ter (11/12, decisión del coordinador): el cierre se mira en el último mensaje de la persona,
+// aunque después el bot le haya escrito. Solo un mensaje nuevo de la persona reabre la charla.
+import { cierreDelUltimoMensajeDeLaPersona, ultimoMensajeDeLaPersona } from "@/lib/hoy/descartes";
+import { unirDescartes } from "@/lib/hoy/descartes-motor";
+import { respuestaAnteCierre, DESPEDIDA_ANTE_CIERRE } from "@/lib/agentes/ante-cierre";
+import { validarTextoSalida } from "@/lib/agentes/contrato";
+
+const msj = (direction: "entrante" | "saliente", body: string, h: number) => ({ direction, body, created_at: hace(h) });
+
+test("B1 ter: cierre de la persona + respuesta posterior del bot → sigue siendo cierre (el bot no reabre)", () => {
+  const r = cierreDelUltimoMensajeDeLaPersona([msj("saliente", "Hola, ¿en qué te ayudo?", 10), msj("entrante", "Ya lo resolví muchas gracias", 8), msj("saliente", "¿Querés que te llamemos igual?", 7.9)]);
+  assert.equal(r?.cierre.tipo, "cierre");
+  assert.equal(r?.cierre.motivoAtencion, "caso_resuelto");
+  assert.equal(r?.desde, hace(8));
+  const baja = cierreDelUltimoMensajeDeLaPersona([msj("entrante", "No me escriban más", 3), msj("saliente", "Perdón por la molestia", 2.9)]);
+  assert.equal(baja?.cierre.tipo, "baja");
+});
+
+test("B1 ter: cierre + bot + la persona vuelve a escribir algo que no es cierre → sigue abierta", () => {
+  const mensajes = [msj("entrante", "Ya lo resolví", 9), msj("saliente", "¡Genial!", 8.9), msj("entrante", "Igual quería consultar por otro tema", 2)];
+  assert.equal(cierreDelUltimoMensajeDeLaPersona(mensajes), null);
+  assert.equal(ultimoMensajeDeLaPersona(mensajes)?.body, "Igual quería consultar por otro tema");
+  assert.equal(cierreDelUltimoMensajeDeLaPersona([]), null);
+});
+
+test("B1 ter: «Interesado» usa el mismo criterio (último mensaje de la persona, aunque el bot haya escrito después)", () => {
+  const cerrada = [msj("entrante", "No me interesa", 5), msj("saliente", "¿Seguro? Tenemos opciones", 4)];
+  assert.equal(interesBloqueadoPorCierre(ultimoMensajeDeLaPersona(cerrada)?.body), true);
+  const reabierta = [...cerrada, msj("entrante", "Bueno, contame cuánto sale", 1)];
+  assert.equal(interesBloqueadoPorCierre(ultimoMensajeDeLaPersona(reabierta)?.body), false);
+});
+
+test("B1 ter: el motor une la cola y los cierres con respuesta del bot, sin repetir, y los cierra en su vuelta normal", () => {
+  const cola = [{ oportunidadId: "o1", desde: hace(7), captado: false, respuesta: "silencio_del_bot" as const, cierre: null }];
+  const cierres = [
+    { oportunidadId: "o1", desde: hace(7), captado: false, respuesta: null, cierre: cierreClaroDe("ya está resuelto") },
+    { oportunidadId: "o2", desde: hace(7), captado: false, respuesta: null, cierre: cierreClaroDe("Ya lo resolví muchas gracias") },
+    { oportunidadId: "o3", desde: hace(1), captado: false, respuesta: null, cierre: cierreClaroDe("no gracias") },
+  ];
+  const unidos = unirDescartes(cola, cierres);
+  assert.deepEqual(unidos.map((d) => d.oportunidadId), ["o1", "o2", "o3"]);
+  assert.deepEqual(descartesVencidos(unidos, ahora).map((d) => d.oportunidadId), ["o1", "o2"]);
+});
+
+test("B1 ter: ante un cierre claro el bot no vende: despedida corta; ante una baja, nada", () => {
+  const cierre = cierreClaroDe("Ya lo resolví muchas gracias");
+  const r = respuestaAnteCierre(cierre, "¡Qué bueno! ¿Querés que te pasemos un presupuesto igual?");
+  assert.deepEqual(r, { texto: DESPEDIDA_ANTE_CIERRE, silencio: false });
+  assert.ok(!DESPEDIDA_ANTE_CIERRE.includes("?"));
+  assert.ok(validarTextoSalida(DESPEDIDA_ANTE_CIERRE).ok);
+  assert.deepEqual(respuestaAnteCierre(cierre, "Perfecto, gracias por avisarnos."), { texto: "Perfecto, gracias por avisarnos.", silencio: false });
+  assert.deepEqual(respuestaAnteCierre(cierreClaroDe("No me escriban más"), "Entendido, ¿te puedo ayudar en algo más?"), { texto: "", silencio: true });
+  assert.deepEqual(respuestaAnteCierre(null, "¿Cuándo te queda cómodo hablar?"), { texto: "¿Cuándo te queda cómodo hablar?", silencio: false });
+});

@@ -88,3 +88,30 @@ export function cierreClaroDe(texto: string | null | undefined): CierreClaro | n
 export function interesBloqueadoPorCierre(ultimoEntrante: string | null | undefined): boolean {
   return cierreClaroDe(ultimoEntrante) !== null;
 }
+
+export interface MensajeParaCierre {
+  direction: string;
+  body?: string | null;
+  created_at: string;
+}
+
+/** Último mensaje de la persona (entrante) del chat, aunque después haya escrito el bot o el equipo. Pura. */
+export function ultimoMensajeDeLaPersona<T extends MensajeParaCierre>(mensajes: T[]): T | null {
+  let ultimo: T | null = null;
+  for (const m of mensajes) {
+    if (m.direction !== "entrante") continue;
+    if (!ultimo || Date.parse(m.created_at) > Date.parse(ultimo.created_at)) ultimo = m;
+  }
+  return ultimo;
+}
+
+/**
+ * 11/12 (decisión del coordinador, queja del dueño: «hay algunos que ya resolvieron y aparecen como interesados»).
+ * El cierre o la baja se miran en el ÚLTIMO MENSAJE DE LA PERSONA. Un mensaje posterior del bot (o del equipo) no
+ * reabre la charla: solo la reabre un mensaje nuevo de la persona que no sea un cierre. Pura.
+ */
+export function cierreDelUltimoMensajeDeLaPersona(mensajes: MensajeParaCierre[]): { cierre: CierreClaro; desde: string } | null {
+  const m = ultimoMensajeDeLaPersona(mensajes);
+  const cierre = m ? cierreClaroDe(m.body) : null;
+  return m && cierre ? { cierre, desde: m.created_at } : null;
+}
