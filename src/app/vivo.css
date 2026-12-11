@@ -454,7 +454,6 @@ html .lienzo-contenido table tbody tr:hover { background-color: rgb(var(--c-gold
   /* 11/12 · revisión Emil #10: filas de trabajo sin cascada, 170 ms y solo en la primera carga de la sesión. */
   html[data-primera] .lienzo-contenido :is(table tbody tr, .ficha-cartera, .hy-decidir > li, .rs li.rs-fila, ul.divide-y > li) { animation: vv-fila 170ms var(--vv-suave) backwards; }
 }
-}
 html .lienzo-contenido ul.divide-y > li { transition: background-color 180ms ease; }
 html .lienzo-contenido ul.divide-y > li:hover { background-color: rgb(var(--c-gold-500) / 0.06); }
 
@@ -654,7 +653,8 @@ html .cc-fila { transition: transform 260ms var(--vv-resorte), background-color 
 @media (hover: hover) { html .cc-fila:hover { transform: translateX(4px); } }
 html .cc-fila[aria-current="page"] { box-shadow: inset 4px 0 0 var(--vv-violeta), inset 0 0 0 1px rgb(138 123 255 / 0.35) !important; background: linear-gradient(90deg, rgb(138 123 255 / 0.18), transparent) !important; }
 @media (prefers-reduced-motion: no-preference) {
-  html .cc-fila { animation: vv-fila 480ms var(--vv-suave) backwards; animation-delay: calc(var(--cc-i, 0) * 45ms); }
+  /* 11/12 · revisión Emil #10: la lista de chats sin cascada, 170 ms y solo en la primera carga de la sesión. */
+  html[data-primera] .cc-fila { animation: vv-fila 170ms var(--vv-suave) backwards; }
 }
 html :is(.cc-fila, .cc-ficha, .cc-cabecera-chat) .avatar-ficha { color: var(--vv-tinta) !important; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 6px 14px -8px rgb(0 0 0 / 0.8); }
 html .cc-fila:nth-child(5n + 1) .avatar-ficha, html .cc-ficha:nth-child(5n + 1) .avatar-ficha { background: var(--vv-violeta) !important; }

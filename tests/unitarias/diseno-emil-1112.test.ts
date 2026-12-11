@@ -173,3 +173,11 @@ test("extra · orbe de Jarvis con el color de cada perfil, sin violeta ni cian f
   assert.doesNotMatch(orbe, /\[124, 92, 255\]|\[56, 225, 255\]|\[236, 72, 153\]|rgba\(86,64,220,1\)/);
   assert.doesNotMatch(leer("src/components/jarvis/jarvis-vivo.css"), /rgb\(76 56 220/);
 });
+
+test("#10 la lista de chats tampoco entra en cascada", () => {
+  const chats = sinComentarios(leer("src/app/chats-campanas.css"));
+  assert.doesNotMatch(chats, /animation-delay: calc\(var\(--cc-i/);
+  const vivo = sinComentarios(leer("src/app/vivo.css"));
+  assert.match(vivo, /html\[data-primera\] \.cc-fila \{ animation: vv-fila 170ms/);
+  assert.doesNotMatch(vivo, /html \.cc-fila \{ animation: vv-fila/);
+});

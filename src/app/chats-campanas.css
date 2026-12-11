@@ -257,8 +257,8 @@ html[data-modo="oscuro"] .cc {
   border-bottom: 1px solid var(--d-linea);
   border-left: 3px solid transparent;
   transition: background-color 150ms, border-color 150ms;
-  animation: cc-entra 280ms var(--d-curva) backwards;
-  animation-delay: calc(var(--cc-i, 0) * 30ms);
+  /* 11/12 · revisión Emil #10: la entrada de la fila (170 ms, sin cascada, solo en la primera carga
+     y con movimiento permitido) está en vivo.css; antes entraba en cascada en cada navegación. */
 }
 .cc-fila:hover { background: rgb(var(--d-tarjeta-2)); }
 .cc-fila[aria-current="page"] {
