@@ -126,3 +126,22 @@ Publicado en main `48a5931`, con respaldo en `respaldo/main-20261211-0816`. Verc
 3. Artefactos.
 4. Consejos de 20.
 5. Landings.
+
+## PUNTO DE RETORNO · 11/12 09:30 UTC (retoma 10:15 hora argentina = 13:15 UTC)
+
+- **Publicado:** main `09feacb` (respaldo `respaldo/main-20261211-0923`): tope de Gemini en todas las llamadas, formulario sin pisar contactos, franja y tope en el primer mensaje, webhooks sin firma recortados, teléfonos tapados en registros, etiqueta «Penal» en listas, ficha legible y textos sin «archivado». 1538/1538 pruebas y build OK. Falta comprobar READY en Vercel y errores.
+- **VITA:** ficha `juridico_penal_abordaje` sumada al entrenamiento v2 (en la base).
+- **Corriendo al cortar:**
+  - Agente de QA del panel completo: escribe `reviews/qa-2026-12-11.md` y `.10x/decisions/qa/`, y hace commit en la rama de sesión.
+  - Agente de arreglos de diseño (Top 10 de `reviews/diseno-emil-2026-12-11.md`) en `/home/user/p6/diseno`, rama `p6/diseno`.
+- **Sesión del panel para mirar producción:** `/tmp/claude-0/s/878404469417/scratchpad/qa/sesion.json` (no se copia ni se sube). El dueño va a cambiar el código.
+- **Al retomar, en orden:**
+  1. Vercel `09feacb` READY y sin errores.
+  2. Juntar `p6/diseno`, probar y publicar con respaldo.
+  3. Leer QA.
+  4. **Oficina:** el dueño autorizó revisar cada entrega «para tu OK» y aprobarla o cerrarla. Cerrar es archivar con motivo, nunca borrar. Lo que al aprobarse publicaría contenido en serie o gastaría plata no se aprueba sin su «este sí»: se cierra con motivo o queda anotado.
+  5. Jurado `16-minds:voice-decide` (3 mentes: A riesgo de plata y datos, B lo que sufren a diario, C lo que más les ahorra) e implementar en tandas.
+  6. Ingeniero senior (simplificar el trabajo de los dueños) + revisión gratis de 21st.
+  7. Correr de nuevo `full-audit` para comparar.
+  8. Después: 0691 (secreto en Vault, con OK), artefactos, consejos de 20, landings con `deep-research`.
+- **Plugins:** naksha prendido pero sin su aviso Stop (se sacó de su `hooks.json`). `SUPERSTACK_GATES=off`. `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP=1`.
