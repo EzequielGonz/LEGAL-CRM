@@ -219,6 +219,16 @@ Flechas que preocupan: ninguna nueva. La única cruzada es `api/oficina` (servid
 
 **APROBADO CON CAMBIOS.** Lo que más pesaba (sondeos del chat y de la lista, prefetch del menú, caché de campañas, conteo en serie de las métricas, N+1 del latido) quedó arreglado y probado en la rama. Para que los dueños lo noten falta: publicar la rama, aplicar la 0707 y, después, medir de nuevo con las mismas pantallas. Lo que sigue pesando es la CPU de la base: si después de publicar `profile_metrics` sigue arriba de 200 ms, la tabla de totales es el próximo paso (y revisar el tamaño de la base, que es pago y se consulta).
 
+## Controles (sobre `a3837fb2`)
+
+| Control | Resultado |
+|---|---|
+| `npm run typecheck` | pasa |
+| `npx tsc -p tests/tsconfig.json --noEmit` | pasa |
+| `npm run lint` | pasa, sin avisos |
+| pruebas unitarias (`tsx --test tests/unitarias/*.test.ts`) | 1.750 de 1.750 (13 nuevas en `rendimiento-1112-noche.test.ts`) |
+| `npm run build` | pasa (`/cerebro` 186 kB, `/hoy` 145 kB, `/inbox` 104 kB de primera carga) |
+
 ## Qué no se pudo probar
 - En pantalla después del cambio: la rama no está desplegada (Preview comparte base con producción; no se desplegó).
 - El EXPLAIN «después» de la 0707: la migración no se aplicó (pedido expreso).
