@@ -14,7 +14,9 @@
  * - nombres: los conocidos del contacto, lo que sigue a «soy», «me llamo» y
  *   «mi nombre es» (sin importar mayúsculas), toda palabra con mayúscula
  *   inicial que no abre la oración ni está en la lista blanca (marcas, obras
- *   sociales, ciudades), y nombres y apellidos frecuentes en cualquier forma.
+ *   sociales, ciudades), la que abre la oración seguida de un verbo o pronombre
+ *   que delata a una persona («Yamila pregunta…», 11/12), y nombres y apellidos
+ *   frecuentes en cualquier forma.
  */
 
 function normal(p: string): string {
@@ -56,6 +58,25 @@ const PALABRAS_COMUNES = conjunto(`
   entiendo entendido ah ahh mmm ja jaja jajaja che mira bien mal todo nada info informacion precio precios plan planes
   cuanto cuanta como que quien cuando donde porque ustedes usted vos senor senora doctor doctora chicos gente amigo amiga
   manana hoy ahora despues luego tarde temprano siempre nunca ya todavia vale hello hi
+`);
+
+/**
+ * 11/12 (Dirección): verbos y pronombres que, después de una palabra con mayúscula al abrir la oración, delatan que
+ * esa palabra es un nombre propio («Yamila pregunta por el plan», «Brenda me dijo»).
+ */
+const TRAS_NOMBRE = conjunto(`
+  quiere queria quisiera pregunta preguntaba consulta consultaba necesita necesitaba dice dijo decia tiene tenia
+  esta estaba busca buscaba escribe escribio llama llamo pide pidio va fue vive trabaja trabajaba paga pago cobra
+  sabe vino viene manda mando habla hablo contesta contesto responde respondio acepta acepto rechaza rechazo
+  me te le nos les se lo y e
+`);
+
+/** Palabras que suelen abrir una oración y no son nombres («Ayer me llamaron», «Recién te escribí»). */
+const ARRANQUES = conjunto(`
+  ayer anteayer recien despues antes ahora tambien igual entonces asi solo cuando donde aun hay creo capaz quizas
+  tal ojala lamentablemente justo hace hice tuve fui pude puedo puede quisiera necesito sigo sigue segun aparte
+  ademas encima ella el ellos ellas nosotros nosotras yo vos usted ustedes alguien nadie nada algo eso esto aquello
+  mama papa mami papi abuela abuelo hijo hija mi tu su nuestra nuestro cual cuales que como cuanto cuanta perdon
 `);
 
 /** Saludos después de los que suele ir el nombre («hola, yamila acá»). */
@@ -223,6 +244,13 @@ function taparNombresSueltos(t: string): string {
     if (!comun(n) && !PALABRAS_NO_NOMBRE.has(n) && (sigueCorte(k) || sigueAca(k))) return true;
     // Al abrir la oración: es nombre si es uno ambiguo («Rosa») o si lo sigue otro nombre («Martina Gómez acá»).
     if (NOMBRES_AMBIGUOS.has(n)) return true;
+    // 11/12 (Dirección): al abrir la oración y seguida de un verbo o pronombre que delata a una persona
+    // («Yamila pregunta por el plan», «Brenda me dijo»): nombre, salvo palabras comunes que abren oraciones.
+    {
+      const sigT = fichas[k + 1];
+      const sigN = sigT && /^\s+$/.test(t.slice(fichas[k].f, sigT.i)) && /^\p{Ll}/u.test(sigT.w) ? normal(sigT.w) : "";
+      if (sigN && TRAS_NOMBRE.has(sigN) && !comun(n) && !PALABRAS_NO_NOMBRE.has(n) && !ARRANQUES.has(n) && w.length >= 3) return true;
+    }
     const sig = fichas[k + 1];
     const pegado = sig && /^\s+$/.test(t.slice(fichas[k].f, sig.i));
     return !!pegado && nombreEnMedio(k + 1) && !PALABRAS_NO_NOMBRE.has(n);

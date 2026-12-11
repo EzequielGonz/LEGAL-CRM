@@ -240,7 +240,9 @@ const CORREO_EN_TEXTO = /[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[a-z]{2,}/gi;
  * credenciales). 10/12 (revisión): el punto y la barra también, porque el DNI se escribe «31.222.333». Es preferible
  * tapar también un monto como «1.500.000» o una fecha «10/12/2026» que dejar pasar un documento.
  */
-const NUMERO_EN_TEXTO = /\+?\d(?:[ .\/-]?\d)+/g;
+// 11/12 (Dirección): también con espacios dobles, paréntesis y separadores mezclados («(011)  4444-5555»,
+// «30. 123. 456»): hasta dos separadores seguidos entre dígitos (con tres, «2020 - 2021» se leería como un número).
+const NUMERO_EN_TEXTO = /\+?\(?\d(?:[\s.\/()-]{0,2}\d)+/g;
 /** Desde cuántos dígitos un número se tapa (un teléfono o un documento tienen 7 o más). */
 export const DIGITOS_PARA_TAPAR = 7;
 
