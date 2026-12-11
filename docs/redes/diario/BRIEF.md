@@ -132,3 +132,20 @@ Puntaje del plan: 4 a 5 de 10. Coinciden en:
 ## Datos propios aprobados (10/12)
 
 El dueño aprobó publicar los datos agregados de la base de Kocos Marketing (de 271 negocios que contestaron, 182 con mensaje automático, 109 con «a la brevedad», 55 sin horario). Siempre agregados, sin nombres ni datos de ningún negocio.
+
+## Reglas de animación y retención (11/12, de las guías de naksha: video, animación e ilustración)
+
+| Regla | Cómo se aplica en el motor |
+|---|---|
+| El primer cuadro engancha sin sonido | El cuadro 0 ya muestra el conflicto (objeto o gesto), nunca el logo ni un fondo vacío |
+| Interrupción en los primeros 3 s | Arranque a mitad de frase o con un cambio visual brusco (acercamiento de cámara, objeto que cae) |
+| Anticipación y rebote | Todo objeto que entra hace un pequeño retroceso antes y se pasa un 10–15 % al llegar antes de asentarse |
+| Frenado más largo que arranque | Curva estándar cubic-bezier(0.4, 0, 0.2, 1): 30–40 % acelera, 60–70 % frena |
+| Un protagonista por vez | Primero se anima el objeto central; lo demás lo sigue. Nunca dos cosas importantes moviéndose a la vez |
+| Movimiento en arco | Lo que se traslada en diagonal hace una curva, no una línea recta |
+| Sombra de contacto | Personajes y objetos llevan una sombra plana debajo (30–40 % de opacidad) para que no floten |
+| Proporción del personaje | Cabeza y cuerpo entre 1:2,5 y 1:3: cercano sin ser infantil |
+| Composición | El foco va en los tercios de la pantalla, no siempre en el centro |
+| Subtítulos | Dentro del 60 % central de la altura (fuera del 15 % de arriba y del 20 % de abajo, donde tapa la interfaz de Instagram); máximo 6–8 palabras por renglón; la palabra clave queda en pantalla al menos 1 s |
+| Ritmo de 30 s | Gancho 0–4 s · problema 4–10 s · solución 10–24 s · cierre al WhatsApp 24–30 s |
+| Ningún cuadro partido | La revisión automática rechaza cuadros con dos escenas mezcladas |
