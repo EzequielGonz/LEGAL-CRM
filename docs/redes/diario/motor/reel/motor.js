@@ -27,7 +27,7 @@ export async function cargar(tl, opciones = {}) {
   // placas 3D (de caché o renderizadas ahora)
   const lug = tl.lugar === 'calle' ? 'calle' : 'interior';
   const clave = `${tl.marca}-${lug}-${tl.lugar}-${tl.momento}-v4`;
-  const nombres = lug === 'calle' ? ['vereda', 'esquina', 'cielo'] : ['sala', 'ventana', 'detalle'];
+  const nombres = lug === 'calle' ? ['vereda', 'esquina', 'cielo'] : ['oficina', 'casa'].includes(tl.lugar) ? ['sala', 'ventana', 'detalle'] : ['sala', 'ventana'];
   let faltan = false; for (const n of nombres) { try { PLACAS[n] = await cargarImg(`/cache/placas/${clave}-${n}.jpg`); } catch { faltan = true; } }
   if (faltan) { const {renderPlacas} = await import('./m3d/placas.js');
     const P = renderPlacas(M, lug, tl.momento, clave, tl.lugar === 'calle' ? 'casa' : tl.lugar);
@@ -91,7 +91,7 @@ function escPersonaje(ctx, e, t, ei) {
   const o = {emo, k: 1, t, habla: hablaEn(e, t), luz, tEmo: (t - e.t0) / .7, prop: propDe(), gesto: PER.gesto};
   if (tipo === 0) PJ.dibujar(ctx, {...o, x: 540 + dx * .3, y: 1110, s: 1.32});
   else if (tipo === 1) PJ.dibujar(ctx, {...o, x: 540 + dx * .2, y: 1270, s: 2.25, mira: [luz * -.5, .1]});
-  else PJ.dibujar(ctx, {...o, x: 470 + dx, y: 1010, s: .62, entero: true, camina: e.plano === 'calle' ? t * 6.5 : undefined});
+  else PJ.dibujar(ctx, {...o, x: 500 + dx, y: 950, s: .8, entero: true, camina: e.plano === 'calle' ? t * 6.5 : undefined});
   ctx.restore();
   // luz de borde en el color de la marca, del lado de la luz
   const rim = ctx.createLinearGradient(luz > 0 ? W : 0, 0, W / 2, 0); rim.addColorStop(0, rgba(M.acc, .2)); rim.addColorStop(1, rgba(M.acc, 0)); ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = rim; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over';
@@ -120,27 +120,27 @@ function escObjeto(ctx, e, t, ei, documento) {
   const o = {t, k, M, lineas: L.length ? L : undefined, resaltar: L.length ? res : undefined, kRes: clamp((u - .5) / .7, 0, 1), notis: notis.slice(0, 2), app: e.app || ({vita: 'ART', mkt: 'Mensajes', cob: 'Prepaga', autos: 'Concesionaria'}[TL.marca]),
     titulo: e.titulo};
   // cámara por toma: entero, macro sobre el foco, holandés
-  const tipo = cam.v % 3; const caida = (1 - k) * 220; const flota = Math.sin(t * 1.6) * 8;
+  const tipo = (ei === 0 && cam.v === 0) ? 1 : cam.v % 3; const caida = (1 - k) * 220; const flota = Math.sin(t * 1.6) * 8;
   ctx.save(); aplicar(ctx, cam, 1);
   const cx = 540, cy = documento ? 800 : 780;
   ctx.translate(cx, cy + caida + flota);
   let z = (tipo === 1 ? 1.75 : tipo === 2 ? 1.18 : .96) + cam.us * .03; if (esCel) z *= 1.22;
   ctx.rotate(tipo === 2 ? -.07 : 0);
   const esPapel = !esCel && !/ticket|reloj|llave|auto|lupa|local|sobre|carta|mail|cuenta|presupuesto/.test(tipoObj);
+  if (tipo === 1 && /ticket/.test(tipoObj)) z *= .78;
   if (tipo === 1) { const fy = esPapel ? -270 + (o.resaltar ?? 1) * 84 : /ticket/.test(tipoObj) ? 60 : -60; ctx.translate(0, -fy * z * .85); }
   // sombra de contacto
   ctx.save(); ctx.scale(z, z); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(0, 520, 330, 40, 0, 0, 7); if (!documento) ctx.fill();
   dibujarObjeto(ctx, tipoObj, o);
+  if (documento && e.sello) { const ks = (t - e.sello) / .5; if (ks > 0) { ctx.save(); ctx.translate(110, 330); const tx = {vita: 'ESPERÁ', mkt: 'OJO', cob: 'REVISÁ', autos: 'OJO'}[TL.marca]; dibSello(ctx, {M, k: clamp(ks, 0, 1), texto: e.sello_texto || tx}); ctx.restore(); } }
   ctx.restore(); ctx.restore();
-  // sello (documentos): cae en e.sello
-  if (documento && e.sello) { const ks = (t - e.sello) / .5; if (ks > 0) { ctx.save(); ctx.translate(600, 1080); const tx = {vita: 'ESPERÁ', mkt: 'OJO', cob: 'REVISÁ', autos: 'OJO'}[TL.marca];
-    dibSello(ctx, {M, k: clamp(ks, 0, 1), texto: e.sello_texto || tx}); ctx.restore(); if (ks < .25) { ctx.fillStyle = `rgba(255,255,255,${.25 * (1 - ks * 4)})`; ctx.fillRect(0, 0, W, H); } } }
+  if (documento && e.sello) { const ks = (t - e.sello) / .5; if (ks > 0 && ks < .25) { ctx.fillStyle = `rgba(255,255,255,${.25 * (1 - ks * 4)})`; ctx.fillRect(0, 0, W, H); } }
 }
 
 function escChat(ctx, e, t, ei) {
   const cam = camara(e, t); const u = t - e.t0; const q = citas(e.muestra); const msgs = q.length ? q : [e.dice];
   ctx.save(); placa(ctx, NOMBRES[ei % NOMBRES.length], 'f', 1.1, 0, 0); ctx.restore(); ctx.fillStyle = rgba(M.fondo, .45); ctx.fillRect(0, 0, W, H);
-  const z = (cam.v % 2 ? 1.32 : 1.0) + cam.us * .03; const ent = eOut(clamp(u / .35, 0, 1));
+  const z = (cam.v % 2 ? 1.4 : 1.12) + cam.us * .03; const ent = ei === 0 ? 1 : eOut(clamp(u / .35, 0, 1));
   ctx.save(); aplicar(ctx, cam, 1); ctx.translate(540, 760 + (1 - ent) * 500); ctx.scale(z, z); ctx.rotate(-.025);
   const Wp = 520, Hp = 1000; sombra(ctx, 'rgba(0,0,0,.6)', 80, 40); ctx.fillStyle = '#0d0f13'; rr(ctx, -Wp / 2, -Hp / 2, Wp, Hp, 66); ctx.fill(); sinSombra(ctx);
   ctx.fillStyle = '#ece5dd'; rr(ctx, -Wp / 2 + 16, -Hp / 2 + 16, Wp - 32, Hp - 32, 52); ctx.fill();
@@ -153,11 +153,11 @@ function escChat(ctx, e, t, ei) {
   ctx.fillText(nombre.charAt(0), -Wp / 2 + 80, -Hp / 2 + 111); ctx.textAlign = 'left'; ctx.fillText(nombre, -Wp / 2 + 130, -Hp / 2 + 96);
   ctx.font = F(600, 20, M.fs); ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.fillText('en línea', -Wp / 2 + 130, -Hp / 2 + 124);
   // burbujas
-  const bt = e.burbujas_t || msgs.map((_, i) => e.t0 + .35 + i * .9); let y = -Hp / 2 + 200;
+  let bt = e.burbujas_t || msgs.map((_, i) => e.t0 + .35 + i * .9); if (ei === 0) bt = bt.map((b, i) => i === 0 ? e.t0 - 1 : b); let y = -Hp / 2 + 200;
   msgs.slice(0, 4).forEach((m, i) => { const kb = clamp((t - bt[i]) / .25, 0, 1); const sale = i % 2 === 1; const escribiendo = !sale && t > bt[i] - .7 && t < bt[i];
     if (escribiendo) { ctx.fillStyle = '#fff'; rr(ctx, -Wp / 2 + 34, y, 110, 60, 24); ctx.fill(); for (let d = 0; d < 3; d++) { ctx.fillStyle = `rgba(90,90,90,${.4 + .5 * Math.max(0, Math.sin(t * 9 - d))})`; ctx.beginPath(); ctx.arc(-Wp / 2 + 64 + d * 25, y + 30, 7, 0, 7); ctx.fill(); } }
     if (kb <= 0) return; const s = eBack(kb);
-    const {s: ts, lineas} = ajustar(ctx, m, M.fs, 600, Wp - 150, 5, 30, 22); const bh = lineas.length * ts * 1.25 + 56; const bw = Math.min(Wp - 90, Math.max(...lineas.map(l => (ctx.font = F(600, ts, M.fs), ctx.measureText(l).width))) + 44);
+    const {s: ts, lineas} = ajustar(ctx, m, M.fs, 600, Wp - 150, 5, 36, 24); const bh = lineas.length * ts * 1.25 + 56; const bw = Math.min(Wp - 90, Math.max(...lineas.map(l => (ctx.font = F(600, ts, M.fs), ctx.measureText(l).width))) + 44);
     const bx = sale ? Wp / 2 - 34 - bw : -Wp / 2 + 34; ctx.save(); ctx.translate(bx + (sale ? bw : 0), y); ctx.scale(s, s); ctx.translate(-(bx + (sale ? bw : 0)), -y);
     sombra(ctx, 'rgba(0,0,0,.12)', 6, 3); ctx.fillStyle = sale ? '#d9fdd3' : '#fff'; rr(ctx, bx, y, bw, bh, 22); ctx.fill(); sinSombra(ctx);
     ctx.fillStyle = '#1b1b1b'; ctx.font = F(600, ts, M.fs); lineas.forEach((l, j) => ctx.fillText(l, bx + 22, y + 22 + ts + j * ts * 1.25));
@@ -202,7 +202,8 @@ function escImpacto(ctx, e, t, ei) {
   lineasVelocidad(ctx, clamp(1 - u / .45, 0, 1), 900);
   const pal = e.palabras.length ? e.palabras : [[e.t0, e.t1, e.dice]]; const enf = (e.enfasis || []).map(nw);
   // armado de líneas con la fuente de títulos
-  const todo = pal.map(p => mayus(p[2])).join(' '); const {s, lineas} = ajustar(ctx, todo, M.ft, M.ftw, 840, 4, 172, 76, M.ftItal);
+  const frases = []; let cur = []; pal.forEach(p => { cur.push(mayus(p[2])); if (/[.:;?!]$/.test(p[2])) { frases.push(cur.join(' ')); cur = []; } }); if (cur.length) frases.push(cur.join(' '));
+  let s = 172, lineas = []; for (; s >= 76; s -= 4) { lineas = []; let ok = true; for (const f of frases) { const r = ajustar(ctx, f, M.ft, M.ftw, 840, 4, s, s, M.ftItal); if (r.s !== s) ok = false; lineas.push(...r.lineas); } if (!ok) continue; ctx.font = F(M.ftw, s, M.ft, M.ftItal); if (lineas.length <= 5 && lineas.every(l => ctx.measureText(l).width <= 840)) break; }
   ctx.font = F(M.ftw, s, M.ft, M.ftItal); ctx.textBaseline = 'alphabetic';
   let idx = 0; const alto = lineas.length * s * 1.05; const y0 = 860 - alto / 2 + s * .8;
   const sacud = u < .15 ? (1 - u / .15) * 14 : 0;
@@ -261,7 +262,8 @@ function subtitulos(ctx, t) {
   ctx.save(); ctx.translate(520, SUB_Y); ctx.scale(sc * pop, sc * pop); let x = -total / 2;
   // fondo suave para leer sobre cualquier imagen
   ctx.fillStyle = 'rgba(0,0,0,.28)'; rr(ctx, x - 30, -tam * .78, total + 60, tam * 1.56, 28); ctx.fill();
-  for (const w of ws) { const activa = t >= w.p[0] - .03 && t < w.p[1] + .05; const esE = enf.includes(nw(w.p[2]));
+  let ia = -1; ws.forEach((w, j) => { if (t >= w.p[0] - .03) ia = j; }); if (t > s.t1 + .12) ia = -1;
+  for (const [j, w] of ws.entries()) { const activa = j === ia; const esE = enf.includes(nw(w.p[2]));
     if (activa) { ctx.fillStyle = M.acc; rr(ctx, x - 14, -tam * .62, w.w + 28, tam * 1.22, 18); ctx.fill(); }
     ctx.lineJoin = 'round'; ctx.lineWidth = 12; ctx.strokeStyle = 'rgba(8,8,12,.9)'; if (!activa) ctx.strokeText(w.txt, x, 4);
     ctx.fillStyle = activa ? M.tinta : esE ? M.acc : '#ffffff'; ctx.fillText(w.txt, x, 4); x += w.w + esp; }
@@ -286,7 +288,7 @@ const TR = .24;
 function transicion(ctx, tipo, k, A, B) { // k 0..1, A escena saliente, B entrante
   const e = eIO(k);
   if (tipo === 'flash') { ctx.drawImage(k < .5 ? A : B, 0, 0); const z = k < .5 ? 1 + e * .15 : 1.15 - (e - .5) * .3; if (k >= .5) { ctx.save(); ctx.translate(540, 960); ctx.scale(z, z); ctx.drawImage(B, -540, -960); ctx.restore(); }
-    ctx.fillStyle = `rgba(255,255,255,${1 - Math.abs(k - .5) * 2})`; ctx.fillRect(0, 0, W, H); return; }
+    ctx.fillStyle = `rgba(255,255,255,${.7 * (1 - Math.abs(k - .5) * 2)})`; ctx.fillRect(0, 0, W, H); return; }
   if (tipo === 'subir') { ctx.drawImage(A, 0, -e * H * .35); ctx.fillStyle = `rgba(0,0,0,${e * .5})`; ctx.fillRect(0, 0, W, H); sombra(ctx, 'rgba(0,0,0,.6)', 60, -20); ctx.drawImage(B, 0, (1 - e) * H); sinSombra(ctx); return; }
   if (tipo === 'zoom') { ctx.save(); ctx.translate(540, 960); ctx.scale(1 + e * .5, 1 + e * .5); ctx.globalAlpha = 1; ctx.drawImage(A, -540, -960); ctx.restore();
     ctx.save(); ctx.globalAlpha = e; ctx.translate(540, 960); ctx.scale(1.35 - e * .35, 1.35 - e * .35); ctx.drawImage(B, -540, -960); ctx.restore(); ctx.globalAlpha = 1; return; }

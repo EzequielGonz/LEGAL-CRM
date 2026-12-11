@@ -81,10 +81,10 @@ LUGARES = [
 
 
 def lugar_de(reel):
-    txt = ' '.join([reel.get('lugar', '')] + [e.get('muestra', '') for e in reel['escenas'][:3]]).lower()
-    for k, rx in LUGARES:
-        if re.search(rx, txt):
-            return k
+    for txt in (reel.get('lugar', ''), ' '.join(e.get('muestra', '') for e in reel['escenas'][:3] if e.get('plano') in ('personaje', 'calle'))):
+        for k, rx in LUGARES:
+            if re.search(rx, txt.lower()):
+                return k
     return 'casa'
 
 

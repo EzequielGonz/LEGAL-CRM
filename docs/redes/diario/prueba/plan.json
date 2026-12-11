@@ -85,6 +85,8 @@
           {"dice": "Pero se olvidó el flete, los formularios y el patentamiento.", "plano": "objeto", "objeto": "ticket", "emocion": "sorprendido",
            "muestra": "«Precio de lista», «Flete», «Formularios», «Patentamiento», «Precio llave en mano»", "enfasis": ["flete", "formularios", "patentamiento"]},
           {"dice": "Pedí siempre el precio llave en mano.", "plano": "impacto", "enfasis": ["llave", "mano"]},
+          {"dice": "Y que te lo pasen por escrito, con todos los renglones.", "plano": "documento", "objeto": "documento", "titulo": "PRESUPUESTO 0 KM", "emocion": "neutro",
+           "muestra": "«Precio llave en mano», «Flete incluido», «Formularios incluidos», «Patentamiento incluido»", "enfasis": ["escrito"]},
           {"dice": "Precio de lista: un número. Llave en mano: lo que pagás de verdad.", "plano": "contraste", "muestra": "«Precio de lista» · «Precio llave en mano»"},
           {"dice": "Con todo por escrito, comparás en serio.", "plano": "personaje", "emocion": "aliviado", "muestra": "Lean tranquilo con el presupuesto"},
           {"dice": "Escribinos LLAVE al WhatsApp.", "plano": "cierre"}
