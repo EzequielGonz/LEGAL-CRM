@@ -81,6 +81,27 @@ function placa(ctx, nombre, blur, z, ox, oy) { const b = PLACAS[nombre + ':b'][b
 
 function aplicar(ctx, cam, z, cx = W / 2, cy = H / 2) { ctx.translate(W / 2 + cam.mano.x, H / 2 + cam.mano.y); ctx.rotate(cam.mano.r); ctx.scale(z * cam.punch, z * cam.punch); ctx.translate(-cx, -cy); }
 
+// boca por sílabas: el visema del cuadro solo mientras suena la frase de la escena
+const vozEn = (e, t) => e.palabras.length > 0 && t >= e.palabras[0][0] - .05 && t <= e.palabras[e.palabras.length - 1][1] + .05;
+const visemaEn = (e, t) => vozEn(e, t) && TL.visemas ? (TL.visemas[Math.floor(t * TL.fps)] || null) : null;
+// acentos: las palabras de énfasis (y las largas, más suave) marcan el compás del gesto, la cabeza y las cejas.
+// El golpe arranca ~0,1 s antes de la palabra, como en el habla real (el gesto se adelanta a la sílaba tónica).
+const ACENTOS = new Map();
+function acentoDe(e) { const clave = e.t0 + '|' + (e.dice || ''); if (ACENTOS.has(clave)) return ACENTOS.get(clave);
+  const enf = (e.enfasis || []).flatMap(x => String(x).split(/\s+/)).map(nw).filter(Boolean);
+  const golpes = (e.palabras || []).map(p => [p[0], enf.includes(nw(p[2])) ? 1 : nw(p[2]).length >= 7 ? .45 : 0]).filter(g => g[1] > 0);
+  const f = tt => { let v = 0; for (const [a, amp] of golpes) { const d = tt - a + .1; if (d <= 0 || d > .9) continue; v = Math.max(v, amp * (d < .1 ? d / .1 : Math.exp(-(d - .1) * 6))); } return v; };
+  ACENTOS.set(clave, f); return f; }
+// gesto que coincide con lo que se dice (sin texto en pantalla)
+function accionDe(e) { const txa = sinT((e.dice || '') + ' ' + (e.muestra || ''));
+  if (/rodilla/.test(txa) && /toca|agarra|frota|duele|mano/.test(txa)) return 'rodilla';
+  if (/se toca la cabeza|mano en la frente|se agarra la cabeza/.test(txa)) return 'cabeza';
+  if (/anota|escribe|calculadora|suma|tipea|teclea/.test(txa)) return 'escribe';
+  if (/\bpara\.|\bfrena\b|\bstop\b/.test(sinT(e.dice || ''))) return 'para';
+  if (/no sabe|tampoco sabe|ni idea|quien sabe/.test(txa)) return 'encoge';
+  if (/despliega|abre la|muestra el|muestra la/.test(txa)) return 'muestra';
+  return null; }
+const emoAntes = ei => { for (let j = ei - 1; j >= 0; j--) { const p = TL.escenas[j]; if (['personaje', 'calle', 'impacto', 'contraste'].includes(p.plano)) return emoDe(p); } return null; };
 const hablaEn = (e, t) => { const f = Math.floor(t * TL.fps); const en = e.palabras.length && t >= e.palabras[0][0] - .05 && t <= e.palabras[e.palabras.length - 1][1] + .05; return en ? (TL.boca[f] || 0) : 0; };
 const propDe = () => PER.prop ? (c => PROPS[PER.prop](c, {acc: M.acc})) : null;
 
@@ -110,7 +131,7 @@ function insertoRodilla(ctx, e, t, ei, cam) {
 
 function escPersonaje(ctx, e, t, ei, extra = 1) {
   const cam = camara(e, t); const emo = emoDe(e); const luz = (ei % 2) ? -1 : 1;
-  const txa = sinT((e.dice || '') + ' ' + (e.muestra || '')); const accion = /rodilla/.test(txa) && /toca|agarra|frota|duele|mano/.test(txa) ? 'rodilla' : /se toca la cabeza|mano en la frente|se agarra la cabeza/.test(txa) ? 'cabeza' : null;
+  const accion = accionDe(e);
   if (accion === 'rodilla' && FORZAR == null && cam.v % 2 === (ei === 0 ? 1 : 0)) return insertoRodilla(ctx, e, t, ei, cam);
   const tipo = FORZAR ?? (ei === 0 && cam.v === 0 ? 1 : [0, 1, 2][(cam.v + ei) % 3]); // 0 medio, 1 primer plano, 2 general
   const nom = lugarFijo(ei + cam.v);
@@ -119,7 +140,8 @@ function escPersonaje(ctx, e, t, ei, extra = 1) {
   // luz de ambiente detrás del personaje (separa figura y fondo)
   const halo = ctx.createRadialGradient(540, 700, 40, 540, 760, 760); halo.addColorStop(0, rgba(M.luzGrade, .22)); halo.addColorStop(1, rgba(M.luzGrade, 0)); ctx.fillStyle = halo; ctx.fillRect(0, 0, W, H);
   ctx.save(); aplicar(ctx, cam, extra);
-  const o = {emo, k: 1, t, habla: hablaEn(e, t), luz, tEmo: (t - e.t0) / .7, prop: propDe(), gesto: PER.gesto, accion: accion === 'cabeza' ? 'cabeza' : null};
+  const o = {emo, k: 1, t, t0: e.t0, habla: hablaEn(e, t), vis: visemaEn(e, t), habla0: vozEn(e, t), acento: acentoDe(e), emoPrev: ei > 0 ? emoAntes(ei) : null,
+    luz, tEmo: (t - e.t0) / .7, prop: propDe(), gesto: PER.gesto, accion: accion === 'rodilla' ? null : accion, plano: tipo};
   if (tipo === 0) PJ.dibujar(ctx, {...o, x: 540 + dx * .3, y: 1110, s: 1.32});
   else if (tipo === 1) PJ.dibujar(ctx, {...o, x: 540 + dx * .2, y: 1270, s: 2.25, mira: [luz * -.5, .1]});
   else PJ.dibujar(ctx, {...o, x: 500 + dx, y: 950, s: .8, entero: true, camina: e.plano === 'calle' ? t * 6.5 : undefined});
@@ -132,7 +154,8 @@ function escCalle(ctx, e, t, ei) {
   const cam = camara(e, t); const u = t - e.t0; const nom = NOMBRES.includes('vereda') ? (cam.v % 2 ? 'esquina' : 'vereda') : NOMBRES[cam.v % 2];
   ctx.save(); placa(ctx, nom, 's', 1.04 + u * .02, -u * 14, -30); ctx.restore();
   ctx.save(); aplicar(ctx, cam, 1); const x = 330 + u * 90;
-  PJ.dibujar(ctx, {emo: emoDe(e), t, habla: hablaEn(e, t), luz: 1, x, y: 930, s: .8, entero: true, camina: u * 6.8, tEmo: u / .7, prop: propDe(), gesto: null});
+  PJ.dibujar(ctx, {emo: emoDe(e), t, t0: e.t0, habla: hablaEn(e, t), vis: visemaEn(e, t), habla0: vozEn(e, t), acento: acentoDe(e), emoPrev: ei > 0 ? emoAntes(ei) : null,
+    luz: 1, x, y: 930, s: .8, entero: true, camina: u * 6.8, tEmo: u / .7, prop: propDe(), gesto: null, plano: 2});
   ctx.restore();
 }
 
@@ -325,12 +348,26 @@ function logo(ctx, t, e) { if (t < TL.logo_desde || e.plano === 'cierre') return
   const ar = LOGO.width / LOGO.height; const h = ar < 1.2 ? 124 : 84, w = Math.min(ar * h, 280), hh = w / (LOGO.width / LOGO.height); const x = 64, y = 236 + (1 - k) * -20;
   ctx.globalAlpha = k * .96; sombra(ctx, 'rgba(0,0,0,.6)', 18, 4); ctx.drawImage(LOGO, x, y, w, hh); sinSombra(ctx); ctx.globalAlpha = 1; registrar('logo', x, y, w, hh, 'logo'); }
 
+// noche real: el cuadro baja a azul frío casi negro y solo vuelven las luces que ya estaban encendidas
+// (faroles, ventanas, la lámpara, la cara iluminada), con un halo cálido. Las luces se sacan de una copia a
+// media resolución con umbral (contraste alto) y se suman en modo screen.
+let LUCES = null;
+function noche(ctx) { // noche real: el cuadro baja a azul profundo y solo las fuentes de luz (lámparas, ventanas) quedan encendidas y brillan
+  if (!LUCES) LUCES = lienzo(W / 2, H / 2); const g = LUCES.getContext('2d');
+  g.globalCompositeOperation = 'source-over'; g.filter = 'grayscale(1) brightness(.53) contrast(16)'; g.drawImage(ctx.canvas, 0, 0, W / 2, H / 2); g.filter = 'none';
+  g.globalCompositeOperation = 'multiply'; g.fillStyle = 'rgb(255,200,140)'; g.fillRect(0, 0, W / 2, H / 2); g.globalCompositeOperation = 'source-over';
+  ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = 'rgb(80,96,152)'; ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = 'screen'; const k = ctx.createRadialGradient(560, 700, 40, 540, 760, 700); // luz práctica cálida sobre el personaje (que se le lea la cara)
+  k.addColorStop(0, 'rgba(255,170,105,.34)'); k.addColorStop(.55, 'rgba(255,170,105,.12)'); k.addColorStop(1, 'rgba(255,170,105,0)'); ctx.fillStyle = k; ctx.fillRect(0, 0, W, H);
+  const v = ctx.createRadialGradient(540, 820, 260, 540, 900, 1250); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(6,10,30,.6)'); ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = .9; ctx.drawImage(LUCES, 0, 0, W, H);
+  ctx.filter = 'blur(22px)'; ctx.globalAlpha = .75; ctx.drawImage(LUCES, 0, 0, W, H); ctx.filter = 'none'; ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over'; }
 function grado(ctx, t, i) {
-  if (TL.momento === 'noche' && !(TL.escenas.find(e => t >= e.t0 && t < e.t1) || {}).plano?.includes('cierre')) {
-    ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = 'rgb(120,138,190)'; ctx.fillRect(0, 0, W, H);
-    ctx.globalCompositeOperation = 'screen'; const gl = ctx.createRadialGradient(540, 520, 40, 540, 520, 720); gl.addColorStop(0, 'rgba(255,190,110,.22)'); gl.addColorStop(1, 'rgba(255,190,110,0)'); ctx.fillStyle = gl; ctx.fillRect(0, 0, W, H);
-    ctx.globalCompositeOperation = 'source-over'; }
-  ctx.globalCompositeOperation = 'soft-light'; ctx.drawImage(TINTE, 0, 0, W, H);
+  const esNoche = TL.momento === 'noche' && !(TL.escenas.find(e => t >= e.t0 && t < e.t1) || {}).plano?.includes('cierre');
+  if (esNoche) noche(ctx);
+  ctx.globalCompositeOperation = 'soft-light'; ctx.globalAlpha = esNoche ? .5 : 1; ctx.drawImage(TINTE, 0, 0, W, H); ctx.globalAlpha = 1;
+  if (esNoche) { ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = .07; ctx.drawImage(GRANOS[i % 4], 0, 0, W, H); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(VIN, 0, 0, W, H); return; }
   ctx.globalCompositeOperation = 'screen'; const lx = 540 + Math.sin(t * .4) * 420, ly = 300 + Math.cos(t * .3) * 200; const g = ctx.createRadialGradient(lx, ly, 10, lx, ly, 700);
   g.addColorStop(0, rgba(M.luzGrade, .13)); g.addColorStop(1, rgba(M.luzGrade, 0)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = .07; ctx.drawImage(GRANOS[i % 4], 0, 0, W, H); ctx.globalAlpha = 1;
