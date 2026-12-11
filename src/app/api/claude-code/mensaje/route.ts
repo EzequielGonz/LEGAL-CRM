@@ -7,6 +7,9 @@ import { esIdValido } from "@/lib/claude/servidor";
 import { chequearTopeClaude, vaciarCachePresupuestoClaude } from "@/lib/presupuesto/servidor";
 import { AVISO_SIN_TOKEN_GITHUB, crearRama, hayTokenGithub, mensajeErrorGithub, shaDeRama } from "@/lib/github/repo";
 import { correrAgenteCode } from "@/lib/claude-code/agente";
+import { contextoDelCerebro } from "@/lib/cerebro/nucleo/contexto-servidor";
+import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
+import { resumenDeHerramientas } from "@/lib/cerebro/nucleo/bitacora";
 import { nombreRamaSesion, RAMA_PRINCIPAL } from "@/lib/claude-code/ramas";
 import { AVISO_FALTA_MIGRACION_CODE, actualizarSesion, crearSesion, faltaMigracionCode, guardarMensajeCode, leerSesion, type SesionCode } from "@/lib/claude-code/servidor";
 
@@ -114,6 +117,8 @@ export async function POST(request: Request) {
           alStream: (st) => {
             if (st) streamActual = st;
           },
+          // Orden 22: núcleo común del Cerebro, cortado al inicio de la sesión (no cambia entre mensajes).
+          contexto: await contextoDelCerebro({ para: "claude_code", hasta: sesion.created_at }),
         });
       } finally {
         request.signal.removeEventListener("abort", alCortar);
@@ -126,6 +131,7 @@ export async function POST(request: Request) {
         actualizarSesion(sesion.id, {}).catch(() => null),
       ]);
       vaciarCachePresupuestoClaude();
+      if (estado !== "error" && usadas.length > 0) anotarAlTerminar({ pieza: "claude_code", rol: "sesión", queHizo: `Trabajó en la rama ${sesion.rama} (${resumenDeHerramientas(usadas)}).`, referencia: `sesión ${sesion.id}` });
       if (estado === "error") enviar({ tipo: "error", mensaje: error, sesionId: sesion.id });
       else enviar({ tipo: "fin", sesionId: sesion.id, estado, aviso, costoUsd, tokensEntrada: total.entrada + total.cacheEscritura + total.cacheLectura, tokensSalida: total.salida, precioEstimado: modelo.precio.estimado });
       cerrado = true;

@@ -60,7 +60,8 @@ export const REPARTO: Record<Pieza, Record<BloqueId, number>> = {
   jarvis: { ordenes: 0.42, dueno: 0.16, ahora: 0.16, aprendido: 0.1, bitacora: 0.1, cifras: 0.1, mapa: 0.04 },
   chat_claude: { ordenes: 0.42, dueno: 0.16, ahora: 0.16, aprendido: 0.1, bitacora: 0.1, cifras: 0.08, mapa: 0.05 },
   agente: { ordenes: 0.4, dueno: 0.14, ahora: 0.16, aprendido: 0.1, bitacora: 0.14, cifras: 0.06, mapa: 0.06 },
-  claude_code: { ordenes: 0.4, dueno: 0.14, ahora: 0.16, aprendido: 0.08, bitacora: 0.14, cifras: 0.05, mapa: 0.07 },
+  // Claude Code sin cifras: cambian cada 2 minutos y le romperían la caché del prompt (las lee con sus herramientas si hacen falta).
+  claude_code: { ordenes: 0.42, dueno: 0.14, ahora: 0.17, aprendido: 0.08, bitacora: 0.14, cifras: 0, mapa: 0.07 },
   oficina: { ordenes: 0.42, dueno: 0.14, ahora: 0.16, aprendido: 0.1, bitacora: 0.12, cifras: 0.06, mapa: 0.05 },
   empresa: { ordenes: 0.42, dueno: 0.14, ahora: 0.16, aprendido: 0.1, bitacora: 0.12, cifras: 0.06, mapa: 0.05 },
 };
@@ -269,7 +270,7 @@ export function armarNucleo(f: FuentesNucleo, pedido: PedidoNucleo): NucleoArmad
     const disponible = limite - usado - titulo.length - 3;
     const tope = Math.min(Math.floor(limite * reparto[id]), disponible);
     // Las órdenes entran siempre; los demás, solo si queda lugar para algo útil.
-    if (tope < (id === "ordenes" ? 1 : 160)) {
+    if (reparto[id] <= 0 || tope < (id === "ordenes" ? 1 : 160)) {
       faltan.push(id);
       continue;
     }

@@ -31,7 +31,7 @@ Es una sola puerta para leer y otra para escribir, y todas las piezas usan las m
 | `jarvis` | pendiente de conectar | pendiente |
 | `chat_claude` | sí: el sistema del chat suma el núcleo (`api/claude/chat/route.ts`) | sí: cada respuesta que usó datos del panel |
 | `agente` | sí: el núcleo va en el primer mensaje de la sesión (`mensajeInicial`), y tiene la herramienta `leer_cerebro` | sí: al abrir la sesión y con la herramienta `anotar_en_cerebro` (hace falta «Preparar agente» para la versión nueva) |
-| `claude_code` | pendiente | pendiente |
+| `claude_code` | sí: el sistema suma el núcleo, con la bitácora cortada al inicio de la sesión y sin cifras (así no se pierde la caché del prompt) | sí: cada pedido que usó herramientas (rama y pasos) |
 | `oficina` | pendiente (`contextoParaGemini` → núcleo) | pendiente |
 | `empresa` | pendiente | pendiente |
 | `panel` (decisiones del dueño) | — | pendiente |

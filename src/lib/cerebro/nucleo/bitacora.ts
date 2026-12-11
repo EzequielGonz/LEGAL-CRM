@@ -163,3 +163,12 @@ export function faltaLaTabla(error: { code?: string | null; message?: string | n
 }
 
 export const AVISO_SIN_BITACORA = "La bitácora común todavía no está en la base: falta aplicar la migración 0709 (la aplican los dueños). Mientras tanto no se anota nada y todo sigue andando.";
+
+/** «4 pasos: leer_archivo ×2, escribir_archivo» a partir de las herramientas usadas. Pura. */
+export function resumenDeHerramientas(usadas: readonly { nombre: string; ok?: boolean }[]): string {
+  if (usadas.length === 0) return "sin herramientas";
+  const cuenta = new Map<string, number>();
+  for (const u of usadas) cuenta.set(u.nombre, (cuenta.get(u.nombre) ?? 0) + 1);
+  const lista = [...cuenta.entries()].map(([n, c]) => (c > 1 ? `${n} ×${c}` : n)).join(", ");
+  return `${usadas.length} ${usadas.length === 1 ? "paso" : "pasos"}: ${lista}`;
+}

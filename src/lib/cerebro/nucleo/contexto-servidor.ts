@@ -64,10 +64,10 @@ export function perfilDe(v: unknown): SlugPerfil | null {
 }
 
 /** Lee todas las fuentes en paralelo, cada una con su red de seguridad. */
-async function leerFuentes(perfil: SlugPerfil | null): Promise<FuentesNucleo> {
+async function leerFuentes(perfil: SlugPerfil | null, hasta: string | null): Promise<FuentesNucleo> {
   const [aprendido, bitacora, semana] = await Promise.all([
     conTiempo(leerAprendido(60), { disponible: false, items: [] }),
-    conTiempo(leerBitacora(12, perfil), { disponible: false, entradas: [] }),
+    conTiempo(leerBitacora(12, perfil, hasta), { disponible: false, entradas: [] }),
     conTiempo(
       (async () => {
         try {
@@ -90,16 +90,29 @@ async function leerFuentes(perfil: SlugPerfil | null): Promise<FuentesNucleo> {
   };
 }
 
+/**
+ * Opciones del núcleo. `perfil`: slug o id del rubro (solo ese rubro). `limite`: tope en caracteres.
+ * `hasta`: fecha de corte de la bitácora (Claude Code la usa con el inicio de la sesión para que su
+ * sistema no cambie entre mensajes y no se pierda la caché del prompt).
+ */
+export interface OpcionesNucleo {
+  para: Pieza;
+  perfil?: unknown;
+  limite?: number | null;
+  hasta?: string | null;
+}
+
 /** El núcleo armado con el detalle de qué entró (para pruebas manuales y la pantalla del Cerebro). */
-export async function nucleoDelCerebro(p: { para: Pieza; perfil?: unknown; limite?: number | null }): Promise<NucleoArmado> {
+export async function nucleoDelCerebro(p: OpcionesNucleo): Promise<NucleoArmado> {
   const perfil = perfilDe(p.perfil);
-  const clave = `${p.para}|${perfil ?? "todos"}|${p.limite ?? ""}`;
+  const hasta = p.hasta ?? null;
+  const clave = `${p.para}|${perfil ?? "todos"}|${p.limite ?? ""}|${hasta ?? ""}`;
   const ahora = Date.now();
   const guardado = cacheTexto.get(clave);
   if (guardado && guardado.hasta > ahora) return guardado.valor;
   let valor: NucleoArmado;
   try {
-    valor = armarNucleo(await leerFuentes(perfil), { para: p.para, perfil, limite: p.limite });
+    valor = armarNucleo(await leerFuentes(perfil, hasta), { para: p.para, perfil, limite: p.limite });
   } catch {
     valor = { texto: "", bloques: [], faltan: [] };
   }
@@ -113,6 +126,6 @@ export async function nucleoDelCerebro(p: { para: Pieza; perfil?: unknown; limit
  * mensaje. `perfil` acepta el slug o el id del rubro: con uno, solo entra ese rubro. Nunca tira
  * error: en el peor caso devuelve "".
  */
-export async function contextoDelCerebro(p: { para: Pieza; perfil?: unknown; limite?: number | null }): Promise<string> {
+export async function contextoDelCerebro(p: OpcionesNucleo): Promise<string> {
   return (await nucleoDelCerebro(p)).texto;
 }
