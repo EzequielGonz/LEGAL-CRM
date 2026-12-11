@@ -9,6 +9,7 @@ import {
   SABER_PENAL,
   datosConMarcaPenal,
   esConsultaPenal,
+  esPenalSegura,
   estaMarcadaPenal,
   lineaAvisoRama,
   notasConMarcaPenal,
@@ -24,9 +25,10 @@ test("consulta penal por Civil: se reconoce, se marca como penal y el aviso al d
   assert.equal(urgenciaPenal(mensaje), true);
   assert.equal(ramaDeConsulta({ datos: {}, entrantes: ["hola", mensaje] }), "penal");
 
-  const qd = datosConMarcaPenal({ localidad: "Quilmes" }, { rol: "denunciado", tipo_de_causa: "citación a declarar", estado_de_la_causa: "citación recibida", urgente: true }, "2026-12-11T10:00:00Z");
+  const qd = datosConMarcaPenal({ localidad: "Quilmes", tema_legal: "laboral" }, { rol: "denunciado", tipo_de_causa: "citación a declarar", estado_de_la_causa: "citación recibida", urgente: true }, "2026-12-11T10:00:00Z");
   assert.equal(qd.rama, "penal");
-  assert.equal(qd.tema_legal, "penal");
+  assert.equal(qd.tipo_de_causa, "citación a declarar");
+  assert.equal(qd.tema_legal, "laboral", "tema_legal no se pisa: el tema penal va en rama y tipo_de_causa");
   assert.equal(qd.derivar_a, "abogado penal");
   assert.equal(qd.rol_penal, "denunciado");
   assert.equal(qd.estado_de_la_causa, "citación recibida");
@@ -62,7 +64,7 @@ test("consulta civil por Civil: sigue igual (sin marca penal)", () => {
     "La penalidad del contrato de alquiler me parece abusiva",
   ];
   for (const t of civiles) assert.equal(esConsultaPenal(t), false, t);
-  assert.equal(ramaDeConsulta({ datos: { tema_legal: "laboral", que_paso: "despido" }, entrantes: civiles }), "civil");
+  assert.equal(ramaDeConsulta({ datos: { tema_legal: "laboral", que_paso: "despido" }, entrantes: civiles.slice(0, 3) }), "civil");
   assert.equal(lineaAvisoRama({ tema_legal: "laboral" }), "");
   assert.equal(estaMarcadaPenal({}), false);
   assert.equal(esConsultaPenal(""), false);
@@ -72,8 +74,43 @@ test("consulta civil por Civil: sigue igual (sin marca penal)", () => {
 test("el tema penal guardado en los datos también marca (respaldo si el modelo no usó la herramienta)", () => {
   assert.equal(ramaDeConsulta({ datos: { tema_legal: "penal" }, entrantes: [] }), "penal");
   assert.equal(ramaDeConsulta({ datos: { rama: "penal" } }), "penal");
-  // Un tema penal más preciso no se pisa.
-  assert.equal(datosConMarcaPenal({ tema_legal: "penal - violencia de género" }).tema_legal, "penal - violencia de género");
+  // Sin tema_legal previo, la marca no lo inventa.
+  assert.equal(datosConMarcaPenal({}).tema_legal, undefined);
+});
+
+test("marca automática: cuatro reclamos civiles con palabras «penales» NO se marcan", () => {
+  const civiles = [
+    "Me amenazó mi jefe con despedirme si reclamaba las horas extra",
+    "Me robaron el auto y el seguro no me quiere pagar",
+    "Me estafó la aseguradora, me cobró una póliza que no contraté",
+    "Tengo una deuda fiscal con ARBA y me quieren embargar",
+  ];
+  for (const t of civiles) {
+    assert.equal(esPenalSegura(t), false, t);
+    assert.equal(ramaDeConsulta({ datos: {}, entrantes: [t] }), "civil", t);
+  }
+  // Juntos en una misma charla tampoco: la marca mira señales fuertes o dos débiles en los últimos mensajes.
+  assert.equal(ramaDeConsulta({ datos: {}, entrantes: [civiles[0]] }), "civil");
+  // Con una señal fuerte, sí (aunque venga con otra palabra débil).
+  assert.equal(esPenalSegura("Me robaron y ahora me citaron a declarar en la fiscalía"), true);
+  // Dos señales débiles distintas en el mismo pedido también.
+  assert.equal(esPenalSegura("Me amenazaron y fui a la comisaría a denunciarlo"), true);
+});
+
+test("marca automática: mira solo los últimos mensajes de la persona, no todo el historial", () => {
+  const viejos = ["Hace un año detuvieron a mi primo", "ya se resolvió todo eso"];
+  const recientes = ["Ahora te consulto por un despido", "me echaron sin causa", "y no me pagaron nada"];
+  assert.equal(ramaDeConsulta({ datos: {}, entrantes: [...viejos, ...recientes] }), "civil");
+  assert.equal(ramaDeConsulta({ datos: {}, entrantes: [...recientes, "y además me citaron a indagatoria"] }), "penal");
+});
+
+test("la marca no guarda texto libre: solo tipo de causa, etapa y rol (cortos)", () => {
+  const qd = datosConMarcaPenal({}, { rol: "familiar", tipo_de_causa: "x".repeat(300), estado_de_la_causa: "persona detenida", resumen: "relato largo con nombres" } as any);
+  assert.equal(qd.resumen_penal, undefined);
+  assert.equal((qd.tipo_de_causa as string).length, 80);
+  assert.deepEqual(Object.keys(qd).sort(), ["derivar_a", "estado_de_la_causa", "marcada_penal_en", "rama", "rol_penal", "tipo_de_causa"]);
+  const props = Object.keys(((toolsForArea("civil").find((t) => t.name === "marcar_consulta_penal")!.parametersJsonSchema as any).properties));
+  assert.deepEqual(props.sort(), ["estado_de_la_causa", "rol", "tipo_de_causa", "urgente"]);
 });
 
 test("el agente de Civil sabe lo penal (prompt) y tiene la herramienta para marcarlo; los demás no", () => {
@@ -101,8 +138,13 @@ test("el saber penal no trae cuotas, montos ni promesas de resultado", () => {
 
 test("la migración 0666 no se aplica (orden 18) y lo dice al principio", async () => {
   const { readFileSync } = await import("node:fs");
-  const sql = readFileSync("supabase/migrations/0666_penal_unificado_en_civil.sql", "utf8");
+  const sql = readFileSync("supabase/migrations/no-aplicar/0666_penal_unificado_en_civil.sql", "utf8");
   assert.match(sql.split("\n")[0], /NO APLICAR: orden 18 del 10\/12/);
+  // Fuera de supabase/migrations/ (ningún «db push» la toma) y salteada en la base de pruebas.
+  const { existsSync } = await import("node:fs");
+  assert.equal(existsSync("supabase/migrations/0666_penal_unificado_en_civil.sql"), false);
+  const preparar = readFileSync("tests/integracion/preparar_base.sh", "utf8");
+  assert.match(preparar, /\*0666_penal_unificado_en_civil\.sql\) echo .*continue ;;/);
 });
 
 test("el agente en vivo ejecuta la marca y la asegura antes de captar, cerrar o escalar", async () => {

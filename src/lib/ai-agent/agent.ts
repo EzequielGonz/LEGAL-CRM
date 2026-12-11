@@ -64,7 +64,7 @@ import { estadoLaboratorio, registrarVariante } from "@/lib/laboratorio/en-vivo"
 import { ajustesDeVersion, bloqueRolLaboratorio, componerInstrucciones, esModeloNoEncontrado, pedidoConModelo, planDelTurno, varianteRegistrable } from "@/lib/laboratorio/reglas";
 import { NOTA_AUDIO_PARA_AGENTE, cuerpoParaAgente, hayAudioSinContestar } from "@/lib/audios/reglas";
 import { marcarCreditoIAOk, marcarSinCreditoIA } from "@/lib/ia/credito-servidor";
-import { datosConMarcaPenal, estaMarcadaPenal, notasConMarcaPenal, ramaDeConsulta, urgenciaPenal, type DatosMarcaPenal } from "@/lib/juridico/rama-penal";
+import { datosConMarcaPenal, estaMarcadaPenal, notasConMarcaPenal, ramaDeConsulta, ULTIMOS_ENTRANTES_PARA_MARCA, urgenciaPenal, type DatosMarcaPenal } from "@/lib/juridico/rama-penal";
 
 const MAX_TOOL_ITERATIONS = 6;
 
@@ -718,7 +718,11 @@ async function marcarPenalEnContacto(ctx: ToolContext, extra: DatosMarcaPenal): 
  */
 async function asegurarMarcaPenal(ctx: ToolContext): Promise<void> {
   if (ctx.area !== "civil" || estaMarcadaPenal(ctx.contact.qualification_data)) return;
-  const entrantes = (ctx.historialEvidencia ?? []).filter((m) => m.direction === "entrante").map((m) => m.body ?? "");
+  // Solo los últimos mensajes de la persona (no todo el historial) y señales fuertes: ver ramaDeConsulta.
+  const entrantes = (ctx.historialEvidencia ?? [])
+    .filter((m) => m.direction === "entrante")
+    .map((m) => m.body ?? "")
+    .slice(-ULTIMOS_ENTRANTES_PARA_MARCA);
   if (ramaDeConsulta({ datos: ctx.contact.qualification_data, entrantes }) !== "penal") return;
   try {
     await marcarPenalEnContacto(ctx, { urgente: entrantes.some((t) => urgenciaPenal(t)) });
@@ -1327,7 +1331,6 @@ async function executeTool(
         tipo_de_causa: typeof input.tipo_de_causa === "string" ? input.tipo_de_causa : null,
         estado_de_la_causa: typeof input.estado_de_la_causa === "string" ? input.estado_de_la_causa : null,
         urgente: input.urgente === true || urgenciaPenal(ctx.ultimoEntrante),
-        resumen: typeof input.resumen === "string" ? input.resumen : null,
       };
       const ok = await marcarPenalEnContacto(ctx, extra);
       if (!ok) return { output: { ok: false, error: "No se pudo guardar la marca penal. Seguí la conversación igual." } };

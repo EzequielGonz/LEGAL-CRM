@@ -26,6 +26,9 @@ for f in tests/integracion/sql/00_supabase_minimo.sql \
   run "$DB" < "$f"
 done
 for f in supabase/migrations/0[1-9][0-9][0-9]_*.sql; do
+  # Orden 18 (10/12): la 0666 (Penal unificado en Civil) no se aplica en ningún lado. Vive en
+  # supabase/migrations/no-aplicar/ y, por las dudas, se saltea acá si alguien la vuelve a copiar.
+  case "$f" in *0666_penal_unificado_en_civil.sql) echo "  $f (salteada: NO APLICAR, orden 18)"; continue ;; esac
   echo "  $f"
   run "$DB" < "$f"
 done

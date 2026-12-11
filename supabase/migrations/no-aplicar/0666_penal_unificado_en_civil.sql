@@ -1,4 +1,5 @@
 -- NO APLICAR: orden 18 del 10/12.
+-- Movida a supabase/migrations/no-aplicar/ el 11/12 para que ningún «db push» ni la base de pruebas la tomen.
 -- ============================================================================================
 -- El dueño decidió el 10/12 que en Meta queda una sola línea (la de Civil) y que su agente responde
 -- también lo penal, pero que Penal NO se unifica ni se archiva en la base: sus datos, su vista, su

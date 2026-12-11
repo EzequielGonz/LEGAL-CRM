@@ -272,10 +272,9 @@ export const RAMA_PENAL_TOOLS: FunctionDeclaration[] = [
       type: "object",
       properties: {
         rol: { type: "string", enum: ["denunciado", "denunciante", "familiar", "victima", "otro"], description: "Quién consulta respecto de la causa." },
-        tipo_de_causa: { type: "string", description: "Tipo de situación en pocas palabras (p. ej. «citación a declarar», «detención de un familiar»)." },
+        tipo_de_causa: { type: "string", description: "Tipo de situación en pocas palabras, sin relato ni nombres (p. ej. «citación a declarar», «detención de un familiar»)." },
         estado_de_la_causa: { type: "string", description: "Etapa: sin denuncia todavía, denuncia hecha, citación recibida, causa en trámite o persona detenida." },
         urgente: { type: "boolean", description: "true si hay detención en curso, allanamiento o una citación o audiencia inminente." },
-        resumen: { type: "string", description: "Resumen breve sin detalles sensibles." },
       },
     },
   },
