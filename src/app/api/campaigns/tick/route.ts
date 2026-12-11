@@ -14,7 +14,7 @@ import { enviarPresupuestosProgramados } from "@/lib/marketing/presupuestos";
 import { leerUltimoLatido, registrarLatido } from "@/lib/salud";
 import { etapasConError } from "@/lib/salud/latido-etapas";
 import { huecoParaAvisar, huecoParaRegistrar } from "@/lib/salud/latido-atraso";
-import { vigilarPresupuesto } from "@/lib/presupuesto/servidor";
+import { vigilarPresupuesto, vigilarPresupuestoClaude } from "@/lib/presupuesto/servidor";
 import { procesarRecontactos } from "@/lib/recontacto/motor";
 import { procesarSegundosIntentos } from "@/lib/seguimiento/segundo-intento-motor";
 import { cerrarDescartesAutomaticos } from "@/lib/hoy/descartes-motor";
@@ -304,6 +304,9 @@ export async function POST(request: Request) {
     if (new Date().getUTCMinutes() % 10 === 7 && Date.now() - inicio < 45_000) {
       try {
         presupuestoIa = await vigilarPresupuesto();
+        // 11/12: el tope de Claude (USD 100, separado) avisa en la misma vuelta; si falla, no corta el de Gemini.
+        const claude = await vigilarPresupuestoClaude().catch((err: any) => ({ error: String(err?.message ?? err) }));
+        presupuestoIa = { gemini: presupuestoIa, claude };
       } catch (err: any) {
         presupuestoIa = { error: String(err?.message ?? err) };
       }

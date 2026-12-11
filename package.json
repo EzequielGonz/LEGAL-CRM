@@ -11,6 +11,7 @@
     "mapa:indice": "npx --yes tsx@4.23.12 cerebro/mapa-indice/generar.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@google/genai": "^1.15.0",
     "@react-three/drei": "10.7.6",
     "@react-three/fiber": "9.4.0",

@@ -25,6 +25,14 @@
 
 export const CLAVE_PRESUPUESTO_GEMINI = "presupuesto_gemini";
 
+/**
+ * 11/12 (ORDENES 19): el mismo sistema de presupuesto sirve a dos proveedores,
+ * cada uno con su tope separado: Gemini (bots, Jarvis, Oficina; USD 30) y
+ * Claude (la pantalla Claude y el interruptor «Usar Claude»; USD 100).
+ */
+export type ProveedorIA = "gemini" | "claude";
+export const CLAVE_PRESUPUESTO_CLAUDE = "presupuesto_claude";
+
 export interface ConfigPresupuesto {
   /** USD por mes para todos los bots (autorizado 20/10). */
   mensualUsd: number;
@@ -61,6 +69,29 @@ export const CONFIG_PRESUPUESTO_POR_DEFECTO: ConfigPresupuesto = {
   frenoDiario: false,
 };
 
+/**
+ * Tope de Claude (11/12): USD 100 al mes, separado del de Gemini, aviso al 80 %
+ * y corte al 100 %. Sin tope diario (lo usan solo los dueños: el tope diario
+ * queda igual al mensual). Los precios por token no se usan: cada modelo tiene
+ * el suyo (src/lib/claude/precios.ts).
+ */
+export const CONFIG_PRESUPUESTO_CLAUDE_POR_DEFECTO: ConfigPresupuesto = {
+  mensualUsd: 100,
+  avisoFraccion: 0.8,
+  topeDiarioPorPerfilUsd: 100,
+  precioEntradaMillon: 0,
+  precioSalidaMillon: 0,
+  frenar: true,
+  frenoDiario: false,
+};
+
+/** Clave de `system_settings` y valores por defecto de cada proveedor. Pura. */
+export function presupuestoDe(proveedor: ProveedorIA): { clave: string; defecto: ConfigPresupuesto } {
+  return proveedor === "claude"
+    ? { clave: CLAVE_PRESUPUESTO_CLAUDE, defecto: CONFIG_PRESUPUESTO_CLAUDE_POR_DEFECTO }
+    : { clave: CLAVE_PRESUPUESTO_GEMINI, defecto: CONFIG_PRESUPUESTO_POR_DEFECTO };
+}
+
 function num(v: unknown, def: number, min: number, max: number): number {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
   if (!Number.isFinite(n) || n < min || n > max) return def;
@@ -68,8 +99,7 @@ function num(v: unknown, def: number, min: number, max: number): number {
 }
 
 /** Mezcla lo guardado con los valores por defecto; lo inválido vuelve al valor por defecto. Pura. */
-export function normalizarConfig(crudo: unknown): ConfigPresupuesto {
-  const d = CONFIG_PRESUPUESTO_POR_DEFECTO;
+export function normalizarConfig(crudo: unknown, d: ConfigPresupuesto = CONFIG_PRESUPUESTO_POR_DEFECTO): ConfigPresupuesto {
   const v = (crudo && typeof crudo === "object" ? crudo : {}) as Record<string, unknown>;
   return {
     mensualUsd: num(v.mensualUsd, d.mensualUsd, 1, 10_000),
@@ -202,6 +232,12 @@ export function mesAr(ahora: Date): string {
 }
 
 /** Aviso de gasto (80 % del mes) y de tope: texto sin datos de personas. Pura. */
+/** Aviso del tope de Claude (al 80 % y al 100 % del mes). Pura. */
+export function textoAvisoPresupuestoClaude(d: DecisionPresupuesto): { title: string; body: string; url: string } {
+  if (d.estado === "tope_mes") return { title: "Claude llegó al tope del mes", body: `${d.motivo} Claude queda en pausa hasta el mes que viene o hasta que suban el tope; Jarvis y la Oficina siguen con Gemini.`, url: "/claude" };
+  return { title: "Claude al 80 % del mes", body: `${d.motivo} Tocá para verlo.`, url: "/claude" };
+}
+
 export function textoAvisoPresupuesto(d: DecisionPresupuesto, perfilNombre?: string): { title: string; body: string; url: string } {
   if (d.estado === "tope_mes") return { title: "Tope de gasto de IA alcanzado", body: `${d.motivo} Los bots derivan a una persona. Tocá para verlo en Salud.`, url: "/salud" };
   if (d.estado === "tope_dia") {
