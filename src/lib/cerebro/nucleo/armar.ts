@@ -230,8 +230,9 @@ export function textosDeBloques(f: FuentesNucleo, perfil: SlugPerfil | null): Re
     ordenes: md(f.ordenes),
     dueno: md(f.dueno),
     ahora: md(f.ahora),
-    aprendido: limpiarBloque(lineasAprendido(f.aprendido, perfil).join("\n")),
-    bitacora: limpiarBloque(filtrarBitacoraPorRubro(f.bitacora, perfil).map((e) => lineaDeBitacora(e)).join("\n")),
+    // Lo general (sin rubro) también pasa por el filtro de renglones: si nombra otro rubro, no entra.
+    aprendido: limpiarBloque(filtrarLineasPorRubro(lineasAprendido(f.aprendido, perfil).join("\n"), perfil)),
+    bitacora: limpiarBloque(filtrarLineasPorRubro(filtrarBitacoraPorRubro(f.bitacora, perfil).map((e) => lineaDeBitacora(e)).join("\n"), perfil)),
     cifras: limpiarBloque(cifras.join("\n")),
     mapa: f.mapa ? textoMapa(f.mapa) : "",
   };
