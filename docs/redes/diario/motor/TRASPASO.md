@@ -120,7 +120,7 @@ Trabajo en paralelo con los equipos de personaje y de revisión: no se tocaron `
 | Placas | Taller: el auto tapado (parecía garaje) se cambió por un 0 km de código, laqueado en el azul de la marca, sobre plataforma con aro de luz, piso pulido y tiras de luz en el techo. Local: el cuadro ya no queda detrás de la estantería, piso de tono medio, mostrador más chico y aberturas de aluminio apoyadas contra la pared. Clave `-v6` solo para local y taller. | `m3d/mundo.js` (`auto0km`, `setInterior`), `m3d/ambientes.js`, `motor.js` (clave) |
 
 **A medias y paso siguiente (equipo escenas):**
-- Música medida en v2: quedaba unos 5 dB bajo la voz en integrado (mediana −8 a −9 dB mientras habla). Se bajó a ganancia .32 y achique .72 (objetivo: unos −15 dB bajo la voz). Hay que medirlo con los stems (`MOTOR_STEMS=1`).
+- Música: con ganancia .32 y achique .72 queda, medida con los stems (`MOTOR_STEMS=1`), 9 a 10 dB bajo la voz en integrado y una mediana de −14 a −15 dB mientras se habla; final −14,0 LUFS, picos −1,3 a −1,5 dBFS (lote 11/12 13:23 UTC, ya con el trabajo del equipo de personaje sumado).
 - Casco y termómetro existen en `objetos.js`, pero ningún plano de objeto del plan de prueba los pide. Hoy solo aparecen en escenas de personaje.
 - `base.js` guarda `px` (tamaño efectivo de letra) en cada caja registrada: falta que `revisar_reel.py` (otro equipo) marque las menores de 40.
 - La heurística de «cuadro partido» de la revisión avisa en los cuadros del ticket (impresora arriba de fondo liso). Es un falso aviso: conviene que la revisión excluya ese plano.
