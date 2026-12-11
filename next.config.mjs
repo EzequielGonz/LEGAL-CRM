@@ -39,6 +39,13 @@ const nextConfig = {
     "/cerebro": ["./cerebro/**/*.md"],
     // 06/12: visor de la memoria (adonde llevan las fuentes de «Preguntale» y el buscador del Mapa).
     "/cerebro/archivo": ["./cerebro/**/*.md"],
+    // 11/12: modo Agente de Claude. «Preparar agente» sube las skills del proyecto desde el disco
+    // y las herramientas del panel leen el cerebro y el índice del mapa.
+    "/api/claude/agente/**": [
+      "./.claude/skills/{kocos-*,accesos,memoria,oficina}/SKILL.md",
+      "./cerebro/**/*.md",
+      "./cerebro/mapa-indice/indice.json",
+    ],
   },
   // 13/11 (seguridad): el panel no usa el optimizador de imágenes de Next; se apaga
   // para que su dirección (/_next/image) no quede expuesta a los fallos conocidos.

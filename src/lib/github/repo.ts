@@ -200,3 +200,18 @@ export async function fusionarEnMain(rama: string, mensaje: string): Promise<{ r
     throw e;
   }
 }
+
+/**
+ * Agente Claude del panel (11/12): abre el pull request de una rama del panel
+ * hacia main, o devuelve el que ya estaba abierto. NO fusiona: publicar sigue
+ * siendo el botón «Publicar» (dos pasos, con respaldo de main).
+ */
+export async function abrirPullRequest(rama: string, titulo: string, cuerpo: string): Promise<{ numero: number; url: string; nuevo: boolean }> {
+  if (!/^claude-panel\/[0-9]{8}-[a-z0-9]{4,12}$/.test(rama)) throw new ErrorGithub(422, "solo ramas del panel");
+  const existentes = await gh(`/pulls?state=open&head=${encodeURIComponent(`${REPO_DUENO}:${rama}`)}&base=${encodeURIComponent(RAMA_PRINCIPAL)}&per_page=1`);
+  const previo = Array.isArray(existentes.datos) ? existentes.datos[0] : null;
+  if (previo?.number) return { numero: Number(previo.number), url: enlaceSeguro(previo.html_url) ?? "", nuevo: false };
+  const r = await gh("/pulls", { method: "POST", body: JSON.stringify({ title: titulo.slice(0, 200), head: rama, base: RAMA_PRINCIPAL, body: cuerpo.slice(0, 20_000), maintainer_can_modify: true }) });
+  if (r.status === 404) throw new ErrorGithub(404, "no encontré la rama en GitHub (¿la subiste?)");
+  return { numero: Number(r.datos?.number ?? 0), url: enlaceSeguro(r.datos?.html_url) ?? "", nuevo: true };
+}

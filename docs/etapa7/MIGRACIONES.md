@@ -40,3 +40,28 @@ Lo hacen los dueños, en el editor SQL de Supabase o con la CLI, después de 070
 ### Revertir (sin perder datos)
 
 Sacar `GITHUB_TOKEN_PANEL` de Vercel apaga el agente. Las tablas pueden quedar sin uso. El CHECK de origen puede volver a los cuatro valores solo si no hay filas con origen `code`.
+
+
+---
+
+## Modo «Agente» de Claude (rama p6/agente)
+
+## 0704_claude_agente.sql (no aplicada)
+
+Depende de 0700 y 0702. Agrega:
+
+- `claude_agente_config`: una sola fila (`clave = 'principal'`) con los IDs del agente, el entorno, la bóveda y la credencial en Anthropic, la versión del agente, las skills subidas, el modelo y el último error. No guarda claves.
+- `claude_agente_sesiones`: cada sesión de Managed Agents con su sesión de Claude Code (rama), presupuesto y costo en centavos, preferencia Claude o Gemini y estado activa o archivada.
+- `claude_agente_acciones`: cada pedido del agente que espera botón o que responde el servidor (comando o herramienta), con `evento_id` único para no responder dos veces.
+- `claude_agente_sql_lectura(q text)`: corre una sola consulta `select`/`with` en una transacción de solo lectura, con tiempo máximo de 8 s y tope de 200 filas. Solo la clave de servicio puede ejecutarla.
+- RLS activo, sin permisos para anon ni authenticated, DELETE prohibido con el disparador de 0700.
+
+Repetible: `if not exists`, `create or replace` y los disparadores solo se crean si faltan.
+
+### Aplicar
+
+Lo hacen los dueños en el editor SQL de Supabase o con la CLI, después de 0702. Comprobar: `select count(*) from claude_agente_sesiones;` devuelve 0 y `select claude_agente_sql_lectura('select 1 as uno');` devuelve una fila.
+
+### Revertir (sin perder datos)
+
+Archivar el agente en la consola de Anthropic o sacar `ANTHROPIC_API_KEY` apaga el modo Agente; el Chat simple sigue igual. Las tablas pueden quedar sin uso. La función de lectura se puede quitar con `revoke execute` sin tocar datos.

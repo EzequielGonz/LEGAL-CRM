@@ -66,3 +66,38 @@ Esta entrega cubre la parte B: el agente programador dentro del panel. El botón
 - Servidor: `src/lib/claude-code/{ejecutor,servidor}.ts`, `src/lib/github/repo.ts`.
 - Rutas: `src/app/api/claude-code/{estado,mensaje,sesiones,sesiones/[id],sesiones/[id]/cambios,sesiones/[id]/publicar}`.
 - Pantalla: `src/app/claude-code/`, `src/components/claude-code/`.
+
+
+---
+
+## Modo «Agente» en la pantalla Claude (rama p6/agente)
+
+Pedido del dueño (11/12, ORDENES 19 y 20): «que sea literalmente como este chat de todo que tenga acceso a todo, y pueda hacer cambios, no solo lectura, que ejecute que haga todo todo, que sea igual q aca» · «hace todo vos !!! sumale gemini, sumale todo».
+
+### Qué se ve
+
+| Dónde | Antes | Ahora |
+|---|---|---|
+| `/claude`, arriba | Un solo chat | Dos pestañas: **Agente** (se abre por defecto) y **Chat simple** (el de siempre). Recuerda la última elegida |
+| `/claude`, Agente sin preparar | — | Tarjeta «Falta preparar el agente» con el modelo (Opus más nuevo por defecto) y el botón **Preparar agente**; si falta una clave o la migración, lo dice y ofrece «Usar el Chat simple» |
+| `/claude`, Agente listo | — | Izquierda: sesiones con su costo. Centro: barra con versión y modelo, «Actualizar agente», «Claude primero / Gemini primero», costo «USD x de y · mes N %», «Archivos cambiados» y «Archivar»; charla con los pasos plegados en «Lo que hizo» (comandos, ediciones con su diff, lecturas, herramientas); tarjetas «Permitir / No»; propuestas del panel con su tarjeta de siempre; «Frenar». Derecha (pantalla ancha): archivos cambiados y «Publicar en main» de Claude Code |
+| `/claude`, Chat simple | Subtítulo «solo lectura… para eso está Jarvis» | Una línea con lo que hace y que para cambios está el modo Agente; saludo con la letra del panel (no serif); modelo por defecto equilibrado (Sonnet más nuevo) |
+
+### Cómo trabaja
+
+- **Motor:** Claude Managed Agents (beta). Anthropic corre el bucle y presta un contenedor por sesión con bash, archivos, skills y web.
+- **Repo:** cada sesión crea su rama `claude-panel/…` (la misma de Claude Code) y la monta en el contenedor con el token de GitHub inyectado por el proxy de Anthropic (no queda en el contenedor, ni en el código, ni en la base). El agente corre `npm ci`, los 5 controles y el build, hace commit y push a su rama y abre el PR con la herramienta `abrir_pr`.
+- **Publicar en main:** solo con el botón de Claude Code (escribir PUBLICAR, respaldo `respaldo/main-…`). El agente no puede: `git push` a main, forzado o borrando, `gh pr merge` y `vercel --prod` se bloquean.
+- **Panel:** todas las herramientas de Jarvis «todos» (lectura y propuestas), con `perfil` obligatorio por herramienta, sin mezclar rubros. Lo que cambia algo sale como propuesta con la tarjeta y los niveles de siempre (un clic, confirmación reforzada o código). Campañas: «La lanzan los dueños».
+- **SQL de solo lectura:** `consultar_base_sql` con una función de la base en transacción de solo lectura, tope de filas y columnas personales tapadas. Escribir, solo con las herramientas del panel o migraciones en el repo.
+- **Gemini:** `consultar_gemini` (tope de USD 30) y la opción «Gemini primero».
+- **Skills:** las 10 del proyecto (se suben al preparar) y docx, xlsx, pptx y pdf de Anthropic.
+- **Confirmación con botón:** bash pasa por el clasificador `clasificarComando`. Lo común corre solo. La base, los mensajes a personas, las campañas, borrar y gastar esperan «Permitir / No». Mostrar claves o publicar en main por fuera del botón se bloquea.
+- **Gasto:** cada sesión tiene presupuesto en dólares (USD 5 por defecto, nunca más de lo que queda del mes). El costo informado por Anthropic se suma a `claude_gasto` (aviso al 80 % y corte al 100 % de los USD 100).
+- **Claves y datos:** toda salida pasa por el tapado de claves y por el de datos personales de prospectos.
+
+### Configuración
+
+Nada en Vercel por ahora: usa `ANTHROPIC_API_KEY`, `GITHUB_TOKEN_PANEL`, `GEMINI_API_KEY` y Supabase, que ya están. Opcionales: `CLAUDE_AGENTE_USD_SESION` (presupuesto por sesión), `CLAUDE_AGENTE_HOSTS_EXTRA` (más sitios para la red del contenedor) y `CLAUDE_AGENT_ID` / `CLAUDE_ENVIRONMENT_ID` / `CLAUDE_VAULT_ID` (si se prefiere fijar los IDs en vez de guardarlos en la base).
+
+Pasos: aplicar 0704 (`MIGRACIONES.md`) y tocar **Preparar agente** una vez.

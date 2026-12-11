@@ -866,3 +866,106 @@ export async function conversarConAsistenteGeneral(
   const ruta = opciones.ruta ? rutaSegura(opciones.ruta) : opciones.contexto ? "/laboratorio" : "/asistente";
   return conversarConJarvis({ tipo: "todos" }, mensajes, imagenes, { pantalla: pantallaDeRuta(ruta).pantalla, ruta, textos: opciones.textos, archivos: opciones.archivos, contexto: opciones.contexto ?? null, claude: opciones.claude ?? null, origenClaude: opciones.origenClaude });
 }
+
+// ---------------------------------------------------------------------------
+// Agente Claude del panel (11/12, ORDENES 19 y 20): las mismas herramientas
+// que Jarvis en «Los cuatro perfiles», para que el agente de Claude Managed
+// Agents las use como custom tools que responde este servidor. Cada llamada
+// resuelve su perfil (rubros separados, nunca se mezclan) y todo lo que cambia
+// algo queda como propuesta con su botón de siempre («Confirmar», con la
+// confirmación reforzada o el PIN cuando corresponde).
+// ---------------------------------------------------------------------------
+
+export interface ResultadoHerramientaPanel {
+  resultado: Record<string, unknown>;
+  /** Perfil sobre el que trabajó la herramienta (null si es general: cerebro, glosario, internet). */
+  perfil: SlugPerfil | null;
+  propuestas: PropuestaVista[];
+  borradores: BorradorJarvis[];
+  enlaces: { href: string; texto: string }[];
+}
+
+/** Declaraciones del panel para el agente: las de Jarvis en «Los cuatro perfiles» (todas con «perfil»). */
+export function declaracionesDelPanelParaAgente(): { name: string; description: string; parametersJsonSchema: Record<string, unknown> }[] {
+  return (DECLARACIONES_JARVIS_TODOS as any[]).map((d) => ({ name: String(d.name), description: String(d.description ?? ""), parametersJsonSchema: (d.parametersJsonSchema ?? d.parameters ?? { type: "object", properties: {} }) as Record<string, unknown> }));
+}
+
+/**
+ * Ejecuta UNA herramienta del panel pedida por el agente. Mismo camino que
+ * Jarvis en «Los cuatro perfiles» (sin planillas adjuntas). Nunca lanza: un
+ * error vuelve como `{ error }` para que el agente lo explique.
+ */
+export async function ejecutarHerramientaDelPanel(nombre: string, a: Record<string, unknown>, opciones: { nombres?: () => string[] } = {}): Promise<ResultadoHerramientaPanel> {
+  const propuestas: PropuestaVista[] = [];
+  const enlaces: { href: string; texto: string }[] = [];
+  const vistas = new Map<string, PropuestaVista>();
+  const borradores: BorradorJarvis[] = [];
+  const busquedas = { hechas: 0 };
+  let perfil: SlugPerfil | null = null;
+  const contextoDe = (slug: SlugPerfil): Contexto => ({ slug, rubroId: RUBRO_IDS[slug], propuestas, enlaces, vistas });
+  const ctxJarvis = (slug: SlugPerfil, rubroCerebro: string | null): CtxJarvis => ({
+    slug,
+    rubroId: RUBRO_IDS[slug],
+    borradores,
+    rubroCerebro,
+    busquedas,
+    rubroGasto: rubroCerebro,
+    nombresDelTurno: () => opciones.nombres?.() ?? [],
+    guardar: async (tipo, titulo, resumen, payload) => {
+      const prop = await guardarPropuesta(RUBRO_IDS[slug], tipo, titulo, resumen, payload);
+      propuestas.push(prop);
+      return { id: prop.id };
+    },
+  });
+  const general: CtxGeneral = {
+    archivos: new Set(),
+    filas: new Map(),
+    inicio: Date.now(),
+    guardar: async (slug, tipo, titulo, resumen, payload) => {
+      const prop = await guardarPropuesta(RUBRO_IDS[slug], tipo, titulo, resumen, payload);
+      propuestas.push(prop);
+      return { id: prop.id };
+    },
+    resumenPerfil: (slug) => ejecutar("resumen_perfil", {}, contextoDe(slug)),
+  };
+  const correr = async (): Promise<Record<string, unknown>> => {
+    if (HERRAMIENTAS_VEDADAS.includes(nombre)) return { error: "Esa herramienta no está disponible: lanzar, publicar y escribirle a una persona lo hacen los dueños." };
+    if (NOMBRES_GENERALES.includes(nombre)) return ejecutarHerramientaGeneral(nombre, a, general);
+    if (NOMBRES_LABORATORIO.includes(nombre)) return ejecutarHerramientaLaboratorio(nombre, a, { guardar: general.guardar });
+    if (JARVIS_SIN_PERFIL.includes(nombre)) {
+      const pedido = a.perfil ? resolverPerfil(a.perfil) : null;
+      const slug = pedido && "perfil" in pedido ? pedido.perfil : SLUGS_PERFIL[0];
+      perfil = pedido && "perfil" in pedido ? pedido.perfil : null;
+      return ejecutarHerramientaJarvis(nombre, sinPerfil(a), ctxJarvis(slug, perfil ? RUBRO_IDS[perfil] : null));
+    }
+    if (nombre === "pedir_cambio_de_codigo" && esPedidoDeTodoElPanel(a.perfil)) {
+      const r = await dejarPedidoDeCodigo(sinPerfil(a), { rubroId: null, perfilNombre: "todo el panel" });
+      if (!r.ok) return { error: r.sinMigracion ? "Falta aplicar la migración 0686: indicá a qué perfil va el pedido." : r.error };
+      enlaces.push({ href: "/oficina", texto: "Ver en la Oficina" });
+      return { pedido: r.id, estado: "espera_permiso", resumen: r.resumen, aviso: "No cambié nada: queda en la Oficina esperando que el dueño apriete «Aprobar»." };
+    }
+    const resuelto = resolverPerfil(a.perfil);
+    const destino = perfilDeHerramienta({ tipo: "todos" }, "perfil" in resuelto ? resuelto.perfil : a.perfil);
+    if (!destino.ok) return { error: "error" in resuelto ? resuelto.error : destino.error };
+    perfil = destino.valor;
+    const args = sinPerfil(a);
+    return (NOMBRES_JARVIS as readonly string[]).includes(nombre) ? ejecutarHerramientaJarvis(nombre, args, ctxJarvis(perfil, RUBRO_IDS[perfil])) : ejecutar(nombre, args, contextoDe(perfil));
+  };
+  let resultado: Record<string, unknown>;
+  try {
+    resultado = await correr();
+  } catch (err) {
+    console.error("[agente/panel]", nombre, (err as Error)?.message ?? err);
+    resultado = { error: "La herramienta del panel falló ahora. Probá de nuevo en un rato." };
+  }
+  // Defensa extra (igual que Jarvis): una propuesta vedada que se colara se descarta.
+  const { visibles, vedadas } = sinVedadas(propuestas);
+  if (vedadas.length > 0) {
+    await createAdminClient()
+      .from("asistente_acciones" as any)
+      .update({ estado: "descartada", decidida_at: new Date().toISOString() })
+      .in("id", vedadas.map((v) => v.id))
+      .eq("estado", "propuesta");
+  }
+  return { resultado, perfil, propuestas: visibles, borradores, enlaces };
+}

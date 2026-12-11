@@ -65,6 +65,8 @@ export interface EstadoClaude {
   aviso: string | null;
   modelos: OpcionModeloPantalla[];
   predeterminado: string | null;
+  /** 11/12: predeterminado del modo Agente (la Opus más nueva, por familia). */
+  predeterminadoAgente?: string | null;
   presupuesto: { mensualUsd: number; mesUsd: number; porcentajeMes: number; estado: string; bloquea: boolean; motivo: string; medido: boolean } | null;
 }
 
@@ -75,7 +77,7 @@ export function leerEstadoClaude(refrescar = false): Promise<EstadoClaude> {
   if (!_estado || refrescar) {
     _estado = fetch("/api/claude/modelos", { cache: "no-store" })
       .then((r) => r.json())
-      .then((d) => ({ hayClave: !!d?.hayClave, gemini: d?.gemini ?? null, aviso: d?.aviso ?? null, modelos: Array.isArray(d?.modelos) ? d.modelos : [], predeterminado: d?.predeterminado ?? null, presupuesto: d?.presupuesto ?? null }))
+      .then((d) => ({ hayClave: !!d?.hayClave, gemini: d?.gemini ?? null, aviso: d?.aviso ?? null, modelos: Array.isArray(d?.modelos) ? d.modelos : [], predeterminado: d?.predeterminado ?? null, predeterminadoAgente: d?.predeterminadoAgente ?? null, presupuesto: d?.presupuesto ?? null }))
       .catch(() => {
         _estado = null;
         return { hayClave: false, aviso: "No pude consultar Claude. Probá recargar.", modelos: [], predeterminado: null, presupuesto: null };
