@@ -244,7 +244,7 @@ def construir(reel, marca, esc, voces_audio):
     for k, (e, (x, pal)) in enumerate(zip(esc, voces_audio)):
         ini = cursor + (.04 if k == 0 else .1)
         dur_voz = len(x) / SR
-        cola = .25 if e.get('plano') == 'cierre' else .34   # un golpe entre escenas para el corte y el efecto
+        cola = .25 if e.get('plano') == 'cierre' else .38   # un golpe entre escenas para el corte y el efecto
         t1 = max(ini + dur_voz + cola, cursor + 1.3)
         palabras = [[round(ini + a, 3), round(ini + b, 3), w] for a, b, w in pal]
         escenas.append({**e, 't0': round(cursor, 3), 't1': round(t1, 3), 'voz0': round(ini, 3), 'palabras': palabras,

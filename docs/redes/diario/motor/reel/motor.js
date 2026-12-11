@@ -9,6 +9,7 @@ let TICKET = ['Precio de lista'], FORZAR = null, TL, M, PJ, PER, C, X, bufA, buf
 const SUB_Y = 1330;            // centro de los subtítulos (fuera de la franja de abajo de Instagram)
 const SEGURO = {x0: 70, x1: 940, y0: 230, y1: 1500};
 
+const lugarFijo = i => NOMBRES.includes('vereda') ? NOMBRES[i % NOMBRES.length] : NOMBRES[0];
 const sinT = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const nw = s => sinT(s).replace(/[^a-z0-9ñ]/g, '');
 const citas = s => [...String(s || '').matchAll(/«([^»]+)»|"([^"]+)"/g)].map(m => m[1] || m[2]);
@@ -84,20 +85,43 @@ const hablaEn = (e, t) => { const f = Math.floor(t * TL.fps); const en = e.palab
 const propDe = () => PER.prop ? (c => PROPS[PER.prop](c, {acc: M.acc})) : null;
 
 // ------------------------------------------------------------------ escenas
+// inserto: la mano del personaje sobre la rodilla que duele (plano detalle, sin texto)
+function insertoRodilla(ctx, e, t, ei, cam) {
+  ctx.save(); placa(ctx, lugarFijo(ei + 1), 'f', 1.15, 0, 0); ctx.restore(); ctx.fillStyle = rgba(M.fondo, .35); ctx.fillRect(0, 0, W, H);
+  const piel = PJ.A.piel, remera = PJ.A.color || M.apoyo, pant = '#2b2f3a'; const u = t - e.t0;
+  ctx.save(); aplicar(ctx, cam, 1.04 + .03 * u); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const K = [560, 800];
+  // pierna: muslo y canilla, con volumen
+  ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 330; ctx.beginPath(); ctx.moveTo(-160, 1320); ctx.lineTo(K[0], K[1] + 20); ctx.lineTo(820, 1700); ctx.stroke();
+  ctx.strokeStyle = pant; ctx.lineWidth = 300; ctx.beginPath(); ctx.moveTo(-160, 1300); ctx.lineTo(K[0], K[1]); ctx.lineTo(800, 1680); ctx.stroke();
+  ctx.strokeStyle = sh(pant, .18); ctx.lineWidth = 60; ctx.beginPath(); ctx.moveTo(-100, 1180); ctx.lineTo(K[0] - 30, K[1] - 110); ctx.stroke();
+  ctx.strokeStyle = sh(pant, .3); ctx.lineWidth = 6; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(K[0] + 10, K[1] + 10, 70 + i * 22, -2.6, -1.2); ctx.stroke(); }
+  // dolor: anillos que laten desde la rodilla
+  for (let i = 0; i < 3; i++) { const f = ((t * 1.6 + i / 3) % 1); ctx.strokeStyle = rgba(M.malo, (1 - f) * .75); ctx.lineWidth = 14 * (1 - f) + 2; ctx.beginPath(); ctx.arc(K[0], K[1], 120 + f * 260, 0, 7); ctx.stroke(); }
+  // brazo y mano que frota la rodilla
+  const hx = K[0] - 30 + Math.cos(t * 5) * 22, hy = K[1] - 40 + Math.sin(t * 5) * 14;
+  ctx.strokeStyle = rgba('#000', .25); ctx.lineWidth = 170; ctx.beginPath(); ctx.moveTo(-120, 240); ctx.lineTo(hx - 70, hy - 30); ctx.stroke();
+  ctx.strokeStyle = remera; ctx.lineWidth = 150; ctx.beginPath(); ctx.moveTo(-120, 220); ctx.lineTo(hx - 110, hy - 60); ctx.stroke();
+  ctx.strokeStyle = piel; ctx.lineWidth = 120; ctx.beginPath(); ctx.moveTo(hx - 150, hy - 90); ctx.lineTo(hx - 40, hy - 10); ctx.stroke();
+  ctx.fillStyle = piel; ctx.strokeStyle = rgba(sh(piel, -.4), .55); ctx.lineWidth = 5; ctx.beginPath(); ctx.ellipse(hx, hy, 105, 82, .5, 0, 7); ctx.fill(); ctx.stroke();
+  for (let i = 0; i < 4; i++) { const a = .1 + i * .32; ctx.beginPath(); ctx.ellipse(hx + Math.cos(a) * 112, hy + Math.sin(a) * 92, 26, 52, a + Math.PI / 2, 0, 7); ctx.fill(); ctx.stroke(); }
+  ctx.restore();
+}
+
 function escPersonaje(ctx, e, t, ei, extra = 1) {
   const cam = camara(e, t); const emo = emoDe(e); const luz = (ei % 2) ? -1 : 1;
   const txa = sinT((e.dice || '') + ' ' + (e.muestra || '')); const accion = /rodilla/.test(txa) && /toca|agarra|frota|duele|mano/.test(txa) ? 'rodilla' : /se toca la cabeza|mano en la frente|se agarra la cabeza/.test(txa) ? 'cabeza' : null;
-  const tipo = accion === 'rodilla' ? 2 : FORZAR ?? (ei === 0 && cam.v === 0 ? 1 : [0, 1, 2][(cam.v + ei) % 3]); // 0 medio, 1 primer plano, 2 general
-  const nom = NOMBRES[(ei + cam.v) % NOMBRES.length];
+  if (accion === 'rodilla' && FORZAR == null && cam.v % 2 === (ei === 0 ? 1 : 0)) return insertoRodilla(ctx, e, t, ei, cam);
+  const tipo = FORZAR ?? (ei === 0 && cam.v === 0 ? 1 : [0, 1, 2][(cam.v + ei) % 3]); // 0 medio, 1 primer plano, 2 general
+  const nom = lugarFijo(ei + cam.v);
   const z = [1.06, 1.18, 1.0][tipo] + cam.us * .025; const dx = Math.sin(t * .35 + ei) * 26;
-  ctx.save(); placa(ctx, nom, tipo === 1 ? 'f' : tipo === 0 ? 'm' : 's', z, dx * .5, -40); ctx.restore();
+  ctx.save(); placa(ctx, nom, tipo === 1 ? 'f' : tipo === 0 ? 'm' : 's', z + (NOMBRES.includes('vereda') ? 0 : .06 * ((cam.v + ei) % 3)), dx * .5 + (NOMBRES.includes('vereda') ? 0 : (((cam.v + ei) % 3) - 1) * 90), -40); ctx.restore();
   // luz de ambiente detrás del personaje (separa figura y fondo)
   const halo = ctx.createRadialGradient(540, 700, 40, 540, 760, 760); halo.addColorStop(0, rgba(M.luzGrade, .22)); halo.addColorStop(1, rgba(M.luzGrade, 0)); ctx.fillStyle = halo; ctx.fillRect(0, 0, W, H);
   ctx.save(); aplicar(ctx, cam, extra);
-  const o = {emo, k: 1, t, habla: hablaEn(e, t), luz, tEmo: (t - e.t0) / .7, prop: accion === 'rodilla' ? null : propDe(), gesto: PER.gesto, accion};
+  const o = {emo, k: 1, t, habla: hablaEn(e, t), luz, tEmo: (t - e.t0) / .7, prop: propDe(), gesto: PER.gesto, accion: accion === 'cabeza' ? 'cabeza' : null};
   if (tipo === 0) PJ.dibujar(ctx, {...o, x: 540 + dx * .3, y: 1110, s: 1.32});
   else if (tipo === 1) PJ.dibujar(ctx, {...o, x: 540 + dx * .2, y: 1270, s: 2.25, mira: [luz * -.5, .1]});
-  else if (accion === 'rodilla') PJ.dibujar(ctx, {...o, x: 540 + dx * .4, y: cam.v % 2 ? 720 : 830, s: cam.v % 2 ? 1.0 : .88, entero: true});
   else PJ.dibujar(ctx, {...o, x: 500 + dx, y: 950, s: .8, entero: true, camina: e.plano === 'calle' ? t * 6.5 : undefined});
   ctx.restore();
   // luz de borde en el color de la marca, del lado de la luz
@@ -128,7 +152,7 @@ function selloDe(e) { const m = String(e.dice || '').match(/[Ss]ello[^:]*:\s*([A
   const w = (e.enfasis || []).find(x => x.length <= 9 && !/\d/.test(x)); return e.sello_texto || (w ? w.toUpperCase() : {vita: 'ESPERÁ', mkt: 'OJO', cob: 'REVISÁ', autos: 'OJO'}[TL.marca]); }
 
 // fondo del mundo: la placa del lugar, muy desenfocada y oscurecida, para que el objeto viva «ahí»
-function fondoMundo(ctx, ei, t, oscuro = .45) { placa(ctx, NOMBRES[(ei + 1) % NOMBRES.length], 'f', 1.12 + Math.sin(t * .2) * .02, 0, 0); ctx.fillStyle = rgba(M.fondo, oscuro); ctx.fillRect(0, 0, W, H); }
+function fondoMundo(ctx, ei, t, oscuro = .45) { placa(ctx, lugarFijo(ei + 1), 'f', 1.12 + Math.sin(t * .2) * .02, 0, 0); ctx.fillStyle = rgba(M.fondo, oscuro); ctx.fillRect(0, 0, W, H); }
 const LIMITE = 1190; // los objetos terminan acá con un fundido: abajo viven los subtítulos y nunca se pisan
 function cortarAbajo(ctx) { const g = ctx.createLinearGradient(0, LIMITE - 40, 0, H); g.addColorStop(0, rgba(sh(M.fondo, -.3), 0)); g.addColorStop(.35, rgba(sh(M.fondo, -.3), .55)); g.addColorStop(1, rgba(sh(M.fondo, -.35), .75)); ctx.fillStyle = g; ctx.fillRect(0, LIMITE - 40, W, H - LIMITE + 40); }
 
@@ -184,7 +208,7 @@ function escObjeto(ctx, e, t, ei, documento, impacto = false) {
 
 function escChat(ctx, e, t, ei) {
   const cam = camara(e, t); const u = t - e.t0; const q = citas(e.muestra); const msgs = q.length ? q : [e.dice];
-  ctx.save(); placa(ctx, NOMBRES[ei % NOMBRES.length], 'f', 1.1, 0, 0); ctx.restore(); ctx.fillStyle = rgba(M.fondo, .45); ctx.fillRect(0, 0, W, H);
+  ctx.save(); placa(ctx, lugarFijo(ei), 'f', 1.1, 0, 0); ctx.restore(); ctx.fillStyle = rgba(M.fondo, .45); ctx.fillRect(0, 0, W, H);
   const z = (cam.v % 2 ? 1.06 : .95) + cam.us * .02; const ent = ei === 0 ? 1 : eOut(clamp(u / .35, 0, 1));
   REG.limiteY = LIMITE; ctx.save(); aplicar(ctx, cam, 1); ctx.translate(540, 705 + (1 - ent) * 500); ctx.scale(z, z); ctx.rotate(-.025);
   const Wp = 620, Hp = 1000; sombra(ctx, 'rgba(0,0,0,.6)', 80, 40); ctx.fillStyle = '#0d0f13'; rr(ctx, -Wp / 2, -Hp / 2, Wp, Hp, 66); ctx.fill(); sinSombra(ctx);
@@ -319,13 +343,13 @@ function transicion(ctx, tipo, k, A, B) { // k 0..1, A escena saliente, B entran
   const e = eIO(k);
   if (tipo === 'flash') { ctx.drawImage(k < .5 ? A : B, 0, 0); const z = k < .5 ? 1 + e * .15 : 1.15 - (e - .5) * .3; if (k >= .5) { ctx.save(); ctx.translate(540, 960); ctx.scale(z, z); ctx.drawImage(B, -540, -960); ctx.restore(); }
     ctx.fillStyle = `rgba(255,255,255,${.7 * (1 - Math.abs(k - .5) * 2)})`; ctx.fillRect(0, 0, W, H); return; }
-  if (tipo === 'subir') { ctx.drawImage(A, 0, -e * H * .35); ctx.fillStyle = `rgba(0,0,0,${e * .5})`; ctx.fillRect(0, 0, W, H); sombra(ctx, 'rgba(0,0,0,.6)', 60, -20); ctx.drawImage(B, 0, (1 - e) * H); sinSombra(ctx); return; }
+  if (tipo === 'subir') { const src = k < .5 ? A : B; const dy = k < .5 ? -e * 110 : (1 - e) * 110; ctx.save(); ctx.translate(540, 960 + dy); ctx.scale(1.12, 1.12); ctx.drawImage(src, -540, -960); ctx.restore(); return; }
   if (tipo === 'corte') { ctx.drawImage(k < .5 ? A : B, 0, 0); if (k >= .5 && k < .85) { ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(0, 0, W, H); } return; }
   if (tipo === 'zoom') { const z = k < .5 ? 1 + e * .4 : 1.2 - (e - .5) * .4; ctx.save(); ctx.translate(540, 960); ctx.scale(z, z); ctx.drawImage(k < .5 ? A : B, -540, -960); ctx.restore(); return; }
   if (tipo === 'glitch') { const src = k < .5 ? A : B; const r = rng(Math.floor(k * 20) + 1); ctx.drawImage(src, 0, 0); for (let i = 0; i < 9; i++) { const y = r() * H, h = 30 + r() * 140, dx = (r() - .5) * 160 * (1 - Math.abs(k - .5) * 2);
     ctx.drawImage(src, 0, y, W, h, dx, y, W, h); } ctx.fillStyle = rgba(M.acc, .12 * (1 - Math.abs(k - .5) * 2)); ctx.fillRect(0, 0, W, H); return; }
   // barrido con estela (whip)
-  const off = e * W; ctx.drawImage(A, -off, 0); ctx.drawImage(B, W - off, 0); lineasVelocidad(ctx, Math.sin(k * Math.PI) * .8, 960);
+  const src = k < .5 ? A : B; const dx = k < .5 ? -e * 140 : (1 - e) * 140; ctx.save(); ctx.translate(540 + dx, 960); ctx.scale(1.15, 1.15); ctx.drawImage(src, -540, -960); ctx.restore(); lineasVelocidad(ctx, Math.sin(k * Math.PI) * .8, 960);
 }
 const tipoTr = p => ({impacto: 'corte', chat: 'subir', documento: 'subir', contraste: 'glitch', cierre: 'zoom'}[p] || 'barrido');
 

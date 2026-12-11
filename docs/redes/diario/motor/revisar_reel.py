@@ -38,6 +38,30 @@ def solapa(a, b):
     return (x1 - x0) * (y1 - y0) / max(1, min(a['w'] * a['h'], b['w'] * b['h']))
 
 
+def cuadros_partidos(mp4, w=108, h=192):
+    """Busca cuadros partidos: una costura recta (horizontal o vertical) de lado a lado que aparece
+    en un cuadro y no está ni 3 cuadros antes ni 3 después (típico de una transición cortada a la mitad)."""
+    import numpy as np
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(mp4), '-vf', f'scale={w}:{h},format=gray', '-f', 'rawvideo', '-'],
+                         capture_output=True, check=True).stdout
+    v = np.frombuffer(raw, np.uint8).reshape(-1, h, w).astype(np.int16)
+    def costura(f):
+        dy = np.abs(np.diff(f, axis=0)); dx = np.abs(np.diff(f, axis=1))
+        fy = (dy > 28).mean(axis=1); fx = (dx > 28).mean(axis=0)   # fracción de la línea con salto fuerte
+        fy[:int(h * .06)] = 0; fy[-int(h * .06):] = 0; fx[:int(w * .06)] = 0; fx[-int(w * .06):] = 0
+        iy, ix = int(fy.argmax()), int(fx.argmax())
+        return (fy[iy], 'h', iy) if fy[iy] >= fx[ix] else (fx[ix], 'v', ix)
+    cs = [costura(f) for f in v]
+    malos = []
+    for i, (fr, eje, pos) in enumerate(cs):
+        if fr < .85:
+            continue
+        vecinos = [cs[j] for j in (i - 3, i + 3) if 0 <= j < len(cs)]
+        if all(not (c[1] == eje and abs(c[2] - pos) <= 2 and c[0] > .5) for c in vecinos):
+            malos.append(round(i / 30, 2))
+    return malos
+
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('mp4'); ap.add_argument('--cajas'); ap.add_argument('--tl')
     a = ap.parse_args()
@@ -57,6 +81,8 @@ def main():
     for s0, s1 in sil:
         if s1 - s0 > 1.2 and s1 < dur - .3: avisos.append(f'silencio de {s1 - s0:.1f} s en {s0:.1f}')
     if not 28 <= dur <= 35.5: avisos.append(f'duración {dur:.1f} s (pedido: 28 a 35 s)')
+    for tp in cuadros_partidos(mp4):
+        avisos.append(f'{tp:.2f} s: posible cuadro partido (costura recta que dura 1 a 3 cuadros; mirarlo)')
     # cajas de texto: desbordes y solapes
     if a.cajas and Path(a.cajas).exists():
         cajas = json.loads(Path(a.cajas).read_text())
