@@ -46,14 +46,9 @@ export function JvBento({ parte, tablero, errorTablero, hrefEsperan, perfilNombr
 
   return (
     <section className="jv-bento2" aria-label="Estado del día" aria-busy={cargando || undefined}>
-      {/* Saludo: tarjeta gradient mesh con cartel palabra por palabra. */}
+      {/* Saludo: tarjeta oscura con un brillo del acento y cartel palabra por palabra (11/12: sin mesh). */}
       <div className="jv-b jv-b-sal" style={{ ["--i" as string]: 0 }}>
-        <div className="jv-mesh" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-          <i />
-        </div>
+        <div className="jv-brillo" aria-hidden="true" />
         <div className="jv-b-cont">
           <p className="jv-b-et">
             <Pildora>Hoy{parte ? ` · ${diaCorto(parte.dia)}` : ""}</Pildora>

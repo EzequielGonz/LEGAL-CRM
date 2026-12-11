@@ -4,7 +4,7 @@
    1. bento de colores planos vivos con etiqueta chica y entrada escalonada;
    2. tarjetas de vidrio esmerilado sobre círculos de color DENTRO del componente;
    3. botones neumórficos que salen de la pantalla y se hunden al apretar;
-   4. tarjeta gradient mesh animada (el saludo);
+   4. tarjeta del saludo (11/12: oscura, sin el gradient mesh que el dueño rechazó);
    5. parallax suave en la cabecera de /asistente;
    6. carteles: palabras que aparecen una por una, claves en itálica serif con
       recuadro fino y la píldora amarilla.
@@ -226,22 +226,6 @@
 .jv-delta { display: inline-flex; align-items: center; padding: 0.15rem 0.5rem; border-radius: 9999px; font-size: 0.72rem; font-weight: 800; letter-spacing: 0; background: rgb(0 0 0 / 0.16); }
 .jv-b-msj .jv-delta, .jv-b-sal .jv-delta { background: rgb(255 255 255 / 0.2); }
 
-/* Tarjeta gradient mesh: degradé de colores que se mezclan como nubes, solo dentro de la baldosa. */
-.jv-mesh { position: absolute; inset: -20%; filter: blur(28px) saturate(1.25); }
-.jv-mesh i { position: absolute; width: 60%; height: 60%; border-radius: 9999px; }
-.jv-mesh i:nth-child(1) { left: 0; top: 0; background: #6d5cf6; }
-.jv-mesh i:nth-child(2) { right: 0; top: 10%; background: #22d3ee; }
-.jv-mesh i:nth-child(3) { left: 20%; bottom: 0; background: #ec4899; }
-.jv-mesh i:nth-child(4) { right: 10%; bottom: 10%; width: 40%; height: 40%; background: #4338ca; }
-@media (prefers-reduced-motion: no-preference) {
-  .jv-mesh i:nth-child(1) { animation: jv-nube-a 14s ease-in-out infinite alternate; }
-  .jv-mesh i:nth-child(2) { animation: jv-nube-b 17s ease-in-out infinite alternate; }
-  .jv-mesh i:nth-child(3) { animation: jv-nube-c 19s ease-in-out infinite alternate; }
-  .jv-mesh i:nth-child(4) { animation: jv-nube-a 12s ease-in-out infinite alternate-reverse; }
-}
-@keyframes jv-nube-a { to { transform: translate(35%, 25%) scale(1.15); } }
-@keyframes jv-nube-b { to { transform: translate(-30%, 30%) scale(0.9); } }
-@keyframes jv-nube-c { to { transform: translate(25%, -35%) scale(1.2); } }
 .jv-b-sal::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(10 8 30 / 0) 20%, rgb(10 8 30 / 0.55)); }
 .jv-b-cont { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 0.45rem; }
 .jv-sal-titulo { color: #fff; font-size: clamp(1.6rem, 3.4vw, 2.3rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; text-shadow: 0 2px 12px rgb(0 0 0 / 0.35); }
@@ -473,7 +457,6 @@
   background: #1c1550; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 30px 60px -30px rgb(40 30 140 / 0.8);
 }
 @media (min-width: 860px) { .jv-hero { grid-template-columns: minmax(0, 1fr) auto; padding: 2rem 2.25rem; min-height: 17rem; } }
-.jv-hero .jv-mesh { opacity: 0.95; }
 .jv-hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(10 8 30 / 0.65), rgb(10 8 30 / 0.1) 70%); }
 .jv-hero-capa { position: relative; z-index: 1; will-change: transform; }
 .jv-hero-texto { display: flex; flex-direction: column; gap: 0.7rem; color: #fff; }
@@ -559,3 +542,109 @@ html .jv-escenario .jv-panel, html[data-modo] .jv-escenario .jv-panel { backgrou
 
 /* 22/11 · colores simples: baldosas oscuras sobrias con borde fino. */
 .jv-b-msj, .jv-b-cap, .jv-b-esp, .jv-b-der, .jv-b-res, .jv-b-cmp, .jv-b-cam, .jv-bg-env, .jv-bg-cap, .jv-bg-esp, .jv-bg-rpp, .jv-bg-der, .jv-bg-cit, .jv-bg-cmp { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 0 0 1px rgb(0 0 0 / 0.04), 0 16px 34px -24px rgb(0 0 0 / 0.7) !important; color: var(--jv-tinta) !important; }
+
+/* ==========================================================================
+   11/12 · revisión Emil #1 (Top 10, punto 5): Jarvis oscuro, con los tonos del panel.
+   El dueño rechazó los pasteles («infantiles, de colegio») y el fondo mesh («ese fondo raro no»).
+   Se mantienen la grilla, los datos y los gráficos; cambian solo las superficies y los acentos:
+   - baldosas con la tarjeta oscura del panel (18 18 25), filete fino y una línea del acento del perfil;
+   - cabecera de /asistente y saludo con fondo oscuro liso y un brillo suave del acento (sin mesh);
+   - violeta, cian y rosa de los botones y enlaces pasan al acento del perfil (dorado en VITA).
+   Los colores de estado (verde bien, rojo error) no cambian.
+   ========================================================================== */
+.jv-escenario,
+.jv-modo,
+.jv-orbe2 {
+  --jv-superficie: rgb(18 18 25);
+  --jv-superficie-2: rgb(13 13 18);
+  --jv-linea: rgb(255 255 255 / 0.08);
+  --jv-linea-fuerte: rgb(255 255 255 / 0.16);
+  --jv-violeta: var(--jv-superficie);
+  --jv-rosa: var(--jv-superficie);
+  --jv-amarillo: var(--jv-superficie);
+  --jv-agua: var(--jv-superficie);
+  --jv-lila: var(--jv-superficie);
+  --jv-rosa-claro: var(--jv-superficie);
+  --jv-cielo: var(--jv-superficie);
+}
+.jv-escenario { background: rgb(8 8 11); }
+
+/* Cabecera de /asistente: oscuro liso con un brillo del acento arriba a la derecha. */
+.jv-hero {
+  background: var(--jv-superficie-2);
+  border: 1px solid var(--jv-linea);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 30px 60px -34px rgb(0 0 0 / 0.9);
+}
+.jv-hero::after { background: none; }
+.jv-brillo {
+  position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(55% 90% at 88% 8%, rgb(var(--c-gold-500) / 0.14), transparent 70%);
+}
+
+/* Baldosas del bento (en /asistente y en el Jarvis de cada perfil). */
+:is(.jv-b-sal, .jv-b-msj, .jv-b-cap, .jv-b-esp, .jv-b-der, .jv-b-res, .jv-b-cmp, .jv-b-cam,
+    .jv-bg-env, .jv-bg-cap, .jv-bg-esp, .jv-bg-rpp, .jv-bg-der, .jv-bg-cit, .jv-bg-cmp) {
+  background: var(--jv-superficie) !important;
+  color: var(--jv-texto) !important;
+  box-shadow: inset 0 1px 0 rgb(var(--c-gold-500) / 0.5), 0 0 0 1px var(--jv-linea), 0 16px 34px -24px rgb(0 0 0 / 0.85) !important;
+}
+.jv-b-sal { background: var(--jv-superficie-2) !important; }
+.jv-b-sal::after { background: none; }
+.jv-b-et { color: var(--jv-texto-2); }
+.jv-b-nota { color: var(--jv-texto-3); }
+.jv-delta, .jv-b-msj .jv-delta, .jv-b-sal .jv-delta { background: rgb(255 255 255 / 0.08); }
+.jv-b-esqueleto { background: rgb(255 255 255 / 0.06); }
+.jv-b-boton { background: rgb(255 255 255 / 0.06); color: var(--jv-texto); border: 1px solid var(--jv-linea-fuerte); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08); }
+.jv-g-barras-b { background: rgb(var(--c-gold-500)); }
+.jv-g-barras-b2, .jv-bg-env .jv-g-barras-b2 { background: rgb(255 255 255 / 0.55); }
+.jv-bg-env .jv-g-barras-b { background: rgb(var(--c-gold-500)); }
+.jv-bg-env .jv-g-barras-carril { background: rgb(255 255 255 / 0.08); }
+.jv-g-punto { box-shadow: 0 0 0 3px rgb(var(--c-gold-500) / 0.6); }
+.jv-g-punto-hoy { background: rgb(var(--c-gold-400)); box-shadow: 0 0 0 4px rgb(var(--c-gold-500) / 0.3); }
+.jv-g-hoy { color: rgb(var(--c-gold-400)); }
+.jv-pildora-amarilla { background: rgb(var(--c-gold-500)); color: #111216; box-shadow: none; }
+.jv-pildora-clara { background: rgb(255 255 255 / 0.08); border-color: var(--jv-linea-fuerte); }
+
+/* Ventana de Jarvis (modo inmersivo): el negro del panel, sin halo violeta ni cian. */
+.jv-modo {
+  background: radial-gradient(90% 60% at 0% 0%, rgb(var(--c-gold-500) / 0.06), transparent 60%), rgb(13 13 18 / 0.94);
+}
+@media (min-width: 1024px) {
+  .jv-modo { border-color: var(--jv-linea-fuerte); box-shadow: 0 1px 0 rgb(255 255 255 / 0.08) inset, 0 2px 6px rgb(0 0 0 / 0.4), 0 30px 60px -20px rgb(0 0 0 / 0.8); }
+}
+.jv-modo-pie { background: linear-gradient(180deg, rgb(13 13 18 / 0), rgb(13 13 18 / 0.96) 30%); }
+@media (min-width: 1024px) { .jv-modo-pie { background: rgb(255 255 255 / 0.02); } }
+
+/* Acentos: lo que era violeta, cian o lila pasa al acento del perfil. */
+.jv-ctrl[aria-pressed="true"], .jv-alcance-opcion[data-activa="1"] { background: rgb(var(--c-gold-500) / 0.14); border-color: rgb(var(--c-gold-500) / 0.55); }
+.jv-alcance-opcion:focus-within, .jv-adjunto-quitar:focus-visible { outline-color: rgb(var(--c-gold-400)); }
+.jv-adjunto-tipo, .jv-lado-enlace, .jv-res-enlace { color: rgb(var(--c-gold-400)); }
+.jv-res-icono { background: rgb(var(--c-gold-500) / 0.14); color: rgb(var(--c-gold-400)); }
+.jv-res-inicial { background: rgb(var(--c-gold-500) / 0.18); color: var(--jv-texto); }
+.jv-modo-luz-pensando, .jv-modo-luz-hablando { background: rgb(var(--c-gold-400)); box-shadow: 0 0 0 3px rgb(var(--c-gold-500) / 0.2); }
+.jv-orbe2-punto { background: rgb(var(--c-gold-400)); }
+.jv-cursor { background: rgb(var(--c-gold-400)); }
+.jv-pensando-ondas i { background: rgb(var(--c-gold-500)); }
+.jv-fila-avatar { background: radial-gradient(circle at 35% 30%, rgb(var(--c-gold-200)) 0, rgb(var(--c-gold-500)) 45%, rgb(18 18 25) 100%); box-shadow: 0 0 0 3px rgb(var(--c-gold-500) / 0.2); }
+.jv-modo .jv-burbuja-yo, .jv-escenario .jv-burbuja-yo { background: rgb(var(--c-gold-500) / 0.16); border-color: rgb(var(--c-gold-500) / 0.4); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06); }
+.jv-modo .jv-burbuja-yo .jv-burbuja-texto, .jv-escenario .jv-burbuja-yo .jv-burbuja-texto { color: var(--jv-texto); }
+.jv-form2:focus-within { border-color: rgb(var(--c-gold-500) / 0.6); box-shadow: 0 0 0 4px rgb(var(--c-gold-500) / 0.18), 0 14px 30px -18px rgb(0 0 0 / 0.9); }
+.jv-redondo-enviar, .jv-escenario .jv-panel .jv-boton-redondo.jv-boton-acento { color: #111216; background: rgb(var(--c-gold-500)); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 8px 18px -10px rgb(0 0 0 / 0.9); }
+.jv-redondo-enviar:hover:not(:disabled) { background: rgb(var(--c-gold-400)); }
+.jv-modo .jv-boton-acento, .jv-escenario .jv-boton-acento { color: #111216; background: rgb(var(--c-gold-500)); border-color: rgb(var(--c-gold-600)); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3); }
+
+/* Botones de atajos: la placa clara neumórfica pasa a placa oscura con relieve suave. */
+.jv-neu-placa { background: var(--jv-superficie-2); border: 1px solid var(--jv-linea); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 20px 36px -22px rgb(0 0 0 / 0.85); }
+.jv-neu { background: var(--jv-superficie); color: var(--jv-texto); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 0 0 1px var(--jv-linea), 0 8px 18px -12px rgb(0 0 0 / 0.9); }
+.jv-neu:active:not(:disabled) { box-shadow: inset 3px 3px 8px rgb(0 0 0 / 0.6), inset -2px -2px 6px rgb(255 255 255 / 0.04); }
+.jv-neu:focus-visible { outline-color: rgb(var(--c-gold-400)); }
+@media (hover: hover) and (pointer: fine) {
+  .jv-neu:hover:not(:disabled) { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 0 0 1px var(--jv-linea-fuerte), 0 12px 22px -12px rgb(0 0 0 / 0.9); }
+}
+.jv-neu-icono { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2); }
+.jv-neu-c0, .jv-neu-c1, .jv-neu-c2, .jv-neu-c3, .jv-neu-c4 { background: rgb(var(--c-gold-500) / 0.16); color: rgb(var(--c-gold-400)); }
+
+/* Vidrio de las propuestas: sobre la superficie del panel, sin esferas de color que flotan. */
+.jv-vidrio-escena, .jv-vidrio-escena-chica { background: var(--jv-superficie-2); border: 1px solid var(--jv-linea); }
+.jv-circ { display: none; }
+.jv-vidrio, .jv-vidrio-escena .jv-tarjeta { background: var(--jv-superficie); border-color: var(--jv-linea-fuerte); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 10px 24px -14px rgb(0 0 0 / 0.7); }

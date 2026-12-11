@@ -59,3 +59,18 @@ test("#10 entradas cortas: 150-180 ms, sin escalonado y solo en la primera carga
     assert.match(m[1], /html\[data-primera\]/, `«${m[1].trim()}» sin data-primera`);
   }
 });
+
+test("#1/#5 Jarvis oscuro: sin mesh, baldosas con la superficie del panel y acento del perfil", () => {
+  const css = sinComentarios(leer("src/components/jarvis/jarvis-vivo.css"));
+  assert.ok(!css.includes(".jv-mesh"), "no queda el gradient mesh");
+  for (const v of ["violeta", "rosa", "amarillo", "agua", "lila", "rosa-claro", "cielo"]) {
+    assert.match(css, new RegExp(`--jv-${v}: var\\(--jv-superficie\\)`), `--jv-${v} pasa a la superficie oscura`);
+  }
+  assert.match(css, /--jv-superficie: rgb\(18 18 25\)/);
+  assert.match(css, /\.jv-brillo \{[^}]*--c-gold-500/);
+  for (const p of ["src/app/asistente/page.tsx", "src/components/jarvis/jv-bento.tsx"]) {
+    const tsx = leer(p);
+    assert.ok(!tsx.includes("jv-mesh"), `${p} sin mesh`);
+    assert.match(tsx, /className="jv-brillo"/);
+  }
+});

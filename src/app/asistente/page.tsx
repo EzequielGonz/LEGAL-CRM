@@ -60,12 +60,7 @@ export default async function AsistentePage({ searchParams }: { searchParams: Pr
     <main id="asistente" className="jv-escenario">
       <div className="jv-pantalla">
         <JvParallax className="jv-hero">
-          <div className="jv-mesh" aria-hidden="true" data-profundidad="0.35">
-            <i />
-            <i />
-            <i />
-            <i />
-          </div>
+          <div className="jv-brillo" aria-hidden="true" data-profundidad="0.35" />
           <div className="jv-hero-capa jv-hero-texto" data-profundidad="0.12">
             <p>
               <Pildora>Jarvis · los cuatro perfiles</Pildora>
