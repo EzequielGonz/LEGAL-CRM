@@ -37,25 +37,43 @@ Estado: **a medias** (el orquestador cortó la sesión). Este informe dice qué 
 
 ## Crítico nuevo encontrado (código nuevo desde 48a5931)
 
-**N1 · La consulta SQL del agente Claude se puede saltear** (`src/lib/claude/agente/reglas.ts:233-260` y la función `claude_agente_sql_lectura` de 0704, aplicada en producción):
-- los identificadores entre comillas (`"vault".decrypted_secrets`) esquivan el filtro de esquemas;
-- funciones que ejecutan SQL desde un texto (`table_to_xml('vault.decrypted_secrets',…)`, `query_to_xml`, `ts_stat`, `ts_rewrite`) esquivan todo, porque los textos se borran antes de revisar;
-- la función corre con la clave de servicio, que puede leer `vault.decrypted_secrets` y `public.access_pin` (comprobado con SELECT de lectura);
-- el tapado es por nombre de columna, y un alias lo esquiva.
+**N1 · La consulta SQL del agente Claude se podía saltear.** Arreglado (commit de este paso), migración 0706 escrita y **no aplicada**.
 
-Plan (pendiente):
-- validador: sacar comillas dobles, revisar esquemas y tablas sensibles sobre el texto entero (con literales), prohibir `*_to_xml*`, `*xmlschema*`, `query_to_*`, `cursor_to_*`, `ts_stat`, `ts_rewrite`, `U&"…"`, `pg_settings`, `pg_stat_activity`, `pg_largeobject`;
-- tablas bloqueadas: `access_pin`, `push_subscriptions`, `search_console_connections`, `wasender_lineas`, `claude_agente_config`;
-- tapar columnas secretas (`esColumnaSecreta`: pin_hash, secret, api_key, p256dh, auth, refresh_token, cifrad*, credencial*, claim/ack/lock_token);
-- migración `0706` (sin aplicar) con las mismas barreras en la función de la base.
-- Más fuerte, para después: un rol `claude_lectura` con `grant select` sin las tablas sensibles y `set local role` dentro de la función.
+| Cómo se esquivaba | Arreglo |
+|---|---|
+| Identificadores entre comillas (`"vault".decrypted_secrets`) | Se sacan las comillas dobles antes de revisar |
+| Funciones que corren SQL escrito en un texto (`table_to_xml('vault.…')`, `query_to_xml`, `ts_stat`, `ts_rewrite`), porque los textos se borraban antes de revisar | Se prohíben esas funciones y los esquemas y tablas se revisan sobre el texto entero |
+| `U&"\0076ault"` | Se rechazan los escapes Unicode |
+| Tablas propias con claves (`access_pin`, `push_subscriptions`, `search_console_connections`, `wasender_lineas`) | Bloqueadas |
+| Vistas del sistema (`pg_settings`, `pg_stat_activity`, `pg_largeobject`) | Bloqueadas |
+| Columnas secretas con otro nombre | `esColumnaSecreta` las tapa |
+| El error de la base repetía valores (un teléfono en «invalid input») | Ahora se tapa con `taparTexto` |
+
+Lo que se comprobó en la base, solo con SELECT:
+- la clave de servicio puede leer `vault.decrypted_secrets` (hoy vacío) y `public.access_pin`;
+- `claude_agente_sql_lectura` está aplicada en producción sin estas barreras;
+- las expresiones de 0706 funcionan en Postgres 17 (se probaron con un SELECT de solo expresiones).
+
+Archivos:
+- `src/lib/claude/agente/reglas.ts` (`validarSqlLectura`, `esColumnaSecreta`, `taparFilas`);
+- `src/lib/claude/agente/herramientas-servidor.ts`;
+- `supabase/migrations/0706_claude_agente_sql_barrera.sql`;
+- la prueba, en `claude-agente.test.ts`.
+
+**Pendiente (motivo: necesita decisión y aplicar en la base):** un rol propio sin `bypassrls`, con `grant select` solo a las tablas de trabajo y `set local role` dentro de la función. Es la barrera de verdad; los filtros por texto son de defensa en profundidad.
+
+**Riesgo que queda (anotado):** el agente lee mensajes de prospectos y páginas web, y eso puede traer instrucciones escondidas. Con `web_fetch` limitado a sitios de documentación y la red del entorno limitada, sacar datos para afuera es difícil, pero no imposible: se podría hacer con un commit a GitHub, y GitHub está permitido. Lo que lo frena:
+- las filas llegan tapadas;
+- `bash` pide confirmación;
+- todo PR pasa por el dueño.
+
+Otras miradas al código nuevo:
+- **Rutas nuevas** (`api/claude/**`, `api/oficina/empresa/**`): todas llaman a `requireSession`. El latido de la empresa y `gemini-tanda` aceptan además CRON_SECRET, comparado con `timingSafeEqual`. Las únicas rutas públicas son `landing`, `acceso/*` y los webhooks, que van con firma.
+- **Marketing:** `analysis.ts:413` tenía el identificador de un modelo escrito en el código. Ahora usa `identificadorModelo()`. Arreglado.
 
 ## Pendiente (en orden)
 
-2. N1: validador, tapado, prueba y migración 0706.
 6. Baratas:
-   - `marketing/analysis.ts:413` sin el identificador de modelo escrito (usar `identificadorModelo()`);
-   - `herramientas-servidor.ts` sin devolver el error crudo de la base al agente;
    - un `autorizadoPorCron` común para las 4 copias del control de CRON_SECRET.
 7. Correr las cuatro miradas (`audit-suite:*`) y completar este informe con sus secciones.
 8. Los 5 controles.

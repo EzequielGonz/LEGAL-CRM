@@ -85,7 +85,8 @@ async function consultarBaseSql(args: Record<string, unknown>): Promise<Record<s
   const { data, error } = await (createAdminClient() as any).rpc("claude_agente_sql_lectura", { q: v.valor });
   if (error) {
     if (error.code === "PGRST202" || error.code === "42883") return { error: "Falta aplicar la migración 0704 (consultas de solo lectura). La aplican los dueños." };
-    return { error: `La base no aceptó la consulta: ${String(error.message ?? "").slice(0, 300)}` };
+    // 11/12 noche: el error de la base puede repetir un valor (un teléfono en un «invalid input»): se tapa.
+    return { error: `La base no aceptó la consulta: ${taparTexto(String(error.message ?? "").slice(0, 300))}` };
   }
   const filas = Array.isArray(data) ? data : [];
   return { cantidad: filas.length, filas: taparFilas(filas), nota: filas.length >= 200 ? "Se muestran las primeras 200 filas: agregá filtros o agregados." : "Datos personales tapados. Cada rubro va separado." };
