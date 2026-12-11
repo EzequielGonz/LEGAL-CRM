@@ -277,6 +277,17 @@ html[data-modo="oscuro"] .barra-inferior { box-shadow: 0 -1px 0 rgb(255 255 255 
 /* Tocables: 44 px de alto mínimo en pantallas táctiles y sin retardo de toque. */
 @media (pointer: coarse) {
   :is(.btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm, .pm-boton, .chip-filtro, .pestana, .menu-item, .barra-inferior-item) { min-height: 44px; }
+  /* 11/12 · revisión Emil #7: los que quedaban chicos en el celular (ayuda y tutorial;
+     la Oficina tiene su regla en oficina.css). Crecen solo en pantallas táctiles; con mouse se ven igual que antes. */
+  :is(.ayuda-flotante-boton, .tutorial-boton, .tutorial-saltar, .ayuda-buscar) { min-height: 44px; }
+  :is(.tutorial-boton, .tutorial-saltar, .ayuda-buscar) { display: inline-flex; align-items: center; }
+  .tutorial-saltar { min-width: 44px; justify-content: center; }
+  /* El interruptor del tutorial mide 30 × 17: el área de toque crece por fuera sin cambiar el dibujo. */
+  .ayuda-interruptor::before { content: ""; position: absolute; inset: -14px -8px; }
+  /* Las flechas de las pestañas: 44 px de toque con el mismo círculo de 32 px. */
+  .pestanas-flecha::before { content: ""; position: absolute; inset: -6px; }
+  /* En el teléfono no hay Ctrl: el atajo «Ctrl K» de los botones de ayuda no se muestra. */
+  :is(.ayuda-buscar, .ayuda-flotante-boton) kbd { display: none; }
 }
 :is(a, button, [role="button"], summary, label, select) { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 

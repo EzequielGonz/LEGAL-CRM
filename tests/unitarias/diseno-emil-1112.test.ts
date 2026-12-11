@@ -90,3 +90,19 @@ test("#6 menú plegado: el servidor lo lee de una cookie y el menú arranca con 
   assert.match(menu, /useState\(plegadoInicial\)/);
   assert.match(menu, /document\.cookie = cookiePlegado\(!v\)/);
 });
+
+test("#7 toques de 44 px en pantallas táctiles: ayuda, tutorial, flechas y Oficina", () => {
+  const motion = sinComentarios(leer("src/app/motion.css"));
+  const tactil = motion.slice(motion.indexOf("@media (pointer: coarse)"));
+  for (const clase of [".ayuda-flotante-boton", ".tutorial-boton", ".tutorial-saltar", ".ayuda-buscar"]) {
+    assert.ok(tactil.includes(clase), `${clase} en la regla de 44 px`);
+  }
+  assert.match(tactil, /\.ayuda-interruptor::before \{ content: ""; position: absolute; inset: -14px -8px; \}/);
+  assert.match(tactil, /\.pestanas-flecha::before/);
+  const oficina = sinComentarios(leer("src/app/oficina/oficina.css"));
+  const posChat = oficina.indexOf(".of3-chat .acc .of3-neu { min-height: 40px");
+  const posTactil = oficina.indexOf("@media (pointer: coarse) { :is(.of3-seg, .of3-chat .acc) .of3-neu { min-height: 44px; } }");
+  assert.ok(posTactil > posChat && posChat > 0, "la regla táctil de Oficina va después de las que achican");
+  assert.match(leer("src/app/diseno.css"), /\.aviso-codigo a \{[^}]*min-height: 44px/);
+  assert.match(leer("src/app/contactos/contactos.css"), /\.ct-check \{[^}]*min-height: 44px; min-width: 44px/);
+});

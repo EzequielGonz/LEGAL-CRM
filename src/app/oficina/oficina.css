@@ -156,6 +156,8 @@
 .of3-chat .acc { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 .of3-chat .acc .of3-neu { min-height: 40px; font-size: 0.8rem; }
 .of3-chat .acc button.of3-neu { background: linear-gradient(145deg, #7c5cf0, #5b3fb0); color: #fff; }
+/* 11/12 · revisión Emil #7: en pantallas táctiles el selector y las acciones del chat también llegan a 44 px de toque. */
+@media (pointer: coarse) { :is(.of3-seg, .of3-chat .acc) .of3-neu { min-height: 44px; } }
 .of3-chat .nota { font-size: 0.68rem; color: #8f8aa0; line-height: 1.35; }
 
 /* --- Celular ---------------------------------------------------------------------------- */
