@@ -1,7 +1,8 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { descarteDe, type Descarte } from "@/lib/hoy/descartes";
+import { cierreClaroDe, descarteDe, type CierreClaro, type Descarte } from "@/lib/hoy/descartes";
 import { aplicarCondiciones, indicadorPorClave } from "@/lib/indicadores";
 import { enTandas, leerTodasLasPaginas } from "@/lib/cifras/paginar";
+import { esperaAUnaPersona, estadoDeRespuesta, puedeCerrarseSolo, type EstadoDeRespuesta, type TurnoDelBot } from "@/lib/hoy/sin-respuesta";
 
 /**
  * Colas de «Hoy» (12/11). Dos listas que antes no estaban a la vista:
@@ -57,13 +58,23 @@ const DIAS_VENTANA = 21;
 /** Minutos que se le dan al bot para contestar antes de mostrar el chat como pendiente. */
 export const GRACIA_BOT_MIN = 10;
 
-export type FilaConNombre = FilaEspera & { nombre: string | null; oportunidadId: string | null; captado: boolean };
+export type FilaConNombre = FilaEspera & {
+  nombre: string | null;
+  oportunidadId: string | null;
+  captado: boolean;
+  /** 11/12 (QA B1): su último mensaje sonaba a descarte pero nadie le contestó (ni el bot): va arriba con el aviso. */
+  sinRespuesta?: boolean;
+};
 
 export interface ColasHoy {
   /** Escribieron y hay que contestarles. */
   esperan: FilaConNombre[];
-  /** Escribieron algo que es un descarte claro (ya tiene abogado, lo resolvió…): no son trabajo. */
-  descartes: (FilaConNombre & { descarte: Descarte })[];
+  /**
+   * Escribieron algo que es un descarte claro (ya tiene abogado, lo resolvió…) y el bot lo vio y lo dejó en silencio
+   * a propósito: no son trabajo. 11/12 (QA B1): los que esperan a una persona o quedaron sin respuesta no están acá:
+   * siguen en `esperan`, con `sinRespuesta`.
+   */
+  descartes: (FilaConNombre & { descarte: Descarte; respuesta: EstadoDeRespuesta; cierre: CierreClaro | null })[];
   captadosSinDerivar: number | null;
 }
 
@@ -139,9 +150,9 @@ export async function colasDeHoy(rubroId: string, areas: string[]): Promise<Cola
       )
     ).flat();
   const [convs, mensajes, opps] = await Promise.all([
-    enTandasDe((t) => s.from("conversations").select("id, ai_enabled").in("id", t)),
+    enTandasDe((t) => s.from("conversations").select("id, ai_enabled, status").in("id", t)),
     ultimosMensajesDe(ids),
-    enTandasDe((t) => s.from("opportunities").select("id, conversation_id, attention_category, capture_state").in("conversation_id", t)),
+    enTandasDe((t) => s.from("opportunities").select("id, conversation_id, attention_category, attention_state, capture_state").in("conversation_id", t)),
   ]);
   // Si el bot atiende el chat, se le dan diez minutos para contestar antes de mostrarlo como pendiente.
   const conBot = new Set(((convs ?? []) as any[]).filter((c) => c.ai_enabled).map((c) => c.id as string));
@@ -162,12 +173,59 @@ export async function colasDeHoy(rubroId: string, areas: string[]): Promise<Cola
     captado: oppDe.get(f.conversationId)?.capture_state === "captado",
   }));
   // Un captado nunca se descarta solo por una frase: lo mira una persona.
-  const descartes = completas.flatMap((f) => {
+  const candidatosDescarte = completas.flatMap((f) => {
     const d = f.captado ? null : descarteDe(f.texto);
     return d ? [{ ...f, descarte: d }] : [];
   });
+  // 11/12 (QA B1): un descarte solo sale de la cola si el bot vio su último mensaje y lo dejó en silencio a propósito.
+  // Si el chat espera a una persona o nadie le contestó (Gemini sin crédito, por ejemplo), sigue en la cola humana.
+  const convDe = new Map(((convs ?? []) as any[]).map((c) => [c.id as string, c]));
+  const turnos = await turnosDelBotDesde(candidatosDescarte.map((d) => d.conversationId), candidatosDescarte.map((d) => d.desde));
+  const conRespuesta = candidatosDescarte.map((d) => {
+    const opp = oppDe.get(d.conversationId);
+    const conv = convDe.get(d.conversationId);
+    const respuesta = estadoDeRespuesta({
+      desde: d.desde,
+      esperaPersona: esperaAUnaPersona({ attentionState: opp?.attention_state ?? null, convStatus: conv?.status ?? null, aiEnabled: conv ? !!conv.ai_enabled : null }),
+      // Si no se pudieron leer los turnos, ninguno: queda «sin respuesta» y no se cierra.
+      turnosBot: turnos?.get(d.conversationId) ?? [],
+    });
+    // 11/12 (pedido del dueño): un cierre claro («ya lo resolví», «no me escriban más») no espera respuesta de nadie.
+    return { ...d, respuesta, cierre: cierreClaroDe(d.texto) };
+  });
+  const cerrable = (d: { respuesta: EstadoDeRespuesta; cierre: CierreClaro | null }) => !!d.cierre || puedeCerrarseSolo(d.respuesta);
+  const descartes = conRespuesta.filter(cerrable);
+  const sinRespuesta = new Set(conRespuesta.filter((d) => !cerrable(d)).map((d) => d.conversationId));
   const claves = new Set(descartes.map((d) => d.conversationId));
-  return { esperan: completas.filter((f) => !claves.has(f.conversationId)), descartes, captadosSinDerivar };
+  const esperan = completas.filter((f) => !claves.has(f.conversationId)).map((f) => (sinRespuesta.has(f.conversationId) ? { ...f, sinRespuesta: true } : f));
+  return { esperan, descartes, captadosSinDerivar };
+}
+
+/**
+ * Turnos del bot de esos chats desde el mensaje más viejo (11/12, QA B1). Solo para los candidatos a descarte (pocos).
+ * null si no se pudo leer: entonces ningún descarte se cierra y todos quedan en la cola humana.
+ */
+async function turnosDelBotDesde(ids: string[], desdes: string[]): Promise<Map<string, TurnoDelBot[]> | null> {
+  if (!ids.length) return new Map();
+  const fechas = desdes.map((d) => Date.parse(d)).filter(Number.isFinite);
+  if (!fechas.length) return null;
+  const desde = new Date(Math.min(...fechas)).toISOString();
+  try {
+    const s = createAdminClient();
+    const partes = await Promise.all(
+      enTandas(ids).map(async (tanda) => {
+        const { data, error } = await (s.from("agent_turn_logs" as any) as any).select("conversation_id, resultado, created_at").in("conversation_id", tanda).gte("created_at", desde).order("created_at", { ascending: false }).limit(1000);
+        if (error) throw error;
+        return (data ?? []) as (TurnoDelBot & { conversation_id: string })[];
+      })
+    );
+    const porChat = new Map<string, TurnoDelBot[]>();
+    for (const t of partes.flat()) porChat.set(t.conversation_id, [...(porChat.get(t.conversation_id) ?? []), { resultado: t.resultado, created_at: t.created_at }]);
+    return porChat;
+  } catch (err: any) {
+    console.error("[hoy/colas] no se pudieron leer los turnos del bot:", err?.message ?? err);
+    return null;
+  }
 }
 
 /**

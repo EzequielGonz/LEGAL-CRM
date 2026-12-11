@@ -313,6 +313,7 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
   const decidir = filasParaDecidir({
     ...conteos,
     hrefResponder: enlaceEsperan(slug, aqui),
+    sinRespuesta: quienes.lista?.filter((p) => p.sinRespuesta).length ?? 0,
     hrefDerivar: enlaceIndicador(slug, "captado_sin_derivar", aqui),
     hrefPosibles: enlaceIndicador(slug, "posible_captacion", aqui),
     campana: camp ? { texto: chipCampana.texto, href: chipCampana.href ?? baseCampanas, tono: chipCampana.tono as any } : null,

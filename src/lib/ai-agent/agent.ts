@@ -827,9 +827,9 @@ function pruebaDelCierre(ctx: ToolContext, cita: unknown): PruebaDeCaptacion {
 }
 
 /** A6: interés sin llamada (o presupuesto en Marketing) queda como «Interesado». Nunca frena al bot. */
-async function interesSinLlamada(opportunityId: string, motivo: "pidio_presupuesto" | "sin_prueba_de_llamada", nota?: string) {
+async function interesSinLlamada(opportunityId: string, motivo: "pidio_presupuesto" | "sin_prueba_de_llamada", nota?: string, ultimoEntrante?: string | null) {
   try {
-    await marcarInteresado({ opportunityId, motivo, actor: "ia", nota: nota ?? null });
+    await marcarInteresado({ opportunityId, motivo, actor: "ia", nota: nota ?? null, ultimoEntrante });
   } catch (err) {
     console.error("[agente] No se pudo marcar Interesado:", err);
   }
@@ -1092,7 +1092,7 @@ async function executeTool(
               prueba: { cita: prueba.cita, basis: "cita_textual" },
             });
           } else {
-            await interesSinLlamada(ctx.opportunityId, "sin_prueba_de_llamada");
+            await interesSinLlamada(ctx.opportunityId, "sin_prueba_de_llamada", undefined, ctx.ultimoEntrante);
           }
         } catch (err) {
           console.error("[agente] No se pudo registrar la captación de Marketing:", err);
@@ -1160,7 +1160,7 @@ async function executeTool(
       if (r.nuevo) {
         // A6 (06/12, regla del dueño): pedir presupuesto es «Interesado», no captado (reemplaza la
         // decisión del 16/10). Captado solo si pide o acepta una llamada o reunión con el equipo.
-        if (ctx.opportunityId) await interesSinLlamada(ctx.opportunityId, "pidio_presupuesto", `Pidió presupuesto: ${detalle}`);
+        if (ctx.opportunityId) await interesSinLlamada(ctx.opportunityId, "pidio_presupuesto", `Pidió presupuesto: ${detalle}`, ctx.ultimoEntrante);
         try {
           await notifyMarketingHandoff(ctx.contact.id, `🧾 PIDIÓ PRESUPUESTO — prepararlo y cargarlo en «Pide presupuesto» en menos de 24 h. Lo que pidió: ${detalle}`, "atender");
         } catch (err) {
@@ -1277,7 +1277,7 @@ async function executeTool(
       if (!prueba.ok) {
         // «Interesado» es solo de Marketing (27/11); los demás rubros siguen buscando la llamada sin cambiar de estado.
         if (rubro === "marketing" && (prueba.motivo === "solo_presupuesto" || prueba.motivo === "no_pide_llamada")) {
-          await interesSinLlamada(ctx.opportunityId, prueba.motivo === "solo_presupuesto" ? "pidio_presupuesto" : "sin_prueba_de_llamada");
+          await interesSinLlamada(ctx.opportunityId, prueba.motivo === "solo_presupuesto" ? "pidio_presupuesto" : "sin_prueba_de_llamada", undefined, ctx.ultimoEntrante);
         }
         return { output: { ok: false, captado: false, motivo: prueba.motivo, nota: notaSinPrueba(rubro, prueba.motivo) } };
       }
