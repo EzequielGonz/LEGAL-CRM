@@ -777,6 +777,20 @@ export function ChatClaude({
         </div>
         {avisoLista ? <p className="cl-nota cl-aviso">{avisoLista}</p> : null}
         <div className="cl-grupos">
+          {alAbrirSesion && !verArchivados && !busqueda && sesionesAgente.length > 0 ? (
+            <section aria-label="Agente">
+              <h2 className="cl-grupo">Agente</h2>
+              <ul className="cl-lista">
+                {sesionesAgente.map((s) => (
+                  <li key={s.id} className="cl-item">
+                    <button type="button" className="cl-item-abrir" disabled={generando} onClick={() => alAbrirSesion(s.id)}>
+                      {s.titulo}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           {chats.length === 0 && !avisoLista ? <p className="cl-nota">{busqueda ? "No encontré chats con eso." : verArchivados ? "No hay chats archivados." : "Todavía no hay chats."}</p> : null}
           {(verArchivados ? [{ nombre: "Archivados", chats }] : grupos).map((g) =>
             g.chats.length ? (
