@@ -21,14 +21,14 @@ export default async function ClaudeCodePage() {
   if (!sesion.ok) return sesion.fallback;
   return (
     <main id="claude-code" className="cl-pagina">
-      <nav className="cl-arriba" aria-label="Volver">
-        <Link href="/perfiles" prefetch={false} className="cl-volver">
-          ← Panel
+      {/* 11/12 (traspaso p7/interfaz): Claude Code queda adentro de Claude. Se vuelve a Claude;
+          el panel y claude.ai/code están en «⋯». */}
+      <nav className="cl-arriba" aria-label="Claude Code">
+        <Link href="/claude" prefetch={false} className="cl-volver">
+          ← Claude
         </Link>
         <span className="cl-marca">Claude Code</span>
-        <Link href="/claude" prefetch={false} className="cl-volver cc-arriba-enlace">
-          Chat de Claude
-        </Link>
+        <MenuMasClaude pantalla="claude-code" />
       </nav>
       <ClaudeCode hayClave={hayClaveClaude()} hayToken={hayTokenGithub()} />
     </main>
