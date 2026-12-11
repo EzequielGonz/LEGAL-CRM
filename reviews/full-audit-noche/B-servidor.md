@@ -12,7 +12,7 @@ Estado: **a medias** (el orquestador cortó la sesión). Este informe dice qué 
 | C3 · Formulario pegado a un contacto existente y notas | Arreglado antes (a73c2a79) | `src/app/api/landing/route.ts` |
 | C4 · Webhooks sin límite y «Reprocesar» sin aviso | Arreglado antes (82083573): 4 KB y confirmación «SIN FIRMA». Completado acá: como máximo 120 cuerpos sin firma por hora y por tabla (`debeGuardarSinFirma`), y «Reprocesar» ya no muestra el error crudo. | `src/lib/wasender/entrada.ts`, `src/lib/webhooks/security.ts` |
 | Teléfonos en registros (`campaigns.ts`, `webhooks/security.ts`) | Arreglado antes (f9e13fab, 82083573) | — |
-| C10 · SVG sin limpiar en `dangerouslySetInnerHTML` | **Pendiente** (plan abajo) | `contenido-etapa3.tsx:243`, `creador-guiado.tsx:233` |
+| C10 · SVG sin limpiar en `dangerouslySetInnerHTML` | Arreglado acá: `limpiarSvg` (lista blanca) antes de pintar | `src/lib/contenido/svg-seguro.ts`; `contenido-etapa3.tsx:244`, `creador-guiado.tsx:234` |
 | C12 · CI sin tipos ni pruebas; falta `npm test` | **Pendiente** (plan abajo) | `.github/workflows/aplicar.yml`, `package.json` |
 | C11 · Tipos de la base a mano y `as any` | Pendiente por pedido: plan abajo | — |
 
@@ -30,6 +30,8 @@ Estado: **a medias** (el orquestador cortó la sesión). Este informe dice qué 
 2. **Webhooks sin firma, cantidad (C4).** `debeGuardarSinFirma` en `src/lib/webhooks/cuerpo-limitado.ts`; lo usan `wasender/entrada.ts` (`registrarSinFirma`) y `webhooks/security.ts` (`quarantineWebhook`). Cuentan con los índices que ya existen (`wasender_eventos_resultado_idx`, `webhook_quarantine_pending_idx`). Pasado el tope, solo queda una línea en el registro del servidor, sin cuerpo ni teléfono. Prueba en `webhooks-cuerpo-sin-firma.test.ts`.
 3. **Reprocesar (B8).** `api/revision/retenidos/[id]` devuelve `mensajeVisible(err)`, no el mensaje crudo.
 4. **Formulario y teléfonos (C2, C3, P5).** Comprobados en el código actual: `franjaDelPrimerMensaje` y `frenaPorTope` en `landing-seguimiento.ts:60,111`; `planFormulario` no escribe notas ni mensajes a un contacto existente (`landing-lead.ts:128-136`); `taparTelefono` en `campaigns.ts:639`; `security.ts` registra solo motivo y bytes.
+
+5. **SVG (C10).** `limpiarSvg` en `src/lib/contenido/svg-seguro.ts`: lista blanca de etiquetas y atributos de dibujo; saca `script`, `style`, `foreignObject`, `iframe`, comentarios, `on…`, `style=`, `url()` hacia afuera, entidades numéricas; `href` solo `#id` (y en `<image>` también `https://` o `data:image/...;base64`); más de 300 KB no se pinta. Lo usan los dos componentes (único cambio en `src/components`). El diseño propio (`disenoSvg`) sale idéntico. Prueba: `tests/unitarias/svg-seguro.test.ts` (14 ataques).
 
 ## Crítico nuevo encontrado (código nuevo desde 48a5931)
 
@@ -49,7 +51,6 @@ Plan (pendiente):
 ## Pendiente (en orden)
 
 2. N1: validador, tapado, prueba y migración 0706.
-4. C10: `src/lib/contenido/svg-seguro.ts` `limpiarSvg` (lista blanca de etiquetas y atributos, sin `on*`, href solo `#`, `https://` o `data:image/...;base64`), con prueba, aplicado en los dos componentes.
 5. C12: en `package.json`, `test` y `test:tipos`; `.github/workflows/verificar.yml` (pull_request y push a main: typecheck, tipos de pruebas, lint, `npm test`); `aplicar.yml` que corra typecheck y pruebas antes del push, más control de rutas del zip.
 6. Baratas:
    - `marketing/analysis.ts:413` sin el identificador de modelo escrito (usar `identificadorModelo()`);

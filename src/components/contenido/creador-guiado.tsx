@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { EnlaceAvanzado, enfocarCampo, useNivel } from "@/components/nivel/nivel";
+import { limpiarSvg } from "@/lib/contenido/svg-seguro";
 
 /**
  * Crear contenido · recorrido guiado (rediseño 17/10, bloque 3). El mismo
@@ -230,7 +231,7 @@ export function CreadorGuiado({ perfil }: { perfil: string }) {
           </div>
           {vista && (
             <div className="mt-3 grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-white p-3 md:grid-cols-[minmax(0,16rem)_1fr]">
-              <div className="aspect-square w-full overflow-hidden rounded-lg bg-slate-100" role="img" aria-label={`Imagen de la pieza: ${vista.pieza.titulo}`} dangerouslySetInnerHTML={{ __html: vista.pieza.svg }} />
+              <div className="aspect-square w-full overflow-hidden rounded-lg bg-slate-100" role="img" aria-label={`Imagen de la pieza: ${vista.pieza.titulo}`} dangerouslySetInnerHTML={{ __html: limpiarSvg(vista.pieza.svg) }} />
               <div className="min-w-0 space-y-2 text-sm">
                 <p className="text-xs text-slate-600">Tema: {vista.pieza.pilar}</p>
                 <p className="whitespace-pre-line text-slate-900 [overflow-wrap:anywhere]">{vista.pieza.texto}</p>
