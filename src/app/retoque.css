@@ -311,3 +311,33 @@ html[data-modo="claro"] :is(.border-amber-200, .border-amber-300) { border-color
 html[data-modo="claro"] :is(.border-emerald-200, .border-emerald-300) { border-color: rgb(6 78 59 / 0.35) !important; }
 html[data-modo="claro"] :is(.border-sky-200, .border-sky-300) { border-color: rgb(12 74 110 / 0.35) !important; }
 html[data-modo="claro"] :is(.border-red-200, .border-red-300) { border-color: rgb(127 29 29 / 0.38) !important; }
+
+/* ------------------------------------------------ 11/12 · Chips de área en oscuro (revisión Emil #2) */
+/* Antes «Civil» era una pastilla celeste clara y «Penal» una rosa clara sobre el negro del panel.
+   Ahora: el color del área al 14 %, filete al 30 % y la letra en el tono 300 del mismo color (contraste AA). */
+html[data-modo="oscuro"] .chip-area[data-area="civil"],
+html[data-modo="oscuro"] .chip-area[data-area="agencia_0km"] {
+  background-color: rgb(37 99 235 / 0.14) !important;
+  color: rgb(147 197 253) !important;
+  box-shadow: inset 0 0 0 1px rgb(37 99 235 / 0.3);
+}
+html[data-modo="oscuro"] .chip-area[data-area="penal"] {
+  background-color: rgb(194 65 12 / 0.16) !important;
+  color: rgb(253 186 116) !important;
+  box-shadow: inset 0 0 0 1px rgb(194 65 12 / 0.32);
+}
+html[data-modo="oscuro"] .chip-area[data-area="penal-urgente"] {
+  background-color: rgb(220 38 38 / 0.14) !important;
+  color: rgb(252 165 165) !important;
+  box-shadow: inset 0 0 0 1px rgb(220 38 38 / 0.32);
+}
+html[data-modo="oscuro"] .chip-area[data-area="coberturas_medicas"] {
+  background-color: rgb(13 148 136 / 0.14) !important;
+  color: rgb(94 234 212) !important;
+  box-shadow: inset 0 0 0 1px rgb(13 148 136 / 0.3);
+}
+html[data-modo="oscuro"] .chip-area[data-area="marketing"] {
+  background-color: rgb(252 110 32 / 0.14) !important;
+  color: rgb(254 197 166) !important;
+  box-shadow: inset 0 0 0 1px rgb(252 110 32 / 0.3);
+}
