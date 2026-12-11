@@ -169,7 +169,10 @@ html[data-modo="oscuro"] .cc {
   font-weight: 550;
   transition: box-shadow 150ms var(--d-curva), transform 150ms var(--d-curva);
 }
-.cc-filtro:hover { transform: translateY(-1px); }
+/* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
+@media (hover: hover) and (pointer: fine) {
+  .cc-filtro:hover { transform: translateY(-1px); }
+}
 .cc-filtro[aria-current="page"] {
   box-shadow: var(--cc-neu-hundido);
   transform: none;
@@ -485,7 +488,10 @@ html[data-modo="oscuro"] .cc-campo { box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5
   box-shadow: var(--cc-neu-sale);
   transition: box-shadow 150ms, transform 150ms, border-color 150ms;
 }
-.cc-adjuntar:hover { border-color: rgb(var(--c-gold-500) / 0.6); transform: translateY(-1px); }
+/* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
+@media (hover: hover) and (pointer: fine) {
+  .cc-adjuntar:hover { border-color: rgb(var(--c-gold-500) / 0.6); transform: translateY(-1px); }
+}
 .cc-adjuntar:active { box-shadow: var(--cc-neu-hundido); transform: none; }
 .cc-adjuntar:focus-within { outline: 2px solid var(--m-foco, currentColor); outline-offset: 2px; }
 .cc-adjunto {

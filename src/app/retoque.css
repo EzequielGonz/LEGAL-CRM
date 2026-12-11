@@ -128,7 +128,10 @@ html[data-modo="claro"] li.perfil-pc { border-color: rgb(15 23 42 / 0.1); box-sh
   html li.perfil-pc:hover { border-color: rgb(var(--c-gold-500) / 0.5); box-shadow: 0 34px 70px -34px rgb(0 0 0 / 0.95) !important; }
   html[data-modo="claro"] li.perfil-pc:hover { box-shadow: 0 26px 50px -28px rgb(15 23 42 / 0.4) !important; }
 }
-html li.perfil-pc:hover .vv-perfil-logo { transform: scale(1.04); }
+/* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
+@media (hover: hover) and (pointer: fine) {
+  html li.perfil-pc:hover .vv-perfil-logo { transform: scale(1.04); }
+}
 @media (prefers-reduced-motion: reduce) {
   html li.perfil-pc { transform: none !important; }
   html li.perfil-pc:hover .vv-perfil-logo { transform: none; }

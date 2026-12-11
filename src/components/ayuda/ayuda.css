@@ -43,7 +43,10 @@
 /* Botón flotante en las pantallas generales (Cerebro, Oficina, Jarvis, Bandeja). */
 .ayuda-flotante { position: fixed; right: 16px; bottom: 16px; z-index: 70; display: flex; gap: 6px; }
 .ayuda-flotante-boton { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #1b1f27; color: #e8eaee; border: 1px solid #3a404c; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4); }
-.ayuda-flotante-boton:hover { border-color: #c9a45c; }
+/* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
+@media (hover: hover) and (pointer: fine) {
+  .ayuda-flotante-boton:hover { border-color: #c9a45c; }
+}
 
 /* Recorrido del tutorial: resaltado que no tapa nada y tarjeta que no bloquea el panel. */
 .tutorial-foco { position: fixed; z-index: 80; pointer-events: none; border-radius: 10px; border: 2px solid #e0bd73; box-shadow: 0 0 0 4px rgba(224, 189, 115, 0.25); transition: top 0.2s ease, left 0.2s ease, width 0.2s ease, height 0.2s ease; }

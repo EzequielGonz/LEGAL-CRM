@@ -44,7 +44,10 @@ main#contenido:has([data-mas="1"]) .lienzo-contenido :is([class*="rounded-xl"], 
   border-color: rgb(var(--c-gold-500) / 0.45);
   box-shadow: var(--pp-brillo), var(--pp-capas-alta);
 }
-main#contenido:has([data-mas="1"]) .lienzo-contenido :is(li, a, article)[class*="rounded-xl"][class*="border"]:hover { transform: translateY(-2px); }
+/* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
+@media (hover: hover) and (pointer: fine) {
+  main#contenido:has([data-mas="1"]) .lienzo-contenido :is(li, a, article)[class*="rounded-xl"][class*="border"]:hover { transform: translateY(-2px); }
+}
 
 /* Tablas: encabezado discreto, filas con respiro y resaltado al pasar. */
 main#contenido:has([data-mas="1"]) .lienzo-contenido table { border-collapse: separate; border-spacing: 0; }

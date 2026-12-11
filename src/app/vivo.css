@@ -312,8 +312,11 @@ html:not([data-modo="oscuro"]) .vv-cita { color: rgb(15 23 42 / 0.75); }
 }
 .vv-neu--solo { min-width: 60px; min-height: 60px; border-radius: 18px; }
 .vv-neu__icono { display: grid; place-items: center; color: var(--vv-violeta-2); transition: transform 300ms var(--vv-resorte); }
-.vv-neu:hover { transform: translateY(-3px); box-shadow: -9px -9px 20px rgb(255 255 255 / 1), 11px 12px 24px rgb(150 158 182 / 0.8), inset 0 1px 0 #fff; }
-.vv-neu:hover .vv-neu__icono { transform: scale(1.14) rotate(-6deg); }
+/* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
+@media (hover: hover) and (pointer: fine) {
+  .vv-neu:hover { transform: translateY(-3px); box-shadow: -9px -9px 20px rgb(255 255 255 / 1), 11px 12px 24px rgb(150 158 182 / 0.8), inset 0 1px 0 #fff; }
+  .vv-neu:hover .vv-neu__icono { transform: scale(1.14) rotate(-6deg); }
+}
 .vv-neu:active { transform: translateY(1px); background: linear-gradient(145deg, #dde1ea, #eef1f7); box-shadow: inset 6px 6px 12px rgb(150 158 182 / 0.75), inset -6px -6px 12px rgb(255 255 255 / 0.95); }
 .vv-neu:focus-visible { outline: 3px solid var(--vv-violeta-2); outline-offset: 3px; }
 
@@ -341,7 +344,10 @@ html[data-modo="oscuro"] :is(.pm-boton--secundario, .btn-suave, .btn-suave-sm, .
   box-shadow: -3px -3px 9px rgb(255 255 255 / 0.04), 6px 7px 16px rgb(0 0 0 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.1);
   transition: transform 220ms var(--vv-resorte), box-shadow 220ms var(--vv-suave);
 }
-html[data-modo="oscuro"] :is(.pm-boton--secundario, .btn-suave, .btn-suave-sm, .ac-volver, .hy-atajo):hover { transform: translateY(-2px); }
+/* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
+@media (hover: hover) and (pointer: fine) {
+  html[data-modo="oscuro"] :is(.pm-boton--secundario, .btn-suave, .btn-suave-sm, .ac-volver, .hy-atajo):hover { transform: translateY(-2px); }
+}
 html[data-modo="oscuro"] :is(.pm-boton--secundario, .btn-suave, .btn-suave-sm, .ac-volver, .hy-atajo):active { transform: translateY(1px); box-shadow: inset 4px 4px 10px rgb(0 0 0 / 0.55), inset -3px -3px 8px rgb(255 255 255 / 0.05); }
 
 /* ============================================ MENÚ LATERAL ========== */
@@ -476,10 +482,16 @@ html .lienzo-contenido ul.divide-y > li:hover { background-color: rgb(var(--c-go
 }
 .vv-perfil-banda .vv-perfil-logo img { image-rendering: auto; }
 html li.perfil-pc { transform: perspective(1100px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(0); transition: transform 260ms var(--vv-suave), box-shadow 300ms var(--vv-suave); transform-style: preserve-3d; }
-html li.perfil-pc:hover { box-shadow: 0 40px 80px -40px rgb(0 0 0 / 0.95), 0 0 0 1px rgb(var(--c-gold-500) / 0.45), 0 0 60px -20px rgb(var(--c-gold-500) / 0.55) !important; }
-html li.perfil-pc:hover .vv-perfil-logo { transform: translateZ(30px) scale(1.06) rotate(-3deg); }
+/* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
+@media (hover: hover) and (pointer: fine) {
+  html li.perfil-pc:hover { box-shadow: 0 40px 80px -40px rgb(0 0 0 / 0.95), 0 0 0 1px rgb(var(--c-gold-500) / 0.45), 0 0 60px -20px rgb(var(--c-gold-500) / 0.55) !important; }
+  html li.perfil-pc:hover .vv-perfil-logo { transform: translateZ(30px) scale(1.06) rotate(-3deg); }
+}
 .vv-luz { position: absolute; inset: 0; z-index: 3; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 300ms ease; background: radial-gradient(520px circle at var(--bx, 50%) var(--by, 0%), rgb(255 255 255 / 0.16), transparent 42%); mix-blend-mode: soft-light; }
-html li.perfil-pc:hover .vv-luz { opacity: 1; }
+/* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
+@media (hover: hover) and (pointer: fine) {
+  html li.perfil-pc:hover .vv-luz { opacity: 1; }
+}
 @media (prefers-reduced-motion: no-preference) {
   html ul > li.perfil-pc { animation: vv-crece 780ms var(--vv-resorte) backwards !important; }
   html ul > li.perfil-pc:nth-child(2) { animation-delay: 110ms !important; }

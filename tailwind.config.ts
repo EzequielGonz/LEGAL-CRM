@@ -10,6 +10,8 @@ function escala(nombre: "slate" | "gold") {
 }
 
 const config: Config = {
+  // 11/12 · revisión Emil #4: las utilidades `hover:` solo actúan con mouse; en el celular quedaban pegadas al tocar.
+  future: { hoverOnlyWhenSupported: true },
   content: [
     "./src/app/**/*.{ts,tsx}",
     "./src/components/**/*.{ts,tsx}",
