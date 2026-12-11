@@ -1,7 +1,19 @@
 # Auditoría de noche · B · Servidor (11/12)
 
 Rama `p7/servidor`. Base de comparación: la auditoría de la mañana sobre 48a5931 (`reviews/full-audit/B-servidor.md`).
-Estado: **a medias** (el orquestador cortó la sesión). Este informe dice qué quedó hecho y qué sigue, para que otro agente continúe.
+Estado: **terminado**. Los 5 controles pasan:
+
+| Control | Resultado |
+|---|---|
+| `npm run typecheck` | Pasa |
+| Tipos de las pruebas | Pasa |
+| `npm run lint` | Pasa |
+| Pruebas unitarias | 1 750 de 1 750 |
+| `npm run build` | Pasa |
+
+**Veredicto general:** APROBADO CON CAMBIOS. Los críticos están arreglados en esta rama. Quedan:
+- la migración 0706, escrita y sin aplicar;
+- C11, tal como se pidió.
 
 ## Estado de los críticos viejos
 
@@ -339,12 +351,25 @@ Las deudas son viejas: tipos de la base a mano, 1 389 `as any` en `src/**/*.ts` 
 - Descubrir funciones: A REVISAR (falta sumar los scripts nuevos a `CLAUDE.md`).
 - Integración con el flujo de trabajo: BIEN.
 
-## Pendiente (en orden)
+## Pendiente (con motivo)
 
-6. Baratas:
-   - un `autorizadoPorCron` común para las 4 copias del control de CRON_SECRET.
-7. Correr las cuatro miradas (`audit-suite:*`) y completar este informe con sus secciones.
-8. Los 5 controles.
+| Tema | Motivo |
+|---|---|
+| Aplicar 0706 (segunda barrera del SQL del agente) | Se aplica en producción: la aplican los dueños |
+| Rol propio de solo lectura para el agente (barrera de verdad) | Necesita decisión y una migración con permisos |
+| C11: tipos de la base y `as any` | Pedido: solo plan |
+| Token de Meta en la URL | Pasarlo a encabezado no se puede probar sin mandar mensajes reales |
+| Control de variables de entorno al arrancar | Cambio más grande (pantalla de Salud) |
+| Unificar los 4 controles de CRON_SECRET | Mantenimiento sin riesgo; hoy todos comparan bien |
+| Dos ejemplos de entorno | Decidir cuál queda antes de archivar el otro |
+| Identificadores de modelo como valor por defecto (`api/agentes/ajuste/route.ts:31`, `experimento/acciones.ts:242`) | Llevarlos a `agentes/modelo.ts` en otra vuelta |
+| `npm test` y `npm run verificar` en `CLAUDE.md` | Archivo del dueño: próxima vuelta de memoria |
+
+## Qué no se pudo probar
+- La migración 0706 no se aplicó. Solo se probaron sus expresiones con un SELECT.
+- `Verificar` y `aplicar.yml` no corrieron en GitHub (no hay push).
+- No hubo llamadas reales a Gemini, Meta ni Wasender, ni webhooks reales.
+- El tope sin lectura se probó con la regla pura, no con la base caída.
 
 ## C11 · plan corto (sin rehacer)
 
