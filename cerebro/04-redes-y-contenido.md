@@ -103,6 +103,8 @@ Detalle completo: `.claude/referencias/redes/direccion-de-arte.md`.
 
 ## Motor de reels (código, gratis)
 
+> **Archivado el 10/12.** El motor vigente es el de `docs/redes/diario/motor/`; todo está en `26-redes-motor-diario.md`. Lo de abajo queda como historia.
+
 - Carpeta: `.claude/referencias/redes/herramientas/historias-prototipo/`.
 - `historia.html` + `historia/obra.js` (transiciones, golpes, líneas de velocidad, marca fija, grado de color), `historia/realce.js` (bokeh, haces, polvo), `historia/personaje.js`, `historia/irreal.js` (planos irreales, en curso), `historias/{vita,vita-b,cob,autos,mkt,comun}.js`.
 - Paso a paso por pieza: `python3 -m http.server 8799` en la carpeta → guion en `historia_guion.py` → voz `historia_voz.py <id>` (edge-tts es-AR Elena y Tomás; Piper es_AR-daniela-high) → `sonido.py <id>` → `render_h.sh <id> 30 1 4` → revisar con `revision/cuadros.js` y `revision/stills.js`, hoja de contactos, volumen, ortografía → alojar en la landing → URL responde 200 → programar en Metricool → borrar `fr/`.

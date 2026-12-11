@@ -7,6 +7,15 @@ description: Contenido premium por perfil (brief de marca, biblioteca de hechos,
 
 Cubre los procedimientos «crm-premium-content» (25.6) y «crm-content-publishing» (25.7) del parche 2.0 y su sección 17. Reglas generales: `.claude/referencias/reglas-comunes.md` (sección 10). El operador no redacta captions, elige hashtags ni sube piezas una por una: pide «Generar contenido para este objetivo» o «Mejorar lo que estamos publicando», ve próximas publicaciones, últimas publicadas, temas, resultados y fallos que necesitan conexión, y puede pausar el calendario.
 
+## Redes: producción diaria (orden 16, 10/12)
+
+Para las redes de las 4 marcas manda este procedimiento, que reemplaza el «nada en serie sin un modelo aprobado» para redes. Todo el motor, la revisión y la tarea programada están en `cerebro/26-redes-motor-diario.md`:
+
+- **Volumen por marca y por día:** 2 reels, 1 carrusel, 1 post y 2 historias. Una tarea programada por día los hace y los programa en Metricool para el día siguiente, hasta el 23/12.
+- **Dónde está todo:** `docs/redes/diario/BRIEF.md` (guía de producción), `TAREA-DIARIA.md` (procedimiento), `SERIES.md` y `CALENDARIO.md` (qué se cuenta), `motor/` (motor propio y gratis) y `publicar.py` (alojamiento y programación).
+- **Calidad:** nada genérico. Gancho con una escena que duele en el segundo 1, sin logo ni presentación al arranque, personaje fijo por marca y cierre «Escribinos PALABRA al WhatsApp». Sin caras reales, sin carteles, sin cifras inventadas. Sin `motor/LISTO.md` no se produce nada.
+- **Instagram y Facebook todavía no le llegan a los bots** (solo entra WhatsApp): por eso el cierre manda al WhatsApp de la landing y los comentarios se contestan a mano.
+
 ## Producción por rubro
 
 1. Leer el brief de marca del perfil (logo, paleta, tipografías, servicios, público, zona, tono, objetivos, contactos y afirmaciones autorizadas) y la biblioteca de hechos. Sin brief, se prepara la configuración y se informa qué falta.

@@ -1,0 +1,44 @@
+:root {
+  /* VITA Abogados */
+  --vita-fondo-oscuro: #112250;
+  --vita-noche: #0E1218;
+  --vita-fondo-claro: #F5F4F0;
+  --vita-superficie: #E7E2CE;
+  --vita-acento: #D4AF37;
+  --vita-linea: #C1AE7A;
+  --vita-apoyo: #3B507D;
+  --vita-texto: #25282B;
+  --vita-texto-secundario: #6D6D69;
+  --vita-font-titulos: 'Playfair Display', sans-serif;
+  --vita-font-texto: 'Manrope', sans-serif;
+  /* Kocos Marketing */
+  --mkt-fondo-oscuro: #1B1B1B;
+  --mkt-carbon: #323232;
+  --mkt-fondo-claro: #FFE7D0;
+  --mkt-acento: #FC6E20;
+  --mkt-apoyo: #C9AC93;
+  --mkt-texto-secundario: #5D493D;
+  --mkt-font-titulos: 'Outfit', sans-serif;
+  --mkt-font-texto: 'Manrope', sans-serif;
+  /* Compara Tu Obra Social */
+  --cob-fondo-oscuro: #003D3B;
+  --cob-texto: #0B2B26;
+  --cob-bosque: #235347;
+  --cob-acento: #8EB69B;
+  --cob-fondo-claro: #DAF1DE;
+  --cob-superficie: #D5E6DA;
+  --cob-texto-secundario: #587268;
+  --cob-blanco: #FFFFFF;
+  --cob-font-titulos: 'Manrope', sans-serif;
+  --cob-font-texto: 'Manrope', sans-serif;
+  /* Automotores Kocos */
+  --autos-fondo-oscuro: #000521;
+  --autos-profundo: #020C47;
+  --autos-navy: #011F65;
+  --autos-medio: #0E4EB2;
+  --autos-acento: #207CCF;
+  --autos-claro: #4E9BE4;
+  --autos-blanco: #FFFFFF;
+  --autos-font-titulos: 'Archivo', sans-serif;
+  --autos-font-texto: 'Plus Jakarta Sans', sans-serif;
+}

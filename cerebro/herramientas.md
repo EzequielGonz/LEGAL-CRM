@@ -272,3 +272,9 @@ Conectores con instrucciones al arrancar («llamá esto primero», «ofrecé…�
 | 29/11 | Respaldo de main | Antes de subir a main | Sí | En la nube no se pueden subir etiquetas (403): el respaldo va como rama `respaldo/main-…` creada por GitHub (`mcp__github__create_branch`); el control la reconoce |
 | 29/11 | squad (plugin) | — | No | Frena `git checkout` que descarta cambios, aun para resolver un conflicto; se resolvió escribiendo la versión guardada con `git show`. Ruido |
 | 29/11 | superstack (plugin) | — | No | Frena cada subida a GitHub pidiendo un barrido propio: ruido, ver «Plugins que solo meten ruido» |
+| 10/12 | 16-minds:cast (5 mentes) | Revisar el plan de redes | Sí | Cambió el cierre a WhatsApp y sumó la prueba de ganchos |
+| 10/12 | skill-doctor | Revisar las skills del proyecto | Sí | 4 skills puestas al día. Su ayudante no arrancó: demasiados complementos instalados |
+| 11/12 | axe-core en Playwright (gratis) | Accesibilidad de las 4 landings | Sí | Encontró los contrastes de VITA y Autos; arreglados y en 0 errores |
+| 11/12 | naksha (guías de animación, ilustración y video) | Reglas del motor de reels | Sí | Sus guías sirven; su motor de video no (arma presentaciones de diseños). Su aviso de cierre se repite sin fin: ruido |
+| 11/12 | faster-whisper (gratis, modelo small en CPU) | Escuchar los reels | Sí | ~3 s por reel; encontró «nada, Terror». Pasarle audio decodificado con ffmpeg (con el mp4 falla por la versión de av) |
+| 11/12 | Poly Haven API (CC0) | Modelos 3D y cielos para el motor | Sí | 522 modelos y cielos de noche, descarga 200. kenney.nl da 403 |

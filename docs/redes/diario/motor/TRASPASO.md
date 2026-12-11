@@ -1,0 +1,97 @@
+# Traspaso del motor de reels v2 (11/12)
+
+Estado: **no está marcado como listo**. Eso lo decide el coordinador después de revisar las hojas.
+
+## Cómo se corre
+
+```bash
+# un reel → <carpeta del plan>/salida/<id>.mp4, <id>-portada.jpg y salida/revision/<id>-hoja.jpg
+python3 docs/redes/diario/motor/reel.py <plan.json> <id>            # --gancho N · --variantes · --sin-revision
+# todos los reels del plan (4 núcleos: -j 3)
+python3 docs/redes/diario/motor/lote_reels.py <plan.json> -j 3      # --marca vita · --solo id1,id2
+# revisar un mp4 suelto
+python3 docs/redes/diario/motor/revisar_reel.py <mp4> [--cajas <cajas.json>]
+```
+
+Prueba vigente: `docs/redes/diario/prueba/plan.json`. Son los 4 reels r2 del plan de producción del 11/12, copiados sin cambios (el plan original no se tocó). Autos suma un gancho alternativo: el ticket con el total que salta (`gancho_elegido: 1`). Las salidas van a `docs/redes/diario/prueba/salida/` y no se suben al repo.
+
+Tiempos medidos: ~100 s por reel solo; 4 reels con `-j 3` entre 3 y 5 min. Para 8 reels por día, estimado ~8 a 10 min. Con 3D cuadro a cuadro serían ~0,85 s por cuadro (~9 a 10 min por reel), por eso se usan placas.
+
+## Qué archivo hace cada cosa
+
+| Archivo | Qué hace |
+|---|---|
+| `reel.py` | Lee el plan y genera la voz (edge-tts con el parche del proxy, en caché). Recorta silencios y arma la línea de tiempo. Mezcla la música, codifica y registra el gancho en `ganchos.json`. También parte el cierre: la frase final va al personaje y la placa queda con «Escribinos PALABRA al WhatsApp». |
+| `lote_reels.py` | Lote con tope de paralelismo; deja el log en `salida/<id>.log`. |
+| `revisar_reel.py` | Hace la hoja de contactos (un cuadro cada 0,5 s). Mide formato, peso, LUFS, pico y silencios. Revisa cajas de texto: área segura, textos encimados y subtítulo sobre texto de un objeto. Detecta **cuadros partidos** y avisa si la duración sale de 28 a 35 s. |
+| `sonido.py` | Música por marca y efectos, sintetizados con numpy. |
+| `reel/render.cjs`, `reel/reel.html` | Chromium sin pantalla (Playwright) que dibuja cada cuadro y lo pasa a ffmpeg. |
+| `reel/motor.js` | Composición de cada cuadro. Arma escenas por `plano`, inserto de rodilla, subtítulos, logo, grado (incluida la noche), transiciones y loop. |
+| `reel/objetos.js` | Objetos con texto adentro: celular, papel, ticket, calendario, credencial, monitor, lista, reloj, llave, lupa, sobre, sello. |
+| `reel/pj.js`, `reel/personajes.js` | Personaje 2D con IK, expresiones por emoción (con dolor) y los 15 personajes fijos de las series. |
+| `reel/m3d/` | Placas 3D de Buenos Aires con Three.js, en caché en `~/.cache/motor-reels/placas`. |
+| `README.md`, `GUIONES.md` | Uso corto y guía de guion y ganchos. |
+
+## Qué cambié en esta vuelta
+
+1. **Sin placas de texto.**
+   - `impacto` se resuelve con acción: el objeto entra de golpe con temblor y líneas de velocidad (sello sobre el papel, número que sube en un monitor, total del ticket que salta en rojo). Sin objeto, el personaje reacciona en primer plano.
+   - `contraste` arma dos mini escenas del personaje (frío con ✗ y cálido con ✓) solo si el guion lo plantea; si no, va de personaje a objeto. Sin muestra partida, va como objeto.
+2. **La cara sigue a `emocion`.** «Duele» o «hinchada» pasan a dolor y la sonrisa queda solo para `aliviado`.
+3. **Duración:** pausas cortas en signos y 0,38 s entre escenas. La prueba da 27 a 33 s.
+4. **Noche que se ve noche** (grado azul más luz cálida, salvo en la placa de cierre). El gancho de Autos es el ticket con el total que salta. Los textos de celular, chat, ticket y credencial son más grandes. Los objetos entran enteros arriba de la franja de subtítulos, así que no se pisan.
+5. **`--variantes` probado de punta a punta** en Autos (g0 y g1 en `ganchos.json`). Además se corrigió un error de índice con `ganchos_tipo`, que ahora va alineado con `ganchos`.
+6. **Pedidos del coordinador sobre vita:**
+   - Cierre ≤ 2 s, con la frase final sobre Ramiro.
+   - Inserto de la mano en la rodilla cuando el guion lo dice.
+   - Transiciones de 6 cuadros, de una sola imagen por cuadro; `impacto` con corte seco.
+   - Objetos siempre vivos: segundero, tildes con rebote y empuje de cámara de 3 %/s.
+   - Un solo lugar por reel en interiores.
+   - Detector de cuadros partidos.
+   - Los textos del papel ya no copian la acotación de `muestra`.
+
+## Lo que quedó flojo (para el equipo nuevo)
+
+- **Último lote (11/12, ~04:20).** Las 4 hojas quedaron en `prueba/salida/revision/`, pero no las revisé a ojo después de las tres correcciones finales (transiciones de una sola imagen, inserto de la rodilla, fondo fijo). Duraciones: vita 27,8 s, autos 28,4 s, cob 30,3 s y mkt 32,5 s, todas a −14 LUFS y entre 5,6 y 6,6 MB. Con `-j 3` el lote tardó 4,6 min.
+- **El detector de cuadros partidos es heurístico y hoy da falsos positivos.** En el último lote marcó 21 cuadros en autos y 3 en mkt. Miré tres (autos 1,3 s y 11,6 s, mkt 0,03 s) y no había cortes reales: eran el ticket saliendo de la impresora y el golpe del monitor (bordes rectos que se mueven). Por eso quedó como **aviso**, no como problema. Falta calibrarlo, por ejemplo comparando el color medio de los dos lados contra los cuadros vecinos.
+- **El gesto de rodilla es un plano detalle** (mano sobre la rodilla, anillos de dolor), no el personaje entero agachado: el rig 2D no llega a la rodilla. Hay un intento de pose de pierna levantada en `pj.js` (`accion: 'rodilla'`) que no se usa; se puede borrar o terminar.
+- **Duración de VITA r2:** con 10 escenas cortas da ~27,5 s, apenas abajo de 28. Se puede subir la pausa entre escenas o pedir guiones un poco más largos.
+- **Objetos genéricos:** el plan pide cosas que el motor no tiene (radiografía, casco, termómetro, reloj sin agujas, contador «DÍA 1»), así que las resuelve con lo más cercano: papel con lupa, credencial o reloj. Para sumar uno nuevo, se agrega en `objetos.js` y en el despacho de `dibujarObjeto`.
+- **El celular del personaje en primer plano** no deja leer la notificación del gancho de VITA («ALTA MÉDICA»). Habría que hacer un inserto del celular como el de la rodilla.
+- **La placa de cierre es la misma para las 4 marcas.** Cambian el color y el logo, nada más.
+- **El fondo de la cocina de Ramiro** usa la placa genérica de casa. No hay utilería por lugar (casco de reparto, ventanas de aberturas).
+- **La música es sintetizada** y correcta, pero simple; se podría pasar a pistas CC0.
+- `revisar_reel.py` no mira contraste de color ni legibilidad real de los textos chicos: eso sigue siendo a ojo.
+
+## Checkpoint 11/12 01:20 (hora AR) · equipo nuevo
+
+Sin commit. Sin render nuevo desde el reinicio. El código parsea entero (`node --check` en los módulos tocados y `py_compile` en `reel.py`) y las placas nuevas se probaron solas en Chromium (5 a 10 s por lugar). Lo que falta conectar queda inactivo, sin bandera: si no hay datos nuevos, el motor hace lo de antes.
+
+### Hecho
+
+| Punto | Qué quedó | Archivos |
+|---|---|---|
+| 1. Fondo 3D | Hay 25 modelos glTF y 5 HDRI de Poly Haven (CC0) en `reel/assets-cc0/`, unos 23 MB: texturas achicadas a 512 px JPEG, árboles descartados por pesados (46 a 214 MB). `LICENCIAS.md` y `registro.json` anotan la fuente de cada uno. Hay utilería por ambiente: oficina (estudio jurídico), casa (living), clínica, local (negocio) y taller (concesionaria con el auto tapado). El HDRI pone la luz de entorno. En la calle, los plátanos de bajo detalle se cambiaron por faroles reales y canteros. La clave de placa pasó a `-v5`, así que se rehacen solas. Si los recursos no cargan, vuelve el mundo hecho por código. | `reel/m3d/ambientes.js` (nuevo), `reel/m3d/mundo.js`, `reel/m3d/placas.js` (ahora async), `reel/motor.js` (clave v5 y `await`), `reel/render.cjs` (tipos .gltf/.bin/.hdr), `reel/vendor/GLTFLoader.js` y `RGBELoader.js` (de Three 0.171, con imports locales), `bajar_polyhaven.py` (nuevo) |
+| 3. Noche (lado 3D) | Cielo casi negro, luna fría débil, ambiente azul bajo, niebla oscura, faroles cálidos puntuales y de noche más persianas que vidrieras. Probado en placa. | `reel/m3d/mundo.js` (MOMENTOS.noche, farola, vidrieras) |
+| 2. Boca por sílabas (datos) | `reel.py` arma `tl['visemas']`, que son abertura, ancho y redondez por cuadro. Reparte las vocales dentro de cada palabra con los tiempos de WordBoundary: a, e, i, o y u; cierre en m/b/p, mordida en f/v y entrecierre en las demás consonantes. Modula con el volumen. | `reel.py` (`unidades`, `visemas`) |
+| 2. Boca (dibujo) | `pj.js` dibuja la boca por visema: abierta ancha, estirada o redonda con labios. Toma `o.vis` y, si no viene, usa la boca vieja por volumen. | `reel/pj.js` |
+| 8. «nada, Terror» (causa) | `compactar` asegura 0,28 s de pausa después de punto, ? o !, y la agrega en silencio si falta. Cada palabra arranca 20 ms antes y tiene fundidos de 8 ms, para no comerse consonantes ni dejar clics. | `reel.py` |
+| Pendiente del traspaso | Se borró la pose de pierna «rodilla» que no se usaba (queda el inserto de rodilla). Se agrandó la cabeza (HS 1,24 → 1,42, cerca de 1:3,8 en cuerpo entero, según illustration-director). | `reel/pj.js` |
+
+### A medias (archivo y qué falta)
+
+- **Boca:** `reel/motor.js` todavía no le pasa los visemas al personaje. Falta en `escPersonaje` y `escCalle`: `vis: TL.visemas?.[Math.floor(t * TL.fps)]` cuando `hablaEn(e, t) > 0`, y `null` si no.
+- **Noche (lado 2D):** falta cambiar `grado()` en `reel/motor.js`. Plan: multiply azul frío más fuerte para bajar el negro, y una copia del cuadro a media resolución con `filter: contrast() brightness()` en modo screen, para que solo vuelvan las luces cálidas (faroles y ventanas).
+- **Placas:** el cuadro de pared y las cajas del local se reacomodaron después de la última prueba, así que no se miraron de nuevo. Correr `node <scratch>/probar_placas.cjs` (o un reel) y revisar `mkt:local` y `autos:taller`.
+
+### No empezado
+
+- 4. Guiones del 11/12 a 8–9 escenas de 25–30 s. Autos r1 iba a pasar a «vereda de Ciudadela, de noche» para cumplir con el ambiente por marca.
+- 5. Gancho de Autos con el presupuesto que se estira renglón por renglón (en `objetos.js` `ticket` y `motor.js` `escObjeto`).
+- 6. Letra mínima de 40 px efectivos en burbujas y papeles, y su control. Plan: `texto()` de `objetos.js` registra el tamaño × la escala de la transformación, y `revisar_reel.py` falla si baja de 40.
+- 7. Objeto en el 55 % de arriba (`LIMITE` a 1056 y `cy` a ~633 en planos de objeto), con el subtítulo en la franja de 288 a 1536 y su control en la revisión.
+- 8. faster-whisper en `revisar_reel.py`: decodificar con ffmpeg a 16 kHz mono f32, usar `small`/`cpu`/`int8` y fallar si falta una palabra clave (énfasis y palabra del cierre). Probar la pronunciación de «Escribinos».
+- 9. Probar `--gancho N` y `--variantes` de punta a punta.
+- 10. Control cuadro a cuadro de transiciones y calibración del detector de cuadros partidos, para distinguir un corte mezclado de un movimiento rápido comparando el color medio de cada lado con los vecinos. Después la revisión tiene que fallar (`sys.exit(1)`). Además hay que cambiar el barrido diagonal de `escContraste`, que mezcla dos escenas en un cuadro, por un corte limpio.
+- Del coordinador: objetos radiografía, casco y termómetro; inserto del celular con «ALTA MÉDICA» legible en el gancho de VITA; placa de cierre propia por marca; música con más capas o pistas CC0; revisar a ojo las 4 hojas finales.
+- Render de los 8 reels, revisión y actualización de `README.md`.

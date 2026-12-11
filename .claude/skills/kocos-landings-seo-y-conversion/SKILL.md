@@ -7,6 +7,10 @@ description: Landings de los cuatro perfiles, su entrada al CRM y el SEO automá
 
 Cubre el procedimiento «crm-seo-automation» (parche 2.0, sección 25.5) y las secciones 15 y 16. Las reglas generales están en `.claude/referencias/reglas-comunes.md` (sección 10). El operador no administra SEO: ve resultados, consultas, captaciones, conversiones y costos cuando hay datos, y pide mejoras con lenguaje natural; el sistema ejecuta lo rutinario dentro del alcance autorizado, presenta lo hecho y conserva reversión.
 
+## SEO local de Buenos Aires (orden 17, 10/12)
+
+Vigente y prioritaria: mejorar el SEO de las 4 landings **sin tocar nada visual** (ni diseño ni textos visibles), para público y consultas orgánicas de Buenos Aires, Argentina. Datos estructurados solo con información real y visible (sin inventar dirección, teléfono ni reseñas), sitemap, robots, títulos y descripciones, `llms.txt` y `noindex` para los videos de redes alojados en `/redes/`. Sube a main con respaldo previo y se comprueba en el dominio real. Informe en `docs/seo/` y detalle en `cerebro/05-landings-seo-google.md`. **Search Console no le interesa a los dueños:** la sección «Search Console por API» de más abajo no es prioridad.
+
 ## Antes de tocar una landing: inventario y acceso
 
 Por cada landing: perfil, dominio y URL canónica, plataforma y framework, repositorio y rama, quién publica y cómo, formularios y destino, botones de WhatsApp y su línea, medición instalada, indexabilidad y responsable. El acceso al proyecto y al repositorio correctos se pide por una vía segura ya disponible (sesión autorizada, integración del repositorio, CLI o API), nunca con secretos pegados en el chat y sin incorporar el complemento de Vercel. Mientras falten URLs o conexiones de Coberturas, Autos y Marketing, se avanza en lo independiente y se deja preparada la configuración. En este repositorio solo existe `/landing` (Jurídico), con `noindex` heredado del panel.

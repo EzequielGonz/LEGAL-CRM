@@ -1,11 +1,24 @@
 ---
 description: Tablero priorizado. Quién lo hace (Claude / Responsable / Cowork), estado y bloqueo. Lo terminado baja a «Hecho» con fecha y estado de evidencia.
-actualizado: 20/11/2026 06:15
+actualizado: 11/12/2026
 ---
 
 # Pendientes y plan
 
 Prioridad: **P0** hoy · **P1** esta semana · **P2** antes del 01/12 · **P3** después.
+
+## 11/12 — redes diarias y landings (manda sobre lo de abajo)
+
+| # | Qué | Quién | Estado |
+| --- | --- | --- | --- |
+| 1 | Revisar los 8 reels del motor v3 y crear `docs/redes/diario/motor/LISTO.md` si pasan | Claude | En curso (equipo v3 trabajando) |
+| 2 | Producción diaria hasta el 23/12 | Tarea programada | Espera a `LISTO.md` |
+| 3 | Conectar Instagram y Facebook (mensajes y comentarios) a los bots | Dueño en Meta + Claude en código | Pasos de Meta dados el 10/12; código después de la sesión del panel |
+| 4 | PDF de propuesta de Marketing con Outfit y Manrope (`@pdf-lib/fontkit`) | Claude | Espera a la sesión del panel (`src/`) |
+| 5 | Unificar el dorado de VITA en el CRM | Claude | Espera a la sesión del panel |
+| 6 | Logos vectoriales o PNG de 2000 px de las 4 marcas | Dueño | Pedido |
+| 7 | Agrandar la zona táctil de 3 enlaces chicos de Kocos Marketing («← Servicios», logo, «Volver arriba») sin cambio visible | Claude | Espera OK |
+| 8 | Ficha de Google Business, abogado revisor de VITA y si Coberturas y Autos atienden todo el país | Dueño | Datos pendientes para el SEO |
 
 ## 29/11 — lo que dejó el cerebro vivo (manda sobre lo de abajo)
 

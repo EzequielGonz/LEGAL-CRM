@@ -242,3 +242,13 @@ description: Diario de sesiones y aprendizajes. Lo más nuevo arriba. Una entrad
 - Fallas de la Oficina encontradas en la prueba real y corregidas: el juez leía respuestas cortadas, la ruta por Ingeniería marcaba «código», la escena no se refrescaba sola, «Para tu OK» listaba lo no aprobable.
 - Las dos campañas de la línea Civil se pausaron solas a las 11:19 por calidad baja en Meta. No se tocaron; la decisión de retomarlas es del dueño.
 - Pendiente de la auditoría: chats y ficha, resto de Hoy, Cerebro, perfiles, resultados (con las tandas del plan). Sin medir: la causa de los 12 segundos de Hoy y Salud.
+
+## 10–11/12 · Redes diarias, motor propio, SEO y accesibilidad de las landings
+
+- **Pedido del dueño (10/12):** contenido diario por marca (2 reels, 1 carrusel, 1 post y 2 historias), motor propio y gratis mejorado al máximo antes de producir, y tarea programada diaria hasta el 23/12. Todo en `26-redes-motor-diario.md` y `docs/redes/diario/`.
+- **Motor de estáticos:** listo. **Motor de reels:** v2 entregada (sin carteles, cara según la emoción, cierre corto, transiciones limpias), sin marcar como listo. El equipo v3 corrige fondos 3D (Poly Haven), boca por sílabas, noche, duración, audio por transcripción y más. Hasta que esté listo no sale nada; el contenido del 11/12 no salió.
+- **SEO de las 4 landings (orden 17):** títulos, datos estructurados por marca, preguntas frecuentes y permiso a buscadores de IA, sin cambios visibles. En main con respaldo; informe en `docs/seo/INFORME-2026-12-10.md`.
+- **Landings, cambios visibles aprobados:** Kocos Marketing: título «Desarrollo web para empresas» y contraste del menú sobre fondo oscuro. VITA: grises chicos más oscuros y, en la portada, botón de arriba con borde, «Consultar» visible en celular y la Justicia más chica en celular. Autos: azul de botones y nota de la barra más oscuros. Las 4 webs en 0 errores de contraste (WCAG AA). Respaldos `respaldo/main-20261210-2352`, `-20261211-0351`, `-20261211-0400` y `-20261211-0413`.
+- **Kit de marca** en `.claude/referencias/redes/kit/` (colores, letras y contrastes medidos, sin rediseño). Los logos de las landings ya eran los originales.
+- **Skills:** 4 skills del proyecto actualizadas con skill-doctor (respaldo fuera del repo y en git).
+- **Aprendido:** el contenido de Instagram y Facebook no llega a los bots (solo WhatsApp), por eso el cierre va al WhatsApp. La PC del dueño no se pudo usar desde la nube (carpeta «no disponible»). El complemento naksha repite su aviso de cierre aunque no haya nada que aplicar.

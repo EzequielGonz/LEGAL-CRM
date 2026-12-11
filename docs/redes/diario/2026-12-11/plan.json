@@ -1,0 +1,1362 @@
+{
+ "fecha": "2026-12-11",
+ "marcas": {
+  "vita": {
+   "reels": [
+    {
+     "id": "vita-1211-r1",
+     "hora": "13:30",
+     "serie": "Antes de firmar, Marta",
+     "tipo_gancho": "escena en curso",
+     "palabra": "AGUINALDO",
+     "voz": "es-AR-ElenaNeural",
+     "velocidad": "+14%",
+     "personaje": "Marta, 52, administrativa de Caballito; carpeta con folios y resaltador amarillo",
+     "lugar": "Escritorio de Marta en una oficina de Caballito, plano cenital",
+     "escenas": [
+      {
+       "dice": "Tu jefe te dice: «el aguinaldo, después de las fiestas».",
+       "plano": "personaje",
+       "objeto": "celular",
+       "emocion": "preocupado",
+       "muestra": "Marta en su escritorio; en el celular, el mensaje del jefe con un arbolito de Navidad",
+       "enfasis": [
+        "aguinaldo",
+        "fiestas"
+       ]
+      },
+      {
+       "dice": "Marta destapa el resaltador amarillo.",
+       "plano": "objeto",
+       "objeto": "recibo",
+       "emocion": "neutro",
+       "muestra": "Plano cenital: el resaltador se destapa con un clic sobre el recibo de noviembre",
+       "enfasis": [
+        "resaltador"
+       ]
+      },
+      {
+       "dice": "Pará. ¿Después de cuáles fiestas?",
+       "plano": "impacto",
+       "objeto": "calendario",
+       "emocion": "enojado",
+       "muestra": "Corte seco: el calendario de diciembre cae sobre el escritorio",
+       "enfasis": [
+        "Pará"
+       ]
+      },
+      {
+       "dice": "La segunda cuota vence el 18 de diciembre.",
+       "plano": "impacto",
+       "objeto": "calendario",
+       "emocion": "sorprendido",
+       "muestra": "El 18 se marca en amarillo en el calendario",
+       "enfasis": [
+        "18 de diciembre"
+       ]
+      },
+      {
+       "dice": "No en enero. No «cuando haya caja».",
+       "plano": "contraste",
+       "objeto": "calendario",
+       "emocion": "enojado",
+       "muestra": "Pantalla partida: enero tachado a la izquierda, 18/12 marcado a la derecha",
+       "enfasis": [
+        "No"
+       ]
+      },
+      {
+       "dice": "Es la mitad del mejor sueldo del semestre.",
+       "plano": "documento",
+       "objeto": "recibo",
+       "emocion": "neutro",
+       "muestra": "Seis recibos en fila; el más alto se ilumina y se parte al medio",
+       "enfasis": [
+        "mitad",
+        "mejor sueldo"
+       ]
+      },
+      {
+       "dice": "¿Te fuiste antes? Te toca la parte proporcional.",
+       "plano": "documento",
+       "objeto": "recibo",
+       "emocion": "neutro",
+       "muestra": "Una porción del recibo se rellena como una barra",
+       "enfasis": [
+        "proporcional"
+       ]
+      },
+      {
+       "dice": "Y ojo: te piden firmar el recibo sin la plata.",
+       "plano": "impacto",
+       "objeto": "contrato",
+       "emocion": "preocupado",
+       "muestra": "Una mano empuja el recibo y una lapicera hacia Marta; la billetera, vacía",
+       "enfasis": [
+        "firmar",
+        "sin la plata"
+       ]
+      },
+      {
+       "dice": "Sello: ESPERÁ. Firmás cuando cobrás.",
+       "plano": "impacto",
+       "objeto": "contrato",
+       "emocion": "aliviado",
+       "muestra": "El sello dorado golpea ESPERÁ sobre el recibo",
+       "enfasis": [
+        "ESPERÁ"
+       ]
+      },
+      {
+       "dice": "Escribinos AGUINALDO al WhatsApp. Antes de las fiestas, no después.",
+       "plano": "cierre",
+       "objeto": "celular",
+       "emocion": "aliviado",
+       "muestra": "Marta guarda el recibo en un folio; logo de VITA",
+       "enfasis": [
+        "AGUINALDO"
+       ]
+      }
+     ],
+     "texto_publicacion": "«El aguinaldo, después de las fiestas.» ¿Te lo dijeron?\n\nLa segunda cuota del aguinaldo vence el 18 de diciembre. Es la mitad de la mejor remuneración mensual del semestre, y si dejaste de trabajar antes te corresponde la parte proporcional. Si te piden firmar el recibo sin haber cobrado, esperá.\nLey de Contrato de Trabajo (ley 20.744), arts. 122 (texto según ley 27.073) y 123.\n\nEscribinos AGUINALDO al WhatsApp desde estudiojuridicovita.com.\n\nSituación ilustrativa. Información general: no reemplaza una consulta. Voz generada con IA.",
+     "hashtags": [
+      "#VITAAbogados",
+      "#Aguinaldo",
+      "#DerechoLaboral",
+      "#Trabajadores",
+      "#BuenosAires"
+     ]
+    },
+    {
+     "id": "vita-1211-r2",
+     "hora": "20:30",
+     "serie": "El alta de Ramiro",
+     "capitulo": 1,
+     "tipo_gancho": "contradicción",
+     "palabra": "ALTA",
+     "voz": "es-AR-TomasNeural",
+     "velocidad": "+16%",
+     "personaje": "Ramiro, 34, repartidor en moto de Parque Patricios; se toca la rodilla y dice «no es nada»",
+     "lugar": "Cocina de Ramiro en Parque Patricios, el casco de reparto sobre la mesa",
+     "escenas": [
+      {
+       "dice": "Te dieron el alta y te sigue doliendo.",
+       "plano": "personaje",
+       "objeto": "celular",
+       "emocion": "preocupado",
+       "muestra": "Ramiro mira el celular: notificación «ALTA MÉDICA» de la ART; con la otra mano se agarra la rodilla",
+       "enfasis": [
+        "alta",
+        "doliendo"
+       ]
+      },
+      {
+       "dice": "Ramiro se toca la rodilla: «no es nada».",
+       "plano": "personaje",
+       "objeto": "casco",
+       "emocion": "neutro",
+       "muestra": "Gesto fijo de Ramiro: mano en la rodilla, sonrisa forzada; el casco de reparto al lado",
+       "enfasis": [
+        "no es nada"
+       ]
+      },
+      {
+       "dice": "Error. El alta no cierra nada.",
+       "plano": "impacto",
+       "objeto": "contrato",
+       "emocion": "sorprendido",
+       "muestra": "Corte seco: el papel del alta en primer plano, la palabra ALTA tiembla",
+       "enfasis": [
+        "Error"
+       ]
+      },
+      {
+       "dice": "Desde el alta, corre un reloj.",
+       "plano": "objeto",
+       "objeto": "calendario",
+       "emocion": "preocupado",
+       "muestra": "Aparece un contador en pantalla: DÍA 1",
+       "enfasis": [
+        "reloj"
+       ]
+      },
+      {
+       "dice": "Entre el día 10 y el 20, la ART debe pedir la Comisión Médica.",
+       "plano": "documento",
+       "objeto": "calendario",
+       "emocion": "neutro",
+       "muestra": "El calendario marca del día 10 al 20 en dorado",
+       "enfasis": [
+        "10",
+        "20",
+        "Comisión Médica"
+       ]
+      },
+      {
+       "dice": "Para ver si te quedó una incapacidad.",
+       "plano": "documento",
+       "objeto": "lupa",
+       "emocion": "neutro",
+       "muestra": "La lupa recorre una radiografía de rodilla simplificada",
+       "enfasis": [
+        "incapacidad"
+       ]
+      },
+      {
+       "dice": "Guardá el alta, los estudios y cada receta.",
+       "plano": "objeto",
+       "objeto": "lista",
+       "emocion": "neutro",
+       "muestra": "Lista que se tilda: alta, estudios, recetas",
+       "enfasis": [
+        "Guardá"
+       ]
+      },
+      {
+       "dice": "Ramiro lo anota en el celular. Día uno.",
+       "plano": "personaje",
+       "objeto": "celular",
+       "emocion": "aliviado",
+       "muestra": "Ramiro escribe una nota en el celular; el contador dice DÍA 1",
+       "enfasis": [
+        "Día uno"
+       ]
+      },
+      {
+       "dice": "¿Y si pasa el día 20 y nadie llama? Mañana.",
+       "plano": "impacto",
+       "objeto": "reloj",
+       "emocion": "preocupado",
+       "muestra": "El contador salta a DÍA 20; el celular no suena",
+       "enfasis": [
+        "día 20",
+        "Mañana"
+       ]
+      },
+      {
+       "dice": "Escribinos ALTA al WhatsApp. Te dieron el alta, y todavía duele.",
+       "plano": "cierre",
+       "objeto": "celular",
+       "emocion": "neutro",
+       "muestra": "Ramiro vuelve a tocarse la rodilla; logo de VITA",
+       "enfasis": [
+        "ALTA"
+       ]
+      }
+     ],
+     "texto_publicacion": "Te dieron el alta y te sigue doliendo. El alta no cierra el tema.\n\nDespués del alta, la ART debe pedir la intervención de la Comisión Médica entre el día 10 y el día 20, para revisar si quedó una incapacidad. Guardá el alta, los estudios y las recetas. Capítulo 1 de «El alta de Ramiro»: mañana, qué pasa si nadie llama.\nRes. SRT 298/2017, arts. 3 y 4; ley 27.348, art. 1.\n\nEscribinos ALTA al WhatsApp desde estudiojuridicovita.com.\n\nSituación ilustrativa. Información general: no reemplaza una consulta. Voz generada con IA.",
+     "hashtags": [
+      "#VITAAbogados",
+      "#AccidenteLaboral",
+      "#ART",
+      "#AltaMedica",
+      "#BuenosAires"
+     ]
+    }
+   ],
+   "carrusel": {
+    "id": "vita-1211-c",
+    "hora": "11:00",
+    "palabra": "VACACIONES",
+    "laminas": [
+     {
+      "titulo": "¿Te avisaron las vacaciones de un día para el otro?",
+      "cuerpo": "La reforma laboral de 2026 cambió el aviso. Deslizá.",
+      "recurso": "contraste"
+     },
+     {
+      "titulo": "Cuántos días te tocan",
+      "cuerpo": "Hasta 5 años de antigüedad: 14 días corridos. De 5 a 10: 21. De 10 a 20: 28. Más de 20: 35.",
+      "recurso": "lista"
+     },
+     {
+      "titulo": "La antigüedad se cuenta al 31 de diciembre",
+      "cuerpo": "Es la que tenés al 31/12 del año de esas vacaciones.",
+      "recurso": "dato"
+     },
+     {
+      "titulo": "¿Entraste este año?",
+      "cuerpo": "No hace falta antigüedad mínima. Sí haber trabajado al menos la mitad de los días hábiles del año.",
+      "recurso": "paso"
+     },
+     {
+      "titulo": "El aviso, por escrito",
+      "cuerpo": "Con al menos 30 días de anticipación. Así quedó con la reforma.",
+      "recurso": "dato"
+     },
+     {
+      "titulo": "Del 1 de octubre al 30 de abril",
+      "cuerpo": "Se pueden partir en tramos de 7 días o más. Y en verano, al menos una vez cada 3 años.",
+      "recurso": "lista"
+     },
+     {
+      "titulo": "Dos datos que pocos saben",
+      "cuerpo": "Empiezan un lunes (o el hábil siguiente si es feriado). Y si te enfermás durante las vacaciones, se interrumpen.",
+      "recurso": "dato"
+     },
+     {
+      "titulo": "¿Te las dieron mal avisadas?",
+      "cuerpo": "Escribinos VACACIONES al WhatsApp.",
+      "recurso": "cierre"
+     }
+    ],
+    "texto_publicacion": "¿Te avisaron las vacaciones de un día para el otro?\n\nCon la reforma de 2026, el aviso va por escrito y con al menos 30 días. Te tocan de 14 a 35 días corridos según tu antigüedad al 31 de diciembre, entre el 1 de octubre y el 30 de abril.\nLey de Contrato de Trabajo (ley 20.744), arts. 150, 151 y 154 (texto según ley 27.802).\n\nEscribinos VACACIONES al WhatsApp desde estudiojuridicovita.com.\n\nSituación ilustrativa. Información general: no reemplaza una consulta.",
+    "hashtags": [
+     "#VITAAbogados",
+     "#Vacaciones",
+     "#DerechoLaboral",
+     "#ReformaLaboral",
+     "#BuenosAires"
+    ]
+   },
+   "post": {
+    "id": "vita-1211-p",
+    "hora": "18:00",
+    "palabra": "CERTIFICADO",
+    "titulo": "Te fuiste del trabajo y el certificado no llega",
+    "cuerpo": "El empleador tiene 45 días hábiles desde que termina la relación para entregarte los certificados de trabajo, en papel o en formato digital. Escribinos CERTIFICADO al WhatsApp.",
+    "recurso": "dato",
+    "texto_publicacion": "¿Te fuiste del trabajo y el certificado no llega?\n\nDesde la reforma de 2026, el empleador tiene 45 días hábiles desde la extinción del contrato para poner a tu disposición los certificados: en papel en la empresa o en formato digital con entrega comprobable.\nLey de Contrato de Trabajo (ley 20.744), art. 80 (texto según ley 27.802).\n\nEscribinos CERTIFICADO al WhatsApp desde estudiojuridicovita.com.\n\nSituación ilustrativa. Información general: no reemplaza una consulta.",
+    "hashtags": [
+     "#VITAAbogados",
+     "#CertificadoDeTrabajo",
+     "#DerechoLaboral",
+     "#BuenosAires"
+    ]
+   },
+   "historias": [
+    {
+     "id": "vita-1211-h1",
+     "hora": "09:30",
+     "palabra": "FIRMA",
+     "tipo": "te-paso",
+     "titulo": "¿Firmaste un recibo sin leerlo?",
+     "cuerpo": "Te lo ponen adelante, apurado, y firmás. ¿Te pasó? Respondé esta historia o escribinos FIRMA al WhatsApp."
+    },
+    {
+     "id": "vita-1211-h2",
+     "hora": "19:30",
+     "palabra": "TRAYECTO",
+     "tipo": "mito",
+     "titulo": "Mito: «si fue yendo al trabajo, no es accidente laboral»",
+     "cuerpo": "Falso. El trayecto entre tu casa y el trabajo también cuenta, si no lo cortaste ni lo desviaste por algo personal (ley 24.557, art. 6). Respondé esta historia o escribinos TRAYECTO al WhatsApp."
+    }
+   ]
+  },
+  "mkt": {
+   "reels": [
+    {
+     "id": "mkt-1211-r1",
+     "hora": "13:30",
+     "serie": "Lo ve la jefa",
+     "tipo_gancho": "error caro",
+     "palabra": "ORDEN",
+     "voz": "es-AR-TomasNeural",
+     "velocidad": "+16%",
+     "personaje": "Agus, 24, atiende el WhatsApp de un gimnasio de Villa Crespo; se encoge de hombros",
+     "lugar": "Mostrador de un gimnasio de Villa Crespo",
+     "escenas": [
+      {
+       "dice": "Te piden precio y contestás: «lo ve la jefa».",
+       "plano": "personaje",
+       "objeto": "celular",
+       "emocion": "neutro",
+       "muestra": "Agus en el mostrador del gimnasio escribe en el celular naranja y se encoge de hombros",
+       "enfasis": [
+        "precio",
+        "la jefa"
+       ]
+      },
+      {
+       "dice": "Agus lo dice todo el día.",
+       "plano": "personaje",
+       "objeto": "celular",
+       "emocion": "neutro",
+       "muestra": "Montaje rápido: tres chats distintos, la misma respuesta",
+       "enfasis": [
+        "todo el día"
+       ]
+      },
+      {
+       "dice": "La jefa está en una reunión.",
+       "plano": "contraste",
+       "objeto": "reloj",
+       "emocion": "neutro",
+       "muestra": "Puerta de la oficina cerrada con un cartelito sin texto; el reloj avanza",
+       "enfasis": [
+        "reunión"
+       ]
+      },
+      {
+       "dice": "Después, en otra.",
+       "plano": "contraste",
+       "objeto": "reloj",
+       "emocion": "enojado",
+       "muestra": "El reloj gira rápido; la puerta sigue cerrada",
+       "enfasis": [
+        "otra"
+       ]
+      },
+      {
+       "dice": "La consulta se enfría. El cliente se va a otro gimnasio.",
+       "plano": "impacto",
+       "objeto": "grafico",
+       "emocion": "preocupado",
+       "muestra": "Un termómetro naranja baja hasta azul; el chat se pone gris",
+       "enfasis": [
+        "se enfría"
+       ]
+      },
+      {
+       "dice": "Once negocios nos contestaron eso mismo.",
+       "plano": "impacto",
+       "objeto": "grafico",
+       "emocion": "sorprendido",
+       "muestra": "Contador rojo que sube hasta 11",
+       "enfasis": [
+        "Once"
+       ]
+      },
+      {
+       "dice": "El arreglo no es que la jefa conteste todo.",
+       "plano": "contraste",
+       "objeto": "lista",
+       "emocion": "neutro",
+       "muestra": "Pantalla partida: la jefa con cien chats tachada; una lista corta marcada",
+       "enfasis": [
+        "arreglo"
+       ]
+      },
+      {
+       "dice": "Tres respuestas aprobadas: precio de referencia, horarios y cómo reservar.",
+       "plano": "documento",
+       "objeto": "lista",
+       "emocion": "neutro",
+       "muestra": "Lista de tres renglones que se tildan",
+       "enfasis": [
+        "Tres respuestas"
+       ]
+      },
+      {
+       "dice": "Lo que Agus no sabe, lo anota y dice a qué hora vuelve.",
+       "plano": "chat",
+       "objeto": "celular",
+       "emocion": "aliviado",
+       "muestra": "Chat: «Lo consulto y te respondo hoy a las 17»",
+       "enfasis": [
+        "a qué hora"
+       ]
+      },
+      {
+       "dice": "Escribinos ORDEN al WhatsApp. Y la jefa sigue en su reunión, tranquila.",
+       "plano": "cierre",
+       "objeto": "celular",
+       "emocion": "aliviado",
+       "muestra": "La puerta sigue cerrada; Agus sonríe; logo de Kocos Marketing",
+       "enfasis": [
+        "ORDEN"
+       ]
+      }
+     ],
+     "texto_publicacion": "«Lo tiene que ver la jefa.» Y el cliente compró en otro lado.\n\nOnce negocios nos contestaron eso cuando les escribimos. El arreglo no es que el dueño responda todo: son tres respuestas aprobadas (precio de referencia, horarios y cómo reservar) y, para lo demás, decir a qué hora se responde.\nDato propio: respuestas de 271 negocios a mensajes de Kocos Marketing, octubre y noviembre de 2026.\n\nEscribinos ORDEN al WhatsApp desde kocosmkt.com.\n\nSituación ilustrativa. Voz generada con IA.",
+     "hashtags": [
+      "#KocosMarketing",
+      "#Pymes",
+      "#WhatsAppBusiness",
+      "#AtencionAlCliente",
+      "#BuenosAires"
+     ]
+    },
+    {
+     "id": "mkt-1211-r2",
+     "hora": "20:30",
+     "serie": "¿Cuándo es la brevedad?",
+     "capitulo": 1,
+     "tipo_gancho": "dato que sorprende",
+     "palabra": "AUTO",
+     "voz": "es-AR-ElenaNeural",
+     "velocidad": "+16%",
+     "personaje": "Lucía, 41, dueña de una casa de aberturas de Villa Lynch; mantiene apretado el micrófono y graba audios eternos",
+     "lugar": "Local de aberturas en Villa Lynch, ventanas apoyadas en la pared",
+     "escenas": [
+      {
+       "dice": "De 271 negocios, 182 contestaron con un automático.",
+       "plano": "impacto",
+       "objeto": "grafico",
+       "emocion": "sorprendido",
+       "muestra": "Contador rojo que sube hasta 182 sobre un fondo de chats",
+       "enfasis": [
+        "271",
+        "182"
+       ]
+      },
+      {
+       "dice": "Y 109 prometían «a la brevedad».",
+       "plano": "impacto",
+       "objeto": "celular",
+       "emocion": "sorprendido",
+       "muestra": "El celular naranja muestra «Te respondemos a la brevedad»",
+       "enfasis": [
+        "109",
+        "a la brevedad"
+       ]
+      },
+      {
+       "dice": "¿Cuándo es la brevedad?",
+       "plano": "impacto",
+       "objeto": "reloj",
+       "emocion": "neutro",
+       "muestra": "Un reloj sin agujas gira en el centro",
+       "enfasis": [
+        "Cuándo"
+       ]
+      },
+      {
+       "dice": "Lucía tampoco sabe. Está grabando un audio.",
+       "plano": "personaje",
+       "objeto": "celular",
+       "emocion": "neutro",
+       "muestra": "Lucía en su local de aberturas, con el dedo apretado en el micrófono; la onda del audio no termina",
+       "enfasis": [
+        "audio"
+       ]
+      },
+      {
+       "dice": "Mientras, el cliente le escribe a otro.",
+       "plano": "contraste",
+       "objeto": "celular",
+       "emocion": "preocupado",
+       "muestra": "Pantalla partida: el audio sigue grabando; del otro lado, el cliente abre otro chat",
+       "enfasis": [
+        "otro"
+       ]
+      },
+      {
+       "dice": "De esos 109, 55 no daban ningún horario.",
+       "plano": "impacto",
+       "objeto": "grafico",
+       "emocion": "sorprendido",
+       "muestra": "Barra que se parte: 55 en rojo",
+       "enfasis": [
+        "55",
+        "ningún horario"
+       ]
+      },
+      {
+       "dice": "El arreglo es corto: decí cuándo.",
+       "plano": "contraste",
+       "objeto": "reloj",
+       "emocion": "aliviado",
+       "muestra": "El reloj recupera las agujas",
+       "enfasis": [
+        "decí cuándo"
+       ]
+      },
+      {
+       "dice": "«Te respondo hoy antes de las 18. Contame qué necesitás y tu zona.»",
+       "plano": "chat",
+       "objeto": "celular",
+       "emocion": "aliviado",
+       "muestra": "Chat con el mensaje nuevo, claro y corto",
+       "enfasis": [
+        "hoy antes de las 18"
+       ]
+      },
+      {
+       "dice": "Lucía suelta el micrófono. Mañana, el horario.",
+       "plano": "personaje",
+       "objeto": "celular",
+       "emocion": "aliviado",
+       "muestra": "Lucía levanta el dedo del micrófono; la onda se corta",
+       "enfasis": [
+        "Mañana"
+       ]
+      },
+      {
+       "dice": "Escribinos AUTO al WhatsApp. Y que tu brevedad tenga hora.",
+       "plano": "cierre",
+       "objeto": "celular",
+       "emocion": "neutro",
+       "muestra": "Logo de Kocos Marketing; el contador vuelve a 271",
+       "enfasis": [
+        "AUTO"
+       ]
+      }
+     ],
+     "texto_publicacion": "«Te respondemos a la brevedad.» ¿Cuándo es eso?\n\nEscribimos a cientos de pymes. De 271 que contestaron, 182 lo hicieron con un mensaje automático; 109 de esos prometían «a la brevedad» y 55 no daban ningún horario. Un automático útil dice cuándo vas a responder y qué te tienen que mandar. Capítulo 1 de Lucía.\nDato propio: respuestas de 271 negocios a mensajes de Kocos Marketing, octubre y noviembre de 2026.\n\nEscribinos AUTO al WhatsApp desde kocosmkt.com.\n\nSituación ilustrativa. Voz generada con IA.",
+     "hashtags": [
+      "#KocosMarketing",
+      "#Pymes",
+      "#WhatsAppBusiness",
+      "#MarketingDigital",
+      "#BuenosAires"
+     ]
+    }
+   ],
+   "carrusel": {
+    "id": "mkt-1211-c",
+    "hora": "11:00",
+    "palabra": "CHECKLIST",
+    "laminas": [
+     {
+      "titulo": "Tu mensaje automático, ¿ayuda o espanta?",
+      "cuerpo": "De 271 negocios que nos contestaron, 109 prometían «a la brevedad». Así se arma uno que sirve.",
+      "recurso": "contraste"
+     },
+     {
+      "titulo": "1. El nombre del negocio",
+      "cuerpo": "Que sepan a quién le escribieron.",
+      "recurso": "paso"
+     },
+     {
+      "titulo": "2. Tu horario real",
+      "cuerpo": "«Respondemos de lunes a viernes de 9 a 18.» Nada de «a la brevedad».",
+      "recurso": "paso"
+     },
+     {
+      "titulo": "3. Cuándo vas a contestar",
+      "cuerpo": "«Hoy antes de las 18» o «mañana a primera hora».",
+      "recurso": "paso"
+     },
+     {
+      "titulo": "4. Qué datos mandar",
+      "cuerpo": "Qué necesita, la zona y una foto si sirve. Así tu primera respuesta ya es útil.",
+      "recurso": "paso"
+     },
+     {
+      "titulo": "5. Una salida rápida",
+      "cuerpo": "Tu catálogo, tu web o tu ubicación, si ya responden la duda.",
+      "recurso": "paso"
+     },
+     {
+      "titulo": "6. Sin menú de números",
+      "cuerpo": "Si hay opciones, pocas y con palabras. Nada de «marcá 7».",
+      "recurso": "paso"
+     },
+     {
+      "titulo": "¿Querés que revisemos el tuyo?",
+      "cuerpo": "Escribinos CHECKLIST al WhatsApp.",
+      "recurso": "cierre"
+     }
+    ],
+    "texto_publicacion": "Tu mensaje automático, ¿ayuda o espanta?\n\nEn nuestro relevamiento, 109 de 182 automáticos prometían «a la brevedad». Uno que sirve tiene seis partes: nombre, horario real, cuándo respondés, qué datos mandar, una salida rápida y nada de menús de números.\nDato propio: respuestas de 271 negocios a mensajes de Kocos Marketing, octubre y noviembre de 2026.\n\nEscribinos CHECKLIST al WhatsApp desde kocosmkt.com.\n\nSituación ilustrativa.",
+    "hashtags": [
+     "#KocosMarketing",
+     "#WhatsAppBusiness",
+     "#Pymes",
+     "#Emprendedores"
+    ]
+   },
+   "post": {
+    "id": "mkt-1211-p",
+    "hora": "18:00",
+    "palabra": "MENU",
+    "titulo": "«Superaste la cantidad de intentos»",
+    "cuerpo": "Así termina un cliente atrapado en un menú de números. Si tu WhatsApp tiene menú, que sea corto, con palabras y con una opción para hablar con una persona. Escribinos MENU al WhatsApp.",
+    "recurso": "frase",
+    "texto_publicacion": "«Marcá 1 para ventas, 2 para administración, 3 para…» y el cliente se va.\n\nUn menú puede ordenar, pero si es largo o no entiende lo que escribe la persona, la pierde. Pocas opciones, con palabras, y siempre una salida para hablar con alguien.\n\nEscribinos MENU al WhatsApp desde kocosmkt.com.\n\nSituación ilustrativa.",
+    "hashtags": [
+     "#KocosMarketing",
+     "#WhatsAppBusiness",
+     "#AtencionAlCliente",
+     "#Pymes"
+    ]
+   },
+   "historias": [
+    {
+     "id": "mkt-1211-h1",
+     "hora": "09:30",
+     "palabra": "ORDEN",
+     "tipo": "pregunta",
+     "titulo": "¿Quién contesta tu WhatsApp cuando vos no estás?",
+     "cuerpo": "¿Vos, alguien del equipo o nadie? Respondé esta historia o escribinos ORDEN al WhatsApp."
+    },
+    {
+     "id": "mkt-1211-h2",
+     "hora": "19:30",
+     "palabra": "SEGUIR",
+     "tipo": "mito",
+     "titulo": "Mito: «si el cliente quiere, vuelve a escribir»",
+     "cuerpo": "Muchas veces no vuelve: le escribe al que le contestó. Un seguimiento corto al día siguiente lo trae de nuevo a la charla. Respondé esta historia o escribinos SEGUIR al WhatsApp."
+    }
+   ]
+  },
+  "cob": {
+   "reels": [
+    {
+     "id": "cob-1211-r1",
+     "hora": "13:30",
+     "serie": "La carta de Graciela",
+     "tipo_gancho": "dato que sorprende",
+     "palabra": "65",
+     "voz": "es-AR-ElenaNeural",
+     "velocidad": "+14%",
+     "personaje": "Graciela, 66, jubilada docente de Villa del Parque; lee con lupa y anota con birome roja",
+     "lugar": "Mesa del comedor de Graciela en Villa del Parque",
+     "escenas": [
+      {
+       "dice": "Pasados los 65, no te pueden aumentar por edad.",
+       "plano": "impacto",
+       "objeto": "credencial",
+       "emocion": "sorprendido",
+       "muestra": "La credencial de la prepaga gira; la lupa menta se acerca",
+       "enfasis": [
+        "65",
+        "por edad"
+       ]
+      },
+      {
+       "dice": "Si llevás más de diez años en esa prepaga.",
+       "plano": "impacto",
+       "objeto": "calendario",
+       "emocion": "sorprendido",
+       "muestra": "Un calendario pasa diez hojas de golpe",
+       "enfasis": [
+        "más de diez años"
+       ]
+      },
+      {
+       "dice": "Graciela no sabía. Igual le llegó la carta.",
+       "plano": "personaje",
+       "objeto": "sobre",
+       "emocion": "preocupado",
+       "muestra": "Graciela abre un sobre en la mesa del comedor",
+       "enfasis": [
+        "carta"
+       ]
+      },
+      {
+       "dice": "Saca la lupa y la birome roja.",
+       "plano": "objeto",
+       "objeto": "lupa",
+       "emocion": "neutro",
+       "muestra": "Gesto de Graciela: lupa menta en una mano, birome roja en la otra",
+       "enfasis": [
+        "lupa"
+       ]
+      },
+      {
+       "dice": "La carta dice «cambio de franja etaria».",
+       "plano": "documento",
+       "objeto": "sobre",
+       "emocion": "sorprendido",
+       "muestra": "La lupa agranda la frase en la carta",
+       "enfasis": [
+        "franja etaria"
+       ]
+      },
+      {
+       "dice": "Lo dice la ley de prepagas, la 26.682, artículo 12.",
+       "plano": "documento",
+       "objeto": "contrato",
+       "emocion": "neutro",
+       "muestra": "Un libro de ley se abre en el artículo 12",
+       "enfasis": [
+        "26.682",
+        "artículo 12"
+       ]
+      },
+      {
+       "dice": "Ojo: los aumentos generales sí pueden llegar.",
+       "plano": "contraste",
+       "objeto": "credencial",
+       "emocion": "neutro",
+       "muestra": "Pantalla partida: aumento general (sigue) y aumento por edad (tachado)",
+       "enfasis": [
+        "generales"
+       ]
+      },
+      {
+       "dice": "Lo que no corre es el salto por cumplir años.",
+       "plano": "impacto",
+       "objeto": "calendario",
+       "emocion": "aliviado",
+       "muestra": "Una torta de cumpleaños con el número 65; el salto se tacha",
+       "enfasis": [
+        "cumplir años"
+       ]
+      },
+      {
+       "dice": "Graciela marca la línea en rojo y pide la respuesta por escrito.",
+       "plano": "personaje",
+       "objeto": "lupa",
+       "emocion": "aliviado",
+       "muestra": "Graciela subraya en rojo y escribe una nota en el margen",
+       "enfasis": [
+        "por escrito"
+       ]
+      },
+      {
+       "dice": "Escribinos 65 al WhatsApp. Y la próxima carta, con lupa.",
+       "plano": "cierre",
+       "objeto": "lupa",
+       "emocion": "neutro",
+       "muestra": "La lupa menta sobre el sobre; logo de Compara Tu Obra Social",
+       "enfasis": [
+        "65"
+       ]
+      }
+     ],
+     "texto_publicacion": "Pasados los 65 y con más de 10 años en tu prepaga, no te pueden aumentar por edad.\n\nLa ley de prepagas lo dice en su artículo 12. Los aumentos generales autorizados para todos pueden llegar igual; lo que no corre es el salto por cumplir años. Si te llegó una carta así, pedí la respuesta por escrito.\nLey 26.682, art. 12.\n\nEscribinos 65 al WhatsApp desde comparatuobrasocial.com.\n\nSituación ilustrativa. Voz generada con IA.",
+     "hashtags": [
+      "#ComparaTuObraSocial",
+      "#Prepagas",
+      "#Jubilados",
+      "#AMBA"
+     ]
+    },
+    {
+     "id": "cob-1211-r2",
+     "hora": "20:30",
+     "serie": "La guardia de las 3 a.m.",
+     "capitulo": 1,
+     "tipo_gancho": "escena en curso",
+     "palabra": "CARTILLA",
+     "voz": "es-AR-ElenaNeural",
+     "velocidad": "+14%",
+     "personaje": "Paula, 35, de Banfield, mamá de dos; despliega la cartilla impresa doblada en cuatro",
+     "lugar": "Departamento alquilado en la costa, de noche",
+     "escenas": [
+      {
+       "dice": "Tu hijo con fiebre a las tres de la mañana.",
+       "plano": "personaje",
+       "objeto": "reloj",
+       "emocion": "preocupado",
+       "muestra": "Noche, departamento de vacaciones; el reloj marca las 3:00; Paula con el termómetro",
+       "enfasis": [
+        "fiebre",
+        "tres de la mañana"
+       ]
+      },
+      {
+       "dice": "Paula despliega la cartilla impresa.",
+       "plano": "objeto",
+       "objeto": "credencial",
+       "emocion": "neutro",
+       "muestra": "Gesto de Paula: la cartilla doblada en cuatro se abre sobre la mesa",
+       "enfasis": [
+        "cartilla"
+       ]
+      },
+      {
+       "dice": "Es del año pasado. Y es de Banfield.",
+       "plano": "contraste",
+       "objeto": "credencial",
+       "emocion": "sorprendido",
+       "muestra": "La lupa menta muestra la fecha vieja y el barrio",
+       "enfasis": [
+        "año pasado",
+        "Banfield"
+       ]
+      },
+      {
+       "dice": "Ella está de vacaciones en la costa.",
+       "plano": "impacto",
+       "objeto": "reloj",
+       "emocion": "preocupado",
+       "muestra": "Por la ventana, la costa de noche",
+       "enfasis": [
+        "costa"
+       ]
+      },
+      {
+       "dice": "Pará. Esto se resuelve antes de salir.",
+       "plano": "impacto",
+       "objeto": "reloj",
+       "emocion": "neutro",
+       "muestra": "Corte seco: el reloj retrocede al día del viaje",
+       "enfasis": [
+        "antes de salir"
+       ]
+      },
+      {
+       "dice": "Uno: buscá las guardias del lugar adonde vas.",
+       "plano": "documento",
+       "objeto": "lupa",
+       "emocion": "neutro",
+       "muestra": "La lupa recorre una cartilla digital por localidad",
+       "enfasis": [
+        "guardias"
+       ]
+      },
+      {
+       "dice": "Dos: guardá el teléfono de urgencias de tu cobertura.",
+       "plano": "objeto",
+       "objeto": "celular",
+       "emocion": "neutro",
+       "muestra": "El contacto «Urgencias» se guarda en el celular",
+       "enfasis": [
+        "urgencias"
+       ]
+      },
+      {
+       "dice": "Tres: la credencial en el celular y el DNI a mano.",
+       "plano": "objeto",
+       "objeto": "credencial",
+       "emocion": "neutro",
+       "muestra": "Credencial digital en pantalla y el DNI al lado",
+       "enfasis": [
+        "credencial",
+        "DNI"
+       ]
+      },
+      {
+       "dice": "Mañana, qué hace Paula con la cartilla vieja.",
+       "plano": "personaje",
+       "objeto": "credencial",
+       "emocion": "aliviado",
+       "muestra": "Paula dobla la cartilla vieja y la mira dudando",
+       "enfasis": [
+        "Mañana"
+       ]
+      },
+      {
+       "dice": "Escribinos CARTILLA al WhatsApp. Que las tres de la mañana te encuentren con la guardia anotada.",
+       "plano": "cierre",
+       "objeto": "celular",
+       "emocion": "aliviado",
+       "muestra": "El reloj vuelve a las 3:00, esta vez con la guardia en pantalla; logo de Compara Tu Obra Social",
+       "enfasis": [
+        "CARTILLA"
+       ]
+      }
+     ],
+     "texto_publicacion": "Tu hijo con fiebre a las tres de la mañana, de vacaciones. ¿Sabés adónde ir?\n\nAntes de salir: buscá en tu cartilla las guardias del lugar adonde vas, guardá el teléfono de urgencias de tu cobertura y tené la credencial en el celular. Capítulo 1 de «La guardia de las 3 a.m.».\n\nEscribinos CARTILLA al WhatsApp desde comparatuobrasocial.com.\n\nSituación ilustrativa. Voz generada con IA.",
+     "hashtags": [
+      "#ComparaTuObraSocial",
+      "#ObraSocial",
+      "#Vacaciones",
+      "#Prepagas",
+      "#AMBA"
+     ]
+    }
+   ],
+   "carrusel": {
+    "id": "cob-1211-c",
+    "hora": "11:00",
+    "palabra": "PLAN",
+    "laminas": [
+     {
+      "titulo": "«Tenés una enfermedad previa: no te podemos aceptar.»",
+      "cuerpo": "¿Te lo dijeron? Mirá lo que dice la ley.",
+      "recurso": "contraste"
+     },
+     {
+      "titulo": "Preexistencia",
+      "cuerpo": "Es una enfermedad que ya tenías antes de entrar a la prepaga.",
+      "recurso": "dato"
+     },
+     {
+      "titulo": "No es motivo de rechazo",
+      "cuerpo": "La ley de prepagas dice que no puede ser criterio para rechazarte.",
+      "recurso": "dato"
+     },
+     {
+      "titulo": "Se declara",
+      "cuerpo": "Se informa en la declaración jurada al entrar. Contá la verdad.",
+      "recurso": "paso"
+     },
+     {
+      "titulo": "Puede cambiar el valor",
+      "cuerpo": "La ley permite valores diferenciales, autorizados por la autoridad de aplicación.",
+      "recurso": "dato"
+     },
+     {
+      "titulo": "Carencias",
+      "cuerpo": "Son esperas para usar ciertas prestaciones. Para lo que está en el PMO, la ley dice que no hay.",
+      "recurso": "dato"
+     },
+     {
+      "titulo": "Antes de firmar",
+      "cuerpo": "Pedí por escrito qué cubre, desde cuándo y a qué valor.",
+      "recurso": "lista"
+     },
+     {
+      "titulo": "¿Te rechazaron o te pusieron esperas?",
+      "cuerpo": "Escribinos PLAN al WhatsApp.",
+      "recurso": "cierre"
+     }
+    ],
+    "texto_publicacion": "«Con una enfermedad previa no te podemos aceptar.» ¿Te lo dijeron?\n\nSegún la ley de prepagas, una preexistencia no puede ser motivo de rechazo: se declara y puede tener un valor diferencial autorizado. Y para las prestaciones del PMO no hay carencias.\nLey 26.682, art. 10.\n\nEscribinos PLAN al WhatsApp desde comparatuobrasocial.com.\n\nSituación ilustrativa.",
+    "hashtags": [
+     "#ComparaTuObraSocial",
+     "#Prepagas",
+     "#ObraSocial",
+     "#AMBA"
+    ]
+   },
+   "post": {
+    "id": "cob-1211-p",
+    "hora": "18:00",
+    "palabra": "COMPARAR",
+    "titulo": "Antes de elegir por precio, buscá tu clínica",
+    "cuerpo": "Una cobertura que no tiene a tu clínica, a tu pediatra o una guardia cerca no te sirve, por más barata que sea. Primero la cartilla, después el precio. Escribinos COMPARAR al WhatsApp.",
+    "recurso": "frase",
+    "texto_publicacion": "¿Elegiste tu cobertura por el precio?\n\nAntes de mirar la cuota, buscá en la cartilla tu clínica, tu médico y la guardia más cercana a tu casa. Si no están, el precio no importa.\n\nEscribinos COMPARAR al WhatsApp desde comparatuobrasocial.com.\n\nSituación ilustrativa.",
+    "hashtags": [
+     "#ComparaTuObraSocial",
+     "#Prepagas",
+     "#ObraSocial",
+     "#AMBA"
+    ]
+   },
+   "historias": [
+    {
+     "id": "cob-1211-h1",
+     "hora": "09:30",
+     "palabra": "APORTES",
+     "tipo": "pregunta",
+     "titulo": "¿Tu obra social la elegiste o te tocó con el trabajo?",
+     "cuerpo": "Contanos cuál es tu caso. Respondé esta historia o escribinos APORTES al WhatsApp."
+    },
+    {
+     "id": "cob-1211-h2",
+     "hora": "19:30",
+     "palabra": "FAMILIA",
+     "tipo": "pregunta",
+     "titulo": "¿Tu cobertura es solo para vos o también para tu familia?",
+     "cuerpo": "Pareja, hijos: ¿quién está adentro? Respondé esta historia o escribinos FAMILIA al WhatsApp."
+    }
+   ]
+  },
+  "autos": {
+   "reels": [
+    {
+     "id": "autos-1211-r1",
+     "hora": "13:30",
+     "serie": "Norma y el plan",
+     "tipo_gancho": "contradicción",
+     "palabra": "SORTEO",
+     "voz": "es-AR-ElenaNeural",
+     "velocidad": "+16%",
+     "personaje": "Norma, 47, de Ciudadela; tiene el folleto del plan pegado en la heladera y le da golpecitos",
+     "lugar": "Cocina de Norma en Ciudadela",
+     "escenas": [
+      {
+       "dice": "Te prometieron el auto en la cuota dos. Seguro.",
+       "plano": "personaje",
+       "objeto": "contrato",
+       "emocion": "sorprendido",
+       "muestra": "Norma frente a la heladera; el folleto dice en grande «CUOTA 2»",
+       "enfasis": [
+        "cuota dos",
+        "Seguro"
+       ]
+      },
+      {
+       "dice": "Norma lo tiene en la heladera, con un imán.",
+       "plano": "objeto",
+       "objeto": "contrato",
+       "emocion": "neutro",
+       "muestra": "Gesto de Norma: golpecito con el dedo al folleto",
+       "enfasis": [
+        "heladera"
+       ]
+      },
+      {
+       "dice": "Sello azul: ¿seguro?",
+       "plano": "impacto",
+       "objeto": "contrato",
+       "emocion": "sorprendido",
+       "muestra": "El sello azul cae sobre la palabra «seguro» y la tacha",
+       "enfasis": [
+        "seguro"
+       ]
+      },
+      {
+       "dice": "En un plan, el auto sale por sorteo o por licitación.",
+       "plano": "documento",
+       "objeto": "contrato",
+       "emocion": "neutro",
+       "muestra": "Dos caminos en pantalla: una bolilla y un sobre con una oferta",
+       "enfasis": [
+        "sorteo",
+        "licitación"
+       ]
+      },
+      {
+       "dice": "Sorteo: es suerte. Nadie te lo puede garantizar.",
+       "plano": "contraste",
+       "objeto": "calendario",
+       "emocion": "preocupado",
+       "muestra": "La bolilla gira; el calendario pasa meses",
+       "enfasis": [
+        "suerte",
+        "garantizar"
+       ]
+      },
+      {
+       "dice": "Licitación: ofrecés adelantar cuotas. Si tu oferta gana, sale.",
+       "plano": "documento",
+       "objeto": "ticket",
+       "emocion": "neutro",
+       "muestra": "Un ticket con renglones de cuotas adelantadas, sin montos",
+       "enfasis": [
+        "Licitación"
+       ]
+      },
+      {
+       "dice": "¿La cuota dos? Puede tocar. Prometerla, no.",
+       "plano": "impacto",
+       "objeto": "ticket",
+       "emocion": "enojado",
+       "muestra": "El folleto se arruga",
+       "enfasis": [
+        "Prometerla, no"
+       ]
+      },
+      {
+       "dice": "Antes de firmar, pedí por escrito cómo se adjudica.",
+       "plano": "documento",
+       "objeto": "lista",
+       "emocion": "neutro",
+       "muestra": "Lista de preguntas que se escribe sola",
+       "enfasis": [
+        "por escrito"
+       ]
+      },
+      {
+       "dice": "Norma cambia el folleto de la heladera por una lista.",
+       "plano": "personaje",
+       "objeto": "lista",
+       "emocion": "aliviado",
+       "muestra": "Norma despega el folleto y pega la lista con el mismo imán",
+       "enfasis": [
+        "lista"
+       ]
+      },
+      {
+       "dice": "Escribinos SORTEO al WhatsApp. Y si te dicen «seguro», preguntá.",
+       "plano": "cierre",
+       "objeto": "llave",
+       "emocion": "neutro",
+       "muestra": "La llave gira; logo de Automotores Kocos",
+       "enfasis": [
+        "SORTEO"
+       ]
+      }
+     ],
+     "texto_publicacion": "«Con el plan, el auto te lo entregan en la cuota dos. Seguro.» ¿Seguro?\n\nEn un plan de ahorro el auto se adjudica por sorteo o por licitación. El sorteo nadie lo puede garantizar. Antes de firmar, pedí por escrito cómo se adjudica y qué pasa si no te sale.\n\nEscribinos SORTEO al WhatsApp desde autoskocos.com.\n\nSituación ilustrativa. Voz generada con IA.",
+     "hashtags": [
+      "#AutomotoresKocos",
+      "#PlanDeAhorro",
+      "#0km",
+      "#AutosArgentina"
+     ]
+    },
+    {
+     "id": "autos-1211-r2",
+     "hora": "20:30",
+     "serie": "El ticket de Lean",
+     "capitulo": 1,
+     "tipo_gancho": "error caro",
+     "palabra": "LLAVE",
+     "voz": "es-AR-TomasNeural",
+     "velocidad": "+16%",
+     "personaje": "Lean, 31, de Villa Luro, va por su primer 0 km; saca la calculadora del celular y suma en voz alta",
+     "lugar": "Salón de una concesionaria, frente a un auto nuevo",
+     "escenas": [
+      {
+       "dice": "Contaste el precio de lista y no llegás.",
+       "plano": "personaje",
+       "objeto": "ticket",
+       "emocion": "preocupado",
+       "muestra": "Lean frente a un 0 km con el precio de lista en un cartel sin números",
+       "enfasis": [
+        "precio de lista",
+        "no llegás"
+       ]
+      },
+      {
+       "dice": "Lean saca la calculadora del celular y suma en voz alta.",
+       "plano": "personaje",
+       "objeto": "celular",
+       "emocion": "neutro",
+       "muestra": "Gesto de Lean: calculadora en pantalla, labios que suman",
+       "enfasis": [
+        "calculadora"
+       ]
+      },
+      {
+       "dice": "Le faltan los renglones que no suelen estar en la lista.",
+       "plano": "impacto",
+       "objeto": "ticket",
+       "emocion": "sorprendido",
+       "muestra": "La impresora de ticket arranca sobre el tablero",
+       "enfasis": [
+        "renglones"
+       ]
+      },
+      {
+       "dice": "Flete.",
+       "plano": "objeto",
+       "objeto": "ticket",
+       "emocion": "neutro",
+       "muestra": "Primer renglón del ticket, sin monto",
+       "enfasis": [
+        "Flete"
+       ]
+      },
+      {
+       "dice": "Formularios y patentamiento.",
+       "plano": "objeto",
+       "objeto": "ticket",
+       "emocion": "neutro",
+       "muestra": "Dos renglones más, sin montos",
+       "enfasis": [
+        "patentamiento"
+       ]
+      },
+      {
+       "dice": "El seguro, que necesitás para salir manejando.",
+       "plano": "objeto",
+       "objeto": "llave",
+       "emocion": "preocupado",
+       "muestra": "La llave se queda quieta hasta que aparece el renglón del seguro",
+       "enfasis": [
+        "seguro"
+       ]
+      },
+      {
+       "dice": "Precio de lista no es precio final.",
+       "plano": "contraste",
+       "objeto": "ticket",
+       "emocion": "enojado",
+       "muestra": "Pantalla partida: «LISTA» tachado y «LLAVE EN MANO» marcado",
+       "enfasis": [
+        "lista",
+        "final"
+       ]
+      },
+      {
+       "dice": "Pedí el precio llave en mano, por escrito y renglón por renglón.",
+       "plano": "documento",
+       "objeto": "contrato",
+       "emocion": "neutro",
+       "muestra": "Un presupuesto con renglones, sin montos, y una firma",
+       "enfasis": [
+        "llave en mano",
+        "por escrito"
+       ]
+      },
+      {
+       "dice": "Lean rehace la cuenta. Le falta otro renglón: el anticipo. Mañana.",
+       "plano": "personaje",
+       "objeto": "celular",
+       "emocion": "preocupado",
+       "muestra": "La calculadora muestra un renglón en blanco",
+       "enfasis": [
+        "anticipo",
+        "Mañana"
+       ]
+      },
+      {
+       "dice": "Escribinos LLAVE al WhatsApp. Antes de contar solo el precio de lista.",
+       "plano": "cierre",
+       "objeto": "llave",
+       "emocion": "neutro",
+       "muestra": "La llave gira; logo de Automotores Kocos",
+       "enfasis": [
+        "LLAVE"
+       ]
+      }
+     ],
+     "texto_publicacion": "Contaste el precio de lista y no llegás. Faltaban renglones.\n\nFlete, formularios, patentamiento y el seguro que necesitás para circular suelen no estar en el precio de lista. Pedí el precio llave en mano, por escrito y renglón por renglón. Capítulo 1 de «El ticket de Lean»: mañana, el anticipo.\nEl seguro obligatorio: ley 24.449, art. 68.\n\nEscribinos LLAVE al WhatsApp desde autoskocos.com.\n\nSituación ilustrativa. Voz generada con IA.",
+     "hashtags": [
+      "#AutomotoresKocos",
+      "#0km",
+      "#AutosArgentina",
+      "#CABA"
+     ]
+    }
+   ],
+   "carrusel": {
+    "id": "autos-1211-c",
+    "hora": "11:00",
+    "palabra": "RETIRO",
+    "laminas": [
+     {
+      "titulo": "Retirás tu 0 km y te olvidás de mirar esto",
+      "cuerpo": "La lista de Juli, en 6 puntos.",
+      "recurso": "contraste"
+     },
+     {
+      "titulo": "1. Chasis y motor",
+      "cuerpo": "Que los números coincidan con los papeles.",
+      "recurso": "paso"
+     },
+     {
+      "titulo": "2. Pintura y chapa",
+      "cuerpo": "Con luz de día, de cerca y de costado.",
+      "recurso": "paso"
+     },
+     {
+      "titulo": "3. Interior y accesorios",
+      "cuerpo": "Lo que figura en la reserva tiene que estar.",
+      "recurso": "paso"
+     },
+     {
+      "titulo": "4. Manual, garantía y llave de repuesto",
+      "cuerpo": "Todo en la guantera antes de salir.",
+      "recurso": "paso"
+     },
+     {
+      "titulo": "5. Matafuego y balizas",
+      "cuerpo": "Son obligatorios para circular, junto con la licencia, la cédula y el comprobante del seguro.",
+      "recurso": "dato"
+     },
+     {
+      "titulo": "6. Seguro desde el primer metro",
+      "cuerpo": "Sin seguro no podés circular.",
+      "recurso": "dato"
+     },
+     {
+      "titulo": "Primero revisás, después firmás",
+      "cuerpo": "Escribinos RETIRO al WhatsApp.",
+      "recurso": "cierre"
+     }
+    ],
+    "texto_publicacion": "¿Retirás tu 0 km? Antes de firmar la entrega, revisá esto.\n\nChasis y motor contra los papeles, pintura con luz de día, interior y accesorios, manual y llave de repuesto, matafuego y balizas, y el seguro vigente antes de salir.\nRequisitos para circular: ley 24.449, arts. 40 y 68.\n\nEscribinos RETIRO al WhatsApp desde autoskocos.com.\n\nSituación ilustrativa.",
+    "hashtags": [
+     "#AutomotoresKocos",
+     "#0km",
+     "#AutosArgentina",
+     "#CABA"
+    ]
+   },
+   "post": {
+    "id": "autos-1211-p",
+    "hora": "18:00",
+    "palabra": "SEGURO",
+    "titulo": "Sin seguro, no circulás",
+    "cuerpo": "Todo auto, y también la moto, tiene que tener seguro para circular. Llevá el comprobante: puede ser en papel o en el celular. Escribinos SEGURO al WhatsApp.",
+    "recurso": "dato",
+    "texto_publicacion": "¿Sabías que el comprobante del seguro puede ir en el celular?\n\nPara circular hace falta seguro vigente, y el comprobante se puede mostrar en papel o en formato digital. También la licencia y la cédula del auto.\nLey 24.449, arts. 40 y 68.\n\nEscribinos SEGURO al WhatsApp desde autoskocos.com.\n\nSituación ilustrativa.",
+    "hashtags": [
+     "#AutomotoresKocos",
+     "#SeguroAutomotor",
+     "#AutosArgentina",
+     "#CABA"
+    ]
+   },
+   "historias": [
+    {
+     "id": "autos-1211-h1",
+     "hora": "09:30",
+     "palabra": "CUOTA",
+     "tipo": "pregunta",
+     "titulo": "¿Contado, financiado o plan de ahorro?",
+     "cuerpo": "¿Cómo pensás comprar tu próximo auto? Respondé esta historia o escribinos CUOTA al WhatsApp."
+    },
+    {
+     "id": "autos-1211-h2",
+     "hora": "19:30",
+     "palabra": "0KM",
+     "tipo": "pregunta",
+     "titulo": "¿0 km o usado de dos años?",
+     "cuerpo": "Si tuvieras que elegir hoy, ¿cuál? Respondé esta historia o escribinos 0KM al WhatsApp."
+    }
+   ]
+  }
+ }
+}

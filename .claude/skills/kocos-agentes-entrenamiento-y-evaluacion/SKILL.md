@@ -5,7 +5,7 @@ description: Agentes de IA del CRM (principal y cuatro derivados, versiones, her
 
 # Agentes: entrenamiento, evaluación y fine tuning
 
-Cubre los procedimientos «crm-sales-training» (25.3) y «crm-fine-tuning» (25.4) del parche 2.0 y sus secciones 13 y 14. La Etapa 3 no empieza hasta que se indique; mientras tanto, los cambios en los agentes actuales se limitan a los bloques autorizados. Reglas generales: `.claude/referencias/reglas-comunes.md`.
+Cubre los procedimientos «crm-sales-training» (25.3) y «crm-fine-tuning» (25.4) del parche 2.0 y sus secciones 13 y 14. La Etapa 3 se construyó el 13/10 (`docs/etapa3/ENTREGA.md`); lo que está encendido hoy, qué bots corren y con qué modelo se comprueba en la base y en `cerebro/03-crm-y-bots.md`, no en este texto. Solo hay autorizado Gemini en los bots (USD 30 por mes, con aviso al 80 %): cualquier ajuste del modelo, entrenamiento pago o fine tuning pide autorización expresa antes. Reglas generales: `.claude/referencias/reglas-comunes.md`.
 
 ## Estructura
 

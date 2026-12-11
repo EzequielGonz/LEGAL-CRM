@@ -22,7 +22,7 @@ Orden del dueño (22/11): «siempre tienen que estar esas reglas marcadas, para 
 - Leé también el archivo del área que toca la tarea:
   - Diseño: `14` y `biblioteca/rediseno-2211/`.
   - Bots: `03`.
-  - Redes: `04`.
+  - Redes: `26` (motor propio y producción diaria 11–23/12) y `04` (estrategia y dirección de arte).
   - Landings: `05`.
   - Técnica: `06`.
   - Estado real: `07`.
