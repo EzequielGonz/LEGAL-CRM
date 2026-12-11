@@ -12,7 +12,7 @@ La tarea programada «Redes: contenido diario de las 4 marcas» corre una vez po
    - En `BRIEF.md`, sobre todo: «Datos propios aprobados (10/12)» y «Reglas de animación y retención (11/12)»
 2. Los 5 repos tienen que estar en `/home/user/`: `LEGAL-CRM`, `estudio-juridico-vita-final`, `coberturas-sociales-landing`, `0km-kocos-agencia` y `agencia-kocos-mkt`. Si falta alguno, sumarlo con `add_repo` (con push) y clonarlo.
 3. En `LEGAL-CRM`, la rama de trabajo es `claude/wizardly-fermi-7gul13`: hacer `git fetch origin claude/wizardly-fermi-7gul13` y `git checkout`. En las landings, `git fetch origin main`.
-4. Instalar las dependencias que pidan los README del motor (`pip install edge-tts`; `npm ci` donde haga falta). Playwright y Chromium ya están.
+4. Instalar las dependencias que pidan los README del motor (`pip install edge-tts faster-whisper`; `npm ci` donde haga falta). El modelo `small` de faster-whisper se baja solo la primera vez. Playwright y Chromium ya están.
 5. **Motor listo:** si no existe `docs/redes/diario/motor/LISTO.md` (lo crea Claude cuando el motor pasó su revisión), no se produce nada: anotalo en `P/INFORME.md` y terminá. Orden del dueño: primero el motor, después las piezas.
 6. Si `docs/redes/diario/P/programadas.json` ya existe y está completo, la tarea ya se hizo: terminar sin repetir.
 
