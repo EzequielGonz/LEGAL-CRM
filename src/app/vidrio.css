@@ -207,7 +207,7 @@ html[data-modo="oscuro"] .anillo-avance .anillo-pista { stroke: rgb(255 255 255 
   /* 11/12 · revisión Emil #10: la pantalla entra con un fundido de 170 ms y 6 px, solo en la primera carga
      de la sesión (html[data-primera], ver src/lib/primera-carga.ts). Al navegar adentro aparece sin animación.
      Las filas de Hoy y Resultados ya no entran en cascada (la regla de listas está en motion.css, sin escalonado). */
-  html[data-primera] .lienzo-contenido > :not(.barra-salud):not(.pestanas-seccion):not([data-sin-entrada]) {
+  html[data-primera] .lienzo-contenido > :not(.barra-salud):not(.aviso-sistema):not(.pestanas-seccion):not([data-sin-entrada]) {
     animation: pantalla-entra 170ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
 

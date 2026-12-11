@@ -10,7 +10,10 @@ import { itemAtrasoLatido, type HuecoRegistrado } from "./latido-atraso";
 import { itemEtapasLatido, type EtapaConError } from "./latido-etapas";
 import { itemsPresupuestoGemini, type ResumenParaSalud } from "@/lib/presupuesto/salud";
 import { cantidad } from "@/lib/textos/pantalla";
-import { AVISO_SIN_CREDITO_IA, esFaltaDeCreditoIA } from "@/lib/ia/credito";
+import { AVISO_GEMINI_SIN_CREDITO, AVISO_SIN_CREDITO_IA, esFaltaDeCreditoIA } from "@/lib/ia/credito";
+
+/** Título del ítem cuando la IA se quedó sin crédito (11/12: el texto simple ya no lo cuenta como «0 errores»). */
+export const TITULO_IA_SIN_CREDITO = "La IA está sin crédito: el agente no puede contestar";
 
 /** Cifra con la que empieza un título («12 mensajes…» → 12). */
 const cifraDelTitulo = (t: string) => Number(t.split(" ")[0].replace(/\./g, "")) || 0;
@@ -58,6 +61,8 @@ export interface DatosSalud {
    * 11/12 (revisión de Dirección): el último error ya no trae el nombre del prospecto (datos personales fuera);
    * solo el perfil (nombre y slug, para mostrarlo solo en su rubro) y el enlace a la conversación.
    */
+  /** 11/12: Gemini sin crédito prepago (marca vigente de las últimas 24 h). */
+  iaSinCredito?: boolean;
   turnos24h: { errores: number; total: number; ultimo?: { conversacionId: string | null; contactoId: string | null; perfil: string | null; perfilSlug?: string | null; error: string | null; at: string } | null };
   presupuestosAtrasados: number;
   /** Líneas que mandan pero no reciben avisos de Meta (mensajes entrantes ni estados). */
@@ -218,15 +223,26 @@ export function evaluarSalud(d: DatosSalud): ItemSalud[] {
     const sinCredito = esFaltaDeCreditoIA(u?.error);
     items.push({
       clave: "errores_ia",
-      ...(u?.perfilSlug ? { perfil: u.perfilSlug } : {}),
+      // Sin crédito afecta a todos los perfiles: va sin perfil y sin enlace a un chat (cada rubro separado).
+      ...(u?.perfilSlug && !sinCredito ? { perfil: u.perfilSlug } : {}),
       estado: alto || sinCredito ? "rojo" : "amarillo",
       titulo: sinCredito
-        ? "La IA está sin crédito: el agente no puede contestar"
+        ? TITULO_IA_SIN_CREDITO
         : `${cantidad(d.turnos24h.errores, "respuesta de la IA", "respuestas de la IA")} con error en 24 h`,
-      detalle: `De ${d.turnos24h.total} turnos.${quien ? ` Último: ${quien}. ${explicarErrorIA(u!.error)}` : ""}`,
-      accion: u?.conversacionId ? "Abrir la conversación" : "Ver las conversaciones",
-      href: u?.conversacionId ? `/conversacion/${u.conversacionId}` : "/inbox",
+      // 11/12 (pedido del dueño): cada ítem dice lo que pasa hoy, sin mezclar. Sin crédito no se cuentan
+      // errores sueltos (antes salía «La IA tuvo 0 errores… se terminó el crédito»).
+      detalle: sinCredito
+        ? `${AVISO_SIN_CREDITO_IA} Mientras tanto, contestá a mano a quien escriba.`
+        : `Fallaron ${d.turnos24h.errores} de ${d.turnos24h.total} respuestas en las últimas 24 h.${quien ? ` Último: ${quien}. ${explicarErrorIA(u!.error)}` : ""}`,
+      ...(sinCredito
+        ? { accion: "Contestar a mano desde Chats", href: "/inbox" }
+        : { accion: u?.conversacionId ? "Abrir la conversación" : "Ver las conversaciones", href: u?.conversacionId ? `/conversacion/${u.conversacionId}` : "/inbox" }),
     });
+  }
+  // 11/12: si Gemini sigue sin crédito pero no hubo turnos con ese error (por ejemplo, nadie escribió todavía),
+  // igual se avisa, una sola vez y con el mismo texto.
+  if (d.iaSinCredito && !items.some((i) => i.titulo === TITULO_IA_SIN_CREDITO)) {
+    items.push({ clave: "ia_credito", estado: "rojo", titulo: TITULO_IA_SIN_CREDITO, detalle: `${AVISO_SIN_CREDITO_IA} Mientras tanto, contestá a mano a quien escriba.` });
   }
   for (const a of d.avisosMeta ?? []) {
     if (a.sinAvisos) {
@@ -305,8 +321,11 @@ export function lecturaSimple(i: ItemSalud): LecturaSimple {
   if (base === "agente" && i.estado === "rojo") {
     return { que: `El agente de ${perfilDe(i.titulo)} no puede responder porque faltan datos del perfil (${i.detalle.replace(/^Falta: /, "").replace(/\.$/, "")}).`, quien: "panel", accion: "Completar los datos", href: i.href ?? null };
   }
+  if (i.titulo === TITULO_IA_SIN_CREDITO) {
+    return { que: AVISO_GEMINI_SIN_CREDITO, quien: "tecnico", accion: null, href: null };
+  }
   if (i.clave === "errores_ia") {
-    const extra = i.detalle.replace(/^De \d+ turnos\.\s*/, "");
+    const extra = i.detalle.replace(/^(De \d+ turnos|Fallaron \d+ de \d+ respuestas en las últimas 24 h)\.\s*/, "");
     return { que: `La IA tuvo ${cantidad(cifraDelTitulo(i.titulo), "error", "errores")} al responder en las últimas 24 h.${extra ? ` ${extra}` : ""}`, quien: "panel", accion: i.href && i.href !== "/inbox" ? "Abrir la conversación" : "Ver qué pasó", href: i.href ?? null };
   }
   if (base === "avisos") {

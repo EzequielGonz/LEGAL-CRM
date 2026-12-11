@@ -19,13 +19,13 @@ test("menú (22/11): cinco destinos y «Más», iguales en los cuatro perfiles, 
   for (const s of SLUGS_PERFIL) {
     const secc = seccionesDePerfil(s);
     // 17/11: Meta y Wasender en secciones separadas.
-    // 10/12 (B1): Contactos vuelve a la barra (abre en Captados) y Salud pasa a «Más».
-    assert.deepEqual(secc.map((x) => x.label), ["Hoy", "Chats", "Contactos", "Campañas", "Resultados", "Bot IA", "WhatsApp oficial (Meta)", "WhatsApp por QR (Wasender)", "Redes", "Salud", "Ajustes"]);
-    // Cinco destinos de trabajo; todo lo demás va a «Más» (sigue accesible).
-    assert.deepEqual(secc.map((x) => x.grupo), ["trabajo", "trabajo", "trabajo", "trabajo", "trabajo", "mas", "mas", "mas", "mas", "mas", "mas"]);
+    // 10/12 (B1): Contactos vuelve a la barra (abre en Captados). 11/12: Salud sube al menú principal.
+    assert.deepEqual(secc.map((x) => x.label), ["Hoy", "Chats", "Contactos", "Campañas", "Resultados", "Salud", "Bot IA", "WhatsApp oficial (Meta)", "WhatsApp por QR (Wasender)", "Redes", "Ajustes"]);
+    // Seis destinos de trabajo (en el celular, Salud va arriba); todo lo demás va a «Más» (sigue accesible).
+    assert.deepEqual(secc.map((x) => x.grupo), ["trabajo", "trabajo", "trabajo", "trabajo", "trabajo", "trabajo", "mas", "mas", "mas", "mas", "mas"]);
     // 12/11: Chats separa lo que sirve de lo descartado; Redes tiene los accesos.
     assert.ok(secc[1].tabs.some((t) => t.label === "Descartados"));
-    assert.equal(secc[8].tabs[0].label, "Accesos");
+    assert.equal(secc[9].tabs[0].label, "Accesos");
     const hrefs = secc.flatMap((x) => x.tabs.map((i) => i.href));
     assert.equal(new Set(hrefs).size, hrefs.length, `sin duplicados en ${s}`);
     assert.ok(!hrefs.some((h) => h.includes("comparacion-agentes")), "sin comparación de agentes (21/10)");
@@ -34,9 +34,9 @@ test("menú (22/11): cinco destinos y «Más», iguales en los cuatro perfiles, 
     assert.equal(secc[2].tabs[0].label, "Captados", "Contactos abre en Captados");
     // Resultados (con el Historial) y Salud tienen su propio destino.
     assert.ok(secc[4].tabs.some((t) => t.label === "Historial"));
-    assert.equal(secc[9].tabs[0].label, "Salud del sistema");
+    assert.equal(secc[5].tabs[0].label, "Salud del sistema");
     // Bot IA: una sola pestaña visible; Probar, Biblioteca, Comparar y Entrenamiento son atajos de «Más».
-    const bot = secc[5];
+    const bot = secc[6];
     assert.deepEqual(bot.tabs.filter((t) => !t.soloEnMas).map((t) => t.label), ["Bot IA"]);
     assert.deepEqual(bot.tabs.filter((t) => t.soloEnMas).map((t) => t.label), ["Probar", "Biblioteca", "Comparar", "Entrenamiento"]);
     if (s !== "juridico") {

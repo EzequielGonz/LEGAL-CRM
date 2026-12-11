@@ -190,12 +190,13 @@ function seccionesDeFabrica(slug: SlugPerfil): SeccionMenu[] {
     seccion("contactos", "Contactos", "prospectos", contactos),
     seccion("captacion", "Campañas", "campanas", captacion),
     seccion("resultados", "Resultados", "estadisticas", resultados),
-    // «Más»: la configuración y Salud. Siguen todos accesibles desde el panel «Más» y por su dirección.
+    // 11/12 (pedido del dueño: «la salud del sistema está súper escondida»): Salud sube al menú principal.
+    seccion("salud", "Salud", "salud", salud),
+    // «Más»: la configuración. Siguen todos accesibles desde el panel «Más» y por su dirección.
     seccion("bot", "Bot IA", "agentes", bot, "mas"),
     seccion("linea", "WhatsApp oficial (Meta)", "redes", linea, "mas"),
     seccion("wasender", "WhatsApp por QR (Wasender)", "wasender", wasender, "mas"),
     seccion("redes", "Redes", "redes", redes, "mas"),
-    seccion("salud", "Salud", "salud", salud, "mas"),
     seccion("configuracion", "Ajustes", "configuracion", configuracion, "mas"),
   ];
 }

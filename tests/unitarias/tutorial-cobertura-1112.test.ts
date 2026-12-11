@@ -52,7 +52,10 @@ test("tutorial: en el celular se señala lo visible y Buscar se explica con la l
   assert.match(leer("src/components/ayuda/recorrido-tutorial.tsx"), /getClientRects\(\)\.length > 0/);
   const menu = leer("src/components/menu-perfil.tsx");
   assert.match(menu, /onClick=\{abrirBuscador\} data-tutorial="buscar"/);
-  assert.match(menu, /data-tutorial="jarvis"/);
+  // 11/12 (pedido del dueño): Jarvis en un solo lugar, la burbuja. En el celular el paso señala el orbe,
+  // que está a la vista en todas las pantallas (los pasos de Jarvis lo tienen como segunda opción).
+  assert.doesNotMatch(menu, /data-tutorial="jarvis"/);
+  for (const p of Object.values(PASOS).flat().filter((x) => x.titulo === "Pedile a Jarvis")) assert.ok(p.donde.includes(".jv-orbe2"));
 });
 
 test("tutorial: Campañas le habla al dueño (él las lanza)", () => {

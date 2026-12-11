@@ -68,9 +68,11 @@ test("gemini: el aviso dice lo que pidió el dueño y se ve en Hoy y en Salud", 
     AVISO_GEMINI_SIN_CREDITO,
     "Gemini se quedó sin crédito prepago: los bots no contestan y los chats pasan a una persona. Cargá crédito en Google AI Studio."
   );
-  assert.match(leer("src/app/hoy/page.tsx"), /<AvisoCreditoIA \/>/);
-  assert.match(leer("src/app/salud/page.tsx"), /<AvisoCreditoIA \/>/);
-  assert.match(leer("src/components/salud/aviso-credito-ia.tsx"), /role="alert"/);
+  // 11/12: ya no es una franja suelta en Hoy y en Salud: es un ítem rojo de Salud (y por lo tanto del aviso único
+  // de arriba de todas las pantallas, Hoy incluida), con el mismo texto en la lectura simple.
+  assert.doesNotMatch(leer("src/app/hoy/page.tsx"), /<AvisoCreditoIA \/>/);
+  assert.match(leer("src/lib/salud/index.ts"), /avisoCreditoVigente/);
+  assert.match(leer("src/lib/salud/reglas.ts"), /que: AVISO_GEMINI_SIN_CREDITO/);
 });
 
 test("gemini: lo automático no llama a Gemini mientras dura el freno", () => {

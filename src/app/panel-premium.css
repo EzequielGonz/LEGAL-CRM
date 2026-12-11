@@ -430,3 +430,12 @@ html:not([data-modo="oscuro"]) .cc .pm-anillo__pista { filter: none; }
   .hy-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hy-acciones { width: 100%; justify-content: stretch; }
 }
+
+/* 11/12 (pedido del dueño): Hoy compacto. Saludo chico en un renglón, una acción por fila y sin textos cortados. */
+.hy-encabezado--chico { align-items: baseline; }
+.hy-saludo { margin: 0; min-width: 0; font-size: 0.95rem; line-height: 1.45; color: var(--d-texto-2); overflow-wrap: anywhere; }
+.hy-saludo__hola { font-size: 1.05rem; font-weight: 650; letter-spacing: -0.01em; color: var(--d-texto); }
+.hy-decidir .hy-quien { flex: 1 1 16rem; }
+.hy-decidir .hy-quien strong,
+.hy-decidir .hy-quien span { overflow-wrap: anywhere; white-space: normal; }
+.hy-acciones .pm-boton { white-space: nowrap; }

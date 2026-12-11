@@ -8,8 +8,6 @@ import { esPantallaMas } from "@/lib/mas-pantallas";
 import "@/app/mas-premium.css";
 import type { MenuPersonal } from "@/lib/personalizacion/menu";
 import { marcaDe, type SlugPerfil } from "@/lib/marca";
-import { Icono } from "@/components/ui/icono-seccion";
-import { abrirAsistente } from "@/components/asistente/asistente-panel";
 import { abrirBuscador, useTextoAtajoBuscar, verRecorrido } from "@/components/ayuda/eventos";
 
 /**
@@ -79,15 +77,8 @@ export function EncabezadoPanel({ slug, nombre, menu = null }: { slug: SlugPerfi
           Buscar
           {atajo ? <kbd aria-hidden="true" className="hidden sm:inline">{atajo}</kbd> : null}
         </button>
-        <button
-          type="button"
-          data-tutorial="jarvis"
-          onClick={() => abrirAsistente()}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm hover:border-slate-300 hover:text-slate-950"
-        >
-          <Icono nombre="asistente" className="h-4 w-4 text-gold-600" />
-          Hablar con Jarvis
-        </button>
+        {/* 11/12 (pedido del dueño): Jarvis en un solo lugar. Sin el botón «Hablar con Jarvis» de esta barra:
+            queda la burbuja de abajo a la derecha (en todas las pantallas), Ctrl+J y «Hablar con Jarvis» en Buscar. */}
       </div>
     </div>
   );

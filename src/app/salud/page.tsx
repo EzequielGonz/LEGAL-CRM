@@ -8,8 +8,9 @@ import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { leerSalud, type ItemSalud } from "@/lib/salud";
 import { leerSaludWasender } from "@/lib/wasender/salud";
 import { SaludVista } from "@/components/salud/salud-vista";
-import { AvisoCreditoIA } from "@/components/salud/aviso-credito-ia";
-import { AvisoRetenidos } from "@/components/salud/aviso-retenidos";
+import { cookies } from "next/headers";
+import { SESSION_COOKIE, readSignedSession } from "@/lib/acceso/session";
+import { itemCodigoIngreso } from "@/lib/salud/aviso-unico";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Salud del sistema" };
@@ -46,13 +47,14 @@ export default async function SaludPage(props: { searchParams: Promise<{ perfil?
 
 async function SaludContenido({ slug, datos }: { slug: SlugPerfil; datos: Promise<[ItemSalud[], ItemSalud[], Falla[]]> }) {
   const [base, wasender, fallas] = await datos;
-  return (
-    <>
-      {/* 10/12 · urgentes: aviso si Gemini se quedó sin crédito prepago. */}
-      <AvisoCreditoIA />
-      {/* 11/12 (QA B6): mensajes retenidos del webhook sin revisar. */}
-      <AvisoRetenidos slug={slug} />
-      <SaludVista slug={slug} base={base} wasender={wasender} fallas={fallas} />
-    </>
-  );
+  // 11/12: el código de ingreso anterior es un punto más para revisar (antes, una franja aparte arriba de todo).
+  // El crédito de la IA y los retenidos ya son ítems de la lista (antes, además, dos franjas sueltas arriba).
+  let codigoAnterior = false;
+  try {
+    codigoAnterior = !!(await readSignedSession((await cookies()).get(SESSION_COOKIE)?.value))?.c6;
+  } catch {
+    codigoAnterior = false;
+  }
+  const items = codigoAnterior ? [...base, itemCodigoIngreso()] : base;
+  return <SaludVista slug={slug} base={items} wasender={wasender} fallas={fallas} />;
 }

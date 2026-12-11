@@ -1,12 +1,11 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Boton } from "@/components/premium/boton";
-import { BotonJarvis } from "@/components/premium/boton-jarvis";
 import { Tarjeta } from "@/components/premium/tarjeta";
 import { VerMas } from "@/components/premium/ver-mas";
 import { ResolverAca } from "@/components/inicio/resolver-aca";
 import { RecordatoriosHoy, type RecordatorioDeHoy } from "@/components/recordatorios/recordatorios-hoy";
-import { marcaDe, type SlugPerfil } from "@/lib/marca";
+import type { SlugPerfil } from "@/lib/marca";
 import type { FilaDecidir, Franja } from "@/lib/hoy/resumen-hoy";
 
 /**
@@ -61,21 +60,20 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
       ) : null}
     </section>
   );
-  const graveArriba = d.franja.estado === "mal";
+  // 11/12: si la franja solo repite lo de Salud, no va: ya lo dice el aviso único de arriba de la pantalla.
+  const conFranja = !d.franja.deSalud;
+  const graveArriba = conFranja && d.franja.estado === "mal";
   return (
     <div className="hy-pagina">
       {graveArriba ? franja : null}
 
-      <header className="hy-encabezado">
-        <div className="min-w-0">
-          <p className="hy-encabezado__ante">Jarvis · {marcaDe(d.slug).nombre}</p>
-          <h2 className="hy-encabezado__titulo">{d.saludo}</h2>
-          <p className="hy-encabezado__frases">
-            <span>{d.frases[0]}</span>
-            {d.frases[1] ? <span> {d.frases[1]}</span> : null}
-          </p>
-        </div>
-        <BotonJarvis>Hablar con Jarvis</BotonJarvis>
+      {/* 11/12 (pedido del dueño): saludo chico, en un renglón, y sin el botón grande «Hablar con Jarvis»:
+          Jarvis queda en un solo lugar, la burbuja de abajo a la derecha (y Ctrl+K). */}
+      <header className="hy-encabezado hy-encabezado--chico">
+        <p className="hy-saludo">
+          <strong className="hy-saludo__hola">{d.saludo}.</strong> <span>{d.frases[0]}</span>
+          {d.frases[1] ? <span> {d.frases[1]}</span> : null}
+        </p>
       </header>
 
       <section id="hoy-decidir" aria-labelledby="hoy-decidir-t" className="scroll-mt-24" style={{ display: "grid" }}>
@@ -133,7 +131,7 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
         </ul>
       </section>
 
-      {!graveArriba ? franja : null}
+      {conFranja && !graveArriba ? franja : null}
 
       <section aria-label="Más detalle de hoy">
         <VerMas cerrado="Ver más: líneas, campañas y lo que hace el bot" abierto="Ver menos" abiertoAlInicio={d.verMasAbierto}>
@@ -153,12 +151,17 @@ function FilasDecidir({ filas, slug }: { filas: FilaDecidir[]; slug: SlugPerfil 
             <strong>{f.titulo}</strong>
             <span>{f.detalle}</span>
           </span>
+          {/* 11/12: una sola acción por fila. Si se puede resolver acá, el botón abre la lista debajo (con el
+              enlace a la pantalla completa adentro); si no, lleva a la lista. Antes había dos casi iguales. */}
           <span className="hy-acciones">
-            {f.enLugar ? <ResolverAca slug={slug} clave={f.enLugar} titulo={f.titulo} hrefLista={f.href} /> : null}
-            <Boton href={f.href} variante={f.urgencia === 1 ? "primario" : "secundario"}>
-              {f.boton}
-              <span className="sr-only"> · {f.titulo}</span>
-            </Boton>
+            {f.enLugar ? (
+              <ResolverAca slug={slug} clave={f.enLugar} titulo={f.titulo} hrefLista={f.href} etiqueta={f.boton} primario={f.urgencia === 1} />
+            ) : (
+              <Boton href={f.href} variante={f.urgencia === 1 ? "primario" : "secundario"}>
+                {f.boton}
+                <span className="sr-only"> · {f.titulo}</span>
+              </Boton>
+            )}
           </span>
         </li>
       ))}
@@ -170,11 +173,10 @@ function FilasDecidir({ filas, slug }: { filas: FilaDecidir[]; slug: SlugPerfil 
 export function EsqueletoHoyBento({ saludo }: { saludo: string }) {
   return (
     <div className="hy-pagina" role="status" aria-label="Cargando el resumen de hoy">
-      <header className="hy-encabezado">
-        <div className="min-w-0">
-          <p className="hy-encabezado__titulo">{saludo}</p>
-          <p className="hy-encabezado__frases">Estoy armando tu resumen de hoy.</p>
-        </div>
+      <header className="hy-encabezado hy-encabezado--chico">
+        <p className="hy-saludo">
+          <strong className="hy-saludo__hola">{saludo}.</strong> <span>Estoy armando tu resumen de hoy.</span>
+        </p>
       </header>
       <div className="d-esqueleto" style={{ minHeight: 220, borderRadius: 20 }} />
       <div className="d-esqueleto" style={{ minHeight: 72, borderRadius: 16 }} />

@@ -9,7 +9,6 @@ import { seccionActiva, seccionesDePerfil } from "@/lib/menu";
 import type { MenuPersonal } from "@/lib/personalizacion/menu";
 import { Icono } from "@/components/ui/icono-seccion";
 import { LogoPerfil } from "@/components/ui/logo-perfil";
-import { abrirAsistente } from "@/components/asistente/asistente-panel";
 import { HojaMas } from "@/components/menu-mas";
 import { SelectorModo } from "@/components/ui/selector-modo";
 import { InterruptorTutorial } from "@/components/ayuda/interruptor-tutorial";
@@ -22,7 +21,8 @@ import { cookiePlegado } from "@/lib/menu-plegado";
  * color del acento). Las vistas de cada sección se eligen con las pestañas
  * de arriba del contenido. En pantallas chicas se pliega en una barra con
  * botón «Menú». Abajo: Cerebro, modo oscuro, modo tutorial (10/12, B1), cambiar de perfil y salir.
- * Barra del menú (10/12, B1): Hoy · Chats · Contactos · Campañas · Resultados · Más. Jarvis y la Bandeja
+ * Barra del menú (10/12, B1): Hoy · Chats · Contactos · Campañas · Resultados · Más (11/12: Salud entra al
+ * menú principal en la computadora y arriba en el celular, con contador rojo). Jarvis y la Bandeja
  * son los dos asistentes (Jarvis en el encabezado, la Bandeja en «Más»).
  */
 const CLAVE_PLEGADO = "menu-plegado";
@@ -33,6 +33,7 @@ export function MenuPerfil({
   logo,
   menu = null,
   plegadoInicial = false,
+  contadorSalud = null,
 }: {
   slug: SlugPerfil;
   nombre?: string | null;
@@ -40,6 +41,8 @@ export function MenuPerfil({
   menu?: MenuPersonal | null;
   /** 11/12 (revisión Emil #6): lo lee el servidor de la cookie, para que el menú no se abra y se cierre al cargar. */
   plegadoInicial?: boolean;
+  /** 11/12: contador rojo de «Salud» (problemas que frenan la operación), armado en el servidor y transmitido aparte. */
+  contadorSalud?: React.ReactNode;
 }) {
   const pathname = usePathname() ?? "/";
   const search = useSearchParams();
@@ -47,6 +50,10 @@ export function MenuPerfil({
   const secciones = seccionesDePerfil(slug, menu);
   const activa = seccionActiva(secciones, pathname, search?.toString() ?? null);
   const principales = secciones.filter((s) => s.grupo === "trabajo" && !s.oculta);
+  // 11/12: Salud pasa al menú principal. En el celular la barra de abajo sigue con cinco destinos y «Más»;
+  // Salud va arriba, a la vista, en el lugar del ícono de Jarvis (Jarvis queda en la burbuja).
+  const seccionSalud = principales.find((s) => s.clave === "salud") ?? null;
+  const principalesMovil = principales.filter((s) => s.clave !== "salud");
   const enMas = activa?.seccion.grupo === "mas";
   // 22/11: «Más» es una hoja (diálogo) en computadora y celular; ya no hay menú lateral desplegable en el celular.
   const [masAbierto, setMasAbierto] = useState(false);
@@ -156,16 +163,26 @@ export function MenuPerfil({
               <path d="M13.5 13.5 17 17" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
             </svg>
           </button>
-          <button type="button" onClick={() => abrirAsistente()} data-tutorial="jarvis" className="tactil inline-flex items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100" aria-label="Abrir Jarvis">
-            <Icono nombre="asistente" className="h-5 w-5 text-gold-600" />
-          </button>
+          {/* 11/12: Salud a la vista en el celular, con el contador rojo cuando algo frena la operación.
+              Jarvis ya no va acá: queda en un solo lugar, la burbuja de abajo a la derecha. */}
+          {seccionSalud ? (
+            <Link
+              href={seccionSalud.href}
+              aria-current={activa?.seccion.clave === "salud" ? "page" : undefined}
+              className="menu-salud-movil tactil relative inline-flex items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100"
+            >
+              <Icono nombre="salud" className="h-5 w-5" />
+              <span className="sr-only">{seccionSalud.label}</span>
+              {contadorSalud}
+            </Link>
+          ) : null}
         </div>
       </div>
 
       {/* 22/11: barra inferior del celular con los cinco destinos y «Más». La activa muestra su nombre. */}
       <nav aria-label="Secciones principales" className="barra-inferior lg:hidden">
         <ul>
-          {principales.map((s) => {
+          {principalesMovil.map((s) => {
             const esActiva = activa?.seccion.clave === s.clave;
             return (
               <li key={s.clave}>
@@ -228,6 +245,7 @@ export function MenuPerfil({
                   <Link href={s.href} aria-current={esActiva ? "page" : undefined} title={plegado ? s.label : undefined} className="menu-item flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium">
                     <Icono nombre={s.icono} className="h-[18px] w-[18px] shrink-0" />
                     <span className="menu-texto">{s.label}</span>
+                    {s.clave === "salud" ? contadorSalud : null}
                   </Link>
                 </li>
               );
