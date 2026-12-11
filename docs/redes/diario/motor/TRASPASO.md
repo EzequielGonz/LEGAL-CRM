@@ -81,7 +81,7 @@ Sin commit. Sin render nuevo desde el reinicio. El código parsea entero (`node 
 ### A medias (archivo y qué falta)
 
 - **Boca:** hecho el 11/12 (equipo personaje). `motor.js` pasa `vis` (visema del cuadro: abertura, ancho, redondez) a `PJ.dibujar` en `escPersonaje` y `escCalle` mientras dura la voz de la escena (`vozEn`/`visemaEn`); sin visemas vuelve al volumen. `pj.js` dibuja a/e/i abiertas con dientes, o/u redondas con labios, m/b/p cerradas y apretadas, f/v con dientes sobre el labio, y la mandíbula (y la barba) bajan con la abertura.
-- **Noche (lado 2D):** hecho el 11/12. `noche()` en `motor.js`: multiply azul profundo, una luz práctica cálida y suave sobre el personaje para que se le lea la cara, viñeta, y una máscara de luces (cuadro en grises con contraste ×16) en screen con brillo, así solo vuelven lámparas y ventanas. La placa de cierre no se oscurece. Mirado en `cob-1211-r2`.
+- **Noche (lado 2D):** hecho el 11/12. `noche()` en `motor.js`: multiply azul profundo, una luz práctica cálida y suave sobre el personaje para que se le lea la cara, viñeta, y una máscara de luces (cuadro en grises con contraste ×16) en screen con brillo, así solo vuelven lámparas y ventanas. La placa de cierre no se oscurece. En los planos de objeto (todo lo que no es `personaje` ni `calle`) va un pozo de luz cálida de la lámpara sobre el objeto, que se lee con contraste, y la noche azul queda alrededor. Mirado en `cob-1211-r2`.
 - **Placas:** el cuadro de pared y las cajas del local se reacomodaron después de la última prueba, así que no se miraron de nuevo. Correr `node <scratch>/probar_placas.cjs` (o un reel) y revisar `mkt:local` y `autos:taller`.
 
 ### Personaje y animación (11/12, equipo personaje)

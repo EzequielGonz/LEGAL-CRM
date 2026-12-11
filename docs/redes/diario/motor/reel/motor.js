@@ -368,10 +368,16 @@ function logo(ctx, t, e) { if (t < TL.logo_desde || e.plano === 'cierre') return
 // (faroles, ventanas, la lámpara, la cara iluminada), con un halo cálido. Las luces se sacan de una copia a
 // media resolución con umbral (contraste alto) y se suman en modo screen.
 let LUCES = null;
-function noche(ctx) { // noche real: el cuadro baja a azul profundo y solo las fuentes de luz (lámparas, ventanas) quedan encendidas y brillan
+function noche(ctx, objeto) { // noche real: el cuadro baja a azul profundo y solo las fuentes de luz (lámparas, ventanas) quedan encendidas y brillan
   if (!LUCES) LUCES = lienzo(W / 2, H / 2); const g = LUCES.getContext('2d');
   g.globalCompositeOperation = 'source-over'; g.filter = 'grayscale(1) brightness(.53) contrast(16)'; g.drawImage(ctx.canvas, 0, 0, W / 2, H / 2); g.filter = 'none';
   g.globalCompositeOperation = 'multiply'; g.fillStyle = 'rgb(255,200,140)'; g.fillRect(0, 0, W / 2, H / 2); g.globalCompositeOperation = 'source-over';
+  if (objeto) { // planos de objeto: pozo de luz cálida de la lámpara sobre el objeto (se lee con contraste) y noche azul alrededor
+    ctx.globalCompositeOperation = 'multiply'; const p = ctx.createRadialGradient(540, 700, 120, 540, 760, 900);
+    p.addColorStop(0, 'rgb(255,244,226)'); p.addColorStop(.38, 'rgb(236,220,200)'); p.addColorStop(.7, 'rgb(122,128,170)'); p.addColorStop(1, 'rgb(64,80,134)'); ctx.fillStyle = p; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = .9; ctx.drawImage(LUCES, 0, 0, W, H);
+    ctx.filter = 'blur(22px)'; ctx.globalAlpha = .75; ctx.drawImage(LUCES, 0, 0, W, H); ctx.filter = 'none'; ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over'; return; }
   ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = 'rgb(80,96,152)'; ctx.fillRect(0, 0, W, H);
   ctx.globalCompositeOperation = 'screen'; const k = ctx.createRadialGradient(560, 700, 40, 540, 760, 700); // luz práctica cálida sobre el personaje (que se le lea la cara)
   k.addColorStop(0, 'rgba(255,170,105,.34)'); k.addColorStop(.55, 'rgba(255,170,105,.12)'); k.addColorStop(1, 'rgba(255,170,105,0)'); ctx.fillStyle = k; ctx.fillRect(0, 0, W, H);
@@ -380,8 +386,8 @@ function noche(ctx) { // noche real: el cuadro baja a azul profundo y solo las f
   ctx.filter = 'blur(22px)'; ctx.globalAlpha = .75; ctx.drawImage(LUCES, 0, 0, W, H); ctx.filter = 'none'; ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over'; }
 function grado(ctx, t, i) {
-  const esNoche = TL.momento === 'noche' && !(TL.escenas.find(e => t >= e.t0 && t < e.t1) || {}).plano?.includes('cierre');
-  if (esNoche) noche(ctx);
+  const escA = TL.escenas.find(e => t >= e.t0 && t < e.t1) || {}; const esNoche = TL.momento === 'noche' && !escA.plano?.includes('cierre');
+  if (esNoche) noche(ctx, !['personaje', 'calle'].includes(escA.plano));
   ctx.globalCompositeOperation = 'soft-light'; ctx.globalAlpha = esNoche ? .5 : 1; ctx.drawImage(TINTE, 0, 0, W, H); ctx.globalAlpha = 1;
   if (esNoche) { ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = .07; ctx.drawImage(GRANOS[i % 4], 0, 0, W, H); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(VIN, 0, 0, W, H); return; }
   ctx.globalCompositeOperation = 'screen'; const lx = 540 + Math.sin(t * .4) * 420, ly = 300 + Math.cos(t * .3) * 200; const g = ctx.createRadialGradient(lx, ly, 10, lx, ly, 700);
