@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { COOKIE_MENU_PLEGADO, leerPlegado } from "@/lib/menu-plegado";
+import { cookieAvisoSaludNombre, reservarAvisoSalud } from "@/lib/aviso-salud";
 import { marcasResueltas } from "@/lib/marca-servidor";
 import { MenuPerfil } from "@/components/menu-perfil";
 import { BarraSalud } from "@/components/salud/barra-salud";
@@ -38,6 +39,8 @@ export async function MarcoPerfil({ slug, children, sinSalud = false }: { slug: 
   ]);
   // 11/12 (revisión Emil #6): el menú plegado se pinta plegado desde el servidor (sin salto al cargar).
   const plegado = leerPlegado(galletas.get(COOKIE_MENU_PLEGADO)?.value);
+  // 11/12 (revisión Emil #5): si la última vez hubo aviso de salud, su lugar queda reservado mientras llega.
+  const lugarSalud = reservarAvisoSalud(galletas.get(cookieAvisoSaludNombre(slug))?.value);
   const m = marcas?.[slug];
   if (m) marca = { nombre: m.nombre, logo: m.logoPanel, acento: m.colores?.panel ?? null };
   const estilo = (variablesAcento(marca.acento) ?? undefined) as React.CSSProperties | undefined;
@@ -65,7 +68,7 @@ export async function MarcoPerfil({ slug, children, sinSalud = false }: { slug: 
               <AvisoCodigoAnterior />
             </Suspense>
             {!sinSalud && (
-              <Suspense fallback={null}>
+              <Suspense fallback={lugarSalud ? <div className="barra-salud-lugar" data-sin-entrada="" aria-hidden="true" /> : null}>
                 <BarraSalud slug={slug} />
               </Suspense>
             )}

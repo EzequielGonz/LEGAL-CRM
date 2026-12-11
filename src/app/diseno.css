@@ -532,6 +532,12 @@ html[data-modo="oscuro"] .menu-tarjeta-sub[data-espera] { color: rgb(255 200 110
   text-underline-offset: 0.2em;
 }
 .lienzo-contenido > .aviso-codigo { max-width: var(--columna, 100%); margin-left: auto; margin-right: auto; }
+/* 11/12 · revisión Emil #5: lugar del aviso de salud mientras llega (solo si la última vez hubo aviso,
+   ver src/lib/aviso-salud.ts). Mide lo mismo que el aviso de un renglón, así la pantalla no salta. */
+.barra-salud-lugar { min-height: calc(2.9rem + 2px); margin-bottom: 1.25rem; }
+.lienzo-contenido > .barra-salud-lugar { max-width: var(--columna, 100%); margin-left: auto; margin-right: auto; }
+@media (max-width: 640px) { .barra-salud-lugar { min-height: calc(44px + 0.7rem + 2px); margin-bottom: 10px; } }
+
 /* 11/12 · revisión Emil #7: en el celular los avisos van en un renglón, para que la primera
    conversación de Chats aparezca sin desplazarse. El detalle sigue en Salud y en Configuración. */
 @media (max-width: 640px) {

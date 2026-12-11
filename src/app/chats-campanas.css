@@ -227,11 +227,18 @@ html[data-modo="oscuro"] .cc {
 @media (prefers-reduced-motion: no-preference) {
   html[data-primera] .cc-ficha { animation: cc-entra 170ms var(--d-curva) backwards; }
 }
-.cc-ficha:hover,
 .cc-ficha:focus-within {
   border-color: var(--d-linea-fuerte);
   transform: translateY(-2px);
   box-shadow: var(--cc-brillo), var(--cc-capas-alta);
+}
+/* 11/12 · revisión Emil #4: la ficha se levanta con el mouse; al tocarla en el celular ya no queda levantada. */
+@media (hover: hover) and (pointer: fine) {
+  .cc-ficha:hover {
+    border-color: var(--d-linea-fuerte);
+    transform: translateY(-2px);
+    box-shadow: var(--cc-brillo), var(--cc-capas-alta);
+  }
 }
 .cc-ficha__fila { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
 .cc-ficha__pie { margin-top: auto; padding-top: 14px; display: flex; gap: 8px; position: relative; z-index: 1; }

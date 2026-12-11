@@ -125,3 +125,25 @@ test("#9 fondo quieto: sin manchas animadas infinitas en el marco ni en el conte
   assert.doesNotMatch(css, /animation:\s*mancha-[ab]/);
   assert.doesNotMatch(css, /\.marco-panel::(before|after) \{ animation/);
 });
+
+test("#10 sin salto al cargar: lugar del aviso de salud, fecha reservada y esqueleto con forma de Chats", async () => {
+  const { cookieAvisoSaludNombre, reservarAvisoSalud, cookieAvisoSalud } = await import("../../src/lib/aviso-salud");
+  assert.equal(cookieAvisoSaludNombre("coberturas_medicas"), "aviso-salud-coberturas_medicas");
+  assert.equal(cookieAvisoSaludNombre("a;b=c"), "aviso-salud-abc", "el nombre no admite caracteres raros");
+  assert.equal(reservarAvisoSalud("1"), true);
+  assert.equal(reservarAvisoSalud("0"), false);
+  assert.equal(reservarAvisoSalud(undefined), false);
+  assert.match(cookieAvisoSalud("marketing", true), /^aviso-salud-marketing=1; path=\/; max-age=\d+; samesite=lax$/);
+  const marco = leer("src/components/perfiles/marco-perfil.tsx");
+  assert.match(marco, /fallback=\{lugarSalud \? <div className="barra-salud-lugar"/);
+  const barra = leer("src/components/salud/barra-salud.tsx");
+  assert.match(barra, /<RecordarAvisoSalud slug=\{slug\} visible \/>/);
+  assert.match(barra, /return <RecordarAvisoSalud slug=\{slug\} visible=\{false\} \/>/);
+  assert.match(leer("src/app/diseno.css"), /\.barra-salud-lugar \{ min-height:/);
+  assert.match(leer("src/app/panel.css"), /\.encabezado-fecha \{[^}]*min-width: 12rem;[^}]*text-align: right;/);
+  assert.match(leer("src/app/conversaciones/loading.tsx"), /forma="fichas"/);
+  const esq = leer("src/components/ui/esqueleto-pagina.tsx");
+  assert.match(esq, /className="cc-filtros"/);
+  assert.match(esq, /className="cc-fichas"/);
+  assert.match(leer("src/app/oficina/oficina.css"), /\.of3 \.cz-ed-plano \{ order: 1; position: relative;[^}]*height: 72vh/);
+});

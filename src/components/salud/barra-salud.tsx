@@ -6,6 +6,7 @@ import { lecturaSimple } from "@/lib/salud/reglas";
 import { itemsDelPerfil } from "@/lib/salud/por-perfil";
 import { Icono } from "@/components/ui/icono-seccion";
 import { cantidad } from "@/lib/textos/pantalla";
+import { RecordarAvisoSalud } from "@/components/salud/recordar-aviso-salud";
 
 const COLOR: Record<ItemSalud["estado"], string> = {
   rojo: "border-red-300 bg-red-50 text-red-900",
@@ -37,13 +38,15 @@ export async function BarraSalud({ slug }: { slug: string }) {
   const r = resumenSalud(items);
   const verTodo = `/salud?perfil=${encodeURIComponent(slug)}`;
   // Todo en orden: no se muestra nada (menos ruido). El detalle sigue en Inicio › Salud.
-  if (r.rojo === 0 && r.amarillo === 0) return null;
+  // 11/12 (revisión Emil #5): se anota que no hubo aviso, para no reservarle lugar la próxima vez.
+  if (r.rojo === 0 && r.amarillo === 0) return <RecordarAvisoSalud slug={slug} visible={false} />;
   const urgentes = items.filter((i) => i.estado === "rojo").slice(0, 3);
   const mostrar = urgentes.length ? urgentes : items.filter((i) => i.estado === "amarillo").slice(0, 2);
   const titulo = r.rojo ? (r.rojo === 1 ? "Un problema frena la operación" : `${cantidad(r.rojo, "problema")} frenan la operación`) : r.amarillo === 1 ? "Un punto para revisar" : `${cantidad(r.amarillo, "punto")} para revisar`;
   const primero = lecturaSimple(mostrar[0]);
   return (
     <section aria-label="Salud del sistema" className={`barra-salud mb-5 rounded-xl border p-3 ${r.rojo ? COLOR.rojo : COLOR.amarillo}`}>
+      <RecordarAvisoSalud slug={slug} visible />
       {/* Simple: una línea con lo más importante. Los problemas se ven igual en los dos niveles.
           11/12 (revisión Emil #7): en el celular queda solo el título y «Ver qué hacer», en un renglón. */}
       <div className="solo-simple flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
