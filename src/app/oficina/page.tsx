@@ -2,13 +2,16 @@ import Link from "next/link";
 import { preload } from "react-dom";
 import "../cerebro/cerebro.css";
 import "./oficina.css";
+import "./empresa.css";
 import { requirePageSession } from "@/lib/acceso/pagina";
 import { Oficina } from "@/components/cerebro/oficina";
 import { PermisosCodigo } from "@/components/oficina/permisos-codigo";
+import { EmpresaTablero } from "@/components/oficina/empresa-tablero";
 import { InterruptorClaude } from "@/components/ia/interruptor-claude";
 import { Clasico } from "@/components/premium";
 import { leerOficina } from "@/lib/oficina/servidor";
 import { esSector } from "@/lib/oficina/sectores";
+import { estadoEmpresa } from "@/lib/oficina/empresa/servidor";
 
 export const metadata = { title: "Oficina de agentes" };
 export const dynamic = "force-dynamic";
@@ -31,7 +34,8 @@ export default async function OficinaPage({ searchParams }: { searchParams: Prom
   }
   const sp = await searchParams;
   const sector = esSector(sp.sector) ? sp.sector : null;
-  const oficina = await leerOficina();
+  // 11/12: la empresa de agentes (Director, pisos, cola, gasto y Bitácora) se lee en paralelo con la Oficina.
+  const [oficina, empresa] = await Promise.all([leerOficina(), estadoEmpresa()]);
     return (
     <div className="cz of3-pagina" style={FUENTES_OFICINA}>
       <Clasico cerebro>
@@ -73,6 +77,11 @@ export default async function OficinaPage({ searchParams }: { searchParams: Prom
                 <InterruptorClaude ambito="oficina" ayuda="Con esto prendido, Claude ordena las tareas nuevas y corre la arena cuando tocás «Que lo haga Gemini» (con su tope de USD 100, aparte del de Gemini)." />
               </div>
               {oficina ? <Oficina inicial={oficina.tareas} arranqueInicial={oficina.arranque} sector={sector} disparoInicial={oficina.disparo} geminiInicial={oficina.gemini} /> : <p className="cz-muted">No pude leer la oficina ahora. Probá recargar en un rato.</p>}
+            </div>
+          </section>
+          <section id="empresa" className="of3-seccion">
+            <div className="of3-ancho">
+              <EmpresaTablero inicial={empresa} />
             </div>
           </section>
         </main>
