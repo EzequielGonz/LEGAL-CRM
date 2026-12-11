@@ -13,7 +13,7 @@ Estado: **a medias** (el orquestador cortó la sesión). Este informe dice qué 
 | C4 · Webhooks sin límite y «Reprocesar» sin aviso | Arreglado antes (82083573): 4 KB y confirmación «SIN FIRMA». Completado acá: como máximo 120 cuerpos sin firma por hora y por tabla (`debeGuardarSinFirma`), y «Reprocesar» ya no muestra el error crudo. | `src/lib/wasender/entrada.ts`, `src/lib/webhooks/security.ts` |
 | Teléfonos en registros (`campaigns.ts`, `webhooks/security.ts`) | Arreglado antes (f9e13fab, 82083573) | — |
 | C10 · SVG sin limpiar en `dangerouslySetInnerHTML` | Arreglado acá: `limpiarSvg` (lista blanca) antes de pintar | `src/lib/contenido/svg-seguro.ts`; `contenido-etapa3.tsx:244`, `creador-guiado.tsx:234` |
-| C12 · CI sin tipos ni pruebas; falta `npm test` | **Pendiente** (plan abajo) | `.github/workflows/aplicar.yml`, `package.json` |
+| C12 · CI sin tipos ni pruebas; falta `npm test` | Arreglado acá: `npm test`, `npm run test:tipos`, `npm run verificar`; flujo `Verificar` nuevo; `aplicar.yml` corre tipos y pruebas antes de subir y rechaza zips con rutas afuera | `package.json`, `.github/workflows/{verificar,aplicar}.yml` |
 | C11 · Tipos de la base a mano y `as any` | Pendiente por pedido: plan abajo | — |
 
 ## Hecho en esta rama
@@ -33,6 +33,8 @@ Estado: **a medias** (el orquestador cortó la sesión). Este informe dice qué 
 
 5. **SVG (C10).** `limpiarSvg` en `src/lib/contenido/svg-seguro.ts`: lista blanca de etiquetas y atributos de dibujo; saca `script`, `style`, `foreignObject`, `iframe`, comentarios, `on…`, `style=`, `url()` hacia afuera, entidades numéricas; `href` solo `#id` (y en `<image>` también `https://` o `data:image/...;base64`); más de 300 KB no se pinta. Lo usan los dos componentes (único cambio en `src/components`). El diseño propio (`disenoSvg`) sale idéntico. Prueba: `tests/unitarias/svg-seguro.test.ts` (14 ataques).
 
+6. **CI (C12).** `verificar.yml`: en pull requests y subidas a main (sin cambios solo de documentos), `npm ci`, tipos de la app, tipos de las pruebas, lint y `npm test`. Permiso solo de lectura, cancela corridas viejas, 15 min máximo. No compila (lo hace Vercel). `aplicar.yml` (se mantiene): control de rutas del zip y tipos más pruebas antes del push. Arreglada de paso una prueba de texto de Jarvis que miraba la llamada vieja al tope.
+
 ## Crítico nuevo encontrado (código nuevo desde 48a5931)
 
 **N1 · La consulta SQL del agente Claude se puede saltear** (`src/lib/claude/agente/reglas.ts:233-260` y la función `claude_agente_sql_lectura` de 0704, aplicada en producción):
@@ -51,7 +53,6 @@ Plan (pendiente):
 ## Pendiente (en orden)
 
 2. N1: validador, tapado, prueba y migración 0706.
-5. C12: en `package.json`, `test` y `test:tipos`; `.github/workflows/verificar.yml` (pull_request y push a main: typecheck, tipos de pruebas, lint, `npm test`); `aplicar.yml` que corra typecheck y pruebas antes del push, más control de rutas del zip.
 6. Baratas:
    - `marketing/analysis.ts:413` sin el identificador de modelo escrito (usar `identificadorModelo()`);
    - `herramientas-servidor.ts` sin devolver el error crudo de la base al agente;
