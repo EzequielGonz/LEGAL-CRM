@@ -7,7 +7,7 @@
  * vivo (qué ejecuta y qué edita), los archivos cambiados con su diff, los
  * botones de confirmación, «Frenar» y el costo de la sesión.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Markdown } from "@/components/claude/markdown";
 import { PanelCambios } from "@/components/claude-code/panel-cambios";
 import { TarjetaPropuesta } from "@/components/asistente/asistente-panel";
@@ -201,7 +201,23 @@ function TarjetaConfirmacion({ paso, ocupado, alResponder }: { paso: PasoConfirm
   );
 }
 
-export function AgenteClaude({ alUsarChatSimple }: { alUsarChatSimple: () => void }) {
+export function AgenteClaude({
+  alUsarChatSimple,
+  alSaberSiEstaListo,
+  selectorModo,
+  sesionPedida = null,
+  alAbrirChat,
+}: {
+  alUsarChatSimple: () => void;
+  /** Pantalla única (11/12): avisa si el agente puede trabajar; si no, la pantalla cae sola al chat. */
+  alSaberSiEstaListo?: (listo: boolean) => void;
+  /** Selector «Agente / Chat»: va adentro de la caja. */
+  selectorModo?: ReactNode;
+  /** Sesión elegida en la lista del chat: se abre al entrar. */
+  sesionPedida?: string | null;
+  /** Abre un chat de la lista de la izquierda (lo muestra el chat). */
+  alAbrirChat?: (c: { id: string; titulo: string }) => void;
+}) {
   const [estado, setEstado] = useState<EstadoAgente | null>(null);
   const [modelos, setModelos] = useState<EstadoClaude | null>(null);
   const [modeloPreparar, setModeloPreparar] = useState("");
@@ -455,6 +471,38 @@ export function AgenteClaude({ alUsarChatSimple }: { alUsarChatSimple: () => voi
     if (activa) void fetch(`/api/claude/agente/sesiones/${activa.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ preferencia: p }) }).catch(() => null);
   }
 
+  // ---- Pantalla única (11/12): una sola pantalla Claude, sin pestañas. ----
+  // Le avisa a la pantalla si el agente puede trabajar. Si no puede, la pantalla cae al chat y dice por qué.
+  const listo = Boolean(estado && estado.hayClave && estado.migracion && estado.hayTokenGithub && estado.preparado);
+  useEffect(() => {
+    if (estado) alSaberSiEstaListo?.(listo);
+  }, [estado, listo, alSaberSiEstaListo]);
+
+  // Sesión elegida en la lista del chat: se abre una sola vez, cuando la lista ya cargó.
+  const pedidaAbierta = useRef<string | null>(null);
+  useEffect(() => {
+    if (!listo || !sesionPedida || pedidaAbierta.current === sesionPedida) return;
+    const s = sesiones.find((x) => x.id === sesionPedida);
+    if (!s) return;
+    pedidaAbierta.current = sesionPedida;
+    void abrirSesion(s);
+  }, [listo, sesionPedida, sesiones, abrirSesion]);
+
+  // Los chats también se ven en la lista de la izquierda; al tocar uno lo abre el chat.
+  const [chats, setChats] = useState<{ id: string; titulo: string }[]>([]);
+  useEffect(() => {
+    let vivo = true;
+    void fetch("/api/claude/chats", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (vivo && Array.isArray(d?.chats)) setChats(d.chats.map((c: any) => ({ id: String(c.id), titulo: String(c.titulo || "Chat") })));
+      })
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, []);
+
   // Costo de la sesión: el último informado por Anthropic o el guardado.
   const costoCentavos = useMemo(() => {
     const ultimo = [...pasos].reverse().find((p) => p.tipo === "costo" && typeof p.centavos === "number");
@@ -571,6 +619,21 @@ export function AgenteClaude({ alUsarChatSimple }: { alUsarChatSimple: () => voi
             </li>
           ))}
         </ul>
+        {alAbrirChat && chats.length > 0 && (
+          <section aria-label="Chats">
+            <h2 className="cl-grupo">Chats</h2>
+            <ul className="ag-sesiones">
+              {chats.map((c) => (
+                <li key={c.id}>
+                  <button type="button" className="ag-sesion" onClick={() => alAbrirChat(c)}>
+                    <span className="ag-sesion-titulo">{c.titulo}</span>
+                    <span className="ag-sesion-dato">Chat</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </aside>
 
       <section className="cl-centro ag-centro-col" aria-label="Agente">
@@ -704,6 +767,7 @@ export function AgenteClaude({ alUsarChatSimple }: { alUsarChatSimple: () => voi
             }}
           />
           <div className="ag-caja-botones">
+            {selectorModo}
             {trabajando && activa && (
               <button type="button" className="cl-boton cl-boton-parar" onClick={frenar}>
                 Frenar

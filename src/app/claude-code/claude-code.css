@@ -417,3 +417,64 @@
 .cc-uso:empty {
   display: none;
 }
+
+/* Menú «⋯» de la barra de Claude (11/12): Claude Code del panel y claude.ai/code, antes botones sueltos.
+   Este archivo lo cargan /claude y /claude-code, así que el menú se ve igual en las dos. */
+.cl-mas {
+  position: relative;
+  margin-left: auto;
+}
+.cl-mas-boton {
+  min-width: 44px;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.cl-mas-boton[aria-expanded="true"] {
+  color: var(--cl-texto);
+  background: var(--cl-hover);
+}
+.cl-mas :focus-visible {
+  outline: 2px solid var(--cl-acento-2);
+  outline-offset: 2px;
+}
+.cl-mas-lista {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  z-index: 50;
+  width: min(86vw, 18rem);
+  margin: 0;
+  padding: 0.35rem;
+  list-style: none;
+  border: 1px solid var(--cl-borde);
+  border-radius: 0.75rem;
+  background: var(--cl-sup);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+}
+.cl-mas-lista[hidden] {
+  display: none;
+}
+.cl-mas-item {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.1rem;
+  min-height: 44px;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.5rem;
+  color: var(--cl-texto);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+.cl-mas-item:hover {
+  background: var(--cl-hover);
+}
+.cl-mas-detalle {
+  font-size: 0.75rem;
+  color: var(--cl-suave);
+}

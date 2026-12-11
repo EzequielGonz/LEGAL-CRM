@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { conEsperan, type ProfileMetrics } from "@/lib/metrics";
+import type { ProfileMetrics } from "@/lib/metrics";
+import { conEsperan } from "@/lib/cifras/metricas-esperan";
 import { etiquetasCampana, SEGUNDOS_CACHE_CAMPANA } from "@/lib/campaign-metrics";
 
 // 11/12 noche · auditoría C de rendimiento: cifras más baratas, sondeos que traen solo lo que cambió.
@@ -18,7 +19,7 @@ test("métricas: el conteo «esperan» reemplaza la cifra de la base solo si se 
 
 test("métricas: la RPC y el conteo «esperan» salen en paralelo", () => {
   const src = leer("src/lib/metrics.ts");
-  const cuerpo = src.slice(src.indexOf("async function leerProfileMetrics"), src.indexOf("export function conEsperan"));
+  const cuerpo = src.slice(src.indexOf("async function leerProfileMetrics"), src.indexOf("async function contarEsperan"));
   assert.match(cuerpo, /Promise\.all\(\[\s*supabase\.rpc\("profile_metrics"/);
 });
 
