@@ -76,6 +76,8 @@ Desde la máquina de la nube las landings devuelven el control de seguridad de V
 |---|---|---|
 | Personaje y animación | Sumado (`26dee00`, `f93a811`, `68b621f`) | Boca por sílabas (visemas), noche real con luz cálida sobre los objetos, personaje con oficio de animación (anticipación, arcos, pelo y ropa que siguen, parpadeo variable, mirada), rodilla rehecha |
 | Revisión, retención y estáticos | Sumado (`86bf90a`) | Revisión con voz contra guion (faster-whisper), detector de cuadros partidos calibrado, franjas y letra mínima; reel con problemas sale `REV` y no se publica. `validar_plan.py` exige 8–9 escenas, 25–30 s, gancho de 10 palabras y corte de patrón. Estáticos con mano en la portada, ilustración por lámina, historias con encuesta y sin huecos |
-| Escenas, objetos y música | En curso | Objetos nuevos, ticket que se estira, cierre por marca, corte limpio en vez de barrido, música en capas |
+| Escenas, objetos y música | Sumado (`059c8a2`, `8c0a518`) | Radiografía con lupa, casco, termómetro, celular con «ALTA MÉDICA» en el gancho de VITA, presupuesto que sale de la impresora renglón por renglón en Autos, letra mínima 40 px registrada, objeto arriba y subtítulo abajo, corte limpio en vez de barrido, placa de cierre por marca de 2 s, sonidos sincronizados y música en capas hecha por código (−14 LUFS, música 14 dB bajo la voz) |
 
 Cada reel tarda ~25 s más por la transcripción.
+
+Prueba de humo del motor completo (11/12 10:30): `vita-1211-r1`, 31,5 s, −14 LUFS, revisión con voz: 0 problemas y 0 avisos.
