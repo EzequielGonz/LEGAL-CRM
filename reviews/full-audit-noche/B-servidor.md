@@ -223,6 +223,65 @@ Los mismos de la mirada 1, más:
 - Paridad de entornos: A REVISAR (Preview comparte la base; duplicado de ejemplos de entorno).
 - Observabilidad: BIEN. Registros con prefijo (`[presupuesto]`, `[gasto-sin-registrar]`, `[webhook]`), sin teléfonos.
 
+## Mirada 3 · Mantenimiento del repo (`audit-suite:audit-as-repo-maintainer`)
+
+**Resumen.** Desde 48a5931 cambiaron 350 archivos (+31 226 / −2 885). Las convenciones del proyecto se respetan:
+- reglas puras en `src/lib` con prueba;
+- migraciones numeradas y repetibles;
+- textos en rioplatense.
+
+Las deudas son viejas: tipos de la base a mano, 1 389 `as any` en `src/**/*.ts` y 29 supresiones (`eslint-disable`, `@ts-…`).
+
+### Archivos revisados
+- `package.json`, `.github/workflows/**`, `.env.example` y `env.example`;
+- `tests/unitarias/*` (los que tocan presupuesto, webhooks, agente, Jarvis y SVG);
+- los archivos nuevos de esta rama.
+
+### Veredicto: APROBADO CON CAMBIOS
+
+### Críticos
+
+| # | Problema | Convención | Estado |
+|---|---|---|---|
+| R-C1 | Tipos de la base escritos a mano y `as any` en cada `.from()` (C11) | Tipos estrictos | Pendiente por pedido: plan en «C11 · plan corto» |
+
+### Recomendaciones
+
+| # | Problema | Estado |
+|---|---|---|
+| R-R1 | Copia anidada `.github/workflows/.github/workflows/aplicar.yml` (nunca corría y confunde) | Arreglado: archivada en `docs/archivo/flujos/` (commit de este paso) |
+| R-R2 | Dos ejemplos de entorno (`.env.example` y `env.example`) que ya difieren | Pendiente: decidir cuál queda y archivar el otro (no se borra sin decidir cuál usan los dueños) |
+| R-R3 | Pruebas que leen el código como texto (`readFileSync` + regex) se rompen con cambios de forma | Pendiente: sirven de candado; se ajustó una (Jarvis). Preferir probar la función pura cuando exista |
+| R-R4 | Cuatro copias del control de CRON_SECRET | Pendiente (ver B-R3) |
+
+### Lista de convenciones
+
+| Convención | Estado | Notas |
+|---|---|---|
+| Lugar de los archivos | Bien | `svg-seguro.ts` en `src/lib/contenido`; reglas en `reglas.ts` de cada módulo |
+| Nombres | Bien | En español, como el resto del módulo |
+| Exportaciones centrales | No aplica | El proyecto importa directo del archivo |
+| Orden de imports | Bien | Lo controla `next lint` |
+| Tipos importados con `type` | Bien | `type ModoTope`, `type LecturaGuardada` |
+| Alias `@/` | Bien | — |
+| Código muerto | Bien | Se sacó la constante `LIBRE`, que ya no se usa; la copia anidada quedó archivada |
+| Registros con prefijo | Bien | `[presupuesto]`, `[webhook]`, `[wasender]` (el proyecto usa `console.*` con prefijo, sin logger) |
+| Sin supresiones nuevas | Bien | Ninguna nueva en esta rama |
+| Migraciones (numeradas, repetibles, sin borrar, RLS) | Bien | 0706: `create or replace`, sin tablas nuevas, sin permisos para la clave pública |
+
+### Reutilización
+- `limpiarSvg` reutiliza la idea de `escapar` de `brief.ts`, pero va aparte, porque limpia SVG ajenos.
+- `decidirSinLectura` reutiliza `evaluarPresupuesto` y `mesAr`.
+- `debeGuardarSinFirma` vive junto a `limitarCuerpoSinFirma`.
+- `taparTexto` ya existía y se reutilizó para el error de la base.
+
+### Detalle del veredicto
+- Organización: BIEN.
+- Nombres: BIEN.
+- Imports: BIEN.
+- Reutilización: BIEN.
+- Lint y tipos: A REVISAR (deuda vieja de `as any`; nada nuevo).
+
 ## Pendiente (en orden)
 
 6. Baratas:
