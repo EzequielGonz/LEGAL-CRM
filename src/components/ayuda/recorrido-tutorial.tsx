@@ -64,6 +64,8 @@ export function RecorridoTutorial() {
   const paso = pasos[Math.min(indice, pasos.length - 1)];
 
   const empezar = useCallback(() => {
+    // 11/12 (Dirección): router.push("/cerebro#mapa") desde /cerebro no dispara «hashchange»: se relee al abrir.
+    setHash(window.location.hash);
     previo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setIndice(0);
     setAbierto(true);
@@ -125,10 +127,36 @@ export function RecorridoTutorial() {
     };
   }, [abierto, paso]);
 
-  // El foco va al título del paso para que el lector de pantalla lo lea.
+  // El foco va al título al abrir, para que el lector de pantalla lea el paso. 11/12 (Dirección): al pasar de paso
+  // el foco se queda en el botón que se apretó (así no hay que volver con Tab 3 o 4 veces) y el paso nuevo se
+  // anuncia en la región «tutorial-anuncio».
   useEffect(() => {
     if (abierto) titulo.current?.focus({ preventScroll: true });
+  }, [abierto]);
+  useEffect(() => {
+    if (!abierto) return;
+    const enTarjeta = tarjeta.current?.contains(document.activeElement);
+    if (!enTarjeta) titulo.current?.focus({ preventScroll: true });
   }, [abierto, indice]);
+
+  // 11/12 (Dirección): la tarjeta no es modal. Escape la cierra desde cualquier lugar (si no hay un diálogo modal
+  // abierto encima) y F6 devuelve el foco a la tarjeta, para quien salió a la página con Tab.
+  useEffect(() => {
+    if (!abierto) return;
+    const alTeclear = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        terminar();
+      } else if (e.key === "F6" && !tarjeta.current?.contains(document.activeElement)) {
+        e.preventDefault();
+        titulo.current?.focus({ preventScroll: true });
+      }
+    };
+    window.addEventListener("keydown", alTeclear);
+    return () => window.removeEventListener("keydown", alTeclear);
+  }, [abierto, terminar]);
 
   if (!abierto) return null;
   const ultimo = indice >= pasos.length - 1;
@@ -155,7 +183,7 @@ export function RecorridoTutorial() {
         role="dialog"
         aria-modal="false"
         aria-labelledby="tutorial-titulo"
-        aria-describedby="tutorial-texto"
+        aria-describedby="tutorial-progreso tutorial-texto"
         className="tutorial-tarjeta"
         data-centrada={caja ? undefined : "1"}
         style={estiloTarjeta}
@@ -167,7 +195,7 @@ export function RecorridoTutorial() {
           }
         }}
       >
-        <p className="tutorial-progreso">
+        <p id="tutorial-progreso" className="tutorial-progreso">
           {pantalla ? tituloRecorrido(pantalla) : "Modo tutorial"}
           {pasos.length > 1 && <span> · {textoProgreso(indice, pasos.length)}</span>}
         </p>
@@ -177,6 +205,10 @@ export function RecorridoTutorial() {
         <p id="tutorial-texto" className="tutorial-texto">
           {paso.texto}
         </p>
+        <p className="sr-only" role="status" aria-live="polite">
+          {indice > 0 ? `${textoProgreso(indice, pasos.length)}. ${paso.titulo}. ${paso.texto}` : ""}
+        </p>
+        <p className="sr-only">Escape cierra el recorrido. F6 vuelve a esta tarjeta.</p>
         <div className="tutorial-botones">
           <button type="button" className="tutorial-saltar" onClick={terminar}>
             {ultimo ? "Cerrar" : "Saltar"}

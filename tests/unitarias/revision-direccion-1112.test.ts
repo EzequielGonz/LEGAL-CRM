@@ -109,3 +109,13 @@ test("búsqueda en el celular: «Cerrar» en vez de «Esc», sin ayuda de teclas
   const css = readFileSync("src/components/ayuda/ayuda.css", "utf8");
   assert.match(css, /@media \(pointer: coarse\)[\s\S]*\.paleta-pie-teclas \{ display: none; \}/);
 });
+
+test("tutorial con teclado: Escape global, F6 vuelve a la tarjeta, el paso se anuncia y el hash se relee", () => {
+  const comp = readFileSync("src/components/ayuda/recorrido-tutorial.tsx", "utf8");
+  assert.match(comp, /aria-describedby="tutorial-progreso tutorial-texto"/);
+  assert.match(comp, /id="tutorial-progreso"/);
+  assert.match(comp, /window\.addEventListener\("keydown", alTeclear\)/);
+  assert.match(comp, /e\.key === "F6"/);
+  assert.match(comp, /role="status" aria-live="polite"/);
+  assert.match(comp, /const empezar = useCallback\(\(\) => \{[\s\S]{0,200}setHash\(window\.location\.hash\)/);
+});
