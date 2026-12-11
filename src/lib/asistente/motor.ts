@@ -37,6 +37,7 @@ import { cifrasDeEspera } from "@/lib/cifras";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { conLimite, historialLiviano, motivoDePausaLegible, JarvisSinTiempoError, PLAZOS_JARVIS, planDeHerramientas, plazoParaHerramienta, plazoParaLlamada, SALIDA_HERRAMIENTA_VENCIDA, salidaLiviana, type ParcialesJarvis } from "@/lib/jarvis/sin-ia";
 import { bucleConHerramientasClaude } from "@/lib/claude/bucle";
+import { contextoDelCerebro } from "@/lib/cerebro/nucleo/contexto-servidor";
 import type { MotorClaude } from "@/lib/ia/motor";
 import { DECLARACIONES_LABORATORIO, NOMBRES_LABORATORIO, REGLAS_LABORATORIO, ejecutarHerramientaLaboratorio } from "@/lib/laboratorio/asistente";
 
@@ -741,6 +742,8 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
       return r;
     };
   }
+  // Orden 22: Jarvis toma su contexto del núcleo común del Cerebro (con «Este perfil», solo ese rubro).
+  sistemaJarvis = [sistemaJarvis, await contextoDelCerebro({ para: "jarvis", perfil: alcance.tipo === "perfil" ? alcance.perfil : null })].filter(Boolean).join("\n\n");
 
   const uso: UsoModelo = { entrada: 0, salida: 0, razonamiento: 0, llamadas: 0 };
   const usadas = new Set<string>();

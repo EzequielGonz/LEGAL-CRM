@@ -172,3 +172,14 @@ export function resumenDeHerramientas(usadas: readonly { nombre: string; ok?: bo
   const lista = [...cuenta.entries()].map(([n, c]) => (c > 1 ? `${n} ×${c}` : n)).join(", ");
   return `${usadas.length} ${usadas.length === 1 ? "paso" : "pasos"}: ${lista}`;
 }
+
+/** «Dejó 2 propuestas para confirmar (mover_etapa, derivar) y 1 borrador.» Solo tipos: sin títulos ni nombres. Pura. */
+export function queHizoConPropuestas(tipos: readonly string[], borradores: number): string {
+  const partes: string[] = [];
+  if (tipos.length > 0) {
+    const unicos = [...new Set(tipos)].join(", ");
+    partes.push(`${tipos.length} ${tipos.length === 1 ? "propuesta" : "propuestas"} para confirmar (${unicos})`);
+  }
+  if (borradores > 0) partes.push(`${borradores} ${borradores === 1 ? "borrador" : "borradores"} de mensaje`);
+  return partes.length ? `Dejó ${partes.join(" y ")}.` : "Respondió sin acciones.";
+}
