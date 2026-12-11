@@ -84,6 +84,15 @@ export function marcaDe(slug: unknown): Marca {
   return MARCAS[temaDe(slug)];
 }
 
+/**
+ * Logo oficial de la marca (el original de la guía, el mismo de siempre). El panel usa su
+ * versión PNG (`MARCAS[slug].logo`, 320 px, recortada para la placa); las piezas de Contenido y
+ * el brief usan este (11/12, revisión del retoque).
+ */
+export function logoOficialDe(slug: unknown): string {
+  return `/logos/${temaDe(slug)}.svg`;
+}
+
 /* ───────────── Colores: una sola clave ───────────── */
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -133,7 +142,7 @@ export interface MarcaResuelta extends Marca {
   logoPanel: string;
   /** De dónde salió el logo del panel, para mostrarlo en Configuración. */
   origenLogo: "configuracion" | "original";
-  /** Logo de las piezas de Contenido (si no hay uno propio, el del panel). */
+  /** Logo de las piezas de Contenido: el de la landing, el cargado en Configuración o el oficial (nunca el PNG del panel). */
   logoPiezas: string;
   colores: Record<string, string>;
 }
@@ -141,8 +150,8 @@ export interface MarcaResuelta extends Marca {
 /**
  * Marca efectiva de un perfil. Prioridad: lo guardado en Configuración
  * (`logo_panel`, `nombre_publico`, `colores`) → valores por defecto de
- * `MARCAS`. El logo de las piezas usa `logo_ref` (el de la landing) y, si no
- * hay, el del panel.
+ * `MARCAS`. El logo de las piezas usa `logo_ref` (el de la landing); si no
+ * hay, el cargado en Configuración y, si tampoco, el oficial (`logoOficialDe`).
  */
 export function resolverMarca(slug: unknown, fila?: FilaMarca | null): MarcaResuelta {
   const base = marcaDe(slug);
@@ -155,7 +164,8 @@ export function resolverMarca(slug: unknown, fila?: FilaMarca | null): MarcaResu
     logo: logoPanel,
     logoPanel,
     origenLogo: propio ? "configuracion" : "original",
-    logoPiezas: logoValido(fila?.logo_ref) ?? logoPanel,
+    // Nunca el PNG del panel: logo de la landing, el cargado en Configuración o el oficial.
+    logoPiezas: logoValido(fila?.logo_ref) ?? propio ?? logoOficialDe(slug),
     colores,
   };
 }
