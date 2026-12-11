@@ -119,3 +119,123 @@ def musica_loop(marca, T):
     m = musica(marca, T + 1.3, [])[:int(T * SR)]
     k = int(.06 * SR); m[:k] *= np.linspace(0, 1, k); k2 = int(.25 * SR); m[-k2:] *= np.linspace(1, .35, k2)
     return m
+
+
+# ---------------------------------------------------------------- música en capas v2 (11/12)
+# Todo sintetizado acá (sin muestras ni licencias): pad estéreo con coro, bajo, batería con swing y dinámica,
+# arpegio en ping-pong con eco, campanas FM de contramelodía y reverb por convolución. La mezcla deja un hueco
+# en la zona de la voz (1-4 kHz), se corta antes de cada impacto y resuelve en la tónica en el cierre.
+def _fft_conv(x, h):
+    n = len(x) + len(h) - 1; m = 1 << (n - 1).bit_length()
+    return np.fft.irfft(np.fft.rfft(x, m) * np.fft.rfft(h, m), m)[:len(x)]
+def reverb(st, dur=1.8, mezcla=.22, pre=.018):
+    """st: (n, 2). IR de ruido con caída exponencial, distinta en cada canal (da ancho)."""
+    r = np.random.default_rng(21); n = int(dur * SR); t = np.arange(n) / SR; out = np.zeros_like(st)
+    for c in range(2):
+        ir = r.standard_normal(n) * np.exp(-t * 6.9 / dur); ir = bp(ir, 180, 7000); ir[:int(pre * SR)] = 0; ir /= np.sqrt(np.sum(ir ** 2)) + 1e-9
+        out[:, c] = _fft_conv(st[:, c], ir)
+    return st * (1 - mezcla * .5) + out * mezcla
+def eco(st, t_eco, fb=.32, mezcla=.28, veces=4):
+    out = st.copy(); d = int(t_eco * SR)
+    for k in range(1, veces + 1):
+        g = mezcla * fb ** (k - 1); src = st[:-d * k] if d * k < len(st) else None
+        if src is None: break
+        if k % 2: out[d * k:, 0] += src[:, 1] * g; out[d * k:, 1] += src[:, 0] * g   # ping-pong
+        else: out[d * k:] += src * g
+    return out
+def hueco_voz(x):
+    """baja la música donde vive la voz (sin tocar graves ni brillo): más claridad sin subir la voz."""
+    X = np.fft.rfft(x, axis=0); f = np.fft.rfftfreq(x.shape[0], 1 / SR)
+    g = 1 - .5 * np.exp(-((np.log2(np.maximum(f, 1) / 2000)) ** 2) / (2 * .55 ** 2))
+    return np.fft.irfft(X * g[:, None], x.shape[0], axis=0)
+def pan(x, p):  # p -1..1 (potencia constante)
+    a = (p + 1) * np.pi / 4; return np.stack([x * np.cos(a), x * np.sin(a)], 1)
+def addst(buf, t, x, g=1.0, p=0.0):
+    i = int(max(0, t) * SR); j = min(len(buf), i + len(x))
+    if i < len(buf): buf[i:j] += pan(x[:j - i] * g, p)
+def pad2(fs, d):
+    """acorde con dos osciladores desafinados por voz, uno a cada lado (coro) y filtro que respira."""
+    n = int(d * SR); t = np.arange(n) / SR; L = np.zeros(n); R = np.zeros(n)
+    for f in fs:
+        for det, ch in ((-.0045, 0), (.0045, 1)):
+            ff = f * (1 + det); v = np.sin(2 * np.pi * ff * t) + .4 * np.sin(2 * np.pi * 2 * ff * t + .3) + .16 * np.sin(2 * np.pi * 3 * ff * t + .7)
+            (L if ch == 0 else R)[:] += v * (1 + .15 * np.sin(2 * np.pi * .3 * t + ch))
+    e = np.minimum(1, t / .35) * np.minimum(1, np.maximum(0, d - t) / .5)
+    return np.stack([L, R], 1) * e[:, None] / len(fs) * .1
+def bell(f, d=1.6):
+    n = int(d * SR); t = np.arange(n) / SR; I = 2.4 * np.exp(-t / .25)
+    return np.sin(2 * np.pi * f * t + I * np.sin(2 * np.pi * f * 3.5 * t)) * np.exp(-t / .55) * np.minimum(1, t / .002) * .13
+def snare():
+    n = int(.25 * SR); t = np.arange(n) / SR
+    return (bp(rng.standard_normal(n), 1200, 8000) * np.exp(-t / .05) * .3 + np.sin(2 * np.pi * 190 * t) * np.exp(-t / .03) * .25)
+def shaker(): n = int(.07 * SR); t = np.arange(n) / SR; return bp(rng.standard_normal(n), 5000, 12000) * np.sin(np.pi * t / .07) ** 2 * .1
+
+ESTILO2 = {  # bpm y progresiones de siempre; cada marca con su textura
+  'vita': dict(swing=.0, kit='suave', arp='keys', arp_pat=[0, 1, 2, 1], arp_div=2, bell=True, hats=2, eco=.75),
+  'cob': dict(swing=.12, kit='suave', arp='marimba', arp_pat=[0, 2, 1, 2, 0, 2, 1, 3], arp_div=4, bell=True, hats=2, eco=.5),
+  'autos': dict(swing=0, kit='4x4', arp='pluck', arp_pat=[0, 1, 2, 3, 2, 1, 2, 3], arp_div=4, bell=False, hats=4, eco=.375),
+  'mkt': dict(swing=.18, kit='trap', arp='pluck', arp_pat=[0, 2, 1, 3, 0, 2, 3, 1], arp_div=4, bell=True, hats=4, eco=.375),
+}
+def musica2(marca, T, quiebres=(), cierre=None):
+    E = ESTILO[marca]; X = ESTILO2[marca]; beat = 60 / E['bpm']; bar = 4 * beat; N = int((T + 2) * SR)
+    PAD = np.zeros((N, 2)); ARP = np.zeros((N, 2)); BAT = np.zeros((N, 2)); BAJ = np.zeros((N, 2)); CAM = np.zeros((N, 2))
+    r = np.random.default_rng(len(marca) * 7 + int(T * 10))
+    corta = lambda tb: any(a <= tb < b for a, b in quiebres)
+    sw = lambda j, div: (X['swing'] * beat / div) if j % 2 else 0.0
+    nbar = 0; t = 0.0
+    while t < T + bar:
+        root, ch = E['prog'][nbar % 4]
+        fin = cierre is not None and t >= cierre - .02
+        if fin: root, ch = E['prog'][0]  # el cierre resuelve en la tónica
+        intro = nbar == 0
+        addst(PAD, t, pad2([n2f(m) for m in ch] + [n2f(ch[0] - 12)], bar + .6)[:, 0], E['padv'], -.35)
+        addst(PAD, t, pad2([n2f(m) for m in ch] + [n2f(ch[0] - 12)], bar + .6)[:, 1], E['padv'], .35)
+        # arpegio con los tonos del acorde (y la octava), en ping-pong
+        div = X['arp_div']; tonos = [ch[0], ch[1], ch[2], ch[0] + 12]
+        for j in range(4 * div):
+            tb = t + j * beat / div + sw(j, div)
+            if tb >= T or corta(tb): continue
+            m = tonos[X['arp_pat'][j % len(X['arp_pat'])]] + 12; vel = (.75 + .25 * r.random()) * (1.0 if j % div == 0 else .7)
+            x = keys([n2f(m)], beat * 1.2, .7) if X['arp'] == 'keys' else marimba(n2f(m)) if X['arp'] == 'marimba' else pluck(n2f(m))
+            addst(ARP, tb, x, vel * (.55 if intro else .8), -.45 if j % 2 else .45)
+        # batería con dinámica (sin batería en el primer compás: entra con el gancho ya contado)
+        for k in range(4):
+            tb = t + k * beat
+            if tb >= T or corta(tb) or intro: continue
+            if X['kit'] == '4x4' or k in (0, 2): addst(BAT, tb, kick(), .85 if X['kit'] != 'suave' else .55)
+            if X['kit'] == 'trap' and k == 3 and nbar % 2: addst(BAT, tb + beat * .5, kick(), .55)
+            if k in (1, 3): addst(BAT, tb, clap() if X['kit'] != 'suave' else snare(), .8 if X['kit'] != 'suave' else .45, .05)
+            for h in range(X['hats']):
+                th = tb + h * beat / X['hats'] + sw(h, X['hats']); addst(BAT, th, hat(), (.75 if h % 2 == 0 else .45) * (.8 + .4 * r.random()), .3)
+            if X['kit'] == 'suave': addst(BAT, tb + beat * .5 + sw(1, 2), shaker(), .7, -.4)
+        # bajo
+        for k in range(4):
+            tb = t + k * beat
+            if tb >= T or corta(tb) or intro: continue
+            if E.get('bajo8'): addst(BAJ, tb, bass(n2f(root), beat * .45), 1.0); addst(BAJ, tb + beat / 2, bass(n2f(root), beat * .45), .75)
+            elif k in (0, 2): addst(BAJ, tb, bass(n2f(root), beat * 1.8), 1.0)
+            elif X['kit'] == 'trap' and k == 3: addst(BAJ, tb + beat * .5, bass(n2f(root + 7 - 12 if root > 40 else root + 7), beat * .45), .6)
+        # contramelodía de campanas, una frase cada dos compases
+        if X['bell'] and nbar % 2 == 1 and not intro:
+            for j, m in enumerate([ch[2] + 12, ch[1] + 12, ch[0] + 24]):
+                tb = t + (j * 1.5 + .5) * beat
+                if tb < T and not corta(tb): addst(CAM, tb, bell(n2f(m)), .8, .5 if j % 2 else -.5)
+        t += bar; nbar += 1
+    # antes de cada impacto: sube un barrido y al golpe entra un subgrave
+    for a, b in quiebres:
+        addst(PAD, a, S_whoosh(max(.2, b - a), 300, 6000) * np.linspace(0, 1, int(max(.2, b - a) * SR)) * 1.4, .5)
+        addst(BAJ, b, kick(), .9)
+    if cierre is not None:
+        root, ch = E['prog'][0]
+        for j, m in enumerate([ch[0] + 12, ch[1] + 12, ch[2] + 12, ch[0] + 24]): addst(CAM, cierre + .05 + j * .06, bell(n2f(m), 2.2), .7, -.4 + j * .27)
+    ARP = eco(ARP, beat * X['eco'])
+    hum = reverb(PAD + ARP + CAM, 1.9, .3)
+    mus = hum + BAT * .9 + BAJ
+    mus = hueco_voz(mus[:int(T * SR)])
+    return mus * .9
+
+def musica_loop2(marca, T, quiebres=(), cierre=None):
+    """Música en capas, estéreo, de largo T, que cierra en loop (sin fundido largo)."""
+    m = musica2(marca, T, quiebres, cierre)
+    k = int(.06 * SR); m[:k] *= np.linspace(0, 1, k)[:, None]; k2 = int(.25 * SR); m[-k2:] *= np.linspace(1, .35, k2)[:, None]
+    return m

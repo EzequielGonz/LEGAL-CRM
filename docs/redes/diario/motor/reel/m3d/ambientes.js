@@ -42,8 +42,9 @@ export const UTILERIA = {
     ['hanging_industrial_lamp', {x: -1.3, z: -1.4, y: 2.45, alto: 1.15}], ['hanging_industrial_lamp', {x: 1.3, z: -1.4, y: 2.45, alto: 1.15}],
     ['potted_plant_02', {x: -4.4, z: -2.6, alto: .95}], ['planter_box_01', {x: 4.4, z: -2.85, alto: .42}],
   ],
-  taller: [ // salón de concesionaria: auto a estrenar tapado, sala de espera, escritorio de ventas
-    ['covered_car', {x: -.7, z: -1.3, rot: 1.25, alto: 1.45}], ['metal_office_desk', {x: 4.2, z: .5, rot: -P2, alto: .79}], ['classic_laptop', {x: 4.2, z: .5, y: .79, rot: -1.9, alto: .3}],
+  taller: [ // salón de concesionaria: sala de espera y escritorio de ventas (el auto lo pone mundo.js)
+    // el auto 0 km es de código (auto0km en mundo.js): el modelo tapado parecía un garaje, no un salón
+    ['metal_office_desk', {x: 4.2, z: .5, rot: -P2, alto: .79}], ['classic_laptop', {x: 4.2, z: .5, y: .79, rot: -1.9, alto: .3}],
     ['ArmChair_01', {x: 3.6, z: -2.2, rot: -.4, alto: 1.0}], ['coffee_table_round_01', {x: 2.6, z: -1.8, alto: .42}],
     ['potted_plant_02', {x: -3.6, z: -2.6, alto: 1.0}], ['potted_plant_02', {x: 2.6, z: -2.75, alto: 1.0}], ['planter_box_01', {x: -5.4, z: -1.0, rot: P2, alto: .42}],
   ],

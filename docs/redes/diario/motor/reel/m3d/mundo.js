@@ -158,6 +158,32 @@ export function crearMundo(canvas, M, opt) {
     for (const z of [-.6, .6]) { const f = new THREE.Mesh(new THREE.BoxGeometry(.05, .14, .34), new THREE.MeshStandardMaterial({color: '#fff', emissive: '#fff4d6', emissiveIntensity: .8})); f.position.set(2.16, .85, z); g.add(f); }
     return g; }
   mundo.autoSimple = autoSimple;
+  // auto 0 km de exhibición (11/12): carrocería por perfil extruido con laca brillante, vidrios oscuros, llantas
+  // de aleación, faros LED y plataforma giratoria con aro de luz. Sin marcas ni patentes.
+  function auto0km(col, aro) { const g = new THREE.Group(); const pint = new THREE.MeshPhysicalMaterial({color: col, roughness: .18, metalness: .55, clearcoat: 1, clearcoatRoughness: .04});
+    const perfil = (pts, prof, m, bev = .07) => { const sh = new THREE.Shape(); pts.forEach(([x, y], i) => i ? sh.lineTo(x, y) : sh.moveTo(x, y));
+      const geo = new THREE.ExtrudeGeometry(sh, {depth: prof, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 4, curveSegments: 12}); geo.translate(0, 0, -prof / 2);
+      const me = new THREE.Mesh(geo, m); me.castShadow = me.receiveShadow = true; g.add(me); return me; };
+    perfil([[2.18, .34], [2.24, .6], [2.02, .8], [.95, .98], [-1.82, 1.0], [-2.16, .92], [-2.2, .36]], 1.62, pint, .1);
+    perfil([[.92, .99], [.3, 1.33], [-1.02, 1.32], [-1.8, 1.0]], 1.44, new THREE.MeshPhysicalMaterial({color: '#141b24', roughness: .05, metalness: .8, clearcoat: 1}), .05);
+    const techo = new THREE.Mesh(new RoundedBoxGeometry(1.36, .07, 1.5, 3, .03), pint); techo.position.set(-.36, 1.37, 0); g.add(techo);
+    const pilar = new THREE.Mesh(new THREE.BoxGeometry(.09, .36, 1.52), pint); pilar.position.set(-.3, 1.16, 0); g.add(pilar);
+    const negro = mat({color: '#0c0e12', roughness: .4}); const cromo = mat({color: '#d7dbe0', metalness: 1, roughness: .15});
+    const grilla = new THREE.Mesh(new THREE.BoxGeometry(.06, .16, 1.0), negro); grilla.position.set(2.27, .5, 0); g.add(grilla);
+    const led = (x, y, w, c, e) => { const b = new THREE.Mesh(new THREE.BoxGeometry(.05, .05, w), new THREE.MeshStandardMaterial({color: c, emissive: e, emissiveIntensity: 2.2})); b.position.set(x, y, 0); g.add(b); };
+    for (const z of [-.6, .6]) { const f = new THREE.Mesh(new THREE.BoxGeometry(.06, .07, .36), new THREE.MeshStandardMaterial({color: '#fff', emissive: '#eaf4ff', emissiveIntensity: 2.5})); f.position.set(2.22, .7, z); g.add(f); }
+    led(-2.21, .84, 1.45, '#ff3b30', '#ff2a20');
+    for (const z of [-.86, .86]) { const esp = new THREE.Mesh(new RoundedBoxGeometry(.18, .1, .12, 2, .03), pint); esp.position.set(.75, 1.02, z); g.add(esp);
+      const zoc = new THREE.Mesh(new THREE.BoxGeometry(3.2, .1, .02), negro); zoc.position.set(0, .4, z * .96); g.add(zoc); }
+    for (const x of [-1.38, 1.38]) for (const z of [-.8, .8]) { const r = new THREE.Group(); r.position.set(x, .37, z); g.add(r);
+      const goma = new THREE.Mesh(new THREE.CylinderGeometry(.37, .37, .24, 28), mat({color: '#111214', roughness: .85})); goma.rotation.x = Math.PI / 2; r.add(goma);
+      const llanta = new THREE.Mesh(new THREE.CylinderGeometry(.25, .25, .25, 24), cromo); llanta.rotation.x = Math.PI / 2; r.add(llanta);
+      for (let k = 0; k < 5; k++) { const ra = new THREE.Mesh(new THREE.BoxGeometry(.05, .4, .02), mat({color: '#2b2f36', metalness: .6, roughness: .3})); ra.rotation.z = k * Math.PI * 2 / 5; ra.position.z = z > 0 ? .13 : -.13; r.add(ra); }
+      const arco = new THREE.Mesh(new THREE.TorusGeometry(.43, .05, 8, 24, Math.PI), negro); arco.position.set(x, .37, z * 1.01); g.add(arco); }
+    // plataforma de exhibición con aro de luz
+    const base = new THREE.Group(); const disco = new THREE.Mesh(new THREE.CylinderGeometry(2.9, 3.0, .14, 72), mat({color: '#1a1f29', roughness: .22, metalness: .3})); disco.position.y = .07; disco.receiveShadow = true; base.add(disco);
+    const anillo = new THREE.Mesh(new THREE.TorusGeometry(2.95, .03, 8, 96), new THREE.MeshStandardMaterial({color: aro, emissive: aro, emissiveIntensity: 3})); anillo.rotation.x = Math.PI / 2; anillo.position.y = .14; base.add(anillo);
+    const todo = new THREE.Group(); g.position.y = .14; todo.add(base); todo.add(g); return todo; }
 
   // ----- set INTERIOR (x = 200): ambiente porteño con ventanal a la calle -----
   function setInterior(variante) { const g = new THREE.Group(); const X = 200; const cfg = {
@@ -192,11 +218,19 @@ export function crearMundo(canvas, M, opt) {
       const pl = new THREE.PointLight('#ffcf8f', 6, 7, 1.6); pl.position.set(X + x, y - .3, z); g.add(pl); const cab = new THREE.Mesh(new THREE.CylinderGeometry(.01, .01, Hh - y, 4), mHierro); cab.position.set(X + x, (Hh + y) / 2, z); g.add(cab); };
     const util = (UTILERIA[variante] || UTILERIA.casa).filter(([n]) => MOD[n]);
     if (util.length) { for (const [n, o] of util) g.add(instancia(MOD[n], {...o, x: X + o.x}));
-      if (variante === 'local') { caja(3.6, 1.05, .9, 0, .52, -1.9, madera); caja(3.7, .06, 1.0, 0, 1.06, -1.9, mat({color: '#d9cdb5', roughness: .4})); }
-      if (variante === 'taller') { piso.material = mat({color: '#c9ccd2', roughness: .12, metalness: .25}); for (const x of [-3, 0, 3]) { const sp = new THREE.SpotLight('#ffffff', 40, 12, .5, .6, 1.4); sp.position.set(X + x, 3.4, -.5); sp.target.position.set(X + x, 0, -1.5); g.add(sp); g.add(sp.target); } }
+      if (variante === 'local') { piso.material = mat({color: '#a99a84', roughness: .5}); const mad2 = mat({color: '#5e4330', roughness: .55}); caja(2.8, 1.0, .85, .2, .5, -1.95, mad2); caja(2.9, .06, .95, .2, 1.03, -1.95, mat({color: '#cfc3ab', roughness: .35}));
+        // aberturas de aluminio apoyadas contra la pared (el rubro del local), sin carteles
+        const alu = mat({color: '#c3c8cf', metalness: .8, roughness: .3}); const vid = new THREE.MeshPhysicalMaterial({color: '#bcd6e6', roughness: .05, metalness: .1, transmission: .6, transparent: true, opacity: .55});
+        for (const [x, w, h, inc] of [[4.85, .95, 1.55, .13], [5.35, .8, 1.3, .18], [-1.55, .7, 1.2, .16]]) { const ab = new THREE.Group(); ab.position.set(X + x, 0, z0 + .28 + Math.sin(inc) * h * .5); ab.rotation.x = -inc;
+          for (const [bw, bh, bx, by] of [[w, .05, 0, h], [w, .05, 0, .03], [.05, h, -w / 2, h / 2], [.05, h, w / 2, h / 2], [.04, h, 0, h / 2]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, .05), alu); b.position.set(bx, by, 0); b.castShadow = true; ab.add(b); }
+          const vv = new THREE.Mesh(new THREE.PlaneGeometry(w - .06, h - .06), vid); vv.position.set(0, h / 2, 0); ab.add(vv); g.add(ab); } }
+      if (variante === 'taller') { piso.material = mat({color: '#454b55', roughness: .16, metalness: .3});
+        const a = auto0km(M.apoyo || '#0E4EB2', M.acc); a.position.set(X - .5, 0, -1.25); a.rotation.y = .42; g.add(a);
+        for (const x of [-2.6, 0, 2.6]) { const tira = new THREE.Mesh(new THREE.BoxGeometry(1.8, .04, .14), new THREE.MeshStandardMaterial({color: '#fff', emissive: '#f4f8ff', emissiveIntensity: 2.4})); tira.position.set(X + x, Hh - .03, -.6); g.add(tira); }
+        for (const x of [-3, 0, 3]) { const sp = new THREE.SpotLight('#ffffff', 40, 12, .5, .6, 1.4); sp.position.set(X + x, 3.4, -.5); sp.target.position.set(X + x, 0, -1.5); g.add(sp); g.add(sp.target); } }
       if (variante !== 'local' && variante !== 'taller') lampara(0, 2.75, -.2);
       // cuadro de pared hecho por código (lienzo con los colores de la marca)
-      { const cx = variante === 'local' ? -3.0 : variante === 'taller' ? -3.4 : 3.4; caja(1.0, .74, .05, cx, 1.75, z0 + .16, mat({color: '#c9b48a', roughness: .5})); caja(.86, .6, .02, cx, 1.75, z0 + .2, mat({color: sh(M.apoyo, .15), roughness: .8})); caja(.5, .3, .025, cx + .12, 1.68, z0 + .21, mat({color: M.acc, roughness: .7})); }
+      { const cx = variante === 'local' ? 4.55 : variante === 'taller' ? -3.4 : 3.4; caja(1.0, .74, .05, cx, variante === 'local' ? 2.15 : 1.75, z0 + .16, mat({color: '#c9b48a', roughness: .5})); caja(.86, .6, .02, cx, variante === 'local' ? 2.15 : 1.75, z0 + .2, mat({color: sh(M.apoyo, .15), roughness: .8})); caja(.5, .3, .025, cx + .12, variante === 'local' ? 2.08 : 1.68, z0 + .21, mat({color: M.acc, roughness: .7})); }
       const lz = new THREE.PointLight(opt.momento === 'noche' ? '#ffb36b' : '#ffe2b8', opt.momento === 'noche' ? 9 : 5, 9, 1.6); lz.position.set(X - .5, 2.4, -.8); g.add(lz);
       S.add(g); return g; }
     if (variante === 'oficina' || variante === 'casa' || !variante) {
