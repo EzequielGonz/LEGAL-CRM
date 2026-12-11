@@ -181,7 +181,7 @@ CLAVES = [
     ('presupuesto', 'ticket'), ('precio', 'ticket'), ('cuota', 'ticket'), ('flete', 'ticket'),
     ('whatsapp', 'celular'), ('chat', 'celular'), ('mensaje', 'celular'), ('respond', 'celular'), ('foto', 'celular'),
     ('casco', 'casco'), ('art ', 'casco'), ('laboral', 'casco'),
-    ('choc', 'auto'), ('0 km', 'auto'), ('usado', 'auto'), ('auto', 'auto'), ('patente', 'auto'),
+    ('choc', 'auto'), ('0 km', 'auto'), ('usado', 'auto'), (' auto ', 'auto'), (' autos ', 'auto'), ('patente', 'auto'),
     ('prepaga', 'credencial'), ('obra social', 'credencial'), ('cartilla', 'credencial'), ('credencial', 'credencial'),
     ('plazo', 'calendario'), ('vence', 'calendario'), ('por ano', 'calendario'), ('anos', 'calendario'), ('dias', 'calendario'),
     ('hora', 'reloj'), ('tarde', 'reloj'), ('demora', 'reloj'),

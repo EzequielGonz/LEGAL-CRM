@@ -455,8 +455,20 @@ def anillo(m, fig, fondo, tam=260):
 
 def l_dato(m, l, fondo='osc', escala=1.0):
     T = TEMAS[m]['t']
-    fig = l.get('cifra') or l.get('titulo')
-    cab = l.get('titulo') if l.get('cifra') else ''
+    if not l.get('cifra'):
+        # Sin cifra corta, el título va como título (no como cifra gigante) con el objeto al lado.
+        o = objeto_de(m, l)
+        lado = obj(m, fondo, o, w=200, h=200, rot=4, flujo=True)
+        fila = (f'<div style="display:flex;align-items:center;gap:40px;width:100%">'
+                f'<div style="flex:1;min-width:0">{tx("t", l.get("titulo"), int(T * 0.92 * escala), 66)}</div>{lado}</div>')
+        inner = fila + '<div class="regla" style="margin:44px 0 36px"></div>'
+        if l.get('cuerpo'):
+            inner += parrafos(l.get('cuerpo'), int(48 * escala), 40)
+        if l.get('fuente'):
+            inner += f'<div class="fu">{fmt("Fuente: " + l["fuente"])}</div>'
+        return inner, 'sin-obj', fondo
+    fig = l.get('cifra')
+    cab = l.get('titulo')
     o = objeto_de(m, l)
     ring = anillo(m, fig, fondo)
     lado = ring or obj(m, fondo, o, w=220, h=220, rot=4, flujo=True)

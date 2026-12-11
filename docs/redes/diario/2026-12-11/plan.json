@@ -260,7 +260,7 @@
     "palabra": "VACACIONES",
     "laminas": [
      {
-      "titulo": "¿Te avisaron las vacaciones de un día para el otro?",
+      "titulo": "Vacaciones avisadas tarde",
       "cuerpo": "La reforma laboral de 2026 cambió el aviso. Deslizá.",
       "recurso": "contraste"
      },
@@ -270,8 +270,8 @@
       "recurso": "lista"
      },
      {
-      "titulo": "La antigüedad se cuenta al 31 de diciembre",
-      "cuerpo": "Es la que tenés al 31/12 del año de esas vacaciones.",
+      "titulo": "La antigüedad se cuenta al 31/12",
+      "cuerpo": "La que tenés al 31/12 del año de esas vacaciones.",
       "recurso": "dato"
      },
      {
@@ -281,7 +281,7 @@
      },
      {
       "titulo": "El aviso, por escrito",
-      "cuerpo": "Con al menos 30 días de anticipación. Así quedó con la reforma.",
+      "cuerpo": "Con al menos 30 días de aviso. Así quedó con la reforma.",
       "recurso": "dato"
      },
      {
@@ -290,8 +290,8 @@
       "recurso": "lista"
      },
      {
-      "titulo": "Dos datos que pocos saben",
-      "cuerpo": "Empiezan un lunes (o el hábil siguiente si es feriado). Y si te enfermás durante las vacaciones, se interrumpen.",
+      "titulo": "Dos datos clave",
+      "cuerpo": "Empiezan un lunes o el hábil siguiente. Si te enfermás, se interrumpen.",
       "recurso": "dato"
      },
      {
@@ -313,8 +313,8 @@
     "id": "vita-1211-p",
     "hora": "18:00",
     "palabra": "CERTIFICADO",
-    "titulo": "Te fuiste del trabajo y el certificado no llega",
-    "cuerpo": "El empleador tiene 45 días hábiles desde que termina la relación para entregarte los certificados de trabajo, en papel o en formato digital. Escribinos CERTIFICADO al WhatsApp.",
+    "titulo": "¿Te fuiste y el certificado no llega?",
+    "cuerpo": "Tienen 45 días hábiles para dártelo, en papel o digital. Escribinos CERTIFICADO al WhatsApp.",
     "recurso": "dato",
     "texto_publicacion": "¿Te fuiste del trabajo y el certificado no llega?\n\nDesde la reforma de 2026, el empleador tiene 45 días hábiles desde la extinción del contrato para poner a tu disposición los certificados: en papel en la empresa o en formato digital con entrega comprobable.\nLey de Contrato de Trabajo (ley 20.744), art. 80 (texto según ley 27.802).\n\nEscribinos CERTIFICADO al WhatsApp desde estudiojuridicovita.com.\n\nSituación ilustrativa. Información general: no reemplaza una consulta.",
     "hashtags": [
@@ -599,7 +599,7 @@
     "palabra": "CHECKLIST",
     "laminas": [
      {
-      "titulo": "Tu mensaje automático, ¿ayuda o espanta?",
+      "titulo": "Tu automático espanta",
       "cuerpo": "De 271 negocios que nos contestaron, 109 prometían «a la brevedad». Así se arma uno que sirve.",
       "recurso": "contraste"
      },
@@ -676,8 +676,8 @@
      "hora": "19:30",
      "palabra": "SEGUIR",
      "tipo": "mito",
-     "titulo": "Mito: «si el cliente quiere, vuelve a escribir»",
-     "cuerpo": "Muchas veces no vuelve: le escribe al que le contestó. Un seguimiento corto al día siguiente lo trae de nuevo a la charla. Respondé esta historia o escribinos SEGUIR al WhatsApp."
+     "titulo": "Mito: «si quiere, vuelve a escribir»",
+     "cuerpo": "No siempre vuelve: le escribe al que contestó. Un seguimiento al otro día lo recupera. Respondé esta historia o escribinos SEGUIR al WhatsApp."
     }
    ]
   },
@@ -937,8 +937,8 @@
     "palabra": "PLAN",
     "laminas": [
      {
-      "titulo": "«Tenés una enfermedad previa: no te podemos aceptar.»",
-      "cuerpo": "¿Te lo dijeron? Mirá lo que dice la ley.",
+      "titulo": "«No te aceptamos»",
+      "cuerpo": "¿Te lo dijeron por una enfermedad previa? Mirá lo que dice la ley.",
       "recurso": "contraste"
      },
      {
@@ -948,7 +948,7 @@
      },
      {
       "titulo": "No es motivo de rechazo",
-      "cuerpo": "La ley de prepagas dice que no puede ser criterio para rechazarte.",
+      "cuerpo": "La ley de prepagas no permite rechazarte por eso.",
       "recurso": "dato"
      },
      {
@@ -958,7 +958,7 @@
      },
      {
       "titulo": "Puede cambiar el valor",
-      "cuerpo": "La ley permite valores diferenciales, autorizados por la autoridad de aplicación.",
+      "cuerpo": "La ley permite valores diferenciales autorizados.",
       "recurso": "dato"
      },
      {
@@ -1276,7 +1276,7 @@
     "palabra": "RETIRO",
     "laminas": [
      {
-      "titulo": "Retirás tu 0 km y te olvidás de mirar esto",
+      "titulo": "Tu 0 km: mirá esto antes",
       "cuerpo": "La lista de Juli, en 6 puntos.",
       "recurso": "contraste"
      },
@@ -1302,12 +1302,12 @@
      },
      {
       "titulo": "5. Matafuego y balizas",
-      "cuerpo": "Son obligatorios para circular, junto con la licencia, la cédula y el comprobante del seguro.",
+      "cuerpo": "Obligatorios para circular, con licencia, cédula y seguro.",
       "recurso": "dato"
      },
      {
-      "titulo": "6. Seguro desde el primer metro",
-      "cuerpo": "Sin seguro no podés circular.",
+      "titulo": "6. Seguro desde el inicio",
+      "cuerpo": "Sin seguro, no podés circular.",
       "recurso": "dato"
      },
      {
@@ -1329,7 +1329,7 @@
     "hora": "18:00",
     "palabra": "SEGURO",
     "titulo": "Sin seguro, no circulás",
-    "cuerpo": "Todo auto, y también la moto, tiene que tener seguro para circular. Llevá el comprobante: puede ser en papel o en el celular. Escribinos SEGURO al WhatsApp.",
+    "cuerpo": "Auto y moto necesitan seguro para circular. El comprobante puede ir en el celular. Escribinos SEGURO al WhatsApp.",
     "recurso": "dato",
     "texto_publicacion": "¿Sabías que el comprobante del seguro puede ir en el celular?\n\nPara circular hace falta seguro vigente, y el comprobante se puede mostrar en papel o en formato digital. También la licencia y la cédula del auto.\nLey 24.449, arts. 40 y 68.\n\nEscribinos SEGURO al WhatsApp desde autoskocos.com.\n\nSituación ilustrativa.",
     "hashtags": [
