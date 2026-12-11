@@ -7,6 +7,27 @@ actualizado: 20/11/2026 06:15
 
 Prioridad: **P0** hoy · **P1** esta semana · **P2** antes del 01/12 · **P3** después.
 
+## 11/12 — pendientes en orden (manda sobre lo de abajo)
+
+| # | Qué | Quién | Estado |
+| --- | --- | --- | --- |
+| 1 | Claude Code dentro del panel (orden 20): botón «Claude Code» y bloque de uso | Claude | En curso |
+| 2 | Repasar la orden f8b94b9c (botón para subir el tope de la Oficina con autorización) | Claude | Sin repasar |
+| 3 | Consejos de 20 (Coberturas, Autos, SEO Marketing, muestras Marketing): 10 borradores sin repasar | Claude | Pendiente |
+| 4 | Artefactos | Claude | Pendiente |
+| 5 | Landings con investigación | Claude | Pendiente |
+| 6 | Jurado | Claude | Pendiente |
+| 7 | Revisión senior | Claude | Pendiente |
+| 8 | Repetir la auditoría completa | Claude | Pendiente |
+| 9 | Migración 0691: cargar el secreto del cron en Vault | Dueño (OK) · Claude aplica | Pendiente |
+| 10 | Muestras de contenido VITA | Dueño («este sí») | Pendiente |
+| 11 | Reanudar la campaña «3000D Base Fría» (Coberturas) | Dueño | Pendiente (la pausó Claude a pedido del dueño) |
+| 12 | Cambiar el código de ingreso al panel | Dueño elige · Claude prepara | Pendiente |
+| 13 | Rotar el secreto del cron | Dueño decide · Claude verifica | Pendiente |
+| 14 | ~~Publicar Cerebro, pantallas, diseño y arreglos de VITA~~ | Claude | **Hecho 11/12** (6a1f34b3, db08c6e3, ff773100) |
+| 15 | ~~Claude en el panel (orden 19)~~ · ~~migraciones 0700 y 0701~~ · ~~clave de API cargada y comprobada~~ | Claude | **Hecho 11/12** (0eededd0; base y Vercel comprobadas) |
+| 16 | ~~Oficina: 9 entregas aprobadas, resto cerrado con motivo~~ | Dueño · Claude | **Hecho 11/12** (nada borrado) |
+
 ## 29/11 — lo que dejó el cerebro vivo (manda sobre lo de abajo)
 
 | # | Qué | Quién |
@@ -83,6 +104,9 @@ Prioridad: **P0** hoy · **P1** esta semana · **P2** antes del 01/12 · **P3** 
 | 20/11 | Integrados a `main` el cerebro, redes (`happy-wozniak`, PR #77), contexto (`festive-goldberg`) y los 18 commits de `gracious-volta`; sin cambios de código; typecheck, lint y build en verde | publicado (`66c457b`) |
 | 20/11 | Hook de arranque que carga el cerebro en cada sesión | publicado en main |
 | 20/11 | 51 preguntas para entender el negocio (`12-preguntas-para-entender.md` + Word) | entregado |
+| 11/12 | Diseño y arreglos de VITA (6a1f34b3), Cerebro nuevo (db08c6e3), Claude en el panel (0eededd0), pantallas y velocidad (ff773100): todas publicadas con respaldo de main | publicado, READY en Vercel |
+| 11/12 | Migraciones 0700 (Claude) y 0701 (índices de Hoy) aplicadas; 13 de 14 del plan | aplicado y comprobado en la base |
+| 11/12 | Clave de API de Claude cargada en Vercel; 13 modelos listados y gasto USD 0 al comprobar | comprobado |
 
 ## Propuesta 21/11 · Cerebro como software aparte conectado al panel por API (sin aplicar)
 
