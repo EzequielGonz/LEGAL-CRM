@@ -2,6 +2,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { findOrCreateConversation } from "@/lib/contacts";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { contactBlockReason } from "@/lib/detention";
+import { loadContactCalendar } from "@/lib/contacto/calendario";
+import { frenaPorTope, TEXTO_TOPE } from "@/lib/contacto/tope";
+import { getSendWindow } from "@/lib/horario";
+import { GENERAL_SCHEDULE } from "@/lib/plantillas/catalogo";
+import type { CalendarException } from "@/lib/contacto/reglas";
 import { insertMessageRow } from "@/lib/messaging";
 import { sendWhatsAppTemplate } from "@/lib/whatsapp/client";
 import type { Area } from "@/lib/supabase/database.types";
@@ -15,6 +20,12 @@ import type { Area } from "@/lib/supabase/database.types";
  * Lo corre el latido. Respeta la pausa general de envíos y las detenciones,
  * no repite (si ya hay un envío de esa plantilla, no vuelve a salir) y solo
  * mira formularios de las últimas 48 h.
+ *
+ * 11/12 (auditoría B, C4): además respeta la misma franja horaria que las
+ * campañas (horario general con las excepciones del calendario; si el
+ * calendario no se puede leer, no sale nada) y el tope de mensajes automáticos
+ * sin respuesta por persona. Fuera de la franja el formulario espera al
+ * próximo latido dentro de horario.
  */
 export const ESPERA_MS = 5 * 60_000;
 const VENTANA_MS = 48 * 3_600_000;
@@ -42,6 +53,14 @@ export function puedeSalirElPrimerMensaje(yaEscritos: number | null | undefined,
   return typeof yaEscritos === "number" && yaEscritos === 0;
 }
 
+/**
+ * ¿Estamos en la franja en que puede salir el primer mensaje? La misma regla que las campañas
+ * (getSendWindow con el horario general y las excepciones del calendario de contacto). Pura.
+ */
+export function franjaDelPrimerMensaje(ahora: Date, excepciones: CalendarException[] = []): { withinWindow: boolean; opensAt: Date } {
+  return getSendWindow({ send_window_start_hour: GENERAL_SCHEDULE.startHour, send_window_end_hour: GENERAL_SCHEDULE.endHour }, ahora, excepciones);
+}
+
 export function primerNombre(nombre: string | null | undefined): string {
   const n = String(nombre ?? "").trim().split(/\s+/)[0] ?? "";
   return n.slice(0, 40) || "¿cómo estás?";
@@ -51,6 +70,10 @@ export async function contactarFormulariosDeLanding(ahora = new Date(), limite =
   const s = createAdminClient();
   const pausa = await getAutomationPause();
   if (pausa.outboundPaused) return { enviados: 0, pendientes: ["pausa general de envíos"] };
+  // 11/12 (C4): misma franja que las campañas; sin calendario no se envía.
+  const calendario = await loadContactCalendar(ahora);
+  if (calendario.error) return { enviados: 0, pendientes: [`Formularios: ${calendario.error}. No se envía por las dudas.`] };
+  if (!franjaDelPrimerMensaje(ahora, calendario.calendar.exceptions).withinWindow) return { enviados: 0, pendientes: [] };
 
   const desde = new Date(ahora.getTime() - VENTANA_MS).toISOString();
   const hasta = new Date(ahora.getTime() - ESPERA_MS).toISOString();
@@ -84,6 +107,11 @@ export async function contactarFormulariosDeLanding(ahora = new Date(), limite =
       continue;
     }
     if (await contactBlockReason(c.id)) continue;
+    // 11/12 (C4): el mismo tope por persona que campañas y seguimientos (si no se puede leer, frena).
+    if (await frenaPorTope(c.id, s)) {
+      pendientes.push(`Formulario de ${c.area} sin primer mensaje: ${TEXTO_TOPE}`);
+      continue;
+    }
 
     const { data: tpl } = await s.from("whatsapp_templates").select("name, language").eq("name", plantilla).eq("status", "APPROVED").is("missing_since", null).limit(1).maybeSingle();
     if (!tpl) {
