@@ -102,3 +102,15 @@ Todas las ramas: tipos, lint y pruebas unitarias en verde en su copia. **Ninguna
 - Último commit de p5/integracion: 445831d. p5/menus y p5/diseno van 5 y 6 commits adelante, y los fusiona integrar:b.
 - En paralelo: agente en `/home/user/p5/civil-jarvis` (rama p5/civil-jarvis) para la orden 18 (Civil con saber penal; 0666 marcada NO APLICAR) y para Jarvis (tiempos agotados, respuesta sin Gemini, «esperan» igual que Hoy).
 - Siguiente paso: fusionar p5/civil-jarvis en integracion → build y pruebas → migraciones (0 campañas en curso) → respaldo y main.
+
+## PUNTO DE RETORNO · 11/12 04:20 UTC (pausa pedida por el dueño; retoma 05:15 hora argentina)
+**Rama** `claude/adoring-pascal-y12qrm` (subida). Ya tiene TODO integrado (merge b3a320f): 7 paquetes, urgentes, arreglos, menús+Ctrl+K+tutorial, diseño, Dirección y `p5/civil-jarvis` (Civil con saber penal + Jarvis sin cortes; revisado y con los 8 hallazgos arreglados). Typecheck, lint, 1499/1499 pruebas y build OK. **Todavía NO está en main.**
+**Base de producción:** aplicadas 0665, 0667, 0670, 0675 y 0680 (0670 es compatible con el código que hoy está en main: parámetros nuevos con valor por defecto). Faltan: 0685, 0686, 0690, 0691 (transaccionales) y 0681, 0682, 0695, 0698, 0699 (`concurrently`, una sentencia por llamada). La 0666 está en `supabase/migrations/no-aplicar/` y NO se aplica. 0 campañas en curso; la de Coberturas «3000D Base Fría» quedó pausada por pedido del dueño. 0 índices inválidos.
+**Agentes pausados (se retoman con SendMessage a su id; si fallan, crearlos de nuevo):**
+| Agente | id | Dónde quedó |
+|---|---|---|
+| Migraciones | af0f614365a282e71 | Seguir desde la 0685 |
+| Auditoría UX de TODO el panel → `reviews/audit-as-ux-eng.md` (con Top 10) | a406ee4176c847981 | Empezaba a recorrer pantalla por pantalla |
+| Revisión de código de TODO el panel → `reviews/code-review-panel.md` | acacc2e9331f38d6a | Cron revisado; seguía con webhooks |
+| Auditoría de rendimiento de TODO el panel → `reviews/audit-as-perf-eng.md` (con Top 10) | a58b17a4b8943b013 | Iba por /api/oficina y el estado de perfiles |
+**Al retomar, en orden:** 1) terminar migraciones y verificarlas en la base; 2) respaldo `respaldo/main-AAAAMMDD-…` y publicar a main; confirmar deploy READY en Vercel; 3) cerrar las 3 auditorías y armar un plan de arreglos (rol senior-engineer de 10x-Team, pedido por el dueño); 4) actualizar cerebro, memoria, AHORA, mapa de graphify y los .md (pedido del dueño); 5) informe final con tablas. Artefactos: mañana.
