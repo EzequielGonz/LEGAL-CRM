@@ -19,6 +19,8 @@ import { esSlugPerfil } from "@/lib/marca";
  * - /api/campaigns/tick, /api/oficina/gemini-tanda, /api/agentes/entrenamiento/latido y
  *   /api/cerebro/informe-semanal (tareas programadas: se verifica CRON_SECRET; el informe
  *   también acepta la sesión del panel, comprobada en la ruta);
+ * - /api/oficina/empresa/latido (11/12: latido de la empresa de agentes; CRON_SECRET o la
+ *   sesión del panel para «Correr un turno ahora», comprobados en la ruta);
  * - /landing y /api/landing (formulario público, con límite por origen);
  * - archivos de la app instalable (manifiesto, service worker, íconos).
  */
@@ -28,6 +30,8 @@ const PUBLIC_PATHS: RegExp[] = [
   /^\/api\/webhooks\//,
   /^\/api\/campaigns\/tick\/?$/,
   /^\/api\/oficina\/gemini-tanda\/?$/,
+  // 11/12: latido de la empresa de agentes (se protege en la ruta: CRON_SECRET o sesión).
+  /^\/api\/oficina\/empresa\/latido\/?$/,
   /^\/api\/cerebro\/informe-semanal\/?$/,
   /^\/api\/agentes\/entrenamiento\/latido\/?$/,
   /^\/landing\/?$/,

@@ -39,7 +39,8 @@ import { chequearTopeClaude, leerGastoClaude } from "@/lib/presupuesto/servidor"
  */
 
 let _cliente: GoogleGenAI | null = null;
-function gemini(): GoogleGenAI {
+/** Cliente de Gemini del panel (lo comparte la empresa de agentes, 11/12). */
+export function gemini(): GoogleGenAI {
   if (!_cliente) _cliente = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
   return _cliente;
 }
