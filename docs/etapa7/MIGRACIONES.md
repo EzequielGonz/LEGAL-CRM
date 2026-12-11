@@ -1,6 +1,6 @@
 # Etapa 7 · Migraciones
 
-## 0701_claude_code.sql (no aplicada)
+## 0702_claude_code.sql (no aplicada)
 
 Depende de 0700. Solo agrega:
 

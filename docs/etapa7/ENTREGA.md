@@ -39,7 +39,7 @@ Esta entrega cubre la parte B: el agente programador dentro del panel. El botón
 
 ## Archivos
 
-- Migración: `supabase/migrations/0701_claude_code.sql` (ver `MIGRACIONES.md`).
+- Migración: `supabase/migrations/0702_claude_code.sql` (ver `MIGRACIONES.md`).
 - Reglas puras: `src/lib/claude-code/{rutas,ramas,diff,herramientas,publicar,sistema}.ts`.
 - Servidor: `src/lib/claude-code/{ejecutor,servidor}.ts`, `src/lib/github/repo.ts`.
 - Rutas: `src/app/api/claude-code/{estado,mensaje,sesiones,sesiones/[id],sesiones/[id]/cambios,sesiones/[id]/publicar}`.

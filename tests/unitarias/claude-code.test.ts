@@ -230,7 +230,7 @@ test("sistema: trabaja en la rama, deriva base, Vercel y claves a los dueños, s
 });
 
 test("migración 0701: amplía el origen con «code» sin borrar y protege las tablas nuevas", () => {
-  const sql = readFileSync(new URL("../../supabase/migrations/0701_claude_code.sql", import.meta.url), "utf8");
+  const sql = readFileSync(new URL("../../supabase/migrations/0702_claude_code.sql", import.meta.url), "utf8");
   assert.match(sql, /check \(origen in \('chat', 'jarvis', 'oficina', 'cerebro', 'code'\)\)/);
   assert.match(sql, /drop constraint if exists claude_gasto_origen_check/);
   assert.match(sql, /revoke all on public\.claude_code_sesiones from anon, authenticated/);
