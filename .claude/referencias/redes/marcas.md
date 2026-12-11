@@ -71,10 +71,10 @@ Los originales que hay son PNG de 500 px (VITA también en 800 px sobre oscuro),
 
 ## Contradicciones detectadas (deciden los dueños)
 
-- **Logo de VITA en la landing:** `estudio-juridico-vita-final/apps/web/public/logo-marca.png` es una reconstrucción con relleno crema que el original no tiene. Hay que reemplazarlo por `logos/originales/vita-transparente.png`.
-- **Logos de Coberturas y Autos en las landings:** son ampliaciones del logo de 128 px del CRM, con un borde claro. Conviene reemplazarlos por los originales.
+- **Logo de VITA en la landing:** resuelto. El logo publicado es idéntico al original (comprobado byte a byte el 11/12).
+- **Logos de Coberturas y Autos en las landings:** resuelto. Los publicados son idénticos a los originales (comprobado byte a byte el 11/12).
 
-- **Nombre de la marca de autos:** la landing dice «Agencia Kocos» (`0km-kocos-agencia/apps/web/src/constants/brand.ts`) y el CRM y los dueños dicen «Automotores Kocos». Las piezas usan «Automotores Kocos» hasta que se unifique.
+- **Nombre de la marca de autos:** resuelto. La web de autos ya no dice «Agencia Kocos» (comprobado el 11/12). Siempre «Automotores Kocos».
 - **Dorado de VITA:** hay tres. El logo original usa `#D4AF37`, la landing `#C1AE7A` y el CRM (`src/app/redes-pieza`) `#B8914A`. Las piezas de redes usan `#D4AF37` como acento sobre oscuro y `#C1AE7A` para líneas finas.
 - **Piezas automáticas del CRM** (`src/app/redes-pieza`): llevan una etiqueta en mayúsculas sobre el título y textos en las esquinas, que los dueños pidieron no usar. No se cambió porque es una función del CRM. Queda para un bloque aparte.
 - **Tipografías del CRM:** las piezas automáticas usan Inter en las cuatro marcas, no las tipografías de cada landing.
