@@ -5,6 +5,7 @@ import { PedirAJarvis } from "@/components/resumen/pedir-a-jarvis";
 import { NOMBRE_TIPO, TIPOS_CONOCIMIENTO, validarEntrada, type Conocimiento, type TipoConocimiento } from "@/lib/cerebro/conocimiento";
 import { fechaLarga, type Decision } from "@/lib/cerebro/decisiones";
 import { normalizar } from "@/lib/jarvis/cerebro-memoria";
+import { fechaAR } from "@/lib/fecha-ar";
 
 /**
  * El cerebro que hace cosas (22/11): preguntarle (con la fuente de cada respuesta), enseñarle algo
@@ -234,7 +235,7 @@ export function AprendidoCerebro() {
             <li key={c.id} style={{ ["--i" as string]: i }}>
               <div className="cz-apr-cab">
                 <span className="cz-tag">{NOMBRE_TIPO[c.tipo] ?? c.tipo}</span>
-                <time dateTime={c.created_at}>{new Date(c.created_at).toLocaleDateString("es-AR", { day: "numeric", month: "short" })}</time>
+                <time dateTime={c.created_at}>{fechaAR(c.created_at, { day: "numeric", month: "short" })}</time>
               </div>
               <b>{c.titulo}</b>
               <p>{c.contenido}</p>

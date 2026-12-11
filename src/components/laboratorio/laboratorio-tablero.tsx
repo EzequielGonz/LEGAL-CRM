@@ -7,6 +7,7 @@ import { NOMBRE_RUBRO } from "@/lib/premium/rubros";
 import { enlaceBotIa } from "@/lib/agentes/rubro";
 import { cifrasDelBot, sumarVersiones, type TasasBot } from "@/lib/laboratorio/vista-simple";
 import { EJEMPLOS_POR_RUBRO, enlaceMejorarRol, revisarRol } from "@/lib/laboratorio/calidad-rol";
+import { fechaAR } from "@/lib/fecha-ar";
 
 /**
  * Parte de arriba del Laboratorio (22/11): tablero por perfil, «probar en un toque» y checklist de calidad
@@ -28,7 +29,7 @@ async function leer<T>(url: string): Promise<T> {
 function fechaCorta(iso: string | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString("es-AR", { day: "numeric", month: "short" });
+  return Number.isNaN(d.getTime()) ? "—" : fechaAR(d, { day: "numeric", month: "short" });
 }
 
 interface ResumenBot {

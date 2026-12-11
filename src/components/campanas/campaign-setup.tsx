@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { mensajeDeError } from "@/lib/errores-ui";
 import { TemplatePicker } from "@/components/plantillas/template-picker";
+import { fechaHoraAR } from "@/lib/fecha-ar";
 
 // Los domingos no se envía (pregunta 39): el horario general es de lunes a sábado de 8 a 21.
 const DAYS = [
@@ -103,7 +104,7 @@ export function CampaignSetup({
     <div className="rounded-xl border border-slate-200 bg-white p-4">
       {archivedAt && (
         <p className="mb-3 rounded-lg bg-slate-100 p-2 text-xs text-slate-600">
-          Campaña archivada el {new Date(archivedAt).toLocaleString("es-AR")}. Se conserva todo; para lanzarla primero hay que recuperarla.
+          Campaña archivada el {fechaHoraAR(archivedAt)}. Se conserva todo; para lanzarla primero hay que recuperarla.
         </p>
       )}
       <div className="flex flex-wrap items-end gap-4">

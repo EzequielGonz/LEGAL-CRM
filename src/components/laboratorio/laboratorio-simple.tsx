@@ -25,6 +25,7 @@ import { Confirmar, type PedidoConfirmacion } from "./confirmar";
 import { HistorialCambios, PublicarAgente, Simulador } from "./laboratorio-herramientas";
 import { CalidadDelRol, PruebaEnUnToque, TableroPerfiles } from "./laboratorio-tablero";
 import "./laboratorio.css";
+import { fechaAR } from "@/lib/fecha-ar";
 
 /**
  * Laboratorio de bots simple (22/11). Queja del dueño: «demasiado técnico y no tiene ninguna función
@@ -561,7 +562,7 @@ function Ficha({ perfil, nombre, pedir }: { perfil: SlugPerfil; nombre: string; 
   return (
     <section aria-labelledby={idT} className="lab-tarjeta lab-entra">
       <h2 id={idT} className="text-xl font-semibold">Ficha del negocio de {nombre}</h2>
-      <p className="lab-t2 mt-1 max-w-2xl text-sm">Son los datos reales del negocio que el bot suma a cada respuesta: qué ofrece, zonas, horarios y lo que no se puede prometer.{fecha ? ` Última vez que se cambió: ${new Date(fecha).toLocaleDateString("es-AR")}.` : ""}</p>
+      <p className="lab-t2 mt-1 max-w-2xl text-sm">Son los datos reales del negocio que el bot suma a cada respuesta: qué ofrece, zonas, horarios y lo que no se puede prometer.{fecha ? ` Última vez que se cambió: ${fechaAR(fecha)}.` : ""}</p>
       {err && <p role="alert" className="lab-msg lab-msg-error mt-3">{err}</p>}
       {actual === null && !err ? (
         <p role="status" className="lab-t2 mt-3 text-sm">Cargando la ficha…</p>

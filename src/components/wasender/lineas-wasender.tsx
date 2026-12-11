@@ -7,6 +7,7 @@ import { Icono } from "@/components/ui/icono-seccion";
 import { useConfirmacion } from "@/components/ui/dialogo-confirmar";
 import type { SlugPerfil } from "@/lib/marca";
 import { etiquetaEstado, pideQr } from "@/lib/wasender/reglas";
+import { fechaAR } from "@/lib/fecha-ar";
 
 interface Linea {
   id: string;
@@ -462,7 +463,7 @@ export function LineasWasender({ slug, marca }: { slug: SlugPerfil; marca: strin
                       </select>
                       <span className="mt-1 block text-xs text-slate-500">
                         {l.reemplaza_linea_meta_id
-                          ? `Sus chats salen por esta línea desde el ${new Date(l.reemplaza_desde ?? Date.now()).toLocaleDateString("es-AR")}.`
+                          ? `Sus chats salen por esta línea desde el ${fechaAR(l.reemplaza_desde ?? Date.now())}.`
                           : "Elegila cuando el número ya se sacó de Meta."}
                       </span>
                     </label>

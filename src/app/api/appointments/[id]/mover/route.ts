@@ -6,6 +6,7 @@ import { ensureOpportunity, logOpportunityEvent } from "@/lib/opportunities";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { accionesDeCita, sePisan, validarHorario } from "@/lib/agenda-vista";
 import { programarTareasLlamada } from "@/lib/citas/llamada";
+import { fechaHoraAR } from "@/lib/fecha-ar";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +52,7 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   try {
     const nota = typeof body?.nota === "string" ? body.nota.trim().slice(0, 500) : "";
     const opp = await ensureOpportunity({ contactId: cita.contact_id, conversationId: cita.conversation_id, actor: "operador" });
-    await logOpportunityEvent({ opportunityId: opp.id, actor: "operador", dimension: "ficha", from: `cita del ${new Date(cita.starts_at).toLocaleString("es-AR")}`, to: `cita del ${new Date(nuevo.starts_at).toLocaleString("es-AR")}`, reason: nota || "Cita movida desde Citas", detail: { cita_id: cita.id } });
+    await logOpportunityEvent({ opportunityId: opp.id, actor: "operador", dimension: "ficha", from: `cita del ${fechaHoraAR(cita.starts_at)}`, to: `cita del ${fechaHoraAR(nuevo.starts_at)}`, reason: nota || "Cita movida desde Citas", detail: { cita_id: cita.id } });
   } catch (err) {
     console.error("[agenda] No se pudo registrar el cambio de horario:", err);
   }

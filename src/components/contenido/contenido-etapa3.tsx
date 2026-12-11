@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { enfocarCampo } from "@/components/nivel/nivel";
+import { fechaAR, fechaHoraAR } from "@/lib/fecha-ar";
 
 /**
  * Etapa 3 · Contenido: brief de marca (qué somos, a quién hablamos, qué se
@@ -241,7 +242,7 @@ export function GeneradorPiezas({ perfil }: { perfil: string }) {
             <li key={i} className="rounded-lg border border-slate-200 p-2">
               <div className="mb-1 aspect-square w-full overflow-hidden rounded bg-slate-100" dangerouslySetInnerHTML={{ __html: p.svg }} />
               <p className="text-xs text-slate-500">
-                {p.canal} · {p.pilar} · {new Date(p.fecha).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23", dateStyle: "short", timeStyle: "short" })}
+                {p.canal} · {p.pilar} · {fechaHoraAR(p.fecha, { hourCycle: "h23", dateStyle: "short", timeStyle: "short" })}
               </p>
               <p className="whitespace-pre-line text-sm text-slate-800">{p.texto}</p>
               {p.motivosRetencion?.length > 0 && <p className="mt-1 text-xs font-medium text-amber-800">Quedaría retenida: {p.motivosRetencion.join("; ")}</p>}
@@ -304,7 +305,7 @@ export function AuditoriaLanding({ perfil }: { perfil: string }) {
       )}
       {previas.length > 0 && (
         <p className="text-xs text-slate-500">
-          Anteriores: {previas.slice(0, 5).map((a) => `${new Date(a.created_at).toLocaleDateString("es-AR")} ${a.puntaje}/100`).join(" · ")}
+          Anteriores: {previas.slice(0, 5).map((a) => `${fechaAR(a.created_at)} ${a.puntaje}/100`).join(" · ")}
         </p>
       )}
     </form>
