@@ -89,7 +89,8 @@ Sigue el traspaso `cerebro/traspaso-panel-2026-12-11.md`. Desde el panel solo se
 
 | Qué | Estado comprobado leyendo la rama |
 |---|---|
-| Un solo botón «Claude» (pedido de las 16:42) | Implementado en la rama: el menú y /perfiles muestran un solo «Claude». «Claude Code del panel» y «Abrir en claude.ai/code» están en el menú «⋯» de /claude y de /claude-code, y siguen en Ctrl+K. No probado en pantalla. Falta la pantalla única (conversaciones a la izquierda, sin pestañas, modelo adentro de la caja) |
+| Un solo botón «Claude» (pedido de las 16:42) | Implementado en la rama: el menú y /perfiles muestran un solo «Claude». «Claude Code del panel» y «Abrir en claude.ai/code» están en el menú «⋯» de /claude y de /claude-code, y siguen en Ctrl+K. No probado en pantalla |
+| Pantalla única de Claude | Implementada en la rama (`modos-claude.tsx`, `chat-claude.tsx`, `agente-claude.tsx`): sin pestañas arriba; «Agente» o «Chat» se elige adentro de la caja, al lado del modelo; la lista de la izquierda muestra las sesiones del agente y los chats; si el agente no está listo, cae sola al chat y avisa por qué. Compila en la vista previa (commit `beb6714`). No vista en pantalla y pruebas unitarias sin correr |
 | `profile_metrics` y el conteo «esperan» en paralelo (auditoría C7) | Implementado en la rama (`src/lib/metrics.ts`, `src/lib/cifras/metricas-esperan.ts`) con prueba escrita y no corrida (`tests/unitarias/cifras-metricas-esperan.test.ts`) |
 | `docs/traspaso-1112/rendimiento.diff` | Ya aplicado: es ese mismo cambio |
 | `docs/traspaso-1112/servidor.diff` | **No aplicar suelto.** Pasa un tercer argumento («en_vivo») a `chequearTopeGemini`, que en esta rama recibe dos: rompe la compilación. La firma nueva quedó en `p7.bundle` |
