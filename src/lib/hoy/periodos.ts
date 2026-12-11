@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { crearMemoriaCorta } from "@/lib/cifras/memoria";
 import { inicioDeSemana } from "@/lib/cartera";
@@ -140,12 +141,27 @@ export async function cifrasDePeriodo(rubroId: string, areas: string[], desde: D
 }
 
 const memoriaSemana = crearMemoriaCorta<CifrasPeriodo>(60_000);
+const CAMPOS_SEMANA: CampoPeriodo[] = ["contactados", "respondieron", "oportunidades", "captados", "derivados"];
+
+/** Lee la semana hasta ahora; si alguna cuenta falló, no se guarda en la caché de datos (11/12). */
+async function leerSemanaCompleta(rubroId: string, areas: string[], desdeIso: string): Promise<CifrasPeriodo> {
+  const c = await cifrasDePeriodo(rubroId, areas, new Date(desdeIso), new Date(), CAMPOS_SEMANA);
+  if (CAMPOS_SEMANA.some((k) => c[k] === null)) throw new Error("Semana incompleta");
+  return c;
+}
+const semanaEnCache = unstable_cache(leerSemanaCompleta, ["cifras-semana-hoy-60"], { revalidate: 60, tags: ["cifras-semana"] });
 
 /**
  * Las cinco cifras de la semana que muestra «Hoy» (05/12, velocidad): las mismas cuentas que Resultados, sin
- * las que Hoy no muestra, y guardadas un minuto en la memoria de la instancia (son cantidades, sin nombres).
+ * las que Hoy no muestra, y guardadas un minuto (son cantidades, sin nombres).
+ * 11/12: además de la memoria de la instancia, en la caché de datos de Next compartida entre instancias, así la
+ * primera entrada en una instancia recién encendida no vuelve a contar la semana. Si una cuenta falla (o fuera de un
+ * pedido de Next), se lee directo y se muestra lo que haya, sin guardarlo en la caché compartida.
  */
 export function cifrasDeLaSemana(rubroId: string, areas: string[], ahora: Date = new Date()): Promise<CifrasPeriodo> {
   const r = rangoDePeriodo("semana", ahora);
-  return memoriaSemana.leer(`${rubroId}|${r.desde.toISOString()}`, () => cifrasDePeriodo(rubroId, areas, r.desde, r.hasta, ["contactados", "respondieron", "oportunidades", "captados", "derivados"]));
+  const desdeIso = r.desde.toISOString();
+  return memoriaSemana.leer(`${rubroId}|${desdeIso}`, () =>
+    semanaEnCache(rubroId, areas, desdeIso).catch(() => cifrasDePeriodo(rubroId, areas, r.desde, r.hasta, CAMPOS_SEMANA))
+  );
 }

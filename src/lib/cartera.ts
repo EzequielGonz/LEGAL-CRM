@@ -80,9 +80,17 @@ export function vistaCartera(v: unknown): VistaCartera {
 }
 
 /** Grupo elegido: el pedido si existe; si no, el primero con algo; si no, el primero. */
+/**
+ * Grupo que pide la dirección (?grupo=), si existe en la vista (11/12, velocidad). Pura.
+ * Con un grupo pedido válido la lista no depende de los conteos: se lee en paralelo con ellos.
+ */
+export function grupoPedido(vista: VistaCartera, pedido: unknown): GrupoCartera | null {
+  return VISTAS_CARTERA[vista].grupos.find((g) => g.clave === pedido) ?? null;
+}
+
 export function grupoElegido(vista: VistaCartera, pedido: unknown, conteos: Record<string, number | null>): GrupoCartera {
   const grupos = VISTAS_CARTERA[vista].grupos;
-  const porPedido = grupos.find((g) => g.clave === pedido);
+  const porPedido = grupoPedido(vista, pedido);
   if (porPedido) return porPedido;
   return grupos.find((g) => (conteos[g.clave] ?? 0) > 0) ?? grupos[0];
 }

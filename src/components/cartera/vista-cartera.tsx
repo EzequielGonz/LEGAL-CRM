@@ -10,9 +10,10 @@ import { leerQuienesEsperan } from "@/lib/cifras/servidor";
 import { enlaceEsperan } from "@/lib/cifras";
 import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { conVolver } from "@/lib/navegacion";
-import { VISTAS_CARTERA, cuandoCorto, enlaceConversacion, grupoElegido, iniciales, type Tono, type VistaCartera } from "@/lib/cartera";
+import { VISTAS_CARTERA, cuandoCorto, enlaceConversacion, grupoElegido, grupoPedido, iniciales, type Tono, type VistaCartera } from "@/lib/cartera";
 import { AREAS_DE_PERFIL, contarDetenidos, contarVista, listarGrupo, resumenCifrasConMemoria, type FichaCartera } from "@/lib/cartera-servidor";
 import { getProfileMetrics } from "@/lib/metrics";
+import { conTope } from "@/lib/cifras/memoria";
 import { nivelDeInteres } from "@/lib/atencion/interes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { Anillo, Boton, Pastilla, VerMas } from "@/components/premium";
@@ -119,27 +120,39 @@ export async function PaginaCartera({ vista, searchParams }: { vista: VistaCarte
   );
 }
 
+/** Tope de las cifras secundarias de la cabecera (11/12): la lista no espera más que esto por ellas. */
+const TOPE_CIFRAS_MS = 2_500;
+
 async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: VistaCartera; slug: SlugPerfil; rubroId: string; searchParams: { perfil?: string; grupo?: string } }) {
   const areas = AREAS_DE_PERFIL[slug];
   const def = VISTAS_CARTERA[vista];
   const ruta = `/${vista}`;
 
-  const conteos = await contarVista(rubroId, areas, vista);
-  const g = grupoElegido(vista, searchParams.grupo, conteos);
-  const aqui = `${ruta}?perfil=${slug}&grupo=${g.clave}`;
-  const [{ fichas, error }, detenidos, incidencias, semana, historico, esperaInfo, porDerivar] = await Promise.all([
-    listarGrupo(rubroId, areas, g),
+  // 11/12 (velocidad): todo arranca junto. Antes se esperaban los conteos y recién después la lista y las cifras
+  // (dos tandas en serie). Con ?grupo= válido (los atajos /recuperar y /casos-cerrados lo traen) la lista no depende
+  // de los conteos; sin grupo, la lista espera a los conteos para elegir el primero con gente.
+  const pedido = grupoPedido(vista, searchParams.grupo);
+  const conteosP = contarVista(rubroId, areas, vista);
+  const listaP = pedido ? listarGrupo(rubroId, areas, pedido) : conteosP.then((c) => listarGrupo(rubroId, areas, grupoElegido(vista, searchParams.grupo, c)));
+  // Marca la lista como atendida mientras se esperan los conteos (si falla, el error sale abajo, en el Promise.all).
+  listaP.catch(() => undefined);
+  const [conteos, { fichas, error }, detenidos, incidencias, semana, historico, esperaInfo, porDerivar] = await Promise.all([
+    conteosP,
+    listaP,
     Promise.resolve(null as number | null),
     Promise.resolve(null as number | null),
     // 20/10: en Conversaciones, la semana más reciente y el historial completo.
-    vista === "conversaciones" ? resumenCifrasConMemoria(rubroId, areas).catch(() => null) : Promise.resolve(null),
-    vista === "conversaciones" || vista === "contactos" ? getProfileMetrics(rubroId).catch(() => null) : Promise.resolve(null),
+    // 11/12 (velocidad): las cifras de arriba tienen tope; si la base tarda, figuran «—» y la lista sale igual.
+    vista === "conversaciones" ? conTope(resumenCifrasConMemoria(rubroId, areas), TOPE_CIFRAS_MS, null) : Promise.resolve(null),
+    vista === "conversaciones" || vista === "contactos" ? conTope(getProfileMetrics(rubroId), TOPE_CIFRAS_MS, null) : Promise.resolve(null),
     // 12/11: en Oportunidades, cuántos esperan una respuesta (se atienden desde Hoy).
     // 05/12 (cifras únicas): la misma lista que Hoy, Resumen y Perfiles («Esperan respuesta»).
     vista === "conversaciones" ? leerQuienesEsperan(rubroId, areas).then((q) => ({ n: q.lista ? q.lista.length : null, masVieja: q.lista?.[0]?.desde ?? null })).catch(() => ({ n: null as number | null, masVieja: null as string | null })) : Promise.resolve({ n: 0 as number | null, masVieja: null as string | null }),
     // 12/11: en Cartera, cuántos captados falta derivar (así la cartera vacía dice dónde está la gente).
     vista === "contactos" ? contarIndicador(rubroId, indicadorPorClave("captado_sin_derivar")!).then((r) => r.count ?? 0).catch(() => 0) : Promise.resolve(0),
   ]);
+  const g = pedido ?? grupoElegido(vista, searchParams.grupo, conteos);
+  const aqui = `${ruta}?perfil=${slug}&grupo=${g.clave}`;
   // 12/11: los grupos sin nadie no ocupan una tarjeta cada uno: van en un renglón.
   const conGente = def.grupos.filter((x) => (conteos[x.clave] ?? 0) > 0 || conteos[x.clave] === null);
   const vacios = def.grupos.filter((x) => conteos[x.clave] === 0);

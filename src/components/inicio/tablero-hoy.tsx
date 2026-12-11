@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { contarIndicador, enlaceIndicador, indicadorPorClave } from "@/lib/indicadores";
+import { enlaceIndicador } from "@/lib/indicadores";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { GRUPOS_PERSONAS, motivoLegible, resumenPersonas, type GrupoPersonas, type ResumenPersonas } from "@/lib/estadisticas-personas";
 import { consultarEstadosLineas } from "@/lib/whatsapp/estado-linea";
@@ -26,6 +26,7 @@ import { itemsDelPerfil } from "@/lib/salud/por-perfil";
 import { leerQuienesEsperan } from "@/lib/cifras/servidor";
 import { cifrasDeEspera, enlaceEsperan } from "@/lib/cifras";
 import { conTope } from "@/lib/cifras/memoria";
+import { contarIndicadorCompartido } from "@/lib/cifras/conteos";
 import { recordatoriosDeHoyDelPerfil, SIN_TABLA } from "@/lib/recordatorios/servidor";
 import { cuandoEnPalabras, estaVencido } from "@/lib/recordatorios/reglas";
 
@@ -48,6 +49,9 @@ export interface DatoDelBot {
 
 /** Tope para la consulta a Meta del estado de las líneas: si tarda más, la línea figura «sin comprobar». */
 const TOPE_META_MS = 2_500;
+/** Tope de lo secundario (11/12): cifras de la semana, salud, recordatorios, campañas y conteos. Si la base tarda más,
+ * esa cifra figura «—» o se omite y el tablero sale igual; la lista de quiénes esperan no tiene tope. */
+const TOPE_SECUNDARIO_MS = 2_500;
 
 export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false, saludo }: { slug: SlugPerfil; rubroId: string; areas: string[]; grupo?: string; verTodo?: boolean; saludo: string }) {
   const s = createAdminClient();
@@ -73,7 +77,8 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
   ).then((r) => (r.data ?? []) as any[]);
   const [quienes, posibles, { data: lineasWa }, personas, lineasActivas, estados, camps, cifrasCamp, embudos, semana, saludItems, pausaGeneral, { data: agentesDelPerfil }, recordatorios, captadosViejos, hablando, dejaron] = await Promise.all([
     leerQuienesEsperan(rubroId, areas),
-    contarIndicador(rubroId, indicadorPorClave("posible_captacion")!).then((r) => r.count).catch(() => null),
+    // 11/12 (velocidad): los conteos se guardan 30 s y se comparten entre instancias; lo secundario tiene tope.
+    conTope(contarIndicadorCompartido(rubroId, "posible_captacion"), TOPE_SECUNDARIO_MS, null),
     (s.from("wasender_lineas" as any) as any).select("id, nombre, estado, habilitada").eq("rubro_id", rubroId).is("archivada_at", null),
     // 27/11: solo se usa con ?grupo= (el grupo elegido); sin eso no se consulta.
     conGrupo ? resumenPersonas(rubroId, areas) : Promise.resolve<ResumenPersonas>({ conteos: { por_cerrar: null, pide_persona: null, bot_trabado: null, se_enfrio: null, no_interesado: null }, listas: {} }),
@@ -82,29 +87,37 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
     lineasP.then((l) => (l.length ? conTope(consultarEstadosLineas(l.map((x) => x.credential_key), { memoria: true }), TOPE_META_MS, {} as Record<string, any>) : ({} as Record<string, any>))),
     campsP,
     // 05/12: el cartel de la campaña cuenta solo las fallas de esa campaña.
-    campsP.then(async (lista) => {
-      const camp = lista.find((c) => c.status === "en_curso") ?? lista[0] ?? null;
-      if (!camp) return null;
-      const [metricas, fallidos] = await Promise.all([getCampaignMetrics(camp.id).catch(() => null), contarFallidos24hDeCampana(camp.id).catch(() => null)]);
-      return { metricas, fallidos };
-    }),
-    campsP.then((lista) => Promise.all(lista.filter((c) => c.status === "en_curso").slice(0, 3).map((c) => getCampaignFunnelCounts(s, c.id).then((e) => ({ id: c.id as string, nombre: c.name as string, e })).catch(() => null)))),
-    cifrasDeLaSemana(rubroId, areas, ahora).catch(() => null),
+    conTope(
+      campsP.then(async (lista) => {
+        const camp = lista.find((c) => c.status === "en_curso") ?? lista[0] ?? null;
+        if (!camp) return null;
+        const [metricas, fallidos] = await Promise.all([getCampaignMetrics(camp.id).catch(() => null), contarFallidos24hDeCampana(camp.id).catch(() => null)]);
+        return { metricas, fallidos };
+      }),
+      TOPE_SECUNDARIO_MS,
+      null
+    ),
+    conTope(campsP.then((lista) => Promise.all(lista.filter((c) => c.status === "en_curso").slice(0, 3).map((c) => getCampaignFunnelCounts(s, c.id).then((e) => ({ id: c.id as string, nombre: c.name as string, e })).catch(() => null)))), TOPE_SECUNDARIO_MS, []),
+    conTope(cifrasDeLaSemana(rubroId, areas, ahora), TOPE_SECUNDARIO_MS, null),
     // 22/11: la franja de estado resume lo que hoy dicen las barras de salud (cacheado un minuto).
-    saludResumida().then((x) => itemsDelPerfil(x, slug)).catch(() => null),
+    conTope(saludResumida().then((x) => itemsDelPerfil(x, slug)), TOPE_SECUNDARIO_MS, null),
     getAutomationPause().catch(() => ({ aiRepliesPaused: false, outboundPaused: false }) as any),
     s.from("ai_agents").select("area, active").in("area", areas),
-    recordatoriosDeHoyDelPerfil(rubroId, ahora).catch(() => null),
+    conTope(recordatoriosDeHoyDelPerfil(rubroId, ahora), TOPE_SECUNDARIO_MS, null),
     // 15/11: captados que esperan el llamado hace más de 24 horas y no tienen cita.
-    Promise.resolve(s.from("opportunities").select("contact_id").eq("rubro_id", rubroId).eq("capture_state", "captado").eq("derivation_state", "no_derivado").lt("captured_at", hace24).limit(500)).then(async (r) => {
-      const ids = ((r.data ?? []) as any[]).map((o) => o.contact_id).filter(Boolean) as string[];
-      if (!ids.length) return 0;
-      const { data } = await s.from("appointments").select("contact_id, status").in("contact_id", ids).gte("starts_at", ahora.toISOString());
-      const conCita = new Set(((data ?? []) as any[]).filter((c) => !/cancel/.test(String(c.status ?? ""))).map((c) => c.contact_id));
-      return ids.filter((id) => !conCita.has(id)).length;
-    }),
-    contarGrupo(rubroId, areas, grupoHablando).catch(() => null),
-    contarIndicador(rubroId, indicadorPorClave("dejaron_de_responder")!).then((r) => r.count).catch(() => null),
+    conTope(
+      Promise.resolve(s.from("opportunities").select("contact_id").eq("rubro_id", rubroId).eq("capture_state", "captado").eq("derivation_state", "no_derivado").lt("captured_at", hace24).limit(500)).then(async (r) => {
+        const ids = ((r.data ?? []) as any[]).map((o) => o.contact_id).filter(Boolean) as string[];
+        if (!ids.length) return 0;
+        const { data } = await s.from("appointments").select("contact_id, status").in("contact_id", ids).gte("starts_at", ahora.toISOString());
+        const conCita = new Set(((data ?? []) as any[]).filter((c) => !/cancel/.test(String(c.status ?? ""))).map((c) => c.contact_id));
+        return ids.filter((id) => !conCita.has(id)).length;
+      }),
+      TOPE_SECUNDARIO_MS,
+      0
+    ),
+    conTope(contarGrupo(rubroId, areas, grupoHablando), TOPE_SECUNDARIO_MS, null),
+    conTope(contarIndicadorCompartido(rubroId, "dejaron_de_responder"), TOPE_SECUNDARIO_MS, null),
   ]);
 
   const linea = lineasActivas[0];
