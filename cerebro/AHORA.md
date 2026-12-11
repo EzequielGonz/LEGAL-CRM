@@ -82,3 +82,19 @@ En curso: Claude en el panel (orden 19, rama p6/claude); siguen la tanda de inte
   4. Prender la empresa con cupo, después de una prueba.
   5. Mandar el informe con capturas.
 - **Pendiente para decidir:** el token `--d-acento-texto` queda cerca de 3:1 en oscuro, debajo de AA (lo detectó el agente de estilo).
+
+## Punto de retorno · 11/12 noche · Claude Code del panel (rama `claude-panel/20261211-f55f90`)
+
+Sigue el traspaso `cerebro/traspaso-panel-2026-12-11.md`. Desde el panel solo se leen y escriben archivos de esta rama: no se corren comandos ni pruebas, no se lanzan subagentes ni la Oficina, no se abren `p7.bundle` ni los `.tgz`, y no se toca la base ni Vercel. **Nada de esta rama está publicado.**
+
+| Qué | Estado comprobado leyendo la rama |
+|---|---|
+| Un solo botón «Claude» (pedido de las 16:42) | Implementado en la rama: el menú y /perfiles muestran un solo «Claude». «Claude Code del panel» y «Abrir en claude.ai/code» están en el menú «⋯» de /claude y de /claude-code, y siguen en Ctrl+K. No probado en pantalla. Falta la pantalla única (conversaciones a la izquierda, sin pestañas, modelo adentro de la caja) |
+| `profile_metrics` y el conteo «esperan» en paralelo (auditoría C7) | Implementado en la rama (`src/lib/metrics.ts`, `src/lib/cifras/metricas-esperan.ts`) con prueba escrita y no corrida (`tests/unitarias/cifras-metricas-esperan.test.ts`) |
+| `docs/traspaso-1112/rendimiento.diff` | Ya aplicado: es ese mismo cambio |
+| `docs/traspaso-1112/servidor.diff` | **No aplicar suelto.** Pasa un tercer argumento («en_vivo») a `chequearTopeGemini`, que en esta rama recibe dos: rompe la compilación. La firma nueva quedó en `p7.bundle` |
+| `interfaz.diff`, la tabla de funciones perdidas y `reviews/full-audit-noche/` | No están en el repo |
+| Arreglos del servidor que sí están en el código | Seguimiento por `llamarGemini` con tope (C1), formulario con franja horaria y tope por persona (C4), ficha en palabras (crítico 6) |
+| Migración 0705 (empresa de la Oficina) | Leída: repetible, con RLS, sin permisos para anon y sin borrados. Si falta `crm_cron_secret` en Vault crea las tablas pero no programa el latido (la misma traba de la 0691). Aplicarla es de los dueños |
+
+Qué sigue, en este orden: 1) pantalla única de Claude; 2) funciones perdidas (los componentes que nadie importa); 3) rendimiento (chat cada 5 s, `campaign_metrics`, latido); 4) lo que falte del servidor, comprobando antes cada punto contra el código; 5) núcleo del Cerebro (orden 22, migración 0709 escrita y sin aplicar). Lo de `p7.bundle` y los `.tgz` solo se recupera con git: lo hace la sesión de la nube o los dueños.
