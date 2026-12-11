@@ -47,3 +47,8 @@ Detalle: `07-estado-verificado.md` (foto del 20/11), `08-pendientes-y-plan.md` y
 | Jurídico | Orden nueva: una línea (Civil) cuyo agente sabe también Penal; **0666 no se aplica** |
 | Jarvis | El dueño dice que «anda pésimo»: causas vistas = Gemini 402 y «tiempo agotado» al redactar el parte (41 veces) |
 | Migraciones | Esperan: 1 campaña enviando (Coberturas «3000D Base Fría») |
+
+### Oficina · decisiones del 11/12 (a pedido del dueño: «miralo y aprobalo o cerralo»)
+- Aprobadas (9): menús y Ctrl+K, captado con prueba, tutorial, Hoy compacto (ya publicados); y como plan: bot VITA, bot Marketing, fríos VITA, fríos Marketing, SEO landing VITA. Aprobar no aplica nada: campañas y publicidad las lanzan los dueños.
+- Cerradas con motivo (3, nada borrado): auditoría de accesibilidad del 30/11 (superada por las del 11/12), entrada 3D y Cerebro (ya publicados).
+- Quedan esperando (12): muestras de contenido VITA (necesita su «este sí», orden 6); 10 borradores de Gemini sin repasar = los consejos de 20 que faltan (Coberturas, Autos, SEO Marketing, muestras Marketing); y la orden nueva f8b94b9c «poder cargar créditos a Gemini con autorización nuestra» (sin repasar; Google no deja cargar saldo por programa: lo viable es subir el tope interno con su OK y un enlace a la facturación de Google).
