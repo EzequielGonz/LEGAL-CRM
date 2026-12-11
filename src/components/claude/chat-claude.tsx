@@ -1196,6 +1196,7 @@ export function ChatClaude({
               ) : null}
             </span>
             <span className="cl-der">
+              {selectorModo}
               <label htmlFor="cl-modelo" className="sr-only">
                 Modelo
               </label>
