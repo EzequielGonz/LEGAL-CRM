@@ -21,14 +21,14 @@ test("una línea archivada no se reactiva ni vuelve a campañas", () => {
 
 const ahora = new Date("2026-12-06T15:00:00Z");
 
-test("chat: si el último mensaje llegó al número de Penal, el texto libre no se ofrece aunque la ventana esté abierta", () => {
+test("chat: si el último mensaje llegó a la línea de Penal, el texto libre no se ofrece aunque la ventana esté abierta", () => {
   const v = estadoDeVentana(
     [{ direction: "entrante", created_at: "2026-12-06T14:00:00Z", metadata: { llego_por_linea_archivada: "penal" } }],
     ahora,
   );
   assert.equal(v.cerrada, true);
   assert.equal(v.porLineaArchivada, true);
-  assert.match(String(v.aviso), /número de Penal/);
+  assert.match(String(v.aviso), /línea de Penal en Meta/);
   // Si después escribe por Civil, vuelve lo normal.
   const despues = estadoDeVentana(
     [

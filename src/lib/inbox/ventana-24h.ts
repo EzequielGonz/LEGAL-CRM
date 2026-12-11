@@ -7,9 +7,9 @@ import { decidirLineaArchivada } from "@/lib/juridico/linea-unica";
 
 export const VENTANA_HORAS = 24;
 
-/** 06/12: aviso cuando la persona escribió al número de Penal (archivado). */
+/** 06/12: aviso cuando la persona escribió al línea de Penal (sin uso en Meta). */
 export const AVISO_LINEA_ARCHIVADA =
-  "Esta persona le escribió al número de Penal, que está archivado. Desde el número de Civil no hay ventana abierta con ella: un texto libre no le llega o le llega desde un número que no conoce. Reabrí con una plantilla aprobada desde Civil, o contestale desde el teléfono de Penal hasta que ese número se redirija.";
+  "Esta persona le escribió a la línea de Penal en Meta, que no se usa porque las consultas penales las atiende la línea de Civil. Desde el número de Civil no hay ventana abierta con ella: un texto libre no le llega o le llega desde un número que no conoce. Reabrí con una plantilla aprobada desde Civil, o contestale desde el teléfono de Penal hasta que ese número se redirija.";
 
 export interface EstadoVentana {
   /** true = pasaron más de 24 h del último mensaje de la persona (o nunca escribió). */
@@ -17,7 +17,7 @@ export interface EstadoVentana {
   /** Horas desde el último mensaje de la persona; null si nunca escribió. */
   horas: number | null;
   aviso: string | null;
-  /** 06/12: el último mensaje de la persona llegó por una línea archivada (Penal): solo plantilla desde Civil. */
+  /** 06/12: el último mensaje de la persona llegó por la línea de Penal (sin uso en Meta): solo plantilla desde Civil. */
   porLineaArchivada?: boolean;
 }
 
@@ -35,7 +35,7 @@ export function estadoDeVentana(
       ultimoMeta = m.metadata;
     }
   }
-  // 06/12 (revisión de Ingeniería): si el último mensaje llegó al número de Penal (archivado), la ventana abierta
+  // 06/12 (revisión de Ingeniería): si el último mensaje llegó al línea de Penal (sin uso en Meta), la ventana abierta
   // es la de ese número, no la de Civil: el texto libre no llega. Solo plantilla.
   if (ultimo !== null && decidirLineaArchivada(ultimoMeta)) {
     const horas = Math.max(0, (ahora.getTime() - ultimo) / 3_600_000);

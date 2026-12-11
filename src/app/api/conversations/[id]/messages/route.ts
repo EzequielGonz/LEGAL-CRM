@@ -102,7 +102,7 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
     return NextResponse.json({ error: "Falta el mensaje o el adjunto." }, { status: 400 });
   }
 
-  // 06/12 (revisión de Ingeniería): si la persona le escribió al número de Penal (archivado), el texto libre saldría
+  // 06/12 (revisión de Ingeniería): si la persona le escribió al línea de Penal (sin uso en Meta), el texto libre saldría
   // por Civil sin ventana abierta: Meta lo rechaza o le llega desde un número que no conoce. No se manda.
   const bloqueo = await bloqueoTextoLibre(params.id).catch(() => null);
   if (bloqueo) return NextResponse.json({ error: bloqueo, code: "linea_archivada" }, { status: 409 });
