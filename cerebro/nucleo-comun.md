@@ -42,29 +42,48 @@ Es una sola puerta para leer y otra para escribir, y todas las piezas usan las m
 2. En la pieza, llamá a `await contextoDelCerebro({ para: "<pieza>", perfil })` y pegá el texto en su sistema o en su primer mensaje. No leas `ORDENES.md`, `DUENO.md` ni `AHORA.md` por tu lado.
 3. Al terminar algo relevante, anotalo: `anotarAlTerminar({ pieza: "<pieza>", rol, rubro, queHizo, queAprendio, pendiente, referencia })`.
 
+## En la pantalla
+
+En el Cerebro (`/cerebro`), entre «Lo que necesita tu atención» y «Todas las funciones», está el bloque «Lo que hizo cada uno». Muestra las últimas 10 anotaciones de la bitácora: quién fue (la pieza, su rol y el rubro), la hora, qué hizo, qué aprendió y qué quedó pendiente.
+
+- Si falta aplicar la 0709, el bloque lo avisa.
+- El componente es `src/components/cerebro/bitacora-comun.tsx` y su estilo está en `src/app/cerebro/bitacora.css`.
+
+## Agente Claude: herramientas propias
+
+- `leer_cerebro`: el mismo núcleo, para un rubro o para los cuatro.
+- `anotar_en_cerebro`: escribe en la bitácora.
+
+Las dos están declaradas en `src/lib/cerebro/nucleo/herramientas.ts` y se ejecutan en `herramientas-servidor.ts` de la misma carpeta. La definición del agente cambió, así que el dueño tiene que tocar «Preparar agente» para que se cree la versión nueva.
+
+## Detalles que importan
+
+- **Rubros separados:**
+  - Con `perfil`, se sacan los renglones que nombran otro rubro, tanto de los `.md` como de lo aprendido y de la bitácora.
+  - Lo aprendido y la bitácora de otros rubros no entran.
+  - De las cifras, solo entra la de ese perfil.
+- **Sin datos personales:** todo pasa por `taparDatosPersonales`. Si una anotación parece traer una clave, no se guarda.
+- **Sin romper:** si falta la tabla o la base tarda más de 3 o 4 s, el bloque no entra y el aviso aparece una sola vez en el registro.
+- **Claude Code** recibe el núcleo con la bitácora cortada en la hora en que empezó la sesión (`hasta`) y sin cifras. Así su sistema no cambia entre mensajes y no se pierde la caché del prompt.
+- **La empresa** entra a la bitácora por su `anotar()`: cada vez que registra una entrega en su propio registro, también la anota acá.
+
 ## Estado (11/12, rama `p7/nucleo`)
 
-**Hecho, sin probar todavía:**
+**Especificado e implementado:**
 
-- `bitacora.ts`: tipos, validación, tapado y renglón (pura).
-- `armar.ts`: orden, topes y compactado (pura).
-- `bitacora-servidor.ts`: escribe y lee la bitácora; sin la tabla, avisa y sigue.
-- `contexto-servidor.ts`: `contextoDelCerebro`.
-- `herramientas.ts`: declaraciones de `leer_cerebro` y `anotar_en_cerebro`.
-- `herramientas-servidor.ts`: ejecutor de las dos herramientas (`herramientaDelCerebro`).
-- Migración `0709_cerebro_bitacora.sql` escrita, **sin aplicar**.
-- `tsc` del proyecto pasa con todo lo nuevo.
+- Núcleo puro: `armar.ts` y `bitacora.ts`.
+- Servidor: `contexto-servidor.ts` y `bitacora-servidor.ts`.
+- Herramientas del agente.
+- Las seis piezas, más las decisiones del dueño, conectadas para leer y anotar.
+- El bloque de la pantalla.
+- `ORDENES.md` agregado al build en `next.config.mjs`.
 
-**Falta:**
+**Probado:** 14 pruebas unitarias en `tests/unitarias/cerebro-nucleo.test.ts` y los 5 controles.
 
-1. Pruebas en `tests/unitarias/cerebro-nucleo.test.ts`.
-2. En `next.config.mjs`, sumar `./ORDENES.md` a todas las rutas y sumar `/api/claude/**` y `/api/claude-code/**`.
-3. Conectar las piezas, con cambios chicos:
-   - **Jarvis:** sumar el núcleo a `sistemaJarvis` en `src/lib/asistente/motor.ts` y anotar en `api/jarvis/mensaje` cuando hubo propuestas.
-   - **Chat Claude:** sumar el núcleo al `sistema` en `api/claude/chat/route.ts` y anotar.
-   - **Agente:** en `definicion.ts`, agregar `...HERRAMIENTAS_DEL_CEREBRO` y pasar el núcleo en `mensajeInicial`; en `herramientas-servidor.ts`, sumar los dos `case`.
-   - **Claude Code:** sumar `contexto?` a `correrAgenteCode` y pasarlo desde la ruta.
-   - **Oficina y empresa:** hacer `contextoParaGemini` async con el núcleo y agregar `await` en los dos lugares donde se llama; anotar las entregas.
-4. Pantalla del Cerebro: bloque «Lo que hizo cada uno» (componente y CSS nuevos), revisado con `mcp__21st__check`.
-5. Una línea en `cerebro/AHORA.md`.
-6. Correr los 5 controles y hacer el commit.
+**Sin probar:**
+
+- Una corrida real contra la base: la 0709 no está aplicada, así que hoy las anotaciones solo avisan.
+- El agente con la versión nueva, que espera «Preparar agente».
+- Que el texto le sirva de verdad a cada modelo.
+
+**Sin publicar ni habilitar.** Para habilitarlo hay que aplicar la 0709 (la aplican los dueños) y después tocar «Preparar agente».
