@@ -44,21 +44,28 @@ class ErrorMetricas extends Error {}
 
 async function leerProfileMetrics(rubroId: string): Promise<ProfileMetrics> {
   const supabase = createAdminClient();
-  const { data, error } = await supabase.rpc("profile_metrics", { p_rubro: rubroId });
+  // 11/12 noche (auditoría C, crítico 7): la función de la base y el conteo «esperan» se piden en paralelo.
+  // Antes iban en serie y se sumaban los dos tiempos cada vez que vencía la memoria.
+  const [{ data, error }, esperan] = await Promise.all([supabase.rpc("profile_metrics", { p_rubro: rubroId }), contarEsperan(supabase, rubroId)]);
   if (error || !data) {
     console.error("[métricas] No se pudieron calcular:", error?.message ?? "sin datos");
     throw new ErrorMetricas(error?.message ?? "sin datos");
   }
-  const m = data as ProfileMetrics;
-  // 22/11: «Esperan a una persona» tiene una sola definición (`definiciones/cifras.ts`); la función de la base
-  // cuenta todo lo que está en `requiere_humano`, incluidos perdidos y detenciones. Si falla, queda la cifra de la base.
+  return conEsperan(data as ProfileMetrics, esperan);
+}
+
+/**
+ * 22/11: «Esperan a una persona» tiene una sola definición (`definiciones/cifras.ts`); la función de la base
+ * cuenta todo lo que está en `requiere_humano`, incluidos perdidos y detenciones. Nunca lanza: si el conteo
+ * falla, `conEsperan` conserva la cifra de la base.
+ */
+async function contarEsperan(supabase: ReturnType<typeof createAdminClient>, rubroId: string): Promise<ConteoEsperan> {
   try {
-    const { count, error: errEsperan } = await aplicarCondiciones(supabase.from("opportunities").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId), ESPERAN_A_UNA_PERSONA);
-    if (!errEsperan && count !== null && m?.atencion) m.atencion = { ...m.atencion, requiere_humano: count };
+    const { count, error } = await aplicarCondiciones(supabase.from("opportunities").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId), ESPERAN_A_UNA_PERSONA);
+    return { count, error };
   } catch {
-    // se conserva la cifra de la base
+    return { count: null, error: true };
   }
-  return m;
 }
 
 /**
