@@ -1,5 +1,9 @@
 "use client";
 /**
+ * SIN USO desde el 11/12 (pedido del dueño: «simplificalo en uno solo»). La
+ * pantalla /claude ahora es única, sin pestañas: `chat-claude.tsx` con el agente
+ * adentro. Se conserva (nada se borra) por si hay que volver atrás.
+ *
  * Pantalla Claude con dos modos (11/12): «Agente» (por defecto: hace cosas,
  * con confirmación antes de lo delicado) y «Chat simple» (el chat de siempre).
  * Recuerda el último modo elegido en este navegador.
