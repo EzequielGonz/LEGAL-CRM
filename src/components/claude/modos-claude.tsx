@@ -73,9 +73,8 @@ export function ModosClaude({ hayClave }: { hayClave: boolean }) {
             </button>
           ))}
         </div>
-        <Link href="/claude-code" prefetch={false} className="cl-volver ag-enlace-code">
-          Claude Code (anterior)
-        </Link>
+        {/* 11/12 (traspaso p7/interfaz): un solo botón «Claude»; Claude Code del panel y claude.ai/code van en «⋯». */}
+        <MenuMasClaude pantalla="claude" />
       </nav>
       <div id="claude-modo-panel" role="tabpanel" aria-labelledby={`modo-${modo}`} className="ag-panel-modo">
         {modo === "agente" ? <AgenteClaude alUsarChatSimple={() => elegir("chat")} /> : <ChatClaude hayClave={hayClave} />}
