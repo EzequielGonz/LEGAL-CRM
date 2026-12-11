@@ -89,3 +89,12 @@ html[data-modo="claro"] :is(.paleta-cerrar, .ayuda-flotante-boton, .tutorial-bot
 @media (max-width: 1023px) {
   .ayuda-flotante { bottom: 84px; }
 }
+
+/* 11/12 (Dirección): en pantallas táctiles no hay teclado: el botón dice «Cerrar» y no se muestra la ayuda de teclas. */
+.paleta-cerrar-texto { display: none; }
+@media (pointer: coarse) {
+  .paleta-cerrar { font: 600 13px/1 var(--font-sans, system-ui, sans-serif); padding: 8px 10px; min-height: 36px; }
+  .paleta-cerrar-tecla { display: none; }
+  .paleta-cerrar-texto { display: inline; }
+  .paleta-pie-teclas { display: none; }
+}

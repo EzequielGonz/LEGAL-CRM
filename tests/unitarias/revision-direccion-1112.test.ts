@@ -88,3 +88,24 @@ test("modo: la paleta avisa el cambio y el botón del menú lo escucha; el títu
   assert.equal(titulo("oscuro"), "Pasar a modo claro");
   assert.equal(titulo("claro"), "Pasar a modo oscuro");
 });
+
+test("búsqueda: la opción activa sigue marcada cuando llegan resultados del servidor", async () => {
+  const { indiceActivo } = await import("../../src/lib/paleta-busqueda");
+  const antes = [{ id: "pantalla:a" }, { id: "pantalla:b" }, { id: "pantalla:c" }];
+  assert.equal(indiceActivo(antes, "pantalla:c"), 2);
+  // Llegan contactos arriba: la marcada sigue siendo «c», ahora en la posición 4.
+  const despues = [{ id: "contacto:1" }, { id: "contacto:2" }, ...antes];
+  assert.equal(indiceActivo(despues, "pantalla:c"), 4);
+  assert.equal(indiceActivo(despues, null), 0);
+  assert.equal(indiceActivo(despues, "ya-no-esta"), 0);
+  assert.equal(indiceActivo([], "x"), -1);
+});
+
+test("búsqueda en el celular: «Cerrar» en vez de «Esc», sin ayuda de teclas, y el error se anuncia", () => {
+  const comp = readFileSync("src/components/ayuda/paleta-busqueda.tsx", "utf8");
+  assert.match(comp, /aria-label="Cerrar la búsqueda"/);
+  assert.match(comp, /role="alert"[\s\S]{0,80}No pude buscar contactos/);
+  assert.match(comp, /indiceActivo\(lista, activoId\)/);
+  const css = readFileSync("src/components/ayuda/ayuda.css", "utf8");
+  assert.match(css, /@media \(pointer: coarse\)[\s\S]*\.paleta-pie-teclas \{ display: none; \}/);
+});

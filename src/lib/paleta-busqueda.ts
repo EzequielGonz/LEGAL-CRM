@@ -262,3 +262,15 @@ export function anuncioResultados(cantidad: number, buscando: boolean): string {
   if (cantidad === 0) return "No encontré nada con eso.";
   return cantidad === 1 ? "1 resultado. Usá las flechas y Enter." : `${cantidad} resultados. Usá las flechas y Enter.`;
 }
+
+/**
+ * 11/12 (Dirección): la opción activa se guarda por id, no por posición. Cuando llegan los resultados del servidor
+ * (contactos, chats y campañas se suman arriba), la opción que la persona marcó con las flechas sigue marcada y
+ * Enter abre esa, no otra. Sin id elegido (o si ya no está en la lista), la primera.
+ */
+export function indiceActivo(lista: readonly { id: string }[], activoId: string | null): number {
+  if (!lista.length) return -1;
+  if (activoId === null) return 0;
+  const i = lista.findIndex((r) => r.id === activoId);
+  return i >= 0 ? i : 0;
+}

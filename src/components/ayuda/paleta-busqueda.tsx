@@ -13,6 +13,7 @@ import {
   debeBuscarEnServidor,
   esAtajoBuscar,
   filtrarLocales,
+  indiceActivo,
   itemsLocales,
   moverIndice,
   ordenVisible,
@@ -33,7 +34,8 @@ export function PaletaBusqueda() {
   const [remotos, setRemotos] = useState<ResultadoPaleta[]>([]);
   const [buscando, setBuscando] = useState(false);
   const [error, setError] = useState(false);
-  const [activo, setActivo] = useState(0);
+  // 11/12: la opción activa por id (ver indiceActivo).
+  const [activoId, setActivoId] = useState<string | null>(null);
   const [tutorial, setTutorial] = useState(false);
   const router = useRouter();
   const idLista = useId();
@@ -47,7 +49,7 @@ export function PaletaBusqueda() {
     setQ("");
     setRemotos([]);
     setError(false);
-    setActivo(0);
+    setActivoId(null);
     setAbierta(true);
   }, []);
 
@@ -102,7 +104,7 @@ export function PaletaBusqueda() {
   const locales = useMemo(() => filtrarLocales(itemsLocales(slug, tutorial, modoColor), q, q.trim() ? 8 : 10), [slug, tutorial, modoColor, q]);
   const grupos = useMemo(() => agruparResultados([...remotos, ...locales], q.trim().length > 0), [remotos, locales, q]);
   const lista = useMemo(() => ordenVisible(grupos), [grupos]);
-  const indice = lista.length ? Math.min(activo, lista.length - 1) : -1;
+  const indice = indiceActivo(lista, activoId);
   const actual = indice >= 0 ? lista[indice] : null;
   const idOpcion = (r: ResultadoPaleta) => `${idLista}-${r.id.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
 
@@ -130,7 +132,7 @@ export function PaletaBusqueda() {
   const alTeclearCampo = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp" || ((e.key === "Home" || e.key === "End") && e.ctrlKey)) {
       e.preventDefault();
-      setActivo(moverIndice(indice, lista.length, e.key));
+      setActivoId(lista[moverIndice(indice, lista.length, e.key)]?.id ?? null);
     } else if (e.key === "Enter" && actual) {
       e.preventDefault();
       elegir(actual);
@@ -163,15 +165,17 @@ export function PaletaBusqueda() {
             value={q}
             onChange={(e) => {
               setQ(e.target.value);
-              setActivo(0);
+              setActivoId(null);
             }}
             onKeyDown={alTeclearCampo}
             autoComplete="off"
             spellCheck={false}
             className="paleta-input"
           />
-          <button type="button" onClick={cerrar} className="paleta-cerrar">
-            Esc<span className="sr-only"> · cerrar la búsqueda</span>
+          {/* 11/12: en el celular no hay tecla Esc: el botón dice «Cerrar». */}
+          <button type="button" onClick={cerrar} className="paleta-cerrar" aria-label="Cerrar la búsqueda">
+            <span className="paleta-cerrar-tecla" aria-hidden="true">Esc</span>
+            <span className="paleta-cerrar-texto" aria-hidden="true">Cerrar</span>
           </button>
         </div>
         <ul ref={listaRef} id={idLista} role="listbox" aria-label="Resultados" className="paleta-lista">
@@ -190,7 +194,7 @@ export function PaletaBusqueda() {
                     className="paleta-opcion"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => elegir(r)}
-                    onMouseMove={() => setActivo(lista.indexOf(r))}
+                    onMouseMove={() => setActivoId(r.id)}
                   >
                     <span className="paleta-opcion-titulo">{r.titulo}</span>
                     {r.detalle && <span className="paleta-opcion-detalle">{r.detalle}</span>}
@@ -201,9 +205,13 @@ export function PaletaBusqueda() {
           ))}
         </ul>
         {!lista.length && !buscando && <p className="paleta-vacio">{hayTexto ? "No encontré nada con eso. Probá con otra palabra." : "Escribí para buscar."}</p>}
-        {error && <p className="paleta-vacio">No pude buscar contactos ahora. Las pantallas siguen funcionando.</p>}
+        {error && (
+          <p className="paleta-vacio" role="alert">
+            No pude buscar contactos ahora. Las pantallas siguen funcionando.
+          </p>
+        )}
         {slug && hayTexto && !debeBuscarEnServidor(q) && <p className="paleta-pie">Escribí dos letras o más para buscar personas, chats y campañas.</p>}
-        <p className="paleta-pie" aria-hidden="true">
+        <p className="paleta-pie paleta-pie-teclas" aria-hidden="true">
           ↑ ↓ para moverte · Enter para abrir · Esc para cerrar
         </p>
         <p className="sr-only" role="status" aria-live="polite">
