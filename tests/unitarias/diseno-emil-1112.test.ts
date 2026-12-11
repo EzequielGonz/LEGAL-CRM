@@ -106,3 +106,16 @@ test("#7 toques de 44 px en pantallas táctiles: ayuda, tutorial, flechas y Ofic
   assert.match(leer("src/app/diseno.css"), /\.aviso-codigo a \{[^}]*min-height: 44px/);
   assert.match(leer("src/app/contactos/contactos.css"), /\.ct-check \{[^}]*min-height: 44px; min-width: 44px/);
 });
+
+test("#8 Chats en el celular: avisos de un renglón, flecha sin tapar texto y filtros en una fila", () => {
+  const diseno = leer("src/app/diseno.css");
+  const celular = diseno.slice(diseno.indexOf("revisión Emil #7: en el celular los avisos"));
+  assert.match(celular, /\.aviso-codigo \.aviso-largo \{ display: none; \}/);
+  assert.match(celular, /\.barra-salud \.barra-salud-detalle, \.barra-salud \.barra-salud-lista \{ display: none; \}/);
+  assert.match(diseno, /\.pestanas-riel\[data-mas-izquierda\] > \.pestanas-seccion \{[^}]*transparent 34px, #000 60px/);
+  assert.match(leer("src/components/perfiles/encabezado-panel.tsx"), /actual\.offsetLeft - 48/);
+  assert.match(leer("src/components/salud/barra-salud.tsx"), /className="barra-salud-detalle"/);
+  assert.match(leer("src/components/acceso/aviso-codigo-anterior.tsx"), /className="aviso-largo"/);
+  const chats = leer("src/app/chats-campanas.css");
+  assert.match(chats, /@media \(max-width: 640px\) \{\n  \.cc-filtros \{ display: flex;[^}]*overflow-x: auto/);
+});

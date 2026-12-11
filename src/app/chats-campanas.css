@@ -190,6 +190,15 @@ html[data-modo="oscuro"] .cc {
 .cc-filtro__punto--alerta { background: rgb(var(--d-aviso)); }
 .cc-filtro__punto--ok { background: rgb(var(--d-ok)); }
 .cc-filtro__rotulo { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* 11/12 · revisión Emil #7: en el celular los filtros van en una sola fila que se desliza de costado
+   (antes se partían en dos renglones y empujaban la lista hacia abajo). */
+@media (max-width: 640px) {
+  .cc-filtros { display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; padding: 4px 2px 8px; }
+  .cc-filtros::-webkit-scrollbar { display: none; }
+  .cc-filtros > li { flex: none; scroll-snap-align: start; }
+  .cc-filtro { min-height: 44px; padding: 6px 12px; gap: 8px; font-size: 13.5px; white-space: nowrap; }
+  .cc-filtro__n { font-size: 1.05rem; }
+}
 
 /* -------------------------------------------------------------- fichas */
 .cc-fichas {

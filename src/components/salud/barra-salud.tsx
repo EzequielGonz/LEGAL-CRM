@@ -44,12 +44,14 @@ export async function BarraSalud({ slug }: { slug: string }) {
   const primero = lecturaSimple(mostrar[0]);
   return (
     <section aria-label="Salud del sistema" className={`barra-salud mb-5 rounded-xl border p-3 ${r.rojo ? COLOR.rojo : COLOR.amarillo}`}>
-      {/* Simple: una línea con lo más importante. Los problemas se ven igual en los dos niveles. */}
+      {/* Simple: una línea con lo más importante. Los problemas se ven igual en los dos niveles.
+          11/12 (revisión Emil #7): en el celular queda solo el título y «Ver qué hacer», en un renglón. */}
       <div className="solo-simple flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <p className="flex min-w-0 items-start gap-2 text-sm">
           {r.rojo ? <Icono nombre="alerta" className="mt-0.5 h-4 w-4 shrink-0" /> : null}
           <span className="min-w-0 [overflow-wrap:anywhere]">
-            <strong className="font-semibold">{titulo}.</strong> {primero.que}
+            <strong className="font-semibold">{titulo}.</strong>
+            <span className="barra-salud-detalle"> {primero.que}</span>
           </span>
         </p>
         <Link prefetch={false} href={verTodo} className="shrink-0 rounded-lg bg-white/70 px-3 py-1 text-xs font-semibold underline">
@@ -67,7 +69,7 @@ export async function BarraSalud({ slug }: { slug: string }) {
             Ver tablero de salud
           </Link>
         </div>
-        <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="barra-salud-lista mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {mostrar.map((i) => (
             <li key={i.clave} className="rounded-lg bg-white/70 p-2 text-xs">
               <p className="font-semibold">{i.titulo}</p>
