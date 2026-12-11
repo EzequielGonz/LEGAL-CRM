@@ -31,6 +31,10 @@ import { ejecutarHerramientaJarvis, registrarGastoJarvis, type BorradorJarvis, t
 import { nombresDeResultados, perfilDeHerramienta, rubroDelAlcance, type AlcanceJarvis } from "@/lib/jarvis/alcance";
 import { pantallaDeRuta, rutaSegura, type PantallaId } from "@/lib/jarvis/pantallas";
 import { tarjetasDeResultados, type TarjetaJarvis } from "@/lib/jarvis/tablero";
+import { leerQuienesEsperan } from "@/lib/cifras/servidor";
+import { cifrasDeEspera } from "@/lib/cifras";
+import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
+import { historialLiviano, motivoDePausaLegible, JarvisSinTiempoError, PLAZOS_JARVIS, plazoParaLlamada, salidaLiviana } from "@/lib/jarvis/sin-ia";
 import { DECLARACIONES_LABORATORIO, NOMBRES_LABORATORIO, REGLAS_LABORATORIO, ejecutarHerramientaLaboratorio } from "@/lib/laboratorio/asistente";
 
 export interface MensajeAsistente {
@@ -246,13 +250,20 @@ async function ejecutar(nombre: string, args: Record<string, unknown>, ctx: Cont
   const s = createAdminClient();
   switch (nombre) {
     case "resumen_perfil": {
-      const [m, camp, piezas] = await Promise.all([
+      const areas = AREAS_DE_PERFIL[ctx.slug] ?? [ctx.slug];
+      const [m, camp, piezas, quienes] = await Promise.all([
         getProfileMetrics(ctx.rubroId),
-        s.from("campaigns").select("name, status").in("area", ctx.slug === "juridico" ? ["civil", "penal"] : [ctx.slug]).is("archived_at", null).order("created_at", { ascending: false }).limit(5),
+        (s.from("campaigns") as any).select("name, status, pause_reason").in("area", areas).is("archived_at", null).order("created_at", { ascending: false }).limit(5),
         s.from("content_pieces").select("estado", { count: "exact", head: true }).eq("rubro_id", ctx.rubroId).eq("estado", "programada"),
+        // 11/12: «esperan» con la misma lista que Hoy, así Jarvis y Hoy dicen la misma N.
+        leerQuienesEsperan(ctx.rubroId, areas).catch(() => ({ lista: null })),
       ]);
       if (!m) return { error: "No se pudieron leer las cifras en este momento." };
+      const esperan = cifrasDeEspera((quienes as { lista: Parameters<typeof cifrasDeEspera>[0] }).lista).esperanRespuesta;
       return {
+        // null = no se pudo leer: decilo, no lo cuentes como cero.
+        esperan_respuesta: esperan,
+        esperan_respuesta_nota: "Es la misma cifra que «Responder a N personas» de Hoy: usá esta para hablar de quiénes esperan.",
         captados: m.captacion.captado,
         captados_sin_derivar: m.derivacion.no_derivado,
         piden_una_persona: m.atencion.requiere_humano,
@@ -260,7 +271,7 @@ async function ejecutar(nombre: string, args: Record<string, unknown>, ctx: Cont
         en_seguimiento: m.captacion.en_seguimiento,
         perdidos: m.captacion.perdido,
         revision_pendiente: m.revision_pendiente,
-        campanas: (camp.data ?? []).map((c: any) => ({ nombre: c.name, estado: c.status })),
+        campanas: (camp.data ?? []).map((c: any) => ({ nombre: c.name, estado: c.status, ...(c.status === "pausada" ? { motivo_pausa: motivoDePausaLegible(c.pause_reason) } : {}) })),
         publicaciones_programadas: piezas.count ?? 0,
       };
     }
@@ -440,12 +451,36 @@ async function bucleConHerramientas(
   alUso?: (u: { entrada: number; salida: number; razonamiento: number }) => void
 ): Promise<string> {
   let texto = "";
+  // 11/12: límite claro por llamada (15 s, con corte real) y presupuesto total (40 s) por debajo del máximo de la
+  // ruta: antes una llamada colgada dejaba a Jarvis esperando hasta que Vercel cortaba («tiempo agotado»).
+  const inicio = Date.now();
   for (let i = 0; i < 8; i++) {
-    const r = await gemini().models.generateContent({
-      model: identificadorModelo(),
-      contents,
-      config: { systemInstruction, tools: [{ functionDeclarations: declaraciones as any }] },
-    });
+    const plazo = plazoParaLlamada(inicio, Date.now());
+    if (plazo === 0) {
+      // Sin tiempo para otra vuelta: si ya hay texto, sale ese; si no, se avisa como tiempo agotado.
+      if (texto) break;
+      throw new JarvisSinTiempoError("total", PLAZOS_JARVIS.totalMs);
+    }
+    const corte = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let r: any;
+    try {
+      r = await Promise.race([
+        gemini().models.generateContent({
+          model: identificadorModelo(),
+          contents,
+          config: { systemInstruction, tools: [{ functionDeclarations: declaraciones as any }], abortSignal: corte.signal },
+        }),
+        new Promise<never>((_, rej) => {
+          timer = setTimeout(() => {
+            corte.abort();
+            rej(new JarvisSinTiempoError("llamada", plazo));
+          }, plazo);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
     if (alUso) {
       const u: any = (r as any).usageMetadata ?? {};
       alUso({ entrada: u.promptTokenCount ?? 0, salida: u.candidatesTokenCount ?? 0, razonamiento: u.thoughtsTokenCount ?? 0 });
@@ -455,16 +490,18 @@ async function bucleConHerramientas(
     const llamadas = partes.filter((p) => p.functionCall);
     if (llamadas.length === 0) break;
     contents.push({ role: "model", parts: partes });
-    const respuestas: any[] = [];
-    for (const p of llamadas) {
-      let salida: Record<string, unknown>;
-      try {
-        salida = await ejecutarUna(p.functionCall.name ?? "", (p.functionCall.args ?? {}) as Record<string, unknown>);
-      } catch (err) {
-        salida = { error: String((err as Error)?.message ?? err).slice(0, 200) };
-      }
-      respuestas.push({ functionResponse: { ...(p.functionCall.id ? { id: p.functionCall.id } : {}), name: p.functionCall.name, response: salida } });
-    }
+    // 11/12: las herramientas de una misma vuelta corren en paralelo y su salida va recortada (sin datos pesados).
+    const respuestas: any[] = await Promise.all(
+      llamadas.map(async (p) => {
+        let salida: Record<string, unknown>;
+        try {
+          salida = salidaLiviana(await ejecutarUna(p.functionCall.name ?? "", (p.functionCall.args ?? {}) as Record<string, unknown>));
+        } catch (err) {
+          salida = { error: String((err as Error)?.message ?? err).slice(0, 200) };
+        }
+        return { functionResponse: { ...(p.functionCall.id ? { id: p.functionCall.id } : {}), name: p.functionCall.name, response: salida } };
+      })
+    );
     contents.push({ role: "user", parts: respuestas });
   }
   return texto;
@@ -472,7 +509,8 @@ async function bucleConHerramientas(
 
 /** Historial para Gemini, con las imágenes y los textos adjuntos en el último mensaje. */
 function armarContenidos(mensajes: MensajeAsistente[], imagenes: ImagenAdjunta[], textos: TextoAdjunto[], extra?: string): any[] {
-  const contents: any[] = mensajes.slice(-16).map((m) => ({ role: m.rol === "usuario" ? "user" : "model", parts: [{ text: m.texto.slice(0, 4000) }] }));
+  // 11/12: contexto más chico (últimos 10 mensajes; los viejos recortados) para que el modelo conteste a tiempo.
+  const contents: any[] = historialLiviano(mensajes).map((m) => ({ role: m.rol === "usuario" ? "user" : "model", parts: [{ text: m.texto }] }));
   if (imagenes.length > 0 && contents.length > 0 && contents[contents.length - 1].role === "user") {
     for (const im of imagenes) contents[contents.length - 1].parts.push({ inlineData: { mimeType: im.mime, data: im.datos } });
   }

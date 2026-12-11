@@ -36,6 +36,8 @@ import { proponerReabrirConPlantilla } from "@/lib/jarvis/reabrir-servidor";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { resumenSemanaEnMemoria } from "@/lib/asistente/semana-cache";
 import { diasDeLaSemana, type CampanaTablero, type PuntoSerie, type TableroJarvis } from "@/lib/jarvis/tablero";
+import { conLimite, PLAZOS_JARVIS, type CampanaPausada, type PanelSinIA } from "@/lib/jarvis/sin-ia";
+import { geminiFrenadoPorCredito, marcarCreditoIAOk, marcarSinCreditoIA } from "@/lib/ia/credito-servidor";
 
 export interface PropuestaPendiente {
   id: string;
@@ -53,9 +55,19 @@ export interface BorradorJarvis {
   perfil?: SlugPerfil;
 }
 
-async function seguro<T>(p: PromiseLike<T>, porDefecto: T, que: string): Promise<T> {
+/**
+ * Lectura que nunca rompe ni demora: si falla o pasa el límite (11/12: 5 s por lectura), queda `porDefecto`.
+ * Antes una lectura colgada (Meta, la base) dejaba el parte esperando hasta que lo cortaba la ruta.
+ */
+async function seguro<T>(p: PromiseLike<T>, porDefecto: T, que: string, ms: number = PLAZOS_JARVIS.lecturaMs): Promise<T> {
+  const VENCIDO = Symbol("vencido");
   try {
-    return await p;
+    const r = await conLimite<T | typeof VENCIDO>(p, ms, VENCIDO);
+    if (r === VENCIDO) {
+      console.warn(`[jarvis] Tardó más de ${Math.round(ms / 1000)} s leer ${que}: sigo sin ese dato.`);
+      return porDefecto;
+    }
+    return r;
   } catch (err) {
     console.error(`[jarvis] No se pudo leer ${que}:`, (err as Error)?.message ?? err);
     return porDefecto;
@@ -129,6 +141,39 @@ export async function leerDatosParte(slug: SlugPerfil, ahora: Date, ultimaVisita
     pendientes: pend.visibles.slice(0, 3),
     otrasEnAsistente: pend.otrasEnAsistente,
   };
+}
+
+/**
+ * 11/12 · cifras para contestar sin IA (Gemini sin crédito, caído o con tiempo agotado): esperan (la misma
+ * lista que Hoy), captados de hoy, captados sin derivar y campañas pausadas con su motivo. Todo en paralelo,
+ * cada lectura con su límite y solo conteos o pocas filas (sin datos de personas). null = no se pudo leer.
+ */
+export async function leerPanelSinIA(slug: SlugPerfil, ahora: Date = new Date()): Promise<PanelSinIA> {
+  const s = createAdminClient();
+  const rubroId = RUBRO_IDS[slug];
+  const areas = AREAS_DE_PERFIL[slug] ?? [];
+  const inicioHoy = startOfArgentinaDay(ahora);
+  const contar = async (q: PromiseLike<{ count: number | null; error?: unknown }>) => {
+    const r = await q;
+    if (r.error) throw new Error("conteo");
+    return r.count ?? 0;
+  };
+  const [esperan, captadosHoy, captadosSinDerivar, campanasPausadas] = await Promise.all([
+    seguro(leerQuienesEsperan(rubroId, areas).then((q) => cifrasDeEspera(q.lista).esperanRespuesta), null as number | null, "quiénes esperan respuesta"),
+    seguro(contar(s.from("opportunities").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("capture_state", "captado").gte("captured_at", inicioHoy.toISOString())) as Promise<number | null>, null, "captados de hoy"),
+    seguro(contar(s.from("opportunities").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("capture_state", "captado").eq("derivation_state", "no_derivado")) as Promise<number | null>, null, "captados sin derivar"),
+    seguro(
+      Promise.resolve(
+        (s.from("campaigns") as any).select("name, pause_reason").in("area", areas).is("archived_at", null).eq("status", "pausada").order("paused_at", { ascending: false, nullsFirst: false }).limit(10)
+      ).then((r: any) => {
+        if (r.error) throw new Error("campañas");
+        return ((r.data ?? []) as any[]).map((c): CampanaPausada => ({ nombre: String(c.name ?? "Campaña").slice(0, 60), motivo: c.pause_reason ?? null }));
+      }) as Promise<CampanaPausada[] | null>,
+      null,
+      "las campañas pausadas"
+    ),
+  ]);
+  return { perfil: marcaDe(slug).nombre, esperan, captadosHoy, captadosSinDerivar, campanasPausadas };
 }
 
 // ---------------------------------------------------------------------------
@@ -207,6 +252,8 @@ export async function redactarParte(slug: SlugPerfil, datos: DatosParte, hrefEsp
   if (guardado && ahora.getTime() - guardado.at < CACHE_PARTE_MS) return { ...base, frases: guardado.frases, fuente: "ia" };
   const fallo = _fallaParte.get(slug);
   if (fallo && ahora.getTime() - fallo < CACHE_PARTE_MS) return base;
+  // 11/12: con Gemini sin crédito (402 en los últimos 15 min) ni se intenta: queda el parte por reglas.
+  if (await geminiFrenadoPorCredito(ahora).catch(() => false)) return base;
   const corte = new AbortController();
   const plazo = setTimeout(() => corte.abort(), TIEMPO_REDACCION_MS);
   try {
@@ -227,10 +274,14 @@ export async function redactarParte(slug: SlugPerfil, datos: DatosParte, hrefEsp
       return base;
     }
     _cacheParte.set(clave, { at: ahora.getTime(), frases });
+    void marcarCreditoIAOk(ahora);
     return { ...base, frases, fuente: "ia" };
   } catch (err) {
     _fallaParte.set(slug, ahora.getTime());
-    console.error("[jarvis] No se pudo redactar el parte; queda el texto por reglas:", (err as Error)?.message ?? err);
+    // 11/12: el plazo vencido o el 402 no son un error del panel: el parte sale igual por reglas (aviso, no error).
+    const sinCredito = await marcarSinCreditoIA(err, ahora).catch(() => false);
+    const motivo = sinCredito ? "Gemini sin crédito" : corte.signal.aborted ? `tiempo agotado (${TIEMPO_REDACCION_MS / 1000} s)` : (err as Error)?.message ?? String(err);
+    console.warn(`[jarvis] El parte sale por reglas: ${motivo}.`);
     return base;
   } finally {
     clearTimeout(plazo);
