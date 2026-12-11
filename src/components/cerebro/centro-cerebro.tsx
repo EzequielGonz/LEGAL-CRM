@@ -43,7 +43,10 @@ export function CentroCerebro({
   contactos,
   fecha,
   compacto = false,
+  tono = "rosa",
 }: {
+  /** 11/12 tarde: «oro» pinta la esfera y los acentos en dorado (estilo aprobado: oscuro y dorado). */
+  tono?: "rosa" | "oro";
   /** 11/12: dentro del Cerebro funcional («Vista animada»), sin cabecera ni barra propias (ya están arriba) y sin abrir con el ancla. */
   compacto?: boolean;
   datos: DatoPantalla[];
@@ -208,7 +211,7 @@ export function CentroCerebro({
   const datoAbierta = abierta ? porId[abierta] : undefined;
 
   return (
-    <div ref={raiz} className={`cz-centro${compacto ? " cz-centro--compacto" : ""}`} data-pensando={pensando ? "1" : "0"}>
+    <div ref={raiz} className={`cz-centro${compacto ? " cz-centro--compacto" : ""}`} data-tono={tono} data-pensando={pensando ? "1" : "0"}>
       <svg className="cz-particulas" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
         {PARTICULAS.map((p, i) => (
           <circle key={i} cx={p.x} cy={p.y} r={p.t * 0.09} style={{ ["--d" as string]: `${p.d}s`, opacity: p.o }} />
@@ -268,7 +271,7 @@ export function CentroCerebro({
             <div className="cz-aro" style={{ transform: `translateZ(calc(var(--r) * -1)) rotateY(${-giro}deg)` }}>
               <div className="cz-nucleo" style={{ transform: `rotateY(${giro}deg)` }} aria-hidden="true">
                 <div className="cz-nucleo__halo" />
-                <EsferaCerebro pulso={pulso} pensando={pensando} escala={0.62} puntos={620} />
+                <EsferaCerebro pulso={pulso} pensando={pensando} escala={0.62} puntos={620} tono={tono} />
                 <div className="cz-nucleo__txt">
                   <b>{contactos == null ? "—" : formatoNumero(contactos)}</b>
                   <span>{pensando ? "pensando…" : "contactos que conoce"}</span>

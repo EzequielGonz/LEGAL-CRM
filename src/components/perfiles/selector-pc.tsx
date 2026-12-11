@@ -13,6 +13,8 @@ import { LogoPerfil } from "@/components/ui/logo-perfil";
 // 10/12 · retoque visual (plan C): la banda deja el «gradient mesh» (src/components/vivo/tarjeta-mesh.tsx
 // queda sin enlace, archivado) y usa la paleta de la marca con letra que da AA.
 import { Icono } from "@/components/ui/icono-seccion";
+import { QueSignifica } from "@/components/ui/que-significa";
+import { significaCifraHoy } from "@/lib/didactico";
 import { cantidad } from "@/lib/textos/pantalla";
 import { Chip, ESTADO_CAMPANA, EditarPerfil, MenuAcciones, usePerfilesEnVivo, type MarcaTarjeta } from "@/components/perfiles/perfil-selector";
 
@@ -128,14 +130,18 @@ export function SelectorPerfilesPC({
                   <p className="d-kicker">Esta semana</p>
                   <dl className="mt-2 grid grid-cols-4 gap-2">
                     {[
-                      { t: "Escribieron", v: c?.semana.respuestas },
-                      { t: "Captados", v: c?.semana.captados },
-                      { t: "Citas", v: c?.semana.citas },
-                      { t: "Derivados", v: c?.semana.derivados },
+                      { t: "Escribieron", clave: "escribieron", v: c?.semana.respuestas },
+                      { t: "Captados", clave: "captados", v: c?.semana.captados },
+                      { t: "Citas", clave: "citas", v: c?.semana.citas },
+                      { t: "Derivados", clave: "derivados", v: c?.semana.derivados },
                     ].map((x) => (
                       // 15/11: el término va antes que la cifra (dl válida); se ve igual con flex-col-reverse.
+                      // 11/12 tarde: anillo fino en vez de caja de color y un «?» con qué cuenta cada cifra.
                       <div key={x.t} className="perfil-pc-cifra flex flex-col-reverse rounded-2xl px-3 py-2.5">
-                        <dt className="text-xs text-slate-500">{x.t}</dt>
+                        <dt className="perfil-pc-cifra__nombre text-xs text-slate-500">
+                          {x.t}
+                          <QueSignifica tema={x.t} texto={significaCifraHoy(x.clave) ?? ""} className="perfil-pc-cifra__ayuda" />
+                        </dt>
                         <dd className="cifra-premium text-2xl font-semibold tabular-nums text-slate-950">{n(x.v)}</dd>
                       </div>
                     ))}

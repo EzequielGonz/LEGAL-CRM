@@ -12,7 +12,7 @@ import { formatoNumero } from "@/lib/premium/anillo";
  */
 export type Frase = [string, string, string];
 
-export function EsferaCerebro({ pulso, pensando = false, escala = 0.78, puntos = 900 }: { pulso: number; pensando?: boolean; escala?: number; puntos?: number }) {
+export function EsferaCerebro({ pulso, pensando = false, escala = 0.78, puntos = 900, tono = "rosa" }: { pulso: number; pensando?: boolean; escala?: number; puntos?: number; tono?: "rosa" | "oro" }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const pulsoRef = useRef(0);
   const pensandoRef = useRef(pensando);
@@ -30,6 +30,7 @@ export function EsferaCerebro({ pulso, pensando = false, escala = 0.78, puntos =
     const ctx = cv.getContext("2d");
     if (!ctx) return;
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const oro = tono === "oro";
     const N = puntos;
     const pts: [number, number, number][] = [];
     const g = Math.PI * (3 - Math.sqrt(5));
@@ -66,7 +67,8 @@ export function EsferaCerebro({ pulso, pensando = false, escala = 0.78, puntos =
         const y = p[1] * cb - z * sb;
         z = p[1] * sb + z * cb;
         const s = 1 / (1.9 - z * 0.6), d = (z + 1) / 2;
-        ctx.fillStyle = `rgba(255,${(120 + d * 120) | 0},${(180 + d * 60) | 0},${0.15 + d * 0.85})`;
+        // 11/12 tarde: en dorado (gold-500 a gold-200) dentro del Cerebro; rosa en el resto.
+        ctx.fillStyle = oro ? `rgba(${(201 + d * 30) | 0},${(168 + d * 52) | 0},${(90 + d * 94) | 0},${0.15 + d * 0.85})` : `rgba(255,${(120 + d * 120) | 0},${(180 + d * 60) | 0},${0.15 + d * 0.85})`;
         ctx.beginPath();
         ctx.arc(cx + x * R * s * k, cy + y * R * s * k, 0.6 + d * 1.7, 0, 6.283);
         ctx.fill();
@@ -86,7 +88,7 @@ export function EsferaCerebro({ pulso, pensando = false, escala = 0.78, puntos =
       window.removeEventListener("resize", size);
       cv.parentElement?.removeEventListener("pointermove", mover);
     };
-  }, [escala, puntos]);
+  }, [escala, puntos, tono]);
   return <canvas ref={ref} aria-hidden="true" />;
 }
 

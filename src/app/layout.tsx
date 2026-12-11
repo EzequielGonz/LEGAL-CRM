@@ -18,6 +18,8 @@ import "./motion.css";
 import "./vivo.css";
 // 10/12 · retoque visual (plan C): cajas sin pastel, tarjetas de perfil, contrastes AA y entrada 3D. Va última.
 import "./retoque.css";
+// 11/12 tarde · estilo del 22/11 reversionado (anillo dorado, medallón y «Qué significa»). Va después de retoque.
+import "./estilo-2211.css";
 import { Suspense } from "react";
 import { SCRIPT_MODO } from "@/lib/modo";
 import { SCRIPT_PRIMERA_ENTRADA } from "@/lib/primera-carga";
