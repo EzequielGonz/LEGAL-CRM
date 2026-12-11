@@ -123,3 +123,18 @@ test("sondeos: lista de Chats, barra del Cerebro y Oficina pausan ocultos y no r
   // el arranque y Gemini se piden antes de esperar las tareas (una sola tanda)
   assert.ok(ofi.indexOf("const extra = Promise.all") < ofi.indexOf("await consultar(COLUMNAS_LISTA_OFICINA, true)"));
 });
+
+test("menú y pestañas: las secciones se preparan al pasar el mouse, no todas al cargar", () => {
+  const menu = leer("src/components/menu-perfil.tsx");
+  assert.doesNotMatch(menu, /<Link(?![^>]*prefetch=\{false\})[\s>]/);
+  assert.match(menu, /<EnlaceAlPasar/);
+  assert.match(leer("src/components/perfiles/encabezado-panel.tsx"), /<EnlaceAlPasar/);
+  const enlace = leer("src/components/enlace-al-pasar.tsx");
+  assert.match(enlace, /prefetch=\{false\}/);
+  assert.match(enlace, /router\.prefetch\(destino\)/);
+});
+
+test("Cerebro: las lecturas lentas tienen tope y no frenan toda la página", () => {
+  const src = leer("src/app/cerebro/page.tsx");
+  for (const f of ["leerSaludCompleta", "leerOficina", "leerAprendido", "resumenPresupuesto"]) assert.match(src, new RegExp(`conTope\\(${f}\\(`));
+});

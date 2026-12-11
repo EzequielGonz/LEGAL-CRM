@@ -5,6 +5,7 @@ import "./cerebro.css";
 import "./centro.css";
 import "./funcional.css";
 import { requirePageSession } from "@/lib/acceso/pagina";
+import { conTope } from "@/lib/cifras/memoria";
 import { CerebroVista } from "@/components/cerebro/cerebro-vista";
 import { resumenSemanaEnMemoria } from "@/lib/asistente/semana-cache";
 import { leerRubrosActivos } from "@/lib/perfiles-stats";
@@ -24,6 +25,14 @@ import { etapaDe, ETIQUETA_ETAPA } from "@/lib/oficina/reglas";
 
 export const metadata = { title: "Cerebro del negocio" };
 export const dynamic = "force-dynamic";
+
+/**
+ * 11/12 noche (auditoría C de rendimiento): el Cerebro espera todas sus lecturas antes de mandar algo. Las que
+ * dependen de tablas grandes o de servicios de afuera (salud, Oficina, lo aprendido, presupuesto) tienen un tope:
+ * si tardan más, el bloque sale vacío (como cuando fallan) y la página no queda esperando a la más lenta. La
+ * Oficina se vuelve a leer sola desde la pantalla.
+ */
+const TOPE_CEREBRO_MS = 3_500;
 
 /**
  * 10/12 · retoque visual (plan C): el Cerebro ya no carga fuentes propias (eran archivos repetidos de
@@ -67,17 +76,17 @@ export default async function CerebroPage() {
     leerSemana(),
     contarContactos(),
     // 4/12: con las líneas de Wasender, igual que /salud y la barra.
-    leerSaludCompleta().catch(() => null),
+    conTope(leerSaludCompleta().catch(() => null), TOPE_CEREBRO_MS, null),
     leerPedidos(),
     leerRubrosActivos().catch(() => []),
-    leerOficina().catch(() => null),
-    leerAprendido(200).catch(() => null),
+    conTope(leerOficina().catch(() => null), TOPE_CEREBRO_MS, null),
+    conTope(leerAprendido(200).catch(() => null), TOPE_CEREBRO_MS, null),
     leerPropuestasJarvis(),
     leerGrafo(),
     leerPendientes().catch(() => ({ disponible: false, items: [] })),
     leerTareasAbiertas().catch(() => null),
     contarSeguimientos().catch(() => null),
-    resumenPresupuesto().catch(() => null),
+    conTope(resumenPresupuesto().catch(() => null), TOPE_CEREBRO_MS, null),
     leerInformes(6).catch(() => ({ disponible: false, items: [] })),
   ]);
   return (

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { EnlaceAlPasar } from "@/components/enlace-al-pasar";
 import { usePathname, useSearchParams } from "next/navigation";
 import { seccionActiva, seccionesDePerfil } from "@/lib/menu";
 import { esPantallaMas } from "@/lib/mas-pantallas";
@@ -130,9 +130,9 @@ export function PestanasSeccion({ slug, menu = null }: { slug: SlugPerfil; menu?
     <div ref={caja} className="pestanas-riel" data-sin-entrada="">
       <nav ref={riel} aria-label={`Vistas de ${activa.seccion.label}`} className="pestanas-seccion">
         {visibles.map((t) => (
-          <Link key={t.href} href={t.href} aria-current={t.href === activa.tab.href ? "page" : undefined} className="pestana">
+          <EnlaceAlPasar key={t.href} href={t.href} aria-current={t.href === activa.tab.href ? "page" : undefined} className="pestana">
             {t.label}
-          </Link>
+          </EnlaceAlPasar>
         ))}
       </nav>
       {/* Las flechas son una ayuda para el dedo y el mouse; con teclado se recorren las pestañas con Tab. */}
