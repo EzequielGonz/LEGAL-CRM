@@ -767,6 +767,7 @@ export function AgenteClaude({
             }}
           />
           <div className="ag-caja-botones">
+            {selectorModo}
             {trabajando && activa && (
               <button type="button" className="cl-boton cl-boton-parar" onClick={frenar}>
                 Frenar
