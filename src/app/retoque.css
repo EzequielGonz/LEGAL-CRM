@@ -9,7 +9,8 @@
       cifras tabulares.
    4. Contrastes AA que fallaban (gris 400 en los dos modos, títulos en escenas
       oscuras con el modo claro, etiquetas sobre color).
-   5. Entrada 3D del ingreso (reemplaza la lámpara).
+   5. Entrada 3D del ingreso (reemplaza la lámpara): placas sin marca, una vez por sesión y se salta
+      con clic o tecla, incluido lo que se mueve adentro de la tarjeta del PIN.
    No toca las animaciones de Cerebro ni de Oficina. Para volver atrás alcanza con
    sacar el import de este archivo en src/app/layout.tsx.
    ===================================================================== */
@@ -138,13 +139,18 @@ html li.perfil-pc:hover .vv-perfil-logo { transform: scale(1.04); }
 html .font-mono { font-variant-numeric: tabular-nums; letter-spacing: 0; }
 
 /* ------------------------------------------------ 4. Contrastes AA */
-/* Gris 400: en oscuro daba 3,2–3,7:1 sobre las superficies; ahora ≥ 4,6:1. */
-html[data-modo="oscuro"], html[data-modo="oscuro"] [data-tema] { --c-slate-400: 142 137 123; }
+/* Gris 400 en oscuro: daba 3,2–3,7:1 sobre las superficies; ahora 4,5–5,3:1 (lo mínimo que da AA sobre la
+   tarjeta más clara). El 500 sube un escalón para que los dos grises sigan distinguiéndose (antes 400 y 500
+   quedaban casi iguales). «Neutro» (ingreso y teléfono) usa siempre su escala clara: va aparte, abajo. */
+html[data-modo="oscuro"], html[data-modo="oscuro"] [data-tema]:not([data-tema="neutro"]) { --c-slate-400: 138 133 119; --c-slate-500: 164 159 144; }
 /* Gris 400 en claro: daba 2,9–3,3:1 sobre blanco; ahora ≥ 4,6:1 con el tono de cada perfil. */
 html:not([data-modo="oscuro"]), html:not([data-modo="oscuro"]) [data-tema="juridico"] { --c-slate-400: 97 109 134; }
 html:not([data-modo="oscuro"])[data-tema="coberturas_medicas"], html:not([data-modo="oscuro"]) [data-tema="coberturas_medicas"] { --c-slate-400: 92 118 101; }
 html:not([data-modo="oscuro"])[data-tema="agencia_0km"], html:not([data-modo="oscuro"]) [data-tema="agencia_0km"] { --c-slate-400: 85 112 164; }
 html:not([data-modo="oscuro"])[data-tema="marketing"], html:not([data-modo="oscuro"]) [data-tema="marketing"] { --c-slate-400: 116 112 107; }
+/* Neutro (pantallas comunes: teléfono, ingreso): daba 2,7–3,3:1 sobre blanco; ahora ≥ 4,9:1 sobre blanco y su fondo.
+   Neutro define su escala clara en los dos modos, así que el gris va igual en claro y en oscuro. */
+html [data-tema="neutro"] { --c-slate-400: 98 106 118; }
 
 /* Títulos sobre escenas que siempre son oscuras (ingreso, perfiles, Jarvis): con el modo claro
    tomaban la letra oscura del modo claro y quedaban casi invisibles (1,1:1). */
@@ -152,6 +158,8 @@ html:not([data-modo="oscuro"])[data-tema="marketing"], html:not([data-modo="oscu
 :is(.pin-tarjeta, .escena-oscura, .lampara-escena, .jv-escenario) .vv-cartel__ante { color: rgb(246 244 238 / 0.72); }
 :is(.pin-tarjeta, .escena-oscura, .lampara-escena, .jv-escenario) .vv-cartel__ante .vv-p:last-child { color: #f6f4ee; }
 .escena-oscura .escena-gris { color: rgb(246 244 238 / 0.74) !important; }
+/* «Cerrar sesión» en Perfiles: la regla de arriba le ganaba al hover; vuelve a ponerse blanco al pasar o con foco. */
+.escena-oscura .escena-gris:is(:hover, :focus-visible) { color: #fff !important; }
 
 /* Vidrio de Hoy: la nota chica («2 urgentes») daba 3,5:1. */
 .vv-vidrio__panel .vv-vidrio__nota { color: rgb(255 255 255 / 0.9); }
@@ -196,8 +204,17 @@ html main.entrada-ingreso {
   box-shadow: 0 0 0 1px rgb(var(--c-gold-500) / 0.35), 0 14px 28px -16px rgb(0 0 0 / 0.9);
   backface-visibility: hidden;
 }
-.entrada-placa .placa-logo { width: 100%; height: 100%; border-radius: inherit; }
-.entrada-placa .placa-logo img { width: 80%; height: 80%; }
+/* Placas sin marca (11/12): el ingreso es público y no muestra logos ni nombres; formas del panel en dorado. */
+.entrada-placa {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(150deg, #1d2029, #111319);
+}
+.entrada-placa__forma { display: block; width: 22px; height: 22px; background: linear-gradient(135deg, rgb(var(--c-gold-300)), rgb(var(--c-gold-600))); }
+.entrada-placa--1 .entrada-placa__forma { border-radius: 50%; }
+.entrada-placa--2 .entrada-placa__forma { border-radius: 4px; transform: rotate(45deg) scale(0.86); }
+.entrada-placa--3 .entrada-placa__forma { border-radius: 50%; background: none; box-shadow: inset 0 0 0 4px rgb(var(--c-gold-500)); }
+.entrada-placa--4 .entrada-placa__forma { height: 10px; border-radius: 999px; }
 .entrada-tarjeta { width: 100%; }
 
 @keyframes entrada-placa {
@@ -228,5 +245,37 @@ html main.entrada-ingreso {
     animation: entrada-fundido var(--ent-fundido, 280ms) ease-out both;
   }
 }
-/* Saltada (clic o tecla) o ya vista: todo en su lugar al instante. */
+/* Saltada (clic o tecla) o ya vista: todo en su lugar al instante. Alcanza también a lo que se mueve adentro
+   de la tarjeta (escalonado del formulario, escena en capas, logo y trazo, título palabra por palabra), que
+   viene de motion.css y vivo.css. La lista es PIEZAS_ENTRADA en src/lib/entrada.ts (la prueba las compara).
+   No corta lo que responde a la persona: error, sacudida del PIN, salida y rueda de carga. */
 html[data-entrada-vista] :is(.entrada-placa, .entrada-tarjeta, .entrada-placas) { animation: none !important; opacity: 1; transform: none; }
+html[data-entrada-vista] .entrada-ingreso :is(
+  .lampara-tarjeta,
+  .pin-tarjeta > :not(.pin-error):not([role="alert"]),
+  .pin-tarjeta > div > *,
+  .vv-paralaje,
+  .vv-paralaje__sol,
+  .vv-trazo rect,
+  .vv-p,
+  .marca-maestra--anima svg
+) { animation: none !important; }
+html[data-entrada-vista] .entrada-ingreso .marca-maestra--anima::after { animation: none !important; opacity: 0; }
+
+/* Perfiles (11/12, orden del 27/11 «lo mismo en Perfiles»): las tarjetas entran con el mismo giro 3D liviano,
+   una vez por sesión; se salta con clic o tecla (EntradaPerfiles). Relleno «backwards»: al terminar vuelve la
+   inclinación con el cursor. Reemplaza el «crecer» de vivo.css, que se repetía en cada visita. */
+@keyframes entrada-perfil {
+  from { opacity: 0; transform: perspective(1100px) translate3d(0, 26px, -150px) rotateY(-24deg) rotateX(9deg); }
+  to { opacity: 1; transform: perspective(1100px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-entrada-perfiles-vista]) ul > li.perfil-pc { animation: entrada-perfil 760ms cubic-bezier(0.2, 0.9, 0.25, 1.1) backwards !important; }
+  html:not([data-entrada-perfiles-vista]) ul > li.perfil-pc:nth-child(2) { animation-delay: 110ms !important; }
+  html:not([data-entrada-perfiles-vista]) ul > li.perfil-pc:nth-child(3) { animation-delay: 220ms !important; }
+  html:not([data-entrada-perfiles-vista]) ul > li.perfil-pc:nth-child(4) { animation-delay: 330ms !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-entrada-perfiles-vista]) ul > li.perfil-pc { animation: entrada-fundido 280ms ease-out backwards !important; }
+}
+html[data-entrada-perfiles-vista] ul > li.perfil-pc { animation: none !important; }
