@@ -10,6 +10,8 @@
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { identificadorModelo } from "@/lib/agentes/modelo";
+import { llamarGemini } from "@/lib/presupuesto/llamada";
+import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
 import { leerFichaNegocio } from "@/lib/agentes/ficha-negocio";
 import { guardarRol } from "@/lib/agentes/roles";
 import { limpiarCacheConocimiento } from "@/lib/conocimiento/servicio";
@@ -149,6 +151,9 @@ export async function prepararInforme(slug: RubroSlug, dias: number, actor: stri
     .maybeSingle();
   if (enCurso.data) return { informe: enCurso.data as InformeMejora, completar: null };
   if (!(process.env.GEMINI_API_KEY ?? "").trim()) throw new InformeError("La IA no está configurada en este entorno.", 503);
+  // 11/12 (auditoría B): con el tope de gasto del mes alcanzado no se pide el informe.
+  const tope = await chequearTopeGemini({ rubroId: RUBRO_IDS[slug] });
+  if (tope.bloquea) throw new InformeError(`La IA está frenada por el tope de gasto: ${tope.motivo}`, 429);
   const desde = new Date(Date.now() - d * 86_400_000);
   const [convs, ctx] = await Promise.all([conversacionesDelPeriodo(slug, desde), contextoDelBot(slug)]);
   const metricas = metricasDelPeriodo(convs);
@@ -166,12 +171,17 @@ export async function prepararInforme(slug: RubroSlug, dias: number, actor: stri
     const fila: Record<string, unknown> = {};
     try {
       const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-      const r: any = await ai.models.generateContent({
-        model: modelo,
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        // Razonamiento medio: el informe sale en menos tiempo y con calidad suficiente.
-        config: { responseMimeType: "application/json", thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM } },
-      });
+      // Pasa por el tope, con tiempo máximo (por debajo de los 300 s de la ruta) y gasto anotado.
+      const llamada = await llamarGemini({ quien: { rubroId: RUBRO_IDS[slug] }, uso: "analisis", herramientas: ["informe_mejoras"], modelo, tiempoMaximoMs: 240_000 }, (abortSignal) =>
+        ai.models.generateContent({
+          model: modelo,
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          // Razonamiento medio: el informe sale en menos tiempo y con calidad suficiente.
+          config: { responseMimeType: "application/json", thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM }, abortSignal },
+        })
+      );
+      if (llamada.frenada) throw new Error(`La IA está frenada por el tope de gasto: ${llamada.decision.motivo}`);
+      const r: any = llamada.respuesta;
       const crudo = (r.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? "").join("");
       const u = r.usageMetadata ?? {};
       Object.assign(fila, {

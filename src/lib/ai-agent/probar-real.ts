@@ -1,4 +1,5 @@
 import { GoogleGenAI, type Content, type Part } from "@google/genai";
+import { IAFrenadaPorTopeError, llamarGemini } from "@/lib/presupuesto/llamada";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getProfile, profileIdForArea } from "@/lib/profiles";
 import type { Area } from "@/lib/supabase/database.types";
@@ -127,13 +128,18 @@ export async function probarBotReal(input: { area: Area; rubroId: string | null;
   let systemActual = "";
   const pedir = async (cs: Content[]) => {
     if (input.signal?.aborted) throw new Error("corte general: sin tiempo");
-    const senales = [input.timeoutMs ? AbortSignal.timeout(input.timeoutMs) : null, input.signal ?? null].filter(Boolean) as AbortSignal[];
-    const abortSignal = senales.length > 1 ? AbortSignal.any(senales) : senales[0];
-    const r = await gemini().models.generateContent({
-      model: modelo,
-      contents: cs,
-      config: { systemInstruction: systemActual, tools: [{ functionDeclarations: tools as any }], ...(abortSignal ? { abortSignal } : {}) },
-    });
+    // 11/12 (auditoría B): cada llamada pasa por el tope de gasto del mes, con tiempo máximo y gasto anotado.
+    const llamada = await llamarGemini(
+      { quien: { area: input.area, rubroId: input.rubroId }, uso: "analisis", herramientas: ["probar_bot"], modelo, tiempoMaximoMs: input.timeoutMs ?? 25_000, senal: input.signal ?? undefined },
+      (abortSignal) =>
+        gemini().models.generateContent({
+          model: modelo,
+          contents: cs,
+          config: { systemInstruction: systemActual, tools: [{ functionDeclarations: tools as any }], abortSignal },
+        })
+    );
+    if (llamada.frenada) throw new IAFrenadaPorTopeError(llamada.decision);
+    const r = llamada.respuesta;
     const u: any = (r as any).usageMetadata ?? {};
     tokens.entrada += u.promptTokenCount ?? 0;
     tokens.salida += u.candidatesTokenCount ?? 0;

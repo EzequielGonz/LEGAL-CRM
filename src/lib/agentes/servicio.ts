@@ -14,6 +14,8 @@ import { simularConversacion, type ResultadoSimulacion } from "@/lib/agentes/sim
 import { exportarJsonl, hashCorpus, particionPara, validarJsonl, type CasoCorpus, type Particion } from "@/lib/agentes/corpus";
 import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
 import { getProfile } from "@/lib/profiles";
+import { IAFrenadaPorTopeError, llamarGemini } from "@/lib/presupuesto/llamada";
+import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
 import type { Area } from "@/lib/supabase/database.types";
 
 export class AgentesError extends Error {
@@ -182,16 +184,24 @@ export async function sembrarCasosControl() {
 // ---------------------------------------------------------------------
 const SLUG_POR_ID: Record<string, RubroSlug> = Object.fromEntries(Object.entries(RUBRO_IDS).map(([k, v]) => [v, k as RubroSlug]));
 
-export async function generadorPara(proveedor: Proveedor, identificador: string | null, guion?: Record<number, any>): Promise<{ generar: Generador; identificador: string }> {
+export async function generadorPara(proveedor: Proveedor, identificador: string | null, guion?: Record<number, any>, rubroId: string | null = null): Promise<{ generar: Generador; identificador: string }> {
   if (proveedor === "simulado") return { generar: generadorSimulado(guion), identificador: "simulado" };
   if (proveedor === "vertex") return { generar: generadorVertex(identificador ?? ""), identificador: identificador ?? "" };
   // gemini_api: el mismo cliente que usa el agente real, con el identificador pedido o el activo.
   const info = informeModeloActivo();
   const id = identificador?.trim() || info.identificador;
   const { GoogleGenAI } = await import("@google/genai");
+  // 11/12 (auditoría B): con el tope de gasto del mes alcanzado no se corre la simulación real;
+  // cada turno pasa por el tope, con tiempo máximo y gasto anotado.
+  const tope = await chequearTopeGemini({ rubroId });
+  if (tope.bloquea) throw new AgentesError(`La IA está frenada por el tope de gasto: ${tope.motivo} Probá con el simulador sin IA.`, 429);
   const client = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
   const generar: Generador = async ({ contents, systemInstruction, tools }) => {
-    const r: any = await client.models.generateContent({ model: id, contents: contents as any, config: { systemInstruction, tools: [{ functionDeclarations: tools as any }] } });
+    const llamada = await llamarGemini({ quien: { rubroId }, uso: "analisis", herramientas: ["simulador"], modelo: id, tiempoMaximoMs: 30_000 }, (abortSignal) =>
+      client.models.generateContent({ model: id, contents: contents as any, config: { systemInstruction, tools: [{ functionDeclarations: tools as any }], abortSignal } })
+    );
+    if (llamada.frenada) throw new IAFrenadaPorTopeError(llamada.decision);
+    const r: any = llamada.respuesta;
     return { parts: r.candidates?.[0]?.content?.parts ?? [], tokensEntrada: r.usageMetadata?.promptTokenCount ?? 0, tokensSalida: r.usageMetadata?.candidatesTokenCount ?? 0 };
   };
   return { generar, identificador: id };
@@ -221,7 +231,7 @@ export async function correrSimulacion(input: {
   const mensajes = caso?.mensajes ?? input.mensajes ?? [];
   if (!mensajes.length) throw new AgentesError("Indicá un caso o mensajes de la persona.");
   const proveedor: Proveedor = input.proveedor ?? "simulado";
-  const { generar, identificador } = await generadorPara(proveedor, input.identificador ?? null, input.guion);
+  const { generar, identificador } = await generadorPara(proveedor, input.identificador ?? null, input.guion, RUBRO_IDS[rubro] ?? null);
   const profile = await getProfile(RUBRO_IDS[rubro]);
   const identidad = { presentationName: profile?.agent_presentation_name ?? "Asistente", brandName: profile?.brand_name ?? "la marca" };
   const { data: principal } = await s.from("agent_library").select("instrucciones, limites").eq("clave", "principal").maybeSingle();

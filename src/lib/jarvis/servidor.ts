@@ -13,6 +13,8 @@
  * prospectos en los registros del servidor.
  */
 import { GoogleGenAI } from "@google/genai";
+import { conTiempoMaximo } from "@/lib/presupuesto/tiempo";
+import { TIEMPO_MAXIMO_IA_MS } from "@/lib/presupuesto/reglas";
 import { preguntarAlCerebro } from "@/lib/cerebro/conocimiento-servidor";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RUBRO_IDS } from "@/lib/rubros";
@@ -346,11 +348,16 @@ async function buscarEnInternet(pregunta: string, ctx: CtxJarvis): Promise<Recor
   const t0 = Date.now();
   const uso: UsoModelo = { entrada: 0, salida: 0, razonamiento: 0, llamadas: 0 };
   try {
-    const r: any = await gemini().models.generateContent({
-      model: identificadorModelo(),
-      contents: [{ role: "user", parts: [{ text: `Buscá en la web y respondé en español rioplatense, en 3 a 6 viñetas cortas y solo con lo que digan las fuentes (si no hay información, decilo): ${q}` }] }],
-      config: { tools: [{ googleSearch: {} }] } as any,
-    });
+    // 11/12 (auditoría B): con tiempo máximo real (antes la llamada seguía aunque Jarvis ya no esperara).
+    const r: any = await conTiempoMaximo(
+      (abortSignal) =>
+        gemini().models.generateContent({
+          model: identificadorModelo(),
+          contents: [{ role: "user", parts: [{ text: `Buscá en la web y respondé en español rioplatense, en 3 a 6 viñetas cortas y solo con lo que digan las fuentes (si no hay información, decilo): ${q}` }] }],
+          config: { tools: [{ googleSearch: {} }], abortSignal } as any,
+        }),
+      TIEMPO_MAXIMO_IA_MS
+    );
     const u: any = r.usageMetadata ?? {};
     uso.entrada = u.promptTokenCount ?? 0;
     uso.salida = u.candidatesTokenCount ?? 0;
