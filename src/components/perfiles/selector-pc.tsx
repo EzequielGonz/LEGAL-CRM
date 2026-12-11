@@ -6,12 +6,12 @@ import { useRouter } from "next/navigation";
 import type { PerfilStats } from "@/lib/perfiles-stats";
 import type { ResumenCifras } from "@/lib/cartera-servidor";
 import { marcaDe, temaDe, type SlugPerfil } from "@/lib/marca";
-import { variablesAcento } from "@/lib/acento";
+import { acentoTarjeta } from "@/lib/acento";
+import { estiloTarjeta } from "@/lib/tarjeta-perfil";
 import { enlaceDePerfil } from "@/lib/perfil-ruta";
 import { LogoPerfil } from "@/components/ui/logo-perfil";
-import { TarjetaMesh } from "@/components/vivo/tarjeta-mesh";
-
-const TONO_MESH: Record<SlugPerfil, "dorado" | "verde" | "azul" | "naranja"> = { juridico: "dorado", coberturas_medicas: "verde", agencia_0km: "azul", marketing: "naranja" };
+// 10/12 · retoque visual (plan C): la banda deja el «gradient mesh» (src/components/vivo/tarjeta-mesh.tsx
+// queda sin enlace, archivado) y usa la paleta de la marca con letra que da AA.
 import { Icono } from "@/components/ui/icono-seccion";
 import { cantidad } from "@/lib/textos/pantalla";
 import { Chip, ESTADO_CAMPANA, EditarPerfil, MenuAcciones, usePerfilesEnVivo, type MarcaTarjeta } from "@/components/perfiles/perfil-selector";
@@ -73,7 +73,8 @@ export function SelectorPerfilesPC({
           const slug = temaDe(p.slug);
           const original = marcaDe(slug);
           const m = marcas[slug] ?? { nombre: original.nombre, logo: null, acento: null };
-          const estilo = (variablesAcento(m.acento) ?? undefined) as React.CSSProperties | undefined;
+          const estilo = (acentoTarjeta(m.acento) ?? undefined) as React.CSSProperties | undefined;
+          const banda = estiloTarjeta(slug, m.acento);
           const c = cifras[p.id] ?? null;
           const b = c?.ultimaBase ?? null;
           // 06/12: si «esperan respuesta» no se pudo leer, no se dice «Todo al día».
@@ -81,20 +82,21 @@ export function SelectorPerfilesPC({
           const ficha = (id: string) => (slug === "juridico" ? `/prospectos/${id}` : `/ficha/${id}`);
           return (
             <li key={p.id} data-tema={slug} data-inclinar style={{ ...estilo, animationDelay: `${i * 70}ms` }} className="perfil-pc tarjeta-perfil d-tarjeta--brillo relative isolate flex flex-col overflow-hidden rounded-3xl">
-              {/* Vuelta 6: luz que sigue al mouse y tarjeta de marca con gradient mesh (los colores del perfil, animados). */}
+              {/* Vuelta 6: luz que sigue al mouse. 10/12: banda con los colores de la marca (antes, mesh animado). */}
               <span className="vv-luz" aria-hidden="true" />
-              <div className="vv-perfil-banda">
-                <TarjetaMesh tono={TONO_MESH[slug]}>
-                  <Link href={`/panel/${slug}`} className="vv-perfil-logo" aria-label={`Entrar a ${m.nombre}`}>
-                    <LogoPerfil slug={slug} src={m.logo} alt="" tamano="lg" className="perfil-pc-placa" />
+              <div
+                className="vv-perfil-banda perfil-banda"
+                style={{ ["--banda-a" as string]: banda.fondo, ["--banda-b" as string]: banda.fondo2, ["--banda-linea" as string]: banda.linea, ["--banda-texto" as string]: banda.texto, ["--banda-placa" as string]: banda.placa } as React.CSSProperties}
+              >
+                <Link href={`/panel/${slug}`} className="vv-perfil-logo" aria-label={`Entrar a ${m.nombre}`}>
+                  <LogoPerfil slug={slug} src={m.logo} alt="" tamano="lg" className="perfil-pc-placa" />
+                </Link>
+                <span className="min-w-0">
+                  <Link href={`/panel/${slug}`} className="perfil-banda__marca block truncate hover:underline">
+                    {m.nombre}
                   </Link>
-                  <span className="min-w-0">
-                    <Link href={`/panel/${slug}`} className="vv-mesh__marca block truncate text-white hover:underline">
-                      {m.nombre}
-                    </Link>
-                    <span className="vv-mesh__bajada block truncate">{p.name}</span>
-                  </span>
-                </TarjetaMesh>
+                  <span className="perfil-banda__bajada block truncate">{p.name}</span>
+                </span>
               </div>
               <div className="flex flex-1 flex-col p-5 pt-4">
                 {/* Marca */}

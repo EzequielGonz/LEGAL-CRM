@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Instrument_Serif, Inter_Tight, JetBrains_Mono, Playfair_Display } from "next/font/google";
+import { Inter_Tight, Playfair_Display } from "next/font/google";
 import "./globals.css";
 import "./panel.css";
 import "./controles.css";
@@ -16,19 +16,27 @@ import "./panel-premium.css";
 import "./motion.css";
 // Vuelta 6: los elementos marcados del video (bento de colores, vidrio, neumorfismo, mesh, parallax, carteles). Va última.
 import "./vivo.css";
+// 10/12 · retoque visual (plan C): cajas sin pastel, tarjetas de perfil, contrastes AA y entrada 3D. Va última.
+import "./retoque.css";
 import { Suspense } from "react";
 import { SCRIPT_MODO } from "@/lib/modo";
 import { RecordarPerfil } from "@/components/perfiles/recordar-perfil";
 import { AyudaGlobal } from "@/components/ayuda/ayuda-global";
 
-// Fuentes autoalojadas por Next (16/10). 22/11: Inter Tight para toda la
-// operación y JetBrains Mono para rótulos y cifras chicas, como /cerebro;
-// Playfair solo para la marca y las pantallas de ingreso (bloque 4).
+// Fuentes autoalojadas por Next (16/10). 10/12 · retoque visual (plan C): de cinco familias a las
+// dos de siempre. Inter Tight (variable, todos los pesos) para toda la operación y Playfair Display
+// (variable, normal e itálica de verdad) para la marca, los títulos de entrada y las palabras
+// recuadradas. JetBrains Mono e Instrument Serif quedan archivadas: sus variables (--font-mono y
+// --font-cartel) apuntan ahora a estas dos (ver `style` del <html>), así ninguna hoja cae a Georgia
+// ni a una itálica falsa.
 const sans = Inter_Tight({ subsets: ["latin"], display: "swap", variable: "--font-sans" });
-const mono = JetBrains_Mono({ subsets: ["latin"], display: "swap", variable: "--font-mono" });
-// Vuelta 6: serif itálica de los carteles (palabras recuadradas y citas «»).
-const cartel = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], display: "swap", variable: "--font-cartel" });
-const serif = Playfair_Display({ subsets: ["latin"], weight: ["600", "700"], display: "swap", variable: "--font-serif" });
+const serif = Playfair_Display({ subsets: ["latin"], style: ["normal", "italic"], display: "swap", variable: "--font-serif" });
+
+/** Variables de las familias archivadas, redirigidas a las dos que quedan. */
+const FUENTES_UNIFICADAS = {
+  "--font-mono": "var(--font-sans)",
+  "--font-cartel": "var(--font-serif)",
+} as React.CSSProperties;
 
 // 22/11: la fundación premium (premium.css) usa estas mismas fuentes del panel: el dueño pidió mantener
 // la estética clásica, así que no se cargan fuentes nuevas.
@@ -69,7 +77,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="es" data-modo="oscuro" suppressHydrationWarning className={`${sans.variable} ${mono.variable} ${serif.variable} ${cartel.variable}`}>
+    <html lang="es" data-modo="oscuro" suppressHydrationWarning className={`${sans.variable} ${serif.variable}`} style={FUENTES_UNIFICADAS}>
       <head>
         {/* 24/10: modo oscuro premium por defecto; el claro se elige en el menú y se recuerda. */}
         <script dangerouslySetInnerHTML={{ __html: SCRIPT_MODO }} />
