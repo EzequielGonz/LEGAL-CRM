@@ -625,7 +625,7 @@ export function AgenteClaude({
             <ul className="ag-sesiones">
               {chats.map((c) => (
                 <li key={c.id}>
-                  <button type="button" className="ag-sesion" disabled={trabajando} onClick={() => alAbrirChat(c)}>
+                  <button type="button" className="ag-sesion" onClick={() => alAbrirChat(c)}>
                     <span className="ag-sesion-titulo">{c.titulo}</span>
                     <span className="ag-sesion-dato">Chat</span>
                   </button>
