@@ -3,7 +3,7 @@
 -- SQL de Supabase o con psql (sin begin), mejor fuera del horario de campañas. Después, registrarla en el historial
 -- para que el push no la repita: «supabase migration repair --status applied 0700».
 --
--- 0700 · Tres índices parciales para las listas y los conteos que se piden en cada primera entrada (Hoy, Chats,
+-- 0701 · Tres índices parciales para las listas y los conteos que se piden en cada primera entrada (Hoy, Chats,
 -- Recuperar, Casos cerrados y el parte de Jarvis). Repetible (if not exists); no borra ni cambia datos; sin permisos
 -- nuevos (la RLS no cambia y la clave pública sigue sin acceso).
 --

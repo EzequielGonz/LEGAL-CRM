@@ -62,7 +62,7 @@ test("conteos compartidos: solo cantidades en la caché de datos", () => {
 });
 
 test("migración 0700: índices repetibles, concurrently y sin borrar nada", () => {
-  const m = leer("supabase/migrations/0700_indices_velocidad_hoy.sql");
+  const m = leer("supabase/migrations/0701_indices_velocidad_hoy.sql");
   const sentencias = m.split("\n").filter((l) => !l.trim().startsWith("--")).join("\n");
   for (const i of ["opportunities_caido_silencio_idx", "opportunities_posible_captacion_idx", "contacts_base_text_trgm_idx"]) {
     assert.match(sentencias, new RegExp(`create index concurrently if not exists ${i}`));
