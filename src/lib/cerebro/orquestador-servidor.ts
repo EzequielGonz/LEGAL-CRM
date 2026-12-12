@@ -216,8 +216,12 @@ export async function leerSentidos(ahora: Date = new Date()): Promise<{ sentidos
  * (las rechazadas se reevalúan: el dueño puede prender un interruptor a media tarde) y, por si falta la
  * tabla, los envíos que el arnés ya dejó salir hoy.
  */
-async function memoriaDeHoy(ahora: Date): Promise<{ yaDecididas: Set<string>; conMemoria: boolean }> {
+/** Días que dura el «no» del directorio a un cambio grande del plan (después se puede volver a votar). */
+const DIAS_VETO_DIRECTORIO = 7;
+
+async function memoriaDeHoy(ahora: Date): Promise<{ yaDecididas: Set<string>; vetadas: Set<string>; conMemoria: boolean }> {
   const yaDecididas = new Set<string>();
+  const vetadas = new Set<string>();
   const inicio = inicioDelDia(ahora);
   const dia = diaArgentino(ahora);
   let conMemoria = true;
@@ -225,13 +229,18 @@ async function memoriaDeHoy(ahora: Date): Promise<{ yaDecididas: Set<string>; co
   if (error) {
     conMemoria = false;
     if (faltaLaTabla(error)) avisarUnaVez("Falta la migración 0711: el latido no recuerda órdenes ni guarda votos (sigue funcionando).");
-  } else for (const r of (data ?? []) as { clave: string }[]) yaDecididas.add(r.clave);
+  } else {
+    for (const r of (data ?? []) as { clave: string }[]) yaDecididas.add(r.clave);
+    const desde = new Date(ahora.getTime() - DIAS_VETO_DIRECTORIO * 86_400_000).toISOString();
+    const v = await db().from("cerebro_ordenes").select("clave").eq("quien", "directorio").eq("estado", "rechazada").in("tipo", ["codigo", "trabajo_rol"]).gte("updated_at", desde).limit(2000);
+    for (const r of (v.data ?? []) as { clave: string }[]) vetadas.add(r.clave);
+  }
   const acc = await db().from("empresa_arnes_acciones").select("accion, rubro").eq("rol", ROL_ORQUESTADOR).eq("permitida", true).gte("created_at", inicio).limit(500);
   for (const r of (acc.data ?? []) as { accion: string; rubro: string }[]) {
     if (r.accion === "recontactar") yaDecididas.add(`motor:recontactar:${r.rubro}:${dia}`);
     if (r.accion === "lanzar_campana") yaDecididas.add(`motor:lanzar:${r.rubro}:${dia}`);
   }
-  return { yaDecididas, conMemoria };
+  return { yaDecididas, vetadas, conMemoria };
 }
 
 /** Guarda la orden (una fila por clave) y los votos del directorio. Sin la tabla, no hace nada. */
@@ -389,7 +398,7 @@ export async function latidoDelCerebro(origen: OrigenTurno, ahora: Date = new Da
   // 1. Mirar.
   const { sentidos, hoy } = await leerSentidos(ahora);
   // 2. Recordar (y dejar la historia de hoy de cada línea para el escalón de mañana).
-  const [{ yaDecididas, conMemoria }] = await Promise.all([memoriaDeHoy(ahora), ...hoy.map((h) => guardarDiaDeLinea(h.rubro, h.linea, h.hoy, ahora))]);
+  const [{ yaDecididas, vetadas, conMemoria }] = await Promise.all([memoriaDeHoy(ahora), ...hoy.map((h) => guardarDiaDeLinea(h.rubro, h.linea, h.hoy, ahora))]);
   // 3. Decidir (4. los frenos del arnés van adentro de cada decisión).
   // Las órdenes del motor no gastan IA; el tope por tarea solo pesa en el voto de código (va en el turno).
   const config = await leerConfigEmpresa().catch(() => null);
@@ -425,7 +434,8 @@ export async function latidoDelCerebro(origen: OrigenTurno, ahora: Date = new Da
   const opciones: OpcionesTurno = {
     inicio,
     candidatosExtra,
-    planificador: (e, c) => planConDirectorio({ costoPorTipo: c.porTipo, topeTareaUsd: c.topeTareaUsd, ahora }, actas)(e),
+    // Lo que el directorio rechazó en los últimos días no se vuelve a votar en cada latido.
+    planificador: (e, c) => planConDirectorio({ costoPorTipo: c.porTipo, topeTareaUsd: c.topeTareaUsd, ahora }, actas)({ ...e, yaVistas: new Set([...e.yaVistas, ...vetadas]) }),
   };
   let turno: ResumenTurno;
   try {
@@ -435,7 +445,8 @@ export async function latidoDelCerebro(origen: OrigenTurno, ahora: Date = new Da
   }
   for (const a of actas) {
     await guardarOrden(a.orden, "directorio", a.acta.aprobada ? "aprobada" : "rechazada", a.acta.resumen, a.acta);
-    novedades++;
+    // Sin memoria (falta 0711) un «no» se vuelve a votar en cada latido: solo cuenta lo que entra a la cola.
+    if (a.acta.aprobada || conMemoria) novedades++;
   }
 
   // 6. Aprender (una vez por día y rubro con la autonomía prendida).
