@@ -24,16 +24,20 @@ import { colasDeTareas, type Area, type TareaOficina } from "@/lib/oficina/regla
 import { RADIO_PERSONA, moverConChoques, type Caja } from "@/lib/oficina/recorrido";
 import { COLOR_ESTADO_AGENTE, ETIQUETA_ESTADO_AGENTE, PISOS_BASE, estadoEmpresaDesdeTareas, textoCorto, type AgenteEmpresa, type EstadoAgente, type EstadoEmpresa, type GastoEmpresa, type PisoId } from "./edificio-datos";
 import { estadoEdificioDesdeMotor } from "./edificio-motor";
+import { PALETA_CIUDAD, type AutoUbicado, type Sede } from "./ciudad";
 
 export { COLOR_ESTADO_AGENTE, ETIQUETA_ESTADO_AGENTE };
 export type { EstadoAgente };
 
 // --- Pisos ------------------------------------------------------------------------------------
 
-export type PisoTorreId = "lobby" | "captacion" | PisoId;
+/** «cochera» y «apoyo» son los dos niveles de la Oficina de apoyo (el edificio bajo, aparte). */
+export type PisoTorreId = "lobby" | "captacion" | PisoId | "cochera" | "apoyo";
 
 export interface PisoTorre {
   id: PisoTorreId;
+  /** En qué edificio está: la Torre (estructura central) o la Oficina de apoyo. */
+  sede: Sede;
   /** 0 = planta baja. */
   nivel: number;
   /** Lo que dice el botón del ascensor. */
@@ -44,10 +48,11 @@ export interface PisoTorre {
 
 /** De abajo hacia arriba, como los botones de un ascensor. Dirección queda arriba de todo. */
 export const PISOS_TORRE: readonly PisoTorre[] = [
-  { id: "lobby", nivel: 0, etiqueta: "PB", nombre: "Recepción", bajada: "La entrada: el directorio de pisos, la secretaría y el ascensor." },
-  { id: "captacion", nivel: 1, etiqueta: "1", nombre: "Captación", bajada: "Una mesa por rubro: los bots que atienden, sus plantillas y la calidad de cada charla." },
+  { id: "lobby", sede: "edificio", nivel: 0, etiqueta: "PB", nombre: "Recepción", bajada: "La entrada: el directorio de pisos, la secretaría y el ascensor." },
+  { id: "captacion", sede: "edificio", nivel: 1, etiqueta: "1", nombre: "Captación", bajada: "Una mesa por rubro: los bots que atienden, sus plantillas y la calidad de cada charla." },
   ...(["diseno-preferencias", "cerebro", "redes", "panel", "landing-seo", "direccion"] as const).map((id, i) => ({
     id,
+    sede: "edificio" as const,
     nivel: i + 2,
     etiqueta: String(i + 2),
     nombre: PISOS_BASE[id].nombre,
@@ -55,22 +60,39 @@ export const PISOS_TORRE: readonly PisoTorre[] = [
   })),
 ];
 
+/** La Oficina de apoyo: el estacionamiento abajo (con las dos Ferraris) y la planta de trabajo arriba. */
+export const PISOS_OFICINA: readonly PisoTorre[] = [
+  { id: "cochera", sede: "oficina", nivel: 0, etiqueta: "E", nombre: "Estacionamiento", bajada: "La entrada de la Oficina: la cochera, las dos Ferraris y el ascensor." },
+  { id: "apoyo", sede: "oficina", nivel: 1, etiqueta: "1", nombre: "Planta de apoyo", bajada: "Los puestos de apoyo: tareas sencillas que le sacan peso a los departamentos." },
+];
+
+const TODOS_LOS_PISOS: readonly PisoTorre[] = [...PISOS_TORRE, ...PISOS_OFICINA];
+
 export function pisoTorre(id: PisoTorreId): PisoTorre {
-  return PISOS_TORRE.find((p) => p.id === id) ?? PISOS_TORRE[0];
+  return TODOS_LOS_PISOS.find((p) => p.id === id) ?? PISOS_TORRE[0];
 }
 
 export function esPisoTorre(v: unknown): v is PisoTorreId {
-  return typeof v === "string" && PISOS_TORRE.some((p) => p.id === v);
+  return typeof v === "string" && TODOS_LOS_PISOS.some((p) => p.id === v);
 }
 
-/** Piso de arriba o de abajo por la escalera (null si no hay). */
+/** Pisos de una sede, de abajo hacia arriba. */
+export function pisosDeSede(sede: Sede): readonly PisoTorre[] {
+  return sede === "oficina" ? PISOS_OFICINA : PISOS_TORRE;
+}
+
+/** Piso por el que se entra a cada sede desde la calle. */
+export const PISO_DE_ENTRADA: Record<Sede, PisoTorreId> = { edificio: "lobby", oficina: "cochera" };
+
+/** Piso de arriba o de abajo por la escalera, dentro del mismo edificio (null si no hay). */
 export function pisoVecino(actual: PisoTorreId, sentido: 1 | -1): PisoTorreId | null {
-  const n = pisoTorre(actual).nivel + sentido;
-  return PISOS_TORRE.find((p) => p.nivel === n)?.id ?? null;
+  const p = pisoTorre(actual);
+  const n = p.nivel + sentido;
+  return pisosDeSede(p.sede).find((x) => x.nivel === n)?.id ?? null;
 }
 
-/** Piso de la escena del organigrama → piso de la torre. */
-const PISO_DE_ROL: Record<RolEmpresa["piso"], PisoId> = {
+/** Piso de la escena del organigrama → piso de la torre (un piso nuevo del organigrama que acá no está va a la Oficina de apoyo). */
+const PISO_DE_ROL: Record<string, PisoId | undefined> = {
   direccion: "direccion",
   landing_seo: "landing-seo",
   panel: "panel",
@@ -88,6 +110,7 @@ export interface AgenteTorre {
   /** Qué hace, en una línea. */
   rol: string;
   piso: PisoTorreId;
+  sede: Sede;
   estado: EstadoAgente;
   tarea: string | null;
   /** Sector al que va un pedido (null: no recibe pedidos). */
@@ -112,10 +135,24 @@ function tareaDePuesto(area: Area, puesto: string): string | null {
   return SECTORES[area].puestos.find((p) => p.id === puesto)?.tarea ?? null;
 }
 
-/** Cuántas personas trabajan con cada rol de un piso: más gente donde hay menos roles. */
+/**
+ * Cuántas personas trabajan con cada rol de un piso: más gente donde hay menos roles, y solo el
+ * titular cuando el piso se llena (así entran todos los roles que traiga el organigrama).
+ */
 export function tamanoEquipo(rolesEnPiso: number, director: boolean): number {
   if (director) return 1;
-  return rolesEnPiso <= 4 ? 3 : 2;
+  if (rolesEnPiso <= 4) return 3;
+  return rolesEnPiso <= 18 ? 2 : 1;
+}
+
+/**
+ * Sede de un rol: si el organigrama trae `sede: "oficina"` (o «apoyo»), va a la Oficina de apoyo;
+ * si no, a la Torre. Se lee sin exigir el campo: el organigrama puede sumarlo cuando quiera.
+ */
+export function sedeDeRol(r: RolEmpresa): Sede {
+  const x = r as RolEmpresa & { sede?: unknown; edificio?: unknown };
+  const v = x.sede ?? x.edificio;
+  return v === "oficina" || v === "apoyo" ? "oficina" : "edificio";
 }
 
 /** Estado de la mesa de un rubro en Captación, con las tareas de bots de ese rubro. */
@@ -178,23 +215,25 @@ export function estadoTorre({ tareas, motor, gasto, ahora = new Date() }: Entrad
 
   const usados = new Set<string>();
   const agentes: AgenteTorre[] = [];
-  const rolesPorPiso = new Map<PisoId, number>();
-  for (const r of ROLES) rolesPorPiso.set(PISO_DE_ROL[r.piso], (rolesPorPiso.get(PISO_DE_ROL[r.piso]) ?? 0) + 1);
+  const rolesPorPiso = new Map<PisoTorreId, number>();
+  const pisoDeRol = (r: RolEmpresa): PisoTorreId => (sedeDeRol(r) === "oficina" ? "apoyo" : (PISO_DE_ROL[r.piso] ?? "apoyo"));
+  for (const r of ROLES) rolesPorPiso.set(pisoDeRol(r), (rolesPorPiso.get(pisoDeRol(r)) ?? 0) + 1);
 
   // Puestos que el organigrama no nombra: se suman a su piso (y cuentan para el tamaño de equipo).
   const captacion = new Set(puestosDeCaptacion().map((p) => `bots:${p.id}`));
   const claveDeRol = (r: RolEmpresa) => `${r.area}:${r.puesto}`;
   for (const r of ROLES) usados.add(claveDeRol(r));
   const extras = respaldo.agentes.filter((a) => !usados.has(a.id) && !captacion.has(a.id));
-  // La recepción de Dirección y la secretaría (Jarvis) atienden en la planta baja.
-  const pisoDeExtra = (a: AgenteEmpresa): PisoTorreId => (a.area === "asistente" || a.id === "direccion:recepcion" ? "lobby" : a.piso);
+  // La recepción de Dirección y la secretaría (Jarvis) atienden en la planta baja de la Torre. Los
+  // demás puestos que el organigrama no nombra son de apoyo: trabajan en la Oficina.
+  const pisoDeExtra = (a: AgenteEmpresa): PisoTorreId => (a.area === "asistente" || a.id === "direccion:recepcion" ? "lobby" : "apoyo");
   for (const a of extras) {
     const p = pisoDeExtra(a);
     if (p !== "lobby" && p !== "captacion") rolesPorPiso.set(p, (rolesPorPiso.get(p) ?? 0) + 1);
   }
 
   for (const r of ROLES) {
-    const piso = PISO_DE_ROL[r.piso];
+    const piso = pisoDeRol(r);
     const fuente = (delMotor ? porId.get(`empresa-${r.id}`) : null) ?? respaldoPorId.get(claveDeRol(r)) ?? null;
     const director = r.id === "director";
     agentes.push({
@@ -202,6 +241,7 @@ export function estadoTorre({ tareas, motor, gasto, ahora = new Date() }: Entrad
       nombre: director ? "Director" : r.oficio,
       rol: fuente?.rol ?? tareaDePuesto(r.area, r.puesto) ?? r.oficio,
       piso,
+      sede: pisoTorre(piso).sede,
       estado: fuente?.estado ?? "en_pausa",
       tarea: fuente?.tarea ?? null,
       area: r.area,
@@ -218,12 +258,13 @@ export function estadoTorre({ tareas, motor, gasto, ahora = new Date() }: Entrad
       nombre: a.nombre,
       rol: a.rol,
       piso,
+      sede: pisoTorre(piso).sede,
       estado: a.estado,
       tarea: a.tarea,
       area: a.area,
       jefe: false,
       director: false,
-      equipo: piso === "lobby" ? 1 : tamanoEquipo(rolesPorPiso.get(piso as PisoId) ?? 0, false),
+      equipo: piso === "lobby" ? 1 : tamanoEquipo(rolesPorPiso.get(piso) ?? 0, false),
       rubro: null,
     });
   }
@@ -238,6 +279,7 @@ export function estadoTorre({ tareas, motor, gasto, ahora = new Date() }: Entrad
         nombre: p.nombre,
         rol: p.tarea,
         piso: "captacion",
+        sede: "edificio",
         estado,
         tarea: estado === "en_pausa" ? (m.enCola > 0 && j === 0 ? m.tarea : null) : m.tarea,
         area: "bots",
@@ -266,7 +308,7 @@ export function agenteParaChat(a: AgenteTorre): AgenteEmpresa {
     id: a.id,
     nombre: nombreCompleto(a),
     rol: a.rol,
-    piso: a.piso === "lobby" || a.piso === "captacion" ? "direccion" : a.piso,
+    piso: a.piso === "lobby" || a.piso === "captacion" || a.piso === "cochera" || a.piso === "apoyo" ? "direccion" : a.piso,
     sala: "",
     estado: a.estado,
     tarea: a.tarea,
@@ -356,15 +398,24 @@ export function estadoDeAyudante(e: EstadoAgente): EstadoAgente {
 
 // --- Planta ------------------------------------------------------------------------------------
 
-/** Planta de cada piso, en metros. El núcleo (ascensor y escalera) queda al este. */
-export const PLANTA = { x0: -15, x1: 15, z0: -10, z1: 10 } as const;
+/**
+ * Planta de cada piso, en metros (agrandada el 12/12 para que entren cien agentes o más). El núcleo
+ * (ascensor y escalera) queda al este; el ala oeste tiene la sala de reuniones vidriada (noroeste) y
+ * un living (sudoeste); un pasillo cruza la planta de este a oeste a la altura de z = 0.
+ */
+export const PLANTA = { x0: -27, x1: 15, z0: -12, z1: 12 } as const;
 export const ALTO_TECHO = 3.2;
 export const NUCLEO_X = 11.8;
 export const ASCENSOR = { z0: -3.6, z1: 0.2 } as const;
 export const ESCALERA = { z0: 2.6, z1: 8.6 } as const;
-const COLUMNAS = [-13, -10.8, -8.6, -6.4, -4.2, -2, 0.2, 2.4, 4.6, 6.8];
+/** Ala oeste: la sala vidriada ocupa el noroeste y el living el sudoeste. */
+export const ALA_OESTE = { x1: -19 } as const;
+export const SALA_VIDRIADA = { x0: PLANTA.x0, x1: ALA_OESTE.x1, z0: PLANTA.z0, z1: -3, puerta: { x0: -23.6, x1: -22 } } as const;
+/** Pasillo central (este-oeste): alfombra y paso libre entre las dos mitades de escritorios. */
+export const PASILLO = { z0: -1.6, z1: 1.6 } as const;
+const COLUMNAS = Array.from({ length: 11 }, (_, i) => Math.round((-16.4 + i * 2.2) * 10) / 10);
 /** Z de las mesas de cada fila. La silla queda 0,85 m al sur. */
-export const FILAS = [-7.4, -3.0, 1.4, 5.8];
+export const FILAS = [-10.4, -6.8, -3.2, 2.6, 6.2, 9.8];
 export const SILLA = 0.85;
 
 export interface PuntoDeVistaTorre {
@@ -377,7 +428,10 @@ export interface PuntoDeVistaTorre {
 
 export const SALIDA_ASCENSOR: PuntoDeVistaTorre = { x: 10.2, z: (ASCENSOR.z0 + ASCENSOR.z1) / 2, yaw: Math.PI / 2, pitch: -0.08 };
 export const SALIDA_ESCALERA: PuntoDeVistaTorre = { x: 10.2, z: (ESCALERA.z0 + ESCALERA.z1) / 2, yaw: Math.PI / 2, pitch: -0.08 };
-export const ENTRADA_LOBBY: PuntoDeVistaTorre = { x: 0, z: 8.2, yaw: 0, pitch: -0.04 };
+/** Donde se aparece al entrar desde la calle: pasando la puerta sur, mirando adentro. */
+export const ENTRADA_LOBBY: PuntoDeVistaTorre = { x: 0, z: 8.4, yaw: 0, pitch: -0.04 };
+/** Puerta a la calle (planta baja de la Torre y cochera de la Oficina). */
+export const PUERTA_CALLE = { x: 0, z: PLANTA.z1 - 0.7 } as const;
 
 interface Fila {
   z: number;
@@ -388,10 +442,15 @@ interface Fila {
 /** Filas de escritorios libres en cada piso (lo demás queda para muebles propios). */
 function filasDePiso(piso: PisoTorreId): Fila[] {
   const todas = (desde = 0, hasta = COLUMNAS.length - 1) => (z: number) => ({ z, desde, hasta });
-  if (piso === "lobby") return [];
-  if (piso === "direccion") return [todas()(FILAS[1]), todas()(FILAS[2]), todas(5)(FILAS[3])];
-  if (piso === "captacion") return FILAS.slice(0, 2).map(todas());
+  if (piso === "lobby" || piso === "cochera") return [];
+  if (piso === "direccion") return FILAS.slice(1).map(todas());
+  if (piso === "captacion") return FILAS.slice(0, 3).map(todas());
   return FILAS.map(todas());
+}
+
+/** Cuántos escritorios entran en un piso (para saber si el organigrama cabe). */
+export function capacidadDePiso(piso: PisoTorreId): number {
+  return filasDePiso(piso).reduce((n, f) => n + f.hasta - f.desde + 1, 0);
 }
 
 /**
@@ -419,9 +478,9 @@ export function ubicarEquipos(tamanos: number[], filas: Fila[]): { x: number; z:
 }
 
 /** Sillas de la recepción (detrás del mostrador, mirando a la entrada). */
-const RECEPCION = { z: -3.4, xs: [-1.6, 0, 1.6, -3.2, 3.2] };
+const RECEPCION = { z: -3.4, xs: [-1.6, 0, 1.6, -3.2, 3.2, -4.8, 4.8] };
 /** Escritorio del Director: mira al piso, de espaldas a la biblioteca. */
-export const DIRECTOR = { x: -1.2, z: -8.6 };
+export const DIRECTOR = { x: -1.2, z: -10.4 };
 
 export interface PlantaPiso {
   personas: PersonaTorre[];
@@ -432,9 +491,11 @@ export interface PlantaPiso {
   puntos: PuntoInteractivo[];
   /** Carteles de mesa (Captación): centro y texto. */
   carteles: { x: number; z: number; texto: string }[];
+  /** Autos estacionados (cochera de la Oficina). */
+  autos: AutoUbicado[];
 }
 
-export type TipoPunto = "ascensor" | "escalera" | "bitacora" | "para-tu-ok" | "directorio";
+export type TipoPunto = "ascensor" | "escalera" | "bitacora" | "para-tu-ok" | "directorio" | "salida";
 
 export interface PuntoInteractivo {
   tipo: TipoPunto;
@@ -456,6 +517,22 @@ export function cajasFijas(): Caja[] {
   ];
 }
 
+/** Paneles de vidrio de la sala de reuniones (con puerta al pasillo). */
+export function cajasSalaVidriada(): Caja[] {
+  const s = SALA_VIDRIADA;
+  const e = 0.06;
+  return [
+    [s.x1 - e, s.z0, s.x1 + e, s.z1 + e],
+    [s.x0, s.z1 - e, s.puerta.x0, s.z1 + e],
+    [s.puerta.x1, s.z1 - e, s.x1 + e, s.z1 + e],
+  ];
+}
+
+/** ¿El piso tiene la sala vidriada? (Todos menos la recepción y la cochera.) */
+export function tieneSalaVidriada(piso: PisoTorreId): boolean {
+  return piso !== "lobby" && piso !== "cochera";
+}
+
 const sillaYMesa = (x: number, z: number, r: number) => {
   const fx = Math.sin(r);
   const fz = Math.cos(r);
@@ -466,6 +543,40 @@ const sillaYMesa = (x: number, z: number, r: number) => {
 function cajaDePuesto(x: number, z: number, r: number): Caja {
   const { mx, mz } = sillaYMesa(x, z, r);
   return [Math.min(x, mx) - 0.95, Math.min(z, mz) - 0.48, Math.max(x, mx) + 0.95, Math.max(z, mz) + 0.4];
+}
+
+/** Medidas de cada auto (largo por ancho, en metros). */
+export const MEDIDAS_AUTO = { ferrari: { largo: 4.53, ancho: 1.94 }, sedan: { largo: 4.7, ancho: 1.82 } } as const;
+
+/** Caja de un auto estacionado: el rectángulo girado, encerrado en una caja alineada. */
+export function cajaDeAuto(a: AutoUbicado): Caja {
+  const { largo, ancho } = MEDIDAS_AUTO[a.modelo];
+  const c = Math.abs(Math.cos(a.r));
+  const s = Math.abs(Math.sin(a.r));
+  const hx = (largo * c + ancho * s) / 2 + 0.1;
+  const hz = (largo * s + ancho * c) / 2 + 0.1;
+  return [a.x - hx, a.z - hz, a.x + hx, a.z + hz];
+}
+
+/**
+ * Autos de la cochera de la Oficina: las dos Ferraris (roja y amarilla) en el centro, como en una
+ * vidriera, y autos de calle en los cajones contra las paredes norte y sur.
+ */
+export function autosCochera(): AutoUbicado[] {
+  const autos: AutoUbicado[] = [
+    { modelo: "ferrari", color: PALETA_CIUDAD.rojoFerrari, x: -4.2, z: 0.2, r: Math.PI * 0.08 },
+    { modelo: "ferrari", color: PALETA_CIUDAD.amarilloFerrari, x: 2.6, z: 0.2, r: Math.PI * 0.92 },
+  ];
+  let k = 0;
+  for (let i = 0; i < 11; i++) {
+    const x = -23.6 + i * 2.9;
+    if (x > 8.4) break;
+    const color = () => PALETA_CIUDAD.autos[hash(`cochera${k++}`) % PALETA_CIUDAD.autos.length];
+    if (i % 3 !== 1) autos.push({ modelo: "sedan", color: color(), x, z: PLANTA.z0 + 2.75, r: -Math.PI / 2 });
+    // Al sur, la puerta a la calle queda libre en el medio.
+    if (Math.abs(x) > 3.2 && i % 4 !== 2) autos.push({ modelo: "sedan", color: color(), x, z: PLANTA.z1 - 2.75, r: Math.PI / 2 });
+  }
+  return autos;
 }
 
 /** Arma la planta de un piso con sus agentes: personas, escritorios, choques y puntos. */
@@ -512,7 +623,7 @@ export function plantaDePiso(piso: PisoTorreId, agentes: AgenteTorre[], paletaCa
         carteles.push({ x: cx, z: sillas[0].z - SILLA - 0.6, texto: marcaDe(SLUGS_PERFIL[i]).nombre });
       }
     });
-  } else {
+  } else if (piso !== "cochera") {
     const director = propios.find((a) => a.director);
     if (director) personas.push(persona(director, 0, DIRECTOR.x, DIRECTOR.z, 0));
     const resto = propios.filter((a) => !a.director);
@@ -528,7 +639,15 @@ export function plantaDePiso(piso: PisoTorreId, agentes: AgenteTorre[], paletaCa
     const tipo = piso === "lobby" ? ("mostrador" as const) : p.agente === "director" ? ("director" as const) : ("escritorio" as const);
     return { x: mx, z: mz, r: p.r, tipo, estado: p.estado };
   });
-  const cajas = [...cajasFijas(), ...personas.map((p) => cajaDePuesto(p.x, p.z, p.r)), ...cajasDeMuebles(piso), ...decoracion(piso).flatMap((d) => (d.solido ? [cajaDeDecoracion(d)] : []))];
+  const autos = piso === "cochera" ? autosCochera() : [];
+  const cajas = [
+    ...cajasFijas(),
+    ...(tieneSalaVidriada(piso) ? cajasSalaVidriada() : []),
+    ...personas.map((p) => cajaDePuesto(p.x, p.z, p.r)),
+    ...cajasDeMuebles(piso),
+    ...decoracion(piso).flatMap((d) => (d.solido ? [cajaDeDecoracion(d)] : [])),
+    ...autos.map(cajaDeAuto),
+  ];
   const puntos: PuntoInteractivo[] = [
     { tipo: "ascensor", x: NUCLEO_X - 0.6, z: (ASCENSOR.z0 + ASCENSOR.z1) / 2, radio: 2.2 },
     { tipo: "escalera", x: NUCLEO_X - 0.6, z: (ESCALERA.z0 + ESCALERA.z1) / 2, radio: 2.4 },
@@ -538,26 +657,26 @@ export function plantaDePiso(piso: PisoTorreId, agentes: AgenteTorre[], paletaCa
     puntos.push({ tipo: "para-tu-ok", x: BANDEJA_OK.x, z: BANDEJA_OK.z, radio: 2.2 });
   }
   if (piso === "lobby") puntos.push({ tipo: "directorio", x: DIRECTORIO.x, z: DIRECTORIO.z + 1, radio: 2.6 });
-  return { personas, mesas, cajas, puntos, carteles };
+  if (piso === "lobby" || piso === "cochera") puntos.push({ tipo: "salida", x: PUERTA_CALLE.x, z: PUERTA_CALLE.z, radio: 2.0 });
+  return { personas, mesas, cajas, puntos, carteles, autos };
 }
 
 /** Mesa de la bandeja «Para tu OK» en Dirección y directorio de la planta baja. */
-export const BANDEJA_OK = { x: 4.2, z: -8.2 };
+export const BANDEJA_OK = { x: 4.2, z: -10.2 };
 export const DIRECTORIO = { x: 0, z: PLANTA.z0 + 0.15 };
-export const MESA_REUNION = { x: -9.6, z: 6.6 };
-/** Pantalla de la Bitácora del Director, en la pared oeste de Dirección. */
-export const BITACORA = { x: PLANTA.x0 + 0.05, z: 4.6 };
-export const MOSTRADOR = { x: 0, z: -2.5, ancho: 8.4 };
+/** Mesa larga de la sala vidriada. */
+export const MESA_REUNION = { x: -23, z: -7.5 };
+/** Pantalla de la Bitácora del Director, en la pared oeste de Dirección (frente al living). */
+export const BITACORA = { x: PLANTA.x0 + 0.05, z: 7 };
+export const MOSTRADOR = { x: 0, z: -2.5, ancho: 11.2 };
 
 /** Muebles grandes de cada piso que no se atraviesan. */
 export function cajasDeMuebles(piso: PisoTorreId): Caja[] {
   if (piso === "lobby") return [[MOSTRADOR.x - MOSTRADOR.ancho / 2, MOSTRADOR.z - 0.4, MOSTRADOR.x + MOSTRADOR.ancho / 2, MOSTRADOR.z + 0.45]];
-  if (piso === "direccion")
-    return [
-      [BANDEJA_OK.x - 0.9, BANDEJA_OK.z - 0.6, BANDEJA_OK.x + 0.9, BANDEJA_OK.z + 0.6],
-      [MESA_REUNION.x - 2.2, MESA_REUNION.z - 1.3, MESA_REUNION.x + 2.2, MESA_REUNION.z + 1.3],
-    ];
-  return [];
+  const cajas: Caja[] = [];
+  if (tieneSalaVidriada(piso)) cajas.push([MESA_REUNION.x - 2.2, MESA_REUNION.z - 1.3, MESA_REUNION.x + 2.2, MESA_REUNION.z + 1.3]);
+  if (piso === "direccion") cajas.push([BANDEJA_OK.x - 0.9, BANDEJA_OK.z - 0.6, BANDEJA_OK.x + 0.9, BANDEJA_OK.z + 0.6]);
+  return cajas;
 }
 
 /** Mueble del kit (Kenney) que viste un piso. `solido`: ancho y fondo que no se atraviesan. */
@@ -583,61 +702,85 @@ function cajaDeDecoracion(d: Decoracion): Caja {
 export function decoracion(piso: PisoTorreId): Decoracion[] {
   const d: Decoracion[] = [];
   const planta = (x: number, z: number) => d.push({ m: "pottedPlant", x, z, solido: [0.7, 0.7] });
+  const W = PLANTA.x0;
   if (piso === "lobby") {
-    d.push({ m: "rugRectangle", x: -9.2, z: 4.4, s: 1.6 });
-    d.push({ m: "loungeSofaLong", x: -12.6, z: 4.4, r: Math.PI / 2, solido: [2.6, 1.0] });
-    d.push({ m: "loungeDesignChair", x: -7.6, z: 2.8, r: -Math.PI * 0.7, solido: [0.9, 0.9] });
-    d.push({ m: "loungeDesignChair", x: -7.6, z: 6.0, r: -Math.PI * 0.3, solido: [0.9, 0.9] });
-    d.push({ m: "tableCoffeeGlass", x: -9.8, z: 4.4, r: Math.PI / 2, solido: [1.2, 0.7] });
-    d.push({ m: "lampRoundFloor", x: -13.9, z: 7.4 });
-    d.push({ m: "benchCushion", x: 6.4, z: 7.6, solido: [1.6, 0.6] });
-    d.push({ m: "benchCushion", x: 6.4, z: 3.6, solido: [1.6, 0.6] });
-    planta(-2.6, 9.3);
-    planta(2.6, 9.3);
-    planta(-14.2, -9.2);
-    planta(10.8, -9.2);
-    planta(-5.2, -3.0);
-    planta(5.2, -3.0);
+    // Dos livings de espera a los lados de la entrada y un pasillo de plantas hacia el mostrador.
+    for (const cx of [-14, -23]) {
+      d.push({ m: "rugRectangle", x: cx, z: 5.6, s: 1.6 });
+      d.push({ m: "loungeSofaLong", x: cx - 3.2, z: 5.6, r: Math.PI / 2, solido: [2.6, 1.0] });
+      d.push({ m: "loungeDesignChair", x: cx + 1.6, z: 4.0, r: -Math.PI * 0.7, solido: [0.9, 0.9] });
+      d.push({ m: "loungeDesignChair", x: cx + 1.6, z: 7.2, r: -Math.PI * 0.3, solido: [0.9, 0.9] });
+      d.push({ m: "tableCoffeeGlass", x: cx - 0.6, z: 5.6, r: Math.PI / 2, solido: [1.2, 0.7] });
+      d.push({ m: "lampRoundFloor", x: cx - 3.6, z: 8.6 });
+    }
+    d.push({ m: "benchCushion", x: 6.4, z: 9.4, solido: [1.6, 0.6] });
+    d.push({ m: "benchCushion", x: 6.4, z: 4.6, solido: [1.6, 0.6] });
+    for (const x of [-2.8, 2.8]) for (const z of [11.2, 6.4]) planta(x, z);
+    planta(W + 0.8, -11.2);
+    planta(10.8, -11.2);
+    planta(-7.2, -3.0);
+    planta(7.2, -3.0);
+    d.push({ m: "bookcaseClosedWide", x: -12, z: PLANTA.z0 + 0.38, solido: [1.9, 0.7] });
+    d.push({ m: "bookcaseClosedWide", x: 12 - 24, z: PLANTA.z0 + 0.38, solido: [1.9, 0.7] });
     return d;
   }
-  // Todos los pisos de trabajo: plantas en las esquinas, biblioteca al oeste y un rincón de café.
-  planta(-14.3, -9.3);
-  planta(-14.3, 9.3);
-  planta(10.9, 9.4);
-  planta(10.9, -9.4);
-  d.push({ m: "bookcaseClosedWide", x: -14.6, z: -1.0, r: Math.PI / 2, solido: [1.9, 0.7] });
-  d.push({ m: "kitchenBar", x: 8.2, z: 9.55, r: Math.PI, solido: [0.9, 0.7] });
-  d.push({ m: "kitchenBar", x: 7.3, z: 9.55, r: Math.PI, solido: [0.9, 0.7] });
-  d.push({ m: "kitchenCoffeeMachine", x: 8.2, z: 9.6, y: 0.9, r: Math.PI });
-  d.push({ m: "trashcan", x: 6.4, z: 9.6 });
-  d.push({ m: "lampRoundFloor", x: -14.4, z: 3.4 });
+  if (piso === "cochera") {
+    planta(W + 0.8, 0);
+    planta(10.9, -11.2);
+    planta(10.9, 11.2);
+    planta(-2.4, PLANTA.z1 - 0.6);
+    planta(2.4, PLANTA.z1 - 0.6);
+    return d;
+  }
+  // Todos los pisos de trabajo: plantas en las esquinas, bibliotecas al norte, café al sur, la sala
+  // vidriada al noroeste y un living al sudoeste.
+  planta(-18.2, -11.3);
+  planta(W + 0.7, 11.3);
+  planta(10.9, 11.4);
+  planta(10.9, -11.4);
+  planta(-18.2, -2.2);
+  d.push({ m: "bookcaseClosedWide", x: 8.6, z: PLANTA.z0 + 0.38, solido: [1.9, 0.7] });
+  d.push({ m: "kitchenBar", x: 8.2, z: PLANTA.z1 - 0.45, r: Math.PI, solido: [0.9, 0.7] });
+  d.push({ m: "kitchenBar", x: 7.3, z: PLANTA.z1 - 0.45, r: Math.PI, solido: [0.9, 0.7] });
+  d.push({ m: "kitchenCoffeeMachine", x: 8.2, z: PLANTA.z1 - 0.4, y: 0.9, r: Math.PI });
+  d.push({ m: "trashcan", x: 6.4, z: PLANTA.z1 - 0.4 });
+  // Sala vidriada: mesa larga con sillas y una pantalla en la pared norte.
+  d.push({ m: "tableCross", x: MESA_REUNION.x, z: MESA_REUNION.z, s: 1.5 });
+  for (const [dx, dz, r] of [
+    [-1.7, 0, Math.PI / 2],
+    [1.7, 0, -Math.PI / 2],
+    [-0.6, -1.05, 0],
+    [0.6, -1.05, 0],
+    [-0.6, 1.05, Math.PI],
+    [0.6, 1.05, Math.PI],
+  ] as const)
+    d.push({ m: "chairModernCushion", x: MESA_REUNION.x + dx, z: MESA_REUNION.z + dz, r });
+  d.push({ m: "speaker", x: W + 0.5, z: -11.4 });
+  planta(W + 0.6, -3.8);
+  // Living del sudoeste (en Dirección mira a la pantalla de la Bitácora).
+  d.push({ m: "rugRectangle", x: -22.6, z: 7, s: 1.6 });
+  d.push({ m: "loungeSofaLong", x: -20.2, z: 7, r: -Math.PI / 2, solido: [2.6, 1.0] });
+  d.push({ m: "loungeDesignChair", x: -22.8, z: 4.4, r: Math.PI, solido: [0.9, 0.9] });
+  d.push({ m: "loungeDesignChair", x: -22.8, z: 9.6, r: 0, solido: [0.9, 0.9] });
+  d.push({ m: "tableCoffeeGlass", x: -22.4, z: 7, r: Math.PI / 2, solido: [1.2, 0.7] });
+  d.push({ m: "lampRoundFloor", x: -19.6, z: 10.8 });
   if (piso === "captacion") {
-    // Living de espera entre las mesas: donde se escuchan las charlas que se revisan.
-    d.push({ m: "rugRounded", x: -6, z: 5, s: 1.4 });
-    d.push({ m: "loungeSofa", x: -6, z: 7.2, r: Math.PI, solido: [2.0, 0.9] });
-    d.push({ m: "loungeChair", x: -8.8, z: 4.6, r: Math.PI / 2, solido: [0.9, 0.9] });
-    d.push({ m: "loungeChair", x: -3.2, z: 4.6, r: -Math.PI / 2, solido: [0.9, 0.9] });
-    d.push({ m: "tableCoffee", x: -6, z: 4.8, solido: [1.2, 0.7] });
-    d.push({ m: "speaker", x: 1.4, z: 9.5, r: Math.PI });
-    planta(4.6, 4.6);
+    // Living de espera al sur de las mesas: donde se escuchan las charlas que se revisan.
+    d.push({ m: "rugRounded", x: -6, z: 6.6, s: 1.4 });
+    d.push({ m: "loungeSofa", x: -6, z: 8.8, r: Math.PI, solido: [2.0, 0.9] });
+    d.push({ m: "loungeChair", x: -8.8, z: 6.2, r: Math.PI / 2, solido: [0.9, 0.9] });
+    d.push({ m: "loungeChair", x: -3.2, z: 6.2, r: -Math.PI / 2, solido: [0.9, 0.9] });
+    d.push({ m: "tableCoffee", x: -6, z: 6.4, solido: [1.2, 0.7] });
+    d.push({ m: "speaker", x: 1.4, z: PLANTA.z1 - 0.5, r: Math.PI });
+    planta(4.6, 6.2);
   }
   if (piso === "direccion") {
-    d.push({ m: "bookcaseClosedWide", x: -3.6, z: -9.62, solido: [1.9, 0.7] });
-    d.push({ m: "bookcaseClosedWide", x: 1.2, z: -9.62, solido: [1.9, 0.7] });
-    d.push({ m: "rugRectangle", x: DIRECTOR.x, z: -7.4, s: 1.5 });
+    d.push({ m: "bookcaseClosedWide", x: -3.6, z: PLANTA.z0 + 0.38, solido: [1.9, 0.7] });
+    d.push({ m: "bookcaseClosedWide", x: 1.2, z: PLANTA.z0 + 0.38, solido: [1.9, 0.7] });
+    d.push({ m: "rugRectangle", x: DIRECTOR.x, z: DIRECTOR.z + 1.2, s: 1.5 });
     d.push({ m: "table", x: BANDEJA_OK.x, z: BANDEJA_OK.z, s: 1.1 });
-    d.push({ m: "tableCross", x: MESA_REUNION.x, z: MESA_REUNION.z, s: 1.5 });
-    for (const [dx, dz, r] of [
-      [-1.7, 0, Math.PI / 2],
-      [1.7, 0, -Math.PI / 2],
-      [-0.6, -1.05, 0],
-      [0.6, -1.05, 0],
-      [-0.6, 1.05, Math.PI],
-      [0.6, 1.05, Math.PI],
-    ] as const)
-      d.push({ m: "chairModernCushion", x: MESA_REUNION.x + dx, z: MESA_REUNION.z + dz, r });
-    d.push({ m: "speaker", x: -5.6, z: -9.55 });
-    d.push({ m: "speaker", x: 3.2, z: -9.55 });
+    d.push({ m: "speaker", x: -5.6, z: PLANTA.z0 + 0.45 });
+    d.push({ m: "speaker", x: 3.2, z: PLANTA.z0 + 0.45 });
   }
   return d;
 }
