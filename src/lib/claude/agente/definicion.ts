@@ -305,9 +305,14 @@ export function huellaDe(v: unknown): string {
 }
 
 /** Primer mensaje de una sesión: rama, base y reglas de la sesión. */
-export function mensajeInicial(p: { rama: string; texto: string; perfil?: string | null; nucleo?: string | null }): string {
+export function mensajeInicial(p: { rama: string; texto: string; perfil?: string | null; nucleo?: string | null; continuaDe?: string | null }): string {
   return [
-    `[Sesión del panel. Repo en ${RUTA_REPO}, rama de trabajo: ${p.rama} (salió de main). Subí solo a esa rama. Publicar en main lo hace el dueño con el botón «Publicar».${p.perfil ? ` Perfil de la charla: ${p.perfil}.` : ""}]`,
+    `[Sesión del panel. Repo en ${RUTA_REPO}, rama de trabajo: ${p.rama}${p.continuaDe ? "" : " (salió de main)"}. Subí solo a esa rama. Publicar en main lo hace el dueño con el botón «Publicar».${p.perfil ? ` Perfil de la charla: ${p.perfil}.` : ""}]`,
+    // 12/12: una sesión perdió hora y media de trabajo por no subirlo antes de llegar a su presupuesto.
+    "[Regla fija: después de cada cambio que funcione, hacé commit y `git push` a la rama. No guardes trabajo sin subir: si la sesión llega a su presupuesto, lo no subido se pierde.]",
+    ...(p.continuaDe
+      ? [`[Seguís la sesión «${p.continuaDe}». Lo que hizo está en la rama: empezá con \`git log --oneline -15\` y \`git status\`, mirá qué quedó a medias y seguí desde ahí sin rehacer lo hecho.]`]
+      : []),
     // Orden 22: el núcleo común del Cerebro va en el primer mensaje (así la definición no cambia por sesión).
     ...(p.nucleo ? ["", p.nucleo] : []),
     "",

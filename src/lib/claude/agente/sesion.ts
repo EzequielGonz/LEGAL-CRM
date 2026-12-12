@@ -42,30 +42,43 @@ const ma = () => claude().beta.sessions;
 // ---------------------------------------------------------------------------
 
 /** ¿Cuánto puede gastar una sesión nueva? Lanza ErrorAgente(402) si no hay presupuesto. */
-export async function presupuestoParaSesionNueva(): Promise<{ centavos: number; aviso: string | null }> {
+export async function presupuestoParaSesionNueva(pedidoUsd?: number | null): Promise<{ centavos: number; aviso: string | null }> {
   const r = await resumenPresupuestoClaude();
-  const d = presupuestoSesion({ gastoMesUsd: r.mesUsd, mensualUsd: r.mensualUsd, porSesionUsd: presupuestoSesionUsd(process.env.CLAUDE_AGENTE_USD_SESION), medido: r.medido });
+  const porSesionUsd = presupuestoSesionUsd(pedidoUsd ?? process.env.CLAUDE_AGENTE_USD_SESION);
+  const d = presupuestoSesion({ gastoMesUsd: r.mesUsd, mensualUsd: r.mensualUsd, porSesionUsd, medido: r.medido });
   if (d.bloquea) throw new ErrorAgente(402, d.motivo);
   return { centavos: d.centavos, aviso: d.motivo };
 }
 
-export async function abrirSesion(p: { texto: string; preferencia: PreferenciaIA; perfil?: string | null }): Promise<{ sesion: SesionAgente; aviso: string | null }> {
+export async function abrirSesion(p: { texto: string; preferencia: PreferenciaIA; perfil?: string | null; presupuestoUsd?: number | null; continuarDe?: SesionAgente | null }): Promise<{ sesion: SesionAgente; aviso: string | null }> {
   const config = await leerConfig();
   if (!configLista(config)) throw new ErrorAgente(409, "Falta preparar el agente: tocá «Preparar agente».");
   if (!hayTokenGithub()) throw new ErrorAgente(503, "Falta el token de GitHub del panel (GITHUB_TOKEN_PANEL) en Vercel.");
-  const { centavos, aviso } = await presupuestoParaSesionNueva();
+  const { centavos, aviso } = await presupuestoParaSesionNueva(p.presupuestoUsd);
 
-  const baseSha = await shaDeRama(RAMA_PRINCIPAL);
-  if (!baseSha) throw new ErrorAgente(502, "No encontré la rama main en GitHub.");
-  const rama = nombreRamaSesion(new Date(), randomBytes(4).toString("hex").slice(0, 6));
-  const titulo = tituloDeSesion(p.texto);
-  const code = await crearSesionCode({ titulo, rama, baseSha, modelo: config.modelo, esfuerzo: null });
-  const archivarCode = (motivo: string) => actualizarSesionCode(code.id, { estado: "archivada", archivado_at: new Date().toISOString(), archivado_motivo: motivo }).catch(() => null);
-  try {
-    if (!(await crearRama(rama, baseSha))) throw new Error("la rama ya existía");
-  } catch {
-    await archivarCode("No se pudo crear la rama en GitHub");
-    throw new ErrorAgente(502, "No pude crear la rama de la sesión en GitHub.");
+  // 12/12: «pasar a otra sesión desde un botón». Seguir una sesión = misma rama y misma sesión de código,
+  // con un agente nuevo y presupuesto nuevo; lo ya subido a la rama no se pierde.
+  const previa = p.continuarDe ?? null;
+  let rama: string;
+  let codeId: string | null;
+  let archivarCode = async (_motivo: string): Promise<unknown> => null;
+  const titulo = previa ? tituloDeSesion(`Sigue: ${previa.titulo}`) : tituloDeSesion(p.texto);
+  if (previa?.rama) {
+    rama = previa.rama;
+    codeId = previa.code_sesion_id;
+  } else {
+    const baseSha = await shaDeRama(RAMA_PRINCIPAL);
+    if (!baseSha) throw new ErrorAgente(502, "No encontré la rama main en GitHub.");
+    rama = nombreRamaSesion(new Date(), randomBytes(4).toString("hex").slice(0, 6));
+    const code = await crearSesionCode({ titulo, rama, baseSha, modelo: config.modelo, esfuerzo: null });
+    codeId = code.id;
+    archivarCode = (motivo: string) => actualizarSesionCode(code.id, { estado: "archivada", archivado_at: new Date().toISOString(), archivado_motivo: motivo }).catch(() => null);
+    try {
+      if (!(await crearRama(rama, baseSha))) throw new Error("la rama ya existía");
+    } catch {
+      await archivarCode("No se pudo crear la rama en GitHub");
+      throw new ErrorAgente(502, "No pude crear la rama de la sesión en GitHub.");
+    }
   }
 
   let maId: string;
@@ -77,16 +90,16 @@ export async function abrirSesion(p: { texto: string; preferencia: PreferenciaIA
       resources: [{ type: "github_repository", url: URL_REPO, authorization_token: process.env.GITHUB_TOKEN_PANEL!.trim(), mount_path: RUTA_REPO, checkout: { type: "branch", name: rama } }],
       budget: { type: "limit", max_list_cost: montoLista(centavos) },
       title: titulo,
-      metadata: { panel: "legal-crm", code_sesion_id: code.id },
-      initial_events: [{ type: "user.message", content: [{ type: "text", text: textoConPreferencia(mensajeInicial({ rama, texto: p.texto, perfil: p.perfil ?? null, nucleo: await contextoDelCerebro({ para: "agente", perfil: p.perfil }) }), p.preferencia) }] }],
+      metadata: { panel: "legal-crm", code_sesion_id: codeId ?? "" },
+      initial_events: [{ type: "user.message", content: [{ type: "text", text: textoConPreferencia(mensajeInicial({ rama, texto: p.texto, perfil: p.perfil ?? null, nucleo: await contextoDelCerebro({ para: "agente", perfil: p.perfil }), continuaDe: previa ? previa.titulo : null }), p.preferencia) }] }],
     });
     maId = s.id;
   } catch (e) {
     await archivarCode("No se pudo abrir la sesión del agente");
     throw e;
   }
-  const sesion = await crearSesionAgente({ ma_sesion_id: maId, code_sesion_id: code.id, titulo, modelo: config.modelo, preferencia: p.preferencia, presupuesto_centavos: centavos });
-  anotarAlTerminar({ pieza: "agente", rol: "sesión", rubro: p.perfil ?? null, queHizo: `Abrió una sesión del agente Claude en la rama ${rama}.`, referencia: `sesión ${sesion.id}` });
+  const sesion = await crearSesionAgente({ ma_sesion_id: maId, code_sesion_id: codeId, titulo, modelo: config.modelo, preferencia: p.preferencia, presupuesto_centavos: centavos });
+  anotarAlTerminar({ pieza: "agente", rol: "sesión", rubro: p.perfil ?? null, queHizo: previa ? `Siguió la sesión «${previa.titulo}» en una sesión nueva, en la rama ${rama}.` : `Abrió una sesión del agente Claude en la rama ${rama}.`, referencia: `sesión ${sesion.id}` });
   return { sesion, aviso };
 }
 

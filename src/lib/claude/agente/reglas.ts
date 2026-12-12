@@ -16,7 +16,9 @@ import { taparDatosPersonales } from "@/lib/bandeja-claude";
 // ---------------------------------------------------------------------------
 
 /** Presupuesto por sesión si no se configura otro (USD). Sale de los USD 100 por mes de Claude. */
-export const PRESUPUESTO_SESION_USD_POR_DEFECTO = 5;
+export const PRESUPUESTO_SESION_USD_POR_DEFECTO = 15;
+/** Presupuestos que el dueño puede elegir al abrir una sesión (12/12: «te limita con presupuesto y no podés subirlo»). */
+export const OPCIONES_PRESUPUESTO_USD = [5, 15, 30, 50] as const;
 /** Por debajo de esto no se abre una sesión: no alcanza ni para empezar. */
 export const MINIMO_SESION_CENTAVOS = 20;
 

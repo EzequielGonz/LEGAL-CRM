@@ -168,9 +168,10 @@ test("gasto: al tope del mes o sin poder medirlo, no se abre una sesión", () =>
 test("gasto: presupuesto por sesión configurable, con límites", () => {
   assert.equal(presupuestoSesionUsd("8"), 8);
   assert.equal(presupuestoSesionUsd("2,5"), 2.5);
-  assert.equal(presupuestoSesionUsd("0"), 5);
-  assert.equal(presupuestoSesionUsd("500"), 5);
-  assert.equal(presupuestoSesionUsd(undefined), 5);
+  assert.equal(presupuestoSesionUsd("0"), 15);
+  assert.equal(presupuestoSesionUsd("500"), 15);
+  assert.equal(presupuestoSesionUsd(undefined), 15);
+  assert.equal(presupuestoSesionUsd(30), 30);
 });
 
 test("gasto: solo se anota lo nuevo del costo (nunca dos veces, nunca negativo)", () => {

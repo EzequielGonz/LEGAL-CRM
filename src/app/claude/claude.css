@@ -1708,3 +1708,37 @@
   margin: 18vh auto 0;
   text-align: center;
 }
+
+/* 12/12: presupuesto por sesión y «Seguir en sesión nueva». */
+.ag-presupuesto select {
+  min-height: 2.25rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--cl-borde, var(--e-aro));
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--cl-suave);
+  font: inherit;
+  font-size: 0.8125rem;
+}
+.ag-presupuesto select:focus-visible {
+  outline: 2px solid var(--cl-acento-2);
+  outline-offset: 1px;
+}
+.ag-presupuesto select:disabled {
+  opacity: 0.6;
+}
+.ag-seguir {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--e-aro);
+  border-radius: 0.75rem;
+  background: var(--e-oro-suave);
+}
+.ag-seguir .cl-nota {
+  flex: 1 1 18rem;
+  margin: 0;
+}

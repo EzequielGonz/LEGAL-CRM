@@ -17,7 +17,7 @@ import { TarjetaPropuesta } from "@/components/asistente/asistente-panel";
 import type { Propuesta } from "@/lib/asistente/eventos";
 import { leerEstadoClaude, type EstadoClaude } from "@/components/ia/preferencia-claude";
 import { usdCorto } from "@/lib/claude/precios";
-import { usdDeCentavos, type PreferenciaIA } from "@/lib/claude/agente/reglas";
+import { OPCIONES_PRESUPUESTO_USD, usdDeCentavos, type PreferenciaIA } from "@/lib/claude/agente/reglas";
 
 export interface EstadoAgente {
   hayClave: boolean;
@@ -241,6 +241,11 @@ export function AgenteClaude({ alUsarChatSimple, embebido }: { alUsarChatSimple?
   const [versionCambios, setVersionCambios] = useState(0);
   const [verCambios, setVerCambios] = useState(false);
   const [listaAbierta, setListaAbierta] = useState(false);
+  // 12/12: el dueño elige el presupuesto de cada sesión (antes, fijo en USD 5 y sin forma de subirlo).
+  const [presupuestoUsd, setPresupuestoUsd] = useState<number>(() => {
+    const n = Number(leerLocal("agente-presupuesto-usd"));
+    return (OPCIONES_PRESUPUESTO_USD as readonly number[]).includes(n) ? n : 15;
+  });
   const canal = useRef<AbortController | null>(null);
   const finCharla = useRef<HTMLDivElement | null>(null);
   const cajaTexto = useRef<HTMLTextAreaElement | null>(null);
@@ -424,7 +429,7 @@ export function AgenteClaude({ alUsarChatSimple, embebido }: { alUsarChatSimple?
     setError(null);
     try {
       if (!activa) {
-        const r = await fetch("/api/claude/agente/sesiones", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto: t, preferencia: preferenciaActual }) });
+        const r = await fetch("/api/claude/agente/sesiones", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto: t, preferencia: preferenciaActual, presupuestoUsd }) });
         const d = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(d?.error ?? "No pude abrir la sesión.");
         setTexto("");
@@ -442,6 +447,31 @@ export function AgenteClaude({ alUsarChatSimple, embebido }: { alUsarChatSimple?
         if (cajaTexto.current) cajaTexto.current.style.height = "auto";
         if (!trabajando) void conectar(activa.id);
       }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  /** «Pasar a otra sesión desde un botón» (12/12): agente nuevo, presupuesto nuevo, misma rama. */
+  async function seguirEnNueva() {
+    if (!activa || enviando) return;
+    setEnviando(true);
+    setError(null);
+    try {
+      const r = await fetch("/api/claude/agente/sesiones", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ continuarDe: activa.id, texto: texto.trim() || undefined, preferencia: preferenciaActual, presupuestoUsd }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d?.error ?? "No pude abrir la sesión nueva.");
+      canal.current?.abort();
+      setTexto("");
+      setPasos([]);
+      setParciales({});
+      setAviso(d.aviso ?? "Sigue en una sesión nueva, en la misma rama: lo ya subido se conserva.");
+      setActiva(d.sesion);
+      setSesiones((prev) => [d.sesion, ...prev]);
+      void cargarSesiones();
+      void conectar(d.sesion.id);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -533,6 +563,7 @@ export function AgenteClaude({ alUsarChatSimple, embebido }: { alUsarChatSimple?
   }, [pasos]);
 
   const modeloNombre = modelos?.modelos.find((m) => m.id === estado?.modelo)?.nombre ?? estado?.modelo ?? null;
+  const sesionTerminada = pasos.some((p) => p.tipo === "estado" && !!(p as { fin?: boolean }).fin);
   const pendientes = pasos.filter((p): p is PasoConfirmacion => p.tipo === "confirmacion" && (p as PasoConfirmacion).estado === "pendiente").length;
 
   // --- Sin lo necesario: aviso claro y el Chat simple a mano. ---
@@ -667,6 +698,14 @@ export function AgenteClaude({ alUsarChatSimple, embebido }: { alUsarChatSimple?
           {error}
         </p>
       )}
+      {activa && !trabajando && (sesionTerminada || /presupuesto/i.test(error ?? "")) && (
+        <div className="ag-seguir">
+          <p className="cl-nota">Esta sesión se cerró. Podés seguir en una nueva: arranca con presupuesto nuevo y en la misma rama, así no se pierde lo que ya subió.</p>
+          <button type="button" className="cl-boton cl-boton-fuerte" onClick={() => void seguirEnNueva()} disabled={enviando}>
+            Seguir en sesión nueva
+          </button>
+        </div>
+      )}
       <div ref={finCharla} />
     </div>
   );
@@ -705,6 +744,24 @@ export function AgenteClaude({ alUsarChatSimple, embebido }: { alUsarChatSimple?
         <span className="cl-izq">{embebido?.herramientas}</span>
         <span className="cl-der">
           {embebido?.selectorModelo}
+          <label className="ag-presupuesto" title="Cuánto puede gastar la sesión. Siempre dentro del tope del mes.">
+            <span className="sr-only">Presupuesto de la sesión</span>
+            <select
+              value={presupuestoUsd}
+              disabled={!!activa}
+              onChange={(e) => {
+                const n = Number(e.target.value);
+                setPresupuestoUsd(n);
+                guardarLocal("agente-presupuesto-usd", String(n));
+              }}
+            >
+              {OPCIONES_PRESUPUESTO_USD.map((n) => (
+                <option key={n} value={n}>
+                  USD {n}
+                </option>
+              ))}
+            </select>
+          </label>
           {trabajando && activa ? (
             <button type="button" className="cl-enviar cl-enviar-parar" aria-label="Frenar al agente" title="Frenar" onClick={frenar}>
               ■
