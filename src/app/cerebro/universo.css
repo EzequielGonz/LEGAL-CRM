@@ -86,7 +86,7 @@
 
 /* Etiquetas de los astros: botones reales (Tab y Enter) */
 .uv-etq {
-  display: inline-grid; justify-items: center; gap: 0; min-height: 32px; padding: 4px 10px;
+  display: inline-grid; justify-items: center; gap: 0; min-height: 32px; padding: 4px 12px;
   border-radius: 999px; border: 1px solid rgb(var(--c-gold-500) / 0.28);
   background: rgb(8 8 10 / 0.72); color: var(--uv-t);
   font: inherit; font-size: 0.75rem; line-height: 1.2; white-space: nowrap; cursor: pointer;
@@ -96,7 +96,7 @@
 .uv-etq:hover, .uv-etq:focus-visible { transform: scale(1.06); }
 .uv-etq__nom { font-weight: 600; }
 .uv-etq__cif { color: var(--uv-oro); font-variant-numeric: tabular-nums; }
-.uv-etq[data-planeta] { font-size: 0.875rem; padding: 4px 14px; border-color: rgb(var(--c-gold-500) / 0.45); }
+.uv-etq[data-planeta] { font-size: 0.875rem; padding: 4px 16px; border-color: rgb(var(--c-gold-500) / 0.45); }
 .uv-etq[data-apagado] .uv-etq__cif, .uv-etq[data-sindato] .uv-etq__cif { color: var(--uv-t2); }
 .uv-etq[data-sel] { border-color: var(--uv-oro-fuerte); box-shadow: 0 0 0 1px var(--uv-oro-fuerte), 0 0 24px rgb(var(--c-gold-500) / 0.35); }
 .uv-etq--nucleo { font-size: 0.875rem; padding: 6px 16px; border-color: rgb(var(--c-gold-500) / 0.6); }
@@ -156,6 +156,7 @@
 /* Órdenes y acciones */
 .uv-ordenes, .uv-acciones { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0; }
 .uv-orden { display: grid; gap: 4px; padding: 12px; border-radius: 12px; border: 1px solid var(--uv-linea); background: rgb(255 255 255 / 0.02); }
+.uv-orden[data-foco] { border-color: rgb(var(--c-gold-500) / 0.55); }
 .uv-orden__cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .uv-orden__cuando { font-size: 0.75rem; color: var(--uv-t2); font-variant-numeric: tabular-nums; }
 .uv-orden__tit { font-size: 0.875rem; color: var(--uv-t); line-height: 1.4; }
@@ -210,14 +211,18 @@
 /* Celular: el panel sube desde abajo */
 @media (max-width: 639px) {
   .uv-escenario { min-height: 500px; }
-  .uv-etq, .uv-etq[data-planeta], .uv-etq--nucleo { font-size: 0.75rem; padding: 4px 10px; }
+  .uv-etq, .uv-etq[data-planeta], .uv-etq--nucleo { font-size: 0.75rem; padding: 4px 12px; }
   .uv-panel { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 72%; transform: translateY(16px); }
   .uv-panel[data-abierto] { transform: none; }
   .uv-escenario[data-modo="lista"][data-panel] .uv-lista { padding-right: 16px; padding-bottom: calc(72% + 16px); }
   .uv-hud > .uv-hud__ley { display: none; }
 }
 
+/* Respuesta al apretar (100 ms, solo escala). */
+.uv-modo:active:not(:disabled), .uv-fila:active, .uv-decidio__item:active, .uv-cerrar:active, .uv-ir:active { transform: scale(0.98); transition: transform 100ms var(--uv-entra); }
+
 @media (prefers-reduced-motion: reduce) {
+  .uv-modo:active:not(:disabled), .uv-fila:active, .uv-decidio__item:active, .uv-cerrar:active, .uv-ir:active { transform: none; }
   .uv-panel, .uv-panel[data-abierto] { transform: none; transition: opacity 100ms linear, visibility 0s; }
   .uv-etq, .uv-modo, .uv-fila { transition: none; }
   .uv-etq:hover, .uv-etq:focus-visible { transform: none; }

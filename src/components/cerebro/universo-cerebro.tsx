@@ -169,11 +169,17 @@ export function UniversoCerebro({ inicial, inicioDia, ahora }: { inicial: Univer
     }
   };
 
-  const elegir = useCallback((id: Elegible, el: HTMLElement | null) => {
+  const [ordenFoco, setOrdenFoco] = useState<string | null>(null);
+  const elegir = useCallback((id: Elegible, el: HTMLElement | null, orden: string | null = null) => {
     origen.current = el ?? (document.activeElement as HTMLElement | null);
     setSeleccion(id);
     setUltima(id);
-    window.requestAnimationFrame(() => panelTit.current?.focus());
+    setOrdenFoco(orden);
+    window.requestAnimationFrame(() => {
+      // Desde una tarjeta de abajo el panel se abre en el escenario: se lo trae a la vista.
+      if (orden) escenario.current?.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      panelTit.current?.focus({ preventScroll: !!orden });
+    });
   }, []);
   const cerrar = useCallback(() => {
     setSeleccion(null);
@@ -282,7 +288,7 @@ export function UniversoCerebro({ inicial, inicioDia, ahora }: { inicial: Univer
         )}
 
         <aside className="uv-panel" data-abierto={seleccion ? "si" : undefined} aria-labelledby="uv-panel-tit" aria-hidden={seleccion ? undefined : true} inert={seleccion ? undefined : true}>
-          <PanelAstro id={seleccion ?? ultima} universo={universo} cuerpoDe={cuerpoDe} planetaDe={planetaDe} ahora={reloj} tituloRef={panelTit} onCerrar={cerrar} />
+          <PanelAstro id={seleccion ?? ultima} ordenFoco={ordenFoco} universo={universo} cuerpoDe={cuerpoDe} planetaDe={planetaDe} ahora={reloj} tituloRef={panelTit} onCerrar={cerrar} />
         </aside>
       </div>
 
@@ -354,6 +360,7 @@ function VistaLista({ universo, onElegir, seleccion }: { universo: Universo; onE
 
 function PanelAstro({
   id,
+  ordenFoco,
   universo,
   cuerpoDe,
   planetaDe,
@@ -362,6 +369,7 @@ function PanelAstro({
   onCerrar,
 }: {
   id: Elegible;
+  ordenFoco: string | null;
   universo: Universo;
   cuerpoDe: Map<string, CuerpoUniverso>;
   planetaDe: Map<string, PlanetaUniverso>;
@@ -433,7 +441,7 @@ function PanelAstro({
           ) : (
             <ol className="uv-ordenes">
               {ordenes.map((o) => (
-                <OrdenItem key={o.id} o={o} ahora={ahora} />
+                <OrdenItem key={o.id} o={o} ahora={ahora} abierta={o.id === ordenFoco} />
               ))}
             </ol>
           )}
@@ -453,9 +461,9 @@ function PanelAstro({
   );
 }
 
-function OrdenItem({ o, ahora }: { o: OrdenUniverso; ahora: Date }) {
+function OrdenItem({ o, ahora, abierta }: { o: OrdenUniverso; ahora: Date; abierta: boolean }) {
   return (
-    <li className="uv-orden">
+    <li className="uv-orden" data-foco={abierta || undefined}>
       <div className="uv-orden__cab">
         <span className="uv-chip" data-estado={o.estado === "rechazada" || o.estado === "fallida" ? "no" : o.estado === "ejecutada" ? "si" : "medio"}>
           {o.estadoTexto}
@@ -468,7 +476,7 @@ function OrdenItem({ o, ahora }: { o: OrdenUniverso; ahora: Date }) {
         {o.rubro ? ` · ${NOMBRE_RUBRO[o.rubro]}` : ""} · aprobó: {o.aprobo}
       </p>
       {o.motivo || o.votos.length || o.resultado ? (
-        <details className="uv-orden__mas">
+        <details className="uv-orden__mas" open={abierta || undefined}>
           <summary>Por qué</summary>
           {o.motivo ? <p>{o.motivo}</p> : null}
           {o.resultado ? <p>Resultado: {o.resultado}</p> : null}
@@ -511,7 +519,7 @@ function BitacoraPanel({ universo, ahora }: { universo: Universo; ahora: Date })
 
 // --- Lo que decidió (siempre a la vista, en texto) ----------------------------------------------------------
 
-function UltimasOrdenes({ universo, ahora, onElegir }: { universo: Universo; ahora: Date; onElegir: (id: Elegible, el: HTMLElement | null) => void }) {
+function UltimasOrdenes({ universo, ahora, onElegir }: { universo: Universo; ahora: Date; onElegir: (id: Elegible, el: HTMLElement | null, orden: string | null) => void }) {
   const ultimas = universo.ordenes.slice(0, 6);
   return (
     <div className="uv-decidio" aria-labelledby="uv-decidio-tit">
@@ -529,7 +537,7 @@ function UltimasOrdenes({ universo, ahora, onElegir }: { universo: Universo; aho
         <ol className="uv-decidio__lista">
           {ultimas.map((o) => (
             <li key={o.id}>
-              <button type="button" className="uv-decidio__item" onClick={(e) => onElegir(o.rubro ?? o.cuerpo, e.currentTarget)}>
+              <button type="button" className="uv-decidio__item" onClick={(e) => onElegir(o.rubro ?? o.cuerpo, e.currentTarget, o.id)}>
                 <span className="uv-chip" data-estado={o.estado === "rechazada" || o.estado === "fallida" ? "no" : o.estado === "ejecutada" ? "si" : "medio"}>
                   {o.estadoTexto}
                 </span>
