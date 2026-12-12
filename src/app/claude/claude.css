@@ -1910,6 +1910,105 @@
   }
 }
 
+/* ---- Equipo Gemini: tareas rápidas dentro de /claude (12/12) ---- */
+.ag-gemini {
+  width: 100%;
+  max-width: 640px;
+  margin: 24px auto 0;
+  text-align: left;
+}
+.ag-gemini-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--cl-borde-fuerte);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--cl-suave);
+  font-size: 14px;
+  font-weight: 500;
+}
+.ag-gemini-toggle svg:last-child {
+  margin-left: auto;
+  transition: transform 150ms ease;
+}
+.ag-gemini-toggle[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.ag-gemini-cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 16px;
+  border: 1px solid var(--cl-borde);
+  border-radius: 12px;
+  background: var(--cl-sup);
+}
+.ag-gemini-perfil {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 320px;
+  color: var(--cl-suave);
+  font-size: 13px;
+}
+.ag-gemini-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ag-gemini-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  border: 1px solid var(--cl-borde-fuerte);
+  border-radius: 10px;
+  background: var(--cl-fondo);
+  text-align: left;
+}
+.ag-gemini-card:hover {
+  border-color: var(--cl-acento);
+}
+.ag-gemini-card-nombre {
+  margin: 0;
+  color: var(--cl-texto);
+  font-size: 14px;
+  font-weight: 600;
+}
+.ag-gemini-card-rol {
+  margin: 0;
+  color: var(--cl-tenue);
+  font-size: 12px;
+}
+.ag-gemini-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ag-gemini-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--cl-suave);
+  font-size: 13px;
+}
+.ag-gemini-resultado {
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--cl-borde);
+}
+
 /* ---- Movimiento ---- */
 @keyframes cl-aparece {
   from {

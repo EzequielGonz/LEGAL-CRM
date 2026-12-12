@@ -19,6 +19,7 @@ import { leerEstadoClaude, type EstadoClaude } from "@/components/ia/preferencia
 import { usdCorto } from "@/lib/claude/precios";
 import { OPCIONES_PRESUPUESTO_USD, usdDeCentavos, type PreferenciaIA } from "@/lib/claude/agente/reglas";
 import { Icono } from "@/components/claude/iconos";
+import { AgentesGemini } from "./agentes-gemini";
 
 export interface EstadoAgente {
   hayClave: boolean;
@@ -910,6 +911,7 @@ export function AgenteClaude({ alUsarChatSimple, embebido }: { alUsarChatSimple?
                 </p>
               ) : null}
               {caja}
+              <AgentesGemini perfilInicial={embebido.perfil ?? null} />
               {embebido.inicioAbajo}
             </div>
           ) : (
