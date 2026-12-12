@@ -51,3 +51,31 @@ test("04 si falla el nombre interno se revierte la marca y se conserva la paleta
     await db.close();
   }
 });
+
+async function dbDeResultados() {
+  const db = new PGlite();
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role;
+    create type area_type as enum ('civil', 'penal', 'marketing');
+    create table campaigns (id uuid primary key, area area_type, name text);
+    create table contacts (id uuid primary key, full_name text, phone text);
+    create table campaign_contacts (id uuid primary key, campaign_id uuid, contact_id uuid, status text, sent_at timestamptz);
+    insert into campaigns values ('00000000-0000-0000-0000-000000000001', 'civil', 'A'), ('00000000-0000-0000-0000-000000000002', 'penal', 'B');
+    insert into contacts values ('00000000-0000-0000-0000-000000000003', 'Persona ficticia', null);
+    insert into campaign_contacts values
+      (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000003', 'enviado', '2026-12-01'),
+      (gen_random_uuid(), '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003', 'leido', '2026-12-02');
+  `);
+  await db.exec(readFileSync("supabase/migrations/0714_resultados_contactados.sql", "utf8"));
+  return db;
+}
+
+test("05 dos envíos a una persona suman una persona y dos participaciones", async () => {
+  const db = await dbDeResultados();
+  try {
+    assert.deepEqual((await db.query("select campana from resultados_contactados('{civil,penal}', '2026-12-01', '2026-12-03')")).rows, [{ campana: "B" }]);
+    assert.equal((await db.query("select * from resultados_envios('{civil,penal}', '2026-12-01', '2026-12-03')")).rows.length, 2);
+  } finally {
+    await db.close();
+  }
+});

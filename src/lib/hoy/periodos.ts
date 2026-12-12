@@ -117,17 +117,10 @@ export async function cifrasDePeriodo(rubroId: string, areas: string[], desde: D
       return null;
     }
   };
-  // 05/12 (velocidad): las campañas solo hacen falta para «contactados»; si no se pide, no se leen.
-  const { data: camps } = quiere("contactados") ? await s.from("campaigns").select("id").in("area", areas as any) : { data: [] as any[] };
-  const ids = ((camps ?? []) as any[]).map((c) => c.id);
   const opp = () => (s.from("opportunities") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId);
   const etapa = (e: EtapaEmbudo) => cuenta((s as any).rpc("embudo_etapa", argumentosDeEtapa(e, rubroId, areas, desde, hasta), { count: "exact", head: true }));
   const [contactados, respondieron, captados, derivados, perdidos, conversaron, oportunidades, ventas] = await Promise.all([
-    !quiere("contactados")
-      ? nada
-      : ids.length
-      ? cuenta(s.from("campaign_contacts").select("id", { count: "exact", head: true }).in("campaign_id", ids).in("status", ["enviado", "entregado", "leido", "respondio"]).gte("sent_at", d).lt("sent_at", h))
-      : Promise.resolve(0),
+    quiere("contactados") ? cuenta(s.rpc("resultados_contactados", { p_areas: areas, p_desde: d, p_hasta: h }, { count: "exact", head: true })) : nada,
     // Personas (no mensajes) que escribieron en el período: una fila por conversación.
     quiere("respondieron") ? cuenta((s.from("conversations") as any).select("id, messages!inner(id)", { count: "exact", head: true }).in("area", areas).eq("messages.direction", "entrante").gte("messages.created_at", d).lt("messages.created_at", h)) : nada,
     quiere("captados") ? cuenta(opp().eq("capture_state", "captado").gte("captured_at", d).lt("captured_at", h)) : nada,
