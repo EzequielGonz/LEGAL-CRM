@@ -25,44 +25,67 @@ interface Forma {
  * superior y semiancho. Los anillos comparten vértices para reflejar la luz sin facetas. */
 type Seccion = [number, number, number, number, number];
 
-function volumen(secciones: Seccion[], ruedas: Forma["ruedas"] = []): THREE.BufferGeometry {
-  const puntos: number[] = [];
-  const caras: number[] = [];
-  const n = 24;
-  const cabina = !ruedas.length;
-  const curva = new THREE.CatmullRomCurve3(secciones.map(([x, , , techo, ancho]) => new THREE.Vector3(x, techo, ancho)));
-  const muestras = (secciones.length - 1) * 8;
-  for (let i = 0; i <= muestras; i++) {
-    const { x, y: techo, z: ancho } = curva.getPoint(i / muestras);
-    const a = secciones[Math.floor(i / 8)];
-    const b = secciones[Math.min(secciones.length - 1, Math.floor(i / 8) + 1)];
-    const base = THREE.MathUtils.lerp(a[1], b[1], (i % 8) / 8);
-    const cintura = THREE.MathUtils.lerp(a[2], b[2], (i % 8) / 8);
-    const distancia = Math.min(...ruedas.map(([eje]) => Math.abs(x - eje)));
-    const arco = Math.sqrt(Math.max(0, 0.38 ** 2 - distancia ** 2));
-    for (let k = 0; k < n; k++) {
-      const angulo = (2 * Math.PI * k) / n;
-      const c = Math.cos(angulo);
-      const h = Math.sin(angulo);
-      const flanco = Math.pow(Math.abs(c), cabina ? 0.65 : 0.48);
-      const z = Math.sign(c) * ancho * flanco * (cabina ? 1 - Math.max(0, h) * 0.16 : 1);
-      const y = cintura + Math.sign(h) * Math.pow(Math.abs(h), 0.58) * (h > 0 ? techo - cintura : cintura - base);
-      const hueco = arco > 0 ? (0.34 + arco - base) * THREE.MathUtils.smoothstep(flanco, 0.48, 0.88) : 0;
-      puntos.push(x, Math.max(y, base + hueco), z);
-      const u = i * n + k;
-      const v = i * n + (k + 1) % n;
-      if (i < muestras) caras.push(u, u + n, v, v, u + n, v + n);
-      if (k > 0 && k < n - 1 && (i === 0 || i === muestras)) {
-        if (i === 0) caras.push(0, u, v);
-        else caras.push(i * n, v, u);
-      }
-    }
-  }
+type Malla = { puntos: number[]; caras: number[] };
+
+function geometria({ puntos, caras }: Malla): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(puntos, 3));
   g.setIndex(caras);
   g.computeVertexNormals();
   return g;
+}
+
+/** La chapa del techo y los pilares se dibujan con la carrocería. Los vidrios
+ * comparten sus bordes, sin paneles superpuestos ni otra llamada de dibujo. */
+function volumen(chapa: Malla, cristal: Malla, secciones: Seccion[], ruedas: Forma["ruedas"] = []) {
+  const n = 32;
+  const cabina = !ruedas.length;
+  const curva = new THREE.CatmullRomCurve3(secciones.map(([x, , , techo, ancho]) => new THREE.Vector3(x, techo, ancho)));
+  const muestras = (secciones.length - 1) * 8;
+  const inicio = chapa.puntos.length / 3;
+  const punto = new THREE.Vector3();
+  for (let i = 0; i <= muestras; i++) {
+    for (let k = 0; k < n; k++) {
+      const angulo = (2 * Math.PI * k) / n;
+      const c = Math.cos(angulo);
+      const h = Math.sin(angulo);
+      // El parabrisas se ensancha hacia el capot y la luneta hacia el baúl.
+      const pendiente = cabina ? 1 - THREE.MathUtils.smoothstep(Math.abs(h), 0, 0.83) : 0;
+      const apertura = Math.min(i, muestras - i, 9) * THREE.MathUtils.clamp((16 - i) / 7, -1, 1);
+      const t = i - pendiente * apertura * 0.65;
+      const { x, y: techo, z: ancho } = curva.getPoint(t / muestras, punto);
+      const a = secciones[Math.floor(t / 8)];
+      const b = secciones[Math.min(secciones.length - 1, Math.floor(t / 8) + 1)];
+      const base = THREE.MathUtils.lerp(a[1], b[1], (t % 8) / 8);
+      const cintura = THREE.MathUtils.lerp(a[2], b[2], (t % 8) / 8);
+      const flanco = Math.pow(Math.abs(c), cabina ? 0.58 : 0.48);
+      const z = Math.sign(c) * ancho * flanco * (cabina ? 1 - Math.max(0, h) * 0.13 : 1);
+      let y = cintura + Math.sign(h) * Math.pow(Math.abs(h), cabina ? 0.76 : 0.58) * (h > 0 ? techo - cintura : cintura - base);
+      if (!cabina) {
+        const distancia = Math.min(...ruedas.map(([eje]) => Math.abs(x - eje)));
+        const arco = Math.sqrt(Math.max(0, 0.38 ** 2 - distancia ** 2));
+        if (arco > 0) y = Math.max(y, base + (0.34 + arco - base) * THREE.MathUtils.smoothstep(flanco, 0.48, 0.88));
+        // Nervaduras longitudinales sobre los guardabarros delanteros.
+        if (h > 0 && x < -0.6) y += 0.065 * Math.exp(-((flanco - 0.76) ** 2) * 95 - ((x + 1.56) ** 2) * 4);
+      }
+      chapa.puntos.push(x, y, z);
+      if (cabina) cristal.puntos.push(x, y, z);
+      const u = i * n + k;
+      const v = i * n + (k + 1) % n;
+      const techoPintado = k >= 5 && k < 11 && i >= 9 && i < 23;
+      const pilar = i === 9 || i === 22 || i === 23 || (i === 16 && (k < 5 || k >= 11));
+      const pintado = !cabina || techoPintado || pilar;
+      const caras = pintado ? chapa.caras : cristal.caras;
+      const offset = pintado ? inicio : 0;
+      const l = offset + u;
+      const r = offset + v;
+      if (i < muestras) caras.push(l, l + n, r, r, l + n, r + n);
+      if (k > 0 && k < n - 1) {
+        if (i === 0) caras.push(offset, l, r);
+        if (i === muestras) caras.push(offset + i * n, r, l);
+      }
+    }
+  }
 }
 
 function formaAuto(deportivo: boolean): Forma {
@@ -85,9 +108,13 @@ function formaAuto(deportivo: boolean): Forma {
     [-1.21, 0.86, 0.92, 0.97, 0.67], [-0.44, 0.89, 0.96, 1.4, 0.82],
     [0.44, 0.91, 0.99, 1.49, 0.82], [0.9, 0.94, 1.0, 1.43, 0.79], [1.72, 0.94, 0.99, 1.04, 0.68],
   ];
+  const chapa: Malla = { puntos: [], caras: [] };
+  const cristal: Malla = { puntos: [], caras: [] };
+  volumen(chapa, cristal, cuerpo, ruedas);
+  volumen(chapa, cristal, vidrio);
   return {
-    carroceria: volumen(cuerpo, ruedas),
-    cabina: volumen(vidrio),
+    carroceria: geometria(chapa),
+    cabina: geometria(cristal),
     ruedas,
     radio: ruedas[0][1],
     trocha: deportivo ? 0.82 : 0.77,
@@ -97,7 +124,6 @@ function formaAuto(deportivo: boolean): Forma {
 }
 
 const m4 = new THREE.Matrix4();
-const local = new THREE.Matrix4();
 const col = new THREE.Color();
 
 function matrizAuto(a: AutoUbicado): THREE.Matrix4 {
@@ -146,11 +172,21 @@ function useFlota(modelo: ModeloAuto) {
         radios.push(new THREE.Matrix4().makeRotationZ(i * Math.PI / 5).scale(new THREE.Vector3(0.43, 0.028, 0.015)).setPosition(x, y, lado * (f.trocha + 0.134)));
       }
     }
+    const frente = deportivo ? -2.26 : -2.35;
     const detalles = [
-      new THREE.Matrix4().makeScale(0.04, deportivo ? 0.09 : 0.18, 0.94).setPosition(deportivo ? -2.26 : -2.35, deportivo ? 0.27 : 0.44, 0),
+      new THREE.Matrix4().makeScale(0.04, deportivo ? 0.105 : 0.18, 0.78).setPosition(frente, deportivo ? 0.27 : 0.44, 0),
+      new THREE.Matrix4().makeScale(0.24, 0.035, 1.45).setPosition(frente + 0.075, deportivo ? 0.16 : 0.21, 0),
+      new THREE.Matrix4().makeScale(0.08, 0.13, 1.22).setPosition(-frente - 0.02, 0.44, 0),
       ...[-1, 1].map((lado) => new THREE.Matrix4().makeScale(0.19, 0.085, 0.16).setPosition(-0.58, deportivo ? 0.86 : 1, lado * 0.89)),
     ];
-    const luz = (l: Forma["faros"][number]) => local.clone().compose(new THREE.Vector3(l.x, l.y, l.z), new THREE.Quaternion(), new THREE.Vector3(0.06, l.h, l.w));
+    const luz = (l: Forma["faros"][number]) => new THREE.Matrix4().makeScale(0.06, l.h, l.w).setPosition(l.x, l.y, l.z);
+    const faros = f.faros.map(luz);
+    for (const lado of [-1, 1]) {
+      // Faldones, tomas de aire y una firma de luz que dobla hacia el guardabarros.
+      detalles.push(new THREE.Matrix4().makeScale(1.91, 0.065, 0.1).setPosition(0, 0.18, lado * 0.83));
+      detalles.push(new THREE.Matrix4().makeScale(0.055, 0.078, 0.17).setPosition(frente, deportivo ? 0.275 : 0.43, lado * 0.54));
+      faros.push(new THREE.Matrix4().makeRotationZ(0.59).scale(new THREE.Vector3(0.22, 0.032, 0.065)).setPosition(frente + 0.075, deportivo ? 0.455 : 0.695, lado * 0.666));
+    }
     return {
       forma: f,
       rueda,
@@ -159,7 +195,7 @@ function useFlota(modelo: ModeloAuto) {
       ruedas,
       radios,
       detalles,
-      faros: f.faros.map(luz),
+      faros,
       pilotos: f.pilotos.map(luz),
       identidad: [new THREE.Matrix4()],
     };
