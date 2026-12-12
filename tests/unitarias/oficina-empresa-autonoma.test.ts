@@ -23,7 +23,7 @@ import { TOPES_POR_DEFECTO } from "../../src/lib/oficina/empresa/presupuesto";
 import { AUDITOR_SUPLENTE, MAX_CORRECCIONES, auditoresPara, leerVoto, resolverAuditoria, type Voto } from "../../src/lib/oficina/empresa/auditoria";
 import { ACCIONES_CON_AUDITORIA, ACCIONES_SIN_BOTON, ACCIONES_SOLO_DUENO, AuditoriaError, SalidaSinBotonError, esSoloDelDueno, exigirAuditada, exigirSinBoton, necesitaAuditoria, necesitaBoton } from "../../src/lib/oficina/empresa/salidas";
 import { ACCIONES_EJECUTABLES, MANOS, PuertaError, decidirEjecucion, deshacerPorResultado, exigirPuerta, planDeshacer, saleHaciaAfuera, type ContextoArnes } from "../../src/lib/oficina/empresa/manos";
-import { ACCIONES_CON_ARNES, evaluarAccion, type DecisionArnes, type EntradaArnes } from "../../src/lib/oficina/empresa/arnes";
+import { ACCIONES_CON_ARNES, evaluarAccion, problemaDeReel, type DecisionArnes, type EntradaArnes } from "../../src/lib/oficina/empresa/arnes";
 import { SIN_MEDIR, armarTablero, atribuir, priorizarPorPlata, semanaDe, totalDe, ultimasSemanas, valorEsperado, type Atribucion } from "../../src/lib/oficina/empresa/resultados";
 import { armarRanking, cuposPorRendimiento, etiquetaRanking } from "../../src/lib/oficina/empresa/ranking";
 import { cajonInforme } from "../../src/lib/oficina/panel";
@@ -239,6 +239,36 @@ test("arnés: publicar código solo con archivos fuera de rutas protegidas, 5 co
   assert.equal(evaluarAccion(e({ respaldo: null })).permitida, false);
   assert.equal(evaluarAccion(e({ autonomiaEncendida: false })).permitida, false);
   assert.equal(evaluarAccion(e({ pausaGeneral: true })).permitida, false);
+});
+
+test("arnés de redes: 2 por día en CADA red conectada de la marca; reels solo con marca y riesgo y las reglas del dueño", () => {
+  const e = (x: Partial<EntradaArnes>): EntradaArnes => ({ accion: "publicar_en_redes", rubroDelRol: "juridico", rubroDeLaAccion: "juridico", autonomiaEncendida: true, pausaGeneral: false, ahora: new Date(), red: "instagram", redesConectadas: ["instagram", "facebook"], publicacionesHoy: 0, formato: "post", ...x });
+  assert.equal(evaluarAccion(e({})).permitida, true);
+  assert.equal(evaluarAccion(e({ publicacionesHoy: 2 })).permitida, false, "instagram ya tiene 2");
+  assert.equal(evaluarAccion(e({ red: "facebook", publicacionesHoy: 0 })).permitida, true, "facebook tiene su propio cupo");
+  assert.equal(evaluarAccion(e({ red: "tiktok" })).permitida, false, "red no conectada");
+  const chequeo = { personajesAnimados: true, sinCarasReales: true, sinCarteles: true, vozRioplatense: true, ganchoSegundo1: true, sinCifrasInventadas: true };
+  assert.equal(evaluarAccion(e({ formato: "video" })).permitida, false, "reel sin comité");
+  assert.equal(evaluarAccion(e({ formato: "video", reel: { comite: { marca: true, riesgo: false }, chequeo } })).permitida, false);
+  assert.equal(evaluarAccion(e({ formato: "video", reel: { comite: { marca: true, riesgo: true }, chequeo: { ...chequeo, sinCarteles: false } } })).permitida, false);
+  assert.equal(evaluarAccion(e({ formato: "video", reel: { comite: { marca: true, riesgo: true }, chequeo } })).permitida, true);
+  assert.equal(evaluarAccion(e({ formato: "video", reel: { comite: { marca: true, riesgo: true }, chequeo }, autonomiaEncendida: false })).permitida, false);
+  assert.match(problemaDeReel({ comite: { marca: true, riesgo: true }, chequeo: { ...chequeo, ganchoSegundo1: false, vozRioplatense: false } })!, /voz rioplatense, gancho en el segundo 1/);
+});
+
+test("departamentos nuevos: Redes y viralidad (VITA primero) y Bots, con jefes, especialistas y auditoría propia", () => {
+  const vir = CARGOS.filter((c) => c.sala === "viralidad");
+  const bots = CARGOS.filter((c) => c.sala === "bots");
+  assert.ok(vir.some((c) => c.id === "director-viralidad" && c.nivel === "decide"));
+  assert.ok(vir.some((c) => c.id === "auditor-viralidad" && c.reportaA === "presidente-comite"), "auditoría propia e independiente");
+  for (const s of ["vita", "marketing", "coberturas", "autos"]) for (const p of ["viralidad", "ganchos", "guion-reels", "piezas", "reels"]) assert.ok(vir.some((c) => c.id === `${p}-${s}`), `${p}-${s}`);
+  assert.ok(vir.filter((c) => c.rubro === "juridico").length > vir.filter((c) => c.rubro === "marketing").length, "VITA primero");
+  for (const id of ["investigador-tendencias", "jefe-experimentos", "analista-metricool", "aprendizaje-redes"]) assert.ok(vir.some((c) => c.id === id), id);
+  assert.ok(bots.some((c) => c.id === "auditor-bots" && c.reportaA === "presidente-comite"));
+  for (const r of ["vita", "marketing", "coberturas", "autos"]) assert.ok(bots.some((c) => c.id === `abordaje-${r}`), r);
+  for (const id of ["gerente-bots", "jefe-entrenamiento-bots", "evaluador-laboratorio", "analista-chats-perdidos"]) assert.ok(bots.some((c) => c.id === id), id);
+  assert.match(MANOS.cambiar_bot.donde, /bot-servidor/);
+  assert.match(MANOS.publicar_en_redes.donde, /redes-servidor/);
 });
 
 test("deshacer: el Oficial deshace solo si el resultado empeora frente al control", () => {
