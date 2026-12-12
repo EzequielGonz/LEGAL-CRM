@@ -630,8 +630,8 @@ function Carteles({
             ctx.fillStyle = PALETA.negro;
             ctx.fillRect(0, 0, 768, 192);
             ctx.fillStyle = PALETA.oro;
-            ctx.font = `600 64px ${f}`;
-            ctx.fillText("Para tu OK", 40, 88);
+            ctx.font = `600 56px ${f}`;
+            ctx.fillText("Informe para el dueño", 40, 88);
             ctx.fillStyle = PALETA.textoCartel;
             ctx.font = `400 40px ${f}`;
             ctx.fillText(paraTuOk === 1 ? "1 entrega espera tu decisión" : paraTuOk > 0 ? `${paraTuOk} entregas esperan tu decisión` : "Nada pendiente", 40, 152);
@@ -1318,8 +1318,13 @@ function Recorrido({
     };
     const rueda = (e: WheelEvent) => {
       if (pausa.current) return;
+      const fov = mirada.current.fov;
+      // En el tope del zoom la rueda vuelve a ser de la página: no se traba el scroll.
+      if ((e.deltaY < 0 && fov <= MIRADA.fovMin + 0.01) || (e.deltaY > 0 && fov >= MIRADA.fovMax - 0.01)) return;
       e.preventDefault();
-      mirada.current.fov = THREE.MathUtils.clamp(mirada.current.fov * Math.exp(THREE.MathUtils.clamp(e.deltaY, -100, 100) * 0.0015), MIRADA.fovMin, MIRADA.fovMax);
+      // Pasos parejos con mouse o trackpad (deltaMode 1 = líneas): sin saltos de golpe.
+      const d = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      mirada.current.fov = THREE.MathUtils.clamp(fov * Math.exp(THREE.MathUtils.clamp(d, -60, 60) * 0.0018), MIRADA.fovMin, MIRADA.fovMax);
     };
     el.addEventListener("pointerdown", pd);
     el.addEventListener("pointermove", pm);
@@ -1425,8 +1430,8 @@ function Luces({ calidad, sombras }: { calidad: CalidadEscena; sombras: boolean 
   const puntos = calidad === "baja" ? [[-18, 0], [-6, 0], [5, 0]] : [[-22, -6], [-13, -6], [-4, -6], [5, -6], [-22, 6], [-13, 6], [-4, 6], [5, 6]];
   return (
     <>
-      <hemisphereLight args={[PALETA.luzRelleno, PALETA.luzSuelo, 1.5]} />
-      <ambientLight intensity={0.2} />
+      <hemisphereLight args={[PALETA.luzRelleno, PALETA.luzSuelo, 2.1]} />
+      <ambientLight intensity={0.32} />
       <directionalLight
         position={[-6, 14, 6]}
         intensity={1.1}
@@ -1444,7 +1449,7 @@ function Luces({ calidad, sombras }: { calidad: CalidadEscena; sombras: boolean 
         shadow-camera-far={40}
       />
       {puntos.map(([x, z]) => (
-        <pointLight key={`${x}:${z}`} position={[x, ALTO_TECHO - 0.3, z]} intensity={11} distance={12} decay={2} color={PALETA.luzCalida} />
+        <pointLight key={`${x}:${z}`} position={[x, ALTO_TECHO - 0.3, z]} intensity={15} distance={13} decay={2} color={PALETA.luzCalida} />
       ))}
     </>
   );
@@ -1596,12 +1601,12 @@ export default function Torre3D(props: Torre3DProps) {
         <Barrera alFallar={props.alFallar}>
           <Canvas
             shadows={calidad !== "baja" ? "soft" : false}
-            dpr={calidad === "baja" ? 1 : [1, 1.5]}
+            dpr={calidad === "baja" ? 1 : calidad === "media" ? [1, 1.25] : [1, 1.5]}
             frameloop={props.activa ? "always" : "never"}
             resize={{ debounce: { scroll: 50, resize: 0 } }}
             style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
             camera={{ fov: 66, near: 0.08, far: 90, position: [props.entrada.x, ALTURA_OJOS, props.entrada.z] }}
-            gl={{ antialias: calidad !== "alta", powerPreference: "high-performance", toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.05 }}
+            gl={{ antialias: calidad !== "alta", powerPreference: "high-performance", toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.2 }}
             onCreated={({ scene }) => {
               scene.background = new THREE.Color(PALETA.fondo);
             }}

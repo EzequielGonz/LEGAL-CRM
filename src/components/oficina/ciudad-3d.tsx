@@ -668,6 +668,7 @@ function CamaraExterior({ vuelo, reducido, pausado, alLlegar }: { vuelo: Sede | 
   const objetivo = useRef<Orbita>({ ...base, centro: base.centro.clone() });
   const actual = useRef<Orbita>({ ...base, centro: base.centro.clone() });
   const ultimoToque = useRef(0);
+  const deriva = useRef<number | null>(null);
   const ruta = useRef<{ ruta: PoseCamara[]; t0: number; sede: Sede } | null>(null);
   const aviso = useRef(alLlegar);
   useEffect(() => {
@@ -734,10 +735,15 @@ function CamaraExterior({ vuelo, reducido, pausado, alLlegar }: { vuelo: Sede | 
     };
     const rueda = (e: WheelEvent) => {
       if (ruta.current) return;
+      const o = objetivo.current;
+      // En el tope (todo cerca o todo lejos) la rueda vuelve a ser de la página: no se traba el scroll.
+      const aTope = (e.deltaY < 0 && o.dist <= LIMITES.dist[0] + 0.01) || (e.deltaY > 0 && o.dist >= LIMITES.dist[1] - 0.01);
+      if (aTope) return;
       e.preventDefault();
       ultimoToque.current = performance.now();
-      const o = objetivo.current;
-      o.dist = THREE.MathUtils.clamp(o.dist * Math.exp(THREE.MathUtils.clamp(e.deltaY, -120, 120) * 0.0012), LIMITES.dist[0], LIMITES.dist[1]);
+      // Pasos parejos con mouse o trackpad (deltaMode 1 = líneas): sin saltos de golpe.
+      const d = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      o.dist = THREE.MathUtils.clamp(o.dist * Math.exp(THREE.MathUtils.clamp(d, -60, 60) * 0.0016), LIMITES.dist[0], LIMITES.dist[1]);
     };
     el.addEventListener("pointerdown", abajo);
     el.addEventListener("pointermove", mover);
@@ -770,8 +776,13 @@ function CamaraExterior({ vuelo, reducido, pausado, alLlegar }: { vuelo: Sede | 
     }
     const o = objetivo.current;
     const a = actual.current;
-    // Deriva lenta cuando nadie toca (no con «reducir movimiento»).
-    if (!reducido && performance.now() - ultimoToque.current > 5000) o.azim = base.azim + Math.sin(performance.now() / 14000) * 0.22;
+    // Deriva lenta cuando nadie toca (no con «reducir movimiento»): arranca donde la dejaste y se mueve
+    // de a poco, sin volver de golpe a la vista inicial.
+    const quieto = performance.now() - ultimoToque.current - 5000;
+    if (!reducido && quieto > 0) {
+      if (deriva.current === null) deriva.current = o.azim;
+      o.azim = THREE.MathUtils.clamp(deriva.current + Math.sin(quieto / 14000) * 0.22, base.azim - LIMITES.azim, base.azim + LIMITES.azim);
+    } else deriva.current = null;
     const k = reducido ? 1 : 1 - Math.exp(-dt * 6);
     a.azim += (o.azim - a.azim) * k;
     a.polar += (o.polar - a.polar) * k;

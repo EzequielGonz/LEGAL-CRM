@@ -386,6 +386,21 @@ export function armarTablero(datos: FilaResultados[] | null | undefined, max = 6
   return { medido: true, titulo, filas, nota: "Datos del tablero de resultados de la empresa." };
 }
 
+/** Lo mínimo del ranking de la empresa que usa la escena (GET /api/oficina/empresa/resultados). */
+export interface RankingParaTablero {
+  equipos: { nombre: string; captados: number | string; ventas: number | string; puesto_ranking: number | null }[];
+}
+
+/**
+ * Pasa el ranking real de la empresa (equipos medidos contra el grupo de control) a filas del tablero.
+ * Lo que no es un número («sin medir») queda en null: el tablero lo muestra como «sin medir» y nunca
+ * como 0. Si ningún equipo tiene nada medido, el tablero entero dice «Sin medir todavía».
+ */
+export function filasDeRanking(r: RankingParaTablero | null | undefined): FilaResultados[] {
+  const cifra = (v: number | string) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  return (r?.equipos ?? []).map((e) => ({ nombre: e.nombre, captados: cifra(e.captados), ventas: cifra(e.ventas) }));
+}
+
 /** Agentes que lideran el tablero (para que festejen). */
 export function lideresDelTablero(datos: FilaResultados[] | null | undefined): Set<string> {
   const t = (datos ?? []).filter((f) => f.agente && (f.ventas ?? 0) > 0);

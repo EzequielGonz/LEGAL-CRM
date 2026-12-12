@@ -49,7 +49,7 @@ import {
 } from "@/lib/oficina/torre";
 import type { Joystick, LineaPiso } from "@/components/oficina/torre-3d";
 import { SEDES, type Sede } from "@/lib/oficina/ciudad";
-import { armarTablero, estiloDePiso, lideresDelTablero, type FilaResultados } from "@/lib/oficina/torre-vida";
+import { armarTablero, estiloDePiso, filasDeRanking, lideresDelTablero, type FilaResultados, type RankingParaTablero } from "@/lib/oficina/torre-vida";
 
 const Torre3D = dynamic(() => cargarConReintento(() => import("@/components/oficina/torre-3d")), {
   ssr: false,
@@ -591,7 +591,7 @@ function AvisoCerca({ cerca, piso, agentes, tactil, alInteractuar }: { cerca: Ce
 
 // --- Componente principal -------------------------------------------------------------------------
 
-export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, renderAprobar, renderFormulario, alMandarAAgente, resumen, tablero, empresa, resultados = null }: TorreOficinaProps) {
+export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, renderAprobar, renderFormulario, alMandarAAgente, resumen, tablero, empresa, resultados }: TorreOficinaProps) {
   const contenedor = useRef<HTMLElement | null>(null);
   const joystick = useRef<Joystick>({ x: 0, y: 0 });
   const [piso, setPiso] = useState<PisoTorreId>(() => pisoDeSector(sector));
@@ -681,8 +681,23 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
     for (const a of torre.agentes) n[a.sede]++;
     return n;
   }, [torre.agentes]);
-  const tableroVentas = useMemo(() => armarTablero(resultados), [resultados]);
-  const lideres = useMemo(() => lideresDelTablero(resultados), [resultados]);
+  // Ranking real de la empresa (captados y ventas por equipo contra el grupo de control). Si no llega
+  // por props, se lee del servidor; sin datos o sin acceso, el tablero dice «Sin medir todavía».
+  const [rankingApi, setRankingApi] = useState<FilaResultados[] | null>(null);
+  useEffect(() => {
+    if (resultados !== undefined) return;
+    let vivo = true;
+    fetch("/api/oficina/empresa/resultados", { cache: "no-store" })
+      .then((r) => (r.ok ? (r.json() as Promise<{ ranking?: RankingParaTablero }>) : null))
+      .then((d) => vivo && setRankingApi(filasDeRanking(d?.ranking)))
+      .catch(() => vivo && setRankingApi(null));
+    return () => {
+      vivo = false;
+    };
+  }, [resultados]);
+  const filasTablero = resultados !== undefined ? resultados : rankingApi;
+  const tableroVentas = useMemo(() => armarTablero(filasTablero), [filasTablero]);
+  const lideres = useMemo(() => lideresDelTablero(filasTablero), [filasTablero]);
 
   const abrirCajon = useCallback((c: Cajon) => {
     setAgenteAbierto(null);
