@@ -25,7 +25,7 @@
   border-radius: 12px; border: 1px solid var(--pc-linea); background: var(--pc-sup);
   color: var(--pc-t2); text-decoration: none; font-size: 0.875rem; font-weight: 500;
   box-shadow: var(--pc-brillo);
-  transition: color 0.15s, border-color 0.15s;
+  transition: color var(--mv-rapido), border-color var(--mv-rapido);
 }
 .czf-nav__a:hover { color: var(--pc-t); border-color: var(--pc-linea-fuerte); }
 
@@ -58,7 +58,7 @@
   border-radius: 18px; border: 1px solid var(--e-aro);
   background: radial-gradient(130% 80% at 100% 0%, var(--e-oro-suave), transparent 55%), var(--pc-sup);
   color: var(--pc-t); box-shadow: var(--pc-brillo), var(--pc-sombra);
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition: border-color var(--mv-base), box-shadow var(--mv-base);
   min-width: 0;
 }
 .czf-tarjeta:hover { border-color: var(--e-aro-fuerte); box-shadow: var(--pc-brillo), var(--pc-sombra-alta, var(--pc-sombra)); }
@@ -86,7 +86,7 @@
   justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px;
   border-radius: 12px; border: 1px solid var(--e-aro-fuerte); background: var(--e-oro-suave);
   color: var(--e-oro-texto); font-size: 0.875rem; font-weight: 650; text-decoration: none;
-  touch-action: manipulation; transition: background-color 0.15s, border-color 0.15s;
+  touch-action: manipulation; transition: background-color var(--mv-rapido), border-color var(--mv-rapido);
 }
 .czf-tarjeta__accion:hover { border-color: var(--e-oro); background: rgb(var(--c-gold-500) / 0.16); }
 
@@ -107,7 +107,7 @@
 .czf-seccion__cab::-webkit-details-marker { display: none; }
 .czf-seccion__cab::after {
   content: ""; position: absolute; right: 18px; top: 50%; width: 9px; height: 9px; margin-top: -6px;
-  border-right: 2px solid var(--pc-t2); border-bottom: 2px solid var(--pc-t2); transform: rotate(45deg); transition: transform 0.15s;
+  border-right: 2px solid var(--pc-t2); border-bottom: 2px solid var(--pc-t2); transform: rotate(45deg); transition: transform var(--mv-rapido);
 }
 .czf-seccion[open] > .czf-seccion__cab::after { transform: rotate(225deg); margin-top: -2px; }
 .czf-seccion__tit { font-weight: 600; color: var(--pc-t); }
@@ -145,8 +145,8 @@
 .czf-animada__escena .cz-centro { min-height: 0; }
 .czf-nota { color: var(--pc-t2); font-size: 0.875rem; }
 .czf-interruptor { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--pc-linea); background: var(--pc-sup); color: var(--pc-t); font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; }
-.czf-interruptor__pista { position: relative; width: 40px; height: 24px; border-radius: 999px; background: var(--pc-pista); border: 1px solid var(--pc-linea-fuerte); transition: background 0.15s; }
-.czf-interruptor__bola { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--pc-t2); transition: transform 0.15s, background 0.15s; }
+.czf-interruptor__pista { position: relative; width: 40px; height: 24px; border-radius: 999px; background: var(--pc-pista); border: 1px solid var(--pc-linea-fuerte); transition: background var(--mv-rapido); }
+.czf-interruptor__bola { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--pc-t2); transition: transform var(--mv-rapido), background var(--mv-rapido); }
 .czf-interruptor[aria-checked="true"] .czf-interruptor__pista { background: rgb(var(--d-ok) / 0.35); }
 .czf-interruptor[aria-checked="true"] .czf-interruptor__bola { transform: translateX(16px); background: var(--pc-t); }
 
@@ -269,3 +269,21 @@
 
 /* 11/12 (auditoría de interfaz): el verde de «ok» en claro daba 3,6:1 sobre la tarjeta; un paso más oscuro, 5,2:1. */
 html:not([data-modo="oscuro"]) .czf-estado[data-estado="ok"] { color: rgb(4 120 87); }
+
+/* ======================================================================
+ * 12/12 · movimiento del Cerebro (DESIGN.md §6). Las tarjetas y los bloques entran al aparecer en pantalla
+ * (los marca el componente Movimiento: .czf-ancho > bloque, .czf-tarjetas > li, .czf-secciones > li). Acá viven
+ * la presión, la elevación y la apertura de cada sección. Solo transform y opacity; 120 a 240 ms.
+ * ====================================================================== */
+@media (prefers-reduced-motion: no-preference) {
+  .czf-tarjeta { transition: border-color var(--mv-rapido) var(--mv-suave), box-shadow var(--mv-rapido) var(--mv-suave), translate var(--mv-rapido) var(--mv-suave), scale var(--mv-instantaneo) var(--mv-suave); }
+  .czf-tarjeta:active { scale: var(--mv-presion-tarjeta); }
+  .czf-nav__a, .czf-tarjeta__accion { transition: color var(--mv-rapido), border-color var(--mv-rapido), background-color var(--mv-rapido), scale var(--mv-instantaneo) var(--mv-suave); }
+  .czf-nav__a:active, .czf-tarjeta__accion:active { scale: var(--mv-presion); }
+  .czf .cz-btn:active:not(:disabled), .czf .cz-neu:active:not(:disabled) { scale: var(--mv-presion); }
+  .czf-seccion { transition: border-color var(--mv-rapido) var(--mv-suave); }
+  .czf-seccion[open] > .czf-seccion__cuerpo { animation: mv-aparece-fila var(--mv-base) var(--mv-llega) backwards; }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .czf-tarjeta:hover { translate: 0 calc(var(--mv-micro) * -1); }
+}

@@ -56,7 +56,10 @@ export function EsferaCerebro({ pulso, pensando = false, escala = 0.78, puntos =
       mx = (e.clientX - b.left) / W - 0.5;
       my = (e.clientY - b.top) / H - 0.5;
     };
+    // 12/12 · movimiento: la esfera no corre con la pestaña oculta ni fuera de pantalla (DESIGN.md §5).
+    let visible = true;
     const draw = () => {
+      raf = 0;
       ctx.clearRect(0, 0, W, H);
       const a = rot + mx * 0.8, b = tilt + my * 0.5;
       const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
@@ -76,15 +79,26 @@ export function EsferaCerebro({ pulso, pensando = false, escala = 0.78, puntos =
       if (!reduce) {
         rot += pensandoRef.current ? 0.02 : 0.0035;
         pulsoRef.current = pensandoRef.current ? Math.max(pulsoRef.current * 0.94, 0.35 + 0.35 * Math.sin(performance.now() / 160)) : pulsoRef.current * 0.94;
-        raf = requestAnimationFrame(draw);
+        if (visible && !document.hidden) raf = requestAnimationFrame(draw);
       }
     };
+    const seguir = () => {
+      if (!reduce && !raf && visible && !document.hidden) raf = requestAnimationFrame(draw);
+    };
+    const observador = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(([e]) => {
+      visible = e.isIntersecting;
+      seguir();
+    });
+    observador?.observe(cv);
+    document.addEventListener("visibilitychange", seguir);
     size();
     window.addEventListener("resize", size);
     cv.parentElement?.addEventListener("pointermove", mover);
     draw();
     return () => {
       cancelAnimationFrame(raf);
+      observador?.disconnect();
+      document.removeEventListener("visibilitychange", seguir);
       window.removeEventListener("resize", size);
       cv.parentElement?.removeEventListener("pointermove", mover);
     };

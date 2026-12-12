@@ -92,6 +92,8 @@ test("los selectores no pisan las piezas que ya traen su propia entrada ni los d
 test("retirado: sin círculos ni nubes que flotan, sin partículas con animación propia y sin desenfoque en los títulos", () => {
   const hojas = [
     "src/app/vivo.css",
+    "src/app/premium-fondo.css",
+    "src/app/cerebro/centro.css",
     "src/components/jarvis/jarvis-vivo.css",
   ].map((p) => sinComentarios(leer(p))).join("\n");
   assert.doesNotMatch(hojas, /animation:\s*(?:vv-flota-|vv-nube-|pm-flotar-|czTitila|czFlota|czNubes|jv-flota-)/);
@@ -103,4 +105,5 @@ test("retirado: sin círculos ni nubes que flotan, sin partículas con animació
     assert.ok(linea, clave);
     assert.doesNotMatch(linea, /blur|filter/, clave);
   }
+  assert.doesNotMatch(sinComentarios(leer("src/app/cerebro/centro.css")), /\.cz-cartel__w[^{]*\{[^}]*filter: blur/);
 });
