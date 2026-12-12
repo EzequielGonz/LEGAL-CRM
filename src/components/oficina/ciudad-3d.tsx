@@ -35,6 +35,7 @@ import {
   alturaTorre,
   autosPlaya,
   cajonesPlaya,
+  factorDeRueda,
   faroles,
   galpones,
   manzanasDeAtras,
@@ -109,6 +110,7 @@ void main() {
 
 const FRAGMENTO = /* glsl */ `
 uniform vec3 uBase;
+uniform bool uSede;
 uniform vec3 uCalida;
 uniform vec3 uFria;
 uniform float uEncendidas;
@@ -126,13 +128,33 @@ void main() {
   vec3 n = abs(vNormal2);
   vec3 base = uBase * vColor;
   vec3 color = base * 0.55;
-  if (n.y < 0.5 && vPos.y > uDesde) {
+  if (uSede && n.y < 0.5) {
+    // Muro cortina: cristal ahumado, antepechos y líneas de iluminación de oficinas.
+    // El reflejo cambia con la cámara, sin otra pasada ni un mapa de entorno por paño.
+    vec3 vista = normalize(cameraPosition - vPos);
+    vec3 reflejo = reflect(-vista, normalize(vNormal2));
+    float lateral = n.x > 0.5 ? vPos.z : vPos.x;
+    vec2 uv = vec2(lateral, vPos.y - uDesde) / uCelda;
+    vec2 f = fract(uv);
+    float fresnel = pow(1.0 - abs(dot(vista, normalize(vNormal2))), 3.0);
+    float cielo = smoothstep(-0.15, 0.58, reflejo.y + reflejo.x * 0.24);
+    float corte = smoothstep(0.18, 0.24, abs(reflejo.x + 0.45 * reflejo.y));
+    color = uBase * (0.54 + 1.15 * cielo + 0.24 * corte) + uFria * fresnel * 0.16;
+    float ala = h(vec2(floor(uv.x / 4.0), floor(uv.y)));
+    float nivel = smoothstep(0.08, 0.23, f.y) * (1.0 - smoothstep(0.8, 0.87, f.y));
+    float linea = 1.0 - smoothstep(0.008, 0.012 + fwidth(uv.y), abs(f.y - 0.77));
+    vec3 luz = mix(uFria, uCalida, 0.15 + 0.4 * ala);
+    color += luz * (nivel * 0.14 + linea) * uIntensidad * (0.12 + step(1.0 - uEncendidas, ala));
+    color *= mix(0.38, 1.0, smoothstep(0.01, 0.04, min(f.x, 1.0 - f.x)));
+    color *= mix(0.38, 1.0, smoothstep(0.08, 0.11, f.y));
+  } else if (n.y < 0.5 && vPos.y > uDesde) {
     vec2 uv = n.x > 0.5 ? vPos.zy : vPos.xy;
-    vec2 c = uv / uCelda + vSemilla;
+    float semilla = floor(vSemilla * 20.0 + 0.5);
+    vec2 c = uv / uCelda + semilla;
     vec2 id = floor(c);
     vec2 f = fract(c);
     float vent = step(uMarco, f.x) * step(f.x, 1.0 - uMarco) * step(uMarco * 1.8, f.y) * step(f.y, 1.0 - uMarco);
-    float prendida = step(1.0 - uEncendidas, h(id + vSemilla * 0.37));
+    float prendida = step(1.0 - uEncendidas, h(id + semilla * 0.37));
     vec3 luz = mix(uFria, uCalida, step(0.3, h(id * 1.7 + 3.1)));
     float k = 0.35 + 0.65 * h(id * 2.3 + 1.1);
     color = mix(base, base * 1.5 + 0.01, vent);
@@ -147,6 +169,7 @@ void main() {
 }`;
 
 interface OpcionesVentanas {
+  sede?: boolean;
   base: string;
   encendidas: number;
   intensidad?: number;
@@ -163,6 +186,7 @@ function materialVentanas(o: OpcionesVentanas): THREE.ShaderMaterial {
     uniforms: THREE.UniformsUtils.merge([
       THREE.UniformsLib.fog,
       {
+        uSede: { value: !!o.sede },
         uBase: { value: new THREE.Color(o.base) },
         uCalida: { value: new THREE.Color(C.ventanaCalida) },
         uFria: { value: new THREE.Color(C.ventanaFria) },
@@ -229,16 +253,16 @@ function lienzo(w: number, h: number, dibujar: (ctx: CanvasRenderingContext2D) =
   return t;
 }
 
-/** Cartel «GRUPO KOCOS»: letras doradas espaciadas entre dos filetes finos. Sobrio, sin neón. */
+/** Cartel «GRUPO KOCOS»: rotulación corpórea sobre el remate sin ventana. */
 function texturaCartel(familia: string, texto: string, ancho = 2048, alto = 320): THREE.CanvasTexture {
   return lienzo(ancho, alto, (ctx) => {
     ctx.clearRect(0, 0, ancho, alto);
-    ctx.fillStyle = C.oro;
+    ctx.fillStyle = C.luzOficina;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = `600 ${Math.round(alto * 0.5)}px ${familia}`;
+    ctx.font = `600 ${Math.round(alto * 0.61)}px ${familia}`;
     const letras = texto.split("");
-    const esp = alto * 0.09;
+    const esp = alto * 0.05;
     const anchoTexto = letras.reduce((n, l) => n + ctx.measureText(l).width + esp, -esp);
     let x = ancho / 2 - anchoTexto / 2;
     ctx.textAlign = "left";
@@ -246,9 +270,6 @@ function texturaCartel(familia: string, texto: string, ancho = 2048, alto = 320)
       ctx.fillText(l, x, alto / 2 + 4);
       x += ctx.measureText(l).width + esp;
     }
-    const filete = Math.max(2, Math.round(alto * 0.012));
-    ctx.fillRect(ancho / 2 - anchoTexto / 2, alto * 0.12, anchoTexto, filete);
-    ctx.fillRect(ancho / 2 - anchoTexto / 2, alto * 0.88 - filete, anchoTexto, filete);
   });
 }
 
@@ -420,49 +441,57 @@ function Torre({ pisos, familia, alElegir }: { pisos: number; familia: string; a
     ],
     [T, fuste],
   );
-  const corona = useMemo<Bloque[]>(() => [{ x: T.x, z: T.z, ancho: T.anchoFuste - 2, fondo: T.fondoFuste - 2, alto: alto, tipo: 0, semilla: 29 }], [T, alto]);
-  const opPodio = useMemo<OpcionesVentanas>(() => ({ base: C.vidrioCalido, encendidas: 0.75, intensidad: 0.62, celda: [3.2, 4.5], marco: 0.05 }), []);
-  const opFuste = useMemo<OpcionesVentanas>(() => ({ base: C.vidrioTorre, encendidas: 0.5, intensidad: 0.68, celda: [1.3, T.alturaPiso], marco: 0.1, desde: T.podio + 0.2 }), [T]);
-  const opCorona = useMemo<OpcionesVentanas>(() => ({ base: C.vidrioFrio, encendidas: 0.08, intensidad: 0.5, celda: [2.4, 3], marco: 0.04, desde: alto - T.corona }), [T, alto]);
+  const opPodio = useMemo<OpcionesVentanas>(() => ({ sede: true, base: C.vidrioTorre, encendidas: 1, intensidad: 0.62, celda: [2, T.podio], desde: 0 }), [T]);
+  const opFuste = useMemo<OpcionesVentanas>(() => ({ sede: true, base: C.vidrioTorre, encendidas: 0.54, intensidad: 0.48, celda: [T.anchoFuste / 16, T.alturaPiso], desde: T.podio }), [T]);
   const coloresTorre = useMemo(() => [C.vidrioTorre, C.vidrioTorre, C.hormigon], []);
 
   const mats = useMemo(
     () => ({
-      oro: new THREE.MeshStandardMaterial({ color: C.oro, metalness: 0.9, roughness: 0.3, emissive: C.oroProfundo, emissiveIntensity: 0.25 }),
-      bronce: new THREE.MeshStandardMaterial({ color: C.bronce, metalness: 0.8, roughness: 0.4 }),
+      aluminio: new THREE.MeshStandardMaterial({ color: C.aluminio, metalness: 0.72, roughness: 0.32 }),
+      perfil: new THREE.MeshStandardMaterial({ color: C.perfil, metalness: 0.48, roughness: 0.4 }),
       granito: new THREE.MeshStandardMaterial({ color: C.granito, roughness: 0.6, metalness: 0.1 }),
-      luz: new THREE.MeshBasicMaterial({ color: C.farol, toneMapped: false }),
-      puerta: new THREE.MeshStandardMaterial({ color: C.vidrioTorre, emissive: C.ventanaCalida, emissiveIntensity: 0.16, roughness: 0.15, metalness: 0.3 }),
+      luz: new THREE.MeshBasicMaterial({ color: C.luzOficina, toneMapped: false }),
+      puerta: new THREE.MeshStandardMaterial({ color: C.vidrioTorre, emissive: C.ventanaCalida, emissiveIntensity: 0.045, roughness: 0.15, metalness: 0.3 }),
     }),
     [],
   );
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
 
-  // Aletas doradas verticales en el frente y el contrafrente; bandas de bronce en cada losa.
-  const { aletas, bandas, marquesina, luces } = useMemo(() => {
-    const aletas: Caja[] = [];
-    const bandas: Caja[] = [];
-    const y0 = T.podio;
-    for (let i = 0; i <= 10; i++) {
-      const x = T.x - T.anchoFuste / 2 + (i * T.anchoFuste) / 10;
-      for (const s of [-1, 1]) aletas.push({ p: [x, y0 + fuste / 2, T.z + s * (T.fondoFuste / 2 + 0.25)], s: [0.16, fuste, 0.5] });
-    }
-    for (let k = 0; k <= pisos - 1; k++) {
-      const y = y0 + k * T.alturaPiso;
-      bandas.push({ p: [T.x, y, T.z], s: [T.anchoFuste + 0.3, 0.18, T.fondoFuste + 0.3] });
-    }
-    bandas.push({ p: [T.x, T.podio, T.z], s: [T.ancho + 0.4, 0.4, T.fondo + 0.4] });
-    bandas.push({ p: [T.x, alto, T.z], s: [T.anchoFuste - 1.6, 0.35, T.fondoFuste - 1.6] });
-    const M = MARQUESINA;
-    const marquesina: Caja[] = [{ p: [(M.x0 + M.x1) / 2, M.alto, (M.z0 + M.z1) / 2], s: [M.x1 - M.x0, 0.32, M.z1 - M.z0] }];
+  // Dos volúmenes asimétricos. Remate ciego para la marca y núcleo vertical de
+  // aluminio en un extremo. El acceso queda libre de columnas y de autos.
+  const { perfiles, estructura, luces } = useMemo(() => {
+    const frente = T.fondoFuste / 2;
+    const perfiles: Caja[] = [];
     const luces: Caja[] = [];
-    for (const x of [M.x0 + 0.4, M.x1 - 0.4]) for (const z of [M.z1 - 0.3]) marquesina.push({ p: [x, M.alto / 2, z], s: [0.18, M.alto, 0.18] });
-    for (let x = M.x0 + 1.5; x < M.x1; x += 2.75) luces.push({ p: [x, M.alto - 0.17, (M.z0 + M.z1) / 2], s: [0.5, 0.02, 0.5] });
-    return { aletas, bandas, marquesina, luces };
+    const estructura: Caja[] = [
+      { p: [0, alto - T.corona / 2, 0], s: [T.anchoFuste, T.corona, T.fondoFuste] },
+      { p: [11, alto / 2 + 0.7, 0], s: [5, alto + 1.4, T.fondoFuste + 1.6] },
+    ];
+    for (let i = 0; i < 8; i++) perfiles.push({ p: [8.8 + i * 0.62, alto / 2 + 0.7, frente + 0.88], s: [0.12, alto + 1.4, 0.18] });
+    for (let i = 0; i <= pisos - 1; i++) {
+      const y = T.podio + T.alturaPiso * i;
+      estructura.push({ p: [0, y, 0], s: [T.anchoFuste + 0.12, 0.36, T.fondoFuste + 0.12] });
+      perfiles.push({ p: [0, y + 0.2, 0], s: [T.anchoFuste + 0.24, 0.06, T.fondoFuste + 0.24] });
+    }
+    for (const lado of [-1, 1]) {
+      perfiles.push({ p: [lado * T.anchoFuste / 2, T.podio + fuste / 2, 0], s: [0.28, fuste, 0.24] });
+      estructura.push({ p: [lado * 5, 3, 12.18], s: [0.36, 6, 0.6] });
+      luces.push({ p: [lado * 5, 2.8, 12.5], s: [0.04, 5.6, 0.04] });
+      for (let z = 16; z <= 27; z += 3) {
+        estructura.push({ p: [lado * 2.5, 0.37, z], s: [0.16, 0.74, 0.16] });
+        luces.push({ p: [lado * 2.5, 0.69, z], s: [0.17, 0.06, 0.17] });
+      }
+    }
+    const M = MARQUESINA;
+    estructura.push({ p: [0, M.alto, (M.z0 + M.z1) / 2], s: [M.x1 - M.x0, 0.28, M.z1 - M.z0] });
+    perfiles.push({ p: [0, T.podio, 0], s: [T.ancho + 0.32, 0.26, T.fondo + 0.32] });
+    for (const x of [-2.4, 0, 2.4]) perfiles.push({ p: [x, 2.85, 12.1], s: [0.08, 5.7, 0.1] });
+    luces.push({ p: [0, M.alto - 0.15, M.z1 - 0.08], s: [M.x1 - M.x0, 0.05, 0.08] });
+    return { perfiles, estructura, luces };
   }, [T, fuste, alto, pisos]);
 
   const cartel = useMemo(() => texturaCartel(familia, "GRUPO KOCOS"), [familia]);
-  const matCartel = useMemo(() => new THREE.MeshBasicMaterial({ map: cartel, transparent: true, toneMapped: false, color: new THREE.Color(1.5, 1.32, 1.0) }), [cartel]);
+  const matCartel = useMemo(() => new THREE.MeshBasicMaterial({ map: cartel, transparent: true, toneMapped: false, color: new THREE.Color(1, 1, 1) }), [cartel]);
   useEffect(
     () => () => {
       cartel.dispose();
@@ -476,19 +505,17 @@ function Torre({ pisos, familia, alElegir }: { pisos: number; familia: string; a
     <group>
       <Bloques bloques={bloques.slice(0, 1)} opciones={opPodio} colores={coloresTorre} alClic={elegir} />
       <Bloques bloques={bloques.slice(1)} opciones={opFuste} colores={coloresTorre} alClic={elegir} />
-      <Bloques bloques={corona} opciones={opCorona} colores={coloresTorre} alClic={elegir} />
-      <Cajas items={aletas} material={mats.oro} alClic={elegir} />
-      <Cajas items={bandas} material={mats.bronce} />
-      <Cajas items={marquesina} material={mats.oro} />
+      <Cajas items={perfiles} material={mats.aluminio} alClic={elegir} />
+      <Cajas items={estructura} material={mats.perfil} alClic={elegir} />
       <Cajas items={luces} material={mats.luz} />
       {/* Puerta vidriada con luz cálida y el cartel en la corona, mirando a la costanera de enfrente y a la calle. */}
       <mesh position={[T.x, 3, T.z + T.fondo / 2 + 0.06]} material={mats.puerta}>
         <planeGeometry args={[10, 6]} />
       </mesh>
-      <mesh position={[T.x, yCartel, T.z + T.fondoFuste / 2 - 0.4]} material={matCartel}>
+      <mesh position={[-3, yCartel, T.z + T.fondoFuste / 2 + 0.05]} material={matCartel}>
         <planeGeometry args={[19, 2.96]} />
       </mesh>
-      <mesh position={[T.x, yCartel, T.z - T.fondoFuste / 2 + 0.4]} rotation={[0, Math.PI, 0]} material={matCartel}>
+      <mesh position={[-3, yCartel, T.z - T.fondoFuste / 2 - 0.05]} rotation={[0, Math.PI, 0]} material={matCartel}>
         <planeGeometry args={[19, 2.96]} />
       </mesh>
       {/* Plaza de granito frente a la entrada. */}
@@ -502,16 +529,16 @@ function Torre({ pisos, familia, alElegir }: { pisos: number; familia: string; a
 function Oficina({ familia, alElegir }: { familia: string; alElegir: (s: Sede) => void }) {
   const O = OFICINA_EXT;
   const bloques = useMemo<Bloque[]>(() => [{ x: O.x, z: O.z, ancho: O.ancho, fondo: O.fondo, alto: O.cochera + O.planta, tipo: 1, semilla: 41 }], [O]);
-  const op = useMemo<OpcionesVentanas>(() => ({ base: C.vidrioCalido, encendidas: 0.7, intensidad: 0.66, celda: [2.2, O.planta], marco: 0.07, desde: O.cochera + 0.2 }), [O]);
+  const op = useMemo<OpcionesVentanas>(() => ({ sede: true, base: C.vidrioTorre, encendidas: 0.7, intensidad: 0.66, celda: [2.2, O.planta], marco: 0.07, desde: O.cochera + 0.2 }), [O]);
   const colores = useMemo(() => [C.vidrioCalido, C.vidrioCalido, C.hormigon], []);
   const mats = useMemo(
     () => ({
       hormigon: new THREE.MeshStandardMaterial({ color: C.hormigonClaro, roughness: 0.85 }),
       sombra: new THREE.MeshStandardMaterial({ color: C.negro, roughness: 1 }),
-      oro: new THREE.MeshStandardMaterial({ color: C.oro, metalness: 0.85, roughness: 0.35 }),
+      perfil: new THREE.MeshStandardMaterial({ color: C.aluminio, metalness: 0.7, roughness: 0.35 }),
       asfalto: new THREE.MeshStandardMaterial({ color: C.costanera, roughness: 0.95 }),
       linea: new THREE.MeshBasicMaterial({ color: C.lineaPintura }),
-      luz: new THREE.MeshBasicMaterial({ color: C.farol, toneMapped: false }),
+      luz: new THREE.MeshBasicMaterial({ color: C.luzOficina, toneMapped: false }),
     }),
     [],
   );
@@ -550,7 +577,7 @@ function Oficina({ familia, alElegir }: { familia: string; alElegir: (s: Sede) =
       </mesh>
       <Bloques bloques={bloques} opciones={op} colores={colores} alClic={elegir} />
       <Cajas items={pilares} material={mats.hormigon} />
-      <Cajas items={banda} material={mats.oro} />
+      <Cajas items={banda} material={mats.perfil} />
       <Cajas items={lucesCochera} material={mats.luz} />
       <mesh position={[O.x, O.cochera + O.planta + 1.1, O.z + O.fondo / 2 + 0.3]} material={matCartel}>
         <planeGeometry args={[6.4, 1.6]} />
@@ -620,7 +647,7 @@ function Faroles({ puntos }: { puntos: { x: number; z: number }[] }) {
   const mats = useMemo(
     () => ({
       poste: new THREE.MeshStandardMaterial({ color: C.negro, roughness: 0.5, metalness: 0.6 }),
-      luz: new THREE.MeshBasicMaterial({ color: C.farol, toneMapped: false }),
+      luz: new THREE.MeshBasicMaterial({ color: C.luzOficina, toneMapped: false }),
       charco: new THREE.MeshBasicMaterial({ map: texturaRedonda("rgba(255,207,138,0.55)", "rgba(255,207,138,0)"), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
     }),
     [],
@@ -645,6 +672,82 @@ function Faroles({ puntos }: { puntos: { x: number; z: number }[] }) {
 }
 
 // --- Cámara: órbita con límites, deriva y vuelo -------------------------------------------------------
+
+/** Un gesto por lienzo, tanto en la ciudad como en los pisos. Un arrastre nunca activa
+ * un edificio, un agente ni el destino a pie, aunque termine donde empezó. */
+export function controlesDeCamara(
+  el: HTMLCanvasElement,
+  mirar: (dx: number, dy: number, tactil: boolean) => void,
+  acercar: (factor: number) => boolean,
+) {
+  const dedos = new Map<number, { x: number; y: number }>();
+  let arrastrando = false;
+  let ultimaRueda = -Infinity;
+  const distancia = () => {
+    const [a, b] = dedos.values();
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+  const abajo = (e: PointerEvent) => {
+    if (e.button !== 0 || dedos.size >= 2) return;
+    arrastrando = dedos.size > 0;
+    dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    el.setPointerCapture(e.pointerId);
+  };
+  const mover = (e: PointerEvent) => {
+    const p = dedos.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x;
+    const dy = e.clientY - p.y;
+    if (!arrastrando && Math.hypot(dx, dy) < 4) return;
+    arrastrando = true;
+    el.style.cursor = "grabbing";
+    const antes = dedos.size === 2 ? distancia() : 0;
+    p.x = e.clientX;
+    p.y = e.clientY;
+    if (dedos.size === 1) mirar(dx, dy, e.pointerType === "touch");
+    else if (antes > 4 && distancia() > 4) acercar(THREE.MathUtils.clamp(antes / distancia(), 0.9, 1.1));
+  };
+  const soltar = (e: PointerEvent) => {
+    dedos.delete(e.pointerId);
+    if (!dedos.size) el.style.cursor = "";
+  };
+  const cancelar = () => {
+    for (const id of dedos.keys()) if (el.hasPointerCapture(id)) el.releasePointerCapture(id);
+    dedos.clear();
+    el.style.cursor = "";
+  };
+  const clic = (e: MouseEvent) => {
+    if (arrastrando) e.stopPropagation();
+    arrastrando = false;
+  };
+  const rueda = (e: WheelEvent) => {
+    if (!e.deltaY || e.ctrlKey || e.metaKey) return;
+    // Al llegar al tope absorbemos la inercia del mismo gesto. Una rueda nueva
+    // en ese sentido vuelve a desplazar la página, sin atrapar al usuario.
+    if (!acercar(factorDeRueda(e.deltaY, e.deltaMode)) && e.timeStamp - ultimaRueda > 180) return;
+    ultimaRueda = e.timeStamp;
+    e.preventDefault();
+  };
+  el.addEventListener("pointerdown", abajo);
+  el.addEventListener("pointermove", mover);
+  el.addEventListener("pointerup", soltar);
+  el.addEventListener("pointercancel", soltar);
+  el.addEventListener("lostpointercapture", soltar);
+  el.addEventListener("click", clic, true);
+  el.addEventListener("wheel", rueda, { passive: false });
+  window.addEventListener("blur", cancelar);
+  return () => {
+    cancelar();
+    el.removeEventListener("pointerdown", abajo);
+    el.removeEventListener("pointermove", mover);
+    el.removeEventListener("pointerup", soltar);
+    el.removeEventListener("pointercancel", soltar);
+    el.removeEventListener("lostpointercapture", soltar);
+    el.removeEventListener("click", clic, true);
+    el.removeEventListener("wheel", rueda);
+    window.removeEventListener("blur", cancelar);
+  };
+}
 
 interface Orbita {
   centro: THREE.Vector3;
@@ -675,7 +778,7 @@ function CamaraExterior({ vuelo, reducido, pausado, alLlegar }: { vuelo: Sede | 
     aviso.current = alLlegar;
   }, [alLlegar]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const cam = camera as THREE.PerspectiveCamera;
     const antes = { far: cam.far, near: cam.near, fov: cam.fov };
     cam.far = 2000;
@@ -691,7 +794,10 @@ function CamaraExterior({ vuelo, reducido, pausado, alLlegar }: { vuelo: Sede | 
   }, [camera]);
 
   useEffect(() => {
-    if (!vuelo) return;
+    if (!vuelo) {
+      ruta.current = null;
+      return;
+    }
     const desde: PoseCamara = { pos: [camera.position.x, camera.position.y, camera.position.z], mira: [actual.current.centro.x, actual.current.centro.y, actual.current.centro.z] };
     if (reducido) {
       aviso.current(vuelo);
@@ -700,64 +806,22 @@ function CamaraExterior({ vuelo, reducido, pausado, alLlegar }: { vuelo: Sede | 
     ruta.current = { ruta: rutaDeVuelo(desde, vuelo), t0: performance.now(), sede: vuelo };
   }, [vuelo, reducido, camera]);
 
-  // Arrastrar para orbitar (amortiguado), rueda o pellizco para acercar, siempre dentro de límites.
   useEffect(() => {
-    const el = gl.domElement;
-    const punteros = new Map<number, { x: number; y: number }>();
-    let distPellizco = 0;
-    const abajo = (e: PointerEvent) => {
-      if (e.button !== 0 && e.pointerType === "mouse") return;
-      punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      el.setPointerCapture?.(e.pointerId);
+    if (pausado || vuelo) return;
+    return controlesDeCamara(gl.domElement, (dx, dy) => {
       ultimoToque.current = performance.now();
-    };
-    const mover = (e: PointerEvent) => {
-      const prev = punteros.get(e.pointerId);
-      if (!prev || ruta.current || pausado) return;
-      const dx = e.clientX - prev.x;
-      const dy = e.clientY - prev.y;
-      punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      ultimoToque.current = performance.now();
-      if (punteros.size === 2) {
-        const [a, b] = [...punteros.values()];
-        const d = Math.hypot(a.x - b.x, a.y - b.y);
-        if (distPellizco) objetivo.current.dist = THREE.MathUtils.clamp(objetivo.current.dist * (distPellizco / d), LIMITES.dist[0], LIMITES.dist[1]);
-        distPellizco = d;
-        return;
-      }
       const o = objetivo.current;
       o.azim = THREE.MathUtils.clamp(o.azim - dx * 0.0032, base.azim - LIMITES.azim, base.azim + LIMITES.azim);
-      o.polar = THREE.MathUtils.clamp(o.polar - dy * 0.0026, LIMITES.polar[0], LIMITES.polar[1]);
-    };
-    const arriba = (e: PointerEvent) => {
-      punteros.delete(e.pointerId);
-      if (punteros.size < 2) distPellizco = 0;
-    };
-    const rueda = (e: WheelEvent) => {
-      if (ruta.current) return;
-      const o = objetivo.current;
-      // En el tope (todo cerca o todo lejos) la rueda vuelve a ser de la página: no se traba el scroll.
-      const aTope = (e.deltaY < 0 && o.dist <= LIMITES.dist[0] + 0.01) || (e.deltaY > 0 && o.dist >= LIMITES.dist[1] - 0.01);
-      if (aTope) return;
-      e.preventDefault();
+      o.polar = THREE.MathUtils.clamp(o.polar - dy * 0.0026, ...LIMITES.polar);
+    }, (factor) => {
       ultimoToque.current = performance.now();
-      // Pasos parejos con mouse o trackpad (deltaMode 1 = líneas): sin saltos de golpe.
-      const d = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-      o.dist = THREE.MathUtils.clamp(o.dist * Math.exp(THREE.MathUtils.clamp(d, -60, 60) * 0.0016), LIMITES.dist[0], LIMITES.dist[1]);
-    };
-    el.addEventListener("pointerdown", abajo);
-    el.addEventListener("pointermove", mover);
-    el.addEventListener("pointerup", arriba);
-    el.addEventListener("pointercancel", arriba);
-    el.addEventListener("wheel", rueda, { passive: false });
-    return () => {
-      el.removeEventListener("pointerdown", abajo);
-      el.removeEventListener("pointermove", mover);
-      el.removeEventListener("pointerup", arriba);
-      el.removeEventListener("pointercancel", arriba);
-      el.removeEventListener("wheel", rueda);
-    };
-  }, [gl, base, pausado]);
+      const o = objetivo.current;
+      const d = THREE.MathUtils.clamp(o.dist * factor, ...LIMITES.dist);
+      if (d === o.dist) return false;
+      o.dist = d;
+      return true;
+    });
+  }, [gl, base, pausado, vuelo]);
 
   const mira = useMemo(() => new THREE.Vector3(), []);
   useFrame((_, delta) => {
@@ -774,6 +838,8 @@ function CamaraExterior({ vuelo, reducido, pausado, alLlegar }: { vuelo: Sede | 
       }
       return;
     }
+    // Sostener el último cuadro en la puerta hasta que termine el fundido.
+    if (vuelo || pausado) return;
     const o = objetivo.current;
     const a = actual.current;
     // Deriva lenta cuando nadie toca (no con «reducir movimiento»): arranca donde la dejaste y se mueve
@@ -783,7 +849,7 @@ function CamaraExterior({ vuelo, reducido, pausado, alLlegar }: { vuelo: Sede | 
       if (deriva.current === null) deriva.current = o.azim;
       o.azim = THREE.MathUtils.clamp(deriva.current + Math.sin(quieto / 14000) * 0.22, base.azim - LIMITES.azim, base.azim + LIMITES.azim);
     } else deriva.current = null;
-    const k = reducido ? 1 : 1 - Math.exp(-dt * 6);
+    const k = reducido ? 1 : 1 - Math.exp(-dt * 10);
     a.azim += (o.azim - a.azim) * k;
     a.polar += (o.polar - a.polar) * k;
     a.dist += (o.dist - a.dist) * k;
@@ -823,8 +889,8 @@ export default function Ciudad({ calidad, reducido, pausado, familia, pisos, vue
   }, []);
   const coloresEnfrente = useMemo(() => [C.vidrioFrio, C.vidrioCalido, C.hormigon], []);
   const coloresAtras = useMemo(() => [C.hormigon, C.vidrioCalido, C.hormigonClaro], []);
-  const opEnfrente = useMemo<OpcionesVentanas>(() => ({ base: C.vidrioFrio, encendidas: 0.24, intensidad: 0.75, celda: [2.4, 3.6] }), []);
-  const opAtras = useMemo<OpcionesVentanas>(() => ({ base: C.hormigon, encendidas: 0.16, intensidad: 0.6, celda: [3, 3.2] }), []);
+  const opEnfrente = useMemo<OpcionesVentanas>(() => ({ base: C.vidrioFrio, encendidas: 0.24, intensidad: 0.14, celda: [2.4, 3.6] }), []);
+  const opAtras = useMemo<OpcionesVentanas>(() => ({ base: C.hormigon, encendidas: 0.16, intensidad: 0.14, celda: [3, 3.2] }), []);
   // Reflejos en el agua: bajo cada torre de enfrente (fríos y cálidos), los faroles y la Torre.
   const reflejos = useMemo(() => {
     const l: { x: number; z: number; largo: number; calida: boolean }[] = [];
@@ -856,8 +922,8 @@ export default function Ciudad({ calidad, reducido, pausado, familia, pisos, vue
     const env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
     const antes = { env: scene.environment, fog: scene.fog, int: scene.environmentIntensity };
     scene.environment = env;
-    scene.environmentIntensity = 0.32;
-    scene.fog = new THREE.Fog(C.niebla, 140, 820);
+    scene.environmentIntensity = 0.62;
+    scene.fog = new THREE.Fog(C.niebla, 105, 420);
     return () => {
       scene.environment = antes.env;
       scene.environmentIntensity = antes.int;
@@ -872,7 +938,7 @@ export default function Ciudad({ calidad, reducido, pausado, familia, pisos, vue
       <Cielo />
       <hemisphereLight args={[C.luzRelleno, C.luzSuelo, 0.55]} />
       <directionalLight position={[-80, 120, -160]} intensity={0.35} color={C.luna} />
-      <pointLight position={[0, 4.2, 20]} intensity={60} distance={22} decay={2} color={C.farol} />
+      <pointLight position={[0, 4.2, 20]} intensity={60} distance={22} decay={2} color={C.luzOficina} />
       <pointLight position={[OFICINA_EXT.x, 5, PLAYA.z0 + 6]} intensity={40} distance={26} decay={2} color={C.farol} />
       <Agua calidad={calidad} reducido={reducido} luces={reflejos} />
       {/* Suelo: calle y costanera. */}

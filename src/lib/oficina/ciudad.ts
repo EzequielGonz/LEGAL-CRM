@@ -61,7 +61,11 @@ export const PALETA_CIUDAD = {
   gruaOscura: "#3c1a14",
   hormigon: "#2c2c31",
   hormigonClaro: "#3a3a40",
-  vidrioTorre: "#0b1220",
+  vidrioTorre: "#24394b",
+  aluminio: "#697782",
+  perfil: "#182430",
+  luzOficina: "#ecf3ff",
+  carroceriaOscura: "#141a21",
   vidrioFrio: "#101a2c",
   vidrioCalido: "#1d1710",
   ventanaCalida: "#ffd9a0",
@@ -79,8 +83,8 @@ export const PALETA_CIUDAD = {
   lineaPintura: "#c9c4b8",
   blancoPuro: "#ffffff",
   vidrioAuto: "#0a0d12",
-  rojoFerrari: "#b3100d",
-  amarilloFerrari: "#f2c200",
+  rojoFerrari: "#901719",
+  amarilloFerrari: "#d39919",
   llanta: "#1a1a1d",
   rin: "#9a9aa2",
   faro: "#fff4dc",
@@ -97,18 +101,18 @@ export interface Rect {
   z1: number;
 }
 
-/** La Torre: podio de doble altura, fuste con aletas doradas y corona de vidrio con el cartel. */
+/** La Torre: podio de doble altura, muro cortina con perfiles de aluminio y remate técnico con el cartel. */
 export const TORRE_EXT = {
   x: 0,
   z: 0,
   ancho: 32,
   fondo: 24,
   /** Fuste (más angosto que el podio). */
-  anchoFuste: 26,
+  anchoFuste: 29,
   fondoFuste: 20,
   podio: 9,
-  alturaPiso: 4.2,
-  corona: 12,
+  alturaPiso: 4.6,
+  corona: 7,
 } as const;
 
 /** Altura total de la Torre según cuántos pisos tiene por dentro (PB va en el podio). */
@@ -123,7 +127,7 @@ export const OFICINA_EXT = { x: 58, z: 6, ancho: 34, fondo: 22, cochera: 3.4, pl
 export const PLAYA: Rect = { x0: 40, z0: 18, x1: 76, z1: 36 };
 
 /** Marquesina de la entrada de la Torre. */
-export const MARQUESINA = { x0: -7, x1: 7, z0: 12, z1: 18, alto: 4.6 } as const;
+export const MARQUESINA = { x0: -10, x1: 10, z0: 12, z1: 15, alto: 5.8 } as const;
 
 /** Costanera (paseo peatonal), borde del agua y orilla de enfrente. */
 export const COSTANERA = { z0: -27, z1: -12 } as const;
@@ -143,8 +147,8 @@ export interface AutoUbicado {
 
 /** Los dos deportivos en la puerta de la Torre: rojo y amarillo, abiertos en V hacia la calle. */
 export const FERRARIS_TORRE: readonly AutoUbicado[] = [
-  { modelo: "ferrari", color: PALETA_CIUDAD.rojoFerrari, x: -3.4, z: 23.5, r: Math.PI * 0.36 },
-  { modelo: "ferrari", color: PALETA_CIUDAD.amarilloFerrari, x: 3.4, z: 23.5, r: Math.PI * 0.64 },
+  { modelo: "ferrari", color: PALETA_CIUDAD.rojoFerrari, x: -5, z: 21.5, r: Math.PI * 0.20 },
+  { modelo: "ferrari", color: PALETA_CIUDAD.amarilloFerrari, x: 5, z: 21.5, r: Math.PI * 0.80 },
 ];
 
 /** Cajones de la playa: dos filas, trompa hacia el pasillo del medio. */
@@ -280,8 +284,14 @@ export interface PoseCamara {
   mira: Vec3;
 }
 
+/** Rueda de mouse, trackpad y eventos en líneas/páginas dan el mismo paso máximo (6 %). */
+export function factorDeRueda(delta: number, modo: number): number {
+  const px = delta * (modo === 1 ? 16 : modo === 2 ? 800 : 1);
+  return Math.exp(Math.min(48, Math.max(-48, px)) * 0.0012);
+}
+
 /** Vista de llegada: desde la vereda de enfrente, la Torre a la derecha, el agua y el lago atrás. */
-export const VISTA_GENERAL: PoseCamara = { pos: [-52, 9, 98], mira: [10, 21, -12] };
+export const VISTA_GENERAL: PoseCamara = { pos: [-42, 12, 91], mira: [6, 19, -8] };
 
 /** Frente a cada puerta (donde termina el vuelo y empieza el interior). */
 export const PUERTA: Record<Sede, PoseCamara> = {
@@ -291,7 +301,7 @@ export const PUERTA: Record<Sede, PoseCamara> = {
 
 /** Punto de paso del vuelo: entra por un costado, sin atravesar autos ni árboles. */
 const PASO: Record<Sede, PoseCamara> = {
-  edificio: { pos: [-9, 4.2, 34], mira: [0, 5, 10] },
+  edificio: { pos: [-8, 2.6, 33], mira: [0, 3, 13] },
   oficina: { pos: [36, 5.5, 44], mira: [OFICINA_EXT.x, 3, OFICINA_EXT.z] },
 };
 

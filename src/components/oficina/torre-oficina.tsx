@@ -49,7 +49,7 @@ import {
 } from "@/lib/oficina/torre";
 import type { Joystick, LineaPiso } from "@/components/oficina/torre-3d";
 import { SEDES, type Sede } from "@/lib/oficina/ciudad";
-import { armarTablero, estiloDePiso, filasDeRanking, lideresDelTablero, type FilaResultados, type RankingParaTablero } from "@/lib/oficina/torre-vida";
+import { armarTablero, conDespachos, estiloDePiso, filasDeRanking, lideresDelTablero, type FilaResultados, type RankingParaTablero } from "@/lib/oficina/torre-vida";
 
 const Torre3D = dynamic(() => cargarConReintento(() => import("@/components/oficina/torre-3d")), {
   ssr: false,
@@ -656,7 +656,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
 
   const torre = useMemo(() => estadoTorre({ tareas, motor, gasto }), [tareas, motor, gasto]);
   const porId = useMemo(() => new Map(torre.agentes.map((a) => [a.id, a])), [torre.agentes]);
-  const planta = useMemo(() => plantaDePiso(piso, torre.agentes), [piso, torre.agentes]);
+  const planta = useMemo(() => conDespachos(piso, plantaDePiso(piso, torre.agentes)), [piso, torre.agentes]);
   const info = pisoTorre(piso);
   const resumenActual = resumenPiso(torre.agentes, piso);
   const colas = useMemo(() => colasDeTareas(tareas), [tareas]);
@@ -702,6 +702,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
   const abrirCajon = useCallback((c: Cajon) => {
     setAgenteAbierto(null);
     setAscensor(false);
+    setMenu(false);
     setPestana(c);
     setCajon(c);
   }, []);
@@ -780,9 +781,22 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
   // Esc cierra el menú de acciones.
   useEffect(() => {
     if (!menu) return;
-    const tecla = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setMenu(false);
+      contenedor.current?.querySelector<HTMLButtonElement>(".tr-menu > button")?.focus();
+    };
+    const afuera = (e: Event) => {
+      if (e.target instanceof Element && !e.target.closest(".tr-menu")) setMenu(false);
+    };
     window.addEventListener("keydown", tecla);
-    return () => window.removeEventListener("keydown", tecla);
+    document.addEventListener("pointerdown", afuera);
+    document.addEventListener("focusin", afuera);
+    return () => {
+      window.removeEventListener("keydown", tecla);
+      document.removeEventListener("pointerdown", afuera);
+      document.removeEventListener("focusin", afuera);
+    };
   }, [menu]);
 
   const interactuar = useCallback(
@@ -879,6 +893,55 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
       data-modo={modo}
       data-vista={vista}
     >
+      {/* Sólo el lienzo recupera el margen de .of3-seccion. Los controles se adaptan al
+          ancho real de la escena, incluso con zoom y en la vista de plano. */}
+      <style>{`
+        .of3-ancho .tr { min-width: 0; container-type: inline-size; }
+        .of3-ancho .tr[data-modo="3d"] {
+          margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px)));
+          height: clamp(560px, 100svh, 1080px);
+        }
+        .tr .tr-lienzo-gl canvas { display: block; max-width: none; border: 0; }
+        .tr .tr-hud { flex-wrap: wrap; z-index: 14; pointer-events: none; }
+        .tr .tr-donde { pointer-events: none; overflow-wrap: anywhere; }
+        .tr .tr-acciones { max-width: 100%; flex-wrap: wrap; align-items: center; }
+        .tr .tr-btn { white-space: normal; overflow-wrap: anywhere; max-width: 100%; padding-block: 8px; }
+        .tr .tr-menu { margin-inline-start: auto; }
+        .tr .tr-menu-lista { max-height: 44svh; overflow-y: auto; min-width: min(224px, 88cqw); }
+        .tr .tr-elegir { width: max-content; }
+        .tr .tr-elegir-btn { padding: 12px 20px; min-height: 64px; }
+        .tr .tr-ayuda { flex-wrap: wrap; gap: 8px; }
+        .tr .tr-ayuda p { flex: 1 1 220px; }
+        .tr .tr-aviso { max-height: 40%; overflow: auto; padding: 4px; }
+        .tr .tr-pestanas { flex-wrap: wrap; }
+        .tr .tr-pestanas button { white-space: normal; }
+        .tr .tr-acciones .tr-btn, .tr .tr-elegir-btn {
+          transition: transform 180ms var(--tr-entra), border-color 160ms ease, opacity 160ms ease;
+        }
+        @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+          .tr .tr-elegir-btn:hover { transform: translateY(-3px); }
+          .tr .tr-elegir-btn:active, .tr .tr-acciones .tr-btn:active { transform: translateY(1px); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .tr .tr-acciones .tr-btn, .tr .tr-elegir-btn { transition: none; }
+        }
+        @container (max-width: 760px) {
+          .tr .tr-elegir { width: calc(100% - 32px); flex-direction: column; gap: 8px; }
+          .tr .tr-acciones { width: 100%; justify-content: flex-start; }
+          .tr .tr-acciones .tr-btn { padding-inline: 12px; }
+          .tr .tr-acciones > :first-child { margin-inline-end: auto; }
+          .tr .tr-menu { margin-inline-start: 0; }
+          .tr .tr-ayuda { padding: 12px; }
+          .tr .tr-ayuda .tr-btn { margin-left: auto; }
+          .tr .tr-pestanas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          .tr .tr-pestanas button { padding: 4px; text-align: left; }
+        }
+        @container (max-width: 484px) {
+          .tr .tr-menu { margin-inline-start: auto; }
+          .tr .tr-acciones > :first-child { flex: 1 1 160px; }
+          .tr[data-vista="interior"][data-modo="3d"] .tr-acciones > :first-child { flex-basis: 100%; }
+        }
+      `}</style>
       {/* Para teclado y lectores: los edificios, los pisos y los agentes del piso, como botones. Se ve al enfocarlo. */}
       {en3D && (
         <nav className="tr-accesible" aria-label="Edificios, pisos y agentes">
@@ -951,7 +1014,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
                 <p className="tr-piso-actual">
                   <span>Grupo Kocos · la costanera</span>
                 </p>
-                <p className="tr-sec">La Torre es la estructura central; la Oficina, el apoyo para tareas simples.</p>
+                <p className="tr-sec">{tactil ? "Arrastrá para mirar y pellizcá para acercar." : "Arrastrá para mirar y usá la rueda para acercar."}</p>
               </>
             ) : (
               <p className="tr-piso-actual">
@@ -961,7 +1024,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
           </div>
           <div className="tr-acciones" role="toolbar" aria-label="Acciones del edificio">
             <button type="button" className={totalOk > 0 ? "tr-btn" : "tr-btn tr-btn-sec"} onClick={() => abrirCajon("ok")}>
-              Informe para el dueño
+              {PESTANAS[0].texto}
               <span className="tr-cuenta">{totalOk}</span>
             </button>
             {adentro && (
@@ -1017,7 +1080,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
             calidad={calidad}
             reducido={reducido}
             activa={visible}
-            pausado={algoAbierto}
+            pausado={algoAbierto || menu || fundido}
             paraTuOk={totalOk}
             bitacora={bitacora}
             directorio={directorio}
@@ -1031,6 +1094,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
             alPerderContexto={alFallar}
           />
         )}
+        {sinWebGL && <p role="status" className="tr-nota">Este navegador muestra el plano de los dos edificios con los mismos agentes.</p>}
         {modo === "plano" && <TorrePlano agentes={torre.agentes} actual={piso} alAbrir={(a) => abrirAgente(a.id)} alIr={sinWebGL ? null : (p) => (setModo("3d"), irAPiso(p, "calle"))} />}
 
         {en3D && <div className="tr-fundido" data-on={fundido} aria-hidden="true" />}
@@ -1058,12 +1122,12 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
           </div>
         )}
 
-        {adentro && listo && <AvisoCerca cerca={cerca} piso={piso} agentes={porId} tactil={tactil} alInteractuar={interactuar} />}
+        {adentro && listo && !ayuda && <AvisoCerca cerca={cerca} piso={piso} agentes={porId} tactil={tactil} alInteractuar={interactuar} />}
         {adentro && tactil && <Palanca valor={joystick} />}
         {adentro && listo && ayuda && (
-          <div className="tr-ayuda">
+          <div className="tr-ayuda" role="status">
             {tactil ? (
-              <p>Mové la palanca para caminar, arrastrá para mirar, pellizcá para acercar y tocá a alguien para hablarle.</p>
+              <p>Caminá con la palanca. Arrastrá para mirar, pellizcá para acercar y tocá a alguien para hablar.</p>
             ) : (
               <p>
                 <kbd>W</kbd>
@@ -1086,7 +1150,6 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
             </button>
           </div>
         )}
-        {sinWebGL && <p className="tr-nota tr-nota-flotante">Este navegador no muestra 3D: ves el plano de los dos edificios con los mismos agentes.</p>}
       </div>
 
       <p className="cz-sr" aria-live="polite">

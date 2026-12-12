@@ -9,13 +9,17 @@
  * pasan por el arnés en el servidor; la escena solo muestra. El tablero muestra datos reales o
  * «Sin medir»: nunca números inventados.
  */
-import { PLANTA, MESA_REUNION, FILAS, tieneSalaVidriada, type PersonaTorre, type PisoTorreId, type Decoracion } from "./torre";
+import type { Caja } from "./recorrido";
+import { PLANTA, MESA_REUNION, FILAS, tieneSalaVidriada, type PlantaPiso, type PersonaTorre, type PisoTorreId, type Decoracion } from "./torre";
 
 // --- Estilos de interior por piso ------------------------------------------------------------------
 
 export interface EstiloPiso {
   /** Nombre corto del estilo, para el plano y el cartel. */
   nombre: string;
+  /** Modulación de luminarias y cielorraso, visible ya desde el ascensor. */
+  techo: "lineal" | "casetones" | "diagonal" | "paneles" | "listones";
+  luz: string;
   /** Piso: color base y veta (madera, mármol u hormigón). */
   piso: string;
   veta: string;
@@ -27,8 +31,8 @@ export interface EstiloPiso {
   metal: string;
   /** Alfombra del pasillo. */
   alfombra: string;
-  /** Tintes de los materiales del kit de muebles (sillas, mesas, metal). */
-  tintes: Partial<Record<"wood" | "woodDark" | "carpet" | "carpetDarker" | "carpetBlue" | "carpetWhite" | "metal" | "metalDark" | "metalMedium" | "metalLight", string>>;
+  /** En muebles.glb, chairDesk usa metalMedium y chairModernCushion usa carpetBlue. */
+  tintes: Record<"metalMedium" | "carpetBlue", string> & Partial<Record<"wood" | "woodDark" | "carpet" | "carpetDarker" | "carpetWhite" | "metal" | "metalDark" | "metalLight", string>>;
   /** Muebles propios del estilo, además de los de todos los pisos. */
   extra: Decoracion[];
 }
@@ -48,7 +52,9 @@ function biblioteca(xs: number[], z: number, r = 0): Decoracion[] {
  */
 export const ESTILOS: Record<PisoTorreId, EstiloPiso> = {
   lobby: {
-    nombre: "Mármol negro y latón",
+    nombre: "Vestíbulo de mármol y latón",
+    techo: "lineal",
+    luz: "#fff1d4",
     piso: "#28262d",
     veta: "#3c3943",
     dibujo: "losas",
@@ -56,11 +62,13 @@ export const ESTILOS: Record<PisoTorreId, EstiloPiso> = {
     paredClara: "#221f26",
     metal: "#b8913f",
     alfombra: "#141319",
-    tintes: { wood: "#3a2a1c", woodDark: "#22170f", carpet: "#1f1c26", carpetDarker: "#17151c", metal: "#b8913f", metalMedium: "#8a6a3c" },
+    tintes: { wood: "#3a2a1c", woodDark: "#22170f", carpet: "#1f1c26", carpetDarker: "#17151c", metal: "#b8913f", carpetBlue: "#233545", metalMedium: "#434b51" },
     extra: [],
   },
   captacion: {
     nombre: "Sala de ventas",
+    techo: "paneles",
+    luz: "#e3edff",
     piso: "#231f24",
     veta: "#2e2830",
     dibujo: "tablas",
@@ -68,11 +76,13 @@ export const ESTILOS: Record<PisoTorreId, EstiloPiso> = {
     paredClara: "#262330",
     metal: "#b8913f",
     alfombra: "#1a1720",
-    tintes: { wood: "#2e241b", woodDark: "#1c1510", carpet: "#2b2733", carpetDarker: "#211e28", metal: "#9a7a45" },
+    tintes: { wood: "#2e241b", woodDark: "#1c1510", carpet: "#2b2733", carpetDarker: "#211e28", metal: "#9a7a45", carpetBlue: "#27374e", metalMedium: "#373e46" },
     extra: [],
   },
   "diseno-preferencias": {
     nombre: "Estudio creativo",
+    techo: "diagonal",
+    luz: "#e2fff8",
     piso: "#2a2019",
     veta: "#3a2a1d",
     dibujo: "tablas",
@@ -80,7 +90,7 @@ export const ESTILOS: Record<PisoTorreId, EstiloPiso> = {
     paredClara: "#1f3a3b",
     metal: "#c9a25a",
     alfombra: "#2a1f17",
-    tintes: { wood: "#6b4a2c", woodDark: "#3a2818", carpet: "#9a4f2a", carpetDarker: "#7a3c20", carpetBlue: "#1f4a4a", metal: "#c9a25a" },
+    tintes: { wood: "#6b4a2c", woodDark: "#3a2818", carpet: "#9a4f2a", carpetDarker: "#7a3c20", metal: "#c9a25a", carpetBlue: "#144e53", metalMedium: "#2b494b" },
     extra: [
       { m: "loungeChair", x: -25, z: 11.3, r: Math.PI, solido: [0.9, 0.9] },
       { m: "loungeChair", x: -23.6, z: 11.3, r: Math.PI, solido: [0.9, 0.9] },
@@ -88,7 +98,9 @@ export const ESTILOS: Record<PisoTorreId, EstiloPiso> = {
     ],
   },
   cerebro: {
-    nombre: "Biblioteca clásica",
+    nombre: "Biblioteca antigua",
+    techo: "casetones",
+    luz: "#ffcf91",
     piso: "#2a1a12",
     veta: "#3b2416",
     dibujo: "tablas",
@@ -96,19 +108,21 @@ export const ESTILOS: Record<PisoTorreId, EstiloPiso> = {
     paredClara: "#3a2416",
     metal: "#a8823e",
     alfombra: "#3a1414",
-    tintes: { wood: "#4a2c18", woodDark: "#2a170c", carpet: "#5a1d1a", carpetDarker: "#3f1311", metal: "#a8823e", metalMedium: "#7a5a2c" },
+    tintes: { wood: "#4a2c18", woodDark: "#2a170c", carpet: "#523720", carpetDarker: "#382111", metal: "#a8823e", carpetBlue: "#47321c", metalMedium: "#493827" },
     extra: [...biblioteca([-14, -10.2, -6.4, -2.6, 1.2, 5], Z_PARED_NORTE), ...biblioteca([-26.6], 4.4, Math.PI / 2), ...biblioteca([-26.6], 9.6, Math.PI / 2)],
   },
   redes: {
-    nombre: "Redes extrovertido",
+    nombre: "Estudio de redes",
+    techo: "diagonal",
+    luz: "#ffe3b2",
     piso: "#29201c",
     veta: "#38291f",
     dibujo: "tablas",
-    pared: "#24142a",
-    paredClara: "#371d3f",
+    pared: "#122134",
+    paredClara: "#1b3851",
     metal: "#d0a45c",
-    alfombra: "#2a1424",
-    tintes: { wood: "#5a3d26", woodDark: "#33231a", carpet: "#a8443a", carpetDarker: "#7d2f2a", carpetBlue: "#2a3f6a", metal: "#d0a45c" },
+    alfombra: "#14253b",
+    tintes: { wood: "#5a3d26", woodDark: "#33231a", carpet: "#214657", carpetDarker: "#152e3c", metal: "#d0a45c", carpetBlue: "#233e69", metalMedium: "#324465" },
     extra: [
       { m: "loungeSofa", x: -24.4, z: 11.35, r: Math.PI, solido: [2.0, 0.9] },
       { m: "speaker", x: -21.2, z: 11.5, r: Math.PI },
@@ -116,6 +130,8 @@ export const ESTILOS: Record<PisoTorreId, EstiloPiso> = {
   },
   panel: {
     nombre: "Ingeniería industrial",
+    techo: "lineal",
+    luz: "#d2e5ff",
     piso: "#38383b",
     veta: "#424246",
     dibujo: "hormigon",
@@ -123,11 +139,13 @@ export const ESTILOS: Record<PisoTorreId, EstiloPiso> = {
     paredClara: "#323439",
     metal: "#8d9098",
     alfombra: "#202125",
-    tintes: { wood: "#55575c", woodDark: "#3a3b3f", carpet: "#2c2f36", carpetDarker: "#22242a", metal: "#8d9098", metalDark: "#2a2c30", metalMedium: "#5e6168" },
+    tintes: { wood: "#55575c", woodDark: "#3a3b3f", carpet: "#2c2f36", carpetDarker: "#22242a", metal: "#8d9098", metalDark: "#2a2c30", carpetBlue: "#223746", metalMedium: "#424750" },
     extra: [],
   },
   "landing-seo": {
     nombre: "Editorial nórdico",
+    techo: "listones",
+    luz: "#f6f2dd",
     piso: "#3a2e22",
     veta: "#47382a",
     dibujo: "tablas",
@@ -135,11 +153,13 @@ export const ESTILOS: Record<PisoTorreId, EstiloPiso> = {
     paredClara: "#2a313a",
     metal: "#b9975a",
     alfombra: "#1c2530",
-    tintes: { wood: "#6a5236", woodDark: "#4a3824", carpet: "#2d4a5a", carpetDarker: "#22394a", metal: "#b9975a" },
+    tintes: { wood: "#6a5236", woodDark: "#4a3824", carpet: "#2d4a5a", carpetDarker: "#22394a", metal: "#b9975a", carpetBlue: "#25465a", metalMedium: "#324559" },
     extra: [{ m: "pottedPlant", x: -20.4, z: 2.6, solido: [0.7, 0.7] }],
   },
   direccion: {
-    nombre: "Dirección: nogal, mármol y latón",
+    nombre: "Dirección · nogal, mármol y latón",
+    techo: "casetones",
+    luz: "#ffe2ac",
     piso: "#211f24",
     veta: "#36323b",
     dibujo: "losas",
@@ -147,11 +167,13 @@ export const ESTILOS: Record<PisoTorreId, EstiloPiso> = {
     paredClara: "#311f14",
     metal: "#c9a25a",
     alfombra: "#2a1a10",
-    tintes: { wood: "#3a2414", woodDark: "#22140a", carpet: "#3a2216", carpetDarker: "#2a170e", metal: "#c9a25a", metalMedium: "#9a7a45" },
+    tintes: { wood: "#3a2414", woodDark: "#22140a", carpet: "#3a2216", carpetDarker: "#2a170e", metal: "#c9a25a", carpetBlue: "#35312f", metalMedium: "#3d3327" },
     extra: biblioteca([-14, -10.2, 5], Z_PARED_NORTE),
   },
   cochera: {
     nombre: "Cochera de hormigón",
+    techo: "paneles",
+    luz: "#daecff",
     piso: "#2b2b2e",
     veta: "#37373b",
     dibujo: "hormigon",
@@ -159,11 +181,13 @@ export const ESTILOS: Record<PisoTorreId, EstiloPiso> = {
     paredClara: "#2a2a2f",
     metal: "#b8913f",
     alfombra: "#232327",
-    tintes: {},
+    tintes: { carpetBlue: "#243041", metalMedium: "#2a333c" },
     extra: [],
   },
   apoyo: {
     nombre: "Apoyo cálido",
+    techo: "listones",
+    luz: "#ffe8c5",
     piso: "#2e241b",
     veta: "#3a2c20",
     dibujo: "tablas",
@@ -171,7 +195,7 @@ export const ESTILOS: Record<PisoTorreId, EstiloPiso> = {
     paredClara: "#29272f",
     metal: "#b8913f",
     alfombra: "#1f1d25",
-    tintes: { wood: "#4a3726", woodDark: "#2e2219", carpet: "#34455a", carpetDarker: "#283548", metal: "#a8823e" },
+    tintes: { wood: "#4a3726", woodDark: "#2e2219", carpet: "#34455a", carpetDarker: "#283548", metal: "#a8823e", carpetBlue: "#23454b", metalMedium: "#32454b" },
     extra: [],
   },
 };
@@ -196,7 +220,10 @@ function hash(s: string): number {
     h ^= s.charCodeAt(i);
     h = Math.imul(h, 16777619);
   }
-  return h >>> 0;
+  // Mezclar también los bits altos: los sufijos #0, #1… no generan grupos de clones.
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return (h ^ (h >>> 16)) >>> 0;
 }
 
 export interface Apariencia {
@@ -271,6 +298,46 @@ export function paseosDelPiso(piso: PisoTorreId, personas: PersonaTorre[], reuni
     return { persona: p.id, ida, sentado: 10 + (h % 9), parado: 5 + (h % 4), desfase: i * 4.3 + (h % 7), destino: alCafe ? "cafe" : "sala" };
   });
 }
+
+/** Despachos de 4,4 × 4 m con acceso de 1,6 m hacia el pasillo central.
+ * La misma geometría alimenta la escena y las colisiones del recorrido. */
+export function conDespachos(piso: PisoTorreId, planta: PlantaPiso) {
+  const despachos: { x: number; z: number; lado: number }[] = [];
+  if (piso === "cochera") return { ...planta, despachos };
+  const cajas = [...planta.cajas];
+  const libres: Caja[] = [];
+  // Reservar los trayectos de asistentes, las entradas y el directorio aun con movimiento reducido.
+  for (const { ida } of paseosDelPiso(piso, planta.personas, new Set(reunionDelPiso(piso, planta.personas).keys()))) {
+    for (let i = 1; i < ida.length; i++) {
+      const [x, z] = ida[i - 1];
+      const [u, v] = ida[i];
+      libres.push([Math.min(x, u), Math.min(z, v), Math.max(x, u), Math.max(z, v)]);
+    }
+  }
+  if (piso === "lobby") libres.push([-3, -12, 3, 12]);
+  const candidatos = [-14, -8, -2, 4].flatMap((x) =>
+    [4.5, -4.5, 9, -9].map((z) => ({ x, z, orden: hash(piso + "/" + x + "/" + z) })),
+  );
+  const limite = piso === "lobby" ? 2 : 3;
+  for (const { x, z } of candidatos.sort((a, b) => a.orden - b.orden)) {
+    if (despachos.length >= limite) break;
+    if (despachos.some((d) => d.x === x && Math.sign(d.z) === Math.sign(z))) continue;
+    if ([...cajas, ...libres].some(([a, b, c, d]) => a < x + 2.8 && c > x - 2.8 && b < z + 2.6 && d > z - 2.6)) continue;
+    const lado = Math.sign(z);
+    despachos.push({ x, z, lado });
+    const frente = z - 2 * lado;
+    const fondo = z + 2 * lado;
+    cajas.push([x - 2.2, fondo - 0.04, x + 2.2, fondo + 0.04], [x - 1, z - 0.88, x + 1, z + 0.88]);
+    for (const i of [-1, 1]) {
+      const lateral = x + i * 2.2;
+      const panel = x + i * 1.5;
+      cajas.push([lateral - 0.04, z - 2, lateral + 0.04, z + 2], [panel - 0.7, frente - 0.04, panel + 0.7, frente + 0.04]);
+    }
+  }
+  return { ...planta, cajas, despachos };
+}
+
+export type PlantaConDespachos = ReturnType<typeof conDespachos>;
 
 export const VELOCIDAD_PASEO = 1.15;
 

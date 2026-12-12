@@ -21,9 +21,9 @@ import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { MueblesKenney, type Mueble } from "@/components/cerebro/oficina-reel-mundo";
 import { Flota } from "@/components/oficina/autos-3d";
-import Ciudad from "@/components/oficina/ciudad-3d";
+import Ciudad, { controlesDeCamara } from "@/components/oficina/ciudad-3d";
 import { cercanosConDetalle, mismoConjunto, type Sede } from "@/lib/oficina/ciudad";
-import { estiloDePiso, festejanEnPiso, paseosDelPiso, posicionEnPaseo, reunionDelPiso, type EstiloPiso, type Paseo, type Tablero } from "@/lib/oficina/torre-vida";
+import { estiloDePiso, festejanEnPiso, paseosDelPiso, posicionEnPaseo, reunionDelPiso, type PlantaConDespachos, type EstiloPiso, type Paseo, type Tablero } from "@/lib/oficina/torre-vida";
 import { ALTURA_OJOS } from "@/lib/oficina/recorrido";
 import type { CalidadEscena } from "@/lib/oficina/capacidad";
 import {
@@ -86,7 +86,7 @@ export interface Torre3DProps {
   /** Agentes que lideran el tablero (festejan). */
   lideres: Set<string>;
   piso: PisoTorreId;
-  planta: PlantaPiso;
+  planta: PlantaConDespachos;
   /** Cambia (otro objeto) cada vez que llegás a un piso: la cámara se ubica ahí. */
   entrada: PuntoDeVistaTorre;
   calidad: CalidadEscena;
@@ -346,7 +346,7 @@ function useMateriales() {
       negro: new THREE.MeshStandardMaterial({ color: PALETA.negro, roughness: 0.5 }),
       madera: new THREE.MeshStandardMaterial({ color: PALETA.pisoVeta, roughness: 0.55 }),
       alfombra: new THREE.MeshStandardMaterial({ color: PALETA.alfombra, roughness: 1 }),
-      panelLuz: new THREE.MeshStandardMaterial({ color: PALETA.luzCalida, emissive: PALETA.luzCalida, emissiveIntensity: 0.85, toneMapped: false }),
+
       pantalla: new THREE.MeshBasicMaterial({ toneMapped: false }),
       carpeta: new THREE.MeshStandardMaterial({ color: PALETA.carpeta, roughness: 0.5, metalness: 0.2, emissive: PALETA.oroProfundo, emissiveIntensity: 0.25 }),
       papel: new THREE.MeshStandardMaterial({ color: PALETA.papel, roughness: 0.9 }),
@@ -360,7 +360,7 @@ type Mats = ReturnType<typeof useMateriales>;
 
 // --- Arquitectura del piso ------------------------------------------------------------------------
 
-function Arquitectura({ piso, mats, sombras, alTocarPiso }: { piso: PisoTorreId; mats: Mats; sombras: boolean; alTocarPiso: (x: number, z: number) => void }) {
+function Arquitectura({ piso, despachos, mats, sombras, alTocarPiso }: { piso: PisoTorreId; despachos: PlantaConDespachos["despachos"]; mats: Mats; sombras: boolean; alTocarPiso: (x: number, z: number) => void }) {
   const estilo = estiloDePiso(piso);
   const pisoTex = useTextura(() => texturaPiso(estilo), [piso]);
   const ciudad = useTextura(() => texturaCiudad(PISOS_TORRE.findIndex((p) => p.id === piso) * 7 + 3), [piso]);
@@ -371,6 +371,8 @@ function Arquitectura({ piso, mats, sombras, alTocarPiso }: { piso: PisoTorreId;
   // Materiales del estilo del piso: paredes, columnas, metal y alfombra del pasillo.
   const m = useMemo(
     () => ({
+      luminaria: new THREE.MeshBasicMaterial({ color: estilo.luz, toneMapped: false }),
+      madera: new THREE.MeshStandardMaterial({ color: estilo.tintes.wood ?? estilo.paredClara, roughness: 0.52 }),
       pared: new THREE.MeshStandardMaterial({ color: estilo.pared, roughness: 0.85 }),
       paredClara: new THREE.MeshStandardMaterial({ color: estilo.paredClara, roughness: 0.8 }),
       metal: new THREE.MeshStandardMaterial({ color: estilo.metal, roughness: 0.38, metalness: 0.8 }),
@@ -436,6 +438,28 @@ function Arquitectura({ piso, mats, sombras, alTocarPiso }: { piso: PisoTorreId;
     return { panos, perfiles };
   }, [H]);
 
+  const oficinas = useMemo(() => {
+    const vidrio: Caja3D[] = [];
+    const perfiles: Caja3D[] = [];
+    const luces: Caja3D[] = [];
+    for (const { x, z, lado } of despachos) {
+      const frente = z - lado * 2;
+      vidrio.push({ p: [x, 1.38, z + lado * 2], s: [4.4, 2.76, 0.04] });
+      perfiles.push({ p: [x, 2.82, z], s: [4.5, 0.12, 4.1] });
+      luces.push({ p: [x, 2.74, z], s: [2.3, 0.04, 0.12] });
+      for (const i of [-1, 1]) {
+        const borde = x + i * 2.2;
+        vidrio.push({ p: [borde, 1.38, z], s: [0.04, 2.76, 4] }, { p: [x + i * 1.5, 1.38, frente], s: [1.4, 2.76, 0.04] });
+        for (const dz of [-2, 0, 2]) perfiles.push({ p: [borde, 1.38, z + dz], s: [0.06, 2.76, 0.06] });
+        perfiles.push({ p: [x + i * 0.8, 1.38, frente], s: [0.06, 2.76, 0.06] });
+        for (const y of [0.08, 1.05]) {
+          perfiles.push({ p: [borde, y, z], s: [0.07, 0.045, 4] }, { p: [x + i * 1.5, y, frente], s: [1.4, 0.045, 0.07] });
+        }
+      }
+    }
+    return { vidrio, perfiles, luces };
+  }, [despachos]);
+
   // Ascensor: dos hojas de acero con marco dorado. Escalera: escalones que suben hacia el este.
   const ascensor = useMemo(() => {
     const zc = (ASCENSOR.z0 + ASCENSOR.z1) / 2;
@@ -464,11 +488,35 @@ function Arquitectura({ piso, mats, sombras, alTocarPiso }: { piso: PisoTorreId;
     return { hojas, marco, escalones, baranda };
   }, [H]);
 
-  const paneles = useMemo(() => {
-    const l: Caja3D[] = [];
-    for (let x = PLANTA.x0 + 3; x <= NUCLEO_X - 2; x += 4) for (let z = -9.6; z <= 9.6; z += 3.2) l.push({ p: [x, H - 0.02, z], s: [1.4, 0.03, 0.5] });
-    return l;
-  }, [H]);
+  // Dos lotes instanciados, sin sumar fuentes de luz por módulo.
+  const { paneles, molduras } = useMemo(() => {
+    const paneles: Caja3D[] = [];
+    const molduras: Caja3D[] = [];
+    const y = H - 0.05;
+    for (let x = PLANTA.x0 + 3; x <= NUCLEO_X - 2; x += 4) {
+      for (let z = -9; z <= 9; z += 3) {
+        switch (estilo.techo) {
+          case "casetones":
+            molduras.push({ p: [x, y, z - 1.5], s: [4, 0.16, 0.14] }, { p: [x - 2, y, z], s: [0.14, 0.16, 3] });
+            for (const lado of [-1, 1]) paneles.push({ p: [x, y, z + lado * 0.46], s: [1.6, 0.04, 0.045] });
+            break;
+          case "diagonal":
+            paneles.push({ p: [x, y, z], s: [2.7, 0.04, 0.1], r: (piso === "redes" ? Math.sign(z) : 1) * Math.PI / 5 });
+            break;
+          case "listones":
+            for (let i = 0; i < 8; i++) molduras.push({ p: [x - 2 + i * 0.5, y, z], s: [0.16, 0.16, 3] });
+            paneles.push({ p: [x + 0.25, y, z], s: [0.08, 0.04, 2] });
+            break;
+          case "lineal":
+            paneles.push({ p: [x, y, z], s: [3.94, 0.04, 0.08] });
+            break;
+          case "paneles":
+            paneles.push({ p: [x, y, z], s: [1.4, 0.04, 0.36] });
+        }
+      }
+    }
+    return { paneles, molduras };
+  }, [H, estilo, piso]);
 
   return (
     <group>
@@ -510,11 +558,15 @@ function Arquitectura({ piso, mats, sombras, alTocarPiso }: { piso: PisoTorreId;
           <Cajas items={salaVidriada.perfiles} material={m.metal} />
         </>
       )}
+      <Cajas items={oficinas.vidrio} material={m.cristal} />
+      <Cajas items={oficinas.perfiles} material={m.metal} />
+      <Cajas items={oficinas.luces} material={m.luminaria} />
       <Cajas items={ascensor.hojas} material={mats.grafito} />
       <Cajas items={ascensor.marco} material={mats.oro} />
       <Cajas items={ascensor.escalones} material={m.paredClara} sombra={sombras} />
       <Cajas items={ascensor.baranda} material={mats.oro} />
-      <Cajas items={paneles} material={mats.panelLuz} />
+      <Cajas items={molduras} material={m.madera} />
+      <Cajas items={paneles} material={m.luminaria} />
     </group>
   );
 }
@@ -631,10 +683,10 @@ function Carteles({
             ctx.fillRect(0, 0, 768, 192);
             ctx.fillStyle = PALETA.oro;
             ctx.font = `600 56px ${f}`;
-            ctx.fillText("Informe para el dueño", 40, 88);
+            ctx.fillText("Informe para el dueño", 40, 88, 688);
             ctx.fillStyle = PALETA.textoCartel;
             ctx.font = `400 40px ${f}`;
-            ctx.fillText(paraTuOk === 1 ? "1 entrega espera tu decisión" : paraTuOk > 0 ? `${paraTuOk} entregas esperan tu decisión` : "Nada pendiente", 40, 152);
+            ctx.fillText(paraTuOk === 1 ? "1 entrega espera tu decisión" : paraTuOk > 0 ? `${paraTuOk} entregas esperan tu decisión` : "Nada pendiente", 40, 152, 688);
           })
       : null,
     [f, piso, paraTuOk],
@@ -766,9 +818,20 @@ function Carteles({
 
 // --- Muebles del piso ----------------------------------------------------------------------------
 
-function Equipamiento({ piso, planta, mats, sombras, paraTuOk }: { piso: PisoTorreId; planta: PlantaPiso; mats: Mats; sombras: boolean; paraTuOk: number }) {
+function Equipamiento({ piso, planta, mats, sombras, paraTuOk }: { piso: PisoTorreId; planta: PlantaConDespachos; mats: Mats; sombras: boolean; paraTuOk: number }) {
   const { muebles, monitores, pantallas, carpetas, mostrador } = useMemo(() => {
     const muebles: Mueble[] = decoracion(piso).map((d) => ({ m: d.m, x: d.x, z: d.z, r: d.r, y: d.y, s: d.s }));
+    for (const { x, z, lado } of planta.despachos) {
+      const r = lado === 1 ? Math.PI : 0;
+      muebles.push(
+        { m: "rugRectangle", x, z, s: 1.15 },
+        { m: "desk", x, z: z - 0.28 * lado, r },
+        { m: "chairDesk", x, z: z + 0.56 * lado, r },
+        { m: "laptop", x: x + 0.2, z: z - 0.28 * lado, r, y: 0.77 },
+        { m: "pottedPlant", x: x + 1.65, z: z + 1.46 * lado },
+        { m: "lampRoundFloor", x: x - 1.65, z: z + 1.46 * lado },
+      );
+    }
     const monitores: Caja3D[] = [];
     const pantallas: Caja3D[] = [];
     const carpetas: Caja3D[] = [];
@@ -856,7 +919,8 @@ const Persona = memo(function Persona({
     const m = clonarConEsqueleto(escena) as THREE.Object3D;
     // Cada persona con su tono de piel, pelo, camisa y pantalón (estables según su id).
     const tinte: [RegExp, string][] = [
-      [/shirt|vest/i, p.camisa],
+      [/shirt/i, p.camisa],
+      [/vest|hat/i, p.pantalon],
       [/^skin$/i, p.piel],
       [/hair/i, p.pelo],
       [/pants|^black$/i, p.pantalon],
@@ -924,7 +988,7 @@ const Persona = memo(function Persona({
   const enUso = useRef<"sentar" | "caminar" | "quieto" | "festejar">("sentar");
   useFrame(() => {
     const t = reducido ? 0 : tRef.current;
-    const dt = Math.max(0, t - ultimo.current);
+    const dt = Math.min(0.05, Math.max(0, t - ultimo.current));
     ultimo.current = t;
     const g = grupo.current;
     // Una sola acción a la vez (como la pose sentada original): se cambia solo cuando cambia el modo.
@@ -948,7 +1012,8 @@ const Persona = memo(function Persona({
         usar(pos.fase === "caminando" ? "caminar" : "quieto");
         mixer.update(dt);
         g.position.set(pos.x, 0, pos.z);
-        g.rotation.y = pos.r;
+        const giro = pos.r - g.rotation.y;
+        g.rotation.y += Math.atan2(Math.sin(giro), Math.cos(giro)) * (1 - Math.exp(-dt * 12));
         return;
       }
     }
@@ -1116,7 +1181,8 @@ function Personas({
     tRef.current += Math.min(dt, 0.05);
     if (tRef.current < proximo.current) return;
     proximo.current = tRef.current + 0.5;
-    const ids = cercanosConDetalle(ubicadas, camera.position.x, camera.position.z, 16, 14);
+    // En plantas pequeñas se ven todos los GLB, aun desde el extremo del pasillo.
+    const ids = ubicadas.length <= 16 ? ubicadas.map((p) => p.id) : cercanosConDetalle(ubicadas, camera.position.x, camera.position.z, 20, 16);
     setCerca((prev) => (mismoConjunto(prev, ids) ? prev : ids));
   });
   const conDetalle = useMemo(() => new Set([...cerca, ...paseoDe.keys(), ...festejan]), [cerca, paseoDe, festejan]);
@@ -1241,7 +1307,7 @@ function Recorrido({
     clave.current = "\u0000";
   }, [entrada, destino]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     camera.rotation.order = "YXZ";
     const cam = camera as THREE.PerspectiveCamera;
     const enEscena = () => {
@@ -1273,77 +1339,31 @@ function Recorrido({
     window.addEventListener("keydown", abajo);
     window.addEventListener("keyup", arriba);
     window.addEventListener("blur", soltarTodo);
-    // Arrastrar para mirar: solo después de 4 px (así un clic sigue siendo «ir ahí»). El puntero
-    // queda capturado por el lienzo mientras se arrastra, sin bloquearlo ni esconderlo.
-    const el = gl.domElement;
-    const punteros = new Map<number, { x: number; y: number; x0: number; y0: number; arrastra: boolean }>();
-    let distPellizco = 0;
-    const pd = (e: PointerEvent) => {
-      if (e.pointerType === "mouse" && e.button !== 0) return;
-      punteros.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, arrastra: false });
-    };
-    const pm = (e: PointerEvent) => {
-      const a = punteros.get(e.pointerId);
-      if (!a || pausa.current) return;
-      if (punteros.size === 2) {
-        a.x = e.clientX;
-        a.y = e.clientY;
-        const [u, v] = [...punteros.values()];
-        const d = Math.hypot(u.x - v.x, u.y - v.y);
-        if (distPellizco) mirada.current.fov = THREE.MathUtils.clamp(mirada.current.fov * (distPellizco / d), MIRADA.fovMin, MIRADA.fovMax);
-        distPellizco = d;
-        return;
-      }
-      if (!a.arrastra && Math.hypot(e.clientX - a.x0, e.clientY - a.y0) < 4) return;
-      if (!a.arrastra) {
-        a.arrastra = true;
-        el.setPointerCapture?.(e.pointerId);
-        el.style.cursor = "grabbing";
-      }
-      const dx = e.clientX - a.x;
-      const dy = e.clientY - a.y;
-      a.x = e.clientX;
-      a.y = e.clientY;
-      // Sensibilidad suave y proporcional al zoom: con más zoom, la mirada se mueve menos.
-      const k = (e.pointerType === "touch" ? 0.0042 : 0.0024) * (mirada.current.fov / MIRADA.fov);
-      mirada.current.yaw += dx * k;
-      mirada.current.pitch = THREE.MathUtils.clamp(mirada.current.pitch + dy * k, MIRADA.pitchMin, MIRADA.pitchMax);
-      destino.current = null;
-    };
-    const pu = (e: PointerEvent) => {
-      punteros.delete(e.pointerId);
-      if (punteros.size < 2) distPellizco = 0;
-      if (el.hasPointerCapture?.(e.pointerId)) el.releasePointerCapture(e.pointerId);
-      el.style.cursor = "";
-    };
-    const rueda = (e: WheelEvent) => {
-      if (pausa.current) return;
-      const fov = mirada.current.fov;
-      // En el tope del zoom la rueda vuelve a ser de la página: no se traba el scroll.
-      if ((e.deltaY < 0 && fov <= MIRADA.fovMin + 0.01) || (e.deltaY > 0 && fov >= MIRADA.fovMax - 0.01)) return;
-      e.preventDefault();
-      // Pasos parejos con mouse o trackpad (deltaMode 1 = líneas): sin saltos de golpe.
-      const d = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-      mirada.current.fov = THREE.MathUtils.clamp(fov * Math.exp(THREE.MathUtils.clamp(d, -60, 60) * 0.0018), MIRADA.fovMin, MIRADA.fovMax);
-    };
-    el.addEventListener("pointerdown", pd);
-    el.addEventListener("pointermove", pm);
-    el.addEventListener("pointerup", pu);
-    el.addEventListener("pointercancel", pu);
-    el.addEventListener("wheel", rueda, { passive: false });
     cam.fov = mirada.current.fov;
     cam.updateProjectionMatrix();
     return () => {
       window.removeEventListener("keydown", abajo);
       window.removeEventListener("keyup", arriba);
       window.removeEventListener("blur", soltarTodo);
-      el.removeEventListener("pointerdown", pd);
-      el.removeEventListener("pointermove", pm);
-      el.removeEventListener("pointerup", pu);
-      el.removeEventListener("pointercancel", pu);
-      el.removeEventListener("wheel", rueda);
     };
-  }, [camera, gl, contenedor, destino]);
+  }, [camera, contenedor]);
+
+  useEffect(() => {
+    if (pausado) return;
+    return controlesDeCamara(gl.domElement, (dx, dy, tactil) => {
+      const mi = mirada.current;
+      const k = (tactil ? 0.0042 : 0.0024) * (mi.fov / MIRADA.fov);
+      mi.yaw += dx * k;
+      mi.pitch = THREE.MathUtils.clamp(mi.pitch + dy * k, MIRADA.pitchMin, MIRADA.pitchMax);
+      destino.current = null;
+    }, (factor) => {
+      const mi = mirada.current;
+      const fov = THREE.MathUtils.clamp(mi.fov * factor, MIRADA.fovMin, MIRADA.fovMax);
+      if (mi.fov === fov) return false;
+      mi.fov = fov;
+      return true;
+    });
+  }, [gl, destino, pausado]);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
@@ -1426,12 +1446,12 @@ function Recorrido({
 
 // --- Luces y posproceso ---------------------------------------------------------------------------
 
-function Luces({ calidad, sombras }: { calidad: CalidadEscena; sombras: boolean }) {
+function Luces({ calidad, sombras, luz }: { calidad: CalidadEscena; sombras: boolean; luz: string }) {
   const puntos = calidad === "baja" ? [[-18, 0], [-6, 0], [5, 0]] : [[-22, -6], [-13, -6], [-4, -6], [5, -6], [-22, 6], [-13, 6], [-4, 6], [5, 6]];
   return (
     <>
-      <hemisphereLight args={[PALETA.luzRelleno, PALETA.luzSuelo, 2.1]} />
-      <ambientLight intensity={0.32} />
+      <hemisphereLight args={[PALETA.pantallaRevisa, PALETA.luzSuelo, 1.6]} />
+      <ambientLight intensity={0.6} />
       <directionalLight
         position={[-6, 14, 6]}
         intensity={1.1}
@@ -1449,7 +1469,7 @@ function Luces({ calidad, sombras }: { calidad: CalidadEscena; sombras: boolean 
         shadow-camera-far={40}
       />
       {puntos.map(([x, z]) => (
-        <pointLight key={`${x}:${z}`} position={[x, ALTO_TECHO - 0.3, z]} intensity={15} distance={13} decay={2} color={PALETA.luzCalida} />
+        <pointLight key={`${x}:${z}`} position={[x, ALTO_TECHO - 0.3, z]} intensity={20} distance={13} decay={2} color={luz} />
       ))}
     </>
   );
@@ -1474,11 +1494,18 @@ function Efectos({ calidad, ao }: { calidad: CalidadEscena; ao: boolean }) {
     return c;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gl, scene, camera, calidad, ao]);
-  useEffect(() => {
-    composer.setPixelRatio(dpr);
-    composer.setSize(size.width, size.height);
-  }, [composer, size, gl, dpr]);
-  useEffect(() => () => composer.dispose(), [composer]);
+  useLayoutEffect(() => {
+    // Las dimensiones CSS pueden ser fraccionarias y cambia el DPR al bajar la calidad.
+    // Usar los píxeles físicos reales evita redondear dos veces y deja el viewport completo.
+    const fisico = gl.getDrawingBufferSize(new THREE.Vector2());
+    composer.setPixelRatio(1);
+    composer.setSize(fisico.x, fisico.y);
+    gl.setViewport(0, 0, size.width, size.height);
+  }, [composer, size.width, size.height, gl, dpr]);
+  useEffect(() => () => {
+    composer.passes.forEach((p) => p.dispose());
+    composer.dispose();
+  }, [composer]);
   useFrame((_, dt) => composer.render(dt), 1);
   return null;
 }
@@ -1566,7 +1593,7 @@ function Escena(props: Torre3DProps & { calidad: CalidadEscena }) {
     );
   return (
     <>
-      <Luces calidad={calidad} sombras={sombras} />
+      <Luces calidad={calidad} sombras={sombras} luz={estiloDePiso(piso).luz} />
       <Recorrido
         planta={planta}
         entrada={entrada}
@@ -1581,7 +1608,7 @@ function Escena(props: Torre3DProps & { calidad: CalidadEscena }) {
         alInteractuar={alInteractuar}
       />
       <Suspense fallback={null}>
-        <Arquitectura piso={piso} mats={mats} sombras={sombras} alTocarPiso={(x, z) => (destino.current = [x, z])} />
+        <Arquitectura piso={piso} despachos={planta.despachos} mats={mats} sombras={sombras} alTocarPiso={(x, z) => (destino.current = [x, z])} />
         <Carteles piso={piso} planta={planta} familia={familia} paraTuOk={paraTuOk} bitacora={bitacora} directorio={directorio} tablero={tablero} alInteractuar={alInteractuar} />
         <Equipamiento piso={piso} planta={planta} mats={mats} sombras={sombras} paraTuOk={paraTuOk} />
         <Personas piso={piso} personas={planta.personas} lideres={lideres} sombra={calidad === "alta"} reducido={reducido} hover={hover} alElegir={alElegirPersona} />
@@ -1604,7 +1631,7 @@ export default function Torre3D(props: Torre3DProps) {
             dpr={calidad === "baja" ? 1 : calidad === "media" ? [1, 1.25] : [1, 1.5]}
             frameloop={props.activa ? "always" : "never"}
             resize={{ debounce: { scroll: 50, resize: 0 } }}
-            style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
+            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", touchAction: "none" }}
             camera={{ fov: 66, near: 0.08, far: 90, position: [props.entrada.x, ALTURA_OJOS, props.entrada.z] }}
             gl={{ antialias: calidad !== "alta", powerPreference: "high-performance", toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.2 }}
             onCreated={({ scene }) => {
