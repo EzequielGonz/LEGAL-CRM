@@ -167,8 +167,11 @@ export function leerPropuestaAnotacion(v: unknown): { ok: true; resumen: string;
 }
 
 /** Declaraciones para Gemini (`functionDeclarations`). */
+/** 12/12 (auditoría): Gemini no lee texto libre de las personas (puede traer domicilios u otros datos). */
+export const FUERA_DE_GEMINI = new Set(["chats_que_esperan"]);
+
 export function declaracionesGemini() {
-  return CONEXIONES.map((c) => ({ name: c.nombre, description: c.descripcion, parametersJsonSchema: { type: "object", properties: c.propiedades, required: c.requeridas } }));
+  return CONEXIONES.filter((c) => !FUERA_DE_GEMINI.has(c.nombre)).map((c) => ({ name: c.nombre, description: c.descripcion, parametersJsonSchema: { type: "object", properties: c.propiedades, required: c.requeridas } }));
 }
 
 /** El perfil de los argumentos de una herramienta, o null si falta o no es válido. */

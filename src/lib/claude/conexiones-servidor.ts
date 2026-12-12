@@ -76,7 +76,7 @@ async function ejecutarSinTapar(nombre: string, args: Record<string, unknown>): 
           desde: p.desde,
           motivos: p.motivos,
           sin_respuesta: !!p.sinRespuesta,
-          ultimo_mensaje: p.texto ? String(p.texto).slice(0, 140) : null,
+          ultimo_mensaje: p.texto ? taparDatosPersonales(String(p.texto)).slice(0, 140) : null,
         })),
         hay_mas: q.lista.length > 10,
       };
@@ -94,7 +94,7 @@ async function ejecutarSinTapar(nombre: string, args: Record<string, unknown>): 
       const { data } = await q;
       const filas = (data ?? []) as any[];
       const ids = filas.map((f) => f.contact_id).filter(Boolean);
-      const { data: citas } = ids.length ? await s.from("appointments").select("contact_id, starts_at, status").in("contact_id", ids).gte("starts_at", new Date().toISOString()).order("starts_at", { ascending: true }) : { data: [] as any[] };
+      const { data: citas } = ids.length ? await s.from("appointments").select("contact_id, starts_at, status").in("contact_id", ids).in("area", areas).gte("starts_at", new Date().toISOString()).order("starts_at", { ascending: true }) : { data: [] as any[] };
       return {
         captados: filas.map((f) => ({
           nombre: enmascararNombre(f.contacts?.full_name) || "Sin nombre",

@@ -110,7 +110,7 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
       Promise.resolve(s.from("opportunities").select("contact_id").eq("rubro_id", rubroId).eq("capture_state", "captado").eq("derivation_state", "no_derivado").lt("captured_at", hace24).limit(500)).then(async (r) => {
         const ids = ((r.data ?? []) as any[]).map((o) => o.contact_id).filter(Boolean) as string[];
         if (!ids.length) return 0;
-        const { data } = await s.from("appointments").select("contact_id, status").in("contact_id", ids).gte("starts_at", ahora.toISOString());
+        const { data } = await s.from("appointments").select("contact_id, status").in("contact_id", ids).in("area", areas).gte("starts_at", ahora.toISOString());
         const conCita = new Set(((data ?? []) as any[]).filter((c) => !/cancel/.test(String(c.status ?? ""))).map((c) => c.contact_id));
         return ids.filter((id) => !conCita.has(id)).length;
       }),

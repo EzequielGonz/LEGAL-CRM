@@ -26,7 +26,7 @@ import { leerEstadoGeminiChat, vaciarMemoriaGastoChat } from "@/lib/claude/colab
 import { costoEstimadoUsd, CONFIG_PRESUPUESTO_POR_DEFECTO } from "@/lib/presupuesto/reglas";
 import { busquedasDeUso, citasDeBloques, costoBusquedasUsd, herramientaBusqueda } from "@/lib/claude/busqueda";
 import { AVISO_FALTA_MIGRACION, actualizarChat, crearChat, esIdValido, faltaMigracion, guardarMensaje, leerChat, leerHistorial, marcarReemplazados } from "@/lib/claude/servidor";
-import { HERRAMIENTA_DELEGAR, HERRAMIENTA_PROPONER, ID_GEMINI, declaracionesClaude, declaracionesEspeciales, declaracionesGemini, esGemini, etiquetaConsulta, leerPropuestaAnotacion } from "@/lib/claude/conexiones";
+import { FUERA_DE_GEMINI, HERRAMIENTA_DELEGAR, HERRAMIENTA_PROPONER, ID_GEMINI, declaracionesClaude, declaracionesEspeciales, declaracionesGemini, esGemini, etiquetaConsulta, leerPropuestaAnotacion } from "@/lib/claude/conexiones";
 import { ejecutarConexion } from "@/lib/claude/conexiones-servidor";
 import { identificadorModelo } from "@/lib/agentes/modelo";
 import { llamarGemini } from "@/lib/presupuesto/llamada";
@@ -270,7 +270,7 @@ export async function POST(request: Request) {
             const etiqueta = etiquetaConsulta(nombre, args);
             if (!consultas.includes(etiqueta)) consultas.push(etiqueta);
             enviar({ tipo: "herramienta", etiqueta });
-            respuestas.push({ functionResponse: { ...(x.functionCall.id ? { id: x.functionCall.id } : {}), name: nombre, response: await ejecutarConexion(nombre, args) } });
+            respuestas.push({ functionResponse: { ...(x.functionCall.id ? { id: x.functionCall.id } : {}), name: nombre, response: FUERA_DE_GEMINI.has(nombre) ? { error: "Esa consulta no está disponible para Gemini." } : await ejecutarConexion(nombre, args) } });
           }
           contents.push({ role: "user", parts: respuestas });
         }

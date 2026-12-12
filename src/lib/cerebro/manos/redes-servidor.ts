@@ -98,7 +98,9 @@ export async function leerRedesDelRubro(rubro: Slug): Promise<{ piezasListas: nu
  */
 async function publicacionesDeHoy(rubro: Slug, ahora: Date): Promise<Map<string, number>> {
   const inicio = new Date(`${diaArgentino(ahora)}T03:00:00Z`).toISOString();
-  const { data } = await db().from("empresa_arnes_acciones").select("motivo").eq("rubro", rubro).eq("accion", "publicar_en_redes").eq("permitida", true).gte("created_at", inicio);
+  const { data, error } = await db().from("empresa_arnes_acciones").select("motivo").eq("rubro", rubro).eq("accion", "publicar_en_redes").eq("permitida", true).gte("created_at", inicio);
+  // 12/12 (auditoría): si no se puede leer lo ya publicado, no se publica (nunca se asume cupo libre).
+  if (error) throw new Error("No se pudo leer cuántas publicaciones hubo hoy; no se publica.");
   const porRed = new Map<string, number>(CANALES.map((c) => [c, 0]));
   for (const f of (data ?? []) as { motivo: string | null }[]) {
     const red = CANALES.find((c) => new RegExp(`\\ben ${c}\\.?$`).test(String(f.motivo ?? "").trim()));
@@ -134,7 +136,8 @@ async function aprobacionesDeReels(ids: readonly string[]): Promise<Map<string, 
 async function horariosOcupados(rubro: Slug, ahora: Date, canal: string): Promise<string[]> {
   const desde = new Date(ahora.getTime() - 86_400_000).toISOString();
   const hasta = new Date(ahora.getTime() + 10 * 86_400_000).toISOString();
-  const { data } = await db().from("content_pieces").select("programada_para").eq("rubro_id", RUBRO_IDS[rubro]).in("estado", ["programada", "publicando", "publicada"]).eq("canal", canal).gte("programada_para", desde).lte("programada_para", hasta);
+  const { data, error } = await db().from("content_pieces").select("programada_para").eq("rubro_id", RUBRO_IDS[rubro]).in("estado", ["programada", "publicando", "publicada"]).eq("canal", canal).gte("programada_para", desde).lte("programada_para", hasta);
+  if (error) throw new Error("No se pudo leer el calendario de la marca; no se publica.");
   return ((data ?? []) as { programada_para: string | null }[]).map((f) => f.programada_para).filter((x): x is string => !!x);
 }
 
