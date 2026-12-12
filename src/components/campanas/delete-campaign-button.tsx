@@ -11,14 +11,14 @@ export function DeleteCampaignButton({
   archived = false,
 }: {
   campaignId: string;
-  perfil: string;
+  perfil?: string;
   campaignName: string;
   redirectTo?: string;
   archived?: boolean;
 }) {
   return (
     <ArchiveButton
-      endpoint={`/api/campaigns/${campaignId}/archivo?perfil=${encodeURIComponent(perfil)}`}
+      endpoint={`/api/campaigns/${campaignId}/archivo${perfil ? "?perfil=" + encodeURIComponent(perfil) : ""}`}
       name={campaignName}
       archived={archived}
       kind="campaña"

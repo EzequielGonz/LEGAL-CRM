@@ -16,7 +16,7 @@ export function EntrenamientoCampana({
   resultado,
 }: {
   campaignId: string;
-  perfil: string;
+  perfil?: string;
   entrenamientoDesde: string | null;
   resultado: string | null;
 }) {
