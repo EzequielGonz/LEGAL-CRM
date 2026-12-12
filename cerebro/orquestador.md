@@ -35,10 +35,25 @@ Pedido del dueño (12/12): «claramente necesitamos un orquestador para ese arn�
 | Arreglar un bug o mejorar una pantalla | Agente Claude Code (rama propia) | Rutas protegidas; publica Claude después de los 5 controles |
 | Avisar al dueño | Voz | Solo lo que necesita una decisión suya |
 
+## Estado (12/12, rama del orquestador; sin publicar)
+
+| Pieza | Archivo | Estado |
+|---|---|---|
+| Orquestador puro: sentidos → órdenes priorizadas con órgano, motivo, costo y si va al directorio | `src/lib/cerebro/orquestador.ts` | Hecho, con pruebas (`tests/unitarias/cerebro-orquestador.test.ts`) |
+| Directorio: el Director general preside; votan los jefes de captación, marca y tecnología; 2 de 3 y nunca contra el arnés (el arnés va primero) | `orquestador.ts` (`votarDirectorio`, `planConDirectorio`) | Hecho. El planificador del Director sigue armando el plan; lo grande se vota antes de entrar a la cola |
+| Sentidos de captación (solo conteos) | `src/lib/cerebro/orquestador-servidor.ts` (`leerSentidos`) | Hecho: fríos 14+ días, sin contactar, campañas en pausa y por qué, líneas (calidad, escalón, pausa, cupo), plantillas aprobadas, chats esperando persona, fallas del bot, landings bajas |
+| Mano sobre el motor de campañas | `src/lib/cerebro/manos/campanas-servidor.ts` | Hecho: interruptor leído en el momento, `exigirArnes`, `filtrarDestinatarios`, campaña con `insertarCampanaBorrador` (la misma de Jarvis) y `launchCampaign` |
+| Latido: mirar, recordar, decidir, frenos, ejecutar, aprender, contar | `latidoDelCerebro`, llamado por `/api/oficina/empresa/latido` | Conectado. Después corre el turno de la empresa con sus topes (Gemini USD 5, Claude USD 30) y su horario |
+| Memoria de órdenes, votos e historia diaria de líneas | `supabase/migrations/0711_cerebro_orquestador.sql` | Escrita, **sin aplicar**. Sin ella el latido funciona, pero no recuerda órdenes y toda línea queda en el escalón 0 |
+| Plantillas | Orden aprobada → tarea de texto en la cola de la empresa | Subirla a Meta no está conectado: queda en «Para tu OK» |
+| Cambiar el bot | Orden grande con voto | Sin sentido ni mano conectados (nunca hay versión candidata) |
+| Publicar en redes | — | Sin conectar |
+
+Los interruptores por rubro siguen apagados: con todo apagado, el latido solo mira, anota una vez por día por qué no actuó y corre el turno de la empresa como antes.
+
 ## Qué falta construir (orden)
 
-1. `orquestador.ts` (puro, con pruebas): señales → órdenes ordenadas, con órgano, motivo y costo estimado; reemplaza al planificador del Director (el Director pasa a ser una vista del Cerebro).
-2. Sentidos de captación en el servidor: prospectos fríos por rubro sin contacto en N días, campañas en pausa, líneas con calidad y escalón, plantillas aprobadas por rubro.
-3. Ejecutor del motor de campañas: crea la campaña con la plantilla aprobada y los destinatarios que deja pasar `filtrarDestinatarios`, con el cupo que da `exigirArnes`; anota en `empresa_arnes_acciones`.
-4. Pantalla: en la Oficina, el Cerebro arriba con lo que decidió en el último latido y por qué; cada órgano con su estado.
-5. Prender: VITA primero (una línea, escalón 0), después Marketing, después Coberturas y Autos.
+1. Aplicar 0711 (con el pedido de los dueños).
+2. Pantalla: en la Oficina, el Cerebro arriba con lo que decidió en el último latido y por qué; cada órgano con su estado y las actas del directorio.
+3. Manos que faltan: subir plantillas a Meta, activar versiones del bot (con su sentido de evaluación), publicar en redes.
+4. Prender: VITA primero (una línea, escalón 0), después Marketing, después Coberturas y Autos.
