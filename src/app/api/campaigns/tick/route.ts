@@ -29,7 +29,7 @@ import { dispararEntrenamiento } from "@/lib/agentes/entrenamiento-latido";
 import { tocaCorrer } from "@/lib/agentes/entrenamiento-semanal";
 
 // El análisis de negocios (descargar la web + IA) necesita más de los 10s por defecto.
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /**
  * Endpoint "latido": le da un paso a todas las campañas en curso (manda como

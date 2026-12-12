@@ -131,7 +131,7 @@ export async function POST(request: Request) {
         actualizarSesion(sesion.id, {}).catch(() => null),
       ]);
       vaciarCachePresupuestoClaude();
-      if (estado !== "error" && usadas.length > 0) anotarAlTerminar({ pieza: "claude_code", rol: "sesión", queHizo: `Trabajó en la rama ${sesion.rama} (${resumenDeHerramientas(usadas)}).`, referencia: `sesión ${sesion.id}` });
+      if (estado !== "error") anotarAlTerminar({ pieza: "claude_code", rol: "sesión", queHizo: usadas.length > 0 ? `Trabajó en la rama ${sesion.rama} (${resumenDeHerramientas(usadas)}).` : `Respondió en la sesión de la rama ${sesion.rama}.`, referencia: `sesión ${sesion.id}` });
       if (estado === "error") enviar({ tipo: "error", mensaje: error, sesionId: sesion.id });
       else enviar({ tipo: "fin", sesionId: sesion.id, estado, aviso, costoUsd, tokensEntrada: total.entrada + total.cacheEscritura + total.cacheLectura, tokensSalida: total.salida, precioEstimado: modelo.precio.estimado });
       cerrado = true;

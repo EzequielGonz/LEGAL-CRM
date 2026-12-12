@@ -76,11 +76,15 @@ let _estado: Promise<EstadoClaude> | null = null;
 export function leerEstadoClaude(refrescar = false): Promise<EstadoClaude> {
   if (!_estado || refrescar) {
     _estado = fetch("/api/claude/modelos", { cache: "no-store" })
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error(`respuesta ${r.status}`);
+        return r.json();
+      })
       .then((d) => ({ hayClave: !!d?.hayClave, gemini: d?.gemini ?? null, aviso: d?.aviso ?? null, modelos: Array.isArray(d?.modelos) ? d.modelos : [], predeterminado: d?.predeterminado ?? null, predeterminadoAgente: d?.predeterminadoAgente ?? null, presupuesto: d?.presupuesto ?? null }))
       .catch(() => {
         _estado = null;
-        return { hayClave: false, aviso: "No pude consultar Claude. Probá recargar.", modelos: [], predeterminado: null, presupuesto: null };
+        // 12/12: la clave puede estar bien; lo que falló es la consulta. No se acusa a la clave.
+        return { hayClave: true, aviso: "No pude consultar Claude ahora. Probá de nuevo en unos segundos.", modelos: [], predeterminado: null, presupuesto: null };
       });
   }
   return _estado;
