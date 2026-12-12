@@ -28,4 +28,4 @@ El dueño pidió seguir desde la API del panel para no gastar el uso de Claude C
 | 10 | «Lo que pasó» en Hoy | `src/app/hoy` | Últimas 5 líneas de la bitácora con enlace al Cerebro |
 | 11 | Guía de movimiento | rama `claude-panel/diseno-movimiento-1212` (`DESIGN.md`) | Borrador; aplicar primero en una pantalla de muestra y esperar el «este sí» del dueño |
 
-Informes completos del análisis de 14 analistas: en la sesión de la nube (no se pasaron al repo por tener datos de producción). Lo importante está resumido arriba.
+Detalle completo de los 127 hallazgos confirmados (evidencia, impacto, arreglo y archivos): `reviews/hallazgos-2026-12-12.md`. Las tareas de arriba son las principales; el resto de los hallazgos de código también se arreglan, salvo los que dependen del dueño (líneas, tokens de Meta, revisar retenidos) o necesitan la base (se anotan como pendientes para Claude Code).
