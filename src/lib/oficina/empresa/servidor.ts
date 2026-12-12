@@ -195,6 +195,21 @@ async function leerGastoEmpresa(ahora: Date): Promise<{ gemini: GastoProveedor; 
   return out;
 }
 
+/**
+ * Gasto del mes de la Oficina contra sus topes, para la barra de uso de /claude (12/12). Solo lee lo
+ * que ya existe (la misma función del tablero) y nunca lanza: null si falta la migración o falla.
+ */
+export async function leerUsoOficina(ahora: Date = new Date()): Promise<{ geminiUsd: number; claudeUsd: number; topes: TopesEmpresa } | null> {
+  try {
+    const config = await leerConfigEmpresa();
+    if (!config) return null;
+    const g = await leerGastoEmpresa(ahora);
+    return { geminiUsd: g.gemini.mesUsd, claudeUsd: g.claude.mesUsd, topes: config.topes };
+  } catch {
+    return null;
+  }
+}
+
 /** Gasto de Gemini del mes que no es de la Oficina (bots y resto del panel), en USD. null si no se pudo medir. */
 async function leerGeminiNoOficinaUsd(ahora: Date): Promise<number | null> {
   try {
