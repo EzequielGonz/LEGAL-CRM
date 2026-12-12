@@ -128,3 +128,14 @@ test("09 un fallo al abrir el historial se propaga", async () => {
   };
   await assert.rejects(ultimosMensajes({ from: () => consulta }, "chat-ficticio"), /No se pudo cargar el historial/);
 });
+
+test("10 quitar el logo devuelve null y lo guarda", async () => {
+  const db = await dbDeMarca();
+  try {
+    const { rows } = await db.query("select editar_marca_panel($1, $2, null) as logo", [RUBRO_IDS.juridico, { logo_panel: null }]);
+    assert.deepEqual(rows, [{ logo: null }]);
+    assert.deepEqual((await db.query("select logo_panel from brand_briefs")).rows, [{ logo_panel: null }]);
+  } finally {
+    await db.close();
+  }
+});
