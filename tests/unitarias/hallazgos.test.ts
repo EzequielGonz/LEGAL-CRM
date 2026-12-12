@@ -9,3 +9,12 @@ test("01 rechaza el lote mixto o incompleto y admite repetidos del rubro", () =>
   assert.throws(() => validarSeleccion(["a", "c"], filas, "civil"));
   validarSeleccion(["a", "a"], filas, "penal");
 });
+
+import { validarPedidoCampana } from "@/lib/campanas/perfil-campana";
+
+test("02 editar o archivar requiere perfil coincidente", () => {
+  const req = new Request("https://example.test/api/campaigns/a");
+  assert.equal(validarPedidoCampana("civil", req, null)?.status, 400);
+  assert.equal(validarPedidoCampana("civil", req, { perfil: "marketing" })?.status, 403);
+  assert.equal(validarPedidoCampana("civil", req, { perfil: "juridico" }), null);
+});
