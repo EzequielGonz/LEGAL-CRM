@@ -70,12 +70,21 @@ export default async function Pagina(
   const ver: ClaveResultado = esVistaResultado(searchParams.ver) ? searchParams.ver : "captados";
   const periodo: ClavePeriodoResultado = esPeriodoResultado(searchParams.periodo) ? searchParams.periodo : "semana";
   const pagina = pageFromParam(searchParams.pagina);
-  const r = await leerResultados({ rubroId, areas: AREAS_DE_PERFIL[slug], ver, periodo, pagina });
   const vista = VISTAS_RESULTADO.find((v) => v.clave === ver)!;
   const per = PERIODOS_RESULTADO.find((p) => p.clave === periodo)!;
   const rango = rangoResultado(periodo);
   const href = (v: string, p: string) => `/resultados?perfil=${slug}&ver=${v}&periodo=${p}`;
   const aqui = href(ver, periodo) + (pagina > 1 ? `&pagina=${pagina}` : "");
+  const r = await leerResultados({ rubroId, areas: AREAS_DE_PERFIL[slug], ver, periodo, pagina }).catch((error: unknown) => {
+    console.error("[resultados]", error);
+    return null;
+  });
+  if (!r) return (
+    <div role="alert" className="p-6">
+      <h1 className="font-semibold">No se pudieron cargar los resultados</h1>
+      <a href={aqui} className="underline">Volvé a intentar</a>
+    </div>
+  );
   const chat = (id: string) => conVolver(enlaceConversacion(slug, id), aqui);
   const mayor = r.origenes[0]?.cantidad ?? 0;
   const buscoQuienes = Boolean(searchParams.ver || searchParams.pagina);

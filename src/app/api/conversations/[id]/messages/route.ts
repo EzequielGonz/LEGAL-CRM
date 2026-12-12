@@ -49,27 +49,27 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
   // 11/12 noche (auditoría C8): estados de entrega y audios pasados a texto salen de UNA lectura de los últimos
   // CAMBIOS_RECIENTES mensajes que tienen alguno de los dos (antes: dos lecturas, hasta 200 estados y 50 audios,
   // en cada consulta de cada 5 s). Al abrir el chat (sin ?after) no se leen: los mensajes ya traen esas columnas.
-  const qCambios: any = conAfter
-    ? (supabase.from("messages") as any)
+  const qCambios = conAfter
+    ? supabase.from("messages")
         .select(COLUMNAS_CAMBIOS)
         .eq("conversation_id", params.id)
         .or("delivery_status.not.is.null,audio_texto_estado.not.is.null")
         .order("created_at", { ascending: false })
-        .limit(CAMBIOS_RECIENTES)
-    : Promise.resolve({ data: [] });
+        .limit(CAMBIOS_RECIENTES).returns<FilaCambio[]>()
+    : Promise.resolve({ data: [], error: null });
 
   // 10/12 (revisión de chats): con ?bot=1 también dice si el bot está encendido (después de un envío dudoso, el
   // hilo vuelve a leer el estado real en vez de suponerlo).
   const conBot = searchParams.get("bot") === "1";
-  const [{ data, error }, { data: cambios }, bot] = await Promise.all([
+  const [{ data, error }, { data: cambios, error: errorCambios }, bot] = await Promise.all([
     query,
     qCambios,
     conBot ? supabase.from("conversations").select("ai_enabled").eq("id", params.id).maybeSingle() : Promise.resolve(null),
   ]);
-  const { estados, audios } = repartirCambios(cambios as FilaCambio[] | null, cambiosDesde);
+  const { estados, audios } = repartirCambios(errorCambios ? null : cambios, cambiosDesde);
   if (error) return respuestaErrorInterno(error, "conversations/[id]/messages");
   const aiEnabled = bot && !bot.error && bot.data ? (bot.data as { ai_enabled: boolean | null }).ai_enabled : undefined;
-  return NextResponse.json({ messages: data ?? [], estados, audios, ...(typeof aiEnabled === "boolean" ? { ai_enabled: aiEnabled } : {}) });
+  return NextResponse.json({ messages: data ?? [], estados, audios, parcial: !!errorCambios, ...(typeof aiEnabled === "boolean" ? { ai_enabled: aiEnabled } : {}) });
 }
 
 /**

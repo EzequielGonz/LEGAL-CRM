@@ -1,3 +1,5 @@
+import { esUuid } from "@/lib/rutas/comprobar";
+import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { detainedContactIds } from "@/lib/detention";
 import { cambiosDePrioridad, prioridadDeEnvio, resumenPorGravedad, type FuenteDeDiagnostico } from "@/lib/bases/gravedad";
@@ -93,12 +95,25 @@ export async function baseContacts(baseId: string): Promise<{ ids: string[]; pri
  * Prioridad según lo guardado en cada contacto (selección manual). `area`: la de la campaña;
  * sin área (o fuera de Jurídico) vale la prioridad de siempre.
  */
-export async function contactPriorities(ids: string[], area?: string | null): Promise<Map<string, number>> {
+export class SeleccionInvalida extends Error {}
+
+export function validarSeleccion(ids: string[], filas: { id: string; rubro_id: string | null }[], area: string) {
+  const rubro = AREA_TO_RUBRO_ID[area];
+  const validos = new Set(filas.filter(f => f.rubro_id === rubro).map(f => f.id));
+  if (typeof rubro !== "string" || ids.some(id => !validos.has(id))) {
+    throw new SeleccionInvalida("Hay contactos inexistentes o de otro perfil.");
+  }
+}
+
+export async function contactPriorities(ids: string[], area: string): Promise<Map<string, number>> {
+  if (!ids.every(id => typeof id === "string" && esUuid(id))) throw new SeleccionInvalida("La selección contiene identificadores inválidos.");
   const juridico = esJuridico(area);
   const supabase = createAdminClient();
   const out = new Map<string, number>();
-  for (const part of chunk(ids, ID_CHUNK)) {
-    const { data } = await supabase.from("contacts").select("id, qualification_data").in("id", part);
+  for (const part of chunk(contactosUnicos(ids), ID_CHUNK)) {
+    const { data, error } = await supabase.from("contacts").select("id, rubro_id, qualification_data").in("id", part);
+    if (error) throw error;
+    validarSeleccion(part, data ?? [], area);
     for (const c of (data ?? []) as any[]) {
       out.set(c.id, prioridadSegunArea(juridico, c.qualification_data?.diagnostico, c.qualification_data?.tipo_de_consulta));
     }
@@ -106,12 +121,17 @@ export async function contactPriorities(ids: string[], area?: string | null): Pr
   return out;
 }
 
+export function verificarTanda(error: unknown) {
+  if (error) throw new Error("No se pudo verificar el historial. Volvé a intentar.");
+}
+
 /** Contactados anteriormente, con la evidencia que existe hoy. */
 export async function previouslyContactedIds(ids: string[]): Promise<Set<string>> {
   const supabase = createAdminClient();
   const out = new Set<string>();
   for (const part of chunk(ids, ID_CHUNK)) {
-    const { data } = await supabase.from("opportunities").select("contact_id, contact_state").in("contact_id", part);
+    const { data, error } = await supabase.from("opportunities").select("contact_id, contact_state").in("contact_id", part);
+    verificarTanda(error);
     for (const o of (data ?? []) as any[]) {
       if ((CONTACT_STATE_RANK[o.contact_state] ?? 0) >= CONTACT_STATE_RANK.contactado_sin_respuesta) out.add(o.contact_id);
     }
@@ -140,11 +160,12 @@ export async function planRecipients(contactIds: string[], opts: OpcionesPlan): 
   const inCampaign = new Set<string>();
   if (opts.campaignId) {
     for (const part of chunk(notDetained, ID_CHUNK)) {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("campaign_contacts")
         .select("contact_id")
         .eq("campaign_id", opts.campaignId)
         .in("contact_id", part);
+      verificarTanda(error);
       for (const r of (data ?? []) as any[]) inCampaign.add(r.contact_id);
     }
   }

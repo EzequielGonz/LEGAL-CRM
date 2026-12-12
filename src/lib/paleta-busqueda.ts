@@ -261,8 +261,9 @@ export function esAtajoBuscar(e: { key: string; ctrlKey: boolean; metaKey: boole
 }
 
 /** Mensaje para el lector de pantalla con la cantidad de resultados. */
-export function anuncioResultados(cantidad: number, buscando: boolean): string {
+export function anuncioResultados(cantidad: number, buscando: boolean, error = false): string {
   if (buscando) return "Buscando…";
+  if (error) return cantidad ? `${cantidad} opciones locales. La búsqueda remota falló. Podés reintentar.` : "La búsqueda falló. Podés reintentar.";
   if (cantidad === 0) return "No encontré nada con eso.";
   return cantidad === 1 ? "1 resultado. Usá las flechas y Enter." : `${cantidad} resultados. Usá las flechas y Enter.`;
 }

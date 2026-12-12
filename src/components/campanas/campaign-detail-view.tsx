@@ -195,6 +195,7 @@ export async function CampaignDetailView({
             {" · "}envía de lunes a sábado, de {hours.start} a {hours.end}hs (Arg.)
           </p>
           <EntrenamientoCampana
+            perfil={rubroDe(backHref)}
             campaignId={campaign.id}
             entrenamientoDesde={(campaign as any).entrenamiento_desde ?? null}
             resultado={(campaign as any).resultado_semana ?? null}
@@ -211,6 +212,7 @@ export async function CampaignDetailView({
           />
           <span className="solo-avanzado">
           <DeleteCampaignButton
+            perfil={rubroDe(backHref)}
             campaignId={campaign.id}
             campaignName={campaign.name}
             archived={!!campaign.archived_at}

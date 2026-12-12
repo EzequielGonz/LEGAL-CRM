@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { attachRecipients, baseContacts, contactPriorities, planRecipients, planSummary } from "@/lib/campaign-recipients";
+import { attachRecipients, baseContacts, contactPriorities, SeleccionInvalida, planRecipients, planSummary } from "@/lib/campaign-recipients";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { validarEleccionWasender } from "@/lib/wasender/campanas";
@@ -125,6 +125,50 @@ export async function POST(request: Request) {
     templateName = tpl.name;
   }
 
+  if (!base_id && contact_ids !== undefined && !Array.isArray(contact_ids)) {
+    return NextResponse.json({ error: "Selección inválida" }, { status: 400 });
+  }
+  // Destinatarios: de una base completa (base_id) o de una selección
+  // (contact_ids). Un solo criterio para los dos casos (ver
+  // src/lib/campaign-recipients.ts): los detenidos nunca entran y los ya
+  // contactados quedan afuera salvo decisión explícita. La campaña queda en
+  // borrador: crearla no envía nada. La prioridad de envío sale de la lesión
+  // ("diagnostico"/"tipo_de_consulta"): fractura, muerte o amputación van
+  // primero — ver computeCampaignPriority.
+  let plan: Awaited<ReturnType<typeof planRecipients>> | null = null;
+  try {
+    if (base_id || (Array.isArray(contact_ids) && contact_ids.length > 0)) {
+      let ids: string[] = [];
+      let priority = new Map<string, number>();
+      let filasSinContacto = 0;
+      if (base_id) {
+        const { data: base, error } = await supabase.from("imported_bases").select("id, area").eq("id", base_id).maybeSingle();
+        if (error) throw error;
+        if (!base || base.area !== channel.area) {
+          return NextResponse.json(
+            { error: "La base no es de este perfil o no existe." },
+            { status: 400 }
+          );
+        }
+        const bc = await baseContacts(base_id);
+        ids = bc.ids;
+        priority = bc.priority;
+        filasSinContacto = bc.filasSinContacto;
+      } else {
+        ids = contact_ids as string[];
+        priority = await contactPriorities(ids, channel.area);
+      }
+      plan = await planRecipients(ids, {
+        includePreviouslyContacted: include_previously_contacted === true,
+        priority,
+        filasSinContacto,
+      });
+    }
+  } catch (err) {
+    if (err instanceof SeleccionInvalida) return NextResponse.json({ error: err.message }, { status: 400 });
+    return NextResponse.json({ error: "No se pudieron verificar los destinatarios. Volvé a intentar." }, { status: 503 });
+  }
+
   const { data: campaign, error } = await supabase
     .from("campaigns")
     .insert({
@@ -165,41 +209,9 @@ export async function POST(request: Request) {
 
   if (error) return respuestaErrorInterno(error, "campaigns");
 
-  // Destinatarios: de una base completa (base_id) o de una selección
-  // (contact_ids). Un solo criterio para los dos casos (ver
-  // src/lib/campaign-recipients.ts): los detenidos nunca entran y los ya
-  // contactados quedan afuera salvo decisión explícita. La campaña queda en
-  // borrador: crearla no envía nada. La prioridad de envío sale de la lesión
-  // ("diagnostico"/"tipo_de_consulta"): fractura, muerte o amputación van
-  // primero — ver computeCampaignPriority.
   let destinatarios: ReturnType<typeof planSummary> | null = null;
   try {
-    if (base_id || (Array.isArray(contact_ids) && contact_ids.length > 0)) {
-      let ids: string[] = [];
-      let priority = new Map<string, number>();
-      let filasSinContacto = 0;
-      if (base_id) {
-        const { data: base } = await supabase.from("imported_bases").select("id, area").eq("id", base_id).maybeSingle();
-        if (!base || base.area !== channel.area) {
-          return NextResponse.json(
-            { campaign, warning: "Campaña creada sin destinatarios: la base no es de este perfil o no existe." },
-            { status: 207 }
-          );
-        }
-        const bc = await baseContacts(base_id);
-        ids = bc.ids;
-        priority = bc.priority;
-        filasSinContacto = bc.filasSinContacto;
-      } else {
-        ids = contact_ids as string[];
-        priority = await contactPriorities(ids, channel.area);
-      }
-      const plan = await planRecipients(ids, {
-        campaignId: campaign.id,
-        includePreviouslyContacted: include_previously_contacted === true,
-        priority,
-        filasSinContacto,
-      });
+    if (plan) {
       await attachRecipients(campaign.id, plan);
       destinatarios = planSummary(plan);
     }

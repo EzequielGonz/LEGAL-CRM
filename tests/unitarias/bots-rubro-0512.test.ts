@@ -236,6 +236,6 @@ test("toda ruta de /api/agentes pide el perfil (salvo ajuste, que es de mantenim
     if (d === "ajuste") continue;
     let codigo = "";
     try { codigo = readFileSync(`src/app/api/agentes/${d}/route.ts`, "utf8"); } catch { continue; }
-    assert.match(codigo, /soloDelPerfil|perfilDe\(|body\.perfil in RUBRO_IDS|perfil in RUBRO_IDS/, `la ruta ${d} tiene que comprobar el perfil`);
+    assert.match(codigo, /soloDelPerfil|esSlugPerfil|perfilDe\(|body\.perfil in RUBRO_IDS|perfil in RUBRO_IDS/, `la ruta ${d} tiene que comprobar el perfil`);
   }
 });
