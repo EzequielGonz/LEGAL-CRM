@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { attachRecipients, baseContacts, contactPriorities, planRecipients, planSummary } from "@/lib/campaign-recipients";
+import { attachRecipients, baseContacts, contactPriorities, SeleccionInvalida, planRecipients, planSummary } from "@/lib/campaign-recipients";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { validarEleccionWasender } from "@/lib/wasender/campanas";
@@ -125,6 +125,17 @@ export async function POST(request: Request) {
     templateName = tpl.name;
   }
 
+  let manual = new Map<string, number>();
+  if (!base_id && contact_ids !== undefined) {
+    if (!Array.isArray(contact_ids)) return NextResponse.json({ error: "Selección inválida" }, { status: 400 });
+    try {
+      manual = await contactPriorities(contact_ids, channel.area);
+    } catch (err) {
+      if (err instanceof SeleccionInvalida) return NextResponse.json({ error: err.message }, { status: 400 });
+      return respuestaErrorInterno(err, "campaigns", 503);
+    }
+  }
+
   const { data: campaign, error } = await supabase
     .from("campaigns")
     .insert({
@@ -192,7 +203,7 @@ export async function POST(request: Request) {
         filasSinContacto = bc.filasSinContacto;
       } else {
         ids = contact_ids as string[];
-        priority = await contactPriorities(ids, channel.area);
+        priority = manual;
       }
       const plan = await planRecipients(ids, {
         campaignId: campaign.id,

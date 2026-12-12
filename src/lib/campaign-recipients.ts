@@ -1,3 +1,4 @@
+import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { detainedContactIds } from "@/lib/detention";
 import { cambiosDePrioridad, prioridadDeEnvio, resumenPorGravedad, type FuenteDeDiagnostico } from "@/lib/bases/gravedad";
@@ -93,12 +94,24 @@ export async function baseContacts(baseId: string): Promise<{ ids: string[]; pri
  * Prioridad según lo guardado en cada contacto (selección manual). `area`: la de la campaña;
  * sin área (o fuera de Jurídico) vale la prioridad de siempre.
  */
-export async function contactPriorities(ids: string[], area?: string | null): Promise<Map<string, number>> {
+export class SeleccionInvalida extends Error {}
+
+export function validarSeleccion(ids: string[], filas: { id: string; rubro_id: string | null }[], area: string) {
+  const rubro = AREA_TO_RUBRO_ID[area];
+  const validos = new Set(filas.filter(f => f.rubro_id === rubro).map(f => f.id));
+  if (typeof rubro !== "string" || ids.some(id => !validos.has(id))) {
+    throw new SeleccionInvalida("Hay contactos inexistentes o de otro perfil.");
+  }
+}
+
+export async function contactPriorities(ids: string[], area: string): Promise<Map<string, number>> {
   const juridico = esJuridico(area);
   const supabase = createAdminClient();
   const out = new Map<string, number>();
-  for (const part of chunk(ids, ID_CHUNK)) {
-    const { data } = await supabase.from("contacts").select("id, qualification_data").in("id", part);
+  for (const part of chunk(contactosUnicos(ids), ID_CHUNK)) {
+    const { data, error } = await supabase.from("contacts").select("id, rubro_id, qualification_data").in("id", part);
+    if (error) throw error;
+    validarSeleccion(part, data ?? [], area);
     for (const c of (data ?? []) as any[]) {
       out.set(c.id, prioridadSegunArea(juridico, c.qualification_data?.diagnostico, c.qualification_data?.tipo_de_consulta));
     }

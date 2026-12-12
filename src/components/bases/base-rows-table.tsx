@@ -130,7 +130,7 @@ export function BaseRowsTable({
       const res = await fetch("/api/campaigns/plan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...target, include_previously_contacted: includePrev }),
+        body: JSON.stringify({ ...target, channel_id: channelId, include_previously_contacted: includePrev }),
       });
       const data = await res.json().catch(() => ({}));
       setPlan(res.ok ? data.plan : null);
@@ -138,7 +138,7 @@ export function BaseRowsTable({
     } finally {
       setPlanLoading(false);
     }
-  }, [target, includePrev, scope, selected.size]);
+  }, [target, channelId, includePrev, scope, selected.size]);
 
   useEffect(() => {
     if (showCampaignForm) loadPlan();
