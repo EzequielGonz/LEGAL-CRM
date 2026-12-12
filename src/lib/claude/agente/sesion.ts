@@ -18,7 +18,7 @@ import { crearRama, hayTokenGithub, shaDeRama } from "@/lib/github/repo";
 import { nombreRamaSesion, RAMA_PRINCIPAL } from "@/lib/claude-code/ramas";
 import { actualizarSesion as actualizarSesionCode, crearSesion as crearSesionCode } from "@/lib/claude-code/servidor";
 import { RUTA_REPO, URL_REPO, mensajeInicial } from "./definicion";
-import { decidirPedido, montoLista, pasoDeEvento, presupuestoSesion, presupuestoSesionUsd, taparTexto, textoConPreferencia, tituloDeSesion, type Clasificacion, type Paso, type PreferenciaIA } from "./reglas";
+import { conectorDeNombre, decidirPedido, esperaPermiso, montoLista, pasoDeEvento, pedidoDeEvento, presupuestoSesion, presupuestoSesionUsd, resumenDelPedido, textoConPreferencia, tituloDeConfirmacion, tituloDeSesion, type Clasificacion, type Paso, type Pedido, type PreferenciaIA } from "./reglas";
 import { anotarCostoSesion, configLista, crearSesionAgente, leerAccionPorEvento, leerConfig, moverAccion, reclamarAccion, type AccionAgente, type SesionAgente } from "./servidor";
 import { ejecutarHerramientaAgente, type SalidaHerramienta } from "./herramientas-servidor";
 import { centavosDeMonto } from "./reglas";
@@ -108,7 +108,7 @@ export async function interrumpir(sesion: SesionAgente): Promise<void> {
 
 export type PasoUI =
   | Paso
-  | { id: string; tipo: "confirmacion"; accionId: string; nombre: string; titulo: string; detalle: string; motivo: string; categoria: Clasificacion["categoria"]; estado: string }
+  | { id: string; tipo: "confirmacion"; accionId: string; nombre: string; conector: string | null; funcion: string; titulo: string; detalle: string; motivo: string; categoria: Clasificacion["categoria"]; estado: string }
   | { id: string; tipo: "propuesta"; propuesta: SalidaHerramienta["propuestas"][number] }
   | { id: string; tipo: "texto_parcial"; eventoId: string; texto: string };
 
@@ -126,17 +126,25 @@ async function responderHerramienta(sesion: SesionAgente, eventoId: string, s: {
   await ma().events.send(sesion.ma_sesion_id, { events: [{ type: "user.custom_tool_result", custom_tool_use_id: eventoId, content: [{ type: "text", text: s.texto }], is_error: s.esError }] });
 }
 
-const resumenPedido = (nombre: string, entrada: unknown): string => {
-  const e = (entrada ?? {}) as Record<string, unknown>;
-  if (nombre === "bash") return taparTexto(String(e.command ?? "")).slice(0, 2000);
-  return taparTexto(JSON.stringify(e)).slice(0, 2000);
-};
-
 function pasoConfirmacion(a: AccionAgente, motivo: string, categoria: Clasificacion["categoria"]): PasoUI {
-  return { id: `conf-${a.evento_id}`, tipo: "confirmacion", accionId: a.id, nombre: a.nombre, titulo: a.tipo === "comando" ? "Quiere ejecutar un comando" : `Quiere usar ${a.nombre}`, detalle: a.resumen, motivo, categoria, estado: a.estado };
+  const mcp = conectorDeNombre(a.nombre);
+  return {
+    id: `conf-${a.evento_id}`,
+    tipo: "confirmacion",
+    accionId: a.id,
+    nombre: a.nombre,
+    conector: mcp?.conector ?? null,
+    funcion: mcp?.funcion ?? a.nombre,
+    titulo: tituloDeConfirmacion(a.tipo, a.nombre),
+    detalle: a.resumen,
+    motivo,
+    categoria,
+    estado: a.estado,
+  };
 }
 
 const PLAZO_REINTENTO_MS = 120_000;
+const vencida = (a: AccionAgente) => Date.now() - new Date(a.created_at).getTime() > PLAZO_REINTENTO_MS;
 
 /** Ejecuta una custom tool ya reclamada y responde al agente. */
 async function correrHerramienta(sesion: SesionAgente, accion: AccionAgente, nombre: string, entrada: unknown, memoria: MemoriaCanal): Promise<PasoUI[]> {
@@ -147,75 +155,101 @@ async function correrHerramienta(sesion: SesionAgente, accion: AccionAgente, nom
   return r.propuestas.map((p) => ({ id: `prop-${p.id}`, tipo: "propuesta" as const, propuesta: p }));
 }
 
-/** Lo que recuerda un canal abierto (nombres vistos, para que la búsqueda en internet no los use). */
+/** Lo que recuerda un canal abierto. */
 export interface MemoriaCanal {
+  /** Nombres vistos, para que la búsqueda en internet no los use. */
   nombres: string[];
+  /** Pedidos que ya tienen su `user.tool_confirmation` en el historial (no se reenvía). */
+  confirmados?: Set<string>;
 }
 
 /**
- * Atiende un pedido del agente que espera respuesta (comando con «ask» o
- * custom tool). Idempotente: el id del evento es el candado (dos pestañas no
- * hacen dos veces lo mismo). Devuelve los pasos extra para la pantalla.
+ * Retoma una custom tool del panel que quedó a mitad (se cortó el servidor):
+ * permitida sin correr, colgada ejecutando o hecha sin respuesta. El candado
+ * es el cambio de estado en la base: una sola pestaña la corre.
  */
-export async function atenderPedido(sesion: SesionAgente, ev: any, memoria: MemoriaCanal): Promise<PasoUI[]> {
-  const esComando = ev.type === "agent.tool_use";
-  const nombre = String(ev.name ?? "");
-  const pide = ev.evaluated_permission === "ask";
-  if (esComando && !pide) return [];
-
-  // Comandos (y custom tools con «ask»): clasificar; lo delicado espera el botón.
-  if (pide) {
-    const d = decidirPedido({ tipo: esComando ? "comando" : "herramienta", nombre, entrada: ev.input, ramaSesion: sesion.rama });
-    const estadoInicial = d.decision === "permitir" ? "permitida" : d.decision === "bloquear" ? "denegada" : "pendiente";
-    const nueva = await reclamarAccion({ sesion_id: sesion.id, evento_id: ev.id, tipo: esComando ? "comando" : "herramienta", nombre, resumen: resumenPedido(nombre, ev.input), motivo: d.motivo, estado: estadoInicial });
-    const accion = nueva ?? (await leerAccionPorEvento(ev.id));
-    if (!accion) return [];
-    if (!nueva) {
-      // Ya estaba: si sigue pendiente, se vuelve a mostrar el botón; si se decidió, se reenvía la decisión (idempotente para Anthropic).
-      if (accion.estado === "pendiente") return [pasoConfirmacion(accion, accion.motivo ?? d.motivo, d.categoria)];
-      return [];
-    }
-    if (d.decision === "permitir") {
-      if (esComando) await confirmar(sesion, ev.id, true);
-      else {
-        await confirmar(sesion, ev.id, true);
-        return correrHerramienta(sesion, accion, nombre, ev.input, memoria);
-      }
-      return [];
-    }
-    if (d.decision === "bloquear") {
-      await confirmar(sesion, ev.id, false, d.motivo);
-      return [{ id: `bloq-${ev.id}`, tipo: "estado", titulo: `Frenado: ${d.motivo}`, error: true }];
-    }
-    return [pasoConfirmacion(accion, d.motivo, d.categoria)];
-  }
-
-  // Custom tool que responde el servidor sin botón (las que cambian algo dejan una propuesta).
-  const nueva = await reclamarAccion({ sesion_id: sesion.id, evento_id: ev.id, tipo: "herramienta", nombre, resumen: resumenPedido(nombre, ev.input), motivo: null, estado: "ejecutando" });
-  if (nueva) return correrHerramienta(sesion, nueva, nombre, ev.input, memoria);
-  const previa = await leerAccionPorEvento(ev.id);
-  if (!previa) return [];
-  // Quedó colgada (se cortó el servidor a mitad): pasado el plazo, la retoma una sola pestaña.
-  if (previa.estado === "ejecutando" && Date.now() - new Date(previa.created_at).getTime() > PLAZO_REINTENTO_MS) {
-    if (await moverAccion(previa.id, ["ejecutando"], "error")) return correrHerramienta(sesion, previa, nombre, ev.input, memoria);
-  }
-  if (previa.estado === "hecha" && previa.resultado && typeof (previa.resultado as any).texto === "string") {
+async function retomarHerramienta(sesion: SesionAgente, accion: AccionAgente, pedido: Pedido, memoria: MemoriaCanal): Promise<PasoUI[]> {
+  if (accion.estado === "permitida" && (await moverAccion(accion.id, ["permitida"], "ejecutando"))) return correrHerramienta(sesion, accion, pedido.funcion, pedido.entrada, memoria);
+  if (accion.estado === "ejecutando" && vencida(accion) && (await moverAccion(accion.id, ["ejecutando"], "error"))) return correrHerramienta(sesion, accion, pedido.funcion, pedido.entrada, memoria);
+  if (accion.estado === "hecha" && accion.resultado && typeof (accion.resultado as any).texto === "string") {
     // Hecha pero quizá no llegó la respuesta: se reenvía (si ya llegó, Anthropic la ignora o responde error, sin efecto).
-    await responderHerramienta(sesion, ev.id, { texto: (previa.resultado as any).texto, esError: Boolean((previa.resultado as any).es_error) }).catch(() => null);
+    await responderHerramienta(sesion, accion.evento_id, { texto: (accion.resultado as any).texto, esError: Boolean((accion.resultado as any).es_error) }).catch(() => null);
   }
   return [];
 }
 
-/** El dueño apretó «Permitir» o «No». */
+/**
+ * Un pedido que ya estaba anotado. Si sigue pendiente, vuelve el botón. Si el
+ * dueño (o la regla) ya decidió pero Anthropic lo sigue esperando (la
+ * respuesta no llegó porque se cortó el servidor), se reenvía la decisión:
+ * así ninguna sesión queda esperando sin botón.
+ */
+async function retomarPedido(sesion: SesionAgente, accion: AccionAgente, pedido: Pedido, d: Clasificacion, memoria: MemoriaCanal, enEspera: boolean): Promise<PasoUI[]> {
+  if (accion.estado === "pendiente") return [pasoConfirmacion(accion, accion.motivo ?? d.motivo, d.categoria)];
+  if (!enEspera) return [];
+  const permitida = accion.estado !== "denegada";
+  if (!memoria.confirmados?.has(accion.evento_id)) await confirmar(sesion, accion.evento_id, permitida, permitida ? undefined : (accion.motivo ?? undefined)).catch(() => null);
+  if (permitida && pedido.clase === "herramienta") return retomarHerramienta(sesion, accion, pedido, memoria);
+  return [];
+}
+
+/**
+ * Atiende un pedido del agente que espera respuesta: comando, herramienta del
+ * agente o conector MCP con «ask», o custom tool del panel. Idempotente: el id
+ * del evento es el candado (dos pestañas no hacen dos veces lo mismo).
+ * `enEspera`: Anthropic lo lista como pendiente en el último «requires_action».
+ * Devuelve los pasos extra para la pantalla.
+ */
+export async function atenderPedido(sesion: SesionAgente, ev: any, memoria: MemoriaCanal, enEspera = false): Promise<PasoUI[]> {
+  const pedido = pedidoDeEvento(ev);
+  if (!pedido) return [];
+  const pide = ev.evaluated_permission === "ask";
+
+  if (!pide) {
+    // Comandos y conectores que no piden permiso ya corrieron (o los frenó Anthropic): nada que responder.
+    if (pedido.clase !== "herramienta") return [];
+    // Custom tool que Anthropic rechazó: no se corre ni se responde (documentación).
+    if (ev.evaluated_permission === "deny") return [];
+    // Custom tool que responde el servidor sin botón (las que cambian algo dejan una propuesta).
+    const nueva = await reclamarAccion({ sesion_id: sesion.id, evento_id: ev.id, tipo: "herramienta", nombre: pedido.nombre, resumen: resumenDelPedido(pedido), motivo: null, estado: "ejecutando" });
+    if (nueva) return correrHerramienta(sesion, nueva, pedido.funcion, pedido.entrada, memoria);
+    const previa = await leerAccionPorEvento(ev.id);
+    return previa ? retomarHerramienta(sesion, previa, pedido, memoria) : [];
+  }
+
+  // Con «ask»: bash pasa por el clasificador; conectores y lo demás esperan el botón.
+  const d = decidirPedido({ tipo: pedido.clase === "conector" ? "conector" : pedido.tipoAccion, nombre: pedido.funcion, conector: pedido.conector, entrada: pedido.entrada, ramaSesion: sesion.rama });
+  const estadoInicial = d.decision === "permitir" ? "permitida" : d.decision === "bloquear" ? "denegada" : "pendiente";
+  const nueva = await reclamarAccion({ sesion_id: sesion.id, evento_id: ev.id, tipo: pedido.tipoAccion, nombre: pedido.nombre, resumen: resumenDelPedido(pedido), motivo: d.motivo.slice(0, 300), estado: estadoInicial });
+  if (!nueva) {
+    const previa = await leerAccionPorEvento(ev.id);
+    if (!previa) throw new Error("no pude anotar el pedido");
+    return retomarPedido(sesion, previa, pedido, d, memoria, enEspera);
+  }
+  if (d.decision === "permitir") {
+    await confirmar(sesion, ev.id, true);
+    if (pedido.clase === "herramienta" && (await moverAccion(nueva.id, ["permitida"], "ejecutando"))) return correrHerramienta(sesion, nueva, pedido.funcion, pedido.entrada, memoria);
+    return [];
+  }
+  if (d.decision === "bloquear") {
+    await confirmar(sesion, ev.id, false, d.motivo);
+    return [{ id: `bloq-${ev.id}`, tipo: "estado", titulo: `Frenado: ${d.motivo}`, error: true }];
+  }
+  return [pasoConfirmacion(nueva, d.motivo, d.categoria)];
+}
+
+/** El dueño apretó «Permitir» o «No permitir». */
 export async function decidirAccion(sesion: SesionAgente, accion: AccionAgente, permitir: boolean, memoria: MemoriaCanal = { nombres: [] }): Promise<PasoUI[]> {
   if (accion.estado !== "pendiente") throw new ErrorAgente(409, "Esa confirmación ya se respondió.");
   if (!(await moverAccion(accion.id, ["pendiente"], permitir ? "permitida" : "denegada"))) throw new ErrorAgente(409, "Esa confirmación ya se respondió.");
-  await confirmar(sesion, accion.evento_id, permitir, permitir ? undefined : "El dueño apretó «No». No lo hagas; explicale otra forma o preguntale.");
-  if (permitir && accion.tipo === "herramienta") {
-    // Custom tool con «ask»: confirmada, la responde el servidor.
+  await confirmar(sesion, accion.evento_id, permitir, permitir ? undefined : "El dueño apretó «No permitir». No lo hagas; explicale otra forma o preguntale.");
+  if (permitir && accion.tipo === "herramienta" && !conectorDeNombre(accion.nombre)) {
+    // Custom tool con «ask»: confirmada, la responde el servidor (con candado: una sola vez).
     const ev = await ma().events.list(sesion.ma_sesion_id, { types: ["agent.custom_tool_use"], order: "desc", limit: 50 });
     for await (const e of ev) {
-      if ((e as any).id === accion.evento_id) return correrHerramienta(sesion, { ...accion, estado: "permitida" }, accion.nombre, (e as any).input, memoria);
+      if ((e as any).id !== accion.evento_id) continue;
+      if (!(await moverAccion(accion.id, ["permitida"], "ejecutando"))) return [];
+      return correrHerramienta(sesion, { ...accion, estado: "ejecutando" }, accion.nombre, (e as any).input, memoria);
     }
   }
   return [];
@@ -230,15 +264,19 @@ export async function registrarUso(sesion: SesionAgente, ev: any): Promise<void>
   if (costo > 0) await anotarCostoSesion(sesion, costo);
 }
 
-/** Pasos de un evento (con lo que pide el agente ya atendido). */
-export async function procesarEvento(sesion: SesionAgente, ev: any, memoria: MemoriaCanal, respondido: boolean): Promise<PasoUI[]> {
+/**
+ * Pasos de un evento (con lo que pide el agente ya atendido). Se atiende todo
+ * lo que espera permiso (comandos, herramientas del agente y conectores MCP) y
+ * las custom tools del panel. `enEspera`: Anthropic lo lista como pendiente.
+ */
+export async function procesarEvento(sesion: SesionAgente, ev: any, memoria: MemoriaCanal, respondido: boolean, enEspera = false): Promise<PasoUI[]> {
   const pasos: PasoUI[] = [];
   const paso = pasoDeEvento(ev);
   if (paso) pasos.push(paso);
   if (ev?.type === "session.usage") await registrarUso(sesion, ev);
-  if (!respondido && (ev?.type === "agent.custom_tool_use" || (ev?.type === "agent.tool_use" && ev?.evaluated_permission === "ask"))) {
+  if (!respondido && (ev?.type === "agent.custom_tool_use" || esperaPermiso(ev))) {
     try {
-      pasos.push(...(await atenderPedido(sesion, ev, memoria)));
+      pasos.push(...(await atenderPedido(sesion, ev, memoria, enEspera)));
     } catch (err) {
       console.error("[agente/pedido]", err instanceof Error ? err.message : err);
       pasos.push({ id: `err-${ev.id}`, tipo: "error", titulo: "No pude atender un pedido del agente", detalle: "Se vuelve a intentar al reconectar.", error: true });
