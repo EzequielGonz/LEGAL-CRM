@@ -16,14 +16,14 @@
 .emp-horario { margin: 0; font-size: 0.82rem; color: var(--emp-sutil); text-align: right; max-width: 32ch; }
 @media (max-width: 860px) { .emp-horario { text-align: left; } }
 
-.emp-boton, .emp-interruptor { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 18px; border-radius: 14px; font: 600 0.9rem/1 var(--cz-f, system-ui), sans-serif; cursor: pointer; transition: transform 0.16s ease, box-shadow 0.16s ease; }
+.emp-boton, .emp-interruptor { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 18px; border-radius: 14px; font: 600 0.9rem/1 var(--cz-f, system-ui), sans-serif; cursor: pointer; transition: transform var(--mv-rapido) ease, box-shadow var(--mv-rapido) ease; }
 .emp-boton { border: 1px solid #ffffff30; background: linear-gradient(145deg, #f3d88f, #c9a45a); color: #1b1408; box-shadow: 0 10px 24px -14px #e9c677; }
 .emp-interruptor { border: 1px solid var(--emp-borde); background: linear-gradient(145deg, #23202e, #17151f); color: var(--emp-texto); }
 .emp-boton:hover:not(:disabled), .emp-interruptor:hover:not(:disabled) { transform: translateY(-1px); }
 .emp-boton:disabled, .emp-interruptor:disabled { opacity: 0.55; cursor: not-allowed; }
 .emp-boton:focus-visible, .emp-interruptor:focus-visible, .emp-topes summary:focus-visible, .emp-topes input:focus-visible, .emp-enlace:focus-visible { outline: 2px solid var(--emp-oro); outline-offset: 3px; }
-.emp-interruptor-riel { position: relative; width: 40px; height: 22px; border-radius: 999px; background: #3a3548; transition: background 0.2s; }
-.emp-interruptor-riel span { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #f6efe2; transition: transform 0.2s; }
+.emp-interruptor-riel { position: relative; width: 40px; height: 22px; border-radius: 999px; background: #3a3548; transition: background var(--mv-base); }
+.emp-interruptor-riel span { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #f6efe2; transition: transform var(--mv-base); }
 .emp-interruptor[aria-checked="true"] .emp-interruptor-riel { background: #3f8f6a; }
 .emp-interruptor[aria-checked="true"] .emp-interruptor-riel span { transform: translateX(18px); }
 
@@ -73,7 +73,7 @@
 .emp-medidor-linea { margin: 8px 0 4px; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
 .emp-medidor-aviso { margin: 8px 0 0; font-size: 0.78rem; color: #fbe6c2; }
 .emp-barra { height: 8px; border-radius: 999px; background: #2a2635; overflow: hidden; }
-.emp-barra i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #c9a45a, #f3d88f); transition: width 0.4s ease; }
+.emp-barra i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #c9a45a, #f3d88f); transition: width var(--mv-lento) ease; }
 .emp-medidor[data-estado="cortado"] .emp-barra i { background: linear-gradient(90deg, #c4604f, #ff9a8a); }
 .emp-bots { margin: 10px 0 0; font-size: 0.82rem; color: var(--emp-sutil); }
 .emp-bots-pausa { color: #ffd9d2; }

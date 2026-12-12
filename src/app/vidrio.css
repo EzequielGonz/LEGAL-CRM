@@ -149,7 +149,7 @@ main#contenido :is(div, section)[class~="rounded-2xl"][class~="border"]:is([clas
   border-radius: inherit;
   background: radial-gradient(260px circle at var(--bx, 50%) var(--by, 0%), rgb(var(--c-gold-500) / 0.22), transparent 62%);
   opacity: 0;
-  transition: opacity 0.25s ease;
+  transition: opacity var(--mv-lento) ease;
   pointer-events: none;
 }
 [data-inclinar] { position: relative; }
@@ -207,17 +207,14 @@ html[data-modo="oscuro"] .anillo-avance .anillo-pista { stroke: rgb(255 255 255 
   /* 11/12 · revisión Emil #10: la pantalla entra con un fundido de 170 ms y 6 px, solo en la primera carga
      de la sesión (html[data-primera], ver src/lib/primera-carga.ts). Al navegar adentro aparece sin animación.
      Las filas de Hoy y Resultados ya no entran en cascada (la regla de listas está en motion.css, sin escalonado). */
-  html[data-primera] .lienzo-contenido > :not(.barra-salud):not(.aviso-sistema):not(.pestanas-seccion):not([data-sin-entrada]) {
-    animation: pantalla-entra 170ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  }
 
   /* La píldora del menú viaja hasta la opción nueva. */
-  .menu-pildora[data-animar="1"] { transition: transform 320ms cubic-bezier(0.22, 0.9, 0.24, 1), height 320ms cubic-bezier(0.22, 0.9, 0.24, 1), opacity 160ms ease; }
+  .menu-pildora[data-animar="1"] { transition: transform var(--mv-lento) var(--mv-recorre), height var(--mv-lento) var(--mv-recorre), opacity var(--mv-rapido) ease; }
 
   /* Al presionar, una leve reducción antes de soltar. */
   :is(.btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm, .menu-item, .pestana, .chip-filtro, .chip-estado):active {
     transform: scale(0.97);
-    transition: transform 90ms ease;
+    transition: transform var(--mv-instantaneo) ease;
   }
 }
 
@@ -226,7 +223,7 @@ html[data-modo="oscuro"] .anillo-avance .anillo-pista { stroke: rgb(255 255 255 
   .kpi-hoy,
   [data-inclinar] {
     transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--ty, 0px));
-    transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 260ms ease, border-color 150ms ease;
+    transition: transform var(--mv-lento) cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow var(--mv-lento) ease, border-color var(--mv-rapido) ease;
     will-change: transform;
   }
   .kpi-hoy:hover,
@@ -239,7 +236,7 @@ html[data-modo="oscuro"] .anillo-avance .anillo-pista { stroke: rgb(255 255 255 
 
   /* Tarjetas comunes: se elevan apenas al pasar. */
   main#contenido a[class~="rounded-2xl"][class~="border"]:not(.kpi-hoy) {
-    transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 220ms ease;
+    transition: transform var(--mv-lento) cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow var(--mv-lento) ease;
   }
   main#contenido a[class~="rounded-2xl"][class~="border"]:not(.kpi-hoy):hover {
     transform: translateY(-3px);
@@ -288,8 +285,8 @@ html[data-modo="oscuro"] .grafico-punto { fill: rgb(14 16 22); }
 html[data-modo="oscuro"] .grafico-captado, html[data-modo="oscuro"] .grafico-marca-captado { fill: rgb(255 255 255); background: rgb(255 255 255); }
 @media (prefers-reduced-motion: no-preference) {
   /* La línea se dibuja de izquierda a derecha y el relleno aparece detrás. */
-  .grafico-linea { stroke-dasharray: 1; stroke-dashoffset: 1; animation: grafico-dibuja 900ms cubic-bezier(0.2, 0.8, 0.2, 1) 120ms forwards; }
-  .grafico-area, .grafico-punto, .grafico-captado { opacity: 0; animation: grafico-aparece 420ms ease 620ms forwards; }
+  .grafico-linea { stroke-dasharray: 1; stroke-dashoffset: 1; animation: grafico-dibuja var(--mv-escena) cubic-bezier(0.2, 0.8, 0.2, 1) 120ms forwards; }
+  .grafico-area, .grafico-punto, .grafico-captado { opacity: 0; animation: grafico-aparece var(--mv-escena) ease 620ms forwards; }
 }
 @keyframes grafico-dibuja { to { stroke-dashoffset: 0; } }
 @keyframes grafico-aparece { to { opacity: 1; } }
@@ -337,8 +334,8 @@ html[data-modo="oscuro"] .menu-plegar { color: rgb(255 255 255 / 0.8); }
   #menu-perfil[data-plegado="1"] nav > div + div { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--vidrio-borde-bajo); }
 }
 @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
-  #menu-perfil { transition: width 380ms cubic-bezier(0.22, 0.9, 0.24, 1); }
-  .menu-plegar svg { transition: transform 300ms cubic-bezier(0.22, 0.9, 0.24, 1); }
+  #menu-perfil { transition: width var(--mv-lento) var(--mv-recorre); }
+  .menu-plegar svg { transition: transform var(--mv-lento) var(--mv-recorre); }
 }
 
 /* ------------------------------------------ barra inferior en el celular (13/11) */
@@ -385,9 +382,9 @@ html[data-modo="oscuro"] .barra-inferior-item[aria-current="page"] { color: rgb(
   .con-barra-inferior { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .barra-inferior-item { transition: background-color 200ms ease, color 200ms ease, transform 90ms ease; }
+  .barra-inferior-item { transition: background-color var(--mv-base) ease, color var(--mv-base) ease, transform var(--mv-instantaneo) ease; }
   .barra-inferior-item:active { transform: scale(0.95); }
-  .barra-inferior-item[aria-current="page"] .barra-inferior-nombre { animation: grafico-aparece 260ms ease both; }
+  .barra-inferior-item[aria-current="page"] .barra-inferior-nombre { animation: grafico-aparece var(--mv-lento) ease both; }
 }
 @media print { .barra-inferior { display: none; } }
 

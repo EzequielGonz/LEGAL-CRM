@@ -41,22 +41,21 @@ test("#4 hover solo con mouse: Tailwind y los :hover que mueven", () => {
   }
 });
 
-test("#10 entradas cortas: 150-180 ms, sin escalonado y solo en la primera carga", () => {
-  assert.ok(DURACION_ENTRADA_MS >= 150 && DURACION_ENTRADA_MS <= 180);
+test("#10 entradas cortas: hasta 240 ms y la marca de primera carga solo para lo que pasa una vez", () => {
+  // 12/12: las entradas vuelven a cada navegación (DESIGN.md); lo que sigue valiendo es que sean cortas y con tope.
+  assert.ok(DURACION_ENTRADA_MS >= 150 && DURACION_ENTRADA_MS <= 240);
   assert.match(SCRIPT_PRIMERA_ENTRADA, new RegExp(`sessionStorage\\.getItem\\("${CLAVE_PRIMERA_CARGA}"\\)`));
   assert.match(SCRIPT_PRIMERA_ENTRADA, /removeAttribute\("data-primera"\)/);
   assert.match(leer("src/app/layout.tsx"), /SCRIPT_PRIMERA_ENTRADA/);
   const hojas = ["src/app/vidrio.css", "src/app/motion.css", "src/app/vivo.css"].map((p) => sinComentarios(leer(p))).join("\n");
-  // Sin cascada en las entradas de pantalla y listas.
   assert.doesNotMatch(hojas, /fila-entra \d+ms/);
   assert.doesNotMatch(hojas, /li:nth-child\(\d\)[^{]*\{ animation-delay/);
   assert.doesNotMatch(hojas, /vv-sube (?:640|560)ms/);
-  // Toda entrada de pantalla del panel dura 180 ms o menos y depende de la marca de primera carga.
-  // La tarjeta del PIN (ingreso, una vez por sesión) tiene su propia entrada y queda afuera.
-  for (const m of hojas.matchAll(/([^{}\n]+)\{\s*animation: (?:pantalla-entra|m-sube-t|vv-sube|vv-menu) (\d+)ms/g)) {
+  // Toda entrada de pantalla del panel dura 240 ms o menos (en milisegundos o con un token --mv-*).
+  for (const m of hojas.matchAll(/([^{}\n]+)\{\s*animation: (?:pantalla-entra|m-sube-t|vv-sube|vv-menu) (\d+ms|var\(--mv-[a-z]+\))/g)) {
     if (m[1].includes("pin-tarjeta")) continue;
-    assert.ok(Number(m[2]) <= 180, `entrada de ${m[2]} ms en «${m[1].trim()}»`);
-    assert.match(m[1], /html\[data-primera\]/, `«${m[1].trim()}» sin data-primera`);
+    if (m[2].startsWith("var")) assert.match(m[2], /--mv-(instantaneo|rapido|base|lento)/, `token fuera de 120-240 ms en «${m[1].trim()}»`);
+    else assert.ok(Number(m[2].replace("ms", "")) <= 240, `entrada de ${m[2]} en «${m[1].trim()}»`);
   }
 });
 
@@ -175,10 +174,10 @@ test("extra · orbe de Jarvis con el color de cada perfil, sin violeta ni cian f
   assert.doesNotMatch(leer("src/components/jarvis/jarvis-vivo.css"), /rgb\(76 56 220/);
 });
 
-test("#10 la lista de chats tampoco entra en cascada", () => {
+test("#10 la lista de chats no lleva demoras propias: entra con la cascada común (tope de 7 filas)", () => {
   const chats = sinComentarios(leer("src/app/chats-campanas.css"));
   assert.doesNotMatch(chats, /animation-delay: calc\(var\(--cc-i/);
   const vivo = sinComentarios(leer("src/app/vivo.css"));
-  assert.match(vivo, /html\[data-primera\] \.cc-fila \{ animation: vv-fila 170ms/);
   assert.doesNotMatch(vivo, /html \.cc-fila \{ animation: vv-fila/);
+  assert.doesNotMatch(vivo, /html\[data-primera\] \.cc-fila/);
 });

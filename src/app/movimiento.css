@@ -1,0 +1,118 @@
+/* =====================================================================
+   Movimiento del panel (12/12) · una sola gramática. Ver DESIGN.md §4.
+   Va después de todas las demás hojas (layout.tsx): acá se deciden tiempos y curvas, y las hojas viejas
+   apuntan a estos tokens por alias.
+
+   Reglas: 120 a 240 ms (480 ms solo para barras y anillos que se llenan con un dato); solo transform y
+   opacity (más el trazo de los anillos SVG); nada que mueva el layout; nada arranca de scale(0); las
+   entradas usan `backwards` (no queda ningún transform pegado); con «reducir movimiento» queda un
+   fundido de 120 ms o nada.
+   ===================================================================== */
+:root {
+  /* Duraciones */
+  --mv-instantaneo: 120ms;  /* presión, color al pasar, check, foco */
+  --mv-rapido: 160ms;       /* elevación, salidas, cartelitos */
+  --mv-base: 200ms;         /* filas, pestañas, menús, avisos */
+  --mv-lento: 240ms;        /* entrada de página, tarjetas, diálogos, cajones */
+  --mv-escena: 480ms;       /* única excepción: barras, anillos y cifras que se llenan con un dato */
+  --mv-fundido: 120ms;      /* lo único que queda con «reducir movimiento» */
+
+  /* Curvas */
+  --mv-llega: cubic-bezier(0.16, 1, 0.3, 1);      /* entrar: frena al llegar */
+  --mv-suave: cubic-bezier(0.2, 0.8, 0.2, 1);     /* elevación y presión */
+  --mv-recorre: cubic-bezier(0.65, 0, 0.35, 1);   /* ir de A a B en pantalla: indicador */
+  --mv-se-va: cubic-bezier(0.4, 0, 1, 1);         /* salir: acelera al irse */
+  --mv-resorte: cubic-bezier(0.34, 1.2, 0.64, 1); /* solo piezas chicas (aviso, insignia) */
+
+  /* Distancias */
+  --mv-micro: 2px;
+  --mv-corta: 6px;
+  --mv-media: 8px;
+
+  /* Escalas */
+  --mv-presion: 0.97;
+  --mv-presion-tarjeta: 0.985;
+  --mv-desde-modal: 0.96;
+
+  /* Escalonado: la cascada completa dura menos de 400 ms */
+  --mv-paso: 30ms;
+  --mv-paso-fila: 20ms;
+  --mv-paso-barra: 60ms;
+}
+
+/* Los tokens viejos apuntan a los nuevos. `html:root` pesa más que `:root` y que `html` solos. */
+html:root {
+  --d-curva: var(--mv-llega);
+  --vv-suave: var(--mv-llega);
+  --pm-ease-expo: var(--mv-llega);
+  --m-ease: var(--mv-llega);
+  --jv-ease: var(--mv-llega);
+  --m-ease-suave: var(--mv-suave);
+  --d-curva-suave: var(--mv-suave);
+  --vv-resorte: var(--mv-resorte);
+  --d-t-rapido: var(--mv-rapido);
+  --pm-t-rapido: var(--mv-rapido);
+  --d-t-medio: var(--mv-base);
+  --d-t-lento: var(--mv-lento);
+  --pm-t-aparecer: var(--mv-lento);
+  --pm-t-anillo: var(--mv-escena);
+  --d-escalon: var(--mv-paso);
+}
+
+/* ---------------------------------------------------- reducir movimiento */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --mv-micro: 0px; --mv-corta: 0px; --mv-media: 0px;
+    --mv-presion: 1; --mv-presion-tarjeta: 1; --mv-desde-modal: 1;
+    --mv-base: var(--mv-fundido); --mv-lento: var(--mv-fundido); --mv-escena: 0ms;
+    --mv-paso: 0ms; --mv-paso-fila: 0ms; --mv-paso-barra: 0ms;
+  }
+  [data-aparece] { opacity: 1 !important; animation: none !important; }
+}
+
+/* ---------------------------------------------------- pestaña oculta */
+/* El script de la cabecera marca `data-oculto` cuando la pestaña no se ve: nada sigue corriendo. */
+html[data-oculto] *, html[data-oculto] *::before, html[data-oculto] *::after { animation-play-state: paused !important; }
+
+/* ---------------------------------------------------- R1 · entrada de pantalla */
+/* El contenido de cada pantalla (`.vv-entrada` se vuelve a montar en cada navegación) entra con un fundido de
+   160 ms. El marco no se anima. El movimiento lo llevan las tarjetas y las filas (R2). */
+@keyframes mv-fundido { from { opacity: 0; } }
+@keyframes mv-aparece { from { opacity: 0; translate: 0 var(--mv-media); } }
+@keyframes mv-aparece-fila { from { opacity: 0; translate: 0 var(--mv-corta); } }
+@keyframes mv-aparece-menu { from { opacity: 0; translate: calc(var(--mv-corta) * -1) 0; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.vv-entrada, .escena-capa, .cc) > :not(.pin-tarjeta):not([data-sin-entrada]) {
+    animation: mv-fundido var(--mv-rapido) var(--mv-suave) backwards;
+  }
+
+  /* -------------------------------------------- R2 · aparece al entrar en pantalla */
+  /* El componente `Movimiento` marca las piezas; sin JS no se marca nada y todo queda visible. */
+  [data-aparece]:not([data-visto]) { opacity: 0; }
+  [data-aparece][data-visto="anima"] {
+    animation: mv-aparece var(--mv-lento) var(--mv-llega) calc(var(--mv-i, 0) * var(--mv-paso)) backwards;
+  }
+  [data-aparece="fila"][data-visto="anima"] {
+    animation: mv-aparece-fila var(--mv-base) var(--mv-llega) calc(var(--mv-i, 0) * var(--mv-paso-fila)) backwards;
+  }
+
+  /* El menú lateral entra una sola vez por sesión, en cascada corta. */
+  html[data-primera] #menu-perfil nav li { animation: mv-aparece-menu var(--mv-lento) var(--mv-llega) backwards; }
+  html[data-primera] #menu-perfil nav li:nth-child(2) { animation-delay: var(--mv-paso-fila); }
+  html[data-primera] #menu-perfil nav li:nth-child(3) { animation-delay: calc(var(--mv-paso-fila) * 2); }
+  html[data-primera] #menu-perfil nav li:nth-child(4) { animation-delay: calc(var(--mv-paso-fila) * 3); }
+  html[data-primera] #menu-perfil nav li:nth-child(5) { animation-delay: calc(var(--mv-paso-fila) * 4); }
+  html[data-primera] #menu-perfil nav li:nth-child(6) { animation-delay: calc(var(--mv-paso-fila) * 5); }
+  html[data-primera] #menu-perfil nav li:nth-child(7) { animation-delay: calc(var(--mv-paso-fila) * 6); }
+  html[data-primera] #menu-perfil nav li:nth-child(n + 8) { animation-delay: calc(var(--mv-paso-fila) * 7); }
+
+  /* -------------------------------------------- R3 · botones, filas y tarjetas */
+  /* Presión de todo lo que se toca (el hover que mueve vive en motion.css y solo con mouse). */
+  :is(.btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm, .pm-boton, .chip-filtro, .chip-estado):active:not(:disabled) {
+    scale: var(--mv-presion);
+  }
+  :is(.cc-ficha, .d-tarjeta, .pm-tarjeta):active { scale: var(--mv-presion-tarjeta); }
+  /* Filas: al pasar el puntero, el fondo; la línea dorada de la izquierda ya la trae cada tabla. */
+  table tbody tr, ul.divide-y > li { transition: background-color var(--mv-rapido) var(--mv-suave); }
+}

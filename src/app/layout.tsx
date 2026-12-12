@@ -20,9 +20,13 @@ import "./vivo.css";
 import "./retoque.css";
 // 11/12 tarde · estilo del 22/11 reversionado (anillo dorado, medallón y «Qué significa»). Va después de retoque.
 import "./estilo-2211.css";
+// 12/12 · movimiento del panel: una sola gramática (120 a 240 ms). Va última: pisa los tiempos de las hojas de arriba.
+import "./movimiento.css";
 import { Suspense } from "react";
 import { SCRIPT_MODO } from "@/lib/modo";
 import { SCRIPT_PRIMERA_ENTRADA } from "@/lib/primera-carga";
+import { SCRIPT_VISIBILIDAD } from "@/lib/movimiento";
+import { Movimiento } from "@/components/ui/movimiento";
 import { RecordarPerfil } from "@/components/perfiles/recordar-perfil";
 import { AyudaGlobal } from "@/components/ayuda/ayuda-global";
 
@@ -86,6 +90,8 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: SCRIPT_MODO }} />
         {/* 11/12 (revisión Emil #10): la entrada animada solo en la primera carga de la sesión. */}
         <script dangerouslySetInnerHTML={{ __html: SCRIPT_PRIMERA_ENTRADA }} />
+        {/* 12/12: con la pestaña oculta se pausan todas las animaciones (data-oculto). */}
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_VISIBILIDAD }} />
       </head>
       <body className="antialiased">
         {children}
@@ -95,6 +101,8 @@ export default function RootLayout({
         </Suspense>
         {/* 10/12 (B1): búsqueda Ctrl+K y modo tutorial, una sola vez para todo el panel (no en /login ni /landing). */}
         <AyudaGlobal />
+        {/* 12/12: entrada de tarjetas y filas al llegar a la pantalla (solo marca; los tiempos están en movimiento.css). */}
+        <Movimiento />
       </body>
     </html>
   );

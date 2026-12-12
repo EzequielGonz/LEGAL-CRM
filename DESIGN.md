@@ -85,7 +85,7 @@ Como un reloj caro: caja oscura, piezas doradas, siempre hay algo en marcha y ca
 | `487a7f8b` (11/12, revisión Emil n.º 10) | Entrada de página de 380 ms en cada navegación | **Sí** | R1: 240 ms en cada navegación, sin trabar clics |
 | `487a7f8b` | Listas de 420 ms en cascada de 50 ms (hasta 300 ms) | **Sí** | R2 en filas: 200 ms, paso de 20 ms, tope de 7 filas |
 | `487a7f8b` | Menú lateral `vv-menu` de 560 ms en cascada de 50 ms | **Sí, una vez por sesión** | El menú no cambia entre pantallas: 240 ms, paso de 25 ms |
-| `487a7f8b` | `.vv-entrada`, `.escena-capa` y `.cc` de 640 ms en cascada de 70 ms (22 px) | **Sí** | R2 en tarjetas: 240 ms, 8 px, paso de 40 ms, al entrar en pantalla |
+| `487a7f8b` | `.vv-entrada`, `.escena-capa` y `.cc` de 640 ms en cascada de 70 ms (22 px) | **Sí** | R2 en tarjetas: 240 ms, 8 px, paso de 30 ms, al entrar en pantalla |
 | `487a7f8b` | View Transitions de 220 y 420 ms | **Sí** | R11: sale en 150 ms, entra en 240 ms |
 | `487a7f8b` | `.cc-ficha` de 560 ms en cascada de 60 ms | **Sí** | R2 en tarjetas |
 | `487a7f8b` | Filas de tablas, de la cartera y de «Para decidir»: 460 ms en cascada de 40 ms | **Sí** | R2 en filas |
@@ -138,7 +138,7 @@ Van en `src/app/movimiento.css`, que se importa al final de `src/app/layout.tsx`
   --mv-desde-modal: 0.96;       /* modal al entrar */
 
   /* Escalonado: la cascada completa dura menos de 400 ms */
-  --mv-paso: 40ms;       /* tarjetas, tope de 5 */
+  --mv-paso: 30ms;       /* tarjetas, tope de 5 */
   --mv-paso-fila: 20ms;  /* filas y menú, tope de 7 */
   --mv-paso-barra: 60ms; /* barras y anillos en grupo */
 }
@@ -172,7 +172,7 @@ Van en `src/app/movimiento.css`, que se importa al final de `src/app/layout.tsx`
 **R2 · Aparece al entrar en pantalla (secciones, tarjetas y filas)**
 - Un solo `IntersectionObserver` para todo el panel. Observa los `[data-aparece]` con umbral 0,15 y marca cada elemento una sola vez por navegación.
 - Lo que ya está a la vista al montar entra con R1 más la cascada. Lo que está más abajo entra cuando aparece en pantalla.
-- Tarjetas: 240 ms, 8 px, paso de 40 ms, tope de 5.
+- Tarjetas: 240 ms, 8 px, paso de 30 ms, tope de 5.
 - Filas: 200 ms, 6 px, paso de 20 ms, tope de 7.
 - Si no hay JS, o si el observador no respondió en 1,5 s, todo queda visible (`@media (scripting: none)` y un temporizador de rescate).
 

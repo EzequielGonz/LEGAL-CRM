@@ -44,10 +44,6 @@ html[data-modo="oscuro"] {
 @media (prefers-reduced-motion: no-preference) {
   /* ------------------------------------------- entrada de página suave */
   /* `backwards`: al terminar no queda ningún transform (no rompe fixed/sticky). */
-  /* 11/12 · revisión Emil #10: 170 ms y solo en la primera carga de la sesión (antes 380 ms en cada navegación). */
-  html[data-primera] :is(main#contenido, .modo-telefono > main) {
-    animation: m-pagina-entra 170ms var(--m-ease) backwards;
-  }
 
   /* ----------------------------------- elevación en tarjetas (al pasar) */
   :is(a.d-tarjeta, .d-tarjeta--enlace, .tarjeta-luz, .card-lift, a.tarjeta-cifra, .tarjeta-perfil-tel) {
@@ -78,7 +74,7 @@ html[data-modo="oscuro"] {
   }
   :is(.btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm, .pm-boton, .chip-filtro, .chip-estado, .pestana):active:not(:disabled),
   :is(a.d-tarjeta, .d-tarjeta--enlace, .tarjeta-luz, .tarjeta-perfil-tel):active {
-    scale: 0.98;
+    scale: var(--mv-presion);
     translate: 0 0;
   }
 }
@@ -98,7 +94,7 @@ html[data-modo="oscuro"] {
   pointer-events: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .pin-boton:not(:disabled)::after { animation: m-brillo-pasa 3.2s var(--m-ease-suave) 1.4s infinite; opacity: 1; }
+  .pin-boton:not(:disabled)::after { animation: m-brillo-pasa var(--mv-escena) var(--mv-suave) var(--mv-base) 1 both; opacity: 1; }
   .pin-boton:disabled::after { animation: none; }
 }
 
@@ -237,7 +233,7 @@ main#contenido :is(h1, h2, h3, .d-titulo) { font-feature-settings: "ss01", "cv11
 /* Campos con relieve hundido y anillo de foco de 3 px (además del contorno AA). */
 :is(main#contenido, .modo-telefono, [role="dialog"]) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), select, textarea):not(.pin-campo):not(.cc-campo) {
   box-shadow: var(--sh-hundido);
-  transition: border-color 160ms var(--m-ease), box-shadow 160ms var(--m-ease);
+  transition: border-color var(--mv-rapido) var(--m-ease), box-shadow var(--mv-rapido) var(--m-ease);
 }
 :is(main#contenido, .modo-telefono, [role="dialog"]) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), select, textarea):not(.pin-campo):not(.cc-campo):focus {
   box-shadow: var(--sh-hundido), 0 0 0 3px rgb(var(--c-gold-500) / 0.22);
@@ -250,25 +246,20 @@ main#contenido :is(h1, h2, h3, .d-titulo) { font-feature-settings: "ss01", "cv11
 @keyframes m-velo { from { opacity: 0; } to { opacity: 1; } }
 
 @media (prefers-reduced-motion: no-preference) {
-  :is([role="dialog"], [role="menu"], [role="listbox"], dialog[open], #menu-perfil, .menu-flotante):not([data-sin-entrada]) { animation: m-pop 200ms var(--m-ease) backwards; }
+  :is([role="dialog"], [role="menu"], [role="listbox"], dialog[open], #menu-perfil, .menu-flotante):not([data-sin-entrada]) { animation: m-pop var(--mv-base) var(--m-ease) backwards; }
 
   /* ------------------------------------------- listas */
   /* 11/12 · revisión Emil #10: una sola entrada de 170 ms, sin escalonado y solo en la primera carga de la
      sesión. Antes eran 420 ms en cascada hasta 300 ms en cada navegación, y vidrio.css animaba los mismos li. */
-  html[data-primera] main#contenido :is(ul.divide-y, ul.hy-semana, ul.hy-decidir, ul.ac-fila, ul.grid, ul.cc-camp, ul.cc-metricas) > li:nth-child(-n + 8) {
-    animation: m-sube-t 170ms var(--m-ease) backwards;
-  }
 
   /* Pestañas: el cambio de vista se siente (la activa sube un pelo y el texto se afirma). */
   .pestana { transition-property: color, background-color, box-shadow, translate; }
   .pestana[aria-current="page"] { box-shadow: var(--sh-brillo), var(--sh-1); }
   /* Menú lateral y barra inferior: el ícono responde al tocar. */
-  .menu-item svg, .barra-inferior-item svg { transition: transform 200ms var(--m-ease), color 160ms; }
+  .menu-item svg, .barra-inferior-item svg { transition: transform var(--mv-base) var(--m-ease), color var(--mv-rapido); }
   .menu-item:hover svg, .barra-inferior-item:hover svg { transform: translateX(1px) scale(1.06); }
   .barra-inferior-item:active svg { transform: scale(0.92); }
   .menu-item:active { scale: 0.985; }
-  /* Fotos y logos del encabezado: entran con un fundido. */
-  html[data-primera] .placa-logo { animation: m-velo 170ms var(--m-ease) backwards; }
 }
 /* Sombra y contorno del menú y de la barra inferior (relieve consistente). */
 .barra-inferior { box-shadow: 0 -1px 0 var(--d-linea, rgb(15 23 42 / 0.08)), 0 -10px 28px -14px rgb(15 23 42 / 0.28); }

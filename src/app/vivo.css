@@ -66,11 +66,11 @@ html:not([data-modo="oscuro"]) .vv-cita { color: rgb(15 23 42 / 0.75); }
   color: #241a00; font-family: var(--font-mono), ui-monospace, monospace; font-size: 12px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), inset 0 -2px 0 rgb(0 0 0 / 0.12), 0 8px 20px -8px rgb(245 201 72 / 0.8);
 }
-@keyframes vv-palabra { from { opacity: 0; transform: translateY(0.45em); filter: blur(6px); } to { opacity: 1; transform: none; filter: blur(0); } }
-@keyframes vv-recuadro { from { opacity: 0; transform: scale(0.8) rotate(-3deg); } 60% { opacity: 1; transform: scale(1.06) rotate(1deg); } to { opacity: 1; transform: none; } }
+@keyframes vv-palabra { from { opacity: 0; transform: translateY(0.3em); } to { opacity: 1; transform: none; } }
+@keyframes vv-recuadro { from { opacity: 0; transform: translateY(0.3em); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: no-preference) {
-  .vv-p { animation: vv-palabra 620ms var(--vv-suave) backwards; }
-  .vv-p--marca { animation-name: vv-recuadro; animation-duration: 760ms; animation-timing-function: var(--vv-resorte); }
+  .vv-p { animation: vv-palabra var(--mv-lento) var(--vv-suave) backwards; }
+  .vv-p--marca { animation-name: vv-recuadro; animation-duration: var(--mv-lento); animation-timing-function: var(--mv-llega); }
 }
 
 /* =============================================== BENTO DE COLORES == */
@@ -119,7 +119,7 @@ html:not([data-modo="oscuro"]) .vv-cita { color: rgb(15 23 42 / 0.75); }
     inset 0 -1px 0 rgb(0 0 0 / 0.08),
     0 1px 2px rgb(0 0 0 / 0.25),
     0 18px 40px -22px color-mix(in srgb, var(--vv-fondo) 85%, black);
-  transition: transform 380ms var(--vv-resorte), box-shadow 380ms var(--vv-suave);
+  transition: transform var(--mv-lento) var(--vv-resorte), box-shadow var(--mv-lento) var(--vv-suave);
 }
 /* Brillo que se desliza al pasar (solo transform). */
 .vv-celda::after {
@@ -159,13 +159,13 @@ html:not([data-modo="oscuro"]) .vv-cita { color: rgb(15 23 42 / 0.75); }
 
 @media (hover: hover) {
   .vv-celda:hover { transform: translateY(-5px) scale(1.012); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 2px 4px rgb(0 0 0 / 0.25), 0 30px 60px -26px color-mix(in srgb, var(--vv-fondo) 90%, black); }
-  .vv-celda:hover::after { opacity: 1; transform: translateX(420%) rotate(8deg); transition: transform 900ms var(--vv-suave), opacity 200ms ease; }
+  .vv-celda:hover::after { opacity: 1; transform: translateX(420%) rotate(8deg); transition: transform var(--mv-lento) var(--vv-suave), opacity var(--mv-base) ease; }
 }
 .vv-celda:active { transform: translateY(1px) scale(0.99); }
 
-@keyframes vv-crece { from { opacity: 0; transform: translateY(18px) scale(0.86); } to { opacity: 1; transform: none; } }
+@keyframes vv-crece { from { opacity: 0; transform: translateY(var(--mv-media)); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: no-preference) {
-  .vv-celda { animation: vv-crece 720ms var(--vv-resorte) backwards; animation-delay: calc(var(--vv-i, 0) * 95ms + 80ms); }
+  .vv-celda { animation: vv-crece var(--mv-lento) var(--vv-resorte) backwards; animation-delay: calc(min(var(--vv-i, 0), 5) * var(--mv-paso)); }
 }
 
 /* Barras chicas de la semana (crecen desde abajo). */
@@ -178,7 +178,7 @@ html:not([data-modo="oscuro"]) .vv-cita { color: rgb(15 23 42 / 0.75); }
 .vv-barras__nombre { font-size: 12px; font-weight: 600; color: rgb(29 26 40 / 0.75); text-align: center; line-height: 1.15; }
 @keyframes vv-barra { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @media (prefers-reduced-motion: no-preference) {
-  .vv-barras__b { animation: vv-barra 900ms var(--vv-resorte) backwards; }
+  .vv-barras__b { animation: vv-barra var(--mv-escena) var(--vv-resorte) backwards; }
 }
 .vv-linea { width: 100%; height: 40px; color: var(--vv-tinta); overflow: visible; }
 .vv-linea polyline { stroke-dasharray: 1; stroke-dashoffset: 0; }
@@ -221,10 +221,10 @@ html:not([data-modo="oscuro"]) .vv-cita { color: rgb(15 23 42 / 0.75); }
 @keyframes vv-flota-b { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-14%, -8%, 0) scale(0.94); } }
 @keyframes vv-flota-c { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-18%, -16%, 0) scale(1.1); } }
 @media (prefers-reduced-motion: no-preference) {
-  .vv-vidrio__c--rosa { animation: vv-flota-a 9s ease-in-out infinite alternate; }
-  .vv-vidrio__c--violeta { animation: vv-flota-b 11s ease-in-out infinite alternate; }
-  .vv-vidrio__c--amarillo { animation: vv-flota-c 8s ease-in-out infinite alternate; }
-  .vv-vidrio { animation: vv-crece 720ms var(--vv-resorte) backwards; animation-delay: calc(var(--vv-i, 0) * 95ms + 80ms); }
+  .vv-vidrio__c--rosa { animation: none; }
+  .vv-vidrio__c--violeta { animation: none; }
+  .vv-vidrio__c--amarillo { animation: none; }
+  .vv-vidrio { animation: vv-crece var(--mv-lento) var(--vv-resorte) backwards; animation-delay: calc(min(var(--vv-i, 0), 5) * var(--mv-paso)); }
 }
 
 /* ============================================= GRADIENT MESH ======== */
@@ -254,9 +254,9 @@ html:not([data-modo="oscuro"]) .vv-cita { color: rgb(15 23 42 / 0.75); }
 @keyframes vv-nube-2 { 0% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(-24%, 20%, 0) scale(0.9); } 100% { transform: translate3d(-8%, -10%, 0) scale(1.1); } }
 @keyframes vv-nube-3 { 0% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(14%, -26%, 0) scale(1.12); } 100% { transform: translate3d(-12%, -8%, 0) scale(1); } }
 @media (prefers-reduced-motion: no-preference) {
-  .vv-mesh__nube--1 { animation: vv-nube-1 14s ease-in-out infinite alternate; }
-  .vv-mesh__nube--2 { animation: vv-nube-2 17s ease-in-out infinite alternate; }
-  .vv-mesh__nube--3 { animation: vv-nube-3 12s ease-in-out infinite alternate; }
+  .vv-mesh__nube--1 { animation: none; }
+  .vv-mesh__nube--2 { animation: none; }
+  .vv-mesh__nube--3 { animation: none; }
 }
 
 /* ================================================= PARALLAX ========= */
@@ -308,10 +308,10 @@ html:not([data-modo="oscuro"]) .vv-cita { color: rgb(15 23 42 / 0.75); }
   background: linear-gradient(145deg, #f3f5fb, #dde1ea);
   color: #2a2550; text-decoration: none; font-size: 12.5px; font-weight: 650;
   box-shadow: -7px -7px 16px rgb(255 255 255 / 0.95), 8px 9px 18px rgb(150 158 182 / 0.75), inset 0 1px 0 rgb(255 255 255 / 0.9);
-  transition: transform 220ms var(--vv-resorte), box-shadow 220ms var(--vv-suave);
+  transition: transform var(--mv-lento) var(--vv-resorte), box-shadow var(--mv-lento) var(--vv-suave);
 }
 .vv-neu--solo { min-width: 60px; min-height: 60px; border-radius: 18px; }
-.vv-neu__icono { display: grid; place-items: center; color: var(--vv-violeta-2); transition: transform 300ms var(--vv-resorte); }
+.vv-neu__icono { display: grid; place-items: center; color: var(--vv-violeta-2); transition: transform var(--mv-lento) var(--vv-resorte); }
 /* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
 @media (hover: hover) and (pointer: fine) {
   .vv-neu:hover { transform: translateY(-3px); box-shadow: -9px -9px 20px rgb(255 255 255 / 1), 11px 12px 24px rgb(150 158 182 / 0.8), inset 0 1px 0 #fff; }
@@ -321,7 +321,7 @@ html:not([data-modo="oscuro"]) .vv-cita { color: rgb(15 23 42 / 0.75); }
 .vv-neu:focus-visible { outline: 3px solid var(--vv-violeta-2); outline-offset: 3px; }
 
 /* Botones principales del panel: relieve, brillo que recorre y se hunden al presionar. */
-html :is(.pm-boton--primario, .btn-gold, .ac-resumen, .cc-enviar) { position: relative; overflow: hidden; isolation: isolate; transition: transform 220ms var(--vv-resorte), box-shadow 220ms var(--vv-suave), filter 220ms ease; }
+html :is(.pm-boton--primario, .btn-gold, .ac-resumen, .cc-enviar) { position: relative; overflow: hidden; isolation: isolate; transition: transform var(--mv-lento) var(--vv-resorte), box-shadow var(--mv-lento) var(--vv-suave), filter var(--mv-lento) ease; }
 html :is(.pm-boton--primario, .ac-resumen, .cc-enviar)::before,
 html .btn-gold:not(.pin-boton)::before {
   content: "";
@@ -342,7 +342,7 @@ html :is(.pm-boton--primario, .btn-gold, .ac-resumen, .cc-enviar):active:not(:di
 html[data-modo="oscuro"] :is(.pm-boton--secundario, .btn-suave, .btn-suave-sm, .ac-volver, .hy-atajo) {
   background-image: linear-gradient(145deg, rgb(255 255 255 / 0.09), rgb(255 255 255 / 0.015));
   box-shadow: -3px -3px 9px rgb(255 255 255 / 0.04), 6px 7px 16px rgb(0 0 0 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.1);
-  transition: transform 220ms var(--vv-resorte), box-shadow 220ms var(--vv-suave);
+  transition: transform var(--mv-lento) var(--vv-resorte), box-shadow var(--mv-lento) var(--vv-suave);
 }
 /* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
 @media (hover: hover) and (pointer: fine) {
@@ -355,20 +355,19 @@ html .menu-pildora {
   background: linear-gradient(100deg, rgb(var(--c-gold-500) / 0.42), rgb(var(--c-gold-500) / 0.12) 70%, transparent);
   box-shadow: inset 3px 0 0 rgb(var(--c-gold-400)), inset 0 1px 0 rgb(255 255 255 / 0.12), 0 12px 30px -12px rgb(var(--c-gold-500) / 0.9);
 }
-html .menu-pildora[data-animar="1"] { transition: transform 520ms var(--vv-resorte), height 400ms var(--vv-suave), opacity 160ms ease !important; }
-html #menu-perfil .menu-item svg { transition: transform 360ms var(--vv-resorte), color 200ms ease; }
+html .menu-pildora[data-animar="1"] { transition: transform var(--mv-base) var(--mv-recorre), height var(--mv-base) var(--mv-recorre), opacity var(--mv-rapido) ease !important; }
+html #menu-perfil .menu-item svg { transition: transform var(--mv-lento) var(--vv-resorte), color var(--mv-base) ease; }
 @media (hover: hover) {
   html #menu-perfil .menu-item:hover svg { transform: translateX(2px) scale(1.18) rotate(-8deg); color: rgb(var(--c-gold-400)); }
   html #menu-perfil .menu-item:hover .menu-texto { transform: translateX(3px); }
 }
-html #menu-perfil .menu-texto { transition: transform 260ms var(--vv-suave); }
+html #menu-perfil .menu-texto { transition: transform var(--mv-lento) var(--vv-suave); }
 html #menu-perfil .menu-item[aria-current="page"] svg { color: rgb(var(--c-gold-400)); filter: drop-shadow(0 0 6px rgb(var(--c-gold-500) / 0.8)); }
 /* 11/12 · revisión Emil #10: el menú entra una sola vez, en la primera carga de la sesión, en 180 ms y sin cascada. */
 @media (prefers-reduced-motion: no-preference) {
-  html[data-primera] #menu-perfil nav li { animation: vv-menu 180ms var(--vv-suave) backwards; }
 }
 @keyframes vv-menu { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
-html .barra-inferior-item[aria-current="page"] svg { transform: translateY(-2px) scale(1.12); color: rgb(var(--c-gold-400)); transition: transform 300ms var(--vv-resorte); }
+html .barra-inferior-item[aria-current="page"] svg { transform: translateY(-2px) scale(1.12); color: rgb(var(--c-gold-400)); transition: transform var(--mv-lento) var(--vv-resorte); }
 
 /* ======================================= ENTRADA ENTRE PANTALLAS ==== */
 .vv-entrada { display: contents; }
@@ -376,13 +375,12 @@ html .barra-inferior-item[aria-current="page"] svg { transform: translateY(-2px)
 /* 11/12 · revisión Emil #10: antes 640 ms en cascada hasta 280 ms en cada navegación. Ahora 170 ms, todo junto y
    solo en la primera carga de la sesión (html[data-primera], ver src/lib/primera-carga.ts). */
 @media (prefers-reduced-motion: no-preference) {
-  html[data-primera] :is(.vv-entrada, .escena-capa, .cc) > * { animation: vv-sube 170ms var(--vv-suave) backwards; }
 }
 @view-transition { navigation: auto; }
-::view-transition-old(root) { animation: 150ms ease-out both vv-vt-sale; }
-::view-transition-new(root) { animation: 180ms var(--vv-suave) both vv-vt-entra; }
-@keyframes vv-vt-sale { to { opacity: 0; transform: scale(0.985); } }
-@keyframes vv-vt-entra { from { opacity: 0; transform: translateY(14px); } }
+::view-transition-old(root) { animation: var(--mv-rapido) var(--mv-se-va) both vv-vt-sale; }
+::view-transition-new(root) { animation: var(--mv-lento) var(--mv-llega) both vv-vt-entra; }
+@keyframes vv-vt-sale { to { opacity: 0; } }
+@keyframes vv-vt-entra { from { opacity: 0; transform: translateY(var(--mv-corta)); } }
 @media (prefers-reduced-motion: reduce) { ::view-transition-old(root), ::view-transition-new(root) { animation: none; } }
 
 /* Tarjetas del panel: sombras en capas y elevación al pasar. */
@@ -390,7 +388,7 @@ html[data-modo="oscuro"] :is(.pm-tarjeta, .d-tarjeta) {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 1px 2px rgb(0 0 0 / 0.35), 0 10px 24px -14px rgb(0 0 0 / 0.7), 0 30px 60px -40px rgb(0 0 0 / 0.8);
 }
 @media (hover: hover) {
-  html :is(a.d-tarjeta, .d-tarjeta--enlace, .pm-tarjeta:has(> a)) { transition: transform 300ms var(--vv-resorte), box-shadow 300ms var(--vv-suave); }
+  html :is(a.d-tarjeta, .d-tarjeta--enlace, .pm-tarjeta:has(> a)) { transition: transform var(--mv-lento) var(--vv-resorte), box-shadow var(--mv-lento) var(--vv-suave); }
   html :is(a.d-tarjeta, .d-tarjeta--enlace):hover { transform: translateY(-4px); }
 }
 
@@ -409,18 +407,17 @@ html:not([data-modo="oscuro"]) :is(.d-esqueleto, .animate-pulse)::after { backgr
 @media (prefers-reduced-motion: no-preference) { html :is(.d-esqueleto, .animate-pulse)::after { animation: vv-barrido 1.35s ease-in-out infinite; } }
 
 /* ============================================ AVISOS (toasts) ======= */
-@keyframes vv-aviso { 0% { opacity: 0; transform: translate3d(0, -12px, 0) scale(0.96); } 70% { opacity: 1; transform: translate3d(0, 2px, 0) scale(1.01); } 100% { opacity: 1; transform: none; } }
+@keyframes vv-aviso { from { opacity: 0; transform: translate3d(0, var(--mv-corta), 0) scale(0.98); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: no-preference) {
-  html :is(p[role="status"], div[role="status"]:not(.cc-escribiendo):not([aria-label^="Cargando"]), [role="alert"], .pin-error) { animation: vv-aviso 520ms var(--vv-resorte) backwards; }
+  html :is(p[role="status"], div[role="status"]:not(.cc-escribiendo):not([aria-label^="Cargando"]), [role="alert"], .pin-error) { animation: vv-aviso var(--mv-base) var(--mv-resorte) backwards; }
 }
 
 /* ============================================ CHATS ================= */
-@keyframes vv-burbuja-izq { from { opacity: 0; transform: translate3d(-10px, 10px, 0) scale(0.92); } to { opacity: 1; transform: none; } }
-@keyframes vv-burbuja-der { from { opacity: 0; transform: translate3d(10px, 10px, 0) scale(0.92); } to { opacity: 1; transform: none; } }
+@keyframes vv-burbuja-izq { from { opacity: 0; transform: translate3d(calc(var(--mv-corta) * -1), var(--mv-corta), 0) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes vv-burbuja-der { from { opacity: 0; transform: translate3d(var(--mv-corta), var(--mv-corta), 0) scale(0.98); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: no-preference) {
-  html .cc-hilo .justify-start > .cc-burbuja { transform-origin: bottom left; animation: vv-burbuja-izq 460ms var(--vv-resorte) backwards !important; }
-  html .cc-hilo .justify-end > .cc-burbuja { transform-origin: bottom right; animation: vv-burbuja-der 460ms var(--vv-resorte) backwards !important; }
-  html[data-primera] .cc-ficha { animation: vv-sube 170ms var(--vv-suave) backwards; }
+  html .cc-hilo .justify-start > .cc-burbuja { transform-origin: bottom left; animation: vv-burbuja-izq var(--mv-base) var(--mv-llega) backwards !important; }
+  html .cc-hilo .justify-end > .cc-burbuja { transform-origin: bottom right; animation: vv-burbuja-der var(--mv-base) var(--mv-llega) backwards !important; }
 }
 html[data-modo="oscuro"] .cc-hilo .justify-end > .cc-burbuja:not(.cc-escribiendo) { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 8px 20px -12px rgb(var(--c-gold-500) / 0.7); }
 html[data-modo="oscuro"] .cc-hilo .justify-start > .cc-burbuja { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 8px 20px -14px rgb(0 0 0 / 0.8); }
@@ -432,7 +429,7 @@ html .cc-cabecera-chat {
 html[data-modo="oscuro"] .cc-cabecera-chat { background: rgb(21 23 30 / 0.72) !important; border-bottom-color: rgb(255 255 255 / 0.08) !important; box-shadow: 0 10px 24px -18px rgb(0 0 0 / 0.9); }
 html .cc-escribiendo i { background: rgb(var(--c-gold-400)) !important; opacity: 0.9; }
 @media (hover: hover) {
-  html .cc-ficha { transition: transform 280ms var(--vv-resorte), box-shadow 280ms var(--vv-suave); }
+  html .cc-ficha { transition: transform var(--mv-lento) var(--vv-resorte), box-shadow var(--mv-lento) var(--vv-suave); }
   html .cc-ficha:hover { transform: translateY(-3px); }
 }
 /* Punto «en vivo» que late en las fichas que esperan. */
@@ -447,14 +444,13 @@ html .lienzo-contenido table thead th {
 }
 html[data-modo="oscuro"] .lienzo-contenido table thead th { background: rgb(24 26 34 / 0.78); box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.08); }
 html:not([data-modo="oscuro"]) .lienzo-contenido table thead th { background: rgb(248 249 252 / 0.85); }
-html .lienzo-contenido table tbody tr { transition: background-color 180ms ease, box-shadow 180ms ease; }
+html .lienzo-contenido table tbody tr { transition: background-color var(--mv-base) ease, box-shadow var(--mv-base) ease; }
 html .lienzo-contenido table tbody tr:hover { background-color: rgb(var(--c-gold-500) / 0.08); box-shadow: inset 3px 0 0 rgb(var(--c-gold-500)); }
 @keyframes vv-fila { from { opacity: 0; transform: translate3d(0, 6px, 0); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: no-preference) {
   /* 11/12 · revisión Emil #10: filas de trabajo sin cascada, 170 ms y solo en la primera carga de la sesión. */
-  html[data-primera] .lienzo-contenido :is(table tbody tr, .ficha-cartera, .hy-decidir > li, .rs li.rs-fila, ul.divide-y > li) { animation: vv-fila 170ms var(--vv-suave) backwards; }
 }
-html .lienzo-contenido ul.divide-y > li { transition: background-color 180ms ease; }
+html .lienzo-contenido ul.divide-y > li { transition: background-color var(--mv-base) ease; }
 html .lienzo-contenido ul.divide-y > li:hover { background-color: rgb(var(--c-gold-500) / 0.06); }
 
 /* ============================================ PERFILES ============== */
@@ -465,22 +461,22 @@ html .lienzo-contenido ul.divide-y > li:hover { background-color: rgb(var(--c-go
 .vv-perfil-banda .vv-perfil-logo {
   display: block; width: 64px; height: 64px; flex-shrink: 0; overflow: hidden; border-radius: 18px;
   background: #fff; box-shadow: 0 0 0 3px rgb(255 255 255 / 0.55), 0 14px 28px -12px rgb(0 0 0 / 0.75);
-  transition: transform 400ms var(--vv-resorte);
+  transition: transform var(--mv-lento) var(--vv-resorte);
 }
 .vv-perfil-banda .vv-perfil-logo img { image-rendering: auto; }
-html li.perfil-pc { transform: perspective(1100px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(0); transition: transform 260ms var(--vv-suave), box-shadow 300ms var(--vv-suave); transform-style: preserve-3d; }
+html li.perfil-pc { transform: perspective(1100px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(0); transition: transform var(--mv-lento) var(--vv-suave), box-shadow var(--mv-lento) var(--vv-suave); transform-style: preserve-3d; }
 /* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
 @media (hover: hover) and (pointer: fine) {
   html li.perfil-pc:hover { box-shadow: 0 40px 80px -40px rgb(0 0 0 / 0.95), 0 0 0 1px rgb(var(--c-gold-500) / 0.45), 0 0 60px -20px rgb(var(--c-gold-500) / 0.55) !important; }
   html li.perfil-pc:hover .vv-perfil-logo { transform: translateZ(30px) scale(1.06) rotate(-3deg); }
 }
-.vv-luz { position: absolute; inset: 0; z-index: 3; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 300ms ease; background: radial-gradient(520px circle at var(--bx, 50%) var(--by, 0%), rgb(255 255 255 / 0.16), transparent 42%); mix-blend-mode: soft-light; }
+.vv-luz { position: absolute; inset: 0; z-index: 3; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity var(--mv-lento) ease; background: radial-gradient(520px circle at var(--bx, 50%) var(--by, 0%), rgb(255 255 255 / 0.16), transparent 42%); mix-blend-mode: soft-light; }
 /* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
 @media (hover: hover) and (pointer: fine) {
   html li.perfil-pc:hover .vv-luz { opacity: 1; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  html ul > li.perfil-pc { animation: vv-crece 780ms var(--vv-resorte) backwards !important; }
+  html ul > li.perfil-pc { animation: vv-crece var(--mv-lento) var(--vv-resorte) backwards !important; }
   html ul > li.perfil-pc:nth-child(2) { animation-delay: 110ms !important; }
   html ul > li.perfil-pc:nth-child(3) { animation-delay: 220ms !important; }
   html ul > li.perfil-pc:nth-child(4) { animation-delay: 330ms !important; }
@@ -506,7 +502,7 @@ html li.perfil-pc { transform: perspective(1100px) rotateX(var(--rx, 0deg)) rota
   html .pin-tarjeta.vv-saliendo { animation: vv-salida 520ms cubic-bezier(0.7, 0, 0.84, 0) both; }
 }
 @keyframes vv-salida { to { opacity: 0; transform: scale(1.08) translateY(-10px); filter: blur(8px); } }
-html .pin-campo { transition: box-shadow 220ms var(--vv-suave), transform 220ms var(--vv-resorte); }
+html .pin-campo { transition: box-shadow var(--mv-lento) var(--vv-suave), transform var(--mv-lento) var(--vv-resorte); }
 html .pin-campo:focus { transform: translateY(-1px); box-shadow: 0 0 0 3px rgb(var(--c-gold-500) / 0.35), 0 14px 30px -16px rgb(var(--c-gold-500) / 0.8); }
 
 /* ============================================ HOY Y RESUMEN ========= */
@@ -536,14 +532,14 @@ html .pin-campo:focus { transform: translateY(-1px); box-shadow: 0 0 0 3px rgb(v
 html .lienzo-contenido h1:not(.sr-only):not(.vv-cartel__titulo) { position: relative; padding-bottom: 6px; }
 html .lienzo-contenido h1:not(.sr-only):not(.vv-cartel__titulo)::after {
   content: ""; position: absolute; left: 0; bottom: 0; width: 56px; height: 3px; border-radius: 3px;
-  background: linear-gradient(90deg, rgb(var(--c-gold-400)), var(--vv-rosa));
+  background: linear-gradient(90deg, rgb(var(--c-gold-400)), rgb(var(--c-gold-700)));
   transform-origin: left;
 }
 html .lienzo-contenido .vv-cartel h1.vv-cartel__titulo { padding-bottom: 2px; }
 @keyframes vv-raya { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @media (prefers-reduced-motion: no-preference) {
-  html .lienzo-contenido h1:not(.sr-only):not(.vv-cartel__titulo) { animation: vv-palabra 700ms var(--vv-suave) backwards; }
-  html .lienzo-contenido h1:not(.sr-only):not(.vv-cartel__titulo)::after { animation: vv-raya 900ms var(--vv-resorte) 250ms backwards; }
+  html .lienzo-contenido h1:not(.sr-only):not(.vv-cartel__titulo) { animation: vv-palabra var(--mv-lento) var(--vv-suave) backwards; }
+  html .lienzo-contenido h1:not(.sr-only):not(.vv-cartel__titulo)::after { animation: vv-raya var(--mv-lento) var(--mv-llega) var(--mv-base) backwards; }
 }
 
 /* Iteración 2 (capturas locales): ajustes de lectura. */
@@ -597,14 +593,14 @@ html .mas-grilla > .mas-tarjeta:nth-child(6n + 3) .mas-icono { background: var(-
 html .mas-grilla > .mas-tarjeta:nth-child(6n + 4) .mas-icono { background: var(--vv-agua) !important; color: var(--vv-tinta) !important; }
 html .mas-grilla > .mas-tarjeta:nth-child(6n + 5) .mas-icono { background: var(--vv-lila) !important; color: var(--vv-tinta) !important; }
 html .mas-grilla > .mas-tarjeta:nth-child(6n + 6) .mas-icono { background: var(--vv-rosa-claro) !important; color: var(--vv-tinta) !important; }
-html .mas-icono { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), 0 8px 18px -10px rgb(0 0 0 / 0.8) !important; transition: transform 320ms var(--vv-resorte); }
-html .mas-tarjeta { transition: transform 280ms var(--vv-resorte), box-shadow 280ms var(--vv-suave); }
+html .mas-icono { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), 0 8px 18px -10px rgb(0 0 0 / 0.8) !important; transition: transform var(--mv-lento) var(--vv-resorte); }
+html .mas-tarjeta { transition: transform var(--mv-lento) var(--vv-resorte), box-shadow var(--mv-lento) var(--vv-suave); }
 @media (hover: hover) {
   html .mas-tarjeta:hover { transform: translateY(-3px); }
   html .mas-tarjeta:hover .mas-icono { transform: scale(1.12) rotate(-8deg); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  html .mas-grilla > .mas-tarjeta { animation: vv-crece 560ms var(--vv-resorte) backwards; }
+  html .mas-grilla > .mas-tarjeta { animation: vv-crece var(--mv-lento) var(--vv-resorte) backwards; }
   html .mas-grilla > .mas-tarjeta:nth-child(2) { animation-delay: 40ms; }
   html .mas-grilla > .mas-tarjeta:nth-child(3) { animation-delay: 80ms; }
   html .mas-grilla > .mas-tarjeta:nth-child(4) { animation-delay: 120ms; }
@@ -649,12 +645,11 @@ html .cc-hilo .cc-dia > span:not([aria-hidden]), html .cc-hilo .cc-dia > :is(b, 
   font-family: var(--font-mono), ui-monospace, monospace; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 8px 18px -8px rgb(245 201 72 / 0.7);
 }
-html .cc-fila { transition: transform 260ms var(--vv-resorte), background-color 200ms ease; }
+html .cc-fila { transition: transform var(--mv-lento) var(--vv-resorte), background-color var(--mv-base) ease; }
 @media (hover: hover) { html .cc-fila:hover { transform: translateX(4px); } }
 html .cc-fila[aria-current="page"] { box-shadow: inset 4px 0 0 var(--vv-violeta), inset 0 0 0 1px rgb(138 123 255 / 0.35) !important; background: linear-gradient(90deg, rgb(138 123 255 / 0.18), transparent) !important; }
 @media (prefers-reduced-motion: no-preference) {
   /* 11/12 · revisión Emil #10: la lista de chats sin cascada, 170 ms y solo en la primera carga de la sesión. */
-  html[data-primera] .cc-fila { animation: vv-fila 170ms var(--vv-suave) backwards; }
 }
 html :is(.cc-fila, .cc-ficha, .cc-cabecera-chat) .avatar-ficha { color: var(--vv-tinta) !important; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 6px 14px -8px rgb(0 0 0 / 0.8); }
 html .cc-fila:nth-child(5n + 1) .avatar-ficha, html .cc-ficha:nth-child(5n + 1) .avatar-ficha { background: var(--vv-violeta) !important; }

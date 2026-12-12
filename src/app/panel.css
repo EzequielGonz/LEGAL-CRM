@@ -132,7 +132,7 @@ h1, h2, h3 {
   translate: -50% -50%;
   background: radial-gradient(closest-side, rgb(var(--sala-luz) / 0.16), rgb(var(--sala-luz) / 0.06) 45%, rgb(var(--sala-luz) / 0.015) 72%, transparent);
   opacity: 0.12;
-  transition: opacity 0.6s ease;
+  transition: opacity var(--mv-lento) ease;
 }
 /* El piso arranca en la base de la lámpara (y = 412 de 440) */
 .sala-piso {
@@ -153,7 +153,7 @@ h1, h2, h3 {
   translate: -50% -38%;
   background: radial-gradient(closest-side, rgb(var(--sala-luz) / 0.24), rgb(var(--sala-luz) / 0.07) 50%, transparent);
   opacity: 0.08;
-  transition: opacity 0.6s ease;
+  transition: opacity var(--mv-lento) ease;
 }
 .esta-prendida .sala-bano,
 .esta-prendida .sala-charco {
@@ -193,7 +193,7 @@ h1, h2, h3 {
 .lampara-pantalla-on,
 .lampara-borde-on {
   opacity: 0;
-  transition: opacity 0.5s ease;
+  transition: opacity var(--mv-lento) ease;
 }
 .esta-prendida .lampara-luz,
 .esta-prendida .lampara-foco-on,
@@ -216,7 +216,7 @@ h1, h2, h3 {
 /* Foco de teclado del cordón: un anillo alrededor de la cuenta */
 .lampara-anillo {
   opacity: 0;
-  transition: opacity 0.2s ease;
+  transition: opacity var(--mv-base) ease;
 }
 .lampara-tirador:focus-visible .lampara-anillo {
   opacity: 1;
@@ -234,7 +234,7 @@ h1, h2, h3 {
   border: 1px solid rgb(255 255 255 / 0.1);
   border-radius: 1.4rem;
   box-shadow: 0 40px 70px -34px rgb(0 0 0 / 0.95);
-  transition: border-color 0.5s ease, box-shadow 0.5s ease;
+  transition: border-color var(--mv-lento) ease, box-shadow var(--mv-lento) ease;
 }
 .esta-prendida .lampara-tarjeta {
   border-color: rgb(var(--sala-luz) / 0.2);
@@ -294,7 +294,7 @@ h1, h2, h3 {
   text-align: center;
   box-shadow: none;
   outline: none;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: border-color var(--mv-base) ease, box-shadow var(--mv-base) ease;
 }
 [data-tema] .pin-tarjeta input.pin-campo:hover {
   border-color: rgb(255 255 255 / 0.26);
@@ -348,7 +348,7 @@ h1, h2, h3 {
   height: 3px;
   border-radius: 9999px;
   background: rgb(var(--c-slate-700));
-  transition: background-color 0.2s ease;
+  transition: background-color var(--mv-base) ease;
 }
 .pin-progreso span.lleno {
   background: var(--laton);
@@ -383,7 +383,7 @@ h1, h2, h3 {
 /* Perfiles: la sala toma la paleta del perfil elegido */
 .escena-oscura.sala-perfil {
   background: rgb(var(--c-slate-950));
-  transition: background-color 0.4s ease;
+  transition: background-color var(--mv-lento) ease;
 }
 .sala-perfil .sala-pared {
   background:
@@ -406,7 +406,7 @@ h1, h2, h3 {
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
   box-shadow: 0 30px 60px -36px rgb(0 0 0 / 0.9);
-  transition: border-color 0.2s ease, background-color 0.2s ease;
+  transition: border-color var(--mv-base) ease, background-color var(--mv-base) ease;
 }
 .tarjeta-luz:hover,
 .tarjeta-luz:focus-visible {
@@ -444,7 +444,7 @@ h1, h2, h3 {
   padding: 0;
   background: rgb(255 255 255 / 0.04) !important;
   box-shadow: 0 18px 30px -18px rgb(0 0 0 / 0.85);
-  transition: box-shadow 0.2s ease;
+  transition: box-shadow var(--mv-base) ease;
 }
 .boton-perfil[aria-pressed="true"] {
   box-shadow: 0 0 0 2px rgb(var(--c-gold-400)), 0 22px 36px -18px rgb(0 0 0 / 0.95) !important;
@@ -632,7 +632,7 @@ main#contenido h1 + p {
   box-shadow: none;
 }
 :is(main#contenido, .modo-telefono) a:is([class~="rounded-xl"], [class~="rounded-2xl"])[class~="border"][class~="bg-white"] {
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  transition: box-shadow var(--mv-base) ease, border-color var(--mv-base) ease;
 }
 :is(main#contenido, .modo-telefono) a:is([class~="rounded-xl"], [class~="rounded-2xl"])[class~="border"][class~="bg-white"]:hover {
   border-color: rgb(var(--c-gold-500) / 0.5);
@@ -710,7 +710,7 @@ main#contenido table,
   font-weight: 500;
 }
 :is(main#contenido, .modo-telefono) tbody tr > td {
-  transition: background-color 0.15s ease;
+  transition: background-color var(--mv-rapido) ease;
 }
 :is(main#contenido, .modo-telefono) tbody tr:hover > td {
   background-color: rgb(var(--c-gold-50) / 0.8);
@@ -808,7 +808,7 @@ main#contenido table,
   inset: 0;
   z-index: 10;
   background: rgb(0 0 0 / 0.55);
-  animation: velo-entra 0.2s ease-out both;
+  animation: velo-entra var(--mv-base) ease-out both;
 }
 #menu-perfil nav svg {
   shape-rendering: geometricPrecision;

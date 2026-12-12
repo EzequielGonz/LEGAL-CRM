@@ -300,7 +300,7 @@ li.tarjeta-perfil[data-tema] {
   inset: 0;
   z-index: 10;
   background: rgb(15 23 42 / 0.35);
-  animation: velo-entra 0.2s ease-out both;
+  animation: velo-entra var(--mv-base) ease-out both;
 }
 #menu-perfil nav svg {
   shape-rendering: geometricPrecision;
@@ -421,7 +421,7 @@ li.tarjeta-perfil[data-tema] {
   font-size: 0.875rem;
   font-weight: 500;
   color: rgb(var(--c-slate-700));
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: background-color var(--mv-rapido) ease, border-color var(--mv-rapido) ease, color var(--mv-rapido) ease;
 }
 .chip-filtro:hover {
   border-color: rgb(var(--c-slate-300));
@@ -479,7 +479,7 @@ summary.chip-filtro::-webkit-details-marker,
   border-bottom-right-radius: 0;
 }
 .grupo-ajustes > div {
-  animation: abre-suave 0.22s ease-out both;
+  animation: abre-suave var(--mv-lento) ease-out both;
 }
 .grupo-base[open] {
   box-shadow: var(--e-sombra-2);
@@ -491,9 +491,9 @@ summary.chip-filtro::-webkit-details-marker,
 
 /* ---------- Perfiles en la computadora (tarjetas completas, 18/10) ---------- */
 .perfil-pc {
-  animation: entra-perfil 0.55s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: entra-perfil var(--mv-lento) cubic-bezier(0.16, 1, 0.3, 1) backwards;
   box-shadow: 0 0 0 1px rgb(255 255 255 / 0.06), 0 28px 60px -32px rgb(0 0 0 / 0.9);
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s ease;
+  transition: transform var(--mv-lento) cubic-bezier(0.16, 1, 0.3, 1), box-shadow var(--mv-lento) ease;
 }
 .perfil-pc:hover {
   transform: translateY(-2px);
@@ -567,5 +567,5 @@ summary.chip-filtro::-webkit-details-marker,
   font-weight: 600;
 }
 :is(main#contenido, .modo-telefono) .divide-y > li {
-  transition: background-color 0.15s ease;
+  transition: background-color var(--mv-rapido) ease;
 }

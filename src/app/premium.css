@@ -183,7 +183,7 @@
   -webkit-backdrop-filter: var(--pm-blur);
   backdrop-filter: var(--pm-blur);
   box-shadow: var(--pm-brillo-sup), var(--pm-flota);
-  transition: border-color var(--pm-t-rapido) var(--pm-ease), transform var(--pm-t-rapido) var(--pm-ease), box-shadow 250ms var(--pm-ease);
+  transition: border-color var(--pm-t-rapido) var(--pm-ease), transform var(--pm-t-rapido) var(--pm-ease), box-shadow var(--mv-lento) var(--pm-ease);
 }
 .pm-tarjeta--viva:not(.pm-tarjeta--relieve):hover {
   border-color: rgba(255, 255, 255, 0.22);
@@ -230,7 +230,7 @@
 
 /* Vidrio (panel, Jarvis, modales): entra desde 8 px con fundido de 220 ms, una sola vez. */
 .pm-entra-vidrio {
-  animation: pm-aparecer 220ms var(--pm-ease-expo) backwards;
+  animation: pm-aparecer var(--mv-lento) var(--pm-ease-expo) backwards;
 }
 .pm-modal {
   -webkit-backdrop-filter: var(--pm-blur-fuerte);
@@ -239,7 +239,7 @@
   border: 1px solid var(--pm-vidrio-borde);
   border-radius: var(--pm-r-jarvis);
   box-shadow: var(--pm-brillo-sup), var(--pm-flota-alta);
-  animation: pm-aparecer 220ms var(--pm-ease-expo) backwards;
+  animation: pm-aparecer var(--mv-lento) var(--pm-ease-expo) backwards;
 }
 
 /* ------------------------------------------------------ escena y relieve 3D */
@@ -258,7 +258,7 @@
   transform: perspective(1000px) rotateX(var(--pm-rx)) rotateY(var(--pm-ry)) translateZ(0);
   transform-style: preserve-3d;
   will-change: transform;
-  transition: transform 350ms cubic-bezier(0.22, 1.25, 0.36, 1), border-color var(--pm-t-rapido) var(--pm-ease);
+  transition: transform var(--mv-lento) cubic-bezier(0.22, 1.25, 0.36, 1), border-color var(--pm-t-rapido) var(--pm-ease);
 }
 .pm-tarjeta--relieve[data-inclinando="1"] {
   /* Mientras sigue al puntero, casi sin demora; al soltar vuelve la transición con resorte. */
@@ -277,7 +277,7 @@
   opacity: 0;
   pointer-events: none;
   z-index: -1;
-  transition: opacity 250ms var(--pm-ease);
+  transition: opacity var(--mv-lento) var(--pm-ease);
 }
 .pm-tarjeta--relieve:hover::after { opacity: 1; }
 /* Brillo en el borde: aro de 1 px con un radial que sigue al puntero. */
@@ -293,7 +293,7 @@
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 250ms var(--pm-ease);
+  transition: opacity var(--mv-lento) var(--pm-ease);
 }
 .pm-tarjeta--relieve:hover::before { opacity: 1; }
 
@@ -398,7 +398,7 @@
 }
 .pm-anillo--relieve .pm-anillo__centro {
   transform: perspective(600px) translateZ(0) scale(1);
-  transition: transform 600ms var(--pm-ease-expo) 100ms, opacity 400ms var(--pm-ease-expo) 100ms;
+  transition: transform var(--mv-lento) var(--pm-ease-expo) 100ms, opacity var(--mv-lento) var(--pm-ease-expo) 100ms;
 }
 .pm-anillo--relieve[data-fase="previa"] .pm-anillo__centro {
   transform: perspective(600px) translateZ(-24px) scale(0.96);
@@ -540,7 +540,7 @@
   color: var(--pm-texto);
   background: var(--pm-neu-base);
   box-shadow: var(--pm-neu-sale);
-  transition: box-shadow 150ms var(--pm-ease), transform 150ms var(--pm-ease), filter 150ms var(--pm-ease);
+  transition: box-shadow var(--mv-rapido) var(--pm-ease), transform var(--mv-rapido) var(--pm-ease), filter var(--mv-rapido) var(--pm-ease);
 }
 .pm-boton:hover { filter: brightness(1.08); }
 .pm-boton:active,

@@ -29,7 +29,7 @@ main#contenido:has([data-mas="1"]) .lienzo-contenido h1::after {
   background: rgb(var(--c-gold-500));
   box-shadow: 0 2px 8px rgb(var(--c-gold-500) / 0.45);
   transform-origin: left;
-  animation: mas-trazo 0.6s var(--mas-curva) 0.15s backwards;
+  animation: mas-trazo var(--mv-escena) var(--mas-curva) 0.15s backwards;
 }
 main#contenido:has([data-mas="1"]) .lienzo-contenido :is(h2, h3) { letter-spacing: -0.015em; text-wrap: balance; }
 main#contenido:has([data-mas="1"]) .lienzo-contenido p { text-wrap: pretty; }
@@ -38,7 +38,7 @@ main#contenido:has([data-mas="1"]) .lienzo-contenido p { text-wrap: pretty; }
 main#contenido:has([data-mas="1"]) .lienzo-contenido :is([class*="rounded-xl"], [class*="rounded-2xl"], .tarjeta)[class*="border"],
 main#contenido:has([data-mas="1"]) .lienzo-contenido details[class*="rounded"] {
   box-shadow: var(--pp-brillo), var(--pp-capas);
-  transition: box-shadow 0.25s ease, border-color 0.2s ease, transform 0.25s var(--mas-curva);
+  transition: box-shadow var(--mv-lento) ease, border-color var(--mv-base) ease, transform var(--mv-lento) var(--mas-curva);
 }
 main#contenido:has([data-mas="1"]) .lienzo-contenido :is([class*="rounded-xl"], [class*="rounded-2xl"])[class*="border"]:is(:hover, :focus-within) {
   border-color: rgb(var(--c-gold-500) / 0.45);
@@ -59,7 +59,7 @@ main#contenido:has([data-mas="1"]) .lienzo-contenido thead th {
   color: var(--d-texto-2);
   border-bottom: 1px solid var(--d-linea-fuerte);
 }
-main#contenido:has([data-mas="1"]) .lienzo-contenido tbody tr { transition: background-color 0.15s ease; }
+main#contenido:has([data-mas="1"]) .lienzo-contenido tbody tr { transition: background-color var(--mv-rapido) ease; }
 main#contenido:has([data-mas="1"]) .lienzo-contenido tbody tr:hover { background: rgb(var(--c-gold-500) / 0.07); }
 main#contenido:has([data-mas="1"]) .lienzo-contenido tbody td { border-bottom: 1px solid var(--d-linea); }
 
@@ -67,13 +67,13 @@ main#contenido:has([data-mas="1"]) .lienzo-contenido tbody td { border-bottom: 1
 main#contenido:has([data-mas="1"]) .lienzo-contenido :is(button, a)[class*="rounded"][class*="border"]:not(.pestana),
 main#contenido:has([data-mas="1"]) .lienzo-contenido :is(.btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm) {
   min-height: 44px;
-  transition: transform 0.15s ease, box-shadow 0.2s ease, background-color 0.15s ease, border-color 0.15s ease;
+  transition: transform var(--mv-rapido) ease, box-shadow var(--mv-base) ease, background-color var(--mv-rapido) ease, border-color var(--mv-rapido) ease;
 }
 main#contenido:has([data-mas="1"]) .lienzo-contenido :is(button, a)[class*="rounded"][class*="border"]:not(.pestana, :disabled):active { transform: translateY(1px); }
 main#contenido:has([data-mas="1"]) .lienzo-contenido :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) {
   min-height: 44px;
   border-radius: 0.75rem;
-  transition: border-color 0.15s ease, box-shadow 0.2s ease;
+  transition: border-color var(--mv-rapido) ease, box-shadow var(--mv-base) ease;
 }
 main#contenido:has([data-mas="1"]) .lienzo-contenido :is(input, select, textarea):focus-visible {
   outline: 2px solid var(--d-acento-texto);
@@ -81,12 +81,6 @@ main#contenido:has([data-mas="1"]) .lienzo-contenido :is(input, select, textarea
 }
 main#contenido:has([data-mas="1"]) .lienzo-contenido textarea { min-height: 5.5rem; }
 
-/* Entrada: 11/12 · revisión Emil #10, 170 ms, sin cascada y solo en la primera carga de la sesión (antes 0,5 s escalonado). */
-@media (prefers-reduced-motion: no-preference) {
-  html[data-primera] main#contenido:has([data-mas="1"]) .lienzo-contenido :is(h1, section, article, form, table, details, [class*="rounded-xl"][class*="border"], [class*="rounded-2xl"][class*="border"]):not(:is([class*="rounded-xl"], [class*="rounded-2xl"]) :is([class*="rounded-xl"], [class*="rounded-2xl"])) {
-    animation: mas-entra 170ms var(--mas-curva) backwards;
-  }
-}
 
 @keyframes mas-entra { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes mas-trazo { from { transform: scaleX(0); opacity: 0; } to { transform: none; opacity: 1; } }

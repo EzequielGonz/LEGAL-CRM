@@ -57,7 +57,7 @@
   -webkit-tap-highlight-color: transparent;
   /* 11/12 · revisión Emil #12: la sombra toma el color del perfil (antes, violeta en todos). */
   filter: drop-shadow(0 10px 22px rgb(var(--c-gold-500) / 0.4)) drop-shadow(0 2px 4px rgb(0 0 0 / 0.35));
-  transition: transform 260ms var(--jv-ease), filter 260ms var(--jv-ease);
+  transition: transform var(--mv-lento) var(--jv-ease), filter var(--mv-lento) var(--jv-ease);
 }
 @media (min-width: 1024px) {
   .jv-orbe2 { right: 1.4rem; bottom: 1.4rem; }
@@ -80,7 +80,7 @@
   position: absolute; right: calc(100% + 0.6rem); top: 50%; transform: translate(6px, -50%); opacity: 0; pointer-events: none;
   white-space: nowrap; padding: 0.35rem 0.6rem; border-radius: 0.6rem; font-size: 0.78rem; font-weight: 600;
   background: rgb(14 16 32 / 0.92); color: #f3f4fa; border: 1px solid rgb(255 255 255 / 0.14);
-  transition: opacity 180ms ease, transform 180ms var(--jv-ease);
+  transition: opacity var(--mv-base) ease, transform var(--mv-base) var(--jv-ease);
 }
 .jv-orbe2-tip kbd, .jv-kbd { font: inherit; font-size: 0.68rem; padding: 0.05rem 0.3rem; border-radius: 0.3rem; border: 1px solid rgb(255 255 255 / 0.25); color: #c9cde0; margin-left: 0.3rem; }
 .jv-orbe2:hover .jv-orbe2-tip, .jv-orbe2:focus-visible .jv-orbe2-tip { opacity: 1; transform: translate(0, -50%); }
@@ -114,10 +114,10 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .jv-modo { animation: jv-modo-entra 420ms var(--jv-ease) both; }
-  .jv-velo2 { animation: jv-aparece 300ms ease both; }
+  .jv-modo { animation: jv-modo-entra var(--mv-lento) var(--jv-ease) both; }
+  .jv-velo2 { animation: jv-aparece var(--mv-lento) ease both; }
 }
-@keyframes jv-modo-entra { from { opacity: 0; transform: translateY(18px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes jv-modo-entra { from { opacity: 0; transform: translateY(var(--mv-media)); } to { opacity: 1; transform: none; } }
 @keyframes jv-aparece { from { opacity: 0; } to { opacity: 1; } }
 .jv-modo :focus-visible, .jv-escenario :focus-visible { outline: 3px solid var(--jv-foco); outline-offset: 2px; }
 .jv-modo-cargando { align-items: center; justify-content: center; }
@@ -144,7 +144,7 @@
   border-radius: 0.9rem; border: 1px solid rgb(255 255 255 / 0.14); background: rgb(255 255 255 / 0.06); color: var(--jv-texto);
   font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 6px 14px -8px rgb(0 0 0 / 0.7);
-  transition: background 160ms ease, transform 160ms var(--jv-ease);
+  transition: background var(--mv-rapido) ease, transform var(--mv-rapido) var(--jv-ease);
 }
 .jv-ctrl:hover { background: rgb(255 255 255 / 0.12); transform: translateY(-1px); }
 .jv-ctrl[aria-pressed="true"] { background: rgb(56 225 255 / 0.16); border-color: rgb(56 225 255 / 0.5); }
@@ -181,7 +181,7 @@
   padding: 0 0.28em; border: 1px solid currentColor; border-radius: 0.22em; line-height: 1.1;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .jv-cartel-p { opacity: 0; transform: translateY(0.45em); filter: blur(5px); animation: jv-palabra 560ms var(--jv-ease) forwards; }
+  .jv-cartel-p { opacity: 0; transform: translateY(0.3em); animation: jv-palabra var(--mv-lento) var(--jv-ease) forwards; }
 }
 @keyframes jv-palabra { to { opacity: 1; transform: none; filter: none; } }
 .jv-pildora { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.65rem; border-radius: 9999px; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; line-height: 1.4; }
@@ -198,13 +198,13 @@
   position: relative; min-width: 0; overflow: hidden; border-radius: 1.35rem; padding: 1rem 1.05rem;
   display: flex; flex-direction: column; gap: 0.45rem; color: var(--jv-tinta);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), inset 0 -2px 0 rgb(0 0 0 / 0.08), 0 2px 4px rgb(0 0 0 / 0.25), 0 18px 32px -18px rgb(0 0 0 / 0.7);
-  transition: transform 260ms var(--jv-ease), box-shadow 260ms var(--jv-ease);
+  transition: transform var(--mv-lento) var(--jv-ease), box-shadow var(--mv-lento) var(--jv-ease);
 }
 .jv-b:hover { transform: translateY(-3px); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), inset 0 -2px 0 rgb(0 0 0 / 0.08), 0 4px 8px rgb(0 0 0 / 0.25), 0 26px 40px -18px rgb(0 0 0 / 0.75); }
 @media (prefers-reduced-motion: no-preference) {
-  .jv-b { animation: jv-baldosa-crece 620ms var(--jv-ease) both; animation-delay: calc(var(--i, 0) * 75ms + 80ms); }
+  .jv-b { animation: jv-baldosa-crece var(--mv-lento) var(--jv-ease) both; animation-delay: calc(min(var(--i, 0), 5) * var(--mv-paso)); }
 }
-@keyframes jv-baldosa-crece { from { opacity: 0; transform: translateY(14px) scale(0.92); } to { opacity: 1; transform: none; } }
+@keyframes jv-baldosa-crece { from { opacity: 0; transform: translateY(var(--mv-media)); } to { opacity: 1; transform: none; } }
 .jv-b-et { margin: 0; font-size: 0.74rem; font-weight: 700; letter-spacing: 0.02em; }
 .jv-b-num { margin: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.5rem; font-size: 2.1rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
 .jv-b-nota { margin: 0; font-size: 0.78rem; font-weight: 600; }
@@ -242,28 +242,28 @@
 .jv-g-guia { stroke: rgb(255 255 255 / 0.16); stroke-dasharray: 3 5; }
 .jv-g-trazo { stroke-dasharray: 1; stroke-dashoffset: 0; filter: drop-shadow(0 4px 6px rgb(0 0 0 / 0.25)); }
 @media (prefers-reduced-motion: no-preference) {
-  .jv-g-trazo { stroke-dashoffset: 1; animation: jv-trazo 1.2s var(--jv-ease) 250ms forwards; }
-  .jv-g-relleno { opacity: 0; animation: jv-aparece 900ms ease 600ms forwards; }
+  .jv-g-trazo { stroke-dashoffset: 1; animation: jv-trazo var(--mv-escena) var(--jv-ease) 250ms forwards; }
+  .jv-g-relleno { opacity: 0; animation: jv-aparece var(--mv-lento) ease 600ms forwards; }
 }
 @keyframes jv-trazo { to { stroke-dashoffset: 0; } }
 .jv-g-puntos { position: absolute; left: 0; right: 0; top: 0; height: 5.6rem; pointer-events: none; }
 .jv-g-punto { position: absolute; width: 0.45rem; height: 0.45rem; margin: -0.225rem 0 0 -0.225rem; border-radius: 9999px; background: #fff; box-shadow: 0 0 0 3px rgb(91 74 230 / 0.9); }
 .jv-g-punto-hoy { width: 0.75rem; height: 0.75rem; margin: -0.375rem 0 0 -0.375rem; background: #ffd43b; box-shadow: 0 0 0 4px rgb(255 212 59 / 0.35); }
-@media (prefers-reduced-motion: no-preference) { .jv-g-punto { opacity: 0; animation: jv-aparece 300ms ease forwards; } }
+@media (prefers-reduced-motion: no-preference) { .jv-g-punto { opacity: 0; animation: jv-aparece var(--mv-lento) ease forwards; } }
 .jv-g-dias { display: flex; justify-content: space-between; margin-top: 0.35rem; font-size: 0.68rem; font-weight: 700; }
 .jv-g-hoy { color: #ffd43b; font-weight: 800; }
 
 .jv-g-cols { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.3rem; align-items: end; height: 5.2rem; margin-top: auto; }
 .jv-g-col { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; height: 100%; justify-content: flex-end; }
 .jv-g-col-barra { width: 100%; max-width: 1.1rem; border-radius: 0.4rem 0.4rem 0.2rem 0.2rem; background: var(--jv-tinta); transform-origin: bottom; }
-@media (prefers-reduced-motion: no-preference) { .jv-g-col-barra { transform: scaleY(0); animation: jv-crece-y 700ms var(--jv-ease) forwards; } }
+@media (prefers-reduced-motion: no-preference) { .jv-g-col-barra { transform: scaleY(0); animation: jv-crece-y var(--mv-escena) var(--jv-ease) forwards; } }
 @keyframes jv-crece-y { to { transform: scaleY(1); } }
 .jv-g-col-dia { font-size: 0.64rem; font-weight: 700; }
 
 .jv-g-aro { position: relative; display: grid; place-items: center; flex: none; }
 .jv-g-aro svg { position: absolute; inset: 0; filter: drop-shadow(0 3px 5px rgb(0 0 0 / 0.18)); }
 .jv-g-aro-pista { stroke: rgb(0 0 0 / 0.14); }
-.jv-g-aro-arco { stroke: var(--jv-tinta); transition: stroke-dashoffset 1.1s var(--jv-ease); }
+.jv-g-aro-arco { stroke: var(--jv-tinta); transition: stroke-dashoffset var(--mv-escena) var(--jv-ease); }
 @media (prefers-reduced-motion: reduce) { .jv-g-aro-arco { transition: none; } }
 .jv-g-aro-centro { position: relative; font-size: 1.35rem; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 
@@ -274,7 +274,7 @@
 .jv-g-comp-b { display: block; height: 0.55rem; border-radius: 9999px; transform-origin: left; }
 .jv-g-comp-act { background: var(--jv-tinta); }
 .jv-g-comp-ant { background: rgb(20 16 31 / 0.28); }
-@media (prefers-reduced-motion: no-preference) { .jv-g-comp-b, .jv-g-barras-b, .jv-g-barras-b2 { transform: scaleX(0); animation: jv-crece-x 800ms var(--jv-ease) forwards; } }
+@media (prefers-reduced-motion: no-preference) { .jv-g-comp-b, .jv-g-barras-b, .jv-g-barras-b2 { transform: scaleX(0); animation: jv-crece-x var(--mv-escena) var(--jv-ease) forwards; } }
 @keyframes jv-crece-x { to { transform: scaleX(1); } }
 .jv-g-comp-n { font-size: 0.85rem; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .jv-g-comp-n small { font-size: 0.72rem; font-weight: 700; }
@@ -321,13 +321,13 @@
   color: var(--jv-texto);
   --jv-tinta: #c4b5fd;
 }
-@media (prefers-reduced-motion: no-preference) { .jv-res { animation: jv-baldosa-crece 520ms var(--jv-ease) both; } }
+@media (prefers-reduced-motion: no-preference) { .jv-res { animation: jv-baldosa-crece var(--mv-lento) var(--jv-ease) both; } }
 .jv-res-titulo { margin: 0; display: flex; align-items: center; gap: 0.45rem; font-size: 0.82rem; font-weight: 700; color: var(--jv-texto-2); }
 .jv-res-icono { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 0.55rem; background: rgb(196 181 253 / 0.18); color: #c4b5fd; }
 .jv-res .jv-g-barras-carril { background: rgb(255 255 255 / 0.1); }
 .jv-res-personas, .jv-res-estado { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
 .jv-res-personas li, .jv-res-estado li { display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0.55rem; border-radius: 0.8rem; background: rgb(255 255 255 / 0.05); }
-@media (prefers-reduced-motion: no-preference) { .jv-res-personas li { opacity: 0; animation: jv-baldosa-crece 420ms var(--jv-ease) forwards; } }
+@media (prefers-reduced-motion: no-preference) { .jv-res-personas li { opacity: 0; animation: jv-baldosa-crece var(--mv-lento) var(--jv-ease) forwards; } }
 .jv-res-inicial { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 9999px; font-weight: 800; font-size: 0.85rem; color: #14101f; background: linear-gradient(135deg, #fbcfe8, #c4b5fd); }
 .jv-res-quien { min-width: 0; flex: 1; display: flex; flex-direction: column; }
 .jv-res-quien b { font-size: 0.88rem; }
@@ -362,7 +362,7 @@
   display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.4rem 0.4rem 1rem; border-radius: 1.25rem;
   background: rgb(255 255 255 / 0.07); border: 1px solid rgb(255 255 255 / 0.16);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 14px 30px -18px rgb(0 0 0 / 0.9);
-  transition: border-color 160ms ease, box-shadow 160ms ease;
+  transition: border-color var(--mv-rapido) ease, box-shadow var(--mv-rapido) ease;
 }
 .jv-form2:focus-within { border-color: rgb(196 181 253 / 0.7); box-shadow: 0 0 0 4px rgb(124 92 255 / 0.25), 0 14px 30px -18px rgb(0 0 0 / 0.9); }
 .jv-form2-escucha { border-color: rgb(255 77 109 / 0.7); }
@@ -374,7 +374,7 @@
 .jv-redondo {
   flex: none; display: grid; place-items: center; width: 2.9rem; height: 2.9rem; border-radius: 9999px; border: 0; cursor: pointer;
   color: var(--jv-texto); background: rgb(255 255 255 / 0.1); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 6px 12px -6px rgb(0 0 0 / 0.7);
-  transition: transform 150ms var(--jv-ease), background 150ms ease;
+  transition: transform var(--mv-rapido) var(--jv-ease), background var(--mv-rapido) ease;
 }
 .jv-redondo:hover:not(:disabled) { transform: translateY(-1px); background: rgb(255 255 255 / 0.16); }
 .jv-redondo:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -388,12 +388,12 @@
   box-shadow: inset 0 1px 0 #fff, 0 2px 4px rgb(0 0 0 / 0.3), 0 20px 36px -20px rgb(0 0 0 / 0.8);
 }
 .jv-neu-grilla { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.7rem; }
-@media (prefers-reduced-motion: no-preference) { .jv-neu-grilla li { animation: jv-baldosa-crece 520ms var(--jv-ease) both; animation-delay: calc(var(--i, 0) * 55ms + 150ms); } }
+@media (prefers-reduced-motion: no-preference) { .jv-neu-grilla li { animation: jv-baldosa-crece var(--mv-lento) var(--jv-ease) both; animation-delay: calc(min(var(--i, 0), 5) * var(--mv-paso)); } }
 .jv-neu {
   width: 100%; height: 100%; min-height: 3.6rem; display: flex; align-items: center; gap: 0.55rem; padding: 0.55rem 0.65rem; text-align: left;
   border: 0; border-radius: 1rem; background: #e8ecf3; color: #1b2030; font: inherit; font-size: 0.8rem; font-weight: 650; line-height: 1.25; cursor: pointer;
   box-shadow: 6px 6px 14px #b8c0cf, -6px -6px 14px #ffffff;
-  transition: box-shadow 180ms var(--jv-ease), transform 180ms var(--jv-ease);
+  transition: box-shadow var(--mv-base) var(--jv-ease), transform var(--mv-base) var(--jv-ease);
 }
 .jv-neu:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 8px 8px 18px #b3bccc, -8px -8px 18px #ffffff; }
 .jv-neu:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 5px 5px 10px #b8c0cf, inset -5px -5px 10px #ffffff; }
@@ -415,9 +415,9 @@
 .jv-circ-2 { width: 8rem; height: 8rem; right: -1.5rem; top: 35%; background: #7c5cff; }
 .jv-circ-3 { width: 6rem; height: 6rem; left: 30%; bottom: -2rem; background: #fcd34d; }
 @media (prefers-reduced-motion: no-preference) {
-  .jv-circ-1 { animation: jv-flota-a 11s ease-in-out infinite alternate; }
-  .jv-circ-2 { animation: jv-flota-b 13s ease-in-out infinite alternate; }
-  .jv-circ-3 { animation: jv-flota-a 15s ease-in-out infinite alternate-reverse; }
+  .jv-circ-1 { animation: none; }
+  .jv-circ-2 { animation: none; }
+  .jv-circ-3 { animation: none; }
 }
 @keyframes jv-flota-a { to { transform: translate(2.5rem, 1.5rem); } }
 @keyframes jv-flota-b { to { transform: translate(-2rem, -2.5rem); } }
@@ -509,7 +509,7 @@ html .jv-escenario .jv-panel, html[data-modo] .jv-escenario .jv-panel { backgrou
 .jv-alcance-opcion {
   position: relative; display: flex; flex-direction: column; gap: 0.1rem; min-height: 2.75rem; padding: 0.45rem 0.8rem; cursor: pointer;
   border-radius: 0.9rem; border: 1px solid rgb(255 255 255 / 0.14); background: rgb(255 255 255 / 0.05);
-  transition: background 160ms ease, border-color 160ms ease;
+  transition: background var(--mv-rapido) ease, border-color var(--mv-rapido) ease;
 }
 .jv-alcance-opcion:hover { background: rgb(255 255 255 / 0.1); }
 .jv-alcance-opcion[data-activa="1"] { background: rgb(56 225 255 / 0.14); border-color: rgb(56 225 255 / 0.55); }

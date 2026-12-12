@@ -149,7 +149,7 @@ html:not([data-modo="oscuro"]) .pp .menu-estudio { background: rgb(255 255 255 /
   bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));
   max-height: min(78vh, 40rem);
   border-radius: 1.25rem;
-  animation: mas-sube 260ms var(--d-curva) both;
+  animation: mas-sube var(--mv-lento) var(--d-curva) both;
 }
 @media (min-width: 1024px) {
   .mas-hoja {
@@ -390,7 +390,7 @@ html:not([data-modo="oscuro"]) .cc .pm-anillo__pista { filter: none; }
   border: 1px solid var(--d-linea); background: rgb(var(--d-tarjeta-2)); color: var(--d-texto);
   font-size: 0.875rem; font-weight: 600; text-decoration: none;
   box-shadow: var(--pp-brillo, inset 0 1px 0 rgb(255 255 255 / 0.07)), 0 1px 2px rgb(0 0 0 / 0.12);
-  transition: transform 150ms ease, border-color 150ms ease;
+  transition: transform var(--mv-rapido) ease, border-color var(--mv-rapido) ease;
 }
 /* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
 @media (hover: hover) and (pointer: fine) {

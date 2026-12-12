@@ -167,7 +167,7 @@ html[data-modo="oscuro"] .cc {
   box-shadow: var(--cc-neu-sale);
   font-size: 14.5px;
   font-weight: 550;
-  transition: box-shadow 150ms var(--d-curva), transform 150ms var(--d-curva);
+  transition: box-shadow var(--mv-rapido) var(--d-curva), transform var(--mv-rapido) var(--d-curva);
 }
 /* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
 @media (hover: hover) and (pointer: fine) {
@@ -221,11 +221,10 @@ html[data-modo="oscuro"] .cc {
   border-radius: 18px;
   background: rgb(var(--d-tarjeta));
   box-shadow: var(--cc-brillo), var(--cc-capas);
-  transition: transform 180ms var(--d-curva), box-shadow 220ms var(--d-curva), border-color 150ms;
+  transition: transform var(--mv-base) var(--d-curva), box-shadow var(--mv-lento) var(--d-curva), border-color var(--mv-rapido);
 }
 /* 11/12 · revisión Emil #10: las fichas entran en 170 ms, sin cascada y solo en la primera carga de la sesión. */
 @media (prefers-reduced-motion: no-preference) {
-  html[data-primera] .cc-ficha { animation: cc-entra 170ms var(--d-curva) backwards; }
 }
 .cc-ficha:focus-within {
   border-color: var(--d-linea-fuerte);
@@ -256,7 +255,7 @@ html[data-modo="oscuro"] .cc {
   padding: 12px 16px;
   border-bottom: 1px solid var(--d-linea);
   border-left: 3px solid transparent;
-  transition: background-color 150ms, border-color 150ms;
+  transition: background-color var(--mv-rapido), border-color var(--mv-rapido);
   /* 11/12 · revisión Emil #10: la entrada de la fila (170 ms, sin cascada, solo en la primera carga
      y con movimiento permitido) está en vivo.css; antes entraba en cascada en cada navegación. */
 }
@@ -312,7 +311,7 @@ html[data-modo="oscuro"] .cc {
   padding: 0 22px;
   min-height: 44px;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 18px -8px color-mix(in srgb, rgb(var(--c-gold-500)) 60%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.5);
-  transition: transform 120ms, box-shadow 120ms, filter 120ms;
+  transition: transform var(--mv-instantaneo), box-shadow var(--mv-instantaneo), filter var(--mv-instantaneo);
 }
 .cc-enviar:hover { filter: brightness(1.06); }
 .cc-enviar:active { transform: translateY(1px); box-shadow: inset 2px 3px 8px rgb(0 0 0 / 0.3); }
@@ -465,7 +464,7 @@ html[data-modo="oscuro"] .cc-burbuja--ia {
   to { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .cc .cc-burbuja.animate-fade-in-up { animation: cc-burbuja-entra 260ms var(--m-ease, cubic-bezier(0.16, 1, 0.3, 1)) both; }
+  .cc .cc-burbuja.animate-fade-in-up { animation: cc-burbuja-entra var(--mv-lento) var(--m-ease, cubic-bezier(0.16, 1, 0.3, 1)) both; }
 }
 
 /* «Escribiendo» / enviando: tres puntos que suben y bajan (transform + opacity) */
@@ -491,7 +490,7 @@ html[data-modo="oscuro"] .cc-burbuja--ia {
   background: rgb(var(--d-tarjeta-2));
   color: var(--d-texto);
   box-shadow: inset 0 1px 3px rgb(15 23 42 / 0.12), inset 0 0 0 1px rgb(255 255 255 / 0.02);
-  transition: border-color 150ms, box-shadow 150ms;
+  transition: border-color var(--mv-rapido), box-shadow var(--mv-rapido);
 }
 html[data-modo="oscuro"] .cc-campo { box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5); }
 .cc-campo::placeholder { color: var(--d-texto-3); }
@@ -504,7 +503,7 @@ html[data-modo="oscuro"] .cc-campo { box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5
   background: var(--cc-neu-base);
   color: var(--d-texto);
   box-shadow: var(--cc-neu-sale);
-  transition: box-shadow 150ms, transform 150ms, border-color 150ms;
+  transition: box-shadow var(--mv-rapido), transform var(--mv-rapido), border-color var(--mv-rapido);
 }
 /* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
 @media (hover: hover) and (pointer: fine) {
