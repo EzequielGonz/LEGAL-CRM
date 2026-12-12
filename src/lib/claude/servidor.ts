@@ -9,6 +9,7 @@ import type { AdjuntoDatos, AdjuntoMeta } from "./adjuntos";
 import type { Cita } from "./busqueda";
 import type { EstiloRespuesta } from "./estilos";
 import { limpiarBusqueda } from "./mensajes";
+import { taparClaves } from "@/lib/seguridad/claves";
 
 export interface ChatClaude {
   id: string;
@@ -85,7 +86,8 @@ export async function listarChats(archivados: boolean, busqueda?: string): Promi
 export async function crearChat(c: { titulo: string; modelo: string | null; esfuerzo: Esfuerzo | null; instrucciones?: string | null; estilo?: EstiloRespuesta; busquedaWeb?: boolean }): Promise<ChatClaude> {
   const { data, error } = await db()
     .from("claude_chats")
-    .insert({ titulo: c.titulo, modelo: c.modelo, esfuerzo: c.esfuerzo, instrucciones: c.instrucciones ?? null, estilo: c.estilo ?? "normal", busqueda_web: c.busquedaWeb ?? false })
+    // 12/12: las claves nunca quedan guardadas en texto (ORDENES 12).
+    .insert({ titulo: taparClaves(c.titulo), modelo: c.modelo, esfuerzo: c.esfuerzo, instrucciones: c.instrucciones ? taparClaves(c.instrucciones) : null, estilo: c.estilo ?? "normal", busqueda_web: c.busquedaWeb ?? false })
     .select(COLUMNAS_CHAT).single();
   if (error) throw Object.assign(new Error(error.message), { code: error.code });
   return data as ChatClaude;
@@ -124,7 +126,12 @@ export async function marcarReemplazados(chatId: string, desdeMensajeId: string,
 export async function actualizarChat(id: string, cambios: Partial<{ titulo: string; modelo: string | null; esfuerzo: Esfuerzo | null; instrucciones: string | null; estilo: EstiloRespuesta; fijado_at: string | null; busqueda_web: boolean; archivado_at: string | null; archivado_motivo: string | null }>): Promise<ChatClaude | null> {
   const { data, error } = await db()
     .from("claude_chats")
-    .update({ ...cambios, updated_at: new Date().toISOString() })
+    .update({
+      ...cambios,
+      ...(typeof cambios.titulo === "string" ? { titulo: taparClaves(cambios.titulo) } : {}),
+      ...(typeof cambios.instrucciones === "string" ? { instrucciones: taparClaves(cambios.instrucciones) } : {}),
+      updated_at: new Date().toISOString(),
+    })
     .eq("id", id)
     .select(COLUMNAS_CHAT)
     .maybeSingle();
@@ -154,17 +161,18 @@ export async function guardarMensaje(m: {
     .insert({
       chat_id: m.chatId,
       rol: m.rol,
-      texto: m.texto.slice(0, 400_000),
+      // 12/12: las claves que pegue el dueño (o que escriba el modelo) no quedan guardadas en texto.
+      texto: taparClaves(m.texto).slice(0, 400_000),
       modelo: m.modelo ?? null,
       esfuerzo: m.esfuerzo ?? null,
       estado: m.estado ?? "ok",
       tokens_entrada: Math.max(0, Math.round(m.tokensEntrada ?? 0)),
       tokens_salida: Math.max(0, Math.round(m.tokensSalida ?? 0)),
       costo_usd: Math.max(0, m.costoUsd ?? 0),
-      error: m.error ? m.error.slice(0, 500) : null,
+      error: m.error ? taparClaves(m.error).slice(0, 500) : null,
       adjuntos: m.adjuntos?.length ? m.adjuntos.map((a) => ({ nombre: a.nombre, tipo: a.tipo, bytes: Math.floor((a.datos.length * 3) / 4) })) : null,
       adjuntos_datos: m.adjuntos?.length ? m.adjuntos : null,
-      pensamiento: m.pensamiento ? m.pensamiento.slice(0, 200_000) : null,
+      pensamiento: m.pensamiento ? taparClaves(m.pensamiento).slice(0, 200_000) : null,
       citas: m.citas?.length ? m.citas : null,
       herramientas: m.herramientas?.length ? m.herramientas.slice(0, 20) : null,
       busquedas: Math.max(0, Math.round(m.busquedas ?? 0)),

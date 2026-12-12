@@ -5,6 +5,7 @@ import { DESCARTABLES, filaATarea, rubroIdDePerfil, validarMotivo } from "@/lib/
 import { ESTADO_ESPERA_PERMISO, transicionPedidoCodigo, type EstadoDisparoAprobacion } from "@/lib/jarvis/pedido-codigo";
 import { puedeArrancar, TEXTO_ARRANQUE } from "@/lib/oficina/reglas";
 import { disparar, disparoConectado } from "@/lib/oficina/servidor";
+import { taparClaves } from "@/lib/seguridad/claves";
 
 export const dynamic = "force-dynamic";
 
@@ -105,7 +106,7 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
   const descartar = (cols: string) => {
     let consulta = createAdminClient()
       .from("bandeja_claude" as any)
-      .update({ estado: "descartada", motivo_descarte: motivo.valor, cerrada_at: new Date().toISOString() })
+      .update({ estado: "descartada", motivo_descarte: taparClaves(motivo.valor), cerrada_at: new Date().toISOString() })
       .eq("id", params.id)
       .in("estado", DESCARTABLES);
     if (rubroId) consulta = consulta.eq("rubro_id", rubroId);

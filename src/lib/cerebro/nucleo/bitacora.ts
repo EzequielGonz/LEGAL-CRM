@@ -17,6 +17,7 @@ import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { ETIQUETA_RUBRO } from "@/lib/cerebro/contenido";
 import { perfilDeRubro } from "@/lib/jarvis/alcance";
+import { taparClaves } from "@/lib/seguridad/claves";
 
 /** Las piezas que leen el núcleo (cada una con su `para`). */
 export const PIEZAS = ["jarvis", "chat_claude", "agente", "claude_code", "oficina", "empresa"] as const;
@@ -75,7 +76,8 @@ export type FilaBitacora = Omit<EntradaBitacora, "id" | "created_at">;
 /** Deja un texto en una línea, sin datos personales y con tope (corta en palabra y marca con «…»). */
 export function limpiarTexto(v: unknown, tope: number): string {
   const s = typeof v === "string" ? v : v == null ? "" : String(v);
-  const plano = taparDatosPersonales(s.replace(/\s+/g, " ").trim());
+  // 12/12: claves primero (ORDENES 12), después datos personales.
+  const plano = taparDatosPersonales(taparClaves(s.replace(/\s+/g, " ").trim()));
   return cortar(plano, tope);
 }
 

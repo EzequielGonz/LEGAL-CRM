@@ -5,6 +5,7 @@ import { esSlugPerfil } from "@/lib/marca";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { validarEntrada } from "@/lib/cerebro/conocimiento";
 import { COLUMNAS_CONOCIMIENTO, leerAprendido } from "@/lib/cerebro/conocimiento-servidor";
+import { taparClavesProfundo } from "@/lib/seguridad/claves";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,7 @@ export async function POST(request: Request) {
   const v = validarEntrada(body);
   if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
   const rubro_id = esSlugPerfil(body?.perfil) ? RUBRO_IDS[body.perfil as keyof typeof RUBRO_IDS] : null;
-  const { data, error } = await createAdminClient().from("cerebro_conocimiento" as any).insert({ ...v.valor, rubro_id, creado_por: "operador" }).select(COLUMNAS_CONOCIMIENTO).single();
+  const { data, error } = await createAdminClient().from("cerebro_conocimiento" as any).insert({ ...taparClavesProfundo(v.valor), rubro_id, creado_por: "operador" }).select(COLUMNAS_CONOCIMIENTO).single();
   if (error) {
     console.error("[cerebro/conocimiento]", error.message);
     const falta = /does not exist|relation|schema cache/i.test(error.message);

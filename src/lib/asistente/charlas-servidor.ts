@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CHARLAS_EN_LISTA, idsDePropuestas, refrescarPropuestas, tituloDeCharla, type AmbitoCharla, type MensajeGuardado } from "@/lib/asistente/charlas";
+import { taparClaves } from "@/lib/seguridad/claves";
 
 /**
  * Charlas guardadas del asistente (20/11): acceso a datos, solo en el
@@ -24,16 +25,20 @@ export async function listarCharlas(a: AmbitoCharla): Promise<CharlaEnLista[]> {
 }
 
 /** Crea la charla con sus primeros mensajes. Devuelve el id. */
+/** 12/12: las claves que pegue el dueño (o que escriba Jarvis) no quedan guardadas en texto (ORDENES 12). */
+const sinClaves = (mensajes: MensajeGuardado[]): MensajeGuardado[] => mensajes.map((m) => ({ ...m, texto: taparClaves(m.texto) }));
+
 export async function crearCharla(a: AmbitoCharla, mensajes: MensajeGuardado[]): Promise<string> {
   // Charla y mensajes en una sola transacción (no quedan charlas vacías).
-  const { data, error } = await createAdminClient().rpc("asistente_charla_crear" as any, { p_ambito: a.ambito, p_perfil: a.perfil, p_titulo: tituloDeCharla(mensajes), p_mensajes: mensajes } as any);
+  const limpios = sinClaves(mensajes);
+  const { data, error } = await createAdminClient().rpc("asistente_charla_crear" as any, { p_ambito: a.ambito, p_perfil: a.perfil, p_titulo: taparClaves(tituloDeCharla(limpios)), p_mensajes: limpios } as any);
   if (error || !data) throw new Error(error?.message ?? "sin respuesta");
   return data as unknown as string;
 }
 
 /** Agrega mensajes a una charla existente de la misma lista. false si no existe, está archivada o es de otra lista. */
 export async function agregarMensajes(id: string, a: AmbitoCharla, mensajes: MensajeGuardado[]): Promise<boolean> {
-  const { data, error } = await createAdminClient().rpc("asistente_charla_agregar" as any, { p_charla: id, p_ambito: a.ambito, p_perfil: a.perfil, p_mensajes: mensajes } as any);
+  const { data, error } = await createAdminClient().rpc("asistente_charla_agregar" as any, { p_charla: id, p_ambito: a.ambito, p_perfil: a.perfil, p_mensajes: sinClaves(mensajes) } as any);
   if (error) throw new Error(error.message);
   return data === true;
 }

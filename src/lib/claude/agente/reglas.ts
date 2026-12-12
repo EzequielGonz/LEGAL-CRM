@@ -10,6 +10,7 @@
  * Todo es puro (sin base, sin red): lo usan las rutas y las pruebas.
  */
 import { taparDatosPersonales } from "@/lib/bandeja-claude";
+import { taparClaves as taparClavesComun } from "@/lib/seguridad/claves";
 
 // ---------------------------------------------------------------------------
 // Gasto
@@ -308,23 +309,13 @@ export function resumenDelPedido(p: Pick<Pedido, "clase" | "entrada">): string {
 // Tapado: claves y datos personales
 // ---------------------------------------------------------------------------
 
-const CLAVES: [RegExp, string][] = [
-  [/\bgh[pousr]_[A-Za-z0-9]{20,}\b/g, "•••"],
-  [/\bgithub_pat_[A-Za-z0-9_]{20,}\b/g, "•••"],
-  [/\bsk-ant-[A-Za-z0-9_-]{10,}/g, "•••"],
-  [/\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}/g, "•••"],
-  [/\bAIza[0-9A-Za-z_-]{20,}/g, "•••"],
-  [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/g, "•••"],
-  [/\b(xox[abpr]-)[A-Za-z0-9-]{10,}/g, "•••"],
-  [/(Bearer\s+)[A-Za-z0-9._~+/=-]{16,}/gi, "$1•••"],
-  [/((?:token|api[_-]?key|secret|password|passwd|clave|service[_-]?role[_-]?key)["']?\s*[=:]\s*["']?)[^\s"',;]{8,}/gi, "$1•••"],
-];
-
-/** Tapa claves conocidas (GitHub, Anthropic, Google, JWT de Supabase, Bearer, «token=…»). */
+/**
+ * Tapa claves conocidas (GitHub, Anthropic, Google, Meta, JWT de Supabase,
+ * Bearer, «token=…» y más). 12/12: es la de `@/lib/seguridad/claves`, la
+ * misma que se usa antes de guardar cualquier texto.
+ */
 export function taparClaves(texto: string): string {
-  let r = texto;
-  for (const [re, por] of CLAVES) r = r.replace(re, por);
-  return r;
+  return taparClavesComun(texto);
 }
 
 /** Claves y datos personales (el tapado de la Bandeja: correos, teléfonos, documentos). */

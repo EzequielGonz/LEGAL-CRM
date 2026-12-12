@@ -82,6 +82,7 @@ import {
   type TareaParaPrompt,
 } from "./salidas";
 import { armarEstadoEmpresa, estadoEmpresaSinBase, type EstadoEmpresa, type FilaEntrega, type FilaRegistro, type FilaTareaEmpresa, type FilaTurno } from "./tipos";
+import { taparClaves, taparClavesProfundo } from "@/lib/seguridad/claves";
 
 export const AVISO_FALTA_MIGRACION_EMPRESA = "Falta aplicar la migración 0705 (la empresa de agentes) en la base. La aplican los dueños.";
 
@@ -168,7 +169,8 @@ async function anotar(r: { tipo: string; texto: string; proveedor?: ProveedorEmp
     const costo = redondo(Math.max(0, r.costoUsd ?? 0));
     const { error } = await db()
       .from("oficina_empresa_registro")
-      .insert({ tipo: r.tipo, texto: r.texto.slice(0, 1200) || "—", proveedor: r.proveedor ?? null, costo_usd: costo, tarea_id: r.tareaId ?? null, turno_id: r.turnoId ?? null });
+      // 12/12: las claves nunca quedan guardadas en texto (ORDENES 12).
+      .insert({ tipo: r.tipo, texto: taparClaves(r.texto).slice(0, 1200) || "—", proveedor: r.proveedor ?? null, costo_usd: costo, tarea_id: r.tareaId ?? null, turno_id: r.turnoId ?? null });
     if (error) console.error("[oficina/empresa] No se pudo anotar en el registro:", error.message, { tipo: r.tipo, costo });
     // Orden 22: cada entrega de la empresa también queda en la bitácora común del Cerebro.
     if (r.tipo === "entrega") anotarAlTerminar({ pieza: "empresa", rol: "entrega", queHizo: r.texto, pendiente: "Espera el OK del dueño («Para tu OK»).", referencia: r.tareaId ? `tarea ${r.tareaId}` : null });
@@ -573,9 +575,9 @@ async function turnoDelDirector(ctx: Contexto, ahora: Date, hayGemini: boolean):
       .insert({
         clave: c.clave.slice(0, 200),
         fuente: c.fuente,
-        titulo: c.titulo.slice(0, 160),
-        detalle: c.detalle.slice(0, 1500),
-        referencia: c.referencia?.slice(0, 300) ?? null,
+        titulo: taparClaves(c.titulo).slice(0, 160),
+        detalle: taparClaves(c.detalle).slice(0, 1500),
+        referencia: c.referencia ? taparClaves(c.referencia).slice(0, 300) : null,
         rubro: c.rubro,
         piso_id: c.piso,
         tipo: a.tipo,
@@ -583,7 +585,7 @@ async function turnoDelDirector(ctx: Contexto, ahora: Date, hayGemini: boolean):
         orden: Math.min(a.orden, 32_000),
         productor_rol: a.productor.id,
         revisor_rol: a.revisor.id,
-        porque: a.porque.slice(0, 1200),
+        porque: taparClaves(a.porque).slice(0, 1200),
         presupuesto_usd: est.totalUsd,
         tope_usd: ctx.topes.topeTareaUsd,
         estado: "en_cola",
@@ -627,7 +629,7 @@ function paraPrompt(t: FilaTareaEmpresa): TareaParaPrompt {
 async function marcar(t: FilaTareaEmpresa, estadoPrevio: string, cambios: Record<string, unknown>): Promise<boolean> {
   const { data } = await db()
     .from("oficina_empresa_tareas")
-    .update({ ...cambios, updated_at: new Date().toISOString() })
+    .update({ ...taparClavesProfundo(cambios), updated_at: new Date().toISOString() })
     .eq("id", t.id)
     .eq("estado", estadoPrevio)
     .select("id")
@@ -659,7 +661,7 @@ async function devolver(t: FilaTareaEmpresa, nota: string, intentos: number, tur
     await archivar(t, `La revisión la devolvió ${intentos} veces. Última nota: ${nota}`, turnoId);
     return;
   }
-  await db().from("oficina_empresa_tareas").update({ estado: "en_cola", nota_revision: nota.slice(0, 800), motivo: "La revisión la devolvió: se rehace en el próximo turno.", updated_at: new Date().toISOString() }).eq("id", t.id).in("estado", ["produciendo", "revisando"]);
+  await db().from("oficina_empresa_tareas").update({ estado: "en_cola", nota_revision: taparClaves(nota).slice(0, 800), motivo: "La revisión la devolvió: se rehace en el próximo turno.", updated_at: new Date().toISOString() }).eq("id", t.id).in("estado", ["produciendo", "revisando"]);
   await anotar({ tipo: "revision", texto: `La revisión devolvió «${t.titulo}»: ${nota}`, tareaId: t.id, turnoId });
   if (t.fuente === "oficina" && t.bandeja_id) await soltarAdoptada(t.bandeja_id, "La revisión de la empresa la devolvió: se rehace.");
 }
@@ -694,7 +696,7 @@ async function soltarAdoptada(bandejaId: string, nota: string): Promise<void> {
   if (!fila.repaso) cambios.ejecutor = null;
   await db()
     .from("bandeja_claude")
-    .update(cambios)
+    .update(taparClavesProfundo(cambios))
     .eq("id", bandejaId)
     .eq("estado", "en_curso");
 }
@@ -702,7 +704,8 @@ async function soltarAdoptada(bandejaId: string, nota: string): Promise<void> {
 /** Entrega en «Para tu OK»: actualiza la tarea adoptada o crea la fila nueva. Devuelve el id de la Bandeja. */
 async function entregar(t: FilaTareaEmpresa, e: Entrega): Promise<string | null> {
   exigirSinBoton("entregar_para_ok");
-  const fila = filaParaTuOk(e, new Date());
+  // 12/12: lo que escriben los modelos de la Oficina no guarda claves en texto (ORDENES 12).
+  const fila = taparClavesProfundo(filaParaTuOk(e, new Date()));
   if (t.fuente === "oficina" && t.bandeja_id) {
     const { data: previa } = await db().from("bandeja_claude").select("recorrido").eq("id", t.bandeja_id).maybeSingle();
     // La tarea adoptada conserva su rubro, alcance, título, pedido y ruta: solo se completa la entrega.

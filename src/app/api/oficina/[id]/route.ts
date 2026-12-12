@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { filaATareaOficina, leerRecorrido, puedeAprobar, resultadoAlPedirCambios, validarDecision } from "@/lib/oficina/reglas";
 import { COLUMNAS_OFICINA, ejecutarConGemini, leerTareaOficina } from "@/lib/oficina/servidor";
 import { motorDeRequest } from "@/lib/ia/motor";
+import { taparClavesProfundo } from "@/lib/seguridad/claves";
 
 export const dynamic = "force-dynamic";
 // «Que lo haga Gemini» (POST) puede correr hasta 101 respuestas en tandas: el plazo largo que ya usa el laboratorio.
@@ -83,7 +84,8 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
           }
         : { estado: "descartada", decision: "rechazada", decision_nota: v.nota, decision_at: ahora, motivo_descarte: v.nota, cerrada_at: ahora };
 
-  let consulta = db.from("bandeja_claude" as any).update(cambios).eq("id", id).eq("estado", "lista");
+  // 12/12: la nota del dueño no guarda claves en texto (ORDENES 12).
+  let consulta = db.from("bandeja_claude" as any).update(taparClavesProfundo(cambios)).eq("id", id).eq("estado", "lista");
   // Si Gemini la entregó, el OK solo pasa si el repaso sigue hecho al momento de guardar.
   if (v.decision === "aprobada" && fila.ejecutor === "gemini") consulta = consulta.in("repaso", ["repasada", "corregida"]);
   const { data, error } = await consulta.select(COLUMNAS_OFICINA).maybeSingle();
