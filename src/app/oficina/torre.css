@@ -37,6 +37,14 @@
   font-size: 1rem;
   line-height: 1.5;
 }
+/* `.cz section` (cerebro.css) suma aire arriba de cada sección; en el edificio no va. */
+.cz .tr,
+.cz .tr section {
+  padding-block: 0;
+}
+.cz .tr .tr-plano-piso {
+  padding: 16px;
+}
 .tr *,
 .tr *::before,
 .tr *::after {

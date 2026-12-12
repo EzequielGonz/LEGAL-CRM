@@ -771,37 +771,6 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
       )}
 
       <div className="tr-escena" inert={algoAbierto || undefined}>
-        {modo === "cargando" && (
-          <div className="tr-progreso" role="status">
-            <span>Abriendo el edificio…</span>
-          </div>
-        )}
-        {en3D && (
-          <Torre3D
-            piso={piso}
-            planta={planta}
-            entrada={entrada}
-            calidad={calidad}
-            reducido={reducido}
-            activa={visible}
-            pausado={algoAbierto}
-            paraTuOk={totalOk}
-            bitacora={bitacora}
-            directorio={directorio}
-            joystick={joystick}
-            contenedor={contenedor}
-            alCambiarCercania={setCerca}
-            alInteractuar={interactuar}
-            alElegirPersona={elegirPersona}
-            alListo={marcarListo}
-            alFallar={alFallar}
-            alPerderContexto={alFallar}
-          />
-        )}
-        {modo === "plano" && <TorrePlano agentes={torre.agentes} actual={piso} alAbrir={(a) => abrirAgente(a.id)} alIr={sinWebGL ? null : (p) => (setModo("3d"), irAPiso(p))} />}
-
-        {en3D && <div className="tr-fundido" data-on={fundido} aria-hidden="true" />}
-
         {/* Cabecera: dónde estás y qué necesita tu decisión. */}
         <header className="tr-hud">
           <div className="tr-donde">
@@ -849,6 +818,37 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
             )}
           </div>
         </header>
+
+        {modo === "cargando" && (
+          <div className="tr-progreso" role="status">
+            <span>Abriendo el edificio…</span>
+          </div>
+        )}
+        {en3D && (
+          <Torre3D
+            piso={piso}
+            planta={planta}
+            entrada={entrada}
+            calidad={calidad}
+            reducido={reducido}
+            activa={visible}
+            pausado={algoAbierto}
+            paraTuOk={totalOk}
+            bitacora={bitacora}
+            directorio={directorio}
+            joystick={joystick}
+            contenedor={contenedor}
+            alCambiarCercania={setCerca}
+            alInteractuar={interactuar}
+            alElegirPersona={elegirPersona}
+            alListo={marcarListo}
+            alFallar={alFallar}
+            alPerderContexto={alFallar}
+          />
+        )}
+        {modo === "plano" && <TorrePlano agentes={torre.agentes} actual={piso} alAbrir={(a) => abrirAgente(a.id)} alIr={sinWebGL ? null : (p) => (setModo("3d"), irAPiso(p))} />}
+
+        {en3D && <div className="tr-fundido" data-on={fundido} aria-hidden="true" />}
 
         {en3D && listo && <AvisoCerca cerca={cerca} piso={piso} agentes={porId} tactil={tactil} alInteractuar={interactuar} />}
         {en3D && tactil && <Palanca valor={joystick} />}
