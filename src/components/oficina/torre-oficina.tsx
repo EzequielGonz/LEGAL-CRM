@@ -1,0 +1,897 @@
+"use client";
+
+/**
+ * La Oficina como un edificio que se recorre (12/12, pedido del dueño). Una sola vista, sin pestañas:
+ * entrás por la recepción de planta baja, caminás (WASD o flechas; en el celular, joystick o tocar el
+ * piso), tomás el ascensor o la escalera y en cada piso está su departamento con toda su gente,
+ * trabajando según su estado real. Te acercás a alguien y apretás E (o lo tocás) para ver quién es,
+ * qué está haciendo, su última entrega y pedirle algo. La bitácora del Director y el tablero de la
+ * empresa viven en el piso de Dirección y en el cajón lateral, a un botón desde cualquier piso.
+ *
+ * Interfaz 2D: movimientos de 150–200 ms (entrada ease-out, salida ease-in), solo transform y
+ * opacity, y sin movimiento con «reducir movimiento». Sin WebGL, el plano del edificio muestra a los
+ * mismos agentes y abre el mismo panel.
+ */
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import type { EstadoEmpresa as EstadoMotor } from "@/lib/oficina/empresa/tipos";
+import type { ResultadoEnvio } from "@/components/oficina/edificio-oficina";
+import { cargarConReintento, clasificarGPU, elegirModoInicial, type CalidadEscena } from "@/lib/oficina/capacidad";
+import { respuestaDelEdificio } from "@/lib/oficina/chat-edificio";
+import { pisoDeArea, type GastoEmpresa } from "@/lib/oficina/edificio-datos";
+import { entregasParaOk } from "@/lib/oficina/panel";
+import { SUGERENCIAS, enlaceJarvis, iniciales, type Pregunta } from "@/lib/oficina/recorrido";
+import { colasDeTareas, type Area, type TareaOficina } from "@/lib/oficina/reglas";
+import {
+  COLOR_ESTADO_AGENTE,
+  ENTRADA_LOBBY,
+  ETIQUETA_ESTADO_AGENTE,
+  PISOS_TORRE,
+  SALIDA_ASCENSOR,
+  SALIDA_ESCALERA,
+  agenteParaChat,
+  agentesDePisoTorre,
+  estadoTorre,
+  nombreCompleto,
+  pisoTorre,
+  pisoVecino,
+  plantaDePiso,
+  resumenPiso,
+  ultimaEntrega,
+  type AgenteTorre,
+  type Cercania,
+  type PersonaTorre,
+  type PisoTorreId,
+  type PuntoDeVistaTorre,
+} from "@/lib/oficina/torre";
+import type { Joystick, LineaPiso } from "@/components/oficina/torre-3d";
+
+const Torre3D = dynamic(() => cargarConReintento(() => import("@/components/oficina/torre-3d")), {
+  ssr: false,
+  loading: () => (
+    <div className="tr-progreso" role="status">
+      <span>Abriendo el edificio…</span>
+    </div>
+  ),
+});
+
+type Cajon = "ok" | "empresa" | "tareas" | "nueva";
+
+const PESTANAS: { id: Cajon; texto: string }[] = [
+  { id: "ok", texto: "Para tu OK" },
+  { id: "empresa", texto: "Empresa y bitácora" },
+  { id: "tareas", texto: "Tareas" },
+  { id: "nueva", texto: "Nueva tarea" },
+];
+
+export interface TorreOficinaProps {
+  sector: Area | null;
+  tareas: TareaOficina[];
+  gasto: GastoEmpresa | null;
+  motor: EstadoMotor | null;
+  renderEnMarcha: (t: TareaOficina) => ReactNode;
+  renderAprobar: (t: TareaOficina) => ReactNode;
+  renderFormulario: (sala: Area | null) => ReactNode;
+  alMandarAAgente: (area: Area, nombre: string, texto: string) => Promise<ResultadoEnvio>;
+  /** Cifras de la mesa de entrada y «Arrancar ahora». */
+  resumen: ReactNode;
+  /** Tablero de tareas de la Oficina. */
+  tablero: ReactNode;
+  /** Tablero de la empresa, con la bitácora del Director. */
+  empresa: ReactNode;
+}
+
+function detectarWebGL(): { ok: boolean; renderer: string | null } {
+  try {
+    const c = document.createElement("canvas");
+    const gl = c.getContext("webgl2");
+    if (!gl) return { ok: false, renderer: null };
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    const renderer = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? "") || null;
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return { ok: true, renderer };
+  } catch {
+    return { ok: false, renderer: null };
+  }
+}
+
+function hace(iso: string | null): string {
+  if (!iso) return "";
+  const min = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  if (!Number.isFinite(min)) return "";
+  if (min < 1) return "recién";
+  if (min < 60) return `hace ${min} min`;
+  const h = Math.round(min / 60);
+  return h < 24 ? `hace ${h} h` : `hace ${Math.round(h / 24)} d`;
+}
+
+function pisoDeSector(area: Area | null): PisoTorreId {
+  if (!area) return "lobby";
+  if (area === "bots") return "captacion";
+  if (area === "asistente") return "lobby";
+  return pisoDeArea(area);
+}
+
+/** Atrapa el foco en un panel abierto, cierra con Esc y devuelve el foco a quien lo abrió. */
+function useDialogo(abierto: boolean, ref: RefObject<HTMLElement | null>, alCerrar: () => void) {
+  const cerrar = useRef(alCerrar);
+  useEffect(() => {
+    cerrar.current = alCerrar;
+  }, [alCerrar]);
+  useEffect(() => {
+    if (!abierto) return;
+    const previo = document.activeElement as HTMLElement | null;
+    const el = ref.current;
+    const enfocables = () => Array.from(el?.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], textarea, input, select, [tabindex]:not([tabindex="-1"])') ?? []);
+    const id = window.setTimeout(() => (el?.querySelector<HTMLElement>("[data-foco]") ?? enfocables()[0])?.focus(), 0);
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        cerrar.current();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const l = enfocables();
+      if (!l.length) return;
+      const primero = l[0];
+      const ultimo = l[l.length - 1];
+      if (e.shiftKey && document.activeElement === primero) {
+        e.preventDefault();
+        ultimo.focus();
+      } else if (!e.shiftKey && document.activeElement === ultimo) {
+        e.preventDefault();
+        primero.focus();
+      }
+    };
+    el?.addEventListener("keydown", tecla);
+    return () => {
+      window.clearTimeout(id);
+      el?.removeEventListener("keydown", tecla);
+      if (previo && document.contains(previo)) previo.focus();
+    };
+  }, [abierto, ref]);
+}
+
+function Punto({ estado }: { estado: AgenteTorre["estado"] }) {
+  return <i className="tr-punto" aria-hidden="true" style={{ background: COLOR_ESTADO_AGENTE[estado] }} />;
+}
+
+// --- Panel del agente -----------------------------------------------------------------------------
+
+interface Mensaje {
+  de: "vos" | "agente";
+  texto: string;
+}
+
+function PanelAgente({
+  agente,
+  abierto,
+  tareas,
+  motor,
+  alCerrar,
+  alMandar,
+}: {
+  agente: AgenteTorre | null;
+  abierto: boolean;
+  tareas: TareaOficina[];
+  motor: EstadoMotor | null;
+  alCerrar: () => void;
+  alMandar: TorreOficinaProps["alMandarAAgente"];
+}) {
+  const ref = useRef<HTMLElement>(null);
+  const titulo = useId();
+  useDialogo(abierto, ref, alCerrar);
+  const [charla, setCharla] = useState<Record<string, Mensaje[]>>({});
+  const [texto, setTexto] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [resultado, setResultado] = useState<ResultadoEnvio | null>(null);
+  const idAgente = agente?.id ?? "";
+  useEffect(() => {
+    setTexto("");
+    setResultado(null);
+  }, [idAgente]);
+  const entrega = useMemo(() => (agente ? ultimaEntrega(agente, tareas, motor) : null), [agente, tareas, motor]);
+  const mensajes = charla[idAgente] ?? [];
+  const nombre = agente ? nombreCompleto(agente) : "";
+
+  const preguntar = (p: Pregunta, t: string) => {
+    if (!agente) return;
+    const r = respuestaDelEdificio(agenteParaChat(agente), p) ?? "Este puesto no recibe pedidos directos: hablalo con el Director.";
+    setCharla((c) => ({ ...c, [agente.id]: [...(c[agente.id] ?? []), { de: "vos" as const, texto: t }, { de: "agente" as const, texto: r }].slice(-8) }));
+  };
+
+  const mandar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!agente?.area || enviando) return;
+    if (!texto.trim()) return setResultado({ ok: false, texto: "Escribí el pedido antes de mandarlo." });
+    setEnviando(true);
+    setResultado(null);
+    const r = await alMandar(agente.area, nombre, texto);
+    setEnviando(false);
+    setResultado(r);
+    if (r.ok) setTexto("");
+  };
+
+  return (
+    <aside ref={ref} className="tr-panel" data-abierto={abierto} role="dialog" aria-modal="true" aria-labelledby={titulo} aria-hidden={!abierto} inert={!abierto}>
+      {agente && (
+        <>
+          <header className="tr-panel-cab">
+            <span className="tr-avatar" aria-hidden="true">
+              {iniciales(agente.nombre)}
+            </span>
+            <div>
+              <h2 id={titulo}>{nombre}</h2>
+              <p className="tr-sec">{agente.rol}</p>
+            </div>
+            <button type="button" className="tr-btn tr-btn-sec" onClick={alCerrar} data-foco>
+              Cerrar
+            </button>
+          </header>
+          <div className="tr-panel-cuerpo">
+            <p className="tr-estado">
+              <Punto estado={agente.estado} />
+              <b>{ETIQUETA_ESTADO_AGENTE[agente.estado]}</b>
+              <span className="tr-meta">
+                Piso {pisoTorre(agente.piso).etiqueta} · {pisoTorre(agente.piso).nombre}
+                {agente.equipo > 1 ? ` · equipo de ${agente.equipo}` : ""}
+              </span>
+            </p>
+            <section className="tr-bloque" aria-label="Qué está haciendo">
+              <h3>Qué está haciendo</h3>
+              <p>{agente.tarea ?? (agente.estado === "en_pausa" ? "Nada ahora. Está libre para lo que le pidas." : "Sin tarea con título.")}</p>
+            </section>
+            <section className="tr-bloque" aria-label="Última entrega">
+              <h3>Última entrega</h3>
+              {entrega ? (
+                <p>
+                  {entrega.titulo}
+                  <span className="tr-meta">
+                    {" "}
+                    · {entrega.estado}
+                    {entrega.at ? ` · ${hace(entrega.at)}` : ""}
+                  </span>
+                </p>
+              ) : (
+                <p className="tr-sec">Todavía no entregó nada.</p>
+              )}
+            </section>
+            <section className="tr-bloque" aria-label="Preguntas rápidas">
+              <h3>Preguntale</h3>
+              <div className="tr-sugerencias">
+                {SUGERENCIAS.map((s) => (
+                  <button key={s.id} type="button" className="tr-btn tr-btn-sec" onClick={() => preguntar(s.id, s.texto)}>
+                    {s.texto}
+                  </button>
+                ))}
+              </div>
+              {mensajes.length > 0 && (
+                <ol className="tr-charla" aria-live="polite">
+                  {mensajes.map((m, i) => (
+                    <li key={i} data-de={m.de}>
+                      <span className="tr-meta">{m.de === "vos" ? "Vos" : agente.nombre}</span>
+                      {m.texto}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+            {agente.area ? (
+              <form className="tr-bloque tr-pedido" onSubmit={mandar}>
+                <label htmlFor={`${titulo}-pedido`} className="tr-rotulo">
+                  Pedile algo
+                </label>
+                <textarea
+                  id={`${titulo}-pedido`}
+                  rows={3}
+                  value={texto}
+                  maxLength={2000}
+                  onChange={(e) => setTexto(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void mandar(e);
+                  }}
+                  placeholder={`Ej.: ${agente.rubro ? "Revisá las últimas charlas del bot y marcá las respuestas flojas." : "Armame un borrador para la semana que viene."}`}
+                />
+                <p className="tr-meta">Va a la mesa de entrada de su sector. Nada se publica sin tu OK.</p>
+                <div className="tr-fila">
+                  <button type="submit" className="tr-btn" disabled={enviando} aria-busy={enviando}>
+                    {enviando ? "Mandando…" : "Mandar pedido"}
+                  </button>
+                  <a className="tr-btn tr-btn-sec" href={enlaceJarvis(agente.area, nombre, texto)}>
+                    Abrir en Jarvis
+                  </a>
+                </div>
+                {resultado && (
+                  <p className={resultado.ok ? "tr-ok" : "tr-err"} role={resultado.ok ? "status" : "alert"}>
+                    {resultado.texto}
+                  </p>
+                )}
+              </form>
+            ) : (
+              <p className="tr-sec">Este puesto no recibe pedidos directos: hablalo con el Director.</p>
+            )}
+          </div>
+        </>
+      )}
+    </aside>
+  );
+}
+
+// --- Ascensor -----------------------------------------------------------------------------------
+
+function PanelAscensor({ abierto, actual, agentes, alElegir, alCerrar }: { abierto: boolean; actual: PisoTorreId; agentes: AgenteTorre[]; alElegir: (p: PisoTorreId) => void; alCerrar: () => void }) {
+  const ref = useRef<HTMLElement>(null);
+  const titulo = useId();
+  useDialogo(abierto, ref, alCerrar);
+  return (
+    <section ref={ref} className="tr-ascensor" data-abierto={abierto} role="dialog" aria-modal="true" aria-labelledby={titulo} aria-hidden={!abierto} inert={!abierto}>
+      <header className="tr-panel-cab">
+        <div>
+          <h2 id={titulo}>Ascensor</h2>
+          <p className="tr-sec">Elegí a qué piso vas.</p>
+        </div>
+        <button type="button" className="tr-btn tr-btn-sec" onClick={alCerrar}>
+          Cerrar
+        </button>
+      </header>
+      <ol className="tr-botonera">
+        {[...PISOS_TORRE].reverse().map((p) => {
+          const r = resumenPiso(agentes, p.id);
+          const aca = p.id === actual;
+          return (
+            <li key={p.id}>
+              <button type="button" className="tr-piso-btn" aria-current={aca ? "location" : undefined} onClick={() => alElegir(p.id)} data-foco={aca ? "" : undefined}>
+                <b className="tr-piso-num">{p.etiqueta}</b>
+                <span>
+                  <span className="tr-piso-nombre">{p.nombre}</span>
+                  <span className="tr-meta">
+                    {r.personas} personas · {r.trabajando} trabajando{r.esperanOk ? ` · ${r.esperanOk} esperan tu OK` : ""}
+                    {aca ? " · estás acá" : ""}
+                  </span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+// --- Cajón lateral (Para tu OK, empresa, tareas, nueva tarea) ----------------------------------------
+
+function CajonLateral({
+  abierto,
+  pestana,
+  alPestana,
+  alCerrar,
+  contenido,
+  paraTuOk,
+}: {
+  abierto: boolean;
+  pestana: Cajon;
+  alPestana: (c: Cajon) => void;
+  alCerrar: () => void;
+  contenido: Record<Cajon, ReactNode>;
+  paraTuOk: number;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  const titulo = useId();
+  useDialogo(abierto, ref, alCerrar);
+  const pestanas = useRef<(HTMLButtonElement | null)[]>([]);
+  const mover = (e: React.KeyboardEvent, i: number) => {
+    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    const n = (i + d + PESTANAS.length) % PESTANAS.length;
+    alPestana(PESTANAS[n].id);
+    pestanas.current[n]?.focus();
+  };
+  return (
+    <aside ref={ref} className="tr-panel tr-cajon" data-abierto={abierto} role="dialog" aria-modal="true" aria-labelledby={titulo} aria-hidden={!abierto} inert={!abierto}>
+      <header className="tr-panel-cab">
+        <h2 id={titulo}>Mesa del dueño</h2>
+        <button type="button" className="tr-btn tr-btn-sec" onClick={alCerrar}>
+          Cerrar
+        </button>
+      </header>
+      <div className="tr-pestanas" role="tablist" aria-label="Secciones">
+        {PESTANAS.map((p, i) => (
+          <button
+            key={p.id}
+            ref={(el) => {
+              pestanas.current[i] = el;
+            }}
+            type="button"
+            role="tab"
+            id={`${titulo}-${p.id}`}
+            aria-selected={pestana === p.id}
+            aria-controls={`${titulo}-panel`}
+            tabIndex={pestana === p.id ? 0 : -1}
+            data-foco={pestana === p.id ? "" : undefined}
+            onClick={() => alPestana(p.id)}
+            onKeyDown={(e) => mover(e, i)}
+          >
+            {p.texto}
+            {p.id === "ok" && paraTuOk > 0 ? <span className="tr-cuenta">{paraTuOk}</span> : null}
+          </button>
+        ))}
+      </div>
+      <div className="tr-panel-cuerpo" role="tabpanel" id={`${titulo}-panel`} aria-labelledby={`${titulo}-${pestana}`}>
+        {contenido[pestana]}
+      </div>
+    </aside>
+  );
+}
+
+// --- Joystick para pantallas táctiles ----------------------------------------------------------------
+
+function Palanca({ valor }: { valor: React.MutableRefObject<Joystick> }) {
+  const base = useRef<HTMLDivElement>(null);
+  const perilla = useRef<HTMLSpanElement>(null);
+  const soltar = () => {
+    valor.current = { x: 0, y: 0 };
+    if (perilla.current) perilla.current.style.transform = "";
+  };
+  const mover = (e: React.PointerEvent) => {
+    const b = base.current?.getBoundingClientRect();
+    if (!b) return;
+    const r = b.width / 2;
+    let x = (e.clientX - (b.left + r)) / r;
+    let y = (e.clientY - (b.top + r)) / r;
+    const n = Math.hypot(x, y);
+    if (n > 1) {
+      x /= n;
+      y /= n;
+    }
+    valor.current = { x, y };
+    if (perilla.current) perilla.current.style.transform = `translate(${x * r * 0.6}px, ${y * r * 0.6}px)`;
+  };
+  return (
+    <div
+      ref={base}
+      className="tr-palanca"
+      aria-hidden="true"
+      onPointerDown={(e) => {
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        mover(e);
+      }}
+      onPointerMove={(e) => e.buttons && mover(e)}
+      onPointerUp={soltar}
+      onPointerCancel={soltar}
+    >
+      <span ref={perilla} />
+    </div>
+  );
+}
+
+// --- Plano 2D (sin WebGL o a pedido) --------------------------------------------------------------
+
+function TorrePlano({ agentes, actual, alAbrir, alIr }: { agentes: AgenteTorre[]; actual: PisoTorreId; alAbrir: (a: AgenteTorre) => void; alIr: ((p: PisoTorreId) => void) | null }) {
+  return (
+    <div className="tr-plano">
+      {[...PISOS_TORRE].reverse().map((p) => {
+        const propios = agentesDePisoTorre(agentes, p.id);
+        const r = resumenPiso(agentes, p.id);
+        return (
+          <section key={p.id} className="tr-plano-piso" aria-labelledby={`tr-plano-${p.id}`} data-actual={p.id === actual}>
+            <header>
+              <b className="tr-piso-num">{p.etiqueta}</b>
+              <div>
+                <h3 id={`tr-plano-${p.id}`}>{p.nombre}</h3>
+                <p className="tr-meta">
+                  {r.personas} personas · {r.trabajando} trabajando{r.esperanOk ? ` · ${r.esperanOk} esperan tu OK` : ""}
+                </p>
+              </div>
+              {alIr && (
+                <button type="button" className="tr-btn tr-btn-sec" onClick={() => alIr(p.id)}>
+                  Ir en 3D
+                </button>
+              )}
+            </header>
+            <ul>
+              {propios.map((a) => (
+                <li key={a.id}>
+                  <button type="button" className="tr-agente" onClick={() => alAbrir(a)}>
+                    <Punto estado={a.estado} />
+                    <span className="tr-agente-nombre">{nombreCompleto(a)}</span>
+                    <span className="tr-meta">
+                      {ETIQUETA_ESTADO_AGENTE[a.estado]}
+                      {a.equipo > 1 ? ` · equipo de ${a.equipo}` : ""}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+// --- Aviso de lo que tenés cerca ------------------------------------------------------------------
+
+function AvisoCerca({ cerca, piso, agentes, tactil, alInteractuar }: { cerca: Cercania; piso: PisoTorreId; agentes: Map<string, AgenteTorre>; tactil: boolean; alInteractuar: (c: Cercania, alt?: boolean) => void }) {
+  if (!cerca) return null;
+  const tecla = (k: string) => (tactil ? null : <kbd>{k}</kbd>);
+  let principal = "";
+  let alterno: string | null = null;
+  if (cerca.tipo === "agente") {
+    const a = agentes.get(cerca.persona.agente);
+    principal = `Hablar con ${cerca.persona.titular && a ? nombreCompleto(a) : cerca.persona.nombre}`;
+  } else if (cerca.tipo === "ascensor") principal = "Llamar al ascensor";
+  else if (cerca.tipo === "directorio") principal = "Ver el directorio de pisos";
+  else if (cerca.tipo === "bitacora") principal = "Abrir la bitácora del Director";
+  else if (cerca.tipo === "para-tu-ok") principal = "Ver lo que espera tu OK";
+  else {
+    const arriba = pisoVecino(piso, 1);
+    const abajo = pisoVecino(piso, -1);
+    principal = arriba ? `Subir al ${pisoTorre(arriba).etiqueta} · ${pisoTorre(arriba).nombre}` : `Bajar al ${pisoTorre(abajo!).etiqueta} · ${pisoTorre(abajo!).nombre}`;
+    alterno = arriba && abajo ? `Bajar al ${pisoTorre(abajo).etiqueta} · ${pisoTorre(abajo).nombre}` : null;
+  }
+  return (
+    <div className="tr-aviso" role="status">
+      <button type="button" className="tr-btn" onClick={() => alInteractuar(cerca)}>
+        {tecla("E")}
+        {principal}
+      </button>
+      {alterno && (
+        <button type="button" className="tr-btn tr-btn-sec" onClick={() => alInteractuar(cerca, true)}>
+          {tecla("Q")}
+          {alterno}
+        </button>
+      )}
+    </div>
+  );
+}
+
+// --- Componente principal -------------------------------------------------------------------------
+
+export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, renderAprobar, renderFormulario, alMandarAAgente, resumen, tablero, empresa }: TorreOficinaProps) {
+  const contenedor = useRef<HTMLElement | null>(null);
+  const joystick = useRef<Joystick>({ x: 0, y: 0 });
+  const [piso, setPiso] = useState<PisoTorreId>(() => pisoDeSector(sector));
+  const [entrada, setEntrada] = useState<PuntoDeVistaTorre>(() => (pisoDeSector(sector) === "lobby" ? { ...ENTRADA_LOBBY } : { ...SALIDA_ASCENSOR }));
+  const [modo, setModo] = useState<"cargando" | "3d" | "plano">("cargando");
+  const [sinWebGL, setSinWebGL] = useState(false);
+  const [calidad, setCalidad] = useState<CalidadEscena>("media");
+  const [reducido, setReducido] = useState(false);
+  const [tactil, setTactil] = useState(false);
+  const [visible, setVisible] = useState(true);
+  const [listo, setListo] = useState(false);
+  const [cerca, setCerca] = useState<Cercania>(null);
+  const [agenteAbierto, setAgenteAbierto] = useState<string | null>(null);
+  const [ultimoAgente, setUltimoAgente] = useState<string | null>(null);
+  const [ascensor, setAscensor] = useState(false);
+  const [cajon, setCajon] = useState<Cajon | null>(null);
+  const [pestana, setPestana] = useState<Cajon>("ok");
+  const [fundido, setFundido] = useState(false);
+  const [anuncio, setAnuncio] = useState("");
+  const [ayuda, setAyuda] = useState(true);
+
+  // Equipo, movimiento reducido, táctil y si la escena está a la vista (si no, no dibuja).
+  useEffect(() => {
+    const w = detectarWebGL();
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    const pedida = new URLSearchParams(window.location.search).get("calidad");
+    const coarse = window.matchMedia("(pointer: coarse)").matches;
+    const m = elegirModoInicial({ pedida, movil: coarse, memoriaGB: nav.deviceMemory, nucleos: nav.hardwareConcurrency, gpu: clasificarGPU(w.renderer) });
+    setCalidad(m.calidad);
+    setSinWebGL(!w.ok);
+    setModo(!w.ok || m.liviano ? "plano" : "3d");
+    setTactil(coarse);
+    try {
+      if (window.localStorage.getItem("torre-ayuda") === "vista") setAyuda(false);
+    } catch {}
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const rm = () => setReducido(mq.matches);
+    rm();
+    mq.addEventListener("change", rm);
+    return () => mq.removeEventListener("change", rm);
+  }, []);
+  useEffect(() => {
+    const el = contenedor.current;
+    if (!el) return;
+    let enPantalla = true;
+    const actualizar = () => setVisible(enPantalla && !document.hidden);
+    const io = new IntersectionObserver(([e]) => {
+      enPantalla = e.isIntersecting;
+      actualizar();
+    });
+    io.observe(el);
+    document.addEventListener("visibilitychange", actualizar);
+    return () => {
+      io.disconnect();
+      document.removeEventListener("visibilitychange", actualizar);
+    };
+  }, []);
+
+  const torre = useMemo(() => estadoTorre({ tareas, motor, gasto }), [tareas, motor, gasto]);
+  const porId = useMemo(() => new Map(torre.agentes.map((a) => [a.id, a])), [torre.agentes]);
+  const planta = useMemo(() => plantaDePiso(piso, torre.agentes), [piso, torre.agentes]);
+  const info = pisoTorre(piso);
+  const resumenActual = resumenPiso(torre.agentes, piso);
+  const colas = useMemo(() => colasDeTareas(tareas), [tareas]);
+  const paraOk = useMemo(() => entregasParaOk(tareas), [tareas]);
+  const totalOk = paraOk.length + (motor?.entregas.length ?? 0);
+  const bitacora = useMemo(() => (motor?.bitacora ?? []).slice(0, 6).map((b) => b.texto), [motor]);
+  const directorio = useMemo<LineaPiso[]>(
+    () =>
+      PISOS_TORRE.map((p) => {
+        const r = resumenPiso(torre.agentes, p.id);
+        return { etiqueta: p.etiqueta, nombre: p.nombre, detalle: `${r.personas} personas · ${r.trabajando} trabajando` };
+      }),
+    [torre.agentes],
+  );
+
+  const algoAbierto = !!agenteAbierto || ascensor || !!cajon;
+
+  const abrirCajon = useCallback((c: Cajon) => {
+    setAgenteAbierto(null);
+    setAscensor(false);
+    setPestana(c);
+    setCajon(c);
+  }, []);
+  const abrirAgente = useCallback((id: string) => {
+    setCajon(null);
+    setAscensor(false);
+    setAgenteAbierto(id);
+    setUltimoAgente(id);
+  }, []);
+
+  useEffect(() => {
+    const abrir = () => abrirCajon("nueva");
+    window.addEventListener("oficina:tarea", abrir);
+    return () => window.removeEventListener("oficina:tarea", abrir);
+  }, [abrirCajon]);
+
+  const irAPiso = useCallback(
+    (destino: PisoTorreId, por: "ascensor" | "escalera" = "ascensor") => {
+      setAscensor(false);
+      if (destino === piso) return;
+      const llegar = () => {
+        setPiso(destino);
+        setEntrada({ ...(por === "escalera" ? SALIDA_ESCALERA : SALIDA_ASCENSOR) });
+        setCerca(null);
+        const p = pisoTorre(destino);
+        setAnuncio(`Llegaste al piso ${p.etiqueta}: ${p.nombre}.`);
+      };
+      if (reducido || modo !== "3d") return llegar();
+      setFundido(true);
+      window.setTimeout(() => {
+        llegar();
+        window.setTimeout(() => setFundido(false), 60);
+      }, 200);
+    },
+    [piso, reducido, modo],
+  );
+
+  const interactuar = useCallback(
+    (c: Cercania, alternativa = false) => {
+      if (!c) return;
+      if (c.tipo === "agente") abrirAgente(c.persona.agente);
+      else if (c.tipo === "ascensor" || c.tipo === "directorio") {
+        setCajon(null);
+        setAgenteAbierto(null);
+        setAscensor(true);
+      } else if (c.tipo === "bitacora") abrirCajon("empresa");
+      else if (c.tipo === "para-tu-ok") abrirCajon("ok");
+      else if (c.tipo === "escalera") {
+        const arriba = pisoVecino(piso, 1);
+        const abajo = pisoVecino(piso, -1);
+        const destino = alternativa ? abajo : (arriba ?? abajo);
+        if (destino) irAPiso(destino, "escalera");
+      }
+    },
+    [abrirAgente, abrirCajon, irAPiso, piso],
+  );
+
+  const elegirPersona = useCallback((p: PersonaTorre) => abrirAgente(p.agente), [abrirAgente]);
+  const marcarListo = useCallback(() => setListo(true), []);
+  const alFallar = useCallback(() => setModo("plano"), []);
+
+  const agenteVisible = porId.get(agenteAbierto ?? ultimoAgente ?? "") ?? null;
+  const areaDelPiso: Area | null = piso === "captacion" ? "bots" : piso === "lobby" ? null : (agentesDePisoTorre(torre.agentes, piso)[0]?.area ?? null);
+
+  const contenidoCajon: Record<Cajon, ReactNode> = {
+    ok: (
+      <div className="tr-lista">
+        {motor && motor.entregas.length > 0 && (
+          <p className="tr-nota">
+            El Director dejó {motor.entregas.length === 1 ? "1 entrega" : `${motor.entregas.length} entregas`} de la empresa en la <a href="/bandeja">Bandeja para Claude</a>. Se aprueban ahí.
+          </p>
+        )}
+        {paraOk.length > 0 ? (
+          paraOk.map((t) => renderAprobar(t))
+        ) : (
+          <div className="tr-vacio">
+            <p>Nada espera tu decisión.</p>
+            <p className="tr-sec">Cuando un agente termine algo, su carpeta aparece acá y en la bandeja de Dirección.</p>
+            <button type="button" className="tr-btn tr-btn-sec" onClick={() => setPestana("nueva")}>
+              Dejar una tarea
+            </button>
+          </div>
+        )}
+        {colas.repasar.length > 0 && <p className="tr-nota">{colas.repasar.length === 1 ? "1 entrega de Gemini" : `${colas.repasar.length} entregas de Gemini`} todavía pasan por el repaso de Claude antes de llegar acá.</p>}
+        {colas.marcha.length > 0 && (
+          <>
+            <h3 className="tr-sub">En marcha</h3>
+            {colas.marcha.map((t) => renderEnMarcha(t))}
+          </>
+        )}
+      </div>
+    ),
+    empresa: <div className="tr-lista">{empresa}</div>,
+    tareas: (
+      <div className="tr-lista">
+        {resumen}
+        {tablero}
+      </div>
+    ),
+    nueva: <div className="tr-lista">{renderFormulario(areaDelPiso)}</div>,
+  };
+
+  const en3D = modo === "3d";
+
+  return (
+    <section
+      ref={(el) => {
+        contenedor.current = el;
+      }}
+      className="tr"
+      aria-label="Edificio de la Oficina"
+      data-modo={modo}
+    >
+      {/* Para teclado y lectores: los pisos y los agentes del piso, como botones. Se ve al enfocarlo. */}
+      {en3D && (
+        <nav className="tr-accesible" aria-label="Pisos y agentes">
+          <p>Pisos</p>
+          <ul>
+            {[...PISOS_TORRE].reverse().map((p) => (
+              <li key={p.id}>
+                <button type="button" aria-current={p.id === piso ? "location" : undefined} onClick={() => irAPiso(p.id)}>
+                  {p.etiqueta} · {p.nombre}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p>Agentes en {info.nombre}</p>
+          <ul>
+            {agentesDePisoTorre(torre.agentes, piso).map((a) => (
+              <li key={a.id}>
+                <button type="button" onClick={() => abrirAgente(a.id)}>
+                  {nombreCompleto(a)}: {ETIQUETA_ESTADO_AGENTE[a.estado]}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+
+      <div className="tr-escena" inert={algoAbierto || undefined}>
+        {/* Cabecera: dónde estás y qué necesita tu decisión. */}
+        <header className="tr-hud">
+          <div className="tr-donde">
+            {en3D ? (
+              <>
+                <p className="tr-piso-actual">
+                  <b className="tr-piso-num">{info.etiqueta}</b>
+                  <span>{info.nombre}</span>
+                </p>
+                <p className="tr-sec">{info.bajada}</p>
+                <p className="tr-meta">
+                  {resumenActual.personas} personas · {resumenActual.trabajando} trabajando
+                  {resumenActual.esperanOk ? ` · ${resumenActual.esperanOk} esperan tu OK` : ""}
+                </p>
+              </>
+            ) : (
+              <p className="tr-piso-actual">
+                <span>Edificio de la Oficina</span>
+              </p>
+            )}
+          </div>
+          <div className="tr-acciones" role="toolbar" aria-label="Acciones del edificio">
+            <button type="button" className={totalOk > 0 ? "tr-btn" : "tr-btn tr-btn-sec"} onClick={() => abrirCajon("ok")}>
+              Para tu OK
+              <span className="tr-cuenta">{totalOk}</span>
+            </button>
+            <button type="button" className="tr-btn tr-btn-sec" onClick={() => abrirCajon("empresa")}>
+              Empresa y bitácora
+            </button>
+            <button type="button" className="tr-btn tr-btn-sec" onClick={() => abrirCajon("tareas")}>
+              Tareas
+            </button>
+            <button type="button" className="tr-btn tr-btn-sec" onClick={() => abrirCajon("nueva")}>
+              Nueva tarea
+            </button>
+            {en3D && (
+              <button type="button" className="tr-btn tr-btn-sec" onClick={() => setAscensor(true)}>
+                Ascensor
+              </button>
+            )}
+            {!sinWebGL && modo !== "cargando" && (
+              <button type="button" className="tr-btn tr-btn-sec" onClick={() => setModo(en3D ? "plano" : "3d")}>
+                {en3D ? "Ver plano" : "Ver en 3D"}
+              </button>
+            )}
+          </div>
+        </header>
+
+        {modo === "cargando" && (
+          <div className="tr-progreso" role="status">
+            <span>Abriendo el edificio…</span>
+          </div>
+        )}
+        {en3D && (
+          <Torre3D
+            piso={piso}
+            planta={planta}
+            entrada={entrada}
+            calidad={calidad}
+            reducido={reducido}
+            activa={visible}
+            pausado={algoAbierto}
+            paraTuOk={totalOk}
+            bitacora={bitacora}
+            directorio={directorio}
+            joystick={joystick}
+            contenedor={contenedor}
+            alCambiarCercania={setCerca}
+            alInteractuar={interactuar}
+            alElegirPersona={elegirPersona}
+            alListo={marcarListo}
+            alFallar={alFallar}
+            alPerderContexto={alFallar}
+          />
+        )}
+        {modo === "plano" && <TorrePlano agentes={torre.agentes} actual={piso} alAbrir={(a) => abrirAgente(a.id)} alIr={sinWebGL ? null : (p) => (setModo("3d"), irAPiso(p))} />}
+
+        {en3D && <div className="tr-fundido" data-on={fundido} aria-hidden="true" />}
+
+        {en3D && listo && <AvisoCerca cerca={cerca} piso={piso} agentes={porId} tactil={tactil} alInteractuar={interactuar} />}
+        {en3D && tactil && <Palanca valor={joystick} />}
+        {en3D && listo && ayuda && !tactil && (
+          <div className="tr-ayuda">
+            <p>
+              <kbd>W</kbd>
+              <kbd>A</kbd>
+              <kbd>S</kbd>
+              <kbd>D</kbd> o flechas para caminar · arrastrá para mirar · tocá el piso para ir · <kbd>E</kbd> para hablar · <kbd>Shift</kbd> para correr
+            </p>
+            <button
+              type="button"
+              className="tr-btn tr-btn-sec"
+              onClick={() => {
+                setAyuda(false);
+                try {
+                  window.localStorage.setItem("torre-ayuda", "vista");
+                } catch {}
+              }}
+            >
+              Entendido
+            </button>
+          </div>
+        )}
+        {en3D && listo && tactil && ayuda && (
+          <div className="tr-ayuda">
+            <p>Mové la palanca para caminar, arrastrá para mirar y tocá a alguien para hablarle.</p>
+            <button type="button" className="tr-btn tr-btn-sec" onClick={() => setAyuda(false)}>
+              Entendido
+            </button>
+          </div>
+        )}
+        {sinWebGL && <p className="tr-nota tr-nota-flotante">Este navegador no muestra 3D: ves el plano del edificio con los mismos agentes.</p>}
+      </div>
+
+      <p className="cz-sr" aria-live="polite">
+        {anuncio}
+      </p>
+
+      <PanelAgente agente={agenteVisible} abierto={!!agenteAbierto} tareas={tareas} motor={motor} alCerrar={() => setAgenteAbierto(null)} alMandar={alMandarAAgente} />
+      <PanelAscensor abierto={ascensor} actual={piso} agentes={torre.agentes} alElegir={(p) => irAPiso(p, "ascensor")} alCerrar={() => setAscensor(false)} />
+      <CajonLateral abierto={!!cajon} pestana={pestana} alPestana={setPestana} alCerrar={() => setCajon(null)} contenido={contenidoCajon} paraTuOk={totalOk} />
+    </section>
+  );
+}

@@ -3,8 +3,9 @@
 import type { EstadoEmpresa as EstadoMotor } from "@/lib/oficina/empresa/tipos";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MAX_PEDIDO, pareceDatoPersonal } from "@/lib/bandeja-claude";
-import { EdificioOficina, type ResultadoEnvio } from "@/components/oficina/edificio-oficina";
-import { OficinaVisual } from "@/components/cerebro/oficina-visual";
+import type { ResultadoEnvio } from "@/components/oficina/edificio-oficina";
+import { TorreOficina } from "@/components/oficina/torre-oficina";
+import { EmpresaTablero } from "@/components/oficina/empresa-tablero";
 import { SELECTOR_INICIAL, SelectorAlcance, type EstadoSelector } from "@/components/oficina/selector-alcance";
 import { TableroTareas } from "@/components/oficina/tablero-tareas";
 import { TarjetaTarea } from "@/components/oficina/tarea-oficina";
@@ -78,18 +79,6 @@ export function Oficina({
 }) {
   const [tareas, setTareas] = useState(inicial);
   const [arranque, setArranque] = useState(arranqueInicial);
-  const [vistaOficina, setVistaOficina] = useState<"recorrer" | "edificio">("edificio");
-  useEffect(() => {
-    try {
-      if (window.localStorage.getItem("oficina-vista") === "recorrer") setVistaOficina("recorrer");
-    } catch {}
-  }, []);
-  const elegirVista = (v: "recorrer" | "edificio") => {
-    setVistaOficina(v);
-    try {
-      window.localStorage.setItem("oficina-vista", v);
-    } catch {}
-  };
   const [disparo, setDisparo] = useState(disparoInicial);
   const [gemini, setGemini] = useState(geminiInicial);
   const [selector, setSelector] = useState<EstadoSelector>(SELECTOR_INICIAL);
@@ -274,64 +263,56 @@ export function Oficina({
 
   const tarjeta = (t: TareaOficina) => <TarjetaTarea key={t.id} t={t} todas={tareas} ahora={ahora} alCambiar={recargar} />;
 
+  // 12/12 (dueño): «solo oficina… un edificio con departamentos y agentes». Una sola vista que se
+  // recorre; las cifras, el tablero de tareas y el de la empresa viven en su cajón lateral.
+  const barra = (
+    <div className="cz-of-barra">
+      <div>
+        <strong>{enEntrada}</strong> en la mesa de entrada · <strong>{trabajando}</strong> trabajando · <strong>{paraRepasar}</strong> para repasar · <strong>{esperando.length - paraRepasar}</strong> esperando tu OK
+        <small>
+          Claude: {disparo?.conectado ? "conectado" : "sin conectar"}
+          {gemini ? ` · Gemini: USD ${gemini.mesUsd.toFixed(2)} de ${gemini.mensualUsd} este mes (${gemini.porcentaje} %${gemini.estado === "aviso" ? ", pasó el 80 %" : gemini.estado === "tope_mes" ? ", tope alcanzado" : ""})` : ""}
+        </small>
+        {disparo && !disparo.conectado && (
+          <small className="cz-err" role="status">
+            Claude todavía no está conectado: si tocás «Arrancar ahora», las tareas las resuelve Gemini (varias respuestas y un juez). Las de código, publicación o envío quedan para Claude.
+          </small>
+        )}
+        {arranque && (
+          <small>
+            Último arranque: {TEXTO_ARRANQUE[arranque.estado] ?? arranque.estado}
+            {montado ? ` · ${hace(arranque.pedido_at)}` : ""}
+          </small>
+        )}
+        {aprobadas.length > 0 && <small>Aprobadas hace poco: {aprobadas.map((t) => t.titulo).join(" · ")}</small>}
+      </div>
+      <div className="cz-of-botones">
+        <button type="button" className="cz-btn sec of3-neu sec" onClick={() => window.dispatchEvent(new Event("oficina:tarea"))}>
+          Dejar una tarea
+        </button>
+        <button type="button" className="cz-btn cz-of-arrancar of3-neu" onClick={arrancar} disabled={arrancando || enEntrada + paraRepasar === 0} title={disparo && !disparo.conectado ? TEXTO_SIN_CLAUDE : undefined}>
+          <span className="pulso" aria-hidden="true" />
+          {arrancando ? "Arrancando…" : "Arrancar ahora"}
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <div className="cz-of">
-      {/* 12/12 (dueño): «antes podías entrar, caminar». Vuelve la oficina que se recorre; el edificio por pisos queda al lado. */}
-      <div className="cz-of-vistas" role="tablist" aria-label="Cómo ver la Oficina">
-        <button type="button" role="tab" aria-selected={vistaOficina === "edificio"} className={vistaOficina === "edificio" ? "is-on" : ""} onClick={() => elegirVista("edificio")}>
-          Edificio y empresa
-        </button>
-        <button type="button" role="tab" aria-selected={vistaOficina === "recorrer"} className={vistaOficina === "recorrer" ? "is-on" : ""} onClick={() => elegirVista("recorrer")}>
-          Entrar y caminar
-        </button>
-      </div>
-      {vistaOficina === "recorrer" ? (
-        <OficinaVisual sector={sector} tareas={tareas} renderEnMarcha={tarjeta} renderAprobar={tarjeta} renderFormulario={formularioDeTarea} alMandarAAgente={mandarAAgente} />
-      ) : (
-        <EdificioOficina
-          sector={sector}
-          tareas={tareas}
-          gasto={gastoEdificio}
-          motor={empresa}
-          renderEnMarcha={tarjeta}
-          renderAprobar={tarjeta}
-          renderFormulario={formularioDeTarea}
-          alMandarAAgente={mandarAAgente}
-        />
-      )}
-
-      <div className="cz-of-barra">
-        <div>
-          <strong>{enEntrada}</strong> en la mesa de entrada · <strong>{trabajando}</strong> trabajando · <strong>{paraRepasar}</strong> para repasar · <strong>{esperando.length - paraRepasar}</strong> esperando tu OK
-          <small>
-            Claude: {disparo?.conectado ? "conectado" : "sin conectar"}
-            {gemini ? ` · Gemini: USD ${gemini.mesUsd.toFixed(2)} de ${gemini.mensualUsd} este mes (${gemini.porcentaje} %${gemini.estado === "aviso" ? ", pasó el 80 %" : gemini.estado === "tope_mes" ? ", tope alcanzado" : ""})` : ""}
-          </small>
-          {disparo && !disparo.conectado && (
-            <small className="cz-err" role="status">
-              Claude todavía no está conectado: si tocás «Arrancar ahora», las tareas las resuelve Gemini (varias respuestas y un juez). Las de código, publicación o envío quedan para Claude.
-            </small>
-          )}
-          {arranque && (
-            <small>
-              Último arranque: {TEXTO_ARRANQUE[arranque.estado] ?? arranque.estado}
-              {montado ? ` · ${hace(arranque.pedido_at)}` : ""}
-            </small>
-          )}
-          {aprobadas.length > 0 && <small>Aprobadas hace poco: {aprobadas.map((t) => t.titulo).join(" · ")}</small>}
-        </div>
-        <div className="cz-of-botones">
-          <button type="button" className="cz-btn sec of3-neu sec" onClick={() => window.dispatchEvent(new Event("oficina:tarea"))}>
-            Dejar una tarea
-          </button>
-          <button type="button" className="cz-btn cz-of-arrancar of3-neu" onClick={arrancar} disabled={arrancando || enEntrada + paraRepasar === 0} title={disparo && !disparo.conectado ? TEXTO_SIN_CLAUDE : undefined}>
-            <span className="pulso" aria-hidden="true" />
-            {arrancando ? "Arrancando…" : "Arrancar ahora"}
-          </button>
-        </div>
-      </div>
-      <TableroTareas tareas={tareas} ahora={ahora} alCambiar={recargar} />
+      <TorreOficina
+        sector={sector}
+        tareas={tareas}
+        gasto={gastoEdificio}
+        motor={empresa}
+        renderEnMarcha={tarjeta}
+        renderAprobar={tarjeta}
+        renderFormulario={formularioDeTarea}
+        alMandarAAgente={mandarAAgente}
+        resumen={barra}
+        tablero={<TableroTareas tareas={tareas} ahora={ahora} alCambiar={recargar} />}
+        empresa={empresa ? <EmpresaTablero inicial={empresa} /> : <p className="cz-muted">No pude leer la empresa ahora. Probá recargar en un rato.</p>}
+      />
     </div>
   );
 }
-
