@@ -47,17 +47,18 @@ export const SALAS: readonly Sala[] = [
   { id: "panel", lugar: "edificio", piso: 2, nombre: "Panel e ingeniería", bajada: "El panel por dentro: rápido, seguro, sin errores; publica solo con rama, controles y respaldo." },
   { id: "diseno", lugar: "edificio", piso: 3, nombre: "Diseño y preferencias", bajada: "Que todo se vea premium y respete lo que le gusta al dueño." },
   { id: "redes", lugar: "edificio", piso: 4, nombre: "Redes y fotos", bajada: "Contenido de cada marca con gancho, guion, fotos y voz rioplatense." },
-  { id: "bots", lugar: "edificio", piso: 5, nombre: "Bots", bajada: "Que los bots de WhatsApp contesten mejor, capten y deriven bien." },
-  { id: "campanas", lugar: "edificio", piso: 6, nombre: "Campañas y plantillas", bajada: "Campañas con bases, plantillas aprobadas por Meta y grupo de control." },
-  { id: "captacion", lugar: "edificio", piso: 7, nombre: "Captación, cierre y recontacto", bajada: "Atraer, convertir en cliente y volver a contactar a quien quedó a mitad de camino." },
-  { id: "rubro-autos", lugar: "edificio", piso: 8, nombre: "Gerencia Automotores Kocos", bajada: "Captación y ventas de 0 km." },
-  { id: "rubro-coberturas", lugar: "edificio", piso: 9, nombre: "Gerencia Compara tu Obra Social", bajada: "Captación y ventas de coberturas médicas." },
-  { id: "rubro-marketing", lugar: "edificio", piso: 10, nombre: "Gerencia Kocos Marketing", bajada: "Captación y ventas de la agencia." },
-  { id: "rubro-vita", lugar: "edificio", piso: 11, nombre: "Gerencia VITA", bajada: "Captación y cierre de casos civiles y penales. Primera prioridad." },
-  { id: "datos", lugar: "edificio", piso: 12, nombre: "Datos, resultados y cerebro", bajada: "Qué movió captados y ventas, contra el grupo de control, y la memoria del panel." },
-  { id: "riesgo", lugar: "edificio", piso: 13, nombre: "Riesgo y cumplimiento", bajada: "Topes de gasto, datos personales, rubros separados y políticas de Meta." },
-  { id: "auditoria", lugar: "edificio", piso: 14, nombre: "Comité de auditoría", bajada: "Aprueba o frena cada entrega: calidad, riesgo y marca; dos de tres." },
-  { id: "directorio", lugar: "edificio", piso: 15, nombre: "Directorio", bajada: "Decide qué se hace, con qué plata y para qué rubro." },
+  { id: "viralidad", lugar: "edificio", piso: 5, nombre: "Departamento de Redes y viralidad", bajada: "Prueba todo para hacer virales a las marcas (VITA primero): tendencias, ganchos, reels y experimentos medidos con Metricool." },
+  { id: "bots", lugar: "edificio", piso: 6, nombre: "Departamento de Bots", bajada: "Entrenamiento y abordaje de los bots por rubro: primer mensaje, preguntas, cierre y derivación; versiones que salen solo si ganan." },
+  { id: "campanas", lugar: "edificio", piso: 7, nombre: "Campañas y plantillas", bajada: "Campañas con bases, plantillas aprobadas por Meta y grupo de control." },
+  { id: "captacion", lugar: "edificio", piso: 8, nombre: "Captación, cierre y recontacto", bajada: "Atraer, convertir en cliente y volver a contactar a quien quedó a mitad de camino." },
+  { id: "rubro-autos", lugar: "edificio", piso: 9, nombre: "Gerencia Automotores Kocos", bajada: "Captación y ventas de 0 km." },
+  { id: "rubro-coberturas", lugar: "edificio", piso: 10, nombre: "Gerencia Compara tu Obra Social", bajada: "Captación y ventas de coberturas médicas." },
+  { id: "rubro-marketing", lugar: "edificio", piso: 11, nombre: "Gerencia Kocos Marketing", bajada: "Captación y ventas de la agencia." },
+  { id: "rubro-vita", lugar: "edificio", piso: 12, nombre: "Gerencia VITA", bajada: "Captación y cierre de casos civiles y penales. Primera prioridad." },
+  { id: "datos", lugar: "edificio", piso: 13, nombre: "Datos, resultados y cerebro", bajada: "Qué movió captados y ventas, contra el grupo de control, y la memoria del panel." },
+  { id: "riesgo", lugar: "edificio", piso: 14, nombre: "Riesgo y cumplimiento", bajada: "Topes de gasto, datos personales, rubros separados y políticas de Meta." },
+  { id: "auditoria", lugar: "edificio", piso: 15, nombre: "Comité de auditoría", bajada: "Aprueba o frena cada entrega: calidad, riesgo y marca; dos de tres." },
+  { id: "directorio", lugar: "edificio", piso: 16, nombre: "Directorio", bajada: "Decide qué se hace, con qué plata y para qué rubro." },
   // Oficina: el apoyo del Edificio.
   { id: "mesa-entrada", lugar: "oficina", piso: 1, nombre: "Mesa de entrada", bajada: "Clasifica lo que llega y lo manda a la sala que corresponde." },
   { id: "preparacion", lugar: "oficina", piso: 1, nombre: "Preparación de información", bajada: "Junta cifras, contexto y antecedentes antes de que trabaje el Edificio." },
@@ -147,8 +148,8 @@ export interface Cargo {
 }
 
 /** Cupo de turnos por mes según nivel (el comité tiene más porque vota cada entrega). */
-export const CUPO_POR_NIVEL: Record<Nivel, number> = { decide: 3, especialista: 2, apoyo: 12 };
-export const CUPO_AUDITOR = 12;
+export const CUPO_POR_NIVEL: Record<Nivel, number> = { decide: 2, especialista: 2, apoyo: 12 };
+export const CUPO_AUDITOR = 10;
 
 type Extra = { modelo?: ModeloCargo; cupo?: number };
 
@@ -218,6 +219,54 @@ const VITA_EXTRA: Cargo[] = [
   E("rubro-vita", "captacion-penal-vita", "Captación penal", "jefe-penal-vita", "juridico", "especialista", "conversion", "Atrae consultas penales con mensajes serios y sin promesas de resultado."),
   E("rubro-vita", "cierre-civil-vita", "Cierre civil", "jefe-civil-vita", "juridico", "especialista", "estratega", "Prepara cómo pasar de la consulta civil a la entrevista con el abogado."),
   E("rubro-vita", "cierre-penal-vita", "Cierre penal", "jefe-penal-vita", "juridico", "especialista", "estratega", "Prepara cómo pasar de la consulta penal a la entrevista con el abogado."),
+];
+
+
+/**
+ * Departamento de Redes y viralidad (12/12, dueño: «LA IDEA ES QUE TENGAN UN DEPARTAMENTO SOLO PARA REDES Y
+ * PRUEBEN TODO PARA HACERNOS VIRALES»). Por marca, VITA primero. Reglas del dueño: sin caras reales ni carteles
+ * en reels, personajes animados, voz rioplatense, gancho al segundo 1, nada de cifras inventadas; no toca bio
+ * ni botón; ningún generador pago sin autorización. Los reels los aprueba el comité (marca y riesgo).
+ */
+function viralidadDeMarca(rubro: Slug, sufijo: string, marca: string): Cargo[] {
+  const jefe = `viralidad-${sufijo}`;
+  return [
+    E("viralidad", jefe, `Jefe de viralidad de ${marca}`, "director-viralidad", rubro, "especialista", "jefe-redes", `Decide qué se prueba esta semana en las redes de ${marca} y qué se repite.`),
+    E("viralidad", `ganchos-${sufijo}`, `Ganchos de ${marca}`, jefe, rubro, "especialista", "guionista", `Escribe ganchos para el segundo 1 de cada pieza de ${marca}.`),
+    E("viralidad", `guion-reels-${sufijo}`, `Guionista de reels de ${marca}`, jefe, rubro, "especialista", "guionista", `Guiones de reels de ${marca} con personajes animados y voz rioplatense.`),
+    E("viralidad", `piezas-${sufijo}`, `Diseño de piezas y carruseles de ${marca}`, jefe, rubro, "especialista", "maquetador", `Arma piezas y carruseles de ${marca} sin texto sobre fondo de color ni cifras inventadas.`),
+    E("viralidad", `reels-${sufijo}`, `Productor de reels de ${marca}`, jefe, rubro, "especialista", "guionista", `Prepara reels de ${marca} con personajes animados, sin caras reales ni carteles.`),
+  ];
+}
+
+const DEPARTAMENTO_VIRALIDAD: Cargo[] = [
+  E("viralidad", "director-viralidad", "Director de Redes y viralidad", "mano-derecha", "panel", "decide", "jefe-redes", "Decide qué experimentos de redes siguen, cuáles suben y cuáles se cortan, por marca."),
+  E("viralidad", "auditor-viralidad", "Auditor de reels y viralidad", "presidente-comite", "panel", "decide", "abogado-diablo", "Audita cada reel con las reglas del dueño antes del voto de marca y riesgo."),
+  E("viralidad", "investigador-tendencias", "Investigador de tendencias", "director-viralidad", "panel", "especialista", "competencia", "Busca qué formatos, sonidos y temas están creciendo en cada red."),
+  E("viralidad", "jefe-experimentos", "Jefe de experimentos de redes", "director-viralidad", "panel", "especialista", "analista-redes", "Diseña pruebas de formato, gancho, horario y red con una sola variable por vez."),
+  E("viralidad", "analista-metricool", "Analista de Metricool", "jefe-experimentos", "panel", "especialista", "analista-redes", "Mide cada experimento con las métricas de Metricool: alcance, guardados, compartidos y consultas."),
+  E("viralidad", "aprendizaje-redes", "Aprendizaje de redes", "jefe-experimentos", "panel", "especialista", "curador-memoria", "Sube lo que funciona y baja lo que no, y lo deja escrito en el cerebro."),
+  ...viralidadDeMarca("juridico", "vita", "VITA"),
+  E("viralidad", "experimentos-vita", "Experimentos de VITA", "viralidad-vita", "juridico", "especialista", "analista-redes", "Prueba primero en VITA: formato, gancho, horario y red."),
+  ...viralidadDeMarca("marketing", "marketing", "Kocos Marketing"),
+  ...viralidadDeMarca("coberturas_medicas", "coberturas", "Compara tu Obra Social"),
+  ...viralidadDeMarca("agencia_0km", "autos", "Automotores Kocos"),
+];
+
+/**
+ * Departamento de Bots (12/12, dueño: «ARMAR UN DEPARTAMENTO ESPECIFICO PARA EL ENTRENAMIENTO Y ABORDAJE DE LOS
+ * BOTS»). Propone versiones candidatas que la mano del bot (src/lib/cerebro/manos/bot-servidor.ts) activa solo
+ * si ganan la evaluación (arnés: `ganoEvaluacion`). La pantalla y el motor del laboratorio son de otro equipo.
+ */
+const DEPARTAMENTO_BOTS: Cargo[] = [
+  E("bots", "auditor-bots", "Auditor de bots", "presidente-comite", "panel", "decide", "control-calidad", "Audita cada versión candidata: que no prometa resultados, derive bien y respete el rubro."),
+  E("bots", "jefe-entrenamiento-bots", "Jefe de entrenamiento de bots", "gerente-bots", "panel", "especialista", "bibliotecario", "Organiza qué aprende cada bot y con qué casos se lo evalúa."),
+  E("bots", "abordaje-vita", "Abordaje del bot de VITA", "jefe-entrenamiento-bots", "juridico", "especialista", "community", "Primer mensaje, preguntas, cierre y derivación al abogado en civil y penal."),
+  E("bots", "abordaje-marketing", "Abordaje del bot de Kocos Marketing", "jefe-entrenamiento-bots", "marketing", "especialista", "community", "Primer mensaje, preguntas, cierre y derivación de la agencia."),
+  E("bots", "abordaje-coberturas", "Abordaje del bot de Compara tu Obra Social", "jefe-entrenamiento-bots", "coberturas_medicas", "especialista", "community", "Primer mensaje, preguntas, cierre y derivación de coberturas."),
+  E("bots", "abordaje-autos", "Abordaje del bot de Automotores Kocos", "jefe-entrenamiento-bots", "agencia_0km", "especialista", "community", "Primer mensaje, preguntas, cierre y derivación de 0 km."),
+  E("bots", "evaluador-laboratorio", "Evaluador con casos del laboratorio", "jefe-entrenamiento-bots", "panel", "especialista", "qa", "Corre las versiones candidatas contra los casos del laboratorio y compara con la actual."),
+  E("bots", "analista-chats-perdidos", "Analista de chats perdidos", "gerente-bots", "panel", "especialista", "analista-datos", "Encuentra en qué mensaje se fue cada prospecto (sin datos personales)."),
 ];
 
 export const CARGOS_EDIFICIO: readonly Cargo[] = [
@@ -296,6 +345,8 @@ export const CARGOS_EDIFICIO: readonly Cargo[] = [
   E("bots", "control-derivaciones", "Control de derivaciones", "gerente-bots", "panel", "especialista", "vigia-cifras", "Mira que el bot derive a una persona cuando corresponde."),
   E("bots", "probador-bots", "Probador de versiones del bot", "gerente-bots", "panel", "especialista", "qa", "Prueba cada versión candidata del bot con casos reales anónimos antes de que salga."),
   E("bots", "versionado-bots", "Versionado de bots", "gerente-bots", "panel", "especialista", "guardia-errores", "Guarda cada versión del bot y cómo volver a la anterior."),
+  ...DEPARTAMENTO_VIRALIDAD,
+  ...DEPARTAMENTO_BOTS,
   // Panel e ingeniería
   E("panel", "gerente-ingenieria", "Gerente de ingeniería", "jefe-tecnologia", "panel", "decide", "lider-tecnico", "Decide qué mejora del panel va primero según los clientes que ayuda a captar."),
   E("panel", "lider-tecnico", "Líder técnico", "gerente-ingenieria", "panel", "especialista", "lider-tecnico", "Revisa el código de la sala antes del comité."),
@@ -358,6 +409,9 @@ export const CARGOS_OFICINA: readonly Cargo[] = [
   O("chequeos", "chequeo-topes", "Chequeo de topes", "control-topes", "panel", "vigia-cifras", "Avisa al 80 % del cupo de cada proveedor."),
   O("chequeos", "chequeo-rubros", "Chequeo de rubros", "control-rubros", "panel", "seguridad", "Revisa que una pieza no mezcle marcas ni rubros.", "claude-haiku"),
   O("chequeos", "chequeo-cifras", "Chequeo de cifras", "control-calidad", "panel", "vigia-cifras", "Marca toda cifra que no salga de la base como «sin medir»."),
+  O("preparacion", "preparador-tendencias", "Preparador de tendencias", "investigador-tendencias", "panel", "competencia", "Junta lo que está creciendo en cada red para el Departamento de Redes y viralidad."),
+  O("chequeos", "chequeo-reels", "Chequeo de reglas de reels", "auditor-viralidad", "panel", "control-calidad", "Marca caras reales, carteles, cifras y gancho tardío antes del comité.", "claude-haiku"),
+  O("preparacion", "preparador-casos-bots", "Preparador de casos de bots", "evaluador-laboratorio", "panel", "qa", "Junta casos anónimos del laboratorio para evaluar cada versión."),
   // Archivo
   O("archivo", "archivista-piezas", "Archivista de piezas", "bibliotecario", "panel", "bibliotecario", "Guarda piezas aprobadas y rechazadas con su motivo."),
   O("archivo", "archivista-plantillas", "Archivista de plantillas", "redactor-plantillas", "panel", "community", "Lleva el registro de plantillas y su estado en Meta."),
