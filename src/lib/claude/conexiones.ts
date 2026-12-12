@@ -80,13 +80,90 @@ export const CONEXIONES: readonly Conexion[] = [
     perfil: "ninguno",
     etiqueta: () => "Mapa del código",
   },
+  {
+    nombre: "bitacora_del_cerebro",
+    descripcion: "Últimas anotaciones de la bitácora común del Cerebro: qué hizo cada pieza del panel (bots, Jarvis, Oficina, Claude Code, este chat), qué aprendió y qué quedó pendiente. Con perfil, solo ese rubro y lo general. Solo lectura.",
+    propiedades: { perfil: PERFIL, limite: { type: "integer", description: "Cantidad (1 a 20, por defecto 10)" } },
+    requeridas: [],
+    perfil: "opcional",
+    etiqueta: (p) => (p ? `Bitácora (${corto(p)})` : "Bitácora del Cerebro"),
+  },
+  {
+    nombre: "gasto_de_ia",
+    descripcion: "Gasto de IA del mes: Gemini (bots y resto del panel, con el tope mensual y el de cada perfil por día), Claude (tope de USD 100) y lo que usó Gemini desde este chat. Sirve para saber si hay que cargar crédito o si algo está frenado por tope. Solo lectura.",
+    propiedades: {},
+    requeridas: [],
+    perfil: "ninguno",
+    etiqueta: () => "Gasto de IA",
+  },
 ];
 
 export const NOMBRES_CONEXIONES: readonly string[] = CONEXIONES.map((c) => c.nombre);
 
-/** Declaraciones para la API de Claude (`tools`). */
-export function declaracionesClaude() {
-  return CONEXIONES.map((c) => ({ name: c.nombre, description: c.descripcion, input_schema: { type: "object", properties: c.propiedades, required: c.requeridas } }));
+/**
+ * Declaraciones para la API de Claude (`tools`). Con `streaming`, cada herramienta lleva
+ * `eager_input_streaming` (la entrada llega mientras se genera); la entrada se valida igual
+ * antes de ejecutar (`errorDeArgumentos`).
+ */
+export function declaracionesClaude(o: { streaming?: boolean } = {}) {
+  return CONEXIONES.map((c) => ({ name: c.nombre, description: c.descripcion, input_schema: { type: "object", properties: c.propiedades, required: c.requeridas }, ...(o.streaming ? { eager_input_streaming: true } : {}) }));
+}
+
+/** Herramienta para que Claude le pase a Gemini una tarea liviana (modo «Claude + Gemini»). */
+export const HERRAMIENTA_DELEGAR = "pedir_a_gemini";
+/** Herramienta para proponer una anotación en el Cerebro que el dueño confirma con un botón. */
+export const HERRAMIENTA_PROPONER = "proponer_anotacion";
+
+export function declaracionesEspeciales(o: { delegar: boolean; proponer: boolean; streaming?: boolean }) {
+  const eager = o.streaming ? { eager_input_streaming: true } : {};
+  const lista: Record<string, unknown>[] = [];
+  if (o.delegar)
+    lista.push({
+      name: HERRAMIENTA_DELEGAR,
+      description:
+        "Le pasa una tarea mecánica a Gemini Flash (rápido y barato) y devuelve su resultado para que vos lo revises: resumir un texto largo, clasificar una lista, extraer datos de una tabla o documento, traducir, escribir un primer borrador, o buscar datos del panel juntando varias consultas. No sirve para decidir ni para lo que podés contestar en pocas líneas.",
+      input_schema: {
+        type: "object",
+        properties: {
+          tarea: { type: "string", enum: ["resumir", "clasificar", "extraer", "traducir", "borrador", "buscar"], description: "Qué tipo de tarea es" },
+          instrucciones: { type: "string", description: "Qué tiene que hacer exactamente y con qué formato devolverlo" },
+          texto: { type: "string", description: "El material sobre el que trabaja (opcional; vacío para «buscar»)" },
+        },
+        required: ["tarea", "instrucciones"],
+      },
+      ...eager,
+    });
+  if (o.proponer)
+    lista.push({
+      name: HERRAMIENTA_PROPONER,
+      description:
+        "Propone dejar anotado en el Cerebro un aprendizaje o un pendiente que surgió en esta charla (por ejemplo, una decisión del dueño o algo a revisar). NO lo anota: el dueño ve un botón y lo confirma. Usala solo cuando valga la pena recordarlo en otras sesiones; nunca con datos personales.",
+      input_schema: {
+        type: "object",
+        properties: {
+          resumen: { type: "string", description: "Una línea: qué se va a anotar" },
+          perfil: { ...PERFIL, description: "Perfil al que corresponde (omitilo si es general)" },
+          que_aprendio: { type: "string", description: "El aprendizaje o la decisión, en una o dos frases" },
+          pendiente: { type: "string", description: "Lo que queda por hacer, si hay" },
+        },
+        required: ["resumen"],
+      },
+      ...eager,
+    });
+  return lista;
+}
+
+/** Valida una propuesta de anotación. Pura. */
+export function leerPropuestaAnotacion(v: unknown): { ok: true; resumen: string; rubro: SlugPerfil | null; queAprendio: string | null; pendiente: string | null } | { ok: false; error: string } {
+  const x = (v ?? {}) as Record<string, unknown>;
+  const txt = (k: string, max: number) => (typeof x[k] === "string" ? String(x[k]).trim().slice(0, max) : "");
+  const resumen = txt("resumen", 200);
+  if (!resumen) return { ok: false, error: "Falta el resumen." };
+  const queAprendio = txt("que_aprendio", 600) || null;
+  const pendiente = txt("pendiente", 400) || null;
+  if (!queAprendio && !pendiente) return { ok: false, error: "Falta qué se aprendió o qué queda pendiente." };
+  if (x.perfil !== undefined && x.perfil !== null && x.perfil !== "" && !perfilDeArgs(x)) return { ok: false, error: "Perfil no válido." };
+  return { ok: true, resumen, rubro: perfilDeArgs(x), queAprendio, pendiente };
 }
 
 /** Declaraciones para Gemini (`functionDeclarations`). */
@@ -126,6 +203,7 @@ export const PREGUNTAS_CON_CONEXIONES: readonly string[] = [
   "¿Cómo viene el bot de Coberturas médicas y qué mejorarías?",
   "¿Qué decidimos sobre las campañas en las últimas órdenes?",
   "¿Dónde está en el código la pantalla de Hoy?",
+  "¿Cuánto llevamos gastado en Gemini y en Claude este mes?",
 ];
 
 export function nombreDePerfilLargo(p: SlugPerfil | null): string {
