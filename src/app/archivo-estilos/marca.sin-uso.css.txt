@@ -1,0 +1,52 @@
+/* Archivado el 12/12 (consolidación de estilos del panel): reglas de marca.css cuyos selectores
+   usan clases que ya no aparecen en ningún componente (src/). Motivo: código muerto que sumaba capas.
+   Si alguna hace falta, se copia de vuelta a la hoja original. */
+
+.selector-nivel { display: inline-flex; align-items: center; }
+
+.selector-nivel-grupo {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgb(var(--c-slate-100));
+  box-shadow: inset 0 0 0 1px rgb(var(--c-slate-300));
+}
+
+.selector-nivel-opcion {
+  min-height: 2.25rem;
+  min-width: 5.5rem;
+  padding: 0 0.9rem;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: rgb(var(--c-slate-700));
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.selector-nivel-opcion:hover { color: rgb(var(--c-slate-900)); }
+
+.selector-nivel-opcion[aria-checked="true"] {
+  background: #fff;
+  color: rgb(var(--c-slate-950));
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), inset 0 0 0 1.5px rgb(var(--c-slate-700));
+}
+
+.selector-nivel-opcion:focus-visible {
+  outline: 2px solid rgb(var(--c-slate-900));
+  outline-offset: 2px;
+}
+
+.selector-nivel-oscuro .selector-nivel-grupo {
+  background: rgb(255 255 255 / 0.08);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18);
+}
+
+.selector-nivel-oscuro .selector-nivel-opcion { color: rgb(255 255 255 / 0.82); min-width: 4.75rem; padding: 0 0.7rem; }
+
+.selector-nivel-oscuro .selector-nivel-opcion[aria-checked="true"] { background: #fff; color: #111; }
+
+.selector-nivel-oscuro .selector-nivel-opcion:focus-visible { outline-color: #fff; }
+
+.selector-nivel-opcion { transition: none; }

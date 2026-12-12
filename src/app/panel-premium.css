@@ -91,13 +91,12 @@ html:not([data-modo="oscuro"]) .pp { --pm-acento-texto: var(--d-acento-texto); }
 /* Foco visible del acento en todo lo nuevo (el panel ya usa el suyo en el resto). */
 .pp .pm-boton:focus-visible,
 .pp .pm-vermas__boton:focus-visible,
-.pp .hy-enlace:focus-visible,
 .pp .mas-hoja a:focus-visible,
 .pp .mas-hoja button:focus-visible {
   outline: 2px solid var(--d-acento-texto);
   outline-offset: 2px;
 }
-.pp .pm-boton--primario { font-weight: 650; }
+.pp .pm-boton--primario { font-weight: 600; }
 
 /* -------------------------------------------------------------- barra lateral */
 /* Vidrio sutil: el menú deja pasar apenas el fondo del panel, con un brillo fino en el borde. */
@@ -116,7 +115,6 @@ html:not([data-modo="oscuro"]) .pp .menu-estudio { background: rgb(255 255 255 /
 .pp .menu-pie { display: grid; gap: 2px; }
 .pp .menu-pie-cerebro { min-height: 2.5rem; }
 .pp .menu-pie-claude { min-height: 2.5rem; }
-.pp .menu-pie-claudecode { min-height: 2.5rem; }
 .pp .barra-inferior-item[data-activa="1"] { color: var(--d-texto); }
 .pp .barra-inferior-item[data-activa="1"] svg { color: rgb(var(--c-gold-500)); }
 @media (max-width: 1023.98px) {
@@ -178,7 +176,7 @@ html:not([data-modo="oscuro"]) .pp .menu-estudio { background: rgb(255 255 255 /
   justify-content: space-between;
   padding: 1rem 1.1rem 0.5rem 1.25rem;
 }
-.mas-titulo { margin: 0; font-size: 1.15rem; font-weight: 650; letter-spacing: -0.015em; }
+.mas-titulo { margin: 0; font-size: 1.125rem; font-weight: 600; letter-spacing: -0.015em; }
 .mas-cerrar {
   display: grid;
   place-items: center;
@@ -206,7 +204,7 @@ html:not([data-modo="oscuro"]) .pp .menu-estudio { background: rgb(255 255 255 /
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.25), 0 10px 20px -14px rgb(0 0 0 / 0.5);
 }
 .mas-tarjeta[data-activa="1"] { border-color: rgb(var(--c-gold-500) / 0.5); }
-.mas-tarjeta-cab { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; text-decoration: none; color: var(--d-texto); font-weight: 600; font-size: 0.95rem; }
+.mas-tarjeta-cab { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; text-decoration: none; color: var(--d-texto); font-weight: 600; font-size: 1rem; }
 .mas-icono {
   display: grid;
   place-items: center;
@@ -225,7 +223,7 @@ html:not([data-modo="oscuro"]) .pp .menu-estudio { background: rgb(255 255 255 /
   min-height: 2.75rem;
   padding: 0 0.6rem;
   border-radius: 0.6rem;
-  font-size: 0.85rem;
+  font-size: 0.875rem;
   color: var(--d-texto-2);
   text-decoration: none;
 }
@@ -241,8 +239,8 @@ html:not([data-modo="oscuro"]) .pp .menu-estudio { background: rgb(255 255 255 /
   border: 1px solid var(--d-linea);
   background: rgb(var(--d-tarjeta-2));
   color: var(--d-texto);
-  font-size: 0.85rem;
-  font-weight: 550;
+  font-size: 0.875rem;
+  font-weight: 500;
   text-decoration: none;
 }
 .mas-enlace:hover { border-color: rgb(var(--c-gold-500) / 0.5); }
@@ -272,20 +270,14 @@ html:not([data-modo="oscuro"]) .pp .menu-estudio { background: rgb(255 255 255 /
 .pp .pm-jarvis__saludo {
   font-family: var(--d-f-titulo);
   font-style: normal;
-  font-weight: 650;
+  font-weight: 600;
   font-size: clamp(1.6rem, 1.25rem + 1.3vw, 2.2rem);
   letter-spacing: -0.025em;
 }
 .pp .pm-jarvis__frases { font-size: 1rem; }
-
-.hy-protagonista { display: grid; justify-items: center; align-content: center; text-align: center; gap: var(--d-e3); min-height: 100%; }
-.hy-etiqueta { font-size: 1.05rem; font-weight: 650; letter-spacing: -0.01em; color: var(--d-texto); }
-.hy-contexto { font-size: 0.875rem; color: var(--d-texto-2); max-width: 28ch; }
 .hy-semana { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--d-e3); align-items: start; }
 .hy-semana > li { list-style: none; display: grid; justify-items: center; gap: 6px; text-align: center; min-width: 0; }
 .hy-semana { margin: 0; padding: 0; }
-.hy-semana .hy-etiqueta { font-size: 0.9rem; font-weight: 600; }
-.hy-semana .hy-contexto { font-size: 0.8125rem; }
 
 .hy-decidir { list-style: none; margin: 0; padding: 0; display: grid; }
 .hy-decidir > li {
@@ -300,9 +292,9 @@ html:not([data-modo="oscuro"]) .pp .menu-estudio { background: rgb(255 255 255 /
 .hy-decidir > li:first-child { border-top: 0; }
 .hy-decidir .hy-quien { min-width: 0; display: grid; gap: 2px; }
 .hy-decidir .hy-quien strong { font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; }
-.hy-decidir .hy-quien span { font-size: 0.8125rem; color: var(--d-texto-2); }
+.hy-decidir .hy-quien span { font-size: 0.875rem; color: var(--d-texto-2); }
 .hy-decidir .pm-boton { min-height: 44px; padding: 0 var(--d-e4); flex: none; font-size: 14px; }
-.hy-vacio { margin: 0; padding: var(--d-e4) 0 var(--d-e2); color: var(--d-texto-2); font-size: 0.95rem; }
+.hy-vacio { margin: 0; padding: var(--d-e4) 0 var(--d-e2); color: var(--d-texto-2); font-size: 1rem; }
 
 /* Franja de estado: una sola línea. En rojo cuando algo frena la operación (nunca queda detrás de «Ver más»). */
 .hy-franja {
@@ -322,26 +314,13 @@ html:not([data-modo="oscuro"]) .pp .menu-estudio { background: rgb(255 255 255 /
 .hy-franja__luz { width: 10px; height: 10px; border-radius: 50%; flex: none; background: rgb(var(--d-ok)); box-shadow: 0 0 0 3px rgb(var(--d-ok) / 0.2); }
 .hy-franja[data-estado="mal"] .hy-franja__luz { background: rgb(var(--d-mal)); box-shadow: 0 0 0 3px rgb(var(--d-mal) / 0.22); }
 .hy-franja[data-estado="aviso"] .hy-franja__luz { background: rgb(var(--d-aviso)); box-shadow: 0 0 0 3px rgb(var(--d-aviso) / 0.22); }
-.hy-franja__texto { flex: 1 1 18rem; min-width: 0; font-size: 0.95rem; overflow-wrap: anywhere; }
-.hy-franja__texto strong { font-weight: 650; }
-.hy-enlace {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 var(--d-e3);
-  border-radius: 12px;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--d-texto);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
+.hy-franja__texto { flex: 1 1 18rem; min-width: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.hy-franja__texto strong { font-weight: 600; }
 .hy-detalle { display: grid; gap: var(--d-e4); }
 
 @media (max-width: 639.98px) {
   .hy-semana { grid-template-columns: minmax(0, 1fr); }
   .hy-semana > li { grid-template-columns: auto 1fr; justify-items: start; text-align: left; column-gap: var(--d-e4); row-gap: 2px; align-content: center; align-items: end; }
-  .hy-semana > li > .hy-contexto { align-self: start; }
   .hy-semana > li > .pm-anillo { grid-row: span 2; }
   .hy-decidir > li { flex-wrap: wrap; }
   .hy-decidir .pm-boton { width: 100%; }
@@ -349,22 +328,19 @@ html:not([data-modo="oscuro"]) .pp .menu-estudio { background: rgb(255 255 255 /
 
 /* Detalles de uso (web-design-guidelines): toque sin demora, títulos equilibrados, sin saltos al desplazar dentro de las hojas. */
 .pp .pm-boton,
-.pp .hy-enlace,
 .pp .mas-hoja a,
 .pp .mas-hoja button,
 .pp .barra-inferior-item { touch-action: manipulation; }
 .pp .pm-tarjeta__titulo,
 .pp .pm-jarvis__saludo,
-.pp .hy-etiqueta,
 .pp .mas-titulo { text-wrap: balance; }
-.pp .hy-contexto,
 .pp .pm-jarvis__frases p { text-wrap: pretty; }
 .jv-cuerpo { overscroll-behavior: contain; }
 
 /* Barra inferior con cinco destinos y «Más»: nombres chicos que entran sin cortarse. */
 @media (max-width: 1023.98px) {
   .pp .barra-inferior-item { padding-inline: 2px; }
-  .pp .barra-inferior-nombre { font-size: 10.5px; max-width: none; text-overflow: clip; }
+  .pp .barra-inferior-nombre { font-size: 0.75rem; max-width: none; text-overflow: clip; }
 }
 
 /* Que el botón flotante de Jarvis no tape lo último de la pantalla. */
@@ -384,34 +360,18 @@ html:not([data-modo="oscuro"]) .pp .pm-anillo__pista,
 html:not([data-modo="oscuro"]) .pp .pm-medidor__pista,
 html:not([data-modo="oscuro"]) .cc .pm-anillo__pista { filter: none; }
 /* Atajos de Hoy: Contactos, Citas y Seguimiento a un toque (botones con relieve, sobrios). */
-.hy-atajos { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
-.hy-atajo {
-  display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1rem; border-radius: 999px;
-  border: 1px solid var(--d-linea); background: rgb(var(--d-tarjeta-2)); color: var(--d-texto);
-  font-size: 0.875rem; font-weight: 600; text-decoration: none;
-  box-shadow: var(--pp-brillo, inset 0 1px 0 rgb(255 255 255 / 0.07)), 0 1px 2px rgb(0 0 0 / 0.12);
-  transition: transform 150ms ease, border-color 150ms ease;
-}
 /* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
-@media (hover: hover) and (pointer: fine) {
-  .hy-atajo:hover { border-color: var(--d-linea-fuerte); transform: translateY(-1px); }
-}
-.hy-atajo:focus-visible { outline: 2px solid rgb(var(--c-gold-600)); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { .hy-atajo { transition: none; } .hy-atajo:hover { transform: none; } }
 
 /* 05/12 · «Hoy» compacto (plan A7 + B2): encabezado corto, «Para decidir» arriba y una fila de cifras con enlace. */
 .hy-encabezado { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--d-e3) var(--d-e4); }
-.hy-encabezado__ante { margin: 0; font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.02em; color: var(--d-texto-2); }
-.hy-encabezado__titulo { margin: 2px 0 0; font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem); font-weight: 650; letter-spacing: -0.02em; color: var(--d-texto); }
-.hy-encabezado__frases { margin: 4px 0 0; max-width: 60ch; font-size: 0.95rem; color: var(--d-texto-2); }
 .hy-bloque { display: grid; gap: var(--d-e2); padding-bottom: var(--d-e3); margin-bottom: var(--d-e2); border-bottom: 1px solid var(--d-linea); }
-.hy-bloque__titulo { margin: 0; font-size: 0.875rem; font-weight: 650; color: var(--d-texto-2); }
+.hy-bloque__titulo { margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--d-texto-2); }
 .hy-acciones { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--d-e2); flex: none; }
 .hy-resolver { display: contents; }
 .hy-resolver__cuerpo { flex: 1 0 100%; order: 3; min-width: 0; }
 .hy-decidir > li { flex-wrap: wrap; }
 .hy-semana-fila { display: grid; gap: var(--d-e2); }
-.hy-semana-fila__titulo { margin: 0; font-size: 0.875rem; font-weight: 650; color: var(--d-texto-2); }
+.hy-semana-fila__titulo { margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--d-texto-2); }
 .hy-cifras { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--d-e2); }
 .hy-cifra {
   display: grid;
@@ -426,8 +386,8 @@ html:not([data-modo="oscuro"]) .cc .pm-anillo__pista { filter: none; }
 }
 .hy-cifra:hover { border-color: var(--d-texto-2); }
 .hy-cifra:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-.hy-cifra__valor { font-size: 1.35rem; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
-.hy-cifra__nombre { font-size: 0.8125rem; color: var(--d-texto-2); text-decoration: underline; text-underline-offset: 3px; }
+.hy-cifra__valor { font-size: 1.375rem; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.hy-cifra__nombre { font-size: 0.875rem; color: var(--d-texto-2); text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 639.98px) {
   .hy-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hy-acciones { width: 100%; justify-content: stretch; }
@@ -435,8 +395,8 @@ html:not([data-modo="oscuro"]) .cc .pm-anillo__pista { filter: none; }
 
 /* 11/12 (pedido del dueño): Hoy compacto. Saludo chico en un renglón, una acción por fila y sin textos cortados. */
 .hy-encabezado--chico { align-items: baseline; }
-.hy-saludo { margin: 0; min-width: 0; font-size: 0.95rem; line-height: 1.45; color: var(--d-texto-2); overflow-wrap: anywhere; }
-.hy-saludo__hola { font-size: 1.05rem; font-weight: 650; letter-spacing: -0.01em; color: var(--d-texto); }
+.hy-saludo { margin: 0; min-width: 0; font-size: 1rem; line-height: 1.45; color: var(--d-texto-2); overflow-wrap: anywhere; }
+.hy-saludo__hola { font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; color: var(--d-texto); }
 .hy-decidir .hy-quien { flex: 1 1 16rem; }
 .hy-decidir .hy-quien strong,
 .hy-decidir .hy-quien span { overflow-wrap: anywhere; white-space: normal; }

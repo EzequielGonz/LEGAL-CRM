@@ -89,7 +89,7 @@ html[data-modo="oscuro"] .pm-clasico,
 .pm-clasico .pm-tarjeta--relieve::before {
   background: radial-gradient(240px circle at var(--pm-bx) var(--pm-by), color-mix(in srgb, var(--pc-ac) 75%, transparent), transparent 70%);
 }
-.pm-clasico .pm-tarjeta__titulo { font-size: 15px; font-weight: 600; color: var(--pc-t); }
+.pm-clasico .pm-tarjeta__titulo { font-size: 1rem; font-weight: 600; color: var(--pc-t); }
 .pm-clasico .pm-tarjeta__accion { color: var(--pc-t2); }
 
 /* ---- anillo: pista a ras (sin sombra interior pesada), arco con degradé y un leve elevado */
@@ -160,15 +160,13 @@ html[data-modo="oscuro"] .pm-clasico .pm-anillo--relieve svg { filter: drop-shad
   margin: 0;
   padding: 0;
 }
-.pm-clasico .pc-fila-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 767px) {
   .pm-clasico .pc-fila-anillos { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .pm-clasico .pc-fila-3 { grid-template-columns: minmax(0, 1fr); }
   .pm-clasico .pm-tarjeta { padding: 14px; }
 }
 .pm-clasico .pc-celda { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; min-width: 0; }
-.pm-clasico .pc-etiqueta { font-size: 15px; font-weight: 600; color: var(--pc-t); }
-.pm-clasico .pc-contexto { font-size: 13px; color: var(--pc-t2); line-height: 1.35; }
+.pm-clasico .pc-etiqueta { font-size: 1rem; font-weight: 600; color: var(--pc-t); }
+.pm-clasico .pc-contexto { font-size: 0.875rem; color: var(--pc-t2); line-height: 1.35; }
 .pm-clasico .pc-contexto strong { color: var(--pc-t); font-variant-numeric: tabular-nums; }
 .pm-clasico .pc-paso {
   display: inline-flex; align-items: center; gap: 4px;
@@ -177,7 +175,7 @@ html[data-modo="oscuro"] .pm-clasico .pm-anillo--relieve svg { filter: drop-shad
   box-shadow: var(--pc-brillo);
   font-size: 12px; font-weight: 600; color: var(--pc-t); font-variant-numeric: tabular-nums;
 }
-.pm-clasico .pc-enlace { color: var(--pc-t); font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.pm-clasico .pc-enlace { color: var(--pc-t); font-size: 0.875rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .pm-clasico .pc-enlace::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .pm-clasico .pc-enlace:focus-visible { outline: 2px solid var(--pc-ac-texto); outline-offset: 3px; }
 .pm-clasico .pc-activa { border-color: var(--pc-ac); }
@@ -194,7 +192,7 @@ html[data-modo="oscuro"] .pm-clasico .pm-anillo--relieve svg { filter: drop-shad
 }
 .pm-clasico .pc-falla[data-estado="mal"] { --pc-estado: rgb(var(--d-mal)); }
 .pm-clasico .pc-falla[data-estado="aviso"] { --pc-estado: rgb(var(--d-aviso)); }
-.pm-clasico .pc-falla__que { font-size: 15px; color: var(--pc-t); margin: 0; overflow-wrap: anywhere; }
+.pm-clasico .pc-falla__que { font-size: 1rem; color: var(--pc-t); margin: 0; overflow-wrap: anywhere; }
 .pm-clasico .pc-falla__fila { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .pm-clasico .pc-nota { font-size: 14px; color: var(--pc-t2); margin: 0; }
 .pm-clasico .pc-grave {
