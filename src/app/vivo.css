@@ -313,7 +313,9 @@ html #menu-perfil .menu-item[aria-current="page"] svg { color: var(--e-oro-texto
   html[data-primera] #menu-perfil nav li { animation: vv-menu 180ms var(--vv-suave) backwards; }
 }
 @keyframes vv-menu { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
-html .barra-inferior-item[aria-current="page"] svg { transform: translateY(-2px) scale(1.12); color: rgb(var(--c-gold-400)); transition: transform 300ms var(--vv-resorte); }
+@media (prefers-reduced-motion: no-preference) {
+  html .barra-inferior-item[aria-current="page"] svg { transform: translateY(-1px) scale(1.06); transition: transform 180ms var(--e-curva); }
+}
 
 /* ======================================= ENTRADA ENTRE PANTALLAS ==== */
 .vv-entrada { display: contents; }

@@ -5,6 +5,7 @@ import { Tarjeta } from "@/components/premium/tarjeta";
 import { VerMas } from "@/components/premium/ver-mas";
 import { ResolverAca } from "@/components/inicio/resolver-aca";
 import { RecordatoriosHoy, type RecordatorioDeHoy } from "@/components/recordatorios/recordatorios-hoy";
+import { Icono } from "@/components/ui/icono-seccion";
 import { QueSignifica } from "@/components/ui/que-significa";
 import { significaCifraHoy } from "@/lib/didactico";
 import type { SlugPerfil } from "@/lib/marca";
@@ -44,6 +45,14 @@ export interface DatosHoyBento {
 
 /** Filas visibles de «Para decidir» antes de «Ver más». */
 const FILAS_VISIBLES = 5;
+
+const ICONO_SEMANA: Record<string, string> = {
+  contactados: "prospectos",
+  escribieron: "consultas",
+  interesados: "objetivo",
+  captados: "cerrados",
+  derivados: "enviar",
+};
 
 export function HoyBento({ d }: { d: DatosHoyBento }) {
   const visibles = d.decidir.slice(0, FILAS_VISIBLES);
@@ -127,10 +136,13 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
             return (
               <li key={c.clave} className="hy-cifra-caja">
                 <Link prefetch={false} href={c.href} className="hy-cifra">
+                  <span className="hy-cifra__nombre">
+                    <Icono nombre={ICONO_SEMANA[c.clave] ?? "estadisticas"} className="h-4 w-4 shrink-0" />
+                    {c.nombre}
+                  </span>
                   <span className="hy-cifra__valor">{c.valor === null ? "—" : c.valor.toLocaleString("es-AR")}</span>
-                  <span className="hy-cifra__nombre">{c.nombre}</span>
                   <span className="hy-cifra__ver" aria-hidden="true">
-                    Ver la lista →
+                    Ver la lista <Icono nombre="flecha" className="h-4 w-4 shrink-0" />
                   </span>
                   <span className="sr-only">{c.valor === null ? " (no se pudo leer)" : ""}: ver la lista</span>
                 </Link>

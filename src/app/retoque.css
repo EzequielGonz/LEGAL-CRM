@@ -482,8 +482,27 @@ html[data-modo="oscuro"] [data-tema] {
 }
 .hy-cifra:focus-visible { outline: 2px solid var(--e-aro-fuerte); outline-offset: 2px; }
 .hy-cifra__valor { font-family: var(--d-f-titulo); font-size: 1.75rem; font-weight: 600; letter-spacing: -0.03em; line-height: 1.05; }
-.hy-cifra__nombre { font-size: 0.875rem; font-weight: 600; color: var(--d-texto); text-decoration: none; padding-right: 26px; }
-.hy-cifra__ver { font-size: 0.875rem; font-weight: 600; color: var(--e-oro-texto); }
+.hy-cifra__nombre { display: flex; align-items: center; gap: 6px; font-size: var(--t-sm); font-weight: 500; color: var(--e-texto-2); text-decoration: none; }
+.hy-cifra__nombre svg { color: var(--e-oro-texto); }
+.hy-cifra-caja:has(.hy-cifra__ayuda) .hy-cifra__nombre { padding-inline-end: 28px; }
+.hy-cifra__ver {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--e-borde);
+  font-size: var(--t-sm);
+  font-weight: 500;
+  color: var(--e-oro-texto);
+}
+.hy-cifra { grid-template-rows: auto 1fr auto; }
+.hy-cifra__valor { align-self: end; }
+@media (prefers-reduced-motion: no-preference) {
+  .hy-cifra__ver svg { transition: transform 180ms var(--e-curva); }
+  .hy-cifra:is(:hover, :focus-visible) .hy-cifra__ver svg { transform: translateX(3px); }
+}
 .hy-cifra-caja > .hy-cifra__ayuda { position: absolute; top: 10px; right: 10px; }
 @media (hover: hover) and (pointer: fine) {
   .hy-cifra:hover { border-color: var(--e-aro-fuerte); transform: translateY(-1px); }
@@ -640,7 +659,18 @@ html .marco-panel :is(.pm-tarjeta, .d-tarjeta, .hy-cifra, .cc-ficha, .grupo-ajus
   backdrop-filter: none;
 }
 html[data-modo="claro"] .marco-panel .vv-celda { --c-gold-400: 128 91 21; }
-html .marco-panel .hy-cifras { grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); }
+html .marco-panel .hy-cifras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+html .marco-panel .hy-cifra-caja { flex: 1 1 168px; }
+@media (max-width: 560px) {
+  html .marco-panel .hy-cifras { gap: 8px; }
+  html .marco-panel .hy-cifra-caja { flex-basis: max(142px, calc(50% - 4px)); }
+  html .marco-panel .hy-cifra { padding: 12px; }
+  .hy-cifra-caja:has(.hy-cifra__ayuda) .hy-cifra__nombre svg { display: none; }
+}
 html .marco-panel .hy-cifra__valor { font-size: var(--t-cifra); line-height: 1.125; }
 html .marco-panel :is(.hy-cifra__ver, .menu-item[aria-current="page"], .pestana[aria-current="page"]) { color: var(--e-oro-texto); }
 html .marco-panel :is(.cc-ring__detalle, .hy-quien span, .hy-saludo, .vv-celda) { --vv-tinta: var(--e-texto); color: var(--e-texto-2); }

@@ -137,8 +137,6 @@ html[data-modo="oscuro"] .menu-plegar { color: rgb(255 255 255 / 0.8); }
   border: 1px solid var(--vidrio-borde-bajo);
   border-top-color: var(--vidrio-borde);
   background: var(--vidrio-fondo-alto);
-
-
   box-shadow: var(--vidrio-brillo), 0 18px 36px -18px rgb(15 23 42 / 0.55);
 }
 .barra-inferior ul { display: flex; align-items: center; justify-content: space-between; gap: 0.125rem; padding: 0.3rem; }
@@ -157,22 +155,26 @@ html[data-modo="oscuro"] .menu-plegar { color: rgb(255 255 255 / 0.8); }
   color: rgb(var(--c-slate-600));
 }
 .barra-inferior-nombre { display: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 7.5rem; }
-.barra-inferior-item[aria-current="page"] {
-  color: rgb(var(--c-slate-950));
-  background: linear-gradient(90deg, rgb(var(--c-gold-500) / 0.3), rgb(var(--c-gold-500) / 0.12));
-  box-shadow: inset 0 0 0 1px rgb(var(--c-gold-500) / 0.55);
+html .marco-panel .barra-inferior-item { color: var(--e-texto-2); }
+html .marco-panel .barra-inferior-item:is([aria-current="page"], [data-activa="1"], [aria-expanded="true"]) {
+  background: var(--e-oro-suave);
+  color: var(--e-oro-texto);
+  border-radius: 12px;
+  font-weight: 600;
 }
-.barra-inferior-item[aria-current="page"] .barra-inferior-nombre { display: inline; }
-html[data-modo="oscuro"] .barra-inferior-item { color: rgb(255 255 255 / 0.7); }
-html[data-modo="oscuro"] .barra-inferior-item[aria-current="page"] { color: rgb(255 255 255); }
+html .marco-panel .barra-inferior-item:is([aria-current="page"], [data-activa="1"], [aria-expanded="true"]) svg { color: currentColor; }
+html .marco-panel :is(.barra-inferior-item, .menu-item):focus-visible {
+  outline: 2px solid var(--e-aro-fuerte);
+  outline-offset: 2px;
+}
 @media (max-width: 1023.98px) {
   /* El contenido deja lugar para la barra, que flota sobre el final de la pantalla. */
   .con-barra-inferior { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .barra-inferior-item { transition: background-color 200ms ease, color 200ms ease, transform 90ms ease; }
+  .barra-inferior-item { transition: background-color 160ms ease, color 160ms ease, transform 160ms ease; }
   .barra-inferior-item:active { transform: scale(0.95); }
-  .barra-inferior-item[aria-current="page"] .barra-inferior-nombre { animation: grafico-aparece 260ms ease both; }
+  .barra-inferior-item[aria-current="page"] .barra-inferior-nombre { animation: grafico-aparece 180ms ease both; }
 }
 @media print { .barra-inferior { display: none; } }
 
