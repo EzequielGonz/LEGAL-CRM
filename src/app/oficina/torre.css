@@ -1,0 +1,801 @@
+/*
+ * La Torre de la Oficina (12/12). Siempre oscura, con dorado como único acento.
+ * Letra: la del panel (se hereda; ninguna familia nueva). Escala: 12 meta / 14 secundario /
+ * 16 cuerpo / 20 piso; pesos 400, 500 y 600. Espacios en múltiplos de 4 y 8.
+ * Movimiento (vectorlab): 100/150/200 ms, entrada ease-out y salida ease-in, solo transform y
+ * opacity; con «reducir movimiento», nada se desplaza y los cambios son instantáneos o de opacidad.
+ * Contraste sobre la superficie (rgb 14 14 20): texto 16:1, texto-2 8,9:1, texto-3 6,4:1, oro 11:1;
+ * tinta sobre el botón dorado 11:1. Todo AA.
+ */
+.tr {
+  --tr-fondo: rgb(8 7 11);
+  --tr-sup: rgb(14 14 20);
+  --tr-sup-2: rgb(22 21 29);
+  --tr-vidrio: rgb(10 10 16 / 0.9);
+  --tr-linea: rgb(255 255 255 / 0.09);
+  --tr-linea-f: rgb(255 255 255 / 0.16);
+  --tr-texto: rgb(241 239 245);
+  --tr-texto-2: rgb(176 173 189);
+  --tr-texto-3: rgb(150 147 163);
+  --tr-oro: rgb(233 198 119);
+  --tr-oro-suave: rgb(233 198 119 / 0.1);
+  --tr-tinta: rgb(24 18 8);
+  --tr-ok: rgb(143 214 175);
+  --tr-err: rgb(255 150 150);
+  --tr-entra: cubic-bezier(0.16, 1, 0.3, 1);
+  --tr-sale: cubic-bezier(0.7, 0, 0.84, 0);
+  --tr-sombra: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 24px 56px -28px rgb(0 0 0 / 0.9);
+  position: relative;
+  isolation: isolate;
+  height: clamp(560px, 82vh, 920px);
+  border: 1px solid var(--tr-linea);
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--tr-fondo);
+  color: var(--tr-texto);
+  font-family: inherit;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+/* `.cz section` (cerebro.css) suma aire arriba de cada sección; en el edificio no va. */
+.cz .tr,
+.cz .tr section {
+  padding-block: 0;
+}
+.cz .tr .tr-plano-piso {
+  padding: 16px;
+}
+.tr *,
+.tr *::before,
+.tr *::after {
+  box-sizing: border-box;
+}
+.tr h2,
+.tr h3,
+.tr p {
+  margin: 0;
+}
+.tr :focus-visible {
+  outline: 2px solid var(--tr-oro);
+  outline-offset: 2px;
+}
+
+/* --- Escena ----------------------------------------------------------------------------------- */
+.tr-escena,
+.tr-lienzo,
+.tr-lienzo-gl {
+  position: absolute;
+  inset: 0;
+}
+.tr-lienzo-gl canvas {
+  touch-action: none;
+  cursor: grab;
+}
+.tr-lienzo-gl canvas:active {
+  cursor: grabbing;
+}
+.tr-fundido {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  background: var(--tr-fondo);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms var(--tr-entra);
+}
+.tr-fundido[data-on="true"] {
+  opacity: 1;
+  transition: opacity 200ms var(--tr-sale);
+}
+
+.tr-progreso {
+  position: absolute;
+  z-index: 16;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px 16px;
+  min-width: 240px;
+  padding: 16px;
+  border: 1px solid var(--tr-linea-f);
+  border-radius: 12px;
+  background: var(--tr-sup);
+  box-shadow: var(--tr-sombra);
+  font-size: 0.875rem;
+  color: var(--tr-texto-2);
+}
+.tr-progreso b {
+  font-weight: 500;
+  color: var(--tr-texto);
+  font-variant-numeric: tabular-nums;
+}
+.tr-progreso i {
+  grid-column: 1 / -1;
+  height: 2px;
+  background: var(--tr-oro);
+  transform-origin: left;
+  transition: transform 150ms var(--tr-entra);
+}
+
+/* Etiqueta flotante del agente cercano (una sola en la escena). */
+.tr-etiqueta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--tr-linea-f);
+  border-radius: 10px;
+  background: var(--tr-vidrio);
+  box-shadow: var(--tr-sombra);
+  white-space: nowrap;
+  font-size: 0.875rem;
+  line-height: 1.3;
+  color: var(--tr-texto);
+}
+.tr-etiqueta i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.tr-etiqueta b {
+  font-weight: 500;
+}
+.tr-etiqueta span {
+  font-size: 0.75rem;
+  color: var(--tr-texto-2);
+}
+
+/* --- Cabecera --------------------------------------------------------------------------------- */
+.tr-hud {
+  position: absolute;
+  z-index: 10;
+  inset: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 16px 16px 32px;
+  background: linear-gradient(rgb(8 7 11 / 0.92), rgb(8 7 11 / 0));
+  pointer-events: none;
+}
+.tr-hud > * {
+  pointer-events: auto;
+}
+.tr-donde {
+  display: grid;
+  gap: 4px;
+  max-width: 46ch;
+}
+.tr-piso-actual {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.tr-piso-num {
+  display: inline-grid;
+  place-items: center;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 8px;
+  border: 1px solid var(--tr-oro);
+  border-radius: 10px;
+  color: var(--tr-oro);
+  font-weight: 600;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.tr-sec {
+  font-size: 0.875rem;
+  color: var(--tr-texto-2);
+}
+.tr-meta {
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--tr-texto-3);
+  font-variant-numeric: tabular-nums;
+}
+.tr-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 680px;
+}
+
+/* --- Botones ---------------------------------------------------------------------------------- */
+.tr-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--tr-oro);
+  border-radius: 10px;
+  background: var(--tr-oro);
+  color: var(--tr-tinta);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity 150ms var(--tr-entra);
+}
+.tr-btn:hover {
+  opacity: 0.9;
+}
+.tr-btn[disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+.tr-btn-sec {
+  border-color: var(--tr-linea-f);
+  background: var(--tr-sup);
+  color: var(--tr-texto);
+}
+.tr-btn-sec:hover {
+  opacity: 1;
+  border-color: var(--tr-oro);
+}
+.tr-cuenta {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 12px;
+  background: rgb(24 18 8 / 0.16);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.tr-btn-sec .tr-cuenta,
+.tr-pestanas .tr-cuenta {
+  background: var(--tr-oro-suave);
+  color: var(--tr-oro);
+}
+.tr kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 500;
+  opacity: 0.85;
+}
+.tr-ayuda kbd {
+  margin-right: 4px;
+}
+
+/* --- Avisos sobre la escena ----------------------------------------------------------------------- */
+.tr-aviso {
+  position: absolute;
+  z-index: 12;
+  left: 50%;
+  bottom: 24px;
+  translate: -50% 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  animation: tr-aparece 150ms var(--tr-entra);
+}
+.tr-aviso .tr-btn {
+  box-shadow: var(--tr-sombra);
+  white-space: normal;
+  text-align: left;
+}
+@keyframes tr-aparece {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.tr-ayuda {
+  position: absolute;
+  z-index: 11;
+  left: 16px;
+  bottom: 24px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: min(560px, calc(100% - 32px));
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--tr-linea);
+  border-radius: 12px;
+  background: var(--tr-vidrio);
+  font-size: 0.875rem;
+  color: var(--tr-texto-2);
+}
+.tr-palanca {
+  position: absolute;
+  z-index: 12;
+  left: 24px;
+  bottom: 24px;
+  width: 120px;
+  height: 120px;
+  border: 1px solid var(--tr-linea-f);
+  border-radius: 50%;
+  background: rgb(10 10 16 / 0.6);
+  touch-action: none;
+}
+.tr-palanca span {
+  position: absolute;
+  left: 36px;
+  top: 36px;
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--tr-oro);
+  border-radius: 50%;
+  background: rgb(233 198 119 / 0.18);
+}
+.tr-nota {
+  padding: 12px 16px;
+  border-left: 2px solid var(--tr-oro);
+  border-radius: 8px;
+  background: var(--tr-sup-2);
+  font-size: 0.875rem;
+  color: var(--tr-texto-2);
+}
+.tr-nota a {
+  color: var(--tr-oro);
+}
+.tr-nota-flotante {
+  position: absolute;
+  z-index: 11;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+}
+
+/* --- Paneles (agente y cajón): entran desde la derecha ------------------------------------------- */
+.tr-panel {
+  position: absolute;
+  z-index: 30;
+  inset: 0 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 100%);
+  border-left: 1px solid var(--tr-linea-f);
+  background: var(--tr-sup);
+  box-shadow: -24px 0 56px -24px rgb(0 0 0 / 0.9);
+  transform: translateX(100%);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    transform 150ms var(--tr-sale),
+    opacity 150ms var(--tr-sale),
+    visibility 0s linear 150ms;
+}
+.tr-panel[data-abierto="true"] {
+  transform: none;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    transform 200ms var(--tr-entra),
+    opacity 200ms var(--tr-entra),
+    visibility 0s;
+}
+.tr-cajon {
+  width: min(640px, 100%);
+}
+.tr-panel-cab {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 16px 16px 24px;
+  border-bottom: 1px solid var(--tr-linea);
+}
+.tr-panel-cab > div {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.tr-panel-cab h2 {
+  flex: 1;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0;
+}
+.tr-panel-cuerpo {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  align-content: start;
+  gap: 24px;
+  padding: 24px;
+}
+.tr-avatar {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--tr-oro);
+  border-radius: 50%;
+  color: var(--tr-oro);
+  font-weight: 600;
+  font-size: 0.875rem;
+  flex: none;
+}
+.tr-estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+}
+.tr-estado b {
+  font-weight: 500;
+}
+.tr-punto {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.tr-bloque {
+  display: grid;
+  gap: 8px;
+}
+.tr-bloque h3,
+.tr-rotulo,
+.tr-sub {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--tr-texto-2);
+  letter-spacing: 0;
+}
+.tr-sugerencias,
+.tr-fila {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tr-charla {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tr-charla li {
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--tr-linea);
+  border-radius: 10px;
+  background: var(--tr-sup-2);
+  font-size: 0.875rem;
+}
+.tr-charla li[data-de="vos"] {
+  border-color: rgb(233 198 119 / 0.35);
+  background: var(--tr-oro-suave);
+}
+.tr-pedido textarea {
+  width: 100%;
+  min-height: 96px;
+  padding: 12px;
+  border: 1px solid var(--tr-linea-f);
+  border-radius: 10px;
+  background: var(--tr-fondo);
+  color: var(--tr-texto);
+  font: inherit;
+  font-size: 1rem;
+  resize: vertical;
+}
+.tr-pedido textarea::placeholder {
+  color: var(--tr-texto-3);
+}
+.tr-ok,
+.tr-err {
+  font-size: 0.875rem;
+}
+.tr-ok {
+  color: var(--tr-ok);
+}
+.tr-err {
+  color: var(--tr-err);
+}
+.tr-pestanas {
+  display: flex;
+  gap: 4px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--tr-linea);
+  overflow-x: auto;
+}
+.tr-pestanas button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--tr-texto-2);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tr-pestanas button[aria-selected="true"] {
+  color: var(--tr-texto);
+  border-bottom-color: var(--tr-oro);
+}
+.tr-lista {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.tr-vacio {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 24px;
+  border: 1px dashed var(--tr-linea-f);
+  border-radius: 12px;
+}
+
+/* --- Ascensor: aparece en el centro ---------------------------------------------------------------- */
+.tr-ascensor {
+  position: absolute;
+  z-index: 30;
+  left: 50%;
+  top: 50%;
+  width: min(460px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  border: 1px solid var(--tr-linea-f);
+  border-radius: 16px;
+  background: var(--tr-sup);
+  box-shadow: var(--tr-sombra);
+  translate: -50% -50%;
+  transform: scale(0.98);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    transform 150ms var(--tr-sale),
+    opacity 150ms var(--tr-sale),
+    visibility 0s linear 150ms;
+}
+.tr-ascensor[data-abierto="true"] {
+  transform: none;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    transform 200ms var(--tr-entra),
+    opacity 200ms var(--tr-entra),
+    visibility 0s;
+}
+.tr-botonera {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+}
+.tr-piso-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: none;
+  color: var(--tr-texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tr-piso-btn:hover {
+  background: var(--tr-sup-2);
+}
+.tr-piso-btn[aria-current] {
+  border-color: rgb(233 198 119 / 0.5);
+  background: var(--tr-oro-suave);
+}
+.tr-piso-btn > span {
+  display: grid;
+  gap: 2px;
+}
+.tr-piso-nombre {
+  font-weight: 500;
+}
+
+/* --- Plano 2D --------------------------------------------------------------------------------------- */
+.tr[data-modo="plano"] .tr-escena {
+  overflow: auto;
+}
+.tr[data-modo="plano"] .tr-hud {
+  position: sticky;
+  top: 0;
+  background: var(--tr-fondo);
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--tr-linea);
+}
+.tr-plano {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+}
+.tr-plano-piso {
+  padding: 16px;
+  border: 1px solid var(--tr-linea);
+  border-radius: 12px;
+  background: var(--tr-sup);
+}
+.tr-plano-piso[data-actual="true"] {
+  border-color: rgb(233 198 119 / 0.45);
+}
+.tr-plano-piso header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.tr-plano-piso header > div {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+}
+.tr-plano-piso h3 {
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.tr-plano-piso ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.tr-agente {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 2px 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--tr-linea);
+  border-radius: 10px;
+  background: var(--tr-sup-2);
+  color: var(--tr-texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tr-agente:hover {
+  border-color: rgb(233 198 119 / 0.5);
+}
+.tr-agente-nombre {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.tr-agente .tr-meta {
+  grid-column: 2;
+}
+
+/* --- Acceso por teclado: pisos y agentes como botones, visibles al enfocarlos ---------------------- */
+.tr-accesible {
+  position: absolute;
+  z-index: 40;
+  top: 8px;
+  left: 8px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.tr-accesible:focus-within {
+  width: min(360px, calc(100% - 16px));
+  height: auto;
+  max-height: calc(100% - 16px);
+  overflow: auto;
+  clip-path: none;
+  padding: 16px;
+  border: 1px solid var(--tr-linea-f);
+  border-radius: 12px;
+  background: var(--tr-sup);
+  box-shadow: var(--tr-sombra);
+}
+.tr-accesible p {
+  font-size: 0.75rem;
+  color: var(--tr-texto-3);
+  margin: 8px 0 4px;
+}
+.tr-accesible ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tr-accesible button {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--tr-linea);
+  border-radius: 10px;
+  background: var(--tr-sup-2);
+  color: var(--tr-texto);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+}
+
+/* --- Pantallas chicas y táctiles ------------------------------------------------------------------- */
+@media (max-width: 760px) {
+  .tr {
+    height: clamp(560px, 86vh, 820px);
+    border-radius: 12px;
+  }
+  .tr-hud {
+    padding: 12px 12px 24px;
+    gap: 8px;
+  }
+  .tr-donde .tr-sec {
+    display: none;
+  }
+  .tr-acciones {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    width: 100%;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+}
+@media (pointer: coarse) {
+  .tr-aviso {
+    bottom: 160px;
+  }
+  .tr-ayuda {
+    bottom: 160px;
+  }
+}
+
+/* --- Reducir movimiento: sin desplazamientos; solo opacidad breve ------------------------------------ */
+@media (prefers-reduced-motion: reduce) {
+  .tr-panel,
+  .tr-panel[data-abierto="true"],
+  .tr-ascensor,
+  .tr-ascensor[data-abierto="true"] {
+    transform: none;
+    transition:
+      opacity 100ms linear,
+      visibility 0s;
+  }
+  .tr-fundido,
+  .tr-fundido[data-on="true"],
+  .tr-progreso i,
+  .tr-btn {
+    transition: none;
+  }
+  .tr-aviso {
+    animation: none;
+  }
+}

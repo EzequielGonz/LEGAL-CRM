@@ -5,6 +5,15 @@ actualizado: 2026-12-11
 
 # Ahora: cada frente
 
+**Vuelta del 11/12 noche (23:50 UTC), verificada:**
+
+- Main `fa738b36` (respaldo `respaldo/main-20261211-2348`): junta lo que publicó el Claude Code del panel (`199cec75`) con las cinco ramas `p7` (interfaz, servidor, rendimiento, funciones, núcleo) y el filtro «Penal» de Chats. 5 controles OK (1822 pruebas).
+- Claude: un solo botón; `/claude` con una sola lista y el modelo adentro de la caja (agente por defecto). Se eligió la versión de `p7/interfaz` sobre la del panel por ser la más parecida a la app de Claude; la del panel queda en la historia de git (`199cec75`).
+- Base: aplicadas y comprobadas 0704, 0705 (empresa apagada), 0706 (barrera del SQL del agente: frena bóveda, SQL en texto y tablas con claves), 0707 (índices) y 0709 (bitácora del Cerebro, 0 filas, sin borrado).
+- 12/12 00:15 UTC · main `37fd4ee6`: el agente arranca con Sonnet 5.5 (Opus a un clic) y conserva los conectores MCP que sumó el dueño (GitHub, Supabase, Vercel), con confirmación por botón. Agente preparado (versión 5) y probado de verdad: leyó el Cerebro con `leer_cerebro` y dejó la primera anotación en la bitácora.
+- Falta de los dueños: secreto `crm_cron_secret` en Vault (latido de la empresa y 0691).
+- Auditoría de la noche: `reviews/audit-plan-full.md` (lo arreglado y 10 pendientes en orden).
+
 **Vuelta del 11/12 (08:30 UTC), verificada:**
 
 - Producción quedó en main `48a5931` (Vercel `dpl_CYHEJxM8…`, READY, sin errores 15 min después). El respaldo anterior es `respaldo/main-20261211-0816` (`c964fe3`).
@@ -67,6 +76,8 @@ En curso: Claude en el panel (orden 19, rama p6/claude); siguen la tanda de inte
 - Cortados por el límite (retomar con SendMessage o relanzar): chat de Claude con más funciones y diseño (rama p6/claude2, brief en reviews/brief-diseno-claude-2026-12-11.md), revisión de diseño (reviews/design-review-2026-12-11.md), auditoría de accesibilidad de todo el panel (reviews/accesibilidad-2026-12-11.md).
 - Revisión del ingeniero senior lista en rama p6/senior (`8f84ced3`, .10x/decisions/senior-engineer/panel-trabajo-diario.md): arreglos 1–7 por hacer (derivar en un paso, devolver al bot tras corte de Gemini, responder rápido, Oficina en «Para tu OK», contador por rubro, filtro Penal, falla del interruptor de IA).
 - Luego: 0691 (con OK), artefactos, consejos de 20, landings con investigación, repetir auditoría completa, mapas graphify.
+
+- **Orden 22 (11/12) · núcleo común del Cerebro, en la rama `p7/nucleo`.** Jarvis, el chat Claude, el agente, Claude Code, la Oficina y la empresa leen el mismo contexto (`contextoDelCerebro`) y anotan en una bitácora común. El Cerebro muestra «Lo que hizo cada uno». Falta: aplicar la 0709, que la aplican los dueños; tocar «Preparar agente»; y publicar. Detalle en `nucleo-comun.md`.
 
 ## Punto de retorno · 11/12 19:20 UTC
 - **Publicado en main:** `08cb5046`, con respaldos `respaldo/main-20261211-1848` y el siguiente. Incluye el estilo del 22/11 reversionado, el chat Claude completo y el retoque del Cerebro. Vercel READY: `fd11d1d6` comprobado. Capturas sin errores de página.

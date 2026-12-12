@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { tickAllActiveCampaigns } from "@/lib/campaigns";
 import { runMarketingTick } from "@/lib/marketing/followups";
@@ -29,7 +29,7 @@ import { dispararEntrenamiento } from "@/lib/agentes/entrenamiento-latido";
 import { tocaCorrer } from "@/lib/agentes/entrenamiento-semanal";
 
 // El análisis de negocios (descargar la web + IA) necesita más de los 10s por defecto.
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /**
  * Endpoint "latido": le da un paso a todas las campañas en curso (manda como
@@ -58,6 +58,23 @@ export async function POST(request: Request) {
   }
 
   const inicio = Date.now();
+  // 12/12 (dueño: «que trabajen 24/7»): en punto y a la media, el latido despierta a la empresa de agentes.
+  // Va aparte (su propia función, hasta 300 s) y con el mismo secreto del servidor; la empresa decide sola si
+  // está encendida y si hay cupo. Si falla, no frena el latido de campañas.
+  if (new Date(inicio).getUTCMinutes() % 30 === 0) {
+    const base = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
+    after(() =>
+      fetch(`${base}/api/oficina/empresa/latido`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${process.env.CRON_SECRET ?? ""}`, "Content-Type": "application/json" },
+        body: "{}",
+        signal: AbortSignal.timeout(15_000),
+      }).then(
+        () => undefined,
+        () => undefined,
+      ),
+    );
+  }
   // 22/11: hueco desde el latido anterior (si el latido estuvo parado, se anota y se avisa al volver).
   const latidoPrevio = await leerUltimoLatido();
   const huecoMs = latidoPrevio?.at ? inicio - Date.parse(latidoPrevio.at) : null;

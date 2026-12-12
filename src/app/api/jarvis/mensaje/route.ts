@@ -13,6 +13,8 @@ import { conLimite, motivoDeFalla, PLAZOS_JARVIS, respuestaPorReglas, type Motiv
 import { SLUGS_PERFIL } from "@/lib/marca";
 import { motorDeRequest } from "@/lib/ia/motor";
 import { textoConAvisoMotor } from "@/lib/ia/eleccion";
+import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
+import { queHizoConPropuestas } from "@/lib/cerebro/nucleo/bitacora";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -77,7 +79,7 @@ export async function POST(request: Request) {
   if (!process.env.GEMINI_API_KEY) return sinIA("sin_clave");
 
   // Tope de gasto de IA (USD 30 al mes, compartido): si se llegó, Jarvis no llama al modelo y lo dice claro.
-  const tope = await chequearTopeGemini({ rubroId: rubroDelAlcance(alcance) });
+  const tope = await chequearTopeGemini({ rubroId: rubroDelAlcance(alcance) }, new Date(), "en_vivo");
   if (tope.bloquea) return sinIA("tope");
   // 10/12: si Gemini contestó 402 (sin crédito) hace menos de 15 min, no se vuelve a llamar: se contesta con los números.
   if (await geminiFrenadoPorCredito().catch(() => false)) return sinIA("sin_credito");
@@ -97,6 +99,9 @@ export async function POST(request: Request) {
       claude: conClaude,
       origenClaude: "jarvis",
     });
+    // Orden 22: la respuesta con acción (propuestas o borradores) queda en la bitácora común del Cerebro.
+    // 12/12: anota también la respuesta sin propuestas (antes casi nunca anotaba y la bitácora quedaba vacía).
+    anotarAlTerminar({ pieza: "jarvis", rol: alcance.tipo === "perfil" ? "este perfil" : "los cuatro perfiles", rubro: alcance.tipo === "perfil" ? alcance.perfil : null, queHizo: r.propuestas.length > 0 || r.borradores.length > 0 ? queHizoConPropuestas(r.propuestas.map((p) => p.tipo), r.borradores.length) : `Respondió una consulta del dueño en ${ruta || "el panel"}${conClaude ? " (con Claude)" : ""}.`, pendiente: r.propuestas.length > 0 ? "Esperan el botón del dueño." : null, referencia: ruta });
     return NextResponse.json({ ...r, texto: textoConAvisoMotor(r.texto, avisoMotor), motor: conClaude ? "claude" : "gemini", adjuntosDescartados: descartados });
   } catch (err) {
     console.error("[jarvis]", (err as Error)?.message ?? err);

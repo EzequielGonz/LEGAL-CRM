@@ -2,9 +2,11 @@ import { cache } from "react";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import "./cerebro.css";
-import "./centro.css";
 import "./funcional.css";
+import "./bitacora.css";
+import "./universo.css";
 import { requirePageSession } from "@/lib/acceso/pagina";
+import { conTope } from "@/lib/cifras/memoria";
 import { CerebroVista } from "@/components/cerebro/cerebro-vista";
 import { resumenSemanaEnMemoria } from "@/lib/asistente/semana-cache";
 import { leerRubrosActivos } from "@/lib/perfiles-stats";
@@ -21,9 +23,20 @@ import type { PropuestaJarvisCerebro } from "@/components/cerebro/cerebro-vista"
 import { contarSeguimientos, leerInformes, leerPendientes, leerTareasAbiertas } from "@/lib/cerebro/vivo-servidor";
 import { resumenPresupuesto } from "@/lib/presupuesto/servidor";
 import { etapaDe, ETIQUETA_ETAPA } from "@/lib/oficina/reglas";
+import { leerBitacora } from "@/lib/cerebro/nucleo/bitacora-servidor";
+import { BitacoraComun } from "@/components/cerebro/bitacora-comun";
+import { inicioDiaArgentino, leerUniversoCerebro } from "@/lib/cerebro/universo-servidor";
 
 export const metadata = { title: "Cerebro del negocio" };
 export const dynamic = "force-dynamic";
+
+/**
+ * 11/12 noche (auditoría C de rendimiento): el Cerebro espera todas sus lecturas antes de mandar algo. Las que
+ * dependen de tablas grandes o de servicios de afuera (salud, Oficina, lo aprendido, presupuesto) tienen un tope:
+ * si tardan más, el bloque sale vacío (como cuando fallan) y la página no queda esperando a la más lenta. La
+ * Oficina se vuelve a leer sola desde la pantalla.
+ */
+const TOPE_CEREBRO_MS = 3_500;
 
 /**
  * 10/12 · retoque visual (plan C): el Cerebro ya no carga fuentes propias (eran archivos repetidos de
@@ -63,23 +76,29 @@ async function contarContactos(): Promise<number | null> {
 export default async function CerebroPage() {
   const sesion = await requirePageSession();
   if (!sesion.ok) return sesion.fallback;
-  const [semana, contactos, salud, pedidos, rubros, oficina, aprendido, propuestas, grafo, pendientes, abiertas, seguimientos, presupuesto, informes] = await Promise.all([
+  const [semana, contactos, salud, pedidos, rubros, oficina, aprendido, propuestas, grafo, pendientes, abiertas, seguimientos, presupuesto, informes, bitacora, universo] = await Promise.all([
     leerSemana(),
     contarContactos(),
     // 4/12: con las líneas de Wasender, igual que /salud y la barra.
-    leerSaludCompleta().catch(() => null),
+    conTope(leerSaludCompleta().catch(() => null), TOPE_CEREBRO_MS, null),
     leerPedidos(),
     leerRubrosActivos().catch(() => []),
-    leerOficina().catch(() => null),
-    leerAprendido(200).catch(() => null),
+    conTope(leerOficina().catch(() => null), TOPE_CEREBRO_MS, null),
+    conTope(leerAprendido(200).catch(() => null), TOPE_CEREBRO_MS, null),
     leerPropuestasJarvis(),
     leerGrafo(),
     leerPendientes().catch(() => ({ disponible: false, items: [] })),
     leerTareasAbiertas().catch(() => null),
     contarSeguimientos().catch(() => null),
-    resumenPresupuesto().catch(() => null),
+    conTope(resumenPresupuesto().catch(() => null), TOPE_CEREBRO_MS, null),
     leerInformes(6).catch(() => ({ disponible: false, items: [] })),
+    // 11/12 (orden 22): «Lo que hizo cada uno», la bitácora común (null si falta la 0709).
+    leerBitacora(10).catch(() => ({ disponible: false, entradas: [], aviso: undefined })),
+    // 12/12 (pedido del dueño: «la pantalla del cerebro tiene que ser wow, como un universo»): lo que
+    // decidió el Cerebro (0711), el interruptor de cada rubro y las acciones del arnés (0710).
+    conTope(leerUniversoCerebro().catch(() => null), TOPE_CEREBRO_MS, null),
   ]);
+  const ahora = new Date();
   return (
     <CerebroVista
       fuentes={FUENTES_CEREBRO}
@@ -99,7 +118,11 @@ export default async function CerebroPage() {
       seguimientos={seguimientos}
       gasto={presupuesto ? { porcentajeMes: presupuesto.porcentajeMes, mesUsd: presupuesto.mesUsd, topeMesUsd: presupuesto.config.mensualUsd } : null}
       informes={informes.disponible ? informes.items.map((i) => ({ id: i.id, semana: i.semana, version: i.version, titulo: i.titulo, texto: i.texto, origen: i.origen })) : null}
-      ahora={new Date().toISOString()}
+      ahora={ahora.toISOString()}
+      universo={universo ?? { ordenes: null, votos: null, arnesRubro: null, acciones: null }}
+      bitacoraFilas={bitacora.disponible ? bitacora.entradas : null}
+      inicioDia={inicioDiaArgentino(ahora)}
+      bitacora={<BitacoraComun entradas={bitacora.disponible ? bitacora.entradas : null} aviso={bitacora.aviso} />}
     />
   );
 }

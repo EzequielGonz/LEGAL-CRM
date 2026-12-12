@@ -6,7 +6,7 @@ import { esFaltaDeCreditoGemini } from "@/lib/ia/credito";
  * sube y el turno queda registrado como «error» (el rescate lo vuelve a probar
  * una vez y, si tampoco sale, el chat pasa a una persona). Pura y sin red.
  */
-export const LLAMADA_MODELO = { tiempoMs: 20_000, reintentos: 1, esperaMs: 1_500 };
+export const LLAMADA_MODELO = { tiempoMs: 30_000, reintentos: 1, esperaMs: 1_500 };
 /** Revisión 15/11: marca del error de un turno cuando falló la IA (el rescate solo reintenta estos). */
 export const MARCA_FALLA_MODELO = "falla_modelo";
 

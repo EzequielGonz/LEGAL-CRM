@@ -1,0 +1,86 @@
+/* Archivado el 12/12 (consolidación de estilos del panel): reglas de premium.css cuyos selectores
+   usan clases que ya no aparecen en ningún componente (src/). Motivo: código muerto que sumaba capas.
+   Si alguna hace falta, se copia de vuelta a la hoja original. */
+
+.pm-modal {
+  -webkit-backdrop-filter: var(--pm-blur-fuerte);
+  backdrop-filter: var(--pm-blur-fuerte);
+  background: var(--pm-vidrio-bg-fuerte);
+  border: 1px solid var(--pm-vidrio-borde);
+  border-radius: var(--pm-r-jarvis);
+  box-shadow: var(--pm-brillo-sup), var(--pm-flota-alta);
+  animation: pm-aparecer 220ms var(--pm-ease-expo) backwards;
+}
+
+.pm-jarvis__orbe {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--pm-acento);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--pm-acento) 60%, transparent);
+  animation: pm-respirar 2s ease-in-out infinite;
+}
+
+.pm-fila-anillos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--pm-e4);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.pm-grilla-2 {
+  display: grid;
+  gap: var(--pm-e4);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.pm-fila-anillos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.pm-fila-anillos {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    margin-inline: calc(-1 * var(--pm-margen));
+    padding-inline: var(--pm-margen);
+    scroll-padding-inline: var(--pm-margen);
+  }
+
+.pm-fila-anillos > * { flex: 0 0 72%; scroll-snap-align: start; }
+
+.pm-grilla-2 { grid-template-columns: minmax(0, 1fr); }
+
+/* selectores quitados de una regla compartida: */ .pm-jarvis__orbe {}
+
+/* selectores quitados de una regla compartida: */ .pm-modal {}
+
+.pm-orbes { position: relative; display: grid; }
+
+.pm-orbes > .pm-tarjeta { position: relative; z-index: 1; }
+
+.pm-orbe { position: absolute; z-index: 0; border-radius: 50%; pointer-events: none; }
+
+.pm-orbe--a {
+  width: 190px; height: 190px; right: 7%; top: -46px;
+  background: radial-gradient(circle at 30% 28%, color-mix(in srgb, var(--pm-acento) 85%, white), var(--pm-acento) 55%, color-mix(in srgb, var(--pm-acento) 55%, #000));
+  box-shadow: 0 30px 60px -16px rgba(0, 0, 0, 0.6);
+}
+
+.pm-orbe--b {
+  width: 130px; height: 130px; right: 21%; bottom: -26px;
+  background: radial-gradient(circle at 30% 28%, #ffb0e0, #c2468f 55%, #7a2a5a);
+  box-shadow: 0 24px 48px -14px rgba(0, 0, 0, 0.6);
+}
+
+.pm-orbe--c {
+  width: 84px; height: 84px; right: 2%; bottom: 14%;
+  background: radial-gradient(circle at 30% 28%, #7ff0e2, #2a8f86 60%, #1f5f5a);
+  box-shadow: 0 18px 36px -12px rgba(0, 0, 0, 0.6);
+}
+
+.pm-orbe--a { width: 120px; height: 120px; right: 4%; top: -34px; }
+
+.pm-orbe--b { width: 84px; height: 84px; right: 30%; bottom: -30px; }
+
+.pm-orbe--c { display: none; }

@@ -409,11 +409,13 @@ export async function investigarNegocio(input: { nombre: string; zona?: string |
   ].join("\n");
   try {
     // 11/12 (auditoría B, C2): tope del mes, tiempo máximo y gasto anotado (con el cargo fijo de la búsqueda).
+    // 11/12 noche: el modelo activo de la configuración (nada de identificadores escritos en el código).
+    const modelo = identificadorModelo();
     const llamada = await llamarGemini(
-      { quien: { rubroId: RUBRO_IDS.marketing }, uso: "analisis", herramientas: ["marketing", "investigar_negocio"], tiempoMaximoMs: 25_000, cargoFijoUsd: COSTO_BUSQUEDA_GOOGLE_USD, modelo: "gemini-3.8-flash" },
+      { quien: { rubroId: RUBRO_IDS.marketing }, uso: "analisis", herramientas: ["marketing", "investigar_negocio"], tiempoMaximoMs: 25_000, cargoFijoUsd: COSTO_BUSQUEDA_GOOGLE_USD, modelo },
       (abortSignal) =>
         gemini().models.generateContent({
-          model: "gemini-3.8-flash",
+          model: modelo,
           contents: [{ role: "user", parts: [{ text: prompt }] }],
           config: { tools: [{ googleSearch: {} }], abortSignal } as any,
         })

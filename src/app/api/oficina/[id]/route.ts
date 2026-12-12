@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { filaATareaOficina, leerRecorrido, puedeAprobar, resultadoAlPedirCambios, validarDecision } from "@/lib/oficina/reglas";
+import { esInformeDeEmpresa, filaATareaOficina, leerRecorrido, puedeAprobar, resultadoAlPedirCambios, validarDecision } from "@/lib/oficina/reglas";
 import { COLUMNAS_OFICINA, ejecutarConGemini, leerTareaOficina } from "@/lib/oficina/servidor";
 import { motorDeRequest } from "@/lib/ia/motor";
 
@@ -49,13 +49,17 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
   if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
 
   const db = createAdminClient();
-  let actual: any = await db.from("bandeja_claude" as any).select("id, estado, decision, recorrido, ejecutor, repaso, resultado, resultado_gemini").eq("id", id).maybeSingle();
+  let actual: any = await db.from("bandeja_claude" as any).select("id, titulo, estado, decision, recorrido, ejecutor, repaso, resultado, resultado_gemini").eq("id", id).maybeSingle();
   // Antes de la migración 0652 no existen ejecutor ni repaso: ahí nada lo hizo Gemini.
-  if (actual.error?.code === "42703") actual = await db.from("bandeja_claude" as any).select("id, estado, decision, recorrido, resultado").eq("id", id).maybeSingle();
+  if (actual.error?.code === "42703") actual = await db.from("bandeja_claude" as any).select("id, titulo, estado, decision, recorrido, resultado").eq("id", id).maybeSingle();
   if (actual.error) return NextResponse.json({ error: "No se pudo leer la tarea." }, { status: 500 });
   const fila = actual.data as any;
   if (!fila || fila.estado !== "lista" || fila.decision === "aprobada") {
     return NextResponse.json({ error: "Esta tarea no está esperando tu OK." }, { status: 409 });
+  }
+  // 12/12: los informes de la empresa no esperan al dueño (los vota el comité); se leen y se deshacen.
+  if (esInformeDeEmpresa({ titulo: String(fila.titulo ?? "") })) {
+    return NextResponse.json({ error: "Es un informe de la empresa: lo aprueba el comité de auditoría. Si no te gusta, deshacelo desde «Empresa y bitácora»." }, { status: 409 });
   }
   if (v.decision === "aprobada") {
     const p = puedeAprobar({ estado: fila.estado, decision: fila.decision ?? null, ejecutor: fila.ejecutor ?? null, repaso: fila.repaso ?? null });

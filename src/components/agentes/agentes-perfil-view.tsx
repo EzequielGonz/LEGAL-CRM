@@ -1,18 +1,20 @@
 import { createClient } from "@/lib/supabase/server";
 import { CabezaPantalla } from "@/components/ui/diseno";
-import { AgentEditor } from "@/components/agentes/agent-editor";
-import { AgentesEtapa3 } from "@/components/agentes/agentes-etapa3";
 import { ResumenSeccion } from "@/components/nivel/resumen-seccion";
 import { PuntajeBots } from "@/components/agentes/puntaje-bots";
-import { RolesPorBase } from "@/components/agentes/roles-por-base";
-import { ProbarBotReal } from "@/components/agentes/probar-bot-real";
-import { FichaNegocio } from "@/components/agentes/ficha-negocio";
 import { InformeMejoras } from "@/components/agentes/informe-mejoras";
 import { PestanasBot } from "@/components/agentes/pestanas-bot";
-import { BibliotecaPerfil } from "@/components/agentes/biblioteca-perfil";
-import { CompararVersiones } from "@/components/agentes/comparar-versiones";
-import { EntrenamientoSemanal } from "@/components/agentes/entrenamiento-semanal";
-import { LaboratorioSimple } from "@/components/laboratorio/laboratorio-simple";
+import {
+  AgentEditorDiferido as AgentEditor,
+  AgentesEtapa3Diferido as AgentesEtapa3,
+  BibliotecaDiferida as BibliotecaPerfil,
+  CompararDiferido as CompararVersiones,
+  EntrenamientoDiferido as EntrenamientoSemanal,
+  FichaNegocioDiferida as FichaNegocio,
+  LaboratorioDiferido as LaboratorioSimple,
+  ProbarBotDiferido as ProbarBotReal,
+  RolesPorBaseDiferido as RolesPorBase,
+} from "@/components/agentes/pestanas-diferidas";
 import { NOMBRE_PERFIL, areaPrincipal, perfilValido } from "@/lib/agentes/rubro";
 
 const NOMBRE_AREA: Record<string, string> = {

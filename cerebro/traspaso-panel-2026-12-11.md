@@ -10,7 +10,8 @@ El dueño, textual: «te estás quedando sin uso, seguí en la api del panel, to
 **Antes de empezar:** leé `ORDENES.md` (manda sobre todo, sobre todo las órdenes 19 a 22), `cerebro/DUENO.md`, `cerebro/AHORA.md` y `cerebro/00-arranque-para-agentes.md`. Hablale al dueño en rioplatense, con voseo, corto y con tablas.
 
 > **Quién sigue:** el dueño eligió el **Claude Code del panel** (`/claude-code`). Necesita el token de GitHub nuevo en Vercel y un deploy (el de este traspaso lo toma si el token ya estaba cargado).
-> **Migración 0705:** NO se aplicó todavía. Sin ella la Empresa muestra «falta la migración» y no rompe nada. Para aplicarla: pegar `supabase/migrations/0705_oficina_empresa.sql` en el editor SQL de Supabase, o pedírselo a la próxima sesión de Claude Code de la nube.
+> **Actualización 23:20 UTC:** el token nuevo de GitHub ANDA (prueba real del agente: abrió su rama, clonó el repo y respondió; costó USD 1,46 con Opus, conviene Sonnet por defecto). **La 0705 quedó APLICADA** y comprobada (empresa apagada, 6 pisos, 28 roles, 6 disparadores contra el borrado). Falta solo el latido automático de la empresa: cargar en Supabase › Vault el secreto `crm_cron_secret` (mismo valor que `CRON_SECRET` de Vercel) y volver a correr el bloque final de la 0705. Hasta entonces, «Correr un turno ahora» funciona a mano.
+> ~~**Migración 0705:** NO se aplicó todavía. Sin ella la Empresa muestra «falta la migración» y no rompe nada. Para aplicarla: pegar `supabase/migrations/0705_oficina_empresa.sql` en el editor SQL de Supabase, o pedírselo a la próxima sesión de Claude Code de la nube.~~
 
 ## 1. Qué está publicado y encendido (comprobado)
 

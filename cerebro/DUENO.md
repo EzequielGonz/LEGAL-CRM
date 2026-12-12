@@ -71,6 +71,8 @@ Corto, en minúscula, con errores de tipeo; muchas órdenes en un mensaje: conte
 | Reels: personajes animados, guion, voz rioplatense, logo, gancho al segundo 1 | Caras reales, carteles en pantalla, cifras inventadas, texto sobre fondo de color |
 |  | Los reels en serie del 28/11 (rechazados el 29/11): «genéricos, no tienen gancho, no tienen guion… no tienen alma… la voz es muy lenta, hay errores» |
 
+- Diseño (12/12): usar todas las skills de vectorlab-ux-skills y de intuitive-software-design (behavioral-evaluation y user-task-walkthrough al cerrar) en cualquier trabajo de diseño (motion de 100/150/200/300 ms, ease-out al entrar e ease-in al salir, solo transform y opacity, sin rebotes ni loops decorativos; más spacing, typography, colour-palette, surfaces, anti-slop, keyboard, empty-states y ux-audit al cerrar).
+
 ## Correcciones que no se repiten
 
 (Las de trato, borrar, marcas y plata ya están en `ORDENES.md`.)
@@ -86,6 +88,10 @@ Corto, en minúscula, con errores de tipeo; muchas órdenes en un mensaje: conte
 9. Explicar cambios del panel mostrando dónde: el menú donde cambia, cómo se ve antes y cómo después, y la función que se agrega; nada de listas técnicas («eso que me mandaste no sé ni qué cambia… mostrándote el menú donde cambia», 05/12).
 
 10. Subagentes: usarlos para repartir el trabajo, con modelo y esfuerzo más chicos a criterio de Claude según la tarea («usa subagentes que te ayuden… con menor modelo a tu criterio, y esfuerzo también», 05/12). Lo de criterio sigue en el modelo de primer nivel y Claude audita todo (ORDENES 4).
+
+10. Revisión: solo bugs y errores; no hace falta revisar todo ni mandar el antes y después, él va mirando el panel («no hace falta que revises todo todo… solo busca bugs y errores, el antes y despues ahorremoslo», 12/12).
+11. Ahorro de uso acá: pasar trabajo al agente Claude del panel (API, dentro del tope de USD 100) y a la Oficina con Gemini; Claude Code de la nube revisa y publica («no podes ayudarte con la oficina de gemini y con la api de claude en el panel para no consumir demasiado uso aca?», 12/12). Lo que propone la Oficina no va a «Para tu OK» del dueño: lo revisa y lo publica Claude, con respaldo («revisa y publica vos», 12/12). Lo que hace el agente Claude del panel también lo revisa, publica y aplica Claude, sin esperar el botón del dueño («publica vos», 12/12). Sin perder calidad: el agente del panel tiene solo 10 skills del proyecto y 4 de Anthropic; lo de diseño y lo importante que haga se revisa acá con todas las skills y plugins antes de publicar («no perdamos esa calidad», 12/12).
+12. Publicar sin consultar (12/12): «hacelo vos deja de pedirme permiso». Lo que pasa los 5 controles se publica en main con respaldo y se avisa después; no se le pide permiso ni se le pregunta si sigue.
 
 ## Reglas del negocio que no se negocian
 

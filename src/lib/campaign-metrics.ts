@@ -43,8 +43,16 @@ async function leerCampaignMetrics(campaignId: string): Promise<CampaignMetrics 
  * 13/11 (auditoría): la lista de campañas pedía este cálculo una vez por
  * campaña en cada carga y en producción llegó a quedarse sin tiempo. Se guarda
  * 20 segundos por campaña; además la base tiene un índice nuevo (migración 0609).
+ * 11/12 noche (auditoría C7): `campaign_metrics` es la segunda consulta más cara de la base (177 ms de media,
+ * 40 mil llamadas). Se guarda 60 s, con etiqueta general y etiqueta por campaña para poder invalidarla. La
+ * clave es el id de la campaña, que pertenece a un solo rubro: la caché no mezcla rubros.
  */
-const campanaEnMemoria = unstable_cache(leerCampaignMetrics, ["campaign-metrics"], { revalidate: 20 });
+export const SEGUNDOS_CACHE_CAMPANA = 60;
+export function etiquetasCampana(campaignId: string): string[] {
+  return ["campaign-metrics", `campaign-metrics:${campaignId}`];
+}
+const campanaEnMemoria = (campaignId: string) =>
+  unstable_cache(() => leerCampaignMetrics(campaignId), ["campaign-metrics-60", campaignId], { revalidate: SEGUNDOS_CACHE_CAMPANA, tags: etiquetasCampana(campaignId) })();
 
 export async function getCampaignMetrics(campaignId: string): Promise<CampaignMetrics | null> {
   try {

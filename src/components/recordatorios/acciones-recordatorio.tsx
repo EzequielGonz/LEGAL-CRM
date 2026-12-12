@@ -81,7 +81,7 @@ export function AccionesRecordatorio({ id, perfil, texto, alTerminar }: { id: st
             void enviar("archivar");
           }}
         >
-          <label htmlFor={idMotivo} className="text-[13px] text-slate-700">
+          <label htmlFor={idMotivo} className="text-sm text-slate-700">
             ¿Por qué lo archivás?
           </label>
           <input
@@ -104,7 +104,7 @@ export function AccionesRecordatorio({ id, perfil, texto, alTerminar }: { id: st
         </form>
       ) : null}
       {error ? (
-        <p role="alert" className="w-full text-[13px] text-red-700">
+        <p role="alert" className="w-full text-sm text-red-700">
           {error}
         </p>
       ) : null}

@@ -1,6 +1,6 @@
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { esSlugPerfil } from "@/lib/marca";
-import { listarSesionesAgente } from "@/lib/claude/agente/servidor";
+import { leerSesionAgente, listarSesionesAgente } from "@/lib/claude/agente/servidor";
 import { abrirSesion } from "@/lib/claude/agente/sesion";
 import { preferenciaValida, validarMensaje } from "@/lib/claude/agente/reglas";
 import { json, respuestaDeError } from "@/lib/claude/agente/respuestas";
@@ -24,10 +24,14 @@ export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   const body = await request.json().catch(() => ({}));
-  const v = validarMensaje(body?.texto);
+  // «Seguir en sesión nueva» (12/12): sin texto propio, el pedido es seguir lo que quedó.
+  const continuarDe = typeof body?.continuarDe === "string" ? await leerSesionAgente(body.continuarDe).catch(() => null) : null;
+  if (body?.continuarDe && !continuarDe) return json({ error: "No encontré la sesión que querés seguir." }, 404);
+  const v = validarMensaje(body?.texto || (continuarDe ? "Seguí con lo que quedó pendiente de la sesión anterior y terminalo." : ""));
   if (!v.ok) return json({ error: v.error }, 400);
+  const presupuestoUsd = typeof body?.presupuestoUsd === "number" ? body.presupuestoUsd : null;
   try {
-    const r = await abrirSesion({ texto: v.valor, preferencia: preferenciaValida(body?.preferencia), perfil: esSlugPerfil(body?.perfil) ? body.perfil : null });
+    const r = await abrirSesion({ texto: v.valor, preferencia: preferenciaValida(body?.preferencia), perfil: esSlugPerfil(body?.perfil) ? body.perfil : null, presupuestoUsd, continuarDe });
     return json(r, 201);
   } catch (e) {
     return respuestaDeError(e, "abrir");

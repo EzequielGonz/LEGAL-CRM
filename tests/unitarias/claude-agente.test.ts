@@ -11,6 +11,7 @@ import {
   decidirPedido,
   deltaGastoCentavos,
   esColumnaPersonal,
+  esColumnaSecreta,
   esFinDeTurno,
   montoLista,
   pasoDeEvento,
@@ -167,9 +168,10 @@ test("gasto: al tope del mes o sin poder medirlo, no se abre una sesión", () =>
 test("gasto: presupuesto por sesión configurable, con límites", () => {
   assert.equal(presupuestoSesionUsd("8"), 8);
   assert.equal(presupuestoSesionUsd("2,5"), 2.5);
-  assert.equal(presupuestoSesionUsd("0"), 5);
-  assert.equal(presupuestoSesionUsd("500"), 5);
-  assert.equal(presupuestoSesionUsd(undefined), 5);
+  assert.equal(presupuestoSesionUsd("0"), 15);
+  assert.equal(presupuestoSesionUsd("500"), 15);
+  assert.equal(presupuestoSesionUsd(undefined), 15);
+  assert.equal(presupuestoSesionUsd(30), 30);
 });
 
 test("gasto: solo se anota lo nuevo del costo (nunca dos veces, nunca negativo)", () => {
@@ -239,6 +241,41 @@ test("sql: solo una consulta de lectura, sin comentarios ni esquemas internos", 
   }
 });
 
+test("sql (11/12 noche, N1): no se esquiva con comillas, funciones que corren texto ni tablas de claves", () => {
+  for (const q of [
+    `select * from "vault".decrypted_secrets`,
+    `select * from "vault"."decrypted_secrets"`,
+    `select * from vault . decrypted_secrets`,
+    `select table_to_xml('vault.decrypted_secrets', true, false, '')`,
+    `select query_to_xml('select * from auth.users', true, false, '')`,
+    `select cursor_to_xml('c', 1, true, false, '')`,
+    `select table_to_xml_and_xmlschema('x', true, false, '')`,
+    `select ts_stat('select to_tsvector(decrypted_secret) from vault.decrypted_secrets')`,
+    `select ts_rewrite('a'::tsquery, 'select 1')`,
+    `select * from U&"\\0076ault".decrypted_secrets`,
+    `select pin_hash from access_pin`,
+    `select * from public.wasender_lineas`,
+    `select endpoint, p256dh from push_subscriptions`,
+    `select refresh_token_cifrado from search_console_connections`,
+    `select * from pg_settings`,
+    `select query from pg_stat_activity`,
+    `select pg_ls_waldir()`,
+  ]) {
+    assert.equal(validarSqlLectura(q).ok, false, q);
+  }
+  // Lo normal sigue andando.
+  assert.equal(validarSqlLectura(`select count(*) from "contacts" where rubro_id = 'x'`).ok, true);
+  assert.equal(validarSqlLectura(`select uso, sum(tokens_entrada) from agent_turn_logs group by uso`).ok, true);
+});
+
+test("tapado (N1): columnas secretas aunque la consulta las renombre igual a un nombre secreto", () => {
+  for (const c of ["pin_hash", "api_key_cifrada", "webhook_secret_cifrado", "p256dh", "auth", "refresh_token_cifrado", "claim_token", "ai_ack_token", "credencial_id", "token"]) assert.equal(esColumnaSecreta(c), true, c);
+  for (const c of ["tokens_entrada", "audio_tokens", "author", "estado", "hash_corpus"]) assert.equal(esColumnaSecreta(c), false, c);
+  const filas = taparFilas([{ id: 1, claim_token: "abc", tokens_entrada: 120 }]) as any[];
+  assert.equal(filas[0].claim_token, "•••");
+  assert.equal(filas[0].tokens_entrada, 120);
+});
+
 // --- Eventos y textos --------------------------------------------------------------
 
 test("eventos: el turno termina en idle que no espera acción o al cerrarse la sesión", () => {
@@ -272,4 +309,15 @@ test("Preparar agente: reconoce el sitio que Anthropic rechaza en allowed_hosts"
   assert.equal(hostRechazado(new Error(msg)), null);
   const { HOSTS_DOCUMENTACION } = await import("../../src/lib/claude/agente/definicion");
   assert.ok(!(HOSTS_DOCUMENTACION as readonly string[]).includes("stackoverflow.com"));
+});
+
+test("agente: conserva los conectores que sumó el dueño y los habilita con confirmación", async () => {
+  const { conConectoresDelDueno } = await import("@/lib/claude/agente/definicion");
+  const def = { name: "a", description: "d", system: "s", model: "m", tools: [{ type: "agent_toolset_20260401" }], skills: [], metadata: {} };
+  assert.equal(conConectoresDelDueno(def, undefined), def);
+  const r = conConectoresDelDueno(def, [{ type: "url", name: "github", url: "https://x/mcp" }, { basura: 1 }]);
+  assert.equal(r.mcp_servers?.length, 1);
+  const t = (r.tools as any[]).find((x) => x.type === "mcp_toolset");
+  assert.equal(t.mcp_server_name, "github");
+  assert.equal(t.default_config.permission_policy.type, "always_ask");
 });

@@ -6,6 +6,7 @@
 import { personasQueEscribieron } from "@/lib/estadisticas-personas";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { crearMemoriaCorta } from "@/lib/cifras/memoria";
+import { getCampaignMetrics } from "@/lib/campaign-metrics";
 import { contarIndicadorCompartido } from "@/lib/cifras/conteos";
 import { contarIndicador, indicadorPorClave, listarIndicador } from "@/lib/indicadores";
 import { estadoCorto } from "@/lib/inicio";
@@ -204,7 +205,8 @@ export async function resumenCifras(rubroId: string, areas: string[], ahora = ne
   const usarCampana = !!camp && (camp.status === "en_curso" || !base || new Date(camp.started_at) >= new Date((base as any).created_at));
   if (camp && usarCampana) {
     const [{ data: m }, { data: fila }] = await Promise.all([
-      s.rpc("campaign_metrics", { p_campaign: camp.id }),
+      // 11/12 noche (C7): por la caché de 60 s (antes, cálculo directo en cada carga de la cartera).
+      getCampaignMetrics(camp.id).then((m) => ({ data: m }), () => ({ data: null })),
       s
         .from("campaign_contacts")
         .select("contact_id")

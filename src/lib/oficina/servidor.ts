@@ -1,4 +1,5 @@
 import { contextoParaGemini } from "@/lib/oficina/contexto-servidor";
+import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
 import { SEGUNDOS_GEMINI_VIDEO, guionDesdeResultado, leerGuion, promptGuion, type GuionVideo } from "@/lib/oficina/video";
 import { menuParaVideo, seccionesValidas, slugDeTarea } from "@/lib/oficina/menu-video";
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
@@ -276,13 +277,16 @@ export async function leerOficina(): Promise<LecturaOficina | null> {
         cerradasDe(cols, conEjecutor).in("estado", ["lista", "descartada"]).order("updated_at", { ascending: false }).limit(40),
         cerradasDe(cols, conEjecutor).eq("estado", "lista").is("decision", null).order("updated_at", { ascending: false }).limit(100),
       ]);
-    let [abiertas, cerradas, sinDecision] = await consultar(COLUMNAS_LISTA_OFICINA, true);
-    if (sinColumna(abiertas.error) || sinColumna(cerradas.error) || sinColumna(sinDecision.error)) [abiertas, cerradas, sinDecision] = await consultar(COLUMNAS_BASE, false);
-    if (abiertas.error || cerradas.error || sinDecision.error) throw abiertas.error ?? cerradas.error ?? sinDecision.error;
-    const [arr, gem] = await Promise.all([
+    // 11/12 noche (auditoría C8): el último arranque y el estado de Gemini salen junto con las tareas (antes, en
+    // una segunda tanda después).
+    const extra = Promise.all([
       db.from("oficina_arranques" as any).select("pedido_at, estado, nota, tareas, terminado_at").order("pedido_at", { ascending: false }).limit(1).maybeSingle(),
       estadoGemini(),
     ]);
+    let [abiertas, cerradas, sinDecision] = await consultar(COLUMNAS_LISTA_OFICINA, true);
+    if (sinColumna(abiertas.error) || sinColumna(cerradas.error) || sinColumna(sinDecision.error)) [abiertas, cerradas, sinDecision] = await consultar(COLUMNAS_BASE, false);
+    if (abiertas.error || cerradas.error || sinDecision.error) throw abiertas.error ?? cerradas.error ?? sinDecision.error;
+    const [arr, gem] = await extra;
     const vistas = new Set<string>();
     const filas = [...(abiertas.data ?? []), ...(sinDecision.data ?? []), ...(cerradas.data ?? [])].filter((f: any) => {
       if (!f?.id || vistas.has(f.id)) return false;
@@ -438,7 +442,7 @@ export async function ejecutarConGemini(id: string, opciones: { candidatos?: unk
   if (tope.bloquea || gasto.mesUsd >= lectura.config.mensualUsd) return { ok: false, status: 409, error: `Tope del mes de Gemini alcanzado: ${tope.motivo} La tarea queda para Claude.` };
   }
   const modelo = conClaude ? conClaude.modelo.id : identificadorModelo();
-  const entrada = { titulo: t.titulo, pedido: t.pedido, plan: t.triaje, ruta: t.ruta, alcance: t.alcance, contexto: contextoParaGemini(t.titulo, t.pedido) };
+  const entrada = { titulo: t.titulo, pedido: t.pedido, plan: t.triaje, ruta: t.ruta, alcance: t.alcance, contexto: await contextoParaGemini(t.titulo, t.pedido, { para: "oficina", rubro: t.rubro_id }) };
   const pedidos = normalizarCandidatos(opciones.candidatos ?? t.arena_candidatos ?? undefined);
   const plan = planArena({ pedidos, restanteMesUsd: config.mensualUsd - gastoMesUsd, promptEjemplo: promptCandidato(entrada, enfoqueDeCandidato(0, t.ruta)), precios: config });
   if (plan.n === 0) return { ok: false, status: 409, error: plan.aviso ?? `No queda presupuesto de ${quien} para esta tarea.` };
@@ -533,6 +537,8 @@ export async function ejecutarConGemini(id: string, opciones: { candidatos?: unk
       cerrada_at: new Date().toISOString(),
       recorrido,
     });
+    // Orden 22: la tarea terminada queda en la bitácora común del Cerebro.
+    if (tarea) anotarAlTerminar({ pieza: "oficina", rol: quien, rubro: t.rubro_id, queHizo: `Terminó la tarea «${t.titulo}» (${corrida.arena.corridos} ${corrida.arena.corridos === 1 ? "respuesta" : "respuestas"} y juez).`, pendiente: "Espera el repaso y el OK del dueño.", referencia: `tarea ${t.id}` });
     return tarea ? { ok: true, tarea, aviso } : { ok: false, status: 409, error: `La tarea cambió mientras ${quien} trabajaba.` };
   } catch (e) {
     // 10/12: el 402 de crédito agotado se recuerda (15 min sin llamar desde lo automático) y se explica claro.

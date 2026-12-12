@@ -16,7 +16,9 @@ import { taparDatosPersonales } from "@/lib/bandeja-claude";
 // ---------------------------------------------------------------------------
 
 /** Presupuesto por sesión si no se configura otro (USD). Sale de los USD 100 por mes de Claude. */
-export const PRESUPUESTO_SESION_USD_POR_DEFECTO = 5;
+export const PRESUPUESTO_SESION_USD_POR_DEFECTO = 15;
+/** Presupuestos que el dueño puede elegir al abrir una sesión (12/12: «te limita con presupuesto y no podés subirlo»). */
+export const OPCIONES_PRESUPUESTO_USD = [5, 15, 30, 50] as const;
 /** Por debajo de esto no se abre una sesión: no alcanza ni para empezar. */
 export const MINIMO_SESION_CENTAVOS = 20;
 
@@ -232,9 +234,15 @@ export function taparProfundo<T>(v: T, prof = 0): T {
 
 const SQL_PROHIBIDO =
   /\b(insert|update|delete|merge|upsert|drop|alter|create|grant|revoke|truncate|copy|call|do|execute|vacuum|analyze|refresh|lock|comment|security|set|reset|listen|notify|unlisten|prepare|deallocate|discard|cluster|reindex|import|checkpoint|load)\b/i;
-const SQL_FUNCIONES_PROHIBIDAS = /\b(pg_sleep\w*|dblink\w*|pg_read_\w+|pg_ls_dir|pg_stat_file|lo_\w+|pg_terminate_backend|pg_cancel_backend|set_config|current_setting|pg_reload_conf|txid_\w+|nextval|setval|claude_agente_sql_lectura)\s*\(/i;
-const SQL_ESQUEMAS_PROHIBIDOS = /\b(auth|vault|storage|supabase_functions|net|cron|pgsodium|extensions|graphql|realtime)\s*\.|\bpg_(authid|shadow|user_mapping\w*)\b/i;
-const SQL_TABLAS_PROHIBIDAS = /\bclaude_agente_config\b/i;
+const SQL_FUNCIONES_PROHIBIDAS = /\b(pg_sleep\w*|dblink\w*|pg_read_\w+|pg_ls_\w+|pg_stat_file|lo_\w+|pg_terminate_backend|pg_cancel_backend|set_config|current_setting|pg_reload_conf|txid_\w+|nextval|setval|claude_agente_sql_lectura)\s*\(/i;
+/**
+ * 11/12 noche (auditoría B, N1): funciones que corren SQL escrito dentro de un
+ * texto. Con ellas se esquivaba todo lo demás (`table_to_xml('vault.…')`).
+ */
+const SQL_FUNCIONES_QUE_EJECUTAN = /\b(\w*_to_xml\w*|\w*xmlschema\w*|query_to_\w+|cursor_to_\w+|ts_stat|ts_rewrite)\s*\(/i;
+const SQL_ESQUEMAS_PROHIBIDOS = /\b(auth|vault|storage|supabase_functions|supabase_migrations|net|cron|pgsodium|extensions|graphql|graphql_public|realtime)\s*\.|\bpg_(authid|shadow|user_mapping\w*|settings|file_settings|hba_file_rules|db_role_setting|stat_activity|stat_statements\w*|largeobject\w*)\b/i;
+/** Tablas propias con claves o secretos (cifrados o no): no se consultan. */
+const SQL_TABLAS_PROHIBIDAS = /\b(claude_agente_config|access_pin|push_subscriptions|search_console_connections|wasender_lineas)\b/i;
 
 export type Resultado<T> = { ok: true; valor: T } | { ok: false; error: string };
 
@@ -252,10 +260,14 @@ export function validarSqlLectura(q: unknown): Resultado<string> {
   if (s.includes(";")) return { ok: false, error: "Una sola consulta por vez." };
   if (/--|\/\*/.test(s)) return { ok: false, error: "Sin comentarios en la consulta." };
   if (!/^(select|with)\s/i.test(s)) return { ok: false, error: "Solo consultas de lectura (select o with). Para cambiar datos usá las herramientas del panel, que piden el botón." };
-  const sinTextos = s.replace(/'(?:[^']|'')*'/g, "''");
+  // 11/12 noche (N1): sin identificadores Unicode (U&"…") ni escapes; las comillas dobles se sacan
+  // para que «"vault".x» se vea como «vault.x»; esquemas y tablas se revisan también dentro de los textos.
+  if (/\bu&\s*["']/i.test(s)) return { ok: false, error: "Sin identificadores ni textos con escapes Unicode." };
+  const sinComillas = s.replace(/"/g, "");
+  const sinTextos = sinComillas.replace(/'(?:[^']|'')*'/g, "''");
   if (SQL_PROHIBIDO.test(sinTextos)) return { ok: false, error: "La consulta tiene palabras de escritura. Solo lectura: para cambiar datos usá las herramientas del panel." };
-  if (SQL_FUNCIONES_PROHIBIDAS.test(sinTextos)) return { ok: false, error: "Esa función no está permitida en la consulta." };
-  if (SQL_ESQUEMAS_PROHIBIDOS.test(sinTextos) || SQL_TABLAS_PROHIBIDAS.test(sinTextos)) return { ok: false, error: "Esa parte de la base es interna (usuarios o claves): no se consulta." };
+  if (SQL_FUNCIONES_PROHIBIDAS.test(sinTextos) || SQL_FUNCIONES_QUE_EJECUTAN.test(sinTextos)) return { ok: false, error: "Esa función no está permitida en la consulta." };
+  if (SQL_ESQUEMAS_PROHIBIDOS.test(sinComillas) || SQL_TABLAS_PROHIBIDAS.test(sinComillas)) return { ok: false, error: "Esa parte de la base es interna (usuarios o claves): no se consulta." };
   return { ok: true, valor: s };
 }
 
@@ -267,13 +279,20 @@ export function esColumnaPersonal(columna: string): boolean {
   return COLUMNA_PERSONAL.test(columna) && !COLUMNA_NO_PERSONAL.test(columna);
 }
 
-/** Tapa las filas que devuelve la consulta: columnas personales enteras y datos personales dentro de los textos. */
+const COLUMNA_SECRETA = /(pin_hash|password|passwd|secret|secreto|api_?key|p256dh|^auth$|refresh_token|cifrad|credencial|credential|claim_token|ack_token|lock_token|^token$|_token$)/i;
+
+/** ¿La columna guarda una clave o un secreto? (11/12 noche, N1). */
+export function esColumnaSecreta(columna: string): boolean {
+  return COLUMNA_SECRETA.test(columna);
+}
+
+/** Tapa las filas que devuelve la consulta: columnas personales o secretas enteras y datos personales dentro de los textos. */
 export function taparFilas(filas: unknown, prof = 0): unknown {
   if (typeof filas === "string") return taparTexto(filas);
   if (prof > 6 || filas === null || typeof filas !== "object") return filas;
   if (Array.isArray(filas)) return filas.map((f) => taparFilas(f, prof + 1));
   return Object.fromEntries(
-    Object.entries(filas as Record<string, unknown>).map(([k, v]) => [k, esColumnaPersonal(k) && v !== null && v !== undefined && v !== "" ? "•••" : taparFilas(v, prof + 1)])
+    Object.entries(filas as Record<string, unknown>).map(([k, v]) => [k, (esColumnaPersonal(k) || esColumnaSecreta(k)) && v !== null && v !== undefined && v !== "" ? "•••" : taparFilas(v, prof + 1)])
   );
 }
 

@@ -124,12 +124,16 @@ export async function previouslyContactedIds(ids: string[]): Promise<Set<string>
   return out;
 }
 
-export async function planRecipients(
-  contactIds: string[],
-  opts: { campaignId?: string | null; includePreviouslyContacted?: boolean; priority?: Map<string, number>; filasSinContacto?: number }
-): Promise<RecipientPlan> {
+type OpcionesPlan = { campaignId?: string | null; includePreviouslyContacted?: boolean; priority?: Map<string, number>; filasSinContacto?: number };
+
+/** Varias filas de la base pueden corresponder a la misma persona. Se conserva la primera. */
+export function contactosUnicos(ids: readonly string[]): string[] {
+  return [...new Set(ids)];
+}
+
+export async function planRecipients(contactIds: string[], opts: OpcionesPlan): Promise<RecipientPlan> {
   const supabase = createAdminClient();
-  const unique = [...new Set(contactIds)];
+  const unique = contactosUnicos(contactIds);
   const detained = await detainedContactIds(unique);
   const notDetained = unique.filter((id) => !detained.has(id));
 
@@ -144,18 +148,38 @@ export async function planRecipients(
       for (const r of (data ?? []) as any[]) inCampaign.add(r.contact_id);
     }
   }
-  const candidates = notDetained.filter((id) => !inCampaign.has(id));
-  const contacted = await previouslyContactedIds(candidates);
-  const contactadosEnCandidatos = candidates.filter((id) => contacted.has(id)).length;
-  const elegibles = opts.includePreviouslyContacted ? candidates : candidates.filter((id) => !contacted.has(id));
+  const seleccion = pendientesDeCampana(unique.length, notDetained, inCampaign);
+  const contactados = await previouslyContactedIds(seleccion.pendientes);
+  return planConHistorial(seleccion, contactados, opts);
+}
+
+/** Solo se consultan los antecedentes de quienes todavía pueden entrar a esta campaña. */
+export function pendientesDeCampana(total: number, disponibles: readonly string[], enCampana: ReadonlySet<string>) {
+  return {
+    candidatos: total,
+    detenidos: total - disponibles.length,
+    ya_en_campana: enCampana.size,
+    pendientes: disponibles.filter((id) => !enCampana.has(id)),
+  };
+}
+
+/** Los contactos anteriores se cuentan una sola vez, aunque hayan participado en varias campañas. */
+export function planConHistorial(
+  seleccion: ReturnType<typeof pendientesDeCampana>,
+  contactados: ReadonlySet<string>,
+  opts: OpcionesPlan,
+): RecipientPlan {
+  const { pendientes, candidatos, detenidos, ya_en_campana } = seleccion;
+  const contactadosEnCandidatos = pendientes.filter((id) => contactados.has(id)).length;
+  const elegibles = opts.includePreviouslyContacted ? pendientes : pendientes.filter((id) => !contactados.has(id));
 
   return {
-    candidatos: unique.length,
+    candidatos,
     elegibles,
-    detenidos: unique.length - notDetained.length,
+    detenidos,
     contactados_anteriormente: contactadosEnCandidatos,
     contactados_incluidos: opts.includePreviouslyContacted ? contactadosEnCandidatos : 0,
-    ya_en_campana: inCampaign.size,
+    ya_en_campana,
     filas_sin_contacto: opts.filasSinContacto ?? 0,
     priority: opts.priority ?? new Map(),
   };

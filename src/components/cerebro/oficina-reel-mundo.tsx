@@ -372,7 +372,7 @@ const InstanciasMueble = memo(function InstanciasMueble({ pl, items, sombra }: {
   );
 });
 
-function MueblesKenney({ items, sombra }: { items: Mueble[]; sombra: boolean }) {
+export function MueblesKenney({ items, sombra }: { items: Mueble[]; sombra: boolean }) {
   const { scene } = useGLTF(RUTA_MUEBLES, false, false);
   const pls = useMemo(() => plantillas(scene), [scene]);
   const porPieza = useMemo(() => {

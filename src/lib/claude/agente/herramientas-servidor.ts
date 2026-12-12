@@ -22,6 +22,7 @@ import { RAMA_PRINCIPAL } from "@/lib/claude-code/ramas";
 import { NOMBRES_CONEXIONES_AGENTE, NOMBRES_PROPIAS } from "./definicion";
 import { taparFilas, taparProfundo, taparTexto, usdDeCentavos, validarSqlLectura } from "./reglas";
 import { leerPropuestas, propuestasDeLaSesion, type SesionAgente } from "./servidor";
+import { herramientaDelCerebro } from "@/lib/cerebro/nucleo/herramientas-servidor";
 
 export interface SalidaHerramienta {
   /** Texto que vuelve al agente (JSON tapado). */
@@ -85,7 +86,8 @@ async function consultarBaseSql(args: Record<string, unknown>): Promise<Record<s
   const { data, error } = await (createAdminClient() as any).rpc("claude_agente_sql_lectura", { q: v.valor });
   if (error) {
     if (error.code === "PGRST202" || error.code === "42883") return { error: "Falta aplicar la migración 0704 (consultas de solo lectura). La aplican los dueños." };
-    return { error: `La base no aceptó la consulta: ${String(error.message ?? "").slice(0, 300)}` };
+    // 11/12 noche: el error de la base puede repetir un valor (un teléfono en un «invalid input»): se tapa.
+    return { error: `La base no aceptó la consulta: ${taparTexto(String(error.message ?? "").slice(0, 300))}` };
   }
   const filas = Array.isArray(data) ? data : [];
   return { cantidad: filas.length, filas: taparFilas(filas), nota: filas.length >= 200 ? "Se muestran las primeras 200 filas: agregá filtros o agregados." : "Datos personales tapados. Cada rubro va separado." };
@@ -161,6 +163,9 @@ export async function ejecutarHerramientaAgente(sesion: SesionAgente, nombre: st
           return salida(await estadoDePropuesta(sesion, args));
         case "gasto_de_claude":
           return salida(await gastoDeClaude(sesion));
+        case "leer_cerebro":
+        case "anotar_en_cerebro":
+          return salida(await herramientaDelCerebro(nombre, args, { pieza: "agente", rol: "sesión", referencia: `sesión ${sesion.id}` }));
       }
     }
     if (NOMBRES_CONEXIONES_AGENTE.includes(nombre)) {

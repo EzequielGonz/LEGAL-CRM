@@ -339,7 +339,7 @@ async function buscarEnInternet(pregunta: string, ctx: CtxJarvis): Promise<Recor
   // leerían el mismo «hechas» y se pasaría el tope por turno.
   const hechas = ctx.busquedas?.hechas ?? 0;
   if (ctx.busquedas) ctx.busquedas.hechas += 1;
-  const tope = process.env.GEMINI_API_KEY ? await chequearTopeGemini({ rubroId: ctx.rubroGasto ?? null }) : null;
+  const tope = process.env.GEMINI_API_KEY ? await chequearTopeGemini({ rubroId: ctx.rubroGasto ?? null }, new Date(), "en_vivo") : null;
   const permiso = puedeBuscarEnInternet({ tieneClave: Boolean(process.env.GEMINI_API_KEY), estadoPresupuesto: tope?.estado ?? "tope_mes", busquedasEnTurno: hechas });
   if (!permiso.puede) {
     if (ctx.busquedas) ctx.busquedas.hechas -= 1;

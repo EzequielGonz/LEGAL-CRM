@@ -1,0 +1,234 @@
+/**
+ * Estado de las líneas de un rubro para el Cerebro (12/12): lo comparten los sentidos del orquestador y
+ * la mano que crea campañas. Solo conteos e ids internos: nunca el número de teléfono ni datos de personas.
+ *
+ * Si las tablas del arnés (0710) o la historia diaria (0711) todavía no están, no rompe: la línea queda en
+ * el escalón 0, sin pausa y sin envíos de la empresa, y la falla se informa.
+ */
+import { createAdminClient } from "@/lib/supabase/admin";
+import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
+import { RUBRO_IDS } from "@/lib/rubros";
+import { consultarEstadoLinea } from "@/lib/whatsapp/estado-linea";
+import { es131049 } from "@/lib/envios/freno-131049";
+import { escalonDeLinea, type CalidadLinea, type DiaLinea } from "@/lib/oficina/empresa/arnes";
+import { faltaLaTabla } from "@/lib/cerebro/nucleo/bitacora";
+import type { Slug } from "@/lib/alcance";
+import { diaArgentino, type SentidoLinea } from "@/lib/cerebro/orquestador";
+
+/** Las campañas que crea el Cerebro llevan este prefijo (así se cuentan sus envíos y se reconocen en la pantalla). */
+export const PREFIJO_CAMPANA_CEREBRO = "Cerebro · ";
+
+const db = () => createAdminClient() as any;
+
+export function areasDelRubro(rubro: Slug): string[] {
+  return AREAS_DE_PERFIL[rubro] ?? [rubro];
+}
+
+/** Calidad que informa Meta → semáforo del arnés. */
+export function calidadDeMeta(c: string | null | undefined): CalidadLinea {
+  const t = String(c ?? "").toLowerCase();
+  if (t === "alta" || t === "green" || t === "high") return "verde";
+  if (t === "media" || t === "yellow" || t === "medium") return "amarilla";
+  if (t === "baja" || t === "red" || t === "low") return "roja";
+  return null;
+}
+
+/** ¿La plantilla tiene calidad baja según Meta? */
+export function calidadBajaDePlantilla(q: string | null | undefined): boolean {
+  return /red|low|baja/i.test(String(q ?? ""));
+}
+
+export interface FilaLinea {
+  id: string;
+  label: string;
+  area: string;
+  credential_key: string | null;
+}
+
+/** Líneas activas y habilitadas para campañas del rubro (solo su propio rubro). */
+export async function lineasDelRubro(rubro: Slug): Promise<FilaLinea[]> {
+  const { data, error } = await db()
+    .from("profile_lines")
+    .select("id, label, area, credential_key")
+    .eq("rubro_id", RUBRO_IDS[rubro])
+    .eq("active", true)
+    .eq("use_for_campaigns", true)
+    .order("created_at");
+  if (error) throw new Error(`líneas: ${error.message}`);
+  return (data ?? []) as FilaLinea[];
+}
+
+export interface PlantillaDeLinea {
+  id: string;
+  name: string;
+  status: string;
+  quality_score: string | null;
+  campaign_compatible: boolean;
+}
+
+/** Plantillas de campaña asignadas a la línea. */
+export async function plantillasDeLinea(lineaId: string): Promise<PlantillaDeLinea[]> {
+  const { data, error } = await db()
+    .from("template_assignments")
+    .select("template:whatsapp_templates(id, name, status, quality_score, campaign_compatible)")
+    .eq("line_id", lineaId)
+    .eq("purpose", "campana")
+    .eq("active", true);
+  if (error) throw new Error(`plantillas: ${error.message}`);
+  return ((data ?? []) as any[]).map((r) => r.template).filter(Boolean) as PlantillaDeLinea[];
+}
+
+/** Las que sirven para una campaña: aprobadas por Meta, compatibles y sin calidad baja. */
+export function plantillasQueSirven(ps: readonly PlantillaDeLinea[]): PlantillaDeLinea[] {
+  return ps.filter((p) => String(p.status).toUpperCase() === "APPROVED" && p.campaign_compatible && !calidadBajaDePlantilla(p.quality_score));
+}
+
+export interface ConteoEnvios {
+  enviados: number;
+  con131049: number;
+  bajas: number;
+}
+
+const vacio = (): ConteoEnvios => ({ enviados: 0, con131049: 0, bajas: 0 });
+
+/**
+ * Envíos de las campañas del Cerebro por línea: los de hoy (para la historia diaria) y los de las últimas
+ * 48 horas (para la alarma del arnés). Bajas = personas de esas campañas que quedaron detenidas por no
+ * querer contacto o enojo, o que pidieron la baja.
+ */
+export async function enviosDeLaEmpresa(rubro: Slug, ahora: Date): Promise<Map<string, { hoy: ConteoEnvios; recientes: ConteoEnvios }>> {
+  const salida = new Map<string, { hoy: ConteoEnvios; recientes: ConteoEnvios }>();
+  const desde14 = new Date(ahora.getTime() - 14 * 86_400_000).toISOString();
+  const { data: camps, error } = await db()
+    .from("campaigns")
+    .select("id, line_id")
+    .in("area", areasDelRubro(rubro))
+    .like("name", `${PREFIJO_CAMPANA_CEREBRO}%`)
+    .gte("created_at", desde14)
+    .limit(200);
+  if (error) throw new Error(`campañas del Cerebro: ${error.message}`);
+  const lineaDe = new Map<string, string>();
+  for (const c of (camps ?? []) as { id: string; line_id: string | null }[]) if (c.line_id) lineaDe.set(c.id, c.line_id);
+  if (!lineaDe.size) return salida;
+
+  const desde48 = new Date(ahora.getTime() - 48 * 3600_000).toISOString();
+  const dia = diaArgentino(ahora);
+  const { data: filas, error: e2 } = await db()
+    .from("campaign_contacts")
+    .select("campaign_id, contact_id, status, error, sent_at, send_started_at")
+    .in("campaign_id", [...lineaDe.keys()])
+    .or(`sent_at.gte.${desde48},send_started_at.gte.${desde48}`)
+    .limit(10_000);
+  if (e2) throw new Error(`envíos del Cerebro: ${e2.message}`);
+  const contactos = new Set<string>();
+  for (const f of (filas ?? []) as any[]) if (f.contact_id) contactos.add(f.contact_id);
+  const detenidos = new Set<string>();
+  const ids = [...contactos];
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data } = await db()
+      .from("contact_detentions")
+      .select("contact_id")
+      .in("contact_id", ids.slice(i, i + 200))
+      .in("motive", ["no_contacto", "enojo"])
+      .eq("status", "vigente")
+      .gte("created_at", desde48);
+    for (const d of (data ?? []) as { contact_id: string }[]) detenidos.add(d.contact_id);
+  }
+  for (const f of (filas ?? []) as any[]) {
+    const linea = lineaDe.get(f.campaign_id);
+    if (!linea || f.status === "pendiente") continue;
+    const cuenta = salida.get(linea) ?? { hoy: vacio(), recientes: vacio() };
+    const cuando = f.sent_at ?? f.send_started_at;
+    const esHoy = cuando ? diaArgentino(new Date(cuando)) === dia : false;
+    const fueFrenada = f.status === "fallo" && es131049(f.error);
+    const salio = f.status !== "fallo" || fueFrenada;
+    const baja = f.status === "opt_out" || detenidos.has(f.contact_id);
+    for (const c of esHoy ? [cuenta.hoy, cuenta.recientes] : [cuenta.recientes]) {
+      if (salio) c.enviados += 1;
+      if (fueFrenada) c.con131049 += 1;
+      if (baja) c.bajas += 1;
+    }
+    salida.set(linea, cuenta);
+  }
+  return salida;
+}
+
+/** Historia diaria de la línea (0711), de la más vieja a la más nueva. Sin la tabla: vacía. */
+export async function historiaDeLinea(lineaId: string, ahora: Date): Promise<{ historia: DiaLinea[]; falla: string | null }> {
+  const desde = diaArgentino(new Date(ahora.getTime() - 60 * 86_400_000));
+  const { data, error } = await db().from("empresa_arnes_linea_dia").select("dia, calidad, enviados, con131049, bajas").eq("linea", lineaId).gte("dia", desde).order("dia", { ascending: true });
+  if (error) return { historia: [], falla: faltaLaTabla(error) ? "historia de líneas (falta la migración 0711)" : "historia de líneas" };
+  return {
+    historia: ((data ?? []) as any[]).map((d) => ({ dia: String(d.dia), calidad: (d.calidad ?? null) as CalidadLinea, enviados: Number(d.enviados) || 0, con131049: Number(d.con131049) || 0, bajas: Number(d.bajas) || 0 })),
+    falla: null,
+  };
+}
+
+/** Pausa por alarma (0710). */
+export async function pausaDeLinea(lineaId: string): Promise<string | null> {
+  const { data, error } = await db().from("empresa_arnes_linea").select("pausada_hasta").eq("linea", lineaId).maybeSingle();
+  if (error) return null;
+  return (data?.pausada_hasta as string | null) ?? null;
+}
+
+/** Envíos de hoy que el arnés ya dejó salir en esta línea (lo anotado en 0710). */
+export async function enviadosHoyEnLinea(lineaId: string, ahora: Date): Promise<number> {
+  const inicio = new Date(`${diaArgentino(ahora)}T03:00:00Z`).toISOString();
+  const { data, error } = await db().from("empresa_arnes_acciones").select("cantidad").eq("linea", lineaId).eq("permitida", true).in("accion", ["lanzar_campana", "recontactar"]).gte("created_at", inicio).limit(500);
+  if (error) return 0;
+  return ((data ?? []) as { cantidad: number | null }[]).reduce((s, r) => s + (Number(r.cantidad) || 0), 0);
+}
+
+/**
+ * El estado de una línea como lo ve el Cerebro, con el escalón calculado de su historia. `envios` viene de
+ * `enviosDeLaEmpresa` (se lee una vez por rubro).
+ */
+export async function estadoDeLinea(
+  f: FilaLinea,
+  ahora: Date,
+  envios: Map<string, { hoy: ConteoEnvios; recientes: ConteoEnvios }>
+): Promise<{ linea: SentidoLinea; plantillas: PlantillaDeLinea[]; fallas: string[] }> {
+  const fallas: string[] = [];
+  const [informe, plantillas, hist, pausada, enviadosHoy] = await Promise.all([
+    f.credential_key ? consultarEstadoLinea(f.credential_key, { memoria: true }).catch(() => null) : Promise.resolve(null),
+    plantillasDeLinea(f.id).catch(() => {
+      fallas.push("plantillas");
+      return [] as PlantillaDeLinea[];
+    }),
+    historiaDeLinea(f.id, ahora),
+    pausaDeLinea(f.id),
+    enviadosHoyEnLinea(f.id, ahora),
+  ]);
+  if (hist.falla) fallas.push(hist.falla);
+  const sirven = plantillasQueSirven(plantillas);
+  return {
+    linea: {
+      lineaId: f.id,
+      etiqueta: f.label || "Línea sin nombre",
+      calidad: calidadDeMeta(informe?.calidad),
+      conectada: !!informe?.ok,
+      escalon: escalonDeLinea(hist.historia),
+      tierMeta: null,
+      enviadosHoyPorEmpresa: enviadosHoy,
+      pausadaHasta: pausada,
+      recientes: envios.get(f.id)?.recientes ?? vacio(),
+      plantillasAprobadas: sirven.length,
+    },
+    plantillas: sirven,
+    fallas,
+  };
+}
+
+/**
+ * Guarda el día de hoy de la línea (0711) para que mañana el escalón se calcule bien. Solo conteos. Si la
+ * tabla no está, no hace nada.
+ */
+export async function guardarDiaDeLinea(rubro: Slug, l: SentidoLinea, hoy: ConteoEnvios, ahora: Date): Promise<void> {
+  await db()
+    .from("empresa_arnes_linea_dia")
+    .upsert({ linea: l.lineaId, dia: diaArgentino(ahora), rubro, calidad: l.calidad, enviados: hoy.enviados, con131049: hoy.con131049, bajas: hoy.bajas, updated_at: ahora.toISOString() }, { onConflict: "linea,dia" })
+    .then(
+      () => undefined,
+      () => undefined
+    );
+}

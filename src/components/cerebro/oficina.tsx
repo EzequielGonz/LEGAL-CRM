@@ -3,7 +3,9 @@
 import type { EstadoEmpresa as EstadoMotor } from "@/lib/oficina/empresa/tipos";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MAX_PEDIDO, pareceDatoPersonal } from "@/lib/bandeja-claude";
-import { EdificioOficina, type ResultadoEnvio } from "@/components/oficina/edificio-oficina";
+import type { ResultadoEnvio } from "@/components/oficina/edificio-oficina";
+import { TorreOficina } from "@/components/oficina/torre-oficina";
+import { EmpresaTablero } from "@/components/oficina/empresa-tablero";
 import { SELECTOR_INICIAL, SelectorAlcance, type EstadoSelector } from "@/components/oficina/selector-alcance";
 import { TableroTareas } from "@/components/oficina/tablero-tareas";
 import { TarjetaTarea } from "@/components/oficina/tarea-oficina";
@@ -87,10 +89,15 @@ export function Oficina({
   const [aviso, setAviso] = useState<{ tipo: "ok" | "err"; texto: string } | null>(null);
   const [arrancando, setArrancando] = useState(false);
 
+  // 11/12 noche (auditoría C8): manda la firma de lo que ya tiene; si no cambió, el servidor no lo repite.
+  const firmaOficina = useRef<string | null>(null);
   const recargar = useCallback(async () => {
-    const r = await fetch("/api/oficina", { cache: "no-store" }).catch(() => null);
+    const qs = firmaOficina.current ? `?firma=${encodeURIComponent(firmaOficina.current)}` : "";
+    const r = await fetch(`/api/oficina${qs}`, { cache: "no-store" }).catch(() => null);
     if (!r?.ok) return;
     const d = await r.json().catch(() => null);
+    if (typeof d?.firma === "string") firmaOficina.current = d.firma;
+    if (d?.sinCambios) return;
     if (d?.tareas) setTareas(d.tareas);
     if (d && "arranque" in d) setArranque(d.arranque);
     if (d?.disparo) setDisparo(d.disparo);
@@ -254,51 +261,58 @@ export function Oficina({
     );
   }
 
+  const tarjeta = (t: TareaOficina) => <TarjetaTarea key={t.id} t={t} todas={tareas} ahora={ahora} alCambiar={recargar} />;
+
+  // 12/12 (dueño): «solo oficina… un edificio con departamentos y agentes». Una sola vista que se
+  // recorre; las cifras, el tablero de tareas y el de la empresa viven en su cajón lateral.
+  const barra = (
+    <div className="cz-of-barra">
+      <div>
+        <strong>{enEntrada}</strong> en la mesa de entrada · <strong>{trabajando}</strong> trabajando · <strong>{paraRepasar}</strong> para repasar · <strong>{esperando.length - paraRepasar}</strong> esperando tu OK
+        <small>
+          Claude: {disparo?.conectado ? "conectado" : "sin conectar"}
+          {gemini ? ` · Gemini: USD ${gemini.mesUsd.toFixed(2)} de ${gemini.mensualUsd} este mes (${gemini.porcentaje} %${gemini.estado === "aviso" ? ", pasó el 80 %" : gemini.estado === "tope_mes" ? ", tope alcanzado" : ""})` : ""}
+        </small>
+        {disparo && !disparo.conectado && (
+          <small className="cz-err" role="status">
+            Claude todavía no está conectado: si tocás «Arrancar ahora», las tareas las resuelve Gemini (varias respuestas y un juez). Las de código, publicación o envío quedan para Claude.
+          </small>
+        )}
+        {arranque && (
+          <small>
+            Último arranque: {TEXTO_ARRANQUE[arranque.estado] ?? arranque.estado}
+            {montado ? ` · ${hace(arranque.pedido_at)}` : ""}
+          </small>
+        )}
+        {aprobadas.length > 0 && <small>Aprobadas hace poco: {aprobadas.map((t) => t.titulo).join(" · ")}</small>}
+      </div>
+      <div className="cz-of-botones">
+        <button type="button" className="cz-btn sec of3-neu sec" onClick={() => window.dispatchEvent(new Event("oficina:tarea"))}>
+          Dejar una tarea
+        </button>
+        <button type="button" className="cz-btn cz-of-arrancar of3-neu" onClick={arrancar} disabled={arrancando || enEntrada + paraRepasar === 0} title={disparo && !disparo.conectado ? TEXTO_SIN_CLAUDE : undefined}>
+          <span className="pulso" aria-hidden="true" />
+          {arrancando ? "Arrancando…" : "Arrancar ahora"}
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <div className="cz-of">
-      <EdificioOficina
+      <TorreOficina
         sector={sector}
         tareas={tareas}
         gasto={gastoEdificio}
         motor={empresa}
-        renderEnMarcha={(t) => <TarjetaTarea key={t.id} t={t} todas={tareas} ahora={ahora} alCambiar={recargar} />}
-        renderAprobar={(t) => <TarjetaTarea key={t.id} t={t} todas={tareas} ahora={ahora} alCambiar={recargar} />}
+        renderEnMarcha={tarjeta}
+        renderAprobar={tarjeta}
         renderFormulario={formularioDeTarea}
         alMandarAAgente={mandarAAgente}
+        resumen={barra}
+        tablero={<TableroTareas tareas={tareas} ahora={ahora} alCambiar={recargar} />}
+        empresa={empresa ? <EmpresaTablero inicial={empresa} /> : <p className="cz-muted">No pude leer la empresa ahora. Probá recargar en un rato.</p>}
       />
-
-      <div className="cz-of-barra">
-        <div>
-          <strong>{enEntrada}</strong> en la mesa de entrada · <strong>{trabajando}</strong> trabajando · <strong>{paraRepasar}</strong> para repasar · <strong>{esperando.length - paraRepasar}</strong> esperando tu OK
-          <small>
-            Claude: {disparo?.conectado ? "conectado" : "sin conectar"}
-            {gemini ? ` · Gemini: USD ${gemini.mesUsd.toFixed(2)} de ${gemini.mensualUsd} este mes (${gemini.porcentaje} %${gemini.estado === "aviso" ? ", pasó el 80 %" : gemini.estado === "tope_mes" ? ", tope alcanzado" : ""})` : ""}
-          </small>
-          {disparo && !disparo.conectado && (
-            <small className="cz-err" role="status">
-              Claude todavía no está conectado: si tocás «Arrancar ahora», las tareas las resuelve Gemini (varias respuestas y un juez). Las de código, publicación o envío quedan para Claude.
-            </small>
-          )}
-          {arranque && (
-            <small>
-              Último arranque: {TEXTO_ARRANQUE[arranque.estado] ?? arranque.estado}
-              {montado ? ` · ${hace(arranque.pedido_at)}` : ""}
-            </small>
-          )}
-          {aprobadas.length > 0 && <small>Aprobadas hace poco: {aprobadas.map((t) => t.titulo).join(" · ")}</small>}
-        </div>
-        <div className="cz-of-botones">
-          <button type="button" className="cz-btn sec of3-neu sec" onClick={() => window.dispatchEvent(new Event("oficina:tarea"))}>
-            Dejar una tarea
-          </button>
-          <button type="button" className="cz-btn cz-of-arrancar of3-neu" onClick={arrancar} disabled={arrancando || enEntrada + paraRepasar === 0} title={disparo && !disparo.conectado ? TEXTO_SIN_CLAUDE : undefined}>
-            <span className="pulso" aria-hidden="true" />
-            {arrancando ? "Arrancando…" : "Arrancar ahora"}
-          </button>
-        </div>
-      </div>
-      <TableroTareas tareas={tareas} ahora={ahora} alCambiar={recargar} />
     </div>
   );
 }
-

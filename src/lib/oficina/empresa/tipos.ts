@@ -3,7 +3,7 @@
  *
  * `EstadoEmpresa` es lo que devuelve `estadoEmpresa()` (servidor) y `GET /api/oficina/empresa`:
  * pisos, agentes y en qué trabaja cada uno, la cola, el gasto del día y del mes contra el tope, las
- * entregas en «Para tu OK» y la Bitácora del Director. Se arma con `armarEstadoEmpresa`, que es pura
+ * informes para el dueño (en auditoría) y la Bitácora del Director. Se arma con `armarEstadoEmpresa`, que es pura
  * (se prueba sin base) y no trae nada del servidor: la puede importar un componente de cliente.
  */
 import type { Slug } from "@/lib/alcance";
@@ -19,7 +19,7 @@ export const TEXTO_ESTADO_TAREA: Record<EstadoTareaEmpresa, string> = {
   en_cola: "En la cola",
   produciendo: "Trabajando",
   revisando: "En revisión",
-  entregada: "En «Para tu OK»",
+  entregada: "En auditoría",
   trabada: "Trabada",
   archivada: "Archivada",
 };
@@ -219,7 +219,7 @@ export interface EntradaEstado {
   /** Gasto de Gemini del mes que no es de la Oficina (null si no se pudo medir). */
   botsGeminiMesUsd: number | null;
   tareas: readonly FilaTareaEmpresa[];
-  /** Entregas que siguen esperando tu OK (estado «lista», sin decisión). */
+  /** Informes de la empresa (estado «lista», sin decisión del dueño): los vota el comité de auditoría. */
   entregas: readonly FilaEntrega[];
   registro: readonly FilaRegistro[];
   ultimoTurno: FilaTurno | null;
@@ -244,7 +244,7 @@ export function armarEstadoEmpresa(e: EntradaEstado): EstadoEmpresa {
     const cola = vistas.find((x) => x.fila.productor_rol === r.id && x.vista.estado === "en_cola");
     if (cola) return { ...base, estado: "en_cola", actividad: null, enTarea: { id: cola.vista.id, titulo: cola.vista.titulo }, ahora: `Le toca «${recortar(cola.vista.titulo, 60)}»` };
     const lista = vistas.find((x) => x.fila.productor_rol === r.id && x.vista.estado === "entregada" && x.fila.bandeja_id && pendientes.has(x.fila.bandeja_id));
-    if (lista) return { ...base, estado: "listo", actividad: null, enTarea: { id: lista.vista.id, titulo: lista.vista.titulo }, ahora: `Entregó «${recortar(lista.vista.titulo, 60)}»: espera tu OK` };
+    if (lista) return { ...base, estado: "listo", actividad: null, enTarea: { id: lista.vista.id, titulo: lista.vista.titulo }, ahora: `Entregó «${recortar(lista.vista.titulo, 60)}»: en auditoría` };
     return { ...base, estado: "libre", actividad: null, enTarea: null, ahora: "Libre" };
   });
 

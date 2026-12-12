@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { EnlaceAlPasar } from "@/components/enlace-al-pasar";
 import { usePathname, useSearchParams } from "next/navigation";
 import { LogoutButton } from "@/components/acceso/logout-button";
 import { marcaDe, type SlugPerfil } from "@/lib/marca";
@@ -166,7 +167,7 @@ export function MenuPerfil({
           {/* 11/12: Salud a la vista en el celular, con el contador rojo cuando algo frena la operación.
               Jarvis ya no va acá: queda en un solo lugar, la burbuja de abajo a la derecha. */}
           {seccionSalud ? (
-            <Link
+            <EnlaceAlPasar
               href={seccionSalud.href}
               aria-current={activa?.seccion.clave === "salud" ? "page" : undefined}
               className="menu-salud-movil tactil relative inline-flex items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100"
@@ -174,7 +175,7 @@ export function MenuPerfil({
               <Icono nombre="salud" className="h-5 w-5" />
               <span className="sr-only">{seccionSalud.label}</span>
               {contadorSalud}
-            </Link>
+            </EnlaceAlPasar>
           ) : null}
         </div>
       </div>
@@ -186,12 +187,12 @@ export function MenuPerfil({
             const esActiva = activa?.seccion.clave === s.clave;
             return (
               <li key={s.clave}>
-                <Link href={s.href} aria-current={esActiva ? "page" : undefined} aria-label={s.label} className="barra-inferior-item">
+                <EnlaceAlPasar href={s.href} aria-current={esActiva ? "page" : undefined} aria-label={s.label} className="barra-inferior-item">
                   <Icono nombre={s.icono} className="h-5 w-5 shrink-0" />
                   <span className="barra-inferior-nombre" aria-hidden="true">
                     {s.label}
                   </span>
-                </Link>
+                </EnlaceAlPasar>
               </li>
             );
           })}
@@ -214,13 +215,13 @@ export function MenuPerfil({
         data-plegado={plegado ? "1" : "0"}
         className="menu-estudio z-20 hidden h-screen w-[16rem] shrink-0 flex-col lg:sticky lg:top-0 lg:flex"
       >
-        <Link href="/perfiles" className="menu-marca mx-3 mt-4 flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-slate-50" title="Cambiar de perfil">
+        <EnlaceAlPasar href="/perfiles" className="menu-marca mx-3 mt-4 flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-slate-50" title="Cambiar de perfil">
           <LogoPerfil slug={slug} src={logoUrl} tamano="sm" />
           <span className="menu-texto min-w-0">
             <span className="block truncate text-sm font-semibold text-slate-950">{titulo}</span>
             <span className="block truncate text-xs text-slate-500">{marca.bajada}</span>
           </span>
-        </Link>
+        </EnlaceAlPasar>
         <button
           type="button"
           onClick={plegar}
@@ -242,11 +243,11 @@ export function MenuPerfil({
               const esActiva = activa?.seccion.clave === s.clave;
               return (
                 <li key={s.clave}>
-                  <Link href={s.href} aria-current={esActiva ? "page" : undefined} title={plegado ? s.label : undefined} className="menu-item flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium">
+                  <EnlaceAlPasar href={s.href} aria-current={esActiva ? "page" : undefined} title={plegado ? s.label : undefined} className="menu-item flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium">
                     <Icono nombre={s.icono} className="h-[18px] w-[18px] shrink-0" />
                     <span className="menu-texto">{s.label}</span>
                     {s.clave === "salud" ? contadorSalud : null}
-                  </Link>
+                  </EnlaceAlPasar>
                 </li>
               );
             })}
@@ -276,21 +277,19 @@ export function MenuPerfil({
               Cerebro<span className="sr-only"> (se abre en una pestaña nueva)</span>
             </span>
           </Link>
-          {/* 11/12 (ORDENES 19): Claude, al lado del Cerebro y aparte de Jarvis: chat con modelo y esfuerzo. */}
+          {/* 11/12 (ORDENES 19): Claude, al lado del Cerebro y aparte de Jarvis. Un solo acceso (pedido del dueño, 11/12: «simplificalo en uno solo»): el agente y el chat viven en la misma pantalla; /claude-code redirige ahí. */}
           <Link href="/claude" prefetch={false} target="_blank" rel="noopener" title={plegado ? "Claude (se abre en una pestaña nueva)" : undefined} className="menu-item menu-pie-claude flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium">
             <Icono nombre="claude" className="h-[18px] w-[18px] shrink-0" />
             <span className="menu-texto">
               Claude<span className="sr-only"> (se abre en una pestaña nueva)</span>
             </span>
           </Link>
-          {/* 11/12 (traspaso p7/interfaz): un solo botón «Claude». Claude Code del panel y claude.ai/code
-              están adentro de Claude, en su menú «⋯» (y en Ctrl+K). */}
           <div className="menu-texto">
             <SelectorModo />
             <InterruptorTutorial />
-            <Link href="/perfiles" className="block min-h-[2.75rem] content-center rounded-lg px-3 py-1.5 text-xs font-medium lg:min-h-0">
+            <EnlaceAlPasar href="/perfiles" className="block min-h-[2.75rem] content-center rounded-lg px-3 py-1.5 text-xs font-medium lg:min-h-0">
               Cambiar de perfil
-            </Link>
+            </EnlaceAlPasar>
             <LogoutButton className="block min-h-[2.75rem] w-full rounded-lg px-3 py-1.5 text-left text-xs font-medium lg:min-h-0" />
           </div>
         </div>

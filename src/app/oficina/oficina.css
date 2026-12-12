@@ -363,3 +363,10 @@
   .of3-vid-tag, .of3-vid-chip, .of3-vid-real .marcas span { font-size: 0.8125rem; }
 }
 .of3-claude { margin: 0 0 1rem; }
+
+/* 12/12: elegir entre recorrer la oficina y ver el edificio por pisos (guía cerebro/diseno-panel.md). */
+.cz-of-vistas { display: inline-flex; gap: 4px; padding: 4px; margin-bottom: 16px; border: 1px solid rgb(255 255 255 / 0.08); border-radius: 12px; background: rgb(255 255 255 / 0.03); }
+.cz-of-vistas button { min-height: 40px; padding: 0 16px; border-radius: 8px; font-size: 14px; font-weight: 500; color: inherit; opacity: 0.75; transition: background-color 160ms ease, opacity 160ms ease; }
+.cz-of-vistas button:hover { opacity: 1; }
+.cz-of-vistas button.is-on { opacity: 1; background: var(--e-oro-suave); box-shadow: inset 0 0 0 1px var(--e-aro); }
+.cz-of-vistas button:focus-visible { outline: 2px solid var(--e-aro-fuerte); outline-offset: 2px; }

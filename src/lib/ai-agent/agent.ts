@@ -3,6 +3,8 @@ import { destinoSinTexto, ERROR_RESPUESTA_VACIA } from "@/lib/ai-agent/respuesta
 import { bloqueHorarioAtencion } from "@/lib/horario-atencion";
 import { GoogleGenAI, type Content, type Part } from "@google/genai";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
+import { perfilDeArea } from "@/lib/navegacion";
 import { AutomaticSendBlockedError, sendOutboundMessage } from "@/lib/messaging";
 import { getAvailableSlots, createAppointment, horarioOfrecido } from "@/lib/agenda";
 import { notifyAdminOfClosedAppointment, notifyAdminOfQualifiedIntake } from "@/lib/notify";
@@ -469,7 +471,7 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
   // cierre de reserva del rubro (el mismo que sale si el modelo no da uno válido), el chat
   // pasa a una persona con su tarea de atención y Salud lo muestra. Por debajo del tope no
   // cambia nada. Si no se puede medir el gasto, el bot sigue (ver chequearTopeGemini).
-  const tope = await chequearTopeGemini({ area, rubroId: contact.rubro_id ?? null });
+  const tope = await chequearTopeGemini({ area, rubroId: contact.rubro_id ?? null }, new Date(), "en_vivo");
   if (tope.bloquea) {
     const marcaTope = `${MARCA_TOPE_GASTO}_${tope.estado === "tope_mes" ? "mes" : "dia"}: ${tope.motivo}`.slice(0, 400);
     console.warn(`[agente] Tope de gasto de IA en ${conversationId}: ${tope.motivo}`);
@@ -605,7 +607,15 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
     const sinCredito = await marcarSinCreditoIA(err).catch(() => false);
     // 15/11: si el mismo mensaje ya tuvo un turno con error (el rescate lo
     // reintentó), el chat pasa a una persona: no queda nadie sin respuesta.
-    await derivarSiFallaDeNuevo({ conversationId, contactId: contact.id, opportunityId, desde: ultimoEntranteVisto, yaMismo: sinCredito });
+    const derivado = await derivarSiFallaDeNuevo({ conversationId, contactId: contact.id, opportunityId, desde: ultimoEntranteVisto, yaMismo: sinCredito });
+    if (derivado) {
+      // 12/12 (análisis VITA-02): la persona no queda en silencio. Recibe el acuse del rubro
+      // («te contacta un asesor»), como ya pasaba con el tope de gasto, y el Cerebro se entera.
+      await sendOutboundMessage({ conversationId, senderType: "agente_ia", body: cierreDeReserva(area, contact.full_name), origin: "respuesta_entrante", finalAckToken: toolCtx.finalAckToken }).catch((e) =>
+        console.warn("[agente] No salió el acuse tras la falla:", (e as Error)?.message ?? e)
+      );
+      anotarAlTerminar({ pieza: "panel", rol: "bot de WhatsApp", rubro: perfilDeArea(area), queHizo: sinCredito ? "Un bot no pudo responder porque Gemini se quedó sin crédito: mandó el acuse y pasó el chat a una persona." : "Un bot falló dos veces con el mismo mensaje: mandó el acuse y pasó el chat a una persona.", pendiente: "Contestar ese chat desde «Esperan tu respuesta».", referencia: `conversación ${conversationId}` });
+    }
     throw err;
   }
   // 10/12: si había aviso de Gemini sin crédito, una respuesta buena lo apaga (escribe solo esa vez).
@@ -1380,8 +1390,8 @@ async function executeTool(
 }
 
 /** 15/11: segunda falla del modelo para el mismo mensaje → atención humana. */
-async function derivarSiFallaDeNuevo(input: { conversationId: string; contactId: string; opportunityId: string | null; desde: string | null; yaMismo?: boolean }) {
-  if (!input.desde && !input.yaMismo) return;
+async function derivarSiFallaDeNuevo(input: { conversationId: string; contactId: string; opportunityId: string | null; desde: string | null; yaMismo?: boolean }): Promise<boolean> {
+  if (!input.desde && !input.yaMismo) return false;
   try {
     const supabase = createAdminClient();
     if (!input.yaMismo) {
@@ -1391,7 +1401,7 @@ async function derivarSiFallaDeNuevo(input: { conversationId: string; contactId:
         .eq("resultado", "error")
         .like("error", `${MARCA_FALLA_MODELO}%`)
         .gte("created_at", input.desde);
-      if ((count ?? 0) < 2) return;
+      if ((count ?? 0) < 2) return false;
     }
     await solicitarAtencion({
       opportunityId: input.opportunityId,
@@ -1403,7 +1413,9 @@ async function derivarSiFallaDeNuevo(input: { conversationId: string; contactId:
         ? "El bot no pudo responder: Gemini se quedó sin crédito prepago. Contestá vos."
         : "El bot no pudo responder: la IA falló dos veces con el mismo mensaje",
     });
+    return true;
   } catch (e) {
     console.error("[agente] No se pudo derivar tras la falla del modelo:", e);
+    return false;
   }
 }

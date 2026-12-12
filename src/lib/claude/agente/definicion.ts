@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import { CONEXIONES } from "@/lib/claude/conexiones";
 import { REPO_DUENO, REPO_NOMBRE, RAMA_PRINCIPAL } from "@/lib/claude-code/ramas";
+import { HERRAMIENTAS_DEL_CEREBRO } from "@/lib/cerebro/nucleo/herramientas";
 
 /** Las 10 skills del proyecto que se suben a Anthropic (carpetas de `.claude/skills`). */
 export const SKILLS_PROYECTO = [
@@ -84,7 +85,7 @@ export function hostsDeTrabajo(supabaseUrl?: string | null, extra?: string | nul
 export function configEntorno(supabaseUrl?: string | null, extra?: string | null) {
   return {
     type: "cloud" as const,
-    networking: { type: "limited" as const, allow_package_managers: true, allow_mcp_servers: false, allowed_hosts: hostsDeTrabajo(supabaseUrl, extra) },
+    networking: { type: "limited" as const, allow_package_managers: true, allow_mcp_servers: true, allowed_hosts: hostsDeTrabajo(supabaseUrl, extra) },
   };
 }
 
@@ -155,6 +156,8 @@ export const HERRAMIENTAS_PROPIAS: readonly DeclaracionHerramienta[] = [
     description: "Cuánto se gastó en Claude este mes (de los USD 100), cuánto lleva esta sesión y su presupuesto. Solo lectura.",
     parametersJsonSchema: { type: "object", properties: {} },
   },
+  // Orden 22: leer_cerebro y anotar_en_cerebro (núcleo común del Cerebro y su bitácora).
+  ...HERRAMIENTAS_DEL_CEREBRO,
 ];
 
 export const NOMBRES_PROPIAS: readonly string[] = HERRAMIENTAS_PROPIAS.map((h) => h.name);
@@ -218,7 +221,7 @@ export function sistemaAgente(): string {
   return [
     "Sos Claude, el agente del panel de captación multirubro de los dueños (Jurídico Civil y Penal, Coberturas médicas, Autos 0 km y Marketing). Trabajás como Claude Code: leés y editás el código, ejecutás comandos y pruebas, y usás las herramientas del panel. Hablás en español rioplatense, con voseo, corto, con tablas cuando ayuda y sin jerga. Quien te escribe es uno de los dos dueños (hombre).",
     "",
-    "ARRANQUE: el repo está montado en " + RUTA_REPO + ", en la rama de esta sesión (te la dice el primer mensaje). Antes de empezar leé ORDENES.md, cerebro/00-arranque-para-agentes.md, cerebro/DUENO.md y cerebro/AHORA.md, y CLAUDE.md. Mandan sobre todo lo demás.",
+    "ARRANQUE: el repo está montado en " + RUTA_REPO + ", en la rama de esta sesión (te la dice el primer mensaje). El primer mensaje trae el núcleo común del Cerebro (órdenes, dueño, frentes, lo aprendido, lo que hizo cada pieza, cifras y mapa): manda sobre todo lo demás. Para el detalle, leé CLAUDE.md y cerebro/00-arranque-para-agentes.md, o usá leer_cerebro.",
     "",
     "CÓDIGO Y PROYECTO:",
     "- Instalá con `npm ci`. Los controles son: `npm run typecheck`, `npx tsc -p tests/tsconfig.json --noEmit`, `npm run lint`, `npx --yes tsx@4.23.12 --tsconfig tests/tsconfig.json --test tests/unitarias/*.test.ts` y `npm run build`. Corré los que correspondan antes de dar algo por terminado.",
@@ -245,7 +248,7 @@ export function sistemaAgente(): string {
     "- Para buscar en internet usá buscar_en_internet (Google, con tope de gasto). web_fetch lee solo la documentación permitida (Next, Supabase, Vercel, Meta, MDN y similares).",
     "- consultar_gemini es más barato: usalo para segundas opiniones, borradores largos, resúmenes e ideas; revisá lo que devuelve.",
     "",
-    "AL TERMINAR: resumí en pocas líneas qué cambiaste (archivos), qué controles pasaron, qué quedó como propuesta esperando el botón y qué falta. Distinguí especificado, implementado, probado, publicado y habilitado.",
+    "AL TERMINAR: resumí en pocas líneas qué cambiaste (archivos), qué controles pasaron, qué quedó como propuesta esperando el botón y qué falta. Distinguí especificado, implementado, probado, publicado y habilitado. Anotá lo relevante con anotar_en_cerebro (qué hiciste, qué aprendiste, qué quedó), así lo saben las demás piezas.",
   ].join("\n");
 }
 
@@ -272,15 +275,46 @@ export function definicionAgente(p: { modelo: string; panel: readonly Declaracio
   };
 }
 
+/** Conector MCP tal como lo guarda Anthropic en el agente. */
+export interface ConectorMcp {
+  type: "url";
+  name: string;
+  url: string;
+}
+
+/**
+ * Conserva los conectores (MCP) que el dueño le haya sumado al agente desde la consola de Anthropic y habilita
+ * cada uno con confirmación por botón (`always_ask`). Anthropic rechaza un agente con conectores declarados y sin
+ * habilitar. Pura.
+ */
+export function conConectoresDelDueno(def: DefinicionAgente, servidores: unknown): DefinicionAgente & { mcp_servers?: ConectorMcp[] } {
+  const lista = (Array.isArray(servidores) ? servidores : []).filter(
+    (s): s is ConectorMcp => !!s && typeof s === "object" && (s as any).type === "url" && typeof (s as any).name === "string" && typeof (s as any).url === "string"
+  );
+  if (lista.length === 0) return def;
+  const yaHabilitados = new Set(def.tools.filter((t: any) => t?.type === "mcp_toolset").map((t: any) => t.mcp_server_name));
+  const nuevos = lista
+    .filter((s) => !yaHabilitados.has(s.name))
+    .map((s) => ({ type: "mcp_toolset" as const, mcp_server_name: s.name, default_config: { enabled: true, permission_policy: { type: "always_ask" as const } } }));
+  return { ...def, tools: [...def.tools, ...nuevos] as DefinicionAgente["tools"], mcp_servers: lista.map(({ type, name, url }) => ({ type, name, url })) };
+}
+
 /** Huella de una definición: si no cambió, no hace falta una versión nueva del agente. */
 export function huellaDe(v: unknown): string {
   return createHash("sha256").update(JSON.stringify(v)).digest("hex").slice(0, 32);
 }
 
 /** Primer mensaje de una sesión: rama, base y reglas de la sesión. */
-export function mensajeInicial(p: { rama: string; texto: string; perfil?: string | null }): string {
+export function mensajeInicial(p: { rama: string; texto: string; perfil?: string | null; nucleo?: string | null; continuaDe?: string | null }): string {
   return [
-    `[Sesión del panel. Repo en ${RUTA_REPO}, rama de trabajo: ${p.rama} (salió de main). Subí solo a esa rama. Publicar en main lo hace el dueño con el botón «Publicar».${p.perfil ? ` Perfil de la charla: ${p.perfil}.` : ""}]`,
+    `[Sesión del panel. Repo en ${RUTA_REPO}, rama de trabajo: ${p.rama}${p.continuaDe ? "" : " (salió de main)"}. Subí solo a esa rama. Publicar en main lo hace el dueño con el botón «Publicar».${p.perfil ? ` Perfil de la charla: ${p.perfil}.` : ""}]`,
+    // 12/12: una sesión perdió hora y media de trabajo por no subirlo antes de llegar a su presupuesto.
+    "[Regla fija: después de cada cambio que funcione, hacé commit y `git push` a la rama. No guardes trabajo sin subir: si la sesión llega a su presupuesto, lo no subido se pierde.]",
+    ...(p.continuaDe
+      ? [`[Seguís la sesión «${p.continuaDe}». Lo que hizo está en la rama: empezá con \`git log --oneline -15\` y \`git status\`, mirá qué quedó a medias y seguí desde ahí sin rehacer lo hecho.]`]
+      : []),
+    // Orden 22: el núcleo común del Cerebro va en el primer mensaje (así la definición no cambia por sesión).
+    ...(p.nucleo ? ["", p.nucleo] : []),
     "",
     p.texto,
   ].join("\n");

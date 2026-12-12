@@ -133,7 +133,7 @@ export async function CampaignDetailView({
   // 20/10: desde cada destinatario se entra a su ficha y a su chat.
   const idsContacto = ((recipients ?? []) as any[]).map((r) => r.contact_id).filter(Boolean);
   const { data: convs } = idsContacto.length
-    ? await supabase.from("conversations").select("id, contact_id, updated_at").in("contact_id", idsContacto).order("updated_at", { ascending: false })
+    ? await supabase.from("conversations").select("id, contact_id, last_message_at").in("contact_id", idsContacto).order("last_message_at", { ascending: false, nullsFirst: false })
     : { data: [] as any[] };
   const chatDe = new Map<string, string>();
   for (const c of (convs ?? []) as any[]) if (!chatDe.has(c.contact_id)) chatDe.set(c.contact_id, c.id);
@@ -251,7 +251,7 @@ export async function CampaignDetailView({
       </div>
 
       <div className="mb-6">
-        <CampaignMetricsPanel m={metrics} rubro={rubroDe(backHref)} enlaceRespondieron={`${detailPath}?estado=respondieron#destinatarios`} />
+        <CampaignMetricsPanel m={metrics} rubro={rubroDe(backHref)} baseFiltro={detailPath} />
       </div>
 
       {!campaign.archived_at && (

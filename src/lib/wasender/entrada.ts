@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { limitarCuerpoSinFirma } from "@/lib/webhooks/cuerpo-limitado";
+import { debeGuardarSinFirma, limitarCuerpoSinFirma } from "@/lib/webhooks/cuerpo-limitado";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { handleInboundMessage } from "@/lib/inbound";
 import { applyDeliveryStatus } from "@/lib/delivery-status";
@@ -54,6 +54,28 @@ async function registrarEvento(
   } catch (err) {
     console.error("[wasender] No se pudo registrar el evento:", err);
   }
+}
+
+/** Retenidos sin firma de la última hora (null si no se pudo contar). */
+async function retenidosUltimaHora(supabase: Db): Promise<number | null> {
+  try {
+    const { count, error } = await (supabase.from("wasender_eventos" as any) as any)
+      .select("id", { count: "exact", head: true })
+      .eq("resultado", "retenido")
+      .gte("created_at", new Date(Date.now() - 3_600_000).toISOString());
+    return error ? null : Number(count ?? 0);
+  } catch {
+    return null;
+  }
+}
+
+/** 11/12 noche: sin firma, se guarda recortado y como máximo unos pocos por hora. */
+async function registrarSinFirma(supabase: Db, fila: { linea_id: string | null; evento: string | null; detalle: string; payload: unknown }) {
+  if (!debeGuardarSinFirma(await retenidosUltimaHora(supabase))) {
+    console.warn("[wasender] Demasiados eventos sin firma en la última hora: no se guarda el cuerpo.", { evento: fila.evento });
+    return;
+  }
+  await registrarEvento(supabase, { ...fila, resultado: "retenido", payload: limitarCuerpoSinFirma(fila.payload) });
 }
 
 async function canalWhatsApp(supabase: Db, area: Area): Promise<string | null> {
@@ -399,17 +421,16 @@ export async function procesarWebhook(
   const linea = /^[0-9a-f-]{36}$/i.test(entrada.lineaId) ? await lineaInterna(entrada.lineaId, supabase) : null;
   if (!linea) {
     // 11/12 (auditoría B, C5): sin línea ni firma lo puede mandar cualquiera: se guarda recortado.
-    await registrarEvento(supabase, { linea_id: null, evento, resultado: "retenido", detalle: "Llegó para una línea que no existe.", payload: limitarCuerpoSinFirma(entrada.payload) });
+    await registrarSinFirma(supabase, { linea_id: null, evento, detalle: "Llegó para una línea que no existe.", payload: entrada.payload });
     return { ok: false, motivo: "linea_desconocida", resultados: [] };
   }
   const secreto = descifrar(linea.webhook_secret_cifrado);
   if (!firmaValida(entrada.firma, secreto)) {
-    await registrarEvento(supabase, {
+    await registrarSinFirma(supabase, {
       linea_id: linea.id,
       evento,
-      resultado: "retenido",
       detalle: secreto ? "La firma no coincide con el secreto de la línea." : "La línea no tiene su secreto guardado.",
-      payload: limitarCuerpoSinFirma(entrada.payload),
+      payload: entrada.payload,
     });
     return { ok: false, motivo: "firma_invalida", resultados: [] };
   }

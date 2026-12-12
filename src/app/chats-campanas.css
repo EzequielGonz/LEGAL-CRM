@@ -61,7 +61,7 @@ html[data-modo="oscuro"] .cc {
 }
 .cc .pm-tarjeta__titulo {
   font-family: var(--d-f-titulo);
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--d-texto);
 }
@@ -72,7 +72,7 @@ html[data-modo="oscuro"] .cc {
 .cc .pm-anillo__numero,
 .cc .pm-cifra__valor {
   font-family: var(--d-f-titulo);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--d-texto);
 }
 .cc .pm-contando::after { color: var(--d-texto); -webkit-text-fill-color: var(--d-texto); }
@@ -94,8 +94,8 @@ html[data-modo="oscuro"] .cc {
 .cc-ring__titulo {
   margin: 0;
   font-family: var(--d-f-titulo);
-  font-size: 1.05rem;
-  font-weight: 650;
+  font-size: 1rem;
+  font-weight: 600;
   line-height: 1.25;
   color: var(--d-texto);
   letter-spacing: -0.01em;
@@ -123,7 +123,7 @@ html[data-modo="oscuro"] .cc {
   border-radius: 12px;
   min-height: 44px;
   padding: 0 18px;
-  font-size: 14.5px;
+  font-size: 0.875rem;
 }
 .cc .pm-boton:active,
 .cc .pm-boton[aria-pressed="true"] { box-shadow: var(--cc-neu-hundido); }
@@ -165,8 +165,8 @@ html[data-modo="oscuro"] .cc {
   color: var(--d-texto);
   background: var(--cc-neu-base);
   box-shadow: var(--cc-neu-sale);
-  font-size: 14.5px;
-  font-weight: 550;
+  font-size: 0.875rem;
+  font-weight: 500;
   transition: box-shadow 150ms var(--d-curva), transform 150ms var(--d-curva);
 }
 /* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
@@ -180,8 +180,8 @@ html[data-modo="oscuro"] .cc {
 }
 .cc-filtro__n {
   font-family: var(--d-f-titulo);
-  font-size: 1.35rem;
-  font-weight: 700;
+  font-size: 1.375rem;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
 }
@@ -196,8 +196,8 @@ html[data-modo="oscuro"] .cc {
   .cc-filtros { display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; padding: 4px 2px 8px; }
   .cc-filtros::-webkit-scrollbar { display: none; }
   .cc-filtros > li { flex: none; scroll-snap-align: start; }
-  .cc-filtro { min-height: 44px; padding: 6px 12px; gap: 8px; font-size: 13.5px; white-space: nowrap; }
-  .cc-filtro__n { font-size: 1.05rem; }
+  .cc-filtro { min-height: 44px; padding: 6px 12px; gap: 8px; font-size: 0.875rem; white-space: nowrap; }
+  .cc-filtro__n { font-size: 1rem; }
 }
 
 /* -------------------------------------------------------------- fichas */
@@ -266,14 +266,15 @@ html[data-modo="oscuro"] .cc {
   border-left-color: rgb(var(--c-gold-500));
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
 }
-.cc-fila__espera { margin-top: 6px; display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; overflow: hidden; }
+/* 12/12 (hallazgo PO-06): las marcas pasan de línea en vez de ensanchar la fila y cortar la hora en el celular. */
+.cc-fila__espera { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
 
 /* ------------------------------------------------- burbujas de vidrio */
 .cc-burbuja {
   position: relative;
   border: 1px solid var(--d-linea);
   box-shadow: var(--cc-brillo), 0 1px 1px rgb(0 0 0 / 0.1), 0 10px 22px -12px rgb(0 0 0 / 0.35);
-  font-size: 15px;
+  font-size: 1rem;
   line-height: 1.5;
 }
 .cc-burbuja--ent {
@@ -307,7 +308,7 @@ html[data-modo="oscuro"] .cc {
 .cc-enviar {
   background: linear-gradient(160deg, color-mix(in srgb, rgb(var(--c-gold-500)) 78%, white), rgb(var(--c-gold-500)) 60%, color-mix(in srgb, rgb(var(--c-gold-500)) 82%, black));
   color: #0b0d12;
-  font-weight: 650;
+  font-weight: 600;
   border-radius: 12px;
   padding: 0 22px;
   min-height: 44px;
@@ -322,17 +323,17 @@ html[data-modo="oscuro"] .cc {
 .cc-camp { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: 1fr; }
 @media (min-width: 900px) { .cc-camp { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .cc-camp__cabeza { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 12px; margin-bottom: 14px; }
-.cc-camp__nombre { margin: 0; font-family: var(--d-f-titulo); font-size: 1.1rem; font-weight: 650; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.cc-camp__nombre { margin: 0; font-family: var(--d-f-titulo); font-size: 1.125rem; font-weight: 600; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .cc-camp__nombre a { color: var(--d-texto); text-decoration: none; }
 .cc-camp__nombre a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .cc-camp__cuerpo { display: flex; align-items: center; gap: 18px; }
 .cc-camp__pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; }
 .cc-camp__linea { margin: 10px 0 0; font-size: 14px; color: var(--d-texto-2); }
-.cc-camp__linea--aviso { color: rgb(var(--d-aviso)); font-weight: 550; }
+.cc-camp__linea--aviso { color: rgb(var(--d-aviso)); font-weight: 500; }
 .cc-camp__cifras { margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; }
 .cc-camp__cifras div { display: grid; }
-.cc-camp__cifras dt { font-size: 12.5px; color: var(--d-texto-2); }
-.cc-camp__cifras dd { margin: 0; font-family: var(--d-f-titulo); font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cc-camp__cifras dt { font-size: 0.875rem; color: var(--d-texto-2); }
+.cc-camp__cifras dd { margin: 0; font-family: var(--d-f-titulo); font-size: 1.375rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cc-metricas {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -353,8 +354,12 @@ html[data-modo="oscuro"] .cc {
   color: inherit;
 }
 a.cc-metricas__item:hover { border-color: color-mix(in srgb, var(--pm-acento) 55%, transparent); }
-.cc-metricas__rotulo { margin: 0; font-size: 12.5px; font-weight: 550; color: var(--d-texto-2); }
-.cc-metricas__valor { margin: 2px 0 0; font-family: var(--d-f-titulo); font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+a.cc-metricas__item:focus-visible { outline: 2px solid var(--e-aro-fuerte, var(--e-oro)); outline-offset: 2px; }
+/* 12/12: una cifra sin lista es dato, no botón: sin caja ni borde. */
+.cc-metricas__item--dato { border-color: transparent; background: transparent; box-shadow: none; }
+.cc-metricas__ver { color: var(--d-acento-texto); }
+.cc-metricas__rotulo { margin: 0; font-size: 0.75rem; font-weight: 500; color: var(--d-texto-2); }
+.cc-metricas__valor { margin: 2px 0 0; font-family: var(--d-f-titulo); font-size: 1.375rem; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .cc-metricas__valor--cero { color: var(--d-texto-3); }
 .cc-metricas__valor--atencion { color: rgb(var(--d-aviso)); }
 .cc-metricas__valor--logro { color: rgb(var(--d-ok)); }
@@ -385,7 +390,6 @@ a.cc-metricas__item:hover { border-color: color-mix(in srgb, var(--pm-acento) 55
   .cc-camp__cuerpo { flex-wrap: wrap; }
   .cc-camp__cifras { flex-basis: 100%; }
 }
-.cc-ring--par { display: flex; justify-content: space-around; align-items: flex-start; gap: 16px; height: 100%; }
 .cc .cc-fila:focus-visible { outline: 2px solid var(--d-texto); outline-offset: -3px; }
 .cc .pm-boton, .cc .cc-filtro, .cc .cc-enviar, .cc-fila { touch-action: manipulation; }
 .cc-ring__titulo, .cc-camp__nombre { text-wrap: balance; }
@@ -479,8 +483,8 @@ html[data-modo="oscuro"] .cc-burbuja--ia {
 }
 
 /* Cabecera del chat: nombre, dato y estado con jerarquía */
-.cc-cabecera-chat .text-sm.font-semibold { font-family: var(--d-f-titulo); font-size: 1.0625rem; letter-spacing: -0.01em; line-height: 1.25; }
-.cc-cabecera-chat .text-xs { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.cc-cabecera-chat .text-sm.font-semibold { font-family: var(--d-f-titulo); font-size: 1.125rem; letter-spacing: -0.01em; line-height: 1.25; }
+.cc-cabecera-chat .text-xs { font-size: 0.875rem; font-variant-numeric: tabular-nums; }
 
 /* Compositor: campo con relieve hundido, adjuntar y enviar con volumen */
 .cc-compositor { background: rgb(var(--d-tarjeta)); }
@@ -521,7 +525,7 @@ html[data-modo="oscuro"] .cc-campo { box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5
   background: rgb(var(--d-tarjeta-2));
   box-shadow: var(--cc-brillo);
   color: var(--d-texto);
-  font-weight: 550;
+  font-weight: 500;
 }
 @media (prefers-reduced-motion: reduce) {
   .cc-hilo { scroll-behavior: auto; }
@@ -529,18 +533,21 @@ html[data-modo="oscuro"] .cc-campo { box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5
   .cc-adjuntar { transition: none; }
 }
 
-/* 11/12: vistas rápidas de Chats en una sola fila que se desliza de costado (antes, tres renglones). */
+/* 12/12 (hallazgos PO-05 y VITA-10): las vistas rápidas pasan a una segunda línea si no entran. Antes se
+   deslizaban de costado sin flecha y «Todas» y «Más filtros» quedaban escondidos detrás del chat abierto. */
 .cc-filtros-fila {
   display: flex;
-  flex-wrap: nowrap;
-  gap: 6px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-  margin: 0 -0.75rem;
-  padding: 2px 0.75rem;
-  scroll-padding-inline: 0.75rem;
+  flex-wrap: wrap;
+  gap: 8px;
 }
-.cc-filtros-fila::-webkit-scrollbar { display: none; }
 .cc-filtros-fila > .pm-boton { flex: none; white-space: nowrap; }
-.cc-fila__espera > * { white-space: nowrap; flex-shrink: 0; }
+.cc-fila__espera > * { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+/* 12/12 · cifras de la tarjeta de campaña: enlaces a la lista filtrada. */
+.cc-camp__cifra-enlace { display: inline-flex; align-items: baseline; min-width: 24px; min-height: 24px; color: inherit; text-decoration: none; border-radius: 6px; }
+.cc-camp__cifra-enlace:hover { text-decoration: underline; text-underline-offset: 3px; }
+.cc-camp__cifra-enlace:focus-visible { outline: 2px solid var(--e-aro-fuerte, var(--e-oro)); outline-offset: 2px; }
+.cc-camp__de { font-size: 0.75rem; font-weight: 500; color: var(--d-texto-2); }
+.cc-pastilla-enlace { display: inline-flex; min-height: 32px; align-items: center; border-radius: 999px; text-decoration: none; }
+.cc-pastilla-enlace:hover .pm-pastilla { border-color: var(--e-aro-fuerte, currentColor); }
+.cc-pastilla-enlace:focus-visible { outline: 2px solid var(--e-aro-fuerte, var(--e-oro)); outline-offset: 2px; }

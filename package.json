@@ -8,6 +8,9 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
+    "test": "npx --yes tsx@4.23.12 --tsconfig tests/tsconfig.json --test tests/unitarias/*.test.ts",
+    "test:tipos": "tsc -p tests/tsconfig.json --noEmit",
+    "verificar": "npm run typecheck && npm run test:tipos && npm run lint && npm test",
     "mapa:indice": "npx --yes tsx@4.23.12 cerebro/mapa-indice/generar.ts"
   },
   "dependencies": {
