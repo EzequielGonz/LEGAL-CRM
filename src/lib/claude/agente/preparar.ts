@@ -15,6 +15,7 @@ import { createHash } from "node:crypto";
 import Anthropic, { toFile } from "@anthropic-ai/sdk";
 import { claude, hayClaveClaude, listarModelosClaude } from "@/lib/claude/cliente";
 import { modeloEquilibrado } from "@/lib/claude/modelos";
+import { conConectoresDelDueno } from "@/lib/claude/agente/definicion";
 import { hayTokenGithub } from "@/lib/github/repo";
 import { declaracionesDelPanelParaAgente } from "@/lib/asistente/motor";
 import { NOMBRE_ENTORNO, NOMBRE_VAULT, SECRETO_GITHUB, SKILLS_PROYECTO, configEntorno, definicionAgente, huellaDe } from "./definicion";
@@ -169,15 +170,18 @@ export async function prepararAgente(opciones: { modelo?: string | null } = {}):
       let hecho = false;
       if (agenteId) {
         try {
-          const actual = version ? null : await api.retrieve(agenteId);
-          const a = await api.update(agenteId, { ...(definicion as any), version: version ?? actual?.version });
+          // 12/12: si el dueño le sumó conectores (MCP) al agente desde la consola de Anthropic, se conservan
+          // y se habilitan con confirmación por botón; antes la actualización los dejaba sin habilitar y Anthropic la rechazaba.
+          const actual = await api.retrieve(agenteId);
+          const conMcp = conConectoresDelDueno(definicion, (actual as any)?.mcp_servers);
+          const a = await api.update(agenteId, { ...(conMcp as any), version: version ?? actual?.version });
           version = a.version;
           hecho = true;
           pasos.push(`Agente actualizado (versión ${version}).`);
         } catch (e) {
           if (e instanceof Anthropic.ConflictError) {
             const actual = await api.retrieve(agenteId);
-            const a = await api.update(agenteId, { ...(definicion as any), version: actual.version });
+            const a = await api.update(agenteId, { ...(conConectoresDelDueno(definicion, (actual as any)?.mcp_servers) as any), version: actual.version });
             version = a.version;
             hecho = true;
             pasos.push(`Agente actualizado (versión ${version}).`);

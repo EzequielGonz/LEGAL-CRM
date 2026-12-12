@@ -309,3 +309,14 @@ test("Preparar agente: reconoce el sitio que Anthropic rechaza en allowed_hosts"
   const { HOSTS_DOCUMENTACION } = await import("../../src/lib/claude/agente/definicion");
   assert.ok(!(HOSTS_DOCUMENTACION as readonly string[]).includes("stackoverflow.com"));
 });
+
+test("agente: conserva los conectores que sumó el dueño y los habilita con confirmación", async () => {
+  const { conConectoresDelDueno } = await import("@/lib/claude/agente/definicion");
+  const def = { name: "a", description: "d", system: "s", model: "m", tools: [{ type: "agent_toolset_20260401" }], skills: [], metadata: {} };
+  assert.equal(conConectoresDelDueno(def, undefined), def);
+  const r = conConectoresDelDueno(def, [{ type: "url", name: "github", url: "https://x/mcp" }, { basura: 1 }]);
+  assert.equal(r.mcp_servers?.length, 1);
+  const t = (r.tools as any[]).find((x) => x.type === "mcp_toolset");
+  assert.equal(t.mcp_server_name, "github");
+  assert.equal(t.default_config.permission_policy.type, "always_ask");
+});

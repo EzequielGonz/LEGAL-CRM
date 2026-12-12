@@ -85,7 +85,7 @@ export function hostsDeTrabajo(supabaseUrl?: string | null, extra?: string | nul
 export function configEntorno(supabaseUrl?: string | null, extra?: string | null) {
   return {
     type: "cloud" as const,
-    networking: { type: "limited" as const, allow_package_managers: true, allow_mcp_servers: false, allowed_hosts: hostsDeTrabajo(supabaseUrl, extra) },
+    networking: { type: "limited" as const, allow_package_managers: true, allow_mcp_servers: true, allowed_hosts: hostsDeTrabajo(supabaseUrl, extra) },
   };
 }
 
@@ -273,6 +273,30 @@ export function definicionAgente(p: { modelo: string; panel: readonly Declaracio
     skills: skillsAgente(p.skillsPropias),
     metadata: { repo: `${REPO_DUENO}/${REPO_NOMBRE}`, rama_principal: RAMA_PRINCIPAL },
   };
+}
+
+/** Conector MCP tal como lo guarda Anthropic en el agente. */
+export interface ConectorMcp {
+  type: "url";
+  name: string;
+  url: string;
+}
+
+/**
+ * Conserva los conectores (MCP) que el dueño le haya sumado al agente desde la consola de Anthropic y habilita
+ * cada uno con confirmación por botón (`always_ask`). Anthropic rechaza un agente con conectores declarados y sin
+ * habilitar. Pura.
+ */
+export function conConectoresDelDueno(def: DefinicionAgente, servidores: unknown): DefinicionAgente & { mcp_servers?: ConectorMcp[] } {
+  const lista = (Array.isArray(servidores) ? servidores : []).filter(
+    (s): s is ConectorMcp => !!s && typeof s === "object" && (s as any).type === "url" && typeof (s as any).name === "string" && typeof (s as any).url === "string"
+  );
+  if (lista.length === 0) return def;
+  const yaHabilitados = new Set(def.tools.filter((t: any) => t?.type === "mcp_toolset").map((t: any) => t.mcp_server_name));
+  const nuevos = lista
+    .filter((s) => !yaHabilitados.has(s.name))
+    .map((s) => ({ type: "mcp_toolset" as const, mcp_server_name: s.name, default_config: { enabled: true, permission_policy: { type: "always_ask" as const } } }));
+  return { ...def, tools: [...def.tools, ...nuevos] as DefinicionAgente["tools"], mcp_servers: lista.map(({ type, name, url }) => ({ type, name, url })) };
 }
 
 /** Huella de una definición: si no cambió, no hace falta una versión nueva del agente. */
