@@ -144,7 +144,7 @@ export async function prepararAgente(opciones: { modelo?: string | null } = {}):
   // El pedido o el que ya tenía; si no, la Opus más nueva (por familia, desde la Models API).
   const lista = await listarModelosClaude();
   const pedido = opciones.modelo ?? c.modelo;
-  const modelo = (pedido ? lista.find((m) => m.id === pedido) : null) ?? modeloEquilibrado(lista, "opus", null);
+  const modelo = (pedido ? lista.find((m) => m.id === pedido) : null) ?? modeloEquilibrado(lista, "sonnet", null);
   if (!modelo) return { ok: false, pasos, avisos: [...avisos, "No pude leer la lista de modelos de Claude."], agenteVersion: null, modelo: null };
 
   let paso = "entorno";
