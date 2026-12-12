@@ -9,7 +9,7 @@
  * avisa hacia arriba cuando cambia lo que tenés cerca. El lienzo es decorativo (aria-hidden): la
  * lista accesible de pisos y agentes está afuera, en HTML.
  */
-import { Component, Suspense, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { Component, Suspense, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject, type ReactNode } from "react";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Html, PerformanceMonitor, useGLTF, useProgress } from "@react-three/drei";
 import * as THREE from "three";
@@ -80,6 +80,7 @@ export interface Torre3DProps {
   /** Sede hacia la que vuela la cámara desde afuera (null: quieta). */
   vuelo: Sede | null;
   visita: Visita;
+  focoGuia: RefObject<Guia | null>;
   hablar: (guia: Guia) => void;
   alElegirSede: (s: Sede) => void;
   alLlegarSede: (s: Sede) => void;
@@ -1594,7 +1595,7 @@ function Escena(props: Torre3DProps & { calidad: CalidadEscena }) {
     return (
       <>
         <Suspense fallback={null}>
-          {familia && <Ciudad visita={props.visita} hablar={props.hablar} calidad={calidad} reducido={reducido} pausado={pausado} familia={familia} pisos={PISOS_TORRE.length} vuelo={vuelo} alElegir={alElegirSede} alLlegar={alLlegarSede} />}
+          {familia && <Ciudad visita={props.visita} focoGuia={props.focoGuia} hablar={props.hablar} calidad={calidad} reducido={reducido} pausado={pausado} familia={familia} pisos={PISOS_TORRE.length} vuelo={vuelo} alElegir={alElegirSede} alLlegar={alLlegarSede} />}
           <Listo alListo={alListo} />
         </Suspense>
         {calidad !== "baja" && <Efectos calidad={calidad} ao={false} />}

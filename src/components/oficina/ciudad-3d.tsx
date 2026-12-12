@@ -11,7 +11,7 @@
  * La cámara orbita con límites (arrastrar y rueda) y, al entrar, vuela corto hasta la puerta; con
  * «reducir movimiento» no hay vuelo ni deriva: todo quieto.
  */
-import { Suspense, memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { MeshReflectorMaterial, useGLTF } from "@react-three/drei";
@@ -851,7 +851,17 @@ const Plaza = memo(function Plaza() {
   );
 });
 
-function PersonaPlaza({ guia, visita, quieto, hablar }: { guia: Guia; visita: Visita; quieto: boolean; hablar: (g: Guia) => void }) {
+const aroNormal = new THREE.Color(C.aluminio);
+const aroOro = new THREE.Color(C.oro);
+
+function PersonaPlaza({ guia, visita, focoGuia, quieto, hablar }: Pick<CiudadProps, "visita" | "focoGuia" | "hablar"> & { guia: Guia; quieto: boolean }) {
+  const lienzo = useThree(s => s.gl.domElement);
+  const aro = useRef<THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>>(null);
+  const intensidad = useRef(0);
+  const salir = useCallback(() => {
+    if (lienzo.dataset.guia === guia.id) delete lienzo.dataset.guia;
+  }, [lienzo, guia]);
+  useEffect(() => salir, [salir, visita]);
   const { scene } = useGLTF(`/modelos/oficina/${guia.modelo}.glb`, false, false);
   const { animations } = useGLTF("/modelos/oficina/animaciones.glb", false, false);
   const { persona, materiales } = useMemo(() => {
@@ -887,20 +897,35 @@ function PersonaPlaza({ guia, visita, quieto, hablar }: { guia: Guia; visita: Vi
     if (!grupo.current) return;
     const dt = Math.min(delta, 0.05);
     if (!quieto) mixer.update(dt);
+    if (aro.current) {
+      const puntero = lienzo.dataset.guia;
+      const resaltado = activo || (puntero ? puntero === guia.id : visita === "plaza" && focoGuia.current === guia);
+      const destino = resaltado ? 1 : 0;
+      intensidad.current = quieto ? destino : THREE.MathUtils.damp(intensidad.current, destino, 18, dt);
+      aro.current.material.color.lerpColors(aroNormal, aroOro, intensidad.current);
+      aro.current.scale.setScalar(1 + intensidad.current * 0.15);
+    }
     const giro = activo ? 0.08 : -guia.x * 0.16;
     grupo.current.rotation.y = quieto ? giro : THREE.MathUtils.damp(grupo.current.rotation.y, giro, 8, dt);
   });
   return (
     <group position={[guia.x, 0.055, guia.z]} ref={grupo}
+      onPointerMove={e => {
+        if (e.pointerType === "touch" || e.buttons) return;
+        e.stopPropagation();
+        if (lienzo.dataset.guia !== guia.id) lienzo.dataset.guia = guia.id;
+      }}
+      onPointerOut={salir}
+      onPointerDown={salir}
       onClick={e => { e.stopPropagation(); if (e.delta < 6) hablar(guia); }}>
       <primitive object={persona} scale={0.52} />
       <mesh position={[0, 0.95, 0]} visible={false}>
         <boxGeometry args={[1.12, 2, 0.85]} />
         <meshBasicMaterial />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh ref={aro} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.45, 0.48, 48]} />
-        <meshBasicMaterial color={activo ? C.oro : C.aluminio} />
+        <meshBasicMaterial color={C.aluminio} toneMapped={false} />
       </mesh>
     </group>
   );
@@ -1016,6 +1041,7 @@ function CamaraExterior({ visita, vuelo, reducido, pausado, alLlegar }: { visita
 // --- Escena exterior ---------------------------------------------------------------------------------------
 
 export interface CiudadProps {
+  focoGuia: RefObject<Guia | null>;
   visita: Visita;
   hablar: (guia: Guia) => void;
   calidad: CalidadEscena;
@@ -1030,7 +1056,7 @@ export interface CiudadProps {
   alLlegar: (s: Sede) => void;
 }
 
-export default function Ciudad({ visita, hablar, calidad, reducido, pausado, familia, pisos, vuelo, alElegir, alLlegar }: CiudadProps) {
+export default function Ciudad({ visita, focoGuia, hablar, calidad, reducido, pausado, familia, pisos, vuelo, alElegir, alLlegar }: CiudadProps) {
   const { scene, gl } = useThree();
   const enfrente = useMemo(torresDeEnfrente, []);
   const atras = useMemo(manzanasDeAtras, []);
@@ -1108,7 +1134,7 @@ export default function Ciudad({ visita, hablar, calidad, reducido, pausado, fam
       <Puerto />
       <Plaza />
       <Suspense fallback={null}>
-        {GUIAS.map(guia => <PersonaPlaza key={guia.id} guia={guia} visita={visita} quieto={reducido || pausado} hablar={hablar} />)}
+        {GUIAS.map(guia => <PersonaPlaza key={guia.id} guia={guia} visita={visita} focoGuia={focoGuia} quieto={reducido || pausado} hablar={hablar} />)}
       </Suspense>
       <pointLight position={[0, 3.8, 30]} intensity={32} distance={10} color={C.ventanaCalida} />
       <Torre pisos={pisos} familia={familia} alElegir={alElegir} />

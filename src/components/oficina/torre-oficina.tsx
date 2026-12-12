@@ -48,7 +48,7 @@ import {
   type PuntoDeVistaTorre,
 } from "@/lib/oficina/torre";
 import type { Joystick, LineaPiso } from "@/components/oficina/torre-3d";
-import { GUIAS, SEDES, type Sede, type Visita } from "@/lib/oficina/ciudad";
+import { GUIAS, SEDES, type Guia, type Sede, type Visita } from "@/lib/oficina/ciudad";
 import { armarTablero, conDespachos, estiloDePiso, filasDeRanking, lideresDelTablero, type FilaResultados, type RankingParaTablero } from "@/lib/oficina/torre-vida";
 
 const Torre3D = dynamic(() => cargarConReintento(() => import("@/components/oficina/torre-3d")), {
@@ -614,6 +614,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
   const [ayuda, setAyuda] = useState(true);
   // Primero se ve de afuera (la costanera); con un sector pedido se entra directo.
   const [vista, setVista] = useState<"exterior" | "interior">(() => (sector ? "interior" : "exterior"));
+  const focoGuia = useRef<Guia | null>(null);
   const [visita, setVisita] = useState<Visita>(null);
   const [respuesta, setRespuesta] = useState(false);
   const navegando = useRef(false);
@@ -774,6 +775,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
     if (vuelo || algoAbierto || fundido) return;
     setMenu(false);
     setRespuesta(false);
+    focoGuia.current = null;
     navegando.current = true;
     setVisita(lugar);
     setAnuncio(!lugar ? "Vista general de la costanera" : lugar === "plaza" ? "Plaza. Elegí con quién hablar." : `${lugar.nombre} · ${lugar.rol}`);
@@ -952,6 +954,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
           height: clamp(560px, 100svh, 1080px);
         }
         .tr .tr-lienzo-gl canvas { display: block; max-width: none; border: 0; }
+        .tr .tr-lienzo-gl canvas[data-guia] { cursor: pointer; }
         .tr .tr-hud { flex-wrap: wrap; z-index: 14; pointer-events: none; }
         .tr .tr-donde[hidden] { display: none; }
         .tr[data-vista="exterior"] .tr-hud { justify-content: flex-end; background: none; }
@@ -1147,6 +1150,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
             vista={vista}
             vuelo={vuelo}
             visita={visita}
+            focoGuia={focoGuia}
             hablar={visitar}
             alElegirSede={(s) => { if (!visita && !algoAbierto && !vuelo && !menu) entrarSede(s); }}
             alLlegarSede={alLlegarSede}
@@ -1200,7 +1204,15 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
             ) : (
               <div className="tr-guias">
                 {GUIAS.map((g, i) => (
-                  <button type="button" key={g.id} className="tr-btn tr-btn-sec" data-inicio-visita={i === 0 || undefined} onClick={() => visitar(g)}>
+                  <button
+                    type="button" key={g.id} className="tr-btn tr-btn-sec"
+                    data-inicio-visita={i === 0 || undefined}
+                    onFocus={e => { if (e.currentTarget.matches(":focus-visible")) focoGuia.current = g; }}
+                    onBlur={() => { focoGuia.current = null; }}
+                    onMouseEnter={() => { focoGuia.current = g; }}
+                    onMouseLeave={e => { if (!e.currentTarget.matches(":focus-visible")) focoGuia.current = null; }}
+                    onClick={() => visitar(g)}
+                  >
                     {g.nombre}<small>{g.rol}</small>
                   </button>
                 ))}
