@@ -66,7 +66,7 @@ import {
   type FuenteCandidato,
   type ItemSaludLeido,
 } from "./fuentes";
-import { maxColaPara, planificar, rangoDeCandidato } from "./director";
+import { maxColaPara, planificar, rangoDeCandidato, type EntradaPlan, type PlanDirector } from "./director";
 import {
   briefCodigo,
   datoPersonalEnEntrega,
@@ -329,7 +329,7 @@ async function leerErrores(ahora: Date): Promise<Candidato[]> {
 }
 
 /** Todas las fuentes en paralelo; si una falla, sigue con las demás y lo dice. */
-async function juntarCandidatos(ahora: Date): Promise<{ candidatos: Candidato[]; fallas: string[] }> {
+export async function juntarCandidatos(ahora: Date): Promise<{ candidatos: Candidato[]; fallas: string[] }> {
   const fallas: string[] = [];
   const probar = async (nombre: string, f: () => Candidato[] | Promise<Candidato[]>): Promise<Candidato[]> => {
     try {
@@ -388,8 +388,22 @@ interface ResultadoTarea {
  * Un turno de la empresa. `origen: "cron"` es el latido automático (necesita la empresa encendida y el
  * horario); `"panel"` es el botón «Correr un turno ahora» del dueño (corre igual, con los mismos topes).
  */
-export async function correrTurno(origen: OrigenTurno, ahora: Date = new Date()): Promise<ResumenTurno> {
-  const inicio = Date.now();
+/**
+ * Quién arma el plan del turno. Por defecto, `planificar` del Director; el latido del Cerebro inyecta el
+ * mismo planificador con el voto del directorio para lo grande (12/12). Recibe el costo estimado por tipo.
+ */
+export type Planificador = (e: EntradaPlan, costos: { porTipo: Record<TipoTrabajo, number>; topeTareaUsd: number }) => PlanDirector;
+
+export interface OpcionesTurno {
+  planificador?: Planificador;
+  /** Candidatos que agrega el Cerebro (captación) a los que junta la empresa. */
+  candidatosExtra?: readonly Candidato[];
+  /** Cuándo empezó el pedido (ms): el plazo del turno se cuenta desde ahí, no desde que arranca el turno. */
+  inicio?: number;
+}
+
+export async function correrTurno(origen: OrigenTurno, ahora: Date = new Date(), opciones: OpcionesTurno = {}): Promise<ResumenTurno> {
+  const inicio = opciones.inicio ?? Date.now();
   const config = await leerConfigEmpresa();
   if (!config) return noCorrio(AVISO_FALTA_MIGRACION_EMPRESA);
   const horario = dentroDeHorario(ahora);
@@ -463,7 +477,7 @@ export async function correrTurno(origen: OrigenTurno, ahora: Date = new Date())
   let motivoTurno: string | null = null;
   try {
     await recuperarColgadas();
-    asignadas = await turnoDelDirector(ctx, ahora, hayGemini);
+    asignadas = await turnoDelDirector(ctx, ahora, hayGemini, opciones);
 
     // Ejecución: como mucho N tareas por turno, en el orden del Director, mientras haya cupo y tiempo.
     const cola = await leerCola();
@@ -545,7 +559,7 @@ async function recuperarColgadas(): Promise<void> {
 }
 
 /** El Director: lee la cola, junta candidatos, planifica y deja las asignaciones con su porqué. */
-async function turnoDelDirector(ctx: Contexto, ahora: Date, hayGemini: boolean): Promise<number> {
+async function turnoDelDirector(ctx: Contexto, ahora: Date, hayGemini: boolean, opciones: OpcionesTurno = {}): Promise<number> {
   exigirSinBoton("leer_panel");
   const activas = await db().from("oficina_empresa_tareas").select("id", { count: "exact", head: true }).in("estado", ["en_cola", "produciendo", "revisando"]);
   const enCola = activas.count ?? 0;
@@ -561,7 +575,10 @@ async function turnoDelDirector(ctx: Contexto, ahora: Date, hayGemini: boolean):
     juntarCandidatos(ahora),
   ]);
   const yaVistas = new Set<string>([...((vigentes.data ?? []) as { clave: string }[]), ...((recientes.data ?? []) as { clave: string }[])].map((r) => r.clave));
-  const plan = planificar({ candidatos, yaVistas, n: ctx.topes.tareasPorTurno, enCola, maxCola, permiteCodigo: ctx.permiteCodigo, usaGemini: hayGemini });
+  const entradaPlan: EntradaPlan = { candidatos: [...candidatos, ...(opciones.candidatosExtra ?? [])], yaVistas, n: ctx.topes.tareasPorTurno, enCola, maxCola, permiteCodigo: ctx.permiteCodigo, usaGemini: hayGemini };
+  const porTipo = { texto: 0, analisis: 0, codigo: 0 } as Record<TipoTrabajo, number>;
+  for (const t of ["texto", "analisis", "codigo"] as const) porTipo[t] = estimarTarea(t, ctx.precios, ctx.topes.topeTareaUsd).totalUsd;
+  const plan = opciones.planificador ? opciones.planificador(entradaPlan, { porTipo, topeTareaUsd: ctx.topes.topeTareaUsd }) : planificar(entradaPlan);
   await anotar({ tipo: "decision", texto: `${plan.resumen}${fallas.length ? ` (No pude leer: ${fallas.join(", ")}.)` : ""}`, turnoId: ctx.turnoId });
   exigirSinBoton("poner_en_cola");
   let asignadas = 0;

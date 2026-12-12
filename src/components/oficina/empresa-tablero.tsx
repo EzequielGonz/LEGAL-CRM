@@ -124,7 +124,8 @@ export function EmpresaTablero({ inicial }: { inicial: EstadoEmpresa }) {
       const r = await fetch("/api/oficina/empresa/latido", { method: "POST" });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j?.error ?? "No se pudo correr el turno.");
-      setMensaje(j.corrio ? `Turno terminado: ${j.asignadas} asignadas y ${j.entregadas} entregadas para tu OK (${usd((j.gastoUsd?.gemini ?? 0) + (j.gastoUsd?.claude ?? 0))}).${j.motivo ? ` ${j.motivo}` : ""}` : `No corrió: ${j.motivo}`);
+      const cerebro = typeof j.cerebro?.resumen === "string" ? ` Cerebro: ${j.cerebro.resumen}` : "";
+      setMensaje(`${j.corrio ? `Turno terminado: ${j.asignadas} asignadas y ${j.entregadas} entregadas para tu OK (${usd((j.gastoUsd?.gemini ?? 0) + (j.gastoUsd?.claude ?? 0))}).${j.motivo ? ` ${j.motivo}` : ""}` : `No corrió: ${j.motivo}`}${cerebro}`);
       await refrescar();
     } catch (e) {
       setMensaje(null);

@@ -15,7 +15,7 @@ import {
   planConDirectorio,
   priorizar,
   votarDirectorio,
-  type Acta,
+  type ActaDeOrden,
   type Orden,
   type SentidoLinea,
   type SentidoRubro,
@@ -242,7 +242,7 @@ test("asignacionEsGrande: código de diseño o landings, o código grave", () =>
 });
 
 test("planConDirectorio envuelve al Director: las grandes se votan y las rechazadas quedan descartadas", () => {
-  const actas: Acta[] = [];
+  const actas: ActaDeOrden[] = [];
   const planificador = planConDirectorio({ costoPorTipo: { texto: 0.02, analisis: 0.03, codigo: 0.39 }, topeTareaUsd: 0.4, ahora: MARTES_TARDE }, actas);
   const plan = planificador({
     candidatos: [candidato({ clave: "grande", gravedad: 2 }), candidato({ clave: "chica", piso: "panel", tipo: "analisis", gravedad: 1 }), candidato({ clave: "diseno-baja", piso: "diseno", gravedad: 1 })],

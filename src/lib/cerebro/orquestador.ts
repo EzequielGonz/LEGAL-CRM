@@ -589,8 +589,14 @@ export interface ContextoPlan {
  * Pasa el plan del Director por el directorio: las asignaciones grandes se votan y las rechazadas pasan a
  * descartadas con el acta como motivo. Las chicas siguen como las armó el Director.
  */
-export function filtrarPlanConDirectorio(plan: PlanDirector, permiteCodigo: boolean, ctx: ContextoPlan): { plan: PlanDirector; actas: Acta[] } {
-  const actas: Acta[] = [];
+/** Un acta con la orden que se votó (para guardarla). */
+export interface ActaDeOrden {
+  orden: Orden;
+  acta: Acta;
+}
+
+export function filtrarPlanConDirectorio(plan: PlanDirector, permiteCodigo: boolean, ctx: ContextoPlan): { plan: PlanDirector; actas: ActaDeOrden[] } {
+  const actas: ActaDeOrden[] = [];
   const asignaciones: Asignacion[] = [];
   const descartadas = [...plan.descartadas];
   for (const a of plan.asignaciones) {
@@ -600,11 +606,11 @@ export function filtrarPlanConDirectorio(plan: PlanDirector, permiteCodigo: bool
     }
     const o = ordenDeAsignacion(a, ctx.costoPorTipo[a.tipo]);
     const acta = votarDirectorio(o, { rubro: null, linea: null, ahora: ctx.ahora, permiteCodigo, topeTareaUsd: ctx.topeTareaUsd });
-    actas.push(acta);
+    actas.push({ orden: o, acta });
     if (acta.aprobada) asignaciones.push({ ...a, porque: `${a.porque} ${acta.resumen}` });
     else descartadas.push({ candidato: a.candidato, motivo: acta.resumen });
   }
-  const rechazadas = actas.filter((x) => !x.aprobada).length;
+  const rechazadas = actas.filter((x) => !x.acta.aprobada).length;
   const resumen = actas.length ? `${plan.resumen} El directorio votó ${actas.length} ${actas.length === 1 ? "cambio grande" : "cambios grandes"}${rechazadas ? ` y frenó ${rechazadas}` : ""}.` : plan.resumen;
   return { plan: { asignaciones, descartadas, resumen }, actas };
 }
@@ -613,7 +619,7 @@ export function filtrarPlanConDirectorio(plan: PlanDirector, permiteCodigo: bool
  * El planificador que usa el latido del Cerebro: el mismo `planificar` del Director, más el voto del
  * directorio para lo grande. Las actas quedan en `actas` para la bitácora.
  */
-export function planConDirectorio(ctx: ContextoPlan, actas: Acta[] = []): (e: EntradaPlan) => PlanDirector {
+export function planConDirectorio(ctx: ContextoPlan, actas: ActaDeOrden[] = []): (e: EntradaPlan) => PlanDirector {
   return (e) => {
     const r = filtrarPlanConDirectorio(planificar(e), e.permiteCodigo, ctx);
     actas.push(...r.actas);

@@ -22,7 +22,7 @@ import { attachRecipients, planRecipients } from "@/lib/campaign-recipients";
 import { CampaignNotReadyError, launchCampaign } from "@/lib/campaigns";
 import { insertarCampanaBorrador } from "@/lib/asistente/campanas";
 import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
-import { evaluarAccion, filtrarDestinatarios, type MotivoPersona, type PersonaArnes } from "@/lib/oficina/empresa/arnes";
+import { evaluarAccion, filtrarDestinatarios, type AccionArnes, type MotivoPersona, type PersonaArnes } from "@/lib/oficina/empresa/arnes";
 import { ArnesError, exigirArnes } from "@/lib/oficina/empresa/salidas";
 import { nombreRubro } from "@/lib/oficina/empresa/director";
 import type { Slug } from "@/lib/alcance";
@@ -55,8 +55,8 @@ export async function autonomiaDelRubro(rubro: Slug): Promise<boolean> {
   return data?.encendida === true;
 }
 
-interface FilaAccion {
-  accion: "lanzar_campana" | "recontactar";
+export interface FilaAccion {
+  accion: AccionArnes;
   rubro: Slug;
   linea: string | null;
   permitida: boolean;

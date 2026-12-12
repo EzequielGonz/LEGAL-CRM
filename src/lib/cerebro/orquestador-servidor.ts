@@ -1,0 +1,468 @@
+/**
+ * El latido del Cerebro, lado servidor (12/12): el Cerebro decide y el resto es el cuerpo.
+ *
+ * Un latido (cada 30 minutos, desde `campaigns/tick`, o con el botón del dueño):
+ *
+ *  1. MIRAR: lee los sentidos de captación (solo conteos) y las fuentes que ya usa la empresa.
+ *  2. RECORDAR: qué órdenes ya se decidieron hoy (`cerebro_ordenes`, 0711) y qué salió por el arnés.
+ *  3. DECIDIR: el orquestador puro arma las órdenes, las prioriza y las aprueba el Cerebro o el directorio.
+ *  4. FRENOS: el arnés va primero en cada orden; las rechazadas se anotan una vez por día.
+ *  5. EJECUTAR: las manos (motor de campañas) y el turno de la empresa (roles y agente de código, con los
+ *     topes de Gemini y Claude de siempre y su horario), con el planificador del Director votado por el
+ *     directorio.
+ *  6. APRENDER: una vez por día y rubro encendido, compara a quienes escribió la empresa contra el grupo
+ *     de control.
+ *  7. CONTAR: una línea en la bitácora del Cerebro, solo si algo cambió.
+ *
+ * Nada de datos personales: conteos, ids internos y motivos. Si falta una tabla, sigue sin esa parte.
+ */
+import { createAdminClient } from "@/lib/supabase/admin";
+import { RUBRO_IDS } from "@/lib/rubros";
+import { getAutomationPause } from "@/lib/automation-pause";
+import { SLUGS_PERFIL } from "@/lib/marca";
+import type { Slug } from "@/lib/alcance";
+import { anotarAlTerminar, anotarEnCerebro } from "@/lib/cerebro/nucleo/bitacora-servidor";
+import { faltaLaTabla } from "@/lib/cerebro/nucleo/bitacora";
+import { aprendizaje, enGrupoDeControl, type Grupo } from "@/lib/oficina/empresa/arnes";
+import { correrTurno, leerConfigEmpresa, type OpcionesTurno, type ResumenTurno } from "@/lib/oficina/empresa/servidor";
+import { TOPES_POR_DEFECTO, type OrigenTurno } from "@/lib/oficina/empresa/presupuesto";
+import { nombreRubro } from "@/lib/oficina/empresa/director";
+import type { Candidato } from "@/lib/oficina/empresa/fuentes";
+import {
+  candidatosDeCaptacion,
+  decidir,
+  diaArgentino,
+  DIAS_FRIO,
+  motivoDePausa,
+  planConDirectorio,
+  type ActaDeOrden,
+  type MotivoPausa,
+  type Orden,
+  type OrdenDecidida,
+  type SentidoLinea,
+  type SentidoRubro,
+  type SentidosCaptacion,
+} from "./orquestador";
+import { anotarAccion, ejecutarOrdenDeCampana, ROL_ORQUESTADOR, type EstadoMano } from "./manos/campanas-servidor";
+import { areasDelRubro, enviosDeLaEmpresa, estadoDeLinea, guardarDiaDeLinea, lineasDelRubro, PREFIJO_CAMPANA_CEREBRO, type ConteoEnvios } from "./manos/linea-servidor";
+
+const db = () => createAdminClient() as any;
+
+let avisadoSinTablas = false;
+function avisarUnaVez(motivo: string) {
+  if (avisadoSinTablas) return;
+  avisadoSinTablas = true;
+  console.warn(`[cerebro/orquestador] ${motivo}`);
+}
+
+const inicioDelDia = (ahora: Date) => new Date(`${diaArgentino(ahora)}T03:00:00Z`).toISOString();
+
+async function contar(q: PromiseLike<{ count: number | null; error: any }>, nombre: string, fallas: string[]): Promise<number> {
+  try {
+    const { count, error } = await q;
+    if (error) {
+      fallas.push(nombre);
+      return 0;
+    }
+    return count ?? 0;
+  } catch {
+    fallas.push(nombre);
+    return 0;
+  }
+}
+
+// --- 1. Mirar -------------------------------------------------------------------------------------------
+
+/** Interruptores por rubro (0710). Sin la tabla: todos apagados. Solo se leen. */
+async function leerInterruptores(fallas: string[]): Promise<Record<Slug, boolean>> {
+  const salida = Object.fromEntries(SLUGS_PERFIL.map((s) => [s, false])) as Record<Slug, boolean>;
+  const { data, error } = await db().from("empresa_arnes_rubro").select("rubro, encendida");
+  if (error) {
+    fallas.push(faltaLaTabla(error) ? "interruptores (falta la migración 0710)" : "interruptores");
+    return salida;
+  }
+  for (const r of (data ?? []) as { rubro: Slug; encendida: boolean }[]) if (r.rubro in salida) salida[r.rubro] = r.encendida === true;
+  return salida;
+}
+
+interface LecturaRubro {
+  sentido: SentidoRubro;
+  /** Envíos de hoy por línea (para guardar la historia diaria). */
+  hoy: { linea: SentidoLinea; hoy: ConteoEnvios }[];
+}
+
+async function sentidoDeRubro(rubro: Slug, encendida: boolean, ahora: Date, fallas: string[]): Promise<LecturaRubro> {
+  const rubroId = RUBRO_IDS[rubro];
+  const areas = areasDelRubro(rubro);
+  const corteFrio = new Date(ahora.getTime() - DIAS_FRIO * 86_400_000).toISOString();
+  const hace24 = new Date(ahora.getTime() - 86_400_000).toISOString();
+  const hoy = inicioDelDia(ahora);
+  const nombre = nombreRubro(rubro);
+  const opps = () => db().from("opportunities").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId);
+
+  const [frios, sinContactar, chats, fallasBot, plantillasHoy, publicacionesHoy, campanas, lineas, envios] = await Promise.all([
+    contar(
+      opps()
+        .in("capture_state", ["nuevo", "en_conversacion", "en_seguimiento"])
+        .in("contact_state", ["contactado_sin_respuesta", "respondio"])
+        .eq("derivation_state", "no_derivado")
+        .eq("attention_state", "ia")
+        .eq("automation_hold", false)
+        .lt("last_outbound_at", corteFrio),
+      `fríos de ${nombre}`,
+      fallas
+    ),
+    contar(opps().eq("capture_state", "nuevo").eq("contact_state", "sin_contactar").eq("derivation_state", "no_derivado").eq("attention_state", "ia").eq("automation_hold", false).not("contact_id", "is", null), `sin contactar de ${nombre}`, fallas),
+    contar(opps().eq("attention_state", "requiere_humano").in("capture_state", ["nuevo", "en_conversacion", "en_seguimiento"]), `chats de ${nombre}`, fallas),
+    contar(db().from("agent_turn_logs").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("resultado", "error").eq("uso", "conversacion").gte("created_at", hace24), `fallas del bot de ${nombre}`, fallas),
+    contar(db().from("empresa_arnes_acciones").select("id", { count: "exact", head: true }).eq("rubro", rubro).eq("accion", "subir_plantilla").eq("permitida", true).gte("created_at", hoy), "plantillas de hoy", []),
+    contar(db().from("empresa_arnes_acciones").select("id", { count: "exact", head: true }).eq("rubro", rubro).eq("accion", "publicar_en_redes").eq("permitida", true).gte("created_at", hoy), "publicaciones de hoy", []),
+    db()
+      .from("campaigns")
+      .select("status, pause_reason, name")
+      .in("area", areas)
+      .is("archived_at", null)
+      .in("status", ["en_curso", "pausada"])
+      .limit(200)
+      .then((r: any) => {
+        if (r.error) fallas.push(`campañas de ${nombre}`);
+        return (r.data ?? []) as { status: string; pause_reason: string | null; name: string }[];
+      }),
+    lineasDelRubro(rubro).catch(() => {
+      fallas.push(`líneas de ${nombre}`);
+      return [];
+    }),
+    enviosDeLaEmpresa(rubro, ahora).catch(() => {
+      fallas.push(`envíos de la empresa en ${nombre}`);
+      return new Map<string, { hoy: ConteoEnvios; recientes: ConteoEnvios }>();
+    }),
+  ]);
+
+  const estados = await Promise.all(lineas.map((f) => estadoDeLinea(f, ahora, envios)));
+  for (const e of estados) for (const f of e.fallas) if (!fallas.includes(f)) fallas.push(f);
+  const enPausa: Partial<Record<MotivoPausa, number>> = {};
+  let enCurso = 0;
+  let empresaEnCurso = 0;
+  for (const c of campanas) {
+    if (c.status === "en_curso") {
+      enCurso++;
+      if (String(c.name ?? "").startsWith(PREFIJO_CAMPANA_CEREBRO)) empresaEnCurso++;
+    } else {
+      const m = motivoDePausa(c.pause_reason);
+      enPausa[m] = (enPausa[m] ?? 0) + 1;
+    }
+  }
+  return {
+    sentido: {
+      rubro,
+      autonomiaEncendida: encendida,
+      frios,
+      basesSinContactar: sinContactar,
+      campanasEnCurso: enCurso,
+      campanasEmpresaEnCurso: empresaEnCurso,
+      campanasEnPausa: enPausa,
+      chatsEsperandoPersona: chats,
+      fallasBot24h: fallasBot,
+      lineas: estados.map((e) => e.linea),
+      plantillasHoy,
+      publicacionesHoy,
+      // El sentido de versiones del bot todavía no está conectado: nunca hay una candidata.
+      versionBotCandidata: null,
+    },
+    hoy: estados.map((e) => ({ linea: e.linea, hoy: envios.get(e.linea.lineaId)?.hoy ?? { enviados: 0, con131049: 0, bajas: 0 } })),
+  };
+}
+
+/** Landings con la última auditoría de 30 días por debajo de 70 (la empresa ya las toma como candidatas). */
+async function landingsBajas(ahora: Date, fallas: string[]): Promise<number> {
+  const desde = new Date(ahora.getTime() - 30 * 86_400_000).toISOString();
+  const { data, error } = await db().from("landing_audits").select("url, puntaje, created_at").gte("created_at", desde).order("created_at", { ascending: false }).limit(200);
+  if (error) {
+    fallas.push("auditorías de landings");
+    return 0;
+  }
+  const ultimas = new Map<string, number | null>();
+  for (const a of (data ?? []) as { url: string; puntaje: number | null }[]) if (!ultimas.has(a.url)) ultimas.set(a.url, a.puntaje);
+  return [...ultimas.values()].filter((p) => p !== null && Number(p) < 70).length;
+}
+
+/** Lo que ve el Cerebro en este momento. Nunca tira error: lo que no pudo leer va en `fallas`. */
+export async function leerSentidos(ahora: Date = new Date()): Promise<{ sentidos: SentidosCaptacion; hoy: { rubro: Slug; linea: SentidoLinea; hoy: ConteoEnvios }[] }> {
+  const fallas: string[] = [];
+  const [interruptores, pausa, landings] = await Promise.all([
+    leerInterruptores(fallas),
+    getAutomationPause().catch(() => ({ outboundPaused: true })),
+    landingsBajas(ahora, fallas),
+  ]);
+  const lecturas = await Promise.all(
+    SLUGS_PERFIL.map((r) =>
+      sentidoDeRubro(r, interruptores[r], ahora, fallas).catch(() => {
+        fallas.push(`rubro ${nombreRubro(r)}`);
+        return null;
+      })
+    )
+  );
+  const validas = lecturas.filter((l): l is LecturaRubro => !!l);
+  return {
+    sentidos: { leidoEn: ahora.toISOString(), pausaGeneral: !!pausa.outboundPaused, rubros: validas.map((l) => l.sentido), landingsBajas: landings, fallas },
+    hoy: validas.flatMap((l) => l.hoy.map((h) => ({ rubro: l.sentido.rubro, ...h }))),
+  };
+}
+
+// --- 2. Recordar ----------------------------------------------------------------------------------------
+
+/**
+ * Órdenes ya decididas hoy que no se vuelven a decidir: las de `cerebro_ordenes` que no fueron rechazadas
+ * (las rechazadas se reevalúan: el dueño puede prender un interruptor a media tarde) y, por si falta la
+ * tabla, los envíos que el arnés ya dejó salir hoy.
+ */
+async function memoriaDeHoy(ahora: Date): Promise<{ yaDecididas: Set<string>; conMemoria: boolean }> {
+  const yaDecididas = new Set<string>();
+  const inicio = inicioDelDia(ahora);
+  const dia = diaArgentino(ahora);
+  let conMemoria = true;
+  const { data, error } = await db().from("cerebro_ordenes").select("clave, estado").gte("created_at", inicio).neq("estado", "rechazada").limit(2000);
+  if (error) {
+    conMemoria = false;
+    if (faltaLaTabla(error)) avisarUnaVez("Falta la migración 0711: el latido no recuerda órdenes ni guarda votos (sigue funcionando).");
+  } else for (const r of (data ?? []) as { clave: string }[]) yaDecididas.add(r.clave);
+  const acc = await db().from("empresa_arnes_acciones").select("accion, rubro").eq("rol", ROL_ORQUESTADOR).eq("permitida", true).gte("created_at", inicio).limit(500);
+  for (const r of (acc.data ?? []) as { accion: string; rubro: string }[]) {
+    if (r.accion === "recontactar") yaDecididas.add(`motor:recontactar:${r.rubro}:${dia}`);
+    if (r.accion === "lanzar_campana") yaDecididas.add(`motor:lanzar:${r.rubro}:${dia}`);
+  }
+  return { yaDecididas, conMemoria };
+}
+
+/** Guarda la orden (una fila por clave) y los votos del directorio. Sin la tabla, no hace nada. */
+async function guardarOrden(o: Orden, quien: "cerebro" | "directorio", estado: EstadoMano | "aprobada", resultado: string, acta: ActaDeOrden["acta"] | null, referencia: string | null = null): Promise<void> {
+  try {
+    const { data, error } = await db()
+      .from("cerebro_ordenes")
+      .upsert(
+        {
+          clave: o.clave.slice(0, 200),
+          tipo: o.tipo,
+          organo: o.organo,
+          rubro: o.rubro,
+          rango: Math.max(0, Math.min(9, o.rango)),
+          gravedad: o.gravedad,
+          titulo: o.titulo.slice(0, 200),
+          motivo: o.motivo.slice(0, 1500),
+          costo_ia_usd: Math.max(0, Number(o.costo.iaUsd.toFixed(4))),
+          envios: Math.max(0, o.costo.envios),
+          necesita_directorio: o.necesitaDirectorio,
+          quien,
+          estado,
+          resultado: resultado.slice(0, 1500),
+          referencia: referencia?.slice(0, 200) ?? null,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "clave" }
+      )
+      .select("id")
+      .single();
+    if (error) {
+      if (faltaLaTabla(error)) avisarUnaVez("Falta la migración 0711: el latido no recuerda órdenes ni guarda votos (sigue funcionando).");
+      else console.warn("[cerebro/orquestador] no pude guardar la orden:", error.message);
+      return;
+    }
+    if (acta && data?.id) {
+      await db()
+        .from("cerebro_directorio_votos")
+        .upsert(
+          acta.votos.map((v) => ({ orden_id: data.id, miembro: v.miembro, a_favor: v.aFavor, porque: v.porque.slice(0, 400) })),
+          { onConflict: "orden_id,miembro" }
+        );
+    }
+  } catch (e) {
+    console.warn("[cerebro/orquestador] no pude guardar la orden:", (e as Error)?.message ?? e);
+  }
+}
+
+// --- 5. Ejecutar (las órdenes que no son del motor) --------------------------------------------------
+
+/** Una plantilla aprobada por el Cerebro pasa a la cola de la empresa: la redacta un rol y la revisa otro. */
+export function candidatoDePlantilla(o: Orden, ahora: Date): Candidato | null {
+  if (o.tipo !== "subir_plantilla" || !o.rubro) return null;
+  const nombre = nombreRubro(o.rubro);
+  return {
+    clave: `plantilla:${o.rubro}:${diaArgentino(ahora)}`,
+    fuente: "metricas",
+    titulo: `Redactar una plantilla de campaña para ${nombre}`,
+    detalle: `Ninguna línea de ${nombre} tiene una plantilla de campaña aprobada por Meta y hay prospectos esperando. Redactá el texto de una plantilla de categoría marketing para ${nombre} (sin promesas ni cifras sin fuente, solo de este rubro, con una variable para el nombre), con su nombre interno y el porqué. Queda en «Para tu OK» para subirla a Meta.`,
+    rubro: o.rubro,
+    piso: "redes",
+    tipo: "texto",
+    gravedad: 2,
+    referencia: "whatsapp_templates",
+  };
+}
+
+// --- 6. Aprender ----------------------------------------------------------------------------------------
+
+/**
+ * Una vez por día y rubro encendido: quienes recibieron mensajes de la empresa en 30 días contra el grupo
+ * de control del mismo rubro. Solo conteos; con menos de 30 personas por grupo dice que faltan datos.
+ */
+async function aprenderDelRubro(rubro: Slug, ahora: Date): Promise<string | null> {
+  const dia = diaArgentino(ahora);
+  const referencia = `aprender:${rubro}:${dia}`;
+  const visto = await db().from("cerebro_bitacora").select("id").eq("referencia", referencia).limit(1);
+  if (visto.error || (visto.data ?? []).length) return null;
+  const desde = new Date(ahora.getTime() - 30 * 86_400_000).toISOString();
+  const { data: camps } = await db().from("campaigns").select("id").in("area", areasDelRubro(rubro)).like("name", `${PREFIJO_CAMPANA_CEREBRO}%`).gte("created_at", desde).limit(200);
+  const ids = ((camps ?? []) as { id: string }[]).map((c) => c.id);
+  const tratados = new Set<string>();
+  if (ids.length) {
+    const { data } = await db().from("campaign_contacts").select("contact_id").in("campaign_id", ids).neq("status", "pendiente").limit(10_000);
+    for (const r of (data ?? []) as { contact_id: string }[]) tratados.add(r.contact_id);
+  }
+  const { data: opps } = await db().from("opportunities").select("contact_id, contact_state, capture_state").eq("rubro_id", RUBRO_IDS[rubro]).not("contact_id", "is", null).gte("updated_at", desde).limit(5000);
+  const tratado: Grupo = { personas: 0, respuestas: 0, captados: 0 };
+  const control: Grupo = { personas: 0, respuestas: 0, captados: 0 };
+  for (const o of (opps ?? []) as { contact_id: string; contact_state: string; capture_state: string }[]) {
+    const g = tratados.has(o.contact_id) ? tratado : enGrupoDeControl(o.contact_id) ? control : null;
+    if (!g) continue;
+    g.personas++;
+    if (o.contact_state === "respondio") g.respuestas++;
+    if (o.capture_state === "captado") g.captados++;
+  }
+  const r = aprendizaje(tratado, control);
+  const nombre = nombreRubro(rubro);
+  const texto =
+    r.veredicto === "sin_datos"
+      ? `${nombre}: todavía no hay datos para saber si lo de la empresa funciona (${tratado.personas} con mensaje y ${control.personas} en el grupo de control; hacen falta 30 en cada uno).`
+      : `${nombre}: lo de la empresa ${r.veredicto === "funciona" ? "funciona" : "no funciona"} (diferencia de ${Math.round((r.diferencia ?? 0) * 100)} puntos contra el grupo de control; ${tratado.personas} con mensaje y ${control.personas} de control).`;
+  await anotarEnCerebro({ pieza: "empresa", rol: ROL_ORQUESTADOR, rubro, queHizo: "Comparé a quienes escribió la empresa contra el grupo de control.", queAprendio: texto, referencia });
+  return texto;
+}
+
+// --- El latido --------------------------------------------------------------------------------------------
+
+export interface OrdenInforme {
+  clave: string;
+  titulo: string;
+  organo: Orden["organo"];
+  rubro: Slug | null;
+  quien: "cerebro" | "directorio";
+  estado: EstadoMano | "aprobada";
+  resultado: string;
+}
+
+export interface ResumenCerebro {
+  resumen: string;
+  ordenes: OrdenInforme[];
+  avisos: string[];
+  actasDelDirectorio: number;
+  aprendizaje: string[];
+  fallas: string[];
+  conMemoria: boolean;
+}
+
+export type ResumenLatido = ResumenTurno & { cerebro: ResumenCerebro };
+
+/** Cumple una orden aprobada. Devuelve el estado, el texto y, si hay, una candidata para la cola. */
+async function cumplir(d: OrdenDecidida, ahora: Date): Promise<{ estado: EstadoMano | "aprobada"; texto: string; referencia: string | null; candidata: Candidato | null }> {
+  const o = d.orden;
+  if (o.tipo === "recontactar" || o.tipo === "lanzar_campana") {
+    const r = await ejecutarOrdenDeCampana(o, ahora);
+    return { estado: r.estado, texto: r.texto, referencia: r.campanaId ? `campaigns:${r.campanaId}` : null, candidata: null };
+  }
+  if (o.tipo === "subir_plantilla") {
+    return { estado: "aprobada", texto: "Va a la cola de la empresa: la redacta un rol y la revisa otro. Subirla a Meta todavía no está conectado: queda en «Para tu OK».", referencia: null, candidata: candidatoDePlantilla(o, ahora) };
+  }
+  if (o.tipo === "cambiar_bot") return { estado: "sin_efecto", texto: "La mano que activa versiones del bot todavía no está conectada.", referencia: null, candidata: null };
+  return { estado: "sin_efecto", texto: "Esta orden no tiene mano conectada.", referencia: null, candidata: null };
+}
+
+/**
+ * Un latido del Cerebro: mirar, recordar, decidir, frenos, ejecutar, aprender y contar. Después corre el
+ * turno de la empresa con el planificador del Director votado por el directorio. Nunca tira error por una
+ * lectura que falle; los topes de gasto y el horario de la empresa siguen en `correrTurno`.
+ */
+/** Tiempo máximo para cumplir las órdenes del motor (el resto del plazo queda para el turno de la empresa). */
+const PLAZO_MANOS_MS = 90_000;
+
+export async function latidoDelCerebro(origen: OrigenTurno, ahora: Date = new Date()): Promise<ResumenLatido> {
+  const inicio = Date.now();
+  // 1. Mirar.
+  const { sentidos, hoy } = await leerSentidos(ahora);
+  // 2. Recordar (y dejar la historia de hoy de cada línea para el escalón de mañana).
+  const [{ yaDecididas, conMemoria }] = await Promise.all([memoriaDeHoy(ahora), ...hoy.map((h) => guardarDiaDeLinea(h.rubro, h.linea, h.hoy, ahora))]);
+  // 3. Decidir (4. los frenos del arnés van adentro de cada decisión).
+  // Las órdenes del motor no gastan IA; el tope por tarea solo pesa en el voto de código (va en el turno).
+  const config = await leerConfigEmpresa().catch(() => null);
+  const decision = decidir({ sentidos, ahora, yaDecididas, permiteCodigo: false, topeTareaUsd: config?.topes.topeTareaUsd ?? TOPES_POR_DEFECTO.topeTareaUsd });
+
+  const informes: OrdenInforme[] = [];
+  const candidatosExtra: Candidato[] = [...candidatosDeCaptacion(sentidos, ahora)];
+  let novedades = 0;
+  // 5. Ejecutar, en el orden de prioridad (VITA primero).
+  for (const d of decision.ordenes) {
+    const o = d.orden;
+    if (!d.aprobada) {
+      const anotada = o.accionArnes && o.rubro ? await anotarAccion({ accion: o.accionArnes, rubro: o.rubro, linea: o.lineaId ?? null, permitida: false, motivo: d.arnes && !d.arnes.permitida ? d.arnes.motivo : d.motivo, referencia: o.clave }, ahora) : false;
+      if (anotada || d.acta) novedades++;
+      await guardarOrden(o, d.quien, "rechazada", d.motivo, d.acta);
+      informes.push({ clave: o.clave, titulo: o.titulo, organo: o.organo, rubro: o.rubro, quien: d.quien, estado: "rechazada", resultado: d.motivo });
+      continue;
+    }
+    if (Date.now() - inicio > PLAZO_MANOS_MS) {
+      // Sin tiempo: no se guarda, así el próximo latido la vuelve a decidir.
+      informes.push({ clave: o.clave, titulo: o.titulo, organo: o.organo, rubro: o.rubro, quien: d.quien, estado: "sin_efecto", resultado: "Sin tiempo en este latido: sigue en el próximo." });
+      continue;
+    }
+    const r = await cumplir(d, ahora);
+    if (r.candidata) candidatosExtra.push(r.candidata);
+    if (r.estado !== "rechazada") novedades++;
+    await guardarOrden(o, d.quien, r.estado, `${d.motivo} ${r.texto}`, d.acta, r.referencia);
+    informes.push({ clave: o.clave, titulo: o.titulo, organo: o.organo, rubro: o.rubro, quien: d.quien, estado: r.estado, resultado: r.texto });
+  }
+
+  // El turno de la empresa: roles y agente de código, con el voto del directorio para lo grande.
+  const actas: ActaDeOrden[] = [];
+  const opciones: OpcionesTurno = {
+    inicio,
+    candidatosExtra,
+    planificador: (e, c) => planConDirectorio({ costoPorTipo: c.porTipo, topeTareaUsd: c.topeTareaUsd, ahora }, actas)(e),
+  };
+  let turno: ResumenTurno;
+  try {
+    turno = await correrTurno(origen, ahora, opciones);
+  } catch (e) {
+    turno = { corrio: false, motivo: `El turno de la empresa falló: ${(e as Error)?.message ?? "error"}`.slice(0, 300), turnoId: null, asignadas: 0, entregadas: 0, gastoUsd: { gemini: 0, claude: 0 }, avisos: [] };
+  }
+  for (const a of actas) {
+    await guardarOrden(a.orden, "directorio", a.acta.aprobada ? "aprobada" : "rechazada", a.acta.resumen, a.acta);
+    novedades++;
+  }
+
+  // 6. Aprender (una vez por día y rubro con la autonomía prendida).
+  const aprendido: string[] = [];
+  for (const r of sentidos.rubros) {
+    if (!r.autonomiaEncendida) continue;
+    const t = await aprenderDelRubro(r.rubro, ahora).catch(() => null);
+    if (t) aprendido.push(t);
+  }
+
+  // 7. Contar: una línea en la bitácora, solo si algo cambió.
+  const partes = [decision.resumen];
+  if (actas.length) partes.push(`El directorio votó ${actas.length} ${actas.length === 1 ? "cambio grande" : "cambios grandes"} del plan del Director.`);
+  if (turno.corrio) partes.push(`La empresa asignó ${turno.asignadas} y entregó ${turno.entregadas}.`);
+  const resumen = partes.join(" ");
+  if (novedades > 0 || (turno.corrio && (turno.asignadas > 0 || turno.entregadas > 0))) {
+    anotarAlTerminar({
+      pieza: "empresa",
+      rol: ROL_ORQUESTADOR,
+      queHizo: resumen.slice(0, 900),
+      pendiente: decision.avisos.length ? decision.avisos.join(" ").slice(0, 600) : null,
+      referencia: `latido:${diaArgentino(ahora)}`,
+    });
+  }
+
+  return {
+    ...turno,
+    cerebro: { resumen, ordenes: informes, avisos: decision.avisos, actasDelDirectorio: actas.length, aprendizaje: aprendido, fallas: sentidos.fallas, conMemoria },
+  };
+}
