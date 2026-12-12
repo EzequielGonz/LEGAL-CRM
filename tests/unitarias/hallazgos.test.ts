@@ -126,7 +126,7 @@ test("09 un fallo al abrir el historial se propaga", async () => {
     limit: () => consulta,
     returns: async <T>() => ({ data: null as T | null, error: { message: "fallo" } }),
   };
-  await assert.rejects(ultimosMensajes({ from: () => consulta }, "chat-ficticio"), /No se pudo cargar el historial/);
+  await assert.rejects(ultimosMensajes({ from: () => consulta } as unknown as Parameters<typeof ultimosMensajes>[0], "chat-ficticio"), /No se pudo cargar el historial/);
 });
 
 test("10 quitar el logo devuelve null y lo guarda", async () => {

@@ -16,7 +16,7 @@ test("el hilo pide los últimos 300, en orden descendente, con las columnas que 
     limit: (n: number) => ((llamadas.limit = n), q),
     returns: () => Promise.resolve({ data: [{ id: "b" }, { id: "a" }], error: null }),
   };
-  const filas = await ultimosMensajes({ from: () => q }, "conv-ficticia");
+  const filas = await ultimosMensajes({ from: () => q } as Parameters<typeof ultimosMensajes>[0], "conv-ficticia");
   assert.deepEqual(filas.map((f) => f.id), ["a", "b"]);
   assert.equal(llamadas.limit, LIMITE_HILO);
   assert.deepEqual(llamadas.order, ["created_at", false]);

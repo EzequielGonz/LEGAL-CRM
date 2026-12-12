@@ -127,6 +127,9 @@ export function filasDeResultados<T>({ data, error }: { data: T[] | null; error:
   return data ?? [];
 }
 
+type PersonaContactada = { contact_id: string; campana: string; estado: string; sent_at: string | null; nombre: string | null; telefono: string | null };
+type UltimaRespuesta = { conversation_id: string; created_at: string; body: string | null };
+
 type Db = ReturnType<typeof createAdminClient>;
 
 async function nombresDe(s: Db, tabla: "campaigns" | "imported_bases", ids: string[]): Promise<Map<string, string>> {
@@ -257,9 +260,9 @@ export async function leerResultados(d: { rubroId: string; areas: string[]; ver:
     const args = { p_areas: d.areas, p_desde: desde?.toISOString() ?? null, p_hasta: hasta?.toISOString() ?? null };
     const [envios, origen] = await Promise.all([
       s.rpc("resultados_contactados", args, { count: "exact" })
-        .order("sent_at", { ascending: false, nullsFirst: false }).order("contact_id").range(de, a),
+        .order("sent_at", { ascending: false, nullsFirst: false }).order("contact_id").range(de, a).returns<PersonaContactada[]>(),
       s.rpc("resultados_envios", args).select("campana")
-        .order("sent_at", { ascending: false, nullsFirst: false }).order("id").limit(TOPE_CONTACTADOS),
+        .order("sent_at", { ascending: false, nullsFirst: false }).order("id").limit(TOPE_CONTACTADOS).returns<{ campana: string }[]>(),
     ]);
     const ESTADO: Record<string, string> = { enviado: "Enviado", entregado: "Entregado", leido: "Leído", respondio: "Respondió" };
     const lista = filasDeResultados(envios);
@@ -285,7 +288,7 @@ export async function leerResultados(d: { rubroId: string; areas: string[]; ver:
   const args = { p_areas: d.areas, p_desde: desde?.toISOString() ?? null, p_hasta: hasta?.toISOString() ?? null };
   const consulta = () => s.rpc("resultados_respondieron", args, { count: "exact" })
     .order("created_at", { ascending: false }).order("conversation_id");
-  const [detalle, muestra] = await Promise.all([consulta().range(de, a), consulta().select("conversation_id").limit(600)]);
+  const [detalle, muestra] = await Promise.all([consulta().range(de, a).returns<UltimaRespuesta[]>(), consulta().select("conversation_id").limit(600).returns<Pick<UltimaRespuesta, "conversation_id">[]>()]);
   const mensajes = filasDeResultados(detalle);
   const idsOrigen = filasDeResultados(muestra).map(m => m.conversation_id as string);
   const pagina = mensajes.map(m => m.conversation_id as string);
