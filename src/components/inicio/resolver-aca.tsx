@@ -1,5 +1,6 @@
 "use client";
 
+import { Boton } from "@/components/premium/boton";
 import { useId, useState } from "react";
 import type { SlugPerfil } from "@/lib/marca";
 import type { ClaveLista } from "@/lib/resumen/lista-reglas";
@@ -16,10 +17,10 @@ export function ResolverAca({ slug, clave, titulo, hrefLista, etiqueta = "Resolv
   return (
     <div className="hy-resolver">
       {/* 11/12: es la única acción de la fila (antes, «Resolver acá» más un botón que hacía casi lo mismo). */}
-      <button type="button" className={`pm-boton pm-boton--${primario ? "primario" : "secundario"}`} aria-expanded={abierto} aria-controls={abierto ? id : undefined} onClick={() => setAbierto((v) => !v)}>
+      <Boton variante={abierto ? "fantasma" : primario ? "primario" : "secundario"} aria-expanded={abierto} aria-controls={abierto ? id : undefined} onClick={() => setAbierto((v) => !v)}>
         {abierto ? "Cerrar" : etiqueta}
         <span className="sr-only"> · {titulo}</span>
-      </button>
+      </Boton>
       {abierto ? (
         <div id={id} className="hy-resolver__cuerpo">
           <ListaEnLugar slug={slug} clave={clave} pedido={`Ayudame con esto: ${titulo}.`} hrefPantalla={hrefLista} />

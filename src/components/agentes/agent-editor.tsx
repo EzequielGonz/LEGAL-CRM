@@ -1,5 +1,6 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useState } from "react";
 import type { AiAgent } from "@/lib/supabase/database.types";
 
@@ -80,7 +81,7 @@ export function AgentEditor({ agent }: { agent: AiAgent }) {
       <button type="button"
         onClick={save}
         disabled={saving}
-        className="btn-gold"
+        aria-busy={saving} className={clasesBoton("secundario")}
       >
         {saving ? "Guardando..." : "Guardar cambios"}
       </button>

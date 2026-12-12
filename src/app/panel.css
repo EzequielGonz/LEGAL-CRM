@@ -351,7 +351,7 @@ h1, h2, h3 {
 /* =====================================================================
    2. Inicio y Perfiles (pantallas de entrada)
    ===================================================================== */
-.escena-oscura::before {
+.escena-oscura:not(.sala-perfil)::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -365,22 +365,6 @@ h1, h2, h3 {
   position: relative;
   z-index: 1;
 }
-/* Perfiles: la sala toma la paleta del perfil elegido */
-.escena-oscura.sala-perfil {
-  background: rgb(var(--c-slate-950));
-  transition: background-color 0.4s ease;
-}
-.sala-perfil .sala-pared {
-  background:
-    radial-gradient(70% 55% at 50% 0%, rgb(var(--c-slate-800) / 0.55), transparent 70%),
-    linear-gradient(180deg, rgb(var(--c-slate-950)), color-mix(in srgb, rgb(var(--c-slate-900)) 70%, #000) 80%);
-}
-.sala-perfil .sala-piso {
-  background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.06), transparent 2px),
-    linear-gradient(180deg, color-mix(in srgb, rgb(var(--c-slate-950)) 80%, #000), #050505 100%);
-}
-
 /* Accesos de Inicio: superficie translúcida; al pasar, solo cambia el borde */
 .tarjeta-luz {
   position: relative;

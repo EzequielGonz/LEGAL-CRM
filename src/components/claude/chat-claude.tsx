@@ -10,6 +10,7 @@
  * búsqueda web opcional, dictado por voz, modelo (de la API de modelos) y esfuerzo.
  * Celular primero: una columna y la lista en un cajón.
  */
+import { clasesBoton } from "@/components/premium/boton";
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ESFUERZOS, NOMBRE_ESFUERZO, type Esfuerzo } from "@/lib/claude/modelos";
 import { usdCorto } from "@/lib/claude/precios";
@@ -1375,11 +1376,11 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
             </>
           ) : null}
           {generando ? (
-            <button type="button" className="cl-enviar cl-enviar-parar" aria-label="Detener la respuesta" title="Detener la respuesta" onClick={() => corte.current?.abort()}>
+            <button type="button" className="cl-enviar pm-boton pm-boton--peligro" aria-label="Detener la respuesta" title="Detener la respuesta" onClick={() => corte.current?.abort()}>
               <Icono nombre="parar" tamano={18} />
             </button>
           ) : (
-            <button type="submit" className="cl-enviar" aria-label="Enviar" title="Enviar (Enter)" disabled={bloqueado || (!texto.trim() && adjuntos.length === 0)}>
+            <button type="submit" className="cl-enviar pm-boton pm-boton--primario" aria-label="Enviar" title="Enviar (Enter)" disabled={bloqueado || (!texto.trim() && adjuntos.length === 0)}>
               <Icono nombre="enviar" tamano={18} />
             </button>
           )}
@@ -1433,7 +1434,7 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
         </div>
 
         <div className="cl-lado-scroll">
-          <button type="button" className="cl-nuevo" onClick={chatNuevo} disabled={generando}>
+          <button type="button" className="cl-nuevo pm-boton pm-boton--secundario" onClick={chatNuevo} disabled={generando}>
             <Icono nombre="nuevo" />
             <span>Nuevo chat</span>
             <kbd className="cl-kbd" aria-label="atajo Control más N">Ctrl N</kbd>
@@ -1662,7 +1663,7 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
             {chatId && !enAgente && !editandoTitulo ? (
               <button
                 type="button"
-                className="cl-icono-boton"
+                className={clasesBoton("icono")}
                 aria-label="Cambiar el nombre del chat"
                 title="Cambiar el nombre"
                 onClick={() => {
@@ -1674,7 +1675,7 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
               </button>
             ) : null}
             <div className="cl-menu-wrap">
-              <button ref={botonMas} type="button" className="cl-icono-boton" aria-haspopup="menu" aria-expanded={menuCab} aria-label="Más opciones" title="Más opciones" onClick={() => setMenuCab((v) => !v)}>
+              <button ref={botonMas} type="button" className={clasesBoton("icono")} aria-haspopup="menu" aria-expanded={menuCab} aria-label="Más opciones" title="Más opciones" onClick={() => setMenuCab((v) => !v)}>
                 <Icono nombre="mas" />
               </button>
               {menuCab ? (
@@ -1781,17 +1782,17 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
                   </select>
                 </div>
                 <div className="cl-ajustes-fila">
-                  <button type="button" className="cl-boton cl-boton-fuerte" disabled={preparando} onClick={() => void prepararAgente()}>
+                  <button type="button" className={clasesBoton("secundario")} aria-busy={preparando} disabled={preparando} onClick={() => void prepararAgente()}>
                     {preparando ? "Preparando…" : agenteListo ? "Actualizar agente" : "Preparar agente"}
                   </button>
-                  <button type="button" className="cl-boton" onClick={() => setPrepararAbierto(false)}>
+                  <button type="button" className={clasesBoton("fantasma")} onClick={() => setPrepararAbierto(false)}>
                     Cerrar
                   </button>
                 </div>
               </>
             ) : (
               <div className="cl-ajustes-fila">
-                <button type="button" className="cl-boton" onClick={() => setPrepararAbierto(false)}>
+                <button type="button" className={clasesBoton("fantasma")} onClick={() => setPrepararAbierto(false)}>
                   Cerrar
                 </button>
               </div>
@@ -1912,7 +1913,7 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
                 </div>
               ))}
             </dl>
-            <button type="button" className="cl-boton cl-boton-fuerte" autoFocus onClick={() => setAyuda(false)}>
+            <button type="button" className={clasesBoton("primario")} autoFocus onClick={() => setAyuda(false)}>
               Cerrar
             </button>
           </div>
@@ -1944,10 +1945,10 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
           </select>
         </div>
         <div className="cl-ajustes-fila">
-          <button type="button" className="cl-boton cl-boton-fuerte" onClick={() => void guardarAjustes()}>
+          <button type="button" className={clasesBoton("primario")} onClick={() => void guardarAjustes()}>
             {chatId ? "Guardar" : "Listo"}
           </button>
-          <button type="button" className="cl-boton" onClick={() => setAjustesAbiertos(false)}>
+          <button type="button" className={clasesBoton("fantasma")} onClick={() => setAjustesAbiertos(false)}>
             Cerrar
           </button>
         </div>
@@ -1972,10 +1973,10 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
             </label>
             <textarea id="cl-edicion" className="cl-input cl-edicion-texto" rows={3} value={textoEdicion} autoFocus onChange={(e) => setTextoEdicion(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setEditandoId(null)} />
             <div className="cl-ajustes-fila">
-              <button type="submit" className="cl-boton cl-boton-fuerte" disabled={!textoEdicion.trim()}>
+              <button type="submit" className={clasesBoton("primario")} disabled={!textoEdicion.trim()}>
                 Guardar y reenviar
               </button>
-              <button type="button" className="cl-boton" onClick={() => setEditandoId(null)}>
+              <button type="button" className={clasesBoton("fantasma")} onClick={() => setEditandoId(null)}>
                 Cancelar
               </button>
             </div>

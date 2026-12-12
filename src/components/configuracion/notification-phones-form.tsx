@@ -1,5 +1,6 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -63,7 +64,7 @@ export function NotificationPhonesForm({ phones }: { phones: NotificationPhone[]
       </ul>
 
       {!open ? (
-        <button type="button" onClick={() => setOpen(true)} className="text-xs font-medium text-blue-600 hover:underline">
+        <button type="button" onClick={() => setOpen(true)} className={clasesBoton("secundario", "sm")}>
           + Agregar número
         </button>
       ) : (
@@ -89,10 +90,10 @@ export function NotificationPhonesForm({ phones }: { phones: NotificationPhone[]
             />
           </label>
           <div className="flex gap-2">
-            <button type="submit" disabled={saving} className="btn-gold-sm">
+            <button type="submit" disabled={saving} aria-busy={saving} className={clasesBoton("secundario", "sm")}>
               Guardar
             </button>
-            <button type="button" onClick={() => setOpen(false)} className="text-xs text-slate-500">
+            <button type="button" onClick={() => setOpen(false)} className={clasesBoton("fantasma", "sm")}>
               Cancelar
             </button>
           </div>

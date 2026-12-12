@@ -12,7 +12,7 @@ const TOPES = {
   coloresSueltos: 489, // #rrggbb dentro de .tsx (12/12: 518 → 489)
   outlineNone: 5, // outline: none / 0 en las hojas de estilo
   familiasDeLetra: 6, // declaraciones font-family distintas (12/12: 16 → 6)
-  importantes: 284, // !important en las hojas de estilo (12/12: 319 → 284)
+  importantes: 241, // !important en las hojas de estilo (12/12: 319 → 241)
 };
 
 function archivos(dir: string, ext: string, out: string[] = []): string[] {

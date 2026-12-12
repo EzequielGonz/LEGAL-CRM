@@ -105,7 +105,7 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
             </p>
           ) : (
             <>
-              <FilasDecidir filas={visibles} slug={d.slug} />
+              <FilasDecidir filas={visibles} slug={d.slug} destacar={!graveArriba || !d.franja.href || !d.franja.accion} />
               {resto.length > 0 ? (
                 <VerMas cerrado={`Ver ${resto.length === 1 ? "una más" : `${resto.length} más`}`}>
                   <FilasDecidir filas={resto} slug={d.slug} />
@@ -152,10 +152,10 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
   );
 }
 
-function FilasDecidir({ filas, slug }: { filas: FilaDecidir[]; slug: SlugPerfil }) {
+function FilasDecidir({ filas, slug, destacar = false }: { filas: FilaDecidir[]; slug: SlugPerfil; destacar?: boolean }) {
   return (
     <ul className="hy-decidir">
-      {filas.map((f) => (
+      {filas.map((f, i) => (
         <li key={f.clave}>
           <span className="hy-quien">
             <strong>{f.titulo}</strong>
@@ -165,9 +165,9 @@ function FilasDecidir({ filas, slug }: { filas: FilaDecidir[]; slug: SlugPerfil 
               enlace a la pantalla completa adentro); si no, lleva a la lista. Antes había dos casi iguales. */}
           <span className="hy-acciones">
             {f.enLugar ? (
-              <ResolverAca slug={slug} clave={f.enLugar} titulo={f.titulo} hrefLista={f.href} etiqueta={f.boton} primario={f.urgencia === 1} />
+              <ResolverAca slug={slug} clave={f.enLugar} titulo={f.titulo} hrefLista={f.href} etiqueta={f.boton} primario={destacar && i === 0} />
             ) : (
-              <Boton href={f.href} variante={f.urgencia === 1 ? "primario" : "secundario"}>
+              <Boton href={f.href} variante={destacar && i === 0 ? "primario" : "secundario"}>
                 {f.boton}
                 <span className="sr-only"> · {f.titulo}</span>
               </Boton>

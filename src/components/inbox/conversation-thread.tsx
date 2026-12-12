@@ -1,5 +1,6 @@
 "use client";
 
+import { Boton, clasesBoton } from "@/components/premium/boton";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { estadoDeVentana, type EstadoVentana } from "@/lib/inbox/ventana-24h";
 import type { Area, Message } from "@/lib/supabase/database.types";
@@ -262,7 +263,7 @@ export function ConversationThread({
               <SourceBadge source={contact.source} />
             </span>
             <Pastilla estado={aiOn ? "ok" : "atencion"}>{aiOn ? "Atiende el agente IA" : "Responde una persona"}</Pastilla>
-            <button type="button" onClick={() => setFichaAbierta((v) => !v)} aria-expanded={fichaAbierta} aria-controls="cc-panel-ficha" className="tactil rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 xl:hidden">
+            <button type="button" onClick={() => setFichaAbierta((v) => !v)} aria-expanded={fichaAbierta} aria-controls="cc-panel-ficha" className={`cc-ver-ficha ${clasesBoton("secundario", "sm")}`}>
               {fichaAbierta ? "Cerrar ficha" : "Ver ficha"}
             </button>
           </div>
@@ -364,7 +365,7 @@ export function ConversationThread({
           {archivo && (
             <p className="cc-adjunto mb-2 flex items-center gap-2 text-xs text-slate-700">
               Adjunto: {archivo.name}
-              <button type="button" onClick={() => { setArchivo(null); if (fileRef.current) fileRef.current.value = ""; }} className="underline">Quitar</button>
+              <button type="button" onClick={() => { setArchivo(null); if (fileRef.current) fileRef.current.value = ""; }} className={clasesBoton("fantasma", "sm")}>Quitar</button>
             </p>
           )}
           {ventana.aviso && (
@@ -412,16 +413,16 @@ export function ConversationThread({
               aria-label="Mensaje"
               className="cc-campo min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
             />
-            <label className="cc-adjuntar tactil inline-flex cursor-pointer items-center rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700 hover:bg-slate-50" title="Adjuntar foto, video o PDF">
+            <label className="cc-adjuntar pm-boton pm-boton--icono" title="Adjuntar foto, video o PDF">
               <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
                 <path d="m20.5 11.5-8.1 8.1a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8" />
               </svg>
               <span className="sr-only">Adjuntar foto, video o PDF</span>
               <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/3gpp,video/quicktime,application/pdf,.pdf" className="sr-only" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />
             </label>
-            <button onClick={handleSend} disabled={sending} className="cc-enviar">
-              {sending ? "Enviando..." : "Enviar"}
-            </button>
+            <Boton variante={ventana.aviso ? "secundario" : "primario"} onClick={handleSend} deshabilitado={!draft.trim() && !archivo} cargando={sending}>
+              {sending ? "Enviando…" : "Enviar"}
+            </Boton>
           </div>
         </div>
       </div>
@@ -430,7 +431,7 @@ export function ConversationThread({
         id="cc-panel-ficha"
         className={`cc-panel-ficha ${fichaAbierta ? "block" : "hidden"} absolute inset-y-0 right-0 z-20 w-full max-w-sm overflow-y-auto border-l border-slate-200 bg-white p-4 shadow-2xl xl:static xl:z-auto xl:block xl:w-80 xl:max-w-none xl:shrink-0 xl:shadow-none`}
       >
-        <button type="button" onClick={() => setFichaAbierta(false)} className="tactil mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-slate-800 underline xl:hidden">
+        <button type="button" onClick={() => setFichaAbierta(false)} className={`cc-ver-ficha mb-3 ${clasesBoton("fantasma")}`}>
           Cerrar ficha y volver al chat
         </button>
         {ficha && <div className="mb-5">{ficha}</div>}

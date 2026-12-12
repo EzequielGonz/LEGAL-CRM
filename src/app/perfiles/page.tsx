@@ -5,7 +5,6 @@ import { type MarcaTarjeta } from "@/components/perfiles/perfil-selector";
 import { SelectorPerfilesPC } from "@/components/perfiles/selector-pc";
 import { AccesosCentrales } from "@/components/perfiles/accesos-centrales";
 import "@/components/perfiles/accesos-centrales.css";
-import { SalaLampara } from "@/components/ui/lampara-dibujo";
 import { MarcaPanel } from "@/components/ui/marca-panel";
 import { leerRubrosActivos, loadPerfiles, type RubroRow } from "@/lib/perfiles-stats";
 import { AREAS_DE_PERFIL, resumenCifrasConMemoria, type ResumenCifras } from "@/lib/cartera-servidor";
@@ -45,7 +44,6 @@ export default async function PerfilesPage(props: { searchParams: Promise<{ next
       {/* 11/12: entrada 3D liviana de las tarjetas, una vez por sesión (como el ingreso); el script corre antes de pintar. */}
       <script dangerouslySetInnerHTML={{ __html: SCRIPT_ENTRADA_PERFILES }} />
       <EntradaPerfiles />
-      <SalaLampara />
       {/* 13/11: las tarjetas se inclinan con el cursor, como las cifras del panel. */}
       <main id="perfiles" className="escena-capa relative w-full max-w-6xl">
         {/* 15/11: las tarjetas se actualizan solas (cada 20 s y al volver a la pestaña) desde el selector;
@@ -84,7 +82,7 @@ export default async function PerfilesPage(props: { searchParams: Promise<{ next
         </Suspense>
         {/* 22/11: el asistente general vive en /asistente (Jarvis) y el laboratorio de bots en /laboratorio; nada se borró. */}
         <div className="mt-12 flex items-center justify-center gap-6 text-sm">
-          <LogoutButton className="escena-gris hover:!text-white" />
+          <LogoutButton className="escena-gris" />
         </div>
       </main>
     </div>

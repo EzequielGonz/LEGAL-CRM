@@ -42,16 +42,16 @@ html :is(.cc-fila, .cc-ficha, .cc-cabecera-chat) .avatar-ficha {
 }
 html .cc-fila[aria-current="page"] {
   box-shadow: inset 4px 0 0 rgb(var(--c-gold-500)), inset 0 0 0 1px rgb(var(--c-gold-500) / 0.3) !important;
-  background: linear-gradient(90deg, rgb(var(--c-gold-500) / 0.14), transparent) !important;
+  background: var(--e-oro-suave);
 }
 html[data-modo="claro"] .cc-fila[aria-current="page"] {
   box-shadow: inset 4px 0 0 rgb(var(--c-gold-600)), inset 0 0 0 1px rgb(var(--c-gold-600) / 0.3) !important;
-  background: linear-gradient(90deg, rgb(var(--c-gold-600) / 0.1), transparent) !important;
+  background: var(--e-oro-suave);
 }
 
-/* Raya bajo los títulos: dorado a dorado (antes terminaba en rosa). */
+/* La ubicación y el peso distinguen el título. */
 html .lienzo-contenido h1:not(.sr-only):not(.vv-cartel__titulo)::after {
-  background: linear-gradient(90deg, rgb(var(--c-gold-400)), rgb(var(--c-gold-600) / 0.35));
+  content: none;
 }
 
 /* Barras fuera de las cajas: sin violeta. */
@@ -160,11 +160,10 @@ html [data-tema="neutro"] { --c-slate-400: 98 106 118; }
 :is(.pin-tarjeta, .escena-oscura, .lampara-escena, .jv-escenario) .vv-cartel__titulo { color: #f6f4ee; }
 :is(.pin-tarjeta, .escena-oscura, .lampara-escena, .jv-escenario) .vv-cartel__ante { color: rgb(246 244 238 / 0.72); }
 :is(.pin-tarjeta, .escena-oscura, .lampara-escena, .jv-escenario) .vv-cartel__ante .vv-p:last-child { color: #f6f4ee; }
-.escena-oscura .escena-gris { color: rgb(246 244 238 / 0.74) !important; }
+.escena-oscura .escena-gris { color: var(--e-texto-2, rgb(246 244 238 / 0.74)); }
 /* «Cerrar sesión» en Perfiles: la regla de arriba le ganaba al hover; vuelve a ponerse blanco al pasar o con foco. */
-.escena-oscura .escena-gris:is(:hover, :focus-visible) { color: #fff !important; }
-
-/* Vidrio de Hoy: la nota chica («2 urgentes») daba 3,5:1. */
+html[data-modo="oscuro"] .escena-oscura .escena-gris:is(:hover, :focus-visible) { color: #fff !important; }
+html[data-modo="claro"] .escena-oscura .escena-gris:is(:hover, :focus-visible) { color: var(--e-oro-texto); }
 
 /* Etiqueta de perfil de Jarvis: blanca sobre color daba 2,9:1; ahora sobre placa oscura. */
 .jv-perfil-et { background: rgb(10 11 16 / 0.55); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22); color: #fff; }
@@ -389,7 +388,7 @@ html[data-modo="oscuro"] [data-tema] {
   flex: none;
   border-radius: 50%;
   color: var(--e-oro);
-  background: radial-gradient(circle at 50% 30%, var(--e-oro-suave), transparent 72%);
+  background: transparent;
 }
 .md-medallon svg { position: absolute; inset: 0; overflow: visible; }
 .md-medallon__pista { stroke: currentColor; opacity: 0.2; }
@@ -472,14 +471,16 @@ html[data-modo="oscuro"] [data-tema] {
 .hy-cifra {
   position: relative;
   gap: 4px;
-  padding: 14px 16px 12px;
-  border-radius: 16px;
+  padding: 12px 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border-radius: 12px;
   border: 1px solid var(--e-aro);
-  background: radial-gradient(120% 90% at 100% 0%, var(--e-oro-suave), transparent 60%), rgb(var(--d-tarjeta));
+  background: var(--e-superficie);
   box-shadow: var(--e-brillo), var(--e-sombra);
   transition: border-color 150ms ease, transform 150ms ease;
 }
-.hy-cifra:focus-visible { outline: 2px solid var(--e-oro); outline-offset: 3px; }
+.hy-cifra:focus-visible { outline: 2px solid var(--e-aro-fuerte); outline-offset: 2px; }
 .hy-cifra__valor { font-family: var(--d-f-titulo); font-size: 1.75rem; font-weight: 600; letter-spacing: -0.03em; line-height: 1.05; }
 .hy-cifra__nombre { font-size: 0.875rem; font-weight: 600; color: var(--d-texto); text-decoration: none; padding-right: 26px; }
 .hy-cifra__ver { font-size: 0.875rem; font-weight: 600; color: var(--e-oro-texto); }
@@ -523,4 +524,269 @@ html[data-modo="claro"] li.perfil-pc { border-color: var(--e-aro); }
   .md-medallon__arco { animation: none; }
   .qs__boton, .hy-cifra { transition: none; }
   .hy-cifra:hover { transform: none; }
+}
+
+/* Panel operativo. El acento de la marca queda en su insignia. El oro de las
+   acciones y el contraste de las superficies no dependen del perfil activo. */
+html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina) {
+  --t-cifra: 2rem;
+  --e-fondo: #e4edf3;
+  --e-superficie: #ffffff;
+  --e-superficie-2: #f1f4f6;
+  --e-borde: #ccd4da;
+  --e-control: #68737d;
+  --e-texto: #19232d;
+  --e-texto-2: #455460;
+  --e-oro: #dfb966;
+  --e-oro-texto: #714d0c;
+  --e-tinta-oro: #201a0f;
+  --e-oro-suave: #f5edda;
+  --e-aro-fuerte: #805b15;
+  --e-aro: var(--e-borde);
+  --e-ok: #146342;
+  --e-aviso: #884607;
+  --e-error: #933c21;
+  --e-info: #215889;
+  --e-sombra: 0 6px 16px -8px rgb(22 32 46 / 0.22);
+  --e-brillo: 0 0 transparent;
+  --e-curva: cubic-bezier(0.2, 0.75, 0.3, 1);
+  --d-texto: var(--e-texto);
+  --d-texto-2: var(--e-texto-2);
+  --d-texto-3: var(--e-texto-2);
+  --d-linea: var(--e-borde);
+  --d-acento-texto: var(--e-oro-texto);
+  --c-slate-400: 83 97 110;
+  --c-slate-500: 69 84 96;
+  isolation: isolate;
+  background: var(--e-fondo);
+  color: var(--e-texto);
+  font-variant-numeric: tabular-nums;
+}
+html[data-modo="oscuro"] :is(.marco-panel, .sala-perfil, .cl-pagina) {
+  --e-fondo: #0d1016;
+  --e-superficie: #171b22;
+  --e-superficie-2: #222832;
+  --e-borde: #353c47;
+  --e-control: #929eac;
+  --e-texto: #f5f4f0;
+  --e-texto-2: #bdc5cf;
+  --e-oro-texto: #e8c985;
+  --e-oro-suave: #30291c;
+  --e-aro-fuerte: #e8c985;
+  --e-ok: #91dab2;
+  --e-aviso: #f3c37f;
+  --e-error: #eda382;
+  --e-info: #a4ccf5;
+  --e-sombra: 0 8px 24px -12px rgb(0 0 0 / 0.58);
+  --c-slate-400: 172 182 194;
+  --c-slate-500: 189 197 207;
+  --d-tarjeta: 23 27 34;
+  --d-tarjeta-2: 34 40 50;
+  --superficie: 23 27 34;
+  --superficie-alta: 34 40 50;
+}
+
+/* Una sola capa fija. La bruma son trazos difusos sobre azul grisáceo.
+   En la noche los puntos miden de 1 a 1,6 px y nunca pasan del 22 % de blanco. */
+:is(.marco-panel, .sala-perfil, .cl-pagina)::before {
+  content: "";
+  position: fixed;
+  inset: -32px;
+  z-index: -1;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 840' preserveAspectRatio='none'%3E%3Cfilter id='b' x='-50%25' width='200%25' y='-100%25' height='300%25'%3E%3CfeGaussianBlur stdDeviation='44'/%3E%3C/filter%3E%3Cpath fill='white' opacity='.7' filter='url(%23b)' d='M-120 380 Q210 540 502 398 T1320 322 V910 H-120Z M-120 192 Q350 84 820 154 Q186 127 -120 280Z'/%3E%3C/svg%3E") center / cover no-repeat;
+}
+html[data-modo="oscuro"] :is(.marco-panel, .sala-perfil, .cl-pagina)::before {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='520' fill='none' stroke-linecap='round'%3E%3Cpath stroke='white' stroke-width='1.35' d='M29 90h.01M199 48h.01M85 389h.01M128 214h.01M253 327h.01M312 86h.01M386 271h.01M506 439h.01M545 225h.01M589 66h.01M357 492h.01M611 347h.01'/%3E%3Cpath stroke='%23f2cf84' stroke-width='1.6' d='M91 157h.01M192 463h.01M318 186h.01M426 371h.01M494 108h.01M603 468h.01'/%3E%3C/svg%3E") repeat;
+  opacity: 0.22;
+}
+@keyframes deriva-estelar {
+  from { transform: translate3d(-12px, 8px, 0); opacity: 0.17; }
+  to { transform: translate3d(16px, -12px, 0); opacity: 0.22; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-modo="oscuro"] :is(.marco-panel, .sala-perfil, .cl-pagina)::before {
+    animation: deriva-estelar 96s ease-in-out infinite alternate;
+  }
+}
+@media (forced-colors: active), print {
+  :is(.marco-panel, .sala-perfil, .cl-pagina)::before { content: none; }
+}
+
+/* Los niveles de lectura se repiten en Hoy, listados, formularios y detalle. */
+.marco-panel .lienzo-contenido { max-width: 1280px; margin-inline: auto; }
+html .marco-panel main#contenido h1:not(.sr-only),
+html .sala-perfil .vv-cartel__titulo {
+  color: var(--e-texto);
+  font-size: var(--t-2xl);
+  line-height: 1.2143;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  padding-bottom: 0;
+}
+html .sala-perfil :is(.vv-cartel__ante, .vv-cartel__ante .vv-p:last-child) { color: var(--e-texto-2); }
+html .marco-panel :is(.pm-tarjeta__titulo, .cc-ring__titulo, .hy-semana-fila__titulo, .grupo-ajustes > summary) {
+  color: var(--e-texto);
+  font-size: var(--t-lg);
+  font-weight: 600;
+  line-height: 1.444;
+}
+html .marco-panel :is(.pm-tarjeta, .d-tarjeta, .hy-cifra, .cc-ficha, .grupo-ajustes, .vv-celda, .kpi-hoy) {
+  background: var(--e-superficie);
+  border: 1px solid var(--e-borde);
+  border-radius: 12px;
+  box-shadow: var(--e-sombra);
+  color: var(--e-texto);
+  backdrop-filter: none;
+}
+html[data-modo="claro"] .marco-panel .vv-celda { --c-gold-400: 128 91 21; }
+html .marco-panel .hy-cifras { grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); }
+html .marco-panel .hy-cifra__valor { font-size: var(--t-cifra); line-height: 1.125; }
+html .marco-panel :is(.hy-cifra__ver, .menu-item[aria-current="page"], .pestana[aria-current="page"]) { color: var(--e-oro-texto); }
+html .marco-panel :is(.cc-ring__detalle, .hy-quien span, .hy-saludo, .vv-celda) { --vv-tinta: var(--e-texto); color: var(--e-texto-2); }
+html .marco-panel :is(.hy-saludo__hola, .hy-quien strong) { color: var(--e-texto); }
+html .marco-panel :is(.vv-celda, .d-tarjeta)::after { content: none; }
+html .marco-panel :is(.encabezado-panel, .barra-inferior, .barra-movil, .pestanas-seccion, #menu-perfil) {
+  background: var(--e-superficie);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  html .marco-panel :is(a.hy-cifra, a.d-tarjeta, a.kpi-hoy, .cc-ficha) {
+    transition: transform 180ms var(--e-curva), border-color 160ms ease;
+  }
+  html .marco-panel :is(a.hy-cifra, a.d-tarjeta, a.kpi-hoy, .cc-ficha):hover {
+    transform: perspective(900px) translateY(-2px) rotateX(1.5deg);
+    border-color: var(--e-control);
+  }
+}
+
+/* Una familia de acciones. Las clases de formularios anteriores siguen el
+   mismo contrato mientras se migran las acciones de cada pantalla. */
+html :is(.marco-panel, .cl-pagina, .sala-perfil) :is(.pm-boton, .btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm) {
+  --alto: 44px;
+  --relleno: 16px;
+  --fondo: var(--e-superficie);
+  --tinta: var(--e-texto);
+  --borde: var(--e-control);
+  --sobre: var(--e-superficie-2);
+  --tamano: var(--t-sm);
+  box-sizing: border-box;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--alto);
+  max-width: 100%;
+  padding: 8px var(--relleno);
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  background: var(--fondo);
+  color: var(--tinta);
+  font-size: var(--tamano);
+  font-weight: 500;
+  line-height: 1.43;
+  text-align: center;
+  text-decoration: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: none;
+  filter: none;
+  transition: border-color 160ms ease, transform 180ms var(--e-curva), box-shadow 180ms ease;
+}
+html :is(.marco-panel, .cl-pagina, .sala-perfil) :is(.pm-boton--sm, .btn-suave-sm, .btn-gold-sm) { --relleno: 12px; }
+html :is(.marco-panel, .cl-pagina, .sala-perfil) .pm-boton--lg { --alto: 48px; --relleno: 24px; --tamano: var(--t-base); }
+@media (min-width: 768px) and (pointer: fine) {
+  html .marco-panel table .pm-boton--sm { --alto: 36px; padding-block: 4px; }
+}
+html :is(.marco-panel, .cl-pagina, .sala-perfil) :is(.pm-boton--primario, .btn-gold) {
+  --fondo: var(--e-oro);
+  --borde: var(--e-aro-fuerte);
+  --tinta: var(--e-tinta-oro);
+  --sobre: #ebca84;
+  box-shadow: inset 0 -2px rgb(75 48 6 / 0.2);
+}
+html :is(.marco-panel, .cl-pagina, .sala-perfil) :is(.pm-boton--fantasma, .pm-boton--icono) {
+  --fondo: transparent;
+  --borde: transparent;
+}
+html :is(.marco-panel, .cl-pagina, .sala-perfil) .pm-boton--icono {
+  --relleno: 0;
+  width: var(--alto);
+  min-width: var(--alto);
+  height: var(--alto);
+  flex: none;
+}
+html :is(.marco-panel, .cl-pagina, .sala-perfil) .pm-boton--peligro {
+  --fondo: var(--e-superficie);
+  --tinta: var(--e-error);
+  --borde: var(--e-error);
+  --sobre: color-mix(in srgb, var(--e-error) 8%, var(--e-superficie));
+}
+@media (max-width: 767px), (pointer: coarse) {
+  html :is(.marco-panel, .cl-pagina, .sala-perfil) .pm-boton { --alto: 44px; --relleno: 12px; }
+  html :is(.marco-panel, .cl-pagina, .sala-perfil) .pm-boton--icono { --relleno: 0; }
+}
+html .marco-panel label.pm-boton:focus-within,
+html[data-modo] :is(.marco-panel, .cl-pagina, .sala-perfil) :is(.pm-boton, .btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm):focus-visible {
+  outline: 2px solid var(--e-aro-fuerte);
+  outline-offset: 2px;
+}
+html .marco-panel .pm-boton:is([aria-pressed="true"], [aria-selected="true"], [aria-expanded="true"]) {
+  background: var(--e-oro-suave);
+  border-color: var(--e-aro-fuerte);
+  color: var(--e-oro-texto);
+}
+@media (hover: hover) and (pointer: fine) {
+  html :is(.marco-panel, .cl-pagina, .sala-perfil) :is(.pm-boton, .btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm):hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--sobre);
+    color: var(--tinta);
+    border-color: var(--e-aro-fuerte);
+    box-shadow: var(--e-sombra);
+    filter: none;
+    transform: var(--boton-elevar, none);
+  }
+}
+html :is(.marco-panel, .cl-pagina, .sala-perfil) :is(.pm-boton, .btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm):active:not(:disabled, [aria-disabled="true"]) {
+  transform: var(--boton-presionar, none);
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.2);
+}
+html :is(.marco-panel, .cl-pagina, .sala-perfil) :is(.pm-boton, .btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm):is(:disabled, [aria-disabled="true"]) {
+  background: var(--e-superficie-2);
+  border-color: var(--e-borde);
+  color: var(--e-texto-2);
+  cursor: not-allowed;
+  opacity: 1;
+  transform: none;
+  box-shadow: none;
+}
+html :is(.marco-panel, .cl-pagina, .sala-perfil) .pm-boton[aria-busy="true"] { cursor: progress; }
+.pm-boton[aria-busy="true"] .pm-boton__icono { display: none; }
+.pm-boton[aria-busy="true"]::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+}
+@keyframes boton-cargando { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: no-preference) {
+  .pm-boton[aria-busy="true"]::before { animation: boton-cargando 800ms linear infinite; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.marco-panel, .cl-pagina, .sala-perfil) {
+    --boton-elevar: perspective(640px) translate3d(0, -1px, 3px);
+    --boton-presionar: translateY(1px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html :is(.marco-panel, .cl-pagina, .sala-perfil) :is(.pm-boton, .btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm) {
+    transition: none;
+  }
 }

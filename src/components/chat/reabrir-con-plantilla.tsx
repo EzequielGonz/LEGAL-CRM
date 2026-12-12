@@ -1,5 +1,6 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { armarVariables, preseleccionReapertura, type ModoComposicion } from "@/lib/chat/reapertura";
@@ -161,7 +162,7 @@ export function ReabrirConPlantilla({
 
   return (
     <>
-      <button type="button" onClick={abrir} className={variante === "chat" ? "rp-boton rp-boton--principal tactil" : "rp-boton rp-boton--ficha tactil"} aria-haspopup="dialog">
+      <button type="button" onClick={abrir} className={`rp-boton ${clasesBoton(variante === "chat" ? "primario" : "secundario", "sm")}`} aria-haspopup="dialog">
         Reabrir con plantilla
       </button>
       {aviso ? (
@@ -267,11 +268,11 @@ export function ReabrirConPlantilla({
             ) : null}
 
             <div className="rp-acciones">
-              <button type="button" onClick={() => setAbierto(false)} className="rp-boton rp-boton--secundario tactil">
+              <button type="button" onClick={() => setAbierto(false)} className={`rp-boton ${clasesBoton("fantasma")}`}>
                 Cancelar
               </button>
               {ctx && ctx.modo === "plantilla" && !ctx.bloqueo && opcion ? (
-                <button type="button" onClick={enviar} disabled={enviando || !armado || armado.faltan.length > 0} className="rp-boton rp-boton--principal tactil">
+                <button type="button" onClick={enviar} disabled={enviando || !armado || armado.faltan.length > 0} aria-busy={enviando} className={`rp-boton ${clasesBoton("primario")}`}>
                   {enviando ? "Enviando…" : "Confirmar y enviar"}
                 </button>
               ) : null}
