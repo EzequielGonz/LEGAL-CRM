@@ -26,7 +26,9 @@ import {
   COLOR_ESTADO_AGENTE,
   ENTRADA_LOBBY,
   ETIQUETA_ESTADO_AGENTE,
+  PISOS_OFICINA,
   PISOS_TORRE,
+  PISO_DE_ENTRADA,
   SALIDA_ASCENSOR,
   SALIDA_ESCALERA,
   agenteParaChat,
@@ -35,6 +37,7 @@ import {
   nombreCompleto,
   pisoTorre,
   pisoVecino,
+  pisosDeSede,
   plantaDePiso,
   resumenPiso,
   ultimaEntrega,
@@ -45,6 +48,8 @@ import {
   type PuntoDeVistaTorre,
 } from "@/lib/oficina/torre";
 import type { Joystick, LineaPiso } from "@/components/oficina/torre-3d";
+import { GUIAS, SEDES, type Guia, type Sede, type Visita } from "@/lib/oficina/ciudad";
+import { armarTablero, conDespachos, estiloDePiso, filasDeRanking, lideresDelTablero, type FilaResultados, type RankingParaTablero } from "@/lib/oficina/torre-vida";
 
 const Torre3D = dynamic(() => cargarConReintento(() => import("@/components/oficina/torre-3d")), {
   ssr: false,
@@ -79,6 +84,8 @@ export interface TorreOficinaProps {
   tablero: ReactNode;
   /** Tablero de la empresa, con la bitácora del Director. */
   empresa: ReactNode;
+  /** Captados y ventas por agente o equipo (tablero de resultados de la empresa). Sin datos: «Sin medir». */
+  resultados?: FilaResultados[] | null;
 }
 
 function detectarWebGL(): { ok: boolean; renderer: string | null } {
@@ -320,7 +327,23 @@ function PanelAgente({
 
 // --- Ascensor -----------------------------------------------------------------------------------
 
-function PanelAscensor({ abierto, actual, agentes, alElegir, alCerrar }: { abierto: boolean; actual: PisoTorreId; agentes: AgenteTorre[]; alElegir: (p: PisoTorreId) => void; alCerrar: () => void }) {
+function PanelAscensor({
+  abierto,
+  actual,
+  agentes,
+  alElegir,
+  alCerrar,
+  alSalir,
+}: {
+  abierto: boolean;
+  actual: PisoTorreId;
+  agentes: AgenteTorre[];
+  alElegir: (p: PisoTorreId) => void;
+  alCerrar: () => void;
+  alSalir: () => void;
+}) {
+  const sede = pisoTorre(actual).sede;
+  const otra: Sede = sede === "edificio" ? "oficina" : "edificio";
   const ref = useRef<HTMLElement>(null);
   const titulo = useId();
   useDialogo(abierto, ref, alCerrar);
@@ -328,7 +351,7 @@ function PanelAscensor({ abierto, actual, agentes, alElegir, alCerrar }: { abier
     <section ref={ref} className="tr-ascensor" data-abierto={abierto} role="dialog" aria-modal="true" aria-labelledby={titulo} aria-hidden={!abierto} inert={!abierto}>
       <header className="tr-panel-cab">
         <div>
-          <h2 id={titulo}>Ascensor</h2>
+          <h2 id={titulo}>Ascensor · {SEDES[sede].corto}</h2>
           <p className="tr-sec">Elegí a qué piso vas.</p>
         </div>
         <button type="button" className="tr-btn tr-btn-sec" onClick={alCerrar}>
@@ -336,7 +359,7 @@ function PanelAscensor({ abierto, actual, agentes, alElegir, alCerrar }: { abier
         </button>
       </header>
       <ol className="tr-botonera">
-        {[...PISOS_TORRE].reverse().map((p) => {
+        {[...pisosDeSede(sede)].reverse().map((p) => {
           const r = resumenPiso(agentes, p.id);
           const aca = p.id === actual;
           return (
@@ -355,6 +378,14 @@ function PanelAscensor({ abierto, actual, agentes, alElegir, alCerrar }: { abier
           );
         })}
       </ol>
+      <div className="tr-ascensor-pie">
+        <button type="button" className="tr-btn tr-btn-sec" onClick={() => alElegir(PISO_DE_ENTRADA[otra])}>
+          Ir a {otra === "oficina" ? "la Oficina de apoyo" : "la Torre"}
+        </button>
+        <button type="button" className="tr-btn tr-btn-sec" onClick={alSalir}>
+          Salir a la costanera
+        </button>
+      </div>
     </section>
   );
 }
@@ -471,42 +502,52 @@ function Palanca({ valor }: { valor: React.MutableRefObject<Joystick> }) {
 function TorrePlano({ agentes, actual, alAbrir, alIr }: { agentes: AgenteTorre[]; actual: PisoTorreId; alAbrir: (a: AgenteTorre) => void; alIr: ((p: PisoTorreId) => void) | null }) {
   return (
     <div className="tr-plano">
-      {[...PISOS_TORRE].reverse().map((p) => {
-        const propios = agentesDePisoTorre(agentes, p.id);
-        const r = resumenPiso(agentes, p.id);
-        return (
-          <section key={p.id} className="tr-plano-piso" aria-labelledby={`tr-plano-${p.id}`} data-actual={p.id === actual}>
-            <header>
-              <b className="tr-piso-num">{p.etiqueta}</b>
-              <div>
-                <h3 id={`tr-plano-${p.id}`}>{p.nombre}</h3>
-                <p className="tr-meta">
-                  {r.personas} personas · {r.trabajando} trabajando{r.esperanOk ? ` · ${r.esperanOk} en auditoría` : ""}
-                </p>
-              </div>
-              {alIr && (
-                <button type="button" className="tr-btn tr-btn-sec" onClick={() => alIr(p.id)}>
-                  Ir en 3D
-                </button>
-              )}
-            </header>
-            <ul>
-              {propios.map((a) => (
-                <li key={a.id}>
-                  <button type="button" className="tr-agente" onClick={() => alAbrir(a)}>
-                    <Punto estado={a.estado} />
-                    <span className="tr-agente-nombre">{nombreCompleto(a)}</span>
-                    <span className="tr-meta">
-                      {ETIQUETA_ESTADO_AGENTE[a.estado]}
-                      {a.equipo > 1 ? ` · equipo de ${a.equipo}` : ""}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        );
-      })}
+      {(["edificio", "oficina"] as const).map((sede) => (
+        <div key={sede} className="tr-plano-sede">
+          <h2 className="tr-plano-titulo">
+            {SEDES[sede].nombre}
+            <span className="tr-sec">{SEDES[sede].bajada}</span>
+          </h2>
+          {[...pisosDeSede(sede)].reverse().map((p) => {
+            const propios = agentesDePisoTorre(agentes, p.id);
+            const r = resumenPiso(agentes, p.id);
+            return (
+              <section key={p.id} className="tr-plano-piso" aria-labelledby={`tr-plano-${p.id}`} data-actual={p.id === actual}>
+                <header>
+                  <b className="tr-piso-num">{p.etiqueta}</b>
+                  <div>
+                    <h3 id={`tr-plano-${p.id}`}>{p.nombre}</h3>
+                    <p className="tr-meta">
+                      {estiloDePiso(p.id).nombre} · {r.personas} personas · {r.trabajando} trabajando{r.esperanOk ? ` · ${r.esperanOk} en auditoría` : ""}
+                    </p>
+                  </div>
+                  {alIr && (
+                    <button type="button" className="tr-btn tr-btn-sec" onClick={() => alIr(p.id)} aria-label={`Ir en 3D a ${p.nombre}, ${SEDES[sede].corto}`}>
+                      Ir en 3D
+                    </button>
+                  )}
+                </header>
+                {propios.length > 0 && (
+                  <ul>
+                    {propios.map((a) => (
+                      <li key={a.id}>
+                        <button type="button" className="tr-agente" onClick={() => alAbrir(a)}>
+                          <Punto estado={a.estado} />
+                          <span className="tr-agente-nombre">{nombreCompleto(a)}</span>
+                          <span className="tr-meta">
+                            {ETIQUETA_ESTADO_AGENTE[a.estado]}
+                            {a.equipo > 1 ? ` · equipo de ${a.equipo}` : ""}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      ))}
     </div>
   );
 }
@@ -525,6 +566,7 @@ function AvisoCerca({ cerca, piso, agentes, tactil, alInteractuar }: { cerca: Ce
   else if (cerca.tipo === "directorio") principal = "Ver el directorio de pisos";
   else if (cerca.tipo === "bitacora") principal = "Abrir la bitácora del Director";
   else if (cerca.tipo === "para-tu-ok") principal = "Ver el informe para el dueño";
+  else if (cerca.tipo === "salida") principal = "Salir a la costanera";
   else {
     const arriba = pisoVecino(piso, 1);
     const abajo = pisoVecino(piso, -1);
@@ -549,7 +591,7 @@ function AvisoCerca({ cerca, piso, agentes, tactil, alInteractuar }: { cerca: Ce
 
 // --- Componente principal -------------------------------------------------------------------------
 
-export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, renderAprobar, renderFormulario, alMandarAAgente, resumen, tablero, empresa }: TorreOficinaProps) {
+export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, renderAprobar, renderFormulario, alMandarAAgente, resumen, tablero, empresa, resultados }: TorreOficinaProps) {
   const contenedor = useRef<HTMLElement | null>(null);
   const joystick = useRef<Joystick>({ x: 0, y: 0 });
   const [piso, setPiso] = useState<PisoTorreId>(() => pisoDeSector(sector));
@@ -570,6 +612,14 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
   const [fundido, setFundido] = useState(false);
   const [anuncio, setAnuncio] = useState("");
   const [ayuda, setAyuda] = useState(true);
+  // Primero se ve de afuera (la costanera); con un sector pedido se entra directo.
+  const [vista, setVista] = useState<"exterior" | "interior">(() => (sector ? "interior" : "exterior"));
+  const focoGuia = useRef<Guia | null>(null);
+  const [visita, setVisita] = useState<Visita>(null);
+  const [respuesta, setRespuesta] = useState(false);
+  const navegando = useRef(false);
+  const [vuelo, setVuelo] = useState<Sede | null>(null);
+  const [menu, setMenu] = useState(false);
 
   // Equipo, movimiento reducido, táctil y si la escena está a la vista (si no, no dibuja).
   useEffect(() => {
@@ -610,7 +660,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
 
   const torre = useMemo(() => estadoTorre({ tareas, motor, gasto }), [tareas, motor, gasto]);
   const porId = useMemo(() => new Map(torre.agentes.map((a) => [a.id, a])), [torre.agentes]);
-  const planta = useMemo(() => plantaDePiso(piso, torre.agentes), [piso, torre.agentes]);
+  const planta = useMemo(() => conDespachos(piso, plantaDePiso(piso, torre.agentes)), [piso, torre.agentes]);
   const info = pisoTorre(piso);
   const resumenActual = resumenPiso(torre.agentes, piso);
   const colas = useMemo(() => colasDeTareas(tareas), [tareas]);
@@ -629,10 +679,34 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
   );
 
   const algoAbierto = !!agenteAbierto || ascensor || !!cajon;
+  const sedeActual = info.sede;
+  const porSede = useMemo(() => {
+    const n = { edificio: 0, oficina: 0 };
+    for (const a of torre.agentes) n[a.sede]++;
+    return n;
+  }, [torre.agentes]);
+  // Ranking real de la empresa (captados y ventas por equipo contra el grupo de control). Si no llega
+  // por props, se lee del servidor; sin datos o sin acceso, el tablero dice «Sin medir todavía».
+  const [rankingApi, setRankingApi] = useState<FilaResultados[] | null>(null);
+  useEffect(() => {
+    if (resultados !== undefined) return;
+    let vivo = true;
+    fetch("/api/oficina/empresa/resultados", { cache: "no-store" })
+      .then((r) => (r.ok ? (r.json() as Promise<{ ranking?: RankingParaTablero }>) : null))
+      .then((d) => vivo && setRankingApi(filasDeRanking(d?.ranking)))
+      .catch(() => vivo && setRankingApi(null));
+    return () => {
+      vivo = false;
+    };
+  }, [resultados]);
+  const filasTablero = resultados !== undefined ? resultados : rankingApi;
+  const tableroVentas = useMemo(() => armarTablero(filasTablero), [filasTablero]);
+  const lideres = useMemo(() => lideresDelTablero(filasTablero), [filasTablero]);
 
   const abrirCajon = useCallback((c: Cajon) => {
     setAgenteAbierto(null);
     setAscensor(false);
+    setMenu(false);
     setPestana(c);
     setCajon(c);
   }, []);
@@ -650,15 +724,22 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
   }, [abrirCajon]);
 
   const irAPiso = useCallback(
-    (destino: PisoTorreId, por: "ascensor" | "escalera" = "ascensor") => {
+    (destino: PisoTorreId, por: "ascensor" | "escalera" | "calle" = "ascensor") => {
       setAscensor(false);
-      if (destino === piso) return;
+      setMenu(false);
+      if (destino === piso && vista === "interior") return;
+      // Cambiar de edificio es salir por la calle y entrar por la puerta del otro.
+      const calle = por === "calle" || pisoTorre(destino).sede !== pisoTorre(piso).sede || vista !== "interior";
       const llegar = () => {
         setPiso(destino);
-        setEntrada({ ...(por === "escalera" ? SALIDA_ESCALERA : SALIDA_ASCENSOR) });
+        const porLaPuerta = calle && destino === PISO_DE_ENTRADA[pisoTorre(destino).sede];
+        setEntrada({ ...(porLaPuerta ? ENTRADA_LOBBY : por === "escalera" ? SALIDA_ESCALERA : SALIDA_ASCENSOR) });
         setCerca(null);
+        setVisita(null);
+        setVista("interior");
+        setVuelo(null);
         const p = pisoTorre(destino);
-        setAnuncio(`Llegaste al piso ${p.etiqueta}: ${p.nombre}.`);
+        setAnuncio(`${SEDES[p.sede].corto}: llegaste al piso ${p.etiqueta}, ${p.nombre}.`);
       };
       if (reducido || modo !== "3d") return llegar();
       setFundido(true);
@@ -667,8 +748,85 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
         window.setTimeout(() => setFundido(false), 60);
       }, 200);
     },
-    [piso, reducido, modo],
+    [piso, reducido, modo, vista],
   );
+
+  // Desde afuera: el vuelo corto hasta la puerta (sin vuelo con «reducir movimiento»).
+  const entrarSede = useCallback(
+    (s: Sede) => {
+      setMenu(false);
+      if (visita || reducido || modo !== "3d") return irAPiso(PISO_DE_ENTRADA[s], "calle");
+      setVuelo(s);
+      setAnuncio(`Entrando a ${SEDES[s].nombre}.`);
+    },
+    [visita, reducido, modo, irAPiso],
+  );
+  const alLlegarSede = useCallback((s: Sede) => irAPiso(PISO_DE_ENTRADA[s], "calle"), [irAPiso]);
+  const salirAfuera = useCallback(() => {
+    setAscensor(false);
+    setMenu(false);
+    setCerca(null);
+    setVuelo(null);
+    setVisita(null);
+    setVista("exterior");
+    setAnuncio("Estás afuera, en la costanera. Elegí la Torre o la Oficina.");
+  }, []);
+  const visitar = useCallback((lugar: Visita) => {
+    if (vuelo || algoAbierto || fundido) return;
+    setMenu(false);
+    setRespuesta(false);
+    focoGuia.current = null;
+    navegando.current = true;
+    setVisita(lugar);
+    setAnuncio(!lugar ? "Vista general de la costanera" : lugar === "plaza" ? "Plaza. Elegí con quién hablar." : `${lugar.nombre} · ${lugar.rol}`);
+  }, [vuelo, algoAbierto, fundido]);
+  useEffect(() => {
+    if (!navegando.current) return;
+    navegando.current = false;
+    contenedor.current?.querySelector<HTMLButtonElement>("[data-inicio-visita]")?.focus({ preventScroll: true });
+  }, [visita]);
+
+  // Enter en la vista de afuera: entra a la Torre (si el foco no está en otro control).
+  useEffect(() => {
+    if (vista !== "exterior" || modo !== "3d") return;
+    const tecla = (e: KeyboardEvent) => {
+      if (algoAbierto || vuelo || menu || e.defaultPrevented) return;
+      if (visita) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          visitar(visita === "plaza" ? null : "plaza");
+        }
+        return;
+      }
+      if (e.key !== "Enter") return;
+      const a = document.activeElement;
+      if (a && a !== document.body && a !== contenedor.current && /^(BUTTON|A|INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+      e.preventDefault();
+      entrarSede("edificio");
+    };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, [vista, modo, algoAbierto, vuelo, entrarSede, visita, visitar, menu]);
+  // Esc cierra el menú de acciones.
+  useEffect(() => {
+    if (!menu) return;
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setMenu(false);
+      contenedor.current?.querySelector<HTMLButtonElement>(".tr-menu > button")?.focus();
+    };
+    const afuera = (e: Event) => {
+      if (e.target instanceof Element && !e.target.closest(".tr-menu")) setMenu(false);
+    };
+    window.addEventListener("keydown", tecla);
+    document.addEventListener("pointerdown", afuera);
+    document.addEventListener("focusin", afuera);
+    return () => {
+      window.removeEventListener("keydown", tecla);
+      document.removeEventListener("pointerdown", afuera);
+      document.removeEventListener("focusin", afuera);
+    };
+  }, [menu]);
 
   const interactuar = useCallback(
     (c: Cercania, alternativa = false) => {
@@ -680,6 +838,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
         setAscensor(true);
       } else if (c.tipo === "bitacora") abrirCajon("empresa");
       else if (c.tipo === "para-tu-ok") abrirCajon("ok");
+      else if (c.tipo === "salida") salirAfuera();
       else if (c.tipo === "escalera") {
         const arriba = pisoVecino(piso, 1);
         const abajo = pisoVecino(piso, -1);
@@ -687,7 +846,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
         if (destino) irAPiso(destino, "escalera");
       }
     },
-    [abrirAgente, abrirCajon, irAPiso, piso],
+    [abrirAgente, abrirCajon, irAPiso, piso, salirAfuera],
   );
 
   const elegirPersona = useCallback((p: PersonaTorre) => abrirAgente(p.agente), [abrirAgente]);
@@ -744,6 +903,37 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
   };
 
   const en3D = modo === "3d";
+  const afuera = en3D && vista === "exterior";
+  const adentro = en3D && vista === "interior";
+  const guia = visita && visita !== "plaza" ? visita : null;
+  const dialogo = guia && {
+    recepcion: {
+      saludo: "Te puedo acompañar al equipo que atiende las consultas.",
+      pregunta: "¿Dónde se revisan los chats?",
+      detalle: "En el primer piso, Captación. Elegí a alguien del equipo para ver en qué está trabajando.",
+      accion: "Ir a Captación", hacer: () => irAPiso("captacion"),
+    },
+    operaciones: {
+      saludo: colas.marcha.length === 0 ? "No hay tareas en marcha. Podemos visitar al equipo de apoyo." :
+        colas.marcha.length === 1 ? "Hay una tarea en marcha. ¿Querés ver el avance?" :
+        `Hay ${colas.marcha.length} tareas en marcha. ¿Querés ver el avance?`,
+      pregunta: "¿Quién puede ayudarme?",
+      detalle: `Hay ${porSede.oficina} personas en la Oficina de apoyo. Desde cada puesto podés abrir la ficha y pedir una tarea.`,
+      accion: "Ver tareas", hacer: () => abrirCajon("tareas"),
+    },
+    direccion: {
+      saludo: "Revisemos juntos las entregas para el dueño.",
+      pregunta: "¿Hay algo pendiente?",
+      detalle: totalOk === 0 ? "No hay entregas pendientes de tu revisión en este momento." : totalOk === 1 ? "Hay una entrega para revisar en el informe." : `Tenés ${totalOk} entregas para revisar en el informe.`,
+      accion: "Abrir informe", hacer: () => abrirCajon("ok"),
+    },
+  }[guia.id];
+  const accionesMenu: { texto: string; hacer: () => void }[] = [
+    { texto: "Empresa y bitácora", hacer: () => abrirCajon("empresa") },
+    { texto: "Tareas", hacer: () => abrirCajon("tareas") },
+    { texto: "Nueva tarea", hacer: () => abrirCajon("nueva") },
+    ...(!sinWebGL && modo !== "cargando" ? [{ texto: en3D ? "Ver plano" : "Ver en 3D", hacer: () => setModo(en3D ? "plano" : "3d") }] : []),
+  ];
 
   return (
     <section
@@ -753,50 +943,158 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
       className="tr"
       aria-label="Edificio de la Oficina"
       data-modo={modo}
+      data-vista={vista}
     >
-      {/* Para teclado y lectores: los pisos y los agentes del piso, como botones. Se ve al enfocarlo. */}
+      {/* Sólo el lienzo recupera el margen de .of3-seccion. Los controles se adaptan al
+          ancho real de la escena, incluso con zoom y en la vista de plano. */}
+      <style>{`
+        .of3-ancho .tr { min-width: 0; container-type: inline-size; }
+        .of3-ancho .tr[data-modo="3d"] {
+          margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px)));
+          height: clamp(560px, 100svh, 1080px);
+        }
+        .tr .tr-lienzo-gl canvas { display: block; max-width: none; border: 0; }
+        .tr .tr-lienzo-gl canvas[data-guia] { cursor: pointer; }
+        .tr .tr-hud { flex-wrap: wrap; z-index: 14; pointer-events: none; }
+        .tr .tr-donde[hidden] { display: none; }
+        .tr[data-vista="exterior"] .tr-hud { justify-content: flex-end; background: none; }
+        .tr .tr-pista-camara { padding: 8px 12px; color: var(--tr-texto-2); font-size: 14px; line-height: 1.45; }
+        .tr .tr-donde { pointer-events: none; overflow-wrap: anywhere; }
+        .tr .tr-acciones { max-width: 100%; flex-wrap: wrap; align-items: center; }
+        .tr .tr-btn { white-space: normal; overflow-wrap: anywhere; max-width: 100%; padding-block: 8px; }
+        .tr .tr-menu { margin-inline-start: auto; }
+        .tr .tr-menu-lista { max-height: 44svh; overflow-y: auto; min-width: min(224px, 88cqw); }
+        .tr .tr-elegir { width: max-content; }
+        .tr .tr-elegir-btn b, .tr .tr-piso-actual, .tr .tr-fila b {
+          letter-spacing: -0.015em; text-wrap: balance; line-height: 1.3;
+        }
+        .tr .tr-elegir-sub { line-height: 1.4; font-variant-numeric: tabular-nums; }
+        .tr .tr-plaza {
+          width: min(560px, calc(100% - 32px)); display: grid; gap: 8px;
+          background: var(--tr-sup); border: 1px solid var(--tr-linea-f);
+          border-radius: 16px; box-shadow: var(--tr-sombra); padding: 12px 16px;
+          max-height: 42%; overflow-y: auto; bottom: 16px;
+        }
+        .tr-plaza .tr-fila { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .tr-plaza .tr-opciones { display: flex; flex-wrap: wrap; gap: 8px; }
+        .tr-plaza .tr-opciones .tr-btn { flex: 1 1 120px; padding-inline: 8px; }
+        .tr-plaza .tr-fila b { font-weight: 600; color: var(--tr-oro); }
+        .tr-plaza p { font-size: 14px; line-height: 1.45; margin: 0; }
+        .tr-plaza .tr-guias { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+        .tr-plaza .tr-guias button { display: grid; padding-inline: 2px; gap: 4px; }
+        .tr-plaza .tr-guias small { color: var(--tr-texto-2); font-size: 12px; }
+        .tr .tr-btn:focus-visible { outline: 2px solid var(--tr-oro); outline-offset: 2px; }
+        @container (max-width: 760px) {
+          .tr .tr-elegir:not(.tr-plaza) { display: grid; grid-template-columns: 1fr 1fr; bottom: 16px; }
+          .tr .tr-elegir:not(.tr-plaza) .tr-elegir-btn { min-height: 48px; padding: 8px; text-align: center; }
+          .tr .tr-elegir-btn:last-child { grid-column: 1 / -1; }
+          .tr .tr-elegir-btn:last-child .tr-elegir-sub, .tr .tr-elegir-btn kbd { display: none; }
+          .tr .tr-plaza { padding: 8px; }
+        }
+        .tr .tr-elegir-btn { padding: 12px 20px; min-height: 64px; }
+        .tr .tr-ayuda { flex-wrap: wrap; gap: 8px; }
+        .tr .tr-ayuda p { flex: 1 1 220px; }
+        .tr .tr-aviso { max-height: 40%; overflow: auto; padding: 4px; }
+        .tr .tr-pestanas { flex-wrap: wrap; }
+        .tr .tr-pestanas button { white-space: normal; }
+        .tr .tr-acciones .tr-btn, .tr .tr-elegir-btn, .tr .tr-plaza .tr-btn {
+          transition: transform 180ms var(--tr-entra), border-color 160ms ease, opacity 160ms ease;
+        }
+        @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+          .tr .tr-elegir-btn:hover, .tr .tr-guias button:hover { transform: perspective(760px) translateY(-2px) rotateX(1.5deg); }
+          .tr .tr-elegir-btn:active, .tr .tr-acciones .tr-btn:active { transform: translateY(1px); }
+        }
+        @media (prefers-reduced-motion: no-preference) {
+          .tr .tr-plaza [role="status"] { animation: tr-aparece 180ms var(--tr-entra); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .tr .tr-acciones .tr-btn, .tr .tr-elegir-btn, .tr .tr-plaza .tr-btn { transition: none; }
+        }
+        @container (max-width: 760px) {
+          .tr .tr-elegir { width: calc(100% - 32px); flex-direction: column; gap: 8px; }
+          .tr .tr-acciones { width: 100%; justify-content: flex-start; }
+          .tr .tr-acciones .tr-btn { padding-inline: 12px; }
+          .tr .tr-acciones > :first-child { margin-inline-end: auto; }
+          .tr .tr-menu { margin-inline-start: 0; }
+          .tr .tr-ayuda { padding: 12px; }
+          .tr .tr-ayuda .tr-btn { margin-left: auto; }
+          .tr .tr-pestanas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          .tr .tr-pestanas button { padding: 4px; text-align: left; }
+        }
+        @container (max-width: 484px) {
+          .tr .tr-menu { margin-inline-start: auto; }
+          .tr .tr-acciones > :first-child { flex: 1 1 160px; }
+          .tr[data-vista="interior"][data-modo="3d"] .tr-acciones > :first-child { flex-basis: 100%; }
+        }
+      `}</style>
+      {/* Para teclado y lectores: los edificios, los pisos y los agentes del piso, como botones. Se ve al enfocarlo. */}
       {en3D && (
-        <nav className="tr-accesible" aria-label="Pisos y agentes">
-          <p>Pisos</p>
+        <nav className="tr-accesible" aria-label="Edificios, pisos y agentes">
+          <p>Edificios</p>
           <ul>
-            {[...PISOS_TORRE].reverse().map((p) => (
-              <li key={p.id}>
-                <button type="button" aria-current={p.id === piso ? "location" : undefined} onClick={() => irAPiso(p.id)}>
-                  {p.etiqueta} · {p.nombre}
+            <li>
+              <button type="button" aria-current={afuera ? "location" : undefined} onClick={salirAfuera}>
+                Ver de afuera (la costanera)
+              </button>
+            </li>
+            {(["edificio", "oficina"] as const).map((s) => (
+              <li key={s}>
+                <button type="button" onClick={() => irAPiso(PISO_DE_ENTRADA[s], "calle")}>
+                  Entrar a {SEDES[s].nombre}
                 </button>
               </li>
             ))}
           </ul>
-          <p>Agentes en {info.nombre}</p>
-          <ul>
-            {agentesDePisoTorre(torre.agentes, piso).map((a) => (
-              <li key={a.id}>
-                <button type="button" onClick={() => abrirAgente(a.id)}>
-                  {nombreCompleto(a)}: {ETIQUETA_ESTADO_AGENTE[a.estado]}
-                </button>
-              </li>
-            ))}
-          </ul>
+          {(["edificio", "oficina"] as const).map((s) => (
+            <div key={s}>
+              <p>Pisos de {SEDES[s].nombre}</p>
+              <ul>
+                {[...pisosDeSede(s)].reverse().map((p) => (
+                  <li key={p.id}>
+                    <button type="button" aria-current={adentro && p.id === piso ? "location" : undefined} onClick={() => irAPiso(p.id)}>
+                      {p.etiqueta} · {p.nombre}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          {adentro && (
+            <>
+              <p>Agentes en {info.nombre}</p>
+              <ul>
+                {agentesDePisoTorre(torre.agentes, piso).map((a) => (
+                  <li key={a.id}>
+                    <button type="button" onClick={() => abrirAgente(a.id)}>
+                      {nombreCompleto(a)}: {ETIQUETA_ESTADO_AGENTE[a.estado]}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </nav>
       )}
 
       <div className="tr-escena" inert={algoAbierto || undefined}>
-        {/* Cabecera: dónde estás y qué necesita tu decisión. */}
+        {/* Cabecera: dónde estás y qué necesita tu decisión. Una sola fila: lo demás va en «Más». */}
         <header className="tr-hud">
-          <div className="tr-donde">
-            {en3D ? (
+          <div className="tr-donde" hidden={afuera}>
+            {adentro ? (
               <>
                 <p className="tr-piso-actual">
                   <b className="tr-piso-num">{info.etiqueta}</b>
                   <span>{info.nombre}</span>
                 </p>
-                <p className="tr-sec">{info.bajada}</p>
+                <p className="tr-sec">
+                  {SEDES[sedeActual].corto} · {estiloDePiso(piso).nombre}
+                </p>
                 <p className="tr-meta">
                   {resumenActual.personas} personas · {resumenActual.trabajando} trabajando
                   {resumenActual.esperanOk ? ` · ${resumenActual.esperanOk} en auditoría` : ""}
                 </p>
               </>
-            ) : (
+            ) : afuera ? null : (
               <p className="tr-piso-actual">
                 <span>Edificio de la Oficina</span>
               </p>
@@ -804,28 +1102,41 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
           </div>
           <div className="tr-acciones" role="toolbar" aria-label="Acciones del edificio">
             <button type="button" className={totalOk > 0 ? "tr-btn" : "tr-btn tr-btn-sec"} onClick={() => abrirCajon("ok")}>
-              Informe para el dueño
+              {PESTANAS[0].texto}
               <span className="tr-cuenta">{totalOk}</span>
             </button>
-            <button type="button" className="tr-btn tr-btn-sec" onClick={() => abrirCajon("empresa")}>
-              Empresa y bitácora
-            </button>
-            <button type="button" className="tr-btn tr-btn-sec" onClick={() => abrirCajon("tareas")}>
-              Tareas
-            </button>
-            <button type="button" className="tr-btn tr-btn-sec" onClick={() => abrirCajon("nueva")}>
-              Nueva tarea
-            </button>
-            {en3D && (
+            {adentro && (
               <button type="button" className="tr-btn tr-btn-sec" onClick={() => setAscensor(true)}>
                 Ascensor
               </button>
             )}
-            {!sinWebGL && modo !== "cargando" && (
-              <button type="button" className="tr-btn tr-btn-sec" onClick={() => setModo(en3D ? "plano" : "3d")}>
-                {en3D ? "Ver plano" : "Ver en 3D"}
+            {adentro && (
+              <button type="button" className="tr-btn tr-btn-sec" onClick={salirAfuera}>
+                Salir
               </button>
             )}
+            <div className="tr-menu">
+              <button type="button" className="tr-btn tr-btn-sec" aria-expanded={menu} aria-controls="tr-menu-lista" onClick={() => setMenu((m) => !m)}>
+                Más
+              </button>
+              <ul id="tr-menu-lista" className="tr-menu-lista" data-abierto={menu} hidden={!menu}>
+                {afuera && <li className="tr-pista-camara">{tactil ? "Arrastrá para mirar y pellizcá para acercar." : "Arrastrá para mirar y usá la rueda para acercar."}</li>}
+                {accionesMenu.map((a) => (
+                  <li key={a.texto}>
+                    <button
+                      type="button"
+                      className="tr-menu-item"
+                      onClick={() => {
+                        setMenu(false);
+                        a.hacer();
+                      }}
+                    >
+                      {a.texto}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         </header>
 
@@ -836,13 +1147,22 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
         )}
         {en3D && (
           <Torre3D
+            vista={vista}
+            vuelo={vuelo}
+            visita={visita}
+            focoGuia={focoGuia}
+            hablar={visitar}
+            alElegirSede={(s) => { if (!visita && !algoAbierto && !vuelo && !menu) entrarSede(s); }}
+            alLlegarSede={alLlegarSede}
+            tablero={tableroVentas}
+            lideres={lideres}
             piso={piso}
             planta={planta}
             entrada={entrada}
             calidad={calidad}
             reducido={reducido}
             activa={visible}
-            pausado={algoAbierto}
+            pausado={algoAbierto || menu || fundido}
             paraTuOk={totalOk}
             bitacora={bitacora}
             directorio={directorio}
@@ -856,20 +1176,89 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
             alPerderContexto={alFallar}
           />
         )}
-        {modo === "plano" && <TorrePlano agentes={torre.agentes} actual={piso} alAbrir={(a) => abrirAgente(a.id)} alIr={sinWebGL ? null : (p) => (setModo("3d"), irAPiso(p))} />}
+        {sinWebGL && <p role="status" className="tr-nota">Este navegador muestra el plano de los dos edificios con los mismos agentes.</p>}
+        {modo === "plano" && <TorrePlano agentes={torre.agentes} actual={piso} alAbrir={(a) => abrirAgente(a.id)} alIr={sinWebGL ? null : (p) => (setModo("3d"), irAPiso(p, "calle"))} />}
 
         {en3D && <div className="tr-fundido" data-on={fundido} aria-hidden="true" />}
 
-        {en3D && listo && <AvisoCerca cerca={cerca} piso={piso} agentes={porId} tactil={tactil} alInteractuar={interactuar} />}
-        {en3D && tactil && <Palanca valor={joystick} />}
-        {en3D && listo && ayuda && !tactil && (
-          <div className="tr-ayuda">
-            <p>
-              <kbd>W</kbd>
-              <kbd>A</kbd>
-              <kbd>S</kbd>
-              <kbd>D</kbd> o flechas para caminar · arrastrá para mirar · tocá el piso para ir · <kbd>E</kbd> para hablar · <kbd>Shift</kbd> para correr
-            </p>
+        {/* Afuera: elegir a dónde entrar. Enter entra a la Torre. */}
+        {afuera && listo && !vuelo && visita && (
+          <div className="tr-elegir tr-plaza" role="region" aria-label="Conversaciones en la plaza">
+            <div className="tr-fila">
+              <b>{guia ? `${guia.nombre} · ${guia.rol}` : "¿Con quién querés hablar?"}</b>
+              <button type="button" className="tr-btn tr-btn-sec" onClick={() => visitar(guia ? "plaza" : null)}>
+                {guia ? "Volver" : "Salir"}
+              </button>
+            </div>
+            {guia && dialogo ? (
+              <>
+                <p role="status">{respuesta ? dialogo.detalle : dialogo.saludo}</p>
+                <div className="tr-opciones">
+                  <button type="button" data-inicio-visita className="tr-btn tr-btn-sec" onClick={() => setRespuesta(!respuesta)}>
+                    {respuesta ? "Ver saludo" : dialogo.pregunta}
+                  </button>
+                  {guia.id === "operaciones" && <button type="button" className="tr-btn tr-btn-sec" onClick={() => irAPiso("apoyo")}>Ir a Apoyo</button>}
+                  <button type="button" className="tr-btn" onClick={dialogo.hacer}>{dialogo.accion}</button>
+                </div>
+              </>
+            ) : (
+              <div className="tr-guias">
+                {GUIAS.map((g, i) => (
+                  <button
+                    type="button" key={g.id} className="tr-btn tr-btn-sec"
+                    data-inicio-visita={i === 0 || undefined}
+                    onFocus={e => { if (e.currentTarget.matches(":focus-visible")) focoGuia.current = g; }}
+                    onBlur={() => { focoGuia.current = null; }}
+                    onMouseEnter={() => { focoGuia.current = g; }}
+                    onMouseLeave={e => { if (!e.currentTarget.matches(":focus-visible")) focoGuia.current = null; }}
+                    onClick={() => visitar(g)}
+                  >
+                    {g.nombre}<small>{g.rol}</small>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {afuera && listo && !vuelo && !visita && (
+          <div className="tr-elegir" role="group" aria-label="Elegí a dónde entrar">
+            <button type="button" className="tr-btn tr-elegir-btn" onClick={() => entrarSede("edificio")}>
+              <span>
+                <b>Entrar a la Torre</b>
+                <span className="tr-elegir-sub">
+                  {porSede.edificio} agentes · {PISOS_TORRE.length} pisos
+                </span>
+              </span>
+              {!tactil && <kbd>Enter</kbd>}
+            </button>
+            <button type="button" className="tr-btn tr-btn-sec tr-elegir-btn" onClick={() => entrarSede("oficina")}>
+              <span>
+                <b>Ir a la Oficina</b>
+                <span className="tr-elegir-sub">
+                  {porSede.oficina} agentes · cochera y {PISOS_OFICINA.length - 1} planta
+                </span>
+              </span>
+            </button>
+            <button type="button" data-inicio-visita className="tr-btn tr-btn-sec tr-elegir-btn" onClick={() => visitar("plaza")}>
+              <span><b>Explorar la plaza</b><span className="tr-elegir-sub">Hablar con los guías</span></span>
+            </button>
+          </div>
+        )}
+
+        {adentro && listo && !ayuda && <AvisoCerca cerca={cerca} piso={piso} agentes={porId} tactil={tactil} alInteractuar={interactuar} />}
+        {adentro && tactil && <Palanca valor={joystick} />}
+        {adentro && listo && ayuda && (
+          <div className="tr-ayuda" role="status">
+            {tactil ? (
+              <p>Caminá con la palanca. Arrastrá para mirar, pellizcá para acercar y tocá a alguien para hablar.</p>
+            ) : (
+              <p>
+                <kbd>W</kbd>
+                <kbd>A</kbd>
+                <kbd>S</kbd>
+                <kbd>D</kbd> o flechas para caminar · arrastrá para mirar · rueda para acercar · clic en el piso para ir · <kbd>E</kbd> para hablar
+              </p>
+            )}
             <button
               type="button"
               className="tr-btn tr-btn-sec"
@@ -884,15 +1273,6 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
             </button>
           </div>
         )}
-        {en3D && listo && tactil && ayuda && (
-          <div className="tr-ayuda">
-            <p>Mové la palanca para caminar, arrastrá para mirar y tocá a alguien para hablarle.</p>
-            <button type="button" className="tr-btn tr-btn-sec" onClick={() => setAyuda(false)}>
-              Entendido
-            </button>
-          </div>
-        )}
-        {sinWebGL && <p className="tr-nota tr-nota-flotante">Este navegador no muestra 3D: ves el plano del edificio con los mismos agentes.</p>}
       </div>
 
       <p className="cz-sr" aria-live="polite">
@@ -900,7 +1280,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
       </p>
 
       <PanelAgente agente={agenteVisible} abierto={!!agenteAbierto} tareas={tareas} motor={motor} alCerrar={() => setAgenteAbierto(null)} alMandar={alMandarAAgente} />
-      <PanelAscensor abierto={ascensor} actual={piso} agentes={torre.agentes} alElegir={(p) => irAPiso(p, "ascensor")} alCerrar={() => setAscensor(false)} />
+      <PanelAscensor abierto={ascensor} actual={piso} agentes={torre.agentes} alElegir={(p) => irAPiso(p, "ascensor")} alCerrar={() => setAscensor(false)} alSalir={salirAfuera} />
       <CajonLateral abierto={!!cajon} pestana={pestana} alPestana={setPestana} alCerrar={() => setCajon(null)} contenido={contenidoCajon} paraTuOk={totalOk} />
     </section>
   );

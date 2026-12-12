@@ -7,7 +7,7 @@
  * pizarras, ventanas con persianas, árboles) se modela acá con varias piezas, no cajas sueltas.
  * Texturas de piso y pantallas: lienzos dibujados en el cliente con una semilla fija.
  */
-import { memo, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
@@ -336,8 +336,24 @@ const mS = new THREE.Matrix4();
 const mC = new THREE.Matrix4();
 const mF = new THREE.Matrix4();
 
-const InstanciasMueble = memo(function InstanciasMueble({ pl, items, sombra }: { pl: Plantilla; items: Mueble[]; sombra: boolean }) {
+/** Tintes por material del kit (wood, woodDark, carpet, metal…): cada estilo de piso viste igual
+ * los mismos muebles con otros colores, sin cargar modelos nuevos. */
+export type TintesMuebles = Partial<Record<string, string>>;
+
+const InstanciasMueble = memo(function InstanciasMueble({ pl, items, sombra, tintes }: { pl: Plantilla; items: Mueble[]; sombra: boolean; tintes?: TintesMuebles }) {
   const refs = useRef<(THREE.InstancedMesh | null)[]>([]);
+  const mats = useMemo(
+    () =>
+      pl.partes.map((parte) => {
+        const t = tintes?.[parte.mat.name];
+        if (!t) return parte.mat;
+        const c = (parte.mat as THREE.MeshStandardMaterial).clone();
+        c.color = new THREE.Color(t);
+        return c;
+      }),
+    [pl, tintes],
+  );
+  useEffect(() => () => mats.forEach((m, k) => m !== pl.partes[k].mat && m.dispose()), [mats, pl]);
   useLayoutEffect(() => {
     pl.partes.forEach((parte, k) => {
       const im = refs.current[k];
@@ -363,7 +379,7 @@ const InstanciasMueble = memo(function InstanciasMueble({ pl, items, sombra }: {
           ref={(el) => {
             refs.current[k] = el;
           }}
-          args={[parte.geo, parte.mat, items.length]}
+          args={[parte.geo, mats[k], items.length]}
           castShadow={sombra}
           receiveShadow
         />
@@ -372,7 +388,7 @@ const InstanciasMueble = memo(function InstanciasMueble({ pl, items, sombra }: {
   );
 });
 
-export function MueblesKenney({ items, sombra }: { items: Mueble[]; sombra: boolean }) {
+export function MueblesKenney({ items, sombra, tintes }: { items: Mueble[]; sombra: boolean; tintes?: TintesMuebles }) {
   const { scene } = useGLTF(RUTA_MUEBLES, false, false);
   const pls = useMemo(() => plantillas(scene), [scene]);
   const porPieza = useMemo(() => {
@@ -382,7 +398,7 @@ export function MueblesKenney({ items, sombra }: { items: Mueble[]; sombra: bool
   }, [items]);
   return (
     <group>
-      {Object.entries(porPieza).map(([nombre, lista]) => (pls[nombre] ? <InstanciasMueble key={nombre} pl={pls[nombre]} items={lista} sombra={sombra} /> : null))}
+      {Object.entries(porPieza).map(([nombre, lista]) => (pls[nombre] ? <InstanciasMueble key={nombre} pl={pls[nombre]} items={lista} sombra={sombra} tintes={tintes} /> : null))}
     </group>
   );
 }

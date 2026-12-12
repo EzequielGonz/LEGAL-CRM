@@ -60,7 +60,7 @@ export default async function OficinaPage({ searchParams }: { searchParams: Prom
               </span>
             </h1>
             <p className="cz-lead of3-lead">
-              Entrás por la recepción y recorrés el edificio: un piso por departamento, Captación con una mesa por rubro y el Director arriba. Acercate a cualquier agente para ver qué hace y pedirle algo. Lo que espera tu decisión está siempre en «Para tu OK», y nada se publica sin tu OK.
+              Llegás de noche por la costanera: elegís la Torre (la estructura central, un piso por departamento, Captación con una mesa por rubro y el Director arriba) o la Oficina de apoyo, con su cochera. Acercate a cualquier agente para ver qué hace y pedirle algo. Lo que espera tu decisión está siempre en «Para tu OK», y nada se publica sin tu OK.
             </p>
           </div>
         </header>
