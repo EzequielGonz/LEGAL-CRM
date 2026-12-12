@@ -93,8 +93,13 @@ export interface SentidoRubro {
   lineas: SentidoLinea[];
   plantillasHoy: number;
   publicacionesHoy: number;
-  /** Versión nueva del bot lista para activar (null = no hay: el sentido no está conectado todavía). */
-  versionBotCandidata: { etiqueta: string; ganoEvaluacion: boolean } | null;
+  /**
+   * Versión nueva del bot lista para activar (null = no hay). La lee `manos/bot-servidor.ts`: solo aparece si
+   * ganó la evaluación del laboratorio contra la activa y no hay otro cambio del Cerebro a prueba.
+   */
+  versionBotCandidata: { etiqueta: string; ganoEvaluacion: boolean; version?: number } | null;
+  /** Cola de contenido de la marca: piezas listas sin programar y si hay por dónde publicar (Metricool). */
+  redes?: { piezasListas: number; conectadas: boolean };
 }
 
 export interface SentidosCaptacion {
@@ -153,6 +158,8 @@ export interface Orden {
   cantidad?: number;
   /** Trabajo de un rol que armó el Director. */
   asignacion?: Asignacion;
+  /** cambiar_bot: número de la versión que se aprueba (la mano comprueba que siga siendo la candidata). */
+  versionBot?: number;
 }
 
 const SIN_COSTO: CostoOrden = { iaUsd: 0, envios: 0, nota: "Sin gasto de IA." };
@@ -280,6 +287,27 @@ export function ordenesDeRubro(s: SentidoRubro, ahora: Date, costoPlantillaUsd =
       costo: SIN_COSTO,
       necesitaDirectorio: true,
       accionArnes: "cambiar_bot",
+      ...(s.versionBotCandidata.version != null ? { versionBot: s.versionBotCandidata.version } : {}),
+    });
+  }
+
+  const redes = s.redes;
+  const quedanHoy = ARNES.publicacionesPorDia - Math.max(0, s.publicacionesHoy);
+  if (redes && redes.conectadas && redes.piezasListas > 0 && quedanHoy > 0) {
+    const cantidad = Math.min(redes.piezasListas, quedanHoy);
+    ordenes.push({
+      clave: `motor:redes:${s.rubro}:${dia}`,
+      tipo: "publicar_en_redes",
+      organo: "redes",
+      rubro: s.rubro,
+      rango,
+      gravedad: 1,
+      titulo: `Programar ${cantidad} ${cantidad === 1 ? "publicación" : "publicaciones"} de ${nombre}`,
+      motivo: `Hay ${redes.piezasListas} ${redes.piezasListas === 1 ? "pieza lista" : "piezas listas"} en la cola de ${nombre} sin programar. Solo se programa lo que ya existe (nada se genera), como mucho ${ARNES.publicacionesPorDia} por día.`,
+      costo: SIN_COSTO,
+      necesitaDirectorio: false,
+      accionArnes: "publicar_en_redes",
+      cantidad,
     });
   }
   return ordenes;

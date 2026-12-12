@@ -265,3 +265,56 @@ test("filtrarPlanConDirectorio no toca un plan sin cambios grandes", () => {
   assert.equal(r.actas.length, 0);
   assert.equal(r.plan.resumen, "Nada.");
 });
+
+test("cambiar_bot: lleva la versión aprobada y la decide el directorio", () => {
+  const s = sentidos([rubro({ frios: 0, versionBotCandidata: { etiqueta: "v5", ganoEvaluacion: true, version: 5 } })]);
+  const o = ordenesDeRubro(s.rubros[0], MARTES_TARDE).find((x) => x.tipo === "cambiar_bot")!;
+  assert.equal(o.versionBot, 5);
+  assert.equal(o.organo, "version_bot");
+  assert.equal(o.necesitaDirectorio, true);
+  assert.equal(o.clave, "motor:bot:juridico:v5");
+  const d = decidirOrden(o, s, CTX);
+  assert.equal(d.quien, "directorio");
+  assert.ok(d.acta);
+  assert.equal(d.aprobada, true);
+  // Con el interruptor apagado el arnés la frena antes del voto.
+  const apagado = sentidos([rubro({ frios: 0, autonomiaEncendida: false, versionBotCandidata: { etiqueta: "v5", ganoEvaluacion: true, version: 5 } })]);
+  const da = decidirOrden(o, apagado, CTX);
+  assert.equal(da.aprobada, false);
+  assert.equal(da.acta, null);
+});
+
+test("publicar_en_redes: orden chica con lo que hay en la cola, hasta el tope del día", () => {
+  const s = sentidos([rubro({ frios: 0, redes: { piezasListas: 5, conectadas: true } })]);
+  const o = ordenesDeRubro(s.rubros[0], MARTES_TARDE).find((x) => x.tipo === "publicar_en_redes")!;
+  assert.ok(o);
+  assert.equal(o.organo, "redes");
+  assert.equal(o.necesitaDirectorio, false);
+  assert.equal(o.accionArnes, "publicar_en_redes");
+  assert.equal(o.cantidad, 2, "como mucho ARNES.publicacionesPorDia");
+  assert.equal(o.clave, "motor:redes:juridico:2026-12-15");
+  assert.equal(o.costo.iaUsd, 0, "no genera nada: no gasta IA");
+  const d = decidirOrden(o, s, CTX);
+  assert.equal(d.quien, "cerebro");
+  assert.equal(d.aprobada, true);
+  // Una ya programada hoy: queda una.
+  const una = ordenesDeRubro(rubro({ frios: 0, publicacionesHoy: 1, redes: { piezasListas: 5, conectadas: true } }), MARTES_TARDE).find((x) => x.tipo === "publicar_en_redes");
+  assert.equal(una?.cantidad, 1);
+});
+
+test("publicar_en_redes: sin cupo, sin conexión o sin piezas no hay orden; apagado, el arnés la frena", () => {
+  const sin = (extra: Partial<SentidoRubro>) => ordenesDeRubro(rubro({ frios: 0, ...extra }), MARTES_TARDE).some((x) => x.tipo === "publicar_en_redes");
+  assert.equal(sin({ publicacionesHoy: 2, redes: { piezasListas: 5, conectadas: true } }), false);
+  assert.equal(sin({ redes: { piezasListas: 5, conectadas: false } }), false);
+  assert.equal(sin({ redes: { piezasListas: 0, conectadas: true } }), false);
+  assert.equal(sin({}), false, "sin el sentido de redes, nada");
+  const apagado = sentidos([rubro({ frios: 0, autonomiaEncendida: false, redes: { piezasListas: 5, conectadas: true } })]);
+  const o = ordenesDeRubro(apagado.rubros[0], MARTES_TARDE).find((x) => x.tipo === "publicar_en_redes")!;
+  const d = decidirOrden(o, apagado, CTX);
+  assert.equal(d.aprobada, false);
+  assert.match(d.motivo, /autonomía/i);
+  // Rubros separados: cada marca tiene su propia orden.
+  const dos = decidir({ sentidos: sentidos([rubro({ frios: 0, redes: { piezasListas: 1, conectadas: true } }), rubro({ rubro: "marketing", frios: 0, redes: { piezasListas: 1, conectadas: true } })]), ahora: MARTES_TARDE, yaDecididas: new Set(), permiteCodigo: false, topeTareaUsd: 0.4 });
+  const redes = dos.ordenes.filter((x) => x.orden.tipo === "publicar_en_redes").map((x) => x.orden.rubro);
+  assert.deepEqual(redes, ["juridico", "marketing"]);
+});

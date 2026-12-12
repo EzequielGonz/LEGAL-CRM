@@ -44,6 +44,8 @@ import {
   type SentidosCaptacion,
 } from "./orquestador";
 import { anotarAccion, ejecutarOrdenDeCampana, ROL_ORQUESTADOR, type EstadoMano } from "./manos/campanas-servidor";
+import { ejecutarCambioBot, leerCandidataBot, vigilarCambiosDeBot } from "./manos/bot-servidor";
+import { ejecutarPublicacionRedes, leerRedesDelRubro } from "./manos/redes-servidor";
 import { areasDelRubro, enviosDeLaEmpresa, estadoDeLinea, guardarDiaDeLinea, lineasDelRubro, PREFIJO_CAMPANA_CEREBRO, type ConteoEnvios } from "./manos/linea-servidor";
 
 const db = () => createAdminClient() as any;
@@ -100,7 +102,7 @@ async function sentidoDeRubro(rubro: Slug, encendida: boolean, ahora: Date, fall
   const nombre = nombreRubro(rubro);
   const opps = () => db().from("opportunities").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId);
 
-  const [frios, sinContactar, chats, fallasBot, plantillasHoy, publicacionesHoy, campanas, lineas, envios] = await Promise.all([
+  const [frios, sinContactar, chats, fallasBot, plantillasHoy, publicacionesHoy, campanas, lineas, envios, candidata, redes] = await Promise.all([
     contar(
       opps()
         .in("capture_state", ["nuevo", "en_conversacion", "en_seguimiento"])
@@ -136,6 +138,14 @@ async function sentidoDeRubro(rubro: Slug, encendida: boolean, ahora: Date, fall
       fallas.push(`envíos de la empresa en ${nombre}`);
       return new Map<string, { hoy: ConteoEnvios; recientes: ConteoEnvios }>();
     }),
+    leerCandidataBot(rubro, ahora).catch(() => {
+      fallas.push(`versiones del bot de ${nombre}`);
+      return null;
+    }),
+    leerRedesDelRubro(rubro).catch(() => {
+      fallas.push(`cola de redes de ${nombre}`);
+      return { piezasListas: 0, conectadas: false };
+    }),
   ]);
 
   const estados = await Promise.all(lineas.map((f) => estadoDeLinea(f, ahora, envios)));
@@ -166,8 +176,9 @@ async function sentidoDeRubro(rubro: Slug, encendida: boolean, ahora: Date, fall
       lineas: estados.map((e) => e.linea),
       plantillasHoy,
       publicacionesHoy,
-      // El sentido de versiones del bot todavía no está conectado: nunca hay una candidata.
-      versionBotCandidata: null,
+      // Solo una versión que ganó la evaluación del laboratorio (las que perdieron no llegan al directorio).
+      versionBotCandidata: candidata ? { etiqueta: `v${candidata.version}`, ganoEvaluacion: candidata.ganoEvaluacion, version: candidata.version } : null,
+      redes,
     },
     hoy: estados.map((e) => ({ linea: e.linea, hoy: envios.get(e.linea.lineaId)?.hoy ?? { enviados: 0, con131049: 0, bajas: 0 } })),
   };
@@ -239,6 +250,7 @@ async function memoriaDeHoy(ahora: Date): Promise<{ yaDecididas: Set<string>; ve
   for (const r of (acc.data ?? []) as { accion: string; rubro: string }[]) {
     if (r.accion === "recontactar") yaDecididas.add(`motor:recontactar:${r.rubro}:${dia}`);
     if (r.accion === "lanzar_campana") yaDecididas.add(`motor:lanzar:${r.rubro}:${dia}`);
+    if (r.accion === "publicar_en_redes") yaDecididas.add(`motor:redes:${r.rubro}:${dia}`);
   }
   return { yaDecididas, vetadas, conMemoria };
 }
@@ -381,7 +393,14 @@ async function cumplir(d: OrdenDecidida, ahora: Date): Promise<{ estado: EstadoM
   if (o.tipo === "subir_plantilla") {
     return { estado: "aprobada", texto: "Va a la cola de la empresa: la redacta un rol y la revisa otro. Subirla a Meta todavía no está conectado: queda en «Para tu OK».", referencia: null, candidata: candidatoDePlantilla(o, ahora) };
   }
-  if (o.tipo === "cambiar_bot") return { estado: "sin_efecto", texto: "La mano que activa versiones del bot todavía no está conectada.", referencia: null, candidata: null };
+  if (o.tipo === "cambiar_bot") {
+    const r = await ejecutarCambioBot(o, ahora);
+    return { estado: r.estado, texto: r.texto, referencia: null, candidata: null };
+  }
+  if (o.tipo === "publicar_en_redes") {
+    const r = await ejecutarPublicacionRedes(o, ahora);
+    return { estado: r.estado, texto: r.texto, referencia: null, candidata: null };
+  }
   return { estado: "sin_efecto", texto: "Esta orden no tiene mano conectada.", referencia: null, candidata: null };
 }
 
@@ -451,6 +470,12 @@ export async function latidoDelCerebro(origen: OrigenTurno, ahora: Date = new Da
 
   // 6. Aprender (una vez por día y rubro con la autonomía prendida).
   const aprendido: string[] = [];
+  // Los cambios de versión del bot se vigilan siempre (aunque el interruptor esté apagado): volver atrás es lo seguro.
+  const vigilancia = await vigilarCambiosDeBot(ahora).catch(() => null);
+  if (vigilancia?.vueltasAtras) {
+    aprendido.push(`Volví ${vigilancia.vueltasAtras === 1 ? "una versión del bot" : `${vigilancia.vueltasAtras} versiones del bot`} a la anterior porque empeoraron los captados.`);
+    novedades++;
+  }
   for (const r of sentidos.rubros) {
     if (!r.autonomiaEncendida) continue;
     const t = await aprenderDelRubro(r.rubro, ahora).catch(() => null);

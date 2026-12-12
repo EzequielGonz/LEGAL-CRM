@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { requirePageSession } from "@/lib/acceso/pagina";
 import { ChatClaude } from "@/components/claude/chat-claude";
 import { hayClaveClaude } from "@/lib/claude/cliente";
+import { leerInicioClaude } from "@/lib/claude/inicio-servidor";
 import "./claude.css";
 import "../claude-code/claude-code.css";
 
@@ -23,19 +23,19 @@ export const dynamic = "force-dynamic";
  * chats y sesiones del agente, una caja con el modelo adentro (que decide si
  * trabaja el agente o responde la charla) y «Abrir en claude.ai/code» en «⋯».
  * `/claude-code` redirige acá; `modos-claude.tsx` queda sin uso.
+ *
+ * 12/12 («el diseño es muy malo»; `cerebro/diseno-claude-inicio.md`): como claude.ai. Barra izquierda
+ * con Inicio, Chats, Agente, Cerebro y Conexiones, los perfiles y el uso de cada modelo; pestañas de
+ * lo abierto arriba; inicio con fecha, saludo, una caja y «Seguí donde lo dejaste» (la bitácora del
+ * Cerebro, leída acá en el servidor).
  */
 export default async function ClaudePage() {
   const sesion = await requirePageSession();
   if (!sesion.ok) return sesion.fallback;
+  const inicio = await leerInicioClaude();
   return (
     <main id="claude" className="cl-pagina">
-      <nav className="cl-arriba" aria-label="Claude">
-        <Link href="/perfiles" prefetch={false} className="cl-volver">
-          ← Panel
-        </Link>
-        <span className="cl-marca">Claude</span>
-      </nav>
-      <ChatClaude hayClave={hayClaveClaude()} />
+      <ChatClaude hayClave={hayClaveClaude()} inicio={inicio} />
     </main>
   );
 }
