@@ -7,17 +7,19 @@
  *
  * Una pieza se puede programar sola si:
  *  - es del rubro de la orden (rubros separados: la cuenta de una marca nunca publica contenido de otra);
- *  - va a Instagram o Facebook como post, carrusel o historia. Los reels (video) no: los aprueban los dueños
- *    uno por uno (caras reales, carteles y guion se miran a ojo);
- *  - sus imágenes son las que dibuja el panel para esa misma pieza (`/piezas/<id>/<n>.png`): texto de marca
- *    sobre fondo, sin fotos de personas. Una imagen de otro origen puede traer caras reales: no sale sola;
+ *  - va a Instagram o Facebook como post, carrusel, historia o reel. Los reels (video, 12/12: «que prueben todo
+ *    para hacernos virales») salen solo con el «sí» del auditor de marca y del de riesgo del comité de
+ *    auditoría y las reglas del dueño (personajes animados, sin caras reales ni carteles, voz rioplatense,
+ *    gancho al segundo 1, sin cifras inventadas: `problemaDeReel` del arnés);
+ *  - sus imágenes y videos son los que arma el panel para esa misma pieza (`/piezas/<id>/<n>.png|mp4`): un
+ *    archivo de otro origen puede traer caras reales: no sale solo;
  *  - el texto pasa el arnés (`problemaDeTexto`: sin promesas, sin cifras sin fuente, sin marcas prohibidas)
  *    y no nombra otra de las marcas.
  *
  * Horario: dos lugares por día (11 y 18, hora de Argentina), de lunes a sábado, dentro del horario del
- * arnés, como mucho `ARNES.publicacionesPorDia` por día y marca, con una hora de margen.
+ * arnés, como mucho `ARNES.publicacionesPorDia` por día en cada red de la marca (12/12), con una hora de margen.
  */
-import { ARNES, problemaDeTexto } from "@/lib/oficina/empresa/arnes";
+import { ARNES, problemaDeReel, problemaDeTexto, type AprobacionReel } from "@/lib/oficina/empresa/arnes";
 import { MARCAS, SLUGS_PERFIL, type SlugPerfil } from "@/lib/marca";
 import { RUBRO_IDS } from "@/lib/rubros";
 
@@ -30,7 +32,7 @@ export const DIAS_HACIA_ADELANTE = 8;
 /** Dos publicaciones de la misma marca no van a menos de esto. */
 const HORAS_ENTRE_PUBLICACIONES = 3;
 
-const FORMATOS_AUTOMATICOS = ["post", "carrusel", "historia"] as const;
+const FORMATOS_AUTOMATICOS = ["post", "carrusel", "historia", "video"] as const;
 const CANALES_AUTOMATICOS = ["instagram", "facebook"] as const;
 
 export interface PiezaCola {
@@ -61,19 +63,26 @@ export function marcaAjena(texto: string, rubro: SlugPerfil): string | null {
 
 const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Motivo por el que una pieza no se programa sola, o null si puede. `base` es la dirección pública del panel. */
-export function problemaDePieza(p: PiezaCola, rubro: SlugPerfil, base: string | null): string | null {
+/**
+ * Motivo por el que una pieza no se programa sola, o null si puede. `base` es la dirección pública del panel.
+ * `reel`: la aprobación del comité para esa pieza (solo los reels la necesitan).
+ */
+export function problemaDePieza(p: PiezaCola, rubro: SlugPerfil, base: string | null, reel: AprobacionReel | null = null): string | null {
   if (p.rubro_id !== RUBRO_IDS[rubro]) return "La pieza es de otro rubro: cada marca publica solo lo suyo.";
   if (!(CANALES_AUTOMATICOS as readonly string[]).includes(p.canal)) return "Solo se programan solas las piezas de Instagram y Facebook.";
-  if (p.formato === "video") return "Los reels los aprueban los dueños uno por uno: el Cerebro no los programa.";
+  const esReel = p.formato === "video";
+  if (esReel) {
+    const r = problemaDeReel(reel);
+    if (r) return r;
+  }
   if (!(FORMATOS_AUTOMATICOS as readonly string[]).includes(p.formato)) return "Formato que no se programa solo.";
   const media = Array.isArray(p.media) ? (p.media as { tipo?: unknown; ref?: unknown; alt?: unknown }[]) : [];
-  if (!media.length) return "La pieza no tiene imagen.";
-  const propia = new RegExp(`^https://[^/]+/piezas/${escapar(p.id)}/\\d+\\.png$`);
+  if (!media.length) return esReel ? "El reel no tiene video." : "La pieza no tiene imagen.";
+  const propia = new RegExp(`^https://[^/]+/piezas/${escapar(p.id)}/\\d+\\.${esReel ? "(png|mp4)" : "png"}$`);
   for (const m of media) {
-    if (m?.tipo !== "imagen") return "La pieza trae un video o un archivo que no es imagen: se mira a ojo.";
+    if (m?.tipo !== "imagen" && !(esReel && m?.tipo === "video")) return "La pieza trae un video o un archivo que no es imagen: se mira a ojo.";
     const ref = typeof m.ref === "string" ? m.ref : "";
-    if (!propia.test(ref) || (base && !ref.startsWith(`${base}/`))) return "La imagen no la dibujó el panel para esta pieza (puede tener caras reales): se mira a ojo.";
+    if (!propia.test(ref) || (base && !ref.startsWith(`${base}/`))) return "La imagen o el video no los armó el panel para esta pieza (puede tener caras reales): se mira a ojo.";
     if (typeof m.alt !== "string" || !m.alt.trim()) return "Una imagen no tiene texto alternativo.";
   }
   const texto = `${p.titulo ?? ""}\n${p.texto ?? ""}`;
@@ -93,7 +102,7 @@ export function destinoExclusivo(destino: string | null, rubro: SlugPerfil, dest
   return !SLUGS_PERFIL.some((s) => s !== rubro && (destinosPorRubro[s] ?? []).includes(destino));
 }
 
-/** Cuántas puede programar hoy el Cerebro en una marca (por las que ya programó hoy). */
+/** Cuántas puede programar hoy el Cerebro en una red de una marca (por las que ya programó hoy en esa red). */
 export function cupoDePublicacion(publicacionesHoy: number): number {
   return Math.max(0, ARNES.publicacionesPorDia - Math.max(0, publicacionesHoy));
 }

@@ -6,7 +6,8 @@
  *  2. Lee las políticas de Instagram y Facebook de la marca: tienen que estar habilitadas, sin pausa, con
  *     Metricool y con una marca de Metricool que sea solo de este rubro.
  *  3. Por cada pieza «lista»: la parte pura (`./redes.ts`) y los controles de la cola (`evaluarPieza`), y el
- *     arnés con `exigirArnes` (cupo del día y texto). Como mucho `ARNES.publicacionesPorDia` por día.
+ *     arnés con `exigirArnes` (red conectada, cupo del día en esa red, texto y, si es reel, el «sí» de marca y
+ *     riesgo del comité con las reglas de reels). Como mucho `ARNES.publicacionesPorDia` por día y por red.
  *  4. La reserva en la base (lista → programada, solo si nadie la tocó) y la programa en Metricool con la
  *     misma función que usa el panel. Si Metricool falla, vuelve a «lista» con el motivo.
  *  5. Anota cada publicación en `empresa_arnes_acciones` y un resumen en la bitácora del Cerebro.
@@ -22,6 +23,7 @@ import { credencialesMetricool, MetricoolError, programarEnMetricool } from "@/l
 import { urlPublica } from "@/lib/redes/programar";
 import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
 import { ArnesError, exigirArnes } from "@/lib/oficina/empresa/salidas";
+import type { AprobacionReel } from "@/lib/oficina/empresa/arnes";
 import { SLUGS_PERFIL, type SlugPerfil } from "@/lib/marca";
 import type { Slug } from "@/lib/alcance";
 import { diaArgentino, type Orden } from "@/lib/cerebro/orquestador";
@@ -31,7 +33,7 @@ import { cupoDePublicacion, destinoExclusivo, horariosLibres, problemaDePieza, t
 const db = () => createAdminClient() as any;
 
 const CANALES = ["instagram", "facebook"] as const;
-const FORMATOS = ["post", "carrusel", "historia"] as const;
+const FORMATOS = ["post", "carrusel", "historia", "video"] as const;
 /** Piezas que se leen como mucho por orden (las más viejas primero). */
 const MAX_PIEZAS = 20;
 
@@ -80,26 +82,59 @@ function canalesUsables(rubro: SlugPerfil, pols: PoliticaRed[]): Map<string, Pol
 }
 
 /** Sentido para el orquestador: piezas listas sin programar y si la marca tiene por dónde publicar. */
-export async function leerRedesDelRubro(rubro: Slug): Promise<{ piezasListas: number; conectadas: boolean }> {
+export async function leerRedesDelRubro(rubro: Slug): Promise<{ piezasListas: number; conectadas: boolean; redesConectadas: number }> {
   const [{ count }, pols] = await Promise.all([
     db().from("content_pieces").select("id", { count: "exact", head: true }).eq("rubro_id", RUBRO_IDS[rubro]).eq("estado", "lista").is("proveedor_id", null).in("canal", CANALES as unknown as string[]).in("formato", FORMATOS as unknown as string[]),
     politicasDeRedes().catch(() => [] as PoliticaRed[]),
   ]);
-  return { piezasListas: count ?? 0, conectadas: !!credencialesMetricool() && canalesUsables(rubro, pols).size > 0 };
+  const usables = credencialesMetricool() ? canalesUsables(rubro, pols).size : 0;
+  return { piezasListas: count ?? 0, conectadas: usables > 0, redesConectadas: usables };
 }
 
-/** Publicaciones que el Cerebro ya programó hoy en la marca (lo que cuenta el arnés). */
-async function publicacionesDeHoy(rubro: Slug, ahora: Date): Promise<number> {
+/**
+ * Publicaciones que el Cerebro ya programó hoy en la marca, por red (lo que cuenta el arnés, 12/12: el cupo es
+ * por red). La red sale del motivo anotado («… en instagram.»); si no se reconoce, cuenta para todas (por las
+ * dudas, nunca de menos).
+ */
+async function publicacionesDeHoy(rubro: Slug, ahora: Date): Promise<Map<string, number>> {
   const inicio = new Date(`${diaArgentino(ahora)}T03:00:00Z`).toISOString();
-  const { count } = await db().from("empresa_arnes_acciones").select("id", { count: "exact", head: true }).eq("rubro", rubro).eq("accion", "publicar_en_redes").eq("permitida", true).gte("created_at", inicio);
-  return count ?? 0;
+  const { data } = await db().from("empresa_arnes_acciones").select("motivo").eq("rubro", rubro).eq("accion", "publicar_en_redes").eq("permitida", true).gte("created_at", inicio);
+  const porRed = new Map<string, number>(CANALES.map((c) => [c, 0]));
+  for (const f of (data ?? []) as { motivo: string | null }[]) {
+    const red = CANALES.find((c) => new RegExp(`\\ben ${c}\\.?$`).test(String(f.motivo ?? "").trim()));
+    for (const c of red ? [red] : CANALES) porRed.set(c, (porRed.get(c) ?? 0) + 1);
+  }
+  return porRed;
 }
 
-/** Horarios ya ocupados por la marca (programadas, publicándose o publicadas) en los próximos días. */
-async function horariosOcupados(rubro: Slug, ahora: Date): Promise<string[]> {
+/**
+ * Reels aprobados por el comité de auditoría (12/12): ejecuciones `publicar_en_redes` de la pieza con el «sí»
+ * de los auditores de marca y de riesgo en la última vuelta y el chequeo de las reglas de reels. Sin la
+ * migración 0712, ninguno (los reels no salen).
+ */
+async function aprobacionesDeReels(ids: readonly string[]): Promise<Map<string, AprobacionReel>> {
+  const out = new Map<string, AprobacionReel>();
+  if (!ids.length) return out;
+  const { data, error } = await db().from("oficina_empresa_ejecuciones").select("id, pieza_id, vuelta, chequeo_reel").eq("accion", "publicar_en_redes").eq("estado", "aprobada_auditoria").in("pieza_id", ids as string[]);
+  if (error || !data?.length) return out;
+  const { data: votos } = await db().from("oficina_empresa_votos").select("ejecucion_id, vuelta, auditor, aprueba").in("ejecucion_id", (data as any[]).map((d) => d.id));
+  for (const e of data as any[]) {
+    const deEsta = ((votos ?? []) as any[]).filter((v) => v.ejecucion_id === e.id && v.vuelta === e.vuelta);
+    const si = (a: string) => deEsta.some((v) => v.auditor === a && v.aprueba === true);
+    const c = e.chequeo_reel && typeof e.chequeo_reel === "object" ? e.chequeo_reel : {};
+    out.set(e.pieza_id, {
+      comite: { marca: si("auditor-marca"), riesgo: si("auditor-riesgo") },
+      chequeo: { personajesAnimados: c.personajesAnimados === true, sinCarasReales: c.sinCarasReales === true, sinCarteles: c.sinCarteles === true, vozRioplatense: c.vozRioplatense === true, ganchoSegundo1: c.ganchoSegundo1 === true, sinCifrasInventadas: c.sinCifrasInventadas === true },
+    });
+  }
+  return out;
+}
+
+/** Horarios ya ocupados por la marca en una red (programadas, publicándose o publicadas) en los próximos días. */
+async function horariosOcupados(rubro: Slug, ahora: Date, canal: string): Promise<string[]> {
   const desde = new Date(ahora.getTime() - 86_400_000).toISOString();
   const hasta = new Date(ahora.getTime() + 10 * 86_400_000).toISOString();
-  const { data } = await db().from("content_pieces").select("programada_para").eq("rubro_id", RUBRO_IDS[rubro]).in("estado", ["programada", "publicando", "publicada"]).in("canal", CANALES as unknown as string[]).gte("programada_para", desde).lte("programada_para", hasta);
+  const { data } = await db().from("content_pieces").select("programada_para").eq("rubro_id", RUBRO_IDS[rubro]).in("estado", ["programada", "publicando", "publicada"]).eq("canal", canal).gte("programada_para", desde).lte("programada_para", hasta);
   return ((data ?? []) as { programada_para: string | null }[]).map((f) => f.programada_para).filter((x): x is string => !!x);
 }
 
@@ -126,11 +161,16 @@ export async function ejecutarPublicacionRedes(o: Orden, ahora: Date = new Date(
 
     // 3. Cupo, horarios y piezas.
     const pausa = await getAutomationPause();
+    // 12/12: el cupo es por red y por marca (2 por día en cada red conectada).
     const hoy = await publicacionesDeHoy(rubro, ahora);
-    const cupo = Math.min(cupoDePublicacion(hoy), o.cantidad ?? Number.MAX_SAFE_INTEGER);
-    if (cupo <= 0) return rechazo(`Ya hay las publicaciones de hoy en esta marca.`, "sin_efecto");
-    const horarios = horariosLibres(cupo, await horariosOcupados(rubro, ahora), ahora);
-    if (!horarios.length) return rechazo("No hay horarios libres en los próximos días (el calendario de la marca está lleno).", "sin_efecto");
+    const redes = [...canales.keys()];
+    const cupoTotal = redes.reduce((n, c) => n + cupoDePublicacion(hoy.get(c) ?? 0), 0);
+    const cupo = Math.min(cupoTotal, o.cantidad ?? Number.MAX_SAFE_INTEGER);
+    if (cupo <= 0) return rechazo(`Ya hay las publicaciones de hoy en cada red de esta marca.`, "sin_efecto");
+    const horariosPorRed = new Map<string, string[]>();
+    for (const c of redes) horariosPorRed.set(c, horariosLibres(cupoDePublicacion(hoy.get(c) ?? 0), await horariosOcupados(rubro, ahora, c), ahora));
+    if (![...horariosPorRed.values()].some((h) => h.length)) return rechazo("No hay horarios libres en los próximos días (el calendario de la marca está lleno).", "sin_efecto");
+    const usadosPorRed = new Map<string, number>();
     const { data, error } = await db()
       .from("content_pieces")
       .select("id, rubro_id, canal, formato, titulo, texto, cta_url, media, afirmaciones")
@@ -144,6 +184,7 @@ export async function ejecutarPublicacionRedes(o: Orden, ahora: Date = new Date(
     if (error) throw new Error(`piezas: ${error.message}`);
     const piezas = (data ?? []) as (PiezaCola & { cta_url: string | null; afirmaciones: unknown })[];
     if (!piezas.length) return rechazo("No hay piezas listas sin programar en la cola de la marca.", "sin_efecto");
+    const reels = await aprobacionesDeReels(piezas.filter((p) => p.formato === "video").map((p) => p.id));
 
     const base = urlPublica();
     const programadas: string[] = [];
@@ -152,9 +193,13 @@ export async function ejecutarPublicacionRedes(o: Orden, ahora: Date = new Date(
     let corte: string | null = null;
 
     for (const p of piezas) {
-      if (programadas.length >= horarios.length) break;
+      if (programadas.length >= cupo) break;
       const pol = canales.get(p.canal)!;
-      const problema = problemaDePieza(p, rubro, base);
+      const libres = horariosPorRed.get(p.canal) ?? [];
+      const usados = usadosPorRed.get(p.canal) ?? 0;
+      if (usados >= libres.length) continue;
+      const reel = reels.get(p.id) ?? null;
+      const problema = problemaDePieza(p, rubro, base, reel);
       if (problema) {
         omitir(problema);
         continue;
@@ -176,10 +221,23 @@ export async function ejecutarPublicacionRedes(o: Orden, ahora: Date = new Date(
         continue;
       }
       try {
-        exigirArnes({ accion, rubroDelRol: rubro, rubroDeLaAccion: rubro, autonomiaEncendida: true, pausaGeneral: pausa.outboundPaused, ahora, publicacionesHoy: hoy + programadas.length, texto: `${p.titulo ?? ""}\n${p.texto}` });
+        exigirArnes({
+          accion,
+          rubroDelRol: rubro,
+          rubroDeLaAccion: rubro,
+          autonomiaEncendida: true,
+          pausaGeneral: pausa.outboundPaused,
+          ahora,
+          red: p.canal,
+          redesConectadas: redes,
+          publicacionesHoy: (hoy.get(p.canal) ?? 0) + usados,
+          formato: p.formato,
+          reel,
+          texto: `${p.titulo ?? ""}\n${p.texto}`,
+        });
       } catch (e) {
         const motivo = e instanceof ArnesError ? e.message : "El arnés no dejó programarla.";
-        if (/publicaciones hoy|pausa general|apagada/i.test(motivo)) {
+        if (/pausa general|apagada/i.test(motivo)) {
           corte = motivo;
           break;
         }
@@ -188,7 +246,8 @@ export async function ejecutarPublicacionRedes(o: Orden, ahora: Date = new Date(
       }
 
       // 4. Reserva (solo si sigue lista y sin programar) y programación en Metricool.
-      const fecha = horarios[programadas.length];
+      const fecha = libres[usados];
+      usadosPorRed.set(p.canal, usados + 1);
       const nota = new Date().toISOString();
       const { data: tomada } = await db()
         .from("content_pieces")

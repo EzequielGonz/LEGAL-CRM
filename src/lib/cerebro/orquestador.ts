@@ -99,7 +99,8 @@ export interface SentidoRubro {
    */
   versionBotCandidata: { etiqueta: string; ganoEvaluacion: boolean; version?: number } | null;
   /** Cola de contenido de la marca: piezas listas sin programar y si hay por dónde publicar (Metricool). */
-  redes?: { piezasListas: number; conectadas: boolean };
+  /** `redesConectadas`: cuántas redes de la marca están conectadas (12/12: el cupo es por red). */
+  redes?: { piezasListas: number; conectadas: boolean; redesConectadas?: number };
 }
 
 export interface SentidosCaptacion {
@@ -292,7 +293,8 @@ export function ordenesDeRubro(s: SentidoRubro, ahora: Date, costoPlantillaUsd =
   }
 
   const redes = s.redes;
-  const quedanHoy = ARNES.publicacionesPorDia - Math.max(0, s.publicacionesHoy);
+  // 12/12: 2 por día en cada red conectada de la marca.
+  const quedanHoy = ARNES.publicacionesPorDia * Math.max(1, redes?.redesConectadas ?? 1) - Math.max(0, s.publicacionesHoy);
   if (redes && redes.conectadas && redes.piezasListas > 0 && quedanHoy > 0) {
     const cantidad = Math.min(redes.piezasListas, quedanHoy);
     ordenes.push({
@@ -303,7 +305,7 @@ export function ordenesDeRubro(s: SentidoRubro, ahora: Date, costoPlantillaUsd =
       rango,
       gravedad: 1,
       titulo: `Programar ${cantidad} ${cantidad === 1 ? "publicación" : "publicaciones"} de ${nombre}`,
-      motivo: `Hay ${redes.piezasListas} ${redes.piezasListas === 1 ? "pieza lista" : "piezas listas"} en la cola de ${nombre} sin programar. Solo se programa lo que ya existe (nada se genera), como mucho ${ARNES.publicacionesPorDia} por día.`,
+      motivo: `Hay ${redes.piezasListas} ${redes.piezasListas === 1 ? "pieza lista" : "piezas listas"} en la cola de ${nombre} sin programar. Solo se programa lo que ya existe (nada se genera), como mucho ${ARNES.publicacionesPorDia} por día en cada red.`,
       costo: SIN_COSTO,
       necesitaDirectorio: false,
       accionArnes: "publicar_en_redes",
