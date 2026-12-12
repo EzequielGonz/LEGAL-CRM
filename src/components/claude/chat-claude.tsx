@@ -10,6 +10,7 @@
  * búsqueda web opcional, dictado por voz, modelo (de la API de modelos) y esfuerzo.
  * Celular primero: una columna y la lista en un cajón.
  */
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ESFUERZOS, NOMBRE_ESFUERZO, type Esfuerzo } from "@/lib/claude/modelos";
 import { usdCorto } from "@/lib/claude/precios";
@@ -18,10 +19,14 @@ import { ESTILOS, MAX_INSTRUCCIONES, NOMBRE_ESTILO, type EstiloRespuesta } from 
 import { AVISO_COSTO_BUSQUEDA, type Cita } from "@/lib/claude/busqueda";
 import { chatAMarkdown, nombreArchivoChat } from "@/lib/claude/exportar";
 import { agruparChats, leerPlantillas, saludoPorHora, textoParaLeer, type Plantilla } from "@/lib/claude/grupos";
-import { ID_GEMINI, PREGUNTAS_CON_CONEXIONES } from "@/lib/claude/conexiones";
+import { ID_GEMINI } from "@/lib/claude/conexiones";
+import { armarSeguir, disponibilidad, fechaLarga, type FilaBitacoraMin, type ItemSeguir } from "@/lib/claude/inicio";
 import { leerEstadoClaude, type EstadoClaude } from "@/components/ia/preferencia-claude";
 import { Markdown } from "./markdown";
 import { UsoClaude } from "./uso-claude";
+import { InicioAbajo, InicioArriba } from "./inicio-claude";
+import { PestanasClaude, type EstadoPestana, type Pestana } from "./pestanas-claude";
+import { MenuLateral, ProyectosLateral, type VistaLateral } from "./lateral-claude";
 import { AgenteClaude, type EstadoAgente, type Sesion as SesionAgente } from "./agente/agente-claude";
 import { decidirQuienTrabaja, leerValorModelo, lineaSinAgente, unirConversaciones, VALOR_AGENTE } from "@/lib/claude/conversaciones";
 import type { PreferenciaIA } from "@/lib/claude/agente/reglas";
@@ -80,6 +85,7 @@ const ATAJOS: [string, string][] = [
   ["Enter", "Enviar el mensaje"],
   ["Mayús + Enter", "Nueva línea"],
   ["Ctrl + K", "Buscar entre tus conversaciones"],
+  ["Ctrl + N", "Chat nuevo (en una ventana de aplicación; el navegador la reserva: ahí, Ctrl + Mayús + O)"],
   ["/", "Plantillas guardadas (al empezar el mensaje)"],
   ["?", "Mostrar u ocultar esta ayuda"],
   ["Esc", "Cerrar menús y cuadros"],
@@ -204,6 +210,15 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
   const [plantillas, setPlantillas] = useState<Plantilla[]>([]);
   const [alFinal, setAlFinal] = useState(true);
   const [hora, setHora] = useState<number | null>(null);
+  // Inicio, pestañas y barra izquierda (12/12, cerebro/diseno-claude-inicio.md).
+  const [ahora, setAhora] = useState<Date | null>(null);
+  const [bitacora, setBitacora] = useState<FilaBitacoraMin[]>([]);
+  const [cargandoSeguir, setCargandoSeguir] = useState(true);
+  const [avisoSeguir, setAvisoSeguir] = useState<string | null>(null);
+  const [filtroLista, setFiltroLista] = useState<"todo" | "chat" | "agente">("todo");
+  const [abiertas, setAbiertas] = useState<{ clave: string; tipo: "chat" | "agente"; id: string; titulo: string }[]>([]);
+  const [estadosPestana, setEstadosPestana] = useState<Record<string, EstadoPestana>>({});
+  const [estadoVivoAgente, setEstadoVivoAgente] = useState<EstadoPestana>("listo");
   const corte = useRef<AbortController | null>(null);
   const charla = useRef<HTMLDivElement | null>(null);
   const fin = useRef<HTMLDivElement | null>(null);
@@ -230,11 +245,14 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
   const [resultadoPreparar, setResultadoPreparar] = useState<string[] | null>(null);
   const tocado = useRef(false);
   const pendienteAdjuntar = useRef(false);
+  const nuevoRef = useRef<() => void>(() => undefined);
 
   // Modelos, preferencias guardadas y plantillas.
   useEffect(() => {
     setVoz(esSoporteVoz());
-    setHora(new Date().getHours());
+    const ya = new Date();
+    setHora(ya.getHours());
+    setAhora(ya);
     void leerEstadoClaude().then((e) => {
       setEstado(e);
       let guardado: { modelo?: string; esfuerzo?: string; pensarMas?: boolean; plegado?: boolean; conexiones?: boolean } = {};
@@ -337,6 +355,10 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
         setLateralPlegado(false);
         setPanelAbierto(true);
         window.setTimeout(() => buscador.current?.focus(), 30);
+      } else if ((e.ctrlKey || e.metaKey) && !e.altKey && ((e.shiftKey && e.key.toLowerCase() === "o") || (!e.shiftKey && e.key.toLowerCase() === "n"))) {
+        // Chat nuevo. Los navegadores reservan Ctrl+N en una pestaña: ahí vale Ctrl+Mayús+O.
+        e.preventDefault();
+        nuevoRef.current();
       } else if (e.key === "?" && !enCampo) {
         e.preventDefault();
         setAyuda((v) => !v);
@@ -380,10 +402,119 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
   const agenteListo = quien.trabaja === "agente";
   const idSesion = sesionInfo?.id ?? sesionAbierta?.id ?? null;
   const enAgente = vista === "agente" && !!agente && (agenteListo || !!idSesion);
-  const items = useMemo(() => unirConversaciones(chats, sesiones, busqueda), [chats, sesiones, busqueda]);
+  const itemsTodos = useMemo(() => unirConversaciones(chats, sesiones, busqueda), [chats, sesiones, busqueda]);
+  const items = useMemo(() => (filtroLista === "todo" ? itemsTodos : itemsTodos.filter((x) => x.tipo === filtroLista)), [itemsTodos, filtroLista]);
   const grupos = useMemo(() => agruparChats(items), [items]);
   const chatPorId = useMemo(() => new Map(chats.map((c) => [c.id, c])), [chats]);
   const sesionPorId = useMemo(() => new Map(sesiones.map((x) => [x.id, x])), [sesiones]);
+
+  // ---- Inicio: lo que se ve sin conversación abierta (12/12) ----
+  const claveActiva = enAgente ? (idSesion ? `agente:${idSesion}` : null) : chatId ? `chat:${chatId}` : null;
+  const enInicio = agenteConsultado && !claveActiva && mensajes.length === 0;
+  const tituloPestana = enAgente ? sesionInfo?.titulo || sesionAbierta?.titulo || "Sesión del agente" : tituloChat || chats.find((c) => c.id === chatId)?.titulo || "Chat";
+
+  // Cada conversación que se abre (o se empieza) queda como pestaña; el título se mantiene al día.
+  useEffect(() => {
+    if (!claveActiva) return;
+    const tipo: "agente" | "chat" = claveActiva.startsWith("agente:") ? "agente" : "chat";
+    const id = claveActiva.slice(tipo === "agente" ? 7 : 5);
+    setAbiertas((l) => {
+      const i = l.findIndex((x) => x.clave === claveActiva);
+      if (i < 0) return [...l, { clave: claveActiva, tipo, id, titulo: tituloPestana }].slice(-8);
+      if (l[i].titulo === tituloPestana) return l;
+      return l.map((x, k) => (k === i ? { ...x, titulo: tituloPestana } : x));
+    });
+  }, [claveActiva, tituloPestana]);
+
+  // Estado de la pestaña activa: la charla trabaja mientras genera; el agente informa el suyo.
+  useEffect(() => {
+    if (!claveActiva) return;
+    const est: EstadoPestana = enAgente ? estadoVivoAgente : generando ? "trabajando" : "listo";
+    setEstadosPestana((p) => (p[claveActiva] === est ? p : { ...p, [claveActiva]: est }));
+  }, [claveActiva, enAgente, estadoVivoAgente, generando]);
+
+  // «Seguí donde lo dejaste»: la bitácora común del Cerebro, al abrir y cada vez que se vuelve al inicio.
+  useEffect(() => {
+    if (!enInicio) return;
+    const ctl = new AbortController();
+    setAhora(new Date());
+    fetch("/api/claude/seguir", { cache: "no-store", signal: ctl.signal })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((d: { disponible?: boolean; aviso?: string | null; entradas?: FilaBitacoraMin[] }) => {
+        setBitacora(Array.isArray(d.entradas) ? d.entradas : []);
+        setAvisoSeguir(d.disponible === false ? "La bitácora del Cerebro no está disponible ahora: se muestran los chats y las sesiones." : null);
+      })
+      .catch((err) => {
+        if ((err as Error).name !== "AbortError") setAvisoSeguir("No pude leer la bitácora del Cerebro ahora: se muestran los chats y las sesiones.");
+      })
+      .finally(() => setCargandoSeguir(false));
+    return () => ctl.abort();
+  }, [enInicio]);
+
+  const seguir = useMemo(() => armarSeguir({ bitacora, chats, sesiones }), [bitacora, chats, sesiones]);
+  const pestanas: Pestana[] = abiertas.map((x) => ({ clave: x.clave, tipo: x.tipo, titulo: x.titulo, estado: estadosPestana[x.clave] ?? "listo" }));
+
+  function elegirPestana(clave: string | null) {
+    if (generando) return;
+    if (clave === null) return chatNuevo();
+    const a = abiertas.find((x) => x.clave === clave);
+    if (!a) return;
+    if (a.tipo === "chat") {
+      const c = chatPorId.get(a.id);
+      void abrirChat(c ?? { id: a.id, titulo: a.titulo, modelo: null, esfuerzo: null, archivado_at: null, updated_at: "" });
+    } else {
+      const s = sesionPorId.get(a.id);
+      if (s) abrirSesionAgente(s);
+      else setAbiertas((l) => l.filter((x) => x.clave !== clave));
+    }
+  }
+  function cerrarPestana(clave: string) {
+    if (clave === claveActiva) {
+      if (generando) return;
+      chatNuevo();
+    }
+    setAbiertas((l) => l.filter((x) => x.clave !== clave));
+  }
+  function elegirVistaLateral(v: VistaLateral) {
+    if (v === "inicio") {
+      setFiltroLista("todo");
+      chatNuevo();
+      return;
+    }
+    const f = v === "chats" ? "chat" : "agente";
+    setVerArchivados(false);
+    setFiltroLista((actual) => (actual === f ? "todo" : f));
+  }
+  /** Un atajo carga el pedido en la caja de la charla; «Nuevo chat» abre uno limpio. */
+  function alAtajoChat(texto: string | null) {
+    if (texto === null) return chatNuevo();
+    setTexto(texto);
+    window.setTimeout(() => {
+      const el = entrada.current;
+      if (!el) return;
+      el.focus();
+      el.style.height = "auto";
+      el.style.height = `${Math.min(el.scrollHeight, 320)}px`;
+    }, 0);
+  }
+  function abrirDeSeguir(it: ItemSeguir, usar: (t: string) => void) {
+    if (it.tipo === "chat") {
+      const c = chatPorId.get(it.id);
+      if (c) void abrirChat(c);
+    } else if (it.tipo === "agente") {
+      const s = sesionPorId.get(it.id);
+      if (s) abrirSesionAgente(s);
+    } else if (it.pedido) usar(it.pedido);
+  }
+  const estadoDisp = disponibilidad({
+    cargando: !agenteConsultado || !estado,
+    trabaja: quien.trabaja,
+    motivoAgente: quien.trabaja === "chat" ? quien.motivo : null,
+    bloqueado: bloqueado && !agenteListo,
+    motivoBloqueo: esGeminiSel ? "Gemini no está configurado" : !hayClave || (estado && !estado.hayClave) ? "falta la clave de Claude en Vercel" : estado?.presupuesto?.bloquea ? estado.presupuesto.motivo : !modeloActual ? "no hay modelos para elegir" : null,
+  });
+  const fechaHoy = ahora ? fechaLarga(ahora) : null;
+  nuevoRef.current = chatNuevo;
 
   // «Adjuntar» desde la caja del agente: pasa a charla y abre el selector de archivos.
   useEffect(() => {
@@ -987,21 +1118,36 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
 
   return (
     <div className={`cl ${lateralPlegado ? "cl-plegado" : ""}`} onDragEnter={(e) => alArrastrar(e, true)} onDragLeave={(e) => alArrastrar(e, false)} onDragOver={(e) => e.preventDefault()} onDrop={alSoltar}>
-      <aside id="cl-chats" className={`cl-lado ${panelAbierto ? "cl-lado-abierto" : ""}`} aria-label="Conversaciones de Claude">
+      <aside id="cl-chats" className={`cl-lado ${panelAbierto ? "cl-lado-abierto" : ""}`} aria-label="Barra de Claude">
         <div className="cl-lado-cab">
-          <button type="button" className="cl-boton cl-boton-fuerte cl-nuevo" onClick={chatNuevo}>
-            + Conversación nueva
-          </button>
-          <button type="button" className="cl-boton cl-solo-celu" onClick={() => setPanelAbierto(false)} aria-label="Cerrar la lista de conversaciones">
+          <Link href="/perfiles" prefetch={false} className="cl-lat-volver">
+            ← Panel
+          </Link>
+          <span className="cl-lat-marca">
+            <span className="cl-lat-chispa" aria-hidden="true">
+              ✻
+            </span>
+            Claude
+          </span>
+          <button type="button" className="cl-boton cl-solo-celu" onClick={() => setPanelAbierto(false)} aria-label="Cerrar la barra de Claude">
             Cerrar
           </button>
         </div>
-        <div className="cl-buscar">
-          <label className="sr-only" htmlFor="cl-buscar">
-            Buscar en tus conversaciones
-          </label>
-          <input ref={buscador} id="cl-buscar" type="search" className="cl-input" placeholder="Buscar (Ctrl + K)" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+        <MenuLateral activa={filtroLista === "chat" ? "chats" : filtroLista === "agente" ? "agente" : enInicio ? "inicio" : null} alElegir={elegirVistaLateral} />
+        <div className="cl-lat-acciones">
+          <button type="button" className="cl-lat-accion cl-lat-accion-fuerte" onClick={chatNuevo}>
+            <span>Chat nuevo</span>
+            <kbd className="cl-lat-tecla">Ctrl N</kbd>
+          </button>
+          <div className="cl-buscar">
+            <label className="sr-only" htmlFor="cl-buscar">
+              Buscar en tus conversaciones
+            </label>
+            <input ref={buscador} id="cl-buscar" type="search" className="cl-input" placeholder="Buscar (Ctrl + K)" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+          </div>
         </div>
+        <ProyectosLateral />
+        <h2 className="cl-lat-titulo">{filtroLista === "chat" ? "Chats" : filtroLista === "agente" ? "Sesiones del agente" : "Conversaciones"}</h2>
         <div className="cl-pestanas" role="group" aria-label="Qué conversaciones ver">
           <button type="button" className="cl-pestana" aria-pressed={!verArchivados} onClick={() => setVerArchivados(false)}>
             Activos
@@ -1035,7 +1181,8 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
       </aside>
       {panelAbierto ? <button type="button" className="cl-velo" aria-label="Cerrar la lista de conversaciones" onClick={() => setPanelAbierto(false)} /> : null}
 
-      <section className="cl-centro" aria-labelledby="cl-titulo">
+      <section className={`cl-centro${enInicio ? " cl-es-inicio" : ""}`} aria-labelledby="cl-titulo">
+        <PestanasClaude pestanas={pestanas} activa={claveActiva} alElegir={elegirPestana} alCerrar={cerrarPestana} />
         <header className="cl-cab">
           <button ref={botonPanel} type="button" className="cl-boton cl-solo-celu" aria-expanded={panelAbierto} aria-controls="cl-chats" onClick={() => setPanelAbierto(true)}>
             Conversaciones
@@ -1057,7 +1204,7 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
               <input id="cl-titulo-input" className="cl-input" value={nombreNuevo} maxLength={80} autoFocus onChange={(e) => setNombreNuevo(e.target.value)} onBlur={() => void guardarNombre(chatId, nombreNuevo)} onKeyDown={(e) => e.key === "Escape" && setEditandoTitulo(false)} />
             </form>
           ) : (
-            <h1 id="cl-titulo" className="cl-titulo">
+            <h1 id="cl-titulo" className={`cl-titulo${enInicio ? " sr-only" : ""}`}>
               {chatId && !enAgente ? (
                 <button
                   type="button"
@@ -1217,6 +1364,11 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
                 preferencia: prefMostrada,
                 verCambios,
                 saludo,
+                inicioArriba: <InicioArriba fecha={fechaHoy} saludo={saludo} estado={estadoDisp} />,
+                despuesCaja: (usar) => (
+                  <InicioAbajo alAtajo={(_c, t) => (t === null ? chatNuevo() : usar(t))} seguir={seguir} cargando={cargandoSeguir} aviso={avisoSeguir} ahora={ahora} alAbrir={(it) => abrirDeSeguir(it, usar)} />
+                ),
+                alEstado: setEstadoVivoAgente,
                 selectorModelo: selectorModelo("cl-modelo-agente"),
                 herramientas: !idSesion ? (
                   <button
@@ -1286,35 +1438,8 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
         <div className="cl-charla-wrap">
           <div ref={charla} className="cl-charla" onScroll={alScroll} aria-live="polite" aria-busy={generando}>
             {mensajes.length === 0 ? (
-              <div className="cl-vacio">
-                <p className="cl-chispa" aria-hidden="true">
-                  ✻
-                </p>
-                <p className="cl-vacio-titulo">{saludo}, ¿en qué te ayudo?</p>
-                <p className="cl-nota">{conexiones ? "Consulta el panel, el Cerebro y el mapa del código, con nombres y teléfonos tapados. Para que haga cambios, elegí «Agente» en el modelo: te pide confirmación antes de lo delicado." : "Con «Conexiones» apagadas no ve el panel. Elegí modelo y esfuerzo abajo."}</p>
-                <ul className="cl-sugerencias" aria-label="Ideas para empezar">
-                  {SUGERENCIAS.map((s) => (
-                    <li key={s.nombre}>
-                      <button type="button" className="cl-sugerencia" onClick={() => usarPlantilla(s)}>
-                        {s.nombre}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                {conexiones ? (
-                  <>
-                    <p className="cl-preguntas-titulo">Probá preguntarle al panel (consulta en vivo, solo lectura):</p>
-                    <ul className="cl-sugerencias" aria-label="Preguntas sobre el panel">
-                      {PREGUNTAS_CON_CONEXIONES.map((q) => (
-                        <li key={q}>
-                          <button type="button" className="cl-sugerencia" onClick={() => usarPlantilla({ nombre: q, texto: q })}>
-                            {q}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </>
-                ) : null}
+              <div className="cl-vacio cl-vacio-inicio">
+                <InicioArriba fecha={fechaHoy} saludo={saludo} estado={estadoDisp} />
               </div>
             ) : null}
             {mensajes.map((m) =>
@@ -1606,6 +1731,7 @@ export function ChatClaude({ hayClave }: { hayClave: boolean }) {
           ) : null}
           {lineaCharla ? <p className="cl-nota cl-precio cl-linea-agente">{lineaCharla}</p> : null}
         </form>
+        {enInicio ? <InicioAbajo alAtajo={(_c, t) => alAtajoChat(t)} seguir={seguir} cargando={cargandoSeguir} aviso={avisoSeguir} ahora={ahora} alAbrir={(it) => abrirDeSeguir(it, alAtajoChat)} /> : null}
           </>
         )}
       </section>

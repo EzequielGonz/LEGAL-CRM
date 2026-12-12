@@ -218,6 +218,12 @@ export interface AgenteEmbebido {
   /** Avisa la sesión activa (al crearla, al abrirla o cuando cambia su costo o estado). */
   alSesion: (s: Sesion | null) => void;
   alCambiarLista: () => void;
+  /** Inicio de /claude (12/12): fecha, saludo y estado, en lugar del saludo y las ideas de siempre. */
+  inicioArriba?: ReactNode;
+  /** Atajos y «Seguí donde lo dejaste», debajo de la caja. Recibe cómo cargar un pedido en la caja. */
+  despuesCaja?: (usar: (texto: string) => void) => ReactNode;
+  /** Avisa si la sesión está trabajando, espera un permiso o está lista (para la pestaña). */
+  alEstado?: (e: "trabajando" | "espera" | "listo") => void;
 }
 
 export function AgenteClaude({ alUsarChatSimple, embebido }: { alUsarChatSimple?: () => void; embebido?: AgenteEmbebido }) {
@@ -535,6 +541,24 @@ export function AgenteClaude({ alUsarChatSimple, embebido }: { alUsarChatSimple?
   const modeloNombre = modelos?.modelos.find((m) => m.id === estado?.modelo)?.nombre ?? estado?.modelo ?? null;
   const pendientes = pasos.filter((p): p is PasoConfirmacion => p.tipo === "confirmacion" && (p as PasoConfirmacion).estado === "pendiente").length;
 
+  // Pestañas de /claude: el estado de esta sesión (trabajando, espera tu permiso o lista).
+  const estadoPestana = pendientes > 0 ? "espera" : trabajando ? "trabajando" : "listo";
+  useEffect(() => {
+    embebidoRef.current?.alEstado?.(estadoPestana);
+  }, [estadoPestana]);
+
+  /** Un atajo carga el pedido en la caja y deja el cursor ahí: no envía nada solo. */
+  function usarAtajo(t: string) {
+    setTexto(t);
+    window.setTimeout(() => {
+      const el = cajaTexto.current;
+      if (!el) return;
+      el.focus();
+      el.style.height = "auto";
+      el.style.height = `${Math.min(el.scrollHeight, 320)}px`;
+    }, 0);
+  }
+
   // --- Sin lo necesario: aviso claro y el Chat simple a mano. ---
   if (!estado) {
     return (
@@ -604,7 +628,10 @@ export function AgenteClaude({ alUsarChatSimple, embebido }: { alUsarChatSimple?
 
   const charla = (
     <div className="cl-charla ag-charla" role="log" aria-live="polite" aria-relevant="additions" aria-busy={trabajando}>
-      {!activa && pasos.length === 0 && (
+      {!activa && pasos.length === 0 && embebido?.inicioArriba ? (
+        <div className="cl-vacio cl-vacio-inicio">{embebido.inicioArriba}</div>
+      ) : null}
+      {!activa && pasos.length === 0 && !embebido?.inicioArriba && (
         <div className="cl-vacio">
           {embebido ? (
             <p className="cl-chispa" aria-hidden="true">
@@ -748,6 +775,7 @@ export function AgenteClaude({ alUsarChatSimple, embebido }: { alUsarChatSimple?
         <div className="ag-cuerpo-col">
           {charla}
           {caja}
+          {!activa && pasos.length === 0 ? embebido.despuesCaja?.(usarAtajo) : null}
         </div>
         {cambios}
       </div>

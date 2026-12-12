@@ -3,6 +3,7 @@ import { requirePageSession } from "@/lib/acceso/pagina";
 import { ChatClaude } from "@/components/claude/chat-claude";
 import { hayClaveClaude } from "@/lib/claude/cliente";
 import "./claude.css";
+import "./inicio.css";
 import "../claude-code/claude-code.css";
 
 export const metadata = { title: "Claude" };
