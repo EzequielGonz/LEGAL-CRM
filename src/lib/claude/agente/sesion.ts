@@ -17,7 +17,7 @@ import { resumenPresupuestoClaude } from "@/lib/presupuesto/servidor";
 import { crearRama, hayTokenGithub, shaDeRama } from "@/lib/github/repo";
 import { nombreRamaSesion, RAMA_PRINCIPAL } from "@/lib/claude-code/ramas";
 import { actualizarSesion as actualizarSesionCode, crearSesion as crearSesionCode } from "@/lib/claude-code/servidor";
-import { RUTA_REPO, URL_REPO, mensajeInicial } from "./definicion";
+import { RUTA_REPO, URL_REPO, mensajeInicial, vaultsDeSesion } from "./definicion";
 import { conectorDeNombre, decidirPedido, esperaPermiso, montoLista, pasoDeEvento, pedidoDeEvento, presupuestoSesion, presupuestoSesionUsd, resumenDelPedido, textoConPreferencia, tituloDeConfirmacion, tituloDeSesion, type Clasificacion, type Paso, type Pedido, type PreferenciaIA } from "./reglas";
 import { anotarCostoSesion, configLista, crearSesionAgente, leerAccionPorEvento, leerConfig, moverAccion, reclamarAccion, type AccionAgente, type SesionAgente } from "./servidor";
 import { ejecutarHerramientaAgente, type SalidaHerramienta } from "./herramientas-servidor";
@@ -68,12 +68,14 @@ export async function abrirSesion(p: { texto: string; preferencia: PreferenciaIA
     throw new ErrorAgente(502, "No pude crear la rama de la sesión en GitHub.");
   }
 
+  const vaults = vaultsDeSesion(config.vault_id, process.env.CLAUDE_AGENTE_VAULTS);
   let maId: string;
   try {
     const s = await ma().create({
       agent: config.agente_id!,
       environment_id: config.entorno_id!,
-      ...(config.vault_id ? { vault_ids: [config.vault_id] } : {}),
+      // Vault del panel (GitHub) y los de los dueños con las credenciales de los conectores (CLAUDE_AGENTE_VAULTS).
+      ...(vaults.length ? { vault_ids: vaults } : {}),
       resources: [{ type: "github_repository", url: URL_REPO, authorization_token: process.env.GITHUB_TOKEN_PANEL!.trim(), mount_path: RUTA_REPO, checkout: { type: "branch", name: rama } }],
       budget: { type: "limit", max_list_cost: montoLista(centavos) },
       title: titulo,

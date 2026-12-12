@@ -252,28 +252,9 @@ export function sistemaAgente(): string {
   ].join("\n");
 }
 
-export interface DefinicionAgente {
-  name: string;
-  description: string;
-  system: string;
-  model: string;
-  tools: unknown[];
-  skills: unknown[];
-  metadata: Record<string, string>;
-}
-
-/** Definición completa del agente (para crear o actualizar). */
-export function definicionAgente(p: { modelo: string; panel: readonly DeclaracionHerramienta[]; skillsPropias: Record<string, { id: string; version?: string | null }> }): DefinicionAgente {
-  return {
-    name: NOMBRE_AGENTE,
-    description: "Agente del panel: código del repo, controles, datos del panel con confirmación y Gemini.",
-    system: sistemaAgente(),
-    model: p.modelo,
-    tools: [toolsetAgente(), ...customTools(p.panel)],
-    skills: skillsAgente(p.skillsPropias),
-    metadata: { repo: `${REPO_DUENO}/${REPO_NOMBRE}`, rama_principal: RAMA_PRINCIPAL },
-  };
-}
+// ---------------------------------------------------------------------------
+// Conectores MCP (12/12): el repo es la fuente de verdad
+// ---------------------------------------------------------------------------
 
 /** Conector MCP tal como lo guarda Anthropic en el agente. */
 export interface ConectorMcp {
@@ -283,20 +264,128 @@ export interface ConectorMcp {
 }
 
 /**
- * Conserva los conectores (MCP) que el dueño le haya sumado al agente desde la consola de Anthropic y habilita
- * cada uno con confirmación por botón (`always_ask`). Anthropic rechaza un agente con conectores declarados y sin
+ * Los tres conectores que el dueño le sumó al agente en la consola de
+ * Anthropic (11/12), declarados en el repo para que no se pierdan. Las
+ * credenciales NO van acá: las cargan los dueños en el vault del agente (una
+ * por URL). Sin credencial, Anthropic intenta conectarse sin autenticar.
+ */
+export const CONECTORES_REPO: readonly ConectorMcp[] = [
+  { type: "url", name: "vercel", url: "https://mcp.vercel.com" },
+  { type: "url", name: "supabase", url: "https://mcp.supabase.com/mcp" },
+  { type: "url", name: "github", url: "https://api.githubcopilot.com/mcp/" },
+];
+
+/** Anthropic admite hasta 20 conectores por agente. */
+export const MAX_CONECTORES = 20;
+
+/**
+ * Toolset de un conector: habilitado y con el botón del dueño para CADA
+ * función (`always_ask`). No se deja ninguna función sin botón: la
+ * documentación de Managed Agents no lista las funciones de estos servidores,
+ * así que no hay certeza de cuáles son solo de lectura.
+ */
+export function toolsetConector(nombre: string) {
+  return { type: "mcp_toolset" as const, mcp_server_name: nombre, default_config: { enabled: true, permission_policy: { type: "always_ask" as const } } };
+}
+
+const hostDe = (url: string): string | null => {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" ? u.hostname.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+};
+
+const esConector = (s: unknown): s is ConectorMcp =>
+  !!s && typeof s === "object" && (s as any).type === "url" && typeof (s as any).name === "string" && !!(s as any).name && typeof (s as any).url === "string" && hostDe((s as any).url) !== null;
+
+/**
+ * Une los conectores del repo con los que tiene el agente en Anthropic:
+ * - los del repo siempre están; si el dueño tiene uno con el mismo nombre y el
+ *   mismo host, se respeta su URL exacta (su credencial del vault está atada a
+ *   esa URL);
+ * - los que el dueño sumó a mano con otro nombre se conservan (hasta 20).
+ * Pura.
+ */
+export function mezclarConectores(repo: readonly ConectorMcp[], vivos: unknown): ConectorMcp[] {
+  const delDueno = (Array.isArray(vivos) ? vivos : []).filter(esConector);
+  const salida: ConectorMcp[] = [];
+  const nombres = new Set<string>();
+  for (const r of repo) {
+    const suyo = delDueno.find((d) => d.name === r.name && hostDe(d.url) === hostDe(r.url));
+    salida.push({ type: "url", name: r.name, url: suyo ? suyo.url : r.url });
+    nombres.add(r.name);
+  }
+  for (const d of delDueno) {
+    if (nombres.has(d.name) || salida.length >= MAX_CONECTORES) continue;
+    salida.push({ type: "url", name: d.name, url: d.url });
+    nombres.add(d.name);
+  }
+  return salida;
+}
+
+/**
+ * Vaults que se adjuntan a cada sesión (`vault_ids`, solo al crearla): el del
+ * panel (token de GitHub como variable del contenedor) y los que los dueños
+ * sumen en la variable CLAUDE_AGENTE_VAULTS de Vercel, separados por coma,
+ * con las credenciales de los conectores (una por URL de conector). Sin
+ * repetir y con un máximo propio de 5 extra. Pura.
+ */
+export function vaultsDeSesion(principal: string | null | undefined, extra?: string | null): string[] {
+  const salida: string[] = [];
+  const sumar = (v: string) => {
+    const id = v.trim();
+    if (/^[A-Za-z0-9_-]{4,120}$/.test(id) && !salida.includes(id)) salida.push(id);
+  };
+  if (principal) sumar(principal);
+  const tope = salida.length + 5;
+  for (const v of String(extra ?? "").split(/[\s,]+/)) if (salida.length < tope) sumar(v);
+  return salida;
+}
+
+export interface DefinicionAgente {
+  name: string;
+  description: string;
+  system: string;
+  model: string;
+  tools: unknown[];
+  skills: unknown[];
+  metadata: Record<string, string>;
+  mcp_servers?: ConectorMcp[];
+}
+
+/**
+ * Definición completa del agente (para crear o actualizar). No lleva
+ * `multiagent`: una actualización que no lo manda conserva lo que el dueño
+ * haya configurado en la consola (subagentes o consejero).
+ */
+export function definicionAgente(p: { modelo: string; panel: readonly DeclaracionHerramienta[]; skillsPropias: Record<string, { id: string; version?: string | null }> }): DefinicionAgente {
+  return {
+    name: NOMBRE_AGENTE,
+    description: "Agente del panel: código del repo, controles, datos del panel con confirmación, conectores con botón y Gemini.",
+    system: sistemaAgente(),
+    model: p.modelo,
+    tools: [toolsetAgente(), ...customTools(p.panel), ...CONECTORES_REPO.map((c) => toolsetConector(c.name))],
+    skills: skillsAgente(p.skillsPropias),
+    metadata: { repo: `${REPO_DUENO}/${REPO_NOMBRE}`, rama_principal: RAMA_PRINCIPAL },
+    mcp_servers: CONECTORES_REPO.map((c) => ({ ...c })),
+  };
+}
+
+/**
+ * Suma a la definición los conectores que el dueño le haya agregado al agente
+ * desde la consola de Anthropic, y deja TODOS los conectores habilitados con
+ * el botón (`always_ask`), aunque en la consola los hayan puesto en
+ * «always_allow». Anthropic rechaza un agente con conectores declarados y sin
  * habilitar. Pura.
  */
-export function conConectoresDelDueno(def: DefinicionAgente, servidores: unknown): DefinicionAgente & { mcp_servers?: ConectorMcp[] } {
-  const lista = (Array.isArray(servidores) ? servidores : []).filter(
-    (s): s is ConectorMcp => !!s && typeof s === "object" && (s as any).type === "url" && typeof (s as any).name === "string" && typeof (s as any).url === "string"
-  );
-  if (lista.length === 0) return def;
-  const yaHabilitados = new Set(def.tools.filter((t: any) => t?.type === "mcp_toolset").map((t: any) => t.mcp_server_name));
-  const nuevos = lista
-    .filter((s) => !yaHabilitados.has(s.name))
-    .map((s) => ({ type: "mcp_toolset" as const, mcp_server_name: s.name, default_config: { enabled: true, permission_policy: { type: "always_ask" as const } } }));
-  return { ...def, tools: [...def.tools, ...nuevos] as DefinicionAgente["tools"], mcp_servers: lista.map(({ type, name, url }) => ({ type, name, url })) };
+export function conConectoresDelDueno(def: DefinicionAgente, servidores: unknown): DefinicionAgente {
+  const vivos = (Array.isArray(servidores) ? servidores : []).filter(esConector);
+  if (vivos.length === 0) return def;
+  const conectores = mezclarConectores(def.mcp_servers ?? [], vivos);
+  const sinConectores = def.tools.filter((t: any) => t?.type !== "mcp_toolset");
+  return { ...def, tools: [...sinConectores, ...conectores.map((c) => toolsetConector(c.name))], mcp_servers: conectores };
 }
 
 /** Huella de una definición: si no cambió, no hace falta una versión nueva del agente. */
