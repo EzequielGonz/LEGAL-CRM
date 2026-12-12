@@ -79,3 +79,10 @@ test("05 dos envíos a una persona suman una persona y dos participaciones", asy
     await db.close();
   }
 });
+
+import { filasDeResultados } from "@/lib/resultados";
+
+test("06 una lectura fallida de resultados es recuperable y distinta de una lista vacía", () => {
+  assert.throws(() => filasDeResultados({ data: null, error: { message: "fallo" } }), /Volvé a intentar/);
+  assert.deepEqual(filasDeResultados({ data: [], error: null }), []);
+});

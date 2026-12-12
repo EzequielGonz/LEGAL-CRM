@@ -118,15 +118,21 @@ function estadoDe(o: any): string {
 
 const TAMANO = 40;
 const TOPE_ORIGENES = 3000;
+const TOPE_CONTACTADOS = 600;
 const COLUMNAS_OPP =
   "id, contact_id, conversation_id, campaign_id, imported_base_id, origin_source, first_source, first_source_detail, capture_state, capture_reason, captured_at, derivation_state, derived_at, derived_by, derivation_recipient, derivation_notes, updated_at";
+
+export function filasDeResultados<T>({ data, error }: { data: T[] | null; error: unknown }): T[] {
+  if (error) throw new Error("No se pudieron cargar los resultados. Volvé a intentar.");
+  return data ?? [];
+}
 
 type Db = ReturnType<typeof createAdminClient>;
 
 async function nombresDe(s: Db, tabla: "campaigns" | "imported_bases", ids: string[]): Promise<Map<string, string>> {
   const unicos = Array.from(new Set(ids.filter(Boolean)));
   if (!unicos.length) return new Map();
-  const { data } = await (s.from(tabla) as any).select("id, name").in("id", unicos);
+  const data = filasDeResultados(await s.from(tabla).select("id, name").in("id", unicos));
   return new Map(((data ?? []) as any[]).map((x) => [x.id as string, x.name as string]));
 }
 
@@ -249,15 +255,16 @@ export async function leerResultados(d: { rubroId: string; areas: string[]; ver:
 
   if (d.ver === "contactados") {
     const args = { p_areas: d.areas, p_desde: desde?.toISOString() ?? null, p_hasta: hasta?.toISOString() ?? null };
-    const [{ data: cc, count }, { data: paraOrigen }] = await Promise.all([
+    const [envios, origen] = await Promise.all([
       s.rpc("resultados_contactados", args, { count: "exact" })
         .order("sent_at", { ascending: false, nullsFirst: false }).order("contact_id").range(de, a),
       s.rpc("resultados_envios", args).select("campana")
-        .order("sent_at", { ascending: false, nullsFirst: false }).order("id").limit(TOPE_ORIGENES),
+        .order("sent_at", { ascending: false, nullsFirst: false }).order("id").limit(TOPE_CONTACTADOS),
     ]);
     const ESTADO: Record<string, string> = { enviado: "Enviado", entregado: "Entregado", leido: "Leído", respondio: "Respondió" };
-    const lista = (cc ?? []) as any[];
-    const { data: convs } = lista.length ? await s.from("conversations").select("id, contact_id").in("area", d.areas).in("contact_id", lista.map((x) => x.contact_id).filter(Boolean)) : { data: [] as any[] };
+    const lista = filasDeResultados(envios);
+    const todos = filasDeResultados(origen);
+    const convs = lista.length ? filasDeResultados(await s.from("conversations").select("id, contact_id").in("area", d.areas).in("contact_id", lista.map((x) => x.contact_id).filter(Boolean))) : [];
     const conv = new Map(((convs ?? []) as any[]).map((c) => [c.contact_id as string, c.id as string]));
     const filas: FilaResultado[] = lista.map((x) => ({
       clave: x.contact_id,
@@ -271,8 +278,7 @@ export async function leerResultados(d: { rubroId: string; areas: string[]; ver:
       estado: ESTADO[x.estado] ?? x.estado,
       detalle: null,
     }));
-    const todos = (paraOrigen ?? []) as any[];
-    return { filas, total: count ?? filas.length, origenes: agruparOrigenes(todos.map((x) => origenEnPalabras({ campana: x.campana }))), origenesParciales: todos.length >= TOPE_ORIGENES };
+    return { filas, total: envios.count ?? filas.length, origenes: agruparOrigenes(todos.map((x) => origenEnPalabras({ campana: x.campana }))), origenesParciales: todos.length >= TOPE_CONTACTADOS };
   }
 
   // Respondieron: una fila por persona (conversación), con su último mensaje del período.
