@@ -9,6 +9,7 @@ import type { AdjuntoDatos, AdjuntoMeta } from "./adjuntos";
 import type { Cita } from "./busqueda";
 import type { EstiloRespuesta } from "./estilos";
 import { limpiarBusqueda } from "./mensajes";
+import { desempacarHerramientas, empacarHerramientas, type Colaboracion } from "./colaboracion";
 
 export interface ChatClaude {
   id: string;
@@ -37,6 +38,8 @@ export interface MensajeChatClaude {
   pensamiento: string | null;
   citas: Cita[] | null;
   herramientas: string[] | null;
+  /** Quién hizo qué (Claude y Gemini), la propuesta de «Pensar juntos» y las acciones propuestas (12/12). */
+  colaboracion: Colaboracion | null;
   busquedas: number;
   adjuntos: AdjuntoMeta[] | null;
   created_at: string;
@@ -97,7 +100,13 @@ export async function leerChat(id: string): Promise<{ chat: ChatClaude; mensajes
   if (!chat) return null;
   const m = await db().from("claude_mensajes").select(COLUMNAS_MENSAJE).eq("chat_id", id).is("reemplazado_at", null).order("created_at", { ascending: true }).limit(1000);
   if (m.error) throw Object.assign(new Error(m.error.message), { code: m.error.code });
-  return { chat: chat as ChatClaude, mensajes: ((m.data ?? []) as any[]).map((x) => ({ ...x, costo_usd: Number(x.costo_usd) || 0, busquedas: Number(x.busquedas) || 0 })) };
+  return {
+    chat: chat as ChatClaude,
+    mensajes: ((m.data ?? []) as any[]).map((x) => {
+      const h = desempacarHerramientas(x.herramientas);
+      return { ...x, herramientas: h.consultas.length ? h.consultas : null, colaboracion: h.colaboracion, costo_usd: Number(x.costo_usd) || 0, busquedas: Number(x.busquedas) || 0 };
+    }),
+  };
 }
 
 /** El historial que se manda a Claude: mensajes vigentes con los archivos adjuntos (solo servidor). */
@@ -147,6 +156,7 @@ export async function guardarMensaje(m: {
   pensamiento?: string | null;
   citas?: Cita[] | null;
   herramientas?: string[] | null;
+  colaboracion?: Colaboracion | null;
   busquedas?: number;
 }): Promise<string | null> {
   const { data, error } = await db()
@@ -166,7 +176,7 @@ export async function guardarMensaje(m: {
       adjuntos_datos: m.adjuntos?.length ? m.adjuntos : null,
       pensamiento: m.pensamiento ? m.pensamiento.slice(0, 200_000) : null,
       citas: m.citas?.length ? m.citas : null,
-      herramientas: m.herramientas?.length ? m.herramientas.slice(0, 20) : null,
+      herramientas: empacarHerramientas(m.herramientas ?? [], m.colaboracion ?? null),
       busquedas: Math.max(0, Math.round(m.busquedas ?? 0)),
     })
     .select("id")
@@ -176,4 +186,16 @@ export async function guardarMensaje(m: {
     return null;
   }
   return (data as any)?.id ?? null;
+}
+
+/** Lo guardado en `herramientas` de un mensaje de Claude de un chat (para confirmar acciones). */
+export async function leerHerramientasMensaje(chatId: string, mensajeId: string): Promise<unknown | undefined> {
+  const { data, error } = await db().from("claude_mensajes").select("herramientas").eq("id", mensajeId).eq("chat_id", chatId).eq("rol", "claude").maybeSingle();
+  if (error) throw Object.assign(new Error(error.message), { code: error.code });
+  return data ? (data as any).herramientas : undefined;
+}
+
+export async function guardarHerramientasMensaje(chatId: string, mensajeId: string, herramientas: unknown[]): Promise<void> {
+  const { error } = await db().from("claude_mensajes").update({ herramientas }).eq("id", mensajeId).eq("chat_id", chatId);
+  if (error) throw Object.assign(new Error(error.message), { code: error.code });
 }

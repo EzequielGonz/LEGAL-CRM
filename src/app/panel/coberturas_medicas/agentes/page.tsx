@@ -13,7 +13,7 @@ export default async function AgentesPage(props: { searchParams: Promise<{ pesta
       areas={["coberturas_medicas"]}
       volver="/panel/coberturas_medicas/agentes"
       pestana={pestana ?? null}
-      descripcion="Agente de Coberturas médicas. No debe inventar información ni presentarse como parte de otro rubro."
+      descripcion="Agente de Coberturas médicas."
     />
   );
 }

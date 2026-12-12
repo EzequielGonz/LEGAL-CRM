@@ -1,0 +1,7 @@
+/* Archivado el 12/12 (consolidación de estilos del panel): reglas de globals.css cuyos selectores
+   usan clases que ya no aparecen en ningún componente (src/). Motivo: código muerto que sumaba capas.
+   Si alguna hace falta, se copia de vuelta a la hoja original. */
+
+.animate-in {
+    animation-fill-mode: both;
+  }

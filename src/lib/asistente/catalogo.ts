@@ -1274,8 +1274,9 @@ export function operacionPorClave(clave: string): OperacionPanel | null {
  * toda ruta del panel esté en el catálogo, en una herramienta propia o acá.
  */
 export const FUERA_DEL_CATALOGO: Record<string, string> = {
-  "claude/chat": "Chat de la pantalla Claude (11/12, ORDENES 19): conversación de los dueños con Claude, aparte de Jarvis; no ve ni cambia el panel y gasta del tope de Claude.",
+  "claude/chat": "Chat de la pantalla Claude (11/12, ORDENES 19; 12/12 con Gemini): conversación de los dueños con Claude, aparte de Jarvis; consulta el panel solo en lectura, no lo cambia y gasta del tope de Claude (y de Gemini, hasta USD 3 al mes).",
   "claude/chats": "Lista y alta de chats de la pantalla Claude (11/12): los maneja el dueño en persona; no tocan el panel.",
+  "claude/accion": "Botón «Anotar / Descartar» de una anotación que propuso el chat de Claude (12/12): la confirma el dueño en persona y solo escribe en la bitácora del Cerebro; un asistente no puede confirmarse a sí mismo.",
   "claude/chats/[id]": "Renombrar o archivar un chat de Claude (11/12): lo hace el dueño en persona; nada se borra y no toca el panel.",
   "claude-code/mensaje": "Agente programador de Claude Code (11/12, ORDENES 20): edita el código del repo en una rama propia por sesión; lo usa el dueño en persona desde /claude-code, nunca Jarvis.",
   "claude-code/sesiones/[id]": "Renombrar, descartar (archivar) o restaurar una sesión de Claude Code (11/12): lo hace el dueño en persona; la rama queda en GitHub y nada se borra.",
@@ -1295,7 +1296,8 @@ export const FUERA_DEL_CATALOGO: Record<string, string> = {
   "oficina/gemini-tanda": "Corrida automática de la Oficina (05/12): la llama la tarea programada de Supabase con CRON_SECRET y corre con Gemini las tareas que ya se le pidieron; no es una acción del dueño ni de Jarvis.",
   "oficina/[id]/video": "Video de una tarea de la Oficina (05/12): arma el guion con Gemini o con el resultado y lo muestra; solo lee, no cambia la tarea ni el panel.",
   "oficina/empresa": "Interruptor y topes de la empresa de agentes (11/12): encenderla o cambiar cuánto puede gastar por mes lo decide el dueño en persona desde la Oficina; un asistente no gasta ni enciende agentes.",
-  "oficina/empresa/latido": "Turno de la empresa de agentes (11/12): lo dispara la tarea programada con CRON_SECRET o el dueño con «Correr un turno ahora»; gasta IA dentro de los topes y todo va a «Para tu OK». No es una acción de Jarvis.",
+  "oficina/empresa/latido": "Turno de la empresa de agentes (11/12): lo dispara la tarea programada con CRON_SECRET o el dueño con «Correr un turno ahora»; gasta IA dentro de los topes y lo vota el comité de auditoría (12/12). No es una acción de Jarvis.",
+  "oficina/empresa/deshacer": "Botón «Deshacer» del informe de la empresa (12/12): vuelve atrás algo que ejecutó la empresa; lo decide el dueño en persona desde la Oficina, no un asistente.",
   "jarvis/mensaje": "Charla con Jarvis (22/11): conversa y deja propuestas con tarjeta «¿Lo hago?»; no lanza campañas, no publica ni le escribe a nadie. Es la puerta del asistente, no una acción sobre el panel.",
   "cerebro/preguntar": "Pregunta al cerebro (06/12: con IA): lee la memoria, lo aprendido y los informes y responde citando las fuentes; no cambia nada del panel.",
   "cerebro/pendientes": "Pendientes del Cerebro (06/12): los marca, responde, delega o archiva el dueño en persona desde el tablero del Cerebro, con confirmación; no es una acción del asistente.",

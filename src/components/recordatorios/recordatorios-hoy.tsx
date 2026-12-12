@@ -27,7 +27,7 @@ export function RecordatoriosHoy({ perfil, items }: { perfil: string; items: Rec
   const foco = useFocoTrasQuitar();
   return (
     <div>
-      <p ref={foco.estado} tabIndex={-1} role="status" aria-live="polite" className={aviso ? "hy-aviso text-[13px] text-slate-800" : "sr-only"}>
+      <p ref={foco.estado} tabIndex={-1} role="status" aria-live="polite" className={aviso ? "hy-aviso text-sm text-slate-800" : "sr-only"}>
         {aviso ?? ""}
       </p>
       {lista.length === 0 ? (

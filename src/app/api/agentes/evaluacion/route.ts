@@ -21,7 +21,7 @@ export async function GET(request: Request) {
   const s = createAdminClient();
   const [{ data: agentes }, { data: resultados }, comp] = await Promise.all([
     s.from("agent_library").select("clave, rol, rubro_id"),
-    s.from("eval_results").select("id, agente_clave, version, variante, caso_id, modelo_identificador, comercial, naturalidad, fallos_criticos, created_at").order("created_at", { ascending: false }).limit(300),
+    s.from("eval_results").select("id, agente_clave, version, variante, caso_id:case_id, modelo_identificador, comercial, naturalidad, fallos_criticos, created_at").order("created_at", { ascending: false }).limit(300),
     s.from("model_comparisons").select("*").eq("rubro_id", sp.p.rubroId).order("created_at", { ascending: false }).limit(10),
   ]);
   const claves = clavesDelRubro((agentes ?? []) as any[], sp.p.rubroId);

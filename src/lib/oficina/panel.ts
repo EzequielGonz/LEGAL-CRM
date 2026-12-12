@@ -3,7 +3,7 @@
  * salen los puestos de cada sala, los mensajeros que van al Cerebro, las hojas apiladas y la
  * actividad reciente. No cambia ninguna regla de tareas.
  */
-import { ETIQUETA_ETAPA, NOMBRE_AREA, colasDeTareas, etapaDe, type Area, type TareaOficina } from "@/lib/oficina/reglas";
+import { ETIQUETA_ETAPA, NOMBRE_AREA, colasDeTareas, esInformeDeEmpresa, etapaDe, type Area, type TareaOficina } from "@/lib/oficina/reglas";
 import { SALAS_ORDEN, mensajerosDeSala } from "@/lib/oficina/edificio";
 import { SECTORES, estadoSector, puestosDeSector, puestosOcupados, type EstadoSector } from "@/lib/oficina/sectores";
 import type { PuestoVisual } from "@/lib/oficina/escena";
@@ -67,6 +67,21 @@ export function actividadReciente(tareas: TareaOficina[], max = 6): Actividad[] 
 /** Tareas que esperan el OK del dueño, las más nuevas primero (sin las que falta repasar). */
 export function entregasParaOk(tareas: TareaOficina[]): TareaOficina[] {
   return [...colasDeTareas(tareas).ok].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
+}
+
+/**
+ * Cajón «Informe para el dueño» (12/12, bug del dueño: «al abrir una tarjeta por ejemplo para mi aprobacion»).
+ * Las entregas de la empresa son filas de la Bandeja (origen oficina) y por eso ya vienen en `entregasParaOk`;
+ * el motor además las lista en `entregas`. Antes se sumaban las dos listas y cada entrega contaba doble. Acá
+ * se cuentan una sola vez y se separan: lo que espera la decisión del dueño (sus tareas) y los informes de la
+ * empresa (solo lectura, con Deshacer).
+ */
+export function cajonInforme(paraOk: readonly TareaOficina[], entregasMotor: readonly { bandejaId: string }[]): { propias: TareaOficina[]; informes: TareaOficina[]; total: number } {
+  const delMotor = new Set(entregasMotor.map((e) => e.bandejaId));
+  const informes = paraOk.filter((t) => delMotor.has(t.id) || esInformeDeEmpresa(t));
+  const propias = paraOk.filter((t) => !informes.includes(t));
+  const ids = new Set<string>([...paraOk.map((t) => t.id), ...delMotor]);
+  return { propias, informes, total: ids.size };
 }
 
 /** Pedido que se manda a la mesa de entrada cuando se deja una tarea desde una sala: nombra el sector para que el triaje lo ruteé ahí. */

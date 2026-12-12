@@ -19,7 +19,7 @@ import type { ResultadoEnvio } from "@/components/oficina/edificio-oficina";
 import { cargarConReintento, clasificarGPU, elegirModoInicial, type CalidadEscena } from "@/lib/oficina/capacidad";
 import { respuestaDelEdificio } from "@/lib/oficina/chat-edificio";
 import { pisoDeArea, type GastoEmpresa } from "@/lib/oficina/edificio-datos";
-import { entregasParaOk } from "@/lib/oficina/panel";
+import { cajonInforme, entregasParaOk } from "@/lib/oficina/panel";
 import { SUGERENCIAS, enlaceJarvis, iniciales, type Pregunta } from "@/lib/oficina/recorrido";
 import { colasDeTareas, type Area, type TareaOficina } from "@/lib/oficina/reglas";
 import {
@@ -63,7 +63,7 @@ const Torre3D = dynamic(() => cargarConReintento(() => import("@/components/ofic
 type Cajon = "ok" | "empresa" | "tareas" | "nueva";
 
 const PESTANAS: { id: Cajon; texto: string }[] = [
-  { id: "ok", texto: "Para tu OK" },
+  { id: "ok", texto: "Informe para el dueño" },
   { id: "empresa", texto: "Empresa y bitácora" },
   { id: "tareas", texto: "Tareas" },
   { id: "nueva", texto: "Nueva tarea" },
@@ -300,7 +300,7 @@ function PanelAgente({
                   }}
                   placeholder={`Ej.: ${agente.rubro ? "Revisá las últimas charlas del bot y marcá las respuestas flojas." : "Armame un borrador para la semana que viene."}`}
                 />
-                <p className="tr-meta">Va a la mesa de entrada de su sector. Nada se publica sin tu OK.</p>
+                <p className="tr-meta">Va a la mesa de entrada de su sector. Antes de salir, lo vota el comité de auditoría.</p>
                 <div className="tr-fila">
                   <button type="submit" className="tr-btn" disabled={enviando} aria-busy={enviando}>
                     {enviando ? "Mandando…" : "Mandar pedido"}
@@ -369,7 +369,7 @@ function PanelAscensor({
                 <span>
                   <span className="tr-piso-nombre">{p.nombre}</span>
                   <span className="tr-meta">
-                    {r.personas} personas · {r.trabajando} trabajando{r.esperanOk ? ` · ${r.esperanOk} esperan tu OK` : ""}
+                    {r.personas} personas · {r.trabajando} trabajando{r.esperanOk ? ` · ${r.esperanOk} en auditoría` : ""}
                     {aca ? " · estás acá" : ""}
                   </span>
                 </span>
@@ -390,7 +390,7 @@ function PanelAscensor({
   );
 }
 
-// --- Cajón lateral (Para tu OK, empresa, tareas, nueva tarea) ----------------------------------------
+// --- Cajón lateral (Informe para el dueño, empresa, tareas, nueva tarea) ----------------------------------------
 
 function CajonLateral({
   abierto,
@@ -518,7 +518,7 @@ function TorrePlano({ agentes, actual, alAbrir, alIr }: { agentes: AgenteTorre[]
                   <div>
                     <h3 id={`tr-plano-${p.id}`}>{p.nombre}</h3>
                     <p className="tr-meta">
-                      {estiloDePiso(p.id).nombre} · {r.personas} personas · {r.trabajando} trabajando{r.esperanOk ? ` · ${r.esperanOk} esperan tu OK` : ""}
+                      {estiloDePiso(p.id).nombre} · {r.personas} personas · {r.trabajando} trabajando{r.esperanOk ? ` · ${r.esperanOk} en auditoría` : ""}
                     </p>
                   </div>
                   {alIr && (
@@ -565,7 +565,7 @@ function AvisoCerca({ cerca, piso, agentes, tactil, alInteractuar }: { cerca: Ce
   } else if (cerca.tipo === "ascensor") principal = "Llamar al ascensor";
   else if (cerca.tipo === "directorio") principal = "Ver el directorio de pisos";
   else if (cerca.tipo === "bitacora") principal = "Abrir la bitácora del Director";
-  else if (cerca.tipo === "para-tu-ok") principal = "Ver lo que espera tu OK";
+  else if (cerca.tipo === "para-tu-ok") principal = "Ver el informe para el dueño";
   else if (cerca.tipo === "salida") principal = "Salir a la costanera";
   else {
     const arriba = pisoVecino(piso, 1);
@@ -661,7 +661,9 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
   const resumenActual = resumenPiso(torre.agentes, piso);
   const colas = useMemo(() => colasDeTareas(tareas), [tareas]);
   const paraOk = useMemo(() => entregasParaOk(tareas), [tareas]);
-  const totalOk = paraOk.length + (motor?.entregas.length ?? 0);
+  // 12/12 (bug): las entregas de la empresa ya están en `paraOk`; antes se sumaban otra vez desde el motor.
+  const informe = useMemo(() => cajonInforme(paraOk, motor?.entregas ?? []), [paraOk, motor]);
+  const totalOk = informe.total;
   const bitacora = useMemo(() => (motor?.bitacora ?? []).slice(0, 6).map((b) => b.texto), [motor]);
   const directorio = useMemo<LineaPiso[]>(
     () =>
@@ -799,17 +801,25 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
   const contenidoCajon: Record<Cajon, ReactNode> = {
     ok: (
       <div className="tr-lista">
-        {motor && motor.entregas.length > 0 && (
-          <p className="tr-nota">
-            El Director dejó {motor.entregas.length === 1 ? "1 entrega" : `${motor.entregas.length} entregas`} de la empresa en la <a href="/bandeja">Bandeja para Claude</a>. Se aprueban ahí.
-          </p>
+        {/* 12/12 (bug al abrir una tarjeta): las tarjetas son <li> y sus estilos de detalle (acciones, nota,
+            textarea) viven bajo .cz-of-tareas; sin la lista quedaban sueltas y el detalle se veía roto. */}
+        {informe.propias.length > 0 && (
+          <>
+            <h3 className="tr-sub">Tus pedidos, para tu decisión</h3>
+            <ul className="cz-of-tareas">{informe.propias.map((t) => renderAprobar(t))}</ul>
+          </>
         )}
-        {paraOk.length > 0 ? (
-          paraOk.map((t) => renderAprobar(t))
-        ) : (
+        {informe.informes.length > 0 && (
+          <>
+            <h3 className="tr-sub">Informes de la empresa</h3>
+            <p className="tr-nota">Los vota el comité de auditoría (calidad, riesgo y marca; dos de tres) y los ejecuta su mano dentro del arnés. No esperan tu OK: si algo no te gusta, usá «Deshacer» en «Empresa y bitácora».</p>
+            <ul className="cz-of-tareas">{informe.informes.map((t) => renderEnMarcha(t))}</ul>
+          </>
+        )}
+        {informe.propias.length === 0 && informe.informes.length === 0 && (
           <div className="tr-vacio">
-            <p>Nada espera tu decisión.</p>
-            <p className="tr-sec">Cuando un agente termine algo, su carpeta aparece acá y en la bandeja de Dirección.</p>
+            <p>No hay informes nuevos.</p>
+            <p className="tr-sec">Cuando la empresa termine algo, el informe aparece acá y en la bandeja de Dirección.</p>
             <button type="button" className="tr-btn tr-btn-sec" onClick={() => setPestana("nueva")}>
               Dejar una tarea
             </button>
@@ -819,7 +829,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
         {colas.marcha.length > 0 && (
           <>
             <h3 className="tr-sub">En marcha</h3>
-            {colas.marcha.map((t) => renderEnMarcha(t))}
+            <ul className="cz-of-tareas">{colas.marcha.map((t) => renderEnMarcha(t))}</ul>
           </>
         )}
       </div>
@@ -918,7 +928,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
                 </p>
                 <p className="tr-meta">
                   {resumenActual.personas} personas · {resumenActual.trabajando} trabajando
-                  {resumenActual.esperanOk ? ` · ${resumenActual.esperanOk} esperan tu OK` : ""}
+                  {resumenActual.esperanOk ? ` · ${resumenActual.esperanOk} en auditoría` : ""}
                 </p>
               </>
             ) : afuera ? (
@@ -936,7 +946,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
           </div>
           <div className="tr-acciones" role="toolbar" aria-label="Acciones del edificio">
             <button type="button" className={totalOk > 0 ? "tr-btn" : "tr-btn tr-btn-sec"} onClick={() => abrirCajon("ok")}>
-              Para tu OK
+              Informe para el dueño
               <span className="tr-cuenta">{totalOk}</span>
             </button>
             {adentro && (

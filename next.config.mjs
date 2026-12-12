@@ -80,6 +80,9 @@ const nextConfig = {
       // 05/12: el asistente general se retiró; hay un solo Jarvis (pantalla completa en /asistente, alcance «Los cuatro perfiles»).
       { source: "/asistente-general", destination: "/asistente", permanent: false },
       { source: "/jarvis", destination: "/asistente", permanent: false },
+      // 12/12 (PC-10): direcciones escritas a mano que daban 404.
+      { source: "/mapa", destination: "/cerebro", permanent: false },
+      { source: "/landings", destination: "/landing", permanent: false },
     ];
   },
   async headers() {

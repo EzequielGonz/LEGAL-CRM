@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ESTADO_AUDIO_TEXTO, type EstadoAudio } from "@/lib/audios/reglas";
+import { ESTADO_AUDIO_TEXTO, detalleAudioLegible, type EstadoAudio } from "@/lib/audios/reglas";
 
 export interface AudioEnTexto {
   audio_texto?: string | null;
@@ -27,7 +27,8 @@ export function AudioTexto({ messageId, audio, onCambio }: { messageId: string; 
       const res = await fetch(`/api/audios/${messageId}/texto`, { method: "POST" });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data.error ?? "No se pudo pasar a texto. Probá de nuevo.");
+        const legible = detalleAudioLegible(data.error);
+        setError(!legible ? "No se pudo pasar a texto. Probá de nuevo." : legible === data.error ? legible : `No se pudo pasar a texto: ${legible}.`);
         return;
       }
       onCambio({ audio_texto: data.texto ?? null, audio_texto_estado: data.estado ?? null, audio_texto_detalle: data.detalle ?? null });
@@ -44,14 +45,14 @@ export function AudioTexto({ messageId, audio, onCambio }: { messageId: string; 
         <>
           <p className="text-xs font-semibold text-slate-500">{ESTADO_AUDIO_TEXTO.hecha}</p>
           <p className="mt-0.5 whitespace-pre-wrap text-sm text-slate-800">{audio.audio_texto}</p>
-          {audio.audio_texto_detalle && <p className="mt-0.5 text-xs text-amber-800">{audio.audio_texto_detalle}</p>}
+          {audio.audio_texto_detalle && <p className="mt-0.5 text-xs text-amber-800">{detalleAudioLegible(audio.audio_texto_detalle)}</p>}
         </>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           {estado && (
             <p className="text-xs text-slate-500">
               {ESTADO_AUDIO_TEXTO[estado] ?? "No se pasó a texto"}
-              {audio.audio_texto_detalle ? `: ${audio.audio_texto_detalle}` : ""}
+              {audio.audio_texto_detalle ? `: ${detalleAudioLegible(audio.audio_texto_detalle)}` : ""}
             </p>
           )}
           <button

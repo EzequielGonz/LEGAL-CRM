@@ -1,3 +1,6 @@
+// ARCHIVADO el 12/12/2026 (vuelta de diseño del panel): ningún archivo importaba estas ilustraciones.
+// Tenían 29 colores sueltos fuera de la paleta. Para volver a usarlas, renombrar a .tsx y moverlas a src/components/ui/.
+
 /**
  * Ilustraciones 3D propias (16/10) para los accesos: mismo material que la
  * escena del ingreso (grafito satinado, luz lateral izquierda, reflejo frío

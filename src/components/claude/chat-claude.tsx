@@ -13,7 +13,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ESFUERZOS, NOMBRE_ESFUERZO, type Esfuerzo } from "@/lib/claude/modelos";
 import { usdCorto } from "@/lib/claude/precios";
-import { MAX_ADJUNTOS, MAX_BYTES_ADJUNTOS, TEXTO_LIMITE_ADJUNTOS, TIPO_PDF, TIPOS_IMAGEN, bytesDeBase64, formatoTamano, type AdjuntoMeta } from "@/lib/claude/adjuntos";
+import { MAX_ADJUNTOS, MAX_BYTES_ADJUNTOS, TEXTO_LIMITE_ADJUNTOS, TIPO_PDF, TIPO_TEXTO, TIPOS_IMAGEN, base64DeTexto, bytesDeBase64, formatoTamano, type AdjuntoMeta } from "@/lib/claude/adjuntos";
+import { MODO_POR_DEFECTO, leerModo, type AccionPropuesta, type Colaboracion, type ModoColaboracion, type PasoColaboracion } from "@/lib/claude/colaboracion";
+import { EXTENSIONES_DOCUMENTO, claseDeDocumento, tablasDeMarkdown } from "@/lib/claude/documentos";
+import { EquipoDelMensaje, SelectorModo } from "./colaboracion-claude";
+import { descargarExcel, descargarWord, documentoATexto } from "./documentos-navegador";
 import { ESTILOS, MAX_INSTRUCCIONES, NOMBRE_ESTILO, type EstiloRespuesta } from "@/lib/claude/estilos";
 import { AVISO_COSTO_BUSQUEDA, type Cita } from "@/lib/claude/busqueda";
 import { chatAMarkdown, nombreArchivoChat } from "@/lib/claude/exportar";
@@ -68,6 +72,12 @@ interface Mensaje {
   citas?: Cita[];
   herramientas?: string[];
   consultando?: boolean;
+  /** Claude y Gemini: quién hizo qué, la propuesta y las anotaciones propuestas (12/12). */
+  colaboracion?: Colaboracion | null;
+  pasosVivos?: PasoColaboracion[];
+  propuestaViva?: string | null;
+  accionesVivas?: AccionPropuesta[];
+  motivoRuta?: string | null;
   adjuntos?: AdjuntoMeta[];
 }
 
@@ -190,6 +200,8 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
   const [modelo, setModelo] = useState<string>("");
   const [esfuerzo, setEsfuerzo] = useState<Esfuerzo | "">("");
   const [pensarMas, setPensarMas] = useState(false);
+  const [modo, setModo] = useState<ModoColaboracion>(MODO_POR_DEFECTO);
+  const [accionOcupada, setAccionOcupada] = useState<string | null>(null);
   const [busquedaWeb, setBusquedaWeb] = useState(false);
   const [conexiones, setConexiones] = useState(true);
   const [instrucciones, setInstrucciones] = useState("");
@@ -269,7 +281,7 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
     }
     void leerEstadoClaude().then((e) => {
       setEstado(e);
-      let guardado: { modelo?: string; esfuerzo?: string; pensarMas?: boolean; plegado?: boolean; conexiones?: boolean } = {};
+      let guardado: { modelo?: string; esfuerzo?: string; pensarMas?: boolean; plegado?: boolean; conexiones?: boolean; modo?: string } = {};
       try {
         guardado = JSON.parse(localStorage.getItem(PREF) ?? "{}") ?? {};
         setPlantillas(leerPlantillas(JSON.parse(localStorage.getItem(PLANTILLAS) ?? "[]")));
@@ -279,6 +291,7 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
       const todos = [...e.modelos, ...(e.gemini ? [e.gemini] : [])];
       const m = todos.find((x) => x.id === guardado.modelo)?.id ?? e.predeterminado ?? todos[0]?.id ?? "";
       setConexiones(guardado.conexiones !== false);
+      setModo(leerModo(guardado.modo));
       setModelo(m);
       setPensarMas(guardado.pensarMas === true);
       setLateralPlegado(guardado.plegado === true);
@@ -323,11 +336,11 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
   useEffect(() => {
     if (!modelo) return;
     try {
-      localStorage.setItem(PREF, JSON.stringify({ modelo, esfuerzo, pensarMas, plegado: lateralPlegado, conexiones }));
+      localStorage.setItem(PREF, JSON.stringify({ modelo, esfuerzo, pensarMas, plegado: lateralPlegado, conexiones, modo }));
     } catch {
       /* modo privado */
     }
-  }, [modelo, esfuerzo, pensarMas, lateralPlegado, conexiones]);
+  }, [modelo, esfuerzo, pensarMas, lateralPlegado, conexiones, modo]);
 
   const cargarChats = useCallback(async (archivados: boolean, q: string) => {
     const qs = new URLSearchParams();
@@ -474,7 +487,7 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
   const aceptaImagenes = !!modeloActual?.imagenes;
   const aceptaPdf = !!modeloActual?.pdf;
   const aceptaArchivos = aceptaImagenes || aceptaPdf;
-  const tiposAceptados = [...(aceptaImagenes ? TIPOS_IMAGEN : []), ...(aceptaPdf ? [TIPO_PDF] : [])].join(",");
+  const tiposAceptados = [...(aceptaImagenes ? TIPOS_IMAGEN : []), ...(aceptaPdf ? [TIPO_PDF] : []), ...EXTENSIONES_DOCUMENTO].join(",");
   const bytesAdjuntos = adjuntos.reduce((n, a) => n + a.bytes, 0);
   const quien = useMemo(() => decidirQuienTrabaja(agente), [agente]);
   const agenteListo = quien.trabaja === "agente";
@@ -609,6 +622,7 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
         pensamiento: m.pensamiento ?? "",
         citas: m.citas ?? [],
         herramientas: m.herramientas ?? [],
+        colaboracion: m.colaboracion ?? null,
         busquedas: m.busquedas ?? 0,
         adjuntos: m.adjuntos ?? [],
       }))
@@ -783,10 +797,31 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
     const nuevos: AdjuntoLocal[] = [];
     let total = bytesAdjuntos;
     for (const f of lista) {
+      // Word, Excel, CSV y texto: se convierten a texto acá y viajan como texto plano.
+      if (claseDeDocumento(f.name)) {
+        if (adjuntos.length + nuevos.length >= MAX_ADJUNTOS) {
+          setAvisoAdjuntos(`Máximo ${MAX_ADJUNTOS} archivos por mensaje.`);
+          break;
+        }
+        try {
+          const texto = await documentoATexto(f);
+          const datos = base64DeTexto(texto ?? "");
+          const bytes = bytesDeBase64(datos);
+          if (total + bytes > MAX_BYTES_ADJUNTOS) {
+            setAvisoAdjuntos(`«${f.name}» no entra: el total pasaría los ${formatoTamano(MAX_BYTES_ADJUNTOS)}. ${TEXTO_LIMITE_ADJUNTOS}`);
+            continue;
+          }
+          total += bytes;
+          nuevos.push({ nombre: f.name, tipo: TIPO_TEXTO, datos, bytes });
+        } catch (e) {
+          setAvisoAdjuntos((e as Error).message);
+        }
+        continue;
+      }
       const esImg = (TIPOS_IMAGEN as readonly string[]).includes(f.type);
       const esPdf = f.type === TIPO_PDF;
       if (!(esImg && aceptaImagenes) && !(esPdf && aceptaPdf)) {
-        setAvisoAdjuntos(`«${f.name}» no se puede adjuntar: ${esImg ? "este modelo no lee imágenes" : esPdf ? "este modelo no lee PDF" : "solo imágenes JPG, PNG, GIF, WebP y PDF"}.`);
+        setAvisoAdjuntos(`«${f.name}» no se puede adjuntar: ${esImg ? "este modelo no lee imágenes" : esPdf ? "este modelo no lee PDF" : "solo imágenes, PDF, Word (.docx), Excel (.xlsx), CSV y texto"}.`);
         continue;
       }
       if (adjuntos.length + nuevos.length >= MAX_ADJUNTOS) {
@@ -939,6 +974,7 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
           pensarMas,
           busquedaWeb: busquedaWeb && !esGeminiSel,
           conexiones: a.conexiones ?? conexiones,
+          modo,
           instrucciones: instrucciones.trim() || null,
           estilo,
         }),
@@ -970,7 +1006,12 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
               void cargarChats(false, busqueda);
             }
             if (ev.aviso) cambiar((m) => ({ ...m, aviso: ev.aviso }));
-          } else if (ev.tipo === "pensando") cambiar((m) => ({ ...m, pensamiento: (m.pensamiento ?? "") + ev.texto }));
+          } else if (ev.tipo === "ruta") cambiar((m) => ({ ...m, motivoRuta: ev.motivo || null, modelo: ev.responde === "gemini" ? ID_GEMINI : m.modelo }));
+          else if (ev.tipo === "colabora") cambiar((m) => ({ ...m, pasosVivos: [...(m.pasosVivos ?? []), { quien: ev.quien, que: ev.que }] }));
+          else if (ev.tipo === "propuesta") cambiar((m) => ({ ...m, propuestaViva: ev.texto }));
+          else if (ev.tipo === "accion") cambiar((m) => ({ ...m, accionesVivas: [...(m.accionesVivas ?? []), ev.accion] }));
+          else if (ev.tipo === "reinicio") cambiar((m) => ({ ...m, texto: m.texto.slice(0, ev.largoTexto ?? 0), pensamiento: (m.pensamiento ?? "").slice(0, ev.largoPensamiento ?? 0), aviso: ev.aviso ?? m.aviso }));
+          else if (ev.tipo === "pensando") cambiar((m) => ({ ...m, pensamiento: (m.pensamiento ?? "") + ev.texto }));
           else if (ev.tipo === "herramienta") cambiar((m) => ({ ...m, consultando: true, herramientas: (m.herramientas ?? []).includes(ev.etiqueta) ? m.herramientas : [...(m.herramientas ?? []), ev.etiqueta] }));
           else if (ev.tipo === "buscando") cambiar((m) => ({ ...m, buscando: true, busquedas: (m.busquedas ?? 0) + 1 }));
           else if (ev.tipo === "texto") cambiar((m) => ({ ...m, texto: m.texto + ev.texto, buscando: false, consultando: false }));
@@ -984,6 +1025,8 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
               buscando: false,
               consultando: false,
               herramientas: ev.herramientas?.length ? ev.herramientas : m.herramientas,
+              colaboracion: ev.colaboracion ?? null,
+              modelo: ev.modelo ?? m.modelo,
               estado: ev.estado === "cortado" ? "cortado" : "ok",
               aviso: ev.aviso ?? m.aviso ?? null,
               costoUsd: ev.costoUsd,
@@ -1024,6 +1067,34 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
     if (!limpio) return;
     setEditandoId(null);
     void ejecutar({ accion: "editar", texto: limpio, mensajeId: m.idServidor ?? m.id });
+  }
+
+  function bajarWord(m: Mensaje) {
+    const html = document.querySelector(`[data-md="${CSS.escape(m.id)}"]`)?.innerHTML ?? "";
+    descargarWord(tituloChat || "respuesta", html || m.texto.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br>"));
+  }
+
+  /** Confirma o descarta una anotación que propuso Claude (nada se anota sin este botón). */
+  async function decidirAccion(m: Mensaje, a: AccionPropuesta, decision: "confirmar" | "descartar") {
+    if (!chatId || !m.idServidor) return;
+    setAccionOcupada(a.id);
+    try {
+      const r = await fetch("/api/claude/accion", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chatId, mensajeId: m.idServidor, accionId: a.id, decision }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d?.error ?? "No se pudo guardar.");
+      const estadoNuevo: AccionPropuesta["estado"] = decision === "confirmar" ? "hecha" : "descartada";
+      setMensajes((ms) =>
+        ms.map((x) => {
+          if (x.id !== m.id) return x;
+          const c = x.colaboracion ?? { modo, pasos: x.pasosVivos ?? [], propuesta: x.propuestaViva ?? null, geminiUsd: 0, acciones: x.accionesVivas ?? [] };
+          return { ...x, colaboracion: { ...c, acciones: c.acciones.map((y) => (y.id === a.id ? { ...y, estado: estadoNuevo } : y)) } };
+        })
+      );
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setAccionOcupada(null);
+    }
   }
 
   function copiar(m: Mensaje) {
@@ -1286,6 +1357,7 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
           ) : null}
         </span>
         <span className="cl-der">
+          {!esGeminiSel ? <SelectorModo modo={modo} onCambio={setModo} disabled={generando} /> : null}
           {selectorModelo("cl-modelo")}
           {esfuerzosModelo.length > 0 ? (
             <>
@@ -1960,6 +2032,15 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
             {m.buscando ? "Buscando en la web…" : m.consultando ? "Consultando el panel…" : "Escribiendo…"}
           </p>
         ) : null}
+        <EquipoDelMensaje
+          colaboracion={m.colaboracion ?? (m.accionesVivas?.length ? { modo, pasos: m.pasosVivos ?? [], propuesta: m.propuestaViva ?? null, geminiUsd: 0, acciones: m.accionesVivas } : null)}
+          pasosEnVivo={m.pasosVivos}
+          propuestaEnVivo={m.propuestaViva}
+          motivo={m.motivoRuta}
+          trabajando={escribiendo && !m.texto}
+          accionOcupada={accionOcupada}
+          onAccion={m.idServidor && !escribiendo ? (a, d) => void decidirAccion(m, a, d) : undefined}
+        />
         {m.herramientas?.length ? (
           <ul className={`cl-consulto ${m.consultando ? "cl-consultando" : ""}`} aria-label="Consultas que hizo en el panel">
             <li className="cl-consulto-rotulo">Consultó</li>
@@ -1975,7 +2056,11 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
             Buscando en la web…
           </p>
         ) : null}
-        {m.texto ? <Markdown texto={m.texto} /> : null}
+        {m.texto ? (
+          <div data-md={m.id}>
+            <Markdown texto={m.texto} />
+          </div>
+        ) : null}
         {m.citas?.length ? (
           <div className="cl-fuentes">
             <p className="cl-nota">Fuentes</p>
@@ -1997,6 +2082,16 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
               {m.texto ? (
                 <button type="button" className="cl-accion" aria-label={copiado === m.id ? "Copiado" : "Copiar la respuesta"} title={copiado === m.id ? "Copiado" : "Copiar"} onClick={() => copiar(m)}>
                   <Icono nombre={copiado === m.id ? "listo" : "copiar"} tamano={18} />
+                </button>
+              ) : null}
+              {m.texto && !escribiendo ? (
+                <button type="button" className="cl-accion cl-accion-texto" aria-label="Descargar la respuesta en Word" title="Descargar en Word" onClick={() => bajarWord(m)}>
+                  Word
+                </button>
+              ) : null}
+              {m.texto && tablasDeMarkdown(m.texto).length ? (
+                <button type="button" className="cl-accion cl-accion-texto" aria-label="Descargar las tablas en Excel" title="Descargar tabla en Excel" onClick={() => void descargarExcel(tituloChat || "respuesta", m.texto)}>
+                  Excel
                 </button>
               ) : null}
               {m.texto && voz.lectura ? (

@@ -21,7 +21,8 @@ import {
 import { candidatosDeAuditoria, candidatosDeErrores, candidatosDeMetricas, candidatosDeOficina, candidatosDePendientes, candidatosDeSalud, type Candidato } from "../../src/lib/oficina/empresa/fuentes";
 import { elegirProductor, elegirRevisor, ordenarCandidatos, planificar, rangoDeCandidato } from "../../src/lib/oficina/empresa/director";
 import {
-  ACCIONES_CON_BOTON,
+  ACCIONES_CON_AUDITORIA,
+  ACCIONES_SOLO_DUENO,
   ACCIONES_SIN_BOTON,
   SalidaSinBotonError,
   datoPersonalEnEntrega,
@@ -324,9 +325,13 @@ const entregaBase = (o: Partial<Entrega> = {}): Entrega => ({
   ...o,
 });
 
-test("nada sale sin botón: publicar, fusionar, enviar, campañas, redes, base y borrar piden el botón del dueño", () => {
-  for (const a of ACCIONES_CON_BOTON) {
+test("12/12: lo del dueño pide su botón; lo que antes pedía botón pasa por el comité y el arnés; nada sale por la puerta interna", () => {
+  for (const a of ACCIONES_SOLO_DUENO) {
     assert.equal(necesitaBoton(a), true, a);
+    assert.throws(() => exigirSinBoton(a), SalidaSinBotonError);
+  }
+  for (const a of ACCIONES_CON_AUDITORIA) {
+    assert.equal(necesitaBoton(a), false, a);
     assert.throws(() => exigirSinBoton(a), SalidaSinBotonError);
   }
   for (const a of ACCIONES_SIN_BOTON) assert.equal(necesitaBoton(a), false, a);
@@ -334,7 +339,7 @@ test("nada sale sin botón: publicar, fusionar, enviar, campañas, redes, base y
   for (const n of NOMBRES_HERRAMIENTAS) assert.doesNotMatch(n, /fusion|merge|public|borr|elimin|delete|envi/i, `el agente programador no tiene «${n}»`);
 });
 
-test("toda entrega va a «Para tu OK»: lista, sin decisión, con resumen, qué cambia, dónde se ve, costo y revisor", () => {
+test("toda entrega deja su informe (lista, sin decisión del dueño): sin decisión, con resumen, qué cambia, dónde se ve, costo y revisor", () => {
   const ahora = new Date("2026-12-11T15:00:00Z");
   const f = filaParaTuOk(entregaBase(), ahora);
   assert.equal(f.estado, "lista");
@@ -345,7 +350,7 @@ test("toda entrega va a «Para tu OK»: lista, sin decisión, con resumen, qué 
   assert.equal(f.rubro_id, RUBRO_IDS.juridico);
   assert.deepEqual(f.alcance, { tipo: "rubros", rubros: ["juridico"], modo: "juntos" });
   const texto = String(f.resultado);
-  for (const parte of ["Resumen", "Qué cambia", "Dónde se ve", "Costo", "Revisó", "espera tu OK"]) assert.ok(texto.includes(parte), parte);
+  for (const parte of ["Resumen", "Qué cambia", "Dónde se ve", "Costo", "Revisó", "comité de auditoría"]) assert.ok(texto.includes(parte), parte);
 
   const corregida = filaParaTuOk(entregaBase({ revision: { veredicto: "corregida", nota: "Ajusté el tono", correccion: { resumen: "R2", queCambia: "Q2", dondeSeVe: "D2", desarrollo: "T2" } } }), ahora);
   assert.equal(corregida.repaso, "corregida");
@@ -360,7 +365,7 @@ test("toda entrega va a «Para tu OK»: lista, sin decisión, con resumen, qué 
   assert.equal(codigo.ejecutor, "claude");
   assert.equal(codigo.clase, "codigo");
   assert.deepEqual(codigo.resultado_enlaces, ["https://github.com/x/y/compare/main...claude-panel/20261211-abc123"]);
-  assert.match(String(codigo.resultado), /Publicar/);
+  assert.match(String(codigo.resultado), /5 controles/);
   assert.match(textoEntrega(entregaBase()), /Hizo:.*Redactor de landings.*Revisó:.*SEO técnico/);
 });
 

@@ -30,7 +30,7 @@ test("la duración queda entre 420 y 900 ms", () => {
 });
 
 test("el contador no agrega nodos ni reescribe texto dentro de lo que maneja React", () => {
-  const fuente = readFileSync(join(__dirname, "../../src/components/ui/efectos-vidrio.tsx"), "utf8");
+  const fuente = readFileSync(join(__dirname, "../../src/archivo/ui/efectos-vidrio.tsx.txt"), "utf8");
   assert.ok(!/appendChild|createElement|textContent\s*=/.test(fuente), "debe tocar solo atributos y clases, nunca hijos ni texto");
 });
 
