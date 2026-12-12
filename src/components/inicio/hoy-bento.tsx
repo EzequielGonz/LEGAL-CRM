@@ -101,7 +101,7 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
                 ? "No pude comprobar si hay algo para decidir: faltan cifras. Probá de nuevo en un rato."
                 : d.recordatorios === null || d.recordatoriosSinMigracion
                 ? "Fuera de los recordatorios, no hay nada para decidir."
-                : "Todo al día. Cuando haya algo para decidir, aparece acá."}
+                : "Nada para decidir ahora."}
             </p>
           ) : (
             <>

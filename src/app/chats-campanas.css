@@ -548,3 +548,6 @@ html[data-modo="oscuro"] .cc-campo { box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5
 .cc-camp__cifra-enlace:hover { text-decoration: underline; text-underline-offset: 3px; }
 .cc-camp__cifra-enlace:focus-visible { outline: 2px solid var(--e-aro-fuerte, var(--e-oro)); outline-offset: 2px; }
 .cc-camp__de { font-size: 0.75rem; font-weight: 500; color: var(--d-texto-2); }
+.cc-pastilla-enlace { display: inline-flex; min-height: 32px; align-items: center; border-radius: 999px; text-decoration: none; }
+.cc-pastilla-enlace:hover .pm-pastilla { border-color: var(--e-aro-fuerte, currentColor); }
+.cc-pastilla-enlace:focus-visible { outline: 2px solid var(--e-aro-fuerte, var(--e-oro)); outline-offset: 2px; }

@@ -58,7 +58,7 @@ export default async function ConfiguracionPage() {
     <div className="mx-auto max-w-4xl space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-slate-950">Configuración</h1>
-        <p className="mt-1 text-sm text-slate-600">Tocá un grupo para abrirlo. Cada sección se guarda por separado y dice si vale para este perfil o para todos.</p>
+        <p className="mt-1 text-sm text-slate-600">Tocá un grupo para abrirlo. Cada sección se guarda sola.</p>
       </div>
 
       <NavegacionAjustes grupos={grupos} />

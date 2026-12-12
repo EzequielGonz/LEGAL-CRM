@@ -244,10 +244,24 @@ export async function CampanasListView({
                       ? `${(metricas.get(principal.id)?.personas_responden ?? 0).toLocaleString("es-AR")} de ${(metricas.get(principal.id)?.enviados ?? 0).toLocaleString("es-AR")} personas con envío respondieron.`
                       : "Todavía no hay envíos para medir."}
                   </p>
+                  {/* 12/12 (orden 16): cada pastilla lleva a su campaña (si es una) o a la lista de abajo. */}
                   <span style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-                    <Pastilla estado={enCurso ? "ok" : "neutro"}>{enCurso} enviando ahora</Pastilla>
-                    <Pastilla estado="info">{cantidad(cuenta("borrador"), "preparada")}</Pastilla>
-                    {cuenta("pausada") ? <Pastilla estado="atencion">{cantidad(cuenta("pausada"), "pausada")}</Pastilla> : null}
+                    {([
+                      ["en_curso", enCurso ? "ok" : "neutro", `${enCurso} enviando ahora`],
+                      ["borrador", "info", cantidad(cuenta("borrador"), "preparada")],
+                      ["pausada", "atencion", cantidad(cuenta("pausada"), "pausada")],
+                    ] as const).map(([estado, tono, texto]) => {
+                      const deEste = (campaigns ?? []).filter((c: any) => c.status === estado);
+                      if (deEste.length === 0 && estado === "pausada") return null;
+                      const href = deEste.length === 1 ? `${basePath}/${deEste[0].id}` : "#lista-campanas";
+                      return deEste.length === 0 ? (
+                        <Pastilla key={estado} estado={tono}>{texto}</Pastilla>
+                      ) : (
+                        <Link key={estado} prefetch={false} href={href} className="cc-pastilla-enlace">
+                          <Pastilla estado={tono}>{texto}</Pastilla>
+                        </Link>
+                      );
+                    })}
                   </span>
                 </div>
               </div>
@@ -256,7 +270,8 @@ export async function CampanasListView({
         </Bento>
       ) : null}
 
-      {!verArchivadas ? (
+      {/* 12/12: con campañas, este resumen repetía lo de la tarjeta de arriba («1 enviando ahora», preparadas, pausadas). Queda solo sin campañas. */}
+      {!verArchivadas && (campaigns ?? []).length === 0 ? (
         <ResumenSeccion
           id="camp"
           estado={
@@ -268,8 +283,7 @@ export async function CampanasListView({
           }
           detalle={
             <p>
-              {cantidad(cuenta("borrador"), "preparada")} · {cantidad(cuenta("pausada"), "pausada")} · {cantidad(cuenta("finalizada"), "terminada")}. Crear una campaña solo la
-              prepara: los mensajes salen recién cuando la lanzás y lo confirmás.
+              Crear una campaña solo la prepara: no sale nada hasta que la lanzás y lo confirmás.
             </p>
           }
           tono={enCurso ? "atencion" : "info"}
@@ -321,7 +335,7 @@ export async function CampanasListView({
         const tarjeta = (c: any, i: number) => <TarjetaCampana key={c.id} c={c} f={funnels.get(c.id)} m={metricas.get(c.id)} basePath={basePath} orden={i + 1} rubro={rubroPerfil} texto={queHace(c, metricas.get(c.id) ? metricas.get(c.id)!.pendientes + (metricas.get(c.id)!.a_revisar ?? 0) : null)} />;
         return (
           <>
-            <ul className="cc-camp" aria-label="Campañas">
+            <ul id="lista-campanas" className="cc-camp scroll-mt-24" aria-label="Campañas">
               {visibles.slice(0, 3).map(tarjeta)}
               {!error && (campaigns ?? []).length === 0 ? (
                 <li className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-700" style={{ gridColumn: "1 / -1" }}>
