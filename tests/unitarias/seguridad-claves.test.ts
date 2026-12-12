@@ -25,6 +25,7 @@ const FALSAS: Record<string, string> = {
   stripe: "sk_" + "live_" + rep("Ab12Cd34", 3),
   aws: "AKIA" + "IOSFODNN7EXAMPLE",
   npm: "npm_" + rep("a1B2c3", 6),
+  resend: "re_" + rep("a1B2c3", 6),
 };
 
 test("claves: cada formato conocido se tapa y no queda ni un pedazo", () => {

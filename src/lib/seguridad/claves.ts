@@ -8,8 +8,10 @@
  * (sin reglas genéricas de «números largos»: los SHA de git, los id y los
  * números de un texto quedan como están).
  *
- * Los mismos patrones, en SQL, están en la migración 0711 (tapa lo que ya
- * estaba guardado). Si se suma uno acá, se suma allá.
+ * 12/12 (tarea 3 del traspaso): sumados Resend (re_…) y ampliado el resto. Lo
+ * ya guardado antes de esta tarea no se reescribe acá (sería una migración de
+ * datos aparte, con su propio análisis de qué columnas y cuánto texto tocar);
+ * esto cubre lo que se guarda desde ahora.
  */
 
 export const CLAVE_TAPADA = "[clave tapada]";
@@ -45,10 +47,11 @@ export const PATRONES_DE_CLAVES: readonly Patron[] = [
   { nombre: "Supabase", re: /\bsb_secret_[A-Za-z0-9_-]{16,}/g },
   // JWT (por ejemplo, la service role de Supabase): tres partes y las dos primeras son JSON.
   { nombre: "JWT", re: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g },
-  // Stripe, AWS, npm y bots de Telegram.
+  // Stripe, AWS, npm, Resend y bots de Telegram.
   { nombre: "Stripe", re: /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}/g },
   { nombre: "AWS", re: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g },
   { nombre: "npm", re: /\bnpm_[A-Za-z0-9]{36}\b/g },
+  { nombre: "Resend", re: /\bre_[A-Za-z0-9_]{16,}/g },
   { nombre: "Telegram", re: /\b\d{8,10}:AA[A-Za-z0-9_-]{30,}/g },
   // Encabezados: «Bearer …» y «Authorization: Basic …» largos.
   { nombre: "Bearer", re: /(\bBearer\s+)([A-Za-z0-9._~+/=-]{20,})/gi, reemplazo: (_t, antes) => `${antes}${CLAVE_TAPADA}` },
@@ -64,8 +67,9 @@ export const PATRONES_DE_CLAVES: readonly Patron[] = [
 /**
  * Cambia por «[clave tapada]» las credenciales con formato reconocible
  * (GitHub, Anthropic, Google, Meta, Slack, Supabase, JWT, Bearer, Stripe,
- * AWS, npm, Telegram, contraseñas en URL, claves privadas y «token=…»).
- * Repetible: tapar dos veces da lo mismo. Lo que no es texto vuelve igual.
+ * AWS, npm, Resend, Telegram, contraseñas en URL, claves privadas y
+ * «token=…»). Repetible: tapar dos veces da lo mismo. Lo que no es texto
+ * vuelve igual.
  */
 export function taparClaves(texto: string): string;
 export function taparClaves<T>(texto: T): T;
