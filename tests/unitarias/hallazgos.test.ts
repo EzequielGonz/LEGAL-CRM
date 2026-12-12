@@ -86,3 +86,24 @@ test("06 una lectura fallida de resultados es recuperable y distinta de una list
   assert.throws(() => filasDeResultados({ data: null, error: { message: "fallo" } }), /Volvé a intentar/);
   assert.deepEqual(filasDeResultados({ data: [], error: null }), []);
 });
+
+test("07 más de 3000 mensajes de un chat dejan lugar al otro chat en la siguiente página", async () => {
+  const db = await dbDeResultados();
+  try {
+    await db.exec(`
+      create table conversations (id uuid primary key, area area_type);
+      create table messages (id uuid primary key, conversation_id uuid, created_at timestamptz, body text, direction text);
+      insert into conversations values ('${RUBRO_IDS.juridico}', 'civil'), ('${RUBRO_IDS.marketing}', 'civil');
+      insert into messages
+      select gen_random_uuid(), '${RUBRO_IDS.juridico}', '2026-12-02'::timestamptz + i * interval '1 second', i::text, 'entrante'
+      from generate_series(1, 3001) i;
+      insert into messages values (gen_random_uuid(), '${RUBRO_IDS.marketing}', '2026-12-01', 'otro chat', 'entrante');
+    `);
+    await db.exec(readFileSync("supabase/migrations/0715_resultados_respondieron.sql", "utf8"));
+    const q = "select body from resultados_respondieron('{civil}', '2026-12-01', '2026-12-03') order by created_at desc limit 1";
+    assert.deepEqual((await db.query(q)).rows, [{ body: "3001" }]);
+    assert.deepEqual((await db.query(q + " offset 1")).rows, [{ body: "otro chat" }]);
+  } finally {
+    await db.close();
+  }
+});

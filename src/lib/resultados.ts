@@ -282,24 +282,21 @@ export async function leerResultados(d: { rubroId: string; areas: string[]; ver:
   }
 
   // Respondieron: una fila por persona (conversación), con su último mensaje del período.
-  let qm: any = (s.from("messages") as any)
-    .select("conversation_id, created_at, body, conversations!inner(area)")
-    .eq("direction", "entrante")
-    .in("conversations.area", d.areas)
-    .order("created_at", { ascending: false })
-    .limit(TOPE_ORIGENES);
-  if (desde) qm = qm.gte("created_at", desde.toISOString());
-  if (hasta) qm = qm.lt("created_at", hasta.toISOString());
-  const { data: mensajes } = await qm;
-  const ultimo = new Map<string, any>();
-  for (const m of (mensajes ?? []) as any[]) if (!ultimo.has(m.conversation_id)) ultimo.set(m.conversation_id, m);
-  const idsConv = Array.from(ultimo.keys());
-  const pagina = idsConv.slice(de, a + 1);
-  const [{ data: convs }, { data: opps }] = await Promise.all([
-    pagina.length ? s.from("conversations").select("id, contact_id, contacts(full_name, phone)").in("id", pagina) : Promise.resolve({ data: [] as any[] }),
-    idsConv.length ? (s.from("opportunities") as any).select(COLUMNAS_OPP).in("conversation_id", idsConv.slice(0, 600)) : Promise.resolve({ data: [] as any[] }),
+  const args = { p_areas: d.areas, p_desde: desde?.toISOString() ?? null, p_hasta: hasta?.toISOString() ?? null };
+  const consulta = () => s.rpc("resultados_respondieron", args, { count: "exact" })
+    .order("created_at", { ascending: false }).order("conversation_id");
+  const [detalle, muestra] = await Promise.all([consulta().range(de, a), consulta().select("conversation_id").limit(600)]);
+  const mensajes = filasDeResultados(detalle);
+  const idsOrigen = filasDeResultados(muestra).map(m => m.conversation_id as string);
+  const pagina = mensajes.map(m => m.conversation_id as string);
+  const ultimo = new Map(mensajes.map(m => [m.conversation_id, m]));
+  const idsOpp = [...new Set([...pagina, ...idsOrigen])];
+  const [convs, todasOpp] = await Promise.all([
+    pagina.length ? s.from("conversations").select("id, contact_id, contacts(full_name, phone)").in("id", pagina).then(filasDeResultados) : [],
+    Promise.all(Array.from({ length: Math.ceil(idsOpp.length / 100) }, (_, i) =>
+      s.from("opportunities").select(COLUMNAS_OPP).in("conversation_id", idsOpp.slice(i * 100, (i + 1) * 100)).then(filasDeResultados),
+    )).then(lotes => lotes.flat()),
   ]);
-  const todasOpp = (opps ?? []) as any[];
   const [campanas, bases] = await Promise.all([nombresDe(s, "campaigns", todasOpp.map((o) => o.campaign_id)), nombresDe(s, "imported_bases", todasOpp.map((o) => o.imported_base_id))]);
   const oppDe = new Map(todasOpp.map((o) => [o.conversation_id as string, o]));
   const convDe = new Map(((convs ?? []) as any[]).map((c) => [c.id as string, c]));
@@ -323,9 +320,9 @@ export async function leerResultados(d: { rubroId: string; areas: string[]; ver:
   });
   return {
     filas,
-    total: idsConv.length,
-    origenes: agruparOrigenes(idsConv.slice(0, 600).map((id) => origenDe(oppDe.get(id)))),
-    origenesParciales: (mensajes ?? []).length >= TOPE_ORIGENES || idsConv.length > 600,
+    total: detalle.count ?? muestra.count ?? mensajes.length,
+    origenes: agruparOrigenes(idsOrigen.map((id) => origenDe(oppDe.get(id)))),
+    origenesParciales: (muestra.count ?? idsOrigen.length) > idsOrigen.length,
   };
 }
 
