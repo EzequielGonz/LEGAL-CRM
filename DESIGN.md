@@ -1,6 +1,7 @@
 # DESIGN.md · Movimiento premium en todo el panel y el edificio de la Oficina
 
-> **Estado: especificado (12/12/2026).** Nada de esto está implementado, probado ni publicado. Rama `p8/motion`, base `e4613e7f`.
+> **Estado (12/12/2026): implementado en CSS y un componente chico; probado con typecheck, lint y pruebas unitarias; sin publicar.** Rama `claude-panel/movimiento-aplicado-1212`. El dueño delegó la aprobación en Claude (no hace falta su «este sí»). Lo que quedó sin hacer está en el §11.
+> **Ajuste del 12/12 (pedido del dueño):** duraciones cortas, **entre 120 y 240 ms** para todo lo que se ve del marco, las tarjetas, las filas, los menús, los diálogos y los avisos; una sola familia de movimiento (`--mv-*`); siempre con `prefers-reduced-motion`. La única excepción son los 480 ms de las barras y anillos que se llenan con un dato (§4.1).
 > **Nivel de diseño:** L0 por procedimiento (no había DESIGN.md), pero el código ya tiene un lenguaje propio (22/11 → 11/12), así que se trata como **L1**: este archivo pasa a ser la fuente.
 > **Profundidad: Evolución.** Se conserva el lenguaje del 22/11 y se le suma una gramática de movimiento. No es un rediseño («dejarlo tal cual está pero mejorarlo»).
 > Mandan sobre cualquier skill: `ORDENES.md` y `cerebro/DUENO.md`.
@@ -51,7 +52,7 @@ Como un reloj caro: caja oscura, piezas doradas, siempre hay algo en marcha y ca
 
 | Rasgo hoy | Pasa a | Motivo |
 |---|---|---|
-| Entradas solo en la primera carga, de 170 ms y sin cascada (`primera-carga.ts`) | Entradas en **cada** navegación: 240 ms arriba del pliegue, 420 ms al entrar en pantalla, cascada corta con tope | Queja del 11/12: «sacaste animaciones, lo dejaste horrible» |
+| Entradas solo en la primera carga, de 170 ms y sin cascada (`primera-carga.ts`) | Entradas en **cada** navegación: 240 ms para la página y 240 ms para cada tarjeta al entrar en pantalla (200 ms las filas), cascada corta con tope | Queja del 11/12: «sacaste animaciones, lo dejaste horrible» |
 | Tokens de movimiento repartidos en cinco prefijos (`--d-`, `--m-`, `--pm-`, `--vv-`, `--e-`) | Un solo juego `--mv-*`; los viejos quedan como alias | Falla de oficio: cinco sistemas para lo mismo |
 | Título palabra por palabra con `filter: blur(6px)` (`vv-palabra`, `of3-palabra`) | Solo `opacity` y `translate`, solo en títulos de portada, una vez por sesión | El desenfoque obliga a repintar (regla del §5) |
 | Resorte `cubic-bezier(0.34, 1.56, 0.64, 1)` en tarjetas grandes (`vv-crece`) | Resorte contenido `(0.34, 1.2, 0.64, 1)`, solo en piezas chicas (aviso, insignia) | Un rebote grande se ve «de juego»; él pide sobrio |
@@ -82,9 +83,9 @@ Como un reloj caro: caja oscura, piezas doradas, siempre hay algo en marcha y ca
 | Commit | Qué se sacó | ¿Vuelve? | Cómo |
 |---|---|---|---|
 | `487a7f8b` (11/12, revisión Emil n.º 10) | Entrada de página de 380 ms en cada navegación | **Sí** | R1: 240 ms en cada navegación, sin trabar clics |
-| `487a7f8b` | Listas de 420 ms en cascada de 50 ms (hasta 300 ms) | **Sí** | R2 en filas: 240 ms, paso de 25 ms, tope de 8 filas |
+| `487a7f8b` | Listas de 420 ms en cascada de 50 ms (hasta 300 ms) | **Sí** | R2 en filas: 200 ms, paso de 20 ms, tope de 7 filas |
 | `487a7f8b` | Menú lateral `vv-menu` de 560 ms en cascada de 50 ms | **Sí, una vez por sesión** | El menú no cambia entre pantallas: 240 ms, paso de 25 ms |
-| `487a7f8b` | `.vv-entrada`, `.escena-capa` y `.cc` de 640 ms en cascada de 70 ms (22 px) | **Sí** | R2 en tarjetas: 420 ms, 12 px, paso de 50 ms, al entrar en pantalla |
+| `487a7f8b` | `.vv-entrada`, `.escena-capa` y `.cc` de 640 ms en cascada de 70 ms (22 px) | **Sí** | R2 en tarjetas: 240 ms, 8 px, paso de 40 ms, al entrar en pantalla |
 | `487a7f8b` | View Transitions de 220 y 420 ms | **Sí** | R11: sale en 150 ms, entra en 240 ms |
 | `487a7f8b` | `.cc-ficha` de 560 ms en cascada de 60 ms | **Sí** | R2 en tarjetas |
 | `487a7f8b` | Filas de tablas, de la cartera y de «Para decidir»: 460 ms en cascada de 40 ms | **Sí** | R2 en filas |
@@ -106,39 +107,39 @@ Como un reloj caro: caja oscura, piezas doradas, siempre hay algo en marcha y ca
 
 ### 4.1 Tokens
 
-Van en un archivo nuevo, `src/app/movimiento.css`, que se importa al final de `src/app/layout.tsx` (después de `estilo-2211.css`).
+Van en `src/app/movimiento.css`, que se importa al final de `src/app/layout.tsx` (después de `estilo-2211.css`). Es la única hoja que decide tiempos y curvas: las hojas viejas siguen existiendo, pero esa hoja las pisa y sus tokens (`--d-`, `--m-`, `--pm-`, `--vv-`) apuntan a estos.
 
 ```css
 :root {
-  /* Duraciones */
-  --mv-instantaneo: 100ms;  /* presión, color al pasar, check, foco */
-  --mv-rapido: 150ms;       /* elevación, salidas, cartelitos */
-  --mv-base: 240ms;         /* entrada de página, filas, pestañas, modal */
-  --mv-lento: 420ms;        /* tarjetas que aparecen, cajones, hoja del celular */
-  --mv-escena: 900ms;       /* anillos, contadores, barras, cámara del edificio */
+  /* Duraciones: todo lo de la interfaz queda entre 120 y 240 ms */
+  --mv-instantaneo: 120ms;  /* presión, color al pasar, check, foco */
+  --mv-rapido: 160ms;       /* elevación, salidas, cartelitos */
+  --mv-base: 200ms;         /* filas, pestañas, menús, avisos */
+  --mv-lento: 240ms;        /* entrada de página, tarjetas, diálogos, cajones */
+  --mv-escena: 480ms;       /* única excepción: barras, anillos y cifras que se llenan con un dato */
   --mv-fundido: 120ms;      /* lo único que queda con «reducir movimiento» */
 
-  /* Curvas */
+  /* Curvas: una sola familia, suaves y sin rebote grande */
   --mv-llega: cubic-bezier(0.16, 1, 0.3, 1);      /* entrar: frena al llegar */
   --mv-suave: cubic-bezier(0.2, 0.8, 0.2, 1);     /* elevación y presión */
-  --mv-recorre: cubic-bezier(0.65, 0, 0.35, 1);   /* ir de A a B en pantalla: indicador, cámara */
+  --mv-recorre: cubic-bezier(0.65, 0, 0.35, 1);   /* ir de A a B en pantalla: indicador */
   --mv-se-va: cubic-bezier(0.4, 0, 1, 1);         /* salir: acelera al irse */
-  --mv-resorte: cubic-bezier(0.34, 1.2, 0.64, 1); /* solo piezas chicas */
+  --mv-resorte: cubic-bezier(0.34, 1.2, 0.64, 1); /* solo piezas chicas (aviso, insignia) */
   /* La curva lineal se usa solo en el brillo de los esqueletos, los giros y el progreso constante. */
 
   /* Distancias */
   --mv-micro: 2px;    /* elevación */
   --mv-corta: 6px;    /* filas, burbujas, avisos, entrada de página */
-  --mv-media: 12px;   /* tarjetas y secciones */
+  --mv-media: 8px;    /* tarjetas y secciones */
 
   /* Escalas */
   --mv-presion: 0.97;           /* botones */
   --mv-presion-tarjeta: 0.985;  /* tarjetas */
   --mv-desde-modal: 0.96;       /* modal al entrar */
 
-  /* Escalonado */
-  --mv-paso: 50ms;       /* tarjetas, tope de 6 */
-  --mv-paso-fila: 25ms;  /* filas y menú, tope de 8 */
+  /* Escalonado: la cascada completa dura menos de 400 ms */
+  --mv-paso: 40ms;       /* tarjetas, tope de 5 */
+  --mv-paso-fila: 20ms;  /* filas y menú, tope de 7 */
   --mv-paso-barra: 60ms; /* barras y anillos en grupo */
 }
 ```
@@ -152,7 +153,7 @@ Van en un archivo nuevo, `src/app/movimiento.css`, que se importa al final de `s
 **Reglas que valen para todo**
 - Solo se animan `transform` (como propiedades sueltas: `translate`, `scale`, `rotate`) y `opacity`. La única excepción es el trazo de los anillos SVG (`stroke-dashoffset`).
 - Al llegar se usa `--mv-llega`. Al irse, `--mv-se-va`, con más o menos el 60 % de la duración de la entrada. Al moverse dentro de la pantalla, `--mv-recorre`.
-- Nada arranca desde `scale(0)`. Nada viaja más de 12 px (los cajones son la excepción: entran desde su borde).
+- Nada arranca desde `scale(0)`. Nada viaja más de 8 px (los cajones son la excepción: entran desde su borde).
 - Las entradas usan `animation-fill-mode: backwards`: no queda ningún transform pegado y no se rompen `sticky` ni `fixed`.
 - Toda cascada tiene tope. Desde la séptima tarjeta o la novena fila, todo entra junto con la última pieza de la cascada.
 - Ningún clic espera a que termine una animación: todo responde desde el primer cuadro.
@@ -162,7 +163,7 @@ Van en un archivo nuevo, `src/app/movimiento.css`, que se importa al final de `s
 **R1 · Entrada de página**
 - Cuándo: en cada navegación, no solo en la primera.
 - Qué se mueve: solo el contenido principal, no el marco. Va de `opacity 0` a `1` y de `translate 0 var(--mv-corta)` a `0`.
-- Tiempo: `--mv-base` con `--mv-llega`.
+- Tiempo: `--mv-lento` con `--mv-llega`.
 - Con «reducir movimiento»: un fundido de 120 ms.
 - Notas:
   - La barra lateral, el encabezado y la barra inferior no se animan al navegar.
@@ -171,8 +172,8 @@ Van en un archivo nuevo, `src/app/movimiento.css`, que se importa al final de `s
 **R2 · Aparece al entrar en pantalla (secciones, tarjetas y filas)**
 - Un solo `IntersectionObserver` para todo el panel. Observa los `[data-aparece]` con umbral 0,15 y marca cada elemento una sola vez por navegación.
 - Lo que ya está a la vista al montar entra con R1 más la cascada. Lo que está más abajo entra cuando aparece en pantalla.
-- Tarjetas: 420 ms, 12 px, paso de 50 ms, tope de 6.
-- Filas: 240 ms, 6 px, paso de 25 ms, tope de 8.
+- Tarjetas: 240 ms, 8 px, paso de 40 ms, tope de 5.
+- Filas: 200 ms, 6 px, paso de 20 ms, tope de 7.
 - Si no hay JS, o si el observador no respondió en 1,5 s, todo queda visible (`@media (scripting: none)` y un temporizador de rescate).
 
 ```css
@@ -201,7 +202,7 @@ Van en un archivo nuevo, `src/app/movimiento.css`, que se importa al final de `s
 - Componente `<Cifra valor>`.
   - El servidor pinta la cifra final: no hay saltos y el lector de pantalla la lee bien.
   - El cliente anima unos dígitos aparte, con `aria-hidden`. Arrancan desde la última cifra vista en la sesión, o desde 0 la primera vez.
-- Dura `--mv-escena` (900 ms) con salida suave y arranca cuando la cifra entra en pantalla.
+- Dura `--mv-escena` (480 ms) con salida suave y arranca cuando la cifra entra en pantalla.
 - Usa `font-variant-numeric: tabular-nums` con el ancho reservado, así el CLS queda en 0.
 - Casos especiales:
   - Si la cifra no cambió desde la última vez que se vio, no cuenta.
@@ -214,7 +215,7 @@ Van en un archivo nuevo, `src/app/movimiento.css`, que se importa al final de `s
   - El servidor manda el valor final en `transform: scaleX(var(--v))`, con el origen a la izquierda.
   - Entran con `@keyframes mv-llena { from { transform: scaleX(0); } }` en `--mv-escena`.
   - Si hay varias, salen con un paso de 60 ms entre una y otra.
-- Anillos: `stroke-dashoffset` va de vacío al valor en 900 ms, con el mismo patrón que `md-arco`. Es la única excepción a «solo transform y opacity».
+- Anillos: `stroke-dashoffset` va de vacío al valor en 480 ms (`--mv-escena`), con el mismo patrón que `md-arco`, que conserva sus 900 ms aprobados. Es la única excepción a «solo transform y opacity».
 - Semántica: `role="progressbar"` o `<meter>`, con el valor real desde el primer cuadro.
 
 **R6 · Punto «en vivo» que respira**
@@ -300,10 +301,10 @@ Los lienzos (esfera del Cerebro, edificio de la Oficina y orbe de Jarvis) escuch
 
 | Regla | Tope medible |
 |---|---|
-| Qué se anima | Solo transform y opacity, más el trazo de los anillos SVG. Ningún keyframe nuevo puede usar width, height, top, left, margin, padding, filter, box-shadow ni background-position |
+| Qué se anima | Solo transform y opacity, más el trazo de los anillos SVG. Ningún keyframe nuevo puede usar width, height, top, left, margin, padding, filter, box-shadow ni background-position. En el hover y el foco se permite una *transición* corta de color, borde o sombra en piezas chicas (no mueve nada del layout); nunca en keyframes ni en bucle |
 | Saltos de diseño | CLS de 0,00 en las 12 pantallas, en escritorio y en celular |
 | Respuesta al tocar | Señal visual en 100 ms o menos (presión, esqueleto o hilo de navegación). INP de 200 ms o menos (p75) |
-| Duración | Hasta 420 ms por pieza; los 900 ms de escena quedan solo para anillos, cifras, barras y la cámara. Una cascada completa dura hasta 600 ms |
+| Duración | Hasta 240 ms por pieza de interfaz; los 480 ms de escena quedan solo para anillos, cifras y barras que se llenan con un dato (el medallón `md-arco`, ya aprobado, conserva sus 900 ms). Una cascada completa dura menos de 400 ms |
 | Bucles | Como mucho 4 por pantalla, y solo de esta lista: punto en vivo, orbe de Jarvis, Cerebro (esfera y anillo), edificio 3D y esqueleto mientras carga. Hoy se midieron 77 a 83 animaciones vivas en el Cerebro y 51 en Jarvis |
 | Pestaña oculta | Ninguna animación corriendo, ningún cuadro de `requestAnimationFrame` ni de WebGL |
 | Fuera de pantalla | Los lienzos (Cerebro, Oficina y orbe) se pausan cuando se ve menos del 10 % |
@@ -332,7 +333,7 @@ Los lienzos (esfera del Cerebro, edificio de la Oficina y orbe de Jarvis) escuch
 | **Jarvis** | Orbe → respira cada 4,5 s, pausado con la pestaña oculta o fuera de pantalla · título → una vez por sesión · bento → R2 (paso de 50 ms) · total de mensajes y demás cifras → R4 · barras por rubro → R5 con paso de 60 ms · anillo de Derivados → R5 · «Ahora mismo» → R6 · chat → burbujas con R2 · se quitan los círculos flotantes | El lector de pantalla lee dos veces el texto del título; el orbe tapa filas en el celular |
 | **Claude** | Lista de conversaciones → R2 en filas · «Preparando Claude…» → R7 con la forma del chat · sugerencias → R2 en tarjetas + R3 · caja para escribir → R12, y el botón de enviar → R3 · respuesta en curso → cada bloque nuevo entra con un fundido de 150 ms, sin cursor parpadeando en bucle · barra de uso del mes → R5, con el monto en texto | — |
 | **Salud** | Problemas → R2, sin latido de alarma: el rojo ya avisa · medidor de servicios → R5 + R4 · «Para revisar» → R2 en filas · botones → R3 · «Se actualiza cada vez que entrás» → R6 mientras revisa | En el celular no cargó en 45 s |
-| **Ingreso** | Tarjeta → entra desde `scale .98` con fundido de 420 ms, una vez · medallón y luna → la entrada 3D que ya existe · los 4 íconos de arriba → R2 con paso de 50 ms · campo del código → R12 · error → sacudida horizontal de 4 px, dos veces en 240 ms (`pin-sacudida`), más el texto del error; con «reducir movimiento», solo el texto · «Ingresar» → una pasada de brillo al habilitarse, R3 al presionar y un giro dentro del botón mientras carga | — |
+| **Ingreso** | Tarjeta → entra desde `scale .98` con fundido de 240 ms, una vez · medallón y luna → la entrada 3D que ya existe · los 4 íconos de arriba → R2 con paso de 50 ms · campo del código → R12 · error → sacudida horizontal de 4 px, dos veces en 240 ms (`pin-sacudida`), más el texto del error; con «reducir movimiento», solo el texto · «Ingresar» → una pasada de brillo al habilitarse, R3 al presionar y un giro dentro del botón mientras carga | — |
 
 ---
 
@@ -535,7 +536,7 @@ En cada fase: capturas de antes y después, mediciones y los 5 controles.
 
 **Movimiento en el panel**
 1. Las 12 pantallas animan al entrar en cada navegación, no solo en la primera: `document.getAnimations().length > 0` a los 100 ms de navegar.
-2. Ninguna pieza de entrada dura más de 420 ms. La cascada completa de una pantalla termina antes de los 600 ms. Los únicos que duran 900 ms son los anillos, las cifras, las barras y la cámara.
+2. Ninguna pieza de entrada dura más de 240 ms. La cascada completa de una pantalla termina antes de los 400 ms. Las únicas que duran más (480 ms) son las barras y los anillos que se llenan con un dato; el medallón aprobado conserva sus 900 ms.
 3. A los 600 ms, las animaciones vivas que quedan por pantalla son 4 o menos, y todas de la lista blanca del §5. Hoy hay entre 77 y 83 en el Cerebro y 51 en Jarvis.
 4. Con la pestaña oculta: ninguna animación con `playState` en curso, y ningún cuadro de `requestAnimationFrame` en el Cerebro y la Oficina durante 2 s (medido con un contador).
 5. Con `prefers-reduced-motion: reduce`: ninguna transformación animada, solo fundidos de hasta 120 ms. Las cifras y las barras aparecen en su valor final y el 3D queda quieto.
