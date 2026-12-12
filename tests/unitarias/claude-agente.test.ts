@@ -95,10 +95,13 @@ test("confirmación: una custom tool con «ask» siempre espera el botón; bash 
   assert.equal(decidirPedido({ tipo: "comando", nombre: "bash", entrada: null }).decision, "permitir");
 });
 
-test("definición: bash con «always_ask», lo demás automático; custom tools sin repetir y con nombres válidos", () => {
+test("definición: bash con «always_ask», búsqueda web integrada apagada, lo demás automático; custom tools sin repetir y con nombres válidos", () => {
   const t = toolsetAgente();
   assert.equal(t.default_config.permission_policy.type, "always_allow");
-  assert.deepEqual(t.configs, [{ name: "bash", enabled: true, permission_policy: { type: "always_ask" } }]);
+  assert.deepEqual(t.configs, [
+    { name: "bash", enabled: true, permission_policy: { type: "always_ask" } },
+    { name: "web_search", enabled: false },
+  ]);
   const panel = [
     { name: "resumen_perfil", description: "x", parametersJsonSchema: { type: "object", properties: { perfil: { type: "string" } } } },
     { name: "resumen_perfil", description: "repetida", parametersJsonSchema: { type: "object" } },
