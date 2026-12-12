@@ -67,11 +67,13 @@ import {
   type ItemSaludLeido,
 } from "./fuentes";
 import { maxColaPara, planificar, rangoDeCandidato, type EntradaPlan, type PlanDirector } from "./director";
+import { registrarEnAuditoria, turnoDelComite } from "./auditoria-servidor";
+import { accionDeEntrega } from "./manos";
 import {
   briefCodigo,
   datoPersonalEnEntrega,
   exigirSinBoton,
-  filaParaTuOk,
+  filaInforme,
   leerProduccion,
   leerRevision,
   leerRevisionCodigo,
@@ -171,7 +173,7 @@ async function anotar(r: { tipo: string; texto: string; proveedor?: ProveedorEmp
       .insert({ tipo: r.tipo, texto: r.texto.slice(0, 1200) || "—", proveedor: r.proveedor ?? null, costo_usd: costo, tarea_id: r.tareaId ?? null, turno_id: r.turnoId ?? null });
     if (error) console.error("[oficina/empresa] No se pudo anotar en el registro:", error.message, { tipo: r.tipo, costo });
     // Orden 22: cada entrega de la empresa también queda en la bitácora común del Cerebro.
-    if (r.tipo === "entrega") anotarAlTerminar({ pieza: "empresa", rol: "entrega", queHizo: r.texto, pendiente: "Espera el OK del dueño («Para tu OK»).", referencia: r.tareaId ? `tarea ${r.tareaId}` : null });
+    if (r.tipo === "entrega") anotarAlTerminar({ pieza: "empresa", rol: "entrega", queHizo: r.texto, pendiente: "La vota el comité de auditoría; el dueño recibe el informe y puede deshacerla.", referencia: r.tareaId ? `tarea ${r.tareaId}` : null });
   } catch (e) {
     console.error("[oficina/empresa] No se pudo anotar en el registro:", (e as Error)?.message ?? e);
   }
@@ -538,6 +540,22 @@ export async function correrTurno(origen: OrigenTurno, ahora: Date = new Date(),
         break;
       }
     }
+    // 12/12: el comité de auditoría vota las entregas pendientes con lo que queda de Claude en este turno
+    // (sin la migración 0712 no hace nada). Nunca vota quien produjo; 2 de 3.
+    if (estadoTurno === "terminado" && claude.estado !== "cortado" && Date.now() < ctx.limite) {
+      const comite = await turnoDelComite({
+        votar: (prompt, etiqueta, presupuestoUsd) => revisarConClaude(prompt, ctx, presupuestoUsd, etiqueta),
+        presupuestoUsd: Math.min(claude.restanteUsd, topes.topeTareaUsd),
+        maxEntregas: topes.tareasPorTurno,
+        anotar: (texto, costoUsd, tareaId) => anotar({ tipo: "revision", texto, proveedor: costoUsd > 0 ? "claude" : null, costoUsd, tareaId, turnoId }),
+      });
+      gastado = { gemini: gastado.gemini, claude: gastado.claude + comite.claudeUsd };
+      claude = sumarGasto(claude, comite.claudeUsd, topes);
+      if (comite.corte) {
+        estadoTurno = "cortado";
+        motivoTurno = comite.corte;
+      }
+    }
   } catch (e) {
     estadoTurno = "error";
     motivoTurno = `El turno falló: ${(e as Error)?.message ?? e}`.slice(0, 600);
@@ -552,7 +570,7 @@ export async function correrTurno(origen: OrigenTurno, ahora: Date = new Date(),
   const total = gastado.gemini + gastado.claude;
   await anotar({
     tipo: "turno",
-    texto: `Turno ${origen === "panel" ? "a pedido" : "automático"}: ${asignadas} asignadas, ${entregadas} entregadas para tu OK, USD ${total.toFixed(4)} gastados.${motivoTurno ? ` ${motivoTurno}` : ""}`,
+    texto: `Turno ${origen === "panel" ? "a pedido" : "automático"}: ${asignadas} asignadas, ${entregadas} entregadas al comité de auditoría, USD ${total.toFixed(4)} gastados.${motivoTurno ? ` ${motivoTurno}` : ""}`,
     turnoId,
   });
   return { corrio: true, motivo: motivoTurno ?? "", turnoId, asignadas, entregadas, gastoUsd: { gemini: redondo(gastado.gemini), claude: redondo(gastado.claude) }, avisos: decision.avisos };
@@ -731,10 +749,10 @@ async function soltarAdoptada(bandejaId: string, nota: string): Promise<void> {
     .eq("estado", "en_curso");
 }
 
-/** Entrega en «Para tu OK»: actualiza la tarea adoptada o crea la fila nueva. Devuelve el id de la Bandeja. */
+/** Entrega al comité (informe para el dueño): actualiza la tarea adoptada o crea la fila nueva. Devuelve el id de la Bandeja. */
 async function entregar(t: FilaTareaEmpresa, e: Entrega): Promise<string | null> {
   exigirSinBoton("entregar_para_ok");
-  const fila = filaParaTuOk(e, new Date());
+  const fila = filaInforme(e, new Date());
   if (t.fuente === "oficina" && t.bandeja_id) {
     const { data: previa } = await db().from("bandeja_claude").select("recorrido").eq("id", t.bandeja_id).maybeSingle();
     // La tarea adoptada conserva su rubro, alcance, título, pedido y ruta: solo se completa la entrega.
@@ -742,11 +760,18 @@ async function entregar(t: FilaTareaEmpresa, e: Entrega): Promise<string | null>
     for (const k of ["rubro_id", "alcance", "origen", "titulo", "pedido", "area", "ruta"]) delete cambios[k];
     const recorrido = [...(Array.isArray(previa?.recorrido) ? previa!.recorrido : []), ...((fila.recorrido as unknown[]) ?? [])];
     const { data } = await db().from("bandeja_claude").update({ ...cambios, recorrido }).eq("id", t.bandeja_id).eq("estado", "en_curso").select("id").maybeSingle();
+    if (data?.id) await abrirAuditoria(t, e, data.id);
     return data?.id ?? null;
   }
   const { data, error } = await db().from("bandeja_claude").insert(fila).select("id").single();
   if (error) throw new Error(`No pude dejar la entrega en la Bandeja: ${error.message}`);
+  await abrirAuditoria(t, e, data.id);
   return data.id;
+}
+
+/** 12/12: toda entrega abre su ejecución «En auditoría» (si la 0712 está aplicada). Nunca corta la entrega. */
+async function abrirAuditoria(t: FilaTareaEmpresa, e: Entrega, bandejaId: string): Promise<void> {
+  await registrarEnAuditoria({ tareaId: t.id, bandejaId, cargo: e.productor.id, accion: accionDeEntrega(e.tipo), rubro: e.rubro, participantes: [e.productor.id, e.revisor.id] });
 }
 
 // --- Texto y análisis: produce Gemini, revisa Claude --------------------------------------------
@@ -850,7 +875,7 @@ async function ejecutarTexto(t: FilaTareaEmpresa, ctx: Contexto): Promise<Result
     return { geminiUsd, claudeUsd, entregada: false };
   }
   await marcar(t, "revisando", { estado: "entregada", entregada_at: new Date().toISOString(), bandeja_id: bandejaId, motivo: null });
-  await anotar({ tipo: "entrega", texto: `«${t.titulo}» quedó en «Para tu OK» (USD ${(geminiUsd + claudeUsd).toFixed(4)}).`, tareaId: t.id, turnoId: ctx.turnoId });
+  await anotar({ tipo: "entrega", texto: `«${t.titulo}» quedó en auditoría (USD ${(geminiUsd + claudeUsd).toFixed(4)}).`, tareaId: t.id, turnoId: ctx.turnoId });
   return { geminiUsd, claudeUsd, entregada: true };
 }
 
@@ -981,7 +1006,7 @@ async function ejecutarCodigo(t: FilaTareaEmpresa, ctx: Contexto, presupuestoAge
     return { geminiUsd: 0, claudeUsd, entregada: false };
   }
   await marcar(t, "revisando", { estado: "entregada", entregada_at: new Date().toISOString(), bandeja_id: bandejaId, motivo: null });
-  await anotar({ tipo: "entrega", texto: `La propuesta de código «${t.titulo}» quedó en «Para tu OK» (rama ${sesion.rama}, USD ${claudeUsd.toFixed(4)}).`, tareaId: t.id, turnoId: ctx.turnoId });
+  await anotar({ tipo: "entrega", texto: `La propuesta de código «${t.titulo}» quedó en auditoría (rama ${sesion.rama}, USD ${claudeUsd.toFixed(4)}).`, tareaId: t.id, turnoId: ctx.turnoId });
   return { geminiUsd: 0, claudeUsd, entregada: true };
 }
 

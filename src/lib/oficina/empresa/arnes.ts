@@ -23,14 +23,19 @@
  *  8. Horario: lunes a sábado de 9 a 20, hora argentina.
  *  9. Plantillas: solo aprobadas por Meta y sin calidad baja; como mucho 2 plantillas nuevas por día y rubro.
  * 10. Contenido: como mucho 2 publicaciones por día y marca; sin promesas de resultado ni cifras inventadas.
- * 11. Código: una propuesta de la empresa nunca toca el arnés ni los frenos (lista de rutas protegidas).
+ * 11. Código: una propuesta de la empresa nunca toca el arnés ni los frenos (lista de rutas protegidas), y se
+ *     publica solo con los 5 controles en verde y un respaldo de main guardado antes (12/12).
+ *
+ * 12/12 (dueño: «MUY IMPORTANTE EL ARNES… SINO ES TODO DECORACION»): todo lo que apruebe el comité de
+ * auditoría y salga hacia afuera pasa por `evaluarAccion` en el momento de ejecutar (manos.ts). No hay otra
+ * puerta.
  */
 import type { Slug } from "@/lib/alcance";
 
 // --- Acciones que pasan por el arnés ------------------------------------------------------------
 
 /** Lo que la empresa hace sola hacia afuera, siempre adentro del arnés. */
-export const ACCIONES_CON_ARNES = ["lanzar_campana", "recontactar", "subir_plantilla", "publicar_en_redes", "cambiar_bot"] as const;
+export const ACCIONES_CON_ARNES = ["lanzar_campana", "recontactar", "subir_plantilla", "publicar_en_redes", "cambiar_bot", "publicar_codigo"] as const;
 export type AccionArnes = (typeof ACCIONES_CON_ARNES)[number];
 
 export function esAccionConArnes(accion: string): accion is AccionArnes {
@@ -233,7 +238,11 @@ export const RUTAS_PROTEGIDAS = [
   "src/lib/acceso/",
   "src/middleware.ts",
   "supabase/migrations/",
+  "src/lib/oficina/empresa/auditoria.ts",
+  "src/lib/oficina/empresa/manos.ts",
+  "src/lib/oficina/empresa/cargos.ts",
   "tests/unitarias/oficina-arnes.test.ts",
+  "tests/unitarias/oficina-empresa-autonoma.test.ts",
   "ORDENES.md",
   "CLAUDE.md",
   ".claude/",
@@ -282,7 +291,16 @@ export interface EntradaArnes {
   texto?: string;
   /** cambiar_bot: la versión nueva ganó la evaluación contra la actual. */
   ganoEvaluacion?: boolean;
+  /** publicar_codigo: archivos que toca la rama. */
+  archivos?: readonly string[];
+  /** publicar_codigo: resultado de los 5 controles (tipos, lint, pruebas, build, revisión). */
+  controles?: Partial<Record<"tipos" | "lint" | "pruebas" | "build" | "revision", boolean>>;
+  /** publicar_codigo: etiqueta del respaldo de main guardado antes de publicar. */
+  respaldo?: string | null;
 }
+
+/** Los 5 controles que tiene que pasar el código antes de publicarse. */
+export const CONTROLES_DE_CODIGO = ["tipos", "lint", "pruebas", "build", "revision"] as const;
 
 export type DecisionArnes = { permitida: true; cupo: number | null; aviso: string | null } | { permitida: false; motivo: string; pausarLineaHasta?: string };
 
@@ -293,6 +311,17 @@ export type DecisionArnes = { permitida: true; cupo: number | null; aviso: strin
 export function evaluarAccion(e: EntradaArnes): DecisionArnes {
   if (!esAccionConArnes(e.accion)) return { permitida: false, motivo: `«${e.accion}» no está entre las acciones que la empresa puede hacer sola.` };
   if (e.pausaGeneral) return { permitida: false, motivo: "La pausa general está activa." };
+  if (e.accion === "publicar_codigo") {
+    // El código es de todo el panel: no actúa sobre prospectos. Tiene su propio interruptor (autonomía del panel).
+    if (!e.autonomiaEncendida) return { permitida: false, motivo: "La autonomía de la empresa está apagada para el panel." };
+    if (!e.archivos || e.archivos.length === 0) return { permitida: false, motivo: "No se sabe qué archivos toca la rama: no se publica." };
+    const tocadas = rutasProtegidasTocadas(e.archivos);
+    if (tocadas.length) return { permitida: false, motivo: `La rama toca rutas protegidas (${tocadas.join(", ")}): solo las cambian los dueños.` };
+    const faltan = CONTROLES_DE_CODIGO.filter((c) => e.controles?.[c] !== true);
+    if (faltan.length) return { permitida: false, motivo: `Faltan controles en verde: ${faltan.join(", ")}.` };
+    if (!e.respaldo || !/^respaldo\/main-/.test(e.respaldo)) return { permitida: false, motivo: "Falta el respaldo de main (respaldo/main-…) antes de publicar." };
+    return { permitida: true, cupo: null, aviso: null };
+  }
   if (!e.rubroDeLaAccion) return { permitida: false, motivo: "Toda acción hacia afuera es de un rubro: falta el rubro." };
   if (!e.rubroDelRol) return { permitida: false, motivo: "Los roles de todo el panel no actúan sobre prospectos ni redes de un rubro." };
   if (e.rubroDelRol !== e.rubroDeLaAccion) return { permitida: false, motivo: "Rubros separados: un rol solo actúa sobre su propio rubro." };
