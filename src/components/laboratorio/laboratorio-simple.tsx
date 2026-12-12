@@ -22,6 +22,7 @@ import {
   type FormularioRol,
   type TasasBot, pedidosDeMejoraDelRubro, type PedidoDeMejora } from "@/lib/laboratorio/vista-simple";
 import { Confirmar, type PedidoConfirmacion } from "./confirmar";
+import { BateriaPerfil } from "./bateria-perfil";
 import { HistorialCambios, PublicarAgente, Simulador } from "./laboratorio-herramientas";
 import { CalidadDelRol, PruebaEnUnToque, TableroPerfiles } from "./laboratorio-tablero";
 import "./laboratorio.css";
@@ -168,6 +169,7 @@ export function LaboratorioSimple({ nombres, perfilFijo }: { nombres: Record<str
         />
         <CalidadDelRol key={`q-${perfil}`} perfil={perfil} nombre={nombre} roles={roles} />
         <ComoAnda key={`a-${perfil}`} perfil={perfil} nombre={nombre} s={s} cargando={!stats && !errorCarga} />
+        <BateriaPerfil key={`b-${perfil}`} perfil={perfil} nombre={nombre} pedir={setPedido} version={cambios} />
         <Roles
           key={`r-${perfil}`}
           perfil={perfil}
