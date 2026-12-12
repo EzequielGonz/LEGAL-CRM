@@ -26,6 +26,7 @@ import { COLOR_ESTADO_AGENTE, ETIQUETA_ESTADO_AGENTE, PISOS_BASE, estadoEmpresaD
 import { estadoEdificioDesdeMotor } from "./edificio-motor";
 import { PALETA_CIUDAD, type AutoUbicado, type Sede } from "./ciudad";
 import { aparienciaDePersona, estiloDePiso } from "./torre-vida";
+import { CARGOS, type Cargo } from "@/lib/oficina/empresa/cargos";
 
 export { COLOR_ESTADO_AGENTE, ETIQUETA_ESTADO_AGENTE };
 export type { EstadoAgente };
@@ -291,7 +292,46 @@ export function estadoTorre({ tareas, motor, gasto, ahora = new Date() }: Entrad
       });
     });
   }
+  // 12/12: el plantel completo de la empresa (166 en el Edificio y 35 en la Oficina). Los 28 roles del
+  // motor ya están arriba con su estado real; el resto entra en su piso, en pausa hasta que tenga turno.
+  // Entran hasta llenar los escritorios de cada piso (nadie encimado ni fuera de la planta).
+  const ocupados = new Map<PisoTorreId, number>();
+  for (const a of agentes) ocupados.set(a.piso, (ocupados.get(a.piso) ?? 0) + a.equipo + 1);
+  for (const c of CARGOS) {
+    if (c.rolMotor === c.id) continue;
+    const piso = pisoDeCargo(c);
+    const n = ocupados.get(piso) ?? 0;
+    // Cada equipo ocupa su escritorio y deja una columna libre al lado.
+    if (n + 2 > capacidadDePiso(piso)) continue;
+    ocupados.set(piso, n + 2);
+    agentes.push({
+      id: `cargo:${c.id}`,
+      nombre: c.puesto,
+      rol: c.hace,
+      piso,
+      sede: c.lugar === "oficina" ? "oficina" : "edificio",
+      estado: "en_pausa",
+      tarea: null,
+      area: null,
+      jefe: c.nivel === "decide",
+      director: c.id === "director",
+      equipo: 1,
+      rubro: c.rubro !== "panel" ? (c.rubro as SlugPerfil) : null,
+    });
+  }
   return { agentes, edificio, paraTuOk: edificio.paraTuOk };
+}
+
+const PISO_DE_SALA: Record<string, PisoTorreId> = {
+  directorio: "direccion", auditoria: "direccion", riesgo: "direccion",
+  "seo-landings": "landing-seo", panel: "panel", redes: "redes", viralidad: "redes",
+  diseno: "diseno-preferencias", datos: "cerebro",
+};
+
+/** Piso de un cargo del plantel: la Oficina va a apoyo; las salas de rubro, campañas y bots, a Captación. */
+export function pisoDeCargo(c: Cargo): PisoTorreId {
+  if (c.lugar === "oficina") return "apoyo";
+  return PISO_DE_SALA[c.sala] ?? "captacion";
 }
 
 export function agentesDePisoTorre(agentes: AgenteTorre[], piso: PisoTorreId): AgenteTorre[] {
