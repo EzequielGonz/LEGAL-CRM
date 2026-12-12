@@ -60,7 +60,7 @@ test("sin tablas todo queda como «sin dato», nunca como cero", () => {
   const u = armarUniverso(vacio());
   assert.equal(u.ordenesDisponibles, false);
   assert.equal(u.nucleo.ordenesHoy, null);
-  assert.match(u.nucleo.resumen, /no están activadas/);
+  assert.match(u.nucleo.resumen, /sin dato/);
   for (const p of u.planetas) {
     assert.equal(p.encendida, null);
     assert.equal(p.estadoTexto, "Sin dato");
@@ -164,4 +164,41 @@ test("línea corta en palabra y agrega puntos", () => {
   const l = linea("una frase bastante larga para cortar", 20);
   assert.ok(l.length <= 20);
   assert.ok(l.endsWith("…"));
+});
+
+test("el estado de las manos es independiente del registro del arnés", () => {
+  const u = armarUniverso(vacio({
+    manos: { campanas: 3, plantillas: null, redes: 0, bot: [{ rubro: "juridico", version: 4 }, { rubro: "otro", version: 2 }] },
+  }));
+  const cuerpos = new Map(u.cuerpos.map((c) => [c.id, c]));
+  assert.equal(cuerpos.get("campanas")?.cifra, 3);
+  assert.equal(cuerpos.get("plantillas")?.cifra, null);
+  assert.equal(cuerpos.get("redes")?.cifra, 0);
+  assert.equal(cuerpos.get("bot")?.cifra, 1);
+  assert.match(cuerpos.get("bot")!.detalle, /VITA · v4/);
+  assert.match(cuerpos.get("bot")!.detalle, /Kocos Marketing · sin dato/);
+});
+
+test("el Arnés muestra los últimos frenos aunque estén fuera de la ventana de actividad", () => {
+  const u = armarUniverso(vacio({
+    arnesRubro: [{ rubro: "juridico", encendida: false, motivo: null }],
+    acciones: [],
+    ultimasFrenadas: [
+      { accion: "cambiar_bot", rubro: "marketing", permitida: false, motivo: "Evaluación", cantidad: null, created_at: "2026-11-14T15:00:00Z" },
+      { accion: "recontactar", rubro: "juridico", permitida: true, motivo: null, cantidad: 1, created_at: INICIO },
+    ],
+  }));
+  assert.equal(u.cuerpos.find((c) => c.id === "arnes")?.cifra, null);
+  assert.equal(u.planetas.find((p) => p.id === "juridico")?.encendida, false);
+  assert.deepEqual(u.frenadas?.map((f) => [f.accion, f.rubro]), [["Cambiar el bot", "marketing"]]);
+  assert.equal(armarUniverso(vacio({ acciones: [], ultimasFrenadas: null })).frenadas, null);
+});
+
+test("el ranking conserva los cero medidos y omite un ranking sin mediciones", () => {
+  assert.equal(armarUniverso(vacio({ ranking: { medidos: 0, agentes: [], equipos: [] } })).ranking, null);
+  const ranking = { medidos: 1, agentes: [{ puesto: 1, nombre: "Captación", puntos: 0 }], equipos: [] };
+  const u = armarUniverso(vacio({ ranking, empresaEncendida: false }));
+  assert.deepEqual(u.ranking, ranking);
+  assert.equal(u.empresaEncendida, false);
+  assert.equal(u.cuerpos.find((c) => c.id === "empresa")?.cifra, 1);
 });

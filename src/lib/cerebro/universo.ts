@@ -12,7 +12,8 @@
  * no se pudo leer llega como `null` y se muestra como «sin dato», nunca como cero inventado.
  * No importa nada del orquestador para que la pantalla no arrastre el arnés al navegador.
  */
-import type { SlugPerfil } from "@/lib/marca";
+import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
+import { rutaDePerfil } from "@/lib/perfil-ruta";
 
 // --- Filas tal como llegan de la base ------------------------------------------------------------------
 
@@ -68,7 +69,7 @@ export interface FilaBitacoraUniverso {
 
 // --- Modelo -------------------------------------------------------------------------------------------
 
-export const CUERPOS = ["memoria", "mapa", "bitacora", "directorio", "jarvis", "claude", "oficina", "campanas", "plantillas", "redes", "bot"] as const;
+export const CUERPOS = ["memoria", "mapa", "bitacora", "arnes", "directorio", "jarvis", "claude", "oficina", "empresa", "campanas", "plantillas", "redes", "bot"] as const;
 export type IdCuerpo = (typeof CUERPOS)[number];
 export type IdAstro = IdCuerpo | SlugPerfil;
 
@@ -120,18 +121,52 @@ export const CUERPO_DE_ACCION: Record<AccionArnesFila, IdCuerpo> = {
 
 /** Datos fijos de cada órgano: nombre, grupo, para qué sirve y adónde lleva. */
 export const FICHA_CUERPO: Record<IdCuerpo, { nombre: string; grupo: GrupoCuerpo; queEs: string; href: string }> = {
-  memoria: { nombre: "Memoria", grupo: "memoria", queEs: "Lo que el Cerebro aprendió y guarda: notas, reglas e informes semanales.", href: "#aprendido" },
-  mapa: { nombre: "Mapa", grupo: "memoria", queEs: "El mapa del código y de los documentos del cerebro, para buscar y saltar.", href: "#mapa" },
-  bitacora: { nombre: "Bitácora", grupo: "memoria", queEs: "Lo que hizo cada pieza (Jarvis, Claude, la Oficina, la empresa) y lo que aprendió.", href: "#czf-bitacora-tit" },
-  directorio: { nombre: "Directorio de jefes", grupo: "gobierno", queEs: "Votan las órdenes grandes: captación, marca y tecnología. Se aprueba con 2 de 3 y nunca contra el arnés.", href: "/oficina" },
-  jarvis: { nombre: "Jarvis", grupo: "gobierno", queEs: "Responde y propone; lo que propone espera tu confirmación.", href: "#jarvis" },
-  claude: { nombre: "Claude", grupo: "gobierno", queEs: "Arregla y mejora código en una rama propia: landings, panel y motor gráfico.", href: "#claude" },
-  oficina: { nombre: "La Oficina", grupo: "gobierno", queEs: "Los roles de la empresa: escriben, analizan y preparan trabajo por turnos.", href: "#oficina" },
-  campanas: { nombre: "Campañas", grupo: "manos", queEs: "Recontacta prospectos fríos y lanza campañas, dentro del cupo del arnés.", href: "/perfiles" },
-  plantillas: { nombre: "Plantillas", grupo: "manos", queEs: "Escribe y sube plantillas a Meta (2 por día por rubro como máximo).", href: "/perfiles" },
-  redes: { nombre: "Redes", grupo: "manos", queEs: "Publica contenido por marca (2 por día como máximo).", href: "/perfiles" },
-  bot: { nombre: "Bot", grupo: "manos", queEs: "Versiones del bot: un cambio solo entra si gana la evaluación.", href: "#laboratorio" },
+  memoria: { nombre: "Memoria", grupo: "memoria", queEs: "Guarda lo que le enseñás al Cerebro y sus informes semanales.", href: "#aprendido" },
+  mapa: { nombre: "Mapa", grupo: "memoria", queEs: "Buscá pantallas, código y documentos del Cerebro.", href: "#mapa" },
+  bitacora: { nombre: "Bitácora", grupo: "memoria", queEs: "Lo que hizo cada pieza, lo que aprendió y lo que dejó pendiente.", href: "#czf-bitacora-tit" },
+  arnes: { nombre: "Arnés", grupo: "gobierno", queEs: "Controla la autonomía por rubro y frena las acciones que salen de los límites.", href: "#arnes" },
+  directorio: { nombre: "Directorio de jefes", grupo: "gobierno", queEs: "Captación, marca y tecnología votan las órdenes grandes. Hacen falta dos votos a favor y el permiso del arnés.", href: "#uv-decidio-tit" },
+  jarvis: { nombre: "Jarvis", grupo: "gobierno", queEs: "Responde y propone acciones que esperan tu confirmación.", href: "/asistente" },
+  claude: { nombre: "Claude", grupo: "gobierno", queEs: "Podés consultar a Claude o encargarle al agente un cambio de código en una rama propia.", href: "/claude" },
+  oficina: { nombre: "La Oficina", grupo: "gobierno", queEs: "Organiza las tareas de los agentes y las entregas que esperan revisión.", href: "/oficina" },
+  empresa: { nombre: "La empresa", grupo: "gobierno", queEs: "El ranking compara los resultados de cada agente y equipo con el grupo de control.", href: "/oficina" },
+  campanas: { nombre: "Campañas", grupo: "manos", queEs: "Campañas en curso de los cuatro rubros, sin las archivadas.", href: "/campanas" },
+  plantillas: { nombre: "Plantillas", grupo: "manos", queEs: "Plantillas de WhatsApp vigentes y aprobadas por Meta.", href: "/redes/plantillas" },
+  redes: { nombre: "Redes", grupo: "manos", queEs: "Próximas publicaciones programadas en Instagram y Facebook.", href: "/redes" },
+  bot: { nombre: "Bot", grupo: "manos", queEs: "Versión del bot asignada a cada rubro. En el laboratorio podés comparar y probar cambios.", href: "/laboratorio" },
 };
+
+/** Las pantallas de campañas y redes se abren en un rubro concreto. */
+export function enlaceDeRubro(id: IdCuerpo, rubro: SlugPerfil): string | null {
+  if (id === "campanas") return rutaDePerfil(rubro, "campanas");
+  if (id === "plantillas" || id === "redes") return `${FICHA_CUERPO[id].href}?perfil=${rubro}`;
+  return null;
+}
+
+export const QUIEN_SABE_QUE = [
+  { id: "arnes", texto: "El arnés lee el interruptor del rubro y las condiciones de cada acción. Para los envíos comprueba la calidad de la línea, el cupo y si la persona pidió la baja." },
+  { id: "memoria", texto: "La memoria reúne órdenes, notas, reglas e informes semanales. Jarvis, Claude, la Oficina y la empresa reciben las órdenes, lo aprendido y lo último de la bitácora. Con un rubro seleccionado, reciben lo de ese rubro y lo general." },
+  { id: "mapa", texto: "Graphify indexa pantallas, archivos de código y documentos del Cerebro. Jarvis, Claude, la Oficina y la empresa reciben una referencia al índice en el contexto del Cerebro." },
+] as const;
+
+export interface PuestoUniverso {
+  puesto: number;
+  nombre: string;
+  puntos: number;
+}
+
+export interface RankingUniverso {
+  medidos: number;
+  agentes: PuestoUniverso[];
+  equipos: PuestoUniverso[];
+}
+
+export interface EstadoManos {
+  campanas: number | null;
+  plantillas: number | null;
+  redes: number | null;
+  bot: { rubro: string; version: number }[] | null;
+}
 
 export interface VotoUniverso {
   miembro: string;
@@ -201,6 +236,9 @@ export interface Universo {
   /** Órdenes recientes, de la más nueva a la más vieja. Vacío con `ordenesDisponibles` false = falta la tabla. */
   ordenes: OrdenUniverso[];
   ordenesDisponibles: boolean;
+  frenadas: { rubro: SlugPerfil; accion: string; motivo: string | null; cuando: string }[] | null;
+  ranking: RankingUniverso | null;
+  empresaEncendida: boolean | null;
   bitacora: { quien: string; queHizo: string; cuando: string }[] | null;
 }
 
@@ -213,7 +251,13 @@ export interface EntradaUniverso {
   bitacora: FilaBitacoraUniverso[] | null;
   /** Comienzo del día argentino (ISO), para contar las órdenes de hoy. */
   inicioDia: string;
+  /** Lectura independiente de los últimos frenos, incluso si son anteriores a los siete días. */
+  ultimasFrenadas?: FilaAccion[] | null;
+  ranking?: RankingUniverso | null;
+  empresaEncendida?: boolean | null;
+  manos?: EstadoManos;
   aprendidos?: number | null;
+  fechaMapa?: string | null;
   nodosMapa?: number | null;
   propuestasJarvis?: number | null;
   pedidosClaude?: number | null;
@@ -263,7 +307,7 @@ export function posicionEn(o: Orbita, t: number): [number, number, number] {
 const esOrgano = (v: string): v is OrganoOrden => (ORGANOS_ORDEN as readonly string[]).includes(v);
 const esEstado = (v: string): v is EstadoOrden => (ESTADOS_ORDEN as readonly string[]).includes(v);
 const esAccion = (v: string): v is AccionArnesFila => (ACCIONES_ARNES as readonly string[]).includes(v);
-const esRubro = (v: unknown): v is SlugPerfil => typeof v === "string" && v in NOMBRE_RUBRO;
+const esRubro = esSlugPerfil;
 const esMiembro = (v: string): v is MiembroVoto => (MIEMBROS_VOTO as readonly string[]).includes(v);
 
 /** Una línea, sin saltos y con tope (corta en palabra). */
@@ -300,63 +344,61 @@ export function ordenDeFila(f: FilaOrden, votos: readonly FilaVoto[]): OrdenUniv
 
 const plural = (n: number, uno: string, varios: string) => (n === 1 ? uno : varios);
 
-function cifraYDetalle(id: IdCuerpo, e: EntradaUniverso, ordenes: OrdenUniverso[], acciones: FilaAccion[] | null): { cifra: number | null; unidad: string; detalle: string } {
-  const deMano = (cuerpo: IdCuerpo) => {
-    if (!acciones) return { cifra: null, unidad: "acciones", detalle: "Sin dato del arnés todavía." };
-    const propias = acciones.filter((a) => esAccion(a.accion) && CUERPO_DE_ACCION[a.accion] === cuerpo);
-    const salieron = propias.filter((a) => a.permitida).length;
-    const frenadas = propias.length - salieron;
-    return {
-      cifra: salieron,
-      unidad: plural(salieron, "acción salió en 7 días", "acciones salieron en 7 días"),
-      detalle: propias.length ? `${frenadas} ${plural(frenadas, "frenada", "frenadas")} por el arnés.` : "Ninguna acción en los últimos 7 días.",
-    };
-  };
-  const sinDato = (unidad: string) => ({ cifra: null, unidad, detalle: "No se pudo leer ahora." });
+function cifraYDetalle(id: IdCuerpo, e: EntradaUniverso, ordenes: OrdenUniverso[], planetas: PlanetaUniverso[]): Pick<CuerpoUniverso, "cifra" | "unidad" | "detalle"> {
+  const dato = (n: number | null | undefined, uno: string, varios: string, detalle: string) => ({
+    cifra: n ?? null,
+    unidad: n === 1 ? uno : varios,
+    detalle,
+  });
   switch (id) {
-    case "memoria":
-      return e.aprendidos == null ? sinDato("cosas aprendidas") : { cifra: e.aprendidos, unidad: plural(e.aprendidos, "cosa aprendida", "cosas aprendidas"), detalle: "Notas, reglas e informes vigentes." };
-    case "mapa":
-      return e.nodosMapa == null ? sinDato("piezas en el mapa") : { cifra: e.nodosMapa, unidad: "piezas en el mapa", detalle: "Código y documentos conectados." };
-    case "bitacora":
-      return e.bitacora == null
-        ? { cifra: null, unidad: "anotaciones", detalle: "Falta activar la bitácora común." }
-        : { cifra: e.bitacora.length, unidad: plural(e.bitacora.length, "anotación reciente", "anotaciones recientes"), detalle: e.bitacora[0] ? linea(e.bitacora[0].que_hizo, 90) : "Todavía nadie anotó." };
-    case "directorio": {
-      if (!e.ordenes) return { cifra: null, unidad: "votaciones", detalle: "Falta activar las órdenes del Cerebro." };
-      const n = ordenes.filter((o) => o.porDirectorio).length;
-      return { cifra: n, unidad: plural(n, "orden votada", "órdenes votadas"), detalle: n ? "Las grandes pasan por el voto de los jefes." : "Ninguna orden grande votada todavía." };
+    case "arnes": {
+      const leidos = planetas.filter((p) => p.encendida != null);
+      const encendidos = leidos.length === planetas.length ? leidos.filter((p) => p.encendida).length : null;
+      const detalle = leidos.length === planetas.length ? "Se leyeron todos los interruptores." : "Hay rubros sin dato del interruptor.";
+      return dato(encendidos, "rubro con autonomía", "rubros con autonomía", detalle);
     }
+    case "memoria":
+      return dato(e.aprendidos, "entrada vigente", "entradas vigentes", "Notas, reglas, documentos y aprendizajes sin archivar.");
+    case "mapa":
+      return dato(e.nodosMapa, "pieza en el mapa", "piezas en el mapa", e.fechaMapa ? `Graphify · ${e.fechaMapa}` : "Código y documentos conectados.");
+    case "bitacora":
+      return dato(e.bitacora?.length || null, "anotación reciente", "anotaciones recientes", e.bitacora?.[0] ? linea(e.bitacora[0].que_hizo, 90) : "Sin anotaciones para mostrar.");
+    case "directorio":
+      return dato(e.ordenes ? ordenes.filter((o) => o.porDirectorio).length : null, "orden votada", "órdenes votadas", "Entre las últimas órdenes del Cerebro.");
     case "jarvis":
-      return e.propuestasJarvis == null ? sinDato("propuestas") : { cifra: e.propuestasJarvis, unidad: plural(e.propuestasJarvis, "propuesta esperando", "propuestas esperando"), detalle: "Las confirmás en Jarvis." };
+      return dato(e.propuestasJarvis, "propuesta esperando", "propuestas esperando", "Propuestas de los últimos siete días que esperan tu confirmación.");
     case "claude":
-      return e.pedidosClaude == null ? sinDato("pedidos") : { cifra: e.pedidosClaude, unidad: plural(e.pedidosClaude, "pedido abierto", "pedidos abiertos"), detalle: "Bandeja para Claude y órdenes de código." };
+      return dato(e.pedidosClaude, "pedido abierto", "pedidos abiertos", "En la bandeja de Claude, pendientes, en curso o en espera.");
     case "oficina":
-      return e.oficinaAbiertas == null ? sinDato("tareas") : { cifra: e.oficinaAbiertas, unidad: plural(e.oficinaAbiertas, "tarea abierta", "tareas abiertas"), detalle: "Roles trabajando por turnos." };
-    default:
-      return deMano(id);
+      return dato(e.oficinaAbiertas, "tarea abierta", "tareas abiertas", "Incluye las entregas para repasar o aprobar.");
+    case "empresa":
+      return dato(e.ranking?.medidos || null, "agente con resultados medidos", "agentes con resultados medidos", "El tablero completo está en «Empresa y bitácora» de la Oficina.");
+    default: {
+      const propias = e.acciones?.filter((a) => esAccion(a.accion) && CUERPO_DE_ACCION[a.accion] === id);
+      const permitidas = propias?.filter((a) => a.permitida).length ?? null;
+      const actividad = propias == null ? "Actividad del arnés en 7 días · sin dato"
+        : propias.length ? `Arnés en 7 días · ${permitidas} permitidas y ${propias.filter((a) => !a.permitida).length} frenadas.` : "Ninguna acción del arnés en los últimos 7 días.";
+      // Al recibir solo el historial se puede informar actividad, nunca inferir el estado de la mano.
+      if (!e.manos) return dato(permitidas, "acción permitida en 7 días", "acciones permitidas en 7 días", actividad);
+      if (id === "campanas") return dato(e.manos.campanas, "campaña en curso", "campañas en curso", actividad);
+      if (id === "plantillas") return dato(e.manos.plantillas, "plantilla aprobada", "plantillas aprobadas", actividad);
+      if (id === "redes") return dato(e.manos.redes, "publicación programada", "publicaciones programadas", actividad);
+      const versiones = new Map(e.manos.bot?.filter((b) => esRubro(b.rubro) && Number.isInteger(b.version) && b.version > 0).map((b) => [b.rubro, b.version]));
+      const detalle = planetas.map((p) => `${p.nombre} · ${versiones.has(p.id) ? "v" + versiones.get(p.id) : "sin dato"}`).join(" / ");
+      return dato(versiones.size || null, "rubro con versión asignada", "rubros con versión asignada", `${detalle}. ${actividad}`);
+    }
   }
 }
 
 /** Arma el universo con lo que se pudo leer. Lo que falta queda como «sin dato». */
 export function armarUniverso(e: EntradaUniverso): Universo {
-  const votos = e.votos ?? [];
-  const ordenes = (e.ordenes ?? []).map((f) => ordenDeFila(f, votos)).filter((o): o is OrdenUniverso => o !== null);
-  ordenes.sort((a, b) => Date.parse(b.creada) - Date.parse(a.creada));
+  const ordenes = ordenesDeFilas(e.ordenes ?? [], e.votos);
   const acciones = e.acciones;
-
-  const cuerpos: CuerpoUniverso[] = CUERPOS.map((id) => {
-    const ficha = FICHA_CUERPO[id];
-    // El directorio también «recibe» las órdenes que votó.
-    const propias = ordenes.filter((o) => o.cuerpo === id || (id === "directorio" && o.porDirectorio));
-    return { id, ...ficha, ...cifraYDetalle(id, e, ordenes, acciones), ordenes: propias.slice(0, 8), orbita: orbitaDeCuerpo(id) };
-  });
-
   const interruptor = new Map((e.arnesRubro ?? []).filter((f) => esRubro(f.rubro)).map((f) => [f.rubro as SlugPerfil, f]));
   const planetas: PlanetaUniverso[] = (Object.keys(ORBITA_PLANETA) as SlugPerfil[]).map((slug) => {
     const f = interruptor.get(slug);
-    const encendida = e.arnesRubro == null || !f ? null : f.encendida;
-    const propias = acciones ? acciones.filter((a) => a.rubro === slug && esAccion(a.accion)) : null;
+    const encendida = typeof f?.encendida === "boolean" ? f.encendida : null;
+    const propias = acciones?.filter((a) => a.rubro === slug && esAccion(a.accion)) ?? null;
     return {
       id: slug,
       nombre: NOMBRE_RUBRO[slug],
@@ -371,11 +413,21 @@ export function armarUniverso(e: EntradaUniverso): Universo {
     };
   });
 
+  const cuerpos: CuerpoUniverso[] = CUERPOS.map((id) => {
+    const propias = ordenes.filter((o) => o.cuerpo === id || (id === "directorio" && o.porDirectorio));
+    return { id, ...FICHA_CUERPO[id], ...cifraYDetalle(id, e, ordenes, planetas), ordenes: propias.slice(0, 8), orbita: orbitaDeCuerpo(id) };
+  });
+
+  const frenos = e.ultimasFrenadas === undefined ? acciones : e.ultimasFrenadas;
+  const frenadas = frenos?.flatMap((a) => a.permitida === false && esAccion(a.accion) && esRubro(a.rubro)
+    ? [{ rubro: a.rubro, accion: NOMBRE_ACCION[a.accion], motivo: a.motivo ? linea(a.motivo, 160) : null, cuando: a.created_at }]
+    : []).sort((a, b) => Date.parse(b.cuando) - Date.parse(a.cuando)).slice(0, 5) ?? null;
+
   const inicio = Date.parse(e.inicioDia);
   const ordenesHoy = e.ordenes == null ? null : ordenes.filter((o) => Date.parse(o.creada) >= inicio).length;
   const resumen =
     e.ordenes == null
-      ? "Las órdenes del Cerebro todavía no están activadas en la base."
+      ? "Órdenes del Cerebro sin dato. No están activadas o no se pudieron leer."
       : ordenes.length === 0
         ? "El Cerebro todavía no decidió ninguna orden. Cuando lata, cada orden va a viajar del núcleo al órgano que la cumple."
         : `${ordenesHoy} ${plural(ordenesHoy ?? 0, "orden", "órdenes")} hoy. La última: «${linea(ordenes[0].titulo, 90)}» (${ordenes[0].estadoTexto.toLowerCase()}).`;
@@ -384,6 +436,9 @@ export function armarUniverso(e: EntradaUniverso): Universo {
     nucleo: { ordenesHoy, ultima: ordenes[0]?.creada ?? null, resumen },
     cuerpos,
     planetas,
+    frenadas,
+    ranking: e.ranking?.medidos ? e.ranking : null,
+    empresaEncendida: e.empresaEncendida ?? null,
     ordenes: ordenes.slice(0, 24),
     ordenesDisponibles: e.ordenes != null,
     bitacora: e.bitacora ? e.bitacora.slice(0, 8).map((b) => ({ quien: b.rol ? `${b.pieza} · ${b.rol}` : b.pieza, queHizo: linea(b.que_hizo, 160), cuando: b.created_at })) : null,
