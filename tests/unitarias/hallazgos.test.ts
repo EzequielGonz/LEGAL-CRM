@@ -18,3 +18,9 @@ test("02 editar o archivar requiere perfil coincidente", () => {
   assert.equal(validarPedidoCampana("civil", req, { perfil: "marketing" })?.status, 403);
   assert.equal(validarPedidoCampana("civil", req, { perfil: "juridico" }), null);
 });
+
+import { verificarTanda } from "@/lib/campaign-recipients";
+
+test("03 una tanda fallida interrumpe el cálculo aunque las anteriores estén completas", () => {
+  assert.throws(() => [null, { message: "fallo" }].forEach(verificarTanda), /Volvé a intentar/);
+});

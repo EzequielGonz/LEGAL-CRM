@@ -119,12 +119,17 @@ export async function contactPriorities(ids: string[], area: string): Promise<Ma
   return out;
 }
 
+export function verificarTanda(error: unknown) {
+  if (error) throw new Error("No se pudo verificar el historial. Volvé a intentar.");
+}
+
 /** Contactados anteriormente, con la evidencia que existe hoy. */
 export async function previouslyContactedIds(ids: string[]): Promise<Set<string>> {
   const supabase = createAdminClient();
   const out = new Set<string>();
   for (const part of chunk(ids, ID_CHUNK)) {
-    const { data } = await supabase.from("opportunities").select("contact_id, contact_state").in("contact_id", part);
+    const { data, error } = await supabase.from("opportunities").select("contact_id, contact_state").in("contact_id", part);
+    verificarTanda(error);
     for (const o of (data ?? []) as any[]) {
       if ((CONTACT_STATE_RANK[o.contact_state] ?? 0) >= CONTACT_STATE_RANK.contactado_sin_respuesta) out.add(o.contact_id);
     }
@@ -153,11 +158,12 @@ export async function planRecipients(contactIds: string[], opts: OpcionesPlan): 
   const inCampaign = new Set<string>();
   if (opts.campaignId) {
     for (const part of chunk(notDetained, ID_CHUNK)) {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("campaign_contacts")
         .select("contact_id")
         .eq("campaign_id", opts.campaignId)
         .in("contact_id", part);
+      verificarTanda(error);
       for (const r of (data ?? []) as any[]) inCampaign.add(r.contact_id);
     }
   }
