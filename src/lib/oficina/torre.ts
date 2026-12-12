@@ -25,6 +25,7 @@ import { RADIO_PERSONA, moverConChoques, type Caja } from "@/lib/oficina/recorri
 import { COLOR_ESTADO_AGENTE, ETIQUETA_ESTADO_AGENTE, PISOS_BASE, estadoEmpresaDesdeTareas, textoCorto, type AgenteEmpresa, type EstadoAgente, type EstadoEmpresa, type GastoEmpresa, type PisoId } from "./edificio-datos";
 import { estadoEdificioDesdeMotor } from "./edificio-motor";
 import { PALETA_CIUDAD, type AutoUbicado, type Sede } from "./ciudad";
+import { aparienciaDePersona, estiloDePiso } from "./torre-vida";
 
 export { COLOR_ESTADO_AGENTE, ETIQUETA_ESTADO_AGENTE };
 export type { EstadoAgente };
@@ -373,7 +374,11 @@ export interface PersonaTorre {
   pose: Pose;
   /** Índice de MODELOS_PERSONAJE. */
   modelo: number;
+  mujer: boolean;
   camisa: string;
+  piel: string;
+  pelo: string;
+  pantalon: string;
   /** Asiento (centro de la silla) y hacia dónde mira (yaw; π = hacia -z). */
   x: number;
   z: number;
@@ -586,7 +591,7 @@ export function plantaDePiso(piso: PisoTorreId, agentes: AgenteTorre[], paletaCa
   const carteles: PlantaPiso["carteles"] = [];
   const camisa = (k: number) => paletaCamisas[k % paletaCamisas.length];
   const persona = (a: AgenteTorre, k: number, x: number, z: number, r: number): PersonaTorre => {
-    const h = hash(`${a.id}#${k}`);
+    const ap = aparienciaDePersona(`${a.id}#${k}`, a.director);
     const estado = k === 0 ? a.estado : estadoDeAyudante(a.estado);
     return {
       id: `${a.id}#${k}`,
@@ -595,8 +600,12 @@ export function plantaDePiso(piso: PisoTorreId, agentes: AgenteTorre[], paletaCa
       titular: k === 0,
       estado,
       pose: poseDeEstado(estado),
-      modelo: a.director ? 2 : h % MODELOS_PERSONAJE.length,
-      camisa: a.director ? PALETA.camisaDirector : camisa(hash(a.id) + k),
+      modelo: ap.modelo,
+      mujer: ap.mujer,
+      camisa: a.director ? PALETA.camisaDirector : camisa(hash(`${a.id}#${k}`)),
+      piel: ap.piel,
+      pelo: ap.pelo,
+      pantalon: ap.pantalon,
       x,
       z,
       r,
@@ -700,7 +709,7 @@ function cajaDeDecoracion(d: Decoracion): Caja {
 
 /** Lo que viste cada piso además de los escritorios: plantas, bibliotecas, café y livings. */
 export function decoracion(piso: PisoTorreId): Decoracion[] {
-  const d: Decoracion[] = [];
+  const d: Decoracion[] = [...estiloDePiso(piso).extra];
   const planta = (x: number, z: number) => d.push({ m: "pottedPlant", x, z, solido: [0.7, 0.7] });
   const W = PLANTA.x0;
   if (piso === "lobby") {
@@ -738,7 +747,6 @@ export function decoracion(piso: PisoTorreId): Decoracion[] {
   planta(W + 0.7, 11.3);
   planta(10.9, 11.4);
   planta(10.9, -11.4);
-  planta(-18.2, -2.2);
   d.push({ m: "bookcaseClosedWide", x: 8.6, z: PLANTA.z0 + 0.38, solido: [1.9, 0.7] });
   d.push({ m: "kitchenBar", x: 8.2, z: PLANTA.z1 - 0.45, r: Math.PI, solido: [0.9, 0.7] });
   d.push({ m: "kitchenBar", x: 7.3, z: PLANTA.z1 - 0.45, r: Math.PI, solido: [0.9, 0.7] });

@@ -77,6 +77,8 @@ export const PALETA_CIUDAD = {
   luzRelleno: "#1c2440",
   luzSuelo: "#120c08",
   lineaPintura: "#c9c4b8",
+  blancoPuro: "#ffffff",
+  vidrioAuto: "#0a0d12",
   rojoFerrari: "#b3100d",
   amarilloFerrari: "#f2c200",
   llanta: "#1a1a1d",

@@ -28,8 +28,9 @@
   position: relative;
   isolation: isolate;
   height: clamp(560px, 82vh, 920px);
-  border: 1px solid var(--tr-linea);
-  border-radius: 16px;
+  /* Sin marco (12/12: «tiene un borde negro»): la escena llega al borde de su contenedor. */
+  border: 0;
+  border-radius: 0;
   overflow: hidden;
   background: var(--tr-fondo);
   color: var(--tr-texto);
@@ -67,12 +68,15 @@
   position: absolute;
   inset: 0;
 }
+.tr-lienzo-gl > div,
+.tr-lienzo-gl canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
 .tr-lienzo-gl canvas {
   touch-action: none;
   cursor: grab;
-}
-.tr-lienzo-gl canvas:active {
-  cursor: grabbing;
 }
 .tr-fundido {
   position: absolute;
@@ -154,7 +158,7 @@
   z-index: 10;
   inset: 0 0 auto;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: space-between;
   align-items: flex-start;
   gap: 16px;
@@ -168,6 +172,7 @@
 .tr-donde {
   display: grid;
   gap: 4px;
+  min-width: 0;
   max-width: 46ch;
 }
 .tr-piso-actual {
@@ -204,10 +209,114 @@
 }
 .tr-acciones {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: flex-end;
   gap: 8px;
-  max-width: 680px;
+  flex: none;
+}
+.tr-menu {
+  position: relative;
+}
+.tr-menu-lista {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  gap: 4px;
+  min-width: 220px;
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+  border: 1px solid var(--tr-linea-f);
+  border-radius: 12px;
+  background: var(--tr-sup);
+  box-shadow: var(--tr-sombra);
+  transform-origin: top right;
+  animation: tr-menu-entra 150ms cubic-bezier(0, 0, 0.2, 1);
+}
+.tr-menu-lista[hidden] {
+  display: none;
+}
+@keyframes tr-menu-entra {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+.tr-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--tr-texto);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+}
+.tr-menu-item:hover {
+  background: var(--tr-sup-2);
+}
+
+/* --- Afuera: elegir edificio ------------------------------------------------------------------- */
+.tr-elegir {
+  position: absolute;
+  z-index: 12;
+  left: 50%;
+  bottom: 32px;
+  translate: -50% 0;
+  display: flex;
+  gap: 12px;
+  max-width: calc(100% - 32px);
+  animation: tr-aparece 200ms cubic-bezier(0, 0, 0.2, 1);
+}
+.tr-elegir-btn {
+  min-height: 64px;
+  padding: 8px 20px;
+  gap: 16px;
+  white-space: normal;
+  text-align: left;
+  box-shadow: var(--tr-sombra);
+}
+.tr-elegir-btn > span {
+  display: grid;
+  gap: 2px;
+}
+.tr-elegir-btn b {
+  font-size: 1rem;
+  font-weight: 600;
+}
+.tr-elegir-sub {
+  font-size: 0.75rem;
+  opacity: 0.8;
+  font-variant-numeric: tabular-nums;
+}
+.tr-ascensor-pie {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 16px;
+}
+.tr-plano-sede {
+  display: grid;
+  gap: 8px;
+}
+.tr-plano-sede + .tr-plano-sede {
+  margin-top: 16px;
+}
+.tr-plano-titulo {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--tr-oro);
 }
 
 /* --- Botones ---------------------------------------------------------------------------------- */
@@ -280,6 +389,14 @@
 .tr-ayuda kbd {
   margin-right: 4px;
 }
+.tr-ayuda p {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tr-ayuda .tr-btn {
+  flex: none;
+}
 
 /* --- Avisos sobre la escena ----------------------------------------------------------------------- */
 .tr-aviso {
@@ -315,7 +432,7 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  max-width: min(560px, calc(100% - 32px));
+  max-width: min(640px, calc(100% - 32px));
   padding: 8px 8px 8px 16px;
   border: 1px solid var(--tr-linea);
   border-radius: 12px;
@@ -752,7 +869,10 @@
 @media (max-width: 760px) {
   .tr {
     height: clamp(560px, 86vh, 820px);
-    border-radius: 12px;
+  }
+  .tr-elegir {
+    flex-direction: column;
+    width: calc(100% - 32px);
   }
   .tr-hud {
     padding: 12px 12px 24px;
@@ -761,12 +881,15 @@
   .tr-donde .tr-sec {
     display: none;
   }
+  .tr-hud {
+    flex-wrap: wrap;
+  }
   .tr-acciones {
-    flex-wrap: nowrap;
     justify-content: flex-start;
     width: 100%;
-    overflow-x: auto;
-    padding-bottom: 4px;
+  }
+  .tr-acciones .tr-btn {
+    padding: 0 12px;
   }
 }
 @media (pointer: coarse) {
@@ -795,7 +918,9 @@
   .tr-btn {
     transition: none;
   }
-  .tr-aviso {
+  .tr-aviso,
+  .tr-elegir,
+  .tr-menu-lista {
     animation: none;
   }
 }
