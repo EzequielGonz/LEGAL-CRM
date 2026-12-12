@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  avisoResultadoPosterior,
   MOTIVO_NO_AVANCE_LABEL,
   MOTIVOS_NO_AVANCE,
   RESULTADO_POSTERIOR_LABEL,
@@ -45,15 +46,13 @@ export function ResultadoPosteriorForm({ opportunityId, actual }: { opportunityI
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setMsg({ ok: false, text: data?.error ?? `No se pudo guardar (error ${res.status}).` });
-        return;
-      }
-      setMsg({ ok: true, text: "Guardado." });
+      const aviso = avisoResultadoPosterior(res, data?.error);
+      setMsg(aviso);
+      if (!aviso.ok) return;
       setNota("");
       router.refresh();
     } catch {
-      setMsg({ ok: false, text: "No se pudo guardar: sin conexión. No se registró nada." });
+      setMsg(avisoResultadoPosterior(null));
     } finally {
       setBusy(false);
     }
