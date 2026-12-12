@@ -80,7 +80,7 @@ export function PlantillasArchivo({ perfil }: { perfil: string }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-slate-950">Cargar plantillas desde un archivo</h2>
-          <p className="mt-1 max-w-2xl text-sm text-slate-600">CSV, Excel o JSON con las columnas perfil, nombre, categoria, cuerpo y botones. Si falta la columna perfil, se reconoce por el nombre (jur_, cob_, autos_, mkt_). Cada plantilla va a la línea de su perfil.</p>
+          <p className="mt-1 max-w-2xl text-sm text-slate-600">CSV, Excel o JSON con perfil, nombre, categoría, cuerpo y botones. Cada plantilla va a la línea de su perfil.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <a href={`/api/plantillas/propuestas?perfil=${encodeURIComponent(perfil)}`} className="btn-suave">

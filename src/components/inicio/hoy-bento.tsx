@@ -88,7 +88,7 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
           ) : null}
           {d.recordatoriosSinMigracion ? (
             <p className="hy-vacio" role="status">
-              Recordatorios: falta aplicar la migración 0680 de la base. Hasta entonces no se pueden anotar ni ver acá. Nada se perdió.
+              Los recordatorios todavía no están disponibles: falta un cambio en la base. Nada se perdió.
             </p>
           ) : d.recordatorios === null ? (
             <p className="hy-vacio">No se pudieron leer los recordatorios de hoy. Probá de nuevo en un rato.</p>
@@ -101,7 +101,7 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
                 ? "No pude comprobar si hay algo para decidir: faltan cifras. Probá de nuevo en un rato."
                 : d.recordatorios === null || d.recordatoriosSinMigracion
                 ? "Fuera de los recordatorios, no hay nada para decidir."
-                : "Todo al día. Cuando haya algo para decidir, aparece acá."}
+                : "Nada para decidir ahora."}
             </p>
           ) : (
             <>

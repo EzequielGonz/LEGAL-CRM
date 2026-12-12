@@ -78,6 +78,8 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
   const [sinChat, setSinChat] = useState(0);
   const [pageSize, setPageSize] = useState(40);
   const [loading, setLoading] = useState(true);
+  /** 12/12 (hallazgo VITA-06): si la API falla, la lista dice que no cargó (antes decía «No hay conversaciones»). */
+  const [fallo, setFallo] = useState(false);
   const [q, setQ] = useState(searchParams.get("q") ?? "");
   const filtrosPuestos = ["base", "respuesta", "area", "canal"].filter((k) => searchParams.get(k)).length;
   const [verFiltros, setVerFiltros] = useState(filtrosPuestos > 0);
@@ -107,9 +109,13 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
       const conocido = totalDe.current;
       const reusar = !!conocido && conocido.filtros === filtros && conocido.consultas < TOTAL_CADA_CONSULTAS;
       if (reusar) sp.set("sin_total", "1");
-      const res = await fetch(`/api/inbox?${sp.toString()}`, { cache: "no-store" });
-      if (!res.ok) return false;
+      const res = await fetch(`/api/inbox?${sp.toString()}`, { cache: "no-store" }).catch(() => null);
+      if (!res || !res.ok) {
+        setFallo(true);
+        return false;
+      }
       const data = await res.json();
+      setFallo(false);
       // Si la lista no cambió, no se redibuja (y el sondeo afloja).
       const firma = firmaDe(data.items ?? []);
       const cambio = firma !== firmaLista.current;
@@ -182,6 +188,12 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
               {o.t}
             </button>
           ))}
+          {/* 12/12: Penal a un toque en Jurídico (antes solo dentro de «Más filtros»). */}
+          {juridico ? (
+            <button type="button" aria-pressed={searchParams.get("area") === "penal"} onClick={() => setFilter("area", searchParams.get("area") === "penal" ? "" : "penal")} className="pm-boton cc-chico">
+              Penal
+            </button>
+          ) : null}
           <button type="button" aria-expanded={verFiltros} aria-controls="cc-mas-filtros" onClick={() => setVerFiltros((v) => !v)} className="pm-boton cc-chico">
             {verFiltros ? "Ocultar filtros" : "Más filtros"}
             {filtrosPuestos > 0 ? <span className="ml-1.5 rounded-full bg-gold-500/20 px-2 py-0.5 text-xs font-semibold text-gold-900">{filtrosPuestos}<span className="sr-only">{filtrosPuestos === 1 ? " puesto" : " puestos"}</span></span> : null}
@@ -266,7 +278,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
         {/* 06/12 (revisión): la cifra «Esperan respuesta» cuenta también a quienes pidieron una persona y no tienen chat.
             Acá no aparecen (es una lista de chats): se avisa cuántos son y se enlaza la lista completa. */}
         {atencion === "esperan" && sinChat > 0 && esSlugPerfil(perfil) ? (
-          <p className="border-b border-slate-200 px-3 py-2 text-[13px] text-slate-800">
+          <p className="border-b border-slate-200 px-3 py-2 text-sm text-slate-800">
             {sinChat === 1 ? "1 persona espera respuesta y no tiene chat." : `${sinChat.toLocaleString("es-AR")} personas esperan respuesta y no tienen chat.`}{" "}
             <Link prefetch={false} href={enlaceEsperan(perfil, lista)} className="font-medium underline underline-offset-2">
               Ver la lista completa
@@ -288,7 +300,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex items-baseline justify-between gap-2">
-                <span className={`min-w-0 truncate text-[15px] text-slate-950 ${item.last_from_contact ? "font-semibold" : "font-medium"}`}>{item.contact_name ?? item.phone ?? "Sin nombre"}</span>
+                <span className={`min-w-0 truncate text-base text-slate-950 ${item.last_from_contact ? "font-semibold" : "font-medium"}`}>{item.contact_name ?? item.phone ?? "Sin nombre"}</span>
                 {item.last_message_at ? <span className="shrink-0 text-xs tabular-nums text-slate-600">{cuandoCorto(item.last_message_at)}</span> : null}
               </span>
               <span className={`mt-0.5 block text-sm [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] [overflow:hidden] ${item.last_from_contact ? "font-medium text-slate-900" : "text-slate-600"}`}>
@@ -312,7 +324,15 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
             </span>
           </Link>
         ))}
-        {!loading && items.length === 0 && <p className="p-4 text-sm text-slate-700">No hay conversaciones con estos filtros.</p>}
+        {fallo ? (
+          <div role="alert" className="flex flex-wrap items-center gap-3 border-b border-slate-200 p-4 text-sm text-slate-800">
+            <span>No se pudo cargar la lista.</span>
+            <button type="button" onClick={() => void load()} className="pm-boton cc-chico">
+              Reintentar
+            </button>
+          </div>
+        ) : null}
+        {!loading && !fallo && items.length === 0 && <p className="p-4 text-sm text-slate-700">No hay conversaciones con estos filtros.</p>}
         {loading && <p role="status" className="p-4 text-sm text-slate-700">Cargando…</p>}
       </div>
 

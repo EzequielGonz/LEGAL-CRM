@@ -137,3 +137,20 @@ export function enlaceDePerfil(slug: SlugPerfil, seccion: SeccionPerfil, id?: st
   const ruta = rutaDePerfil(slug, seccion, id);
   return slug === "juridico" ? `${ruta}?perfil=juridico` : ruta;
 }
+
+/**
+ * 12/12 (PC-11): destino guardado al mandar a elegir perfil. Solo rutas internas del panel
+ * (empiezan con «/», sin «//» ni «\»), sin /perfiles ni /login (no hay vuelta en círculo). Pura.
+ */
+export function destinoSeguro(ruta: string | null | undefined): string | null {
+  if (!ruta || ruta.length > 500 || !ruta.startsWith("/") || ruta.startsWith("//") || ruta.includes("\\")) return null;
+  if (/^\/(perfiles|login)(\/|\?|$)/.test(ruta)) return null;
+  return ruta;
+}
+
+/** El mismo destino con el perfil elegido en ?perfil= (reemplaza el que tuviera). Pura. */
+export function destinoConPerfil(ruta: string, slug: SlugPerfil): string {
+  const u = new URL(ruta, "http://x");
+  u.searchParams.set("perfil", slug);
+  return `${u.pathname}${u.search}${u.hash}`;
+}

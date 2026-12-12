@@ -251,7 +251,7 @@ export async function CampaignDetailView({
       </div>
 
       <div className="mb-6">
-        <CampaignMetricsPanel m={metrics} rubro={rubroDe(backHref)} enlaceRespondieron={`${detailPath}?estado=respondieron#destinatarios`} />
+        <CampaignMetricsPanel m={metrics} rubro={rubroDe(backHref)} baseFiltro={detailPath} />
       </div>
 
       {!campaign.archived_at && (

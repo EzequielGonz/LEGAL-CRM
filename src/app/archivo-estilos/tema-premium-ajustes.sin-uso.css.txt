@@ -1,0 +1,5 @@
+/* Archivado el 12/12 (consolidación de estilos del panel): reglas de tema-premium-ajustes.css cuyos selectores
+   usan clases que ya no aparecen en ningún componente (src/). Motivo: código muerto que sumaba capas.
+   Si alguna hace falta, se copia de vuelta a la hoja original. */
+
+html[data-modo="oscuro"] .pin-progreso span { background: rgb(255 255 255 / 0.15); }

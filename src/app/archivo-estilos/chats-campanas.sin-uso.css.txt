@@ -1,0 +1,5 @@
+/* Archivado el 12/12 (consolidación de estilos del panel): reglas de chats-campanas.css cuyos selectores
+   usan clases que ya no aparecen en ningún componente (src/). Motivo: código muerto que sumaba capas.
+   Si alguna hace falta, se copia de vuelta a la hoja original. */
+
+.cc-ring--par { display: flex; justify-content: space-around; align-items: flex-start; gap: 16px; height: 100%; }

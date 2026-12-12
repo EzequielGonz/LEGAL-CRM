@@ -8,11 +8,11 @@ import { join } from "node:path";
  * Cuando una baja por un arreglo, se baja el tope en la misma entrega (el número nuevo queda fijo).
  */
 const TOPES = {
-  tamanosAMano: 84, // text-[13px] y parecidos en componentes
-  coloresSueltos: 518, // #rrggbb dentro de .tsx
+  tamanosAMano: 5, // text-[13px] y parecidos en componentes (12/12: 84 → 5)
+  coloresSueltos: 489, // #rrggbb dentro de .tsx (12/12: 518 → 489)
   outlineNone: 5, // outline: none / 0 en las hojas de estilo
-  familiasDeLetra: 16, // declaraciones font-family distintas
-  importantes: 319, // !important en las hojas de estilo
+  familiasDeLetra: 6, // declaraciones font-family distintas (12/12: 16 → 6)
+  importantes: 284, // !important en las hojas de estilo (12/12: 319 → 284)
 };
 
 function archivos(dir: string, ext: string, out: string[] = []): string[] {

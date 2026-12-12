@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { EfectosVidrio } from "@/components/ui/efectos-vidrio";
 import { SalaLampara } from "@/components/ui/lampara-dibujo";
 import { ConocimientoBot } from "@/components/perfiles/conocimiento-bot";
 import { TableroPerfiles } from "@/components/laboratorio/laboratorio-tablero";
@@ -31,7 +30,6 @@ export default async function LaboratorioPage(props: { searchParams: Promise<{ p
   return (
     <div className="escena-oscura sala-perfil flex min-h-screen items-start justify-center px-4 py-12 sm:px-6">
       <SalaLampara />
-      <EfectosVidrio />
       <main id="laboratorio" className="escena-capa relative w-full max-w-6xl">
         <div className="ac-cabecera">
           <div>

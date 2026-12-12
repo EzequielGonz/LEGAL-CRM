@@ -126,7 +126,7 @@ export function EnVivoRubros({ nombres }: { nombres: Record<string, string> }) {
               <div key={c.perfil} className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
                 <div className="mb-1.5 flex items-center justify-between gap-2">
                   <p className="truncate text-sm font-semibold text-slate-900">{nombres[c.perfil] ?? c.perfil}</p>
-                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${c.campanasEnCurso ? "border border-emerald-200 bg-emerald-50 text-emerald-800" : "bg-slate-200 text-slate-600"}`}>
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${c.campanasEnCurso ? "border border-emerald-200 bg-emerald-50 text-emerald-800" : "bg-slate-200 text-slate-600"}`}>
                     {c.campanasEnCurso ? `${c.campanasEnCurso} enviando` : "sin campaña en curso"}
                   </span>
                 </div>
@@ -142,12 +142,12 @@ export function EnVivoRubros({ nombres }: { nombres: Record<string, string> }) {
                     ["Derivados", c.derivados],
                   ].map(([label, v]) => (
                     <div key={label as string}>
-                      <dt className="text-[10px] uppercase tracking-wide text-slate-500">{label}</dt>
+                      <dt className="text-xs uppercase tracking-wide text-slate-500">{label}</dt>
                       <dd className={`text-sm font-semibold tabular-nums ${label === "Fallidos" && (v as number) > 0 ? "text-amber-700" : "text-slate-900"}`}>{n(v as number | null)}</dd>
                     </div>
                   ))}
                   <div>
-                    <dt className="text-[10px] uppercase tracking-wide text-slate-500">Respuesta</dt>
+                    <dt className="text-xs uppercase tracking-wide text-slate-500">Respuesta</dt>
                     <dd className="text-sm font-semibold tabular-nums text-slate-900">{pctResp === null ? "—" : `${pctResp}%`}</dd>
                   </div>
                 </dl>
@@ -155,7 +155,7 @@ export function EnVivoRubros({ nombres }: { nombres: Record<string, string> }) {
             );
           })}
           {at && (
-            <p className="px-1 text-[11px] text-slate-500">
+            <p className="px-1 text-xs text-slate-500">
               Actualizado {new Date(at).toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23" })} · se refresca cada 30 s
             </p>
           )}
