@@ -136,7 +136,7 @@ export function TarjetaCampana({ c, f, m, basePath, orden, rubro, texto }: { c: 
         )}
       </p>
       <div className="cc-camp__pie">
-        <Boton href={preparando ? `${basePath}/${c.id}#campana-config` : `${basePath}/${c.id}`} variante={preparando ? "primario" : "secundario"}>
+        <Boton href={preparando ? `${basePath}/${c.id}#campana-config` : `${basePath}/${c.id}`} tamano="sm" variante={preparando ? "secundario" : "fantasma"}>
           {preparando ? "Dejar lista" : "Ver cómo va"}
         </Boton>
         <span className="solo-avanzado">

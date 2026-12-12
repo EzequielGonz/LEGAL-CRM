@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { SalaLampara } from "@/components/ui/lampara-dibujo";
 import { ConocimientoBot } from "@/components/perfiles/conocimiento-bot";
 import { TableroPerfiles } from "@/components/laboratorio/laboratorio-tablero";
 import "@/components/laboratorio/laboratorio.css";
@@ -30,7 +29,6 @@ export default async function LaboratorioPage(props: { searchParams: Promise<{ p
   const nombres = Object.fromEntries(rubros.map((p) => [p.slug, (marcas as any)?.[p.slug]?.nombre ?? p.name]));
   return (
     <div className="escena-oscura sala-perfil flex min-h-screen items-start justify-center px-4 py-12 sm:px-6">
-      <SalaLampara />
       <main id="laboratorio" className="escena-capa relative w-full max-w-6xl">
         <div className="ac-cabecera">
           <div>

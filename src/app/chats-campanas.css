@@ -116,24 +116,6 @@ html[data-modo="oscuro"] .cc {
 .cc .pm-pastilla--info { --pm-p: rgb(var(--d-info)); }
 
 /* --------------------------------------------------------------- botón */
-.cc .pm-boton {
-  background: var(--cc-neu-base);
-  box-shadow: var(--cc-neu-sale);
-  color: var(--d-texto);
-  border-radius: 12px;
-  min-height: 44px;
-  padding: 0 18px;
-  font-size: 0.875rem;
-}
-.cc .pm-boton:active,
-.cc .pm-boton[aria-pressed="true"] { box-shadow: var(--cc-neu-hundido); }
-.cc .pm-boton--primario {
-  background: linear-gradient(160deg, color-mix(in srgb, var(--pm-acento) 78%, white), var(--pm-acento) 60%, color-mix(in srgb, var(--pm-acento) 82%, black));
-  color: var(--pm-sobre-acento);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 18px -8px color-mix(in srgb, var(--pm-acento) 60%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.5);
-}
-.cc .pm-boton--primario:active { box-shadow: inset 2px 3px 8px rgb(0 0 0 / 0.3); }
-.cc .pm-boton:focus-visible,
 .cc .cc-filtro:focus-visible,
 .cc .cc-ficha a:focus-visible {
   outline: 2px solid var(--d-texto);
@@ -551,3 +533,7 @@ html[data-modo="oscuro"] .cc-campo { box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5
 .cc-pastilla-enlace { display: inline-flex; min-height: 32px; align-items: center; border-radius: 999px; text-decoration: none; }
 .cc-pastilla-enlace:hover .pm-pastilla { border-color: var(--e-aro-fuerte, currentColor); }
 .cc-pastilla-enlace:focus-visible { outline: 2px solid var(--e-aro-fuerte, var(--e-oro)); outline-offset: 2px; }
+
+@media (min-width: 1280px) {
+  html .marco-panel .pm-boton.cc-ver-ficha { display: none; }
+}

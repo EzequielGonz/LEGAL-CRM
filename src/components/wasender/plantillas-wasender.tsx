@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { clasesBoton } from "@/components/premium/boton";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import { Icono } from "@/components/ui/icono-seccion";
 import type { SlugPerfil } from "@/lib/marca";
@@ -40,11 +41,19 @@ async function pedir(url: string, init?: RequestInit) {
  * como base las plantillas aprobadas de Meta (no se tocan las de Meta).
  */
 export function PlantillasWasender({ slug, marca }: { slug: SlugPerfil; marca: string }) {
+  const nombre = useRef<HTMLInputElement>(null);
+  const origen = useRef<HTMLButtonElement | null>(null);
   const [lista, setLista] = useState<Plantilla[] | null>(null);
   const [edicion, setEdicion] = useState<typeof VACIA | null>(null);
+  const editando = !!edicion;
+  useEffect(() => {
+    if (editando) nombre.current?.focus();
+    else origen.current?.focus();
+  }, [editando]);
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
-  const [ocupado, setOcupado] = useState(false);
+  const [tarea, setTarea] = useState<"copiar" | "guardar" | "archivar" | null>(null);
+  const ocupado = tarea !== null;
   const [verArchivadas, setVerArchivadas] = useState(false);
 
   const cargar = useCallback(async () => {
@@ -64,7 +73,7 @@ export function PlantillasWasender({ slug, marca }: { slug: SlugPerfil; marca: s
   const ejemplo = { nombre: "Laura", asesor: "Martín", marca };
 
   async function copiarMeta() {
-    setOcupado(true);
+    setTarea("copiar");
     setError(null);
     setAviso(null);
     try {
@@ -77,14 +86,14 @@ export function PlantillasWasender({ slug, marca }: { slug: SlugPerfil; marca: s
     } catch (e: any) {
       setError(e.message);
     } finally {
-      setOcupado(false);
+      setTarea(null);
     }
   }
 
   async function guardar(e: React.FormEvent) {
     e.preventDefault();
     if (!edicion || problemas.length) return;
-    setOcupado(true);
+    setTarea("guardar");
     setError(null);
     try {
       const cuerpo = JSON.stringify({ perfil: slug, ...edicion });
@@ -96,7 +105,7 @@ export function PlantillasWasender({ slug, marca }: { slug: SlugPerfil; marca: s
     } catch (e: any) {
       setError(e.message);
     } finally {
-      setOcupado(false);
+      setTarea(null);
     }
   }
 
@@ -105,7 +114,7 @@ export function PlantillasWasender({ slug, marca }: { slug: SlugPerfil; marca: s
   async function archivar(p: Plantilla) {
     const motivo = porArchivar?.id === p.id ? porArchivar.motivo.trim() : "";
     if (!motivo) return;
-    setOcupado(true);
+    setTarea("archivar");
     setError(null);
     try {
       await pedir(`/api/wasender/plantillas/${p.id}`, { method: "POST", body: JSON.stringify({ perfil: slug, accion: "archivar", motivo }) });
@@ -115,7 +124,7 @@ export function PlantillasWasender({ slug, marca }: { slug: SlugPerfil; marca: s
     } catch (e: any) {
       setError(e.message);
     } finally {
-      setOcupado(false);
+      setTarea(null);
     }
   }
 
@@ -135,12 +144,12 @@ export function PlantillasWasender({ slug, marca }: { slug: SlugPerfil; marca: s
       {aviso && <p role="status" className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-900">{aviso}</p>}
 
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => setEdicion({ ...VACIA })} className="tactil inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800">
+        <button type="button" disabled={ocupado || editando} onClick={e => { origen.current = e.currentTarget; setEdicion({ ...VACIA }); }} className={clasesBoton(edicion ? "secundario" : "primario")}>
           <Icono nombre="mas" className="h-4 w-4" />
           Nueva plantilla
         </button>
-        <button type="button" disabled={ocupado} onClick={copiarMeta} className="tactil rounded-lg border border-slate-300 bg-white px-4 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50">
-          {ocupado ? "Copiando…" : "Copiar las plantillas de Meta (los cuatro perfiles)"}
+        <button type="button" disabled={ocupado} onClick={copiarMeta} aria-busy={tarea === "copiar"} className={clasesBoton("secundario")}>
+          {tarea === "copiar" ? "Copiando…" : "Copiar las plantillas de Meta (los cuatro perfiles)"}
         </button>
       </div>
 
@@ -150,7 +159,7 @@ export function PlantillasWasender({ slug, marca }: { slug: SlugPerfil; marca: s
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block text-sm">
               <span className="font-medium text-slate-800">Nombre</span>
-              <input value={edicion.nombre} maxLength={80} onChange={(e) => setEdicion({ ...edicion, nombre: e.target.value })} className="tactil mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 text-sm" />
+              <input ref={nombre} value={edicion.nombre} maxLength={80} onChange={(e) => setEdicion({ ...edicion, nombre: e.target.value })} className="tactil mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 text-sm" />
             </label>
             <label className="block text-sm">
               <span className="font-medium text-slate-800">Para qué se usa</span>
@@ -174,11 +183,11 @@ export function PlantillasWasender({ slug, marca }: { slug: SlugPerfil; marca: s
                 <div key={i} className="flex gap-2">
                   <span className="w-6 shrink-0 pt-2 text-right text-xs tabular-nums text-slate-500">{i + 1}</span>
                   <textarea aria-label={`Variante ${i + 1}`} value={v} rows={3} onChange={(e) => setEdicion({ ...edicion, variantes: edicion.variantes.map((x, j) => (j === i ? e.target.value : x)) })} className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm leading-relaxed" />
-                  <button type="button" onClick={() => setEdicion({ ...edicion, variantes: edicion.variantes.filter((_, j) => j !== i) })} className="tactil self-start rounded-lg px-2 text-sm text-slate-500 underline">Quitar</button>
+                  <button type="button" onClick={() => setEdicion({ ...edicion, variantes: edicion.variantes.filter((_, j) => j !== i) })} className={clasesBoton("peligro", "sm")}>Quitar</button>
                 </div>
               ))}
               {edicion.variantes.length < MAXIMO_VARIANTES && (
-                <button type="button" onClick={() => setEdicion({ ...edicion, variantes: [...edicion.variantes, ""] })} className="tactil text-sm font-medium text-slate-700 underline">Agregar variante</button>
+                <button type="button" onClick={() => setEdicion({ ...edicion, variantes: [...edicion.variantes, ""] })} className={clasesBoton("secundario", "sm")}>Agregar variante</button>
               )}
             </div>
           </details>
@@ -210,8 +219,8 @@ export function PlantillasWasender({ slug, marca }: { slug: SlugPerfil; marca: s
             </label>
           ) : null}
           <div className="flex gap-2">
-            <button type="submit" disabled={ocupado || problemas.length > 0} className="tactil rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50">Guardar</button>
-            <button type="button" onClick={() => setEdicion(null)} className="tactil rounded-lg border border-slate-300 bg-white px-4 text-sm text-slate-700">Cancelar</button>
+            <button type="submit" disabled={ocupado || problemas.length > 0} aria-busy={tarea === "guardar"} className={clasesBoton("primario")}>Guardar</button>
+            <button type="button" disabled={ocupado} onClick={() => setEdicion(null)} className={clasesBoton("fantasma")}>Cancelar</button>
           </div>
         </form>
       )}
@@ -257,8 +266,8 @@ export function PlantillasWasender({ slug, marca }: { slug: SlugPerfil; marca: s
                   </details>
                 ) : null}
                 <div className="mt-3 flex gap-3 text-sm">
-                  <button type="button" onClick={() => setEdicion({ id: p.id, nombre: p.nombre, uso: p.uso, cuerpo: p.cuerpo, variantes: p.variantes, activa: p.activa, grupo: p.grupo ?? null })} className="tactil font-medium text-slate-800 underline">Editar</button>
-                  <button type="button" onClick={() => setPorArchivar(porArchivar?.id === p.id ? null : { id: p.id, motivo: "" })} className="tactil text-slate-600 underline">Archivar</button>
+                  <button type="button" disabled={ocupado || editando} onClick={e => { origen.current = e.currentTarget; setEdicion({ id: p.id, nombre: p.nombre, uso: p.uso, cuerpo: p.cuerpo, variantes: p.variantes, activa: p.activa, grupo: p.grupo ?? null }); }} className={clasesBoton("secundario", "sm")}>Editar</button>
+                  <button type="button" onClick={() => setPorArchivar(porArchivar?.id === p.id ? null : { id: p.id, motivo: "" })} className={clasesBoton("fantasma", "sm")}>Archivar</button>
                 </div>
                 {porArchivar?.id === p.id ? (
                   <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
@@ -267,10 +276,10 @@ export function PlantillasWasender({ slug, marca }: { slug: SlugPerfil; marca: s
                       <input value={porArchivar.motivo} onChange={(e) => setPorArchivar({ id: p.id, motivo: e.target.value })} maxLength={500} className="tactil mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 text-sm" autoFocus />
                     </label>
                     <div className="mt-2 flex flex-wrap gap-2">
-                      <button type="button" disabled={ocupado || !porArchivar.motivo.trim()} onClick={() => archivar(p)} className="tactil rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-50">
-                        {ocupado ? "Archivando…" : "Archivar la plantilla"}
+                      <button type="button" disabled={ocupado || !porArchivar.motivo.trim()} onClick={() => archivar(p)} aria-busy={tarea === "archivar"} className={clasesBoton("peligro", "sm")}>
+                        {tarea === "archivar" ? "Archivando…" : "Archivar la plantilla"}
                       </button>
-                      <button type="button" onClick={() => setPorArchivar(null)} className="tactil rounded-lg border border-slate-300 bg-white px-4 text-sm text-slate-700">
+                      <button type="button" onClick={() => setPorArchivar(null)} className={clasesBoton("fantasma", "sm")}>
                         Cancelar
                       </button>
                     </div>
@@ -284,7 +293,7 @@ export function PlantillasWasender({ slug, marca }: { slug: SlugPerfil; marca: s
 
       {archivadas.length > 0 && (
         <section className="space-y-2">
-          <button type="button" onClick={() => setVerArchivadas((v) => !v)} className="tactil text-sm font-medium text-slate-700 underline">
+          <button type="button" onClick={() => setVerArchivadas((v) => !v)} className={clasesBoton("fantasma", "sm")}>
             {verArchivadas ? "Ocultar" : "Ver"} archivadas ({archivadas.length})
           </button>
           {verArchivadas && (

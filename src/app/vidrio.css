@@ -1,180 +1,24 @@
-/*
- * Vidrio, profundidad y movimiento (13/11 · «subí un poco más el diseño del
- * panel, detalles en motion, 3d […] dale más estética»; eligió «bien llamativo»).
- *
- * Qué suma, en los dos modos y con el color de cada perfil:
- *  - fondo vivo: manchas del color del perfil que derivan muy lento;
- *  - vidrio: menú, encabezado y tarjetas translúcidos, con borde que toma luz
- *    desde arriba y sombra amplia;
- *  - profundidad: las tarjetas de cifras se inclinan con el cursor y se elevan;
- *  - movimiento: la pantalla entra con un fundido corto, las filas en cascada
- *    una sola vez y la opción activa del menú se desliza.
- *
- * Límites: solo se animan `transform` y `opacity`; con «reducir movimiento»
- * del sistema no se mueve nada; en el celular no hay inclinación y el
- * desenfoque es menor; las listas de trabajo (filas, chats) no llevan vidrio
- * propio para que sigan siendo densas y rápidas.
- */
-
-:root {
-  /* 15/11: más opaco en claro para que el texto sobre vidrio pase 4,5:1. */
-  --vidrio-fondo: rgb(255 255 255 / 0.82);
-  --vidrio-fondo-alto: rgb(255 255 255 / 0.9);
-  --vidrio-borde: rgb(255 255 255 / 0.95);
-  --vidrio-borde-bajo: rgb(15 23 42 / 0.08);
-  --vidrio-brillo: inset 0 1px 0 rgb(255 255 255 / 0.9);
-  --vidrio-sombra: 0 22px 48px -28px rgb(15 23 42 / 0.3), 0 2px 8px -3px rgb(15 23 42 / 0.08);
-  --vidrio-sombra-alta: 0 30px 60px -26px rgb(var(--c-gold-500) / 0.45), 0 8px 18px -10px rgb(15 23 42 / 0.18);
-  --desenfoque: 18px;
-  --mancha: 0.3;
-}
-html[data-modo="oscuro"] {
-  --vidrio-fondo: rgb(255 255 255 / 0.045);
-  --vidrio-fondo-alto: rgb(255 255 255 / 0.07);
-  --vidrio-borde: rgb(255 255 255 / 0.13);
-  --vidrio-borde-bajo: rgb(255 255 255 / 0.05);
-  --vidrio-brillo: inset 0 1px 0 rgb(255 255 255 / 0.09);
-  --vidrio-sombra: 0 26px 56px -30px rgb(0 0 0 / 0.85), 0 2px 10px -4px rgb(0 0 0 / 0.5);
-  --vidrio-sombra-alta: 0 32px 64px -28px rgb(var(--c-gold-500) / 0.4), 0 10px 22px -12px rgb(0 0 0 / 0.7);
-  --mancha: 0.34;
-}
-@media (max-width: 640px) {
-  :root { --desenfoque: 10px; }
-}
-
-/* ---------------------------------------------------------------- fondo vivo */
+/* El panel usa superficies sólidas. Los controles de navegación y los gráficos
+   conservan su estructura. Los tokens de ambos temas están en retoque.css. */
 .marco-panel {
+  --vidrio-borde: var(--e-borde);
+  --vidrio-borde-bajo: var(--e-borde);
+  --vidrio-fondo-alto: var(--e-superficie-2);
+  --vidrio-brillo: 0 0 transparent;
   position: relative;
-  isolation: isolate;
 }
-html:not([data-modo="oscuro"]) .marco-panel {
-  background: rgb(244 246 250);
+.marco-panel main#contenido { background: transparent; }
+.marco-panel :is(#menu-perfil, .encabezado-panel, .barra-movil, .barra-inferior) {
+  background: var(--e-superficie);
+  border-color: var(--e-borde);
 }
-html:not([data-modo="oscuro"]) .marco-panel main#contenido {
-  background: transparent;
-}
-.marco-panel::before,
-.marco-panel::after {
-  content: "";
-  position: fixed;
-  z-index: -1;
-  pointer-events: none;
-  border-radius: 9999px;
-  filter: blur(70px);
-  opacity: var(--mancha);
-}
-.marco-panel::before {
-  top: -18vh;
-  right: -8vw;
-  width: 58vw;
-  height: 58vh;
-  background: radial-gradient(closest-side, rgb(var(--c-gold-500)), transparent);
-}
-.marco-panel::after {
-  bottom: -24vh;
-  left: 14vw;
-  width: 50vw;
-  height: 56vh;
-  background: radial-gradient(closest-side, rgb(var(--c-gold-700, var(--c-gold-500))), transparent);
-  opacity: calc(var(--mancha) * 0.8);
-}
-/* Tercera mancha, más chica, detrás del contenido: le da profundidad al vidrio. */
-main#contenido::before {
-  content: "";
-  position: fixed;
-  z-index: -1;
-  top: 34vh;
-  right: 22vw;
-  width: 30vw;
-  height: 34vh;
-  border-radius: 9999px;
-  background: radial-gradient(closest-side, rgb(var(--c-gold-300, var(--c-gold-500))), transparent);
-  filter: blur(80px);
-  opacity: calc(var(--mancha) * 0.55);
-  pointer-events: none;
-}
-
-/* --------------------------------------------------------------------- vidrio */
-/* Menú lateral y encabezado: vidrio con desenfoque (son dos capas fijas). */
-#menu-perfil,
-.encabezado-panel,
-.barra-movil {
-  background: var(--vidrio-fondo) !important;
-  -webkit-backdrop-filter: blur(var(--desenfoque)) saturate(1.5);
-  backdrop-filter: blur(var(--desenfoque)) saturate(1.5);
-}
-#menu-perfil {
-  border-right: 1px solid var(--vidrio-borde-bajo) !important;
-  box-shadow: var(--vidrio-brillo), 18px 0 46px -34px rgb(15 23 42 / 0.35);
-}
-.encabezado-panel {
-  border-bottom: 1px solid var(--vidrio-borde-bajo) !important;
-}
-
-/* Tarjetas del contenido: translúcidas, borde con luz de arriba y sombra amplia.
-   Sin desenfoque propio: puede haber decenas por pantalla. */
-main#contenido :is(section, div, details, ul, ol, form, article)[class~="rounded-2xl"][class~="border"]:not(.kpi-hoy):not([class*="border-amber"]):not([class*="border-emerald"]):not([class*="border-red"]):not([class*="border-gold"]) {
-  background-color: var(--vidrio-fondo) !important;
-  border-color: var(--vidrio-borde-bajo) !important;
-  border-top-color: var(--vidrio-borde) !important;
-  box-shadow: var(--vidrio-brillo), var(--vidrio-sombra);
-}
-/* Las que tienen color propio (ámbar de «Atención humana», verde de «Para derivar») conservan su borde y suman la sombra. */
-main#contenido :is(div, section)[class~="rounded-2xl"][class~="border"]:is([class*="border-amber"], [class*="border-emerald"], [class*="border-red"], [class*="border-gold"]) {
-  box-shadow: var(--vidrio-brillo), var(--vidrio-sombra);
-}
-
-/* Tarjetas de cifras y bloques principales: vidrio completo, con desenfoque. */
-.kpi-hoy,
-#res-embudo,
-.tablero-hoy > div[class~="rounded-2xl"],
-.grupo-ajustes {
-  -webkit-backdrop-filter: blur(var(--desenfoque)) saturate(1.4);
-  backdrop-filter: blur(var(--desenfoque)) saturate(1.4);
-}
-.kpi-hoy {
-  position: relative;
-  overflow: hidden;
-  background: var(--vidrio-fondo-alto) !important;
-  border-color: var(--vidrio-borde-bajo) !important;
-  border-top-color: var(--vidrio-borde) !important;
-  box-shadow: var(--vidrio-brillo), var(--vidrio-sombra);
-}
-/* Brillo que sigue al cursor (lo mueve `EfectosVidrio`). */
-.kpi-hoy::after,
-[data-inclinar]::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: radial-gradient(260px circle at var(--bx, 50%) var(--by, 0%), rgb(var(--c-gold-500) / 0.22), transparent 62%);
-  opacity: 0;
-  transition: opacity 0.25s ease;
-  pointer-events: none;
-}
-[data-inclinar] { position: relative; }
-
-/* Píldoras: filtros, pestañas y chips de estado. */
-.pestanas-seccion,
-.chip-estado {
-  -webkit-backdrop-filter: blur(calc(var(--desenfoque) * 0.6));
-  backdrop-filter: blur(calc(var(--desenfoque) * 0.6));
-  box-shadow: var(--vidrio-brillo), 0 10px 26px -20px rgb(15 23 42 / 0.4);
-}
-.pestana[aria-current="page"] {
-  box-shadow: var(--vidrio-brillo), 0 8px 18px -12px rgb(var(--c-gold-500) / 0.55);
-}
-
-/* Menú: la opción activa es una píldora luminosa que se desliza (`.menu-pildora`). */
-#menu-perfil nav { position: relative; }
+.marco-panel #menu-perfil nav { position: relative; }
 .menu-pildora {
   position: absolute;
-  left: 0.75rem;
-  right: 0.75rem;
-  top: 0;
-  border-radius: 0.75rem;
-  background: linear-gradient(90deg, rgb(var(--c-gold-500) / 0.24), rgb(var(--c-gold-500) / 0.07));
-  box-shadow: inset 2px 0 rgb(var(--c-gold-500)), var(--vidrio-brillo), 0 10px 24px -14px rgb(var(--c-gold-500) / 0.7);
+  inset: 0 0.75rem auto;
+  border-radius: 8px;
+  background: var(--e-oro-suave);
+  box-shadow: inset 3px 0 var(--e-aro-fuerte);
   pointer-events: none;
   opacity: 0;
 }
@@ -185,13 +29,6 @@ html #menu-perfil[data-pildora="1"] .menu-item[aria-current="page"] {
 }
 #menu-perfil .menu-item { position: relative; z-index: 1; }
 
-/* Barras de «De dónde vienen»: degradado del color del perfil y extremos redondos. */
-#res-origen ~ ul span[aria-hidden="true"] > span,
-section[aria-labelledby="res-origen"] ul span[aria-hidden="true"] > span {
-  background: linear-gradient(90deg, rgb(var(--c-gold-500) / 0.55), rgb(var(--c-gold-500))) !important;
-  box-shadow: 0 0 14px -2px rgb(var(--c-gold-500) / 0.7);
-}
-
 /* Anillo de avance del embudo. */
 .anillo-avance { display: block; }
 .anillo-avance .anillo-pista { stroke: rgb(var(--c-slate-200) / 0.9); }
@@ -199,11 +36,6 @@ html[data-modo="oscuro"] .anillo-avance .anillo-pista { stroke: rgb(255 255 255 
 
 /* ----------------------------------------------------------------- movimiento */
 @media (prefers-reduced-motion: no-preference) {
-  /* 11/12 · revisión Emil #11: el fondo queda quieto. Antes las tres «manchas» derivaban sin parar
-     (44, 56 y 38 s, infinitas) en todas las pantallas: gastaban batería y se acercaban al «fondo raro».
-     Es el mismo degradado, sin movimiento. Los fotogramas mancha-a y mancha-b quedan abajo por si se
-     quiere volver a usarlos en una sola pantalla. */
-
   /* 11/12 · revisión Emil #10: la pantalla entra con un fundido de 170 ms y 6 px, solo en la primera carga
      de la sesión (html[data-primera], ver src/lib/primera-carga.ts). Al navegar adentro aparece sin animación.
      Las filas de Hoy y Resultados ya no entran en cascada (la regla de listas está en motion.css, sin escalonado). */
@@ -212,7 +44,7 @@ html[data-modo="oscuro"] .anillo-avance .anillo-pista { stroke: rgb(255 255 255 
   }
 
   /* La píldora del menú viaja hasta la opción nueva. */
-  .menu-pildora[data-animar="1"] { transition: transform 320ms cubic-bezier(0.22, 0.9, 0.24, 1), height 320ms cubic-bezier(0.22, 0.9, 0.24, 1), opacity 160ms ease; }
+  .menu-pildora[data-animar="1"] { transition: transform 180ms cubic-bezier(0.22, 0.9, 0.24, 1), height 180ms cubic-bezier(0.22, 0.9, 0.24, 1), opacity 160ms ease; }
 
   /* Al presionar, una leve reducción antes de soltar. */
   :is(.btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm, .menu-item, .pestana, .chip-filtro, .chip-estado):active {
@@ -221,40 +53,6 @@ html[data-modo="oscuro"] .anillo-avance .anillo-pista { stroke: rgb(255 255 255 
   }
 }
 
-/* Profundidad: solo con cursor fino (en el celular no hay inclinación). */
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .kpi-hoy,
-  [data-inclinar] {
-    transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--ty, 0px));
-    transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 260ms ease, border-color 150ms ease;
-    will-change: transform;
-  }
-  .kpi-hoy:hover,
-  [data-inclinar]:hover {
-    --ty: -5px;
-    box-shadow: var(--vidrio-brillo), var(--vidrio-sombra-alta);
-  }
-  .kpi-hoy:hover::after,
-  [data-inclinar]:hover::after { opacity: 1; }
-
-  /* Tarjetas comunes: se elevan apenas al pasar. */
-  main#contenido a[class~="rounded-2xl"][class~="border"]:not(.kpi-hoy) {
-    transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 220ms ease;
-  }
-  main#contenido a[class~="rounded-2xl"][class~="border"]:not(.kpi-hoy):hover {
-    transform: translateY(-3px);
-    box-shadow: var(--vidrio-brillo), var(--vidrio-sombra-alta);
-  }
-}
-
-@keyframes mancha-a {
-  from { transform: translate3d(0, 0, 0) scale(1); }
-  to { transform: translate3d(-9vw, 7vh, 0) scale(1.18); }
-}
-@keyframes mancha-b {
-  from { transform: translate3d(0, 0, 0) scale(1.05); }
-  to { transform: translate3d(11vw, -8vh, 0) scale(0.9); }
-}
 @keyframes pantalla-entra {
   from { opacity: 0; transform: translate3d(0, 6px, 0); }
   to { opacity: 1; transform: none; }
@@ -262,18 +60,6 @@ html[data-modo="oscuro"] .anillo-avance .anillo-pista { stroke: rgb(255 255 255 
 @keyframes fila-entra {
   from { opacity: 0; transform: translate3d(0, 8px, 0); }
   to { opacity: 1; transform: none; }
-}
-
-/* Título de la pantalla: toma un reflejo del color del perfil. */
-main#contenido h1 {
-  /* 15/11: el reflejo empieza recién al 85 % para que todo el título conserve el contraste. */
-  background-image: linear-gradient(100deg, currentColor 0%, currentColor 85%, rgb(var(--c-gold-500)) 130%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-@media (forced-colors: active) {
-  main#contenido h1 { -webkit-text-fill-color: currentColor; background-image: none; }
 }
 
 /* ------------------------------------------------- gráfico del período (13/11) */
@@ -308,8 +94,8 @@ html[data-modo="oscuro"] .grafico-captado, html[data-modo="oscuro"] .grafico-mar
   background: var(--vidrio-fondo-alto);
   color: rgb(var(--c-slate-700));
   box-shadow: var(--vidrio-brillo), 0 6px 14px -8px rgb(15 23 42 / 0.5);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+
+
 }
 /* Zona de toque de 44 px aunque el botón se vea chico. */
 .menu-plegar::after { content: ""; position: absolute; inset: -0.5rem; }
@@ -351,8 +137,6 @@ html[data-modo="oscuro"] .menu-plegar { color: rgb(255 255 255 / 0.8); }
   border: 1px solid var(--vidrio-borde-bajo);
   border-top-color: var(--vidrio-borde);
   background: var(--vidrio-fondo-alto);
-  -webkit-backdrop-filter: blur(16px) saturate(1.5);
-  backdrop-filter: blur(16px) saturate(1.5);
   box-shadow: var(--vidrio-brillo), 0 18px 36px -18px rgb(15 23 42 / 0.55);
 }
 .barra-inferior ul { display: flex; align-items: center; justify-content: space-between; gap: 0.125rem; padding: 0.3rem; }
@@ -371,22 +155,26 @@ html[data-modo="oscuro"] .menu-plegar { color: rgb(255 255 255 / 0.8); }
   color: rgb(var(--c-slate-600));
 }
 .barra-inferior-nombre { display: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 7.5rem; }
-.barra-inferior-item[aria-current="page"] {
-  color: rgb(var(--c-slate-950));
-  background: linear-gradient(90deg, rgb(var(--c-gold-500) / 0.3), rgb(var(--c-gold-500) / 0.12));
-  box-shadow: inset 0 0 0 1px rgb(var(--c-gold-500) / 0.55);
+html .marco-panel .barra-inferior-item { color: var(--e-texto-2); }
+html .marco-panel .barra-inferior-item:is([aria-current="page"], [data-activa="1"], [aria-expanded="true"]) {
+  background: var(--e-oro-suave);
+  color: var(--e-oro-texto);
+  border-radius: 12px;
+  font-weight: 600;
 }
-.barra-inferior-item[aria-current="page"] .barra-inferior-nombre { display: inline; }
-html[data-modo="oscuro"] .barra-inferior-item { color: rgb(255 255 255 / 0.7); }
-html[data-modo="oscuro"] .barra-inferior-item[aria-current="page"] { color: rgb(255 255 255); }
+html .marco-panel .barra-inferior-item:is([aria-current="page"], [data-activa="1"], [aria-expanded="true"]) svg { color: currentColor; }
+html .marco-panel :is(.barra-inferior-item, .menu-item):focus-visible {
+  outline: 2px solid var(--e-aro-fuerte);
+  outline-offset: 2px;
+}
 @media (max-width: 1023.98px) {
   /* El contenido deja lugar para la barra, que flota sobre el final de la pantalla. */
   .con-barra-inferior { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .barra-inferior-item { transition: background-color 200ms ease, color 200ms ease, transform 90ms ease; }
+  .barra-inferior-item { transition: background-color 160ms ease, color 160ms ease, transform 160ms ease; }
   .barra-inferior-item:active { transform: scale(0.95); }
-  .barra-inferior-item[aria-current="page"] .barra-inferior-nombre { animation: grafico-aparece 260ms ease both; }
+  .barra-inferior-item[aria-current="page"] .barra-inferior-nombre { animation: grafico-aparece 180ms ease both; }
 }
 @media print { .barra-inferior { display: none; } }
 
@@ -439,7 +227,7 @@ html[data-modo="oscuro"] .barra-inferior { background: rgb(18 20 26 / 0.88); bor
 
   /* Botones chicos de las listas: alto cómodo para el dedo. */
   main#contenido :is(.btn-gold-sm, .btn-suave-sm) {
-    min-height: 2.5rem;
+    min-height: 2.75rem;
   }
 }
 
@@ -469,13 +257,13 @@ html[data-modo="oscuro"] .barra-inferior { background: rgb(18 20 26 / 0.88); bor
    también el asistente y los diálogos. */
 @media (pointer: coarse) {
   :is(main#contenido, [data-asistente], [role="dialog"]) :is(.btn-gold-sm, .btn-suave-sm) {
-    min-height: 2.5rem;
+    min-height: 2.75rem;
   }
   /* Enlaces y botones de texto (sin fondo ni borde): crecer en alto no se nota. */
   :is(main#contenido, [data-asistente], [role="dialog"], #menu-perfil) :is(button, a[href], summary, [role="tab"], [role="radio"]):not(.tactil):not([class*="bg-"]):not([class*="border"]):not([class*="h-"]):not(.pestana):not(.menu-item) {
     min-height: 2.75rem;
   }
-  :is(main#contenido, [data-asistente], [role="dialog"], #menu-perfil) :is(li, td, div) > a[href]:not(.tactil):not([class*="bg-"]):not([class*="border"]):not([class*="h-"]):not([class~="block"]):not([class*="flex"]):not([class*="grid"]):not(.pestana):not(.menu-item) {
+  :is(main#contenido, [data-asistente], [role="dialog"], #menu-perfil) :is(li, td, div) > a[href]:not(.tactil):not([class*="bg-"]):not([class*="border"]):not([class*="h-"]):not([class~="block"]):not([class*="flex"]):not([class*="grid"]):not(.hy-cifra):not(.pestana):not(.menu-item) {
     display: inline-flex;
     align-items: center;
   }
@@ -504,31 +292,6 @@ html:not([data-modo="oscuro"]) .text-emerald-600 { color: rgb(4 120 87); }
 html:not([data-modo="oscuro"]) :is(.bg-slate-50, .bg-slate-100, .bg-white) > .opacity-70 {
   opacity: 1;
   color: rgb(var(--c-slate-600));
-}
-
-/* Quien pide menos transparencia en el sistema ve superficies opacas, sin desenfoque. */
-@media (prefers-reduced-transparency: reduce) {
-  :root {
-    --vidrio-fondo: rgb(255 255 255);
-    --vidrio-fondo-alto: rgb(255 255 255);
-  }
-  html[data-modo="oscuro"] {
-    --vidrio-fondo: rgb(20 22 28);
-    --vidrio-fondo-alto: rgb(24 26 32);
-  }
-  #menu-perfil,
-  .encabezado-panel,
-  .barra-movil,
-  .barra-inferior,
-  .kpi-hoy,
-  #res-embudo,
-  .tablero-hoy > div[class~="rounded-2xl"],
-  .grupo-ajustes {
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-  }
-  .barra-inferior { background: rgb(255 255 255); }
-  html[data-modo="oscuro"] .barra-inferior { background: rgb(18 20 26); }
 }
 
 /* Contador de cifras (EfectosVidrio): el valor real queda en su lugar, transparente

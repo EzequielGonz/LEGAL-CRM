@@ -1,5 +1,6 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useEffect, useRef, useState } from "react";
 import { abrirAsistente } from "@/components/asistente/asistente-panel";
 import { pedidoParaAsistente } from "@/lib/agentes/informe-mejoras-texto";
@@ -132,7 +133,7 @@ export function InformeMejoras({ perfil }: { perfil: string }) {
             <option value={60}>Últimos 60 días</option>
           </select>
         </div>
-        <button type="button" className="btn-gold" onClick={generar} disabled={ocupado}>
+        <button type="button" aria-busy={ocupado} className={clasesBoton("secundario")} onClick={generar} disabled={ocupado}>
           {ocupado ? "Leyendo las conversaciones…" : "Generar informe"}
         </button>
         {ocupado ? <p className="text-xs text-slate-600" role="status">Puede tardar uno o dos minutos. Podés seguir usando el panel: el informe queda guardado acá.</p> : null}
@@ -316,13 +317,13 @@ function TarjetaPropuesta({
         </p>
       ) : null}
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" className={propuesta.destino === "rol" ? "btn-suave" : "btn-gold"} disabled={!!busy || yaBot} onClick={() => aplicar("conocimiento")}>
+        <button type="button" className={clasesBoton(propuesta.destino === "rol" ? "fantasma" : "secundario", "sm")} aria-busy={busy === "conocimiento"} disabled={!!busy || yaBot} onClick={() => aplicar("conocimiento")}>
           {yaBot ? "Sumada al bot ✓" : busy === "conocimiento" ? "Sumando…" : "Sumar al bot del perfil"}
         </button>
-        <button type="button" className={propuesta.destino === "rol" ? "btn-gold" : "btn-suave"} disabled={!!busy || yaRol} onClick={() => aplicar("rol")}>
+        <button type="button" className={clasesBoton(propuesta.destino === "rol" ? "secundario" : "fantasma", "sm")} aria-busy={busy === "rol"} disabled={!!busy || yaRol} onClick={() => aplicar("rol")}>
           {yaRol ? "Rol creado ✓" : busy === "rol" ? "Creando…" : "Crear como rol nuevo"}
         </button>
-        <button type="button" className="btn-suave" onClick={() => abrirAsistente(pedidoParaAsistente(textoActual, propuesta.destino))}>
+        <button type="button" className={clasesBoton("fantasma", "sm")} onClick={() => abrirAsistente(pedidoParaAsistente(textoActual, propuesta.destino))}>
           Pedírselo al asistente
         </button>
       </div>

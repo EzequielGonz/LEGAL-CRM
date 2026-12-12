@@ -1,5 +1,6 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { previewBody, sourceLabel, VARIABLE_SOURCES } from "@/lib/plantillas/catalogo";
@@ -216,7 +217,7 @@ function Celda({
               type="button"
               onClick={() => guardar(elegida)}
               disabled={!opcion || !opcion.usable || ocupado}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 disabled:opacity-50"
+              aria-busy={ocupado} className={clasesBoton("secundario", "sm")}
             >
               {ocupado ? "Guardando…" : "Usar esta"}
             </button>
@@ -225,7 +226,7 @@ function Celda({
                 type="button"
                 onClick={() => guardar(null)}
                 disabled={ocupado}
-                className="rounded-lg px-2 py-1.5 text-xs text-slate-600 underline focus-visible:outline focus-visible:outline-2 disabled:opacity-50"
+                className={clasesBoton("fantasma", "sm")}
               >
                 Quitar la elección
               </button>

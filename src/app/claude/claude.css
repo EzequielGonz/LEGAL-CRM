@@ -42,6 +42,36 @@
   font-size: 16px;
   line-height: 1.5;
 }
+html[data-modo] .cl-pagina {
+  --cl-fondo: var(--e-fondo);
+  --cl-lado: var(--e-superficie);
+  --cl-sup: var(--e-superficie);
+  --cl-sup2: var(--e-superficie-2);
+  --cl-borde: var(--e-borde);
+  --cl-borde-fuerte: var(--e-control);
+  --cl-borde-control: var(--e-control);
+  --cl-texto: var(--e-texto);
+  --cl-suave: var(--e-texto-2);
+  --cl-tenue: var(--e-texto-2);
+  --cl-acento: var(--e-oro);
+  --cl-acento-2: var(--e-oro-texto);
+  --cl-acento-claro: var(--e-oro-texto);
+  --cl-sobre-oro: var(--e-tinta-oro);
+  --cl-acento-tenue: var(--e-oro-suave);
+  --cl-acento-medio: var(--e-oro-suave);
+  --cl-acento-borde: var(--e-aro-fuerte);
+  --cl-acento-linea: var(--e-aro-fuerte);
+  --cl-hover: var(--e-superficie-2);
+  --cl-ok: var(--e-ok);
+  --cl-aviso: var(--e-aviso);
+  --cl-error: var(--e-error);
+  --cl-aro: var(--e-aro-fuerte);
+  --cl-diff-mas: var(--e-ok);
+  --cl-diff-menos: var(--e-error);
+}
+html .cl-pagina .cl-enviar.pm-boton { --relleno: 0; }
+html .cl-pagina .cl-nuevo.pm-boton { padding-block: 6px; }
+
 /* Sin especificidad: cada control fija su propio tamaño. */
 :where(.cl-pagina) :where(button, input, select, textarea) {
   font: inherit;
@@ -307,7 +337,7 @@
 }
 .cl-perfil .cl-ico {
   margin-left: auto;
-  color: var(--cl-acento);
+  color: var(--cl-acento-2);
 }
 .cl-buscar {
   position: relative;
@@ -1080,7 +1110,7 @@
   border: 1px solid var(--cl-borde-fuerte);
   border-radius: 12px;
   background: var(--cl-sup);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--e-sombra);
 }
 .cl-caja:focus-within {
   border-color: var(--cl-acento-borde);
@@ -1185,7 +1215,7 @@
   transition: opacity 150ms var(--cl-entra);
 }
 .cl-enviar:hover:not(:disabled) {
-  background: var(--cl-acento-2);
+  background: var(--cl-acento);
 }
 .cl-enviar:disabled {
   background: var(--cl-sup2);
@@ -1251,12 +1281,12 @@
   color: var(--cl-texto);
 }
 .cl-boton-fuerte {
-  border-color: var(--cl-acento);
+  border-color: var(--cl-acento-2);
   background: var(--cl-acento);
   color: var(--cl-sobre-oro);
 }
 .cl-boton-fuerte:hover:not(:disabled) {
-  background: var(--cl-acento-2);
+  background: var(--cl-acento);
   color: var(--cl-sobre-oro);
 }
 .cl-boton:disabled,

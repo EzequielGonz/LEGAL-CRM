@@ -1,3 +1,4 @@
+import { clasesBoton } from "@/components/premium/boton";
 import { lecturaEsperan } from "@/lib/cartera-esperan";
 import { perfilActivo } from "@/lib/perfil-activo";
 import { Suspense } from "react";
@@ -72,12 +73,12 @@ export function Ficha({ f, slug, aqui, accion, orden = 0, ahoraMs, esperando = f
       {f.actividad ? <p className="mt-2 text-sm text-slate-500">Escribió {cuandoCorto(f.actividad)}</p> : null}
       <div className="cc-ficha__pie">
         {ficha ? (
-          <Link prefetch={false} href={ficha} className={`pm-boton ${chatPrincipal ? "pm-boton--secundario" : "pm-boton--primario"}`}>
+          <Link prefetch={false} href={ficha} className={clasesBoton(chatPrincipal ? "fantasma" : "secundario", "sm")}>
             {accion === "derivar" ? "Derivar" : "Ficha"}
           </Link>
         ) : null}
         {chat ? (
-          <Link prefetch={false} href={chat} className={`pm-boton ${chatPrincipal ? "pm-boton--primario" : "pm-boton--secundario"}`}>
+          <Link prefetch={false} href={chat} className={clasesBoton(chatPrincipal ? "secundario" : "fantasma", "sm")}>
             Chat
           </Link>
         ) : null}
@@ -303,16 +304,16 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               {vista === "contactos" && porDerivar > 0 ? (
-                <Link prefetch={false} href={enlaceIndicador(slug, "captado_sin_derivar", `/contactos?perfil=${slug}`)} className="btn-gold-sm">
+                <Link prefetch={false} href={enlaceIndicador(slug, "captado_sin_derivar", `/contactos?perfil=${slug}`)} className={clasesBoton("primario", "sm")}>
                   Derivar a los {porDerivar} captados
                 </Link>
               ) : null}
               {vista === "contactos" ? (
-                <Link prefetch={false} href={`/prospectos-por-base?perfil=${slug}`} className="btn-suave-sm">
+                <Link prefetch={false} href={`/prospectos-por-base?perfil=${slug}`} className={clasesBoton("fantasma", "sm")}>
                   Ver los prospectos por base
                 </Link>
               ) : (
-                <Link prefetch={false} href={`/hoy?perfil=${slug}`} className="btn-suave-sm">
+                <Link prefetch={false} href={`/hoy?perfil=${slug}`} className={clasesBoton("fantasma", "sm")}>
                   Ir a Hoy
                 </Link>
               )}
@@ -331,7 +332,7 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
                 <p className="text-sm text-slate-600">{g.detalle}</p>
               </div>
               {(total ?? 0) > fichas.length ? (
-                <Link prefetch={false} href={completa} className="btn-suave">
+                <Link prefetch={false} href={completa} className={clasesBoton("secundario")}>
                   Ver los {total!.toLocaleString("es-AR")}
                 </Link>
               ) : null}

@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { SalaLampara } from "@/components/ui/lampara-dibujo";
 import "@/components/perfiles/accesos-centrales.css";
 import "./resumen.css";
 import { leerResumenTodo } from "@/lib/resumen/servidor";
@@ -31,7 +30,6 @@ export default async function ResumenPage() {
   const sinLeer = cifrasSinLeer(perfiles);
   return (
     <div className="escena-oscura sala-perfil flex min-h-screen items-start justify-center px-4 py-12 sm:px-6">
-      <SalaLampara />
       <main id="resumen" className="escena-capa rs relative w-full max-w-6xl">
         <div className="ac-cabecera">
           <div>

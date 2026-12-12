@@ -1,5 +1,6 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -132,7 +133,7 @@ export function CalendarSettings({
       <p role="alert" className={error ? "text-sm font-medium text-red-700" : "sr-only"}>{error ?? ""}</p>
 
       {!open ? (
-        <button type="button" onClick={() => setOpen(true)} className="text-xs font-medium text-blue-600 hover:underline">
+        <button type="button" onClick={() => setOpen(true)} className={clasesBoton("secundario", "sm")}>
           + Agregar excepción
         </button>
       ) : (
@@ -187,10 +188,10 @@ export function CalendarSettings({
             />
           </label>
           <div className="flex gap-2">
-            <button type="submit" disabled={saving} className="btn-gold text-xs disabled:opacity-50">
+            <button type="submit" disabled={saving} aria-busy={saving} className={clasesBoton("secundario")}>
               {saving ? "Guardando…" : "Guardar excepción"}
             </button>
-            <button type="button" onClick={() => setOpen(false)} className="text-xs text-slate-500 hover:underline">
+            <button type="button" onClick={() => setOpen(false)} className={clasesBoton("fantasma")}>
               Cancelar
             </button>
           </div>

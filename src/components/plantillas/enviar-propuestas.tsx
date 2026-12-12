@@ -1,5 +1,6 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { pedirConfirmacion } from "@/components/ui/dialogo-confirmar";
@@ -95,8 +96,9 @@ export function EnviarPropuestas({ lines }: { lines: LineaView[] }) {
             type="button"
             onClick={() => enviar(l.id)}
             disabled={!l.access.ok || busy !== null}
+            aria-busy={busy === l.id}
             title={l.access.ok ? "" : `Falta en la configuración privada: ${l.access.missing.join(", ")}`}
-            className="rounded-lg border border-slate-800 bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+            className={clasesBoton("secundario", "sm")}
           >
             {busy === l.id ? "Enviando…" : `Enviar desde «${l.label}»`}
           </button>
