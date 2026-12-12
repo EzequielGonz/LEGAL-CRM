@@ -21,12 +21,28 @@ export function enOrdenCronologico<T>(desc: T[] | null | undefined): T[] {
 }
 
 /** Últimos mensajes de una conversación, en orden cronológico. Sirve con el cliente de servidor o el de servicio. */
-export async function ultimosMensajes(supabase: { from: (t: string) => any }, conversationId: string, limite = LIMITE_HILO): Promise<Message[]> {
-  const { data } = await supabase
+type LecturaHilo = PromiseLike<{ data: Message[] | null; error: { message: string } | null }>;
+type ClienteHilo = {
+  from(tabla: "messages"): {
+    select(columnas: typeof COLUMNAS_HILO): {
+      eq(columna: "conversation_id", valor: string): {
+        order(columna: "created_at", opciones: { ascending: boolean }): {
+          limit(n: number): { returns<T>(): PromiseLike<{ data: T | null; error: { message: string } | null }> };
+        };
+      };
+    };
+  };
+};
+
+export async function ultimosMensajes(supabase: ClienteHilo, conversationId: string, limite = LIMITE_HILO): Promise<Message[]> {
+  const consulta: LecturaHilo = supabase
     .from("messages")
     .select(COLUMNAS_HILO)
     .eq("conversation_id", conversationId)
     .order("created_at", { ascending: false })
-    .limit(limite);
-  return enOrdenCronologico((data ?? []) as Message[]);
+    .limit(limite)
+    .returns<Message[]>();
+  const { data, error } = await consulta;
+  if (error) throw new Error("No se pudo cargar el historial. Volvé a intentar.");
+  return enOrdenCronologico(data);
 }

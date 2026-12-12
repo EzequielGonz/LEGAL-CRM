@@ -120,10 +120,11 @@ export function ConversationThread({
     try {
       const res = await fetch(`/api/conversations/${conversationId}/messages${qs}`, { cache: "no-store" });
       if (!res.ok) return false;
-      const data = (await res.json()) as { messages?: ThreadMessage[]; estados?: DeliveryUpdate[]; audios?: AudioUpdate[] };
+      const data = (await res.json()) as { messages?: ThreadMessage[]; estados?: DeliveryUpdate[]; audios?: AudioUpdate[]; parcial?: boolean };
       const recibidos = data.messages ?? [];
       setMessages((prev) => mergeAudios(mergePoll(prev, recibidos, data.estados ?? []), data.audios ?? []));
-      if (recibidos.length) lastAtRef.current = recibidos[recibidos.length - 1].created_at;
+      // Conservá el cursor para volver a consultar los cambios con la misma ventana.
+      if (!data.parcial && recibidos.length) lastAtRef.current = recibidos[recibidos.length - 1].created_at;
       return recibidos.length > 0;
     } catch {
       // sin conexión: se reintenta en el próximo ciclo

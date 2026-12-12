@@ -115,3 +115,16 @@ test("08 el anuncio distingue una búsqueda fallida y conserva las opciones loca
   assert.match(anuncioResultados(2, false, true), /2 opciones locales/);
   assert.match(anuncioResultados(0, false), /No encontré/);
 });
+
+import { ultimosMensajes } from "@/lib/chat-mensajes";
+
+test("09 un fallo al abrir el historial se propaga", async () => {
+  const consulta = {
+    select: () => consulta,
+    eq: () => consulta,
+    order: () => consulta,
+    limit: () => consulta,
+    returns: async <T>() => ({ data: null as T | null, error: { message: "fallo" } }),
+  };
+  await assert.rejects(ultimosMensajes({ from: () => consulta }, "chat-ficticio"), /No se pudo cargar el historial/);
+});
