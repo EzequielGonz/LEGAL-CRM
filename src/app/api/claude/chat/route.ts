@@ -204,7 +204,7 @@ export async function POST(request: Request) {
     ...declaracionesEspeciales({ delegar: ruta.delegar, proponer: conexiones, streaming: true }),
     ...(busquedaWeb && !respondeGemini ? [herramientaBusqueda(modelo.pensamientoAdaptativo)] : []),
   ];
-  const conFallbacks = !respondeGemini && admiteFallbacks(modelo.id);
+  const conFallbacks = !esG && admiteFallbacks(modelo.id);
   let actual: { abort: () => void; currentMessage?: any } | null = null;
 
   const cuerpo = new ReadableStream<Uint8Array>({
@@ -237,7 +237,8 @@ export async function POST(request: Request) {
       const pasos: PasoColaboracion[] = [];
       const acciones: AccionPropuesta[] = [];
       let propuesta: string | null = null;
-      const respondio: "claude" | "gemini" = respondeGemini ? "gemini" : "claude";
+      // Si Gemini no puede con lo liviano, responde Claude (salvo que el dueño haya elegido Gemini).
+      let usarClaude = !respondeGemini;
       let modeloServido: string = modelo.id;
       const paso = (quien: "claude" | "gemini", que: string) => {
         pasos.push({ quien, que });
@@ -285,16 +286,27 @@ export async function POST(request: Request) {
 
       try {
         if (respondeGemini) {
-          if (!esG) paso("gemini", clasificacion.tarea ? `Resolvió la tarea liviana (${NOMBRE_TAREA_DELEGADA[clasificacion.tarea]})` : "Respondió");
-          const r = await correrGemini({ papel: "liviana", contents: contenidosGemini(), conPanel: conexiones });
-          if (r.frenada) {
-            estado = "error";
-            error = `Gemini está en pausa: ${r.frenada}`;
-          } else {
-            texto = r.texto;
-            if (texto) enviar({ tipo: "texto", texto });
+          let r: { texto: string; frenada: string | null } = { texto: "", frenada: null };
+          try {
+            r = await correrGemini({ papel: "liviana", contents: contenidosGemini(), conPanel: conexiones });
+          } catch (e) {
+            if (esG || request.signal.aborted) throw e;
           }
-        } else {
+          if (r.texto) {
+            if (!esG) paso("gemini", clasificacion.tarea ? `Resolvió la tarea liviana (${NOMBRE_TAREA_DELEGADA[clasificacion.tarea]})` : "Respondió");
+            texto = r.texto;
+            enviar({ tipo: "texto", texto });
+          } else if (esG) {
+            if (r.frenada) {
+              estado = "error";
+              error = `Gemini está en pausa: ${r.frenada}`;
+            }
+          } else {
+            paso("claude", r.frenada ? `Respondió porque Gemini está en pausa (${r.frenada.replace(/\.$/, "")})` : "Respondió porque Gemini no pudo");
+            usarClaude = true;
+          }
+        }
+        if (usarClaude) {
           // «Pensar juntos»: primero la propuesta de Gemini; si no sale, sigue Claude solo.
           if (ruta.geminiPropone) {
             paso("gemini", "Armó una propuesta");
@@ -416,7 +428,7 @@ export async function POST(request: Request) {
       } catch (e) {
         const parcial = actual?.currentMessage?.usage ? usoDeRespuesta(actual.currentMessage.usage) : null;
         // Sin uso informado, se estima (mejor contar de más que de menos para el tope). Solo si llamó a Claude.
-        if (!respondeGemini) {
+        if (usarClaude) {
           uso.entrada = Math.max(uso.entrada, parcial?.entrada ?? 0, tokensEstimados(JSON.stringify(mensajes)));
           uso.salida = Math.max(uso.salida, parcial?.salida ?? 0, tokensEstimados(texto));
         }
@@ -440,7 +452,7 @@ export async function POST(request: Request) {
       const extraUsd = costoBusquedasUsd(busquedas);
       // Si el servidor cambió de modelo por un rechazo, se cobra al precio del que respondió (si está en la lista).
       const precioServido = lista.find((m) => m.id === modeloServido)?.precio ?? modelo.precio;
-      const llamoAClaude = !respondeGemini;
+      const llamoAClaude = usarClaude;
       const costoUsd = llamoAClaude ? Math.round((costoClaudeUsd(uso, precioServido) + extraUsd) * 1_000_000) / 1_000_000 : 0;
       const geminiUsd = Math.round(costoEstimadoUsd(usoGemini, CONFIG_PRESUPUESTO_POR_DEFECTO) * 1_000_000) / 1_000_000;
       if (usoGemini.entrada + usoGemini.salida > 0) vaciarMemoriaGastoChat();
@@ -448,10 +460,10 @@ export async function POST(request: Request) {
       const tokensEntrada = llamoAClaude ? uso.entrada : usoGemini.entrada;
       const tokensSalida = llamoAClaude ? uso.salida : usoGemini.salida;
       const citas = citasDeBloques(contenido);
-      const modeloGuardado = respondeGemini ? ID_GEMINI : modeloServido;
+      const modeloGuardado = usarClaude ? modeloServido : ID_GEMINI;
       const [mensajeId] = await Promise.all([
         texto || estado !== "error"
-          ? guardarMensaje({ chatId, rol: "claude", texto: aviso && !texto ? aviso : texto, modelo: modeloGuardado, esfuerzo: respondeGemini ? null : esfuerzo, estado, tokensEntrada, tokensSalida, costoUsd, error, pensamiento, citas, herramientas: consultas, colaboracion, busquedas })
+          ? guardarMensaje({ chatId, rol: "claude", texto: aviso && !texto ? aviso : texto, modelo: modeloGuardado, esfuerzo: usarClaude ? esfuerzo : null, estado, tokensEntrada, tokensSalida, costoUsd, error, pensamiento, citas, herramientas: consultas, colaboracion, busquedas })
           : Promise.resolve(null),
         llamoAClaude
           ? anotarGastoClaude({ origen: "chat", modelo: modeloServido, precio: precioServido, uso, extraUsd, chatId, latenciaMs: Date.now() - inicio, resultado: estado === "error" ? "error" : estado === "cortado" ? "cortado" : texto ? "enviado" : "sin_texto", error })
@@ -459,7 +471,7 @@ export async function POST(request: Request) {
         actualizarChat(chatId, {}).catch(() => null),
       ]);
       // Orden 22: la respuesta que usó datos del panel queda en la bitácora común del Cerebro.
-      const quienes = respondio === "gemini" ? "Gemini" : propuesta ? "Gemini propuso y Claude revisó" : pasos.some((x) => x.quien === "gemini") ? "Claude con ayuda de Gemini" : "Claude";
+      const quienes = !usarClaude ? "Gemini" : propuesta ? "Gemini propuso y Claude revisó" : pasos.some((x) => x.quien === "gemini") ? "Claude con ayuda de Gemini" : "Claude";
       if (texto) anotarAlTerminar({ pieza: "chat_claude", rol: "chat", queHizo: consultas.length > 0 ? `Respondió en el chat de Claude (${quienes}) con datos del panel: ${consultas.join(", ")}.` : `Respondió en el chat de Claude (${quienes}).`, referencia: `chat ${chatId}` });
 
       // Título automático con el modelo más barato de la lista (solo en el chat nuevo y si respondió bien).

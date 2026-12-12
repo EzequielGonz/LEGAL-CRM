@@ -1274,8 +1274,9 @@ export function operacionPorClave(clave: string): OperacionPanel | null {
  * toda ruta del panel esté en el catálogo, en una herramienta propia o acá.
  */
 export const FUERA_DEL_CATALOGO: Record<string, string> = {
-  "claude/chat": "Chat de la pantalla Claude (11/12, ORDENES 19): conversación de los dueños con Claude, aparte de Jarvis; no ve ni cambia el panel y gasta del tope de Claude.",
+  "claude/chat": "Chat de la pantalla Claude (11/12, ORDENES 19; 12/12 con Gemini): conversación de los dueños con Claude, aparte de Jarvis; consulta el panel solo en lectura, no lo cambia y gasta del tope de Claude (y de Gemini, hasta USD 3 al mes).",
   "claude/chats": "Lista y alta de chats de la pantalla Claude (11/12): los maneja el dueño en persona; no tocan el panel.",
+  "claude/accion": "Botón «Anotar / Descartar» de una anotación que propuso el chat de Claude (12/12): la confirma el dueño en persona y solo escribe en la bitácora del Cerebro; un asistente no puede confirmarse a sí mismo.",
   "claude/chats/[id]": "Renombrar o archivar un chat de Claude (11/12): lo hace el dueño en persona; nada se borra y no toca el panel.",
   "claude-code/mensaje": "Agente programador de Claude Code (11/12, ORDENES 20): edita el código del repo en una rama propia por sesión; lo usa el dueño en persona desde /claude-code, nunca Jarvis.",
   "claude-code/sesiones/[id]": "Renombrar, descartar (archivar) o restaurar una sesión de Claude Code (11/12): lo hace el dueño en persona; la rama queda en GitHub y nada se borra.",
