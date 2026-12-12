@@ -28,8 +28,8 @@ Especificado 12/12 06:55 UTC. **Implementado y probado en código el 12/12** (ra
 
 | Pieza | Dónde | Estado |
 |---|---|---|
-| Plantel: 131 cargos en el Edificio (103 nuevos + los 28 del motor) y 32 en la Oficina | `src/lib/oficina/empresa/cargos.ts` | Implementado y probado |
-| Modelos: Opus alto (29 que deciden), Sonnet medio (102 especialistas), Flash/Haiku bajo (Oficina) | `cargos.ts` | Probado: el peor caso usa USD 26,35 de Claude y USD 1,40 de Gemini por mes (≤ 90 % de los topes 30 y 5) |
+| Plantel: 166 cargos en el Edificio (138 nuevos + los 28 del motor) y 35 en la Oficina, con los departamentos de Redes y viralidad y de Bots | `src/lib/oficina/empresa/cargos.ts` | Implementado y probado |
+| Modelos: Opus alto (32 que deciden), Sonnet medio (134 especialistas), Flash/Haiku bajo (35 de la Oficina) | `cargos.ts` | Probado: el peor caso usa USD 26,99 de Claude y USD 1,51 de Gemini por mes (≤ 90 % de los topes 30 y 5) |
 | Turnos: el Director despierta por clientes esperados y rubro; el resto duerme | `asignarTurnos` en `cargos.ts` | Implementado y probado; falta enchufarlo al latido |
 | Comité de auditoría: calidad, riesgo y marca, 2 de 3, suplente, 2 correcciones y archivo | `auditoria.ts`, `auditoria-servidor.ts`, turno en `servidor.ts` | Implementado y probado (puro); el voto real corre con Claude del panel cuando la 0712 esté aplicada |
 | Puerta de ejecución (comité + arnés + interruptor) | `manos.ts` → `decidirEjecucion` / `exigirPuerta` | Implementado y probado |
@@ -50,12 +50,17 @@ Toda acción que aprueba el comité y sale hacia afuera pasa por estas puertas, 
 4. **Arnés** (`evaluarAccion` en `arnes.ts`), con la acción puesta por la puerta (nadie la cambia):
    - interruptor maestro: autonomía del rubro encendida (o del panel, para código) y sin pausa general;
    - rubros separados; línea sana, volumen escalonado, alarmas 131049 y bajas, personas protegidas y grupo de control del 10 % (envíos);
-   - plantillas aprobadas y como mucho 2 por día; 2 publicaciones por día y marca; el bot solo si ganó la evaluación;
+   - plantillas aprobadas y como mucho 2 por día; redes: 2 publicaciones por día en CADA red conectada de la marca (no en una red que no esté conectada); reels solo con el «sí» del auditor de marca y del de riesgo y las reglas del dueño (`problemaDeReel`: personajes animados, sin caras reales ni carteles, voz rioplatense, gancho al segundo 1, sin cifras inventadas); el bot solo si ganó la evaluación;
    - código: nunca rutas protegidas (incluye `auditoria.ts`, `manos.ts`, `cargos.ts` y sus pruebas), los 5 controles en verde (tipos, lint, pruebas, build, revisión) y respaldo `respaldo/main-…` guardado antes.
 5. **Mano conectada**: si es un enganche, queda «Aprobada por auditoría» sin ejecutarse.
 6. **Deshacer**: cada ejecución guarda su plan (`planDeshacer`, solo ids); la base exige que lo ejecutado tenga plan y, si salió hacia afuera, el «sí» del arnés guardado (restricciones de la 0712).
 
 La única acción ejecutable que no sale hacia afuera es `entregar_informe` (el informe mismo).
+
+## Departamentos nuevos (12/12)
+
+- **Redes y viralidad** (sala `viralidad`): «LA IDEA ES QUE TENGAN UN DEPARTAMENTO SOLO PARA REDES Y PRUEBEN TODO PARA HACERNOS VIRALES». Director (Opus), auditor de reels y viralidad (Opus, reporta al presidente del comité), investigador de tendencias, jefe de experimentos (formato, gancho, horario, red; una variable por vez), analista de Metricool, aprendizaje (sube lo que funciona, baja lo que no) y, por marca (VITA primero, con experimentos propios): jefe de viralidad, ganchos, guionista de reels, diseño de piezas y carruseles y productor de reels. Reglas del dueño en el arnés; no toca bio ni botón; ningún generador pago sin autorización. La mano de redes (`src/lib/cerebro/manos/redes.ts` y `redes-servidor.ts`) ya no excluye los reels: los programa solo con su ejecución `publicar_en_redes` «Aprobada por auditoría» (columna `pieza_id` y `chequeo_reel` de la 0712) y el «sí» de marca y riesgo; el cupo es por red.
+- **Bots** (sala `bots`): «ARMAR UN DEPARTAMENTO ESPECIFICO PARA EL ENTRENAMIENTO Y ABORDAJE DE LOS BOTS». Gerente de bots, auditor de bots (Opus, independiente), jefe de entrenamiento, abordaje por rubro (primer mensaje, preguntas, cierre y derivación), evaluador con casos del laboratorio, analista de chats perdidos, probador y versionado. Proponen versiones candidatas; la mano del bot (`src/lib/cerebro/manos/bot-servidor.ts`) las activa solo si ganan. La pantalla y el motor del laboratorio son de otro equipo.
 
 ## Ecosistema y competencia (12/12: «que se peleen por cerrar ventas y mejorar la empresa»)
 
