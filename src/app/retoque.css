@@ -790,3 +790,30 @@ html :is(.marco-panel, .cl-pagina, .sala-perfil) .pm-boton[aria-busy="true"] { c
     transition: none;
   }
 }
+
+/* Formularios y lectura en pantallas angostas. */
+.marco-panel :is(.hy-quien, .hy-saludo, .seccion-ajustes, .grupo-ajustes) { overflow-wrap: anywhere; }
+.marco-panel :is(.hy-quien, .seccion-ajustes) { line-height: 1.5; }
+.marco-panel :is(h1, h2, .pm-tarjeta__titulo), .cl-pagina h1 { text-wrap: balance; }
+.marco-panel .grupo-ajustes summary { min-height: 44px; }
+.marco-panel .grupo-ajustes summary .truncate { white-space: normal; line-height: 1.5; }
+.marco-panel .grupo-ajustes summary:focus-visible,
+.marco-panel input[type="search"]:focus-visible {
+  outline: 2px solid var(--e-aro-fuerte);
+  outline-offset: 2px;
+}
+@media (max-width: 767px) {
+  html .marco-panel main#contenido :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="hidden"]), select, textarea):not(.sr-only) {
+    font-size: var(--t-base);
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .marco-panel .grupo-ajustes[open] > div, .marco-panel .hy-resolver__cuerpo {
+    animation: mostrar-detalle 180ms var(--e-curva);
+  }
+}
+@keyframes mostrar-detalle {
+  from { opacity: 0; transform: perspective(900px) translate3d(0, -4px, -4px); }
+  to { opacity: 1; transform: none; }
+}

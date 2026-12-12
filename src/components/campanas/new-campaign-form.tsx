@@ -1,7 +1,7 @@
 "use client";
 
 import { Boton } from "@/components/premium/boton";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EnlaceAvanzado } from "@/components/nivel/nivel";
 import { useRouter } from "next/navigation";
 import { SendLimitsFields } from "./send-limits-fields";
@@ -38,6 +38,16 @@ export function NewCampaignForm({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const inicio = useRef<HTMLDivElement>(null);
+  const formulario = useRef<HTMLFormElement>(null);
+  const volver = useRef(false);
+  useEffect(() => {
+    if (open) formulario.current?.querySelector<HTMLElement>("select:enabled, input:enabled:not([type=hidden])")?.focus();
+    else if (volver.current) {
+      inicio.current?.querySelector("button")?.focus();
+      volver.current = false;
+    }
+  }, [open]);
   const [iaAbierta, setIaAbierta] = useState(false);
   const [name, setName] = useState("");
   const [channelId, setChannelId] = useState(channels[0]?.id ?? "");
@@ -130,7 +140,7 @@ export function NewCampaignForm({
 
   if (!open) {
     return (
-      <div>
+      <div ref={inicio}>
         <div className="flex flex-wrap items-center gap-3">
           <Boton variante={iaAbierta ? "secundario" : "primario"} tamano="lg" onClick={() => setOpen(true)}>
             Preparar una campaña
@@ -150,6 +160,7 @@ export function NewCampaignForm({
 
   return (
     <form
+      ref={formulario}
       onSubmit={handleSubmit}
       className="mb-6 space-y-3 rounded-xl border border-slate-200 bg-white p-5"
     >
@@ -371,7 +382,7 @@ export function NewCampaignForm({
         <Boton tipo="submit" variante="primario" cargando={loading}>
           {loading ? "Creando…" : "Crear campaña (no envía nada)"}
         </Boton>
-        <Boton variante="fantasma" onClick={() => setOpen(false)}>Cancelar</Boton>
+        <Boton variante="fantasma" deshabilitado={loading} onClick={() => { volver.current = true; setOpen(false); }}>Cancelar</Boton>
       </div>
     </form>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import { clasesBoton } from "@/components/premium/boton";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import { Icono } from "@/components/ui/icono-seccion";
 import type { SlugPerfil } from "@/lib/marca";
@@ -41,8 +41,15 @@ async function pedir(url: string, init?: RequestInit) {
  * como base las plantillas aprobadas de Meta (no se tocan las de Meta).
  */
 export function PlantillasWasender({ slug, marca }: { slug: SlugPerfil; marca: string }) {
+  const nombre = useRef<HTMLInputElement>(null);
+  const origen = useRef<HTMLButtonElement | null>(null);
   const [lista, setLista] = useState<Plantilla[] | null>(null);
   const [edicion, setEdicion] = useState<typeof VACIA | null>(null);
+  const editando = !!edicion;
+  useEffect(() => {
+    if (editando) nombre.current?.focus();
+    else origen.current?.focus();
+  }, [editando]);
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [tarea, setTarea] = useState<"copiar" | "guardar" | "archivar" | null>(null);
@@ -137,7 +144,7 @@ export function PlantillasWasender({ slug, marca }: { slug: SlugPerfil; marca: s
       {aviso && <p role="status" className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-900">{aviso}</p>}
 
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => setEdicion({ ...VACIA })} className={clasesBoton(edicion ? "secundario" : "primario")}>
+        <button type="button" disabled={ocupado || editando} onClick={e => { origen.current = e.currentTarget; setEdicion({ ...VACIA }); }} className={clasesBoton(edicion ? "secundario" : "primario")}>
           <Icono nombre="mas" className="h-4 w-4" />
           Nueva plantilla
         </button>
@@ -152,7 +159,7 @@ export function PlantillasWasender({ slug, marca }: { slug: SlugPerfil; marca: s
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block text-sm">
               <span className="font-medium text-slate-800">Nombre</span>
-              <input value={edicion.nombre} maxLength={80} onChange={(e) => setEdicion({ ...edicion, nombre: e.target.value })} className="tactil mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 text-sm" />
+              <input ref={nombre} value={edicion.nombre} maxLength={80} onChange={(e) => setEdicion({ ...edicion, nombre: e.target.value })} className="tactil mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 text-sm" />
             </label>
             <label className="block text-sm">
               <span className="font-medium text-slate-800">Para qué se usa</span>
@@ -213,7 +220,7 @@ export function PlantillasWasender({ slug, marca }: { slug: SlugPerfil; marca: s
           ) : null}
           <div className="flex gap-2">
             <button type="submit" disabled={ocupado || problemas.length > 0} aria-busy={tarea === "guardar"} className={clasesBoton("primario")}>Guardar</button>
-            <button type="button" onClick={() => setEdicion(null)} className={clasesBoton("fantasma")}>Cancelar</button>
+            <button type="button" disabled={ocupado} onClick={() => setEdicion(null)} className={clasesBoton("fantasma")}>Cancelar</button>
           </div>
         </form>
       )}
@@ -259,7 +266,7 @@ export function PlantillasWasender({ slug, marca }: { slug: SlugPerfil; marca: s
                   </details>
                 ) : null}
                 <div className="mt-3 flex gap-3 text-sm">
-                  <button type="button" onClick={() => setEdicion({ id: p.id, nombre: p.nombre, uso: p.uso, cuerpo: p.cuerpo, variantes: p.variantes, activa: p.activa, grupo: p.grupo ?? null })} className={clasesBoton("secundario", "sm")}>Editar</button>
+                  <button type="button" disabled={ocupado || editando} onClick={e => { origen.current = e.currentTarget; setEdicion({ id: p.id, nombre: p.nombre, uso: p.uso, cuerpo: p.cuerpo, variantes: p.variantes, activa: p.activa, grupo: p.grupo ?? null }); }} className={clasesBoton("secundario", "sm")}>Editar</button>
                   <button type="button" onClick={() => setPorArchivar(porArchivar?.id === p.id ? null : { id: p.id, motivo: "" })} className={clasesBoton("fantasma", "sm")}>Archivar</button>
                 </div>
                 {porArchivar?.id === p.id ? (
