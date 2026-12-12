@@ -11,6 +11,7 @@
  */
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ESTADO_ESPERA_PERMISO, textoDelPedido, validarPropuestaCodigo } from "@/lib/jarvis/pedido-codigo";
+import { taparClaves, taparClavesProfundo } from "@/lib/seguridad/claves";
 
 const ERRORES_DE_ESQUEMA = new Set(["42703", "23514", "PGRST204"]);
 
@@ -32,9 +33,10 @@ export async function dejarPedidoDeCodigo(
       enlaces: [],
       estado: ESTADO_ESPERA_PERMISO,
       origen: "jarvis",
-      titulo: `Código: ${prop.valor.que}`.slice(0, 120),
+      // 12/12: las claves nunca quedan guardadas en texto (ORDENES 12).
+      titulo: taparClaves(`Código: ${prop.valor.que}`).slice(0, 120),
       tipo_pedido: "codigo",
-      propuesta_codigo: prop.valor,
+      propuesta_codigo: taparClavesProfundo(prop.valor),
     })
     .select("id")
     .maybeSingle();

@@ -162,6 +162,27 @@ export function declaracionesAHerramientas(declaraciones: unknown[]): { name: st
     .filter((h) => /^[a-zA-Z0-9_-]{1,64}$/.test(h.name));
 }
 
+/**
+ * De los bloques de una respuesta de Claude a partes al estilo de Gemini
+ * (texto y llamadas a función, con su id si vino una): el camino inverso de
+ * `contenidosGeminiAClaude`. Así el bucle de herramientas del agente (o
+ * cualquier código escrito para Gemini) sigue igual sea cual sea el proveedor
+ * que respondió. Pura.
+ */
+export interface ParteGemini {
+  text?: string;
+  functionCall?: { id?: string; name: string; args: Record<string, unknown> };
+}
+
+export function partesGeminiDeClaude(bloques: unknown[]): ParteGemini[] {
+  const out: ParteGemini[] = [];
+  for (const b of (bloques ?? []) as any[]) {
+    if (b?.type === "text" && typeof b.text === "string") out.push({ text: b.text });
+    else if (b?.type === "tool_use") out.push({ functionCall: { ...(b.id ? { id: String(b.id) } : {}), name: String(b.name ?? ""), args: (b.input ?? {}) as Record<string, unknown> } });
+  }
+  return out;
+}
+
 /** El texto de una respuesta (solo bloques de texto). Pura. */
 export function textoDeBloques(content: unknown): string {
   return ((content ?? []) as any[])

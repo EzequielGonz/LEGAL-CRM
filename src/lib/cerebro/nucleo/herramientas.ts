@@ -5,6 +5,8 @@
  *
  * - leer_cerebro: el contexto común (órdenes, dueño, frentes, lo aprendido, lo que hizo cada
  *   uno, cifras y mapa), para un rubro o los cuatro. Es lo mismo que leen las demás piezas.
+ *   Con «pregunta» busca en la memoria del Cerebro (12/12: reemplaza para el agente a
+ *   memoria_del_cerebro y consultar_cerebro, que hacían lo mismo).
  * - anotar_en_cerebro: deja en la bitácora común qué hizo, qué aprendió y qué quedó, para que
  *   Jarvis, el chat, la Oficina y la empresa lo sepan.
  */
@@ -15,8 +17,8 @@ export const HERRAMIENTAS_DEL_CEREBRO = [
   {
     name: "leer_cerebro",
     description:
-      "Lee el núcleo común del Cerebro, lo mismo que ven Jarvis, el chat, la Oficina y la empresa: las órdenes vivas del dueño, lo esencial del dueño, cada frente, lo aprendido, lo que hizo cada pieza (bitácora), las cifras de la semana por rubro y dónde está el mapa del código. Con perfil, solo ese rubro. Solo lectura.",
-    parametersJsonSchema: { type: "object", properties: { perfil: PERFIL } },
+      "El Cerebro del negocio, en una sola herramienta. Sin pregunta: lee el núcleo común, lo mismo que ven Jarvis, el chat, la Oficina y la empresa (órdenes vivas del dueño, lo esencial del dueño, cada frente, lo aprendido, lo que hizo cada pieza en la bitácora, las cifras de la semana por rubro y dónde está el mapa del código). Con pregunta: busca en la memoria del Cerebro (órdenes, reglas, estado verificado, pendientes y plan, bitácora, estilo del dueño, propuestas, mapa del código y lo que el dueño le enseñó) y devuelve las secciones que coinciden. Con perfil, solo ese rubro y lo general. Usala antes de responder sobre reglas, decisiones, qué se hizo o qué falta. Solo lectura.",
+    parametersJsonSchema: { type: "object", properties: { pregunta: { type: "string", description: "Qué buscar en la memoria, en palabras simples (opcional: sin pregunta, el núcleo completo)." }, perfil: PERFIL } },
   },
   {
     name: "anotar_en_cerebro",

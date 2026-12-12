@@ -40,6 +40,7 @@ import { bucleConHerramientasClaude } from "@/lib/claude/bucle";
 import { contextoDelCerebro } from "@/lib/cerebro/nucleo/contexto-servidor";
 import type { MotorClaude } from "@/lib/ia/motor";
 import { DECLARACIONES_LABORATORIO, NOMBRES_LABORATORIO, REGLAS_LABORATORIO, ejecutarHerramientaLaboratorio } from "@/lib/laboratorio/asistente";
+import { taparClaves, taparClavesProfundo } from "@/lib/seguridad/claves";
 
 export interface MensajeAsistente {
   rol: "usuario" | "asistente";
@@ -222,7 +223,8 @@ async function briefCorto(rubroId: string, slug: SlugPerfil): Promise<BriefCorto
 async function guardarPropuesta(rubroId: string, tipo: string, titulo: string, resumen: string, payload: unknown): Promise<PropuestaVista> {
   const { data, error } = await createAdminClient()
     .from("asistente_acciones" as any)
-    .insert({ rubro_id: rubroId, tipo, titulo, resumen, payload })
+    // 12/12: las claves nunca quedan guardadas en texto (ORDENES 12).
+    .insert({ rubro_id: rubroId, tipo, titulo: taparClaves(titulo), resumen: taparClaves(resumen), payload: taparClavesProfundo(payload) })
     .select("id, tipo, titulo, resumen, estado")
     .single();
   if (error || !data) throw new Error(`No se pudo guardar la propuesta: ${error?.message ?? "sin respuesta"}`);
