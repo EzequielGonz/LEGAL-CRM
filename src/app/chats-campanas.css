@@ -266,7 +266,8 @@ html[data-modo="oscuro"] .cc {
   border-left-color: rgb(var(--c-gold-500));
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
 }
-.cc-fila__espera { margin-top: 6px; display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; overflow: hidden; }
+/* 12/12 (hallazgo PO-06): las marcas pasan de línea en vez de ensanchar la fila y cortar la hora en el celular. */
+.cc-fila__espera { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
 
 /* ------------------------------------------------- burbujas de vidrio */
 .cc-burbuja {
@@ -529,18 +530,12 @@ html[data-modo="oscuro"] .cc-campo { box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5
   .cc-adjuntar { transition: none; }
 }
 
-/* 11/12: vistas rápidas de Chats en una sola fila que se desliza de costado (antes, tres renglones). */
+/* 12/12 (hallazgos PO-05 y VITA-10): las vistas rápidas pasan a una segunda línea si no entran. Antes se
+   deslizaban de costado sin flecha y «Todas» y «Más filtros» quedaban escondidos detrás del chat abierto. */
 .cc-filtros-fila {
   display: flex;
-  flex-wrap: nowrap;
-  gap: 6px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-  margin: 0 -0.75rem;
-  padding: 2px 0.75rem;
-  scroll-padding-inline: 0.75rem;
+  flex-wrap: wrap;
+  gap: 8px;
 }
-.cc-filtros-fila::-webkit-scrollbar { display: none; }
 .cc-filtros-fila > .pm-boton { flex: none; white-space: nowrap; }
-.cc-fila__espera > * { white-space: nowrap; flex-shrink: 0; }
+.cc-fila__espera > * { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
