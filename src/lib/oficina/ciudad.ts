@@ -54,6 +54,7 @@ export const PALETA_CIUDAD = {
   vereda: "#34323b",
   granito: "#17161b",
   pasto: "#0c120f",
+  follaje: "#264a3b",
   ladrillo: "#5a2c20",
   ladrilloOscuro: "#3a1d16",
   techoGalpon: "#1d1c22",
@@ -271,7 +272,7 @@ export const PUENTE = { x: -36, ancho: 6 } as const;
 export function faroles(): { x: number; z: number }[] {
   const salida: { x: number; z: number }[] = [];
   for (let x = -170; x <= 210; x += 14) salida.push({ x, z: ORILLA_SUR + 1.6 });
-  for (let x = -16; x <= 16; x += 8) salida.push({ x, z: 34 });
+  for (let x = -16; x <= 16; x += 8) if (x !== 0) salida.push({ x, z: 34 });
   return salida;
 }
 
@@ -362,4 +363,23 @@ export function mismoConjunto(a: readonly string[], b: readonly string[]): boole
   if (a.length !== b.length) return false;
   const s = new Set(a);
   return b.every((x) => s.has(x));
+}
+
+/** Guías de la plaza, independientes de los agentes que reciben tareas. */
+export const GUIAS = [
+  { id: "recepcion", piel: "#cb8c6b", camisa: "#efe9df", pelo: "#302121", nombre: "Inés", rol: "Recepción", modelo: "suit_female", x: -1.75, z: 27.4 },
+  { id: "operaciones", piel: "#8e5942", camisa: "#c1d0d9", pelo: "#251b1a", nombre: "Leo", rol: "Operaciones", modelo: "suit_male", x: 0, z: 27 },
+  { id: "direccion", piel: "#e1ae8b", camisa: "#f3e5cf", pelo: "#69391f", nombre: "Vera", rol: "Dirección", modelo: "suit_female", x: 1.75, z: 27.4 },
+] as const;
+export type Guia = (typeof GUIAS)[number];
+export type Visita = "plaza" | Guia | null;
+
+/** En vertical la cámara se aleja lo justo para que entren las tres personas. */
+export function vistaCostanera(visita: Visita, aspecto: number): PoseCamara {
+  if (!visita) return VISTA_GENERAL;
+  if (visita === "plaza") {
+    const distancia = Math.max(5.7, 5.25 / Math.max(0.2, aspecto));
+    return { pos: [0, 1.85, 27.4 + distancia], mira: [0, 1.08, 27.4] };
+  }
+  return { pos: [visita.x + 0.24, 1.5, visita.z + 3.05], mira: [visita.x, 1.03, visita.z] };
 }

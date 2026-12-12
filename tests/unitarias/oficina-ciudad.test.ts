@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DURACION_VUELO, FERRARIS_TORRE, PALETA_CIUDAD, PUERTA, VISTA_GENERAL, autosPlaya, cercanosConDetalle, mismoConjunto, poseDeVuelo, rutaDeVuelo, suave } from "@/lib/oficina/ciudad";
+import { DURACION_VUELO, FERRARIS_TORRE, PALETA_CIUDAD, PUERTA, VISTA_GENERAL, GUIAS, vistaCostanera, autosPlaya, cercanosConDetalle, mismoConjunto, poseDeVuelo, rutaDeVuelo, suave } from "@/lib/oficina/ciudad";
 import {
   ENTRADA_LOBBY,
   PISOS_OFICINA,
@@ -173,4 +173,20 @@ test("detalle: las más cercanas con modelo completo, el conjunto se compara sin
   assert.ok(!cerca.includes("30"));
   assert.ok(mismoConjunto(["a", "b"], ["b", "a"]));
   assert.ok(!mismoConjunto(["a"], ["a", "b"]));
+});
+
+test("plaza: la cámara deja a los guías dentro del campo de visión y acerca al elegido", () => {
+  assert.equal(vistaCostanera(null, 1), VISTA_GENERAL);
+  assert.equal(new Set(GUIAS.map(g => g.id)).size, GUIAS.length);
+  for (const aspecto of [320 / 820, 360 / 760, 16 / 9]) {
+    const plaza = vistaCostanera("plaza", aspecto);
+    for (const guia of GUIAS) {
+      const semiancho = (plaza.pos[2] - guia.z) * Math.tan(25 * Math.PI / 180) * aspecto;
+      assert.ok(Math.abs(guia.x) + 0.45 < semiancho);
+      const charla = vistaCostanera(guia, aspecto);
+      assert.equal(charla.mira[0], guia.x);
+      assert.equal(charla.mira[2], guia.z);
+      assert.ok(charla.pos[2] > guia.z && charla.pos[2] < plaza.pos[2]);
+    }
+  }
 });

@@ -22,7 +22,7 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { MueblesKenney, type Mueble } from "@/components/cerebro/oficina-reel-mundo";
 import { Flota } from "@/components/oficina/autos-3d";
 import Ciudad, { controlesDeCamara } from "@/components/oficina/ciudad-3d";
-import { cercanosConDetalle, mismoConjunto, type Sede } from "@/lib/oficina/ciudad";
+import { cercanosConDetalle, mismoConjunto, type Guia, type Visita, type Sede } from "@/lib/oficina/ciudad";
 import { estiloDePiso, festejanEnPiso, paseosDelPiso, posicionEnPaseo, reunionDelPiso, type PlantaConDespachos, type EstiloPiso, type Paseo, type Tablero } from "@/lib/oficina/torre-vida";
 import { ALTURA_OJOS } from "@/lib/oficina/recorrido";
 import type { CalidadEscena } from "@/lib/oficina/capacidad";
@@ -79,6 +79,8 @@ export interface Torre3DProps {
   vista: "exterior" | "interior";
   /** Sede hacia la que vuela la cámara desde afuera (null: quieta). */
   vuelo: Sede | null;
+  visita: Visita;
+  hablar: (guia: Guia) => void;
   alElegirSede: (s: Sede) => void;
   alLlegarSede: (s: Sede) => void;
   /** Tablero de captados y ventas (datos reales o «Sin medir»). */
@@ -825,6 +827,11 @@ function Equipamiento({ piso, planta, mats, sombras, paraTuOk }: { piso: PisoTor
       const r = lado === 1 ? Math.PI : 0;
       muebles.push(
         { m: "rugRectangle", x, z, s: 1.15 },
+        { m: "bookcaseClosedWide", x, z: z + 1.63 * lado, r, s: 0.92 },
+        { m: "chairModernCushion", x: x - 1.57, z: z - 0.88 * lado, r: Math.PI / 2, s: 0.86 },
+        { m: "sideTableDrawers", x: x + 1.64, z: z - 0.7 * lado, r: -Math.PI / 2 },
+        { m: "lampRoundTable", x: x - 0.57, z: z - 0.3 * lado, y: 0.77, s: 0.78 },
+        { m: "mug", x: x + 0.58, z: z - 0.15 * lado, y: 0.77 },
         { m: "desk", x, z: z - 0.28 * lado, r },
         { m: "chairDesk", x, z: z + 0.56 * lado, r },
         { m: "laptop", x: x + 0.2, z: z - 0.28 * lado, r, y: 0.77 },
@@ -844,6 +851,8 @@ function Equipamiento({ piso, planta, mats, sombras, paraTuOk }: { piso: PisoTor
       if (m.tipo !== "mostrador") muebles.push({ m: "desk", x: m.x, z: m.z, r: m.r, s: m.tipo === "director" ? 1.25 : 1 });
       muebles.push({ m: "chairDesk", x: p.x, z: p.z, r: m.r + ((i * 37) % 7) * 0.04 - 0.12 });
       if (m.tipo === "escritorio") {
+        const detalle = ["plantSmall1", "mug", "books", "plantSmall3"][i % 4];
+        muebles.push({ m: detalle, x: m.x + fz * 0.57 + fx * 0.14, z: m.z - fx * 0.57 + fz * 0.14, r: m.r, y: alto, s: detalle === "mug" ? 1 : 0.7 });
         muebles.push({ m: "computerKeyboard", x: m.x - fx * 0.16, z: m.z - fz * 0.16, y: alto, r: m.r });
         muebles.push({ m: "computerMouse", x: m.x - fx * 0.18 + fz * 0.35, z: m.z - fz * 0.18 - fx * 0.35, y: alto, r: m.r });
       } else if (m.tipo === "director") muebles.push({ m: "laptop", x: m.x - fx * 0.1, z: m.z - fz * 0.1, y: alto, r: m.r });
@@ -1585,7 +1594,7 @@ function Escena(props: Torre3DProps & { calidad: CalidadEscena }) {
     return (
       <>
         <Suspense fallback={null}>
-          {familia && <Ciudad calidad={calidad} reducido={reducido} pausado={pausado} familia={familia} pisos={PISOS_TORRE.length} vuelo={vuelo} alElegir={alElegirSede} alLlegar={alLlegarSede} />}
+          {familia && <Ciudad visita={props.visita} hablar={props.hablar} calidad={calidad} reducido={reducido} pausado={pausado} familia={familia} pisos={PISOS_TORRE.length} vuelo={vuelo} alElegir={alElegirSede} alLlegar={alLlegarSede} />}
           <Listo alListo={alListo} />
         </Suspense>
         {calidad !== "baja" && <Efectos calidad={calidad} ao={false} />}

@@ -328,7 +328,11 @@ export function conDespachos(piso: PisoTorreId, planta: PlantaPiso) {
     const frente = z - 2 * lado;
     const fondo = z + 2 * lado;
     cajas.push([x - 2.2, fondo - 0.04, x + 2.2, fondo + 0.04], [x - 1, z - 0.88, x + 1, z + 0.88]);
+    // La biblioteca y los asientos quedan fuera de la entrada central.
+    cajas.push([x - 0.95, fondo - lado * 0.35 - 0.35, x + 0.95, fondo - lado * 0.35 + 0.35]);
     for (const i of [-1, 1]) {
+      const mueble = x + i * 1.62;
+      cajas.push([mueble - 0.41, z - lado * 0.8 - 0.44, mueble + 0.41, z - lado * 0.8 + 0.44]);
       const lateral = x + i * 2.2;
       const panel = x + i * 1.5;
       cajas.push([lateral - 0.04, z - 2, lateral + 0.04, z + 2], [panel - 0.7, frente - 0.04, panel + 0.7, frente + 0.04]);

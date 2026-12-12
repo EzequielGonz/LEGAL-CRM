@@ -11,9 +11,10 @@
  * La cámara orbita con límites (arrastrar y rueda) y, al entrar, vuela corto hasta la puerta; con
  * «reducir movimiento» no hay vuelo ni deriva: todo quieto.
  */
-import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { Suspense, memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { MeshReflectorMaterial } from "@react-three/drei";
+import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { MeshReflectorMaterial, useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Flota } from "@/components/oficina/autos-3d";
@@ -31,7 +32,10 @@ import {
   PLAYA,
   PUENTE,
   TORRE_EXT,
-  VISTA_GENERAL,
+  GUIAS,
+  vistaCostanera,
+  type Visita,
+  type Guia,
   alturaTorre,
   autosPlaya,
   cajonesPlaya,
@@ -763,14 +767,161 @@ function orbitaDesde(p: PoseCamara): Orbita {
   return { centro, dist, azim: Math.atan2(v.x, v.z), polar: Math.acos(v.y / dist) };
 }
 
+// La plaza comparte materiales e instancias entre las dos manzanas.
+const ARBOLES = [-1, 1].flatMap(lado => [
+  ...[5.5, 10, 15].map(x => ({ x: lado * x, z: 25.4 })),
+  ...[21, 26, 31, 36].map(x => ({ x: lado * x, z: 30 })),
+  ...[0, 5, 10, 15].map(z => ({ x: lado * 18, z })),
+]);
+
+const Plaza = memo(function Plaza() {
+  const piezas = useMemo(() => {
+    const grupos = new Map<string, Caja[]>();
+    function pieza(color: string, p: Caja["p"], s: Caja["s"]) {
+      const cajas = grupos.get(color) ?? [];
+      cajas.push({ p, s });
+      grupos.set(color, cajas);
+    }
+    // Losas del paseo, juntas de granito, calle de doble mano y pasos peatonales.
+    pieza(C.hormigon, [0, 0.024, 28], [39, 0.04, 11]);
+    for (let i = -9; i <= 9; i++) pieza(C.granito, [i * 2, 0.046, 28], [0.022, 0.004, 11]);
+    for (let z = 24; z <= 33; z += 2) pieza(C.granito, [0, 0.046, z], [39, 0.004, 0.022]);
+    for (let i = -18; i <= 18; i++) pieza(C.lineaPintura, [i * 5, 0.013, 42], [2.5, 0.012, 0.12]);
+    for (const { x, z } of ARBOLES) {
+      pieza(C.vidrioCalido, [x, 1.82, z], [0.19, 2.6, 0.19]);
+      if (z === 25.4) continue;
+      pieza(C.granito, [x, 0.28, z], [1.8, 0.55, 1.8]);
+      pieza(C.follaje, [x, 0.65, z], [1.62, 0.32, 1.62]);
+      pieza(C.farol, [x, 0.15, z + 0.91], [1.45, 0.035, 0.015]);
+    }
+    for (const lado of [-1, 1]) {
+      pieza(C.vereda, [lado * 46, 0.04, 47], [92, 0.08, 1.8]);
+      pieza(C.lineaPintura, [lado * 46, 0.02, 37.2], [92, 0.01, 0.12]);
+      for (let i = 0; i < 8; i++) pieza(C.lineaPintura, [lado * 13, 0.024, 38 + i], [4, 0.012, 0.52]);
+      // Bancos de listones, jardineras y balizas de orientación.
+      for (const x of [5.5, 10, 15]) {
+        pieza(C.granito, [lado * x, 0.35, 25.4], [3.5, 0.65, 1.1]);
+        pieza(C.pasto, [lado * x, 0.72, 25.4], [3.25, 0.24, 0.9]);
+        pieza(C.farol, [lado * x, 0.56, 25.96], [3.36, 0.035, 0.02]);
+        pieza(C.perfil, [lado * x, 0.24, 26.35], [2.5, 0.4, 0.46]);
+        for (let j = 0; j < 4; j++) pieza(C.bronce, [lado * x, 0.48, 26.08 + j * 0.16], [2.85, 0.08, 0.13]);
+      }
+      for (let i = 0; i < 6; i++) pieza(C.oro, [lado * 2.8, 0.05, 23 + i * 1.86], [0.07, 0.01, 0.78]);
+      // Locales a escala de calle con toldos, marcos, vitrinas y luces interiores.
+      for (const [x, z] of [[24, 16], [33, 16], [21, 5]]) {
+        pieza(C.perfil, [lado * x, 2.3, z], [8, 4.6, 8]);
+        pieza(C.aluminio, [lado * x, 4.6, z], [8.4, 0.3, 8.5]);
+        pieza(C.granito, [lado * x, 3.55, z + 4.55], [8.2, 0.16, 1.35]);
+        pieza(C.farol, [lado * x, 3.44, z + 5.18], [8, 0.04, 0.05]);
+        for (let i = -2; i <= 2; i++) {
+          pieza(i === 0 ? C.vidrioTorre : C.bronce, [lado * x + i * 1.48, 1.73, z + 4.04], [1.37, 3.1, 0.06]);
+          pieza(C.ventanaCalida, [lado * x + i * 1.48, 2.96, z + 4.08], [1.35, 0.52, 0.03]);
+        }
+      }
+    }
+    return Array.from(grupos, ([color, items]) => ({
+      items, color, material: [C.farol, C.oro, C.ventanaCalida].some(c => c === color)
+        ? new THREE.MeshBasicMaterial({ color })
+        : new THREE.MeshStandardMaterial({ color, roughness: 0.78 }),
+    }));
+  }, []);
+  useEffect(() => () => piezas.forEach(p => p.material.dispose()), [piezas]);
+  const copas = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const arboles = copas.current;
+    if (!arboles) return;
+    let i = 0;
+    for (const { x, z } of ARBOLES) {
+      for (const d of [-1, 0, 1]) {
+        const altura = d === 0 ? 1.65 : 1.04;
+        arboles.setMatrixAt(i++, new THREE.Matrix4().makeScale(0.96, altura, 1).setPosition(x + d * 0.68, 3.18 + d * 0.29, z));
+      }
+    }
+    arboles.instanceMatrix.needsUpdate = true;
+    arboles.computeBoundingSphere();
+  }, []);
+  return (
+    <group>
+      {piezas.map(p => <Cajas key={p.color} items={p.items} material={p.material} />)}
+      <instancedMesh ref={copas} args={[undefined, undefined, ARBOLES.length * 3]}>
+        <icosahedronGeometry args={[1, 2]} />
+        <meshStandardMaterial color={C.follaje} roughness={0.92} flatShading />
+      </instancedMesh>
+    </group>
+  );
+});
+
+function PersonaPlaza({ guia, visita, quieto, hablar }: { guia: Guia; visita: Visita; quieto: boolean; hablar: (g: Guia) => void }) {
+  const { scene } = useGLTF(`/modelos/oficina/${guia.modelo}.glb`, false, false);
+  const { animations } = useGLTF("/modelos/oficina/animaciones.glb", false, false);
+  const { persona, materiales } = useMemo(() => {
+    const persona = clone(scene);
+    const materiales: THREE.Material[] = [];
+    const tonos: Record<string, string> = {
+      Skin: guia.piel, Shirt: guia.camisa, Hair: guia.pelo, Pants: C.perfil, Black: guia.id === "direccion" ? C.bronce : guia.id === "operaciones" ? C.hormigon : C.vidrioFrio, Face: C.negro,
+    };
+    persona.traverse(o => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const vestir = (m: THREE.MeshStandardMaterial) => {
+        const copia = m.clone();
+        if (tonos[m.name]) copia.color.set(tonos[m.name]);
+        copia.roughness = 0.8;
+        materiales.push(copia);
+        return copia;
+      };
+      o.material = Array.isArray(o.material) ? o.material.map(vestir) : vestir(o.material);
+    });
+    return { persona, materiales };
+  }, [scene, guia]);
+  useEffect(() => () => materiales.forEach(m => m.dispose()), [materiales]);
+  const mixer = useMemo(() => new THREE.AnimationMixer(persona), [persona]);
+  const grupo = useRef<THREE.Group>(null);
+  const activo = guia === visita;
+  useEffect(() => {
+    const clip = animations.find(c => c.name === "Idle");
+    if (clip) mixer.clipAction(clip).play();
+    mixer.setTime(Math.abs(guia.x + 2) * 0.29);
+    return () => { mixer.stopAllAction(); mixer.uncacheRoot(persona); };
+  }, [animations, guia, mixer, persona]);
+  useFrame((_, delta) => {
+    if (!grupo.current) return;
+    const dt = Math.min(delta, 0.05);
+    if (!quieto) mixer.update(dt);
+    const giro = activo ? 0.08 : -guia.x * 0.16;
+    grupo.current.rotation.y = quieto ? giro : THREE.MathUtils.damp(grupo.current.rotation.y, giro, 8, dt);
+  });
+  return (
+    <group position={[guia.x, 0.055, guia.z]} ref={grupo}
+      onClick={e => { e.stopPropagation(); if (e.delta < 6) hablar(guia); }}>
+      <primitive object={persona} scale={0.52} />
+      <mesh position={[0, 0.95, 0]} visible={false}>
+        <boxGeometry args={[1.12, 2, 0.85]} />
+        <meshBasicMaterial />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.45, 0.48, 48]} />
+        <meshBasicMaterial color={activo ? C.oro : C.aluminio} />
+      </mesh>
+    </group>
+  );
+}
+
 const LIMITES = { dist: [40, 160] as const, polar: [1.15, 1.7] as const, azim: 0.9 };
 
-function CamaraExterior({ vuelo, reducido, pausado, alLlegar }: { vuelo: Sede | null; reducido: boolean; pausado: boolean; alLlegar: (s: Sede) => void }) {
+function CamaraExterior({ visita, vuelo, reducido, pausado, alLlegar }: { visita: Visita; vuelo: Sede | null; reducido: boolean; pausado: boolean; alLlegar: (s: Sede) => void }) {
   const { camera, gl } = useThree();
-  const base = useMemo(() => orbitaDesde(VISTA_GENERAL), []);
+  const aspecto = useThree(s => s.size.width / Math.max(1, s.size.height));
+  const base = useMemo(() => orbitaDesde(vistaCostanera(visita, aspecto)), [visita, aspecto]);
+  const limites = useMemo(() => visita
+    ? { dist: [2.55, Math.max(12, base.dist)] as const, polar: [1.13, 1.66] as const, azim: 0.63 }
+    : LIMITES, [base, visita]);
   const objetivo = useRef<Orbita>({ ...base, centro: base.centro.clone() });
   const actual = useRef<Orbita>({ ...base, centro: base.centro.clone() });
   const ultimoToque = useRef(0);
+  useLayoutEffect(() => {
+    objetivo.current = { ...base, centro: base.centro.clone() };
+    ultimoToque.current = performance.now();
+  }, [base]);
   const deriva = useRef<number | null>(null);
   const ruta = useRef<{ ruta: PoseCamara[]; t0: number; sede: Sede } | null>(null);
   const aviso = useRef(alLlegar);
@@ -811,17 +962,17 @@ function CamaraExterior({ vuelo, reducido, pausado, alLlegar }: { vuelo: Sede | 
     return controlesDeCamara(gl.domElement, (dx, dy) => {
       ultimoToque.current = performance.now();
       const o = objetivo.current;
-      o.azim = THREE.MathUtils.clamp(o.azim - dx * 0.0032, base.azim - LIMITES.azim, base.azim + LIMITES.azim);
-      o.polar = THREE.MathUtils.clamp(o.polar - dy * 0.0026, ...LIMITES.polar);
+      o.azim = THREE.MathUtils.clamp(o.azim - dx * 0.0032, base.azim - limites.azim, base.azim + limites.azim);
+      o.polar = THREE.MathUtils.clamp(o.polar - dy * 0.0026, limites.polar[0], limites.polar[1]);
     }, (factor) => {
       ultimoToque.current = performance.now();
       const o = objetivo.current;
-      const d = THREE.MathUtils.clamp(o.dist * factor, ...LIMITES.dist);
+      const d = THREE.MathUtils.clamp(o.dist * factor, limites.dist[0], limites.dist[1]);
       if (d === o.dist) return false;
       o.dist = d;
       return true;
     });
-  }, [gl, base, pausado, vuelo]);
+  }, [gl, base, limites, pausado, vuelo]);
 
   const mira = useMemo(() => new THREE.Vector3(), []);
   useFrame((_, delta) => {
@@ -845,11 +996,12 @@ function CamaraExterior({ vuelo, reducido, pausado, alLlegar }: { vuelo: Sede | 
     // Deriva lenta cuando nadie toca (no con «reducir movimiento»): arranca donde la dejaste y se mueve
     // de a poco, sin volver de golpe a la vista inicial.
     const quieto = performance.now() - ultimoToque.current - 5000;
-    if (!reducido && quieto > 0) {
+    if (!visita && !reducido && quieto > 0) {
       if (deriva.current === null) deriva.current = o.azim;
-      o.azim = THREE.MathUtils.clamp(deriva.current + Math.sin(quieto / 14000) * 0.22, base.azim - LIMITES.azim, base.azim + LIMITES.azim);
+      o.azim = THREE.MathUtils.clamp(deriva.current + Math.sin(quieto / 14000) * 0.22, base.azim - limites.azim, base.azim + limites.azim);
     } else deriva.current = null;
     const k = reducido ? 1 : 1 - Math.exp(-dt * 10);
+    a.centro.lerp(o.centro, k);
     a.azim += (o.azim - a.azim) * k;
     a.polar += (o.polar - a.polar) * k;
     a.dist += (o.dist - a.dist) * k;
@@ -864,6 +1016,8 @@ function CamaraExterior({ vuelo, reducido, pausado, alLlegar }: { vuelo: Sede | 
 // --- Escena exterior ---------------------------------------------------------------------------------------
 
 export interface CiudadProps {
+  visita: Visita;
+  hablar: (guia: Guia) => void;
   calidad: CalidadEscena;
   reducido: boolean;
   pausado: boolean;
@@ -876,7 +1030,7 @@ export interface CiudadProps {
   alLlegar: (s: Sede) => void;
 }
 
-export default function Ciudad({ calidad, reducido, pausado, familia, pisos, vuelo, alElegir, alLlegar }: CiudadProps) {
+export default function Ciudad({ visita, hablar, calidad, reducido, pausado, familia, pisos, vuelo, alElegir, alLlegar }: CiudadProps) {
   const { scene, gl } = useThree();
   const enfrente = useMemo(torresDeEnfrente, []);
   const atras = useMemo(manzanasDeAtras, []);
@@ -915,6 +1069,7 @@ export default function Ciudad({ calidad, reducido, pausado, familia, pisos, vue
     [suelo],
   );
   const sombrasAutos = useMemo(() => autos.map((a) => ({ x: a.x, z: a.z, s: 2.6, l: 5.4, r: a.r })), [autos]);
+  const sombrasGuias = useMemo(() => GUIAS.map(g => ({ x: g.x, z: g.z, s: 0.85, l: 1.35 })), []);
 
   // Ambiente para el brillo de la pintura y niebla larga, solo mientras se ve la costanera.
   useEffect(() => {
@@ -951,12 +1106,18 @@ export default function Ciudad({ calidad, reducido, pausado, familia, pisos, vue
       <Bloques bloques={enfrente} opciones={opEnfrente} colores={coloresEnfrente} />
       <Bloques bloques={atras} opciones={opAtras} colores={coloresAtras} />
       <Puerto />
+      <Plaza />
+      <Suspense fallback={null}>
+        {GUIAS.map(guia => <PersonaPlaza key={guia.id} guia={guia} visita={visita} quieto={reducido || pausado} hablar={hablar} />)}
+      </Suspense>
+      <pointLight position={[0, 3.8, 30]} intensity={32} distance={10} color={C.ventanaCalida} />
       <Torre pisos={pisos} familia={familia} alElegir={alElegir} />
       <Oficina familia={familia} alElegir={alElegir} />
       <Faroles puntos={puntosFaroles} />
       <Discos puntos={sombrasAutos} material={suelo.sombra} y={0.035} />
+      <Discos puntos={sombrasGuias} material={suelo.sombra} y={0.052} />
       <Flota autos={autos} />
-      <CamaraExterior vuelo={vuelo} reducido={reducido} pausado={pausado} alLlegar={alLlegar} />
+      <CamaraExterior visita={visita} vuelo={vuelo} reducido={reducido} pausado={pausado} alLlegar={alLlegar} />
     </group>
   );
 }
