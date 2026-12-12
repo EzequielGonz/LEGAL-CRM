@@ -2,9 +2,9 @@ import { cache } from "react";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import "./cerebro.css";
-import "./centro.css";
 import "./funcional.css";
 import "./bitacora.css";
+import "./universo.css";
 import { requirePageSession } from "@/lib/acceso/pagina";
 import { conTope } from "@/lib/cifras/memoria";
 import { CerebroVista } from "@/components/cerebro/cerebro-vista";
@@ -25,6 +25,7 @@ import { resumenPresupuesto } from "@/lib/presupuesto/servidor";
 import { etapaDe, ETIQUETA_ETAPA } from "@/lib/oficina/reglas";
 import { leerBitacora } from "@/lib/cerebro/nucleo/bitacora-servidor";
 import { BitacoraComun } from "@/components/cerebro/bitacora-comun";
+import { inicioDiaArgentino, leerUniversoCerebro } from "@/lib/cerebro/universo-servidor";
 
 export const metadata = { title: "Cerebro del negocio" };
 export const dynamic = "force-dynamic";
@@ -75,7 +76,7 @@ async function contarContactos(): Promise<number | null> {
 export default async function CerebroPage() {
   const sesion = await requirePageSession();
   if (!sesion.ok) return sesion.fallback;
-  const [semana, contactos, salud, pedidos, rubros, oficina, aprendido, propuestas, grafo, pendientes, abiertas, seguimientos, presupuesto, informes, bitacora] = await Promise.all([
+  const [semana, contactos, salud, pedidos, rubros, oficina, aprendido, propuestas, grafo, pendientes, abiertas, seguimientos, presupuesto, informes, bitacora, universo] = await Promise.all([
     leerSemana(),
     contarContactos(),
     // 4/12: con las líneas de Wasender, igual que /salud y la barra.
@@ -93,7 +94,11 @@ export default async function CerebroPage() {
     leerInformes(6).catch(() => ({ disponible: false, items: [] })),
     // 11/12 (orden 22): «Lo que hizo cada uno», la bitácora común (null si falta la 0709).
     leerBitacora(10).catch(() => ({ disponible: false, entradas: [], aviso: undefined })),
+    // 12/12 (pedido del dueño: «la pantalla del cerebro tiene que ser wow, como un universo»): lo que
+    // decidió el Cerebro (0711), el interruptor de cada rubro y las acciones del arnés (0710).
+    conTope(leerUniversoCerebro().catch(() => null), TOPE_CEREBRO_MS, null),
   ]);
+  const ahora = new Date();
   return (
     <CerebroVista
       fuentes={FUENTES_CEREBRO}
@@ -113,7 +118,10 @@ export default async function CerebroPage() {
       seguimientos={seguimientos}
       gasto={presupuesto ? { porcentajeMes: presupuesto.porcentajeMes, mesUsd: presupuesto.mesUsd, topeMesUsd: presupuesto.config.mensualUsd } : null}
       informes={informes.disponible ? informes.items.map((i) => ({ id: i.id, semana: i.semana, version: i.version, titulo: i.titulo, texto: i.texto, origen: i.origen })) : null}
-      ahora={new Date().toISOString()}
+      ahora={ahora.toISOString()}
+      universo={universo ?? { ordenes: null, votos: null, arnesRubro: null, acciones: null }}
+      bitacoraFilas={bitacora.disponible ? bitacora.entradas : null}
+      inicioDia={inicioDiaArgentino(ahora)}
       bitacora={<BitacoraComun entradas={bitacora.disponible ? bitacora.entradas : null} aviso={bitacora.aviso} />}
     />
   );

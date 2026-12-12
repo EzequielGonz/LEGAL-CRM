@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as PE, type ReactNode } from "react";
-import { EsferaCerebro } from "@/components/cerebro/escena-cerebro";
+import { EsferaCerebro } from "@/components/cerebro/archivo/escena-cerebro";
 import { BarraMando } from "@/components/cerebro/barra-mando";
-import { Cartel, Circulo, Cuenta } from "@/components/cerebro/bento-cerebro";
+import { Cartel, Circulo, Cuenta } from "@/components/cerebro/archivo/bento-cerebro";
 import { PANTALLAS, ajustar, giroHacia, indiceAlFrente, pantallaDeAncla, paso, posicion, radioAnillo, type IdPantalla } from "@/lib/cerebro/anillo";
 import { formatoNumero } from "@/lib/premium/anillo";
 
