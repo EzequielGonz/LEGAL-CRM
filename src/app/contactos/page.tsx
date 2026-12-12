@@ -7,7 +7,7 @@ import { MarcoPerfil } from "@/components/perfiles/marco-perfil";
 import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { indicadorPorClave, rubroIdDe } from "@/lib/indicadores";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
-import { ETAPAS, TAMANO_PAGINA_CONTACTOS, VISTAS_CONTACTOS, enlaceContactos, filtrosActivos, parsearFiltros } from "@/lib/contactos/consulta";
+import { ETAPAS, TAMANO_PAGINA_CONTACTOS, VISTAS_CONTACTOS, enlaceContactos, estadoListaContactos, parsearFiltros } from "@/lib/contactos/consulta";
 import { contarEtapas, listarContactos } from "@/lib/contactos/servidor";
 import { Anillo, Tarjeta } from "@/components/premium";
 import { Pager } from "@/components/ui/pager";
@@ -93,28 +93,29 @@ async function Etapas({ slug, rubroId, activa, filtros }: { slug: SlugPerfil; ru
 }
 
 async function Lista({ slug, rubroId, filtros }: { slug: SlugPerfil; rubroId: string; filtros: ReturnType<typeof parsearFiltros> }) {
-  const { filas, total, error } = await listarContactos(rubroId, filtros);
+  const resultado = await listarContactos(rubroId, filtros);
+  const { filas, total, error } = resultado;
   const aqui = enlaceContactos("/contactos", slug, filtros);
   const csv = new URLSearchParams(aqui.split("?")[1]);
   csv.delete("pagina");
-  const hay = filtrosActivos(filtros) > 0;
+  const estado = estadoListaContactos(filtros, resultado);
   const esperan = filtros.vista === "esperan";
   return (
     <section aria-labelledby="ct-resultado" className="ct-resultado">
       <h2 id="ct-resultado" className="ct-sub" aria-live="polite">
-        {error ? "No se pudo leer la lista" : `${total.toLocaleString("es-AR")} ${total === 1 ? "persona" : "personas"}${esperan ? (total === 1 ? " espera a una persona" : " esperan a una persona") : ""}${hay ? " con estos filtros" : ""}`}
+        {estado.encabezado}
       </h2>
-      {error ? (
+      {estado.tipo === "error" ? (
         <div role="alert" className="ct-vacio">
           <p className="ct-vacio__t">No se pudo leer ({error}).</p>
           <p>No es «cero»: volvé a intentar.</p>
-          <Link prefetch={false} href={aqui} className="pm-boton pm-boton--primario">Reintentar</Link>
+          <Link prefetch={false} href={aqui} className="pm-boton pm-boton--primario">{estado.accion}</Link>
         </div>
-      ) : filas.length === 0 ? (
+      ) : estado.tipo !== "lista" ? (
         <div className="ct-vacio">
-          <p className="ct-vacio__t">{hay ? "Nadie coincide con estos filtros" : esperan ? "Nadie espera a una persona ahora" : "Todavía no hay contactos en este perfil"}</p>
-          <p>{hay ? "Probá con otro nombre, otra etapa o quitá los filtros." : esperan ? "Cuando alguien pida hablar con una persona, aparece acá." : "Cuando se cargue una base o alguien escriba, aparece acá."}</p>
-          {hay ? <Link prefetch={false} href={`/contactos?perfil=${slug}`} className="pm-boton pm-boton--secundario">Quitar los filtros</Link> : null}
+          <p className="ct-vacio__t">{estado.titulo}</p>
+          <p>{estado.ayuda}</p>
+          {estado.tipo === "sin_coincidencias" ? <Link prefetch={false} href={`/contactos?perfil=${slug}`} className="pm-boton pm-boton--secundario">{estado.accion}</Link> : null}
           {esperan ? <Link prefetch={false} href={enlaceContactos("/contactos", slug, filtros, { vista: "todos" })} className="pm-boton pm-boton--secundario">Ver todos los contactos</Link> : null}
         </div>
       ) : (

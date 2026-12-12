@@ -196,6 +196,34 @@ export function filtrosActivos(f: FiltrosContactos): number {
   return [f.q, f.etapa, f.origen, f.area, f.desde, f.hasta].filter(Boolean).length;
 }
 
+/** El total de una lectura fallida no representa una búsqueda sin coincidencias. */
+export function estadoListaContactos(f: FiltrosContactos, resultado: { total: number; filas: readonly unknown[]; error: string | null }) {
+  const { total, filas, error } = resultado;
+  if (error) return { tipo: "error" as const, encabezado: "No se pudo leer la lista", accion: "Reintentar" };
+
+  const hay = filtrosActivos(f) > 0;
+  const esperan = f.vista === "esperan";
+  const personas = total === 1 ? "persona" : "personas";
+  const espera = total === 1 ? " espera a una persona" : " esperan a una persona";
+  const encabezado = `${total.toLocaleString("es-AR")} ${personas}${esperan ? espera : ""}${hay ? " con estos filtros" : ""}`;
+  if (filas.length) return { tipo: "lista" as const, encabezado };
+  if (hay) {
+    return {
+      tipo: "sin_coincidencias" as const,
+      encabezado,
+      titulo: "Nadie coincide con estos filtros",
+      ayuda: "Probá con otro nombre, otra etapa o quitá los filtros.",
+      accion: "Quitar los filtros",
+    };
+  }
+  return {
+    tipo: "vacia" as const,
+    encabezado,
+    titulo: esperan ? "Nadie espera a una persona ahora" : "Todavía no hay contactos en este perfil",
+    ayuda: esperan ? "Cuando alguien pida hablar con una persona, aparece acá." : "Cuando se cargue una base o alguien escriba, aparece acá.",
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Etapa que se muestra en cada fila
 // ---------------------------------------------------------------------------

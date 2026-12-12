@@ -159,6 +159,13 @@ export function esFuenteResultado(v: unknown): v is FuenteResultado {
   return typeof v === "string" && (FUENTES_RESULTADO as readonly string[]).includes(v);
 }
 
+/** El formulario recibe el rechazo HTTP de la API o queda sin respuesta si falla la conexión. */
+export function avisoResultadoPosterior(respuesta: Pick<Response, "ok" | "status"> | null, error?: string | null) {
+  if (!respuesta) return { ok: false, text: "No se pudo guardar: sin conexión. No se registró nada." };
+  if (!respuesta.ok) return { ok: false, text: error ?? `No se pudo guardar (error ${respuesta.status}).` };
+  return { ok: true, text: "Guardado." };
+}
+
 /**
  * Validación del registro de un resultado posterior. Es otra dimensión:
  * nunca toca la captación ni la derivación, y nunca inicia una secuencia
