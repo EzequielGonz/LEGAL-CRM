@@ -104,7 +104,7 @@ export interface EntregaTorre {
   titulo: string;
   /** Cuándo (ISO) o null si no se sabe. */
   at: string | null;
-  /** «Esperando tu OK», «Aprobada»… */
+  /** «En auditoría», «Esperando tu OK», «Aprobada»… */
   estado: string;
 }
 
@@ -292,7 +292,7 @@ export function resumenPiso(agentes: AgenteTorre[], piso: PisoTorreId): { person
  */
 export function ultimaEntrega(a: AgenteTorre, tareas: TareaOficina[], motor: EstadoMotor | null): EntregaTorre | null {
   const delMotor = motor?.entregas.find((e) => e.productor === a.id || e.productor === a.nombre);
-  if (delMotor) return { titulo: delMotor.titulo, at: delMotor.at, estado: "Esperando tu OK" };
+  if (delMotor) return { titulo: delMotor.titulo, at: delMotor.at, estado: "En auditoría" };
   if (!a.area) return null;
   const propias = (a.rubro ? tareasDeRubro(tareas, a.rubro) : tareas.filter((t) => t.area === a.area || t.ruta.includes(a.area!)))
     .filter((t) => t.estado === "lista")
