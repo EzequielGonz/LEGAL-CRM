@@ -1,6 +1,8 @@
 /**
- * Salidas de la empresa (11/12): todo lo que produce va a «Para tu OK». Nada sale a producción, a la
- * base, a prospectos, a campañas ni a redes sin el botón del dueño. Nada se borra: se archiva con motivo.
+ * Salidas de la empresa (11/12; 12/12): lo interno lo hace sola; campañas, recontactos, plantillas,
+ * publicaciones y versiones del bot salen solas SOLO si las deja pasar el arnés (`arnes.ts`, ORDENES 11,
+ * 17 y 21); el resto (publicar código, base de producción, borrar, gastar fuera de tope) sigue con el
+ * botón del dueño. Nada se borra: se archiva con motivo.
  *
  * Acá viven:
  *  - la lista de acciones que la empresa puede hacer sola (todas internas) y las que piden botón;
@@ -15,6 +17,7 @@ import { pareceDatoPersonal } from "@/lib/bandeja-claude";
 import { pisoPorId, NOMBRE_TIPO, type RolEmpresa, type TipoTrabajo } from "./organigrama";
 import { NOMBRE_FUENTE, type Candidato } from "./fuentes";
 import { nombreRubro } from "./director";
+import { evaluarAccion, type AccionArnes, type EntradaArnes } from "./arnes";
 
 // --- Nada sale sin botón ------------------------------------------------------------------------
 
@@ -38,15 +41,12 @@ export const ACCIONES_CON_BOTON = [
   "escribir_base_produccion",
   "enviar_mensaje",
   "contactar_prospecto",
-  "lanzar_campana",
-  "publicar_en_redes",
   "programar_en_metricool",
-  "cambiar_bot",
   "gastar_fuera_de_tope",
   "borrar",
 ] as const;
 
-export type AccionEmpresa = (typeof ACCIONES_SIN_BOTON)[number] | (typeof ACCIONES_CON_BOTON)[number];
+export type AccionEmpresa = (typeof ACCIONES_SIN_BOTON)[number] | (typeof ACCIONES_CON_BOTON)[number] | AccionArnes;
 
 /** ¿Hace falta el botón del dueño? Cualquier acción que no esté en la lista interna, sí (también las desconocidas). */
 export function necesitaBoton(accion: string): boolean {
@@ -63,6 +63,20 @@ export class SalidaSinBotonError extends Error {
 /** Guardia que el motor llama antes de cada paso: si la acción pide botón, corta. */
 export function exigirSinBoton(accion: string): void {
   if (necesitaBoton(accion)) throw new SalidaSinBotonError(accion);
+}
+
+export class ArnesError extends Error {
+  constructor(motivo: string) {
+    super(`El arnés frenó la acción: ${motivo}`);
+    this.name = "ArnesError";
+  }
+}
+
+/** Guardia de las acciones hacia afuera: solo pasan si el arnés las deja. Devuelve el cupo permitido. */
+export function exigirArnes(e: EntradaArnes): { cupo: number | null; aviso: string | null } {
+  const d = evaluarAccion(e);
+  if (!d.permitida) throw new ArnesError(d.motivo);
+  return { cupo: d.cupo, aviso: d.aviso };
 }
 
 // --- Alcance y rubro ----------------------------------------------------------------------------
