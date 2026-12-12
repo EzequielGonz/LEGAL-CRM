@@ -14,7 +14,7 @@ export default async function AgentesPage(props: { searchParams: Promise<{ pesta
       areas={["civil", "penal"]}
       volver="/agentes"
       pestana={pestana ?? null}
-      descripcion="Civil atiende la línea y también las consultas penales: las marca para derivarlas al abogado penal."
+      descripcion="Civil atiende la línea y responde también las consultas penales: las marca para derivarlas al abogado penal."
     />
   );
 }
