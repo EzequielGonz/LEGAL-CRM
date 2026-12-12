@@ -107,3 +107,11 @@ test("07 más de 3000 mensajes de un chat dejan lugar al otro chat en la siguien
     await db.close();
   }
 });
+
+import { anuncioResultados } from "@/lib/paleta-busqueda";
+
+test("08 el anuncio distingue una búsqueda fallida y conserva las opciones locales", () => {
+  assert.match(anuncioResultados(0, false, true), /falló/);
+  assert.match(anuncioResultados(2, false, true), /2 opciones locales/);
+  assert.match(anuncioResultados(0, false), /No encontré/);
+});
