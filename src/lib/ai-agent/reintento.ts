@@ -21,6 +21,17 @@ export function esFallaTransitoria(err: unknown): boolean {
   return /timeout|ECONNRESET|ETIMEDOUT|fetch failed|network|socket|UNAVAILABLE|RESOURCE_EXHAUSTED|overloaded/i.test(String(e?.message ?? e));
 }
 
+/**
+ * 12/12 (orden 19, tarea 1 del traspaso): ¿vale la pena repetir el turno con
+ * Claude de respaldo en vez de Gemini? Más amplio que `esFallaTransitoria`:
+ * acá también entra el 402 sin crédito (ahí no tiene sentido reintentar con el
+ * mismo Gemini, pero sí responder con otro proveedor). Pura.
+ */
+export function debeProbarClaude(err: unknown): boolean {
+  if (esFaltaDeCreditoGemini(err)) return true;
+  return esFallaTransitoria(err);
+}
+
 export class TiempoAgotadoError extends Error {
   constructor(ms: number) {
     super(`El modelo no respondió en ${Math.round(ms / 1000)} segundos.`);

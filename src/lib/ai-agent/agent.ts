@@ -47,12 +47,17 @@ import { textoDeEvidencia, type MensajeParaEvidencia } from "@/lib/captacion/evi
 import { buscarPruebaEnHistorial, notaSinPrueba, validarPruebaDeCaptacion, type PruebaDeCaptacion } from "@/lib/captacion/prueba";
 import type { RubroSlug } from "@/lib/captacion/reglas";
 import { registrarTurno } from "@/lib/experimento/servicio";
-import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
+import { chequearTopeGemini, chequearTopeClaude } from "@/lib/presupuesto/servidor";
+import { anotarGastoClaude } from "@/lib/presupuesto/llamada";
 import { MARCA_TOPE_GASTO } from "@/lib/presupuesto/reglas";
+import { claude, hayClaveClaude, mensajeErrorClaude, resolverModeloClaude } from "@/lib/claude/cliente";
+import { parametrosDeModelo } from "@/lib/claude/modelos";
+import { contenidosGeminiAClaude, declaracionesAHerramientas, partesGeminiDeClaude } from "@/lib/claude/mensajes";
+import { usoDeRespuesta } from "@/lib/claude/precios";
 import { instruccionesDeRol } from "@/lib/agentes/roles";
 import { buildSystemPrompt, criterioDelRubro, REGLAS_ESTRICTAS } from "./prompt";
 import { GUIA_CAPTACION_Y_CIERRE } from "@/lib/agentes/guia-cierre";
-import { conTiempoYReintento, esFallaTransitoria, MARCA_FALLA_MODELO } from "@/lib/ai-agent/reintento";
+import { conTiempoYReintento, debeProbarClaude, esFallaTransitoria, MARCA_FALLA_MODELO } from "@/lib/ai-agent/reintento";
 import { marcaDeTiempo } from "@/lib/agentes/tiempo-historial";
 import { modoDelContacto } from "@/lib/agentes/entrante";
 import { historialConPlantillas } from "@/lib/agentes/historial-servidor";
@@ -97,25 +102,94 @@ export type ModeloAgente = (req: {
   modelo?: string;
 }) => Promise<{ parts: Part[]; tokensEntrada?: number; tokensSalida?: number; tokensRazonamiento?: number; modeloRespuesta?: string | null }>;
 
+/**
+ * 12/12 (orden 19, tarea 1 del traspaso): Claude de respaldo cuando Gemini no
+ * puede responder (402 sin crédito, 429, 5xx o tiempo agotado). Una sola
+ * llamada, con el mismo historial y las mismas herramientas (convertidas al
+ * formato de Anthropic con las funciones de ./mensajes) y devuelta en partes
+ * al estilo de Gemini para que el resto del turno (el bucle de herramientas de
+ * runAgentTurnCon) siga igual sea cual sea el proveedor que respondió. Pasa
+ * por el tope de gasto de Claude (el mismo de toda la cuenta) y anota el gasto
+ * con origen «bots». Lanza si no hay clave, si el tope está alcanzado o si
+ * Claude tampoco responde: quien llama decide qué hacer (modeloGemini sigue
+ * con el error original de Gemini).
+ */
+const TIEMPO_CLAUDE_RESPALDO_MS = 20_000;
+
+const modeloClaude = async (req: { contents: Content[]; systemInstruction: string; tools: unknown[] }): Promise<Awaited<ReturnType<ModeloAgente>>> => {
+  if (!hayClaveClaude()) throw new Error("Claude de respaldo: falta la clave de Claude en Vercel.");
+  const tope = await chequearTopeClaude();
+  if (tope.bloquea) throw new Error(`Claude de respaldo: ${tope.motivo}`);
+  const opcion = await resolverModeloClaude();
+  if (!opcion) throw new Error("Claude de respaldo: la cuenta no tiene modelos disponibles.");
+  const params = parametrosDeModelo(opcion, null, 2048);
+  const mensajes = contenidosGeminiAClaude(req.contents, { imagenes: opcion.imagenes, pdf: opcion.pdf });
+  const herramientas = declaracionesAHerramientas(req.tools);
+  const inicio = Date.now();
+  try {
+    const r: any = await claude().messages.create(
+      {
+        model: opcion.id,
+        ...params,
+        system: req.systemInstruction,
+        messages: mensajes,
+        ...(herramientas.length > 0 ? { tools: herramientas, tool_choice: { type: "auto" } } : {}),
+      } as any,
+      { timeout: TIEMPO_CLAUDE_RESPALDO_MS, maxRetries: 0 }
+    );
+    const uso = usoDeRespuesta(r.usage);
+    const parts = partesGeminiDeClaude(r.content ?? []) as unknown as Part[];
+    const huboRespuesta = parts.some((p) => (typeof p.text === "string" && p.text.trim()) || p.functionCall);
+    await anotarGastoClaude({ origen: "bots", modelo: opcion.id, precio: opcion.precio, uso, latenciaMs: Date.now() - inicio, resultado: huboRespuesta ? "enviado" : "sin_texto" });
+    return {
+      parts,
+      tokensEntrada: uso.entrada + uso.cacheEscritura + uso.cacheLectura,
+      tokensSalida: uso.salida,
+      tokensRazonamiento: 0,
+      modeloRespuesta: opcion.id,
+    };
+  } catch (err) {
+    await anotarGastoClaude({ origen: "bots", modelo: opcion.id, precio: opcion.precio, uso: { entrada: 0, salida: 0 }, latenciaMs: Date.now() - inicio, resultado: "error", error: mensajeErrorClaude(err) });
+    throw err;
+  }
+};
+
 const modeloGemini: ModeloAgente = async ({ contents, systemInstruction, tools, modelo }) => {
   // 15/11: tiempo máximo de 20 s y un reintento (ver ./reintento).
-  const response = await conTiempoYReintento(
-    () =>
-      gemini().models.generateContent({
-        model: modelo || identificadorModelo(),
-        contents,
-        config: { systemInstruction, tools: [{ functionDeclarations: tools as any }] },
-      }),
-    { debeReintentar: esFallaTransitoria }
-  );
-  const u: any = (response as any).usageMetadata ?? {};
-  return {
-    parts: response.candidates?.[0]?.content?.parts ?? [],
-    tokensEntrada: u.promptTokenCount ?? 0,
-    tokensSalida: u.candidatesTokenCount ?? 0,
-    tokensRazonamiento: u.thoughtsTokenCount ?? 0,
-    modeloRespuesta: (response as any).modelVersion ?? null,
-  };
+  try {
+    const response = await conTiempoYReintento(
+      () =>
+        gemini().models.generateContent({
+          model: modelo || identificadorModelo(),
+          contents,
+          config: { systemInstruction, tools: [{ functionDeclarations: tools as any }] },
+        }),
+      { debeReintentar: esFallaTransitoria }
+    );
+    const u: any = (response as any).usageMetadata ?? {};
+    return {
+      parts: response.candidates?.[0]?.content?.parts ?? [],
+      tokensEntrada: u.promptTokenCount ?? 0,
+      tokensSalida: u.candidatesTokenCount ?? 0,
+      tokensRazonamiento: u.thoughtsTokenCount ?? 0,
+      modeloRespuesta: (response as any).modelVersion ?? null,
+    };
+  } catch (err) {
+    // 12/12 (orden 19, tarea 1): Gemini sin crédito, saturado o sin responder a
+    // tiempo. Se anota el 402 igual (Hoy y Salud lo siguen mostrando aunque el
+    // bot responda por Claude) y se repite el turno con Claude de respaldo. Sin
+    // clave de Claude o con su tope alcanzado, sigue el error original de
+    // Gemini: nada cambia para el bot respecto de antes de esta tarea.
+    void marcarSinCreditoIA(err).catch(() => {});
+    if (debeProbarClaude(err)) {
+      try {
+        return await modeloClaude({ contents, systemInstruction, tools });
+      } catch (errClaude) {
+        console.error("[agente] Claude de respaldo no pudo responder; sigue el error de Gemini:", (errClaude as any)?.message ?? errClaude);
+      }
+    }
+    throw err;
+  }
 };
 
 let _modelo: ModeloAgente = modeloGemini;
