@@ -140,7 +140,7 @@ export function TarjetaCampana({ c, f, m, basePath, orden, rubro, texto }: { c: 
           {preparando ? "Dejar lista" : "Ver cómo va"}
         </Boton>
         <span className="solo-avanzado">
-          <DeleteCampaignButton campaignId={c.id} campaignName={c.name} archived={!!c.archived_at} />
+          <DeleteCampaignButton perfil={perfilDe(basePath)} campaignId={c.id} campaignName={c.name} archived={!!c.archived_at} />
         </span>
       </div>
     </Tarjeta>

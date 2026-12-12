@@ -1,3 +1,4 @@
+import { esUuid } from "@/lib/rutas/comprobar";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { detainedContactIds } from "@/lib/detention";
@@ -105,6 +106,7 @@ export function validarSeleccion(ids: string[], filas: { id: string; rubro_id: s
 }
 
 export async function contactPriorities(ids: string[], area: string): Promise<Map<string, number>> {
+  if (!ids.every(id => typeof id === "string" && esUuid(id))) throw new SeleccionInvalida("La selección contiene identificadores inválidos.");
   const juridico = esJuridico(area);
   const supabase = createAdminClient();
   const out = new Map<string, number>();

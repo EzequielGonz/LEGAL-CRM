@@ -11,10 +11,12 @@ import { ENTRENAMIENTO, ETIQUETA_RESULTADO, RESULTADOS_SEMANA, estadoEntrenamien
  */
 export function EntrenamientoCampana({
   campaignId,
+  perfil,
   entrenamientoDesde,
   resultado,
 }: {
   campaignId: string;
+  perfil: string;
   entrenamientoDesde: string | null;
   resultado: string | null;
 }) {
@@ -29,7 +31,7 @@ export function EntrenamientoCampana({
     const res = await fetch(`/api/campaigns/${campaignId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(cuerpo),
+      body: JSON.stringify({ ...cuerpo, perfil }),
     });
     const data = await res.json().catch(() => ({}));
     setGuardando(null);
