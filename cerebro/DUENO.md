@@ -87,6 +87,8 @@ Corto, en minúscula, con errores de tipeo; muchas órdenes en un mensaje: conte
 
 10. Subagentes: usarlos para repartir el trabajo, con modelo y esfuerzo más chicos a criterio de Claude según la tarea («usa subagentes que te ayuden… con menor modelo a tu criterio, y esfuerzo también», 05/12). Lo de criterio sigue en el modelo de primer nivel y Claude audita todo (ORDENES 4).
 
+10. Revisión: solo bugs y errores; no hace falta revisar todo ni mandar el antes y después, él va mirando el panel («no hace falta que revises todo todo… solo busca bugs y errores, el antes y despues ahorremoslo», 12/12).
+
 ## Reglas del negocio que no se negocian
 
 - El bot nunca da precios (ni números, rangos ni cuotas); puede explicar de qué depende un valor.
