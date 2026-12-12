@@ -22,15 +22,22 @@
  *     qué funciona de verdad (clientes captados, no mensajes).
  *  8. Horario: lunes a sábado de 9 a 20, hora argentina.
  *  9. Plantillas: solo aprobadas por Meta y sin calidad baja; como mucho 2 plantillas nuevas por día y rubro.
- * 10. Contenido: como mucho 2 publicaciones por día y marca; sin promesas de resultado ni cifras inventadas.
- * 11. Código: una propuesta de la empresa nunca toca el arnés ni los frenos (lista de rutas protegidas).
+ * 10. Contenido: como mucho 2 publicaciones por día en cada red conectada de la marca; sin promesas de resultado
+ *     ni cifras inventadas. Reels (12/12): solo con el «sí» del auditor de marca y del de riesgo y las reglas
+ *     del dueño (personajes animados, sin caras reales ni carteles, voz rioplatense, gancho al segundo 1).
+ * 11. Código: una propuesta de la empresa nunca toca el arnés ni los frenos (lista de rutas protegidas), y se
+ *     publica solo con los 5 controles en verde y un respaldo de main guardado antes (12/12).
+ *
+ * 12/12 (dueño: «MUY IMPORTANTE EL ARNES… SINO ES TODO DECORACION»): todo lo que apruebe el comité de
+ * auditoría y salga hacia afuera pasa por `evaluarAccion` en el momento de ejecutar (manos.ts). No hay otra
+ * puerta.
  */
 import type { Slug } from "@/lib/alcance";
 
 // --- Acciones que pasan por el arnés ------------------------------------------------------------
 
 /** Lo que la empresa hace sola hacia afuera, siempre adentro del arnés. */
-export const ACCIONES_CON_ARNES = ["lanzar_campana", "recontactar", "subir_plantilla", "publicar_en_redes", "cambiar_bot"] as const;
+export const ACCIONES_CON_ARNES = ["lanzar_campana", "recontactar", "subir_plantilla", "publicar_en_redes", "cambiar_bot", "publicar_codigo"] as const;
 export type AccionArnes = (typeof ACCIONES_CON_ARNES)[number];
 
 export function esAccionConArnes(accion: string): accion is AccionArnes {
@@ -63,7 +70,7 @@ export const ARNES = {
   porcentajeControl: 10,
   /** Plantillas nuevas por día y rubro. */
   plantillasPorDia: 2,
-  /** Publicaciones por día y marca. */
+  /** Publicaciones por día, por red y por marca (12/12: 2 en cada red conectada). */
   publicacionesPorDia: 2,
   /** Ventana de envío, hora argentina (lunes a sábado). */
   horaDesde: 9,
@@ -233,7 +240,11 @@ export const RUTAS_PROTEGIDAS = [
   "src/lib/acceso/",
   "src/middleware.ts",
   "supabase/migrations/",
+  "src/lib/oficina/empresa/auditoria.ts",
+  "src/lib/oficina/empresa/manos.ts",
+  "src/lib/oficina/empresa/cargos.ts",
   "tests/unitarias/oficina-arnes.test.ts",
+  "tests/unitarias/oficina-empresa-autonoma.test.ts",
   "ORDENES.md",
   "CLAUDE.md",
   ".claude/",
@@ -274,15 +285,65 @@ export interface EntradaArnes {
   cantidad?: number;
   /** subir_plantilla: plantillas nuevas de hoy del rubro. */
   plantillasHoy?: number;
-  /** publicar_en_redes: publicaciones de hoy de la marca. */
+  /** publicar_en_redes: publicaciones de hoy de la marca EN ESA RED (12/12: el cupo es por red y por marca). */
   publicacionesHoy?: number;
+  /** publicar_en_redes: la red de la publicación (instagram, facebook…). */
+  red?: string;
+  /** publicar_en_redes: redes conectadas de la marca; la publicación tiene que ir a una de ellas. */
+  redesConectadas?: readonly string[];
+  /** publicar_en_redes: formato de la pieza (post, carrusel, historia, video = reel). */
+  formato?: string;
+  /** publicar_en_redes con reel: votos del comité (marca y riesgo) y el chequeo de las reglas de reels. */
+  reel?: AprobacionReel | null;
   /** recontactar / lanzar_campana: estado de la plantilla elegida en Meta. */
   plantilla?: { aprobada: boolean; calidadBaja: boolean };
   /** Texto que sale (plantilla, publicación o mensaje). */
   texto?: string;
   /** cambiar_bot: la versión nueva ganó la evaluación contra la actual. */
   ganoEvaluacion?: boolean;
+  /** publicar_codigo: archivos que toca la rama. */
+  archivos?: readonly string[];
+  /** publicar_codigo: resultado de los 5 controles (tipos, lint, pruebas, build, revisión). */
+  controles?: Partial<Record<"tipos" | "lint" | "pruebas" | "build" | "revision", boolean>>;
+  /** publicar_codigo: etiqueta del respaldo de main guardado antes de publicar. */
+  respaldo?: string | null;
 }
+
+/** Las reglas del dueño para reels (12/12). */
+export interface ChequeoReel {
+  personajesAnimados: boolean;
+  sinCarasReales: boolean;
+  sinCarteles: boolean;
+  vozRioplatense: boolean;
+  ganchoSegundo1: boolean;
+  sinCifrasInventadas: boolean;
+}
+
+export interface AprobacionReel {
+  /** Votos del comité de auditoría sobre el reel: marca y riesgo tienen que aprobar los dos. */
+  comite: { marca: boolean; riesgo: boolean };
+  chequeo: ChequeoReel;
+}
+
+const REGLAS_REEL: Record<keyof ChequeoReel, string> = {
+  personajesAnimados: "personajes animados",
+  sinCarasReales: "sin caras reales",
+  sinCarteles: "sin carteles en pantalla",
+  vozRioplatense: "voz rioplatense",
+  ganchoSegundo1: "gancho en el segundo 1",
+  sinCifrasInventadas: "sin cifras inventadas",
+};
+
+/** Motivo por el que un reel no sale, o null si cumple todo y lo aprobaron marca y riesgo. */
+export function problemaDeReel(r: AprobacionReel | null | undefined): string | null {
+  if (!r) return "Los reels salen solo con la aprobación del comité de auditoría (marca y riesgo).";
+  if (!r.comite.marca || !r.comite.riesgo) return "El reel necesita el «sí» del auditor de marca y del de riesgo.";
+  const faltan = (Object.keys(REGLAS_REEL) as (keyof ChequeoReel)[]).filter((k) => r.chequeo?.[k] !== true);
+  return faltan.length ? `El reel no cumple: ${faltan.map((k) => REGLAS_REEL[k]).join(", ")}.` : null;
+}
+
+/** Los 5 controles que tiene que pasar el código antes de publicarse. */
+export const CONTROLES_DE_CODIGO = ["tipos", "lint", "pruebas", "build", "revision"] as const;
 
 export type DecisionArnes = { permitida: true; cupo: number | null; aviso: string | null } | { permitida: false; motivo: string; pausarLineaHasta?: string };
 
@@ -293,6 +354,17 @@ export type DecisionArnes = { permitida: true; cupo: number | null; aviso: strin
 export function evaluarAccion(e: EntradaArnes): DecisionArnes {
   if (!esAccionConArnes(e.accion)) return { permitida: false, motivo: `«${e.accion}» no está entre las acciones que la empresa puede hacer sola.` };
   if (e.pausaGeneral) return { permitida: false, motivo: "La pausa general está activa." };
+  if (e.accion === "publicar_codigo") {
+    // El código es de todo el panel: no actúa sobre prospectos. Tiene su propio interruptor (autonomía del panel).
+    if (!e.autonomiaEncendida) return { permitida: false, motivo: "La autonomía de la empresa está apagada para el panel." };
+    if (!e.archivos || e.archivos.length === 0) return { permitida: false, motivo: "No se sabe qué archivos toca la rama: no se publica." };
+    const tocadas = rutasProtegidasTocadas(e.archivos);
+    if (tocadas.length) return { permitida: false, motivo: `La rama toca rutas protegidas (${tocadas.join(", ")}): solo las cambian los dueños.` };
+    const faltan = CONTROLES_DE_CODIGO.filter((c) => e.controles?.[c] !== true);
+    if (faltan.length) return { permitida: false, motivo: `Faltan controles en verde: ${faltan.join(", ")}.` };
+    if (!e.respaldo || !/^respaldo\/main-/.test(e.respaldo)) return { permitida: false, motivo: "Falta el respaldo de main (respaldo/main-…) antes de publicar." };
+    return { permitida: true, cupo: null, aviso: null };
+  }
   if (!e.rubroDeLaAccion) return { permitida: false, motivo: "Toda acción hacia afuera es de un rubro: falta el rubro." };
   if (!e.rubroDelRol) return { permitida: false, motivo: "Los roles de todo el panel no actúan sobre prospectos ni redes de un rubro." };
   if (e.rubroDelRol !== e.rubroDeLaAccion) return { permitida: false, motivo: "Rubros separados: un rol solo actúa sobre su propio rubro." };
@@ -310,7 +382,13 @@ export function evaluarAccion(e: EntradaArnes): DecisionArnes {
     return (e.plantillasHoy ?? 0) < ARNES.plantillasPorDia ? { permitida: true, cupo: null, aviso: null } : { permitida: false, motivo: `Ya se subieron ${ARNES.plantillasPorDia} plantillas hoy en este rubro.` };
   }
   if (e.accion === "publicar_en_redes") {
-    return (e.publicacionesHoy ?? 0) < ARNES.publicacionesPorDia ? { permitida: true, cupo: null, aviso: null } : { permitida: false, motivo: `Ya hay ${ARNES.publicacionesPorDia} publicaciones hoy en esta marca.` };
+    if (e.red != null && e.redesConectadas && !e.redesConectadas.includes(e.red)) return { permitida: false, motivo: `La marca no tiene ${e.red} conectada: no se publica ahí.` };
+    if (e.formato === "video" || e.formato === "reel") {
+      const p = problemaDeReel(e.reel);
+      if (p) return { permitida: false, motivo: p };
+    }
+    const donde = e.red ? `en ${e.red} de esta marca` : "en esta marca";
+    return (e.publicacionesHoy ?? 0) < ARNES.publicacionesPorDia ? { permitida: true, cupo: null, aviso: null } : { permitida: false, motivo: `Ya hay ${ARNES.publicacionesPorDia} publicaciones hoy ${donde}.` };
   }
 
   // Envíos a personas.

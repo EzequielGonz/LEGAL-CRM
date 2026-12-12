@@ -7,15 +7,16 @@ import { etiquetaDeTarea, perfilDeRubroId } from "@/lib/bandeja-claude";
 import { ETIQUETA_CLASE, puedeGemini } from "@/lib/oficina/clases";
 import { CANDIDATOS_POR_DEFECTO, MAX_CANDIDATOS_POR_CORRIDA, puedeReclamarParaGemini } from "@/lib/oficina/ejecucion";
 import {
-  ETIQUETA_ETAPA,
   NOMBRE_AREA,
   avanceDeGrupo,
   avanceDeTarea,
   escritorioActual,
   esParaRepasar,
   esperaDeTarea,
+  esInformeDeEmpresa,
   etapaDe,
   etiquetaEjecutor,
+  etiquetaEtapa,
   mezclarDetalle,
   necesitaDetalle,
   puedeAprobar,
@@ -221,6 +222,14 @@ export function DecisionDueno({ t, alDecidir }: { t: TareaOficina; alDecidir: ()
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
   if (etapaDe(t) !== "esperando_ok") return null;
+  // 12/12: los informes de la empresa no esperan al dueño; se leen y, si hace falta, se deshacen.
+  if (esInformeDeEmpresa(t)) {
+    return (
+      <div className="of3-bloque">
+        <p className="cz-muted">Informe para el dueño: lo vota el comité de auditoría (calidad, riesgo y marca) y, si lo aprueba, lo ejecuta su mano dentro del arnés. Para volver atrás, usá «Deshacer» en «Empresa y bitácora».</p>
+      </div>
+    );
+  }
   const aprobar = puedeAprobar(t);
 
   async function decidir(decision: "aprobada" | "cambios" | "rechazada") {
@@ -319,13 +328,13 @@ export function TarjetaTarea({ t: deLista, todas, ahora, alCambiar }: { t: Tarea
     <li className={esParaRepasar(t) ? "of3-repasar" : undefined}>
       <div className="fila">
         <strong>{t.titulo}</strong>
-        <span className={`cz-chip ${chip}`}>{geminiCorriendo ? "Gemini trabajando" : ETIQUETA_ETAPA[etapa]}</span>
+        <span className={`cz-chip ${chip}`}>{geminiCorriendo ? "Gemini trabajando" : etiquetaEtapa(t, etapa)}</span>
       </div>
       <ChipsDeTarea t={t} todas={todas} ahora={ahora} />
       <BarraAvance t={t} />
       {t.estado === "en_espera" && t.motivo_espera && <p className="cz-err">Trabada: {t.motivo_espera}</p>}
       <button type="button" className="cz-btn sec chico" aria-expanded={abierta} onClick={() => setAbierta((v) => !v)}>
-        {abierta ? "Cerrar detalle" : etapa === "esperando_ok" ? "Revisar" : "Ver detalle"}
+        {abierta ? "Cerrar detalle" : etapa === "esperando_ok" && !esInformeDeEmpresa(t) ? "Revisar" : "Ver detalle"}
       </button>
       {abierta && (
         <div className="detalle">

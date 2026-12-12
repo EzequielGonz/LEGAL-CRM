@@ -37,15 +37,23 @@ test("rubros separados: una marca nunca publica una pieza de otra", () => {
   assert.equal(marcaAjena("Kocos Marketing", "agencia_0km"), "Kocos Marketing");
 });
 
-test("los reels no salen solos (caras reales y carteles se miran a ojo)", () => {
-  assert.match(problemaDePieza(pieza({ formato: "video" }), "juridico", BASE)!, /reels/);
+test("12/12: los reels salen solo con el «sí» de marca y riesgo del comité y las reglas del dueño", () => {
+  const chequeo = { personajesAnimados: true, sinCarasReales: true, sinCarteles: true, vozRioplatense: true, ganchoSegundo1: true, sinCifrasInventadas: true };
+  const reel = pieza({ formato: "video", media: [{ tipo: "video", ref: `${BASE}/piezas/pieza-1/1.mp4`, alt: "Reel animado" }] });
+  assert.match(problemaDePieza(reel, "juridico", BASE)!, /comité de auditoría/);
+  assert.match(problemaDePieza(reel, "juridico", BASE, { comite: { marca: true, riesgo: false }, chequeo })!, /marca y del de riesgo/);
+  assert.match(problemaDePieza(reel, "juridico", BASE, { comite: { marca: true, riesgo: true }, chequeo: { ...chequeo, sinCarasReales: false } })!, /sin caras reales/);
+  assert.equal(problemaDePieza(reel, "juridico", BASE, { comite: { marca: true, riesgo: true }, chequeo }), null);
+  // Un video que no armó el panel no sale aunque esté aprobado.
+  assert.match(problemaDePieza(pieza({ formato: "video", media: [{ tipo: "video", ref: "https://otro.com/x.mp4", alt: "x" }] }), "juridico", BASE, { comite: { marca: true, riesgo: true }, chequeo })!, /panel/);
+  // En un post, un video sigue sin salir solo.
   assert.match(problemaDePieza(pieza({ media: [{ tipo: "video", ref: `${BASE}/piezas/pieza-1/1.mp4`, alt: "x" }] }), "juridico", BASE)!, /video/);
 });
 
 test("solo imágenes que dibujó el panel para esa pieza (nada de fotos con caras reales)", () => {
-  assert.match(problemaDePieza(pieza({ media: [{ tipo: "imagen", ref: "https://cdn.ajeno.com/foto.jpg", alt: "Foto" }] }), "juridico", BASE)!, /no la dibujó el panel/);
-  assert.match(problemaDePieza(pieza({ media: [{ tipo: "imagen", ref: `${BASE}/piezas/otra/1.png`, alt: "x" }] }), "juridico", BASE)!, /no la dibujó el panel/, "la imagen de otra pieza tampoco");
-  assert.match(problemaDePieza(pieza({ media: [{ tipo: "imagen", ref: `https://otro-panel.com/piezas/pieza-1/1.png`, alt: "x" }] }), "juridico", BASE)!, /no la dibujó el panel/);
+  assert.match(problemaDePieza(pieza({ media: [{ tipo: "imagen", ref: "https://cdn.ajeno.com/foto.jpg", alt: "Foto" }] }), "juridico", BASE)!, /no los armó el panel/);
+  assert.match(problemaDePieza(pieza({ media: [{ tipo: "imagen", ref: `${BASE}/piezas/otra/1.png`, alt: "x" }] }), "juridico", BASE)!, /no los armó el panel/, "la imagen de otra pieza tampoco");
+  assert.match(problemaDePieza(pieza({ media: [{ tipo: "imagen", ref: `https://otro-panel.com/piezas/pieza-1/1.png`, alt: "x" }] }), "juridico", BASE)!, /no los armó el panel/);
   assert.match(problemaDePieza(pieza({ media: [] }), "juridico", BASE)!, /no tiene imagen/);
   assert.match(problemaDePieza(pieza({ media: [{ tipo: "imagen", ref: `${BASE}/piezas/pieza-1/1.png`, alt: " " }] }), "juridico", BASE)!, /texto alternativo/);
 });

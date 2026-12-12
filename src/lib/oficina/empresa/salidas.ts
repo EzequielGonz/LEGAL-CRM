@@ -1,13 +1,19 @@
 /**
- * Salidas de la empresa (11/12; 12/12): lo interno lo hace sola; campañas, recontactos, plantillas,
- * publicaciones y versiones del bot salen solas SOLO si las deja pasar el arnés (`arnes.ts`, ORDENES 11,
- * 17 y 21); el resto (publicar código, base de producción, borrar, gastar fuera de tope) sigue con el
- * botón del dueño. Nada se borra: se archiva con motivo.
+ * Salidas de la empresa (11/12; 12/12, independiente). Pedido del dueño del 12/12: «tienen que si o si ser
+ * independientes, tomar decisiones por ellos mismos, que hayan auditores… que funcione solo no que me esten
+ * esperando a mi».
  *
- * Acá viven:
- *  - la lista de acciones que la empresa puede hacer sola (todas internas) y las que piden botón;
- *  - la fila que se guarda en la Bandeja como entrega para tu OK;
- *  - las instrucciones para quien produce y para quien revisa, y la lectura de sus respuestas.
+ * Tres clases de acciones:
+ *  1. Internas (`ACCIONES_SIN_BOTON`): leer, trabajar en borrador, proponer en una rama aparte, votar y
+ *     entregar al comité. La empresa las hace sola.
+ *  2. Con auditoría y arnés (`ACCIONES_CON_AUDITORIA`): lo que antes pedía el botón del dueño. Ahora lo
+ *     aprueba el comité de auditoría (calidad, riesgo y marca; dos de tres; nunca vota quien produjo) y lo
+ *     ejecuta la mano que corresponde (manos.ts), adentro del arnés (`arnes.ts`). Publicar código va solo por
+ *     el agente del panel, con rama, 5 controles y respaldo de main. Cada ejecución guarda cómo deshacerse.
+ *  3. Solo del dueño (`ACCIONES_SOLO_DUENO`): gastar fuera de tope, publicidad paga, borrar, tocar la bio o el botón de los
+ *     perfiles de redes y las claves. La empresa nunca las intenta; el comité no las puede aprobar.
+ *
+ * Lo desconocido se trata como solo del dueño. Nada se borra: se archiva con motivo.
  *
  * Puro: sin base ni red.
  */
@@ -17,11 +23,11 @@ import { pareceDatoPersonal } from "@/lib/bandeja-claude";
 import { pisoPorId, NOMBRE_TIPO, type RolEmpresa, type TipoTrabajo } from "./organigrama";
 import { NOMBRE_FUENTE, type Candidato } from "./fuentes";
 import { nombreRubro } from "./director";
-import { evaluarAccion, type AccionArnes, type EntradaArnes } from "./arnes";
+import { ACCIONES_CON_ARNES, evaluarAccion, type AccionArnes, type EntradaArnes } from "./arnes";
 
-// --- Nada sale sin botón ------------------------------------------------------------------------
+// --- Qué hace sola, qué pasa por el comité y qué es solo del dueño ---------------------------------
 
-/** Lo único que la empresa hace sola: leer, trabajar en borrador, proponer en una rama aparte y entregar. */
+/** Lo interno: leer, trabajar en borrador, proponer en una rama aparte, votar y entregar al comité. */
 export const ACCIONES_SIN_BOTON = [
   "leer_panel",
   "anotar_bitacora",
@@ -30,11 +36,18 @@ export const ACCIONES_SIN_BOTON = [
   "revisar_borrador",
   "crear_rama_propuesta",
   "entregar_para_ok",
+  "votar_auditoria",
+  "entregar_informe",
   "archivar_con_motivo",
 ] as const;
 
-/** Todo esto lo hace solo el dueño, con su botón (la empresa nunca lo intenta). */
-export const ACCIONES_CON_BOTON = [
+/**
+ * Lo que antes pedía el botón del dueño y desde el 12/12 lo aprueba el comité de auditoría y lo ejecuta una
+ * mano adentro del arnés. Publicar, fusionar, migrar y escribir en la base van solo por el agente del panel
+ * (rama, 5 controles y respaldo de main); enviar y contactar, solo por las manos de campañas y recontacto;
+ * Metricool, solo por la mano de redes.
+ */
+export const ACCIONES_CON_AUDITORIA = [
   "publicar_en_main",
   "fusionar_rama",
   "aplicar_migracion",
@@ -42,27 +55,59 @@ export const ACCIONES_CON_BOTON = [
   "enviar_mensaje",
   "contactar_prospecto",
   "programar_en_metricool",
-  "gastar_fuera_de_tope",
-  "borrar",
+  ...ACCIONES_CON_ARNES,
 ] as const;
 
-export type AccionEmpresa = (typeof ACCIONES_SIN_BOTON)[number] | (typeof ACCIONES_CON_BOTON)[number] | AccionArnes;
+/** Siempre del dueño, con su botón: la empresa nunca las intenta y el comité no las puede aprobar. */
+export const ACCIONES_SOLO_DUENO = ["gastar_fuera_de_tope", "borrar", "tocar_bio_o_boton", "tocar_claves", "publicidad_paga"] as const;
 
-/** ¿Hace falta el botón del dueño? Cualquier acción que no esté en la lista interna, sí (también las desconocidas). */
+export type AccionEmpresa = (typeof ACCIONES_SIN_BOTON)[number] | (typeof ACCIONES_CON_AUDITORIA)[number] | (typeof ACCIONES_SOLO_DUENO)[number] | AccionArnes;
+
+const incluye = (lista: readonly string[], v: string) => lista.includes(v);
+
+/** ¿Pasa por el comité de auditoría y el arnés? */
+export function necesitaAuditoria(accion: string): boolean {
+  return incluye(ACCIONES_CON_AUDITORIA, accion);
+}
+
+/** ¿Es solo del dueño? Las listadas y cualquier acción desconocida. */
+export function esSoloDelDueno(accion: string): boolean {
+  return !incluye(ACCIONES_SIN_BOTON, accion) && !necesitaAuditoria(accion);
+}
+
+/** ¿Hace falta el botón del dueño? Solo para lo que es suyo (y lo desconocido). */
 export function necesitaBoton(accion: string): boolean {
-  return !(ACCIONES_SIN_BOTON as readonly string[]).includes(accion);
+  return esSoloDelDueno(accion);
 }
 
 export class SalidaSinBotonError extends Error {
   constructor(accion: string) {
-    super(`La empresa no puede «${accion}» sola: eso lo hace el dueño con su botón.`);
+    super(
+      esSoloDelDueno(accion)
+        ? `La empresa no puede «${accion}»: eso lo hace solo el dueño con su botón.`
+        : `«${accion}» no es un paso interno: pasa por el comité de auditoría y lo ejecuta su mano adentro del arnés.`
+    );
     this.name = "SalidaSinBotonError";
   }
 }
 
-/** Guardia que el motor llama antes de cada paso: si la acción pide botón, corta. */
+/** Guardia de los pasos internos: si la acción no es interna (va al comité o es del dueño), corta. */
 export function exigirSinBoton(accion: string): void {
-  if (necesitaBoton(accion)) throw new SalidaSinBotonError(accion);
+  if (!incluye(ACCIONES_SIN_BOTON, accion)) throw new SalidaSinBotonError(accion);
+}
+
+export class AuditoriaError extends Error {
+  constructor(motivo: string) {
+    super(`No se ejecuta: ${motivo}`);
+    this.name = "AuditoriaError";
+  }
+}
+
+/** Guardia de lo que pasa por el comité: nunca lo del dueño, y solo con el comité a favor (2 de 3). */
+export function exigirAuditada(accion: string, comite: { resultado: string; motivo: string }): void {
+  if (esSoloDelDueno(accion)) throw new AuditoriaError(`«${accion}» es solo del dueño.`);
+  if (!necesitaAuditoria(accion)) throw new AuditoriaError(`«${accion}» es interna: no necesita comité.`);
+  if (comite.resultado !== "aprobada") throw new AuditoriaError(comite.motivo || "el comité no la aprobó.");
 }
 
 export class ArnesError extends Error {
@@ -110,7 +155,7 @@ export interface TareaParaPrompt {
 const REGLAS = [
   "Reglas que no se rompen:",
   "- Escribís en español rioplatense, con voseo, claro y sin jerga. El dueño es hombre.",
-  "- Es un BORRADOR para que el dueño lo apruebe: no publicás, no enviás, no tocás la base ni producción, no lanzás campañas.",
+  "- Es un BORRADOR: lo vota el comité de auditoría (calidad, riesgo y marca) y, si lo aprueba, lo ejecuta la mano que corresponde dentro del arnés. Vos no publicás, no enviás, no tocás la base ni producción y no lanzás campañas.",
   "- Nada de datos personales de prospectos (nombres, teléfonos, correos, documentos).",
   "- Cada rubro separado: si la tarea es de un rubro, no mezcles nada de otro.",
   "- No inventes cifras, precios ni promesas: si falta un dato, decilo.",
@@ -294,7 +339,7 @@ export function leerRevisionCodigo(texto: string): RevisionCodigo {
   return { veredicto: v, nota: str(o.nota, 600) || "Sin nota.", resumen: str(o.resumen, 600), queCambia: str(o.que_cambia, 600), dondeSeVe: str(o.donde_se_ve, 400) };
 }
 
-// --- Entrega en «Para tu OK» --------------------------------------------------------------------
+// --- Entrega al comité e informe para el dueño --------------------------------------------------------------------
 
 export interface Entrega {
   titulo: string;
@@ -319,18 +364,18 @@ export function textoEntrega(e: Entrega): string {
   const total = e.costo.geminiUsd + e.costo.claudeUsd;
   return [
     `**Resumen:** ${final.resumen || "(sin resumen)"}`,
-    `**Qué cambia:** ${final.queCambia || "Nada hasta que lo apruebes."}`,
+    `**Qué cambia:** ${final.queCambia || "Nada hasta que lo apruebe el comité."}`,
     `**Dónde se ve:** ${final.dondeSeVe || "En esta entrega."}`,
     `**Costo:** ${usd(total)} (Gemini ${usd(e.costo.geminiUsd)} · Claude ${usd(e.costo.claudeUsd)})`,
     `**Hizo:** ${e.productor.oficio} (${piso.nombre}) · **Revisó:** ${e.revisor.oficio} — ${e.revision.veredicto === "corregida" ? "corregido" : "aprobado"}: ${e.revision.nota}`,
     `**Por qué:** ${e.porque}`,
-    e.rama ? `**Propuesta de código:** rama ${e.rama.nombre}. Para publicarla: Claude Code → la sesión de esta rama → Publicar (pide escribir PUBLICAR y guarda antes un respaldo de main).` : "",
+    e.rama ? `**Propuesta de código:** rama ${e.rama.nombre}. Si el comité la aprueba, la publica el agente del panel solo después de los 5 controles y con un respaldo de main guardado antes.` : "",
     "",
     "---",
     "",
     final.desarrollo,
     "",
-    "_Nada se aplicó ni se publicó: espera tu OK._",
+    "_Informe para el dueño: lo vota el comité de auditoría (2 de 3) y, si aprueba, lo ejecuta su mano dentro del arnés. Desde el informe podés deshacerlo._",
   ]
     .filter((l, i, arr) => l !== "" || (arr[i - 1] ?? "") !== "")
     .join("\n")
@@ -347,10 +392,11 @@ export function datoPersonalEnEntrega(e: Entrega): string | null {
 const pasoRecorrido = (area: string, agente: string, nota: string, at: string, ejecutor: "gemini" | "claude") => ({ area, agente, nota: nota.slice(0, 400), at, ejecutor });
 
 /**
- * La fila de la Bandeja para «Para tu OK»: siempre estado «lista» y sin decisión. Lo que produjo
- * Gemini queda marcado como repasado por Claude (la revisión), así el dueño lo puede aprobar.
+ * La fila de la Bandeja con el informe de la entrega (12/12: ya no espera el OK del dueño; la vota el comité
+ * y el estado de la auditoría y la ejecución vive en `oficina_empresa_ejecuciones`). Estado «lista» y sin
+ * decisión del dueño. Lo que produjo Gemini queda marcado como repasado por Claude (la revisión).
  */
-export function filaParaTuOk(e: Entrega, ahora: Date): Record<string, unknown> {
+export function filaInforme(e: Entrega, ahora: Date): Record<string, unknown> {
   exigirSinBoton("entregar_para_ok");
   const { alcance, rubroId } = alcanceDe(e.rubro);
   const piso = pisoPorId(e.productor.piso)!;
@@ -386,3 +432,6 @@ export function filaParaTuOk(e: Entrega, ahora: Date): Record<string, unknown> {
     ],
   };
 }
+
+/** Nombre anterior (11/12), se mantiene para no romper llamadas viejas. */
+export const filaParaTuOk = filaInforme;
