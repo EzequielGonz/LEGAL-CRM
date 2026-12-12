@@ -444,7 +444,7 @@ export async function POST(request: Request) {
       const costoUsd = llamoAClaude ? Math.round((costoClaudeUsd(uso, precioServido) + extraUsd) * 1_000_000) / 1_000_000 : 0;
       const geminiUsd = Math.round(costoEstimadoUsd(usoGemini, CONFIG_PRESUPUESTO_POR_DEFECTO) * 1_000_000) / 1_000_000;
       if (usoGemini.entrada + usoGemini.salida > 0) vaciarMemoriaGastoChat();
-      const colaboracion: Colaboracion | null = esG || modo === "solo" ? null : { modo, pasos, propuesta, geminiUsd, acciones };
+      const colaboracion: Colaboracion | null = esG ? null : { modo, pasos, propuesta, geminiUsd, acciones };
       const tokensEntrada = llamoAClaude ? uso.entrada : usoGemini.entrada;
       const tokensSalida = llamoAClaude ? uso.salida : usoGemini.salida;
       const citas = citasDeBloques(contenido);
