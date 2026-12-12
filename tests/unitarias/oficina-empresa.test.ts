@@ -129,10 +129,10 @@ test("aviso al 80 % y corte al 100 % del cupo del día o del tope del mes", () =
 });
 
 test("los topes se cambian desde el panel pero nunca pasan el total de cada proveedor", () => {
-  assert.deepEqual(normalizarTopes({ gemini_mensual_usd: "50", claude_mensual_usd: 500, tope_tarea_usd: 9, tareas_por_turno: 9 }), { geminiMensualUsd: 30, claudeMensualUsd: 100, topeTareaUsd: 2, tareasPorTurno: 5 });
+  assert.deepEqual(normalizarTopes({ gemini_mensual_usd: "50", claude_mensual_usd: 500, tope_tarea_usd: 9, tareas_por_turno: 9 }), { geminiMensualUsd: 30, claudeMensualUsd: 120, topeTareaUsd: 2, tareasPorTurno: 5 });
   assert.deepEqual(normalizarTopes(null), TOPES_POR_DEFECTO);
   assert.equal(validarCambioTopes({ geminiMensualUsd: 31 }, TOPES_POR_DEFECTO).ok, false);
-  assert.equal(validarCambioTopes({ claudeMensualUsd: 101 }, TOPES_POR_DEFECTO).ok, false);
+  assert.equal(validarCambioTopes({ claudeMensualUsd: 121 }, TOPES_POR_DEFECTO).ok, false);
   assert.equal(validarCambioTopes({ tareasPorTurno: "x" }, TOPES_POR_DEFECTO).ok, false);
   const ok = validarCambioTopes({ geminiMensualUsd: "3,5", claudeMensualUsd: 20 }, TOPES_POR_DEFECTO);
   assert.ok(ok.ok);

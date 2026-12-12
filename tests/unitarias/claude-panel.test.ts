@@ -85,17 +85,17 @@ test("fila de gasto de Claude: sin datos de personas y con el costo calculado", 
 
 // --- Tope ----------------------------------------------------------------------
 
-test("tope de Claude: USD 100, aviso al 80 % y corte al 100 %, separado del de Gemini", () => {
-  assert.equal(C.mensualUsd, 100);
+test("tope de Claude: USD 120, aviso al 80 % y corte al 100 %, separado del de Gemini", () => {
+  assert.equal(C.mensualUsd, 120);
   assert.equal(C.avisoFraccion, 0.8);
   assert.equal(G.mensualUsd, 30);
   assert.equal(presupuestoDe("claude").clave, "presupuesto_claude");
   assert.equal(presupuestoDe("gemini").clave, "presupuesto_gemini");
-  assert.equal(evaluarPresupuesto({ mesUsd: 79.9, diaPerfilUsd: 0 }, C).estado, "libre");
-  const aviso = evaluarPresupuesto({ mesUsd: 80, diaPerfilUsd: 0 }, C);
+  assert.equal(evaluarPresupuesto({ mesUsd: 95.9, diaPerfilUsd: 0 }, C).estado, "libre");
+  const aviso = evaluarPresupuesto({ mesUsd: 96, diaPerfilUsd: 0 }, C);
   assert.equal(aviso.estado, "aviso");
   assert.equal(aviso.bloquea, false);
-  const tope = evaluarPresupuesto({ mesUsd: 100, diaPerfilUsd: 0 }, C);
+  const tope = evaluarPresupuesto({ mesUsd: 120, diaPerfilUsd: 0 }, C);
   assert.equal(tope.estado, "tope_mes");
   assert.equal(tope.bloquea, true);
   // Con el gasto de un día grande no hay corte diario (el tope diario es igual al mensual).
@@ -104,7 +104,7 @@ test("tope de Claude: USD 100, aviso al 80 % y corte al 100 %, separado del de G
 
 test("tope de Claude: lo guardado se mezcla con sus propios valores por defecto", () => {
   assert.equal(normalizarConfig({ mensualUsd: 150 }, C).mensualUsd, 150);
-  assert.equal(normalizarConfig({}, C).mensualUsd, 100);
+  assert.equal(normalizarConfig({}, C).mensualUsd, 120);
   assert.equal(normalizarConfig(null).mensualUsd, 30);
   assert.match(textoAvisoPresupuestoClaude(evaluarPresupuesto({ mesUsd: 85, diaPerfilUsd: 0 }, C)).title, /80 %/);
   assert.match(textoAvisoPresupuestoClaude(evaluarPresupuesto({ mesUsd: 120, diaPerfilUsd: 0 }, C)).title, /tope/);
