@@ -2,7 +2,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { claude, mensajeErrorClaude } from "@/lib/claude/cliente";
 import { leerSesionAgente } from "@/lib/claude/agente/servidor";
 import { procesarEvento, type MemoriaCanal, type PasoUI } from "@/lib/claude/agente/sesion";
-import { esFinDeTurno, taparTexto } from "@/lib/claude/agente/reglas";
+import { EVENTOS_CON_PERMISO, esFinDeTurno, taparTexto } from "@/lib/claude/agente/reglas";
 import { json, respuestaDeError, UUID } from "@/lib/claude/agente/respuestas";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +15,10 @@ const MAX_HISTORIAL = 3000;
  * Canal en vivo de una sesión del agente (eventos del servidor, SSE).
  * 1) Abre el flujo de Anthropic ANTES de leer el historial (así no se pierde nada).
  * 2) Lee el historial, lo manda de una vez y atiende lo que quedó esperando
- *    respuesta (comandos con confirmación y herramientas del panel).
+ *    respuesta (comandos, herramientas del agente y conectores MCP con
+ *    confirmación, y herramientas del panel). Si Anthropic espera un pedido
+ *    que no está en el historial leído, lo busca aparte: la sesión nunca queda
+ *    esperando sin botón.
  * 3) Sigue en vivo sin repetir eventos (por id) hasta que el turno termina.
  * Todo sale tapado (claves y datos personales).
  */
@@ -50,14 +53,39 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
       };
       const plazo = setTimeout(() => corte.abort(), PLAZO_MS);
       const latido = setInterval(() => enviar("latido"), 20_000);
-      const memoria: MemoriaCanal = { nombres: [] };
+      const memoria: MemoriaCanal = { nombres: [], confirmados: new Set() };
       const vistos = new Set<string>();
       let porPlazo = false;
       corte.signal.addEventListener("abort", () => {
         porPlazo = !request.signal.aborted;
       });
+      // Se toma dentro del try (si falta la clave de Anthropic, el error sale por el canal).
+      let api!: ReturnType<typeof claude>["beta"]["sessions"]["events"];
+      /** Busca entre los últimos pedidos los que Anthropic espera y este canal no vio, y los atiende (con botón). */
+      const atenderFaltantes = async (ids: string[]): Promise<PasoUI[]> => {
+        if (ids.length === 0) return [];
+        const buscados = new Set(ids);
+        const salida: PasoUI[] = [];
+        try {
+          for await (const ev of api.list(s.ma_sesion_id, { types: [...EVENTOS_CON_PERMISO] as any, order: "desc", limit: 100 }, { signal: corte.signal })) {
+            const e = ev as any;
+            if (!buscados.has(e?.id)) continue;
+            buscados.delete(e.id);
+            vistos.add(e.id);
+            salida.push(...(await procesarEvento(s, e, memoria, false, true)));
+            if (buscados.size === 0) break;
+          }
+        } catch (err) {
+          if (corte.signal.aborted) throw err;
+          console.error("[agente/faltantes]", err instanceof Error ? err.message : err);
+        }
+        for (const id of buscados) {
+          salida.push({ id: `espera-${id}`, tipo: "error", titulo: "El agente espera una respuesta que no pude leer", detalle: "Tocá «Frenar» para destrabarlo y volvé a pedírselo.", error: true });
+        }
+        return salida;
+      };
       try {
-        const api = claude().beta.sessions.events;
+        api = claude().beta.sessions.events;
         const vivo = await api.stream(s.ma_sesion_id, { event_deltas: ["agent.message"] }, { signal: corte.signal });
 
         // Historial (consolidación): todo lo que pasó, en orden.
@@ -78,7 +106,16 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
           }
           // Un pedido del dueño todavía sin respuesta (recién enviado) mantiene el canal abierto.
           if (ev?.type === "user.message" || ev?.type === "user.tool_confirmation" || ev?.type === "user.custom_tool_result") posPedido = i;
+          if (ev?.type === "user.tool_confirmation" && typeof ev.tool_use_id === "string") memoria.confirmados?.add(ev.tool_use_id);
         });
+        if (historial.length >= MAX_HISTORIAL) {
+          // Sesión muy larga: el historial leído no llega al final. El estado de ahora se lee aparte.
+          for await (const ev of api.list(s.ma_sesion_id, { types: ["session.status_idle", "session.status_running", "session.status_terminated"] as any, order: "desc", limit: 1 }, { signal: corte.signal })) {
+            ultimoEstado = ev;
+            posEstado = historial.length;
+            break;
+          }
+        }
         if (ultimoEstado?.type === "session.status_idle" && ultimoEstado.stop_reason?.type === "requires_action") esperando = new Set(ultimoEstado.stop_reason.event_ids ?? []);
         const ultimoUso = [...historial].reverse().find((ev) => ev?.type === "session.usage");
 
@@ -87,8 +124,10 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
           if (!ev?.id || !ev.processed_at) continue;
           vistos.add(ev.id);
           if (ev.type === "session.usage" && ev !== ultimoUso) continue;
-          pasos.push(...(await procesarEvento(s, ev, memoria, !esperando.has(ev.id))));
+          pasos.push(...(await procesarEvento(s, ev, memoria, !esperando.has(ev.id), esperando.has(ev.id))));
         }
+        // Lo que Anthropic espera y no vino en el historial leído (muy largo, o de un subagente): se busca aparte.
+        pasos.push(...(await atenderFaltantes([...esperando].filter((id) => !vistos.has(id)))));
         enviar("historial", { pasos });
 
         // Si el turno ya terminó y no espera nada, no hace falta quedarse escuchando.
@@ -108,6 +147,10 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
           if (!ev?.id || vistos.has(ev.id)) continue;
           vistos.add(ev.id);
           const nuevos = await procesarEvento(s, ev, memoria, false);
+          // Red de seguridad: si el agente queda esperando algo que este canal no vio, se busca y se atiende.
+          if (ev.type === "session.status_idle" && ev.stop_reason?.type === "requires_action") {
+            nuevos.push(...(await atenderFaltantes(((ev.stop_reason.event_ids ?? []) as string[]).filter((id) => !vistos.has(id)))));
+          }
           if (nuevos.length) enviar("pasos", { pasos: nuevos });
           if (esFinDeTurno(ev)) {
             enviar("fin", { motivo: ev.stop_reason?.type ?? ev.type });

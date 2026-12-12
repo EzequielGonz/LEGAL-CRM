@@ -63,6 +63,9 @@ interface PasoConfirmacion extends PasoBase {
   tipo: "confirmacion";
   accionId: string;
   nombre: string;
+  /** Conector MCP (Vercel, Supabase, GitHub…) y su función; null si es un comando o una herramienta del panel. */
+  conector?: string | null;
+  funcion?: string;
   motivo: string;
   categoria: string;
   estado: string;
@@ -189,10 +192,19 @@ function TarjetaConfirmacion({ paso, ocupado, alResponder }: { paso: PasoConfirm
         <span className="ag-confirmar-categoria">{CATEGORIA[paso.categoria] ?? "Confirmación"}</span>
         <span>{resuelta ? (permitida ? "Permitido" : "No permitido") : "Espera tu permiso"}</span>
       </p>
-      <h3 id={idTitulo} className="ag-confirmar-titulo">
+<h3 id={idTitulo} className="ag-confirmar-titulo">
         {paso.titulo}
       </h3>
-      {paso.detalle && <pre className="ag-codigo">{paso.detalle}</pre>}
+      {paso.conector && (
+        <p className="cl-nota">
+          Conector <strong>{paso.conector}</strong> · función <code>{paso.funcion}</code>
+        </p>
+      )}
+      {paso.detalle && (
+        <pre className="ag-codigo" tabIndex={0} aria-label="Lo que pide (con las claves tapadas)">
+          {paso.detalle}
+        </pre>
+      )}
       <p id={idMotivo} className="ag-confirmar-motivo">
         {paso.motivo}
       </p>

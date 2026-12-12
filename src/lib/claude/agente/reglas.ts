@@ -10,6 +10,7 @@
  * Todo es puro (sin base, sin red): lo usan las rutas y las pruebas.
  */
 import { taparDatosPersonales } from "@/lib/bandeja-claude";
+import { taparClaves as taparClavesComun } from "@/lib/seguridad/claves";
 
 // ---------------------------------------------------------------------------
 // Gasto
@@ -184,35 +185,139 @@ export function clasificarComando(comando: unknown, ramaSesion?: string | null):
 export const HERRAMIENTAS_CON_BOTON: readonly string[] = [];
 
 /**
- * Decide qué hacer con un pedido del agente que Anthropic marcó «ask».
- * Bash pasa por el clasificador; cualquier otra herramienta con «ask» espera el botón.
+ * Pedido a un conector MCP (Vercel, Supabase, GitHub o los que sume el dueño).
+ * Nunca pasa solo: siempre espera el botón. Esto solo arma el motivo y la
+ * etiqueta que ve el dueño según lo que la función parece hacer (12/12).
  */
-export function decidirPedido(p: { tipo: "comando" | "herramienta"; nombre: string; entrada: unknown; ramaSesion?: string | null }): Clasificacion {
+export function clasificarConector(conector: string, funcion: string): Clasificacion {
+  const c = conector.toLowerCase();
+  const f = funcion.toLowerCase();
+  const donde = `el conector ${conector || "sin nombre"}`;
+  if (/secret|token|password|passwd|credential|api_?key|publishable_keys|(^|_)envs?($|_)|env_var/.test(f)) {
+    return { decision: "preguntar", categoria: "claves", motivo: `Toca claves o variables en ${donde}. Las claves viven solo en Vercel y el panel tapa lo que se vea, pero pensalo dos veces.` };
+  }
+  if (/delete|remove|drop|destroy|purge|trash|reset|revoke/.test(f)) return { decision: "preguntar", categoria: "borrar", motivo: `Puede borrar algo en ${donde}. En el panel nada se borra sin tu botón.` };
+  if (/buy|purchase|billing|budget|checkout/.test(f)) return { decision: "preguntar", categoria: "gasto", motivo: `Puede generar un gasto en ${donde}. Nada se paga sin tu autorización.` };
+  if (/send|message|email|sms|whatsapp|notify|reply/.test(f)) return { decision: "preguntar", categoria: "mensajes", motivo: `Puede escribirle a alguien desde ${donde}.` };
+  if (c === "supabase" || /sql|migration|database|table/.test(f)) return { decision: "preguntar", categoria: "base", motivo: `Usa la base de producción por ${donde}. Puede leer o cambiar datos: las migraciones las aplican los dueños.` };
+  if (/deploy|promote|rollback|alias|domain|merge|push|release|publish/.test(f) || ((c === "vercel" || c === "github") && /create|update|edit|write|pause/.test(f))) {
+    return { decision: "preguntar", categoria: "publicar", motivo: `Puede publicar o cambiar algo en ${donde}. A main se publica solo con el botón «Publicar».` };
+  }
+  if (/^(get|list|search|read|fetch|find|describe|inspect|query)(_|$)/.test(f)) return { decision: "preguntar", categoria: "comun", motivo: `Parece una consulta en ${donde} (no debería cambiar nada). Igual espera tu botón.` };
+  return { decision: "preguntar", categoria: "comun", motivo: `Usa ${donde}. Revisá el pedido antes de permitir.` };
+}
+
+/**
+ * Decide qué hacer con un pedido del agente que Anthropic marcó «ask».
+ * Bash pasa por el clasificador; los conectores y cualquier otra herramienta
+ * con «ask» esperan el botón.
+ */
+export function decidirPedido(p: { tipo: "comando" | "herramienta" | "conector"; nombre: string; conector?: string | null; entrada: unknown; ramaSesion?: string | null }): Clasificacion {
   if (p.tipo === "comando" && p.nombre === "bash") return clasificarComando((p.entrada as Record<string, unknown> | null)?.command, p.ramaSesion);
+  if (p.tipo === "conector") return clasificarConector(p.conector ?? "", p.nombre);
   return { decision: "preguntar", categoria: "comun", motivo: "Esta herramienta pide tu confirmación." };
+}
+
+// ---------------------------------------------------------------------------
+// Pedidos que esperan permiso: comandos, conectores MCP y herramientas del panel
+// ---------------------------------------------------------------------------
+
+/** Los tres eventos que pueden quedar esperando un permiso (documentación de Managed Agents). */
+export const EVENTOS_CON_PERMISO: readonly string[] = ["agent.tool_use", "agent.mcp_tool_use", "agent.custom_tool_use"];
+
+/** ¿El evento espera el permiso del dueño? (`evaluated_permission: "ask"` en cualquiera de los tres tipos). */
+export function esperaPermiso(ev: unknown): boolean {
+  const e = ev as Record<string, unknown> | null;
+  return !!e && typeof e === "object" && EVENTOS_CON_PERMISO.includes(String(e.type)) && e.evaluated_permission === "ask";
+}
+
+export type ClasePedido = "comando" | "agente" | "conector" | "herramienta";
+
+export interface Pedido {
+  clase: ClasePedido;
+  /** Lo que admite la columna `claude_agente_acciones.tipo` (solo «comando» o «herramienta»). */
+  tipoAccion: "comando" | "herramienta";
+  /** Nombre que se guarda (hasta 80): «bash», «write», «mcp:vercel:list_deployments», «consultar_base_sql». */
+  nombre: string;
+  conector: string | null;
+  funcion: string;
+  entrada: unknown;
+}
+
+const PREFIJO_CONECTOR = "mcp:";
+const limpio = (v: unknown, max: number) =>
+  String(v ?? "")
+    .replace(/[^\w.\-]/g, "_")
+    .slice(0, max);
+
+/** Nombre guardado de un pedido a un conector: «mcp:conector:función» (hasta 80 caracteres). */
+export function nombreAccionConector(conector: string, funcion: string): string {
+  return `${PREFIJO_CONECTOR}${limpio(conector, 30) || "conector"}:${limpio(funcion, 80)}`.slice(0, 80);
+}
+
+/** Lee un nombre guardado: conector y función si es de un conector MCP, null si no. */
+export function conectorDeNombre(nombre: string): { conector: string; funcion: string } | null {
+  if (!nombre.startsWith(PREFIJO_CONECTOR)) return null;
+  const [conector = "", ...resto] = nombre.slice(PREFIJO_CONECTOR.length).split(":");
+  return { conector, funcion: resto.join(":") };
+}
+
+/** Lo que pide un evento de herramienta, en una forma única para los tres tipos. Null si no es un pedido. */
+export function pedidoDeEvento(ev: unknown): Pedido | null {
+  const e = ev as Record<string, any> | null;
+  if (!e || typeof e !== "object" || typeof e.id !== "string") return null;
+  const funcion = String(e.name ?? "").slice(0, 80);
+  if (!funcion) return null;
+  if (e.type === "agent.tool_use") return { clase: funcion === "bash" ? "comando" : "agente", tipoAccion: "comando", nombre: funcion, conector: null, funcion, entrada: e.input };
+  if (e.type === "agent.mcp_tool_use") {
+    const conector = String(e.mcp_server_name ?? "");
+    return { clase: "conector", tipoAccion: "herramienta", nombre: nombreAccionConector(conector, funcion), conector, funcion, entrada: e.input };
+  }
+  if (e.type === "agent.custom_tool_use") return { clase: "herramienta", tipoAccion: "herramienta", nombre: funcion, conector: null, funcion, entrada: e.input };
+  return null;
+}
+
+const ACCION_DEL_AGENTE: Record<string, string> = {
+  bash: "Quiere ejecutar un comando",
+  write: "Quiere escribir un archivo",
+  edit: "Quiere editar un archivo",
+  read: "Quiere leer un archivo",
+  glob: "Quiere listar archivos",
+  grep: "Quiere buscar en los archivos",
+  web_fetch: "Quiere leer una página web",
+  web_search: "Quiere buscar en la web",
+};
+
+/** Título de la tarjeta de confirmación (con el conector y la función cuando es MCP). */
+export function tituloDeConfirmacion(tipo: "comando" | "herramienta", nombre: string): string {
+  const mcp = conectorDeNombre(nombre);
+  if (mcp) return `Quiere usar el conector ${mcp.conector}: ${mcp.funcion || "función sin nombre"}`;
+  if (tipo === "comando") return ACCION_DEL_AGENTE[nombre] ?? `Quiere usar ${nombre}`;
+  return `Quiere usar ${nombre}`;
+}
+
+/** Resumen del pedido para la tarjeta y la base: claves y datos personales tapados, hasta 2000 caracteres. */
+export function resumenDelPedido(p: Pick<Pedido, "clase" | "entrada">): string {
+  const e = p.entrada && typeof p.entrada === "object" && !Array.isArray(p.entrada) ? (p.entrada as Record<string, unknown>) : {};
+  if (p.clase === "comando") return taparTexto(String(e.command ?? "")).slice(0, 2000);
+  if (p.clase === "conector") {
+    const lineas = Object.entries(e).map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`);
+    return taparTexto(lineas.join("\n") || "(sin datos)").slice(0, 2000);
+  }
+  return taparTexto(JSON.stringify(e)).slice(0, 2000);
 }
 
 // ---------------------------------------------------------------------------
 // Tapado: claves y datos personales
 // ---------------------------------------------------------------------------
 
-const CLAVES: [RegExp, string][] = [
-  [/\bgh[pousr]_[A-Za-z0-9]{20,}\b/g, "•••"],
-  [/\bgithub_pat_[A-Za-z0-9_]{20,}\b/g, "•••"],
-  [/\bsk-ant-[A-Za-z0-9_-]{10,}/g, "•••"],
-  [/\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}/g, "•••"],
-  [/\bAIza[0-9A-Za-z_-]{20,}/g, "•••"],
-  [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/g, "•••"],
-  [/\b(xox[abpr]-)[A-Za-z0-9-]{10,}/g, "•••"],
-  [/(Bearer\s+)[A-Za-z0-9._~+/=-]{16,}/gi, "$1•••"],
-  [/((?:token|api[_-]?key|secret|password|passwd|clave|service[_-]?role[_-]?key)["']?\s*[=:]\s*["']?)[^\s"',;]{8,}/gi, "$1•••"],
-];
-
-/** Tapa claves conocidas (GitHub, Anthropic, Google, JWT de Supabase, Bearer, «token=…»). */
+/**
+ * Tapa claves conocidas (GitHub, Anthropic, Google, Meta, JWT de Supabase,
+ * Bearer, «token=…» y más). 12/12: es la de `@/lib/seguridad/claves`, la
+ * misma que se usa antes de guardar cualquier texto.
+ */
 export function taparClaves(texto: string): string {
-  let r = texto;
-  for (const [re, por] of CLAVES) r = r.replace(re, por);
-  return r;
+  return taparClavesComun(texto);
 }
 
 /** Claves y datos personales (el tapado de la Bandeja: correos, teléfonos, documentos). */
@@ -367,8 +472,9 @@ export function pasoDeEvento(ev: unknown): Paso | null {
       return { id, tipo: "herramienta", titulo: `Usa ${nombre}`, detalle: corto(JSON.stringify(entrada), 1500) };
     }
     case "agent.custom_tool_use":
-    case "agent.mcp_tool_use":
       return { id, tipo: "herramienta", titulo: `Panel: ${String(e.name ?? "herramienta")}`, detalle: corto(JSON.stringify(e.input ?? {}), 1500) };
+    case "agent.mcp_tool_use":
+      return { id, tipo: "herramienta", titulo: `Conector ${String(e.mcp_server_name ?? "sin nombre")}: ${String(e.name ?? "función")}`, detalle: corto(JSON.stringify(e.input ?? {}), 1500) };
     case "agent.tool_result":
     case "agent.mcp_tool_result":
       return { id, tipo: "resultado", titulo: e.is_error ? "Falló" : "Resultado", refId: String(e.tool_use_id ?? e.mcp_tool_use_id ?? ""), detalle: corto(textoDeBloques(e.content)), error: Boolean(e.is_error) };
@@ -382,8 +488,13 @@ export function pasoDeEvento(ev: unknown): Paso | null {
     }
     case "session.status_terminated":
       return { id, tipo: "estado", titulo: "La sesión se cerró.", fin: true, error: true };
-    case "session.error":
+    case "session.error": {
+      const conector = typeof e.error?.mcp_server_name === "string" ? e.error.mcp_server_name : null;
+      if (conector && e.error?.type === "mcp_authentication_failed_error")
+        return { id, tipo: "error", titulo: `El conector ${conector} no tiene credenciales válidas`, detalle: corto(`${e.error?.message ?? ""}\nLos dueños cargan su credencial en el vault del agente (consola de Anthropic).`.trim(), 500), error: true };
+      if (conector && e.error?.type === "mcp_connection_failed_error") return { id, tipo: "error", titulo: `No pude conectarme con el conector ${conector}`, detalle: corto(e.error?.message ?? "", 500), error: true };
       return { id, tipo: "error", titulo: "Hubo un problema", detalle: corto(e.error?.message ?? e.error?.type ?? "Error desconocido", 500), error: true };
+    }
     case "session.usage":
       return { id, tipo: "costo", titulo: "Costo", centavos: centavosDeMonto(e.usage?.list_cost) };
     default:

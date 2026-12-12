@@ -8,6 +8,7 @@ import { anotarGastoClaude } from "@/lib/presupuesto/llamada";
 import { vaciarCachePresupuestoClaude } from "@/lib/presupuesto/servidor";
 import { precioDeModelo } from "@/lib/claude/precios";
 import { deltaGastoCentavos, type PreferenciaIA } from "./reglas";
+import { taparClaves, taparClavesProfundo } from "@/lib/seguridad/claves";
 
 const db = () => createAdminClient() as any;
 
@@ -116,7 +117,7 @@ function aSesion(f: any): SesionAgente {
 }
 
 export async function crearSesionAgente(s: { ma_sesion_id: string; code_sesion_id: string | null; titulo: string; modelo: string | null; preferencia: PreferenciaIA; presupuesto_centavos: number }): Promise<SesionAgente> {
-  const { data, error } = await db().from("claude_agente_sesiones").insert(s).select(COLUMNAS).single();
+  const { data, error } = await db().from("claude_agente_sesiones").insert({ ...s, titulo: taparClaves(s.titulo) }).select(COLUMNAS).single();
   if (error) lanzar(error);
   return aSesion(data);
 }
@@ -196,7 +197,8 @@ const COLUMNAS_ACCION = "id, sesion_id, evento_id, tipo, nombre, resumen, motivo
 export async function reclamarAccion(a: { sesion_id: string; evento_id: string; tipo: "comando" | "herramienta"; nombre: string; resumen: string; motivo: string | null; estado: EstadoAccion }): Promise<AccionAgente | null> {
   const { data, error } = await db()
     .from("claude_agente_acciones")
-    .insert({ ...a, resumen: a.resumen.slice(0, 2000), motivo: a.motivo?.slice(0, 300) ?? null })
+    // 12/12: las claves nunca quedan guardadas en texto (ORDENES 12).
+    .insert({ ...a, resumen: taparClaves(a.resumen).slice(0, 2000), motivo: a.motivo ? taparClaves(a.motivo).slice(0, 300) : null })
     .select(COLUMNAS_ACCION)
     .single();
   if (error) {
@@ -222,7 +224,7 @@ export async function leerAccionPorEvento(eventoId: string): Promise<AccionAgent
 export async function moverAccion(id: string, desde: EstadoAccion[], hacia: EstadoAccion, extra: { resultado?: unknown } = {}): Promise<boolean> {
   const { data, error } = await db()
     .from("claude_agente_acciones")
-    .update({ estado: hacia, ...(extra.resultado !== undefined ? { resultado: extra.resultado } : {}), ...(hacia === "permitida" || hacia === "denegada" ? { decidida_at: new Date().toISOString() } : {}), updated_at: new Date().toISOString() })
+    .update({ estado: hacia, ...(extra.resultado !== undefined ? { resultado: taparClavesProfundo(extra.resultado) } : {}), ...(hacia === "permitida" || hacia === "denegada" ? { decidida_at: new Date().toISOString() } : {}), updated_at: new Date().toISOString() })
     .eq("id", id)
     .in("estado", desde)
     .select("id");

@@ -19,6 +19,7 @@ import { leerPendientes, leerTareasAbiertas } from "@/lib/cerebro/vivo-servidor"
 import { crearTareasOficina } from "@/lib/oficina/servidor";
 import { etapaDe, ETIQUETA_ETAPA } from "@/lib/oficina/reglas";
 import { RUBRO_IDS } from "@/lib/rubros";
+import { taparClavesProfundo } from "@/lib/seguridad/claves";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -137,7 +138,7 @@ export async function PATCH(request: Request) {
   let aprendido = false;
   if (v.valor.accion === "responder" && v.valor.respuesta) {
     const c = conocimientoDeRespuesta(p, v.valor.respuesta);
-    const { data: k, error: errC } = await db.from("cerebro_conocimiento" as any).insert({ ...c, rubro_id: p.rubro_id, creado_por: "operador" }).select("id").single();
+    const { data: k, error: errC } = await db.from("cerebro_conocimiento" as any).insert({ ...taparClavesProfundo(c), rubro_id: p.rubro_id, creado_por: "operador" }).select("id").single();
     if (errC) console.error("[cerebro/pendientes→conocimiento]", errC.message);
     const kid = (k as { id?: unknown } | null)?.id;
     if (!errC && typeof kid === "string") {

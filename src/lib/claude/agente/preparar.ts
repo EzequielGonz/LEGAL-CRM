@@ -164,7 +164,17 @@ export async function prepararAgente(opciones: { modelo?: string | null } = {}):
     const api = claude().beta.agents;
     let agenteId = c.agente_id;
     let version = c.agente_version;
-    if (agenteId && c.huella === huella && c.modelo === modelo.id && version) {
+    let sinCambios = !!(agenteId && c.huella === huella && c.modelo === modelo.id && version);
+    if (sinCambios && agenteId) {
+      // 12/12: el repo es la fuente de verdad. Si alguien editó el agente a mano en la consola (hay otra
+      // versión; por ejemplo, conectores o terminal en «always_allow»), se vuelve a aplicar lo del repo.
+      const vivo = await api.retrieve(agenteId).catch((e) => (esNoEncontrado(e) ? null : Promise.reject(e)));
+      if (!vivo || Number((vivo as any).version) !== Number(version)) {
+        sinCambios = false;
+        if (vivo) pasos.push(`El agente se editó a mano en la consola (versión ${(vivo as any).version}): vuelvo a aplicar lo del repo, con el botón en cada conector.`);
+      }
+    }
+    if (sinCambios) {
       pasos.push(`Agente sin cambios (versión ${version}).`);
     } else {
       let hecho = false;
@@ -174,7 +184,7 @@ export async function prepararAgente(opciones: { modelo?: string | null } = {}):
           // y se habilitan con confirmación por botón; antes la actualización los dejaba sin habilitar y Anthropic la rechazaba.
           const actual = await api.retrieve(agenteId);
           const conMcp = conConectoresDelDueno(definicion, (actual as any)?.mcp_servers);
-          const a = await api.update(agenteId, { ...(conMcp as any), version: version ?? actual?.version });
+          const a = await api.update(agenteId, { ...(conMcp as any), version: actual?.version ?? version });
           version = a.version;
           hecho = true;
           pasos.push(`Agente actualizado (versión ${version}).`);
