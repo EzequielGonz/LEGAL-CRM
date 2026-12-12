@@ -148,3 +148,12 @@ test("11 solo los perfiles definidos se pueden usar para buscar un rubro", () =>
     assert.match(readFileSync("src/app/api/agentes/" + ruta + "/route.ts", "utf8"), /esSlugPerfil/);
   }
 });
+
+import { mapConTope } from "@/lib/concurrencia";
+test("12 el texto tiempo es un resultado válido", async () => {
+  const resultados = await mapConTope([1], async () => "tiempo", {
+    tiempoMs: 100,
+    sinTiempo: () => assert.fail("La tarea terminó antes del plazo"),
+  });
+  assert.deepEqual(resultados, ["tiempo"]);
+});
