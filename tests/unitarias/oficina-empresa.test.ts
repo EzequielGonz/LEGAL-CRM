@@ -187,12 +187,12 @@ test("tope por tarea: se estima antes de arrancar y no arranca si no entra", () 
 });
 
 test("horario de 8 a 22 de Argentina y próximo latido", () => {
-  assert.equal(dentroDeHorario(new Date("2026-12-11T10:59:00Z")), false, "7:59");
-  assert.equal(dentroDeHorario(new Date("2026-12-11T11:00:00Z")), true, "8:00");
-  assert.equal(dentroDeHorario(new Date("2026-12-12T01:00:30Z")), true, "22:00");
-  assert.equal(dentroDeHorario(new Date("2026-12-12T01:30:00Z")), false, "22:30");
+  // 12/12: la empresa trabaja las 24 horas.
+  assert.equal(dentroDeHorario(new Date("2026-12-11T10:59:00Z")), true, "7:59");
+  assert.equal(dentroDeHorario(new Date("2026-12-12T06:00:00Z")), true, "3:00");
+  assert.equal(dentroDeHorario(new Date("2026-12-12T01:30:00Z")), true, "22:30");
   assert.equal(proximoLatido(new Date("2026-12-11T15:10:00Z")).toISOString(), "2026-12-11T15:30:00.000Z");
-  assert.equal(proximoLatido(new Date("2026-12-12T02:10:00Z")).toISOString(), "2026-12-12T11:00:00.000Z", "de noche, a las 8 del día siguiente");
+  assert.equal(proximoLatido(new Date("2026-12-12T02:10:00Z")).toISOString(), "2026-12-12T02:30:00.000Z", "de noche también");
 });
 
 // --- Prioridad por rubro y Director ----------------------------------------------------------------

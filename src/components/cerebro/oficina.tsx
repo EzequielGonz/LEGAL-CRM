@@ -4,6 +4,7 @@ import type { EstadoEmpresa as EstadoMotor } from "@/lib/oficina/empresa/tipos";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MAX_PEDIDO, pareceDatoPersonal } from "@/lib/bandeja-claude";
 import { EdificioOficina, type ResultadoEnvio } from "@/components/oficina/edificio-oficina";
+import { OficinaVisual } from "@/components/cerebro/oficina-visual";
 import { SELECTOR_INICIAL, SelectorAlcance, type EstadoSelector } from "@/components/oficina/selector-alcance";
 import { TableroTareas } from "@/components/oficina/tablero-tareas";
 import { TarjetaTarea } from "@/components/oficina/tarea-oficina";
@@ -77,6 +78,18 @@ export function Oficina({
 }) {
   const [tareas, setTareas] = useState(inicial);
   const [arranque, setArranque] = useState(arranqueInicial);
+  const [vistaOficina, setVistaOficina] = useState<"recorrer" | "edificio">("edificio");
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem("oficina-vista") === "recorrer") setVistaOficina("recorrer");
+    } catch {}
+  }, []);
+  const elegirVista = (v: "recorrer" | "edificio") => {
+    setVistaOficina(v);
+    try {
+      window.localStorage.setItem("oficina-vista", v);
+    } catch {}
+  };
   const [disparo, setDisparo] = useState(disparoInicial);
   const [gemini, setGemini] = useState(geminiInicial);
   const [selector, setSelector] = useState<EstadoSelector>(SELECTOR_INICIAL);
@@ -259,18 +272,33 @@ export function Oficina({
     );
   }
 
+  const tarjeta = (t: TareaOficina) => <TarjetaTarea key={t.id} t={t} todas={tareas} ahora={ahora} alCambiar={recargar} />;
+
   return (
     <div className="cz-of">
-      <EdificioOficina
-        sector={sector}
-        tareas={tareas}
-        gasto={gastoEdificio}
-        motor={empresa}
-        renderEnMarcha={(t) => <TarjetaTarea key={t.id} t={t} todas={tareas} ahora={ahora} alCambiar={recargar} />}
-        renderAprobar={(t) => <TarjetaTarea key={t.id} t={t} todas={tareas} ahora={ahora} alCambiar={recargar} />}
-        renderFormulario={formularioDeTarea}
-        alMandarAAgente={mandarAAgente}
-      />
+      {/* 12/12 (dueño): «antes podías entrar, caminar». Vuelve la oficina que se recorre; el edificio por pisos queda al lado. */}
+      <div className="cz-of-vistas" role="tablist" aria-label="Cómo ver la Oficina">
+        <button type="button" role="tab" aria-selected={vistaOficina === "edificio"} className={vistaOficina === "edificio" ? "is-on" : ""} onClick={() => elegirVista("edificio")}>
+          Edificio y empresa
+        </button>
+        <button type="button" role="tab" aria-selected={vistaOficina === "recorrer"} className={vistaOficina === "recorrer" ? "is-on" : ""} onClick={() => elegirVista("recorrer")}>
+          Entrar y caminar
+        </button>
+      </div>
+      {vistaOficina === "recorrer" ? (
+        <OficinaVisual sector={sector} tareas={tareas} renderEnMarcha={tarjeta} renderAprobar={tarjeta} renderFormulario={formularioDeTarea} alMandarAAgente={mandarAAgente} />
+      ) : (
+        <EdificioOficina
+          sector={sector}
+          tareas={tareas}
+          gasto={gastoEdificio}
+          motor={empresa}
+          renderEnMarcha={tarjeta}
+          renderAprobar={tarjeta}
+          renderFormulario={formularioDeTarea}
+          alMandarAAgente={mandarAAgente}
+        />
+      )}
 
       <div className="cz-of-barra">
         <div>

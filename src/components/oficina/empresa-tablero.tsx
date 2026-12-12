@@ -321,29 +321,28 @@ export function EmpresaTablero({ inicial }: { inicial: EstadoEmpresa }) {
               Ver y aprobar en la Bandeja
             </Link>
           </p>
+        <div className="emp-bitacora">
+          <h3 className="emp-h3">Bitácora del Director</h3>
+          {estado.bitacora.length === 0 ? (
+            <p className="emp-sutil">Todavía no hay nada anotado.</p>
+          ) : (
+            <ol className="emp-lista">
+              {estado.bitacora.map((b) => (
+                <li key={b.id} className="emp-bit">
+                  <time dateTime={b.at}>{hora(b.at)}</time>
+                  <span className="emp-etiqueta" data-tipo={b.tipo}>
+                    {TIPO_BITACORA[b.tipo] ?? b.tipo}
+                  </span>
+                  <span className="emp-bit-texto">
+                    {b.texto}
+                    {b.costoUsd > 0 ? <span className="emp-sutil"> ({usd(b.costoUsd)})</span> : null}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
         </div>
-      </div>
-
-      <div className="emp-bitacora">
-        <h3 className="emp-h3">Bitácora del Director</h3>
-        {estado.bitacora.length === 0 ? (
-          <p className="emp-sutil">Todavía no hay nada anotado.</p>
-        ) : (
-          <ol className="emp-lista">
-            {estado.bitacora.map((b) => (
-              <li key={b.id} className="emp-bit">
-                <time dateTime={b.at}>{hora(b.at)}</time>
-                <span className="emp-etiqueta" data-tipo={b.tipo}>
-                  {TIPO_BITACORA[b.tipo] ?? b.tipo}
-                </span>
-                <span className="emp-bit-texto">
-                  {b.texto}
-                  {b.costoUsd > 0 ? <span className="emp-sutil"> ({usd(b.costoUsd)})</span> : null}
-                </span>
-              </li>
-            ))}
-          </ol>
-        )}
+        </div>
       </div>
     </section>
   );

@@ -99,3 +99,7 @@
 .emp-bit time { color: var(--emp-sutil); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .emp-bit-texto { line-height: 1.45; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .emp-bit { grid-template-columns: 1fr; gap: 4px; } }
+
+/* 12/12: la bitácora del Director va en la columna derecha, al lado de los pisos (sin media pantalla vacía). */
+.emp-col .emp-bitacora { margin-top: 24px; padding: 16px; border-radius: 12px; border: 1px solid #ffffff0d; background: #14121c; }
+@media (min-width: 1001px) { .emp-grilla > .emp-col:last-child { position: sticky; top: 16px; align-self: start; } }
