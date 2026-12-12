@@ -321,7 +321,7 @@ export async function POST(request: Request) {
     if (new Date().getUTCMinutes() % 10 === 7 && Date.now() - inicio < 45_000) {
       try {
         presupuestoIa = await vigilarPresupuesto();
-        // 11/12: el tope de Claude (USD 100, separado) avisa en la misma vuelta; si falla, no corta el de Gemini.
+        // 11/12: el tope de Claude (USD 120, separado) avisa en la misma vuelta; si falla, no corta el de Gemini.
         const claude = await vigilarPresupuestoClaude().catch((err: any) => ({ error: String(err?.message ?? err) }));
         presupuestoIa = { gemini: presupuestoIa, claude };
       } catch (err: any) {

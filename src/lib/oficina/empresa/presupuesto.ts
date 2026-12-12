@@ -3,7 +3,7 @@
  * prioridad sobre la Oficina.
  *
  *  - Gemini: la Oficina usa como máximo USD 5 por mes de los USD 30 (ORDENES 8).
- *  - Claude: como máximo USD 30 por mes de los USD 100 (ORDENES 19).
+ *  - Claude: como máximo USD 30 por mes de los USD 120 (ORDENES 19).
  *  - Los dos topes se cambian desde el panel, nunca por encima del total de cada proveedor.
  *  - Cupo diario = tope mensual / 30. Corte automático al 100 % del cupo y aviso al 80 %.
  *  - Si los bots ya gastaron el 70 % de Gemini del mes, la Oficina se pausa sola.
@@ -15,7 +15,7 @@
 export type ProveedorEmpresa = "gemini" | "claude";
 
 /** Lo que los dueños autorizaron por mes para todo el panel (bots + Oficina). */
-export const TOTAL_MENSUAL_USD: Record<ProveedorEmpresa, number> = { gemini: 30, claude: 100 };
+export const TOTAL_MENSUAL_USD: Record<ProveedorEmpresa, number> = { gemini: 30, claude: 120 };
 export const DIAS_CUPO = 30;
 export const FRACCION_AVISO = 0.8;
 export const FRACCION_PAUSA_BOTS = 0.7;

@@ -145,7 +145,7 @@ export async function actualizarSesionAgente(
 
 /**
  * Anota en claude_gasto la parte nueva del costo de lista de la sesión
- * (cuenta contra los USD 100 del mes, con el aviso al 80 %). Atómico: solo
+ * (cuenta contra los USD 120 del mes, con el aviso al 80 %). Atómico: solo
  * anota si nadie lo anotó antes (actualización condicionada). Nunca lanza.
  */
 export async function anotarCostoSesion(s: Pick<SesionAgente, "id" | "code_sesion_id" | "modelo" | "anotado_centavos">, costoCentavos: number): Promise<number> {

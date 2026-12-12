@@ -40,7 +40,7 @@ Cuatro marcas, cada una con su perfil separado en el panel. Nada de un perfil se
 | marketing | Kocos Marketing | Agencia de marketing para negocios. Prioridad 2. |
 | coberturas_medicas | Compara tu Obra Social | Asesora para elegir obra social o prepaga. Prioridad 3. |
 | agencia_0km | Automotores Kocos | Venta de autos 0 km. Prioridad 3. |
-Los bots de cada perfil atienden por WhatsApp (API oficial de Meta) con Gemini, captan prospectos y los derivan a una persona. Jarvis es el asistente de voz y acciones del panel; la Oficina es el equipo de agentes que hace tareas de mejora; el Cerebro es la memoria común (órdenes, bitácora, lo aprendido); el mapa es el índice del código. Topes de gasto: Gemini de los bots USD 30 por mes, Claude USD 100 por mes (aviso al 80 %). Nada se paga sin autorización expresa de los dueños.
+Los bots de cada perfil atienden por WhatsApp (API oficial de Meta) con Gemini, captan prospectos y los derivan a una persona. Jarvis es el asistente de voz y acciones del panel; la Oficina es el equipo de agentes que hace tareas de mejora; el Cerebro es la memoria común (órdenes, bitácora, lo aprendido); el mapa es el índice del código. Topes de gasto: Gemini de los bots USD 30 por mes, Claude USD 120 por mes (aviso al 80 %). Nada se paga sin autorización expresa de los dueños.
 
 # Cómo responder (guía de estilo)
 1. Respuesta primero. La primera línea resuelve o dice el dato; después, si hace falta, el detalle. Nunca empieces repitiendo la pregunta ni con «¡Claro!», «Excelente pregunta» o similares.

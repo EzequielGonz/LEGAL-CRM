@@ -9,7 +9,7 @@
  *  - responde las custom tools (datos del panel, Gemini, SQL de lectura);
  *  - decide los comandos que piden confirmación: lo común pasa solo, lo
  *    delicado espera el botón del dueño y lo prohibido se rechaza;
- *  - anota el costo en claude_gasto (tope de USD 100 por mes, aviso al 80 %).
+ *  - anota el costo en claude_gasto (tope de USD 120 por mes, aviso al 80 %).
  */
 import { randomBytes } from "node:crypto";
 import { claude } from "@/lib/claude/cliente";

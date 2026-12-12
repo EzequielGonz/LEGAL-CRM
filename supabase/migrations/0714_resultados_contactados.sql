@@ -1,4 +1,4 @@
-create function public.resultados_envios(p_areas area_type[], p_desde timestamptz, p_hasta timestamptz)
+create or replace function public.resultados_envios(p_areas area_type[], p_desde timestamptz, p_hasta timestamptz)
 returns table (id uuid, contact_id uuid, campana text, estado text, sent_at timestamptz)
 language sql stable
 set search_path = public
@@ -12,7 +12,7 @@ as $$
     and (p_hasta is null or cc.sent_at < p_hasta)
 $$;
 
-create function public.resultados_contactados(p_areas area_type[], p_desde timestamptz, p_hasta timestamptz)
+create or replace function public.resultados_contactados(p_areas area_type[], p_desde timestamptz, p_hasta timestamptz)
 returns table (contact_id uuid, campana text, estado text, sent_at timestamptz, nombre text, telefono text)
 language sql stable
 set search_path = public

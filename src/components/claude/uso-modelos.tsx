@@ -1,7 +1,7 @@
 "use client";
 /**
  * Uso de cada modelo al pie de la barra izquierda (12/12, `cerebro/diseno-claude-inicio.md`):
- * Claude contra USD 100, Gemini contra USD 30 y la Oficina contra sus topes. La barra pasa a
+ * Claude contra USD 120, Gemini contra USD 30 y la Oficina contra sus topes. La barra pasa a
  * «aviso» al 80 % y a «tope» al 100 %, siempre con la cifra escrita (nunca solo color). Abajo, el
  * enlace al uso del plan Max, que Anthropic no deja leer desde afuera.
  */

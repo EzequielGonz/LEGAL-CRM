@@ -15,7 +15,7 @@ import { taparDatosPersonales } from "@/lib/bandeja-claude";
 // Gasto
 // ---------------------------------------------------------------------------
 
-/** Presupuesto por sesión si no se configura otro (USD). Sale de los USD 100 por mes de Claude. */
+/** Presupuesto por sesión si no se configura otro (USD). Sale de los USD 120 por mes de Claude. */
 export const PRESUPUESTO_SESION_USD_POR_DEFECTO = 15;
 /** Presupuestos que el dueño puede elegir al abrir una sesión (12/12: «te limita con presupuesto y no podés subirlo»). */
 export const OPCIONES_PRESUPUESTO_USD = [5, 15, 30, 50] as const;
@@ -53,7 +53,7 @@ export function presupuestoSesionUsd(valor: unknown): number {
 export interface EntradaPresupuesto {
   /** Lo gastado en Claude este mes (USD), de `claude_gasto`. */
   gastoMesUsd: number;
-  /** Tope mensual de Claude (USD 100). */
+  /** Tope mensual de Claude (USD 120). */
   mensualUsd: number;
   /** Presupuesto pedido para una sesión (USD). */
   porSesionUsd: number;

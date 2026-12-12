@@ -90,7 +90,7 @@ export const CONEXIONES: readonly Conexion[] = [
   },
   {
     nombre: "gasto_de_ia",
-    descripcion: "Gasto de IA del mes: Gemini (bots y resto del panel, con el tope mensual y el de cada perfil por día), Claude (tope de USD 100) y lo que usó Gemini desde este chat. Sirve para saber si hay que cargar crédito o si algo está frenado por tope. Solo lectura.",
+    descripcion: "Gasto de IA del mes: Gemini (bots y resto del panel, con el tope mensual y el de cada perfil por día), Claude (tope de USD 120) y lo que usó Gemini desde este chat. Sirve para saber si hay que cargar crédito o si algo está frenado por tope. Solo lectura.",
     propiedades: {},
     requeridas: [],
     perfil: "ninguno",

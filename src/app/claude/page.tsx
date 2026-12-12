@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
  * Claude (11/12, ORDENES 19). Pedido del dueño: «haceme un boton que diga claude
  * al lado del de cerebro, separalo de jarvis y todo eso, que sea igual a este
  * claude, que pueda elegir modelo, esfuerzo chat, todo igual». Chat aparte de
- * Jarvis (no ve el panel), con su historial y su tope de gasto (USD 100 al mes).
+ * Jarvis (no ve el panel), con su historial y su tope de gasto (USD 120 al mes).
  *
  * 11/12 (ORDENES 19 y 20): «que sea literalmente como este chat… que ejecute que
  * haga todo todo». El agente (Claude Managed Agents: código, controles, datos

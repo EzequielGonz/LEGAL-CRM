@@ -80,7 +80,7 @@ export async function POST(request: Request) {
   const estadoGemini = esG || modo !== "solo" ? await leerEstadoGeminiChat() : null;
   if (esG && estadoGemini && !estadoGemini.disponible) return json({ error: `Gemini no está disponible: ${estadoGemini.motivo}` }, 409);
 
-  // Tope de Claude (USD 100 al mes, separado del de Gemini): al 100 % no se llama.
+  // Tope de Claude (USD 120 al mes, separado del de Gemini): al 100 % no se llama.
   const tope = esG ? { bloquea: false, estado: "ok", motivo: "" } : await chequearTopeClaude();
   if (tope.bloquea) return json({ error: `Claude está en pausa: ${tope.motivo}` }, 409);
 

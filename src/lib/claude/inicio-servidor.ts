@@ -50,7 +50,7 @@ export async function leerInicioClaude(): Promise<InicioClaude> {
   });
 
   const usos: UsoModelo[] = [
-    { id: "claude", nombre: "Claude", mesUsd: claude?.medido ? claude.mesUsd : null, topeUsd: claude?.mensualUsd ?? 100, detalle: "API del panel" },
+    { id: "claude", nombre: "Claude", mesUsd: claude?.medido ? claude.mesUsd : null, topeUsd: claude?.mensualUsd ?? 120, detalle: "API del panel" },
     { id: "gemini", nombre: "Gemini", mesUsd: gemini ? gemini.mesUsd : null, topeUsd: gemini?.config.mensualUsd ?? 30, detalle: "Bots y panel" },
     oficina
       ? {

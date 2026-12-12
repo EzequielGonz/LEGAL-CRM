@@ -153,7 +153,7 @@ export const HERRAMIENTAS_PROPIAS: readonly DeclaracionHerramienta[] = [
   },
   {
     name: "gasto_de_claude",
-    description: "Cuánto se gastó en Claude este mes (de los USD 100), cuánto lleva esta sesión y su presupuesto. Solo lectura.",
+    description: "Cuánto se gastó en Claude este mes (de los USD 120), cuánto lleva esta sesión y su presupuesto. Solo lectura.",
     parametersJsonSchema: { type: "object", properties: {} },
   },
   // Orden 22: leer_cerebro y anotar_en_cerebro (núcleo común del Cerebro y su bitácora).

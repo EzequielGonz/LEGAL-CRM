@@ -1,4 +1,4 @@
-create function public.editar_marca_panel(p_rubro uuid, p_cambios jsonb, p_interno text)
+create or replace function public.editar_marca_panel(p_rubro uuid, p_cambios jsonb, p_interno text)
 returns text
 language plpgsql
 set search_path = public

@@ -1,4 +1,4 @@
-create function public.resultados_respondieron(p_areas area_type[], p_desde timestamptz, p_hasta timestamptz)
+create or replace function public.resultados_respondieron(p_areas area_type[], p_desde timestamptz, p_hasta timestamptz)
 returns table (conversation_id uuid, created_at timestamptz, body text)
 language sql stable
 set search_path = public

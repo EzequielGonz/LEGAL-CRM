@@ -28,7 +28,7 @@ export const CLAVE_PRESUPUESTO_GEMINI = "presupuesto_gemini";
 /**
  * 11/12 (ORDENES 19): el mismo sistema de presupuesto sirve a dos proveedores,
  * cada uno con su tope separado: Gemini (bots, Jarvis, Oficina; USD 30) y
- * Claude (la pantalla Claude y el interruptor «Usar Claude»; USD 100).
+ * Claude (la pantalla Claude y el interruptor «Usar Claude»; USD 120).
  */
 export type ProveedorIA = "gemini" | "claude";
 export const CLAVE_PRESUPUESTO_CLAUDE = "presupuesto_claude";
@@ -70,13 +70,13 @@ export const CONFIG_PRESUPUESTO_POR_DEFECTO: ConfigPresupuesto = {
 };
 
 /**
- * Tope de Claude (11/12): USD 100 al mes, separado del de Gemini, aviso al 80 %
+ * Tope de Claude (11/12): USD 120 al mes, separado del de Gemini, aviso al 80 %
  * y corte al 100 %. Sin tope diario (lo usan solo los dueños: el tope diario
  * queda igual al mensual). Los precios por token no se usan: cada modelo tiene
  * el suyo (src/lib/claude/precios.ts).
  */
 export const CONFIG_PRESUPUESTO_CLAUDE_POR_DEFECTO: ConfigPresupuesto = {
-  mensualUsd: 100,
+  mensualUsd: 120,
   avisoFraccion: 0.8,
   topeDiarioPorPerfilUsd: 100,
   precioEntradaMillon: 0,
