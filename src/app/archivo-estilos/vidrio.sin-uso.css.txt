@@ -1,0 +1,5 @@
+/* Archivado el 12/12 (consolidación de estilos del panel): reglas de vidrio.css cuyos selectores
+   usan clases que ya no aparecen en ningún componente (src/). Motivo: código muerto que sumaba capas.
+   Si alguna hace falta, se copia de vuelta a la hoja original. */
+
+/* selectores quitados de una regla compartida: */ #menu-perfil[data-plegado="1"] .menu-grupo {}

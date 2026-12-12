@@ -178,7 +178,7 @@ export interface RegistroTurno {
   resultado: "enviado" | "retenido" | "sin_texto" | "bloqueado" | "error";
   motivos?: string[];
   error?: string | null;
-  uso?: "conversacion" | "analisis" | "evaluacion_plantillas";
+  uso?: "conversacion" | "analisis" | "evaluacion_plantillas" | "recontacto";
   /** 25/10: versión del conocimiento del bot y fichas usadas en la respuesta. */
   knowledgeVersion?: number | null;
   knowledgeItems?: string[];
@@ -188,7 +188,9 @@ export interface RegistroTurno {
 export async function registrarTurno(r: RegistroTurno): Promise<void> {
   try {
     const s = createAdminClient();
-    await s.from("agent_turn_logs" as any).insert({
+    // 4/12 · auditoría: Supabase no lanza; si el guardado falla, el gasto del bot deja de contarse y el tope mensual
+    // se calcula de menos. Ahora el error se registra con una marca fija para poder buscarlo en los registros.
+    const { error } = await s.from("agent_turn_logs" as any).insert({
       experiment_id: r.experimentId,
       candidato: r.candidato,
       opportunity_id: r.opportunityId,
@@ -210,6 +212,7 @@ export async function registrarTurno(r: RegistroTurno): Promise<void> {
       uso: r.uso ?? "conversacion",
       ...(r.knowledgeVersion != null ? { knowledge_version: r.knowledgeVersion, knowledge_items: r.knowledgeItems ?? [] } : {}),
     });
+    if (error) console.error("[gasto-sin-registrar] No se pudo guardar el turno del bot (el gasto de este turno no se cuenta):", error.message, { tokensEntrada: r.tokensEntrada, tokensSalida: r.tokensSalida, uso: r.uso ?? "conversacion" });
   } catch (err) {
     console.error("[experimento] No se pudo registrar el turno:", err);
   }

@@ -5,6 +5,7 @@ import { GraficoPeriodo } from "@/components/resultados/grafico-periodo";
 import { EmbudoPeriodo } from "@/components/resultados/embudo-periodo";
 import { notFound } from "next/navigation";
 import { requirePageSession } from "@/lib/acceso/pagina";
+import { Clasico, VerMas } from "@/components/premium";
 import { MarcoPerfil } from "@/components/perfiles/marco-perfil";
 import { Pager, pageFromParam } from "@/components/ui/pager";
 import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
@@ -77,10 +78,11 @@ export default async function Pagina(
   const aqui = href(ver, periodo) + (pagina > 1 ? `&pagina=${pagina}` : "");
   const chat = (id: string) => conVolver(enlaceConversacion(slug, id), aqui);
   const mayor = r.origenes[0]?.cantidad ?? 0;
+  const buscoQuienes = Boolean(searchParams.ver || searchParams.pagina);
 
   return (
     <MarcoPerfil slug={slug}>
-      <div className="mx-auto max-w-5xl space-y-6">
+      <Clasico className="mx-auto max-w-5xl space-y-6">
         <div>
           <p className="text-sm text-slate-600">
             <Link prefetch={false} href={`/hoy?perfil=${slug}`} className="tactil inline-flex items-center font-medium text-slate-800 underline underline-offset-2">
@@ -88,7 +90,7 @@ export default async function Pagina(
             </Link>{" "}
             / Resultados
           </p>
-          <h1 className="mt-1 text-2xl font-semibold text-slate-950">
+          <h1 className="mt-1 text-2xl font-semibold text-slate-950 sm:text-3xl">
             {vista.titulo} · {per.titulo.toLowerCase()}
           </h1>
           <p className="mt-1 text-sm text-slate-600">
@@ -104,7 +106,7 @@ export default async function Pagina(
               key={p.clave}
               href={href(ver, p.clave)}
               aria-current={p.clave === periodo ? "page" : undefined}
-              className={`tactil inline-flex items-center rounded-full border px-3 text-[13px] font-medium ${p.clave === periodo ? "border-gold-500 bg-gold-500/15 text-gold-900" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}
+              className={`tactil inline-flex items-center rounded-full border px-3 text-sm font-medium ${p.clave === periodo ? "border-gold-500 bg-gold-500/15 text-gold-900" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}
             >
               {p.titulo}
             </Link>
@@ -112,7 +114,7 @@ export default async function Pagina(
         </nav>
 
         {/* 13/11: el embudo del período; cada etapa abre sus personas (reemplaza a los botones «Qué ver»). */}
-        <Suspense fallback={<div role="status" aria-label="Cargando el embudo" className="h-44 animate-pulse rounded-2xl bg-slate-200/60" />}>
+        <Suspense fallback={<div role="status" aria-label="Cargando el embudo" className="d-esqueleto h-44 !rounded-2xl" />}>
           <EmbudoPeriodo slug={slug} rubroId={rubroId} areas={AREAS_DE_PERFIL[slug]} periodo={periodo} ver={ver} />
         </Suspense>
 
@@ -121,8 +123,11 @@ export default async function Pagina(
           <GraficoPeriodo rubroId={rubroId} areas={AREAS_DE_PERFIL[slug]} periodo={periodo} />
         </Suspense>
 
+        {/* 22/11: lo secundario va detrás de «Ver más»; se abre solo si la persona pidió ver quiénes. */}
+        <VerMas cerrado="Ver más: de dónde vienen y quiénes son" abierto="Ver menos" abiertoAlInicio={buscoQuienes}>
+        <div className="space-y-6">
         {r.origenes.length > 0 ? (
-          <section aria-labelledby="res-origen" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <section aria-labelledby="res-origen" className="d-tarjeta">
             <h2 id="res-origen" className="text-base font-semibold text-slate-950">
               De dónde vienen
             </h2>
@@ -140,18 +145,21 @@ export default async function Pagina(
                 </li>
               ))}
             </ul>
-            {r.origenes.length > 8 ? <p className="mt-3 text-[13px] text-slate-600">Y {r.origenes.length - 8} orígenes más con menos personas.</p> : null}
+            {r.origenes.length > 8 ? <p className="mt-3 text-sm text-slate-600">Y {r.origenes.length - 8} orígenes más con menos personas.</p> : null}
           </section>
         ) : null}
 
-        <section aria-labelledby="res-lista" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <section aria-labelledby="res-lista" className="d-tarjeta d-tarjeta--sin-relleno">
           <h2 id="res-lista" className="sr-only">
             Personas
           </h2>
           {r.filas.length === 0 ? (
-            <div className="px-5 py-10 text-center">
-              <p className="text-base font-medium text-slate-900">{VACIO[ver]}</p>
-              <p className="mt-1 text-sm text-slate-600">
+            <div className="d-vacio">
+              <span className="d-vacio__icono" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round"><circle cx="11" cy="11" r="6" /><path d="m20 20-4.2-4.2" /></svg>
+              </span>
+              <p className="d-vacio__titulo">{VACIO[ver]}</p>
+              <p className="d-vacio__texto">
                 Probá con otro período:{" "}
                 <Link prefetch={false} href={href(ver, "mes")} className="font-medium underline underline-offset-2">
                   este mes
@@ -167,22 +175,22 @@ export default async function Pagina(
             <ul className="divide-y divide-slate-100">
               {r.filas.map((f) => (
                 <li key={f.clave} className="flex flex-wrap items-start gap-x-4 gap-y-3 px-5 py-4">
-                  <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[13px] font-semibold text-slate-700">
+                  <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-slate-700">
                     {iniciales(f.nombre)}
                   </span>
                   <div className="min-w-0 flex-1 basis-64">
                     <p className="flex flex-wrap items-baseline gap-x-2">
-                      <span className="text-[15px] font-semibold text-slate-950 [overflow-wrap:anywhere]">{f.nombre ?? "Sin nombre"}</span>
-                      {f.telefono ? <span className="text-[13px] tabular-nums text-slate-500">{f.telefono}</span> : null}
+                      <span className="text-base font-semibold text-slate-950 [overflow-wrap:anywhere]">{f.nombre ?? "Sin nombre"}</span>
+                      {f.telefono ? <span className="text-sm tabular-nums text-slate-500">{f.telefono}</span> : null}
                     </p>
-                    <p className="mt-0.5 text-[13px] text-slate-600">
+                    <p className="mt-0.5 text-sm text-slate-600">
                       {fechaHora(f.at)} · <span className="font-medium text-slate-800">{f.estado}</span>
                     </p>
                     <p className="mt-1 text-sm text-slate-800 [overflow-wrap:anywhere]">
                       {f.origen}
                       {f.base ? <span className="text-slate-500"> · base «{f.base}»</span> : null}
                     </p>
-                    {f.detalle ? <p className="mt-1 text-[13px] text-slate-600 [overflow-wrap:anywhere]">{f.detalle}</p> : null}
+                    {f.detalle ? <p className="mt-1 text-sm text-slate-600 [overflow-wrap:anywhere]">{f.detalle}</p> : null}
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     {f.contactId ? (
@@ -204,7 +212,9 @@ export default async function Pagina(
             <Pager basePath="/resultados" params={{ perfil: slug, ver, periodo }} page={pagina} pageSize={TAMANO_PAGINA_RESULTADOS} total={r.total} unit="personas" />
           ) : null}
         </section>
-      </div>
+        </div>
+        </VerMas>
+      </Clasico>
     </MarcoPerfil>
   );
 }

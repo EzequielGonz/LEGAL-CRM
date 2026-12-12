@@ -1,0 +1,24 @@
+/* Archivado el 12/12 (consolidación de estilos del panel): reglas de accesible.css cuyos selectores
+   usan clases que ya no aparecen en ningún componente (src/). Motivo: código muerto que sumaba capas.
+   Si alguna hace falta, se copia de vuelta a la hoja original. */
+
+:is(.text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[11\.5px\]) {
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.cifra-contando {
+  color: transparent !important;
+  -webkit-text-fill-color: transparent;
+}
+
+.cifra-contando::after {
+  content: attr(data-cuenta);
+  content: attr(data-cuenta) / "";
+  position: absolute;
+  inset: 0;
+  white-space: nowrap;
+  pointer-events: none;
+  color: var(--cifra-color);
+  -webkit-text-fill-color: var(--cifra-color);
+}

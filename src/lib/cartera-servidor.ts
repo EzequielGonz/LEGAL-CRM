@@ -5,6 +5,9 @@
  */
 import { personasQueEscribieron } from "@/lib/estadisticas-personas";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { crearMemoriaCorta } from "@/lib/cifras/memoria";
+import { getCampaignMetrics } from "@/lib/campaign-metrics";
+import { contarIndicadorCompartido } from "@/lib/cifras/conteos";
 import { contarIndicador, indicadorPorClave, listarIndicador } from "@/lib/indicadores";
 import { estadoCorto } from "@/lib/inicio";
 import { VISTAS_CARTERA, cuandoCorto, inicioDeSemana, type FiltroCitas, type GrupoCartera, type VistaCartera } from "@/lib/cartera";
@@ -73,11 +76,8 @@ export function detalleDeFicha(indicador: string, o: { interest_reason?: string 
 const LIMITE_CONTEO_CITAS = 500;
 
 export async function contarGrupo(rubroId: string, areas: string[], g: GrupoCartera): Promise<number | null> {
-  if (g.fuente.tipo === "oportunidades") {
-    const ind = indicadorPorClave(g.fuente.indicador);
-    if (!ind) return null;
-    return (await contarIndicador(rubroId, ind)).count;
-  }
+  // 11/12 (velocidad): solo la cantidad, guardada 30 s y compartida entre instancias (sin nombres).
+  if (g.fuente.tipo === "oportunidades") return contarIndicadorCompartido(rubroId, g.fuente.indicador);
   const r = await leerCitas(rubroId, areas, g.fuente.filtro, LIMITE_CONTEO_CITAS);
   return r.error ? null : r.filas.length;
 }
@@ -170,6 +170,16 @@ export interface ResumenCifras {
 }
 
 /** Cifras chicas del Inicio: la última base cargada y la semana en curso. */
+const memoriaResumen = crearMemoriaCorta<ResumenCifras>(60_000);
+
+/**
+ * «Esta semana» de un perfil con memoria de 60 s por instancia (05/12, velocidad): la portada de Perfiles, su
+ * sondeo y Activos piden lo mismo en segundos. Son cantidades y nombres de bases o campañas, sin personas.
+ */
+export function resumenCifrasConMemoria(rubroId: string, areas: string[]): Promise<ResumenCifras> {
+  return memoriaResumen.leer(`${rubroId}|${areas.join(",")}`, () => resumenCifras(rubroId, areas));
+}
+
 export async function resumenCifras(rubroId: string, areas: string[], ahora = new Date()): Promise<ResumenCifras> {
   const s = createAdminClient();
   const desde = inicioDeSemana(ahora).toISOString();
@@ -195,7 +205,8 @@ export async function resumenCifras(rubroId: string, areas: string[], ahora = ne
   const usarCampana = !!camp && (camp.status === "en_curso" || !base || new Date(camp.started_at) >= new Date((base as any).created_at));
   if (camp && usarCampana) {
     const [{ data: m }, { data: fila }] = await Promise.all([
-      s.rpc("campaign_metrics", { p_campaign: camp.id }),
+      // 11/12 noche (C7): por la caché de 60 s (antes, cálculo directo en cada carga de la cartera).
+      getCampaignMetrics(camp.id).then((m) => ({ data: m }), () => ({ data: null })),
       s
         .from("campaign_contacts")
         .select("contact_id")

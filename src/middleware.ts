@@ -6,7 +6,7 @@ import {
   signSession,
   validateSession,
 } from "@/lib/acceso/session";
-import { COOKIE_PERFIL, equivalenteEnPerfil, esRutaRaizJuridico, perfilDeReferente, perfilDeRuta } from "@/lib/perfil-ruta";
+import { COOKIE_PERFIL, equivalenteEnPerfil, esCargaDeDocumento, esRutaRaizJuridico, opcionesCookiePerfil, perfilDeReferente, perfilDeRuta } from "@/lib/perfil-ruta";
 import { esSlugPerfil } from "@/lib/marca";
 
 /**
@@ -16,7 +16,11 @@ import { esSlugPerfil } from "@/lib/marca";
  * llega de afuera y tiene su propia verificación:
  * - /login y /api/acceso/ingresar (para poder ingresar);
  * - /api/webhooks/* (Meta/WhatsApp: se verifica la firma X-Hub-Signature-256);
- * - /api/campaigns/tick (tarea programada: se verifica CRON_SECRET);
+ * - /api/campaigns/tick, /api/oficina/gemini-tanda, /api/agentes/entrenamiento/latido y
+ *   /api/cerebro/informe-semanal (tareas programadas: se verifica CRON_SECRET; el informe
+ *   también acepta la sesión del panel, comprobada en la ruta);
+ * - /api/oficina/empresa/latido (11/12: latido de la empresa de agentes; CRON_SECRET o la
+ *   sesión del panel para «Correr un turno ahora», comprobados en la ruta);
  * - /landing y /api/landing (formulario público, con límite por origen);
  * - archivos de la app instalable (manifiesto, service worker, íconos).
  */
@@ -25,6 +29,11 @@ const PUBLIC_PATHS: RegExp[] = [
   /^\/api\/acceso\/ingresar\/?$/,
   /^\/api\/webhooks\//,
   /^\/api\/campaigns\/tick\/?$/,
+  /^\/api\/oficina\/gemini-tanda\/?$/,
+  // 11/12: latido de la empresa de agentes (se protege en la ruta: CRON_SECRET o sesión).
+  /^\/api\/oficina\/empresa\/latido\/?$/,
+  /^\/api\/cerebro\/informe-semanal\/?$/,
+  /^\/api\/agentes\/entrenamiento\/latido\/?$/,
   /^\/landing\/?$/,
   /^\/api\/landing\/?$/,
   /^\/manifest\.webmanifest$/,
@@ -62,10 +71,21 @@ export async function middleware(request: NextRequest) {
       const destino = equivalenteEnPerfil(pathname, search, esSlugPerfil(perfilParam) ? perfilParam : origen);
       if (destino) return NextResponse.redirect(new URL(destino, request.url));
     }
-    const response = NextResponse.next();
-    const perfilVisto = esPagina ? perfilDeRuta(pathname, perfilParam) : null;
+    // 12/12 (PC-11): la pantalla sabe qué se pidió, para volver ahí si primero hay que elegir perfil.
+    let response: NextResponse;
+    if (esPagina) {
+      const cabeceras = new Headers(request.headers);
+      cabeceras.set("x-ruta", `${pathname}${search}`);
+      response = NextResponse.next({ request: { headers: cabeceras } });
+    } else response = NextResponse.next();
+    // 4/12: solo en cargas de página. Las precargas de enlaces (que acá no se distinguen de un clic) ya no pisan
+    // el último perfil usado; la navegación interna la recuerda la pantalla al mostrarse (RecordarPerfil).
+    // 05/12: la pantalla real dentro del video de la Oficina (un marco propio, destino «iframe») tampoco cambia
+    // el perfil activo (rubros separados): solo cuenta el destino «document».
+    const cargaReal = esPagina && esCargaDeDocumento(request.headers.get("sec-fetch-dest"), request.headers.get("sec-purpose") ?? request.headers.get("purpose"));
+    const perfilVisto = cargaReal ? perfilDeRuta(pathname, perfilParam) : null;
     if (perfilVisto && request.cookies.get(COOKIE_PERFIL)?.value !== perfilVisto) {
-      response.cookies.set(COOKIE_PERFIL, perfilVisto, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 30 });
+      response.cookies.set(COOKIE_PERFIL, perfilVisto, opcionesCookiePerfil());
     }
     // Mientras se use, la cookie se renueva (conserva la fecha de ingreso: a los 30 días vence igual).
     const ageSeconds = Math.floor(Date.now() / 1000) - check.session.iat;

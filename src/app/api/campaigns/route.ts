@@ -16,7 +16,8 @@ import { ENTRENAMIENTO } from "@/lib/campanas/entrenamiento";
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
-  const body = await request.json();
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== "object") return NextResponse.json({ error: "El pedido no trae un JSON válido." }, { status: 400 });
   const contact_ids: string[] | undefined = body?.contact_ids;
   const base_id: string | undefined = typeof body?.base_id === "string" ? body.base_id : undefined;
   const include_previously_contacted = body?.include_previously_contacted;
@@ -191,7 +192,7 @@ export async function POST(request: Request) {
         filasSinContacto = bc.filasSinContacto;
       } else {
         ids = contact_ids as string[];
-        priority = await contactPriorities(ids);
+        priority = await contactPriorities(ids, channel.area);
       }
       const plan = await planRecipients(ids, {
         campaignId: campaign.id,

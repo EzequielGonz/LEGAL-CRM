@@ -1,0 +1,317 @@
+/**
+ * Cerebro vivo, lado servidor (06/12). Lecturas y escrituras con la clave de
+ * servicio para que el Cerebro funcione (pedido del dueño del 05/12):
+ *  - preguntar con IA sobre toda la memoria, citando de dónde sale cada parte;
+ *  - pendientes guardados en la base (0690), con delegación a la Oficina;
+ *  - conteo de seguimientos que no salieron, por rubro;
+ *  - informes semanales (se agregan, nunca se pisan).
+ * Si falta aplicar la 0690, todo devuelve «no disponible» sin romper la página.
+ */
+import { GoogleGenAI } from "@google/genai";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { identificadorModelo } from "@/lib/agentes/modelo";
+import { chequearTopeGemini, leerConfigPresupuesto } from "@/lib/presupuesto/servidor";
+import { costoEstimadoUsd } from "@/lib/presupuesto/reglas";
+import { esFaltaDeCreditoIA, AVISO_SIN_CREDITO_IA } from "@/lib/ia/credito";
+import { leerAprendido } from "@/lib/cerebro/conocimiento-servidor";
+import { NOMBRE_TIPO } from "@/lib/cerebro/conocimiento";
+import { seccionesDelCerebro } from "@/lib/jarvis/cerebro-memoria-servidor";
+import {
+  elegirFragmentos,
+  enlaceFuente,
+  etiquetaFuente,
+  leerRespuestaIA,
+  promptRespuesta,
+  respuestaSinIA,
+  type Fragmento,
+  type FragmentoElegido,
+} from "@/lib/cerebro/memoria";
+import { COLUMNAS_SQL_PENDIENTE, filaAPendiente, type PendienteVivo } from "@/lib/cerebro/pendientes";
+import { MAX_REINTENTOS_CEREBRO, type ConteoSeguimientos } from "@/lib/cerebro/salud-cerebro";
+import { COLUMNAS_LISTA_OFICINA } from "@/lib/oficina/servidor";
+import { filaATareaOficina, type TareaOficina } from "@/lib/oficina/reglas";
+import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
+import { reviewFollowupTask } from "@/lib/seguimiento/panel";
+
+const faltaTabla = (e: any) => /does not exist|relation|schema cache|42P01/i.test(String(e?.message ?? e?.code ?? ""));
+
+// --------------------------------------------------------------------------
+// Informes guardados
+
+export interface InformeGuardado {
+  id: string;
+  semana: string;
+  version: number;
+  titulo: string;
+  texto: string;
+  cifras: Record<string, unknown>;
+  origen: string;
+  created_at: string;
+}
+
+export async function leerInformes(limite = 8): Promise<{ disponible: boolean; items: InformeGuardado[] }> {
+  try {
+    const { data, error } = await createAdminClient()
+      .from("cerebro_informes" as any)
+      .select("id, semana, version, titulo, texto, cifras, origen, created_at")
+      .order("semana", { ascending: false })
+      .order("version", { ascending: false })
+      .limit(limite);
+    if (error) return { disponible: false, items: [] };
+    return { disponible: true, items: (data ?? []) as unknown as InformeGuardado[] };
+  } catch {
+    return { disponible: false, items: [] };
+  }
+}
+
+// --------------------------------------------------------------------------
+// Preguntale con IA
+
+/** Toda la memoria como fragmentos: los .md, lo enseñado y los informes semanales. */
+export async function fragmentosDeLaMemoria(): Promise<Fragmento[]> {
+  const [aprendido, informes] = await Promise.all([leerAprendido(300), leerInformes(12)]);
+  const archivos: Fragmento[] = seccionesDelCerebro().map((s) => ({ origen: "archivo", archivo: s.archivo, titulo: s.titulo, texto: s.texto }));
+  const ensenado: Fragmento[] = aprendido.items.map((c) => ({
+    origen: "aprendido",
+    archivo: `Aprendido · ${NOMBRE_TIPO[c.tipo] ?? c.tipo}`,
+    titulo: c.titulo,
+    texto: c.fuente ? `${c.contenido}\nFuente: ${c.fuente}` : c.contenido,
+    fecha: c.created_at,
+    rubroId: c.rubro_id,
+  }));
+  const semanales: Fragmento[] = informes.items.map((i) => ({ origen: "informe", archivo: "Informe semanal", titulo: i.titulo, texto: i.texto, fecha: i.created_at, rubroId: null }));
+  return [...ensenado, ...semanales, ...archivos];
+}
+
+export interface FuenteRespuesta {
+  n: number;
+  origen: Fragmento["origen"];
+  etiqueta: string;
+  titulo: string;
+  texto: string;
+  href: string | null;
+}
+
+export interface RespuestaCerebro {
+  respuesta: string;
+  fuentes: FuenteRespuesta[];
+  conIA: boolean;
+  aviso: string | null;
+}
+
+let _gemini: GoogleGenAI | null = null;
+const gemini = () => (_gemini ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }));
+
+async function registrarGastoCerebro(r: { rubroId: string | null; entrada: number; salida: number; costoUsd: number | null; latenciaMs: number; resultado: "enviado" | "error"; error?: string | null }) {
+  const fila = {
+    experiment_id: null,
+    candidato: null,
+    opportunity_id: null,
+    conversation_id: null,
+    rubro_id: r.rubroId,
+    proveedor: "gemini_api",
+    modelo_pedido: identificadorModelo(),
+    modelo_respuesta: null,
+    llamadas: 1,
+    tokens_entrada: r.entrada,
+    tokens_salida: r.salida,
+    tokens_razonamiento: 0,
+    costo_usd: r.costoUsd,
+    latencia_ms: r.latenciaMs,
+    herramientas: ["cerebro", "preguntar"],
+    resultado: r.resultado,
+    validador_motivos: [],
+    error: r.error ? String(r.error).slice(0, 500) : null,
+    uso: "cerebro",
+  };
+  try {
+    const db = createAdminClient();
+    const { error } = await db.from("agent_turn_logs" as any).insert(fila);
+    // Si la 0690 todavía no sumó 'cerebro' al uso, se registra como 'analisis' para que cuente igual en el tope.
+    if (error && /uso|check/i.test(error.message)) await db.from("agent_turn_logs" as any).insert({ ...fila, uso: "analisis" });
+    else if (error) console.error("[cerebro/gasto]", error.message);
+  } catch (e) {
+    console.error("[cerebro/gasto]", e instanceof Error ? e.message : e);
+  }
+}
+
+function aFuentes(elegidos: readonly FragmentoElegido[], citas: readonly number[]): FuenteRespuesta[] {
+  const orden = citas.length ? citas : elegidos.map((f) => f.n);
+  return orden
+    .map((n) => elegidos.find((f) => f.n === n))
+    .filter((f): f is FragmentoElegido => !!f)
+    .map((f) => ({ n: f.n, origen: f.origen, etiqueta: etiquetaFuente(f), titulo: f.titulo, texto: f.texto.length > 600 ? `${f.texto.slice(0, 599)}…` : f.texto, href: enlaceFuente(f) }));
+}
+
+/** Pregunta con IA sobre toda la memoria. Sin clave, con tope o sin crédito, devuelve los fragmentos con su fuente. */
+export async function preguntarConIA(pregunta: string, rubroId: string | null): Promise<RespuestaCerebro> {
+  const elegidos = elegirFragmentos(await fragmentosDeLaMemoria(), pregunta, { max: 6, rubroId });
+  const sinIA = (aviso: string | null): RespuestaCerebro => {
+    const r = respuestaSinIA(elegidos);
+    return { respuesta: r.texto, fuentes: aFuentes(elegidos, r.citas), conIA: false, aviso };
+  };
+
+  let resultado: RespuestaCerebro;
+  if (elegidos.length === 0) resultado = sinIA(null);
+  else if (!process.env.GEMINI_API_KEY) resultado = sinIA("Sin IA conectada: te muestro lo que encontré en la memoria.");
+  else {
+    const tope = await chequearTopeGemini({ rubroId });
+    if (tope.bloquea) resultado = sinIA("La IA está frenada por el tope de gasto: te muestro lo que encontré en la memoria.");
+    else {
+      const inicio = Date.now();
+      try {
+        const r: any = await Promise.race([
+          gemini().models.generateContent({
+            model: identificadorModelo(),
+            contents: [{ role: "user", parts: [{ text: promptRespuesta(pregunta, elegidos) }] }],
+            config: { responseMimeType: "application/json" },
+          }),
+          new Promise<never>((_, no) => setTimeout(() => no(new Error("tiempo")), 20000)),
+        ]);
+        const u = r?.usageMetadata ?? {};
+        const entrada = Number(u.promptTokenCount) || 0;
+        const salida = (Number(u.candidatesTokenCount) || 0) + (Number(u.thoughtsTokenCount) || 0);
+        const config = await leerConfigPresupuesto().catch(() => null);
+        await registrarGastoCerebro({ rubroId, entrada, salida, costoUsd: config ? costoEstimadoUsd({ entrada, salida }, config) : null, latenciaMs: Date.now() - inicio, resultado: "enviado" });
+        const texto = (r?.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? "").join("");
+        const leida = leerRespuestaIA(texto, elegidos);
+        resultado = leida.texto ? { respuesta: leida.texto, fuentes: aFuentes(elegidos, leida.citas), conIA: true, aviso: null } : sinIA("La IA no devolvió una respuesta: te muestro lo que encontré en la memoria.");
+      } catch (e) {
+        console.error("[cerebro/preguntar]", e instanceof Error ? e.message : e);
+        const sinCredito = esFaltaDeCreditoIA(e);
+        if (!sinCredito) await registrarGastoCerebro({ rubroId, entrada: 0, salida: 0, costoUsd: 0, latenciaMs: Date.now() - inicio, resultado: "error", error: e instanceof Error ? e.message : String(e) });
+        resultado = sinIA(sinCredito ? `${AVISO_SIN_CREDITO_IA} Mientras tanto, te muestro lo que encontré en la memoria.` : "La IA no respondió a tiempo: te muestro lo que encontré en la memoria.");
+      }
+    }
+  }
+
+  // Registro de la pregunta (para ver qué se pregunta). Si falta la 0690, no se guarda y no pasa nada.
+  try {
+    await createAdminClient()
+      .from("cerebro_preguntas" as any)
+      .insert({ pregunta, respuesta: resultado.respuesta.slice(0, 6000), fuentes: resultado.fuentes.map((f) => ({ n: f.n, origen: f.origen, etiqueta: f.etiqueta, titulo: f.titulo })), con_ia: resultado.conIA, rubro_id: rubroId });
+  } catch {
+    /* sin registro no se corta la respuesta */
+  }
+  return resultado;
+}
+
+// --------------------------------------------------------------------------
+// Pendientes
+
+export async function leerPendientes(): Promise<{ disponible: boolean; items: PendienteVivo[] }> {
+  try {
+    const { data, error } = await createAdminClient().from("cerebro_pendientes" as any).select(COLUMNAS_SQL_PENDIENTE).order("created_at", { ascending: true }).limit(400);
+    if (error) return { disponible: false, items: [] };
+    return { disponible: true, items: ((data ?? []) as unknown[]).map(filaAPendiente).filter((p): p is PendienteVivo => !!p) };
+  } catch {
+    return { disponible: false, items: [] };
+  }
+}
+
+/** Lo que tiene Claude en la Oficina (la columna «Claude» del tablero: tareas abiertas reales). */
+export async function leerTareasAbiertas(limite = 30): Promise<TareaOficina[]> {
+  try {
+    const { data, error } = await createAdminClient()
+      .from("bandeja_claude" as any)
+      .select(COLUMNAS_LISTA_OFICINA)
+      .in("estado", ["pendiente", "en_curso", "en_espera"])
+      .order("created_at", { ascending: true })
+      .limit(limite);
+    if (error) return [];
+    return ((data ?? []) as unknown[]).map(filaATareaOficina).filter((t): t is TareaOficina => !!t);
+  } catch {
+    return [];
+  }
+}
+
+/** Tareas por id (para mostrar el estado real después de «Ordenale»). */
+export async function leerTareasPorId(ids: readonly string[]): Promise<TareaOficina[]> {
+  if (ids.length === 0) return [];
+  const { data, error } = await createAdminClient().from("bandeja_claude" as any).select(COLUMNAS_LISTA_OFICINA).in("id", ids as string[]);
+  if (error) throw error;
+  return ((data ?? []) as unknown[]).map(filaATareaOficina).filter((t): t is TareaOficina => !!t);
+}
+
+// --------------------------------------------------------------------------
+// Seguimientos que no salieron
+
+const DOS_HORAS = 2 * 3_600_000;
+
+/** Los que no se pueden reintentar (sin teléfono): mismo criterio que /tel[eé]fono/i. */
+const PATRON_SIN_TELEFONO = "%tel_fono%";
+/** Filtro PostgREST: fallidos que SÍ se pueden reintentar (sin motivo, o un motivo que no es el teléfono). */
+const SIN_MOTIVO_TELEFONO = `status_reason.is.null,status_reason.not.ilike.${PATRON_SIN_TELEFONO.replace(/%/g, "*")}`;
+
+/**
+ * Conteo por rubro de seguimientos fallidos, en conflicto, inciertos y
+ * atrasados. null si no se pudo leer. Cuenta con `count: "exact"` y `head`
+ * (sin traer filas): antes se leían hasta 5.000 filas, pero Supabase corta en
+ * `max_rows` (1.000 por defecto) y el conteo quedaba corto sin aviso
+ * (revisión de Ingeniería del 06/12). Son 20 conteos chicos en paralelo.
+ */
+export async function contarSeguimientos(ahora: Date = new Date()): Promise<ConteoSeguimientos[] | null> {
+  try {
+    const db = createAdminClient();
+    const limite = new Date(ahora.getTime() - DOS_HORAS).toISOString();
+    const contar = async (rubroId: string, filtro: (q: any) => any): Promise<number> => {
+      const { count, error } = await filtro(db.from("followup_tasks").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId));
+      if (error) throw error;
+      return count ?? 0;
+    };
+    return await Promise.all(
+      (Object.keys(RUBRO_IDS) as RubroSlug[]).map(async (slug): Promise<ConteoSeguimientos> => {
+        const id = RUBRO_IDS[slug];
+        const [fallida, fallidaSinTelefono, conflicto, aRevisar, atrasados] = await Promise.all([
+          contar(id, (q) => q.eq("status", "fallida")),
+          contar(id, (q) => q.eq("status", "fallida").ilike("status_reason", PATRON_SIN_TELEFONO)),
+          contar(id, (q) => q.eq("status", "conflicto")),
+          contar(id, (q) => q.eq("status", "a_revisar")),
+          contar(id, (q) => q.eq("status", "programada").lt("scheduled_at", limite)),
+        ]);
+        return { slug, fallida, fallidaSinTelefono, conflicto, aRevisar, atrasados };
+      }),
+    );
+  } catch (e) {
+    console.error("[cerebro/seguimientos]", e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
+/**
+ * Reintenta los seguimientos fallidos de UN rubro (máximo 25 por vez), con la
+ * misma revisión del panel de seguimientos: vuelven a «programada» y el
+ * motor repite todos sus controles antes de enviar. No toca los inciertos
+ * («a revisar»: podrían llegar dos veces) ni los que no tienen teléfono.
+ */
+export async function reintentarFallidos(slug: RubroSlug): Promise<{ reintentados: number; saltados: number; quedan: number }> {
+  const { data, error } = await createAdminClient()
+    .from("followup_tasks")
+    .select("id, status_reason")
+    .eq("rubro_id", RUBRO_IDS[slug])
+    .eq("status", "fallida")
+    .or(SIN_MOTIVO_TELEFONO)
+    .order("updated_at", { ascending: true })
+    .limit(MAX_REINTENTOS_CEREBRO + 25);
+  if (error) throw error;
+  const candidatos = ((data ?? []) as { id: string; status_reason: string | null }[]).filter((t) => !/tel[eé]fono/i.test(t.status_reason ?? ""));
+  let reintentados = 0;
+  let saltados = 0;
+  for (const t of candidatos.slice(0, MAX_REINTENTOS_CEREBRO)) {
+    try {
+      await reviewFollowupTask(t.id, "reintentar", { note: "Reintento pedido desde la Salud del Cerebro" });
+      reintentados++;
+    } catch {
+      saltados++;
+    }
+  }
+  // Cuántos fallidos reintentables quedan de verdad (no solo entre las filas leídas).
+  const { count, error: errQ } = await createAdminClient()
+    .from("followup_tasks")
+    .select("id", { count: "exact", head: true })
+    .eq("rubro_id", RUBRO_IDS[slug])
+    .eq("status", "fallida")
+    .or(SIN_MOTIVO_TELEFONO);
+  const quedan = errQ || count == null ? Math.max(0, candidatos.length - reintentados - saltados) : count;
+  return { reintentados, saltados, quedan };
+}

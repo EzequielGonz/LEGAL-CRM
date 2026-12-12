@@ -16,7 +16,22 @@ import { detalleWasender } from "@/lib/wasender/campanas";
 import { CAMPAIGN_STATUS_LABEL } from "@/lib/campaign-status";
 import { EnlaceAvanzado } from "@/components/nivel/nivel";
 import { agruparErrores, explicarError, leerErrorGuardado, lineaError } from "@/lib/envios/explicacion";
+import { CODIGO_LIMITE_MARKETING, esReintentable131049 } from "@/lib/envios/freno-131049";
+import { ReintentarLimitados } from "@/components/campanas/reintentar-limitados";
 import { EntrenamientoCampana } from "@/components/campanas/entrenamiento-campana";
+import { cantidad, motivoPausaLegible } from "@/lib/textos/pantalla";
+import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
+import { Pastilla } from "@/components/premium";
+import { consultarEstadoLinea } from "@/lib/whatsapp/estado-linea";
+import { renglonLineaQueEnvia } from "@/lib/campanas/linea-lista";
+import "@/app/chats-campanas.css";
+
+/** Perfil según la ruta de regreso: «/campanas» es Jurídico; «/panel/<perfil>/campanas», el resto. */
+function rubroDe(backHref: string): SlugPerfil | undefined {
+  if (backHref === "/campanas") return "juridico";
+  const m = /^\/panel\/([a-z0-9_]+)\/campanas/.exec(backHref);
+  return m && esSlugPerfil(m[1]) ? m[1] : undefined;
+}
 
 const PAGE_SIZE = 100;
 
@@ -77,7 +92,8 @@ export async function CampaignDetailView({
     .select("id, status, sent_at, error, review_reason, send_uncertain, contact_id, contacts(full_name, phone)", { count: "exact" })
     .eq("campaign_id", campaignId)
     .order("sent_at", { ascending: false, nullsFirst: true })
-    .order("priority", { ascending: false })
+    .order("priority", { ascending: true }) // 22/11: como el envío real (menor = antes)
+    .order("queued_at", { ascending: true })
     .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
   if (filter.statuses) recipientsQuery = recipientsQuery.in("status", filter.statuses);
 
@@ -89,7 +105,7 @@ export async function CampaignDetailView({
     wa
       ? Promise.resolve({ data: wa.line as any })
       : campaign.line_id
-      ? supabase.from("profile_lines").select("label, phone_display").eq("id", campaign.line_id).maybeSingle()
+      ? supabase.from("profile_lines").select("label, phone_display, credential_key").eq("id", campaign.line_id).maybeSingle()
       : Promise.resolve({ data: null as any }),
     wa
       ? Promise.resolve({ data: wa.template as any })
@@ -99,20 +115,25 @@ export async function CampaignDetailView({
     // 23/10: por qué fallaron (o quedaron pendientes por un error de Meta), agrupado por número de error.
     supabase
       .from("campaign_contacts")
-      .select("error")
+      .select("error, status")
       .eq("campaign_id", campaignId)
       .in("status", ["fallo", "pendiente", "revisar"])
       .not("error", "is", null)
       .limit(5000),
   ]);
+  // 4/12 · auditoría: el tilde de «Línea que envía» sale solo si Meta confirma la línea (antes alcanzaba con tenerla asignada).
+  const informeLinea = !wa && (line as any)?.credential_key ? await consultarEstadoLinea((line as any).credential_key, { memoria: true }).catch(() => null) : null;
+  const renglonLinea = renglonLineaQueEnvia(line as any, informeLinea, { wasender: !!wa });
   // Solo los que traen número de error de Meta (las pausas internas no son errores de envío).
   const gruposError = agruparErrores(((conError ?? []) as any[]).map((r) => r.error).filter((e) => typeof e === "string" && leerErrorGuardado(e).codigo !== null));
+  // 10/12 · urgentes: los que Meta limitó (131049) se pueden volver a la cola con la campaña quieta.
+  const limitadosReintentables = ((conError ?? []) as any[]).filter((r) => esReintentable131049(r)).length;
   const hours = effectiveSendHours(campaign);
   const detailPath = `${backHref}/${campaignId}`;
   // 20/10: desde cada destinatario se entra a su ficha y a su chat.
   const idsContacto = ((recipients ?? []) as any[]).map((r) => r.contact_id).filter(Boolean);
   const { data: convs } = idsContacto.length
-    ? await supabase.from("conversations").select("id, contact_id, updated_at").in("contact_id", idsContacto).order("updated_at", { ascending: false })
+    ? await supabase.from("conversations").select("id, contact_id, last_message_at").in("contact_id", idsContacto).order("last_message_at", { ascending: false, nullsFirst: false })
     : { data: [] as any[] };
   const chatDe = new Map<string, string>();
   for (const c of (convs ?? []) as any[]) if (!chatDe.has(c.contact_id)) chatDe.set(c.contact_id, c.id);
@@ -126,7 +147,7 @@ export async function CampaignDetailView({
   const enlaceChat = (convId: string) => (backHref === "/campanas" ? `/inbox/${convId}` : `/conversacion/${convId}`);
 
   return (
-    <div>
+    <div className="cc">
       <Link prefetch={false} href={backHref} className="tactil mb-2 inline-flex items-center text-sm font-medium text-slate-700 underline-offset-2 hover:underline">
         ← Volver a campañas
       </Link>
@@ -135,21 +156,21 @@ export async function CampaignDetailView({
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold text-slate-900 [overflow-wrap:anywhere]">{campaign.name}</h1>
           <p className="mt-1 text-sm text-slate-700">
-            Estado: <strong className="font-semibold">{CAMPAIGN_STATUS_LABEL[campaign.status] ?? campaign.status}</strong>
+            <Pastilla estado={campaign.status === "en_curso" ? "ok" : campaign.status === "pausada" ? "atencion" : campaign.status === "borrador" ? "info" : "neutro"}>{CAMPAIGN_STATUS_LABEL[campaign.status] ?? campaign.status}</Pastilla>
             {campaign.status === "borrador" || campaign.status === "pausada" ? " — no envía nada hasta que la lances y lo confirmes." : ""}
           </p>
           {/* 24/10: el motivo real de la pausa, arriba de todo. */}
           {campaign.status === "pausada" && (campaign as any).pause_reason ? (
-            <p className="mt-1 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">Motivo de la pausa: {(campaign as any).pause_reason}</p>
+            <p className="mt-1 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">Motivo de la pausa: {motivoPausaLegible((campaign as any).pause_reason)}.</p>
           ) : null}
           {campaign.status === "finalizada" && metrics && metrics.pendientes + (metrics.a_revisar ?? 0) > 0 ? (
             <p className="mt-1 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">
-              Terminada con {(metrics.pendientes + (metrics.a_revisar ?? 0)).toLocaleString("es-AR")} destinatario(s) sin enviar: no se envían solos.
+              Terminada con {cantidad(metrics.pendientes + (metrics.a_revisar ?? 0), "destinatario")} sin enviar: no se envían solos.
             </p>
           ) : null}
           {/* Simple: lo que hace falta para poder enviar, en una lista corta. */}
           <ul className="solo-simple mt-2 space-y-1 text-sm text-slate-800" aria-label="Antes de enviar">
-            <li><Marca ok={!!line} /> Línea que envía: {line ? `${line.label}${line.phone_display ? ` (${line.phone_display})` : ""}` : "sin asignar"}</li>
+            <li><Marca ok={renglonLinea.ok} /> Línea que envía: {renglonLinea.texto}</li>
             <li><Marca ok={!!template} /> Plantilla: {template ? `${template.name} (${statusLabel(template.status)})` : "sin elegir del catálogo"}</li>
             <li>
               <Marca ok={!!metrics && metrics.prospectos > 0} /> Destinatarios: <span className="tabular-nums">{metrics?.prospectos ?? 0}</span> ·{" "}
@@ -186,6 +207,7 @@ export async function CampaignDetailView({
             campaignId={campaign.id}
             campaignName={campaign.name}
             status={campaign.status}
+            perfil={rubroDe(backHref)}
           />
           <span className="solo-avanzado">
           <DeleteCampaignButton
@@ -212,6 +234,9 @@ export async function CampaignDetailView({
                 </p>
                 <p className="mt-1 text-slate-700"><strong className="font-semibold">Por qué ocurre:</strong> {g.porque}</p>
                 <p className="mt-1 text-slate-700"><strong className="font-semibold">Qué hacer:</strong> {g.queHacer}</p>
+                {g.codigo === CODIGO_LIMITE_MARKETING && !campaign.archived_at && limitadosReintentables > 0 && (
+                  <ReintentarLimitados campaignId={campaign.id} cantidad={limitadosReintentables} enCurso={campaign.status === "en_curso"} perfil={rubroDe(backHref)} />
+                )}
                 {(g.origen === "cuenta" || g.origen === "plantilla") && (
                   <p className="mt-1 text-xs font-medium text-red-800">Es un problema de la {g.origen === "cuenta" ? "cuenta o la línea" : "plantilla"}, no de los destinatarios.</p>
                 )}
@@ -226,7 +251,7 @@ export async function CampaignDetailView({
       </div>
 
       <div className="mb-6">
-        <CampaignMetricsPanel m={metrics} enlaceRespondieron={`${detailPath}?estado=respondieron#destinatarios`} />
+        <CampaignMetricsPanel m={metrics} rubro={rubroDe(backHref)} baseFiltro={detailPath} />
       </div>
 
       {!campaign.archived_at && (

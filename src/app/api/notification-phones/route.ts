@@ -26,7 +26,9 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
-  const { phone, label } = await request.json();
+  const cuerpo = await request.json().catch(() => null);
+  if (!cuerpo || typeof cuerpo !== "object") return NextResponse.json({ error: "El pedido no trae un JSON válido." }, { status: 400 });
+  const { phone, label } = cuerpo as Record<string, any>;
 
   if (!phone || typeof phone !== "string" || !phone.trim()) {
     return NextResponse.json({ error: "Falta el teléfono" }, { status: 400 });

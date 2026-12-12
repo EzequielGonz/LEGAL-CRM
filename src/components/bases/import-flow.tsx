@@ -10,6 +10,7 @@ import { headersOf, validateRows } from "@/lib/bases/validate";
 import type { ImportBaseSummary } from "@/lib/bases/import";
 import { SpreadsheetPreview } from "./spreadsheet-preview";
 import { EnlaceAvanzado } from "@/components/nivel/nivel";
+import { fechaHoraAR } from "@/lib/fecha-ar";
 
 const PREVIEW_ROW_LIMIT = 100;
 const MAX_ROWS = 5000;
@@ -391,7 +392,7 @@ export function ImportFlow({
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
           <p className="mb-2">
             Este mismo archivo ya se importó en la base «{repeated.name}» el{" "}
-            {new Date(repeated.created_at).toLocaleString("es-AR")}. No se volvió a importar.
+            {fechaHoraAR(repeated.created_at)}. No se volvió a importar.
           </p>
           <div className="flex flex-wrap gap-2">
             {basesPath && (

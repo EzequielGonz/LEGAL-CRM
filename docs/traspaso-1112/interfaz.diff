@@ -1,0 +1,120 @@
+diff --git a/src/app/claude-code/page.tsx b/src/app/claude-code/page.tsx
+index 07d2bcb1..aa048786 100644
+--- a/src/app/claude-code/page.tsx
++++ b/src/app/claude-code/page.tsx
+@@ -1,36 +1,19 @@
+-import Link from "next/link";
+-import { requirePageSession } from "@/lib/acceso/pagina";
+-import { ClaudeCode } from "@/components/claude-code/claude-code";
+-import { hayClaveClaude } from "@/lib/claude/cliente";
+-import { hayTokenGithub } from "@/lib/github/repo";
+-import "../claude/claude.css";
+-import "./claude-code.css";
++import { redirect } from "next/navigation";
+ 
+-export const metadata = { title: "Claude Code" };
+ export const dynamic = "force-dynamic";
+ 
+ /**
+- * Claude Code en el panel (11/12, ORDENES 20). Pedido del dueño: «desde el
+- * mismo panel que pueda usarte como aca… y pueda editar absolutamente todo» ·
+- * «replica este mismo claude en el panel. literalmente». Un agente programador
+- * que trabaja sobre el repo en una rama nueva por sesión; los dueños publican
+- * en main con respaldo previo. No toca la base, Vercel ni las claves.
++ * /claude-code redirige a /claude (11/12, pedido del dueño: «por qué pusiste 3
++ * botones de claude, simplificalo en uno solo»). Hay un solo Claude: el agente
++ * que hace los cambios y el chat viven en la misma pantalla.
++ *
++ * Nada se borra: la pantalla vieja de Claude Code sigue en
++ * `src/components/claude-code/claude-code.tsx` y `./claude-code.css` (este CSS lo
++ * sigue importando /claude para el panel de cambios). Sus rutas de la API
++ * (`/api/claude-code/**`) siguen andando: las usa el panel de archivos
++ * cambiados del agente. Para volver a mostrarla, restaurar esta página desde
++ * el historial de git (commit anterior a este cambio).
+  */
+-export default async function ClaudeCodePage() {
+-  const sesion = await requirePageSession();
+-  if (!sesion.ok) return sesion.fallback;
+-  return (
+-    <main id="claude-code" className="cl-pagina">
+-      <nav className="cl-arriba" aria-label="Volver">
+-        <Link href="/perfiles" prefetch={false} className="cl-volver">
+-          ← Panel
+-        </Link>
+-        <span className="cl-marca">Claude Code</span>
+-        <Link href="/claude" prefetch={false} className="cl-volver cc-arriba-enlace">
+-          Chat de Claude
+-        </Link>
+-      </nav>
+-      <ClaudeCode hayClave={hayClaveClaude()} hayToken={hayTokenGithub()} />
+-    </main>
+-  );
++export default function ClaudeCodePage() {
++  redirect("/claude");
+ }
+diff --git a/src/components/menu-perfil.tsx b/src/components/menu-perfil.tsx
+index 3a8b66ed..d87ca933 100644
+--- a/src/components/menu-perfil.tsx
++++ b/src/components/menu-perfil.tsx
+@@ -276,20 +276,13 @@ export function MenuPerfil({
+               Cerebro<span className="sr-only"> (se abre en una pestaña nueva)</span>
+             </span>
+           </Link>
+-          {/* 11/12 (ORDENES 19): Claude, al lado del Cerebro y aparte de Jarvis: chat con modelo y esfuerzo. */}
++          {/* 11/12 (ORDENES 19): Claude, al lado del Cerebro y aparte de Jarvis. Un solo acceso (pedido del dueño, 11/12: «simplificalo en uno solo»): el agente y el chat viven en la misma pantalla; /claude-code redirige ahí. */}
+           <Link href="/claude" prefetch={false} target="_blank" rel="noopener" title={plegado ? "Claude (se abre en una pestaña nueva)" : undefined} className="menu-item menu-pie-claude flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium">
+             <Icono nombre="claude" className="h-[18px] w-[18px] shrink-0" />
+             <span className="menu-texto">
+               Claude<span className="sr-only"> (se abre en una pestaña nueva)</span>
+             </span>
+           </Link>
+-          {/* 11/12 (ORDENES 20): Claude Code dentro del panel, debajo de Claude (la versión web está en /perfiles, Ctrl+K y la pantalla misma). */}
+-          <Link href="/claude-code" prefetch={false} target="_blank" rel="noopener" title={plegado ? "Claude Code (se abre en una pestaña nueva)" : undefined} className="menu-item menu-pie-claude menu-pie-claudecode flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium">
+-            <Icono nombre="claudecode" className="h-[18px] w-[18px] shrink-0" />
+-            <span className="menu-texto">
+-              Claude Code<span className="sr-only"> (se abre en una pestaña nueva)</span>
+-            </span>
+-          </Link>
+           <div className="menu-texto">
+             <SelectorModo />
+             <InterruptorTutorial />
+diff --git a/src/components/perfiles/accesos-centrales.tsx b/src/components/perfiles/accesos-centrales.tsx
+index 72ef0604..dd5fd620 100644
+--- a/src/components/perfiles/accesos-centrales.tsx
++++ b/src/components/perfiles/accesos-centrales.tsx
+@@ -8,10 +8,9 @@ import Link from "next/link";
+  */
+ const PASTILLAS: readonly { href: string; texto: string; externo?: boolean }[] = [
+   { href: "/cerebro", texto: "Cerebro" },
++  // Un solo acceso a Claude (11/12, pedido del dueño: «simplificalo en uno solo»). «Claude Code»
++  // redirige a /claude y «Abrir en claude.ai/code» queda en el menú «⋯» de esa pantalla.
+   { href: "/claude", texto: "Claude" },
+-  { href: "/claude-code", texto: "Claude Code" },
+-  // 11/12 (ORDENES 20): la versión web abre claude.ai/code en una pestaña nueva.
+-  { href: "https://claude.ai/code", texto: "Claude Code web", externo: true },
+   { href: "/oficina", texto: "Oficina" },
+   { href: "/laboratorio", texto: "Laboratorio de bots" },
+   { href: "/asistente", texto: "Jarvis" },
+diff --git a/src/lib/paleta-busqueda.ts b/src/lib/paleta-busqueda.ts
+index e157fa90..d8a6b51f 100644
+--- a/src/lib/paleta-busqueda.ts
++++ b/src/lib/paleta-busqueda.ts
+@@ -90,15 +90,14 @@ export function pantallasDelMenu(secciones: SeccionMenu[]): ResultadoPaleta[] {
+ export function pantallasGenerales(slug: SlugPerfil | null): ResultadoPaleta[] {
+   const lista: ResultadoPaleta[] = [
+     { id: "pantalla:/cerebro", tipo: "pantalla", titulo: "Cerebro", detalle: "Memoria, pendientes y órdenes", href: "/cerebro", palabras: "memoria preguntale ensenale ordenale" },
+-    { id: "pantalla:/claude", tipo: "pantalla", titulo: "Claude", detalle: "Chat con modelo y esfuerzo, aparte de Jarvis", href: "/claude", palabras: "claude anthropic chat modelo esfuerzo" },
+-    { id: "pantalla:/claude-code", tipo: "pantalla", titulo: "Claude Code", detalle: "Agente programador dentro del panel: cambios y publicar con respaldo", href: "/claude-code", palabras: "claude code programador codigo agente editar publicar" },
+-    { id: "pantalla:claude-code-web", tipo: "pantalla", titulo: "Claude Code web", detalle: "Se abre claude.ai/code en una pestaña nueva", href: "https://claude.ai/code", externo: true, palabras: "claude code programador codigo agente anthropic" },
++    // Un solo acceso a Claude (11/12): agente y chat en la misma pantalla; /claude-code redirige ahí.
++    { id: "pantalla:/claude", tipo: "pantalla", titulo: "Claude", detalle: "Agente que hace los cambios (con confirmación) y chat, en una sola pantalla", href: "/claude", palabras: "claude anthropic chat modelo esfuerzo code programador codigo agente editar publicar" },
+     { id: "pantalla:/cerebro#mapa", tipo: "pantalla", titulo: "Mapa del código", detalle: "Dentro del Cerebro", href: "/cerebro#mapa", palabras: "graphify mapa codigo" },
+     { id: "pantalla:/oficina", tipo: "pantalla", titulo: "Oficina", detalle: "Tareas para los agentes", href: "/oficina", palabras: "tareas agentes arena gemini" },
+     { id: "pantalla:/asistente", tipo: "pantalla", titulo: "Jarvis · los cuatro perfiles", detalle: "Pantalla completa", href: "/asistente", palabras: "asistente secretario" },
+     { id: "pantalla:/perfiles", tipo: "pantalla", titulo: "Cambiar de perfil", detalle: "Los cuatro perfiles", href: "/perfiles", palabras: "inicio portada perfiles" },
+   ];
+-  if (slug) lista.splice(4, 0, { id: "pantalla:/bandeja", tipo: "pantalla", titulo: "Bandeja para Claude", detalle: "Pedidos de este perfil", href: `/bandeja?perfil=${slug}`, palabras: "pedidos claude permiso" });
++  if (slug) lista.splice(2, 0, { id: "pantalla:/bandeja", tipo: "pantalla", titulo: "Bandeja para Claude", detalle: "Pedidos de este perfil", href: `/bandeja?perfil=${slug}`, palabras: "pedidos claude permiso" });
+   return lista;
+ }
+ 

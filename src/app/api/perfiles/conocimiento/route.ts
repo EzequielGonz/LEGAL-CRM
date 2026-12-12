@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Conocimiento del bot por versiones (25/10).
- * GET  ?dias=14                         → versiones, versión vigente y comparación v1/v2 por perfil.
+ * GET  ?dias=14[&perfil=<slug>]        → versiones, versión vigente y comparación v1/v2 por perfil (o solo uno).
  * GET  ?items=1&perfil=<slug>&version=2 → contenido de la versión para ese perfil.
  * POST { accion: "asignar", perfil, version, comparar_con?, porcentaje? } → cambia la versión que rige.
  * POST { accion: "editar", version, clave, contenido?, activo?, titulo?, disparadores? } → edita un ítem.
@@ -29,7 +29,11 @@ export async function GET(request: Request) {
       return NextResponse.json({ items: await listarItems(version, perfil) });
     }
     const dias = Number(url.searchParams.get("dias") ?? 14) || 14;
-    return NextResponse.json(await resumenConocimiento(dias));
+    const r: any = await resumenConocimiento(dias);
+    // 05/12: con ?perfil= llegan solo las cifras de ese rubro (la pestaña de Bot IA de cada perfil).
+    const solo = url.searchParams.get("perfil") ? perfilDe(url.searchParams.get("perfil")) : null;
+    if (url.searchParams.get("perfil") && !solo) return NextResponse.json({ error: "Perfil no válido" }, { status: 400 });
+    return NextResponse.json(solo && Array.isArray(r?.perfiles) ? { ...r, perfiles: r.perfiles.filter((x: any) => x.rubro === solo) } : r);
   } catch (err) {
     console.error("[conocimiento]", err);
     return NextResponse.json({ error: "No se pudo leer el conocimiento del bot." }, { status: 500 });

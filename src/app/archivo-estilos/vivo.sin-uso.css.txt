@@ -1,0 +1,76 @@
+/* Archivado el 12/12 (consolidación de estilos del panel): reglas de vivo.css cuyos selectores
+   usan clases que ya no aparecen en ningún componente (src/). Motivo: código muerto que sumaba capas.
+   Si alguna hace falta, se copia de vuelta a la hoja original. */
+
+.vv-c-alta { grid-column: span 1; grid-row: span 2; }
+
+.vv-c-ancha { grid-column: span 5; }
+
+.vv-c-toda { grid-column: 1 / -1; }
+
+.vv-c-dos { grid-column: span 2; }
+
+/* selectores quitados de una regla compartida: */ .vv-c-ancha {}
+
+/* selectores quitados de una regla compartida: */ .vv-c-dos {}
+
+/* selectores quitados de una regla compartida: */ .vv-c-alta {}
+
+/* selectores quitados de una regla compartida: */ .vv-c-ancha, .vv-c-toda {}
+
+/* selectores quitados de una regla compartida: */ .vv-c-dos, .vv-c-alta {}
+
+.vv-c-alta { grid-row: span 1; }
+
+.vv-vidrio__panel .vv-vidrio__chico { display: block; font-size: 13px; font-weight: 600; color: rgb(255 255 255 / 0.85); }
+
+.vv-vidrio__panel .vv-vidrio__nota { display: block; margin-top: 2px; font-size: 12px; color: rgb(255 255 255 / 0.72); }
+
+.vv-vidrio__panel .vv-vidrio__grande { display: block; margin-top: 10px; font-size: 40px; font-weight: 750; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+
+.vv-mesh__marca { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+
+.vv-mesh__bajada { font-size: 13px; font-weight: 500; color: rgb(255 255 255 / 0.88); }
+
+.vv-paralaje__frases { margin: 0; display: grid; gap: 4px; font-size: clamp(15px, 1.4vw, 18px); line-height: 1.4; color: rgb(255 255 255 / 0.9); max-width: 46ch; }
+
+.vv-paralaje__frases span:nth-child(2) { color: rgb(255 255 255 / 0.72); }
+
+.vv-paralaje__acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+.vv-neu-placa {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 18px;
+  padding: 22px; border-radius: 26px;
+  background: #e7eaf2;
+  box-shadow: inset 0 1px 0 #fff, 0 24px 50px -28px rgb(0 0 0 / 0.85);
+}
+
+.vv-perfil-banda .vv-mesh__marca { font-size: 21px; }
+
+.vv-hoy { display: grid; gap: 18px; }
+
+.vv-hoy__fila { display: grid; gap: 18px; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: stretch; }
+
+.vv-hoy__fila { grid-template-columns: minmax(0, 1fr); }
+
+.vv-hoy__lado { display: grid; gap: 18px; align-content: start; }
+
+.vv-seccion-titulo { margin: 8px 2px 0; }
+
+.vv-vidrio__grande :is(.pm-cifra, .pm-cifra__valor, .pm-cifra__n) { font: inherit !important; color: inherit !important; letter-spacing: inherit; }
+
+.vv-anillo-pie { display: grid; justify-items: center; gap: 4px; font-size: 12.5px; font-weight: 600; color: rgb(29 26 40 / 0.78); }
+
+.vv-c-toda .vv-barras { min-height: 150px; gap: clamp(10px, 3vw, 40px); }
+
+.vv-c-toda .vv-barras__riel { height: 104px; max-width: 120px; }
+
+.vv-neu-placa { gap: 8px; padding: 16px 12px; }
+
+.vv-c-toda .vv-barras__riel { height: 80px; }
+
+.vv-neu-placa { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 12px; padding: 18px; }
+
+.vv-neu-placa .vv-neu { min-width: 0; }
+
+/* selectores quitados de una regla compartida: */ html .vv-celda .vv-anillo-pie {}

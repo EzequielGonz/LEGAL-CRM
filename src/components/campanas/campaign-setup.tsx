@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { mensajeDeError } from "@/lib/errores-ui";
 import { TemplatePicker } from "@/components/plantillas/template-picker";
+import { fechaHoraAR } from "@/lib/fecha-ar";
 
 // Los domingos no se envía (pregunta 39): el horario general es de lunes a sábado de 8 a 21.
 const DAYS = [
@@ -27,7 +29,10 @@ export function CampaignSetup({
   dailyLimit = null,
   wasender = null,
   proveedor = wasender ? "wasender" : "meta",
+  perfil,
 }: {
+  /** 06/12: perfil de la campaña; el selector de plantillas lo manda al servidor. */
+  perfil?: string;
   /** 17/11: método de envío actual; se puede cambiar mientras la campaña no esté en curso. */
   proveedor?: "meta" | "wasender";
   /** 10/11: campaña por Wasender: línea y plantilla propias en lugar de las de Meta. */
@@ -88,6 +93,8 @@ export function CampaignSetup({
       const data = await res.json().catch(() => ({}));
       setMsg(res.ok ? { ok: true, text: "Guardado." } : { ok: false, text: data.error ?? "No se pudo guardar." });
       if (res.ok) router.refresh();
+    } catch (e) {
+      setMsg({ ok: false, text: mensajeDeError(e, "No se pudo guardar. Probá de nuevo.") });
     } finally {
       setBusy(false);
     }
@@ -97,7 +104,7 @@ export function CampaignSetup({
     <div className="rounded-xl border border-slate-200 bg-white p-4">
       {archivedAt && (
         <p className="mb-3 rounded-lg bg-slate-100 p-2 text-xs text-slate-600">
-          Campaña archivada el {new Date(archivedAt).toLocaleString("es-AR")}. Se conserva todo; para lanzarla primero hay que recuperarla.
+          Campaña archivada el {fechaHoraAR(archivedAt)}. Se conserva todo; para lanzarla primero hay que recuperarla.
         </p>
       )}
       <div className="flex flex-wrap items-end gap-4">
@@ -201,7 +208,7 @@ export function CampaignSetup({
             ) : running ? (
               <p className="text-slate-500">Pausá la campaña para cambiar la plantilla.</p>
             ) : (
-              <TemplatePicker lineId={line || null} value={tpl} onChange={setTpl} />
+              <TemplatePicker lineId={line || null} value={tpl} onChange={setTpl} perfil={perfil} />
             )}
           </div>
           {!templateId && legacyTemplateName && (
@@ -227,7 +234,7 @@ export function CampaignSetup({
         <button type="button" onClick={save} disabled={busy} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
           {busy ? "Guardando..." : "Guardar"}
         </button>
-        {msg && <span className={`text-xs ${msg.ok ? "text-green-600" : "text-red-600"}`}>{msg.text}</span>}
+        {msg && <span role={msg.ok ? "status" : "alert"} className={`text-xs ${msg.ok ? "text-green-600" : "text-red-600"}`}>{msg.text}</span>}
       </div>
       {!porWa && lines.length === 0 && (
         <p className="mt-2 text-xs text-amber-700">Este perfil no tiene líneas habilitadas para campañas: se registran en Configuración → Perfil, nombres y líneas.</p>

@@ -1,9 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { areasParaLineaNueva } from "@/lib/juridico/linea-unica";
 import { useRouter } from "next/navigation";
+import { rotuloAreaDeLinea } from "@/lib/definiciones/lineas";
 import type { InformeLinea } from "@/lib/whatsapp/estado-linea";
 import { VerificarNumero } from "@/components/perfiles/verificar-numero";
+import { nombreConexion } from "@/lib/textos/pantalla";
 
 interface LineView {
   id: string;
@@ -15,6 +18,8 @@ interface LineView {
   use_for_campaigns: boolean;
   daily_limit: number | null;
   active: boolean;
+  archived_at?: string | null;
+  archived_reason?: string | null;
   credentials: { phoneNumberId: boolean; accessToken: boolean; ok: boolean };
   /** Estado real que informa Meta (solo líneas activas). */
   estado: InformeLinea | null;
@@ -30,7 +35,7 @@ const AREA_LABEL: Record<string, string> = {
 
 export function ProfileSettings({
   profile,
-  areas,
+  areas: areasRecibidas,
   lines,
   detected,
   missing,
@@ -58,6 +63,8 @@ export function ProfileSettings({
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // 11/12 (orden 18): Penal no se archiva; la lista de áreas para una línea nueva sale de areasParaLineaNueva.
+  const areas = areasParaLineaNueva(areasRecibidas);
   const [newLine, setNewLine] = useState({ area: areas[0] ?? "", label: "", phone_display: "", credential_key: "", daily_limit: "" });
   const [lineMsg, setLineMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -167,10 +174,10 @@ export function ProfileSettings({
             <li key={l.id} className={`flex flex-col gap-2 p-3 text-sm sm:flex-row sm:items-center sm:justify-between ${l.active ? "" : "opacity-60"}`}>
               <div>
                 <p className="font-medium text-slate-800">
-                  {l.label} <span className="text-xs font-normal text-slate-500">· {AREA_LABEL[l.area] ?? l.area}{l.phone_display ? ` · ${l.phone_display}` : ""}</span>
+                  {l.label} <span className="text-xs font-normal text-slate-500">· {rotuloAreaDeLinea(l as any)}{l.phone_display ? ` · ${l.phone_display}` : ""}</span>
                 </p>
                 <p className="text-xs text-slate-600">
-                  Variables {l.credential_key}_* ·{" "}
+                  Conexión {nombreConexion(l.credential_key)}<span className="solo-avanzado font-mono"> ({l.credential_key}_*)</span> ·{" "}
                   {l.credentials.ok ? <span className="text-slate-600">variables cargadas</span> : <span className="text-red-700">faltan variables en la configuración privada</span>}
                   {l.daily_limit ? ` · límite ${l.daily_limit}/día` : ""}
                 </p>
@@ -193,16 +200,23 @@ export function ProfileSettings({
                   Agente
                 </label>
                 <label className="tactil flex items-center gap-2">
-                  <input type="checkbox" aria-label={`Se usa para campañas: ${l.label}`} className="h-4 w-4" checked={l.use_for_campaigns} onChange={(e) => patchLine(l.id, { use_for_campaigns: e.target.checked })} />
+                  <input type="checkbox" aria-label={`Se usa para campañas: ${l.label}`} className="h-4 w-4" checked={l.use_for_campaigns} disabled={!!l.archived_at} onChange={(e) => patchLine(l.id, { use_for_campaigns: e.target.checked })} />
                   Campañas
                 </label>
-                <button type="button" onClick={() => patchLine(l.id, { active: !l.active })} aria-label={`${l.active ? "Desactivar" : "Activar"} la línea ${l.label}`} className="tactil rounded border border-slate-300 px-3 hover:bg-slate-50">
-                  {l.active ? "Desactivar" : "Activar"}
-                </button>
+                {l.archived_at ? (
+                  // 06/12: una línea archivada (con fecha de archivo) no se reactiva. 10/12: la 0666 no se aplica, hoy ninguna lo está.
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-inset ring-slate-300">
+                    Archivada{l.archived_reason ? `: ${l.archived_reason}` : ""}
+                  </span>
+                ) : (
+                  <button type="button" onClick={() => patchLine(l.id, { active: !l.active })} aria-label={`${l.active ? "Desactivar" : "Activar"} la línea ${l.label}`} className="tactil rounded border border-slate-300 px-3 hover:bg-slate-50">
+                    {l.active ? "Desactivar" : "Activar"}
+                  </button>
+                )}
               </div>
             </li>
           ))}
-          {lines.length === 0 && <li className="p-3 text-sm text-slate-400">Este perfil todavía no tiene líneas asignadas.</li>}
+          {lines.length === 0 && <li className="p-3 text-sm text-slate-600">Este perfil todavía no tiene líneas asignadas.</li>}
         </ul>
 
         {detected.length > 0 && (
@@ -220,7 +234,7 @@ export function ProfileSettings({
                   className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs text-slate-700 hover:border-gold-400"
                   title="Asignar a este perfil"
                 >
-                  {d.key} {d.credentials.ok ? "" : "(incompleta)"} · asignar
+                  Conexión {nombreConexion(d.key)} {d.credentials.ok ? "" : "(le faltan datos)"} · asignar<span className="solo-avanzado font-mono"> · {d.key}</span>
                 </button>
               ))}
             </div>

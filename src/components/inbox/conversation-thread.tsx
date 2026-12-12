@@ -1,11 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { estadoDeVentana, type EstadoVentana } from "@/lib/inbox/ventana-24h";
 import type { Area, Message } from "@/lib/supabase/database.types";
-import { AreaBadge, SourceBadge, StatusBadge } from "@/components/ui/badge";
+import { AreaBadge, PenalBadge, SourceBadge, StatusBadge } from "@/components/ui/badge";
+import { datosLegibles, etiquetaPenal } from "@/lib/juridico/marca-penal-vista";
 import { mergeAudios, mergePoll, type AudioUpdate, type DeliveryUpdate } from "@/lib/inbox/estados";
+import { useSondeo } from "@/lib/sondeo/use-sondeo";
 import { AudioTexto } from "@/components/inbox/audio-texto";
 import { explicarError, lineaError } from "@/lib/envios/explicacion";
+import { Pastilla } from "@/components/premium/pastilla";
+import { ReabrirConPlantilla } from "@/components/chat/reabrir-con-plantilla";
+import "@/app/chats-campanas.css";
+
+/** Día legible en hora argentina para el separador del hilo (formato fijo: igual en servidor y navegador). */
+function diaDe(iso: string): string {
+  const f = new Date(iso).toLocaleDateString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", weekday: "long", day: "numeric", month: "long" });
+  return f.charAt(0).toUpperCase() + f.slice(1);
+}
 
 export interface ThreadContact {
   id: string;
@@ -50,8 +62,11 @@ function attachmentCount(m: ThreadMessage): number {
   return Array.isArray(list) && list.length > 1 ? Math.min(list.length, 10) : 1;
 }
 
-/** Cada cuánto se consultan mensajes nuevos mientras la pestaña está visible. */
-const POLL_MS = 5000;
+/**
+ * Cada cuánto se consultan mensajes nuevos mientras la pestaña está visible (11/12 noche, auditoría C8):
+ * 5 s con movimiento, 10 s si no hubo nada nuevo en 2 minutos y 20 s después de 10 minutos quieto.
+ */
+const RITMO_HILO = { baseMs: 5000, quietoMs: 10_000, dormidoMs: 20_000 };
 
 const DELIVERY_LABEL: Record<string, string> = {
   enviado: "Enviado",
@@ -79,6 +94,14 @@ export function ConversationThread({
 }) {
   const [messages, setMessages] = useState<ThreadMessage[]>(initialMessages as ThreadMessage[]);
   const [aiOn, setAiOn] = useState(aiEnabled);
+  // 4/12: en pantallas de menos de 1280 px la ficha se abre encima del chat con un botón.
+  const [fichaAbierta, setFichaAbierta] = useState(false);
+  const [ahoraMs, setAhoraMs] = useState<number | null>(null);
+  useEffect(() => {
+    setAhoraMs(Date.now());
+    const reloj = setInterval(() => setAhoraMs(Date.now()), 60_000);
+    return () => clearInterval(reloj);
+  }, []);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -96,30 +119,41 @@ export function ConversationThread({
     const qs = lastAtRef.current ? `?after=${encodeURIComponent(lastAtRef.current)}` : "";
     try {
       const res = await fetch(`/api/conversations/${conversationId}/messages${qs}`, { cache: "no-store" });
-      if (!res.ok) return;
+      if (!res.ok) return false;
       const data = (await res.json()) as { messages?: ThreadMessage[]; estados?: DeliveryUpdate[]; audios?: AudioUpdate[] };
       const recibidos = data.messages ?? [];
       setMessages((prev) => mergeAudios(mergePoll(prev, recibidos, data.estados ?? []), data.audios ?? []));
       if (recibidos.length) lastAtRef.current = recibidos[recibidos.length - 1].created_at;
+      return recibidos.length > 0;
     } catch {
       // sin conexión: se reintenta en el próximo ciclo
+      return false;
     }
   }, [conversationId]);
 
-  useEffect(() => {
-    const tick = () => {
-      if (document.visibilityState === "visible") traerNuevos();
-    };
-    const interval = setInterval(tick, POLL_MS);
-    document.addEventListener("visibilitychange", tick);
-    return () => {
-      clearInterval(interval);
-      document.removeEventListener("visibilitychange", tick);
-    };
-  }, [traerNuevos]);
+  // Con la pestaña oculta no consulta; al volver, se pone al día una vez (useSondeo).
+  const despertarSondeo = useSondeo(traerNuevos, RITMO_HILO, { clave: conversationId });
 
+  // 22/11 (lista del 20/11, punto c): antes `scrollIntoView` corría también la página y el
+  // encabezado del chat quedaba cortado al abrir. Ahora se baja solo dentro del chat: en la
+  // computadora, la lista de mensajes; en el celular, la columna del chat.
+  const raizRef = useRef<HTMLDivElement>(null);
+  const primeraVez = useRef(true);
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const fin = bottomRef.current;
+    const raiz = raizRef.current;
+    if (!fin || !raiz) return;
+    let el: HTMLElement | null = fin.parentElement;
+    while (el && el !== raiz.parentElement) {
+      const oy = getComputedStyle(el).overflowY;
+      if ((oy === "auto" || oy === "scroll") && el.scrollHeight > el.clientHeight + 1) break;
+      el = el.parentElement;
+    }
+    if (!el || el === raiz.parentElement) return;
+    const quieto = primeraVez.current || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    primeraVez.current = false;
+    const destino = el.scrollHeight;
+    el.scrollTo({ top: destino, behavior: quieto ? "auto" : "smooth" });
   }, [messages.length]);
 
   async function handleSend() {
@@ -170,8 +204,21 @@ export function ConversationThread({
       // El chat pasa a atención humana antes de enviar el mensaje manual.
       setAiOn(false);
       await traerNuevos();
+      // Después de enviar vienen los «Entregado / Leído»: el sondeo vuelve al ritmo rápido.
+      despertarSondeo();
     } finally {
       setSending(false);
+    }
+  }
+
+  /** Estado real del bot en el servidor (después de un envío dudoso). Si no se puede leer, queda como estaba. */
+  async function leerEstadoBot() {
+    try {
+      const r = await fetch(`/api/conversations/${conversationId}/messages?bot=1&after=${encodeURIComponent(new Date().toISOString())}`, { cache: "no-store" });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && typeof d.ai_enabled === "boolean") setAiOn(d.ai_enabled);
+    } catch {
+      /* sin conexión: el próximo cambio de chat vuelve a leerlo */
     }
   }
 
@@ -186,39 +233,66 @@ export function ConversationThread({
   }
 
   const visibles = messages.filter((m) => !m.duplicate_of);
+  // 4/12 · auditoría: aviso cuando pasaron más de 24 h del último mensaje de la persona.
+  // Se calcula en el navegador (después de montar) para que el servidor y el cliente no difieran por la hora.
+  // La ventana de 24 h es de la línea oficial (Meta): en un chat por QR o de formulario no corre.
+  const porLineaOficial = /oficial \(Meta\)/i.test(entroPor ?? "");
+  const ventana: EstadoVentana = ahoraMs === null || !porLineaOficial ? { cerrada: false, horas: null, aviso: null } : estadoDeVentana(visibles, new Date(ahoraMs));
 
   return (
-    <div className="flex h-full min-w-0 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
-      <div className="flex min-h-[70vh] min-w-0 flex-1 flex-col lg:min-h-0">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3 sm:px-5">
+    // 4/12 · auditoría: a 1024 px la columna del chat quedaba de 160 px (lista + ficha al lado) y en el celular el hilo
+    // se leía por una ventana de 173 px con dos desplazamientos. Ahora el hilo es lo único que se desplaza y ocupa todo
+    // el alto; la ficha va al lado recién desde 1280 px y, en pantallas más chicas, se abre con «Ver ficha».
+    <div ref={raizRef} className="cc cc-marco-chat relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden xl:flex-row">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="chat-cabecera cc-cabecera-chat flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3 sm:px-5">
           <div className="min-w-0">
             <p className="text-sm font-semibold text-slate-900 [overflow-wrap:anywhere]">
               {contact.full_name ?? "Sin nombre"}
             </p>
             <p className="text-xs text-slate-600 [overflow-wrap:anywhere]">{contact.phone ?? contact.email ?? "—"}</p>
-            {entroPor ? <p className="text-xs font-medium text-slate-700 [overflow-wrap:anywhere]">Entró por {entroPor}</p> : null}
+            {/* En pantallas chicas la cabecera va compacta para dejarle el alto al hilo (lo demás está en la ficha). */}
+            {entroPor ? <p className="hidden text-xs font-medium text-slate-700 [overflow-wrap:anywhere] xl:block">Entró por {entroPor}</p> : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <AreaBadge area={contact.area} />
-            <StatusBadge status={contact.status as any} />
-            <SourceBadge source={contact.source} />
+            <span className="hidden xl:contents">
+              <AreaBadge area={contact.area} />
+              <PenalBadge etiqueta={etiquetaPenal(contact.qualification_data, contact.area)} />
+              <StatusBadge status={contact.status as any} />
+              <SourceBadge source={contact.source} />
+            </span>
+            <Pastilla estado={aiOn ? "ok" : "atencion"}>{aiOn ? "Atiende el agente IA" : "Responde una persona"}</Pastilla>
+            <button type="button" onClick={() => setFichaAbierta((v) => !v)} aria-expanded={fichaAbierta} aria-controls="cc-panel-ficha" className="tactil rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 xl:hidden">
+              {fichaAbierta ? "Cerrar ficha" : "Ver ficha"}
+            </button>
           </div>
         </div>
 
         {/* 15/11 (accesibilidad): los mensajes nuevos se anuncian a los lectores de pantalla. */}
-        <div role="log" aria-live="polite" aria-label="Mensajes" tabIndex={0} className="flex-1 space-y-3 overflow-y-auto bg-slate-50 p-3 sm:p-5">
-          {visibles.map((m) => (
+        <div role="log" aria-live="polite" aria-label="Mensajes" tabIndex={0} className="cc-hilo flex-1 space-y-3 overflow-y-auto bg-slate-50 p-3 sm:p-5">
+          {visibles.map((m, i) => {
+            // Separador de día y cola de la burbuja solo en la primera de cada tanda (presentación).
+            const previo = i > 0 ? visibles[i - 1] : null;
+            const dia = diaDe(m.created_at);
+            const nuevoDia = !previo || diaDe(previo.created_at) !== dia;
+            const primeroDeTanda = nuevoDia || previo!.direction !== m.direction || previo!.sender_type !== m.sender_type;
+            return (
+            <Fragment key={m.id}>
+            {nuevoDia && (
+              <div role="separator" aria-label={dia} className="cc-dia">
+                <span>{dia}</span>
+              </div>
+            )}
             <div
-              key={m.id}
-              className={`flex ${m.direction === "saliente" ? "justify-end" : "justify-start"}`}
+              className={`flex ${m.direction === "saliente" ? "justify-end" : "justify-start"} ${primeroDeTanda && !nuevoDia ? "cc-tanda" : ""}`}
             >
               <div
-                className={`min-w-0 max-w-[85%] animate-fade-in-up rounded-2xl px-4 py-2 text-sm [overflow-wrap:anywhere] sm:max-w-md ${
+                className={`cc-burbuja ${primeroDeTanda ? "cc-burbuja--cola" : ""} min-w-0 max-w-[85%] animate-fade-in-up rounded-2xl px-4 py-2.5 [overflow-wrap:anywhere] sm:max-w-md ${
                   m.direction === "saliente"
                     ? m.sender_type === "admin"
-                      ? "rounded-br-md bg-gold-100 text-slate-900 shadow-sm ring-1 ring-gold-300/60"
-                      : "rounded-br-md bg-slate-900 text-white shadow-sm"
-                    : "rounded-bl-md bg-white text-slate-800 shadow-sm ring-1 ring-slate-200/70"
+                      ? "cc-burbuja--admin rounded-br-md"
+                      : "cc-burbuja--ia rounded-br-md"
+                    : "cc-burbuja--ent rounded-bl-md"
                 }`}
               >
                 {m.message_type && m.message_type !== "text" && m.message_type !== "button" && (
@@ -251,9 +325,7 @@ export function ConversationThread({
                   </div>
                 )}
                 <p
-                  className={`mt-1 text-xs tabular-nums ${
-                    m.direction === "saliente" ? (m.sender_type === "admin" ? "text-slate-600" : "text-white/75") : "text-slate-500"
-                  }`}
+                  className="cc-burbuja__hora mt-1 text-xs tabular-nums"
                 >
                   {m.sender_type === "agente_ia" ? "Agente IA · " : m.sender_type === "admin" ? "Admin · " : ""}
                   {new Date(m.created_at).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })}
@@ -268,23 +340,61 @@ export function ConversationThread({
                 )}
               </div>
             </div>
-          ))}
+            </Fragment>
+            );
+          })}
+          {sending && (
+            <div className="flex justify-end" role="status" aria-label="Enviando mensaje">
+              <div className="cc-burbuja cc-burbuja--admin cc-escribiendo rounded-2xl rounded-br-md px-4 py-3" aria-hidden="true">
+                <i /><i /><i />
+              </div>
+            </div>
+          )}
           <div ref={bottomRef} />
         </div>
 
-        <div className="border-t border-slate-200 bg-white p-3">
+        <div className="chat-compositor cc-compositor border-t border-slate-200 bg-white p-3">
           <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-700">
             <label className="tactil flex cursor-pointer items-center gap-2">
               <input type="checkbox" checked={aiOn} onChange={toggleAi} className="h-4 w-4" />
               Agente IA activo en esta conversación
             </label>
-            <span className="text-xs text-slate-600">{aiOn ? "Si escribís vos, el agente se apaga en este chat." : "Responde una persona; el agente no escribe."}</span>
+            <span className="hidden text-xs text-slate-600 xl:inline">{aiOn ? "Si escribís vos, el agente se apaga en este chat." : "Responde una persona; el agente no escribe."}</span>
           </div>
           {archivo && (
-            <p className="mb-2 flex items-center gap-2 text-xs text-slate-700">
+            <p className="cc-adjunto mb-2 flex items-center gap-2 text-xs text-slate-700">
               Adjunto: {archivo.name}
               <button type="button" onClick={() => { setArchivo(null); if (fileRef.current) fileRef.current.value = ""; }} className="underline">Quitar</button>
             </p>
+          )}
+          {ventana.aviso && (
+            // 05/12 (plan 27/11, A8): con la ventana cerrada, la acción principal es reabrir con una plantilla aprobada
+            // del rubro, desde el mismo chat. El aviso queda en una línea que se abre (en el celular ocupaba medio compositor).
+            <div className="rp-franja cc-aviso-ventana">
+              <details className="rp-franja__texto">
+                {/* 06/12: en pantallas angostas se ve «Ventana de 24 h cerrada» y el resto queda para el lector de pantalla
+                    (la franja va en una sola línea con el botón). */}
+                <summary>
+                  {ventana.porLineaArchivada ? (
+                    // 10/12 (orden 18): escribió a la línea de Penal en Meta (sin uso): solo plantilla desde Civil.
+                    <>Escribió a la línea de Penal<span className="rp-franja__resto">: el texto libre no le llega</span></>
+                  ) : (
+                    <>Ventana de 24 h cerrada<span className="rp-franja__resto">: un texto libre puede no llegar</span></>
+                  )}
+                </summary>
+                <p className="mt-1">{ventana.aviso}</p>
+              </details>
+              <ReabrirConPlantilla
+                conversationId={conversationId}
+                onEnviado={(_texto, info) => {
+                  // Si salió, el chat ya está tomado. Si se cortó la conexión o el servidor falló después de tomar el
+                  // chat, no se sabe: se lee el estado real del bot (10/12, revisión) y se trae lo real del chat.
+                  if (!info?.incierto) setAiOn(false);
+                  else void leerEstadoBot();
+                  void traerNuevos();
+                }}
+              />
+            </div>
           )}
           {sendError && <p role="alert" className="mb-2 text-sm font-medium text-red-700">{sendError}</p>}
           <div className="flex min-w-0 gap-2">
@@ -293,37 +403,49 @@ export function ConversationThread({
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleSend()}
               placeholder={
-                aiOn
-                  ? "Escribir desactiva el agente IA para esta conversación..."
-                  : "Escribir un mensaje como administrador..."
+                ventana.cerrada
+                  ? "Ventana cerrada: reabrí con una plantilla para que llegue"
+                  : aiOn
+                    ? "Escribir desactiva el agente IA para esta conversación..."
+                    : "Escribir un mensaje como administrador..."
               }
               aria-label="Mensaje"
-              className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+              className="cc-campo min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
             />
-            <label className="tactil inline-flex cursor-pointer items-center rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700 hover:bg-slate-50" title="Adjuntar foto, video o PDF">
-              📎<span className="sr-only">Adjuntar foto, video o PDF</span>
+            <label className="cc-adjuntar tactil inline-flex cursor-pointer items-center rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700 hover:bg-slate-50" title="Adjuntar foto, video o PDF">
+              <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+                <path d="m20.5 11.5-8.1 8.1a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8" />
+              </svg>
+              <span className="sr-only">Adjuntar foto, video o PDF</span>
               <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/3gpp,video/quicktime,application/pdf,.pdf" className="sr-only" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />
             </label>
-            <button onClick={handleSend} disabled={sending} className="btn-gold">
+            <button onClick={handleSend} disabled={sending} className="cc-enviar">
               {sending ? "Enviando..." : "Enviar"}
             </button>
           </div>
         </div>
       </div>
 
-      <div className="w-full shrink-0 border-t border-slate-200 bg-white p-4 lg:w-80 lg:overflow-y-auto lg:border-l lg:border-t-0">
+      <div
+        id="cc-panel-ficha"
+        className={`cc-panel-ficha ${fichaAbierta ? "block" : "hidden"} absolute inset-y-0 right-0 z-20 w-full max-w-sm overflow-y-auto border-l border-slate-200 bg-white p-4 shadow-2xl xl:static xl:z-auto xl:block xl:w-80 xl:max-w-none xl:shrink-0 xl:shadow-none`}
+      >
+        <button type="button" onClick={() => setFichaAbierta(false)} className="tactil mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-slate-800 underline xl:hidden">
+          Cerrar ficha y volver al chat
+        </button>
         {ficha && <div className="mb-5">{ficha}</div>}
-        <h3 className="mb-3 text-sm font-semibold text-slate-900">Datos recopilados por la IA</h3>
+        {/* 05/12: el rótulo decía «por la IA», pero acá también entran datos de la base al importar. Las columnas del
+            Excel completas están arriba, en la ficha («Datos del Excel»). */}
+        <h3 className="mb-1 text-sm font-semibold text-slate-900">Datos anotados del prospecto</h3>
+        <p className="mb-3 text-xs text-slate-600">Los anota el bot en la charla; algunos vinieron de la base al importar.</p>
         {Object.keys(contact.qualification_data ?? {}).length === 0 ? (
           <p className="text-sm text-slate-600">Todavía no hay datos recopilados.</p>
         ) : (
           <dl className="space-y-2">
-            {Object.entries(contact.qualification_data).map(([key, value]) => (
-              <div key={key}>
-                <dt className="text-xs font-medium text-slate-600">
-                  {key.replaceAll("_", " ")}
-                </dt>
-                <dd className="text-sm text-slate-800 [overflow-wrap:anywhere]">{String(value)}</dd>
+            {datosLegibles(contact.qualification_data).map((d) => (
+              <div key={d.clave}>
+                <dt className="text-xs font-medium text-slate-600">{d.etiqueta}</dt>
+                <dd className="text-sm text-slate-800 [overflow-wrap:anywhere]">{d.valor}</dd>
               </div>
             ))}
           </dl>

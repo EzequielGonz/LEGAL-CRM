@@ -219,7 +219,7 @@ export function CampaignLiveModal({
     <div
       data-portal-dialogo=""
       data-tema={tema}
-      className="dialogo-velo fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 sm:p-4"
+      className="dialogo-velo fixed inset-0 z-[var(--z-dialogo)] flex items-center justify-center bg-slate-900/50 p-3 sm:p-4"
       style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
       onClick={onClose}
     >
@@ -299,7 +299,7 @@ export function CampaignLiveModal({
                 </div>
                 <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
                   <div
-                    className="h-full rounded-full bg-gold-500 transition-all duration-500"
+                    className="h-full rounded-full bg-gold-600 [html[data-modo=oscuro]_&]:bg-gold-500 transition-all duration-500"
                     style={{ width: `${progressPct}%` }}
                   />
                 </div>

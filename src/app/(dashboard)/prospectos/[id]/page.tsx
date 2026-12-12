@@ -1,12 +1,15 @@
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { AreaBadge, SourceBadge, StatusBadge } from "@/components/ui/badge";
+import { AreaBadge, PenalBadge, SourceBadge, StatusBadge } from "@/components/ui/badge";
+import { datosLegibles, etiquetaPenal } from "@/lib/juridico/marca-penal-vista";
+import { estadoCitaLegible } from "@/lib/agenda-vista";
 import { ContactEditForm } from "@/components/prospectos/contact-edit-form";
 import { ScheduleAppointmentForm } from "@/components/prospectos/schedule-appointment-form";
 import { CancelAppointmentButton } from "@/components/prospectos/cancel-appointment-button";
 import { FichaSection } from "@/components/ficha/ficha-section";
 import { EnlaceDetalle, EnlaceVolver } from "@/components/ui/enlaces-navegacion";
 import { volverSeguro } from "@/lib/navegacion";
+import { fechaHoraAR } from "@/lib/fecha-ar";
 
 export const dynamic = "force-dynamic";
 
@@ -66,6 +69,7 @@ export default async function ProspectoDetailPage(
         </div>
         <div className="flex gap-2">
           <AreaBadge area={contact.area} />
+          <PenalBadge etiqueta={etiquetaPenal(contact.qualification_data as Record<string, unknown> | null, contact.area)} />
           <SourceBadge source={contact.source} />
         </div>
       </div>
@@ -99,25 +103,22 @@ export default async function ProspectoDetailPage(
       <div className="mb-6 rounded-xl border border-slate-200 bg-white p-6">
         <h2 className="mb-3 text-sm font-semibold text-slate-700">Datos recopilados por la IA</h2>
         {Object.keys(contact.qualification_data ?? {}).length === 0 ? (
-          <p className="text-sm text-slate-400">Sin datos recopilados todavía.</p>
+          <p className="text-sm text-slate-600">Sin datos recopilados todavía.</p>
         ) : (
           <dl className="grid grid-cols-2 gap-4">
-            {Object.entries(contact.qualification_data as Record<string, unknown>).map(
-              ([key, value]) => (
-                <div key={key}>
-                  <dt className="text-xs font-medium uppercase text-slate-400">
-                    {key.replaceAll("_", " ")}
-                  </dt>
-                  <dd className="text-sm text-slate-800">{String(value)}</dd>
-                </div>
-              )
-            )}
+            {/* 10/12 (orden 18): en palabras («Rama: Penal», «Urgente: sí»), no las claves crudas. */}
+            {datosLegibles(contact.qualification_data as Record<string, unknown>).map((d) => (
+              <div key={d.clave}>
+                <dt className="text-xs font-medium text-slate-600">{d.etiqueta}</dt>
+                <dd className="text-sm text-slate-800 [overflow-wrap:anywhere]">{d.valor}</dd>
+              </div>
+            ))}
           </dl>
         )}
         {contact.meets_criteria !== null && (
           <p className="mt-4 text-sm">
             Cumple criterios comerciales:{" "}
-            <span className={contact.meets_criteria ? "text-green-600" : "text-red-600"}>
+            <span className={contact.meets_criteria ? "text-green-700" : "text-red-700"}>
               {contact.meets_criteria ? "Sí" : "No"}
             </span>
           </p>
@@ -135,9 +136,9 @@ export default async function ProspectoDetailPage(
           <ul className="mb-4 space-y-2">
             {appointments.map((a) => (
               <li key={a.id} className="flex items-center justify-between text-sm">
-                <span>{new Date(a.starts_at).toLocaleString("es-AR")}</span>
+                <span>{fechaHoraAR(a.starts_at)}</span>
                 <div className="flex items-center gap-3">
-                  <span className="text-slate-500">{a.status}</span>
+                  <span className="text-slate-600">{estadoCitaLegible(a.status)}</span>
                   {a.status !== "cancelada" && <CancelAppointmentButton appointmentId={a.id} />}
                 </div>
               </li>

@@ -288,7 +288,7 @@ h1, h2, h3 {
   border-radius: 0.75rem;
   background: #0f1012;
   color: #f4eee3;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--d-f-mono);
   font-size: 1.375rem;
   letter-spacing: 0.5em;
   text-align: center;
@@ -318,7 +318,7 @@ h1, h2, h3 {
   display: flex !important;
   height: 48px;
   border-radius: 0.75rem !important;
-  font-size: 0.9375rem !important;
+  font-size: 1rem !important;
   background: linear-gradient(180deg, #34352f, #26251f) !important;
   color: #f1dfb6 !important;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 10px 24px -14px rgb(0 0 0 / 0.9) !important;
@@ -337,21 +337,6 @@ h1, h2, h3 {
 }
 .pin-sacudida {
   animation: pin-sacudida 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
-}
-.pin-progreso {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 0.375rem;
-  margin: -0.5rem 0 1.25rem;
-}
-.pin-progreso span {
-  height: 3px;
-  border-radius: 9999px;
-  background: rgb(var(--c-slate-700));
-  transition: background-color 0.2s ease;
-}
-.pin-progreso span.lleno {
-  background: var(--laton);
 }
 .pin-spinner {
   display: inline-block;
@@ -413,52 +398,8 @@ h1, h2, h3 {
   border-color: rgb(var(--c-gold-400) / 0.55);
   background: linear-gradient(160deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.04));
 }
-.ilus-acceso {
-  display: block;
-  width: max-content;
-}
-.icono-dorado {
-  display: flex;
-  height: 3.5rem;
-  width: 3.5rem;
-  align-items: center;
-  justify-content: center;
-  border-radius: 1rem;
-  background: linear-gradient(145deg, rgb(var(--c-gold-300)), rgb(var(--c-gold-500)) 55%, rgb(var(--c-gold-700)));
-  color: rgb(var(--c-slate-950));
-}
 
 /* Selector de perfiles: vidrio y logos sobre placa negra */
-.vidrio-perfil {
-  position: relative;
-  background: linear-gradient(150deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.03)) !important;
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 40px 80px -40px rgb(0 0 0 / 0.8);
-}
-.sala-perfil .vidrio-perfil {
-  border-color: rgb(var(--c-gold-400) / 0.18) !important;
-}
-.boton-perfil {
-  position: relative;
-  padding: 0;
-  background: rgb(255 255 255 / 0.04) !important;
-  box-shadow: 0 18px 30px -18px rgb(0 0 0 / 0.85);
-  transition: box-shadow 0.2s ease;
-}
-.boton-perfil[aria-pressed="true"] {
-  box-shadow: 0 0 0 2px rgb(var(--c-gold-400)), 0 22px 36px -18px rgb(0 0 0 / 0.95) !important;
-}
-.paleta-tira {
-  position: absolute;
-  inset: auto 0 0 0;
-  z-index: 2;
-  display: flex;
-  height: 6px;
-}
-.paleta-tira > span {
-  flex: 1;
-}
 
 /* Sellos de marca: panel central (cuatro piezas) y lámpara en latón */
 .marca-panel {
@@ -548,7 +489,7 @@ main#contenido,
     -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--e-borde);
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
   }
 }
 .encabezado-ruta {
@@ -558,22 +499,15 @@ main#contenido,
   gap: 0.55rem;
   white-space: nowrap;
 }
-.encabezado-icono {
-  display: grid;
-  height: 1.75rem;
-  width: 1.75rem;
-  place-items: center;
-  border-radius: 8px;
-  background: rgb(var(--c-gold-100));
-  color: rgb(var(--c-gold-800));
-  box-shadow: inset 0 0 0 1px rgb(var(--c-gold-500) / 0.25);
-}
 .encabezado-perfil { font-weight: 600; color: rgb(var(--c-slate-700)); }
-.encabezado-grupo { color: rgb(var(--c-slate-600)); }
 .encabezado-seccion { font-weight: 600; color: rgb(var(--c-slate-950)); overflow: hidden; text-overflow: ellipsis; }
 .encabezado-sep { color: rgb(var(--c-slate-400)); }
 .encabezado-fecha {
   display: inline-block;
+  /* 11/12 · revisión Emil #5: la fecha se escribe después de hidratar; su lugar ya está reservado
+     y alineado a la derecha, así los botones de al lado no se corren cuando aparece. */
+  min-width: 12rem;
+  text-align: right;
   color: rgb(var(--c-slate-600));
   font-variant-numeric: tabular-nums;
 }
@@ -583,7 +517,7 @@ main#contenido,
 :is(main#contenido, .modo-telefono) h1:not([class*="text-white"]) {
   font-family: var(--font-sans), system-ui, sans-serif;
   font-size: clamp(1.75rem, 1.5rem + 0.55vw, 2rem);
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.15;
   letter-spacing: -0.02em;
   color: rgb(var(--c-slate-950));
@@ -599,7 +533,7 @@ main#contenido h1 + p {
   align-items: center;
   gap: 0.6rem;
   font-size: 0.75rem;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: rgb(var(--c-slate-600));
@@ -654,7 +588,7 @@ main#contenido h1 + p {
 }
 .tarjeta-cifra-etiqueta {
   font-size: 0.75rem;
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: rgb(var(--c-slate-600));
@@ -662,7 +596,7 @@ main#contenido h1 + p {
 .tarjeta-cifra-valor {
   margin-top: 0.35rem;
   font-size: clamp(1.75rem, 1.5rem + 0.7vw, 2.25rem);
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.05;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
@@ -671,7 +605,7 @@ main#contenido h1 + p {
 .tarjeta-cifra-ir {
   flex: none;
   font-size: 0.75rem;
-  font-weight: 650;
+  font-weight: 600;
   color: rgb(var(--c-gold-800));
   white-space: nowrap;
 }
@@ -796,16 +730,6 @@ main#contenido table,
 .menu-pie button {
   color: rgb(var(--c-slate-400));
 }
-.menu-activo {
-  background: rgb(var(--c-gold-500) / 0.18);
-}
-.menu-velo {
-  position: fixed;
-  inset: 0;
-  z-index: 10;
-  background: rgb(0 0 0 / 0.55);
-  animation: velo-entra 0.2s ease-out both;
-}
 #menu-perfil nav svg {
   shape-rendering: geometricPrecision;
 }
@@ -849,9 +773,6 @@ main#contenido table,
   padding: 0.25rem;
   box-shadow: 0 0 0 1px rgb(var(--c-slate-200)), 0 4px 10px -6px rgb(0 0 0 / 0.35);
 }
-.tarjeta-perfil-tel {
-  background: #fff !important;
-}
 @media (max-width: 639px) {
   .lienzo-contenido div[class~="grid"]:has(> .tarjeta-cifra) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -867,7 +788,6 @@ main#contenido table,
 
 /* Logos de perfil sobre placa negra (17/10, pedido de la responsable):
    las imágenes tienen fondo transparente. */
-.boton-perfil img,
 .logo-perfil,
 .menu-marca > span:first-child,
 .barra-movil > div > span:first-child {

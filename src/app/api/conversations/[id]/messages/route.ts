@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
-import { sendOutboundMessage } from "@/lib/messaging";
+import { CanalSinEnvioError, sendOutboundMessage } from "@/lib/messaging";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { enlaceFirmado, tipoAdjunto } from "@/lib/adjuntos/salientes";
 import { COLUMNAS_HILO } from "@/lib/chat-mensajes";
 import { mensajeVisible, respuestaErrorInterno } from "@/lib/error-publico";
+import { conOlvido } from "@/lib/cifras/servidor";
+import { bloqueoTextoLibre } from "@/lib/chat/reapertura-servidor";
+import { CAMBIOS_RECIENTES, COLUMNAS_CAMBIOS, repartirCambios, type FilaCambio } from "@/lib/inbox/cambios-hilo";
 
 /**
  * 15/11: en cada consulta periódica (con ?after) los audios pasados a texto se
@@ -43,28 +46,30 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
   if (conAfter) query = query.gt("created_at", after!);
   const cambiosDesde = conAfter ? new Date(Date.parse(after!) - MARGEN_CAMBIOS_MS).toISOString() : null;
 
-  const qEstados: any = supabase
-    .from("messages")
-    .select("id, delivery_status, delivery_status_at, delivery_error")
-    .eq("conversation_id", params.id)
-    .eq("direction", "saliente")
-    .not("delivery_status", "is", null);
-  // 13/11: audios que se pasaron a texto (el texto puede llegar después que el mensaje).
-  let qAudios: any = (supabase.from("messages") as any)
-    .select("id, audio_texto, audio_texto_estado, audio_texto_detalle")
-    .eq("conversation_id", params.id)
-    .eq("message_type", "audio")
-    .not("audio_texto_estado", "is", null);
-  // audio_texto_at se escribe junto con el estado (guardarTranscripcion); sin fecha, se sigue mandando.
-  if (cambiosDesde) qAudios = qAudios.or(`audio_texto_at.gte.${cambiosDesde},audio_texto_at.is.null`);
+  // 11/12 noche (auditoría C8): estados de entrega y audios pasados a texto salen de UNA lectura de los últimos
+  // CAMBIOS_RECIENTES mensajes que tienen alguno de los dos (antes: dos lecturas, hasta 200 estados y 50 audios,
+  // en cada consulta de cada 5 s). Al abrir el chat (sin ?after) no se leen: los mensajes ya traen esas columnas.
+  const qCambios: any = conAfter
+    ? (supabase.from("messages") as any)
+        .select(COLUMNAS_CAMBIOS)
+        .eq("conversation_id", params.id)
+        .or("delivery_status.not.is.null,audio_texto_estado.not.is.null")
+        .order("created_at", { ascending: false })
+        .limit(CAMBIOS_RECIENTES)
+    : Promise.resolve({ data: [] });
 
-  const [{ data, error }, { data: estados }, { data: audios }] = await Promise.all([
+  // 10/12 (revisión de chats): con ?bot=1 también dice si el bot está encendido (después de un envío dudoso, el
+  // hilo vuelve a leer el estado real en vez de suponerlo).
+  const conBot = searchParams.get("bot") === "1";
+  const [{ data, error }, { data: cambios }, bot] = await Promise.all([
     query,
-    qEstados.order("created_at", { ascending: false }).limit(200),
-    qAudios.order("created_at", { ascending: false }).limit(50),
+    qCambios,
+    conBot ? supabase.from("conversations").select("ai_enabled").eq("id", params.id).maybeSingle() : Promise.resolve(null),
   ]);
+  const { estados, audios } = repartirCambios(cambios as FilaCambio[] | null, cambiosDesde);
   if (error) return respuestaErrorInterno(error, "conversations/[id]/messages");
-  return NextResponse.json({ messages: data ?? [], estados: estados ?? [], audios: audios ?? [] });
+  const aiEnabled = bot && !bot.error && bot.data ? (bot.data as { ai_enabled: boolean | null }).ai_enabled : undefined;
+  return NextResponse.json({ messages: data ?? [], estados, audios, ...(typeof aiEnabled === "boolean" ? { ai_enabled: aiEnabled } : {}) });
 }
 
 /**
@@ -72,7 +77,7 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
  * humana ANTES de enviar (dentro de sendOutboundMessage), así una
  * respuesta de la IA que se estuviera generando ya no puede salir encima.
  */
-export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+async function postSinOlvido(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
@@ -95,6 +100,11 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
     return NextResponse.json({ error: "Falta el mensaje o el adjunto." }, { status: 400 });
   }
 
+  // 06/12 (revisión de Ingeniería): si la persona le escribió al línea de Penal (sin uso en Meta), el texto libre saldría
+  // por Civil sin ventana abierta: Meta lo rechaza o le llega desde un número que no conoce. No se manda.
+  const bloqueo = await bloqueoTextoLibre(params.id).catch(() => null);
+  if (bloqueo) return NextResponse.json({ error: bloqueo, code: "linea_archivada" }, { status: 409 });
+
   try {
     await sendOutboundMessage({
       conversationId: params.id,
@@ -103,8 +113,15 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
       media,
     });
   } catch (err: any) {
+    // 4/12: canal sin envío (formulario de la web): no es una falla del proveedor, es un pedido que no corresponde.
+    if (err instanceof CanalSinEnvioError) return NextResponse.json({ error: err.message, code: "canal_sin_envio" }, { status: 409 });
     return NextResponse.json({ error: mensajeVisible(err, "conversations/[id]/messages") }, { status: 502 });
   }
 
   return NextResponse.json({ ok: true });
+}
+
+// 06/12 (revisión de Ingeniería): si sale bien, las cifras de «Esperan respuesta» (y Perfiles) se vuelven a leer.
+export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+  return conOlvido(postSinOlvido)(request, props);
 }

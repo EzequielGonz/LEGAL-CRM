@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { buildShareText, type ShareField } from "@/lib/ficha";
+import { ReabrirConPlantilla } from "@/components/chat/reabrir-con-plantilla";
 
 const DETENTION_OPTIONS: Record<string, string> = {
   necesidad_resuelta: "Necesidad resuelta",
@@ -30,7 +31,14 @@ export function FichaActions({
   chat = null,
 }: {
   /** 13/11: estado real del chat (quién lo atiende), para tomarlo o devolverlo al bot desde la ficha. */
-  chat?: { aiEnabled: boolean; esperaRespuesta: boolean; href: string | null } | null;
+  chat?: {
+    aiEnabled: boolean;
+    esperaRespuesta: boolean;
+    href: string | null;
+    /** 05/12: id del chat y si la ventana de 24 h de Meta está cerrada (entonces se reabre con plantilla). */
+    conversationId?: string | null;
+    ventanaCerrada?: boolean;
+  } | null;
   opportunity: {
     id: string;
     capture_state: string;
@@ -157,11 +165,11 @@ export function FichaActions({
         <section aria-labelledby="ficha-quien" className="rounded-xl border border-slate-200 bg-slate-50 p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
-              <h3 id="ficha-quien" className="text-[13px] font-medium text-slate-600">
+              <h3 id="ficha-quien" className="text-sm font-medium text-slate-600">
                 Quién atiende este chat
               </h3>
               <p className="text-base font-semibold text-slate-950">{detention ? "Nadie: el contacto está detenido" : botAtiende ? "El bot" : "Una persona del equipo"}</p>
-              <p className="mt-0.5 text-[13px] text-slate-600">
+              <p className="mt-0.5 text-sm text-slate-600">
                 {detention
                   ? "No sale ningún mensaje automático. Para volver a atenderlo, primero hay que levantar la detención."
                   : botAtiende
@@ -172,12 +180,16 @@ export function FichaActions({
                       ? "Escribió y está esperando. El bot no le contesta mientras el chat sea tuyo."
                       : "El bot no responde en este chat hasta que se lo devuelvas."}
               </p>
+              {chat.ventanaCerrada && !detention ? (
+                <p className="mt-1 text-sm font-medium text-amber-900">Pasaron más de 24 h de su último mensaje: por WhatsApp solo sale una plantilla aprobada.</p>
+              ) : null}
             </div>
             {!detention && (
               <div className="flex shrink-0 flex-wrap items-center gap-2">
+                {chat.ventanaCerrada && chat.conversationId ? <ReabrirConPlantilla conversationId={chat.conversationId} variante="ficha" /> : null}
                 {chat.href ? (
-                  <a href={chat.href} className={chat.esperaRespuesta && !botAtiende ? "btn-gold-sm" : btn}>
-                    {chat.esperaRespuesta && !botAtiende ? "Responder" : "Abrir el chat"}
+                  <a href={chat.href} className={chat.esperaRespuesta && !botAtiende && !chat.ventanaCerrada ? "btn-gold-sm" : btn}>
+                    {chat.esperaRespuesta && !botAtiende && !chat.ventanaCerrada ? "Responder" : "Abrir el chat"}
                   </a>
                 ) : null}
                 {botAtiende ? (
@@ -222,7 +234,7 @@ export function FichaActions({
             {opportunity.posible_captacion_reason || "Parece que aceptó una llamada, pero no queda claro."} Mirá el chat y decidí.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" className={btn} disabled={busy} onClick={() => setForm({ accion: "captar", label: "Es captado", field: "nota", placeholder: "Qué aceptó la persona (por ejemplo: pidió que la llamen mañana a las 10)" })}>
+            <button type="button" className={btn} disabled={busy} onClick={() => setForm({ accion: "captar", label: "Es captado", field: "nota", placeholder: "Pegá su mensaje pidiendo o aceptando la llamada (por ejemplo: «sí, llamame mañana a las 10»)" })}>
               Es captado
             </button>
             <button type="button" className={btn} disabled={busy} onClick={() => void run("no_es_captacion", {})}>
@@ -245,7 +257,7 @@ export function FichaActions({
               </button>
             )
           ) : (
-            <button type="button" className={btn} disabled={busy} onClick={() => setForm({ accion: "captar", label: "Marcar como captado", field: "nota", placeholder: "Qué aceptó la persona" })}>
+            <button type="button" className={btn} disabled={busy} onClick={() => setForm({ accion: "captar", label: "Marcar como captado", field: "nota", placeholder: "Pegá su mensaje pidiendo o aceptando la llamada" })}>
               Marcar como captado
             </button>
           )}
@@ -289,7 +301,7 @@ export function FichaActions({
 
       {form && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-3">
-          {form.accion === "derivar" && <p className="w-full text-[13px] text-slate-700">No le avisa a nadie: solo deja anotado que ya se lo pasaste a quien lo atiende.</p>}
+          {form.accion === "derivar" && <p className="w-full text-sm text-slate-700">No le avisa a nadie: solo deja anotado que ya se lo pasaste a quien lo atiende.</p>}
           {form.accion === "detener" && (
             <select value={detMotive} onChange={(e) => setDetMotive(e.target.value)} className="tactil rounded-lg border border-slate-300 px-2 text-sm outline-none focus-gold" aria-label="Motivo">
               {Object.entries(DETENTION_OPTIONS).map(([k, l]) => (
@@ -330,14 +342,14 @@ export function FichaActions({
         <summary className="tactil flex cursor-pointer items-center text-sm font-semibold text-slate-900">Datos para pasarle a quien lo atiende</summary>
         <div className="mt-3">
         {faltantes.length > 0 && (
-          <p className="mb-2 text-[13px] text-amber-800">
+          <p className="mb-2 text-sm text-amber-800">
             Falta: {faltantes.join(", ")}. Se puede compartir y derivar igual.
           </p>
         )}
         {optionalFields.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-2">
             {optionalFields.map((f) => (
-              <label key={f.key} className="tactil inline-flex cursor-pointer items-center gap-2 rounded-full border border-slate-200 px-3 text-[13px] text-slate-700">
+              <label key={f.key} className="tactil inline-flex cursor-pointer items-center gap-2 rounded-full border border-slate-200 px-3 text-sm text-slate-700">
                 <input
                   type="checkbox"
                   checked={chosen.includes(f.key)}
@@ -357,7 +369,7 @@ export function FichaActions({
             Compartir…
           </button>
         </div>
-        <p className="mt-2 text-[13px] text-slate-600">Copiar o compartir no cambia nada. Cuando se lo hayas pasado, tocá «Marcar como derivado».</p>
+        <p className="mt-2 text-sm text-slate-600">Copiar o compartir no cambia nada. Cuando se lo hayas pasado, tocá «Marcar como derivado».</p>
         </div>
       </details>
     </div>

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireSession } from "@/lib/acceso/autorizacion";
+import { bloqueoReactivarLinea } from "@/lib/juridico/linea-unica";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,9 @@ export async function PATCH(
     .eq("rubro_id", params.id)
     .maybeSingle();
   if (!before) return NextResponse.json({ error: "Línea no encontrada" }, { status: 404 });
+  // 06/12: una línea archivada (con fecha de archivo) no vuelve a activarse ni a quedar para campañas. 10/12: la 0666 no se aplica, hoy ninguna lo está.
+  const bloqueo = bloqueoReactivarLinea(before as any, update.active === true || update.use_for_campaigns === true);
+  if (bloqueo) return NextResponse.json({ error: bloqueo }, { status: 409 });
   const { error } = await supabase.from("profile_lines").update(update).eq("id", params.lineId);
   if (error) {
     const msg = (error as any).code === "23505" ? "Esa conexión ya está activa en otra línea." : error.message;

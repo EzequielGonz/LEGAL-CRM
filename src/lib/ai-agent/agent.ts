@@ -1,6 +1,10 @@
+import { sumarMetadataMensaje } from "@/lib/mensajes-metadata";
+import { destinoSinTexto, ERROR_RESPUESTA_VACIA } from "@/lib/ai-agent/respuesta-vacia";
 import { bloqueHorarioAtencion } from "@/lib/horario-atencion";
 import { GoogleGenAI, type Content, type Part } from "@google/genai";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
+import { perfilDeArea } from "@/lib/navegacion";
 import { AutomaticSendBlockedError, sendOutboundMessage } from "@/lib/messaging";
 import { getAvailableSlots, createAppointment, horarioOfrecido } from "@/lib/agenda";
 import { notifyAdminOfClosedAppointment, notifyAdminOfQualifiedIntake } from "@/lib/notify";
@@ -24,6 +28,7 @@ import type { Area } from "@/lib/supabase/database.types";
 import { ensureOpportunity } from "@/lib/opportunities";
 import {
   elegirRutaJuridica,
+  marcarInteresado,
   registrarCaptacion,
   registrarDetencion,
   registrarZona,
@@ -38,22 +43,32 @@ import { cierreDeReserva, esCierreValido, instruccionCierre, pedidoDeCierre } fr
 import { armarContexto, armarResumen } from "@/lib/agentes/contexto";
 import { asignacionActiva } from "@/lib/agentes/servicio";
 import { identificadorModelo } from "@/lib/agentes/modelo";
+import { textoDeEvidencia, type MensajeParaEvidencia } from "@/lib/captacion/evidencia";
+import { buscarPruebaEnHistorial, notaSinPrueba, validarPruebaDeCaptacion, type PruebaDeCaptacion } from "@/lib/captacion/prueba";
+import type { RubroSlug } from "@/lib/captacion/reglas";
 import { registrarTurno } from "@/lib/experimento/servicio";
+import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
+import { MARCA_TOPE_GASTO } from "@/lib/presupuesto/reglas";
 import { instruccionesDeRol } from "@/lib/agentes/roles";
 import { buildSystemPrompt, criterioDelRubro, REGLAS_ESTRICTAS } from "./prompt";
 import { GUIA_CAPTACION_Y_CIERRE } from "@/lib/agentes/guia-cierre";
 import { conTiempoYReintento, esFallaTransitoria, MARCA_FALLA_MODELO } from "@/lib/ai-agent/reintento";
-import { aceptacionReal } from "@/lib/agentes/aceptacion";
 import { marcaDeTiempo } from "@/lib/agentes/tiempo-historial";
 import { modoDelContacto } from "@/lib/agentes/entrante";
 import { historialConPlantillas } from "@/lib/agentes/historial-servidor";
+import { respuestaAnteCierre } from "@/lib/agentes/ante-cierre";
+import { cierreClaroDe } from "@/lib/hoy/descartes";
 import { esPostergaFirme, instruccionUltimaRespuesta } from "@/lib/agentes/plantillas-en-historial";
 import { motivoParaNoResponder, TEXTO_SIN_RESPUESTA } from "@/lib/agentes/automaticos";
 import { bloqueFichaNegocio, leerFichaNegocio } from "@/lib/agentes/ficha-negocio";
+import { INSTRUCCION_DATOS_EXCEL, datosExcelParaBot, filasDelRubro, type FilaDeBase } from "@/lib/bases/datos-excel";
+import { leerFilasDeBase } from "@/lib/bases/filas-del-contacto";
 import { conocimientoParaTurno, rubroDeConocimiento } from "@/lib/conocimiento/servicio";
 import { estadoLaboratorio, registrarVariante } from "@/lib/laboratorio/en-vivo";
 import { ajustesDeVersion, bloqueRolLaboratorio, componerInstrucciones, esModeloNoEncontrado, pedidoConModelo, planDelTurno, varianteRegistrable } from "@/lib/laboratorio/reglas";
 import { NOTA_AUDIO_PARA_AGENTE, cuerpoParaAgente, hayAudioSinContestar } from "@/lib/audios/reglas";
+import { marcarCreditoIAOk, marcarSinCreditoIA } from "@/lib/ia/credito-servidor";
+import { datosConMarcaPenal, estaMarcadaPenal, notasConMarcaPenal, ramaDeConsulta, ULTIMOS_ENTRANTES_PARA_MARCA, urgenciaPenal, type DatosMarcaPenal } from "@/lib/juridico/rama-penal";
 
 const MAX_TOOL_ITERATIONS = 6;
 
@@ -190,7 +205,7 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
 
   const { data: messageRows } = await supabase
     .from("messages")
-    .select("direction, sender_type, body, metadata, created_at, audio_texto, audio_texto_estado")
+    .select("id, direction, sender_type, body, metadata, created_at, audio_texto, audio_texto_estado")
     .eq("conversation_id", conversationId)
     .order("created_at", { ascending: false })
     .limit(HISTORY_LIMIT);
@@ -387,6 +402,10 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
   // 24/10: ficha del negocio del rubro (datos reales cargados por el equipo, editable en Bot IA).
   const ficha = await leerFichaNegocio(contact.rubro_id ?? profileIdForArea(area) ?? null);
   if (ficha) systemWithBrief = `${systemWithBrief}\n\n${bloqueFichaNegocio(ficha)}`;
+  // 05/12 (plan 27/11, chats 4): lo que trajo el Excel de esta persona, solo de bases del mismo rubro y sin
+  // teléfonos, documentos ni domicilio. Suma información; no reemplaza lo que diga la persona.
+  const datosExcel = datosExcelParaBot(filasDelRubro(await leerFilasDeBase(contact.id, area).catch((): FilaDeBase[] => []), area));
+  if (datosExcel) systemWithBrief = `${systemWithBrief}\n\n${INSTRUCCION_DATOS_EXCEL}\n${datosExcel}`;
   // Responder siempre (21/10): llegue por campaña, landing, redes o un «hola» suelto.
   systemWithBrief = `${systemWithBrief}\n\n${BLOQUE_RESPONDER_SIEMPRE}`;
   // 13/11: la persona mandó un audio que se pudo pasar a texto. Se suma una nota; el rol no se toca.
@@ -443,9 +462,39 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
     });
   // Contexto de las herramientas. Si la IA deriva a una persona, la
   // herramienta deja acá el permiso de un solo uso para el acuse final.
-  const toolCtx: ToolContext = { area, contact, conversationId, cierre: false, finalAckToken: null, opportunityId, pendingDetention: null, postergo: esPostergaFirme(ultimaRespuesta), ultimoEntrante: [...ordenados].reverse().find((m: any) => m.direction === "entrante")?.body ?? null };
+  const toolCtx: ToolContext = { area, contact, conversationId, cierre: false, finalAckToken: null, opportunityId, pendingDetention: null, postergo: esPostergaFirme(ultimaRespuesta), ultimoEntrante: [...ordenados].reverse().find((m: any) => m.direction === "entrante")?.body ?? null, historialEvidencia: ordenados.map((m: any) => ({ id: m.id ?? null, direction: m.direction, sender_type: m.sender_type ?? null, body: m.body ?? null, created_at: m.created_at ?? null })) };
   // Horario de atención (18/10, todos los perfiles): fuera de la franja de asesores igual se capta.
   systemWithBrief = `${systemWithBrief}\n\n${bloqueHorarioAtencion(new Date())}`;
+
+  // 22/11: tope de gasto de IA (USD 30 por mes para los bots; el tope diario por perfil es solo aviso salvo `frenoDiario`).
+  // Con el tope alcanzado el bot no se corta en seco: no llama al modelo, responde con el
+  // cierre de reserva del rubro (el mismo que sale si el modelo no da uno válido), el chat
+  // pasa a una persona con su tarea de atención y Salud lo muestra. Por debajo del tope no
+  // cambia nada. Si no se puede medir el gasto, el bot sigue (ver chequearTopeGemini).
+  const tope = await chequearTopeGemini({ area, rubroId: contact.rubro_id ?? null }, new Date(), "en_vivo");
+  if (tope.bloquea) {
+    const marcaTope = `${MARCA_TOPE_GASTO}_${tope.estado === "tope_mes" ? "mes" : "dia"}: ${tope.motivo}`.slice(0, 400);
+    console.warn(`[agente] Tope de gasto de IA en ${conversationId}: ${tope.motivo}`);
+    try {
+      await atencionDelAgente(toolCtx, "consulta_fuera_alcance", `La IA está frenada por el tope de gasto. ${tope.motivo}`);
+      await sendOutboundMessage({
+        conversationId,
+        senderType: "agente_ia",
+        body: cierreDeReserva(area, contact.full_name),
+        origin: "respuesta_entrante",
+        finalAckToken: toolCtx.finalAckToken,
+      });
+      await registrar("enviado", { error: marcaTope });
+    } catch (err) {
+      if (err instanceof AutomaticSendBlockedError) {
+        await registrar("bloqueado", { error: `${marcaTope} (${err.message})`.slice(0, 480) });
+        return;
+      }
+      await registrar("error", { error: `${marcaTope} (${String((err as any)?.message ?? err)})`.slice(0, 480) });
+      throw err;
+    }
+    return;
+  }
 
   let retenido: string[] | null = null;
   try {
@@ -515,7 +564,9 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
         const t2 = (r2.parts ?? []).filter((p) => typeof p.text === "string").map((p) => p.text).join("\n").trim();
         const v2 = validarTextoSalida(t2);
         if (v2.ok && t2 && (!toolCtx.cierre || esCierreValido(t2))) finalText = t2;
-        else v = v2;
+        // 04/12: se guardan los motivos del primer texto y los de la reparación
+        // (antes quedaba solo «texto_vacio» y se perdía por qué se retuvo).
+        else v = { ...v2, motivos: [...new Set([...v.motivos, ...v2.motivos])] };
       } catch (err) {
         console.error("[agente] No se pudo reparar la respuesta:", err);
       }
@@ -530,17 +581,45 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
       }
     }
   }
+  // 11/12 (pedido del dueño): si la persona cerró la charla, el bot no le contesta con otra pregunta de venta.
+  // Ante un cierre claro sale una despedida corta; ante una baja, nada (la baja la registra la herramienta o el motor).
+  if (!toolCtx.cierre && !escalated && !retenido) {
+    const anteCierre = respuestaAnteCierre(cierreClaroDe(toolCtx.ultimoEntrante), finalText);
+    finalText = anteCierre.texto;
+    if (anteCierre.silencio) toolCtx.silencioPedido = true;
+  }
+  // 4/12 · auditoría: un turno sin texto ya no deja a la persona en silencio sin que nadie se entere.
+  const sinTexto = destinoSinTexto({ texto: finalText, retenido: !!retenido, derivado: escalated, detencionPendiente: !!toolCtx.pendingDetention, silencioPedido: !!toolCtx.silencioPedido, herramientasUsadas: uso.herramientas.length });
+  if (sinTexto === "reintentar") throw new Error(ERROR_RESPUESTA_VACIA);
+  if (sinTexto === "pedir_persona") {
+    console.warn(`[agente] Turno sin respuesta en ${conversationId}: pasa a una persona.`);
+    await atencionDelAgente(toolCtx, "consulta_fuera_alcance", "El bot registró acciones pero no generó una respuesta para la persona.");
+    escalated = true;
+  }
   } catch (err: any) {
     // Falla del modelo: se registra y se deja para atención humana.
     // Revisión 15/11: la marca «falla_modelo» separa la falla de la IA (se puede reintentar)
     // de la falla de un envío (podría haber salido: no se reintenta).
     const detalle = `${MARCA_FALLA_MODELO} ${String(err?.message ?? err)}`.slice(0, 400);
     await registrar("error", { error: detalle });
+    // 10/12: sin crédito de Gemini no hay reintento que sirva (el rescate se frena 15 min): se recuerda
+    // el 402 y el chat pasa a una persona en este mismo turno.
+    const sinCredito = await marcarSinCreditoIA(err).catch(() => false);
     // 15/11: si el mismo mensaje ya tuvo un turno con error (el rescate lo
     // reintentó), el chat pasa a una persona: no queda nadie sin respuesta.
-    await derivarSiFallaDeNuevo({ conversationId, contactId: contact.id, opportunityId, desde: ultimoEntranteVisto });
+    const derivado = await derivarSiFallaDeNuevo({ conversationId, contactId: contact.id, opportunityId, desde: ultimoEntranteVisto, yaMismo: sinCredito });
+    if (derivado) {
+      // 12/12 (análisis VITA-02): la persona no queda en silencio. Recibe el acuse del rubro
+      // («te contacta un asesor»), como ya pasaba con el tope de gasto, y el Cerebro se entera.
+      await sendOutboundMessage({ conversationId, senderType: "agente_ia", body: cierreDeReserva(area, contact.full_name), origin: "respuesta_entrante", finalAckToken: toolCtx.finalAckToken }).catch((e) =>
+        console.warn("[agente] No salió el acuse tras la falla:", (e as Error)?.message ?? e)
+      );
+      anotarAlTerminar({ pieza: "panel", rol: "bot de WhatsApp", rubro: perfilDeArea(area), queHizo: sinCredito ? "Un bot no pudo responder porque Gemini se quedó sin crédito: mandó el acuse y pasó el chat a una persona." : "Un bot falló dos veces con el mismo mensaje: mandó el acuse y pasó el chat a una persona.", pendiente: "Contestar ese chat desde «Esperan tu respuesta».", referencia: `conversación ${conversationId}` });
+    }
     throw err;
   }
+  // 10/12: si había aviso de Gemini sin crédito, una respuesta buena lo apaga (escribe solo esa vez).
+  void marcarCreditoIAOk().catch(() => {});
 
   // 24/10: si mientras tanto llegó otro mensaje de la persona (lo responde ese
   // turno, con todo el contexto) o ya salió otra respuesta del bot, esta no sale.
@@ -574,9 +653,8 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
         });
         // 24/10: después de un «ahora no» no se recontacta (la persona sigue disponible para seguimientos y campañas).
         if (esPostergaFirme(ultimaRespuesta) && (enviado as any)?.messageId) {
-          await (supabase.from("messages") as any)
-            .update({ metadata: { recontacto_estado: "descartado", recontacto_motivo: "pidió «ahora no»" } })
-            .eq("id", (enviado as any).messageId);
+          // 4/12: se suma al metadata; reemplazarlo borraba las marcas de Wasender y apagaba el bot del chat.
+          await sumarMetadataMensaje(supabase, (enviado as any).messageId, { recontacto_estado: "descartado", recontacto_motivo: "pidió «ahora no»" });
         }
       } catch (err) {
         if (err instanceof AutomaticSendBlockedError) {
@@ -624,10 +702,52 @@ interface ToolContext {
   opportunityId: string | null;
   /** detención a registrar después de la disculpa */
   pendingDetention: { motivo: DetentionMotive; menor: boolean; nota: string; motivoAtencion: string } | null;
+  /** 5/12: una herramienta pidió no responder nada («ninguna»): el silencio es intencional y no pausa el chat. */
+  silencioPedido?: boolean;
   /** 24/10: respondió «ahora no» a la plantilla: no se detiene ni se califica */
   postergo?: boolean;
   /** 15/11: texto del último mensaje de la persona (segunda llave antes de captar) */
   ultimoEntrante?: string | null;
+  /** 22/11: historial de la conversación con id de cada mensaje, para guardar el mensaje real de la persona como evidencia. */
+  historialEvidencia?: MensajeParaEvidencia[];
+}
+
+/**
+ * Orden 18 (10/12): marca la consulta como penal en el contacto (datos de calificación + nota), sin cambiar el
+ * área. Solo en Civil, la única línea de Meta de Jurídico. Devuelve si quedó marcada.
+ */
+async function marcarPenalEnContacto(ctx: ToolContext, extra: DatosMarcaPenal): Promise<boolean> {
+  if (ctx.area !== "civil") return false;
+  const supabase = createAdminClient();
+  const qd = datosConMarcaPenal(ctx.contact.qualification_data ?? {}, extra);
+  const notes = notasConMarcaPenal(ctx.contact.notes ?? null, qd.urgencia_penal === true);
+  const { error } = await supabase.from("contacts").update({ qualification_data: qd, notes } as any).eq("id", ctx.contact.id);
+  if (error) {
+    console.error("[agente] No se pudo marcar la consulta como penal:", error.message);
+    return false;
+  }
+  ctx.contact.qualification_data = qd;
+  ctx.contact.notes = notes;
+  return true;
+}
+
+/**
+ * Respaldo de la marca penal antes de captar, cerrar o escalar: si el modelo no usó marcar_consulta_penal pero los
+ * datos o los mensajes de la persona son de un tema penal, la marca igual para que el dueño la derive bien.
+ */
+async function asegurarMarcaPenal(ctx: ToolContext): Promise<void> {
+  if (ctx.area !== "civil" || estaMarcadaPenal(ctx.contact.qualification_data)) return;
+  // Solo los últimos mensajes de la persona (no todo el historial) y señales fuertes: ver ramaDeConsulta.
+  const entrantes = (ctx.historialEvidencia ?? [])
+    .filter((m) => m.direction === "entrante")
+    .map((m) => m.body ?? "")
+    .slice(-ULTIMOS_ENTRANTES_PARA_MARCA);
+  if (ramaDeConsulta({ datos: ctx.contact.qualification_data, entrantes }) !== "penal") return;
+  try {
+    await marcarPenalEnContacto(ctx, { urgente: entrantes.some((t) => urgenciaPenal(t)) });
+  } catch (err) {
+    console.error("[agente] No se pudo asegurar la marca penal:", err);
+  }
 }
 
 const NOTA_AHORA_NO =
@@ -702,6 +822,36 @@ async function pauseWithFinalAck(
     return;
   }
   ctx.finalAckToken = typeof data === "string" ? data : null;
+}
+
+/** A6: rubro de la conversación del agente (null si el área no pertenece a ningún perfil). */
+function rubroDelAgente(area: Area): RubroSlug | null {
+  try {
+    return rubroSlugDe({ area });
+  } catch {
+    return null;
+  }
+}
+
+/** A6: prueba para un cierre que dispara otra herramienta: la cita que mandó el bot o, si no, la busca en el chat. */
+function pruebaDelCierre(ctx: ToolContext, cita: unknown): PruebaDeCaptacion {
+  const rubro = rubroDelAgente(ctx.area);
+  if (!rubro) return { ok: false, motivo: "sin_cita" };
+  const historial = ctx.historialEvidencia ?? [];
+  if (typeof cita === "string" && cita.trim()) {
+    const r = validarPruebaDeCaptacion(rubro, historial, cita);
+    if (r.ok) return r;
+  }
+  return buscarPruebaEnHistorial(rubro, historial);
+}
+
+/** A6: interés sin llamada (o presupuesto en Marketing) queda como «Interesado». Nunca frena al bot. */
+async function interesSinLlamada(opportunityId: string, motivo: "pidio_presupuesto" | "sin_prueba_de_llamada", nota?: string, ultimoEntrante?: string | null) {
+  try {
+    await marcarInteresado({ opportunityId, motivo, actor: "ia", nota: nota ?? null, ultimoEntrante });
+  } catch (err) {
+    console.error("[agente] No se pudo marcar Interesado:", err);
+  }
 }
 
 async function executeTool(
@@ -802,10 +952,12 @@ async function executeTool(
     }
 
     case "escalar_a_humano": {
+      await asegurarMarcaPenal(ctx);
       const categoria = clasificarAtencion(input.categoria ?? "pide_persona");
       if (categoria.detener || !categoria.pausarChat) {
         // Detenciones y consultas de procedencia tienen su propio tratamiento.
         const r = await atencionDelAgente(ctx, categoria.motivo, String(input.motivo ?? ""));
+        if (r.respuesta === "ninguna") ctx.silencioPedido = true;
         return { output: { ok: true, instruccion: INSTRUCCION_RESPUESTA[r.respuesta] }, escalated: r.pausarChat };
       }
       await atencionDelAgente(ctx, categoria.motivo, String(input.motivo ?? ""));
@@ -866,6 +1018,16 @@ async function executeTool(
         await supabase.from("contacts").update({ qualification_data: merged }).eq("id", ctx.contact.id);
         ctx.contact.qualification_data = merged;
 
+        // A6 (06/12): sin prueba de que pidió o aceptó que la llame un abogado, el caso no se cierra:
+        // el bot sigue proponiendo la llamada.
+        const prueba = pruebaDelCierre(ctx, input.cita_textual);
+        if (!prueba.ok) {
+          const rubroCierre = rubroDelAgente(ctx.area);
+          const nota = rubroCierre ? notaSinPrueba(rubroCierre, prueba.motivo) : "No se registró la captación: seguí la conversación y proponé la llamada.";
+          return { output: { ok: false, captado: false, motivo: prueba.motivo, error: nota } };
+        }
+
+        await asegurarMarcaPenal(ctx);
         await pauseWithFinalAck(ctx, "requiere_atencion_humana", "completado");
         await supabase.from("contacts").update({ status: "cerrado_ganado" }).eq("id", ctx.contact.id);
         if (ctx.opportunityId) {
@@ -874,8 +1036,10 @@ async function executeTool(
               opportunityId: ctx.opportunityId,
               actor: "ia",
               aceptacion: true,
-              evidencia: `Aceptó el contacto del profesional. Disponibilidad: ${disponibilidad}`,
+              evidencia: textoDeEvidencia(prueba.messageId, prueba.mensaje, `Pidió o aceptó la llamada. Disponibilidad: ${disponibilidad}`),
+              evidenciaMensajeId: prueba.messageId,
               datos: merged,
+              prueba: { cita: prueba.cita, basis: "cita_textual" },
             });
           } catch (err) {
             console.error("[agente] No se pudo registrar la captación:", err);
@@ -933,8 +1097,22 @@ async function executeTool(
       });
 
       if (resultado === "aprobado" && ctx.opportunityId) {
+        // A6 (06/12): aprobar la propuesta capta solo si en el chat pidió o aceptó una llamada o
+        // reunión con el equipo; si no, queda como Interesado (lo sigue una persona igual).
         try {
-          await registrarCaptacion({ opportunityId: ctx.opportunityId, actor: "ia", aceptacion: true, evidencia: motivo });
+          const prueba = buscarPruebaEnHistorial("marketing", ctx.historialEvidencia ?? []);
+          if (prueba.ok) {
+            await registrarCaptacion({
+              opportunityId: ctx.opportunityId,
+              actor: "ia",
+              aceptacion: true,
+              evidencia: textoDeEvidencia(prueba.messageId, prueba.mensaje, motivo),
+              evidenciaMensajeId: prueba.messageId,
+              prueba: { cita: prueba.cita, basis: "cita_textual" },
+            });
+          } else {
+            await interesSinLlamada(ctx.opportunityId, "sin_prueba_de_llamada", undefined, ctx.ultimoEntrante);
+          }
         } catch (err) {
           console.error("[agente] No se pudo registrar la captación de Marketing:", err);
         }
@@ -999,14 +1177,9 @@ async function executeTool(
         urgencia: typeof input.urgencia === "string" ? input.urgencia : null,
       });
       if (r.nuevo) {
-        // «Pide presupuesto» cuenta como captado (decisión del 16/10).
-        if (ctx.opportunityId) {
-          try {
-            await registrarCaptacion({ opportunityId: ctx.opportunityId, actor: "ia", aceptacion: true, evidencia: `Pidió presupuesto: ${detalle}`.slice(0, 500) });
-          } catch (err) {
-            console.error("[agente] No se pudo registrar la captación por presupuesto:", err);
-          }
-        }
+        // A6 (06/12, regla del dueño): pedir presupuesto es «Interesado», no captado (reemplaza la
+        // decisión del 16/10). Captado solo si pide o acepta una llamada o reunión con el equipo.
+        if (ctx.opportunityId) await interesSinLlamada(ctx.opportunityId, "pidio_presupuesto", `Pidió presupuesto: ${detalle}`, ctx.ultimoEntrante);
         try {
           await notifyMarketingHandoff(ctx.contact.id, `🧾 PIDIÓ PRESUPUESTO — prepararlo y cargarlo en «Pide presupuesto» en menos de 24 h. Lo que pidió: ${detalle}`, "atender");
         } catch (err) {
@@ -1016,7 +1189,8 @@ async function executeTool(
       return {
         output: {
           ok: true,
-          instruccion: "Confirmale con calidez que el presupuesto va a estar listo en menos de 24 horas y que se lo mandás por acá. No des montos ni condiciones.",
+          instruccion:
+            "Confirmale con calidez que el presupuesto va a estar listo en menos de 24 horas y que se lo mandás por acá. No des montos ni condiciones. Después proponé una llamada o reunión corta con el equipo de Kocos para repasarlo, con dos opciones simples (por ejemplo, hoy a la tarde o mañana a la mañana).",
         },
       };
     }
@@ -1113,26 +1287,27 @@ async function executeTool(
         await atencionDelAgente(ctx, "precio_fuera_alcance", String(input.evidencia ?? "Consultó solo el precio"));
         return { output: { ok: true, captado: false, instruccion: INSTRUCCION_RESPUESTA.aviso_de_persona }, escalated: true };
       }
-      // 15/11: segunda llave: un rechazo o una pregunta sin ningún «sí» no capta.
-      const llave = aceptacionReal(ctx.ultimoEntrante);
-      if (!llave.ok && llave.motivo !== "vacio") {
-        return {
-          output: {
-            ok: false,
-            captado: false,
-            motivo: llave.motivo,
-            nota:
-              llave.motivo === "rechazo"
-                ? "Su último mensaje no es una aceptación. No captes: seguí la regla de rechazos."
-                : "Su último mensaje es una pregunta sin aceptación. Respondela y volvé a proponer el siguiente paso.",
-          },
-        };
+      // A6 (06/12): la prueba es la cita textual del mensaje de la persona donde pide o acepta la llamada
+      // o el contacto de una persona del rubro, validada contra el chat real. Sin prueba válida no se
+      // capta y el bot sigue proponiendo la llamada (en Marketing, además, queda como Interesado).
+      const rubro = rubroDelAgente(ctx.area);
+      if (!rubro) return { output: { ok: false, captado: false, nota: "No se reconoce el perfil de esta conversación: no se capta." } };
+      const prueba = validarPruebaDeCaptacion(rubro, ctx.historialEvidencia ?? [], String(input.cita_textual ?? input.evidencia ?? ""));
+      if (!prueba.ok) {
+        // «Interesado» es solo de Marketing (27/11); los demás rubros siguen buscando la llamada sin cambiar de estado.
+        if (rubro === "marketing" && (prueba.motivo === "solo_presupuesto" || prueba.motivo === "no_pide_llamada")) {
+          await interesSinLlamada(ctx.opportunityId, prueba.motivo === "solo_presupuesto" ? "pidio_presupuesto" : "sin_prueba_de_llamada", undefined, ctx.ultimoEntrante);
+        }
+        return { output: { ok: false, captado: false, motivo: prueba.motivo, nota: notaSinPrueba(rubro, prueba.motivo) } };
       }
+      await asegurarMarcaPenal(ctx);
       const r = await registrarCaptacion({
         opportunityId: ctx.opportunityId,
         actor: "ia",
-        aceptacion: input.aceptacion === true,
-        evidencia: String(input.evidencia ?? ""),
+        aceptacion: input.aceptacion !== false,
+        evidencia: textoDeEvidencia(prueba.messageId, prueba.mensaje, String(input.evidencia ?? "")),
+        evidenciaMensajeId: prueba.messageId,
+        prueba: { cita: prueba.cita, basis: "cita_textual" },
       });
       if (!r.captado) {
         return { output: { ok: false, captado: false, motivo: r.evaluacion.motivo, nota: "Sin aceptación con evidencia no hay captación. Seguí la conversación." } };
@@ -1157,13 +1332,36 @@ async function executeTool(
       const t = clasificarAtencion(motivoAtencion);
       if (!t.detener) return { output: { error: "Motivo de detención no válido." } };
       const r = await atencionDelAgente(ctx, t.motivo, String(input.detalle ?? ""));
-      return { output: { ok: true, instruccion: INSTRUCCION_RESPUESTA[r.respuesta] }, escalated: true };
+      if (r.respuesta === "ninguna") ctx.silencioPedido = true;
+        return { output: { ok: true, instruccion: INSTRUCCION_RESPUESTA[r.respuesta] }, escalated: true };
     }
 
     case "registrar_ubicacion": {
       if (!ctx.opportunityId) return { output: { error: "No hay oportunidad para registrar." } };
       const zona = await registrarZona({ opportunityId: ctx.opportunityId, zona: input.zona, actor: "ia" });
       return { output: { ok: true, zona } };
+    }
+
+    case "marcar_consulta_penal": {
+      // Orden 18 (10/12): la línea de Civil atiende lo penal y lo marca para derivarlo al abogado penal.
+      if (ctx.area !== "civil") return { output: { error: "Solo para la línea de Civil (que atiende también lo penal)." } };
+      const extra: DatosMarcaPenal = {
+        rol: typeof input.rol === "string" ? input.rol : null,
+        tipo_de_causa: typeof input.tipo_de_causa === "string" ? input.tipo_de_causa : null,
+        estado_de_la_causa: typeof input.estado_de_la_causa === "string" ? input.estado_de_la_causa : null,
+        urgente: input.urgente === true || urgenciaPenal(ctx.ultimoEntrante),
+      };
+      const ok = await marcarPenalEnContacto(ctx, extra);
+      if (!ok) return { output: { ok: false, error: "No se pudo guardar la marca penal. Seguí la conversación igual." } };
+      return {
+        output: {
+          ok: true,
+          rama: "penal",
+          instruccion: extra.urgente
+            ? "Es urgente: usá escalar_a_humano ahora para que un abogado penal la contacte. Sin cuestionario; a lo sumo preguntá dónde está la persona o la fecha y el organismo de la citación."
+            : "Seguí la admisión penal de a una pregunta por vez y proponé que el abogado penal del estudio la llame. Sin promesas de resultado ni montos.",
+        },
+      };
     }
 
     case "elegir_ruta_juridica": {
@@ -1192,26 +1390,32 @@ async function executeTool(
 }
 
 /** 15/11: segunda falla del modelo para el mismo mensaje → atención humana. */
-async function derivarSiFallaDeNuevo(input: { conversationId: string; contactId: string; opportunityId: string | null; desde: string | null }) {
-  if (!input.desde) return;
+async function derivarSiFallaDeNuevo(input: { conversationId: string; contactId: string; opportunityId: string | null; desde: string | null; yaMismo?: boolean }): Promise<boolean> {
+  if (!input.desde && !input.yaMismo) return false;
   try {
     const supabase = createAdminClient();
-    const { count } = await (supabase.from("agent_turn_logs" as any) as any)
-      .select("id", { count: "exact", head: true })
-      .eq("conversation_id", input.conversationId)
-      .eq("resultado", "error")
-      .like("error", `${MARCA_FALLA_MODELO}%`)
-      .gte("created_at", input.desde);
-    if ((count ?? 0) < 2) return;
+    if (!input.yaMismo) {
+      const { count } = await (supabase.from("agent_turn_logs" as any) as any)
+        .select("id", { count: "exact", head: true })
+        .eq("conversation_id", input.conversationId)
+        .eq("resultado", "error")
+        .like("error", `${MARCA_FALLA_MODELO}%`)
+        .gte("created_at", input.desde);
+      if ((count ?? 0) < 2) return false;
+    }
     await solicitarAtencion({
       opportunityId: input.opportunityId,
       contactId: input.contactId,
       conversationId: input.conversationId,
       motivo: "consulta_fuera_alcance",
       actor: "sistema",
-      nota: "El bot no pudo responder: la IA falló dos veces con el mismo mensaje",
+      nota: input.yaMismo
+        ? "El bot no pudo responder: Gemini se quedó sin crédito prepago. Contestá vos."
+        : "El bot no pudo responder: la IA falló dos veces con el mismo mensaje",
     });
+    return true;
   } catch (e) {
     console.error("[agente] No se pudo derivar tras la falla del modelo:", e);
+    return false;
   }
 }

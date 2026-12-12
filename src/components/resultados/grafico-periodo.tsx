@@ -32,12 +32,12 @@ export async function GraficoPeriodo({ rubroId, areas, periodo }: { rubroId: str
   const anchoBarra = Math.max(4, Math.min(34, ((W - margen.izq - margen.der) / serie.length) * 0.55));
 
   return (
-    <section aria-labelledby="res-grafico" className="grafico-periodo rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <section aria-labelledby="res-grafico" className="grafico-periodo d-tarjeta !block">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
         <h2 id="res-grafico" className="text-base font-semibold text-slate-950">
           Día por día
         </h2>
-        <ul className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-slate-700">
+        <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-700">
           <li className="flex items-center gap-2">
             <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-gold-500" />
             Respondieron <span className="font-semibold tabular-nums text-slate-950">{n(total("respondieron"))}</span>
@@ -85,7 +85,7 @@ export async function GraficoPeriodo({ rubroId, areas, periodo }: { rubroId: str
         ))}
       </svg>
 
-      <p className="mt-3 text-[13px] font-medium text-slate-600">Primeros mensajes que salieron cada día</p>
+      <p className="mt-3 text-sm font-medium text-slate-600">Primeros mensajes que salieron cada día</p>
       <svg viewBox={`0 0 ${W} 54`} className="mt-1 block h-auto w-full" aria-hidden="true">
         {serie.map((d, i) => {
           const alto = d.contactados > 0 ? Math.max(3, (d.contactados / maxEnviados) * 36) : 0;

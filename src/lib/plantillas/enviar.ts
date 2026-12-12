@@ -31,7 +31,8 @@ export function slugDeRubro(rubroId: string): keyof typeof RUBRO_IDS | null {
 export function payloadMeta(p: PlantillaPropuesta) {
   const vars = new Set(Array.from(p.cuerpo.matchAll(/\{\{(\d+)\}\}/g)).map((m) => Number(m[1])));
   const body: Record<string, unknown> = { type: "BODY", text: p.cuerpo };
-  if (vars.size > 0) body.example = { body_text: [EJEMPLOS.slice(0, vars.size)] };
+  const ejemplos = p.ejemplos && p.ejemplos.length === vars.size ? p.ejemplos : EJEMPLOS.slice(0, vars.size);
+  if (vars.size > 0) body.example = { body_text: [ejemplos] };
   const components: unknown[] = [body];
   if (p.botones.length > 0) {
     components.push({ type: "BUTTONS", buttons: p.botones.map((text) => ({ type: "QUICK_REPLY", text })) });

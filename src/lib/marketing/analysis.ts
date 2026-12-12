@@ -6,6 +6,8 @@ import { analyzeWebsite, normalizeWebsiteUrl, type WebSignals } from "./web-anal
 import { searchGooglePlaces } from "./google-places";
 import { logMarketingEvent } from "./leads";
 import { identificadorModelo } from "@/lib/agentes/modelo";
+import { llamarGemini } from "@/lib/presupuesto/llamada";
+import { COSTO_BUSQUEDA_GOOGLE_USD } from "@/lib/presupuesto/reglas";
 
 /**
  * Análisis comercial de un negocio (sitio web + ficha de Google Maps).
@@ -406,11 +408,21 @@ export async function investigarNegocio(input: { nombre: string; zona?: string |
     "Respondé en español rioplatense, 5 a 8 viñetas cortas, solo con lo que encuentres en las fuentes. Si no hay información, decilo.",
   ].join("\n");
   try {
-    const r: any = await gemini().models.generateContent({
-      model: "gemini-3.8-flash",
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      config: { tools: [{ googleSearch: {} }] } as any,
-    });
+    // 11/12 (auditoría B, C2): tope del mes, tiempo máximo y gasto anotado (con el cargo fijo de la búsqueda).
+    // 11/12 noche: el modelo activo de la configuración (nada de identificadores escritos en el código).
+    const modelo = identificadorModelo();
+    const llamada = await llamarGemini(
+      { quien: { rubroId: RUBRO_IDS.marketing }, uso: "analisis", herramientas: ["marketing", "investigar_negocio"], tiempoMaximoMs: 25_000, cargoFijoUsd: COSTO_BUSQUEDA_GOOGLE_USD, modelo },
+      (abortSignal) =>
+        gemini().models.generateContent({
+          model: modelo,
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          config: { tools: [{ googleSearch: {} }], abortSignal } as any,
+        })
+    );
+    // Con el tope alcanzado no se investiga: el análisis sigue con la web y la ficha de Maps.
+    if (llamada.frenada) return null;
+    const r: any = llamada.respuesta;
     const texto = String(r.text ?? (r.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? "").join("")).trim();
     const chunks: any[] = r.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
     const fuentes = chunks
@@ -486,12 +498,16 @@ async function synthesizeWithAi(input: {
     if (input.generar) {
       raw = (await input.generar(prompt)).trim();
     } else {
-      const response = await gemini().models.generateContent({
-        model: identificadorModelo(),
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        config: { responseMimeType: "application/json" },
-      });
-      raw = (response.text ?? "").trim();
+      // 11/12 (auditoría B, C2): con el tope alcanzado sale el texto por reglas, sin IA.
+      const llamada = await llamarGemini({ quien: { rubroId: RUBRO_IDS.marketing }, uso: "analisis", herramientas: ["marketing", "sintesis"] }, (abortSignal) =>
+        gemini().models.generateContent({
+          model: identificadorModelo(),
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          config: { responseMimeType: "application/json", abortSignal },
+        })
+      );
+      if (llamada.frenada) return null;
+      raw = (llamada.respuesta.text ?? "").trim();
     }
     if (!raw) return null;
     const m = raw.replace(/^```json\s*|```$/g, "").match(/\{[\s\S]*\}/);

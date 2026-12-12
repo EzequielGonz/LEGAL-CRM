@@ -127,7 +127,7 @@ export async function ejecutarHerramientaLaboratorio(nombre: string, args: Recor
     case "probar_version_bot": {
       const v = buscar(args.version);
       if (!v || (v.laboratorio && !v.rubros.includes(perfil))) return { error: "Esa versión no existe para este perfil." };
-      const { id, completar } = await prepararSimulacion({ rubros: [perfil], version: v.version }, "asistente");
+      const { id, completar } = await prepararSimulacion({ rubros: [perfil], version: v.version, comparar_con_activa: true }, "asistente");
       after(completar);
       return { prueba: id, aviso: `La prueba de ${nombreVersion(v)} arrancó con charlas inventadas: no le escribe a nadie. Tarda unos minutos; pedime el resultado o miralo en «Versiones».` };
     }

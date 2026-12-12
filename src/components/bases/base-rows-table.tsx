@@ -58,7 +58,10 @@ export function BaseRowsTable({
   lines = [],
   redirectBase = "/campanas",
   fichaHref = null,
+  perfil,
 }: {
+  /** 06/12: perfil de la base; el selector de plantillas lo manda al servidor (no depende del último panel abierto). */
+  perfil?: string;
   rows: BaseRowItem[];
   baseId: string;
   /** contactos distintos de toda la base (todas las páginas) */
@@ -264,7 +267,7 @@ export function BaseRowsTable({
           </div>
           <div>
             <span className="mb-1 block text-xs font-medium text-slate-600">Plantilla (catálogo de la línea)</span>
-            <TemplatePicker lineId={lineId || null} value={template} onChange={setTemplate} className={inputCls} />
+            <TemplatePicker lineId={lineId || null} value={template} onChange={setTemplate} className={inputCls} perfil={perfil} />
           </div>
 
           <SendLimitsFields

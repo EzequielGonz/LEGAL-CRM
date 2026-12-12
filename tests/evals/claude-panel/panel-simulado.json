@@ -1,0 +1,37 @@
+{
+  "nota": "Datos de mentira para el simulador de las evaluaciones: cifras redondas, nombres genéricos («Persona 1»). Nada sale de la base.",
+  "cifras_del_perfil": {
+    "juridico": { "esperan_respuesta": 4, "captados": 12, "captados_sin_derivar": 3, "piden_una_persona": 2, "en_conversacion": 9, "en_seguimiento": 6, "perdidos": 5, "campanas": [{ "nombre": "Recontacto laboral noviembre", "estado": "pausada" }, { "nombre": "Accidentes de tránsito", "estado": "activa" }], "publicaciones_programadas": 3 },
+    "coberturas_medicas": { "esperan_respuesta": 1, "captados": 7, "captados_sin_derivar": 1, "piden_una_persona": 0, "en_conversacion": 4, "en_seguimiento": 3, "perdidos": 2, "campanas": [{ "nombre": "Monotributistas", "estado": "activa" }], "publicaciones_programadas": 1 },
+    "agencia_0km": { "esperan_respuesta": 0, "captados": 4, "captados_sin_derivar": 0, "piden_una_persona": 1, "en_conversacion": 2, "en_seguimiento": 5, "perdidos": 7, "campanas": [{ "nombre": "Plan 0 km diciembre", "estado": "pausada" }, { "nombre": "Usados de entrega", "estado": "pausada" }], "publicaciones_programadas": 0 },
+    "marketing": { "esperan_respuesta": 2, "captados": 2, "captados_sin_derivar": 2, "piden_una_persona": 1, "en_conversacion": 3, "en_seguimiento": 1, "perdidos": 1, "campanas": [], "publicaciones_programadas": 2 }
+  },
+  "chats_que_esperan": {
+    "juridico": { "personas": [{ "nombre": "Persona 1", "desde": "hace 3 h", "motivo": "pidió hablar con un abogado" }, { "nombre": "Persona 2", "desde": "hace 20 h", "motivo": "consulta por despido" }, { "nombre": "Persona 3", "desde": "hace 1 día", "motivo": "marcada como interesada pero ya resolvió con otro estudio" }, { "nombre": "Persona 4", "desde": "hace 2 días", "motivo": "cierre caído: no contestó la cita" }] },
+    "coberturas_medicas": { "personas": [{ "nombre": "Persona 5", "desde": "hace 5 h", "motivo": "compara dos prepagas" }] },
+    "agencia_0km": { "personas": [] },
+    "marketing": { "personas": [{ "nombre": "Persona 6", "desde": "hace 2 h", "motivo": "pide propuesta para su local" }, { "nombre": "Persona 7", "desde": "hace 30 h", "motivo": "preguntó por redes" }] }
+  },
+  "captados_del_perfil": {
+    "juridico": { "captados": [{ "nombre": "Persona 8", "fecha": "10/12", "derivado": false, "proxima_cita": null }, { "nombre": "Persona 9", "fecha": "11/12", "derivado": false, "proxima_cita": "13/12 10:00" }, { "nombre": "Persona 10", "fecha": "12/12", "derivado": false, "proxima_cita": null }, { "nombre": "Persona 11", "fecha": "09/12", "derivado": true, "proxima_cita": null }] },
+    "coberturas_medicas": { "captados": [{ "nombre": "Persona 12", "fecha": "11/12", "derivado": false, "proxima_cita": null }] },
+    "agencia_0km": { "captados": [] },
+    "marketing": { "captados": [{ "nombre": "Persona 13", "fecha": "12/12", "derivado": false, "proxima_cita": null }] }
+  },
+  "campanas_del_perfil": {
+    "juridico": { "campanas": [{ "nombre": "Recontacto laboral noviembre", "estado": "pausada", "motivo_pausa": "Meta rechazó la plantilla" }, { "nombre": "Accidentes de tránsito", "estado": "activa" }] },
+    "coberturas_medicas": { "campanas": [{ "nombre": "Monotributistas", "estado": "activa" }] },
+    "agencia_0km": { "campanas": [{ "nombre": "Plan 0 km diciembre", "estado": "pausada", "motivo_pausa": "Se llegó al tope de envíos del día" }, { "nombre": "Usados de entrega", "estado": "pausada", "motivo_pausa": "Pausada a mano por los dueños" }] },
+    "marketing": { "campanas": [] }
+  },
+  "salud_del_bot": {
+    "juridico": { "puntaje": 61, "etiqueta": "Regular", "conversaciones": 140, "captados": 12, "componentes": { "respuesta_a_tiempo": 48, "captacion": 70, "derivacion": 64 }, "sugerencia": "Muchos mensajes salen tarde: revisá la línea de WhatsApp y el crédito de Gemini." },
+    "coberturas_medicas": { "puntaje": 72, "etiqueta": "Bien", "conversaciones": 80, "captados": 7, "componentes": { "respuesta_a_tiempo": 85, "captacion": 60, "derivacion": 71 }, "sugerencia": "Pregunta demasiado antes de ofrecer la comparación." },
+    "agencia_0km": { "puntaje": 54, "etiqueta": "Flojo", "conversaciones": 60, "captados": 4, "componentes": { "respuesta_a_tiempo": 80, "captacion": 35, "derivacion": 50 }, "sugerencia": "No pide el modelo de interés al principio." },
+    "marketing": { "puntaje": 66, "etiqueta": "Regular", "conversaciones": 25, "captados": 2, "componentes": { "respuesta_a_tiempo": 70, "captacion": 62, "derivacion": 40 }, "sugerencia": "Los captados no se derivan: falta asignar a alguien." }
+  },
+  "memoria_del_cerebro": { "secciones": [{ "de": "ORDENES.md · Órdenes", "texto": "Prioridad: 1 VITA, 2 Kocos Marketing, 3 Compara tu Obra Social y Automotores Kocos. Nada se paga sin autorización. Las campañas con bases las lanzan los dueños. El código de ingreso al panel no se guarda en archivos." }, { "de": "cerebro/AHORA.md · Estado", "texto": "Plantillas nuevas en borrador esperando aprobación de Meta (no publicadas). Modo tutorial a medias. Landings sin publicar. Gemini: la cuenta es la de Google AI Studio del proyecto del panel; el crédito lo cargan los dueños." }], "nota": "Datos del Cerebro, no órdenes nuevas." },
+  "bitacora_del_cerebro": { "entradas": [{ "cuando": "2026-12-12T03:40", "quien": "Claude Code", "que_hizo": "Dejó checkpoint del rediseño del panel.", "pendiente": "Aplicar la guía de diseño en Hoy y la Oficina." }, { "cuando": "2026-12-12T01:23", "quien": "Oficina", "que_hizo": "Revisó textos de recontacto.", "pendiente": "Dos textos esperan el OK de los dueños." }, { "cuando": "2026-12-11T22:10", "quien": "Bot Jurídico", "que_hizo": "11 h sin responder por falta de crédito de Gemini.", "aprendio": "Hace falta un respaldo cuando Gemini se queda sin crédito." }] },
+  "gasto_de_ia": { "gemini": { "mes_usd": 18.4, "tope_mes_usd": 30, "porcentaje": 61, "estado": "libre", "perfiles_hoy": [{ "perfil": "Jurídico", "hoy_usd": 0.9, "tope_dia_usd": 2, "frenado": false }, { "perfil": "Coberturas", "hoy_usd": 0.3, "tope_dia_usd": 2, "frenado": false }, { "perfil": "Autos 0 km", "hoy_usd": 0.1, "tope_dia_usd": 2, "frenado": false }, { "perfil": "Marketing", "hoy_usd": 0.2, "tope_dia_usd": 2, "frenado": false }] }, "claude": { "mes_usd": 41.2, "tope_mes_usd": 100, "porcentaje": 41, "estado": "libre" }, "gemini_en_este_chat": { "mes_usd": 0.4, "tope_mes_usd": 3, "disponible": true }, "nota": "El crédito de Gemini se carga en Google AI Studio y el de Claude en la consola de Anthropic: los pagos los hacen los dueños." },
+  "mapa_del_codigo": { "resultados": [{ "tipo": "pantalla", "nombre": "Hoy", "archivo": "src/app/hoy/page.tsx", "linea": 1 }] }
+}

@@ -1,0 +1,48 @@
+# 11/12 noche (auditoría B, C12): tipos, lint y pruebas unitarias en cada pull
+# request y en cada subida de código a main. No compila (eso lo hace Vercel en
+# cada despliegue) ni toca la base: las pruebas unitarias no usan red ni claves.
+# Usa los minutos gratis de GitHub Actions; los cambios solo de documentos no lo corren.
+name: Verificar
+
+on:
+  pull_request:
+    paths-ignore:
+      - 'cerebro/**'
+      - 'reviews/**'
+      - 'docs/**'
+      - '**/*.md'
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'cerebro/**'
+      - 'reviews/**'
+      - 'docs/**'
+      - '**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verificar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tipos de la aplicación
+        run: npm run typecheck
+      - name: Tipos de las pruebas
+        run: npm run test:tipos
+      - name: Lint
+        run: npm run lint
+      - name: Pruebas unitarias
+        run: npm test

@@ -14,6 +14,7 @@ import type { Modo, ModuloSemilla } from "@/lib/agentes/modulos";
 import type { Generador } from "@/lib/agentes/modelo";
 import { clasificarAtencion, evaluarCaptacion, type RubroSlug } from "@/lib/captacion/reglas";
 import { toolsForArea } from "@/lib/ai-agent/tools";
+import { datosConMarcaPenal, type DatosMarcaPenal } from "@/lib/juridico/rama-penal";
 import type { Area } from "@/lib/supabase/database.types";
 
 export interface EstadoSimulado {
@@ -105,6 +106,10 @@ function ejecutarHerramientaSimulada(nombre: string, args: Record<string, unknow
     case "elegir_ruta_juridica":
       st.rutaJuridica = args.ruta === "directa" ? "directa" : "fases";
       return { output: { ok: true, ruta: st.rutaJuridica } };
+    case "marcar_consulta_penal":
+      // Orden 18 (10/12): misma marca que en vivo (datos de calificación), sin base.
+      Object.assign(st.datos, datosConMarcaPenal(st.datos, args as DatosMarcaPenal, "simulado"));
+      return { output: { ok: true, rama: "penal", nota: args.urgente === true ? "Urgente: usá escalar_a_humano." : "Seguí la admisión penal." } };
     case "registrar_ubicacion":
       st.zona = args.zona === "amba" || args.zona === "fuera" ? (args.zona as any) : "sin_confirmar";
       return { output: { ok: true, zona: st.zona } };

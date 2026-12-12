@@ -30,7 +30,7 @@ function Who({ name, phone, contactId, conversationId, perfil }: { name?: string
       </EnlaceDetalle>
       {phone && name ? <span className="ml-1 text-xs tabular-nums text-slate-600">{phone}</span> : null}
       {conversationId && (
-        <EnlaceDetalle href={perfil && esSlugPerfil(perfil) ? enlaceConversacion(perfil, conversationId) : `/conversacion/${conversationId}`} className="tactil ml-2 inline-flex items-center text-[13px] font-medium text-slate-700 underline underline-offset-2">
+        <EnlaceDetalle href={perfil && esSlugPerfil(perfil) ? enlaceConversacion(perfil, conversationId) : `/conversacion/${conversationId}`} className="tactil ml-2 inline-flex items-center text-sm font-medium text-slate-700 underline underline-offset-2">
           Ver chat
         </EnlaceDetalle>
       )}
@@ -73,7 +73,7 @@ export async function FollowupPanel({ rubroId }: { rubroId: string }) {
       )}
 
       {/* 13/11: el seguimiento funciona solo. Primero qué está pasando; después la ruta completa. */}
-      <section aria-labelledby="seg-estado" className={`rounded-2xl border p-5 ${encendido && !pause.outboundPaused ? "border-emerald-200 bg-emerald-50/60" : "border-amber-300 bg-amber-50"}`}>
+      <section aria-labelledby="seg-estado" className={`rounded-2xl border p-5 ${encendido && !pause.outboundPaused ? "border-emerald-200 bg-emerald-50" : "border-amber-300 bg-amber-50"}`}>
         <h2 id="seg-estado" className="text-lg font-semibold text-slate-950">
           {pause.outboundPaused ? "La pausa general está activa: no sale ningún seguimiento" : encendido ? "El seguimiento funciona solo" : "El seguimiento de este perfil está apagado"}
         </h2>
@@ -85,14 +85,14 @@ export async function FollowupPanel({ rubroId }: { rubroId: string }) {
         {/* 15/11: son enlaces a cada lista, no una lista de definiciones (antes había <dt> dentro de <a>). */}
         <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[
-            { t: "Programados", n: o.programadas.length, h: "#seg-programados" },
+            { t: "Contactos programados", n: o.programadas.length, h: "#seg-programados" },
             { t: "Enviados", n: o.enviadas.length, h: "#seg-enviados" },
             { t: "Soltados", n: o.detenidas.length, h: "#seg-soltados" },
             { t: "Para revisar", n: o.atencion.length, h: "#seg-revision" },
           ].map((x) => (
             <li key={x.t}>
               <a href={x.h} className="block rounded-xl border border-slate-200 bg-white px-4 py-3 hover:bg-slate-50">
-                <span className="block text-[13px] font-medium text-slate-600">{x.t}</span>
+                <span className="block text-sm font-medium text-slate-600">{x.t}</span>
                 <span className="block text-2xl font-semibold tabular-nums text-slate-950">{x.n}</span>
               </a>
             </li>
@@ -108,17 +108,17 @@ export async function FollowupPanel({ rubroId }: { rubroId: string }) {
           {RUTA_SEGUIMIENTO.map((p, k) => (
             <li key={p.clave} className="relative grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 pb-5 last:pb-0">
               {k < RUTA_SEGUIMIENTO.length - 1 ? <span aria-hidden="true" className="absolute left-4 top-8 -ml-px h-[calc(100%-2rem)] w-0.5 bg-slate-200" /> : null}
-              <span aria-hidden="true" className={`grid h-8 w-8 place-items-center rounded-full text-[13px] font-semibold ${p.clave === "descarte" ? "bg-slate-200 text-slate-700" : "bg-gold-500/20 text-gold-900"}`}>
+              <span aria-hidden="true" className={`grid h-8 w-8 place-items-center rounded-full text-sm font-semibold ${p.clave === "descarte" ? "bg-slate-200 text-slate-700" : "bg-gold-500/20 text-gold-900"}`}>
                 {p.clave === "descarte" ? "×" : k + 1}
               </span>
               <div>
-                <h3 className="text-[15px] font-semibold text-slate-950">{p.titulo}</h3>
+                <h3 className="text-base font-semibold text-slate-950">{p.titulo}</h3>
                 <p className="mt-0.5 text-sm text-slate-800">{p.cuando}.</p>
-                <p className="mt-1 text-[13px] text-slate-600">
+                <p className="mt-1 text-sm text-slate-600">
                   <span className="font-medium text-slate-800">A quién:</span> {p.quien.charAt(0).toLowerCase() + p.quien.slice(1)}. <span className="font-medium text-slate-800">Cómo:</span>{" "}
                   {p.como.charAt(0).toLowerCase() + p.como.slice(1)}.
                 </p>
-                <p className="mt-1 text-[13px] text-slate-600">
+                <p className="mt-1 text-sm text-slate-600">
                   <span className="font-medium text-slate-800">Cuándo suelta:</span> {p.suelta.charAt(0).toLowerCase() + p.suelta.slice(1)}.
                 </p>
               </div>
@@ -156,7 +156,7 @@ export async function FollowupPanel({ rubroId }: { rubroId: string }) {
       </section>
 
       <section id="seg-programados" tabIndex={-1} className="rounded-xl border border-slate-200 bg-white p-5">
-        <h2 className="mb-2 text-base font-semibold text-slate-900">Programados ({o.programadas.length})</h2>
+        <h2 className="mb-2 text-base font-semibold text-slate-900">Contactos programados ({o.programadas.length})</h2>
         <ul className="divide-y divide-slate-100">
           {o.programadas.map((t) => (
             <TaskLine key={t.id} t={t} perfil={perfil} />
@@ -200,7 +200,7 @@ export async function FollowupPanel({ rubroId }: { rubroId: string }) {
           {o.detenidas.map((d: any) => (
             <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <Who name={d.contacts?.full_name} phone={d.contacts?.phone} contactId={d.contact_id} />
-              <span className="text-[13px] text-slate-700 [overflow-wrap:anywhere]">{d.followup_reason ?? "Sin respuesta"}</span>
+              <span className="text-sm text-slate-700 [overflow-wrap:anywhere]">{d.followup_reason ?? "Sin respuesta"}</span>
             </li>
           ))}
           {o.detenidas.length === 0 && <li className="py-2 text-sm text-slate-600">Ninguno.</li>}

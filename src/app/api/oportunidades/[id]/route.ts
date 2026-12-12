@@ -5,6 +5,7 @@ import { setOpportunityState } from "@/lib/opportunities";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { CaptacionError, registrarCaptacion, registrarResultadoPosterior, registrarZona, solicitarAtencion } from "@/lib/captacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { conOlvido } from "@/lib/cifras/servidor";
 
 export const dynamic = "force-dynamic";
 // 13/11: «Devolver al bot» puede incluir una respuesta del bot en el mismo pedido.
@@ -31,7 +32,7 @@ export const maxDuration = 60;
  *  - "zona": { zona: "amba" | "fuera" | "sin_confirmar" }
  *  - "no_es_captacion": { nota? } → quita la marca «Posible captación a revisar»
  */
-export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+async function postSinOlvido(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
@@ -79,10 +80,10 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
       case "captar": {
         if (opp.capture_state === "captado") return NextResponse.json({ ok: true, sin_cambios: true });
         if (!nota) {
-          return NextResponse.json({ error: "Anotá qué aceptó la persona (la evidencia de la captación)." }, { status: 400 });
+          return NextResponse.json({ error: "Pegá el mensaje donde la persona pidió o aceptó la llamada (la prueba de la captación)." }, { status: 400 });
         }
         // Evento único con evidencia, advertencias y avisos internos pendientes.
-        await registrarCaptacion({ opportunityId: opp.id, actor: "operador", aceptacion: true, evidencia: nota, zona: body?.zona });
+        await registrarCaptacion({ opportunityId: opp.id, actor: "operador", aceptacion: true, evidencia: nota, zona: body?.zona, prueba: { cita: nota, basis: "operador" } });
         if ((opp as any).posible_captacion) await (supabase.from("opportunities") as any).update({ posible_captacion: false }).eq("id", opp.id);
         break;
       }
@@ -207,4 +208,9 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
     return respuestaErrorInterno(err, "oportunidades/[id]", 500);
   }
   return NextResponse.json({ ok: true });
+}
+
+// 06/12 (revisión de Ingeniería): si sale bien, las cifras de «Esperan respuesta» (y Perfiles) se vuelven a leer.
+export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+  return conOlvido(postSinOlvido)(request, props);
 }

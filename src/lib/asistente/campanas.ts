@@ -50,31 +50,59 @@ export async function validarPedidoCampana(p: PedidoCampana) {
   return { base, linea, plantilla: { id: plantilla.id as string, name: plantilla.name as string }, destinatarios: planSummary(plan), plan };
 }
 
-/** Crea la campaña en borrador con sus destinatarios pendientes. No envía nada. */
-export async function crearCampanaBorrador(p: PedidoCampana) {
-  const v = await validarPedidoCampana(p);
+/** Datos de una campaña nueva en borrador (los usan el asistente y el orquestador del Cerebro). */
+export interface DatosCampanaBorrador {
+  nombre: string;
+  area: string;
+  channel_id: string;
+  line_id: string;
+  plantilla: { id: string; name: string };
+  run_days: number[] | null;
+  daily_send_limit: number | null;
+}
+
+/**
+ * Inserta la campaña en borrador con el ritmo de siempre (50 a 200 segundos entre mensajes, lotes de 10
+ * con 5 minutos de pausa). No valida ni agrega destinatarios: eso lo hace quien la llama. No envía nada.
+ */
+export async function insertarCampanaBorrador(d: DatosCampanaBorrador): Promise<{ id: string; name: string }> {
   const s = createAdminClient();
   const { data: campana, error } = await s
     .from("campaigns")
     .insert({
-      name: p.nombre.slice(0, 120),
-      area: p.area,
-      channel_id: p.channel_id,
-      message_template_name: v.plantilla.name,
-      template_id: v.plantilla.id,
+      name: d.nombre.slice(0, 120),
+      area: d.area,
+      channel_id: d.channel_id,
+      message_template_name: d.plantilla.name,
+      template_id: d.plantilla.id,
       status: "borrador",
-      line_id: p.line_id,
-      run_days: p.run_days,
+      line_id: d.line_id,
+      run_days: d.run_days,
       min_send_delay_seconds: 50,
       max_send_delay_seconds: 200,
-      daily_send_limit: p.daily_send_limit,
+      daily_send_limit: d.daily_send_limit,
       batch_size: 10,
       batch_pause_seconds: 300,
     })
     .select("id, name")
     .single();
   if (error || !campana) throw new Error(`No se pudo crear la campaña: ${error?.message ?? "sin respuesta"}`);
+  return { id: campana.id as string, name: campana.name as string };
+}
+
+/** Crea la campaña en borrador con sus destinatarios pendientes. No envía nada. */
+export async function crearCampanaBorrador(p: PedidoCampana) {
+  const v = await validarPedidoCampana(p);
+  const campana = await insertarCampanaBorrador({
+    nombre: p.nombre,
+    area: p.area,
+    channel_id: p.channel_id,
+    line_id: p.line_id,
+    plantilla: v.plantilla,
+    run_days: p.run_days,
+    daily_send_limit: p.daily_send_limit,
+  });
   const plan = await planRecipients(v.plan.elegibles, { campaignId: campana.id, includePreviouslyContacted: false, priority: v.plan.priority });
   const agregados = await attachRecipients(campana.id, plan);
-  return { campana_id: campana.id as string, nombre: campana.name as string, destinatarios_agregados: agregados, estado: "borrador" };
+  return { campana_id: campana.id, nombre: campana.name, destinatarios_agregados: agregados, estado: "borrador" };
 }

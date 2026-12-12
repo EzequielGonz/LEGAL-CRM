@@ -54,10 +54,10 @@ export function AccesosRedes({ perfil, inicial }: { perfil: string; inicial: Ite
               .map((i) => (
                 <li key={i.clave} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                   <p className="text-sm font-semibold text-slate-950">{i.titulo}</p>
-                  <p className="mt-0.5 text-[13px] text-slate-600">{i.detalle}</p>
+                  <p className="mt-0.5 text-sm text-slate-600">{i.detalle}</p>
                   {editando === i.clave ? (
                     <div className="mt-3 space-y-2">
-                      <label className="block text-[13px] font-medium text-slate-800" htmlFor={`url-${i.clave}`}>
+                      <label className="block text-sm font-medium text-slate-800" htmlFor={`url-${i.clave}`}>
                         Dirección (copiala de la barra del navegador)
                       </label>
                       <input
@@ -85,7 +85,7 @@ export function AccesosRedes({ perfil, inicial }: { perfil: string; inicial: Ite
                           Abrir {i.titulo}
                         </button>
                       ) : (
-                        <span className="text-[13px] text-slate-600">Falta cargar la dirección.</span>
+                        <span className="text-sm text-slate-600">Falta cargar la dirección.</span>
                       )}
                       {!i.fija && (
                         <button
@@ -102,9 +102,9 @@ export function AccesosRedes({ perfil, inicial }: { perfil: string; inicial: Ite
                       )}
                     </div>
                   )}
-                  {i.url && !i.fija && editando !== i.clave ? <p className="mt-2 truncate text-[13px] text-slate-500">{i.url.replace(/^https:\/\/(www\.)?/, "")}</p> : null}
+                  {i.url && !i.fija && editando !== i.clave ? <p className="mt-2 truncate text-sm text-slate-500">{i.url.replace(/^https:\/\/(www\.)?/, "")}</p> : null}
                   {aviso?.clave === i.clave ? (
-                    <p role="status" className={`mt-2 text-[13px] ${aviso.ok ? "text-emerald-700" : "text-red-700"}`}>
+                    <p role="status" className={`mt-2 text-sm ${aviso.ok ? "text-emerald-700" : "text-red-700"}`}>
                       {aviso.texto}
                     </p>
                   ) : null}

@@ -6,9 +6,16 @@ import { useRouter } from "next/navigation";
 import type { PerfilStats } from "@/lib/perfiles-stats";
 import type { ResumenCifras } from "@/lib/cartera-servidor";
 import { marcaDe, temaDe, type SlugPerfil } from "@/lib/marca";
-import { variablesAcento } from "@/lib/acento";
+import { acentoTarjeta } from "@/lib/acento";
+import { estiloTarjeta } from "@/lib/tarjeta-perfil";
+import { enlaceDePerfil } from "@/lib/perfil-ruta";
 import { LogoPerfil } from "@/components/ui/logo-perfil";
+// 10/12 · retoque visual (plan C): la banda deja el «gradient mesh» (src/components/vivo/tarjeta-mesh.tsx
+// queda sin enlace, archivado) y usa la paleta de la marca con letra que da AA.
 import { Icono } from "@/components/ui/icono-seccion";
+import { QueSignifica } from "@/components/ui/que-significa";
+import { significaCifraHoy } from "@/lib/didactico";
+import { cantidad } from "@/lib/textos/pantalla";
 import { Chip, ESTADO_CAMPANA, EditarPerfil, MenuAcciones, usePerfilesEnVivo, type MarcaTarjeta } from "@/components/perfiles/perfil-selector";
 
 function n(v: number | null | undefined) {
@@ -25,12 +32,12 @@ function fechaCorta(iso: string) {
 
 /** Accesos directos de cada perfil (las páginas comunes reciben ?perfil=). */
 function accesos(slug: SlugPerfil) {
-  const base = slug === "juridico" ? "" : `/panel/${slug}`;
   return [
     { href: `/conversaciones?perfil=${slug}`, texto: "Chats", icono: "inbox" },
     { href: `/contactos?perfil=${slug}`, texto: "Contactos", icono: "cerrados" },
-    { href: `${base}/campanas`, texto: "Campañas", icono: "campanas" },
-    { href: `${base}/estadisticas`, texto: "Historial", icono: "estadisticas" },
+    // 10/12: Jurídico lleva ?perfil=juridico (su pantalla está en la raíz y si no, el perfil activo quedaba en otro).
+    { href: enlaceDePerfil(slug, "campanas"), texto: "Campañas", icono: "campanas" },
+    { href: enlaceDePerfil(slug, "estadisticas"), texto: "Historial", icono: "estadisticas" },
   ];
 }
 
@@ -51,7 +58,7 @@ export function SelectorPerfilesPC({
   cifras: Record<string, ResumenCifras | null>;
 }) {
   const router = useRouter();
-  const { perfiles, setPerfiles, aviso, pausar, cifras: cifrasVivas } = usePerfilesEnVivo(inicial, { cifras: cifrasIniciales });
+  const { perfiles, setPerfiles, aviso, avisoError, pausar, cifras: cifrasVivas } = usePerfilesEnVivo(inicial, { cifras: cifrasIniciales });
   const cifras = cifrasVivas ?? cifrasIniciales;
   const [marcas, setMarcas] = useState(marcasIniciales);
   const [editando, setEditando] = useState<string | null>(null);
@@ -59,7 +66,7 @@ export function SelectorPerfilesPC({
   return (
     <div>
       {aviso && (
-        <p role="status" className="mx-auto mb-5 max-w-xl rounded-xl bg-white px-4 py-3 text-center text-sm text-slate-800 shadow-sm">
+        <p role={avisoError ? "alert" : "status"} className="mx-auto mb-5 max-w-xl rounded-xl bg-white px-4 py-3 text-center text-sm text-slate-800 shadow-sm">
           {aviso}
         </p>
       )}
@@ -68,29 +75,43 @@ export function SelectorPerfilesPC({
           const slug = temaDe(p.slug);
           const original = marcaDe(slug);
           const m = marcas[slug] ?? { nombre: original.nombre, logo: null, acento: null };
-          const estilo = (variablesAcento(m.acento) ?? undefined) as React.CSSProperties | undefined;
+          const estilo = (acentoTarjeta(m.acento) ?? undefined) as React.CSSProperties | undefined;
+          const banda = estiloTarjeta(slug, m.acento);
           const c = cifras[p.id] ?? null;
           const b = c?.ultimaBase ?? null;
-          const pendientes = p.accion.sin_derivar + p.accion.humano;
+          // 06/12: si «esperan respuesta» no se pudo leer, no se dice «Todo al día».
+          const pendientes = p.accion.humano === null ? null : p.accion.sin_derivar + p.accion.humano;
           const ficha = (id: string) => (slug === "juridico" ? `/prospectos/${id}` : `/ficha/${id}`);
           return (
-            <li key={p.id} data-tema={slug} data-inclinar style={{ ...estilo, animationDelay: `${i * 70}ms` }} className="perfil-pc tarjeta-perfil relative flex flex-col overflow-hidden rounded-3xl">
-              <span className="absolute inset-x-0 top-0 h-1 bg-gold-500" aria-hidden="true" />
-              <div className="flex flex-1 flex-col p-5 pt-6">
+            <li key={p.id} data-tema={slug} data-inclinar style={{ ...estilo, animationDelay: `${i * 70}ms` }} className="perfil-pc tarjeta-perfil d-tarjeta--brillo relative isolate flex flex-col overflow-hidden rounded-3xl">
+              {/* Vuelta 6: luz que sigue al mouse. 10/12: banda con los colores de la marca (antes, mesh animado). */}
+              <span className="vv-luz" aria-hidden="true" />
+              <div
+                className="vv-perfil-banda perfil-banda"
+                style={{ ["--banda-a" as string]: banda.fondo, ["--banda-b" as string]: banda.fondo2, ["--banda-linea" as string]: banda.linea, ["--banda-texto" as string]: banda.texto, ["--banda-placa" as string]: banda.placa } as React.CSSProperties}
+              >
+                <Link href={`/panel/${slug}`} className="vv-perfil-logo" aria-label={`Entrar a ${m.nombre}`}>
+                  <LogoPerfil slug={slug} src={m.logo} alt="" tamano="lg" className="perfil-pc-placa" />
+                </Link>
+                <span className="min-w-0">
+                  <Link href={`/panel/${slug}`} className="perfil-banda__marca block truncate hover:underline">
+                    {m.nombre}
+                  </Link>
+                  <span className="perfil-banda__bajada block truncate">{p.name}</span>
+                </span>
+              </div>
+              <div className="flex flex-1 flex-col p-5 pt-4">
                 {/* Marca */}
                 <div className="flex items-start gap-4">
-                  <Link href={`/panel/${slug}`} className="perfil-pc-logo block h-16 w-16 shrink-0 overflow-hidden rounded-2xl" aria-label={`Entrar a ${m.nombre}`}>
-                    <LogoPerfil slug={slug} src={m.logo} alt="" tamano="lg" className="perfil-pc-placa" />
-                  </Link>
                   <div className="min-w-0 flex-1">
-                    <Link href={`/panel/${slug}`} className="block truncate text-lg font-semibold tracking-tight text-slate-950 hover:underline">
-                      {m.nombre}
-                    </Link>
-                    <p className="truncate text-sm text-slate-500">{p.name}</p>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
+                    <div className="flex flex-wrap gap-1.5">
                       {p.accion.sin_derivar > 0 && <Chip tono="urgente">{p.accion.sin_derivar === 1 ? "1 captado sin derivar" : `${p.accion.sin_derivar} captados sin derivar`}</Chip>}
-                      {p.accion.humano > 0 && <Chip tono="urgente">{p.accion.humano === 1 ? "1 pide una persona" : `${p.accion.humano} piden una persona`}</Chip>}
-                      {(p.recibidos24h ?? 0) > 0 && <Chip tono="info">{p.recibidos24h} persona(s) escribieron en 24 h</Chip>}
+                      {p.accion.humano === null ? (
+                        <Chip tono="info">— esperan respuesta (no se pudo contar)</Chip>
+                      ) : p.accion.humano > 0 ? (
+                        <Chip tono="urgente">{p.accion.humano === 1 ? "1 espera respuesta" : `${p.accion.humano} esperan respuesta`}</Chip>
+                      ) : null}
+                      {(p.recibidos24h ?? 0) > 0 && <Chip tono="info">{p.recibidos24h === 1 ? "1 persona escribió" : `${cantidad(p.recibidos24h, "persona")} escribieron`} en 24 h</Chip>}
                       {p.campana && <Chip tono={p.campana.estado === "en_curso" ? "ok" : "info"}>Campaña {ESTADO_CAMPANA[p.campana.estado] ?? p.campana.estado}</Chip>}
                       {(p.programadas ?? 0) > 0 && <Chip tono="info">{p.programadas} publicaciones programadas</Chip>}
                       {pendientes === 0 && !(p.recibidos24h ?? 0) && <Chip tono="ok">Todo al día</Chip>}
@@ -106,18 +127,22 @@ export function SelectorPerfilesPC({
 
                 {/* Esta semana */}
                 <div className="mt-5">
-                  <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">Esta semana</p>
+                  <p className="d-kicker">Esta semana</p>
                   <dl className="mt-2 grid grid-cols-4 gap-2">
                     {[
-                      { t: "Escribieron", v: c?.semana.respuestas },
-                      { t: "Captados", v: c?.semana.captados },
-                      { t: "Citas", v: c?.semana.citas },
-                      { t: "Derivados", v: c?.semana.derivados },
+                      { t: "Escribieron", clave: "escribieron", v: c?.semana.respuestas },
+                      { t: "Captados", clave: "captados", v: c?.semana.captados },
+                      { t: "Citas", clave: "citas", v: c?.semana.citas },
+                      { t: "Derivados", clave: "derivados", v: c?.semana.derivados },
                     ].map((x) => (
                       // 15/11: el término va antes que la cifra (dl válida); se ve igual con flex-col-reverse.
+                      // 11/12 tarde: anillo fino en vez de caja de color y un «?» con qué cuenta cada cifra.
                       <div key={x.t} className="perfil-pc-cifra flex flex-col-reverse rounded-2xl px-3 py-2.5">
-                        <dt className="text-xs text-slate-500">{x.t}</dt>
-                        <dd className="text-xl font-semibold tabular-nums text-slate-950">{n(x.v)}</dd>
+                        <dt className="perfil-pc-cifra__nombre text-xs text-slate-500">
+                          {x.t}
+                          <QueSignifica tema={x.t} texto={significaCifraHoy(x.clave) ?? ""} className="perfil-pc-cifra__ayuda" />
+                        </dt>
+                        <dd className="cifra-premium text-2xl font-semibold tabular-nums text-slate-950">{n(x.v)}</dd>
                       </div>
                     ))}
                   </dl>
@@ -126,14 +151,14 @@ export function SelectorPerfilesPC({
                 {/* Última base y captados */}
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
+                    <p className="d-kicker">
                       {b?.tipo === "campana" ? (b.estado === "en_curso" ? "Campaña enviando" : b.estado === "pausada" ? "Campaña pausada" : "Última campaña") : "Última base"}
                     </p>
                     {b ? (
                       <div className="mt-2">
                         <p className="truncate text-sm font-medium text-slate-900" title={b.nombre}>
                           {b.tipo === "campana" && b.campanaId ? (
-                            <Link href={`${slug === "juridico" ? "" : `/panel/${slug}`}/campanas/${b.campanaId}`} className="hover:underline">
+                            <Link href={enlaceDePerfil(slug, "campanas", b.campanaId)} className="hover:underline">
                               {b.nombre}
                             </Link>
                           ) : (
@@ -143,7 +168,7 @@ export function SelectorPerfilesPC({
                         </p>
                         {b.tipo === "campana" && b.base && <p className="truncate text-xs text-slate-500" title={b.base}>Base: {b.base}</p>}
                         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
-                          <div className="h-full rounded-full bg-gold-500" style={{ width: `${porcentaje(b.contactados, b.cargados)}%` }} />
+                          <div className="h-full rounded-full bg-gold-600 [html[data-modo=oscuro]_&]:bg-gold-500" style={{ width: `${porcentaje(b.contactados, b.cargados)}%` }} />
                         </div>
                         <p className="mt-1.5 text-xs text-slate-600 tabular-nums">
                           {b.tipo === "campana"
@@ -156,8 +181,8 @@ export function SelectorPerfilesPC({
                     )}
                   </div>
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
-                      Captados <span className="font-normal normal-case tracking-normal">({n(p.agendados)} en total)</span>
+                    <p className="d-kicker">
+                      Captados <span className="font-normal normal-case tracking-normal text-slate-600">({n(p.agendados)} en total)</span>
                     </p>
                     {p.casos.length > 0 ? (
                       <ul className="mt-2 space-y-0.5">

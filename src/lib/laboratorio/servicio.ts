@@ -29,6 +29,10 @@ import { probarBotReal } from "@/lib/ai-agent/probar-real";
 import { limpiarCacheLaboratorio } from "./en-vivo";
 import { modelosDisponibles } from "./modelos";
 import { casosDelPerfil, casosEscritos, evaluarCaso, type CasoSimulado } from "./casos";
+import { CORRIDAS_A_LA_VEZ, MAX_CORRIDAS, planDeBateria } from "./bateria";
+import { evaluarSimulacion, leerFilaSimulacion, type Candidata, type VersionLab } from "@/lib/cerebro/manos/bot";
+import { chequearTopeGemini, leerConfigPresupuesto } from "@/lib/presupuesto/servidor";
+import { IAFrenadaPorTopeError } from "@/lib/presupuesto/llamada";
 import {
   AREAS_DEL_RUBRO,
   PREFIJO_VARIABLE_PROVEEDOR,
@@ -343,7 +347,8 @@ export async function revertirAplicacion(id: string, nota: string, actor: string
 // Roles y fichas
 // ---------------------------------------------------------------------------
 
-export async function bibliotecaRoles() {
+/** 05/12: con perfil, solo roles, bases y campañas de ese rubro (los generales no tienen rubro y valen para todos). */
+export async function bibliotecaRoles(perfil?: Rubro | null) {
   const s = createAdminClient();
   const [roles, generales, bases, camps, apl] = await Promise.all([
     s.from("agent_roles" as any).select("id, rubro_id, nombre, objetivo, tono, instrucciones, updated_at").is("archived_at", null).order("updated_at", { ascending: false }),
@@ -357,8 +362,9 @@ export async function bibliotecaRoles() {
   const listaBases = ((bases.data as any[]) ?? []).map((b) => ({ id: b.id, nombre: b.name, rubro: rubroDeArea(b.area), rol_id: b.agent_role_id }));
   const listaCamps = ((camps.data as any[]) ?? []).map((c) => ({ id: c.id, nombre: c.name, rubro: rubroDeArea(c.area), estado: c.status, rol_id: c.agent_role_id }));
   const aplicaciones = (apl.data as any[]) ?? [];
+  const delPerfil = <T extends { rubro: Rubro | null }>(xs: T[]) => (perfil ? xs.filter((x) => x.rubro === perfil) : xs);
   return {
-    roles: ((roles.data as any[]) ?? []).map((r) => ({
+    roles: delPerfil(((roles.data as any[]) ?? []).map((r) => ({
       id: r.id,
       rubro: SLUG_POR_ID[r.rubro_id] ?? null,
       nombre: r.nombre,
@@ -366,10 +372,10 @@ export async function bibliotecaRoles() {
       tono: r.tono,
       instrucciones: r.instrucciones,
       usos: listaBases.filter((b) => b.rol_id === r.id).length + listaCamps.filter((c) => c.rol_id === r.id).length + aplicaciones.filter((a) => a.rol_id === r.id).length,
-    })),
+    }))),
     generales: (generales.data as any[]) ?? [],
-    bases: listaBases,
-    campanas: listaCamps,
+    bases: delPerfil(listaBases),
+    campanas: delPerfil(listaCamps),
   };
 }
 
@@ -577,7 +583,6 @@ export async function comparativa(rubros: Rubro[], dias: number) {
 // Pruebas simuladas
 // ---------------------------------------------------------------------------
 
-const MAX_CORRIDAS = 16;
 const SIMULACION_VENCE_MS = 6 * 60_000;
 /** Tiempo por llamada a Gemini y presupuesto total (la función del servidor corta a los 300 s). */
 const TIEMPO_POR_LLAMADA_MS = 25_000;
@@ -616,6 +621,14 @@ export async function prepararSimulacion(
 
   const rubros = Array.isArray(p.rubros) ? Array.from(new Set(p.rubros.filter(esRubro))) : [];
   if (!rubros.length) throw new LaboratorioError("Elegí al menos un perfil.");
+  // 12/12: antes de guardar nada, que haya IA y que el tope del mes la deje usar. Las llamadas de la
+  // batería van en modo «fondo» (los bots en vivo primero): se mira el tope con ese mismo modo, para no
+  // lanzar una corrida que después se frena caso por caso.
+  if (!process.env.GEMINI_API_KEY) throw new LaboratorioError("La IA no está configurada en el servidor: no se puede correr la batería.", 503);
+  for (const r of rubros) {
+    const d = await chequearTopeGemini({ rubroId: RUBRO_IDS[r] }, new Date(ahora), "fondo");
+    if (d.bloquea) throw new LaboratorioError(`La batería no corre: ${d.motivo || "se llegó al tope de gasto de IA."} Los bots en vivo van primero.`, 429);
+  }
   const version = Number(p.version);
   if (!(await versionesExistentes()).includes(version)) throw new LaboratorioError("Elegí una versión que exista.");
   const modelo = typeof p.modelo === "string" && p.modelo.trim() ? p.modelo.trim() : null;
@@ -672,13 +685,15 @@ export async function prepararSimulacion(
           .update({ estado: estadoFinal, resultado: { resultados, resumen: { total: resultados.length, ok, alertas: resultados.length - ok, pendientes: tareas.length - resultados.length }, tokens }, ...(estadoFinal === "listo" ? { terminada_at: new Date().toISOString() } : {}) })
           .eq("id", id);
       };
-      for (let i = 0; i < tareas.length; i += 4) {
-        if (Date.now() - t0 > PRESUPUESTO_TOTAL_MS) {
-          for (const t of tareas.slice(i)) resultados.push({ rubro: t.rubro, caso: t.caso.id, titulo: t.caso.titulo, variante: t.variante, error: "No se corrió: se terminó el tiempo de la corrida." });
+      let frenada = false;
+      for (let i = 0; i < tareas.length; i += CORRIDAS_A_LA_VEZ) {
+        if (frenada || Date.now() - t0 > PRESUPUESTO_TOTAL_MS) {
+          const motivo = frenada ? "No se corrió: la IA quedó frenada por el tope de gasto del mes." : "No se corrió: se terminó el tiempo de la corrida.";
+          for (const t of tareas.slice(i)) resultados.push({ rubro: t.rubro, caso: t.caso.id, titulo: t.caso.titulo, variante: t.variante, error: motivo });
           break;
         }
         const tanda = await Promise.all(
-          tareas.slice(i, i + 4).map(async (t) => {
+          tareas.slice(i, i + CORRIDAS_A_LA_VEZ).map(async (t) => {
             const vUsar = t.variante === "nueva" ? version : activaDe(t.rubro);
             const cfgUsar = t.variante === "nueva" ? cfg : await configVersion(vUsar);
             try {
@@ -696,6 +711,10 @@ export async function prepararSimulacion(
               tokens.salida += r.tokens.salida;
               return { rubro: t.rubro, caso: t.caso.id, titulo: t.caso.titulo, variante: t.variante, version: r.version, modelo: r.modelo, turnos: r.turnos, evaluacion: evaluarCaso(t.caso, r.turnos) };
             } catch (err) {
+              if (err instanceof IAFrenadaPorTopeError) {
+                frenada = true;
+                return { rubro: t.rubro, caso: t.caso.id, titulo: t.caso.titulo, variante: t.variante, version: vUsar, error: "No se corrió: la IA quedó frenada por el tope de gasto del mes." };
+              }
               // El detalle queda solo en el registro del servidor; en pantalla, un texto genérico.
               console.error("[laboratorio] caso simulado:", (err as Error)?.message ?? err);
               return { rubro: t.rubro, caso: t.caso.id, titulo: t.caso.titulo, variante: t.variante, version: vUsar, error: "No se pudo correr este caso (la IA no respondió a tiempo o falló)." };
@@ -715,17 +734,159 @@ export async function prepararSimulacion(
   return { id, completar };
 }
 
-export async function leerSimulacion(id: string) {
+/** Rubros de una simulación guardada (sin confiar en la forma del pedido). */
+function rubrosDeSimulacion(fila: { pedido?: unknown }): string[] {
+  const r = (fila.pedido as any)?.rubros;
+  return Array.isArray(r) ? r.filter((x: unknown) => typeof x === "string") : [];
+}
+
+/**
+ * Con `rubro` (la pestaña de un perfil), solo una simulación de ese perfil: rubros separados, nada de un
+ * perfil se ve desde otro. Las corridas de varios perfiles a la vez (pantalla general) no se ven desde uno.
+ */
+export async function leerSimulacion(id: string, rubro?: Rubro | null) {
   const { data, error } = await createAdminClient().from("bot_lab_simulaciones" as any).select("id, creada_at, estado, pedido, resultado, error, terminada_at").eq("id", id).maybeSingle();
   if (error) throw error;
   if (!data) throw new LaboratorioError("No existe esa simulación.", 404);
+  if (rubro) {
+    const rs = rubrosDeSimulacion(data as any);
+    if (rs.length !== 1 || rs[0] !== rubro) throw new LaboratorioError("No existe esa simulación en este perfil.", 404);
+  }
   return simulacionVisible(data as any, new Date());
 }
 
-export async function listarSimulaciones() {
-  const { data, error } = await createAdminClient().from("bot_lab_simulaciones" as any).select("id, creada_at, estado, pedido, terminada_at").order("creada_at", { ascending: false }).limit(10);
+export async function listarSimulaciones(rubro?: Rubro | null) {
+  const { data, error } = await createAdminClient().from("bot_lab_simulaciones" as any).select("id, creada_at, estado, pedido, terminada_at").order("creada_at", { ascending: false }).limit(rubro ? 40 : 10);
   if (error) throw error;
-  return ((data as any[]) ?? []).map((s) => simulacionVisible(s, new Date()));
+  const filas = ((data as any[]) ?? []).filter((s) => {
+    if (!rubro) return true;
+    const rs = rubrosDeSimulacion(s);
+    return rs.length === 1 && rs[0] === rubro;
+  });
+  return filas.slice(0, 10).map((s) => simulacionVisible(s, new Date()));
+}
+
+// ---------------------------------------------------------------------------
+// 12/12: la batería de un perfil (versión activa, candidatas, resultados y decisión)
+// ---------------------------------------------------------------------------
+
+async function versionesDelLab(): Promise<(VersionLab & { nombre: string; modelo: string | null; nota: string | null })[]> {
+  const s = createAdminClient();
+  const [{ data: lab, error }, { data: nombres }] = await Promise.all([
+    s.from("bot_lab_versiones" as any).select("version, rubros, archived_at, modelo"),
+    s.from("bot_knowledge_versions" as any).select("version, nombre, descripcion"),
+  ]);
+  if (error) throw error;
+  const nombre = new Map(((nombres as any[]) ?? []).map((n) => [Number(n.version), String(n.nombre ?? "")]));
+  const desc = new Map(((nombres as any[]) ?? []).map((n) => [Number(n.version), typeof n.descripcion === "string" && n.descripcion.trim() ? n.descripcion.trim() : null]));
+  return ((lab as any[]) ?? []).map((v) => ({
+    version: Number(v.version),
+    rubros: Array.isArray(v.rubros) ? v.rubros : [],
+    archivada: !!v.archived_at,
+    nombre: nombre.get(Number(v.version)) || `v${v.version}`,
+    modelo: v.modelo ?? null,
+    nota: desc.get(Number(v.version)) ?? null,
+  }));
+}
+
+async function activaDelPerfil(rubro: Rubro): Promise<number> {
+  const { data } = await createAdminClient().from("bot_knowledge_assignment" as any).select("version").eq("rubro", rubro).maybeSingle();
+  return Number((data as any)?.version ?? 2);
+}
+
+/** Versiones que el Cerebro aplicó y tuvo que volver atrás en este perfil: no vuelven a ser candidatas. */
+async function vetadasDelPerfil(rubro: Rubro): Promise<Set<number>> {
+  const { data } = await createAdminClient().from("bot_lab_aplicaciones" as any).select("version, revertida_at, revertida_por").eq("rubro", rubro).eq("tipo", "version_perfil");
+  return new Set(((data as any[]) ?? []).filter((f) => f.revertida_at && f.revertida_por === "cerebro").map((f) => Number(f.version)));
+}
+
+/**
+ * Veredicto de una corrida para un perfil con la MISMA regla que usa el Cerebro (`evaluarSimulacion`):
+ * batería completa del rubro contra la activa de hoy, versión solo de este rubro, sin fallar casos
+ * críticos, sin prometer ni dar precios, y mejor que la activa. Null si la corrida no sirve para decidir.
+ */
+async function veredictoDe(rubro: Rubro, fila: unknown, activa: number, versiones: VersionLab[], vetadas: Set<number>): Promise<Candidata | null> {
+  const sim = leerFilaSimulacion(fila as any);
+  if (!sim) return null;
+  return evaluarSimulacion(rubro, sim, activa, versiones, vetadas, new Date());
+}
+
+export async function bateriaDelPerfil(rubro: Rubro) {
+  const s = createAdminClient();
+  const [activa, versiones, vetadas, config, sims, aplic] = await Promise.all([
+    activaDelPerfil(rubro),
+    versionesDelLab(),
+    vetadasDelPerfil(rubro),
+    leerConfigPresupuesto().catch(() => null),
+    s.from("bot_lab_simulaciones" as any).select("id, creada_at, estado, pedido, resultado, error, terminada_at").order("creada_at", { ascending: false }).limit(40),
+    s.from("bot_lab_aplicaciones" as any).select("id, version, aplicada_at, aplicada_por, antes, revertida_at").eq("rubro", rubro).eq("tipo", "version_perfil").order("aplicada_at", { ascending: false }).limit(5),
+  ]);
+  if (sims.error) throw sims.error;
+  const delPerfil = ((sims.data as any[]) ?? []).filter((x) => {
+    const rs = rubrosDeSimulacion(x);
+    return rs.length === 1 && rs[0] === rubro;
+  });
+  const candidatas = [];
+  for (const v of versiones.filter((x) => !x.archivada && x.version !== activa && x.rubros.includes(rubro)).sort((a, b) => b.version - a.version)) {
+    const ultima = delPerfil.find((x) => Number((x.pedido as any)?.version) === v.version) ?? null;
+    const veredicto = ultima && ultima.estado === "listo" ? await veredictoDe(rubro, ultima, activa, versiones, vetadas) : null;
+    candidatas.push({
+      version: v.version,
+      nombre: v.nombre,
+      modelo: v.modelo,
+      nota: v.nota,
+      soloEstePerfil: v.rubros.length === 1,
+      vetada: vetadas.has(v.version),
+      ultima: ultima ? simulacionVisible({ id: ultima.id, creada_at: ultima.creada_at, estado: ultima.estado, error: ultima.error, comparada: (ultima.pedido as any)?.comparar_con_activa === true }, new Date()) : null,
+      veredicto: veredicto ? { gano: veredicto.ganoEvaluacion, motivo: veredicto.motivo, simulacionId: veredicto.simulacionId } : null,
+    });
+  }
+  const precio = config ?? { precioEntradaMillon: 0.3, precioSalidaMillon: 2.5 };
+  const enCurso = delPerfil.find((x) => simulacionVisible(x, new Date()).estado === "procesando") ?? null;
+  const ultimaAplicacion = ((aplic.data as any[]) ?? []).find((a) => !a.revertida_at) ?? null;
+  return {
+    rubro,
+    activa: { version: activa, nombre: versiones.find((v) => v.version === activa)?.nombre ?? `v${activa}` },
+    candidatas,
+    plan: planDeBateria(rubro, precio),
+    enCurso: enCurso ? { id: enCurso.id, version: Number((enCurso.pedido as any)?.version) } : null,
+    ultimaAplicacion: ultimaAplicacion ? { id: ultimaAplicacion.id, version: Number(ultimaAplicacion.version), aplicadaAt: ultimaAplicacion.aplicada_at, por: ultimaAplicacion.aplicada_por } : null,
+  };
+}
+
+/** Corre la batería completa de un perfil contra la versión activa (la única corrida que sirve para aplicar). */
+export async function correrBateria(rubro: Rubro, version: unknown, actor: string) {
+  return prepararSimulacion({ rubros: [rubro], version, comparar_con_activa: true }, actor);
+}
+
+/**
+ * Aplica la versión de una corrida SOLO si ganó la batería contra la activa (regla del Cerebro). Queda en
+ * `bot_lab_aplicaciones` (con lo de antes) y se puede volver atrás. El Cerebro usa `aplicarVersionAPerfil`.
+ */
+export async function aplicarSiGana(rubro: Rubro, simulacionId: string, actor: string) {
+  const { data, error } = await createAdminClient().from("bot_lab_simulaciones" as any).select("id, creada_at, estado, pedido, resultado").eq("id", simulacionId).maybeSingle();
+  if (error) throw error;
+  if (!data) throw new LaboratorioError("No existe esa prueba.", 404);
+  const rs = rubrosDeSimulacion(data as any);
+  if (rs.length !== 1 || rs[0] !== rubro) throw new LaboratorioError("Esa prueba es de otro perfil: no se cruzan rubros.", 403);
+  if ((data as any).estado !== "listo") throw new LaboratorioError("La prueba todavía no terminó.");
+  const [activa, versiones, vetadas] = await Promise.all([activaDelPerfil(rubro), versionesDelLab(), vetadasDelPerfil(rubro)]);
+  const v = await veredictoDe(rubro, data, activa, versiones, vetadas);
+  if (!v) throw new LaboratorioError("Esta prueba no sirve para decidir: tiene que ser la batería completa de este perfil contra la versión que rige hoy, de los últimos 14 días, con una versión creada solo para este perfil.");
+  if (!v.ganoEvaluacion) throw new LaboratorioError(`No se aplica: ${v.motivo}`);
+  const r = await aplicarVersionAPerfil(rubro, v.version, actor);
+  return { ...r, version: v.version, motivo: v.motivo };
+}
+
+/** Descartar una candidata = archivarla con motivo (nada se borra). Solo si es de este perfil y nada más. */
+export async function descartarVersion(rubro: Rubro, version: number, nota: string, actor: string) {
+  const cfg = await configVersion(version);
+  if (!cfg) throw new LaboratorioError("Solo se descartan versiones creadas en el laboratorio.");
+  const rubros: string[] = Array.isArray((cfg as any).rubros) ? (cfg as any).rubros : [];
+  if (rubros.length !== 1 || rubros[0] !== rubro) throw new LaboratorioError("Esa versión también es de otros perfiles: descartala desde la pantalla general del laboratorio.", 403);
+  if ((await activaDelPerfil(rubro)) === version) throw new LaboratorioError("Es la versión que rige hoy: volvé atrás la aplicación antes de descartarla.");
+  await archivarVersion(version, nota.trim() || "Descartada desde la batería del perfil", actor);
+  return { ok: true };
 }
 
 export type { TipoConsulta };

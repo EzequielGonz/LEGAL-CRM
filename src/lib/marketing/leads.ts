@@ -34,6 +34,7 @@ export type MarketingEventType =
   | "lead_creado"
   | "consulta_directa"
   | "analizado"
+  | "propuesta_pdf"
   | "mensaje_inicial"
   | "respondio"
   | "repesca_enviada"
@@ -362,7 +363,7 @@ export async function buildMarketingBrief(contactId: string): Promise<string> {
   lines.push(
     "",
     "HERRAMIENTAS DE REGISTRO (obligatorias, el sistema las usa para estadísticas y seguimiento):",
-    "- pedir_presupuesto: cuando quiere que le preparemos un presupuesto (preguntalo SIEMPRE al cerrar). Decile que va a estar listo en menos de 24 horas.",
+    "- pedir_presupuesto: cuando quiere que le preparemos un presupuesto (preguntalo SIEMPRE al cerrar). Decile que va a estar listo en menos de 24 horas. Pedir presupuesto NO es captado: queda como «Interesado». Proponé además una llamada o una reunión corta con el equipo; si la pide o la acepta, usá captar con su frase textual.",
     "- presupuesto_aprobado: cuando aprueba el presupuesto que ya recibió.",
     "- registrar_venta: para guardar necesidad, servicios conversados, precios mencionados, objeciones, plazo deseado y la etapa (por ejemplo 'propuesta' cuando se la presentaste).",
     "- registrar_resultado_marketing con resultado='aprobado': solo si acepta avanzar SIN presupuesto (por ejemplo, ya conoce los precios). Después avisale que lo derivás al equipo técnico.",

@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { findOrCreateContact, findOrCreateConversation } from "@/lib/contacts";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { originHash } from "@/lib/acceso/pin";
-import { normalizarLead, origenPermitido } from "@/lib/landing-lead";
-import { ensureOpportunity } from "@/lib/opportunities";
+import { normalizarLead, origenPermitido, planFormulario } from "@/lib/landing-lead";
+import { ensureOpportunity, logOpportunityEvent } from "@/lib/opportunities";
 import { normalizePhoneAR } from "@/lib/phone";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +40,6 @@ export async function POST(request: Request) {
   // 21/10: el teléfono queda en el formato de WhatsApp (549…), así la respuesta
   // por WhatsApp cae en la misma ficha y el primer mensaje a los 5 min sale bien.
   const phone = normalizePhoneAR(lead.telefono).phone ?? lead.telefono;
-  const consulta = pagina ? `Consulta desde la web (${pagina}):\n${lead.consulta}` : lead.consulta;
 
   const supabase = createAdminClient();
 
@@ -63,7 +62,7 @@ export async function POST(request: Request) {
     .eq("type", "landing")
     .single();
 
-  const { contact } = await findOrCreateContact({
+  const { contact, created } = await findOrCreateContact({
     area,
     channelType: "landing",
     externalUserId: phone, // dedup por teléfono como identidad de landing
@@ -74,14 +73,25 @@ export async function POST(request: Request) {
     channelId: channel?.id ?? null,
   });
 
-  await supabase
-    .from("contacts")
-    .update({
-      notes: contact.notes ? `${contact.notes}\n\n[Landing] ${consulta}` : `[Landing] ${consulta}`,
-    })
-    .eq("id", contact.id);
+  // 11/12 (auditoría B, C3): el teléfono no se verifica. Si la persona ya existía, el formulario no
+  // escribe en sus notas ni le mete un mensaje en el chat: deja un evento aparte en su oportunidad.
+  const plan = planFormulario({ contactoNuevo: created, consulta: lead.consulta, pagina, llegada: lead.llegada });
 
-  if (channel) {
+  if (plan.evento) {
+    try {
+      const opp = await ensureOpportunity({ contactId: contact.id, actor: "sistema" });
+      await logOpportunityEvent({ opportunityId: opp.id, actor: "sistema", dimension: "contacto", reason: plan.evento.reason, detail: plan.evento.detail });
+    } catch (err) {
+      console.error("[landing] No se pudo registrar el formulario de un contacto existente:", (err as Error)?.message ?? err);
+    }
+    return json({ ok: true });
+  }
+
+  if (plan.notas) {
+    await supabase.from("contacts").update({ notes: plan.notas }).eq("id", contact.id);
+  }
+
+  if (channel && plan.mensaje) {
     const conversation = await findOrCreateConversation({
       contactId: contact.id,
       channelId: channel.id,
@@ -92,7 +102,8 @@ export async function POST(request: Request) {
       conversation_id: conversation.id,
       sender_type: "prospecto",
       direction: "entrante",
-      body: consulta,
+      body: plan.mensaje.body,
+      metadata: plan.mensaje.metadata as any,
     });
 
     await supabase
@@ -101,15 +112,17 @@ export async function POST(request: Request) {
       .eq("id", conversation.id);
 
     // Fuente acreditada: el formulario del sitio (nunca pisa una fuente anterior).
-    try {
-      const opp = await ensureOpportunity({ contactId: contact.id, conversationId: conversation.id });
-      await supabase
-        .from("opportunities")
-        .update({ first_source: "landing", first_source_detail: [pagina ? `formulario ${pagina}` : "formulario", lead.llegada ? `llegó desde ${lead.llegada}` : null].filter(Boolean).join(" · "), first_source_at: new Date().toISOString() })
-        .eq("id", opp.id)
-        .is("first_source", null);
-    } catch (err) {
-      console.error("[landing] No se pudo registrar la fuente:", err);
+    if (plan.acreditarFuente) {
+      try {
+        const opp = await ensureOpportunity({ contactId: contact.id, conversationId: conversation.id });
+        await supabase
+          .from("opportunities")
+          .update({ first_source: "landing", first_source_detail: [pagina ? `formulario ${pagina}` : "formulario", lead.llegada ? `llegó desde ${lead.llegada}` : null].filter(Boolean).join(" · "), first_source_at: new Date().toISOString() })
+          .eq("id", opp.id)
+          .is("first_source", null);
+      } catch (err) {
+        console.error("[landing] No se pudo registrar la fuente:", err);
+      }
     }
   }
 

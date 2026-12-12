@@ -1,0 +1,4256 @@
+From ff95e1570b05c72531d7afe6625f45a22e913bf4 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 06:34:36 +0000
+Subject: [PATCH 1/3] =?UTF-8?q?Oficina:=20reglas=20puras=20de=20la=20Torre?=
+ =?UTF-8?q?=20(pisos,=20agentes,=20Captaci=C3=B3n=20por=20rubro,=20plantas?=
+ =?UTF-8?q?=20y=20cercan=C3=ADa)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkJWuSaoVsW38aHmtT
+---
+ src/lib/oficina/torre.ts              | 746 ++++++++++++++++++++++++++
+ tests/unitarias/oficina-torre.test.ts | 175 ++++++
+ 2 files changed, 921 insertions(+)
+ create mode 100644 src/lib/oficina/torre.ts
+ create mode 100644 tests/unitarias/oficina-torre.test.ts
+
+diff --git a/src/lib/oficina/torre.ts b/src/lib/oficina/torre.ts
+new file mode 100644
+index 00000000..7f720fea
+--- /dev/null
++++ b/src/lib/oficina/torre.ts
+@@ -0,0 +1,746 @@
++/**
++ * La Torre de la Oficina (12/12, pedido del dueño: «que cuando entres sea un edificio con
++ * departamentos y agentes, como si fuese una empresa real… poder recorrer, hablar con los agentes»).
++ *
++ * Reglas puras del edificio que se recorre: qué pisos hay (planta baja con recepción, Captación con
++ * una mesa por rubro y un piso por departamento del organigrama), quién trabaja en cada uno, dónde
++ * se sienta, qué pose tiene según su estado real y por dónde se puede caminar. Sin base, sin red y
++ * sin navegador: la escena (`components/oficina/torre-*.tsx`) solo dibuja lo que sale de acá.
++ *
++ * De dónde sale el estado de cada agente (nada se inventa):
++ *   - Si el motor de la empresa trabaja, el de su rol en el motor (`estadoEdificioDesdeMotor`).
++ *   - Si no, el de su puesto según las tareas reales de la Oficina (`estadoEmpresaDesdeTareas`).
++ *   - En Captación, el de las tareas de bots de ese rubro (por el alcance de cada tarea).
++ * Cada rol trabaja con un equipo (titular y ayudantes) que comparte el estado del rol: son la misma
++ * tarea repartida en varios escritorios, no trabajo nuevo.
++ *
++ * Los colores de la escena viven acá (no en los componentes), como pide la guía de diseño.
++ */
++import type { EstadoEmpresa as EstadoMotor } from "@/lib/oficina/empresa/tipos";
++import { ROLES, type RolEmpresa } from "@/lib/oficina/empresa/organigrama";
++import { SLUGS_PERFIL, marcaDe, type SlugPerfil } from "@/lib/marca";
++import { SECTORES } from "@/lib/oficina/sectores";
++import { colasDeTareas, type Area, type TareaOficina } from "@/lib/oficina/reglas";
++import { RADIO_PERSONA, moverConChoques, type Caja } from "@/lib/oficina/recorrido";
++import { COLOR_ESTADO_AGENTE, ETIQUETA_ESTADO_AGENTE, PISOS_BASE, estadoEmpresaDesdeTareas, textoCorto, type AgenteEmpresa, type EstadoAgente, type EstadoEmpresa, type GastoEmpresa, type PisoId } from "./edificio-datos";
++import { estadoEdificioDesdeMotor } from "./edificio-motor";
++
++export { COLOR_ESTADO_AGENTE, ETIQUETA_ESTADO_AGENTE };
++export type { EstadoAgente };
++
++// --- Pisos ------------------------------------------------------------------------------------
++
++export type PisoTorreId = "lobby" | "captacion" | PisoId;
++
++export interface PisoTorre {
++  id: PisoTorreId;
++  /** 0 = planta baja. */
++  nivel: number;
++  /** Lo que dice el botón del ascensor. */
++  etiqueta: string;
++  nombre: string;
++  bajada: string;
++}
++
++/** De abajo hacia arriba, como los botones de un ascensor. Dirección queda arriba de todo. */
++export const PISOS_TORRE: readonly PisoTorre[] = [
++  { id: "lobby", nivel: 0, etiqueta: "PB", nombre: "Recepción", bajada: "La entrada: el directorio de pisos, la secretaría y el ascensor." },
++  { id: "captacion", nivel: 1, etiqueta: "1", nombre: "Captación", bajada: "Una mesa por rubro: los bots que atienden, sus plantillas y la calidad de cada charla." },
++  ...(["diseno-preferencias", "cerebro", "redes", "panel", "landing-seo", "direccion"] as const).map((id, i) => ({
++    id,
++    nivel: i + 2,
++    etiqueta: String(i + 2),
++    nombre: PISOS_BASE[id].nombre,
++    bajada: PISOS_BASE[id].bajada,
++  })),
++];
++
++export function pisoTorre(id: PisoTorreId): PisoTorre {
++  return PISOS_TORRE.find((p) => p.id === id) ?? PISOS_TORRE[0];
++}
++
++export function esPisoTorre(v: unknown): v is PisoTorreId {
++  return typeof v === "string" && PISOS_TORRE.some((p) => p.id === v);
++}
++
++/** Piso de arriba o de abajo por la escalera (null si no hay). */
++export function pisoVecino(actual: PisoTorreId, sentido: 1 | -1): PisoTorreId | null {
++  const n = pisoTorre(actual).nivel + sentido;
++  return PISOS_TORRE.find((p) => p.nivel === n)?.id ?? null;
++}
++
++/** Piso de la escena del organigrama → piso de la torre. */
++const PISO_DE_ROL: Record<RolEmpresa["piso"], PisoId> = {
++  direccion: "direccion",
++  landing_seo: "landing-seo",
++  panel: "panel",
++  redes: "redes",
++  cerebro: "cerebro",
++  diseno: "diseno-preferencias",
++};
++
++// --- Agentes ----------------------------------------------------------------------------------
++
++export interface AgenteTorre {
++  /** Clave estable (rol del organigrama, puesto del sector o rol@rubro en Captación). */
++  id: string;
++  nombre: string;
++  /** Qué hace, en una línea. */
++  rol: string;
++  piso: PisoTorreId;
++  estado: EstadoAgente;
++  tarea: string | null;
++  /** Sector al que va un pedido (null: no recibe pedidos). */
++  area: Area | null;
++  jefe: boolean;
++  director: boolean;
++  /** Personas en su equipo, titular incluido. */
++  equipo: number;
++  /** Mesa de Captación a la que pertenece. */
++  rubro: SlugPerfil | null;
++}
++
++export interface EntregaTorre {
++  titulo: string;
++  /** Cuándo (ISO) o null si no se sabe. */
++  at: string | null;
++  /** «Esperando tu OK», «Aprobada»… */
++  estado: string;
++}
++
++function tareaDePuesto(area: Area, puesto: string): string | null {
++  return SECTORES[area].puestos.find((p) => p.id === puesto)?.tarea ?? null;
++}
++
++/** Cuántas personas trabajan con cada rol de un piso: más gente donde hay menos roles. */
++export function tamanoEquipo(rolesEnPiso: number, director: boolean): number {
++  if (director) return 1;
++  return rolesEnPiso <= 4 ? 3 : 2;
++}
++
++/** Estado de la mesa de un rubro en Captación, con las tareas de bots de ese rubro. */
++export interface EstadoMesa {
++  enMarcha: number;
++  esperanOk: number;
++  enCola: number;
++  tarea: string | null;
++}
++
++export function tareasDeRubro(tareas: TareaOficina[], slug: SlugPerfil): TareaOficina[] {
++  return tareas.filter((t) => {
++    const deBots = t.area === "bots" || t.ruta.includes("bots");
++    const a = t.alcance;
++    return deBots && !!a && a.tipo === "rubros" && a.rubros.includes(slug);
++  });
++}
++
++export function estadoMesa(tareas: TareaOficina[], slug: SlugPerfil): EstadoMesa {
++  const propias = tareasDeRubro(tareas, slug);
++  const marcha = propias.filter((t) => t.estado === "en_curso");
++  const ok = propias.filter((t) => t.estado === "lista" && t.decision === null);
++  const cola = propias.filter((t) => t.estado === "pendiente" || t.estado === "en_espera");
++  return { enMarcha: marcha.length, esperanOk: ok.length, enCola: cola.length, tarea: textoCorto(marcha[0]?.titulo ?? ok[0]?.titulo ?? cola[0]?.titulo) };
++}
++
++/** Puestos de bots que trabajan en las mesas de Captación (el Bibliotecario está en el Cerebro). */
++export function puestosDeCaptacion(): { id: string; nombre: string; tarea: string }[] {
++  const usados = new Set(ROLES.filter((r) => r.area === "bots").map((r) => r.puesto));
++  return SECTORES.bots.puestos.filter((p) => !usados.has(p.id)).map((p) => ({ id: p.id, nombre: p.nombre, tarea: p.tarea }));
++}
++
++export interface EntradaTorre {
++  tareas: TareaOficina[];
++  motor: EstadoMotor | null;
++  gasto: GastoEmpresa | null;
++  ahora?: Date;
++}
++
++export interface EstadoTorre {
++  agentes: AgenteTorre[];
++  /** Lo que lee la escena vieja (para «Para tu OK» y el gasto). */
++  edificio: EstadoEmpresa;
++  paraTuOk: number;
++}
++
++/**
++ * Todos los agentes del edificio: cada rol del organigrama en su piso, los puestos de la Oficina que
++ * el organigrama no nombra (secretaría en planta baja, bots en Captación, el resto en su piso) y una
++ * mesa por rubro en Captación.
++ */
++export function estadoTorre({ tareas, motor, gasto, ahora = new Date() }: EntradaTorre): EstadoTorre {
++  const respaldo = estadoEmpresaDesdeTareas(tareas, gasto, ahora);
++  const edificio = estadoEdificioDesdeMotor(motor, respaldo);
++  const delMotor = edificio.origen === "motor";
++  const porId = new Map<string, AgenteEmpresa>();
++  for (const a of edificio.agentes) porId.set(a.id, a);
++  const respaldoPorId = new Map<string, AgenteEmpresa>();
++  for (const a of respaldo.agentes) respaldoPorId.set(a.id, a);
++
++  const usados = new Set<string>();
++  const agentes: AgenteTorre[] = [];
++  const rolesPorPiso = new Map<PisoId, number>();
++  for (const r of ROLES) rolesPorPiso.set(PISO_DE_ROL[r.piso], (rolesPorPiso.get(PISO_DE_ROL[r.piso]) ?? 0) + 1);
++
++  // Puestos que el organigrama no nombra: se suman a su piso (y cuentan para el tamaño de equipo).
++  const captacion = new Set(puestosDeCaptacion().map((p) => `bots:${p.id}`));
++  const claveDeRol = (r: RolEmpresa) => `${r.area}:${r.puesto}`;
++  for (const r of ROLES) usados.add(claveDeRol(r));
++  const extras = respaldo.agentes.filter((a) => !usados.has(a.id) && !captacion.has(a.id));
++  // La recepción de Dirección y la secretaría (Jarvis) atienden en la planta baja.
++  const pisoDeExtra = (a: AgenteEmpresa): PisoTorreId => (a.area === "asistente" || a.id === "direccion:recepcion" ? "lobby" : a.piso);
++  for (const a of extras) {
++    const p = pisoDeExtra(a);
++    if (p !== "lobby" && p !== "captacion") rolesPorPiso.set(p, (rolesPorPiso.get(p) ?? 0) + 1);
++  }
++
++  for (const r of ROLES) {
++    const piso = PISO_DE_ROL[r.piso];
++    const fuente = (delMotor ? porId.get(`empresa-${r.id}`) : null) ?? respaldoPorId.get(claveDeRol(r)) ?? null;
++    const director = r.id === "director";
++    agentes.push({
++      id: r.id,
++      nombre: director ? "Director" : r.oficio,
++      rol: fuente?.rol ?? tareaDePuesto(r.area, r.puesto) ?? r.oficio,
++      piso,
++      estado: fuente?.estado ?? "en_pausa",
++      tarea: fuente?.tarea ?? null,
++      area: r.area,
++      jefe: r.jefe,
++      director,
++      equipo: tamanoEquipo(rolesPorPiso.get(piso) ?? 0, director),
++      rubro: null,
++    });
++  }
++  for (const a of extras) {
++    const piso = pisoDeExtra(a);
++    agentes.push({
++      id: a.id,
++      nombre: a.nombre,
++      rol: a.rol,
++      piso,
++      estado: a.estado,
++      tarea: a.tarea,
++      area: a.area,
++      jefe: false,
++      director: false,
++      equipo: piso === "lobby" ? 1 : tamanoEquipo(rolesPorPiso.get(piso as PisoId) ?? 0, false),
++      rubro: null,
++    });
++  }
++  // Captación: una mesa por rubro, con un escritorio por puesto de bots.
++  const puestos = puestosDeCaptacion();
++  for (const slug of SLUGS_PERFIL) {
++    const m = estadoMesa(tareas, slug);
++    puestos.forEach((p, j) => {
++      const estado: EstadoAgente = j < m.enMarcha ? "trabajando" : j === 0 && m.esperanOk > 0 ? "esperando_ok" : "en_pausa";
++      agentes.push({
++        id: `bots:${p.id}@${slug}`,
++        nombre: p.nombre,
++        rol: p.tarea,
++        piso: "captacion",
++        estado,
++        tarea: estado === "en_pausa" ? (m.enCola > 0 && j === 0 ? m.tarea : null) : m.tarea,
++        area: "bots",
++        jefe: false,
++        director: false,
++        equipo: 1,
++        rubro: slug,
++      });
++    });
++  }
++  return { agentes, edificio, paraTuOk: edificio.paraTuOk };
++}
++
++export function agentesDePisoTorre(agentes: AgenteTorre[], piso: PisoTorreId): AgenteTorre[] {
++  return agentes.filter((a) => a.piso === piso);
++}
++
++/** Nombre que se muestra: en Captación suma la marca del rubro. */
++export function nombreCompleto(a: Pick<AgenteTorre, "nombre" | "rubro">): string {
++  return a.rubro ? `${a.nombre} · ${marcaDe(a.rubro).nombre}` : a.nombre;
++}
++
++/** El agente con la forma que esperan las respuestas rápidas del chat del edificio. */
++export function agenteParaChat(a: AgenteTorre): AgenteEmpresa {
++  return {
++    id: a.id,
++    nombre: nombreCompleto(a),
++    rol: a.rol,
++    piso: a.piso === "lobby" || a.piso === "captacion" ? "direccion" : a.piso,
++    sala: "",
++    estado: a.estado,
++    tarea: a.tarea,
++    gastoUsd: null,
++    director: a.director || undefined,
++    area: a.area,
++  };
++}
++
++/** Resumen de un piso para el directorio y el ascensor. */
++export function resumenPiso(agentes: AgenteTorre[], piso: PisoTorreId): { personas: number; trabajando: number; esperanOk: number } {
++  const propios = agentesDePisoTorre(agentes, piso);
++  return {
++    personas: propios.reduce((n, a) => n + a.equipo, 0),
++    trabajando: propios.filter((a) => a.estado === "trabajando" || a.estado === "revisando").length,
++    esperanOk: propios.filter((a) => a.estado === "esperando_ok").length,
++  };
++}
++
++/**
++ * Última entrega del agente: del motor (por productor) o, si no, la tarea más reciente de su sector
++ * que llegó a «lista». Null si no hay ninguna (no se inventa).
++ */
++export function ultimaEntrega(a: AgenteTorre, tareas: TareaOficina[], motor: EstadoMotor | null): EntregaTorre | null {
++  const delMotor = motor?.entregas.find((e) => e.productor === a.id || e.productor === a.nombre);
++  if (delMotor) return { titulo: delMotor.titulo, at: delMotor.at, estado: "Esperando tu OK" };
++  if (!a.area) return null;
++  const propias = (a.rubro ? tareasDeRubro(tareas, a.rubro) : tareas.filter((t) => t.area === a.area || t.ruta.includes(a.area!)))
++    .filter((t) => t.estado === "lista")
++    .sort((x, y) => Date.parse(y.updated_at) - Date.parse(x.updated_at));
++  const t = propias[0];
++  if (!t) return null;
++  const estado = t.decision === null ? "Esperando tu OK" : t.decision === "aprobada" ? "Aprobada" : t.decision === "rechazada" ? "Descartada" : "Con cambios pedidos";
++  return { titulo: textoCorto(t.titulo) ?? t.titulo, at: t.updated_at, estado };
++}
++
++/** Qué necesita tu decisión, en orden: entregas esperando tu OK y tareas para repasar. */
++export function pendientesDeDecision(tareas: TareaOficina[], motor: EstadoMotor | null): { paraOk: number; paraRepasar: number; delMotor: number } {
++  const c = colasDeTareas(tareas);
++  return { paraOk: c.ok.length, paraRepasar: c.repasar.length, delMotor: motor?.entregas.length ?? 0 };
++}
++
++// --- Personas en la escena -----------------------------------------------------------------------
++
++/** Qué hace el cuerpo según el estado real. */
++export type Pose = "tipeando" | "leyendo" | "con_carpeta" | "pausa";
++
++export function poseDeEstado(e: EstadoAgente): Pose {
++  if (e === "trabajando") return "tipeando";
++  if (e === "revisando") return "leyendo";
++  if (e === "esperando_ok") return "con_carpeta";
++  return "pausa";
++}
++
++export interface PersonaTorre {
++  id: string;
++  /** AgenteTorre.id con el que se habla. */
++  agente: string;
++  nombre: string;
++  titular: boolean;
++  estado: EstadoAgente;
++  pose: Pose;
++  /** Índice de MODELOS_PERSONAJE. */
++  modelo: number;
++  camisa: string;
++  /** Asiento (centro de la silla) y hacia dónde mira (yaw; π = hacia -z). */
++  x: number;
++  z: number;
++  r: number;
++}
++
++export const MODELOS_PERSONAJE = ["casual_male", "casual_female", "suit_male", "suit_female", "worker_female", "casual2_male"] as const;
++
++function hash(s: string): number {
++  let h = 2166136261;
++  for (let i = 0; i < s.length; i++) {
++    h ^= s.charCodeAt(i);
++    h = Math.imul(h, 16777619);
++  }
++  return h >>> 0;
++}
++
++/** Ayudantes de equipo: el estado del rol, salvo «esperando tu OK», que lo lleva el titular. */
++export function estadoDeAyudante(e: EstadoAgente): EstadoAgente {
++  return e === "esperando_ok" ? "en_pausa" : e;
++}
++
++// --- Planta ------------------------------------------------------------------------------------
++
++/** Planta de cada piso, en metros. El núcleo (ascensor y escalera) queda al este. */
++export const PLANTA = { x0: -15, x1: 15, z0: -10, z1: 10 } as const;
++export const ALTO_TECHO = 3.2;
++export const NUCLEO_X = 11.8;
++export const ASCENSOR = { z0: -3.6, z1: 0.2 } as const;
++export const ESCALERA = { z0: 2.6, z1: 8.6 } as const;
++const COLUMNAS = [-13, -10.8, -8.6, -6.4, -4.2, -2, 0.2, 2.4, 4.6, 6.8];
++/** Z de las mesas de cada fila. La silla queda 0,85 m al sur. */
++export const FILAS = [-7.4, -3.0, 1.4, 5.8];
++export const SILLA = 0.85;
++
++export interface PuntoDeVistaTorre {
++  x: number;
++  z: number;
++  /** 0 mira hacia -z; π/2 mira hacia -x. */
++  yaw: number;
++  pitch: number;
++}
++
++export const SALIDA_ASCENSOR: PuntoDeVistaTorre = { x: 10.2, z: (ASCENSOR.z0 + ASCENSOR.z1) / 2, yaw: Math.PI / 2, pitch: -0.08 };
++export const SALIDA_ESCALERA: PuntoDeVistaTorre = { x: 10.2, z: (ESCALERA.z0 + ESCALERA.z1) / 2, yaw: Math.PI / 2, pitch: -0.08 };
++export const ENTRADA_LOBBY: PuntoDeVistaTorre = { x: 0, z: 8.2, yaw: 0, pitch: -0.04 };
++
++interface Fila {
++  z: number;
++  desde: number;
++  hasta: number;
++}
++
++/** Filas de escritorios libres en cada piso (lo demás queda para muebles propios). */
++function filasDePiso(piso: PisoTorreId): Fila[] {
++  const todas = (desde = 0, hasta = COLUMNAS.length - 1) => (z: number) => ({ z, desde, hasta });
++  if (piso === "lobby") return [];
++  if (piso === "direccion") return [todas()(FILAS[1]), todas()(FILAS[2]), todas(5)(FILAS[3])];
++  if (piso === "captacion") return FILAS.slice(0, 2).map(todas());
++  return FILAS.map(todas());
++}
++
++/**
++ * Reparte equipos en las filas: escritorios contiguos por equipo y una columna libre entre equipos.
++ * Devuelve, por equipo, las X/Z de cada silla (mirando al norte).
++ */
++export function ubicarEquipos(tamanos: number[], filas: Fila[]): { x: number; z: number }[][] {
++  const salida: { x: number; z: number }[][] = [];
++  let f = 0;
++  let col = filas[0]?.desde ?? 0;
++  for (const n of tamanos) {
++    while (f < filas.length && col + n - 1 > filas[f].hasta) {
++      f++;
++      col = filas[f]?.desde ?? 0;
++    }
++    if (f >= filas.length) {
++      salida.push([]);
++      continue;
++    }
++    const fila = filas[f];
++    salida.push(Array.from({ length: n }, (_, k) => ({ x: COLUMNAS[col + k], z: fila.z + SILLA })));
++    col += n + 1;
++  }
++  return salida;
++}
++
++/** Sillas de la recepción (detrás del mostrador, mirando a la entrada). */
++const RECEPCION = { z: -3.4, xs: [-1.6, 0, 1.6, -3.2, 3.2] };
++/** Escritorio del Director: mira al piso, de espaldas a la biblioteca. */
++export const DIRECTOR = { x: -1.2, z: -8.6 };
++
++export interface PlantaPiso {
++  personas: PersonaTorre[];
++  /** Escritorios: centro de la mesa y yaw de quien se sienta. */
++  mesas: { x: number; z: number; r: number; tipo: "escritorio" | "director" | "mostrador"; estado: EstadoAgente }[];
++  cajas: Caja[];
++  /** Puntos con los que se interactúa además de los agentes. */
++  puntos: PuntoInteractivo[];
++  /** Carteles de mesa (Captación): centro y texto. */
++  carteles: { x: number; z: number; texto: string }[];
++}
++
++export type TipoPunto = "ascensor" | "escalera" | "bitacora" | "para-tu-ok" | "directorio";
++
++export interface PuntoInteractivo {
++  tipo: TipoPunto;
++  x: number;
++  z: number;
++  /** Distancia a la que aparece el aviso. */
++  radio: number;
++}
++
++/** Paredes, núcleo y columnas: lo que no se atraviesa en ningún piso. */
++export function cajasFijas(): Caja[] {
++  const g = 0.2;
++  return [
++    [PLANTA.x0 - g, PLANTA.z0 - g, PLANTA.x0, PLANTA.z1 + g],
++    [PLANTA.x1, PLANTA.z0 - g, PLANTA.x1 + g, PLANTA.z1 + g],
++    [PLANTA.x0 - g, PLANTA.z0 - g, PLANTA.x1 + g, PLANTA.z0],
++    [PLANTA.x0 - g, PLANTA.z1, PLANTA.x1 + g, PLANTA.z1 + g],
++    [NUCLEO_X, PLANTA.z0, PLANTA.x1, PLANTA.z1],
++  ];
++}
++
++const sillaYMesa = (x: number, z: number, r: number) => {
++  const fx = Math.sin(r);
++  const fz = Math.cos(r);
++  return { mx: x + fx * SILLA, mz: z + fz * SILLA };
++};
++
++/** Caja de un puesto: mesa y silla juntas (se camina alrededor). */
++function cajaDePuesto(x: number, z: number, r: number): Caja {
++  const { mx, mz } = sillaYMesa(x, z, r);
++  return [Math.min(x, mx) - 0.95, Math.min(z, mz) - 0.48, Math.max(x, mx) + 0.95, Math.max(z, mz) + 0.4];
++}
++
++/** Arma la planta de un piso con sus agentes: personas, escritorios, choques y puntos. */
++export function plantaDePiso(piso: PisoTorreId, agentes: AgenteTorre[], paletaCamisas: readonly string[] = PALETA.camisas): PlantaPiso {
++  const propios = agentesDePisoTorre(agentes, piso);
++  const personas: PersonaTorre[] = [];
++  const carteles: PlantaPiso["carteles"] = [];
++  const camisa = (k: number) => paletaCamisas[k % paletaCamisas.length];
++  const persona = (a: AgenteTorre, k: number, x: number, z: number, r: number): PersonaTorre => {
++    const h = hash(`${a.id}#${k}`);
++    const estado = k === 0 ? a.estado : estadoDeAyudante(a.estado);
++    return {
++      id: `${a.id}#${k}`,
++      agente: a.id,
++      nombre: k === 0 ? nombreCompleto(a) : `Equipo de ${a.nombre}`,
++      titular: k === 0,
++      estado,
++      pose: poseDeEstado(estado),
++      modelo: a.director ? 2 : h % MODELOS_PERSONAJE.length,
++      camisa: a.director ? PALETA.camisaDirector : camisa(hash(a.id) + k),
++      x,
++      z,
++      r,
++    };
++  };
++
++  if (piso === "lobby") {
++    propios.forEach((a, i) => {
++      const x = RECEPCION.xs[i % RECEPCION.xs.length];
++      personas.push(persona(a, 0, x, RECEPCION.z, 0));
++    });
++  } else if (piso === "captacion") {
++    const filas = filasDePiso(piso);
++    const porRubro = SLUGS_PERFIL.map((s) => propios.filter((a) => a.rubro === s));
++    const lugares = ubicarEquipos(
++      porRubro.map((l) => l.length),
++      filas,
++    );
++    porRubro.forEach((lista, i) => {
++      const sillas = lugares[i];
++      lista.forEach((a, k) => sillas[k] && personas.push(persona(a, 0, sillas[k].x, sillas[k].z, Math.PI)));
++      if (sillas.length) {
++        const cx = (sillas[0].x + sillas[sillas.length - 1].x) / 2;
++        carteles.push({ x: cx, z: sillas[0].z - SILLA - 0.6, texto: marcaDe(SLUGS_PERFIL[i]).nombre });
++      }
++    });
++  } else {
++    const director = propios.find((a) => a.director);
++    if (director) personas.push(persona(director, 0, DIRECTOR.x, DIRECTOR.z, 0));
++    const resto = propios.filter((a) => !a.director);
++    const lugares = ubicarEquipos(
++      resto.map((a) => a.equipo),
++      filasDePiso(piso),
++    );
++    resto.forEach((a, i) => lugares[i].forEach((s, k) => personas.push(persona(a, k, s.x, s.z, Math.PI))));
++  }
++
++  const mesas = personas.map((p) => {
++    const { mx, mz } = sillaYMesa(p.x, p.z, p.r);
++    const tipo = piso === "lobby" ? ("mostrador" as const) : p.agente === "director" ? ("director" as const) : ("escritorio" as const);
++    return { x: mx, z: mz, r: p.r, tipo, estado: p.estado };
++  });
++  const cajas = [...cajasFijas(), ...personas.map((p) => cajaDePuesto(p.x, p.z, p.r)), ...cajasDeMuebles(piso), ...decoracion(piso).flatMap((d) => (d.solido ? [cajaDeDecoracion(d)] : []))];
++  const puntos: PuntoInteractivo[] = [
++    { tipo: "ascensor", x: NUCLEO_X - 0.6, z: (ASCENSOR.z0 + ASCENSOR.z1) / 2, radio: 2.2 },
++    { tipo: "escalera", x: NUCLEO_X - 0.6, z: (ESCALERA.z0 + ESCALERA.z1) / 2, radio: 2.4 },
++  ];
++  if (piso === "direccion") {
++    puntos.push({ tipo: "bitacora", x: BITACORA.x + 0.9, z: BITACORA.z, radio: 2.6 });
++    puntos.push({ tipo: "para-tu-ok", x: BANDEJA_OK.x, z: BANDEJA_OK.z, radio: 2.2 });
++  }
++  if (piso === "lobby") puntos.push({ tipo: "directorio", x: DIRECTORIO.x, z: DIRECTORIO.z + 1, radio: 2.6 });
++  return { personas, mesas, cajas, puntos, carteles };
++}
++
++/** Mesa de la bandeja «Para tu OK» en Dirección y directorio de la planta baja. */
++export const BANDEJA_OK = { x: 4.2, z: -8.2 };
++export const DIRECTORIO = { x: 0, z: PLANTA.z0 + 0.15 };
++export const MESA_REUNION = { x: -9.6, z: 6.6 };
++/** Pantalla de la Bitácora del Director, en la pared oeste de Dirección. */
++export const BITACORA = { x: PLANTA.x0 + 0.05, z: 4.6 };
++export const MOSTRADOR = { x: 0, z: -2.5, ancho: 8.4 };
++
++/** Muebles grandes de cada piso que no se atraviesan. */
++export function cajasDeMuebles(piso: PisoTorreId): Caja[] {
++  if (piso === "lobby") return [[MOSTRADOR.x - MOSTRADOR.ancho / 2, MOSTRADOR.z - 0.4, MOSTRADOR.x + MOSTRADOR.ancho / 2, MOSTRADOR.z + 0.45]];
++  if (piso === "direccion")
++    return [
++      [BANDEJA_OK.x - 0.9, BANDEJA_OK.z - 0.6, BANDEJA_OK.x + 0.9, BANDEJA_OK.z + 0.6],
++      [MESA_REUNION.x - 2.2, MESA_REUNION.z - 1.3, MESA_REUNION.x + 2.2, MESA_REUNION.z + 1.3],
++    ];
++  return [];
++}
++
++/** Mueble del kit (Kenney) que viste un piso. `solido`: ancho y fondo que no se atraviesan. */
++export interface Decoracion {
++  m: string;
++  x: number;
++  z: number;
++  r?: number;
++  y?: number;
++  s?: number;
++  solido?: [number, number];
++}
++
++function cajaDeDecoracion(d: Decoracion): Caja {
++  const [w, f] = d.solido!;
++  const girado = Math.abs(Math.sin(d.r ?? 0)) > 0.7;
++  const a = (girado ? f : w) / 2;
++  const b = (girado ? w : f) / 2;
++  return [d.x - a, d.z - b, d.x + a, d.z + b];
++}
++
++/** Lo que viste cada piso además de los escritorios: plantas, bibliotecas, café y livings. */
++export function decoracion(piso: PisoTorreId): Decoracion[] {
++  const d: Decoracion[] = [];
++  const planta = (x: number, z: number) => d.push({ m: "pottedPlant", x, z, solido: [0.7, 0.7] });
++  if (piso === "lobby") {
++    d.push({ m: "rugRectangle", x: -9.2, z: 4.4, s: 1.6 });
++    d.push({ m: "loungeSofaLong", x: -12.6, z: 4.4, r: Math.PI / 2, solido: [2.6, 1.0] });
++    d.push({ m: "loungeDesignChair", x: -7.6, z: 2.8, r: -Math.PI * 0.7, solido: [0.9, 0.9] });
++    d.push({ m: "loungeDesignChair", x: -7.6, z: 6.0, r: -Math.PI * 0.3, solido: [0.9, 0.9] });
++    d.push({ m: "tableCoffeeGlass", x: -9.8, z: 4.4, r: Math.PI / 2, solido: [1.2, 0.7] });
++    d.push({ m: "lampRoundFloor", x: -13.9, z: 7.4 });
++    d.push({ m: "benchCushion", x: 6.4, z: 7.6, solido: [1.6, 0.6] });
++    d.push({ m: "benchCushion", x: 6.4, z: 3.6, solido: [1.6, 0.6] });
++    planta(-2.6, 9.3);
++    planta(2.6, 9.3);
++    planta(-14.2, -9.2);
++    planta(10.8, -9.2);
++    planta(-5.2, -3.0);
++    planta(5.2, -3.0);
++    return d;
++  }
++  // Todos los pisos de trabajo: plantas en las esquinas, biblioteca al oeste y un rincón de café.
++  planta(-14.3, -9.3);
++  planta(-14.3, 9.3);
++  planta(10.9, 9.4);
++  planta(10.9, -9.4);
++  d.push({ m: "bookcaseClosedWide", x: -14.6, z: -1.0, r: Math.PI / 2, solido: [1.9, 0.7] });
++  d.push({ m: "kitchenBar", x: 8.2, z: 9.55, r: Math.PI, solido: [0.9, 0.7] });
++  d.push({ m: "kitchenBar", x: 7.3, z: 9.55, r: Math.PI, solido: [0.9, 0.7] });
++  d.push({ m: "kitchenCoffeeMachine", x: 8.2, z: 9.6, y: 0.9, r: Math.PI });
++  d.push({ m: "trashcan", x: 6.4, z: 9.6 });
++  d.push({ m: "lampRoundFloor", x: -14.4, z: 3.4 });
++  if (piso === "captacion") {
++    // Living de espera entre las mesas: donde se escuchan las charlas que se revisan.
++    d.push({ m: "rugRounded", x: -6, z: 5, s: 1.4 });
++    d.push({ m: "loungeSofa", x: -6, z: 7.2, r: Math.PI, solido: [2.0, 0.9] });
++    d.push({ m: "loungeChair", x: -8.8, z: 4.6, r: Math.PI / 2, solido: [0.9, 0.9] });
++    d.push({ m: "loungeChair", x: -3.2, z: 4.6, r: -Math.PI / 2, solido: [0.9, 0.9] });
++    d.push({ m: "tableCoffee", x: -6, z: 4.8, solido: [1.2, 0.7] });
++    d.push({ m: "speaker", x: 1.4, z: 9.5, r: Math.PI });
++    planta(4.6, 4.6);
++  }
++  if (piso === "direccion") {
++    d.push({ m: "bookcaseClosedWide", x: -3.6, z: -9.62, solido: [1.9, 0.7] });
++    d.push({ m: "bookcaseClosedWide", x: 1.2, z: -9.62, solido: [1.9, 0.7] });
++    d.push({ m: "rugRectangle", x: DIRECTOR.x, z: -7.4, s: 1.5 });
++    d.push({ m: "table", x: BANDEJA_OK.x, z: BANDEJA_OK.z, s: 1.1 });
++    d.push({ m: "tableCross", x: MESA_REUNION.x, z: MESA_REUNION.z, s: 1.5 });
++    for (const [dx, dz, r] of [
++      [-1.7, 0, Math.PI / 2],
++      [1.7, 0, -Math.PI / 2],
++      [-0.6, -1.05, 0],
++      [0.6, -1.05, 0],
++      [-0.6, 1.05, Math.PI],
++      [0.6, 1.05, Math.PI],
++    ] as const)
++      d.push({ m: "chairModernCushion", x: MESA_REUNION.x + dx, z: MESA_REUNION.z + dz, r });
++    d.push({ m: "speaker", x: -5.6, z: -9.55 });
++    d.push({ m: "speaker", x: 3.2, z: -9.55 });
++  }
++  return d;
++}
++
++/** Mueve a la persona dentro del piso sin atravesar nada. */
++export function caminar(x: number, z: number, dx: number, dz: number, cajas: Caja[]): [number, number] {
++  return moverConChoques(x, z, dx, dz, cajas, RADIO_PERSONA);
++}
++
++/** ¿El punto está libre (no cae dentro de ninguna caja)? */
++export function puntoLibre(x: number, z: number, cajas: Caja[], r = RADIO_PERSONA): boolean {
++  return !cajas.some((c) => {
++    const cx = Math.max(c[0], Math.min(x, c[2]));
++    const cz = Math.max(c[1], Math.min(z, c[3]));
++    return (x - cx) ** 2 + (z - cz) ** 2 < r * r;
++  });
++}
++
++// --- Qué hay cerca ------------------------------------------------------------------------------
++
++export type Cercania = { tipo: "agente"; persona: PersonaTorre } | { tipo: TipoPunto } | null;
++
++/** Radio para hablar con alguien. */
++export const RADIO_CHARLA = 2.4;
++
++/**
++ * Lo más cercano con lo que se puede interactuar, mirando hacia dónde mira la persona: entre dos a
++ * igual distancia gana el que está adelante. Null si no hay nada a mano.
++ */
++export function queHayCerca(x: number, z: number, yaw: number, planta: Pick<PlantaPiso, "personas" | "puntos">): Cercania {
++  const fx = -Math.sin(yaw);
++  const fz = -Math.cos(yaw);
++  let mejor: Cercania = null;
++  let puntaje = Infinity;
++  const evaluar = (px: number, pz: number, radio: number, c: Cercania) => {
++    const dx = px - x;
++    const dz = pz - z;
++    const d = Math.hypot(dx, dz);
++    if (d > radio) return;
++    const cos = d < 0.01 ? 1 : (dx * fx + dz * fz) / d;
++    if (cos < -0.2) return;
++    const p = d * (1.6 - cos * 0.6);
++    if (p < puntaje) {
++      puntaje = p;
++      mejor = c;
++    }
++  };
++  for (const p of planta.personas) evaluar(p.x, p.z, RADIO_CHARLA, { tipo: "agente", persona: p });
++  for (const p of planta.puntos) evaluar(p.x, p.z, p.radio, { tipo: p.tipo });
++  return mejor;
++}
++
++/** Misma cercanía con la misma clave: para no re-dibujar el aviso si nada cambió. */
++export function claveCercania(c: Cercania): string {
++  if (!c) return "";
++  return c.tipo === "agente" ? `agente:${c.persona.id}` : c.tipo;
++}
++
++// --- Paleta de la escena ----------------------------------------------------------------------
++
++/**
++ * Oscuro con dorado (DUENO.md): madera profunda, grafito, bronce y luz cálida. Sin pasteles.
++ * Las camisas van en tonos de sastrería apagados para que el dorado sea el único acento.
++ */
++export const PALETA = {
++  fondo: "#08070b",
++  niebla: "#0b0a0f",
++  piso: "#2a2119",
++  pisoVeta: "#33281e",
++  alfombra: "#17161d",
++  pared: "#1b1a21",
++  paredClara: "#24222b",
++  techo: "#101015",
++  zocalo: "#0d0c11",
++  oro: "#e9c677",
++  oroProfundo: "#b8913f",
++  bronce: "#8a6a3c",
++  grafito: "#2a2930",
++  negro: "#0b0b0e",
++  vidrio: "#0f1622",
++  ciudad: "#2a3247",
++  luzCalida: "#ffd9a0",
++  luzRelleno: "#3a3550",
++  luzSuelo: "#2a1c10",
++  pantallaApagada: "#14141b",
++  pantallaTrabajo: "#f0d79a",
++  pantallaRevisa: "#c9d6ff",
++  pantallaOk: "#a8e6c6",
++  carpeta: "#e9c677",
++  papel: "#efe9dc",
++  textoCartel: "#f1eff5",
++  textoSuave: "#a9a5b6",
++  camisaDirector: "#3a2c17",
++  camisas: ["#1f2a44", "#4a2028", "#1f3a30", "#2e2e36", "#6b5530", "#34455a", "#5a2a22", "#3d3d26"] as readonly string[],
++} as const;
++
++/** Color de la pantalla del escritorio según el estado. */
++export function colorPantalla(e: EstadoAgente): string {
++  if (e === "trabajando") return PALETA.pantallaTrabajo;
++  if (e === "revisando") return PALETA.pantallaRevisa;
++  if (e === "esperando_ok") return PALETA.pantallaOk;
++  return PALETA.pantallaApagada;
++}
++
++/** Colores del plano 2D (sin WebGL), por estado. */
++export const COLOR_PLANO = COLOR_ESTADO_AGENTE;
+diff --git a/tests/unitarias/oficina-torre.test.ts b/tests/unitarias/oficina-torre.test.ts
+new file mode 100644
+index 00000000..4c49653f
+--- /dev/null
++++ b/tests/unitarias/oficina-torre.test.ts
+@@ -0,0 +1,175 @@
++/**
++ * La Torre de la Oficina (12/12): pisos, agentes de cada departamento, Captación por rubro, plantas
++ * sin solapamientos, poses según el estado real y qué hay cerca para hablar.
++ */
++import test from "node:test";
++import assert from "node:assert/strict";
++import type { TareaOficina } from "../../src/lib/oficina/reglas";
++import { ROLES } from "../../src/lib/oficina/empresa/organigrama";
++import { estadoEmpresaSinBase } from "../../src/lib/oficina/empresa/tipos";
++import {
++  ENTRADA_LOBBY,
++  PISOS_TORRE,
++  PLANTA,
++  SALIDA_ASCENSOR,
++  SALIDA_ESCALERA,
++  agentesDePisoTorre,
++  caminar,
++  estadoMesa,
++  estadoTorre,
++  pisoVecino,
++  plantaDePiso,
++  poseDeEstado,
++  puntoLibre,
++  queHayCerca,
++  ultimaEntrega,
++  ubicarEquipos,
++} from "../../src/lib/oficina/torre";
++
++const AHORA = new Date("2026-12-12T15:00:00Z");
++const tarea = (x: Partial<TareaOficina>): TareaOficina =>
++  ({
++    id: "t1",
++    estado: "pendiente",
++    area: "redes",
++    ruta: ["redes", "direccion"],
++    recorrido: [],
++    titulo: "Guiones de la semana",
++    pedido: "x",
++    decision: null,
++    resultado: null,
++    updated_at: "2026-12-11T10:00:00Z",
++    ejecutor: null,
++    repaso: null,
++    alcance: null,
++    ...x,
++  }) as TareaOficina;
++
++test("ocho pisos de abajo hacia arriba: recepción, Captación, los seis departamentos y Dirección arriba", () => {
++  assert.equal(PISOS_TORRE.length, 8);
++  assert.equal(PISOS_TORRE[0].id, "lobby");
++  assert.equal(PISOS_TORRE[1].id, "captacion");
++  assert.equal(PISOS_TORRE.at(-1)!.id, "direccion");
++  PISOS_TORRE.forEach((p, i) => assert.equal(p.nivel, i));
++  assert.equal(pisoVecino("lobby", -1), null);
++  assert.equal(pisoVecino("lobby", 1), "captacion");
++  assert.equal(pisoVecino("direccion", 1), null);
++});
++
++test("cada rol del organigrama está en la torre y hay más gente que roles", () => {
++  const e = estadoTorre({ tareas: [], motor: null, gasto: null, ahora: AHORA });
++  for (const r of ROLES) assert.ok(e.agentes.some((a) => a.id === r.id), `falta ${r.id}`);
++  const personas = PISOS_TORRE.reduce((n, p) => n + plantaDePiso(p.id, e.agentes).personas.length, 0);
++  assert.ok(personas > 70, `hay ${personas} personas`);
++  assert.equal(e.agentes.filter((a) => a.director).length, 1);
++  assert.ok(agentesDePisoTorre(e.agentes, "lobby").length > 0, "la recepción tiene a la secretaría");
++  assert.equal(agentesDePisoTorre(e.agentes, "captacion").filter((a) => a.rubro === "juridico").length > 0, true);
++});
++
++test("Captación: la mesa de cada rubro sigue las tareas de bots de ese rubro y nada más", () => {
++  const tareas = [
++    tarea({ id: "a", estado: "en_curso", area: "bots", ruta: ["bots"], titulo: "Rol del bot de VITA", alcance: { tipo: "rubros", rubros: ["juridico"], modo: "juntos" } }),
++    tarea({ id: "b", estado: "en_curso", area: "redes", titulo: "Reels", alcance: { tipo: "rubros", rubros: ["juridico"], modo: "juntos" } }),
++  ];
++  assert.equal(estadoMesa(tareas, "juridico").enMarcha, 1);
++  assert.equal(estadoMesa(tareas, "marketing").enMarcha, 0);
++  const e = estadoTorre({ tareas, motor: null, gasto: null, ahora: AHORA });
++  const vita = e.agentes.filter((a) => a.rubro === "juridico");
++  assert.equal(vita.filter((a) => a.estado === "trabajando").length, 1);
++  assert.equal(vita.find((a) => a.estado === "trabajando")!.tarea, "Rol del bot de VITA");
++  assert.ok(e.agentes.filter((a) => a.rubro === "marketing").every((a) => a.estado === "en_pausa"));
++});
++
++test("con el motor encendido, el estado de cada rol sale del motor", () => {
++  const base = estadoEmpresaSinBase(AHORA);
++  if (base.agentes.length === 0) return;
++  const motor = { ...base, migracionAplicada: true, encendida: true, agentes: base.agentes.map((a) => (a.id === "guionista" ? { ...a, estado: "trabajando" as const, actividad: "produce" as const, enTarea: { id: "x", titulo: "Guion de VITA" } } : a)) };
++  const e = estadoTorre({ tareas: [], motor, gasto: null, ahora: AHORA });
++  const g = e.agentes.find((a) => a.id === "guionista")!;
++  assert.equal(g.estado, "trabajando");
++  assert.equal(g.tarea, "Guion de VITA");
++});
++
++test("plantas: nadie fuera del piso, nadie encimado, y las salidas quedan libres para caminar", () => {
++  const tareas = [tarea({ id: "a", estado: "en_curso", area: "redes" })];
++  const e = estadoTorre({ tareas, motor: null, gasto: null, ahora: AHORA });
++  for (const p of PISOS_TORRE) {
++    const planta = plantaDePiso(p.id, e.agentes);
++    const propios = agentesDePisoTorre(e.agentes, p.id);
++    const esperadas = propios.reduce((n, a) => n + (p.id === "lobby" || p.id === "captacion" ? 1 : a.equipo), 0);
++    assert.equal(planta.personas.length, esperadas, `${p.id}: todos tienen escritorio`);
++    for (const per of planta.personas) {
++      assert.ok(per.x > PLANTA.x0 + 1 && per.x < 11 && per.z > PLANTA.z0 + 0.5 && per.z < PLANTA.z1 - 0.5, `${per.id} adentro`);
++    }
++    for (let i = 0; i < planta.personas.length; i++)
++      for (let j = i + 1; j < planta.personas.length; j++) {
++        const a = planta.personas[i];
++        const b = planta.personas[j];
++        assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= 1.5, `${a.id} y ${b.id} encimados`);
++      }
++    assert.ok(puntoLibre(SALIDA_ASCENSOR.x, SALIDA_ASCENSOR.z, planta.cajas), `${p.id}: salida del ascensor libre`);
++    assert.ok(puntoLibre(SALIDA_ESCALERA.x, SALIDA_ESCALERA.z, planta.cajas), `${p.id}: salida de la escalera libre`);
++    if (p.id === "lobby") assert.ok(puntoLibre(ENTRADA_LOBBY.x, ENTRADA_LOBBY.z, planta.cajas));
++  }
++});
++
++test("no se atraviesan paredes ni escritorios", () => {
++  const e = estadoTorre({ tareas: [], motor: null, gasto: null, ahora: AHORA });
++  const planta = plantaDePiso("redes", e.agentes);
++  const [x] = caminar(SALIDA_ASCENSOR.x, SALIDA_ASCENSOR.z, 20, 0, planta.cajas);
++  assert.ok(x < 11.8, "el núcleo frena");
++  const [, z] = caminar(0, 9, 0, 5, planta.cajas);
++  assert.ok(z < PLANTA.z1, "la pared sur frena");
++});
++
++test("la pose sigue al estado real", () => {
++  assert.equal(poseDeEstado("trabajando"), "tipeando");
++  assert.equal(poseDeEstado("revisando"), "leyendo");
++  assert.equal(poseDeEstado("esperando_ok"), "con_carpeta");
++  assert.equal(poseDeEstado("en_pausa"), "pausa");
++});
++
++test("ayudantes comparten el trabajo del rol; la carpeta para tu OK la lleva el titular", () => {
++  const tareas = [tarea({ id: "b", estado: "lista", area: "seo", ruta: ["seo", "direccion"], titulo: "Auditoría" })];
++  const e = estadoTorre({ tareas, motor: null, gasto: null, ahora: AHORA });
++  const planta = plantaDePiso("landing-seo", e.agentes);
++  const conCarpeta = planta.personas.filter((p) => p.pose === "con_carpeta");
++  assert.ok(conCarpeta.length > 0);
++  assert.ok(conCarpeta.every((p) => p.titular));
++});
++
++test("qué hay cerca: el agente de adelante gana; el ascensor aparece en su puerta", () => {
++  const e = estadoTorre({ tareas: [], motor: null, gasto: null, ahora: AHORA });
++  const planta = plantaDePiso("panel", e.agentes);
++  const p = planta.personas[0];
++  const c = queHayCerca(p.x, p.z + 1, 0, planta);
++  assert.equal(c?.tipo, "agente");
++  assert.equal(queHayCerca(SALIDA_ASCENSOR.x + 0.5, SALIDA_ASCENSOR.z, -Math.PI / 2, planta)?.tipo, "ascensor");
++  assert.equal(queHayCerca(0, 9.4, Math.PI, { personas: [], puntos: [] }), null);
++});
++
++test("Dirección tiene la bitácora y la bandeja «Para tu OK»; la planta baja, el directorio", () => {
++  const e = estadoTorre({ tareas: [], motor: null, gasto: null, ahora: AHORA });
++  const tipos = plantaDePiso("direccion", e.agentes).puntos.map((p) => p.tipo);
++  assert.ok(tipos.includes("bitacora") && tipos.includes("para-tu-ok"));
++  assert.ok(plantaDePiso("lobby", e.agentes).puntos.some((p) => p.tipo === "directorio"));
++});
++
++test("equipos contiguos con un hueco entre equipos; lo que no entra no se encima", () => {
++  const filas = [{ z: 0, desde: 0, hasta: 9 }];
++  const l = ubicarEquipos([3, 3, 3], filas);
++  assert.equal(l[0].length, 3);
++  assert.equal(l[1].length, 3);
++  assert.equal(l[2].length, 0);
++});
++
++test("última entrega: la tarea lista más reciente del sector, sin inventar", () => {
++  const e = estadoTorre({ tareas: [], motor: null, gasto: null, ahora: AHORA });
++  const guionista = e.agentes.find((a) => a.id === "guionista")!;
++  assert.equal(ultimaEntrega(guionista, [], null), null);
++  const tareas = [
++    tarea({ id: "a", estado: "lista", area: "redes", titulo: "Vieja", updated_at: "2026-12-01T10:00:00Z", decision: "aprobada" }),
++    tarea({ id: "b", estado: "lista", area: "redes", titulo: "Nueva", updated_at: "2026-12-10T10:00:00Z" }),
++  ];
++  assert.deepEqual(ultimaEntrega(guionista, tareas, null), { titulo: "Nueva", at: "2026-12-10T10:00:00Z", estado: "Esperando tu OK" });
++});
+-- 
+2.43.0
+
+
+From d0e0e9ee2721803d3ca9c06c113688a23fd38d98 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 06:34:36 +0000
+Subject: [PATCH 2/3] =?UTF-8?q?Oficina:=20una=20sola=20vista,=20el=20edifi?=
+ =?UTF-8?q?cio=20que=20se=20recorre=20(Torre=203D,=20panel=20del=20agente,?=
+ =?UTF-8?q?=20ascensor=20y=20caj=C3=B3n=20con=20la=20bit=C3=A1cora)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkJWuSaoVsW38aHmtT
+---
+ src/app/oficina/page.tsx                      |   14 +-
+ src/app/oficina/torre.css                     |  793 +++++++++++
+ src/components/cerebro/oficina-reel-mundo.tsx |    2 +-
+ src/components/cerebro/oficina.tsx            |  117 +-
+ src/components/oficina/torre-3d.tsx           | 1238 +++++++++++++++++
+ src/components/oficina/torre-oficina.tsx      |  897 ++++++++++++
+ 6 files changed, 2983 insertions(+), 78 deletions(-)
+ create mode 100644 src/app/oficina/torre.css
+ create mode 100644 src/components/oficina/torre-3d.tsx
+ create mode 100644 src/components/oficina/torre-oficina.tsx
+
+diff --git a/src/app/oficina/page.tsx b/src/app/oficina/page.tsx
+index 79e6582d..60af2055 100644
+--- a/src/app/oficina/page.tsx
++++ b/src/app/oficina/page.tsx
+@@ -3,10 +3,10 @@ import "../cerebro/cerebro.css";
+ import "./oficina.css";
+ import "./empresa.css";
+ import "./edificio.css";
++import "./torre.css";
+ import { requirePageSession } from "@/lib/acceso/pagina";
+ import { Oficina } from "@/components/cerebro/oficina";
+ import { PermisosCodigo } from "@/components/oficina/permisos-codigo";
+-import { EmpresaTablero } from "@/components/oficina/empresa-tablero";
+ import { InterruptorClaude } from "@/components/ia/interruptor-claude";
+ import { Clasico } from "@/components/premium";
+ import { leerOficina } from "@/lib/oficina/servidor";
+@@ -20,8 +20,9 @@ export const dynamic = "force-dynamic";
+ const FUENTES_OFICINA = { ["--cz-f" as string]: "var(--font-sans)", ["--cz-mono" as string]: "var(--font-sans)" } as React.CSSProperties;
+ 
+ /**
+- * Oficina de agentes (22/11): pantalla propia. Desde el 11/12 es un edificio de seis pisos
+- * (`EdificioOficina`); la escena 3D se carga perezosa, después de pintar, y sin modelos GLB.
++ * Oficina de agentes (22/11): pantalla propia. Desde el 12/12 es un edificio que se recorre
++ * (`TorreOficina`): recepción, Captación y un piso por departamento; la escena 3D se carga perezosa.
++ * El tablero de la empresa (con la bitácora del Director) vive en el cajón lateral del edificio.
+  * Lo único que escribe: dejar una tarea, «Arrancar ahora» y aprobar o descartar entregas.
+  */
+ export default async function OficinaPage({ searchParams }: { searchParams: Promise<{ sector?: string | string[] }> }) {
+@@ -59,7 +60,7 @@ export default async function OficinaPage({ searchParams }: { searchParams: Prom
+               </span>
+             </h1>
+             <p className="cz-lead of3-lead">
+-              Un edificio con un piso por área y el Director arriba. Tocá un piso para entrar, mirá quién trabaja en qué y pedile algo a cada agente. Los que terminan llevan su carpeta a «Para tu OK», en Dirección, y nada se publica sin tu OK.
++              Entrás por la recepción y recorrés el edificio: un piso por departamento, Captación con una mesa por rubro y el Director arriba. Acercate a cualquier agente para ver qué hace y pedirle algo. Lo que espera tu decisión está siempre en «Para tu OK», y nada se publica sin tu OK.
+             </p>
+           </div>
+         </header>
+@@ -74,11 +75,6 @@ export default async function OficinaPage({ searchParams }: { searchParams: Prom
+               {oficina ? <Oficina inicial={oficina.tareas} arranqueInicial={oficina.arranque} sector={sector} disparoInicial={oficina.disparo} geminiInicial={oficina.gemini} empresa={empresa} /> : <p className="cz-muted">No pude leer la oficina ahora. Probá recargar en un rato.</p>}
+             </div>
+           </section>
+-          <section id="empresa" className="of3-seccion">
+-            <div className="of3-ancho">
+-              <EmpresaTablero inicial={empresa} />
+-            </div>
+-          </section>
+         </main>
+         <footer className="cz-foot">
+           <div className="cz-in">
+diff --git a/src/app/oficina/torre.css b/src/app/oficina/torre.css
+new file mode 100644
+index 00000000..038f08fd
+--- /dev/null
++++ b/src/app/oficina/torre.css
+@@ -0,0 +1,793 @@
++/*
++ * La Torre de la Oficina (12/12). Siempre oscura, con dorado como único acento.
++ * Letra: la del panel (se hereda; ninguna familia nueva). Escala: 12 meta / 14 secundario /
++ * 16 cuerpo / 20 piso; pesos 400, 500 y 600. Espacios en múltiplos de 4 y 8.
++ * Movimiento (vectorlab): 100/150/200 ms, entrada ease-out y salida ease-in, solo transform y
++ * opacity; con «reducir movimiento», nada se desplaza y los cambios son instantáneos o de opacidad.
++ * Contraste sobre la superficie (rgb 14 14 20): texto 16:1, texto-2 8,9:1, texto-3 6,4:1, oro 11:1;
++ * tinta sobre el botón dorado 11:1. Todo AA.
++ */
++.tr {
++  --tr-fondo: rgb(8 7 11);
++  --tr-sup: rgb(14 14 20);
++  --tr-sup-2: rgb(22 21 29);
++  --tr-vidrio: rgb(10 10 16 / 0.9);
++  --tr-linea: rgb(255 255 255 / 0.09);
++  --tr-linea-f: rgb(255 255 255 / 0.16);
++  --tr-texto: rgb(241 239 245);
++  --tr-texto-2: rgb(176 173 189);
++  --tr-texto-3: rgb(150 147 163);
++  --tr-oro: rgb(233 198 119);
++  --tr-oro-suave: rgb(233 198 119 / 0.1);
++  --tr-tinta: rgb(24 18 8);
++  --tr-ok: rgb(143 214 175);
++  --tr-err: rgb(255 150 150);
++  --tr-entra: cubic-bezier(0.16, 1, 0.3, 1);
++  --tr-sale: cubic-bezier(0.7, 0, 0.84, 0);
++  --tr-sombra: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 24px 56px -28px rgb(0 0 0 / 0.9);
++  position: relative;
++  isolation: isolate;
++  height: clamp(560px, 82vh, 920px);
++  border: 1px solid var(--tr-linea);
++  border-radius: 16px;
++  overflow: hidden;
++  background: var(--tr-fondo);
++  color: var(--tr-texto);
++  font-family: inherit;
++  font-size: 1rem;
++  line-height: 1.5;
++}
++.tr *,
++.tr *::before,
++.tr *::after {
++  box-sizing: border-box;
++}
++.tr h2,
++.tr h3,
++.tr p {
++  margin: 0;
++}
++.tr :focus-visible {
++  outline: 2px solid var(--tr-oro);
++  outline-offset: 2px;
++}
++
++/* --- Escena ----------------------------------------------------------------------------------- */
++.tr-escena,
++.tr-lienzo,
++.tr-lienzo-gl {
++  position: absolute;
++  inset: 0;
++}
++.tr-lienzo-gl canvas {
++  touch-action: none;
++  cursor: grab;
++}
++.tr-lienzo-gl canvas:active {
++  cursor: grabbing;
++}
++.tr-fundido {
++  position: absolute;
++  inset: 0;
++  z-index: 15;
++  background: var(--tr-fondo);
++  opacity: 0;
++  pointer-events: none;
++  transition: opacity 200ms var(--tr-entra);
++}
++.tr-fundido[data-on="true"] {
++  opacity: 1;
++  transition: opacity 200ms var(--tr-sale);
++}
++
++.tr-progreso {
++  position: absolute;
++  z-index: 16;
++  left: 50%;
++  top: 50%;
++  translate: -50% -50%;
++  display: grid;
++  grid-template-columns: 1fr auto;
++  gap: 8px 16px;
++  min-width: 240px;
++  padding: 16px;
++  border: 1px solid var(--tr-linea-f);
++  border-radius: 12px;
++  background: var(--tr-sup);
++  box-shadow: var(--tr-sombra);
++  font-size: 0.875rem;
++  color: var(--tr-texto-2);
++}
++.tr-progreso b {
++  font-weight: 500;
++  color: var(--tr-texto);
++  font-variant-numeric: tabular-nums;
++}
++.tr-progreso i {
++  grid-column: 1 / -1;
++  height: 2px;
++  background: var(--tr-oro);
++  transform-origin: left;
++  transition: transform 150ms var(--tr-entra);
++}
++
++/* Etiqueta flotante del agente cercano (una sola en la escena). */
++.tr-etiqueta {
++  display: flex;
++  align-items: center;
++  gap: 8px;
++  padding: 6px 12px;
++  border: 1px solid var(--tr-linea-f);
++  border-radius: 10px;
++  background: var(--tr-vidrio);
++  box-shadow: var(--tr-sombra);
++  white-space: nowrap;
++  font-size: 0.875rem;
++  line-height: 1.3;
++  color: var(--tr-texto);
++}
++.tr-etiqueta i {
++  width: 8px;
++  height: 8px;
++  border-radius: 50%;
++  flex: none;
++}
++.tr-etiqueta b {
++  font-weight: 500;
++}
++.tr-etiqueta span {
++  font-size: 0.75rem;
++  color: var(--tr-texto-2);
++}
++
++/* --- Cabecera --------------------------------------------------------------------------------- */
++.tr-hud {
++  position: absolute;
++  z-index: 10;
++  inset: 0 0 auto;
++  display: flex;
++  flex-wrap: wrap;
++  justify-content: space-between;
++  align-items: flex-start;
++  gap: 16px;
++  padding: 16px 16px 32px;
++  background: linear-gradient(rgb(8 7 11 / 0.92), rgb(8 7 11 / 0));
++  pointer-events: none;
++}
++.tr-hud > * {
++  pointer-events: auto;
++}
++.tr-donde {
++  display: grid;
++  gap: 4px;
++  max-width: 46ch;
++}
++.tr-piso-actual {
++  display: flex;
++  align-items: center;
++  gap: 12px;
++  font-size: 1.25rem;
++  font-weight: 600;
++  line-height: 1.2;
++}
++.tr-piso-num {
++  display: inline-grid;
++  place-items: center;
++  min-width: 40px;
++  height: 40px;
++  padding: 0 8px;
++  border: 1px solid var(--tr-oro);
++  border-radius: 10px;
++  color: var(--tr-oro);
++  font-weight: 600;
++  font-size: 1rem;
++  font-variant-numeric: tabular-nums;
++  flex: none;
++}
++.tr-sec {
++  font-size: 0.875rem;
++  color: var(--tr-texto-2);
++}
++.tr-meta {
++  font-size: 0.75rem;
++  line-height: 1.4;
++  color: var(--tr-texto-3);
++  font-variant-numeric: tabular-nums;
++}
++.tr-acciones {
++  display: flex;
++  flex-wrap: wrap;
++  justify-content: flex-end;
++  gap: 8px;
++  max-width: 680px;
++}
++
++/* --- Botones ---------------------------------------------------------------------------------- */
++.tr-btn {
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  gap: 8px;
++  min-height: 44px;
++  padding: 0 16px;
++  border: 1px solid var(--tr-oro);
++  border-radius: 10px;
++  background: var(--tr-oro);
++  color: var(--tr-tinta);
++  font: inherit;
++  font-size: 0.875rem;
++  font-weight: 500;
++  line-height: 1.2;
++  text-decoration: none;
++  white-space: nowrap;
++  cursor: pointer;
++  transition: opacity 150ms var(--tr-entra);
++}
++.tr-btn:hover {
++  opacity: 0.9;
++}
++.tr-btn[disabled] {
++  opacity: 0.5;
++  cursor: default;
++}
++.tr-btn-sec {
++  border-color: var(--tr-linea-f);
++  background: var(--tr-sup);
++  color: var(--tr-texto);
++}
++.tr-btn-sec:hover {
++  opacity: 1;
++  border-color: var(--tr-oro);
++}
++.tr-cuenta {
++  display: inline-grid;
++  place-items: center;
++  min-width: 24px;
++  height: 24px;
++  padding: 0 8px;
++  border-radius: 12px;
++  background: rgb(24 18 8 / 0.16);
++  font-size: 0.75rem;
++  font-weight: 600;
++  font-variant-numeric: tabular-nums;
++}
++.tr-btn-sec .tr-cuenta,
++.tr-pestanas .tr-cuenta {
++  background: var(--tr-oro-suave);
++  color: var(--tr-oro);
++}
++.tr kbd {
++  display: inline-grid;
++  place-items: center;
++  min-width: 24px;
++  height: 24px;
++  padding: 0 4px;
++  border: 1px solid currentColor;
++  border-radius: 6px;
++  font: inherit;
++  font-size: 0.75rem;
++  font-weight: 500;
++  opacity: 0.85;
++}
++.tr-ayuda kbd {
++  margin-right: 4px;
++}
++
++/* --- Avisos sobre la escena ----------------------------------------------------------------------- */
++.tr-aviso {
++  position: absolute;
++  z-index: 12;
++  left: 50%;
++  bottom: 24px;
++  translate: -50% 0;
++  display: flex;
++  flex-wrap: wrap;
++  justify-content: center;
++  gap: 8px;
++  width: max-content;
++  max-width: calc(100% - 32px);
++  animation: tr-aparece 150ms var(--tr-entra);
++}
++.tr-aviso .tr-btn {
++  box-shadow: var(--tr-sombra);
++  white-space: normal;
++  text-align: left;
++}
++@keyframes tr-aparece {
++  from {
++    opacity: 0;
++    transform: translateY(4px);
++  }
++}
++.tr-ayuda {
++  position: absolute;
++  z-index: 11;
++  left: 16px;
++  bottom: 24px;
++  display: flex;
++  align-items: center;
++  gap: 16px;
++  max-width: min(560px, calc(100% - 32px));
++  padding: 8px 8px 8px 16px;
++  border: 1px solid var(--tr-linea);
++  border-radius: 12px;
++  background: var(--tr-vidrio);
++  font-size: 0.875rem;
++  color: var(--tr-texto-2);
++}
++.tr-palanca {
++  position: absolute;
++  z-index: 12;
++  left: 24px;
++  bottom: 24px;
++  width: 120px;
++  height: 120px;
++  border: 1px solid var(--tr-linea-f);
++  border-radius: 50%;
++  background: rgb(10 10 16 / 0.6);
++  touch-action: none;
++}
++.tr-palanca span {
++  position: absolute;
++  left: 36px;
++  top: 36px;
++  width: 48px;
++  height: 48px;
++  border: 1px solid var(--tr-oro);
++  border-radius: 50%;
++  background: rgb(233 198 119 / 0.18);
++}
++.tr-nota {
++  padding: 12px 16px;
++  border-left: 2px solid var(--tr-oro);
++  border-radius: 8px;
++  background: var(--tr-sup-2);
++  font-size: 0.875rem;
++  color: var(--tr-texto-2);
++}
++.tr-nota a {
++  color: var(--tr-oro);
++}
++.tr-nota-flotante {
++  position: absolute;
++  z-index: 11;
++  left: 16px;
++  right: 16px;
++  bottom: 16px;
++}
++
++/* --- Paneles (agente y cajón): entran desde la derecha ------------------------------------------- */
++.tr-panel {
++  position: absolute;
++  z-index: 30;
++  inset: 0 0 0 auto;
++  display: flex;
++  flex-direction: column;
++  width: min(440px, 100%);
++  border-left: 1px solid var(--tr-linea-f);
++  background: var(--tr-sup);
++  box-shadow: -24px 0 56px -24px rgb(0 0 0 / 0.9);
++  transform: translateX(100%);
++  opacity: 0;
++  visibility: hidden;
++  transition:
++    transform 150ms var(--tr-sale),
++    opacity 150ms var(--tr-sale),
++    visibility 0s linear 150ms;
++}
++.tr-panel[data-abierto="true"] {
++  transform: none;
++  opacity: 1;
++  visibility: visible;
++  transition:
++    transform 200ms var(--tr-entra),
++    opacity 200ms var(--tr-entra),
++    visibility 0s;
++}
++.tr-cajon {
++  width: min(640px, 100%);
++}
++.tr-panel-cab {
++  display: flex;
++  align-items: center;
++  gap: 12px;
++  padding: 16px 16px 16px 24px;
++  border-bottom: 1px solid var(--tr-linea);
++}
++.tr-panel-cab > div {
++  flex: 1;
++  min-width: 0;
++  display: grid;
++  gap: 4px;
++}
++.tr-panel-cab h2 {
++  flex: 1;
++  font-size: 1.125rem;
++  font-weight: 600;
++  line-height: 1.25;
++  letter-spacing: 0;
++}
++.tr-panel-cuerpo {
++  flex: 1;
++  overflow: auto;
++  overscroll-behavior: contain;
++  display: grid;
++  align-content: start;
++  gap: 24px;
++  padding: 24px;
++}
++.tr-avatar {
++  display: grid;
++  place-items: center;
++  width: 44px;
++  height: 44px;
++  border: 1px solid var(--tr-oro);
++  border-radius: 50%;
++  color: var(--tr-oro);
++  font-weight: 600;
++  font-size: 0.875rem;
++  flex: none;
++}
++.tr-estado {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: center;
++  gap: 8px;
++  font-size: 0.875rem;
++}
++.tr-estado b {
++  font-weight: 500;
++}
++.tr-punto {
++  display: inline-block;
++  width: 8px;
++  height: 8px;
++  border-radius: 50%;
++  flex: none;
++}
++.tr-bloque {
++  display: grid;
++  gap: 8px;
++}
++.tr-bloque h3,
++.tr-rotulo,
++.tr-sub {
++  font-size: 0.875rem;
++  font-weight: 600;
++  color: var(--tr-texto-2);
++  letter-spacing: 0;
++}
++.tr-sugerencias,
++.tr-fila {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 8px;
++}
++.tr-charla {
++  display: grid;
++  gap: 8px;
++  margin: 0;
++  padding: 0;
++  list-style: none;
++}
++.tr-charla li {
++  display: grid;
++  gap: 4px;
++  padding: 8px 12px;
++  border: 1px solid var(--tr-linea);
++  border-radius: 10px;
++  background: var(--tr-sup-2);
++  font-size: 0.875rem;
++}
++.tr-charla li[data-de="vos"] {
++  border-color: rgb(233 198 119 / 0.35);
++  background: var(--tr-oro-suave);
++}
++.tr-pedido textarea {
++  width: 100%;
++  min-height: 96px;
++  padding: 12px;
++  border: 1px solid var(--tr-linea-f);
++  border-radius: 10px;
++  background: var(--tr-fondo);
++  color: var(--tr-texto);
++  font: inherit;
++  font-size: 1rem;
++  resize: vertical;
++}
++.tr-pedido textarea::placeholder {
++  color: var(--tr-texto-3);
++}
++.tr-ok,
++.tr-err {
++  font-size: 0.875rem;
++}
++.tr-ok {
++  color: var(--tr-ok);
++}
++.tr-err {
++  color: var(--tr-err);
++}
++.tr-pestanas {
++  display: flex;
++  gap: 4px;
++  padding: 0 16px;
++  border-bottom: 1px solid var(--tr-linea);
++  overflow-x: auto;
++}
++.tr-pestanas button {
++  display: inline-flex;
++  align-items: center;
++  gap: 8px;
++  min-height: 44px;
++  padding: 0 12px;
++  border: 0;
++  border-bottom: 2px solid transparent;
++  background: none;
++  color: var(--tr-texto-2);
++  font: inherit;
++  font-size: 0.875rem;
++  font-weight: 500;
++  white-space: nowrap;
++  cursor: pointer;
++}
++.tr-pestanas button[aria-selected="true"] {
++  color: var(--tr-texto);
++  border-bottom-color: var(--tr-oro);
++}
++.tr-lista {
++  display: grid;
++  gap: 16px;
++  min-width: 0;
++}
++.tr-vacio {
++  display: grid;
++  justify-items: start;
++  gap: 8px;
++  padding: 24px;
++  border: 1px dashed var(--tr-linea-f);
++  border-radius: 12px;
++}
++
++/* --- Ascensor: aparece en el centro ---------------------------------------------------------------- */
++.tr-ascensor {
++  position: absolute;
++  z-index: 30;
++  left: 50%;
++  top: 50%;
++  width: min(460px, calc(100% - 32px));
++  max-height: calc(100% - 32px);
++  overflow: auto;
++  border: 1px solid var(--tr-linea-f);
++  border-radius: 16px;
++  background: var(--tr-sup);
++  box-shadow: var(--tr-sombra);
++  translate: -50% -50%;
++  transform: scale(0.98);
++  opacity: 0;
++  visibility: hidden;
++  transition:
++    transform 150ms var(--tr-sale),
++    opacity 150ms var(--tr-sale),
++    visibility 0s linear 150ms;
++}
++.tr-ascensor[data-abierto="true"] {
++  transform: none;
++  opacity: 1;
++  visibility: visible;
++  transition:
++    transform 200ms var(--tr-entra),
++    opacity 200ms var(--tr-entra),
++    visibility 0s;
++}
++.tr-botonera {
++  display: grid;
++  gap: 4px;
++  margin: 0;
++  padding: 8px;
++  list-style: none;
++}
++.tr-piso-btn {
++  display: flex;
++  align-items: center;
++  gap: 12px;
++  width: 100%;
++  min-height: 56px;
++  padding: 8px 12px;
++  border: 1px solid transparent;
++  border-radius: 12px;
++  background: none;
++  color: var(--tr-texto);
++  font: inherit;
++  text-align: left;
++  cursor: pointer;
++}
++.tr-piso-btn:hover {
++  background: var(--tr-sup-2);
++}
++.tr-piso-btn[aria-current] {
++  border-color: rgb(233 198 119 / 0.5);
++  background: var(--tr-oro-suave);
++}
++.tr-piso-btn > span {
++  display: grid;
++  gap: 2px;
++}
++.tr-piso-nombre {
++  font-weight: 500;
++}
++
++/* --- Plano 2D --------------------------------------------------------------------------------------- */
++.tr[data-modo="plano"] .tr-escena {
++  overflow: auto;
++}
++.tr[data-modo="plano"] .tr-hud {
++  position: sticky;
++  top: 0;
++  background: var(--tr-fondo);
++  padding-bottom: 16px;
++  border-bottom: 1px solid var(--tr-linea);
++}
++.tr-plano {
++  display: grid;
++  gap: 8px;
++  padding: 16px;
++}
++.tr-plano-piso {
++  padding: 16px;
++  border: 1px solid var(--tr-linea);
++  border-radius: 12px;
++  background: var(--tr-sup);
++}
++.tr-plano-piso[data-actual="true"] {
++  border-color: rgb(233 198 119 / 0.45);
++}
++.tr-plano-piso header {
++  display: flex;
++  align-items: center;
++  gap: 12px;
++}
++.tr-plano-piso header > div {
++  flex: 1;
++  display: grid;
++  gap: 2px;
++}
++.tr-plano-piso h3 {
++  font-size: 1rem;
++  font-weight: 600;
++  letter-spacing: 0;
++}
++.tr-plano-piso ul {
++  display: grid;
++  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
++  gap: 8px;
++  margin: 12px 0 0;
++  padding: 0;
++  list-style: none;
++}
++.tr-agente {
++  display: grid;
++  grid-template-columns: auto 1fr;
++  align-items: center;
++  gap: 2px 8px;
++  width: 100%;
++  min-height: 44px;
++  padding: 8px 12px;
++  border: 1px solid var(--tr-linea);
++  border-radius: 10px;
++  background: var(--tr-sup-2);
++  color: var(--tr-texto);
++  font: inherit;
++  text-align: left;
++  cursor: pointer;
++}
++.tr-agente:hover {
++  border-color: rgb(233 198 119 / 0.5);
++}
++.tr-agente-nombre {
++  font-size: 0.875rem;
++  font-weight: 500;
++}
++.tr-agente .tr-meta {
++  grid-column: 2;
++}
++
++/* --- Acceso por teclado: pisos y agentes como botones, visibles al enfocarlos ---------------------- */
++.tr-accesible {
++  position: absolute;
++  z-index: 40;
++  top: 8px;
++  left: 8px;
++  width: 1px;
++  height: 1px;
++  overflow: hidden;
++  clip-path: inset(50%);
++}
++.tr-accesible:focus-within {
++  width: min(360px, calc(100% - 16px));
++  height: auto;
++  max-height: calc(100% - 16px);
++  overflow: auto;
++  clip-path: none;
++  padding: 16px;
++  border: 1px solid var(--tr-linea-f);
++  border-radius: 12px;
++  background: var(--tr-sup);
++  box-shadow: var(--tr-sombra);
++}
++.tr-accesible p {
++  font-size: 0.75rem;
++  color: var(--tr-texto-3);
++  margin: 8px 0 4px;
++}
++.tr-accesible ul {
++  display: grid;
++  gap: 4px;
++  margin: 0;
++  padding: 0;
++  list-style: none;
++}
++.tr-accesible button {
++  width: 100%;
++  min-height: 44px;
++  padding: 0 12px;
++  border: 1px solid var(--tr-linea);
++  border-radius: 10px;
++  background: var(--tr-sup-2);
++  color: var(--tr-texto);
++  font: inherit;
++  font-size: 0.875rem;
++  text-align: left;
++}
++
++/* --- Pantallas chicas y táctiles ------------------------------------------------------------------- */
++@media (max-width: 760px) {
++  .tr {
++    height: clamp(560px, 86vh, 820px);
++    border-radius: 12px;
++  }
++  .tr-hud {
++    padding: 12px 12px 24px;
++    gap: 8px;
++  }
++  .tr-donde .tr-sec {
++    display: none;
++  }
++  .tr-acciones {
++    flex-wrap: nowrap;
++    justify-content: flex-start;
++    width: 100%;
++    overflow-x: auto;
++    padding-bottom: 4px;
++  }
++}
++@media (pointer: coarse) {
++  .tr-aviso {
++    bottom: 160px;
++  }
++  .tr-ayuda {
++    bottom: 160px;
++  }
++}
++
++/* --- Reducir movimiento: sin desplazamientos; solo opacidad breve ------------------------------------ */
++@media (prefers-reduced-motion: reduce) {
++  .tr-panel,
++  .tr-panel[data-abierto="true"],
++  .tr-ascensor,
++  .tr-ascensor[data-abierto="true"] {
++    transform: none;
++    transition:
++      opacity 100ms linear,
++      visibility 0s;
++  }
++  .tr-fundido,
++  .tr-fundido[data-on="true"],
++  .tr-progreso i,
++  .tr-btn {
++    transition: none;
++  }
++  .tr-aviso {
++    animation: none;
++  }
++}
+diff --git a/src/components/cerebro/oficina-reel-mundo.tsx b/src/components/cerebro/oficina-reel-mundo.tsx
+index 3dbcbb8d..e198549a 100644
+--- a/src/components/cerebro/oficina-reel-mundo.tsx
++++ b/src/components/cerebro/oficina-reel-mundo.tsx
+@@ -372,7 +372,7 @@ const InstanciasMueble = memo(function InstanciasMueble({ pl, items, sombra }: {
+   );
+ });
+ 
+-function MueblesKenney({ items, sombra }: { items: Mueble[]; sombra: boolean }) {
++export function MueblesKenney({ items, sombra }: { items: Mueble[]; sombra: boolean }) {
+   const { scene } = useGLTF(RUTA_MUEBLES, false, false);
+   const pls = useMemo(() => plantillas(scene), [scene]);
+   const porPieza = useMemo(() => {
+diff --git a/src/components/cerebro/oficina.tsx b/src/components/cerebro/oficina.tsx
+index 9a4d2bcc..237696a0 100644
+--- a/src/components/cerebro/oficina.tsx
++++ b/src/components/cerebro/oficina.tsx
+@@ -3,8 +3,9 @@
+ import type { EstadoEmpresa as EstadoMotor } from "@/lib/oficina/empresa/tipos";
+ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+ import { MAX_PEDIDO, pareceDatoPersonal } from "@/lib/bandeja-claude";
+-import { EdificioOficina, type ResultadoEnvio } from "@/components/oficina/edificio-oficina";
+-import { OficinaVisual } from "@/components/cerebro/oficina-visual";
++import type { ResultadoEnvio } from "@/components/oficina/edificio-oficina";
++import { TorreOficina } from "@/components/oficina/torre-oficina";
++import { EmpresaTablero } from "@/components/oficina/empresa-tablero";
+ import { SELECTOR_INICIAL, SelectorAlcance, type EstadoSelector } from "@/components/oficina/selector-alcance";
+ import { TableroTareas } from "@/components/oficina/tablero-tareas";
+ import { TarjetaTarea } from "@/components/oficina/tarea-oficina";
+@@ -78,18 +79,6 @@ export function Oficina({
+ }) {
+   const [tareas, setTareas] = useState(inicial);
+   const [arranque, setArranque] = useState(arranqueInicial);
+-  const [vistaOficina, setVistaOficina] = useState<"recorrer" | "edificio">("edificio");
+-  useEffect(() => {
+-    try {
+-      if (window.localStorage.getItem("oficina-vista") === "recorrer") setVistaOficina("recorrer");
+-    } catch {}
+-  }, []);
+-  const elegirVista = (v: "recorrer" | "edificio") => {
+-    setVistaOficina(v);
+-    try {
+-      window.localStorage.setItem("oficina-vista", v);
+-    } catch {}
+-  };
+   const [disparo, setDisparo] = useState(disparoInicial);
+   const [gemini, setGemini] = useState(geminiInicial);
+   const [selector, setSelector] = useState<EstadoSelector>(SELECTOR_INICIAL);
+@@ -274,64 +263,56 @@ export function Oficina({
+ 
+   const tarjeta = (t: TareaOficina) => <TarjetaTarea key={t.id} t={t} todas={tareas} ahora={ahora} alCambiar={recargar} />;
+ 
+-  return (
+-    <div className="cz-of">
+-      {/* 12/12 (dueño): «antes podías entrar, caminar». Vuelve la oficina que se recorre; el edificio por pisos queda al lado. */}
+-      <div className="cz-of-vistas" role="tablist" aria-label="Cómo ver la Oficina">
+-        <button type="button" role="tab" aria-selected={vistaOficina === "edificio"} className={vistaOficina === "edificio" ? "is-on" : ""} onClick={() => elegirVista("edificio")}>
+-          Edificio y empresa
++  // 12/12 (dueño): «solo oficina… un edificio con departamentos y agentes». Una sola vista que se
++  // recorre; las cifras, el tablero de tareas y el de la empresa viven en su cajón lateral.
++  const barra = (
++    <div className="cz-of-barra">
++      <div>
++        <strong>{enEntrada}</strong> en la mesa de entrada · <strong>{trabajando}</strong> trabajando · <strong>{paraRepasar}</strong> para repasar · <strong>{esperando.length - paraRepasar}</strong> esperando tu OK
++        <small>
++          Claude: {disparo?.conectado ? "conectado" : "sin conectar"}
++          {gemini ? ` · Gemini: USD ${gemini.mesUsd.toFixed(2)} de ${gemini.mensualUsd} este mes (${gemini.porcentaje} %${gemini.estado === "aviso" ? ", pasó el 80 %" : gemini.estado === "tope_mes" ? ", tope alcanzado" : ""})` : ""}
++        </small>
++        {disparo && !disparo.conectado && (
++          <small className="cz-err" role="status">
++            Claude todavía no está conectado: si tocás «Arrancar ahora», las tareas las resuelve Gemini (varias respuestas y un juez). Las de código, publicación o envío quedan para Claude.
++          </small>
++        )}
++        {arranque && (
++          <small>
++            Último arranque: {TEXTO_ARRANQUE[arranque.estado] ?? arranque.estado}
++            {montado ? ` · ${hace(arranque.pedido_at)}` : ""}
++          </small>
++        )}
++        {aprobadas.length > 0 && <small>Aprobadas hace poco: {aprobadas.map((t) => t.titulo).join(" · ")}</small>}
++      </div>
++      <div className="cz-of-botones">
++        <button type="button" className="cz-btn sec of3-neu sec" onClick={() => window.dispatchEvent(new Event("oficina:tarea"))}>
++          Dejar una tarea
+         </button>
+-        <button type="button" role="tab" aria-selected={vistaOficina === "recorrer"} className={vistaOficina === "recorrer" ? "is-on" : ""} onClick={() => elegirVista("recorrer")}>
+-          Entrar y caminar
++        <button type="button" className="cz-btn cz-of-arrancar of3-neu" onClick={arrancar} disabled={arrancando || enEntrada + paraRepasar === 0} title={disparo && !disparo.conectado ? TEXTO_SIN_CLAUDE : undefined}>
++          <span className="pulso" aria-hidden="true" />
++          {arrancando ? "Arrancando…" : "Arrancar ahora"}
+         </button>
+       </div>
+-      {vistaOficina === "recorrer" ? (
+-        <OficinaVisual sector={sector} tareas={tareas} renderEnMarcha={tarjeta} renderAprobar={tarjeta} renderFormulario={formularioDeTarea} alMandarAAgente={mandarAAgente} />
+-      ) : (
+-        <EdificioOficina
+-          sector={sector}
+-          tareas={tareas}
+-          gasto={gastoEdificio}
+-          motor={empresa}
+-          renderEnMarcha={tarjeta}
+-          renderAprobar={tarjeta}
+-          renderFormulario={formularioDeTarea}
+-          alMandarAAgente={mandarAAgente}
+-        />
+-      )}
++    </div>
++  );
+ 
+-      <div className="cz-of-barra">
+-        <div>
+-          <strong>{enEntrada}</strong> en la mesa de entrada · <strong>{trabajando}</strong> trabajando · <strong>{paraRepasar}</strong> para repasar · <strong>{esperando.length - paraRepasar}</strong> esperando tu OK
+-          <small>
+-            Claude: {disparo?.conectado ? "conectado" : "sin conectar"}
+-            {gemini ? ` · Gemini: USD ${gemini.mesUsd.toFixed(2)} de ${gemini.mensualUsd} este mes (${gemini.porcentaje} %${gemini.estado === "aviso" ? ", pasó el 80 %" : gemini.estado === "tope_mes" ? ", tope alcanzado" : ""})` : ""}
+-          </small>
+-          {disparo && !disparo.conectado && (
+-            <small className="cz-err" role="status">
+-              Claude todavía no está conectado: si tocás «Arrancar ahora», las tareas las resuelve Gemini (varias respuestas y un juez). Las de código, publicación o envío quedan para Claude.
+-            </small>
+-          )}
+-          {arranque && (
+-            <small>
+-              Último arranque: {TEXTO_ARRANQUE[arranque.estado] ?? arranque.estado}
+-              {montado ? ` · ${hace(arranque.pedido_at)}` : ""}
+-            </small>
+-          )}
+-          {aprobadas.length > 0 && <small>Aprobadas hace poco: {aprobadas.map((t) => t.titulo).join(" · ")}</small>}
+-        </div>
+-        <div className="cz-of-botones">
+-          <button type="button" className="cz-btn sec of3-neu sec" onClick={() => window.dispatchEvent(new Event("oficina:tarea"))}>
+-            Dejar una tarea
+-          </button>
+-          <button type="button" className="cz-btn cz-of-arrancar of3-neu" onClick={arrancar} disabled={arrancando || enEntrada + paraRepasar === 0} title={disparo && !disparo.conectado ? TEXTO_SIN_CLAUDE : undefined}>
+-            <span className="pulso" aria-hidden="true" />
+-            {arrancando ? "Arrancando…" : "Arrancar ahora"}
+-          </button>
+-        </div>
+-      </div>
+-      <TableroTareas tareas={tareas} ahora={ahora} alCambiar={recargar} />
++  return (
++    <div className="cz-of">
++      <TorreOficina
++        sector={sector}
++        tareas={tareas}
++        gasto={gastoEdificio}
++        motor={empresa}
++        renderEnMarcha={tarjeta}
++        renderAprobar={tarjeta}
++        renderFormulario={formularioDeTarea}
++        alMandarAAgente={mandarAAgente}
++        resumen={barra}
++        tablero={<TableroTareas tareas={tareas} ahora={ahora} alCambiar={recargar} />}
++        empresa={empresa ? <EmpresaTablero inicial={empresa} /> : <p className="cz-muted">No pude leer la empresa ahora. Probá recargar en un rato.</p>}
++      />
+     </div>
+   );
+ }
+-
+diff --git a/src/components/oficina/torre-3d.tsx b/src/components/oficina/torre-3d.tsx
+new file mode 100644
+index 00000000..888d5d66
+--- /dev/null
++++ b/src/components/oficina/torre-3d.tsx
+@@ -0,0 +1,1238 @@
++"use client";
++
++/**
++ * Escena 3D de la Torre (12/12). Se carga perezosa desde `torre-oficina.tsx` y dibuja solo el piso
++ * en el que estás: arquitectura, muebles del kit de Kenney instanciados, personajes de Quaternius
++ * sentados en su puesto con la pose de su estado real, carteles con la tipografía del panel y la
++ * cámara a altura de persona (WASD o flechas, arrastrar para mirar, tocar el piso para ir, E para
++ * hablar). No guarda estado de React por cuadro: lo que cambia cada cuadro vive en refs, y solo se
++ * avisa hacia arriba cuando cambia lo que tenés cerca. El lienzo es decorativo (aria-hidden): la
++ * lista accesible de pisos y agentes está afuera, en HTML.
++ */
++import { Component, Suspense, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
++import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
++import { Html, PerformanceMonitor, useGLTF, useProgress } from "@react-three/drei";
++import * as THREE from "three";
++import { clone as clonarConEsqueleto } from "three/examples/jsm/utils/SkeletonUtils.js";
++import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
++import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
++import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
++import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
++import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
++import { MueblesKenney, type Mueble } from "@/components/cerebro/oficina-reel-mundo";
++import { ALTURA_OJOS } from "@/lib/oficina/recorrido";
++import type { CalidadEscena } from "@/lib/oficina/capacidad";
++import {
++  ALTO_TECHO,
++  ASCENSOR,
++  BANDEJA_OK,
++  BITACORA,
++  COLOR_ESTADO_AGENTE,
++  DIRECTORIO,
++  ESCALERA,
++  ETIQUETA_ESTADO_AGENTE,
++  MODELOS_PERSONAJE,
++  MOSTRADOR,
++  NUCLEO_X,
++  PALETA,
++  PISOS_TORRE,
++  PLANTA,
++  caminar,
++  claveCercania,
++  colorPantalla,
++  decoracion,
++  pisoTorre,
++  queHayCerca,
++  type Cercania,
++  type PersonaTorre,
++  type PisoTorreId,
++  type PlantaPiso,
++  type PuntoDeVistaTorre,
++} from "@/lib/oficina/torre";
++
++const RUTA = (m: string) => `/modelos/oficina/${m}.glb`;
++const RUTA_ANIM = "/modelos/oficina/animaciones.glb";
++const ESCALA_PJ = 0.52;
++const VEL = 2.4;
++const VEL_CORRER = 4.4;
++
++export interface Joystick {
++  x: number;
++  y: number;
++}
++
++export interface LineaPiso {
++  etiqueta: string;
++  nombre: string;
++  detalle: string;
++}
++
++export interface Torre3DProps {
++  piso: PisoTorreId;
++  planta: PlantaPiso;
++  /** Cambia (otro objeto) cada vez que llegás a un piso: la cámara se ubica ahí. */
++  entrada: PuntoDeVistaTorre;
++  calidad: CalidadEscena;
++  reducido: boolean;
++  activa: boolean;
++  /** Con un panel abierto, el teclado no mueve a nadie. */
++  pausado: boolean;
++  paraTuOk: number;
++  bitacora: string[];
++  directorio: LineaPiso[];
++  joystick: MutableRefObject<Joystick>;
++  contenedor: MutableRefObject<HTMLElement | null>;
++  alCambiarCercania: (c: Cercania) => void;
++  alInteractuar: (c: Cercania, alternativa?: boolean) => void;
++  alElegirPersona: (p: PersonaTorre) => void;
++  alListo: () => void;
++  alFallar: () => void;
++  alPerderContexto: () => void;
++}
++
++// --- Lienzos con texto (tipografía del panel) ------------------------------------------------------
++
++function familiaDelPanel(el: Element | null): string {
++  const f = el ? getComputedStyle(el).fontFamily : "";
++  return f || "system-ui, sans-serif";
++}
++
++/** Corta un texto en renglones que entran en `ancho`; el último lleva «…» si sobra. */
++function renglones(ctx: CanvasRenderingContext2D, texto: string, ancho: number, max: number): string[] {
++  const palabras = texto.split(/\s+/).filter(Boolean);
++  const salida: string[] = [];
++  let linea = "";
++  for (const p of palabras) {
++    const prueba = linea ? `${linea} ${p}` : p;
++    if (ctx.measureText(prueba).width <= ancho) linea = prueba;
++    else {
++      if (linea) salida.push(linea);
++      linea = p;
++    }
++  }
++  if (linea) salida.push(linea);
++  if (salida.length > max) {
++    const recorte = salida.slice(0, max);
++    let ult = recorte[max - 1];
++    while (ult.length > 1 && ctx.measureText(`${ult}…`).width > ancho) ult = ult.slice(0, -1);
++    recorte[max - 1] = `${ult.trimEnd()}…`;
++    return recorte;
++  }
++  return salida.map((l) => {
++    let t = l;
++    while (t.length > 1 && ctx.measureText(t).width > ancho) t = t.slice(0, -1);
++    return t === l ? l : `${t}…`;
++  });
++}
++
++function lienzo(w: number, h: number, dibujar: (ctx: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
++  const c = document.createElement("canvas");
++  c.width = w;
++  c.height = h;
++  const ctx = c.getContext("2d")!;
++  dibujar(ctx);
++  const t = new THREE.CanvasTexture(c);
++  t.colorSpace = THREE.SRGBColorSpace;
++  t.anisotropy = 8;
++  return t;
++}
++
++/** Espera la tipografía del panel antes de dibujar carteles (sin esto, el primer cartel sale en otra letra). */
++function useFamilia(): string | null {
++  const { gl } = useThree();
++  const [familia, setFamilia] = useState<string | null>(null);
++  useEffect(() => {
++    const f = familiaDelPanel(gl.domElement.parentElement);
++    let vivo = true;
++    const listo = () => vivo && setFamilia(f);
++    if (document.fonts?.load) Promise.all([document.fonts.load(`600 64px ${f}`), document.fonts.load(`400 32px ${f}`)]).then(listo, listo);
++    else listo();
++    return () => {
++      vivo = false;
++    };
++  }, [gl]);
++  return familia;
++}
++
++function useTextura(crear: (() => THREE.CanvasTexture) | null, deps: unknown[]): THREE.CanvasTexture | null {
++  // eslint-disable-next-line react-hooks/exhaustive-deps
++  const t = useMemo(() => (crear ? crear() : null), deps);
++  useEffect(() => () => t?.dispose(), [t]);
++  return t;
++}
++
++function Cartel({ textura, ancho, alto, posicion, giro = 0, alClic }: { textura: THREE.Texture | null; ancho: number; alto: number; posicion: [number, number, number]; giro?: number; alClic?: () => void }) {
++  if (!textura) return null;
++  return (
++    <mesh
++      position={posicion}
++      rotation={[0, giro, 0]}
++      onClick={
++        alClic
++          ? (e: ThreeEvent<MouseEvent>) => {
++              if (e.delta > 6) return;
++              e.stopPropagation();
++              alClic();
++            }
++          : undefined
++      }
++      onPointerOver={alClic ? () => (document.body.style.cursor = "pointer") : undefined}
++      onPointerOut={alClic ? () => (document.body.style.cursor = "") : undefined}
++    >
++      <planeGeometry args={[ancho, alto]} />
++      <meshBasicMaterial map={textura} toneMapped={false} />
++    </mesh>
++  );
++}
++
++// --- Texturas de materiales ---------------------------------------------------------------------
++
++function azar(semilla: number) {
++  let s = semilla >>> 0;
++  return () => {
++    s = (s + 0x6d2b79f5) >>> 0;
++    let t = s;
++    t = Math.imul(t ^ (t >>> 15), t | 1);
++    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
++    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
++  };
++}
++
++function texturaMadera(): THREE.CanvasTexture {
++  const r = azar(11);
++  const t = lienzo(512, 512, (ctx) => {
++    ctx.fillStyle = PALETA.piso;
++    ctx.fillRect(0, 0, 512, 512);
++    for (let y = 0; y < 512; y += 32) {
++      const corte = r() * 512;
++      ctx.fillStyle = r() > 0.5 ? PALETA.pisoVeta : PALETA.piso;
++      ctx.globalAlpha = 0.55;
++      ctx.fillRect(0, y, 512, 31);
++      ctx.globalAlpha = 1;
++      ctx.fillStyle = PALETA.zocalo;
++      ctx.fillRect(0, y + 31, 512, 1);
++      ctx.fillRect(corte, y, 1, 32);
++      ctx.globalAlpha = 0.08;
++      for (let k = 0; k < 6; k++) ctx.fillRect(0, y + 4 + r() * 24, 512, 1);
++      ctx.globalAlpha = 1;
++    }
++  });
++  t.wrapS = t.wrapT = THREE.RepeatWrapping;
++  t.repeat.set(7, 5);
++  return t;
++}
++
++/** Ciudad de noche detrás del vidrio: ventanas encendidas cálidas sobre azul profundo. */
++function texturaCiudad(semilla: number): THREE.CanvasTexture {
++  const r = azar(semilla);
++  const t = lienzo(1024, 256, (ctx) => {
++    const g = ctx.createLinearGradient(0, 0, 0, 256);
++    g.addColorStop(0, PALETA.fondo);
++    g.addColorStop(1, PALETA.ciudad);
++    ctx.fillStyle = g;
++    ctx.fillRect(0, 0, 1024, 256);
++    let x = 0;
++    while (x < 1024) {
++      const w = 40 + r() * 90;
++      const h = 80 + r() * 160;
++      ctx.fillStyle = PALETA.negro;
++      ctx.fillRect(x, 256 - h, w - 6, h);
++      for (let yy = 256 - h + 8; yy < 250; yy += 10)
++        for (let xx = x + 5; xx < x + w - 12; xx += 9) {
++          if (r() > 0.78) {
++            ctx.fillStyle = r() > 0.3 ? PALETA.luzCalida : PALETA.textoSuave;
++            ctx.globalAlpha = 0.35 + r() * 0.5;
++            ctx.fillRect(xx, yy, 4, 5);
++            ctx.globalAlpha = 1;
++          }
++        }
++      x += w;
++    }
++  });
++  t.wrapS = THREE.RepeatWrapping;
++  return t;
++}
++
++// --- Piezas instanciadas (monitores, carpetas, paneles de luz) ---------------------------------------
++
++interface Caja3D {
++  p: [number, number, number];
++  s: [number, number, number];
++  r?: number;
++  c?: string;
++}
++
++const m4 = new THREE.Matrix4();
++const q = new THREE.Quaternion();
++const eje = new THREE.Vector3(0, 1, 0);
++const vP = new THREE.Vector3();
++const vS = new THREE.Vector3();
++const col = new THREE.Color();
++
++const Cajas = memo(function Cajas({ items, material, sombra = false }: { items: Caja3D[]; material: THREE.Material; sombra?: boolean }) {
++  const ref = useRef<THREE.InstancedMesh>(null);
++  const geo = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
++  useLayoutEffect(() => {
++    const im = ref.current;
++    if (!im) return;
++    items.forEach((it, i) => {
++      q.setFromAxisAngle(eje, it.r ?? 0);
++      m4.compose(vP.set(...it.p), q, vS.set(...it.s));
++      im.setMatrixAt(i, m4);
++      if (it.c) im.setColorAt(i, col.set(it.c));
++    });
++    im.instanceMatrix.needsUpdate = true;
++    if (im.instanceColor) im.instanceColor.needsUpdate = true;
++    im.computeBoundingSphere();
++  }, [items]);
++  useEffect(() => () => geo.dispose(), [geo]);
++  if (items.length === 0) return null;
++  return <instancedMesh key={items.length} ref={ref} args={[geo, material, items.length]} castShadow={sombra} receiveShadow />;
++});
++
++// --- Materiales compartidos --------------------------------------------------------------------
++
++function useMateriales() {
++  const m = useMemo(
++    () => ({
++      pared: new THREE.MeshStandardMaterial({ color: PALETA.pared, roughness: 0.9 }),
++      paredClara: new THREE.MeshStandardMaterial({ color: PALETA.paredClara, roughness: 0.85 }),
++      techo: new THREE.MeshStandardMaterial({ color: PALETA.techo, roughness: 1 }),
++      zocalo: new THREE.MeshStandardMaterial({ color: PALETA.zocalo, roughness: 0.6 }),
++      oro: new THREE.MeshStandardMaterial({ color: PALETA.oro, roughness: 0.32, metalness: 0.85 }),
++      bronce: new THREE.MeshStandardMaterial({ color: PALETA.bronce, roughness: 0.45, metalness: 0.6 }),
++      grafito: new THREE.MeshStandardMaterial({ color: PALETA.grafito, roughness: 0.55, metalness: 0.35 }),
++      negro: new THREE.MeshStandardMaterial({ color: PALETA.negro, roughness: 0.5 }),
++      madera: new THREE.MeshStandardMaterial({ color: PALETA.pisoVeta, roughness: 0.55 }),
++      alfombra: new THREE.MeshStandardMaterial({ color: PALETA.alfombra, roughness: 1 }),
++      panelLuz: new THREE.MeshStandardMaterial({ color: PALETA.luzCalida, emissive: PALETA.luzCalida, emissiveIntensity: 1.6, toneMapped: false }),
++      pantalla: new THREE.MeshBasicMaterial({ toneMapped: false }),
++      carpeta: new THREE.MeshStandardMaterial({ color: PALETA.carpeta, roughness: 0.5, metalness: 0.2, emissive: PALETA.oroProfundo, emissiveIntensity: 0.25 }),
++      papel: new THREE.MeshStandardMaterial({ color: PALETA.papel, roughness: 0.9 }),
++    }),
++    [],
++  );
++  useEffect(() => () => Object.values(m).forEach((x) => x.dispose()), [m]);
++  return m;
++}
++type Mats = ReturnType<typeof useMateriales>;
++
++// --- Arquitectura del piso ------------------------------------------------------------------------
++
++function Arquitectura({ piso, mats, sombras, alTocarPiso }: { piso: PisoTorreId; mats: Mats; sombras: boolean; alTocarPiso: (x: number, z: number) => void }) {
++  const madera = useTextura(texturaMadera, []);
++  const ciudad = useTextura(() => texturaCiudad(PISOS_TORRE.findIndex((p) => p.id === piso) * 7 + 3), [piso]);
++  const vidrio = useMemo(() => new THREE.MeshBasicMaterial({ map: ciudad, toneMapped: true, color: new THREE.Color(0.85, 0.85, 0.85) }), [ciudad]);
++  useEffect(() => () => vidrio.dispose(), [vidrio]);
++  const piso3d = useMemo(() => new THREE.MeshStandardMaterial({ map: madera, roughness: 0.42, metalness: 0.05 }), [madera]);
++  useEffect(() => () => piso3d.dispose(), [piso3d]);
++  const W = PLANTA.x1 - PLANTA.x0;
++  const D = PLANTA.z1 - PLANTA.z0;
++  const cx = (PLANTA.x0 + PLANTA.x1) / 2;
++  const H = ALTO_TECHO;
++
++  // Paredes con ventanal: zócalo, antepecho, vidrio con ciudad y dintel. Columnas cada 8 m.
++  const paredes = useMemo(() => {
++    const solidas: Caja3D[] = [];
++    const marcos: Caja3D[] = [];
++    const columnas: Caja3D[] = [];
++    const lado = (x0: number, z0: number, x1: number, z1: number) => {
++      const largo = Math.hypot(x1 - x0, z1 - z0);
++      const r = Math.atan2(-(z1 - z0), x1 - x0);
++      const mx = (x0 + x1) / 2;
++      const mz = (z0 + z1) / 2;
++      solidas.push({ p: [mx, 0.45, mz], s: [largo, 0.9, 0.2], r });
++      solidas.push({ p: [mx, H - 0.15, mz], s: [largo, 0.3, 0.2], r });
++      marcos.push({ p: [mx, 0.92, mz], s: [largo, 0.04, 0.26], r });
++      marcos.push({ p: [mx, H - 0.32, mz], s: [largo, 0.04, 0.26], r });
++    };
++    lado(PLANTA.x0, PLANTA.z0, NUCLEO_X, PLANTA.z0);
++    lado(PLANTA.x0, PLANTA.z1, NUCLEO_X, PLANTA.z1);
++    lado(PLANTA.x0, PLANTA.z0, PLANTA.x0, PLANTA.z1);
++    for (const x of [-11, -3, 5]) {
++      columnas.push({ p: [x, H / 2, PLANTA.z0 + 0.2], s: [0.5, H, 0.4] });
++      columnas.push({ p: [x, H / 2, PLANTA.z1 - 0.2], s: [0.5, H, 0.4] });
++      marcos.push({ p: [x, 0.08, PLANTA.z0 + 0.42], s: [0.54, 0.16, 0.04] });
++    }
++    for (const z of [-5, 5]) columnas.push({ p: [PLANTA.x0 + 0.2, H / 2, z], s: [0.4, H, 0.5] });
++    // Frente del núcleo: paños macizos, puertas del ascensor y la boca de la escalera.
++    const frente = (z0: number, z1: number) => solidas.push({ p: [NUCLEO_X, H / 2, (z0 + z1) / 2], s: [0.2, H, z1 - z0] });
++    frente(PLANTA.z0, ASCENSOR.z0);
++    frente(ASCENSOR.z1, ESCALERA.z0);
++    frente(ESCALERA.z1, PLANTA.z1);
++    solidas.push({ p: [NUCLEO_X, H - 0.4, (ASCENSOR.z0 + ASCENSOR.z1) / 2], s: [0.2, 0.8, ASCENSOR.z1 - ASCENSOR.z0] });
++    solidas.push({ p: [NUCLEO_X, H - 0.25, (ESCALERA.z0 + ESCALERA.z1) / 2], s: [0.2, 0.5, ESCALERA.z1 - ESCALERA.z0] });
++    return { solidas, marcos, columnas };
++  }, [H]);
++
++  // Ascensor: dos hojas de acero con marco dorado. Escalera: escalones que suben hacia el este.
++  const ascensor = useMemo(() => {
++    const zc = (ASCENSOR.z0 + ASCENSOR.z1) / 2;
++    const ancho = ASCENSOR.z1 - ASCENSOR.z0;
++    const hojas: Caja3D[] = [
++      { p: [NUCLEO_X + 0.05, (H - 0.8) / 2, zc - ancho / 4], s: [0.06, H - 0.8, ancho / 2 - 0.02] },
++      { p: [NUCLEO_X + 0.05, (H - 0.8) / 2, zc + ancho / 4], s: [0.06, H - 0.8, ancho / 2 - 0.02] },
++    ];
++    const marco: Caja3D[] = [
++      { p: [NUCLEO_X - 0.08, (H - 0.8) / 2, ASCENSOR.z0 + 0.04], s: [0.08, H - 0.8, 0.08] },
++      { p: [NUCLEO_X - 0.08, (H - 0.8) / 2, ASCENSOR.z1 - 0.04], s: [0.08, H - 0.8, 0.08] },
++      { p: [NUCLEO_X - 0.08, H - 0.8, zc], s: [0.08, 0.08, ancho] },
++      { p: [NUCLEO_X - 0.12, 1.15, ASCENSOR.z1 + 0.35], s: [0.04, 0.24, 0.14] },
++    ];
++    const escalones: Caja3D[] = [];
++    const n = 12;
++    for (let i = 0; i < n; i++) {
++      const alto = ((i + 1) / n) * H;
++      escalones.push({ p: [NUCLEO_X + 0.25 + (i + 0.5) * 0.27, alto / 2, (ESCALERA.z0 + ESCALERA.z1) / 2 - 1.4], s: [0.27, alto, 2.6] });
++      escalones.push({ p: [NUCLEO_X + 0.25 + (i + 0.5) * 0.27, H - alto / 2 - 0.02, (ESCALERA.z0 + ESCALERA.z1) / 2 + 1.4], s: [0.27, Math.max(0.05, alto * 0.15), 2.6] });
++    }
++    const baranda: Caja3D[] = [
++      { p: [NUCLEO_X - 0.05, 1.0, (ESCALERA.z0 + ESCALERA.z1) / 2], s: [0.05, 0.05, ESCALERA.z1 - ESCALERA.z0] },
++      ...[0, 1, 2, 3, 4].map((k) => ({ p: [NUCLEO_X - 0.05, 0.5, ESCALERA.z0 + 0.4 + k * 1.3] as [number, number, number], s: [0.04, 1, 0.04] as [number, number, number] })),
++    ];
++    return { hojas, marco, escalones, baranda };
++  }, [H]);
++
++  const paneles = useMemo(() => {
++    const l: Caja3D[] = [];
++    for (let x = -12; x <= 8; x += 4) for (let z = -7.5; z <= 7.5; z += 3.75) l.push({ p: [x, H - 0.02, z], s: [1.4, 0.03, 0.5] });
++    return l;
++  }, [H]);
++
++  return (
++    <group>
++      <mesh
++        rotation={[-Math.PI / 2, 0, 0]}
++        position={[cx, 0, 0]}
++        receiveShadow
++        material={piso3d}
++        onClick={(e: ThreeEvent<MouseEvent>) => {
++          if (e.delta > 6) return;
++          alTocarPiso(e.point.x, e.point.z);
++        }}
++      >
++        <planeGeometry args={[W, D]} />
++      </mesh>
++      <mesh rotation={[Math.PI / 2, 0, 0]} position={[cx, H, 0]} material={mats.techo}>
++        <planeGeometry args={[W, D]} />
++      </mesh>
++      {/* Vidrio con la ciudad: un poco afuera de la línea de paredes. */}
++      <mesh position={[(PLANTA.x0 + NUCLEO_X) / 2, H / 2, PLANTA.z0 - 0.15]} material={vidrio}>
++        <planeGeometry args={[NUCLEO_X - PLANTA.x0, H]} />
++      </mesh>
++      <mesh position={[(PLANTA.x0 + NUCLEO_X) / 2, H / 2, PLANTA.z1 + 0.15]} rotation={[0, Math.PI, 0]} material={vidrio}>
++        <planeGeometry args={[NUCLEO_X - PLANTA.x0, H]} />
++      </mesh>
++      <mesh position={[PLANTA.x0 - 0.15, H / 2, 0]} rotation={[0, Math.PI / 2, 0]} material={vidrio}>
++        <planeGeometry args={[D, H]} />
++      </mesh>
++      <Cajas items={paredes.solidas} material={mats.pared} sombra={sombras} />
++      <Cajas items={paredes.columnas} material={mats.paredClara} sombra={sombras} />
++      <Cajas items={paredes.marcos} material={mats.bronce} />
++      <Cajas items={ascensor.hojas} material={mats.grafito} />
++      <Cajas items={ascensor.marco} material={mats.oro} />
++      <Cajas items={ascensor.escalones} material={mats.paredClara} sombra={sombras} />
++      <Cajas items={ascensor.baranda} material={mats.oro} />
++      <Cajas items={paneles} material={mats.panelLuz} />
++    </group>
++  );
++}
++
++// --- Carteles del piso ------------------------------------------------------------------------------
++
++function Carteles({
++  piso,
++  planta,
++  familia,
++  paraTuOk,
++  bitacora,
++  directorio,
++  alInteractuar,
++}: {
++  piso: PisoTorreId;
++  planta: PlantaPiso;
++  familia: string | null;
++  paraTuOk: number;
++  bitacora: string[];
++  directorio: LineaPiso[];
++  alInteractuar: (c: Cercania) => void;
++}) {
++  const info = pisoTorre(piso);
++  const f = familia;
++  // Cartel grande del piso, en la pared oeste: es lo primero que ves al salir del ascensor.
++  const grande = useTextura(
++    f
++      ? () =>
++          lienzo(1536, 384, (ctx) => {
++            ctx.fillStyle = PALETA.negro;
++            ctx.fillRect(0, 0, 1536, 384);
++            ctx.fillStyle = PALETA.oro;
++            ctx.fillRect(0, 0, 1536, 4);
++            ctx.font = `600 200px ${f}`;
++            ctx.textBaseline = "alphabetic";
++            ctx.fillText(info.etiqueta, 64, 268);
++            const x0 = 64 + ctx.measureText(info.etiqueta).width + 64;
++            ctx.fillStyle = PALETA.oroProfundo;
++            ctx.fillRect(x0 - 32, 96, 3, 192);
++            ctx.fillStyle = PALETA.textoCartel;
++            ctx.font = `600 84px ${f}`;
++            ctx.fillText(renglones(ctx, info.nombre, 1536 - x0 - 64, 1)[0], x0, 170);
++            ctx.fillStyle = PALETA.textoSuave;
++            ctx.font = `400 40px ${f}`;
++            renglones(ctx, info.bajada, 1536 - x0 - 64, 2).forEach((l, i) => ctx.fillText(l, x0, 240 + i * 52));
++          })
++      : null,
++    [f, piso],
++  );
++  const indicador = useTextura(
++    f
++      ? () =>
++          lienzo(256, 128, (ctx) => {
++            ctx.fillStyle = PALETA.negro;
++            ctx.fillRect(0, 0, 256, 128);
++            ctx.fillStyle = PALETA.oro;
++            ctx.font = `600 72px ${f}`;
++            ctx.textAlign = "center";
++            ctx.fillText(info.etiqueta, 128, 92);
++          })
++      : null,
++    [f, piso],
++  );
++  const escalera = useTextura(
++    f
++      ? () =>
++          lienzo(512, 96, (ctx) => {
++            ctx.fillStyle = PALETA.negro;
++            ctx.fillRect(0, 0, 512, 96);
++            ctx.fillStyle = PALETA.textoCartel;
++            ctx.font = `500 44px ${f}`;
++            ctx.textAlign = "center";
++            ctx.fillText("Escalera", 256, 64);
++          })
++      : null,
++    [f],
++  );
++  const bitacoraTex = useTextura(
++    f && piso === "direccion"
++      ? () =>
++          lienzo(1024, 640, (ctx) => {
++            ctx.fillStyle = PALETA.negro;
++            ctx.fillRect(0, 0, 1024, 640);
++            ctx.fillStyle = PALETA.oro;
++            ctx.font = `600 56px ${f}`;
++            ctx.fillText("Bitácora del Director", 56, 96);
++            ctx.font = `400 34px ${f}`;
++            const lineas = bitacora.length ? bitacora.slice(0, 6) : ["Todavía no hay movimientos registrados."];
++            let y = 180;
++            for (const l of lineas) {
++              ctx.fillStyle = PALETA.textoCartel;
++              const rs = renglones(ctx, l, 1024 - 112, 2);
++              rs.forEach((r) => {
++                if (y < 600) ctx.fillText(r, 56, y);
++                y += 44;
++              });
++              y += 14;
++            }
++            ctx.fillStyle = PALETA.textoSuave;
++            ctx.font = `400 28px ${f}`;
++            ctx.fillText("Acercate y apretá E para abrirla", 56, 612);
++          })
++      : null,
++    [f, piso, bitacora.join("\n")],
++  );
++  const okTex = useTextura(
++    f && piso === "direccion"
++      ? () =>
++          lienzo(768, 192, (ctx) => {
++            ctx.fillStyle = PALETA.negro;
++            ctx.fillRect(0, 0, 768, 192);
++            ctx.fillStyle = PALETA.oro;
++            ctx.font = `600 64px ${f}`;
++            ctx.fillText("Para tu OK", 40, 88);
++            ctx.fillStyle = PALETA.textoCartel;
++            ctx.font = `400 40px ${f}`;
++            ctx.fillText(paraTuOk === 1 ? "1 entrega espera tu decisión" : paraTuOk > 0 ? `${paraTuOk} entregas esperan tu decisión` : "Nada pendiente", 40, 152);
++          })
++      : null,
++    [f, piso, paraTuOk],
++  );
++  const directorioTex = useTextura(
++    f && piso === "lobby"
++      ? () =>
++          lienzo(1024, 1024, (ctx) => {
++            ctx.fillStyle = PALETA.negro;
++            ctx.fillRect(0, 0, 1024, 1024);
++            ctx.fillStyle = PALETA.oro;
++            ctx.font = `600 64px ${f}`;
++            ctx.fillText("Directorio", 64, 112);
++            const filas = [...directorio].reverse();
++            filas.forEach((d, i) => {
++              const y = 220 + i * 100;
++              ctx.fillStyle = PALETA.oro;
++              ctx.font = `600 48px ${f}`;
++              ctx.fillText(d.etiqueta, 64, y);
++              ctx.fillStyle = PALETA.textoCartel;
++              ctx.font = `500 44px ${f}`;
++              ctx.fillText(renglones(ctx, d.nombre, 520, 1)[0], 180, y);
++              ctx.fillStyle = PALETA.textoSuave;
++              ctx.font = `400 32px ${f}`;
++              ctx.textAlign = "right";
++              ctx.fillText(renglones(ctx, d.detalle, 300, 1)[0], 960, y);
++              ctx.textAlign = "left";
++              ctx.fillStyle = PALETA.grafito;
++              ctx.fillRect(64, y + 30, 896, 2);
++            });
++          })
++      : null,
++    [f, piso, directorio.map((d) => d.detalle).join("|")],
++  );
++  const mesas = useTextura(
++    f && planta.carteles.length
++      ? () =>
++          lienzo(1024, 128 * planta.carteles.length, (ctx) => {
++            planta.carteles.forEach((c, i) => {
++              ctx.fillStyle = PALETA.negro;
++              ctx.fillRect(0, i * 128, 1024, 128);
++              ctx.fillStyle = PALETA.oro;
++              ctx.fillRect(0, i * 128 + 124, 1024, 4);
++              ctx.fillStyle = PALETA.textoCartel;
++              ctx.font = `500 56px ${f}`;
++              ctx.textAlign = "center";
++              ctx.fillText(renglones(ctx, c.texto, 960, 1)[0], 512, i * 128 + 82);
++            });
++          })
++      : null,
++    [f, planta.carteles.map((c) => c.texto).join("|")],
++  );
++  const texturasMesa = useMemo(() => {
++    if (!mesas) return [];
++    return planta.carteles.map((_, i) => {
++      const t = mesas.clone();
++      t.repeat.set(1, 1 / planta.carteles.length);
++      t.offset.set(0, 1 - (i + 1) / planta.carteles.length);
++      t.needsUpdate = true;
++      return t;
++    });
++  }, [mesas, planta.carteles]);
++  useEffect(() => () => texturasMesa.forEach((t) => t.dispose()), [texturasMesa]);
++
++  const zAsc = (ASCENSOR.z0 + ASCENSOR.z1) / 2;
++  return (
++    <group>
++      <Cartel textura={grande} ancho={6} alto={1.5} posicion={[PLANTA.x0 + 0.12, 2.15, -4.6]} giro={Math.PI / 2} />
++      <Cartel textura={indicador} ancho={0.6} alto={0.3} posicion={[NUCLEO_X - 0.12, ALTO_TECHO - 0.4, zAsc]} giro={-Math.PI / 2} />
++      <Cartel textura={escalera} ancho={1.6} alto={0.3} posicion={[NUCLEO_X - 0.12, ALTO_TECHO - 0.25, (ESCALERA.z0 + ESCALERA.z1) / 2]} giro={-Math.PI / 2} />
++      {piso === "direccion" && (
++        <>
++          <Cartel textura={bitacoraTex} ancho={3.2} alto={2} posicion={[BITACORA.x + 0.12, 1.55, BITACORA.z]} giro={Math.PI / 2} alClic={() => alInteractuar({ tipo: "bitacora" })} />
++          <Cartel textura={okTex} ancho={1.6} alto={0.4} posicion={[BANDEJA_OK.x, 1.55, BANDEJA_OK.z + 0.1]} alClic={() => alInteractuar({ tipo: "para-tu-ok" })} />
++        </>
++      )}
++      {piso === "lobby" && <Cartel textura={directorioTex} ancho={3} alto={3} posicion={[DIRECTORIO.x, 1.75, DIRECTORIO.z + 0.12]} alClic={() => alInteractuar({ tipo: "directorio" })} />}
++      {planta.carteles.map((c, i) => (
++        <Cartel key={c.texto} textura={texturasMesa[i] ?? null} ancho={3.2} alto={0.4} posicion={[c.x, 2.55, c.z]} />
++      ))}
++    </group>
++  );
++}
++
++// --- Muebles del piso ----------------------------------------------------------------------------
++
++function Equipamiento({ piso, planta, mats, sombras, paraTuOk }: { piso: PisoTorreId; planta: PlantaPiso; mats: Mats; sombras: boolean; paraTuOk: number }) {
++  const { muebles, monitores, pantallas, carpetas, mostrador } = useMemo(() => {
++    const muebles: Mueble[] = decoracion(piso).map((d) => ({ m: d.m, x: d.x, z: d.z, r: d.r, y: d.y, s: d.s }));
++    const monitores: Caja3D[] = [];
++    const pantallas: Caja3D[] = [];
++    const carpetas: Caja3D[] = [];
++    const mostrador: Caja3D[] = [];
++    planta.mesas.forEach((m, i) => {
++      const p = planta.personas[i];
++      const fx = Math.sin(m.r);
++      const fz = Math.cos(m.r);
++      const alto = m.tipo === "director" ? 0.95 : m.tipo === "mostrador" ? 1.05 : 0.77;
++      if (m.tipo !== "mostrador") muebles.push({ m: "desk", x: m.x, z: m.z, r: m.r, s: m.tipo === "director" ? 1.25 : 1 });
++      muebles.push({ m: "chairDesk", x: p.x, z: p.z, r: m.r + ((i * 37) % 7) * 0.04 - 0.12 });
++      if (m.tipo === "escritorio") {
++        muebles.push({ m: "computerKeyboard", x: m.x - fx * 0.16, z: m.z - fz * 0.16, y: alto, r: m.r });
++        muebles.push({ m: "computerMouse", x: m.x - fx * 0.18 + fz * 0.35, z: m.z - fz * 0.18 - fx * 0.35, y: alto, r: m.r });
++      } else if (m.tipo === "director") muebles.push({ m: "laptop", x: m.x - fx * 0.1, z: m.z - fz * 0.1, y: alto, r: m.r });
++      // Monitor: pie, brazo y marco; la pantalla se enciende con el color del estado.
++      if (m.tipo !== "director") {
++        const mx = m.x + fx * 0.2;
++        const mz = m.z + fz * 0.2;
++        monitores.push({ p: [mx, alto + 0.01, mz], s: [0.22, 0.02, 0.16], r: m.r });
++        monitores.push({ p: [mx, alto + 0.15, mz + fz * 0.02], s: [0.05, 0.28, 0.05], r: m.r });
++        monitores.push({ p: [mx, alto + 0.36, mz], s: [0.58, 0.36, 0.035], r: m.r });
++        pantallas.push({ p: [mx - fx * 0.02, alto + 0.36, mz - fz * 0.02], s: [0.54, 0.32, 0.01], r: m.r, c: colorPantalla(m.estado) });
++      }
++      if (m.estado === "esperando_ok") carpetas.push({ p: [m.x - fx * 0.05 - fz * 0.45, alto + 0.03, m.z - fz * 0.05 + fx * 0.45], s: [0.34, 0.04, 0.26], r: m.r + 0.2 });
++    });
++    if (piso === "lobby") {
++      const { x, z, ancho } = MOSTRADOR;
++      mostrador.push({ p: [x, 0.52, z], s: [ancho, 1.04, 0.8] });
++      mostrador.push({ p: [x, 1.07, z + 0.05], s: [ancho + 0.1, 0.06, 0.95] });
++    }
++    if (piso === "direccion") {
++      const n = Math.min(paraTuOk, 14);
++      for (let k = 0; k < n; k++) carpetas.push({ p: [BANDEJA_OK.x - 0.2 + (k % 2) * 0.42, 0.86 + Math.floor(k / 2) * 0.045, BANDEJA_OK.z - 0.05], s: [0.34, 0.035, 0.26], r: (k % 3) * 0.06 });
++    }
++    return { muebles, monitores, pantallas, carpetas, mostrador };
++  }, [piso, planta, paraTuOk]);
++
++  return (
++    <group>
++      <MueblesKenney items={muebles} sombra={sombras} />
++      <Cajas items={monitores} material={mats.negro} sombra={sombras} />
++      <Cajas items={pantallas} material={mats.pantalla} />
++      <Cajas items={carpetas} material={mats.carpeta} sombra={sombras} />
++      {mostrador.length > 0 && (
++        <>
++          <Cajas items={mostrador.slice(0, 1)} material={mats.madera} sombra={sombras} />
++          <Cajas items={mostrador.slice(1)} material={mats.oro} />
++        </>
++      )}
++    </group>
++  );
++}
++
++// --- Personas -------------------------------------------------------------------------------------
++
++const Persona = memo(function Persona({
++  p,
++  escena,
++  clips,
++  sombra,
++  reducido,
++  tRef,
++  hover,
++  alElegir,
++}: {
++  p: PersonaTorre;
++  escena: THREE.Object3D;
++  clips: THREE.AnimationClip[];
++  sombra: boolean;
++  reducido: boolean;
++  tRef: MutableRefObject<number>;
++  hover: MutableRefObject<string | null>;
++  alElegir: (p: PersonaTorre) => void;
++}) {
++  const { modelo, mixer, huesos } = useMemo(() => {
++    const m = clonarConEsqueleto(escena) as THREE.Object3D;
++    m.traverse((o) => {
++      const mesh = o as THREE.SkinnedMesh;
++      if (!mesh.isMesh) return;
++      mesh.castShadow = sombra;
++      mesh.receiveShadow = true;
++      mesh.frustumCulled = false;
++      const mats = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((mt) => {
++        const c = (mt as THREE.MeshStandardMaterial).clone();
++        if (/shirt|vest/i.test(c.name)) c.color = new THREE.Color(p.camisa);
++        c.roughness = 0.78;
++        return c;
++      });
++      mesh.material = Array.isArray(mesh.material) ? mats : mats[0];
++    });
++    const mixer = new THREE.AnimationMixer(m);
++    const clip = clips.find((x) => x.name === "SitDown");
++    if (clip) {
++      const a = mixer.clipAction(clip);
++      a.setLoop(THREE.LoopOnce, 1);
++      a.clampWhenFinished = true;
++      a.play();
++      a.time = clip.duration - 0.001;
++    }
++    mixer.update(0.001);
++    const huesos: Record<string, THREE.Object3D | undefined> = {};
++    for (const n of ["UpperArm.L", "UpperArm.R", "LowerArm.L", "LowerArm.R", "Head", "Torso"]) huesos[n] = m.getObjectByName(n);
++    return { modelo: m, mixer, huesos };
++  }, [escena, clips, p.camisa, sombra]);
++
++  useEffect(
++    () => () => {
++      mixer.stopAllAction();
++      modelo.traverse((o) => {
++        const mesh = o as THREE.Mesh;
++        if (!mesh.isMesh) return;
++        (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((x) => x.dispose());
++      });
++    },
++    [mixer, modelo],
++  );
++
++  const semilla = useMemo(() => (Math.abs(Math.round(p.x * 13 + p.z * 7)) % 17) * 0.37, [p.x, p.z]);
++  useFrame(() => {
++    // La pose sentada se vuelve a aplicar cada cuadro (0 s) y encima se suman los gestos de trabajo.
++    mixer.update(0);
++    const t = reducido ? 0 : tRef.current;
++    const anim = !reducido;
++    const brazo = (n: string, v: number) => {
++      const h = huesos[n];
++      if (h) h.rotation.x += v;
++    };
++    if (p.pose === "tipeando") {
++      brazo("UpperArm.L", -0.55);
++      brazo("UpperArm.R", -0.55);
++      brazo("LowerArm.L", -0.5 + (anim ? Math.sin(t * 14 + semilla) * 0.09 : 0));
++      brazo("LowerArm.R", -0.5 + (anim ? Math.sin(t * 13 + semilla + 1.7) * 0.09 : 0));
++      if (huesos.Head && anim) huesos.Head.rotation.x += Math.sin(t * 1.3 + semilla) * 0.05;
++    } else if (p.pose === "leyendo") {
++      brazo("UpperArm.L", -0.35);
++      brazo("UpperArm.R", -0.35);
++      brazo("LowerArm.L", -0.7);
++      brazo("LowerArm.R", -0.7);
++      if (huesos.Head) {
++        huesos.Head.rotation.x += 0.18;
++        if (anim) huesos.Head.rotation.y += Math.sin(t * 0.7 + semilla) * 0.16;
++      }
++    } else if (p.pose === "con_carpeta") {
++      brazo("UpperArm.R", -0.45);
++      brazo("LowerArm.R", -0.6);
++      if (huesos.Head) huesos.Head.rotation.x += 0.08;
++    } else {
++      if (huesos.Torso) huesos.Torso.rotation.x -= 0.1;
++      if (huesos.Head && anim) huesos.Head.rotation.y += Math.sin(t * 0.25 + semilla) * 0.3;
++    }
++  });
++
++  const fx = Math.sin(p.r);
++  const fz = Math.cos(p.r);
++  return (
++    <group position={[p.x + fx * 0.4, -0.05, p.z + fz * 0.4]} rotation={[0, p.r, 0]}>
++      <primitive object={modelo} scale={ESCALA_PJ} />
++      {/* Zona de toque: un cilindro invisible, más fácil de acertar que la malla animada. */}
++      <mesh
++        position={[0, 0.9, 0]}
++        onClick={(e: ThreeEvent<MouseEvent>) => {
++          if (e.delta > 6) return;
++          e.stopPropagation();
++          alElegir(p);
++        }}
++        onPointerOver={(e) => {
++          e.stopPropagation();
++          hover.current = p.id;
++          document.body.style.cursor = "pointer";
++        }}
++        onPointerOut={() => {
++          if (hover.current === p.id) hover.current = null;
++          document.body.style.cursor = "";
++        }}
++      >
++        <cylinderGeometry args={[0.45, 0.45, 1.8, 10]} />
++        <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
++      </mesh>
++    </group>
++  );
++});
++
++function Personas({ personas, sombra, reducido, hover, alElegir }: { personas: PersonaTorre[]; sombra: boolean; reducido: boolean; hover: MutableRefObject<string | null>; alElegir: (p: PersonaTorre) => void }) {
++  const modelos = useGLTF(MODELOS_PERSONAJE.map(RUTA), false, false);
++  const anim = useGLTF(RUTA_ANIM, false, false);
++  const tRef = useRef(0);
++  useFrame((_, dt) => {
++    tRef.current += Math.min(dt, 0.05);
++  });
++  return (
++    <group>
++      {personas.map((p) => (
++        <Persona key={p.id} p={p} escena={modelos[p.modelo].scene} clips={anim.animations} sombra={sombra} reducido={reducido} tRef={tRef} hover={hover} alElegir={alElegir} />
++      ))}
++    </group>
++  );
++}
++
++/** Una sola etiqueta flotante: la del agente que tenés cerca o bajo el puntero. */
++function Etiqueta({ personas, objetivo }: { personas: PersonaTorre[]; objetivo: MutableRefObject<string | null> }) {
++  const g = useRef<THREE.Group>(null);
++  const caja = useRef<HTMLDivElement>(null);
++  const nombre = useRef<HTMLElement>(null);
++  const estado = useRef<HTMLSpanElement>(null);
++  const punto = useRef<HTMLElement>(null);
++  const ultimo = useRef<string | null | undefined>(undefined);
++  const porId = useMemo(() => new Map(personas.map((p) => [p.id, p])), [personas]);
++  useEffect(() => {
++    ultimo.current = undefined;
++  }, [porId]);
++  useFrame(() => {
++    const id = objetivo.current;
++    if (id === ultimo.current) return;
++    ultimo.current = id;
++    const p = id ? porId.get(id) : undefined;
++    if (!caja.current) return;
++    caja.current.style.display = p ? "" : "none";
++    if (!p) return;
++    if (nombre.current) nombre.current.textContent = p.nombre;
++    if (estado.current) estado.current.textContent = ETIQUETA_ESTADO_AGENTE[p.estado];
++    if (punto.current) punto.current.style.background = COLOR_ESTADO_AGENTE[p.estado];
++    g.current?.position.set(p.x + Math.sin(p.r) * 0.4, 1.78, p.z + Math.cos(p.r) * 0.4);
++  });
++  return (
++    <group ref={g}>
++      <Html center zIndexRange={[20, 0]} style={{ pointerEvents: "none" }}>
++        <div ref={caja} className="tr-etiqueta" style={{ display: "none" }}>
++          <i ref={punto} aria-hidden="true" />
++          <b ref={nombre} />
++          <span ref={estado} />
++        </div>
++      </Html>
++    </group>
++  );
++}
++
++// --- Recorrido en primera persona ---------------------------------------------------------------
++
++function esCampo(el: EventTarget | null): boolean {
++  return el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(el.tagName));
++}
++
++function Recorrido({
++  planta,
++  entrada,
++  pausado,
++  joystick,
++  contenedor,
++  hover,
++  objetivo,
++  destino,
++  alCambiarCercania,
++  alInteractuar,
++}: {
++  planta: PlantaPiso;
++  entrada: PuntoDeVistaTorre;
++  pausado: boolean;
++  joystick: MutableRefObject<Joystick>;
++  contenedor: MutableRefObject<HTMLElement | null>;
++  hover: MutableRefObject<string | null>;
++  objetivo: MutableRefObject<string | null>;
++  destino: MutableRefObject<[number, number] | null>;
++  alCambiarCercania: (c: Cercania) => void;
++  alInteractuar: (c: Cercania, alternativa?: boolean) => void;
++}) {
++  const { camera, gl } = useThree();
++  const pos = useRef<PuntoDeVistaTorre>({ ...entrada });
++  const teclas = useRef(new Set<string>());
++  const cerca = useRef<Cercania>(null);
++  const clave = useRef("");
++  const pausa = useRef(pausado);
++  const avisos = useRef({ alCambiarCercania, alInteractuar });
++  useEffect(() => {
++    pausa.current = pausado;
++    if (pausado) teclas.current.clear();
++  }, [pausado]);
++  useEffect(() => {
++    avisos.current = { alCambiarCercania, alInteractuar };
++  }, [alCambiarCercania, alInteractuar]);
++  useEffect(() => {
++    pos.current = { ...entrada };
++    destino.current = null;
++    clave.current = "\u0000";
++  }, [entrada, destino]);
++
++  useEffect(() => {
++    camera.rotation.order = "YXZ";
++    const enEscena = () => {
++      const a = document.activeElement;
++      return !a || a === document.body || !!contenedor.current?.contains(a);
++    };
++    const abajo = (e: KeyboardEvent) => {
++      if (pausa.current || e.metaKey || e.ctrlKey || e.altKey || !enEscena()) return;
++      const k = e.key.toLowerCase();
++      if (k === "e" || k === "q") {
++        if (esCampo(e.target) && (e.target as HTMLElement).tagName !== "BUTTON") return;
++        if (cerca.current) {
++          e.preventDefault();
++          avisos.current.alInteractuar(cerca.current, k === "q");
++        }
++        return;
++      }
++      if (esCampo(e.target)) return;
++      if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"].includes(k)) {
++        teclas.current.add(k);
++        if (k.startsWith("arrow")) e.preventDefault();
++      }
++    };
++    const arriba = (e: KeyboardEvent) => teclas.current.delete(e.key.toLowerCase());
++    const soltarTodo = () => teclas.current.clear();
++    window.addEventListener("keydown", abajo);
++    window.addEventListener("keyup", arriba);
++    window.addEventListener("blur", soltarTodo);
++    // Arrastrar para mirar (mouse o dedo).
++    const el = gl.domElement;
++    let arrastre: { x: number; y: number; id: number } | null = null;
++    const pd = (e: PointerEvent) => {
++      arrastre = { x: e.clientX, y: e.clientY, id: e.pointerId };
++    };
++    const pm = (e: PointerEvent) => {
++      if (!arrastre || arrastre.id !== e.pointerId || pausa.current) return;
++      const dx = e.clientX - arrastre.x;
++      const dy = e.clientY - arrastre.y;
++      arrastre.x = e.clientX;
++      arrastre.y = e.clientY;
++      const k = e.pointerType === "touch" ? 0.006 : 0.004;
++      pos.current.yaw += dx * k;
++      pos.current.pitch = Math.max(-0.7, Math.min(0.5, pos.current.pitch + dy * k));
++    };
++    const pu = () => {
++      arrastre = null;
++    };
++    el.addEventListener("pointerdown", pd);
++    window.addEventListener("pointermove", pm);
++    window.addEventListener("pointerup", pu);
++    window.addEventListener("pointercancel", pu);
++    return () => {
++      window.removeEventListener("keydown", abajo);
++      window.removeEventListener("keyup", arriba);
++      window.removeEventListener("blur", soltarTodo);
++      el.removeEventListener("pointerdown", pd);
++      window.removeEventListener("pointermove", pm);
++      window.removeEventListener("pointerup", pu);
++      window.removeEventListener("pointercancel", pu);
++    };
++  }, [camera, gl, contenedor]);
++
++  useFrame((_, delta) => {
++    const dt = Math.min(delta, 0.05);
++    const p = pos.current;
++    const tk = teclas.current;
++    let f = 0;
++    let s = 0;
++    if (!pausa.current) {
++      if (tk.has("w") || tk.has("arrowup")) f += 1;
++      if (tk.has("s") || tk.has("arrowdown")) f -= 1;
++      if (tk.has("a")) s -= 1;
++      if (tk.has("d")) s += 1;
++      if (tk.has("arrowleft")) p.yaw += dt * 1.8;
++      if (tk.has("arrowright")) p.yaw -= dt * 1.8;
++      const j = joystick.current;
++      if (Math.abs(j.x) > 0.08 || Math.abs(j.y) > 0.08) {
++        f += -j.y;
++        s += j.x;
++      }
++    }
++    if (f || s) destino.current = null;
++    const vel = tk.has("shift") ? VEL_CORRER : VEL;
++    let dx = 0;
++    let dz = 0;
++    if (destino.current && !pausa.current) {
++      const [tx, tz] = destino.current;
++      const ddx = tx - p.x;
++      const ddz = tz - p.z;
++      const d = Math.hypot(ddx, ddz);
++      if (d < 0.2) destino.current = null;
++      else {
++        const paso = Math.min(d, vel * dt);
++        dx = (ddx / d) * paso;
++        dz = (ddz / d) * paso;
++        const yawObjetivo = Math.atan2(-ddx, -ddz);
++        let g = yawObjetivo - p.yaw;
++        g = Math.atan2(Math.sin(g), Math.cos(g));
++        p.yaw += g * Math.min(1, dt * 5);
++      }
++    } else if (f || s) {
++      const n = Math.hypot(f, s) || 1;
++      const fx = -Math.sin(p.yaw);
++      const fz = -Math.cos(p.yaw);
++      const rx = Math.cos(p.yaw);
++      const rz = -Math.sin(p.yaw);
++      dx = ((fx * f + rx * s) / n) * vel * dt;
++      dz = ((fz * f + rz * s) / n) * vel * dt;
++    }
++    if (dx || dz) {
++      const [nx, nz] = caminar(p.x, p.z, dx, dz, planta.cajas);
++      if (destino.current && Math.hypot(nx - p.x, nz - p.z) < 1e-4) destino.current = null;
++      p.x = nx;
++      p.z = nz;
++    }
++    camera.position.set(p.x, ALTURA_OJOS, p.z);
++    camera.rotation.set(p.pitch, p.yaw, 0);
++
++    const c = queHayCerca(p.x, p.z, p.yaw, planta);
++    const k = claveCercania(c);
++    if (k !== clave.current) {
++      clave.current = k;
++      cerca.current = c;
++      avisos.current.alCambiarCercania(c);
++    }
++    objetivo.current = hover.current ?? (c?.tipo === "agente" ? c.persona.id : null);
++  });
++  return null;
++}
++
++// --- Luces y posproceso ---------------------------------------------------------------------------
++
++function Luces({ calidad, sombras }: { calidad: CalidadEscena; sombras: boolean }) {
++  const puntos = calidad === "baja" ? [[-6, 0], [4, 0]] : [[-11, -5], [-3, -5], [5, -5], [-11, 5], [-3, 5], [5, 5]];
++  return (
++    <>
++      <hemisphereLight args={[PALETA.luzRelleno, PALETA.luzSuelo, 0.9]} />
++      <ambientLight intensity={0.12} />
++      <directionalLight
++        position={[-6, 14, 6]}
++        intensity={1.1}
++        color={PALETA.luzCalida}
++        castShadow={sombras}
++        shadow-mapSize={[2048, 2048]}
++        shadow-bias={-0.0004}
++        shadow-normalBias={0.03}
++        shadow-radius={4}
++        shadow-camera-left={-17}
++        shadow-camera-right={17}
++        shadow-camera-top={12}
++        shadow-camera-bottom={-12}
++        shadow-camera-near={1}
++        shadow-camera-far={40}
++      />
++      {puntos.map(([x, z]) => (
++        <pointLight key={`${x}:${z}`} position={[x, ALTO_TECHO - 0.3, z]} intensity={9} distance={11} decay={2} color={PALETA.luzCalida} />
++      ))}
++    </>
++  );
++}
++
++function Efectos({ calidad }: { calidad: CalidadEscena }) {
++  const { gl, scene, camera, size } = useThree();
++  const composer = useMemo(() => {
++    const c = new EffectComposer(gl);
++    c.addPass(new RenderPass(scene, camera));
++    if (calidad === "alta") {
++      const ao = new GTAOPass(scene, camera, size.width, size.height);
++      ao.updateGtaoMaterial({ radius: 0.4, distanceExponent: 1.6, thickness: 1.1, scale: 1, samples: 12 });
++      ao.blendIntensity = 0.8;
++      c.addPass(ao);
++    }
++    c.addPass(new UnrealBloomPass(new THREE.Vector2(size.width, size.height), 0.28, 0.45, 0.9));
++    c.addPass(new OutputPass());
++    return c;
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [gl, scene, camera, calidad]);
++  useEffect(() => {
++    composer.setPixelRatio(gl.getPixelRatio());
++    composer.setSize(size.width, size.height);
++  }, [composer, size, gl]);
++  useEffect(() => () => composer.dispose(), [composer]);
++  useFrame((_, dt) => composer.render(dt), 1);
++  return null;
++}
++
++// --- Carga y fallas -------------------------------------------------------------------------------
++
++function Listo({ alListo }: { alListo: () => void }) {
++  const n = useRef(0);
++  useFrame(() => {
++    if (n.current > 3) return;
++    n.current++;
++    if (n.current > 3) alListo();
++  });
++  return null;
++}
++
++function Progreso() {
++  const { progress, active } = useProgress();
++  if (!active) return null;
++  return (
++    <div className="tr-progreso" role="status" aria-live="polite">
++      <span>Armando el piso</span>
++      <b>{Math.round(progress)} %</b>
++      <i aria-hidden="true" style={{ transform: `scaleX(${Math.max(0.04, progress / 100)})` }} />
++    </div>
++  );
++}
++
++function VigiaContexto({ alPerder }: { alPerder: () => void }) {
++  const gl = useThree((s) => s.gl);
++  const aviso = useRef(alPerder);
++  useEffect(() => {
++    aviso.current = alPerder;
++  }, [alPerder]);
++  useEffect(() => {
++    const el = gl.domElement;
++    const perdido = (e: Event) => {
++      e.preventDefault();
++      aviso.current();
++    };
++    el.addEventListener("webglcontextlost", perdido);
++    return () => el.removeEventListener("webglcontextlost", perdido);
++  }, [gl]);
++  return null;
++}
++
++class Barrera extends Component<{ alFallar: () => void; children: ReactNode }, { error: boolean }> {
++  state = { error: false };
++  static getDerivedStateFromError() {
++    return { error: true };
++  }
++  componentDidCatch() {
++    this.props.alFallar();
++  }
++  render() {
++    return this.state.error ? null : this.props.children;
++  }
++}
++
++// --- Escena -----------------------------------------------------------------------------------------
++
++function Escena(props: Torre3DProps & { calidad: CalidadEscena }) {
++  const { piso, planta, entrada, calidad, reducido, pausado, paraTuOk, bitacora, directorio, joystick, contenedor, alCambiarCercania, alInteractuar, alElegirPersona, alListo } = props;
++  const mats = useMateriales();
++  const familia = useFamilia();
++  const hover = useRef<string | null>(null);
++  const objetivo = useRef<string | null>(null);
++  const destino = useRef<[number, number] | null>(null);
++  const sombras = calidad !== "baja";
++  return (
++    <>
++      <Luces calidad={calidad} sombras={sombras} />
++      <Recorrido
++        planta={planta}
++        entrada={entrada}
++        pausado={pausado}
++        joystick={joystick}
++        contenedor={contenedor}
++        hover={hover}
++        objetivo={objetivo}
++        destino={destino}
++        alCambiarCercania={alCambiarCercania}
++        alInteractuar={alInteractuar}
++      />
++      <Suspense fallback={null}>
++        <Arquitectura piso={piso} mats={mats} sombras={sombras} alTocarPiso={(x, z) => (destino.current = [x, z])} />
++        <Carteles piso={piso} planta={planta} familia={familia} paraTuOk={paraTuOk} bitacora={bitacora} directorio={directorio} alInteractuar={alInteractuar} />
++        <Equipamiento piso={piso} planta={planta} mats={mats} sombras={sombras} paraTuOk={paraTuOk} />
++        <Personas personas={planta.personas} sombra={calidad === "alta"} reducido={reducido} hover={hover} alElegir={alElegirPersona} />
++        <Etiqueta personas={planta.personas} objetivo={objetivo} />
++        <Listo alListo={alListo} />
++      </Suspense>
++      {calidad !== "baja" && <Efectos calidad={calidad} />}
++    </>
++  );
++}
++
++export default function Torre3D(props: Torre3DProps) {
++  const [calidad, setCalidad] = useState<CalidadEscena>(props.calidad);
++  return (
++    <div className="tr-lienzo">
++      <div className="tr-lienzo-gl" aria-hidden="true">
++      <Barrera alFallar={props.alFallar}>
++        <Canvas
++          shadows={calidad !== "baja" ? "soft" : false}
++          dpr={calidad === "baja" ? 1 : [1, 1.5]}
++          frameloop={props.activa ? "always" : "never"}
++          camera={{ fov: 68, near: 0.08, far: 80, position: [props.entrada.x, ALTURA_OJOS, props.entrada.z] }}
++          gl={{ antialias: calidad !== "alta", powerPreference: "high-performance", toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.05 }}
++          onCreated={({ scene }) => {
++            scene.background = new THREE.Color(PALETA.fondo);
++            scene.fog = new THREE.Fog(PALETA.niebla, 18, 46);
++          }}
++        >
++          <VigiaContexto alPerder={props.alPerderContexto} />
++          <PerformanceMonitor onDecline={() => setCalidad((c) => (c === "alta" ? "media" : "baja"))} flipflops={2} />
++          <Escena {...props} calidad={calidad} />
++        </Canvas>
++      </Barrera>
++      </div>
++      <Progreso />
++    </div>
++  );
++}
++
++for (const m of MODELOS_PERSONAJE) useGLTF.preload(RUTA(m), false, false);
++useGLTF.preload(RUTA_ANIM, false, false);
+diff --git a/src/components/oficina/torre-oficina.tsx b/src/components/oficina/torre-oficina.tsx
+new file mode 100644
+index 00000000..943b70e1
+--- /dev/null
++++ b/src/components/oficina/torre-oficina.tsx
+@@ -0,0 +1,897 @@
++"use client";
++
++/**
++ * La Oficina como un edificio que se recorre (12/12, pedido del dueño). Una sola vista, sin pestañas:
++ * entrás por la recepción de planta baja, caminás (WASD o flechas; en el celular, joystick o tocar el
++ * piso), tomás el ascensor o la escalera y en cada piso está su departamento con toda su gente,
++ * trabajando según su estado real. Te acercás a alguien y apretás E (o lo tocás) para ver quién es,
++ * qué está haciendo, su última entrega y pedirle algo. La bitácora del Director y el tablero de la
++ * empresa viven en el piso de Dirección y en el cajón lateral, a un botón desde cualquier piso.
++ *
++ * Interfaz 2D: movimientos de 150–200 ms (entrada ease-out, salida ease-in), solo transform y
++ * opacity, y sin movimiento con «reducir movimiento». Sin WebGL, el plano del edificio muestra a los
++ * mismos agentes y abre el mismo panel.
++ */
++import dynamic from "next/dynamic";
++import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
++import type { EstadoEmpresa as EstadoMotor } from "@/lib/oficina/empresa/tipos";
++import type { ResultadoEnvio } from "@/components/oficina/edificio-oficina";
++import { cargarConReintento, clasificarGPU, elegirModoInicial, type CalidadEscena } from "@/lib/oficina/capacidad";
++import { respuestaDelEdificio } from "@/lib/oficina/chat-edificio";
++import { pisoDeArea, type GastoEmpresa } from "@/lib/oficina/edificio-datos";
++import { entregasParaOk } from "@/lib/oficina/panel";
++import { SUGERENCIAS, enlaceJarvis, iniciales, type Pregunta } from "@/lib/oficina/recorrido";
++import { colasDeTareas, type Area, type TareaOficina } from "@/lib/oficina/reglas";
++import {
++  COLOR_ESTADO_AGENTE,
++  ENTRADA_LOBBY,
++  ETIQUETA_ESTADO_AGENTE,
++  PISOS_TORRE,
++  SALIDA_ASCENSOR,
++  SALIDA_ESCALERA,
++  agenteParaChat,
++  agentesDePisoTorre,
++  estadoTorre,
++  nombreCompleto,
++  pisoTorre,
++  pisoVecino,
++  plantaDePiso,
++  resumenPiso,
++  ultimaEntrega,
++  type AgenteTorre,
++  type Cercania,
++  type PersonaTorre,
++  type PisoTorreId,
++  type PuntoDeVistaTorre,
++} from "@/lib/oficina/torre";
++import type { Joystick, LineaPiso } from "@/components/oficina/torre-3d";
++
++const Torre3D = dynamic(() => cargarConReintento(() => import("@/components/oficina/torre-3d")), {
++  ssr: false,
++  loading: () => (
++    <div className="tr-progreso" role="status">
++      <span>Abriendo el edificio…</span>
++    </div>
++  ),
++});
++
++type Cajon = "ok" | "empresa" | "tareas" | "nueva";
++
++const PESTANAS: { id: Cajon; texto: string }[] = [
++  { id: "ok", texto: "Para tu OK" },
++  { id: "empresa", texto: "Empresa y bitácora" },
++  { id: "tareas", texto: "Tareas" },
++  { id: "nueva", texto: "Nueva tarea" },
++];
++
++export interface TorreOficinaProps {
++  sector: Area | null;
++  tareas: TareaOficina[];
++  gasto: GastoEmpresa | null;
++  motor: EstadoMotor | null;
++  renderEnMarcha: (t: TareaOficina) => ReactNode;
++  renderAprobar: (t: TareaOficina) => ReactNode;
++  renderFormulario: (sala: Area | null) => ReactNode;
++  alMandarAAgente: (area: Area, nombre: string, texto: string) => Promise<ResultadoEnvio>;
++  /** Cifras de la mesa de entrada y «Arrancar ahora». */
++  resumen: ReactNode;
++  /** Tablero de tareas de la Oficina. */
++  tablero: ReactNode;
++  /** Tablero de la empresa, con la bitácora del Director. */
++  empresa: ReactNode;
++}
++
++function detectarWebGL(): { ok: boolean; renderer: string | null } {
++  try {
++    const c = document.createElement("canvas");
++    const gl = c.getContext("webgl2");
++    if (!gl) return { ok: false, renderer: null };
++    const info = gl.getExtension("WEBGL_debug_renderer_info");
++    const renderer = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? "") || null;
++    gl.getExtension("WEBGL_lose_context")?.loseContext();
++    return { ok: true, renderer };
++  } catch {
++    return { ok: false, renderer: null };
++  }
++}
++
++function hace(iso: string | null): string {
++  if (!iso) return "";
++  const min = Math.round((Date.now() - Date.parse(iso)) / 60000);
++  if (!Number.isFinite(min)) return "";
++  if (min < 1) return "recién";
++  if (min < 60) return `hace ${min} min`;
++  const h = Math.round(min / 60);
++  return h < 24 ? `hace ${h} h` : `hace ${Math.round(h / 24)} d`;
++}
++
++function pisoDeSector(area: Area | null): PisoTorreId {
++  if (!area) return "lobby";
++  if (area === "bots") return "captacion";
++  if (area === "asistente") return "lobby";
++  return pisoDeArea(area);
++}
++
++/** Atrapa el foco en un panel abierto, cierra con Esc y devuelve el foco a quien lo abrió. */
++function useDialogo(abierto: boolean, ref: RefObject<HTMLElement | null>, alCerrar: () => void) {
++  const cerrar = useRef(alCerrar);
++  useEffect(() => {
++    cerrar.current = alCerrar;
++  }, [alCerrar]);
++  useEffect(() => {
++    if (!abierto) return;
++    const previo = document.activeElement as HTMLElement | null;
++    const el = ref.current;
++    const enfocables = () => Array.from(el?.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], textarea, input, select, [tabindex]:not([tabindex="-1"])') ?? []);
++    const id = window.setTimeout(() => (el?.querySelector<HTMLElement>("[data-foco]") ?? enfocables()[0])?.focus(), 0);
++    const tecla = (e: KeyboardEvent) => {
++      if (e.key === "Escape") {
++        e.preventDefault();
++        e.stopPropagation();
++        cerrar.current();
++        return;
++      }
++      if (e.key !== "Tab") return;
++      const l = enfocables();
++      if (!l.length) return;
++      const primero = l[0];
++      const ultimo = l[l.length - 1];
++      if (e.shiftKey && document.activeElement === primero) {
++        e.preventDefault();
++        ultimo.focus();
++      } else if (!e.shiftKey && document.activeElement === ultimo) {
++        e.preventDefault();
++        primero.focus();
++      }
++    };
++    el?.addEventListener("keydown", tecla);
++    return () => {
++      window.clearTimeout(id);
++      el?.removeEventListener("keydown", tecla);
++      if (previo && document.contains(previo)) previo.focus();
++    };
++  }, [abierto, ref]);
++}
++
++function Punto({ estado }: { estado: AgenteTorre["estado"] }) {
++  return <i className="tr-punto" aria-hidden="true" style={{ background: COLOR_ESTADO_AGENTE[estado] }} />;
++}
++
++// --- Panel del agente -----------------------------------------------------------------------------
++
++interface Mensaje {
++  de: "vos" | "agente";
++  texto: string;
++}
++
++function PanelAgente({
++  agente,
++  abierto,
++  tareas,
++  motor,
++  alCerrar,
++  alMandar,
++}: {
++  agente: AgenteTorre | null;
++  abierto: boolean;
++  tareas: TareaOficina[];
++  motor: EstadoMotor | null;
++  alCerrar: () => void;
++  alMandar: TorreOficinaProps["alMandarAAgente"];
++}) {
++  const ref = useRef<HTMLElement>(null);
++  const titulo = useId();
++  useDialogo(abierto, ref, alCerrar);
++  const [charla, setCharla] = useState<Record<string, Mensaje[]>>({});
++  const [texto, setTexto] = useState("");
++  const [enviando, setEnviando] = useState(false);
++  const [resultado, setResultado] = useState<ResultadoEnvio | null>(null);
++  const idAgente = agente?.id ?? "";
++  useEffect(() => {
++    setTexto("");
++    setResultado(null);
++  }, [idAgente]);
++  const entrega = useMemo(() => (agente ? ultimaEntrega(agente, tareas, motor) : null), [agente, tareas, motor]);
++  const mensajes = charla[idAgente] ?? [];
++  const nombre = agente ? nombreCompleto(agente) : "";
++
++  const preguntar = (p: Pregunta, t: string) => {
++    if (!agente) return;
++    const r = respuestaDelEdificio(agenteParaChat(agente), p) ?? "Este puesto no recibe pedidos directos: hablalo con el Director.";
++    setCharla((c) => ({ ...c, [agente.id]: [...(c[agente.id] ?? []), { de: "vos" as const, texto: t }, { de: "agente" as const, texto: r }].slice(-8) }));
++  };
++
++  const mandar = async (e: React.FormEvent) => {
++    e.preventDefault();
++    if (!agente?.area || enviando) return;
++    if (!texto.trim()) return setResultado({ ok: false, texto: "Escribí el pedido antes de mandarlo." });
++    setEnviando(true);
++    setResultado(null);
++    const r = await alMandar(agente.area, nombre, texto);
++    setEnviando(false);
++    setResultado(r);
++    if (r.ok) setTexto("");
++  };
++
++  return (
++    <aside ref={ref} className="tr-panel" data-abierto={abierto} role="dialog" aria-modal="true" aria-labelledby={titulo} aria-hidden={!abierto} inert={!abierto}>
++      {agente && (
++        <>
++          <header className="tr-panel-cab">
++            <span className="tr-avatar" aria-hidden="true">
++              {iniciales(agente.nombre)}
++            </span>
++            <div>
++              <h2 id={titulo}>{nombre}</h2>
++              <p className="tr-sec">{agente.rol}</p>
++            </div>
++            <button type="button" className="tr-btn tr-btn-sec" onClick={alCerrar} data-foco>
++              Cerrar
++            </button>
++          </header>
++          <div className="tr-panel-cuerpo">
++            <p className="tr-estado">
++              <Punto estado={agente.estado} />
++              <b>{ETIQUETA_ESTADO_AGENTE[agente.estado]}</b>
++              <span className="tr-meta">
++                Piso {pisoTorre(agente.piso).etiqueta} · {pisoTorre(agente.piso).nombre}
++                {agente.equipo > 1 ? ` · equipo de ${agente.equipo}` : ""}
++              </span>
++            </p>
++            <section className="tr-bloque" aria-label="Qué está haciendo">
++              <h3>Qué está haciendo</h3>
++              <p>{agente.tarea ?? (agente.estado === "en_pausa" ? "Nada ahora. Está libre para lo que le pidas." : "Sin tarea con título.")}</p>
++            </section>
++            <section className="tr-bloque" aria-label="Última entrega">
++              <h3>Última entrega</h3>
++              {entrega ? (
++                <p>
++                  {entrega.titulo}
++                  <span className="tr-meta">
++                    {" "}
++                    · {entrega.estado}
++                    {entrega.at ? ` · ${hace(entrega.at)}` : ""}
++                  </span>
++                </p>
++              ) : (
++                <p className="tr-sec">Todavía no entregó nada.</p>
++              )}
++            </section>
++            <section className="tr-bloque" aria-label="Preguntas rápidas">
++              <h3>Preguntale</h3>
++              <div className="tr-sugerencias">
++                {SUGERENCIAS.map((s) => (
++                  <button key={s.id} type="button" className="tr-btn tr-btn-sec" onClick={() => preguntar(s.id, s.texto)}>
++                    {s.texto}
++                  </button>
++                ))}
++              </div>
++              {mensajes.length > 0 && (
++                <ol className="tr-charla" aria-live="polite">
++                  {mensajes.map((m, i) => (
++                    <li key={i} data-de={m.de}>
++                      <span className="tr-meta">{m.de === "vos" ? "Vos" : agente.nombre}</span>
++                      {m.texto}
++                    </li>
++                  ))}
++                </ol>
++              )}
++            </section>
++            {agente.area ? (
++              <form className="tr-bloque tr-pedido" onSubmit={mandar}>
++                <label htmlFor={`${titulo}-pedido`} className="tr-rotulo">
++                  Pedile algo
++                </label>
++                <textarea
++                  id={`${titulo}-pedido`}
++                  rows={3}
++                  value={texto}
++                  maxLength={2000}
++                  onChange={(e) => setTexto(e.target.value)}
++                  onKeyDown={(e) => {
++                    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void mandar(e);
++                  }}
++                  placeholder={`Ej.: ${agente.rubro ? "Revisá las últimas charlas del bot y marcá las respuestas flojas." : "Armame un borrador para la semana que viene."}`}
++                />
++                <p className="tr-meta">Va a la mesa de entrada de su sector. Nada se publica sin tu OK.</p>
++                <div className="tr-fila">
++                  <button type="submit" className="tr-btn" disabled={enviando} aria-busy={enviando}>
++                    {enviando ? "Mandando…" : "Mandar pedido"}
++                  </button>
++                  <a className="tr-btn tr-btn-sec" href={enlaceJarvis(agente.area, nombre, texto)}>
++                    Abrir en Jarvis
++                  </a>
++                </div>
++                {resultado && (
++                  <p className={resultado.ok ? "tr-ok" : "tr-err"} role={resultado.ok ? "status" : "alert"}>
++                    {resultado.texto}
++                  </p>
++                )}
++              </form>
++            ) : (
++              <p className="tr-sec">Este puesto no recibe pedidos directos: hablalo con el Director.</p>
++            )}
++          </div>
++        </>
++      )}
++    </aside>
++  );
++}
++
++// --- Ascensor -----------------------------------------------------------------------------------
++
++function PanelAscensor({ abierto, actual, agentes, alElegir, alCerrar }: { abierto: boolean; actual: PisoTorreId; agentes: AgenteTorre[]; alElegir: (p: PisoTorreId) => void; alCerrar: () => void }) {
++  const ref = useRef<HTMLElement>(null);
++  const titulo = useId();
++  useDialogo(abierto, ref, alCerrar);
++  return (
++    <section ref={ref} className="tr-ascensor" data-abierto={abierto} role="dialog" aria-modal="true" aria-labelledby={titulo} aria-hidden={!abierto} inert={!abierto}>
++      <header className="tr-panel-cab">
++        <div>
++          <h2 id={titulo}>Ascensor</h2>
++          <p className="tr-sec">Elegí a qué piso vas.</p>
++        </div>
++        <button type="button" className="tr-btn tr-btn-sec" onClick={alCerrar}>
++          Cerrar
++        </button>
++      </header>
++      <ol className="tr-botonera">
++        {[...PISOS_TORRE].reverse().map((p) => {
++          const r = resumenPiso(agentes, p.id);
++          const aca = p.id === actual;
++          return (
++            <li key={p.id}>
++              <button type="button" className="tr-piso-btn" aria-current={aca ? "location" : undefined} onClick={() => alElegir(p.id)} data-foco={aca ? "" : undefined}>
++                <b className="tr-piso-num">{p.etiqueta}</b>
++                <span>
++                  <span className="tr-piso-nombre">{p.nombre}</span>
++                  <span className="tr-meta">
++                    {r.personas} personas · {r.trabajando} trabajando{r.esperanOk ? ` · ${r.esperanOk} esperan tu OK` : ""}
++                    {aca ? " · estás acá" : ""}
++                  </span>
++                </span>
++              </button>
++            </li>
++          );
++        })}
++      </ol>
++    </section>
++  );
++}
++
++// --- Cajón lateral (Para tu OK, empresa, tareas, nueva tarea) ----------------------------------------
++
++function CajonLateral({
++  abierto,
++  pestana,
++  alPestana,
++  alCerrar,
++  contenido,
++  paraTuOk,
++}: {
++  abierto: boolean;
++  pestana: Cajon;
++  alPestana: (c: Cajon) => void;
++  alCerrar: () => void;
++  contenido: Record<Cajon, ReactNode>;
++  paraTuOk: number;
++}) {
++  const ref = useRef<HTMLElement>(null);
++  const titulo = useId();
++  useDialogo(abierto, ref, alCerrar);
++  const pestanas = useRef<(HTMLButtonElement | null)[]>([]);
++  const mover = (e: React.KeyboardEvent, i: number) => {
++    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
++    if (!d) return;
++    e.preventDefault();
++    const n = (i + d + PESTANAS.length) % PESTANAS.length;
++    alPestana(PESTANAS[n].id);
++    pestanas.current[n]?.focus();
++  };
++  return (
++    <aside ref={ref} className="tr-panel tr-cajon" data-abierto={abierto} role="dialog" aria-modal="true" aria-labelledby={titulo} aria-hidden={!abierto} inert={!abierto}>
++      <header className="tr-panel-cab">
++        <h2 id={titulo}>Mesa del dueño</h2>
++        <button type="button" className="tr-btn tr-btn-sec" onClick={alCerrar}>
++          Cerrar
++        </button>
++      </header>
++      <div className="tr-pestanas" role="tablist" aria-label="Secciones">
++        {PESTANAS.map((p, i) => (
++          <button
++            key={p.id}
++            ref={(el) => {
++              pestanas.current[i] = el;
++            }}
++            type="button"
++            role="tab"
++            id={`${titulo}-${p.id}`}
++            aria-selected={pestana === p.id}
++            aria-controls={`${titulo}-panel`}
++            tabIndex={pestana === p.id ? 0 : -1}
++            data-foco={pestana === p.id ? "" : undefined}
++            onClick={() => alPestana(p.id)}
++            onKeyDown={(e) => mover(e, i)}
++          >
++            {p.texto}
++            {p.id === "ok" && paraTuOk > 0 ? <span className="tr-cuenta">{paraTuOk}</span> : null}
++          </button>
++        ))}
++      </div>
++      <div className="tr-panel-cuerpo" role="tabpanel" id={`${titulo}-panel`} aria-labelledby={`${titulo}-${pestana}`}>
++        {contenido[pestana]}
++      </div>
++    </aside>
++  );
++}
++
++// --- Joystick para pantallas táctiles ----------------------------------------------------------------
++
++function Palanca({ valor }: { valor: React.MutableRefObject<Joystick> }) {
++  const base = useRef<HTMLDivElement>(null);
++  const perilla = useRef<HTMLSpanElement>(null);
++  const soltar = () => {
++    valor.current = { x: 0, y: 0 };
++    if (perilla.current) perilla.current.style.transform = "";
++  };
++  const mover = (e: React.PointerEvent) => {
++    const b = base.current?.getBoundingClientRect();
++    if (!b) return;
++    const r = b.width / 2;
++    let x = (e.clientX - (b.left + r)) / r;
++    let y = (e.clientY - (b.top + r)) / r;
++    const n = Math.hypot(x, y);
++    if (n > 1) {
++      x /= n;
++      y /= n;
++    }
++    valor.current = { x, y };
++    if (perilla.current) perilla.current.style.transform = `translate(${x * r * 0.6}px, ${y * r * 0.6}px)`;
++  };
++  return (
++    <div
++      ref={base}
++      className="tr-palanca"
++      aria-hidden="true"
++      onPointerDown={(e) => {
++        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
++        mover(e);
++      }}
++      onPointerMove={(e) => e.buttons && mover(e)}
++      onPointerUp={soltar}
++      onPointerCancel={soltar}
++    >
++      <span ref={perilla} />
++    </div>
++  );
++}
++
++// --- Plano 2D (sin WebGL o a pedido) --------------------------------------------------------------
++
++function TorrePlano({ agentes, actual, alAbrir, alIr }: { agentes: AgenteTorre[]; actual: PisoTorreId; alAbrir: (a: AgenteTorre) => void; alIr: ((p: PisoTorreId) => void) | null }) {
++  return (
++    <div className="tr-plano">
++      {[...PISOS_TORRE].reverse().map((p) => {
++        const propios = agentesDePisoTorre(agentes, p.id);
++        const r = resumenPiso(agentes, p.id);
++        return (
++          <section key={p.id} className="tr-plano-piso" aria-labelledby={`tr-plano-${p.id}`} data-actual={p.id === actual}>
++            <header>
++              <b className="tr-piso-num">{p.etiqueta}</b>
++              <div>
++                <h3 id={`tr-plano-${p.id}`}>{p.nombre}</h3>
++                <p className="tr-meta">
++                  {r.personas} personas · {r.trabajando} trabajando{r.esperanOk ? ` · ${r.esperanOk} esperan tu OK` : ""}
++                </p>
++              </div>
++              {alIr && (
++                <button type="button" className="tr-btn tr-btn-sec" onClick={() => alIr(p.id)}>
++                  Ir en 3D
++                </button>
++              )}
++            </header>
++            <ul>
++              {propios.map((a) => (
++                <li key={a.id}>
++                  <button type="button" className="tr-agente" onClick={() => alAbrir(a)}>
++                    <Punto estado={a.estado} />
++                    <span className="tr-agente-nombre">{nombreCompleto(a)}</span>
++                    <span className="tr-meta">
++                      {ETIQUETA_ESTADO_AGENTE[a.estado]}
++                      {a.equipo > 1 ? ` · equipo de ${a.equipo}` : ""}
++                    </span>
++                  </button>
++                </li>
++              ))}
++            </ul>
++          </section>
++        );
++      })}
++    </div>
++  );
++}
++
++// --- Aviso de lo que tenés cerca ------------------------------------------------------------------
++
++function AvisoCerca({ cerca, piso, agentes, tactil, alInteractuar }: { cerca: Cercania; piso: PisoTorreId; agentes: Map<string, AgenteTorre>; tactil: boolean; alInteractuar: (c: Cercania, alt?: boolean) => void }) {
++  if (!cerca) return null;
++  const tecla = (k: string) => (tactil ? null : <kbd>{k}</kbd>);
++  let principal = "";
++  let alterno: string | null = null;
++  if (cerca.tipo === "agente") {
++    const a = agentes.get(cerca.persona.agente);
++    principal = `Hablar con ${cerca.persona.titular && a ? nombreCompleto(a) : cerca.persona.nombre}`;
++  } else if (cerca.tipo === "ascensor") principal = "Llamar al ascensor";
++  else if (cerca.tipo === "directorio") principal = "Ver el directorio de pisos";
++  else if (cerca.tipo === "bitacora") principal = "Abrir la bitácora del Director";
++  else if (cerca.tipo === "para-tu-ok") principal = "Ver lo que espera tu OK";
++  else {
++    const arriba = pisoVecino(piso, 1);
++    const abajo = pisoVecino(piso, -1);
++    principal = arriba ? `Subir al ${pisoTorre(arriba).etiqueta} · ${pisoTorre(arriba).nombre}` : `Bajar al ${pisoTorre(abajo!).etiqueta} · ${pisoTorre(abajo!).nombre}`;
++    alterno = arriba && abajo ? `Bajar al ${pisoTorre(abajo).etiqueta} · ${pisoTorre(abajo).nombre}` : null;
++  }
++  return (
++    <div className="tr-aviso" role="status">
++      <button type="button" className="tr-btn" onClick={() => alInteractuar(cerca)}>
++        {tecla("E")}
++        {principal}
++      </button>
++      {alterno && (
++        <button type="button" className="tr-btn tr-btn-sec" onClick={() => alInteractuar(cerca, true)}>
++          {tecla("Q")}
++          {alterno}
++        </button>
++      )}
++    </div>
++  );
++}
++
++// --- Componente principal -------------------------------------------------------------------------
++
++export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, renderAprobar, renderFormulario, alMandarAAgente, resumen, tablero, empresa }: TorreOficinaProps) {
++  const contenedor = useRef<HTMLElement | null>(null);
++  const joystick = useRef<Joystick>({ x: 0, y: 0 });
++  const [piso, setPiso] = useState<PisoTorreId>(() => pisoDeSector(sector));
++  const [entrada, setEntrada] = useState<PuntoDeVistaTorre>(() => (pisoDeSector(sector) === "lobby" ? { ...ENTRADA_LOBBY } : { ...SALIDA_ASCENSOR }));
++  const [modo, setModo] = useState<"cargando" | "3d" | "plano">("cargando");
++  const [sinWebGL, setSinWebGL] = useState(false);
++  const [calidad, setCalidad] = useState<CalidadEscena>("media");
++  const [reducido, setReducido] = useState(false);
++  const [tactil, setTactil] = useState(false);
++  const [visible, setVisible] = useState(true);
++  const [listo, setListo] = useState(false);
++  const [cerca, setCerca] = useState<Cercania>(null);
++  const [agenteAbierto, setAgenteAbierto] = useState<string | null>(null);
++  const [ultimoAgente, setUltimoAgente] = useState<string | null>(null);
++  const [ascensor, setAscensor] = useState(false);
++  const [cajon, setCajon] = useState<Cajon | null>(null);
++  const [pestana, setPestana] = useState<Cajon>("ok");
++  const [fundido, setFundido] = useState(false);
++  const [anuncio, setAnuncio] = useState("");
++  const [ayuda, setAyuda] = useState(true);
++
++  // Equipo, movimiento reducido, táctil y si la escena está a la vista (si no, no dibuja).
++  useEffect(() => {
++    const w = detectarWebGL();
++    const nav = navigator as Navigator & { deviceMemory?: number };
++    const pedida = new URLSearchParams(window.location.search).get("calidad");
++    const coarse = window.matchMedia("(pointer: coarse)").matches;
++    const m = elegirModoInicial({ pedida, movil: coarse, memoriaGB: nav.deviceMemory, nucleos: nav.hardwareConcurrency, gpu: clasificarGPU(w.renderer) });
++    setCalidad(m.calidad);
++    setSinWebGL(!w.ok);
++    setModo(!w.ok || m.liviano ? "plano" : "3d");
++    setTactil(coarse);
++    try {
++      if (window.localStorage.getItem("torre-ayuda") === "vista") setAyuda(false);
++    } catch {}
++    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
++    const rm = () => setReducido(mq.matches);
++    rm();
++    mq.addEventListener("change", rm);
++    return () => mq.removeEventListener("change", rm);
++  }, []);
++  useEffect(() => {
++    const el = contenedor.current;
++    if (!el) return;
++    let enPantalla = true;
++    const actualizar = () => setVisible(enPantalla && !document.hidden);
++    const io = new IntersectionObserver(([e]) => {
++      enPantalla = e.isIntersecting;
++      actualizar();
++    });
++    io.observe(el);
++    document.addEventListener("visibilitychange", actualizar);
++    return () => {
++      io.disconnect();
++      document.removeEventListener("visibilitychange", actualizar);
++    };
++  }, []);
++
++  const torre = useMemo(() => estadoTorre({ tareas, motor, gasto }), [tareas, motor, gasto]);
++  const porId = useMemo(() => new Map(torre.agentes.map((a) => [a.id, a])), [torre.agentes]);
++  const planta = useMemo(() => plantaDePiso(piso, torre.agentes), [piso, torre.agentes]);
++  const info = pisoTorre(piso);
++  const resumenActual = resumenPiso(torre.agentes, piso);
++  const colas = useMemo(() => colasDeTareas(tareas), [tareas]);
++  const paraOk = useMemo(() => entregasParaOk(tareas), [tareas]);
++  const totalOk = paraOk.length + (motor?.entregas.length ?? 0);
++  const bitacora = useMemo(() => (motor?.bitacora ?? []).slice(0, 6).map((b) => b.texto), [motor]);
++  const directorio = useMemo<LineaPiso[]>(
++    () =>
++      PISOS_TORRE.map((p) => {
++        const r = resumenPiso(torre.agentes, p.id);
++        return { etiqueta: p.etiqueta, nombre: p.nombre, detalle: `${r.personas} personas · ${r.trabajando} trabajando` };
++      }),
++    [torre.agentes],
++  );
++
++  const algoAbierto = !!agenteAbierto || ascensor || !!cajon;
++
++  const abrirCajon = useCallback((c: Cajon) => {
++    setAgenteAbierto(null);
++    setAscensor(false);
++    setPestana(c);
++    setCajon(c);
++  }, []);
++  const abrirAgente = useCallback((id: string) => {
++    setCajon(null);
++    setAscensor(false);
++    setAgenteAbierto(id);
++    setUltimoAgente(id);
++  }, []);
++
++  useEffect(() => {
++    const abrir = () => abrirCajon("nueva");
++    window.addEventListener("oficina:tarea", abrir);
++    return () => window.removeEventListener("oficina:tarea", abrir);
++  }, [abrirCajon]);
++
++  const irAPiso = useCallback(
++    (destino: PisoTorreId, por: "ascensor" | "escalera" = "ascensor") => {
++      setAscensor(false);
++      if (destino === piso) return;
++      const llegar = () => {
++        setPiso(destino);
++        setEntrada({ ...(por === "escalera" ? SALIDA_ESCALERA : SALIDA_ASCENSOR) });
++        setCerca(null);
++        const p = pisoTorre(destino);
++        setAnuncio(`Llegaste al piso ${p.etiqueta}: ${p.nombre}.`);
++      };
++      if (reducido || modo !== "3d") return llegar();
++      setFundido(true);
++      window.setTimeout(() => {
++        llegar();
++        window.setTimeout(() => setFundido(false), 60);
++      }, 200);
++    },
++    [piso, reducido, modo],
++  );
++
++  const interactuar = useCallback(
++    (c: Cercania, alternativa = false) => {
++      if (!c) return;
++      if (c.tipo === "agente") abrirAgente(c.persona.agente);
++      else if (c.tipo === "ascensor" || c.tipo === "directorio") {
++        setCajon(null);
++        setAgenteAbierto(null);
++        setAscensor(true);
++      } else if (c.tipo === "bitacora") abrirCajon("empresa");
++      else if (c.tipo === "para-tu-ok") abrirCajon("ok");
++      else if (c.tipo === "escalera") {
++        const arriba = pisoVecino(piso, 1);
++        const abajo = pisoVecino(piso, -1);
++        const destino = alternativa ? abajo : (arriba ?? abajo);
++        if (destino) irAPiso(destino, "escalera");
++      }
++    },
++    [abrirAgente, abrirCajon, irAPiso, piso],
++  );
++
++  const elegirPersona = useCallback((p: PersonaTorre) => abrirAgente(p.agente), [abrirAgente]);
++  const marcarListo = useCallback(() => setListo(true), []);
++  const alFallar = useCallback(() => setModo("plano"), []);
++
++  const agenteVisible = porId.get(agenteAbierto ?? ultimoAgente ?? "") ?? null;
++  const areaDelPiso: Area | null = piso === "captacion" ? "bots" : piso === "lobby" ? null : (agentesDePisoTorre(torre.agentes, piso)[0]?.area ?? null);
++
++  const contenidoCajon: Record<Cajon, ReactNode> = {
++    ok: (
++      <div className="tr-lista">
++        {motor && motor.entregas.length > 0 && (
++          <p className="tr-nota">
++            El Director dejó {motor.entregas.length === 1 ? "1 entrega" : `${motor.entregas.length} entregas`} de la empresa en la <a href="/bandeja">Bandeja para Claude</a>. Se aprueban ahí.
++          </p>
++        )}
++        {paraOk.length > 0 ? (
++          paraOk.map((t) => renderAprobar(t))
++        ) : (
++          <div className="tr-vacio">
++            <p>Nada espera tu decisión.</p>
++            <p className="tr-sec">Cuando un agente termine algo, su carpeta aparece acá y en la bandeja de Dirección.</p>
++            <button type="button" className="tr-btn tr-btn-sec" onClick={() => setPestana("nueva")}>
++              Dejar una tarea
++            </button>
++          </div>
++        )}
++        {colas.repasar.length > 0 && <p className="tr-nota">{colas.repasar.length === 1 ? "1 entrega de Gemini" : `${colas.repasar.length} entregas de Gemini`} todavía pasan por el repaso de Claude antes de llegar acá.</p>}
++        {colas.marcha.length > 0 && (
++          <>
++            <h3 className="tr-sub">En marcha</h3>
++            {colas.marcha.map((t) => renderEnMarcha(t))}
++          </>
++        )}
++      </div>
++    ),
++    empresa: <div className="tr-lista">{empresa}</div>,
++    tareas: (
++      <div className="tr-lista">
++        {resumen}
++        {tablero}
++      </div>
++    ),
++    nueva: <div className="tr-lista">{renderFormulario(areaDelPiso)}</div>,
++  };
++
++  const en3D = modo === "3d";
++
++  return (
++    <section
++      ref={(el) => {
++        contenedor.current = el;
++      }}
++      className="tr"
++      aria-label="Edificio de la Oficina"
++      data-modo={modo}
++    >
++      {/* Para teclado y lectores: los pisos y los agentes del piso, como botones. Se ve al enfocarlo. */}
++      {en3D && (
++        <nav className="tr-accesible" aria-label="Pisos y agentes">
++          <p>Pisos</p>
++          <ul>
++            {[...PISOS_TORRE].reverse().map((p) => (
++              <li key={p.id}>
++                <button type="button" aria-current={p.id === piso ? "location" : undefined} onClick={() => irAPiso(p.id)}>
++                  {p.etiqueta} · {p.nombre}
++                </button>
++              </li>
++            ))}
++          </ul>
++          <p>Agentes en {info.nombre}</p>
++          <ul>
++            {agentesDePisoTorre(torre.agentes, piso).map((a) => (
++              <li key={a.id}>
++                <button type="button" onClick={() => abrirAgente(a.id)}>
++                  {nombreCompleto(a)}: {ETIQUETA_ESTADO_AGENTE[a.estado]}
++                </button>
++              </li>
++            ))}
++          </ul>
++        </nav>
++      )}
++
++      <div className="tr-escena" inert={algoAbierto || undefined}>
++        {modo === "cargando" && (
++          <div className="tr-progreso" role="status">
++            <span>Abriendo el edificio…</span>
++          </div>
++        )}
++        {en3D && (
++          <Torre3D
++            piso={piso}
++            planta={planta}
++            entrada={entrada}
++            calidad={calidad}
++            reducido={reducido}
++            activa={visible}
++            pausado={algoAbierto}
++            paraTuOk={totalOk}
++            bitacora={bitacora}
++            directorio={directorio}
++            joystick={joystick}
++            contenedor={contenedor}
++            alCambiarCercania={setCerca}
++            alInteractuar={interactuar}
++            alElegirPersona={elegirPersona}
++            alListo={marcarListo}
++            alFallar={alFallar}
++            alPerderContexto={alFallar}
++          />
++        )}
++        {modo === "plano" && <TorrePlano agentes={torre.agentes} actual={piso} alAbrir={(a) => abrirAgente(a.id)} alIr={sinWebGL ? null : (p) => (setModo("3d"), irAPiso(p))} />}
++
++        {en3D && <div className="tr-fundido" data-on={fundido} aria-hidden="true" />}
++
++        {/* Cabecera: dónde estás y qué necesita tu decisión. */}
++        <header className="tr-hud">
++          <div className="tr-donde">
++            {en3D ? (
++              <>
++                <p className="tr-piso-actual">
++                  <b className="tr-piso-num">{info.etiqueta}</b>
++                  <span>{info.nombre}</span>
++                </p>
++                <p className="tr-sec">{info.bajada}</p>
++                <p className="tr-meta">
++                  {resumenActual.personas} personas · {resumenActual.trabajando} trabajando
++                  {resumenActual.esperanOk ? ` · ${resumenActual.esperanOk} esperan tu OK` : ""}
++                </p>
++              </>
++            ) : (
++              <p className="tr-piso-actual">
++                <span>Edificio de la Oficina</span>
++              </p>
++            )}
++          </div>
++          <div className="tr-acciones" role="toolbar" aria-label="Acciones del edificio">
++            <button type="button" className={totalOk > 0 ? "tr-btn" : "tr-btn tr-btn-sec"} onClick={() => abrirCajon("ok")}>
++              Para tu OK
++              <span className="tr-cuenta">{totalOk}</span>
++            </button>
++            <button type="button" className="tr-btn tr-btn-sec" onClick={() => abrirCajon("empresa")}>
++              Empresa y bitácora
++            </button>
++            <button type="button" className="tr-btn tr-btn-sec" onClick={() => abrirCajon("tareas")}>
++              Tareas
++            </button>
++            <button type="button" className="tr-btn tr-btn-sec" onClick={() => abrirCajon("nueva")}>
++              Nueva tarea
++            </button>
++            {en3D && (
++              <button type="button" className="tr-btn tr-btn-sec" onClick={() => setAscensor(true)}>
++                Ascensor
++              </button>
++            )}
++            {!sinWebGL && modo !== "cargando" && (
++              <button type="button" className="tr-btn tr-btn-sec" onClick={() => setModo(en3D ? "plano" : "3d")}>
++                {en3D ? "Ver plano" : "Ver en 3D"}
++              </button>
++            )}
++          </div>
++        </header>
++
++        {en3D && listo && <AvisoCerca cerca={cerca} piso={piso} agentes={porId} tactil={tactil} alInteractuar={interactuar} />}
++        {en3D && tactil && <Palanca valor={joystick} />}
++        {en3D && listo && ayuda && !tactil && (
++          <div className="tr-ayuda">
++            <p>
++              <kbd>W</kbd>
++              <kbd>A</kbd>
++              <kbd>S</kbd>
++              <kbd>D</kbd> o flechas para caminar · arrastrá para mirar · tocá el piso para ir · <kbd>E</kbd> para hablar · <kbd>Shift</kbd> para correr
++            </p>
++            <button
++              type="button"
++              className="tr-btn tr-btn-sec"
++              onClick={() => {
++                setAyuda(false);
++                try {
++                  window.localStorage.setItem("torre-ayuda", "vista");
++                } catch {}
++              }}
++            >
++              Entendido
++            </button>
++          </div>
++        )}
++        {en3D && listo && tactil && ayuda && (
++          <div className="tr-ayuda">
++            <p>Mové la palanca para caminar, arrastrá para mirar y tocá a alguien para hablarle.</p>
++            <button type="button" className="tr-btn tr-btn-sec" onClick={() => setAyuda(false)}>
++              Entendido
++            </button>
++          </div>
++        )}
++        {sinWebGL && <p className="tr-nota tr-nota-flotante">Este navegador no muestra 3D: ves el plano del edificio con los mismos agentes.</p>}
++      </div>
++
++      <p className="cz-sr" aria-live="polite">
++        {anuncio}
++      </p>
++
++      <PanelAgente agente={agenteVisible} abierto={!!agenteAbierto} tareas={tareas} motor={motor} alCerrar={() => setAgenteAbierto(null)} alMandar={alMandarAAgente} />
++      <PanelAscensor abierto={ascensor} actual={piso} agentes={torre.agentes} alElegir={(p) => irAPiso(p, "ascensor")} alCerrar={() => setAscensor(false)} />
++      <CajonLateral abierto={!!cajon} pestana={pestana} alPestana={setPestana} alCerrar={() => setCajon(null)} contenido={contenidoCajon} paraTuOk={totalOk} />
++    </section>
++  );
++}
+-- 
+2.43.0
+
+
+From 92faf068c5b0487a153d985a202fc47b9e890590 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 06:41:37 +0000
+Subject: [PATCH 3/3] =?UTF-8?q?WIP=20checkpoint=2012/12:=20a=20medias=20po?=
+ =?UTF-8?q?r=20l=C3=ADmite=20de=20uso=20(sin=20revisar)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkJWuSaoVsW38aHmtT
+---
+ src/app/oficina/torre.css                |  8 +++
+ src/components/oficina/torre-oficina.tsx | 62 ++++++++++++------------
+ 2 files changed, 39 insertions(+), 31 deletions(-)
+
+diff --git a/src/app/oficina/torre.css b/src/app/oficina/torre.css
+index 038f08fd..22de8845 100644
+--- a/src/app/oficina/torre.css
++++ b/src/app/oficina/torre.css
+@@ -37,6 +37,14 @@
+   font-size: 1rem;
+   line-height: 1.5;
+ }
++/* `.cz section` (cerebro.css) suma aire arriba de cada sección; en el edificio no va. */
++.cz .tr,
++.cz .tr section {
++  padding-block: 0;
++}
++.cz .tr .tr-plano-piso {
++  padding: 16px;
++}
+ .tr *,
+ .tr *::before,
+ .tr *::after {
+diff --git a/src/components/oficina/torre-oficina.tsx b/src/components/oficina/torre-oficina.tsx
+index 943b70e1..518e424c 100644
+--- a/src/components/oficina/torre-oficina.tsx
++++ b/src/components/oficina/torre-oficina.tsx
+@@ -771,37 +771,6 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
+       )}
+ 
+       <div className="tr-escena" inert={algoAbierto || undefined}>
+-        {modo === "cargando" && (
+-          <div className="tr-progreso" role="status">
+-            <span>Abriendo el edificio…</span>
+-          </div>
+-        )}
+-        {en3D && (
+-          <Torre3D
+-            piso={piso}
+-            planta={planta}
+-            entrada={entrada}
+-            calidad={calidad}
+-            reducido={reducido}
+-            activa={visible}
+-            pausado={algoAbierto}
+-            paraTuOk={totalOk}
+-            bitacora={bitacora}
+-            directorio={directorio}
+-            joystick={joystick}
+-            contenedor={contenedor}
+-            alCambiarCercania={setCerca}
+-            alInteractuar={interactuar}
+-            alElegirPersona={elegirPersona}
+-            alListo={marcarListo}
+-            alFallar={alFallar}
+-            alPerderContexto={alFallar}
+-          />
+-        )}
+-        {modo === "plano" && <TorrePlano agentes={torre.agentes} actual={piso} alAbrir={(a) => abrirAgente(a.id)} alIr={sinWebGL ? null : (p) => (setModo("3d"), irAPiso(p))} />}
+-
+-        {en3D && <div className="tr-fundido" data-on={fundido} aria-hidden="true" />}
+-
+         {/* Cabecera: dónde estás y qué necesita tu decisión. */}
+         <header className="tr-hud">
+           <div className="tr-donde">
+@@ -850,6 +819,37 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
+           </div>
+         </header>
+ 
++        {modo === "cargando" && (
++          <div className="tr-progreso" role="status">
++            <span>Abriendo el edificio…</span>
++          </div>
++        )}
++        {en3D && (
++          <Torre3D
++            piso={piso}
++            planta={planta}
++            entrada={entrada}
++            calidad={calidad}
++            reducido={reducido}
++            activa={visible}
++            pausado={algoAbierto}
++            paraTuOk={totalOk}
++            bitacora={bitacora}
++            directorio={directorio}
++            joystick={joystick}
++            contenedor={contenedor}
++            alCambiarCercania={setCerca}
++            alInteractuar={interactuar}
++            alElegirPersona={elegirPersona}
++            alListo={marcarListo}
++            alFallar={alFallar}
++            alPerderContexto={alFallar}
++          />
++        )}
++        {modo === "plano" && <TorrePlano agentes={torre.agentes} actual={piso} alAbrir={(a) => abrirAgente(a.id)} alIr={sinWebGL ? null : (p) => (setModo("3d"), irAPiso(p))} />}
++
++        {en3D && <div className="tr-fundido" data-on={fundido} aria-hidden="true" />}
++
+         {en3D && listo && <AvisoCerca cerca={cerca} piso={piso} agentes={porId} tactil={tactil} alInteractuar={interactuar} />}
+         {en3D && tactil && <Palanca valor={joystick} />}
+         {en3D && listo && ayuda && !tactil && (
+-- 
+2.43.0
+

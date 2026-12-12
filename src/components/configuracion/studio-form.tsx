@@ -54,6 +54,7 @@ export function StudioForm() {
           onChange={(e) => setArea(e.target.value as "civil" | "penal")}
           className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
         >
+          {/* 10/12 (orden 18): Penal no se archiva; se puede cargar un estudio en cualquiera de las dos áreas. */}
           <option value="civil">Civil</option>
           <option value="penal">Penal</option>
         </select>

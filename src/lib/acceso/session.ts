@@ -155,7 +155,9 @@ export async function readSignedSession(cookieValue: string | undefined | null):
 // la cookie: cuando la base vuelve, la misma sesión sigue valiendo.
 // ---------------------------------------------------------------------
 let versionCache: { value: number | null; at: number } | null = null;
-const VERSION_TTL_MS = 30_000;
+const VERSION_TTL_MS = 60_000;
+/** 12/12: si la base no responde, la última versión conocida vale hasta 10 min (antes caía todo el panel con 503). */
+const VERSION_GRACIA_MS = 10 * 60_000;
 
 export function invalidateSessionVersionCache() {
   versionCache = null;
@@ -174,21 +176,31 @@ export async function currentSessionVersion(): Promise<SessionVersionResult> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return { ok: false, reason: "sin_configuracion" };
-  try {
-    const res = await fetch(`${url}/rest/v1/access_pin?select=session_version&id=eq.true`, {
-      headers: { apikey: key, Authorization: `Bearer ${key}` },
-      cache: "no-store",
-    });
-    if (!res.ok) return { ok: false, reason: `respuesta_${res.status}` };
-    const rows = (await res.json()) as { session_version: number }[];
-    if (!Array.isArray(rows)) return { ok: false, reason: "respuesta_invalida" };
-    const raw = rows[0]?.session_version;
-    const value = typeof raw === "number" ? raw : null;
-    versionCache = { value, at: now };
-    return { ok: true, value };
-  } catch {
-    return { ok: false, reason: "sin_respuesta" };
+  const conGracia = (reason: string): SessionVersionResult =>
+    versionCache && Date.now() - versionCache.at < VERSION_GRACIA_MS ? { ok: true, value: versionCache.value } : { ok: false, reason };
+  for (let intento = 0; intento < 2; intento++) {
+    try {
+      const res = await fetch(`${url}/rest/v1/access_pin?select=session_version&id=eq.true`, {
+        headers: { apikey: key, Authorization: `Bearer ${key}` },
+        cache: "no-store",
+        // 27/11 (auditoría): si la base tarda más de 3 s, cae en el catch → «no comprobable»
+        // (503 recuperable, sin borrar la cookie) en vez de colgar cada pedido.
+        signal: AbortSignal.timeout(4000),
+      });
+      if (!res.ok) return conGracia(`respuesta_${res.status}`);
+      const rows = (await res.json()) as { session_version: number }[];
+      if (!Array.isArray(rows)) return conGracia("respuesta_invalida");
+      const raw = rows[0]?.session_version;
+      const value = typeof raw === "number" ? raw : null;
+      versionCache = { value, at: Date.now() };
+      return { ok: true, value };
+    } catch {
+      // Primero la copia conocida; si no hay, un reintento (la base suele tardar por una cola pasajera).
+      const g = conGracia("sin_respuesta");
+      if (g.ok || intento === 1) return g;
+    }
   }
+  return conGracia("sin_respuesta");
 }
 
 export type SessionCheck =

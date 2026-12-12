@@ -33,8 +33,13 @@ export const NOMBRE_PERFIL: Record<SlugPerfil, string> = {
   marketing: "Marketing",
 };
 
-/** Rótulo con el que quedan las bases y el registro de cambios de lo creado desde acá. */
-export const ROTULO_ORIGEN = "Creada desde el asistente general";
+/**
+ * Rótulo con el que quedan las bases y el registro de cambios de lo creado desde acá.
+ * 06/12: el asistente general se retiró; lo nuevo dice «Jarvis». Lo viejo no se toca y se
+ * sigue reconociendo (ROTULO_ORIGEN_ANTERIOR) para retomar una propuesta empezada antes.
+ */
+export const ROTULO_ORIGEN = "Creada desde Jarvis (los cuatro perfiles)";
+export const ROTULO_ORIGEN_ANTERIOR = "Creada desde el asistente general";
 
 const sinTildes = (t: unknown) =>
   String(t ?? "")
@@ -58,7 +63,7 @@ const SINONIMOS: [SlugPerfil, RegExp][] = [
  */
 export function resolverPerfil(v: unknown): { perfil: SlugPerfil } | { error: string } {
   const t = sinTildes(v).replace(/_/g, " ");
-  if (!t) return { error: `Falta el perfil. Preguntale a la responsable en cuál: ${SLUGS_PERFIL.map((s) => NOMBRE_PERFIL[s]).join(", ")}.` };
+  if (!t) return { error: `Falta el perfil. Preguntale al dueño en cuál: ${SLUGS_PERFIL.map((s) => NOMBRE_PERFIL[s]).join(", ")}.` };
   const exacto = SLUGS_PERFIL.find((s) => s.replace(/_/g, " ") === t);
   if (exacto) return { perfil: exacto };
   const hit = SINONIMOS.find(([, re]) => re.test(t));
@@ -66,7 +71,7 @@ export function resolverPerfil(v: unknown): { perfil: SlugPerfil } | { error: st
   return { error: `No reconozco el perfil «${String(v).slice(0, 40)}». Los perfiles son: ${SLUGS_PERFIL.map((s) => `${NOMBRE_PERFIL[s]} (${s})`).join(", ")}.` };
 }
 
-/** Área de la campaña dentro del perfil (Jurídico: civil, o penal si se pide). */
+/** Área de la campaña dentro del perfil (Jurídico: civil, o penal si se pide; 10/12, orden 18: Penal no se archiva). */
 export function areaDePerfil(perfil: SlugPerfil, pedida?: unknown): string {
   if (perfil === "juridico") return sinTildes(pedida) === "penal" ? "penal" : "civil";
   return perfil;
@@ -82,7 +87,7 @@ const PARAM_PERFIL = {
   type: "string",
   enum: [...SLUGS_PERFIL],
   description:
-    "Perfil sobre el que se hace: juridico (Estudio Jurídico, Civil y Penal), coberturas_medicas, agencia_0km (Autos 0 km) o marketing. Si la responsable no lo dijo y no está claro, preguntale antes de usar la herramienta. Para varios perfiles, usá la herramienta una vez por perfil.",
+    "Perfil sobre el que se hace: juridico (Estudio Jurídico, Civil y Penal), coberturas_medicas, agencia_0km (Autos 0 km) o marketing. Si el dueño no lo dijo y no está claro, preguntale antes de usar la herramienta. Para varios perfiles, usá la herramienta una vez por perfil.",
 };
 
 /**
@@ -94,7 +99,7 @@ export function declaracionesConPerfil<T extends Declaracion>(lista: readonly T[
     ...d,
     description: d.description
       .replace("El perfil es siempre el que está abierto: no lo mandes.", "Indicá el perfil en «perfil».")
-      .concat(" (Asistente general: indicá el perfil.)"),
+      .concat(" (Los cuatro perfiles: indicá el perfil.)"),
     parametersJsonSchema: {
       ...d.parametersJsonSchema,
       properties: { perfil: PARAM_PERFIL, ...(d.parametersJsonSchema.properties ?? {}) },
@@ -499,8 +504,8 @@ export function diasEnPalabras(runDays: number[] | null): string {
 }
 
 /** Fuente con la que se guarda la base importada por una propuesta (así se reconoce como propia). */
-export function fuenteDePropuesta(propuestaId: string): string {
-  return `${ROTULO_ORIGEN} (propuesta ${propuestaId.slice(0, 8)})`;
+export function fuenteDePropuesta(propuestaId: string, rotulo: string = ROTULO_ORIGEN): string {
+  return `${rotulo} (propuesta ${propuestaId.slice(0, 8)})`;
 }
 
 /**
@@ -513,7 +518,8 @@ export function puedeAdoptarBase(
   propuesta: { id: string; created_at: string },
   filasEsperadas: number
 ): { ok: true } | { ok: false; motivo: "ajena" | "incompleta" } {
-  const propia = b.source_label === fuenteDePropuesta(propuesta.id) && Date.parse(b.created_at) >= Date.parse(propuesta.created_at);
+  const fuentes = [fuenteDePropuesta(propuesta.id), fuenteDePropuesta(propuesta.id, ROTULO_ORIGEN_ANTERIOR)];
+  const propia = b.source_label !== null && fuentes.includes(b.source_label) && Date.parse(b.created_at) >= Date.parse(propuesta.created_at);
   if (!propia) return { ok: false, motivo: "ajena" };
   const marcada = !!(b.import_summary && typeof b.import_summary === "object" && (b.import_summary as any).incompleta);
   if (marcada || b.filas_guardadas < filasEsperadas) return { ok: false, motivo: "incompleta" };

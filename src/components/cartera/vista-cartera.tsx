@@ -1,19 +1,28 @@
+import { lecturaEsperan } from "@/lib/cartera-esperan";
 import { perfilActivo } from "@/lib/perfil-activo";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requirePageSession } from "@/lib/acceso/pagina";
 import { MarcoPerfil } from "@/components/perfiles/marco-perfil";
-import { Icono } from "@/components/ui/icono-seccion";
 import { contarIndicador, indicadorPorClave, rubroIdDe, enlaceIndicador } from "@/lib/indicadores";
-import { colasDeHoy } from "@/lib/hoy/colas";
+import { leerQuienesEsperan } from "@/lib/cifras/servidor";
+import { enlaceEsperan } from "@/lib/cifras";
 import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { conVolver } from "@/lib/navegacion";
-import { VISTAS_CARTERA, cuandoCorto, enlaceConversacion, grupoElegido, iniciales, type Tono, type VistaCartera } from "@/lib/cartera";
-import { AREAS_DE_PERFIL, contarDetenidos, contarVista, listarGrupo, resumenCifras, type FichaCartera } from "@/lib/cartera-servidor";
+import { VISTAS_CARTERA, cuandoCorto, enlaceConversacion, grupoElegido, grupoPedido, iniciales, type Tono, type VistaCartera } from "@/lib/cartera";
+import { AREAS_DE_PERFIL, contarDetenidos, contarVista, listarGrupo, resumenCifrasConMemoria, type FichaCartera } from "@/lib/cartera-servidor";
 import { getProfileMetrics } from "@/lib/metrics";
+import { conTope } from "@/lib/cifras/memoria";
 import { nivelDeInteres } from "@/lib/atencion/interes";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { Anillo, Boton, Pastilla, VerMas } from "@/components/premium";
+import { esperaHace } from "@/lib/premium/espera";
+import "@/app/chats-campanas.css";
+import { Cartel } from "@/components/vivo/cartel";
+import { BentoColor, CeldaColor } from "@/components/vivo/bento-color";
+import { Cifra } from "@/components/premium/cifra";
+import { formatoNumero } from "@/lib/premium/anillo";
 
 const PUNTO: Record<Tono, string> = {
   caliente: "bg-gold-500",
@@ -22,15 +31,16 @@ const PUNTO: Record<Tono, string> = {
   info: "bg-slate-400",
 };
 
-function Ficha({ f, slug, aqui, accion }: { f: FichaCartera; slug: SlugPerfil; aqui: string; accion: "derivar" | "chat" | "ficha" }) {
+export function Ficha({ f, slug, aqui, accion, orden = 0, ahoraMs, esperando = false }: { f: FichaCartera; slug: SlugPerfil; aqui: string; accion: "derivar" | "chat" | "ficha"; orden?: number; ahoraMs: number; esperando?: boolean }) {
   const ficha = f.contactId ? conVolver(`/ficha/${f.contactId}`, aqui) : null;
   const chat = f.conversationId ? conVolver(enlaceConversacion(slug, f.conversationId), aqui) : null;
   const chatPrincipal = accion === "chat" && !!chat;
   const principal = chatPrincipal ? chat : ficha ?? chat;
   const nivel = nivelDeInteres(f.interes);
+  const espera = esperando ? esperaHace(f.actividad, ahoraMs) : null;
   return (
-    <li className="ficha-cartera group relative flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition focus-within:border-slate-400 hover:border-slate-300 hover:shadow-md">
-      <div className="flex items-start gap-3">
+    <li className="ficha-cartera cc-ficha group" style={{ "--cc-i": Math.min(orden, 8) } as React.CSSProperties}>
+      <div className="cc-ficha__fila">
         <span aria-hidden="true" className="avatar-ficha grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-semibold">
           {iniciales(f.nombre)}
         </span>
@@ -43,35 +53,31 @@ function Ficha({ f, slug, aqui, accion }: { f: FichaCartera; slug: SlugPerfil; a
           ) : (
             <p className="truncate text-sm font-semibold text-slate-950">{f.nombre}</p>
           )}
-          <p className="truncate text-[13px] tabular-nums text-slate-500">{f.telefono ? `+${f.telefono.replace(/^\+/, "")}` : "Sin teléfono"}</p>
+          <p className="truncate text-sm tabular-nums text-slate-500">{f.telefono ? `+${f.telefono.replace(/^\+/, "")}` : "Sin teléfono"}</p>
         </div>
-        {f.area === "penal" ? <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[13px] font-medium text-slate-600">Penal</span> : null}
+        {f.area === "penal" ? <span className="rounded-full bg-slate-100 px-2 py-0.5 text-sm font-medium text-slate-600">Penal</span> : null}
       </div>
-      <div className="mt-3 flex flex-wrap gap-1.5 text-[13px]">
-        <span className="rounded-full bg-slate-100 px-2.5 py-1 font-medium text-slate-700">{f.estado}</span>
-        {nivel ? (
-          <span className={nivel === "alto" ? "rounded-full bg-emerald-100 px-2.5 py-1 font-semibold text-emerald-900" : nivel === "medio" ? "rounded-full bg-amber-100 px-2.5 py-1 font-semibold text-amber-900" : "rounded-full bg-slate-100 px-2.5 py-1 font-medium text-slate-600"}>
-            Interés {nivel}
-          </span>
-        ) : null}
+      <div className="cc-ficha__espera">
+        {espera ? <Pastilla estado={espera.nivel}>Espera {espera.texto}</Pastilla> : null}
+        <Pastilla>{f.estado}</Pastilla>
+        {nivel ? <Pastilla estado={nivel === "alto" ? "ok" : nivel === "medio" ? "atencion" : "neutro"}>Interés {nivel}</Pastilla> : null}
         {f.cita ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-gold-500/10 px-2.5 py-1 font-semibold text-gold-800">
-            <Icono nombre="agenda" className="h-3.5 w-3.5" />
+          <Pastilla estado="info">
             {cuandoCorto(f.cita.inicio)}
             {f.cita.fase2 ? " · Fase 2" : f.cita.reagendada ? " · reagendada" : ""}
-          </span>
+          </Pastilla>
         ) : null}
       </div>
-      {f.detalle ? <p className="mt-2 text-[13px] leading-snug text-slate-700 [overflow-wrap:anywhere]">{f.detalle}</p> : null}
-      {f.actividad ? <p className="mt-2 text-[13px] text-slate-500">Escribió {cuandoCorto(f.actividad)}</p> : null}
-      <div className="relative z-10 mt-auto flex gap-2 pt-3">
+      {f.detalle ? <p className="mt-2 text-sm leading-snug text-slate-700 [overflow-wrap:anywhere]">{f.detalle}</p> : null}
+      {f.actividad ? <p className="mt-2 text-sm text-slate-500">Escribió {cuandoCorto(f.actividad)}</p> : null}
+      <div className="cc-ficha__pie">
         {ficha ? (
-          <Link prefetch={false} href={ficha} className={chatPrincipal ? "btn-suave-sm flex-1 justify-center" : "btn-gold-sm flex-1 justify-center"}>
+          <Link prefetch={false} href={ficha} className={`pm-boton ${chatPrincipal ? "pm-boton--secundario" : "pm-boton--primario"}`}>
             {accion === "derivar" ? "Derivar" : "Ficha"}
           </Link>
         ) : null}
         {chat ? (
-          <Link prefetch={false} href={chat} className={chatPrincipal ? "btn-gold-sm flex-1 justify-center" : "btn-suave-sm flex-1 justify-center"}>
+          <Link prefetch={false} href={chat} className={`pm-boton ${chatPrincipal ? "pm-boton--primario" : "pm-boton--secundario"}`}>
             Chat
           </Link>
         ) : null}
@@ -114,40 +120,58 @@ export async function PaginaCartera({ vista, searchParams }: { vista: VistaCarte
   );
 }
 
+/** Tope de las cifras secundarias de la cabecera (11/12): la lista no espera más que esto por ellas. */
+const TOPE_CIFRAS_MS = 2_500;
+
 async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: VistaCartera; slug: SlugPerfil; rubroId: string; searchParams: { perfil?: string; grupo?: string } }) {
   const areas = AREAS_DE_PERFIL[slug];
   const def = VISTAS_CARTERA[vista];
   const ruta = `/${vista}`;
 
-  const conteos = await contarVista(rubroId, areas, vista);
-  const g = grupoElegido(vista, searchParams.grupo, conteos);
-  const aqui = `${ruta}?perfil=${slug}&grupo=${g.clave}`;
-  const [{ fichas, error }, detenidos, incidencias, semana, historico, esperan, porDerivar] = await Promise.all([
-    listarGrupo(rubroId, areas, g),
+  // 11/12 (velocidad): todo arranca junto. Antes se esperaban los conteos y recién después la lista y las cifras
+  // (dos tandas en serie). Con ?grupo= válido (los atajos /recuperar y /casos-cerrados lo traen) la lista no depende
+  // de los conteos; sin grupo, la lista espera a los conteos para elegir el primero con gente.
+  const pedido = grupoPedido(vista, searchParams.grupo);
+  const conteosP = contarVista(rubroId, areas, vista);
+  const listaP = pedido ? listarGrupo(rubroId, areas, pedido) : conteosP.then((c) => listarGrupo(rubroId, areas, grupoElegido(vista, searchParams.grupo, c)));
+  // Marca la lista como atendida mientras se esperan los conteos (si falla, el error sale abajo, en el Promise.all).
+  listaP.catch(() => undefined);
+  const [conteos, { fichas, error }, detenidos, incidencias, semana, historico, esperaInfo, porDerivar] = await Promise.all([
+    conteosP,
+    listaP,
     Promise.resolve(null as number | null),
     Promise.resolve(null as number | null),
     // 20/10: en Conversaciones, la semana más reciente y el historial completo.
-    vista === "conversaciones" ? resumenCifras(rubroId, areas).catch(() => null) : Promise.resolve(null),
-    vista === "conversaciones" || vista === "contactos" ? getProfileMetrics(rubroId).catch(() => null) : Promise.resolve(null),
+    // 11/12 (velocidad): las cifras de arriba tienen tope; si la base tarda, figuran «—» y la lista sale igual.
+    vista === "conversaciones" ? conTope(resumenCifrasConMemoria(rubroId, areas), TOPE_CIFRAS_MS, null) : Promise.resolve(null),
+    vista === "conversaciones" || vista === "contactos" ? conTope(getProfileMetrics(rubroId), TOPE_CIFRAS_MS, null) : Promise.resolve(null),
     // 12/11: en Oportunidades, cuántos esperan una respuesta (se atienden desde Hoy).
-    vista === "conversaciones" ? colasDeHoy(rubroId, areas).then((c) => c.esperan.length).catch(() => 0) : Promise.resolve(0),
+    // 05/12 (cifras únicas): la misma lista que Hoy, Resumen y Perfiles («Esperan respuesta»).
+    vista === "conversaciones" ? leerQuienesEsperan(rubroId, areas).then((q) => ({ n: q.lista ? q.lista.length : null, masVieja: q.lista?.[0]?.desde ?? null })).catch(() => ({ n: null as number | null, masVieja: null as string | null })) : Promise.resolve({ n: 0 as number | null, masVieja: null as string | null }),
     // 12/11: en Cartera, cuántos captados falta derivar (así la cartera vacía dice dónde está la gente).
     vista === "contactos" ? contarIndicador(rubroId, indicadorPorClave("captado_sin_derivar")!).then((r) => r.count ?? 0).catch(() => 0) : Promise.resolve(0),
   ]);
+  const g = pedido ?? grupoElegido(vista, searchParams.grupo, conteos);
+  const aqui = `${ruta}?perfil=${slug}&grupo=${g.clave}`;
   // 12/11: los grupos sin nadie no ocupan una tarjeta cada uno: van en un renglón.
   const conGente = def.grupos.filter((x) => (conteos[x.clave] ?? 0) > 0 || conteos[x.clave] === null);
   const vacios = def.grupos.filter((x) => conteos[x.clave] === 0);
   const todoVacio = conGente.length === 0;
-  const columnas = conGente.length >= 4 ? "lg:grid-cols-4" : conGente.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-2";
+  // 4/12 · auditoría: el anillo ya no dice «todo contestado» si hay gente en las listas de abajo o si falló la cuenta.
+  const lectura = lecturaEsperan({ esperan: esperaInfo.n, escribieron: conteos.escribieron, piden: conteos.piden });
+  const esperan = lectura.valor;
+  const ahoraMs = Date.now();
+  const esperaMax = esperaHace(esperaInfo.masVieja, ahoraMs);
+  const totalActivos = def.grupos.reduce((a, x) => a + (conteos[x.clave] ?? 0), 0);
   const total = conteos[g.clave];
   const cifra = (n: number | null | undefined) => (n === null || n === undefined ? "—" : n.toLocaleString("es-AR"));
   const completa = g.fuente.tipo === "oportunidades" ? enlaceIndicador(slug, g.fuente.indicador, aqui) : `${slug === "juridico" ? "" : `/panel/${slug}`}/agenda`;
 
   return (
-      <div className="mx-auto max-w-6xl space-y-6">
+      <div className="cc mx-auto max-w-6xl space-y-6">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-950">{def.titulo}</h1>
-          <p className="mt-1 text-sm text-slate-600">{def.bajada}</p>
+          <Cartel como="h1" tamano="l" texto={def.titulo.replace(/[[\]]/g, "")} />
+          <p className="mt-2 text-sm text-slate-600">{def.bajada}</p>
           {vista === "descartados" ? (
             <p className="mt-2 text-sm text-slate-700">
               El 13/11 se reubicó a cada persona según lo que dice su chat.{" "}
@@ -163,7 +187,7 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
             <h2 id="etapas-embudo" className="text-base font-semibold text-slate-950">
               El recorrido de {cifra(historico.oportunidades)} personas
             </h2>
-            <p className="text-[13px] text-slate-600">De la base fría al cliente. Tocá una etapa para ver quiénes están ahí.</p>
+            <p className="text-sm text-slate-600">De la base fría al cliente. Tocá una etapa para ver quiénes están ahí.</p>
             <ol className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-slate-100 sm:grid-cols-3 lg:grid-cols-6">
               {(
                 [
@@ -171,17 +195,17 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
                   ["Sin respuesta", historico.contacto.contactado_sin_respuesta, "contactado_sin_respuesta", "se les escribió y no contestaron"],
                   ["Respondieron", historico.contacto.respondio, "respondio", "contestaron al menos una vez"],
                   ["En conversación", historico.captacion.en_conversacion, "hablando_ahora", "charla en curso"],
-                  ["Captados", historico.captacion.captado, "captado", "aceptaron el siguiente paso"],
+                  ["Captados", historico.captacion.captado, "captado", "pidieron o aceptaron la llamada"],
                   ["Derivados", historico.derivacion.derivado, "derivado", "pasados a quien los atiende"],
                 ] as [string, number | null | undefined, string, string][]
               ).map(([titulo, n, clave, nota], k) => (
                 <li key={clave} className="bg-white">
                   <Link prefetch={false} href={enlaceIndicador(slug, clave, aqui)} className="flex h-full flex-col p-4 hover:bg-slate-50">
-                    <span className="text-[13px] font-medium text-slate-600">
+                    <span className="text-sm font-medium text-slate-600">
                       {k + 1}. {titulo}
                     </span>
                     <span className={`mt-1 text-2xl font-semibold tabular-nums ${n ? "text-slate-950" : "text-slate-400"}`}>{cifra(n)}</span>
-                    <span className="mt-1 text-[13px] text-slate-500">{nota}</span>
+                    <span className="mt-1 text-sm text-slate-500">{nota}</span>
                   </Link>
                 </li>
               ))}
@@ -189,45 +213,67 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
           </section>
         ) : null}
 
-        {vista === "conversaciones" && esperan > 0 ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4">
-            <div>
-              <p className="text-base font-semibold text-slate-950">
-                {esperan} {esperan === 1 ? "persona espera" : "personas esperan"} tu respuesta
-              </p>
-              <p className="text-sm text-slate-700">Escribieron y el bot no les contesta porque el chat lo tiene una persona.</p>
-            </div>
-            <Link prefetch={false} href={`/hoy?perfil=${slug}&cola=responder#hoy-cola`} className="btn-gold-sm">
-              Responder desde Hoy
-            </Link>
-          </div>
+        {vista === "conversaciones" ? (
+          // Vuelta 6: bento de colores (cajas que entran creciendo) con las cifras reales de los chats.
+          <BentoColor className="cc-bento-color" etiqueta="Chats en un vistazo">
+            <CeldaColor color="violeta" etiqueta="Esperando respuesta" area="vv-c-grande" orden={0} como="section">
+              <div className="cc-ring">
+                <Anillo valor={esperan} meta={Math.max(totalActivos, esperan, 1)} rubro={slug} tamano="grande" unidad="personas esperando respuesta" nombre="Esperando respuesta" />
+                <div className="cc-ring__texto">
+                  <h2 className="cc-ring__titulo">{lectura.titulo}</h2>
+                  <p className="cc-ring__detalle">
+                    {lectura.detalle !== null
+                      ? lectura.detalle
+                      : esperaMax
+                      ? `La que más espera lleva ${esperaMax.texto.replace("hace ", "")}. Te escribieron o pidieron una persona, y nadie les contestó.`
+                      : "Te escribieron o pidieron una persona, y nadie les contestó."}
+                  </p>
+                  {lectura.responder ? (
+                    <div style={{ marginTop: 12 }}>
+                      <Boton href={enlaceEsperan(slug, `/conversaciones?perfil=${slug}`)} variante="primario">
+                        Responder ahora
+                      </Boton>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            </CeldaColor>
+            {([["captados", "Para cerrar", "rosa"], ["piden", "Con interés real", "amarillo"]] as const).map(([clave, rotulo, color], i) => {
+              const n = conteos[clave];
+              if (n === null || n === undefined) return null;
+              return (
+                <CeldaColor key={clave} color={color} etiqueta={rotulo} area="vv-c-tres" orden={i + 1} href={`${ruta}?perfil=${slug}&grupo=${clave}`}>
+                  <span className="vv-num vv-num--m">
+                    <Cifra valor={n} tamano="xl" />
+                  </span>
+                  <p className="vv-celda__texto">{n === 1 ? "1 persona" : `${formatoNumero(n)} personas`} de {formatoNumero(Math.max(totalActivos, n))} activas</p>
+                </CeldaColor>
+              );
+            })}
+          </BentoColor>
         ) : null}
 
         {todoVacio ? null : (
-          <nav aria-label={`Grupos de ${def.titulo}`}>
-            <ul className={`grid grid-cols-2 gap-3 ${columnas}`}>
+          <nav aria-label={`Grupos de ${def.titulo}`} className="cc-grupos">
+            <ul className="cc-filtros">
               {conGente.map((x) => {
                 const n = conteos[x.clave];
                 const activo = x.clave === g.clave;
                 return (
                   <li key={x.clave}>
-                    <Link prefetch={false}
-                      href={`${ruta}?perfil=${slug}&grupo=${x.clave}`}
-                      aria-current={activo ? "page" : undefined}
-                      className={`tarjeta-grupo flex h-full flex-col rounded-2xl border bg-white p-4 shadow-sm transition ${activo ? "border-transparent ring-2 ring-gold-500" : "border-slate-200 hover:border-slate-300 hover:shadow-md"}`}
-                    >
-                      <span className="flex items-center gap-2 text-[13px] font-medium text-slate-600">
-                        <span aria-hidden="true" className={`h-2 w-2 rounded-full ${PUNTO[x.tono]}`} />
+                    <Link prefetch={false} href={`${ruta}?perfil=${slug}&grupo=${x.clave}`} aria-current={activo ? "page" : undefined} className="cc-filtro">
+                      <span className="cc-filtro__rotulo">
+                        <span aria-hidden="true" className={`cc-filtro__punto cc-filtro__punto--${x.tono}`} />
                         {x.titulo}
                       </span>
-                      <span className="mt-2 text-3xl font-semibold tabular-nums text-slate-950">{n === null ? "—" : n.toLocaleString("es-AR")}</span>
+                      <span className="cc-filtro__n">{n === null ? "—" : n.toLocaleString("es-AR")}</span>
                     </Link>
                   </li>
                 );
               })}
             </ul>
             {vacios.length > 0 ? (
-              <p className="mt-3 text-[13px] text-slate-600">
+              <p className="mt-3 text-sm text-slate-600">
                 Sin nadie por ahora:{" "}
                 {vacios.map((x, i) => (
                   <span key={x.clave}>
@@ -257,7 +303,7 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               {vista === "contactos" && porDerivar > 0 ? (
-                <Link prefetch={false} href={`/hoy?perfil=${slug}&cola=derivar#hoy-cola`} className="btn-gold-sm">
+                <Link prefetch={false} href={enlaceIndicador(slug, "captado_sin_derivar", `/contactos?perfil=${slug}`)} className="btn-gold-sm">
                   Derivar a los {porDerivar} captados
                 </Link>
               ) : null}
@@ -298,9 +344,9 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
                 <p className="mt-1 text-sm text-slate-600">Cuando haya alguien acá, aparece su ficha con el acceso al chat.</p>
               </div>
             ) : (
-              <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {fichas.map((f) => (
-                  <Ficha key={f.id} f={f} slug={slug} aqui={aqui} accion={g.accion} />
+              <ul className="cc-fichas">
+                {fichas.map((f, i) => (
+                  <Ficha key={f.id} f={f} slug={slug} aqui={aqui} accion={g.accion} orden={i} ahoraMs={ahoraMs} esperando={g.clave === "escribieron" || g.clave === "piden"} />
                 ))}
               </ul>
             )}
@@ -308,6 +354,7 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
         </div>
 
         {vista === "conversaciones" ? (
+          <VerMas cerrado="Ver cómo viene la semana" abierto="Ocultar la semana">
           <section aria-labelledby="conv-semana" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             {/* 12/11: las cifras van después del trabajo, no antes. */}
             <h2 id="conv-semana" className="text-base font-semibold text-slate-950">Esta semana</h2>
@@ -348,6 +395,7 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
               </dl>
             </details>
           </section>
+          </VerMas>
         ) : null}
 
       </div>

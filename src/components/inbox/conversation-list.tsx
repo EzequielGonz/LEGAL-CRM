@@ -2,9 +2,17 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSondeo } from "@/lib/sondeo/use-sondeo";
+import { firmaDe } from "@/lib/sondeo/reglas";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { AreaBadge } from "@/components/ui/badge";
+import { atencionDeLaLista } from "@/lib/inbox/vista-inicial";
+import { AreaBadge, PenalBadge } from "@/components/ui/badge";
 import { cuandoCorto, iniciales, previaLegible } from "@/lib/cartera";
+import { Pastilla } from "@/components/premium/pastilla";
+import { esperaHace } from "@/lib/premium/espera";
+import { enlaceEsperan } from "@/lib/cifras";
+import { esSlugPerfil } from "@/lib/marca";
+import "@/app/chats-campanas.css";
 
 export interface ConversationListItem {
   id: string;
@@ -22,10 +30,15 @@ export interface ConversationListItem {
   attention_state: string | null;
   attention_reason: string | null;
   detained: "detenido" | "retenido" | null;
+  /** 10/12 (orden 18): consulta penal que entró por Civil. */
+  etiqueta_penal?: { texto: string; urgente: boolean } | null;
 }
 
-/** La lista se vuelve a pedir al servidor cada 15 s (mientras se ve la pestaña). */
-const LIST_REFRESH_MS = 15000;
+/**
+ * La lista se vuelve a pedir cada 15 s mientras se ve la pestaña; 11/12 noche (auditoría C8): si no cambia, el
+ * ritmo afloja a 30 s y después a 60 s, vuelve a 15 s con el primer cambio, y al volver a la pestaña se pone al día.
+ */
+const RITMO_LISTA = { baseMs: 15_000, quietoMs: 30_000, dormidoMs: 60_000 };
 /** Cada cuántas consultas se vuelve a contar el total (4 × 15 s = un minuto). */
 const TOTAL_CADA_CONSULTAS = 4;
 
@@ -38,6 +51,13 @@ const ATTENTION_LABEL: Record<string, string> = {
  * Lista del Inbox con filtros, búsqueda, total y páginas del lado del
  * servidor (bloques 1.5 y 1.8). Lo que entra se ve sin recargar.
  */
+/** Vistas rápidas de la lista (13/11: mismas definiciones que Hoy y la ficha, por el estado real del chat). */
+const VISTAS_RAPIDAS = [
+  { v: "esperan", t: "Esperan tu respuesta" },
+  { v: "tomados", t: "Los atiende una persona" },
+  { v: "todas", t: "Todas" },
+] as const;
+
 export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
   const params = useParams<{ id?: string }>();
   const router = useRouter();
@@ -54,23 +74,33 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
   }, [perfil]);
   const [items, setItems] = useState<ConversationListItem[]>([]);
   const [total, setTotal] = useState(0);
+  /** 06/12: con «Esperan tu respuesta», cuántos de la cifra no tienen chat (pidieron una persona por otro lado). */
+  const [sinChat, setSinChat] = useState(0);
   const [pageSize, setPageSize] = useState(40);
   const [loading, setLoading] = useState(true);
+  /** 12/12 (hallazgo VITA-06): si la API falla, la lista dice que no cargó (antes decía «No hay conversaciones»). */
+  const [fallo, setFallo] = useState(false);
   const [q, setQ] = useState(searchParams.get("q") ?? "");
   const filtrosPuestos = ["base", "respuesta", "area", "canal"].filter((k) => searchParams.get(k)).length;
   const [verFiltros, setVerFiltros] = useState(filtrosPuestos > 0);
 
   const page = Math.max(1, Number(searchParams.get("pagina")) || 1);
   const qs = searchParams.toString();
+  // 11/12 (pedido del dueño): Chats abre en «Esperan tu respuesta». Sin `atencion` en la dirección se ve esa
+  // vista; «Todas» se pide con `atencion=todas` (que no se manda a la API: ahí significa sin filtro).
+  const atencion = atencionDeLaLista(searchParams.get("atencion"));
 
   // 15/11: el total (que cuenta todas las conversaciones de esos filtros) se pide al abrir, al cambiar
   // un filtro y, para que no quede viejo, una vez por minuto; cambiar de página o las consultas
   // periódicas reusan el que ya se tiene.
   const totalDe = useRef<{ filtros: string; consultas: number } | null>(null);
+  const firmaLista = useRef<string | null>(null);
   const load = useCallback(async () => {
     try {
       const sp = new URLSearchParams(qs);
       sp.set("perfil", perfil);
+      if (atencion === "todas") sp.delete("atencion");
+      else sp.set("atencion", atencion);
       const filtros = (() => {
         const f = new URLSearchParams(sp);
         f.delete("pagina");
@@ -79,10 +109,19 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
       const conocido = totalDe.current;
       const reusar = !!conocido && conocido.filtros === filtros && conocido.consultas < TOTAL_CADA_CONSULTAS;
       if (reusar) sp.set("sin_total", "1");
-      const res = await fetch(`/api/inbox?${sp.toString()}`, { cache: "no-store" });
-      if (!res.ok) return;
+      const res = await fetch(`/api/inbox?${sp.toString()}`, { cache: "no-store" }).catch(() => null);
+      if (!res || !res.ok) {
+        setFallo(true);
+        return false;
+      }
       const data = await res.json();
-      setItems(data.items ?? []);
+      setFallo(false);
+      // Si la lista no cambió, no se redibuja (y el sondeo afloja).
+      const firma = firmaDe(data.items ?? []);
+      const cambio = firma !== firmaLista.current;
+      firmaLista.current = firma;
+      if (cambio) setItems(data.items ?? []);
+      setSinChat(typeof data.esperanSinChat === "number" ? data.esperanSinChat : 0);
       if (typeof data.total === "number") {
         setTotal(data.total);
         totalDe.current = { filtros, consultas: 1 };
@@ -90,18 +129,13 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
         totalDe.current = { filtros, consultas: conocido.consultas + 1 };
       }
       setPageSize(data.pageSize ?? 40);
+      return cambio;
     } finally {
       setLoading(false);
     }
-  }, [qs, perfil]);
+  }, [qs, perfil, atencion]);
 
-  useEffect(() => {
-    load();
-    const interval = setInterval(() => {
-      if (document.visibilityState === "visible") load();
-    }, LIST_REFRESH_MS);
-    return () => clearInterval(interval);
-  }, [load]);
+  useSondeo(load, RITMO_LISTA, { clave: `${qs}|${perfil}|${atencion}`, alMontar: true });
 
   function setFilter(key: string, value: string) {
     const sp = new URLSearchParams(searchParams.toString());
@@ -121,6 +155,8 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
   }
 
   const pages = Math.max(1, Math.ceil(total / pageSize));
+  // Solo se usa con la lista ya cargada (después de hidratar), así que no puede desfasar servidor y cliente.
+  const ahoraMs = Date.now();
   const keep = qs ? `?${qs}` : "";
   // 24/10: un solo chat. En los cuatro perfiles la conversación se abre al lado de la lista.
   const hrefChat = (id: string) => `${lista}/${id}${keep}`;
@@ -128,7 +164,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
   return (
     // Teléfono y tablet chica: lista o conversación, una a la vez (la
     // conversación tiene su «Volver»); desde 768 px, las dos lado a lado.
-    <div className={`${params?.id ? "hidden md:flex" : "flex"} h-full w-full shrink-0 flex-col border-r border-slate-200 bg-white md:w-72 xl:w-80`}>
+    <div className={`cc ${params?.id ? "hidden md:flex" : "flex"} h-full w-full shrink-0 flex-col border-r border-slate-200 bg-white md:w-80 lg:w-[22rem] xl:w-[26rem]`}>
       <div className="space-y-2 border-b border-slate-200 p-3">
         <form
           onSubmit={(e) => {
@@ -144,36 +180,29 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
             className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus-gold"
           />
         </form>
-        {/* Simple: los tres conjuntos de todos los días. Los filtros detallados, en Avanzado (se siguen aplicando). */}
-        <div role="group" aria-label="Vistas rápidas" className="flex flex-wrap gap-1.5">
-          {[
-            { v: "", t: "Todas" },
-            // 13/11: mismas definiciones que Hoy y la ficha (estado real del chat).
-            { v: "esperan", t: "Esperan tu respuesta" },
-            { v: "tomados", t: "Los atiende una persona" },
-          ].map((o) => {
-            const activa = (searchParams.get("atencion") ?? "") === o.v;
-            return (
-              <button
-                key={o.t}
-                type="button"
-                aria-pressed={activa}
-                onClick={() => setFilter("atencion", o.v)}
-                className={`tactil inline-flex items-center rounded-full border px-3 text-sm font-medium ${activa ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white text-slate-900 hover:bg-slate-50"}`}
-              >
-                {o.t}
-              </button>
-            );
-          })}
+        {/* Simple: los tres conjuntos de todos los días. Los filtros detallados, en Avanzado (se siguen aplicando).
+            11/12: en una sola fila que se desliza de costado (antes ocupaban tres renglones), con «Más filtros» al final. */}
+        <div role="group" aria-label="Vistas rápidas" className="cc-filtros-fila">
+          {VISTAS_RAPIDAS.map((o) => (
+            <button key={o.v} type="button" aria-pressed={atencion === o.v} onClick={() => setFilter("atencion", o.v)} className="pm-boton cc-chico">
+              {o.t}
+            </button>
+          ))}
+          {/* 12/12: Penal a un toque en Jurídico (antes solo dentro de «Más filtros»). */}
+          {juridico ? (
+            <button type="button" aria-pressed={searchParams.get("area") === "penal"} onClick={() => setFilter("area", searchParams.get("area") === "penal" ? "" : "penal")} className="pm-boton cc-chico">
+              Penal
+            </button>
+          ) : null}
+          <button type="button" aria-expanded={verFiltros} aria-controls="cc-mas-filtros" onClick={() => setVerFiltros((v) => !v)} className="pm-boton cc-chico">
+            {verFiltros ? "Ocultar filtros" : "Más filtros"}
+            {filtrosPuestos > 0 ? <span className="ml-1.5 rounded-full bg-gold-500/20 px-2 py-0.5 text-xs font-semibold text-gold-900">{filtrosPuestos}<span className="sr-only">{filtrosPuestos === 1 ? " puesto" : " puestos"}</span></span> : null}
+          </button>
         </div>
         {/* 13/11: la lista primero. Los filtros finos quedan plegados y avisan cuántos hay puestos. */}
-        <div className="rounded-lg border border-slate-200">
-          <button type="button" aria-expanded={verFiltros} onClick={() => setVerFiltros((v) => !v)} className="tactil flex w-full items-center justify-between px-3 text-left text-sm font-medium text-slate-800">
-            <span>{verFiltros ? "Ocultar filtros" : "Más filtros"}</span>
-            {filtrosPuestos > 0 ? <span className="rounded-full bg-gold-500/20 px-2 py-0.5 text-xs font-semibold text-gold-900">{filtrosPuestos} puesto(s)</span> : <span className="text-xs text-slate-500">base, respuesta, canal</span>}
-          </button>
+        <div id="cc-mas-filtros">
           {verFiltros ? (
-          <div className="p-2 pt-0">
+          <div className="rounded-lg border border-slate-200 p-2">
         <div className="grid grid-cols-2 gap-2">
           <select
             className="col-span-2 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus-gold"
@@ -198,6 +227,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
             <option value="respondieron">Respondieron</option>
             <option value="sin_respuesta">Sin respuesta</option>
           </select>
+          {/* 10/12 (orden 18): Penal no se unifica en Civil; el filtro por área vuelve (solo la línea de Meta es una). */}
           {juridico ? (
             <select
               className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus-gold"
@@ -231,10 +261,12 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
         <select
           className="solo-avanzado w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus-gold"
           aria-label="Atención"
-          defaultValue={searchParams.get("atencion") ?? ""}
+          value={atencion}
           onChange={(e) => setFilter("atencion", e.target.value)}
         >
-          <option value="">Toda la atención</option>
+          <option value="todas">Toda la atención</option>
+          <option value="esperan">Esperan tu respuesta</option>
+          <option value="tomados">Los atiende una persona</option>
           <option value="requiere_humano">Requiere atención humana</option>
           <option value="humano_en_curso">Atención humana en curso</option>
           <option value="ia">Gestionado por IA</option>
@@ -243,12 +275,24 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
       </div>
 
       <div className="flex-1 overflow-y-auto">
-        {items.map((item) => (
+        {/* 06/12 (revisión): la cifra «Esperan respuesta» cuenta también a quienes pidieron una persona y no tienen chat.
+            Acá no aparecen (es una lista de chats): se avisa cuántos son y se enlaza la lista completa. */}
+        {atencion === "esperan" && sinChat > 0 && esSlugPerfil(perfil) ? (
+          <p className="border-b border-slate-200 px-3 py-2 text-sm text-slate-800">
+            {sinChat === 1 ? "1 persona espera respuesta y no tiene chat." : `${sinChat.toLocaleString("es-AR")} personas esperan respuesta y no tienen chat.`}{" "}
+            <Link prefetch={false} href={enlaceEsperan(perfil, lista)} className="font-medium underline underline-offset-2">
+              Ver la lista completa
+            </Link>
+          </p>
+        ) : null}
+        {items.map((item, idx) => (
           <Link prefetch={false}
             key={item.id}
+            style={{ "--cc-i": Math.min(idx, 10) } as React.CSSProperties}
             href={hrefChat(item.id)}
             aria-current={params?.id === item.id ? "page" : undefined}
-            className={`flex gap-3 border-b border-slate-100 px-4 py-3 hover:bg-slate-50 ${params?.id === item.id ? "bg-slate-100" : ""}`}
+            title={item.channel_type === "whatsapp" ? `WhatsApp por ${item.via === "wasender" ? "Wasender" : "Meta"}` : undefined}
+            className="cc-fila"
           >
             {/* 13/11: fila más clara: quién es, qué dijo último (en palabras) y cuándo. */}
             <span aria-hidden="true" className="avatar-ficha mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-full text-xs font-semibold">
@@ -256,31 +300,39 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex items-baseline justify-between gap-2">
-                <span className={`min-w-0 truncate text-[15px] text-slate-950 ${item.last_from_contact ? "font-semibold" : "font-medium"}`}>{item.contact_name ?? item.phone ?? "Sin nombre"}</span>
+                <span className={`min-w-0 truncate text-base text-slate-950 ${item.last_from_contact ? "font-semibold" : "font-medium"}`}>{item.contact_name ?? item.phone ?? "Sin nombre"}</span>
                 {item.last_message_at ? <span className="shrink-0 text-xs tabular-nums text-slate-600">{cuandoCorto(item.last_message_at)}</span> : null}
               </span>
               <span className={`mt-0.5 block text-sm [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] [overflow:hidden] ${item.last_from_contact ? "font-medium text-slate-900" : "text-slate-600"}`}>
                 {previaLegible(item.last_message_preview)}
               </span>
-              <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                <AreaBadge area={item.area as any} />
-                {item.channel_type === "whatsapp" ? (
-                  <span className="rounded-full border border-slate-300 px-2 py-0.5 text-slate-700">{item.via === "wasender" ? "Wasender" : "Meta"}</span>
+              <span className="cc-fila__espera text-xs">
+                {item.last_from_contact && !item.detained ? (
+                  <Pastilla estado={esperaHace(item.last_message_at, ahoraMs)?.nivel ?? "info"}>Espera {esperaHace(item.last_message_at, ahoraMs)?.texto ?? "respuesta"}</Pastilla>
                 ) : null}
-                {item.last_from_contact && !item.detained ? <span className="rounded-full bg-gold-500/20 px-2 py-0.5 font-semibold text-gold-900">Te escribió</span> : null}
-                {item.attention_state && ATTENTION_LABEL[item.attention_state] && (
-                  <span className="font-medium text-amber-800">
-                    {ATTENTION_LABEL[item.attention_state]}
-                    {item.attention_reason ? <span className="solo-avanzado font-normal"> · {item.attention_reason}</span> : null}
-                  </span>
-                )}
-                {!item.ai_enabled && !item.attention_state && <span className="font-medium text-amber-800">La atiende una persona</span>}
-                {item.detained && <span className="font-medium text-red-700">{item.detained === "detenido" ? "Detenido" : "Retenido"}</span>}
+                {/* 11/12 tarde (reclamo: «los chats todos distorsionados»): una sola línea de marcas.
+                    Civil, el canal y «Requiere atención humana» se repetían en cada fila: el rubro solo se
+                    muestra si no es Civil, el canal va en el título de la fila y la atención en corto. */}
+                {item.area !== "civil" ? <AreaBadge area={item.area as any} /> : null}
+                <PenalBadge etiqueta={item.etiqueta_penal} />
+                {item.attention_state && ATTENTION_LABEL[item.attention_state] ? (
+                  <Pastilla estado="atencion">{item.attention_state === "requiere_humano" ? "Pide persona" : ATTENTION_LABEL[item.attention_state]}</Pastilla>
+                ) : null}
+                {!item.ai_enabled && !item.attention_state ? <Pastilla estado="atencion">La atiende una persona</Pastilla> : null}
+                {item.detained ? <Pastilla estado="error">{item.detained === "detenido" ? "Detenido" : "Retenido"}</Pastilla> : null}
               </span>
             </span>
           </Link>
         ))}
-        {!loading && items.length === 0 && <p className="p-4 text-sm text-slate-700">No hay conversaciones con estos filtros.</p>}
+        {fallo ? (
+          <div role="alert" className="flex flex-wrap items-center gap-3 border-b border-slate-200 p-4 text-sm text-slate-800">
+            <span>No se pudo cargar la lista.</span>
+            <button type="button" onClick={() => void load()} className="pm-boton cc-chico">
+              Reintentar
+            </button>
+          </div>
+        ) : null}
+        {!loading && !fallo && items.length === 0 && <p className="p-4 text-sm text-slate-700">No hay conversaciones con estos filtros.</p>}
         {loading && <p role="status" className="p-4 text-sm text-slate-700">Cargando…</p>}
       </div>
 

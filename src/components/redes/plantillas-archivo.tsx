@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { parseSpreadsheetFile } from "@/lib/bases/parse-file";
+import { cantidad } from "@/lib/textos/pantalla";
 
 interface Envio {
   rubro: string;
@@ -79,7 +80,7 @@ export function PlantillasArchivo({ perfil }: { perfil: string }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-slate-950">Cargar plantillas desde un archivo</h2>
-          <p className="mt-1 max-w-2xl text-sm text-slate-600">CSV, Excel o JSON con las columnas perfil, nombre, categoria, cuerpo y botones. Si falta la columna perfil, se reconoce por el nombre (jur_, cob_, autos_, mkt_). Cada plantilla va a la línea de su perfil.</p>
+          <p className="mt-1 max-w-2xl text-sm text-slate-600">CSV, Excel o JSON con perfil, nombre, categoría, cuerpo y botones. Cada plantilla va a la línea de su perfil.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <a href={`/api/plantillas/propuestas?perfil=${encodeURIComponent(perfil)}`} className="btn-suave">
@@ -161,12 +162,12 @@ export function PlantillasArchivo({ perfil }: { perfil: string }) {
           )}
           {resumen && resumen.enviadas > 0 && resumen.errores === 0 && (
             <p className="text-sm text-emerald-700">
-              Se enviaron {resumen.enviadas} plantilla(s) a Meta para revisión{resumen.yaEstaban ? ` (${resumen.yaEstaban} ya estaban)` : ""}. Meta las revisa (de minutos a 24 h). Para ver el estado, tocá «Leer plantillas de Meta» en la línea, abajo.
+              Se {resumen.enviadas === 1 ? "envió" : "enviaron"} {cantidad(resumen.enviadas, "plantilla")} a Meta para revisión{resumen.yaEstaban ? ` (${resumen.yaEstaban} ya estaban)` : ""}. Meta las revisa (de minutos a 24 h). Para ver el estado, tocá «Leer plantillas de Meta» en la línea, abajo.
             </p>
           )}
           {resumen && resumen.enviadas > 0 && resumen.errores > 0 && (
             <p className="text-sm font-medium text-red-700">
-              Se enviaron {resumen.enviadas} plantilla(s), pero {resumen.errores} tuvieron error (ver arriba). Para ver el estado, tocá «Leer plantillas de Meta» en la línea, abajo.
+              Se {resumen.enviadas === 1 ? "envió" : "enviaron"} {cantidad(resumen.enviadas, "plantilla")}, pero {resumen.errores} tuvieron error (ver arriba). Para ver el estado, tocá «Leer plantillas de Meta» en la línea, abajo.
             </p>
           )}
           {resumen && resumen.enviadas === 0 && (

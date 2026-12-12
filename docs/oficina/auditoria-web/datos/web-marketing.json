@@ -1,0 +1,494 @@
+{
+ "zona": "marketing",
+ "auditoria": {
+  "zona": "marketing",
+  "cobertura": "Abierto en producción con el perfil Marketing, a 1440 y 1024 de ancho, modo oscuro, solo lectura (ningún pedido de escritura salió del navegador; sin errores de JS, consola ni 4xx/5xx en rutas reales):\n- /panel/marketing (redirige a /hoy?perfil=marketing).\n- /agenda: semana, día, canceladas, otra semana, pestañas de pendientes (seguimientos, atención humana), diálogo «Nueva cita» abierto y cerrado con Escape.\n- /agentes: pantalla completa, «Pedir un cambio al bot» (abre el panel de Jarvis), «Más opciones».\n- /bases: lista, archivadas, un detalle, formulario de carga abierto y cancelado.\n- /campanas: lista, filtros Meta y Wasender, archivadas, un detalle (solo mirar), «Preparar una campaña» y «Preparar con IA» abiertos sin enviar.\n- /captacion: lista, archivadas, un detalle, formularios «Buscar negocios» y «Barrido masivo» abiertos sin enviar.\n- /casos-cerrados (redirige a /conversaciones?perfil=marketing&grupo=captados).\n- /chats: filtros «Esperan tu respuesta» y «Los atiende una persona», «Más filtros», búsqueda con y sin resultados, dos chats abiertos.\n- /configuracion: los cinco grupos del perfil abiertos.\n- /consultas-directas, /estadisticas, /extraer (solo mirar), /seguimiento (con el historial viejo abierto).\n- /lead/[id]: tres fichas (un prospecto sin contactar, uno con presupuesto enviado, una consulta directa).\n- /presupuestos: abiertos y todos, desplegables abiertos.\n- /prospectos: las ocho etapas y el filtro por prioridad.\n- Ids inexistentes en lead, bases, campanas, chats y captacion, y una ruta inexistente.\n- Las 14 rutas otra vez con el perfil activo en Jurídico, Coberturas y Autos.\n\nSin cubrir:\n- Modo claro: la opción del ayudante no lo cambia (el panel usa su propio interruptor) y no lo forcé.\n- Teléfono: la zona pedía 1440 y 1024.\n- Todo lo que escribe: probar el bot, generar informe, cargar o enviar presupuesto, registrar resultado, activar el envío automático, generar una extracción, lanzar o reanudar campañas, agendar cita.\n- Si el bot propone la llamada en una conversación real: solo se puede ver probándolo; revisé el código en su lugar.\n- Grupos generales de Configuración, /hoy, /oportunidades, /descartados, /incidencias y el panel de Jarvis por dentro: son de otras zonas; solo anoté los números que chocan con Marketing.\n- Paginado de chats más allá de la primera página y los 1.195 chats uno por uno.\n\nInforme: /tmp/claude-0/-home-user/8c59649c-cc60-5c57-bbe5-216901928a02/scratchpad/aud-web/marketing/informe.md\nHerramientas: Playwright con el ayudante nav.js, lectura de capturas y lectura del código en /home/user/crm-main. Leí cerebro/00 y las órdenes vigentes sobre Marketing. No cargué skills ni usé conectores: el trabajo fue navegar y contrastar con el código.",
+  "hallazgos": [
+   {
+    "titulo": "Marketing no tiene línea de WhatsApp que funcione, pero la interfaz dice que el bot atiende y el canal está conectado",
+    "gravedad": "critico",
+    "rubro": "Marketing",
+    "ruta": "/panel/marketing/configuracion, /panel/marketing/campanas/[id], /panel/marketing/chats/[id], /panel/marketing/seguimiento",
+    "que_pasa": "Abrí Configuración → «Perfil y marca» y «Canales, líneas y plantillas», y el detalle de la campaña pausada. Esperaba un único estado claro de la línea. Configuración muestra dos líneas «MARKETING» idénticas, las dos desactivadas, con el aviso de que envíos y respuestas automáticas del perfil quedan deshabilitados y «la línea NO figura en esa cuenta». El detalle de campaña dice «Token inválido o vencido». Pero en la misma Configuración, Canales dice «WhatsApp Marketing · Conectado» y el resumen «2 de 4 canales conectados». Los chats muestran «Atiende el agente IA» en verde y la casilla «Agente IA activo». Seguimiento dice «El seguimiento funciona solo». El detalle de campaña tilda «✓ Línea que envía: MARKETING» y más abajo el selector dice «Sin asignar». El último movimiento en chats es del 6/11.",
+    "certeza": "reproducido",
+    "archivo": "src/components/configuracion/configuracion-perfil.tsx:62",
+    "arreglo": "Un solo estado de línea por perfil. Si no puede enviar, banner rojo arriba en Chats, Bot IA, Seguimiento y Campañas («El bot de Marketing no está respondiendo») y «Conectado» solo cuando Meta lo confirma, no cuando hay credenciales cargadas. Quitar la línea duplicada (archivarla)."
+   },
+   {
+    "titulo": "Hay personas esperando respuesta hace 21 a 31 días y cinco pantallas dan cinco números distintos",
+    "gravedad": "critico",
+    "rubro": "Marketing",
+    "ruta": "/conversaciones?perfil=marketing, /hoy?perfil=marketing, /panel/marketing/estadisticas, /panel/marketing/chats",
+    "que_pasa": "Comparé cuánta gente espera respuesta en cada pantalla, dos veces seguidas. Esperaba el mismo número. Activos dice «Nadie te está esperando · Todo contestado · 0 de 5». Hoy dice «3 personas te esperan». Estadísticas y el panel de Jarvis dicen 5. El filtro «Esperan tu respuesta» de Chats devuelve 1. En la primera página de «Todos los chats» hay 6 etiquetas «Espera hace N d» (21, 27 y 31 días). Uno de los que esperan es un prospecto que pidió que le manden la propuesta y figura como captado sin derivar.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Una sola función que defina «espera respuesta» y usarla en Hoy, Activos, Estadísticas, el filtro y la etiqueta. Mientras tanto, que Activos no diga «todo contestado» si hay etiquetas de espera."
+   },
+   {
+    "titulo": "Regla del dueño sin aplicar: quien pide presupuesto sigue contando como captado, no como «Interesado»",
+    "gravedad": "alto",
+    "rubro": "Marketing",
+    "ruta": "/panel/marketing/presupuestos, /panel/marketing/prospectos?etapa=presupuesto_pedido, /conversaciones?perfil=marketing&grupo=captados",
+    "que_pasa": "Busqué cómo se muestra a un prospecto que pidió presupuesto. Según la orden del 27/11 debía pasar a «Interesado» y captado es quien pide reunión o llamada. El prospecto en etapa «Pidió presupuesto» aparece en Activos dentro de «Para cerrar» con la etiqueta «Captado: falta derivar». No existe la etapa «Interesado» en Prioritarios, Presupuestos, la ficha ni Estadísticas. En el código la herramienta registra la captación al pedir presupuesto y su descripción dice «Cuenta como captado».",
+    "certeza": "reproducido",
+    "archivo": "src/lib/ai-agent/agent.ts:1041",
+    "arreglo": "Al pedir presupuesto: etapa «Interesado», sin registrar captación. Captado solo con llamada o reunión pedida, o aceptando que lo contacte un asesor. Renombrar etiquetas y recalcular los 7 captados actuales."
+   },
+   {
+    "titulo": "La interfaz no refleja que el bot deba intentar siempre la llamada",
+    "gravedad": "alto",
+    "rubro": "Marketing",
+    "ruta": "/panel/marketing/presupuestos, /panel/marketing/agentes, /panel/marketing/lead/[id]",
+    "que_pasa": "Revisé Presupuestos, Bot IA, la ficha y un chat buscando la llamada o reunión como paso. Esperaba verla como objetivo del bot y como dato del prospecto. No aparece en ningún texto: Presupuestos dice «Prometimos el presupuesto en menos de 24 h… la IA retoma para cerrar». En el código, la instrucción al bot tras el pedido es confirmar el presupuesto en 24 h, sin proponer llamada. No pude ver qué dice el bot en una charla nueva porque probarlo exige enviar.",
+    "certeza": "sin comprobar: requiere acción",
+    "archivo": "src/lib/ai-agent/tools.ts:175",
+    "arreglo": "Cambiar la instrucción de la herramienta para que proponga día y hora de llamada antes de prometer el presupuesto, y mostrar en Presupuestos y en la ficha si hubo llamada pedida. Verificar con «Probar el bot real»."
+   },
+   {
+    "titulo": "Presupuestos enviados hace más de un mes siguen como «Abiertos» y la antigüedad sale en horas",
+    "gravedad": "alto",
+    "rubro": "Marketing",
+    "ruta": "/panel/marketing/presupuestos",
+    "que_pasa": "Abrí «Piden presupuesto». Esperaba ver pendientes del día. Hay 7 abiertos; 6 dicen «Enviado (la IA retoma para cerrar)» con «pedido hace 754 h» a «897 h» (31 a 37 días). En la ficha de uno, el último mensaje es el envío del presupuesto y no hubo seguimiento («Seguimientos enviados 0 de 2»). El estado promete algo que no ocurrió.",
+    "certeza": "reproducido",
+    "archivo": "src/app/panel/marketing/presupuestos/page.tsx:104",
+    "arreglo": "Mostrar días («hace 37 días»), marcar en rojo los enviados sin respuesta hace más de N días y pedir decisión (llamar, reintentar o cerrar como sin respuesta). Cambiar el texto del estado a lo que pasó de verdad."
+   },
+   {
+    "titulo": "Seguimiento muestra «Soltados 50» cuando son 168",
+    "gravedad": "alto",
+    "rubro": "Marketing",
+    "ruta": "/panel/marketing/seguimiento",
+    "que_pasa": "Comparé el contador «Soltados» con Estadísticas y con la pestaña de Citas. Esperaba el mismo número. Seguimiento dice 50 en la tarjeta y en el título de la lista; Estadísticas dice «Seguimientos caídos 168» y Citas «1–50 de 168». El 50 es el tope de la consulta. Lo mismo puede pasar con «Enviados».",
+    "certeza": "reproducido",
+    "archivo": "src/lib/seguimiento/panel.ts:74",
+    "arreglo": "Contar con count exacto aparte de la lista y paginar («50 de 168»)."
+   },
+   {
+    "titulo": "En Citas, los 168 seguimientos soltados figuran como «pendientes»",
+    "gravedad": "medio",
+    "rubro": "Marketing",
+    "ruta": "/panel/marketing/agenda?tab=seguimientos",
+    "que_pasa": "Abrí «Otros pendientes → Seguimientos (168)». Esperaba seguimientos por hacer. Son los mismos que Seguimiento llama «Soltados» (ya no se les escribe), mientras esa pantalla dice «Contactos programados 0».",
+    "certeza": "reproducido",
+    "archivo": "src/components/agenda/agenda-supervision.tsx:16",
+    "arreglo": "Llamarlos igual en las dos pantallas («Soltados, para decidir si se reintenta») o sacarlos de «pendientes»."
+   },
+   {
+    "titulo": "Prioritarios corta en 300 filas sin avisar ni paginar",
+    "gravedad": "medio",
+    "rubro": "Marketing",
+    "ruta": "/panel/marketing/prospectos",
+    "que_pasa": "Abrí la lista sin filtros y con etapa «Contactado». Esperaba un total o paginado. Muestra exactamente 300 filas y termina, sin total ni «ver más»; el perfil tiene 1.718 oportunidades.",
+    "certeza": "reproducido",
+    "archivo": "src/app/panel/marketing/prospectos/page.tsx:29",
+    "arreglo": "Paginado con total («1–50 de N») y buscador por nombre."
+   },
+   {
+    "titulo": "Prioritarios dice que alta y media «reciben el primer mensaje» con el envío automático apagado",
+    "gravedad": "medio",
+    "rubro": "Marketing",
+    "ruta": "/panel/marketing/prospectos",
+    "que_pasa": "Leí la bajada y el bloque de envío automático. La bajada afirma que los de prioridad alta y media reciben el primer mensaje; debajo dice «Envío automático: apagado» y casi todos los de prioridad alta están «Sin contactar». Además, un prospecto de prioridad baja (que «no se contacta») figura como contactado y pidió presupuesto. El campo «Nombre de referencia de la plantilla» trae un nombre técnico y su propia ayuda dice que «el nombre escrito acá no alcanza».",
+    "certeza": "reproducido",
+    "archivo": "src/app/panel/marketing/prospectos/page.tsx:59",
+    "arreglo": "Bajada condicionada al estado real. Quitar el campo de nombre de plantilla o reemplazarlo por un selector del catálogo."
+   },
+   {
+    "titulo": "Pantalla vieja «Captación — Google Maps» sin enlace pero activa, con casilla de envío automático",
+    "gravedad": "alto",
+    "rubro": "Marketing",
+    "ruta": "/panel/marketing/captacion",
+    "que_pasa": "Entré por URL: ninguna pestaña ni menú la enlaza (las pestañas son Campañas, Bases, Extraer negocios). Esperaba que redirigiera a «Extraer negocios». Abre con un buscador propio, «Barrido masivo» y una casilla «Enviar el primer mensaje de WhatsApp automáticamente a los leads nuevos». Se contradice: dice «API oficial de Google Maps» y más abajo «consume créditos de tu cuenta de Outscraper». Tiene botones «Archivar» en cada base. No apreté nada.",
+    "certeza": "reproducido",
+    "archivo": "src/app/panel/marketing/captacion/page.tsx:29",
+    "arreglo": "Redirigir /captacion a /extraer y dejar el historial de búsquedas como solo consulta dentro de Bases."
+   },
+   {
+    "titulo": "Detalle de campaña: «Cierres 4» contra «0 proyectos aprobados» y «Agendados 0»",
+    "gravedad": "medio",
+    "rubro": "Marketing",
+    "ruta": "/panel/marketing/campanas/[id], /panel/marketing/campanas, /panel/marketing/estadisticas",
+    "que_pasa": "Comparé los resultados de la campaña pausada en tres lugares. El detalle dice «Cierres 4 de 140 que respondieron»; la tarjeta de la lista dice «Agendados 0»; Estadísticas dice «0 proyectos aprobados». No se entiende qué es un cierre en Marketing.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Un solo vocabulario para Marketing: Interesados (pidieron presupuesto), Captados (pidieron llamada), Aprobados. Usarlo en lista, detalle y Estadísticas."
+   },
+   {
+    "titulo": "Tres totales de conversaciones distintos sin explicación",
+    "gravedad": "bajo",
+    "rubro": "Marketing",
+    "ruta": "/panel/marketing/chats, /panel/marketing/agentes",
+    "que_pasa": "Chats dice «1.195 conversaciones»; Bot IA, «271 conversaciones · 7 captados»; el panel de Jarvis abierto desde Bot IA, «5 de 171 charlas». Estadísticas dice «267 respondieron de 1191 contactados» (sin separador de miles, a diferencia de «1.718»).",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Aclarar al lado qué cuenta cada número («con respuesta», «últimos 30 días») y unificar el formato de miles."
+   },
+   {
+    "titulo": "Las URL de Marketing abren completas con otro rubro activo",
+    "gravedad": "medio",
+    "rubro": "Jurídico, Coberturas, Autos → Marketing",
+    "ruta": "/panel/marketing/* (14 rutas probadas)",
+    "que_pasa": "Puse el perfil activo en Jurídico, después Coberturas y Autos, y abrí por URL prospectos, una ficha, un chat, una base, una campaña, presupuestos, extraer, agentes y el resto. Esperaba un aviso o volver al rubro activo. Todas abren con estado 200 y el marco pasa a «Kocos Marketing» sin avisar. Dentro de Marketing no vi datos de otros rubros.",
+    "certeza": "reproducido",
+    "archivo": "src/app/panel/marketing/layout.tsx:1",
+    "arreglo": "Si el perfil activo no es Marketing, mostrar «Estás en X: ¿cambiar a Marketing?» o redirigir al selector, según quiera el dueño."
+   },
+   {
+    "titulo": "«Casos cerrados» abre Chats → Activos",
+    "gravedad": "bajo",
+    "rubro": "Marketing",
+    "ruta": "/panel/marketing/casos-cerrados",
+    "que_pasa": "Abrí la ruta esperando casos cerrados o aprobados. Redirige a /conversaciones?perfil=marketing&grupo=captados, con título «Activos». Además el grupo dice «Pasalos al profesional», texto de otros rubros: en Marketing el cierre lo hace el propio equipo.",
+    "certeza": "reproducido",
+    "archivo": "src/lib/cartera.ts:42",
+    "arreglo": "Redirigir a los aprobados o quitar la ruta; texto propio para Marketing («Coordiná la llamada»)."
+   },
+   {
+    "titulo": "Extraer negocios nombra un botón que no existe y rutas de Configuración mal escritas",
+    "gravedad": "medio",
+    "rubro": "Marketing",
+    "ruta": "/panel/marketing/extraer, /panel/marketing/campanas/[id]",
+    "que_pasa": "Leí los avisos. «Antes de \"Ejecutar base\"» habla de un botón que no está en la pantalla (el único es «Generar base») y manda a «Configuración → Líneas». El detalle de campaña manda a «Configuración → Perfil, nombres y líneas». En Configuración los grupos se llaman «Perfil y marca» y «Canales, líneas y plantillas». El aviso es texto fijo: no dice si la línea está lista hoy (no lo está).",
+    "certeza": "reproducido",
+    "archivo": "src/components/marketing/extraer-negocios.tsx:222",
+    "arreglo": "Reemplazar por el estado real de la línea con enlace directo al grupo correcto."
+   },
+   {
+    "titulo": "Ficha del prospecto con claves técnicas, inglés y «null»",
+    "gravedad": "medio",
+    "rubro": "Marketing",
+    "ruta": "/panel/marketing/lead/[id], /panel/marketing/chats/[id]",
+    "que_pasa": "Abrí la ficha de un prospecto con presupuesto enviado. El historial muestra «etapa_acepto», «etapa_presupuesto_pedido», «etapa_presupuesto_enviado» tal cual. «Datos recopilados por la IA» muestra «rating», «sales intent score», «direccion» y «sitio web: null». La cabecera dice «Respondió» y no la etapa real. La pantalla no tiene miga ni menú marcado, y la conversación queda en una caja chica con los mensajes cortados arriba.",
+    "certeza": "reproducido",
+    "archivo": "src/app/panel/marketing/lead/[id]/page.tsx:215",
+    "arreglo": "Sumar las etapas a EVENT_LABEL, traducir las claves de datos, ocultar vacíos y mostrar la etapa en la cabecera."
+   },
+   {
+    "titulo": "Jerga técnica e inglés a la vista en Marketing",
+    "gravedad": "medio",
+    "rubro": "Marketing",
+    "ruta": "/panel/marketing/agenda, /seguimiento, /extraer, /configuracion, /campanas/[id], /captacion",
+    "que_pasa": "Recorrí los textos. Aparecen: «Fase 2 con la IA» (Citas), «Etapa 2» y «repesca» (Seguimiento), «(Outscraper)» (Extraer), «cargarlo en Vercel», «variables cargadas», «PREFIJO_PHONE_NUMBER_ID y PREFIJO_ACCESS_TOKEN», «Aprobada (APPROVED)», «UTILITY», «leads», y los errores de Meta por número (131026, 131049, 130472) como título.",
+    "certeza": "reproducido",
+    "archivo": "src/components/agenda/pagina-citas.tsx:22",
+    "arreglo": "Pasada de textos en lenguaje del dueño; lo técnico, detrás de «Ver detalle técnico»."
+   },
+   {
+    "titulo": "Plurales mal armados con 1",
+    "gravedad": "bajo",
+    "rubro": "Marketing",
+    "ruta": "/panel/marketing/chats, /campanas, /bases, /configuracion",
+    "que_pasa": "Con una sola unidad aparece «1 conversaciones» (filtro de chats), «Ver las otras 1 campañas», «1 filas · 1 contactos nuevos», «1 requieren corrección» y «1 eventos retenidos sin revisar».",
+    "certeza": "reproducido",
+    "archivo": "src/components/inbox/conversation-list.tsx:294",
+    "arreglo": "Usar un ayudante de plural común en todo el panel."
+   },
+   {
+    "titulo": "Fechas con mayúsculas de más en Citas",
+    "gravedad": "bajo",
+    "rubro": "Marketing",
+    "ruta": "/panel/marketing/agenda",
+    "que_pasa": "El encabezado dice «Semana Del 23 Nov Al 29 Nov» y, en vista día, «Sábado, 28 De Noviembre».",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Quitar el capitalize del encabezado; mayúscula solo en la primera letra."
+   },
+   {
+    "titulo": "Títulos, pestañas y migas que no coinciden",
+    "gravedad": "bajo",
+    "rubro": "Marketing",
+    "ruta": "/panel/marketing/estadisticas, /agenda, /presupuestos",
+    "que_pasa": "La pestaña activa se llama «Historial» y el título de la página es «Estadísticas». Citas, Seguimiento, Prioritarios y Presupuestos tienen miga «Contactos» y marcan «Más» en el menú. La pestaña dice «Piden presupuesto» y el título «Pide presupuesto».",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Mismo nombre en pestaña, título y miga."
+   },
+   {
+    "titulo": "Presupuesto «Listo (espera que la persona escriba)» muestra igual el formulario de carga",
+    "gravedad": "medio",
+    "rubro": "Marketing",
+    "ruta": "/panel/marketing/presupuestos",
+    "que_pasa": "En un pedido con estado «Listo» esperaba ver el presupuesto cargado. Debajo aparece el formulario completo para cargar archivo, total y envío, como si faltara cargarlo. No queda claro si hay que hacer algo.",
+    "certeza": "visto una vez",
+    "archivo": "src/app/panel/marketing/presupuestos/page.tsx:150",
+    "arreglo": "En «Listo», mostrar qué se cargó y un botón «Reemplazar»; el formulario solo para «Pedido»."
+   },
+   {
+    "titulo": "Bot IA: página muy larga, bases listadas dos veces e informe viejo que contradice la regla nueva",
+    "gravedad": "medio",
+    "rubro": "Marketing",
+    "ruta": "/panel/marketing/agentes",
+    "que_pasa": "Recorrí la pantalla entera. Las ~50 bases aparecen en el desplegable de prueba y otra vez en un bloque con el rol de cada una (41 son bases de 11 filas, una por ciudad). El «Informe de mejoras» visible es del 14/11 y destaca como acierto que el bot «deriva en solicitudes de presupuesto», lo contrario de lo que el dueño pidió el 27/11. La versión de conocimiento ofrece «v1 · Bot del 24/10».",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Agrupar las bases por extracción y plegarlas; marcar el informe como anterior a la regla nueva o regenerarlo."
+   },
+   {
+    "titulo": "Bases: 47 tarjetas sin buscador ni agrupado",
+    "gravedad": "bajo",
+    "rubro": "Marketing",
+    "ruta": "/panel/marketing/bases",
+    "que_pasa": "La lista muestra todas las bases en una columna; 41 son de 11 filas (una por ciudad del mismo barrido). No hay buscador, orden ni agrupado, y el mismo listado largo se repite en los selectores de campaña y en los filtros de chats.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Agrupar el barrido por ciudades en una sola fila desplegable y sumar buscador."
+   },
+   {
+    "titulo": "A 1024 la tabla de Prioritarios corta la última columna",
+    "gravedad": "bajo",
+    "rubro": "Marketing",
+    "ruta": "/panel/marketing/prospectos",
+    "que_pasa": "A 1024 de ancho la columna «Última respuesta» queda cortada contra el borde (se lee «ÚLTIMA RESI» y la fecha a medias); la tabla mide 1048 px en un área de 1024. A 1440 se ve bien. El resto de las pantallas no desborda en ninguno de los dos anchos.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Envolver la tabla con desplazamiento horizontal o apilar estado y última respuesta."
+   },
+   {
+    "titulo": "Ids inexistentes devuelven estado 200",
+    "gravedad": "bajo",
+    "rubro": "Marketing",
+    "ruta": "/panel/marketing/lead/[id], /bases/[id], /campanas/[id], /chats/[id], /captacion/[id]",
+    "que_pasa": "Abrí cada detalle con un id que no existe. Muestra «No encontramos esta página», pero el servidor responde 200 en vez de 404. En chats el aviso queda dentro del marco de Chats con dos títulos.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Usar notFound() para que responda 404."
+   },
+   {
+    "titulo": "Botones «‹» y «›» sin nombre accesible",
+    "gravedad": "bajo",
+    "rubro": "Marketing",
+    "ruta": "casi todas las pantallas con pestañas",
+    "que_pasa": "En casi todas las pantallas hay dos botones cuyo único texto es «‹» y «›», sin aria-label. Las flechas del paginado de chats sí lo tienen.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Agregar aria-label («Pestañas anteriores» / «siguientes»)."
+   },
+   {
+    "titulo": "Chats sin nombre muestran el número y mensajes automáticos como último mensaje",
+    "gravedad": "bajo",
+    "rubro": "Marketing",
+    "ruta": "/panel/marketing/chats, /panel/marketing/consultas-directas",
+    "que_pasa": "Dos consultas directas figuran como «Sin nombre» con «Sin datos para analizar»; en la lista de chats su título es el número y el último mensaje es una respuesta automática o «Mensaje que no se puede mostrar». Una de ellas lleva la etiqueta «Espera hace 21 d».",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Mostrar «Consulta directa sin nombre» y distinguir respuestas automáticas para que no cuenten como espera."
+   }
+  ],
+  "propuesta": "Orden sugerido para Marketing:\n1. Estado real arriba de todo. Mientras la línea no pueda enviar, un banner rojo fijo en Chats, Bot IA, Seguimiento y Campañas: «El bot de Marketing no está respondiendo desde el 6/11», con un único botón al arreglo. Nada verde («Atiende el agente IA», «Conectado», «funciona solo») hasta que Meta confirme.\n2. Una sola cuenta de «esperan respuesta» para Hoy, Activos, Estadísticas, el filtro y la etiqueta; y la lista ordenada por días de espera.\n3. Embudo de Marketing con las palabras del dueño: Contactado → Respondió → Interesado (pidió presupuesto) → Captado (pidió llamada o reunión, o aceptó que lo contacte un asesor) → Aprobado. El mismo vocabulario en Prioritarios, Presupuestos, la ficha, la tarjeta de campaña y Estadísticas.\n4. Presupuestos como bandeja de trabajo: antigüedad en días, columna «¿hubo llamada?», y los enviados sin respuesta hace más de una semana arriba con tres salidas: llamar, reintentar o cerrar.\n5. Limpieza: redirigir /captacion y /casos-cerrados, paginar Prioritarios y Soltados con el total real, agrupar las 41 bases por ciudad, y una pasada de textos (jerga, plurales, mayúsculas)."
+ },
+ "verificacion": {
+  "zona": "marketing",
+  "veredictos": [
+   {
+    "titulo": "Marketing no tiene línea de WhatsApp que funcione, pero la interfaz dice que el bot atiende y el canal está conectado",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "critico",
+    "archivo": "src/lib/canales-estado.ts:9",
+    "motivo": "No lo pude refutar. Cada señal verde sale de una fuente distinta y ninguna consulta el estado real de la línea: «Conectado» solo mira si existen las variables de entorno (src/lib/canales-estado.ts:9-14; configuracion-perfil.tsx:30 y :72); «Atiende el agente IA» es la marca ai_enabled del chat (conversation-thread.tsx:231); «El seguimiento funciona solo» depende de enabledSince y de la pausa general (followup-panel.tsx:66 y :78); el tilde de «Línea que envía» es !!line, o sea que exista la fila (campaign-detail-view.tsx:164). El corte es conocido: cerebro/07-estado-verificado.md:36 y :68 («Sin acceso al número», sin entrantes desde el 6/11) y pendiente 3b en cerebro/08. Lo nuevo es que la interfaz lo tapa. Matiz: la pantalla sí aclara que «Conectado» significa credenciales cargadas (configuracion-perfil.tsx:62). Las dos líneas duplicadas y el selector «Sin asignar» son datos de producción: no los comprobé en la base."
+   },
+   {
+    "titulo": "Hay personas esperando respuesta hace 21 a 31 días y cinco pantallas dan cinco números distintos",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "archivo": "src/lib/indicadores.ts:73",
+    "motivo": "Confirmado, y el auditor no dio la causa. «Te escribieron» solo cuenta los últimos 7 días (indicadores.ts:73, desde_horas 168); después pasan a «Quedaron sin respuesta» (:74). Además colasDeHoy lee mensajes de los últimos 21 días (src/lib/hoy/colas.ts:56 y :94) y descarta el chat que no tiene ninguno. Por eso Activos (vista-cartera.tsx:136 y :205-208) dice «Nadie te está esperando · Todo contestado» con gente esperando hace un mes. Las otras cuentas usan reglas distintas: el filtro de Chats suma captados sin derivar (api/inbox/route.ts:84-97), Hoy cuenta la cola unificada (tablero-hoy.tsx:368) y la etiqueta «Espera hace N d» no tiene ventana (conversation-list.tsx:272). Bajo a alto: el corte a 7 días es decisión de diseño; el defecto es el texto «Todo contestado» y las definiciones distintas. Son pocas personas y la causa de fondo es la línea caída. Los números (0, 3, 5, 1, 6) son de pantalla: no los verifiqué en la base."
+   },
+   {
+    "titulo": "Regla del dueño sin aplicar: quien pide presupuesto sigue contando como captado, no como «Interesado»",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "archivo": "src/lib/ai-agent/agent.ts:1041",
+    "motivo": "Confirmado. agent.ts:1041-1046 registra la captación al pedir presupuesto (comentario «cuenta como captado (decisión del 16/10)»). tools.ts:175 lo dice en la descripción de la herramienta. presupuestos/page.tsx:29 repite «Pide presupuesto = captado». ETAPA_LABEL no tiene «Interesado» (src/lib/marketing/venta.ts:121-130) y la palabra no aparece como etapa en todo src. La orden vigente está en cerebro/02-ordenes-vigentes.md:353."
+   },
+   {
+    "titulo": "La interfaz no refleja que el bot deba intentar siempre la llamada",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "archivo": "src/lib/ai-agent/agent.ts:1060",
+    "motivo": "Confirmado en código y pantalla, con un matiz. La instrucción tras el pedido es confirmar el presupuesto en 24 h (agent.ts:1060; tools.ts:175-176) y en src/app/panel/marketing y src/components/marketing no hay ninguna mención a llamada. Matiz: el guion de consultas entrantes sí dice «proponé una llamada corta o un presupuesto» (src/lib/agentes/entrante.ts:111) y la guía general ofrece «llamada o mensaje» (guia-cierre.ts:14). La llamada está como alternativa, no como «siempre». Sigue sin comprobar qué dice el bot en vivo, y parte del guion vive en la base (versión de conocimiento), que el auditor no leyó. Se solapa con el hallazgo anterior: conviene tratarlos como uno."
+   },
+   {
+    "titulo": "Presupuestos enviados hace más de un mes siguen como «Abiertos» y la antigüedad sale en horas",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/app/panel/marketing/presupuestos/page.tsx:43",
+    "motivo": "Confirmado. «Abiertos» incluye el estado enviado sin límite de tiempo (page.tsx:43). La antigüedad se imprime en horas (:23-25 y :104). «Vencido» solo se marca en estado pedido (:96). No existe ningún paso automático a sin_respuesta: solo se cierra a mano (:179; en src/lib/marketing no hay ninguna escritura de sin_respuesta). El rótulo «la IA retoma para cerrar» es texto fijo (:16). Bajo a medio: son 6 o 7 filas y el daño real viene de la línea caída; aun así toca la queja del dueño sobre presupuestos que no avanzan. «Seguimientos enviados 0 de 2» es dato de pantalla sin verificar."
+   },
+   {
+    "titulo": "Seguimiento muestra «Soltados 50» cuando son 168",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/lib/seguimiento/panel.ts:74",
+    "motivo": "Confirmado. La consulta de caídos tiene .limit(50) (panel.ts:69-74) y el contador es el largo de esa lista (followup-panel.tsx:90 y :197). «Enviados» tiene el mismo tope (panel.ts:62-67; followup-panel.tsx:89), aunque su lista se titula «Enviados recientes». Bajo a medio: es un contador que engaña, sin pérdida de datos ni de acciones. El 168 es de pantalla."
+   },
+   {
+    "titulo": "En Citas, los 168 seguimientos soltados figuran como «pendientes»",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/agenda/agenda-supervision.tsx:134",
+    "motivo": "Confirmado. La pestaña «Seguimientos» trae followup_state activo y caído juntos (agenda-supervision.tsx:134) bajo «Otros pendientes» (pagina-citas.tsx:27). Bajo a bajo porque cada fila muestra su estado con FOLLOWUP_STATE_LABEL (:147): se lee que está caído. Es un problema de nombre, no de dato."
+   },
+   {
+    "titulo": "Prioritarios corta en 300 filas sin avisar ni paginar",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/app/panel/marketing/prospectos/page.tsx:29",
+    "motivo": "Confirmado. .limit(300) sin count ni paginado (page.tsx:24-29) y LeadList no muestra total (src/components/marketing/lead-list.tsx:43-104). El mismo tope está en el historial viejo de Seguimiento (src/app/panel/marketing/seguimiento/page.tsx:17), que el auditor no señaló. El total 1.718 es de pantalla."
+   },
+   {
+    "titulo": "Prioritarios dice que alta y media «reciben el primer mensaje» con el envío automático apagado",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/app/panel/marketing/prospectos/page.tsx:58",
+    "motivo": "Confirmado. La bajada es fija y no mira el estado de la campaña automática (page.tsx:58-59), que se muestra aparte (auto-outreach-control.tsx:47). El campo «Nombre de referencia de la plantilla» y su ayuda «el nombre escrito acá no alcanza» están en auto-outreach-control.tsx:52-59. Lo vi en la captura a 1024. El prospecto de prioridad baja que figura contactado es un dato que no verifiqué."
+   },
+   {
+    "titulo": "Pantalla vieja «Captación — Google Maps» sin enlace pero activa, con casilla de envío automático",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/lib/menu.ts:134",
+    "motivo": "Confirmado, con contexto que baja la gravedad. Está oculta a propósito: menu.ts:133-134 la deja como «Búsquedas anteriores», oculto: true, con la nota de que el buscador viejo queda dentro de Extraer. Pide sesión por el layout (src/app/panel/marketing/layout.tsx:9). Sigue operativa: casilla de envío automático (scraping-form.tsx:157-158), contradicción «API oficial de Google Maps» (captacion/page.tsx:31) contra «créditos de Outscraper» (scrape-queue-form.tsx:97) y botón de archivar por base (page.tsx:77). Además Prioritarios manda a «Captación» en su texto vacío (prospectos/page.tsx:127). Lo que el auditor no dijo: las rutas /api/marketing/scraping y /scraping/queue solo piden sesión, sin PIN, y gastan créditos pagos."
+   },
+   {
+    "titulo": "Detalle de campaña: «Cierres 4» contra «0 proyectos aprobados» y «Agendados 0»",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "supabase/migrations/0116_etapa1_envios_seguros.sql:397",
+    "motivo": "Confirmado con causa. «Cierres» de campaña cuenta oportunidades con capture_state = captado (migración 0116:397; campaign-metrics-panel.tsx:41 y :74). En Marketing eso hoy equivale a «pidió presupuesto», no a una venta. «Agendados» sale de otro campo (campanas-list-view.tsx:105-106) y «proyectos aprobados» de outreach_status = cerrado (estadisticas/page.tsx:50 y :81). Tres definiciones para la misma palabra."
+   },
+   {
+    "titulo": "Tres totales de conversaciones distintos sin explicación",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/app/panel/marketing/estadisticas/page.tsx:79",
+    "motivo": "Confirmado solo en parte por código. El formato sin miles está: n() devuelve el número crudo (estadisticas/page.tsx:65 y :79) mientras Chats usa toLocaleString (conversation-list.tsx:294). Los totales 1.195, 271 y 171 son de pantalla: no encontré nada que los contradiga, pero tampoco los verifiqué en la base. Probablemente cada uno cuenta algo distinto y falta el rótulo."
+   },
+   {
+    "titulo": "Las URL de Marketing abren completas con otro rubro activo",
+    "veredicto": "falso",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/lib/perfil-activo.ts:13",
+    "motivo": "No es un defecto: es el diseño. El perfil lo define la URL. El «perfil activo» es solo una cookie que recuerda el último usado para las pantallas comunes (perfil-activo.ts:1-18), y el layout de Marketing fija el marco con slug=\"marketing\" tras exigir sesión (layout.tsx:8-12). No hay permisos por rubro que se estén salteando, y el propio auditor no vio datos cruzados. La regla del dueño («nada de un perfil se ve ni se abre desde otro») habla de enlaces y datos, no de escribir una URL a mano. Si el dueño quiere un aviso al cambiar de perfil por URL, es un pedido nuevo."
+   },
+   {
+    "titulo": "«Casos cerrados» abre Chats → Activos",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/lib/cartera.ts:42",
+    "motivo": "La redirección es intencional: la tabla vieja se retiró el 13/11 (casos-cerrados/page.tsx:6-9) y la ruta está oculta en el menú (menu.ts:115). Esa parte no es un error. Lo que queda en pie es el texto genérico «Pasalos al profesional» también en Marketing (cartera.ts:42)."
+   },
+   {
+    "titulo": "Extraer negocios nombra un botón que no existe y rutas de Configuración mal escritas",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/marketing/extraer-negocios.tsx:200",
+    "motivo": "Dos de las tres afirmaciones son falsas. (1) El botón «Ejecutar base» existe (extraer-negocios.tsx:200): aparece en la tarjeta al terminar de generar la base (:26-27), paso que el auditor no ejecutó. (2) El aviso no es texto fijo: se calcula con el estado real de canal, línea activa, plantilla y agente (src/lib/marketing/ejecutar-base.ts:30-52; extraer/page.tsx:18). Sale justamente porque hoy no hay línea activa habilitada. Lo único cierto: «Configuración → Líneas» (ejecutar-base.ts:38) no coincide con ningún grupo, y «Perfil, nombres y líneas» (campaign-setup.tsx:236) difiere apenas de la sección real «Perfil, nombres y líneas de Meta» (configuracion-perfil.tsx:51). Queda un retoque de texto."
+   },
+   {
+    "titulo": "Ficha del prospecto con claves técnicas, inglés y «null»",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/app/panel/marketing/lead/[id]/page.tsx:215",
+    "motivo": "Confirmado. EVENT_LABEL no tiene las claves etapa_* (lead/[id]/page.tsx:10-24) y cae al nombre crudo (:215); los eventos se graban como etapa_${etapa} (src/lib/marketing/presupuestos.ts:91). «Datos recopilados por la IA» imprime la clave con guiones reemplazados y String(value), de ahí «sitio web: null» (conversation-thread.tsx:369-374). La conversación va en una caja fija de 520 px con overflow-hidden (lead/[id]/page.tsx:166). Esto último afecta a todos los rubros, no solo a Marketing."
+   },
+   {
+    "titulo": "Jerga técnica e inglés a la vista en Marketing",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/agenda/pagina-citas.tsx:22",
+    "motivo": "Confirmado en lo que busqué: «Fase 2 con la IA» (pagina-citas.tsx:22); «Antes de la Etapa 2… repesca» (src/app/panel/marketing/seguimiento/page.tsx:29); «(Outscraper)» (extraer/page.tsx:26); «variables cargadas» y «PREFIJO_PHONE_NUMBER_ID y PREFIJO_ACCESS_TOKEN» (profile-settings.tsx:176 y :269); «cargadas en Vercel» (configuracion-perfil.tsx:62). Faltó anotar «¿Falta aplicar la migración 0311?» en el error de Presupuestos (presupuestos/page.tsx:90). No verifiqué que los códigos 131026, 131049 y 130472 salgan como título: en código tienen explicación propia (src/lib/envios/explicacion.ts:27-39)."
+   },
+   {
+    "titulo": "Plurales mal armados con 1",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/inbox/conversation-list.tsx:294",
+    "motivo": "Confirmado en las cinco: conversation-list.tsx:294; campanas-list-view.tsx:321; bases-list-view.tsx:82-84; ajustes-generales.tsx:44. El ayudante ya existe (cantidad() en src/lib/textos/pantalla.ts:11): el arreglo es usarlo, no crear otro."
+   },
+   {
+    "titulo": "Fechas con mayúsculas de más en Citas",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/agenda/citas.css:5",
+    "motivo": "Confirmado. text-transform: capitalize en .ct-barra__titulo (citas.css:5) y .ct-citas-dia__t (:13). Busqué reglas posteriores que lo pisen y no hay: esas clases solo se definen ahí y se usan en vista-citas.tsx:51 y :75."
+   },
+   {
+    "titulo": "Títulos, pestañas y migas que no coinciden",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/lib/menu.ts:90",
+    "motivo": "Confirmado. Pestaña «Historial» (menu.ts:90) contra título «Estadísticas» (estadisticas/page.tsx:6). «Piden presupuesto» (menu.ts:119) contra «Pide presupuesto» (presupuestos/page.tsx:65). La miga «Contactos» y «Más» marcado en el menú se ven en la captura de Prioritarios a 1024."
+   },
+   {
+    "titulo": "Presupuesto «Listo (espera que la persona escriba)» muestra igual el formulario de carga",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/app/panel/marketing/presupuestos/page.tsx:157",
+    "motivo": "Confirmado. La línea :157 muestra CargarPresupuesto en estado listo sin programación. Es deliberado: el servidor acepta recargar en pedido o listo (src/lib/marketing/presupuestos.ts:275). Pero no hay ningún rótulo que diga «reemplazar», así que parece que falta cargarlo. Riesgo concreto: una segunda carga con envío inmediato."
+   },
+   {
+    "titulo": "Bot IA: página muy larga, bases listadas dos veces e informe viejo que contradice la regla nueva",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/agentes/agentes-perfil-view.tsx",
+    "motivo": "No lo pude sostener ni refutar con código: la búsqueda en agentes-perfil-view.tsx no mostró los dos bloques de bases (pueden venir de componentes hijos que no abrí), y el informe del 14/11 y la versión «v1» son datos. Hay captura (marketing-alto-agentes-1440.png) que no revisé entera. Es de orden y contenido, no de funcionamiento, y lo del informe viejo es consecuencia de la regla sin aplicar."
+   },
+   {
+    "titulo": "Bases: 47 tarjetas sin buscador ni agrupado",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/bases/bases-list-view.tsx:26",
+    "motivo": "Confirmado por ausencia: bases-list-view.tsx solo filtra por archivadas (:26-32) y no tiene buscador, orden ni agrupado. Las cantidades (47 tarjetas, 41 de 11 filas) son de pantalla."
+   },
+   {
+    "titulo": "A 1024 la tabla de Prioritarios corta la última columna",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/marketing/lead-list.tsx:43",
+    "motivo": "El corte se ve en la captura (marketing-alto-prospectos-1024.png: «ÚLTIMA RESI»). Pero el arreglo propuesto ya existe: la tabla está envuelta en overflow-x-auto (lead-list.tsx:43), así que la columna se alcanza desplazando dentro de la tarjeta. La medida «1048 px en un área de 1024» está mal: el área útil es bastante más angosta por el menú lateral. Lo real es que nada indica que hay desplazamiento. El arreglo es achicar o apilar columnas, no envolver."
+   },
+   {
+    "titulo": "Ids inexistentes devuelven estado 200",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/app/panel/marketing/lead/[id]/page.tsx:45",
+    "motivo": "El 200 es creíble, pero el arreglo propuesto ya está hecho: las cinco rutas llaman a notFound() (lead/[id]/page.tsx:45; base-detail-view.tsx:78; campaign-detail-view.tsx:82; hilo-chat.tsx:31). Lo más probable es que el 200 venga de que la respuesta empieza a enviarse con el loading.tsx del perfil (src/app/panel/marketing/loading.tsx) antes de resolver la página; no lo probé. En un panel privado no tiene efecto para el usuario: ve «No encontramos esta página». No justifica trabajo. Los dos títulos en chats no los verifiqué."
+   },
+   {
+    "titulo": "Botones «‹» y «›» sin nombre accesible",
+    "veredicto": "falso",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/perfiles/encabezado-panel.tsx:115",
+    "motivo": "Falso positivo. Las dos flechas tienen aria-hidden=\"true\" y tabIndex={-1} (encabezado-panel.tsx:115-120), con el comentario de que son ayuda para dedo y mouse y que con teclado se recorren las pestañas con Tab. No están en el árbol de accesibilidad ni reciben foco, así que no necesitan nombre. La navegación sí lo tiene (aria-label «Vistas de…», :107)."
+   },
+   {
+    "titulo": "Chats sin nombre muestran el número y mensajes automáticos como último mensaje",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/inbox/conversation-list.tsx:265",
+    "motivo": "Confirmado. El título cae a teléfono y después a «Sin nombre» (conversation-list.tsx:265). «Mensaje que no se puede mostrar» sale de previaLegible (src/lib/cartera.ts:139). La etiqueta «Espera» se pone a cualquier último mensaje entrante no detenido, sin distinguir respuestas automáticas (conversation-list.tsx:272). Mostrar el número como respaldo es razonable; lo corregible es que una respuesta automática cuente como espera."
+   }
+  ],
+  "faltantes": [
+   "Estado real de la línea en la base y en Meta: el auditor leyó pantallas. Falta consultar en Supabase (solo lectura) profile_lines de Marketing (¿dos filas duplicadas?, active, use_for_campaigns, last_sync) y contrastar con cerebro/07-estado-verificado.md:36.",
+   "Todos los números citados (168 soltados, 1.718 oportunidades, 1.195 chats, 7 captados, 5/3/1/0 esperando) salen de pantalla. Las órdenes del proyecto piden comprobarlos en la base antes de informar.",
+   "Dónde quedan las personas que esperan hace más de 7 días: el indicador «Quedaron sin respuesta» (src/lib/indicadores.ts:74) y su lista en Contactos/Etapas. El auditor no las buscó ahí.",
+   "El guion real del bot de Marketing: parte vive en la base (ai_agents, versión de conocimiento «v1 · Bot del 24/10»), no solo en código. Para la regla «siempre intenta la llamada» hay que leer ese guion y probarlo en el laboratorio/simulador (src/lib/agentes/simulador.ts), que no envía nada.",
+   "Acciones que gastan o envían protegidas solo con sesión, sin PIN ni confirmación: «Activar» envío automático (auto-outreach-control.tsx:79-82; api/marketing/auto-outreach/route.ts:15) y los buscadores viejos que consumen créditos de Outscraper (api/marketing/scraping/route.ts:20; scraping/queue/route.ts:16). Presupuestos sí pide PIN. Revisar en código, sin ejecutar.",
+   "Presupuestos: «Cargar un presupuesto nuevo» solo ofrece las 150 conversaciones más recientes (presupuestos/page.tsx:52-57) de más de mil, y la lista corta en 200 (:42). No se miró si un cliente viejo se puede elegir.",
+   "Presupuestos enlaza a /ficha/{id} (presupuestos/page.tsx:127), la ficha común, y no a /panel/marketing/lead/{id}. Falta ver si esa ficha respeta la separación por rubro y si hay dos fichas distintas para la misma persona.",
+   "Modo claro: el informe dice que no lo cubrió, pero hay capturas «-claro» de agentes, campañas, extraer, presupuestos, prospectos y seguimiento sin ningún hallazgo asociado. Falta revisarlas y sacar las de agenda, bases, chats, configuración, estadísticas, consultas directas y la ficha.",
+   "Accesibilidad real: foco visible, orden de tabulación, contraste en oscuro y claro, diálogos («Nueva cita», panel de Jarvis) y lectura con lector de pantalla. Fue la zona del falso positivo anterior y acá solo se miró un aria-label, que resultó falso.",
+   "Teléfono y anchos menores a 1024: no se probó ninguna pantalla de la zona.",
+   "Estados de error y vacío de cada pantalla, por ejemplo los mensajes «¿Falta aplicar la migración 0311?» (presupuestos/page.tsx:90; extraer/page.tsx:18) y qué se ve si falla la lectura.",
+   "Detalle de base (/bases/[id]) y de captación (/captacion/[id]): filtros, calidad, «preparar campaña» y la descarga de Excel (captacion/[id]/page.tsx, enlace a /api/marketing/scraping/{id}/export). Solo se abrieron.",
+   "Consultas directas y el historial viejo de Seguimiento (seguimiento/page.tsx:17, tope de 300): casi sin hallazgos; falta revisar contenido, topes y textos.",
+   "Chat abierto: el panel derecho, la casilla «Agente IA activo» y qué pasa al escribir con la línea caída (¿avisa que no va a salir?). No se probó por ser escritura; se puede leer en código (conversation-thread.tsx:205-341).",
+   "Paginado de chats más allá de la primera página y filtros combinados (base + canal + atención).",
+   "Campañas: las métricas del detalle (enviados, entregados, fallidos y sus códigos de Meta) contra la base, y el motivo de pausa legible (campaign-detail-view.tsx:154).",
+   "Las capturas de la zona contienen nombres y teléfonos de prospectos: confirmar que quedan solo en el scratchpad y no se copian a documentos ni al repo.",
+   "Nota de método de esta revisión: lectura de código en /home/user/crm-main, cerebro/00, 02, 07 y 08, y una sola captura (Prioritarios a 1024). No navegué producción, no edité nada y no consulté la base. No cargué skills ni conectores: el trabajo fue contrastar texto contra código."
+  ]
+ }
+}

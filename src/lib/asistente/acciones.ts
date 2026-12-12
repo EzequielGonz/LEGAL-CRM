@@ -14,6 +14,7 @@ import { asignarRolABase, guardarRol } from "@/lib/agentes/roles";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { slugDeRubro } from "@/lib/rubros";
 import { TIPOS_CHATS, ejecutarAccionChat } from "@/lib/asistente/chats";
+import { ejecutarReabrirConPlantilla } from "@/lib/jarvis/reabrir-servidor";
 import { ejecutarOperacionPanel, type LlamadaInterna } from "@/lib/asistente/panel-operaciones";
 import { avanzarPlanCampanas } from "@/lib/asistente/general-servidor";
 import { aplicarVersionAPerfil, crearVersion, revertirAplicacion } from "@/lib/laboratorio/servicio";
@@ -168,6 +169,9 @@ export async function confirmarAccion(id: string, http?: LlamadaInterna): Promis
       resultado = { asignado: true, rol_id: a.payload?.rol_id ?? null };
     } else if (TIPOS_CHATS.includes(a.tipo)) {
       resultado = await ejecutarAccionChat(a);
+    } else if (a.tipo === "reabrir_plantilla") {
+      // 05/12 · Jarvis: reabrir un chat con plantilla. La ruta ya exigió la confirmación reforzada.
+      resultado = await ejecutarReabrirConPlantilla(a);
     } else if (a.tipo === "operacion_panel") {
       if (!http) throw new Error("No se pudo llamar al panel para ejecutar la operación.");
       resultado = await ejecutarOperacionPanel(a, http);

@@ -17,7 +17,7 @@ export default async function PlantillasPage(props: { searchParams: Promise<{ pe
   return (
     <MarcoPerfil slug={slug}>
       <div className="mx-auto max-w-5xl space-y-8">
-        <Cabecera titulo="Plantillas de WhatsApp" bajada="Los mensajes aprobados por Meta que usan las campañas y los avisos. Subí un archivo y cada plantilla va sola a la línea de su perfil." />
+        <Cabecera titulo="Plantillas de WhatsApp" bajada="Los mensajes aprobados por Meta para campañas y avisos." />
         <PlantillasArchivo perfil={slug} />
         <section>
           <h2 className="mb-3 text-base font-semibold text-slate-950">Estado en Meta y uso</h2>

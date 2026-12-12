@@ -1,0 +1,352 @@
+"use client";
+
+/**
+ * Tablero «Empresa» de la Oficina (11/12): el Director, los pisos y qué hace cada agente ahora, la
+ * cola, el gasto del día y del mes contra el tope, los informes para el dueño (con Deshacer) y la Bitácora del
+ * Director. Con el interruptor «Empresa encendida/apagada» (arranca apagada), el botón «Correr un
+ * turno ahora» y los topes. La escena 3D del edificio lee el mismo estado (`EstadoEmpresa`).
+ */
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { EstadoEmpresa, AgenteEmpresa } from "@/lib/oficina/empresa/tipos";
+import type { CupoEvaluado } from "@/lib/oficina/empresa/presupuesto";
+import { InformeEmpresa } from "@/components/oficina/informe-empresa";
+
+const ZONA = "America/Argentina/Buenos_Aires";
+const REFRESCO_MS = 20_000;
+
+function usd(v: number): string {
+  const d = v > 0 && v < 0.01 ? 4 : 2;
+  return `USD ${new Intl.NumberFormat("es-AR", { minimumFractionDigits: d, maximumFractionDigits: d }).format(v)}`;
+}
+
+function hora(iso: string | null): string {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleString("es-AR", { timeZone: ZONA, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+
+const TEXTO_AGENTE: Record<AgenteEmpresa["estado"], string> = { trabajando: "Trabajando", listo: "Entregó", en_cola: "Le toca", libre: "Libre" };
+const TIPO_BITACORA: Record<string, string> = {
+  decision: "Decisión",
+  asignacion: "Asignó",
+  produccion: "Produjo",
+  revision: "Revisión",
+  entrega: "Entrega",
+  aviso: "Aviso",
+  corte: "Corte",
+  pausa: "Pausa",
+  turno: "Turno",
+  config: "Cambio",
+  error: "Problema",
+  archivo: "Archivó",
+};
+
+function Medidor({ c, nombre, total }: { c: CupoEvaluado; nombre: string; total: number }) {
+  const dia = Math.min(100, Math.round(c.fraccionDia * 100));
+  const mes = Math.min(100, Math.round(c.fraccionMes * 100));
+  return (
+    <div className="emp-medidor" data-estado={c.estado}>
+      <div className="emp-medidor-cab">
+        <b>{nombre}</b>
+        <span>
+          tope {usd(c.mensualUsd)} por mes de los {usd(total)}
+        </span>
+      </div>
+      <p className="emp-medidor-linea">
+        Hoy {usd(c.diaUsd)} de {usd(c.cupoDiaUsd)}
+      </p>
+      <div className="emp-barra" role="progressbar" aria-label={`${nombre}: gasto de hoy contra el cupo del día`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={dia} aria-valuetext={`${dia} %`}>
+        <i style={{ width: `${dia}%` }} />
+      </div>
+      <p className="emp-medidor-linea">
+        Mes {usd(c.mesUsd)} de {usd(c.mensualUsd)}
+      </p>
+      <div className="emp-barra" role="progressbar" aria-label={`${nombre}: gasto del mes contra el tope`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={mes} aria-valuetext={`${mes} %`}>
+        <i style={{ width: `${mes}%` }} />
+      </div>
+      {c.motivo ? <p className="emp-medidor-aviso">{c.motivo}</p> : null}
+    </div>
+  );
+}
+
+export function EmpresaTablero({ inicial }: { inicial: EstadoEmpresa }) {
+  const [estado, setEstado] = useState<EstadoEmpresa>(inicial);
+  const [ocupado, setOcupado] = useState<null | "interruptor" | "turno" | "topes">(null);
+  const [mensaje, setMensaje] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [topes, setTopes] = useState(() => ({ ...inicial.topes }));
+  const vivo = useRef(true);
+
+  const refrescar = useCallback(async () => {
+    try {
+      const r = await fetch("/api/oficina/empresa", { cache: "no-store" });
+      if (!r.ok) return;
+      const nuevo = (await r.json()) as EstadoEmpresa;
+      if (vivo.current) setEstado(nuevo);
+    } catch {
+      /* sin red: queda lo último que se vio */
+    }
+  }, []);
+
+  useEffect(() => {
+    vivo.current = true;
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refrescar();
+    }, REFRESCO_MS);
+    return () => {
+      vivo.current = false;
+      window.clearInterval(id);
+    };
+  }, [refrescar]);
+
+  async function cambiar(cuerpo: Record<string, unknown>, que: "interruptor" | "topes") {
+    setOcupado(que);
+    setError(null);
+    setMensaje(null);
+    try {
+      const r = await fetch("/api/oficina/empresa", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j?.error ?? "No se pudo guardar.");
+      setEstado(j as EstadoEmpresa);
+      setTopes({ ...(j as EstadoEmpresa).topes });
+      setMensaje(que === "topes" ? "Topes guardados." : (j as EstadoEmpresa).encendida ? "Empresa encendida: trabaja sola de 8 a 22." : "Empresa apagada.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setOcupado(null);
+    }
+  }
+
+  async function correrTurno() {
+    setOcupado("turno");
+    setError(null);
+    setMensaje("Corriendo un turno… puede tardar hasta 4 minutos. Podés seguir usando el panel.");
+    try {
+      const r = await fetch("/api/oficina/empresa/latido", { method: "POST" });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j?.error ?? "No se pudo correr el turno.");
+      const cerebro = typeof j.cerebro?.resumen === "string" ? ` Cerebro: ${j.cerebro.resumen}` : "";
+      setMensaje(`${j.corrio ? `Turno terminado: ${j.asignadas} asignadas y ${j.entregadas} entregadas al comité de auditoría (${usd((j.gastoUsd?.gemini ?? 0) + (j.gastoUsd?.claude ?? 0))}).${j.motivo ? ` ${j.motivo}` : ""}` : `No corrió: ${j.motivo}`}${cerebro}`);
+      await refrescar();
+    } catch (e) {
+      setMensaje(null);
+      setError((e as Error).message);
+    } finally {
+      setOcupado(null);
+    }
+  }
+
+  const sinBase = !estado.migracionAplicada;
+  const bots = estado.gasto.pausaBots;
+
+  return (
+    <section className="emp" aria-labelledby="emp-titulo">
+      <header className="emp-cab">
+        <div>
+          <p className="emp-pildora">La empresa</p>
+          <h2 id="emp-titulo" className="emp-titulo">
+            Un edificio de agentes que mejora el panel <em>por turnos</em>
+          </h2>
+          <p className="emp-bajada">
+            El Director elige qué hacer en cada turno, con presupuesto antes de arrancar. Cada trabajo lo revisa otro agente y lo vota el comité de auditoría (calidad, riesgo y marca; dos de tres). Lo aprobado lo ejecuta su mano dentro del arnés; a vos te llega el informe y lo podés deshacer.
+          </p>
+        </div>
+        <div className="emp-controles">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={estado.encendida}
+            className="emp-interruptor"
+            disabled={sinBase || ocupado !== null}
+            onClick={() => void cambiar({ encendida: !estado.encendida }, "interruptor")}
+          >
+            <span className="emp-interruptor-riel" aria-hidden="true">
+              <span />
+            </span>
+            {estado.encendida ? "Empresa encendida" : "Empresa apagada"}
+          </button>
+          <button type="button" className="emp-boton" disabled={sinBase || ocupado !== null} onClick={() => void correrTurno()}>
+            {ocupado === "turno" ? "Corriendo un turno…" : "Correr un turno ahora"}
+          </button>
+          <p className="emp-horario">
+            {estado.horario.texto}.{" "}
+            {estado.encendida && estado.horario.proximo ? `Próximo turno: ${hora(estado.horario.proximo)}.` : "Apagada, solo corre con el botón."}
+          </p>
+        </div>
+      </header>
+
+      <div aria-live="polite" className="emp-avisos">
+        {sinBase ? <p className="emp-aviso">Falta aplicar la migración 0705 en la base (la aplican los dueños). Hasta entonces la empresa no trabaja.</p> : null}
+        {error ? <p className="emp-aviso emp-aviso-error">{error}</p> : null}
+        {mensaje ? <p className="emp-aviso emp-aviso-ok">{mensaje}</p> : null}
+        {estado.avisos.map((a) => (
+          <p key={a} className="emp-aviso">
+            {a}
+          </p>
+        ))}
+      </div>
+
+      <div className="emp-director">
+        <span className="emp-punto" data-estado={estado.director.ahora.startsWith("Eligiendo") ? "trabajando" : "libre"} aria-hidden="true" />
+        <div>
+          <b>Director</b> — {estado.director.ahora}.
+          {estado.director.ultimoTurno ? (
+            <span className="emp-sutil">
+              {" "}
+              Último turno: {hora(estado.director.ultimoTurno.at)}, {estado.director.ultimoTurno.entregadas} entregadas{estado.director.ultimoTurno.motivo ? ` · ${estado.director.ultimoTurno.motivo}` : ""}.
+            </span>
+          ) : (
+            <span className="emp-sutil"> Todavía no corrió ningún turno.</span>
+          )}
+        </div>
+      </div>
+
+      <div className="emp-grilla">
+        <div className="emp-col">
+          <h3 className="emp-h3">Los pisos y qué hace cada uno ahora</h3>
+          <ol className="emp-pisos">
+            {estado.pisos.map((p) => (
+              <li key={p.id} className="emp-piso">
+                <div className="emp-piso-cab">
+                  <span className="emp-piso-num" aria-label={`Piso ${p.numero}`}>
+                    {p.numero}
+                  </span>
+                  <div>
+                    <b>{p.nombre}</b>
+                    <span className="emp-sutil"> · {p.trabajando} trabajando{p.enCola ? ` · ${p.enCola} en la cola` : ""}</span>
+                    <p className="emp-piso-bajada">{p.bajada}</p>
+                  </div>
+                </div>
+                <ul className="emp-agentes">
+                  {p.agentes.map((a) => (
+                    <li key={a.id} className="emp-agente" data-estado={a.estado}>
+                      <span className="emp-punto" data-estado={a.estado} aria-hidden="true" />
+                      <span className="emp-agente-nombre">
+                        {a.oficio}
+                        {a.jefe ? <span className="emp-jefe">jefe</span> : null}
+                      </span>
+                      <span className="emp-agente-ahora">
+                        <span className="emp-oculto">{TEXTO_AGENTE[a.estado]}: </span>
+                        {a.ahora}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ol>
+        </div>
+
+        <div className="emp-col">
+          <h3 className="emp-h3">Gasto contra el tope</h3>
+          <p className="emp-sutil emp-chico">Los bots de WhatsApp van primero: la empresa usa solo su parte y se corta sola al llegar al cupo del día (mensual ÷ 30).</p>
+          <div className="emp-medidores">
+            <Medidor c={estado.gasto.gemini} nombre="Gemini" total={30} />
+            <Medidor c={estado.gasto.claude} nombre="Claude" total={100} />
+          </div>
+          <p className={`emp-bots${bots.pausada ? " emp-bots-pausa" : ""}`}>
+            {bots.fraccion === null ? "No pude medir el gasto de los bots: la empresa no trabaja por las dudas." : `Los bots usaron el ${Math.round(bots.fraccion * 100)} % de Gemini del mes. Si llegan al 70 %, la empresa se pausa sola.`}
+          </p>
+
+          <details className="emp-topes">
+            <summary>Cambiar los topes</summary>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void cambiar({ topes }, "topes");
+              }}
+            >
+              <label>
+                Gemini por mes (USD, máximo 30)
+                <input type="number" inputMode="decimal" min={0} max={30} step={0.5} value={topes.geminiMensualUsd} onChange={(e) => setTopes({ ...topes, geminiMensualUsd: Number(e.target.value) })} />
+              </label>
+              <label>
+                Claude por mes (USD, máximo 100)
+                <input type="number" inputMode="decimal" min={0} max={100} step={1} value={topes.claudeMensualUsd} onChange={(e) => setTopes({ ...topes, claudeMensualUsd: Number(e.target.value) })} />
+              </label>
+              <label>
+                Tope por tarea (USD)
+                <input type="number" inputMode="decimal" min={0.01} max={2} step={0.05} value={topes.topeTareaUsd} onChange={(e) => setTopes({ ...topes, topeTareaUsd: Number(e.target.value) })} />
+              </label>
+              <label>
+                Tareas por turno
+                <input type="number" inputMode="numeric" min={1} max={5} step={1} value={topes.tareasPorTurno} onChange={(e) => setTopes({ ...topes, tareasPorTurno: Number(e.target.value) })} />
+              </label>
+              <button type="submit" className="emp-boton" disabled={sinBase || ocupado !== null}>
+                {ocupado === "topes" ? "Guardando…" : "Guardar topes"}
+              </button>
+            </form>
+          </details>
+
+          <h3 className="emp-h3">Cola ({estado.cola.length})</h3>
+          {estado.cola.length === 0 ? (
+            <p className="emp-sutil">La cola está vacía. En el próximo turno el Director busca trabajo en las auditorías, la Salud, la Oficina, los pendientes, las métricas y los errores.</p>
+          ) : (
+            <ul className="emp-lista">
+              {estado.cola.map((t) => (
+                <li key={t.id} className="emp-item">
+                  <div className="emp-item-cab">
+                    <b>{t.titulo}</b>
+                    <span className="emp-etiqueta" data-estado={t.estado}>
+                      {t.estadoTexto}
+                    </span>
+                  </div>
+                  <p className="emp-sutil emp-chico">
+                    {t.pisoNombre} · {t.rubroNombre} · {t.tipoNombre} · hace {t.productor}, revisa {t.revisor} · presupuesto {usd(t.presupuestoUsd)}
+                  </p>
+                  {t.motivo ? <p className="emp-chico">{t.motivo}</p> : null}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <h3 className="emp-h3">Informe para el dueño ({estado.entregas.length})</h3>
+          {estado.entregas.length === 0 ? (
+            <p className="emp-sutil">No hay informes nuevos.</p>
+          ) : (
+            <ul className="emp-lista">
+              {estado.entregas.map((e) => (
+                <li key={e.bandejaId} className="emp-item">
+                  <div className="emp-item-cab">
+                    <b>{e.titulo}</b>
+                    <span className="emp-sutil emp-chico">{usd(e.costoUsd)}</span>
+                  </div>
+                  <p className="emp-sutil emp-chico">
+                    Hizo {e.productor} · revisó {e.revisor} · {hora(e.at)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="emp-chico">
+            <Link href="/bandeja" prefetch={false} className="emp-enlace">
+              Ver en la Bandeja
+            </Link>
+          </p>
+          <InformeEmpresa />
+        <div className="emp-bitacora">
+          <h3 className="emp-h3">Bitácora del Director</h3>
+          {estado.bitacora.length === 0 ? (
+            <p className="emp-sutil">Todavía no hay nada anotado.</p>
+          ) : (
+            <ol className="emp-lista">
+              {estado.bitacora.map((b) => (
+                <li key={b.id} className="emp-bit">
+                  <time dateTime={b.at}>{hora(b.at)}</time>
+                  <span className="emp-etiqueta" data-tipo={b.tipo}>
+                    {TIPO_BITACORA[b.tipo] ?? b.tipo}
+                  </span>
+                  <span className="emp-bit-texto">
+                    {b.texto}
+                    {b.costoUsd > 0 ? <span className="emp-sutil"> ({usd(b.costoUsd)})</span> : null}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+        </div>
+      </div>
+    </section>
+  );
+}

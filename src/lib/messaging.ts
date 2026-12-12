@@ -16,6 +16,22 @@ import { frenaPorTope, ORIGENES_CON_TOPE } from "@/lib/contacto/tope";
  * de enviar, ya no correspondía (pausa general, chat tomado por una persona,
  * acuse no autorizado). No es una falla: el mensaje simplemente no sale.
  */
+/**
+ * La conversación llegó por un canal que no puede enviar (formulario de la web o base importada sin
+ * WhatsApp). 4/12: antes el mensaje escrito a mano quedaba guardado como saliente y la pantalla decía «enviado».
+ */
+export class CanalSinEnvioError extends Error {
+  constructor() {
+    super("Esta conversación llegó por el formulario de la web y no tiene WhatsApp: el mensaje no se envió. Escribile desde su chat de WhatsApp o derivala.");
+    this.name = "CanalSinEnvioError";
+  }
+}
+
+/** ¿Hay por dónde mandar un mensaje en este canal? Pura. */
+export function puedeEnviarElCanal(tipo: string | null | undefined): boolean {
+  return tipo === "whatsapp" || tipo === "instagram" || tipo === "facebook";
+}
+
 export class AutomaticSendBlockedError extends Error {
   reason: string;
   constructor(reason: string, detail?: string) {
@@ -142,6 +158,9 @@ export async function sendOutboundMessage({
   // todo salvo un pedido de no contacto o el número de una menor (en esos
   // casos solo si la persona volvió a escribir).
   if (senderType === "admin") {
+    // 4/12 · auditoría: si el canal no puede enviar (formulario de la web, base importada), se avisa antes
+    // de tomar el chat. Antes el mensaje quedaba guardado como saliente y la pantalla decía «enviado».
+    if (!puedeEnviarElCanal(channelType)) throw new CanalSinEnvioError();
     // La persona toma el chat antes de enviar (y se anula cualquier acuse
     // pendiente de la IA).
     const { error: takeoverError } = await supabase.rpc("claim_manual_send", { p_conversation: conversationId });
@@ -170,8 +189,11 @@ export async function sendOutboundMessage({
         throw err;
       }
     }
-    // Revalidación atómica inmediatamente antes de enviar.
-    const { data: gate, error: gateError } = await supabase.rpc("claim_ai_send", {
+    // Revalidación atómica inmediatamente antes de enviar. El recordatorio de la
+    // llamada (05/12) sale aunque el chat quedó en pausa al captar: esa pausa es
+    // para la gestión comercial de la IA, no para avisarle el día del llamado.
+    // La pausa general de envíos y la detención ya se revisaron arriba.
+    const { data: gate, error: gateError } = origen === "recordatorio_cita" ? { data: "ok", error: null } : await supabase.rpc("claim_ai_send", {
       p_conversation: conversationId,
       p_ack_token: finalAckToken,
     });
@@ -220,7 +242,8 @@ export async function sendOutboundMessage({
     externalId = result?.message_id ?? null;
   } else {
     // landing / database_import: sin canal de mensajería directo todavía.
-    // Se deja registrado igual para que quede en el historial.
+    // Lo automático se deja registrado igual para que quede en el historial. Lo escrito a mano ya se
+    // rechazó arriba (4/12): no se guarda como «enviado» algo que no sale por ningún lado.
   }
 
   const sentAt = new Date().toISOString();

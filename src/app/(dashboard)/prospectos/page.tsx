@@ -1,7 +1,8 @@
 import Link from "next/link";
 import clsx from "clsx";
 import { createClient } from "@/lib/supabase/server";
-import { AreaBadge } from "@/components/ui/badge";
+import { AreaBadge, PenalBadge } from "@/components/ui/badge";
+import { etiquetaPenal } from "@/lib/juridico/marca-penal-vista";
 import { Pager, pageFromParam } from "@/components/ui/pager";
 import {
   ATTENTION_STATE_LABEL,
@@ -14,6 +15,7 @@ import { RUBRO_IDS } from "@/lib/rubros";
 import { textoBusquedaSeguro } from "@/lib/busqueda";
 import { EnlaceDetalle } from "@/components/ui/enlaces-navegacion";
 import { estadoCorto } from "@/lib/inicio";
+import { fechaAR } from "@/lib/fecha-ar";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Prospectos" };
@@ -59,7 +61,7 @@ export default async function ProspectosPage(props: { searchParams: Promise<Para
   let query = supabase
     .from("opportunities")
     .select(
-      "id, area, contact_state, capture_state, attention_state, derivation_state, review_required, created_at, contact_id, contacts!inner(full_name, phone, dni_cuil, source)",
+      "id, area, contact_state, capture_state, attention_state, derivation_state, review_required, created_at, contact_id, contacts!inner(full_name, phone, dni_cuil, source, qualification_data)",
       { count: "exact" }
     )
     .eq("rubro_id", RUBRO_IDS.juridico)
@@ -253,7 +255,10 @@ export default async function ProspectosPage(props: { searchParams: Promise<Para
                   </td>
                   <td className="px-4 py-3 tabular-nums text-slate-700">{r.contacts?.phone ?? "—"}</td>
                   <td className="px-4 py-3">
-                    <AreaBadge area={r.area} />
+                    <span className="inline-flex flex-wrap items-center gap-1">
+                      <AreaBadge area={r.area} />
+                      <PenalBadge etiqueta={etiquetaPenal(r.contacts?.qualification_data, r.area)} />
+                    </span>
                   </td>
                   <td className="solo-simple px-4 py-3">
                     <span className={clsx("inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset", TONO_TEXTO[corto.tono])}>{corto.texto}</span>
@@ -266,7 +271,7 @@ export default async function ProspectosPage(props: { searchParams: Promise<Para
                     )}
                   </td>
                   <td className="solo-avanzado px-4 py-3 text-xs text-slate-700">{ATTENTION_STATE_LABEL[r.attention_state] ?? r.attention_state}</td>
-                  <td className="px-4 py-3 tabular-nums text-slate-600">{new Date(r.created_at).toLocaleDateString("es-AR")}</td>
+                  <td className="px-4 py-3 tabular-nums text-slate-600">{fechaAR(r.created_at)}</td>
                 </tr>
               );
             })}

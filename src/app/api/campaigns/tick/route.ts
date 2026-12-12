@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { tickAllActiveCampaigns } from "@/lib/campaigns";
 import { runMarketingTick } from "@/lib/marketing/followups";
@@ -11,7 +11,10 @@ import { asegurarAvisosDeLineas } from "@/lib/whatsapp/avisos-servidor";
 import { contactarFormulariosDeLanding } from "@/lib/landing-seguimiento";
 import { avanzarExtraccion } from "@/lib/marketing/extraer";
 import { enviarPresupuestosProgramados } from "@/lib/marketing/presupuestos";
-import { registrarLatido } from "@/lib/salud";
+import { leerUltimoLatido, registrarLatido } from "@/lib/salud";
+import { etapasConError } from "@/lib/salud/latido-etapas";
+import { huecoParaAvisar, huecoParaRegistrar } from "@/lib/salud/latido-atraso";
+import { vigilarPresupuesto, vigilarPresupuestoClaude } from "@/lib/presupuesto/servidor";
 import { procesarRecontactos } from "@/lib/recontacto/motor";
 import { procesarSegundosIntentos } from "@/lib/seguimiento/segundo-intento-motor";
 import { cerrarDescartesAutomaticos } from "@/lib/hoy/descartes-motor";
@@ -20,11 +23,13 @@ import { sincronizarCatalogosSiToca } from "@/lib/plantillas/auto-asignar";
 import { rescatarTurnosPerdidos } from "@/lib/ai-agent/rescate";
 import { vigilarCalidadLineas } from "@/lib/whatsapp/calidad-servidor";
 import { procesarPedidoPlantillas } from "@/lib/plantillas/pedido-meta";
-import { avisarFallasDelSistema, avisarLatidoFallido } from "@/lib/salud/avisar-fallas";
+import { avisarAtrasoDeLatido, avisarFallasDelSistema, avisarLatidoFallido } from "@/lib/salud/avisar-fallas";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { dispararEntrenamiento } from "@/lib/agentes/entrenamiento-latido";
+import { tocaCorrer } from "@/lib/agentes/entrenamiento-semanal";
 
 // El análisis de negocios (descargar la web + IA) necesita más de los 10s por defecto.
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /**
  * Endpoint "latido": le da un paso a todas las campañas en curso (manda como
@@ -53,6 +58,27 @@ export async function POST(request: Request) {
   }
 
   const inicio = Date.now();
+  // 12/12 (dueño: «que trabajen 24/7»): en punto y a la media, el latido despierta a la empresa de agentes.
+  // Va aparte (su propia función, hasta 300 s) y con el mismo secreto del servidor; la empresa decide sola si
+  // está encendida y si hay cupo. Si falla, no frena el latido de campañas.
+  if (new Date(inicio).getUTCMinutes() % 30 === 0) {
+    const base = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
+    after(() =>
+      fetch(`${base}/api/oficina/empresa/latido`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${process.env.CRON_SECRET ?? ""}`, "Content-Type": "application/json" },
+        body: "{}",
+        signal: AbortSignal.timeout(15_000),
+      }).then(
+        () => undefined,
+        () => undefined,
+      ),
+    );
+  }
+  // 22/11: hueco desde el latido anterior (si el latido estuvo parado, se anota y se avisa al volver).
+  const latidoPrevio = await leerUltimoLatido();
+  const huecoMs = latidoPrevio?.at ? inicio - Date.parse(latidoPrevio.at) : null;
+  const hueco = huecoParaRegistrar(latidoPrevio, new Date(inicio));
   // 13/11: cuánto tarda cada etapa, para verlo en Salud (antes solo se sabía el total).
   const etapas: Record<string, number> = {};
   let marcaAnterior = inicio;
@@ -290,11 +316,42 @@ export async function POST(request: Request) {
       marca("fallas");
     }
 
+    // 10 bis) Gasto de IA (22/11): cada 10 minutos, aviso al 80 % del mes y a los topes. No le escribe a nadie.
+    let presupuestoIa: unknown = null;
+    if (new Date().getUTCMinutes() % 10 === 7 && Date.now() - inicio < 45_000) {
+      try {
+        presupuestoIa = await vigilarPresupuesto();
+        // 11/12: el tope de Claude (USD 100, separado) avisa en la misma vuelta; si falla, no corta el de Gemini.
+        const claude = await vigilarPresupuestoClaude().catch((err: any) => ({ error: String(err?.message ?? err) }));
+        presupuestoIa = { gemini: presupuestoIa, claude };
+      } catch (err: any) {
+        presupuestoIa = { error: String(err?.message ?? err) };
+      }
+      marca("presupuesto_ia");
+    }
+
+    // 10 ter) Entrenamiento semanal de los bots (05/12): los lunes desde las 9 de Argentina, cada 10 minutos,
+    //    se dispara aparte (con su propio tiempo) la revisión de un rubro pendiente. Deja una propuesta para
+    //    aprobar; nunca cambia el bot ni le escribe a nadie.
+    let entrenamiento: unknown = null;
+    if (tocaCorrer(new Date(), 1) && Date.now() - inicio < 50_000) {
+      try {
+        entrenamiento = dispararEntrenamiento(request);
+      } catch (err: any) {
+        entrenamiento = { error: String(err?.message ?? err) };
+      }
+      marca("entrenamiento");
+    }
+
     // Tablero de salud: deja la hora del último latido y cuánto tardó cada etapa.
-    await registrarLatido(true, { ms: Date.now() - inicio, etapas });
-    return NextResponse.json({ ok: true, results, plantillas, seguimiento, recontacto, segundoIntento, descartes, rescate, calidad, marketing, servidor, extraccion, avisos, formularios, presupuestos, catalogo, fallas });
+    // 4/12 · auditoría: las etapas que fallaron quedan anotadas con el latido y se ven en Salud.
+    const fallasDeEtapas = etapasConError({ plantillas, seguimiento, recontacto, segundoIntento, descartes, rescate, calidad, marketing, servidor, extraccion, avisos, formularios, presupuestos, catalogo, fallas, presupuestoIa, entrenamiento });
+    for (const f of fallasDeEtapas) console.error(`[latido] La etapa «${f.etapa}» falló: ${f.error}`);
+    await registrarLatido(true, { ms: Date.now() - inicio, etapas, hueco, etapasConError: fallasDeEtapas });
+    if (huecoParaAvisar(Number.isFinite(huecoMs as number) ? huecoMs : null)) await avisarAtrasoDeLatido(huecoMs as number, new Date());
+    return NextResponse.json({ ok: true, results, plantillas, seguimiento, recontacto, segundoIntento, descartes, rescate, calidad, marketing, servidor, extraccion, avisos, formularios, presupuestos, catalogo, fallas, presupuestoIa, entrenamiento });
   } catch (err: any) {
-    await registrarLatido(false, { error: String(err?.message ?? err).slice(0, 200), ms: Date.now() - inicio, etapas });
+    await registrarLatido(false, { error: String(err?.message ?? err).slice(0, 200), ms: Date.now() - inicio, etapas, hueco });
     await avisarLatidoFallido();
     return respuestaErrorInterno(err, "campaigns/tick", 500);
   }

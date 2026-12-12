@@ -4,16 +4,23 @@ import { NextResponse } from "next/server";
 import { TRATAMIENTO_ATENCION } from "@/lib/captacion/reglas";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { detainedContactIds } from "@/lib/detention";
+import { etiquetaPenal } from "@/lib/juridico/marca-penal-vista";
+import { esFiltroPenal, expresionFiltroPenal, MAX_CONTACTOS_PENALES_EN_FILTRO } from "@/lib/juridico/filtro-penal";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { textoBusquedaSeguro } from "@/lib/busqueda";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { rubroIdDe } from "@/lib/indicadores";
-import { colasDeHoy } from "@/lib/hoy/colas";
+import { leerQuienesEsperan } from "@/lib/cifras/servidor";
+import { sinChat } from "@/lib/cifras";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { conTope } from "@/lib/cifras/memoria";
+import { totalSinConteo } from "@/lib/inbox/total";
 
 export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 40;
+/** Tope del conteo total (11/12): por debajo del límite de 8 s de la base, para que la lista nunca espere de más. */
+const TOPE_CONTEO_MS = 3_000;
 
 /**
  * Lista del Inbox (bloques 1.5 y 1.8): filtros, búsqueda, total y páginas
@@ -54,7 +61,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ bases: (bases ?? []).map((b: any) => ({ id: b.id, nombre: b.name, fecha: b.created_at })) });
   }
 
-  const contactsSel = q || base ? "contacts!inner(full_name, phone, imported_base_id)" : "contacts(full_name, phone, imported_base_id)";
+  const contactsSel = q || base ? "contacts!inner(full_name, phone, imported_base_id, qualification_data)" : "contacts(full_name, phone, imported_base_id, qualification_data)";
   const channelsSel = canal ? "channels!inner(type)" : "channels(type)";
   // 13/11: «esperan» y «tomados» miran el estado real del chat (igual que Hoy y la ficha), no la etiqueta de la oportunidad.
   const porChat = atencion === "esperan" || atencion === "tomados";
@@ -64,48 +71,74 @@ export async function GET(request: Request) {
   // 15/11: la lista pide ?sin_total=1 en las consultas periódicas que ya conocen el total de esos
   // filtros; así no se cuenta toda la tabla cada 15 segundos (el total vuelve como null).
   const sinTotal = sp.get("sin_total") === "1";
-  let query = supabase
-    .from("conversations")
-    .select(`id, area, status, last_message_at, ai_enabled, contact_id, wasender_line_id, ${contactsSel}, ${channelsSel}, ${oppSel}`, sinTotal ? undefined : { count: "exact" })
-    .order("last_message_at", { ascending: false, nullsFirst: false })
-    .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
-  query = area && areasPerfil.includes(area) ? query.eq("area", area) : query.in("area", areasPerfil);
-  if (base) query = query.eq("contacts.imported_base_id", base);
-  if (respuesta === "respondieron") query = query.eq("opportunities.contact_state", "respondio");
-  else if (respuesta === "sin_respuesta") query = query.neq("opportunities.contact_state", "respondio");
-  if (canal) query = query.eq("channels.type", canal);
-  if (via === "wasender") query = query.not("wasender_line_id", "is", null);
-  else if (via === "meta") query = query.is("wasender_line_id", null);
+  let esperanSinChat: number | null = null;
+  // Filtros que dependen de otra lectura: se resuelven antes de armar la lista y el conteo.
+  let soloContactos: string[] | null = null;
+  let soloChats: string[] | null = null;
   if (atencion === "detenidos") {
     // Vista secundaria (Etapa 3): conversaciones de contactos con detención vigente.
     const { data: det } = await supabase.from("contact_detentions").select("contact_id").eq("status", "vigente").not("contact_id", "is", null).limit(2000);
-    const ids = Array.from(new Set((det ?? []).map((d: any) => d.contact_id as string)));
-    query = ids.length ? query.in("contact_id", ids) : query.eq("id", "00000000-0000-0000-0000-000000000000");
+    soloContactos = Array.from(new Set((det ?? []).map((d: any) => d.contact_id as string)));
   } else if (atencion === "esperan") {
-    // La misma lista que «Atención humana» de Hoy: el chat lo tiene una persona y la última palabra es de afuera.
+    // 05/12 · cifras únicas: la misma lista que «Esperan respuesta» en Hoy, Resumen, Perfiles y Activos
+    // (te escribieron o pidieron una persona, sin repetir y sin descartes). Antes este filtro sumaba otra cosa.
     const rubroId = rubroIdDe(perfil);
-    const { esperan } = rubroId ? await colasDeHoy(rubroId, areasPerfil) : { esperan: [] as { conversationId: string }[] };
-    const ids = new Set(esperan.map((e) => e.conversationId));
-    // Más los captados sin derivar que volvieron a escribir (en Hoy salen con «Te escribió» en su lista),
-    // aunque el chat siga a nombre del bot: a un captado le contesta una persona.
-    if (rubroId) {
-      const { data: capt } = await supabase.from("opportunities").select("conversation_id").eq("rubro_id", rubroId).eq("capture_state", "captado").eq("derivation_state", "no_derivado").not("conversation_id", "is", null).limit(300);
-      const cids = ((capt ?? []) as any[]).map((o) => o.conversation_id as string);
-      if (cids.length) {
-        const { data: ult } = await supabase.rpc("conversation_last_messages", { p_ids: cids });
-        for (const m of (ult ?? []) as any[]) if (m.direction === "entrante") ids.add(m.conversation_id);
-      }
-    }
-    query = ids.size ? query.in("id", Array.from(ids)) : query.eq("id", "00000000-0000-0000-0000-000000000000");
-  } else if (atencion === "tomados") {
-    query = query.eq("ai_enabled", false);
-  } else if (atencion) query = query.eq("opportunities.attention_state", atencion);
-  // Nombre, teléfono y valores de las columnas importadas de sus bases (0204).
-  if (q) query = query.or(`full_name.ilike.%${q}%,phone.ilike.%${q}%,base_text.ilike.%${q}%`, { referencedTable: "contacts" });
+    const { lista } = rubroId ? await leerQuienesEsperan(rubroId, areasPerfil) : { lista: [] as { conversationId: string | null }[] };
+    // 06/12 (revisión): quienes pidieron una persona sin chat entran en la cifra pero no en esta lista de chats;
+    // se devuelve cuántos son para que la pantalla lo avise con un enlace a la lista completa.
+    esperanSinChat = sinChat(lista);
+    soloChats = Array.from(new Set((lista ?? []).map((e) => e.conversationId).filter(Boolean) as string[]));
+  }
+  const NINGUNO = "00000000-0000-0000-0000-000000000000";
+  // 11/12 noche (orden 18): una consulta penal puede entrar por la línea de Civil (área civil, contacto marcado
+  // «rama penal»). El filtro «Penal» trae las dos: las de área Penal y las de Civil con el contacto marcado.
+  let exprPenal: string | null = null;
+  if (esFiltroPenal(area, areasPerfil)) {
+    const { data: marcados } = await supabase
+      .from("contacts")
+      .select("id")
+      .eq("rubro_id", rubroIdDe(perfil) ?? NINGUNO)
+      .eq("qualification_data->>rama", "penal")
+      .limit(MAX_CONTACTOS_PENALES_EN_FILTRO);
+    exprPenal = expresionFiltroPenal((marcados ?? []).map((c: { id: string }) => c.id));
+  }
+  /** Los mismos filtros para la lista y para su conteo. */
+  const filtrar = (query: any) => {
+    query = exprPenal ? query.or(exprPenal) : area && areasPerfil.includes(area) ? query.eq("area", area) : query.in("area", areasPerfil);
+    if (base) query = query.eq("contacts.imported_base_id", base);
+    if (respuesta === "respondieron") query = query.eq("opportunities.contact_state", "respondio");
+    else if (respuesta === "sin_respuesta") query = query.neq("opportunities.contact_state", "respondio");
+    if (canal) query = query.eq("channels.type", canal);
+    if (via === "wasender") query = query.not("wasender_line_id", "is", null);
+    else if (via === "meta") query = query.is("wasender_line_id", null);
+    if (soloContactos) query = soloContactos.length ? query.in("contact_id", soloContactos) : query.eq("id", NINGUNO);
+    else if (soloChats) query = soloChats.length ? query.in("id", soloChats) : query.eq("id", NINGUNO);
+    else if (atencion === "tomados") query = query.eq("ai_enabled", false);
+    else if (atencion && atencion !== "detenidos" && atencion !== "esperan") query = query.eq("opportunities.attention_state", atencion);
+    // Nombre, teléfono y valores de las columnas importadas de sus bases (0204).
+    if (q) query = query.or(`full_name.ilike.%${q}%,phone.ilike.%${q}%,base_text.ilike.%${q}%`, { referencedTable: "contacts" });
+    return query;
+  };
 
-  const { data, count, error } = await query;
+  // 11/12 (velocidad): la lista y el conteo van por separado y en paralelo. Antes iban en la misma consulta y, con
+  // la base ocupada, el conteo de todas las conversaciones hacía vencer la lista entera («statement timeout» del
+  // 11/12 13:01). Ahora el conteo tiene tope: si tarda, la lista sale igual y el total se completa en la próxima.
+  const listaQ = filtrar(
+    supabase.from("conversations").select(`id, area, status, last_message_at, ai_enabled, contact_id, wasender_line_id, ${contactsSel}, ${channelsSel}, ${oppSel}`)
+  )
+    .order("last_message_at", { ascending: false, nullsFirst: false })
+    .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
+  // El conteo solo lleva las relaciones que filtran (las «!inner»), sin traer datos.
+  const selConteo = ["id", q || base ? "contacts!inner(id)" : null, canal ? "channels!inner(id)" : null, oppInner ? "opportunities!inner(id)" : null].filter(Boolean).join(", ");
+  const conteoP: Promise<number | null> = sinTotal
+    ? Promise.resolve(null)
+    : conTope(
+        Promise.resolve(filtrar(supabase.from("conversations").select(selConteo, { count: "exact", head: true }))).then((r: any) => (r.error ? null : r.count ?? 0)),
+        TOPE_CONTEO_MS,
+        null
+      );
+  const [{ data, error }, contadas] = await Promise.all([listaQ, conteoP]);
   if (error) return respuestaErrorInterno(error, "inbox");
-
   const rows = (data ?? []) as any[];
   const ids = rows.map((r) => r.id);
   const [{ data: last }, detained] = await Promise.all([
@@ -133,7 +166,8 @@ export async function GET(request: Request) {
   return NextResponse.json({
     page,
     pageSize: PAGE_SIZE,
-    total: sinTotal ? null : count ?? 0,
+    total: sinTotal ? null : contadas ?? totalSinConteo(page, PAGE_SIZE, rows.length),
+    ...(atencion === "esperan" ? { esperanSinChat } : {}),
     items: rows.map((r) => {
       const opp = Array.isArray(r.opportunities) ? r.opportunities[0] : r.opportunities;
       const lm = lastById.get(r.id);
@@ -153,6 +187,8 @@ export async function GET(request: Request) {
         attention_state: opp?.attention_state ?? null,
         // Etapa 3: la cola humana muestra el motivo en palabras (12.2).
         attention_reason: opp?.attention_reason ? (TRATAMIENTO_ATENCION as any)[opp.attention_reason]?.label ?? opp.attention_reason : null,
+        // 10/12 (orden 18): la consulta penal que entra por Civil queda marcada en los datos del contacto.
+        etiqueta_penal: etiquetaPenal(r.contacts?.qualification_data, r.area),
         detained: det ? (det.motive === "motivo_no_confirmado" ? "retenido" : "detenido") : null,
       };
     }),
