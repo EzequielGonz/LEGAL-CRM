@@ -3,10 +3,10 @@ import "../cerebro/cerebro.css";
 import "./oficina.css";
 import "./empresa.css";
 import "./edificio.css";
+import "./torre.css";
 import { requirePageSession } from "@/lib/acceso/pagina";
 import { Oficina } from "@/components/cerebro/oficina";
 import { PermisosCodigo } from "@/components/oficina/permisos-codigo";
-import { EmpresaTablero } from "@/components/oficina/empresa-tablero";
 import { InterruptorClaude } from "@/components/ia/interruptor-claude";
 import { Clasico } from "@/components/premium";
 import { leerOficina } from "@/lib/oficina/servidor";
@@ -20,8 +20,9 @@ export const dynamic = "force-dynamic";
 const FUENTES_OFICINA = { ["--cz-f" as string]: "var(--font-sans)", ["--cz-mono" as string]: "var(--font-sans)" } as React.CSSProperties;
 
 /**
- * Oficina de agentes (22/11): pantalla propia. Desde el 11/12 es un edificio de seis pisos
- * (`EdificioOficina`); la escena 3D se carga perezosa, después de pintar, y sin modelos GLB.
+ * Oficina de agentes (22/11): pantalla propia. Desde el 12/12 es un edificio que se recorre
+ * (`TorreOficina`): recepción, Captación y un piso por departamento; la escena 3D se carga perezosa.
+ * El tablero de la empresa (con la bitácora del Director) vive en el cajón lateral del edificio.
  * Lo único que escribe: dejar una tarea, «Arrancar ahora» y aprobar o descartar entregas.
  */
 export default async function OficinaPage({ searchParams }: { searchParams: Promise<{ sector?: string | string[] }> }) {
@@ -59,7 +60,7 @@ export default async function OficinaPage({ searchParams }: { searchParams: Prom
               </span>
             </h1>
             <p className="cz-lead of3-lead">
-              Un edificio con un piso por área y el Director arriba. Tocá un piso para entrar, mirá quién trabaja en qué y pedile algo a cada agente. Los que terminan llevan su carpeta a «Para tu OK», en Dirección, y nada se publica sin tu OK.
+              Entrás por la recepción y recorrés el edificio: un piso por departamento, Captación con una mesa por rubro y el Director arriba. Acercate a cualquier agente para ver qué hace y pedirle algo. Lo que espera tu decisión está siempre en «Para tu OK», y nada se publica sin tu OK.
             </p>
           </div>
         </header>
@@ -72,11 +73,6 @@ export default async function OficinaPage({ searchParams }: { searchParams: Prom
                 <InterruptorClaude ambito="oficina" ayuda="Con esto prendido, Claude ordena las tareas nuevas y corre la arena cuando tocás «Que lo haga Gemini» (con su tope de USD 100, aparte del de Gemini)." />
               </div>
               {oficina ? <Oficina inicial={oficina.tareas} arranqueInicial={oficina.arranque} sector={sector} disparoInicial={oficina.disparo} geminiInicial={oficina.gemini} empresa={empresa} /> : <p className="cz-muted">No pude leer la oficina ahora. Probá recargar en un rato.</p>}
-            </div>
-          </section>
-          <section id="empresa" className="of3-seccion">
-            <div className="of3-ancho">
-              <EmpresaTablero inicial={empresa} />
             </div>
           </section>
         </main>
