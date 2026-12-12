@@ -15,7 +15,7 @@
 -- clave de servicio) y sin borrados (disparador claude_sin_borrar de 0700). Nada se borra: se archiva.
 -- Sin datos personales: solo ids, conteos y motivos.
 -- Depende de 0700 (claude_sin_borrar) y 0705 (oficina_empresa_roles, oficina_empresa_tareas).
--- NO SE APLICÓ: la aplica el dueño o se aplica con su OK.
+-- APLICADA en producción el 12/12 (verificado: 201 cargos, RLS activo, sin acceso de anon, disparadores sin borrar).
 
 -- 1) Plantel -------------------------------------------------------------------------------------
 create table if not exists public.oficina_empresa_cargos (
