@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
+import { esSlugPerfil } from "@/lib/marca";
+import { RUBRO_IDS } from "@/lib/rubros";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { probarBotReal } from "@/lib/ai-agent/probar-real";
 import { IAFrenadaPorTopeError } from "@/lib/presupuesto/llamada";
@@ -19,8 +20,8 @@ export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   const body = await request.json().catch(() => null);
-  const perfil = typeof body?.perfil === "string" && body.perfil in RUBRO_IDS ? (body.perfil as RubroSlug) : null;
-  if (!perfil) return NextResponse.json({ error: "Perfil no válido" }, { status: 400 });
+  const perfil: unknown = body?.perfil;
+  if (!esSlugPerfil(perfil)) return NextResponse.json({ error: "Perfil no válido" }, { status: 400 });
   const areas = AREAS_DE_PERFIL[perfil] ?? [perfil];
   const area = typeof body?.area === "string" && areas.includes(body.area) ? body.area : areas[0];
   const mensajes: string[] = Array.isArray(body?.mensajes)

@@ -139,3 +139,12 @@ test("10 quitar el logo devuelve null y lo guarda", async () => {
     await db.close();
   }
 });
+
+import { esSlugPerfil } from "@/lib/marca";
+test("11 solo los perfiles definidos se pueden usar para buscar un rubro", () => {
+  for (const perfil of Object.keys(RUBRO_IDS)) assert.ok(esSlugPerfil(perfil));
+  for (const perfil of [null, {}, "fuera-del-catalogo", ""]) assert.equal(esSlugPerfil(perfil), false);
+  for (const ruta of ["roles", "probar-real"]) {
+    assert.match(readFileSync("src/app/api/agentes/" + ruta + "/route.ts", "utf8"), /esSlugPerfil/);
+  }
+});
