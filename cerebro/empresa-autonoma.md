@@ -24,4 +24,50 @@ Gastar fuera de los topes (Gemini Oficina USD 5, Claude Oficina USD 30, bots apa
 
 ## Estado
 
-Especificado 12/12 06:55 UTC. Implementación a la retoma de las 06:15 (hora del dueño).
+Especificado 12/12 06:55 UTC. **Implementado y probado en código el 12/12** (rama del worktree `worktree-agent-af492f4409c9a9e83`, sin subir). **No publicado ni habilitado**: la migración 0712 no está aplicada, así que en producción el comité no corre todavía y las entregas quedan como informe.
+
+| Pieza | Dónde | Estado |
+|---|---|---|
+| Plantel: 131 cargos en el Edificio (103 nuevos + los 28 del motor) y 32 en la Oficina | `src/lib/oficina/empresa/cargos.ts` | Implementado y probado |
+| Modelos: Opus alto (29 que deciden), Sonnet medio (102 especialistas), Flash/Haiku bajo (Oficina) | `cargos.ts` | Probado: el peor caso usa USD 26,35 de Claude y USD 1,40 de Gemini por mes (≤ 90 % de los topes 30 y 5) |
+| Turnos: el Director despierta por clientes esperados y rubro; el resto duerme | `asignarTurnos` en `cargos.ts` | Implementado y probado; falta enchufarlo al latido |
+| Comité de auditoría: calidad, riesgo y marca, 2 de 3, suplente, 2 correcciones y archivo | `auditoria.ts`, `auditoria-servidor.ts`, turno en `servidor.ts` | Implementado y probado (puro); el voto real corre con Claude del panel cuando la 0712 esté aplicada |
+| Puerta de ejecución (comité + arnés + interruptor) | `manos.ts` → `decidirEjecucion` / `exigirPuerta` | Implementado y probado |
+| Manos: informe (lista), campañas y recontacto (existen en `src/lib/cerebro/manos/`), plantillas, redes, bot y código (enganches) | `MANOS` en `manos.ts` | Enganches: quedan «Aprobada por auditoría» hasta que su mano se conecte |
+| Estados «En auditoría», «Aprobada por auditoría», «Ejecutada», «Deshecha» | `manos.ts`, `reglas.ts`, `edificio-datos.ts`, `torre.ts`, `tipos.ts` | Implementado |
+| «Informe para el dueño» de solo lectura, con Deshacer | `torre-oficina.tsx`, `informe-empresa.tsx`, `POST /api/oficina/empresa/deshacer` | Implementado; Deshacer necesita la 0712 |
+| Tablero de plata y competencia | `resultados.ts`, `ranking.ts`, `resultados-servidor.ts`, `GET /api/oficina/empresa/resultados` | Implementado y probado (puro) |
+| Bug del cajón al abrir una tarjeta | `torre-oficina.tsx`, `cajonInforme` en `panel.ts` | Arreglado con prueba |
+| Migración | `supabase/migrations/0712_empresa_autonoma.sql` | Escrita, **sin aplicar** |
+
+## Las puertas del arnés (12/12: «MUY IMPORTANTE EL ARNES… SINO ES TODO DECORACION»)
+
+Toda acción que aprueba el comité y sale hacia afuera pasa por estas puertas, en este orden, **en el momento de ejecutar**. No hay otro camino: las manos corren solo después de `exigirPuerta`, y una prueba recorre cada acción ejecutable y falla si alguna no llama al arnés.
+
+1. **Lo solo del dueño** (`ACCIONES_SOLO_DUENO` en `salidas.ts`): gastar fuera de tope, publicidad paga, borrar, tocar bio o botón, claves. Nunca se ejecuta, ni siquiera llega al arnés. Lo desconocido cuenta como del dueño.
+2. **Mano existente** (`ACCIONES_EJECUTABLES` en `manos.ts`): sin mano, se archiva con motivo.
+3. **Comité a favor** (`resolverAuditoria`): 2 de 3, sin votos de quien produjo.
+4. **Arnés** (`evaluarAccion` en `arnes.ts`), con la acción puesta por la puerta (nadie la cambia):
+   - interruptor maestro: autonomía del rubro encendida (o del panel, para código) y sin pausa general;
+   - rubros separados; línea sana, volumen escalonado, alarmas 131049 y bajas, personas protegidas y grupo de control del 10 % (envíos);
+   - plantillas aprobadas y como mucho 2 por día; 2 publicaciones por día y marca; el bot solo si ganó la evaluación;
+   - código: nunca rutas protegidas (incluye `auditoria.ts`, `manos.ts`, `cargos.ts` y sus pruebas), los 5 controles en verde (tipos, lint, pruebas, build, revisión) y respaldo `respaldo/main-…` guardado antes.
+5. **Mano conectada**: si es un enganche, queda «Aprobada por auditoría» sin ejecutarse.
+6. **Deshacer**: cada ejecución guarda su plan (`planDeshacer`, solo ids); la base exige que lo ejecutado tenga plan y, si salió hacia afuera, el «sí» del arnés guardado (restricciones de la 0712).
+
+La única acción ejecutable que no sale hacia afuera es `entregar_informe` (el informe mismo).
+
+## Ecosistema y competencia (12/12: «que se peleen por cerrar ventas y mejorar la empresa»)
+
+- Ranking por agente y por equipo (`armarRanking` en `ranking.ts`): captados y ventas de más frente al grupo de control y mejoras aprobadas por el comité que movieron resultados. Puntos = captados + 3 × ventas + mejoras que movieron. Sin medición: «sin medir» y sin puesto.
+- El Director premia y castiga con turnos (`cuposPorRendimiento`): el tercio de arriba dobla su cupo, los medidos en 0 lo bajan a la mitad, los «sin medir» quedan igual; los premios se recortan hasta que el plan entre en los topes.
+- Lectura para la escena 3D: `leerRanking()` (servidor) y `GET /api/oficina/empresa/resultados` (`ranking.agentes`, `ranking.equipos`, `etiquetaRanking`).
+
+## Lo que falta
+
+- Aplicar la 0712 (con el OK del dueño) para que corran el comité, las ejecuciones, Deshacer y el ranking.
+- Conectar las manos de plantillas, redes y bot (otro equipo) y la de código (agente del panel), cada una llamando a `exigirPuerta` con el contexto del arnés armado en el momento.
+- Guardar el resultado contra el control en `oficina_empresa_ejecuciones.resultado` (hoy nadie lo escribe: todo dice «sin medir»).
+- Enchufar `asignarTurnos` y `cuposPorRendimiento` al latido del Director (hoy son funciones puras probadas).
+- Los votos usan el modelo de Claude configurado en el panel, no Opus fijo.
+- La Bandeja para Claude (`src/components/claude`, de otro equipo) todavía muestra los informes de la empresa como pendientes; el PATCH ya rechaza aprobarlos.
