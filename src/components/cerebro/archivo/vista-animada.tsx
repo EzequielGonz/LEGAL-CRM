@@ -2,11 +2,11 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useState, type ReactNode } from "react";
-import type { DatoPantalla } from "@/components/cerebro/centro-cerebro";
+import type { DatoPantalla } from "@/components/cerebro/archivo/centro-cerebro";
 import type { IdPantalla } from "@/lib/cerebro/anillo";
 
 /** El anillo 3D y la esfera se bajan recién al prender la vista: la pantalla no los espera. */
-const CentroCerebro = dynamic(() => import("@/components/cerebro/centro-cerebro").then((m) => m.CentroCerebro), {
+const CentroCerebro = dynamic(() => import("@/components/cerebro/archivo/centro-cerebro").then((m) => m.CentroCerebro), {
   ssr: false,
   loading: () => <MarcoQuieto texto="Cargando la vista animada…" />,
 });
