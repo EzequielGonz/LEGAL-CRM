@@ -71,7 +71,7 @@ Corto, en minúscula, con errores de tipeo; muchas órdenes en un mensaje: conte
 | Reels: personajes animados, guion, voz rioplatense, logo, gancho al segundo 1 | Caras reales, carteles en pantalla, cifras inventadas, texto sobre fondo de color |
 |  | Los reels en serie del 28/11 (rechazados el 29/11): «genéricos, no tienen gancho, no tienen guion… no tienen alma… la voz es muy lenta, hay errores» |
 
-- Diseño (12/12): usar todas las skills de vectorlab-ux-skills en cualquier trabajo de diseño (motion de 100/150/200/300 ms, ease-out al entrar e ease-in al salir, solo transform y opacity, sin rebotes ni loops decorativos; más spacing, typography, colour-palette, surfaces, anti-slop, keyboard, empty-states y ux-audit al cerrar).
+- Diseño (12/12): usar todas las skills de vectorlab-ux-skills y de intuitive-software-design (behavioral-evaluation y user-task-walkthrough al cerrar) en cualquier trabajo de diseño (motion de 100/150/200/300 ms, ease-out al entrar e ease-in al salir, solo transform y opacity, sin rebotes ni loops decorativos; más spacing, typography, colour-palette, surfaces, anti-slop, keyboard, empty-states y ux-audit al cerrar).
 
 ## Correcciones que no se repiten
 
