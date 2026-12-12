@@ -8,7 +8,10 @@ import { modelosDisponibles } from "@/lib/laboratorio/modelos";
 import {
   LaboratorioError,
   aplicarRol,
-  aplicarVersionAPerfil,
+  aplicarSiGana,
+  bateriaDelPerfil,
+  correrBateria,
+  descartarVersion,
   archivarProveedor,
   archivarVersion,
   bibliotecaRoles,
@@ -45,6 +48,11 @@ export const maxDuration = 300;
  * GET ?vista=diferencias&perfil=&version=    → qué cambia si se aplica una versión a todo el perfil.
  * GET ?vista=comparativa&perfiles=a,b&dias=  → cifras por versión y por variante de A/B.
  * GET ?vista=simulaciones | ?vista=simulacion&id=
+ * GET ?vista=bateria&perfil=                → versión activa, candidatas con su último veredicto, plan y costo de la batería.
+ * GET ?vista=simulaciones|simulacion[&perfil=] → con perfil, solo las corridas de ese perfil.
+ * POST correr_bateria {perfil, version, confirmado} → batería completa contra la activa (202).
+ * POST aplicar_version {perfil, simulacion, confirmado} → aplica solo si la versión ganó esa batería.
+ * POST descartar_version {perfil, version, nota} → archiva la candidata con motivo (no se borra).
  * GET ?vista=bots&perfil=                   → bot de base del perfil (instrucciones que rigen hoy).
  * POST { accion, ... }                       → ver `acciones` abajo.
  *
@@ -93,11 +101,21 @@ export async function GET(request: Request) {
       if (!esRubro(perfil)) return NextResponse.json({ error: "Perfil no válido." }, { status: 400 });
       return NextResponse.json({ bots: await botsDeBase(perfil) }, sinCache);
     }
-    if (vista === "simulaciones") return NextResponse.json({ simulaciones: await listarSimulaciones() }, sinCache);
+    // 12/12: con ?perfil= (la pestaña de un perfil) solo se ven las corridas de ese perfil.
+    const perfilVista = url.searchParams.get("perfil");
+    if ((vista === "simulaciones" || vista === "simulacion" || vista === "bateria") && perfilVista !== null && !esRubro(perfilVista)) {
+      return NextResponse.json({ error: "Perfil no válido." }, { status: 400 });
+    }
+    const soloPerfil = perfilVista as Rubro | null;
+    if (vista === "bateria") {
+      if (!soloPerfil) return NextResponse.json({ error: "Falta el perfil." }, { status: 400 });
+      return NextResponse.json(await bateriaDelPerfil(soloPerfil), sinCache);
+    }
+    if (vista === "simulaciones") return NextResponse.json({ simulaciones: await listarSimulaciones(soloPerfil) }, sinCache);
     if (vista === "simulacion") {
       const id = url.searchParams.get("id");
       if (!id || !/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Falta la simulación o no es válida." }, { status: 400 });
-      return NextResponse.json({ simulacion: await leerSimulacion(id) }, sinCache);
+      return NextResponse.json({ simulacion: await leerSimulacion(id, soloPerfil) }, sinCache);
     }
     return NextResponse.json({ error: "Vista no válida." }, { status: 400 });
   } catch (err) {
@@ -130,20 +148,44 @@ export async function POST(request: Request) {
   if (["volver_atras", "rol_copia_editada", "copiar_rol", "cortar_ab"].includes(accion) && !perfilPedido) {
     return NextResponse.json({ error: "Falta el perfil." }, { status: 400 });
   }
+  // 12/12: desde la pestaña de un perfil, una versión de varios perfiles no se toca (se maneja desde la pantalla general).
+  const versionAjena = async () => {
+    if (!perfilPedido) return false;
+    const { data } = await createAdminClient().from("bot_lab_versiones" as any).select("rubros").eq("version", Number(body.version)).maybeSingle();
+    const rubros: unknown = (data as any)?.rubros;
+    return Array.isArray(rubros) && !(rubros.length === 1 && rubros[0] === perfilPedido);
+  };
   try {
     switch (accion) {
       case "crear_version":
+        if (perfilPedido && !(Array.isArray(body.rubros) && body.rubros.length === 1 && body.rubros[0] === perfilPedido)) return ajeno();
         return NextResponse.json(await crearVersion(body, actor));
       case "modelo_version":
+        if (await versionAjena()) return ajeno();
         await cambiarModeloVersion(Number(body.version), texto(body.modelo) || null, actor);
         return NextResponse.json({ ok: true });
       case "archivar_version":
+        if (await versionAjena()) return ajeno();
         await archivarVersion(Number(body.version), texto(body.nota), actor);
         return NextResponse.json({ ok: true });
       case "aplicar_version": {
+        // 12/12: regla del laboratorio y del Cerebro: una versión solo se aplica si ganó la batería del perfil
+        // contra la que rige. Queda en bot_lab_aplicaciones y se puede volver atrás.
         if (!esRubro(body.perfil)) return NextResponse.json({ error: "Perfil no válido" }, { status: 400 });
         if (body.confirmado !== true) return NextResponse.json({ error: "Falta confirmar el cambio." }, { status: 400 });
-        return NextResponse.json(await aplicarVersionAPerfil(body.perfil, Number(body.version), actor));
+        if (!esUuid(body.simulacion)) return NextResponse.json({ error: "Solo se aplica una versión que ganó la batería contra la activa: corré la batería y aplicá desde su resultado." }, { status: 400 });
+        return NextResponse.json(await aplicarSiGana(body.perfil, body.simulacion, actor));
+      }
+      case "correr_bateria": {
+        if (!esRubro(body.perfil)) return NextResponse.json({ error: "Perfil no válido" }, { status: 400 });
+        if (body.confirmado !== true) return NextResponse.json({ error: "Falta confirmar el costo de la batería." }, { status: 400 });
+        const { id, completar } = await correrBateria(body.perfil, body.version, actor);
+        after(completar);
+        return NextResponse.json({ ok: true, id }, { status: 202 });
+      }
+      case "descartar_version": {
+        if (!esRubro(body.perfil)) return NextResponse.json({ error: "Perfil no válido" }, { status: 400 });
+        return NextResponse.json(await descartarVersion(body.perfil, Number(body.version), texto(body.nota), actor));
       }
       case "aplicar_rol": {
         if (!esRubro(body.perfil)) return NextResponse.json({ error: "Perfil no válido" }, { status: 400 });
