@@ -28,3 +28,9 @@ Si el contenedor se reinicia, los worktrees se pierden: los dos con código se r
 2. Con cada entrega: revisar con las skills de diseño e ingeniería, fusionar en `claude/adoring-pascal-y12qrm`, 5 controles, publicar en main con respaldo, aplicar migraciones revisadas, comprobar en la base.
 3. Landings: revisar el WIP, compilar y probar cada repo; no subir a main de las landings sin revisar.
 4. Pendientes del dueño (no frenan): matrícula del abogado revisor de VITA, razón social y CUIT, 403 en Search Console, revocar el token de GitHub del 11/12.
+
+## Retomado (12/12, agente del panel en claude-panel/20261212-3e311d)
+
+- **Chat de Claude (rediseño):** ya estaba aplicado y fusionado antes de esta retoma (commits `137e267`, `77d62b4`, `ea2dfc3`, `cdc0589`).
+- **Oficina edificio recorrible (Torre):** este checkpoint seguía sin aplicar. Apliqué los 3 parches de `oficina-edificio.patch` (`git am --3way`, limpio, sin conflictos) sobre la rama de trabajo. Los 5 controles pasan: typecheck app y tests, lint, 1884 pruebas unitarias (0 fallos) y build. Commit de fusión: ver `git log` de la rama (fast-forward, 4 commits: reglas puras de la Torre, vista 3D + plano accesible, WIP de cierre). Revisé a ojo `torre.ts`, `torre-oficina.tsx` y `torre-3d.tsx`: diálogos con foco atrapado, nav accesible sin 3D (`.tr-accesible`), reducción de movimiento, WebGL con `dispose()` y manejo de contexto perdido. No queda nada pendiente de este checkpoint en este repo.
+- Los `.patch` de acá quedan como historia; no hace falta volver a aplicarlos.
