@@ -16,9 +16,7 @@ import { AprendidoCerebro, DecisionesCerebro } from "@/components/cerebro/cerebr
 import type { Decision } from "@/lib/cerebro/decisiones";
 import { ReglasVigentesCerebro } from "@/components/cerebro/reglas-vigentes";
 import { UniversoCerebro } from "@/components/cerebro/universo-cerebro";
-import { armarUniverso } from "@/lib/cerebro/universo";
-import type { LecturaUniverso } from "@/lib/cerebro/universo-servidor";
-import type { EntradaBitacora } from "@/lib/cerebro/nucleo/bitacora";
+import type { Universo } from "@/lib/cerebro/universo";
 import { MandoCerebro } from "@/components/cerebro/mando-cerebro";
 import { SeccionesCerebro, type SeccionCerebroVista } from "@/components/cerebro/secciones-cerebro";
 import { armarTarjetas, cifrasOficina, type TarjetaCerebro } from "@/lib/cerebro/tarjetas";
@@ -98,12 +96,7 @@ type Vista = {
   ahora?: string;
   /** 11/12 (orden 22): bloque «Lo que hizo cada uno» (bitácora común), ya armado por la página. */
   bitacora?: ReactNode;
-  /** 12/12: lo que decidió el Cerebro, los interruptores y las acciones del arnés (null = sin dato). */
-  universo?: LecturaUniverso;
-  /** 12/12: las filas de la bitácora común, para el órgano «Bitácora» del universo. */
-  bitacoraFilas?: readonly EntradaBitacora[] | null;
-  /** Comienzo del día argentino (ISO), para contar las órdenes de hoy. */
-  inicioDia?: string;
+  universo: Universo;
 };
 
 export function CerebroVista({
@@ -115,7 +108,6 @@ export function CerebroVista({
   rubros,
   oficina = null,
   decisiones = [],
-  aprendidos = null,
   ultimosAprendidos = null,
   propuestas = null,
   grafo = null,
@@ -126,9 +118,7 @@ export function CerebroVista({
   informes = null,
   ahora,
   bitacora,
-  universo: lecturaUniverso = { ordenes: null, votos: null, arnesRubro: null, acciones: null },
-  bitacoraFilas = null,
-  inicioDia,
+  universo,
 }: Vista) {
   const momento = ahora ? new Date(ahora) : new Date();
   // Salud del Cerebro: los controles del panel (con Wasender) más los seguimientos que no salieron.
@@ -424,19 +414,6 @@ export function CerebroVista({
   ) as Partial<Record<IdPantalla, ReactNode>>;
   const secciones: SeccionCerebroVista[] = PANTALLAS.map((p) => ({ id: p.id, titulo: p.titulo, resumen: resumenDe[p.id], contenido: conAyuda[p.id] }));
   const hora = horaAr(momento);
-  // 12/12: el universo (núcleo, órganos y planetas) con las mismas cifras de las tarjetas.
-  const dia = inicioDia ?? new Date(Date.parse(momento.toISOString().slice(0, 10) + "T03:00:00.000Z")).toISOString();
-  const universo = armarUniverso({
-    ...lecturaUniverso,
-    bitacora: bitacoraFilas ? [...bitacoraFilas] : null,
-    inicioDia: dia,
-    aprendidos: ultimosAprendidos ? ultimosAprendidos.length : aprendidos,
-    nodosMapa: grafo?.nodos ?? null,
-    propuestasJarvis: propuestas ? propuestas.length : null,
-    pedidosClaude: pedidosAbiertos,
-    oficinaAbiertas: ofi ? ofi.abiertas : null,
-  });
-
   return (
     <div className={`cz cz--v6 czf ${fuentes.clase}`} style={fuentes.estilo}>
       <Clasico>
@@ -490,7 +467,7 @@ export function CerebroVista({
             </ul>
           </section>
 
-          <UniversoCerebro inicial={universo} inicioDia={dia} ahora={momento.toISOString()} />
+          <UniversoCerebro inicial={universo} ahora={momento.toISOString()} />
 
           <section aria-labelledby="czf-tarjetas-tit" className="czf-bloque-pag">
             <div className="czf-tit-bloque">

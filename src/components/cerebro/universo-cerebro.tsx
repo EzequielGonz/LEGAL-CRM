@@ -3,7 +3,8 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
-  conOrdenes,
+  enlaceDeRubro,
+  QUIEN_SABE_QUE,
   cuandoCorto,
   FICHA_CUERPO,
   NOMBRE_RUBRO,
@@ -63,7 +64,7 @@ function equipoLento(): boolean {
   return (n.hardwareConcurrency ?? 8) <= 4 || (n.deviceMemory ?? 8) <= 4 || Boolean(n.connection?.saveData);
 }
 
-export function UniversoCerebro({ inicial, inicioDia, ahora }: { inicial: Universo; inicioDia: string; ahora: string }) {
+export function UniversoCerebro({ inicial, ahora }: { inicial: Universo; ahora: string }) {
   const [universo, setUniverso] = useState(inicial);
   const [modo, setModo] = useState<Modo>("3d");
   const [listo, setListo] = useState(false);
@@ -127,7 +128,7 @@ export function UniversoCerebro({ inicial, inicioDia, ahora }: { inicial: Univer
     return () => io.disconnect();
   }, [modo]);
 
-  // Cada minuto, con la pestaña visible: órdenes nuevas.
+  // Cada minuto se actualizan los órganos y se destacan las órdenes nuevas.
   const actual = useRef(universo);
   useEffect(() => {
     actual.current = universo;
@@ -139,12 +140,14 @@ export function UniversoCerebro({ inicial, inicioDia, ahora }: { inicial: Univer
       try {
         const r = await fetch("/api/cerebro/universo", { cache: "no-store" });
         if (!r.ok) return;
-        const j = (await r.json()) as { disponible: boolean; ordenes: OrdenUniverso[]; inicioDia: string };
-        if (!vivo || !j.disponible) return;
-        const nuevas = ordenesNuevas(actual.current.ordenes, j.ordenes);
-        setUniverso((u) => conOrdenes(u, j.ordenes, j.inicioDia || inicioDia));
+        const j = (await r.json()) as Universo;
+        if (!vivo) return;
+        const anteriores = actual.current;
+        const nuevas = ordenesNuevas(anteriores.ordenes, j.ordenes);
+        actual.current = j;
+        setUniverso(j);
         setReloj(new Date());
-        if (nuevas.length && actual.current.ordenesDisponibles) {
+        if (nuevas.length && anteriores.ordenesDisponibles) {
           setRecientes(nuevas);
           const o = j.ordenes.find((x) => x.id === nuevas[0]);
           if (o) setAviso(`Nueva orden del Cerebro: «${o.titulo}», para ${FICHA_CUERPO[o.cuerpo].nombre}${o.rubro ? ` de ${NOMBRE_RUBRO[o.rubro]}` : ""}. ${o.estadoTexto}.`);
@@ -158,7 +161,7 @@ export function UniversoCerebro({ inicial, inicioDia, ahora }: { inicial: Univer
       vivo = false;
       window.clearInterval(id);
     };
-  }, [visible, inicioDia]);
+  }, [visible]);
 
   const cambiarModo = (m: Modo) => {
     setModo(m);
@@ -211,14 +214,14 @@ export function UniversoCerebro({ inicial, inicioDia, ahora }: { inicial: Univer
       }
       const c = cuerpoDe.get(id as CuerpoUniverso["id"]);
       if (c) {
-        const cifra = c.cifra == null ? "sin dato" : formatoNumero(c.cifra);
-        return { nombre: c.nombre, cifra, sinDato: c.cifra == null, aria: `${c.nombre}: ${c.cifra == null ? "sin dato" : `${cifra} ${c.unidad}`}. ${c.ordenes.length} ${c.ordenes.length === 1 ? "orden reciente" : "órdenes recientes"}. Ver detalle.` };
+        const cifra = estadoCuerpo(c, universo.empresaEncendida);
+        return { nombre: c.nombre, cifra, sinDato: cifra === "sin dato", aria: `${c.nombre}: ${c.id === "empresa" || c.cifra == null ? cifra : `${cifra} ${c.unidad}`}. ${universo.ordenesDisponibles ? `${c.ordenes.length} órdenes recientes` : "Órdenes sin dato"}. Ver detalle.` };
       }
       const p = planetaDe.get(id as PlanetaUniverso["id"])!;
       const cifra = p.encendida == null ? "sin dato" : p.encendida ? "encendido" : "apagado";
-      return { nombre: p.nombre, cifra, sinDato: p.encendida == null, aria: `${p.nombre}: ${p.estadoTexto}. ${p.ordenes.length} ${p.ordenes.length === 1 ? "orden reciente" : "órdenes recientes"}. Ver detalle.` };
+      return { nombre: p.nombre, cifra, sinDato: p.encendida == null, aria: `${p.nombre}: ${p.estadoTexto}. ${universo.ordenesDisponibles ? `${p.ordenes.length} órdenes recientes` : "Órdenes sin dato"}. Ver detalle.` };
     },
-    [cuerpoDe, planetaDe, hoy]
+    [cuerpoDe, planetaDe, hoy, universo.ordenesDisponibles, universo.empresaEncendida]
   );
 
   const activa = visible && enPantalla;
@@ -292,6 +295,8 @@ export function UniversoCerebro({ inicial, inicioDia, ahora }: { inicial: Univer
         </aside>
       </div>
 
+      <QuienSabeQue />
+      <ResumenArnes universo={universo} ahora={reloj} />
       <UltimasOrdenes universo={universo} ahora={reloj} onElegir={elegir} />
 
       <p className="sr-only" role="status" aria-live="polite">
@@ -302,6 +307,11 @@ export function UniversoCerebro({ inicial, inicioDia, ahora }: { inicial: Univer
 }
 
 // --- Lista (alternativa 2D) -----------------------------------------------------------------------------
+
+function estadoCuerpo(cuerpo: CuerpoUniverso, empresaEncendida: boolean | null): string {
+  if (cuerpo.id === "empresa" && empresaEncendida != null) return empresaEncendida ? "Encendida" : "Apagada";
+  return cuerpo.cifra == null ? "sin dato" : formatoNumero(cuerpo.cifra);
+}
 
 function VistaLista({ universo, onElegir, seleccion }: { universo: Universo; onElegir: (id: Elegible, el: HTMLElement | null) => void; seleccion: Elegible | null }) {
   const grupos: { titulo: string; ids: CuerpoUniverso[] }[] = [
@@ -327,8 +337,8 @@ function VistaLista({ universo, onElegir, seleccion }: { universo: Universo; onE
                     {p.encendida == null ? "Sin dato" : p.encendida ? "Encendido" : "Apagado"}
                   </span>
                   <span className="uv-fila__det">
-                    {p.ordenes.length} {p.ordenes.length === 1 ? "orden reciente" : "órdenes recientes"}
-                    {p.salieron != null ? ` · ${p.salieron} ${p.salieron === 1 ? "acción salió" : "acciones salieron"} en 7 días` : ""}
+                    {universo.ordenesDisponibles ? `${p.ordenes.length} órdenes recientes` : "Órdenes sin dato"}
+                    {p.salieron != null ? ` · ${p.salieron} ${p.salieron === 1 ? "acción permitida" : "acciones permitidas"} en 7 días` : ""}
                   </span>
                 </button>
               </li>
@@ -343,7 +353,7 @@ function VistaLista({ universo, onElegir, seleccion }: { universo: Universo; onE
                 <li key={c.id}>
                   <button type="button" className="uv-fila" aria-pressed={seleccion === c.id} onClick={(e) => onElegir(c.id, e.currentTarget)}>
                     <span className="uv-fila__nom">{c.nombre}</span>
-                    <span className="uv-fila__cif">{c.cifra == null ? "—" : formatoNumero(c.cifra)}</span>
+                    <span className="uv-fila__cif">{estadoCuerpo(c, universo.empresaEncendida)}</span>
                     <span className="uv-fila__det">{c.cifra == null ? c.detalle : c.unidad}</span>
                   </button>
                 </li>
@@ -411,14 +421,14 @@ function PanelAstro({
           <p className="uv-panel__det">
             {p.salieron == null
               ? "Sin dato del arnés todavía."
-              : `En 7 días: ${p.salieron} ${p.salieron === 1 ? "acción salió" : "acciones salieron"} y ${p.frenadas} ${p.frenadas === 1 ? "frenada" : "frenadas"} por el arnés.`}
+              : `En 7 días: ${p.salieron} ${p.salieron === 1 ? "acción permitida" : "acciones permitidas"} y ${p.frenadas} ${p.frenadas === 1 ? "frenada" : "frenadas"} por el arnés.`}
           </p>
           {p.ultimasAcciones.length ? (
             <ul className="uv-acciones" aria-label="Últimas acciones del arnés">
               {p.ultimasAcciones.map((a, i) => (
                 <li key={i}>
                   <span className="uv-chip" data-estado={a.permitida ? "si" : "no"}>
-                    {a.permitida ? "Salió" : "Frenada"}
+                    {a.permitida ? "Permitida" : "Frenada"}
                   </span>{" "}
                   {a.accion} · {cuandoCorto(a.cuando, ahora)}
                   {a.motivo && !a.permitida ? <small>{a.motivo}</small> : null}
@@ -429,13 +439,27 @@ function PanelAstro({
         </>
       ) : null}
 
+      {id === "empresa" && c ? (
+        <>
+          <p className="uv-panel__det">Turnos automáticos · {universo.empresaEncendida === null ? "sin dato" : universo.empresaEncendida ? "encendidos" : "apagados"}</p>
+          <RankingPanel ranking={universo.ranking} />
+        </>
+      ) : null}
+      {id === "arnes" ? <DetalleArnes universo={universo} ahora={ahora} /> : null}
+      {c && (c.id === "campanas" || c.id === "plantillas" || c.id === "redes") ? (
+        <ul className="uv-acciones" aria-label={`Abrir ${c.nombre.toLowerCase()} por rubro`}>
+          {universo.planetas.map((rubro) => (
+            <li key={rubro.id}><a className="uv-ir" href={enlaceDeRubro(c.id, rubro.id) ?? c.href}>{rubro.nombre} <span aria-hidden="true">→</span></a></li>
+          ))}
+        </ul>
+      ) : null}
       {id === "bitacora" ? (
         <BitacoraPanel universo={universo} ahora={ahora} />
-      ) : (
+      ) : id !== "arnes" && id !== "empresa" ? (
         <>
           <h4 className="uv-panel__sub">{id === "nucleo" ? "Lo que decidió" : "Órdenes recientes"}</h4>
           {!universo.ordenesDisponibles ? (
-            <p className="uv-vacio">Las órdenes del Cerebro todavía no están activadas en la base. Cuando lo estén, vas a ver acá cada decisión con quién la aprobó.</p>
+            <p className="uv-vacio">Órdenes del Cerebro · sin dato</p>
           ) : ordenes.length === 0 ? (
             <p className="uv-vacio">{id === "nucleo" ? "Todavía no decidió ninguna orden. En el próximo latido aparecen acá." : "El Cerebro no le dio órdenes todavía."}</p>
           ) : (
@@ -446,11 +470,11 @@ function PanelAstro({
             </ol>
           )}
         </>
-      )}
+      ) : null}
 
-      {c ? (
+      {c && !enlaceDeRubro(c.id, "juridico") ? (
         <a className="uv-ir" href={c.href} onClick={onCerrar}>
-          Abrir {c.nombre.toLowerCase()} <span aria-hidden="true">→</span>
+          {c.id === "empresa" ? "Abrir la Oficina" : c.id === "claude" ? "Abrir Claude" : c.id === "jarvis" ? "Abrir Jarvis" : `Abrir ${c.nombre.toLowerCase()}`} <span aria-hidden="true">→</span>
         </a>
       ) : id === "nucleo" ? (
         <a className="uv-ir" href="#decisiones" onClick={onCerrar}>
@@ -458,6 +482,76 @@ function PanelAstro({
         </a>
       ) : null}
     </div>
+  );
+}
+
+function QuienSabeQue() {
+  return (
+    <section className="uv-decidio" aria-labelledby="uv-quien-tit">
+      <h3 id="uv-quien-tit" className="czf-h3">Quién sabe qué</h3>
+      <dl className="uv-decidio__lista">
+        {QUIEN_SABE_QUE.map(({ id, texto }) => (
+          <div key={id} className="uv-decidio__item">
+            <dt className="uv-orden__tit"><a href={FICHA_CUERPO[id].href}>{FICHA_CUERPO[id].nombre}</a></dt>
+            <dd className="uv-panel__det">{texto}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+function ResumenArnes({ universo, ahora }: { universo: Universo; ahora: Date }) {
+  return (
+    <section id="arnes" className="uv-decidio" aria-labelledby="uv-arnes-tit">
+      <h3 id="uv-arnes-tit" className="czf-h3">Arnés</h3>
+      <DetalleArnes universo={universo} ahora={ahora} />
+    </section>
+  );
+}
+
+function DetalleArnes({ universo, ahora }: { universo: Universo; ahora: Date }) {
+  return (
+    <>
+      <ul className="uv-acciones" aria-label="Interruptores por rubro">
+        {universo.planetas.map((p) => (
+          <li key={p.id}>
+            {p.nombre}
+            <span className="uv-chip" data-estado={p.encendida == null ? "sin" : p.encendida ? "si" : "no"}>{p.estadoTexto}</span>
+            {p.motivo ? <small>{p.motivo}</small> : null}
+          </li>
+        ))}
+      </ul>
+      <h4 className="uv-panel__sub">Últimas acciones frenadas</h4>
+      {universo.frenadas === null ? <p className="uv-vacio">Sin dato</p> : universo.frenadas.length === 0 ? (
+        <p className="uv-vacio">No hay acciones frenadas registradas.</p>
+      ) : (
+        <ul className="uv-acciones">
+          {universo.frenadas.map((a, i) => (
+            <li key={i}>
+              {a.accion} · {NOMBRE_RUBRO[a.rubro]} · {cuandoCorto(a.cuando, ahora)}
+              {a.motivo ? <small>{a.motivo}</small> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function RankingPanel({ ranking }: { ranking: Universo["ranking"] }) {
+  if (!ranking) return <p className="uv-vacio">Ranking · sin dato</p>;
+  return (
+    <>
+      {([["Agentes", ranking.agentes], ["Equipos", ranking.equipos]] as const).map(([titulo, filas]) => (
+        <div key={titulo}>
+          <h4 className="uv-panel__sub">{titulo}</h4>
+          <ul className="uv-acciones">
+            {filas.map((f) => <li key={f.puesto}>{f.puesto}.º · {f.nombre} · {formatoNumero(f.puntos)} puntos</li>)}
+          </ul>
+        </div>
+      ))}
+    </>
   );
 }
 
@@ -497,7 +591,7 @@ function OrdenItem({ o, ahora, abierta }: { o: OrdenUniverso; ahora: Date; abier
 }
 
 function BitacoraPanel({ universo, ahora }: { universo: Universo; ahora: Date }) {
-  if (!universo.bitacora) return <p className="uv-vacio">La bitácora común todavía no está activada.</p>;
+  if (!universo.bitacora) return <p className="uv-vacio">Bitácora · sin dato</p>;
   if (!universo.bitacora.length) return <p className="uv-vacio">Todavía nadie anotó nada.</p>;
   return (
     <>
@@ -530,7 +624,7 @@ function UltimasOrdenes({ universo, ahora, onElegir }: { universo: Universo; aho
         <span className="czf-ayuda">{universo.nucleo.ordenesHoy == null ? "Sin dato" : `${universo.nucleo.ordenesHoy} ${universo.nucleo.ordenesHoy === 1 ? "orden" : "órdenes"} hoy`}</span>
       </div>
       {!universo.ordenesDisponibles ? (
-        <p className="uv-vacio">Las órdenes del Cerebro todavía no están activadas en la base. El latido sigue funcionando; cuando se activen, cada decisión aparece acá con quién la aprobó.</p>
+        <p className="uv-vacio">Órdenes del Cerebro · sin dato</p>
       ) : ultimas.length === 0 ? (
         <p className="uv-vacio">Todavía no hay órdenes. El Cerebro late cada 30 minutos: lo que decida va a aparecer acá y a viajar en el universo.</p>
       ) : (
