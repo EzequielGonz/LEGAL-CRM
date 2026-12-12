@@ -33,6 +33,8 @@ export interface PropsEscena {
   activa: boolean;
   /** Reducir movimiento: escena quieta. */
   quieto: boolean;
+  /** Movimiento pausado a mano: todo se frena donde está (sin saltar a la pose quieta). */
+  detenido: boolean;
   /** Equipo lento: menos partículas. */
   ligero: boolean;
   /** Órdenes que acaban de llegar (salen ya, con pulso grande). */
@@ -646,7 +648,7 @@ const PRIORIDAD_ETQ = (el: HTMLElement) =>
 const centro = new THREE.Vector3();
 function Despejar({ quieto }: { quieto: boolean }) {
   const { gl, invalidate, camera } = useThree();
-  const cuadro = useRef(0);
+  const ultimo = useRef(0);
   // Quieto solo dibuja a pedido: dos cuadros más para medir con las etiquetas ya ubicadas.
   useEffect(() => {
     if (!quieto) return;
@@ -655,8 +657,10 @@ function Despejar({ quieto }: { quieto: boolean }) {
     return () => (clearTimeout(a), clearTimeout(b));
   }, [quieto, invalidate]);
   useFrame(() => {
-    cuadro.current = (cuadro.current + 1) % 6;
-    if (!quieto && cuadro.current !== 0) return;
+    // Por tiempo y no por cuadros: en un equipo lento igual se mide cada ~100 ms.
+    const ahora = performance.now();
+    if (!quieto && ahora - ultimo.current < 100) return;
+    ultimo.current = ahora;
     const caja = gl.domElement.parentElement?.parentElement;
     if (!caja) return;
     const borde = gl.domElement.getBoundingClientRect();
@@ -705,7 +709,7 @@ function OcultarLienzo() {
 // --- Escena -------------------------------------------------------------------------------------------
 
 export default function UniversoEscena(props: PropsEscena) {
-  const { universo, seleccion, resaltado, activa, quieto, ligero, recientes } = props;
+  const { universo, seleccion, resaltado, activa, quieto, ligero, recientes, detenido } = props;
   const reloj = useRef<Reloj>({ t: quieto ? T_QUIETO : 0, pulsos: new Map(), nucleo: 0 });
   const astros: DatosAstro[] = useMemo(
     () => [
@@ -734,7 +738,7 @@ export default function UniversoEscena(props: PropsEscena) {
       <fog attach="fog" args={[P.fondo, 60, 190]} />
       <ambientLight intensity={0.16} color={P.champan} />
       <OcultarLienzo />
-      <Tiempo reloj={reloj} quieto={quieto} pausa={resaltado != null} />
+      <Tiempo reloj={reloj} quieto={quieto} pausa={detenido || resaltado != null} />
       <Despejar quieto={quieto} />
       <Camara reloj={reloj} quieto={quieto} seleccion={seleccion} orbitas={orbitas} />
       {quieto ? <Redibujar dep={`${seleccion}|${resaltado}|${universo.ordenes.length}`} /> : null}

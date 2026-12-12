@@ -70,6 +70,8 @@ export function UniversoCerebro({ inicial, inicioDia, ahora }: { inicial: Univer
   const [webgl, setWebgl] = useState(true);
   const [ligero, setLigero] = useState(false);
   const [quieto, setQuieto] = useState(false);
+  // WCAG 2.2.2: el movimiento continuo se puede pausar a mano (además de «reducir movimiento» y la Lista).
+  const [pausado, setPausado] = useState(false);
   const [visible, setVisible] = useState(true);
   const [enPantalla, setEnPantalla] = useState(true);
   const [seleccion, setSeleccion] = useState<Elegible | null>(null);
@@ -214,7 +216,7 @@ export function UniversoCerebro({ inicial, inicioDia, ahora }: { inicial: Univer
   );
 
   const activa = visible && enPantalla;
-  const vivo = !quieto && activa;
+  const vivo = !quieto && !pausado && activa;
 
   return (
     <section className="uv" aria-labelledby="uv-tit">
@@ -227,13 +229,18 @@ export function UniversoCerebro({ inicial, inicioDia, ahora }: { inicial: Univer
             En el centro decide el Cerebro; cada luz que viaja es una orden real hacia el órgano que la cumple. Tocá un astro para ver su detalle y sus órdenes.
           </p>
         </div>
-        <div className="uv-modos" role="group" aria-label="Cómo ver el universo">
+        <div className="uv-modos" role="group" aria-label="Vista y movimiento del universo">
           <button type="button" className="uv-modo" aria-pressed={modo === "3d"} disabled={!webgl} onClick={() => cambiarModo("3d")}>
             Universo
           </button>
           <button type="button" className="uv-modo" aria-pressed={modo === "lista"} onClick={() => cambiarModo("lista")}>
             Lista
           </button>
+          {modo === "3d" && webgl && !quieto ? (
+            <button type="button" className="uv-modo uv-modo--pausa" aria-pressed={pausado} onClick={() => setPausado((v) => !v)}>
+              {pausado ? "Reanudar movimiento" : "Pausar movimiento"}
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -251,6 +258,7 @@ export function UniversoCerebro({ inicial, inicioDia, ahora }: { inicial: Univer
                   etiqueta={etiqueta}
                   activa={activa}
                   quieto={quieto}
+                  detenido={pausado}
                   ligero={ligero}
                   recientes={recientes}
                 />
@@ -261,7 +269,7 @@ export function UniversoCerebro({ inicial, inicioDia, ahora }: { inicial: Univer
             <div className="uv-hud" aria-hidden="true">
               <span className="uv-hud__vivo" data-vivo={vivo || undefined}>
                 <i />
-                {vivo ? "En vivo" : quieto ? "Quieto (reducir movimiento)" : "En pausa"} · {cuandoCorto(reloj.toISOString(), reloj)}
+                {vivo ? "En vivo" : quieto ? "Quieto (reducir movimiento)" : pausado ? "Movimiento pausado" : "En pausa"} · {cuandoCorto(reloj.toISOString(), reloj)}
               </span>
               <span className="uv-hud__ley">
                 <i data-t="orden" /> Orden en viaje <i data-t="frenada" /> Rechazada o falló <i data-t="apagado" /> Rubro apagado

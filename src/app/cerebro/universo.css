@@ -1,25 +1,26 @@
 /*
  * Universo del Cerebro (12/12). Oscuro con el dorado del 22/11 y la tipografía única del panel.
- * Afuera, los tokens del panel (--pc-*, con respaldo en --d-*) y el dorado del 22/11 (--e-oro-texto).
+ * Tokens del panel (--pc-*) con respaldo en las variables oscuras de `.cz`; dorado claro del 22/11.
  * El escenario es una isla oscura en los dos modos (el cielo siempre es de noche): fija sus propios tonos.
  * Movimiento de la interfaz (no del lienzo): 100/150/200 ms, entra con ease-out y sale con ease-in,
  * solo transform y opacidad. Con «reducir movimiento», instantáneo.
  * Espacios de la escala de 4 px; letras 12/14/16/18 px.
  */
 .uv {
-  /* Fuera del escenario sigue el modo del panel (claro u oscuro). */
-  --uv-t: var(--pc-t, var(--d-texto));
-  --uv-t2: var(--pc-t2, var(--d-texto-2));
-  --uv-t3: var(--pc-t3, var(--d-texto-3));
-  --uv-sup: var(--pc-sup, rgb(var(--d-tarjeta)));
-  --uv-sup2: var(--pc-sup2, rgb(var(--d-tarjeta-2)));
-  --uv-linea: var(--pc-linea, var(--d-linea));
-  --uv-linea-f: var(--pc-linea-fuerte, var(--d-linea-fuerte));
+  /* La pantalla del Cerebro es oscura (`.cz`, color-scheme dark): primero los tokens del panel si los hay,
+     si no las variables fijas de `.cz`. El dorado de texto es el claro del 22/11 sobre fondo oscuro. */
+  --uv-t: var(--pc-t, var(--fg, rgb(241 239 245)));
+  --uv-t2: var(--pc-t2, var(--muted, rgb(154 151 168)));
+  --uv-t3: var(--pc-t3, var(--dim, rgb(132 129 148)));
+  --uv-sup: var(--pc-sup, var(--card, rgb(18 18 25)));
+  --uv-sup2: var(--pc-sup2, var(--card2, rgb(24 24 34)));
+  --uv-linea: var(--pc-linea, var(--line, rgb(38 38 52)));
+  --uv-linea-f: var(--pc-linea-fuerte, rgb(255 255 255 / 0.16));
   --uv-brillo: var(--pc-brillo, inset 0 1px 0 rgb(255 255 255 / 0.04));
-  --uv-oro: var(--e-oro-texto, rgb(var(--c-gold-600)));
-  --uv-oro-fuerte: var(--e-oro-texto, rgb(var(--c-gold-600)));
-  --uv-borde: var(--e-aro, rgb(var(--c-gold-500) / 0.22));
-  --uv-ok: var(--e-oro-texto, rgb(var(--c-gold-600)));
+  --uv-oro: rgb(217 194 140);
+  --uv-oro-fuerte: rgb(233 220 189);
+  --uv-borde: rgb(201 168 90 / 0.24);
+  --uv-ok: rgb(217 194 140);
   --uv-no: rgb(222 140 112);
   --uv-entra: cubic-bezier(0.22, 1, 0.36, 1);
   --uv-sale: cubic-bezier(0.55, 0, 1, 0.45);
@@ -39,6 +40,8 @@
 }
 .uv-modo[aria-pressed="true"] { background: rgb(var(--c-gold-500) / 0.14); color: var(--uv-t); box-shadow: inset 0 0 0 1px rgb(var(--c-gold-500) / 0.5); }
 .uv-modo:hover:not(:disabled) { color: var(--uv-t); }
+.uv-modo--pausa { border-left: 1px solid var(--uv-linea); border-radius: 0 8px 8px 0; }
+.uv-modo--pausa[aria-pressed="true"] { background: transparent; box-shadow: none; color: var(--uv-t); }
 .uv-modo:disabled { opacity: 0.5; cursor: not-allowed; }
 .uv-modo:focus-visible, .uv-etq:focus-visible, .uv-fila:focus-visible, .uv-cerrar:focus-visible, .uv-ir:focus-visible,
 .uv-decidio__item:focus-visible, .uv-orden__mas summary:focus-visible {
@@ -62,7 +65,7 @@
   --uv-borde: rgb(201 168 90 / 0.26);
   color: var(--uv-t);
   position: relative; overflow: hidden; isolation: isolate;
-  min-height: clamp(520px, 74vh, 800px);
+  min-height: clamp(500px, 70vh, 760px);
   border-radius: 16px; border: 1px solid var(--uv-borde);
   background: var(--uv-fondo);
   box-shadow: 0 30px 60px -36px rgb(0 0 0 / 0.9), inset 0 1px 0 rgb(255 255 255 / 0.04);
@@ -107,12 +110,11 @@
 }
 .uv-hud > span { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 999px; background: rgb(8 8 10 / 0.66); border: 1px solid rgb(var(--c-gold-500) / 0.16); }
 .uv-hud__vivo i { width: 8px; height: 8px; border-radius: 50%; background: var(--uv-t3); }
-.uv-hud__vivo[data-vivo] i { background: var(--uv-oro-fuerte); animation: uv-latido 1.6s ease-in-out infinite; }
+.uv-hud__vivo[data-vivo] i { background: var(--uv-oro-fuerte); box-shadow: 0 0 6px var(--uv-oro-fuerte); }
 .uv-hud__ley i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .uv-hud__ley i[data-t="orden"] { background: var(--uv-oro-fuerte); box-shadow: 0 0 8px var(--uv-oro-fuerte); }
 .uv-hud__ley i[data-t="frenada"] { background: var(--uv-no); }
 .uv-hud__ley i[data-t="apagado"] { background: rgb(75 70 61); border: 1px solid rgb(140 132 120); }
-@keyframes uv-latido { 50% { opacity: 0.35; } }
 
 /* Panel lateral (sobre la escena a la derecha; abajo en el celular) */
 .uv-panel {
@@ -129,7 +131,7 @@
 }
 .uv-panel__in { display: grid; gap: 12px; padding: 16px; }
 .uv-panel__cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.uv-panel__tit { font-size: 1.125rem; font-weight: 600; line-height: 1.4; color: var(--uv-t); }
+.uv .uv-panel__tit { font-size: 1.125rem; font-weight: 600; line-height: 1.4; color: var(--uv-t); }
 /* El título recibe el foco al abrir (punto de lectura, no un control): se marca con un subrayado dorado en vez del aro. */
 .uv-panel__tit:focus-visible { outline: none; text-decoration: underline 2px rgb(var(--c-gold-500)); text-underline-offset: 6px; }
 .uv-cerrar {
@@ -177,7 +179,7 @@
 .uv-lista { display: grid; gap: 16px; padding: 16px; }
 .uv-escenario[data-modo="lista"][data-panel] .uv-lista { padding-right: min(404px, 16px + 50%); }
 .uv-lista__grilla { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
-.uv-lista__tit { font-size: 0.75rem; font-weight: 600; color: var(--uv-t2); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
+.uv .uv-lista__tit { font-size: 0.75rem; font-weight: 600; color: var(--uv-t2); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
 .uv-lista__ul { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0; }
 .uv-fila {
   width: 100%; min-height: 44px; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; text-align: left;
@@ -219,5 +221,4 @@
   .uv-panel, .uv-panel[data-abierto] { transform: none; transition: opacity 100ms linear, visibility 0s; }
   .uv-etq, .uv-modo, .uv-fila { transition: none; }
   .uv-etq:hover, .uv-etq:focus-visible { transform: none; }
-  .uv-hud__vivo[data-vivo] i { animation: none; }
 }
