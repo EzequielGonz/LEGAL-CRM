@@ -320,7 +320,7 @@ export async function POST(request: Request) {
         actualizarChat(chatId, {}).catch(() => null),
       ]);
       // Orden 22: la respuesta que usó datos del panel queda en la bitácora común del Cerebro.
-      if (texto && consultas.length > 0) anotarAlTerminar({ pieza: "chat_claude", rol: "chat", queHizo: `Respondió en el chat de Claude con datos del panel: ${consultas.join(", ")}.`, referencia: `chat ${chatId}` });
+      if (texto) anotarAlTerminar({ pieza: "chat_claude", rol: "chat", queHizo: consultas.length > 0 ? `Respondió en el chat de Claude con datos del panel: ${consultas.join(", ")}.` : `Respondió en el chat de Claude (${modelo.id.includes("gemini") ? "Gemini" : "Claude"}).`, referencia: `chat ${chatId}` });
 
       // Título automático con el modelo más barato de la lista (solo en el chat nuevo y si respondió bien).
       if (esNuevo && estado === "ok" && texto && !esG) {

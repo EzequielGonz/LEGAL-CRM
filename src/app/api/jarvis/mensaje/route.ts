@@ -100,7 +100,8 @@ export async function POST(request: Request) {
       origenClaude: "jarvis",
     });
     // Orden 22: la respuesta con acción (propuestas o borradores) queda en la bitácora común del Cerebro.
-    if (r.propuestas.length > 0 || r.borradores.length > 0) anotarAlTerminar({ pieza: "jarvis", rol: alcance.tipo === "perfil" ? "este perfil" : "los cuatro perfiles", rubro: alcance.tipo === "perfil" ? alcance.perfil : null, queHizo: queHizoConPropuestas(r.propuestas.map((p) => p.tipo), r.borradores.length), pendiente: r.propuestas.length > 0 ? "Esperan el botón del dueño." : null, referencia: ruta });
+    // 12/12: anota también la respuesta sin propuestas (antes casi nunca anotaba y la bitácora quedaba vacía).
+    anotarAlTerminar({ pieza: "jarvis", rol: alcance.tipo === "perfil" ? "este perfil" : "los cuatro perfiles", rubro: alcance.tipo === "perfil" ? alcance.perfil : null, queHizo: r.propuestas.length > 0 || r.borradores.length > 0 ? queHizoConPropuestas(r.propuestas.map((p) => p.tipo), r.borradores.length) : `Respondió una consulta del dueño en ${ruta || "el panel"}${conClaude ? " (con Claude)" : ""}.`, pendiente: r.propuestas.length > 0 ? "Esperan el botón del dueño." : null, referencia: ruta });
     return NextResponse.json({ ...r, texto: textoConAvisoMotor(r.texto, avisoMotor), motor: conClaude ? "claude" : "gemini", adjuntosDescartados: descartados });
   } catch (err) {
     console.error("[jarvis]", (err as Error)?.message ?? err);
