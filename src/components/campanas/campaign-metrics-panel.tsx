@@ -111,7 +111,7 @@ export function CampaignMetricsPanel({ m, compact = false, enlaceRespondieron, r
             <>
               <p className="truncate text-xs font-medium text-slate-600">{t.corto}</p>
               <p className={`mt-0.5 text-xl font-semibold tabular-nums ${t.valor === 0 ? "text-slate-400" : TONO[t.tono]}`}>{t.valor.toLocaleString("es-AR")}</p>
-              {t.href ? <p className="mt-0.5 text-[11px] font-medium text-gold-800">Ver quiénes →</p> : null}
+              {t.href ? <p className="mt-0.5 text-xs font-medium text-gold-800">Ver quiénes →</p> : null}
             </>
           );
           return t.href ? (

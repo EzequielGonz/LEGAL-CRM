@@ -205,7 +205,7 @@ export function PlantillasWasender({ slug, marca }: { slug: SlugPerfil; marca: s
               <input type="checkbox" className="mt-1" checked={edicion.grupo === "inicio"} onChange={(e) => setEdicion({ ...edicion, grupo: e.target.checked ? "inicio" : null })} />
               <span>
                 Plantilla de inicio
-                <span className="block text-[13px] text-slate-600">Las campañas que rotan plantillas eligen entre todas las de inicio activas del perfil.</span>
+                <span className="block text-sm text-slate-600">Las campañas que rotan plantillas eligen entre todas las de inicio activas del perfil.</span>
               </span>
             </label>
           ) : null}
@@ -248,8 +248,8 @@ export function PlantillasWasender({ slug, marca }: { slug: SlugPerfil; marca: s
                 <p className="mt-2 whitespace-pre-line text-sm text-slate-700">{p.cuerpo}</p>
                 {p.variantes.length > 0 ? (
                   <details className="mt-2">
-                    <summary className="tactil inline-flex cursor-pointer items-center text-[13px] font-medium text-slate-700 underline underline-offset-2">Ver las {p.variantes.length} variantes</summary>
-                    <ol className="mt-2 list-decimal space-y-1.5 pl-6 text-[13px] text-slate-700">
+                    <summary className="tactil inline-flex cursor-pointer items-center text-sm font-medium text-slate-700 underline underline-offset-2">Ver las {p.variantes.length} variantes</summary>
+                    <ol className="mt-2 list-decimal space-y-1.5 pl-6 text-sm text-slate-700">
                       {p.variantes.map((v, i) => (
                         <li key={i} className="whitespace-pre-line">{v}</li>
                       ))}

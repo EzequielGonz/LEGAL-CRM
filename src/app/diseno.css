@@ -503,6 +503,8 @@ html[data-modo="oscuro"] .menu-tarjeta-sub[data-espera] { color: rgb(255 200 110
   font-size: 1rem;
   line-height: 1;
 }
+/* 12/12 (PO-09): al deslizar, la pestaña se detiene a 44 px del borde y no queda debajo de la flecha. */
+.pestanas-riel > .pestanas-seccion { scroll-padding-inline: 44px; }
 .pestanas-flecha[data-lado="der"] { right: 0; }
 .pestanas-flecha[data-lado="izq"] { left: 0; }
 .pestanas-riel[data-mas-derecha] .pestanas-flecha[data-lado="der"],

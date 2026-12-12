@@ -97,14 +97,14 @@ export function EmbudoVista({ slug, c, antes, periodo, ver }: { slug: string; c:
           return (
             <li key={e.ver} className={`kpi-hoy relative min-w-0 rounded-2xl border p-4 sm:p-5 ${activa ? "kpi-activo" : ""}`}>
               <div className="flex min-h-10 items-start justify-between gap-3">
-                <p className="min-w-0 text-[13px] font-medium text-slate-600">{e.titulo}</p>
+                <p className="min-w-0 text-sm font-medium text-slate-600">{e.titulo}</p>
                 {e.fraccion !== null ? <AnilloAvance fraccion={e.fraccion} /> : null}
               </div>
               <p className="cifra-premium mt-1 text-3xl font-semibold tabular-nums text-slate-950 sm:text-4xl">{n(e.valor)}</p>
-              <p className="mt-1 min-h-[2.5rem] text-[13px] text-slate-600">{e.paso ? <><span className="font-semibold text-slate-900">{e.paso}</span> {e.nota}</> : e.nota}</p>
-              {v ? <p className={`mt-1 text-[13px] font-medium ${TONO[v.tono]}`}>{v.texto}</p> : null}
+              <p className="mt-1 min-h-[2.5rem] text-sm text-slate-600">{e.paso ? <><span className="font-semibold text-slate-900">{e.paso}</span> {e.nota}</> : e.nota}</p>
+              {v ? <p className={`mt-1 text-sm font-medium ${TONO[v.tono]}`}>{v.texto}</p> : null}
               <p className="mt-3">
-                <Link prefetch={false} href={href(e.ver)} aria-current={activa ? "page" : undefined} className="text-[13px] font-semibold text-slate-900 underline underline-offset-2 after:absolute after:inset-0">
+                <Link prefetch={false} href={href(e.ver)} aria-current={activa ? "page" : undefined} className="text-sm font-semibold text-slate-900 underline underline-offset-2 after:absolute after:inset-0">
                   {activa ? "Viendo quiénes" : "Ver quiénes"}
                   <span className="sr-only"> · {e.titulo.toLowerCase()}</span>
                 </Link>
@@ -117,8 +117,8 @@ export function EmbudoVista({ slug, c, antes, periodo, ver }: { slug: string; c:
         <span className="font-semibold tabular-nums text-slate-950">{n(c.perdidos)}</span>
         <span className="text-slate-700">cerrados sin avanzar (perdidos)</span>
         {/* En perdidos, subir no es bueno: el color se invierte. */}
-        {vPerdidos ? <span className={`text-[13px] font-medium ${TONO[vPerdidos.tono === "sube" ? "baja" : vPerdidos.tono === "baja" ? "sube" : vPerdidos.tono]}`}>{vPerdidos.texto}</span> : null}
-        <Link prefetch={false} href={href("perdidos")} aria-current={ver === "perdidos" ? "page" : undefined} className="ml-auto text-[13px] font-semibold text-slate-900 underline underline-offset-2 after:absolute after:inset-0">
+        {vPerdidos ? <span className={`text-sm font-medium ${TONO[vPerdidos.tono === "sube" ? "baja" : vPerdidos.tono === "baja" ? "sube" : vPerdidos.tono]}`}>{vPerdidos.texto}</span> : null}
+        <Link prefetch={false} href={href("perdidos")} aria-current={ver === "perdidos" ? "page" : undefined} className="ml-auto text-sm font-semibold text-slate-900 underline underline-offset-2 after:absolute after:inset-0">
           {ver === "perdidos" ? "Viendo quiénes" : "Ver quiénes"}
           <span className="sr-only"> · perdidos</span>
         </Link>

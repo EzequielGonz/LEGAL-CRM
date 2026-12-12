@@ -1,0 +1,54 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { motivosDeParo } from "../../src/lib/definiciones/parado";
+import { filasParaDecidir, franjaDeEstado } from "../../src/lib/hoy/resumen-hoy";
+
+/** 12/12 (orden 16): en Hoy, cada chip y cada fila lleva a donde se resuelve. */
+
+const sano = {
+  pausaGeneral: { ia: false, envios: false },
+  lineasMeta: [{ nombre: "Principal", estado: "conectada", ok: true, calidad: "alta" }],
+  lineasWasender: [],
+  campanas: [],
+  agenteActivo: true,
+};
+
+test("motivos de paro: cada uno dice dónde se arregla", () => {
+  const m = motivosDeParo({
+    pausaGeneral: { ia: true, envios: true },
+    lineasMeta: [{ nombre: "Principal", estado: "sin_acceso", ok: false }],
+    lineasWasender: [{ nombre: "Autos", estado: "logged_out", habilitada: true }],
+    campanas: [{ id: "c9", nombre: "Octubre", status: "pausada", pauseReason: "domingo" }],
+    agenteActivo: false,
+  });
+  const destinos = new Set(m.map((x) => x.destino));
+  for (const d of ["pausa", "linea", "wasender", "campana", "agente"]) assert.ok(destinos.has(d as any), d);
+  assert.equal(m.find((x) => x.destino === "campana")?.campanaId, "c9");
+  assert.deepEqual(motivosDeParo(sano), []);
+});
+
+test("sin línea de WhatsApp el motivo lleva a conectar una", () => {
+  const m = motivosDeParo({ ...sano, lineasMeta: [] });
+  assert.equal(m[0].destino, "linea");
+});
+
+const base = { esperan: 2, porDerivar: 0, esperanDeMas: 0, posibles: 0, pidenPersona: 2, recordatorios: 0, hrefResponder: "/r", hrefDerivar: "/d", hrefPosibles: "/p" };
+
+test("PO-07: sin línea, «Responder» pasa a «Conectar una línea»", () => {
+  const [f] = filasParaDecidir({ ...base, sinLinea: { href: "/meta/lineas?perfil=marketing" } });
+  assert.equal(f.boton, "Conectar una línea");
+  assert.equal(f.href, "/meta/lineas?perfil=marketing");
+  assert.equal(f.enLugar, undefined);
+  assert.match(f.titulo, /2 personas esperan/);
+});
+
+test("con línea, la fila sigue siendo «Responder» y se resuelve en el lugar", () => {
+  const [f] = filasParaDecidir(base);
+  assert.equal(f.boton, "Responder");
+  assert.equal(f.enLugar, "esperan");
+});
+
+test("la franja amarilla de una línea lleva a la línea, no a Salud", () => {
+  const fr = franjaDeEstado({ rojos: 0, amarillos: 0, primero: null, hrefSalud: "/salud", lineas: [{ tono: "amarillo", texto: "Línea X", href: "/meta/lineas" }], cifrasSinLeer: 0 });
+  assert.equal(fr.href, "/meta/lineas");
+});

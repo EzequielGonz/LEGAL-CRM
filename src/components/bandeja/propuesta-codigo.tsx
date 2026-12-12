@@ -37,7 +37,7 @@ export function PropuestaCodigo({ propuesta, aprobadoAt, estado, oscuro = false 
             <dt className={titulo}>Archivos que toca</dt>
             <dd className={cuerpo}>
               {p.archivos.length ? (
-                <ul className="list-disc space-y-0.5 pl-5 font-mono text-[0.8rem]">
+                <ul className="list-disc space-y-0.5 pl-5 font-mono text-xs">
                   {p.archivos.map((a) => (
                     <li key={a}>{a}</li>
                   ))}

@@ -83,6 +83,8 @@ export interface EntradaDecidir extends ConteosHoy {
   campana?: { texto: string; href: string; tono: "rojo" | "amarillo" | "verde" | "gris" } | null;
   /** 11/12 (QA B1): de los que esperan, cuántos no recibieron ninguna respuesta (ni del bot). */
   sinRespuesta?: number;
+  /** 12/12 (PO-07): sin ninguna línea que pueda enviar, «Responder» no sirve: la fila lleva a conectar una. */
+  sinLinea?: { href: string } | null;
 }
 
 /**
@@ -106,7 +108,9 @@ export function filasParaDecidir(e: EntradaDecidir): FilaDecidir[] {
       piden === 0 ? "Te escribieron y nadie les contestó" : piden === n ? (n === 1 ? "Pidió hablar con una persona" : "Pidieron hablar con una persona") : `${piden.toLocaleString("es-AR")} de ${plural(n, "persona", "personas")} pidieron hablar con alguien`;
     // 11/12 (QA B1): se dice primero cuántos no recibieron ninguna respuesta (van arriba en la lista).
     const detalle = sinNada > 0 ? `${sinNada.toLocaleString("es-AR")} sin ninguna respuesta · ${base}` : base;
-    f.push({ clave: "responder", titulo: `Responder a ${plural(n, "persona", "personas")}`, detalle, boton: "Responder", href: e.hrefResponder, urgencia: 1, enLugar: "esperan" });
+    if (e.sinLinea)
+      f.push({ clave: "responder", titulo: `${plural(n, "persona espera", "personas esperan")} y no hay línea para responder`, detalle: "Conectá una línea de WhatsApp: hasta entonces no sale ninguna respuesta", boton: "Conectar una línea", href: e.sinLinea.href, urgencia: 1 });
+    else f.push({ clave: "responder", titulo: `Responder a ${plural(n, "persona", "personas")}`, detalle, boton: "Responder", href: e.hrefResponder, urgencia: 1, enLugar: "esperan" });
   }
   if (e.porDerivar !== null && e.porDerivar > 0)
     f.push({
@@ -167,7 +171,7 @@ export function franjaDeEstado(e: EntradaFranja): Franja {
   if (parosRojos.length > 0)
     return { estado: "mal", titulo: parosRojos.length === 1 ? "Algo frena este perfil" : `${parosRojos.length} cosas frenan este perfil`, detalle: parosRojos[0].texto, accion: "Ver", href: parosRojos[0].href ?? e.hrefSalud };
   const puntos = e.amarillos + lineasAmarillas.length + parosAmarillos.length;
-  if (puntos > 0) return { estado: "aviso", titulo: puntos === 1 ? "Un punto para revisar" : `${puntos} puntos para revisar`, detalle: e.primero ?? lineasAmarillas[0]?.texto ?? parosAmarillos[0]?.texto ?? null, accion: "Ver", href: e.hrefSalud, ...(lineasAmarillas.length + parosAmarillos.length === 0 ? { deSalud: true } : {}) };
+  if (puntos > 0) return { estado: "aviso", titulo: puntos === 1 ? "Un punto para revisar" : `${puntos} puntos para revisar`, detalle: e.primero ?? lineasAmarillas[0]?.texto ?? parosAmarillos[0]?.texto ?? null, accion: "Ver", href: e.amarillos > 0 ? e.hrefSalud : lineasAmarillas[0]?.href ?? parosAmarillos[0]?.href ?? e.hrefSalud, ...(lineasAmarillas.length + parosAmarillos.length === 0 ? { deSalud: true } : {}) };
   if ((e.cifrasSinLeer ?? 0) > 0)
     return { estado: "aviso", titulo: "Faltan algunas cifras", detalle: "No se pudieron leer; figuran como «—» y no son cero.", accion: null, href: null };
   return { estado: "ok", titulo: "Todo en orden", detalle: "La línea y las campañas andan bien.", accion: null, href: null };

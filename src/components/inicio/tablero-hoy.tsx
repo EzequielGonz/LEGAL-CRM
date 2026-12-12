@@ -157,11 +157,16 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
       return { nombre: l.label, estado: inf?.estado ?? null, ok: inf ? !!inf.ok : true, etiqueta: inf?.etiqueta ?? null, calidad: inf?.calidad ?? null };
     }),
     lineasWasender: lineasWasender.map((l) => ({ nombre: l.nombre, estado: l.estado, habilitada: l.habilitada })),
-    campanas: camps.map((c) => ({ nombre: c.name, status: c.status, pauseReason: c.pause_reason })),
+    campanas: camps.map((c) => ({ id: c.id, nombre: c.name, status: c.status, pauseReason: c.pause_reason })),
     agenteActivo: ((agentesDelPerfil ?? []) as any[]).some((a) => a.active),
   });
 
   const baseWasender = `/wasender?perfil=${slug}`;
+  // 12/12: cada chip de estado lleva a donde se arregla (antes la línea y los motivos de paro no hacían nada).
+  const hrefLineas = `/meta/lineas?perfil=${slug}`;
+  const hrefBot = `${slug === "juridico" ? "/agentes" : `/panel/${slug}/agentes`}?pestana=configuracion`;
+  const hrefParo = (m: { destino: string; campanaId?: string }) =>
+    m.destino === "pausa" ? "/configuracion#pausa" : m.destino === "linea" ? hrefLineas : m.destino === "wasender" ? baseWasender : m.destino === "agente" ? hrefBot : m.campanaId ? `${baseCampanas}/${m.campanaId}` : baseCampanas;
   const chipsWasender = lineasWasender.map((l) => ({
     tono: l.estado === "connected" ? (l.habilitada ? "verde" : "amarillo") : "rojo",
     texto: `Wasender ${l.nombre} · ${l.estado === "connected" ? (l.habilitada ? "conectada" : "conectada, envíos apagados") : "desconectada: hay que escanear el QR"}`,
@@ -190,7 +195,7 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
         Detalle de hoy
       </h2>
       <ul className="d-revelar flex flex-wrap gap-2" aria-label="Estado de la línea y la campaña">
-        <Chip tono={chipLinea.tono} texto={chipLinea.texto} />
+        <Chip tono={chipLinea.tono} texto={chipLinea.texto} href={hrefLineas} />
         {/* 22/11: la luz late solo mientras la campaña está enviando de verdad. */}
         <Chip tono={chipCampana.tono} texto={chipCampana.texto} href={chipCampana.href} late={camp?.status === "en_curso" && !campFrenada} />
         {chipsWasender.map((c) => (
@@ -200,7 +205,7 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
       {motivosParo.length > 0 ? (
         <ul className="flex flex-col gap-2" aria-label="Por qué este perfil no está enviando o contestando">
           {motivosParo.map((m) => (
-            <Chip key={m.texto} tono={m.tono} texto={m.texto} />
+            <Chip key={m.texto} tono={m.tono} texto={m.texto} href={hrefParo(m)} />
           ))}
         </ul>
       ) : null}
@@ -227,7 +232,7 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
             <p className="text-sm font-semibold text-slate-950">
               {infoGrupo!.titulo} <span className="ml-1 tabular-nums text-slate-500">{personas.conteos[elegido] ?? "—"}</span>
             </p>
-            <Link prefetch={false} href={aqui} className="text-[13px] font-medium text-slate-700 underline underline-offset-2">
+            <Link prefetch={false} href={aqui} className="text-sm font-medium text-slate-700 underline underline-offset-2">
               Cerrar la lista
             </Link>
           </div>
@@ -242,7 +247,7 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-slate-950">{f.nombre ?? "Sin nombre"}</p>
-                    <p className="truncate text-[13px] text-slate-500">
+                    <p className="truncate text-sm text-slate-500">
                       {motivoLegible(f.motivo)}
                       {f.at ? ` · ${cuandoCorto(f.at)}` : ""}
                     </p>
@@ -318,9 +323,9 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
     amarillos: salud?.amarillo ?? 0,
     primero,
     hrefSalud: `/salud?perfil=${encodeURIComponent(slug)}`,
-    lineas: [{ tono: chipLinea.tono as any, texto: chipLinea.texto }, ...chipsWasender.map((c) => ({ tono: c.tono as any, texto: c.texto, href: c.href }))],
+    lineas: [{ tono: chipLinea.tono as any, texto: chipLinea.texto, href: hrefLineas }, ...chipsWasender.map((c) => ({ tono: c.tono as any, texto: c.texto, href: c.href }))],
     // 4/12 · auditoría: los motivos de paro iban dentro de «líneas» y la franja decía «3 líneas con problema» con una sola línea.
-    paros: motivosParo.map((m) => ({ tono: m.tono as any, texto: m.texto })),
+    paros: motivosParo.map((m) => ({ tono: m.tono as any, texto: m.texto, href: hrefParo(m) })),
     cifrasSinLeer: sinLeer,
   });
   const decidir = filasParaDecidir({
@@ -330,6 +335,7 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
     hrefDerivar: enlaceIndicador(slug, "captado_sin_derivar", aqui),
     hrefPosibles: enlaceIndicador(slug, "posible_captacion", aqui),
     campana: camp ? { texto: chipCampana.texto, href: chipCampana.href ?? baseCampanas, tono: chipCampana.tono as any } : null,
+    sinLinea: lineasActivas.length === 0 && !lineasWasender.some((l) => l.estado === "connected" && l.habilitada) ? { href: hrefLineas } : null,
   });
   const resultados = (ver: string) => `/resultados?perfil=${slug}&ver=${ver}&periodo=semana`;
   const cifrasSemana: CifraSemana[] = [
