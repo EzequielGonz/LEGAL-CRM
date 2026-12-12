@@ -134,7 +134,7 @@ export function SaludVista({ slug, base, wasender, fallas }: { slug: SlugPerfil;
                 <div className="flex items-center gap-2"><Luz estado={r.rojo ? "mal" : "apagado"} late={r.rojo > 0} /><Kicker>Frenan</Kicker></div>
                 <Estadistica etiqueta="Frenan la operación" valor={r.rojo} />
               </Tarjeta>
-              <Tarjeta ancho="3" estado={r.amarillo ? "aviso" : "apagado"}>
+              <Tarjeta ancho="3" estado={r.amarillo ? "aviso" : "apagado"} href={r.amarillo ? "#salud-simple" : undefined} etiquetaEnlace={r.amarillo ? `${r.amarillo} para revisar: ver cuáles` : undefined}>
                 <div className="flex items-center gap-2"><Luz estado={r.amarillo ? "aviso" : "apagado"} /><Kicker>Revisar</Kicker></div>
                 <Estadistica etiqueta="Para revisar" valor={r.amarillo} />
               </Tarjeta>

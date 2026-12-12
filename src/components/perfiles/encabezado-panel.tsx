@@ -97,7 +97,9 @@ export function PestanasSeccion({ slug, menu = null }: { slug: SlugPerfil; menu?
   const hrefActivo = activa?.tab.href ?? null;
   useEffect(() => {
     const actual = riel.current?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (actual && riel.current) riel.current.scrollLeft = Math.max(0, actual.offsetLeft - 48);
+    // 12/12 (PO-09/PC-09): si la pestaña ya se ve entera, la tira no se corre (antes la primera quedaba bajo la flecha «‹»).
+    const nav = riel.current;
+    if (actual && nav && actual.offsetLeft + actual.offsetWidth > nav.clientWidth - 44) nav.scrollLeft = Math.max(0, actual.offsetLeft - 48);
   }, [hrefActivo]);
   // 22/11 (lista del 20/11, punto i): si hay más pestañas a un costado, el borde se desvanece y
   // aparece una flecha que las trae (antes se cortaban sin ninguna señal de deslizar).

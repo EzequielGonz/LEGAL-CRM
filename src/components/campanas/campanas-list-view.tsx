@@ -93,13 +93,20 @@ export function TarjetaCampana({ c, f, m, basePath, orden, rubro, texto }: { c: 
           <div>
             <dt>Enviados</dt>
             <dd>
-              {enviados.toLocaleString("es-AR")}
-              <span style={{ fontSize: "0.8rem", fontWeight: 500, opacity: 0.8 }}> de {total.toLocaleString("es-AR")}</span>
+              {/* 12/12 (orden 16): cada cifra abre la lista de destinatarios filtrada. */}
+              <Link prefetch={false} href={`${basePath}/${c.id}?estado=enviados#destinatarios`} className="cc-camp__cifra-enlace" aria-label={`${enviados} enviados de ${total}: ver quiénes`}>
+                {enviados.toLocaleString("es-AR")}
+                <span className="cc-camp__de"> de {total.toLocaleString("es-AR")}</span>
+              </Link>
             </dd>
           </div>
           <div>
             <dt>Respondieron</dt>
-            <dd>{responden.toLocaleString("es-AR")}</dd>
+            <dd>
+              <Link prefetch={false} href={`${basePath}/${c.id}?estado=respondieron#destinatarios`} className="cc-camp__cifra-enlace" aria-label={`${responden} respondieron: ver quiénes`}>
+                {responden.toLocaleString("es-AR")}
+              </Link>
+            </dd>
           </div>
           <div>
             <dt>Agendados</dt>
@@ -109,9 +116,16 @@ export function TarjetaCampana({ c, f, m, basePath, orden, rubro, texto }: { c: 
       </div>
       <p className={`cc-camp__linea${c.status === "pausada" && c.pause_reason ? " cc-camp__linea--aviso" : ""}`}>
         {texto}
-        {m?.fallidos ? ` · ${m.fallidos} fallaron` : ""}
+        {m?.fallidos ? (
+          <>
+            {" · "}
+            <Link prefetch={false} href={`${basePath}/${c.id}?estado=fallidos#destinatarios`} className="underline underline-offset-2">
+              {m.fallidos} fallaron
+            </Link>
+          </>
+        ) : null}
       </p>
-      <p className="solo-avanzado cc-camp__linea" style={{ fontSize: 12.5, overflowWrap: "anywhere" }}>
+      <p className="solo-avanzado cc-camp__linea" style={{ fontSize: "0.75rem", overflowWrap: "anywhere" }}>
         {c.proveedor === "wasender" ? (
           "Envía por Wasender"
         ) : (
@@ -216,7 +230,15 @@ export async function CampanasListView({
               <div className="cc-ring">
                 <Anillo valor={tasaPrincipal} rubro={rubroPerfil} tamano="grande" sufijo="%" nombre="Respuesta de la campaña" unidad="de las personas con envío respondieron" />
                 <div className="cc-ring__texto">
-                  <h2 className="cc-ring__titulo">{principal ? `Respuesta de «${principal.name}»` : "Respuesta de tus campañas"}</h2>
+                  <h2 className="cc-ring__titulo">
+                    {principal ? (
+                      <Link prefetch={false} href={`${basePath}/${principal.id}?estado=respondieron#destinatarios`} className="cc-camp__cifra-enlace">
+                        Respuesta de «{principal.name}»
+                      </Link>
+                    ) : (
+                      "Respuesta de tus campañas"
+                    )}
+                  </h2>
                   <p className="cc-ring__detalle">
                     {principal
                       ? `${(metricas.get(principal.id)?.personas_responden ?? 0).toLocaleString("es-AR")} de ${(metricas.get(principal.id)?.enviados ?? 0).toLocaleString("es-AR")} personas con envío respondieron.`

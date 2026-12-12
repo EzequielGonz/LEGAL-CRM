@@ -1,3 +1,8 @@
+// ARCHIVADO el 12/12/2026 (vuelta de diseño del panel, orden 16 y DUENO.md: «numeritos», sin movimiento decorativo):
+// contaba las cifras desde cero e inclinaba tarjetas con el cursor. Además miraba cada cambio del DOM de toda la
+// página (MutationObserver) y cada movimiento del mouse: costo sin función. Para volver: renombrar a .tsx en
+// src/components/ui/ y montarlo en MarcoPerfil.
+
 "use client";
 
 import { useEffect } from "react";

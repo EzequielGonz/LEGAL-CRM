@@ -242,7 +242,7 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
               const n = conteos[clave];
               if (n === null || n === undefined) return null;
               return (
-                <CeldaColor key={clave} color={color} etiqueta={rotulo} area="vv-c-tres" orden={i + 1}>
+                <CeldaColor key={clave} color={color} etiqueta={rotulo} area="vv-c-tres" orden={i + 1} href={`${ruta}?perfil=${slug}&grupo=${clave}`}>
                   <span className="vv-num vv-num--m">
                     <Cifra valor={n} tamano="xl" />
                   </span>

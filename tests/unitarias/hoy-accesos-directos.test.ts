@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { motivosDeParo } from "../../src/lib/definiciones/parado";
 import { filasParaDecidir, franjaDeEstado } from "../../src/lib/hoy/resumen-hoy";
+import { destinoConPerfil, destinoSeguro } from "../../src/lib/perfil-ruta";
 
 /** 12/12 (orden 16): en Hoy, cada chip y cada fila lleva a donde se resuelve. */
 
@@ -51,4 +52,13 @@ test("con línea, la fila sigue siendo «Responder» y se resuelve en el lugar",
 test("la franja amarilla de una línea lleva a la línea, no a Salud", () => {
   const fr = franjaDeEstado({ rojos: 0, amarillos: 0, primero: null, hrefSalud: "/salud", lineas: [{ tono: "amarillo", texto: "Línea X", href: "/meta/lineas" }], cifrasSinLeer: 0 });
   assert.equal(fr.href, "/meta/lineas");
+});
+
+
+test("PC-11: el destino guardado es solo una ruta interna y no vuelve a Perfiles", () => {
+  assert.equal(destinoSeguro("/salud"), "/salud");
+  assert.equal(destinoSeguro("/hoy?grupo=x"), "/hoy?grupo=x");
+  for (const malo of ["//evil.com", "https://evil.com", "/perfiles", "/perfiles?next=/x", "/login", "/a\\b", "", null]) assert.equal(destinoSeguro(malo as any), null, String(malo));
+  assert.equal(destinoConPerfil("/hoy?grupo=x&perfil=juridico", "marketing"), "/hoy?grupo=x&perfil=marketing");
+  assert.equal(destinoConPerfil("/salud", "agencia_0km"), "/salud?perfil=agencia_0km");
 });

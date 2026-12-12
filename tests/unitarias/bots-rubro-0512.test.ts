@@ -217,7 +217,8 @@ test("tablero: las charlas de la semana suman las dos versiones y las tasas se p
 });
 
 test("Bot IA: cada perfil tiene su dirección y las páginas viejas redirigen a sus pestañas", () => {
-  assert.equal(enlaceBotIa("juridico", "biblioteca"), "/agentes?pestana=biblioteca");
+  assert.equal(enlaceBotIa("juridico", "biblioteca"), "/agentes?perfil=juridico&pestana=biblioteca");
+  assert.equal(enlaceBotIa("juridico"), "/agentes?perfil=juridico");
   assert.equal(enlaceBotIa("marketing", "comparar"), "/panel/marketing/agentes?pestana=comparar");
   assert.equal(enlaceBotIa("agencia_0km"), "/panel/agencia_0km/agentes");
   const { readFileSync } = require("node:fs") as typeof import("node:fs");

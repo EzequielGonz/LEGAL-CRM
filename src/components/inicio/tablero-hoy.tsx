@@ -1,3 +1,4 @@
+import { enlaceBotIa } from "@/lib/agentes/rubro";
 import Link from "next/link";
 import { enlaceIndicador } from "@/lib/indicadores";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -164,7 +165,7 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
   const baseWasender = `/wasender?perfil=${slug}`;
   // 12/12: cada chip de estado lleva a donde se arregla (antes la línea y los motivos de paro no hacían nada).
   const hrefLineas = `/meta/lineas?perfil=${slug}`;
-  const hrefBot = `${slug === "juridico" ? "/agentes" : `/panel/${slug}/agentes`}?pestana=configuracion`;
+  const hrefBot = enlaceBotIa(slug, "configuracion");
   const hrefParo = (m: { destino: string; campanaId?: string }) =>
     m.destino === "pausa" ? "/configuracion#pausa" : m.destino === "linea" ? hrefLineas : m.destino === "wasender" ? baseWasender : m.destino === "agente" ? hrefBot : m.campanaId ? `${baseCampanas}/${m.campanaId}` : baseCampanas;
   const chipsWasender = lineasWasender.map((l) => ({
