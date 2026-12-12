@@ -28,7 +28,7 @@ export interface PropsEscena {
   resaltado: IdAstro | "nucleo" | null;
   onElegir: (id: IdAstro | "nucleo", origen: HTMLElement | null) => void;
   onResaltar: (id: IdAstro | "nucleo" | null) => void;
-  etiqueta: (id: IdAstro | "nucleo") => { nombre: string; cifra: string; aria: string };
+  etiqueta: (id: IdAstro | "nucleo") => { nombre: string; cifra: string; sinDato: boolean; aria: string };
   /** Pestaña visible y lienzo en pantalla. */
   activa: boolean;
   /** Reducir movimiento: escena quieta. */
@@ -279,7 +279,7 @@ function Nucleo({ reloj, onElegir, onResaltar, etiqueta, resaltado, quieto }: { 
       </group>
       <pointLight color={P.oro300} intensity={60} distance={60} decay={1.6} />
       <Html center position={[0, -2.25, 0]} zIndexRange={[20, 0]}>
-        <button type="button" className="uv-etq uv-etq--nucleo" aria-label={e.aria} onClick={(ev) => onElegir("nucleo", ev.currentTarget)} onFocus={() => onResaltar("nucleo")} onBlur={() => onResaltar(null)}>
+        <button type="button" className="uv-etq uv-etq--nucleo" data-res={resaltado || undefined} data-sindato={e.sinDato || undefined} aria-label={e.aria} onClick={(ev) => onElegir("nucleo", ev.currentTarget)} onFocus={() => onResaltar("nucleo")} onBlur={() => onResaltar(null)} onPointerEnter={() => onResaltar("nucleo")} onPointerLeave={() => onResaltar(null)}>
           <span className="uv-etq__nom">{e.nombre}</span>
           <span className="uv-etq__cif">{e.cifra}</span>
         </button>
@@ -408,11 +408,15 @@ const Astro = memo(function Astro({ a, reloj, seleccionado, resaltado, onElegir,
           data-planeta={planeta || undefined}
           data-apagado={!a.encendido || undefined}
           data-sel={seleccionado || undefined}
+          data-res={resaltado || undefined}
+          data-sindato={e.sinDato || undefined}
           aria-label={e.aria}
           aria-pressed={seleccionado}
           onClick={(ev) => onElegir(a.id, ev.currentTarget)}
           onFocus={() => onResaltar(a.id)}
           onBlur={() => onResaltar(null)}
+          onPointerEnter={() => onResaltar(a.id)}
+          onPointerLeave={() => onResaltar(null)}
         >
           <span className="uv-etq__nom">{e.nombre}</span>
           <span className="uv-etq__cif">{e.cifra}</span>
@@ -588,7 +592,9 @@ function Camara({ reloj, quieto, seleccion, orbitas }: { reloj: MutableRefObject
   const inicio = useRef<number | null>(null);
   const mira = useRef(new THREE.Vector3());
   const deseo = useRef(new THREE.Vector3());
-  const lejos = size.width < 640 ? 1.45 : 1;
+  const lejos = size.width < 480 ? 1.75 : size.width < 820 ? 1.35 : 1;
+  // En pantallas angostas y altas se mira más desde arriba: las órbitas se abren y usan el alto.
+  const inclin = size.width < 480 ? 1 : size.width < 820 ? 0.7 : 0.5;
   useFrame((_, dt) => {
     const t = reloj.current.t;
     if (inicio.current == null) inicio.current = quieto ? t - DURACION_ENTRADA : t;
@@ -596,7 +602,7 @@ function Camara({ reloj, quieto, seleccion, orbitas }: { reloj: MutableRefObject
     // Entrada: desde arriba y lejos, girando hasta el plano del sistema.
     const az = -1.15 * (1 - k) + (quieto ? 0 : Math.sin(t * 0.05) * 0.18 + pointer.x * 0.12);
     const dist = (26 + 58 * (1 - k)) * lejos;
-    const alto = (9.5 + 40 * (1 - k)) * lejos + (quieto ? 0 : pointer.y * 1.5);
+    const alto = (26 * inclin + 37 * (1 - k)) * lejos + (quieto ? 0 : pointer.y * 1.5);
     const sel = seleccion ? orbitas.get(seleccion) : undefined;
     if (sel) {
       const [x, y, z] = posicionEn(sel, t);
@@ -611,11 +617,69 @@ function Camara({ reloj, quieto, seleccion, orbitas }: { reloj: MutableRefObject
 
 // --- Reloj y pausa ---------------------------------------------------------------------------------------
 
-function Tiempo({ reloj, quieto }: { reloj: MutableRefObject<Reloj>; quieto: boolean }) {
+/**
+ * Avanza el tiempo de la escena. Con el puntero o el foco sobre un astro, el universo se frena en
+ * unos 300 ms para que se pueda tocar sin perseguirlo (un blanco que se mueve cuesta), y retoma igual.
+ */
+function Tiempo({ reloj, quieto, pausa }: { reloj: MutableRefObject<Reloj>; quieto: boolean; pausa: boolean }) {
+  const ritmo = useRef(1);
   useFrame((_, dt) => {
-    if (quieto) reloj.current.t = T_QUIETO;
+    if (quieto) {
+      reloj.current.t = T_QUIETO;
+      return;
+    }
     // Tope de paso: al volver de una pausa no salta todo de golpe.
-    else reloj.current.t += Math.min(dt, 1 / 20);
+    const paso = Math.min(dt, 1 / 20);
+    ritmo.current += ((pausa ? 0 : 1) - ritmo.current) * Math.min(1, paso * 10);
+    reloj.current.t += paso * ritmo.current;
+  });
+  return null;
+}
+
+/**
+ * Etiquetas sin encimarse: cada ~100 ms mide las etiquetas y esconde las que pisan a otra más
+ * importante (la elegida o con foco, los rubros con VITA primero, el núcleo y después los órganos). Una escondida
+ * sigue en el orden de Tab: al recibir el foco pasa a ser la primera y se muestra.
+ */
+const PRIORIDAD_ETQ = (el: HTMLElement) =>
+  el === document.activeElement || el.dataset.sel || el.dataset.res ? 0 : el.dataset.planeta ? 1 : el.classList.contains("uv-etq--nucleo") ? 2 : 3;
+const centro = new THREE.Vector3();
+function Despejar({ quieto }: { quieto: boolean }) {
+  const { gl, invalidate, camera } = useThree();
+  const cuadro = useRef(0);
+  // Quieto solo dibuja a pedido: dos cuadros más para medir con las etiquetas ya ubicadas.
+  useEffect(() => {
+    if (!quieto) return;
+    const a = setTimeout(() => invalidate(), 120);
+    const b = setTimeout(() => invalidate(), 450);
+    return () => (clearTimeout(a), clearTimeout(b));
+  }, [quieto, invalidate]);
+  useFrame(() => {
+    cuadro.current = (cuadro.current + 1) % 6;
+    if (!quieto && cuadro.current !== 0) return;
+    const caja = gl.domElement.parentElement?.parentElement;
+    if (!caja) return;
+    const borde = gl.domElement.getBoundingClientRect();
+    const etqs = [...caja.querySelectorAll<HTMLElement>(".uv-etq")]
+      .map((el, i) => ({ el, i, p: PRIORIDAD_ETQ(el), r: el.getBoundingClientRect() }))
+      .sort((a, b) => a.p - b.p || a.i - b.i);
+    // El sol queda limpio: su disco cuenta como ocupado para los órganos que pasan por delante.
+    centro.set(0, 0, 0).project(camera);
+    const radio = (1.5 / (camera.position.length() * Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360))) * (borde.height / 2);
+    const cx = borde.left + ((centro.x + 1) / 2) * borde.width;
+    const cy = borde.top + ((1 - centro.y) / 2) * borde.height;
+    const sol = new DOMRect(cx - radio, cy - radio, radio * 2, radio * 2);
+    const puestas: DOMRect[] = [];
+    for (const { el, p, r } of etqs) {
+      if (p === 3 && !puestas.includes(sol)) puestas.push(sol);
+      const fuera = r.left < borde.left || r.right > borde.right || r.top < borde.top || r.bottom > borde.bottom;
+      const pisa = fuera || puestas.some((o) => r.left < o.right + 4 && r.right > o.left - 4 && r.top < o.bottom + 2 && r.bottom > o.top - 2);
+      if (pisa && el !== document.activeElement) el.dataset.oculta = "";
+      else {
+        delete el.dataset.oculta;
+        puestas.push(r);
+      }
+    }
   });
   return null;
 }
@@ -670,7 +734,8 @@ export default function UniversoEscena(props: PropsEscena) {
       <fog attach="fog" args={[P.fondo, 60, 190]} />
       <ambientLight intensity={0.16} color={P.champan} />
       <OcultarLienzo />
-      <Tiempo reloj={reloj} quieto={quieto} />
+      <Tiempo reloj={reloj} quieto={quieto} pausa={resaltado != null} />
+      <Despejar quieto={quieto} />
       <Camara reloj={reloj} quieto={quieto} seleccion={seleccion} orbitas={orbitas} />
       {quieto ? <Redibujar dep={`${seleccion}|${resaltado}|${universo.ordenes.length}`} /> : null}
       <Puntos cantidad={ligero ? 1800 : 5200} reloj={reloj} armar={armarEstrella} px={1} />

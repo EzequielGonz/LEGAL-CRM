@@ -232,7 +232,7 @@ export const ORBITA_PLANETA: Record<SlugPerfil, Orbita> = {
   coberturas_medicas: { radio: 12.6, angulo: 4.1, vueltasMin: 0.11, tamano: 0.72, inclinacion: 0.1 },
   agencia_0km: { radio: 14.4, angulo: 5.4, vueltasMin: 0.09, tamano: 0.68, inclinacion: -0.05 },
 };
-const RADIO_GRUPO: Record<GrupoCuerpo, number> = { memoria: 3.2, gobierno: 5.1, manos: 8.9 };
+const RADIO_GRUPO: Record<GrupoCuerpo, number> = { memoria: 3.7, gobierno: 5.5, manos: 9 };
 const VUELTAS_GRUPO: Record<GrupoCuerpo, number> = { memoria: 0.4, gobierno: 0.28, manos: 0.19 };
 const TAMANO_GRUPO: Record<GrupoCuerpo, number> = { memoria: 0.3, gobierno: 0.38, manos: 0.34 };
 

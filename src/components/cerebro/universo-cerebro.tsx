@@ -199,16 +199,16 @@ export function UniversoCerebro({ inicial, inicioDia, ahora }: { inicial: Univer
     (id: Elegible) => {
       if (id === "nucleo") {
         const cifra = hoy == null ? "sin dato" : `${formatoNumero(hoy)} ${hoy === 1 ? "orden hoy" : "órdenes hoy"}`;
-        return { nombre: "Cerebro", cifra, aria: `Cerebro, el núcleo: ${cifra}. Ver lo que decidió.` };
+        return { nombre: "Cerebro", cifra, sinDato: hoy == null, aria: `Cerebro, el núcleo: ${cifra}. Ver lo que decidió.` };
       }
       const c = cuerpoDe.get(id as CuerpoUniverso["id"]);
       if (c) {
         const cifra = c.cifra == null ? "sin dato" : formatoNumero(c.cifra);
-        return { nombre: c.nombre, cifra, aria: `${c.nombre}: ${c.cifra == null ? "sin dato" : `${cifra} ${c.unidad}`}. ${c.ordenes.length} ${c.ordenes.length === 1 ? "orden reciente" : "órdenes recientes"}. Ver detalle.` };
+        return { nombre: c.nombre, cifra, sinDato: c.cifra == null, aria: `${c.nombre}: ${c.cifra == null ? "sin dato" : `${cifra} ${c.unidad}`}. ${c.ordenes.length} ${c.ordenes.length === 1 ? "orden reciente" : "órdenes recientes"}. Ver detalle.` };
       }
       const p = planetaDe.get(id as PlanetaUniverso["id"])!;
       const cifra = p.encendida == null ? "sin dato" : p.encendida ? "encendido" : "apagado";
-      return { nombre: p.nombre, cifra, aria: `${p.nombre}: ${p.estadoTexto}. ${p.ordenes.length} ${p.ordenes.length === 1 ? "orden reciente" : "órdenes recientes"}. Ver detalle.` };
+      return { nombre: p.nombre, cifra, sinDato: p.encendida == null, aria: `${p.nombre}: ${p.estadoTexto}. ${p.ordenes.length} ${p.ordenes.length === 1 ? "orden reciente" : "órdenes recientes"}. Ver detalle.` };
     },
     [cuerpoDe, planetaDe, hoy]
   );
