@@ -88,7 +88,7 @@ Corto, en minúscula, con errores de tipeo; muchas órdenes en un mensaje: conte
 10. Subagentes: usarlos para repartir el trabajo, con modelo y esfuerzo más chicos a criterio de Claude según la tarea («usa subagentes que te ayuden… con menor modelo a tu criterio, y esfuerzo también», 05/12). Lo de criterio sigue en el modelo de primer nivel y Claude audita todo (ORDENES 4).
 
 10. Revisión: solo bugs y errores; no hace falta revisar todo ni mandar el antes y después, él va mirando el panel («no hace falta que revises todo todo… solo busca bugs y errores, el antes y despues ahorremoslo», 12/12).
-11. Ahorro de uso acá: pasar trabajo al agente Claude del panel (API, dentro del tope de USD 100) y a la Oficina con Gemini; Claude Code de la nube revisa y publica («no podes ayudarte con la oficina de gemini y con la api de claude en el panel para no consumir demasiado uso aca?», 12/12).
+11. Ahorro de uso acá: pasar trabajo al agente Claude del panel (API, dentro del tope de USD 100) y a la Oficina con Gemini; Claude Code de la nube revisa y publica («no podes ayudarte con la oficina de gemini y con la api de claude en el panel para no consumir demasiado uso aca?», 12/12). Lo que propone la Oficina no va a «Para tu OK» del dueño: lo revisa y lo publica Claude, con respaldo («revisa y publica vos», 12/12).
 
 ## Reglas del negocio que no se negocian
 
