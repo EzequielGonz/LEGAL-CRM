@@ -365,11 +365,14 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
     const al = (e: KeyboardEvent) => {
       const enCampo = (e.target as HTMLElement | null)?.closest("input, textarea, select, [contenteditable='true']");
       const mod = e.ctrlKey || e.metaKey;
+      // En esta pantalla Ctrl+K busca chats (como claude.ai): se atiende antes que la paleta global del panel.
       if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        e.stopImmediatePropagation();
         abrirBuscador();
       } else if (mod && !e.altKey && ((e.key.toLowerCase() === "n" && !e.shiftKey) || (e.key.toLowerCase() === "o" && e.shiftKey))) {
         e.preventDefault();
+        e.stopImmediatePropagation();
         chatNuevo();
       } else if (e.key === "?" && !enCampo) {
         e.preventDefault();
@@ -389,8 +392,8 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
         }
       }
     };
-    window.addEventListener("keydown", al);
-    return () => window.removeEventListener("keydown", al);
+    window.addEventListener("keydown", al, { capture: true });
+    return () => window.removeEventListener("keydown", al, { capture: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ayuda, menuChat, menuSesion, menuCab, plantillasAbiertas, panelAbierto, conexionesAbiertas, generando, agente, esCelu]);
 
@@ -1278,7 +1281,7 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
           </button>
           {voz.dictado ? (
             <button type="button" className="cl-herr cl-herr-icono" aria-pressed={dictando} aria-label={dictando ? "Parar el dictado" : "Dictar por voz"} title={dictando ? "Parar el dictado" : "Dictar por voz"} disabled={bloqueado} onClick={dictar}>
-              <Icono nombre="voz" tamano={18} />
+              <Icono nombre={dictando ? "parar" : "microfono"} tamano={18} />
             </button>
           ) : null}
         </span>
@@ -1383,7 +1386,7 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
                 <button
                   type="button"
                   className="cl-nav-item"
-                  aria-current={enAgente ? "page" : undefined}
+                  aria-current={enAgente && idSesion ? "page" : undefined}
                   disabled={!agente || generando}
                   title={!agente ? "Consultando el agente…" : agenteListo ? "Conversación nueva con el agente: hace los cambios y te pide permiso" : "El agente todavía no está listo: abre cómo prepararlo"}
                   onClick={() => {
@@ -1513,7 +1516,20 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
             Claude · {tituloActual}
           </h1>
 
-          {pestanas.length ? (
+          {editandoTitulo && chatId && !enAgente ? (
+            <form
+              className="cl-titulo-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void guardarNombre(chatId, nombreNuevo);
+              }}
+            >
+              <label className="sr-only" htmlFor="cl-titulo-input">
+                Nombre del chat
+              </label>
+              <input id="cl-titulo-input" className="cl-input" value={nombreNuevo} maxLength={80} autoFocus onChange={(e) => setNombreNuevo(e.target.value)} onBlur={() => void guardarNombre(chatId, nombreNuevo)} onKeyDown={(e) => e.key === "Escape" && setEditandoTitulo(false)} />
+            </form>
+          ) : pestanas.length ? (
             <>
               <nav className="cl-tabs cl-solo-escritorio" aria-label="Conversaciones abiertas">
                 <ul>
@@ -1567,7 +1583,7 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
               </div>
             </>
           ) : (
-            <p className="cl-cab-titulo">{tituloActual}</p>
+            <p className="cl-cab-titulo">{enInicio ? "Inicio" : tituloActual}</p>
           )}
 
           <div className="cl-cab-der">
@@ -1665,21 +1681,6 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
             </div>
           </div>
         </header>
-
-        {editandoTitulo && chatId && !enAgente ? (
-          <form
-            className="cl-titulo-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void guardarNombre(chatId, nombreNuevo);
-            }}
-          >
-            <label className="cl-nota" htmlFor="cl-titulo-input">
-              Nombre del chat
-            </label>
-            <input id="cl-titulo-input" className="cl-input" value={nombreNuevo} maxLength={80} autoFocus onChange={(e) => setNombreNuevo(e.target.value)} onBlur={() => void guardarNombre(chatId, nombreNuevo)} onKeyDown={(e) => e.key === "Escape" && setEditandoTitulo(false)} />
-          </form>
-        ) : null}
 
         {prepararAbierto && agente ? (
           <section className="cl-ajustes" aria-labelledby="cl-preparar-t">

@@ -184,7 +184,7 @@ function TarjetaConfirmacion({ paso, ocupado, alResponder }: { paso: PasoConfirm
   const resuelta = paso.estado !== "pendiente";
   const permitida = paso.estado !== "denegada";
   return (
-    <section className={`ag-confirmar${resuelta ? " ag-confirmar-resuelta" : ""}`} aria-labelledby={idTitulo} aria-describedby={idMotivo}>
+    <section id={`permiso-${paso.id}`} tabIndex={-1} className={`ag-confirmar${resuelta ? " ag-confirmar-resuelta" : ""}`} aria-labelledby={idTitulo} aria-describedby={idMotivo}>
       <p className="ag-confirmar-etiqueta">
         <span className="ag-confirmar-categoria">{CATEGORIA[paso.categoria] ?? "Confirmación"}</span>
         <span>{resuelta ? (permitida ? "Permitido" : "No permitido") : "Espera tu permiso"}</span>
@@ -735,9 +735,25 @@ export function AgenteClaude({ alUsarChatSimple, embebido }: { alUsarChatSimple?
         </div>
       ))}
       {trabajando && (
-        <p className={`ag-trabajando${pendientes > 0 ? " ag-trabajando-permiso" : ""}`} role="status">
-          <span className="ag-punto" aria-hidden="true" /> {pendientes > 0 ? `Espera tu permiso: ${pendientes === 1 ? "hay un botón" : `hay ${pendientes} botones`} arriba.` : "Trabajando…"}
-        </p>
+        <div className={`ag-trabajando${pendientes > 0 ? " ag-trabajando-permiso" : ""}`}>
+          <p role="status">
+            <span className="ag-punto" aria-hidden="true" /> {pendientes > 0 ? `Espera tu permiso${pendientes > 1 ? ` (${pendientes})` : ""}.` : "Trabajando…"}
+          </p>
+          {pendientes > 0 ? (
+            <button
+              type="button"
+              className="cl-mini"
+              onClick={() => {
+                const primero = pasos.find((x) => x.tipo === "confirmacion" && (x as PasoConfirmacion).estado === "pendiente");
+                const el = primero ? document.getElementById(`permiso-${primero.id}`) : null;
+                el?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+                el?.focus({ preventScroll: true });
+              }}
+            >
+              Ver el permiso
+            </button>
+          ) : null}
+        </div>
       )}
       {aviso && <p className="cl-nota cl-aviso">{aviso}</p>}
       {error && (
@@ -824,7 +840,11 @@ export function AgenteClaude({ alUsarChatSimple, embebido }: { alUsarChatSimple?
           </button>
         </span>
       </div>
-      {!activa ? <p className="cl-nota cl-precio">Trabaja el agente: hace los cambios y te pide permiso antes de lo delicado.</p> : null}
+      {!activa ? (
+        <p className="cl-nota cl-precio" role={enviando ? "status" : undefined}>
+          {enviando ? "Abriendo la sesión del agente…" : "Trabaja el agente: hace los cambios y te pide permiso antes de lo delicado."}
+        </p>
+      ) : null}
     </form>
   );
 
@@ -836,15 +856,21 @@ export function AgenteClaude({ alUsarChatSimple, embebido }: { alUsarChatSimple?
         {usdCorto(usdDeCentavos(costoCentavos))} de {usdCorto(usdDeCentavos(presupuesto))}
         {enTope ? " · tope alcanzado" : ""}
       </span>
-      {estado.gasto ? <span className="ag-barra-dato">Mes {Math.round(estado.gasto.porcentajeMes)} %</span> : null}
+      {estado.gasto ? <span className="ag-barra-dato" title="Gasto de Claude en el mes contra su tope">Claude en el mes: {Math.round(estado.gasto.porcentajeMes)} %</span> : null}
       {activa.rama ? (
         <span className="ag-barra-dato ag-barra-rama" title={`Rama: ${activa.rama}`}>
           {activa.rama}
         </span>
       ) : null}
       {!(activa && !trabajando && (sesionTerminada || /presupuesto/i.test(error ?? ""))) ? (
-        <button type="button" className="cl-mini ag-barra-seguir" onClick={() => void seguirEnNueva()} disabled={enviando} title={`Abre una sesión nueva en la misma rama con tope de USD ${presupuestoUsd}`}>
-          Seguir en sesión nueva
+        <button
+          type="button"
+          className="cl-mini ag-barra-seguir"
+          onClick={() => void seguirEnNueva()}
+          disabled={enviando || trabajando}
+          title={trabajando ? "Frená al agente o esperá a que termine para pasar a una sesión nueva" : `Abre una sesión nueva en la misma rama, con tope de USD ${presupuestoUsd}`}
+        >
+          {enviando ? "Abriendo…" : "Seguir en sesión nueva"}
         </button>
       ) : null}
     </div>

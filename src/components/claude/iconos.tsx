@@ -20,6 +20,7 @@ export type NombreIcono =
   | "editar"
   | "otra-vez"
   | "voz"
+  | "microfono"
   | "enviar"
   | "parar"
   | "adjuntar"
@@ -44,6 +45,7 @@ const TRAZOS: Record<NombreIcono, ReactNode> = {
   editar: <path d="M5 19h4L19 9l-4-4L5 15zM13.5 6.5l4 4" />,
   "otra-vez": <path d="M19 12a7 7 0 1 1-2.05-4.95M19 5v4h-4" />,
   voz: <path d="M5 10v4h3l4 3.5v-11L8 10zM16 9.5a3.5 3.5 0 0 1 0 5M18.5 7a7 7 0 0 1 0 10" />,
+  microfono: <path d="M12 4a2.5 2.5 0 0 0-2.5 2.5v5a2.5 2.5 0 0 0 5 0v-5A2.5 2.5 0 0 0 12 4zM6.5 11a5.5 5.5 0 0 0 11 0M12 16.5V20" />,
   enviar: <path d="M12 19V5M6 11l6-6 6 6" />,
   parar: <path d="M8 8h8v8H8z" />,
   adjuntar: <path d="M17.5 11.5 11 18a4 4 0 0 1-5.7-5.7l7.1-7a2.7 2.7 0 0 1 3.8 3.8l-7 7a1.3 1.3 0 0 1-1.9-1.9l6.4-6.3" />,
