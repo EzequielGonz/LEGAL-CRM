@@ -230,8 +230,9 @@ export function manzanasDeAtras(): Bloque[] {
     while (x < 280) {
       const ancho = 14 + r() * 20;
       const alto = 10 + r() * (18 + fila * 16);
-      const z = 70 + fila * 40 + r() * 10;
-      if (!(x > -30 && x < 90 && fila === 0)) salida.push({ x: x + ancho / 2, z, ancho, fondo: 18 + r() * 10, alto, tipo: r() > 0.5 ? 2 : 1, semilla: Math.floor(r() * 1000) });
+      const z = 160 + fila * 40 + r() * 10;
+      // Sin edificios en el cono de la vista de llegada (la cámara orbita del lado de la calle).
+      if (!(x > -170 && x < 150 && fila < 2)) salida.push({ x: x + ancho / 2, z, ancho, fondo: 18 + r() * 10, alto, tipo: r() > 0.5 ? 2 : 1, semilla: Math.floor(r() * 1000) });
       x += ancho + 4 + r() * 8;
     }
   }
@@ -280,7 +281,7 @@ export interface PoseCamara {
 }
 
 /** Vista de llegada: desde la vereda de enfrente, la Torre a la derecha, el agua y el lago atrás. */
-export const VISTA_GENERAL: PoseCamara = { pos: [-30, 5.5, 62], mira: [6, 15, -4] };
+export const VISTA_GENERAL: PoseCamara = { pos: [-52, 9, 98], mira: [10, 21, -12] };
 
 /** Frente a cada puerta (donde termina el vuelo y empieza el interior). */
 export const PUERTA: Record<Sede, PoseCamara> = {

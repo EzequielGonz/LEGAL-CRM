@@ -421,9 +421,9 @@ function Torre({ pisos, familia, alElegir }: { pisos: number; familia: string; a
     [T, fuste],
   );
   const corona = useMemo<Bloque[]>(() => [{ x: T.x, z: T.z, ancho: T.anchoFuste - 2, fondo: T.fondoFuste - 2, alto: alto, tipo: 0, semilla: 29 }], [T, alto]);
-  const opPodio = useMemo<OpcionesVentanas>(() => ({ base: C.vidrioCalido, encendidas: 0.9, intensidad: 1.1, celda: [3.2, 4.5], marco: 0.05 }), []);
-  const opFuste = useMemo<OpcionesVentanas>(() => ({ base: C.vidrioTorre, encendidas: 0.72, intensidad: 1.25, celda: [1.3, T.alturaPiso], marco: 0.08, desde: T.podio + 0.2 }), [T]);
-  const opCorona = useMemo<OpcionesVentanas>(() => ({ base: C.vidrioFrio, encendidas: 0.12, intensidad: 0.8, celda: [2.4, 3], marco: 0.04, desde: alto - T.corona }), [T, alto]);
+  const opPodio = useMemo<OpcionesVentanas>(() => ({ base: C.vidrioCalido, encendidas: 0.75, intensidad: 0.62, celda: [3.2, 4.5], marco: 0.05 }), []);
+  const opFuste = useMemo<OpcionesVentanas>(() => ({ base: C.vidrioTorre, encendidas: 0.5, intensidad: 0.68, celda: [1.3, T.alturaPiso], marco: 0.1, desde: T.podio + 0.2 }), [T]);
+  const opCorona = useMemo<OpcionesVentanas>(() => ({ base: C.vidrioFrio, encendidas: 0.08, intensidad: 0.5, celda: [2.4, 3], marco: 0.04, desde: alto - T.corona }), [T, alto]);
   const coloresTorre = useMemo(() => [C.vidrioTorre, C.vidrioTorre, C.hormigon], []);
 
   const mats = useMemo(
@@ -432,7 +432,7 @@ function Torre({ pisos, familia, alElegir }: { pisos: number; familia: string; a
       bronce: new THREE.MeshStandardMaterial({ color: C.bronce, metalness: 0.8, roughness: 0.4 }),
       granito: new THREE.MeshStandardMaterial({ color: C.granito, roughness: 0.6, metalness: 0.1 }),
       luz: new THREE.MeshBasicMaterial({ color: C.farol, toneMapped: false }),
-      puerta: new THREE.MeshStandardMaterial({ color: C.vidrioCalido, emissive: C.ventanaCalida, emissiveIntensity: 0.55, roughness: 0.2 }),
+      puerta: new THREE.MeshStandardMaterial({ color: C.vidrioTorre, emissive: C.ventanaCalida, emissiveIntensity: 0.16, roughness: 0.15, metalness: 0.3 }),
     }),
     [],
   );
@@ -474,7 +474,7 @@ function Torre({ pisos, familia, alElegir }: { pisos: number; familia: string; a
   const yCartel = alto - T.corona / 2;
   return (
     <group>
-      <Bloques bloques={bloques} opciones={opPodio} colores={coloresTorre} alClic={elegir} />
+      <Bloques bloques={bloques.slice(0, 1)} opciones={opPodio} colores={coloresTorre} alClic={elegir} />
       <Bloques bloques={bloques.slice(1)} opciones={opFuste} colores={coloresTorre} alClic={elegir} />
       <Bloques bloques={corona} opciones={opCorona} colores={coloresTorre} alClic={elegir} />
       <Cajas items={aletas} material={mats.oro} alClic={elegir} />
@@ -502,7 +502,7 @@ function Torre({ pisos, familia, alElegir }: { pisos: number; familia: string; a
 function Oficina({ familia, alElegir }: { familia: string; alElegir: (s: Sede) => void }) {
   const O = OFICINA_EXT;
   const bloques = useMemo<Bloque[]>(() => [{ x: O.x, z: O.z, ancho: O.ancho, fondo: O.fondo, alto: O.cochera + O.planta, tipo: 1, semilla: 41 }], [O]);
-  const op = useMemo<OpcionesVentanas>(() => ({ base: C.vidrioCalido, encendidas: 0.85, intensidad: 1.15, celda: [2.2, O.planta], marco: 0.07, desde: O.cochera + 0.2 }), [O]);
+  const op = useMemo<OpcionesVentanas>(() => ({ base: C.vidrioCalido, encendidas: 0.7, intensidad: 0.66, celda: [2.2, O.planta], marco: 0.07, desde: O.cochera + 0.2 }), [O]);
   const colores = useMemo(() => [C.vidrioCalido, C.vidrioCalido, C.hormigon], []);
   const mats = useMemo(
     () => ({
@@ -567,7 +567,7 @@ function Oficina({ familia, alElegir }: { familia: string; alElegir: (s: Sede) =
 
 function Puerto() {
   const docks = useMemo(galpones, []);
-  const op = useMemo<OpcionesVentanas>(() => ({ base: C.ladrillo, encendidas: 0.55, intensidad: 1.05, celda: [4, 4.2], marco: 0.22, desde: 0.6 }), []);
+  const op = useMemo<OpcionesVentanas>(() => ({ base: C.ladrillo, encendidas: 0.5, intensidad: 0.7, celda: [4, 4.2], marco: 0.22, desde: 0.6 }), []);
   const colores = useMemo(() => [C.ladrillo, C.ladrillo, C.ladrillo], []);
   const mats = useMemo(
     () => ({
@@ -597,7 +597,8 @@ function Puerto() {
     const largo = ORILLA_SUR - ORILLA_NORTE;
     const zc = (ORILLA_SUR + ORILLA_NORTE) / 2;
     const puente: Caja[] = [{ p: [P.x, 1.2, zc], s: [P.ancho, 0.5, largo] }];
-    puente.push({ p: [P.x + 3.2, 17, zc + 6], s: [0.8, 36, 0.8], r: 0 });
+    // Barandas finas a los costados del tablero.
+    for (const dx of [-P.ancho / 2, P.ancho / 2]) puente.push({ p: [P.x + dx, 2.0, zc], s: [0.08, 1.1, largo] });
     const borde: Caja[] = [{ p: [0, -0.2, ORILLA_SUR + 0.3], s: [900, 0.9, 0.6] }];
     return { techos, gruas, gruasOscuras, puente, borde };
   }, [docks]);
@@ -659,7 +660,7 @@ function orbitaDesde(p: PoseCamara): Orbita {
   return { centro, dist, azim: Math.atan2(v.x, v.z), polar: Math.acos(v.y / dist) };
 }
 
-const LIMITES = { dist: [30, 120] as const, polar: [1.05, 1.5] as const, azim: 0.95 };
+const LIMITES = { dist: [40, 160] as const, polar: [1.15, 1.7] as const, azim: 0.9 };
 
 function CamaraExterior({ vuelo, reducido, pausado, alLlegar }: { vuelo: Sede | null; reducido: boolean; pausado: boolean; alLlegar: (s: Sede) => void }) {
   const { camera, gl } = useThree();
@@ -811,8 +812,8 @@ export default function Ciudad({ calidad, reducido, pausado, familia, pisos, vue
   }, []);
   const coloresEnfrente = useMemo(() => [C.vidrioFrio, C.vidrioCalido, C.hormigon], []);
   const coloresAtras = useMemo(() => [C.hormigon, C.vidrioCalido, C.hormigonClaro], []);
-  const opEnfrente = useMemo<OpcionesVentanas>(() => ({ base: C.vidrioFrio, encendidas: 0.34, intensidad: 1.25, celda: [2.4, 3.6] }), []);
-  const opAtras = useMemo<OpcionesVentanas>(() => ({ base: C.hormigon, encendidas: 0.22, intensidad: 1, celda: [3, 3.2] }), []);
+  const opEnfrente = useMemo<OpcionesVentanas>(() => ({ base: C.vidrioFrio, encendidas: 0.24, intensidad: 0.75, celda: [2.4, 3.6] }), []);
+  const opAtras = useMemo<OpcionesVentanas>(() => ({ base: C.hormigon, encendidas: 0.16, intensidad: 0.6, celda: [3, 3.2] }), []);
   // Reflejos en el agua: bajo cada torre de enfrente (fríos y cálidos), los faroles y la Torre.
   const reflejos = useMemo(() => {
     const l: { x: number; z: number; largo: number; calida: boolean }[] = [];

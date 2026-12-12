@@ -49,8 +49,8 @@ function biblioteca(xs: number[], z: number, r = 0): Decoracion[] {
 export const ESTILOS: Record<PisoTorreId, EstiloPiso> = {
   lobby: {
     nombre: "Mármol negro y latón",
-    piso: "#1b1a1f",
-    veta: "#2e2c33",
+    piso: "#28262d",
+    veta: "#3c3943",
     dibujo: "losas",
     pared: "#17161b",
     paredClara: "#221f26",

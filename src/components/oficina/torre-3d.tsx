@@ -346,7 +346,7 @@ function useMateriales() {
       negro: new THREE.MeshStandardMaterial({ color: PALETA.negro, roughness: 0.5 }),
       madera: new THREE.MeshStandardMaterial({ color: PALETA.pisoVeta, roughness: 0.55 }),
       alfombra: new THREE.MeshStandardMaterial({ color: PALETA.alfombra, roughness: 1 }),
-      panelLuz: new THREE.MeshStandardMaterial({ color: PALETA.luzCalida, emissive: PALETA.luzCalida, emissiveIntensity: 1.6, toneMapped: false }),
+      panelLuz: new THREE.MeshStandardMaterial({ color: PALETA.luzCalida, emissive: PALETA.luzCalida, emissiveIntensity: 0.85, toneMapped: false }),
       pantalla: new THREE.MeshBasicMaterial({ toneMapped: false }),
       carpeta: new THREE.MeshStandardMaterial({ color: PALETA.carpeta, roughness: 0.5, metalness: 0.2, emissive: PALETA.oroProfundo, emissiveIntensity: 0.25 }),
       papel: new THREE.MeshStandardMaterial({ color: PALETA.papel, roughness: 0.9 }),
@@ -852,7 +852,7 @@ const Persona = memo(function Persona({
   alElegir: (p: PersonaTorre) => void;
 }) {
   const grupo = useRef<THREE.Group>(null);
-  const { modelo, mixer, huesos, acciones } = useMemo(() => {
+  const { modelo, mixer, huesos, acciones, guardarBase, base } = useMemo(() => {
     const m = clonarConEsqueleto(escena) as THREE.Object3D;
     // Cada persona con su tono de piel, pelo, camisa y pantalón (estables según su id).
     const tinte: [RegExp, string][] = [
@@ -885,19 +885,26 @@ const Persona = memo(function Persona({
         a.setLoop(THREE.LoopOnce, 1);
         a.clampWhenFinished = true;
       }
-      a.play();
-      a.setEffectiveWeight(0);
       return a;
     };
     const acciones = { sentar: accion("SitDown", true), caminar: accion("Walk"), quieto: accion("Idle"), festejar: accion("Victory") };
     if (acciones.sentar) {
-      acciones.sentar.setEffectiveWeight(1);
+      acciones.sentar.play();
       acciones.sentar.time = acciones.sentar.getClip().duration - 0.001;
     }
     mixer.update(0.001);
+    // El cargador de GLTF quita los puntos de los nombres: «UpperArm.L» queda «UpperArmL». Con el
+    // nombre viejo los gestos de trabajo nunca se aplicaban (12/12).
     const huesos: Record<string, THREE.Object3D | undefined> = {};
-    for (const n of ["UpperArm.L", "UpperArm.R", "LowerArm.L", "LowerArm.R", "Head", "Torso"]) huesos[n] = m.getObjectByName(n);
-    return { modelo: m, mixer, huesos, acciones };
+    for (const n of ["UpperArmL", "UpperArmR", "LowerArmL", "LowerArmR", "Head", "Torso"]) huesos[n] = m.getObjectByName(n);
+    // Pose sentada de base: cada cuadro se parte de acá y se suman los gestos. Sumar sobre lo que
+    // dejó el mezclador acumulaba el giro cuadro a cuadro y las personas terminaban volteadas (12/12).
+    const base = new Map<string, THREE.Quaternion>();
+    const guardarBase = () => {
+      for (const [n, h] of Object.entries(huesos)) if (h) base.set(n, h.quaternion.clone());
+    };
+    guardarBase();
+    return { modelo: m, mixer, huesos, acciones, guardarBase, base };
   }, [escena, clips, p.camisa, p.piel, p.pelo, p.pantalon, sombra]);
 
   useEffect(
@@ -914,22 +921,31 @@ const Persona = memo(function Persona({
 
   const semilla = useMemo(() => (Math.abs(Math.round(p.x * 13 + p.z * 7)) % 17) * 0.37, [p.x, p.z]);
   const ultimo = useRef(0);
+  const enUso = useRef<"sentar" | "caminar" | "quieto" | "festejar">("sentar");
   useFrame(() => {
     const t = reducido ? 0 : tRef.current;
     const dt = Math.max(0, t - ultimo.current);
     ultimo.current = t;
     const g = grupo.current;
-    const pesos = (sentar: number, caminar: number, quieto: number, festejar: number) => {
-      acciones.sentar?.setEffectiveWeight(sentar);
-      acciones.caminar?.setEffectiveWeight(caminar);
-      acciones.quieto?.setEffectiveWeight(quieto);
-      acciones.festejar?.setEffectiveWeight(festejar);
+    // Una sola acción a la vez (como la pose sentada original): se cambia solo cuando cambia el modo.
+    const usar = (n: "sentar" | "caminar" | "quieto" | "festejar") => {
+      if (enUso.current === n) return;
+      enUso.current = n;
+      Object.values(acciones).forEach((a) => a?.stop());
+      const a = acciones[n];
+      if (!a) return;
+      a.reset().play();
+      if (n === "sentar") {
+        a.time = a.getClip().duration - 0.001;
+        mixer.update(0.001);
+        guardarBase();
+      }
     };
     // Paseo: se levanta, camina por el pasillo, se queda un rato y vuelve (solo cosmético).
     if (modo === "paseo" && paseo && !reducido && g) {
       const pos = posicionEnPaseo(paseo, t);
       if (pos.fase !== "sentado") {
-        pesos(0, pos.fase === "caminando" ? 1 : 0, pos.fase === "parado" ? 1 : 0, 0);
+        usar(pos.fase === "caminando" ? "caminar" : "quieto");
         mixer.update(dt);
         g.position.set(pos.x, 0, pos.z);
         g.rotation.y = pos.r;
@@ -940,7 +956,7 @@ const Persona = memo(function Persona({
     if (modo === "festejo" && !reducido && g) {
       const ciclo = (t + semilla * 3) % 11;
       if (ciclo < 2.8) {
-        pesos(0, 0, 0, 1);
+        usar("festejar");
         mixer.update(dt);
         g.position.set(p.x, 0, p.z);
         g.rotation.y = p.r;
@@ -951,32 +967,32 @@ const Persona = memo(function Persona({
       g.position.set(p.x + Math.sin(p.r) * 0.4, -0.05, p.z + Math.cos(p.r) * 0.4);
       g.rotation.y = p.r;
     }
-    pesos(1, 0, 0, 0);
-    // La pose sentada se vuelve a aplicar cada cuadro (0 s) y encima se suman los gestos de trabajo.
-    mixer.update(0);
+    usar("sentar");
+    // La pose sentada se restituye cada cuadro desde la base y encima se suman los gestos de trabajo.
+    for (const [n, q] of base) huesos[n]?.quaternion.copy(q);
     const anim = !reducido;
     const brazo = (n: string, v: number) => {
       const h = huesos[n];
       if (h) h.rotation.x += v;
     };
     if (p.pose === "tipeando") {
-      brazo("UpperArm.L", -0.55);
-      brazo("UpperArm.R", -0.55);
-      brazo("LowerArm.L", -0.5 + (anim ? Math.sin(t * 14 + semilla) * 0.09 : 0));
-      brazo("LowerArm.R", -0.5 + (anim ? Math.sin(t * 13 + semilla + 1.7) * 0.09 : 0));
+      brazo("UpperArmL", -0.55);
+      brazo("UpperArmR", -0.55);
+      brazo("LowerArmL", -0.5 + (anim ? Math.sin(t * 14 + semilla) * 0.09 : 0));
+      brazo("LowerArmR", -0.5 + (anim ? Math.sin(t * 13 + semilla + 1.7) * 0.09 : 0));
       if (huesos.Head && anim) huesos.Head.rotation.x += Math.sin(t * 1.3 + semilla) * 0.05;
     } else if (p.pose === "leyendo") {
-      brazo("UpperArm.L", -0.35);
-      brazo("UpperArm.R", -0.35);
-      brazo("LowerArm.L", -0.7);
-      brazo("LowerArm.R", -0.7);
+      brazo("UpperArmL", -0.35);
+      brazo("UpperArmR", -0.35);
+      brazo("LowerArmL", -0.7);
+      brazo("LowerArmR", -0.7);
       if (huesos.Head) {
         huesos.Head.rotation.x += 0.18;
         if (anim) huesos.Head.rotation.y += Math.sin(t * 0.7 + semilla) * 0.16;
       }
     } else if (p.pose === "con_carpeta") {
-      brazo("UpperArm.R", -0.45);
-      brazo("LowerArm.R", -0.6);
+      brazo("UpperArmR", -0.45);
+      brazo("LowerArmR", -0.6);
       if (huesos.Head) huesos.Head.rotation.x += 0.08;
     } else {
       if (huesos.Torso) huesos.Torso.rotation.x -= 0.1;
@@ -1243,7 +1259,10 @@ function Recorrido({
         }
         return;
       }
-      if (esCampo(e.target)) return;
+      // Caminar funciona aunque el foco haya quedado en un botón (al cerrar el ascensor o un panel);
+      // solo se ignora mientras se escribe en un campo.
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"].includes(k)) {
         teclas.current.add(k);
         if (k.startsWith("arrow")) e.preventDefault();
@@ -1406,8 +1425,8 @@ function Luces({ calidad, sombras }: { calidad: CalidadEscena; sombras: boolean 
   const puntos = calidad === "baja" ? [[-18, 0], [-6, 0], [5, 0]] : [[-22, -6], [-13, -6], [-4, -6], [5, -6], [-22, 6], [-13, 6], [-4, 6], [5, 6]];
   return (
     <>
-      <hemisphereLight args={[PALETA.luzRelleno, PALETA.luzSuelo, 0.9]} />
-      <ambientLight intensity={0.12} />
+      <hemisphereLight args={[PALETA.luzRelleno, PALETA.luzSuelo, 1.5]} />
+      <ambientLight intensity={0.2} />
       <directionalLight
         position={[-6, 14, 6]}
         intensity={1.1}
@@ -1425,7 +1444,7 @@ function Luces({ calidad, sombras }: { calidad: CalidadEscena; sombras: boolean 
         shadow-camera-far={40}
       />
       {puntos.map(([x, z]) => (
-        <pointLight key={`${x}:${z}`} position={[x, ALTO_TECHO - 0.3, z]} intensity={9} distance={11} decay={2} color={PALETA.luzCalida} />
+        <pointLight key={`${x}:${z}`} position={[x, ALTO_TECHO - 0.3, z]} intensity={11} distance={12} decay={2} color={PALETA.luzCalida} />
       ))}
     </>
   );
