@@ -1,11 +1,25 @@
 ---
-description: El Cerebro como núcleo común (orden 22, 11/12). Qué es, quién lee, quién escribe y cómo sumar una pieza nueva. Estado del trabajo y lo que falta.
-actualizado: 2026-12-11
+description: El Cerebro como núcleo común (orden 22, 11/12; reforzada 13/12: no es solo Jarvis, es todo con todo). Qué es, quién lee, quién escribe y cómo sumar una pieza nueva. Estado del trabajo y lo que falta.
+actualizado: 2026-12-13
 ---
 
 # Núcleo común del Cerebro (orden 22)
 
 Pedido del dueño (11/12): «se necesita algún arnés para conectar memoria, cerebro, mapa, agentes, oficina, panel, todo… es como que no se conectaran ni se entendieran entre sí». Ante la propuesta de un núcleo común, contestó: «pero justamente esta es la función del cerebro… sí, hacelo».
+
+## Orden del dueño (13/12): no es solo Jarvis, es TODO con TODO
+
+Pedido textual: «el arnés que tenés conectado hoy es para que entiendas todo el panel y cada parte o pieza del panel se conecte con vos, para lograr que se entiendan todos de la mejor manera y entiendan todo también, el contexto e hilo completo. Solo Jarvis no: es una conexión de ABSOLUTAMENTE TODO el panel con todo el panel, literalmente todo. Tenés que usarlo vos, aprender todos los días mediante los datos que recopilás, los perfiles, Claude, resumen, todo tiene que estar conectado». Y, sobre esta misma hoja: «esta instrucción sería para el cerebro, no entiende muy bien, ayudate con la oficina, el edificio. Ejecutalo directo, no me preguntes ni me pidas permiso».
+
+Lo que dice, en limpio, para que no haya dudas:
+
+1. **No es un capricho de Jarvis.** El núcleo común de este archivo ya es la conexión de todo el panel (ver la tabla de abajo); esta orden lo confirma y lo deja escrito en una sola oración, sin vueltas, para que ningún agente futuro lo interprete como «algo que arma Jarvis solo».
+2. **Cada pieza lo tiene que usar de verdad**, no solo tenerlo disponible: leer el núcleo antes de actuar y anotar en la bitácora al terminar. Comprobado contra la base el 13/12 (`cerebro_bitacora`, aplicada): escribieron en las últimas 36 h `agente` (13), `empresa` (13), `chat_claude` (8) y `oficina` (3). `jarvis` y `claude_code` están conectados en el código (ver la prueba de abajo) pero sin anotaciones recientes porque no se usaron en ese lapso: no es una desconexión, es falta de uso.
+3. **«Los perfiles, Claude, resumen»** ya entran al núcleo por el bloque de cifras (`CIFRAS_SEMANA`, la misma fuente que arma los resúmenes de cada perfil en el panel) y por el bloque de lo aprendido (por rubro y general); el chat Claude y el agente ya arman su sistema con `contextoDelCerebro` (tabla de abajo). Lo que queda afuera a propósito, y por qué, está en el punto 5.
+4. **Aprender todos los días** es el séptimo paso del latido del orquestador (`cerebro/orquestador.md`: mirar, recordar, decidir, frenos, ejecutar, **aprender**, contar), que compara lo tratado contra el grupo de control. Hoy corre, pero sin memoria propia entre latidos porque la migración `0711_cerebro_orquestador.sql` sigue sin aplicar (la aplican los dueños): sin ella, cada línea arranca en el escalón 0 y las órdenes del directorio no quedan en historia. Es el paso que falta para que el aprendizaje diario sea acumulado y no solo del momento.
+5. **Qué queda afuera del núcleo, y por qué (para que nadie lo «conecte» sin querer):** los cuatro bots de WhatsApp (conversaciones con prospectos) no leen el núcleo del Cerebro ni anotan en su bitácora por cada mensaje — por volumen (cientos de mensajes por día) y porque mezclaría datos de negocio interno con el trato a un prospecto; cuando un bot falla o deriva, sí anota una vez bajo la pieza `panel` (`src/lib/ai-agent/agent.ts`). Las landings públicas tampoco leen el núcleo: son páginas de visitantes, no agentes.
+6. **«Ayudate con la oficina, el edificio»**: cuando una pieza no sabe bien qué hacer con algo del núcleo (un pendiente ambiguo, una decisión que no le toca sola), la delega en la estructura que ya ejecuta — el Director, el directorio y el comité de auditoría del orquestador y la empresa autónoma (`cerebro/orquestador.md`, `cerebro/empresa-autonoma.md`) — en vez de inventar un camino nuevo. Esa estructura ya lee y anota en el mismo núcleo (pieza `empresa` y `oficina`), así que delegar ahí no rompe la conexión: la usa.
+7. **Guardia en código, no solo en este documento:** `tests/unitarias/cerebro-nucleo-todo-conectado.test.ts` recorre, pieza por pieza, el archivo donde arma su contexto y el archivo donde anota, y falla si a alguna le falta uno de los dos o si se suma una pieza a `PIEZAS_BITACORA` sin mapearla ahí. Así esta orden no depende de que alguien se acuerde de leer este archivo: si una pieza se desconecta, la prueba lo frena antes del build.
 
 ## Qué es
 
