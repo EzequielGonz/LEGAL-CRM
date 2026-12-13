@@ -68,7 +68,10 @@ export function ListaEnLugar({ slug, clave, pedido, hrefPantalla, alCambiar }: {
           </button>
         </div>
       ) : null}
-      {estado.fase === "lista" && estado.items.length === 0 ? <p className="rs-vacio rs-vacio--ok">Todo resuelto acá. No queda nadie en esta lista.</p> : null}
+      {estado.fase === "lista" && estado.items.length === 0 ? (
+        estado.total === 0 ? <p className="rs-vacio rs-vacio--ok">No queda nadie en esta lista.</p>
+          : <p className="rs-vacio" role="alert">No pude comprobar los pendientes. Actualizá la lista.</p>
+      ) : null}
       {estado.fase === "lista" && estado.items.length > 0 ? (
         <>
           <ul className="rs-lista__items">
@@ -130,7 +133,7 @@ function Item({ it, clave, alQuitar }: { it: ItemLista; clave: ClaveLista; alQui
     if (await llamar(`/api/oportunidades/${it.oportunidadId}`, { accion: "perder", motivo: texto.trim() })) alQuitar(it.id, `Descartado: ${it.nombre}. Queda en Descartados con su motivo; no se borró nada.`);
   }
   async function confirmarDerivar() {
-    if (await llamar(`/api/oportunidades/${it.oportunidadId}`, { accion: "derivar", destinatario: texto.trim() || undefined })) alQuitar(it.id, `Derivado: ${it.nombre}.`);
+    if (await llamar(`/api/oportunidades/${it.oportunidadId}`, { accion: "derivar", destinatario: texto.trim() || undefined })) alQuitar(it.id, `Derivación registrada para ${it.nombre}. No se envió ningún mensaje.`);
   }
 
   return (
@@ -155,7 +158,7 @@ function Item({ it, clave, alQuitar }: { it: ItemLista; clave: ClaveLista; alQui
           ) : null}
           {clave === "sinDerivar" && puedeAccionar ? (
             <button type="button" className="rs-btn" onClick={() => { setModo("derivar"); setTexto(""); setError(null); }}>
-              Derivar<span className="sr-only"> a {it.nombre}</span>
+              Registrar derivación<span className="sr-only"> de {it.nombre}</span>
             </button>
           ) : null}
           {puedeAccionar ? (
@@ -173,9 +176,9 @@ function Item({ it, clave, alQuitar }: { it: ItemLista; clave: ClaveLista; alQui
       ) : (
         <div className="rs-item__form">
           <label htmlFor={idCampo} className="rs-etq">
-            {modo === "descartar" ? "¿Por qué lo descartás? (queda registrado)" : "¿A quién lo derivás? (opcional)"}
+            {modo === "descartar" ? "¿Por qué lo descartás? (queda registrado)" : "¿A quién se lo pasaste? (opcional). Solo queda registrado."}
           </label>
-          <input id={idCampo} className="rs-input" value={texto} maxLength={300} onChange={(e) => setTexto(e.target.value)} autoFocus placeholder={modo === "descartar" ? "Ej.: ya tiene abogado" : "Ej.: Dra. Pérez"} />
+          <input id={idCampo} className="rs-input" value={texto} maxLength={modo === "derivar" ? 200 : 300} onChange={(e) => setTexto(e.target.value)} autoFocus placeholder={modo === "descartar" ? "Ej.: ya lo resolvió" : "Nombre o equipo"} />
           <div className="rs-item__acciones">
             <button type="button" className="rs-btn rs-btn--jarvis" disabled={ocupado} onClick={modo === "descartar" ? confirmarDescarte : confirmarDerivar}>
               {ocupado ? "Guardando…" : modo === "descartar" ? "Confirmar descarte" : "Confirmar derivación"}

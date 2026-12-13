@@ -1,5 +1,6 @@
 "use client";
 
+import { tomarBorrador } from "@/lib/cerebro/traspaso";
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -152,6 +153,13 @@ export function ChatAsistenteGeneral({
   const lista = useRef<HTMLDivElement>(null);
   const entrada = useRef<HTMLTextAreaElement>(null);
   const ids = useId();
+  useEffect(() => {
+    if (ruta !== "/asistente") return;
+    const borrador = tomarBorrador("Jarvis");
+    if (!borrador) return;
+    setTexto(borrador.texto);
+    entrada.current?.focus();
+  }, [ruta]);
   // Planes de campañas que quedaron sin confirmar, a medio hacer o con un paso que falló
   // (por ejemplo, si se cerró la pestaña o la sesión a mitad): se pueden retomar acá.
   const [pendientes, setPendientes] = useState<Propuesta[]>([]);

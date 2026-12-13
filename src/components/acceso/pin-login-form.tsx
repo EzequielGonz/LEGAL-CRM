@@ -2,8 +2,6 @@
 
 import { useState } from "react";
 import { MarcaPanel } from "@/components/ui/marca-panel";
-import { Paralaje } from "@/components/vivo/paralaje";
-import { Cartel } from "@/components/vivo/cartel";
 
 export function PinLoginForm({ configured, next }: { configured: boolean; next: string | null }) {
   const [pin, setPin] = useState("");
@@ -58,21 +56,12 @@ export function PinLoginForm({ configured, next }: { configured: boolean; next: 
       className={`pin-tarjeta${sacudir ? " pin-sacudida" : ""}${saliendo ? " vv-saliendo" : ""}`}
       aria-busy={loading}
     >
-      {/* Vuelta 6: escena parallax en capas con el logo que se dibuja (trazo animado). */}
-      <Paralaje compacta className="vv-ingreso-escena">
-        <span className="vv-logo-trazo">
-          <MarcaPanel animada />
-          <svg className="vv-trazo" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-            <rect x="2" y="2" width="96" height="96" rx="24" pathLength={1} vectorEffect="non-scaling-stroke" />
-          </svg>
-        </span>
-      </Paralaje>
-      <div className="mb-6 flex flex-col items-center text-center">
-        {/* 22/11: rótulo mono como /cerebro, arriba del título. */}
-        <p className="pin-kicker mb-2">Acceso privado · 4 perfiles</p>
-        <Cartel como="h1" tamano="l" texto="Panel [central]" retrasoMs={250} className="pin-titulo" />
-        <p className="pin-bajada mt-1.5 text-sm">Ingresá el PIN del panel para entrar.</p>
-      </div>
+      <header className="ingreso-marca">
+        <MarcaPanel className="ingreso-isotipo" animada />
+        <p className="pin-kicker">Acceso privado</p>
+        <h1>Panel central</h1>
+        <p className="pin-bajada">Ingresá tu PIN para continuar.</p>
+      </header>
 
       {!configured ? (
         <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">

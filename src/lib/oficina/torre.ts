@@ -343,6 +343,30 @@ export function nombreCompleto(a: Pick<AgenteTorre, "nombre" | "rubro">): string
   return a.rubro ? `${a.nombre} · ${marcaDe(a.rubro).nombre}` : a.nombre;
 }
 
+export const FILTROS_AGENTES = {
+  todos: "Todos",
+  activos: "En actividad",
+  auditoria: "En auditoría",
+  pedidos: "Reciben pedidos",
+} as const;
+
+export type FiltroAgentes = keyof typeof FILTROS_AGENTES;
+
+/** Un resultado por puesto, sin multiplicar por ayudantes ni buscar dentro de tareas privadas. */
+export function buscarAgentes(agentes: readonly AgenteTorre[], texto: string, filtro: FiltroAgentes): AgenteTorre[] {
+  const normalizar = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const palabras = normalizar(texto).trim().split(/\s+/).filter(Boolean);
+  const prioridad = { trabajando: 0, revisando: 0, esperando_ok: 1, en_pausa: 2 };
+  return agentes.filter((a) => {
+    if (filtro === "activos" && prioridad[a.estado] !== 0) return false;
+    if (filtro === "auditoria" && a.estado !== "esperando_ok") return false;
+    if (filtro === "pedidos" && !a.area) return false;
+    if (!palabras.length) return true;
+    const ficha = normalizar([nombreCompleto(a), a.rol, pisoTorre(a.piso).nombre, a.area, a.rubro?.replaceAll("_", " "), a.sede === "edificio" ? "Torre" : "Oficina de apoyo"].join(" "));
+    return palabras.every((palabra) => ficha.includes(palabra));
+  }).sort((a, b) => prioridad[a.estado] - prioridad[b.estado] || Number(!!b.area) - Number(!!a.area));
+}
+
 /** El agente con la forma que esperan las respuestas rápidas del chat del edificio. */
 export function agenteParaChat(a: AgenteTorre): AgenteEmpresa {
   return {

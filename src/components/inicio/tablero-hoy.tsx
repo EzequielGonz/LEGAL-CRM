@@ -338,6 +338,8 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
     campana: camp ? { texto: chipCampana.texto, href: chipCampana.href ?? baseCampanas, tono: chipCampana.tono as any } : null,
     sinLinea: lineasActivas.length === 0 && !lineasWasender.some((l) => l.estado === "connected" && l.habilitada) ? { href: hrefLineas } : null,
   });
+  // Se conserva el orden de la cola de Hoy. Los pendientes sin chat siguen en la lista completa.
+  const chatRapido = decidir.some((f) => f.enLugar === "esperan") ? quienes.lista?.find((p) => p.conversationId)?.conversationId : null;
   const resultados = (ver: string) => `/resultados?perfil=${slug}&ver=${ver}&periodo=semana`;
   const cifrasSemana: CifraSemana[] = [
     { clave: "contactados", nombre: "Contactados", valor: semana?.contactados ?? null, href: resultados("contactados") },
@@ -352,6 +354,7 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
         slug,
         saludo,
         frases: frasesDeHoy(conteos),
+        chatRapido: chatRapido ? conVolver(enlaceConversacion(slug, chatRapido), aqui) : null,
         decidir,
         recordatorios: recordatoriosHoy,
         recordatoriosSinMigracion,

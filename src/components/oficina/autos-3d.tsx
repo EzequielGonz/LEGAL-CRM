@@ -181,7 +181,16 @@ function useFlota(modelo: ModeloAuto) {
     ];
     const luz = (l: Forma["faros"][number]) => new THREE.Matrix4().makeScale(0.06, l.h, l.w).setPosition(l.x, l.y, l.z);
     const faros = f.faros.map(luz);
+    const pilotos = f.pilotos.map(luz);
+    // Tercera luz de freno y ópticas envolventes, en las mismas instancias de la flota.
+    pilotos.push(new THREE.Matrix4().makeScale(0.035, 0.024, 0.48).setPosition(-frente, deportivo ? 0.808 : 0.839, 0));
     for (const lado of [-1, 1]) {
+      pilotos.push(new THREE.Matrix4().makeRotationY(lado * 0.59).scale(new THREE.Vector3(0.18, 0.046, 0.045)).setPosition(-frente - 0.065, 0.71, lado * 0.767));
+      if (deportivo) {
+        // Difusor trasero acanalado y doble toma lateral inclinada.
+        for (const z of [0.13, 0.38, 0.63]) detalles.push(new THREE.Matrix4().makeScale(0.37, 0.115, 0.034).setPosition(2.1, 0.263, lado * z));
+        for (const x of [0.63, 0.74]) detalles.push(new THREE.Matrix4().makeRotationZ(-0.34).scale(new THREE.Vector3(0.063, 0.294, 0.067)).setPosition(x, 0.548, lado * 0.922));
+      }
       // Faldones, tomas de aire y una firma de luz que dobla hacia el guardabarros.
       detalles.push(new THREE.Matrix4().makeScale(1.91, 0.065, 0.1).setPosition(0, 0.18, lado * 0.83));
       detalles.push(new THREE.Matrix4().makeScale(0.055, 0.078, 0.17).setPosition(frente, deportivo ? 0.275 : 0.43, lado * 0.54));
@@ -196,7 +205,7 @@ function useFlota(modelo: ModeloAuto) {
       radios,
       detalles,
       faros,
-      pilotos: f.pilotos.map(luz),
+      pilotos,
       identidad: [new THREE.Matrix4()],
     };
   }, [modelo]);

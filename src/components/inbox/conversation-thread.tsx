@@ -1,5 +1,7 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+import { AyudaChat } from "@/components/inbox/ayuda-chat";
 import { Boton, clasesBoton } from "@/components/premium/boton";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { estadoDeVentana, type EstadoVentana } from "@/lib/inbox/ventana-24h";
@@ -93,10 +95,28 @@ export function ConversationThread({
   /** Ficha compartida (la misma que en Prospectos), renderizada en el servidor. */
   ficha?: React.ReactNode;
 }) {
+  const router = useRouter();
   const [messages, setMessages] = useState<ThreadMessage[]>(initialMessages as ThreadMessage[]);
   const [aiOn, setAiOn] = useState(aiEnabled);
+  const [cambiandoIA, setCambiandoIA] = useState(false);
+  const [errorIA, setErrorIA] = useState<string | null>(null);
+  useEffect(() => setAiOn(aiEnabled), [aiEnabled]);
   // 4/12: en pantallas de menos de 1280 px la ficha se abre encima del chat con un botón.
   const [fichaAbierta, setFichaAbierta] = useState(false);
+  const abrirFicha = useRef<HTMLButtonElement>(null);
+  const cerrarFicha = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!fichaAbierta) return;
+    const botonFicha = abrirFicha.current;
+    const pantalla = window.matchMedia("(min-width: 1280px)");
+    const alAmpliar = () => { if (pantalla.matches) setFichaAbierta(false); };
+    pantalla.addEventListener("change", alAmpliar);
+    cerrarFicha.current?.focus();
+    return () => {
+      pantalla.removeEventListener("change", alAmpliar);
+      if (!pantalla.matches) botonFicha?.focus();
+    };
+  }, [fichaAbierta]);
   const [ahoraMs, setAhoraMs] = useState<number | null>(null);
   useEffect(() => {
     setAhoraMs(Date.now());
@@ -159,7 +179,7 @@ export function ConversationThread({
   }, [messages.length]);
 
   async function handleSend() {
-    if ((!draft.trim() && !archivo) || sending) return;
+    if ((!draft.trim() && !archivo) || sending || cambiandoIA || ventana.cerrada) return;
     setSending(true);
     setSendError(null);
     try {
@@ -208,6 +228,11 @@ export function ConversationThread({
       await traerNuevos();
       // Después de enviar vienen los «Entregado / Leído»: el sondeo vuelve al ritmo rápido.
       despertarSondeo();
+      if (aiOn) router.refresh();
+    } catch {
+      setSendError("No pude confirmar el envío. Revisá el chat antes de volver a enviar.");
+      void leerEstadoBot();
+      void traerNuevos();
     } finally {
       setSending(false);
     }
@@ -225,15 +250,32 @@ export function ConversationThread({
   }
 
   async function toggleAi() {
+    if (cambiandoIA || sending) return;
     const next = !aiOn;
-    setAiOn(next);
-    await fetch(`/api/conversations/${conversationId}/toggle-ai`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ai_enabled: next }),
-    });
+    setCambiandoIA(true);
+    setErrorIA(null);
+    try {
+      const res = await fetch(`/api/conversations/${conversationId}/toggle-ai`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ai_enabled: next }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        setErrorIA(data?.error ?? "No se pudo cambiar quién atiende. Volvé a intentarlo.");
+        return;
+      }
+      setAiOn(next);
+      router.refresh();
+    } catch {
+      setErrorIA("No pude confirmar quién atiende. Revisá la conexión y actualizá el chat.");
+      await leerEstadoBot();
+    } finally {
+      setCambiandoIA(false);
+    }
   }
 
+  const perfil = contact.area === "civil" || contact.area === "penal" ? "juridico" : contact.area;
   const visibles = messages.filter((m) => !m.duplicate_of);
   // 4/12 · auditoría: aviso cuando pasaron más de 24 h del último mensaje de la persona.
   // Se calcula en el navegador (después de montar) para que el servidor y el cliente no difieran por la hora.
@@ -246,7 +288,7 @@ export function ConversationThread({
     // se leía por una ventana de 173 px con dos desplazamientos. Ahora el hilo es lo único que se desplaza y ocupa todo
     // el alto; la ficha va al lado recién desde 1280 px y, en pantallas más chicas, se abre con «Ver ficha».
     <div ref={raizRef} className="cc cc-marco-chat relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden xl:flex-row">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div inert={fichaAbierta} className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="chat-cabecera cc-cabecera-chat flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3 sm:px-5">
           <div className="min-w-0">
             <p className="text-sm font-semibold text-slate-900 [overflow-wrap:anywhere]">
@@ -264,7 +306,7 @@ export function ConversationThread({
               <SourceBadge source={contact.source} />
             </span>
             <Pastilla estado={aiOn ? "ok" : "atencion"}>{aiOn ? "Atiende el agente IA" : "Responde una persona"}</Pastilla>
-            <button type="button" onClick={() => setFichaAbierta((v) => !v)} aria-expanded={fichaAbierta} aria-controls="cc-panel-ficha" className={`cc-ver-ficha ${clasesBoton("secundario", "sm")}`}>
+            <button type="button" ref={abrirFicha} onClick={() => setFichaAbierta(true)} aria-expanded={fichaAbierta} aria-controls="cc-panel-ficha" className={`cc-ver-ficha ${clasesBoton("secundario", "sm")}`}>
               {fichaAbierta ? "Cerrar ficha" : "Ver ficha"}
             </button>
           </div>
@@ -272,6 +314,7 @@ export function ConversationThread({
 
         {/* 15/11 (accesibilidad): los mensajes nuevos se anuncian a los lectores de pantalla. */}
         <div role="log" aria-live="polite" aria-label="Mensajes" tabIndex={0} className="cc-hilo flex-1 space-y-3 overflow-y-auto bg-slate-50 p-3 sm:p-5">
+          {visibles.length === 0 ? <p className="text-sm text-slate-600">Todavía no hay mensajes en esta conversación.</p> : null}
           {visibles.map((m, i) => {
             // Separador de día y cola de la burbuja solo en la primera de cada tanda (presentación).
             const previo = i > 0 ? visibles[i - 1] : null;
@@ -356,13 +399,15 @@ export function ConversationThread({
         </div>
 
         <div className="chat-compositor cc-compositor border-t border-slate-200 bg-white p-3">
-          <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-700">
-            <label className="tactil flex cursor-pointer items-center gap-2">
-              <input type="checkbox" checked={aiOn} onChange={toggleAi} className="h-4 w-4" />
-              Agente IA activo en esta conversación
+          <div className="cc-atencion">
+            <label title="Cambia quién responde en este chat">
+              <input type="checkbox" checked={aiOn} disabled={cambiandoIA || sending} onChange={toggleAi} className="h-4 w-4" />
+              {cambiandoIA ? "Guardando…" : "Agente IA"}
             </label>
-            <span className="hidden text-xs text-slate-600 xl:inline">{aiOn ? "Si escribís vos, el agente se apaga en este chat." : "Responde una persona; el agente no escribe."}</span>
+            {aiOn ? <span className="hidden xl:inline">Al enviar, tomás el chat.</span> : null}
+            {!ventana.cerrada && visibles.length > 0 ? <AyudaChat perfil={perfil} id={conversationId} accion="responder" /> : null}
           </div>
+          {errorIA && <p role="alert" className="mb-2 text-sm font-medium text-red-700">{errorIA}</p>}
           {archivo && (
             <p className="cc-adjunto mb-2 flex items-center gap-2 text-xs text-slate-700">
               Adjunto: {archivo.name}
@@ -403,13 +448,14 @@ export function ConversationThread({
             <input
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleSend()}
+              readOnly={sending || ventana.cerrada}
+              onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && handleSend()}
               placeholder={
                 ventana.cerrada
                   ? "Ventana cerrada: reabrí con una plantilla para que llegue"
                   : aiOn
-                    ? "Escribir desactiva el agente IA para esta conversación..."
-                    : "Escribir un mensaje como administrador..."
+                    ? "Al enviar, tomás el chat…"
+                    : "Escribí un mensaje…"
               }
               aria-label="Mensaje"
               className="cc-campo min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
@@ -419,9 +465,9 @@ export function ConversationThread({
                 <path d="m20.5 11.5-8.1 8.1a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8" />
               </svg>
               <span className="sr-only">Adjuntar foto, video o PDF</span>
-              <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/3gpp,video/quicktime,application/pdf,.pdf" className="sr-only" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />
+              <input ref={fileRef} type="file" disabled={sending || ventana.cerrada} accept="image/jpeg,image/png,image/webp,video/mp4,video/3gpp,video/quicktime,application/pdf,.pdf" className="sr-only" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />
             </label>
-            <Boton variante={ventana.aviso ? "secundario" : "primario"} onClick={handleSend} deshabilitado={!draft.trim() && !archivo} cargando={sending}>
+            <Boton variante={ventana.aviso ? "secundario" : "primario"} onClick={handleSend} deshabilitado={cambiandoIA || ventana.cerrada || (!draft.trim() && !archivo)} cargando={sending}>
               {sending ? "Enviando…" : "Enviar"}
             </Boton>
           </div>
@@ -430,9 +476,28 @@ export function ConversationThread({
 
       <div
         id="cc-panel-ficha"
+        role={fichaAbierta ? "dialog" : "region"}
+        aria-label="Ficha del contacto"
+        onKeyDown={(e) => {
+          if (!fichaAbierta || e.defaultPrevented || (e.target as HTMLElement).closest("dialog[open]")) return;
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            setFichaAbierta(false);
+          }
+          if (e.key !== "Tab") return;
+          const controles = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(
+            "a[href], button, input, select, textarea, summary, [tabindex='0']"
+          )).filter((el) => el.tabIndex >= 0 && !el.matches(":disabled") && el.getClientRects().length > 0);
+          const primero = controles[0];
+          const ultimo = controles.at(-1);
+          if (primero && ultimo && document.activeElement === (e.shiftKey ? primero : ultimo)) {
+            e.preventDefault();
+            (e.shiftKey ? ultimo : primero).focus();
+          }
+        }}
         className={`cc-panel-ficha ${fichaAbierta ? "block" : "hidden"} absolute inset-y-0 right-0 z-20 w-full max-w-sm overflow-y-auto border-l border-slate-200 bg-white p-4 shadow-2xl xl:static xl:z-auto xl:block xl:w-80 xl:max-w-none xl:shrink-0 xl:shadow-none`}
       >
-        <button type="button" onClick={() => setFichaAbierta(false)} className={`cc-ver-ficha mb-3 ${clasesBoton("fantasma")}`}>
+        <button type="button" ref={cerrarFicha} onClick={() => setFichaAbierta(false)} className={`cc-ver-ficha mb-3 ${clasesBoton("fantasma")}`}>
           Cerrar ficha y volver al chat
         </button>
         {ficha && <div className="mb-5">{ficha}</div>}

@@ -16,7 +16,9 @@ import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { perfilDeRubro } from "@/lib/jarvis/alcance";
 import { leerAprendido } from "@/lib/cerebro/conocimiento-servidor";
 import { resumenSemanaEnMemoria } from "@/lib/asistente/semana-cache";
-import { armarNucleo, type FuentesNucleo, type MapaNucleo, type NucleoArmado } from "./armar";
+import { bloqueDeReferencias, pideCodigo, referenciasMapa } from "./vinculos";
+import { indiceDelProyecto } from "./indice-servidor";
+import { armarNucleo, limiteEfectivo, type FuentesNucleo, type MapaNucleo, type NucleoArmado } from "./armar";
 import { leerBitacora } from "./bitacora-servidor";
 import type { Pieza } from "./bitacora";
 
@@ -43,14 +45,8 @@ function leerArchivo(relativo: string): string | null {
 
 /** Del índice del mapa, solo cuántas entradas tiene y cuándo se generó. */
 function leerMapa(): MapaNucleo | null {
-  const crudo = leerArchivo("cerebro/mapa-indice/indice.json");
-  if (!crudo) return null;
-  try {
-    const j = JSON.parse(crudo) as { generado?: unknown; entradas?: unknown };
-    return { entradas: Array.isArray(j.entradas) ? j.entradas.length : null, generado: typeof j.generado === "string" ? j.generado : null };
-  } catch {
-    return { entradas: null, generado: null };
-  }
+  const indice = indiceDelProyecto();
+  return indice ? { entradas: indice.entradas.length, generado: indice.generado } : null;
 }
 
 function conTiempo<T>(p: Promise<T>, siFalla: T): Promise<T> {
@@ -97,6 +93,7 @@ async function leerFuentes(perfil: SlugPerfil | null, hasta: string | null): Pro
  */
 export interface OpcionesNucleo {
   para: Pieza;
+  consulta?: string;
   perfil?: unknown;
   limite?: number | null;
   hasta?: string | null;
@@ -127,5 +124,16 @@ export async function nucleoDelCerebro(p: OpcionesNucleo): Promise<NucleoArmado>
  * error: en el peor caso devuelve "".
  */
 export async function contextoDelCerebro(p: OpcionesNucleo): Promise<string> {
-  return (await nucleoDelCerebro(p)).texto;
+  const base = await nucleoDelCerebro(p);
+  // La caché compartida contiene solo el núcleo. Las referencias se resuelven por turno,
+  // sin incluir el pedido en las claves y sin quitar lugar a las órdenes.
+  if (!p.consulta || !pideCodigo(p.consulta)) return base.texto;
+  const mapa = indiceDelProyecto();
+  if (!mapa) return base.texto;
+  const inicio = base.bloques.at(-1)?.id === "mapa" ? base.texto.lastIndexOf("### Mapa del código\n") : -1;
+  const prefijo = inicio < 0 ? base.texto : base.texto.slice(0, inicio).trimEnd();
+  const espacio = Math.min(570, limiteEfectivo(p.para, p.limite) - prefijo.length - 2);
+  if (espacio < 115) return base.texto;
+  const pistas = bloqueDeReferencias(referenciasMapa(mapa.entradas, p.consulta, perfilDe(p.perfil)), espacio);
+  return pistas ? [prefijo, pistas].filter(Boolean).join("\n\n") : base.texto;
 }

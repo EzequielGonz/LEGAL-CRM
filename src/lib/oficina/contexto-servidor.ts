@@ -17,7 +17,7 @@ import { contextoDelCerebro } from "@/lib/cerebro/nucleo/contexto-servidor";
 export async function contextoParaGemini(titulo: string, pedido: string, quien: { para?: "oficina" | "empresa"; rubro?: unknown } = {}): Promise<string> {
   // Orden 22 (11/12): primero el núcleo común del Cerebro (órdenes, dueño, frentes, lo aprendido,
   // lo que hizo cada pieza, cifras y mapa), igual que el resto de las piezas; después lo de la tarea.
-  const nucleo = await contextoDelCerebro({ para: quien.para ?? "oficina", perfil: quien.rubro });
+  const nucleo = await contextoDelCerebro({ para: quien.para ?? "oficina", consulta: [titulo, pedido].join(" "), perfil: quien.rubro });
   let secciones: SeccionCerebro[] = [];
   try {
     secciones = seccionesDelCerebro();

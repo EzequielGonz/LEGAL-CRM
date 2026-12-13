@@ -28,7 +28,7 @@ export function SelectorModo(p: { modo: ModoColaboracion; onCambio: (m: ModoCola
   );
 }
 
-const NOMBRE_QUIEN: Record<PasoColaboracion["quien"], string> = { claude: "Claude", gemini: "Gemini" };
+const NOMBRE_QUIEN: Record<PasoColaboracion["quien"], string> = { claude: "Claude", gemini: "Gemini", openai: "OpenAI" };
 
 export function EquipoDelMensaje(p: {
   colaboracion: Colaboracion | null | undefined;
@@ -61,7 +61,7 @@ export function EquipoDelMensaje(p: {
       {!pasos.length && p.motivo ? <p className="cl-nota cl-equipo-motivo">{p.motivo}</p> : null}
       {propuesta ? (
         <details className="cl-pensar cl-propuesta">
-          <summary>Propuesta de Gemini (la revisó Claude)</summary>
+          <summary>Propuesta de Gemini</summary>
           <div className="cl-propuesta-texto">
             <Markdown texto={propuesta} />
           </div>

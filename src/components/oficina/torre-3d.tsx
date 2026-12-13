@@ -71,7 +71,8 @@ export interface Joystick {
 export interface LineaPiso {
   etiqueta: string;
   nombre: string;
-  detalle: string;
+  actividad: number;
+  auditoria: number;
 }
 
 export interface Torre3DProps {
@@ -703,6 +704,11 @@ function Carteles({
             ctx.fillStyle = PALETA.oro;
             ctx.font = `600 64px ${f}`;
             ctx.fillText("Directorio", 64, 112);
+            ctx.textAlign = "right";
+            ctx.font = `500 28px ${f}`;
+            ctx.fillText("ACTIVIDAD POR PISO", 960, 104);
+            ctx.textAlign = "left";
+            ctx.fillRect(64, 146, 896, 4);
             const filas = [...directorio].reverse();
             filas.forEach((d, i) => {
               const y = 220 + i * 100;
@@ -711,18 +717,19 @@ function Carteles({
               ctx.fillText(d.etiqueta, 64, y);
               ctx.fillStyle = PALETA.textoCartel;
               ctx.font = `500 44px ${f}`;
-              ctx.fillText(renglones(ctx, d.nombre, 520, 1)[0], 180, y);
+              ctx.fillText(d.nombre, 168, y, 440);
               ctx.fillStyle = PALETA.textoSuave;
-              ctx.font = `400 32px ${f}`;
+              ctx.font = `400 28px ${f}`;
               ctx.textAlign = "right";
-              ctx.fillText(renglones(ctx, d.detalle, 300, 1)[0], 960, y);
+              ctx.fillText(`${d.actividad} en actividad`, 960, y - 20, 320);
+              ctx.fillText(`${d.auditoria} en auditoría`, 960, y + 14, 320);
               ctx.textAlign = "left";
               ctx.fillStyle = PALETA.grafito;
               ctx.fillRect(64, y + 30, 896, 2);
             });
           })
       : null,
-    [f, piso, directorio.map((d) => d.detalle).join("|")],
+    [f, piso, directorio.map((d) => `${d.actividad}:${d.auditoria}`).join("|")],
   );
   const mesas = useTextura(
     f && planta.carteles.length
@@ -864,7 +871,18 @@ function Equipamiento({ piso, planta, mats, sombras, paraTuOk }: { piso: PisoTor
         monitores.push({ p: [mx, alto + 0.01, mz], s: [0.22, 0.02, 0.16], r: m.r });
         monitores.push({ p: [mx, alto + 0.15, mz + fz * 0.02], s: [0.05, 0.28, 0.05], r: m.r });
         monitores.push({ p: [mx, alto + 0.36, mz], s: [0.58, 0.36, 0.035], r: m.r });
-        pantallas.push({ p: [mx - fx * 0.02, alto + 0.36, mz - fz * 0.02], s: [0.54, 0.32, 0.01], r: m.r, c: colorPantalla(m.estado) });
+        // Panel oscuro con cabecera y dos líneas de conversación en los puestos activos.
+        if (m.estado !== "en_pausa") {
+          const linea = (x: number, y: number, ancho: number, tono: string) => pantallas.push({
+            p: [mx - fx * 0.024 + fz * x, alto + y, mz - fz * 0.024 - fx * x],
+            s: [ancho, 0.028, 0.006], r: m.r, c: tono,
+          });
+          linea(0, 0.47, 0.52, colorPantalla(m.estado));
+          linea(-0.08, 0.38, 0.32, PALETA.textoSuave);
+          linea(0.12, 0.3, 0.24, colorPantalla(m.estado));
+        } else {
+          pantallas.push({ p: [mx - fx * 0.02, alto + 0.36, mz - fz * 0.02], s: [0.54, 0.32, 0.01], r: m.r, c: colorPantalla(m.estado) });
+        }
       }
       if (m.estado === "esperando_ok") carpetas.push({ p: [m.x - fx * 0.05 - fz * 0.45, alto + 0.03, m.z - fz * 0.05 + fx * 0.45], s: [0.34, 0.04, 0.26], r: m.r + 0.2 });
     });

@@ -1,5 +1,6 @@
 "use client";
 
+import { tomarBorrador } from "@/lib/cerebro/traspaso";
 import type { EstadoEmpresa as EstadoMotor } from "@/lib/oficina/empresa/tipos";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MAX_PEDIDO, pareceDatoPersonal } from "@/lib/bandeja-claude";
@@ -133,6 +134,14 @@ export function Oficina({
     return () => clearInterval(id);
   }, []);
   const formulario = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const borrador = tomarBorrador("Oficina");
+    if (!borrador) return;
+    setSelector({ ...SELECTOR_INICIAL, opcion: borrador.perfil ?? "panel" });
+    setTexto(borrador.texto.slice(0, MAX_PEDIDO));
+    setCandidatos(1);
+    window.dispatchEvent(new Event("oficina:tarea"));
+  }, []);
   // Departamento elegido a mano; vacío = el de la sala abierta (o el Cerebro reparte).
   const [depto, setDepto] = useState<Area | "">("");
   const esperando = tareas.filter((t) => etapaDe(t) === "esperando_ok");

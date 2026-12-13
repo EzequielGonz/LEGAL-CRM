@@ -1,3 +1,5 @@
+import { responsablesDeCaptacion } from "@/lib/captacion/lista";
+import { responsableDeCierre } from "@/lib/inbox/atencion";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { indicadorPorClave, listarIndicador, rubroIdDe } from "@/lib/indicadores";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
@@ -42,12 +44,14 @@ export async function leerListaCorta(slug: SlugPerfil, clave: ClaveLista, ahora 
     }
     case "sinDerivar": {
       const r = await listarIndicador(rubroId, indicadorPorClave("captado_sin_derivar")!, { orden: "reciente" });
+      const filas = (r.filas ?? []).slice(0, MAX);
+      const cierres = await responsablesDeCaptacion(rubroId, filas.map((o: any) => o.id));
       return {
         total: r.total,
-        items: (r.filas ?? []).slice(0, MAX).map((o: any) => ({
+        items: filas.map((o: any) => ({
           id: o.id,
           nombre: nombreCorto(o.contacts?.full_name),
-          detalle: `Captado ${haceCuanto(o.captured_at ?? o.updated_at, ahora) ?? ""}`.trim(),
+          detalle: [`Cierre · ${responsableDeCierre(cierres.get(o.id))}`, haceCuanto(o.captured_at, ahora)].filter(Boolean).join(" · "),
           oportunidadId: o.id,
           conversationId: o.conversation_id ?? null,
           contactId: o.contact_id ?? null,

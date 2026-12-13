@@ -53,7 +53,9 @@ function Quieto({ texto }: { texto: string }) {
 function hayWebGL(): boolean {
   try {
     const c = document.createElement("canvas");
-    return Boolean(c.getContext("webgl2") || c.getContext("webgl"));
+    const gl = c.getContext("webgl2");
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return !!gl;
   } catch {
     return false;
   }
@@ -80,6 +82,7 @@ export function UniversoCerebro({ inicial, ahora }: { inicial: Universo; ahora: 
   const [resaltado, setResaltado] = useState<Elegible | null>(null);
   const [recientes, setRecientes] = useState<string[]>([]);
   const [aviso, setAviso] = useState("");
+  const [sinConexion, setSinConexion] = useState(false);
   const [reloj, setReloj] = useState(() => new Date(ahora));
   const escenario = useRef<HTMLDivElement>(null);
   const panelTit = useRef<HTMLHeadingElement>(null);
@@ -136,15 +139,20 @@ export function UniversoCerebro({ inicial, ahora }: { inicial: Universo; ahora: 
   useEffect(() => {
     if (!visible) return;
     let vivo = true;
+    const consulta = new AbortController();
+    let leyendo = false;
     const leer = async () => {
+      if (leyendo) return;
+      leyendo = true;
       try {
-        const r = await fetch("/api/cerebro/universo", { cache: "no-store" });
-        if (!r.ok) return;
+        const r = await fetch("/api/cerebro/universo", { cache: "no-store", signal: consulta.signal });
+        if (!r.ok) throw new Error("Lectura fallida");
         const j = (await r.json()) as Universo;
         if (!vivo) return;
         const anteriores = actual.current;
         const nuevas = ordenesNuevas(anteriores.ordenes, j.ordenes);
         actual.current = j;
+        setSinConexion(false);
         setUniverso(j);
         setReloj(new Date());
         if (nuevas.length && anteriores.ordenesDisponibles) {
@@ -153,15 +161,19 @@ export function UniversoCerebro({ inicial, ahora }: { inicial: Universo; ahora: 
           if (o) setAviso(`Nueva orden del Cerebro: «${o.titulo}», para ${FICHA_CUERPO[o.cuerpo].nombre}${o.rubro ? ` de ${NOMBRE_RUBRO[o.rubro]}` : ""}. ${o.estadoTexto}.`);
         }
       } catch {
-        /* sin red: queda lo último leído */
+        if (vivo) setSinConexion(true);
+      } finally {
+        leyendo = false;
       }
     };
+    if (Date.now() - reloj.getTime() >= CADA_MS) void leer();
     const id = window.setInterval(leer, CADA_MS);
     return () => {
       vivo = false;
+      consulta.abort();
       window.clearInterval(id);
     };
-  }, [visible]);
+  }, [visible, reloj]);
 
   const cambiarModo = (m: Modo) => {
     setModo(m);
@@ -180,8 +192,13 @@ export function UniversoCerebro({ inicial, ahora }: { inicial: Universo; ahora: 
     setOrdenFoco(orden);
     window.requestAnimationFrame(() => {
       // Desde una tarjeta de abajo el panel se abre en el escenario: se lo trae a la vista.
-      if (orden) escenario.current?.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-      panelTit.current?.focus({ preventScroll: !!orden });
+      const panel = panelTit.current?.closest("aside");
+      if (panel) {
+        const elegida = orden ? panel.querySelector<HTMLElement>("[data-foco]") : null;
+        panel.scrollTop = elegida ? Math.max(0, elegida.offsetTop - 72) : 0;
+        panelTit.current?.focus({ preventScroll: true });
+        panel.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      }
     });
   }, []);
   const cerrar = useCallback(() => {
@@ -225,7 +242,13 @@ export function UniversoCerebro({ inicial, ahora }: { inicial: Universo; ahora: 
   );
 
   const activa = visible && enPantalla;
-  const vivo = !quieto && !pausado && activa;
+  const foco = seleccion && seleccion !== "nucleo" ? cuerpoDe.get(seleccion as CuerpoUniverso["id"]) ?? planetaDe.get(seleccion as PlanetaUniverso["id"]) : null;
+  const accesos = [
+    { id: "oficina", nombre: "Oficina", dato: cuerpoDe.get("oficina")?.cifra, unidad: "Tareas abiertas" },
+    { id: "empresa", nombre: "Empresa", dato: universo.empresaEncendida == null ? null : universo.empresaEncendida ? "Activos" : "En pausa", unidad: "Turnos automáticos" },
+    { id: "campanas", nombre: "Campañas", dato: cuerpoDe.get("campanas")?.cifra, unidad: cuerpoDe.get("campanas")?.unidad ?? "En curso" },
+    { id: "bitacora", nombre: "Bitácora", dato: universo.bitacora?.length, unidad: "Notas recientes" },
+  ] as const;
 
   return (
     <section className="uv" aria-labelledby="uv-tit">
@@ -235,7 +258,7 @@ export function UniversoCerebro({ inicial, ahora }: { inicial: Universo; ahora: 
             El universo del Cerebro
           </h2>
           <p className="czf-ayuda">
-            En el centro decide el Cerebro; cada luz que viaja es una orden real hacia el órgano que la cumple. Tocá un astro para ver su detalle y sus órdenes.
+            Cada luz recorre el camino de una orden reciente. Elegí un rubro o un área para seguir sus órdenes y consultar los resultados.
           </p>
         </div>
         <div className="uv-modos" role="group" aria-label="Vista y movimiento del universo">
@@ -253,6 +276,23 @@ export function UniversoCerebro({ inicial, ahora }: { inicial: Universo; ahora: 
         </div>
       </div>
 
+      <div className="uv-actividad">
+        <div className="uv-decidio__cab">
+          <a href="/perfiles#central" className="uv-central">Centro de actividad <span aria-hidden="true">↗</span></a>
+          <span role="status" className="uv-lectura" data-error={sinConexion || undefined}>
+            {sinConexion ? "No se pudo actualizar · " : ""}Última lectura <time dateTime={reloj.toISOString()}>{cuandoCorto(reloj.toISOString(), reloj)} AR</time>
+          </span>
+        </div>
+        <div className="uv-accesos" role="group" aria-label="Ver actividad por área">
+          {accesos.map(({ id, nombre, dato, unidad }) => (
+            <button type="button" className="uv-fila" key={id} aria-pressed={seleccion === id} onClick={(e) => elegir(id, e.currentTarget)}>
+              <span className="uv-fila__nom">{nombre}</span>
+              <span className="uv-fila__cif">{dato == null ? "Sin dato" : typeof dato === "number" ? formatoNumero(dato) : dato}</span>
+              <span className="uv-fila__det">{unidad}</span>
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="uv-escenario" ref={escenario} data-modo={modo} data-panel={seleccion ? "abierto" : undefined}>
         {modo === "3d" ? (
           <>
@@ -276,9 +316,10 @@ export function UniversoCerebro({ inicial, ahora }: { inicial: Universo; ahora: 
               )}
             </div>
             <div className="uv-hud" aria-hidden="true">
-              <span className="uv-hud__vivo" data-vivo={vivo || undefined}>
+              <span className="uv-hud__vivo" data-vivo={!sinConexion && universo.ordenesDisponibles || undefined}>
                 <i />
-                {vivo ? "En vivo" : quieto ? "Quieto (reducir movimiento)" : pausado ? "Movimiento pausado" : "En pausa"} · {cuandoCorto(reloj.toISOString(), reloj)}
+                {!universo.ordenesDisponibles ? "Órdenes sin dato" : foco ? `${foco.nombre} · ${foco.ordenes.length ? "Órdenes recientes" : "Sin órdenes recientes"}` : "Órdenes recientes"}
+                {quieto || pausado ? " · Movimiento pausado" : ""}
               </span>
               <span className="uv-hud__ley">
                 <i data-t="orden" /> Orden en viaje <i data-t="frenada" /> Rechazada o falló <i data-t="apagado" /> Rubro apagado
@@ -295,9 +336,9 @@ export function UniversoCerebro({ inicial, ahora }: { inicial: Universo; ahora: 
         </aside>
       </div>
 
+      <UltimasOrdenes universo={universo} ahora={reloj} onElegir={elegir} />
       <QuienSabeQue />
       <ResumenArnes universo={universo} ahora={reloj} />
-      <UltimasOrdenes universo={universo} ahora={reloj} onElegir={elegir} />
 
       <p className="sr-only" role="status" aria-live="polite">
         {aviso}
@@ -418,6 +459,9 @@ function PanelAstro({
             {p.estadoTexto}
           </p>
           {p.motivo ? <p className="uv-panel__det">{p.motivo}</p> : null}
+          <a className="uv-ir" href={`/oficina?sector=bots&mesa=${p.id}#oficina`}>
+            Ver agentes de {p.nombre} en Captación <span aria-hidden="true">→</span>
+          </a>
           <p className="uv-panel__det">
             {p.salieron == null
               ? "Sin dato del arnés todavía."

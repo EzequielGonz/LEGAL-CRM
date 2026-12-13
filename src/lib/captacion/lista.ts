@@ -220,3 +220,16 @@ export async function listarInteresados(rubroId: string, pagina = 1): Promise<{ 
   }));
   return { filas, total: count ?? filas.length, migrada: true, error: null };
 }
+
+/** Ficha y pendientes de Hoy solo necesitan el rol del cierre, nunca el texto de la evidencia. */
+export async function responsablesDeCaptacion(rubroId: string, ids: string[]): Promise<Map<string, string>> {
+  const actores = new Map<string, string>();
+  if (!rubroId || !ids.length) return actores;
+  const s = createAdminClient();
+  const consulta = () => s.from("capture_events").select("opportunity_id, actor").eq("rubro_id", rubroId).in("opportunity_id", ids);
+  let resultado = await consulta().is("revoked_at", null);
+  // Antes de 0670 había un evento único y no existía la columna revoked_at.
+  if (resultado.error && faltaColumna(resultado.error) && /revoked_at/i.test(resultado.error.message)) resultado = await consulta();
+  for (const e of resultado.data ?? []) actores.set(e.opportunity_id, e.actor);
+  return actores;
+}

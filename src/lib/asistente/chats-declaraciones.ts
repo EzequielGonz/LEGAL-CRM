@@ -18,8 +18,8 @@ const persona = { type: "string", description: "Nombre o teléfono de la persona
 export const DECLARACIONES_CHATS = [
   {
     name: "buscar_chat",
-    description: "Busca el chat de una persona del perfil por nombre o teléfono y devuelve sus últimos mensajes, quién atiende (bot o persona) y el estado de captación. Solo lectura.",
-    parametersJsonSchema: { type: "object", properties: { persona }, required: ["persona"] },
+    description: "Busca el chat de una persona dentro del perfil por nombre, teléfono o referencia exacta chat:UUID y devuelve sus últimos mensajes, quién atiende (bot o persona) y el estado de captación. Solo lectura.",
+    parametersJsonSchema: { type: "object", properties: { persona: { ...persona, description: "Si el pedido incluye chat:UUID, usá esa referencia textual exacta. En otro caso, nombre o teléfono." } }, required: ["persona"] },
   },
   {
     name: "proponer_respuesta_chat",

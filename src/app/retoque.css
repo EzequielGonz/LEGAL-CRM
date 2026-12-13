@@ -847,3 +847,33 @@ html :is(.marco-panel, .cl-pagina, .sala-perfil) .pm-boton[aria-busy="true"] { c
   from { opacity: 0; transform: perspective(900px) translate3d(0, -4px, -4px); }
   to { opacity: 1; transform: none; }
 }
+
+/* Centro de trabajo. El motivo del ingreso se repite en la cabecera del panel. */
+.orbita-central { width: 100%; display: block; color: var(--e-oro-texto, #e8c985); pointer-events: none; }
+.central-sello { width: 100%; position: relative; display: grid; justify-items: center; }
+.central-sello .orbita-central { max-width: 32rem; color: #e8c985; }
+.central-sello .entrada-placas { align-self: end; display: flex; gap: 1rem; }
+.central-sello .entrada-placa { border: none; box-shadow: none; background: transparent; width: 22px; height: 24px; }
+.central-sello .entrada-placa__forma { scale: .52; }
+html main.entrada-ingreso .entrada-contenido { max-width: 62rem; gap: clamp(1rem, 4vw, 3rem); align-items: center; grid-template-columns: 1.2fr 1fr; }
+html .entrada-ingreso .pin-tarjeta { padding: clamp(1.5rem,4vw,2.65rem); background: #161a21; border: 1px solid #383c45; border-radius: 1.5rem; box-shadow: 0 24px 60px -32px rgb(0 0 0 / .7); }
+.ingreso-isotipo { display: block; width: 3rem; height: 3rem; margin-bottom: 1.5rem; }
+.ingreso-marca { margin-bottom: 1.75rem; }
+.ingreso-marca h1 { font-size: var(--t-2xl); line-height: 1.16; font-weight: 600; color: #f5f4f0; letter-spacing: -.035em; margin: .35rem 0 .55rem; }
+.ingreso-marca .pin-bajada { color: #c8cdd6; font-size: var(--t-base); }
+.entrada-ingreso .pin-tarjeta .pin-campo { min-height: 3.25rem; background: #0e1118; border: 1px solid #76808d; color: #f5f4f0; border-radius: .75rem; }
+.entrada-ingreso .pin-campo:focus-visible { outline: 2px solid #e8c985; outline-offset: 3px; }
+.entrada-ingreso .pin-tarjeta .pin-boton { min-height: 3rem; margin-top: 1.25rem; border-radius: .75rem; }
+@media (max-width: 740px) {
+  html main.entrada-ingreso .entrada-contenido { max-width: 26rem; grid-template-columns: minmax(0,1fr); gap: 0; }
+  .central-sello .orbita-central { width: min(14rem, 38vh); }
+  .central-sello .entrada-placas { display: none; }
+  .ingreso-isotipo { float: right; width: 2.5rem; height: 2.5rem; }
+}
+@media (max-height: 560px) and (max-width: 740px) { .central-sello { display: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .central .oc-eje { animation: giro-central 64s linear infinite; }
+  html:not([data-entrada-vista]) .central-sello .oc-eje { animation: entrada-eje 1.4s cubic-bezier(.17,.68,.23,1) both; }
+  @keyframes giro-central { to { transform: rotate(1turn); } }
+  @keyframes entrada-eje { from { opacity: 0; transform: scale(.72) rotate(-55deg); } }
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import { ATRIBUTO_ENTRADA, CLAVE_ENTRADA, PLACAS_ENTRADA, variablesEntrada } from "@/lib/entrada";
+import { OrbitaCentral } from "@/components/ui/orbita-central";
 import { useEntradaUnaVez } from "@/components/acceso/usar-entrada";
 
 /**
@@ -22,6 +23,8 @@ export function EntradaIngreso({ children }: { children: React.ReactNode }) {
   return (
     <main data-tema="neutro" className="lampara-escena entrada-ingreso" style={variablesEntrada() as React.CSSProperties}>
       <div className="entrada-contenido">
+        <div className="central-sello" aria-hidden="true">
+          <OrbitaCentral />
         <ul className="entrada-placas" aria-hidden="true">
           {Array.from({ length: PLACAS_ENTRADA }, (_, i) => (
             <li key={i} className={`entrada-placa entrada-placa--${i + 1}`} style={{ ["--i" as string]: i } as React.CSSProperties}>
@@ -29,6 +32,7 @@ export function EntradaIngreso({ children }: { children: React.ReactNode }) {
             </li>
           ))}
         </ul>
+        </div>
         <div className="lampara-tarjeta entrada-tarjeta">{children}</div>
       </div>
     </main>

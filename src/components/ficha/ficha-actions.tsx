@@ -62,9 +62,15 @@ export function FichaActions({
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [form, setForm] = useState<null | { accion: string; label: string; field: "nota" | "motivo" | "destinatario"; placeholder: string; extra?: Record<string, unknown> }>(null);
+  const [form, cambiarFormulario] = useState<null | { accion: string; label: string; field: "nota" | "motivo" | "destinatario"; placeholder: string; extra?: Record<string, unknown> }>(null);
   const [value, setValue] = useState("");
   const [value2, setValue2] = useState("");
+  // Una nota o una cita de captación nunca se reutiliza como destinatario al cambiar de acción.
+  function setForm(siguiente: typeof form) {
+    cambiarFormulario(siguiente);
+    setValue("");
+    setValue2("");
+  }
   const [detMotive, setDetMotive] = useState("desinteres");
   const [confirmaDevolver, setConfirmaDevolver] = useState(false);
   // El cambio de quién atiende se ve al instante; cuando llegan los datos nuevos del servidor, mandan ellos.
@@ -124,8 +130,6 @@ export function FichaActions({
         if (accion === "atencion") setAtiendeBot(payload.estado === "ia");
         setForm(null);
         setConfirmaDevolver(false);
-        setValue("");
-        setValue2("");
         router.refresh();
       }
     } catch {
@@ -148,7 +152,6 @@ export function FichaActions({
       if (!res.ok) setMsg({ ok: false, text: data.error ?? "No se pudo registrar." });
       else {
         setForm(null);
-        setValue("");
         router.refresh();
       }
     } finally {
@@ -311,13 +314,20 @@ export function FichaActions({
               ))}
             </select>
           )}
-          <input value={value} onChange={(e) => setValue(e.target.value)} placeholder={form.placeholder} className="tactil min-w-[14rem] flex-1 rounded-lg border border-slate-300 px-3 text-sm outline-none focus-gold" aria-label={form.placeholder} autoFocus />
+          {form.accion === "captar" ? (
+            <label className="grid w-full gap-2 text-sm">
+              ¿Qué dijo al pedir o aceptar el contacto?
+              <textarea rows={3} maxLength={1000} autoFocus value={value} onChange={(e) => setValue(e.target.value)} placeholder={form.placeholder} className="w-full min-w-0 rounded-lg border border-slate-300 p-3 text-base focus-gold" />
+            </label>
+          ) : (
+            <input value={value} onChange={(e) => setValue(e.target.value)} maxLength={form.accion === "derivar" ? 200 : undefined} placeholder={form.placeholder} className="tactil min-w-0 w-full rounded-lg border border-slate-300 px-3 text-base focus-gold" aria-label={form.placeholder} autoFocus />
+          )}
           {form.accion === "derivar" && (
             <input value={value2} onChange={(e) => setValue2(e.target.value)} placeholder="Nota (opcional)" className="tactil min-w-[10rem] flex-1 rounded-lg border border-slate-300 px-3 text-sm outline-none focus-gold" aria-label="Nota (opcional)" />
           )}
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || (form.accion === "captar" && !value.trim())}
             className="btn-gold-sm"
             onClick={() =>
               form.accion === "detener"
@@ -327,7 +337,7 @@ export function FichaActions({
           >
             {busy ? "Guardando…" : form.label}
           </button>
-          <button type="button" onClick={() => setForm(null)} className={btn}>
+          <button type="button" disabled={busy} onClick={() => setForm(null)} className={btn}>
             Cancelar
           </button>
         </div>

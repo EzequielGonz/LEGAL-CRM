@@ -14,6 +14,7 @@
  */
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { esSlugPerfil, marcaDe } from "@/lib/marca";
 import type { EstadoEmpresa as EstadoMotor } from "@/lib/oficina/empresa/tipos";
 import type { ResultadoEnvio } from "@/components/oficina/edificio-oficina";
 import { cargarConReintento, clasificarGPU, elegirModoInicial, type CalidadEscena } from "@/lib/oficina/capacidad";
@@ -25,6 +26,9 @@ import { colasDeTareas, type Area, type TareaOficina } from "@/lib/oficina/regla
 import {
   COLOR_ESTADO_AGENTE,
   ENTRADA_LOBBY,
+  FILTROS_AGENTES,
+  buscarAgentes,
+  type FiltroAgentes,
   ETIQUETA_ESTADO_AGENTE,
   PISOS_OFICINA,
   PISOS_TORRE,
@@ -164,6 +168,71 @@ function Punto({ estado }: { estado: AgenteTorre["estado"] }) {
   return <i className="tr-punto" aria-hidden="true" style={{ background: COLOR_ESTADO_AGENTE[estado] }} />;
 }
 
+/** Búsqueda local. El 3D queda en pausa y sólo se montan las filas que se van leyendo. */
+function DirectorioAgentes({ agentes, inicial, alAbrir, alIr, alCerrar }: {
+  inicial: string;
+  agentes: AgenteTorre[];
+  alAbrir: (id: string) => void;
+  alIr: ((piso: PisoTorreId) => void) | null;
+  alCerrar: () => void;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  const titulo = useId();
+  useDialogo(true, ref, alCerrar);
+  const [texto, setTexto] = useState(inicial);
+  const [filtro, setFiltro] = useState<FiltroAgentes>("todos");
+  const [tope, setTope] = useState(12);
+  const filas = useMemo(() => buscarAgentes(agentes, texto, filtro), [agentes, texto, filtro]);
+  return (
+    <aside ref={ref} className="tr-panel tr-cajon" data-abierto="true" role="dialog" aria-modal="true" aria-labelledby={titulo}>
+      <header className="tr-panel-cab">
+        <div>
+          <h2 id={titulo}>Agentes</h2>
+          <p className="tr-sec">Torre y Oficina de apoyo</p>
+        </div>
+        <button type="button" className="tr-btn tr-btn-sec" onClick={alCerrar}>Cerrar</button>
+      </header>
+      <div className="tr-panel-cuerpo tr-directorio">
+        <label className="tr-buscar">
+          Buscá por nombre, rubro, función o piso
+          <input type="search" data-foco placeholder="Ej. Captación VITA" value={texto}
+            onChange={(e) => { setTexto(e.target.value); setTope(12); }} />
+        </label>
+        <div className="tr-fila" role="group" aria-label="Filtrar agentes">
+          {(Object.keys(FILTROS_AGENTES) as FiltroAgentes[]).map((id) => (
+            <button key={id} type="button" className="tr-btn tr-btn-sec" aria-pressed={id === filtro}
+              onClick={() => { setFiltro(id); setTope(12); }}>{FILTROS_AGENTES[id]}</button>
+          ))}
+        </div>
+        <p role="status" className="tr-sec">
+          {filas.length ? `${filas.length} ${filas.length === 1 ? "puesto" : "puestos"} · Abrí la ficha para ver su tarea.` : "Sin coincidencias. Probá con otro nombre o filtro."}
+        </p>
+        <ul className="tr-resultados">
+          {filas.slice(0, tope).map((a) => {
+            const piso = pisoTorre(a.piso);
+            const ubicacion = `${SEDES[a.sede].corto} · ${piso.etiqueta} · ${piso.nombre}`;
+            return (
+              <li key={a.id}>
+                <button type="button" className="tr-piso-btn" onClick={() => alAbrir(a.id)}>
+                  <Punto estado={a.estado} />
+                  <span>
+                    <span className="tr-piso-nombre">{nombreCompleto(a)}</span>
+                    <span className="tr-sec">{ETIQUETA_ESTADO_AGENTE[a.estado]} · {a.area ? "Recibe pedidos" : "Solo consulta"}</span>
+                    <span className="tr-meta">{ubicacion}</span>
+                  </span>
+                </button>
+                {alIr && <button type="button" className="tr-btn tr-btn-sec" aria-label={`Ir al piso de ${nombreCompleto(a)}, ${ubicacion}`} onClick={() => alIr(a.piso)}>Ir al piso</button>}
+              </li>
+            );
+          })}
+        </ul>
+        {filas.length > tope && <button type="button" className="tr-btn tr-btn-sec" onClick={() => setTope(tope + 12)}>Ver más agentes</button>}
+        <a href="/perfiles#central" className="tr-btn tr-btn-sec">Centro de actividad</a>
+      </div>
+    </aside>
+  );
+}
+
 // --- Panel del agente -----------------------------------------------------------------------------
 
 interface Mensaje {
@@ -300,7 +369,16 @@ function PanelAgente({
                   }}
                   placeholder={`Ej.: ${agente.rubro ? "Revisá las últimas charlas del bot y marcá las respuestas flojas." : "Armame un borrador para la semana que viene."}`}
                 />
-                <p className="tr-meta">Va a la mesa de entrada de su sector. Antes de salir, lo vota el comité de auditoría.</p>
+                {agente.area === "bots" && (
+                  <button type="button" className="tr-btn tr-btn-sec" disabled={!!texto.trim() || enviando}
+                    onClick={() => {
+                      setTexto(`Revisá las conversaciones pendientes de ${nombre}. Agrupá las consultas por urgencia y prepará borradores de respuesta sin datos personales. No envíes mensajes.`);
+                      ref.current?.querySelector("textarea")?.focus();
+                    }}>
+                    Preparar pedido de seguimiento
+                  </button>
+                )}
+                <p className="tr-meta">El pedido va a la mesa de entrada del sector cuando lo mandás.</p>
                 <div className="tr-fila">
                   <button type="submit" className="tr-btn" disabled={enviando} aria-busy={enviando}>
                     {enviando ? "Mandando…" : "Mandar pedido"}
@@ -383,7 +461,7 @@ function PanelAscensor({
           Ir a {otra === "oficina" ? "la Oficina de apoyo" : "la Torre"}
         </button>
         <button type="button" className="tr-btn tr-btn-sec" onClick={alSalir}>
-          Salir a la costanera
+          Volver a la plaza
         </button>
       </div>
     </section>
@@ -566,7 +644,7 @@ function AvisoCerca({ cerca, piso, agentes, tactil, alInteractuar }: { cerca: Ce
   else if (cerca.tipo === "directorio") principal = "Ver el directorio de pisos";
   else if (cerca.tipo === "bitacora") principal = "Abrir la bitácora del Director";
   else if (cerca.tipo === "para-tu-ok") principal = "Ver el informe para el dueño";
-  else if (cerca.tipo === "salida") principal = "Salir a la costanera";
+  else if (cerca.tipo === "salida") principal = "Volver a la plaza";
   else {
     const arriba = pisoVecino(piso, 1);
     const abajo = pisoVecino(piso, -1);
@@ -606,13 +684,20 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
   const [cerca, setCerca] = useState<Cercania>(null);
   const [agenteAbierto, setAgenteAbierto] = useState<string | null>(null);
   const [ultimoAgente, setUltimoAgente] = useState<string | null>(null);
+  const [busqueda, setBusqueda] = useState<string | null>(null);
+  const buscando = busqueda !== null;
+  useEffect(() => {
+    if (sector !== "bots") return;
+    const mesa = new URLSearchParams(window.location.search).get("mesa");
+    if (esSlugPerfil(mesa)) setBusqueda(`Captación ${marcaDe(mesa).nombre}`);
+  }, [sector]);
   const [ascensor, setAscensor] = useState(false);
   const [cajon, setCajon] = useState<Cajon | null>(null);
   const [pestana, setPestana] = useState<Cajon>("ok");
   const [fundido, setFundido] = useState(false);
   const [anuncio, setAnuncio] = useState("");
   const [ayuda, setAyuda] = useState(true);
-  // Primero se ve de afuera (la costanera); con un sector pedido se entra directo.
+  // Primero se ven las dos sedes desde afuera; con un sector pedido se entra directo.
   const [vista, setVista] = useState<"exterior" | "interior">(() => (sector ? "interior" : "exterior"));
   const focoGuia = useRef<Guia | null>(null);
   const [visita, setVisita] = useState<Visita>(null);
@@ -673,12 +758,12 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
     () =>
       PISOS_TORRE.map((p) => {
         const r = resumenPiso(torre.agentes, p.id);
-        return { etiqueta: p.etiqueta, nombre: p.nombre, detalle: `${r.personas} personas · ${r.trabajando} trabajando` };
+        return { etiqueta: p.etiqueta, nombre: p.nombre, actividad: r.trabajando, auditoria: r.esperanOk };
       }),
     [torre.agentes],
   );
 
-  const algoAbierto = !!agenteAbierto || ascensor || !!cajon;
+  const algoAbierto = buscando || !!agenteAbierto || ascensor || !!cajon;
   const sedeActual = info.sede;
   const porSede = useMemo(() => {
     const n = { edificio: 0, oficina: 0 };
@@ -704,6 +789,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
   const lideres = useMemo(() => lideresDelTablero(filasTablero), [filasTablero]);
 
   const abrirCajon = useCallback((c: Cajon) => {
+    setBusqueda(null);
     setAgenteAbierto(null);
     setAscensor(false);
     setMenu(false);
@@ -711,6 +797,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
     setCajon(c);
   }, []);
   const abrirAgente = useCallback((id: string) => {
+    setBusqueda(null);
     setCajon(null);
     setAscensor(false);
     setAgenteAbierto(id);
@@ -769,7 +856,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
     setVuelo(null);
     setVisita(null);
     setVista("exterior");
-    setAnuncio("Estás afuera, en la costanera. Elegí la Torre o la Oficina.");
+    setAnuncio("Estás en la plaza. Elegí la Torre o la Oficina.");
   }, []);
   const visitar = useCallback((lugar: Visita) => {
     if (vuelo || algoAbierto || fundido) return;
@@ -778,7 +865,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
     focoGuia.current = null;
     navegando.current = true;
     setVisita(lugar);
-    setAnuncio(!lugar ? "Vista general de la costanera" : lugar === "plaza" ? "Plaza. Elegí con quién hablar." : `${lugar.nombre} · ${lugar.rol}`);
+    setAnuncio(!lugar ? "Vista general de las dos sedes" : lugar === "plaza" ? "Plaza. Elegí con quién hablar." : `${lugar.nombre} · ${lugar.rol}`);
   }, [vuelo, algoAbierto, fundido]);
   useEffect(() => {
     if (!navegando.current) return;
@@ -1034,7 +1121,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
           <ul>
             <li>
               <button type="button" aria-current={afuera ? "location" : undefined} onClick={salirAfuera}>
-                Ver de afuera (la costanera)
+                Ver las dos sedes desde afuera
               </button>
             </li>
             {(["edificio", "oficina"] as const).map((s) => (
@@ -1104,6 +1191,9 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
             <button type="button" className={totalOk > 0 ? "tr-btn" : "tr-btn tr-btn-sec"} onClick={() => abrirCajon("ok")}>
               {PESTANAS[0].texto}
               <span className="tr-cuenta">{totalOk}</span>
+            </button>
+            <button type="button" className="tr-btn tr-btn-sec" aria-haspopup="dialog" disabled={!!vuelo || fundido} onClick={() => { setMenu(false); setBusqueda(""); }}>
+              Agentes
             </button>
             {adentro && (
               <button type="button" className="tr-btn tr-btn-sec" onClick={() => setAscensor(true)}>
@@ -1279,6 +1369,13 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
         {anuncio}
       </p>
 
+      {buscando && <DirectorioAgentes
+        inicial={busqueda}
+        agentes={torre.agentes}
+        alAbrir={abrirAgente}
+        alIr={en3D ? (p) => { setBusqueda(null); irAPiso(p); } : null}
+        alCerrar={() => setBusqueda(null)}
+      />}
       <PanelAgente agente={agenteVisible} abierto={!!agenteAbierto} tareas={tareas} motor={motor} alCerrar={() => setAgenteAbierto(null)} alMandar={alMandarAAgente} />
       <PanelAscensor abierto={ascensor} actual={piso} agentes={torre.agentes} alElegir={(p) => irAPiso(p, "ascensor")} alCerrar={() => setAscensor(false)} alSalir={salirAfuera} />
       <CajonLateral abierto={!!cajon} pestana={pestana} alPestana={setPestana} alCerrar={() => setCajon(null)} contenido={contenidoCajon} paraTuOk={totalOk} />

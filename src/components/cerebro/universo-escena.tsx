@@ -433,8 +433,8 @@ const Astro = memo(function Astro({ a, reloj, seleccionado, resaltado, onElegir,
 const COLA = 16;
 const PERIODO = 9;
 
-function Cometas({ universo, reloj, recientes, quieto }: { universo: Universo; reloj: MutableRefObject<Reloj>; recientes: string[]; quieto: boolean }) {
-  const viajes = useMemo(() => viajesDe(universo.ordenes), [universo.ordenes]);
+function Cometas({ universo, seleccion, reloj, recientes, quieto }: Pick<PropsEscena, "universo" | "seleccion" | "recientes" | "quieto"> & { reloj: MutableRefObject<Reloj> }) {
+  const viajes = useMemo(() => viajesDe(universo.ordenes, 18, seleccion), [universo.ordenes, seleccion]);
   const orbitas = useMemo(() => {
     const m = new Map<string, Orbita>();
     universo.cuerpos.forEach((c) => m.set(c.id, c.orbita));
@@ -479,20 +479,19 @@ function Cometas({ universo, reloj, recientes, quieto }: { universo: Universo; r
       previo.current[i] = p;
       const destino = orbitas.get(v.hacia);
       const siguiente = v.luego ? orbitas.get(v.luego) : undefined;
+      // La posición de cada extremo es la misma para toda la estela en este cuadro.
+      if (destino) tmp.b.set(...posicionEn(destino, r.t));
+      if (siguiente) tmp.a.set(...posicionEn(siguiente, r.t));
       tmp.col.copy(v.fallo ? tmp.frenada : tmp.oro);
       for (let k = 0; k < COLA; k++) {
         const idx = i * COLA + k;
         const q = p - k * 0.0075;
         let visible = destino != null && q > 0;
         if (destino && visible) {
-          const [bx, by, bz] = posicionEn(destino, r.t);
-          tmp.b.set(bx, by, bz);
           if (q <= 0.5) {
             control(tmp.cero, tmp.b, 2.2, tmp.c);
             bezier(tmp.cero, tmp.c, tmp.b, facil(q / 0.5), tmp.p);
           } else if (siguiente && q <= 0.82) {
-            const [cx, cy, cz] = posicionEn(siguiente, r.t);
-            tmp.a.set(cx, cy, cz);
             control(tmp.b, tmp.a, 1.4, tmp.c);
             bezier(tmp.b, tmp.c, tmp.a, facil((q - 0.5) / 0.32), tmp.p);
           } else visible = false;
@@ -525,7 +524,14 @@ function ArcosQuietos({ viajes, orbitas }: { viajes: ReturnType<typeof viajesDe>
       const b = new THREE.Vector3(...posicionEn(o, T_QUIETO));
       const c = control(cero, b, 2.2, new THREE.Vector3());
       const curva = new THREE.QuadraticBezierCurve3(cero, c, b);
-      const g = new THREE.BufferGeometry().setFromPoints(curva.getPoints(48));
+      const puntos = curva.getPoints(48);
+      const planeta = v.luego && orbitas.get(v.luego);
+      if (planeta) {
+        const fin = new THREE.Vector3(...posicionEn(planeta, T_QUIETO));
+        const tramo = new THREE.QuadraticBezierCurve3(b, control(b, fin, 1.4, new THREE.Vector3()), fin);
+        puntos.push(...tramo.getPoints(32).slice(1));
+      }
+      const g = new THREE.BufferGeometry().setFromPoints(puntos);
       const m = new THREE.LineBasicMaterial({ color: v.fallo ? P.frenada : P.oro400, transparent: true, opacity: Math.max(0.25, 0.75 - i * 0.04), depthWrite: false });
       return [new THREE.Line(g, m)];
     });
@@ -752,7 +758,7 @@ export default function UniversoEscena(props: PropsEscena) {
       {astros.map((a) => (
         <Astro key={a.id} a={a} reloj={reloj} seleccionado={seleccion === a.id} resaltado={resaltado === a.id} onElegir={props.onElegir} onResaltar={props.onResaltar} etiqueta={props.etiqueta} />
       ))}
-      <Cometas universo={universo} reloj={reloj} recientes={recientes} quieto={quieto} />
+      <Cometas universo={universo} seleccion={seleccion} reloj={reloj} recientes={recientes} quieto={quieto} />
     </Canvas>
   );
 }

@@ -537,3 +537,26 @@ html[data-modo="oscuro"] .cc-campo { box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5
 @media (min-width: 1280px) {
   html .marco-panel .pm-boton.cc-ver-ficha { display: none; }
 }
+
+/* Atención del chat. El borrador y el interruptor comparten una fila también en teléfono. */
+.cc-atencion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+  font-size: var(--t-sm);
+  color: var(--e-texto-2);
+}
+.cc-atencion label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--e-texto);
+  cursor: pointer;
+}
+.cc-atencion label:has(:disabled) { cursor: wait; }
+.cc-atencion input:focus-visible { outline: 2px solid var(--e-aro-fuerte); outline-offset: 2px; }
+.cc-atencion .pm-boton { min-height: 44px; margin-inline-start: auto; padding-inline: 12px; font-size: var(--t-sm); }
+.cc-marco-chat .cc-compositor .cc-campo { font-size: var(--t-base); }

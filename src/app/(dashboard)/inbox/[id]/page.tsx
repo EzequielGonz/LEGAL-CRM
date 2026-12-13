@@ -54,6 +54,7 @@ export default async function ConversationPage(
         <EnlaceVolver volver={null} respaldo={listaInbox} textoRespaldo="Volver a la lista" className="tactil mb-2 inline-flex items-center gap-1.5 px-4 text-sm font-medium text-slate-700 hover:underline md:hidden" />
       )}
     <ConversationThread
+      key={conversation.id}
       conversationId={conversation.id}
       entroPor={via}
       aiEnabled={conversation.ai_enabled}
@@ -71,7 +72,7 @@ export default async function ConversationPage(
       ficha={
         // 15/11: la ficha llega aparte; el hilo se muestra sin esperarla.
         <Suspense fallback={null}>
-          <FichaSection contactId={contact.id} compact fullHref={fichaDe(contact.id, contact.area)} />
+          <FichaSection contactId={contact.id} chatAbierto={conversation.id} compact fullHref={fichaDe(contact.id, contact.area)} />
         </Suspense>
       }
     />

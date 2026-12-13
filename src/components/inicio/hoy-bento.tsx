@@ -29,6 +29,7 @@ export interface CifraSemana {
 export interface DatosHoyBento {
   slug: SlugPerfil;
   saludo: string;
+  chatRapido?: string | null;
   frases: [string, string?];
   decidir: FilaDecidir[];
   recordatorios: RecordatorioDeHoy[] | null;
@@ -85,6 +86,12 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
           <strong className="hy-saludo__hola">{d.saludo}.</strong> <span>{d.frases[0]}</span>
           {d.frases[1] ? <span> {d.frases[1]}</span> : null}
         </p>
+        <nav className="flex flex-wrap gap-2" aria-label="Atención">
+          {d.chatRapido ? (
+            <Boton href={d.chatRapido} prefetch={false} variante="secundario" title="Abrir el primer chat pendiente de respuesta">Abrir primer chat</Boton>
+          ) : null}
+          <Boton href={`/contactos/captados?perfil=${d.slug}`} prefetch={false} variante="fantasma">Ver cierres</Boton>
+        </nav>
       </header>
 
       <section id="hoy-decidir" aria-labelledby="hoy-decidir-t" className="scroll-mt-24" style={{ display: "grid" }}>

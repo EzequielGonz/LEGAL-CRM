@@ -446,8 +446,9 @@ export function armarUniverso(e: EntradaUniverso): Universo {
 }
 
 /** Las órdenes que hay que hacer viajar: las más nuevas primero, una por astro de destino a la vez. */
-export function viajesDe(ordenes: readonly OrdenUniverso[], tope = 18): { orden: string; hacia: IdCuerpo; luego: SlugPerfil | null; fallo: boolean }[] {
-  return ordenes.slice(0, tope).map((o) => ({ orden: o.id, hacia: o.cuerpo, luego: o.rubro, fallo: o.estado === "rechazada" || o.estado === "fallida" }));
+export function viajesDe(ordenes: readonly OrdenUniverso[], tope = 18, seleccion: IdAstro | null = null): { orden: string; hacia: IdCuerpo; luego: SlugPerfil | null; fallo: boolean }[] {
+  const visibles = seleccion ? ordenes.filter((o) => o.rubro === seleccion || o.cuerpo === seleccion || (seleccion === "directorio" && o.porDirectorio)) : ordenes;
+  return visibles.slice(0, tope).map((o) => ({ orden: o.id, hacia: o.cuerpo, luego: o.rubro, fallo: o.estado === "rechazada" || o.estado === "fallida" }));
 }
 
 /** Ids que llegaron en una lectura nueva y no estaban en la anterior (para el pulso y el aviso). */

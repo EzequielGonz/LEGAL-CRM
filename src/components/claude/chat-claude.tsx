@@ -10,11 +10,13 @@
  * búsqueda web opcional, dictado por voz, modelo (de la API de modelos) y esfuerzo.
  * Celular primero: una columna y la lista en un cajón.
  */
+import { tomarBorrador } from "@/lib/cerebro/traspaso";
 import { clasesBoton } from "@/components/premium/boton";
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ESFUERZOS, NOMBRE_ESFUERZO, type Esfuerzo } from "@/lib/claude/modelos";
 import { usdCorto } from "@/lib/claude/precios";
 import { MAX_ADJUNTOS, MAX_BYTES_ADJUNTOS, TEXTO_LIMITE_ADJUNTOS, TIPO_PDF, TIPO_TEXTO, TIPOS_IMAGEN, base64DeTexto, bytesDeBase64, formatoTamano, type AdjuntoMeta } from "@/lib/claude/adjuntos";
+import { impedimentoOpenAI, LIMITE_OPENAI } from "@/lib/claude/openai";
 import { MODO_POR_DEFECTO, leerModo, type AccionPropuesta, type Colaboracion, type ModoColaboracion, type PasoColaboracion } from "@/lib/claude/colaboracion";
 import { EXTENSIONES_DOCUMENTO, claseDeDocumento, tablasDeMarkdown } from "@/lib/claude/documentos";
 import { EquipoDelMensaje, SelectorModo } from "./colaboracion-claude";
@@ -186,7 +188,7 @@ function esSoporteVoz(): { dictado: boolean; lectura: boolean } {
 
 const claveDe = (p: { tipo: string; id: string }) => `${p.tipo}:${p.id}`;
 
-const INICIO_VACIO: InicioClaude = { entradas: [], bitacoraDisponible: false, aviso: null, usos: [] };
+const INICIO_VACIO: InicioClaude = { entradas: [], avisoOpenAI: "OpenAI sin configurar.", bitacoraDisponible: false, aviso: null, usos: [] };
 
 export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: boolean; inicio?: InicioClaude }) {
   const [estado, setEstado] = useState<EstadoClaude | null>(null);
@@ -255,10 +257,19 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
   const [modeloAgente, setModeloAgente] = useState("");
   const [preparando, setPreparando] = useState(false);
   const [resultadoPreparar, setResultadoPreparar] = useState<string[] | null>(null);
-  const tocado = useRef(false);
-  const pendienteAdjuntar = useRef(false);
-  // Inicio, perfiles y pestañas (12/12).
   const [perfil, setPerfil] = useState<PerfilClaude>(null);
+  const tocado = useRef(false);
+  useEffect(() => {
+    const borrador = tomarBorrador("Claude");
+    if (!borrador) return;
+    tocado.current = true;
+    setVista("chat");
+    setPerfil(borrador.perfil);
+    setTexto(borrador.texto);
+    entrada.current?.focus();
+  }, []);
+  const pendienteAdjuntar = useRef(false);
+  // Inicio y pestañas (12/12).
   const [pestanas, setPestanas] = useState<PestanaGuardada[]>([]);
   const [estadosPestana, setEstadosPestana] = useState<Record<string, EstadoPestana>>({});
   const [actividadAgente, setActividadAgente] = useState({ trabajando: false, pendientes: 0 });
@@ -275,7 +286,8 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
     setFecha(fechaLarga(new Date()));
     try {
       const pf = localStorage.getItem(PERFIL);
-      if (PERFILES_CLAUDE.some((x) => x.slug === pf)) setPerfil(pf as PerfilClaude);
+      // El perfil del borrador (incluido General) tiene prioridad sobre la última visita.
+      if (!tocado.current && PERFILES_CLAUDE.some((x) => x.slug === pf)) setPerfil(pf as PerfilClaude);
       setPestanas(leerPestanas(JSON.parse(localStorage.getItem(PESTANAS) ?? "[]")));
     } catch {
       /* nada guardado */
@@ -932,7 +944,7 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
   }
 
   // ---- Enviar, editar y volver a generar ----
-  async function ejecutar(a: { accion: "enviar" | "regenerar" | "editar"; texto: string; adjuntos?: AdjuntoLocal[]; mensajeId?: string; conexiones?: boolean; nuevo?: boolean }) {
+  async function ejecutar(a: { accion: "enviar" | "regenerar" | "editar"; texto: string; adjuntos?: AdjuntoLocal[]; mensajeId?: string; conexiones?: boolean; nuevo?: boolean; incluirOpenAI?: boolean }) {
     if (generando || bloqueado) return;
     setError(null);
     setAlFinal(true);
@@ -976,6 +988,7 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
           busquedaWeb: busquedaWeb && !esGeminiSel,
           conexiones: a.conexiones ?? conexiones,
           modo,
+          ...(a.incluirOpenAI === true ? { incluirOpenAI: true } : {}),
           instrucciones: instrucciones.trim() || null,
           estilo,
         }),
@@ -1052,7 +1065,7 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
     }
   }
 
-  function enviar() {
+  function enviar(incluirOpenAI = false) {
     const limpio = texto.trim();
     if ((!limpio && adjuntos.length === 0) || generando || bloqueado) return;
     const lista = adjuntos;
@@ -1060,7 +1073,7 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
     setAdjuntos([]);
     setAvisoAdjuntos(null);
     if (entrada.current) entrada.current.style.height = "auto";
-    void ejecutar({ accion: "enviar", texto: limpio, adjuntos: lista });
+    void ejecutar({ accion: "enviar", texto: limpio, adjuntos: lista, incluirOpenAI });
   }
 
   function reenviarEdicion(m: Mensaje) {
@@ -1252,9 +1265,17 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
   const conexionesLista: { nombre: string; ok: boolean | null; texto: string }[] = [
     { nombre: "Claude", ok: hayClave && estado?.hayClave !== false, texto: hayClave && estado?.hayClave !== false ? "Conectado" : "Falta la clave" },
     { nombre: "Gemini", ok: estado ? !!estado.gemini : null, texto: !estado ? "Consultando" : estado.gemini ? "Conectado" : "Sin configurar" },
+    { nombre: "OpenAI", ok: inicio.avisoOpenAI === null, texto: inicio.avisoOpenAI ?? "Opcional en Pensar juntos" },
     { nombre: "GitHub", ok: agente ? agente.hayTokenGithub : null, texto: !agente ? "Consultando" : agente.hayTokenGithub ? "Conectado" : "Falta el token" },
     { nombre: "Supabase", ok: inicio.bitacoraDisponible, texto: inicio.bitacoraDisponible ? "Conectado" : "Bitácora sin leer" },
   ];
+
+  const mostrarOpenAI = !esGeminiSel && modo === "juntos";
+  const bloqueoOpenAI = mostrarOpenAI && (
+    inicio.avisoOpenAI ??
+    (estado && !estado.gemini ? "Para sumar OpenAI hace falta Gemini." : null) ??
+    (texto.trim() || adjuntos.length ? impedimentoOpenAI(texto.trim(), adjuntos.length > 0) : null)
+  );
 
   const cajaChat = (
     <form
@@ -1386,6 +1407,20 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
           )}
         </span>
       </div>
+      {mostrarOpenAI ? (
+        <div className="cl-openai">
+          <p id="cl-aviso-openai" className="cl-nota" role="status">
+            {bloqueoOpenAI || (
+              <>Si Gemini propone, OpenAI recibe solo este texto (hasta {LIMITE_OPENAI} caracteres). No incluyas nombres ni datos privados. Costo extra de OpenAI estimado en menos de USD 0,01 por envío, sin tope mensual del panel.</>
+            )}
+          </p>
+          {inicio.avisoOpenAI === null ? (
+            <button type="button" className="cl-boton" disabled={generando || bloqueado || !texto.trim() || !!bloqueoOpenAI} aria-describedby="cl-aviso-openai" onClick={() => enviar(true)}>
+              Enviar con OpenAI
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {busquedaWeb && !esGeminiSel ? (
         <p id="cl-costo-web" className="cl-nota cl-aviso">
           Búsqueda web activada. {AVISO_COSTO_BUSQUEDA}

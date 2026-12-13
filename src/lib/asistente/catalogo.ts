@@ -1299,6 +1299,7 @@ export const FUERA_DEL_CATALOGO: Record<string, string> = {
   "oficina/empresa/latido": "Turno de la empresa de agentes (11/12): lo dispara la tarea programada con CRON_SECRET o el dueño con «Correr un turno ahora»; gasta IA dentro de los topes y lo vota el comité de auditoría (12/12). No es una acción de Jarvis.",
   "oficina/empresa/deshacer": "Botón «Deshacer» del informe de la empresa (12/12): vuelve atrás algo que ejecutó la empresa; lo decide el dueño en persona desde la Oficina, no un asistente.",
   "jarvis/mensaje": "Charla con Jarvis (22/11): conversa y deja propuestas con tarjeta «¿Lo hago?»; no lanza campañas, no publica ni le escribe a nadie. Es la puerta del asistente, no una acción sobre el panel.",
+  "cerebro/central": "Búsqueda de solo lectura en memoria, mapa y actividad. Usa POST para no guardar el texto en la URL. No ejecuta tareas ni llama modelos.",
   "cerebro/preguntar": "Pregunta al cerebro (06/12: con IA): lee la memoria, lo aprendido y los informes y responde citando las fuentes; no cambia nada del panel.",
   "cerebro/pendientes": "Pendientes del Cerebro (06/12): los marca, responde, delega o archiva el dueño en persona desde el tablero del Cerebro, con confirmación; no es una acción del asistente.",
   "cerebro/arreglar": "Botones de arreglo de la Salud del Cerebro (06/12): reintenta seguimientos fallidos de un rubro con la misma revisión del panel; lo toca el dueño con confirmación, no el asistente.",

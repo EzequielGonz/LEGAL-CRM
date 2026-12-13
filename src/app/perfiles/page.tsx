@@ -1,11 +1,12 @@
-import { Cartel, PildoraAmarilla } from "@/components/vivo/cartel";
+import { esPreviewPanel } from "@/lib/acceso/preview";
+import { CentroTrabajo } from "@/components/perfiles/centro-trabajo";
 import { Suspense } from "react";
 import { LogoutButton } from "@/components/acceso/logout-button";
 import { type MarcaTarjeta } from "@/components/perfiles/perfil-selector";
 import { SelectorPerfilesPC } from "@/components/perfiles/selector-pc";
 import { AccesosCentrales } from "@/components/perfiles/accesos-centrales";
 import "@/components/perfiles/accesos-centrales.css";
-import { MarcaPanel } from "@/components/ui/marca-panel";
+
 import { leerRubrosActivos, loadPerfiles, type RubroRow } from "@/lib/perfiles-stats";
 import { AREAS_DE_PERFIL, resumenCifrasConMemoria, type ResumenCifras } from "@/lib/cartera-servidor";
 import { requirePageSession } from "@/lib/acceso/pagina";
@@ -40,7 +41,7 @@ export default async function PerfilesPage(props: { searchParams: Promise<{ next
     : {};
 
   return (
-    <div className="escena-oscura sala-perfil flex min-h-screen items-start justify-center px-4 py-12 sm:px-6">
+    <div className="escena-oscura sala-perfil flex min-h-screen items-start justify-center px-4 py-6 sm:px-6">
       {/* 11/12: entrada 3D liviana de las tarjetas, una vez por sesión (como el ingreso); el script corre antes de pintar. */}
       <script dangerouslySetInnerHTML={{ __html: SCRIPT_ENTRADA_PERFILES }} />
       <EntradaPerfiles />
@@ -52,15 +53,8 @@ export default async function PerfilesPage(props: { searchParams: Promise<{ next
             src/components/perfiles/en-vivo-rubros.tsx por si se quiere volver a mostrar. */}
         {/* 22/11: cuatro accesos iguales (Cerebro, Oficina, Laboratorio de bots, Jarvis) y «Resumen de todo» resaltado. */}
         <AccesosCentrales />
-        <div className="mb-10 text-center">
-          <MarcaPanel className="sello-grande mx-auto mb-5" />
-          {/* Vuelta 6: cartel animado (palabra por palabra, «perfil» recuadrado en serif itálica) y la píldora amarilla del video. */}
-          <div className="vv-encabezado-centro">
-            <PildoraAmarilla>Panel central · cuatro perfiles</PildoraAmarilla>
-            <Cartel como="h1" tamano="xl" texto="¿Con qué [perfil] trabajás?" retrasoMs={150} />
-          </div>
-          <p className="escena-gris mt-2 text-sm">Lo pendiente de cada perfil, la semana y la última base. Elegí uno para entrar al panel.</p>
-        </div>
+        <CentroTrabajo beta={esPreviewPanel()}
+          nombres={Object.fromEntries(rubros.map(r => [r.slug, tarjetas[r.slug as SlugPerfil]?.nombre ?? r.name]))}>
         {destino ? (
           <nav aria-label="Elegí el perfil para seguir" className="d-tarjeta mx-auto mb-8 max-w-3xl">
             <p className="text-sm text-slate-700">
@@ -80,6 +74,7 @@ export default async function PerfilesPage(props: { searchParams: Promise<{ next
         <Suspense fallback={<EsqueletoTarjetas cantidad={rubros.length} />}>
           <TarjetasPerfiles rubros={rubros} marcas={tarjetas} />
         </Suspense>
+        </CentroTrabajo>
         {/* 22/11: el asistente general vive en /asistente (Jarvis) y el laboratorio de bots en /laboratorio; nada se borró. */}
         <div className="mt-12 flex items-center justify-center gap-6 text-sm">
           <LogoutButton className="escena-gris" />

@@ -1,3 +1,4 @@
+import { esPreviewPanel, permitePreview } from "@/lib/acceso/preview";
 import { NextResponse, type NextRequest } from "next/server";
 import {
   SESSION_COOKIE,
@@ -46,6 +47,10 @@ const RETRY_PAGE = `<!doctype html><html lang="es"><head><meta charset="utf-8"><
 
 export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+
+  if (esPreviewPanel() && !permitePreview(pathname, request.method)) {
+    return NextResponse.json({ error: "Vista previa de solo lectura. No se hizo ningún cambio." }, { status: 403 });
+  }
 
   if (PUBLIC_PATHS.some((re) => re.test(pathname))) {
     return NextResponse.next();

@@ -1225,6 +1225,19 @@ html .cl-pagina .cl-nuevo.pm-boton { padding-block: 6px; }
   background: var(--cl-texto);
   color: var(--cl-fondo);
 }
+.cl-openai {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px 12px;
+}
+.cl-openai .cl-nota {
+  flex: 1 1 18rem;
+  margin: 0;
+  color: var(--cl-suave);
+  font-size: var(--t-sm);
+}
 .cl-precio {
   padding: 0 16px 12px;
   color: var(--cl-tenue);

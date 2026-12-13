@@ -8,6 +8,7 @@ import { sendOutboundMessage } from "@/lib/messaging";
 import { setOpportunityState } from "@/lib/opportunities";
 import { registrarCaptacion } from "@/lib/captacion";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
+import { referenciaDeChat } from "@/lib/inbox/atencion";
 import { slugDeRubro } from "@/lib/rubros";
 
 interface Ctx {
@@ -22,7 +23,10 @@ const limpiar = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max
 
 /** Chats del perfil que coinciden con el nombre o el teléfono pedido. 05/12: también la usa Jarvis para proponer reabrir con plantilla. */
 export async function buscar(slug: string, persona: unknown) {
-  const pedido = limpiar(persona, 80);
+  const entrada = String(persona ?? "").trim();
+  const referencia = referenciaDeChat(entrada);
+  if (referencia === false) return [];
+  const pedido = limpiar(entrada, 80);
   if (pedido.length < 2) return [];
   const s = createAdminClient();
   const digitos = pedido.replace(/\D/g, "");
@@ -32,7 +36,7 @@ export async function buscar(slug: string, persona: unknown) {
     .in("area", areasDe(slug))
     .order("last_message_at", { ascending: false, nullsFirst: false })
     .limit(5);
-  q = digitos.length >= 6 ? q.ilike("contacts.phone", `%${digitos.slice(-8)}%`) : q.ilike("contacts.full_name", `%${pedido.replace(/[%_,()]/g, " ")}%`);
+  q = referencia ? q.eq("id", referencia) : digitos.length >= 6 ? q.ilike("contacts.phone", `%${digitos.slice(-8)}%`) : q.ilike("contacts.full_name", `%${pedido.replace(/[%_,()]/g, " ")}%`);
   const { data } = await q;
   return (data ?? []) as any[];
 }

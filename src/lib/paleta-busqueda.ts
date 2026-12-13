@@ -89,6 +89,7 @@ export function pantallasDelMenu(secciones: SeccionMenu[]): ResultadoPaleta[] {
 /** Pantallas generales (fuera del perfil). Con perfil, la Bandeja queda filtrada por ese perfil. */
 export function pantallasGenerales(slug: SlugPerfil | null): ResultadoPaleta[] {
   const lista: ResultadoPaleta[] = [
+    { id: "pantalla:/perfiles#central", tipo: "pantalla", titulo: "Centro de trabajo", detalle: "Buscar en memoria y código o retomar una tarea", href: "/perfiles#central", palabras: "actividad empresa manual jarvis mapa graphify" },
     { id: "pantalla:/cerebro", tipo: "pantalla", titulo: "Cerebro", detalle: "Memoria, pendientes y órdenes", href: "/cerebro", palabras: "memoria preguntale ensenale ordenale" },
     // Un solo acceso a Claude (11/12): agente y chat en la misma pantalla; /claude-code redirige ahí.
     { id: "pantalla:/claude", tipo: "pantalla", titulo: "Claude", detalle: "Agente que hace los cambios (con confirmación) y chat, en una sola pantalla", href: "/claude", palabras: "claude anthropic chat modelo esfuerzo code programador codigo agente editar publicar" },

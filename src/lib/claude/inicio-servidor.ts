@@ -8,6 +8,7 @@ import { cortar, ETIQUETA_PIEZA, etiquetaRubroDe, fechaCorta } from "@/lib/cereb
 import { perfilDeRubro } from "@/lib/jarvis/alcance";
 import { resumenPresupuesto, resumenPresupuestoClaude } from "@/lib/presupuesto/servidor";
 import { leerUsoOficina } from "@/lib/oficina/empresa/servidor";
+import { avisoOpenAI } from "./openai-servidor";
 import type { EntradaInicio, UsoModelo } from "./inicio";
 
 const TOPE_MS = 3500;
@@ -24,6 +25,7 @@ export interface InicioClaude {
   bitacoraDisponible: boolean;
   aviso: string | null;
   usos: UsoModelo[];
+  avisoOpenAI: string | null;
 }
 
 export async function leerInicioClaude(): Promise<InicioClaude> {
@@ -63,5 +65,5 @@ export async function leerInicioClaude(): Promise<InicioClaude> {
       : { id: "oficina", nombre: "Oficina", mesUsd: null, topeUsd: 35, detalle: "Gemini 5 + Claude 30" },
   ];
 
-  return { entradas, bitacoraDisponible: bitacora.disponible, aviso: bitacora.disponible ? null : (bitacora.aviso ?? null), usos };
+  return { entradas, avisoOpenAI: avisoOpenAI(), bitacoraDisponible: bitacora.disponible, aviso: bitacora.disponible ? null : (bitacora.aviso ?? null), usos };
 }

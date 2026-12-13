@@ -15,6 +15,8 @@ import { LogoPerfil } from "@/components/ui/logo-perfil";
 import { Icono } from "@/components/ui/icono-seccion";
 import { QueSignifica } from "@/components/ui/que-significa";
 import { significaCifraHoy } from "@/lib/didactico";
+import { enlaceEsperan } from "@/lib/cifras";
+import { enlaceIndicador } from "@/lib/indicadores";
 import { cantidad } from "@/lib/textos/pantalla";
 import { Chip, ESTADO_CAMPANA, EditarPerfil, MenuAcciones, usePerfilesEnVivo, type MarcaTarjeta } from "@/components/perfiles/perfil-selector";
 
@@ -80,7 +82,7 @@ export function SelectorPerfilesPC({
           const c = cifras[p.id] ?? null;
           const b = c?.ultimaBase ?? null;
           // 06/12: si «esperan respuesta» no se pudo leer, no se dice «Todo al día».
-          const pendientes = p.accion.humano === null ? null : p.accion.sin_derivar + p.accion.humano;
+          const pendientes = p.accion.humano === null ? null : p.accion.sin_derivar + p.accion.humano + p.accion.revision;
           const ficha = (id: string) => (slug === "juridico" ? `/prospectos/${id}` : `/ficha/${id}`);
           return (
             <li key={p.id} data-tema={slug} data-inclinar style={{ ...estilo, animationDelay: `${i * 70}ms` }} className="perfil-pc tarjeta-perfil d-tarjeta--brillo relative isolate flex flex-col overflow-hidden rounded-3xl">
@@ -100,17 +102,22 @@ export function SelectorPerfilesPC({
                   <span className="perfil-banda__bajada block truncate">{p.name}</span>
                 </span>
               </div>
+              <nav aria-label={`Atender en ${m.nombre}`} className="central-colas">
+                <Link prefetch={false} href={enlaceEsperan(slug, "/perfiles")}>
+                  <span>Responder</span><strong>{n(p.accion.humano)}</strong>
+                </Link>
+                <Link prefetch={false} href={`/contactos/captados?perfil=${slug}`}>
+                  <span>Captados</span><strong>{n(p.agendados)}</strong>
+                </Link>
+                <Link prefetch={false} href={enlaceIndicador(slug, "captado_sin_derivar", "/perfiles")}>
+                  <span>Por derivar</span><strong>{n(p.accion.sin_derivar)}</strong>
+                </Link>
+              </nav>
               <div className="flex flex-1 flex-col p-5 pt-4">
-                {/* Marca */}
                 <div className="flex items-start gap-4">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap gap-1.5">
-                      {p.accion.sin_derivar > 0 && <Chip tono="urgente">{p.accion.sin_derivar === 1 ? "1 captado sin derivar" : `${p.accion.sin_derivar} captados sin derivar`}</Chip>}
-                      {p.accion.humano === null ? (
-                        <Chip tono="info">— esperan respuesta (no se pudo contar)</Chip>
-                      ) : p.accion.humano > 0 ? (
-                        <Chip tono="urgente">{p.accion.humano === 1 ? "1 espera respuesta" : `${p.accion.humano} esperan respuesta`}</Chip>
-                      ) : null}
+                      {p.accion.revision > 0 && <Link className="central-revisar" prefetch={false} href={enlaceIndicador(slug, "revision_pendiente", "/perfiles")}>{n(p.accion.revision)} para revisar →</Link>}
                       {(p.recibidos24h ?? 0) > 0 && <Chip tono="info">{p.recibidos24h === 1 ? "1 persona escribió" : `${cantidad(p.recibidos24h, "persona")} escribieron`} en 24 h</Chip>}
                       {p.campana && <Chip tono={p.campana.estado === "en_curso" ? "ok" : "info"}>Campaña {ESTADO_CAMPANA[p.campana.estado] ?? p.campana.estado}</Chip>}
                       {(p.programadas ?? 0) > 0 && <Chip tono="info">{p.programadas} publicaciones programadas</Chip>}
@@ -125,6 +132,8 @@ export function SelectorPerfilesPC({
                   </div>
                 </div>
 
+                <details className="central-detalle">
+                  <summary>Semana, campañas y últimos captados</summary>
                 {/* Esta semana */}
                 <div className="mt-5">
                   <p className="d-kicker">Esta semana</p>
@@ -200,13 +209,14 @@ export function SelectorPerfilesPC({
                   </div>
                 </div>
 
+                </details>
                 {/* Accesos */}
                 <div className="mt-auto flex flex-wrap items-center gap-2 pt-5">
-                  <button type="button" onClick={() => router.push(`/panel/${slug}`)} className="btn-gold">
-                    Entrar al panel <Icono nombre="flecha" className="h-4 w-4" />
+                  <button type="button" onClick={() => router.push(`/panel/${slug}`)} className="pm-boton">
+                    Hoy <Icono nombre="flecha" className="h-4 w-4" />
                   </button>
                   {accesos(slug).map((a) => (
-                    <Link key={a.href} href={a.href} className="btn-suave-sm inline-flex items-center gap-1.5">
+                    <Link key={a.href} prefetch={false} href={a.href} className="pm-boton pm-boton--fantasma pm-boton--sm">
                       <Icono nombre={a.icono} className="h-4 w-4" />
                       {a.texto}
                     </Link>

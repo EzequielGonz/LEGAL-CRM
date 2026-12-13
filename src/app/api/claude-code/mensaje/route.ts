@@ -118,7 +118,7 @@ export async function POST(request: Request) {
             if (st) streamActual = st;
           },
           // Orden 22: núcleo común del Cerebro, cortado al inicio de la sesión (no cambia entre mensajes).
-          contexto: await contextoDelCerebro({ para: "claude_code", hasta: sesion.created_at }),
+          contexto: await contextoDelCerebro({ para: "claude_code", consulta: historial[0]?.texto ?? v.texto, hasta: sesion.created_at }),
         });
       } finally {
         request.signal.removeEventListener("abort", alCortar);
