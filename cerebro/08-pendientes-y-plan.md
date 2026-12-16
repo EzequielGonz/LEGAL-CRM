@@ -25,6 +25,8 @@ Pregunta del dueño (sesión cortada «cómo quedó la ruta de envío de mensaje
 
 Mientras tanto: la campaña «13/12/2026 - 14/12/2026» sigue pausada (no se reanudó); los 14 leads con análisis listo no se tocaron. Hallazgo aparte, menor: la plantilla aprobada `mkt_propuesta_pdf` tiene una coma de más en el saludo («Soy , {{1}} de Kocos Marketing») — se corrige en Meta Business, no en código, y pide nueva aprobación.
 
+**Actualización 16/12 (misma vuelta):** el dueño eligió la opción B, como estaba históricamente: primero la apertura genérica (sin análisis), el análisis recién cuando acepta escuchar la propuesta (lo hace el bot con `analizar_negocio` dentro del chat — eso ya estaba andando, no se tocó). Quedó la propuesta **5da84d4c** para pasar la campaña «13/12/2026 - 14/12/2026» de la plantilla `mkt_propuesta_pdf` a `mkt_prospeccion_a` (misma línea MARKETING). No envía nada; espera el botón del dueño. Los 19-20 destinatarios que ya fallaron con «análisis no listo» quedan en «fallo» (no se reintentan solos): si se quieren reactivar hace falta una acción aparte. Reanudar la campaña (lanzarla) sigue siendo decisión del dueño.
+
 ## 11/12 — pendientes en orden (manda sobre lo de abajo)
 
 | # | Qué | Quién | Estado |
