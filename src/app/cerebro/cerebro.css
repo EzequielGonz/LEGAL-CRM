@@ -6,7 +6,7 @@
  */
 .cz {
   --bg: #07070a; --bg2: #0d0d12; --card: #121219; --card2: #181822; --line: #262634;
-  --fg: #f1eff5; --muted: #9a97a8; --dim: #6b6879;
+  --fg: #f1eff5; --muted: #9a97a8; --dim: #848194; /* 11/12: antes #6b6879 (3,4:1); ahora 4,9:1 sobre la tarjeta (AA) */
   --pink: #ff4f9a; --pink-soft: #ff4f9a22; --box: #4d6bff; --cyan: #46d9e6; --green: #5ee08f; --amber: #ffb547; --red: #ff6b6b;
   --vita: #d4af37; --cob: #58c7a5; --auto: #4e9be4; --mkt: #fc6e20;
   color-scheme: dark;

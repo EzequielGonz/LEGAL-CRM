@@ -161,7 +161,7 @@ export function useSimulacion() {
       setEstado("error");
     }
   }
-  return { estado, resumen, error, correr };
+  return { estado, resumen, error, correr, id };
 }
 
 export function ResultadoPrueba({ estado, resumen, error }: { estado: string; resumen: ResumenPrueba | null; error: string | null }) {

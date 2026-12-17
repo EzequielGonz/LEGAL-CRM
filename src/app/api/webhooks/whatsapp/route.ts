@@ -4,7 +4,7 @@ import { processWhatsAppPayload } from "@/lib/webhooks/process";
 
 export const dynamic = "force-dynamic";
 // El turno del agente (herramientas + IA, y en Marketing el análisis al aceptar) puede pasar los 10 s.
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 // ---------------------------------------------------------------------
 // Verificación del webhook (paso único al configurarlo en Meta Developer:
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
   const token = searchParams.get("hub.verify_token");
   const challenge = searchParams.get("hub.challenge");
 
-  if (mode === "subscribe" && token && token === process.env.WHATSAPP_VERIFY_TOKEN) {
+  if (mode === "subscribe" && token && token === process.env.WHATSAPP_VERIFY_TOKEN?.trim()) {
     return new NextResponse(challenge ?? "", { status: 200 });
   }
 

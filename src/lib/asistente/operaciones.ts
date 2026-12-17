@@ -15,6 +15,7 @@ import { resumirColumnas } from "@/lib/asistente/base-resumen";
 import { diasDeEjecucion, validarPedidoCampana, type PedidoCampana } from "@/lib/asistente/campanas";
 import type { Area } from "@/lib/supabase/database.types";
 import { listarRoles, validarRol } from "@/lib/agentes/roles";
+import { motivoDePausaLegible } from "@/lib/jarvis/sin-ia";
 
 export interface ContextoOperacion {
   slug: string;
@@ -98,7 +99,7 @@ async function plantillasDeLinea(lineId: string) {
 async function campanasDelPerfil(slug: string, estados?: string[]) {
   let q = createAdminClient()
     .from("campaigns")
-    .select("id, name, status, area, line_id, template_id, daily_send_limit, run_days, created_at")
+    .select("id, name, status, area, line_id, template_id, daily_send_limit, run_days, created_at, pause_reason")
     .in("area", areasDe(slug))
     .is("archived_at", null)
     .order("created_at", { ascending: false })
@@ -145,7 +146,8 @@ export async function ejecutarOperacion(nombre: string, args: Record<string, unk
         const { data: cc } = await s.from("campaign_contacts").select("status").eq("campaign_id", c.id).limit(5000);
         const cuenta: Record<string, number> = {};
         for (const r of (cc ?? []) as any[]) cuenta[r.status] = (cuenta[r.status] ?? 0) + 1;
-        out.push({ nombre: c.name, estado: c.status, destinatarios: cuenta });
+        // 12/12: con el motivo de pausa (lo que daba campanas_del_perfil), así el agente usa una sola herramienta.
+        out.push({ nombre: c.name, estado: c.status, ...(c.status === "pausada" ? { motivo_pausa: motivoDePausaLegible((c as any).pause_reason) } : {}), destinatarios: cuenta });
       }
       return { campanas: out };
     }

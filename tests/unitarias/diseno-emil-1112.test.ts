@@ -30,7 +30,7 @@ test("#4 hover solo con mouse: Tailwind y los :hover que mueven", () => {
   assert.match(leer("tailwind.config.ts"), /hoverOnlyWhenSupported: true/);
   for (const [archivo, regla] of [
     ["src/app/chats-campanas.css", ".cc-filtro:hover"],
-    ["src/app/panel-premium.css", ".hy-atajo:hover"],
+    // 12/12: .hy-atajo dejó de usarse y su regla se archivó (src/app/archivo-estilos/panel-premium.sin-uso.css.txt).
     ["src/app/premium-clasico.css", ".pm-clasico .pm-boton:hover"],
   ] as const) {
     const css = sinComentarios(leer(archivo));

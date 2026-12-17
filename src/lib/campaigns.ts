@@ -11,19 +11,18 @@ import { contactBlockReason } from "@/lib/detention";
 import { campaignReadiness, getProfile } from "@/lib/profiles";
 import { buildBodyParameters } from "@/lib/plantillas/catalogo";
 import { confirmTemplateLive, recordTemplateSendError } from "@/lib/plantillas";
-import { classifySendFailure, failureNote, MAX_TRANSIENT_ATTEMPTS } from "@/lib/envios/errores";
+import { classifySendFailure, failureNote, resultadoFallaCampana } from "@/lib/envios/errores";
 import { randomUUID } from "node:crypto";
 import { effectiveSendHours, getSendWindow, startOfArgentinaDay } from "@/lib/horario";
 import { loadContactCalendar } from "@/lib/contacto/calendario";
-import { clasificarFallaWasender, completarTextoDeCampana, cupoDeLinea, enviosRecientesDeLinea, frenoDeLinea, notaFallaWasender, numeroConWhatsApp, preparacionWasender, proveedorDe } from "@/lib/wasender/campanas";
+import { clasificarFallaWasender, completarTextoDeCampana, cupoDeLinea, enviosRecientesDeLinea, notaFallaWasender, numeroConWhatsApp, preparacionWasender, proveedorDe } from "@/lib/wasender/campanas";
 import { desfaseEnElMinuto, esperaIrregular } from "@/lib/wasender/ritmo";
 import { mapConTope } from "@/lib/concurrencia";
 import { cortarTanda, elegirTextoAlAzar, esperaParaRepartir, estadoDelPlan, fechaArgentina, instanteDelDia, minutosArgentina, pausaEntreTandas, planDelDia } from "@/lib/wasender/ritmo-humano";
 import { enviarPorWasender } from "@/lib/wasender/envio";
 import { frenaPorTope, TEXTO_TOPE } from "@/lib/contacto/tope";
 import { taparTelefono, taparTelefonosEnObjeto } from "@/lib/privacidad/registros";
-import { frenoRespuestaSalteado, PREFIJO_FRENO_RESPUESTA } from "@/lib/wasender/ritmo";
-import { FRENO_131049, desdeFreno131049, evaluarFreno131049 } from "@/lib/envios/freno-131049";
+import { pausarPorCalidadMeta } from "@/lib/whatsapp/calidad-servidor";
 import { reordenarPendientesPorGravedad } from "@/lib/campaign-recipients";
 
 // El horario vive en src/lib/horario.ts (sin dependencias, se prueba solo); se
@@ -228,11 +227,8 @@ async function tickLocked(
   const porWasender = proveedorDe(campaign) === "wasender";
   const wa = porWasender ? await preparacionWasender(campaign as any, supabase) : null;
   if (wa && (!wa.ready || !wa.linea || !wa.plantilla)) {
-    // 12/11: antes la campaña seguía «en curso» sin enviar y retomaba sola al volver la línea.
-    // Ahora se pausa con el motivo y solo se reanuda a mano.
-    const motivo = `Se pausó sola: ${wa.missing.join("; ")}. Revisalo y reanudala a mano.`.slice(0, 500);
-    await (supabase.from("campaigns") as any).update({ status: "pausada", pause_reason: motivo, paused_at: new Date().toISOString() }).eq("id", campaignId).eq("status", "en_curso");
-    return { campaignId, action: "not_running", detail: motivo };
+    // No se reserva un destinatario sin línea. Al recuperar la conexión el próximo tick sigue solo.
+    return { campaignId, action: "waiting_interval", detail: wa.missing.join("; ") };
   }
   // Límite del día de la línea de Wasender (sumando todas las campañas que la usan).
   // 12/11: el límite es el menor entre el elegido y el del calentamiento de la línea.
@@ -247,25 +243,14 @@ async function tickLocked(
     const cupo = await cupoDeLinea(wa.linea, startOfArgentinaDay(now), now, supabase, planWa?.factorCupo ?? 1);
     faltanHoyWa = cupo.delDia - cupo.enviadosHoy;
     if (cupo.agotado) return { campaignId, action: "daily_limit_reached", detail: cupo.detalle };
-    // Freno automático: si los últimos envíos fallaron o no se entregaron, se pausa sola.
-    const freno = await frenoDeLinea(wa.linea.id, now, supabase, { sinFrenoPorRespuesta: frenoRespuestaSalteado((campaign as any).freno_respuesta_ignorado_at, now) });
-    if (freno) {
-      await (supabase.from("campaigns") as any).update({ status: "pausada", pause_reason: freno.slice(0, 500), paused_at: new Date().toISOString() }).eq("id", campaignId).eq("status", "en_curso");
-      return { campaignId, action: "not_running", detail: freno };
-    }
   }
   const readiness = wa ? null : await campaignReadiness(campaign);
   if (readiness && (!readiness.ready || !readiness.line || !readiness.template)) {
-    return { campaignId, action: "not_running", detail: `Falta configurar: ${readiness.missing.join("; ")}` };
-  }
-  // 10/12 (urgentes): freno por Meta 131049 (tope de marketing por persona). Si en los últimos 40 intentos
-  // (desde que se reanudó y en las últimas 48 h) la mitad o más volvió con 131049, se pausa sola.
-  if (!wa) {
-    const freno131049 = await frenoPor131049(supabase, campaignId, (campaign as any).reanudada_at ?? null, now);
-    if (freno131049) {
-      await (supabase.from("campaigns") as any).update({ status: "pausada", pause_reason: freno131049.slice(0, 500), paused_at: new Date().toISOString() }).eq("id", campaignId).eq("status", "en_curso");
-      return { campaignId, action: "not_running", detail: freno131049 };
+    // La comprobación del envío puede detectar el rojo entre dos controles periódicos.
+    if (readiness.line && readiness.calidadMeta === "baja") {
+      await pausarPorCalidadMeta(readiness.line, readiness.calidadMeta, supabase);
     }
+    return { campaignId, action: "not_running", detail: readiness.missing.join("; ") };
   }
   const line = readiness?.line ?? null;
   const resolved = readiness?.template ?? null;
@@ -596,38 +581,10 @@ async function tickLocked(
     // Se hizo un intento real contra la API: cuenta para el ritmo.
     await supabase.from("campaigns").update(pacingUpdate).eq("id", campaignId);
 
-    if (failure.kind === "plantilla" || failure.kind === "cuenta") {
-      // El problema no es de este contacto: su envío queda pendiente y la
-      // campaña se pausa con el motivo, conservando cola y contadores.
-      await finishClaim(supabase, claim.id, token, "pendiente", { error: `Pendiente: ${note}` });
-      if (failure.kind === "plantilla" && template) await recordTemplateSendError(template.id, failure.detail);
-      await supabase
-        .from("campaigns")
-        .update({ status: "pausada", pause_reason: note, paused_at: new Date().toISOString() })
-        .eq("id", campaignId);
-      return { campaignId, action: "failed_send", detail: note };
-    }
-    if (failure.kind === "transitorio") {
-      // Meta no aceptó el mensaje por una falla temporal: vuelve a la cola,
-      // con un límite de intentos.
-      if (claim.attempts >= MAX_TRANSIENT_ATTEMPTS) {
-        await finishClaim(supabase, claim.id, token, "revisar", {
-          error: `${note} Ya se intentó ${claim.attempts} veces: queda para revisión.`,
-          uncertain: false,
-        });
-      } else {
-        await finishClaim(supabase, claim.id, token, "pendiente", { error: `Pendiente: ${note}` });
-      }
-      return { campaignId, action: "failed_send", detail: note };
-    }
-    if (failure.kind === "contacto") {
-      // Meta confirmó un problema de este destinatario.
-      await finishClaim(supabase, claim.id, token, "fallo", { error: note });
-      return { campaignId, action: "failed_send", detail: note };
-    }
-    // Incierto o no clasificado: a revisión, sin reenvío automático.
-    await finishClaim(supabase, claim.id, token, "revisar", { error: note, uncertain: !failure.certainNotSent });
-    return { campaignId, action: "failed_send", detail: note };
+    const resultado = resultadoFallaCampana(failure, claim.attempts, note);
+    await finishClaim(supabase, claim.id, token, resultado.status, { error: resultado.error, uncertain: resultado.uncertain });
+    if (failure.kind === "plantilla" && template) await recordTemplateSendError(template.id, failure.detail);
+    return { campaignId, action: "failed_send", detail: resultado.error };
   }
 
   // Log de la respuesta de Meta: antes esto se descartaba, así que si un
@@ -719,26 +676,6 @@ async function tickLocked(
 }
 
 /** Le da un paso a todas las campañas activas. Esto es lo que llama el endpoint de cron. */
-/**
- * Lee los últimos intentos de la campaña y aplica el freno por 131049 (regla pura en `envios/freno-131049`).
- * Si no se puede leer, no frena (el resto de los frenos sigue igual) y lo deja en el registro.
- */
-async function frenoPor131049(supabase: ReturnType<typeof createAdminClient>, campaignId: string, reanudadaAt: string | null, now: Date): Promise<string | null> {
-  const { data, error } = await supabase
-    .from("campaign_contacts")
-    .select("status, error")
-    .eq("campaign_id", campaignId)
-    .not("sent_at", "is", null)
-    .gte("sent_at", desdeFreno131049(reanudadaAt, now))
-    .order("sent_at", { ascending: false })
-    .limit(FRENO_131049.ventana);
-  if (error) {
-    console.error(`[campañas] no se pudo revisar el freno 131049 de ${campaignId}:`, error.message);
-    return null;
-  }
-  return evaluarFreno131049((data ?? []) as any[]).motivo;
-}
-
 export async function tickAllActiveCampaigns(): Promise<TickResult[]> {
   if ((await getAutomationPause()).outboundPaused) return [];
   const supabase = createAdminClient();
@@ -816,13 +753,11 @@ export async function launchCampaign(campaignId: string): Promise<TickResult> {
   const supabase = createAdminClient();
 
   const { data: campaign, error: campaignError } = (await (supabase.from("campaigns") as any)
-    .select("started_at, archived_at, pause_reason, entrenamiento_desde")
+    .select("started_at, archived_at, entrenamiento_desde")
     .eq("id", campaignId)
-    .single()) as { data: { started_at: string | null; archived_at: string | null; pause_reason: string | null; entrenamiento_desde: string | null } | null; error: any };
+    .single()) as { data: { started_at: string | null; archived_at: string | null; entrenamiento_desde: string | null } | null; error: any };
 
   if (campaignError || !campaign) throw new Error("Campaña no encontrada");
-  // 15/11: reanudar una campaña frenada por respuesta es decisión propia: ese freno no la vuelve a parar en 7 días.
-  const salteaFrenoRespuesta = String((campaign as any).pause_reason ?? "").startsWith(PREFIJO_FRENO_RESPUESTA);
   if (campaign.archived_at) throw new Error("La campaña está archivada: recuperala antes de lanzarla.");
   const { data: full } = await supabase
     .from("campaigns")
@@ -858,7 +793,6 @@ export async function launchCampaign(campaignId: string): Promise<TickResult> {
       batch_paused_until: null,
       pause_reason: null,
       paused_at: null,
-      ...(salteaFrenoRespuesta ? { freno_respuesta_ignorado_at: new Date().toISOString() } : {}),
       // Revisión 15/11: la semana de entrenamiento se cuenta desde el primer lanzamiento, no desde que se creó.
       ...(!(campaign as any).started_at && (campaign as any).entrenamiento_desde ? { entrenamiento_desde: new Date().toISOString() } : {}),
     } as any)

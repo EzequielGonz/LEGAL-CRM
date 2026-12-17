@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { processMetaPayload, processWhatsAppPayload } from "@/lib/webhooks/process";
 import { requireSession } from "@/lib/acceso/autorizacion";
-import { respuestaErrorInterno } from "@/lib/error-publico";
+import { mensajeVisible, respuestaErrorInterno } from "@/lib/error-publico";
 import { decidirReprocesar, notaReprocesoSinFirma } from "@/lib/webhooks/reprocesar";
 
 export const dynamic = "force-dynamic";
@@ -57,7 +57,7 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
       resumen =
         item.source === "whatsapp" ? await processWhatsAppPayload(item.payload) : await processMetaPayload(item.payload);
     } catch (err: any) {
-      return NextResponse.json({ error: `No se pudo reprocesar: ${String(err?.message ?? err)}` }, { status: 500 });
+      return NextResponse.json({ error: `No se pudo reprocesar: ${mensajeVisible(err, "revision/retenidos/[id] reprocesar")}` }, { status: 500 });
     }
   }
 

@@ -66,6 +66,43 @@ export function primerNombre(nombre: string | null | undefined): string {
   return n.slice(0, 40) || "¿cómo estás?";
 }
 
+/**
+ * 11/12 noche (auditoría C9): «¿ya le escribimos?» para todos los candidatos de una vez, en vez de una cuenta por
+ * candidato (N+1 dentro del latido). Recibe las conversaciones de WhatsApp de los candidatos y los mensajes de esas
+ * conversaciones. Si la lectura de mensajes llegó al tope, no se puede saber quién quedó afuera: devuelve null y se
+ * cuenta de a uno como antes (nunca se supone «nunca le escribimos»). Pura.
+ */
+export const TOPE_MENSAJES_YA_ESCRITOS = 1000;
+export function contactosYaEscritos(
+  conversaciones: { id: string; contact_id: string | null }[] | null | undefined,
+  mensajes: { conversation_id: string | null }[] | null | undefined,
+  tope = TOPE_MENSAJES_YA_ESCRITOS
+): Set<string> | null {
+  if (!conversaciones || !mensajes || mensajes.length >= tope) return null;
+  const contactoDe = new Map(conversaciones.filter((c) => c?.id && c.contact_id).map((c) => [c.id, c.contact_id as string]));
+  const ya = new Set<string>();
+  for (const m of mensajes) {
+    const contacto = m?.conversation_id ? contactoDe.get(m.conversation_id) : undefined;
+    if (contacto) ya.add(contacto);
+  }
+  return ya;
+}
+
+async function leerYaEscritos(s: ReturnType<typeof createAdminClient>, contactos: string[]): Promise<Set<string> | null> {
+  if (!contactos.length) return new Set();
+  try {
+    const { data: convs, error: e1 } = await s.from("conversations").select("id, contact_id, channels!inner(type)").in("contact_id", contactos).eq("channels.type", "whatsapp");
+    if (e1) return null;
+    const ids = ((convs ?? []) as { id: string }[]).map((c) => c.id);
+    if (!ids.length) return new Set();
+    const { data: msgs, error: e2 } = await s.from("messages").select("conversation_id").in("conversation_id", ids).limit(TOPE_MENSAJES_YA_ESCRITOS);
+    if (e2) return null;
+    return contactosYaEscritos(convs as { id: string; contact_id: string | null }[], msgs as { conversation_id: string | null }[]);
+  } catch {
+    return null;
+  }
+}
+
 export async function contactarFormulariosDeLanding(ahora = new Date(), limite = 5): Promise<{ enviados: number; pendientes: string[] }> {
   const s = createAdminClient();
   const pausa = await getAutomationPause();
@@ -89,18 +126,24 @@ export async function contactarFormulariosDeLanding(ahora = new Date(), limite =
 
   let enviados = 0;
   const pendientes: string[] = [];
-  for (const c of (candidatos ?? []) as { id: string; area: Area; full_name: string | null; phone: string; created_at: string }[]) {
+  const lista = ((candidatos ?? []) as { id: string; area: Area; full_name: string | null; phone: string; created_at: string }[]).filter(
+    (c) => tocaContactar(c.created_at, ahora) && !!PLANTILLA_FORMULARIO[c.area]
+  );
+  // 11/12 noche (C9): una sola lectura para todos; si no alcanza para saber, se cuenta de a uno como antes.
+  const yaEscritos = await leerYaEscritos(s, lista.map((c) => c.id));
+  for (const c of lista) {
     if (enviados >= limite) break;
-    if (!tocaContactar(c.created_at, ahora)) continue;
     const plantilla = PLANTILLA_FORMULARIO[c.area];
     if (!plantilla) continue;
 
     // ¿Ya le escribimos (con esta plantilla o la persona ya habló por WhatsApp)?
-    const { count: yaEscrito, error: errorCuenta } = await s
-      .from("messages")
-      .select("id, conversations!inner(contact_id, channels!inner(type))", { count: "exact", head: true })
-      .eq("conversations.contact_id", c.id)
-      .eq("conversations.channels.type", "whatsapp");
+    const { count: yaEscrito, error: errorCuenta } = yaEscritos
+      ? { count: yaEscritos.has(c.id) ? 1 : 0, error: null }
+      : await s
+          .from("messages")
+          .select("id, conversations!inner(contact_id, channels!inner(type))", { count: "exact", head: true })
+          .eq("conversations.contact_id", c.id)
+          .eq("conversations.channels.type", "whatsapp");
     // 4/12 · auditoría: si no se pudo contar, no se envía (antes la falla valía «0» y el mensaje podía repetirse).
     if (!puedeSalirElPrimerMensaje(yaEscrito, errorCuenta)) {
       if (errorCuenta) pendientes.push(`No se pudo comprobar si ya se le escribió a un formulario de ${c.area}: no se envía por las dudas`);

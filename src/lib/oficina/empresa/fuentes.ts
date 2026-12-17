@@ -20,7 +20,7 @@ export const NOMBRE_FUENTE: Record<FuenteCandidato, string> = {
   errores: "Errores de IA",
   auditoria: "Auditorías",
   oficina: "Tareas abiertas de la Oficina",
-  metricas: "Métricas de landings",
+  metricas: "Métricas del panel",
   pendientes: "Pendientes del cerebro",
 };
 

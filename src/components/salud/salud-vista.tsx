@@ -134,7 +134,7 @@ export function SaludVista({ slug, base, wasender, fallas }: { slug: SlugPerfil;
                 <div className="flex items-center gap-2"><Luz estado={r.rojo ? "mal" : "apagado"} late={r.rojo > 0} /><Kicker>Frenan</Kicker></div>
                 <Estadistica etiqueta="Frenan la operación" valor={r.rojo} />
               </Tarjeta>
-              <Tarjeta ancho="3" estado={r.amarillo ? "aviso" : "apagado"}>
+              <Tarjeta ancho="3" estado={r.amarillo ? "aviso" : "apagado"} href={r.amarillo ? "#salud-simple" : undefined} etiquetaEnlace={r.amarillo ? `${r.amarillo} para revisar: ver cuáles` : undefined}>
                 <div className="flex items-center gap-2"><Luz estado={r.amarillo ? "aviso" : "apagado"} /><Kicker>Revisar</Kicker></div>
                 <Estadistica etiqueta="Para revisar" valor={r.amarillo} />
               </Tarjeta>
@@ -162,7 +162,7 @@ export function SaludVista({ slug, base, wasender, fallas }: { slug: SlugPerfil;
                     <li key={f.clave} className="flex flex-wrap items-center justify-between gap-3 py-3">
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-slate-950 [overflow-wrap:anywhere]">{f.titulo}</p>
-                        <p className="text-[13px] text-slate-600">{f.alcance === "sistema" ? "De todo el sistema" : "De este perfil"}</p>
+                        <p className="text-sm text-slate-600">{f.alcance === "sistema" ? "De todo el sistema" : "De este perfil"}</p>
                       </div>
                       <Boton href={f.href}>{f.accion}</Boton>
                     </li>
@@ -185,7 +185,7 @@ export function SaludVista({ slug, base, wasender, fallas }: { slug: SlugPerfil;
             <ul className="d-revelar grid gap-3 md:grid-cols-2">
               {lista.map((i) => (
             <li key={i.clave} id={`salud-${i.clave}`} tabIndex={-1} className={`rounded-xl border p-4 ${ESTILO[i.estado].caja}`}>
-              <p className="flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-slate-700">
+              <p className="flex items-center gap-2 font-mono text-xs font-medium uppercase tracking-[0.12em] text-slate-700">
                 <Luz estado={i.estado === "rojo" ? "mal" : i.estado === "amarillo" ? "aviso" : "ok"} /> {ESTILO[i.estado].texto}
               </p>
               <p className="mt-1 text-base font-semibold text-slate-900">{i.titulo}</p>

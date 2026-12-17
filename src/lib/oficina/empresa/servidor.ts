@@ -16,6 +16,7 @@ import path from "node:path";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { leerSaludCompleta } from "@/lib/salud/completa";
 import { contextoParaGemini } from "@/lib/oficina/contexto-servidor";
+import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
 import { gemini } from "@/lib/oficina/servidor";
 import { identificadorModelo } from "@/lib/agentes/modelo";
 import { llamarGemini } from "@/lib/presupuesto/llamada";
@@ -65,12 +66,14 @@ import {
   type FuenteCandidato,
   type ItemSaludLeido,
 } from "./fuentes";
-import { maxColaPara, planificar, rangoDeCandidato } from "./director";
+import { maxColaPara, planificar, rangoDeCandidato, type EntradaPlan, type PlanDirector } from "./director";
+import { registrarEnAuditoria, turnoDelComite } from "./auditoria-servidor";
+import { accionDeEntrega } from "./manos";
 import {
   briefCodigo,
   datoPersonalEnEntrega,
   exigirSinBoton,
-  filaParaTuOk,
+  filaInforme,
   leerProduccion,
   leerRevision,
   leerRevisionCodigo,
@@ -81,6 +84,7 @@ import {
   type TareaParaPrompt,
 } from "./salidas";
 import { armarEstadoEmpresa, estadoEmpresaSinBase, type EstadoEmpresa, type FilaEntrega, type FilaRegistro, type FilaTareaEmpresa, type FilaTurno } from "./tipos";
+import { taparClaves, taparClavesProfundo } from "@/lib/seguridad/claves";
 
 export const AVISO_FALTA_MIGRACION_EMPRESA = "Falta aplicar la migración 0705 (la empresa de agentes) en la base. La aplican los dueños.";
 
@@ -167,8 +171,11 @@ async function anotar(r: { tipo: string; texto: string; proveedor?: ProveedorEmp
     const costo = redondo(Math.max(0, r.costoUsd ?? 0));
     const { error } = await db()
       .from("oficina_empresa_registro")
-      .insert({ tipo: r.tipo, texto: r.texto.slice(0, 1200) || "—", proveedor: r.proveedor ?? null, costo_usd: costo, tarea_id: r.tareaId ?? null, turno_id: r.turnoId ?? null });
+      // 12/12: las claves nunca quedan guardadas en texto (ORDENES 12).
+      .insert({ tipo: r.tipo, texto: taparClaves(r.texto).slice(0, 1200) || "—", proveedor: r.proveedor ?? null, costo_usd: costo, tarea_id: r.tareaId ?? null, turno_id: r.turnoId ?? null });
     if (error) console.error("[oficina/empresa] No se pudo anotar en el registro:", error.message, { tipo: r.tipo, costo });
+    // Orden 22: cada entrega de la empresa también queda en la bitácora común del Cerebro.
+    if (r.tipo === "entrega") anotarAlTerminar({ pieza: "empresa", rol: "entrega", queHizo: r.texto, pendiente: "La vota el comité de auditoría; el dueño recibe el informe y puede deshacerla.", referencia: r.tareaId ? `tarea ${r.tareaId}` : null });
   } catch (e) {
     console.error("[oficina/empresa] No se pudo anotar en el registro:", (e as Error)?.message ?? e);
   }
@@ -190,6 +197,21 @@ async function leerGastoEmpresa(ahora: Date): Promise<{ gemini: GastoProveedor; 
     if (f.proveedor === "gemini" || f.proveedor === "claude") out[f.proveedor] = { diaUsd: num(f.dia_usd), mesUsd: num(f.mes_usd) };
   }
   return out;
+}
+
+/**
+ * Gasto del mes de la Oficina contra sus topes, para la barra de uso de /claude (12/12). Solo lee lo
+ * que ya existe (la misma función del tablero) y nunca lanza: null si falta la migración o falla.
+ */
+export async function leerUsoOficina(ahora: Date = new Date()): Promise<{ geminiUsd: number; claudeUsd: number; topes: TopesEmpresa } | null> {
+  try {
+    const config = await leerConfigEmpresa();
+    if (!config) return null;
+    const g = await leerGastoEmpresa(ahora);
+    return { geminiUsd: g.gemini.mesUsd, claudeUsd: g.claude.mesUsd, topes: config.topes };
+  } catch {
+    return null;
+  }
 }
 
 /** Gasto de Gemini del mes que no es de la Oficina (bots y resto del panel), en USD. null si no se pudo medir. */
@@ -326,7 +348,7 @@ async function leerErrores(ahora: Date): Promise<Candidato[]> {
 }
 
 /** Todas las fuentes en paralelo; si una falla, sigue con las demás y lo dice. */
-async function juntarCandidatos(ahora: Date): Promise<{ candidatos: Candidato[]; fallas: string[] }> {
+export async function juntarCandidatos(ahora: Date): Promise<{ candidatos: Candidato[]; fallas: string[] }> {
   const fallas: string[] = [];
   const probar = async (nombre: string, f: () => Candidato[] | Promise<Candidato[]>): Promise<Candidato[]> => {
     try {
@@ -385,8 +407,22 @@ interface ResultadoTarea {
  * Un turno de la empresa. `origen: "cron"` es el latido automático (necesita la empresa encendida y el
  * horario); `"panel"` es el botón «Correr un turno ahora» del dueño (corre igual, con los mismos topes).
  */
-export async function correrTurno(origen: OrigenTurno, ahora: Date = new Date()): Promise<ResumenTurno> {
-  const inicio = Date.now();
+/**
+ * Quién arma el plan del turno. Por defecto, `planificar` del Director; el latido del Cerebro inyecta el
+ * mismo planificador con el voto del directorio para lo grande (12/12). Recibe el costo estimado por tipo.
+ */
+export type Planificador = (e: EntradaPlan, costos: { porTipo: Record<TipoTrabajo, number>; topeTareaUsd: number }) => PlanDirector;
+
+export interface OpcionesTurno {
+  planificador?: Planificador;
+  /** Candidatos que agrega el Cerebro (captación) a los que junta la empresa. */
+  candidatosExtra?: readonly Candidato[];
+  /** Cuándo empezó el pedido (ms): el plazo del turno se cuenta desde ahí, no desde que arranca el turno. */
+  inicio?: number;
+}
+
+export async function correrTurno(origen: OrigenTurno, ahora: Date = new Date(), opciones: OpcionesTurno = {}): Promise<ResumenTurno> {
+  const inicio = opciones.inicio ?? Date.now();
   const config = await leerConfigEmpresa();
   if (!config) return noCorrio(AVISO_FALTA_MIGRACION_EMPRESA);
   const horario = dentroDeHorario(ahora);
@@ -460,7 +496,7 @@ export async function correrTurno(origen: OrigenTurno, ahora: Date = new Date())
   let motivoTurno: string | null = null;
   try {
     await recuperarColgadas();
-    asignadas = await turnoDelDirector(ctx, ahora, hayGemini);
+    asignadas = await turnoDelDirector(ctx, ahora, hayGemini, opciones);
 
     // Ejecución: como mucho N tareas por turno, en el orden del Director, mientras haya cupo y tiempo.
     const cola = await leerCola();
@@ -506,6 +542,22 @@ export async function correrTurno(origen: OrigenTurno, ahora: Date = new Date())
         break;
       }
     }
+    // 12/12: el comité de auditoría vota las entregas pendientes con lo que queda de Claude en este turno
+    // (sin la migración 0712 no hace nada). Nunca vota quien produjo; 2 de 3.
+    if (estadoTurno === "terminado" && claude.estado !== "cortado" && Date.now() < ctx.limite) {
+      const comite = await turnoDelComite({
+        votar: (prompt, etiqueta, presupuestoUsd) => revisarConClaude(prompt, ctx, presupuestoUsd, etiqueta),
+        presupuestoUsd: Math.min(claude.restanteUsd, topes.topeTareaUsd),
+        maxEntregas: topes.tareasPorTurno,
+        anotar: (texto, costoUsd, tareaId) => anotar({ tipo: "revision", texto, proveedor: costoUsd > 0 ? "claude" : null, costoUsd, tareaId, turnoId }),
+      });
+      gastado = { gemini: gastado.gemini, claude: gastado.claude + comite.claudeUsd };
+      claude = sumarGasto(claude, comite.claudeUsd, topes);
+      if (comite.corte) {
+        estadoTurno = "cortado";
+        motivoTurno = comite.corte;
+      }
+    }
   } catch (e) {
     estadoTurno = "error";
     motivoTurno = `El turno falló: ${(e as Error)?.message ?? e}`.slice(0, 600);
@@ -520,7 +572,7 @@ export async function correrTurno(origen: OrigenTurno, ahora: Date = new Date())
   const total = gastado.gemini + gastado.claude;
   await anotar({
     tipo: "turno",
-    texto: `Turno ${origen === "panel" ? "a pedido" : "automático"}: ${asignadas} asignadas, ${entregadas} entregadas para tu OK, USD ${total.toFixed(4)} gastados.${motivoTurno ? ` ${motivoTurno}` : ""}`,
+    texto: `Turno ${origen === "panel" ? "a pedido" : "automático"}: ${asignadas} asignadas, ${entregadas} entregadas al comité de auditoría, USD ${total.toFixed(4)} gastados.${motivoTurno ? ` ${motivoTurno}` : ""}`,
     turnoId,
   });
   return { corrio: true, motivo: motivoTurno ?? "", turnoId, asignadas, entregadas, gastoUsd: { gemini: redondo(gastado.gemini), claude: redondo(gastado.claude) }, avisos: decision.avisos };
@@ -542,7 +594,7 @@ async function recuperarColgadas(): Promise<void> {
 }
 
 /** El Director: lee la cola, junta candidatos, planifica y deja las asignaciones con su porqué. */
-async function turnoDelDirector(ctx: Contexto, ahora: Date, hayGemini: boolean): Promise<number> {
+async function turnoDelDirector(ctx: Contexto, ahora: Date, hayGemini: boolean, opciones: OpcionesTurno = {}): Promise<number> {
   exigirSinBoton("leer_panel");
   const activas = await db().from("oficina_empresa_tareas").select("id", { count: "exact", head: true }).in("estado", ["en_cola", "produciendo", "revisando"]);
   const enCola = activas.count ?? 0;
@@ -558,7 +610,10 @@ async function turnoDelDirector(ctx: Contexto, ahora: Date, hayGemini: boolean):
     juntarCandidatos(ahora),
   ]);
   const yaVistas = new Set<string>([...((vigentes.data ?? []) as { clave: string }[]), ...((recientes.data ?? []) as { clave: string }[])].map((r) => r.clave));
-  const plan = planificar({ candidatos, yaVistas, n: ctx.topes.tareasPorTurno, enCola, maxCola, permiteCodigo: ctx.permiteCodigo, usaGemini: hayGemini });
+  const entradaPlan: EntradaPlan = { candidatos: [...candidatos, ...(opciones.candidatosExtra ?? [])], yaVistas, n: ctx.topes.tareasPorTurno, enCola, maxCola, permiteCodigo: ctx.permiteCodigo, usaGemini: hayGemini };
+  const porTipo = { texto: 0, analisis: 0, codigo: 0 } as Record<TipoTrabajo, number>;
+  for (const t of ["texto", "analisis", "codigo"] as const) porTipo[t] = estimarTarea(t, ctx.precios, ctx.topes.topeTareaUsd).totalUsd;
+  const plan = opciones.planificador ? opciones.planificador(entradaPlan, { porTipo, topeTareaUsd: ctx.topes.topeTareaUsd }) : planificar(entradaPlan);
   await anotar({ tipo: "decision", texto: `${plan.resumen}${fallas.length ? ` (No pude leer: ${fallas.join(", ")}.)` : ""}`, turnoId: ctx.turnoId });
   exigirSinBoton("poner_en_cola");
   let asignadas = 0;
@@ -570,9 +625,9 @@ async function turnoDelDirector(ctx: Contexto, ahora: Date, hayGemini: boolean):
       .insert({
         clave: c.clave.slice(0, 200),
         fuente: c.fuente,
-        titulo: c.titulo.slice(0, 160),
-        detalle: c.detalle.slice(0, 1500),
-        referencia: c.referencia?.slice(0, 300) ?? null,
+        titulo: taparClaves(c.titulo).slice(0, 160),
+        detalle: taparClaves(c.detalle).slice(0, 1500),
+        referencia: c.referencia ? taparClaves(c.referencia).slice(0, 300) : null,
         rubro: c.rubro,
         piso_id: c.piso,
         tipo: a.tipo,
@@ -580,7 +635,7 @@ async function turnoDelDirector(ctx: Contexto, ahora: Date, hayGemini: boolean):
         orden: Math.min(a.orden, 32_000),
         productor_rol: a.productor.id,
         revisor_rol: a.revisor.id,
-        porque: a.porque.slice(0, 1200),
+        porque: taparClaves(a.porque).slice(0, 1200),
         presupuesto_usd: est.totalUsd,
         tope_usd: ctx.topes.topeTareaUsd,
         estado: "en_cola",
@@ -624,7 +679,7 @@ function paraPrompt(t: FilaTareaEmpresa): TareaParaPrompt {
 async function marcar(t: FilaTareaEmpresa, estadoPrevio: string, cambios: Record<string, unknown>): Promise<boolean> {
   const { data } = await db()
     .from("oficina_empresa_tareas")
-    .update({ ...cambios, updated_at: new Date().toISOString() })
+    .update({ ...taparClavesProfundo(cambios), updated_at: new Date().toISOString() })
     .eq("id", t.id)
     .eq("estado", estadoPrevio)
     .select("id")
@@ -656,7 +711,7 @@ async function devolver(t: FilaTareaEmpresa, nota: string, intentos: number, tur
     await archivar(t, `La revisión la devolvió ${intentos} veces. Última nota: ${nota}`, turnoId);
     return;
   }
-  await db().from("oficina_empresa_tareas").update({ estado: "en_cola", nota_revision: nota.slice(0, 800), motivo: "La revisión la devolvió: se rehace en el próximo turno.", updated_at: new Date().toISOString() }).eq("id", t.id).in("estado", ["produciendo", "revisando"]);
+  await db().from("oficina_empresa_tareas").update({ estado: "en_cola", nota_revision: taparClaves(nota).slice(0, 800), motivo: "La revisión la devolvió: se rehace en el próximo turno.", updated_at: new Date().toISOString() }).eq("id", t.id).in("estado", ["produciendo", "revisando"]);
   await anotar({ tipo: "revision", texto: `La revisión devolvió «${t.titulo}»: ${nota}`, tareaId: t.id, turnoId });
   if (t.fuente === "oficina" && t.bandeja_id) await soltarAdoptada(t.bandeja_id, "La revisión de la empresa la devolvió: se rehace.");
 }
@@ -691,15 +746,16 @@ async function soltarAdoptada(bandejaId: string, nota: string): Promise<void> {
   if (!fila.repaso) cambios.ejecutor = null;
   await db()
     .from("bandeja_claude")
-    .update(cambios)
+    .update(taparClavesProfundo(cambios))
     .eq("id", bandejaId)
     .eq("estado", "en_curso");
 }
 
-/** Entrega en «Para tu OK»: actualiza la tarea adoptada o crea la fila nueva. Devuelve el id de la Bandeja. */
+/** Entrega al comité (informe para el dueño): actualiza la tarea adoptada o crea la fila nueva. Devuelve el id de la Bandeja. */
 async function entregar(t: FilaTareaEmpresa, e: Entrega): Promise<string | null> {
   exigirSinBoton("entregar_para_ok");
-  const fila = filaParaTuOk(e, new Date());
+  // 12/12: lo que escriben los modelos de la Oficina no guarda claves en texto (ORDENES 12).
+  const fila = taparClavesProfundo(filaInforme(e, new Date()));
   if (t.fuente === "oficina" && t.bandeja_id) {
     const { data: previa } = await db().from("bandeja_claude").select("recorrido").eq("id", t.bandeja_id).maybeSingle();
     // La tarea adoptada conserva su rubro, alcance, título, pedido y ruta: solo se completa la entrega.
@@ -707,11 +763,18 @@ async function entregar(t: FilaTareaEmpresa, e: Entrega): Promise<string | null>
     for (const k of ["rubro_id", "alcance", "origen", "titulo", "pedido", "area", "ruta"]) delete cambios[k];
     const recorrido = [...(Array.isArray(previa?.recorrido) ? previa!.recorrido : []), ...((fila.recorrido as unknown[]) ?? [])];
     const { data } = await db().from("bandeja_claude").update({ ...cambios, recorrido }).eq("id", t.bandeja_id).eq("estado", "en_curso").select("id").maybeSingle();
+    if (data?.id) await abrirAuditoria(t, e, data.id);
     return data?.id ?? null;
   }
   const { data, error } = await db().from("bandeja_claude").insert(fila).select("id").single();
   if (error) throw new Error(`No pude dejar la entrega en la Bandeja: ${error.message}`);
+  await abrirAuditoria(t, e, data.id);
   return data.id;
+}
+
+/** 12/12: toda entrega abre su ejecución «En auditoría» (si la 0712 está aplicada). Nunca corta la entrega. */
+async function abrirAuditoria(t: FilaTareaEmpresa, e: Entrega, bandejaId: string): Promise<void> {
+  await registrarEnAuditoria({ tareaId: t.id, bandejaId, cargo: e.productor.id, accion: accionDeEntrega(e.tipo), rubro: e.rubro, participantes: [e.productor.id, e.revisor.id] });
 }
 
 // --- Texto y análisis: produce Gemini, revisa Claude --------------------------------------------
@@ -750,7 +813,7 @@ async function ejecutarTexto(t: FilaTareaEmpresa, ctx: Contexto): Promise<Result
   const tope = Math.min(ctx.topes.topeTareaUsd, num(t.tope_usd) || ctx.topes.topeTareaUsd);
   // Corte duro dentro de la tarea: la salida de Gemini se limita a lo que deja libre el tope, reservando la revisión.
   const reservaRevision = estimarTarea(tarea.tipo, ctx.precios, tope).revision.usd;
-  const prompt = promptProduccion(tarea, productor, puestoDeRol(productor)?.tarea ?? null, contextoParaGemini(t.titulo, tarea.detalle));
+  const prompt = promptProduccion(tarea, productor, puestoDeRol(productor)?.tarea ?? null, await contextoParaGemini(t.titulo, tarea.detalle, { para: "empresa", rubro: t.rubro }));
   const maxSalida = tokensSalidaParaTope(tope - reservaRevision, tokensEstimados(prompt), ctx.precios.gemini, 8_192);
   if (maxSalida < 512) {
     await trabar(t, `El tope por tarea (USD ${tope}) no alcanza para producir y revisar.`, ctx.turnoId);
@@ -815,7 +878,7 @@ async function ejecutarTexto(t: FilaTareaEmpresa, ctx: Contexto): Promise<Result
     return { geminiUsd, claudeUsd, entregada: false };
   }
   await marcar(t, "revisando", { estado: "entregada", entregada_at: new Date().toISOString(), bandeja_id: bandejaId, motivo: null });
-  await anotar({ tipo: "entrega", texto: `«${t.titulo}» quedó en «Para tu OK» (USD ${(geminiUsd + claudeUsd).toFixed(4)}).`, tareaId: t.id, turnoId: ctx.turnoId });
+  await anotar({ tipo: "entrega", texto: `«${t.titulo}» quedó en auditoría (USD ${(geminiUsd + claudeUsd).toFixed(4)}).`, tareaId: t.id, turnoId: ctx.turnoId });
   return { geminiUsd, claudeUsd, entregada: true };
 }
 
@@ -877,6 +940,7 @@ async function ejecutarCodigo(t: FilaTareaEmpresa, ctx: Contexto, presupuestoAge
     plazoMs: Math.max(30_000, Math.min(150_000, restante - 60_000)),
     maxPasos: 15,
     topeUsd: presupuestoAgente,
+    contexto: await contextoParaGemini(t.titulo, t.detalle ?? "", { para: "empresa", rubro: t.rubro }),
   });
   const textoAgente = r.textos.join("\n\n");
   await guardarMensajeCode({ sesionId: sesion.id, rol: "claude", texto: textoAgente || r.aviso || "", herramientas: r.usadas, modelo: ctx.modelo.id, esfuerzo: ctx.esfuerzo, estado: r.estado, tokensEntrada: r.total.entrada + r.total.cacheEscritura + r.total.cacheLectura, tokensSalida: r.total.salida, costoUsd: r.costoUsd, error: r.error });
@@ -945,7 +1009,7 @@ async function ejecutarCodigo(t: FilaTareaEmpresa, ctx: Contexto, presupuestoAge
     return { geminiUsd: 0, claudeUsd, entregada: false };
   }
   await marcar(t, "revisando", { estado: "entregada", entregada_at: new Date().toISOString(), bandeja_id: bandejaId, motivo: null });
-  await anotar({ tipo: "entrega", texto: `La propuesta de código «${t.titulo}» quedó en «Para tu OK» (rama ${sesion.rama}, USD ${claudeUsd.toFixed(4)}).`, tareaId: t.id, turnoId: ctx.turnoId });
+  await anotar({ tipo: "entrega", texto: `La propuesta de código «${t.titulo}» quedó en auditoría (rama ${sesion.rama}, USD ${claudeUsd.toFixed(4)}).`, tareaId: t.id, turnoId: ctx.turnoId });
   return { geminiUsd: 0, claudeUsd, entregada: true };
 }
 

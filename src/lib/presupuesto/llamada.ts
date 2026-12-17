@@ -24,6 +24,7 @@ import {
   type ConfigPresupuesto,
   type DecisionPresupuesto,
   type GastoLlamadaIA,
+  type ModoTope,
   type UsoGastoIA,
 } from "./reglas";
 import { conTiempoMaximo } from "./tiempo";
@@ -43,13 +44,19 @@ export interface PedidoIA {
   senal?: AbortSignal | null;
   /** Modelo que se anota (por defecto, el activo). */
   modelo?: string;
+  /**
+   * ¿Hay una persona esperando? Si no se puede medir el gasto, lo «en vivo»
+   * sigue con límite por minuto y lo de fondo espera. Por defecto, en vivo
+   * solo el uso «conversacion».
+   */
+  enVivo?: boolean;
 }
 
 export type ResultadoIA<R> = { frenada: true; decision: DecisionPresupuesto } | { frenada: false; respuesta: R };
 
 /** Dependencias separables para las pruebas (sin base ni red). */
 export interface DepsLlamadaIA {
-  chequear: (quien: PedidoIA["quien"]) => Promise<DecisionPresupuesto>;
+  chequear: (quien: PedidoIA["quien"], modo: ModoTope) => Promise<DecisionPresupuesto>;
   anotar: (g: GastoLlamadaIA) => Promise<void>;
   ahora: () => number;
 }
@@ -90,7 +97,7 @@ export async function anotarGastoClaude(g: GastoClaude): Promise<void> {
   }
 }
 
-const DEPS: DepsLlamadaIA = { chequear: (q) => chequearTopeGemini(q), anotar: anotarGastoIA, ahora: () => Date.now() };
+const DEPS: DepsLlamadaIA = { chequear: (q, modo) => chequearTopeGemini(q, new Date(), modo), anotar: anotarGastoIA, ahora: () => Date.now() };
 
 function textoDe(r: unknown): string {
   const partes = ((r as any)?.candidates?.[0]?.content?.parts ?? []) as any[];
@@ -102,7 +109,8 @@ function textoDe(r: unknown): string {
  * `llamar` recibe la señal de corte: pasala como `config.abortSignal`.
  */
 export async function llamarGemini<R>(pedido: PedidoIA, llamar: (senal: AbortSignal) => Promise<R>, deps: DepsLlamadaIA = DEPS): Promise<ResultadoIA<R>> {
-  const decision = await deps.chequear(pedido.quien);
+  const modo: ModoTope = (pedido.enVivo ?? pedido.uso === "conversacion") ? "en_vivo" : "fondo";
+  const decision = await deps.chequear(pedido.quien, modo);
   if (decision.bloquea) return { frenada: true, decision };
   const rubroId = pedido.quien.rubroId ?? (pedido.quien.area ? AREA_TO_RUBRO_ID[pedido.quien.area] ?? null : null);
   const base = { rubroId, uso: pedido.uso, herramientas: pedido.herramientas, modelo: pedido.modelo ?? identificadorModelo(), cargoFijoUsd: pedido.cargoFijoUsd };

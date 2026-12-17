@@ -130,3 +130,17 @@ export function textoRecordatorio(nombre: string | null, inicioIso: string, tipo
   const primer = (nombre ?? "").trim().split(/\s+/)[0];
   return `Hola${primer ? ` ${primer}` : ""}, te recordamos tu cita${tipo ? ` (${tipo})` : ""} del ${dia} a las ${horaAR(inicioIso)}. ¿Nos confirmás que podés asistir? Si necesitás cambiarla, avisanos por acá.`;
 }
+
+/** Estado de una cita en palabras para la ficha (11/12, auditoría de interfaz: no mostrar la clave cruda). */
+const ESTADO_CITA: Record<string, string> = {
+  pendiente: "Pendiente",
+  confirmada: "Confirmada",
+  realizada: "Asistió",
+  ausente: "No asistió",
+  cancelada: "Cancelada",
+};
+export function estadoCitaLegible(status: string | null | undefined): string {
+  const s = String(status ?? "").trim().toLowerCase();
+  if (!s) return "Sin estado";
+  return ESTADO_CITA[s] ?? s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ");
+}

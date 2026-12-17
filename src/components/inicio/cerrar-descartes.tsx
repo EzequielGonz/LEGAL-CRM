@@ -28,7 +28,7 @@ export function CerrarDescartes({ perfil, cantidad }: { perfil: string; cantidad
     <span className="inline-flex flex-wrap items-center gap-2">
       {paso === "confirmar" ? (
         <>
-          <span className="text-[13px] text-slate-700">Quedan como perdidos, con su motivo. No se borra nada.</span>
+          <span className="text-sm text-slate-700">Quedan como perdidos, con su motivo. No se borra nada.</span>
           <button type="button" onClick={cerrar} className="btn-gold-sm">
             Sí, cerrar {cantidad === 1 ? "1" : `los ${cantidad}`}
           </button>
@@ -42,7 +42,7 @@ export function CerrarDescartes({ perfil, cantidad }: { perfil: string; cantidad
         </button>
       )}
       {mensaje ? (
-        <span role="status" className="text-[13px] text-slate-700">
+        <span role="status" className="text-sm text-slate-700">
           {mensaje}
         </span>
       ) : null}

@@ -13,7 +13,6 @@ import { EnfocarAncla } from "@/components/ui/enfocar-ancla";
 import { MasOpciones, NivelProvider } from "@/components/nivel/nivel";
 import { Jarvis } from "@/components/jarvis/jarvis";
 import { leerMenuPersonal } from "@/lib/personalizacion/servidor";
-import { EfectosVidrio } from "@/components/ui/efectos-vidrio";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { CartelCrisis } from "@/components/perfiles/cartel-crisis";
 import { EntradaContenido } from "@/components/vivo/entrada";
@@ -91,7 +90,6 @@ export async function MarcoPerfil({ slug, children, sinSalud = true }: { slug: S
           </div>
         </main>
         <EnfocarAncla />
-        <EfectosVidrio />
         {/* 22/11: Jarvis, el secretario del panel (orbe + hoja lateral), montado una sola vez acá. Reemplaza al panel del asistente; /asistente sigue en «Más». */}
         <Jarvis slug={slug} nombrePerfil={marca.nombre ?? marcaDe(slug).nombre} />
       </div>

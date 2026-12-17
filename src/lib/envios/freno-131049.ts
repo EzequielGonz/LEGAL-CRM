@@ -1,14 +1,6 @@
 /**
- * Freno por Meta 131049 (10/12, urgentes). Módulo puro: sin red ni base, se prueba solo.
- *
- * Desde el 03/12 Meta rechaza entre el 50 y el 90 % de los envíos de campañas frías con el código 131049
- * («not delivered to maintain healthy ecosystem engagement»): es el tope de mensajes de marketing POR PERSONA,
- * no un problema de la cuenta ni del número. Las campañas seguían mandando y quemaban la base.
- *
- * Regla: si en los últimos 40 intentos de una campaña (desde que se reanudó y en las últimas 48 h) al menos
- * la mitad volvió con 131049, la campaña se pausa sola con un motivo claro. Con menos de 20 intentos no se
- * decide (muestra chica). Los destinatarios con 131049 no se dan por perdidos: se pueden volver a poner en
- * cola desde la campaña («Volver a la cola los limitados por Meta»), sin borrar nada.
+ * Diagnóstico de límites por destinatario e historial de pausas anteriores.
+ * El código 131049 no indica calidad roja de la línea ni pausa campañas.
  */
 import { leerErrorGuardado } from "@/lib/envios/explicacion";
 

@@ -143,6 +143,7 @@ export function BibliotecaPerfil({ perfil, nombre, area }: { perfil: string; nom
               <article key={a.clave} className="lab-tarjeta" aria-label={`Bot ${a.nombre}`}>
                 <h3 className="text-lg font-semibold">{a.nombre}</h3>
                 <p className="lab-t2 mt-1 text-sm">{a.objetivo || "Sin objetivo cargado."}</p>
+                <EditarAgente perfil={perfil} agente={a} pin={pin} idPin={idPin} alGuardar={(texto) => { setOk(texto); setError(null); void cargar(); }} />
                 <ul className="mt-3 space-y-2">
                   {lista.map((v) => {
                     const enUso = activa?.agente_clave === a.clave && activa.version === v.version;
@@ -190,5 +191,82 @@ export function BibliotecaPerfil({ perfil, nombre, area }: { perfil: string; nom
       )}
       {pedido && <Confirmar pedido={pedido} onCerrar={() => setPedido(null)} onResultado={(o, e) => { setOk(o); setError(e); }} />}
     </section>
+  );
+}
+
+/**
+ * 11/12 noche · vuelve «Editar nombre y objetivo» (se había perdido al archivar /biblioteca-agentes el
+ * 05/12, `BibliotecaEditor`). Guarda una versión nueva del bot de ESTE perfil con el código de
+ * confirmación de arriba; no cambia la versión que responde hoy ni la publica.
+ */
+function EditarAgente({ perfil, agente, pin, idPin, alGuardar }: { perfil: string; agente: Agente; pin: string; idPin: string; alGuardar: (texto: string) => void }) {
+  const idForm = useId();
+  const [abierto, setAbierto] = useState(false);
+  const [nombreNuevo, setNombreNuevo] = useState(agente.nombre);
+  const [objetivo, setObjetivo] = useState(agente.objetivo ?? "");
+  const [motivo, setMotivo] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const sinCambios = nombreNuevo.trim() === agente.nombre && objetivo.trim() === (agente.objetivo ?? "").trim();
+
+  async function guardar(e: React.FormEvent) {
+    e.preventDefault();
+    if (!pin || sinCambios || !nombreNuevo.trim()) return;
+    setOcupado(true);
+    setError(null);
+    try {
+      const r = await fetch("/api/agentes/biblioteca", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ perfil, clave: agente.clave, cambios: { nombre: nombreNuevo.trim(), objetivo: objetivo.trim() }, motivo, pin }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setError(j?.error ?? `No se pudo guardar (error ${r.status}). No se cambió nada.`);
+        return;
+      }
+      setAbierto(false);
+      setMotivo("");
+      alGuardar(`Guardado como versión ${j?.agente?.version ?? "nueva"} de «${nombreNuevo.trim()}». El bot que responde hoy no cambia.`);
+    } catch {
+      setError("No se pudo guardar: sin conexión. No se cambió nada.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <div className="mt-3">
+      <button type="button" className="lab-boton-sec" aria-expanded={abierto} aria-controls={idForm} onClick={() => setAbierto(!abierto)}>
+        {abierto ? "Cerrar" : "Editar nombre y objetivo"}
+      </button>
+      {abierto && (
+        <form id={idForm} onSubmit={guardar} className="lab-sub mt-3 grid max-w-xl gap-3">
+          <div>
+            <label htmlFor={`${idForm}-n`} className="lab-etiqueta">Nombre</label>
+            <input id={`${idForm}-n`} className="lab-campo" value={nombreNuevo} onChange={(e) => setNombreNuevo(e.target.value)} maxLength={80} required />
+          </div>
+          <div>
+            <label htmlFor={`${idForm}-o`} className="lab-etiqueta">Objetivo</label>
+            <textarea id={`${idForm}-o`} className="lab-area" value={objetivo} onChange={(e) => setObjetivo(e.target.value)} maxLength={600} rows={3} />
+          </div>
+          <div>
+            <label htmlFor={`${idForm}-m`} className="lab-etiqueta">Motivo del cambio (opcional)</label>
+            <input id={`${idForm}-m`} className="lab-campo" value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={300} />
+          </div>
+          <div className="lab-acciones">
+            <button type="submit" className="lab-boton" disabled={ocupado || !pin || sinCambios || !nombreNuevo.trim()}>
+              {ocupado ? "Guardando…" : "Guardar como versión nueva"}
+            </button>
+          </div>
+          {!pin && (
+            <p className="lab-ayuda">
+              Para guardar, escribí el <label htmlFor={idPin} className="underline">código de confirmación</label> de arriba.
+            </p>
+          )}
+          {error && <p role="alert" className="lab-msg lab-msg-error">{error}</p>}
+        </form>
+      )}
+    </div>
   );
 }

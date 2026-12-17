@@ -203,7 +203,7 @@ test("revisión: la búsqueda en internet va en serie y al final; el lugar se re
   assert.deepEqual(planDeHerramientas(["buscar_en_internet", "buscar_en_internet"]), { enSerie: true, orden: [0, 1] });
   const servidor = readFileSync("src/lib/jarvis/servidor.ts", "utf8");
   const reserva = servidor.indexOf("if (ctx.busquedas) ctx.busquedas.hechas += 1;");
-  const primerAwait = servidor.indexOf("await chequearTopeGemini({ rubroId: ctx.rubroGasto ?? null })");
+  const primerAwait = servidor.indexOf("await chequearTopeGemini({ rubroId: ctx.rubroGasto ?? null }");
   assert.ok(reserva > 0 && primerAwait > reserva, "hechas se incrementa antes del await");
   const motor = readFileSync("src/lib/asistente/motor.ts", "utf8");
   assert.match(motor, /if \(plan\.enSerie\) \{\s*for \(const k of plan\.orden\) salidas\[k\] = await correr\(llamadas\[k\]\);/);

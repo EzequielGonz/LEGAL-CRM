@@ -2,7 +2,7 @@
 
 /**
  * Tablero «Empresa» de la Oficina (11/12): el Director, los pisos y qué hace cada agente ahora, la
- * cola, el gasto del día y del mes contra el tope, las entregas en «Para tu OK» y la Bitácora del
+ * cola, el gasto del día y del mes contra el tope, los informes para el dueño (con Deshacer) y la Bitácora del
  * Director. Con el interruptor «Empresa encendida/apagada» (arranca apagada), el botón «Correr un
  * turno ahora» y los topes. La escena 3D del edificio lee el mismo estado (`EstadoEmpresa`).
  */
@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { EstadoEmpresa, AgenteEmpresa } from "@/lib/oficina/empresa/tipos";
 import type { CupoEvaluado } from "@/lib/oficina/empresa/presupuesto";
+import { InformeEmpresa } from "@/components/oficina/informe-empresa";
 
 const ZONA = "America/Argentina/Buenos_Aires";
 const REFRESCO_MS = 20_000;
@@ -124,7 +125,8 @@ export function EmpresaTablero({ inicial }: { inicial: EstadoEmpresa }) {
       const r = await fetch("/api/oficina/empresa/latido", { method: "POST" });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j?.error ?? "No se pudo correr el turno.");
-      setMensaje(j.corrio ? `Turno terminado: ${j.asignadas} asignadas y ${j.entregadas} entregadas para tu OK (${usd((j.gastoUsd?.gemini ?? 0) + (j.gastoUsd?.claude ?? 0))}).${j.motivo ? ` ${j.motivo}` : ""}` : `No corrió: ${j.motivo}`);
+      const cerebro = typeof j.cerebro?.resumen === "string" ? ` Cerebro: ${j.cerebro.resumen}` : "";
+      setMensaje(`${j.corrio ? `Turno terminado: ${j.asignadas} asignadas y ${j.entregadas} entregadas al comité de auditoría (${usd((j.gastoUsd?.gemini ?? 0) + (j.gastoUsd?.claude ?? 0))}).${j.motivo ? ` ${j.motivo}` : ""}` : `No corrió: ${j.motivo}`}${cerebro}`);
       await refrescar();
     } catch (e) {
       setMensaje(null);
@@ -146,7 +148,7 @@ export function EmpresaTablero({ inicial }: { inicial: EstadoEmpresa }) {
             Un edificio de agentes que mejora el panel <em>por turnos</em>
           </h2>
           <p className="emp-bajada">
-            El Director elige qué hacer en cada turno, con presupuesto antes de arrancar. Cada trabajo lo revisa otro agente y todo llega a «Para tu OK»: nada se publica ni se aplica sin tu botón.
+            El Director elige qué hacer en cada turno, con presupuesto antes de arrancar. Cada trabajo lo revisa otro agente y lo vota el comité de auditoría (calidad, riesgo y marca; dos de tres). Lo aprobado lo ejecuta su mano dentro del arnés; a vos te llega el informe y lo podés deshacer.
           </p>
         </div>
         <div className="emp-controles">
@@ -298,9 +300,9 @@ export function EmpresaTablero({ inicial }: { inicial: EstadoEmpresa }) {
             </ul>
           )}
 
-          <h3 className="emp-h3">Para tu OK ({estado.entregas.length})</h3>
+          <h3 className="emp-h3">Informe para el dueño ({estado.entregas.length})</h3>
           {estado.entregas.length === 0 ? (
-            <p className="emp-sutil">No hay entregas esperando.</p>
+            <p className="emp-sutil">No hay informes nuevos.</p>
           ) : (
             <ul className="emp-lista">
               {estado.entregas.map((e) => (
@@ -318,32 +320,32 @@ export function EmpresaTablero({ inicial }: { inicial: EstadoEmpresa }) {
           )}
           <p className="emp-chico">
             <Link href="/bandeja" prefetch={false} className="emp-enlace">
-              Ver y aprobar en la Bandeja
+              Ver en la Bandeja
             </Link>
           </p>
+          <InformeEmpresa />
+        <div className="emp-bitacora">
+          <h3 className="emp-h3">Bitácora del Director</h3>
+          {estado.bitacora.length === 0 ? (
+            <p className="emp-sutil">Todavía no hay nada anotado.</p>
+          ) : (
+            <ol className="emp-lista">
+              {estado.bitacora.map((b) => (
+                <li key={b.id} className="emp-bit">
+                  <time dateTime={b.at}>{hora(b.at)}</time>
+                  <span className="emp-etiqueta" data-tipo={b.tipo}>
+                    {TIPO_BITACORA[b.tipo] ?? b.tipo}
+                  </span>
+                  <span className="emp-bit-texto">
+                    {b.texto}
+                    {b.costoUsd > 0 ? <span className="emp-sutil"> ({usd(b.costoUsd)})</span> : null}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
         </div>
-      </div>
-
-      <div className="emp-bitacora">
-        <h3 className="emp-h3">Bitácora del Director</h3>
-        {estado.bitacora.length === 0 ? (
-          <p className="emp-sutil">Todavía no hay nada anotado.</p>
-        ) : (
-          <ol className="emp-lista">
-            {estado.bitacora.map((b) => (
-              <li key={b.id} className="emp-bit">
-                <time dateTime={b.at}>{hora(b.at)}</time>
-                <span className="emp-etiqueta" data-tipo={b.tipo}>
-                  {TIPO_BITACORA[b.tipo] ?? b.tipo}
-                </span>
-                <span className="emp-bit-texto">
-                  {b.texto}
-                  {b.costoUsd > 0 ? <span className="emp-sutil"> ({usd(b.costoUsd)})</span> : null}
-                </span>
-              </li>
-            ))}
-          </ol>
-        )}
+        </div>
       </div>
     </section>
   );

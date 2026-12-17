@@ -123,8 +123,7 @@
 body {
   color: var(--foreground);
   background: var(--background);
-  font-family: var(--font-sans, "Inter"), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-    sans-serif;
+  font-family: var(--font-sans), system-ui, sans-serif;
 }
 
 /* Scrollbar dorado sutil (webkit) */
@@ -179,7 +178,7 @@ body {
   h2,
   h3,
   h4 {
-    font-family: var(--font-sans, "Inter"), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--font-sans), system-ui, sans-serif;
   }
 
   a,
@@ -236,9 +235,6 @@ body {
 }
 
 @layer utilities {
-  .animate-in {
-    animation-fill-mode: both;
-  }
 
   .skeleton-shimmer {
     background: linear-gradient(

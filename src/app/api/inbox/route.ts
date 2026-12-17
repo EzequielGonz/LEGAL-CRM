@@ -5,6 +5,7 @@ import { TRATAMIENTO_ATENCION } from "@/lib/captacion/reglas";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { detainedContactIds } from "@/lib/detention";
 import { etiquetaPenal } from "@/lib/juridico/marca-penal-vista";
+import { esFiltroPenal, expresionFiltroPenal, MAX_CONTACTOS_PENALES_EN_FILTRO } from "@/lib/juridico/filtro-penal";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { textoBusquedaSeguro } from "@/lib/busqueda";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
@@ -89,9 +90,21 @@ export async function GET(request: Request) {
     soloChats = Array.from(new Set((lista ?? []).map((e) => e.conversationId).filter(Boolean) as string[]));
   }
   const NINGUNO = "00000000-0000-0000-0000-000000000000";
+  // 11/12 noche (orden 18): una consulta penal puede entrar por la línea de Civil (área civil, contacto marcado
+  // «rama penal»). El filtro «Penal» trae las dos: las de área Penal y las de Civil con el contacto marcado.
+  let exprPenal: string | null = null;
+  if (esFiltroPenal(area, areasPerfil)) {
+    const { data: marcados } = await supabase
+      .from("contacts")
+      .select("id")
+      .eq("rubro_id", rubroIdDe(perfil) ?? NINGUNO)
+      .eq("qualification_data->>rama", "penal")
+      .limit(MAX_CONTACTOS_PENALES_EN_FILTRO);
+    exprPenal = expresionFiltroPenal((marcados ?? []).map((c: { id: string }) => c.id));
+  }
   /** Los mismos filtros para la lista y para su conteo. */
   const filtrar = (query: any) => {
-    query = area && areasPerfil.includes(area) ? query.eq("area", area) : query.in("area", areasPerfil);
+    query = exprPenal ? query.or(exprPenal) : area && areasPerfil.includes(area) ? query.eq("area", area) : query.in("area", areasPerfil);
     if (base) query = query.eq("contacts.imported_base_id", base);
     if (respuesta === "respondieron") query = query.eq("opportunities.contact_state", "respondio");
     else if (respuesta === "sin_respuesta") query = query.neq("opportunities.contact_state", "respondio");

@@ -83,7 +83,7 @@ function Cifra({ n, texto }: { n: number | null; texto: string }) {
   return (
     <span className="min-w-[4.5rem]">
       <span className="block text-base font-semibold tabular-nums text-slate-950">{n === null ? "—" : n.toLocaleString("es-AR")}</span>
-      <span className="block text-[11px] text-slate-500">{texto}</span>
+      <span className="block text-xs text-slate-500">{texto}</span>
     </span>
   );
 }

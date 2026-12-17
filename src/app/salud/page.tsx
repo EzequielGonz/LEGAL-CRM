@@ -6,6 +6,7 @@ import { requirePageSession } from "@/lib/acceso/pagina";
 import { MarcoPerfil } from "@/components/perfiles/marco-perfil";
 import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { leerSalud, type ItemSalud } from "@/lib/salud";
+import { diagnosticoRecepcionMarketing } from "@/lib/whatsapp/avisos-servidor";
 import { leerSaludWasender } from "@/lib/wasender/salud";
 import { SaludVista } from "@/components/salud/salud-vista";
 import { cookies } from "next/headers";
@@ -55,6 +56,10 @@ async function SaludContenido({ slug, datos }: { slug: SlugPerfil; datos: Promis
   } catch {
     codigoAnterior = false;
   }
-  const items = codigoAnterior ? [...base, itemCodigoIngreso()] : base;
+  // Comprobar la recepción real solo al abrir Salud en Marketing, sin hacer cambios en Meta.
+  const avisoMarketing = slug === "marketing" && base.some((i) => i.clave === "avisos_Marketing");
+  const detalle = avisoMarketing ? await diagnosticoRecepcionMarketing().catch(() => null) : null;
+  const revisados = detalle ? base.map((i) => i.clave === "avisos_Marketing" ? { ...i, detalle: `${i.detalle} ${detalle}` } : i) : base;
+  const items = codigoAnterior ? [...revisados, itemCodigoIngreso()] : revisados;
   return <SaludVista slug={slug} base={items} wasender={wasender} fallas={fallas} />;
 }

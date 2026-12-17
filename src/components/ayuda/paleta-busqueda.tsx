@@ -33,6 +33,7 @@ export function PaletaBusqueda() {
   const [q, setQ] = useState("");
   const [remotos, setRemotos] = useState<ResultadoPaleta[]>([]);
   const [buscando, setBuscando] = useState(false);
+  const [intento, setIntento] = useState(0);
   const [error, setError] = useState(false);
   // 11/12: la opción activa por id (ver indiceActivo).
   const [activoId, setActivoId] = useState<string | null>(null);
@@ -97,7 +98,7 @@ export function PaletaBusqueda() {
       window.clearTimeout(t);
       control.abort();
     };
-  }, [abierta, slug, q]);
+  }, [abierta, slug, q, intento]);
 
   // 11/12: el modo de color actual, para que la acción diga «Pasar a modo claro» u «oscuro».
   const modoColor = useMemo(() => (abierta && typeof document !== "undefined" && document.documentElement.dataset.modo === "claro" ? "claro" : "oscuro"), [abierta]);
@@ -208,10 +209,11 @@ export function PaletaBusqueda() {
             </li>
           ))}
         </ul>
-        {!lista.length && !buscando && <p className="paleta-vacio">{hayTexto ? "No encontré nada con eso. Probá con otra palabra." : "Escribí para buscar."}</p>}
+        {!lista.length && !buscando && !error && <p className="paleta-vacio">{hayTexto ? "No encontré nada con eso. Probá con otra palabra." : "Escribí para buscar."}</p>}
         {error && (
           <p className="paleta-vacio" role="alert">
-            No pude buscar contactos ahora. Las pantallas siguen funcionando.
+            No pude buscar contactos ahora.{" "}
+            <button type="button" className="underline" disabled={buscando} onClick={() => setIntento(n => n + 1)}>Reintentar</button>
           </p>
         )}
         {slug && hayTexto && !debeBuscarEnServidor(q) && <p className="paleta-pie">Escribí dos letras o más para buscar personas, chats y campañas.</p>}
@@ -219,7 +221,7 @@ export function PaletaBusqueda() {
           ↑ ↓ para moverte · Enter para abrir · Esc para cerrar
         </p>
         <p className="sr-only" role="status" aria-live="polite">
-          {anuncioResultados(lista.length, buscando)}
+          {anuncioResultados(lista.length, buscando, error)}
         </p>
       </div>
     </div>,

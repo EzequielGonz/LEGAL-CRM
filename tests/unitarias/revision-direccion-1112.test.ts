@@ -21,10 +21,11 @@ test("recordatorios: la tabla faltante se reconoce (42P01, PGRST205 o el mensaje
   assert.equal(esTablaFaltante(null), false);
 });
 
-test("recordatorios: Hoy dice «falta la migración 0680» y no culpa a las cifras", () => {
+test("recordatorios: Hoy dice que falta un cambio en la base y no culpa a las cifras", () => {
   const bento = leer("src/components/inicio/hoy-bento.tsx");
   assert.match(bento, /recordatoriosSinMigracion/);
-  assert.match(bento, /migración 0680/);
+  // 12/12: sin el número interno de la migración en pantalla (texto para el dueño, no para el equipo).
+  assert.match(bento, /falta un cambio en la base/);
   const servidor = leer("src/lib/recordatorios/servidor.ts");
   assert.match(servidor, /esTablaFaltante\(/);
   assert.match(servidor, /Falta aplicar la migración 0680/);

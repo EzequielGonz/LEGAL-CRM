@@ -165,11 +165,11 @@ export function FichaActions({
         <section aria-labelledby="ficha-quien" className="rounded-xl border border-slate-200 bg-slate-50 p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
-              <h3 id="ficha-quien" className="text-[13px] font-medium text-slate-600">
+              <h3 id="ficha-quien" className="text-sm font-medium text-slate-600">
                 Quién atiende este chat
               </h3>
               <p className="text-base font-semibold text-slate-950">{detention ? "Nadie: el contacto está detenido" : botAtiende ? "El bot" : "Una persona del equipo"}</p>
-              <p className="mt-0.5 text-[13px] text-slate-600">
+              <p className="mt-0.5 text-sm text-slate-600">
                 {detention
                   ? "No sale ningún mensaje automático. Para volver a atenderlo, primero hay que levantar la detención."
                   : botAtiende
@@ -181,7 +181,7 @@ export function FichaActions({
                       : "El bot no responde en este chat hasta que se lo devuelvas."}
               </p>
               {chat.ventanaCerrada && !detention ? (
-                <p className="mt-1 text-[13px] font-medium text-amber-900">Pasaron más de 24 h de su último mensaje: por WhatsApp solo sale una plantilla aprobada.</p>
+                <p className="mt-1 text-sm font-medium text-amber-900">Pasaron más de 24 h de su último mensaje: por WhatsApp solo sale una plantilla aprobada.</p>
               ) : null}
             </div>
             {!detention && (
@@ -301,7 +301,7 @@ export function FichaActions({
 
       {form && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-3">
-          {form.accion === "derivar" && <p className="w-full text-[13px] text-slate-700">No le avisa a nadie: solo deja anotado que ya se lo pasaste a quien lo atiende.</p>}
+          {form.accion === "derivar" && <p className="w-full text-sm text-slate-700">No le avisa a nadie: solo deja anotado que ya se lo pasaste a quien lo atiende.</p>}
           {form.accion === "detener" && (
             <select value={detMotive} onChange={(e) => setDetMotive(e.target.value)} className="tactil rounded-lg border border-slate-300 px-2 text-sm outline-none focus-gold" aria-label="Motivo">
               {Object.entries(DETENTION_OPTIONS).map(([k, l]) => (
@@ -342,14 +342,14 @@ export function FichaActions({
         <summary className="tactil flex cursor-pointer items-center text-sm font-semibold text-slate-900">Datos para pasarle a quien lo atiende</summary>
         <div className="mt-3">
         {faltantes.length > 0 && (
-          <p className="mb-2 text-[13px] text-amber-800">
+          <p className="mb-2 text-sm text-amber-800">
             Falta: {faltantes.join(", ")}. Se puede compartir y derivar igual.
           </p>
         )}
         {optionalFields.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-2">
             {optionalFields.map((f) => (
-              <label key={f.key} className="tactil inline-flex cursor-pointer items-center gap-2 rounded-full border border-slate-200 px-3 text-[13px] text-slate-700">
+              <label key={f.key} className="tactil inline-flex cursor-pointer items-center gap-2 rounded-full border border-slate-200 px-3 text-sm text-slate-700">
                 <input
                   type="checkbox"
                   checked={chosen.includes(f.key)}
@@ -369,7 +369,7 @@ export function FichaActions({
             Compartir…
           </button>
         </div>
-        <p className="mt-2 text-[13px] text-slate-600">Copiar o compartir no cambia nada. Cuando se lo hayas pasado, tocá «Marcar como derivado».</p>
+        <p className="mt-2 text-sm text-slate-600">Copiar o compartir no cambia nada. Cuando se lo hayas pasado, tocá «Marcar como derivado».</p>
         </div>
       </details>
     </div>

@@ -5,6 +5,7 @@ import { Tarjeta } from "@/components/premium/tarjeta";
 import { VerMas } from "@/components/premium/ver-mas";
 import { ResolverAca } from "@/components/inicio/resolver-aca";
 import { RecordatoriosHoy, type RecordatorioDeHoy } from "@/components/recordatorios/recordatorios-hoy";
+import { Icono } from "@/components/ui/icono-seccion";
 import { QueSignifica } from "@/components/ui/que-significa";
 import { significaCifraHoy } from "@/lib/didactico";
 import type { SlugPerfil } from "@/lib/marca";
@@ -44,6 +45,14 @@ export interface DatosHoyBento {
 
 /** Filas visibles de «Para decidir» antes de «Ver más». */
 const FILAS_VISIBLES = 5;
+
+const ICONO_SEMANA: Record<string, string> = {
+  contactados: "prospectos",
+  escribieron: "consultas",
+  interesados: "objetivo",
+  captados: "cerrados",
+  derivados: "enviar",
+};
 
 export function HoyBento({ d }: { d: DatosHoyBento }) {
   const visibles = d.decidir.slice(0, FILAS_VISIBLES);
@@ -88,7 +97,7 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
           ) : null}
           {d.recordatoriosSinMigracion ? (
             <p className="hy-vacio" role="status">
-              Recordatorios: falta aplicar la migración 0680 de la base. Hasta entonces no se pueden anotar ni ver acá. Nada se perdió.
+              Los recordatorios todavía no están disponibles: falta un cambio en la base. Nada se perdió.
             </p>
           ) : d.recordatorios === null ? (
             <p className="hy-vacio">No se pudieron leer los recordatorios de hoy. Probá de nuevo en un rato.</p>
@@ -101,11 +110,11 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
                 ? "No pude comprobar si hay algo para decidir: faltan cifras. Probá de nuevo en un rato."
                 : d.recordatorios === null || d.recordatoriosSinMigracion
                 ? "Fuera de los recordatorios, no hay nada para decidir."
-                : "Todo al día. Cuando haya algo para decidir, aparece acá."}
+                : "Nada para decidir ahora."}
             </p>
           ) : (
             <>
-              <FilasDecidir filas={visibles} slug={d.slug} />
+              <FilasDecidir filas={visibles} slug={d.slug} destacar={!graveArriba || !d.franja.href || !d.franja.accion} />
               {resto.length > 0 ? (
                 <VerMas cerrado={`Ver ${resto.length === 1 ? "una más" : `${resto.length} más`}`}>
                   <FilasDecidir filas={resto} slug={d.slug} />
@@ -127,10 +136,13 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
             return (
               <li key={c.clave} className="hy-cifra-caja">
                 <Link prefetch={false} href={c.href} className="hy-cifra">
+                  <span className="hy-cifra__nombre">
+                    <Icono nombre={ICONO_SEMANA[c.clave] ?? "estadisticas"} className="h-4 w-4 shrink-0" />
+                    {c.nombre}
+                  </span>
                   <span className="hy-cifra__valor">{c.valor === null ? "—" : c.valor.toLocaleString("es-AR")}</span>
-                  <span className="hy-cifra__nombre">{c.nombre}</span>
                   <span className="hy-cifra__ver" aria-hidden="true">
-                    Ver la lista →
+                    Ver la lista <Icono nombre="flecha" className="h-4 w-4 shrink-0" />
                   </span>
                   <span className="sr-only">{c.valor === null ? " (no se pudo leer)" : ""}: ver la lista</span>
                 </Link>
@@ -152,10 +164,10 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
   );
 }
 
-function FilasDecidir({ filas, slug }: { filas: FilaDecidir[]; slug: SlugPerfil }) {
+function FilasDecidir({ filas, slug, destacar = false }: { filas: FilaDecidir[]; slug: SlugPerfil; destacar?: boolean }) {
   return (
     <ul className="hy-decidir">
-      {filas.map((f) => (
+      {filas.map((f, i) => (
         <li key={f.clave}>
           <span className="hy-quien">
             <strong>{f.titulo}</strong>
@@ -165,9 +177,9 @@ function FilasDecidir({ filas, slug }: { filas: FilaDecidir[]; slug: SlugPerfil 
               enlace a la pantalla completa adentro); si no, lleva a la lista. Antes había dos casi iguales. */}
           <span className="hy-acciones">
             {f.enLugar ? (
-              <ResolverAca slug={slug} clave={f.enLugar} titulo={f.titulo} hrefLista={f.href} etiqueta={f.boton} primario={f.urgencia === 1} />
+              <ResolverAca slug={slug} clave={f.enLugar} titulo={f.titulo} hrefLista={f.href} etiqueta={f.boton} primario={destacar && i === 0} />
             ) : (
-              <Boton href={f.href} variante={f.urgencia === 1 ? "primario" : "secundario"}>
+              <Boton href={f.href} variante={destacar && i === 0 ? "primario" : "secundario"}>
                 {f.boton}
                 <span className="sr-only"> · {f.titulo}</span>
               </Boton>

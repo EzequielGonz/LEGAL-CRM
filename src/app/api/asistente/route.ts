@@ -29,7 +29,7 @@ export async function POST(request: Request) {
   }
   if (!process.env.GEMINI_API_KEY) return NextResponse.json({ error: "El asistente necesita la clave de Gemini configurada en el servidor." }, { status: 503 });
   // 11/12 (auditoría B): con el tope de gasto del mes alcanzado el asistente no llama a la IA.
-  const tope = await chequearTopeGemini({ rubroId: RUBRO_IDS[body.perfil as keyof typeof RUBRO_IDS] ?? null });
+  const tope = await chequearTopeGemini({ rubroId: RUBRO_IDS[body.perfil as keyof typeof RUBRO_IDS] ?? null }, new Date(), "en_vivo");
   if (tope.bloquea) return NextResponse.json({ error: "Se llegó al tope de gasto de IA configurado: por ahora el asistente no puede responder." }, { status: 429 });
   try {
     return NextResponse.json(await conversarConAsistente(body.perfil, mensajes, validarImagenes(body?.imagenes), { modo: body?.modo === "campanas" ? "campanas" : "general", textos: validarTextos(body?.textos) }));

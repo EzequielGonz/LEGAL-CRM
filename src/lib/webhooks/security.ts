@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { bytesDelCuerpo, limitarCuerpoSinFirma } from "@/lib/webhooks/cuerpo-limitado";
+import { bytesDelCuerpo, debeGuardarSinFirma, limitarCuerpoSinFirma } from "@/lib/webhooks/cuerpo-limitado";
 import { esSinFirma } from "@/lib/webhooks/reprocesar";
 
 export { esSinFirma };
@@ -15,7 +15,12 @@ export { esSinFirma };
 export type SignatureCheck = "ok" | "ausente" | "invalida" | "sin_secreto";
 
 export function metaAppSecrets(): string[] {
-  const list = [process.env.META_APP_SECRET ?? "", ...(process.env.META_APP_SECRETS ?? "").split(",")]
+  // Al pegar varias claves de Meta, Vercel puede conservar saltos de línea.
+  // Solo separamos formatos adicionales cuando todos los valores son claves completas.
+  const adicionales = (process.env.META_APP_SECRETS ?? "").trim();
+  const separadas = adicionales.split(/[,;\s]+/).filter(Boolean);
+  const valores = separadas.every((s) => /^[a-f0-9]{32}$/i.test(s)) ? separadas : adicionales.split(",");
+  const list = [process.env.META_APP_SECRET ?? "", ...valores]
     .map((s) => s.trim())
     .filter(Boolean);
   return Array.from(new Set(list));
@@ -24,6 +29,20 @@ export function metaAppSecrets(): string[] {
 export function verifyMetaSignature(rawBody: Buffer, header: string | null): SignatureCheck {
   if (!header) return "ausente";
   const secrets = metaAppSecrets();
+  // Si Marketing usa otra app, su clave solo puede firmar lotes completos de su propia línea.
+  const propia = process.env.WHATSAPP_MARKETING_APP_SECRET?.trim();
+  const numero = process.env.WHATSAPP_MARKETING_PHONE_NUMBER_ID?.trim();
+  const cuenta = process.env.WHATSAPP_MARKETING_WABA_ID?.trim();
+  if (propia && numero && cuenta) {
+    try {
+      const p = JSON.parse(rawBody.toString("utf8"));
+      if (p?.object === "whatsapp_business_account" && Array.isArray(p.entry) && p.entry.length &&
+        p.entry.every((e: any) => e?.id === cuenta && Array.isArray(e.changes) && e.changes.length &&
+          e.changes.every((c: any) => c?.value?.metadata?.phone_number_id === numero))) secrets.push(propia);
+    } catch {
+      return "invalida";
+    }
+  }
   if (secrets.length === 0) return "sin_secreto";
   const match = /^sha256=([a-f0-9]{64})$/i.exec(header.trim());
   if (!match) return "invalida";
@@ -56,6 +75,11 @@ export async function quarantineWebhook(input: {
 }): Promise<void> {
   try {
     const supabase = createAdminClient();
+    // 11/12 noche: sin firma, además del tamaño, un máximo por hora (lo demás solo se cuenta acá).
+    if (esSinFirma(input.reason) && !debeGuardarSinFirma(await retenidosSinFirmaUltimaHora(supabase))) {
+      console.warn("[webhook] Demasiados retenidos sin firma en la última hora: no se guarda el cuerpo.", { source: input.source, reason: input.reason, bytes: bytesDelCuerpo(input.payload) });
+      return;
+    }
     const fila = {
       source: input.source,
       reason: input.reason,
@@ -82,6 +106,20 @@ export async function quarantineWebhook(input: {
  * `rubro_id` (migración 0637 sin aplicar), vuelve a intentar sin ella: un mensaje retenido
  * nunca se pierde por el orden en que se publica el código y se aplica la base.
  */
+/** Retenidos sin firma sin revisar de la última hora (null si no se pudo contar). */
+async function retenidosSinFirmaUltimaHora(supabase: ReturnType<typeof createAdminClient>): Promise<number | null> {
+  try {
+    const { count, error } = await (supabase.from("webhook_quarantine") as any)
+      .select("id", { count: "exact", head: true })
+      .is("reviewed_at", null)
+      .in("reason", ["firma_invalida", "firma_ausente"])
+      .gte("received_at", new Date(Date.now() - 3_600_000).toISOString());
+    return error ? null : Number(count ?? 0);
+  } catch {
+    return null;
+  }
+}
+
 export async function insertarRetenido<F extends { rubro_id?: string | null }>(
   fila: F,
   insertar: (fila: Omit<F, "rubro_id"> | F) => Promise<{ message: string } | null>

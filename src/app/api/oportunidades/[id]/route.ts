@@ -6,6 +6,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { CaptacionError, registrarCaptacion, registrarResultadoPosterior, registrarZona, solicitarAtencion } from "@/lib/captacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { conOlvido } from "@/lib/cifras/servidor";
+import { taparClaves } from "@/lib/seguridad/claves";
 
 export const dynamic = "force-dynamic";
 // 13/11: «Devolver al bot» puede incluir una respuesta del bot en el mismo pedido.
@@ -38,7 +39,8 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
   if (!auth.ok) return auth.response;
   const body = await request.json().catch(() => ({}));
   const accion = body?.accion as string;
-  const nota = typeof body?.nota === "string" ? body.nota.trim().slice(0, 1000) : "";
+  // 12/12: una clave pegada en una nota no se guarda en texto (ORDENES 12).
+  const nota = typeof body?.nota === "string" ? taparClaves(body.nota.trim()).slice(0, 1000) : "";
   const supabase = createAdminClient();
   const { data: opp } = await supabase.from("opportunities").select("*").eq("id", params.id).maybeSingle();
   if (!opp) return NextResponse.json({ error: "Oportunidad no encontrada" }, { status: 404 });
@@ -186,7 +188,7 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
           resultado: body?.resultado,
           fuente: body?.fuente,
           motivo: body?.motivo,
-          nota: body?.nota,
+          nota: typeof body?.nota === "string" ? taparClaves(body.nota) : body?.nota,
           contactoPrevistoAt: body?.contacto_previsto,
           actor: "operador",
         });

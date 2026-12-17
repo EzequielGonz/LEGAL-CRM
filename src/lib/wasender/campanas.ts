@@ -125,9 +125,8 @@ export function elegirPlantillaDeInicio<T extends { nombre: string }>(rotacion: 
 }
 
 /**
- * Traduce un error de Wasender a las mismas categorías que usa el motor con
- * Meta, así la campaña reacciona igual: problema de la línea → pendiente y
- * pausa; falla temporal → vuelve a la cola; sin confirmación → a revisión.
+ * Comparte la clasificación de Meta. Solo se reintenta automáticamente una
+ * falla temporal con rechazo confirmado. Un corte incierto pasa a revisión.
  */
 export function clasificarFallaWasender(err: unknown): SendFailure {
   const detail = String((err as any)?.message ?? err ?? "Error desconocido").slice(0, 1000);
@@ -382,10 +381,8 @@ export async function enviosRecientesDeLinea(lineaId: string, supabase: Db = cre
 export const VENTANA_FRENO = { cantidad: 20, esperaMin: 15, horas: 12 };
 
 /**
- * Freno automático (12/11): mira los últimos envíos de la línea que ya tuvieron
- * tiempo de entregarse. Devuelve el motivo para pausar, o null si puede seguir.
- * La ventana es de 12 horas: si se reanuda antes, la misma tanda vuelve a
- * frenar. Es a propósito: la línea necesita ese descanso.
+ * El seguimiento consulta estas métricas antes de un segundo intento.
+ * No intervienen en el estado ni en el envío de una campaña activa.
  */
 export async function frenoDeLinea(lineaId: string, ahora: Date, supabase: Db = createAdminClient(), opts: { sinFrenoPorRespuesta?: boolean } = {}): Promise<string | null> {
   const ids = await campanasDeLinea(lineaId, supabase);

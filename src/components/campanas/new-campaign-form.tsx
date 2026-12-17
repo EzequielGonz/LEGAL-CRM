@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { Boton } from "@/components/premium/boton";
+import { useEffect, useRef, useState } from "react";
 import { EnlaceAvanzado } from "@/components/nivel/nivel";
 import { useRouter } from "next/navigation";
 import { SendLimitsFields } from "./send-limits-fields";
@@ -37,6 +38,16 @@ export function NewCampaignForm({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const inicio = useRef<HTMLDivElement>(null);
+  const formulario = useRef<HTMLFormElement>(null);
+  const volver = useRef(false);
+  useEffect(() => {
+    if (open) formulario.current?.querySelector<HTMLElement>("select:enabled, input:enabled:not([type=hidden])")?.focus();
+    else if (volver.current) {
+      inicio.current?.querySelector("button")?.focus();
+      volver.current = false;
+    }
+  }, [open]);
   const [iaAbierta, setIaAbierta] = useState(false);
   const [name, setName] = useState("");
   const [channelId, setChannelId] = useState(channels[0]?.id ?? "");
@@ -129,22 +140,13 @@ export function NewCampaignForm({
 
   if (!open) {
     return (
-      <div>
+      <div ref={inicio}>
         <div className="flex flex-wrap items-center gap-3">
-          <button
-            onClick={() => setOpen(true)}
-            className="btn-gold"
-          >
+          <Boton variante={iaAbierta ? "secundario" : "primario"} tamano="lg" onClick={() => setOpen(true)}>
             Preparar una campaña
-          </button>
+          </Boton>
           {perfil && !iaAbierta && (
-            <button
-              type="button"
-              onClick={() => setIaAbierta(true)}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:border-slate-400"
-            >
-              Preparar con IA
-            </button>
+            <Boton tamano="lg" onClick={() => setIaAbierta(true)}>Preparar con IA</Boton>
           )}
         </div>
         {perfil && iaAbierta && (
@@ -158,6 +160,7 @@ export function NewCampaignForm({
 
   return (
     <form
+      ref={formulario}
       onSubmit={handleSubmit}
       className="mb-6 space-y-3 rounded-xl border border-slate-200 bg-white p-5"
     >
@@ -375,21 +378,11 @@ export function NewCampaignForm({
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-800">{error}</p>
       )}
 
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          disabled={loading}
-          className="btn-gold"
-        >
-          {loading ? "Creando..." : "Crear campaña (no envía nada)"}
-        </button>
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600"
-        >
-          Cancelar
-        </button>
+      <div className="flex flex-wrap gap-2">
+        <Boton tipo="submit" variante="primario" cargando={loading}>
+          {loading ? "Creando…" : "Crear campaña (no envía nada)"}
+        </Boton>
+        <Boton variante="fantasma" deshabilitado={loading} onClick={() => { volver.current = true; setOpen(false); }}>Cancelar</Boton>
       </div>
     </form>
   );

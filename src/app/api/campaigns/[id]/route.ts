@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { validarPedidoCampana } from "@/lib/campanas/perfil-campana";
 import { setCampaignArchived } from "@/lib/archive";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
@@ -16,8 +17,10 @@ export async function DELETE(request: Request, props: { params: Promise<{ id: st
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const body = await request.json().catch(() => null);
   try {
-    await setCampaignArchived(params.id, true, "Archivada desde el panel");
+    const rechazo = await setCampaignArchived(request, body, params.id, true, "Archivada desde el panel");
+    if (rechazo) return NextResponse.json({ error: rechazo.error }, { status: rechazo.status });
     return NextResponse.json({ ok: true, archivada: true });
   } catch (err: any) {
     return NextResponse.json({ error: String(err?.message ?? err) }, { status: 400 });
@@ -41,6 +44,9 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
     .eq("id", params.id)
     .maybeSingle() as { data: any };
   if (!campaign) return NextResponse.json({ error: "Campaña no encontrada" }, { status: 404 });
+
+  const rechazo = validarPedidoCampana(campaign.area, request, body);
+  if (rechazo) return NextResponse.json({ error: rechazo.error }, { status: rechazo.status });
 
   const update: Record<string, unknown> = {};
   // 17/11: el método de envío (Meta o Wasender) se puede cambiar con la campaña sin enviar.
@@ -135,7 +141,7 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
   }
   if (Object.keys(update).length === 0) return NextResponse.json({ error: "Nada para guardar" }, { status: 400 });
 
-  const { error } = await supabase.from("campaigns").update(update).eq("id", params.id);
+  const { error } = await supabase.from("campaigns").update(update).eq("id", params.id).eq("area", campaign.area).select("id").single();
   if (error) return respuestaErrorInterno(error, "campaigns/[id]");
   await supabase.from("ops_change_log").insert({
     actor: "panel",

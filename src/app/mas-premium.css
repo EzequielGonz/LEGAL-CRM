@@ -12,7 +12,7 @@ main#contenido:has([data-mas="1"]) { --mas-curva: cubic-bezier(0.22, 1, 0.36, 1)
 main#contenido:has([data-mas="1"]) .lienzo-contenido h1 {
   position: relative;
   padding-bottom: 0.65rem;
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: -0.025em;
   line-height: 1.15;
   text-wrap: balance;
@@ -53,7 +53,7 @@ main#contenido:has([data-mas="1"]) .lienzo-contenido :is([class*="rounded-xl"], 
 main#contenido:has([data-mas="1"]) .lienzo-contenido table { border-collapse: separate; border-spacing: 0; }
 main#contenido:has([data-mas="1"]) .lienzo-contenido thead th {
   font-size: 0.75rem;
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--d-texto-2);

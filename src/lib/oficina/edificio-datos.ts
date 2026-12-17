@@ -27,7 +27,7 @@ export type EstadoAgente = "trabajando" | "revisando" | "esperando_ok" | "en_pau
 export const ETIQUETA_ESTADO_AGENTE: Record<EstadoAgente, string> = {
   trabajando: "Trabajando",
   revisando: "Revisando",
-  esperando_ok: "Esperando tu OK",
+  esperando_ok: "En auditoría",
   en_pausa: "En pausa",
 };
 
@@ -102,7 +102,7 @@ export const PISOS_BASE: Record<PisoId, PisoEmpresa> = {
     bajada: "El Director reparte el trabajo, revisa cada entrega y decide qué llega a vos.",
     salas: [
       { id: "despacho", nombre: "Despacho del Director" },
-      { id: "para-tu-ok", nombre: "Para tu OK" },
+      { id: "para-tu-ok", nombre: "Informe para el dueño" },
       { id: "reuniones", nombre: "Sala de reuniones" },
     ],
   },
@@ -388,7 +388,7 @@ export function resumenDe(agentes: AgenteEmpresa[]): ResumenPiso {
 export function fraseDePiso(r: ResumenPiso): string {
   if (r.total === 0) return "Sin agentes todavía";
   const partes: string[] = [];
-  if (r.porEstado.esperando_ok) partes.push(`${r.porEstado.esperando_ok} ${r.porEstado.esperando_ok === 1 ? "espera" : "esperan"} tu OK`);
+  if (r.porEstado.esperando_ok) partes.push(`${r.porEstado.esperando_ok} en auditoría`);
   if (r.porEstado.trabajando) partes.push(`${r.porEstado.trabajando} ${r.porEstado.trabajando === 1 ? "trabaja" : "trabajan"}`);
   if (!partes.length && r.porEstado.revisando) partes.push(`${r.porEstado.revisando} ${r.porEstado.revisando === 1 ? "revisa" : "revisan"}`);
   if (!partes.length) return `${r.total} ${r.total === 1 ? "agente" : "agentes"} en pausa`;

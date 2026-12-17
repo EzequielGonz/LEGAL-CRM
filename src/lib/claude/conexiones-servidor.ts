@@ -17,6 +17,10 @@ import { motivoDePausaLegible } from "@/lib/jarvis/sin-ia";
 import { taparDatosPersonales } from "@/lib/bandeja-claude";
 import { preguntarAlCerebro } from "@/lib/cerebro/conocimiento-servidor";
 import { NOMBRE_TIPO_ENTRADA, buscarEnMapa, type IndiceMapa } from "@/lib/cerebro/mapa";
+import { leerBitacora } from "@/lib/cerebro/nucleo/bitacora-servidor";
+import { ETIQUETA_PIEZA, esPiezaBitacora } from "@/lib/cerebro/nucleo/bitacora";
+import { resumenPresupuesto, resumenPresupuestoClaude } from "@/lib/presupuesto/servidor";
+import { leerEstadoGeminiChat } from "./colaboracion-servidor";
 import { errorDeArgumentos, perfilDeArgs } from "./conexiones";
 
 /** Tapa datos personales en todos los textos de una salida (en profundidad). Pura. */
@@ -72,7 +76,7 @@ async function ejecutarSinTapar(nombre: string, args: Record<string, unknown>): 
           desde: p.desde,
           motivos: p.motivos,
           sin_respuesta: !!p.sinRespuesta,
-          ultimo_mensaje: p.texto ? String(p.texto).slice(0, 140) : null,
+          ultimo_mensaje: p.texto ? taparDatosPersonales(String(p.texto)).slice(0, 140) : null,
         })),
         hay_mas: q.lista.length > 10,
       };
@@ -90,7 +94,7 @@ async function ejecutarSinTapar(nombre: string, args: Record<string, unknown>): 
       const { data } = await q;
       const filas = (data ?? []) as any[];
       const ids = filas.map((f) => f.contact_id).filter(Boolean);
-      const { data: citas } = ids.length ? await s.from("appointments").select("contact_id, starts_at, status").in("contact_id", ids).gte("starts_at", new Date().toISOString()).order("starts_at", { ascending: true }) : { data: [] as any[] };
+      const { data: citas } = ids.length ? await s.from("appointments").select("contact_id, starts_at, status").in("contact_id", ids).in("area", areas).gte("starts_at", new Date().toISOString()).order("starts_at", { ascending: true }) : { data: [] as any[] };
       return {
         captados: filas.map((f) => ({
           nombre: enmascararNombre(f.contacts?.full_name) || "Sin nombre",
@@ -118,6 +122,32 @@ async function ejecutarSinTapar(nombre: string, args: Record<string, unknown>): 
     case "mapa_del_codigo": {
       const i = await indiceDelMapa();
       return { resultados: buscarEnMapa(i.entradas, String(args.consulta ?? "").slice(0, 80), 12).map((e) => ({ tipo: NOMBRE_TIPO_ENTRADA[e.t], nombre: e.n, archivo: e.r, linea: e.l || null, pantalla: e.p ?? null })), generado: i.generado };
+    }
+    case "bitacora_del_cerebro": {
+      const limite = Math.min(20, Math.max(1, Math.round(Number(args.limite) || 10)));
+      const r = await leerBitacora(limite, perfil);
+      if (!r.disponible) return { error: r.aviso ?? "La bitácora no está disponible." };
+      return {
+        entradas: r.entradas.map((e) => ({
+          cuando: e.created_at,
+          quien: esPiezaBitacora(e.pieza) ? ETIQUETA_PIEZA[e.pieza] : e.pieza,
+          que_hizo: e.que_hizo,
+          ...(e.que_aprendio ? { aprendio: e.que_aprendio } : {}),
+          ...(e.pendiente ? { pendiente: e.pendiente } : {}),
+        })),
+      };
+    }
+    case "gasto_de_ia": {
+      const [g, c, chat] = await Promise.all([resumenPresupuesto().catch(() => null), resumenPresupuestoClaude(), leerEstadoGeminiChat()]);
+      const usd = (n: number) => Math.round(n * 100) / 100;
+      return {
+        gemini: g
+          ? { mes_usd: usd(g.mesUsd), tope_mes_usd: g.config.mensualUsd, porcentaje: g.porcentajeMes, estado: g.estadoMes, perfiles_hoy: g.perfiles.map((p) => ({ perfil: p.nombre, hoy_usd: usd(p.diaUsd), tope_dia_usd: p.topeDiaUsd, frenado: p.topeado })) }
+          : { error: "No pude medir el gasto de Gemini." },
+        claude: c.medido ? { mes_usd: usd(c.mesUsd), tope_mes_usd: c.mensualUsd, porcentaje: c.porcentajeMes, estado: c.estado } : { error: c.motivo },
+        gemini_en_este_chat: { mes_usd: usd(chat.chatMesUsd), tope_mes_usd: chat.topeChatUsd, disponible: chat.disponible, ...(chat.motivo ? { motivo: chat.motivo } : {}) },
+        nota: "El crédito de Gemini se carga en Google AI Studio y el de Claude en la consola de Anthropic: los pagos los hacen los dueños.",
+      };
     }
     default:
       return { error: "Herramienta desconocida." };

@@ -49,8 +49,9 @@
 }
 /* QA B13 (11/12): en el celular, en la Oficina, los botones flotantes tapaban la escena 3D. Ahí van al final
    de la página, después del contenido, en vez de quedar fijos encima. */
+/* 12/12 (PC-05): en el celular pasa lo mismo en todas las pantallas (tapaban cifras y textos): van al final. */
 @media (max-width: 767px) {
-  .ayuda-flotante[data-pantalla="oficina"] { position: static; justify-content: flex-end; padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .ayuda-flotante { position: static; justify-content: flex-end; padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
 }
 
 /* Recorrido del tutorial: resaltado que no tapa nada y tarjeta que no bloquea el panel. */

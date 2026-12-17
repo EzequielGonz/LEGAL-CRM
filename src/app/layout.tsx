@@ -3,13 +3,9 @@ import { Inter_Tight, Playfair_Display } from "next/font/google";
 import "./globals.css";
 import "./panel.css";
 import "./controles.css";
-import "./marca.css";
 import "./renovacion.css";
-import "./afinado.css";
 import "./tema-premium.css";
-import "./tema-premium-ajustes.css";
 import "./vidrio.css";
-import "./accesible.css";
 import "./diseno.css";
 import "./premium.css";
 import "./panel-premium.css";
@@ -18,8 +14,7 @@ import "./motion.css";
 import "./vivo.css";
 // 10/12 · retoque visual (plan C): cajas sin pastel, tarjetas de perfil, contrastes AA y entrada 3D. Va última.
 import "./retoque.css";
-// 11/12 tarde · estilo del 22/11 reversionado (anillo dorado, medallón y «Qué significa»). Va después de retoque.
-import "./estilo-2211.css";
+// 12/12: de 17 hojas globales a 12. Las chicas se unieron, en el mismo orden, a la que venía antes (ver src/app/archivo-estilos/README.md).
 import { Suspense } from "react";
 import { SCRIPT_MODO } from "@/lib/modo";
 import { SCRIPT_PRIMERA_ENTRADA } from "@/lib/primera-carga";

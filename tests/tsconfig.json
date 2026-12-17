@@ -8,5 +8,5 @@
     "noEmit": true,
     "incremental": false
   },
-  "include": ["../next-env.d.ts", "../src/**/*.ts", "../src/**/*.tsx", "./unitarias/**/*.ts", "./integracion/**/*.ts"]
+  "include": ["../next-env.d.ts", "../src/**/*.ts", "../src/**/*.tsx", "./unitarias/**/*.ts", "./integracion/**/*.ts", "./evals/**/*.ts"]
 }

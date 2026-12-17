@@ -1,5 +1,6 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
 /**
@@ -199,7 +200,7 @@ function Probar({ derivados, principalClave, areas }: { derivados: Agente[]; pri
         </label>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={busy} className="tactil rounded-lg bg-slate-900 px-4 text-sm font-medium text-white disabled:opacity-60">
+        <button type="submit" disabled={busy} aria-busy={busy} className={clasesBoton("secundario")}>
           {busy ? "Simulando…" : "Probar"}
         </button>
         <Estado msg={msg} />
@@ -252,7 +253,7 @@ function PedirMejora({ derivados, principalClave }: { derivados: Agente[]; princ
         <textarea value={pedido} onChange={(e) => setPedido(e.target.value)} rows={3} maxLength={2000} required className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1" />
       </label>
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={busy} className="tactil rounded-lg bg-slate-900 px-4 text-sm font-medium text-white disabled:opacity-60">
+        <button type="submit" disabled={busy} aria-busy={busy} className={clasesBoton("secundario")}>
           {busy ? "Guardando…" : "Pedir mejora"}
         </button>
         <Estado msg={msg} />
@@ -291,7 +292,7 @@ function Resultados({ derivados, alTerminar }: { derivados: Agente[]; alTerminar
             setMsg({ ok: true, text: `Evaluación guardada: ${r.data.fallosCriticos === 1 ? "1 fallo crítico" : `${r.data.fallosCriticos} fallos críticos`}, comercial mínimo ${r.data.comercialMin}/16.` });
             await alTerminar();
           }}
-          className="tactil rounded-lg bg-slate-900 px-4 text-sm font-medium text-white disabled:opacity-60"
+          aria-busy={busy} className={clasesBoton("secundario")}
         >
           {busy ? "Evaluando…" : "Correr evaluación"}
         </button>
@@ -366,7 +367,7 @@ function Crear({ rubroId, alTerminar }: { rubroId: string; alTerminar: () => Pro
         <input value={pin} onChange={(e) => setPin(e.target.value)} type="password" inputMode="numeric" autoComplete="off" required className="tactil mt-1 w-40 rounded-lg border border-slate-300 px-2" />
       </label>
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={busy} className="tactil rounded-lg bg-slate-900 px-4 text-sm font-medium text-white disabled:opacity-60">
+        <button type="submit" disabled={busy} aria-busy={busy} className={clasesBoton("secundario")}>
           {busy ? "Creando…" : "Crear agente"}
         </button>
         <Estado msg={msg} />
@@ -429,7 +430,7 @@ function Asignar({ rubroId, derivados, areas, asignaciones, alTerminar }: { rubr
         </label>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={busy || !agente} className="tactil rounded-lg bg-slate-900 px-4 text-sm font-medium text-white disabled:opacity-60">
+        <button type="submit" disabled={busy || !agente} aria-busy={busy} className={clasesBoton("secundario")}>
           {busy ? "Guardando…" : "Guardar asignación"}
         </button>
         <Estado msg={msg} />

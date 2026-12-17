@@ -4,6 +4,7 @@ import { destinoDeCuerpo } from "@/lib/bandeja-claude";
 import { esArea } from "@/lib/oficina/reglas";
 import { crearTareasOficina, leerOficina } from "@/lib/oficina/servidor";
 import { motorDeRequest } from "@/lib/ia/motor";
+import { firmaDe } from "@/lib/sondeo/reglas";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +14,10 @@ export async function GET(request: Request) {
   if (!auth.ok) return auth.response;
   const oficina = await leerOficina();
   if (!oficina) return NextResponse.json({ error: "No se pudo leer la oficina." }, { status: 500 });
-  return NextResponse.json(oficina);
+  // 11/12 noche (auditoría C8): si el panel ya tiene esta misma versión (?firma=), no se manda de nuevo.
+  const firma = firmaDe(oficina);
+  if (new URL(request.url).searchParams.get("firma") === firma) return NextResponse.json({ sinCambios: true, firma });
+  return NextResponse.json({ ...oficina, firma });
 }
 
 /**

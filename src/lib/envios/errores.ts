@@ -32,9 +32,9 @@ export class WhatsAppUnconfirmedError extends Error {
 export type SendFailureKind =
   /** Meta confirmó un problema de ese destinatario: queda "fallido". */
   | "contacto"
-  /** La plantilla no está disponible o no coincide: pendiente y campaña en pausa. */
+  /** La plantilla no está disponible o no coincide: revisar el envío. */
   | "plantilla"
-  /** Token, permisos, cuenta o línea: pendiente y campaña en pausa. */
+  /** Token, permisos, cuenta o línea: revisar el envío. */
   | "cuenta"
   /** Falla temporal de Meta (no aceptó el mensaje): vuelve a la cola, con límite de intentos. */
   | "transitorio"
@@ -116,3 +116,18 @@ export function failureNote(f: SendFailure): string {
 
 /** Intentos máximos para fallas temporales antes de pasar a revisión. */
 export const MAX_TRANSIENT_ATTEMPTS = 3;
+
+/** La falla de un envío solo decide el destino de su reserva, nunca el de la campaña. */
+export function resultadoFallaCampana(falla: SendFailure, intentos: number, nota: string): {
+  status: "pendiente" | "fallo" | "revisar";
+  error: string;
+  uncertain: boolean;
+} {
+  if (!falla.certainNotSent) return { status: "revisar", error: nota, uncertain: true };
+  if (falla.kind === "contacto") return { status: "fallo", error: nota, uncertain: false };
+  if (falla.kind === "transitorio") {
+    if (intentos < MAX_TRANSIENT_ATTEMPTS) return { status: "pendiente", error: `Pendiente: ${nota}`, uncertain: false };
+    return { status: "revisar", error: `${nota} Ya se intentó ${intentos} veces: queda para revisión.`, uncertain: false };
+  }
+  return { status: "revisar", error: `${nota} Revisá este envío antes de reintentar.`, uncertain: false };
+}

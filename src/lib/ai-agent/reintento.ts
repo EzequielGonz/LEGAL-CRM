@@ -6,7 +6,7 @@ import { esFaltaDeCreditoGemini } from "@/lib/ia/credito";
  * sube y el turno queda registrado como «error» (el rescate lo vuelve a probar
  * una vez y, si tampoco sale, el chat pasa a una persona). Pura y sin red.
  */
-export const LLAMADA_MODELO = { tiempoMs: 20_000, reintentos: 1, esperaMs: 1_500 };
+export const LLAMADA_MODELO = { tiempoMs: 30_000, reintentos: 1, esperaMs: 1_500 };
 /** Revisión 15/11: marca del error de un turno cuando falló la IA (el rescate solo reintenta estos). */
 export const MARCA_FALLA_MODELO = "falla_modelo";
 
@@ -19,6 +19,17 @@ export function esFallaTransitoria(err: unknown): boolean {
   const status = Number(e?.status ?? e?.code ?? e?.response?.status);
   if (Number.isFinite(status) && status > 0) return status === 408 || status === 429 || status >= 500;
   return /timeout|ECONNRESET|ETIMEDOUT|fetch failed|network|socket|UNAVAILABLE|RESOURCE_EXHAUSTED|overloaded/i.test(String(e?.message ?? e));
+}
+
+/**
+ * 12/12 (orden 19, tarea 1 del traspaso): ¿vale la pena repetir el turno con
+ * Claude de respaldo en vez de Gemini? Más amplio que `esFallaTransitoria`:
+ * acá también entra el 402 sin crédito (ahí no tiene sentido reintentar con el
+ * mismo Gemini, pero sí responder con otro proveedor). Pura.
+ */
+export function debeProbarClaude(err: unknown): boolean {
+  if (esFaltaDeCreditoGemini(err)) return true;
+  return esFallaTransitoria(err);
 }
 
 export class TiempoAgotadoError extends Error {

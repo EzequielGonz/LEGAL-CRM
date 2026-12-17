@@ -1,6 +1,8 @@
 import type { Area } from "@/lib/supabase/database.types";
 
 const GRAPH_VERSION = "v21.0";
+/** Tiempo máximo de un envío a Meta (holgado: un envío normal tarda menos de 2 s). */
+export const TIEMPO_MAXIMO_META_MS = 30_000;
 
 function pageTokenFor(area: Area) {
   // 21/10: cada perfil con su página (antes solo Civil y Penal).
@@ -23,8 +25,10 @@ export async function sendMetaMessage(
       ? `https://graph.facebook.com/${GRAPH_VERSION}/me/messages?platform=instagram`
       : `https://graph.facebook.com/${GRAPH_VERSION}/me/messages`;
 
+  // 11/12 noche (auditoría B5): con tiempo máximo; sin él, un Meta colgado retiene la función hasta su límite.
   const res = await fetch(`${endpoint}${endpoint.includes("?") ? "&" : "?"}access_token=${token}`, {
     method: "POST",
+    signal: AbortSignal.timeout(TIEMPO_MAXIMO_META_MS),
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       recipient: { id: recipientId },
@@ -34,7 +38,7 @@ export async function sendMetaMessage(
 
   if (!res.ok) {
     const err = await res.text();
-    throw new Error(`Meta (${platform}) send error (${res.status}): ${err}`);
+    throw new Error(`Meta (${platform}) send error (${res.status}): ${err.slice(0, 500)}`);
   }
 
   return res.json();

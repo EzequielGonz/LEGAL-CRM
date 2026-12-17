@@ -7,7 +7,7 @@
  *  1. Calentamiento: una línea nueva envía poco y sube de a escalones.
  *  2. Variantes obligatorias: nadie recibe el mismo texto que los demás.
  *  3. Espera irregular: segundos al azar y, cada tanto, una pausa larga.
- *  4. Freno automático: si muchos envíos fallan o no se entregan, se pausa.
+ *  4. Indicadores de entrega para el seguimiento, sin pausar campañas.
  */
 
 const DIA_MS = 24 * 60 * 60 * 1000;

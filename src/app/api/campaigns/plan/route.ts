@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { baseContacts, contactPriorities, planRecipients, planSummary } from "@/lib/campaign-recipients";
+import { baseContacts, contactPriorities, SeleccionInvalida, planRecipients, planSummary } from "@/lib/campaign-recipients";
 import { getCampaignInfo } from "@/lib/campaign-metrics";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
@@ -60,7 +60,14 @@ export async function POST(request: Request) {
       filasSinContacto = bc.filasSinContacto;
     } else {
       ids = contact_ids as string[];
-      priority = await contactPriorities(ids, campaign?.area ?? null);
+      let area = campaign?.area;
+      if (!area && body.channel_id) {
+        const { data, error } = await supabase.from("channels").select("area").eq("id", body.channel_id).maybeSingle();
+        if (error) throw error;
+        area = data?.area;
+      }
+      if (!area) return NextResponse.json({ error: "Falta un canal o campaña válida." }, { status: 400 });
+      priority = await contactPriorities(ids, area);
     }
     const plan = await planRecipients(ids, {
       campaignId: campaign?.id ?? null,
@@ -70,6 +77,7 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ campaign, base, plan: planSummary(plan) });
   } catch (err: any) {
+    if (err instanceof SeleccionInvalida) return NextResponse.json({ error: err.message }, { status: 400 });
     return respuestaErrorInterno(err, "campaigns/plan", 500);
   }
 }

@@ -35,6 +35,8 @@ import {
 } from "@/lib/oficina/edificio-datos";
 import { movimientoDeTecla, numeroPiso, ordenPisos, siguientePiso } from "@/lib/oficina/edificio-pisos";
 import { cargarConReintento, clasificarGPU, elegirModoInicial, type CalidadEscena } from "@/lib/oficina/capacidad";
+import { SUGERENCIAS, enlaceJarvis, type Pregunta } from "@/lib/oficina/recorrido";
+import { canalDelEdificio, respuestaDelEdificio } from "@/lib/oficina/chat-edificio";
 
 export interface ResultadoEnvio {
   ok: boolean;
@@ -129,6 +131,7 @@ export function EdificioOficina({
   const entregas = useMemo(() => entregasParaOk(tareas), [tareas]);
   const enMarcha = useMemo(() => tareas.filter((t) => t.estado === "en_curso"), [tareas]);
   const actividad = useMemo(() => actividadReciente(tareas, 6), [tareas]);
+  const canal = useMemo(() => canalDelEdificio(tareas, empresa, 5), [tareas, empresa]);
 
   const inicial = sector ? pisos.findIndex((p) => p.id === pisoDeArea(sector)) : -1;
   const [piso, setPiso] = useState<number | null>(inicial >= 0 ? inicial : null);
@@ -409,6 +412,27 @@ export function EdificioOficina({
               <p className="ed-vacio">Todavía no hay movimiento.</p>
             )}
           </section>
+          {/* Canal del equipo (vuelve de la Oficina caminable): quién dejó qué, con los pasos reales de las tareas. */}
+          <section className="ed-bloque" aria-labelledby={`${idTitulo}-canal`}>
+            <h3 id={`${idTitulo}-canal`} className="ed-h3">
+              Canal del equipo
+            </h3>
+            {canal.length ? (
+              <ol className="ed-canal">
+                {canal.map((m) => (
+                  <li key={m.id}>
+                    <span className="ed-canal-quien">
+                      <strong>{m.quien}</strong>
+                      {m.at ? <time dateTime={m.at}>{hace(m.at)}</time> : <small>ahora</small>}
+                    </span>
+                    <p>{m.texto}</p>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="ed-vacio">Nadie habló todavía. Cuando un agente deja su parte, aparece acá.</p>
+            )}
+          </section>
         </aside>
       </div>
 
@@ -564,7 +588,9 @@ function FilaAgente({ a, sel, alElegir, alMandar }: { a: AgenteEmpresa; sel: boo
   const [texto, setTexto] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [respuesta, setRespuesta] = useState<ResultadoEnvio | null>(null);
+  const [pregunta, setPregunta] = useState<Pregunta | null>(null);
   const idForm = useId();
+  const respuestaRapida = pregunta ? respuestaDelEdificio(a, pregunta) : null;
 
   async function mandar(e: FormEvent) {
     e.preventDefault();
@@ -600,23 +626,49 @@ function FilaAgente({ a, sel, alElegir, alMandar }: { a: AgenteEmpresa; sel: boo
           )}
         </div>
         {abierto && a.area && (
-          <form id={idForm} className="ed-pedido" onSubmit={mandar}>
-            <label>
-              <span className="sr-only">Pedido para {a.nombre}</span>
-              <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={2} maxLength={1000} placeholder={`Qué necesitás de ${a.nombre}`} />
-            </label>
-            <div className="ed-pedido-acciones">
-              <button type="submit" className="cz-btn of3-neu" disabled={enviando || !texto.trim()}>
-                {enviando ? "Mandando…" : "Mandar"}
-              </button>
-              <small>Va a la mesa de entrada como tarea de su piso. Nada se publica sin tu OK.</small>
+          <div id={idForm} className="ed-charla">
+            {/* Preguntas rápidas (vuelven de la Oficina caminable): contesta con lo que el panel ya sabe, sin gastar IA. */}
+            <div className="ed-sugerencias" role="group" aria-label={`Preguntas rápidas para ${a.nombre}`}>
+              {SUGERENCIAS.map((s) => (
+                <button key={s.id} type="button" className="ed-sugerencia" aria-pressed={pregunta === s.id} onClick={() => setPregunta(s.id)}>
+                  {s.texto}
+                </button>
+              ))}
             </div>
-            {respuesta && (
-              <p className={respuesta.ok ? "cz-ok" : "cz-err"} role="status">
-                {respuesta.texto}
+            {respuestaRapida && (
+              <p className="ed-respuesta" role="status">
+                <strong>{a.nombre}:</strong> {respuestaRapida}
               </p>
             )}
-          </form>
+            <form className="ed-pedido" onSubmit={mandar}>
+              <label>
+                <span className="sr-only">Pedido para {a.nombre}</span>
+                <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={2} maxLength={1000} placeholder={`Qué necesitás de ${a.nombre}`} />
+              </label>
+              <div className="ed-pedido-acciones">
+                <button type="submit" className="cz-btn of3-neu" disabled={enviando || !texto.trim()}>
+                  {enviando ? "Mandando…" : "Mandar"}
+                </button>
+                <a className="ed-enlace" href={enlaceJarvis(a.area, a.nombre, texto)}>
+                  Abrir en Jarvis
+                </a>
+                <small>Va a la mesa de entrada como tarea de su piso. Nada se publica sin tu OK.</small>
+              </div>
+              {respuesta && (
+                <p className={respuesta.ok ? "cz-ok" : "cz-err"} role="status">
+                  {respuesta.texto}
+                  {!respuesta.ok && (
+                    <>
+                      {" "}
+                      <a className="ed-enlace" href={enlaceJarvis(a.area, a.nombre, texto)}>
+                        Pedírselo a Jarvis
+                      </a>
+                    </>
+                  )}
+                </p>
+              )}
+            </form>
+          </div>
         )}
       </div>
     </li>

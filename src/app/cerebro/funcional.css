@@ -266,3 +266,6 @@
 .czf .cz-neu__ic { color: var(--ic); background: rgb(255 255 255 / 0.05); box-shadow: none; }
 .czf .cz-neu[aria-checked="true"] .cz-neu__ic { color: rgb(20 18 13); background: var(--ic); }
 .czf .cz-neu--ir { color: var(--ic); }
+
+/* 11/12 (auditoría de interfaz): el verde de «ok» en claro daba 3,6:1 sobre la tarjeta; un paso más oscuro, 5,2:1. */
+html:not([data-modo="oscuro"]) .czf-estado[data-estado="ok"] { color: rgb(4 120 87); }

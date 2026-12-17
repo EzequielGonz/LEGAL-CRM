@@ -217,7 +217,8 @@ test("tablero: las charlas de la semana suman las dos versiones y las tasas se p
 });
 
 test("Bot IA: cada perfil tiene su dirección y las páginas viejas redirigen a sus pestañas", () => {
-  assert.equal(enlaceBotIa("juridico", "biblioteca"), "/agentes?pestana=biblioteca");
+  assert.equal(enlaceBotIa("juridico", "biblioteca"), "/agentes?perfil=juridico&pestana=biblioteca");
+  assert.equal(enlaceBotIa("juridico"), "/agentes?perfil=juridico");
   assert.equal(enlaceBotIa("marketing", "comparar"), "/panel/marketing/agentes?pestana=comparar");
   assert.equal(enlaceBotIa("agencia_0km"), "/panel/agencia_0km/agentes");
   const { readFileSync } = require("node:fs") as typeof import("node:fs");
@@ -235,6 +236,6 @@ test("toda ruta de /api/agentes pide el perfil (salvo ajuste, que es de mantenim
     if (d === "ajuste") continue;
     let codigo = "";
     try { codigo = readFileSync(`src/app/api/agentes/${d}/route.ts`, "utf8"); } catch { continue; }
-    assert.match(codigo, /soloDelPerfil|perfilDe\(|body\.perfil in RUBRO_IDS|perfil in RUBRO_IDS/, `la ruta ${d} tiene que comprobar el perfil`);
+    assert.match(codigo, /soloDelPerfil|esSlugPerfil|perfilDe\(|body\.perfil in RUBRO_IDS|perfil in RUBRO_IDS/, `la ruta ${d} tiene que comprobar el perfil`);
   }
 });

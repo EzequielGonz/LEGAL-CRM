@@ -134,7 +134,7 @@ export async function FichaSection({
   const canalChat = ((conv as any)?.channels?.type as string | undefined) ?? null;
   const entranteEn = (ultimoEntranteMsj as any)?.created_at ? new Date((ultimoEntranteMsj as any).created_at) : null;
   const ahoraFicha = new Date();
-  // 06/12: si escribió al línea de Penal (sin uso en Meta), desde Civil solo sale una plantilla.
+  // 06/12: si escribió a la línea de Penal (sin uso en Meta), desde Civil solo sale una plantilla.
   const porLineaArchivada = !!decidirLineaArchivada((ultimoEntranteMsj as any)?.metadata ?? null);
   let composicion = decidirComposicion({ ultimoEntrante: entranteEn, ahora: ahoraFicha, canal: canalChat, proveedor: "meta", llegoPorLineaArchivada: porLineaArchivada });
   if (convId && composicion.modo === "plantilla") {
@@ -178,11 +178,11 @@ export async function FichaSection({
       {opp ? (
         <dl className="grid gap-2 sm:grid-cols-2">
           <div className="min-w-0 rounded-lg border border-slate-200 px-3 py-2">
-            <dt className="text-[13px] font-medium text-slate-600">Etapa</dt>
+            <dt className="text-sm font-medium text-slate-600">Etapa</dt>
             <dd className="text-sm font-semibold text-slate-950">{etapa}</dd>
           </div>
           <div className="min-w-0 rounded-lg border border-slate-200 px-3 py-2">
-            <dt className="text-[13px] font-medium text-slate-600">De dónde vino</dt>
+            <dt className="text-sm font-medium text-slate-600">De dónde vino</dt>
             <dd className="text-sm font-semibold text-slate-950 [overflow-wrap:anywhere]">
               {origen}
               {campana && baseNombre ? <span className="font-normal text-slate-600"> · base «{baseNombre}»</span> : null}
@@ -192,7 +192,7 @@ export async function FichaSection({
       ) : null}
       {/* Una frase con el siguiente paso; el detalle completo queda en Avanzado. */}
       <p className={`rounded-lg border p-3 text-sm ${paso.urgente ? "border-amber-400 bg-amber-50 font-medium text-amber-950" : "border-slate-200 bg-white text-slate-800"}`}>
-        <span className="block text-[13px] font-medium text-slate-600">Qué sigue</span>
+        <span className="block text-sm font-medium text-slate-600">Qué sigue</span>
         {paso.texto}
       </p>
       {block && block.detentionId && (
@@ -283,12 +283,12 @@ export async function FichaSection({
       {excel.total > 0 && (
         <details open={!compact} className="rounded-xl border border-slate-200 p-4">
           <summary className="tactil flex cursor-pointer items-center text-sm font-semibold text-slate-900">Datos del Excel ({excel.total})</summary>
-          <p className="mt-1 text-[13px] text-slate-600 [overflow-wrap:anywhere]">
+          <p className="mt-1 text-sm text-slate-600 [overflow-wrap:anywhere]">
             {excel.bases.length ? `De ${excel.bases.map((b) => `«${b}»`).join(", ")}. ` : ""}Los trajo la base cargada: la persona todavía no los confirmó.
           </p>
           {excel.grupos.map((g) => (
             <section key={g.grupo} aria-label={g.titulo} className="mt-3">
-              <h4 className="text-[13px] font-semibold uppercase tracking-wide text-slate-600">{g.titulo}</h4>
+              <h4 className="text-sm font-semibold uppercase tracking-wide text-slate-600">{g.titulo}</h4>
               <dl className={`mt-1.5 grid gap-x-4 gap-y-2 ${compact ? "" : "sm:grid-cols-2"}`}>
                 {g.datos.map((d) => (
                   <div key={d.clave} className="min-w-0">
@@ -358,12 +358,12 @@ export async function FichaSection({
             <ol className="mt-3 space-y-2">
               {(events ?? []).map((e: any) => (
                 <li key={e.id} className="text-sm text-slate-800">
-                  <span className="text-[13px] tabular-nums text-slate-500">
+                  <span className="text-sm tabular-nums text-slate-500">
                     {new Date(e.at).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
                   </span>{" "}
                   · <span className="font-medium">{DIMENSION[e.dimension] ?? String(e.dimension).replaceAll("_", " ")}</span>
                   {e.to_value ? `: ${String(e.to_value).replaceAll("_", " ")}` : ""} <span className="text-slate-600">· {ACTOR_LABEL[e.actor] ?? e.actor}</span>
-                  {e.reason ? <span className="block text-[13px] text-slate-600 [overflow-wrap:anywhere]">{e.reason}</span> : null}
+                  {e.reason ? <span className="block text-sm text-slate-600 [overflow-wrap:anywhere]">{e.reason}</span> : null}
                 </li>
               ))}
             </ol>

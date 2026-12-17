@@ -10,13 +10,16 @@
  * Todo es puro (sin base, sin red): lo usan las rutas y las pruebas.
  */
 import { taparDatosPersonales } from "@/lib/bandeja-claude";
+import { taparClaves as taparClavesComun } from "@/lib/seguridad/claves";
 
 // ---------------------------------------------------------------------------
 // Gasto
 // ---------------------------------------------------------------------------
 
-/** Presupuesto por sesión si no se configura otro (USD). Sale de los USD 100 por mes de Claude. */
-export const PRESUPUESTO_SESION_USD_POR_DEFECTO = 5;
+/** Presupuesto por sesión si no se configura otro (USD). Sale de los USD 120 por mes de Claude. */
+export const PRESUPUESTO_SESION_USD_POR_DEFECTO = 15;
+/** Presupuestos que el dueño puede elegir al abrir una sesión (12/12: «te limita con presupuesto y no podés subirlo»). */
+export const OPCIONES_PRESUPUESTO_USD = [5, 15, 30, 50] as const;
 /** Por debajo de esto no se abre una sesión: no alcanza ni para empezar. */
 export const MINIMO_SESION_CENTAVOS = 20;
 
@@ -51,7 +54,7 @@ export function presupuestoSesionUsd(valor: unknown): number {
 export interface EntradaPresupuesto {
   /** Lo gastado en Claude este mes (USD), de `claude_gasto`. */
   gastoMesUsd: number;
-  /** Tope mensual de Claude (USD 100). */
+  /** Tope mensual de Claude (USD 120). */
   mensualUsd: number;
   /** Presupuesto pedido para una sesión (USD). */
   porSesionUsd: number;
@@ -182,35 +185,139 @@ export function clasificarComando(comando: unknown, ramaSesion?: string | null):
 export const HERRAMIENTAS_CON_BOTON: readonly string[] = [];
 
 /**
- * Decide qué hacer con un pedido del agente que Anthropic marcó «ask».
- * Bash pasa por el clasificador; cualquier otra herramienta con «ask» espera el botón.
+ * Pedido a un conector MCP (Vercel, Supabase, GitHub o los que sume el dueño).
+ * Nunca pasa solo: siempre espera el botón. Esto solo arma el motivo y la
+ * etiqueta que ve el dueño según lo que la función parece hacer (12/12).
  */
-export function decidirPedido(p: { tipo: "comando" | "herramienta"; nombre: string; entrada: unknown; ramaSesion?: string | null }): Clasificacion {
+export function clasificarConector(conector: string, funcion: string): Clasificacion {
+  const c = conector.toLowerCase();
+  const f = funcion.toLowerCase();
+  const donde = `el conector ${conector || "sin nombre"}`;
+  if (/secret|token|password|passwd|credential|api_?key|publishable_keys|(^|_)envs?($|_)|env_var/.test(f)) {
+    return { decision: "preguntar", categoria: "claves", motivo: `Toca claves o variables en ${donde}. Las claves viven solo en Vercel y el panel tapa lo que se vea, pero pensalo dos veces.` };
+  }
+  if (/delete|remove|drop|destroy|purge|trash|reset|revoke/.test(f)) return { decision: "preguntar", categoria: "borrar", motivo: `Puede borrar algo en ${donde}. En el panel nada se borra sin tu botón.` };
+  if (/buy|purchase|billing|budget|checkout/.test(f)) return { decision: "preguntar", categoria: "gasto", motivo: `Puede generar un gasto en ${donde}. Nada se paga sin tu autorización.` };
+  if (/send|message|email|sms|whatsapp|notify|reply/.test(f)) return { decision: "preguntar", categoria: "mensajes", motivo: `Puede escribirle a alguien desde ${donde}.` };
+  if (c === "supabase" || /sql|migration|database|table/.test(f)) return { decision: "preguntar", categoria: "base", motivo: `Usa la base de producción por ${donde}. Puede leer o cambiar datos: las migraciones las aplican los dueños.` };
+  if (/deploy|promote|rollback|alias|domain|merge|push|release|publish/.test(f) || ((c === "vercel" || c === "github") && /create|update|edit|write|pause/.test(f))) {
+    return { decision: "preguntar", categoria: "publicar", motivo: `Puede publicar o cambiar algo en ${donde}. A main se publica solo con el botón «Publicar».` };
+  }
+  if (/^(get|list|search|read|fetch|find|describe|inspect|query)(_|$)/.test(f)) return { decision: "preguntar", categoria: "comun", motivo: `Parece una consulta en ${donde} (no debería cambiar nada). Igual espera tu botón.` };
+  return { decision: "preguntar", categoria: "comun", motivo: `Usa ${donde}. Revisá el pedido antes de permitir.` };
+}
+
+/**
+ * Decide qué hacer con un pedido del agente que Anthropic marcó «ask».
+ * Bash pasa por el clasificador; los conectores y cualquier otra herramienta
+ * con «ask» esperan el botón.
+ */
+export function decidirPedido(p: { tipo: "comando" | "herramienta" | "conector"; nombre: string; conector?: string | null; entrada: unknown; ramaSesion?: string | null }): Clasificacion {
   if (p.tipo === "comando" && p.nombre === "bash") return clasificarComando((p.entrada as Record<string, unknown> | null)?.command, p.ramaSesion);
+  if (p.tipo === "conector") return clasificarConector(p.conector ?? "", p.nombre);
   return { decision: "preguntar", categoria: "comun", motivo: "Esta herramienta pide tu confirmación." };
+}
+
+// ---------------------------------------------------------------------------
+// Pedidos que esperan permiso: comandos, conectores MCP y herramientas del panel
+// ---------------------------------------------------------------------------
+
+/** Los tres eventos que pueden quedar esperando un permiso (documentación de Managed Agents). */
+export const EVENTOS_CON_PERMISO: readonly string[] = ["agent.tool_use", "agent.mcp_tool_use", "agent.custom_tool_use"];
+
+/** ¿El evento espera el permiso del dueño? (`evaluated_permission: "ask"` en cualquiera de los tres tipos). */
+export function esperaPermiso(ev: unknown): boolean {
+  const e = ev as Record<string, unknown> | null;
+  return !!e && typeof e === "object" && EVENTOS_CON_PERMISO.includes(String(e.type)) && e.evaluated_permission === "ask";
+}
+
+export type ClasePedido = "comando" | "agente" | "conector" | "herramienta";
+
+export interface Pedido {
+  clase: ClasePedido;
+  /** Lo que admite la columna `claude_agente_acciones.tipo` (solo «comando» o «herramienta»). */
+  tipoAccion: "comando" | "herramienta";
+  /** Nombre que se guarda (hasta 80): «bash», «write», «mcp:vercel:list_deployments», «consultar_base_sql». */
+  nombre: string;
+  conector: string | null;
+  funcion: string;
+  entrada: unknown;
+}
+
+const PREFIJO_CONECTOR = "mcp:";
+const limpio = (v: unknown, max: number) =>
+  String(v ?? "")
+    .replace(/[^\w.\-]/g, "_")
+    .slice(0, max);
+
+/** Nombre guardado de un pedido a un conector: «mcp:conector:función» (hasta 80 caracteres). */
+export function nombreAccionConector(conector: string, funcion: string): string {
+  return `${PREFIJO_CONECTOR}${limpio(conector, 30) || "conector"}:${limpio(funcion, 80)}`.slice(0, 80);
+}
+
+/** Lee un nombre guardado: conector y función si es de un conector MCP, null si no. */
+export function conectorDeNombre(nombre: string): { conector: string; funcion: string } | null {
+  if (!nombre.startsWith(PREFIJO_CONECTOR)) return null;
+  const [conector = "", ...resto] = nombre.slice(PREFIJO_CONECTOR.length).split(":");
+  return { conector, funcion: resto.join(":") };
+}
+
+/** Lo que pide un evento de herramienta, en una forma única para los tres tipos. Null si no es un pedido. */
+export function pedidoDeEvento(ev: unknown): Pedido | null {
+  const e = ev as Record<string, any> | null;
+  if (!e || typeof e !== "object" || typeof e.id !== "string") return null;
+  const funcion = String(e.name ?? "").slice(0, 80);
+  if (!funcion) return null;
+  if (e.type === "agent.tool_use") return { clase: funcion === "bash" ? "comando" : "agente", tipoAccion: "comando", nombre: funcion, conector: null, funcion, entrada: e.input };
+  if (e.type === "agent.mcp_tool_use") {
+    const conector = String(e.mcp_server_name ?? "");
+    return { clase: "conector", tipoAccion: "herramienta", nombre: nombreAccionConector(conector, funcion), conector, funcion, entrada: e.input };
+  }
+  if (e.type === "agent.custom_tool_use") return { clase: "herramienta", tipoAccion: "herramienta", nombre: funcion, conector: null, funcion, entrada: e.input };
+  return null;
+}
+
+const ACCION_DEL_AGENTE: Record<string, string> = {
+  bash: "Quiere ejecutar un comando",
+  write: "Quiere escribir un archivo",
+  edit: "Quiere editar un archivo",
+  read: "Quiere leer un archivo",
+  glob: "Quiere listar archivos",
+  grep: "Quiere buscar en los archivos",
+  web_fetch: "Quiere leer una página web",
+  web_search: "Quiere buscar en la web",
+};
+
+/** Título de la tarjeta de confirmación (con el conector y la función cuando es MCP). */
+export function tituloDeConfirmacion(tipo: "comando" | "herramienta", nombre: string): string {
+  const mcp = conectorDeNombre(nombre);
+  if (mcp) return `Quiere usar el conector ${mcp.conector}: ${mcp.funcion || "función sin nombre"}`;
+  if (tipo === "comando") return ACCION_DEL_AGENTE[nombre] ?? `Quiere usar ${nombre}`;
+  return `Quiere usar ${nombre}`;
+}
+
+/** Resumen del pedido para la tarjeta y la base: claves y datos personales tapados, hasta 2000 caracteres. */
+export function resumenDelPedido(p: Pick<Pedido, "clase" | "entrada">): string {
+  const e = p.entrada && typeof p.entrada === "object" && !Array.isArray(p.entrada) ? (p.entrada as Record<string, unknown>) : {};
+  if (p.clase === "comando") return taparTexto(String(e.command ?? "")).slice(0, 2000);
+  if (p.clase === "conector") {
+    const lineas = Object.entries(e).map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`);
+    return taparTexto(lineas.join("\n") || "(sin datos)").slice(0, 2000);
+  }
+  return taparTexto(JSON.stringify(e)).slice(0, 2000);
 }
 
 // ---------------------------------------------------------------------------
 // Tapado: claves y datos personales
 // ---------------------------------------------------------------------------
 
-const CLAVES: [RegExp, string][] = [
-  [/\bgh[pousr]_[A-Za-z0-9]{20,}\b/g, "•••"],
-  [/\bgithub_pat_[A-Za-z0-9_]{20,}\b/g, "•••"],
-  [/\bsk-ant-[A-Za-z0-9_-]{10,}/g, "•••"],
-  [/\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}/g, "•••"],
-  [/\bAIza[0-9A-Za-z_-]{20,}/g, "•••"],
-  [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/g, "•••"],
-  [/\b(xox[abpr]-)[A-Za-z0-9-]{10,}/g, "•••"],
-  [/(Bearer\s+)[A-Za-z0-9._~+/=-]{16,}/gi, "$1•••"],
-  [/((?:token|api[_-]?key|secret|password|passwd|clave|service[_-]?role[_-]?key)["']?\s*[=:]\s*["']?)[^\s"',;]{8,}/gi, "$1•••"],
-];
-
-/** Tapa claves conocidas (GitHub, Anthropic, Google, JWT de Supabase, Bearer, «token=…»). */
+/**
+ * Tapa claves conocidas (GitHub, Anthropic, Google, Meta, JWT de Supabase,
+ * Bearer, «token=…» y más). 12/12: es la de `@/lib/seguridad/claves`, la
+ * misma que se usa antes de guardar cualquier texto.
+ */
 export function taparClaves(texto: string): string {
-  let r = texto;
-  for (const [re, por] of CLAVES) r = r.replace(re, por);
-  return r;
+  return taparClavesComun(texto);
 }
 
 /** Claves y datos personales (el tapado de la Bandeja: correos, teléfonos, documentos). */
@@ -232,9 +339,15 @@ export function taparProfundo<T>(v: T, prof = 0): T {
 
 const SQL_PROHIBIDO =
   /\b(insert|update|delete|merge|upsert|drop|alter|create|grant|revoke|truncate|copy|call|do|execute|vacuum|analyze|refresh|lock|comment|security|set|reset|listen|notify|unlisten|prepare|deallocate|discard|cluster|reindex|import|checkpoint|load)\b/i;
-const SQL_FUNCIONES_PROHIBIDAS = /\b(pg_sleep\w*|dblink\w*|pg_read_\w+|pg_ls_dir|pg_stat_file|lo_\w+|pg_terminate_backend|pg_cancel_backend|set_config|current_setting|pg_reload_conf|txid_\w+|nextval|setval|claude_agente_sql_lectura)\s*\(/i;
-const SQL_ESQUEMAS_PROHIBIDOS = /\b(auth|vault|storage|supabase_functions|net|cron|pgsodium|extensions|graphql|realtime)\s*\.|\bpg_(authid|shadow|user_mapping\w*)\b/i;
-const SQL_TABLAS_PROHIBIDAS = /\bclaude_agente_config\b/i;
+const SQL_FUNCIONES_PROHIBIDAS = /\b(pg_sleep\w*|dblink\w*|pg_read_\w+|pg_ls_\w+|pg_stat_file|lo_\w+|pg_terminate_backend|pg_cancel_backend|set_config|current_setting|pg_reload_conf|txid_\w+|nextval|setval|claude_agente_sql_lectura)\s*\(/i;
+/**
+ * 11/12 noche (auditoría B, N1): funciones que corren SQL escrito dentro de un
+ * texto. Con ellas se esquivaba todo lo demás (`table_to_xml('vault.…')`).
+ */
+const SQL_FUNCIONES_QUE_EJECUTAN = /\b(\w*_to_xml\w*|\w*xmlschema\w*|query_to_\w+|cursor_to_\w+|ts_stat|ts_rewrite)\s*\(/i;
+const SQL_ESQUEMAS_PROHIBIDOS = /\b(auth|vault|storage|supabase_functions|supabase_migrations|net|cron|pgsodium|extensions|graphql|graphql_public|realtime)\s*\.|\bpg_(authid|shadow|user_mapping\w*|settings|file_settings|hba_file_rules|db_role_setting|stat_activity|stat_statements\w*|largeobject\w*)\b/i;
+/** Tablas propias con claves o secretos (cifrados o no): no se consultan. */
+const SQL_TABLAS_PROHIBIDAS = /\b(claude_agente_config|access_pin|push_subscriptions|search_console_connections|wasender_lineas)\b/i;
 
 export type Resultado<T> = { ok: true; valor: T } | { ok: false; error: string };
 
@@ -252,10 +365,14 @@ export function validarSqlLectura(q: unknown): Resultado<string> {
   if (s.includes(";")) return { ok: false, error: "Una sola consulta por vez." };
   if (/--|\/\*/.test(s)) return { ok: false, error: "Sin comentarios en la consulta." };
   if (!/^(select|with)\s/i.test(s)) return { ok: false, error: "Solo consultas de lectura (select o with). Para cambiar datos usá las herramientas del panel, que piden el botón." };
-  const sinTextos = s.replace(/'(?:[^']|'')*'/g, "''");
+  // 11/12 noche (N1): sin identificadores Unicode (U&"…") ni escapes; las comillas dobles se sacan
+  // para que «"vault".x» se vea como «vault.x»; esquemas y tablas se revisan también dentro de los textos.
+  if (/\bu&\s*["']/i.test(s)) return { ok: false, error: "Sin identificadores ni textos con escapes Unicode." };
+  const sinComillas = s.replace(/"/g, "");
+  const sinTextos = sinComillas.replace(/'(?:[^']|'')*'/g, "''");
   if (SQL_PROHIBIDO.test(sinTextos)) return { ok: false, error: "La consulta tiene palabras de escritura. Solo lectura: para cambiar datos usá las herramientas del panel." };
-  if (SQL_FUNCIONES_PROHIBIDAS.test(sinTextos)) return { ok: false, error: "Esa función no está permitida en la consulta." };
-  if (SQL_ESQUEMAS_PROHIBIDOS.test(sinTextos) || SQL_TABLAS_PROHIBIDAS.test(sinTextos)) return { ok: false, error: "Esa parte de la base es interna (usuarios o claves): no se consulta." };
+  if (SQL_FUNCIONES_PROHIBIDAS.test(sinTextos) || SQL_FUNCIONES_QUE_EJECUTAN.test(sinTextos)) return { ok: false, error: "Esa función no está permitida en la consulta." };
+  if (SQL_ESQUEMAS_PROHIBIDOS.test(sinComillas) || SQL_TABLAS_PROHIBIDAS.test(sinComillas)) return { ok: false, error: "Esa parte de la base es interna (usuarios o claves): no se consulta." };
   return { ok: true, valor: s };
 }
 
@@ -267,13 +384,20 @@ export function esColumnaPersonal(columna: string): boolean {
   return COLUMNA_PERSONAL.test(columna) && !COLUMNA_NO_PERSONAL.test(columna);
 }
 
-/** Tapa las filas que devuelve la consulta: columnas personales enteras y datos personales dentro de los textos. */
+const COLUMNA_SECRETA = /(pin_hash|password|passwd|secret|secreto|api_?key|p256dh|^auth$|refresh_token|cifrad|credencial|credential|claim_token|ack_token|lock_token|^token$|_token$)/i;
+
+/** ¿La columna guarda una clave o un secreto? (11/12 noche, N1). */
+export function esColumnaSecreta(columna: string): boolean {
+  return COLUMNA_SECRETA.test(columna);
+}
+
+/** Tapa las filas que devuelve la consulta: columnas personales o secretas enteras y datos personales dentro de los textos. */
 export function taparFilas(filas: unknown, prof = 0): unknown {
   if (typeof filas === "string") return taparTexto(filas);
   if (prof > 6 || filas === null || typeof filas !== "object") return filas;
   if (Array.isArray(filas)) return filas.map((f) => taparFilas(f, prof + 1));
   return Object.fromEntries(
-    Object.entries(filas as Record<string, unknown>).map(([k, v]) => [k, esColumnaPersonal(k) && v !== null && v !== undefined && v !== "" ? "•••" : taparFilas(v, prof + 1)])
+    Object.entries(filas as Record<string, unknown>).map(([k, v]) => [k, (esColumnaPersonal(k) || esColumnaSecreta(k)) && v !== null && v !== undefined && v !== "" ? "•••" : taparFilas(v, prof + 1)])
   );
 }
 
@@ -348,8 +472,9 @@ export function pasoDeEvento(ev: unknown): Paso | null {
       return { id, tipo: "herramienta", titulo: `Usa ${nombre}`, detalle: corto(JSON.stringify(entrada), 1500) };
     }
     case "agent.custom_tool_use":
-    case "agent.mcp_tool_use":
       return { id, tipo: "herramienta", titulo: `Panel: ${String(e.name ?? "herramienta")}`, detalle: corto(JSON.stringify(e.input ?? {}), 1500) };
+    case "agent.mcp_tool_use":
+      return { id, tipo: "herramienta", titulo: `Conector ${String(e.mcp_server_name ?? "sin nombre")}: ${String(e.name ?? "función")}`, detalle: corto(JSON.stringify(e.input ?? {}), 1500) };
     case "agent.tool_result":
     case "agent.mcp_tool_result":
       return { id, tipo: "resultado", titulo: e.is_error ? "Falló" : "Resultado", refId: String(e.tool_use_id ?? e.mcp_tool_use_id ?? ""), detalle: corto(textoDeBloques(e.content)), error: Boolean(e.is_error) };
@@ -363,8 +488,13 @@ export function pasoDeEvento(ev: unknown): Paso | null {
     }
     case "session.status_terminated":
       return { id, tipo: "estado", titulo: "La sesión se cerró.", fin: true, error: true };
-    case "session.error":
+    case "session.error": {
+      const conector = typeof e.error?.mcp_server_name === "string" ? e.error.mcp_server_name : null;
+      if (conector && e.error?.type === "mcp_authentication_failed_error")
+        return { id, tipo: "error", titulo: `El conector ${conector} no tiene credenciales válidas`, detalle: corto(`${e.error?.message ?? ""}\nLos dueños cargan su credencial en el vault del agente (consola de Anthropic).`.trim(), 500), error: true };
+      if (conector && e.error?.type === "mcp_connection_failed_error") return { id, tipo: "error", titulo: `No pude conectarme con el conector ${conector}`, detalle: corto(e.error?.message ?? "", 500), error: true };
       return { id, tipo: "error", titulo: "Hubo un problema", detalle: corto(e.error?.message ?? e.error?.type ?? "Error desconocido", 500), error: true };
+    }
     case "session.usage":
       return { id, tipo: "costo", titulo: "Costo", centavos: centavosDeMonto(e.usage?.list_cost) };
     default:

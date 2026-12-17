@@ -14,7 +14,7 @@ export default async function AgentesPage(props: { searchParams: Promise<{ pesta
       areas={["civil", "penal"]}
       volver="/agentes"
       pestana={pestana ?? null}
-      descripcion="El agente de Civil atiende la única línea de WhatsApp y responde también las consultas penales: las reconoce, hace la admisión penal y las marca como penales para que las derives al abogado penal. El agente de Penal queda guardado y editable (hoy no tiene línea de Meta). Ninguno inventa información ni se presenta como abogado."
+      descripcion="Civil atiende la línea y responde también las consultas penales: las marca para derivarlas al abogado penal."
     />
   );
 }

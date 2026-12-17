@@ -1,5 +1,6 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { fechaHoraAR } from "@/lib/fecha-ar";
@@ -72,7 +73,7 @@ export function PauseControl({
             setTarget(toggle);
             setMsg(null);
           }}
-          className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          className={clasesBoton("secundario", "sm")}
         >
           {paused ? "Reanudar…" : "Pausar…"}
         </button>
@@ -124,10 +125,10 @@ export function PauseControl({
             onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
             className="w-28 rounded-lg border border-slate-300 px-3 py-1.5 text-center font-mono text-sm tracking-widest outline-none focus-gold"
           />
-          <button type="button" onClick={aplicar} disabled={busy || pin.length !== 6} className="btn-gold px-3 py-1.5 text-xs">
+          <button type="button" onClick={aplicar} disabled={busy || pin.length !== 6} aria-busy={busy} className={clasesBoton("peligro")}>
             {busy ? "Aplicando..." : "Confirmar"}
           </button>
-          <button type="button" onClick={() => setTarget(null)} className="text-xs text-slate-500 hover:underline">
+          <button type="button" onClick={() => setTarget(null)} className={clasesBoton("fantasma")}>
             Cancelar
           </button>
         </div>

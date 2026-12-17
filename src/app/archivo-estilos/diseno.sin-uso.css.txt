@@ -1,0 +1,17 @@
+/* Archivado el 12/12 (consolidación de estilos del panel): reglas de diseno.css cuyos selectores
+   usan clases que ya no aparecen en ningún componente (src/). Motivo: código muerto que sumaba capas.
+   Si alguna hace falta, se copia de vuelta a la hoja original. */
+
+.menu-tarjeta-sub { color: rgb(255 255 255 / 0.8); }
+
+html[data-modo="oscuro"] .menu-tarjeta-sub { color: rgb(var(--c-slate-800)); }
+
+.menu-tarjeta-sub[data-espera] { color: rgb(253 230 138); }
+
+html[data-modo="oscuro"] .menu-tarjeta-sub[data-espera] { color: rgb(255 200 110); }
+
+.barra-salud-lugar { min-height: calc(2.9rem + 2px); margin-bottom: 1.25rem; }
+
+.lienzo-contenido > .barra-salud-lugar { max-width: var(--columna, 100%); margin-left: auto; margin-right: auto; }
+
+.barra-salud-lugar { min-height: calc(44px + 0.7rem + 2px); margin-bottom: 10px; }

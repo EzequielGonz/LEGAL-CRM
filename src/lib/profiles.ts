@@ -98,10 +98,11 @@ export async function getLine(lineId: string): Promise<ProfileLine | null> {
 
 /** Línea registrada cuyo phone_number_id (en la configuración privada) coincide. */
 export async function findLineByPhoneNumberId(phoneNumberId: string): Promise<ProfileLine | null> {
+  if (!phoneNumberId) return null;
   const supabase = createAdminClient();
   const { data } = await supabase.from("profile_lines").select("*").eq("active", true);
   for (const line of (data ?? []) as ProfileLine[]) {
-    if (process.env[`${line.credential_key}_PHONE_NUMBER_ID`] === phoneNumberId) return line;
+    if (process.env[`${line.credential_key}_PHONE_NUMBER_ID`]?.trim() === phoneNumberId) return line;
   }
   return null;
 }
@@ -139,7 +140,7 @@ export async function campaignReadiness(campaign: {
   line_id: string | null;
   message_template_name: string | null;
   template_id?: string | null;
-}, opciones: { comprobarMeta?: boolean } = {}): Promise<Readiness & { line: ProfileLine | null; template: ResolvedCampaignTemplate | null }> {
+}, opciones: { comprobarMeta?: boolean } = {}): Promise<Readiness & { calidadMeta: string | null; line: ProfileLine | null; template: ResolvedCampaignTemplate | null }> {
   const missing: string[] = [];
   const rubroId = profileIdForArea(campaign.area);
   const profile = rubroId ? await getProfile(rubroId) : null;
@@ -151,6 +152,7 @@ export async function campaignReadiness(campaign: {
   }
 
   let line: ProfileLine | null = null;
+  let calidadMeta: string | null = null;
   if (!campaign.line_id) missing.push("Línea de WhatsApp asignada a la campaña");
   else {
     line = await getLine(campaign.line_id);
@@ -173,6 +175,7 @@ export async function campaignReadiness(campaign: {
       // Se reutiliza 2 minutos para no consultar a Meta en cada vuelta del envío automático.
       else if (opciones.comprobarMeta !== false) {
         const real = await consultarEstadoLinea(line.credential_key, { memoria: true });
+        calidadMeta = real.calidad;
         if (!real.ok && real.estado !== "no_comprobado") missing.push(`La línea «${line.label}» no está lista en Meta: ${real.etiqueta}. ${real.detalle}`);
         // 24/10: con calidad baja en Meta no se envían campañas por esa línea (se pausan y se avisa).
         else if (real.calidad === "baja") missing.push(`La línea «${line.label}» tiene calidad baja en Meta: no se envían campañas hasta que mejore.`);
@@ -181,5 +184,5 @@ export async function campaignReadiness(campaign: {
   }
   const tpl = await campaignTemplateCheck(campaign, line);
   missing.push(...tpl.missing);
-  return { ready: missing.length === 0, missing, line, template: missing.length === 0 ? tpl.resolved : null };
+  return { ready: missing.length === 0, missing, line, calidadMeta, template: missing.length === 0 ? tpl.resolved : null };
 }

@@ -142,6 +142,8 @@ export function ChipEstado({ estado, texto, href, late = false, title }: { estad
       <span>{texto}</span>
     </>
   );
+  // 12/12 (PO-08): un chip sin texto no se pinta (sería un enlace mudo para el lector de pantalla).
+  if (!texto.trim()) return null;
   return href ? (
     <Link prefetch={false} href={href} className="d-chip chip-estado" data-estado={estado} title={title}>
       {cuerpo}

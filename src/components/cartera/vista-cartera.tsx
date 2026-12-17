@@ -1,3 +1,4 @@
+import { clasesBoton } from "@/components/premium/boton";
 import { lecturaEsperan } from "@/lib/cartera-esperan";
 import { perfilActivo } from "@/lib/perfil-activo";
 import { Suspense } from "react";
@@ -53,9 +54,9 @@ export function Ficha({ f, slug, aqui, accion, orden = 0, ahoraMs, esperando = f
           ) : (
             <p className="truncate text-sm font-semibold text-slate-950">{f.nombre}</p>
           )}
-          <p className="truncate text-[13px] tabular-nums text-slate-500">{f.telefono ? `+${f.telefono.replace(/^\+/, "")}` : "Sin teléfono"}</p>
+          <p className="truncate text-sm tabular-nums text-slate-500">{f.telefono ? `+${f.telefono.replace(/^\+/, "")}` : "Sin teléfono"}</p>
         </div>
-        {f.area === "penal" ? <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[13px] font-medium text-slate-600">Penal</span> : null}
+        {f.area === "penal" ? <span className="rounded-full bg-slate-100 px-2 py-0.5 text-sm font-medium text-slate-600">Penal</span> : null}
       </div>
       <div className="cc-ficha__espera">
         {espera ? <Pastilla estado={espera.nivel}>Espera {espera.texto}</Pastilla> : null}
@@ -68,16 +69,16 @@ export function Ficha({ f, slug, aqui, accion, orden = 0, ahoraMs, esperando = f
           </Pastilla>
         ) : null}
       </div>
-      {f.detalle ? <p className="mt-2 text-[13px] leading-snug text-slate-700 [overflow-wrap:anywhere]">{f.detalle}</p> : null}
-      {f.actividad ? <p className="mt-2 text-[13px] text-slate-500">Escribió {cuandoCorto(f.actividad)}</p> : null}
+      {f.detalle ? <p className="mt-2 text-sm leading-snug text-slate-700 [overflow-wrap:anywhere]">{f.detalle}</p> : null}
+      {f.actividad ? <p className="mt-2 text-sm text-slate-500">Escribió {cuandoCorto(f.actividad)}</p> : null}
       <div className="cc-ficha__pie">
         {ficha ? (
-          <Link prefetch={false} href={ficha} className={`pm-boton ${chatPrincipal ? "pm-boton--secundario" : "pm-boton--primario"}`}>
+          <Link prefetch={false} href={ficha} className={clasesBoton(chatPrincipal ? "fantasma" : "secundario", "sm")}>
             {accion === "derivar" ? "Derivar" : "Ficha"}
           </Link>
         ) : null}
         {chat ? (
-          <Link prefetch={false} href={chat} className={`pm-boton ${chatPrincipal ? "pm-boton--primario" : "pm-boton--secundario"}`}>
+          <Link prefetch={false} href={chat} className={clasesBoton(chatPrincipal ? "secundario" : "fantasma", "sm")}>
             Chat
           </Link>
         ) : null}
@@ -187,7 +188,7 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
             <h2 id="etapas-embudo" className="text-base font-semibold text-slate-950">
               El recorrido de {cifra(historico.oportunidades)} personas
             </h2>
-            <p className="text-[13px] text-slate-600">De la base fría al cliente. Tocá una etapa para ver quiénes están ahí.</p>
+            <p className="text-sm text-slate-600">De la base fría al cliente. Tocá una etapa para ver quiénes están ahí.</p>
             <ol className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-slate-100 sm:grid-cols-3 lg:grid-cols-6">
               {(
                 [
@@ -201,11 +202,11 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
               ).map(([titulo, n, clave, nota], k) => (
                 <li key={clave} className="bg-white">
                   <Link prefetch={false} href={enlaceIndicador(slug, clave, aqui)} className="flex h-full flex-col p-4 hover:bg-slate-50">
-                    <span className="text-[13px] font-medium text-slate-600">
+                    <span className="text-sm font-medium text-slate-600">
                       {k + 1}. {titulo}
                     </span>
                     <span className={`mt-1 text-2xl font-semibold tabular-nums ${n ? "text-slate-950" : "text-slate-400"}`}>{cifra(n)}</span>
-                    <span className="mt-1 text-[13px] text-slate-500">{nota}</span>
+                    <span className="mt-1 text-sm text-slate-500">{nota}</span>
                   </Link>
                 </li>
               ))}
@@ -242,7 +243,7 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
               const n = conteos[clave];
               if (n === null || n === undefined) return null;
               return (
-                <CeldaColor key={clave} color={color} etiqueta={rotulo} area="vv-c-tres" orden={i + 1}>
+                <CeldaColor key={clave} color={color} etiqueta={rotulo} area="vv-c-tres" orden={i + 1} href={`${ruta}?perfil=${slug}&grupo=${clave}`}>
                   <span className="vv-num vv-num--m">
                     <Cifra valor={n} tamano="xl" />
                   </span>
@@ -273,7 +274,7 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
               })}
             </ul>
             {vacios.length > 0 ? (
-              <p className="mt-3 text-[13px] text-slate-600">
+              <p className="mt-3 text-sm text-slate-600">
                 Sin nadie por ahora:{" "}
                 {vacios.map((x, i) => (
                   <span key={x.clave}>
@@ -303,16 +304,16 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               {vista === "contactos" && porDerivar > 0 ? (
-                <Link prefetch={false} href={enlaceIndicador(slug, "captado_sin_derivar", `/contactos?perfil=${slug}`)} className="btn-gold-sm">
+                <Link prefetch={false} href={enlaceIndicador(slug, "captado_sin_derivar", `/contactos?perfil=${slug}`)} className={clasesBoton("primario", "sm")}>
                   Derivar a los {porDerivar} captados
                 </Link>
               ) : null}
               {vista === "contactos" ? (
-                <Link prefetch={false} href={`/prospectos-por-base?perfil=${slug}`} className="btn-suave-sm">
+                <Link prefetch={false} href={`/prospectos-por-base?perfil=${slug}`} className={clasesBoton("fantasma", "sm")}>
                   Ver los prospectos por base
                 </Link>
               ) : (
-                <Link prefetch={false} href={`/hoy?perfil=${slug}`} className="btn-suave-sm">
+                <Link prefetch={false} href={`/hoy?perfil=${slug}`} className={clasesBoton("fantasma", "sm")}>
                   Ir a Hoy
                 </Link>
               )}
@@ -331,7 +332,7 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
                 <p className="text-sm text-slate-600">{g.detalle}</p>
               </div>
               {(total ?? 0) > fichas.length ? (
-                <Link prefetch={false} href={completa} className="btn-suave">
+                <Link prefetch={false} href={completa} className={clasesBoton("secundario")}>
                   Ver los {total!.toLocaleString("es-AR")}
                 </Link>
               ) : null}

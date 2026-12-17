@@ -32,6 +32,7 @@ import { COLUMNAS_LISTA_OFICINA } from "@/lib/oficina/servidor";
 import { filaATareaOficina, type TareaOficina } from "@/lib/oficina/reglas";
 import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
 import { reviewFollowupTask } from "@/lib/seguimiento/panel";
+import { taparClaves } from "@/lib/seguridad/claves";
 
 const faltaTabla = (e: any) => /does not exist|relation|schema cache|42P01/i.test(String(e?.message ?? e?.code ?? ""));
 
@@ -187,9 +188,10 @@ export async function preguntarConIA(pregunta: string, rubroId: string | null): 
 
   // Registro de la pregunta (para ver qué se pregunta). Si falta la 0690, no se guarda y no pasa nada.
   try {
+    // 12/12 (tarea 3): una clave pegada en la pregunta (o que repita el modelo en la respuesta) no se guarda en texto (ORDENES 12).
     await createAdminClient()
       .from("cerebro_preguntas" as any)
-      .insert({ pregunta, respuesta: resultado.respuesta.slice(0, 6000), fuentes: resultado.fuentes.map((f) => ({ n: f.n, origen: f.origen, etiqueta: f.etiqueta, titulo: f.titulo })), con_ia: resultado.conIA, rubro_id: rubroId });
+      .insert({ pregunta: taparClaves(pregunta), respuesta: taparClaves(resultado.respuesta.slice(0, 6000)), fuentes: resultado.fuentes.map((f) => ({ n: f.n, origen: f.origen, etiqueta: f.etiqueta, titulo: f.titulo })), con_ia: resultado.conIA, rubro_id: rubroId });
   } catch {
     /* sin registro no se corta la respuesta */
   }

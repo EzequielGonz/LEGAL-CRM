@@ -30,21 +30,29 @@ const CSP = [
 const nextConfig = {
   // 22/11: Jarvis consulta la memoria del cerebro (cerebro/**/*.md) desde estas rutas.
   outputFileTracingIncludes: {
-    "/api/jarvis/**": ["./cerebro/**/*.md"],
-    "/api/asistente/**": ["./cerebro/**/*.md"],
+    // 11/12 (orden 22): todas las piezas toman su contexto del núcleo común del Cerebro, que lee
+    // además ORDENES.md (en la raíz) y el índice del mapa. Por eso viajan con cada ruta que lo usa.
+    "/api/jarvis/**": ["./cerebro/**/*.md", "./ORDENES.md", "./cerebro/mapa-indice/indice.json"],
+    "/api/asistente/**": ["./cerebro/**/*.md", "./ORDENES.md", "./cerebro/mapa-indice/indice.json"],
     // 22/11: «Preguntale al cerebro» y «Decisiones y órdenes» leen los .md desde la página y su ruta.
-    "/api/cerebro/**": ["./cerebro/**/*.md", "./cerebro/mapa-indice/indice.json"],
+    "/api/cerebro/**": ["./cerebro/**/*.md", "./ORDENES.md", "./cerebro/mapa-indice/indice.json"],
     // 27/11: Gemini en la Oficina recibe contexto del cerebro y de los mapas.
     // 11/12: el Director de la empresa de agentes lee además los hallazgos de las auditorías (reviews/).
-    "/api/oficina/**": ["./cerebro/**/*.md", "./reviews/**/*.md"],
-    "/cerebro": ["./cerebro/**/*.md"],
+    "/api/oficina/**": ["./cerebro/**/*.md", "./reviews/**/*.md", "./ORDENES.md", "./cerebro/mapa-indice/indice.json"],
+    "/oficina": ["./cerebro/**/*.md", "./ORDENES.md", "./cerebro/mapa-indice/indice.json"],
+    "/cerebro": ["./cerebro/**/*.md", "./ORDENES.md", "./cerebro/mapa-indice/indice.json"],
     // 06/12: visor de la memoria (adonde llevan las fuentes de «Preguntale» y el buscador del Mapa).
     "/cerebro/archivo": ["./cerebro/**/*.md"],
+    // 11/12 (orden 22): el chat Claude y Claude Code del panel también leen el núcleo común.
+    "/api/claude/**": ["./cerebro/**/*.md", "./ORDENES.md", "./cerebro/mapa-indice/indice.json"],
+    "/api/claude-code/**": ["./cerebro/**/*.md", "./ORDENES.md", "./cerebro/mapa-indice/indice.json"],
+    "/api/bandeja-claude/**": ["./cerebro/**/*.md", "./ORDENES.md", "./cerebro/mapa-indice/indice.json"],
     // 11/12: modo Agente de Claude. «Preparar agente» sube las skills del proyecto desde el disco
     // y las herramientas del panel leen el cerebro y el índice del mapa.
     "/api/claude/agente/**": [
       "./.claude/skills/{kocos-*,accesos,memoria,oficina}/SKILL.md",
       "./cerebro/**/*.md",
+      "./ORDENES.md",
       "./cerebro/mapa-indice/indice.json",
     ],
   },
@@ -72,6 +80,9 @@ const nextConfig = {
       // 05/12: el asistente general se retiró; hay un solo Jarvis (pantalla completa en /asistente, alcance «Los cuatro perfiles»).
       { source: "/asistente-general", destination: "/asistente", permanent: false },
       { source: "/jarvis", destination: "/asistente", permanent: false },
+      // 12/12 (PC-10): direcciones escritas a mano que daban 404.
+      { source: "/mapa", destination: "/cerebro", permanent: false },
+      { source: "/landings", destination: "/landing", permanent: false },
     ];
   },
   async headers() {
@@ -84,7 +95,7 @@ const nextConfig = {
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=(), payment=(), usb=()" },
           { key: "X-DNS-Prefetch-Control", value: "off" },
         ],
       },

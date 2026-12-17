@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { esSlugPerfil } from "@/lib/marca";
 import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { archivarRol, asignarRolABase, asignarRolACampana, guardarRol, listarRoles } from "@/lib/agentes/roles";
@@ -17,7 +18,7 @@ export const dynamic = "force-dynamic";
  * No envía mensajes ni lanza campañas.
  */
 function perfilDe(v: unknown): RubroSlug | null {
-  return typeof v === "string" && v in RUBRO_IDS ? (v as RubroSlug) : null;
+  return esSlugPerfil(v) ? v : null;
 }
 
 export async function GET(request: Request) {

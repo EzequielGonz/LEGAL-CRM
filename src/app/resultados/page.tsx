@@ -70,12 +70,21 @@ export default async function Pagina(
   const ver: ClaveResultado = esVistaResultado(searchParams.ver) ? searchParams.ver : "captados";
   const periodo: ClavePeriodoResultado = esPeriodoResultado(searchParams.periodo) ? searchParams.periodo : "semana";
   const pagina = pageFromParam(searchParams.pagina);
-  const r = await leerResultados({ rubroId, areas: AREAS_DE_PERFIL[slug], ver, periodo, pagina });
   const vista = VISTAS_RESULTADO.find((v) => v.clave === ver)!;
   const per = PERIODOS_RESULTADO.find((p) => p.clave === periodo)!;
   const rango = rangoResultado(periodo);
   const href = (v: string, p: string) => `/resultados?perfil=${slug}&ver=${v}&periodo=${p}`;
   const aqui = href(ver, periodo) + (pagina > 1 ? `&pagina=${pagina}` : "");
+  const r = await leerResultados({ rubroId, areas: AREAS_DE_PERFIL[slug], ver, periodo, pagina }).catch((error: unknown) => {
+    console.error("[resultados]", error);
+    return null;
+  });
+  if (!r) return (
+    <div role="alert" className="p-6">
+      <h1 className="font-semibold">No se pudieron cargar los resultados</h1>
+      <a href={aqui} className="underline">Volvé a intentar</a>
+    </div>
+  );
   const chat = (id: string) => conVolver(enlaceConversacion(slug, id), aqui);
   const mayor = r.origenes[0]?.cantidad ?? 0;
   const buscoQuienes = Boolean(searchParams.ver || searchParams.pagina);
@@ -106,7 +115,7 @@ export default async function Pagina(
               key={p.clave}
               href={href(ver, p.clave)}
               aria-current={p.clave === periodo ? "page" : undefined}
-              className={`tactil inline-flex items-center rounded-full border px-3 text-[13px] font-medium ${p.clave === periodo ? "border-gold-500 bg-gold-500/15 text-gold-900" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}
+              className={`tactil inline-flex items-center rounded-full border px-3 text-sm font-medium ${p.clave === periodo ? "border-gold-500 bg-gold-500/15 text-gold-900" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}
             >
               {p.titulo}
             </Link>
@@ -145,7 +154,7 @@ export default async function Pagina(
                 </li>
               ))}
             </ul>
-            {r.origenes.length > 8 ? <p className="mt-3 text-[13px] text-slate-600">Y {r.origenes.length - 8} orígenes más con menos personas.</p> : null}
+            {r.origenes.length > 8 ? <p className="mt-3 text-sm text-slate-600">Y {r.origenes.length - 8} orígenes más con menos personas.</p> : null}
           </section>
         ) : null}
 
@@ -175,22 +184,22 @@ export default async function Pagina(
             <ul className="divide-y divide-slate-100">
               {r.filas.map((f) => (
                 <li key={f.clave} className="flex flex-wrap items-start gap-x-4 gap-y-3 px-5 py-4">
-                  <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[13px] font-semibold text-slate-700">
+                  <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-slate-700">
                     {iniciales(f.nombre)}
                   </span>
                   <div className="min-w-0 flex-1 basis-64">
                     <p className="flex flex-wrap items-baseline gap-x-2">
-                      <span className="text-[15px] font-semibold text-slate-950 [overflow-wrap:anywhere]">{f.nombre ?? "Sin nombre"}</span>
-                      {f.telefono ? <span className="text-[13px] tabular-nums text-slate-500">{f.telefono}</span> : null}
+                      <span className="text-base font-semibold text-slate-950 [overflow-wrap:anywhere]">{f.nombre ?? "Sin nombre"}</span>
+                      {f.telefono ? <span className="text-sm tabular-nums text-slate-500">{f.telefono}</span> : null}
                     </p>
-                    <p className="mt-0.5 text-[13px] text-slate-600">
+                    <p className="mt-0.5 text-sm text-slate-600">
                       {fechaHora(f.at)} · <span className="font-medium text-slate-800">{f.estado}</span>
                     </p>
                     <p className="mt-1 text-sm text-slate-800 [overflow-wrap:anywhere]">
                       {f.origen}
                       {f.base ? <span className="text-slate-500"> · base «{f.base}»</span> : null}
                     </p>
-                    {f.detalle ? <p className="mt-1 text-[13px] text-slate-600 [overflow-wrap:anywhere]">{f.detalle}</p> : null}
+                    {f.detalle ? <p className="mt-1 text-sm text-slate-600 [overflow-wrap:anywhere]">{f.detalle}</p> : null}
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     {f.contactId ? (

@@ -1,11 +1,13 @@
 "use client";
 
+import { Boton, clasesBoton } from "@/components/premium/boton";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { estadoDeVentana, type EstadoVentana } from "@/lib/inbox/ventana-24h";
 import type { Area, Message } from "@/lib/supabase/database.types";
 import { AreaBadge, PenalBadge, SourceBadge, StatusBadge } from "@/components/ui/badge";
 import { datosLegibles, etiquetaPenal } from "@/lib/juridico/marca-penal-vista";
 import { mergeAudios, mergePoll, type AudioUpdate, type DeliveryUpdate } from "@/lib/inbox/estados";
+import { useSondeo } from "@/lib/sondeo/use-sondeo";
 import { AudioTexto } from "@/components/inbox/audio-texto";
 import { explicarError, lineaError } from "@/lib/envios/explicacion";
 import { Pastilla } from "@/components/premium/pastilla";
@@ -61,8 +63,11 @@ function attachmentCount(m: ThreadMessage): number {
   return Array.isArray(list) && list.length > 1 ? Math.min(list.length, 10) : 1;
 }
 
-/** Cada cuánto se consultan mensajes nuevos mientras la pestaña está visible. */
-const POLL_MS = 5000;
+/**
+ * Cada cuánto se consultan mensajes nuevos mientras la pestaña está visible (11/12 noche, auditoría C8):
+ * 5 s con movimiento, 10 s si no hubo nada nuevo en 2 minutos y 20 s después de 10 minutos quieto.
+ */
+const RITMO_HILO = { baseMs: 5000, quietoMs: 10_000, dormidoMs: 20_000 };
 
 const DELIVERY_LABEL: Record<string, string> = {
   enviado: "Enviado",
@@ -115,27 +120,21 @@ export function ConversationThread({
     const qs = lastAtRef.current ? `?after=${encodeURIComponent(lastAtRef.current)}` : "";
     try {
       const res = await fetch(`/api/conversations/${conversationId}/messages${qs}`, { cache: "no-store" });
-      if (!res.ok) return;
-      const data = (await res.json()) as { messages?: ThreadMessage[]; estados?: DeliveryUpdate[]; audios?: AudioUpdate[] };
+      if (!res.ok) return false;
+      const data = (await res.json()) as { messages?: ThreadMessage[]; estados?: DeliveryUpdate[]; audios?: AudioUpdate[]; parcial?: boolean };
       const recibidos = data.messages ?? [];
       setMessages((prev) => mergeAudios(mergePoll(prev, recibidos, data.estados ?? []), data.audios ?? []));
-      if (recibidos.length) lastAtRef.current = recibidos[recibidos.length - 1].created_at;
+      // Conservá el cursor para volver a consultar los cambios con la misma ventana.
+      if (!data.parcial && recibidos.length) lastAtRef.current = recibidos[recibidos.length - 1].created_at;
+      return recibidos.length > 0;
     } catch {
       // sin conexión: se reintenta en el próximo ciclo
+      return false;
     }
   }, [conversationId]);
 
-  useEffect(() => {
-    const tick = () => {
-      if (document.visibilityState === "visible") traerNuevos();
-    };
-    const interval = setInterval(tick, POLL_MS);
-    document.addEventListener("visibilitychange", tick);
-    return () => {
-      clearInterval(interval);
-      document.removeEventListener("visibilitychange", tick);
-    };
-  }, [traerNuevos]);
+  // Con la pestaña oculta no consulta; al volver, se pone al día una vez (useSondeo).
+  const despertarSondeo = useSondeo(traerNuevos, RITMO_HILO, { clave: conversationId });
 
   // 22/11 (lista del 20/11, punto c): antes `scrollIntoView` corría también la página y el
   // encabezado del chat quedaba cortado al abrir. Ahora se baja solo dentro del chat: en la
@@ -207,6 +206,8 @@ export function ConversationThread({
       // El chat pasa a atención humana antes de enviar el mensaje manual.
       setAiOn(false);
       await traerNuevos();
+      // Después de enviar vienen los «Entregado / Leído»: el sondeo vuelve al ritmo rápido.
+      despertarSondeo();
     } finally {
       setSending(false);
     }
@@ -263,7 +264,7 @@ export function ConversationThread({
               <SourceBadge source={contact.source} />
             </span>
             <Pastilla estado={aiOn ? "ok" : "atencion"}>{aiOn ? "Atiende el agente IA" : "Responde una persona"}</Pastilla>
-            <button type="button" onClick={() => setFichaAbierta((v) => !v)} aria-expanded={fichaAbierta} aria-controls="cc-panel-ficha" className="tactil rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 xl:hidden">
+            <button type="button" onClick={() => setFichaAbierta((v) => !v)} aria-expanded={fichaAbierta} aria-controls="cc-panel-ficha" className={`cc-ver-ficha ${clasesBoton("secundario", "sm")}`}>
               {fichaAbierta ? "Cerrar ficha" : "Ver ficha"}
             </button>
           </div>
@@ -365,7 +366,7 @@ export function ConversationThread({
           {archivo && (
             <p className="cc-adjunto mb-2 flex items-center gap-2 text-xs text-slate-700">
               Adjunto: {archivo.name}
-              <button type="button" onClick={() => { setArchivo(null); if (fileRef.current) fileRef.current.value = ""; }} className="underline">Quitar</button>
+              <button type="button" onClick={() => { setArchivo(null); if (fileRef.current) fileRef.current.value = ""; }} className={clasesBoton("fantasma", "sm")}>Quitar</button>
             </p>
           )}
           {ventana.aviso && (
@@ -413,16 +414,16 @@ export function ConversationThread({
               aria-label="Mensaje"
               className="cc-campo min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
             />
-            <label className="cc-adjuntar tactil inline-flex cursor-pointer items-center rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700 hover:bg-slate-50" title="Adjuntar foto, video o PDF">
+            <label className="cc-adjuntar pm-boton pm-boton--icono" title="Adjuntar foto, video o PDF">
               <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
                 <path d="m20.5 11.5-8.1 8.1a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8" />
               </svg>
               <span className="sr-only">Adjuntar foto, video o PDF</span>
               <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/3gpp,video/quicktime,application/pdf,.pdf" className="sr-only" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />
             </label>
-            <button onClick={handleSend} disabled={sending} className="cc-enviar">
-              {sending ? "Enviando..." : "Enviar"}
-            </button>
+            <Boton variante={ventana.aviso ? "secundario" : "primario"} onClick={handleSend} deshabilitado={!draft.trim() && !archivo} cargando={sending}>
+              {sending ? "Enviando…" : "Enviar"}
+            </Boton>
           </div>
         </div>
       </div>
@@ -431,7 +432,7 @@ export function ConversationThread({
         id="cc-panel-ficha"
         className={`cc-panel-ficha ${fichaAbierta ? "block" : "hidden"} absolute inset-y-0 right-0 z-20 w-full max-w-sm overflow-y-auto border-l border-slate-200 bg-white p-4 shadow-2xl xl:static xl:z-auto xl:block xl:w-80 xl:max-w-none xl:shrink-0 xl:shadow-none`}
       >
-        <button type="button" onClick={() => setFichaAbierta(false)} className="tactil mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-slate-800 underline xl:hidden">
+        <button type="button" onClick={() => setFichaAbierta(false)} className={`cc-ver-ficha mb-3 ${clasesBoton("fantasma")}`}>
           Cerrar ficha y volver al chat
         </button>
         {ficha && <div className="mb-5">{ficha}</div>}

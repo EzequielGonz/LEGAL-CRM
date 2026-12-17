@@ -1,18 +1,18 @@
 import { Cartel, PildoraAmarilla } from "@/components/vivo/cartel";
 import { Suspense } from "react";
-import { EfectosVidrio } from "@/components/ui/efectos-vidrio";
 import { LogoutButton } from "@/components/acceso/logout-button";
 import { type MarcaTarjeta } from "@/components/perfiles/perfil-selector";
 import { SelectorPerfilesPC } from "@/components/perfiles/selector-pc";
 import { AccesosCentrales } from "@/components/perfiles/accesos-centrales";
 import "@/components/perfiles/accesos-centrales.css";
-import { SalaLampara } from "@/components/ui/lampara-dibujo";
 import { MarcaPanel } from "@/components/ui/marca-panel";
 import { leerRubrosActivos, loadPerfiles, type RubroRow } from "@/lib/perfiles-stats";
 import { AREAS_DE_PERFIL, resumenCifrasConMemoria, type ResumenCifras } from "@/lib/cartera-servidor";
 import { requirePageSession } from "@/lib/acceso/pagina";
 import { marcasResueltas } from "@/lib/marca-servidor";
-import { SLUGS_PERFIL, type SlugPerfil } from "@/lib/marca";
+import { SLUGS_PERFIL, marcaDe, type SlugPerfil } from "@/lib/marca";
+import Link from "next/link";
+import { destinoConPerfil, destinoSeguro } from "@/lib/perfil-ruta";
 import { SCRIPT_ENTRADA_PERFILES } from "@/lib/entrada";
 import { EntradaPerfiles } from "@/components/perfiles/entrada-perfiles";
 
@@ -25,9 +25,11 @@ export const dynamic = "force-dynamic";
  * completa por marca (pendientes, semana, última base, captados y accesos),
  * más completa que la del teléfono. Lápiz y tres puntos en cada una.
  */
-export default async function PerfilesPage() {
+export default async function PerfilesPage(props: { searchParams: Promise<{ next?: string }> }) {
   const sesion = await requirePageSession();
   if (!sesion.ok) return sesion.fallback;
+  // 12/12 (PC-11): si se llegó acá desde una pantalla que necesita perfil, se dice cuál y se vuelve a ella.
+  const destino = destinoSeguro((await props.searchParams).next);
   // 15/11: primero lo liviano (rubros y marcas, a la vez) para mostrar la pantalla enseguida;
   // las tarjetas, que son lo que tarda, llegan después en su propio bloque (Suspense).
   const [rubros, marcas] = await Promise.all([leerRubrosActivos(), marcasResueltas().catch(() => null)]);
@@ -42,9 +44,7 @@ export default async function PerfilesPage() {
       {/* 11/12: entrada 3D liviana de las tarjetas, una vez por sesión (como el ingreso); el script corre antes de pintar. */}
       <script dangerouslySetInnerHTML={{ __html: SCRIPT_ENTRADA_PERFILES }} />
       <EntradaPerfiles />
-      <SalaLampara />
       {/* 13/11: las tarjetas se inclinan con el cursor, como las cifras del panel. */}
-      <EfectosVidrio />
       <main id="perfiles" className="escena-capa relative w-full max-w-6xl">
         {/* 15/11: las tarjetas se actualizan solas (cada 20 s y al volver a la pestaña) desde el selector;
             antes además se recargaba toda la página cada 30 s, lo que duplicaba las mismas lecturas. */}
@@ -61,12 +61,28 @@ export default async function PerfilesPage() {
           </div>
           <p className="escena-gris mt-2 text-sm">Lo pendiente de cada perfil, la semana y la última base. Elegí uno para entrar al panel.</p>
         </div>
+        {destino ? (
+          <nav aria-label="Elegí el perfil para seguir" className="d-tarjeta mx-auto mb-8 max-w-3xl">
+            <p className="text-sm text-slate-700">
+              Para abrir <strong className="text-slate-950">{destino.split("?")[0]}</strong> elegí con qué perfil:
+            </p>
+            <ul className="mt-3 flex flex-wrap gap-2">
+              {SLUGS_PERFIL.map((s) => (
+                <li key={s}>
+                  <Link href={destinoConPerfil(destino, s)} className="btn-suave-sm">
+                    {tarjetas[s]?.nombre ?? marcaDe(s).nombre}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ) : null}
         <Suspense fallback={<EsqueletoTarjetas cantidad={rubros.length} />}>
           <TarjetasPerfiles rubros={rubros} marcas={tarjetas} />
         </Suspense>
         {/* 22/11: el asistente general vive en /asistente (Jarvis) y el laboratorio de bots en /laboratorio; nada se borró. */}
         <div className="mt-12 flex items-center justify-center gap-6 text-sm">
-          <LogoutButton className="escena-gris hover:!text-white" />
+          <LogoutButton className="escena-gris" />
         </div>
       </main>
     </div>

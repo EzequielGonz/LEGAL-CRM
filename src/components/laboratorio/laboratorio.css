@@ -106,3 +106,11 @@ a.lab-boton { display: inline-flex; align-items: center; justify-content: center
 /* 05/12 · Enlace de cada tarjeta del tablero al laboratorio de su perfil. */
 .lab-tablero-enlace { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 44px; margin-top: 0.5rem; font-size: 0.9rem; font-weight: 650; color: var(--vv-tinta, #1d1a28); text-decoration: underline; text-underline-offset: 3px; }
 .lab-tablero-enlace:focus-visible { outline: 3px solid #3b4fd8; outline-offset: 2px; border-radius: 0.4rem; }
+
+/* 12/12: versiones y batería del perfil. Estado de una candidata o de un caso: verde pasó, ámbar no pasó. */
+.lab-pildora[data-tono="ok"] { border-color: rgba(110, 231, 183, 0.5); color: #b7f5da; }
+.lab-pildora[data-tono="mal"] { border-color: rgba(245, 181, 68, 0.5); color: #fcd9a0; }
+.lab-tabla { border-collapse: collapse; }
+.lab-tabla th, .lab-tabla td { text-align: left; vertical-align: top; padding: 0.6rem 0.5rem; border-top: 1px solid var(--lab-borde); }
+.lab-tabla thead th { color: var(--lab-t2); font-weight: 500; font-size: 0.8rem; border-top: 0; }
+.lab-tabla tbody th { font-weight: 600; min-width: 10rem; }

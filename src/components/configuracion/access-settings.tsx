@@ -1,5 +1,6 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useState } from "react";
 import { fechaHoraAR } from "@/lib/fecha-ar";
 
@@ -120,7 +121,7 @@ export function AccessSettings({
             type="button"
             onClick={cambiar}
             disabled={busy || (actual.length !== 6 && actual.length !== 8) || nuevo.length !== 8 || confirmacion.length !== 8}
-            className="btn-gold"
+            aria-busy={busy} className={clasesBoton("secundario")}
           >
             {busy ? "Guardando..." : "Cambiar PIN"}
           </button>
@@ -139,7 +140,7 @@ export function AccessSettings({
             type="button"
             onClick={cerrarOtras}
             disabled={pinOtras.length !== 6 && pinOtras.length !== 8}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className={clasesBoton("peligro")}
           >
             Cerrar en los demás
           </button>

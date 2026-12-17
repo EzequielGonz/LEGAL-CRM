@@ -118,15 +118,29 @@ function estadoDe(o: any): string {
 
 const TAMANO = 40;
 const TOPE_ORIGENES = 3000;
+const TOPE_CONTACTADOS = 600;
 const COLUMNAS_OPP =
   "id, contact_id, conversation_id, campaign_id, imported_base_id, origin_source, first_source, first_source_detail, capture_state, capture_reason, captured_at, derivation_state, derived_at, derived_by, derivation_recipient, derivation_notes, updated_at";
+
+export function filasDeResultados<T>({ data, error }: { data: T[] | null; error: unknown }): T[] {
+  if (error) throw new Error("No se pudieron cargar los resultados. Volvé a intentar.");
+  return data ?? [];
+}
+
+function filasRpc<T>({ data, error }: { data: unknown; error: unknown }): T[] {
+  if (error || !Array.isArray(data)) throw new Error("No se pudieron cargar los resultados. Volvé a intentar.");
+  return data as T[];
+}
+
+type PersonaContactada = { contact_id: string; campana: string; estado: string; sent_at: string | null; nombre: string | null; telefono: string | null };
+type UltimaRespuesta = { conversation_id: string; created_at: string; body: string | null };
 
 type Db = ReturnType<typeof createAdminClient>;
 
 async function nombresDe(s: Db, tabla: "campaigns" | "imported_bases", ids: string[]): Promise<Map<string, string>> {
   const unicos = Array.from(new Set(ids.filter(Boolean)));
   if (!unicos.length) return new Map();
-  const { data } = await (s.from(tabla) as any).select("id, name").in("id", unicos);
+  const data = filasDeResultados(await s.from(tabla).select("id, name").in("id", unicos));
   return new Map(((data ?? []) as any[]).map((x) => [x.id as string, x.name as string]));
 }
 
@@ -248,59 +262,49 @@ export async function leerResultados(d: { rubroId: string; areas: string[]; ver:
   }
 
   if (d.ver === "contactados") {
-    const { data: camps } = await s.from("campaigns").select("id, name").in("area", d.areas as any);
-    const campanas = new Map(((camps ?? []) as any[]).map((c) => [c.id as string, c.name as string]));
-    const ids = Array.from(campanas.keys());
-    if (!ids.length) return { filas: [], total: 0, origenes: [], origenesParciales: false };
-    const filtro = (q: any) => {
-      let x = q.in("campaign_id", ids).in("status", ["enviado", "entregado", "leido", "respondio"]);
-      if (desde) x = x.gte("sent_at", desde.toISOString());
-      if (hasta) x = x.lt("sent_at", hasta.toISOString());
-      return x;
-    };
-    const [{ data: cc, count }, { data: paraOrigen }] = await Promise.all([
-      filtro((s.from("campaign_contacts") as any).select("id, campaign_id, contact_id, status, sent_at, contacts(full_name, phone)", { count: "exact" })).order("sent_at", { ascending: false }).range(de, a),
-      filtro((s.from("campaign_contacts") as any).select("campaign_id")).limit(TOPE_ORIGENES),
+    const args = { p_areas: d.areas, p_desde: desde?.toISOString() ?? null, p_hasta: hasta?.toISOString() ?? null };
+    const [envios, origen] = await Promise.all([
+      s.rpc("resultados_contactados", args, { count: "exact" })
+        .order("sent_at", { ascending: false, nullsFirst: false }).order("contact_id").range(de, a),
+      s.rpc("resultados_envios", args).select("campana")
+        .order("sent_at", { ascending: false, nullsFirst: false }).order("id").limit(TOPE_CONTACTADOS),
     ]);
     const ESTADO: Record<string, string> = { enviado: "Enviado", entregado: "Entregado", leido: "Leído", respondio: "Respondió" };
-    const lista = (cc ?? []) as any[];
-    const { data: convs } = lista.length ? await s.from("conversations").select("id, contact_id").in("contact_id", lista.map((x) => x.contact_id).filter(Boolean)) : { data: [] as any[] };
+    const lista = filasRpc<PersonaContactada>(envios);
+    const todos = filasRpc<{ campana: string }>(origen);
+    const convs = lista.length ? filasDeResultados(await s.from("conversations").select("id, contact_id").in("area", d.areas).in("contact_id", lista.map((x) => x.contact_id).filter(Boolean))) : [];
     const conv = new Map(((convs ?? []) as any[]).map((c) => [c.contact_id as string, c.id as string]));
     const filas: FilaResultado[] = lista.map((x) => ({
-      clave: x.id,
+      clave: x.contact_id,
       contactId: x.contact_id ?? null,
       conversationId: conv.get(x.contact_id) ?? null,
-      nombre: x.contacts?.full_name ?? null,
-      telefono: x.contacts?.phone ?? null,
+      nombre: x.nombre ?? null,
+      telefono: x.telefono ?? null,
       at: x.sent_at ?? null,
-      origen: origenEnPalabras({ campana: campanas.get(x.campaign_id) }),
+      origen: origenEnPalabras({ campana: x.campana }),
       base: null,
-      estado: ESTADO[x.status] ?? x.status,
+      estado: ESTADO[x.estado] ?? x.estado,
       detalle: null,
     }));
-    const todos = (paraOrigen ?? []) as any[];
-    return { filas, total: count ?? filas.length, origenes: agruparOrigenes(todos.map((x) => origenEnPalabras({ campana: campanas.get(x.campaign_id) }))), origenesParciales: todos.length >= TOPE_ORIGENES };
+    return { filas, total: envios.count ?? filas.length, origenes: agruparOrigenes(todos.map((x) => origenEnPalabras({ campana: x.campana }))), origenesParciales: todos.length >= TOPE_CONTACTADOS };
   }
 
   // Respondieron: una fila por persona (conversación), con su último mensaje del período.
-  let qm: any = (s.from("messages") as any)
-    .select("conversation_id, created_at, body, conversations!inner(area)")
-    .eq("direction", "entrante")
-    .in("conversations.area", d.areas)
-    .order("created_at", { ascending: false })
-    .limit(TOPE_ORIGENES);
-  if (desde) qm = qm.gte("created_at", desde.toISOString());
-  if (hasta) qm = qm.lt("created_at", hasta.toISOString());
-  const { data: mensajes } = await qm;
-  const ultimo = new Map<string, any>();
-  for (const m of (mensajes ?? []) as any[]) if (!ultimo.has(m.conversation_id)) ultimo.set(m.conversation_id, m);
-  const idsConv = Array.from(ultimo.keys());
-  const pagina = idsConv.slice(de, a + 1);
-  const [{ data: convs }, { data: opps }] = await Promise.all([
-    pagina.length ? s.from("conversations").select("id, contact_id, contacts(full_name, phone)").in("id", pagina) : Promise.resolve({ data: [] as any[] }),
-    idsConv.length ? (s.from("opportunities") as any).select(COLUMNAS_OPP).in("conversation_id", idsConv.slice(0, 600)) : Promise.resolve({ data: [] as any[] }),
+  const args = { p_areas: d.areas, p_desde: desde?.toISOString() ?? null, p_hasta: hasta?.toISOString() ?? null };
+  const consulta = () => s.rpc("resultados_respondieron", args, { count: "exact" })
+    .order("created_at", { ascending: false }).order("conversation_id");
+  const [detalle, muestra] = await Promise.all([consulta().range(de, a), consulta().select("conversation_id").limit(600)]);
+  const mensajes = filasRpc<UltimaRespuesta>(detalle);
+  const idsOrigen = filasRpc<Pick<UltimaRespuesta, "conversation_id">>(muestra).map(m => m.conversation_id as string);
+  const pagina = mensajes.map(m => m.conversation_id as string);
+  const ultimo = new Map(mensajes.map(m => [m.conversation_id, m]));
+  const idsOpp = [...new Set([...pagina, ...idsOrigen])];
+  const [convs, todasOpp] = await Promise.all([
+    pagina.length ? s.from("conversations").select("id, contact_id, contacts(full_name, phone)").in("id", pagina).then(filasDeResultados) : [],
+    Promise.all(Array.from({ length: Math.ceil(idsOpp.length / 100) }, (_, i) =>
+      s.from("opportunities").select(COLUMNAS_OPP).in("conversation_id", idsOpp.slice(i * 100, (i + 1) * 100)).then(filasDeResultados),
+    )).then(lotes => lotes.flat()),
   ]);
-  const todasOpp = (opps ?? []) as any[];
   const [campanas, bases] = await Promise.all([nombresDe(s, "campaigns", todasOpp.map((o) => o.campaign_id)), nombresDe(s, "imported_bases", todasOpp.map((o) => o.imported_base_id))]);
   const oppDe = new Map(todasOpp.map((o) => [o.conversation_id as string, o]));
   const convDe = new Map(((convs ?? []) as any[]).map((c) => [c.id as string, c]));
@@ -324,9 +328,9 @@ export async function leerResultados(d: { rubroId: string; areas: string[]; ver:
   });
   return {
     filas,
-    total: idsConv.length,
-    origenes: agruparOrigenes(idsConv.slice(0, 600).map((id) => origenDe(oppDe.get(id)))),
-    origenesParciales: (mensajes ?? []).length >= TOPE_ORIGENES || idsConv.length > 600,
+    total: detalle.count ?? muestra.count ?? mensajes.length,
+    origenes: agruparOrigenes(idsOrigen.map((id) => origenDe(oppDe.get(id)))),
+    origenesParciales: (muestra.count ?? idsOrigen.length) > idsOrigen.length,
   };
 }
 

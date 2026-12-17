@@ -1,5 +1,6 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -30,7 +31,7 @@ export function StudioForm() {
 
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} className="text-xs font-medium text-blue-600 hover:underline">
+      <button type="button" onClick={() => setOpen(true)} className={clasesBoton("secundario", "sm")}>
         + Agregar estudio
       </button>
     );
@@ -81,11 +82,11 @@ export function StudioForm() {
         <button
           type="submit"
           disabled={loading}
-          className="btn-gold-sm"
+          aria-busy={loading} className={clasesBoton("secundario", "sm")}
         >
           Guardar
         </button>
-        <button type="button" onClick={() => setOpen(false)} className="text-xs text-slate-500">
+        <button type="button" onClick={() => setOpen(false)} className={clasesBoton("fantasma", "sm")}>
           Cancelar
         </button>
       </div>
