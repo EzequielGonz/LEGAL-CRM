@@ -98,10 +98,11 @@ export async function getLine(lineId: string): Promise<ProfileLine | null> {
 
 /** Línea registrada cuyo phone_number_id (en la configuración privada) coincide. */
 export async function findLineByPhoneNumberId(phoneNumberId: string): Promise<ProfileLine | null> {
+  if (!phoneNumberId) return null;
   const supabase = createAdminClient();
   const { data } = await supabase.from("profile_lines").select("*").eq("active", true);
   for (const line of (data ?? []) as ProfileLine[]) {
-    if (process.env[`${line.credential_key}_PHONE_NUMBER_ID`] === phoneNumberId) return line;
+    if (process.env[`${line.credential_key}_PHONE_NUMBER_ID`]?.trim() === phoneNumberId) return line;
   }
   return null;
 }

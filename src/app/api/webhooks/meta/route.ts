@@ -4,7 +4,7 @@ import { processMetaPayload } from "@/lib/webhooks/process";
 
 export const dynamic = "force-dynamic";
 // El turno del agente (herramientas + IA, y en Marketing el análisis al aceptar) puede pasar los 10 s.
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 // ---------------------------------------------------------------------
 // Verificación del webhook (Meta Developer -> tu app -> Webhooks ->
@@ -31,10 +31,11 @@ export async function POST(request: Request) {
   const signature = verifyMetaSignature(raw, request.headers.get("x-hub-signature-256"));
 
   if (signature !== "ok") {
+    const whatsapp = payload?.object === "whatsapp_business_account";
     await quarantineWebhook({
-      source: "meta",
+      source: whatsapp ? "whatsapp" : "meta",
       reason: signature === "ausente" ? "firma_ausente" : "firma_invalida",
-      accountId: payload?.entry?.[0]?.id ?? null,
+      accountId: (whatsapp ? payload?.entry?.[0]?.changes?.[0]?.value?.metadata?.phone_number_id : payload?.entry?.[0]?.id) ?? null,
       payload: payload ?? { raw: raw.toString("utf8").slice(0, 100000) },
       detail:
         signature === "sin_secreto"

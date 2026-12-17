@@ -26,12 +26,13 @@ export interface ProcessSummary {
  * nada por suposición.
  */
 export function areaForPhoneNumberId(phoneNumberId: string): Area | null {
-  if (phoneNumberId === process.env.WHATSAPP_CIVIL_PHONE_NUMBER_ID) return "civil";
+  if (!phoneNumberId) return null;
+  if (phoneNumberId === process.env.WHATSAPP_CIVIL_PHONE_NUMBER_ID?.trim()) return "civil";
   // 10/12 (orden 18): la línea de Meta de Penal no se usa; lo que todavía llegue por ahí entra en Civil (Jurídico tiene una sola línea en Meta).
-  if (phoneNumberId === process.env.WHATSAPP_PENAL_PHONE_NUMBER_ID) return AREA_JURIDICO;
+  if (phoneNumberId === process.env.WHATSAPP_PENAL_PHONE_NUMBER_ID?.trim()) return AREA_JURIDICO;
   for (const area of NUEVAS_AREAS_WHATSAPP) {
     const envVar = `${envPrefixForArea(area)}_PHONE_NUMBER_ID`;
-    if (process.env[envVar] && phoneNumberId === process.env[envVar]) return area;
+    if (phoneNumberId === process.env[envVar]?.trim()) return area;
   }
   return null;
 }
@@ -48,7 +49,7 @@ export async function processWhatsAppPayload(payload: any): Promise<ProcessSumma
       const areaLeida = line?.area ?? (phoneNumberId ? areaForPhoneNumberId(phoneNumberId) : null);
       const area = areaLeida ? areaDeEntradaMeta(areaLeida) : null;
       const porLineaPenal =
-        areaLeida === "penal" || (!!phoneNumberId && phoneNumberId === process.env.WHATSAPP_PENAL_PHONE_NUMBER_ID);
+        areaLeida === "penal" || (!!phoneNumberId && phoneNumberId === process.env.WHATSAPP_PENAL_PHONE_NUMBER_ID?.trim());
       const hasContent = (value?.messages?.length ?? 0) > 0 || (value?.statuses?.length ?? 0) > 0;
 
       if (!area) {
@@ -147,6 +148,8 @@ function describeMetaMessage(message: any): { body: string; messageType: string;
 }
 
 export async function processMetaPayload(payload: any): Promise<ProcessSummary> {
+  // Una app puede usar el callback general de Meta para WhatsApp. El endpoint ya verificó la firma.
+  if (payload?.object === "whatsapp_business_account") return processWhatsAppPayload(payload);
   const summary: ProcessSummary = { mensajes: 0, duplicados: 0, estados: 0, retenidos: 0 };
 
   for (const entry of payload?.entry ?? []) {

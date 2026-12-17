@@ -167,7 +167,7 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
     const plantilla = plantillas[0] ?? null;
     const pausa = await getAutomationPause();
 
-    // 3. El arnés. Primero se evalúa para guardar la pausa de la línea si hubo alarma; después se exige.
+    // 3. El arnés. Primero se evalúa para guardar la pausa solo con calidad roja; después se exige.
     const entrada = {
       accion,
       rubroDelRol: rubro,
@@ -180,7 +180,7 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
       plantilla: { aprobada: !!plantilla, calidadBaja: false },
     };
     const previa = evaluarAccion(entrada);
-    if (!previa.permitida && previa.pausarLineaHasta) {
+    if (linea.calidad === "roja" && !previa.permitida && previa.pausarLineaHasta) {
       await db().from("empresa_arnes_linea").upsert({ linea: linea.lineaId, rubro, pausada_hasta: previa.pausarLineaHasta, motivo: previa.motivo.slice(0, 300), updated_at: ahora.toISOString() }, { onConflict: "linea" });
     }
     let cupo: number;

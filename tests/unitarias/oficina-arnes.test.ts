@@ -70,15 +70,22 @@ test("arnés: línea sin conectar, sin estado, en pausa o con plantilla no aprob
   assert.equal(evaluarAccion(base({ plantilla: undefined })).permitida, false);
 });
 
-test("arnés: 131049 o bajas altas frenan la línea 72 h", () => {
+test("arnés: 131049 y bajas generan avisos, solo el rojo de Meta ordena una pausa", () => {
   const l = base().linea!;
-  const d1 = evaluarAccion(base({ linea: { ...l, recientes: { enviados: 100, con131049: 30, bajas: 0 } } }));
-  assert.equal(d1.permitida, false);
-  assert.ok(!d1.permitida && d1.pausarLineaHasta);
-  const d2 = evaluarAccion(base({ linea: { ...l, recientes: { enviados: 100, con131049: 0, bajas: 3 } } }));
-  assert.equal(d2.permitida, false);
-  // Muestra chica: no decide.
-  assert.equal(evaluarAccion(base({ linea: { ...l, recientes: { enviados: 10, con131049: 9, bajas: 5 } } })).permitida, true);
+  for (const accion of ["lanzar_campana", "recontactar"] as const) {
+    for (const recientes of [{ enviados: 100, con131049: 30, bajas: 0 }, { enviados: 100, con131049: 0, bajas: 3 }]) {
+      const d = evaluarAccion(base({ accion, linea: { ...l, recientes } }));
+      assert.ok(d.permitida && d.aviso);
+      for (const calidad of ["verde", "amarilla", "roja", null] as const) {
+        const decision = evaluarAccion(base({ accion, linea: { ...l, calidad, recientes } }));
+        assert.equal(!decision.permitida && Boolean(decision.pausarLineaHasta), calidad === "roja");
+      }
+    }
+  }
+  const sinConexion = evaluarAccion(base({ linea: { ...l, conectada: false } }));
+  assert.ok(!sinConexion.permitida && !sinConexion.pausarLineaHasta);
+  const chica = evaluarAccion(base({ linea: { ...l, recientes: { enviados: 10, con131049: 9, bajas: 5 } } }));
+  assert.ok(chica.permitida && !chica.aviso);
 });
 
 test("arnés: calidad roja no deja nada, amarilla la mitad y sin campañas nuevas", () => {
