@@ -12,6 +12,7 @@ import { descifrar } from "@/lib/wasender/cifrado";
 import { descifrarArchivo } from "@/lib/wasender/cliente";
 import { elegirEco, type PendienteEco, VENTANA_ECO_MS } from "@/lib/wasender/eco";
 import { estadoComoMeta, firmaValida, traducirEvento, type EventoWasender } from "@/lib/wasender/eventos";
+import { requiereRevincular } from "@/lib/wasender/reglas";
 import { lineaInterna } from "@/lib/wasender/lineas";
 import { wasenderHabilitado } from "@/lib/wasender/envio";
 import { antesDeProcesar, cambiosDevolver, cambiosTomar, despuesDeProcesar } from "@/lib/wasender/prueba";
@@ -229,18 +230,6 @@ async function textoDeFallaWasender(supabase: Db, claveId: string) {
     .like("error", "Meta informó%");
 }
 
-/** 12/11: si la línea se cae, sus campañas en curso se pausan con el motivo y no se reanudan solas. */
-async function pausarCampanasDeLinea(supabase: Db, linea: any, estado: string) {
-  await (supabase.from("campaigns") as any)
-    .update({
-      status: "pausada",
-      pause_reason: `La línea de Wasender «${linea.nombre}» se desconectó (${estado}). Reconectala con el QR y reanudá la campaña a mano.`,
-      paused_at: new Date().toISOString(),
-    })
-    .eq("wasender_line_id", linea.id)
-    .eq("status", "en_curso");
-}
-
 async function conversacionExistente(supabase: Db, area: Area, telefono: string): Promise<any | null> {
   const channelId = await canalWhatsApp(supabase, area);
   if (!channelId) return null;
@@ -439,25 +428,25 @@ export async function procesarWebhook(
   for (const ev of traducirEvento(entrada.payload)) {
     try {
       if (ev.tipo === "sesion") {
-        const caida = ["logged_out", "expired", "disconnected", "need_scan"].includes(ev.estado);
+        const sinSesion = requiereRevincular(ev.estado);
+        const caida = sinSesion || ev.estado === "disconnected";
         // 12/11: si se vuelve a vincular después de quedar sin sesión, el calentamiento empieza de nuevo.
-        const revinculada = ev.estado === "connected" && ["logged_out", "expired", "need_scan"].includes(String(linea.estado ?? ""));
+        const revinculada = ev.estado === "connected" && requiereRevincular(linea.estado);
         await (supabase.from("wasender_lineas" as any) as any)
           .update({
             estado: ev.estado,
             estado_at: new Date().toISOString(),
-            ...(caida ? { habilitada: false } : {}),
+            ...(sinSesion ? { habilitada: false } : {}),
             ...(revinculada ? { calentamiento_desde: new Date().toISOString() } : {}),
           })
           .eq("id", linea.id);
-        if (caida) await pausarCampanasDeLinea(supabase, linea, ev.estado);
         // 15/11: aviso al teléfono cuando una línea que andaba se cae (sin datos de personas).
-        if (caida && !["logged_out", "expired", "disconnected", "need_scan"].includes(String(linea.estado ?? ""))) {
+        if (caida && !requiereRevincular(linea.estado) && (sinSesion || linea.estado !== "disconnected")) {
           try {
             const { sendToDevices } = await import("@/lib/push");
             await sendToDevices({
               title: "Se desconectó una línea",
-              body: `La línea «${linea.nombre ?? "sin nombre"}» quedó sin conexión y sus campañas se pausaron. Volvé a vincularla desde el panel.`,
+              body: `La línea «${linea.nombre ?? "sin nombre"}» quedó sin conexión. ${sinSesion ? "Volvé a vincularla y habilitá los envíos." : "Los envíos esperan la reconexión."}`,
               url: "/wasender",
               tag: "linea-caida",
               kind: "aviso",

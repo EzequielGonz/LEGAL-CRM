@@ -145,10 +145,9 @@ test("131049: los limitados no se pierden: se vuelven a la cola con la campaña 
   assert.ok(errorAlReintentar131049("x".repeat(5000)).length <= 1000);
 });
 
-test("131049: el latido pausa con el motivo y la ruta para volver a la cola pide sesión", () => {
+test("131049: el latido no pausa por el límite individual y la ruta para volver a la cola pide sesión", () => {
   const camp = leer("src/lib/campaigns.ts");
-  assert.match(camp, /evaluarFreno131049/);
-  assert.match(camp, /frenoPor131049/);
+  assert.doesNotMatch(camp, /evaluarFreno131049|frenoPor131049|frenoDeLinea/);
   const ruta = leer("src/app/api/campaigns/[id]/reintentar-limitados/route.ts");
   assert.match(ruta, /requireSession/);
   assert.match(ruta, /puedeReintentarLimitados/);

@@ -4,7 +4,7 @@ import type { Area } from "@/lib/supabase/database.types";
 import { cifrar, claveCifradoLista } from "@/lib/wasender/cifrado";
 import { actualizarWebhook, conectarLinea, crearLinea as crearEnWasender, desconectarLinea, obtenerQr, verLinea, WasenderError, type ClienteDeps } from "@/lib/wasender/cliente";
 import { qrComoImagen } from "@/lib/wasender/qr";
-import { esNumeroDeMeta, pideQr, puedeHabilitar, telefonoValido, ultimosDigitos } from "@/lib/wasender/reglas";
+import { esNumeroDeMeta, pideQr, puedeHabilitar, requiereRevincular, telefonoValido, ultimosDigitos } from "@/lib/wasender/reglas";
 import { direccionWebhook, recibeEnEsteEntorno } from "@/lib/wasender/webhook-url";
 import { limiteDiarioEfectivo } from "@/lib/wasender/ritmo";
 
@@ -217,11 +217,8 @@ export async function estadoYQr(lineaId: string, deps: ClienteDeps & { supabase?
   const det = await verLinea(fila.sesion_id, deps);
   await completarClaves(supabase, fila, det, env);
   if (det.estado !== fila.estado) {
-    // Si la línea se cayó (sesión cerrada, vencida, desconectada o pide QR), queda apagada:
-    // al reconectarla hay que volver a habilitarla a mano (nada se prende solo).
-    const caida = ["logged_out", "expired", "disconnected", "need_scan"].includes(det.estado);
     await (supabase.from("wasender_lineas" as any) as any)
-      .update({ estado: det.estado, estado_at: new Date().toISOString(), ...(caida ? { habilitada: false } : {}) })
+      .update({ estado: det.estado, estado_at: new Date().toISOString(), ...(requiereRevincular(det.estado) ? { habilitada: false } : {}) })
       .eq("id", lineaId);
   }
   let qrImagen: string | null = null;
