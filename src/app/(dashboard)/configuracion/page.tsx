@@ -10,9 +10,12 @@ import { GrupoAjustes } from "@/components/configuracion/grupo-ajustes";
 import { NavegacionAjustes, type GrupoNav } from "@/components/configuracion/navegacion-ajustes";
 import { BriefMarca } from "@/components/contenido/contenido-etapa3";
 import { HorarioAtencion } from "@/components/configuracion/horario-atencion";
-import { conEstadoReal } from "@/lib/canales-estado";
+import { DESCRIPCION_CANALES, EtiquetaEstadoCanal } from "@/components/configuracion/estado-canal";
+import { resumenDeCanales } from "@/lib/canales-estado";
+import { conEstadoComprobado } from "@/lib/canales-estado-servidor";
 import { GruposAjustesGenerales, SeccionCalendarioGeneral, leerAjustesGenerales } from "@/components/configuracion/ajustes-generales";
 import { GrupoAudios, grupoNavAudios, leerAudiosDePerfil } from "@/components/configuracion/grupo-audios";
+import { enlaceBotIa } from "@/lib/agentes/rubro"; // Esta Configuración es la de Jurídico: los otros perfiles tienen la suya en /panel/<rubro>/configuracion.
 
 export const dynamic = "force-dynamic";
 
@@ -32,16 +35,18 @@ export default async function ConfiguracionPage() {
     leerAudiosDePerfil("juridico"),
   ]);
   const { calendar } = generales;
+  // 10/12 (orden 18): Penal no se archiva; sus horarios se ven y se editan como los de Civil.
   const [{ data: civilRules }, { data: penalRules }] = await Promise.all([
     supabase.from("availability_rules").select("*").eq("area", "civil").eq("active", true).order("weekday"),
     supabase.from("availability_rules").select("*").eq("area", "penal").eq("active", true).order("weekday"),
   ]);
 
-  const channels = conEstadoReal(canalesBase);
-  const conectados = channels.filter((c) => c.is_connected).length;
+  // 4/12 · auditoría: «Conectado» solo cuando hay una línea activa y Meta la confirma (antes alcanzaba con tener credenciales).
+  const channels = await conEstadoComprobado(canalesBase);
+  const resumenCanales = resumenDeCanales(channels.map((c) => c.estado));
   const grupos: GrupoNav[] = [
     { id: "marca", titulo: "Perfil y marca", resumen: "Nombre, logo, colores, líneas y estudios" },
-    { id: "canales", titulo: "Canales, líneas y plantillas", resumen: `${conectados} de ${(channels ?? []).length} canales conectados` },
+    { id: "canales", titulo: "Canales, líneas y plantillas", resumen: resumenCanales },
     { id: "agenda", titulo: "Agenda, disponibilidad, horarios y excepciones", resumen: `${calendar.upcoming?.length ?? 0} excepciones próximas` },
     grupoNavAudios(audios),
     { id: "agentes", titulo: "Agentes, versiones, modelos y evaluaciones", resumen: "En Agentes IA y Comparación de agentes" },
@@ -53,7 +58,7 @@ export default async function ConfiguracionPage() {
     <div className="mx-auto max-w-4xl space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-slate-950">Configuración</h1>
-        <p className="mt-1 text-sm text-slate-600">Tocá un grupo para abrirlo. Cada sección se guarda por separado y dice si vale para este perfil o para todos.</p>
+        <p className="mt-1 text-sm text-slate-600">Tocá un grupo para abrirlo. Cada sección se guarda sola.</p>
       </div>
 
       <NavegacionAjustes grupos={grupos} />
@@ -90,7 +95,7 @@ export default async function ConfiguracionPage() {
           titulo="Canales"
           alcance="perfil"
           palabras="whatsapp instagram facebook conexión"
-          descripcion="Conectado: las credenciales del canal están cargadas en Vercel. El formulario de la landing no necesita credenciales."
+          descripcion={DESCRIPCION_CANALES}
         >
           <ul className="divide-y divide-slate-100">
             {(channels ?? []).map((c) => (
@@ -99,9 +104,7 @@ export default async function ConfiguracionPage() {
                   <AreaBadge area={c.area} />
                   <span className="text-slate-800 [overflow-wrap:anywhere]">{c.label}</span>
                 </div>
-                <span className={`text-sm font-medium ${c.is_connected ? "text-green-700" : "text-slate-600"}`}>
-                  {c.is_connected ? "Conectado" : "Sin conectar"}
-                </span>
+                <EtiquetaEstadoCanal estado={c.estado} />
               </li>
             ))}
           </ul>
@@ -130,8 +133,8 @@ export default async function ConfiguracionPage() {
         <SeccionAjustes id="agentes-config" titulo="Dónde se configuran los agentes" alcance="perfil" palabras="modelo versión prompt evaluación entrenamiento">
           <p className="text-sm text-slate-700">
             La configuración de cada agente (versión, modelo, parámetros y biblioteca) está en{" "}
-            <Link href="/agentes" className="font-medium underline">Agentes IA</Link>; las evaluaciones y el experimento, en{" "}
-            <Link href="/comparacion-agentes?perfil=juridico" className="font-medium underline">Comparación de agentes</Link>. Cambiarlos no se hace desde acá.
+            <Link href={enlaceBotIa("juridico")} className="font-medium underline">Bot IA</Link> de cada perfil; comparar dos versiones, en su pestaña{" "}
+            <Link href={enlaceBotIa("juridico", "comparar")} className="font-medium underline">Comparar</Link>. Cambiarlos no se hace desde acá.
           </p>
         </SeccionAjustes>
       </GrupoAjustes>

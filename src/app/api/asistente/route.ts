@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { esSlugPerfil } from "@/lib/marca";
 import { conversarConAsistente, validarImagenes, validarTextos, type MensajeAsistente } from "@/lib/asistente/motor";
+import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
+import { RUBRO_IDS } from "@/lib/rubros";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -26,6 +28,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Escribí qué necesitás." }, { status: 400 });
   }
   if (!process.env.GEMINI_API_KEY) return NextResponse.json({ error: "El asistente necesita la clave de Gemini configurada en el servidor." }, { status: 503 });
+  // 11/12 (auditoría B): con el tope de gasto del mes alcanzado el asistente no llama a la IA.
+  const tope = await chequearTopeGemini({ rubroId: RUBRO_IDS[body.perfil as keyof typeof RUBRO_IDS] ?? null }, new Date(), "en_vivo");
+  if (tope.bloquea) return NextResponse.json({ error: "Se llegó al tope de gasto de IA configurado: por ahora el asistente no puede responder." }, { status: 429 });
   try {
     return NextResponse.json(await conversarConAsistente(body.perfil, mensajes, validarImagenes(body?.imagenes), { modo: body?.modo === "campanas" ? "campanas" : "general", textos: validarTextos(body?.textos) }));
   } catch (err) {

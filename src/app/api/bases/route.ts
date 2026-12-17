@@ -58,6 +58,7 @@ export async function POST(request: Request) {
   if (!AREAS.includes(area)) {
     return NextResponse.json({ error: "Área inválida" }, { status: 400 });
   }
+  // 10/12 (orden 18): Penal no se unifica en Civil; una base de Penal queda en Penal.
   if (!name?.trim() || !source_label?.trim()) {
     return NextResponse.json({ error: "Faltan nombre o fuente de la base" }, { status: 400 });
   }

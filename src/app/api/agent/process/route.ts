@@ -12,7 +12,9 @@ import { respuestaErrorInterno } from "@/lib/error-publico";
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
-  const { conversation_id } = await request.json();
+  const cuerpo = await request.json().catch(() => null);
+  if (!cuerpo || typeof cuerpo !== "object") return NextResponse.json({ error: "El pedido no trae un JSON válido." }, { status: 400 });
+  const { conversation_id } = cuerpo as Record<string, any>;
 
   if (!conversation_id) {
     return NextResponse.json({ error: "Falta 'conversation_id'" }, { status: 400 });

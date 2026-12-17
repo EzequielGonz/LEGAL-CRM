@@ -17,8 +17,10 @@
  */
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { crearLlamadaDeCaptado } from "@/lib/citas/llamada";
 import { createDetention, type DetentionMotive } from "@/lib/detention";
 import { ensureOpportunity, logOpportunityEvent, setOpportunityState, type Actor } from "@/lib/opportunities";
+import { interesBloqueadoPorCierre } from "@/lib/hoy/descartes";
 import { AREA_TO_RUBRO_ID, RUBRO_IDS } from "@/lib/rubros";
 import {
   clasificarAtencion,
@@ -31,6 +33,7 @@ import {
   type TratamientoAtencion,
   type Zona,
 } from "@/lib/captacion/reglas";
+import { faltaFuncionRpc } from "@/lib/captacion/lista-reglas";
 
 export class CaptacionError extends Error {
   constructor(message: string, public status = 400) {
@@ -67,9 +70,16 @@ export async function registrarCaptacion(input: {
   actor: Actor;
   aceptacion: boolean;
   evidencia: string;
+  /** 22/11: id del mensaje real de la persona que respalda la captación (se guarda en el evento). */
+  evidenciaMensajeId?: string | null;
   datos?: Record<string, unknown>;
   zona?: unknown;
   soloPrecio?: boolean;
+  /**
+   * A6 (06/12): prueba de la captación. `cita_textual` = frase validada del mensaje de la persona
+   * (`validarPruebaDeCaptacion`); `operador` = lo anotó una persona del equipo. Se guarda en el evento.
+   */
+  prueba?: { cita: string | null; basis: "cita_textual" | "operador" };
 }): Promise<ResultadoCaptacion> {
   const supabase = createAdminClient();
   const { data: opp } = await supabase
@@ -107,16 +117,107 @@ export async function registrarCaptacion(input: {
     return { captado: false, nuevo: false, eventId: null, evaluacion };
   }
 
-  const { data, error } = await supabase.rpc("capture_register", {
+  const base = {
     p_opportunity: opp.id,
     p_actor: input.actor,
     p_evidence: input.evidencia,
     p_warnings: evaluacion.advertencias,
     p_zone: evaluacion.zona,
-  });
+  };
+  const cita = input.prueba?.cita ? input.prueba.cita.slice(0, 600) : null;
+  // A6: la prueba viaja en la misma llamada que crea el evento (0670). Así nunca queda un
+  // captado nuevo sin su cita aunque se corte después. Si la base todavía no tiene 0670,
+  // se registra igual con la versión anterior y la prueba se guarda aparte (abajo).
+  let pruebaEnElEvento = false;
+  let { data, error } = input.prueba
+    ? await supabase.rpc("capture_register", { ...base, p_basis: input.prueba.basis, p_call_quote: cita } as any)
+    : await supabase.rpc("capture_register", base);
+  if (input.prueba && !error) pruebaEnElEvento = true;
+  if (input.prueba && error && faltaFuncionRpc(error)) {
+    console.warn("[captacion] La base no tiene capture_register con la prueba (0670): se registra sin ella y se guarda aparte.");
+    ({ data, error } = await supabase.rpc("capture_register", base));
+  }
   if (error) throw new CaptacionError(`No se pudo registrar la captación: ${error.message}`, 500);
   const row = Array.isArray(data) ? data[0] : data;
+  if (row?.created && row?.event_id && input.evidenciaMensajeId) {
+    // Columna agregada en la migración 0637; si todavía no está aplicada, la captación igual queda registrada.
+    const { error: errId } = await (supabase.from("capture_events") as any).update({ evidence_message_id: input.evidenciaMensajeId }).eq("id", row.event_id);
+    if (errId) console.warn("[captacion] No se guardó el id del mensaje de evidencia:", errId.message);
+  }
+  if (row?.created && row?.event_id && input.prueba && !pruebaEnElEvento) {
+    // Solo sin 0670: se intenta guardar aparte y, si las columnas tampoco están, la prueba
+    // queda en el registro de la oportunidad para que el paso 4b de 0670 la complete.
+    const { error: errPrueba } = await (supabase.from("capture_events") as any)
+      .update({ call_quote: cita, basis: input.prueba.basis })
+      .eq("id", row.event_id);
+    if (errPrueba) {
+      console.warn("[captacion] No se guardó la prueba en el evento; queda en el registro:", errPrueba.message);
+      try {
+        await logOpportunityEvent({
+          opportunityId: opp.id,
+          actor: input.actor,
+          dimension: "captacion",
+          from: null,
+          to: "prueba",
+          reason: "Prueba de la captación (pendiente de guardar en el evento)",
+          detail: { evento: row.event_id, prueba: { basis: input.prueba.basis, cita } },
+        });
+      } catch (err) {
+        console.error("[captacion] Tampoco se pudo anotar la prueba en el registro:", err);
+      }
+    }
+  }
+  if (row?.created) {
+    // 05/12: apenas queda captado se crea la llamada con sus recordatorios (los 4 rubros).
+    // Nunca frena la captación: si falla, queda en el registro y el equipo agenda a mano.
+    try {
+      await crearLlamadaDeCaptado({ opportunityId: opp.id });
+    } catch (err) {
+      console.error("[captacion] No se pudo crear la llamada del captado:", err);
+    }
+  }
   return { captado: true, nuevo: !!row?.created, eventId: row?.event_id ?? null, evaluacion };
+}
+
+export type MotivoInteres = "pidio_presupuesto" | "sin_prueba_de_llamada" | "operador";
+
+/**
+ * A6 (06/12): estado «Interesado», separado de la captación. Mostró interés (o, en Marketing, pidió
+ * presupuesto) pero no pidió ni aceptó la llamada. Nunca toca a un captado. El pedido de presupuesto
+ * pisa un interés anterior más débil. Si la migración 0670 no está aplicada, no frena al bot.
+ */
+export async function marcarInteresado(input: { opportunityId: string; motivo: MotivoInteres; actor: Actor; nota?: string | null; ultimoEntrante?: string | null }): Promise<boolean> {
+  // 11/12 (pedido del dueño): si lo último que escribió fue un cierre («ya lo resolví», «no me escriban más»), no es Interesado.
+  if (interesBloqueadoPorCierre(input.ultimoEntrante)) return false;
+  const supabase = createAdminClient();
+  const { data: opp, error } = await (supabase.from("opportunities") as any)
+    .select("id, capture_state, interest_state, interest_state_reason")
+    .eq("id", input.opportunityId)
+    .maybeSingle();
+  if (error) {
+    console.warn("[captacion] No se pudo leer el interés:", error.message);
+    return false;
+  }
+  if (!opp || opp.capture_state === "captado" || opp.capture_state === "perdido") return false;
+  if (opp.interest_state === "interesado" && (opp.interest_state_reason === input.motivo || input.motivo !== "pidio_presupuesto")) return false;
+  const now = new Date().toISOString();
+  const { error: errUp } = await (supabase.from("opportunities") as any)
+    .update({ interest_state: "interesado", interest_state_reason: input.motivo, interest_at: now, updated_at: now })
+    .eq("id", opp.id);
+  if (errUp) {
+    console.warn("[captacion] No se pudo marcar Interesado:", errUp.message);
+    return false;
+  }
+  await logOpportunityEvent({
+    opportunityId: opp.id,
+    actor: input.actor,
+    dimension: "captacion",
+    from: opp.capture_state,
+    to: "interesado",
+    reason: input.nota ?? (input.motivo === "pidio_presupuesto" ? "Pidió presupuesto (Interesado, no captado)" : "Mostró interés sin pedir la llamada"),
+    detail: { motivo: input.motivo },
+  });
+  return true;
 }
 
 /** Zona explícita en tres valores (nunca se infiere AMBA). */

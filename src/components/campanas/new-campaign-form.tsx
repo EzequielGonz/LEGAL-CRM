@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { Boton } from "@/components/premium/boton";
+import { useEffect, useRef, useState } from "react";
 import { EnlaceAvanzado } from "@/components/nivel/nivel";
 import { useRouter } from "next/navigation";
 import { SendLimitsFields } from "./send-limits-fields";
 import { TemplatePicker } from "@/components/plantillas/template-picker";
 import { ChatCampana } from "@/components/campanas/chat-campana";
 import type { SlugPerfil } from "@/lib/marca";
+import { mensajeDeError } from "@/lib/errores-ui";
 import { apagaEntrenamiento, ENTRENAMIENTO } from "@/lib/campanas/entrenamiento";
 
 export function NewCampaignForm({
@@ -36,6 +38,16 @@ export function NewCampaignForm({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const inicio = useRef<HTMLDivElement>(null);
+  const formulario = useRef<HTMLFormElement>(null);
+  const volver = useRef(false);
+  useEffect(() => {
+    if (open) formulario.current?.querySelector<HTMLElement>("select:enabled, input:enabled:not([type=hidden])")?.focus();
+    else if (volver.current) {
+      inicio.current?.querySelector("button")?.focus();
+      volver.current = false;
+    }
+  }, [open]);
   const [iaAbierta, setIaAbierta] = useState(false);
   const [name, setName] = useState("");
   const [channelId, setChannelId] = useState(channels[0]?.id ?? "");
@@ -85,60 +97,56 @@ export function NewCampaignForm({
       return;
     }
 
-    const res = await fetch("/api/campaigns", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name,
-        channel_id: channelId,
-        template_id: porWasender ? null : template || null,
-        min_send_delay_seconds: minDelaySeconds,
-        max_send_delay_seconds: maxDelaySeconds,
-        batch_size: batchSize,
-        batch_pause_seconds: batchPauseSeconds,
-        daily_send_limit: dailyLimit === "" ? null : dailyLimit,
-        // Sin límite (vacío) es ir por más volumen: el entrenamiento no aplica.
-        entrenamiento: entrenamiento && dailyLimit !== "" && !apagaEntrenamiento(dailyLimit),
-        line_id: porWasender ? null : lineId || null,
-        ...(porWasender ? { proveedor: "wasender", wasender_line_id: waLinea || null, wasender_plantilla_id: waPlantilla === "rotar" ? null : waPlantilla || null, wasender_rotar_inicio: waPlantilla === "rotar" } : {}),
-        base_id: baseId || undefined,
-        agent_role_id: rolId || null,
-      }),
-    });
-    const data = await res.json();
-    setLoading(false);
+    try {
+      const res = await fetch("/api/campaigns", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          channel_id: channelId,
+          template_id: porWasender ? null : template || null,
+          min_send_delay_seconds: minDelaySeconds,
+          max_send_delay_seconds: maxDelaySeconds,
+          batch_size: batchSize,
+          batch_pause_seconds: batchPauseSeconds,
+          daily_send_limit: dailyLimit === "" ? null : dailyLimit,
+          // Sin límite (vacío) es ir por más volumen: el entrenamiento no aplica.
+          entrenamiento: entrenamiento && dailyLimit !== "" && !apagaEntrenamiento(dailyLimit),
+          line_id: porWasender ? null : lineId || null,
+          ...(porWasender ? { proveedor: "wasender", wasender_line_id: waLinea || null, wasender_plantilla_id: waPlantilla === "rotar" ? null : waPlantilla || null, wasender_rotar_inicio: waPlantilla === "rotar" } : {}),
+          base_id: baseId || undefined,
+          agent_role_id: rolId || null,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
 
-    // Antes, si esto fallaba (por ejemplo la sesión vencida o algún error del
-    // servidor), el formulario se cerraba solo y no avisaba nada — parecía
-    // que "no se podían crear más campañas" cuando en realidad no hay ningún
-    // límite, solo faltaba mostrar el error.
-    if (!res.ok || data.error || !data.campaign) {
-      setError(data.error ?? "No se pudo crear la campaña. Probá de nuevo.");
-      return;
+      // Antes, si esto fallaba (por ejemplo la sesión vencida o algún error del
+      // servidor), el formulario se cerraba solo y no avisaba nada — parecía
+      // que "no se podían crear más campañas" cuando en realidad no hay ningún
+      // límite, solo faltaba mostrar el error.
+      if (!res.ok || data.error || !data.campaign) {
+        setError(data.error ?? "No se pudo crear la campaña. Probá de nuevo.");
+        return;
+      }
+
+      setOpen(false);
+      router.push(`${redirectBase}/${data.campaign.id}`);
+    } catch (e) {
+      setError(mensajeDeError(e, "No se pudo crear la campaña. Probá de nuevo."));
+    } finally {
+      setLoading(false);
     }
-
-    setOpen(false);
-    router.push(`${redirectBase}/${data.campaign.id}`);
   }
 
   if (!open) {
     return (
-      <div>
+      <div ref={inicio}>
         <div className="flex flex-wrap items-center gap-3">
-          <button
-            onClick={() => setOpen(true)}
-            className="btn-gold"
-          >
+          <Boton variante={iaAbierta ? "secundario" : "primario"} tamano="lg" onClick={() => setOpen(true)}>
             Preparar una campaña
-          </button>
+          </Boton>
           {perfil && !iaAbierta && (
-            <button
-              type="button"
-              onClick={() => setIaAbierta(true)}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:border-slate-400"
-            >
-              Preparar con IA
-            </button>
+            <Boton tamano="lg" onClick={() => setIaAbierta(true)}>Preparar con IA</Boton>
           )}
         </div>
         {perfil && iaAbierta && (
@@ -152,6 +160,7 @@ export function NewCampaignForm({
 
   return (
     <form
+      ref={formulario}
       onSubmit={handleSubmit}
       className="mb-6 space-y-3 rounded-xl border border-slate-200 bg-white p-5"
     >
@@ -303,7 +312,7 @@ export function NewCampaignForm({
       </div>
       <div>
         <p className="mb-1 block text-sm font-medium text-slate-700">Plantilla (catálogo de la línea)</p>
-        <TemplatePicker lineId={lineId || null} value={template} onChange={setTemplate} ariaLabel="Plantilla (catálogo de la línea)" />
+        <TemplatePicker lineId={lineId || null} value={template} onChange={setTemplate} ariaLabel="Plantilla (catálogo de la línea)" perfil={perfil} />
         <p className="mt-1 text-xs text-slate-600">
           Solo plantillas aprobadas según Meta y asignadas a la línea para campañas. Se puede elegir después.
         </p>
@@ -369,21 +378,11 @@ export function NewCampaignForm({
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-800">{error}</p>
       )}
 
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          disabled={loading}
-          className="btn-gold"
-        >
-          {loading ? "Creando..." : "Crear campaña (no envía nada)"}
-        </button>
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600"
-        >
-          Cancelar
-        </button>
+      <div className="flex flex-wrap gap-2">
+        <Boton tipo="submit" variante="primario" cargando={loading}>
+          {loading ? "Creando…" : "Crear campaña (no envía nada)"}
+        </Boton>
+        <Boton variante="fantasma" deshabilitado={loading} onClick={() => { volver.current = true; setOpen(false); }}>Cancelar</Boton>
       </div>
     </form>
   );

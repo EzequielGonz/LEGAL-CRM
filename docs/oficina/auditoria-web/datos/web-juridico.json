@@ -1,0 +1,439 @@
+{
+ "zona": "juridico",
+ "auditoria": {
+  "zona": "juridico",
+  "cobertura": "Producción, 27/11/2026, 21:30 a 22:00 UTC, perfil Jurídico, solo lectura (el ayudante no registró ningún pedido de escritura ni cortado). Informe: /tmp/claude-0/-home-user/8c59649c-cc60-5c57-bbe5-216901928a02/scratchpad/aud-web/juridico/informe.md\n\nABIERTO:\n- /agenda: día, semana, semana anterior y siguiente, canceladas, pestañas seguimientos / atención / sin derivar, diálogo «Nueva cita» (abierto y cerrado con Escape).\n- /agentes.\n- /bases, archivadas, 2 bases, formulario «Cargar una base» (abierto y cerrado).\n- /campanas, filtros Meta y Wasender, archivadas, 3 campañas (solo mirar).\n- /casos-cerrados (redirige a /conversaciones?grupo=captados).\n- /configuracion con los 10 grupos abiertos y su buscador.\n- /estadisticas, 14 listas de /oportunidades, /resultados.\n- /inbox, sus 3 filtros, «Más filtros», Área Penal, paginación, 2 conversaciones.\n- /conversaciones con sus 6 grupos, /descartados, /incidencias.\n- /prospectos, 4 filtros, búsqueda, última página, estado vacío, 1 ficha; /contactos; /prospectos-por-base.\n- /seguimiento.\n- 14 pantallas a 1024 de ancho y 7 en modo claro (con el botón del menú).\n- Cruce de rubros: recursos de Jurídico abiertos con Coberturas y Marketing activos, y /hoy con Coberturas activo.\n\nNO CUBIERTO:\n- Vista de teléfono.\n- La segunda y tercera campaña y las listas de /oportunidades se abrieron pero no se leyeron en detalle.\n- Todo lo que exige escribir: reanudar, lanzar, «Dejar lista», archivar, guardar, activar la línea Penal, cargar una base como Penal, «Probar» el bot, «Generar informe», agendar, enviar mensaje, derivar, reintentar o descartar seguimientos.\n- El estado real de las líneas en Meta y en la base.\n- El contraste en modo claro es una estimación automática, no una medición manual.\n\nOPERACIÓN DURANTE LA AUDITORÍA (no es falla del panel): Meta bajó la calidad de la línea CIVIL y la campaña en curso se pausó sola cerca de las 21:45 UTC.\n\nDATOS PERSONALES: borré del scratchpad los volcados de texto con datos de personas; las capturas quedan en shots/.\n\nHERRAMIENTAS: Playwright con nav.js, lectura del código y de cerebro/00 y cerebro/02. No usé conectores ni otras skills.",
+  "hallazgos": [
+   {
+    "titulo": "El perfil activo cambia solo a Jurídico por una precarga, sin clic",
+    "gravedad": "alto",
+    "rubro": "Jurídico (afecta a quien trabaja en los otros tres)",
+    "ruta": "/hoy con Coberturas activo",
+    "que_pasa": "Puse Coberturas como perfil activo y abrí /hoy: mostró Coberturas. Sin tocar nada, la página precargó /configuracion (enlace «Cambiar el código», presente en todas las pantallas) y esa respuesta dejó la cookie de perfil en Jurídico. Al recargar /hoy, el panel mostró Estudio Jurídico VITA. Esperaba que el perfil solo cambie cuando la persona lo elige.",
+    "certeza": "reproducido",
+    "archivo": "src/middleware.ts:66-69",
+    "arreglo": "No fijar la cookie de perfil en pedidos de precarga ni de RSC, y no tratar /configuracion (pantalla común) como ruta de Jurídico."
+   },
+   {
+    "titulo": "Penal sigue apareciendo como segunda línea a medio configurar",
+    "gravedad": "alto",
+    "rubro": "Jurídico (Civil y Penal)",
+    "ruta": "/configuracion, /bases, /agentes, /inbox, /contactos, /estadisticas",
+    "que_pasa": "La orden vigente es una sola línea de Jurídico (la de Civil). En pantalla Penal figura como línea desactivada con botón «Activar», una conexión suelta «asignar», 4 canales propios (uno «Landing (Penal) Conectado»), catálogo de plantillas propio con botón de lectura, disponibilidad propia de 10 bloques y «Penal: responde la IA». «Cargar una base» deja elegir Área Penal. Los filtros de Área Penal en chats, etapas y prospectos dan siempre 0. Esperaba Penal como área dentro de la única línea, sin línea propia ni botones para activarla.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Quitar o archivar la línea Penal y sus canales, plantillas y disponibilidad; dejar Penal solo como etiqueta de área."
+   },
+   {
+    "titulo": "El mismo indicador da números distintos según la pantalla",
+    "gravedad": "alto",
+    "rubro": "Jurídico",
+    "ruta": "/estadisticas, /prospectos, /agenda, /descartados, /seguimiento, /prospectos-por-base",
+    "que_pasa": "Medido en el mismo minuto. «Esperan a una persona»: 14 en Estadísticas y su lista, 17 en el filtro del mismo nombre de Prospectos, 18 en Citas › Atención humana. «Seguimientos caídos»: 55 en Estadísticas, 50 al abrir su lista, en Descartados y en Seguimiento. Respondieron de la base más nueva: 22 en «Por base», 23 en Bases y en Campañas. Esperaba el mismo número con el mismo nombre.",
+    "certeza": "reproducido",
+    "archivo": "src/components/estadisticas/estadisticas-perfil.tsx:47",
+    "arreglo": "Una sola función por indicador, usada por tarjeta, lista y filtros; renombrar los que midan otra cosa."
+   },
+   {
+    "titulo": "«Agendados» en Campañas no son citas",
+    "gravedad": "alto",
+    "rubro": "Jurídico",
+    "ruta": "/campanas",
+    "que_pasa": "Las tarjetas muestran «Agendados 3», «5» y «1», pero la Agenda está vacía y Estadísticas dice «No hay citas próximas». El número cuenta contactos en estado agendado o ganado, no citas. Un borrador con 0 envíos muestra 1 agendado. En el detalle de la campaña el mismo número se llama «Cierres».",
+    "certeza": "reproducido",
+    "archivo": "src/lib/campaigns.ts:1159",
+    "arreglo": "Llamarlo «Captados» en lista y detalle, o contar citas reales; no mostrarlo en borradores sin envíos."
+   },
+   {
+    "titulo": "A 1024 de ancho la conversación no se puede leer",
+    "gravedad": "alto",
+    "rubro": "Jurídico",
+    "ruta": "/inbox/<id>",
+    "que_pasa": "Abrí una conversación a 1024×768. La columna del chat queda en unos 140 px, con el nombre partido y una palabra por renglón en los mensajes. Los dos avisos globales ocupan unos 340 px de alto, así que el chat empieza a mitad de pantalla. A 1440 se ve bien.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "A menos de 1280, pasar el panel derecho debajo o a un cajón y compactar los avisos dentro de Chats."
+   },
+   {
+    "titulo": "Fechas y horas en UTC: bases con un día de más",
+    "gravedad": "medio",
+    "rubro": "Jurídico",
+    "ruta": "/agentes, /campanas/<id>, /bases/<id>",
+    "que_pasa": "Una base cargada el 24/11 a las 21:24 figura como 24/11 en Bases y como 25/11 en «Rol de cada base» de Bot IA y en el selector de bases de la campaña. El detalle de la base más nueva muestra 04:57:22 donde «Por base» dice 01:57.",
+    "certeza": "reproducido",
+    "archivo": "src/components/agentes/roles-por-base.tsx:190",
+    "arreglo": "Usar la zona de Buenos Aires en todos los formatos, también en base-detail-view.tsx:182, ficha-negocio.tsx:94 e informe-mejoras.tsx:175."
+   },
+   {
+    "titulo": "Campaña pausada con textos de borrador y tilde verde en la línea que la bloquea",
+    "gravedad": "medio",
+    "rubro": "Jurídico",
+    "ruta": "/campanas/<id>",
+    "que_pasa": "En una campaña pausada por Meta dice «no envía nada hasta que la lances y lo confirmes», aunque ya fue lanzada. El motivo de la pausa aparece dos veces. «Línea que envía: CIVIL» lleva tilde verde de «Listo» y más abajo dice que falta que mejore la calidad de esa misma línea.",
+    "certeza": "reproducido",
+    "archivo": "src/components/campanas/campaign-detail-view.tsx:151",
+    "arreglo": "Texto propio para pausada («hasta que la reanudes»), un solo motivo, y marcar la línea como «Falta» cuando Meta la limita."
+   },
+   {
+    "titulo": "La base cuenta como contactados los envíos fallidos",
+    "gravedad": "medio",
+    "rubro": "Jurídico",
+    "ruta": "/bases/<id> contra /campanas/<id>",
+    "que_pasa": "Para la misma base y campaña, la base dice «146 contactados, 15,8 % respondió» y la campaña «116 con envío, 20 %». 116 + 28 fallidos + 2 contactados antes da 146. La diferencia de cifras se repite; la causa es una inferencia, no la confirmé en el código.",
+    "certeza": "reproducido",
+    "archivo": "src/components/bases/base-quality-panel.tsx:23",
+    "arreglo": "Contar como contactado solo el envío aceptado, o mostrar «intentados» y «con envío» por separado."
+   },
+   {
+    "titulo": "El aviso global muestra el nombre de un prospecto y una clave interna",
+    "gravedad": "medio",
+    "rubro": "Jurídico",
+    "ruta": "todas las pantallas",
+    "que_pasa": "El aviso de arriba decía que la IA tuvo 2 errores e incluía el nombre y apellido de un prospecto, seguido de «Por qué: falla_modelo El modelo no respondió en 20 segundos..» (clave interna y doble punto). Lo vi en todas las rutas de la primera pasada; después lo reemplazó el aviso de calidad de la línea.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Sin nombre en el aviso («una conversación de Jurídico») y motivo en palabras comunes."
+   },
+   {
+    "titulo": "El chat no muestra el texto real del primer mensaje de campaña",
+    "gravedad": "medio",
+    "rubro": "Jurídico",
+    "ruta": "/inbox/<id>",
+    "que_pasa": "En las conversaciones iniciadas por campaña la burbuja dice «[Plantilla de campaña …: nombre_interno] Primer contacto automático a …» en vez de lo que recibió la persona. Quien atiende no sabe qué se le escribió.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Mostrar el texto de la plantilla con sus variables resueltas y el nombre de la campaña como etiqueta."
+   },
+   {
+    "titulo": "El botón flotante de Jarvis tapa texto y botones",
+    "gravedad": "medio",
+    "rubro": "Jurídico",
+    "ruta": "/inbox/<id>, /agentes, /prospectos/<id>",
+    "que_pasa": "Abajo a la derecha tapa el botón «No escribirle más…» del chat a 1440, el texto de «Quién atiende este chat» a 1024 y el final de un renglón del informe en Bot IA.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Reservar margen inferior en el contenido o mover el botón a la barra superior, que ya tiene «Hablar con Jarvis»."
+   },
+   {
+    "titulo": "Jerga técnica a la vista",
+    "gravedad": "medio",
+    "rubro": "Jurídico",
+    "ruta": "/configuracion, /prospectos/<id>, /inbox/<id>, /prospectos-por-base",
+    "que_pasa": "Ajustes muestra nombres de variables del servidor, «Aprobada (APPROVED)», «es_AR · MARKETING», «Etapa 2 (bloque 2.2)», «pregunta 34», «campaigns-tick», «gemini_api» y «Prefijo de credenciales». Fichas y chats muestran «Falta: relato, lesion, … ubicacion sin confirmar» (claves sin tilde). Cada base lleva la marca «mkt» sin explicación.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Rótulos en español para las claves y un bloque «Para el programador» plegado con lo técnico."
+   },
+   {
+    "titulo": "Seguimiento promete un paso que en Jurídico no corre",
+    "gravedad": "medio",
+    "rubro": "Jurídico",
+    "ruta": "/seguimiento",
+    "que_pasa": "El paso «Nunca respondió» dice «solo por líneas de Wasender» y la línea de Wasender del perfil está desconectada. El título dice «No hay que activar ni cargar nada», pero abajo hay ajustes para apagar y un valor de horas para guardar. Hay 8 seguimientos en «conflicto de horario» desde el 16/11 y el 20/11.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Mostrar el paso 4 como «no disponible en este perfil» y mover los ajustes a una sección plegada."
+   },
+   {
+    "titulo": "«Derivar a estudio jurídico» no tiene a quién derivar y no lo dice",
+    "gravedad": "medio",
+    "rubro": "Jurídico",
+    "ruta": "/prospectos/<id>",
+    "que_pasa": "En la ficha de un captado el selector solo ofrece «Sin asignar». En Ajustes figura «Sin estudios cargados» y hay 24 captados sin derivar. El efecto de «Marcar como derivado» no lo probé.",
+    "certeza": "sin comprobar: requiere acción",
+    "archivo": "",
+    "arreglo": "Si no hay estudios, mostrar «Cargá un estudio en Ajustes» con enlace."
+   },
+   {
+    "titulo": "La misma pantalla tiene nombres distintos en menú, miga, título y pestaña",
+    "gravedad": "medio",
+    "rubro": "Jurídico",
+    "ruta": "/estadisticas, /prospectos, /configuracion, /oportunidades, /inbox, /agenda",
+    "que_pasa": "/estadisticas: menú «Resultados», pestaña «Historial», título «Estadísticas». /prospectos: miga «Contactos», título «Prospectos», pestaña del navegador «Buscar en la base», menú «Más». /configuracion: «Ajustes» y «Configuración». /oportunidades: pestaña «Lista». /inbox con cualquier filtro: la pestaña pasa a «Inbox · Panel central» (dos de dos veces). La misma gente se llama contactos, prospectos, oportunidades y personas.",
+    "certeza": "reproducido",
+    "archivo": "src/app/(dashboard)/inbox/layout.tsx:4",
+    "arreglo": "Un nombre por pantalla en los cuatro lugares y quitar el título fijo «Inbox»."
+   },
+   {
+    "titulo": "Bot IA tarda unos 13 s y hay cargas largas y 503 esporádicos",
+    "gravedad": "medio",
+    "rubro": "Jurídico",
+    "ruta": "/agentes, /prospectos, /estadisticas, /oportunidades, /agenda, /casos-cerrados",
+    "que_pasa": "/agentes tardó unos 13 s en quedar quieta en 3 de 3 cargas, con el servidor respondiendo en 0,3 s (la máquina de prueba estaba cargada). /prospectos, /estadisticas y /oportunidades tardaron 12 a 15 s una vez cada una y 3 a 5 s el resto. En dos corridas hubo respuestas 503 en precargas (/hoy, /salud, /resultados, /seguimiento) y la página tardó 39 a 40 s.",
+    "certeza": "reproducido",
+    "archivo": "src/middleware.ts",
+    "arreglo": "Cargar por partes el informe y los roles de Bot IA; no validar la sesión contra la base en cada precarga."
+   },
+   {
+    "titulo": "La planilla de la base muestra datos sensibles sin enmascarar",
+    "gravedad": "medio",
+    "rubro": "Jurídico",
+    "ruta": "/bases/<id>",
+    "que_pasa": "La «Vista de planilla» muestra de entrada, de a 100 filas, identificación fiscal, domicilio, diagnóstico médico y fecha de nacimiento de cada persona, y ofrece descargar el archivo original. Es para decidir, no un error.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Abrir por defecto «Contactos y campaña» y dejar la planilla completa a un clic."
+   },
+   {
+    "titulo": "/casos-cerrados muestra «Activos › Para cerrar»",
+    "gravedad": "bajo",
+    "rubro": "Jurídico",
+    "ruta": "/casos-cerrados",
+    "que_pasa": "La ruta redirige a Chats › Activos, grupo «Para cerrar» (captados sin derivar). El nombre dice lo contrario de lo que muestra. No está en el menú.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Redirigir a un listado de cerrados o retirar la ruta."
+   },
+   {
+    "titulo": "El buscador de Configuración solo mira títulos",
+    "gravedad": "bajo",
+    "rubro": "Jurídico",
+    "ruta": "/configuracion",
+    "que_pasa": "Busqué «penal» y dio «0 secciones coinciden», aunque Penal aparece dentro de cuatro secciones. «horario» sí encontró 3.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Buscar también en el contenido o aclarar que busca por nombre de sección."
+   },
+   {
+    "titulo": "Plurales, fechas y números sin cuidar",
+    "gravedad": "bajo",
+    "rubro": "Jurídico",
+    "ruta": "/bases, /bases/<id>, /oportunidades, /configuracion, /agenda, /agentes",
+    "que_pasa": "«1 filas», «1 inválidos», «1 oportunidades», «1 eventos retenidos», «1 detenidos». Siete formatos de fecha distintos, varios con segundos. «1234 contactos» en una pantalla y «1.234» en otra. «Semana Del 23 Nov Al 29 Nov». «(Aprobada (APPROVED))».",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Una función de plural y dos formatos de fecha (corto y con hora), sin segundos."
+   },
+   {
+    "titulo": "Bases repetidas sin marca y mensaje de «guardada» fijo",
+    "gravedad": "bajo",
+    "rubro": "Jurídico",
+    "ruta": "/bases, /bases/<id>",
+    "que_pasa": "Hay tres bases con el mismo nombre y fecha, dos con 0 contactos nuevos, sin indicar que son repetidas. Cada vez que se abre una base aparece «Base guardada. No se envió ningún mensaje.», como si se acabara de cargar.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Etiqueta «repetida» con sugerencia de archivar; mostrar el mensaje solo después de cargar."
+   },
+   {
+    "titulo": "Detalle de campaña desalineado y anillos que repiten cifras",
+    "gravedad": "bajo",
+    "rubro": "Jurídico",
+    "ruta": "/campanas, /campanas/<id>",
+    "que_pasa": "A 1440 los campos del formulario de la campaña quedan a alturas distintas y «Guardar» flota al lado de la vista previa. En las tarjetas, los dos anillos repiten los números de al lado y el «%» casi no se lee. El anillo grande de respuesta no cambia al filtrar por método.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Grilla con rótulos alineados, un solo anillo por tarjeta y «%» legible."
+   },
+   {
+    "titulo": "Un borrador tiene tres nombres",
+    "gravedad": "bajo",
+    "rubro": "Jurídico",
+    "ruta": "/campanas",
+    "que_pasa": "La misma campaña lleva etiqueta «Borrador», texto «Preparada: no envía nada hasta que la lances», entra en el contador «1 preparada» y su botón dice «Dejar lista». No probé qué hace el botón.",
+    "certeza": "sin comprobar: requiere acción",
+    "archivo": "",
+    "arreglo": "Un solo nombre de estado y un botón que diga lo que hace."
+   },
+   {
+    "titulo": "Restos de prueba y promesas a futuro a la vista",
+    "gravedad": "bajo",
+    "rubro": "Jurídico",
+    "ruta": "/campanas, /bases, /configuracion, /agenda",
+    "que_pasa": "Campaña «testeo», bases «recontacto» y «4», una excepción archivada «prueba del asistente» para 2027 y la plantilla hello_world en inglés. Ajustes dice «los avisos de cierre llegan con la Etapa 2». La tarea del mensaje de inicio de Fase 2 está apagada y Citas dice «incluidas las de Fase 2 con la IA».",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Archivar lo de prueba; quitar la mención a Fase 2 o decir que está apagada."
+   }
+  ],
+  "propuesta": "Para que Civil y Penal se distingan sin mezclarse, con la línea única:\n1. Una sola línea de WhatsApp, «Jurídico», la actual de Civil. Penal queda como etiqueta de área en ficha, chat, base y filtros, sin línea, canales, catálogo de plantillas ni disponibilidad propios. Lo de Penal que existe hoy se archiva con motivo; nada se borra.\n2. Donde hoy dice «Civil: responde la IA / Penal: responde la IA», una sola frase: «Jurídico: responde la IA (Civil y Penal)».\n3. Los filtros de Área Penal se muestran solo si hay al menos un registro Penal; si no, un texto que diga que todavía no hay casos de Penal.\n4. Un nombre por pantalla en menú, miga, título y pestaña del navegador: Estadísticas, Prospectos, Ajustes, Citas, Chats.\n5. Cada indicador sale de una sola función, con el mismo nombre y el mismo número en todas las pantallas.\n6. El perfil activo cambia solo cuando la persona lo elige: nunca por una precarga ni por abrir Ajustes."
+ },
+ "verificacion": {
+  "zona": "juridico",
+  "veredictos": [
+   {
+    "titulo": "El perfil activo cambia solo a Jurídico por una precarga, sin clic",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/middleware.ts:66-69",
+    "motivo": "El código lo sostiene. `perfilDeRuta` devuelve «juridico» para toda ruta de la raíz, incluida /configuracion (src/lib/perfil-ruta.ts:25,56), y el middleware fija la cookie en cualquier GET de página, también en precargas (middleware.ts:66-69). El enlace «Cambiar el código» es el único enlace fijo a la raíz que se precarga (src/components/acceso/aviso-codigo-anterior.tsx:28). Las pantallas comunes leen esa cookie cuando falta ?perfil= (src/lib/perfil-activo.ts:15-16). Bajo de alto a medio porque hacen falta dos condiciones que el auditor no dijo: (1) el aviso solo aparece si la sesión entró con el código viejo de 6 números (aviso-codigo-anterior.tsx:17), así que no está «en todas las pantallas» para todos; (2) la página de origen no tiene que llevar ?perfil=. El menú siempre lo lleva (src/lib/menu.ts:86) y en ese caso el middleware redirige al panel del otro perfil (middleware.ts:51-58). Sin ?perfil= se llega por dirección escrita, marcador o las páginas de error (src/app/error.tsx:21, src/app/not-found.tsx:13)."
+   },
+   {
+    "titulo": "Penal sigue apareciendo como segunda línea a medio configurar",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/perfiles/profile-settings.tsx:201",
+    "motivo": "Es cierto en el código: PENAL sigue como línea propia de Jurídico (src/lib/definiciones/lineas.ts:15,43-48), con botón Activar/Desactivar genérico por línea (profile-settings.tsx:201-202) y un renglón por área en Bot IA (src/components/agentes/agentes-perfil-view.tsx:79). Pero no es un hallazgo nuevo: la orden de unificar es del mismo 27/11 (cerebro/02-ordenes-vigentes.md:317 y 327), está planificada como Tanda 5 y el plan dice que todavía no hay nada implementado (cerebro/22-plan-panel-2711.md:5 y 27). Por eso medio, no alto. Dos partes están mal planteadas: elegir «Penal» al cargar una base (src/components/bases/import-base-form.tsx:7) es Penal como área, que la propia propuesta del auditor conserva; y el arreglo no puede ser «quitar», tiene que ser archivar con motivo. Los filtros de Penal en 0 son datos, no los pude comprobar en el código."
+   },
+   {
+    "titulo": "El mismo indicador da números distintos según la pantalla",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/lib/indicadores.ts:68",
+    "motivo": "Dos de las tres diferencias tienen causa en el código. «Seguimientos caídos»: la tarjeta usa la cifra de la función de la base, `metrics.seguimiento.caido` (src/components/estadisticas/estadisticas-perfil.tsx:47), y la lista agrega dos condiciones (capture_state en tres valores y sin detenciones, indicadores.ts:68); de ahí 55 contra 50. «Esperan a una persona»: Estadísticas usa la definición única (src/lib/definiciones/cifras.ts:41, src/lib/metrics.ts:51), pero la vista rápida de Prospectos con el mismo nombre filtra solo `atencion=requiere_humano`, con perdidos y detenciones (src/app/(dashboard)/prospectos/page.tsx:31). Citas › Atención humana suma además `humano_en_curso` (src/components/agenda/agenda-supervision.tsx:87,135): es otro indicador con otro nombre, no una contradicción. El 22 contra 23 de «respondieron» no lo pude comprobar. Medio: son diferencias chicas de conteo y la «fuente única de cifras» ya está en la Tanda 8 del plan."
+   },
+   {
+    "titulo": "«Agendados» en Campañas no son citas",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/lib/campaigns.ts:1159",
+    "motivo": "`agendados` cuenta destinatarios cuyo contacto está en estado agendado o cerrado_ganado (campaigns.ts:1134-1139 y 1159). No mira citas ni si la campaña le envió algo, por eso un borrador con 0 envíos puede mostrar 1. El rótulo «Agendados» está en src/components/campanas/campanas-list-view.tsx:105 y el detalle lo llama «Cierres» (src/components/campanas/campaign-metrics-panel.tsx:41). Es un rótulo engañoso, no una pérdida de datos ni de operación: medio."
+   },
+   {
+    "titulo": "A 1024 de ancho la conversación no se puede leer",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/inbox/conversation-thread.tsx:362",
+    "motivo": "La captura juridico-1024-inbox_id.png lo muestra: la columna del chat queda en unos 140 px y los dos avisos ocupan la mitad superior. La causa está en el código: desde 1024 el hilo pasa a fila con panel derecho fijo de 320 px (conversation-thread.tsx:217 y 362), la lista ocupa 288 px (src/components/inbox/conversation-list.tsx:136) y el menú lateral 256 px; al chat le queda el resto. No encontré ninguna regla posterior que lo corrija entre 1024 y 1280. Medio y no alto: a 1440 se ve bien, el menú lateral se puede plegar y devuelve unos 190 px, y 1024 es un ancho poco frecuente en escritorio."
+   },
+   {
+    "titulo": "Fechas y horas en UTC: bases con un día de más",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/bases/base-detail-view.tsx:182",
+    "motivo": "Solo una parte es firme. El detalle de la base es componente de servidor y formatea sin zona (base-detail-view.tsx:182-183): en Vercel sale en UTC, así que las 3 horas de más son reales. En cambio «Rol de cada base» y el selector de bases de la campaña son componentes de cliente (src/components/agentes/roles-por-base.tsx:1 y 190; src/components/campanas/csv-uploader.tsx:1 y 39; también ficha-negocio.tsx e informe-mejoras.tsx): usan la zona del navegador. El ayudante nav.js no fija zona horaria, así que el navegador de la prueba casi seguro estaba en UTC y el «día de más» sería efecto de la prueba; en un navegador de Argentina se vería bien después de hidratar. Sigue siendo inconsistente (la lista de bases sí fija Buenos Aires, src/components/bases/bases-list-view.tsx:91). Hay que repetir con la zona de Buenos Aires antes de darlo por bueno."
+   },
+   {
+    "titulo": "Campaña pausada con textos de borrador y tilde verde en la línea que la bloquea",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/campanas/campaign-detail-view.tsx:151",
+    "motivo": "Las tres partes están en el código. La línea 151 usa el mismo texto «hasta que la lances y lo confirmes» para borrador y pausada, mientras la lista ya dice «hasta que la reanudes» (src/components/campanas/campanas-list-view.tsx:32). El motivo de la pausa se imprime dos veces: campaign-detail-view.tsx:155 y src/components/campanas/campaign-controls.tsx:186. El tilde de «Línea que envía» es `ok={!!line}` (campaign-detail-view.tsx:164): solo mira que haya línea asignada, no su calidad en Meta."
+   },
+   {
+    "titulo": "La base cuenta como contactados los envíos fallidos",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "supabase/migrations/0111_etapa1_importacion_y_calidad.sql:60",
+    "motivo": "El auditor lo dejó como inferencia; el código la respalda, aunque falta una consulta a la base para cerrarlo. `base_quality` cuenta como contactada toda oportunidad en contactado_sin_respuesta o respondio (0111:60-61). Ese estado se pone al registrarse cualquier mensaje saliente (supabase/migrations/0105_etapa1_disparadores_oportunidad.sql:86-98) y no encontré ningún lugar que lo pase a error_contacto cuando Meta informa la falla después. La captura juridico-camp-det-1-1.png muestra que los 28 fallidos son errores de entrega de Meta (24 y 4), del tipo que llega después de aceptado el envío. Los rechazos en el momento no crean mensaje y no cuentan (src/lib/campaigns.ts:451-493 y 602). El archivo que citó el auditor (base-quality-panel.tsx:23) solo muestra el número; la causa está en la función de la base."
+   },
+   {
+    "titulo": "El aviso global muestra el nombre de un prospecto y una clave interna",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/lib/salud/reglas.ts:198",
+    "motivo": "El detalle del aviso arma «Último: <nombre> (perfil)» con el nombre del contacto (reglas.ts:198 y 203). `explicarErrorIA` solo traduce los errores que contienen «timeout», «tiempo» o «abort»; el texto «no respondió en 20 segundos» no coincide con ninguno y cae en el último caso, que pega el error crudo con la marca `falla_modelo` y agrega otro punto (reglas.ts:296-305; la marca sale de src/lib/ai-agent/reintento.ts:9). De ahí la clave interna y el doble punto."
+   },
+   {
+    "titulo": "El chat no muestra el texto real del primer mensaje de campaña",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/lib/campaigns.ts:663",
+    "motivo": "El mensaje se guarda con ese texto de relleno (campaigns.ts:662-663). Busqué una transformación posterior: existe para la vista previa de la lista (`previaLegible`, src/lib/cartera.ts:130-134) y para el historial que lee el bot (src/lib/agentes/plantillas-en-historial.ts), pero ningún componente del hilo la aplica (src/components/inbox/). Las capturas del chat muestran la burbuja con el relleno. El arreglo puede reusar lo que ya reconstruye el texto para el bot."
+   },
+   {
+    "titulo": "El botón flotante de Jarvis tapa texto y botones",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/jarvis/jarvis-vivo.css:19",
+    "motivo": "El orbe es fijo abajo a la derecha, de 68 px (jarvis-vivo.css:19, 45 y 62; src/components/jarvis/jarvis.tsx:149 y 166) y no encontré margen inferior reservado en el contenido. A 1024 la captura juridico-1024-inbox_id.png muestra que tapa el texto de «Quién atiende este chat». A 1440 la captura juridico-chat-1-1.png no muestra el botón «No escribirle más…» tapado: el orbe queda debajo, sobre el bloque siguiente. Esa parte está exagerada. Lo tapado se destapa con scroll salvo al final del panel; bajo."
+   },
+   {
+    "titulo": "Jerga técnica a la vista",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/configuracion/ajustes-generales.tsx:111",
+    "motivo": "Los textos están en el código: «campaigns-tick» (ajustes-generales.tsx:111), «Prefijo de credenciales» (src/components/perfiles/profile-settings.tsx:254), «Etapa 2 (bloque 2.2)» y «pregunta 34» (src/lib/plantillas/catalogo.ts:219-226). Las capturas muestran «Aprobada (APPROVED)» y «Falta: relato, lesion, … ubicacion sin confirmar» (juridico-camp-det-1-1.png, juridico-chat-1-1.png). «gemini_api» existe como valor interno (src/lib/ai-agent/agent.ts:229) pero no ubiqué dónde se muestra; «mkt» junto a cada base no lo encontré. Es Ajustes, una pantalla de uso poco frecuente y en parte técnica: bajo. Lo de fichas y chats («Falta: relato, lesion…») sí lo lee quien atiende y conviene arreglarlo primero."
+   },
+   {
+    "titulo": "Seguimiento promete un paso que en Jurídico no corre",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/lib/seguimiento/criterio.ts:102",
+    "motivo": "El paso «Nunca respondió» es un texto fijo que ya avisa «solo por líneas de Wasender» (criterio.ts:102); no mira si el perfil tiene esa línea conectada. Es poco claro pero no promete algo falso. El título «No hay que activar ni cargar nada» convive con los ajustes de más abajo (src/components/seguimiento/followup-panel.tsx:82-83). Los 8 seguimientos en «conflicto de horario» son datos de operación: no los pude comprobar en el código y merecen revisión aparte."
+   },
+   {
+    "titulo": "«Derivar a estudio jurídico» no tiene a quién derivar y no lo dice",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/prospectos/contact-edit-form.tsx:122",
+    "motivo": "El selector pone siempre «Sin asignar» y después la lista de estudios, sin texto para cuando está vacía (contact-edit-form.tsx:122-131). Ajustes muestra «Sin estudios cargados.» (src/app/(dashboard)/configuracion/page.tsx:81). Que hoy no haya estudios y que haya 24 captados sin derivar son datos que no verifiqué. Bajo: falta un estado vacío con enlace; no hay evidencia de que marcar como derivado exija un estudio."
+   },
+   {
+    "titulo": "La misma pantalla tiene nombres distintos en menú, miga, título y pestaña",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/lib/menu.ts:90",
+    "motivo": "El menú llama «Historial» a /estadisticas (menu.ts:90; src/components/perfiles/selector-pc.tsx:37) y la página se titula «Estadísticas» (src/app/(dashboard)/estadisticas/page.tsx:4). El menú llama «Buscar en la base» a /prospectos (menu.ts:123) y la página se titula «Prospectos» (src/app/(dashboard)/prospectos/page.tsx:19). El layout del inbox fija «Inbox» para todo lo de adentro (src/app/(dashboard)/inbox/layout.tsx:4, con la plantilla «%s · Panel central» de src/app/layout.tsx:42). Corrección: «Buscar en la base» es el rótulo del menú, no el título de la pestaña del navegador, que según el código es «Prospectos». Es consistencia de nombres, no impide trabajar: bajo."
+   },
+   {
+    "titulo": "Bot IA tarda unos 13 s y hay cargas largas y 503 esporádicos",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/lib/acceso/session.ts:181",
+    "motivo": "La medición no es confiable: el propio auditor dice que la máquina de prueba estaba cargada y que el servidor respondía en 0,3 s. «Quedar quieta» puede ser el sondeo cada 5 s del informe mientras se procesa (src/components/agentes/informe-mejoras.tsx:90) o animaciones, no carga real. El arreglo propuesto parte de algo falso: la sesión no se valida contra la base en cada pedido, hay memoria con vencimiento (session.ts:173). Los 503 sí tienen explicación y son a propósito: desde el 27/11, si la base tarda más de 3 s la comprobación corta y devuelve 503 recuperable (session.ts:181-193; src/middleware.ts:81-95). Lo que falta saber es por qué la base tardó más de 3 s esa noche; eso se mira en los logs de Vercel y Supabase."
+   },
+   {
+    "titulo": "La planilla de la base muestra datos sensibles sin enmascarar",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/bases/base-view-tabs.tsx:19",
+    "motivo": "La pestaña que abre por defecto es la planilla completa (`useState(\"grid\")`, base-view-tabs.tsx:19). No es un defecto: el dueño decidió el 27/11 no ocultar datos del Excel («ficha sin ocultar datos», cerebro/22-plan-panel-2711.md:3; cerebro/02-ordenes-vigentes.md:316). El auditor ya lo marcó «para decidir». Queda como pregunta para la responsable (qué pestaña abre primero), con gravedad baja."
+   },
+   {
+    "titulo": "/casos-cerrados muestra «Activos › Para cerrar»",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/lib/cartera.ts:159",
+    "motivo": "La ruta solo redirige (src/app/(dashboard)/casos-cerrados/page.tsx:7-10) y sin parámetro va a /conversaciones?perfil=juridico&grupo=captados (cartera.ts:147-160). Es a propósito: la tabla vieja se retiró el 13/11 y la ruta quedó para no romper enlaces. Solo el nombre de la dirección confunde, y no está en el menú."
+   },
+   {
+    "titulo": "El buscador de Configuración solo mira títulos",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/configuracion/navegacion-ajustes.tsx:25",
+    "motivo": "Busca en el título del grupo y en `data-buscar`, que es el título de la sección más unas palabras clave fijas (navegacion-ajustes.tsx:25-27; src/components/configuracion/seccion-ajustes.tsx:33), no en el contenido. Ninguna sección tiene «penal» entre sus palabras (src/app/(dashboard)/configuracion/page.tsx:64-130). Precisión: no mira «solo títulos», mira títulos y palabras clave. El arreglo más barato es sumar «penal civil» a las palabras de las secciones que lo nombran."
+   },
+   {
+    "titulo": "Plurales, fechas y números sin cuidar",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/bases/bases-list-view.tsx:82",
+    "motivo": "Los plurales fijos están en el código: «filas», «inválidos» y «detenidos» (bases-list-view.tsx:82, 90-91 y 100) y «eventos retenidos» (src/components/configuracion/ajustes-generales.tsx:44). Ya existe la función `cantidad` para esto (src/lib/textos/pantalla.ts:11) y no se usa ahí. Números sin separador: `{b.total_rows}` directo en bases-list-view.tsx:90 contra `toLocaleString` en la línea 82. Fechas con segundos por `toLocaleString(\"es-AR\")` sin opciones (src/components/bases/base-detail-view.tsx:182). «(Aprobada (APPROVED))» se ve en la captura juridico-camp-det-1-1.png."
+   },
+   {
+    "titulo": "Bases repetidas sin marca y mensaje de «guardada» fijo",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/bases/base-detail-view.tsx:208",
+    "motivo": "El detalle de la base muestra siempre la tarjeta de resultado de importación (base-detail-view.tsx:208), que arranca con «Base guardada… No se envió ningún mensaje.» (src/components/bases/import-flow.tsx:462). Que haya tres bases con el mismo nombre y fecha es un dato que no verifiqué en la base. La lista no tiene ninguna marca de repetida (src/components/bases/bases-list-view.tsx), aunque la carga sí detecta repetidas (import-flow.tsx:398)."
+   },
+   {
+    "titulo": "Detalle de campaña desalineado y anillos que repiten cifras",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/campanas/campanas-list-view.tsx:90",
+    "motivo": "La captura juridico-camp-det-1-1.png muestra los campos a alturas distintas y «Guardar» suelto al lado de la vista previa de la plantilla. En las tarjetas, el anillo de enviados repite la cifra «Enviados X de Y» de al lado (campanas-list-view.tsx:90 contra 93-98). El segundo anillo no repite igual: muestra el porcentaje de respuesta y al lado está la cantidad (91 contra 100-102). Que el anillo grande no cambie al filtrar por método no lo comprobé."
+   },
+   {
+    "titulo": "Un borrador tiene tres nombres",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/campanas/campanas-list-view.tsx:43",
+    "motivo": "La etiqueta dice «Borrador» (src/lib/campaign-status.ts:3), el texto «Preparada: no envía nada hasta que la lances.» (campanas-list-view.tsx:43), el contador «preparada» (campanas-list-view.tsx:227 y 249) y el botón «Dejar lista» (campanas-list-view.tsx:126). Lo que el auditor no probó está en el código: el botón solo abre el detalle, no lanza nada (comentario en campanas-list-view.tsx:69)."
+   },
+   {
+    "titulo": "Restos de prueba y promesas a futuro a la vista",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/configuracion/push-settings-section.tsx:17",
+    "motivo": "La mitad es de textos y está en el código: «los avisos de cierre llegan con la Etapa 2» (push-settings-section.tsx:17) y «incluidas las de Fase 2 con la IA» (src/components/agenda/pagina-citas.tsx:22; src/components/agenda/vista-citas.tsx:94). La otra mitad son datos (campaña «testeo», bases «recontacto» y «4», excepción de 2027, plantilla hello_world): no están en el código ni las verifiqué en la base, y hello_world viene del catálogo de Meta, no del panel. Antes de archivar hay que confirmar con la responsable que son de prueba: «recontacto» puede ser una base real. Nada se borra."
+   }
+  ],
+  "faltantes": [
+   "Repetir fechas y horas con el navegador en zona de Buenos Aires: nav.js no fija zona, así que no se sabe qué desfasajes ve la responsable y cuáles fueron efecto de la prueba. Revisar a la vez si hay errores de hidratación en los componentes de cliente que formatean fechas sin zona.",
+   "Reproducir el cambio de perfil con una sesión del código nuevo de 8 números (sin el aviso «Cambiar el código») y entrando por el menú con ?perfil=. Revisar además las páginas de error, que enlazan a /hoy sin perfil (src/app/error.tsx:21, src/app/not-found.tsx:13, src/app/global-error.tsx:25).",
+   "Separación Civil/Penal en el servidor: no se revisó si /api/inbox, /api/agentes/roles y las listas filtran por área del lado del servidor, ni qué pasa con un mensaje que entra por la línea PENAL (src/lib/webhooks/process.ts, src/lib/whatsapp/client.ts): a qué bot va, con qué área queda y si se ve distinto de uno Civil en chat y ficha. Como no había registros Penal, la distinción visual no se pudo ver.",
+   "Cruce inverso de rubros: se probó abrir recursos de Jurídico con otro perfil activo, pero no abrir por dirección un chat, base o campaña de Coberturas, Autos o Marketing bajo las rutas de Jurídico (/inbox/<id>, /bases/<id>, /campanas/<id>, /prospectos/<id>).",
+   "Aviso global de errores de la IA en otros perfiles: el filtro depende de que el detalle traiga «(perfil)» (src/lib/salud/por-perfil.ts:31). Si el último error no trae perfil, el nombre de un prospecto de Jurídico aparece en los cuatro rubros. Además la cantidad de errores es de todo el sistema y el «Último» es de un solo perfil.",
+   "Agenda con citas reales: estaba vacía. No se vio una cita Civil junto a una Penal, la disponibilidad propia de Penal (10 bloques) contra la de Civil, ni la causa de los 8 seguimientos en «conflicto de horario».",
+   "Estudios por área: el alta de estudio deja elegir Civil o Penal (src/components/configuracion/studio-form.tsx:54-58). No se revisó si la derivación filtra los estudios por el área del caso.",
+   "Consultar en la base (solo lectura) las cifras que quedaron como inferencia: si los 28 fallidos tienen mensaje saliente y estado contactado_sin_respuesta; qué registro separa 22 de 23 «respondieron»; y cuántas de las 3 diferencias de «Esperan a una persona» son perdidos o detenciones.",
+   "Vista de teléfono de toda la zona, y anchos intermedios (768, 1280, 1366). A 1024 solo se miró con el menú lateral desplegado; falta con el menú plegado.",
+   "Accesibilidad más allá del foco: las pestañas «Vista de planilla / Contactos y campaña» son botones sin rol de pestaña ni estado seleccionado (src/components/bases/base-view-tabs.tsx:23-46). El modo claro se revisó en 7 pantallas y con contraste estimado, no medido.",
+   "Segunda y tercera campaña y las 14 listas de /oportunidades: se abrieron pero no se leyeron. Falta comprobar que cada lista dé el mismo número que su tarjeta (ya falló en «Seguimientos caídos») y que el anillo de respuesta cambie al filtrar por método.",
+   "Estados de error y de espera: la pantalla 503 «No se pudo comprobar la sesión» y su reintento, los mensajes cuando falla /api/inbox, y por qué la base tardó más de 3 s esa noche (logs de Vercel y Supabase).",
+   "Todo lo que exige escribir sigue sin probar (reanudar, lanzar, archivar, guardar, activar línea, cargar base como Penal, probar el bot, agendar, enviar, derivar). Conviene hacerlo en un entorno que no comparta base ni líneas con producción.",
+   "Cierre: usé lectura del código, las capturas del auditor y el cerebro (00, 02, 07, 08 y 22). No usé conectores, skills ni subagentes; no navegué producción, no edité nada y no copié datos personales."
+  ]
+ }
+}

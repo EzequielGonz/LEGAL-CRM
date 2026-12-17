@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { debeGuardarSinFirma, limitarCuerpoSinFirma } from "@/lib/webhooks/cuerpo-limitado";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { handleInboundMessage } from "@/lib/inbound";
 import { applyDeliveryStatus } from "@/lib/delivery-status";
@@ -11,6 +12,7 @@ import { descifrar } from "@/lib/wasender/cifrado";
 import { descifrarArchivo } from "@/lib/wasender/cliente";
 import { elegirEco, type PendienteEco, VENTANA_ECO_MS } from "@/lib/wasender/eco";
 import { estadoComoMeta, firmaValida, traducirEvento, type EventoWasender } from "@/lib/wasender/eventos";
+import { requiereRevincular } from "@/lib/wasender/reglas";
 import { lineaInterna } from "@/lib/wasender/lineas";
 import { wasenderHabilitado } from "@/lib/wasender/envio";
 import { antesDeProcesar, cambiosDevolver, cambiosTomar, despuesDeProcesar } from "@/lib/wasender/prueba";
@@ -45,7 +47,7 @@ async function registrarEvento(
   try {
     await (supabase.from("wasender_eventos" as any) as any).insert({
       linea_id: fila.linea_id,
-      evento: fila.evento,
+      evento: fila.evento ? String(fila.evento).slice(0, 100) : null,
       resultado: fila.resultado,
       detalle: fila.detalle ? String(fila.detalle).slice(0, 1000) : null,
       payload: fila.payload ?? null,
@@ -53,6 +55,28 @@ async function registrarEvento(
   } catch (err) {
     console.error("[wasender] No se pudo registrar el evento:", err);
   }
+}
+
+/** Retenidos sin firma de la última hora (null si no se pudo contar). */
+async function retenidosUltimaHora(supabase: Db): Promise<number | null> {
+  try {
+    const { count, error } = await (supabase.from("wasender_eventos" as any) as any)
+      .select("id", { count: "exact", head: true })
+      .eq("resultado", "retenido")
+      .gte("created_at", new Date(Date.now() - 3_600_000).toISOString());
+    return error ? null : Number(count ?? 0);
+  } catch {
+    return null;
+  }
+}
+
+/** 11/12 noche: sin firma, se guarda recortado y como máximo unos pocos por hora. */
+async function registrarSinFirma(supabase: Db, fila: { linea_id: string | null; evento: string | null; detalle: string; payload: unknown }) {
+  if (!debeGuardarSinFirma(await retenidosUltimaHora(supabase))) {
+    console.warn("[wasender] Demasiados eventos sin firma en la última hora: no se guarda el cuerpo.", { evento: fila.evento });
+    return;
+  }
+  await registrarEvento(supabase, { ...fila, resultado: "retenido", payload: limitarCuerpoSinFirma(fila.payload) });
 }
 
 async function canalWhatsApp(supabase: Db, area: Area): Promise<string | null> {
@@ -204,18 +228,6 @@ async function textoDeFallaWasender(supabase: Db, claveId: string) {
     .eq("message_id", claveId)
     .eq("status", "fallo")
     .like("error", "Meta informó%");
-}
-
-/** 12/11: si la línea se cae, sus campañas en curso se pausan con el motivo y no se reanudan solas. */
-async function pausarCampanasDeLinea(supabase: Db, linea: any, estado: string) {
-  await (supabase.from("campaigns") as any)
-    .update({
-      status: "pausada",
-      pause_reason: `La línea de Wasender «${linea.nombre}» se desconectó (${estado}). Reconectala con el QR y reanudá la campaña a mano.`,
-      paused_at: new Date().toISOString(),
-    })
-    .eq("wasender_line_id", linea.id)
-    .eq("status", "en_curso");
 }
 
 async function conversacionExistente(supabase: Db, area: Area, telefono: string): Promise<any | null> {
@@ -397,15 +409,15 @@ export async function procesarWebhook(
   const evento = typeof entrada.payload?.event === "string" ? entrada.payload.event : null;
   const linea = /^[0-9a-f-]{36}$/i.test(entrada.lineaId) ? await lineaInterna(entrada.lineaId, supabase) : null;
   if (!linea) {
-    await registrarEvento(supabase, { linea_id: null, evento, resultado: "retenido", detalle: "Llegó para una línea que no existe.", payload: entrada.payload });
+    // 11/12 (auditoría B, C5): sin línea ni firma lo puede mandar cualquiera: se guarda recortado.
+    await registrarSinFirma(supabase, { linea_id: null, evento, detalle: "Llegó para una línea que no existe.", payload: entrada.payload });
     return { ok: false, motivo: "linea_desconocida", resultados: [] };
   }
   const secreto = descifrar(linea.webhook_secret_cifrado);
   if (!firmaValida(entrada.firma, secreto)) {
-    await registrarEvento(supabase, {
+    await registrarSinFirma(supabase, {
       linea_id: linea.id,
       evento,
-      resultado: "retenido",
       detalle: secreto ? "La firma no coincide con el secreto de la línea." : "La línea no tiene su secreto guardado.",
       payload: entrada.payload,
     });
@@ -416,28 +428,29 @@ export async function procesarWebhook(
   for (const ev of traducirEvento(entrada.payload)) {
     try {
       if (ev.tipo === "sesion") {
-        const caida = ["logged_out", "expired", "disconnected", "need_scan"].includes(ev.estado);
+        const sinSesion = requiereRevincular(ev.estado);
+        const caida = sinSesion || ev.estado === "disconnected";
         // 12/11: si se vuelve a vincular después de quedar sin sesión, el calentamiento empieza de nuevo.
-        const revinculada = ev.estado === "connected" && ["logged_out", "expired", "need_scan"].includes(String(linea.estado ?? ""));
+        const revinculada = ev.estado === "connected" && requiereRevincular(linea.estado);
         await (supabase.from("wasender_lineas" as any) as any)
           .update({
             estado: ev.estado,
             estado_at: new Date().toISOString(),
-            ...(caida ? { habilitada: false } : {}),
+            ...(sinSesion ? { habilitada: false } : {}),
             ...(revinculada ? { calentamiento_desde: new Date().toISOString() } : {}),
           })
           .eq("id", linea.id);
-        if (caida) await pausarCampanasDeLinea(supabase, linea, ev.estado);
         // 15/11: aviso al teléfono cuando una línea que andaba se cae (sin datos de personas).
-        if (caida && !["logged_out", "expired", "disconnected", "need_scan"].includes(String(linea.estado ?? ""))) {
+        if (caida && !requiereRevincular(linea.estado) && (sinSesion || linea.estado !== "disconnected")) {
           try {
             const { sendToDevices } = await import("@/lib/push");
             await sendToDevices({
               title: "Se desconectó una línea",
-              body: `La línea «${linea.nombre ?? "sin nombre"}» quedó sin conexión y sus campañas se pausaron. Volvé a vincularla desde el panel.`,
+              body: `La línea «${linea.nombre ?? "sin nombre"}» quedó sin conexión. ${sinSesion ? "Volvé a vincularla y habilitá los envíos." : "Los envíos esperan la reconexión."}`,
               url: "/wasender",
               tag: "linea-caida",
               kind: "aviso",
+              rubroId: linea.rubro_id ?? null,
               eventKey: `linea-caida:${linea.id}:${new Date().toISOString().slice(0, 13)}`,
             });
           } catch (err) {

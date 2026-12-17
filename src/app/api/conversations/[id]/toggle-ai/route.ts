@@ -2,12 +2,13 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { esUuid } from "@/lib/rutas/comprobar";
+import { conOlvido } from "@/lib/cifras/servidor";
 
 /**
  * Prende o apaga la IA en una conversación. Apagarla es tomar el chat: se
  * anula cualquier acuse final pendiente de la IA.
  */
-export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+async function postSinOlvido(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
@@ -36,4 +37,9 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   if (error) return NextResponse.json({ error: "No se pudo cambiar la IA de este chat." }, { status: 500 });
   if (!(data ?? []).length) return NextResponse.json({ error: "Ese chat no existe." }, { status: 404 });
   return NextResponse.json({ ok: true });
+}
+
+// 06/12 (revisión de Ingeniería): si sale bien, las cifras de «Esperan respuesta» (y Perfiles) se vuelven a leer.
+export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+  return conOlvido(postSinOlvido)(request, props);
 }

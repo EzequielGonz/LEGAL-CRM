@@ -19,6 +19,8 @@ import { AutomaticSendBlockedError, sendOutboundMessage } from "@/lib/messaging"
 import { logOpportunityEvent } from "@/lib/opportunities";
 import { getProfile, profileIdForArea } from "@/lib/profiles";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
+import { esKindLlamada } from "@/lib/citas/llamada-reglas";
+import { ejecutarTareaLlamada } from "@/lib/citas/llamada";
 import { decidirReagendamiento, horarioFase2, textoInicioCita, textoReagendamiento } from "@/lib/citas/reglas";
 import type { Area } from "@/lib/supabase/database.types";
 
@@ -174,6 +176,11 @@ async function ejecutarTarea(t: any, clock: () => Date): Promise<ResultadoTareaC
     .select("id")
     .maybeSingle();
   if (!reservada) return { taskId: t.id, action: "omitida", detail: "otra ejecución la tomó" };
+  // 05/12: llamada al captado y sus recordatorios (salen aunque esté captado).
+  if (esKindLlamada(t.kind)) {
+    const r = await ejecutarTareaLlamada(t, clock, (status, reason, extra = {}) => cerrar(t.id, token, status, reason, extra));
+    return { taskId: t.id, ...r };
+  }
 
   const { data: cita } = await supabase.from("appointments").select("*").eq("id", t.appointment_id).single();
   const { data: conv } = await supabase

@@ -1,9 +1,12 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useEffect, useRef, useState } from "react";
 import { abrirAsistente } from "@/components/asistente/asistente-panel";
 import { pedidoParaAsistente } from "@/lib/agentes/informe-mejoras-texto";
 import { pedirConfirmacion } from "@/components/ui/dialogo-confirmar";
+import { cantidad } from "@/lib/textos/pantalla";
+import { fechaAR, fechaHoraAR } from "@/lib/fecha-ar";
 
 type Destino = "conocimiento" | "rol";
 
@@ -130,7 +133,7 @@ export function InformeMejoras({ perfil }: { perfil: string }) {
             <option value={60}>Últimos 60 días</option>
           </select>
         </div>
-        <button type="button" className="btn-gold" onClick={generar} disabled={ocupado}>
+        <button type="button" aria-busy={ocupado} className={clasesBoton("secundario")} onClick={generar} disabled={ocupado}>
           {ocupado ? "Leyendo las conversaciones…" : "Generar informe"}
         </button>
         {ocupado ? <p className="text-xs text-slate-600" role="status">Puede tardar uno o dos minutos. Podés seguir usando el panel: el informe queda guardado acá.</p> : null}
@@ -169,9 +172,9 @@ function VistaInforme({ perfil, informe, onAplicada }: { perfil: string; informe
   const r = informe.resultado ?? {};
   const m = informe.metricas ?? {};
   return (
-    <article className="space-y-4" aria-label={`Informe del ${new Date(informe.creado_at).toLocaleDateString("es-AR")}`}>
+    <article className="space-y-4" aria-label={`Informe del ${fechaAR(informe.creado_at)}`}>
       <p className="text-xs text-slate-600">
-        {new Date(informe.creado_at).toLocaleString("es-AR")} · últimos {informe.dias} días · {informe.conversaciones} conversaciones leídas
+        {fechaHoraAR(informe.creado_at)} · últimos {informe.dias} días · {informe.conversaciones} conversaciones leídas
         {m.conversaciones != null ? ` · ${m.con_respuesta_de_la_persona ?? 0} con respuesta de la persona, ${m.con_respuesta_del_bot ?? 0} con respuesta del bot, ${m.atendidas_por_el_equipo ?? 0} con intervención del equipo` : ""}
       </p>
       {informe.estado === "procesando" ? (
@@ -204,7 +207,7 @@ function VistaInforme({ perfil, informe, onAplicada }: { perfil: string; informe
                       {h.titulo}
                     </p>
                     <p className="mt-1 text-sm text-slate-700">{h.detalle}</p>
-                    {h.conversaciones ? <p className="mt-1 text-xs text-slate-600">Visto en {h.conversaciones} conversación(es)</p> : null}
+                    {h.conversaciones ? <p className="mt-1 text-xs text-slate-600">Visto en {cantidad(h.conversaciones, "conversación")}</p> : null}
                   </li>
                 ))}
               </ul>
@@ -314,13 +317,13 @@ function TarjetaPropuesta({
         </p>
       ) : null}
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" className={propuesta.destino === "rol" ? "btn-suave" : "btn-gold"} disabled={!!busy || yaBot} onClick={() => aplicar("conocimiento")}>
+        <button type="button" className={clasesBoton(propuesta.destino === "rol" ? "fantasma" : "secundario", "sm")} aria-busy={busy === "conocimiento"} disabled={!!busy || yaBot} onClick={() => aplicar("conocimiento")}>
           {yaBot ? "Sumada al bot ✓" : busy === "conocimiento" ? "Sumando…" : "Sumar al bot del perfil"}
         </button>
-        <button type="button" className={propuesta.destino === "rol" ? "btn-gold" : "btn-suave"} disabled={!!busy || yaRol} onClick={() => aplicar("rol")}>
+        <button type="button" className={clasesBoton(propuesta.destino === "rol" ? "secundario" : "fantasma", "sm")} aria-busy={busy === "rol"} disabled={!!busy || yaRol} onClick={() => aplicar("rol")}>
           {yaRol ? "Rol creado ✓" : busy === "rol" ? "Creando…" : "Crear como rol nuevo"}
         </button>
-        <button type="button" className="btn-suave" onClick={() => abrirAsistente(pedidoParaAsistente(textoActual, propuesta.destino))}>
+        <button type="button" className={clasesBoton("fantasma", "sm")} onClick={() => abrirAsistente(pedidoParaAsistente(textoActual, propuesta.destino))}>
           Pedírselo al asistente
         </button>
       </div>

@@ -14,11 +14,13 @@ import { asignarRolABase, guardarRol } from "@/lib/agentes/roles";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { slugDeRubro } from "@/lib/rubros";
 import { TIPOS_CHATS, ejecutarAccionChat } from "@/lib/asistente/chats";
+import { ejecutarReabrirConPlantilla } from "@/lib/jarvis/reabrir-servidor";
 import { ejecutarOperacionPanel, type LlamadaInterna } from "@/lib/asistente/panel-operaciones";
 import { avanzarPlanCampanas } from "@/lib/asistente/general-servidor";
 import { aplicarVersionAPerfil, crearVersion, revertirAplicacion } from "@/lib/laboratorio/servicio";
 import { esRubro } from "@/lib/laboratorio/reglas";
 import { aplicarPersonalizacionMenu, deshacerPersonalizacionMenu, leerMenuDirecto, restablecerMenu } from "@/lib/personalizacion/servidor";
+import { taparClaves, taparClavesProfundo } from "@/lib/seguridad/claves";
 
 export class AccionNoDisponible extends Error {}
 
@@ -52,8 +54,9 @@ async function avanzarPublicaciones(a: any): Promise<{ estado: string; resultado
   const pendientes = Math.max(0, resultado.total - resultado.hechas);
   const estado = pendientes > 0 ? "ejecutando" : "ejecutada";
   // Avance optimista: solo si nadie más avanzó la misma tanda.
-  await s.from("asistente_acciones" as any).update({ estado, resultado }).eq("id", a.id).eq("estado", "ejecutando");
-  return { estado, resultado, pendientes };
+  const guardado = taparClavesProfundo(resultado);
+  await s.from("asistente_acciones" as any).update({ estado, resultado: guardado }).eq("id", a.id).eq("estado", "ejecutando");
+  return { estado, resultado: guardado, pendientes };
 }
 
 export async function confirmarAccion(id: string, http?: LlamadaInterna): Promise<{ estado: string; resultado: unknown; pendientes?: number }> {
@@ -96,17 +99,20 @@ export async function confirmarAccion(id: string, http?: LlamadaInterna): Promis
       const { data: ag } = await s.from("ai_agents").select("*").eq("id", agente_id).maybeSingle();
       if (!ag) throw new Error("El bot ya no existe.");
       if (String((ag as any).system_prompt ?? "") !== String(anterior ?? "")) throw new Error("Las instrucciones del bot cambiaron desde que se armó la propuesta. Pedí el cambio de nuevo.");
+      // 12/12 (tarea 3): el historial del prompt es una bitácora de auditoría; si el dueño
+      // pegó una clave al pedir el cambio, o el prompt anterior la tenía, no queda en texto.
+      // El hash sigue calculándose sobre el prompt real (sirve para detectar cambios).
       await s.from("ai_agent_prompt_history").insert({
         agent_id: agente_id,
         area,
         display_name: (ag as any).display_name,
-        system_prompt: anterior,
+        system_prompt: taparClaves(String(anterior ?? "")),
         qualification_criteria: (ag as any).qualification_criteria ?? {},
         required_fields: (ag as any).required_fields ?? [],
         active_at_capture: (ag as any).active === true,
         agent_updated_at: (ag as any).updated_at,
         prompt_sha256: createHash("sha256").update(String(anterior)).digest("hex"),
-        note: `Antes del cambio del asistente: ${String(pedido ?? "").slice(0, 300)}`,
+        note: `Antes del cambio del asistente: ${taparClaves(String(pedido ?? "")).slice(0, 300)}`,
       });
       const { error } = await s.from("ai_agents").update({ system_prompt: nuevo, updated_at: new Date().toISOString() }).eq("id", agente_id);
       if (error) throw new Error(error.message);
@@ -168,6 +174,9 @@ export async function confirmarAccion(id: string, http?: LlamadaInterna): Promis
       resultado = { asignado: true, rol_id: a.payload?.rol_id ?? null };
     } else if (TIPOS_CHATS.includes(a.tipo)) {
       resultado = await ejecutarAccionChat(a);
+    } else if (a.tipo === "reabrir_plantilla") {
+      // 05/12 · Jarvis: reabrir un chat con plantilla. La ruta ya exigió la confirmación reforzada.
+      resultado = await ejecutarReabrirConPlantilla(a);
     } else if (a.tipo === "operacion_panel") {
       if (!http) throw new Error("No se pudo llamar al panel para ejecutar la operación.");
       resultado = await ejecutarOperacionPanel(a, http);
@@ -176,10 +185,12 @@ export async function confirmarAccion(id: string, http?: LlamadaInterna): Promis
     } else {
       throw new Error("Tipo de propuesta desconocido.");
     }
-    await s.from("asistente_acciones" as any).update({ estado: "ejecutada", resultado }).eq("id", id);
-    return { estado: "ejecutada", resultado };
+    // 12/12 (tarea 3): el resultado de la acción no guarda claves en texto (ORDENES 12).
+    const guardado = taparClavesProfundo(resultado);
+    await s.from("asistente_acciones" as any).update({ estado: "ejecutada", resultado: guardado }).eq("id", id);
+    return { estado: "ejecutada", resultado: guardado };
   } catch (err) {
-    const resultado = { error: String((err as Error)?.message ?? err).slice(0, 300) };
+    const resultado = { error: taparClaves(String((err as Error)?.message ?? err)).slice(0, 300) };
     await s.from("asistente_acciones" as any).update({ estado: "error", resultado }).eq("id", id);
     return { estado: "error", resultado };
   }

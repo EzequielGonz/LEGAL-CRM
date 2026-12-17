@@ -1,5 +1,6 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useState } from "react";
 
 export function AdminPhoneForm({ initialPhone }: { initialPhone: string | null }) {
@@ -38,7 +39,7 @@ export function AdminPhoneForm({ initialPhone }: { initialPhone: string | null }
           placeholder="5491122223333"
           className="w-full max-w-64 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
         />
-        <button type="button" onClick={save} disabled={saving} className="btn-gold">
+        <button type="button" onClick={save} disabled={saving} aria-busy={saving} className={clasesBoton("secundario")}>
           {saving ? "Guardando…" : "Guardar teléfono"}
         </button>
       </div>

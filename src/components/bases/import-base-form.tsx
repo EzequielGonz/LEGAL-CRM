@@ -2,6 +2,7 @@
 
 import { ImportFlow, type AreaOption } from "./import-flow";
 
+// 10/12 (orden 18): Penal no se unifica en Civil; se puede importar a las dos áreas.
 const JURIDICO_AREAS: AreaOption[] = [
   { value: "civil", label: "Civil" },
   { value: "penal", label: "Penal" },

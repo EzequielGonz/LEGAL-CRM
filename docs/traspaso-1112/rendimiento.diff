@@ -1,0 +1,42 @@
+diff --git a/src/lib/metrics.ts b/src/lib/metrics.ts
+index 742f010b..098ca09f 100644
+--- a/src/lib/metrics.ts
++++ b/src/lib/metrics.ts
+@@ -43,21 +43,26 @@ class ErrorMetricas extends Error {}
+ 
+ async function leerProfileMetrics(rubroId: string): Promise<ProfileMetrics> {
+   const supabase = createAdminClient();
+-  const { data, error } = await supabase.rpc("profile_metrics", { p_rubro: rubroId });
++  // 11/12 noche (auditoría C7): la RPC y el conteo «esperan» van en paralelo (antes, en serie: se sumaban los dos tiempos).
++  const [{ data, error }, esperan] = await Promise.all([
++    supabase.rpc("profile_metrics", { p_rubro: rubroId }),
++    // 22/11: «Esperan a una persona» tiene una sola definición (`definiciones/cifras.ts`); la función de la base
++    // cuenta todo lo que está en `requiere_humano`, incluidos perdidos y detenciones. Si falla, queda la cifra de la base.
++    Promise.resolve(aplicarCondiciones(supabase.from("opportunities").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId), ESPERAN_A_UNA_PERSONA)).catch(
++      () => ({ count: null, error: true }) as const
++    ),
++  ]);
+   if (error || !data) {
+     console.error("[métricas] No se pudieron calcular:", error?.message ?? "sin datos");
+     throw new ErrorMetricas(error?.message ?? "sin datos");
+   }
+-  const m = data as ProfileMetrics;
+-  // 22/11: «Esperan a una persona» tiene una sola definición (`definiciones/cifras.ts`); la función de la base
+-  // cuenta todo lo que está en `requiere_humano`, incluidos perdidos y detenciones. Si falla, queda la cifra de la base.
+-  try {
+-    const { count, error: errEsperan } = await aplicarCondiciones(supabase.from("opportunities").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId), ESPERAN_A_UNA_PERSONA);
+-    if (!errEsperan && count !== null && m?.atencion) m.atencion = { ...m.atencion, requiere_humano: count };
+-  } catch {
+-    // se conserva la cifra de la base
+-  }
+-  return m;
++  return conEsperan(data as ProfileMetrics, esperan as { count: number | null; error: unknown });
++}
++
++/** Pone el conteo «esperan a una persona» sobre la cifra de la base, si se pudo leer. Pura. */
++export function conEsperan(m: ProfileMetrics, esperan: { count: number | null; error: unknown }): ProfileMetrics {
++  if (esperan.error || esperan.count === null || !m?.atencion) return m;
++  return { ...m, atencion: { ...m.atencion, requiere_humano: esperan.count } };
+ }
+ 
+ /**

@@ -10,11 +10,8 @@ import { esProblemaDeCuenta, explicarError, lineaError } from "@/lib/envios/expl
  * - en el destinatario de campaña (`campaign_contacts`), por el id que
  *   devolvió Meta al enviar la plantilla, sin pisar "respondió".
  *
- * 23/10: si Meta avisa por acá un error de la cuenta o de la plantilla (por
- * ejemplo 131042, pago pendiente), no es culpa del destinatario: queda
- * pendiente (se reenvía al reanudar) y la campaña se pausa con el motivo
- * explicado, igual que cuando el error llega al enviar. Antes seguía
- * enviando y quemaba la base como «falló».
+ * Un rechazo tardío de cuenta o plantilla se revisa por destinatario. No se
+ * vuelve a poner el mensaje en cola ni se modifica el estado de la campaña.
  */
 export async function applyDeliveryStatus(status: any): Promise<void> {
   const mapped = mapDeliveryStatus(status?.status);
@@ -58,20 +55,12 @@ export async function applyDeliveryStatus(status: any): Promise<void> {
       campaignStatus === "entregado" ? ["enviado"] : campaignStatus === "leido" ? ["enviado", "entregado"] : ["enviado", "entregado"];
     if (campaignStatus === "fallo" && errors && esProblemaDeCuenta(errors)) {
       const x = explicarError(errors);
-      const { data: filas } = await supabase
+      const motivo = `${lineaError(errors)}. ${x.queHacer}`.slice(0, 1000);
+      await supabase
         .from("campaign_contacts")
-        .update({ status: "pendiente", error: `Pendiente: ${lineaError(errors)}. ${x.queHacer}`.slice(0, 1000) })
+        .update({ status: "revisar", error: motivo, review_reason: motivo, send_uncertain: false })
         .eq("message_id", wamid)
-        .in("status", from)
-        .select("campaign_id");
-      const campanas = Array.from(new Set(((filas ?? []) as any[]).map((f) => f.campaign_id).filter(Boolean)));
-      for (const id of campanas) {
-        await supabase
-          .from("campaigns")
-          .update({ status: "pausada", pause_reason: `${lineaError(errors)}. ${x.queHacer}`.slice(0, 500), paused_at: new Date().toISOString() })
-          .eq("id", id)
-          .eq("status", "en_curso");
-      }
+        .eq("status", "enviado");
       return;
     }
     const update: Record<string, unknown> = { status: campaignStatus };

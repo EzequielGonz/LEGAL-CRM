@@ -7,11 +7,13 @@ export async function POST(request: Request, props: { params: Promise<{ area: st
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  // 10/12 (orden 18): Penal no se archiva; su agente se sigue viendo y editando (hoy no tiene línea de Meta).
   if (params.area !== "civil" && params.area !== "penal") {
     return NextResponse.json({ error: "Área inválida" }, { status: 400 });
   }
 
-  const body = await request.json();
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== "object") return NextResponse.json({ error: "El pedido no trae un JSON válido." }, { status: 400 });
   const supabase = createAdminClient();
 
   const { error } = await supabase

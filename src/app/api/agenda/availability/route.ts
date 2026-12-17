@@ -14,6 +14,7 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.response;
   const body = await request.json().catch(() => null);
   const area = body?.area;
+  // 10/12 (orden 18): los horarios de Penal siguen vivos y editables.
   if (area !== "civil" && area !== "penal") {
     return NextResponse.json({ error: "Área inválida" }, { status: 400 });
   }

@@ -82,7 +82,7 @@ export const TEXTO_REGLA: Record<string, { titulo: string; que: string }> = {
   relectura_rechazo: { titulo: "Releídos: en realidad dijeron que no", que: "El bot releyó el chat y la persona había rechazado. Pasan a Perdidos con el motivo." },
   relectura_baja: { titulo: "Releídos: pidieron que no les escriban", que: "El bot releyó el chat. Pasan a No contactar." },
   dejo_de_responder: { titulo: "Dejaron de responder", que: "No contestan hace más de 4 días. Pasan a Caídos, sin otro mensaje." },
-  concreto_llamada: { titulo: "Habían concretado una llamada y nadie les contestó", que: "Lo último que dijeron fue aceptar o pedir una llamada. Pasan a Captados, en «Para cerrar»." },
+  concreto_llamada: { titulo: "Habían concretado una llamada y nadie les contestó", que: "Lo último que dijeron fue aceptar o pedir una llamada. Van a «Posible captación» para que lo decidas vos: sin la frase guardada como prueba, nadie pasa a Captados solo." },
   posible_captacion: { titulo: "Posible captación a revisar", que: "Parece que concretaron una llamada, pero no queda claro. Decidilo vos." },
   incidencia_de_migracion: { titulo: "Incidencias de la migración", que: "Eran diferencias de datos del 10/10, no reclamos. Quedan archivadas con su nota." },
   relectura_sin_cambio: { titulo: "Releídos: quedan donde estaban", que: "El bot releyó el chat y no correspondía moverlos." },

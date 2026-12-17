@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
+import { esSlugPerfil } from "@/lib/marca";
+import { RUBRO_IDS } from "@/lib/rubros";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { probarBotReal } from "@/lib/ai-agent/probar-real";
+import { IAFrenadaPorTopeError } from "@/lib/presupuesto/llamada";
+import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -17,8 +20,8 @@ export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   const body = await request.json().catch(() => null);
-  const perfil = typeof body?.perfil === "string" && body.perfil in RUBRO_IDS ? (body.perfil as RubroSlug) : null;
-  if (!perfil) return NextResponse.json({ error: "Perfil no válido" }, { status: 400 });
+  const perfil: unknown = body?.perfil;
+  if (!esSlugPerfil(perfil)) return NextResponse.json({ error: "Perfil no válido" }, { status: 400 });
   const areas = AREAS_DE_PERFIL[perfil] ?? [perfil];
   const area = typeof body?.area === "string" && areas.includes(body.area) ? body.area : areas[0];
   const mensajes: string[] = Array.isArray(body?.mensajes)
@@ -37,6 +40,9 @@ export async function POST(request: Request) {
     if (!camp || !areas.includes((camp as any).area)) return NextResponse.json({ error: "Esa campaña no es de este perfil." }, { status: 400 });
     campaignId = (camp as any).id;
   }
+  // 11/12 (auditoría B): con el tope de gasto del mes alcanzado no se prueba el bot real.
+  const tope = await chequearTopeGemini({ rubroId: RUBRO_IDS[perfil] }, new Date(), "en_vivo");
+  if (tope.bloquea) return NextResponse.json({ error: "Se llegó al tope de gasto de IA configurado: por ahora no se puede probar el bot real." }, { status: 429 });
   try {
     const r = await probarBotReal({
       campaignId,
@@ -51,6 +57,7 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ ok: true, ...r });
   } catch (err) {
+    if (err instanceof IAFrenadaPorTopeError) return NextResponse.json({ error: "Se llegó al tope de gasto de IA configurado: por ahora no se puede probar el bot real." }, { status: 429 });
     console.error("[probar-real]", err);
     return NextResponse.json({ error: String((err as Error)?.message ?? "No se pudo probar el bot.").slice(0, 300) }, { status: 500 });
   }

@@ -1,7 +1,10 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { fechaHoraAR } from "@/lib/fecha-ar";
+import { motivoPausaLegible } from "@/lib/textos/pantalla";
 
 /**
  * Pausa general (pregunta 38). Cambiarla es una decisión expresa: pide el
@@ -70,7 +73,7 @@ export function PauseControl({
             setTarget(toggle);
             setMsg(null);
           }}
-          className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          className={clasesBoton("secundario", "sm")}
         >
           {paused ? "Reanudar…" : "Pausar…"}
         </button>
@@ -89,7 +92,7 @@ export function PauseControl({
       )}
       {(aiPaused || outboundPaused) && (
         <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
-          Pausa general activa{since ? ` desde ${new Date(since).toLocaleString("es-AR")}` : ""}. {reason ?? ""} Los mensajes
+          Pausa general activa{since ? ` desde ${fechaHoraAR(since)}` : ""}. {reason ? `Motivo: ${motivoPausaLegible(reason)}. ` : ""}Los mensajes
           entrantes se siguen guardando y aparecen en el Inbox para atención manual.
         </p>
       )}
@@ -122,10 +125,10 @@ export function PauseControl({
             onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
             className="w-28 rounded-lg border border-slate-300 px-3 py-1.5 text-center font-mono text-sm tracking-widest outline-none focus-gold"
           />
-          <button type="button" onClick={aplicar} disabled={busy || pin.length !== 6} className="btn-gold px-3 py-1.5 text-xs">
+          <button type="button" onClick={aplicar} disabled={busy || pin.length !== 6} aria-busy={busy} className={clasesBoton("peligro")}>
             {busy ? "Aplicando..." : "Confirmar"}
           </button>
-          <button type="button" onClick={() => setTarget(null)} className="text-xs text-slate-500 hover:underline">
+          <button type="button" onClick={() => setTarget(null)} className={clasesBoton("fantasma")}>
             Cancelar
           </button>
         </div>

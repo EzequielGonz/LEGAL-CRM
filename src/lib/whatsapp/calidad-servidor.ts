@@ -21,6 +21,8 @@ export interface EstadoCalidadLinea {
   desde: string | null;
   /** Campañas pausadas por la calidad baja. */
   pausadas: string[];
+  /** Cuándo respondió Meta por última vez para esta línea (no se renueva al conservar una lectura vieja). */
+  leidoAt?: string;
 }
 
 export interface EstadoCalidad {
@@ -44,15 +46,22 @@ export async function leerEstadoCalidad(): Promise<EstadoCalidad> {
   return v && typeof v === "object" ? { at: v.at ?? null, lineas: v.lineas ?? {} } : { at: null, lineas: {} };
 }
 
-/** Pausa las campañas en curso de una línea. Devuelve sus nombres. */
-export async function pausarCampanasDeLinea(lineId: string, label: string): Promise<string[]> {
-  const s = createAdminClient();
-  const { data } = await (s.from("campaigns") as any)
-    .update({ status: "pausada", pause_reason: motivoPausaCalidad(label), paused_at: new Date().toISOString() })
-    .eq("line_id", lineId)
+/** Única pausa automática de campañas. Solo RED de quality_rating se traduce como «baja». */
+export async function pausarPorCalidadMeta(
+  linea: { id: string; label: string },
+  calidad: string | null,
+  s: ReturnType<typeof createAdminClient>
+): Promise<string[]> {
+  if (calidad !== "baja") return [];
+  const { data, error } = await s.from("campaigns")
+    .update({ status: "pausada", pause_reason: motivoPausaCalidad(linea.label), paused_at: new Date().toISOString() })
+    .eq("line_id", linea.id)
+    .eq("proveedor", "meta")
     .eq("status", "en_curso")
+    .is("archived_at", null)
     .select("name");
-  return ((data ?? []) as { name: string }[]).map((c) => c.name);
+  if (error) throw new Error(`No se pudieron pausar las campañas de la línea ${linea.label}: ${error.message}`);
+  return (data ?? []).map((c) => c.name);
 }
 
 /** Lo corre el latido. Como mucho una consulta a Meta por línea cada 10 minutos. */
@@ -62,39 +71,40 @@ export async function vigilarCalidadLineas(ahora = new Date()): Promise<unknown>
   if (!tocaConsultar(previo.at, ahora)) return "consultado hace menos de 10 min";
   const { data: lineas } = await s.from("profile_lines").select("id, label, rubro_id, credential_key").eq("active", true);
   const nuevo: EstadoCalidad = { at: ahora.toISOString(), lineas: {} };
-  const avisos: string[] = [];
+  const avisos: { texto: string; rubroId: string }[] = [];
   for (const l of (lineas ?? []) as { id: string; label: string; rubro_id: string; credential_key: string }[]) {
     const inf = await consultarEstadoLinea(l.credential_key, { memoria: true });
     const antes = previo.lineas[l.id];
     // Si Meta no respondió, se conserva lo último conocido (no se levanta ni se agrega nada).
-    if (inf.estado === "no_comprobado" || inf.estado === "sin_credenciales") {
+    if (inf.calidad === null && (inf.estado === "no_comprobado" || inf.estado === "sin_credenciales")) {
       if (antes) nuevo.lineas[l.id] = antes;
       continue;
     }
     if (inf.calidad === "baja") {
-      const pausadas = await pausarCampanasDeLinea(l.id, l.label);
+      const pausadas = await pausarPorCalidadMeta(l, inf.calidad, s);
       const nuevaBaja = antes?.calidad !== "baja";
       nuevo.lineas[l.id] = {
         label: l.label,
         rubroId: l.rubro_id,
         calidad: "baja",
         desde: nuevaBaja ? ahora.toISOString() : antes?.desde ?? ahora.toISOString(),
+        leidoAt: ahora.toISOString(),
         pausadas: Array.from(new Set([...(antes?.pausadas ?? []), ...pausadas])),
       };
       if (nuevaBaja || pausadas.length) {
-        avisos.push(`Línea ${l.label}: calidad baja en Meta.${pausadas.length ? ` Se pausó: ${pausadas.join(", ")}.` : " No tenía campañas en curso."}`);
+        avisos.push({ texto: `Línea ${l.label}: calidad baja en Meta.${pausadas.length ? ` Se pausó: ${pausadas.join(", ")}.` : " No quedan campañas en curso en esa línea."}`, rubroId: l.rubro_id });
       }
     } else {
-      nuevo.lineas[l.id] = { label: l.label, rubroId: l.rubro_id, calidad: inf.calidad, desde: null, pausadas: [] };
+      nuevo.lineas[l.id] = { label: l.label, rubroId: l.rubro_id, calidad: inf.calidad, desde: null, pausadas: [], leidoAt: ahora.toISOString() };
     }
   }
   await s.from("system_settings").upsert({ key: CLAVE_CALIDAD, value: nuevo as any }, { onConflict: "key" });
-  for (const texto of avisos) {
+  for (const { texto, rubroId } of avisos) {
     try {
-      await sendToDevices({ title: "Calidad baja en una línea de WhatsApp", body: texto, url: "/salud", tag: "calidad-linea", kind: "aviso", eventKey: `calidad:${texto}:${ahora.toISOString().slice(0, 13)}` });
+      await sendToDevices({ title: "Calidad baja en una línea de WhatsApp", body: texto, url: "/salud", tag: "calidad-linea", kind: "aviso", eventKey: `calidad:${texto}:${ahora.toISOString().slice(0, 13)}`, rubroId });
     } catch (err) {
       console.error("[calidad] No se pudo enviar el aviso:", err);
     }
   }
-  return { lineas: Object.values(nuevo.lineas).map((l) => `${l.label}: ${l.calidad ?? "sin dato"}`), avisos };
+  return { lineas: Object.values(nuevo.lineas).map((l) => `${l.label}: ${l.calidad ?? "sin dato"}`), avisos: avisos.map((a) => a.texto) };
 }

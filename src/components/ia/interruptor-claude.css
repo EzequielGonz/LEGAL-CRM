@@ -1,0 +1,96 @@
+/* Interruptor «Usar Claude» (11/12): oscuro, sobrio, toques de 44 px y foco visible. */
+.icl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  color: inherit;
+}
+.icl-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  padding: 0 0.85rem 0 0.55rem;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 18, 26, 0.72);
+  color: #e6e8ee;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+.icl-switch:hover {
+  border-color: rgba(217, 119, 87, 0.55);
+}
+.icl-switch:focus-visible,
+.icl-select:focus-visible {
+  outline: 2px solid #e08a6a;
+  outline-offset: 2px;
+}
+.icl-pista {
+  position: relative;
+  width: 2.3rem;
+  height: 1.3rem;
+  border-radius: 999px;
+  background: #2a2f3a;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+  transition: background-color 0.18s ease;
+}
+.icl-bola {
+  position: absolute;
+  top: 0.15rem;
+  left: 0.15rem;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: #cfd4de;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  transition: transform 0.18s ease, background-color 0.18s ease;
+}
+.icl-on .icl-pista {
+  background: #b4573a;
+}
+.icl-on .icl-bola {
+  transform: translateX(1rem);
+  background: #fff4ef;
+}
+.icl-opciones {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.icl-select {
+  min-height: 44px;
+  max-width: 15rem;
+  padding: 0 0.7rem;
+  border-radius: 0.65rem;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: #11141b;
+  color: #e6e8ee;
+  font: inherit;
+}
+.icl-nota {
+  flex-basis: 100%;
+  font-size: 0.8rem;
+  color: #a3abba;
+}
+.icl-aviso {
+  color: #f0b39c;
+}
+.icl-compacto .icl-switch {
+  padding-right: 0.7rem;
+}
+.icl-compacto .icl-select {
+  max-width: 11rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .icl-pista,
+  .icl-bola,
+  .icl-switch {
+    transition: none;
+  }
+}
+.jv-claude { margin: 0 0 0.5rem; }

@@ -22,7 +22,7 @@ function metaCodeOf(raw: string): number | null {
 /** Parámetro del cuerpo: texto simple (variables numeradas) o con nombre (variables con nombre). */
 export type TemplateBodyParameter = string | { text: string; parameter_name?: string };
 
-// Jurídico (civil/penal) sigue usando sus variables de siempre. Los rubros
+// Jurídico usa las variables de Civil: en Meta queda una sola línea (orden 18, 10/12). Los rubros
 // nuevos arman el nombre de la variable a partir del area (ver
 // envPrefixForArea) — agregar un rubro más no requiere tocar esta función,
 // solo cargar sus variables en Vercel con el nombre que corresponde.
@@ -38,16 +38,11 @@ export function whatsappCredentials(area: Area, credentialKey?: string | null) {
     }
     return { phoneNumberId, accessToken };
   }
-  if (area === "civil") {
+  // 05/12: Jurídico responde solo por la línea de Civil; un chat viejo marcado «penal» sale por Civil.
+  if (area === "civil" || area === "penal") {
     return {
       phoneNumberId: process.env.WHATSAPP_CIVIL_PHONE_NUMBER_ID!,
       accessToken: process.env.WHATSAPP_CIVIL_ACCESS_TOKEN!,
-    };
-  }
-  if (area === "penal") {
-    return {
-      phoneNumberId: process.env.WHATSAPP_PENAL_PHONE_NUMBER_ID!,
-      accessToken: process.env.WHATSAPP_PENAL_ACCESS_TOKEN!,
     };
   }
 
@@ -140,9 +135,13 @@ export async function sendWhatsAppTemplate(
   templateName: string,
   languageCode = "es_AR",
   parameters: TemplateBodyParameter[] = [],
-  opts: { credentialKey?: string | null } = {}
+  opts: { credentialKey?: string | null; headerDocument?: { link: string; filename: string } | null } = {}
 ) {
   const { phoneNumberId, accessToken } = whatsappCredentials(area, opts.credentialKey);
+  // 04/12: plantillas con encabezado DOCUMENT (propuesta en PDF de Marketing).
+  const header = opts.headerDocument
+    ? [{ type: "header", parameters: [{ type: "document", document: { link: opts.headerDocument.link, filename: opts.headerDocument.filename } }] }]
+    : [];
   const result = await postMessage(
     phoneNumberId,
     accessToken,
@@ -153,9 +152,10 @@ export async function sendWhatsAppTemplate(
       template: {
         name: templateName,
         language: { code: languageCode },
-        components: parameters.length
+        components: parameters.length || header.length
           ? [
-              {
+              ...header,
+              ...(parameters.length ? [{
                 type: "body",
                 parameters: parameters.map((p) =>
                   typeof p === "string"
@@ -164,7 +164,7 @@ export async function sendWhatsAppTemplate(
                     ? { type: "text", parameter_name: p.parameter_name, text: p.text }
                     : { type: "text", text: p.text }
                 ),
-              },
+              }] : []),
             ]
           : undefined,
       },

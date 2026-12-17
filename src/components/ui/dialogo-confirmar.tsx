@@ -74,7 +74,7 @@ export function DialogoConfirmar({ opciones, alResolver }: DialogoConfirmarProps
     <div
       data-portal-dialogo=""
       data-tema={tema}
-      className="dialogo-velo fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+      className="dialogo-velo fixed inset-0 z-[var(--z-dialogo)] flex items-center justify-center bg-slate-900/50 p-4"
       style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
       onClick={cancelarDialogo}
     >

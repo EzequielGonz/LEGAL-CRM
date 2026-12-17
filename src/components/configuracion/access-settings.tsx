@@ -1,6 +1,8 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useState } from "react";
+import { fechaHoraAR } from "@/lib/fecha-ar";
 
 const EVENT_LABEL: Record<string, string> = {
   ingreso: "Ingreso",
@@ -103,7 +105,7 @@ export function AccessSettings({
         Después de 5 intentos desde un mismo dispositivo o red, ese origen espera 15 minutos; si hay 30 intentos fallidos en total, el ingreso se pausa 15 minutos para todos (no afecta a las sesiones abiertas).
         {pinUpdatedAt && (
           <>
-            {" "}Último cambio: {new Date(pinUpdatedAt).toLocaleString("es-AR")}
+            {" "}Último cambio: {fechaHoraAR(pinUpdatedAt)}
             {pinSource === "inicial" ? " (PIN inicial)" : pinSource === "recuperacion" ? " (recuperación)" : " (desde el panel)"}.
           </>
         )}
@@ -119,7 +121,7 @@ export function AccessSettings({
             type="button"
             onClick={cambiar}
             disabled={busy || (actual.length !== 6 && actual.length !== 8) || nuevo.length !== 8 || confirmacion.length !== 8}
-            className="btn-gold"
+            aria-busy={busy} className={clasesBoton("secundario")}
           >
             {busy ? "Guardando..." : "Cambiar PIN"}
           </button>
@@ -138,7 +140,7 @@ export function AccessSettings({
             type="button"
             onClick={cerrarOtras}
             disabled={pinOtras.length !== 6 && pinOtras.length !== 8}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className={clasesBoton("peligro")}
           >
             Cerrar en los demás
           </button>
@@ -157,7 +159,7 @@ export function AccessSettings({
                 <span className="text-slate-700">{EVENT_LABEL[e.kind] ?? e.kind}</span>
                 <span className="text-slate-400">
                   {e.device ? `${e.device} · ` : ""}
-                  {new Date(e.at).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                  {fechaHoraAR(e.at, { hourCycle: "h23", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
                 </span>
               </li>
             ))}

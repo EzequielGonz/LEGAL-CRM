@@ -27,7 +27,8 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
-  const body = await request.json();
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== "object") return NextResponse.json({ error: "El pedido no trae un JSON válido." }, { status: 400 });
 
   const patch: Record<string, unknown> = {};
   for (const field of EDITABLE_FIELDS) {

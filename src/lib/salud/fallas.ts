@@ -8,7 +8,9 @@
  */
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RUBRO_IDS } from "@/lib/rubros";
+import { filtroRetenidosDelPerfil } from "@/lib/definiciones/retenidos";
 import { rutaDePerfil } from "@/lib/perfil-ruta";
+import { enlaceEsperan } from "@/lib/cifras";
 import type { SlugPerfil } from "@/lib/marca";
 
 export interface Falla {
@@ -25,18 +27,46 @@ export interface Falla {
 const AREAS: Record<SlugPerfil, string[]> = { juridico: ["civil", "penal"], agencia_0km: ["agencia_0km"], coberturas_medicas: ["coberturas_medicas"], marketing: ["marketing"] };
 
 /** Arma la lista a partir de los conteos. Pura: se prueba sola. */
-export function armarFallas(slug: SlugPerfil, c: { fallidos24h: number; seguimientos: number; bot24h: number; archivos: number; retenidos: number; audios24h?: number }): Falla[] {
+export function armarFallas(slug: SlugPerfil, c: { fallidos24h: number; seguimientos: number; bot24h: number; archivos: number; retenidos: number; audios24h?: number; wasender24h?: number }): Falla[] {
   const n = (x: number, uno: string, varios: string) => (x === 1 ? uno : varios.replace("{n}", x.toLocaleString("es-AR")));
   const lista: Falla[] = [];
   if (c.fallidos24h > 0) lista.push({ clave: "fallidos", titulo: n(c.fallidos24h, "1 mensaje no salió en las últimas 24 horas", "{n} mensajes no salieron en las últimas 24 horas"), cantidad: c.fallidos24h, accion: "Ver las campañas", href: rutaDePerfil(slug, "campanas"), alcance: "perfil" });
   if (c.seguimientos > 0) lista.push({ clave: "seguimientos", titulo: n(c.seguimientos, "1 seguimiento no pudo salir", "{n} seguimientos no pudieron salir"), cantidad: c.seguimientos, accion: "Ver el seguimiento", href: rutaDePerfil(slug, "seguimiento"), alcance: "perfil" });
-  if (c.bot24h > 0) lista.push({ clave: "bot", titulo: n(c.bot24h, "El bot no pudo contestar 1 vez en las últimas 24 horas", "El bot no pudo contestar {n} veces en las últimas 24 horas"), cantidad: c.bot24h, accion: "Ver los chats que esperan", href: `/conversaciones?perfil=${slug}&grupo=escribieron`, alcance: "perfil" });
+  if (c.bot24h > 0) lista.push({ clave: "bot", titulo: n(c.bot24h, "El bot no pudo contestar 1 vez en las últimas 24 horas", "El bot no pudo contestar {n} veces en las últimas 24 horas"), cantidad: c.bot24h, accion: "Ver quiénes esperan respuesta", href: enlaceEsperan(slug, `/salud?perfil=${slug}`), alcance: "perfil" });
   // 13/11: audios que no se pudieron pasar a texto por un problema nuestro (no los largos ni los que no se entienden).
   const audios = c.audios24h ?? 0;
-  if (audios > 0) lista.push({ clave: "audios", titulo: n(audios, "1 audio no se pudo pasar a texto en las últimas 24 horas", "{n} audios no se pudieron pasar a texto en las últimas 24 horas"), cantidad: audios, accion: "Ver los chats que esperan", href: `/conversaciones?perfil=${slug}&grupo=escribieron`, alcance: "perfil" });
+  if (audios > 0) lista.push({ clave: "audios", titulo: n(audios, "1 audio no se pudo pasar a texto en las últimas 24 horas", "{n} audios no se pudieron pasar a texto en las últimas 24 horas"), cantidad: audios, accion: "Ver quiénes esperan respuesta", href: enlaceEsperan(slug, `/salud?perfil=${slug}`), alcance: "perfil" });
   if (c.archivos > 0) lista.push({ clave: "archivos", titulo: n(c.archivos, "1 archivo recibido todavía no se guardó", "{n} archivos recibidos todavía no se guardaron"), cantidad: c.archivos, accion: "Guardarlos", href: `/incidencias?perfil=${slug}&vista=adjuntos`, alcance: "perfil" });
-  if (c.retenidos > 0) lista.push({ clave: "retenidos", titulo: n(c.retenidos, "1 mensaje entrante quedó retenido por seguridad", "{n} mensajes entrantes quedaron retenidos por seguridad"), cantidad: c.retenidos, accion: "Revisarlos", href: `/incidencias?perfil=${slug}&vista=retenidos`, alcance: "sistema" });
+  if (c.retenidos > 0) lista.push({ clave: "retenidos", titulo: n(c.retenidos, "1 mensaje entrante quedó retenido por seguridad", "{n} mensajes entrantes quedaron retenidos por seguridad"), cantidad: c.retenidos, accion: "Revisarlos", href: `/incidencias?perfil=${slug}&vista=retenidos`, alcance: "perfil" });
+  // 4/12 · auditoría: entrantes de una línea por QR que fallaron al procesarse. Quedaban en una tabla que nadie leía.
+  const wasender = c.wasender24h ?? 0;
+  if (wasender > 0) lista.push({ clave: "wasender_entrantes", titulo: n(wasender, "1 mensaje de una línea por QR no se pudo procesar en las últimas 24 horas", "{n} mensajes de líneas por QR no se pudieron procesar en las últimas 24 horas"), cantidad: wasender, accion: "Ver las líneas por QR", href: `/wasender?perfil=${slug}`, alcance: "perfil" });
   return lista;
+}
+
+/** Mensajes salientes fallidos de un perfil en las últimas 24 horas. Una sola cuenta: la usan Salud y Hoy. */
+export async function contarFallidos24h(areas: string[], ahora: Date = new Date()): Promise<number> {
+  const s = createAdminClient();
+  const desde = new Date(ahora.getTime() - 24 * 3_600_000).toISOString();
+  const r: any = await (s.from("messages") as any).select("id, conversations!inner(area)", { count: "exact", head: true }).eq("direction", "saliente").eq("delivery_status", "fallido").gte("created_at", desde).in("conversations.area", areas);
+  return r.error ? 0 : r.count ?? 0;
+}
+
+/**
+ * Mensajes fallidos de UNA campaña en las últimas 24 horas (05/12, plan A7). El cartel «Campaña con fallas»
+ * de Hoy usaba los fallidos de todo el perfil (`contarFallidos24h`): una campaña sin un solo error podía
+ * decir «17 no salieron» por fallas de otra campaña o de un seguimiento. Ahora cuenta solo los suyos.
+ */
+export async function contarFallidos24hDeCampana(campaignId: string, ahora: Date = new Date()): Promise<number | null> {
+  const s = createAdminClient();
+  const desde = new Date(ahora.getTime() - 24 * 3_600_000).toISOString();
+  const r: any = await (s.from("messages") as any)
+    .select("id", { count: "exact", head: true })
+    .eq("direction", "saliente")
+    .eq("delivery_status", "fallido")
+    .eq("metadata->>campaign_id", campaignId)
+    .gte("created_at", desde);
+  return r.error ? null : r.count ?? 0;
 }
 
 export async function leerFallas(slug: SlugPerfil, ahora: Date = new Date()): Promise<Falla[]> {
@@ -47,13 +77,21 @@ export async function leerFallas(slug: SlugPerfil, ahora: Date = new Date()): Pr
     const r = await q;
     return r.error ? 0 : r.count ?? 0;
   };
-  const [fallidos24h, seguimientos, bot24h, archivos, retenidos, audios24h] = await Promise.all([
-    cuenta((s.from("messages") as any).select("id, conversations!inner(area)", { count: "exact", head: true }).eq("direction", "saliente").eq("delivery_status", "fallido").gte("created_at", desde).in("conversations.area", AREAS[slug])),
+  const [fallidos24h, seguimientos, bot24h, archivos, retenidos, audios24h, wasender24h] = await Promise.all([
+    contarFallidos24h(AREAS[slug], ahora),
     cuenta((s.from("followup_tasks") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).in("status", ["fallida", "a_revisar", "conflicto", "pendiente"])),
     cuenta((s.from("agent_turn_logs") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).not("error", "is", null).gte("created_at", desde)),
     cuenta((s.from("message_attachments") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).in("status", ["pendiente", "error"])),
-    cuenta((s.from("webhook_quarantine") as any).select("id", { count: "exact", head: true }).is("reviewed_at", null)),
+    // 22/11: retenidos del perfil (definición única de `definiciones/retenidos.ts`).
+    (async () => {
+      const f = filtroRetenidosDelPerfil(slug);
+      let q = (s.from("webhook_quarantine") as any).select("id", { count: "exact", head: true }).is("reviewed_at", null);
+      q = f.tipo === "eq" ? q.eq("rubro_id", f.valor) : q.or(f.valor);
+      return cuenta(q);
+    })(),
     cuenta((s.from("messages") as any).select("id, conversations!inner(area)", { count: "exact", head: true }).eq("audio_texto_estado", "error").gte("audio_texto_at", desde).in("conversations.area", AREAS[slug])),
+    // 4/12: errores al procesar entrantes de las líneas por QR de este perfil.
+    cuenta((s.from("wasender_eventos" as any) as any).select("id, wasender_lineas!inner(rubro_id)", { count: "exact", head: true }).eq("resultado", "error").gte("created_at", desde).eq("wasender_lineas.rubro_id", rubroId)),
   ]);
-  return armarFallas(slug, { fallidos24h, seguimientos, bot24h, archivos, retenidos, audios24h });
+  return armarFallas(slug, { fallidos24h, seguimientos, bot24h, archivos, retenidos, audios24h, wasender24h });
 }

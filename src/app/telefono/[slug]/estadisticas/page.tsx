@@ -33,7 +33,7 @@ export default async function TelefonoEstadisticasPage(
     supabase
       .from("campaigns")
       .select("id, name, status, line_id, created_at, started_at")
-      .in("area", profile.areas.map((a) => a.value))
+      .in("area", profile.areasLectura)
       .is("archived_at", null)
       .order("created_at", { ascending: false })
       .limit(20),

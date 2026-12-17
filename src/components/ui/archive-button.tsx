@@ -1,5 +1,6 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -121,7 +122,7 @@ export function ArchiveButton({
         {kind === "campaña" ? "; si está en curso queda pausada y al recuperarla sigue pausada." : "; se puede recuperar cuando quieras."}
       </span>
       <span className="flex gap-2">
-        <button ref={confirmarRef} type="button" onClick={run} disabled={busy} className="btn-gold px-3 py-1 text-xs">
+        <button ref={confirmarRef} type="button" onClick={run} disabled={busy} aria-busy={busy} className={clasesBoton("peligro", "sm")}>
           {busy ? "Archivando..." : "Sí, archivar"}
         </button>
         <button
@@ -131,7 +132,7 @@ export function ArchiveButton({
             e.stopPropagation();
             cancelarConfirmacion();
           }}
-          className="px-2 py-1 text-xs text-slate-600 hover:underline"
+          className={clasesBoton("fantasma", "sm")}
         >
           Cancelar
         </button>

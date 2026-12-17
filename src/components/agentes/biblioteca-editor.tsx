@@ -1,5 +1,6 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -7,7 +8,7 @@ import { useRouter } from "next/navigation";
  * Edición de nombre y objetivo de un agente de la biblioteca (pide el PIN).
  * Solo dice «Guardado» cuando el servidor lo confirma. No activa nada.
  */
-export function BibliotecaEditor({ clave, nombre, objetivo }: { clave: string; nombre: string; objetivo: string }) {
+export function BibliotecaEditor({ perfil, clave, nombre, objetivo }: { perfil: string; clave: string; nombre: string; objetivo: string }) {
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);
   const [n, setN] = useState(nombre);
@@ -25,7 +26,7 @@ export function BibliotecaEditor({ clave, nombre, objetivo }: { clave: string; n
       const res = await fetch("/api/agentes/biblioteca", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clave, cambios: { nombre: n, objetivo: o }, motivo, pin }),
+        body: JSON.stringify({ perfil, clave, cambios: { nombre: n, objetivo: o }, motivo, pin }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -68,7 +69,7 @@ export function BibliotecaEditor({ clave, nombre, objetivo }: { clave: string; n
         <input value={pin} onChange={(e) => setPin(e.target.value)} type="password" inputMode="numeric" autoComplete="off" required className="tactil mt-1 w-40 rounded-lg border border-slate-300 px-2" />
       </label>
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={busy} className="tactil rounded-lg bg-slate-900 px-4 text-sm font-medium text-white disabled:opacity-60">
+        <button type="submit" disabled={busy} aria-busy={busy} className={clasesBoton("secundario")}>
           {busy ? "Guardando…" : "Guardar versión"}
         </button>
         <button type="button" onClick={() => setAbierto(false)} className="tactil rounded-lg px-3 text-sm text-slate-700 hover:underline">

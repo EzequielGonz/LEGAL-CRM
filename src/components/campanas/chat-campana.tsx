@@ -1,8 +1,10 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { SlugPerfil } from "@/lib/marca";
+import { mensajeDeError } from "@/lib/errores-ui";
 import { TarjetaPropuesta, type Propuesta } from "@/components/asistente/asistente-panel";
 
 /**
@@ -122,7 +124,7 @@ export function ChatCampana({ slug, onCerrar }: { slug: SlugPerfil; onCerrar: ()
         if (!res.ok) throw new Error(data?.error ?? "No pude responder.");
         setMensajes((m) => [...m, { rol: "asistente", texto: data.texto, propuestas: data.propuestas ?? [], enlaces: data.enlaces ?? [] }]);
       } catch (e) {
-        setMensajes((m) => [...m, { rol: "asistente", texto: (e as Error).message, error: true }]);
+        setMensajes((m) => [...m, { rol: "asistente", texto: mensajeDeError(e, "No pude responder. Probá de nuevo."), error: true }]);
       } finally {
         setPensando(false);
       }
@@ -144,11 +146,11 @@ export function ChatCampana({ slug, onCerrar }: { slug: SlugPerfil; onCerrar: ()
         </div>
         <div className="flex shrink-0 gap-1">
           {mensajes.length > 0 && (
-            <button type="button" onClick={() => setMensajes([])} className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100">
+            <button type="button" onClick={() => setMensajes([])} className={clasesBoton("fantasma", "sm")}>
               Empezar de nuevo
             </button>
           )}
-          <button type="button" onClick={onCerrar} className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100">
+          <button type="button" onClick={onCerrar} className={clasesBoton("fantasma", "sm")}>
             Cerrar
           </button>
         </div>
@@ -158,7 +160,7 @@ export function ChatCampana({ slug, onCerrar }: { slug: SlugPerfil; onCerrar: ()
         {mensajes.length === 0 && (
           <div className="flex flex-wrap gap-2">
             {SUGERENCIAS.map((s) => (
-              <button key={s} type="button" onClick={() => enviar(s)} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-sm text-slate-800 shadow-sm hover:border-slate-300">
+              <button key={s} type="button" onClick={() => enviar(s)} className={clasesBoton("secundario", "sm")}>
                 {s}
               </button>
             ))}
@@ -203,7 +205,7 @@ export function ChatCampana({ slug, onCerrar }: { slug: SlugPerfil; onCerrar: ()
                   <img src={a.vista} alt="" className="h-8 w-8 rounded object-cover" />
                 ) : null}
                 {a.nombre}
-                <button type="button" onClick={() => setAdjuntos((x) => x.filter((_, j) => j !== k))} className="text-slate-500 hover:text-slate-900" aria-label={`Quitar ${a.nombre}`}>
+                <button type="button" onClick={() => setAdjuntos((x) => x.filter((_, j) => j !== k))} className={clasesBoton("icono")} aria-label={`Quitar ${a.nombre}`}>
                   ×
                 </button>
               </span>
@@ -213,7 +215,7 @@ export function ChatCampana({ slug, onCerrar }: { slug: SlugPerfil; onCerrar: ()
         {aviso && <p role="alert" className="mb-2 text-xs text-red-700">{aviso}</p>}
         <div className="flex items-end gap-2 rounded-xl border border-slate-200 bg-white p-2 focus-within:border-gold-500">
           <input ref={archivo} type="file" accept="image/*,.pdf,.csv,.txt,.md,text/plain,text/csv" multiple className="hidden" onChange={(e) => adjuntar(e.target.files)} />
-          <button type="button" onClick={() => archivo.current?.click()} disabled={adjuntos.length >= MAX_ADJUNTOS} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-40" aria-label="Adjuntar un archivo" title="Adjuntar imagen, PDF, CSV o texto">
+          <button type="button" onClick={() => archivo.current?.click()} disabled={adjuntos.length >= MAX_ADJUNTOS} className={clasesBoton("icono")} aria-label="Adjuntar un archivo" title="Adjuntar imagen, PDF, CSV o texto">
             <span aria-hidden="true" className="text-lg leading-none">+</span>
           </button>
           <label htmlFor="chat-campana-texto" className="sr-only">
@@ -233,7 +235,7 @@ export function ChatCampana({ slug, onCerrar }: { slug: SlugPerfil; onCerrar: ()
             placeholder="Ej.: quiero contactar a la base de accidentes de tránsito esta semana"
             className="sin-anillo max-h-40 min-h-[2.5rem] flex-1 resize-none border-0 bg-transparent p-1 text-sm text-slate-900 shadow-none focus:ring-0"
           />
-          <button type="submit" disabled={pensando || (!texto.trim() && adjuntos.length === 0)} className="btn-gold-sm h-9">
+          <button type="submit" disabled={pensando || (!texto.trim() && adjuntos.length === 0)} aria-busy={pensando} className={clasesBoton("primario", "sm")}>
             Enviar
           </button>
         </div>

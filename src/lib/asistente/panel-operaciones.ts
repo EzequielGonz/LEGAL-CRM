@@ -83,7 +83,7 @@ export async function resolverRecurso(s: Db, r: RecursoOperacion, pedido: unknow
   const t = TABLAS[r.tabla];
   if (t.perfil === "es_el_perfil") return { uno: { id: ctx.rubroId, nombre: "este perfil" } };
   if (t.perfil === "es_un_area") {
-    // Jurídico tiene dos áreas (civil y penal); los demás perfiles, una sola.
+    // Jurídico tiene dos áreas (civil y penal; 10/12, orden 18: Penal no se archiva); los demás perfiles, una sola.
     const lista = areasDe(ctx.slug);
     const pedida = limpio(pedido).toLowerCase();
     if (!pedida && lista.length === 1) return { uno: { id: lista[0], nombre: lista[0] } };

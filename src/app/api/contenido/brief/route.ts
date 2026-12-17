@@ -6,6 +6,7 @@ import { briefCompleto, faltantesDelBrief, PILARES } from "@/lib/contenido/brief
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
 import { logoValido, normalizarColores, resolverMarca } from "@/lib/marca";
+import { fusionarContactoDeMarca } from "@/lib/marca-contacto";
 
 export const dynamic = "force-dynamic";
 
@@ -56,13 +57,10 @@ export async function PUT(request: Request) {
   }
   // Se conservan todos los colores ya guardados (claro, oscuro, acento…) y se
   // superponen los enviados. Clave canónica: `principal`.
-  const { data: previo } = await createAdminClient().from("brand_briefs").select("colores, logo_panel").eq("rubro_id", rubroId).maybeSingle();
+  const { data: previo } = await createAdminClient().from("brand_briefs").select("colores, logo_panel, contacto").eq("rubro_id", rubroId).maybeSingle();
   const colores = { ...normalizarColores((previo as any)?.colores), ...normalizarColores(body?.colores) };
-  const contacto: Record<string, string> = {};
-  for (const k of ["whatsapp", "web", "direccion"]) {
-    const v = TEXTO(body?.contacto?.[k], 200);
-    if (v) contacto[k] = v;
-  }
+  // 5/12: el correo, las redes y el horario que el formulario no muestra se conservan.
+  const contacto = fusionarContactoDeMarca((previo as any)?.contacto, body?.contacto);
   const fila = {
     rubro_id: rubroId,
     nombre_publico: TEXTO(body?.nombre_publico, 120),

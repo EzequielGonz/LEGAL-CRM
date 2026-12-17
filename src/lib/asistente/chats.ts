@@ -20,8 +20,8 @@ interface Ctx {
 const areasDe = (slug: string) => AREAS_DE_PERFIL[slug] ?? [slug];
 const limpiar = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
 
-/** Chats del perfil que coinciden con el nombre o el teléfono pedido. */
-async function buscar(slug: string, persona: unknown) {
+/** Chats del perfil que coinciden con el nombre o el teléfono pedido. 05/12: también la usa Jarvis para proponer reabrir con plantilla. */
+export async function buscar(slug: string, persona: unknown) {
   const pedido = limpiar(persona, 80);
   if (pedido.length < 2) return [];
   const s = createAdminClient();
@@ -146,7 +146,7 @@ export async function ejecutarAccionChat(a: { tipo: string; rubro_id: string; pa
       await s.from("conversations").update({ ai_enabled: true, status: "en_conversacion" }).eq("id", (conv as any).id);
       return { devuelto_al_bot: true };
     case "marcar_captado": {
-      const r = await registrarCaptacion({ opportunityId: String(p.opportunity_id), actor: "operador", aceptacion: true, evidencia: String(p.evidencia ?? "") });
+      const r = await registrarCaptacion({ opportunityId: String(p.opportunity_id), actor: "operador", aceptacion: true, evidencia: String(p.evidencia ?? ""), prueba: { cita: String(p.evidencia ?? "") || null, basis: "operador" } });
       if (!r.captado) throw new Error(`No se pudo captar: ${r.evaluacion.motivo ?? "sin evidencia suficiente"}.`);
       return { captado: true };
     }

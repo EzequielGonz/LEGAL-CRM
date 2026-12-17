@@ -1,0 +1,81 @@
+cuerpo.contacto que manda el formulario (a): {"whatsapp":"5491100000000"}
+
+[PASA] a. Guardar sin cambios (cuerpo del formulario)
+  esperado: 200 y contacto idéntico, 6 claves
+  obtenido: HTTP 200 {"ok":true,"completo":true,"faltantes":["logo (se usa un marcador neutro hasta recibirlo)"]} · contacto={"email":"juridico@ejemplo.invalid","facebook":"https://facebook.example/juridico","horario":"Lunes a viernes de 9 a 18","instagram":"@juridico_inventado","telefono":"011 5555-0000","whatsapp":"5491100000000"}
+
+[PASA] a2. Sin cambios: el resto de la fila tampoco cambia
+  esperado: ningún campo distinto (salvo updated_at/completo)
+  obtenido: ninguno
+
+[PASA] b. Cambiar el WhatsApp
+  esperado: 200, whatsapp=5491199999999, las otras 5 iguales
+  obtenido: HTTP 200 · contacto={"email":"juridico@ejemplo.invalid","facebook":"https://facebook.example/juridico","horario":"Lunes a viernes de 9 a 18","instagram":"@juridico_inventado","telefono":"011 5555-0000","whatsapp":"5491199999999"}
+
+[PASA] c. WhatsApp vacío
+  esperado: 200, se quita solo whatsapp, quedan las otras 5
+  obtenido: HTTP 200 · contacto={"email":"juridico@ejemplo.invalid","facebook":"https://facebook.example/juridico","horario":"Lunes a viernes de 9 a 18","instagram":"@juridico_inventado","telefono":"011 5555-0000"}
+
+[PASA] d1. Fila con contacto null, guardar sin cambios
+  esperado: 200 y contacto {} (no rompe)
+  obtenido: GET 200 · PUT HTTP 200 {"ok":true,"completo":false,"faltantes":["servicios (al menos uno)","público al que se habla","tono","logo (se usa un marcador neutro hasta recibirlo)","color principal"]} · contacto={}
+
+[PASA] d1b. Fila con contacto null, cargar un WhatsApp
+  esperado: 200 y contacto {whatsapp}
+  obtenido: HTTP 200 · contacto={"whatsapp":"5491122222222"}
+
+[PASA] d2. Fila inexistente
+  esperado: GET 200, PUT 200, se crea la fila con contacto {whatsapp, web}
+  obtenido: había fila=false · GET 200 · PUT HTTP 200 {"ok":true,"completo":false,"faltantes":["nombre público","servicios (al menos uno)","público al que se habla","tono","logo (se usa un marcador neutro hasta recibirlo)","color principal"]} · contacto={"whatsapp":"5491133333333","web":"https://marketing.example"}
+
+[PASA] e. Los guardados de Jurídico, 0 km y Marketing no tocan Coberturas
+  esperado: fila de Coberturas idéntica byte a byte a la inicial
+  obtenido: idéntica
+
+[PASA] e2. Guardar Coberturas no toca Jurídico
+  esperado: 200, Jurídico idéntico; Coberturas con 6 claves y WhatsApp nuevo
+  obtenido: HTTP 200 · Jurídico idéntico · contacto Coberturas={"email":"coberturas@ejemplo.invalid","facebook":"https://facebook.example/coberturas","horario":"Lunes a viernes de 9 a 18","instagram":"@coberturas_inventado","telefono":"011 5555-0000","whatsapp":"5491144444444"}
+
+[PASA] e3. Cantidad de filas
+  esperado: 4 (una por rubro, sin duplicados)
+  obtenido: 4
+
+[PASA] x1. Sin cookie
+  esperado: 401
+  obtenido: HTTP 401 {"error":"Sesión requerida. Ingresá con el PIN del panel.","code":"sesion_ausente"}
+
+[PASA] x2. Cookie con firma alterada
+  esperado: 401
+  obtenido: HTTP 401 {"error":"Sesión requerida. Ingresá con el PIN del panel.","code":"sesion_invalida"}
+
+[PASA] x3. Perfil inválido
+  esperado: 400 y nada cambia
+  obtenido: HTTP 400 {"error":"Perfil no válido."}
+
+--- OBSERVACIONES ---
+o1. PUT sin 'contacto' en el cuerpo → HTTP 200; contacto antes=["email","facebook","horario","instagram","telefono","whatsapp"] después=["email","facebook","horario","instagram","telefono"]; servicios después=[] publico=null
+o2. Contacto previo con número, objeto anidado y texto de 260 → HTTP 200; claves después=["email","facebook","horario","instagram","whatsapp"]; telefono=undefined; redes=undefined; largo horario=200
+o3. Cuerpo no JSON → HTTP 400 {"error":"Perfil no válido."}
+o4. contacto=["x"] → HTTP 200; claves después=["email","facebook","horario","instagram","telefono"]
+o5. Mandar contacto.email distinto → email guardado=juridico@ejemplo.invalid
+
+Pedidos que llegaron al PostgREST falso: 31; a tablas/rutas no simuladas: 0
+Formas de pedido vistas:
+   GET /rest/v1/brand_briefs?select=*&rubro_id=eq.<rubro> | prefer=null | accept=*/*
+   GET /rest/v1/brand_briefs?select=colores%2Clogo_panel%2Ccontacto&rubro_id=eq.<rubro> | prefer=null | accept=*/*
+   POST /rest/v1/brand_briefs?on_conflict=rubro_id | prefer=resolution=merge-duplicates | accept=*/*
+
+=== TABLA ===
+PASA    | a. Guardar sin cambios (cuerpo del formulario)
+PASA    | a2. Sin cambios: el resto de la fila tampoco cambia
+PASA    | b. Cambiar el WhatsApp
+PASA    | c. WhatsApp vacío
+PASA    | d1. Fila con contacto null, guardar sin cambios
+PASA    | d1b. Fila con contacto null, cargar un WhatsApp
+PASA    | d2. Fila inexistente
+PASA    | e. Los guardados de Jurídico, 0 km y Marketing no tocan Coberturas
+PASA    | e2. Guardar Coberturas no toca Jurídico
+PASA    | e3. Cantidad de filas
+PASA    | x1. Sin cookie
+PASA    | x2. Cookie con firma alterada
+PASA    | x3. Perfil inválido

@@ -12,6 +12,23 @@ import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 
 export const COOKIE_PERFIL = "perfil_activo";
 
+/** Opciones del recuerdo del último perfil usado (30 días). Las comparten el middleware y la ruta que lo escribe. */
+export function opcionesCookiePerfil() {
+  return { httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 30 };
+}
+
+/**
+ * ¿El pedido es una página que la persona abrió de verdad (escribió la dirección, abrió un marcador, recargó)?
+ * 4/12 · auditoría web: el middleware recordaba el perfil también en las precargas de enlaces, y la portada de
+ * Perfiles (que precarga los cuatro) dejaba como «último perfil» al último precargado. Next le quita al
+ * middleware los encabezados que distinguen una precarga de un clic, así que el middleware solo recuerda en
+ * cargas de documento; la navegación dentro del panel la recuerda la pantalla al mostrarse (`RecordarPerfil`).
+ */
+export function esCargaDeDocumento(destino: string | null | undefined, proposito?: string | null): boolean {
+  if ((proposito ?? "").toLowerCase().includes("prefetch")) return false;
+  return (destino ?? "").toLowerCase() === "document";
+}
+
 /** Secciones que Jurídico tiene en la raíz y los demás perfiles bajo /panel/<perfil>/. */
 const RAIZ_A_PANEL: Record<string, string> = {
   inbox: "chats",
@@ -56,8 +73,31 @@ export function esRutaRaizJuridico(pathname: string): boolean {
 export function perfilDeRuta(pathname: string, perfilParam?: string | null): SlugPerfil | null {
   const enPanel = /^\/panel\/([a-z0-9_]+)(\/|$)/.exec(pathname)?.[1];
   if (enPanel) return esSlugPerfil(enPanel) ? enPanel : null;
-  if (esRutaRaizJuridico(pathname)) return "juridico";
+  if (esRutaRaizJuridico(pathname)) {
+    // 05/12: un elemento por id en la raíz (/inbox/<id>, /campanas/<id>…) puede ser de otro perfil (la pantalla
+    // lo redirige a la suya): la dirección sola no dice de qué perfil es. Antes contaba como Jurídico.
+    if (pathname.split("/").filter(Boolean).length > 1) return esSlugPerfil(perfilParam) ? perfilParam : null;
+    return "juridico";
+  }
   return esSlugPerfil(perfilParam) ? perfilParam : null;
+}
+
+/**
+ * Qué perfil anota la pantalla como «último usado» al mostrarse (05/12, plan A7: «el rubro activo no cambia
+ * solo»). Pura. Devuelve null cuando no hay que tocarlo:
+ *  - dentro de un marco (la pantalla real del video de la Oficina): mirar no es usar;
+ *  - una pantalla de la raíz de Jurídico a la que se llegó desde otro perfil sin pasar por Jurídico
+ *    (por ejemplo, un enlace fijo a /campanas desde una ficha): antes eso dejaba Jurídico como activo;
+ *  - la primera pantalla de la pestaña (la carga de página ya la anotó el middleware).
+ * `anterior` es el último perfil que dijo una pantalla de esta pestaña (undefined = ninguna todavía).
+ */
+export function perfilParaRecordar(e: { pathname: string; perfilParam?: string | null; anterior?: SlugPerfil | null; enMarco?: boolean }): SlugPerfil | null {
+  if (e.enMarco) return null;
+  const perfil = perfilDeRuta(e.pathname, e.perfilParam);
+  if (!perfil) return null;
+  const raizSinPerfil = perfil === "juridico" && esRutaRaizJuridico(e.pathname) && e.perfilParam !== "juridico";
+  if (raizSinPerfil && e.anterior !== "juridico") return null;
+  return perfil;
 }
 
 /**
@@ -87,4 +127,30 @@ export function perfilDeReferente(referer: string | null | undefined, origin: st
   } catch {
     return null;
   }
+}
+
+/**
+ * Como `rutaDePerfil`, para enlazar desde una página sin perfil (10/12, revisión de cifras): Jurídico vive en la
+ * raíz (`/campanas`), así que su enlace lleva `?perfil=juridico` para que el perfil activo y lo que se ve coincidan.
+ */
+export function enlaceDePerfil(slug: SlugPerfil, seccion: SeccionPerfil, id?: string | null): string {
+  const ruta = rutaDePerfil(slug, seccion, id);
+  return slug === "juridico" ? `${ruta}?perfil=juridico` : ruta;
+}
+
+/**
+ * 12/12 (PC-11): destino guardado al mandar a elegir perfil. Solo rutas internas del panel
+ * (empiezan con «/», sin «//» ni «\»), sin /perfiles ni /login (no hay vuelta en círculo). Pura.
+ */
+export function destinoSeguro(ruta: string | null | undefined): string | null {
+  if (!ruta || ruta.length > 500 || !ruta.startsWith("/") || ruta.startsWith("//") || ruta.includes("\\")) return null;
+  if (/^\/(perfiles|login)(\/|\?|$)/.test(ruta)) return null;
+  return ruta;
+}
+
+/** El mismo destino con el perfil elegido en ?perfil= (reemplaza el que tuviera). Pura. */
+export function destinoConPerfil(ruta: string, slug: SlugPerfil): string {
+  const u = new URL(ruta, "http://x");
+  u.searchParams.set("perfil", slug);
+  return `${u.pathname}${u.search}${u.hash}`;
 }

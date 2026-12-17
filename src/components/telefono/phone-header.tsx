@@ -37,7 +37,7 @@ export function PhoneHeader({
       </div>
       <header className="cabecera-telefono mx-auto max-w-md px-4 pb-1 pt-5">
         {eyebrow && <p className="mb-1 text-xs font-semibold uppercase tracking-[0.08em] text-gold-700">{eyebrow}</p>}
-        <h1 className="text-[1.7rem] font-semibold leading-tight tracking-[-0.02em] text-slate-950">{title}</h1>
+        <h1 className="text-2xl font-semibold leading-tight tracking-[-0.02em] text-slate-950">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-slate-600">{subtitle}</p>}
       </header>
     </>

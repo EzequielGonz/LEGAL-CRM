@@ -2,7 +2,16 @@
  * Menú del panel (reorganización 18/10). Seis secciones iguales en los
  * cuatro perfiles; cada sección agrupa sus vistas en pestañas:
  *
- * 24/10: dos grupos. Trabajo (Hoy · Chats · Contactos · Campañas) y
+ * 10/12 (B1): barra Hoy · Chats · Contactos · Campañas · Resultados · Más. Contactos abre en Captados;
+ * Salud pasa a «Más»; Bot IA suma atajos a sus pestañas (Biblioteca, Comparar…) en «Más» y en Ctrl+K.
+ *
+ * 22/11 (simplificación): cinco destinos de trabajo (Hoy · Chats · Campañas ·
+ * Resultados · Salud) y «Más», que junta todo lo demás (Contactos, Bot IA,
+ * WhatsApp, Redes, Ajustes). Nada se borra: lo que sale de la barra sigue
+ * abriendo por su dirección y está en el panel «Más». Cerebro y el cambio de
+ * perfil van al pie del menú.
+ *
+ * 24/10 (histórico): dos grupos. Trabajo (Hoy · Chats · Contactos · Campañas) y
  * Configurar (Bot IA · Línea y plantillas · Redes · Ajustes).
  *
  *  1. Inicio          — resumen (captados primero), estadísticas y salud.
@@ -31,14 +40,19 @@ export interface ItemMenu {
   indicadores?: string[];
   /** Marca la sección como activa pero no se muestra como pestaña (listas completas, vistas viejas). */
   oculto?: boolean;
+  /**
+   * 10/12 (B1): atajo que se muestra solo en la hoja «Más» (y en Ctrl+K), no como pestaña arriba del contenido.
+   * Lo usan las pestañas internas de Bot IA (Biblioteca, Comparar…), que la pantalla ya muestra con sus propias pestañas.
+   */
+  soloEnMas?: boolean;
 }
 
-export type ClaveSeccion = "inicio" | "conversaciones" | "contactos" | "captacion" | "wasender" | "bot" | "linea" | "redes" | "configuracion";
+export type ClaveSeccion = "inicio" | "conversaciones" | "contactos" | "captacion" | "resultados" | "salud" | "wasender" | "bot" | "linea" | "redes" | "configuracion";
 
 export interface SeccionMenu {
   clave: ClaveSeccion;
-  /** 24/10: «trabajo» (lo diario) o «configurar». */
-  grupo: "trabajo" | "configurar";
+  /** 22/11: «trabajo» (los cinco destinos de la barra) o «mas» (todo lo demás, en el panel «Más»). */
+  grupo: "trabajo" | "mas";
   label: string;
   /** Nombre del ícono (ver `Icono`). */
   icono: string;
@@ -77,20 +91,22 @@ function seccionesDeFabrica(slug: SlugPerfil): SeccionMenu[] {
   const base = j ? "" : `/panel/${slug}`;
   const mk = slug === "marketing";
 
-  const inicio: ItemMenu[] = [
-    { href: comun(slug, "hoy"), label: "Resumen", match: "/hoy" },
-    // 13/11: cada cifra con sus personas (quién se captó, se derivó o se cerró, y de dónde vino).
+  const inicio: ItemMenu[] = [{ href: comun(slug, "hoy"), label: "Resumen", match: "/hoy" }];
+  // 13/11: cada cifra con sus personas (quién se captó, se derivó o se cerró, y de dónde vino).
+  const resultados: ItemMenu[] = [
     { href: comun(slug, "resultados"), label: "Resultados", match: "/resultados" },
     { href: `${base}/estadisticas`, label: "Historial" },
-    { href: comun(slug, "salud"), label: "Salud del sistema", match: "/salud" },
   ];
+  const salud: ItemMenu[] = [{ href: comun(slug, "salud"), label: "Salud del sistema", match: "/salud" }];
 
   // Reorganización 2 (18/10): Conversaciones y Contactos muestran solo lo que
   // vale la pena, agrupado; la base fría vive en Prospectos, por base.
   const conversaciones: ItemMenu[] = [
+    // 11/12 (pedido del dueño): «Chats» abre en la lista de chats, que arranca en «Esperan tu respuesta»
+    // (antes abría en «Activos» y la lista completa estaba en «Todos los chats»).
+    // 21/10: la lista de chats en los cuatro perfiles, cada uno con los suyos.
+    { href: j ? "/inbox" : `${base}/chats`, label: "Chats" },
     { href: comun(slug, "conversaciones"), label: "Activos", match: "/conversaciones" },
-    // 21/10: «Todos los chats» en los cuatro perfiles, cada uno con los suyos.
-    { href: j ? "/inbox" : `${base}/chats`, label: "Todos los chats" },
     ...(mk ? [{ href: `${base}/consultas-directas`, label: "Consultas directas" }] : []),
     // 12/11: lo que no sirve tiene su lugar y no se mezcla con lo que sí.
     { href: comun(slug, "descartados"), label: "Descartados", match: "/descartados" },
@@ -101,7 +117,11 @@ function seccionesDeFabrica(slug: SlugPerfil): SeccionMenu[] {
   ];
 
   const contactos: ItemMenu[] = [
-    { href: comun(slug, "contactos"), label: "Etapas", match: "/contactos" },
+    // A6 (06/12): una sola lista de captados por perfil (con la prueba y la llamada), «Revisar captados viejos» e «Interesados».
+    // 11/12 (pedido del dueño): «Contactos» del menú lleva a la pantalla Contactos (mismo título), que abre en
+    // «Esperan a una persona». Captados sigue a un toque, como segunda pestaña (antes iba primero, 10/12 B1).
+    { href: comun(slug, "contactos"), label: "Contactos", match: "/contactos" },
+    { href: comun(slug, "contactos/captados"), label: "Captados", match: "/contactos/captados" },
     { href: `${base}/agenda`, label: "Citas" },
     { href: `${base}/seguimiento`, label: "Seguimiento" },
     // 13/11: captados, derivados y perdidos se ven en Hoy → Resultados (con origen y quién lo hizo).
@@ -152,20 +172,35 @@ function seccionesDeFabrica(slug: SlugPerfil): SeccionMenu[] {
   ];
 
   // 24/10: el bot tiene sección propia (antes estaba dentro de Configuración).
-  const bot: ItemMenu[] = [{ href: `${base}/agentes`, label: "Bot IA" }];
+  // 10/12 (B1): Biblioteca y Comparar viven como pestañas de Bot IA (paquete bots, 05/12). Acá quedan como atajos
+  // de la hoja «Más» y de Ctrl+K; arriba del contenido no se repiten porque Bot IA ya tiene sus pestañas.
+  const botBase = j ? "/agentes" : `${base}/agentes`;
+  const bot: ItemMenu[] = [
+    { href: botBase, label: "Bot IA", match: botBase },
+    { href: `${botBase}?pestana=probar`, label: "Probar", match: botBase, soloEnMas: true },
+    { href: `${botBase}?pestana=biblioteca`, label: "Biblioteca", match: botBase, soloEnMas: true },
+    { href: `${botBase}?pestana=comparar`, label: "Comparar", match: botBase, soloEnMas: true },
+    { href: `${botBase}?pestana=entrenamiento`, label: "Entrenamiento", match: botBase, soloEnMas: true },
+  ];
 
   const configuracion: ItemMenu[] = [{ href: `${base}/configuracion`, label: "Ajustes" }];
 
+  // 10/12 (B1, plan del 27/11): Contactos (con Captados primero) sube a la barra; Salud baja a «Más».
+  // La barra de salud sigue apareciendo arriba de cada pantalla cuando algo frena la operación.
   return [
     seccion("inicio", "Hoy", "inicio", inicio),
     seccion("conversaciones", "Chats", "inbox", conversaciones),
     seccion("contactos", "Contactos", "prospectos", contactos),
     seccion("captacion", "Campañas", "campanas", captacion),
-    seccion("bot", "Bot IA", "agentes", bot, "configurar"),
-    seccion("linea", "WhatsApp oficial (Meta)", "redes", linea, "configurar"),
-    seccion("wasender", "WhatsApp por QR (Wasender)", "wasender", wasender, "configurar"),
-    seccion("redes", "Redes", "redes", redes, "configurar"),
-    seccion("configuracion", "Ajustes", "configuracion", configuracion, "configurar"),
+    seccion("resultados", "Resultados", "estadisticas", resultados),
+    // 11/12 (pedido del dueño: «la salud del sistema está súper escondida»): Salud sube al menú principal.
+    seccion("salud", "Salud", "salud", salud),
+    // «Más»: la configuración. Siguen todos accesibles desde el panel «Más» y por su dirección.
+    seccion("bot", "Bot IA", "agentes", bot, "mas"),
+    seccion("linea", "WhatsApp oficial (Meta)", "redes", linea, "mas"),
+    seccion("wasender", "WhatsApp por QR (Wasender)", "wasender", wasender, "mas"),
+    seccion("redes", "Redes", "redes", redes, "mas"),
+    seccion("configuracion", "Ajustes", "configuracion", configuracion, "mas"),
   ];
 }
 

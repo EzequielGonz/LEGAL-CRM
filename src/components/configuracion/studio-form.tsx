@@ -1,5 +1,6 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -30,7 +31,7 @@ export function StudioForm() {
 
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} className="text-xs font-medium text-blue-600 hover:underline">
+      <button type="button" onClick={() => setOpen(true)} className={clasesBoton("secundario", "sm")}>
         + Agregar estudio
       </button>
     );
@@ -54,6 +55,7 @@ export function StudioForm() {
           onChange={(e) => setArea(e.target.value as "civil" | "penal")}
           className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
         >
+          {/* 10/12 (orden 18): Penal no se archiva; se puede cargar un estudio en cualquiera de las dos áreas. */}
           <option value="civil">Civil</option>
           <option value="penal">Penal</option>
         </select>
@@ -80,11 +82,11 @@ export function StudioForm() {
         <button
           type="submit"
           disabled={loading}
-          className="btn-gold-sm"
+          aria-busy={loading} className={clasesBoton("secundario", "sm")}
         >
           Guardar
         </button>
-        <button type="button" onClick={() => setOpen(false)} className="text-xs text-slate-500">
+        <button type="button" onClick={() => setOpen(false)} className={clasesBoton("fantasma", "sm")}>
           Cancelar
         </button>
       </div>

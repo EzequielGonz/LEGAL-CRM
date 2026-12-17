@@ -21,7 +21,7 @@ const EXPLICACIONES: Record<number, Omit<ExplicacionError, "codigo" | "origen"> 
   131042: {
     titulo: "Problema de pago de la cuenta de WhatsApp Business",
     porque: "Meta no entrega mensajes de plantilla cuando la cuenta de WhatsApp Business tiene pagos pendientes, la tarjeta fue rechazada, venció o no hay un método de pago válido. No es un problema del contacto: el mensaje no le llegó a nadie.",
-    queHacer: "Entrar a Meta Business Suite → Configuración del negocio → Pagos (o WhatsApp Manager → Facturación), saldar la deuda o cargar una tarjeta válida. Después reanudar la campaña: los destinatarios afectados quedan pendientes y se vuelven a enviar.",
+    queHacer: "Entrar a Meta Business Suite → Configuración del negocio → Pagos (o WhatsApp Manager → Facturación), saldar la deuda o cargar una tarjeta válida. Después, revisar los envíos afectados antes de reintentarlos.",
     origen: "cuenta",
   },
   131026: {

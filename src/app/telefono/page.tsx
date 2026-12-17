@@ -23,14 +23,16 @@ export default async function TelefonoPage() {
         SLUGS_PERFIL.map((s) => [s, { nombre: marcas[s].nombre, logo: marcas[s].origenLogo === "configuracion" ? marcas[s].logoPanel : null, acento: marcas[s].colores?.panel ?? null }])
       )
     : {};
-  const pendientes = perfiles.reduce((a, p) => a + p.accion.sin_derivar + p.accion.humano, 0);
+  const pendientes = perfiles.reduce((a, p) => a + p.accion.sin_derivar + (p.accion.humano ?? 0), 0);
+  // 06/12: si alguna cifra no se pudo leer, no se dice «Todo al día».
+  const sinLeer = perfiles.some((p) => p.accion.humano === null);
 
   return (
     <div data-tema="neutro" className="min-h-screen">
       <PhoneHeader
         eyebrow="Panel central"
         title="Tus perfiles"
-        subtitle={pendientes ? `${pendientes} ${pendientes === 1 ? "cosa espera" : "cosas esperan"} tu atención` : "Todo al día en los cuatro perfiles"}
+        subtitle={pendientes ? `${pendientes} ${pendientes === 1 ? "cosa espera" : "cosas esperan"} tu atención${sinLeer ? " (faltan cifras)" : ""}` : sinLeer ? "Faltan cifras: no se pudo contar quién espera respuesta" : "Todo al día en los cuatro perfiles"}
       />
       <main className="mx-auto max-w-md space-y-5 px-4 pb-8 pt-5">
         {perfiles.length ? (

@@ -11,6 +11,7 @@ import type { Area } from "@/lib/supabase/database.types";
 export function perfilDe(valor: unknown): { slug: SlugPerfil; rubroId: string; areas: Area[] } | null {
   if (!esSlugPerfil(valor)) return null;
   const rubroId = RUBRO_IDS[valor];
+  // 10/12 (orden 18): Penal no se archiva; sus áreas se ofrecen como siempre.
   return { slug: valor, rubroId, areas: areasForProfile(rubroId) };
 }
 

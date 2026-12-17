@@ -1,6 +1,8 @@
 "use client";
 
+import { perfilDeRuta } from "@/lib/perfil-ruta";
 import { useCallback, useEffect, useState } from "react";
+import { fechaAR, fechaHoraAR } from "@/lib/fecha-ar";
 
 interface Device {
   id: string;
@@ -124,7 +126,7 @@ export function PushControls({ showDevices = false }: { showDevices?: boolean })
       const res = await fetch("/api/push/suscripcion", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subscription: sub.toJSON(), label: label.trim() || guessLabel() }),
+        body: JSON.stringify({ subscription: sub.toJSON(), label: label.trim() || guessLabel(), perfil: perfilDeRuta(window.location.pathname, new URLSearchParams(window.location.search).get("perfil")) }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "No se pudo registrar el dispositivo");
@@ -254,8 +256,8 @@ export function PushControls({ showDevices = false }: { showDevices?: boolean })
                       {d.label ?? "Dispositivo"} {d.id === myId ? "(este)" : ""} · {STATUS_LABEL[d.status] ?? d.status}
                     </p>
                     <p className="text-slate-400">
-                      Alta {new Date(d.created_at).toLocaleDateString("es-AR")}
-                      {d.last_success_at ? ` · último aviso ${new Date(d.last_success_at).toLocaleString("es-AR")}` : ""}
+                      Alta {fechaAR(d.created_at)}
+                      {d.last_success_at ? ` · último aviso ${fechaHoraAR(d.last_success_at)}` : ""}
                       {d.last_error ? ` · último error: ${d.last_error.slice(0, 80)}` : ""}
                     </p>
                   </div>

@@ -10,6 +10,8 @@ function escala(nombre: "slate" | "gold") {
 }
 
 const config: Config = {
+  // 11/12 · revisión Emil #4: las utilidades `hover:` solo actúan con mouse; en el celular quedaban pegadas al tocar.
+  future: { hoverOnlyWhenSupported: true },
   content: [
     "./src/app/**/*.{ts,tsx}",
     "./src/components/**/*.{ts,tsx}",
@@ -29,21 +31,13 @@ const config: Config = {
         slate: escala("slate"),
         gold: escala("gold"),
       },
+      // 10/12 · retoque visual (plan C): las dos familias del panel, por sus variables de next/font
+      // (antes eran nombres literales que no coincidían con los archivos cargados y caían a Georgia).
+      // «mono» queda en la sans con cifras tabulares (ver retoque.css): ya no hay una tercera letra.
       fontFamily: {
-        serif: [
-          "'Playfair Display'",
-          "Georgia",
-          "'Times New Roman'",
-          "serif",
-        ],
-        sans: [
-          "'Inter'",
-          "-apple-system",
-          "BlinkMacSystemFont",
-          "'Segoe UI'",
-          "Roboto",
-          "sans-serif",
-        ],
+        serif: ["var(--font-serif)", "Georgia", "'Times New Roman'", "serif"],
+        sans: ["var(--font-sans)", "-apple-system", "BlinkMacSystemFont", "'Segoe UI'", "Roboto", "sans-serif"],
+        mono: ["var(--font-sans)", "-apple-system", "BlinkMacSystemFont", "'Segoe UI'", "sans-serif"],
       },
       keyframes: {
         fadeInUp: {

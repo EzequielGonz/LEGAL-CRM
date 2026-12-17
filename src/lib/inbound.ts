@@ -1,4 +1,5 @@
 import { reclamoEnMensaje } from "@/lib/atencion/reclamos";
+import { atenderRespuestaLlamada } from "@/lib/citas/llamada";
 import { atenderCrisis } from "@/lib/atencion/crisis";
 import { esCrisis, esEnojoConNosotros, TEXTO_DISCULPA_AMENAZA, TEXTO_DISCULPA_ENOJO } from "@/lib/agentes/crisis-y-enojo";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -17,6 +18,7 @@ import { registrarDetencion, rubroSlugDe, solicitarAtencion } from "@/lib/captac
 import { pideOrigenOBajaDeDatos, TEXTO_DISCULPA_DATOS } from "@/lib/agentes/automaticos";
 import { agentReadiness } from "@/lib/profiles";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
+import { decidirLineaArchivada } from "@/lib/juridico/linea-unica";
 import { TEXTO_PEDIDO_TEXTO, correspondePedidoTexto, detectarFuente, identificadoresValidos } from "@/lib/fuente";
 import { AutomaticSendBlockedError, sendOutboundMessage } from "@/lib/messaging";
 import { audioDeAdjunto, transcribirEntrante, type AudioCrudo } from "@/lib/audios/transcribir";
@@ -326,6 +328,30 @@ async function afterInboundSaved({
     return result;
   }
 
+  // 06/12 (revisión de Ingeniería): lo que llega al línea de Penal (sin uso en Meta) se guarda en Civil, pero el bot no
+  // contesta: la ventana de 24 h de Meta es por número y desde el de Civil la respuesta no le llegaría. Queda para
+  // una persona (cola de atención de «Hoy»). La crisis de arriba se atiende igual.
+  const porLineaArchivada = decidirLineaArchivada(metadata);
+  if (porLineaArchivada) {
+    try {
+      await solicitarAtencion({
+        opportunityId,
+        contactId: contact.id,
+        conversationId: conversation.id,
+        motivo: "llego_por_linea_archivada",
+        actor: "sistema",
+        nota: porLineaArchivada.nota,
+      });
+    } catch (err) {
+      console.error("[linea archivada] No se pudo pasar a atención humana:", err);
+    }
+    // 06/12 (revisión de Ingeniería): ya no se escribe en admin_notifications (ninguna pantalla la lee y quedaba
+    // una fila por mensaje, con cara de envío fallido). Lo visible es la cola de atención de «Hoy» con el motivo
+    // «Escribió a la línea de Penal» y, en el chat, el cartel que solo ofrece reabrir con plantilla desde Civil.
+    result.respuesta = { responder: false, motivo: porLineaArchivada.motivo } as any;
+    return result;
+  }
+
   // 24/10 (decisión de la responsable): un contacto detenido que vuelve a
   // escribir SÍ recibe respuesta del agente (por si dice algo relevante); la
   // detención sigue frenando campañas, seguimientos y recontactos. Solo con
@@ -409,6 +435,18 @@ async function afterInboundSaved({
   // 3) Un captado que vuelve a escribir: su mensaje queda guardado y pasa a
   //    atención humana prioritaria, sin respuesta comercial automática (C12).
   if (captado && opportunityId) {
+    // 05/12: si contesta el día del llamado («el martes a la tarde», «3», «no puedo»),
+    // se corre la cita y se le confirma; no hace falta una persona para eso.
+    if (aiReadable && typeof body === "string" && body.trim()) {
+      try {
+        if (await atenderRespuestaLlamada({ conversationId: conversation.id, body, now: nowParam ?? new Date() })) {
+          result.respuesta = { responder: false, motivo: "captado_mensaje_posterior" };
+          return result;
+        }
+      } catch (err) {
+        console.error("[llamada] No se pudo atender la respuesta del día:", err);
+      }
+    }
     try {
       await solicitarAtencion({
         opportunityId,

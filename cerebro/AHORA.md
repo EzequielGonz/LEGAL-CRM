@@ -1,0 +1,114 @@
+---
+description: Una línea por frente con el estado verificado y qué sigue. Se carga entera al abrir cada sesión. Se actualiza al cerrar cada tarea y en cada lectura del negocio (más de 24 h).
+actualizado: 2026-12-11
+---
+
+# Ahora: cada frente
+
+**Vuelta del 11/12 noche (23:50 UTC), verificada:**
+
+- Main `fa738b36` (respaldo `respaldo/main-20261211-2348`): junta lo que publicó el Claude Code del panel (`199cec75`) con las cinco ramas `p7` (interfaz, servidor, rendimiento, funciones, núcleo) y el filtro «Penal» de Chats. 5 controles OK (1822 pruebas).
+- Claude: un solo botón; `/claude` con una sola lista y el modelo adentro de la caja (agente por defecto). Se eligió la versión de `p7/interfaz` sobre la del panel por ser la más parecida a la app de Claude; la del panel queda en la historia de git (`199cec75`).
+- Base: aplicadas y comprobadas 0704, 0705 (empresa apagada), 0706 (barrera del SQL del agente: frena bóveda, SQL en texto y tablas con claves), 0707 (índices) y 0709 (bitácora del Cerebro, 0 filas, sin borrado).
+- 12/12 00:15 UTC · main `37fd4ee6`: el agente arranca con Sonnet 5.5 (Opus a un clic) y conserva los conectores MCP que sumó el dueño (GitHub, Supabase, Vercel), con confirmación por botón. Agente preparado (versión 5) y probado de verdad: leyó el Cerebro con `leer_cerebro` y dejó la primera anotación en la bitácora.
+- Falta de los dueños: secreto `crm_cron_secret` en Vault (latido de la empresa y 0691).
+- Auditoría de la noche: `reviews/audit-plan-full.md` (lo arreglado y 10 pendientes en orden).
+
+**Vuelta del 11/12 (08:30 UTC), verificada:**
+
+- Producción quedó en main `48a5931` (Vercel `dpl_CYHEJxM8…`, READY, sin errores 15 min después). El respaldo anterior es `respaldo/main-20261211-0816` (`c964fe3`).
+- Base: 13 de 14 migraciones aplicadas y verificadas (0665 a 0699, 0 índices inválidos). Falta la 0691 (informe del Cerebro): necesita cargar en Vault el secreto `crm_cron_secret`, con el OK del dueño. La 0666 no se aplica (orden 18).
+- Campañas: 0 enviando y 13 pausadas. «3000D Base Fría» (Coberturas) la pausé a pedido del dueño; la reanuda él.
+- Gemini responde 402 por falta de crédito: el dueño carga crédito en su misma cuenta de AI Studio.
+- Auditoría completa de 10 miradas en `reviews/audit-plan-full.md`: aprobado con cambios, 12 críticos ordenados. Sigue arreglarlos de a tandas (primero Gemini con tope, el formulario y los webhooks, y terminar la orden 18 en la interfaz).
+- Mapas de graphify regenerados el 11/12.
+- VITA: ficha nueva `juridico_penal_abordaje` («Penal: cómo abordar una consulta penal») sumada al entrenamiento v2 de Jurídico el 11/12, sin tocar las demás. La línea de Civil responde todo.
+- Pendiente para después: artefactos, consejos de 20 y landings.
+
+Última lectura del negocio: 2026-12-04 16:00 (base de Supabase, solo lectura, conteos propios de Claude; redes: programado de VITA en Metricool). La anterior, del 29/11, queda en la bitácora.
+
+| Frente | Estado verificado (04/12; Bots y Oficina, del 29/11) | Qué sigue |
+| --- | --- | --- |
+| Captación (los 4 rubros) | 16.522 contactos, 42 captados (Jurídico 27, Marketing 7, Coberturas 4, Autos 4); desde el 29/11, 2 nuevos, los dos de Jurídico. Entrantes desde el 29/11: Jurídico 188 mensajes en 46 charlas, Coberturas 7 en 4, Autos 0 (0 en 30 días), Marketing 0 (último el 06/11) | Decidir con el dueño qué hacer con Autos y Marketing, que no reciben nada |
+| Avisos y derivación | Avisos de captación sin destinatario por decisión de los dueños (14/11). Derivados 7 de 42 captados (Jurídico 2, Marketing 5) | Se configuran solo si los dueños lo piden |
+| Bots | **5/12: Gemini sin crédito prepago desde el 4/12 a las 16:12 (error 402 en el registro de Vercel, seguía a las 21:17). Hasta que los dueños recarguen el saldo en AI Studio los bots y Jarvis no contestan; el bot pasa el chat a una persona al segundo intento fallido. Al 4/12 21:20 ningún entrante había quedado sin respuesta (los 3 del día entraron a las 11:35). El panel calcula USD 0,85 gastados en diciembre y unos USD 4 en noviembre: el tope de USD 30 no se tocó.** 5 activos (Civil, Penal, Coberturas, 0 km, Marketing), Gemini 3.8 Flash, conocimiento v2. En el 89,5 % de las charlas el prospecto nunca contesta. **Corrección 04/12:** el 26,6 % de Marketing no era el validador: son turnos que el bot no contesta a propósito (26,9 % desde el 21/10), casi todos contestadores automáticos de otros negocios; sin ellos, 9,7 %, como el resto. El validador retuvo 5 de 443 (1,1 %). Arreglo de 2 falsas alarmas del rubro (conteos de reseñas tomados como precio, «te escribo porque…» tomado como promesa) en el PR #87, sin publicar | Publicar el arreglo con el OK del dueño; revisar que el bot de Marketing se presenta con nombre de persona; ver por qué los contestadores automáticos de negocios cuentan como respuesta |
+| Líneas y envíos | Meta: Civil, Coberturas, Autos y Marketing activas; Penal inactiva. Wasender: Autos conectada desde el 02/12; Civil desconectada desde el 02/12; Marketing desde el 15/11. Fallas de envío: 02/12 18 de 109 (17 %), 03/12 94 de 340 (28 %), 04/12 19 de 26 (73 %). Hoy casi todo es el error 131049 de Meta (frena mensajes de marketing a quien ya recibió muchos) | No lanzar ni pausar campañas (las lanzan los dueños). Proponer cómo bajar las fallas antes de la próxima tanda |
+| Campañas | 1 corriendo: Jurídico «ART 123412 - Frío» (desde el 04/12). «ART Grave Diciembre» terminó el 04/12; «Graves 2711» sigue pausada. Sin archivar: 8 pausadas, 13 terminadas, 1 borrador | Dejar listas las próximas; las lanzan los dueños |
+| Panel | Plan del 27/11 (`22-plan-panel-2711.md`): Oficina y auditoría publicadas. **A2 (Jarvis) y A4 (plantillas y línea única) se perdieron**: quedaron en ramas locales sin subir y el contenedor se borró (commits `ce83275` y `e763104` no existen en GitHub). Hay que rehacerlas. A3, A5 a A8, B, C y D pendientes. Producción en `4b43995` (PR #85, publicado y en verde). **Informe de la auditoría entregado el 5/12** (`docs/oficina/2026-11-27-auditoria-web.md`, con Word). **Checkpoint para retomar (10/12): `cerebro/traspaso-sesion-2026-12-10.md`**: 7 paquetes nuevos (Jarvis, cifras, Cerebro, bots, captados, chats y plantillas) hechos y respaldados en `docs/plan-0512/respaldo/`; falta integrar, arreglar hallazgos, build, migraciones y publicar. Sin hacer por dos cortes de límite de uso: clics de Chats, seguridad y segunda opinión de diseño. **Ojo: la prueba de formularios dejó el contacto de la marca de Autos, Marketing y Coberturas solo con WhatsApp (5/12 00:30 UTC); hay que revisarlo**: 298 hallazgos, 1 crítico y 31 graves; 27 de esos 32 arreglados en la rama `claude/great-meitner-w1idrk` (PR en borrador 86), con 1.035 pruebas. **Nada publicado.** | Rehacer A2 y A4 y seguir el plan; la auditoría web (rama `integracion/rediseno-2211`) tiene 228 hallazgos de navegador y 93 de código para priorizar. Auditoría: Revisión de los arreglos por otro modelo y OK de los dueños para publicar la tanda 0. Después: cifras de campaña (W021), Cerebro con datos vivos (W070), «Reabrir con plantilla» y usos de Gemini fuera del tope (K001). |
+| Oficina | Publicada el 27/11: alcance libre, colas, Gemini con 3 respuestas y juez, contexto del cerebro y de los mapas. **05/12 conectada:** el dueño cargó `OFICINA_DISPARO_URL` y `OFICINA_DISPARO_TOKEN` en Vercel y redeployó; primer arranque real 05/12 12:07 (hora AR), estado «terminado» en `oficina_arranques`; la tarea pendiente quedó «lista» a las 12:09. Con 0 tareas en la mesa el botón «Arrancar ahora» queda apagado (por diseño). **Decisión de Claude (05/12):** lo de Gemini sigue pasando por el repaso de Claude **05/12 en preparación:** «Ver video de los cambios» dentro de cada tarea con resultado: Gemini escribe el guion (menú real donde cambia, pantalla antes y después, para qué sirve), con plan B sin Gemini; voz del navegador gratis | Mostrarle la vista previa al dueño y subir con su OK; que el botón «Arrancar ahora» explique por qué está apagado |
+| Llamada al captado (05/12) | **Publicado y habilitado el 05/12**: migración 0653 aplicada y comprobada en la base; código en main (`edc22e40`, PR #102) y plantillas en main (`c7191bbf`, PR #103), Vercel en verde. Al captar se crea la cita «llamada», sale el menú Lunes a Viernes + mañana/tarde y los recordatorios (día antes y 1 h antes). Respaldos `respaldo/main-20261205-1538` y `-1551` | Los dueños suben `docs/llamada-captado/plantillas-recordatorio-llamada.json` en Redes › Plantillas (Claude solo puede mirar el panel). Hasta que Meta las apruebe, el recordatorio por Meta con la ventana cerrada queda «a revisar». Ver el primer captado real en la base |
+| Jarvis | A2 perdida (ver Panel) | Rehacer con revisión |
+| Plata | Gemini contado por tokens (así mide el tope): noviembre unos USD 3,10; diciembre, en 4 días, unos USD 0,80 (143 turnos, todos con tokens). El aviso del 80 % sí mide; la columna `costo_usd` está vacía porque el precio se aplica en el servidor. Lo que no se cuenta: audios, criterio del seguimiento, análisis de Marketing, limpieza, asistente y llamadas cortadas por tiempo | Registrar esos usos y frenarlos con el tope (en curso el 04/12) |
+| Landings | Las 4 mandan el formulario al CRM. Ninguna tiene GA4, GTM ni píxel cargados. Autos: «Agencia Kocos» corregido a «Automotores Kocos» en el PR #3 de `0km-kocos-agencia`, integrado a main el 05/12 (`cf26654`, Vercel en verde; respaldo `respaldo/main-20261205-1316`). Ninguna muestra dirección ni horarios | Preparar la medición (las variables las carga el dueño) |
+| Redes | Solo Instagram y Facebook. Reels de formato nuevo: unos 100 de alcance (techo de prueba de Meta); feed casi 0; 0 a 5 seguidores. El 29/11 el dueño rechazó los reels («genéricos, sin gancho, sin guion, sin alma… la voz es muy lenta») y pausó la fábrica; lo programado en Metricool hasta el 07/12 **sale**: «dejá salir lo de Metricool». VITA: 15 piezas pendientes al 04/12, la última el 07/12. **Desde el 08/12 ninguna de las 4 marcas tiene nada programado** (comprobado el 04/12) | No producir. Primero preguntarle referencias que le gusten, presupuesto para probar y qué marca va primero; después, un reel modelo de VITA con guion aprobado por él |
+| Cerebro | 29/11: en main (PR #84) y ajustado el mismo día según el dueño. Núcleo que arranca solo (esta hoja, `DUENO.md`, `ORDENES.md`), mensajes del dueño guardados en `conversaciones/`, controles que consultan (no prohíben), respaldo automático de main antes de subir y memoria que se recarga sola al abrir | Al abrir: destilar mensajes nuevos al perfil; si pasaron 24 h, nueva lectura del negocio. **05/12:** el script de arranque del entorno de la nube registra los ganchos con la ruta del repo, así corren aunque la sesión abra fuera (probado en sesión nueva en este contenedor; falta verlo en un contenedor nuevo). Si un día no corren, cargar el núcleo a mano |
+
+Pendientes de los dueños: reconectar Wasender de Civil y Marketing (QR; Autos ya está conectada), revisar el permiso de la línea de Marketing en Meta, cargar las variables del disparo de la Oficina y cambiar el código de ingreso, y decidir qué hacer con las 3 incidencias de amenaza legal abiertas en Jurídico.
+
+Detalle: `07-estado-verificado.md` (foto del 20/11), `08-pendientes-y-plan.md` y `HISTORIA.md` › Aprendido del negocio.
+
+## 10/12 22:40 · frente principal (lo más nuevo arriba)
+| Frente | Estado |
+|---|---|
+| Integración del plan (7 paquetes) | Corriendo (Workflow `wf_aad81b71-3d3`): ya fusionó chats, plantillas, cifras, jarvis y captados en `p5/integracion` |
+| Urgentes de producción | En el guion: Oficina liviana, caché de cifras, freno por Meta 131049, aviso Gemini sin crédito |
+| Gemini | Sin crédito prepago desde el 05/12 (402): lo cargan los dueños |
+| Jurídico | Orden nueva: una línea (Civil) cuyo agente sabe también Penal; **0666 no se aplica** |
+| Jarvis | El dueño dice que «anda pésimo»: causas vistas = Gemini 402 y «tiempo agotado» al redactar el parte (41 veces) |
+| Migraciones | Esperan: 1 campaña enviando (Coberturas «3000D Base Fría») |
+
+### Oficina · decisiones del 11/12 (a pedido del dueño: «miralo y aprobalo o cerralo»)
+- Aprobadas (9): menús y Ctrl+K, captado con prueba, tutorial, Hoy compacto (ya publicados); y como plan: bot VITA, bot Marketing, fríos VITA, fríos Marketing, SEO landing VITA. Aprobar no aplica nada: campañas y publicidad las lanzan los dueños.
+- Cerradas con motivo (3, nada borrado): auditoría de accesibilidad del 30/11 (superada por las del 11/12), entrada 3D y Cerebro (ya publicados).
+- Quedan esperando (12): muestras de contenido VITA (necesita su «este sí», orden 6); 10 borradores de Gemini sin repasar = los consejos de 20 que faltan (Coberturas, Autos, SEO Marketing, muestras Marketing); y la orden nueva f8b94b9c «poder cargar créditos a Gemini con autorización nuestra» (sin repasar; Google no deja cargar saldo por programa: lo viable es subir el tope interno con su OK y un enlace a la facturación de Google).
+
+### Publicado 11/12 tarde
+| Versión main | Qué | Respaldo |
+|---|---|---|
+| 6a1f34b3 (READY) | Diseño Emil (10 arreglos), Oficina sin caídas (barrera + WebGL + GPU), fechas en hora AR (#418), VITA: no se cierran charlas sin respuesta, cierres claros/bajas por último mensaje de la persona (25 se cierran en la próxima vuelta), bot no vuelve a vender ante cierre, campañas Meta siguen al otro día tras el tope, aviso de retenidos | respaldo/main-20261211-1351 |
+| db08c6e3 | Cerebro funcional: tarjetas oscuras con cifras de una sola fuente; 3D opcional apagado | respaldo/main-20261211-1401 |
+En curso: Claude en el panel (orden 19, rama p6/claude); siguen la tanda de interfaces (aviso único, Salud en el menú, Chats/Contactos/Hoy) y velocidad.
+| 0eededd0 (READY) | Claude en el panel (orden 19): /claude con modelo y esfuerzo, interruptor en Jarvis, Oficina y Cerebro; migración 0700 aplicada; clave cargada y comprobada (13 modelos desde la API, gasto del mes medido, tope USD 100) | respaldo/main-20261211-1409 |
+
+**PUNTO DE RETORNO · 11/12 ~14:50 UTC (límite de uso; se libera 18:10 UTC):**
+- Publicado en main con respaldo: `3d361013` (botón Claude Code + bloque Uso; respaldo/main-20261211-1437, Vercel READY) y `3e1b3082` (Claude Code dentro del panel en /claude-code; respaldo/main-20261211-1444; verificar READY). Migración 0702_claude_code APLICADA en producción.
+- Orden nueva: Jarvis con Claude de respaldo cuando Gemini falla (ORDENES 19). Falta programarlo.
+- Cortados por el límite (retomar con SendMessage o relanzar): chat de Claude con más funciones y diseño (rama p6/claude2, brief en reviews/brief-diseno-claude-2026-12-11.md), revisión de diseño (reviews/design-review-2026-12-11.md), auditoría de accesibilidad de todo el panel (reviews/accesibilidad-2026-12-11.md).
+- Revisión del ingeniero senior lista en rama p6/senior (`8f84ced3`, .10x/decisions/senior-engineer/panel-trabajo-diario.md): arreglos 1–7 por hacer (derivar en un paso, devolver al bot tras corte de Gemini, responder rápido, Oficina en «Para tu OK», contador por rubro, filtro Penal, falla del interruptor de IA).
+- Luego: 0691 (con OK), artefactos, consejos de 20, landings con investigación, repetir auditoría completa, mapas graphify.
+
+- **Orden 22 (11/12) · núcleo común del Cerebro, en la rama `p7/nucleo`.** Jarvis, el chat Claude, el agente, Claude Code, la Oficina y la empresa leen el mismo contexto (`contextoDelCerebro`) y anotan en una bitácora común. El Cerebro muestra «Lo que hizo cada uno». Falta: aplicar la 0709, que la aplican los dueños; tocar «Preparar agente»; y publicar. Detalle en `nucleo-comun.md`.
+
+## Punto de retorno · 11/12 19:20 UTC
+- **Publicado en main:** `08cb5046`, con respaldos `respaldo/main-20261211-1848` y el siguiente. Incluye el estilo del 22/11 reversionado, el chat Claude completo y el retoque del Cerebro. Vercel READY: `fd11d1d6` comprobado. Capturas sin errores de página.
+- **Base:** la 0703 (funciones del chat Claude) quedó **aplicada** con el OK del dueño («si aplica, anda aplicando todo»).
+- **Agentes trabajando, en worktrees de /home/user/p6:**
+  - `agente`: chat Claude con acceso total (Managed Agents), botón «Preparar agente», Gemini y tools del panel. Migración 0704 sin aplicar.
+  - `empresa`: motor de la Oficina (Director, pisos, turnos con cupo y latido por pg_cron). Migración 0705 sin aplicar. Arranca apagada.
+  - `edificio`: escena por pisos en ultra HD más la auditoría.
+- **Después:**
+  1. Revisar cada rama, sumarla, correr los 5 controles y publicar.
+  2. Aplicar la 0704 y la 0705: el dueño ya autorizó aplicar todo.
+  3. Apretar «Preparar agente» y probar en vivo.
+  4. Prender la empresa con cupo, después de una prueba.
+  5. Mandar el informe con capturas.
+- **Pendiente para decidir:** el token `--d-acento-texto` queda cerca de 3:1 en oscuro, debajo de AA (lo detectó el agente de estilo).
+
+## Punto de retorno · 11/12 noche · Claude Code del panel (rama `claude-panel/20261211-f55f90`)
+
+Sigue el traspaso `cerebro/traspaso-panel-2026-12-11.md`. Desde el panel solo se leen y escriben archivos de esta rama: no se corren comandos ni pruebas, no se lanzan subagentes ni la Oficina, no se abren `p7.bundle` ni los `.tgz`, y no se toca la base ni Vercel. **Nada de esta rama está publicado.**
+
+| Qué | Estado comprobado leyendo la rama |
+|---|---|
+| Un solo botón «Claude» (pedido de las 16:42) | Implementado en la rama: el menú y /perfiles muestran un solo «Claude». «Claude Code del panel» y «Abrir en claude.ai/code» están en el menú «⋯» de /claude y de /claude-code, y siguen en Ctrl+K. No probado en pantalla |
+| Pantalla única de Claude | Implementada en la rama (`modos-claude.tsx`, `chat-claude.tsx`, `agente-claude.tsx`): sin pestañas arriba; «Agente» o «Chat» se elige adentro de la caja, al lado del modelo; la lista de la izquierda muestra las sesiones del agente y los chats; si el agente no está listo, cae sola al chat y avisa por qué. Compila en la vista previa (commit `beb6714`). No vista en pantalla y pruebas unitarias sin correr |
+| `profile_metrics` y el conteo «esperan» en paralelo (auditoría C7) | Implementado en la rama (`src/lib/metrics.ts`, `src/lib/cifras/metricas-esperan.ts`) con prueba escrita y no corrida (`tests/unitarias/cifras-metricas-esperan.test.ts`) |
+| `docs/traspaso-1112/rendimiento.diff` | Ya aplicado: es ese mismo cambio |
+| `docs/traspaso-1112/servidor.diff` | **No aplicar suelto.** Pasa un tercer argumento («en_vivo») a `chequearTopeGemini`, que en esta rama recibe dos: rompe la compilación. La firma nueva quedó en `p7.bundle` |
+| `interfaz.diff`, la tabla de funciones perdidas y `reviews/full-audit-noche/` | No están en el repo |
+| Arreglos del servidor que sí están en el código | Seguimiento por `llamarGemini` con tope (C1), formulario con franja horaria y tope por persona (C4), ficha en palabras (crítico 6) |
+| Migración 0705 (empresa de la Oficina) | Leída: repetible, con RLS, sin permisos para anon y sin borrados. Si falta `crm_cron_secret` en Vault crea las tablas pero no programa el latido (la misma traba de la 0691). Aplicarla es de los dueños |
+
+Qué sigue, en este orden: 1) pantalla única de Claude; 2) funciones perdidas (los componentes que nadie importa); 3) rendimiento (chat cada 5 s, `campaign_metrics`, latido); 4) lo que falte del servidor, comprobando antes cada punto contra el código; 5) núcleo del Cerebro (orden 22, migración 0709 escrita y sin aplicar). Lo de `p7.bundle` y los `.tgz` solo se recupera con git: lo hace la sesión de la nube o los dueños.
+
+**Camino propuesto al dueño (11/12 noche, después de que se perdió el chat del panel):** tiene Claude Code abierto en su PowerShell y pidió un pedido para pegar ahí. Esa sesión recupera `p7.bundle`, los `.diff` y los `.tgz`, sube las ramas `p7/*` a GitHub y arma `p7/integracion` a partir de esta rama, con los 5 controles después de cada suma. No publica a main, no aplica migraciones y no toca Vercel ni la base sin que el dueño se lo pida ahí. Mientras esa sesión trabaja, desde el panel no se escribe código en esta rama, para no pisarse. Si no puede usarla por el límite de uso, el panel sigue a mano con el paso 1. **Estado al cierre de la vuelta (11/12, más tarde):** el dueño avisó que en PowerShell no tiene uso, así que el panel siguió a mano. Una compilación de la vista previa falló con la pantalla única a medio hacer; la causa más probable (el panel no ve el registro de Vercel) es que `modos-claude.tsx` mandaba datos que el chat y el agente todavía no recibían. Con eso completado, el commit `beb6714` compiló bien en Vercel. Del orden de arriba, el paso 1 está hecho en la rama y falta verlo en pantalla; sigue el paso 2. Las pruebas unitarias no se corrieron (el panel no puede) y las verificaciones de la rama solo muestran la compilación de Vercel, no las pruebas. Visto de paso y sin tocar: `next.config.mjs` manda `Permissions-Policy` con `microphone=()`, que puede estar bloqueando el botón «Dictar» del chat de Claude; hay que probarlo en un navegador antes de cambiar nada.

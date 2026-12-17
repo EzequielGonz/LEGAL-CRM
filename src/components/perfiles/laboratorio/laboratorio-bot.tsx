@@ -176,7 +176,7 @@ export function LaboratorioBot({ nombres, id }: { nombres: Record<string, string
                   etiqueta="Volver a la anterior"
                   peligro
                   aviso={<p>El bot de {nombrePerfil} deja la v{vigente} y vuelve a la versión que regía antes del último cambio. {AVISO_REAL}</p>}
-                  alConfirmar={() => hacer(async () => (await pedir({ accion: "volver_atras", id: paraVolver.id, confirmado: true }), "Listo: volvió a la versión anterior."))}
+                  alConfirmar={() => hacer(async () => (await pedir({ accion: "volver_atras", id: paraVolver.id, confirmado: true, perfil }), "Listo: volvió a la versión anterior."))}
                 />
               </div>
             )}
@@ -224,37 +224,18 @@ function TarjetaVersion({ v, perfil, nombrePerfil, cubreTodos, bloqueado, hacer 
       {v.descripcion && <p className="mt-1 text-sm text-slate-700">{v.descripcion}</p>}
       <p className="mt-1 text-xs text-slate-600">Modelo: {v.modelo ? modeloEnPalabras(v.modelo).nombre : "el de siempre"}</p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" className={BTN} disabled={sim.estado === "corriendo"} onClick={() => sim.correr({ rubros: [perfil], version: v.version })}>
-          {sim.estado === "corriendo" ? "Probando…" : "Probar"}
+        {/* 12/12: «Probar» corre la batería completa del perfil contra la versión que rige, y solo se usa si gana
+            (regla del Cerebro, la controla el servidor). «Usar en los 4 perfiles» se retiró: rubros separados,
+            cada perfil decide con su propia batería. */}
+        <button type="button" className={BTN} disabled={sim.estado === "corriendo" || v.rige} onClick={() => sim.correr({ rubros: [perfil], version: v.version, comparar_con_activa: true })}>
+          {sim.estado === "corriendo" ? "Probando…" : "Probar contra la activa"}
         </button>
-        {!v.rige && v.nueva && (
+        {!v.rige && v.nueva && sim.estado === "listo" && sim.id && (
           <Confirmar
-            etiqueta="Usar en este perfil"
+            etiqueta="Usar en este perfil si ganó"
             deshabilitado={bloqueado}
-            aviso={<p>El bot de {nombrePerfil} pasa a responder con «{v.nombre}». {AVISO_REAL}</p>}
-            alConfirmar={() => hacer(async () => (await pedir({ accion: "aplicar_version", perfil, version: v.version, confirmado: true }), `Listo: ${nombrePerfil} usa «${v.nombre}».`))}
-          />
-        )}
-        {v.nueva && cubreTodos && (
-          <Confirmar
-            etiqueta="Usar en los 4 perfiles"
-            peligro
-            deshabilitado={bloqueado}
-            aviso={<p>Los bots de los cuatro perfiles pasan a responder con «{v.nombre}». {AVISO_REAL}</p>}
-            alConfirmar={() =>
-              hacer(async () => {
-                const hechos: string[] = [];
-                for (const r of RUBROS) {
-                  try {
-                    await pedir({ accion: "aplicar_version", perfil: r, version: v.version, confirmado: true });
-                    hechos.push(r);
-                  } catch (e) {
-                    throw new Error(`${hechos.length ? `Se aplicó en ${hechos.length} perfil(es). ` : ""}En ${r} no se pudo: ${(e as Error).message}`);
-                  }
-                }
-                return `Listo: los cuatro perfiles usan «${v.nombre}».`;
-              })
-            }
+            aviso={<p>Si «{v.nombre}» ganó la batería contra la versión activa, el bot de {nombrePerfil} pasa a responder con ella; si no ganó, no se aplica. {AVISO_REAL}</p>}
+            alConfirmar={() => hacer(async () => (await pedir({ accion: "aplicar_version", perfil, simulacion: sim.id, confirmado: true }), `Listo: ${nombrePerfil} usa «${v.nombre}».`))}
           />
         )}
       </div>
@@ -474,7 +455,7 @@ function Probar({ perfil, resumen, biblioteca, modelos, vigente, bloqueado, hace
                 <span>
                   En curso: «{p.campana}» con v{p.version}, {p.porcentaje} de cada 100 charlas.
                 </span>
-                <Confirmar etiqueta="Cortar la prueba" peligro aviso={<p>Todas las charlas de la campaña vuelven a la versión de siempre.</p>} alConfirmar={() => hacer(async () => (await pedir({ accion: "cortar_ab", id: p.id }), "Listo: la prueba se cortó."))} />
+                <Confirmar etiqueta="Cortar la prueba" peligro aviso={<p>Todas las charlas de la campaña vuelven a la versión de siempre.</p>} alConfirmar={() => hacer(async () => (await pedir({ accion: "cortar_ab", id: p.id, perfil }), "Listo: la prueba se cortó."))} />
               </li>
             ))}
           </ul>
@@ -557,7 +538,7 @@ function RolPuntual({ perfil, resumen, biblioteca, hacer }: { perfil: Rubro; res
               <span>
                 Rol «{a.rol ?? "sin rol"}» {a.base ? `con la base «${a.base}»` : a.campana ? `en la campaña «${a.campana}»` : "en el perfil"}.
               </span>
-              <Confirmar etiqueta="Volver a la anterior" peligro aviso={<p>Vuelve lo que había antes de aplicar este rol.</p>} alConfirmar={() => hacer(async () => (await pedir({ accion: "volver_atras", id: a.id, confirmado: true }), "Listo: volvió a lo anterior."))} />
+              <Confirmar etiqueta="Volver a la anterior" peligro aviso={<p>Vuelve lo que había antes de aplicar este rol.</p>} alConfirmar={() => hacer(async () => (await pedir({ accion: "volver_atras", id: a.id, confirmado: true, perfil }), "Listo: volvió a lo anterior."))} />
             </li>
           ))}
         </ul>

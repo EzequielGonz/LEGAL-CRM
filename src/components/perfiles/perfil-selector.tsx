@@ -9,9 +9,14 @@ import { variablesAcento } from "@/lib/acento";
 import { LogoPerfil } from "@/components/ui/logo-perfil";
 import { Icono } from "@/components/ui/icono-seccion";
 import { pedirConfirmacion } from "@/components/ui/dialogo-confirmar";
+import { mensajeDeError } from "@/lib/errores-ui";
+import { cantidad } from "@/lib/textos/pantalla";
 
-/** La vista previa se vuelve a pedir al servidor cada 20 s (pestaña visible) y al abrir la pantalla. */
-const POLL_MS = 20000;
+/**
+ * La vista previa se vuelve a pedir al servidor cada 60 s (pestaña visible) y al abrir la pantalla.
+ * 05/12 (velocidad): antes cada 20 s, y cada pedido recalculaba las cifras de los cuatro perfiles.
+ */
+const POLL_MS = 60000;
 
 export interface MarcaTarjeta {
   nombre: string;
@@ -130,7 +135,7 @@ export function EditarPerfil({ p, marca, onCerrar, onGuardado }: { p: PerfilStat
       onGuardado({ nombre, logo: d.logo ?? null, acento: usarColor ? color : null }, interno);
       onCerrar();
     } catch (err) {
-      setError((err as Error).message);
+      setError(mensajeDeError(err, "No se pudo guardar. Probá de nuevo."));
     } finally {
       setGuardando(false);
     }
@@ -194,7 +199,7 @@ export function EditarPerfil({ p, marca, onCerrar, onGuardado }: { p: PerfilStat
           </label>
           <input type="color" value={color} disabled={!usarColor} onChange={(e) => setColor(e.target.value)} className="h-9 w-14 cursor-pointer rounded-md border border-slate-300 p-0.5 disabled:opacity-40" aria-label="Color de acento" />
         </div>
-        {error && <p className="mt-4 text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
         <div className="mt-6 flex justify-end gap-2">
           <button type="button" onClick={onCerrar} className="btn-suave">
             Cancelar
@@ -210,17 +215,19 @@ export function EditarPerfil({ p, marca, onCerrar, onGuardado }: { p: PerfilStat
 
 /**
  * Vista previa en vivo de los perfiles (teléfono y computadora): se vuelve a
- * pedir al abrir y cada 20 s con la pestaña visible, y permite pausar la campaña en curso.
+ * pedir al abrir y cada 60 s con la pestaña visible, y permite pausar la campaña en curso.
  */
 export function usePerfilesEnVivo<C = unknown>(initial: PerfilStats[], opciones: { cifras?: C } = {}) {
   const [perfiles, setPerfiles] = useState(initial);
   const [cifras, setCifras] = useState<C | undefined>(opciones.cifras);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [avisoError, setAvisoError] = useState(false);
   const conCifras = opciones.cifras !== undefined;
 
-  const refrescar = useCallback(async () => {
+  const refrescar = useCallback(async (fresco = false) => {
     try {
-      const res = await fetch(`/api/perfiles/estado${conCifras ? "?cifras=1" : ""}`, { cache: "no-store" });
+      const qs = [conCifras ? "cifras=1" : "", fresco ? "fresco=1" : ""].filter(Boolean).join("&");
+      const res = await fetch(`/api/perfiles/estado${qs ? `?${qs}` : ""}`, { cache: "no-store" });
       if (!res.ok) return;
       const data = (await res.json()) as { perfiles: PerfilStats[]; cifras?: C };
       if (Array.isArray(data.perfiles)) setPerfiles(data.perfiles);
@@ -260,12 +267,19 @@ export function usePerfilesEnVivo<C = unknown>(initial: PerfilStats[], opciones:
     if (!p.campana) return;
     const campana = p.campana;
     if (!(await pedirConfirmacion({ titulo: `¿Pausar la campaña «${campana.nombre}»?`, texto: "Deja de enviar hasta que la reanudes.", confirmar: "Pausar" }))) return;
-    const res = await fetch(`/api/campaigns/${p.campana.id}/pause`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ motivo: "Pausada desde la pantalla de perfiles" }) });
-    setAviso(res.ok ? `Campaña «${p.campana.nombre}» pausada.` : "No se pudo pausar la campaña.");
-    refrescar();
+    try {
+      const res = await fetch(`/api/campaigns/${campana.id}/pause`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ motivo: "Pausada desde la pantalla de perfiles", perfil: p.slug }) });
+      setAvisoError(!res.ok);
+      setAviso(res.ok ? `Campaña «${campana.nombre}» pausada.` : "No se pudo pausar: la campaña puede seguir enviando. Probá de nuevo.");
+    } catch {
+      setAvisoError(true);
+      setAviso("No se pudo pausar: la campaña puede seguir enviando. Revisá la conexión y probá de nuevo.");
+    }
+    // 10/12: pide el estado sin la copia guardada, así la tarjeta no sigue diciendo «Campaña en curso».
+    refrescar(true);
   }
 
-  return { perfiles, setPerfiles, cifras, aviso, pausar };
+  return { perfiles, setPerfiles, cifras, aviso, avisoError, pausar };
 }
 
 /**
@@ -277,14 +291,14 @@ export function usePerfilesEnVivo<C = unknown>(initial: PerfilStats[], opciones:
  */
 export function PerfilSelector({ perfiles: initial, marcas: marcasIniciales, modo = "telefono" }: { perfiles: PerfilStats[]; marcas: Partial<Record<SlugPerfil, MarcaTarjeta>>; modo?: "pc" | "telefono" }) {
   const router = useRouter();
-  const { perfiles, setPerfiles, aviso, pausar } = usePerfilesEnVivo(initial);
+  const { perfiles, setPerfiles, aviso, avisoError, pausar } = usePerfilesEnVivo(initial);
   const [marcas, setMarcas] = useState(marcasIniciales);
   const [editando, setEditando] = useState<string | null>(null);
 
   return (
     <div>
       {aviso && (
-        <p role="status" className="mb-4 rounded-xl bg-white px-4 py-3 text-sm text-slate-800 shadow-sm ring-1 ring-slate-200">
+        <p role={avisoError ? "alert" : "status"} className="mb-4 rounded-xl bg-white px-4 py-3 text-sm text-slate-800 shadow-sm ring-1 ring-slate-200">
           {aviso}
         </p>
       )}
@@ -294,7 +308,8 @@ export function PerfilSelector({ perfiles: initial, marcas: marcasIniciales, mod
           const original = marcaDe(slug);
           const m = marcas[slug] ?? { nombre: original.nombre, logo: null, acento: null };
           const estilo = (variablesAcento(m.acento) ?? undefined) as React.CSSProperties | undefined;
-          const pendientes = p.accion.sin_derivar + p.accion.humano;
+          // 06/12: si «esperan respuesta» no se pudo leer, no se dice «Todo al día».
+          const pendientes = p.accion.humano === null ? null : p.accion.sin_derivar + p.accion.humano;
           return (
             <li key={p.id} data-tema={slug} style={estilo} className="tarjeta-perfil group relative overflow-hidden rounded-3xl border border-slate-200 !bg-white shadow-sm transition-shadow hover:shadow-md">
               <span className="absolute inset-x-0 top-0 h-1 bg-gold-500" aria-hidden="true" />
@@ -318,8 +333,12 @@ export function PerfilSelector({ perfiles: initial, marcas: marcasIniciales, mod
                 </div>
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {p.accion.sin_derivar > 0 && <Chip tono="urgente">{p.accion.sin_derivar === 1 ? "1 captado sin derivar" : `${p.accion.sin_derivar} captados sin derivar`}</Chip>}
-                  {p.accion.humano > 0 && <Chip tono="urgente">{p.accion.humano === 1 ? "1 pide una persona" : `${p.accion.humano} piden una persona`}</Chip>}
-                  {(p.recibidos24h ?? 0) > 0 && <Chip tono="info">{p.recibidos24h} mensaje(s) hoy</Chip>}
+                  {p.accion.humano === null ? (
+                        <Chip tono="info">— esperan respuesta (no se pudo contar)</Chip>
+                      ) : p.accion.humano > 0 ? (
+                        <Chip tono="urgente">{p.accion.humano === 1 ? "1 espera respuesta" : `${p.accion.humano} esperan respuesta`}</Chip>
+                      ) : null}
+                  {(p.recibidos24h ?? 0) > 0 && <Chip tono="info">{cantidad(p.recibidos24h, "mensaje")} hoy</Chip>}
                   {p.campana && <Chip tono={p.campana.estado === "en_curso" ? "ok" : "info"}>Campaña {ESTADO_CAMPANA[p.campana.estado] ?? p.campana.estado}</Chip>}
                   {(p.programadas ?? 0) > 0 && <Chip tono="info">{p.programadas} publicaciones programadas</Chip>}
                   {pendientes === 0 && !(p.recibidos24h ?? 0) && <Chip tono="ok">Todo al día</Chip>}

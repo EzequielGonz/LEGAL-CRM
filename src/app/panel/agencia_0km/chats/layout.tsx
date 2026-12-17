@@ -16,7 +16,7 @@ export default function ChatsLayout({ children }: { children: React.ReactNode })
       <Suspense fallback={null}>
         <ConversationList perfil="agencia_0km" />
       </Suspense>
-      <div className="min-w-0 flex-1">{children}</div>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
     </div>
   );
 }

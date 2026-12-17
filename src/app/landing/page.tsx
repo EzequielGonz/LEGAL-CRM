@@ -4,6 +4,8 @@ import { useState } from "react";
 import clsx from "clsx";
 
 export default function LandingPage() {
+  // 05/12: es el TEMA de la consulta. Jurídico tiene una sola línea (Civil): si elige «Penal», el servidor
+  // la guarda en Civil con «Tipo: Consulta penal» (ver normalizarLead).
   const [area, setArea] = useState<"civil" | "penal">("civil");
   const [form, setForm] = useState({ full_name: "", phone: "", email: "", consulta: "" });
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
@@ -63,10 +65,11 @@ export default function LandingPage() {
           onSubmit={handleSubmit}
           className="w-full max-w-md flex-1 rounded-2xl bg-white p-6 text-slate-900 shadow-xl md:p-8"
         >
-          <div className="mb-4 flex rounded-lg bg-slate-100 p-1 text-sm font-medium">
+          <div role="group" aria-label="Tipo de consulta" className="mb-4 flex rounded-lg bg-slate-100 p-1 text-sm font-medium">
             <button
               type="button"
               onClick={() => setArea("civil")}
+              aria-pressed={area === "civil"}
               className={clsx(
                 "flex-1 rounded-md py-2 transition",
                 area === "civil" ? "bg-white shadow text-civil" : "text-slate-500"
@@ -77,6 +80,7 @@ export default function LandingPage() {
             <button
               type="button"
               onClick={() => setArea("penal")}
+              aria-pressed={area === "penal"}
               className={clsx(
                 "flex-1 rounded-md py-2 transition",
                 area === "penal" ? "bg-white shadow text-penal" : "text-slate-500"

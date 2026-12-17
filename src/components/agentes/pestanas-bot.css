@@ -1,0 +1,25 @@
+/* 05/12 · Pestañas de Bot IA. Panel clásico oscuro, tonos profundos, sin pastel; AA en oscuro y en claro. */
+.bot-pestanas__lista {
+  display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0.35rem;
+  border-radius: 0.9rem; border: 1px solid rgb(var(--borde, 148 163 184) / 0.35);
+  background: rgb(var(--superficie, 255 255 255) / 0.6);
+}
+.bot-pestanas__tab {
+  min-height: 44px; min-width: 44px; padding: 0 1rem; border-radius: 0.65rem; cursor: pointer;
+  border: 1px solid transparent; background: transparent; font-size: 0.92rem; font-weight: 500;
+  color: inherit; opacity: 0.86;
+  transition: background-color 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
+}
+.bot-pestanas__tab:hover { opacity: 1; border-color: rgb(var(--borde, 148 163 184) / 0.55); }
+.bot-pestanas__tab[aria-selected="true"] {
+  opacity: 1; font-weight: 650; color: #f4f6fb; background: #1b2233; border-color: #3a4766;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+.bot-pestanas__tab:focus-visible, .bot-pestanas__panel:focus-visible {
+  outline: 3px solid #6f86ff; outline-offset: 2px;
+}
+.bot-pestanas__panel { margin-top: 1rem; border-radius: 0.75rem; }
+.bot-pestanas__ayuda { margin: 0 0 1rem; font-size: 0.9rem; opacity: 0.85; }
+@media (prefers-reduced-motion: reduce) {
+  .bot-pestanas__tab { transition: none; }
+}

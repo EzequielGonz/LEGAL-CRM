@@ -1,3 +1,4 @@
+import { lineaAvisoRama } from "@/lib/juridico/rama-penal";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { enviarAvisoInterno } from "@/lib/wasender/avisos";
 import { normalizePhoneAR } from "@/lib/phone";
@@ -190,7 +191,8 @@ export async function notifyAdminOfQualifiedIntake(contactId: string) {
   const messageBody = [
     "✅ CASO CERRADO (cuestionario completado)",
     "",
-    `Área: ${area.toUpperCase()}`,
+    // Orden 18 (10/12): la consulta penal que entró por Civil se avisa marcada para derivarla al abogado penal.
+    [`Área: ${area.toUpperCase()}`, lineaAvisoRama(contact.qualification_data ?? {})].filter(Boolean).join("\n"),
     "",
     "Nombre:",
     contact.full_name ?? "(no informado)",

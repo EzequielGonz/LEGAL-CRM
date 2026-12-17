@@ -12,6 +12,7 @@ import {
   enmascararTelefono,
   celdaDeEjemplo,
   fuenteDePropuesta,
+  ROTULO_ORIGEN_ANTERIOR,
   puedeAdoptarBase,
   lanzamientoVencido,
   nombreParte,
@@ -127,6 +128,9 @@ test("asistente general: una base existente se adopta solo si es de esta propues
   assert.deepEqual(puedeAdoptarBase({ ...propia, source_label: "Otra carga" }, propuesta, 100), { ok: false, motivo: "ajena" }, "de otra carga: no se adopta");
   assert.deepEqual(puedeAdoptarBase({ ...propia, created_at: "2026-11-15T11:00:00Z" }, propuesta, 100), { ok: false, motivo: "ajena" });
   assert.ok(VENCE_PASO_MS > 60_000, "un paso tomado no vence antes de que termine la ruta (60 s)");
+  // 06/12: lo nuevo dice Jarvis; una base cargada antes con el rótulo viejo se sigue adoptando.
+  assert.match(fuenteDePropuesta(propuesta.id), /^Creada desde Jarvis \(los cuatro perfiles\)/);
+  assert.deepEqual(puedeAdoptarBase({ ...propia, source_label: fuenteDePropuesta(propuesta.id, ROTULO_ORIGEN_ANTERIOR) }, propuesta, 100), { ok: true });
 });
 
 test("asistente general: repetidos entre planillas", () => {
@@ -267,7 +271,7 @@ test("asistente general: pasos del plan (reintentar no repite lo hecho)", () => 
 });
 
 test("asistente general: la migración permite cada tipo de propuesta", () => {
-  const sql = readFileSync("supabase/migrations/0633_asistente_laboratorio_simple.sql", "utf8");
+  const sql = readFileSync("supabase/migrations/0685_jarvis_reabrir_plantilla.sql", "utf8");
   for (const t of TIPOS_ACCION) assert.ok(sql.includes(`'${t}'`), `falta ${t} en la migración`);
   assert.ok(!/\b(drop table|delete from|truncate)\b/i.test(sql), "la migración no borra");
 });
@@ -286,7 +290,8 @@ test("asistente general: las filas guardadas solo se leen por su identificador, 
 });
 
 test("asistente general: no escucha el evento del asistente de perfil ni lo monta (convive con el Laboratorio)", () => {
-  for (const f of ["src/components/asistente/asistente-general.tsx", "src/components/asistente/chat-asistente-general.tsx", "src/components/asistente/boceto-campanas.tsx"]) {
+  // 05/12: el acceso viejo se archivó en src/archivo/asistente-general/ (no se borra).
+  for (const f of ["src/archivo/asistente-general/asistente-general.tsx", "src/components/asistente/chat-asistente-general.tsx", "src/components/asistente/boceto-campanas.tsx"]) {
     const codigo = readFileSync(f, "utf8");
     assert.ok(!/crm:asistente|abrirAsistente|<AsistentePanel\b/.test(codigo), `${f} no debe abrir ni escuchar el asistente de perfil`);
   }

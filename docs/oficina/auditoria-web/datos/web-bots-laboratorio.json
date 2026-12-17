@@ -1,0 +1,561 @@
+{
+ "zona": "bots-laboratorio",
+ "auditoria": {
+  "zona": "bots-laboratorio",
+  "cobertura": "Navegador real sobre producción, solo lectura, dos pasadas (28/11 y 29/11) con los mismos scripts. Sin errores de JS ni 5xx en ninguna.\n\nABIERTO:\n- /laboratorio: las 4 pestañas de rubro a 1440; además 1024, teléfono y modo claro. Ejemplos de «Probar en un toque», «Calidad del rol», anillos, «Crear rol nuevo» con plantilla (sin guardar), «Usar en una campaña», «Pedir mejora», diálogo de «Archivar» (cerrado con Escape), «Comparar dos roles», «Publicar un agente» (solo los selectores), historial. «Ver el detalle técnico» → «Laboratorio del bot» interno en los 4 perfiles, «Ver comparativa», «Ver y editar contenido de v2».\n- Bot IA: /agentes (Jurídico) y /panel/{coberturas_medicas,agencia_0km,marketing}/agentes a 1440; Jurídico y Marketing también a 1024 y teléfono. «Más opciones» y sus 5 botones (solo abrir), «Pedir un cambio al bot» (abre Jarvis, cerrado con Escape).\n- /biblioteca-agentes en los 4 rubros, con y sin ?perfil=.\n- /comparacion-agentes sin parámetro, con uno válido y con uno inválido.\n- /asistente a 1440, 1024, teléfono y claro, y con ?pedido= (no se envió nada).\n- Cruces: /agentes con Marketing activo, /panel/marketing/agentes con Jurídico activo, /panel/juridico/agentes.\n\nNO CUBIERTO:\n- Todo lo que escribe: simular (el ayudante corta el POST, así que no se vio ninguna respuesta del bot), guardar ficha, crear/archivar/aplicar rol, publicar o asignar agente, crear versión, generar informe, correr evaluación, mandar algo a Jarvis, responder la propuesta pendiente.\n- No se abrió la base: de qué rubro es cada base de contactos y desde cuándo espera la propuesta de Jarvis quedan sin comprobar.\n- Modo claro: el Laboratorio quedó con fondo oscuro bajo la emulación del navegador; no se probó el interruptor del panel, así que no lo doy por hallazgo.\n\nInforme: /tmp/claude-0/-home-user/8c59649c-cc60-5c57-bbe5-216901928a02/scratchpad/aud-web/bots-laboratorio/informe.md. Capturas en /tmp/claude-0/-home-user/8c59649c-cc60-5c57-bbe5-216901928a02/scratchpad/aud-web/shots/ con prefijo bots-laboratorio-.\nSkills: no se cargó ninguna; se trabajó con Playwright, lectura del código en /home/user/crm-main y el cerebro (00 y 02).",
+  "hallazgos": [
+   {
+    "titulo": "El Laboratorio que cambia al bot real está escondido detrás de «Ver el detalle técnico»",
+    "gravedad": "alto",
+    "ruta": "/laboratorio",
+    "rubro": "los 4",
+    "que_pasa": "Se abrió /laboratorio y se recorrió la parte visible. Se esperaba encontrar ahí lo que cambia al bot. Las instrucciones («El bot de hoy»), las versiones, el modelo, la prueba en una campaña y el contenido de v2 solo aparecen tras «Ver el detalle técnico» y después «Laboratorio del bot». Arriba queda lo liviano: ejemplos, anillos, checklist.",
+    "certeza": "reproducido",
+    "archivo": "src/app/laboratorio/page.tsx:39-45",
+    "arreglo": "Subir instrucciones, versiones y prueba a la vista principal del rubro; bajar o archivar lo decorativo."
+   },
+   {
+    "titulo": "«Publicar un agente» no cambia quién responde",
+    "gravedad": "alto",
+    "ruta": "/laboratorio y Bot IA › Más opciones",
+    "rubro": "los 4",
+    "que_pasa": "Se abrió el bloque «Publicar un agente» y la Biblioteca. Se esperaba que publicar pusiera a responder a ese agente. Todos figuran «v1 · preparado», «Sin evaluación todavía. Sin asignación: no responde». Publicar exige una evaluación que el Laboratorio no ofrece, y el bot solo cambia si además hay una asignación activa. La fase se cerró el 25/10.",
+    "certeza": "sin comprobar: requiere acción",
+    "archivo": "src/components/laboratorio/laboratorio-herramientas.tsx:117-160; src/lib/ai-agent/agent.ts:315-320",
+    "arreglo": "Sacar el bloque del Laboratorio (archivarlo) o decir en pantalla que hoy no tiene efecto."
+   },
+   {
+    "titulo": "El «Agente principal», común a los 4 rubros, se ofrece para publicar o pausar desde la pestaña de cualquier rubro",
+    "gravedad": "alto",
+    "ruta": "/laboratorio › Publicar un agente",
+    "rubro": "los 4",
+    "que_pasa": "En cada pestaña se abrió el selector «Agente». Se esperaba ver solo el agente de ese rubro. En las cuatro aparece también «Agente principal», la base común. Un cambio hecho desde un rubro tocaría a los otros tres.",
+    "certeza": "reproducido",
+    "archivo": "src/components/laboratorio/laboratorio-herramientas.tsx:147",
+    "arreglo": "Quitar el principal de los selectores por rubro; manejarlo solo desde el nivel general."
+   },
+   {
+    "titulo": "Dos selectores de rubro en la misma pantalla que no se siguen",
+    "gravedad": "alto",
+    "ruta": "/laboratorio › detalle técnico › Laboratorio del bot",
+    "rubro": "los 4",
+    "que_pasa": "Con la pestaña de arriba en Jurídico se cambió el «Perfil» del laboratorio interno a Autos, Coberturas y Marketing. Se esperaba que la pestaña acompañara. Siguió en Jurídico las tres veces: se editan las instrucciones de un rubro con las cifras y roles de otro a la vista.",
+    "certeza": "reproducido",
+    "archivo": "src/app/laboratorio/page.tsx:39-43",
+    "arreglo": "Un solo selector de rubro para toda la pantalla, o el Laboratorio dentro de cada perfil."
+   },
+   {
+    "titulo": "«Calidad del rol» marca como incompletos los roles que están en uso",
+    "gravedad": "alto",
+    "ruta": "/laboratorio › Calidad del rol",
+    "rubro": "Jurídico, Coberturas, Autos",
+    "que_pasa": "Se miró el checklist en cada pestaña. Se esperaba un diagnóstico del bot. Los roles de Jurídico (en 8 campañas), Coberturas y Autos dan «1 de 4: falta saludo, falta pedir datos, falta no prometer»; Marketing da 4 de 4. El control busca palabras sueltas solo en el texto del rol y no mira la base general ni la ficha, donde están el saludo y los límites.",
+    "certeza": "reproducido",
+    "archivo": "src/lib/laboratorio/calidad-rol.ts:60-85",
+    "arreglo": "Evaluar el bot completo (base + ficha + rol) o sacar el checklist."
+   },
+   {
+    "titulo": "«Pedir mejora» de un rol queda anotado donde nadie lo ve",
+    "gravedad": "alto",
+    "ruta": "/laboratorio › Roles › Pedir mejora",
+    "rubro": "los 4",
+    "que_pasa": "Se abrió «Pedir mejora» (sin enviar). Dice «Queda anotado para que una persona lo revise». En el código el pedido se guarda, pero ninguna pantalla lista esos pedidos: solo hay envíos. En la misma pantalla hay otro botón, «Mejorar este rol con Jarvis», que va a otro lugar.",
+    "certeza": "sin comprobar: requiere acción",
+    "archivo": "src/components/laboratorio/laboratorio-simple.tsx:385-400; src/components/agentes/agentes-etapa3.tsx:236",
+    "arreglo": "Mandarlo directo a Jarvis o mostrar una bandeja de pedidos; dejar un solo botón."
+   },
+   {
+    "titulo": "El simulador simple de Jurídico prueba siempre el bot Civil",
+    "gravedad": "alto",
+    "ruta": "/laboratorio › Probá el bot",
+    "rubro": "Jurídico",
+    "que_pasa": "Se revisaron los controles del simulador. Se esperaba poder elegir Civil o Penal, como en «Probar el bot real» de Bot IA. No hay selector de área y el servidor toma la primera del perfil (civil). Penal no se puede probar desde el Laboratorio y la pantalla no lo avisa.",
+    "certeza": "reproducido",
+    "archivo": "src/app/api/laboratorio/simular/route.ts:35",
+    "arreglo": "Sumar el selector de área en Jurídico o decir en pantalla qué área responde."
+   },
+   {
+    "titulo": "Las cifras del bot no coinciden entre Bot IA y Laboratorio",
+    "gravedad": "alto",
+    "ruta": "/agentes, /panel/*/agentes y /laboratorio",
+    "rubro": "los 4",
+    "que_pasa": "Se compararon las dos pantallas. Jurídico: Bot IA dice 285 conversaciones y 26 captados; Laboratorio 119 atendidas y 18 captados (30 días); el tablero 66 (esta semana). Marketing: 271 y 7 contra 12 y 0. El puntaje de Bot IA usa todo el historial y no dice el período.",
+    "certeza": "reproducido",
+    "archivo": "src/components/agentes/puntaje-bots.tsx:45",
+    "arreglo": "Una sola cuenta con el período a la vista, igual en las dos pantallas."
+   },
+   {
+    "titulo": "El selector de modelo tiene unas 40 opciones con nombres repetidos",
+    "gravedad": "alto",
+    "ruta": "/laboratorio › Laboratorio del bot › Cambiar algo / Probar antes de usar",
+    "rubro": "los 4",
+    "que_pasa": "Se abrió el selector de modelo. Se esperaban 2 o 3 opciones claras. Hay unas 40: «Gemini 4» cuatro veces, «Gemini Rápido» tres, «Gemini» a secas dos. No se puede saber cuál se elige. La lista viene entera de la API de Gemini.",
+    "certeza": "reproducido",
+    "archivo": "src/lib/laboratorio/modelos.ts:22-30",
+    "arreglo": "Lista corta fija (2 o 3) con nombre y para qué sirve cada uno."
+   },
+   {
+    "titulo": "El Laboratorio no sigue al perfil activo",
+    "gravedad": "medio",
+    "ruta": "/laboratorio y /comparacion-agentes",
+    "rubro": "Marketing, Coberturas, Autos",
+    "que_pasa": "Con Marketing activo se abrió /laboratorio: abre en la pestaña de Jurídico. Después recuerda la última pestaña en el navegador, no el perfil. /comparacion-agentes sin parámetro manda a Bot IA de Jurídico aunque el perfil activo sea otro.",
+    "certeza": "reproducido",
+    "archivo": "src/components/laboratorio/laboratorio-simple.tsx:59,72; src/app/comparacion-agentes/page.tsx:7",
+    "arreglo": "Tomar el perfil activo como valor inicial en los dos lugares."
+   },
+   {
+    "titulo": "En «Probar conversación» de un rubro aparecen los casos de control de los otros tres",
+    "gravedad": "medio",
+    "ruta": "/panel/marketing/agentes › Más opciones › Probar conversación",
+    "rubro": "Marketing (mismo componente en los 4)",
+    "que_pasa": "Se abrió el selector «Caso de control» en Marketing. Lista 16 casos con códigos (W01…C18) y la mayoría son de Jurídico, Coberturas y Autos.",
+    "certeza": "reproducido",
+    "archivo": "src/components/agentes/agentes-etapa3.tsx:183-185",
+    "arreglo": "Filtrar los casos por el rubro del perfil y sacar los códigos."
+   },
+   {
+    "titulo": "Todo está duplicado entre Laboratorio y Bot IA",
+    "gravedad": "medio",
+    "ruta": "/laboratorio y Bot IA",
+    "rubro": "los 4",
+    "que_pasa": "Se contaron las funciones repetidas: cinco probadores (simulador simple, «Probar el bot real», «Probar conversación», «Probar antes de usar», evaluación), tres lugares para roles, dos para la ficha, dos para las instrucciones, dos asistentes (Jarvis y el del laboratorio) y tres «pedir mejora» que van a lugares distintos.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Dejar un lugar por función; el resto se archiva."
+   },
+   {
+    "titulo": "La frase «Todavía hay pocas charlas con alguna de las dos versiones» sale siempre",
+    "gravedad": "medio",
+    "ruta": "/laboratorio › Cómo anda el bot",
+    "rubro": "los 4",
+    "que_pasa": "Sale igual en los cuatro rubros, también en Jurídico con 119 charlas. La v1 ya no atiende, así que la comparación nunca va a juntar charlas y la frase no va a cambiar.",
+    "certeza": "reproducido",
+    "archivo": "src/lib/laboratorio/vista-simple.ts:73",
+    "arreglo": "Quitarla cuando hay una sola versión atendiendo."
+   },
+   {
+    "titulo": "«Otros proveedores de IA» está sin conectar y muestra el nombre de una variable del servidor",
+    "gravedad": "medio",
+    "ruta": "/laboratorio › Laboratorio del bot",
+    "rubro": "los 4",
+    "que_pasa": "El bloque dice que es para más adelante y muestra en pantalla un nombre de variable de configuración (LAB_PROVEEDOR_…). Es una función que no existe, con jerga técnica.",
+    "certeza": "reproducido",
+    "archivo": "src/components/perfiles/laboratorio/laboratorio-bot.tsx:605",
+    "arreglo": "Archivar el bloque hasta que haya algo conectado."
+   },
+   {
+    "titulo": "«Comparar dos roles» casi no tiene qué comparar",
+    "gravedad": "medio",
+    "ruta": "/laboratorio › Probá el bot",
+    "rubro": "los 4",
+    "que_pasa": "Al tildar la casilla, Rol A y Rol B arrancan iguales («Bot general»). Cada rubro tiene un solo rol, así que la única comparación posible es con rol contra sin rol.",
+    "certeza": "reproducido",
+    "archivo": "src/components/laboratorio/laboratorio-simple.tsx",
+    "arreglo": "Precargar B con el rol del rubro, o mostrarlo solo si hay dos roles."
+   },
+   {
+    "titulo": "«Usar en una campaña» ofrece campañas finalizadas",
+    "gravedad": "medio",
+    "ruta": "/laboratorio › Roles › Usar en una campaña",
+    "rubro": "Coberturas (visto ahí)",
+    "que_pasa": "Se abrió el selector de campañas de un rol. Se esperaban campañas que todavía envían o reciben. La única opción era una campaña finalizada; las que «hoy lo usan» estaban pausadas o finalizadas.",
+    "certeza": "reproducido",
+    "archivo": "src/components/laboratorio/laboratorio-simple.tsx",
+    "arreglo": "Ofrecer solo campañas vigentes y mostrar el estado."
+   },
+   {
+    "titulo": "La Biblioteca nombra una «pausa general» que ya no existe y mezcla el historial de los 4 rubros",
+    "gravedad": "medio",
+    "ruta": "/biblioteca-agentes",
+    "rubro": "los 4",
+    "que_pasa": "El texto dice que nada responde «hasta levantar la pausa general». En «Últimos cambios» de cada perfil figuran los agentes de los cuatro rubros, con la palabra «migracion». La pantalla es solo configuración de agentes que no responden.",
+    "certeza": "reproducido",
+    "archivo": "src/app/biblioteca-agentes/page.tsx:32,86",
+    "arreglo": "Filtrar los cambios por rubro, corregir el texto, o archivar la pantalla."
+   },
+   {
+    "titulo": "Jarvis general tiene una propuesta pendiente de mandar un mensaje real, sin fecha",
+    "gravedad": "medio",
+    "ruta": "/asistente › Esperan tu OK",
+    "rubro": "Jurídico",
+    "que_pasa": "En la pantalla de los cuatro perfiles hay una propuesta que espera el «Sí» para escribirle a un prospecto de Jurídico. Muestra el nombre y el texto, pero no desde cuándo espera. No se tocó. Una propuesta vieja puede aprobarse fuera de contexto.",
+    "certeza": "sin comprobar: requiere acción",
+    "archivo": "",
+    "arreglo": "Mostrar la fecha y vencer las propuestas viejas."
+   },
+   {
+    "titulo": "Jarvis: el total de mensajes de la semana no coincide con sus propias partes",
+    "gravedad": "medio",
+    "ruta": "/asistente",
+    "rubro": "general",
+    "que_pasa": "«Mensajes de la semana» dice 513; en la misma tarjeta Jurídico dice 514 y «Enviados esta semana» 514.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Sacar el total y las partes de la misma consulta."
+   },
+   {
+    "titulo": "Jarvis usa «Chats que piden una persona», nombre que se cambió el 13/11",
+    "gravedad": "medio",
+    "ruta": "/asistente",
+    "rubro": "general",
+    "que_pasa": "La tarjeta y un atajo usan el nombre viejo; el vigente es «Oportunidades reales».",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Unificar el nombre."
+   },
+   {
+    "titulo": "Bot IA tarda unos 15 s en quedar quieta por el parte de Jarvis",
+    "gravedad": "medio",
+    "ruta": "/agentes y /panel/*/agentes",
+    "rubro": "los 4",
+    "que_pasa": "La página responde en medio segundo, pero el pedido del globo de Jarvis (/api/jarvis/parte) tardó 9,3 s medido en el servidor. /laboratorio tarda 6 a 7 s y hace 11 pedidos al abrir, incluidos los tres períodos del conocimiento y el historial de los 4 rubros con el detalle cerrado; ninguno pasa de 1,6 s.",
+    "certeza": "reproducido",
+    "archivo": "src/app/laboratorio/page.tsx:41-43",
+    "arreglo": "Guardar el parte en caché; cargar el detalle técnico recién al abrirlo."
+   },
+   {
+    "titulo": "«Roles por base» de Marketing lista 47 bases, cada una con su selector",
+    "gravedad": "medio",
+    "ruta": "/panel/marketing/agentes › Roles por base",
+    "rubro": "Marketing y Jurídico",
+    "que_pasa": "En Marketing hay 47 filas con un selector cada una. En Jurídico hay tres bases con el mismo nombre, imposibles de distinguir.",
+    "certeza": "reproducido",
+    "archivo": "src/components/agentes/roles-por-base.tsx",
+    "arreglo": "Buscador, mostrar solo bases con campaña vigente y sumar la fecha al nombre."
+   },
+   {
+    "titulo": "El último informe de mejoras de Marketing es del 14/11 y sus números no cierran",
+    "gravedad": "medio",
+    "ruta": "/panel/marketing/agentes › Informe de mejoras",
+    "rubro": "Marketing",
+    "que_pasa": "Dice «60 conversaciones leídas · 119 con respuesta de la persona, 81 con respuesta del bot».",
+    "certeza": "reproducido",
+    "archivo": "src/components/agentes/informe-mejoras.tsx",
+    "arreglo": "Aclarar que 119 es el total del período y 60 la muestra leída."
+   },
+   {
+    "titulo": "Cajas pastel en el tablero del Laboratorio y en Jarvis; el Laboratorio no se parece a Bot IA",
+    "gravedad": "medio",
+    "ruta": "/laboratorio y /asistente",
+    "rubro": "general",
+    "que_pasa": "El tablero de arriba y las tarjetas de Jarvis usan los fondos pastel que el dueño rechazó el 27/11. El Laboratorio tiene otro fondo y otros botones que Bot IA, y no tiene el menú del perfil: solo «Volver a Perfiles».",
+    "certeza": "reproducido",
+    "archivo": "src/components/laboratorio/laboratorio-tablero.tsx",
+    "arreglo": "Tonos profundos y el mismo marco y estilo que Bot IA."
+   },
+   {
+    "titulo": "En el teléfono el Laboratorio mide unas 16 pantallas y tiene botones chicos",
+    "gravedad": "medio",
+    "ruta": "/laboratorio (390 px)",
+    "rubro": "los 4",
+    "que_pasa": "No hay desborde horizontal, pero la parte simple sola mide unas 16 pantallas de alto. En el detalle técnico hay botones de 16 y 38 px de alto y una casilla de 20 px.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Bloques plegables y mínimo táctil de 44 px."
+   },
+   {
+    "titulo": "Jerga técnica a la vista",
+    "gravedad": "medio",
+    "ruta": "Bot IA › Más opciones, Biblioteca, Laboratorio",
+    "rubro": "los 4",
+    "que_pasa": "Se leen textos como «gemini-3.8-flash (gemini_api)», «Clave (minúsculas, números y guion bajo)», «PIN», «W01…C18», «Agente Civil (civil)», «Perfil: marketing», «migracion».",
+    "certeza": "reproducido",
+    "archivo": "src/components/agentes/agentes-etapa3.tsx:130",
+    "arreglo": "Pasar a palabras del negocio o esconderlo."
+   },
+   {
+    "titulo": "Si falla la red, el error sale en inglés",
+    "gravedad": "bajo",
+    "ruta": "/laboratorio › Probá el bot",
+    "rubro": "los 4",
+    "que_pasa": "Con el pedido cortado, el aviso dice «Failed to fetch».",
+    "certeza": "reproducido",
+    "archivo": "src/components/laboratorio/laboratorio-simple.tsx:490-491",
+    "arreglo": "Mensaje propio: «No se pudo conectar. Probá de nuevo.»"
+   },
+   {
+    "titulo": "Direcciones que dan 404",
+    "gravedad": "bajo",
+    "ruta": "/panel/juridico/agentes y /comparacion-agentes?perfil=x",
+    "rubro": "Jurídico",
+    "que_pasa": "Jurídico es el único rubro cuyo Bot IA no vive en /panel/juridico/agentes (da 404; está en /agentes). /comparacion-agentes con un perfil inválido redirige a una página inexistente.",
+    "certeza": "reproducido",
+    "archivo": "src/app/comparacion-agentes/page.tsx:7",
+    "arreglo": "Redirigir /panel/juridico/agentes a /agentes y validar el parámetro."
+   },
+   {
+    "titulo": "Roles de prueba de la auditoría quedaron en el historial",
+    "gravedad": "bajo",
+    "ruta": "/laboratorio › Qué cambió",
+    "rubro": "Marketing y Coberturas",
+    "que_pasa": "Figuran roles «PRUEBA AUDITORÍA 27/11» creados y archivados. El historial además mezcla «Lo creó el equipo», «Lo creó asistente» y horas en dos formatos.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Marcar las entradas de prueba y unificar formato y autor."
+   },
+   {
+    "titulo": "En Autos aparece una base llamada «vita»",
+    "gravedad": "bajo",
+    "ruta": "/panel/agencia_0km/agentes › Probar el bot real",
+    "rubro": "Autos",
+    "que_pasa": "El selector «Como si fuera un contacto de» de Autos lista una base con el nombre del estudio jurídico. Puede ser solo el nombre o una base cargada en el rubro equivocado.",
+    "certeza": "sin comprobar: requiere acción",
+    "archivo": "",
+    "arreglo": "Mirar en la base a qué rubro pertenece y de dónde salieron sus contactos."
+   },
+   {
+    "titulo": "Error de concordancia en el saludo de Jarvis",
+    "gravedad": "bajo",
+    "ruta": "Globo de Jarvis en Bot IA",
+    "rubro": "Marketing (visto ahí)",
+    "que_pasa": "Dice «5 personas esperan que le respondan»; va «les».",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Corregir el texto."
+   }
+  ],
+  "propuesta": "Hoy el Laboratorio son dos pantallas apiladas: una simple que casi no cambia nada y otra técnica, escondida, que sí cambia al bot. Además repite lo que ya hay en Bot IA. Para que sirva:\n\n1. Va dentro de cada perfil, con su menú, como parte de Bot IA. Sin pestañas de los 4 rubros ni segundo selector: así los rubros no se pueden mezclar. Lo común (agente principal, base general) se toca solo desde el nivel general.\n\n2. Cuatro bloques y nada más:\n- Cómo viene: una sola cuenta con el período a la vista, la misma que muestran Bot IA y Resultados.\n- Qué sabe y cómo habla: instrucciones, ficha y roles, cada uno en un solo lugar y con «rige hoy» marcado. En Jurídico, Civil y Penal separados.\n- Probar: un solo probador con mensaje, área (en Jurídico), base o rol opcional y versión opcional. Muestra la respuesta y con qué piezas se armó (base general, ficha, rol, versión, modelo).\n- Cambiar: versión nueva, probarla, usarla. Un solo historial que diga quién cambió qué y permita volver atrás.\n\n3. Se archiva (no se borra): publicar y asignar agentes de la biblioteca, la Biblioteca como pantalla, otros proveedores, los casos de control con códigos y la frase de «pocas charlas».\n\n4. Se arregla o sale:\n- Modelo: 2 o 3 opciones con nombre claro.\n- «Calidad del rol»: evalúa el bot completo (base + ficha + rol) o se quita.\n- «Pedir mejora»: un solo botón que va a Jarvis, o una bandeja que se vea.\n- «Usar en una campaña»: solo campañas vigentes.\n\n5. Mismo estilo que Bot IA: tonos profundos, sin cajas pastel, textos sin jerga y carga del detalle solo cuando se abre."
+ },
+ "verificacion": {
+  "zona": "bots-laboratorio",
+  "veredictos": [
+   {
+    "titulo": "El Laboratorio que cambia al bot real está escondido detrás de «Ver el detalle técnico»",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/app/laboratorio/page.tsx:38-42",
+    "motivo": "Cierto a medias. Instrucciones, versiones, modelo y prueba en campaña están en ConocimientoBot/LaboratorioBot, dentro del plegable (page.tsx:40-42; laboratorio-bot.tsx:43). Pero la parte visible no es solo «lo liviano»: «Usar en una campaña» y «Guardar ficha» sí cambian al bot real (laboratorio-simple.tsx:426 y 522). Gravedad inflada: es de orden de la pantalla, no de función faltante."
+   },
+   {
+    "titulo": "«Publicar un agente» no cambia quién responde",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/lib/agentes/servicio.ts:104-112; src/lib/ai-agent/agent.ts:315-320",
+    "motivo": "Publicar exige `ultima_evaluacion` aprobada (servicio.ts:108-111) y el bot solo usa la biblioteca si hay asignación activa (agent.ts:317-319). Agravante que el auditor no vio: «Pausar» tampoco hace nada, porque agent.ts no lee `publicacion`, y el diálogo promete lo contrario («puede cambiar cómo responde el bot», «deja de usarse», laboratorio-herramientas.tsx:176). La pantalla sí avisa que hace falta evaluación (herramientas.tsx:140). Es un control muerto con texto engañoso, sin daño real: medio."
+   },
+   {
+    "titulo": "El «Agente principal», común a los 4 rubros, se ofrece para publicar o pausar desde la pestaña de cualquier rubro",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/app/api/agentes/biblioteca/route.ts:25; src/lib/agentes/servicio.ts:71",
+    "motivo": "El selector lo incluye a propósito: la ruta devuelve `rubro_id.is.null` más el rubro (route.ts:21-25). El impacto está inflado: publicar o pausar el principal solo cambia una etiqueta. agent.ts:318 lee sus instrucciones sin mirar `publicacion` y el principal no se puede asignar (servicio.ts:71). No «tocaría a los otros tres»."
+   },
+   {
+    "titulo": "Dos selectores de rubro en la misma pantalla que no se siguen",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/perfiles/laboratorio/laboratorio-bot.tsx:44,56,128; src/components/laboratorio/laboratorio-simple.tsx:59,73",
+    "motivo": "Dos estados independientes con claves distintas en el navegador («laboratorio-bot-perfil» y «laboratorio-simple-perfil»). No cruza datos: cada bloque lee su propio perfil y lo rotula. El riesgo es de confusión al editar, no de mezcla real. Medio. La referencia del auditor (page.tsx:39-43) es indirecta; la prueba son estas líneas."
+   },
+   {
+    "titulo": "«Calidad del rol» marca como incompletos los roles que están en uso",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "archivo": "src/lib/laboratorio/calidad-rol.ts:59-85; src/components/laboratorio/laboratorio-tablero.tsx:106-125",
+    "motivo": "`revisarRol` junta solo nombre, objetivo, tono e instrucciones del rol (calidad-rol.ts:59) y les pasa expresiones regulares; no mira la base general ni la ficha. La captura lab-1440-inicio muestra «1 de 4» en el rol que está «En 8 campañas». Además el falso faltante viaja a Jarvis en el pedido precargado («Hoy le falta…», calidad-rol.ts:89-90), que puede proponer «arreglar» un rol que funciona."
+   },
+   {
+    "titulo": "«Pedir mejora» de un rol queda anotado donde nadie lo ve",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "archivo": "src/app/api/agentes/pedidos/route.ts:14-19; src/components/laboratorio/laboratorio-simple.tsx:395",
+    "motivo": "La tabla `agent_requests` solo aparece en esa ruta y ningún componente llama a su GET: los únicos usos son dos POST (laboratorio-simple.tsx:395 y agentes-etapa3.tsx:236). Además el catálogo de Jarvis promete «Queda anotado como pendiente en Bot IA» (asistente/catalogo.ts:88), y esa lista no existe. El pedido se pierde."
+   },
+   {
+    "titulo": "El simulador simple de Jurídico prueba siempre el bot Civil",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/app/api/laboratorio/simular/route.ts:34; src/lib/cartera-servidor.ts:29",
+    "motivo": "`area = AREAS_DE_PERFIL[perfil][0]` y Jurídico es [\"civil\",\"penal\"]: siempre civil, sin selector en el Simulador (laboratorio-herramientas.tsx:66-90). La línea correcta es la 34, no la 35. Es un límite de una herramienta de prueba, con alternativa en Bot IA: medio. Un rol penal se prueba sobre la base civil sin aviso."
+   },
+   {
+    "titulo": "Las cifras del bot no coinciden entre Bot IA y Laboratorio",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/agentes/puntaje-bots.tsx:20,45; src/lib/agentes/puntaje.ts:45; src/components/laboratorio/laboratorio-simple.tsx:80",
+    "motivo": "No miden lo mismo, y no es solo el período. Bot IA suma estados de captación de las oportunidades del perfil, sin fecha (rpc `profile_metrics`, puntaje.ts:45). El Laboratorio muestra charlas de la versión vigente en 30 días (`/api/perfiles/conocimiento?dias=30`) y el tablero en 7 (laboratorio-tablero.tsx:40). La pantalla de Bot IA no dice período ni definición. Los valores puntuales (285/119/66) no se comprobaron en la base. Es de rotulado: medio."
+   },
+   {
+    "titulo": "El selector de modelo tiene unas 40 opciones con nombres repetidos",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/lib/laboratorio/simple.ts:166-174; src/lib/laboratorio/modelos.ts:22-30; src/components/perfiles/laboratorio/piezas.tsx:201-205",
+    "motivo": "La lista sale entera de la API de Gemini (hasta 200) y `modeloEnPalabras` reduce cada identificador a «Gemini <versión> Rápido/Liviano/Completo», así que variantes distintas quedan con el mismo nombre. Se elige a ciegas, pero recién afecta al bot real al usar una versión, con confirmación y vuelta atrás: medio."
+   },
+   {
+    "titulo": "El Laboratorio no sigue al perfil activo",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/laboratorio/laboratorio-simple.tsx:59,71-76; src/app/comparacion-agentes/page.tsx:7",
+    "motivo": "Arranca en \"juridico\" y solo recuerda la pestaña en el navegador; no lee la cookie de perfil que sí existe (lib/perfil-activo.ts:13-18). /comparacion-agentes sin parámetro va a /agentes. Viola la orden del 13/11 («sin perfil en la dirección vale el último usado, nunca Jurídico por defecto», cerebro/02:64)."
+   },
+   {
+    "titulo": "En «Probar conversación» de un rubro aparecen los casos de control de los otros tres",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/app/api/agentes/simulador/route.ts:19; src/components/agentes/agentes-etapa3.tsx:183-187",
+    "motivo": "El GET devuelve todos los `CASOS` sin filtrar por rubro y el selector los lista como «{id} · {titulo} ({rubro})». Va contra «cada rubro separado». Son datos ficticios, sin personas reales."
+   },
+   {
+    "titulo": "Todo está duplicado entre Laboratorio y Bot IA",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/laboratorio/laboratorio-herramientas.tsx:26; src/components/agentes/probar-bot-real.tsx; src/components/agentes/agentes-etapa3.tsx:151,224; src/components/agentes/roles-por-base.tsx; src/components/agentes/ficha-negocio.tsx",
+    "motivo": "Existen los probadores (Simulador, probar-bot-real, Probar de etapa 3, useSimulacion del laboratorio interno, evaluación), roles en tres lugares, ficha en dos y tres «pedir mejora» (herramientas→pedidos, etapa3→pedidos, CalidadDelRol→Jarvis). No conté uno por uno los «cinco» y «tres»; el orden de magnitud es correcto."
+   },
+   {
+    "titulo": "La frase «Todavía hay pocas charlas con alguna de las dos versiones» sale siempre",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/lib/laboratorio/vista-simple.ts:69-74; src/components/laboratorio/laboratorio-simple.tsx:190-194",
+    "motivo": "`ComoAnda` compara siempre la versión vigente contra la otra, sin mirar `asignacion.comparar_con`. Si la otra tiene menos de 20 charlas en 30 días, la frase es fija. Se ve en la captura. Que la v1 «ya no atiende» es dato de la base, no comprobado, pero el mecanismo alcanza."
+   },
+   {
+    "titulo": "«Otros proveedores de IA» está sin conectar y muestra el nombre de una variable del servidor",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/perfiles/laboratorio/laboratorio-bot.tsx:604-606,616",
+    "motivo": "El texto muestra `LAB_PROVEEDOR_…` y al agregar responde «Todavía no se conecta». No filtra nada sensible: es el nombre que la persona debería cargar, con prefijo propio (reglas.ts:90). Función sin efecto y jerga, dentro del detalle técnico: bajo."
+   },
+   {
+    "titulo": "«Comparar dos roles» casi no tiene qué comparar",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/laboratorio/laboratorio-herramientas.tsx:30-31,54-60",
+    "motivo": "`rolA` y `rolB` arrancan en \"\" («Bot general (sin rol)»). Que cada rubro tenga un solo rol es dato; el tablero de la captura muestra «1 rol» en los cuatro. Molestia menor."
+   },
+   {
+    "titulo": "«Usar en una campaña» ofrece campañas finalizadas",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/lib/laboratorio/servicio.ts:352; src/components/laboratorio/laboratorio-simple.tsx:412,440-443",
+    "motivo": "La lista trae todas las campañas no archivadas sin filtrar por estado. El arreglo «mostrar el estado» ya está hecho: cada opción lo lleva entre paréntesis (líneas 442 y 460). Ojo: el mapa `ESTADO_CAMPANA` usa claves en inglés (línea 44) y la base usa estados en español («en_curso», asistente/semana.ts:57), así que probablemente se ve el valor crudo."
+   },
+   {
+    "titulo": "La Biblioteca nombra una «pausa general» que ya no existe y mezcla el historial de los 4 rubros",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/app/biblioteca-agentes/page.tsx:32,81,88-92",
+    "motivo": "El texto dice «la pausa general levantada» (línea 81) y la orden del 15/11 dice «No hay pausa general» (cerebro/02:91). «Últimos cambios» lee `agent_library_versions` sin filtrar por rubro (línea 32) y muestra `clave` y `created_by` crudos. La API sí filtra (api/agentes/biblioteca/route.ts:32); la página no. La misma frase vieja sigue en asistente/catalogo.ts:72."
+   },
+   {
+    "titulo": "Jarvis general tiene una propuesta pendiente de mandar un mensaje real, sin fecha",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/lib/jarvis/servidor.ts:60-66; src/components/jarvis/jv-confirmar.tsx:63-66",
+    "motivo": "La tarjeta muestra título y resumen sin fecha y la consulta no trae `created_at` (servidor.ts:63). Pero el riesgo de «propuesta vieja» está acotado: solo se listan las de los últimos 7 días (servidor.ts:60,66), y las que pueden sacar mensajes piden una casilla de confirmación reforzada (jv-confirmar.tsx:67-71). Falta la fecha; el vencimiento ya existe."
+   },
+   {
+    "titulo": "Jarvis: el total de mensajes de la semana no coincide con sus propias partes",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/jarvis/jv-graficos.tsx:35-37",
+    "motivo": "El número es real, pero la causa no es la que dice el auditor: total y partes salen de la misma suma (semana-reglas.ts:49-53). El defecto está en la animación `Cifra`: el último cuadro calcula `round(final × (1 − 2^-10))` y nunca fija el valor final. 514 × 0,99902 = 513,5 → 513. Todo número de 512 o más animado con `Cifra` queda una unidad (o más) corto, en todo Jarvis. El arreglo es fijar `final` cuando k = 1, no «la misma consulta»."
+   },
+   {
+    "titulo": "Jarvis usa «Chats que piden una persona», nombre que se cambió el 13/11",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/jarvis/jv-bento-general.tsx:49,53; src/lib/asistente/semana.ts:57-58; src/lib/definiciones/cifras.ts:36-41",
+    "motivo": "El texto está, pero la premisa falla: esa tarjeta cuenta `ESPERAN_A_UNA_PERSONA` (semana.ts:58), cuyo nombre único es «Esperan a una persona». «Oportunidades reales» es un subconjunto distinto (cifras.ts:38). Renombrarla como pide el auditor la rotularía mal. Lo correcto sería «Esperan a una persona»."
+   },
+   {
+    "titulo": "Bot IA tarda unos 15 s en quedar quieta por el parte de Jarvis",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/premium/ver-mas.tsx:19-29; src/components/perfiles/conocimiento-bot.tsx:113-115; src/components/laboratorio/laboratorio-tablero.tsx:40-49; src/lib/jarvis/servidor.ts:91-99",
+    "motivo": "Los tiempos (9,3 s, 15 s, 6-7 s) no se pueden comprobar leyendo código. El mecanismo sí: `VerMas` es un `<details>` nativo que monta a sus hijos aunque esté cerrado, así que el detalle técnico pide datos al abrir la página; el tablero pide el historial de los 4 rubros y `/conocimiento` se pide con 7, 30 y 14 días. El parte hace 8 consultas más el estado de las líneas contra un servicio externo (servidor.ts:74-80), candidato a la demora. Falta medición en los registros de Vercel."
+   },
+   {
+    "titulo": "«Roles por base» de Marketing lista 47 bases, cada una con su selector",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/agentes/roles-por-base.tsx:193-206",
+    "motivo": "Un selector por base, sin buscador ni filtro. La cantidad (47) y los tres nombres repetidos de Jurídico son datos, no comprobados en la base. Es de comodidad."
+   },
+   {
+    "titulo": "El último informe de mejoras de Marketing es del 14/11 y sus números no cierran",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/agentes/informe-mejoras.tsx:175-176",
+    "motivo": "La línea junta «{informe.conversaciones} conversaciones leídas» con «{m.con_respuesta_de_la_persona} con respuesta de la persona» sin aclarar que una es la muestra y la otra el total del período. Es de rotulado; la fecha y los valores son datos."
+   },
+   {
+    "titulo": "Cajas pastel en el tablero del Laboratorio y en Jarvis; el Laboratorio no se parece a Bot IA",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/laboratorio/laboratorio-tablero.tsx:19,66; src/app/vivo.css:16-22,136-141; src/components/jarvis/jarvis-vivo.css:33-37,501-504; src/app/laboratorio/page.tsx:25,34",
+    "motivo": "Busqué reglas que pisen, por el falso positivo anterior: `--vv-*` y `--jv-*` se definen una sola vez (#bcb9d2, #d9d1ba, #bdd1cb, #dacdd3) y `.vv-celda` solo aparece en vivo.css y laboratorio.css, sin sobrescritura. La captura muestra las cuatro cajas pastel. El dueño las rechazó (cerebro/02:338). La página no usa `MarcoPerfil`: escena oscura propia y solo «Volver a Perfiles»."
+   },
+   {
+    "titulo": "En el teléfono el Laboratorio mide unas 16 pantallas y tiene botones chicos",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/laboratorio/laboratorio-simple.tsx:152-175",
+    "motivo": "El largo es creíble: 8 bloques apilados sin plegar, y la captura a 1440 ya mide 4052 px. Las medidas de 16, 38 y 20 px no las pude atar a ningún elemento. Los controles del detalle que revisé usan `min-h-11` o `tactil` (piezas.tsx:199). Sin el elemento exacto no se confirma."
+   },
+   {
+    "titulo": "Jerga técnica a la vista",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/agentes/agentes-etapa3.tsx:130,185; src/lib/laboratorio/historial.ts:32; src/app/biblioteca-agentes/page.tsx:90",
+    "motivo": "Comprobados «Perfil: {perfil}» con el identificador crudo (etapa3:130), los códigos de caso (185), «Agente «principal» v1» en el historial (se ve en la captura) y `created_by` crudo en la Biblioteca. No busqué «PIN» ni «Clave (minúsculas…)». Casi todo está en «Más opciones» o en pantallas de configuración: bajo."
+   },
+   {
+    "titulo": "Si falla la red, el error sale en inglés",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/laboratorio/laboratorio-herramientas.tsx:19-23,49; src/components/laboratorio/laboratorio-simple.tsx:46-56",
+    "motivo": "`pedir` y `pedirJson` no atrapan el rechazo de `fetch`, así que el mensaje del navegador llega tal cual a `setError`. La referencia del auditor (laboratorio-simple.tsx:490-491) es la ficha; el simulador está en herramientas.tsx:49. El patrón se repite en todos los bloques."
+   },
+   {
+    "titulo": "Direcciones que dan 404",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/app/comparacion-agentes/page.tsx:7; src/app/panel/[slug]/page.tsx",
+    "motivo": "Solo existen `panel/{coberturas_medicas,agencia_0km,marketing}/agentes` y `(dashboard)/agentes`; `panel/[slug]` no tiene subruta `agentes`. La redirección arma `/panel/${p}/agentes` sin validar `p` con `esSlugPerfil`."
+   },
+   {
+    "titulo": "Roles de prueba de la auditoría quedaron en el historial",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/laboratorio/laboratorio-herramientas.tsx:228; src/lib/laboratorio/historial.ts",
+    "motivo": "Los roles «PRUEBA AUDITORÍA» son datos de la base: no se pueden confirmar por código y no abrí las capturas de Marketing y Coberturas. La captura de Jurídico no los muestra. Es residuo de la propia auditoría, no defecto del panel. Lo del formato sí tiene base: el historial no fija `hourCycle` (herramientas.tsx:228) y la Biblioteca usa h23 (biblioteca-agentes/page.tsx:90)."
+   },
+   {
+    "titulo": "En Autos aparece una base llamada «vita»",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/agentes/probar-bot-real.tsx",
+    "motivo": "Es un dato, no se resuelve leyendo código. Si la base pertenece a otro rubro, es cruce de contactos entre rubros y sería alto; si es solo un nombre, no es nada. Hay que mirar `imported_bases.rubro_id` y el origen de sus contactos antes de calificar."
+   },
+   {
+    "titulo": "Error de concordancia en el saludo de Jarvis",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/lib/jarvis/parte.ts:93",
+    "motivo": "El texto pluraliza «personas esperan» y deja fijo «que le respondan»."
+   }
+  ],
+  "faltantes": [
+   "Ninguna acción que escribe se probó, así que no se vio ni una respuesta del bot: el simulador, guardar ficha, crear/aplicar rol y crear/usar versión quedan sin verificar de punta a punta. Probarlo en un entorno que no comparta base con producción, o con un rol de prueba archivable.",
+   "Anillos de «Cómo anda el bot»: en la captura /tmp/claude-0/-home-user/8c59649c-cc60-5c57-bbe5-216901928a02/scratchpad/aud-web/shots/bots-laboratorio-lab-1440-inicio.png los cuatro salen vacíos y sin número, aunque el tablero dice 66 charlas. Ver si es la animación al momento de capturar o si el número no se dibuja nunca.",
+   "Animación `Cifra` (src/components/jarvis/jv-graficos.tsx:35-37): revisar todas las pantallas que la usan, no solo /asistente; cualquier número de 512 o más queda corto. Mirar si `Anillo` y los contadores del Laboratorio tienen la misma curva.",
+   "«Pausar» en «Publicar un agente»: comprobar con una asignación activa que pausar no cambia nada, porque el diálogo promete que «deja de usarse».",
+   "Etiquetas de estado de campaña en «Usar en una campaña»: el mapa usa draft/active/paused/completed (laboratorio-simple.tsx:44) y la base usa estados en español; ver si se muestra el valor crudo.",
+   "Aplicar un rol a una campaña finalizada o pausada: si cambia las respuestas a quienes contesten tarde, y si «Archivar» un rol en uso en 8 campañas avisa cuántas y cuáles afecta (el diálogo no las lista, laboratorio-simple.tsx:282-285).",
+   "Separación de rubros en las rutas que escriben: `/api/agentes/roles`, `/api/agentes/ficha`, `/api/agentes/publicar` y `/api/perfiles/laboratorio` con `perfil` de un rubro y recursos (rol, campaña, agente) de otro. El auditor solo miró pantallas.",
+   "«Pedir mejora» manda todo al agente «principal» (lib/laboratorio/vista-simple.ts:219): los pedidos de los 4 rubros caen en la misma lista común, sin rubro.",
+   "Laboratorio interno (LaboratorioBot): el asistente propio, «Cambiar algo», «Probar antes de usar», «Volver a la anterior» y el aviso de «comparación general en curso» solo se abrieron; falta revisar qué confirma cada uno y con qué nombre de perfil.",
+   "El selector «Perfil» del laboratorio interno y el orden de rubros distinto entre pestañas y detalle (punto 26 del informe, no pasó a hallazgos.json).",
+   "/asistente con `?pedido=`: el texto llega por la dirección hasta 1000 letras (calidad-rol.ts:95). Verificar que solo se precarga y nunca se envía solo, y cómo se escapa.",
+   "Modo claro del Laboratorio: quedó oscuro bajo emulación y no se probó el interruptor del panel. La página fuerza `escena-oscura` (page.tsx:25); confirmar si ignora el tema.",
+   "Accesibilidad: foco visible y orden de tabulación en las pestañas de rubro (el falso positivo anterior fue de foco), contraste del texto gris sobre las cajas pastel (`rgb(29 26 40 / 0.78)`), y lector de pantalla en los diálogos de confirmación.",
+   "Bot IA de Jurídico: selector Civil/Penal de «Probar el bot real» y «Asignar versión» por área; el auditor no comparó qué muestra cada área.",
+   "Las tres capturas de /comparacion-agentes y los cruces de perfil no se contrastaron con la cookie de perfil: ver si /agentes con Marketing activo muestra datos de Jurídico bajo el marco de Marketing.",
+   "Datos a mirar en la base (solo lectura): rubro de la base «vita» en Autos, las tres bases homónimas de Jurídico, si la v1 sigue atendiendo en algún rubro y la fecha de la propuesta pendiente de Jarvis.",
+   "Medir en los registros de Vercel la duración real de `/api/jarvis/parte` y de las 11 llamadas de /laboratorio; los tiempos del informe son de una sola sesión de navegador."
+  ]
+ }
+}

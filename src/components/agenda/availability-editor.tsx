@@ -28,6 +28,7 @@ export function AvailabilityEditor({
     }))
   );
   const [saving, setSaving] = useState(false);
+  // 10/12 (orden 18): Penal no se archiva; cada área tiene su horario.
   const nombreArea = area === "civil" ? "Civil" : "Penal";
   const [resultado, setResultado] = useState<{ ok: boolean; texto: string } | null>(null);
 

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ImportFlow } from "@/components/bases/import-flow";
 import { AddBaseToCampaign } from "./add-base-to-campaign";
+import { fechaAR } from "@/lib/fecha-ar";
 
 /**
  * Cargar un archivo desde una campaña (bloque 1.6: un solo flujo de
@@ -36,7 +37,7 @@ export function CsvUploader({
             <option value="">Elegí una base…</option>
             {basesCargadas.map((b) => (
               <option key={b.id} value={b.id}>
-                {b.nombre} · {new Date(b.fecha).toLocaleDateString("es-AR")}
+                {b.nombre} · {fechaAR(b.fecha)}
                 {b.filas != null ? ` · ${b.filas} contactos` : ""}
               </option>
             ))}

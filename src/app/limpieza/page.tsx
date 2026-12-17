@@ -76,7 +76,7 @@ export default async function LimpiezaPage(
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-semibold text-slate-950 [overflow-wrap:anywhere]">{nombre}</p>
                       <p className="mt-0.5 text-sm text-slate-700 [overflow-wrap:anywhere]">{m.motivo}</p>
-                      <p className="mt-1 text-[13px] text-slate-500">
+                      <p className="mt-1 text-sm text-slate-500">
                         {TEXTO_REGLA[m.regla]?.titulo ?? m.regla} · {cuandoCorto(m.created_at)}
                       </p>
                     </div>

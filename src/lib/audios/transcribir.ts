@@ -1,6 +1,8 @@
 import { GoogleGenAI } from "@google/genai";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { identificadorModelo } from "@/lib/agentes/modelo";
+import { IAFrenadaPorTopeError, llamarGemini } from "@/lib/presupuesto/llamada";
+import { RUBRO_IDS } from "@/lib/rubros";
 import { attachmentIdForMessage, saveAttachment } from "@/lib/adjuntos/guardar";
 import {
   AUDIO_MAX_BYTES,
@@ -29,13 +31,17 @@ export interface AudioCrudo {
 }
 
 /** Llamada al modelo, separada para poder probar todo lo demás sin la IA real. */
-export type Transcriptor = (req: { bytes: Uint8Array; mime: string; senal: AbortSignal }) => Promise<{ crudo: string; tokens?: number }>;
+export type Transcriptor = (req: { bytes: Uint8Array; mime: string; senal: AbortSignal; rubroId?: string | null }) => Promise<{ crudo: string; tokens?: number }>;
 
 let _cliente: GoogleGenAI | null = null;
 const gemini = () => (_cliente ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }));
 
-const transcriptorGemini: Transcriptor = async ({ bytes, mime, senal }) => {
-  const resp = await gemini().models.generateContent({
+// 11/12 (auditoría B): pasa por el tope de gasto del mes y anota el gasto. El tiempo
+// máximo lo sigue poniendo transcribirBytes (la señal se encadena). Con el tope
+// alcanzado no se llama a la IA: el audio queda sin texto, con el motivo.
+const transcriptorGemini: Transcriptor = async ({ bytes, mime, senal, rubroId }) => {
+  const llamada = await llamarGemini({ quien: { rubroId: rubroId ?? null }, uso: "conversacion", herramientas: ["audios", "transcripcion"], senal, tiempoMaximoMs: 60_000 }, (abortSignal) =>
+    gemini().models.generateContent({
     model: identificadorModelo(),
     contents: [
       {
@@ -43,8 +49,10 @@ const transcriptorGemini: Transcriptor = async ({ bytes, mime, senal }) => {
         parts: [{ inlineData: { mimeType: mime, data: Buffer.from(bytes).toString("base64") } }, { text: "Pasá este mensaje de voz a texto." }],
       },
     ],
-    config: { systemInstruction: INSTRUCCION_TRANSCRIPCION, responseMimeType: "application/json", abortSignal: senal },
-  });
+    config: { systemInstruction: INSTRUCCION_TRANSCRIPCION, responseMimeType: "application/json", abortSignal },
+  }));
+  if (llamada.frenada) throw new IAFrenadaPorTopeError(llamada.decision);
+  const resp = llamada.respuesta;
   const crudo = (resp.candidates?.[0]?.content?.parts ?? []).map((p: any) => (typeof p.text === "string" && !p.thought ? p.text : "")).join("");
   const u: any = (resp as any).usageMetadata ?? {};
   return { crudo, tokens: (u.promptTokenCount ?? 0) + (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0) };
@@ -62,7 +70,7 @@ export interface Transcripcion extends ResultadoAudio {
 }
 
 /** Aplica las reglas, llama al modelo con tope de tiempo y lee la respuesta. Nunca lanza. */
-export async function transcribirBytes(audio: AudioCrudo, opts: { presupuestoMs?: number } = {}): Promise<Transcripcion> {
+export async function transcribirBytes(audio: AudioCrudo, opts: { presupuestoMs?: number; rubroId?: string | null } = {}): Promise<Transcripcion> {
   const inicio = Date.now();
   const segundos = duracionOggSeg(audio.bytes);
   const base = { texto: "", claridad: "no" as const, idioma: null, segundos, tokens: null };
@@ -76,7 +84,7 @@ export async function transcribirBytes(audio: AudioCrudo, opts: { presupuestoMs?
   let reloj: ReturnType<typeof setTimeout> | undefined;
   try {
     const r = await Promise.race([
-      _transcriptor({ bytes: audio.bytes, mime: regla.mime, senal: corte.signal }),
+      _transcriptor({ bytes: audio.bytes, mime: regla.mime, senal: corte.signal, rubroId: opts.rubroId ?? null }),
       new Promise<never>((_, rechazar) => {
         reloj = setTimeout(() => {
           corte.abort();
@@ -91,7 +99,9 @@ export async function transcribirBytes(audio: AudioCrudo, opts: { presupuestoMs?
     return {
       ...base,
       estado: "error",
-      detalle: tiempo ? `El proveedor de IA tardó más de ${Math.round(presupuesto / 1000)} segundos.` : `El proveedor de IA devolvió un error: ${String(err?.message ?? err).slice(0, 200)}`,
+      detalle: err instanceof IAFrenadaPorTopeError
+        ? "La IA está frenada por el tope de gasto del mes: el audio quedó sin pasar a texto."
+        : tiempo ? `El proveedor de IA tardó más de ${Math.round(presupuesto / 1000)} segundos.` : `El proveedor de IA devolvió un error: ${String(err?.message ?? err).slice(0, 200)}`,
       ms: Date.now() - inicio,
     };
   } finally {
@@ -166,7 +176,7 @@ export async function transcribirEntrante(input: {
       t = { estado: "error", texto: "", claridad: "no", idioma: null, segundos: null, detalle: "No se pudo traer el audio a tiempo.", tokens: null, ms: Date.now() - inicio };
     } else {
       // Lo que tardó en bajar se descuenta: entre bajar y transcribir no se pasa del tope.
-      t = await transcribirBytes(audio, { presupuestoMs: Math.max(5_000, AUDIO_PRESUPUESTO_MS - (Date.now() - inicio)) });
+      t = await transcribirBytes(audio, { presupuestoMs: Math.max(5_000, AUDIO_PRESUPUESTO_MS - (Date.now() - inicio)), rubroId: (RUBRO_IDS as Record<string, string>)[input.perfil] ?? null });
     }
     await guardarTranscripcion(input.supabase, input.messageId, t);
     return t;
