@@ -92,3 +92,14 @@ Prueba de humo del motor completo (11/12 10:30): `vita-1211-r1`, 31,5 s, −14 L
   - En los carruseles, los títulos no llevan «1.», porque el diseño ya pone el número grande.
   - La Res. SRT 298/2017 art. 3 deja iniciar el trámite «personalmente», pero la ley 27.348 art. 1 exige patrocinio letrado ante la Comisión Médica: se aclaran las dos cosas.
 - **Validador para una sola marca** (útil para los guionistas): una copia de `validar_plan.py` que recorre `tuple(d['marcas'])` en vez de las 4 marcas fijas.
+
+## 18/12, tarea de las 15:17 (P = 19/12): producido, sin programar (mismo bloqueo)
+
+- **Bloqueo igual al del 11/12:** el proxy de git da 403 en los 5 repos y no están `add_repo` ni `list_triggers`. Del 13 al 17/12 no hay rastro de la tarea. **Desde el 12/12 no se publica nada.** Lo destraba el dueño: sumar los 5 repos con escritura como fuentes de la tarea programada. Pasos en `docs/redes/diario/2026-12-19/INFORME.md`.
+- **Hecho:** plan del 19/12 (4 guionistas y 1 revisor, normas verificadas con JurisprudenciaARG), 8 reels en OK (voz contra guion con un parecido de 0,92 a 1,00) y 44 estáticos en OK, todos mirados a ojo.
+- **Primer aprendizaje con números** (reels del 11/12):
+  - Ganan «escena en curso» y «error caro». VITA: 67 % pasa los 3 s y 9,2 s de promedio. Kocos Marketing: 64 % y 8,2 s.
+  - «Dato que sorprende» perdió las dos veces (10 % y 38 %): ya no se abre un reel con un número.
+  - Posts del feed: de 0 a 3 personas de alcance.
+- **Capítulos:** el público solo vio el 1 de cada protagonista. Desde el 19/12 el reel del capítulo no dice el número.
+- **Motor:** al tildar una lista, tilda también el renglón que el guion marca con «×» (autos-1219-r1).
