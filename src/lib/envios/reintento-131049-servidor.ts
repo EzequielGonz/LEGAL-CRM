@@ -98,8 +98,13 @@ export async function reintentarLimitadosSolos(ahora: Date = new Date()): Promis
     if (!c) continue;
     const d = decisionDeCampana(c);
     if (!d.reintenta) continue;
+    const deLaEmpresa = String(c.name ?? "").startsWith(PREFIJO_CAMPANA_CEREBRO);
+    // Una campaña de la empresa pausada no se toca: `consumoHoyDelPerfil` solo cuenta la cola de las que están
+    // en curso, así que lo que se vuelva a «pendiente» acá no bajaría el cupo del perfil y, al reanudarla, saldría
+    // todo junto pasando el tope por perfil y por día. Reintenta cuando se reanude.
+    if (deLaEmpresa && c.status === "pausada") continue;
     if (d.reabrir) reabrir.add(id);
-    candidatas.push({ campanaId: id, rubro: rubroDeAreaCampana(c.area), deLaEmpresa: String(c.name ?? "").startsWith(PREFIJO_CAMPANA_CEREBRO), elegibles: fs.length });
+    candidatas.push({ campanaId: id, rubro: rubroDeAreaCampana(c.area), deLaEmpresa, elegibles: fs.length });
   }
 
   // Cupo de hoy de cada perfil con campañas de la empresa en la tanda (cada rubro por su lado).

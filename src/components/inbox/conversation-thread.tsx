@@ -108,6 +108,8 @@ export function ConversationThread({
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  // Aviso (no error): el mensaje salió pero no quedó en el historial; no hay que reintentar.
+  const [sendAviso, setSendAviso] = useState<string | null>(null);
   const [archivo, setArchivo] = useState<File | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -164,6 +166,7 @@ export function ConversationThread({
     if ((!draft.trim() && !archivo) || sending) return;
     setSending(true);
     setSendError(null);
+    setSendAviso(null);
     try {
       // Foto, video o PDF (22/10; PDF 01/11): se sube primero al depósito privado.
       let adjunto: { path: string; nombre: string } | null = null;
@@ -196,12 +199,15 @@ export function ConversationThread({
         body: JSON.stringify({ body: draft, adjunto }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      // El mensaje salió por WhatsApp pero no se pudo guardar: se trata como enviado (no reintentar).
+      const enviadoSinRegistro = data.code === "enviado_sin_registro";
+      if (!res.ok && !enviadoSinRegistro) {
         setSendError(data.error ?? "No se pudo enviar el mensaje.");
         // El chat se toma antes de enviar: aunque el envío falle, la IA ya quedó apagada.
         if (res.status === 502 && !String(data.error ?? "").startsWith("No se pudo pausar")) setAiOn(false);
         return;
       }
+      if (enviadoSinRegistro) setSendAviso(data.error ?? "El mensaje salió, pero no se pudo guardar en el historial: no lo vuelvas a mandar.");
       setDraft("");
       setArchivo(null);
       if (fileRef.current) fileRef.current.value = "";
@@ -403,6 +409,7 @@ export function ConversationThread({
             </div>
           )}
           {sendError && <p role="alert" className="mb-2 text-sm font-medium text-red-700">{sendError}</p>}
+          {sendAviso && <p role="status" className="mb-2 text-sm font-medium text-amber-800">{sendAviso}</p>}
           <div className="flex min-w-0 gap-2">
             <input
               value={draft}
