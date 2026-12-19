@@ -416,8 +416,10 @@ export async function descartarPropuesta(perfil: RubroSlug, id: string, actor: s
   if (f.estado !== "propuesta") throw new EntrenamientoError("Esta corrida no tiene una propuesta pendiente.", 409);
   const s = createAdminClient();
   const ahora = new Date().toISOString();
-  exigir(await s.from("bot_entrenamiento_semanal" as any).update({ estado: "descartada", updated_at: ahora }).eq("id", f.id), "descartar propuesta semanal");
+  // Primero el pedido (escribirlo de nuevo no cambia nada) y después la corrida: si el pedido falla, la corrida
+  // sigue en «propuesta» y el reintento funciona; al revés quedaba el pedido pendiente en Bandeja sin dueño.
   if (f.pedido_id) exigir(await s.from("agent_requests").update({ estado: "descartado", resolucion: `Descartado por ${actor}.`, updated_at: ahora }).eq("id", f.pedido_id), "descartar pedido de la propuesta");
+  exigir(await s.from("bot_entrenamiento_semanal" as any).update({ estado: "descartada", updated_at: ahora }).eq("id", f.id), "descartar propuesta semanal");
   return { ok: true };
 }
 

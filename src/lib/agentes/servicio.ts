@@ -5,6 +5,7 @@
  */
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { exigir } from "@/lib/base/resultado";
 import { validarCambioAgente, type AgenteBiblioteca } from "@/lib/agentes/biblioteca";
 import { CASOS, type CasoControl } from "@/lib/agentes/casos";
 import { evaluarSimulacion } from "@/lib/agentes/evaluacion";
@@ -134,9 +135,13 @@ export async function asignarAgente(input: { rubroId: string; area: Area; clave:
   return data;
 }
 
-/** Asignación ACTIVA para un área (si no hay, responde `ai_agents` como hoy). */
+/**
+ * Asignación ACTIVA para un área (si no hay, responde `ai_agents` como hoy).
+ * 19/12: si la base falla lanza `FallaDeBase`: «no hay asignación» y «no pude leerla» no son lo mismo
+ * (aprobar y comparar deciden dónde se escribe). El agente en vivo ya captura el error y usa la base.
+ */
 export async function asignacionActiva(area: Area) {
-  const { data } = await createAdminClient().from("agent_assignments").select("*").eq("area", area).eq("estado", "activa").maybeSingle();
+  const data = exigir(await createAdminClient().from("agent_assignments").select("*").eq("area", area).eq("estado", "activa").maybeSingle(), "leer asignación activa del agente");
   return data ?? null;
 }
 

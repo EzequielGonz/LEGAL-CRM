@@ -163,12 +163,32 @@ test("aprobar: si falla la lectura de la corrida no se toca el bot", async (t) =
 
 // ---------------------------------------------------------------- descartar
 
-test("descartar: si falla marcar la corrida no se informa éxito ni se descarta el pedido", async (t) => {
+test("descartar: si falla marcar la corrida no se informa éxito (el pedido ya descartado se reescribe igual al reintentar)", async (t) => {
   silenciarRegistro(t);
   const { pedidos } = fetchFalso(t, [
     { tabla: "bot_entrenamiento_semanal", metodo: "GET", filas: [corrida] },
     { tabla: "bot_entrenamiento_semanal", metodo: "PATCH", falla: {} },
   ]);
   await assert.rejects(() => descartarPropuesta(PERFIL, "corrida-1", "operador"), FallaDeBase);
-  assert.equal(pedidos.filter((p) => hacia(p, "agent_requests", "PATCH")).length, 0, "el pedido queda como estaba");
+  assert.equal(pedidos.filter((p) => hacia(p, "bot_entrenamiento_semanal", "PATCH")).length, 1, "la corrida se intentó marcar una vez y falló");
+});
+
+test("descartar: si falla el pedido la corrida sigue en «propuesta» y el reintento funciona", async (t) => {
+  silenciarRegistro(t);
+  const { pedidos } = fetchFalso(t, [
+    { tabla: "bot_entrenamiento_semanal", metodo: "GET", filas: [corrida] },
+    { tabla: "agent_requests", metodo: "PATCH", falla: {} },
+  ]);
+  await assert.rejects(() => descartarPropuesta(PERFIL, "corrida-1", "operador"), FallaDeBase);
+  assert.equal(pedidos.filter((p) => hacia(p, "bot_entrenamiento_semanal", "PATCH")).length, 0, "la corrida no se marca descartada");
+});
+
+test("aprobar: si falla la lectura de la asignación no se escribe ni el bot de base ni la biblioteca", async (t) => {
+  silenciarRegistro(t);
+  const { pedidos } = fetchFalso(t, [
+    { tabla: "bot_entrenamiento_semanal", metodo: "GET", filas: [corrida] },
+    { tabla: "agent_assignments", metodo: "GET", falla: {} },
+  ]);
+  await assert.rejects(() => aprobarPropuesta(PERFIL, "corrida-1", "operador"), FallaDeBase);
+  assert.equal(pedidos.filter((p) => p.metodo !== "GET").length, 0, "no hubo ninguna escritura (ni PATCH a ai_agents ni a agent_library)");
 });
