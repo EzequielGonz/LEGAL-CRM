@@ -13,7 +13,8 @@
  *
  * Cifras (19/12, auditoría de Gemini en la Oficina del 16/12): el lugar de las cifras queda
  * reservado y, si no alcanza, se achica parejo el renglón de cada rubro (mismo formato para los
- * cuatro). Antes se cortaba al final y Autos y Marketing quedaban afuera.
+ * cuatro). Antes se cortaba al final y Autos y Marketing quedaban afuera. Lo esencial (envíos,
+ * captados y citas) guarda la semana anterior mientras entre, y el título dice si la trae.
  *
  * Reglas: con `perfil`, solo ese rubro (renglones de otros rubros afuera, lo aprendido y la
  * bitácora de ese rubro y lo general, y las cifras de ese perfil). Sin datos personales (se
@@ -41,6 +42,17 @@ export const TITULO_BLOQUE: Record<BloqueId, string> = {
   cifras: "Cifras del panel por rubro (semana en curso; entre paréntesis, la anterior)",
   mapa: "Mapa del código",
 };
+
+/** Comienzo común del título de cifras: sirve para encontrar el bloque en el texto armado. */
+export const PREFIJO_TITULO_CIFRAS = "Cifras del panel por rubro";
+
+/** Título de cifras cuando el formato que entró no lleva la semana anterior (no promete paréntesis que no están). */
+export const TITULO_CIFRAS_SIN_ANTERIOR = `${PREFIJO_TITULO_CIFRAS} (semana en curso)`;
+
+/** El título de cifras que corresponde al formato usado. Pura. */
+export function tituloCifras(antes: boolean): string {
+  return antes ? TITULO_BLOQUE.cifras : TITULO_CIFRAS_SIN_ANTERIOR;
+}
 
 /** Tope total por pieza (caracteres). Se puede bajar con `limite`. */
 export const LIMITE_POR_PIEZA: Record<Pieza, number> = {
@@ -234,16 +246,21 @@ export const NOMBRE_CORTO_CIFRA: Record<ClaveSemana, string> = {
 
 const TODAS_LAS_CIFRAS: readonly ClaveSemana[] = CIFRAS_SEMANA.map((c) => c.clave);
 
+/** Lo esencial de cada rubro: lo último que se saca. */
+export const CIFRAS_ESENCIALES: readonly ClaveSemana[] = ["enviados", "captados", "citas"];
+
 /**
- * Formatos del renglón de cifras, del más completo al más chico. El último deja lo esencial:
- * envíos, captados y citas. Todos los rubros usan siempre el mismo formato.
+ * Formatos del renglón de cifras, en orden de preferencia (del más completo al más chico). Antes
+ * de perder la semana anterior se sacan las cifras menos importantes: lo esencial (envíos,
+ * captados y citas) conserva la comparación mientras entre. El último deja lo esencial sin la
+ * semana anterior. Todos los rubros usan siempre el mismo formato.
  */
 export const FORMATOS_CIFRAS: readonly FormatoCifras[] = [
   { claves: TODAS_LAS_CIFRAS, corto: false, antes: true },
   { claves: TODAS_LAS_CIFRAS, corto: true, antes: true },
-  { claves: TODAS_LAS_CIFRAS, corto: true, antes: false },
-  { claves: ["enviados", "respondieron", "captados", "citas", "derivados"], corto: true, antes: false },
-  { claves: ["enviados", "captados", "citas"], corto: true, antes: false },
+  { claves: ["enviados", "respondieron", "captados", "citas", "derivados"], corto: true, antes: true },
+  { claves: CIFRAS_ESENCIALES, corto: true, antes: true },
+  { claves: CIFRAS_ESENCIALES, corto: true, antes: false },
 ];
 
 /** Renglón de cifras de un perfil: «VITA: mensajes enviados 120 (100) · personas que respondieron 30 (28) · …». Pura. */
@@ -253,7 +270,8 @@ export function lineaCifras(perfil: SlugPerfil, cifras: CifrasPerfilSemana, form
       const c = cifras[clave];
       if (!c) return null;
       const nombre = formato.corto ? NOMBRE_CORTO_CIFRA[clave] : (CIFRAS_SEMANA.find((x) => x.clave === clave)?.titulo ?? clave).toLowerCase();
-      const antes = !formato.antes || c.anterior === null ? "" : ` (${valor(c.anterior)})`;
+      // Si el formato lleva la semana anterior, la llevan todos los rubros: sin dato, «(s/d)» (misma estructura para los cuatro).
+      const antes = formato.antes ? ` (${valor(c.anterior)})` : "";
       return `${nombre} ${valor(c.actual)}${antes}`;
     })
     .filter(Boolean);
@@ -268,17 +286,18 @@ export function cifrasDelPedido(f: FuentesNucleo, perfil: SlugPerfil | null): Ci
 /**
  * Bloque de cifras con tope, sin dejar rubros afuera: usa el formato más completo que entra
  * entero para todos; si ni el más chico entra, acorta cada renglón por igual (cada rubro recibe
- * la misma parte). Nunca corta al final de la lista. Pura y estable.
+ * la misma parte). Nunca corta al final de la lista. `antes` dice si los renglones llevan la
+ * semana anterior (para elegir el título). Pura y estable.
  */
-export function cifrasConTope(cifras: readonly CifrasDePerfil[], tope: number): { texto: string; recortado: boolean } {
-  if (!cifras.length || tope <= 0) return { texto: "", recortado: cifras.length > 0 };
+export function cifrasConTope(cifras: readonly CifrasDePerfil[], tope: number): { texto: string; recortado: boolean; antes: boolean } {
+  if (!cifras.length || tope <= 0) return { texto: "", recortado: cifras.length > 0, antes: false };
   for (let i = 0; i < FORMATOS_CIFRAS.length; i++) {
     const texto = cifras.map((c) => lineaCifras(c.perfil, c.cifras, FORMATOS_CIFRAS[i])).join("\n");
-    if (texto.length <= tope) return { texto, recortado: i > 0 };
+    if (texto.length <= tope) return { texto, recortado: i > 0, antes: FORMATOS_CIFRAS[i].antes };
   }
   const porRenglon = Math.max(1, Math.floor((tope - (cifras.length - 1)) / cifras.length));
   const ultimo = FORMATOS_CIFRAS[FORMATOS_CIFRAS.length - 1];
-  return { texto: cifras.map((c) => cortar(lineaCifras(c.perfil, c.cifras, ultimo), porRenglon)).join("\n"), recortado: true };
+  return { texto: cifras.map((c) => cortar(lineaCifras(c.perfil, c.cifras, ultimo), porRenglon)).join("\n"), recortado: true, antes: ultimo.antes };
 }
 
 /** Puntero al mapa del código (qué hay y cómo buscarlo). Pura. */
@@ -366,7 +385,9 @@ export function armarNucleo(f: FuentesNucleo, pedido: PedidoNucleo): NucleoArmad
       faltan.push(id);
       continue;
     }
-    const bloque = `${titulo}\n${texto}`;
+    // El título de cifras dice lo que hay: sin semana anterior, no promete paréntesis (nunca es más largo que el reservado).
+    const encabezadoBloque = id === "cifras" ? `### ${tituloCifras(Boolean((armado as { antes?: boolean }).antes))}` : titulo;
+    const bloque = `${encabezadoBloque}\n${texto}`;
     partes.push(bloque);
     usado += bloque.length + 2;
     bloques.push({ id, caracteres: texto.length, recortado });
