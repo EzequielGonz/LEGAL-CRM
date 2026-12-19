@@ -194,7 +194,7 @@ export async function POST(request: Request) {
 
   // Orden 22: el chat toma su contexto del núcleo común del Cerebro (lo mismo que las demás piezas).
   // La parte estable va primero y en caché; la fecha y el Cerebro, después del corte.
-  const cerebro = await contextoDelCerebro({ para: "chat_claude" });
+  const cerebro = await contextoDelCerebro({ para: "chat_claude", consulta: conexiones ? textoUsuario : undefined });
   const volatil = sistemaVolatil({ hoy: hoy(), estilo, instrucciones, cerebro });
   const estable = sistemaEstable({ conexiones, busquedaWeb: busquedaWeb && !respondeGemini, delegar: ruta.delegar, modo: esG ? "solo" : modo });
   const sistema = bloquesSistema(estable, volatil);
