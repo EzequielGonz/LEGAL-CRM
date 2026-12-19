@@ -7,6 +7,26 @@ actualizado: 20/11/2026 06:15
 
 Prioridad: **P0** hoy · **P1** esta semana · **P2** antes del 01/12 · **P3** después.
 
+## 16/12 — Marketing: por qué no sale nada (ruta de envío investigada, sin tocar campañas)
+
+Pregunta del dueño (sesión cortada «cómo quedó la ruta de envío de mensajes de marketing, qui…»): se retomó en otra sesión, sin nada a medias en la rama (0 archivos, 0 commits del 16/12). Esto es lo que se comprobó en la base, en solo lectura.
+
+**Cómo es hoy la ruta:** una campaña de Marketing manda por Meta (línea «MARKETING», conectada) o por Wasender (línea «LINEA - KOCOS MARKETING», hoy desconectada). El motor (`tickCampaign`) es el mismo de los 4 rubros (ritmo, lotes, horario, frenos). La diferencia de Marketing es a quién le toca el mensaje: la campaña especial **«Prospección automática Marketing»** (nunca se activó: no existe en la base) elige el lead mejor calificado ya analizado por Gemini y arma el gancho; cualquier otra campaña de Marketing (bases cargadas, «Ejecutar base») reparte en orden de carga, **sin analizar ni armar gancho**.
+
+**El problema real, confirmado:** la campaña «13/12/2026 - 14/12/2026» (Meta, línea MARKETING) quedó con la plantilla **mkt_propuesta_pdf** (la de apertura con PDF personalizado, exige análisis listo). Como es una campaña de base cargada (no la automática), sus contactos casi nunca tienen análisis: de 173, 159 nunca se analizaron y solo 14 están listos. Cada intento sin análisis falla con «El análisis del negocio no está listo» (19 fallos antes de que alguien la pausara). El dueño (u otro agente) ya la pausó hoy 19:44 con motivo «analisis», confirmando el diagnóstico de este lado.
+
+**Por qué pasa:** choca la orden 15 (04/12: *todo* el primer mensaje de Marketing sale con PDF personalizado) con el código vigente, que solo arma ese PDF en la campaña automática. Una campaña suelta con la plantilla PDF no tiene forma de cumplir la orden: sus contactos nunca pasan por el análisis. La alternativa documentada en el código (16/10, `marketing/outreach.ts`) era usar una plantilla genérica sin gancho para estas campañas — pero esa decisión es anterior a la orden 15 y no se actualizó.
+
+**Qué falta decidir (no se tocó nada, ninguna de las dos es chica):**
+| Opción | Qué implica |
+| --- | --- |
+| A. Analizar antes de cargar | Que «Ejecutar base» (y cualquier alta manual) dispare el análisis de Gemini de cada contacto antes de sumarlo a una campaña con plantilla PDF; cuesta Gemini y tiempo por base. |
+| B. Volver a la plantilla genérica | Campañas de base cargada usan `mkt_prospeccion_a` (sin gancho ni PDF) y el PDF personalizado queda solo para la prospección automática (activarla aparte). Más simple, pero no cumple la orden 15 para estas campañas. |
+
+Mientras tanto: la campaña «13/12/2026 - 14/12/2026» sigue pausada (no se reanudó); los 14 leads con análisis listo no se tocaron. Hallazgo aparte, menor: la plantilla aprobada `mkt_propuesta_pdf` tiene una coma de más en el saludo («Soy , {{1}} de Kocos Marketing») — se corrige en Meta Business, no en código, y pide nueva aprobación.
+
+**Actualización 16/12 (misma vuelta):** el dueño eligió la opción B, como estaba históricamente: primero la apertura genérica (sin análisis), el análisis recién cuando acepta escuchar la propuesta (lo hace el bot con `analizar_negocio` dentro del chat — eso ya estaba andando, no se tocó). Quedó la propuesta **5da84d4c** para pasar la campaña «13/12/2026 - 14/12/2026» de la plantilla `mkt_propuesta_pdf` a `mkt_prospeccion_a` (misma línea MARKETING). No envía nada; espera el botón del dueño. Los 19-20 destinatarios que ya fallaron con «análisis no listo» quedan en «fallo» (no se reintentan solos): si se quieren reactivar hace falta una acción aparte. Reanudar la campaña (lanzarla) sigue siendo decisión del dueño.
+
 ## 11/12 — pendientes en orden (manda sobre lo de abajo)
 
 | # | Qué | Quién | Estado |
