@@ -18,7 +18,7 @@ import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useRef, use
 import { PlanoEdificio } from "@/components/cerebro/oficina-edificio-css";
 import { anuncioDeEntrega, COLOR_AREA, COLOR_ESTADO, ETIQUETA_VISUAL, type EstadoVisual, type PuestoVisual } from "@/lib/oficina/escena";
 import { SALAS_ORDEN } from "@/lib/oficina/edificio";
-import { actividadReciente, entregasParaOk, hojasParaOk, rotuloParaTuOk, salasVisuales } from "@/lib/oficina/panel";
+import { actividadReciente, hojasParaOk, rotuloParaTuOk, salasVisuales, separarParaTuOk } from "@/lib/oficina/panel";
 import { etapaDe, type Area, type TareaOficina } from "@/lib/oficina/reglas";
 import { NOMBRE_MOTOR, SECTORES } from "@/lib/oficina/sectores";
 import { SUGERENCIAS, enlaceJarvis, iniciales, mensajesDelEquipo, respuestaAgente, type Lugar, type Pregunta } from "@/lib/oficina/recorrido";
@@ -124,8 +124,10 @@ export function OficinaVisual({
 }) {
   const salas = useMemo(() => salasVisuales(tareas), [tareas]);
   const hojas = useMemo(() => hojasParaOk(tareas), [tareas]);
-  const entregas = useMemo(() => entregasParaOk(tareas), [tareas]);
-  // Auditoría de Codex (12/12): «Para tu OK» solo cuando de verdad hay algo esperando al dueño.
+  // Auditoría de Codex (12/12) y su revisión (19/12): «Para tu OK» cuenta solo lo que espera al dueño;
+  // los informes de la empresa los aprueba su comité y van aparte. `hojas` sale de la misma cuenta.
+  const ok = useMemo(() => separarParaTuOk(tareas), [tareas]);
+  const entregas = ok.propias;
   const rotuloOk = rotuloParaTuOk(entregas.length);
   const actividad = useMemo(() => actividadReciente(tareas, 6), [tareas]);
   const enMarcha = useMemo(() => tareas.filter((t) => t.estado === "en_curso"), [tareas]);
@@ -364,7 +366,9 @@ export function OficinaVisual({
             const resumen = !v
               ? "living con cocina y pool"
               : l === "direccion"
-                ? `${hojas} ${hojas === 1 ? "entrega espera" : "entregas esperan"} tu OK`
+                ? hojas > 0
+                  ? `${hojas} ${hojas === 1 ? "entrega espera" : "entregas esperan"} tu OK`
+                  : "nada espera tu OK"
                 : `${v.trabajando} ${v.trabajando === 1 ? "agente trabajando" : "agentes trabajando"} de ${v.puestos.length}`;
             return (
               <li key={l}>
@@ -547,6 +551,11 @@ export function OficinaVisual({
                   <ul className="cz-of-tareas cz-ed-tareas">{entregas.map((t) => renderAprobar(t))}</ul>
                 ) : (
                   <p className="vacio">Cuando los agentes terminen, las entregas se apilan en el escritorio del Cerebro y aparecen acá.</p>
+                )}
+                {ok.informes.length > 0 && (
+                  <p className="vacio">
+                    {ok.informes.length === 1 ? "1 informe de la empresa está" : `${ok.informes.length} informes de la empresa están`} en auditoría: los aprueba el comité, no hace falta tu OK.
+                  </p>
                 )}
                 {enMarcha.length > 0 && (
                   <>

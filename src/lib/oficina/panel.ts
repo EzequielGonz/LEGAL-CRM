@@ -42,10 +42,11 @@ export function salasVisuales(tareas: TareaOficina[]): Record<Area, SalaVisual> 
 /**
  * Cuántas entregas esperan el OK en el escritorio del Cerebro. 27/11
  * (auditoría): lo que hizo Gemini y Claude todavía no repasó no cuenta; va a
- * «Para repasar» (misma regla que `colasDeTareas`).
+ * «Para repasar» (misma regla que `colasDeTareas`). 19/12 (revisión del arreglo
+ * de Codex): tampoco cuentan los informes de la empresa, que aprueba su comité.
  */
 export function hojasParaOk(tareas: TareaOficina[]): number {
-  return colasDeTareas(tareas).ok.length;
+  return pendientesDelDueno(tareas).length;
 }
 
 export interface Actividad {
@@ -69,6 +70,22 @@ export function entregasParaOk(tareas: TareaOficina[]): TareaOficina[] {
   return [...colasDeTareas(tareas).ok].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
 }
 
+/**
+ * Lo que está en la cola de OK, separado (19/12, revisión del arreglo de la auditoría de Codex 12/12):
+ * `propias` es lo que de verdad espera la decisión del dueño; `informes` son los de la empresa
+ * («Empresa · …»), que aprueba su comité de auditoría y el dueño no puede aprobar (`puedeAprobar`).
+ * Misma regla que `puedeAprobar`, para que lo que se cuenta sea lo que se puede aprobar.
+ */
+export function separarParaTuOk(tareas: TareaOficina[]): { propias: TareaOficina[]; informes: TareaOficina[] } {
+  const todas = entregasParaOk(tareas);
+  return { propias: todas.filter((t) => !esInformeDeEmpresa(t)), informes: todas.filter((t) => esInformeDeEmpresa(t)) };
+}
+
+/** Lo que espera la decisión del dueño, sin los informes de la empresa. Es la única cuenta de «Para tu OK». */
+export function pendientesDelDueno(tareas: TareaOficina[]): TareaOficina[] {
+  return separarParaTuOk(tareas).propias;
+}
+
 /** Rótulo de lo que espera al dueño: título, cantidad (null si no hay nada) y frase para resúmenes. */
 export interface RotuloParaTuOk {
   titulo: string;
@@ -79,7 +96,7 @@ export interface RotuloParaTuOk {
 /**
  * Auditoría de Codex (12/12): «Para tu OK» aparecía aunque no hubiera nada esperando. Las entregas de la
  * empresa las aprueba su comité de auditoría, así que el pedido de decisión solo se muestra cuando de verdad
- * hay algo esperando al dueño; con cero se dice que nada espera.
+ * hay algo esperando al dueño; con cero se dice que nada espera. La cantidad sale de `pendientesDelDueno`.
  */
 export function rotuloParaTuOk(cantidad: number): RotuloParaTuOk {
   const n = Number.isFinite(cantidad) && cantidad > 0 ? Math.floor(cantidad) : 0;
