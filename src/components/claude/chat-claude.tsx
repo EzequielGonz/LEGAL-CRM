@@ -11,6 +11,7 @@
  * Celular primero: una columna y la lista en un cajón.
  */
 import { clasesBoton } from "@/components/premium/boton";
+import { tomarBorrador } from "@/lib/cerebro/traspaso";
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ESFUERZOS, NOMBRE_ESFUERZO, type Esfuerzo } from "@/lib/claude/modelos";
 import { usdCorto } from "@/lib/claude/precios";
@@ -259,6 +260,17 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
   const pendienteAdjuntar = useRef(false);
   // Inicio, perfiles y pestañas (12/12).
   const [perfil, setPerfil] = useState<PerfilClaude>(null);
+  // 19/12: borrador del centro de trabajo (/perfiles#central). Llega con su negocio, queda en la caja para
+  // revisarlo y nunca se envía solo. Va antes de leer el perfil guardado para que gane el del borrador.
+  useEffect(() => {
+    const borrador = tomarBorrador("Claude");
+    if (!borrador) return;
+    tocado.current = true;
+    setVista("chat");
+    setPerfil(borrador.perfil);
+    setTexto(borrador.texto);
+    window.setTimeout(() => entrada.current?.focus(), 60);
+  }, []);
   const [pestanas, setPestanas] = useState<PestanaGuardada[]>([]);
   const [estadosPestana, setEstadosPestana] = useState<Record<string, EstadoPestana>>({});
   const [actividadAgente, setActividadAgente] = useState({ trabajando: false, pendientes: 0 });
@@ -275,7 +287,7 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
     setFecha(fechaLarga(new Date()));
     try {
       const pf = localStorage.getItem(PERFIL);
-      if (PERFILES_CLAUDE.some((x) => x.slug === pf)) setPerfil(pf as PerfilClaude);
+      if (!tocado.current && PERFILES_CLAUDE.some((x) => x.slug === pf)) setPerfil(pf as PerfilClaude);
       setPestanas(leerPestanas(JSON.parse(localStorage.getItem(PESTANAS) ?? "[]")));
     } catch {
       /* nada guardado */
