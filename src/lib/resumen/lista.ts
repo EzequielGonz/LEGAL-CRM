@@ -51,7 +51,7 @@ export async function leerListaCorta(slug: SlugPerfil, clave: ClaveLista, ahora 
         items: filas.map((o: any) => ({
           id: o.id,
           nombre: nombreCorto(o.contacts?.full_name),
-          detalle: detalleSinDerivar(o.captured_at ?? o.updated_at, cierres.get(o.id), ahora),
+          detalle: detalleSinDerivar(o.captured_at ?? o.updated_at, cierres.actores.get(o.id), ahora, cierres.leido),
           oportunidadId: o.id,
           conversationId: o.conversation_id ?? null,
           contactId: o.contact_id ?? null,

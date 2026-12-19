@@ -12,6 +12,8 @@ import {
 } from "@/lib/cerebro/central";
 import { DESTINOS_BORRADOR, MARCA_BORRADOR, direccionDeBorrador, prepararBorrador, tomarBorrador } from "@/lib/cerebro/traspaso";
 import { SLUGS_PERFIL } from "@/lib/marca";
+import { irAlAncla, type VentanaAncla } from "@/lib/ancla";
+import { cambioDeAncla } from "@/lib/paleta-busqueda";
 
 // 19/12 · Rescate de la rama de Codex: el centro de trabajo de /perfiles, con los rubros separados.
 
@@ -161,4 +163,103 @@ test("los destinos del borrador solo completan la caja: no envían nada solos", 
   assert.doesNotMatch(oficina, /dejarTarea\(|fetch\(|requestSubmit|submit\(/);
   // El Jarvis de los cuatro perfiles no toma borradores del centro (mezclaría los negocios).
   assert.doesNotMatch(fuente("src/components/asistente/chat-asistente-general.tsx"), /tomarBorrador/);
+});
+
+// 19/12 (revisión): la paleta lleva a /perfiles#central estando ya en /perfiles. router.push no avisaba
+// «hashchange» y la vista quedaba en «Mi trabajo». Ventana falsa: anota cada paso, en orden.
+function ventanaFalsa(inicial: string, ids: string[]) {
+  const pasos: string[] = [];
+  const eventos = new EventTarget();
+  let url = new URL(inicial);
+  class AvisoAncla extends Event {
+    oldURL: string;
+    newURL: string;
+    constructor(tipo: string, datos: { oldURL: string; newURL: string }) {
+      super(tipo);
+      this.oldURL = datos.oldURL;
+      this.newURL = datos.newURL;
+    }
+  }
+  const w = {
+    location: {
+      get href() {
+        return url.href;
+      },
+      get hash() {
+        return url.hash;
+      },
+    },
+    history: {
+      pushState(estado: unknown, _titulo: string, direccion: string) {
+        pasos.push(`push ${JSON.stringify(estado)} ${direccion}`);
+        url = new URL(direccion, url);
+      },
+    },
+    document: { getElementById: (id: string) => (ids.includes(id) ? { scrollIntoView: () => pasos.push(`ir a #${id}`) } : null) },
+    scrollTo: (o: { top: number }) => pasos.push(`arriba ${o.top}`),
+    dispatchEvent: (e: Event) => {
+      pasos.push(`aviso ${e.type}`);
+      return eventos.dispatchEvent(e);
+    },
+    HashChangeEvent: AvisoAncla,
+  };
+  return { w: w as unknown as VentanaAncla, pasos, eventos, url: () => url.href };
+}
+
+test("centro: desde la paleta, ya en /perfiles, «Centro de trabajo» abre «Con IA» y «Cambiar de perfil» vuelve a «Mi trabajo»", () => {
+  const { w, pasos, eventos, url } = ventanaFalsa("https://panel.example/perfiles", ["central"]);
+  // Como el centro de trabajo: la vista sale del ancla al montar y en cada aviso.
+  let vista = vistaDeHash(w.location.hash);
+  const avisos: { oldURL: string; newURL: string }[] = [];
+  eventos.addEventListener("hashchange", (e) => {
+    vista = vistaDeHash(w.location.hash);
+    const { oldURL, newURL } = e as unknown as { oldURL: string; newURL: string };
+    avisos.push({ oldURL, newURL });
+  });
+  assert.equal(vista, "manual");
+
+  const ida = cambioDeAncla("/perfiles#central", url());
+  assert.equal(ida, "/perfiles#central");
+  irAlAncla(ida!, w);
+  assert.equal(vista, "asistido");
+  // Como el navegador: la dirección (con estado nulo, para que Next la adopte), la vista al ancla y el aviso.
+  assert.deepEqual(pasos, ["push null /perfiles#central", "ir a #central", "aviso hashchange"]);
+  assert.deepEqual(avisos, [{ oldURL: "https://panel.example/perfiles", newURL: "https://panel.example/perfiles#central" }]);
+
+  pasos.length = 0;
+  const vuelta = cambioDeAncla("/perfiles", url());
+  assert.equal(vuelta, "/perfiles");
+  irAlAncla(vuelta!, w);
+  assert.equal(vista, "manual");
+  assert.deepEqual(pasos, ["push null /perfiles", "arriba 0", "aviso hashchange"]);
+  assert.equal(url(), "https://panel.example/perfiles");
+});
+
+test("centro: un ancla mal escrita o que no está en la página no rompe el salto y avisa igual", () => {
+  const { w, pasos } = ventanaFalsa("https://panel.example/perfiles", ["central"]);
+  irAlAncla("/perfiles#%E0%A4%A", w);
+  irAlAncla("/perfiles#empresa", w);
+  assert.deepEqual(pasos, ["push null /perfiles#%E0%A4%A", "aviso hashchange", "push null /perfiles#empresa", "aviso hashchange"]);
+});
+
+test("centro y paleta: la vista sigue a la dirección (avisos del navegador y de la paleta, y Next al día)", () => {
+  const centro = fuente("src/components/perfiles/centro-trabajo.tsx");
+  assert.match(centro, /addEventListener\("hashchange", alNavegar\)/);
+  assert.match(centro, /addEventListener\("popstate", alNavegar\)/);
+  assert.match(centro, /removeEventListener\("popstate", alNavegar\)/);
+  // Con el estado de Next, Next tomaba el cambio por propio y después volvía a escribir la dirección sin el ancla.
+  assert.match(centro, /history\.replaceState\(null, "", /);
+  assert.doesNotMatch(centro, /replaceState\(history\.state/);
+  const paleta = fuente("src/components/ayuda/paleta-busqueda.tsx");
+  assert.match(paleta, /const ancla = cambioDeAncla\(r\.href, window\.location\.href\);\s*if \(ancla !== null\) irAlAncla\(ancla\);\s*else router\.push\(r\.href\);/);
+});
+
+test("ruta /api/cerebro/central: si la memoria falla, avisa en pantalla y deja la causa en el registro", () => {
+  const src = fuente("src/app/api/cerebro/central/route.ts");
+  assert.doesNotMatch(src, /preguntarAlCerebro\([^)]*\)\.catch\(\(\) => null\)/, "el error no se cambia por null sin registrarlo");
+  const captura = src.slice(src.indexOf("preguntarAlCerebro(texto"), src.indexOf("return null;"));
+  assert.match(captura, /console\.error\(`\[cerebro\/central\] No se pudo consultar la memoria/);
+  // Solo el error: lo buscado (que puede traer datos de alguien) no va al registro.
+  assert.doesNotMatch(captura.slice(captura.indexOf("console.error")), /texto/);
+  assert.match(src, /No se pudo consultar la memoria\./);
 });

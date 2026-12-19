@@ -36,17 +36,23 @@ export function CentroTrabajo({ children, nombres }: { children: ReactNode; nomb
   const nombre = (p: SlugPerfil) => nombres[p] ?? marcaDe(p).nombre;
 
   // La vista sale de la dirección (/perfiles#central, /perfiles#empresa) y el negocio, de esta pestaña.
+  // «hashchange» llega con los saltos al ancla (también los de la paleta, que avisa a mano) y «popstate»,
+  // con atrás y adelante, aunque el navegador no avise el cambio de ancla (19/12, revisión).
   useEffect(() => {
     const alNavegar = () => setVista(vistaDeHash(window.location.hash));
     alNavegar();
     window.addEventListener("hashchange", alNavegar);
+    window.addEventListener("popstate", alNavegar);
     try {
       const guardado = window.sessionStorage.getItem(NEGOCIO_GUARDADO);
       if (esSlugPerfil(guardado)) setPerfil(guardado);
     } catch {
       /* sin almacenamiento: se elige cada vez */
     }
-    return () => window.removeEventListener("hashchange", alNavegar);
+    return () => {
+      window.removeEventListener("hashchange", alNavegar);
+      window.removeEventListener("popstate", alNavegar);
+    };
   }, []);
 
   const leer = vista !== "manual" && perfil !== null;
@@ -81,7 +87,9 @@ export function CentroTrabajo({ children, nombres }: { children: ReactNode; nomb
       setConsulta("");
       setTexto("");
     }
-    history.replaceState(history.state, "", window.location.pathname + window.location.search + hashDeVista(v));
+    // Con estado nulo, Next adopta la dirección nueva; con el suyo la tomaba por propia y en su próxima
+    // actualización volvía a escribir la anterior, sin el ancla.
+    history.replaceState(null, "", window.location.pathname + window.location.search + hashDeVista(v));
   }
 
   function elegir(valor: string) {

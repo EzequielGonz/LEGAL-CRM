@@ -98,7 +98,7 @@ export async function FichaSection({
           .order("at", { ascending: false })
           .limit(compact ? 8 : 30)
       : Promise.resolve({ data: [] as any[] }),
-    opp?.capture_state === "captado" ? responsablesDeCaptacion(opp.rubro_id, [opp.id]) : Promise.resolve(new Map<string, string>()),
+    opp?.capture_state === "captado" ? responsablesDeCaptacion(opp.rubro_id, [opp.id]) : Promise.resolve({ leido: true, actores: new Map<string, string>() }),
   ]);
 
   const postState: unknown = (opp as any)?.post_derivation_state;
@@ -203,7 +203,7 @@ export async function FichaSection({
             <>
               <div className="min-w-0 rounded-lg border border-slate-200 px-3 py-2">
                 <dt className="text-sm font-medium text-slate-600">Quién cerró la captación</dt>
-                <dd className="text-sm font-semibold text-slate-950">{[responsableDeCierre(cierres.get(opp.id)), cuandoCorto(opp.captured_at)].filter(Boolean).join(" · ")}</dd>
+                <dd className="text-sm font-semibold text-slate-950">{[responsableDeCierre(cierres.actores.get(opp.id), cierres.leido), cuandoCorto(opp.captured_at)].filter(Boolean).join(" · ")}</dd>
               </div>
               <div className="min-w-0 rounded-lg border border-slate-200 px-3 py-2">
                 <dt className="text-sm font-medium text-slate-600">Derivación</dt>

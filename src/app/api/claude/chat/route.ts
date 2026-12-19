@@ -2,7 +2,7 @@ import { GoogleGenAI } from "@google/genai";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { AVISO_SIN_CLAVE_CLAUDE, claude, esCorteDelUsuario, hayClaveClaude, listarModelosClaude, mensajeErrorClaude, modeloPredeterminadoEnv } from "@/lib/claude/cliente";
 import { elegirModelo, esfuerzoConPensar, esfuerzoParaModelo, leerEsfuerzo, modeloMasBarato, parametrosDeModelo } from "@/lib/claude/modelos";
-import { armarMensajesClaude, avisoDeCorte, limpiarTituloGenerado, promptTitulo, tituloAutomatico, validarTextoMensaje } from "@/lib/claude/mensajes";
+import { armarMensajesClaude, avisoDeCorte, limpiarTituloGenerado, promptTitulo, siguienteVueltaClaude, tituloAutomatico, validarTextoMensaje } from "@/lib/claude/mensajes";
 import { costoClaudeUsd, tokensEstimados, usoDeRespuesta, type UsoClaude } from "@/lib/claude/precios";
 import { validarAdjuntos, type AdjuntoDatos } from "@/lib/claude/adjuntos";
 import { leerEstilo, validarInstrucciones } from "@/lib/claude/estilos";
@@ -329,8 +329,9 @@ export async function POST(request: Request) {
             }
           }
           for (let vuelta = 0; vuelta < MAX_VUELTAS; vuelta++) {
-            // Si el dueño cortó mientras llegaba la propuesta, no se inicia otra llamada paga.
-            if (senal.aborted) {
+            // Si el dueño cortó mientras llegaba la propuesta (o mientras corrían las herramientas), no se
+            // inicia otra llamada paga. La decisión de cada vuelta es pura y tiene pruebas.
+            if (siguienteVueltaClaude({ cortado: senal.aborted, vuelta, maxVueltas: MAX_VUELTAS, motivo: null }) === "cortado") {
               estado = "cortado";
               break;
             }
@@ -379,11 +380,17 @@ export async function POST(request: Request) {
             if (typeof final.model === "string" && final.model) modeloServido = final.model;
             const valido = contenidoTrasFallback((final.content ?? []) as any[]).contenido;
             contenido.push(...valido);
-            if (final.stop_reason === "pause_turn" && vuelta < MAX_VUELTAS - 1) {
+            const siguiente = siguienteVueltaClaude({ cortado: senal.aborted, vuelta, maxVueltas: MAX_VUELTAS, motivo: String(final.stop_reason ?? "") });
+            // Cortado con herramientas pedidas: no se usan ni se llama otra vez.
+            if (siguiente === "cortado") {
+              estado = "cortado";
+              break;
+            }
+            if (siguiente === "continuar_turno") {
               seguirMensajes = [...(seguirMensajes as unknown[]), { role: "assistant", content: valido }];
               continue;
             }
-            if (final.stop_reason === "tool_use" && vuelta < MAX_VUELTAS - 1) {
+            if (siguiente === "usar_herramientas") {
               const pedidas = valido.filter((b) => b?.type === "tool_use");
               const resultados: unknown[] = [];
               for (const b of pedidas) {

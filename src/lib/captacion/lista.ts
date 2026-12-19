@@ -221,19 +221,35 @@ export async function listarInteresados(rubroId: string, pagina = 1): Promise<{ 
   return { filas, total: count ?? filas.length, migrada: true, error: null };
 }
 
+/** Quién cerró cada captación: el rol por oportunidad y si la base dejó leerlo. */
+export interface CierresDeCaptacion {
+  /** Falso si la base falló: la pantalla dice «No se pudo leer quién cerró», no «Sin identificar». */
+  leido: boolean;
+  actores: Map<string, string>;
+}
+
 /**
  * Quién cerró cada captación (19/12): solo el rol del evento vigente (`ia`, `operador` o
  * `sistema`), nunca el texto de la prueba. Del rubro pedido y nada más (rubros separados). Si la
- * base no responde, el mapa queda vacío y la pantalla dice «Sin identificar».
+ * base falla, el error queda registrado y vuelve `leido: false`, para que la pantalla avise que no
+ * se pudo leer en vez de mostrar «Sin identificar» como si el CRM no tuviera el dato. `cliente` es
+ * para las pruebas; en el panel se usa la clave de servicio.
  */
-export async function responsablesDeCaptacion(rubroId: string, ids: string[]): Promise<Map<string, string>> {
+export async function responsablesDeCaptacion(rubroId: string, ids: string[], cliente?: { from(tabla: string): unknown }): Promise<CierresDeCaptacion> {
   const actores = new Map<string, string>();
-  if (!rubroId || !ids.length) return actores;
-  const s = createAdminClient();
-  const consulta = () => (s.from("capture_events") as any).select("opportunity_id, actor").eq("rubro_id", rubroId).in("opportunity_id", ids);
-  let resultado = await consulta().is("revoked_at", null);
-  // Antes de la 0670 había un evento único por oportunidad y no existía la columna revoked_at.
-  if (resultado.error && faltaColumna(resultado.error) && /revoked_at/i.test(String(resultado.error.message ?? ""))) resultado = await consulta();
-  for (const e of (resultado.data ?? []) as { opportunity_id: string; actor: string }[]) actores.set(e.opportunity_id, e.actor);
-  return actores;
+  if (!rubroId || !ids.length) return { leido: true, actores };
+  try {
+    const s: { from(tabla: string): unknown } = cliente ?? createAdminClient();
+    const consulta = () => (s.from("capture_events") as any).select("opportunity_id, actor").eq("rubro_id", rubroId).in("opportunity_id", ids);
+    let resultado = await consulta().is("revoked_at", null);
+    // Antes de la 0670 había un evento único por oportunidad y no existía la columna revoked_at.
+    if (resultado.error && faltaColumna(resultado.error) && /revoked_at/i.test(String(resultado.error.message ?? ""))) resultado = await consulta();
+    if (resultado.error) throw new Error(String(resultado.error.message ?? resultado.error));
+    for (const e of (resultado.data ?? []) as { opportunity_id: string; actor: string }[]) actores.set(e.opportunity_id, e.actor);
+    return { leido: true, actores };
+  } catch (e) {
+    // Solo el mensaje de la base: ni nombres ni frases de las personas.
+    console.error("[captacion] No se pudo leer quién cerró cada captación:", e instanceof Error ? e.message : e);
+    return { leido: false, actores: new Map() };
+  }
 }

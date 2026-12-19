@@ -9,8 +9,18 @@
 import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { esUuid } from "@/lib/rutas/comprobar";
 
-/** Rol de quien cerró la captación, en palabras del panel. Pura. */
-export function responsableDeCierre(actor?: string | null): string {
+/**
+ * Lo que dice la pantalla cuando la base no dejó leer quién cerró (19/12). No es lo mismo que «Sin
+ * identificar», que quiere decir que el CRM no tiene el dato.
+ */
+export const CIERRE_NO_LEIDO = "No se pudo leer quién cerró";
+
+/**
+ * Rol de quien cerró la captación, en palabras del panel. Con `leido` en falso (la base no respondió)
+ * lo dice así, en vez de hacerlo pasar por un dato que falta. Pura.
+ */
+export function responsableDeCierre(actor?: string | null, leido = true): string {
+  if (!leido) return CIERRE_NO_LEIDO;
   switch (actor) {
     case "ia":
       return "Agente IA";

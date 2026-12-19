@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   agruparResultados,
+  cambioDeAncla,
   debeBuscarEnServidor,
   enlaceCampana,
   enlaceChat,
@@ -136,6 +137,28 @@ test("paleta: Ctrl+K y Cmd+K abren; con Alt o Mayúsculas no", () => {
   assert.equal(esAtajoBuscar(e({ ctrlKey: true, shiftKey: true })), false);
   assert.equal(esAtajoBuscar(e({ ctrlKey: true, altKey: true })), false);
   assert.equal(esAtajoBuscar(e({})), false);
+});
+
+// 19/12 (revisión): router.push no avisa «hashchange» si solo cambia el ancla; ese salto lo hace la paleta.
+test("paleta: en la misma página, un cambio de solo el ancla se salta a mano; lo demás va por router.push", () => {
+  const base = "https://panel.example";
+  // Ya en /perfiles: «Centro de trabajo» cambia solo el ancla.
+  assert.equal(cambioDeAncla("/perfiles#central", `${base}/perfiles`), "/perfiles#central");
+  // Desde «Con IA», «Cambiar de perfil» saca el ancla (vuelve a «Mi trabajo»), y entre vistas también.
+  assert.equal(cambioDeAncla("/perfiles", `${base}/perfiles#central`), "/perfiles");
+  assert.equal(cambioDeAncla("/perfiles#empresa", `${base}/perfiles#central`), "/perfiles#empresa");
+  assert.equal(cambioDeAncla("/cerebro#mapa", `${base}/cerebro`), "/cerebro#mapa");
+  // La misma dirección, otra página, otra consulta u otro sitio: router.push de siempre.
+  assert.equal(cambioDeAncla("/perfiles#central", `${base}/perfiles#central`), null);
+  assert.equal(cambioDeAncla("/perfiles", `${base}/perfiles`), null);
+  assert.equal(cambioDeAncla("/perfiles#central", `${base}/cerebro`), null);
+  assert.equal(cambioDeAncla("/perfiles#central", `${base}/perfiles?next=%2Fcerebro`), null);
+  assert.equal(cambioDeAncla("https://otro.example/perfiles#central", `${base}/perfiles`), null);
+  assert.equal(cambioDeAncla("/perfiles#central", "no es una dirección"), null);
+  // Cada pantalla general con ancla, elegida desde su propia página, se salta a mano.
+  const conAncla = itemsLocales(null).filter((i) => i.href?.includes("#"));
+  assert.deepEqual(conAncla.map((r) => r.href), ["/perfiles#central", "/cerebro#mapa"]);
+  for (const r of conAncla) assert.equal(cambioDeAncla(r.href!, `${base}${r.href!.split("#")[0]}`), r.href, r.id);
 });
 
 // ——— Modo tutorial ———

@@ -31,7 +31,13 @@ export async function POST(request: Request) {
   if (!indice) avisos.push("El mapa del código no está disponible ahora.");
   const [bitacora, notas] = await Promise.all([
     leerBitacora(60, perfil),
-    texto ? preguntarAlCerebro(texto, 3, rubroId).catch(() => null) : Promise.resolve([]),
+    texto
+      ? preguntarAlCerebro(texto, 3, rubroId).catch((e: unknown) => {
+          // La pantalla avisa; la causa queda en el registro del servidor (solo el error, nunca lo buscado).
+          console.error(`[cerebro/central] No se pudo consultar la memoria (${perfil}):`, e instanceof Error ? e.message : e);
+          return null;
+        })
+      : Promise.resolve([]),
   ]);
   if (!bitacora.disponible) avisos.push("No se pudo leer la actividad reciente.");
   if (!notas) avisos.push("No se pudo consultar la memoria.");

@@ -281,3 +281,22 @@ export function indiceActivo(lista: readonly { id: string }[], activoId: string 
   const i = lista.findIndex((r) => r.id === activoId);
   return i >= 0 ? i : 0;
 }
+
+/**
+ * 19/12 (revisión): si ir a `href` desde la dirección `actual` solo cambia el ancla (lo que va después de
+ * `#`, también sacarla), devuelve la dirección a la que hay que pasar (camino, consulta y ancla); si no, null.
+ * Hace falta porque router.push con un cambio así no avisa «hashchange» (Next usa history.pushState) y las
+ * pantallas que eligen su vista por el ancla, como el centro de trabajo de /perfiles, no se enteraban.
+ * Otra página, otra consulta, otro sitio o la misma dirección: null (router.push de siempre). Pura.
+ */
+export function cambioDeAncla(href: string, actual: string): string | null {
+  try {
+    const aqui = new URL(actual);
+    const destino = new URL(href, aqui);
+    if (destino.origin !== aqui.origin || destino.pathname !== aqui.pathname || destino.search !== aqui.search) return null;
+    if (destino.hash === aqui.hash) return null;
+    return destino.pathname + destino.search + destino.hash;
+  } catch {
+    return null;
+  }
+}

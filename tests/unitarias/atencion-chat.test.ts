@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { TAREAS_CHAT, pedidoDeChat, referenciaDeChat, responsableDeCierre } from "@/lib/inbox/atencion";
+import { CIERRE_NO_LEIDO, TAREAS_CHAT, pedidoDeChat, referenciaDeChat, responsableDeCierre } from "@/lib/inbox/atencion";
+import { responsablesDeCaptacion } from "@/lib/captacion/lista";
 import { detalleSinDerivar } from "@/lib/resumen/lista-reglas";
 import { SLUGS_PERFIL } from "@/lib/marca";
 
@@ -34,6 +35,90 @@ test("quién cerró: se lee del evento vigente del mismo rubro, nunca de la fras
   // Rubros separados y solo el evento vigente (con la vuelta para bases sin la 0670).
   assert.match(cuerpo, /\.eq\("rubro_id", rubroId\)/);
   assert.match(cuerpo, /\.is\("revoked_at", null\)/);
+});
+
+// Revisión del 19/12: si la base falla, no se traga el error ni se muestra «Sin identificar».
+test("si la base no dejó leer quién cerró, la pantalla lo dice en vez de «Sin identificar»", () => {
+  assert.equal(CIERRE_NO_LEIDO, "No se pudo leer quién cerró");
+  for (const actor of ["ia", "operador", null, undefined]) assert.equal(responsableDeCierre(actor, false), CIERRE_NO_LEIDO);
+  const ahora = new Date("2026-12-19T12:00:00Z");
+  assert.equal(detalleSinDerivar("2026-12-19T10:00:00Z", "ia", ahora, false), "Captado hace 2 h · No se pudo leer quién cerró");
+  assert.equal(detalleSinDerivar(null, undefined, ahora, false), "Captado · No se pudo leer quién cerró");
+});
+
+// Base falsa: anota cada consulta y devuelve respuestas ficticias, en orden (ningún dato es de una persona real).
+type Respuesta = { data?: unknown; error?: { message: string } | null };
+function baseFalsa(respuestas: Respuesta[]) {
+  const consultas: { tabla: string; select: string; filtros: [string, string, unknown][] }[] = [];
+  return {
+    consultas,
+    from(tabla: string) {
+      const c = { tabla, select: "", filtros: [] as [string, string, unknown][] };
+      const n = consultas.push(c) - 1;
+      const q: any = {
+        select(s: string) { c.select = s; return q; },
+        eq(k: string, v: unknown) { c.filtros.push(["eq", k, v]); return q; },
+        in(k: string, v: unknown) { c.filtros.push(["in", k, v]); return q; },
+        is(k: string, v: unknown) { c.filtros.push(["is", k, v]); return q; },
+        then(ok: (r: Respuesta) => unknown, mal?: (e: unknown) => unknown) { return Promise.resolve(respuestas[n] ?? { data: [] }).then(ok, mal); },
+      };
+      return q;
+    },
+  };
+}
+const rubro = "00000000-0000-0000-0000-00000000000a";
+const opp1 = "00000000-0000-0000-0000-000000000001";
+const opp2 = "00000000-0000-0000-0000-000000000002";
+
+test("quién cerró: lee solo el rol del evento vigente del rubro y lo devuelve por oportunidad", async () => {
+  const base = baseFalsa([{ data: [{ opportunity_id: opp1, actor: "ia" }, { opportunity_id: opp2, actor: "operador" }] }]);
+  const r = await responsablesDeCaptacion(rubro, [opp1, opp2], base);
+  assert.equal(r.leido, true);
+  assert.deepEqual([...r.actores], [[opp1, "ia"], [opp2, "operador"]]);
+  assert.equal(base.consultas.length, 1);
+  const [q] = base.consultas;
+  assert.equal(q.tabla, "capture_events");
+  assert.equal(q.select, "opportunity_id, actor");
+  assert.deepEqual(q.filtros, [["eq", "rubro_id", rubro], ["in", "opportunity_id", [opp1, opp2]], ["is", "revoked_at", null]]);
+});
+
+test("quién cerró: sin rubro o sin captaciones no consulta la base", async () => {
+  const base = baseFalsa([]);
+  for (const [rubroId, ids] of [["", [opp1]], [rubro, []]] as [string, string[]][]) {
+    const r = await responsablesDeCaptacion(rubroId, ids, base);
+    assert.equal(r.leido, true);
+    assert.equal(r.actores.size, 0);
+  }
+  assert.equal(base.consultas.length, 0);
+});
+
+test("quién cerró: en una base sin la 0670 (sin revoked_at) se lee sin ese filtro y vale igual", async (t) => {
+  const errores = t.mock.method(console, "error", () => {});
+  const base = baseFalsa([{ error: { message: 'column capture_events.revoked_at does not exist' } }, { data: [{ opportunity_id: opp1, actor: "sistema" }] }]);
+  const r = await responsablesDeCaptacion(rubro, [opp1], base);
+  assert.equal(r.leido, true);
+  assert.equal(r.actores.get(opp1), "sistema");
+  assert.equal(base.consultas.length, 2);
+  assert.ok(!base.consultas[1].filtros.some(([tipo]) => tipo === "is"), "la segunda lectura va sin el filtro de revoked_at");
+  assert.equal(errores.mock.callCount(), 0);
+});
+
+test("quién cerró: cualquier otra falla de la base queda registrada y la pantalla avisa que no se pudo leer", async (t) => {
+  const errores = t.mock.method(console, "error", () => {});
+  for (const respuestas of [
+    [{ error: { message: "permission denied for table capture_events" } }],
+    // La vuelta para bases viejas también puede fallar: tampoco se calla.
+    [{ error: { message: "column capture_events.revoked_at does not exist" } }, { error: { message: "connection reset" } }],
+  ] as Respuesta[][]) {
+    const r = await responsablesDeCaptacion(rubro, [opp1], baseFalsa(respuestas));
+    assert.equal(r.leido, false);
+    assert.equal(r.actores.size, 0);
+    assert.equal(responsableDeCierre(r.actores.get(opp1), r.leido), CIERRE_NO_LEIDO);
+  }
+  assert.equal(errores.mock.callCount(), 2);
+  // Se registra solo el mensaje de la base, nunca datos de las personas.
+  assert.match(String(errores.mock.calls[0].arguments.join(" ")), /permission denied/);
+  assert.match(String(errores.mock.calls[1].arguments.join(" ")), /connection reset/);
 });
 
 // Botones «con IA»: arman un pedido editable para Jarvis y nunca envían nada solos.
