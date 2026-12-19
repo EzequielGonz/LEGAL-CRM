@@ -7,6 +7,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { validarEleccionWasender } from "@/lib/wasender/campanas";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { apagaEntrenamiento, esResultadoSemana, valoresDeEntrenamiento } from "@/lib/campanas/entrenamiento";
+import { anotar } from "@/lib/base/resultado";
 
 /**
  * Las campañas ya no se eliminan (pregunta 20): un DELETE la archiva (y la
@@ -143,23 +144,26 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
 
   const { error } = await supabase.from("campaigns").update(update).eq("id", params.id).eq("area", campaign.area).select("id").single();
   if (error) return respuestaErrorInterno(error, "campaigns/[id]");
-  await supabase.from("ops_change_log").insert({
-    actor: "panel",
-    action: "configurar_campana",
-    target: `campaigns:${params.id}`,
-    before: {
-      proveedor: (campaign as any).proveedor ?? "meta",
-      line_id: campaign.line_id,
-      run_days: campaign.run_days,
-      template_id: campaign.template_id,
-      message_template_name: campaign.message_template_name,
-      daily_send_limit: (campaign as any).daily_send_limit,
-      entrenamiento_desde: (campaign as any).entrenamiento_desde ?? null,
-      ...((campaign as any).proveedor === "wasender"
-        ? { wasender_line_id: (campaign as any).wasender_line_id, wasender_plantilla_id: (campaign as any).wasender_plantilla_id }
-        : {}),
-    },
-    after: update,
-  });
+  await anotar(
+    supabase.from("ops_change_log").insert({
+      actor: "panel",
+      action: "configurar_campana",
+      target: `campaigns:${params.id}`,
+      before: {
+        proveedor: (campaign as any).proveedor ?? "meta",
+        line_id: campaign.line_id,
+        run_days: campaign.run_days,
+        template_id: campaign.template_id,
+        message_template_name: campaign.message_template_name,
+        daily_send_limit: (campaign as any).daily_send_limit,
+        entrenamiento_desde: (campaign as any).entrenamiento_desde ?? null,
+        ...((campaign as any).proveedor === "wasender"
+          ? { wasender_line_id: (campaign as any).wasender_line_id, wasender_plantilla_id: (campaign as any).wasender_plantilla_id }
+          : {}),
+      },
+      after: update,
+    }),
+    "campaigns/[id] bitácora"
+  );
   return NextResponse.json({ ok: true });
 }

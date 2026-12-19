@@ -15,6 +15,7 @@ import { sinChat } from "@/lib/cifras";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { conTope } from "@/lib/cifras/memoria";
 import { totalSinConteo } from "@/lib/inbox/total";
+import { contar, exigir } from "@/lib/base/resultado";
 
 export const dynamic = "force-dynamic";
 
@@ -25,8 +26,17 @@ const TOPE_CONTEO_MS = 3_000;
 /**
  * Lista del Inbox (bloques 1.5 y 1.8): filtros, búsqueda, total y páginas
  * en el servidor, con el último mensaje y la atención de cada conversación.
+ * 19/12: si una lectura de la base falla, la pantalla recibe un error (500), nunca una lista vacía.
  */
 export async function GET(request: Request) {
+  try {
+    return await listarInbox(request);
+  } catch (err) {
+    return respuestaErrorInterno(err, "inbox");
+  }
+}
+
+async function listarInbox(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   const sp = new URL(request.url).searchParams;
@@ -50,14 +60,17 @@ export async function GET(request: Request) {
 
   // Opciones de los filtros: las bases cargadas del perfil.
   if (sp.get("opciones") === "1") {
-    const { data: bases } = await supabase
-      .from("imported_bases")
-      .select("id, name, created_at")
-      .in("area", areasPerfil)
-      .is("archived_at", null)
-      .gt("created_rows", 0)
-      .order("created_at", { ascending: false })
-      .limit(50);
+    const bases = exigir(
+      await supabase
+        .from("imported_bases")
+        .select("id, name, created_at")
+        .in("area", areasPerfil)
+        .is("archived_at", null)
+        .gt("created_rows", 0)
+        .order("created_at", { ascending: false })
+        .limit(50),
+      "inbox: opciones de bases"
+    );
     return NextResponse.json({ bases: (bases ?? []).map((b: any) => ({ id: b.id, nombre: b.name, fecha: b.created_at })) });
   }
 
@@ -77,7 +90,10 @@ export async function GET(request: Request) {
   let soloChats: string[] | null = null;
   if (atencion === "detenidos") {
     // Vista secundaria (Etapa 3): conversaciones de contactos con detención vigente.
-    const { data: det } = await supabase.from("contact_detentions").select("contact_id").eq("status", "vigente").not("contact_id", "is", null).limit(2000);
+    const det = exigir(
+      await supabase.from("contact_detentions").select("contact_id").eq("status", "vigente").not("contact_id", "is", null).limit(2000),
+      "inbox: detenidos"
+    );
     soloContactos = Array.from(new Set((det ?? []).map((d: any) => d.contact_id as string)));
   } else if (atencion === "esperan") {
     // 05/12 · cifras únicas: la misma lista que «Esperan respuesta» en Hoy, Resumen, Perfiles y Activos
@@ -94,12 +110,15 @@ export async function GET(request: Request) {
   // «rama penal»). El filtro «Penal» trae las dos: las de área Penal y las de Civil con el contacto marcado.
   let exprPenal: string | null = null;
   if (esFiltroPenal(area, areasPerfil)) {
-    const { data: marcados } = await supabase
-      .from("contacts")
-      .select("id")
-      .eq("rubro_id", rubroIdDe(perfil) ?? NINGUNO)
-      .eq("qualification_data->>rama", "penal")
-      .limit(MAX_CONTACTOS_PENALES_EN_FILTRO);
+    const marcados = exigir(
+      await supabase
+        .from("contacts")
+        .select("id")
+        .eq("rubro_id", rubroIdDe(perfil) ?? NINGUNO)
+        .eq("qualification_data->>rama", "penal")
+        .limit(MAX_CONTACTOS_PENALES_EN_FILTRO),
+      "inbox: filtro penal"
+    );
     exprPenal = expresionFiltroPenal((marcados ?? []).map((c: { id: string }) => c.id));
   }
   /** Los mismos filtros para la lista y para su conteo. */
@@ -133,7 +152,15 @@ export async function GET(request: Request) {
   const conteoP: Promise<number | null> = sinTotal
     ? Promise.resolve(null)
     : conTope(
-        Promise.resolve(filtrar(supabase.from("conversations").select(selConteo, { count: "exact", head: true }))).then((r: any) => (r.error ? null : r.count ?? 0)),
+        // 19/12: un conteo que falla queda sin total (null, nunca 0) y deja el motivo en el registro del servidor.
+        Promise.resolve(filtrar(supabase.from("conversations").select(selConteo, { count: "exact", head: true }))).then((r: any) => {
+          try {
+            return contar(r, "inbox: conteo");
+          } catch (e) {
+            console.error(`[base] ${(e as Error).message}`);
+            return null;
+          }
+        }),
         TOPE_CONTEO_MS,
         null
       );
@@ -141,22 +168,26 @@ export async function GET(request: Request) {
   if (error) return respuestaErrorInterno(error, "inbox");
   const rows = (data ?? []) as any[];
   const ids = rows.map((r) => r.id);
-  const [{ data: last }, detained] = await Promise.all([
-    ids.length ? supabase.rpc("conversation_last_messages", { p_ids: ids }) : Promise.resolve({ data: [] as any[] }),
+  const [ultimos, detained] = await Promise.all([
+    ids.length ? supabase.rpc("conversation_last_messages", { p_ids: ids }) : Promise.resolve({ data: [] as any[], error: null }),
     detainedContactIds(rows.map((r) => r.contact_id)),
   ]);
+  const last = exigir(ultimos as { data: any; error: any }, "inbox: último mensaje");
   const lastById = new Map<string, any>(((last ?? []) as any[]).map((m) => [m.conversation_id, m]));
   // 13/11: si lo último que mandó la persona es un audio ya pasado a texto, la lista muestra lo que dijo.
   const conAudio = ((last ?? []) as any[]).filter((m) => m.message_type === "audio" && m.direction === "entrante").map((m) => m.conversation_id);
   const dichoPorChat = new Map<string, string>();
   if (conAudio.length) {
-    const { data: audios } = await (supabase.from("messages") as any)
-      .select("conversation_id, created_at, audio_texto")
-      .in("conversation_id", conAudio)
-      .eq("message_type", "audio")
-      .eq("audio_texto_estado", "hecha")
-      .order("created_at", { ascending: false })
-      .limit(conAudio.length * 3);
+    const audios = exigir(
+      await (supabase.from("messages") as any)
+        .select("conversation_id, created_at, audio_texto")
+        .in("conversation_id", conAudio)
+        .eq("message_type", "audio")
+        .eq("audio_texto_estado", "hecha")
+        .order("created_at", { ascending: false })
+        .limit(conAudio.length * 3),
+      "inbox: audios pasados a texto"
+    );
     for (const a of (audios ?? []) as any[]) {
       const lm = lastById.get(a.conversation_id);
       if (lm && !dichoPorChat.has(a.conversation_id) && Date.parse(a.created_at) === Date.parse(lm.created_at) && a.audio_texto) dichoPorChat.set(a.conversation_id, a.audio_texto);
