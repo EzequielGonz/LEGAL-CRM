@@ -46,7 +46,8 @@ import {
 import { anotarAccion, ejecutarOrdenDeCampana, ROL_ORQUESTADOR, type EstadoMano } from "./manos/campanas-servidor";
 import { ejecutarCambioBot, leerCandidataBot, vigilarCambiosDeBot } from "./manos/bot-servidor";
 import { ejecutarPublicacionRedes, leerRedesDelRubro } from "./manos/redes-servidor";
-import { areasDelRubro, enviosDeLaEmpresa, estadoDeLinea, guardarDiaDeLinea, lineasDelRubro, PREFIJO_CAMPANA_CEREBRO, type ConteoEnvios } from "./manos/linea-servidor";
+import { areasDelRubro, consumoHoyDelPerfil, enviosDeLaEmpresa, estadoDeLinea, guardarDiaDeLinea, lineasDelRubro, PREFIJO_CAMPANA_CEREBRO, type ConteoEnvios } from "./manos/linea-servidor";
+import { ARNES } from "@/lib/oficina/empresa/arnes";
 
 const db = () => createAdminClient() as any;
 
@@ -102,7 +103,7 @@ async function sentidoDeRubro(rubro: Slug, encendida: boolean, ahora: Date, fall
   const nombre = nombreRubro(rubro);
   const opps = () => db().from("opportunities").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId);
 
-  const [frios, sinContactar, chats, fallasBot, plantillasHoy, publicacionesHoy, campanas, lineas, envios, candidata, redes] = await Promise.all([
+  const [frios, sinContactar, chats, fallasBot, plantillasHoy, publicacionesHoy, campanas, lineas, envios, candidata, redes, usadoHoy] = await Promise.all([
     contar(
       opps()
         .in("capture_state", ["nuevo", "en_conversacion", "en_seguimiento"])
@@ -146,9 +147,14 @@ async function sentidoDeRubro(rubro: Slug, encendida: boolean, ahora: Date, fall
       fallas.push(`cola de redes de ${nombre}`);
       return { piezasListas: 0, conectadas: false };
     }),
+    // 19/12: el cupo de 100 es del perfil. Sin saber cuánto usó hoy, se toma como agotado (no sale nada).
+    consumoHoyDelPerfil(rubro, ahora).catch(() => {
+      fallas.push(`mensajes de hoy de ${nombre}`);
+      return ARNES.topePorPerfilDia;
+    }),
   ]);
 
-  const estados = await Promise.all(lineas.map((f) => estadoDeLinea(f, ahora, envios)));
+  const estados = await Promise.all(lineas.map((f) => estadoDeLinea(f, ahora, envios, usadoHoy)));
   for (const e of estados) for (const f of e.fallas) if (!fallas.includes(f)) fallas.push(f);
   const enPausa: Partial<Record<MotivoPausa, number>> = {};
   let enCurso = 0;

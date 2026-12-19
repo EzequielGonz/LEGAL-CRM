@@ -315,7 +315,7 @@ export const CARGOS_EDIFICIO: readonly Cargo[] = [
   E("campanas", "segmentador-bases", "Segmentador de bases", "gerente-campanas", "panel", "especialista", "analista-datos", "Separa las bases por estado y antigüedad, sin datos personales en lo que anota."),
   E("campanas", "redactor-plantillas", "Redactor de plantillas Meta", "gerente-campanas", "panel", "especialista", "community", "Escribe plantillas claras, cortas y aprobables."),
   E("campanas", "calidad-plantillas", "Calidad de plantillas", "gerente-campanas", "panel", "especialista", "control-calidad", "Revisa plantillas antes de subirlas: categoría, variables, tono."),
-  E("campanas", "programador-envios", "Programador de envíos", "gerente-campanas", "panel", "especialista", "estratega", "Reparte envíos dentro del horario y el cupo de cada línea."),
+  E("campanas", "programador-envios", "Programador de envíos", "gerente-campanas", "panel", "especialista", "estratega", "Reparte envíos dentro del horario y el cupo de 100 mensajes por día de cada perfil."),
   E("campanas", "analista-entregas", "Analista de entregas", "gerente-campanas", "panel", "especialista", "vigia-cifras", "Mira entregados, leídos, respuestas, 131049 y bajas por campaña."),
   E("campanas", "disenador-experimentos", "Diseñador de experimentos", "gerente-campanas", "panel", "especialista", "analista-datos", "Cuida el grupo de control del 10 % para saber qué funciona de verdad."),
   // Redes y fotos

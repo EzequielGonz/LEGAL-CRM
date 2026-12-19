@@ -11,9 +11,11 @@ import {
   filtrarPlanConDirectorio,
   mejorLinea,
   motivoDePausa,
+  motivoSinLinea,
   ordenesDeRubro,
   planConDirectorio,
   priorizar,
+  repartirCupoDelPerfil,
   votarDirectorio,
   type ActaDeOrden,
   type Orden,
@@ -34,9 +36,8 @@ function linea(extra: Partial<SentidoLinea> = {}): SentidoLinea {
     etiqueta: "Línea A",
     calidad: "verde",
     conectada: true,
-    escalon: 0,
     tierMeta: 1000,
-    enviadosHoyPorEmpresa: 0,
+    enviadosHoyPerfil: 0,
     pausadaHasta: null,
     recientes: { enviados: 0, con131049: 0, bajas: 0 },
     plantillasAprobadas: 1,
@@ -80,11 +81,38 @@ test("motivoDePausa clasifica sin guardar el texto", () => {
   assert.equal(motivoDePausa("cualquier cosa"), "otro");
 });
 
-test("cupoRestante usa el cupo del arnés menos lo ya enviado", () => {
-  assert.equal(cupoRestante(linea()), 50);
-  assert.equal(cupoRestante(linea({ enviadosHoyPorEmpresa: 45 })), 5);
-  assert.equal(cupoRestante(linea({ calidad: "amarilla" })), 25);
+test("cupoRestante (19/12): 100 por perfil menos lo ya usado hoy en el perfil; amarilla no reduce", () => {
+  assert.equal(cupoRestante(linea()), 100);
+  assert.equal(cupoRestante(linea({ enviadosHoyPerfil: 45 })), 55);
+  assert.equal(cupoRestante(linea({ enviadosHoyPerfil: 140 })), 0);
+  assert.equal(cupoRestante(linea({ calidad: "amarilla" })), 100);
   assert.equal(cupoRestante(linea({ calidad: "roja" })), 0);
+});
+
+test("repartirCupoDelPerfil (19/12): recontacto y campaña nueva salen del mismo 100, sin dejarse sin cupo", () => {
+  assert.deepEqual(repartirCupoDelPerfil(100, 300, 500), { recontactar: 50, lanzar: 50 });
+  assert.deepEqual(repartirCupoDelPerfil(100, 10, 500), { recontactar: 10, lanzar: 90 });
+  assert.deepEqual(repartirCupoDelPerfil(100, 300, 20), { recontactar: 80, lanzar: 20 });
+  assert.deepEqual(repartirCupoDelPerfil(100, 0, 500), { recontactar: 0, lanzar: 100 });
+  assert.deepEqual(repartirCupoDelPerfil(100, 300, 0), { recontactar: 100, lanzar: 0 });
+  assert.deepEqual(repartirCupoDelPerfil(1, 5, 5), { recontactar: 1, lanzar: 0 });
+  assert.deepEqual(repartirCupoDelPerfil(0, 5, 5), { recontactar: 0, lanzar: 0 });
+  for (const [c, f, b] of [[100, 300, 500], [37, 3, 90], [100, 60, 60]] as const) {
+    const r = repartirCupoDelPerfil(c, f, b);
+    assert.ok(r.recontactar + r.lanzar <= c, "nunca más que el cupo del perfil");
+  }
+});
+
+test("motivoSinLinea (19/12): la causa real en vez de «No se pudo leer el estado de la línea»", () => {
+  assert.match(motivoSinLinea("Kocos Marketing", [], MARTES_TARDE), /no tiene una línea encendida/);
+  assert.equal(motivoSinLinea("Kocos Marketing", [linea({ conectada: false, estadoMeta: "Token inválido o vencido" })], MARTES_TARDE), "La línea de Kocos Marketing está apagada (Meta: Token inválido o vencido).");
+  assert.equal(motivoSinLinea("Automotores Kocos", [linea({ calidad: "roja" })], MARTES_TARDE), "La línea de Automotores Kocos tiene calidad roja en Meta.");
+  assert.match(motivoSinLinea("VITA", [linea({ calidad: null })], MARTES_TARDE), /todavía no informa la calidad/);
+  assert.match(motivoSinLinea("VITA", [linea({ pausadaHasta: "2026-12-20T00:00:00Z" })], MARTES_TARDE), /en pausa/);
+  assert.match(motivoSinLinea("VITA", [linea({ plantillasAprobadas: 0 })], MARTES_TARDE), /plantilla de campaña aprobada/);
+  assert.match(motivoSinLinea("VITA", [linea({ enviadosHoyPerfil: 100 })], MARTES_TARDE), /ya usó sus 100 mensajes de hoy/);
+  // Dos líneas: una apagada y otra en rojo → manda el rojo (la conectada).
+  assert.match(motivoSinLinea("VITA", [linea({ lineaId: "a", conectada: false }), linea({ lineaId: "b", etiqueta: "CIVIL", calidad: "roja" })], MARTES_TARDE), /Las líneas de VITA \(«CIVIL»\) tiene calidad roja/);
 });
 
 test("mejorLinea prefiere verde, conectada, con plantilla y cupo", () => {
@@ -93,7 +121,7 @@ test("mejorLinea prefiere verde, conectada, con plantilla y cupo", () => {
   const verde = linea({ lineaId: "d" });
   assert.equal(mejorLinea([amarilla, sinPlantilla, verde], MARTES_TARDE)?.lineaId, "d");
   assert.equal(mejorLinea([amarilla], MARTES_TARDE)?.lineaId, "b");
-  assert.equal(mejorLinea([amarilla], MARTES_TARDE, true), null);
+  assert.equal(mejorLinea([linea({ calidad: "roja" }), linea({ lineaId: "e", calidad: null })], MARTES_TARDE), null);
   const pausada = linea({ pausadaHasta: "2026-12-20T00:00:00Z" });
   assert.equal(mejorLinea([pausada], MARTES_TARDE), null);
 });
@@ -119,9 +147,31 @@ test("ordenesDeRubro: base sin contactar pide campaña nueva al directorio", () 
   assert.equal(os.length, 1);
   assert.equal(os[0].tipo, "lanzar_campana");
   assert.equal(os[0].necesitaDirectorio, true);
-  assert.equal(os[0].cantidad, 50);
+  assert.equal(os[0].cantidad, 100);
   // Con una campaña de la empresa en curso no se lanza otra.
   assert.equal(ordenesDeRubro(rubro({ frios: 0, basesSinContactar: 300, campanasEmpresaEnCurso: 1 }), MARTES_TARDE).length, 0);
+});
+
+test("ordenesDeRubro (19/12): fríos y base nueva se reparten los 100 del perfil", () => {
+  const os = ordenesDeRubro(rubro({ frios: 300, basesSinContactar: 500 }), MARTES_TARDE);
+  assert.deepEqual(os.map((o) => [o.tipo, o.cantidad]), [["recontactar", 50], ["lanzar_campana", 50]]);
+  // Con 70 ya usados hoy en el perfil quedan 30: 15 y 15.
+  const usados = ordenesDeRubro(rubro({ frios: 300, basesSinContactar: 500, lineas: [linea({ enviadosHoyPerfil: 70 })] }), MARTES_TARDE);
+  assert.deepEqual(usados.map((o) => [o.tipo, o.cantidad]), [["recontactar", 15], ["lanzar_campana", 15]]);
+  // Con 99 usados, el único mensaje va al recontacto y la campaña nueva queda para mañana.
+  const uno = ordenesDeRubro(rubro({ frios: 300, basesSinContactar: 500, lineas: [linea({ enviadosHoyPerfil: 99 })] }), MARTES_TARDE);
+  assert.deepEqual(uno.map((o) => [o.tipo, o.cantidad]), [["recontactar", 1]]);
+});
+
+test("ordenesDeRubro (19/12): sin línea que sirva, el motivo dice la causa real", () => {
+  const apagada = ordenesDeRubro(rubro({ rubro: "marketing", lineas: [linea({ conectada: false, estadoMeta: "Pendiente en Meta" })] }), MARTES_TARDE);
+  assert.match(apagada[0].motivo, /está apagada \(Meta: Pendiente en Meta\)/);
+  const s = sentidos([rubro({ rubro: "agencia_0km", lineas: [linea({ calidad: "roja" })] })]);
+  const [o] = ordenesDeRubro(s.rubros[0], MARTES_TARDE);
+  const d = decidirOrden(o, s, CTX);
+  assert.equal(d.aprobada, false);
+  assert.match(d.motivo, /tiene calidad roja en Meta/);
+  assert.doesNotMatch(d.motivo, /No se pudo leer el estado de la línea/);
 });
 
 test("ordenesDeRubro: sin plantilla aprobada pide una plantilla", () => {
@@ -160,22 +210,33 @@ test("directorio: aprueba una campaña nueva con línea verde (3 de 3)", () => {
   assert.equal(d.acta?.aFavor, 3);
 });
 
-test("directorio: con campañas frenadas por Meta captación vota en contra pero 2 de 3 alcanzan", () => {
+test("directorio (19/12, «ese freno sacalo»): campañas viejas pausadas por 131049 ya no frenan una campaña nueva (3 de 3)", () => {
   const s = sentidos([rubro({ frios: 0, basesSinContactar: 300, campanasEnPausa: { freno_131049: 1 } })]);
   const [o] = ordenesDeRubro(s.rubros[0], MARTES_TARDE);
+  assert.doesNotMatch(o.motivo, /frenada/);
   const d = decidirOrden(o, s, CTX);
-  assert.equal(d.acta?.aFavor, 2);
+  assert.equal(d.acta?.aFavor, 3);
   assert.equal(d.aprobada, true);
-  assert.equal(d.acta?.votos.find((v) => v.miembro === "jefe-captacion")?.aFavor, false);
+  assert.equal(d.acta?.votos.find((v) => v.miembro === "jefe-captacion")?.aFavor, true);
 });
 
-test("directorio: nunca contra el arnés (línea amarilla no lanza campañas)", () => {
+test("directorio (19/12): con línea amarilla también se lanza (solo el rojo frena)", () => {
   const s = sentidos([rubro({ frios: 0, basesSinContactar: 300, lineas: [linea({ calidad: "amarilla" })] })]);
   const os = ordenesDeRubro(s.rubros[0], MARTES_TARDE);
-  // mejorLinea con soloVerde no encuentra línea: el arnés ve que falta la línea y frena.
+  assert.equal(os[0].lineaId, "linea-a");
+  const d = decidirOrden(os[0], s, CTX);
+  assert.equal(d.aprobada, true);
+  assert.equal(d.acta?.aFavor, 3);
+});
+
+test("directorio: nunca contra el arnés (línea roja no lanza campañas)", () => {
+  const s = sentidos([rubro({ frios: 0, basesSinContactar: 300, lineas: [linea({ calidad: "roja" })] })]);
+  const os = ordenesDeRubro(s.rubros[0], MARTES_TARDE);
+  // Ninguna línea sirve: el arnés frena con el motivo real y el directorio ni se reúne.
   const d = decidirOrden(os[0], s, CTX);
   assert.equal(d.aprobada, false);
   assert.equal(d.acta, null);
+  assert.match(d.motivo, /calidad roja/);
 });
 
 test("directorio: cambiar el bot solo si ganó la evaluación", () => {
@@ -229,9 +290,11 @@ test("candidatosDeCaptacion: fallas del bot por rubro, solo conteos", () => {
   assert.doesNotMatch(cs[0].detalle, /\+?\d{8,}/, "sin teléfonos");
 });
 
-test("avisosDeSentidos: chats esperando, frenos de Meta y líneas en rojo", () => {
+test("avisosDeSentidos: chats esperando, pausas viejas de 131049 y líneas en rojo", () => {
   const avisos = avisosDeSentidos(sentidos([rubro({ chatsEsperandoPersona: 12, campanasEnPausa: { freno_131049: 2 }, lineas: [linea({ calidad: "roja" })] })], { fallas: ["líneas"] }));
   assert.equal(avisos.length, 4);
+  // 19/12: el aviso ya no dice que Meta frena: son pausas viejas que se pueden reanudar.
+  assert.match(avisos.join(" "), /freno viejo de 131049, que ya no existe/);
 });
 
 test("asignacionEsGrande: código de diseño o landings, o código grave", () => {

@@ -854,7 +854,7 @@ export async function launchCampaign(campaignId: string): Promise<TickResult> {
     } as any)
     .eq("id", campaignId);
   if (errLanzar) throw new Error(`No se pudo lanzar la campaña: ${errLanzar.message}`);
-  // 10/12: desde cuándo cuenta el freno por 131049 (así reanudar no vuelve a pausar por los fallos viejos).
+  // 10/12: momento de la última reanudación (lo usaba el freno por 131049, que se sacó el 19/12; queda como dato).
   // Aparte y sin frenar el lanzamiento: si la columna todavía no existe (migración 0699), no pasa nada.
   {
     const { error: errReanudada } = await (supabase.from("campaigns") as any).update({ reanudada_at: new Date().toISOString() }).eq("id", campaignId);

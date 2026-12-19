@@ -49,7 +49,7 @@ Toda acción que aprueba el comité y sale hacia afuera pasa por estas puertas, 
 3. **Comité a favor** (`resolverAuditoria`): 2 de 3, sin votos de quien produjo.
 4. **Arnés** (`evaluarAccion` en `arnes.ts`), con la acción puesta por la puerta (nadie la cambia):
    - interruptor maestro: autonomía del rubro encendida (o del panel, para código) y sin pausa general;
-   - rubros separados; línea sana, volumen escalonado, alarmas 131049 y bajas, personas protegidas y grupo de control del 10 % (envíos);
+   - rubros separados; línea sana (solo el rojo frena), tope de 100 mensajes por perfil y por día (19/12), el 131049 solo como dato con reintento a los 4 días (19/12) y aviso de bajas, personas protegidas y grupo de control del 10 % (envíos);
    - plantillas aprobadas y como mucho 2 por día; redes: 2 publicaciones por día en CADA red conectada de la marca (no en una red que no esté conectada); reels solo con el «sí» del auditor de marca y del de riesgo y las reglas del dueño (`problemaDeReel`: personajes animados, sin caras reales ni carteles, voz rioplatense, gancho al segundo 1, sin cifras inventadas); el bot solo si ganó la evaluación;
    - código: nunca rutas protegidas (incluye `auditoria.ts`, `manos.ts`, `cargos.ts` y sus pruebas), los 5 controles en verde (tipos, lint, pruebas, build, revisión) y respaldo `respaldo/main-…` guardado antes.
 5. **Mano conectada**: si es un enganche, queda «Aprobada por auditoría» sin ejecutarse.

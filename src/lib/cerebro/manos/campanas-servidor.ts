@@ -3,12 +3,13 @@
  * que el Cerebro (o el directorio) aprobó:
  *
  *  1. Vuelve a leer el interruptor del rubro: si está apagado no hace nada y lo anota (nunca lo prende).
- *  2. Lee la línea (conexión, calidad, escalón, pausa, envíos de hoy) y elige la plantilla aprobada.
+ *  2. Lee la línea (conexión, calidad, pausa) y lo que usó hoy el perfil (19/12: 100 mensajes por perfil y por
+ *     día, recontactos y campañas nuevas juntos), y elige la plantilla aprobada.
  *  3. Pasa por el arnés con `exigirArnes` (si dice que no, se anota el motivo y no sale nada).
  *  4. Arma las personas (sin datos personales: solo ids y estados) y las filtra con `filtrarDestinatarios`.
  *  5. Crea la campaña en el motor de siempre (la misma función que usa Jarvis), con el cupo del arnés como
- *     límite diario, y la lanza: el motor respeta las detenciones, el tope de 3 por persona, el freno 131049
- *     y el horario.
+ *     límite diario, y la lanza: el motor respeta las detenciones, el tope de 3 por persona, la calidad roja
+ *     de la línea y el horario (19/12: el 131049 ya no frena; esas personas vuelven solas a la cola a los 4 días).
  *  6. Anota la acción en `empresa_arnes_acciones` y en la bitácora del Cerebro.
  *
  * Nada de datos de personas en lo que anota: conteos, motivo, id de la línea y de la campaña.
@@ -22,12 +23,12 @@ import { attachRecipients, planRecipients } from "@/lib/campaign-recipients";
 import { CampaignNotReadyError, launchCampaign } from "@/lib/campaigns";
 import { insertarCampanaBorrador } from "@/lib/asistente/campanas";
 import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
-import { evaluarAccion, filtrarDestinatarios, type AccionArnes, type MotivoPersona, type PersonaArnes } from "@/lib/oficina/empresa/arnes";
+import { ARNES, evaluarAccion, filtrarDestinatarios, type AccionArnes, type MotivoPersona, type PersonaArnes } from "@/lib/oficina/empresa/arnes";
 import { ArnesError, exigirArnes } from "@/lib/oficina/empresa/salidas";
 import { nombreRubro } from "@/lib/oficina/empresa/director";
 import type { Slug } from "@/lib/alcance";
-import { diaArgentino, DIAS_FRIO, type Orden } from "@/lib/cerebro/orquestador";
-import { areasDelRubro, enviosDeLaEmpresa, estadoDeLinea, PREFIJO_CAMPANA_CEREBRO, type FilaLinea } from "./linea-servidor";
+import { diaArgentino, DIAS_FRIO, motivoSinLinea, type Orden } from "@/lib/cerebro/orquestador";
+import { areasDelRubro, consumoHoyDelPerfil, enviosDeLaEmpresa, estadoDeLinea, lineasDelRubro, PREFIJO_CAMPANA_CEREBRO, type FilaLinea } from "./linea-servidor";
 import { DETALLE_SIN_LEER } from "@/lib/base/resultado";
 
 const db = () => createAdminClient() as any;
@@ -54,6 +55,13 @@ export async function autonomiaDelRubro(rubro: Slug): Promise<boolean> {
   const { data, error } = await db().from("empresa_arnes_rubro").select("encendida").eq("rubro", rubro).maybeSingle();
   if (error) return false;
   return data?.encendida === true;
+}
+
+/** Por qué ninguna línea del rubro sirve ahora (19/12): lee las líneas y su estado, sin datos de personas. */
+async function motivoRealSinLinea(rubro: Slug, ahora: Date): Promise<string> {
+  const [filas, usadoHoy] = await Promise.all([lineasDelRubro(rubro), consumoHoyDelPerfil(rubro, ahora).catch(() => ARNES.topePorPerfilDia)]);
+  const estados = await Promise.all(filas.map((f) => estadoDeLinea(f, ahora, new Map(), usadoHoy)));
+  return motivoSinLinea(nombreRubro(rubro), estados.map((e) => e.linea), ahora);
 }
 
 export interface FilaAccion {
@@ -150,7 +158,8 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
       return { estado: "rechazada", texto: motivo };
     }
     if (!o.lineaId) {
-      const motivo = "Ninguna línea del rubro sirve hoy (conexión, calidad, plantilla o cupo).";
+      // 19/12: el motivo real (apagada, en rojo, sin plantilla, sin cupo…), leído ahora; si no se puede, el genérico.
+      const motivo = await motivoRealSinLinea(rubro, ahora).catch(() => "Ninguna línea del rubro sirve hoy (conexión, calidad, plantilla o cupo).");
       await anotarAccion({ accion, rubro, linea: null, permitida: false, motivo, referencia: o.clave }, ahora);
       return { estado: "rechazada", texto: motivo };
     }
@@ -173,7 +182,9 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
       await anotarAccion({ accion, rubro, linea: o.lineaId, permitida: false, motivo, referencia: o.clave }, ahora);
       return { estado: "rechazada", texto: motivo };
     }
-    const { linea, plantillas } = await estadoDeLinea(fila as FilaLinea, ahora, envios);
+    // Sin saber cuánto usó hoy el perfil, se toma como agotado: el arnés no deja salir nada.
+    const usadoHoy = await consumoHoyDelPerfil(rubro, ahora).catch(() => ARNES.topePorPerfilDia);
+    const { linea, plantillas } = await estadoDeLinea(fila as FilaLinea, ahora, envios, usadoHoy);
     const plantilla = plantillas[0] ?? null;
     const pausa = await getAutomationPause();
 
@@ -185,7 +196,7 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
       autonomiaEncendida: true,
       pausaGeneral: pausa.outboundPaused,
       ahora,
-      linea: { calidad: linea.calidad, conectada: linea.conectada, escalon: linea.escalon, tierMeta: linea.tierMeta, enviadosHoyPorEmpresa: linea.enviadosHoyPorEmpresa, pausadaHasta: linea.pausadaHasta, recientes: linea.recientes },
+      linea: { calidad: linea.calidad, conectada: linea.conectada, tierMeta: linea.tierMeta, enviadosHoyPerfil: linea.enviadosHoyPerfil, pausadaHasta: linea.pausadaHasta, recientes: linea.recientes },
       cantidad: o.cantidad,
       plantilla: { aprobada: !!plantilla, calidadBaja: false },
     };
@@ -259,7 +270,7 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
     // 6. Registro: arnés y bitácora (solo conteos).
     await anotarAccion({ accion, rubro, linea: linea.lineaId, permitida: true, motivo: lanzada ? null : nota.slice(0, 400), cantidad: agregados, omitidos: omitidosTotal, referencia: campana.id }, ahora);
     const texto = lanzada
-      ? `${etiqueta} de ${nombre}: ${agregados} ${agregados === 1 ? "persona" : "personas"} en la línea «${linea.etiqueta}» (cupo de hoy ${cupo}).`
+      ? `${etiqueta} de ${nombre}: ${agregados} ${agregados === 1 ? "persona" : "personas"} en la línea «${linea.etiqueta}» (le quedaban ${cupo} de los ${ARNES.topePorPerfilDia} mensajes de hoy del perfil).`
       : `${etiqueta} de ${nombre} armada con ${agregados} personas, sin lanzar. ${nota}`;
     anotarAlTerminar({
       pieza: "empresa",
