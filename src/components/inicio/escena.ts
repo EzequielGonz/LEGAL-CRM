@@ -1,10 +1,13 @@
 import {
-  Color, InstancedMesh, Matrix4, Mesh, PCFShadowMap, PerspectiveCamera,
+  ACESFilmicToneMapping, Color, InstancedMesh, Matrix4, Mesh, PCFSoftShadowMap, PerspectiveCamera, PMREMGenerator,
   Scene, Sprite, SpotLight, Texture, Vector3, WebGLRenderer,
 } from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { clasificarGPU } from "@/lib/oficina/capacidad";
+import { suave } from "@/lib/oficina/ciudad";
 import { crearEscritorio, MONITOR } from "./escritorio";
 import { ACERCAMIENTO_MS, calidadReducida, encuadre, gestos, limitar } from "./recorrido";
-import { grano, lienzo } from "./texturas";
+import { costanera, grano, lienzo } from "./texturas";
 
 function liberar(escena: Scene, renderer: WebGLRenderer) {
   const recursos = new Set<{ dispose(): void }>();
@@ -44,30 +47,61 @@ function proyectar(boton: HTMLElement, camara: PerspectiveCamera, ancho: number,
   boton.style.transform = "matrix3d(" + m.join(",") + ")";
 }
 
-export function montarEscena(canvas: HTMLCanvasElement, monitor: HTMLButtonElement, alFallar: () => void) {
+// Como en la Costanera de la Oficina, los metales reflejan un interior.
+// Se hornea una sola vez y se libera junto con su framebuffer.
+function iluminar(escena: Scene, renderer: WebGLRenderer) {
+  const pmrem = new PMREMGenerator(renderer);
+  const sala = new RoomEnvironment();
+  try {
+    const entorno = pmrem.fromScene(sala, 0.04, 0.1, 100, { size: 64 });
+    escena.environment = entorno.texture;
+    escena.environmentIntensity = 0.24;
+    return entorno;
+  } finally {
+    sala.dispose();
+    pmrem.dispose();
+  }
+}
+
+export function montarEscena(canvas: HTMLCanvasElement, monitor: HTMLButtonElement, alFallar: () => void, ciudad: HTMLCanvasElement) {
   const zona = canvas.parentElement!;
-  const ligero = calidadReducida({
+  const equipo = {
     tactil: matchMedia("(pointer: coarse)").matches,
     ancho: zona.clientWidth,
     nucleos: navigator.hardwareConcurrency,
     memoria: (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
-  });
+  };
+  const movil = calidadReducida(equipo);
+  const context = canvas.getContext("webgl2", { antialias: !movil, powerPreference: movil ? "low-power" : "default" });
+  if (!context) throw new Error("WebGL no disponible");
+  const info = context.getExtension("WEBGL_debug_renderer_info");
+  const gpu = clasificarGPU(context.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? context.RENDERER));
+  const ligero = calidadReducida({ ...equipo, gpu });
   const escena = new Scene();
   escena.background = new Color(0x0d1016);
   const camara = new PerspectiveCamera(42, 1, 0.01, 8);
-  const renderer = new WebGLRenderer({ canvas, antialias: !ligero, powerPreference: ligero ? "low-power" : "default" });
+  const renderer = new WebGLRenderer({ canvas, context });
   renderer.setPixelRatio(Math.min(devicePixelRatio, ligero ? 1.5 : 2));
+  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.1;
   renderer.shadowMap.enabled = !ligero;
-  renderer.shadowMap.type = PCFShadowMap;
+  renderer.shadowMap.type = PCFSoftShadowMap;
   let ajustar: ReturnType<typeof crearEscritorio>;
+  let entorno: ReturnType<typeof iluminar> | undefined;
   try {
+    if (!ligero) entorno = iluminar(escena, renderer);
     ajustar = crearEscritorio(escena, ligero);
     const ruido = lienzo(160, 160);
     ruido.fillStyle = "gray";
     ruido.fillRect(0, 0, 160, 160);
     grano(ruido, 240);
     zona.style.setProperty("--grano", "url(" + ruido.canvas.toDataURL() + ")");
+    ciudad.width = ligero ? 1024 : 2048;
+    ciudad.height = ciudad.width / 4;
+    const ctx = ciudad.getContext("2d");
+    if (ctx) costanera(ctx);
   } catch (error) {
+    entorno?.dispose();
     liberar(escena, renderer);
     throw error;
   }
@@ -76,6 +110,9 @@ export function montarEscena(canvas: HTMLCanvasElement, monitor: HTMLButtonEleme
   const vista = destino.clone();
   const ojo = new Vector3();
   const mira = new Vector3();
+  const centro = new Vector3(0, MONITOR.centro, 0);
+  const fin = centro.clone();
+  const reducir = matchMedia("(prefers-reduced-motion: reduce)");
   let ancho = 0, alto = 0, fotograma = 0, anterior = 0;
   let viaje: { inicio: number; alLlegar: () => void } | undefined;
   let detenido = false;
@@ -86,7 +123,7 @@ export function montarEscena(canvas: HTMLCanvasElement, monitor: HTMLButtonEleme
   function dibujar(ahora: number) {
     fotograma = 0;
     try {
-      const factor = 1 - Math.exp(-Math.min(50, ahora - anterior) / 95);
+      const factor = reducir.matches ? 1 : 1 - Math.exp(-Math.min(50, ahora - anterior) / 95);
       anterior = ahora;
       if (!viaje) {
         vista.lerp(destino, factor);
@@ -94,17 +131,21 @@ export function montarEscena(canvas: HTMLCanvasElement, monitor: HTMLButtonEleme
       }
       const { vertical, distanciaFinal } = encuadre(ancho / alto);
       const avance = viaje ? limitar((ahora - viaje.inicio) / ACERCAMIENTO_MS, 0, 1) : 0;
-      const t = avance * avance * (3 - 2 * avance);
-      ojo.set((vertical ? 0 : 0.078) + vista.x, (vertical ? 0.59 : 0.505) + vista.y, 1.14 / vista.z);
-      mira.set(vista.x * 0.12, (vertical ? 0.269 : 0.257) + vista.y * 0.22, 0);
-      ojo.lerp(new Vector3(0, MONITOR.centro, distanciaFinal), t);
-      mira.lerp(new Vector3(0, MONITOR.centro, 0), t);
+      const t = suave(avance);
+      ojo.set((vertical ? 0 : 0.09) + vista.x, (vertical ? 0.59 : 0.48) + vista.y, 1.14 / vista.z);
+      mira.set(vista.x * 0.1, (vertical ? 0.243 : 0.196) + vista.y * 0.22, 0);
+      fin.z = distanciaFinal;
+      // Primero alinear la mirada, después cruzar el plano de la pantalla.
+      mira.lerp(centro, suave(Math.min(1, avance * 1.25)));
+      ojo.lerp(fin, t);
       camara.position.copy(ojo);
       camara.lookAt(mira);
       renderer.render(escena, camara);
+      zona.dataset.lista = "";
       proyectar(monitor, camara, ancho, alto);
       // Al llenar un viewport angosto, el saludo se apaga antes de recortarse.
-      monitor.style.opacity = String(1 - limitar((avance - 0.4) / 0.25, 0, 1));
+      const apagar = vertical ? 0.16 : 0.42;
+      monitor.style.opacity = String(1 - limitar((avance - apagar) / 0.24, 0, 1));
       if (viaje) {
         if (avance < 1) pedirCuadro();
         else {
@@ -135,23 +176,29 @@ export function montarEscena(canvas: HTMLCanvasElement, monitor: HTMLButtonEleme
   observador.observe(zona);
   redimensionar();
   const quitarGestos = gestos(zona, (dx, dy) => {
-    destino.x = limitar(destino.x - dx * 0.0012, -0.19, 0.19);
+    const tope = camara.aspect < 1.1 ? 0.11 : 0.19;
+    destino.x = limitar(destino.x - dx * 0.0012, -tope, tope);
     destino.y = limitar(destino.y + dy * 0.001, -0.078, 0.093);
     pedirCuadro();
   }, (factor) => {
-    destino.z = limitar(destino.z * factor, 0.87, camara.aspect < 1.1 ? 1.16 : 1.3);
+    destino.z = limitar(destino.z * factor, 0.87, camara.aspect < 1.1 ? 1.12 : 1.3);
     pedirCuadro();
   });
+  function detener() {
+    detenido = true;
+    cancelAnimationFrame(fotograma);
+    observador.disconnect();
+    quitarGestos();
+  }
   return {
+    detener,
     entrar(alLlegar: () => void) {
       viaje = { inicio: performance.now(), alLlegar };
       pedirCuadro();
     },
     desmontar() {
-      detenido = true;
-      cancelAnimationFrame(fotograma);
-      observador.disconnect();
-      quitarGestos();
+      detener();
+      entorno?.dispose();
       liberar(escena, renderer);
     },
   };

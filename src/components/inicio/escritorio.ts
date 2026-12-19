@@ -7,7 +7,7 @@ import {
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { crearPerifericos } from "./perifericos";
 import { crearPlanta } from "./planta";
-import { grabado, halo, nogal, superficie } from "./texturas";
+import { grabado, halo, nogal, superficie, tapete } from "./texturas";
 
 export const MONITOR = { ancho: 0.72, alto: 0.405, centro: 0.322 };
 type Punto = [number, number, number];
@@ -22,7 +22,7 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
   const grafito = material(0x282c30, 0.38, 0.35);
   const negro = material(0x111316);
   const metal = material(0x939493, 0.38, 0.68);
-  const porcelana = material(0xe5dac1, 0.22);
+  const porcelana = material(0xdbcbb0, 0.22);
   const difuso = halo();
 
   function pieza(padre: Object3D, geo: BufferGeometry, mat: Material, pos: Punto) {
@@ -54,10 +54,10 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
   }
 
   const veta = nogal(ligero);
-  const madera = new MeshStandardMaterial({ map: veta, roughness: 0.46, bumpMap: veta, bumpScale: 0.0006 });
+  const madera = new MeshStandardMaterial({ map: veta, roughness: 0.57, bumpMap: veta, bumpScale: 0.0006 });
   caja(escena, madera, [0, -0.035, 0.224], [3.6, 0.068, 1.15], 0.01);
   pieza(escena, new PlaneGeometry(3.6, 1.15), madera, [0, 0, 0.224]).rotation.x = -Math.PI / 2;
-  const revoque = superficie("#777267", 21);
+  const revoque = superficie("#706b61", 14);
   revoque.wrapS = revoque.wrapT = RepeatWrapping;
   revoque.repeat.set(5, 3);
   const pared = new MeshStandardMaterial({ map: revoque, bumpMap: revoque, bumpScale: 0.001 });
@@ -75,8 +75,8 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
     pieza(marco, new PlaneGeometry(alto * 0.59, alto * 0.79), papel, [0, 0, 0.038]);
     return marco;
   }
-  const oeste = cuadro(-0.41, 0.65, 0.51, false);
-  const este = cuadro(0.415, 0.614, 0.415, true);
+  const oeste = cuadro(-0.41, 0.65, 0.48, false);
+  const este = cuadro(0.415, 0.614, 0.42, true);
 
   // Soporte de aluminio plegado, junta inferior y vidrio ahumado.
   const { ancho, alto, centro } = MONITOR;
@@ -85,11 +85,11 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
   sombra(escena, 0, 0.03, 0.48, 0.34);
   caja(escena, grafito, [0, centro - 0.005, -0.019], [ancho + 0.025, alto + 0.035, 0.037], 0.011);
   caja(escena, negro, [0, centro, -0.003], [ancho + 0.016, alto + 0.016, 0.005], 0.002);
-  pieza(escena, new PlaneGeometry(ancho, alto), new MeshBasicMaterial({ color: 0x0d1016 }), [0, centro, 0]);
+  pieza(escena, new PlaneGeometry(ancho, alto), new MeshBasicMaterial({ color: 0x0d1016, toneMapped: false }), [0, centro, 0]);
   caja(escena, new MeshBasicMaterial({ color: 0xffdc94 }), [0.331, 0.104, 0], [0.009, 0.0014, 0.001]);
   tubo(escena, negro, 0.003, [[0.03, 0.19, -0.05], [0.065, 0.021, -0.11], [0.22, 0.005, -0.1], [0.39, 0.004, -0.34]]);
 
-  const alfombra = new MeshStandardMaterial({ map: superficie("#282a2b", 14), roughness: 0.89 });
+  const alfombra = new MeshStandardMaterial({ map: tapete(ligero), roughness: 0.76 });
   caja(escena, alfombra, [0.038, 0.001, 0.35], [0.642, 0.004, 0.314], 0.002);
   const perifericos = crearPerifericos(ligero);
   perifericos.position.y = 0.003;
@@ -119,7 +119,8 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
   libreta.position.set(0.468, 0, 0.33);
   libreta.rotation.y = -0.23;
   sombra(libreta, 0, 0, 0.3, 0.36);
-  const cuero = material(0x703918, 0.54);
+  const piel = superficie("#874827", 32);
+  const cuero = new MeshStandardMaterial({ map: piel, roughness: 0.59, bumpMap: piel, bumpScale: 0.0008 });
   caja(libreta, cuero, [0, 0.013, 0], [0.153, 0.025, 0.214], 0.007);
   caja(libreta, material(0xe0c596), [0.005, 0.013, 0], [0.144, 0.019, 0.205], 0.003);
   caja(libreta, negro, [0.055, 0.014, 0], [0.008, 0.026, 0.215], 0.001);
@@ -141,18 +142,22 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
   cilindro(lampara, laton, [0, 0.024, 0], 0.084, 0.003);
   cilindro(lampara, grafito, [0, 0.029, 0], 0.08, 0.009);
   tubo(lampara, negro, 0.004, [[0, 0.016, -0.06], [0.011, 0.005, -0.17], [-0.14, 0.004, -0.25], [-0.44, 0.007, -0.17]]);
+  const brazo = new Group();
+  const extensiones = new Group();
+  lampara.add(brazo, extensiones);
   for (const lado of [-0.011, 0.011]) {
-    tubo(lampara, laton, 0.005, [[lado, 0.035, 0], [lado - 0.064, 0.298, -0.017]]);
-    tubo(lampara, grafito, 0.006, [[-0.064, 0.298 + lado, -0.017], [0.041, 0.488 + lado, 0.012]]);
+    tubo(extensiones, laton, 0.005, [[lado, 0.035, 0], [lado - 0.064, 0.298, -0.017]]);
+    tubo(brazo, grafito, 0.006, [[-0.064, 0.298 + lado, -0.017], [0.041, 0.488 + lado, 0.012]]);
   }
   for (const pos of [[0, 0.042, 0], [-0.064, 0.298, -0.017], [0.041, 0.488, 0.012]] as Punto[]) {
-    cilindro(lampara, grafito, pos, 0.022, 0.03).rotation.x = Math.PI / 2;
-    cilindro(lampara, laton, pos, 0.012, 0.036).rotation.x = Math.PI / 2;
+    const soporte = pos[1] < 0.1 ? lampara : brazo;
+    cilindro(soporte, grafito, pos, 0.022, 0.03).rotation.x = Math.PI / 2;
+    cilindro(soporte, laton, pos, 0.012, 0.036).rotation.x = Math.PI / 2;
   }
   const foco = new Group();
   foco.position.set(0.091, 0.413, 0.043);
-  foco.rotation.set(-0.32, 0, 0.53);
-  lampara.add(foco);
+  foco.rotation.set(-0.18, 0, 0.49);
+  brazo.add(foco);
   const pantalla = material(0x20302c, 0.32, 0.28);
   pantalla.side = DoubleSide;
   torno(foco, pantalla, [[0.118, -0.048], [0.117, -0.039], [0.083, 0.02], [0.06, 0.048],
@@ -160,7 +165,7 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
   cilindro(foco, grafito, [0, 0.078, 0], 0.028, 0.044);
   cilindro(foco, laton, [0, 0.069, 0], 0.03, 0.008);
   cilindro(foco, laton, [0, -0.048, 0], 0.119, 0.005);
-  const luz = new MeshBasicMaterial({ color: 0xffe4af });
+  const luz = new MeshBasicMaterial({ color: 0xffe5b0, toneMapped: false });
   cilindro(foco, luz, [0, -0.051, 0], 0.115, 0.002);
   pieza(foco, new SphereGeometry(0.041, segmentos, 16), luz, [0, -0.037, 0]);
   const resplandor = new Sprite(new SpriteMaterial({ map: difuso, blending: AdditiveBlending,
@@ -169,10 +174,11 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
   resplandor.scale.set(0.42, 0.32, 1);
   foco.add(resplandor);
 
-  const lectura = new SpotLight(0xffbe77, 1.32, 2.8, 1.22, 0.72, 2);
+  const lectura = new SpotLight(0xffbf7b, 1.28, 2.8, 1.22, 0.72, 2);
   lectura.position.set(0.144, 0.334, 0.08);
   lectura.target.position.set(0.38, 0, 0.28);
-  lampara.add(lectura, lectura.target);
+  brazo.add(lectura);
+  lampara.add(lectura.target);
   if (!ligero) {
     lectura.castShadow = true;
     lectura.shadow.mapSize.set(1024, 1024);
@@ -183,28 +189,29 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
     lectura.shadow.autoUpdate = false;
     lectura.shadow.needsUpdate = true;
   }
-  const rebote = new PointLight(0xffa354, 0.42, 1.8);
+  const rebote = new PointLight(0xffa354, 0.38, 1.8);
   rebote.position.set(0.07, 0.385, -0.116);
-  lampara.add(rebote);
-  const reflejo = new PointLight(0xbad9ff, 0.095, 1.1);
+  brazo.add(rebote);
+  const reflejo = new PointLight(0xbad9ff, 0.13, 1.1);
   reflejo.position.set(0, 0.222, 0.174);
-  const ventana = new DirectionalLight(0xa4c8fa, 1.24);
+  const ventana = new DirectionalLight(0xa4c8fa, 1.46);
   ventana.position.set(2, 1.6, -0.9);
-  escena.add(reflejo, ventana, new HemisphereLight(0xb4c7ed, 0xb88455, 0.5));
+  escena.add(reflejo, ventana, new HemisphereLight(0xb4c7ed, 0xb88455, ligero ? 0.7 : 0.42));
 
   // Reencuadrar los objetos laterales en retrato sin achatar la perspectiva.
   return (vertical: boolean) => {
-    lampara.position.set(vertical ? -0.372 : -0.61, 0, vertical ? -0.185 : 0.016);
-    lampara.scale.y = vertical ? 1.65 : 1;
-    taza.position.x = vertical ? -0.25 : -0.394;
-    taza.position.z = vertical ? 0.199 : 0.291;
+    lampara.position.set(vertical ? -0.374 : -0.58, 0, vertical ? -0.115 : 0.016);
+    brazo.position.y = vertical ? 0.288 : 0;
+    extensiones.scale.y = 1 + brazo.position.y / 0.298;
+    lectura.intensity = vertical ? 2.25 : 1.28;
+    taza.position.set(vertical ? -0.243 : -0.394, 0, vertical ? 0.121 : 0.291);
     planta.position.x = vertical ? 0.414 : 0.54;
-    libreta.position.x = vertical ? 0.32 : 0.468;
-    libreta.position.z = vertical ? 0.598 : 0.33;
-    oeste.position.x = vertical ? -0.176 : -0.41;
-    este.position.x = vertical ? 0.222 : 0.415;
-    oeste.position.y = vertical ? 0.87 : 0.65;
-    este.position.y = vertical ? 0.786 : 0.614;
+    libreta.position.set(vertical ? 0.113 : 0.468, 0, vertical ? 0.64 : 0.33);
+    libreta.rotation.y = vertical ? -0.15 : -0.23;
+    oeste.position.x = vertical ? -0.123 : -0.465;
+    este.position.x = vertical ? 0.272 : 0.48;
+    oeste.position.y = vertical ? 0.93 : 0.645;
+    este.position.y = vertical ? 0.845 : 0.6;
     lectura.shadow.needsUpdate = true;
   };
 }

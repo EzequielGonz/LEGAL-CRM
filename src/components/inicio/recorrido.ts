@@ -1,20 +1,29 @@
+import { elegirModoInicial, type TipoGPU } from "@/lib/oficina/capacidad";
+import { factorDeRueda } from "@/lib/oficina/ciudad";
+
 export const CLAVE_INICIO = "panel-inicio-3d-visto";
-export const ACERCAMIENTO_MS = 1100;
-export const CODIGO_MS = 1100;
+export const ACERCAMIENTO_MS = 1000;
+export const CODIGO_MS = 1250;
 export const FUNDIDO_MS = 200;
 
 export const limitar = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 
-export function calidadReducida(equipo: { tactil: boolean; ancho: number; nucleos: number; memoria?: number }) {
-  return equipo.tactil || equipo.ancho <= 768 || equipo.nucleos <= 4 || (equipo.memoria ?? 8) <= 4;
+export function calidadReducida(equipo: { tactil: boolean; ancho: number; nucleos: number; memoria?: number; gpu?: TipoGPU }) {
+  return elegirModoInicial({
+    movil: equipo.tactil || equipo.ancho <= 768,
+    nucleos: equipo.nucleos,
+    memoriaGB: equipo.memoria,
+    gpu: equipo.gpu ?? "desconocida",
+  }).calidad === "baja";
 }
 
 export function encuadre(aspecto: number) {
   // Una misma distancia de trabajo. En retrato se abre el ángulo vertical
   // y se reserva lugar para el marco completo a ambos lados.
-  const tangente = Math.max(0.365, 0.403 / aspecto);
+  const vertical = aspecto < 1.1;
+  const tangente = vertical ? Math.max(0.47, 0.39 / aspecto) : Math.max(0.398, 0.56 / aspecto);
   return {
-    vertical: aspecto < 1.1,
+    vertical,
     fov: 2 * Math.atan(tangente) * 180 / Math.PI,
     distanciaFinal: 0.96 * Math.min(0.405 / 2, 0.72 / (2 * aspecto)) / tangente,
   };
@@ -58,8 +67,9 @@ export function gestos(zona: HTMLElement, mover: (dx: number, dy: number) => voi
     if (arrastre && e.detail) e.stopPropagation();
   }
   function rueda(e: WheelEvent) {
+    if (e.ctrlKey) return; // El zoom del navegador tiene prioridad.
     e.preventDefault();
-    zoom(Math.exp(-limitar(e.deltaY * (e.deltaMode === 0 ? 1 : 16), -180, 180) * 0.0015));
+    zoom(factorDeRueda(-e.deltaY, e.deltaMode));
   }
 
   const eventos = new AbortController();
