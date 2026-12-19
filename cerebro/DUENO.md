@@ -119,3 +119,8 @@ Detalle completo: cerebro/14-estilo-del-dueno.md y cerebro/02-ordenes-vigentes.m
 - Render, diseño, 3D y motion (Edificio, Oficina, motor de publicaciones, pantalla de inicio): **Codex con GPT-6.3 Astra en «Muy alto»**, exclusivo para eso, por el uso. Estilos de referencia (corrección del dueño, 19/12): **«Night Garden Path» es para la Oficina y el Edificio** (escena Three.js realista, de noche); **«Lit Room» es para la pantalla de inicio del panel** (escritorio 3D realista con el monitor encendido: al tocarlo, la cámara entra a la pantalla y te sumerge en el código). Claude orquesta, audita y lo ve antes de main.
 - Tareas básicas de código o texto: modelos gratis de OpenCode (Nemotron, DeepSeek) en la PC del dueño, para no gastar uso. Claude manda el prompt y audita.
 - Orden: primero cerrar errores y primeros pasos acordados con Codex; después lo visual.
+
+## Autonomía de ejecución (19/12)
+- «No me pidas permiso para nada, vos ejecutá» (19/12): Opera, la PC (Desktop Commander), Codex, OpenCode y subagentes se usan sin consultar. Siguen firmes las reglas de plata, producción con respaldo y nada sin auditar.
+- OpenCode con modelos gratis: correr en arena (cada modelo 100 veces, control automático de citas, dos jueces) y Claude audita y aprueba las 10 mejores respuestas de cada tarea antes de usarlas.
+- Checkpoint y retome: si Codex o Claude se quedan sin uso, se guarda el avance (commit WIP en la rama) y se retoma solo a la hora que diga el dueño.
