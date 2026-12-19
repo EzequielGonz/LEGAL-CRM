@@ -1114,8 +1114,11 @@ html .cl-pagina .cl-nuevo.pm-boton { padding-block: 6px; }
 }
 .cl-caja:focus-within {
   border-color: var(--cl-acento-borde);
-  /* El campo de texto no dibuja su propio aro: lo lleva la caja entera. */
-  box-shadow: var(--e-sombra), 0 0 0 3px var(--cl-aro);
+}
+/* El campo de texto no dibuja su propio aro: lo lleva la caja entera, solo con teclado (guía: 2 px con 2 px de separación). */
+.cl-caja:has(.cl-texto:focus-visible) {
+  outline: 2px solid var(--cl-aro);
+  outline-offset: 2px;
 }
 .cl-texto {
   display: block;

@@ -269,8 +269,3 @@
 
 /* 11/12 (auditoría de interfaz): el verde de «ok» en claro daba 3,6:1 sobre la tarjeta; un paso más oscuro, 5,2:1. */
 html:not([data-modo="oscuro"]) .czf-estado[data-estado="ok"] { color: rgb(4 120 87); }
-
-/* Puesto del diorama: es un botón real; se le quita el aspecto de botón y se deja un anillo de foco visible (WCAG 2.1.1 y 2.4.7). */
-button.cz-dio-puesto { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; }
-button.cz-dio-puesto:focus-visible { outline: none; }
-button.cz-dio-puesto:focus-visible .aro { opacity: 1; outline: 2px solid var(--e-aro-fuerte); outline-offset: 2px; }

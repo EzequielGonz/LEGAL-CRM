@@ -253,7 +253,7 @@
 .jv-g-dias { display: flex; justify-content: space-between; margin-top: 0.35rem; font-size: 0.75rem; font-weight: 700; }
 .jv-g-hoy { color: #ffd43b; font-weight: 800; }
 
-.jv-g-cols { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.3rem; align-items: end; height: 5.2rem; margin-top: auto; }
+.jv-g-cols { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.15rem; align-items: end; height: 5.2rem; margin-top: auto; }
 .jv-g-col { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; height: 100%; justify-content: flex-end; }
 .jv-g-col-barra { width: 100%; max-width: 1.1rem; border-radius: 0.4rem 0.4rem 0.2rem 0.2rem; background: var(--jv-tinta); transform-origin: bottom; }
 @media (prefers-reduced-motion: no-preference) { .jv-g-col-barra { transform: scaleY(0); animation: jv-crece-y 700ms var(--jv-ease) forwards; } }

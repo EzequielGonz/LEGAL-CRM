@@ -1747,6 +1747,8 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
                     type="button"
                     role="menuitem"
                     onClick={() => {
+                      // El menú se desmonta al cerrarse: el foco pasa antes a «Más opciones» para que el diálogo lo devuelva ahí al cerrar.
+                      botonMas.current?.focus();
                       setMenuCab(false);
                       setAyuda(true);
                     }}
