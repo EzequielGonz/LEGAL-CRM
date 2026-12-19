@@ -127,6 +127,7 @@ export async function turnoDelComite(i: { votar: Votar; presupuestoUsd: number; 
         .update({ vuelta: vuelta + 1, motivo: comite.motivo.slice(0, 600), updated_at: ahora })
         .eq("id", ej.id)
         .eq("estado", "en_auditoria")
+        .eq("vuelta", vuelta)
         .select("id")
         .maybeSingle();
       if (nuevaVuelta.error || !nuevaVuelta.data) {
@@ -137,11 +138,21 @@ export async function turnoDelComite(i: { votar: Votar; presupuestoUsd: number; 
         return salida;
       }
       if (ej.tarea_id) {
-        await sb()
+        // La vuelta ya avanzó: si la tarea no vuelve a la cola, se registra el error y no se anuncia la corrección.
+        const cola = await sb()
           .from("oficina_empresa_tareas")
           .update({ estado: "en_cola", nota_revision: comite.correcciones.join(" · ").slice(0, 800) || "El comité pidió corregir.", motivo: "El comité de auditoría pidió corregir: se rehace en el próximo turno.", updated_at: ahora })
           .eq("id", ej.tarea_id)
-          .eq("estado", "entregada");
+          .eq("estado", "entregada")
+          .select("id")
+          .maybeSingle();
+        if (cola?.error || !cola?.data) {
+          salida.error = cola?.error
+            ? `No se pudo devolver a la cola «${fila.titulo}»: ${String(cola.error.message ?? cola.error)}`.slice(0, 600)
+            : `No se pudo devolver a la cola «${fila.titulo}»: la tarea ya no estaba «Entregada».`;
+          console.error("[oficina/empresa] comité:", salida.error);
+          return salida;
+        }
       }
       salida.resueltas++;
       await i.anotar(`Comité: «${fila.titulo}» vuelve a corregir. ${comite.motivo}`, 0, ej.tarea_id ?? null);

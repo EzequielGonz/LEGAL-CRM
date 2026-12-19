@@ -138,12 +138,13 @@ test("corregir: si la base no guarda la vuelta nueva, la tarea no vuelve a la co
 });
 
 test("corregir: la vuelta nueva exige «En auditoría» y, si queda escrita, la tarea vuelve a la cola y se anota", async () => {
-  const e = escenario({ vuelta: 1, aprueba: false, dictamen: { data: { id: "ej-1" }, error: null } });
+  const e = escenario({ vuelta: 1, aprueba: false, dictamen: { data: { id: "ej-1" }, error: null }, archivo: { data: { id: "tarea-1" }, error: null } });
   const r = await e.correr();
   const vueltaNueva = e.escrituras.find((w) => w.tabla === "oficina_empresa_ejecuciones");
   assert.ok(vueltaNueva);
   const pasos = vueltaNueva.pasos.map((p) => `${p.metodo}:${p.args.map(String).join(",")}`);
   assert.ok(pasos.includes("eq:estado,en_auditoria"));
+  assert.ok(pasos.includes("eq:vuelta,1"), "la vuelta solo avanza desde la que se votó");
   assert.ok(pasos.some((p) => p.startsWith("select:")));
   assert.equal(r.error, undefined);
   assert.equal(r.resueltas, 1);
@@ -157,4 +158,18 @@ test("dictamen: si falla el archivado de la tarea, registra el error sin deshace
   const r = await e.correr();
   assert.equal(r.resueltas, 1, "el dictamen ya quedó escrito");
   assert.match(String(r.error ?? ""), /tarea bloqueada/);
+});
+
+test("corregir: si la tarea no vuelve a la cola, no anuncia la corrección y devuelve el error", async () => {
+  const conError = escenario({ vuelta: 1, aprueba: false, dictamen: { data: { id: "ej-1" }, error: null }, archivo: { data: null, error: { message: "tarea trabada" } } });
+  const r1 = await conError.correr();
+  assert.deepEqual(conError.notas, [], "no anota «vuelve a corregir»");
+  assert.equal(r1.resueltas, 0);
+  assert.match(String(r1.error ?? ""), /tarea trabada/);
+
+  const sinFila = escenario({ vuelta: 1, aprueba: false, dictamen: { data: { id: "ej-1" }, error: null }, archivo: { data: null, error: null } });
+  const r2 = await sinFila.correr();
+  assert.deepEqual(sinFila.notas, []);
+  assert.equal(r2.resueltas, 0);
+  assert.match(String(r2.error ?? ""), /ya no estaba «Entregada»/);
 });
