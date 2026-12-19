@@ -78,8 +78,8 @@ test("5: con código de Meta: destinatario, plantilla, cuenta o falla temporal",
 });
 
 test("5: las notas explican qué pasó sin culpar al prospecto por fallas técnicas", () => {
-  assert.match(failureNote(classifySendFailure(new WhatsAppSendError("x", 400, 132015))), /plantilla.*revisión/);
-  assert.match(failureNote(classifySendFailure(new WhatsAppSendError("x", 400, 190))), /línea o la cuenta.*pendiente/);
+  assert.match(failureNote(classifySendFailure(new WhatsAppSendError("x", 400, 132015))), /rechazó la plantilla \(código 132015\)/);
+  assert.match(failureNote(classifySendFailure(new WhatsAppSendError("x", 400, 190))), /línea o la cuenta \(código 190\)/);
   assert.match(failureNote(classifySendFailure(new WhatsAppSendError("x", 429, 130429))), /Falla temporal/);
   assert.match(failureNote(classifySendFailure(new WhatsAppSendError("x", 400, 131026))), /este destinatario/);
   assert.ok(MAX_TRANSIENT_ATTEMPTS >= 1);
