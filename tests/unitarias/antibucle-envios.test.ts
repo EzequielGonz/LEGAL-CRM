@@ -256,7 +256,7 @@ test("a) arnés del Cerebro: la pausa de la línea solo se guarda con calidad ro
   assert.deepEqual(otros, []);
 
   // Con alarmas que no son el rojo (131049, bajas) el arnés avisa, pero no ordena pausa.
-  const linea: NonNullable<EntradaArnes["linea"]> = { calidad: "verde", conectada: true, escalon: 2, tierMeta: 1000, enviadosHoyPorEmpresa: 0, pausadaHasta: null, recientes: { enviados: 100, con131049: 60, bajas: 10 } };
+  const linea: NonNullable<EntradaArnes["linea"]> = { calidad: "verde", conectada: true, tierMeta: 1000, enviadosHoyPerfil: 0, pausadaHasta: null, recientes: { enviados: 100, con131049: 60, bajas: 10 } };
   const base: EntradaArnes = {
     accion: "recontactar",
     rubroDelRol: "juridico",

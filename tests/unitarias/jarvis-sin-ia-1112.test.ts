@@ -62,7 +62,7 @@ test("sin crédito (402): contesta por reglas con esperan, captados y campañas 
   assert.match(r.texto, /Responder a 3 personas \(las mismas de Hoy\)/);
   assert.match(r.texto, /Hoy se captaron 2 personas/);
   assert.match(r.texto, /1 captado sin derivar/);
-  assert.match(r.texto, /Hay 2 campañas pausadas: «ART Graves» \(llegó al límite diario\); «Despidos» \(Meta frenó envíos para cuidar la calidad de la línea\)/);
+  assert.match(r.texto, /Hay 2 campañas pausadas: «ART Graves» \(llegó al límite diario\); «Despidos» \(un freno viejo por límites de Meta que ya no se usa: se puede reanudar\)/);
   assert.doesNotMatch(r.texto, /131049/, "sin códigos internos");
   assert.equal(r.tarjetas.length, 1);
   const t = r.tarjetas[0];

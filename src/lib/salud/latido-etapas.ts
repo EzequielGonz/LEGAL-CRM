@@ -19,6 +19,7 @@ const NOMBRE_ETAPA: Record<string, string> = {
   descartes: "cierre de descartes",
   rescate: "rescate de respuestas",
   calidad: "calidad de las líneas",
+  reintento131049: "reintento de los limitados por Meta",
   marketing: "prospección de Marketing",
   servidor: "servidor",
   extraccion: "extracción",
