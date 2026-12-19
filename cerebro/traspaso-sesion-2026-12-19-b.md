@@ -41,7 +41,7 @@ Rama de trabajo: `claude/laughing-gates-d39826` (borrador [PR 118](https://githu
 
 ## Pendientes en orden
 
-1. Codex: `codex/inicio-3d` (pantalla de inicio estilo Night Garden) y `codex/oficina-render`, como borradores hacia esta rama. Claude audita y mira capturas.
+1. Codex: `codex/inicio-3d` (pantalla de inicio estilo «Lit Room») y `codex/oficina-render` (Oficina y Edificio estilo «Night Garden Path»), como borradores hacia esta rama. Claude audita y mira capturas.
 2. Auditar lo que hace la empresa autónoma (`empresa_arnes_acciones`) y pulir.
 3. Rescates chicos de las ramas viejas (agente barato + auditoría).
 4. Rescate de `codex/panel-conectado-preview` sin OpenAI.
