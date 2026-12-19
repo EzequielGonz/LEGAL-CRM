@@ -6,6 +6,7 @@
  * el escalón 0, sin pausa y sin envíos de la empresa, y la falla se informa.
  */
 import { createAdminClient } from "@/lib/supabase/admin";
+import { exigir, FallaDeBase } from "@/lib/base/resultado";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { consultarEstadoLinea } from "@/lib/whatsapp/estado-linea";
@@ -125,13 +126,17 @@ export async function enviosDeLaEmpresa(rubro: Slug, ahora: Date): Promise<Map<s
   const detenidos = new Set<string>();
   const ids = [...contactos];
   for (let i = 0; i < ids.length; i += 200) {
-    const { data } = await db()
-      .from("contact_detentions")
-      .select("contact_id")
-      .in("contact_id", ids.slice(i, i + 200))
-      .in("motive", ["no_contacto", "enojo"])
-      .eq("status", "vigente")
-      .gte("created_at", desde48);
+    // 19/12: las bajas pesan en el freno de la línea: si no se pueden leer, lanza (nunca cuenta 0 bajas).
+    const data = exigir(
+      await db()
+        .from("contact_detentions")
+        .select("contact_id")
+        .in("contact_id", ids.slice(i, i + 200))
+        .in("motive", ["no_contacto", "enojo"])
+        .eq("status", "vigente")
+        .gte("created_at", desde48),
+      "leer las detenciones de los envíos del Cerebro"
+    );
     for (const d of (data ?? []) as { contact_id: string }[]) detenidos.add(d.contact_id);
   }
   for (const f of (filas ?? []) as any[]) {
@@ -221,14 +226,11 @@ export async function estadoDeLinea(
 
 /**
  * Guarda el día de hoy de la línea (0711) para que mañana el escalón se calcule bien. Solo conteos. Si la
- * tabla no está, no hace nada.
+ * tabla no está, no hace nada. Cualquier otra falla lanza (19/12): el escalón de mañana depende de este día.
  */
 export async function guardarDiaDeLinea(rubro: Slug, l: SentidoLinea, hoy: ConteoEnvios, ahora: Date): Promise<void> {
-  await db()
+  const { error } = await db()
     .from("empresa_arnes_linea_dia")
-    .upsert({ linea: l.lineaId, dia: diaArgentino(ahora), rubro, calidad: l.calidad, enviados: hoy.enviados, con131049: hoy.con131049, bajas: hoy.bajas, updated_at: ahora.toISOString() }, { onConflict: "linea,dia" })
-    .then(
-      () => undefined,
-      () => undefined
-    );
+    .upsert({ linea: l.lineaId, dia: diaArgentino(ahora), rubro, calidad: l.calidad, enviados: hoy.enviados, con131049: hoy.con131049, bajas: hoy.bajas, updated_at: ahora.toISOString() }, { onConflict: "linea,dia" });
+  if (error && !faltaLaTabla(error)) throw new FallaDeBase("guardar el día de la línea", error);
 }
