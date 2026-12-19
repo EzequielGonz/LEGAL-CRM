@@ -2,6 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { getProfile } from "@/lib/profiles";
 import type { SourceType } from "@/lib/supabase/database.types";
+import { anotar, exigir } from "@/lib/base/resultado";
 
 /**
  * Operaciones sobre `marketing_leads` y `marketing_events` (las tablas del
@@ -64,14 +65,18 @@ export async function logMarketingEvent({
   if (error) console.error("[marketing] No se pudo guardar el evento:", error.message);
 }
 
+/**
+ * Lead de Marketing del contacto. `null` = no hay lead; si la base falla, lanza `FallaDeBase`
+ * (19/12, tanda T5): una falla nunca se lee como «no hay lead», porque de esto depende si el bot escribe.
+ */
 export async function getLeadByContact(contactId: string) {
   const supabase = createAdminClient();
-  const { data } = await supabase
+  const r = await supabase
     .from("marketing_leads")
     .select("*")
     .eq("contact_id", contactId)
     .maybeSingle();
-  return data as any | null;
+  return exigir(r, "leer el lead de Marketing por contacto") as any | null;
 }
 
 /** Busca el lead de un contacto y, si no existe, lo crea. */
@@ -132,18 +137,29 @@ export async function ensureLead({
 /** Se llama cuando sale el primer mensaje (plantilla) de la campaña. */
 export async function markLeadContacted(contactId: string, hook: string | null) {
   const supabase = createAdminClient();
-  const lead = await getLeadByContact(contactId);
+  // La plantilla ya salió: nada de esto lanza (19/12, tanda T5). Si la base falla, queda en el registro.
+  let lead: any | null;
+  try {
+    lead = await getLeadByContact(contactId);
+  } catch (err) {
+    console.error(`[marketing] La plantilla salió pero no se pudo leer el lead del contacto ${contactId}:`, (err as Error)?.message ?? err);
+    return;
+  }
   if (!lead) return;
   const now = new Date().toISOString();
-  await supabase
-    .from("marketing_leads")
-    .update({
-      outreach_status: "contactado",
-      first_contacted_at: lead.first_contacted_at ?? now,
-      last_outbound_at: now,
-      updated_at: now,
-    })
-    .eq("id", lead.id);
+  const marcar = () =>
+    supabase
+      .from("marketing_leads")
+      .update({
+        outreach_status: "contactado",
+        first_contacted_at: lead.first_contacted_at ?? now,
+        last_outbound_at: now,
+        updated_at: now,
+      })
+      .eq("id", lead.id);
+  if (!(await anotar(marcar(), `marcar contactado el lead ${lead.id}`))) {
+    await anotar(marcar(), `marcar contactado el lead ${lead.id} (reintento)`);
+  }
   await logMarketingEvent({ leadId: lead.id, contactId, type: "mensaje_inicial", detail: { gancho: hook } });
 }
 
@@ -178,15 +194,23 @@ export async function onMarketingInbound(contact: { id: string; source: string }
       update.followup_count = 0;
     }
   }
-  await supabase.from("marketing_leads").update(update).eq("id", lead.id);
+  // 19/12 (tanda T5): estas escrituras cancelan el seguimiento pendiente o reactivan al dado de baja;
+  // si la base falla, se lanza para que no quede a medias en silencio.
+  exigir(await supabase.from("marketing_leads").update(update).eq("id", lead.id), "registrar la respuesta del prospecto");
 
   if (wasBaja) {
-    await supabase.from("contacts").update({ status: "en_conversacion" }).eq("id", contact.id);
-    await supabase
-      .from("conversations")
-      .update({ status: "en_conversacion" })
-      .eq("contact_id", contact.id)
-      .eq("status", "cerrado_perdido");
+    exigir(
+      await supabase.from("contacts").update({ status: "en_conversacion" }).eq("id", contact.id),
+      "reactivar el contacto dado de baja"
+    );
+    exigir(
+      await supabase
+        .from("conversations")
+        .update({ status: "en_conversacion" })
+        .eq("contact_id", contact.id)
+        .eq("status", "cerrado_perdido"),
+      "reabrir la conversación de un prospecto dado de baja"
+    );
   }
 
   // Solo contamos "respondió" la primera vez desde cada contacto / repesca.
@@ -225,56 +249,79 @@ export async function setMarketingOutcome({
     // Etapa 2 (bloque 2.3): el seguimiento lo maneja el circuito general de los
     // cuatro perfiles (si la conversación se interrumpe, contacto 2 a las 48–72 h).
     // Acá solo queda registrado que dudó; el sistema anterior ya no programa envíos.
-    await supabase
-      .from("marketing_leads")
-      .update({
-        outreach_status: "repesca",
-        next_followup_at: null,
-        updated_at: nowIso,
-      })
-      .eq("id", lead.id);
+    exigir(
+      await supabase
+        .from("marketing_leads")
+        .update({
+          outreach_status: "repesca",
+          next_followup_at: null,
+          updated_at: nowIso,
+        })
+        .eq("id", lead.id),
+      "dejar el lead en duda"
+    );
     await logMarketingEvent({ leadId: lead.id, contactId, type: "en_duda", detail: { motivo } });
     return;
   }
 
+  // 19/12 (tanda T5): cada escritura del cierre lanza si la base falla, así la venta no queda a medias
+  // y el agente no sigue encendido en silencio; el llamador registra el error.
   if (resultado === "aprobado") {
-    await supabase
-      .from("marketing_leads")
-      .update({
-        outreach_status: "cerrado",
-        closed_at: nowIso,
-        closed_reason: motivo,
-        next_followup_at: null,
-        updated_at: nowIso,
-      })
-      .eq("id", lead.id);
-    await supabase.from("contacts").update({ status: "cerrado_ganado" }).eq("id", contactId);
-    await supabase
-      .from("conversations")
-      .update({ status: "cerrado_ganado", ai_enabled: false })
-      .eq("id", conversationId);
+    exigir(
+      await supabase
+        .from("marketing_leads")
+        .update({
+          outreach_status: "cerrado",
+          closed_at: nowIso,
+          closed_reason: motivo,
+          next_followup_at: null,
+          updated_at: nowIso,
+        })
+        .eq("id", lead.id),
+      "cerrar el lead como aprobado"
+    );
+    exigir(
+      await supabase.from("contacts").update({ status: "cerrado_ganado" }).eq("id", contactId),
+      "cerrar el contacto como ganado"
+    );
+    exigir(
+      await supabase
+        .from("conversations")
+        .update({ status: "cerrado_ganado", ai_enabled: false })
+        .eq("id", conversationId),
+      "apagar el agente al aprobar la venta"
+    );
     await logMarketingEvent({ leadId: lead.id, contactId, type: "aprobado", detail: { motivo } });
     await logMarketingEvent({ leadId: lead.id, contactId, type: "derivado_a_equipo" });
     return;
   }
 
   // no_interesado
-  await supabase
-    .from("marketing_leads")
-    .update({
-      outreach_status: "no_interesado",
-      closed_at: nowIso,
-      closed_reason: motivo,
-      next_followup_at: null,
-      updated_at: nowIso,
-    })
-    .eq("id", lead.id);
-  await supabase.from("contacts").update({ status: "cerrado_perdido" }).eq("id", contactId);
-  await supabase
-    .from("conversations")
-    // 24/10: se cierra sin apagar al agente (por si la persona dice algo más relevante).
-    .update({ status: "cerrado_perdido" })
-    .eq("id", conversationId);
+  exigir(
+    await supabase
+      .from("marketing_leads")
+      .update({
+        outreach_status: "no_interesado",
+        closed_at: nowIso,
+        closed_reason: motivo,
+        next_followup_at: null,
+        updated_at: nowIso,
+      })
+      .eq("id", lead.id),
+    "cerrar el lead como no interesado"
+  );
+  exigir(
+    await supabase.from("contacts").update({ status: "cerrado_perdido" }).eq("id", contactId),
+    "cerrar el contacto como perdido"
+  );
+  exigir(
+    await supabase
+      .from("conversations")
+      // 24/10: se cierra sin apagar al agente (por si la persona dice algo más relevante).
+      .update({ status: "cerrado_perdido" })
+      .eq("id", conversationId),
+    "cerrar la conversación como perdida"
+  );
   await logMarketingEvent({ leadId: lead.id, contactId, type: "no_interesado", detail: { motivo } });
 }
 

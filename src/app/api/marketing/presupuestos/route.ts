@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { urlSubidaSaliente } from "@/lib/adjuntos/salientes";
 import { aprobarPresupuesto, cargarYEnviarPresupuesto, crearPresupuestoManual, PresupuestoError, reprogramarPresupuesto, urlSubidaPresupuesto } from "@/lib/marketing/presupuestos";
 import { mensajeVisible } from "@/lib/error-publico";
+import { exigir } from "@/lib/base/resultado";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -71,7 +72,11 @@ export async function POST(request: Request) {
       const estado = String(body?.estado ?? "");
       if (!["aprobado", "rechazado", "sin_respuesta", "anulado"].includes(estado)) return NextResponse.json({ error: "Estado inválido." }, { status: 400 });
       const s = createAdminClient();
-      const { data: b } = await s.from("marketing_budgets").update({ estado, respuesta_at: new Date().toISOString(), resultado_detalle: typeof body?.detalle === "string" ? body.detalle.slice(0, 1000) : null, updated_at: new Date().toISOString() }).eq("id", budgetId).select("contact_id").maybeSingle();
+      // 19/12 (tanda T5): si la base falla, lanza y responde 500 en lugar de un «ok» sin guardar.
+      const b = exigir(
+        await s.from("marketing_budgets").update({ estado, respuesta_at: new Date().toISOString(), resultado_detalle: typeof body?.detalle === "string" ? body.detalle.slice(0, 1000) : null, updated_at: new Date().toISOString() }).eq("id", budgetId).select("contact_id").maybeSingle(),
+        "registrar el resultado del presupuesto"
+      );
       if (b && estado === "aprobado") await aprobarPresupuesto({ contactId: (b as any).contact_id, evidencia: "Aprobado (registrado a mano en el panel)" });
       return NextResponse.json({ ok: true });
     }

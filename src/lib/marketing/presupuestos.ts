@@ -21,7 +21,8 @@ import { sendWhatsAppMedia, sendWhatsAppTemplate, whatsappCredentials } from "@/
 import { enlaceFirmado, tipoMedio } from "@/lib/adjuntos/salientes";
 import { insertMessageRow } from "@/lib/messaging";
 import { manualContactCheck } from "@/lib/detention";
-import { logMarketingEvent } from "./leads";
+import { getLeadByContact, logMarketingEvent } from "./leads";
+import { anotar, exigir, type ErrorBase } from "@/lib/base/resultado";
 import { derivarPorPresupuesto } from "./derivar-presupuesto";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { loadContactCalendar } from "@/lib/contacto/calendario";
@@ -65,15 +66,23 @@ export class PresupuestoError extends Error {
 
 const ahora = () => new Date().toISOString();
 
-async function leadDe(contactId: string) {
-  const { data } = await createAdminClient().from("marketing_leads").select("*").eq("contact_id", contactId).maybeSingle();
-  return data as any;
+/**
+ * Para lo que responde al panel (19/12, tanda T5): si la base falla, el detalle queda completo en el registro
+ * del servidor y se lanza `PresupuestoError` con un motivo claro, en lugar de responder «guardado» sin guardar.
+ */
+function exigirParaElPanel<T>(r: { data: T; error: ErrorBase }, contexto: string, motivo: string): T {
+  try {
+    return exigir(r, contexto);
+  } catch (err) {
+    console.error(`[presupuesto] ${(err as Error).message}`);
+    throw new PresupuestoError(motivo, 500);
+  }
 }
 
 /** Cambia la etapa (solo hacia adelante) y suma datos de venta. */
 export async function registrarVenta(contactId: string, input: { etapa?: EtapaVenta; datos?: DatosVenta }) {
   const s = createAdminClient();
-  const lead = await leadDe(contactId);
+  const lead = await getLeadByContact(contactId);
   if (!lead) return null;
   const etapa = input.etapa ? avanzarEtapa(lead.sale_stage, input.etapa) : lead.sale_stage;
   const cambios: Record<string, unknown> = { updated_at: ahora() };
@@ -86,7 +95,7 @@ export async function registrarVenta(contactId: string, input: { etapa?: EtapaVe
     if (etapa === "cerrado" && !lead.closed_won_at) cambios.closed_won_at = ahora();
   }
   if (input.datos) cambios.sale_data = fusionarDatosVenta(lead.sale_data, input.datos);
-  await s.from("marketing_leads").update(cambios).eq("id", lead.id);
+  exigir(await s.from("marketing_leads").update(cambios).eq("id", lead.id), "guardar etapa de venta");
   if (etapa !== lead.sale_stage) {
     await logMarketingEvent({ leadId: lead.id, contactId, type: `etapa_${etapa}`, detail: input.datos ? { datos: input.datos } : {} }).catch(() => {});
   }
@@ -98,11 +107,14 @@ export async function registrarVenta(contactId: string, input: { etapa?: EtapaVe
  * y deja el análisis profundo pendiente. Devuelve true si recién aceptó.
  */
 export async function marcarAceptacion(contactId: string): Promise<boolean> {
-  const lead = await leadDe(contactId);
+  const lead = await getLeadByContact(contactId);
   if (!lead || lead.sale_stage !== "apertura") return false;
   await registrarVenta(contactId, { etapa: "acepto" });
   if (["no_iniciado", "error", "omitido"].includes(lead.analysis_status)) {
-    await createAdminClient().from("marketing_leads").update({ analysis_status: "pendiente", updated_at: ahora() }).eq("id", lead.id);
+    exigir(
+      await createAdminClient().from("marketing_leads").update({ analysis_status: "pendiente", updated_at: ahora() }).eq("id", lead.id),
+      "marcar análisis pendiente"
+    );
   }
   return true;
 }
@@ -118,14 +130,18 @@ export async function pedirPresupuesto(input: {
   urgencia?: string | null;
 }) {
   const s = createAdminClient();
-  const lead = await leadDe(input.contactId);
-  const { data: abierto } = await s
-    .from("marketing_budgets")
-    .select("id")
-    .eq("contact_id", input.contactId)
-    .in("estado", ["pedido", "listo"])
-    .limit(1)
-    .maybeSingle();
+  const lead = await getLeadByContact(input.contactId);
+  // 19/12 (tanda T5): con la base caída, «no hay pedido abierto» duplicaría el pedido. Se lanza antes de escribir.
+  const abierto = exigir(
+    await s
+      .from("marketing_budgets")
+      .select("id")
+      .eq("contact_id", input.contactId)
+      .in("estado", ["pedido", "listo"])
+      .limit(1)
+      .maybeSingle(),
+    "buscar pedido abierto"
+  );
   if (abierto) return { id: (abierto as any).id as string, nuevo: false };
   const { data, error } = await s
     .from("marketing_budgets")
@@ -152,21 +168,30 @@ export async function pedirPresupuesto(input: {
 /** Presupuesto aprobado en la conversación → cerrado. */
 export async function aprobarPresupuesto(input: { contactId: string; evidencia: string }) {
   const s = createAdminClient();
-  const { data: b } = await s
-    .from("marketing_budgets")
-    .select("id")
-    .eq("contact_id", input.contactId)
-    .in("estado", ["enviado", "listo", "pedido"])
-    .order("pedido_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const b = exigir(
+    await s
+      .from("marketing_budgets")
+      .select("id")
+      .eq("contact_id", input.contactId)
+      .in("estado", ["enviado", "listo", "pedido"])
+      .order("pedido_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    "buscar el presupuesto a aprobar"
+  );
   if (b) {
-    await s.from("marketing_budgets").update({ estado: "aprobado", respuesta_at: ahora(), resultado_detalle: input.evidencia.slice(0, 1000), updated_at: ahora() }).eq("id", (b as any).id);
+    exigir(
+      await s.from("marketing_budgets").update({ estado: "aprobado", respuesta_at: ahora(), resultado_detalle: input.evidencia.slice(0, 1000), updated_at: ahora() }).eq("id", (b as any).id),
+      "marcar el presupuesto aprobado"
+    );
   }
   await registrarVenta(input.contactId, { etapa: "cerrado" });
-  const lead = await leadDe(input.contactId);
+  const lead = await getLeadByContact(input.contactId);
   if (lead) {
-    await s.from("marketing_leads").update({ outreach_status: "cerrado", closed_at: ahora(), closed_reason: "Presupuesto aprobado", updated_at: ahora() }).eq("id", lead.id);
+    exigir(
+      await s.from("marketing_leads").update({ outreach_status: "cerrado", closed_at: ahora(), closed_reason: "Presupuesto aprobado", updated_at: ahora() }).eq("id", lead.id),
+      "cerrar el lead por presupuesto aprobado"
+    );
   }
   return { ok: true, presupuestoId: (b as any)?.id ?? null };
 }
@@ -181,7 +206,14 @@ export async function urlSubidaPresupuesto(budgetId: string, nombreArchivo: stri
   return { path, token: (data as any).token as string, signedUrl: (data as any).signedUrl as string };
 }
 
-async function enviarDocumento(budget: any, conv: any) {
+/**
+ * Manda el documento del presupuesto. Devuelve si el estado «enviado» quedó guardado.
+ *
+ * 19/12 (tanda T5): antes de mandar se reserva el envío con `enviado_at` (solo si estaba vacío), así una
+ * segunda entrega (otro mensaje, el latido o el botón) no lo reenvía. Si el envío falla, la reserva se limpia.
+ * Después de enviar nada lanza: si el guardado final falla, se reintenta una vez y queda en el registro.
+ */
+async function enviarDocumento(budget: any, conv: any): Promise<boolean> {
   const s = createAdminClient();
   const to = conv.contacts?.phone;
   if (!to) throw new PresupuestoError("El contacto no tiene teléfono.");
@@ -191,7 +223,29 @@ async function enviarDocumento(budget: any, conv: any) {
   if (error || !firmado?.signedUrl) throw new PresupuestoError("No se pudo abrir el archivo guardado.", 500);
   const caption = textoEnvioPresupuesto({ nombre: conv.contacts?.full_name, monto: budget.monto != null ? Number(budget.monto) : null, moneda: budget.moneda, plazo: budget.plazo_entrega });
   const credentialKey = conv.profile_lines?.active ? conv.profile_lines.credential_key : null;
-  const r: any = await sendWhatsAppDocument(to, firmado.signedUrl, budget.archivo_nombre ?? "presupuesto.pdf", caption, credentialKey);
+  const reservaAt = ahora();
+  const reserva = exigirParaElPanel(
+    await s
+      .from("marketing_budgets")
+      .update({ enviado_at: reservaAt, updated_at: reservaAt })
+      .eq("id", budget.id)
+      .is("enviado_at", null)
+      .select("id")
+      .maybeSingle(),
+    "reservar el envío del presupuesto",
+    "No se pudo preparar el envío del presupuesto. Probá de nuevo en un momento."
+  );
+  if (!reserva) throw new PresupuestoError("Este presupuesto ya se está enviando o ya salió.", 409);
+  let r: any;
+  try {
+    r = await sendWhatsAppDocument(to, firmado.signedUrl, budget.archivo_nombre ?? "presupuesto.pdf", caption, credentialKey);
+  } catch (err) {
+    await anotar(
+      s.from("marketing_budgets").update({ enviado_at: null, updated_at: ahora() }).eq("id", budget.id).eq("enviado_at", reservaAt),
+      `liberar la reserva del presupuesto ${budget.id} tras un envío fallido`
+    );
+    throw err;
+  }
   const sentAt = ahora();
   await insertMessageRow(s, {
     conversation_id: conv.id,
@@ -225,12 +279,23 @@ async function enviarDocumento(budget: any, conv: any) {
       console.error("[presupuesto] No se pudo enviar un adjunto:", err);
     }
   }
-  await s.from("marketing_budgets").update({ estado: "enviado", enviado_at: sentAt, enviado_via: budget.plantilla_pendiente ? "plantilla" : "ventana", plantilla_pendiente: false, updated_at: sentAt }).eq("id", budget.id);
+  // El documento ya salió: desde acá nada lanza. La reserva de `enviado_at` impide reenviarlo.
+  const marcarEnviado = () =>
+    s.from("marketing_budgets").update({ estado: "enviado", enviado_at: sentAt, enviado_via: budget.plantilla_pendiente ? "plantilla" : "ventana", plantilla_pendiente: false, updated_at: sentAt }).eq("id", budget.id);
+  let guardado = await anotar(marcarEnviado(), `marcar enviado el presupuesto ${budget.id}`);
+  if (!guardado) guardado = await anotar(marcarEnviado(), `marcar enviado el presupuesto ${budget.id} (reintento)`);
+  if (!guardado) console.error(`[presupuesto] El presupuesto ${budget.id} salió (${sentAt}) pero no quedó marcado como enviado. La reserva evita que se reenvíe.`);
   // La IA retoma para cerrar.
-  await s.from("conversations").update({ ai_enabled: true, status: "en_conversacion", last_message_at: sentAt }).eq("id", conv.id);
-  await registrarVenta(conv.contact_id, { etapa: "presupuesto_enviado" });
+  await anotar(
+    s.from("conversations").update({ ai_enabled: true, status: "en_conversacion", last_message_at: sentAt }).eq("id", conv.id),
+    `reabrir la conversación ${conv.id} tras enviar el presupuesto`
+  );
+  await registrarVenta(conv.contact_id, { etapa: "presupuesto_enviado" }).catch((err) =>
+    console.error(`[presupuesto] El presupuesto ${budget.id} salió pero no se pudo guardar la etapa de venta:`, (err as Error)?.message ?? err)
+  );
   // 24/10: con el presupuesto enviado, deja de figurar como «captado para derivar».
   await derivarPorPresupuesto(conv.contact_id, sentAt);
+  return guardado;
 }
 
 async function conversacionDe(budget: any) {
@@ -246,7 +311,11 @@ async function conversacionDe(budget: any) {
     .select("id, contact_id, area, line_id, contacts(full_name, phone, qualification_data), profile_lines(credential_key, active)")
     .eq("id", convId)
     .single();
-  const { data: ultimo } = await s.from("messages").select("created_at").eq("conversation_id", convId).eq("direction", "entrante").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  // Decide si sale el documento (ventana abierta) o la plantilla: una falla no se toma como «sin mensajes».
+  const ultimo = exigir(
+    await s.from("messages").select("created_at").eq("conversation_id", convId).eq("direction", "entrante").order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    "leer el último mensaje entrante"
+  );
   return { conv: conv as any, ultimoEntrante: ((ultimo as any)?.created_at ?? null) as string | null };
 }
 
@@ -281,26 +350,30 @@ export async function cargarYEnviarPresupuesto(input: {
     if (!v.ok) throw new PresupuestoError(v.error, 400);
     programado = v.instante;
   }
-  await s
-    .from("marketing_budgets")
-    .update({
-      estado: "listo",
-      archivo_path: input.archivoPath,
-      archivo_nombre: input.archivoNombre.slice(0, 200),
-      archivo_mime: input.archivoMime ?? null,
-      monto: input.monto ?? null,
-      moneda: input.moneda ?? null,
-      alcance: input.alcance?.slice(0, 2000) ?? null,
-      plazo_entrega: input.plazo?.slice(0, 200) ?? null,
-      notas: input.notas?.slice(0, 2000) ?? null,
-      adjuntos: (input.adjuntos ?? [])
-        .filter((a) => typeof a?.path === "string" && a.path.startsWith(`presupuesto-${input.budgetId}/`) && tipoMedio(a.path))
-        .slice(0, 10)
-        .map((a) => ({ path: a.path, nombre: String(a.nombre ?? "").slice(0, 200) })),
-      listo_at: ahora(),
-      updated_at: ahora(),
-    })
-    .eq("id", input.budgetId);
+  exigirParaElPanel(
+    await s
+      .from("marketing_budgets")
+      .update({
+        estado: "listo",
+        archivo_path: input.archivoPath,
+        archivo_nombre: input.archivoNombre.slice(0, 200),
+        archivo_mime: input.archivoMime ?? null,
+        monto: input.monto ?? null,
+        moneda: input.moneda ?? null,
+        alcance: input.alcance?.slice(0, 2000) ?? null,
+        plazo_entrega: input.plazo?.slice(0, 200) ?? null,
+        notas: input.notas?.slice(0, 2000) ?? null,
+        adjuntos: (input.adjuntos ?? [])
+          .filter((a) => typeof a?.path === "string" && a.path.startsWith(`presupuesto-${input.budgetId}/`) && tipoMedio(a.path))
+          .slice(0, 10)
+          .map((a) => ({ path: a.path, nombre: String(a.nombre ?? "").slice(0, 200) })),
+        listo_at: ahora(),
+        updated_at: ahora(),
+      })
+      .eq("id", input.budgetId),
+    "guardar archivo del presupuesto",
+    "No se pudo guardar el presupuesto. Probá de nuevo en un momento."
+  );
   await registrarVenta((b as any).contact_id, {
     datos: {
       ...(input.monto != null && input.moneda ? { precios_mencionados: [`Presupuesto: ${input.moneda} ${input.monto}`] } : {}),
@@ -308,10 +381,14 @@ export async function cargarYEnviarPresupuesto(input: {
     },
   });
   if (programado) {
-    await s
-      .from("marketing_budgets")
-      .update({ envio_programado_at: programado.toISOString(), programado_procesado_at: null, programado_error: null, updated_at: ahora() })
-      .eq("id", input.budgetId);
+    exigirParaElPanel(
+      await s
+        .from("marketing_budgets")
+        .update({ envio_programado_at: programado.toISOString(), programado_procesado_at: null, programado_error: null, updated_at: ahora() })
+        .eq("id", input.budgetId),
+      "programar presupuesto",
+      "No se pudo programar el envío del presupuesto. Probá de nuevo en un momento."
+    );
     return { estado: "programado", detalle: `Presupuesto guardado. Sale solo el ${describirProgramacion(programado)} (hora de Buenos Aires).` };
   }
   await s.from("marketing_budgets").update({ envio_programado_at: null, updated_at: ahora() }).eq("id", input.budgetId);
@@ -330,7 +407,10 @@ async function despacharPresupuesto(budgetId: string): Promise<{ estado: "enviad
   if (!listo || (listo as any).estado !== "listo" || !(listo as any).archivo_path) throw new PresupuestoError("El presupuesto no tiene archivo cargado o ya no está listo.", 409);
   const { conv, ultimoEntrante } = await conversacionDe(listo);
   if (ventanaAbierta(ultimoEntrante)) {
-    await enviarDocumento(listo, conv);
+    const guardado = await enviarDocumento(listo, conv);
+    if (!guardado) {
+      return { estado: "enviado", detalle: "El presupuesto se envió, pero no se pudo guardar su estado en la base: no lo vuelvas a mandar y revisalo en la lista." };
+    }
     return { estado: "enviado", detalle: "La ventana de 24 h estaba abierta: el presupuesto se envió y la IA retoma la conversación para cerrar." };
   }
   // Fuera de la ventana: plantilla aprobada de aviso.
@@ -377,6 +457,7 @@ export async function entregarPresupuestoPendiente(conversationId: string): Prom
     .eq("contact_id", (conv as any).contact_id)
     .eq("estado", "listo")
     .not("archivo_path", "is", null)
+    .is("enviado_at", null)
     .order("listo_at", { ascending: true })
     .limit(1)
     .maybeSingle();
@@ -398,7 +479,12 @@ export async function entregarPresupuestoPendiente(conversationId: string): Prom
     await enviarDocumento(b, conv);
   } catch (err) {
     // Si falla, el programado vuelve a quedar para su hora.
-    if (programadoPendiente) await s.from("marketing_budgets").update({ programado_procesado_at: null, updated_at: ahora() }).eq("id", (b as any).id);
+    if (programadoPendiente) {
+      await anotar(
+        s.from("marketing_budgets").update({ programado_procesado_at: null, updated_at: ahora() }).eq("id", (b as any).id),
+        `devolver a su hora el presupuesto programado ${(b as any).id}`
+      );
+    }
     throw err;
   }
   return true;
@@ -446,7 +532,10 @@ export async function enviarPresupuestosProgramados(ahoraFecha = new Date(), lim
       else pendientes.push(r.detalle);
     } catch (err: any) {
       const detalle = String(err?.message ?? err).slice(0, 500);
-      await s.from("marketing_budgets").update({ programado_error: detalle, updated_at: ahora() }).eq("id", v.id);
+      await anotar(
+        s.from("marketing_budgets").update({ programado_error: detalle, updated_at: ahora() }).eq("id", v.id),
+        `guardar el error del presupuesto programado ${v.id}`
+      );
       pendientes.push(detalle);
     }
   }
@@ -466,10 +555,14 @@ export async function reprogramarPresupuesto(budgetId: string, cuando: string): 
   const { calendar } = await loadContactCalendar();
   const v = validarProgramacion(cuando, new Date(), calendar);
   if (!v.ok) throw new PresupuestoError(v.error, 400);
-  await s
-    .from("marketing_budgets")
-    .update({ envio_programado_at: v.instante.toISOString(), programado_procesado_at: null, programado_error: null, plantilla_pendiente: false, updated_at: ahora() })
-    .eq("id", budgetId);
+  exigirParaElPanel(
+    await s
+      .from("marketing_budgets")
+      .update({ envio_programado_at: v.instante.toISOString(), programado_procesado_at: null, programado_error: null, plantilla_pendiente: false, updated_at: ahora() })
+      .eq("id", budgetId),
+    "reprogramar presupuesto",
+    "No se pudo reprogramar el envío del presupuesto. Probá de nuevo en un momento."
+  );
   return { estado: "programado", detalle: `Reprogramado: sale el ${describirProgramacion(v.instante)} (hora de Buenos Aires).` };
 }
 
@@ -492,7 +585,7 @@ export async function crearPresupuestoManual(input: { conversationId: string; de
 
 /** Guía de venta + presupuesto para el contexto del agente de Marketing. */
 export async function briefVenta(contactId: string): Promise<string> {
-  const lead = await leadDe(contactId);
+  const lead = await getLeadByContact(contactId);
   if (!lead || lead.sale_stage == null) return "";
   // Contactados con la apertura vieja (antes del 16/10): los guía buildMarketingBrief.
   if (lead.source_kind === "scraper" && !lead.extraction_id && lead.sale_stage === "apertura") return "";
