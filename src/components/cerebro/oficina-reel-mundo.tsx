@@ -14,7 +14,7 @@ import * as THREE from "three";
 import { ENTRADA, SALAS, SALAS_ORDEN, asientosDeSala, murosDeRect, BANDEJA_CEREBRO, type Muro } from "@/lib/oficina/edificio";
 import { ALTO_PARED, tapasDePasillo, type Lugar } from "@/lib/oficina/recorrido";
 import type { Area } from "@/lib/oficina/reglas";
-import type { SalaVisual } from "@/lib/oficina/panel";
+import { rotuloParaTuOk, type SalaVisual } from "@/lib/oficina/panel";
 
 export const RUTA_MUEBLES = "/modelos/oficina/muebles.glb";
 /** Escala del kit de Kenney (su escritorio mide 0,38 de alto; uno real, 0,76 m). */
@@ -944,7 +944,7 @@ function Hojas({ n }: { n: number }) {
   );
 }
 
-const SUB_OK: [string, string] = ["entrega para tu OK", "entregas para tu OK"];
+const SUB_OK: [string, string] = ["entrega espera tu OK", "entregas esperan tu OK"];
 const SUB_TRABAJO: [string, string] = ["agente trabajando", "agentes trabajando"];
 
 function PantallaGrande({ x, z, r, hojas, titulo, sub }: { x: number; z: number; r: number; hojas: number; titulo: string; sub: [string, string] }) {
@@ -1165,7 +1165,7 @@ export function Mundo({ salas, hojas, sombras, luces, aerea, resaltada, alTocarP
       <MesaPool x={-3.2} z={12.1} mats={mats} />
       <Orbe animar={animar} />
       <Hojas n={hojas} />
-      <PantallaGrande x={-3.7} z={SALAS.direccion.z0 + 0.12} r={0} hojas={hojas} titulo="Cerebro · Para tu OK" sub={SUB_OK} />
+      <PantallaGrande x={-3.7} z={SALAS.direccion.z0 + 0.12} r={0} hojas={hojas} titulo={`Cerebro · ${rotuloParaTuOk(hojas).titulo}`} sub={SUB_OK} />
       <PantallaGrande x={3.7} z={SALAS.direccion.z0 + 0.12} r={0} hojas={SALAS_ORDEN.reduce((n, a) => n + salas[a].trabajando, 0)} titulo="Oficina en vivo" sub={SUB_TRABAJO} />
       {lucesSalas.map((l, i) => (
         <pointLight key={i} position={[l.x, 2.3, l.z]} color={l.c} intensity={l.i} distance={13} decay={1.5} />

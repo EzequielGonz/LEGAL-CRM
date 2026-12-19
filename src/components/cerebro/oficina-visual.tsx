@@ -18,7 +18,7 @@ import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useRef, use
 import { PlanoEdificio } from "@/components/cerebro/oficina-edificio-css";
 import { anuncioDeEntrega, COLOR_AREA, COLOR_ESTADO, ETIQUETA_VISUAL, type EstadoVisual, type PuestoVisual } from "@/lib/oficina/escena";
 import { SALAS_ORDEN } from "@/lib/oficina/edificio";
-import { actividadReciente, entregasParaOk, hojasParaOk, salasVisuales } from "@/lib/oficina/panel";
+import { actividadReciente, entregasParaOk, hojasParaOk, rotuloParaTuOk, salasVisuales } from "@/lib/oficina/panel";
 import { etapaDe, type Area, type TareaOficina } from "@/lib/oficina/reglas";
 import { NOMBRE_MOTOR, SECTORES } from "@/lib/oficina/sectores";
 import { SUGERENCIAS, enlaceJarvis, iniciales, mensajesDelEquipo, respuestaAgente, type Lugar, type Pregunta } from "@/lib/oficina/recorrido";
@@ -125,6 +125,8 @@ export function OficinaVisual({
   const salas = useMemo(() => salasVisuales(tareas), [tareas]);
   const hojas = useMemo(() => hojasParaOk(tareas), [tareas]);
   const entregas = useMemo(() => entregasParaOk(tareas), [tareas]);
+  // Auditoría de Codex (12/12): «Para tu OK» solo cuando de verdad hay algo esperando al dueño.
+  const rotuloOk = rotuloParaTuOk(entregas.length);
   const actividad = useMemo(() => actividadReciente(tareas, 6), [tareas]);
   const enMarcha = useMemo(() => tareas.filter((t) => t.estado === "en_curso"), [tareas]);
   const canal = useMemo(() => mensajesDelEquipo(tareas, salas, 4), [tareas, salas]);
@@ -531,7 +533,7 @@ export function OficinaVisual({
               <div className="of3-cifras">
                 <Cifra etiqueta="Agentes activos" valor={`${totalTrabajando}/${todos.length}`} tono="verde" />
                 <Cifra etiqueta="Tareas en curso" valor={String(enMarcha.length)} tono="ambar" />
-                <Cifra etiqueta="Para tu OK" valor={String(entregas.length)} tono="violeta" />
+                <Cifra etiqueta="Esperan tu OK" valor={String(entregas.length)} tono="violeta" />
                 <Cifra etiqueta="Aprobadas" valor={String(aprobadas)} tono="azul" />
               </div>
               {alta ? <p className="bajada">{alta.bajada}</p> : null}
@@ -540,7 +542,7 @@ export function OficinaVisual({
                 {renderFormulario(salaPanel)}
               </Tramo>
 
-              <Tramo id="ok" titulo="Para tu OK" nota={String(entregas.length)} abierto={abiertas.ok} alternar={() => alternar("ok")} destaca={entregas.length > 0}>
+              <Tramo id="ok" titulo={rotuloOk.titulo} nota={rotuloOk.cuenta === null ? undefined : String(rotuloOk.cuenta)} abierto={abiertas.ok} alternar={() => alternar("ok")} destaca={entregas.length > 0}>
                 {entregas.length ? (
                   <ul className="cz-of-tareas cz-ed-tareas">{entregas.map((t) => renderAprobar(t))}</ul>
                 ) : (

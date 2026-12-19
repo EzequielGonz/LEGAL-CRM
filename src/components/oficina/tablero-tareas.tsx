@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { TarjetaTarea } from "@/components/oficina/tarea-oficina";
+import { rotuloParaTuOk } from "@/lib/oficina/panel";
 import { colasDeTareas, type ColaOficina as Pestana, type TareaOficina } from "@/lib/oficina/reglas";
 
 /**
@@ -15,7 +16,7 @@ const TITULOS: Record<Pestana, string> = {
   entrada: "Mesa de entrada",
   marcha: "En marcha",
   repasar: "Para repasar",
-  ok: "Para tu OK",
+  ok: "Para tu OK", // en pantalla sale de rotuloDePestana: con cero, «Nada espera tu OK» (auditoría de Codex 12/12)
   cerradas: "Cerradas",
 };
 
@@ -26,6 +27,12 @@ const VACIO: Record<Pestana, string> = {
   ok: "Cuando una entrega esté lista y repasada, aparece acá.",
   cerradas: "Todavía no hay tareas aprobadas ni descartadas.",
 };
+
+/** Pestaña «Para tu OK»: con la cantidad si hay algo esperando; si no, dice que nada espera. */
+function rotuloDePestana(n: number): string {
+  const r = rotuloParaTuOk(n);
+  return r.cuenta === null ? r.titulo : `${r.titulo} · ${r.cuenta}`;
+}
 
 export function TableroTareas({ tareas, ahora, alCambiar }: { tareas: TareaOficina[]; ahora: Date | null; alCambiar: () => Promise<void> }) {
   const colas = colasDeTareas(tareas);
@@ -62,7 +69,7 @@ export function TableroTareas({ tareas, ahora, alCambiar }: { tareas: TareaOfici
             onClick={() => setPestana(p)}
             onKeyDown={(e) => teclas(e, i)}
           >
-            {TITULOS[p]} · {colas[p].length}
+            {p === "ok" ? rotuloDePestana(colas.ok.length) : `${TITULOS[p]} · ${colas[p].length}`}
           </button>
         ))}
       </div>

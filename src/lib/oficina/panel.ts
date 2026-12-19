@@ -69,6 +69,24 @@ export function entregasParaOk(tareas: TareaOficina[]): TareaOficina[] {
   return [...colasDeTareas(tareas).ok].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
 }
 
+/** Rótulo de lo que espera al dueño: título, cantidad (null si no hay nada) y frase para resúmenes. */
+export interface RotuloParaTuOk {
+  titulo: string;
+  cuenta: number | null;
+  resumen: string;
+}
+
+/**
+ * Auditoría de Codex (12/12): «Para tu OK» aparecía aunque no hubiera nada esperando. Las entregas de la
+ * empresa las aprueba su comité de auditoría, así que el pedido de decisión solo se muestra cuando de verdad
+ * hay algo esperando al dueño; con cero se dice que nada espera.
+ */
+export function rotuloParaTuOk(cantidad: number): RotuloParaTuOk {
+  const n = Number.isFinite(cantidad) && cantidad > 0 ? Math.floor(cantidad) : 0;
+  if (n === 0) return { titulo: "Nada espera tu OK", cuenta: null, resumen: "nada espera tu OK" };
+  return { titulo: "Para tu OK", cuenta: n, resumen: `${n} ${n === 1 ? "entrega" : "entregas"} para tu OK` };
+}
+
 /**
  * Cajón «Informe para el dueño» (12/12, bug del dueño: «al abrir una tarjeta por ejemplo para mi aprobacion»).
  * Las entregas de la empresa son filas de la Bandeja (origen oficina) y por eso ya vienen en `entregasParaOk`;
