@@ -23,8 +23,9 @@ import { MueblesKenney, type Mueble } from "@/components/cerebro/oficina-reel-mu
 import { Flota } from "@/components/oficina/autos-3d";
 import Ciudad, { controlesDeCamara } from "@/components/oficina/ciudad-3d";
 import { cercanosConDetalle, mismoConjunto, type Guia, type Visita, type Sede } from "@/lib/oficina/ciudad";
-import { estiloDePiso, festejanEnPiso, paseosDelPiso, posicionEnPaseo, reunionDelPiso, type PlantaConDespachos, type EstiloPiso, type Paseo, type Tablero } from "@/lib/oficina/torre-vida";
+import { estiloDePiso, festejanEnPiso, paseosDelPiso, posicionEnPaseo, reunionDelPiso, type PlantaConDespachos, type Paseo, type Tablero } from "@/lib/oficina/torre-vida";
 import { ALTURA_OJOS } from "@/lib/oficina/recorrido";
+import { difusor, entornoInterior, lienzo, panorama, texturaPiso } from "./acabados-3d";
 import type { CalidadEscena } from "@/lib/oficina/capacidad";
 import {
   ALTO_TECHO,
@@ -145,18 +146,6 @@ function renglones(ctx: CanvasRenderingContext2D, texto: string, ancho: number, 
   });
 }
 
-function lienzo(w: number, h: number, dibujar: (ctx: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext("2d")!;
-  dibujar(ctx);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
-
 /** Espera la tipografía del panel antes de dibujar carteles (sin esto, el primer cartel sale en otra letra). */
 function useFamilia(): string | null {
   const { gl } = useThree();
@@ -205,98 +194,6 @@ function Cartel({ textura, ancho, alto, posicion, giro = 0, alClic }: { textura:
   );
 }
 
-// --- Texturas de materiales ---------------------------------------------------------------------
-
-function azar(semilla: number) {
-  let s = semilla >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/** Piso de cada estilo: tablas de madera, losas de piedra o paños de hormigón. */
-function texturaPiso(e: EstiloPiso): THREE.CanvasTexture {
-  const r = azar(11);
-  const t = lienzo(512, 512, (ctx) => {
-    ctx.fillStyle = e.piso;
-    ctx.fillRect(0, 0, 512, 512);
-    if (e.dibujo === "tablas") {
-      for (let y = 0; y < 512; y += 32) {
-        const corte = r() * 512;
-        ctx.fillStyle = r() > 0.5 ? e.veta : e.piso;
-        ctx.globalAlpha = 0.55;
-        ctx.fillRect(0, y, 512, 31);
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = PALETA.zocalo;
-        ctx.fillRect(0, y + 31, 512, 1);
-        ctx.fillRect(corte, y, 1, 32);
-        ctx.globalAlpha = 0.08;
-        for (let k = 0; k < 6; k++) ctx.fillRect(0, y + 4 + r() * 24, 512, 1);
-        ctx.globalAlpha = 1;
-      }
-    } else {
-      const paso = e.dibujo === "losas" ? 128 : 256;
-      for (let y = 0; y < 512; y += paso)
-        for (let x = 0; x < 512; x += paso) {
-          ctx.fillStyle = r() > 0.5 ? e.veta : e.piso;
-          ctx.globalAlpha = e.dibujo === "losas" ? 0.6 : 0.35;
-          ctx.fillRect(x, y, paso, paso);
-          ctx.globalAlpha = e.dibujo === "losas" ? 0.18 : 0.1;
-          ctx.strokeStyle = PALETA.textoSuave;
-          // Vetas del mármol (o manchas del hormigón): trazos largos y suaves.
-          for (let k = 0; k < (e.dibujo === "losas" ? 3 : 6); k++) {
-            ctx.beginPath();
-            ctx.moveTo(x + r() * paso, y);
-            ctx.bezierCurveTo(x + r() * paso, y + paso * 0.3, x + r() * paso, y + paso * 0.7, x + r() * paso, y + paso);
-            ctx.stroke();
-          }
-          ctx.globalAlpha = 1;
-          ctx.fillStyle = PALETA.zocalo;
-          ctx.fillRect(x, y + paso - 1, paso, 1);
-          ctx.fillRect(x + paso - 1, y, 1, paso);
-        }
-    }
-  });
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(e.dibujo === "tablas" ? 10 : 8, e.dibujo === "tablas" ? 6 : 5);
-  return t;
-}
-
-/** Ciudad de noche detrás del vidrio: ventanas encendidas cálidas sobre azul profundo. */
-function texturaCiudad(semilla: number): THREE.CanvasTexture {
-  const r = azar(semilla);
-  const t = lienzo(1024, 256, (ctx) => {
-    const g = ctx.createLinearGradient(0, 0, 0, 256);
-    g.addColorStop(0, PALETA.fondo);
-    g.addColorStop(1, PALETA.ciudad);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 1024, 256);
-    let x = 0;
-    while (x < 1024) {
-      const w = 40 + r() * 90;
-      const h = 80 + r() * 160;
-      ctx.fillStyle = PALETA.negro;
-      ctx.fillRect(x, 256 - h, w - 6, h);
-      for (let yy = 256 - h + 8; yy < 250; yy += 10)
-        for (let xx = x + 5; xx < x + w - 12; xx += 9) {
-          if (r() > 0.78) {
-            ctx.fillStyle = r() > 0.3 ? PALETA.luzCalida : PALETA.textoSuave;
-            ctx.globalAlpha = 0.35 + r() * 0.5;
-            ctx.fillRect(xx, yy, 4, 5);
-            ctx.globalAlpha = 1;
-          }
-        }
-      x += w;
-    }
-  });
-  t.wrapS = THREE.RepeatWrapping;
-  return t;
-}
-
 // --- Piezas instanciadas (monitores, carpetas, paneles de luz) ---------------------------------------
 
 interface Caja3D {
@@ -313,9 +210,9 @@ const vP = new THREE.Vector3();
 const vS = new THREE.Vector3();
 const col = new THREE.Color();
 
-const Cajas = memo(function Cajas({ items, material, sombra = false }: { items: Caja3D[]; material: THREE.Material; sombra?: boolean }) {
+const Cajas = memo(function Cajas({ items, material, sombra = false, plano = false }: { items: Caja3D[]; material: THREE.Material; sombra?: boolean; plano?: boolean }) {
   const ref = useRef<THREE.InstancedMesh>(null);
-  const geo = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
+  const geo = useMemo(() => plano ? new THREE.PlaneGeometry().rotateX(-Math.PI / 2) : new THREE.BoxGeometry(1, 1, 1), [plano]);
   useLayoutEffect(() => {
     const im = ref.current;
     if (!im) return;
@@ -337,10 +234,12 @@ const Cajas = memo(function Cajas({ items, material, sombra = false }: { items: 
 // --- Materiales compartidos --------------------------------------------------------------------
 
 function useMateriales() {
+  const halo = useTextura(difusor, []);
   const m = useMemo(
     () => ({
-      pared: new THREE.MeshStandardMaterial({ color: PALETA.pared, roughness: 0.9 }),
-      paredClara: new THREE.MeshStandardMaterial({ color: PALETA.paredClara, roughness: 0.85 }),
+      sombra: new THREE.MeshBasicMaterial({ map: halo, color: PALETA.fondo, transparent: true, opacity: 0.87, depthWrite: false }),
+      reflejo: new THREE.MeshBasicMaterial({ map: halo, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }),
+      led: new THREE.MeshBasicMaterial({ color: new THREE.Color(PALETA.luzCalida).multiplyScalar(2.6) }),
       techo: new THREE.MeshStandardMaterial({ color: PALETA.techo, roughness: 1 }),
       zocalo: new THREE.MeshStandardMaterial({ color: PALETA.zocalo, roughness: 0.6 }),
       oro: new THREE.MeshStandardMaterial({ color: PALETA.oro, roughness: 0.32, metalness: 0.85 }),
@@ -348,13 +247,11 @@ function useMateriales() {
       grafito: new THREE.MeshStandardMaterial({ color: PALETA.grafito, roughness: 0.55, metalness: 0.35 }),
       negro: new THREE.MeshStandardMaterial({ color: PALETA.negro, roughness: 0.5 }),
       madera: new THREE.MeshStandardMaterial({ color: PALETA.pisoVeta, roughness: 0.55 }),
-      alfombra: new THREE.MeshStandardMaterial({ color: PALETA.alfombra, roughness: 1 }),
 
       pantalla: new THREE.MeshBasicMaterial({ toneMapped: false }),
       carpeta: new THREE.MeshStandardMaterial({ color: PALETA.carpeta, roughness: 0.5, metalness: 0.2, emissive: PALETA.oroProfundo, emissiveIntensity: 0.25 }),
-      papel: new THREE.MeshStandardMaterial({ color: PALETA.papel, roughness: 0.9 }),
     }),
-    [],
+    [halo],
   );
   useEffect(() => () => Object.values(m).forEach((x) => x.dispose()), [m]);
   return m;
@@ -363,24 +260,30 @@ type Mats = ReturnType<typeof useMateriales>;
 
 // --- Arquitectura del piso ------------------------------------------------------------------------
 
-function Arquitectura({ piso, despachos, mats, sombras, alTocarPiso }: { piso: PisoTorreId; despachos: PlantaConDespachos["despachos"]; mats: Mats; sombras: boolean; alTocarPiso: (x: number, z: number) => void }) {
+function Arquitectura({ piso, despachos, mats, simple, sombras, alTocarPiso }: { simple: boolean; piso: PisoTorreId; despachos: PlantaConDespachos["despachos"]; mats: Mats; sombras: boolean; alTocarPiso: (x: number, z: number) => void }) {
   const estilo = estiloDePiso(piso);
   const pisoTex = useTextura(() => texturaPiso(estilo), [piso]);
-  const ciudad = useTextura(() => texturaCiudad(PISOS_TORRE.findIndex((p) => p.id === piso) * 7 + 3), [piso]);
-  const vidrio = useMemo(() => new THREE.MeshBasicMaterial({ map: ciudad, toneMapped: true, color: new THREE.Color(0.85, 0.85, 0.85) }), [ciudad]);
-  useEffect(() => () => vidrio.dispose(), [vidrio]);
-  const piso3d = useMemo(() => new THREE.MeshStandardMaterial({ map: pisoTex, roughness: estilo.dibujo === "losas" ? 0.22 : estilo.dibujo === "hormigon" ? 0.8 : 0.42, metalness: 0.05 }), [pisoTex, estilo]);
+  const nivel = pisoTorre(piso).nivel;
+  const ciudad = useTextura(() => panorama(nivel, simple), [nivel, simple]);
+  const piso3d = useMemo(() => new THREE.MeshStandardMaterial({
+    map: pisoTex,
+    bumpMap: simple ? null : pisoTex,
+    bumpScale: 0.012,
+    roughness: estilo.dibujo === "losas" ? 0.34 : estilo.dibujo === "hormigon" ? 0.67 : 0.46,
+    metalness: 0.13,
+  }), [pisoTex, estilo, simple]);
   useEffect(() => () => piso3d.dispose(), [piso3d]);
   // Materiales del estilo del piso: paredes, columnas, metal y alfombra del pasillo.
   const m = useMemo(
     () => ({
-      luminaria: new THREE.MeshBasicMaterial({ color: estilo.luz, toneMapped: false }),
+      luminaria: new THREE.MeshBasicMaterial({ color: new THREE.Color(estilo.luz).multiplyScalar(1.8) }),
+      led: new THREE.MeshBasicMaterial({ color: new THREE.Color(PALETA.luzCalida).multiplyScalar(1.7) }),
       madera: new THREE.MeshStandardMaterial({ color: estilo.tintes.wood ?? estilo.paredClara, roughness: 0.52 }),
       pared: new THREE.MeshStandardMaterial({ color: estilo.pared, roughness: 0.85 }),
       paredClara: new THREE.MeshStandardMaterial({ color: estilo.paredClara, roughness: 0.8 }),
       metal: new THREE.MeshStandardMaterial({ color: estilo.metal, roughness: 0.38, metalness: 0.8 }),
       alfombra: new THREE.MeshStandardMaterial({ color: estilo.alfombra, roughness: 1 }),
-      cristal: new THREE.MeshPhysicalMaterial({ color: PALETA.vidrio, transparent: true, opacity: 0.22, roughness: 0.05, metalness: 0.1, depthWrite: false }),
+      cristal: new THREE.MeshStandardMaterial({ color: PALETA.ciudad, transparent: true, opacity: 0.21, roughness: 0.1, metalness: 0.65, envMapIntensity: 2.2, depthWrite: false }),
     }),
     [estilo],
   );
@@ -396,6 +299,8 @@ function Arquitectura({ piso, despachos, mats, sombras, alTocarPiso }: { piso: P
     const solidas: Caja3D[] = [];
     const marcos: Caja3D[] = [];
     const columnas: Caja3D[] = [];
+    const vidrio: Caja3D[] = [];
+    const tiras: Caja3D[] = [];
     const lado = (x0: number, z0: number, x1: number, z1: number) => {
       const largo = Math.hypot(x1 - x0, z1 - z0);
       const r = Math.atan2(-(z1 - z0), x1 - x0);
@@ -403,6 +308,13 @@ function Arquitectura({ piso, despachos, mats, sombras, alTocarPiso }: { piso: P
       const mz = (z0 + z1) / 2;
       solidas.push({ p: [mx, 0.45, mz], s: [largo, 0.9, 0.2], r });
       solidas.push({ p: [mx, H - 0.15, mz], s: [largo, 0.3, 0.2], r });
+      // Módulos de paño fijo y perfiles, con una línea de luz bajo el alféizar.
+      vidrio.push({ p: [mx, (H + 0.6) / 2, mz], s: [largo, H - 1.2, 0.025], r });
+      tiras.push({ p: [mx, 0.87, mz], s: [largo, 0.012, 0.225], r });
+      const modulos = Math.round(largo / 2);
+      for (let j = 1; j < modulos; j++) {
+        marcos.push({ p: [x0 + (x1 - x0) * j / modulos, (H + 0.6) / 2, z0 + (z1 - z0) * j / modulos], s: [0.055, H - 1.2, 0.095], r });
+      }
       marcos.push({ p: [mx, 0.92, mz], s: [largo, 0.04, 0.26], r });
       marcos.push({ p: [mx, H - 0.32, mz], s: [largo, 0.04, 0.26], r });
     };
@@ -422,7 +334,7 @@ function Arquitectura({ piso, despachos, mats, sombras, alTocarPiso }: { piso: P
     frente(ESCALERA.z1, PLANTA.z1);
     solidas.push({ p: [NUCLEO_X, H - 0.4, (ASCENSOR.z0 + ASCENSOR.z1) / 2], s: [0.2, 0.8, ASCENSOR.z1 - ASCENSOR.z0] });
     solidas.push({ p: [NUCLEO_X, H - 0.25, (ESCALERA.z0 + ESCALERA.z1) / 2], s: [0.2, 0.5, ESCALERA.z1 - ESCALERA.z0] });
-    return { solidas, marcos, columnas };
+    return { solidas, marcos, columnas, vidrio, tiras };
   }, [H]);
 
   // Sala vidriada (noroeste): paños de vidrio con perfiles de metal y la puerta al pasillo.
@@ -495,9 +407,10 @@ function Arquitectura({ piso, despachos, mats, sombras, alTocarPiso }: { piso: P
   const { paneles, molduras } = useMemo(() => {
     const paneles: Caja3D[] = [];
     const molduras: Caja3D[] = [];
-    const y = H - 0.05;
+    const y = H - 0.07;
     for (let x = PLANTA.x0 + 3; x <= NUCLEO_X - 2; x += 4) {
       for (let z = -9; z <= 9; z += 3) {
+        if (piso === "lobby" && Math.abs(x) < 7 && Math.abs(z) < 5) continue;
         switch (estilo.techo) {
           case "casetones":
             molduras.push({ p: [x, y, z - 1.5], s: [4, 0.16, 0.14] }, { p: [x - 2, y, z], s: [0.14, 0.16, 3] });
@@ -507,19 +420,21 @@ function Arquitectura({ piso, despachos, mats, sombras, alTocarPiso }: { piso: P
             paneles.push({ p: [x, y, z], s: [2.7, 0.04, 0.1], r: (piso === "redes" ? Math.sign(z) : 1) * Math.PI / 5 });
             break;
           case "listones":
-            for (let i = 0; i < 8; i++) molduras.push({ p: [x - 2 + i * 0.5, y, z], s: [0.16, 0.16, 3] });
-            paneles.push({ p: [x + 0.25, y, z], s: [0.08, 0.04, 2] });
+            for (let i = 0; i < 8; i += simple ? 2 : 1) molduras.push({ p: [x - 2 + i * 0.5, y, z], s: [0.16, 0.16, 3] });
+            paneles.push({ p: [x + 0.25, y - 0.082, z], s: [0.065, 0.025, z === 0 ? 1.1 : 2.3] });
             break;
           case "lineal":
-            paneles.push({ p: [x, y, z], s: [3.94, 0.04, 0.08] });
+            molduras.push({ p: [x, y, z], s: [4, 0.08, 0.22] });
+            paneles.push({ p: [x, y - 0.045, z], s: [piso === "lobby" ? 2.2 : 3.88, 0.018, 0.055] });
             break;
           case "paneles":
-            paneles.push({ p: [x, y, z], s: [1.4, 0.04, 0.36] });
+            molduras.push({ p: [x, y, z], s: [1.74, 0.1, 0.36] });
+            for (const lado of [-1, 1]) paneles.push({ p: [x, y - 0.055, z + lado * 0.1], s: [1.64, 0.015, 0.06] });
         }
       }
     }
     return { paneles, molduras };
-  }, [H, estilo, piso]);
+  }, [H, estilo, piso, simple]);
 
   return (
     <group>
@@ -535,23 +450,18 @@ function Arquitectura({ piso, despachos, mats, sombras, alTocarPiso }: { piso: P
       >
         <planeGeometry args={[W, D]} />
       </mesh>
-      {/* Alfombra del pasillo central (de la sala vidriada al ascensor). */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[(PLANTA.x0 + NUCLEO_X) / 2 + 4, 0.006, (PASILLO.z0 + PASILLO.z1) / 2]} material={m.alfombra} receiveShadow raycast={() => null}>
+      {sala && <mesh rotation={[-Math.PI / 2, 0, 0]} position={[(PLANTA.x0 + NUCLEO_X) / 2 + 4, 0.006, (PASILLO.z0 + PASILLO.z1) / 2]} material={m.alfombra} receiveShadow raycast={() => null}>
         <planeGeometry args={[NUCLEO_X - PLANTA.x0 - 9, PASILLO.z1 - PASILLO.z0 - 0.6]} />
-      </mesh>
+      </mesh>}
       <mesh rotation={[Math.PI / 2, 0, 0]} position={[cx, H, 0]} material={mats.techo}>
         <planeGeometry args={[W, D]} />
       </mesh>
-      {/* Vidrio con la ciudad: un poco afuera de la línea de paredes. */}
-      <mesh position={[(PLANTA.x0 + NUCLEO_X) / 2, H / 2, PLANTA.z0 - 0.15]} material={vidrio}>
-        <planeGeometry args={[NUCLEO_X - PLANTA.x0, H]} />
+      <mesh position={[cx, 1.65, 0]}>
+        <cylinderGeometry args={[44, 44, 36, 64, 1, true]} />
+        <meshBasicMaterial side={THREE.BackSide} map={ciudad} fog={false} />
       </mesh>
-      <mesh position={[(PLANTA.x0 + NUCLEO_X) / 2, H / 2, PLANTA.z1 + 0.15]} rotation={[0, Math.PI, 0]} material={vidrio}>
-        <planeGeometry args={[NUCLEO_X - PLANTA.x0, H]} />
-      </mesh>
-      <mesh position={[PLANTA.x0 - 0.15, H / 2, 0]} rotation={[0, Math.PI / 2, 0]} material={vidrio}>
-        <planeGeometry args={[D, H]} />
-      </mesh>
+      <Cajas items={paredes.vidrio} material={m.cristal} />
+      <Cajas items={paredes.tiras} material={m.led} />
       <Cajas items={paredes.solidas} material={m.pared} sombra={sombras} />
       <Cajas items={paredes.columnas} material={m.paredClara} sombra={sombras} />
       <Cajas items={paredes.marcos} material={m.metal} />
@@ -661,12 +571,12 @@ function Carteles({
             ctx.fillText("Bitácora del Director", 56, 96);
             ctx.font = `400 34px ${f}`;
             const lineas = bitacora.length ? bitacora.slice(0, 6) : ["Todavía no hay movimientos registrados."];
-            let y = 180;
+            let y = 162;
             for (const l of lineas) {
               ctx.fillStyle = PALETA.textoCartel;
-              const rs = renglones(ctx, l, 1024 - 112, 2);
+              const rs = renglones(ctx, l, 1024 - 112, lineas.length > 4 ? 1 : 2);
               rs.forEach((r) => {
-                if (y < 600) ctx.fillText(r, 56, y);
+                ctx.fillText(r, 56, y);
                 y += 44;
               });
               y += 14;
@@ -711,7 +621,7 @@ function Carteles({
               ctx.fillText(d.etiqueta, 64, y);
               ctx.fillStyle = PALETA.textoCartel;
               ctx.font = `500 44px ${f}`;
-              ctx.fillText(renglones(ctx, d.nombre, 520, 1)[0], 180, y);
+              ctx.fillText(renglones(ctx, d.nombre, 448, 1)[0], 180, y);
               ctx.fillStyle = PALETA.textoSuave;
               ctx.font = `400 32px ${f}`;
               ctx.textAlign = "right";
@@ -811,9 +721,9 @@ function Carteles({
           <Cartel textura={okTex} ancho={1.6} alto={0.4} posicion={[BANDEJA_OK.x, 1.55, BANDEJA_OK.z + 0.1]} alClic={() => alInteractuar({ tipo: "para-tu-ok" })} />
         </>
       )}
-      {piso === "lobby" && <Cartel textura={directorioTex} ancho={3} alto={3} posicion={[DIRECTORIO.x, 1.75, DIRECTORIO.z + 0.12]} alClic={() => alInteractuar({ tipo: "directorio" })} />}
+      {piso === "lobby" && <Cartel textura={directorioTex} ancho={3} alto={3} posicion={[DIRECTORIO.x, 1.6, DIRECTORIO.z + 0.12]} alClic={() => alInteractuar({ tipo: "directorio" })} />}
       {planta.carteles.map((c, i) => (
-        <Cartel key={c.texto} textura={texturasMesa[i] ?? null} ancho={3.2} alto={0.4} posicion={[c.x, 2.55, c.z]} />
+        <Cartel key={c.texto} textura={texturasMesa[i] ?? null} ancho={3.2} alto={0.4} posicion={[c.x, 2.55, c.z]} giro={c.z > 0 ? Math.PI : 0} />
       ))}
     </group>
   );
@@ -821,8 +731,17 @@ function Carteles({
 
 // --- Muebles del piso ----------------------------------------------------------------------------
 
-function Equipamiento({ piso, planta, mats, sombras, paraTuOk }: { piso: PisoTorreId; planta: PlantaConDespachos; mats: Mats; sombras: boolean; paraTuOk: number }) {
-  const { muebles, monitores, pantallas, carpetas, mostrador } = useMemo(() => {
+function Equipamiento({ piso, planta, mats, sombras, simple, paraTuOk }: { simple: boolean; piso: PisoTorreId; planta: PlantaConDespachos; mats: Mats; sombras: boolean; paraTuOk: number }) {
+  const estilo = estiloDePiso(piso);
+  const tintes = useMemo(() => ({
+    metalLight: PALETA.textoSuave, metalDark: PALETA.grafito, carpet: PALETA.alfombra, carpetDarker: PALETA.zocalo,
+    plant: PALETA.planta, lamp: PALETA.luzCalida, glass: PALETA.ciudad, ...estilo.tintes,
+  }), [estilo]);
+  const { muebles, monitores, pantallas, carpetas, mostrador, perfiles, leds, contactos, reflejos } = useMemo(() => {
+    const perfiles: Caja3D[] = [];
+    const leds: Caja3D[] = [];
+    const contactos: Caja3D[] = [];
+    const reflejos: Caja3D[] = [];
     const muebles: Mueble[] = decoracion(piso).map((d) => ({ m: d.m, x: d.x, z: d.z, r: d.r, y: d.y, s: d.s }));
     for (const { x, z, lado } of planta.despachos) {
       const r = lado === 1 ? Math.PI : 0;
@@ -848,18 +767,29 @@ function Equipamiento({ piso, planta, mats, sombras, paraTuOk }: { piso: PisoTor
       const p = planta.personas[i];
       const fx = Math.sin(m.r);
       const fz = Math.cos(m.r);
-      const alto = m.tipo === "director" ? 0.95 : m.tipo === "mostrador" ? 1.05 : 0.77;
+      const alto = m.tipo === "director" ? 0.95 : m.tipo === "mostrador" ? 1.1 : 0.77;
+      contactos.push({ p: [p.x, 0.009, p.z], s: [1.42, 1, 1.38] }, { p: [m.x, 0.008, m.z], s: [2.85, 1, 1.72], r: m.r });
       if (m.tipo !== "mostrador") muebles.push({ m: "desk", x: m.x, z: m.z, r: m.r, s: m.tipo === "director" ? 1.25 : 1 });
       muebles.push({ m: "chairDesk", x: p.x, z: p.z, r: m.r + ((i * 37) % 7) * 0.04 - 0.12 });
       if (m.tipo === "escritorio") {
         const detalle = ["plantSmall1", "mug", "books", "plantSmall3"][i % 4];
-        muebles.push({ m: detalle, x: m.x + fz * 0.57 + fx * 0.14, z: m.z - fx * 0.57 + fz * 0.14, r: m.r, y: alto, s: detalle === "mug" ? 1 : 0.7 });
+        if (!simple || i % 2 === 0) muebles.push({ m: detalle, x: m.x + fz * 0.57 + fx * 0.14, z: m.z - fx * 0.57 + fz * 0.14, r: m.r, y: alto, s: detalle === "mug" ? 1 : 0.7 });
         muebles.push({ m: "computerKeyboard", x: m.x - fx * 0.16, z: m.z - fz * 0.16, y: alto, r: m.r });
-        muebles.push({ m: "computerMouse", x: m.x - fx * 0.18 + fz * 0.35, z: m.z - fz * 0.18 - fx * 0.35, y: alto, r: m.r });
+        if (!simple) muebles.push({ m: "computerMouse", x: m.x - fx * 0.18 + fz * 0.35, z: m.z - fz * 0.18 - fx * 0.35, y: alto, r: m.r });
+        // Lámpara de lectura, con una mancha de luz sobre la tapa incluso sin sombras dinámicas.
+        if (i % (simple ? 3 : 2) === 0) {
+          const lx = m.x - fz * 0.62 + fx * 0.24;
+          const lz = m.z + fx * 0.62 + fz * 0.24;
+          perfiles.push({ p: [lx, alto + 0.24, lz], s: [0.024, 0.48, 0.024] },
+            { p: [lx, alto + 0.009, lz], s: [0.17, 0.018, 0.12] },
+            { p: [lx, alto + 0.48, lz - fz * 0.13], s: [0.075, 0.043, 0.32] });
+          leds.push({ p: [lx, alto + 0.454, lz - fz * 0.16], s: [0.067, 0.016, 0.24] });
+          reflejos.push({ p: [lx, alto + 0.003, lz - fz * 0.25], s: [0.49, 1, 0.64], c: PALETA.luzCalida });
+        }
       } else if (m.tipo === "director") muebles.push({ m: "laptop", x: m.x - fx * 0.1, z: m.z - fz * 0.1, y: alto, r: m.r });
       // Monitor: pie, brazo y marco; la pantalla se enciende con el color del estado.
       if (m.tipo !== "director") {
-        const mx = m.x + fx * 0.2;
+        const mx = m.x + fx * 0.2 + (m.tipo === "mostrador" ? 0.46 : 0);
         const mz = m.z + fz * 0.2;
         monitores.push({ p: [mx, alto + 0.01, mz], s: [0.22, 0.02, 0.16], r: m.r });
         monitores.push({ p: [mx, alto + 0.15, mz + fz * 0.02], s: [0.05, 0.28, 0.05], r: m.r });
@@ -872,17 +802,55 @@ function Equipamiento({ piso, planta, mats, sombras, paraTuOk }: { piso: PisoTor
       const { x, z, ancho } = MOSTRADOR;
       mostrador.push({ p: [x, 0.52, z], s: [ancho, 1.04, 0.8] });
       mostrador.push({ p: [x, 1.07, z + 0.05], s: [ancho + 0.1, 0.06, 0.95] });
+      for (let i = -55; i <= 55; i++) perfiles.push({ p: [x + i * 0.1, 0.56, z + 0.408], s: [0.018, 0.94, 0.034] });
+      for (const y of [0.1, 1]) leds.push({ p: [x, y, z + 0.43], s: [ancho, 0.014, 0.025] });
+      for (const dx of [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5]) {
+        reflejos.push({ p: [x + dx, 0.012, z + 0.44], s: [2, 1, 1.4], c: PALETA.oroProfundo });
+      }
     }
     if (piso === "direccion") {
       const n = Math.min(paraTuOk, 14);
       for (let k = 0; k < n; k++) carpetas.push({ p: [BANDEJA_OK.x - 0.2 + (k % 2) * 0.42, 0.86 + Math.floor(k / 2) * 0.045, BANDEJA_OK.z - 0.05], s: [0.34, 0.035, 0.26], r: (k % 3) * 0.06 });
     }
-    return { muebles, monitores, pantallas, carpetas, mostrador };
-  }, [piso, planta, paraTuOk]);
+    for (const m of muebles) {
+      if (m.y || m.m === "chairDesk" || m.m.startsWith("rug")) continue;
+      const ancho = /Sofa|bookcase|desk/.test(m.m) ? 3 : 1.4;
+      contactos.push({ p: [m.x, 0.008, m.z], s: [ancho, 1, 1.45], r: m.r });
+    }
+    for (const a of planta.autos) {
+      contactos.push({ p: [a.x, 0.009, a.z], s: [6.6, 1, 3.2], r: a.r });
+      if (a.modelo === "ferrari") {
+        for (const lado of [-1, 1]) {
+          perfiles.push({ p: [a.x, 0.012, a.z + lado * 1.82], s: [5.8, 0.02, 0.075] });
+          leds.push({ p: [a.x, 0.024, a.z + lado * 1.82], s: [5.6, 0.007, 0.034] });
+        }
+      }
+    }
+    return { muebles, monitores, pantallas, carpetas, mostrador, perfiles, leds, contactos, reflejos };
+  }, [piso, planta, paraTuOk, simple]);
 
   return (
     <group>
-      <MueblesKenney items={muebles} sombra={sombras} tintes={estiloDePiso(piso).tintes} />
+      <MueblesKenney items={muebles} sombra={sombras} tintes={tintes} />
+      <Cajas items={contactos} plano material={mats.sombra} />
+      <Cajas items={reflejos} plano material={mats.reflejo} />
+      <Cajas items={perfiles} material={mats.bronce} />
+      <Cajas items={leds} material={mats.led} />
+      {piso === "lobby" && <group position={[0, 2.72, -2.35]}>
+        {[-3.6, 0, 3.6].map((x) => (
+          <group key={x} position={[x, 0, 0]}>
+            <mesh rotation={[Math.PI / 2, 0, 0]} material={mats.oro}>
+              <torusGeometry args={[1.12, 0.044, 8, 56]} />
+            </mesh>
+            <mesh position={[0, -0.039, 0]} rotation={[Math.PI / 2, 0, 0]} material={mats.led}>
+              <torusGeometry args={[1.12, 0.021, 6, 56]} />
+            </mesh>
+            {[-1, 1].map((lado) => <mesh key={lado} position={[lado * 1.12, 0.24, 0]} material={mats.bronce}>
+              <cylinderGeometry args={[0.012, 0.012, 0.48, 6]} />
+            </mesh>)}
+          </group>
+        ))}
+      </group>}
       {planta.autos.length > 0 && <Flota autos={planta.autos} sombra={sombras} />}
       <Cajas items={monitores} material={mats.negro} sombra={sombras} />
       <Cajas items={pantallas} material={mats.pantalla} />
@@ -1618,9 +1586,9 @@ function Escena(props: Torre3DProps & { calidad: CalidadEscena }) {
         alInteractuar={alInteractuar}
       />
       <Suspense fallback={null}>
-        <Arquitectura piso={piso} despachos={planta.despachos} mats={mats} sombras={sombras} alTocarPiso={(x, z) => (destino.current = [x, z])} />
+        <Arquitectura simple={calidad === "baja"} piso={piso} despachos={planta.despachos} mats={mats} sombras={sombras} alTocarPiso={(x, z) => (destino.current = [x, z])} />
         <Carteles piso={piso} planta={planta} familia={familia} paraTuOk={paraTuOk} bitacora={bitacora} directorio={directorio} tablero={tablero} alInteractuar={alInteractuar} />
-        <Equipamiento piso={piso} planta={planta} mats={mats} sombras={sombras} paraTuOk={paraTuOk} />
+        <Equipamiento simple={calidad === "baja"} piso={piso} planta={planta} mats={mats} sombras={sombras} paraTuOk={paraTuOk} />
         <Personas piso={piso} personas={planta.personas} lideres={lideres} sombra={calidad === "alta"} reducido={reducido} hover={hover} alElegir={alElegirPersona} />
         <Etiqueta personas={planta.personas} objetivo={objetivo} />
         <Listo alListo={alListo} />

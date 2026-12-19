@@ -36,6 +36,7 @@ import {
   vistaCostanera,
   type Visita,
   type Guia,
+  azar,
   alturaTorre,
   autosPlaya,
   cajonesPlaya,
@@ -59,6 +60,7 @@ interface Caja {
   p: [number, number, number];
   s: [number, number, number];
   r?: number;
+  giro?: THREE.Quaternion;
 }
 const m4 = new THREE.Matrix4();
 const q = new THREE.Quaternion();
@@ -66,6 +68,16 @@ const eje = new THREE.Vector3(0, 1, 0);
 const vP = new THREE.Vector3();
 const vS = new THREE.Vector3();
 const col = new THREE.Color();
+
+/** Un tensor, una rama o una viga inclinada, con los mismos lotes que las piezas rectas. */
+function tramo(a: Caja["p"], b: Caja["p"], grosor: number): Caja {
+  const d = new THREE.Vector3(...b).sub(vP.set(...a));
+  return {
+    p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2],
+    s: [grosor, d.length(), grosor],
+    giro: new THREE.Quaternion().setFromUnitVectors(eje, d.normalize()),
+  };
+}
 
 const Cajas = memo(function Cajas({ items, material, alClic }: { items: Caja[]; material: THREE.Material; alClic?: () => void }) {
   const ref = useRef<THREE.InstancedMesh>(null);
@@ -75,8 +87,7 @@ const Cajas = memo(function Cajas({ items, material, alClic }: { items: Caja[]; 
     const im = ref.current;
     if (!im) return;
     items.forEach((c, i) => {
-      q.setFromAxisAngle(eje, c.r ?? 0);
-      im.setMatrixAt(i, m4.compose(vP.set(...c.p), q, vS.set(...c.s)));
+      im.setMatrixAt(i, m4.compose(vP.set(...c.p), c.giro ?? q.setFromAxisAngle(eje, c.r ?? 0), vS.set(...c.s)));
     });
     im.instanceMatrix.needsUpdate = true;
     im.computeBoundingSphere();
@@ -140,17 +151,31 @@ void main() {
     float lateral = n.x > 0.5 ? vPos.z : vPos.x;
     vec2 uv = vec2(lateral, vPos.y - uDesde) / uCelda;
     vec2 f = fract(uv);
-    float fresnel = pow(1.0 - abs(dot(vista, normalize(vNormal2))), 3.0);
+    float fresnel = pow(max(0.0, 1.0 - abs(dot(vista, normalize(vNormal2)))), 3.0);
     float cielo = smoothstep(-0.15, 0.58, reflejo.y + reflejo.x * 0.24);
     float corte = smoothstep(0.18, 0.24, abs(reflejo.x + 0.45 * reflejo.y));
-    color = uBase * (0.54 + 1.15 * cielo + 0.24 * corte) + uFria * fresnel * 0.16;
-    float ala = h(vec2(floor(uv.x / 4.0), floor(uv.y)));
-    float nivel = smoothstep(0.08, 0.23, f.y) * (1.0 - smoothstep(0.8, 0.87, f.y));
-    float linea = 1.0 - smoothstep(0.008, 0.012 + fwidth(uv.y), abs(f.y - 0.77));
-    vec3 luz = mix(uFria, uCalida, 0.15 + 0.4 * ala);
-    color += luz * (nivel * 0.14 + linea) * uIntensidad * (0.12 + step(1.0 - uEncendidas, ala));
-    color *= mix(0.38, 1.0, smoothstep(0.01, 0.04, min(f.x, 1.0 - f.x)));
-    color *= mix(0.38, 1.0, smoothstep(0.08, 0.11, f.y));
+    vec2 id = floor(uv);
+    // El identificador se interpola en el triángulo. Redondearlo antes del hash evita ruido temporal.
+    float semilla = floor(vSemilla * 20.0 + 0.5);
+    float pano = h(id + semilla);
+    color = uBase * (0.31 + 0.9 * cielo + 0.32 * corte + 0.18 * pano) + uFria * fresnel * 0.12;
+    // Fachadas vecinas reflejadas sobre el paño. El paralaje se calcula a partir del rayo reflejado.
+    vec2 ciudad = vec2(n.x > 0.5 ? reflejo.z : reflejo.x, reflejo.y) * vec2(38.0, 25.0);
+    float altura = h(vec2(floor(ciudad.x / 7.0), 2.1)) * 12.0;
+    float ventana = step(0.86, h(floor(ciudad))) * step(ciudad.y, altura) * step(-3.0, ciudad.y);
+    color += uFria * 0.07 * ventana * smoothstep(0.12, 0.31, fract(ciudad.y));
+    // Luz indirecta en el cielo raso, oficinas encendidas por grupos y cortinas a distintas alturas.
+    float ala = h(vec2(floor(uv.x / 3.0), id.y + semilla));
+    float nivel = smoothstep(0.10, 0.54, f.y) * (1.0 - smoothstep(0.77, 0.84, f.y));
+    float linea = 1.0 - smoothstep(0.006, 0.02 + fwidth(uv.y), abs(f.y - 0.76));
+    float cortina = 1.0 - smoothstep(0.0, 0.02, f.y - 0.79 + 0.47 * step(0.8, pano) * pano);
+    vec3 luz = mix(uFria * 0.57, uCalida * vec3(1.0, 0.81, 0.56), smoothstep(0.11, 0.55, ala));
+    float encendida = step(1.0 - uEncendidas, ala) * (0.5 + 0.64 * pano);
+    // Interrupciones en la luz a la altura de los escritorios y las cortinas.
+    float escritorio = (1.0 - smoothstep(0.31, 0.34, f.y)) * step(0.5, pano) * step(0.22, f.x);
+    color += luz * (nivel * (0.19 + 0.15 * cortina) + linea * cortina) * uIntensidad * (0.04 + encendida) * (1.0 - escritorio);
+    color *= mix(0.18, 1.0, smoothstep(0.01, 0.04, min(f.x, 1.0 - f.x)));
+    color *= mix(0.23, 1.0, smoothstep(0.08, 0.12, f.y));
   } else if (n.y < 0.5 && vPos.y > uDesde) {
     vec2 uv = n.x > 0.5 ? vPos.zy : vPos.xy;
     float semilla = floor(vSemilla * 20.0 + 0.5);
@@ -161,8 +186,12 @@ void main() {
     float prendida = step(1.0 - uEncendidas, h(id + semilla * 0.37));
     vec3 luz = mix(uFria, uCalida, step(0.3, h(id * 1.7 + 3.1)));
     float k = 0.35 + 0.65 * h(id * 2.3 + 1.1);
-    color = mix(base, base * 1.5 + 0.01, vent);
+    color = mix(base, base * 1.5 + 0.007, vent);
+    color *= mix(0.5, 1.0, n.z);
     color += vent * prendida * luz * k * uIntensidad;
+    // Una moldura oscura bajo el dintel y un baño tenue en la planta baja.
+    color += uCalida * (0.075 + h(id) * 0.09) * exp(-0.19 * vPos.y) * (1.0 - vent);
+    color *= 0.9 + 0.1 * step(0.27, f.y);
     // Antepecho de cada piso: una línea más oscura.
     color *= 0.85 + 0.15 * step(0.08, f.y);
   }
@@ -261,14 +290,18 @@ function lienzo(w: number, h: number, dibujar: (ctx: CanvasRenderingContext2D) =
 function texturaCartel(familia: string, texto: string, ancho = 2048, alto = 320): THREE.CanvasTexture {
   return lienzo(ancho, alto, (ctx) => {
     ctx.clearRect(0, 0, ancho, alto);
-    ctx.fillStyle = C.luzOficina;
+    ctx.fillStyle = C.faro;
+    ctx.shadowColor = C.farol;
+    ctx.shadowBlur = alto * 0.042;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = `600 ${Math.round(alto * 0.61)}px ${familia}`;
+    ctx.font = `600 ${Math.round(alto * 0.73)}px ${familia}`;
     const letras = texto.split("");
     const esp = alto * 0.05;
     const anchoTexto = letras.reduce((n, l) => n + ctx.measureText(l).width + esp, -esp);
-    let x = ancho / 2 - anchoTexto / 2;
+    ctx.translate(ancho / 2, 0);
+    ctx.scale(Math.min(1, ancho * 0.94 / anchoTexto), 1);
+    let x = -anchoTexto / 2;
     ctx.textAlign = "left";
     for (const l of letras) {
       ctx.fillText(l, x, alto / 2 + 4);
@@ -280,12 +313,17 @@ function texturaCartel(familia: string, texto: string, ancho = 2048, alto = 320)
 /** Reflejo vertical de una luz sobre el agua: un trazo que se desvanece en las puntas. */
 function texturaReflejo(): THREE.CanvasTexture {
   return lienzo(32, 256, (ctx) => {
+    const r = azar(71);
     const g = ctx.createLinearGradient(0, 0, 0, 256);
     g.addColorStop(0, "rgba(255,255,255,0)");
     g.addColorStop(0.15, "rgba(255,255,255,0.9)");
     g.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 32, 256);
+    for (let i = 0; i < 256; i++) {
+      ctx.globalAlpha = r() ** 2;
+      ctx.fillRect(r() * 11, i, 5 + r() * 19, 1);
+    }
+    ctx.globalAlpha = 1;
     const h = ctx.createLinearGradient(0, 0, 32, 0);
     h.addColorStop(0, "rgba(0,0,0,1)");
     h.addColorStop(0.5, "rgba(0,0,0,0)");
@@ -309,6 +347,23 @@ function texturaRedonda(interior: string, exterior: string): THREE.CanvasTexture
 
 // --- Cielo, agua y suelo -----------------------------------------------------------------------------
 
+/** Ruido periódico: un solo mapa, sin descargas ni cálculos de ruido por píxel por cuadro. */
+function texturaRuido() {
+  const r = azar(887);
+  const datos = new Uint8Array(128 * 128 * 4);
+  for (let i = 0; i < datos.length; i += 4) {
+    datos[i] = datos[i + 1] = datos[i + 2] = r() * 256;
+    datos[i + 3] = 255;
+  }
+  const mapa = new THREE.DataTexture(datos, 128, 128);
+  mapa.wrapS = mapa.wrapT = THREE.RepeatWrapping;
+  mapa.generateMipmaps = true;
+  mapa.magFilter = THREE.LinearFilter;
+  mapa.minFilter = THREE.LinearMipmapLinearFilter;
+  mapa.needsUpdate = true;
+  return mapa;
+}
+
 function Cielo() {
   const mat = useMemo(
     () =>
@@ -316,25 +371,63 @@ function Cielo() {
         side: THREE.BackSide,
         depthWrite: false,
         fog: false,
-        uniforms: { uArriba: { value: new THREE.Color(C.cielo) }, uHorizonte: { value: new THREE.Color(C.cieloHorizonte) }, uBrillo: { value: new THREE.Color(C.brillo) } },
-        vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-        fragmentShader: `uniform vec3 uArriba; uniform vec3 uHorizonte; uniform vec3 uBrillo; varying vec3 vDir;
-          void main(){ float y = clamp(vDir.y, 0.0, 1.0); vec3 c = mix(uHorizonte, uArriba, pow(y, 0.45));
-          c += uBrillo * pow(1.0 - y, 10.0) * 0.6; gl_FragColor = vec4(c, 1.0);
+        uniforms: {
+          uArriba: { value: new THREE.Color(C.cielo) },
+          uHorizonte: { value: new THREE.Color(C.vidrioTorre) },
+          uLuna: { value: new THREE.Color(C.luna) },
+          uRuido: { value: texturaRuido() },
+        },
+        vertexShader: `varying vec3 vDir; void main(){
+          vDir = position;
+          gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0)).xyww;
+        }`,
+        fragmentShader: `
+          uniform vec3 uArriba, uHorizonte, uLuna;
+          uniform sampler2D uRuido;
+          varying vec3 vDir;
+          void main(){
+            vec3 dir = normalize(vDir);
+            float y = max(0.0, dir.y);
+            vec3 c = mix(uArriba, uHorizonte, exp(-5.0 * y));
+            vec2 uv = dir.xy * vec2(0.12, 0.52);
+            float n = texture2D(uRuido, uv).r * 0.65 + texture2D(uRuido, 3.3 * uv).r * 0.35;
+            c += uLuna * 0.033 * smoothstep(0.38, 0.89, n) * exp(-3.0 * y);
+            vec2 astros = dir.xy * 119.0;
+            float brillo = texture2D(uRuido, (floor(astros) + 0.5) / 128.0).r;
+            float punto = 1.0 - smoothstep(0.01, 0.16, length(fract(astros) - 0.5));
+            c += uLuna * 0.47 * punto * step(0.974, brillo) * smoothstep(0.06, 0.24, y);
+            float d = distance(dir, normalize(vec3(-0.16, 0.24, -1.0)));
+            float disco = 1.0 - smoothstep(0.020, 0.022, d);
+            float relieve = texture2D(uRuido, dir.xy * 1.8).r;
+            c += uLuna * (0.18 * exp(-14.0 * d) + 0.75 * exp(-86.0 * d));
+            c += vec3(1.0, 1.0, 0.98) * disco * (1.18 + relieve * 0.68);
+            gl_FragColor = vec4(c, 1.0);
+          #include <tonemapping_fragment>
           #include <colorspace_fragment>
           }`,
       }),
     [],
   );
-  useEffect(() => () => mat.dispose(), [mat]);
+  useEffect(() => () => {
+    mat.uniforms.uRuido.value.dispose();
+    mat.dispose();
+  }, [mat]);
   return (
-    <mesh material={mat} renderOrder={-1}>
+    <mesh material={mat} frustumCulled={false}>
       <sphereGeometry args={[1400, 32, 16]} />
     </mesh>
   );
 }
 
 function Agua({ calidad, reducido, luces }: { calidad: CalidadEscena; reducido: boolean; luces: { x: number; z: number; largo: number; calida: boolean }[] }) {
+  const ondas = useMemo(texturaRuido, []);
+  const plano = useMemo(() => {
+    const g = new THREE.PlaneGeometry(1600, 900);
+    const uv = g.getAttribute("uv");
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 6, uv.getY(i) * 22);
+    return g;
+  }, []);
+  useEffect(() => () => { ondas.dispose(); plano.dispose(); }, [ondas, plano]);
   const reflejo = useMemo(texturaReflejo, []);
   const matReflejo = useMemo(
     () => new THREE.MeshBasicMaterial({ map: reflejo, color: C.ventanaCalida, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
@@ -357,31 +450,30 @@ function Agua({ calidad, reducido, luces }: { calidad: CalidadEscena; reducido: 
   const calidos = useMemo(() => luces.filter((l) => l.calida), [luces]);
   const frios = useMemo(() => luces.filter((l) => !l.calida), [luces]);
   // El brillo del agua respira apenas (movimiento continuo permitido dentro del lienzo).
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, dt) => {
     if (reducido) return;
     const t = clock.elapsedTime;
+    ondas.offset.y = (ondas.offset.y + Math.min(dt, 0.06) * 0.003) % 1;
     matReflejo.opacity = 0.28 + Math.sin(t * 1.7) * 0.04;
     matReflejoFrio.opacity = 0.16 + Math.sin(t * 1.3 + 1) * 0.03;
   });
-  const ancho = 1600;
-  const fondo = 900;
   return (
     <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.6, ORILLA_SUR - fondo / 2]}>
-        <planeGeometry args={[ancho, fondo]} />
-        {calidad === "baja" ? (
-          <meshStandardMaterial color={C.agua} roughness={0.12} metalness={0.85} />
+      <mesh geometry={plano} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.6, ORILLA_SUR - 450]}>
+        {calidad !== "alta" ? (
+          <meshBasicMaterial color={C.vidrioTorre} map={ondas} />
         ) : (
           <MeshReflectorMaterial
-            resolution={calidad === "alta" ? 1024 : 512}
-            blur={[400, 80]}
-            mixBlur={1}
-            mixStrength={2.2}
-            mirror={0.6}
-            roughness={0.85}
+            resolution={512}
+            distortionMap={ondas}
+            distortion={2.5}
+            mixStrength={3.8}
+            mirror={0.85}
+            roughness={0.4}
             depthScale={0}
-            color={C.agua}
-            metalness={0.6}
+            color={C.luna}
+            metalness={0.32}
+            envMapIntensity={0.04}
           />
         )}
       </mesh>
@@ -402,7 +494,10 @@ const Trazos = memo(function Trazos({ luces, material }: { luces: { x: number; z
   useLayoutEffect(() => {
     const im = ref.current;
     if (!im) return;
-    luces.forEach((l, i) => im.setMatrixAt(i, m4.compose(vP.set(l.x, -0.55, l.z - l.largo / 2), q.identity(), vS.set(Math.max(0.8, l.largo * 0.05), 1, l.largo))));
+    luces.forEach((l, i) => {
+      const sentido = l.z < (ORILLA_NORTE + ORILLA_SUR) / 2 ? 1 : -1;
+      im.setMatrixAt(i, m4.compose(vP.set(l.x, -0.55, l.z + sentido * l.largo / 2), q.identity(), vS.set(Math.max(2, l.largo * 0.16), 1, l.largo)));
+    });
     im.instanceMatrix.needsUpdate = true;
     im.computeBoundingSphere();
   }, [luces]);
@@ -432,6 +527,28 @@ const Discos = memo(function Discos({ puntos, material, y = 0.02 }: { puntos: { 
   return <instancedMesh ref={ref} args={[geo, material, puntos.length]} />;
 });
 
+/** Baldosas con junta cepillada y brillo irregular por el rocío. */
+function granito() {
+  const mapa = texturaRuido();
+  mapa.repeat.set(14, 7);
+  const piedra = lienzo(512, 512, ctx => {
+    const r = azar(302);
+    ctx.fillStyle = C.granito;
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.fillStyle = C.hormigonClaro;
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
+      ctx.globalAlpha = 0.35 + r() * 0.5;
+      ctx.fillRect(i * 64, j * 64, 63, 63);
+    }
+  });
+  piedra.wrapS = piedra.wrapT = THREE.RepeatWrapping;
+  piedra.repeat.set(4, 2);
+  return new THREE.MeshStandardMaterial({
+    map: piedra, roughnessMap: mapa, roughness: 0.68, bumpMap: mapa, bumpScale: 0.005,
+    metalness: 0.14, envMapIntensity: 0.25,
+  });
+}
+
 // --- La Torre y la Oficina ------------------------------------------------------------------------------
 
 function Torre({ pisos, familia, alElegir }: { pisos: number; familia: string; alElegir: (s: Sede) => void }) {
@@ -445,28 +562,34 @@ function Torre({ pisos, familia, alElegir }: { pisos: number; familia: string; a
     ],
     [T, fuste],
   );
-  const opPodio = useMemo<OpcionesVentanas>(() => ({ sede: true, base: C.vidrioTorre, encendidas: 1, intensidad: 0.62, celda: [2, T.podio], desde: 0 }), [T]);
-  const opFuste = useMemo<OpcionesVentanas>(() => ({ sede: true, base: C.vidrioTorre, encendidas: 0.54, intensidad: 0.48, celda: [T.anchoFuste / 16, T.alturaPiso], desde: T.podio }), [T]);
+  const opPodio = useMemo<OpcionesVentanas>(() => ({ sede: true, base: C.vidrioTorre, encendidas: 1, intensidad: 1.7, celda: [2, T.podio], desde: 0 }), [T]);
+  const opFuste = useMemo<OpcionesVentanas>(() => ({ sede: true, base: C.vidrioTorre, encendidas: 0.61, intensidad: 1.23, celda: [T.anchoFuste / 16, T.alturaPiso], desde: T.podio }), [T]);
   const coloresTorre = useMemo(() => [C.vidrioTorre, C.vidrioTorre, C.hormigon], []);
 
   const mats = useMemo(
     () => ({
       aluminio: new THREE.MeshStandardMaterial({ color: C.aluminio, metalness: 0.72, roughness: 0.32 }),
       perfil: new THREE.MeshStandardMaterial({ color: C.perfil, metalness: 0.48, roughness: 0.4 }),
-      granito: new THREE.MeshStandardMaterial({ color: C.granito, roughness: 0.6, metalness: 0.1 }),
-      luz: new THREE.MeshBasicMaterial({ color: C.luzOficina, toneMapped: false }),
-      puerta: new THREE.MeshStandardMaterial({ color: C.vidrioTorre, emissive: C.ventanaCalida, emissiveIntensity: 0.045, roughness: 0.15, metalness: 0.3 }),
+      granito: granito(),
+      luz: new THREE.MeshBasicMaterial({ color: new THREE.Color(C.farol).multiplyScalar(2.4) }),
+      puerta: new THREE.MeshStandardMaterial({ color: C.vidrioAuto, emissive: C.ventanaCalida, emissiveIntensity: 0.034, roughness: 0.22, metalness: 0.7 }),
+      bronce: new THREE.MeshStandardMaterial({ color: C.oroProfundo, metalness: 0.76, roughness: 0.28 }),
     }),
     [],
   );
-  useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
+  useEffect(() => () => {
+    mats.granito.map?.dispose();
+    mats.granito.bumpMap?.dispose();
+    Object.values(mats).forEach((m) => m.dispose());
+  }, [mats]);
 
   // Dos volúmenes asimétricos. Remate ciego para la marca y núcleo vertical de
   // aluminio en un extremo. El acceso queda libre de columnas y de autos.
-  const { perfiles, estructura, luces } = useMemo(() => {
+  const { perfiles, estructura, luces, parasoles } = useMemo(() => {
     const frente = T.fondoFuste / 2;
     const perfiles: Caja[] = [];
     const luces: Caja[] = [];
+    const parasoles: Caja[] = [];
     const estructura: Caja[] = [
       { p: [0, alto - T.corona / 2, 0], s: [T.anchoFuste, T.corona, T.fondoFuste] },
       { p: [11, alto / 2 + 0.7, 0], s: [5, alto + 1.4, T.fondoFuste + 1.6] },
@@ -478,6 +601,23 @@ function Torre({ pisos, familia, alElegir }: { pisos: number; familia: string; a
       perfiles.push({ p: [0, y + 0.2, 0], s: [T.anchoFuste + 0.24, 0.06, T.fondoFuste + 0.24] });
     }
     for (const lado of [-1, 1]) {
+      // Aletas, juntas de la fachada y remate con garganta de luz continua.
+      for (let i = -7; i <= 4; i++) {
+        perfiles.push({ p: [i * T.anchoFuste / 16, T.podio + fuste / 2, lado * (frente + 0.09)], s: [0.085, fuste, 0.2] });
+      }
+      for (let i = -5; i <= 5; i++) {
+        parasoles.push({ p: [lado * (T.anchoFuste / 2 + 0.11), T.podio + fuste / 2, i * T.anchoFuste / 16], s: [0.22, fuste, 0.11] });
+      }
+      luces.push({ p: [-3, alto - T.corona, lado * (frente + 0.07)], s: [22.9, 0.095, 0.1] });
+      for (let i = 0; i <= 12; i++) {
+        parasoles.push({ p: [lado * (5.45 + 0.86 * i), 4.45, 12.1], s: [0.16, 8.9, 0.4] });
+      }
+      luces.push({ p: [lado * 2.5, 2.8, 12.2], s: [0.085, 5.6, 0.04] });
+      perfiles.push({ p: [lado * 0.21, 1.48, 12.23], s: [0.052, 1.32, 0.14] });
+      for (let i = 0; i < 3; i++) {
+        parasoles.push({ p: [lado * 3.71, 0.8 + i * 1.55, 12.16], s: [2.32, 0.11, 0.17] });
+        luces.push({ p: [lado * (3 + 2.4 * i), 5.57, 14], s: [0.42, 0.1, 0.42] });
+      }
       perfiles.push({ p: [lado * T.anchoFuste / 2, T.podio + fuste / 2, 0], s: [0.28, fuste, 0.24] });
       estructura.push({ p: [lado * 5, 3, 12.18], s: [0.36, 6, 0.6] });
       luces.push({ p: [lado * 5, 2.8, 12.5], s: [0.04, 5.6, 0.04] });
@@ -490,12 +630,12 @@ function Torre({ pisos, familia, alElegir }: { pisos: number; familia: string; a
     estructura.push({ p: [0, M.alto, (M.z0 + M.z1) / 2], s: [M.x1 - M.x0, 0.28, M.z1 - M.z0] });
     perfiles.push({ p: [0, T.podio, 0], s: [T.ancho + 0.32, 0.26, T.fondo + 0.32] });
     for (const x of [-2.4, 0, 2.4]) perfiles.push({ p: [x, 2.85, 12.1], s: [0.08, 5.7, 0.1] });
-    luces.push({ p: [0, M.alto - 0.15, M.z1 - 0.08], s: [M.x1 - M.x0, 0.05, 0.08] });
-    return { perfiles, estructura, luces };
+    luces.push({ p: [0, M.alto - 0.15, M.z1 + 0.02], s: [M.x1 - M.x0, 0.095, 0.08] });
+    return { perfiles, estructura, luces, parasoles };
   }, [T, fuste, alto, pisos]);
 
   const cartel = useMemo(() => texturaCartel(familia, "GRUPO KOCOS"), [familia]);
-  const matCartel = useMemo(() => new THREE.MeshBasicMaterial({ map: cartel, transparent: true, toneMapped: false, color: new THREE.Color(1, 1, 1) }), [cartel]);
+  const matCartel = useMemo(() => new THREE.MeshBasicMaterial({ map: cartel, transparent: true, depthWrite: false, color: new THREE.Color(2.2, 1.86, 1.5) }), [cartel]);
   useEffect(
     () => () => {
       cartel.dispose();
@@ -511,16 +651,17 @@ function Torre({ pisos, familia, alElegir }: { pisos: number; familia: string; a
       <Bloques bloques={bloques.slice(1)} opciones={opFuste} colores={coloresTorre} alClic={elegir} />
       <Cajas items={perfiles} material={mats.aluminio} alClic={elegir} />
       <Cajas items={estructura} material={mats.perfil} alClic={elegir} />
+      <Cajas items={parasoles} material={mats.bronce} />
       <Cajas items={luces} material={mats.luz} />
       {/* Puerta vidriada con luz cálida y el cartel en la corona, mirando a la costanera de enfrente y a la calle. */}
       <mesh position={[T.x, 3, T.z + T.fondo / 2 + 0.06]} material={mats.puerta}>
         <planeGeometry args={[10, 6]} />
       </mesh>
       <mesh position={[-3, yCartel, T.z + T.fondoFuste / 2 + 0.05]} material={matCartel}>
-        <planeGeometry args={[19, 2.96]} />
+        <planeGeometry args={[22, 3.95]} />
       </mesh>
       <mesh position={[-3, yCartel, T.z - T.fondoFuste / 2 - 0.05]} rotation={[0, Math.PI, 0]} material={matCartel}>
-        <planeGeometry args={[19, 2.96]} />
+        <planeGeometry args={[22, 3.95]} />
       </mesh>
       {/* Plaza de granito frente a la entrada. */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[T.x, 0.02, T.z + T.fondo / 2 + 9]} material={mats.granito} receiveShadow>
@@ -532,8 +673,8 @@ function Torre({ pisos, familia, alElegir }: { pisos: number; familia: string; a
 
 function Oficina({ familia, alElegir }: { familia: string; alElegir: (s: Sede) => void }) {
   const O = OFICINA_EXT;
-  const bloques = useMemo<Bloque[]>(() => [{ x: O.x, z: O.z, ancho: O.ancho, fondo: O.fondo, alto: O.cochera + O.planta, tipo: 1, semilla: 41 }], [O]);
-  const op = useMemo<OpcionesVentanas>(() => ({ sede: true, base: C.vidrioTorre, encendidas: 0.7, intensidad: 0.66, celda: [2.2, O.planta], marco: 0.07, desde: O.cochera + 0.2 }), [O]);
+  const bloques = useMemo<Bloque[]>(() => [{ x: O.x, z: O.z, ancho: O.ancho, fondo: O.fondo, alto: O.planta, tipo: 1, semilla: 41 }], [O]);
+  const op = useMemo<OpcionesVentanas>(() => ({ sede: true, base: C.vidrioTorre, encendidas: 0.91, intensidad: 1.46, celda: [2.2, O.planta], desde: O.cochera }), [O]);
   const colores = useMemo(() => [C.vidrioCalido, C.vidrioCalido, C.hormigon], []);
   const mats = useMemo(
     () => ({
@@ -542,7 +683,7 @@ function Oficina({ familia, alElegir }: { familia: string; alElegir: (s: Sede) =
       perfil: new THREE.MeshStandardMaterial({ color: C.aluminio, metalness: 0.7, roughness: 0.35 }),
       asfalto: new THREE.MeshStandardMaterial({ color: C.costanera, roughness: 0.95 }),
       linea: new THREE.MeshBasicMaterial({ color: C.lineaPintura }),
-      luz: new THREE.MeshBasicMaterial({ color: C.luzOficina, toneMapped: false }),
+      luz: new THREE.MeshBasicMaterial({ color: new THREE.Color(C.ventanaCalida).multiplyScalar(2) }),
     }),
     [],
   );
@@ -558,9 +699,12 @@ function Oficina({ familia, alElegir }: { familia: string; alElegir: (s: Sede) =
     const banda: Caja[] = [
       { p: [O.x, O.cochera, O.z], s: [O.ancho + 0.3, 0.3, O.fondo + 0.3] },
       { p: [O.x, O.cochera + O.planta, O.z], s: [O.ancho + 0.5, 0.35, O.fondo + 0.5] },
+      { p: [O.x, O.cochera + O.planta + 1.1, O.z + O.fondo / 2], s: [10, 2.2, 0.42] },
     ];
     const lucesCochera: Caja[] = [];
-    for (let x = O.x - O.ancho / 2 + 3; x < O.x + O.ancho / 2; x += 5) lucesCochera.push({ p: [x, O.cochera - 0.05, O.z], s: [1.6, 0.04, 0.16] });
+    for (let x = O.x - O.ancho / 2 + 3; x < O.x + O.ancho / 2; x += 5)
+      lucesCochera.push({ p: [x, O.cochera - 0.21, O.z + O.fondo / 2 - 0.5], s: [2.4, 0.08, 0.16] });
+    lucesCochera.push({ p: [O.x, O.planta + O.cochera - 0.17, O.z + O.fondo / 2 + 0.17], s: [O.ancho, 0.08, 0.08] });
     return { pilares, lineas, banda, lucesCochera };
   }, [O]);
   const cartel = useMemo(() => texturaCartel(familia, "OFICINA", 1024, 256), [familia]);
@@ -577,9 +721,11 @@ function Oficina({ familia, alElegir }: { familia: string; alElegir: (s: Sede) =
     <group>
       {/* Cochera abierta abajo (oscura, con luces lineales) y la planta de trabajo vidriada arriba. */}
       <mesh position={[O.x, O.cochera / 2, O.z]} material={mats.sombra} onClick={(e) => e.delta < 6 && elegir()}>
-        <boxGeometry args={[O.ancho - 1.4, O.cochera, O.fondo - 1.4]} />
+        <boxGeometry args={[O.ancho - 5, O.cochera, O.fondo - 6]} />
       </mesh>
-      <Bloques bloques={bloques} opciones={op} colores={colores} alClic={elegir} />
+      <group position={[0, O.cochera, 0]}>
+        <Bloques bloques={bloques} opciones={op} colores={colores} alClic={elegir} />
+      </group>
       <Cajas items={pilares} material={mats.hormigon} />
       <Cajas items={banda} material={mats.perfil} />
       <Cajas items={lucesCochera} material={mats.luz} />
@@ -603,35 +749,52 @@ function Puerto() {
   const mats = useMemo(
     () => ({
       techo: new THREE.MeshStandardMaterial({ color: C.techoGalpon, roughness: 0.8 }),
-      grua: new THREE.MeshStandardMaterial({ color: C.grua, roughness: 0.6, metalness: 0.4 }),
+      grua: new THREE.MeshStandardMaterial({ color: C.grua, roughness: 0.6, metalness: 0.4, emissive: C.grua, emissiveIntensity: 0.32 }),
       gruaOscura: new THREE.MeshStandardMaterial({ color: C.gruaOscura, roughness: 0.7, metalness: 0.3 }),
-      blanco: new THREE.MeshStandardMaterial({ color: C.blanco, roughness: 0.4, metalness: 0.2 }),
+      blanco: new THREE.MeshStandardMaterial({ color: C.blanco, roughness: 0.4, metalness: 0.2, emissive: C.luna, emissiveIntensity: 0.5 }),
+      baliza: new THREE.MeshBasicMaterial({ color: new THREE.Color(C.farol).multiplyScalar(2) }),
       granito: new THREE.MeshStandardMaterial({ color: C.granito, roughness: 0.7 }),
     }),
     [],
   );
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
-  const { techos, gruas, gruasOscuras, puente, borde } = useMemo(() => {
+  const { techos, gruas, gruasOscuras, puente, borde, balizas } = useMemo(() => {
+    const balizas: Caja[] = [];
     const techos: Caja[] = docks.map((d) => ({ p: [d.x, d.alto + 0.4, d.z], s: [d.ancho + 0.6, 0.8, d.fondo + 0.6] }));
     const gruas: Caja[] = [];
     const gruasOscuras: Caja[] = [];
     for (const g of GRUAS) {
       const z = ORILLA_SUR + 3;
-      for (const dx of [-2, 2]) for (const dz of [-1.6, 1.6]) gruas.push({ p: [g.x + dx, 7, z + dz], s: [0.5, 14, 0.5] });
+      for (const dx of [-2, 2]) for (const dz of [-1.6, 1.6])
+        gruas.push(tramo([g.x + dx * 1.5, 0, z + dz * 1.5], [g.x + dx * 0.66, 14, z + dz * 0.7], 0.62));
       gruas.push({ p: [g.x, 14.5, z], s: [5, 1, 4] });
       gruasOscuras.push({ p: [g.x, 16.5, z], s: [3.4, 3, 3] });
       // Pluma: apunta al agua, apenas girada en cada grúa.
-      gruas.push({ p: [g.x + Math.sin(g.r) * 10, 18.5, z - Math.cos(g.r) * 10], s: [0.8, 0.8, 26], r: g.r });
-      gruasOscuras.push({ p: [g.x + Math.cos(g.r) * 3, 19.6, z + 2], s: [0.4, 6, 0.4] });
+      const punta: Caja["p"] = [g.x + Math.sin(g.r) * 28, 24, z - Math.cos(g.r) * 20];
+      const torre: Caja["p"] = [g.x, 27, z + 1];
+      gruas.push(tramo([g.x, 16, z], punta, 0.86), tramo([g.x, 17, z + 1], torre, 0.56));
+      gruasOscuras.push(tramo(torre, punta, 0.13), tramo(punta, [punta[0], 13, punta[2]], 0.085));
+      balizas.push({ p: torre, s: [0.46, 0.46, 0.46] });
     }
     const P = PUENTE;
     const largo = ORILLA_SUR - ORILLA_NORTE;
     const zc = (ORILLA_SUR + ORILLA_NORTE) / 2;
     const puente: Caja[] = [{ p: [P.x, 1.2, zc], s: [P.ancho, 0.5, largo] }];
-    // Barandas finas a los costados del tablero.
-    for (const dx of [-P.ancho / 2, P.ancho / 2]) puente.push({ p: [P.x + dx, 2.0, zc], s: [0.08, 1.1, largo] });
-    const borde: Caja[] = [{ p: [0, -0.2, ORILLA_SUR + 0.3], s: [900, 0.9, 0.6] }];
-    return { techos, gruas, gruasOscuras, puente, borde };
+    // Mástil inclinado y abanico de tirantes del puente giratorio.
+    const punta: Caja["p"] = [P.x - 19, 29, ORILLA_NORTE - 7];
+    const mastil = (k: number): Caja["p"] => [P.x - 19 * k, 1 + 28 * k, zc - 7 + (punta[2] - zc + 7) * k];
+    for (let i = 0; i < 12; i++) puente.push(tramo(mastil(i / 12), mastil((i + 1) / 12), 1.55 - i * 0.108));
+    for (let i = 0; i < 9; i++) puente.push(tramo(mastil(0.92 - i * 0.072), [P.x, 1.45, zc + 21 - 2.65 * i], 0.105));
+    for (const dx of [-P.ancho / 2, P.ancho / 2]) {
+      puente.push({ p: [P.x + dx, 1.94, zc], s: [0.08, 1, largo] });
+      balizas.push({ p: [P.x + dx, 2.48, zc], s: [0.12, 0.1, largo] });
+    }
+    const borde: Caja[] = [
+      { p: [0, -0.2, ORILLA_SUR + 0.3], s: [900, 0.9, 0.6] },
+      { p: [0, -0.5, ORILLA_NORTE - 150], s: [900, 1.1, 300] },
+    ];
+    for (let i = -35; i <= 35; i++) balizas.push({ p: [i * 9, 0.6, ORILLA_NORTE], s: [0.48, 0.32, 0.4] });
+    return { techos, gruas, gruasOscuras, puente, borde, balizas };
   }, [docks]);
   return (
     <group>
@@ -641,6 +804,7 @@ function Puerto() {
       <Cajas items={gruasOscuras} material={mats.gruaOscura} />
       <Cajas items={puente} material={mats.blanco} />
       <Cajas items={borde} material={mats.granito} />
+      <Cajas items={balizas} material={mats.baliza} />
     </group>
   );
 }
@@ -651,8 +815,29 @@ function Faroles({ puntos }: { puntos: { x: number; z: number }[] }) {
   const mats = useMemo(
     () => ({
       poste: new THREE.MeshStandardMaterial({ color: C.negro, roughness: 0.5, metalness: 0.6 }),
-      luz: new THREE.MeshBasicMaterial({ color: C.luzOficina, toneMapped: false }),
-      charco: new THREE.MeshBasicMaterial({ map: texturaRedonda("rgba(255,207,138,0.55)", "rgba(255,207,138,0)"), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+      luz: new THREE.MeshBasicMaterial({ color: new THREE.Color(C.farol).multiplyScalar(4) }),
+      charco: new THREE.MeshBasicMaterial({ map: texturaRedonda("rgba(255,183,89,0.23)", "rgba(255,183,89,0)"), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+      halo: new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        uniforms: { uColor: { value: new THREE.Color(C.farol) } },
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv - 0.5;
+            vec4 vista = modelViewMatrix * instanceMatrix[3];
+            vista.xy += position.xy * 8.8;
+            gl_Position = projectionMatrix * vista;
+          }`,
+        fragmentShader: `
+          uniform vec3 uColor;
+          varying vec2 vUv;
+          void main() {
+            float dist = length(vUv);
+            float halo = exp(-9.0 * dist) * 0.42 + exp(-36.0 * dist) * 0.85;
+            gl_FragColor = vec4(uColor, halo * (1.0 - smoothstep(0.36, 0.5, dist)));
+            #include <colorspace_fragment>
+          }`,
+      }),
     }),
     [],
   );
@@ -666,11 +851,22 @@ function Faroles({ puntos }: { puntos: { x: number; z: number }[] }) {
   const postes = useMemo<Caja[]>(() => puntos.map((p) => ({ p: [p.x, 2.3, p.z], s: [0.12, 4.6, 0.12] })), [puntos]);
   const cabezas = useMemo<Caja[]>(() => puntos.map((p) => ({ p: [p.x, 4.62, p.z], s: [0.5, 0.12, 0.5] })), [puntos]);
   const charcos = useMemo(() => puntos.map((p) => ({ x: p.x, z: p.z, s: 9 })), [puntos]);
+  const halos = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const im = halos.current;
+    if (!im) return;
+    puntos.forEach((p, i) => im.setMatrixAt(i, m4.makeTranslation(p.x, 4.62, p.z)));
+    im.instanceMatrix.needsUpdate = true;
+    im.computeBoundingSphere();
+  }, [puntos]);
   return (
     <group>
       <Cajas items={postes} material={mats.poste} />
       <Cajas items={cabezas} material={mats.luz} />
-      <Discos puntos={charcos} material={mats.charco} y={0.04} />
+      <instancedMesh ref={halos} args={[undefined, mats.halo, puntos.length]}>
+        <planeGeometry />
+      </instancedMesh>
+      <Discos puntos={charcos} material={mats.charco} y={0.051} />
     </group>
   );
 }
@@ -769,12 +965,13 @@ function orbitaDesde(p: PoseCamara): Orbita {
 
 // La plaza comparte materiales e instancias entre las dos manzanas.
 const ARBOLES = [-1, 1].flatMap(lado => [
-  ...[5.5, 10, 15].map(x => ({ x: lado * x, z: 25.4 })),
+  ...[10, 15].map(x => ({ x: lado * x, z: 25.4 })),
   ...[21, 26, 31, 36].map(x => ({ x: lado * x, z: 30 })),
   ...[0, 5, 10, 15].map(z => ({ x: lado * 18, z })),
 ]);
+const LOCALES = [[24, 16], [33, 16], [21, 5], [-24, 16], [-33, 16], [-21, 5]];
 
-const Plaza = memo(function Plaza() {
+const Plaza = memo(function Plaza({ calidad }: { calidad: CalidadEscena }) {
   const piezas = useMemo(() => {
     const grupos = new Map<string, Caja[]>();
     function pieza(color: string, p: Caja["p"], s: Caja["s"]) {
@@ -799,7 +996,7 @@ const Plaza = memo(function Plaza() {
       pieza(C.lineaPintura, [lado * 46, 0.02, 37.2], [92, 0.01, 0.12]);
       for (let i = 0; i < 8; i++) pieza(C.lineaPintura, [lado * 13, 0.024, 38 + i], [4, 0.012, 0.52]);
       // Bancos de listones, jardineras y balizas de orientación.
-      for (const x of [5.5, 10, 15]) {
+      for (const x of [10, 15]) {
         pieza(C.granito, [lado * x, 0.35, 25.4], [3.5, 0.65, 1.1]);
         pieza(C.pasto, [lado * x, 0.72, 25.4], [3.25, 0.24, 0.9]);
         pieza(C.farol, [lado * x, 0.56, 25.96], [3.36, 0.035, 0.02]);
@@ -807,45 +1004,79 @@ const Plaza = memo(function Plaza() {
         for (let j = 0; j < 4; j++) pieza(C.bronce, [lado * x, 0.48, 26.08 + j * 0.16], [2.85, 0.08, 0.13]);
       }
       for (let i = 0; i < 6; i++) pieza(C.oro, [lado * 2.8, 0.05, 23 + i * 1.86], [0.07, 0.01, 0.78]);
-      // Locales a escala de calle con toldos, marcos, vitrinas y luces interiores.
-      for (const [x, z] of [[24, 16], [33, 16], [21, 5]]) {
-        pieza(C.perfil, [lado * x, 2.3, z], [8, 4.6, 8]);
-        pieza(C.aluminio, [lado * x, 4.6, z], [8.4, 0.3, 8.5]);
-        pieza(C.granito, [lado * x, 3.55, z + 4.55], [8.2, 0.16, 1.35]);
-        pieza(C.farol, [lado * x, 3.44, z + 5.18], [8, 0.04, 0.05]);
-        for (let i = -2; i <= 2; i++) {
-          pieza(i === 0 ? C.vidrioTorre : C.bronce, [lado * x + i * 1.48, 1.73, z + 4.04], [1.37, 3.1, 0.06]);
-          pieza(C.ventanaCalida, [lado * x + i * 1.48, 2.96, z + 4.08], [1.35, 0.52, 0.03]);
+    }
+    // Locales a escala de calle con toldos, marcos, vitrinas y luces interiores.
+    for (const [x, z] of LOCALES) {
+      const alto = Math.abs(x) === 24 ? 5.28 : 4.4;
+      pieza(C.perfil, [x, alto / 2, z], [8, alto, 8]);
+      pieza(C.granito, [x, alto, z], [8.4, 0.3, 8.5]);
+      pieza(C.vidrioCalido, [x, 3.55, z + 4.55], [8.2, 0.22, 1.35]);
+      pieza(C.farol, [x, 3.44, z + 5.23], [8, 0.075, 0.05]);
+      for (let i = -2; i <= 2; i++) {
+        const centro = x + i * 1.48;
+        pieza(i === 0 ? C.vidrioTorre : C.vidrioCalido, [centro, 1.73, z + 4.04], [1.37, 3.1, 0.06]);
+        pieza(C.ventanaCalida, [centro, 2.96, z + 4.08], [1.32, 0.33, 0.03]);
+        pieza(C.bronce, [centro + 0.67, 1.62, z + 4.14], [0.11, 3.2, 0.16]);
+        if (i) {
+          for (let k = 0; k < 3; k++) {
+            pieza(C.bronce, [centro, 0.54 + k * 0.7, z + 4.11], [1.28, 0.13, 0.08]);
+            pieza(C.farol, [centro - 0.09, 0.61 + k * 0.7, z + 4.115], [1.05, 0.046, 0.04]);
+          }
         }
       }
     }
     return Array.from(grupos, ([color, items]) => ({
       items, color, material: [C.farol, C.oro, C.ventanaCalida].some(c => c === color)
         ? new THREE.MeshBasicMaterial({ color })
-        : new THREE.MeshStandardMaterial({ color, roughness: 0.78 }),
+        : new THREE.MeshStandardMaterial({ color, roughness: 0.57, envMapIntensity: 0.29 }),
     }));
   }, []);
   useEffect(() => () => piezas.forEach(p => p.material.dispose()), [piezas]);
   const copas = useRef<THREE.InstancedMesh>(null);
+  const racimos = calidad === "baja" ? 5 : 13;
+  const hojas = useMemo(() => {
+    const g = new THREE.IcosahedronGeometry(1, calidad === "baja" ? 0 : 1);
+    const p = g.getAttribute("position");
+    const tonos = new THREE.BufferAttribute(new Float32Array(p.count * 3), 3);
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const n = Math.cos(x * 13 + Math.sin(y * 27) + z * 11);
+      const f = 1 + n * 0.12;
+      const v = 0.77 + 0.35 * y + n * 0.18;
+      tonos.setXYZ(i, v, v, v);
+      p.setXYZ(i, x * f, y * f, z * f);
+    }
+    g.setAttribute("color", tonos);
+    g.computeVertexNormals();
+    return g;
+  }, [calidad]);
+  useEffect(() => () => hojas.dispose(), [hojas]);
   useLayoutEffect(() => {
     const arboles = copas.current;
     if (!arboles) return;
     let i = 0;
+    const r = azar(212);
     for (const { x, z } of ARBOLES) {
-      for (const d of [-1, 0, 1]) {
-        const altura = d === 0 ? 1.65 : 1.04;
-        arboles.setMatrixAt(i++, new THREE.Matrix4().makeScale(0.96, altura, 1).setPosition(x + d * 0.68, 3.18 + d * 0.29, z));
+      const alto = 3.1 + r() * 0.8;
+      for (let k = 0; k < racimos; k++) {
+        const angulo = k * 2.4 + r() * 0.4;
+        const radio = k ? 0.5 + r() * 0.81 : 0;
+        const tamano = k ? 0.58 + r() * 0.55 : 1.24;
+        vP.set(x + Math.cos(angulo) * radio, alto + r() * 0.75 - radio * 0.66, z + Math.sin(angulo) * radio);
+        vS.set(tamano, tamano * (0.91 + r() * 0.55), tamano);
+        arboles.setMatrixAt(i, m4.compose(vP, q.setFromAxisAngle(eje, angulo), vS));
+        arboles.setColorAt(i++, col.set(C.follaje).multiplyScalar(0.69 + 0.85 * r()));
       }
     }
     arboles.instanceMatrix.needsUpdate = true;
+    if (arboles.instanceColor) arboles.instanceColor.needsUpdate = true;
     arboles.computeBoundingSphere();
-  }, []);
+  }, [racimos]);
   return (
     <group>
       {piezas.map(p => <Cajas key={p.color} items={p.items} material={p.material} />)}
-      <instancedMesh ref={copas} args={[undefined, undefined, ARBOLES.length * 3]}>
-        <icosahedronGeometry args={[1, 2]} />
-        <meshStandardMaterial color={C.follaje} roughness={0.92} flatShading />
+      <instancedMesh ref={copas} args={[hojas, undefined, ARBOLES.length * racimos]} castShadow={calidad === "alta"}>
+        <meshStandardMaterial vertexColors roughness={0.95} />
       </instancedMesh>
     </group>
   );
@@ -936,7 +1167,13 @@ const LIMITES = { dist: [40, 160] as const, polar: [1.15, 1.7] as const, azim: 0
 function CamaraExterior({ visita, vuelo, reducido, pausado, alLlegar }: { visita: Visita; vuelo: Sede | null; reducido: boolean; pausado: boolean; alLlegar: (s: Sede) => void }) {
   const { camera, gl } = useThree();
   const aspecto = useThree(s => s.size.width / Math.max(1, s.size.height));
-  const base = useMemo(() => orbitaDesde(vistaCostanera(visita, aspecto)), [visita, aspecto]);
+  const base = useMemo(() => {
+    if (visita) return orbitaDesde(vistaCostanera(visita, aspecto));
+    // Una perspectiva de tres cuartos que deja libres el cartel, los autos y el dique.
+    const encuadre = orbitaDesde({ pos: [-24, 22, 84], mira: [aspecto > 1.2 ? 5 : 0, 20, 0] });
+    encuadre.dist = Math.max(encuadre.dist, Math.min(LIMITES.dist[1], 53 / Math.max(0.2, aspecto)));
+    return encuadre;
+  }, [visita, aspecto]);
   const limites = useMemo(() => visita
     ? { dist: [2.55, Math.max(12, base.dist)] as const, polar: [1.13, 1.66] as const, azim: 0.63 }
     : LIMITES, [base, visita]);
@@ -1023,7 +1260,7 @@ function CamaraExterior({ visita, vuelo, reducido, pausado, alLlegar }: { visita
     const quieto = performance.now() - ultimoToque.current - 5000;
     if (!visita && !reducido && quieto > 0) {
       if (deriva.current === null) deriva.current = o.azim;
-      o.azim = THREE.MathUtils.clamp(deriva.current + Math.sin(quieto / 14000) * 0.22, base.azim - limites.azim, base.azim + limites.azim);
+      o.azim = THREE.MathUtils.clamp(deriva.current + Math.sin(quieto / 14000) * 0.08, base.azim - limites.azim, base.azim + limites.azim);
     } else deriva.current = null;
     const k = reducido ? 1 : 1 - Math.exp(-dt * 10);
     a.centro.lerp(o.centro, k);
@@ -1058,18 +1295,26 @@ export interface CiudadProps {
 
 export default function Ciudad({ visita, focoGuia, hablar, calidad, reducido, pausado, familia, pisos, vuelo, alElegir, alLlegar }: CiudadProps) {
   const { scene, gl } = useThree();
-  const enfrente = useMemo(torresDeEnfrente, []);
-  const atras = useMemo(manzanasDeAtras, []);
+  const enfrente = useMemo(() => {
+    const r = azar(819);
+    const torres = torresDeEnfrente();
+    // La otra margen del dique se recorta debajo de la luna.
+    for (let x = -176; x < 10; x += 16 + r() * 8) {
+      torres.push({ x, z: ORILLA_NORTE - 18 - r() * 35, ancho: 9 + r() * 9, alto: 12 + r() * 21, fondo: 16, semilla: x, tipo: r() > 0.6 ? 1 : 0 });
+    }
+    return torres;
+  }, []);
+  const atras = useMemo(() => calidad === "baja" ? [] : manzanasDeAtras(), [calidad]);
   const playa = useMemo(autosPlaya, []);
   const autos = useMemo(() => [...FERRARIS_TORRE, ...playa], [playa]);
   const puntosFaroles = useMemo(() => {
-    const l = faroles();
+    const l = faroles().map(f => f.z > 0 && Math.abs(f.x) === 8 ? { x: Math.sign(f.x) * 11.7, z: f.z } : f);
     for (let x = PLAYA.x0 + 4; x < PLAYA.x1; x += 12) l.push({ x, z: (PLAYA.z0 + PLAYA.z1) / 2 });
     return l;
   }, []);
   const coloresEnfrente = useMemo(() => [C.vidrioFrio, C.vidrioCalido, C.hormigon], []);
   const coloresAtras = useMemo(() => [C.hormigon, C.vidrioCalido, C.hormigonClaro], []);
-  const opEnfrente = useMemo<OpcionesVentanas>(() => ({ base: C.vidrioFrio, encendidas: 0.24, intensidad: 0.14, celda: [2.4, 3.6] }), []);
+  const opEnfrente = useMemo<OpcionesVentanas>(() => ({ base: C.vidrioFrio, encendidas: 0.27, intensidad: 0.34, celda: [2.4, 3.6] }), []);
   const opAtras = useMemo<OpcionesVentanas>(() => ({ base: C.hormigon, encendidas: 0.16, intensidad: 0.14, celda: [3, 3.2] }), []);
   // Reflejos en el agua: bajo cada torre de enfrente (fríos y cálidos), los faroles y la Torre.
   const reflejos = useMemo(() => {
@@ -1079,32 +1324,48 @@ export default function Ciudad({ visita, focoGuia, hablar, calidad, reducido, pa
     for (const g of GRUAS) l.push({ x: g.x, z: ORILLA_SUR - 1, largo: 6, calida: false });
     return l;
   }, [enfrente, puntosFaroles]);
-  const suelo = useMemo(
-    () => ({
-      calle: new THREE.MeshStandardMaterial({ color: C.costanera, roughness: 0.95 }),
-      vereda: new THREE.MeshStandardMaterial({ color: C.vereda, roughness: 0.85 }),
+  const suelo = useMemo(() => {
+    const asfalto = texturaRuido();
+    asfalto.repeat.set(310, 54);
+    return {
+      calle: new THREE.MeshStandardMaterial({ color: C.granito, map: asfalto, roughnessMap: asfalto, roughness: 0.92, bumpMap: asfalto, bumpScale: 0.006, envMapIntensity: 0.13 }),
+      vereda: new THREE.MeshStandardMaterial({ color: C.vereda, roughness: 0.6, envMapIntensity: 0.3 }),
       sombra: new THREE.MeshBasicMaterial({ map: texturaRedonda("rgba(0,0,0,0.75)", "rgba(0,0,0,0)"), transparent: true, depthWrite: false }),
-    }),
-    [],
-  );
+      brillo: new THREE.MeshBasicMaterial({ map: texturaReflejo(), color: C.farol, transparent: true, opacity: 0.26, blending: THREE.AdditiveBlending, depthWrite: false }),
+      reflejo: new THREE.MeshBasicMaterial({ map: texturaRedonda("rgba(255,156,67,0.28)", "rgba(255,156,67,0)"), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+    };
+  }, []);
   useEffect(
     () => () => {
       suelo.sombra.map?.dispose();
+      suelo.brillo.map?.dispose();
+      suelo.calle.map?.dispose();
+      suelo.reflejo.map?.dispose();
       Object.values(suelo).forEach((m) => m.dispose());
     },
     [suelo],
   );
   const sombrasAutos = useMemo(() => autos.map((a) => ({ x: a.x, z: a.z, s: 2.6, l: 5.4, r: a.r })), [autos]);
   const sombrasGuias = useMemo(() => GUIAS.map(g => ({ x: g.x, z: g.z, s: 0.85, l: 1.35 })), []);
+  const sombrasPlaza = useMemo(() => ARBOLES.map(p => ({ x: p.x, z: p.z, l: 5.2, s: 3.9 })), []);
+  const luzLocales = useMemo(() => [
+    ...LOCALES.map(([x, z]) => ({ x, z: z + 4, s: 9, l: 11 })),
+    ...[-1, 1].map(lado => ({ x: lado * 9, z: 13, s: 6, l: 12 })),
+  ], []);
+  const brilloFaroles = useMemo(() => puntosFaroles.map(({ x, z }) => ({ x, z: z + 2, s: 18, l: 2.8 })), [puntosFaroles]);
+  const baja = calidad === "baja";
+  const sombras = calidad === "alta";
 
   // Ambiente para el brillo de la pintura y niebla larga, solo mientras se ve la costanera.
   useEffect(() => {
     const pm = new THREE.PMREMGenerator(gl);
-    const env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    const estudio = new RoomEnvironment();
+    const env = pm.fromScene(estudio, 0.04, 0.1, 100, { size: baja ? 64 : 128 });
+    estudio.dispose();
     const antes = { env: scene.environment, fog: scene.fog, int: scene.environmentIntensity };
-    scene.environment = env;
-    scene.environmentIntensity = 0.62;
-    scene.fog = new THREE.Fog(C.niebla, 105, 420);
+    scene.environment = env.texture;
+    scene.environmentIntensity = 0.38;
+    scene.fog = new THREE.Fog(C.vidrioFrio, 90, 405);
     return () => {
       scene.environment = antes.env;
       scene.environmentIntensity = antes.int;
@@ -1112,16 +1373,20 @@ export default function Ciudad({ visita, focoGuia, hablar, calidad, reducido, pa
       env.dispose();
       pm.dispose();
     };
-  }, [gl, scene]);
+  }, [gl, scene, baja]);
 
   return (
     <group>
       <Cielo />
-      <hemisphereLight args={[C.luzRelleno, C.luzSuelo, 0.55]} />
-      <directionalLight position={[-80, 120, -160]} intensity={0.35} color={C.luna} />
-      <pointLight position={[0, 4.2, 20]} intensity={60} distance={22} decay={2} color={C.luzOficina} />
-      <pointLight position={[OFICINA_EXT.x, 5, PLAYA.z0 + 6]} intensity={40} distance={26} decay={2} color={C.farol} />
-      <Agua calidad={calidad} reducido={reducido} luces={reflejos} />
+      <hemisphereLight args={[C.luna, C.brillo, 0.52]} />
+      <directionalLight position={[-55, 82, -64]} intensity={1.15} color={C.luna}
+        castShadow={sombras} shadow-mapSize={[1024, 1024]}
+        shadow-camera-left={-52} shadow-camera-right={52} shadow-camera-top={56} shadow-camera-bottom={-56}
+        shadow-camera-near={25} shadow-camera-far={195} shadow-normalBias={0.06} shadow-bias={-0.0004} />
+      <pointLight position={[0, 4.9, 14.5]} intensity={110} distance={17} decay={2} color={C.farol} />
+      <pointLight position={[0, 5, 22]} intensity={155} distance={20} decay={2} color={C.luzOficina} />
+      {!baja && <pointLight position={[OFICINA_EXT.x, 5, PLAYA.z0 + 6]} intensity={85} distance={26} decay={2} color={C.farol} />}
+      <Agua calidad={calidad} reducido={reducido || pausado} luces={reflejos} />
       {/* Suelo: calle y costanera. */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 140]} material={suelo.calle} receiveShadow>
         <planeGeometry args={[1600, 334]} />
@@ -1130,19 +1395,22 @@ export default function Ciudad({ visita, focoGuia, hablar, calidad, reducido, pa
         <planeGeometry args={[1600, COSTANERA.z1 - COSTANERA.z0]} />
       </mesh>
       <Bloques bloques={enfrente} opciones={opEnfrente} colores={coloresEnfrente} />
-      <Bloques bloques={atras} opciones={opAtras} colores={coloresAtras} />
+      {!!atras.length && <Bloques bloques={atras} opciones={opAtras} colores={coloresAtras} />}
       <Puerto />
-      <Plaza />
+      <Plaza calidad={calidad} />
       <Suspense fallback={null}>
         {GUIAS.map(guia => <PersonaPlaza key={guia.id} guia={guia} visita={visita} focoGuia={focoGuia} quieto={reducido || pausado} hablar={hablar} />)}
       </Suspense>
-      <pointLight position={[0, 3.8, 30]} intensity={32} distance={10} color={C.ventanaCalida} />
+      <pointLight position={[0, 3.8, 30]} intensity={31} distance={10} color={C.ventanaCalida} />
       <Torre pisos={pisos} familia={familia} alElegir={alElegir} />
       <Oficina familia={familia} alElegir={alElegir} />
       <Faroles puntos={puntosFaroles} />
-      <Discos puntos={sombrasAutos} material={suelo.sombra} y={0.035} />
+      <Discos puntos={sombrasPlaza} material={suelo.sombra} y={0.05} />
+      <Discos puntos={luzLocales} material={suelo.reflejo} y={0.034} />
+      <Discos puntos={brilloFaroles} material={suelo.brillo} y={0.05} />
+      <Discos puntos={sombrasAutos} material={suelo.sombra} y={0.052} />
       <Discos puntos={sombrasGuias} material={suelo.sombra} y={0.052} />
-      <Flota autos={autos} />
+      <Flota autos={autos} sombra={sombras} liviana={baja} />
       <CamaraExterior visita={visita} vuelo={vuelo} reducido={reducido} pausado={pausado} alLlegar={alLlegar} />
     </group>
   );

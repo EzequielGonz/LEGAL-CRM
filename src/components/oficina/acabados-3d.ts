@@ -1,0 +1,173 @@
+import * as THREE from "three";
+import { PALETA } from "@/lib/oficina/torre";
+import type { EstiloPiso } from "@/lib/oficina/torre-vida";
+
+/** Mapas locales y deterministas. Una muestra por piso, nunca por escritorio ni por cuadro. */
+function azar(semilla: number) {
+  let s = semilla >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+export function lienzo(w: number, h: number, dibujar: (ctx: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  dibujar(c.getContext("2d")!);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+/** Ruido periódico para que el veteado no tenga costura entre baldosas. */
+function grano(r: () => number) {
+  const valores = Float32Array.from({ length: 256 * 256 }, r);
+  const leer = (x: number, y: number) => valores[(x & 255) + ((y & 255) << 8)];
+  const suave = (x: number) => x * x * (3 - 2 * x);
+  const mezclar = THREE.MathUtils.lerp;
+  return (x: number, y: number) => {
+    const a = Math.floor(x), b = Math.floor(y);
+    const u = suave(x - a), v = suave(y - b);
+    return mezclar(mezclar(leer(a, b), leer(a + 1, b), u), mezclar(leer(a, b + 1), leer(a + 1, b + 1), u), v);
+  };
+}
+
+export function texturaPiso(e: EstiloPiso) {
+  const r = azar(11);
+  const ruido = grano(r);
+  const madera = e.dibujo === "tablas";
+  const piedra = e.dibujo === "losas";
+  const paso = madera ? 32 : piedra ? 128 : 256;
+  const t = lienzo(512, 512, (ctx) => {
+    ctx.fillStyle = e.piso;
+    ctx.fillRect(0, 0, 512, 512);
+    for (let y = 0; y < 512; y += paso) {
+      const ancho = madera ? 256 : paso;
+      const inicio = madera ? -Math.floor(r() * ancho) : 0;
+      for (let x = inicio; x < 512; x += ancho) {
+        ctx.fillStyle = e.veta;
+        ctx.globalAlpha = 0.12 + r() * 0.68;
+        ctx.fillRect(x, y, ancho, paso);
+        ctx.fillStyle = PALETA.zocalo;
+        ctx.globalAlpha = 0.85;
+        ctx.fillRect(x, y, ancho, 1);
+        ctx.fillRect(x, y, 1, paso);
+      }
+    }
+    const img = ctx.getImageData(0, 0, 512, 512);
+    for (let y = 0; y < 512; y++) {
+      for (let x = 0; x < 512; x++) {
+        const k = 4 * (x + y * 512);
+        const n = ruido(x / 64, y / 64) + ruido(x / 16, y / 16) * 0.3 + ruido(x / 4, y / 4) * 0.09;
+        let valor: number;
+        if (madera) {
+          const v = y + 8 * n;
+          valor = 10 * ruido(x / 64, v / 2) + 3 * Math.sin(v * 2 + n) + r() * 3;
+        } else if (piedra) {
+          const veta = Math.abs(Math.sin(n * 4 + (x + y) * Math.PI / 128));
+          valor = 12 * Math.exp(-veta * 18) + n * 9 + r() * 3;
+        } else {
+          valor = 10 * n + r() * 10 - (r() < 0.02 ? 14 : 4);
+        }
+        for (let i = 0; i < 3; i++) img.data[k + i] += valor;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(9, 5);
+  return t;
+}
+
+/** Panorámica detrás de los tres ventanales. Las diferentes profundidades de los muelles
+ * comparten el horizonte, incluso al girar la cámara en las esquinas. */
+export function panorama(nivel: number, simple: boolean) {
+  const r = azar(23);
+  const horizonte = 257 + nivel * 7;
+  return lienzo(simple ? 2048 : 4096, simple ? 256 : 512, (ctx) => {
+    if (simple) ctx.scale(0.5, 0.5);
+    const cielo = ctx.createLinearGradient(0, 0, 0, 512);
+    cielo.addColorStop(0, "#030917");
+    cielo.addColorStop(0.34, "#102745");
+    cielo.addColorStop(horizonte / 512, "#496682");
+    cielo.addColorStop((horizonte + 2) / 512, "#162942");
+    cielo.addColorStop(1, "#060e20");
+    ctx.fillStyle = cielo;
+    ctx.fillRect(0, 0, 4096, 512);
+    for (let capa = 0; capa < 3; capa++) {
+      const paso = [3, 5, 7][capa];
+      for (let x = 0; x < 4096;) {
+        const ancho = (4 + Math.floor(r() * 12)) * paso;
+        const alto = (3 + Math.floor(r() ** 2 * (capa === 1 ? 33 : 14))) * paso;
+        const y = horizonte - alto;
+        ctx.fillStyle = ["#304968", "#152a46", "#091526"][capa];
+        ctx.fillRect(x, y, ancho, alto);
+        if (alto > 95) {
+          ctx.fillRect(x + ancho / 2, y - 10, 1, 10);
+          ctx.fillStyle = "#fa572c";
+          ctx.fillRect(x + ancho / 2, y - 11, 1.5, 1.5);
+        }
+        for (let j = y + 3; j < horizonte - paso; j += paso) {
+          for (let i = x + 2; i < x + ancho - paso; i += paso) {
+            if (r() < 0.69) continue;
+            ctx.fillStyle = r() > 0.42 ? PALETA.luzCalida : PALETA.pantallaRevisa;
+            ctx.globalAlpha = 0.14 + r() * (0.34 + capa * 0.19);
+            ctx.fillRect(i, j, paso * 0.55, paso * 0.38);
+          }
+        }
+        ctx.globalAlpha = 1;
+        x += ancho + r() * (6 + capa * 28);
+      }
+    }
+    for (let x = 0; x < 4096; x += 21 + r() * 26) {
+      const largo = 15 + r() * 110;
+      ctx.fillStyle = r() < 0.75 ? PALETA.luzCalida : PALETA.pantallaRevisa;
+      ctx.shadowBlur = 7;
+      ctx.shadowColor = ctx.fillStyle;
+      ctx.fillRect(x, horizonte - 2, 3, 2);
+      ctx.shadowBlur = 0;
+      for (let i = 0; i < largo; i += 1 + r() * 2) {
+        ctx.globalAlpha = (1 - i / largo) * r() * 0.62;
+        ctx.fillRect(x + (r() - 0.5) * (8 + i / 4), horizonte + i, 2 + r() * 7, 1);
+      }
+      ctx.globalAlpha = 1;
+    }
+  });
+}
+
+/** Entorno especular pequeño. Refleja tiras del cielorraso, vidrio azul y luz de latón.
+ * Three lo filtra según la rugosidad de cada superficie al cargarlo. */
+export function entornoInterior() {
+  const t = lienzo(512, 256, (ctx) => {
+    ctx.fillStyle = PALETA.grafito;
+    ctx.fillRect(0, 0, 512, 256);
+    ctx.fillStyle = PALETA.pisoVeta;
+    ctx.fillRect(0, 150, 512, 106);
+    for (let x = 0; x < 512; x += 32) {
+      ctx.fillStyle = "#5b80ae";
+      ctx.fillRect(x, 103, 30, 43);
+      ctx.fillStyle = PALETA.luzCalida;
+      ctx.fillRect(x + 2, 65, 26, 5);
+      ctx.fillRect(x + 1, 104, 2, 40);
+      ctx.fillStyle = PALETA.textoCartel;
+      ctx.fillRect(x, 89, 32, 2);
+    }
+  });
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  return t;
+}
+
+export function difusor() {
+  return lienzo(128, 128, (ctx) => {
+    const grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grad.addColorStop(0, "rgba(255,255,255,1)");
+    grad.addColorStop(0.36, "rgba(255,255,255,0.69)");
+    grad.addColorStop(0.68, "rgba(255,255,255,0.18)");
+    grad.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+  });
+}

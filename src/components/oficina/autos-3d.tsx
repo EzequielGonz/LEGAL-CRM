@@ -37,11 +37,12 @@ function geometria({ puntos, caras }: Malla): THREE.BufferGeometry {
 
 /** La chapa del techo y los pilares se dibujan con la carrocería. Los vidrios
  * comparten sus bordes, sin paneles superpuestos ni otra llamada de dibujo. */
-function volumen(chapa: Malla, cristal: Malla, secciones: Seccion[], ruedas: Forma["ruedas"] = []) {
-  const n = 32;
+function volumen(chapa: Malla, cristal: Malla, secciones: Seccion[], liviana: boolean, ruedas: Forma["ruedas"] = []) {
   const cabina = !ruedas.length;
+  const n = liviana && !cabina ? 16 : 32;
+  const pasos = liviana && !cabina ? 4 : 8;
   const curva = new THREE.CatmullRomCurve3(secciones.map(([x, , , techo, ancho]) => new THREE.Vector3(x, techo, ancho)));
-  const muestras = (secciones.length - 1) * 8;
+  const muestras = (secciones.length - 1) * pasos;
   const inicio = chapa.puntos.length / 3;
   const punto = new THREE.Vector3();
   for (let i = 0; i <= muestras; i++) {
@@ -54,10 +55,10 @@ function volumen(chapa: Malla, cristal: Malla, secciones: Seccion[], ruedas: For
       const apertura = Math.min(i, muestras - i, 9) * THREE.MathUtils.clamp((16 - i) / 7, -1, 1);
       const t = i - pendiente * apertura * 0.65;
       const { x, y: techo, z: ancho } = curva.getPoint(t / muestras, punto);
-      const a = secciones[Math.floor(t / 8)];
-      const b = secciones[Math.min(secciones.length - 1, Math.floor(t / 8) + 1)];
-      const base = THREE.MathUtils.lerp(a[1], b[1], (t % 8) / 8);
-      const cintura = THREE.MathUtils.lerp(a[2], b[2], (t % 8) / 8);
+      const a = secciones[Math.floor(t / pasos)];
+      const b = secciones[Math.min(secciones.length - 1, Math.floor(t / pasos) + 1)];
+      const base = THREE.MathUtils.lerp(a[1], b[1], (t % pasos) / pasos);
+      const cintura = THREE.MathUtils.lerp(a[2], b[2], (t % pasos) / pasos);
       const flanco = Math.pow(Math.abs(c), cabina ? 0.58 : 0.48);
       const z = Math.sign(c) * ancho * flanco * (cabina ? 1 - Math.max(0, h) * 0.13 : 1);
       let y = cintura + Math.sign(h) * Math.pow(Math.abs(h), cabina ? 0.76 : 0.58) * (h > 0 ? techo - cintura : cintura - base);
@@ -88,7 +89,7 @@ function volumen(chapa: Malla, cristal: Malla, secciones: Seccion[], ruedas: For
   }
 }
 
-function formaAuto(deportivo: boolean): Forma {
+function formaAuto(deportivo: boolean, liviana: boolean): Forma {
   const ruedas: Forma["ruedas"] = deportivo ? [[-1.32, 0.34], [1.33, 0.34]] : [[-1.42, 0.33], [1.38, 0.33]];
   const cuerpo: Seccion[] = deportivo ? [
     [-2.26, 0.16, 0.35, 0.45, 0.69], [-2.1, 0.14, 0.46, 0.57, 0.87],
@@ -110,8 +111,8 @@ function formaAuto(deportivo: boolean): Forma {
   ];
   const chapa: Malla = { puntos: [], caras: [] };
   const cristal: Malla = { puntos: [], caras: [] };
-  volumen(chapa, cristal, cuerpo, ruedas);
-  volumen(chapa, cristal, vidrio);
+  volumen(chapa, cristal, cuerpo, liviana, ruedas);
+  volumen(chapa, cristal, vidrio, liviana);
   return {
     carroceria: geometria(chapa),
     cabina: geometria(cristal),
@@ -143,7 +144,11 @@ const Pieza = memo(function Pieza({ geo, mat, autos, locales, colores, sombra }:
       for (const l of locales) {
         m4.multiplyMatrices(base, l);
         im.setMatrixAt(i, m4);
-        if (colores) im.setColorAt(i, col.set(colores[k]));
+        if (colores) {
+          col.set(colores[k]);
+          if (a.modelo === "ferrari") col.multiplyScalar(a.color === PALETA_CIUDAD.rojoFerrari ? 2.85 : 1.6);
+          im.setColorAt(i, col);
+        }
         i++;
       }
     });
@@ -155,13 +160,13 @@ const Pieza = memo(function Pieza({ geo, mat, autos, locales, colores, sombra }:
   return <instancedMesh ref={ref} args={[geo, mat, n]} castShadow={sombra} receiveShadow />;
 });
 
-function useFlota(modelo: ModeloAuto) {
+function useFlota(modelo: ModeloAuto, liviana: boolean) {
   return useMemo(() => {
     const deportivo = modelo === "ferrari";
-    const f = formaAuto(deportivo);
-    const rueda = new THREE.CylinderGeometry(f.radio, f.radio, 0.25, 32);
+    const f = formaAuto(deportivo, liviana);
+    const rueda = new THREE.CylinderGeometry(f.radio, f.radio, 0.25, liviana ? 14 : 32);
     rueda.rotateX(Math.PI / 2);
-    const llanta = new THREE.CylinderGeometry(f.radio * 0.7, f.radio * 0.7, 0.262, 32);
+    const llanta = new THREE.CylinderGeometry(f.radio * 0.7, f.radio * 0.7, 0.262, liviana ? 14 : 32);
     llanta.rotateX(Math.PI / 2);
     const caja = new THREE.BoxGeometry(1, 1, 1);
     const ruedas: THREE.Matrix4[] = [];
@@ -169,23 +174,56 @@ function useFlota(modelo: ModeloAuto) {
     const radios: THREE.Matrix4[] = [];
     for (const [x, y] of f.ruedas) for (const lado of [-1, 1]) {
       for (let i = 0; i < 5; i++) {
-        radios.push(new THREE.Matrix4().makeRotationZ(i * Math.PI / 5).scale(new THREE.Vector3(0.43, 0.028, 0.015)).setPosition(x, y, lado * (f.trocha + 0.134)));
+        const a = i * 2 * Math.PI / 5;
+        radios.push(new THREE.Matrix4().makeRotationZ(a).scale(new THREE.Vector3(0.24, 0.039, 0.018))
+          .setPosition(x + Math.cos(a) * 0.11, y + Math.sin(a) * 0.11, lado * (f.trocha + 0.134)));
       }
     }
     const frente = deportivo ? -2.26 : -2.35;
     const detalles = [
-      new THREE.Matrix4().makeScale(0.04, deportivo ? 0.105 : 0.18, 0.78).setPosition(frente, deportivo ? 0.27 : 0.44, 0),
+      new THREE.Matrix4().makeScale(0.04, deportivo ? 0.157 : 0.18, deportivo ? 1.14 : 0.78).setPosition(frente, deportivo ? 0.27 : 0.44, 0),
       new THREE.Matrix4().makeScale(0.24, 0.035, 1.45).setPosition(frente + 0.075, deportivo ? 0.16 : 0.21, 0),
       new THREE.Matrix4().makeScale(0.08, 0.13, 1.22).setPosition(-frente - 0.02, 0.44, 0),
       ...[-1, 1].map((lado) => new THREE.Matrix4().makeScale(0.19, 0.085, 0.16).setPosition(-0.58, deportivo ? 0.86 : 1, lado * 0.89)),
     ];
     const luz = (l: Forma["faros"][number]) => new THREE.Matrix4().makeScale(0.06, l.h, l.w).setPosition(l.x, l.y, l.z);
-    const faros = f.faros.map(luz);
+    const faros = deportivo ? [] : f.faros.map(luz);
+    const pilotos = deportivo ? [] : f.pilotos.map(luz);
     for (const lado of [-1, 1]) {
       // Faldones, tomas de aire y una firma de luz que dobla hacia el guardabarros.
       detalles.push(new THREE.Matrix4().makeScale(1.91, 0.065, 0.1).setPosition(0, 0.18, lado * 0.83));
       detalles.push(new THREE.Matrix4().makeScale(0.055, 0.078, 0.17).setPosition(frente, deportivo ? 0.275 : 0.43, lado * 0.54));
-      faros.push(new THREE.Matrix4().makeRotationZ(0.59).scale(new THREE.Vector3(0.22, 0.032, 0.065)).setPosition(frente + 0.075, deportivo ? 0.455 : 0.695, lado * 0.666));
+      if (deportivo) {
+        // Óptica barrida del 458. El proyector nace junto al capot y sube por el guardabarros.
+        const curva = [
+          [-2.18, 0.5, 0.64], [-2.025, 0.61, 0.73], [-1.825, 0.74, 0.8], [-1.54, 0.86, 0.83],
+        ];
+        for (let i = 1; i < curva.length; i++) {
+          const [x0, y0, z0] = curva[i - 1];
+          const [x, y, z] = curva[i];
+          const d = new THREE.Vector3(x - x0, y - y0, lado * (z - z0));
+          const largo = d.length();
+          const giro = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), d.normalize());
+          const centro = new THREE.Vector3((x0 + x) / 2, (y0 + y) / 2, lado * (z0 + z) / 2);
+          detalles.push(new THREE.Matrix4().compose(centro, giro, new THREE.Vector3(largo, 0.045, 0.2 / i)));
+          faros.push(new THREE.Matrix4().compose(centro.add(new THREE.Vector3(-0.018, 0.021, 0)), giro, new THREE.Vector3(largo * 0.87, 0.021, 0.105 / i)));
+        }
+        // Dos pilotos circulares sobre la cola alta. Los segmentos comparten lote con los sedanes del mismo color.
+        const pasos = liviana ? 10 : 20;
+        for (let k = 0; k < pasos; k++) {
+          const a = (k / pasos) * Math.PI * 2;
+          pilotos.push(new THREE.Matrix4().makeRotationX(a).scale(new THREE.Vector3(0.045, 0.031, 0.51 / pasos))
+            .setPosition(2.255, 0.71 + 0.075 * Math.cos(a), lado * 0.635 + 0.075 * Math.sin(a)));
+        }
+      } else {
+        faros.push(new THREE.Matrix4().makeRotationZ(0.59).scale(new THREE.Vector3(0.22, 0.032, 0.065)).setPosition(frente + 0.075, 0.695, lado * 0.666));
+      }
+    }
+    if (deportivo) {
+      for (let k = -1; k <= 1; k++) {
+        radios.push(new THREE.Matrix4().makeScale(0.145, 0.083, 0.083).setPosition(2.244, 0.442, k * 0.115));
+        detalles.push(new THREE.Matrix4().makeScale(0.015, 0.052, 0.052).setPosition(2.313, 0.442, k * 0.115));
+      }
     }
     return {
       forma: f,
@@ -196,10 +234,10 @@ function useFlota(modelo: ModeloAuto) {
       radios,
       detalles,
       faros,
-      pilotos: f.pilotos.map(luz),
+      pilotos,
       identidad: [new THREE.Matrix4()],
     };
-  }, [modelo]);
+  }, [modelo, liviana]);
 }
 
 function useMaterialesAutos() {
@@ -220,8 +258,8 @@ function useMaterialesAutos() {
   return m;
 }
 
-function FlotaModelo({ modelo, autos, sombra, mats }: { modelo: ModeloAuto; autos: AutoUbicado[]; sombra: boolean; mats: ReturnType<typeof useMaterialesAutos> }) {
-  const f = useFlota(modelo);
+function FlotaModelo({ modelo, autos, sombra, mats, liviana }: { modelo: ModeloAuto; autos: AutoUbicado[]; sombra: boolean; mats: ReturnType<typeof useMaterialesAutos>; liviana: boolean }) {
+  const f = useFlota(modelo, liviana);
   const colores = useMemo(() => autos.map((a) => a.color), [autos]);
   useEffect(
     () => () => {
@@ -249,14 +287,14 @@ function FlotaModelo({ modelo, autos, sombra, mats }: { modelo: ModeloAuto; auto
 }
 
 /** Todos los autos de una vista: un grupo instanciado por modelo. */
-export function Flota({ autos, sombra = false }: { autos: AutoUbicado[]; sombra?: boolean }) {
+export function Flota({ autos, sombra = false, liviana = false }: { autos: AutoUbicado[]; sombra?: boolean; liviana?: boolean }) {
   const mats = useMaterialesAutos();
   const ferraris = useMemo(() => autos.filter((a) => a.modelo === "ferrari"), [autos]);
   const sedanes = useMemo(() => autos.filter((a) => a.modelo === "sedan"), [autos]);
   return (
     <group>
-      <FlotaModelo modelo="ferrari" autos={ferraris} sombra={sombra} mats={mats} />
-      <FlotaModelo modelo="sedan" autos={sedanes} sombra={sombra} mats={mats} />
+      <FlotaModelo modelo="ferrari" autos={ferraris} sombra={sombra} mats={mats} liviana={liviana} />
+      <FlotaModelo modelo="sedan" autos={sedanes} sombra={sombra} mats={mats} liviana={liviana} />
     </group>
   );
 }
