@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import type { SlugPerfil } from "@/lib/marca";
 import type { ParteDelDia } from "@/lib/jarvis/parte";
 import { EVENTO_ASISTENTE, type Propuesta } from "@/lib/asistente/eventos";
+import { tomarBorrador } from "@/lib/cerebro/traspaso";
 import { guardarAbierto, guardarParteCache, guardarUltimaVisita, leerParteCache, leerParteCerrado, leerUltimaVisita } from "@/components/jarvis/almacen";
 import { OrbeVivo } from "@/components/jarvis/jv-orbe-vivo";
 import "./jarvis.css";
@@ -77,6 +78,13 @@ export function Jarvis({ slug, nombrePerfil }: { slug: SlugPerfil; nombrePerfil:
     guardarAbierto(true);
     if (texto) setPedido((p) => ({ texto, n: (p?.n ?? 0) + 1 }));
   }, []);
+
+  // 19/12: borrador del centro de trabajo (/perfiles#central). Solo lo toma el Jarvis del mismo negocio;
+  // queda escrito en la caja para revisarlo y nunca se envía solo.
+  useEffect(() => {
+    const b = tomarBorrador("Jarvis");
+    if (b && b.perfil === slug) abrir(b.texto);
+  }, [abrir, slug]);
 
   useEffect(() => {
     const alEvento = (e: Event) => abrir((e as CustomEvent<string | null>).detail);

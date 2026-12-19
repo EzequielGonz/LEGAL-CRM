@@ -302,11 +302,11 @@ function Resultados({ derivados, alTerminar }: { derivados: Agente[]; alTerminar
         <table className="w-full text-left text-xs">
           <thead>
             <tr className="text-slate-500">
-              <th className="py-1">Rol</th>
-              <th>Comercial /16</th>
-              <th>Naturalidad /14</th>
-              <th>Casos</th>
-              <th>Fallos críticos</th>
+              <th scope="col" className="py-1">Rol</th>
+              <th scope="col">Comercial /16</th>
+              <th scope="col">Naturalidad /14</th>
+              <th scope="col">Casos</th>
+              <th scope="col">Fallos críticos</th>
             </tr>
           </thead>
           <tbody>

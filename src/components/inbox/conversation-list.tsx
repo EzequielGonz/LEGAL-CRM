@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSondeo } from "@/lib/sondeo/use-sondeo";
 import { firmaDe } from "@/lib/sondeo/reglas";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { atencionDeLaLista } from "@/lib/inbox/vista-inicial";
+import { atencionDeLaLista, esVistaDeLaListaUnica } from "@/lib/inbox/vista-inicial";
 import { AreaBadge, PenalBadge } from "@/components/ui/badge";
 import { cuandoCorto, iniciales, previaLegible } from "@/lib/cartera";
 import { Pastilla } from "@/components/premium/pastilla";
@@ -54,6 +54,8 @@ const ATTENTION_LABEL: Record<string, string> = {
 /** Vistas rápidas de la lista (13/11: mismas definiciones que Hoy y la ficha, por el estado real del chat). */
 const VISTAS_RAPIDAS = [
   { v: "esperan", t: "Esperan tu respuesta" },
+  // 19/12 (auditoría, prioridad 5): la parte de «Esperan» que pidió hablar con alguien; la abre el aviso de Hoy.
+  { v: "piden_persona", t: "Piden hablar con alguien" },
   { v: "tomados", t: "Los atiende una persona" },
   { v: "todas", t: "Todas" },
 ] as const;
@@ -180,7 +182,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
             className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus-gold"
           />
         </form>
-        {/* Simple: los tres conjuntos de todos los días. Los filtros detallados, en Avanzado (se siguen aplicando).
+        {/* Simple: los conjuntos de todos los días (19/12: suma «Piden hablar con alguien»). Los filtros detallados, en Avanzado (se siguen aplicando).
             11/12: en una sola fila que se desliza de costado (antes ocupaban tres renglones), con «Más filtros» al final. */}
         <div role="group" aria-label="Vistas rápidas" className="cc-filtros-fila">
           {VISTAS_RAPIDAS.map((o) => (
@@ -266,6 +268,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
         >
           <option value="todas">Toda la atención</option>
           <option value="esperan">Esperan tu respuesta</option>
+          <option value="piden_persona">Piden hablar con alguien</option>
           <option value="tomados">Los atiende una persona</option>
           <option value="requiere_humano">Requiere atención humana</option>
           <option value="humano_en_curso">Atención humana en curso</option>
@@ -277,9 +280,15 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
       <div className="flex-1 overflow-y-auto">
         {/* 06/12 (revisión): la cifra «Esperan respuesta» cuenta también a quienes pidieron una persona y no tienen chat.
             Acá no aparecen (es una lista de chats): se avisa cuántos son y se enlaza la lista completa. */}
-        {atencion === "esperan" && sinChat > 0 && esSlugPerfil(perfil) ? (
+        {esVistaDeLaListaUnica(atencion) && sinChat > 0 && esSlugPerfil(perfil) ? (
           <p className="border-b border-slate-200 px-3 py-2 text-sm text-slate-800">
-            {sinChat === 1 ? "1 persona espera respuesta y no tiene chat." : `${sinChat.toLocaleString("es-AR")} personas esperan respuesta y no tienen chat.`}{" "}
+            {atencion === "piden_persona"
+              ? sinChat === 1
+                ? "1 persona pidió hablar con alguien y no tiene chat."
+                : `${sinChat.toLocaleString("es-AR")} personas pidieron hablar con alguien y no tienen chat.`
+              : sinChat === 1
+              ? "1 persona espera respuesta y no tiene chat."
+              : `${sinChat.toLocaleString("es-AR")} personas esperan respuesta y no tienen chat.`}{" "}
             <Link prefetch={false} href={enlaceEsperan(perfil, lista)} className="font-medium underline underline-offset-2">
               Ver la lista completa
             </Link>

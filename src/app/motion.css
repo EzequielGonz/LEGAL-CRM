@@ -6,8 +6,36 @@
    con «reducir movimiento» todo queda quieto. No cambia colores ni fondos.
    ===================================================================== */
 :root {
-  --m-ease: cubic-bezier(0.16, 1, 0.3, 1);
-  --m-ease-suave: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Movimiento (19/12, rescatado a mano de claude-panel/movimiento-aplicado-1212): una sola familia --mv-*.
+     Entrar frena al llegar (ease-out), salir acelera al irse (ease-in), sin rebotes (DUENO.md 12/12):
+     por eso no se trae el «resorte» con sobrepaso de esa rama. Solo transform y opacity. */
+  /* Duraciones */
+  --mv-instantaneo: 120ms;  /* presión, color al pasar, check, foco */
+  --mv-rapido: 160ms;       /* elevación, salidas, cartelitos */
+  --mv-base: 200ms;         /* filas, pestañas, menús, avisos */
+  --mv-lento: 240ms;        /* entrada de tarjetas, diálogos, cajones */
+  --mv-escena: 300ms;       /* barras, anillos y cifras que se llenan con un dato; tope del dueño: 300 ms (12/12) */
+  --mv-fundido: 120ms;      /* lo único que queda con «reducir movimiento» */
+  /* Curvas */
+  --mv-llega: cubic-bezier(0.16, 1, 0.3, 1);      /* entrar: frena al llegar */
+  --mv-suave: cubic-bezier(0.2, 0.8, 0.2, 1);     /* elevación y presión */
+  --mv-recorre: cubic-bezier(0.65, 0, 0.35, 1);   /* ir de A a B en pantalla: indicador */
+  --mv-se-va: cubic-bezier(0.4, 0, 1, 1);         /* salir: acelera al irse */
+  /* Distancias */
+  --mv-micro: 2px;
+  --mv-corta: 6px;
+  --mv-media: 8px;
+  /* Presión (escala al tocar; nada arranca de scale(0)) */
+  --mv-presion: 0.97;
+  --mv-presion-tarjeta: 0.985;
+  --mv-desde-modal: 0.96;
+  /* Pasos del escalonado: la cascada completa dura menos de 400 ms */
+  --mv-paso: 30ms;
+  --mv-paso-fila: 20ms;
+  --mv-paso-barra: 60ms;
+
+  --m-ease: var(--mv-llega);
+  --m-ease-suave: var(--mv-suave);
   --m-sombra-reposo: 0 1px 2px rgb(15 23 42 / 0.06), 0 4px 12px -6px rgb(15 23 42 / 0.16);
   --m-sombra-alta: 0 1px 2px rgb(15 23 42 / 0.08), 0 8px 18px -8px rgb(15 23 42 / 0.22), 0 22px 44px -22px rgb(15 23 42 / 0.3);
   --m-foco: rgb(var(--c-gold-600));
@@ -20,6 +48,32 @@ html[data-modo="oscuro"] {
   --m-foco: rgb(var(--c-gold-400, 253 140 63));
   --m-sk-base: rgb(255 255 255 / 0.05);
   --m-sk-brillo: rgb(255 255 255 / 0.09);
+}
+
+/* Los tokens de movimiento de las otras hojas apuntan a los --mv-*. `html:root` pesa más que `:root`,
+   así gana aunque vivo.css y retoque.css carguen después. */
+html:root {
+  --d-curva: var(--mv-llega);
+  --d-curva-suave: var(--mv-suave);
+  --vv-suave: var(--mv-llega);
+  --vv-resorte: var(--mv-llega);
+  --pm-ease-expo: var(--mv-llega);
+  --d-t-rapido: var(--mv-rapido);
+  --pm-t-rapido: var(--mv-rapido);
+  --d-t-medio: var(--mv-base);
+  --d-t-lento: var(--mv-lento);
+  --pm-t-aparecer: var(--mv-lento);
+  --pm-t-anillo: var(--mv-escena);
+  --d-escalon: var(--mv-paso);
+}
+/* Con «reducir movimiento» no hay distancias, presión ni escalonado; lo que dura queda en un fundido corto. */
+@media (prefers-reduced-motion: reduce) {
+  html:root {
+    --mv-micro: 0px; --mv-corta: 0px; --mv-media: 0px;
+    --mv-presion: 1; --mv-presion-tarjeta: 1; --mv-desde-modal: 1;
+    --mv-base: var(--mv-fundido); --mv-lento: var(--mv-fundido); --mv-escena: 0ms;
+    --mv-paso: 0ms; --mv-paso-fila: 0ms; --mv-paso-barra: 0ms;
+  }
 }
 
 @keyframes m-pagina-entra {
@@ -73,12 +127,15 @@ html[data-modo="oscuro"] {
 @media (prefers-reduced-motion: no-preference) {
   :is(.btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm, .pm-boton, .chip-filtro, .chip-estado, .pestana, .menu-item):not(:disabled) {
     transition-property: color, background-color, border-color, box-shadow, translate, scale, filter, transform, opacity;
-    transition-duration: 160ms;
+    transition-duration: var(--mv-rapido);
     transition-timing-function: var(--m-ease);
   }
-  :is(.btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm, .pm-boton, .chip-filtro, .chip-estado, .pestana):active:not(:disabled),
+  :is(.btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm, .pm-boton, .chip-filtro, .chip-estado, .pestana):active:not(:disabled) {
+    scale: var(--mv-presion);
+    translate: 0 0;
+  }
   :is(a.d-tarjeta, .d-tarjeta--enlace, .tarjeta-luz, .tarjeta-perfil-tel):active {
-    scale: 0.98;
+    scale: var(--mv-presion-tarjeta);
     translate: 0 0;
   }
 }
@@ -237,7 +294,7 @@ main#contenido :is(h1, h2, h3, .d-titulo) { font-feature-settings: "ss01", "cv11
 /* Campos con relieve hundido y anillo de foco de 3 px (además del contorno AA). */
 :is(main#contenido, .modo-telefono, [role="dialog"]) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), select, textarea):not(.pin-campo):not(.cc-campo) {
   box-shadow: var(--sh-hundido);
-  transition: border-color 160ms var(--m-ease), box-shadow 160ms var(--m-ease);
+  transition: border-color var(--mv-rapido) var(--m-ease), box-shadow var(--mv-rapido) var(--m-ease);
 }
 :is(main#contenido, .modo-telefono, [role="dialog"]) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), select, textarea):not(.pin-campo):not(.cc-campo):focus {
   box-shadow: var(--sh-hundido), 0 0 0 3px rgb(var(--c-gold-500) / 0.22);
@@ -250,7 +307,7 @@ main#contenido :is(h1, h2, h3, .d-titulo) { font-feature-settings: "ss01", "cv11
 @keyframes m-velo { from { opacity: 0; } to { opacity: 1; } }
 
 @media (prefers-reduced-motion: no-preference) {
-  :is([role="dialog"], [role="menu"], [role="listbox"], dialog[open], #menu-perfil, .menu-flotante):not([data-sin-entrada]) { animation: m-pop 200ms var(--m-ease) backwards; }
+  :is([role="dialog"], [role="menu"], [role="listbox"], dialog[open], #menu-perfil, .menu-flotante):not([data-sin-entrada]) { animation: m-pop var(--mv-base) var(--m-ease) backwards; }
 
   /* ------------------------------------------- listas */
   /* 11/12 · revisión Emil #10: una sola entrada de 170 ms, sin escalonado y solo en la primera carga de la
@@ -263,7 +320,7 @@ main#contenido :is(h1, h2, h3, .d-titulo) { font-feature-settings: "ss01", "cv11
   .pestana { transition-property: color, background-color, box-shadow, translate; }
   .pestana[aria-current="page"] { box-shadow: var(--sh-brillo), var(--sh-1); }
   /* Menú lateral y barra inferior: el ícono responde al tocar. */
-  .menu-item svg, .barra-inferior-item svg { transition: transform 200ms var(--m-ease), color 160ms; }
+  .menu-item svg, .barra-inferior-item svg { transition: transform var(--mv-base) var(--m-ease), color var(--mv-rapido); }
   .menu-item:hover svg, .barra-inferior-item:hover svg { transform: translateX(1px) scale(1.06); }
   .barra-inferior-item:active svg { transform: scale(0.92); }
   .menu-item:active { scale: 0.985; }

@@ -220,14 +220,14 @@ export default async function ProspectosPage(props: { searchParams: Promise<Para
         <table className="w-full text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs font-semibold text-slate-700">
             <tr>
-              <th className="px-4 py-3">Nombre</th>
-              <th className="px-4 py-3">Teléfono</th>
-              <th className="px-4 py-3">Área</th>
-              <th className="solo-simple px-4 py-3">Qué pasa</th>
-              <th className="solo-avanzado px-4 py-3">Contacto</th>
-              <th className="solo-avanzado px-4 py-3">Captación</th>
-              <th className="solo-avanzado px-4 py-3">Atención</th>
-              <th className="px-4 py-3">Fecha</th>
+              <th scope="col" className="px-4 py-3">Nombre</th>
+              <th scope="col" className="px-4 py-3">Teléfono</th>
+              <th scope="col" className="px-4 py-3">Área</th>
+              <th scope="col" className="solo-simple px-4 py-3">Qué pasa</th>
+              <th scope="col" className="solo-avanzado px-4 py-3">Contacto</th>
+              <th scope="col" className="solo-avanzado px-4 py-3">Captación</th>
+              <th scope="col" className="solo-avanzado px-4 py-3">Atención</th>
+              <th scope="col" className="px-4 py-3">Fecha</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">

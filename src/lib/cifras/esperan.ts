@@ -145,6 +145,15 @@ export function sinChat(lista: Pick<PersonaQueEspera, "conversationId">[] | null
   return lista ? lista.filter((p) => !p.conversationId).length : null;
 }
 
+/**
+ * De la lista única, solo quienes pidieron hablar con una persona (19/12, prioridad 5 de la auditoría del 16/12).
+ * Pura. Es la misma cuenta que «Pidieron una persona» en Hoy (`cifrasDeEspera`) y la misma lista que abre
+ * Chats con «Piden hablar con alguien»: una sola definición para la cifra y para la lista. null = no se pudo leer.
+ */
+export function soloPidieronPersona<T extends Pick<PersonaQueEspera, "motivos">>(lista: T[] | null): T[] | null {
+  return lista ? lista.filter((p) => p.motivos.includes("pidio_persona")) : null;
+}
+
 /** Etiqueta corta del motivo, para la lista. */
 export function etiquetaDeEspera(p: Pick<PersonaQueEspera, "motivos">): string {
   const escribio = p.motivos.includes("te_escribio");

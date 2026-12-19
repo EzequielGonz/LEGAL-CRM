@@ -236,6 +236,12 @@ export class RedSimulada {
       const wamid = `wamid.PRUEBA.${this.contador}.${randomUUID()}`;
       return json(200, { messaging_product: "whatsapp", contacts: [{ input: body.to, wa_id: body.to }], messages: [{ id: wamid }] });
     }
+    // 19/12: estado de la línea (las campañas lo consultan antes de enviar): número conectado y en verde.
+    const numero = url.pathname.match(/^\/v21\.0\/(\d+)$/);
+    if (numero && method === "GET" && url.searchParams.get("fields")?.includes("quality_rating")) {
+      if (!headers.get("authorization")?.startsWith("Bearer ")) return json(401, { error: { message: "Falta el token", code: 190 } });
+      return json(200, { id: numero[1], display_phone_number: "+54 11 0000-0000", verified_name: "Línea de prueba", status: "CONNECTED", code_verification_status: "VERIFIED", quality_rating: "GREEN", name_status: "APPROVED" });
+    }
     const media = url.pathname.match(/^\/v21\.0\/([A-Za-z0-9._-]+)$/);
     if (media && method === "GET") {
       const m = this.medios.get(decodeURIComponent(media[1]));

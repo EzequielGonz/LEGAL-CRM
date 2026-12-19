@@ -11,6 +11,8 @@
  * Celular primero: una columna y la lista en un cajón.
  */
 import { clasesBoton } from "@/components/premium/boton";
+import { useDialogo } from "@/components/ui/use-dialogo";
+import { tomarBorrador } from "@/lib/cerebro/traspaso";
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ESFUERZOS, NOMBRE_ESFUERZO, type Esfuerzo } from "@/lib/claude/modelos";
 import { usdCorto } from "@/lib/claude/precios";
@@ -227,6 +229,9 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
   const [dictando, setDictando] = useState(false);
   const [voz, setVoz] = useState({ dictado: false, lectura: false });
   const [ayuda, setAyuda] = useState(false);
+  const cerrarAyuda = useCallback(() => setAyuda(false), []);
+  // Trampa de foco, Escape y foco de vuelta al disparador (WCAG 2.4.3).
+  const dialogoAyudaRef = useDialogo<HTMLDivElement>(ayuda, cerrarAyuda, { enfocarPrimero: true });
   const [plantillasAbiertas, setPlantillasAbiertas] = useState(false);
   const [plantillas, setPlantillas] = useState<Plantilla[]>([]);
   const [alFinal, setAlFinal] = useState(true);
@@ -259,6 +264,17 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
   const pendienteAdjuntar = useRef(false);
   // Inicio, perfiles y pestañas (12/12).
   const [perfil, setPerfil] = useState<PerfilClaude>(null);
+  // 19/12: borrador del centro de trabajo (/perfiles#central). Llega con su negocio, queda en la caja para
+  // revisarlo y nunca se envía solo. Va antes de leer el perfil guardado para que gane el del borrador.
+  useEffect(() => {
+    const borrador = tomarBorrador("Claude");
+    if (!borrador) return;
+    tocado.current = true;
+    setVista("chat");
+    setPerfil(borrador.perfil);
+    setTexto(borrador.texto);
+    window.setTimeout(() => entrada.current?.focus(), 60);
+  }, []);
   const [pestanas, setPestanas] = useState<PestanaGuardada[]>([]);
   const [estadosPestana, setEstadosPestana] = useState<Record<string, EstadoPestana>>({});
   const [actividadAgente, setActividadAgente] = useState({ trabajando: false, pendientes: 0 });
@@ -275,7 +291,7 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
     setFecha(fechaLarga(new Date()));
     try {
       const pf = localStorage.getItem(PERFIL);
-      if (PERFILES_CLAUDE.some((x) => x.slug === pf)) setPerfil(pf as PerfilClaude);
+      if (!tocado.current && PERFILES_CLAUDE.some((x) => x.slug === pf)) setPerfil(pf as PerfilClaude);
       setPestanas(leerPestanas(JSON.parse(localStorage.getItem(PESTANAS) ?? "[]")));
     } catch {
       /* nada guardado */
@@ -1743,6 +1759,8 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
                     type="button"
                     role="menuitem"
                     onClick={() => {
+                      // El menú se desmonta al cerrarse: el foco pasa antes a «Más opciones» para que el diálogo lo devuelva ahí al cerrar.
+                      botonMas.current?.focus();
                       setMenuCab(false);
                       setAyuda(true);
                     }}
@@ -1899,7 +1917,7 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
 
       {ayuda ? (
         <div className="cl-modal-fondo" onClick={() => setAyuda(false)}>
-          <div className="cl-modal" role="dialog" aria-modal="true" aria-labelledby="cl-ayuda-t" onClick={(e) => e.stopPropagation()}>
+          <div ref={dialogoAyudaRef} tabIndex={-1} className="cl-modal" role="dialog" aria-modal="true" aria-labelledby="cl-ayuda-t" onClick={(e) => e.stopPropagation()}>
             <h2 id="cl-ayuda-t" className="cl-modal-titulo">
               Atajos del teclado
             </h2>
@@ -1913,7 +1931,7 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
                 </div>
               ))}
             </dl>
-            <button type="button" className={clasesBoton("primario")} autoFocus onClick={() => setAyuda(false)}>
+            <button type="button" className={clasesBoton("primario")} onClick={() => setAyuda(false)}>
               Cerrar
             </button>
           </div>

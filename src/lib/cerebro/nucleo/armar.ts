@@ -11,14 +11,20 @@
  * 4 lo aprendido · 5 lo que hizo cada uno (bitácora) · 6 cifras del panel por rubro · 7 mapa.
  * Si no entra todo, se recorta desde el final; las órdenes entran siempre.
  *
+ * Cifras (19/12, auditoría de Gemini en la Oficina del 16/12): el lugar de las cifras queda
+ * reservado y, si no alcanza, se achica parejo el renglón de cada rubro (mismo formato para los
+ * cuatro). Antes se cortaba al final y Autos y Marketing quedaban afuera. Lo esencial (envíos,
+ * captados y citas) guarda la semana anterior mientras entre, y el título dice si la trae.
+ *
  * Reglas: con `perfil`, solo ese rubro (renglones de otros rubros afuera, lo aprendido y la
  * bitácora de ese rubro y lo general, y las cifras de ese perfil). Sin datos personales (se
- * tapan) y sin renglones que parezcan claves (se sacan).
+ * tapan) y sin renglones que parezcan claves (se sacan). Las cifras no se tapan: son números y
+ * nombres fijos, y el tapado las confundía con teléfonos.
  */
 import { taparDatosPersonales } from "@/lib/bandeja-claude";
 import { pareceSecreto } from "@/lib/cerebro/conocimiento";
 import { ETIQUETA_RUBRO } from "@/lib/cerebro/contenido";
-import { CIFRAS_SEMANA, type CifrasPerfilSemana } from "@/lib/asistente/semana-reglas";
+import { CIFRAS_SEMANA, type CifrasPerfilSemana, type ClaveSemana } from "@/lib/asistente/semana-reglas";
 import { filtrarAprendidoPorRubro, perfilDeRubro, rubrosNombrados } from "@/lib/jarvis/alcance";
 import { RUBRO_IDS } from "@/lib/rubros";
 import type { SlugPerfil } from "@/lib/marca";
@@ -36,6 +42,17 @@ export const TITULO_BLOQUE: Record<BloqueId, string> = {
   cifras: "Cifras del panel por rubro (semana en curso; entre paréntesis, la anterior)",
   mapa: "Mapa del código",
 };
+
+/** Comienzo común del título de cifras: sirve para encontrar el bloque en el texto armado. */
+export const PREFIJO_TITULO_CIFRAS = "Cifras del panel por rubro";
+
+/** Título de cifras cuando el formato que entró no lleva la semana anterior (no promete paréntesis que no están). */
+export const TITULO_CIFRAS_SIN_ANTERIOR = `${PREFIJO_TITULO_CIFRAS} (semana en curso)`;
+
+/** El título de cifras que corresponde al formato usado. Pura. */
+export function tituloCifras(antes: boolean): string {
+  return antes ? TITULO_BLOQUE.cifras : TITULO_CIFRAS_SIN_ANTERIOR;
+}
 
 /** Tope total por pieza (caracteres). Se puede bajar con `limite`. */
 export const LIMITE_POR_PIEZA: Record<Pieza, number> = {
@@ -110,6 +127,9 @@ export interface NucleoArmado {
   /** Bloques que no entraron (sin datos o sin lugar). */
   faltan: BloqueId[];
 }
+
+/** Lugar mínimo para que un bloque (salvo las órdenes) valga la pena. */
+const MINIMO_BLOQUE = 160;
 
 /** Tope efectivo: el pedido (entre el piso y el techo) o el de la pieza. Pura. */
 export function limiteEfectivo(para: Pieza, limite?: number | null): number {
@@ -200,15 +220,84 @@ export function lineasAprendido(items: readonly AprendidoNucleo[], perfil: SlugP
 
 const valor = (n: number | null) => (n === null ? "s/d" : String(n));
 
-/** Renglón de cifras de un perfil: «VITA: enviados 120 (100) · respondieron 30 (28) · …». Pura. */
-export function lineaCifras(perfil: SlugPerfil, cifras: CifrasPerfilSemana): string {
-  const partes = CIFRAS_SEMANA.map(({ clave, titulo }) => {
-    const c = cifras[clave];
-    if (!c) return null;
-    const antes = c.anterior === null ? "" : ` (${valor(c.anterior)})`;
-    return `${titulo.toLowerCase()} ${valor(c.actual)}${antes}`;
-  }).filter(Boolean);
+/** Cifras de un perfil, como llegan del resumen de la semana. */
+export interface CifrasDePerfil {
+  perfil: SlugPerfil;
+  cifras: CifrasPerfilSemana;
+}
+
+/** Cómo se escribe el renglón de cifras de un rubro: qué cifras, con qué nombre y si va la semana anterior. */
+export interface FormatoCifras {
+  claves: readonly ClaveSemana[];
+  corto: boolean;
+  antes: boolean;
+}
+
+/** Nombres cortos de cada cifra, para cuando hay que achicar. */
+export const NOMBRE_CORTO_CIFRA: Record<ClaveSemana, string> = {
+  enviados: "enviados",
+  respondieron: "respondieron",
+  captados: "captados",
+  citas: "citas",
+  derivados: "derivados",
+  campanas: "campañas",
+  piden: "piden persona",
+};
+
+const TODAS_LAS_CIFRAS: readonly ClaveSemana[] = CIFRAS_SEMANA.map((c) => c.clave);
+
+/** Lo esencial de cada rubro: lo último que se saca. */
+export const CIFRAS_ESENCIALES: readonly ClaveSemana[] = ["enviados", "captados", "citas"];
+
+/**
+ * Formatos del renglón de cifras, en orden de preferencia (del más completo al más chico). Antes
+ * de perder la semana anterior se sacan las cifras menos importantes: lo esencial (envíos,
+ * captados y citas) conserva la comparación mientras entre. El último deja lo esencial sin la
+ * semana anterior. Todos los rubros usan siempre el mismo formato.
+ */
+export const FORMATOS_CIFRAS: readonly FormatoCifras[] = [
+  { claves: TODAS_LAS_CIFRAS, corto: false, antes: true },
+  { claves: TODAS_LAS_CIFRAS, corto: true, antes: true },
+  { claves: ["enviados", "respondieron", "captados", "citas", "derivados"], corto: true, antes: true },
+  { claves: CIFRAS_ESENCIALES, corto: true, antes: true },
+  { claves: CIFRAS_ESENCIALES, corto: true, antes: false },
+];
+
+/** Renglón de cifras de un perfil: «VITA: mensajes enviados 120 (100) · personas que respondieron 30 (28) · …». Pura. */
+export function lineaCifras(perfil: SlugPerfil, cifras: CifrasPerfilSemana, formato: FormatoCifras = FORMATOS_CIFRAS[0]): string {
+  const partes = formato.claves
+    .map((clave) => {
+      const c = cifras[clave];
+      if (!c) return null;
+      const nombre = formato.corto ? NOMBRE_CORTO_CIFRA[clave] : (CIFRAS_SEMANA.find((x) => x.clave === clave)?.titulo ?? clave).toLowerCase();
+      // Si el formato lleva la semana anterior, la llevan todos los rubros: sin dato, «(s/d)» (misma estructura para los cuatro).
+      const antes = formato.antes ? ` (${valor(c.anterior)})` : "";
+      return `${nombre} ${valor(c.actual)}${antes}`;
+    })
+    .filter(Boolean);
   return `- ${ETIQUETA_RUBRO[perfil]}: ${partes.join(" · ")}`;
+}
+
+/** Las cifras que corresponden al pedido: con perfil, solo ese rubro; sin perfil, los cuatro. Pura. */
+export function cifrasDelPedido(f: FuentesNucleo, perfil: SlugPerfil | null): CifrasDePerfil[] {
+  return (f.cifras ?? []).filter((c) => !perfil || c.perfil === perfil);
+}
+
+/**
+ * Bloque de cifras con tope, sin dejar rubros afuera: usa el formato más completo que entra
+ * entero para todos; si ni el más chico entra, acorta cada renglón por igual (cada rubro recibe
+ * la misma parte). Nunca corta al final de la lista. `antes` dice si los renglones llevan la
+ * semana anterior (para elegir el título). Pura y estable.
+ */
+export function cifrasConTope(cifras: readonly CifrasDePerfil[], tope: number): { texto: string; recortado: boolean; antes: boolean } {
+  if (!cifras.length || tope <= 0) return { texto: "", recortado: cifras.length > 0, antes: false };
+  for (let i = 0; i < FORMATOS_CIFRAS.length; i++) {
+    const texto = cifras.map((c) => lineaCifras(c.perfil, c.cifras, FORMATOS_CIFRAS[i])).join("\n");
+    if (texto.length <= tope) return { texto, recortado: i > 0, antes: FORMATOS_CIFRAS[i].antes };
+  }
+  const porRenglon = Math.max(1, Math.floor((tope - (cifras.length - 1)) / cifras.length));
+  const ultimo = FORMATOS_CIFRAS[FORMATOS_CIFRAS.length - 1];
+  return { texto: cifras.map((c) => cortar(lineaCifras(c.perfil, c.cifras, ultimo), porRenglon)).join("\n"), recortado: true, antes: ultimo.antes };
 }
 
 /** Puntero al mapa del código (qué hay y cómo buscarlo). Pura. */
@@ -225,7 +314,7 @@ export function textoMapa(m: MapaNucleo): string {
 /** Texto crudo de cada bloque (antes del tope), ya filtrado por rubro y limpio. Pura. */
 export function textosDeBloques(f: FuentesNucleo, perfil: SlugPerfil | null): Record<BloqueId, string> {
   const md = (t: string | null) => (t ? limpiarBloque(filtrarLineasPorRubro(sinEncabezado(t), perfil)) : "");
-  const cifras = (f.cifras ?? []).filter((c) => !perfil || c.perfil === perfil).map((c) => lineaCifras(c.perfil, c.cifras));
+  const cifras = cifrasDelPedido(f, perfil).map((c) => lineaCifras(c.perfil, c.cifras));
   return {
     ordenes: md(f.ordenes),
     dueno: md(f.dueno),
@@ -233,7 +322,9 @@ export function textosDeBloques(f: FuentesNucleo, perfil: SlugPerfil | null): Re
     // Lo general (sin rubro) también pasa por el filtro de renglones: si nombra otro rubro, no entra.
     aprendido: limpiarBloque(filtrarLineasPorRubro(lineasAprendido(f.aprendido, perfil).join("\n"), perfil)),
     bitacora: limpiarBloque(filtrarLineasPorRubro(filtrarBitacoraPorRubro(f.bitacora, perfil).map((e) => lineaDeBitacora(e)).join("\n"), perfil)),
-    cifras: limpiarBloque(cifras.join("\n")),
+    // Las cifras se arman solo con números y nombres fijos: no pueden traer datos de personas. No pasan por el tapado,
+    // que confundía «enviados 1950 (1850)» con un teléfono y dejaba «enviados •••)».
+    cifras: cifras.join("\n"),
     mapa: f.mapa ? textoMapa(f.mapa) : "",
   };
 }
@@ -264,6 +355,10 @@ export function armarNucleo(f: FuentesNucleo, pedido: PedidoNucleo): NucleoArmad
   // El lugar de los bloques que vienen vacíos se reparte entre los que tienen algo (las órdenes, primero que nadie, ganan renglones más largos).
   const suma = BLOQUES.filter((id) => textos[id].trim() && reparto[id] > 0).reduce((t, id) => t + reparto[id], 0);
   const factor = suma > 0 && suma < 1 ? 1 / suma : 1;
+  const parteDe = (id: BloqueId) => Math.floor(limite * reparto[id] * factor);
+  // Las cifras tienen su lugar guardado: los bloques de antes no se lo comen (si no, los últimos rubros quedaban afuera).
+  const reservaCifras = textos.cifras.trim() !== "" && parteDe("cifras") >= MINIMO_BLOQUE ? parteDe("cifras") + `### ${TITULO_BLOQUE.cifras}`.length + 3 : 0;
+  const cifras = cifrasDelPedido(f, perfil);
   for (const id of BLOQUES) {
     const crudo = textos[id].trim();
     if (!crudo) {
@@ -271,19 +366,28 @@ export function armarNucleo(f: FuentesNucleo, pedido: PedidoNucleo): NucleoArmad
       continue;
     }
     const titulo = `### ${TITULO_BLOQUE[id]}`;
-    const disponible = limite - usado - titulo.length - 3;
-    const tope = Math.min(Math.floor(limite * reparto[id] * factor), disponible);
+    const antesDeCifras = BLOQUES.indexOf(id) < BLOQUES.indexOf("cifras");
+    const disponible = limite - usado - titulo.length - 3 - (antesDeCifras ? reservaCifras : 0);
+    const tope = Math.min(parteDe(id), disponible);
     // Las órdenes entran siempre; los demás, solo si queda lugar para algo útil.
-    if (reparto[id] <= 0 || tope < (id === "ordenes" ? 1 : 160)) {
+    if (reparto[id] <= 0 || tope < (id === "ordenes" ? 1 : MINIMO_BLOQUE)) {
       faltan.push(id);
       continue;
     }
-    const { texto, recortado } = id === "bitacora" || id === "aprendido" || id === "cifras" ? listaConTope(crudo, tope) : compactar(crudo, tope);
+    const armado =
+      id === "cifras"
+        ? cifrasConTope(cifras, tope)
+        : id === "bitacora" || id === "aprendido"
+          ? listaConTope(crudo, tope)
+          : compactar(crudo, tope);
+    const { texto, recortado } = armado;
     if (!texto) {
       faltan.push(id);
       continue;
     }
-    const bloque = `${titulo}\n${texto}`;
+    // El título de cifras dice lo que hay: sin semana anterior, no promete paréntesis (nunca es más largo que el reservado).
+    const encabezadoBloque = id === "cifras" ? `### ${tituloCifras(Boolean((armado as { antes?: boolean }).antes))}` : titulo;
+    const bloque = `${encabezadoBloque}\n${texto}`;
     partes.push(bloque);
     usado += bloque.length + 2;
     bloques.push({ id, caracteres: texto.length, recortado });

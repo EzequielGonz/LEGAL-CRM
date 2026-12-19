@@ -745,7 +745,7 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
     };
   }
   // Orden 22: Jarvis toma su contexto del núcleo común del Cerebro (con «Este perfil», solo ese rubro).
-  sistemaJarvis = [sistemaJarvis, await contextoDelCerebro({ para: "jarvis", perfil: alcance.tipo === "perfil" ? alcance.perfil : null })].filter(Boolean).join("\n\n");
+  sistemaJarvis = [sistemaJarvis, await contextoDelCerebro({ para: "jarvis", consulta: mensajes.at(-1)?.texto, perfil: alcance.tipo === "perfil" ? alcance.perfil : null })].filter(Boolean).join("\n\n");
 
   const uso: UsoModelo = { entrada: 0, salida: 0, razonamiento: 0, llamadas: 0 };
   const usadas = new Set<string>();

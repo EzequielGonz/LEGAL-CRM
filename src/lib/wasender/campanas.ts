@@ -147,16 +147,19 @@ export function clasificarFallaWasender(err: unknown): SendFailure {
   return { kind: "incierto", code: null, httpStatus: null, certainNotSent: false, detail };
 }
 
-/** Texto corto para el panel, con las palabras de Wasender (no de Meta). */
+/**
+ * Texto corto para el panel, con las palabras de Wasender (no de Meta). Dice qué pasó, no qué pasa después:
+ * eso lo agrega quien decide el destino (campaña, seguimiento o segundo intento), para que no se contradigan.
+ */
 export function notaFallaWasender(f: SendFailure): string {
   const http = f.httpStatus ? ` (HTTP ${f.httpStatus})` : "";
   switch (f.kind) {
     case "contacto":
       return `Wasender no pudo entregarle a este destinatario${http}: ${f.detail}`;
     case "cuenta":
-      return `La línea de Wasender no puede enviar${http}: ${f.detail} El envío quedó pendiente.`;
+      return `La línea de Wasender no puede enviar${http}: ${f.detail}`;
     case "transitorio":
-      return `Wasender pidió esperar antes de seguir${http}. El envío quedó pendiente.`;
+      return `Wasender pidió esperar antes de seguir${http}.`;
     case "incierto":
       return `No se sabe si Wasender aceptó el mensaje${http}: queda para revisión y no se reenvía solo.`;
     default:

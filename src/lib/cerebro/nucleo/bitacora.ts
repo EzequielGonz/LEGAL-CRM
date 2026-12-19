@@ -164,6 +164,14 @@ export function faltaLaTabla(error: { code?: string | null; message?: string | n
   return /cerebro_bitacora/.test(error.message ?? "") && /(does not exist|not find|no existe|schema cache)/i.test(error.message ?? "");
 }
 
+/**
+ * ¿El error dice que esa anotación ya estaba? (19/12) Pasa con las referencias únicas del índice
+ * de la migración 0716 (acciones del chat): repetir el pedido no anota dos veces. Pura.
+ */
+export function esAnotacionRepetida(error: { code?: string | null } | null | undefined): boolean {
+  return error?.code === "23505";
+}
+
 export const AVISO_SIN_BITACORA = "La bitácora común todavía no está en la base: falta aplicar la migración 0709 (la aplican los dueños). Mientras tanto no se anota nada y todo sigue andando.";
 
 /** «4 pasos: leer_archivo ×2, escribir_archivo» a partir de las herramientas usadas. Pura. */

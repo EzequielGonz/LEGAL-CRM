@@ -570,3 +570,47 @@ test("corrección 3: el planificador recorre todas las páginas, con el tope de 
   await planFollowups({ now: art("2026-11-25", 10, 31), limit: 1, maxPages: 1 });
   assert.equal((await tareas(e.opp)).length, 1);
 });
+
+test("antibucle (16/12 y 19/12): plantilla rechazada, cuenta bloqueada y falla temporal repetida quedan «fallida» y no se reenvían solas", async () => {
+  const rechazo = (status: number, code: number, message: string) => ({ status, body: { error: { code, message } } });
+  // La prueba de activar y apagar deja el seguimiento activo desde hoy (fecha real): se vuelve a la fecha de las pruebas.
+  await ok(db().from("rubros").update({ followup_enabled_since: "2026-10-01T03:00:00Z" }).eq("id", MARKETING), "activar seguimiento");
+  const plantillaRechazada = await interrumpida(art("2026-12-01", 11, 0), { nombre: "Mora" });
+  const cuentaBloqueada = await interrumpida(art("2026-12-01", 11, 10), { nombre: "Nico" });
+  const temporal = await interrumpida(art("2026-12-01", 11, 20), { nombre: "Olga" });
+  await planFollowups({ now: art("2026-12-01", 11, 30) });
+  red.responder(plantillaRechazada.phone, rechazo(400, 132001, "Template name does not exist in the translation"));
+  red.responder(cuentaBloqueada.phone, rechazo(400, 131031, "Business account has been locked"));
+  const limite = rechazo(429, 130429, "Rate limit hit");
+  red.responder(temporal.phone, limite, limite, limite);
+
+  const hora = Math.max(...(await Promise.all([plantillaRechazada, cuentaBloqueada, temporal].map(async (c) => Date.parse((await tareas(c.opp))[0].scheduled_at)))));
+  // Cuatro latidos seguidos (antes, la plantilla rechazada y la cuenta volvían a «pendiente» y salían en cada uno).
+  for (const minuto of [1, 2, 3, 4]) await runDueFollowups({ now: new Date(hora + minuto * 60_000), max: 50 });
+
+  const [tp] = await tareas(plantillaRechazada.opp);
+  assert.equal(tp.status, "fallida", "estado final: no «a_revisar», que es lo incierto");
+  assert.match(tp.status_reason, /rechazó la plantilla \(código 132001\)\. No se reintenta solo/);
+  assert.equal(red.enviosA(plantillaRechazada.phone).length, 1, "un solo llamado a Meta");
+
+  const [tc] = await tareas(cuentaBloqueada.opp);
+  assert.equal(tc.status, "fallida");
+  assert.match(tc.status_reason, /línea o la cuenta \(código 131031\)\. No se reintenta solo: revisá la línea/);
+  assert.equal(red.enviosA(cuentaBloqueada.phone).length, 1, "con la cuenta bloqueada no se martilla a Meta");
+
+  const [tt] = await tareas(temporal.opp);
+  assert.equal(tt.status, "fallida");
+  assert.equal(tt.attempts, 2);
+  assert.match(tt.status_reason, /límite de 2 intentos: no se reintenta solo/);
+  assert.equal(red.enviosA(temporal.phone).length, 2, "el envío original y un solo reintento");
+
+  // Ninguna ocupa el lugar de «salió o pudo salir» de ese contacto.
+  for (const t of [tp, tc, tt]) assert.equal(t.sent_at, null);
+
+  // Solo una persona la vuelve a la cola, y sin la advertencia de doble envío (Meta confirmó que no salió).
+  const res = await revisarTarea(json({ action: "reintentar" }, "PATCH"), { params: { id: tp.id } });
+  assert.equal(res.status, 200);
+  const [despues] = await tareas(plantillaRechazada.opp);
+  assert.equal(despues.status, "programada");
+  assert.equal(despues.status_reason, "Reintento pedido desde el panel");
+});

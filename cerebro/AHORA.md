@@ -5,6 +5,13 @@ actualizado: 2026-12-11
 
 # Ahora: cada frente
 
+**19/12 16:40 UTC — sesión nueva retomó (traspaso `cerebro/traspaso-sesion-2026-12-19-c.md`).** Rama `claude/laughing-gates-d39826` (PR 118). En curso:
+- Codex relanzado en la PC con la orden 25 (exigencias de diseño de su chat sumadas a `.codex-tarea.md`; referencias Lit Room y Night Garden + Office Designer en `.referencias`; devuelve `codex-referencias-usadas.md`). Lanzador `C:\Users\kevin\codex-orden25.cmd` (con `< NUL`, si no Codex espera entrada).
+- Workflows: `fix/ordenes-23-24-1912` (131049 sin freno, reintento a los 4 días; tope 100 por perfil), `fix/base-t0-t1-1912` (T0+T1) y `fix/diseno-verificado-1912` (diseño fuera de la zona de Codex), cada uno con revisor.
+- OpenCode (Nemotron) verifica T2 y T3 → `C:\Users\kevin\opencode-informes\t2-verificado.md` y `t3-verificado.md`.
+- Oficina (Gemini): 2 tareas pedidas por Claude (131049 de VITA y matriz de pruebas 23/24).
+- Envíos revisados 16:30 UTC: sin errores nuestros. 131049 y 131026 son de Meta; 2 errores 131042 (pago de Meta) a las 13:33 UTC en Jurídico, los revisa el dueño; Marketing «13/12 – 14/12» usa la línea vieja apagada (código 100), pausada desde el 17/12. Recontactos de la empresa de las 12:00: Coberturas 44/50 llegaron y 15 respondieron; Jurídico 10/50, 36 rechazos 131049.
+
 **Vuelta del 11/12 noche (23:50 UTC), verificada:**
 
 - Main `fa738b36` (respaldo `respaldo/main-20261211-2348`): junta lo que publicó el Claude Code del panel (`199cec75`) con las cinco ramas `p7` (interfaz, servidor, rendimiento, funciones, núcleo) y el filtro «Penal» de Chats. 5 controles OK (1822 pruebas).
