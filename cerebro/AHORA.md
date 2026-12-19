@@ -5,6 +5,8 @@ actualizado: 2026-12-11
 
 # Ahora: cada frente
 
+**19/12 tarde (16:05 UTC) — sesión cortada por el dueño para seguir en otra.** Todo el estado y el prompt para retomar están en `cerebro/traspaso-sesion-2026-12-19-c.md`. Rama de trabajo `claude/laughing-gates-d39826` (PR 118, borrador); main sin cambios desde el 17/12 (`2c46ccf1`).
+
 **Vuelta del 11/12 noche (23:50 UTC), verificada:**
 
 - Main `fa738b36` (respaldo `respaldo/main-20261211-2348`): junta lo que publicó el Claude Code del panel (`199cec75`) con las cinco ramas `p7` (interfaz, servidor, rendimiento, funciones, núcleo) y el filtro «Penal» de Chats. 5 controles OK (1822 pruebas).
