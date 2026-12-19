@@ -1,6 +1,8 @@
 "use client";
 
 import { Boton, clasesBoton } from "@/components/premium/boton";
+import { AyudaChat } from "@/components/inbox/ayuda-chat";
+import { perfilDeArea } from "@/lib/navegacion";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { estadoDeVentana, type EstadoVentana } from "@/lib/inbox/ventana-24h";
 import type { Area, Message } from "@/lib/supabase/database.types";
@@ -362,6 +364,8 @@ export function ConversationThread({
               Agente IA activo en esta conversación
             </label>
             <span className="hidden text-xs text-slate-600 xl:inline">{aiOn ? "Si escribís vos, el agente se apaga en este chat." : "Responde una persona; el agente no escribe."}</span>
+            {/* 19/12: borrador editable en Jarvis; lo revisás y lo mandás vos (con la ventana cerrada, primero la plantilla). */}
+            {!ventana.cerrada && visibles.length > 0 ? <AyudaChat perfil={perfilDeArea(contact.area)} id={conversationId} accion="responder" /> : null}
           </div>
           {archivo && (
             <p className="cc-adjunto mb-2 flex items-center gap-2 text-xs text-slate-700">

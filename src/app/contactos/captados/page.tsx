@@ -8,6 +8,7 @@ import { rubroIdDe } from "@/lib/indicadores";
 import { Tarjeta } from "@/components/premium";
 import { Pager } from "@/components/ui/pager";
 import { cuandoCorto, enlaceConversacion, iniciales } from "@/lib/cartera";
+import { responsableDeCierre } from "@/lib/inbox/atencion";
 import { conVolver } from "@/lib/navegacion";
 import { TAMANO_PAGINA_CAPTADOS, listarCaptados, listarInteresados, listarRevision, type FilaCaptado } from "@/lib/captacion/lista";
 import { VISTAS_CAPTADOS, VISTA_CAPTADOS_LABEL, citaCorta, textoBase, textoMotivoInteres, vistaCaptados, type VistaCaptados } from "@/lib/captacion/lista-reglas";
@@ -21,7 +22,7 @@ export const metadata = { title: "Captados" };
 const PASTILLA = { ok: "ok", atencion: "atencion", bloqueo: "error", info: "neutro" } as const;
 
 const EXPLICA: Record<VistaCaptados, string> = {
-  captados: "Personas que pidieron o aceptaron la llamada. Lo más nuevo arriba, con la frase que lo prueba y cómo va la llamada.",
+  captados: "Personas que pidieron o aceptaron la llamada, lo más nuevo arriba: quién cerró la captación, la frase que lo prueba, cómo va la llamada y si ya se derivó.",
   revisar: "Captados de antes de la regla nueva, sin la frase guardada. Leé el chat y decidí vos, uno por uno: nada cambia solo y todo se puede deshacer.",
   interesados: "Mostraron interés pero no pidieron la llamada (en Marketing, por ejemplo, pidieron presupuesto). No cuentan como captados.",
 };
@@ -164,7 +165,7 @@ async function VistaCaptadosLista({ slug, rubroId, pagina, aqui }: { slug: SlugP
           <Tarjeta rubro={slug} como="div" className="cp-lista">
             <div className="ct-lista" role="table" aria-label="Captados">
               <div className="ct-cabeza" role="row">
-                <span role="columnheader">Persona y fecha</span>
+                <span role="columnheader">Persona y cierre</span>
                 <span role="columnheader">Qué dijo (la prueba)</span>
                 <span role="columnheader">Llamada</span>
                 <span role="columnheader" className="ct-der">Abrir</span>
@@ -173,7 +174,10 @@ async function VistaCaptadosLista({ slug, rubroId, pagina, aqui }: { slug: SlugP
                 <div key={f.id} role="row" className="ct-fila" style={{ ["--ct-orden" as string]: Math.min(i, 12) }}>
                   <div role="cell">
                     <Persona f={f} />
-                    <p className="ct-tenue ct-etapa">Captado {f.capturadoEn ? cuandoCorto(f.capturadoEn) : "sin fecha"}</p>
+                    <p className="ct-tenue ct-etapa">
+                      Captado {f.capturadoEn ? cuandoCorto(f.capturadoEn) : "sin fecha"} · Cerró: {responsableDeCierre(f.actor)}
+                    </p>
+                    <p className="ct-tenue ct-etapa">{f.derivado ? "Ya derivado" : "Por derivar"}</p>
                   </div>
                   <div role="cell"><Prueba f={f} /></div>
                   <div role="cell"><Llamada f={f} /></div>

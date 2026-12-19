@@ -199,6 +199,24 @@ export function avisoDeCorte(stopReason: unknown): string | null {
   return null;
 }
 
+/** Qué hace el chat con Claude en cada vuelta: llamar, seguir el turno, usar herramientas, terminar o cortar. */
+export type SiguienteVuelta = "llamar" | "continuar_turno" | "usar_herramientas" | "terminar" | "cortado";
+
+/**
+ * 19/12 (revisión): «¿arranco otra llamada a Claude?», la decisión de cada vuelta del chat, pura para
+ * probarla. `motivo` es el stop_reason de la respuesta de esta vuelta; null quiere decir que todavía no
+ * hubo respuesta (antes de llamar). Si el dueño cortó, no se inicia ninguna llamada paga más ni se usan
+ * herramientas; una respuesta que ya terminó sola se da por terminada igual. `tool_use` y `pause_turn`
+ * piden otra llamada solo si queda alguna vuelta; cualquier otro motivo termina la respuesta. Pura.
+ */
+export function siguienteVueltaClaude(o: { cortado: boolean; vuelta: number; maxVueltas: number; motivo: string | null }): SiguienteVuelta {
+  if (o.motivo === null) return o.cortado ? "cortado" : o.vuelta < o.maxVueltas ? "llamar" : "terminar";
+  const pide = o.motivo === "tool_use" ? "usar_herramientas" : o.motivo === "pause_turn" ? "continuar_turno" : null;
+  if (!pide) return "terminar";
+  if (o.cortado) return "cortado";
+  return o.vuelta < o.maxVueltas - 1 ? pide : "terminar";
+}
+
 /** Pedido para que el modelo más barato ponga título al chat nuevo. Pura. */
 export function promptTitulo(pregunta: string, respuesta: string): string {
   return [

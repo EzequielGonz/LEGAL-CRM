@@ -3,6 +3,7 @@
 import type { EstadoEmpresa as EstadoMotor } from "@/lib/oficina/empresa/tipos";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MAX_PEDIDO, pareceDatoPersonal } from "@/lib/bandeja-claude";
+import { tomarBorrador } from "@/lib/cerebro/traspaso";
 import type { ResultadoEnvio } from "@/components/oficina/edificio-oficina";
 import { TorreOficina } from "@/components/oficina/torre-oficina";
 import { EmpresaTablero } from "@/components/oficina/empresa-tablero";
@@ -133,6 +134,16 @@ export function Oficina({
     return () => clearInterval(id);
   }, []);
   const formulario = useRef<HTMLFormElement>(null);
+  // 19/12: borrador del centro de trabajo (/perfiles#central). Llega con su negocio y una sola respuesta
+  // (lo más barato); abre «Nueva tarea» para revisarlo y no se deja en la oficina hasta que lo mandes.
+  useEffect(() => {
+    const borrador = tomarBorrador("Oficina");
+    if (!borrador) return;
+    setSelector({ ...SELECTOR_INICIAL, opcion: borrador.perfil });
+    setTexto(borrador.texto.slice(0, MAX_PEDIDO));
+    setCandidatos(1);
+    window.dispatchEvent(new Event("oficina:tarea"));
+  }, []);
   // Departamento elegido a mano; vacío = el de la sala abierta (o el Cerebro reparte).
   const [depto, setDepto] = useState<Area | "">("");
   const esperando = tareas.filter((t) => etapaDe(t) === "esperando_ok");

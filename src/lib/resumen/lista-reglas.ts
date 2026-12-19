@@ -1,5 +1,6 @@
 import type { ClaveCifra, FilaParaHoy } from "@/lib/resumen/filas";
 import type { SlugPerfil } from "@/lib/marca";
+import { CIERRE_NO_LEIDO, responsableDeCierre } from "@/lib/inbox/atencion";
 
 /**
  * Lista corta «quiénes» del Resumen de todo (22/11). Funciones puras: nombre corto (sin apellidos
@@ -49,6 +50,16 @@ export function haceCuanto(desdeIso: string | null | undefined, ahora: Date = ne
   if (h < 24) return `hace ${h} h`;
   const d = Math.floor(h / 24);
   return `hace ${d} ${d === 1 ? "día" : "días"}`;
+}
+
+/**
+ * Detalle de un captado sin derivar (19/12): cuándo se captó y quién cerró la captación, según el
+ * evento vigente («Captado hace 2 h · Cerró: Agente IA»). Sin nombres de personas. Si la base no dejó
+ * leer quién cerró (`leido` en falso), lo dice en vez de «Sin identificar». Pura.
+ */
+export function detalleSinDerivar(capturadoEn: string | null | undefined, actor: string | null | undefined, ahora: Date = new Date(), leido = true): string {
+  const hace = haceCuanto(capturadoEn, ahora);
+  return [hace ? `Captado ${hace}` : "Captado", leido ? `Cerró: ${responsableDeCierre(actor)}` : CIERRE_NO_LEIDO].join(" · ");
 }
 
 export type NivelUrgencia = "todos" | "urgente" | "hoy" | "despues";

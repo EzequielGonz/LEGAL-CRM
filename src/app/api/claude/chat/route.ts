@@ -2,7 +2,7 @@ import { GoogleGenAI } from "@google/genai";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { AVISO_SIN_CLAVE_CLAUDE, claude, esCorteDelUsuario, hayClaveClaude, listarModelosClaude, mensajeErrorClaude, modeloPredeterminadoEnv } from "@/lib/claude/cliente";
 import { elegirModelo, esfuerzoConPensar, esfuerzoParaModelo, leerEsfuerzo, modeloMasBarato, parametrosDeModelo } from "@/lib/claude/modelos";
-import { armarMensajesClaude, avisoDeCorte, limpiarTituloGenerado, promptTitulo, tituloAutomatico, validarTextoMensaje } from "@/lib/claude/mensajes";
+import { armarMensajesClaude, avisoDeCorte, limpiarTituloGenerado, promptTitulo, siguienteVueltaClaude, tituloAutomatico, validarTextoMensaje } from "@/lib/claude/mensajes";
 import { costoClaudeUsd, tokensEstimados, usoDeRespuesta, type UsoClaude } from "@/lib/claude/precios";
 import { validarAdjuntos, type AdjuntoDatos } from "@/lib/claude/adjuntos";
 import { leerEstilo, validarInstrucciones } from "@/lib/claude/estilos";
@@ -194,7 +194,7 @@ export async function POST(request: Request) {
 
   // Orden 22: el chat toma su contexto del núcleo común del Cerebro (lo mismo que las demás piezas).
   // La parte estable va primero y en caché; la fecha y el Cerebro, después del corte.
-  const cerebro = await contextoDelCerebro({ para: "chat_claude" });
+  const cerebro = await contextoDelCerebro({ para: "chat_claude", consulta: conexiones ? textoUsuario : undefined });
   const volatil = sistemaVolatil({ hoy: hoy(), estilo, instrucciones, cerebro });
   const estable = sistemaEstable({ conexiones, busquedaWeb: busquedaWeb && !respondeGemini, delegar: ruta.delegar, modo: esG ? "solo" : modo });
   const sistema = bloquesSistema(estable, volatil);
@@ -205,6 +205,10 @@ export async function POST(request: Request) {
     ...(busquedaWeb && !respondeGemini ? [herramientaBusqueda(modelo.pensamientoAdaptativo)] : []),
   ];
   const conFallbacks = !esG && admiteFallbacks(modelo.id);
+  // 19/12: corte del dueño. Además de la señal del pedido, el `cancel()` del stream (el navegador
+  // cerró la respuesta): con cualquiera de las dos no arranca otra llamada paga.
+  const cancelacion = new AbortController();
+  const senal = AbortSignal.any([request.signal, cancelacion.signal]);
   let actual: { abort: () => void; currentMessage?: any } | null = null;
 
   const cuerpo = new ReadableStream<Uint8Array>({
@@ -221,7 +225,7 @@ export async function POST(request: Request) {
       const alCortar = () => actual?.abort();
       request.signal.addEventListener("abort", alCortar);
       enviar({ tipo: "inicio", chatId, mensajeUsuarioId, modelo: modelo.id, nombreModelo: modelo.nombre, esfuerzo, aviso: tope.estado === "aviso" ? tope.motivo : null });
-      if (!esG) enviar({ tipo: "ruta", modo, responde: ruta.responde, motivo: ruta.motivo });
+      if (!esG) enviar({ tipo: "ruta", modo, responde: ruta.responde, motivo: ruta.geminiPropone ? "Esperando la propuesta de Gemini…" : ruta.motivo });
 
       let texto = "";
       let pensamiento = "";
@@ -252,8 +256,8 @@ export async function POST(request: Request) {
         const decl = o.conPanel ? declaracionesGemini() : [];
         const contents = [...o.contents];
         for (let vuelta = 0; vuelta < (o.vueltas ?? MAX_VUELTAS); vuelta++) {
-          const r = await llamarGemini({ quien: { rubroId: null }, uso: "conversacion", herramientas: [MARCA_GASTO_CHAT, `claude_chat:${esG ? "elegido" : o.papel}`], tiempoMaximoMs: 55_000, senal: request.signal }, (senal) =>
-            ai.models.generateContent({ model: identificadorModelo(), contents, config: { systemInstruction: sistemaTextoGemini(o.papel), ...(decl.length ? { tools: [{ functionDeclarations: decl as any }] } : {}), abortSignal: senal } })
+          const r = await llamarGemini({ quien: { rubroId: null }, uso: "conversacion", herramientas: [MARCA_GASTO_CHAT, `claude_chat:${esG ? "elegido" : o.papel}`], tiempoMaximoMs: 55_000, senal }, (senalGemini) =>
+            ai.models.generateContent({ model: identificadorModelo(), contents, config: { systemInstruction: sistemaTextoGemini(o.papel), ...(decl.length ? { tools: [{ functionDeclarations: decl as any }] } : {}), abortSignal: senalGemini } })
           );
           if (r.frenada) return { texto: "", frenada: r.decision.motivo || "se llegó al tope del mes." };
           const resp: any = r.respuesta;
@@ -290,7 +294,7 @@ export async function POST(request: Request) {
           try {
             r = await correrGemini({ papel: "liviana", contents: contenidosGemini(), conPanel: conexiones });
           } catch (e) {
-            if (esG || request.signal.aborted) throw e;
+            if (esG || senal.aborted) throw e;
           }
           if (r.texto) {
             if (!esG) paso("gemini", clasificacion.tarea ? `Resolvió la tarea liviana (${NOMBRE_TAREA_DELEGADA[clasificacion.tarea]})` : "Respondió");
@@ -309,21 +313,28 @@ export async function POST(request: Request) {
         if (usarClaude) {
           // «Pensar juntos»: primero la propuesta de Gemini; si no sale, sigue Claude solo.
           if (ruta.geminiPropone) {
-            paso("gemini", "Armó una propuesta");
             try {
               const r = await correrGemini({ papel: "propuesta", contents: contenidosGemini(), conPanel: conexiones, vueltas: 5 });
               if (r.texto) {
+                // 19/12: el paso se anota cuando la propuesta llegó de verdad, no antes de pedirla.
+                paso("gemini", "Armó una propuesta");
                 propuesta = r.texto;
                 enviar({ tipo: "propuesta", texto: propuesta });
                 seguirMensajes = agregarAlUltimoTurno(mensajes as any[], textoParaRevisar(propuesta));
-                paso("claude", "Revisó la propuesta y escribió la respuesta");
+                if (!senal.aborted) paso("claude", "Recibió la propuesta para revisarla");
               } else paso("claude", r.frenada ? `Respondió solo: Gemini en pausa (${r.frenada.replace(/\.$/, "")})` : "Respondió solo: Gemini no devolvió una propuesta");
             } catch (e) {
-              if (request.signal.aborted) throw e;
+              if (senal.aborted) throw e;
               paso("claude", "Respondió solo: Gemini no pudo proponer a tiempo");
             }
           }
           for (let vuelta = 0; vuelta < MAX_VUELTAS; vuelta++) {
+            // Si el dueño cortó mientras llegaba la propuesta (o mientras corrían las herramientas), no se
+            // inicia otra llamada paga. La decisión de cada vuelta es pura y tiene pruebas.
+            if (siguienteVueltaClaude({ cortado: senal.aborted, vuelta, maxVueltas: MAX_VUELTAS, motivo: null }) === "cortado") {
+              estado = "cortado";
+              break;
+            }
             const pedido = {
               model: modelo.id,
               ...parametrosDeModelo(modelo, esfuerzo, 64_000),
@@ -336,7 +347,7 @@ export async function POST(request: Request) {
               ? (claude() as any).beta.messages.stream({ ...pedido, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" })
               : claude().messages.stream(pedido as any);
             actual = stream;
-            if (request.signal.aborted) stream.abort();
+            if (senal.aborted) stream.abort();
             const textoAntes = texto.length;
             const pensamientoAntes = pensamiento.length;
             for await (const ev of stream as AsyncIterable<any>) {
@@ -369,11 +380,17 @@ export async function POST(request: Request) {
             if (typeof final.model === "string" && final.model) modeloServido = final.model;
             const valido = contenidoTrasFallback((final.content ?? []) as any[]).contenido;
             contenido.push(...valido);
-            if (final.stop_reason === "pause_turn" && vuelta < MAX_VUELTAS - 1) {
+            const siguiente = siguienteVueltaClaude({ cortado: senal.aborted, vuelta, maxVueltas: MAX_VUELTAS, motivo: String(final.stop_reason ?? "") });
+            // Cortado con herramientas pedidas: no se usan ni se llama otra vez.
+            if (siguiente === "cortado") {
+              estado = "cortado";
+              break;
+            }
+            if (siguiente === "continuar_turno") {
               seguirMensajes = [...(seguirMensajes as unknown[]), { role: "assistant", content: valido }];
               continue;
             }
-            if (final.stop_reason === "tool_use" && vuelta < MAX_VUELTAS - 1) {
+            if (siguiente === "usar_herramientas") {
               const pedidas = valido.filter((b) => b?.type === "tool_use");
               const resultados: unknown[] = [];
               for (const b of pedidas) {
@@ -395,7 +412,7 @@ export async function POST(request: Request) {
                       });
                       salida = r.texto ? { resultado: r.texto.slice(0, 30_000), nota: "Lo hizo Gemini: revisalo antes de usarlo." } : { error: r.frenada ? `Gemini en pausa: ${r.frenada}` : "Gemini no devolvió nada: hacelo vos." };
                     } catch (e) {
-                      if (request.signal.aborted) throw e;
+                      if (senal.aborted) throw e;
                       salida = { error: "Gemini no respondió a tiempo: hacelo vos." };
                     }
                   }
@@ -432,7 +449,7 @@ export async function POST(request: Request) {
           uso.entrada = Math.max(uso.entrada, parcial?.entrada ?? 0, tokensEstimados(JSON.stringify(mensajes)));
           uso.salida = Math.max(uso.salida, parcial?.salida ?? 0, tokensEstimados(texto));
         }
-        if (esCorteDelUsuario(e) || request.signal.aborted) {
+        if (esCorteDelUsuario(e) || senal.aborted) {
           estado = "cortado";
         } else {
           estado = "error";
@@ -512,6 +529,7 @@ export async function POST(request: Request) {
       }
     },
     cancel() {
+      cancelacion.abort();
       actual?.abort();
     },
   });

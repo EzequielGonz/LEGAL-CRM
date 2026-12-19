@@ -93,7 +93,7 @@ export async function abrirSesion(p: { texto: string; preferencia: PreferenciaIA
       budget: { type: "limit", max_list_cost: montoLista(centavos) },
       title: titulo,
       metadata: { panel: "legal-crm", code_sesion_id: codeId ?? "" },
-      initial_events: [{ type: "user.message", content: [{ type: "text", text: textoConPreferencia(mensajeInicial({ rama, texto: p.texto, perfil: p.perfil ?? null, nucleo: await contextoDelCerebro({ para: "agente", perfil: p.perfil }), continuaDe: previa ? previa.titulo : null }), p.preferencia) }] }],
+      initial_events: [{ type: "user.message", content: [{ type: "text", text: textoConPreferencia(mensajeInicial({ rama, texto: p.texto, perfil: p.perfil ?? null, nucleo: await contextoDelCerebro({ para: "agente", consulta: p.texto, perfil: p.perfil }), continuaDe: previa ? previa.titulo : null }), p.preferencia) }] }],
     });
     maId = s.id;
   } catch (e) {
