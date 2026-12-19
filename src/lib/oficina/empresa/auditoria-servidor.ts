@@ -70,6 +70,8 @@ export interface ResultadoComite {
   votos: number;
   resueltas: number;
   corte?: string;
+  /** El dictamen no quedó escrito en la base: el turno se corta sin anotar ni archivar (auditoría de Codex 12/12). */
+  error?: string;
 }
 
 /** Costo mínimo que se reserva por voto antes de pedirlo (si no alcanza, el comité sigue en el próximo turno). */
@@ -79,9 +81,10 @@ const MINIMO_POR_VOTO_USD = 0.02;
  * Turno del comité: vota hasta `maxEntregas` entregas pendientes sin pasar `presupuestoUsd`.
  * `anotar` escribe en la Bitácora del Director.
  */
-export async function turnoDelComite(i: { votar: Votar; presupuestoUsd: number; maxEntregas: number; anotar: (texto: string, costoUsd: number, tareaId: string | null) => Promise<void> }): Promise<ResultadoComite> {
+export async function turnoDelComite(i: { votar: Votar; presupuestoUsd: number; maxEntregas: number; anotar: (texto: string, costoUsd: number, tareaId: string | null) => Promise<void>; cliente?: ReturnType<typeof createAdminClient> }): Promise<ResultadoComite> {
+  const sb = () => (i.cliente as any) ?? db();
   const salida: ResultadoComite = { claudeUsd: 0, votos: 0, resueltas: 0 };
-  const lect = await db().from("oficina_empresa_ejecuciones").select("id, tarea_id, bandeja_id, cargo, accion, rubro, vuelta, participantes").eq("estado", "en_auditoria").order("created_at", { ascending: true }).limit(i.maxEntregas);
+  const lect = await sb().from("oficina_empresa_ejecuciones").select("id, tarea_id, bandeja_id, cargo, accion, rubro, vuelta, participantes").eq("estado", "en_auditoria").order("created_at", { ascending: true }).limit(i.maxEntregas);
   if (lect.error) {
     if (!sinTabla(lect.error)) console.error("[oficina/empresa] comité:", lect.error.message);
     return salida;
@@ -90,9 +93,9 @@ export async function turnoDelComite(i: { votar: Votar; presupuestoUsd: number; 
     if (!esAccionEjecutable(ej.accion)) continue;
     const vuelta = Number(ej.vuelta) || 1;
     const participantes: string[] = Array.isArray(ej.participantes) ? ej.participantes : [];
-    const { data: fila } = await db().from("bandeja_claude").select("titulo, resultado").eq("id", ej.bandeja_id).maybeSingle();
+    const { data: fila } = await sb().from("bandeja_claude").select("titulo, resultado").eq("id", ej.bandeja_id).maybeSingle();
     if (!fila) continue;
-    const { data: previos } = await db().from("oficina_empresa_votos").select("auditor, aprueba, motivo, correccion").eq("ejecucion_id", ej.id).eq("vuelta", vuelta);
+    const { data: previos } = await sb().from("oficina_empresa_votos").select("auditor, aprueba, motivo, correccion").eq("ejecucion_id", ej.id).eq("vuelta", vuelta);
     const votos: Voto[] = ((previos ?? []) as any[]).map((v) => ({ auditor: v.auditor, aprueba: !!v.aprueba, motivo: String(v.motivo ?? ""), ...(v.correccion ? { correccion: String(v.correccion) } : {}) }));
     for (const auditor of auditoresPara(participantes)) {
       if (votos.some((v) => v.auditor === auditor)) continue;
@@ -110,22 +113,22 @@ export async function turnoDelComite(i: { votar: Votar; presupuestoUsd: number; 
       const voto = leerVoto(auditor, r.texto);
       votos.push(voto);
       salida.votos++;
-      await db().from("oficina_empresa_votos").insert({ ejecucion_id: ej.id, vuelta, auditor, aprueba: voto.aprueba, motivo: voto.motivo, correccion: voto.correccion ?? null, costo_usd: r.costoUsd });
+      await sb().from("oficina_empresa_votos").insert({ ejecucion_id: ej.id, vuelta, auditor, aprueba: voto.aprueba, motivo: voto.motivo, correccion: voto.correccion ?? null, costo_usd: r.costoUsd });
       await i.anotar(`Comité · ${auditor} votó «${fila.titulo}»: ${voto.aprueba ? "sí" : "no"}. ${voto.motivo}`, r.costoUsd, ej.tarea_id ?? null);
     }
     const comite = resolverAuditoria({ votos, participantes, vuelta });
     if (comite.resultado === "en_auditoria") continue;
-    salida.resueltas++;
     const ahora = new Date().toISOString();
     if (comite.resultado === "corregir") {
-      await db().from("oficina_empresa_ejecuciones").update({ vuelta: vuelta + 1, motivo: comite.motivo.slice(0, 600), updated_at: ahora }).eq("id", ej.id);
+      await sb().from("oficina_empresa_ejecuciones").update({ vuelta: vuelta + 1, motivo: comite.motivo.slice(0, 600), updated_at: ahora }).eq("id", ej.id);
       if (ej.tarea_id) {
-        await db()
+        await sb()
           .from("oficina_empresa_tareas")
           .update({ estado: "en_cola", nota_revision: comite.correcciones.join(" · ").slice(0, 800) || "El comité pidió corregir.", motivo: "El comité de auditoría pidió corregir: se rehace en el próximo turno.", updated_at: ahora })
           .eq("id", ej.tarea_id)
           .eq("estado", "entregada");
       }
+      salida.resueltas++;
       await i.anotar(`Comité: «${fila.titulo}» vuelve a corregir. ${comite.motivo}`, 0, ej.tarea_id ?? null);
       continue;
     }
@@ -133,7 +136,9 @@ export async function turnoDelComite(i: { votar: Votar; presupuestoUsd: number; 
     // lo arma la mano de cada acción en el momento de ejecutar; acá solo corre el informe (interno).
     const decision = decidirEjecucion({ accion: ej.accion, comite, contexto: null });
     const plan: PlanDeshacer | null = decision.ejecuta ? planDeshacer(ej.accion, { bandejaId: String(ej.bandeja_id ?? "") }) : null;
-    await db()
+    // El dictamen se escribe solo si la ejecución sigue «En auditoría», y se confirma la fila afectada: si la
+    // base falla o no cambió ninguna fila, no se archiva la tarea ni se anuncia el cierre, y se devuelve el error.
+    const dictamen = await sb()
       .from("oficina_empresa_ejecuciones")
       .update({
         estado: decision.estado,
@@ -144,9 +149,20 @@ export async function turnoDelComite(i: { votar: Votar; presupuestoUsd: number; 
         archivada_at: decision.estado === "archivada" ? ahora : null,
         updated_at: ahora,
       })
-      .eq("id", ej.id);
+      .eq("id", ej.id)
+      .eq("estado", "en_auditoria")
+      .select("id")
+      .maybeSingle();
+    if (dictamen.error || !dictamen.data) {
+      salida.error = dictamen.error
+        ? `No se pudo guardar el dictamen de «${fila.titulo}»: ${String(dictamen.error.message ?? dictamen.error)}`.slice(0, 600)
+        : `No se pudo guardar el dictamen de «${fila.titulo}»: la ejecución ya no estaba «En auditoría».`;
+      console.error("[oficina/empresa] comité:", salida.error);
+      return salida;
+    }
+    salida.resueltas++;
     if (decision.estado === "archivada" && ej.tarea_id) {
-      await db().from("oficina_empresa_tareas").update({ estado: "archivada", archivado_at: ahora, archivado_motivo: decision.motivo.slice(0, 600), updated_at: ahora }).eq("id", ej.tarea_id);
+      await sb().from("oficina_empresa_tareas").update({ estado: "archivada", archivado_at: ahora, archivado_motivo: decision.motivo.slice(0, 600), updated_at: ahora }).eq("id", ej.tarea_id);
     }
     await i.anotar(`Comité: «${fila.titulo}» → ${ETIQUETA_EJECUCION[decision.estado]}. ${decision.motivo}`, 0, ej.tarea_id ?? null);
   }

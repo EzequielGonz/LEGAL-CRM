@@ -556,6 +556,9 @@ export async function correrTurno(origen: OrigenTurno, ahora: Date = new Date(),
       if (comite.corte) {
         estadoTurno = "cortado";
         motivoTurno = comite.corte;
+      } else if (comite.error) {
+        estadoTurno = "error";
+        motivoTurno = comite.error;
       }
     }
   } catch (e) {
