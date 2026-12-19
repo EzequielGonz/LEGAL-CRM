@@ -11,6 +11,7 @@
  * Celular primero: una columna y la lista en un cajón.
  */
 import { clasesBoton } from "@/components/premium/boton";
+import { useDialogo } from "@/components/ui/use-dialogo";
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ESFUERZOS, NOMBRE_ESFUERZO, type Esfuerzo } from "@/lib/claude/modelos";
 import { usdCorto } from "@/lib/claude/precios";
@@ -227,6 +228,9 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
   const [dictando, setDictando] = useState(false);
   const [voz, setVoz] = useState({ dictado: false, lectura: false });
   const [ayuda, setAyuda] = useState(false);
+  const cerrarAyuda = useCallback(() => setAyuda(false), []);
+  // Trampa de foco, Escape y foco de vuelta al disparador (WCAG 2.4.3).
+  const dialogoAyudaRef = useDialogo<HTMLDivElement>(ayuda, cerrarAyuda, { enfocarPrimero: true });
   const [plantillasAbiertas, setPlantillasAbiertas] = useState(false);
   const [plantillas, setPlantillas] = useState<Plantilla[]>([]);
   const [alFinal, setAlFinal] = useState(true);
@@ -1899,7 +1903,7 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
 
       {ayuda ? (
         <div className="cl-modal-fondo" onClick={() => setAyuda(false)}>
-          <div className="cl-modal" role="dialog" aria-modal="true" aria-labelledby="cl-ayuda-t" onClick={(e) => e.stopPropagation()}>
+          <div ref={dialogoAyudaRef} tabIndex={-1} className="cl-modal" role="dialog" aria-modal="true" aria-labelledby="cl-ayuda-t" onClick={(e) => e.stopPropagation()}>
             <h2 id="cl-ayuda-t" className="cl-modal-titulo">
               Atajos del teclado
             </h2>
@@ -1913,7 +1917,7 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
                 </div>
               ))}
             </dl>
-            <button type="button" className={clasesBoton("primario")} autoFocus onClick={() => setAyuda(false)}>
+            <button type="button" className={clasesBoton("primario")} onClick={() => setAyuda(false)}>
               Cerrar
             </button>
           </div>

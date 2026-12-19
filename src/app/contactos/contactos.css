@@ -89,7 +89,8 @@ textarea.ct-input { min-height: 5rem; resize: vertical; }
 .ct-elegida { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; min-height: 44px; padding: 0 0.75rem; border-radius: var(--d-r-m); background: rgb(var(--d-tarjeta-2)); border: 1px solid var(--d-linea); }
 .ct-resultados { list-style: none; margin: 0; padding: 0.25rem; border: 1px solid var(--d-linea); border-radius: var(--d-r-m); max-height: 13rem; overflow: auto; }
 .ct-resultados button { width: 100%; min-height: 44px; display: flex; justify-content: space-between; gap: 0.5rem; align-items: center; padding: 0 0.625rem; border: 0; background: none; color: var(--d-texto); font: inherit; border-radius: var(--d-r-s); cursor: pointer; }
-.ct-resultados button:hover, .ct-resultados button:focus-visible { background: var(--d-acento-suave); outline: none; }
+.ct-resultados button:hover { background: var(--d-acento-suave); }
+.ct-resultados button:focus-visible { background: var(--d-acento-suave); outline: 2px solid var(--d-acento); outline-offset: 2px; }
 .ct-omitidas { font-size: 0.8125rem; color: var(--d-texto-2); }
 .ct-omitidas summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
 

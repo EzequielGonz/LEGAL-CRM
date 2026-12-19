@@ -45,7 +45,7 @@ export function Diorama({ puestos, vista, conPanel, alElegir }: { puestos: Puest
   }
 
   return (
-    <div ref={caja} className="cz-dio" data-vista={vista === "cenital" ? "cenital" : vista === "sala" ? "sala" : "puesto"} aria-hidden="true">
+    <div ref={caja} className="cz-dio" data-vista={vista === "cenital" ? "cenital" : vista === "sala" ? "sala" : "puesto"}>
       <div className="cz-dio-camara" style={{ transform: `translate(${tx * esc}px, ${ty * esc}px) scale(${zoom * esc})` }}>
         <div className="cz-dio-sala" style={{ width: DIORAMA.ancho, height: DIORAMA.alto, transform: `rotateX(${vista === "cenital" ? 18 : DIORAMA.rotX}deg) rotateZ(${vista === "cenital" ? -2 : DIORAMA.rotZ}deg)` }}>
           <div className="piso" />
@@ -88,7 +88,14 @@ function PuestoDiorama({ p, foco, alElegir, estilo }: { p: PuestoVisual; foco: b
   }, [p.partesHechas]);
 
   return (
-    <div className={`cz-dio-puesto ${p.estado} ${foco ? "foco" : ""} ${festeja ? "festeja" : ""}`} style={estilo} onClick={() => alElegir(p.area)}>
+    <button
+      type="button"
+      className={`cz-dio-puesto ${p.estado} ${foco ? "foco" : ""} ${festeja ? "festeja" : ""}`}
+      style={estilo}
+      aria-label={`Puesto ${p.nombre}`}
+      aria-pressed={foco}
+      onClick={() => alElegir(p.area)}
+    >
       <i className="aro" />
       <span className="sombra" />
       <span className="mampara" />
@@ -116,6 +123,6 @@ function PuestoDiorama({ p, foco, alElegir, estilo }: { p: PuestoVisual; foco: b
         </span>
         {p.estado === "trabajando" && <span className="glifo">{p.glifos[p.indice % 3]}</span>}
       </span>
-    </div>
+    </button>
   );
 }

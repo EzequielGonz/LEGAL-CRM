@@ -1114,6 +1114,8 @@ html .cl-pagina .cl-nuevo.pm-boton { padding-block: 6px; }
 }
 .cl-caja:focus-within {
   border-color: var(--cl-acento-borde);
+  /* El campo de texto no dibuja su propio aro: lo lleva la caja entera. */
+  box-shadow: var(--e-sombra), 0 0 0 3px var(--cl-aro);
 }
 .cl-texto {
   display: block;

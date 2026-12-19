@@ -286,11 +286,11 @@ export async function CampaignDetailView({
         <table className="w-full text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs font-semibold text-slate-700">
             <tr>
-              <th className="px-4 py-3">Nombre</th>
-              <th className="px-4 py-3">Teléfono</th>
-              <th className="px-4 py-3">Estado</th>
-              <th className="px-4 py-3">Enviado</th>
-              <th className="px-4 py-3">Abrir</th>
+              <th scope="col" className="px-4 py-3">Nombre</th>
+              <th scope="col" className="px-4 py-3">Teléfono</th>
+              <th scope="col" className="px-4 py-3">Estado</th>
+              <th scope="col" className="px-4 py-3">Enviado</th>
+              <th scope="col" className="px-4 py-3">Abrir</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
