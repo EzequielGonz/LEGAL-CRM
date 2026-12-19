@@ -35,3 +35,7 @@ Fuente: chat compartido por el dueño el 19/12. Lo que sigue es el plan acordado
 5. Contador de personas que piden hablar con alguien en Hoy → `fix/hoy-humanos-1912`.
 
 Pendientes de la auditoría de Codex del 12/12 que tocan redes (comité sin `pieza_id`, reel sin video, corte de 20 piezas, Metricool sin id): en espera, porque el dueño pidió no tocar redes todavía.
+
+## Regla del dueño (19/12, tarde)
+
+«El plan de Codex es el que estamos siguiendo ahora, más lo que nos quedó pendiente a nosotros.» Todo lo que traen OpenCode (la sesión «Atlas» y la arena) o las auditorías se encaja en estos 8 pasos o en los pendientes de Claude; no abre un plan paralelo. Antes de decidir, se mira cómo está hoy el panel publicado.
