@@ -183,9 +183,10 @@ export async function procesarSegundosIntentos(opts: { now?: Date; maxPorVuelta?
           },
           { select: "id" }
         );
-        await (s.from("wasender_segundos_intentos" as any) as any)
-          .update({ status: msg?.id ? "enviado" : "a_revisar", error: msg?.id ? null : "Se envió pero no se pudo registrar en la conversación. No se reenvía.", message_id: msg?.id ?? null, external_id: envio.externalId, sent_at: sentAt, updated_at: sentAt })
-          .eq("id", registroId);
+        // 19/12: sin el sent_at guardado el envío no cuenta para el cupo ni para la pausa; si no se puede guardar,
+        // la línea ya quedó usada en esta vuelta y el registro sigue «enviando» (no se reenvía solo).
+        const guardado = await cerrarSegundoIntento(s, registroId, { status: msg?.id ? "enviado" : "a_revisar", error: msg?.id ? null : "Se envió pero no se pudo registrar en la conversación. No se reenvía.", message_id: msg?.id ?? null, external_id: envio.externalId, sent_at: sentAt, updated_at: sentAt });
+        if (!guardado) r.detalle.push("El segundo intento salió pero no se pudo guardar su resultado: queda «enviando», no se reenvía y hay que revisarlo.");
         await (s.from("conversations") as any).update({ last_message_at: sentAt, wasender_line_id: prep.linea.id }).eq("id", (conv as any).id);
         r.enviados++;
       } catch (err) {
@@ -200,8 +201,13 @@ export async function procesarSegundosIntentos(opts: { now?: Date; maxPorVuelta?
   return r;
 }
 
-async function pasoLaPausa(s: Db, lineaId: string, ahora: Date): Promise<boolean> {
-  const { data } = await (s.from("wasender_segundos_intentos" as any) as any).select("sent_at").eq("linea_id", lineaId).not("sent_at", "is", null).order("sent_at", { ascending: false }).limit(1).maybeSingle();
+/** ¿Pasó la pausa mínima desde el último segundo intento de la línea? 19/12: si no se puede leer, no pasa. */
+export async function pasoLaPausa(s: Db, lineaId: string, ahora: Date): Promise<boolean> {
+  const { data, error } = await (s.from("wasender_segundos_intentos" as any) as any).select("sent_at").eq("linea_id", lineaId).not("sent_at", "is", null).order("sent_at", { ascending: false }).limit(1).maybeSingle();
+  if (error) {
+    console.error(`[segundo intento] Pausa de la línea ${lineaId} sin leer (no sale nada en esta vuelta): ${error.message}`);
+    return false;
+  }
   const ultimo = (data as any)?.sent_at ? Date.parse((data as any).sent_at) : 0;
   return ahora.getTime() - ultimo >= PAUSA_ENTRE_SEGUNDOS_MS;
 }
@@ -219,6 +225,28 @@ async function reservar(s: Db, reintento: boolean, fila: Record<string, unknown>
   return error ? null : (data as any)?.id ?? null;
 }
 
+/**
+ * 19/12: guarda el resultado de un segundo intento que ya salió. Reintenta una vez; si sigue fallando, lo deja en
+ * el registro del servidor con los ids y devuelve false. Nunca lanza: el mensaje ya salió y el `catch` del envío
+ * podría volver a dejarlo pendiente. El registro queda «enviando», que el motor no vuelve a tomar.
+ */
+export async function cerrarSegundoIntento(s: Db, id: string, datos: Record<string, unknown>): Promise<boolean> {
+  let ultimo = "";
+  for (let intento = 1; intento <= 2; intento++) {
+    try {
+      const { error } = await (s.from("wasender_segundos_intentos" as any) as any).update(datos).eq("id", id);
+      if (!error) return true;
+      ultimo = error.message ?? "error de la base";
+    } catch (err) {
+      ultimo = String((err as Error)?.message ?? err);
+    }
+  }
+  console.error(`[segundo intento] Salió el envío ${String(datos.external_id ?? "sin id")} del registro ${id}, pero no se pudo guardar su resultado: ${ultimo}. Queda «enviando» y no se reenvía.`);
+  return false;
+}
+
 async function marcar(s: Db, id: string, status: string, error: string) {
-  await (s.from("wasender_segundos_intentos" as any) as any).update({ status, error: error.slice(0, 1000), updated_at: new Date().toISOString() }).eq("id", id);
+  const { error: errMarca } = await (s.from("wasender_segundos_intentos" as any) as any).update({ status, error: error.slice(0, 1000), updated_at: new Date().toISOString() }).eq("id", id);
+  // 19/12: si no se guarda, el registro sigue «enviando» (no se reintenta solo) y queda en el registro del servidor.
+  if (errMarca) console.error(`[segundo intento] No se pudo marcar «${status}» el registro ${id}: ${errMarca.message}`);
 }

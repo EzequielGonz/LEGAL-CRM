@@ -28,6 +28,7 @@ import { nombreRubro } from "@/lib/oficina/empresa/director";
 import type { Slug } from "@/lib/alcance";
 import { diaArgentino, DIAS_FRIO, type Orden } from "@/lib/cerebro/orquestador";
 import { areasDelRubro, enviosDeLaEmpresa, estadoDeLinea, PREFIJO_CAMPANA_CEREBRO, type FilaLinea } from "./linea-servidor";
+import { DETALLE_SIN_LEER } from "@/lib/base/resultado";
 
 const db = () => createAdminClient() as any;
 
@@ -162,7 +163,16 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
       return { estado: "rechazada", texto: motivo };
     }
     if (!areasDelRubro(rubro).includes(fila.area)) return { estado: "rechazada", texto: "La línea es de un área que no corresponde al rubro." };
-    const envios = await enviosDeLaEmpresa(rubro, ahora).catch(() => new Map());
+    // 19/12: sin el conteo de lo que ya salió hoy no se sabe el cupo: no sale nada (antes una falla contaba 0).
+    const envios = await enviosDeLaEmpresa(rubro, ahora).catch((err) => {
+      console.error("[cerebro] no se pudieron contar los envíos de la empresa:", err?.message ?? err);
+      return null;
+    });
+    if (!envios) {
+      const motivo = `No se pudo contar lo que ya salió hoy por las líneas del rubro: ${DETALLE_SIN_LEER}.`;
+      await anotarAccion({ accion, rubro, linea: o.lineaId, permitida: false, motivo, referencia: o.clave }, ahora);
+      return { estado: "rechazada", texto: motivo };
+    }
     const { linea, plantillas } = await estadoDeLinea(fila as FilaLinea, ahora, envios);
     const plantilla = plantillas[0] ?? null;
     const pausa = await getAutomationPause();
@@ -180,8 +190,15 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
       plantilla: { aprobada: !!plantilla, calidadBaja: false },
     };
     const previa = evaluarAccion(entrada);
+    // 19/12: si la pausa por calidad roja no se guarda, se avisa (la acción se rechaza igual y se vuelve a intentar
+    // guardar en el próximo latido). El aviso va solo en el texto: el motivo anotado queda igual para agruparlo.
+    let avisoPausa = "";
     if (linea.calidad === "roja" && !previa.permitida && previa.pausarLineaHasta) {
-      await db().from("empresa_arnes_linea").upsert({ linea: linea.lineaId, rubro, pausada_hasta: previa.pausarLineaHasta, motivo: previa.motivo.slice(0, 300), updated_at: ahora.toISOString() }, { onConflict: "linea" });
+      const { error: errPausa } = await db().from("empresa_arnes_linea").upsert({ linea: linea.lineaId, rubro, pausada_hasta: previa.pausarLineaHasta, motivo: previa.motivo.slice(0, 300), updated_at: ahora.toISOString() }, { onConflict: "linea" });
+      if (errPausa) {
+        console.error(`[cerebro] no se pudo guardar la pausa por calidad roja de la línea ${linea.lineaId}:`, errPausa.message);
+        avisoPausa = " No se pudo guardar la pausa de la línea: se reintenta en el próximo latido.";
+      }
     }
     let cupo: number;
     try {
@@ -191,7 +208,7 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
       // Se anota el motivo tal cual lo da el arnés (así se agrupan las rechazadas iguales del día).
       const motivo = !previa.permitida ? previa.motivo : e instanceof ArnesError ? e.message : "El arnés no dejó salir la acción.";
       await anotarAccion({ accion, rubro, linea: linea.lineaId, permitida: false, motivo, referencia: o.clave }, ahora);
-      return { estado: "rechazada", texto: motivo };
+      return { estado: "rechazada", texto: motivo + avisoPausa };
     }
 
     // 4. Personas: primero el filtro barato, después el tope de mensajes sin respuesta de los que quedan.

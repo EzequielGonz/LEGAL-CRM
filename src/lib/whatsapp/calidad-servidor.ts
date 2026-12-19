@@ -8,6 +8,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { consultarEstadoLinea } from "@/lib/whatsapp/estado-linea";
 import { sendToDevices } from "@/lib/push";
+import { exigir } from "@/lib/base/resultado";
 
 export const CLAVE_CALIDAD = "calidad_lineas";
 /** Cada cuánto se le pregunta a Meta (la calificación cambia lento). */
@@ -69,7 +70,9 @@ export async function vigilarCalidadLineas(ahora = new Date()): Promise<unknown>
   const s = createAdminClient();
   const previo = await leerEstadoCalidad();
   if (!tocaConsultar(previo.at, ahora)) return "consultado hace menos de 10 min";
-  const { data: lineas } = await s.from("profile_lines").select("id, label, rubro_id, credential_key").eq("active", true);
+  // 19/12: si no se pueden leer las líneas, lanza y no se guarda la hora (antes una falla daba «sin líneas», se
+  // guardaba la consulta como hecha y la pausa por calidad baja quedaba 10 minutos sin mirar).
+  const lineas = exigir(await s.from("profile_lines").select("id, label, rubro_id, credential_key").eq("active", true), "leer las líneas para la calidad de Meta");
   const nuevo: EstadoCalidad = { at: ahora.toISOString(), lineas: {} };
   const avisos: { texto: string; rubroId: string }[] = [];
   for (const l of (lineas ?? []) as { id: string; label: string; rubro_id: string; credential_key: string }[]) {
