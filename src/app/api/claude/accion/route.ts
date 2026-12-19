@@ -1,6 +1,6 @@
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { esIdValido, guardarHerramientasMensaje, leerHerramientasMensaje } from "@/lib/claude/servidor";
-import { cambiarEstadoAccion } from "@/lib/claude/colaboracion";
+import { decidirAccionChat } from "@/lib/claude/accion-chat";
 import { anotarEnCerebro } from "@/lib/cerebro/nucleo/bitacora-servidor";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +11,8 @@ const json = (cuerpo: unknown, status: number) => new Response(JSON.stringify(cu
  * Confirma o descarta una acción que propuso Claude en el chat (12/12). Hoy: anotar en el
  * Cerebro un aprendizaje o un pendiente. Nada se hace sin este botón del dueño.
  * body: { chatId, mensajeId, accionId, decision: "confirmar" | "descartar" }.
+ * 19/12: la anotación lleva una referencia única por chat, mensaje y acción; dos pestañas o un
+ * reintento dejan una sola (ver `decidirAccionChat`).
  */
 export async function POST(request: Request) {
   const auth = await requireSession(request);
@@ -22,17 +24,11 @@ export async function POST(request: Request) {
   if (!decision) return json({ error: "Falta confirmar o descartar." }, 400);
   try {
     // La relación chat → mensaje se comprueba en la lectura (mismo chat y mensaje de Claude).
-    const actuales = await leerHerramientasMensaje(body.chatId, body.mensajeId);
-    if (actuales === undefined) return json({ error: "No encontré ese mensaje." }, 404);
-    const cambio = cambiarEstadoAccion(actuales, body.accionId, decision);
-    if (!cambio) return json({ error: "Esa acción ya se confirmó o se descartó." }, 409);
-    if (decision === "hecha") {
-      const a = cambio.accion;
-      const r = await anotarEnCerebro({ pieza: "chat_claude", rol: "dueño (confirmó en el chat)", rubro: a.rubro, queHizo: `Anotado desde el chat de Claude: ${a.resumen}`, queAprendio: a.queAprendio, pendiente: a.pendiente, referencia: `chat ${body.chatId}` });
-      if (!r.ok) return json({ error: r.aviso }, 502);
-    }
-    await guardarHerramientasMensaje(body.chatId, body.mensajeId, cambio.herramientas);
-    return json({ ok: true, estado: decision }, 200);
+    const r = await decidirAccionChat(
+      { chatId: body.chatId, mensajeId: body.mensajeId, accionId: body.accionId, decision },
+      { leer: leerHerramientasMensaje, anotar: anotarEnCerebro, guardar: guardarHerramientasMensaje }
+    );
+    return json(r.cuerpo, r.status);
   } catch (e) {
     console.error("[claude/accion]", e instanceof Error ? e.message : e);
     return json({ error: "No se pudo guardar la decisión." }, 500);
