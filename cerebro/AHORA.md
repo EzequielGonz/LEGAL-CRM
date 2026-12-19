@@ -1,9 +1,11 @@
 ---
 description: Una línea por frente con el estado verificado y qué sigue. Se carga entera al abrir cada sesión. Se actualiza al cerrar cada tarea y en cada lectura del negocio (más de 24 h).
-actualizado: 2026-12-11
+actualizado: 2026-12-19
 ---
 
 # Ahora: cada frente
+
+**Vuelta del 12/12 al 19/12:** producción en main `2c46ccf1` (READY). Todo lo de esta sesión está en `cerebro/traspaso-sesion-2026-12-19.md`: qué se publicó, qué está a medias y los pendientes en orden (primero ver en pantalla y la pasada visual). Interruptores de la empresa apagados en los 4 rubros. Tope de Claude: USD 120.
 
 **Vuelta del 11/12 noche (23:50 UTC), verificada:**
 
