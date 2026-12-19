@@ -152,30 +152,50 @@ void main() {
     vec2 uv = vec2(lateral, vPos.y - uDesde) / uCelda;
     vec2 f = fract(uv);
     float fresnel = pow(max(0.0, 1.0 - abs(dot(vista, normalize(vNormal2)))), 3.0);
-    float cielo = smoothstep(-0.15, 0.58, reflejo.y + reflejo.x * 0.24);
-    float corte = smoothstep(0.18, 0.24, abs(reflejo.x + 0.45 * reflejo.y));
+    float cielo = smoothstep(-0.25, 0.56, reflejo.y + reflejo.x * 0.24);
     vec2 id = floor(uv);
     // El identificador se interpola en el triángulo. Redondearlo antes del hash evita ruido temporal.
     float semilla = floor(vSemilla * 20.0 + 0.5);
     float pano = h(id + semilla);
-    color = uBase * (0.31 + 0.9 * cielo + 0.32 * corte + 0.18 * pano) + uFria * fresnel * 0.12;
+    color = uBase * (0.16 + 0.89 * cielo + 0.23 * pano) + uFria * fresnel * 0.072;
     // Fachadas vecinas reflejadas sobre el paño. El paralaje se calcula a partir del rayo reflejado.
-    vec2 ciudad = vec2(n.x > 0.5 ? reflejo.z : reflejo.x, reflejo.y) * vec2(38.0, 25.0);
-    float altura = h(vec2(floor(ciudad.x / 7.0), 2.1)) * 12.0;
-    float ventana = step(0.86, h(floor(ciudad))) * step(ciudad.y, altura) * step(-3.0, ciudad.y);
-    color += uFria * 0.07 * ventana * smoothstep(0.12, 0.31, fract(ciudad.y));
-    // Luz indirecta en el cielo raso, oficinas encendidas por grupos y cortinas a distintas alturas.
+    vec2 ciudad = vec2(n.x > 0.5 ? reflejo.z : reflejo.x, reflejo.y) * vec2(103.0, 74.0) + 0.15 * pano;
+    float altura = h(vec2(floor(ciudad.x / 7.0), 2.1)) * 19.0;
+    float skyline = step(ciudad.y, altura) * step(-12.0, ciudad.y);
+    float ventana = step(0.74, h(floor(ciudad))) * skyline * step(0.4, fract(ciudad.x)) * step(0.48, fract(ciudad.y));
+    color *= 1.0 - 0.4 * skyline;
+    color += uFria * 0.052 * ventana;
+    // Entre el vidrio y la pared del fondo hay tres metros. La proyección de cada
+    // capa se corre al girar, también en celular, sin mallas interiores por ventana.
+    vec2 fuga = vec2(n.x > 0.5 ? vista.z : vista.x, vista.y) / max(0.24, abs(dot(vista, vNormal2))) / uCelda;
+    vec2 fondo = uv - fuga * 3.2;
+    vec2 mesa = uv - fuga;
+    float pared = fondo.y - id.y;
+    float techo = clamp((0.81 - f.y) / max(0.001, -fuga.y), 0.0, 3.2);
+    float piso = clamp((f.y - 0.11) / max(0.001, fuga.y), 0.0, 3.2);
+    float hueco = smoothstep(0.10, 0.13, f.y) * (1.0 - smoothstep(0.805, 0.83, f.y));
     float ala = h(vec2(floor(uv.x / 3.0), id.y + semilla));
-    float nivel = smoothstep(0.10, 0.54, f.y) * (1.0 - smoothstep(0.77, 0.84, f.y));
-    float linea = 1.0 - smoothstep(0.006, 0.02 + fwidth(uv.y), abs(f.y - 0.76));
-    float cortina = 1.0 - smoothstep(0.0, 0.02, f.y - 0.79 + 0.47 * step(0.8, pano) * pano);
-    vec3 luz = mix(uFria * 0.57, uCalida * vec3(1.0, 0.81, 0.56), smoothstep(0.11, 0.55, ala));
-    float encendida = step(1.0 - uEncendidas, ala) * (0.5 + 0.64 * pano);
-    // Interrupciones en la luz a la altura de los escritorios y las cortinas.
-    float escritorio = (1.0 - smoothstep(0.31, 0.34, f.y)) * step(0.5, pano) * step(0.22, f.x);
-    color += luz * (nivel * (0.19 + 0.15 * cortina) + linea * cortina) * uIntensidad * (0.04 + encendida) * (1.0 - escritorio);
-    color *= mix(0.18, 1.0, smoothstep(0.01, 0.04, min(f.x, 1.0 - f.x)));
-    color *= mix(0.23, 1.0, smoothstep(0.08, 0.12, f.y));
+    float encendida = step(1.0 - uEncendidas, ala) * (0.44 + 0.57 * ala);
+    vec3 luz = mix(uFria * 0.56, uCalida * vec3(1.0, 0.76, 0.47), smoothstep(0.34, 0.65, ala));
+    // Perfiles al fondo, luz rasante en el cielorraso, tiras suspendidas y persianas.
+    float fondoX = fract(fondo.x * 0.5);
+    float panel = 0.13 + 0.87 * smoothstep(0.06, 0.28, fondoX);
+    float nivel = (0.075 + 0.28 * smoothstep(0.28, 0.82, pared)) * mix(1.0, panel, step(3.2, techo));
+    nivel *= 0.18 + 0.82 * smoothstep(0.04, 0.22, pared);
+    float linea = 1.0 - smoothstep(0.004, 0.012 + fwidth(uv.y), abs(mesa.y - id.y - 0.706));
+    nivel += linea * step(0.025, fract(mesa.x * 0.34)) * 1.8;
+    nivel += 1.1 * (1.0 - smoothstep(0.025, 0.09, abs(techo - 2.1))) * step(0.11, fract(uv.x));
+    float cortina = step(0.73, pano) * smoothstep(0.76 - pano * 0.48, 0.78 - pano * 0.48, f.y);
+    nivel = mix(nivel, 0.12 + 0.06 * f.y, cortina);
+    // Mesas, monitores y respaldos delante del fondo iluminado.
+    vec2 local = vec2(fract(mesa.x), mesa.y - id.y);
+    float monitor = step(abs(local.x - 0.44), 0.18) * step(abs(local.y - 0.38), 0.048);
+    float escritorio = step(local.y, 0.31) * step(0.08, local.x) * (0.3 + 0.7 * step(0.272, local.y));
+    float silla = step(abs(local.x - 0.81), 0.105) * step(local.y, 0.36);
+    nivel *= 1.0 - 0.93 * max(monitor, max(escritorio, silla)) * step(0.19, pano) * step(1.0, piso);
+    color += luz * nivel * uIntensidad * (0.06 + encendida) * hueco * (1.0 - fresnel);
+    color *= mix(0.18, 1.0, smoothstep(0.01, 0.043, min(f.x, 1.0 - f.x)));
+    color *= mix(0.29, 1.0, smoothstep(0.025, 0.08, f.y));
   } else if (n.y < 0.5 && vPos.y > uDesde) {
     vec2 uv = n.x > 0.5 ? vPos.zy : vPos.xy;
     float semilla = floor(vSemilla * 20.0 + 0.5);
@@ -186,11 +206,14 @@ void main() {
     float prendida = step(1.0 - uEncendidas, h(id + semilla * 0.37));
     vec3 luz = mix(uFria, uCalida, step(0.3, h(id * 1.7 + 3.1)));
     float k = 0.35 + 0.65 * h(id * 2.3 + 1.1);
-    color = mix(base, base * 1.5 + 0.007, vent);
-    color *= mix(0.5, 1.0, n.z);
-    color += vent * prendida * luz * k * uIntensidad;
+    color = mix(base, base * 1.5 + 0.006, vent);
+    color += uBase * smoothstep(1.0, 85.0, vPos.y) * (0.7 + h(vec2(semilla, 1.0)));
+    color *= mix(0.46, 1.0, n.z);
+    float luzInterior = 0.16 + 0.43 * smoothstep(0.37, 0.8, f.y) + 0.63 * step(0.78, f.y);
+    luzInterior *= mix(0.4, 1.0, step(0.04, abs(f.x - 0.5)));
+    color += vent * prendida * luz * k * uIntensidad * luzInterior;
     // Una moldura oscura bajo el dintel y un baño tenue en la planta baja.
-    color += uCalida * (0.075 + h(id) * 0.09) * exp(-0.19 * vPos.y) * (1.0 - vent);
+    color += uCalida * (0.034 + h(id) * 0.052) * exp(-0.24 * vPos.y) * (1.0 - vent);
     color *= 0.9 + 0.1 * step(0.27, f.y);
     // Antepecho de cada piso: una línea más oscura.
     color *= 0.85 + 0.15 * step(0.08, f.y);
@@ -292,12 +315,12 @@ function texturaCartel(familia: string, texto: string, ancho = 2048, alto = 320)
     ctx.clearRect(0, 0, ancho, alto);
     ctx.fillStyle = C.faro;
     ctx.shadowColor = C.farol;
-    ctx.shadowBlur = alto * 0.042;
+    ctx.shadowBlur = alto * 0.023;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = `600 ${Math.round(alto * 0.73)}px ${familia}`;
+    ctx.font = `500 ${Math.round(alto * 0.64)}px ${familia}`;
     const letras = texto.split("");
-    const esp = alto * 0.05;
+    const esp = alto * 0.095;
     const anchoTexto = letras.reduce((n, l) => n + ctx.measureText(l).width + esp, -esp);
     ctx.translate(ancho / 2, 0);
     ctx.scale(Math.min(1, ancho * 0.94 / anchoTexto), 1);
@@ -388,19 +411,19 @@ function Cielo() {
           void main(){
             vec3 dir = normalize(vDir);
             float y = max(0.0, dir.y);
-            vec3 c = mix(uArriba, uHorizonte, exp(-5.0 * y));
+            vec3 c = mix(uArriba, uHorizonte * vec3(0.91, 1.19, 1.7), exp(-6.4 * y));
             vec2 uv = dir.xy * vec2(0.12, 0.52);
             float n = texture2D(uRuido, uv).r * 0.65 + texture2D(uRuido, 3.3 * uv).r * 0.35;
-            c += uLuna * 0.033 * smoothstep(0.38, 0.89, n) * exp(-3.0 * y);
+            c += uLuna * 0.052 * smoothstep(0.38, 0.89, n) * exp(-3.0 * y);
             vec2 astros = dir.xy * 119.0;
             float brillo = texture2D(uRuido, (floor(astros) + 0.5) / 128.0).r;
             float punto = 1.0 - smoothstep(0.01, 0.16, length(fract(astros) - 0.5));
             c += uLuna * 0.47 * punto * step(0.974, brillo) * smoothstep(0.06, 0.24, y);
-            float d = distance(dir, normalize(vec3(-0.16, 0.24, -1.0)));
+            float d = distance(dir, normalize(vec3(-0.055, 0.19, -1.0)));
             float disco = 1.0 - smoothstep(0.020, 0.022, d);
             float relieve = texture2D(uRuido, dir.xy * 1.8).r;
             c += uLuna * (0.18 * exp(-14.0 * d) + 0.75 * exp(-86.0 * d));
-            c += vec3(1.0, 1.0, 0.98) * disco * (1.18 + relieve * 0.68);
+            c += vec3(1.0, 1.0, 0.98) * disco * (0.42 + relieve * 0.92);
             gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -430,13 +453,13 @@ function Agua({ calidad, reducido, luces }: { calidad: CalidadEscena; reducido: 
   useEffect(() => () => { ondas.dispose(); plano.dispose(); }, [ondas, plano]);
   const reflejo = useMemo(texturaReflejo, []);
   const matReflejo = useMemo(
-    () => new THREE.MeshBasicMaterial({ map: reflejo, color: C.ventanaCalida, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+    () => new THREE.MeshBasicMaterial({ map: reflejo, color: C.ventanaCalida, transparent: true, opacity: 0.61, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
     [reflejo],
   );
   const matReflejoFrio = useMemo(() => {
     const m = matReflejo.clone();
     m.color = new THREE.Color(C.ventanaFria);
-    m.opacity = 0.18;
+    m.opacity = 0.42;
     return m;
   }, [matReflejo]);
   useEffect(
@@ -454,8 +477,8 @@ function Agua({ calidad, reducido, luces }: { calidad: CalidadEscena; reducido: 
     if (reducido) return;
     const t = clock.elapsedTime;
     ondas.offset.y = (ondas.offset.y + Math.min(dt, 0.06) * 0.003) % 1;
-    matReflejo.opacity = 0.28 + Math.sin(t * 1.7) * 0.04;
-    matReflejoFrio.opacity = 0.16 + Math.sin(t * 1.3 + 1) * 0.03;
+    matReflejo.opacity = 0.61 + Math.sin(t * 1.7) * 0.04;
+    matReflejoFrio.opacity = 0.42 + Math.sin(t * 1.3 + 1) * 0.03;
   });
   return (
     <group>
@@ -572,7 +595,7 @@ function Torre({ pisos, familia, alElegir }: { pisos: number; familia: string; a
       perfil: new THREE.MeshStandardMaterial({ color: C.perfil, metalness: 0.48, roughness: 0.4 }),
       granito: granito(),
       luz: new THREE.MeshBasicMaterial({ color: new THREE.Color(C.farol).multiplyScalar(2.4) }),
-      puerta: new THREE.MeshStandardMaterial({ color: C.vidrioAuto, emissive: C.ventanaCalida, emissiveIntensity: 0.034, roughness: 0.22, metalness: 0.7 }),
+      puerta: new THREE.MeshStandardMaterial({ color: C.vidrioTorre, transparent: true, opacity: 0.68, roughness: 0.57, metalness: 0.32, depthWrite: false }),
       bronce: new THREE.MeshStandardMaterial({ color: C.oroProfundo, metalness: 0.76, roughness: 0.28 }),
     }),
     [],
@@ -595,6 +618,13 @@ function Torre({ pisos, familia, alElegir }: { pisos: number; familia: string; a
       { p: [11, alto / 2 + 0.7, 0], s: [5, alto + 1.4, T.fondoFuste + 1.6] },
     ];
     for (let i = 0; i < 8; i++) perfiles.push({ p: [8.8 + i * 0.62, alto / 2 + 0.7, frente + 0.88], s: [0.12, alto + 1.4, 0.18] });
+    luces.push({ p: [8.47, alto / 2 + 4.4, frente + 0.83], s: [0.12, alto - 7.7, 0.08] });
+    // Corona ventilada en aluminio con pasarela técnica retranqueada.
+    estructura.push({ p: [-3.3, alto + 0.85, -1], s: [15, 1.7, 11] });
+    for (let i = 0; i < 5; i++) perfiles.push({ p: [-3.3, alto + i * 0.34 + 0.2, 4.6], s: [15, 0.14, 0.25] });
+    for (let i = 0; i < 10; i++) {
+      perfiles.push({ p: [-14.56, alto - T.corona / 2, i * 2 - 9], s: [0.13, T.corona, 0.31] });
+    }
     for (let i = 0; i <= pisos - 1; i++) {
       const y = T.podio + T.alturaPiso * i;
       estructura.push({ p: [0, y, 0], s: [T.anchoFuste + 0.12, 0.36, T.fondoFuste + 0.12] });
@@ -612,8 +642,13 @@ function Torre({ pisos, familia, alElegir }: { pisos: number; familia: string; a
       for (let i = 0; i <= 12; i++) {
         parasoles.push({ p: [lado * (5.45 + 0.86 * i), 4.45, 12.1], s: [0.16, 8.9, 0.4] });
       }
-      luces.push({ p: [lado * 2.5, 2.8, 12.2], s: [0.085, 5.6, 0.04] });
-      perfiles.push({ p: [lado * 0.21, 1.48, 12.23], s: [0.052, 1.32, 0.14] });
+      luces.push({ p: [lado * 2.5, 2.8, 13.57], s: [0.085, 5.6, 0.04] });
+      perfiles.push({ p: [lado * 0.21, 1.48, 13.74], s: [0.052, 1.32, 0.14] });
+      estructura.push({ p: [lado * 5, 2.8, 12.81], s: [0.33, 5.6, 1.65] });
+      perfiles.push({ p: [lado * 1.2, 0.11, 13.65], s: [2.4, 0.21, 0.1] });
+      for (let i = 0; i < 6; i++) {
+        parasoles.push({ p: [lado * (2.85 + i * 0.35), 2.83, 12.67], s: [0.082, 5.62, 0.18] });
+      }
       for (let i = 0; i < 3; i++) {
         parasoles.push({ p: [lado * 3.71, 0.8 + i * 1.55, 12.16], s: [2.32, 0.11, 0.17] });
         luces.push({ p: [lado * (3 + 2.4 * i), 5.57, 14], s: [0.42, 0.1, 0.42] });
@@ -629,7 +664,11 @@ function Torre({ pisos, familia, alElegir }: { pisos: number; familia: string; a
     const M = MARQUESINA;
     estructura.push({ p: [0, M.alto, (M.z0 + M.z1) / 2], s: [M.x1 - M.x0, 0.28, M.z1 - M.z0] });
     perfiles.push({ p: [0, T.podio, 0], s: [T.ancho + 0.32, 0.26, T.fondo + 0.32] });
-    for (const x of [-2.4, 0, 2.4]) perfiles.push({ p: [x, 2.85, 12.1], s: [0.08, 5.7, 0.1] });
+    for (const x of [-2.4, 0, 2.4]) perfiles.push({ p: [x, 2.85, 13.63], s: [0.08, 5.7, 0.1] });
+    perfiles.push({ p: [0, 3.3, 13.63], s: [10, 0.075, 0.1] });
+    for (let i = 0; i < 7; i++) {
+      parasoles.push({ p: [0, M.alto - 0.19, 12.2 + i * 0.42], s: [19.8, 0.09, 0.18] });
+    }
     luces.push({ p: [0, M.alto - 0.15, M.z1 + 0.02], s: [M.x1 - M.x0, 0.095, 0.08] });
     return { perfiles, estructura, luces, parasoles };
   }, [T, fuste, alto, pisos]);
@@ -654,8 +693,8 @@ function Torre({ pisos, familia, alElegir }: { pisos: number; familia: string; a
       <Cajas items={parasoles} material={mats.bronce} />
       <Cajas items={luces} material={mats.luz} />
       {/* Puerta vidriada con luz cálida y el cartel en la corona, mirando a la costanera de enfrente y a la calle. */}
-      <mesh position={[T.x, 3, T.z + T.fondo / 2 + 0.06]} material={mats.puerta}>
-        <planeGeometry args={[10, 6]} />
+      <mesh position={[T.x, 2.8, T.z + T.fondo / 2 + 1.6]} material={mats.puerta}>
+        <planeGeometry args={[10, 5.6]} />
       </mesh>
       <mesh position={[-3, yCartel, T.z + T.fondoFuste / 2 + 0.05]} material={matCartel}>
         <planeGeometry args={[22, 3.95]} />
@@ -702,6 +741,17 @@ function Oficina({ familia, alElegir }: { familia: string; alElegir: (s: Sede) =
       { p: [O.x, O.cochera + O.planta + 1.1, O.z + O.fondo / 2], s: [10, 2.2, 0.42] },
     ];
     const lucesCochera: Caja[] = [];
+    const techo = O.cochera + O.planta;
+    for (const lado of [-1, 1]) {
+      banda.push({ p: [O.x + lado * 9, techo + 0.67, O.z - 3], s: [7, 1.12, 5] });
+      for (let i = 0; i < 10; i++) {
+        pilares.push({ p: [O.x + lado * (6 + i * 0.66), techo + 1.28, O.z - 3], s: [0.29, 0.08, 5] });
+      }
+      pilares.push({ p: [O.x + lado * O.ancho / 2, techo + 0.42, O.z], s: [0.16, 0.52, O.fondo] });
+      for (let i = 0; i < 8; i++) {
+        banda.push({ p: [O.x + lado * (1.1 + i * 2.2), O.cochera + O.planta / 2, O.z + O.fondo / 2 + 0.08], s: [0.085, O.planta, 0.18] });
+      }
+    }
     for (let x = O.x - O.ancho / 2 + 3; x < O.x + O.ancho / 2; x += 5)
       lucesCochera.push({ p: [x, O.cochera - 0.21, O.z + O.fondo / 2 - 0.5], s: [2.4, 0.08, 0.16] });
     lucesCochera.push({ p: [O.x, O.planta + O.cochera - 0.17, O.z + O.fondo / 2 + 0.17], s: [O.ancho, 0.08, 0.08] });
@@ -730,7 +780,7 @@ function Oficina({ familia, alElegir }: { familia: string; alElegir: (s: Sede) =
       <Cajas items={banda} material={mats.perfil} />
       <Cajas items={lucesCochera} material={mats.luz} />
       <mesh position={[O.x, O.cochera + O.planta + 1.1, O.z + O.fondo / 2 + 0.3]} material={matCartel}>
-        <planeGeometry args={[6.4, 1.6]} />
+        <planeGeometry args={[8.2, 2.02]} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[(PLAYA.x0 + PLAYA.x1) / 2, 0.015, (PLAYA.z0 + PLAYA.z1) / 2]} material={mats.asfalto} receiveShadow>
         <planeGeometry args={[PLAYA.x1 - PLAYA.x0, PLAYA.z1 - PLAYA.z0]} />
@@ -751,7 +801,7 @@ function Puerto() {
       techo: new THREE.MeshStandardMaterial({ color: C.techoGalpon, roughness: 0.8 }),
       grua: new THREE.MeshStandardMaterial({ color: C.grua, roughness: 0.6, metalness: 0.4, emissive: C.grua, emissiveIntensity: 0.32 }),
       gruaOscura: new THREE.MeshStandardMaterial({ color: C.gruaOscura, roughness: 0.7, metalness: 0.3 }),
-      blanco: new THREE.MeshStandardMaterial({ color: C.blanco, roughness: 0.4, metalness: 0.2, emissive: C.luna, emissiveIntensity: 0.5 }),
+      blanco: new THREE.MeshStandardMaterial({ color: C.lineaPintura, roughness: 0.44, metalness: 0.46, emissive: C.luna, emissiveIntensity: 0.27 }),
       baliza: new THREE.MeshBasicMaterial({ color: new THREE.Color(C.farol).multiplyScalar(2) }),
       granito: new THREE.MeshStandardMaterial({ color: C.granito, roughness: 0.7 }),
     }),
@@ -763,6 +813,24 @@ function Puerto() {
     const techos: Caja[] = docks.map((d) => ({ p: [d.x, d.alto + 0.4, d.z], s: [d.ancho + 0.6, 0.8, d.fondo + 0.6] }));
     const gruas: Caja[] = [];
     const gruasOscuras: Caja[] = [];
+    // Docks rehabilitados. Contrafuertes de ladrillo, lucernarios corridos y
+    // apliques sobre la planta baja que se continúan en la vereda.
+    for (const d of docks) {
+      const frente = d.z + d.fondo / 2;
+      for (const lado of [-1, 1]) {
+        techos.push({ p: [d.x + 6 * lado, d.alto + 1.15, d.z], s: [3.8, 0.75, 15] });
+        gruasOscuras.push({ p: [d.x + lado * d.ancho / 2, d.alto + 1.05, d.z], s: [0.44, 0.53, d.fondo] });
+        for (let i = 0; i < 6; i++) {
+          gruasOscuras.push({ p: [d.x + 6 * lado, d.alto + 1.55, d.z - 6.25 + 2.5 * i], s: [3.6, 0.1, 1.85] });
+        }
+      }
+      techos.push({ p: [d.x, 4.14, frente + 0.72], s: [d.ancho, 0.21, 1.64] });
+      for (let i = 0; i <= 6; i++) {
+        const x = d.x - 12 + i * 4;
+        gruasOscuras.push({ p: [x, d.alto / 2, frente + 0.19], s: [0.41, d.alto, 0.54] });
+        balizas.push({ p: [x, 3.86, frente + 1.25], s: [0.87, 0.16, 0.22] });
+      }
+    }
     for (const g of GRUAS) {
       const z = ORILLA_SUR + 3;
       for (const dx of [-2, 2]) for (const dz of [-1.6, 1.6])
@@ -777,21 +845,34 @@ function Puerto() {
       balizas.push({ p: torre, s: [0.46, 0.46, 0.46] });
     }
     const P = PUENTE;
+    // Cruce en diagonal. El tablero se ve de perfil desde la plaza y los
+    // tirantes se abren en abanico hacia el mástil en la margen opuesta.
     const largo = ORILLA_SUR - ORILLA_NORTE;
     const zc = (ORILLA_SUR + ORILLA_NORTE) / 2;
-    const puente: Caja[] = [{ p: [P.x, 1.2, zc], s: [P.ancho, 0.5, largo] }];
+    const giro = 0.49;
+    const cruce = (z: number) => P.x + (z - zc) * Math.tan(giro);
+    const longitud = largo / Math.cos(giro);
+    const puente: Caja[] = [{ p: [P.x, 1.2, zc], s: [P.ancho, 0.5, longitud], r: giro }];
     // Mástil inclinado y abanico de tirantes del puente giratorio.
-    const punta: Caja["p"] = [P.x - 19, 29, ORILLA_NORTE - 7];
-    const mastil = (k: number): Caja["p"] => [P.x - 19 * k, 1 + 28 * k, zc - 7 + (punta[2] - zc + 7) * k];
+    const punta: Caja["p"] = [P.x - 24, 29, ORILLA_NORTE - 7];
+    const mastil = (k: number): Caja["p"] => [THREE.MathUtils.lerp(cruce(zc - 7), punta[0], k), 1 + 28 * k, zc - 7 + (punta[2] - zc + 7) * k];
     for (let i = 0; i < 12; i++) puente.push(tramo(mastil(i / 12), mastil((i + 1) / 12), 1.55 - i * 0.108));
-    for (let i = 0; i < 9; i++) puente.push(tramo(mastil(0.92 - i * 0.072), [P.x, 1.45, zc + 21 - 2.65 * i], 0.105));
+    for (let i = 0; i < 9; i++) {
+      const z = zc + 21 - 2.65 * i;
+      puente.push(tramo(mastil(0.92 - i * 0.072), [cruce(z), 1.45, z], 0.105));
+    }
     for (const dx of [-P.ancho / 2, P.ancho / 2]) {
-      puente.push({ p: [P.x + dx, 1.94, zc], s: [0.08, 1, largo] });
-      balizas.push({ p: [P.x + dx, 2.48, zc], s: [0.12, 0.1, largo] });
+      const x = P.x + dx * Math.cos(giro), z = zc - dx * Math.sin(giro);
+      puente.push({ p: [x, 2.35, z], s: [0.14, 0.16, longitud], r: giro });
+      balizas.push({ p: [x, 1.41, z], s: [0.16, 0.11, longitud], r: giro });
+      for (let i = 0; i <= 20; i++) {
+        const t = (i / 20 - 0.5) * longitud;
+        puente.push({ p: [x + t * Math.sin(giro), 1.91, z + t * Math.cos(giro)], s: [0.094, 1, 0.094] });
+      }
     }
     const borde: Caja[] = [
       { p: [0, -0.2, ORILLA_SUR + 0.3], s: [900, 0.9, 0.6] },
-      { p: [0, -0.5, ORILLA_NORTE - 150], s: [900, 1.1, 300] },
+      { p: [0, -0.5, ORILLA_NORTE - 30], s: [900, 1.1, 60] },
     ];
     for (let i = -35; i <= 35; i++) balizas.push({ p: [i * 9, 0.6, ORILLA_NORTE], s: [0.48, 0.32, 0.4] });
     return { techos, gruas, gruasOscuras, puente, borde, balizas };
@@ -968,6 +1049,8 @@ const ARBOLES = [-1, 1].flatMap(lado => [
   ...[10, 15].map(x => ({ x: lado * x, z: 25.4 })),
   ...[21, 26, 31, 36].map(x => ({ x: lado * x, z: 30 })),
   ...[0, 5, 10, 15].map(z => ({ x: lado * 18, z })),
+  ...Array.from({ length: 7 }, (_, i) => ({ x: lado * (26 + 6 * i), z: -15 })),
+  ...Array.from({ length: 9 }, (_, i) => ({ x: lado * (lado > 0 ? 82 : 43) + lado * 6 * i, z: 27 + Math.sin(i) })),
 ]);
 const LOCALES = [[24, 16], [33, 16], [21, 5], [-24, 16], [-33, 16], [-21, 5]];
 
@@ -1035,19 +1118,18 @@ const Plaza = memo(function Plaza({ calidad }: { calidad: CalidadEscena }) {
   const copas = useRef<THREE.InstancedMesh>(null);
   const racimos = calidad === "baja" ? 5 : 13;
   const hojas = useMemo(() => {
-    const g = new THREE.IcosahedronGeometry(1, calidad === "baja" ? 0 : 1);
+    const g = new THREE.IcosahedronGeometry(1, calidad === "baja" ? 1 : 2);
     const p = g.getAttribute("position");
     const tonos = new THREE.BufferAttribute(new Float32Array(p.count * 3), 3);
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
       const n = Math.cos(x * 13 + Math.sin(y * 27) + z * 11);
-      const f = 1 + n * 0.12;
-      const v = 0.77 + 0.35 * y + n * 0.18;
-      tonos.setXYZ(i, v, v, v);
+      const f = 1 + n * 0.2;
+      const v = 0.69 + 0.34 * y + n * 0.33;
+      tonos.setXYZ(i, v * 1.3, v, v * 0.81);
       p.setXYZ(i, x * f, y * f, z * f);
     }
     g.setAttribute("color", tonos);
-    g.computeVertexNormals();
     return g;
   }, [calidad]);
   useEffect(() => () => hojas.dispose(), [hojas]);
@@ -1170,8 +1252,9 @@ function CamaraExterior({ visita, vuelo, reducido, pausado, alLlegar }: { visita
   const base = useMemo(() => {
     if (visita) return orbitaDesde(vistaCostanera(visita, aspecto));
     // Una perspectiva de tres cuartos que deja libres el cartel, los autos y el dique.
-    const encuadre = orbitaDesde({ pos: [-24, 22, 84], mira: [aspecto > 1.2 ? 5 : 0, 20, 0] });
-    encuadre.dist = Math.max(encuadre.dist, Math.min(LIMITES.dist[1], 53 / Math.max(0.2, aspecto)));
+    const ancho = THREE.MathUtils.smoothstep(aspecto, 0.7, 1.5);
+    const encuadre = orbitaDesde({ pos: [-28 - 8 * ancho, 26 + 3 * ancho, 93], mira: [5 * ancho, 16.5 + 1.5 * ancho, 0] });
+    encuadre.dist = Math.max(encuadre.dist, Math.min(LIMITES.dist[1], 56 / Math.max(0.2, aspecto)));
     return encuadre;
   }, [visita, aspecto]);
   const limites = useMemo(() => visita
@@ -1194,7 +1277,7 @@ function CamaraExterior({ visita, vuelo, reducido, pausado, alLlegar }: { visita
   useLayoutEffect(() => {
     const cam = camera as THREE.PerspectiveCamera;
     const antes = { far: cam.far, near: cam.near, fov: cam.fov };
-    cam.far = 2000;
+    cam.far = 650;
     cam.near = 0.3;
     cam.fov = 50;
     cam.updateProjectionMatrix();
@@ -1202,9 +1285,13 @@ function CamaraExterior({ visita, vuelo, reducido, pausado, alLlegar }: { visita
       cam.far = antes.far;
       cam.near = antes.near;
       cam.fov = antes.fov;
-      cam.updateProjectionMatrix();
+      cam.clearViewOffset();
     };
   }, [camera]);
+
+  // La conversación se abre sobre el borde inferior. Desplazar el centro óptico
+  // conserva las proporciones de las caras y los autos a ambos lados de las guías.
+  const desfase = useRef(0);
 
   useEffect(() => {
     if (!vuelo) {
@@ -1237,8 +1324,17 @@ function CamaraExterior({ visita, vuelo, reducido, pausado, alLlegar }: { visita
   }, [gl, base, limites, pausado, vuelo]);
 
   const mira = useMemo(() => new THREE.Vector3(), []);
-  useFrame((_, delta) => {
+  useFrame(({ size }, delta) => {
     const dt = Math.min(delta, 0.05);
+    const cam = camera as THREE.PerspectiveCamera;
+    const margen = visita ? Math.min(0.2, (visita === "plaza" ? 68 : 94) / Math.max(1, size.height)) : 0;
+    const proximo = reducido ? margen : THREE.MathUtils.damp(desfase.current, margen, 10, dt);
+    const desplazamiento = Math.abs(margen - proximo) < 0.0001 ? margen : proximo;
+    if (desplazamiento !== desfase.current || (desplazamiento && (cam.view?.fullWidth !== size.width || cam.view.fullHeight !== size.height))) {
+      desfase.current = desplazamiento;
+      if (!desplazamiento) cam.clearViewOffset();
+      else cam.setViewOffset(size.width, size.height, 0, size.height * desplazamiento, size.width, size.height);
+    }
     const r = ruta.current;
     if (r) {
       const t = (performance.now() - r.t0) / DURACION_VUELO;
@@ -1297,19 +1393,35 @@ export default function Ciudad({ visita, focoGuia, hablar, calidad, reducido, pa
   const { scene, gl } = useThree();
   const enfrente = useMemo(() => {
     const r = azar(819);
-    const torres = torresDeEnfrente();
+    // El remate de la torre queda recortado en el cielo. Las torres lejanas,
+    // de menor escala aparente, no compiten con el cartel ni lo tapan al girar.
+    const torres = torresDeEnfrente().map(b => ({
+      ...b,
+      alto: b.alto * (b.x < 115 ? 0.3 : 0.58),
+    }));
     // La otra margen del dique se recorta debajo de la luna.
     for (let x = -176; x < 10; x += 16 + r() * 8) {
       torres.push({ x, z: ORILLA_NORTE - 18 - r() * 35, ancho: 9 + r() * 9, alto: 12 + r() * 21, fondo: 16, semilla: x, tipo: r() > 0.6 ? 1 : 0 });
     }
+    for (let x = -185; x < 240; x += 8 + r() * 2) {
+      torres.push({ x, z: ORILLA_NORTE - 9, ancho: 8, alto: 3 + r() * 5, fondo: 12, semilla: x, tipo: r() > 0.55 ? 1 : 0 });
+    }
+    // Segunda línea compacta de edificios que disuelve el horizonte en la bruma.
+    for (let x = -240; x < 410; x += 9 + r() * 4) {
+      torres.push({ x, z: ORILLA_NORTE - 93 - r() * 19, ancho: 12 + r() * 8, alto: 24 + r() * 30, fondo: 15, semilla: x, tipo: r() > 0.38 ? 1 : 0 });
+    }
     return torres;
   }, []);
   const atras = useMemo(() => calidad === "baja" ? [] : manzanasDeAtras(), [calidad]);
-  const playa = useMemo(autosPlaya, []);
+  const playa = useMemo(() => autosPlaya().filter(auto => auto.modelo === "sedan"), []);
   const autos = useMemo(() => [...FERRARIS_TORRE, ...playa], [playa]);
   const puntosFaroles = useMemo(() => {
     const l = faroles().map(f => f.z > 0 && Math.abs(f.x) === 8 ? { x: Math.sign(f.x) * 11.7, z: f.z } : f);
     for (let x = PLAYA.x0 + 4; x < PLAYA.x1; x += 12) l.push({ x, z: (PLAYA.z0 + PLAYA.z1) / 2 });
+    for (let x = -120; x <= 145; x += 13) {
+      if (x < -20 || x > 80 || (x > 20 && x < 37)) l.push({ x, z: 34 });
+      if (x < -21 || x > 24) l.push({ x, z: -14 });
+    }
     return l;
   }, []);
   const coloresEnfrente = useMemo(() => [C.vidrioFrio, C.vidrioCalido, C.hormigon], []);
@@ -1328,7 +1440,7 @@ export default function Ciudad({ visita, focoGuia, hablar, calidad, reducido, pa
     const asfalto = texturaRuido();
     asfalto.repeat.set(310, 54);
     return {
-      calle: new THREE.MeshStandardMaterial({ color: C.granito, map: asfalto, roughnessMap: asfalto, roughness: 0.92, bumpMap: asfalto, bumpScale: 0.006, envMapIntensity: 0.13 }),
+      calle: new THREE.MeshStandardMaterial({ color: C.granito, map: asfalto, roughnessMap: asfalto, roughness: 0.92, bumpMap: asfalto, bumpScale: 0.006, envMapIntensity: 0.055 }),
       vereda: new THREE.MeshStandardMaterial({ color: C.vereda, roughness: 0.6, envMapIntensity: 0.3 }),
       sombra: new THREE.MeshBasicMaterial({ map: texturaRedonda("rgba(0,0,0,0.75)", "rgba(0,0,0,0)"), transparent: true, depthWrite: false }),
       brillo: new THREE.MeshBasicMaterial({ map: texturaReflejo(), color: C.farol, transparent: true, opacity: 0.26, blending: THREE.AdditiveBlending, depthWrite: false }),
@@ -1347,10 +1459,17 @@ export default function Ciudad({ visita, focoGuia, hablar, calidad, reducido, pa
   );
   const sombrasAutos = useMemo(() => autos.map((a) => ({ x: a.x, z: a.z, s: 2.6, l: 5.4, r: a.r })), [autos]);
   const sombrasGuias = useMemo(() => GUIAS.map(g => ({ x: g.x, z: g.z, s: 0.85, l: 1.35 })), []);
-  const sombrasPlaza = useMemo(() => ARBOLES.map(p => ({ x: p.x, z: p.z, l: 5.2, s: 3.9 })), []);
+  const sombrasPlaza = useMemo(() => [
+    ...ARBOLES.map(p => ({ x: p.x, z: p.z, l: 5.2, s: 3.9 })),
+    ...galpones().map(p => ({ x: p.x, z: p.z, l: p.ancho * 1.77, s: p.fondo * 1.85 })),
+    ...LOCALES.map(([x, z]) => ({ x, z, s: 18, l: 17 })),
+    { x: TORRE_EXT.x, z: TORRE_EXT.z, l: 59, s: 44 },
+    { x: OFICINA_EXT.x, z: OFICINA_EXT.z, l: 68, s: 45 },
+  ], []);
   const luzLocales = useMemo(() => [
     ...LOCALES.map(([x, z]) => ({ x, z: z + 4, s: 9, l: 11 })),
     ...[-1, 1].map(lado => ({ x: lado * 9, z: 13, s: 6, l: 12 })),
+    ...galpones().flatMap(d => [-8, 0, 8].map(dx => ({ x: d.x + dx, z: d.z + 11, s: 11, l: 15 }))),
   ], []);
   const brilloFaroles = useMemo(() => puntosFaroles.map(({ x, z }) => ({ x, z: z + 2, s: 18, l: 2.8 })), [puntosFaroles]);
   const baja = calidad === "baja";
@@ -1365,7 +1484,7 @@ export default function Ciudad({ visita, focoGuia, hablar, calidad, reducido, pa
     const antes = { env: scene.environment, fog: scene.fog, int: scene.environmentIntensity };
     scene.environment = env.texture;
     scene.environmentIntensity = 0.38;
-    scene.fog = new THREE.Fog(C.vidrioFrio, 90, 405);
+    scene.fog = new THREE.Fog(C.vidrioTorre, 98, 416);
     return () => {
       scene.environment = antes.env;
       scene.environmentIntensity = antes.int;
@@ -1383,8 +1502,8 @@ export default function Ciudad({ visita, focoGuia, hablar, calidad, reducido, pa
         castShadow={sombras} shadow-mapSize={[1024, 1024]}
         shadow-camera-left={-52} shadow-camera-right={52} shadow-camera-top={56} shadow-camera-bottom={-56}
         shadow-camera-near={25} shadow-camera-far={195} shadow-normalBias={0.06} shadow-bias={-0.0004} />
-      <pointLight position={[0, 4.9, 14.5]} intensity={110} distance={17} decay={2} color={C.farol} />
-      <pointLight position={[0, 5, 22]} intensity={155} distance={20} decay={2} color={C.luzOficina} />
+      <pointLight position={[0, 4.9, 14.5]} intensity={62} distance={17} decay={2} color={C.farol} />
+      <pointLight position={[0, 5, 22]} intensity={107} distance={15} decay={2} color={C.luzOficina} />
       {!baja && <pointLight position={[OFICINA_EXT.x, 5, PLAYA.z0 + 6]} intensity={85} distance={26} decay={2} color={C.farol} />}
       <Agua calidad={calidad} reducido={reducido || pausado} luces={reflejos} />
       {/* Suelo: calle y costanera. */}
@@ -1401,7 +1520,7 @@ export default function Ciudad({ visita, focoGuia, hablar, calidad, reducido, pa
       <Suspense fallback={null}>
         {GUIAS.map(guia => <PersonaPlaza key={guia.id} guia={guia} visita={visita} focoGuia={focoGuia} quieto={reducido || pausado} hablar={hablar} />)}
       </Suspense>
-      <pointLight position={[0, 3.8, 30]} intensity={31} distance={10} color={C.ventanaCalida} />
+      <pointLight position={[-0.9, 3.3, 30]} intensity={22} distance={8} color={C.ventanaCalida} />
       <Torre pisos={pisos} familia={familia} alElegir={alElegir} />
       <Oficina familia={familia} alElegir={alElegir} />
       <Faroles puntos={puntosFaroles} />

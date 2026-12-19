@@ -21,7 +21,7 @@
   position: relative;
   isolation: isolate;
   container-type: inline-size;
-  height: clamp(480px, 88svh, 1080px);
+  height: clamp(480px, calc(100svh - 72px), 1200px);
   min-width: 0;
   border: 0;
   border-radius: 0;
@@ -66,6 +66,18 @@
 .tr-escena {
   display: flex;
   flex-direction: column;
+}
+.tr:focus-visible {
+  outline-offset: -3px;
+}
+.tr-senal { flex: none; }
+.tr[data-modo="3d"] .tr-escena::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(180deg, rgb(3 10 19 / .48), transparent 19%, transparent 74%, rgb(3 10 19 / .65));
+  pointer-events: none;
 }
 .tr-lienzo {
   z-index: 0;
@@ -174,6 +186,24 @@
   padding-left: max(var(--tr-margen), env(safe-area-inset-left));
   padding-right: max(var(--tr-margen), env(safe-area-inset-right));
   pointer-events: none;
+}
+.tr-ubicacion {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 8px;
+  font-size: var(--t-base, 1rem);
+  font-weight: 600;
+  text-shadow: 0 2px 4px var(--tr-fondo);
+}
+.tr-ubicacion svg { color: var(--tr-oro); }
+.tr-ubicacion-dato {
+  padding-left: 12px;
+  margin-left: 4px;
+  border-left: 1px solid var(--tr-linea-f);
+  font-weight: 400;
+  color: var(--tr-texto-2);
+  font-size: var(--t-sm, .875rem);
 }
 .tr-donde:not([hidden]) {
   display: grid;
@@ -306,14 +336,27 @@
   overflow: auto;
   animation: tr-aparece 200ms var(--tr-entra);
 }
-.tr-elegir .tr-elegir-btn {
+.tr-destinos {
+  padding: 8px;
+  gap: 4px;
+  border-radius: 16px;
+  background: var(--tr-vidrio);
+  box-shadow: var(--tr-sombra);
+  border: 1px solid var(--tr-linea);
+}
+.tr-destinos .tr-elegir-btn {
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   padding: 12px 16px;
   text-align: left;
-  border-radius: 12px;
-  box-shadow: var(--tr-sombra);
+  border-radius: 10px;
 }
+.tr-destinos .tr-elegir-btn.tr-btn-sec { background: transparent; border-color: transparent; }
+.tr-destinos .tr-elegir-btn.tr-btn-sec:hover { background: var(--tr-sup-2); }
+.tr-destinos .tr-btn-sec svg:first-child { color: var(--tr-oro); }
+.tr-destinos svg:first-child { width: 24px; height: 24px; }
+.tr-destinos svg:last-child { margin-left: 12px; width: 16px; }
+.tr-destinos .tr-elegir-btn span { align-content: center; }
 .tr-elegir-btn > span {
   display: grid;
   gap: 4px;
@@ -921,7 +964,11 @@
     padding-inline: 12px;
   }
 }
-@container (max-width: 760px) {
+@media (max-width: 760px) {
+  .tr { height: max(480px, calc(100svh - 64px)); }
+}
+@container (max-width: 800px) {
+  .tr-ubicacion { display: none; }
   .tr-acciones {
     width: 100%;
     justify-content: flex-start;
@@ -929,7 +976,9 @@
   .tr-elegir:not(.tr-plaza) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    gap: 4px;
+    margin-bottom: max(8px, env(safe-area-inset-bottom));
+    padding: 4px;
     width: 100%;
     max-width: calc(100% - 16px);
   }
@@ -952,6 +1001,7 @@
   .tr-elegir-btn kbd {
     display: none;
   }
+  .tr-destinos svg, .tr-acciones .tr-senal { display: none; }
   .tr-panel-cab,
   .tr-panel-cuerpo,
   .tr-plano {
@@ -969,6 +1019,15 @@
   .tr-plaza {
     padding: 12px;
   }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tr-ubicacion, .tr-plaza p, .tr-destinos .tr-btn, .tr-guias button {
+    animation: tr-aparece 200ms var(--tr-entra) backwards;
+  }
+  .tr-destinos .tr-btn:nth-child(2), .tr-guias button:nth-child(2) { animation-delay: 50ms; }
+  .tr-destinos .tr-btn:nth-child(3), .tr-guias button:nth-child(3) { animation-delay: 100ms; }
+  .tr-destinos svg:last-child { transition: transform 150ms var(--tr-entra); }
+  .tr-destinos button:is(:hover,:focus-visible) svg:last-child { transform: translateX(4px); }
 }
 @container (max-width: 560px) {
   .tr[data-modo="3d"] .tr-donde:not([hidden]) {

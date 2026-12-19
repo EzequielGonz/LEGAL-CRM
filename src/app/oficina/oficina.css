@@ -15,30 +15,114 @@
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
 }
-.of3-pagina .cz-top {
-  max-width: 1280px;
+
+/* La escena queda en el primer pliegue. Al abrir la guía el contenido baja con ella. */
+.of3-cab {
+  position: relative;
+  max-width: 1344px;
   margin-inline: auto;
-  flex-wrap: wrap;
-  gap: 8px;
+  padding: 0 max(24px, env(safe-area-inset-left)) 0 max(24px, env(safe-area-inset-right));
+  color: var(--fg);
 }
-.of3-pagina .cz-top a {
-  font-size: var(--t-sm, 0.875rem);
+.of3-navegacion {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  min-height: 72px;
+  padding-right: 152px;
+}
+.of3-cab .of3-titulo {
+  flex: 1;
+  font-size: var(--t-xl, 1.375rem);
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  font-weight: 600;
+}
+.of3-cab a, .of3-guia summary {
   min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: var(--t-sm, .875rem);
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
   border-radius: 8px;
+  text-decoration: none;
+}
+.of3-cab a:first-child::after {
+  content: "";
+  height: 20px;
+  border-right: 1px solid var(--line);
+  margin-left: 16px;
+}
+.of3-cab svg {
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  fill: none;
+}
+.of3-guia summary {
+  position: absolute;
+  top: 14px;
+  right: max(24px, env(safe-area-inset-right));
+  padding-inline: 12px;
+  list-style: none;
+  border: 1px solid var(--line);
+  color: var(--fg);
+}
+.of3-guia summary::-webkit-details-marker { display: none; }
+.of3-cab a:hover, .of3-guia summary:hover, .of3-guia[open] summary { color: var(--of3-oro); }
+.of3-pagina :focus-visible { outline: 2px solid var(--of3-oro); outline-offset: 2px; }
+.of3-detalle {
+  padding-block: 8px 24px;
+  display: grid;
+  align-items: start;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 24px;
+  border-top: 1px solid var(--line);
+}
+.of3-cab .of3-lead { max-width: 78ch; font-size: var(--t-base, 1rem); line-height: 1.5; }
+.of3-pagina .cz-foot { padding-block: 16px; font-size: var(--t-sm, .875rem); }
+.of3-pagina .cz-foot .cz-in { max-width: 1328px; }
+@media (max-width: 760px) {
+  .of3-cab { padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right)); }
+  .of3-navegacion { padding-right: 120px; min-height: 64px; gap: 4px; }
+  .of3-cab .of3-titulo { font-size: var(--t-lg, 1.125rem); }
+  .of3-cab a span, .of3-cab a:first-child::after { display: none; }
+  .of3-guia summary { top: 10px; right: max(8px, env(safe-area-inset-right)); padding-inline: 8px; gap: 4px; }
+  .of3-detalle { grid-template-columns: minmax(0,1fr); padding: 16px 8px; gap: 16px; }
+}
+@media (max-width: 370px) {
+  .of3-guia summary svg { display: none; }
+  .of3-navegacion { padding-right: 104px; }
+}
+html[data-modo="claro"] .cz.of3-pagina {
+  --bg: rgb(249 249 248);
+  --fg: rgb(23 31 41);
+  --muted: rgb(61 73 86);
+  --dim: rgb(78 89 100);
+  --line: rgb(118 125 135);
+  --of3-oro: rgb(125 83 8);
+  color-scheme: light;
+}
+.of3-pagina #oficina {
+  --fg: rgb(245 244 240);
+  --muted: rgb(189 197 207);
+  --dim: rgb(166 179 193);
+  --line: rgb(205 222 239 / .2);
+  --of3-oro: rgb(233 198 119);
+  color-scheme: dark;
+  padding: 0;
   background: var(--card);
 }
-/* --- Cartel de la cabecera ------------------------------------------------------------------ */
-.of3-cab .cz-in { max-width: 1280px; }
-.of3-pildora { justify-self: start; margin: 0; padding: var(--d-e2, 8px) var(--d-e3, 12px); border-radius: 999px; background: rgb(233 198 119 / 0.1); border: 1px solid rgb(233 198 119 / 0.45); color: var(--of3-oro); font: 600 0.75rem/1 var(--cz-f), system-ui, sans-serif; letter-spacing: 0.02em; }
-.of3-cab .of3-titulo { font: 600 var(--t-2xl, 1.75rem)/1.22 var(--cz-f), system-ui, sans-serif; text-wrap: balance; }
-.of3-titulo .recuadro, .of3-cartel-lugar .recuadro { display: inline-block; font-family: inherit; font-style: normal; font-weight: inherit; letter-spacing: inherit; padding: 0 0.22em 0.04em; border: 1.5px solid currentColor; border-radius: 0.18em; line-height: 1.04; }
-.of3-titulo .recuadro { color: var(--of3-oro); }
-.of3-titulo .pal, .of3-cartel-lugar .pal { display: inline-block; white-space: pre-wrap; }
-.of3-lead { max-width: 78ch; font-size: var(--t-base, 1rem); }
-.of3-lead q { quotes: "«" "»"; font: inherit; color: inherit; }
-
 /* --- Escenario a todo el ancho ---------------------------------------------------------------- */
-.cz .of3-seccion { padding: 16px 0 0; }
+
 .of3-ancho > :not(.cz-of) {
   max-width: 1280px;
   margin-inline: auto;
@@ -404,7 +488,7 @@
   .of3-vid-hoy, .of3-vid-despues, .of3-vid-hoytxt, .of3-vid-pie { font-size: 0.875rem; }
   .of3-vid-tag, .of3-vid-chip, .of3-vid-real .marcas span { font-size: 0.8125rem; }
 }
-.of3-claude { margin: 0 0 1rem; }
+
 
 /* 12/12: elegir entre recorrer la oficina y ver el edificio por pisos (guía cerebro/diseno-panel.md). */
 .cz-of-vistas { display: inline-flex; gap: 4px; padding: 4px; margin-bottom: 16px; border: 1px solid rgb(255 255 255 / 0.08); border-radius: 12px; background: rgb(255 255 255 / 0.03); }

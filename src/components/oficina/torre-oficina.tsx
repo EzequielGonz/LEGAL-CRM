@@ -48,11 +48,16 @@ import {
   type PisoTorreId,
   type PuntoDeVistaTorre,
 } from "@/lib/oficina/torre";
-import type { Joystick, LineaPiso } from "@/components/oficina/torre-3d";
+import type { Joystick, LineaPiso, Torre3DProps } from "@/components/oficina/torre-3d";
 import { GUIAS, SEDES, type Guia, type Sede, type Visita } from "@/lib/oficina/ciudad";
 import { armarTablero, conDespachos, estiloDePiso, filasDeRanking, lideresDelTablero, type FilaResultados, type RankingParaTablero } from "@/lib/oficina/torre-vida";
 
-const Torre3D = dynamic(() => cargarConReintento(() => import("@/components/oficina/torre-3d")), {
+function SinEscena({ alFallar }: Torre3DProps) {
+  useEffect(alFallar, [alFallar]);
+  return null;
+}
+
+const Torre3D = dynamic<Torre3DProps>(() => cargarConReintento(() => import("@/components/oficina/torre-3d")).catch(() => SinEscena), {
   ssr: false,
   loading: () => (
     <div className="tr-progreso" role="status">
@@ -167,6 +172,19 @@ function useDialogo(abierto: boolean, ref: RefObject<HTMLElement | null>, alCerr
 
 function Punto({ estado }: { estado: AgenteTorre["estado"] }) {
   return <i className="tr-punto" aria-hidden="true" style={{ background: COLOR_ESTADO_AGENTE[estado] }} />;
+}
+
+// Señalética lineal de la costanera. Los nombres y cifras siguen siendo texto seleccionable.
+const TRAZOS = {
+  torre: "M2 21h20M5 21V5l10-3v19m0-13 5 2v11M9 7v1m3-2v1m-3 4v1m3-2v1m-3 4v1m3-2v1",
+  oficina: "M2 21h20M4 21V7h16v14M3 7h18M8 7V4h8v3M8 21v-5h8v5M8 11h2m4 0h2",
+  plaza: "M10 20a8 8 0 1 1 8-8l2 5-5-1a8 8 0 0 1-5 1M7 10h.1M11 10h.1M15 10h.1",
+  lugar: "M19 10c0 5-7 12-7 12S5 15 5 10a7 7 0 1 1 14 0Zm-4 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
+  buscar: "M16.5 10a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Zm-2 5 6 6",
+  ir: "M4 12h16m-7-7 7 7-7 7",
+};
+function Senal({ tipo }: { tipo: keyof typeof TRAZOS }) {
+  return <svg className="tr-senal" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={TRAZOS[tipo]} /></svg>;
 }
 
 // --- Panel del agente -----------------------------------------------------------------------------
@@ -641,6 +659,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
   const [entrada, setEntrada] = useState<PuntoDeVistaTorre>(() => (pisoDeSector(sector) === "lobby" ? { ...ENTRADA_LOBBY } : { ...SALIDA_ASCENSOR }));
   const [modo, setModo] = useState<"cargando" | "3d" | "plano">("cargando");
   const [sinWebGL, setSinWebGL] = useState(false);
+  const [fallo, setFallo] = useState(false);
   const [calidad, setCalidad] = useState<CalidadEscena>("media");
   const [reducido, setReducido] = useState(false);
   const [tactil, setTactil] = useState(false);
@@ -831,11 +850,19 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
     contenedor.current?.querySelector<HTMLButtonElement>("[data-inicio-visita]")?.focus({ preventScroll: true });
   }, [visita]);
 
+  // Al reemplazar los botones de viaje, conservar un punto de entrada al recorrido.
+  const vistaAnterior = useRef(vista);
+  useEffect(() => {
+    if (vistaAnterior.current === vista) return;
+    vistaAnterior.current = vista;
+    contenedor.current?.focus({ preventScroll: true });
+  }, [vista]);
+
   // Enter en la vista de afuera: entra a la Torre (si el foco no está en otro control).
   useEffect(() => {
-    if (vista !== "exterior" || modo !== "3d") return;
+    if (vista !== "exterior" || modo !== "3d" || !visible || !listo) return;
     const tecla = (e: KeyboardEvent) => {
-      if (algoAbierto || vuelo || menu || e.defaultPrevented) return;
+      if (algoAbierto || vuelo || menu || fundido || e.defaultPrevented || e.repeat || e.altKey || e.metaKey || e.ctrlKey) return;
       if (visita) {
         if (e.key === "Escape") {
           e.preventDefault();
@@ -845,13 +872,13 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
       }
       if (e.key !== "Enter") return;
       const a = document.activeElement;
-      if (a && a !== document.body && a !== contenedor.current && /^(BUTTON|A|INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+      if (a && a !== document.body && a !== contenedor.current) return;
       e.preventDefault();
       entrarSede("edificio");
     };
     window.addEventListener("keydown", tecla);
     return () => window.removeEventListener("keydown", tecla);
-  }, [vista, modo, algoAbierto, vuelo, entrarSede, visita, visitar, menu]);
+  }, [vista, modo, visible, listo, algoAbierto, vuelo, entrarSede, visita, visitar, menu, fundido]);
   // Esc cierra el menú de acciones.
   useEffect(() => {
     if (!menu) return;
@@ -898,6 +925,9 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
   const marcarListo = useCallback(() => setListo(true), []);
   const alFallar = useCallback(() => {
     setPuestos(false);
+    setListo(false);
+    setFallo(true);
+    setVuelo(null);
     setModo("plano");
   }, []);
 
@@ -989,6 +1019,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
         contenedor.current = el;
       }}
       className="tr"
+      tabIndex={-1}
       aria-label="Edificio de la Oficina"
       data-modo={modo}
       data-vista={vista}
@@ -996,6 +1027,15 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
       <div className="tr-escena" inert={algoAbierto || undefined}>
         {/* Cabecera: dónde estás y qué necesita tu decisión. Una sola fila: lo demás va en «Más». */}
         <header className="tr-hud">
+          {afuera && (
+            <div className="tr-ubicacion" key={guia?.id ?? (visita ? "plaza" : "costa")}>
+              <Senal tipo="lugar" />
+              <span>{visita ? "Plaza" : "Costanera"}</span>
+              <span className="tr-ubicacion-dato">
+                {guia ? guia.nombre : visita ? "Guías" : `${torre.agentes.length} puestos`}
+              </span>
+            </div>
+          )}
           <div className="tr-donde" hidden={afuera}>
             {adentro ? (
               <>
@@ -1018,6 +1058,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
           <div className="tr-acciones" role="group" aria-label="Acciones del edificio">
             {en3D && (
               <button type="button" className="tr-btn tr-btn-sec" aria-haspopup="dialog" onClick={() => setPuestos(true)}>
+                <Senal tipo="buscar" />
                 Puestos
               </button>
             )}
@@ -1097,13 +1138,14 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
           />
         )}
         {sinWebGL && <p role="status" className="tr-nota">Este navegador muestra el plano de los dos edificios con los mismos agentes.</p>}
+        {fallo && modo === "plano" && <p role="status" className="tr-nota">No se pudo cargar el recorrido. Podés consultar todos los puestos en el plano.</p>}
         {modo === "plano" && <TorrePlano agentes={torre.agentes} actual={piso} alAbrir={(a) => abrirAgente(a.id)} alIr={sinWebGL ? null : (p) => (setModo("3d"), irAPiso(p, "calle"))} />}
 
         {en3D && <div className="tr-fundido" data-on={fundido} aria-hidden="true" />}
 
         {/* Afuera: elegir a dónde entrar. Enter entra a la Torre. */}
         {afuera && listo && !vuelo && visita && (
-          <div className="tr-elegir tr-plaza" role="region" aria-label="Conversaciones en la plaza">
+          <div className="tr-elegir tr-plaza" key={guia?.id ?? "plaza"} role="region" aria-label="Conversaciones en la plaza">
             <div className="tr-fila">
               <b>{guia ? `${guia.nombre} · ${guia.rol}` : "¿Con quién querés hablar?"}</b>
               <button type="button" className="tr-btn tr-btn-sec" onClick={() => visitar(guia ? "plaza" : null)}>
@@ -1112,7 +1154,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
             </div>
             {guia && dialogo ? (
               <>
-                <p role="status">{respuesta ? dialogo.detalle : dialogo.saludo}</p>
+                <p role="status" key={String(respuesta)}>{respuesta ? dialogo.detalle : dialogo.saludo}</p>
                 <div className="tr-opciones">
                   <button type="button" data-inicio-visita className="tr-btn tr-btn-sec" onClick={() => setRespuesta(!respuesta)}>
                     {respuesta ? "Ver saludo" : dialogo.pregunta}
@@ -1141,8 +1183,9 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
           </div>
         )}
         {afuera && listo && !vuelo && !visita && (
-          <div className="tr-elegir" role="group" aria-label="Elegí a dónde entrar">
+          <div className="tr-elegir tr-destinos" role="group" aria-label="Elegí a dónde entrar">
             <button type="button" className="tr-btn tr-elegir-btn" onClick={() => entrarSede("edificio")}>
+              <Senal tipo="torre" />
               <span>
                 <b>Entrar a la Torre</b>
                 <span className="tr-elegir-sub">
@@ -1153,6 +1196,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
               {!tactil && <kbd>Enter</kbd>}
             </button>
             <button type="button" className="tr-btn tr-btn-sec tr-elegir-btn" onClick={() => entrarSede("oficina")}>
+              <Senal tipo="oficina" />
               <span>
                 <b>Ir a la Oficina</b>
                 <span className="tr-elegir-sub">
@@ -1160,9 +1204,12 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
                 </span>
                 <span className="tr-elegir-sub">+ {porSede.oficina - CARGOS_OFICINA.length} puestos adicionales</span>
               </span>
+              <Senal tipo="ir" />
             </button>
             <button type="button" data-inicio-visita className="tr-btn tr-btn-sec tr-elegir-btn" onClick={() => visitar("plaza")}>
+              <Senal tipo="plaza" />
               <span><b>Explorar la plaza</b><span className="tr-elegir-sub">Hablar con los guías</span></span>
+              <Senal tipo="ir" />
             </button>
           </div>
         )}
