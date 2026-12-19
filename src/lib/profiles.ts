@@ -3,6 +3,7 @@ import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import type { Area } from "@/lib/supabase/database.types";
 import { consultarEstadoLinea } from "@/lib/whatsapp/estado-linea";
 import { campaignTemplateCheck, type ResolvedCampaignTemplate } from "@/lib/plantillas";
+import { DETALLE_SIN_LEER } from "@/lib/base/resultado";
 
 /**
  * Perfiles y líneas (bloque 1.4). Los nombres (perfil o marca, nombre de
@@ -162,12 +163,14 @@ export async function campaignReadiness(campaign: {
       if (!line.use_for_campaigns) missing.push(`La línea «${line.label}» no está habilitada para campañas`);
       if (rubroId && line.rubro_id !== rubroId) missing.push(`La línea «${line.label}» es de otro perfil`);
       // 10/11 (Wasender, bloque 2): si el número de esta línea se pasó a Wasender, por Meta ya no sale.
-      const { data: reemplazo } = await (createAdminClient().from("wasender_lineas" as any) as any)
+      const { data: reemplazo, error: errReemplazo } = await (createAdminClient().from("wasender_lineas" as any) as any)
         .select("nombre")
         .eq("reemplaza_linea_meta_id", line.id)
         .is("archivada_at", null)
         .maybeSingle();
-      if (reemplazo) missing.push(`La línea «${line.label}» se pasó a Wasender («${reemplazo.nombre}»): cambiá el método de envío de la campaña a Wasender`);
+      // 19/12: si no se puede comprobar, se frena por las dudas (antes una falla se leía como «no se pasó»).
+      if (errReemplazo) missing.push(`No se pudo comprobar si la línea «${line.label}» se pasó a Wasender: ${DETALLE_SIN_LEER}`);
+      else if (reemplazo) missing.push(`La línea «${line.label}» se pasó a Wasender («${reemplazo.nombre}»): cambiá el método de envío de la campaña a Wasender`);
       const cred = credentialStatus(line.credential_key);
       if (!cred.ok) missing.push(`Credenciales de la línea «${line.label}» (${line.credential_key}_*) en la configuración privada`);
       // Estado real en Meta (18/10): variables cargadas no alcanzan si el número está «Pendiente» o el token no sirve.
