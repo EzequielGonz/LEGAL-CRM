@@ -102,7 +102,7 @@ export function failureNote(f: SendFailure): string {
     case "contacto":
       return `Meta no pudo entregarle a este destinatario${code}: ${f.detail}`;
     case "plantilla":
-      return `Meta rechazó la plantilla${code}. El envío quedó pendiente.`;
+      return `Meta rechazó la plantilla${code}. No se reintenta solo: queda para revisión.`;
     case "cuenta":
       return `Meta rechazó el envío por la línea o la cuenta${code}. El envío quedó pendiente.`;
     case "transitorio":
@@ -114,8 +114,11 @@ export function failureNote(f: SendFailure): string {
   }
 }
 
-/** Intentos máximos para fallas temporales antes de pasar a revisión. */
-export const MAX_TRANSIENT_ATTEMPTS = 3;
+/**
+ * Intentos máximos para fallas temporales antes de pasar a revisión (16/12, antibucle, auditoría de Gemini):
+ * el envío original y un solo reintento. Cuenta las llamadas reales a Meta o a Wasender.
+ */
+export const MAX_TRANSIENT_ATTEMPTS = 2;
 
 /** La falla de un envío solo decide el destino de su reserva, nunca el de la campaña. */
 export function resultadoFallaCampana(falla: SendFailure, intentos: number, nota: string): {
@@ -130,4 +133,25 @@ export function resultadoFallaCampana(falla: SendFailure, intentos: number, nota
     return { status: "revisar", error: `${nota} Ya se intentó ${intentos} veces: queda para revisión.`, uncertain: false };
   }
   return { status: "revisar", error: `${nota} Revisá este envío antes de reintentar.`, uncertain: false };
+}
+
+/**
+ * Seguimientos (16/12, antibucle): destino de la tarea cuando el envío falló. Una falla temporal tiene un solo
+ * reintento; la plantilla rechazada, la ventana cerrada y lo no clasificado van a revisión, y el destinatario
+ * que Meta o Wasender no aceptan (número inválido, bloqueado) queda fallido. Ninguno de esos vuelve solo a la
+ * cola: lo reintenta una persona. «pendiente» queda solo para la línea o la cuenta, que no son del mensaje.
+ */
+export function resultadoFallaSeguimiento(
+  falla: SendFailure,
+  intentos: number,
+  nota: string
+): { status: "pendiente" | "programada" | "fallida" | "a_revisar"; nota: string } {
+  if (!falla.certainNotSent) return { status: "a_revisar", nota };
+  if (falla.kind === "cuenta") return { status: "pendiente", nota };
+  if (falla.kind === "transitorio") {
+    if (intentos < MAX_TRANSIENT_ATTEMPTS) return { status: "programada", nota };
+    return { status: "fallida", nota: `${nota} Se alcanzó el límite de ${MAX_TRANSIENT_ATTEMPTS} intentos.` };
+  }
+  if (falla.kind === "contacto") return { status: "fallida", nota };
+  return { status: "a_revisar", nota };
 }

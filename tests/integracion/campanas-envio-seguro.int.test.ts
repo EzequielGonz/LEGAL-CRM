@@ -93,14 +93,14 @@ test("2: reintentos ante fallas temporales de Meta, con límite y sin duplicar",
   const { campaignId, destinatarios } = await crearCampana("reintentos", 2);
   const [x, y] = destinatarios;
   const temporal = { status: 429, body: { error: { code: 130429, message: "Rate limit hit" } } };
-  red.responder(x.phone, temporal, temporal); // dos fallas y después sale
+  red.responder(x.phone, temporal); // una falla y en el único reintento sale (16/12, antibucle)
   red.responder(y.phone, ...Array(MAX_TRANSIENT_ATTEMPTS).fill(temporal)); // siempre falla
   await hastaTerminar(campaignId);
   const estados = await estadoDestinatarios(campaignId);
   const ex: any = estados.get(x.ccId);
   assert.equal(ex.status, "enviado");
-  assert.equal(ex.attempts, 3);
-  assert.equal(red.enviosA(x.phone).length, 3, "2 rechazos + 1 envío aceptado");
+  assert.equal(ex.attempts, 2);
+  assert.equal(red.enviosA(x.phone).length, 2, "1 rechazo + 1 envío aceptado");
   const ey: any = estados.get(y.ccId);
   assert.equal(ey.status, "revisar", "superado el límite queda para revisión");
   assert.equal(ey.send_uncertain, false, "Meta lo rechazó: no hay duda de envío");

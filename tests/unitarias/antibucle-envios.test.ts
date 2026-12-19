@@ -1,0 +1,212 @@
+/**
+ * Antibucle (16/12, prioridad 2 de la auditoría de Gemini):
+ * a) solo la calidad roja confirmada por Meta pausa sola una campaña (también en el arnés del Cerebro);
+ * b) una falla temporal tiene un solo reintento y los errores definitivos (plantilla rechazada, número
+ *    inválido, ventana de 24 h cerrada, destinatario bloqueado) quedan en un estado final, fuera de la cola,
+ *    hasta que una persona los vuelva a poner.
+ */
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import {
+  classifySendFailure,
+  failureNote,
+  MAX_TRANSIENT_ATTEMPTS,
+  resultadoFallaCampana,
+  resultadoFallaSeguimiento,
+  WhatsAppSendError,
+} from "@/lib/envios/errores";
+import { clasificarFallaWasender, notaFallaWasender } from "@/lib/wasender/campanas";
+import { WasenderError } from "@/lib/wasender/cliente";
+import { evaluarAccion, type EntradaArnes } from "@/lib/oficina/empresa/arnes";
+
+const leer = (ruta: string) => readFileSync(ruta, "utf8");
+const meta = (codigo: number, http = 400) => classifySendFailure(new WhatsAppSendError("prueba", http, codigo));
+const wasender = (http: number, texto: string) => clasificarFallaWasender(new WasenderError(texto, http));
+
+/** Errores que Meta o Wasender dan por definitivos para ese mensaje. */
+const DEFINITIVOS = {
+  "plantilla rechazada (no existe)": meta(132001),
+  "plantilla rechazada (parámetros)": meta(132000),
+  "plantilla rechazada (pausada)": meta(132015),
+  "plantilla rechazada (desactivada)": meta(132016),
+  "número inválido o sin WhatsApp": meta(131026),
+  "ventana de 24 h cerrada": meta(131047),
+  "destinatario bloqueado o sin marketing": meta(131050),
+  "número inválido (Wasender)": wasender(422, "The phone number is not registered on WhatsApp"),
+};
+
+const TEMPORALES = {
+  "límite de envíos de Meta": meta(130429, 429),
+  "servicio de Meta no disponible": meta(131016, 503),
+  "error genérico de Meta": meta(131000, 500),
+  "Wasender pide esperar": wasender(429, "Too many requests"),
+};
+
+test("b) el envío original y un solo reintento: la segunda falla temporal ya no vuelve a la cola", () => {
+  assert.equal(MAX_TRANSIENT_ATTEMPTS, 2, "un solo reintento ante una falla de red o de Meta momentánea");
+  for (const [nombre, falla] of Object.entries(TEMPORALES)) {
+    assert.equal(falla.kind, "transitorio", nombre);
+    assert.equal(resultadoFallaCampana(falla, 1, "nota").status, "pendiente", `${nombre}: el primer fallo se reintenta`);
+    const segundo = resultadoFallaCampana(falla, 2, "nota");
+    assert.equal(segundo.status, "revisar", `${nombre}: el reintento fallido queda para revisión`);
+    assert.equal(segundo.uncertain, false, `${nombre}: Meta lo rechazó, no hay duda de envío`);
+    for (const intento of [3, 4, 10]) assert.notEqual(resultadoFallaCampana(falla, intento, "nota").status, "pendiente", nombre);
+  }
+});
+
+test("b) un error definitivo pasa de inmediato a un estado final de la campaña, desde el primer intento", () => {
+  for (const [nombre, falla] of Object.entries(DEFINITIVOS)) {
+    assert.equal(falla.certainNotSent, true, nombre);
+    for (const intento of [1, 2, 3]) {
+      const r = resultadoFallaCampana(falla, intento, "nota");
+      assert.ok(r.status === "fallo" || r.status === "revisar", `${nombre}: quedó «${r.status}»`);
+    }
+  }
+  // El número inválido y el bloqueado son del destinatario: quedan fallidos, no a revisar.
+  for (const nombre of ["número inválido o sin WhatsApp", "destinatario bloqueado o sin marketing", "número inválido (Wasender)"] as const) {
+    assert.equal(resultadoFallaCampana(DEFINITIVOS[nombre], 1, "nota").status, "fallo", nombre);
+  }
+  // Un corte de red sin respuesta nunca se reenvía solo (no se sabe si salió).
+  const corte = resultadoFallaCampana(classifySendFailure(new TypeError("fetch failed")), 1, "nota");
+  assert.deepEqual(corte, { status: "revisar", error: "nota", uncertain: true });
+});
+
+test("b) seguimientos: la plantilla rechazada ya no vuelve a «pendiente» (antes se reenviaba en cada latido)", () => {
+  for (const [nombre, falla] of Object.entries(DEFINITIVOS)) {
+    for (const intento of [1, 2, 3]) {
+      const r = resultadoFallaSeguimiento(falla, intento, "nota");
+      assert.ok(r.status === "fallida" || r.status === "a_revisar", `${nombre}: quedó «${r.status}»`);
+    }
+  }
+  assert.equal(resultadoFallaSeguimiento(meta(132001), 1, "nota").status, "a_revisar");
+  assert.equal(resultadoFallaSeguimiento(meta(131026), 1, "nota").status, "fallida");
+  for (const [nombre, falla] of Object.entries(TEMPORALES)) {
+    assert.equal(resultadoFallaSeguimiento(falla, 1, "nota").status, "programada", nombre);
+    const ultimo = resultadoFallaSeguimiento(falla, 2, "nota");
+    assert.equal(ultimo.status, "fallida", nombre);
+    assert.match(ultimo.nota, /límite de 2 intentos/);
+  }
+  assert.equal(resultadoFallaSeguimiento(classifySendFailure(new TypeError("fetch failed")), 1, "nota").status, "a_revisar");
+  // La línea o la cuenta no son del mensaje: la tarea espera a que se arregle (como antes).
+  assert.equal(resultadoFallaSeguimiento(meta(190), 1, "nota").status, "pendiente");
+  assert.equal(resultadoFallaSeguimiento(wasender(401, "Unauthorized"), 1, "nota").status, "pendiente");
+});
+
+test("b) el motor de seguimientos decide con la regla pura en Meta y en Wasender", () => {
+  const motor = leer("src/lib/seguimiento/motor.ts");
+  assert.equal(motor.match(/resultadoFallaSeguimiento\(/g)?.length, 2);
+  assert.doesNotMatch(motor, /finish\(supabase, id, token, "pendiente", note\)/, "ningún error de envío vuelve directo a «pendiente»");
+  assert.doesNotMatch(motor, /attempts < MAX_TRANSIENT_ATTEMPTS/, "el tope de reintentos vive en un solo lugar");
+});
+
+test("b) la nota de plantilla rechazada no dice «pendiente» y la de Wasender sigue explicando la espera", () => {
+  assert.match(failureNote(meta(132001)), /no se reintenta solo/i);
+  assert.doesNotMatch(failureNote(meta(132001)), /pendiente/);
+  assert.match(notaFallaWasender(wasender(429, "Too many requests")), /esperar/);
+});
+
+test("b) nada vuelve a la cola de una campaña sin una persona", () => {
+  const sql = leer("supabase/migrations/0116_etapa1_envios_seguros.sql");
+  const funcion = (nombre: string) => {
+    const desde = sql.indexOf(`create or replace function public.${nombre}(`);
+    assert.ok(desde >= 0, nombre);
+    return sql.slice(desde, sql.indexOf("$$;", sql.indexOf("$$", desde) + 2) + 3);
+  };
+  // La reserva solo toma lo que está en «pendiente».
+  assert.match(funcion("campaign_claim_next"), /cc\.status = 'pendiente'/);
+  assert.match(funcion("campaign_claim_recipient"), /cc\.status = 'pendiente'/);
+  // Lo cortado después de llamar a Meta va a revisión; vuelve a la cola solo lo que nunca llegó a Meta.
+  const recuperar = funcion("campaign_recover_stale");
+  assert.match(recuperar, /set status = 'pendiente'[\s\S]*?send_started_at is null/);
+  assert.match(recuperar, /set status = 'revisar'[\s\S]*?send_started_at is not null/);
+  // Desde «revisar» a la cola, solo con la acción de una persona (queda en la bitácora).
+  const revisar = funcion("campaign_review_action");
+  assert.match(revisar, /p_action = 'reintentar'/);
+  assert.match(revisar, /ops_change_log/);
+  // Ninguna migración posterior redefine esas funciones.
+  const otras = readdirSync("supabase/migrations").filter((f) => f.endsWith(".sql") && f !== "0116_etapa1_envios_seguros.sql");
+  for (const f of otras) {
+    assert.doesNotMatch(leer(join("supabase/migrations", f)), /function public\.(campaign_claim_next|campaign_claim_recipient|campaign_recover_stale|campaign_finish_send|campaign_review_action)\b/, f);
+  }
+
+  // En el motor, «pendiente» a mano solo antes de la marca de inicio (no se llamó a Meta ni a Wasender).
+  const motor = leer("src/lib/campaigns.ts");
+  const marca = motor.indexOf('rpc("campaign_mark_sending"');
+  assert.ok(marca > 0);
+  const tick = motor.slice(motor.indexOf("async function tickLocked"), motor.indexOf("export async function tickAllActiveCampaigns"));
+  const despues = tick.slice(tick.indexOf('rpc("campaign_mark_sending"'));
+  assert.doesNotMatch(despues, /finishClaim\([^)]*"pendiente"/);
+  assert.match(despues, /resultadoFallaCampana\(failure, claim\.attempts, note\)/);
+
+  // Agregar una base no pisa destinatarios que ya estaban (un fallido no vuelve a «pendiente»).
+  assert.match(leer("src/lib/campaign-recipients.ts"), /onConflict: "campaign_id,contact_id", ignoreDuplicates: true/);
+  // Volver a la cola a los limitados es una acción con sesión y bitácora.
+  const limitados = leer("src/app/api/campaigns/[id]/reintentar-limitados/route.ts");
+  assert.match(limitados, /requireSession/);
+  assert.match(limitados, /ops_change_log/);
+});
+
+/** Archivos .ts y .tsx de una carpeta, recursivo. */
+function archivos(dir: string): string[] {
+  return readdirSync(dir).flatMap((n) => {
+    const p = join(dir, n);
+    if (statSync(p).isDirectory()) return archivos(p);
+    return /\.tsx?$/.test(n) && !n.endsWith("database.types.ts") ? [p] : [];
+  });
+}
+
+test("a) solo la calidad roja de Meta pausa sola una campaña: las demás pausas son de una persona", () => {
+  const escriben = archivos("src").filter((f) => /status\s*[:=]\s*["']pausada["']/.test(leer(f)));
+  assert.deepEqual(escriben.sort(), [
+    "src/app/api/marketing/auto-outreach/route.ts", // botón del equipo
+    "src/lib/archive.ts", // archivar desde el panel
+    "src/lib/campaigns.ts", // pauseCampaign: botón o propuesta aprobada del asistente
+    "src/lib/whatsapp/calidad-servidor.ts", // la única automática: calidad roja de Meta
+  ].map((f) => join(...f.split("/"))));
+
+  // La automática solo escribe con «baja», que sale únicamente de RED en quality_rating.
+  const calidad = leer("src/lib/whatsapp/calidad-servidor.ts");
+  assert.match(calidad, /if \(calidad !== "baja"\) return \[\];/);
+  assert.match(leer("src/lib/whatsapp/estado-linea.ts"), /RED: "baja"/);
+  // Las rutas manuales piden sesión.
+  assert.match(leer("src/app/api/marketing/auto-outreach/route.ts"), /requireSession/);
+  assert.match(leer("src/app/api/campaigns/[id]/pause/route.ts"), /requireSession/);
+  // El motor de campañas solo pausa a través de la calidad de Meta.
+  const motor = leer("src/lib/campaigns.ts");
+  const tick = motor.slice(motor.indexOf("async function tickLocked"), motor.indexOf("export async function tickAllActiveCampaigns"));
+  assert.doesNotMatch(tick, /pauseCampaign\(|status:\s*["']pausada["']/);
+  assert.match(tick, /readiness\.calidadMeta === "baja"[\s\S]{0,80}pausarPorCalidadMeta/);
+  // El latido no pausa nada por su cuenta.
+  assert.doesNotMatch(leer("src/app/api/campaigns/tick/route.ts"), /pausada|pauseCampaign\(/);
+});
+
+test("a) arnés del Cerebro: la pausa de la línea solo se guarda con calidad roja de Meta", () => {
+  const mano = leer("src/lib/cerebro/manos/campanas-servidor.ts");
+  const escrituras = mano.match(/from\("empresa_arnes_linea"\)\.upsert/g) ?? [];
+  assert.equal(escrituras.length, 1);
+  assert.match(mano, /if \(linea\.calidad === "roja" && !previa\.permitida && previa\.pausarLineaHasta\) \{\s*await db\(\)\.from\("empresa_arnes_linea"\)\.upsert/);
+  // Ningún otro archivo escribe la pausa de línea del arnés.
+  const otros = archivos("src").filter((f) => !f.endsWith(join("manos", "campanas-servidor.ts")) && /from\(["']empresa_arnes_linea["']\)\s*\.(upsert|update|insert)/.test(leer(f)));
+  assert.deepEqual(otros, []);
+
+  // Con alarmas que no son el rojo (131049, bajas) el arnés avisa, pero no ordena pausa.
+  const linea: NonNullable<EntradaArnes["linea"]> = { calidad: "verde", conectada: true, escalon: 2, tierMeta: 1000, enviadosHoyPorEmpresa: 0, pausadaHasta: null, recientes: { enviados: 100, con131049: 60, bajas: 10 } };
+  const base: EntradaArnes = {
+    accion: "recontactar",
+    rubroDelRol: "juridico",
+    rubroDeLaAccion: "juridico",
+    autonomiaEncendida: true,
+    pausaGeneral: false,
+    ahora: new Date("2026-12-16T15:00:00Z"), // miércoles, 12 h en Argentina
+    linea,
+    plantilla: { aprobada: true, calidadBaja: false },
+  };
+  for (const calidad of ["verde", "amarilla", null] as const) {
+    const d = evaluarAccion({ ...base, linea: { ...linea, calidad } });
+    assert.ok(d.permitida || !d.pausarLineaHasta, `${calidad}: no ordena pausa`);
+  }
+  const roja = evaluarAccion({ ...base, linea: { ...linea, calidad: "roja" } });
+  assert.ok(!roja.permitida && roja.pausarLineaHasta, "el rojo de Meta sí la ordena");
+});
