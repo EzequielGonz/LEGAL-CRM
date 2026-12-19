@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { anotar, FallaDeBase } from "@/lib/base/resultado";
-import { archivarLinea, conectar, crearLinea, desconectar, editarLinea, ErrorLinea, lineasMetaDelPerfil } from "@/lib/wasender/lineas";
+import { archivarLinea, conectar, crearLinea, desconectar, editarLinea, ErrorLinea, lineaInterna, lineasMetaDelPerfil } from "@/lib/wasender/lineas";
 import { clienteFalso, falla, usa, type LlamadaFalsa, type ReglaCliente } from "./soporte/base-falsa";
 
 const RUBRO = "33333333-3333-3333-3333-333333333333";
@@ -194,4 +194,11 @@ test("crear una línea: si el primer guardado falla y el segundo anda, la línea
   assert.equal(vista.id, LINEA);
   assert.equal(s.llamadas.filter(esUpdateDeLineas).length, 2);
   assert.ok(bitacoras(s).some((l) => (l.args[0] as any)?.action === "wasender_crear_linea"));
+});
+
+test("leer la línea interna: si falla la base lanza, no se confunde con «la línea no existe»", async () => {
+  const s = clienteFalso([{ tabla: "wasender_lineas", metodo: "select", responde: falla() }]);
+  await assert.rejects(() => lineaInterna(LINEA, s), FallaDeBase);
+  const sinFila = clienteFalso([{ tabla: "wasender_lineas", metodo: "select", responde: { data: null } }]);
+  assert.equal(await lineaInterna(LINEA, sinFila), null);
 });

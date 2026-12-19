@@ -413,9 +413,13 @@ export async function archivarLinea(lineaId: string, motivo: unknown, supabase: 
 
 /** Línea con sus datos internos (para el webhook y los envíos). Nunca se devuelve al navegador. */
 export async function lineaInterna(lineaId: string, supabase: Db = createAdminClient()): Promise<any | null> {
-  const { data } = await (supabase.from("wasender_lineas" as any) as any)
-    .select("id, rubro_id, area, nombre, telefono, sesion_id, estado, habilitada, responde_con_bot, modo_prueba, api_key_cifrada, webhook_secret_cifrado, archivada_at")
-    .eq("id", lineaId)
-    .maybeSingle();
+  // 19/12: si la base falla se lanza; no se confunde con «la línea no existe».
+  const data = exigir(
+    await (supabase.from("wasender_lineas" as any) as any)
+      .select("id, rubro_id, area, nombre, telefono, sesion_id, estado, habilitada, responde_con_bot, modo_prueba, api_key_cifrada, webhook_secret_cifrado, archivada_at")
+      .eq("id", lineaId)
+      .maybeSingle(),
+    "leer la línea de Wasender"
+  );
   return data ?? null;
 }

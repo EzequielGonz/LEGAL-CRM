@@ -15,7 +15,7 @@ import { sinChat } from "@/lib/cifras";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { conTope } from "@/lib/cifras/memoria";
 import { totalSinConteo } from "@/lib/inbox/total";
-import { contar, exigir } from "@/lib/base/resultado";
+import { contar, exigir, FallaDeBase } from "@/lib/base/resultado";
 
 export const dynamic = "force-dynamic";
 
@@ -100,6 +100,8 @@ async function listarInbox(request: Request) {
     // (te escribieron o pidieron una persona, sin repetir y sin descartes). Antes este filtro sumaba otra cosa.
     const rubroId = rubroIdDe(perfil);
     const { lista } = rubroId ? await leerQuienesEsperan(rubroId, areasPerfil) : { lista: [] as { conversationId: string | null }[] };
+    // 19/12: una lectura caída no es «nadie espera»: se corta con error en vez de mostrar la lista vacía.
+    if (lista === null) throw new FallaDeBase("inbox: quienes esperan respuesta", { message: "no se pudo leer la lista" });
     // 06/12 (revisión): quienes pidieron una persona sin chat entran en la cifra pero no en esta lista de chats;
     // se devuelve cuántos son para que la pantalla lo avise con un enlace a la lista completa.
     esperanSinChat = sinChat(lista);

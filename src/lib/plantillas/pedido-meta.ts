@@ -11,6 +11,7 @@
  * existen en Meta se informan como «ya_existe» y no se vuelven a crear.
  */
 import { createAdminClient } from "@/lib/supabase/admin";
+import { exigir } from "@/lib/base/resultado";
 import { PLANTILLAS_PROPUESTAS } from "@/lib/plantillas/propuestas";
 import { enviarPlantillasDeArchivo } from "@/lib/plantillas/enviar";
 
@@ -33,8 +34,13 @@ export async function procesarPedidoPlantillas(presupuestoMs = 20_000): Promise<
   const pendientes = PLANTILLAS_PROPUESTAS.filter((p) => nombres.includes(p.nombre) && !hechos[p.nombre]);
   const faltan = nombres.filter((n) => !PLANTILLAS_PROPUESTAS.some((p) => p.nombre === n));
 
-  const guardar = (extra: Record<string, unknown>) =>
-    s.from("system_settings").upsert({ key: CLAVE, value: { ...pedido, hechos, ...extra } as any, updated_by: "latido" }, { onConflict: "key" });
+  // 19/12: si no se puede guardar el bloqueo o los hechos, se lanza: seguir repetiría los pedidos a Meta en el próximo latido.
+  const guardar = async (extra: Record<string, unknown>) => {
+    exigir(
+      await s.from("system_settings").upsert({ key: CLAVE, value: { ...pedido, hechos, ...extra } as any, updated_by: "latido" }, { onConflict: "key" }),
+      "plantillas a Meta: guardar el pedido"
+    );
+  };
 
   await guardar({ bloqueado_hasta: new Date(Date.now() + BLOQUEO_MS).toISOString() });
   for (const p of pendientes) {
