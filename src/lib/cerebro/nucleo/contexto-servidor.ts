@@ -16,7 +16,9 @@ import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { perfilDeRubro } from "@/lib/jarvis/alcance";
 import { leerAprendido } from "@/lib/cerebro/conocimiento-servidor";
 import { resumenSemanaEnMemoria } from "@/lib/asistente/semana-cache";
-import { armarNucleo, type FuentesNucleo, type MapaNucleo, type NucleoArmado } from "./armar";
+import { armarNucleo, limiteEfectivo, type FuentesNucleo, type MapaNucleo, type NucleoArmado } from "./armar";
+import { indiceDelProyecto } from "./indice-servidor";
+import { pideCodigo, referenciasMapa, sumarReferencias } from "./vinculos";
 import { leerBitacora } from "./bitacora-servidor";
 import type { Pieza } from "./bitacora";
 
@@ -43,14 +45,8 @@ function leerArchivo(relativo: string): string | null {
 
 /** Del índice del mapa, solo cuántas entradas tiene y cuándo se generó. */
 function leerMapa(): MapaNucleo | null {
-  const crudo = leerArchivo("cerebro/mapa-indice/indice.json");
-  if (!crudo) return null;
-  try {
-    const j = JSON.parse(crudo) as { generado?: unknown; entradas?: unknown };
-    return { entradas: Array.isArray(j.entradas) ? j.entradas.length : null, generado: typeof j.generado === "string" ? j.generado : null };
-  } catch {
-    return { entradas: null, generado: null };
-  }
+  const indice = indiceDelProyecto();
+  return indice ? { entradas: indice.entradas.length, generado: indice.generado || null } : null;
 }
 
 function conTiempo<T>(p: Promise<T>, siFalla: T): Promise<T> {
@@ -93,10 +89,12 @@ async function leerFuentes(perfil: SlugPerfil | null, hasta: string | null): Pro
 /**
  * Opciones del núcleo. `perfil`: slug o id del rubro (solo ese rubro). `limite`: tope en caracteres.
  * `hasta`: fecha de corte de la bitácora (Claude Code la usa con el inicio de la sesión para que su
- * sistema no cambie entre mensajes y no se pierda la caché del prompt).
+ * sistema no cambie entre mensajes y no se pierda la caché del prompt). `consulta`: el pedido del
+ * turno; si habla de código, el puntero al mapa se cambia por las referencias de ese pedido.
  */
 export interface OpcionesNucleo {
   para: Pieza;
+  consulta?: string;
   perfil?: unknown;
   limite?: number | null;
   hasta?: string | null;
@@ -127,5 +125,11 @@ export async function nucleoDelCerebro(p: OpcionesNucleo): Promise<NucleoArmado>
  * error: en el peor caso devuelve "".
  */
 export async function contextoDelCerebro(p: OpcionesNucleo): Promise<string> {
-  return (await nucleoDelCerebro(p)).texto;
+  const base = await nucleoDelCerebro(p);
+  // La caché guarda solo el núcleo: las referencias del mapa se arman en cada turno, sin que el
+  // pedido entre en las claves y sin quitarle lugar a las órdenes.
+  if (!p.consulta || !pideCodigo(p.consulta)) return base.texto;
+  const mapa = indiceDelProyecto();
+  if (!mapa) return base.texto;
+  return sumarReferencias(base, limiteEfectivo(p.para, p.limite), referenciasMapa(mapa.entradas, p.consulta, perfilDe(p.perfil)));
 }

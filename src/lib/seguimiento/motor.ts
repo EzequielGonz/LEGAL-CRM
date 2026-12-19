@@ -14,7 +14,7 @@ import { decideCircuit, GATE_REASON_TEXT, type SentStep } from "@/lib/seguimient
 import { purposeTemplateCheck, recordTemplateSendError } from "@/lib/plantillas";
 import { buildBodyParameters, previewBody } from "@/lib/plantillas/catalogo";
 import { sendWhatsAppTemplate } from "@/lib/whatsapp/client";
-import { classifySendFailure, failureNote, MAX_TRANSIENT_ATTEMPTS } from "@/lib/envios/errores";
+import { classifySendFailure, failureNote, resultadoFallaSeguimiento } from "@/lib/envios/errores";
 import { setOpportunityState, logOpportunityEvent } from "@/lib/opportunities";
 import { getProfile, getLine, getProfileLines, type ProfileLine } from "@/lib/profiles";
 import type { Area } from "@/lib/supabase/database.types";
@@ -664,26 +664,14 @@ async function processTaskWasender(
   } catch (err) {
     const f = clasificarFallaWasender(err);
     const note = notaFallaWasender(f);
-    if (f.kind === "cuenta") {
-      await finish(supabase, id, token, "pendiente", note);
-      return { taskId: id, action: "pendiente", detail: note };
+    // 16/12 y 19/12 (antibucle): un solo reintento ante una falla temporal; el resto de lo rechazado queda
+    // «fallida» (final, fuera de la cola) y solo lo incierto va a «a_revisar».
+    const destino = resultadoFallaSeguimiento(f, (task.attempts ?? 0) + 1, note);
+    await finish(supabase, id, token, destino.status, destino.nota);
+    if (destino.status === "a_revisar") {
+      await logOpportunityEvent({ opportunityId: task.opportunity_id, actor: "sistema", dimension: "seguimiento", to: "a_revisar", reason: note, detail: { tarea: id, contacto: task.step } });
     }
-    if (f.kind === "transitorio") {
-      const attempts = (task.attempts ?? 0) + 1;
-      if (attempts < MAX_TRANSIENT_ATTEMPTS) {
-        await finish(supabase, id, token, "programada", note);
-        return { taskId: id, action: "liberada", detail: note };
-      }
-      await finish(supabase, id, token, "fallida", `${note} Se alcanzó el límite de ${MAX_TRANSIENT_ATTEMPTS} intentos.`);
-      return { taskId: id, action: "fallida", detail: note };
-    }
-    if (f.kind === "contacto") {
-      await finish(supabase, id, token, "fallida", note);
-      return { taskId: id, action: "fallida", detail: note };
-    }
-    await finish(supabase, id, token, "a_revisar", note);
-    await logOpportunityEvent({ opportunityId: task.opportunity_id, actor: "sistema", dimension: "seguimiento", to: "a_revisar", reason: note, detail: { tarea: id, contacto: task.step } });
-    return { taskId: id, action: "a_revisar", detail: note };
+    return { taskId: id, action: destino.status === "programada" ? "liberada" : destino.status, detail: destino.nota };
   }
 
   const externalId = envio.externalId;
@@ -902,35 +890,23 @@ async function processTask(supabase: Db, task: any, now: Date, calendar: Contact
   } catch (err) {
     const f = classifySendFailure(err);
     const note = failureNote(f);
-    if (f.kind === "plantilla" || f.kind === "cuenta") {
-      await recordTemplateSendError(template.id, note);
-      await finish(supabase, id, token, "pendiente", note);
-      return { taskId: id, action: "pendiente", detail: note };
+    if (f.kind === "plantilla" || f.kind === "cuenta") await recordTemplateSendError(template.id, note);
+    // 16/12 y 19/12 (antibucle): la plantilla rechazada y la línea o la cuenta ya no vuelven a «pendiente» (se
+    // reenviaban en cada latido): quedan «fallida», final y fuera de la cola, hasta que una persona las
+    // reintente. Una falla temporal tiene un solo reintento. Solo lo incierto va a «a_revisar».
+    const destino = resultadoFallaSeguimiento(f, (task.attempts ?? 0) + 1, note);
+    await finish(supabase, id, token, destino.status, destino.nota);
+    if (destino.status === "a_revisar") {
+      await logOpportunityEvent({
+        opportunityId: task.opportunity_id,
+        actor: "sistema",
+        dimension: "seguimiento",
+        to: "a_revisar",
+        reason: note,
+        detail: { tarea: id, contacto: task.step },
+      });
     }
-    if (f.kind === "transitorio") {
-      const attempts = (task.attempts ?? 0) + 1;
-      if (attempts < MAX_TRANSIENT_ATTEMPTS) {
-        await finish(supabase, id, token, "programada", note);
-        return { taskId: id, action: "liberada", detail: note };
-      }
-      await finish(supabase, id, token, "fallida", `${note} Se alcanzó el límite de ${MAX_TRANSIENT_ATTEMPTS} intentos.`);
-      return { taskId: id, action: "fallida", detail: note };
-    }
-    if (f.kind === "contacto") {
-      await finish(supabase, id, token, "fallida", note);
-      return { taskId: id, action: "fallida", detail: note };
-    }
-    // Incierto o no clasificado: a revisar, sin reenvío automático.
-    await finish(supabase, id, token, "a_revisar", note);
-    await logOpportunityEvent({
-      opportunityId: task.opportunity_id,
-      actor: "sistema",
-      dimension: "seguimiento",
-      to: "a_revisar",
-      reason: note,
-      detail: { tarea: id, contacto: task.step },
-    });
-    return { taskId: id, action: "a_revisar", detail: note };
+    return { taskId: id, action: destino.status === "programada" ? "liberada" : destino.status, detail: destino.nota };
   }
 
   // Meta aceptó: queda en la conversación con su identificador y estado.

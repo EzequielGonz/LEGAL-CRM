@@ -401,3 +401,41 @@ html:not([data-modo="oscuro"]) .cc .pm-anillo__pista { filter: none; }
 .hy-decidir .hy-quien strong,
 .hy-decidir .hy-quien span { overflow-wrap: anywhere; white-space: normal; }
 .hy-acciones .pm-boton { white-space: nowrap; }
+
+/* 19/12 · Piden hablar con alguien (auditoría del 16/12, prioridad 5). Mismo formato que los avisos (guía §3):
+   cifra + una línea + una acción, alto mínimo 44 px. Borde del tono de aviso, sin relleno de color (nada de
+   pasteles). Entra con 200 ms de opacidad y 6 px de recorrido; con «reducir movimiento», aparece quieto. */
+.hy-piden {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--d-e2) var(--d-e4);
+  min-height: 44px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid rgb(var(--d-aviso) / 0.6);
+  background: var(--e-superficie);
+  box-shadow: var(--pp-brillo), var(--pp-capas);
+  color: var(--d-texto);
+}
+.hy-piden__cifra {
+  flex: none;
+  min-width: 2ch;
+  font-size: var(--t-cifra, 2rem);
+  line-height: 1.125;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  color: rgb(var(--d-aviso));
+}
+.hy-piden__texto { flex: 1 1 18rem; min-width: 0; margin: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.hy-piden__texto strong { font-size: 1rem; font-weight: 600; color: var(--d-texto); }
+.hy-piden__texto span { font-size: 0.875rem; color: var(--d-texto-2); }
+.hy-piden .pm-boton { min-height: 44px; flex: none; white-space: nowrap; }
+@media (max-width: 639.98px) {
+  .hy-piden .pm-boton { width: 100%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hy-piden { animation: hy-piden-entra 200ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+}
+@keyframes hy-piden-entra { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }

@@ -14,7 +14,7 @@ import * as THREE from "three";
 import { ENTRADA, SALAS, SALAS_ORDEN, asientosDeSala, murosDeRect, BANDEJA_CEREBRO, type Muro } from "@/lib/oficina/edificio";
 import { ALTO_PARED, tapasDePasillo, type Lugar } from "@/lib/oficina/recorrido";
 import type { Area } from "@/lib/oficina/reglas";
-import type { SalaVisual } from "@/lib/oficina/panel";
+import { rotuloParaTuOk, type SalaVisual } from "@/lib/oficina/panel";
 
 export const RUTA_MUEBLES = "/modelos/oficina/muebles.glb";
 /** Escala del kit de Kenney (su escritorio mide 0,38 de alto; uno real, 0,76 m). */
@@ -959,10 +959,12 @@ function Hojas({ n }: { n: number }) {
   );
 }
 
-const SUB_OK: [string, string] = ["entrega para tu OK", "entregas para tu OK"];
+const SUB_OK: [string, string] = ["entrega espera tu OK", "entregas esperan tu OK"];
 const SUB_TRABAJO: [string, string] = ["agente trabajando", "agentes trabajando"];
+/** Con cero en la pantalla del Cerebro no va un «0» grande que repite el título (revisión 19/12). */
+const VACIO_OK: [string, string] = ["Todo al día", "El comité aprueba el resto"];
 
-function PantallaGrande({ x, z, r, hojas, titulo, sub }: { x: number; z: number; r: number; hojas: number; titulo: string; sub: [string, string] }) {
+function PantallaGrande({ x, z, r, hojas, titulo, sub, vacio }: { x: number; z: number; r: number; hojas: number; titulo: string; sub: [string, string]; vacio?: [string, string] }) {
   const tex = useMemo(() => {
     const c = document.createElement("canvas");
     c.width = 512;
@@ -976,12 +978,16 @@ function PantallaGrande({ x, z, r, hojas, titulo, sub }: { x: number; z: number;
     g.fillStyle = "#c9b3ff";
     g.font = "600 22px system-ui, sans-serif";
     g.fillText(titulo.toUpperCase(), 28, 46);
+    // Con cero y texto de vacío, en lugar del número va «Todo al día» (sin pisar el gráfico de la derecha).
+    const sinNada = hojas === 0 && vacio ? vacio : null;
     g.fillStyle = "#ffffff";
-    g.font = "italic 700 92px Georgia, serif";
-    g.fillText(String(hojas), 28, 168);
-    g.font = "500 26px system-ui, sans-serif";
+    g.font = sinNada ? "italic 700 44px Georgia, serif" : "italic 700 92px Georgia, serif";
+    if (sinNada) g.fillText(sinNada[0], 28, 160, 262);
+    else g.fillText(String(hojas), 28, 168);
+    g.font = sinNada ? "500 22px system-ui, sans-serif" : "500 26px system-ui, sans-serif";
     g.fillStyle = "#e9c677";
-    g.fillText(hojas === 1 ? sub[0] : sub[1], 28, 214);
+    if (sinNada) g.fillText(sinNada[1], 28, 214, 262);
+    else g.fillText(hojas === 1 ? sub[0] : sub[1], 28, 214);
     g.strokeStyle = "#6fd3a3";
     g.lineWidth = 4;
     g.beginPath();
@@ -995,7 +1001,7 @@ function PantallaGrande({ x, z, r, hojas, titulo, sub }: { x: number; z: number;
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
-  }, [hojas, titulo, sub]);
+  }, [hojas, titulo, sub, vacio]);
   return (
     <group position={[x, 1.55, z]} rotation={[0, r, 0]}>
       <mesh geometry={unitCaja} scale={[2.1, 1.22, 0.06]}>
@@ -1180,7 +1186,7 @@ export function Mundo({ salas, hojas, sombras, luces, aerea, resaltada, alTocarP
       <MesaPool x={-3.2} z={12.1} mats={mats} />
       <Orbe animar={animar} />
       <Hojas n={hojas} />
-      <PantallaGrande x={-3.7} z={SALAS.direccion.z0 + 0.12} r={0} hojas={hojas} titulo="Cerebro · Para tu OK" sub={SUB_OK} />
+      <PantallaGrande x={-3.7} z={SALAS.direccion.z0 + 0.12} r={0} hojas={hojas} titulo={`Cerebro · ${rotuloParaTuOk(hojas).titulo}`} sub={SUB_OK} vacio={VACIO_OK} />
       <PantallaGrande x={3.7} z={SALAS.direccion.z0 + 0.12} r={0} hojas={SALAS_ORDEN.reduce((n, a) => n + salas[a].trabajando, 0)} titulo="Oficina en vivo" sub={SUB_TRABAJO} />
       {lucesSalas.map((l, i) => (
         <pointLight key={i} position={[l.x, 2.3, l.z]} color={l.c} intensity={l.i} distance={13} decay={1.5} />

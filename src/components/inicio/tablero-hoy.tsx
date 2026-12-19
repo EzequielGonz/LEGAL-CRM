@@ -26,6 +26,7 @@ import { lecturaSimple } from "@/lib/salud/reglas";
 import { itemsDelPerfil } from "@/lib/salud/por-perfil";
 import { leerQuienesEsperan } from "@/lib/cifras/servidor";
 import { cifrasDeEspera, enlaceEsperan } from "@/lib/cifras";
+import { avisoPidenPersona } from "@/lib/hoy/piden-persona";
 import { conTope } from "@/lib/cifras/memoria";
 import { contarIndicadorCompartido } from "@/lib/cifras/conteos";
 import { recordatoriosDeHoyDelPerfil, SIN_TABLA } from "@/lib/recordatorios/servidor";
@@ -352,6 +353,9 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
         slug,
         saludo,
         frases: frasesDeHoy(conteos),
+        // 19/12 (auditoría, prioridad 5): quienes pidieron hablar con alguien, destacados. Misma lectura del rubro
+        // que «Responder a N» (sin consultas nuevas); el botón abre Chats en esas mismas personas.
+        pidenPersona: avisoPidenPersona({ pidieron: espera.pidieronPersona, slug }),
         decidir,
         recordatorios: recordatoriosHoy,
         recordatoriosSinMigracion,

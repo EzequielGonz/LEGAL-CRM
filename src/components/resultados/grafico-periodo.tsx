@@ -63,7 +63,7 @@ export async function GraficoPeriodo({ rubroId, areas, periodo }: { rubroId: str
         {guias.map((g) => (
           <g key={g.valor}>
             <line className="grafico-guia" x1={margen.izq} x2={W - margen.der} y1={g.y} y2={g.y} strokeWidth="1" />
-            <text className="grafico-texto" x={margen.izq - 8} y={g.y + 4} textAnchor="end" fontSize="11">
+            <text className="grafico-texto" x={margen.izq - 8} y={g.y + 4} textAnchor="end" fontSize="12">
               {g.valor}
             </text>
           </g>
@@ -77,7 +77,7 @@ export async function GraficoPeriodo({ rubroId, areas, periodo }: { rubroId: str
             </circle>
             {d.captados > 0 ? <rect className="grafico-captado" x={pCapt[i].x - 4.5} y={pCapt[i].y - 4.5} width="9" height="9" rx="1.5" transform={`rotate(45 ${pCapt[i].x} ${pCapt[i].y})`} /> : null}
             {i % cada === 0 || i === serie.length - 1 ? (
-              <text className="grafico-texto" x={pResp[i].x} y={H - 9} textAnchor="middle" fontSize="11">
+              <text className="grafico-texto" x={pResp[i].x} y={H - 9} textAnchor="middle" fontSize="12">
                 {etiquetaDeDia(d.dia, mes)}
               </text>
             ) : null}
@@ -93,7 +93,7 @@ export async function GraficoPeriodo({ rubroId, areas, periodo }: { rubroId: str
             <g key={d.dia}>
               <rect className="grafico-barra" x={pResp[i].x - anchoBarra / 2} y={40 - alto} width={anchoBarra} height={alto} rx={Math.min(4, anchoBarra / 2)} />
               {!mes && d.contactados > 0 ? (
-                <text className="grafico-texto" x={pResp[i].x} y={52} textAnchor="middle" fontSize="11">
+                <text className="grafico-texto" x={pResp[i].x} y={52} textAnchor="middle" fontSize="12">
                   {n(d.contactados)}
                 </text>
               ) : null}

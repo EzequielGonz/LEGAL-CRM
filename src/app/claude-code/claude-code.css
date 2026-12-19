@@ -27,7 +27,7 @@
 }
 .cc-titulo-rama {
   display: block;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 400;
   color: var(--cl-suave);
   font-family: var(--font-mono, ui-monospace, monospace);
@@ -49,7 +49,7 @@
 }
 .cc-item-rama {
   max-width: 100%;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--cl-suave);
   font-family: var(--font-mono, ui-monospace, monospace);
   overflow: hidden;
@@ -231,7 +231,7 @@
   flex: none;
   padding: 0.05rem 0.4rem;
   border-radius: 0.35rem;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   background: var(--cl-sup2);
   color: var(--cl-suave);
 }

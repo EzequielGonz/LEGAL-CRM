@@ -9,7 +9,8 @@ import { startOfArgentinaDay } from "@/lib/horario";
 import type { SlugPerfil } from "@/lib/marca";
 import { leerQuienesEsperan } from "@/lib/cifras/servidor";
 import { etiquetaDeEspera } from "@/lib/cifras";
-import { haceCuanto, nombreCorto, type ClaveLista, type ItemLista } from "@/lib/resumen/lista-reglas";
+import { responsablesDeCaptacion } from "@/lib/captacion/lista";
+import { detalleSinDerivar, haceCuanto, nombreCorto, type ClaveLista, type ItemLista } from "@/lib/resumen/lista-reglas";
 
 const MAX = 8;
 
@@ -42,12 +43,15 @@ export async function leerListaCorta(slug: SlugPerfil, clave: ClaveLista, ahora 
     }
     case "sinDerivar": {
       const r = await listarIndicador(rubroId, indicadorPorClave("captado_sin_derivar")!, { orden: "reciente" });
+      const filas = (r.filas ?? []).slice(0, MAX);
+      // 19/12: quién cerró cada captación (solo el rol del evento vigente, nunca la frase de la persona).
+      const cierres = await responsablesDeCaptacion(rubroId, filas.map((o: any) => o.id));
       return {
         total: r.total,
-        items: (r.filas ?? []).slice(0, MAX).map((o: any) => ({
+        items: filas.map((o: any) => ({
           id: o.id,
           nombre: nombreCorto(o.contacts?.full_name),
-          detalle: `Captado ${haceCuanto(o.captured_at ?? o.updated_at, ahora) ?? ""}`.trim(),
+          detalle: detalleSinDerivar(o.captured_at ?? o.updated_at, cierres.actores.get(o.id), ahora, cierres.leido),
           oportunidadId: o.id,
           conversationId: o.conversation_id ?? null,
           contactId: o.contact_id ?? null,

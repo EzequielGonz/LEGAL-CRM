@@ -310,7 +310,7 @@
 .pm-cifra--m .pm-cifra__valor { font-size: 1.375rem; letter-spacing: -0.01em; }
 .pm-cifra--s .pm-cifra__valor { font-size: 16px; letter-spacing: 0; }
 .pm-cifra__sufijo {
-  font-size: 0.5em;
+  font-size: max(12px, 0.5em);
   font-weight: 500;
   color: var(--pm-texto-2);
   letter-spacing: 0;
@@ -421,7 +421,7 @@
 }
 .pm-anillo--chico .pm-anillo__numero { letter-spacing: 0; }
 .pm-anillo__sufijo {
-  font-size: 0.45em;
+  font-size: max(12px, 0.45em);
   font-weight: 500;
   color: var(--pm-texto-2);
   margin-left: 1px;

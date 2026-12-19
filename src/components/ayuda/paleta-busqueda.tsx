@@ -10,6 +10,7 @@ import { EVENTO_BUSCAR, modoTutorialActual, cambiarModoTutorial, perfilDeLaPanta
 import {
   agruparResultados,
   anuncioResultados,
+  cambioDeAncla,
   debeBuscarEnServidor,
   esAtajoBuscar,
   filtrarLocales,
@@ -20,6 +21,7 @@ import {
   type ResultadoPaleta,
 } from "@/lib/paleta-busqueda";
 import type { SlugPerfil } from "@/lib/marca";
+import { irAlAncla } from "@/lib/ancla";
 
 /**
  * Búsqueda con Ctrl+K o Cmd+K (B1). Diálogo accesible: el campo es un `combobox` que maneja una `listbox`
@@ -131,7 +133,13 @@ export function PaletaBusqueda() {
       window.open(r.href, "_blank", "noopener,noreferrer");
       return;
     }
-    if (r.href) router.push(r.href);
+    if (r.href) {
+      // Misma página y solo cambia el ancla (p. ej. /perfiles → /perfiles#central): router.push no avisaría
+      // «hashchange» y la vista elegida por el ancla no cambiaría. Se salta como el navegador, con aviso.
+      const ancla = cambioDeAncla(r.href, window.location.href);
+      if (ancla !== null) irAlAncla(ancla);
+      else router.push(r.href);
+    }
   };
 
   const alTeclearCampo = (e: React.KeyboardEvent<HTMLInputElement>) => {

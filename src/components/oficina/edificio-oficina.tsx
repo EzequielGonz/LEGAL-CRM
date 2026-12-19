@@ -16,7 +16,7 @@ import { estadoEdificioDesdeMotor } from "@/lib/oficina/edificio-motor";
 import dynamic from "next/dynamic";
 import { Component, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { Area, TareaOficina } from "@/lib/oficina/reglas";
-import { actividadReciente, entregasParaOk } from "@/lib/oficina/panel";
+import { actividadReciente, rotuloParaTuOk, separarParaTuOk } from "@/lib/oficina/panel";
 import {
   COLOR_ESTADO_AGENTE,
   ETIQUETA_ESTADO_AGENTE,
@@ -128,7 +128,12 @@ export function EdificioOficina({
   );
   const pisos = useMemo(() => ordenPisos(empresa.pisos), [empresa.pisos]);
   const total = pisos.length;
-  const entregas = useMemo(() => entregasParaOk(tareas), [tareas]);
+  // Auditoría de Codex (12/12) y su revisión (19/12): «Para tu OK» cuenta solo lo que espera al dueño.
+  // Los informes de la empresa («Empresa · …») los aprueba su comité y van aparte, como en la Torre.
+  const ok = useMemo(() => separarParaTuOk(tareas), [tareas]);
+  const entregas = ok.propias;
+  const informes = ok.informes;
+  const rotuloOk = rotuloParaTuOk(entregas.length);
   const enMarcha = useMemo(() => tareas.filter((t) => t.estado === "en_curso"), [tareas]);
   const actividad = useMemo(() => actividadReciente(tareas, 6), [tareas]);
   const canal = useMemo(() => canalDelEdificio(tareas, empresa, 5), [tareas, empresa]);
@@ -259,7 +264,7 @@ export function EdificioOficina({
             <span className="ed-fila-txt">
               <strong>Vista general</strong>
               <small>
-                {resumenTotal.total} agentes, {empresa.paraTuOk} {empresa.paraTuOk === 1 ? "carpeta" : "carpetas"} para tu OK
+                {resumenTotal.total} agentes, {rotuloOk.resumen}
               </small>
             </span>
           </button>
@@ -369,7 +374,8 @@ export function EdificioOficina({
         <aside className="ed-lateral" aria-label="Entregas y tareas">
           <section className="ed-bloque ed-bloque--ok" aria-labelledby={`${idTitulo}-ok`}>
             <h3 id={`${idTitulo}-ok`} className="ed-h3">
-              Para tu OK <span className="ed-cuenta">{entregas.length}</span>
+              {rotuloOk.titulo}
+              {rotuloOk.cuenta !== null && <span className="ed-cuenta">{rotuloOk.cuenta}</span>}
             </h3>
             {entregas.length ? (
               <>
@@ -377,7 +383,12 @@ export function EdificioOficina({
                 {entregas.length > 4 && <p className="ed-nota">Y {entregas.length - 4} más en el tablero de abajo.</p>}
               </>
             ) : (
-              <p className="ed-vacio">Nada espera tu OK ahora.</p>
+              <p className="ed-vacio">Lo de la empresa lo aprueba su comité de auditoría. Si algo necesita tu decisión, aparece acá.</p>
+            )}
+            {informes.length > 0 && (
+              <p className="ed-nota">
+                {informes.length === 1 ? "1 informe de la empresa está" : `${informes.length} informes de la empresa están`} en auditoría: los aprueba el comité, no hace falta tu OK. Los ves en el tablero de abajo.
+              </p>
             )}
           </section>
           <section className="ed-bloque" aria-labelledby={`${idTitulo}-marcha`}>

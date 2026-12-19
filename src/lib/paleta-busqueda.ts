@@ -89,6 +89,8 @@ export function pantallasDelMenu(secciones: SeccionMenu[]): ResultadoPaleta[] {
 /** Pantallas generales (fuera del perfil). Con perfil, la Bandeja queda filtrada por ese perfil. */
 export function pantallasGenerales(slug: SlugPerfil | null): ResultadoPaleta[] {
   const lista: ResultadoPaleta[] = [
+    // 19/12 (rescate de Codex): el centro de trabajo de /perfiles, en la vista «Con IA».
+    { id: "pantalla:/perfiles#central", tipo: "pantalla", titulo: "Centro de trabajo", detalle: "Buscar en la memoria y el código de un negocio o seguir con Jarvis, Claude o la Oficina", href: "/perfiles#central", palabras: "actividad empresa con ia mi trabajo jarvis mapa graphify buscar" },
     { id: "pantalla:/cerebro", tipo: "pantalla", titulo: "Cerebro", detalle: "Memoria, pendientes y órdenes", href: "/cerebro", palabras: "memoria preguntale ensenale ordenale" },
     // Un solo acceso a Claude (11/12): agente y chat en la misma pantalla; /claude-code redirige ahí.
     { id: "pantalla:/claude", tipo: "pantalla", titulo: "Claude", detalle: "Agente que hace los cambios (con confirmación) y chat, en una sola pantalla", href: "/claude", palabras: "claude anthropic chat modelo esfuerzo code programador codigo agente editar publicar" },
@@ -278,4 +280,23 @@ export function indiceActivo(lista: readonly { id: string }[], activoId: string 
   if (activoId === null) return 0;
   const i = lista.findIndex((r) => r.id === activoId);
   return i >= 0 ? i : 0;
+}
+
+/**
+ * 19/12 (revisión): si ir a `href` desde la dirección `actual` solo cambia el ancla (lo que va después de
+ * `#`, también sacarla), devuelve la dirección a la que hay que pasar (camino, consulta y ancla); si no, null.
+ * Hace falta porque router.push con un cambio así no avisa «hashchange» (Next usa history.pushState) y las
+ * pantallas que eligen su vista por el ancla, como el centro de trabajo de /perfiles, no se enteraban.
+ * Otra página, otra consulta, otro sitio o la misma dirección: null (router.push de siempre). Pura.
+ */
+export function cambioDeAncla(href: string, actual: string): string | null {
+  try {
+    const aqui = new URL(actual);
+    const destino = new URL(href, aqui);
+    if (destino.origin !== aqui.origin || destino.pathname !== aqui.pathname || destino.search !== aqui.search) return null;
+    if (destino.hash === aqui.hash) return null;
+    return destino.pathname + destino.search + destino.hash;
+  } catch {
+    return null;
+  }
 }

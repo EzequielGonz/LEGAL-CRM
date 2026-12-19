@@ -36,6 +36,9 @@ export interface CaptacionRubro {
   respondieron: number | null;
   captados: number | null;
   captadosAntes: number | null;
+  /** Citas nuevas de la semana (19/12: Gemini lee el informe y reclamaba las citas por rubro). */
+  citas: number | null;
+  citasAntes: number | null;
   derivados: number | null;
 }
 
@@ -173,6 +176,8 @@ export function armarInforme(d: DatosInforme): Informe {
       respondieron: c?.respondieron.actual ?? null,
       captados: c?.captados.actual ?? null,
       captadosAntes: c?.captados.anterior ?? null,
+      citas: c?.citas.actual ?? null,
+      citasAntes: c?.citas.anterior ?? null,
       derivados: c?.derivados.actual ?? null,
     };
     if (cap.captados != null) {
@@ -181,7 +186,8 @@ export function armarInforme(d: DatosInforme): Informe {
     }
     porRubro[slug] = { bots: bots[slug] ?? null, captacion: cap };
     lineas.push(
-      `- ${NOMBRE_RUBRO[slug]}: ${num(cap.enviados)} enviados, ${num(cap.respondieron)} respondieron, ${num(cap.captados)} captados${comparacion(cap.captados, cap.captadosAntes)}, ${num(cap.derivados)} derivados.`,
+      // Mismo renglón para los cuatro rubros: envíos, respuestas, captados, citas y derivados (sin dato: «sin dato»).
+      `- ${NOMBRE_RUBRO[slug]}: ${num(cap.enviados)} enviados, ${num(cap.respondieron)} respondieron, ${num(cap.captados)} captados${comparacion(cap.captados, cap.captadosAntes)}, ${num(cap.citas)} citas${comparacion(cap.citas, cap.citasAntes)}, ${num(cap.derivados)} derivados.`,
     );
   }
 

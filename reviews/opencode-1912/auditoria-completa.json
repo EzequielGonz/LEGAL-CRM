@@ -1,0 +1,1527 @@
+{
+  "summary": "Audita contra el código los informes de OpenCode: 1011 consultas a Supabase con error ignorado, la auditoría de diseño de Nemotron y el plan «Atlas»",
+  "agentCount": 23,
+  "logs": [
+    "ALTA confirmadas: 58; MEDIA: 323"
+  ],
+  "result": {
+    "lotes": [
+      {
+        "lote": "envios-1",
+        "conteo": {
+          "alta": 11,
+          "media": 33,
+          "baja": 60,
+          "falso": 9,
+          "no_encontrado": 4
+        },
+        "notas": "Se revisaron las 117 filas contra /tmp/claude-0/s/941494316386/scratchpad/wt-mkt. Las líneas de campaigns.ts y reapertura-servidor.ts estaban corridas. En campaigns.ts, 4 filas ya no existen en esta copia (no_encontrado): las pausas por freno 131049/motivo en 234, 253, 266 y 605. Hoy solo quedan pauseCampaign (que sí revisa error) y pausarPorCalidadMeta (que también), y el freno 131049 está en src/lib/envios/freno-131049.ts.\n\nPatrones repetidos:\n- Conteos con `{ count } ... count ?? 0` que se usan como tope (línea, campaña, finalizar). Con falla dan 0 y el sistema cree que todavía hay cupo. Conviene un helper `contarOFallar()` que lance, para que el tick falle cerrado.\n- Inserts en ops_change_log y admin_notifications sin revisar error (index.ts, reapertura, motor, pedido-meta, notify*). Conviene un helper `registrarCambio()` de mejor esfuerzo que revise error y haga console.error.\n- Lecturas de config/estado que, si fallan, caen en un default que enciende o habilita algo: motor.ts:77 (todo encendido), motor.ts:217 (sin exclusión), auto-asignar.ts:23 (sin previas) y reapertura-servidor.ts:93/112 (sin bloqueo). Hay que fallar cerrado.\n- updates de ritmo/estado en campaigns.ts sin `{ error }`. Falta un helper `must(await ...)` o `.throwOnError()`.\n- notify.ts usa `notification!.id` después de enviar. Si el insert falló, lanza TypeError ya enviado el aviso.\n\nClasificados como BAJA o FALSO a propósito:\n- Los fail-closed: 404, 524 y 543 de campaigns.ts, y las lecturas de plantillas y agente en campaigns, inbound e index. Con falla no se envía.\n- La deduplicación de inbound.ts:87, que queda cubierta por el índice único (23505).\n- pedirTexto, que usa comparar-y-reemplazar.\n- Las lecturas de pantalla (getCampaignStatus, funnel, profileCatalog).\n- Los `.single()` o `.maybeSingle()` donde `!data` lanza error (inbound 99, notify 71/182, notify-marketing 54, enviar 59, index 108/371/428/492).",
+        "altas": 10,
+        "veredictos": [
+          {
+            "indice": 0,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se sostiene. Si falla la lectura de campañas de la línea, queda `.in([])` y el conteo da 0. Si falla el conteo, también da 0. En los dos casos no corta el tope diario de la línea de Meta. Ese tope solo se revisa en campaigns.ts:259: ni el RPC de reserva ni campaignReadiness lo vuelven a mirar. Un count exact puede caer por timeout aunque la base ande, y en cada latido (uno por minuto) sale un envío de más mientras dure la falla."
+          },
+          {
+            "indice": 1,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se sostiene. Con error, sentToday queda null y topeDiarioDeCampana devuelve null cuando enviadosHoy == null (tope-diario.ts:24), así que no frena. En Wasender además faltanHoyWa queda mal calculado. Es el único control del tope diario de la campaña en el tick, y mientras dure la falla pasa un envío por minuto por encima del límite."
+          },
+          {
+            "indice": 2,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Baja a media. Solo se llega acá si la reserva no devolvió fila sin error: el error del RPC campaign_claim_next sí se revisa (línea ~404). Sin pendientes reservables, el conteo casi siempre da 0 y finalizar es correcto. Para finalizar mal hacen falta dos fallas en el mismo tick: el conteo y además filas tomadas por `skip locked`, o la lectura sin chequeo de pickNextMarketingContact en Marketing que no es la automática. Además se puede volver atrás: launchCampaign no bloquea relanzar una campaña finalizada."
+          },
+          {
+            "indice": 3,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Baja a media. Es un registro de ritmo que se pierde en silencio, pero se corrige solo con el próximo update que salga bien. El latido es de un minuto con candado por campaña, así que sale como mucho un envío por minuto. Los topes diarios se cuentan desde campaign_contacts y siguen intactos. No entra en la lista de alta: no hay mensaje doble, ni baja u opt-out ignorados, ni tope pasado."
+          },
+          {
+            "indice": 4,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Baja a media. La consecuencia descripta exagera: la pausa entre lotes no se pierde, se corre un envío. Como sent_in_batch no avanzó, el próximo envío vuelve a dar batchDone (en Meta por la cuenta; en Wasender cortarTanda fuerza el corte en el máximo). Con una falla pasajera sale un mensaje antes de tiempo y los topes diarios no cambian. Solo una falla persistente de este update haría daño, y no encontré qué la causaría: los valores son enteros y válidos."
+          },
+          {
+            "indice": 5,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Baja a media. El que llama ya ignora a propósito cualquier error: `bloqueoTextoLibre(...).catch(() => null)` en messages/route.ts:105, así que hacer que cargarConversacion lance no cambiaría nada. Es un envío manual de una persona, no automático. Civil y Penal son el mismo perfil (Jurídico), así que no mezcla rubros. Sin ventana en Civil, Meta rechaza el texto libre. En enviarReapertura la falla da 404 (falla cerrado) y en contextoDeReapertura da null: queda una pantalla de trabajo sin datos, que es el caso de media."
+          },
+          {
+            "indice": 6,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Baja a media. Con error, fecha=null, y decidirComposicion considera la ventana cerrada, que es lo más restrictivo. Solo la marca de línea archivada falla abierta, y eso afecta a un envío manual cuyo llamador ya ignora errores a propósito; Meta rechaza el texto libre sin ventana. El peor caso extra es que la pantalla de reapertura proponga una plantilla cuando la ventana estaba abierta, y la manda una persona a mano. Es una lectura que muestra un estado equivocado en una pantalla de trabajo."
+          },
+          {
+            "indice": 7,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se sostiene. Si falla la lectura de `previas`, `existe` queda vacío. createAssignment solo busca asignaciones activas (index.ts:380-387) y el índice único es parcial `where active`, así que vuelve a insertar las que se desactivaron a mano. A las activas les pisa variable_sources con los valores por defecto. El motor elige primero la preferida y después la más nueva (index.ts:604), así que la recreada puede volver a salir en envíos automáticos. Es una decisión automática con datos vacíos que contradice la regla escrita en la cabecera del archivo y queda guardada."
+          },
+          {
+            "indice": 8,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se sostiene. Con error, v=null y se hace un upsert con onConflict key que sobrescribe la fila guardada con todos los perfiles encendidos. Eso vuelve a encender el recontacto autónomo del bot en un perfil apagado a mano, y el cambio queda guardado. Que `desde` arranque en ahora evita una tanda inmediata, pero desde ese momento el bot escribe por iniciativa propia donde debía estar frenado."
+          },
+          {
+            "indice": 9,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se sostiene. Con opp=null, excluidoDelRecontacto solo mira ai_enabled y el estado de la conversación. Hay caminos reales donde queda derivation_state=derivado con el chat todavía en el bot: marcar_derivado en asistente/chats.ts:162 y derivarPorPresupuesto llaman a setOpportunityState sin pausar el chat, y soltar_chat vuelve a poner ai_enabled=true. El filtro del modelo solo ve el texto del chat, no una derivación marcada en el panel. Termina en un mensaje automático de más a un lead ya derivado o captado."
+          }
+        ]
+      },
+      {
+        "lote": "envios-2",
+        "conteo": {
+          "alta": 21,
+          "media": 38,
+          "baja": 51,
+          "falso": 4,
+          "no_encontrado": 2
+        },
+        "notas": "Las 116 filas están clasificadas. Dos ya no existen en wt-mkt: entrada.ts:234 (pausa de campañas al caer la línea) y salud.ts:70 (campañas pausadas). Falsos: followup_claim (motor.ts:646 y 856, el `claimed !== true` frena), avisos-servidor.ts:27 (actividad() revisa error) y calidad-servidor.ts:52 (pausarPorCalidadMeta lanza). Patrón repetido 1: casi todas las ALTA son contadores o frenos (cupoDeLinea, frenoDeLinea, pasoLaPausa, entrantes) donde un error se lee como 0 y la guarda queda abierta. Conviene un helper `contarOFrenar` o `leerOLanzar(res)` que lance ante error, y que el motor trate esa falla como «frenado». Patrón 2: los inserts a ops_change_log y los updates `.update()` sin `{ error }` (lineas.ts, plantillas-servidor.ts, panel.ts, entrada.ts) piden un `registrarCambio` y un `actualizarOLanzar` compartidos. Patrón 3: Promise.all con `{ data }` solo (criterio-servidor, avisos, salud). Algunas BAJA ya son seguras por otro mecanismo: índice único en wasender_segundos_intentos, dedup de handleInboundMessage, y el gate followup_gate, que frena si line_id o wasender_line_id quedó sin escribir. Consultas con fallo cerrado (data null → no se envía) quedaron BAJA aunque el mensaje sea engañoso.",
+        "altas": 20,
+        "veredictos": [
+          {
+            "indice": 0,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. motor.ts:286 no lee `error`. Si falla, el contacto de campaña sin imported_base_id pasa a modo «entrante», se pierde el rol (agent_role_id) y el bot igual decide y manda el recontacto con ese contexto vacío. El catch de más abajo no lo ve porque Supabase no lanza. Entra en ALTA porque el bot decide con datos vacíos; no causa un envío de más."
+          },
+          {
+            "indice": 1,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. caidos-motor.ts:72 ignora el error. followup_gate (última versión en 0605) no mira followup_state, y processTask y el lector de tareas tampoco. La tarea queda «programada» o «pendiente» y en la vuelta siguiente decidirCaida devuelve «Ya cayó», así que no se reintenta la cancelación. Caso real: se cae por «sin_respuesta_al_seguimiento» con el paso 3 abierto, y frenaPorTope no frena porque son menos de 3."
+          },
+          {
+            "indice": 2,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. Las consultas de Supabase no lanzan dentro del Promise.all: si falla `contacts` queda `c = {}` y el bot decide si insiste o no, y por Wasender redacta el texto, sin nombre, sin calificación y sin base. Atenuante: si devolviera null saldría la plantilla igual, así que no hay envío de más. Lo grave es la decisión o el texto con datos vacíos (no insistir cancela el seguimiento)."
+          },
+          {
+            "indice": 3,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Mismo patrón que el caso 0, en criterio-servidor.ts:69-75. Con error se pierden el nombre de la campaña y agent_role_id, el modo puede quedar «entrante» y el bot decide o redacta con ese contexto. Mismo atenuante que el 2: sin bot sale la plantilla."
+          },
+          {
+            "indice": 4,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Es real: panel.ts:301 no revisa el error y se registra «sumado a la base» igual. Lo bajo porque generar la base no envía nada. Para un doble envío alguien tiene que armar y lanzar a mano dos campañas e incluir adrede a los ya contactados (planRecipients los excluye por defecto). Queda como estado inconsistente con registro falso."
+          },
+          {
+            "indice": 5,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Es real que con error el conteo da null y entonces respondio=false. Pero no es la única defensa: los candidatos salen de campaign_contacts con status entregado/leido, y handleInboundMessage (inbound.ts:262), que también usa la entrada de Wasender, pasa a «respondio» a quien contestó. Para llegar a un envío de más tienen que fallar las dos cosas."
+          },
+          {
+            "indice": 6,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. Si falla el update de segundo-intento-motor.ts:188, el registro queda «enviando» sin sent_at para siempre (no hay recuperación de colgados). Ese envío no cuenta en cupoDeLinea (cuenta status='enviado'), ni en pasoLaPausa (necesita sent_at), ni se marca «a_revisar» cuando falló el registro del mensaje. No hay reenvío, pero el tope y la pausa de la línea quedan cortos y el estado del envío se pierde."
+          },
+          {
+            "indice": 7,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. Si falla la lectura queda ultimo=0 y devuelve true: la pausa de 4 min entre segundos intentos de la línea falla abierta. Quedan otras defensas: lineasUsadas, uno por línea por vuelta y el plan del día. Si la tabla falla de forma persistente se combina con el caso 10."
+          },
+          {
+            "indice": 8,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. campanasDeLinea devuelve [] si hay error, y cupoDeLinea cuenta 0 de campañas: campaigns.ts:243 deja seguir mandando por encima del límite diario y del calentamiento. Corrección: frenoDeLinea lo usa solo el segundo intento, campaigns.ts usa solo cupoDeLinea."
+          },
+          {
+            "indice": 9,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. El count null cuenta como 0 en campanas.ts:341, la línea no se agota y campaigns.ts sigue enviando. Es el tope diario y de calentamiento (antibloqueo)."
+          },
+          {
+            "indice": 10,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Real: una falla cualquiera cuenta 0 igual que la tabla inexistente. El exceso está acotado a los segundos intentos del día en esa línea, pero el tope se pasa igual. El motor de segundo intento ya corta si falta la migración, así que solo hace falta distinguir el 42P01."
+          },
+          {
+            "indice": 11,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. Con error, filas=[] y motivoDeFreno no frena, así que sale un segundo intento por una línea que debía frenarse por fallos o mensajes sin entregar. Afecta solo al segundo intento, el único que usa frenoDeLinea."
+          },
+          {
+            "indice": 12,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. Con enviados=0 no se aplica el freno por menos del 1 % de respuesta. También afecta solo al segundo intento."
+          },
+          {
+            "indice": 13,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. responde_con_bot y el estado de la línea solo se hacen cumplir con ese update de entrada.ts:128 (no hay otro control en src/lib). Si falla, handleInboundMessage ve ai_enabled=true y el bot le responde a la persona por una línea marcada para no responder. El webhook devuelve éxito, así que Wasender no reintenta."
+          },
+          {
+            "indice": 14,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. Si falla el update de entrada.ts:314-324, el chat sigue con ai_enabled=true y el bot contesta la próxima entrada encima del humano. Se devuelve «desde_celular» sin registrar la falla."
+          },
+          {
+            "indice": 15,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Real. Si falla la baja, la vista del panel (estadoYQr) la repara en parte. Pero si falla el update del evento «connected» de re-vinculación, se pierde para siempre el reinicio de calentamiento_desde: estadoYQr corrige el estado pero nunca reinicia el calentamiento. Al habilitarla, la línea sale con el límite completo, sin calentamiento."
+          },
+          {
+            "indice": 16,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Real pero acotado. Solo afecta a chats sin línea propia activa (la línea propia sale de la consulta que sí revisa el error). Además salidaDeConversacion, a propósito, cae a Meta ante cualquier excepción, así que lanzar no cambia nada si no se cambia también ese catch. El resultado es un envío por Meta que suele fallar porque el número ya salió de ahí: no hay envío doble ni mezcla de rubros."
+          },
+          {
+            "indice": 17,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Mismo análisis que el 16. Con error o con dos filas sale por Meta, igual que el catch de salidaDeConversacion ante cualquier falla. Es una decisión de diseño que habría que revisar junto con este arreglo; no es envío de más."
+          },
+          {
+            "indice": 18,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Real: la guarda falla abierta. Pero es una confirmación dentro de un flujo manual del panel (crearLinea): para causar daño el operador tiene que cargar un número que sigue en Meta y escanear el QR. Ningún envío automático depende de esto."
+          },
+          {
+            "indice": 19,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Es la misma función que el 18 (consulta de channels): mismo flujo manual con confirmación y mismo impacto."
+          }
+        ]
+      },
+      {
+        "lote": "api-1",
+        "conteo": {
+          "alta": 8,
+          "media": 29,
+          "baja": 63,
+          "falso": 2,
+          "no_encontrado": 0
+        },
+        "notas": "Se revisaron las 102 filas. Dos son FALSO porque el código ya cambió: agentes/evaluacion (agent_library y eval_results ya no se consultan así; ahora usa resultadosEvaluacionDelRubro, que lanza). Los números de línea de la tabla estaban corridos y los cambié por los actuales. En las BAJA con lectura de un registro (maybeSingle y luego «if (!x) 404/403/400») el error sí se traga, pero la ruta falla cerrada: da 404/403 y no hace nada. Eso entra como BAJA y no como FALSO. Patrones repetidos: (1) 14 inserts en ops_change_log o opportunity_events sin mirar error; conviene un helper registrarCambio(supabase, fila) que revise el error y haga console.error, sin tumbar el flujo. (2) Lecturas que alimentan una escritura posterior (brief:60, publicidad:11, lineas:44): un helper leerOFallar que lance con el error evita pisar datos reales con vacíos. (3) Guardas que fallan abiertas: landing:49 y :56, mover:36, laboratorio:154, pendientes:90. Ahí hay que fallar cerrado cuando la lectura da error. (4) Las lecturas de listas de paneles de agentes (asignaciones, corpus, resumen, simulador, historial) son solo vista: BAJA.",
+        "altas": 8,
+        "veredictos": [
+          {
+            "indice": 0,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Es real: si falla la lectura del conteo, count queda en null, se toma como 0 y el tope de 5 por hora deja pasar todo. Pero el tope frena formularios por origen, no envíos. Cada envío de WhatsApp tiene sus propias guardas en src/lib/landing-seguimiento.ts: no repite por persona, respeta el tope por persona, la pausa general y la franja horaria. Nadie recibe un mensaje de más; para que haya más plantillas a números distintos tiene que coincidir la falla de la base con un abuso, y ese abuso ya se esquiva cambiando de IP. Baja a MEDIA."
+          },
+          {
+            "indice": 1,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Es real: si el insert en landing_submissions falla siempre (por ejemplo, el esquema cambió), el contador no sube y el tope queda apagado sin aviso. Es el mismo riesgo que el caso 0: la escritura que alimenta el tope antiabuso se pierde sin aviso, y el envío conserva sus guardas por persona. Va como MEDIA (registro perdido en un flujo operativo)."
+          },
+          {
+            "indice": 2,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "La consecuencia que se describe es falsa: el lead no queda sin seguimiento. El contacto se crea igual con source landing (findOrCreateContact lanza si falla), las notas guardan «[Landing] consulta» y el latido elige a sus candidatos por contacts.source='landing' en landing-seguimiento.ts, así que el WhatsApp de los 5 minutos sale igual. Se pierden la conversación de landing, el mensaje en el chat y que se acredite la fuente (first_source). Baja a MEDIA."
+          },
+          {
+            "indice": 3,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Es real que se responde ok:true sin el mensaje, pero la consulta no se pierde: la línea 91 ya la guardó en contacts.notes (contacto nuevo). Tampoco frena el seguimiento, que solo mira las conversaciones de WhatsApp. Es una escritura de registro operativo que se pierde sin aviso: MEDIA."
+          },
+          {
+            "indice": 4,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se confirma, y es peor de lo descripto. Si se marca «anulado» o «rechazado» y el update falla, el presupuesto queda en «listo» con envio_programado_at, y enviarPresupuestosProgramados (latido) o entregarPresupuestoPendiente lo mandan igual por WhatsApp: un envío que debía frenarse. Si era «aprobado», no corre aprobarPresupuesto, entonces no se registra la venta y el lead no se cierra. En los dos casos el operador ve ok:true."
+          },
+          {
+            "indice": 5,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se confirma. setOpportunityState ya dejó la oportunidad en atención humana, pero la compuerta del bot (src/lib/ai-agent/agent.ts:255) solo mira conversations.ai_enabled, igual que rescate.ts:94. Si el update falla, el bot sigue contestando en un chat que tomó una persona, y la respuesta dice ok. Al revés, si el update falla al devolver el chat a la IA, el chat queda sin bot."
+          },
+          {
+            "indice": 6,
+            "real": true,
+            "prioridad_final": "baja",
+            "motivo": "El error ignorado existe, pero no mezcla datos entre rubros. Si falla esa lectura de bot_lab_versiones, lo más probable es que también falle la de configVersion sobre la misma tabla: devuelve null y se lanza un LaboratorioError, o sea que se corta. Además solo se pueden tocar versiones que no rigen (versionComprometida), la acción es del mismo operador con sesión (lo puede hacer desde la pantalla general) y no se muestra nada de otro perfil. Es una guarda de interfaz: BAJA. Aparte: configVersion y versionComprometida también ignoran errores."
+          },
+          {
+            "indice": 7,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se confirma por otro camino. Si la pieza estaba en «lista» sin proveedor_id y el update a «cancelada» falla, queda en «lista». Después el Cerebro (src/lib/cerebro/manos/redes-servidor.ts, la reserva con .eq('estado','lista').is('proveedor_id',null)) la programa en Metricool y se publica aunque se haya cancelado: un envío que debía frenarse, decidido de forma automática. Si ya estaba en Metricool, se borra allá y el riesgo es menor (publicarVencidas salta las que tienen proveedor_id), pero el panel la sigue mostrando como programada y la respuesta es ok:true."
+          }
+        ]
+      },
+      {
+        "lote": "cerebro-1",
+        "conteo": {
+          "alta": 8,
+          "media": 20,
+          "baja": 52,
+          "falso": 0,
+          "no_encontrado": 0
+        },
+        "notas": "Patrón repetido: casi todo el módulo asistente hace `const { data } = await s.from(...)` y usa `data ?? []` o `if (!data)` sin mirar `error`. Conviene un helper único, por ejemplo `leerO(q)` o `okODa(q, 'qué se leía')`, que tire Error si hay error y reserve null/[] para consulta exitosa sin filas. Las escrituras (update/insert) sin revisar error van con otro helper (`escribirO`, o `.throwOnError()`). Hallazgos que NO son falsos pero se bajaron a BAJA: casi todas las lecturas de validación (campanas.ts 32-39, acciones.ts 127-147, panel-operaciones.ts completo) fallan cerrado, o sea la acción no se ejecuta y solo sale un mensaje engañoso tipo 'no encontré'. En panel-operaciones.ts el reclamo de DeepSeek sobre línea 130 ('mezcla el alcance') es falso: la consulta sin filtro de perfil solo decide entre 'es de otro perfil' y 'no encontré', nunca resuelve un recurso ajeno. Los claims de acciones.ts 65, 207 y general-servidor.ts 517 fallan cerrado (no se ejecuta nada) y quedan BAJA. Las líneas del lote coinciden con wt-mkt en acciones, campanas, general-servidor y operaciones; en chats.ts y motor.ts estaban corridas (por ejemplo chats 30→47, 132→143, 141→151, 146→157; motor 367→366, 791→792, 970→971). La consulta de chats 49 y 67 está en 59 y 78. No se tocó nada, solo lectura.",
+        "altas": 8,
+        "veredictos": [
+          {
+            "indice": 0,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Sí, el error se ignora, pero no se duplica nada en Metricool. Si el update falla, el próximo pedido relee el avance viejo y vuelve a programar la misma tanda. Ahí crearPieza choca con dedupe_key, que es unique en content_pieces (0206_etapa2_contenido_y_seo.sql:67). Devuelve 23505 y la pieza queda marcada duplicada, y programarPiezas (programar.ts:84) no llama a Metricool cuando duplicada es true. Lo único real: el avance se pierde sin aviso y se arregla solo en la vuelta siguiente, y el informe cuenta de más en por_estado. Es estado operativo perdido, no un envío doble."
+          },
+          {
+            "indice": 1,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. En chats.ts:151 el update que apaga el bot (ai_enabled=false, status=requiere_atencion_humana, human_takeover_at) no lee el error. ejecutarAccionChat devuelve {tomado:true} y confirmarAccion marca la propuesta como 'ejecutada' (acciones.ts:175-191). Si falló la base no cambió ningún campo, así que nada frena al bot: sigue contestando por WhatsApp en un chat que la persona cree que atiende ella. Es no frenar un envío que debía frenarse. Lo mismo pasa con soltar_chat en la línea siguiente."
+          },
+          {
+            "indice": 2,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "El error se ignora, pero lo que describe el revisor no pasa. El plan no queda trabado: en_paso vence a los 120 s (VENCE_PASO_MS) y el pedido siguiente vuelve a tomar el paso. Rehacer el paso es idempotente: importar adopta la base que creó esta misma propuesta; crear busca la campaña ya creada; agregar pasa por planRecipients, que saca a quienes ya están en esa campaña; lanzar no relanza si la campaña ya está en_curso. Queda una incoherencia entre lo que ve el navegador y la base: después de VENCE_LANZAMIENTO_MIN, un lanzamiento ya hecho puede mostrarse como error. El riesgo de verdad de rehacer 'crear' depende de la lectura del caso 3. Es estado operativo perdido sin aviso."
+          },
+          {
+            "indice": 3,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se sostiene. Esta búsqueda (general-servidor.ts:594) es la única guarda contra duplicar la campaña. POST /api/campaigns no rechaza nombres repetidos, y planRecipients solo excluye a quienes ya están en la misma campaña y a los ya contactados. Los de la campaña huérfana todavía están en borrador, así que no cuentan como contactados. Si la lectura falla después de un intento cortado, se crea una segunda campaña igual, con los mismos destinatarios, y el plan lanza solo la nueva. Si el dueño después lanza la huérfana, esas personas reciben el mensaje dos veces. Hacen falta dos fallas juntas, pero la consecuencia es justo la que la guarda existe para evitar."
+          },
+          {
+            "indice": 4,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Sí, la lectura del brief ignora el error, pero no es una decisión automática. El calendario queda como propuesta, y confirmarAccion solo se llama desde la ruta /api/asistente/acciones/[id], con el Confirmar del dueño y confirmación reforzada porque 'publicaciones' está entre los TIPOS_SENSIBLES. 'prohibido' de todos modos va solo en el prompt, no es un filtro. Los controles que siguen andando: frasesSensibles en validarPiezas y evaluarPieza con content_policies en crearPieza. Lo que falla es que el borrador sale peor sin avisar."
+          },
+          {
+            "indice": 5,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. En motor.ts:366 un error de lectura deja camp en null y se responde 'No hay ninguna campaña en curso para pausar'. Al dueño se le dice que no hay nada que frenar mientras una campaña sigue mandando WhatsApp. Es no frenar un envío que debía frenarse."
+          },
+          {
+            "indice": 6,
+            "real": false,
+            "prioridad_final": "falso",
+            "motivo": "Código muerto. Desde el 22/11 esPropuestaVedada siempre devuelve false (src/lib/jarvis/seguridad.ts:45-47), así que sinVedadas nunca arma una lista de vedadas: está siempre vacía. El if de motor.ts:789 nunca entra y el update no se ejecuta nunca."
+          },
+          {
+            "indice": 7,
+            "real": false,
+            "prioridad_final": "falso",
+            "motivo": "Igual que el caso 6. sinVedadas devuelve vedadas vacío siempre, porque esPropuestaVedada vuelve false fijo. El update de motor.ts:971 no se ejecuta nunca."
+          }
+        ]
+      },
+      {
+        "lote": "cerebro-2",
+        "conteo": {
+          "alta": 13,
+          "media": 33,
+          "baja": 33,
+          "falso": 1,
+          "no_encontrado": 0
+        },
+        "notas": "Total 80 filas. FALSO: orquestador-servidor.ts:123, que sí revisa r.error y suma a fallas. Las líneas actuales coinciden con el lote, con corrimientos de 1 a 2 en el archivo empresa/servidor.ts y en auditoria-servidor.ts. El patrón repetido está en casi todo oficina/empresa/servidor.ts y auditoria-servidor.ts. Son updates o lecturas de `db().from(...).update/select(...)` sin destructurar `error`. Conviene un helper `exigir(await ...)` o `orLanzar(res)` que lance si hay error (como ya se hace en `leerGastoEmpresa`/`leerCola`), y que `marcar()` lance en error y devuelva false solo si hay 0 filas. Hay un patrón de `data ?? []` que en decisiones automáticas del Cerebro/Director equivale a 'no hay nada' (bot-servidor, orquestador 246/249, empresa 599/608/609). Esos deberían abortar el latido o el turno, como ya hacen `publicacionesDeHoy` (redes-servidor) y `grupoDelTramo`. En `conexiones-servidor.ts` la nota de la herramienta dice 'null = no se pudo leer', pero el código devuelve `piezas.count ?? 0` y listas vacías. Las filas BAJA son lecturas que solo se muestran, fallan de forma segura (rechazan o no hacen nada) o son bitácora de mejor esfuerzo. Entre ellas: panel-operaciones, informe, bot 69/70, campanas 77/158/214, redes 87/122/256, aprender 335/339/342, vivo 193, jarvis 397/398/460, oficina/servidor 283/488.",
+        "altas": 13,
+        "veredictos": [
+          {
+            "indice": 0,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Real: si falla el count, enCola=0 y planificar asigna hasta n (cupo=min(n, maxCola-enCola)). Pero el gasto descripto no pasa: la ejecución corta en tareasPorTurno entregadas y en los cupos diarios (evaluarCupo/admitirTarea), sin importar el largo de la cola; los repetidos los frena el índice único parcial de clave. El daño es una cola hasta n tareas más larga que 3n, con trabajo legítimo. Baja a media."
+          },
+          {
+            "indice": 1,
+            "real": true,
+            "prioridad_final": "baja",
+            "motivo": "El error se ignora, pero la duplicación no puede pasar: oficina_empresa_tareas_clave_idx es único sobre clave where archivado_at is null (0705:183). Una clave vigente vuelve a insertarse, da 23505 y el código hace continue sin gastar (planificar es puro y no llama a IA). A lo sumo se pierden lugares del cupo de ese turno."
+          },
+          {
+            "indice": 2,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se sostiene. El índice único es parcial (archivado_at is null), así que lo archivado no está protegido: `recientes` es la única guarda de DIAS_SIN_REPETIR=14. Además es la consulta pesada (filtra archivado_at, que no tiene índice), la que más puede fallar sola. Si falla, el Director vuelve a asignar y producir trabajo descartado a propósito (comité «no», revisión rechazada 2 veces, dato personal, propuesta de código rechazada): gasta Gemini y Claude, hace otra entrega y otra votación. Es la empresa autónoma decidiendo con datos vacíos. El gasto queda dentro de los topes, pero es plata en trabajo descartado."
+          },
+          {
+            "indice": 3,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se sostiene. Si el último marcar('revisando'→'entregada') falla después de entregar(), y lo mismo con el marcar('produciendo'→'revisando'), que se ignora, la fila de bandeja_claude y la ejecución ya quedaron creadas y la tarea sigue en revisando o produciendo. Pasados 10 minutos, recuperarColgadas la devuelve a en_cola (intentos 1 < MAX_INTENTOS 2) y se rehace: Gemini y Claude otra vez, o agente de código y rama nueva. entregar() inserta otra fila (no es idempotente) y, si el comité ya había resuelto la primera, registrarEnAuditoria abre otra ejecución y se vota de nuevo."
+          },
+          {
+            "indice": 4,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Parcial. Los votos duplicados no pasan: hay unique (ejecucion_id, vuelta, auditor) en 0712:99. Tampoco se decide sobre datos vacíos: antes de resolver se piden votos nuevos y reales, y si se acaba el presupuesto devuelve antes de resolver. Lo real es volver a pagar votos ya emitidos: hasta 0,2 USD cada uno, dentro del presupuesto del comité por turno (min(restante, topeTareaUsd)) y contados en el tope por i.anotar → oficina_empresa_registro. Además la decisión puede no coincidir con los votos guardados."
+          },
+          {
+            "indice": 5,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Real como pérdida de registro. El costo no se pierde para el tope: oficina_empresa_gasto suma oficina_empresa_registro, que se escribe en i.anotar, no votos.costo_usd. El voto sí está en memoria y se resuelve en el mismo turno; solo se vuelve a pedir si la ejecución no se resolvió en ese turno. El problema concreto es que la decisión del comité se toma con un voto que no queda en la base (auditoría perdida sin aviso). Media."
+          },
+          {
+            "indice": 6,
+            "real": true,
+            "prioridad_final": "baja",
+            "motivo": "Mal sostenido. `acc` es la memoria de respaldo. La principal es cerebro_ordenes: guardarOrden hace upsert de motor:recontactar/lanzar/redes por clave, y `acc` solo pesa si cerebro_ordenes también falla o falta. Aun repitiendo la orden, la mano vuelve a filtrar: el pool de recontacto exige last_outbound_at < DIAS_FRIO y deja afuera a los recién contactados, lanzar exige campanasEmpresaEnCurso=0 y sin_contactar, y redes toma piezas 'lista' sin proveedor_id con cupo por publicacionesHoy. Además el cupo diario de la línea se resta en el arnés. El arreglo propuesto (conMemoria=false) no frena nada: conMemoria solo cuenta novedades. Fuera de la lista y más grave: linea-servidor.ts:178 enviadosHoyEnLinea `if (error) return 0` deja el cupo diario lleno, :170 pausaDeLinea `if (error) return null` ignora la pausa por alarma, y campanas-servidor.ts:165 `.catch(() => new Map())`."
+          },
+          {
+            "indice": 7,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se sostiene. Con error, activa=2 es un valor inventado (el `?? 2` sin fila es legítimo; con error, no). Con eso pasa el chequeo `vieja.version !== activa` para simulaciones contra v2 aunque rija v5, y comparando=false ignora un A/B por porcentaje en curso. laboratorio_aplicar_version (0632) no verifica la versión esperada: pisa la asignación y pone comparar_con=null. Atenuante: tiene que fallar al decidir (leerSentidos) y al ejecutar (ejecutarCambioBot) en el mismo latido. El directorio vota sobre esos mismos datos malos."
+          },
+          {
+            "indice": 8,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se sostiene. Con filas vacías, aPrueba=false y vetadas vacío. El Cerebro puede activar un segundo cambio de bot mientras el anterior sigue a prueba (mezcla la medición de captados) o volver a activar una versión que él mismo revirtió por empeorar captados. Es un cambio en producción del bot que atiende prospectos, decidido con datos vacíos. Mismo atenuante: tienen que fallar las dos lecturas del latido."
+          },
+          {
+            "indice": 9,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Acotado. Solo se pueden rejuzgar las que quedaron 'queda' (≥14 días) mientras sigan en la ventana del filtro (aplicada_at ≥ ahora−16 días): son unos 2 días. Las revertidas quedan afuera por revertida_at is null. laboratorio_revertir (0632:150) se niega si la versión del perfil cambió después, así que no pisa un cambio a mano. Peor caso: deshacer un «queda» volviendo a la versión anterior (el diseño lo trata como la acción segura) y notas repetidas en la bitácora."
+          },
+          {
+            "indice": 10,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se sostiene, pero por otro camino. Hoy las bajas son solo aviso para el envío inmediato (alarmaDeDia frena solo con roja) y cada persona detenida igual queda afuera, porque detainedContactIds lanza si falla. El daño es el freno de volumen: hoy.bajas se guarda en empresa_arnes_linea_dia (guardarDiaDeLinea), un día con bajas ≥ fraccionBajas baja el escalón a 0, y si se subcuenta el escalón no baja y el cupo de los días siguientes queda alto. Un error pasajero se corrige con el próximo latido (upsert por día); con una falla persistente de esa consulta, se manda de más. Es el mismo método que ya lanza en las dos lecturas anteriores."
+          },
+          {
+            "indice": 11,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado y peor de lo descripto. La pieza queda 'programada' con proveedor_id null. En su fecha, publicarVencidas (llamada desde /api/campaigns/tick con PUBLICADOR_NO_CONECTADO) toma justo las programadas sin proveedor_id, recibe SinConexionError y la devuelve a 'lista'. En el próximo latido la mano de redes vuelve a elegirla (estado lista y proveedor_id null) y la programa otra vez en Metricool, que no deduplica: sale publicada dos veces en la red de la marca. El rastro queda solo en content_publish_attempts, cuyo insert también se ignora."
+          },
+          {
+            "indice": 12,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Real pero acotado. El gasto queda sin contar si falla el reintento, igual que hoy en la rama else (que solo hace console.error): revisar el error agrega un log y no recupera el conteo. La llamada es de a una pregunta, la pide el dueño y antes se chequea chequearTopeGemini. Es un registro de gasto que se pierde sin aviso: media. Para cerrar la fuga del tope de verdad haría falta otra cosa, por ejemplo no responder con IA si no se puede registrar."
+          }
+        ]
+      },
+      {
+        "lote": "marketing-1",
+        "conteo": {
+          "alta": 20,
+          "media": 31,
+          "baja": 45,
+          "falso": 0,
+          "no_encontrado": 0
+        },
+        "notas": "Las líneas de la lista coinciden con /tmp/claude-0/s/941494316386/scratchpad/wt-mkt (se verificó cada consulta por su texto); ninguna fila tiene revisión de error, no hay FALSO.\n\nPatrón repetido: no existe ningún helper en src/lib/marketing, y ningún `.throwOnError()`. Conviene crear uno (por ejemplo `okOrThrow(res, contexto)` o `.throwOnError()` en los updates) y usarlo en todo el módulo.\n\nDos lecturas deberían lanzar en vez de devolver null: `getLeadByContact` (leads.ts:70) y `leadDe` (presupuestos.ts:69). Son la misma consulta duplicada y alimentan el brief del bot. Corregir una arregla seis llamadores.\n\nEl patrón «claim» (`update().select('id').maybeSingle()` y `if (!tomada) return`) confunde error con «otro lo tomó». Separar `error` de `data null`.\n\nEn los envíos de WhatsApp, la marca de «enviado» va después del envío y sin revisar error (presupuestos.ts:228). Conviene marcar o registrar antes.\n\nLos casos BAJA son lecturas que fallan hacia un lado seguro o se reintentan en el próximo latido: recuperadores, claims, métricas y conteos.",
+        "altas": 20,
+        "veredictos": [
+          {
+            "indice": 0,
+            "real": true,
+            "prioridad_final": "baja",
+            "motivo": "El error se ignora, pero el valor de reserva (500/1000) es el mismo que siembra la migración 0311 y ningún código escribe limites_outscraper. Si falla la lectura, el tope queda igual al configurado, salvo que alguien lo haya bajado a mano por SQL."
+          },
+          {
+            "indice": 1,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. Si la lectura falla, reservadosHoy([]) da 0 y validarExtraccion deja pasar un pedido aunque el tope diario pago ya esté gastado. Alcanza con una falla pasajera en esa lectura sola, porque los insert que siguen pueden andar."
+          },
+          {
+            "indice": 2,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. Si el update falla, guardada queda null, el segundo update con estado «cancelado» no encuentra fila y la extracción sigue «ejecutando». A los 5 min el recuperador la pasa a «pendiente» con el progreso viejo y se vuelve a pedir y cobrar la misma zona en Outscraper. Lo de la primera tanda no entra en «encontrados», así que el tope diario cuenta menos de lo pagado."
+          },
+          {
+            "indice": 3,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Es real que un error de base sale como 409 «ya terminó». Pero no es silencioso: la operadora recibe un error y la lista sigue mostrando la extracción en curso, así que puede reintentar. El gasto que sigue queda dentro del tope por extracción ya validado."
+          },
+          {
+            "indice": 4,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado y la ruta está viva: runMarketingTick llama a runNextScrapeJob y /api/marketing/scraping/queue crea jobs. Si falla el «listo», el job queda «ejecutando» con attempts=1; hasRunnableScrapeJob lo reencola a los 5 min (attempts<2) y la búsqueda de Outscraper se paga otra vez. Se repite una vez como máximo."
+          },
+          {
+            "indice": 5,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. Devuelve el objeto con analysis_status «listo» pero en la base queda «analizando»; a los 10 min analyzePendingLeads lo vuelve a «pendiente» y lo reanaliza, y se paga otra síntesis de Gemini. Es una llamada de más por cada falla, monto chico pero gasto real."
+          },
+          {
+            "indice": 6,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "El diseño ya acepta no derivar si algo falla («solo se registra en el log»). Lo que se pierde de más es el registro de la falla. No sale ningún envío y el recontacto ya excluye a los captados. La consecuencia es que la persona queda en la lista equivocada («captado para derivar») sin aviso."
+          },
+          {
+            "indice": 7,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se sostiene por buildMarketingBrief: con el error le afirma al bot «Todavía no hay análisis automático» y no le dice el origen (frío de Maps o directa), así que decide con datos falsos. También analizar_negocio puede pedir datos que ya existen. La parte de setMarketingOutcome es falsa: cae en ensureLead, que relee y, si sigue fallando, choca con el unique(contact_id) y lanza. markLeadContacted no marcar es menor porque campaign_contacts frena reencolar."
+          },
+          {
+            "indice": 8,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. Si falla el update de conversations, no queda ai_enabled:false, que es la pausa del bot tras pasarlo al equipo, y el bot sigue contestando. Sin prueba de llamada la oportunidad queda «interesado», no captada, y excluidoDelRecontacto no lo frena; solo queda el criterio del modelo. Además se le devuelve ok:true al agente."
+          },
+          {
+            "indice": 9,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "El estado de cierre se pierde sin aviso, pero el reenvío está cubierto. El mismo caso registrar_resultado_marketing con no_interesado llama a solicitarAtencion con «desinteres», que deja una detención pendiente; esta se registra después de la despedida y contactBlockReason frena el recontacto y las campañas cuando hay oportunidad. El agente queda encendido a propósito (comentario del 24/10)."
+          },
+          {
+            "indice": 10,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Lo del gancho es falso: marketingHook solo se usa en el texto del registro (campaigns.ts:642), las variables de la plantilla salen de «resolved». Saltear filtros exige filas de la campaña automática que ya se filtraron al encolar (sin_contactar, listo, alta/media, en ninguna otra campaña) y que cambiaron después, más una falla pasajera justo en esa lectura. Siguen frenando el tope por persona y la detención."
+          },
+          {
+            "indice": 11,
+            "real": true,
+            "prioridad_final": "baja",
+            "motivo": "Las filas de la campaña automática vienen de enqueueQualifiedLeads (source_kind scraper), y esos contactos siempre son source google_maps (import-scrape.ts:148). Esas filas van a ensureLead, que relee el lead de cada contacto y, si sigue fallando, lanza. Solo se descartarían contactos agregados a mano sin Maps, que igual se descartarían por no tener análisis o estar ya contactados."
+          },
+          {
+            "indice": 12,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Hay un camino posible, pero angosto. Con alreadySet vacío, el insert por lotes falla entero por unique(campaign_id, contact_id) si alguno de los 200 ya está en la campaña automática, que es lo normal. Además la elección automática vuelve a pedir sin_contactar. Haría falta un lead del barrido viejo (los extraídos quedan «no_iniciado») pendiente en otra campaña, que la automática salga primero y que la otra no revise. Lo frenan también el tope por persona y la detención."
+          },
+          {
+            "indice": 13,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. Con leadDe en undefined, registrarVenta devuelve null sin avanzar la etapa. Por ejemplo, después de enviarDocumento queda «presupuesto_pedido» y briefVenta le indica al bot decir que el presupuesto se está preparando cuando ya salió. marcarAceptacion no arranca el análisis y briefVenta deja al agente sin guía. El estado de la venta se pierde sin aviso."
+          },
+          {
+            "indice": 14,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. Devuelve {...lead, ...cambios} como si se hubiera guardado, se pierden la etapa y sale_data y el bot sigue guiado por una etapa vieja. Lo llaman pedirPresupuesto, enviarDocumento, aprobarPresupuesto y la herramienta del agente."
+          },
+          {
+            "indice": 15,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. Si falla el «enviado», el presupuesto queda «listo» con archivo_path. inbound.ts:406 llama a entregarPresupuestoPendiente en cada mensaje entrante de Marketing, que toma cualquier «listo» con archivo y manda el documento de nuevo por WhatsApp."
+          },
+          {
+            "indice": 16,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. Con programación, si es un presupuesto «pedido», se responde «Sale solo el…» pero sin estado «listo» ni archivo_path el latido nunca lo toma. Si ya estaba «listo», sale el archivo viejo, con monto y alcance viejos. Sin programación, el pedido termina en un 409 visible."
+          },
+          {
+            "indice": 17,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. Sin envio_programado_at, el filtro lte del latido no lo encuentra y la respuesta igual dice «Sale solo el…». Solo saldría si la persona escribe primero; el equipo cree que está programado."
+          },
+          {
+            "indice": 18,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. Se informa «Reprogramado» pero queda el horario viejo: si la responsable lo atrasó, sale igual a la hora anterior, un envío que debía moverse. Si había un programado_procesado_at de un intento fallido, nunca sale."
+          },
+          {
+            "indice": 19,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "No le afirma nada falso al bot: solo falta el bloque «Ya recibió el presupuesto…» en la etapa presupuesto_enviado. El historial de la charla muestra el mensaje «[Presupuesto enviado…]» y pedirPresupuesto no duplica los que están pedido/listo. Puede ofrecer otro presupuesto a quien ya tiene uno «enviado», pero con poca probabilidad."
+          }
+        ]
+      },
+      {
+        "lote": "agentes-1",
+        "conteo": {
+          "alta": 14,
+          "media": 47,
+          "baja": 41,
+          "falso": 0,
+          "no_encontrado": 0
+        },
+        "notas": "Total 102 filas, todas encontradas por texto (las líneas casi no se corrieron respecto del lote). El patrón se repite en todo el lote: se destructura solo `data` y el `error` se descarta. Conviene un helper único, por ejemplo `exigir(res, contexto)` que lance si `res.error`, o un `leerOFallar` para lecturas. Dentro de entrenamiento-servidor.ts, roles.ts y servicio.ts ya hay consultas hermanas que sí hacen `if (error) throw`, así que el helper es coherente con el código.\n\nTrampa frecuente: `try/catch` alrededor de una consulta de Supabase no atrapa nada, porque el cliente devuelve `{ error }` y no lanza. Aplica a ficha-negocio.ts:35, roles.ts:38/47/50, historial-servidor.ts y agent.ts:405-429. El catch da una falsa sensación de cobertura, pero ahí el error sí se ignora.\n\nLas ALTA de agent.ts (341, 408, 409, 702, 877, 892, 949, 1001, 1010, 1472) conviene arreglarlas primero, junto con asignacionActiva en servicio.ts:139, ficha-negocio.ts:35 y reabrir-ahora-no.ts:50 (baja/opt-out). En esos tres casos la falla correcta es cerrada, es decir no responder, no enviar o no reabrir.\n\nCriterio discutible: clasifiqué como MEDIA los casos de nombres sin enmascarar (entrenamiento-servidor.ts:81 e informe-mejoras.ts:96). Por la regla de datos personales de CLAUDE.md podrían subir a ALTA, porque las charlas salen a Gemini y a la base sin anonimizar.\n\nMarqué BAJA, aunque no revisan el error, las lecturas que fallan cerrado: un `!ag` o `!base` lanza una excepción, solo con mensaje engañoso (roles.ts 104/107/117/120, servicio.ts 36/112/145/224, entrenamiento-servidor.ts 318/337/431/436), y los conteos de pantalla.\n\nsrc/lib/ai-agent/intake-flow.ts (9 filas, todas BAJA): `handleIntakeFlow` no tiene ningún llamador en el repo, es código muerto. Si se reactivara, 99/104 (qualification_data), 155/158 (cierre por botón «resuelto») y 203 (cierre con derivación) pasarían a ALTA/MEDIA.\n\nhistorial-servidor.ts 18/19 quedó BAJA: si falla la lectura de plantillas, el bot ve un bloque genérico en lugar del texto de la plantilla, pero la clasificación de la última respuesta (`ultima`, `esPostergaFirme`) no depende de la tabla y no se pierde.",
+        "altas": 14,
+        "veredictos": [
+          {
+            "indice": 0,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Pasa, pero «sin campaña» es un estado normal (contacto entrante), no datos inventados. Siguen REGLAS_ESTRICTAS y criterioDelRubro, y el historial muestra el texto de la plantilla (historialConPlantillas). El estado del contacto se actualiza igual. Sale un solo mensaje, con otro guion y solo en ese turno: no hay mensaje de más, gasto ni mezcla de rubros. Alcanza con loguear el error; no hace falta cortar el turno."
+          },
+          {
+            "indice": 1,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Se pierden las instrucciones del derivado y los límites que haya sumado el operador, pero el contexto no queda vacío. armarContexto agrega siempre los módulos y CRITERIO_POR_RUBRO.limites, que repiten los límites de la carga inicial (por ejemplo indemnización, resultado, viabilidad), y agent.ts:424 suma REGLAS_ESTRICTAS y criterio. Es una respuesta degradada con las barandas puestas. El arreglo sí conviene: lanzar el error para caer al catch, que usa la configuración base completa."
+          },
+          {
+            "indice": 2,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Solo falta el texto común del principal: sus límites nunca se leen en agent.ts, y en la migración 0205 el principal se carga sin instrucciones, así que vacío es un estado normal. Quedan las instrucciones del derivado, los límites del rubro, REGLAS_ESTRICTAS y criterio. Baja la calidad, no la seguridad."
+          },
+          {
+            "indice": 3,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. No hay bloqueo por conversación: inbound.ts:525 lanza runAgentTurn por cada entrante, así que dos mensajes seguidos generan turnos en paralelo. Esta lectura es la única deduplicación. claim_ai_send (0116) solo mira ai_enabled y la pausa, no si ya salió otra respuesta. Si la lectura falla, u queda null y sale una respuesta de más o vieja por WhatsApp."
+          },
+          {
+            "indice": 4,
+            "real": false,
+            "prioridad_final": "media",
+            "motivo": "La consecuencia descripta no pasa. Esta rama corre solo si ctx.finalAckToken ya existe, y el único lugar que lo asigna es grant_ai_final_ack (línea 898), que ya dejó ai_enabled=false en la base (0116). El chat ya está pausado y el bot no sigue contestando. Lo único que se pierde es el cambio de status o intake_step (por ejemplo «completado») cuando dos herramientas pausan en el mismo turno."
+          },
+          {
+            "indice": 5,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. Si fallan el rpc y también este update (falla correlacionada de la base), ai_enabled queda en true. solicitarAtencion recibe chatYaPausado:true y no pausa (captacion/index.ts:337). La herramienta devuelve escalated:true y el acuse sale igual, porque claim_ai_send con token null da «ok» si ai_enabled es true. inbound no mira «captado», así que el bot contesta el próximo mensaje de una derivación o captación."
+          },
+          {
+            "indice": 6,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "La escritura se pierde y el modelo recibe ok:true, pero contacts.status calificado/no_califica y meets_criteria solo se usan para insignias, la ficha del prospecto y las cifras de campaña (campaigns.ts:1142-1144). No frenan envíos, y la captación vive en opportunities (registrarCaptacion). Es una escritura operativa que se pierde sin aviso."
+          },
+          {
+            "indice": 7,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Solo importa si ya hubo una carrera: dos chats tomando el mismo horario en segundos, después de que horarioOfrecido validó contra la agenda fresca. No hay restricción en la base contra el solapamiento. Si falla la lectura, no se detecta un choque que ya pasó, pero cada persona recibe una confirmación cierta de su propia cita. Es una red de seguridad secundaria."
+          },
+          {
+            "indice": 8,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se sostiene, aunque solo pasa dentro de una carrera. El código ya detectó el choque, le dice a la persona «se acaba de ocupar» y le ofrece otro horario, pero si el update falla la cita queda «confirmada». Resultado: una cita fantasma que contradice lo que se le dijo, y si elige otro horario quedan dos citas activas. Corrompe el estado de una cita por un error de escritura ignorado."
+          },
+          {
+            "indice": 9,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Pasa: si el conteo falla, (count ?? 0) < 2 y no se deriva. Necesita dos fallas del modelo más una falla de lectura. No hay gasto en bucle, porque el rescate reintenta una sola vez por mensaje (turn_rescue_at, rescate.ts), y el turno queda registrado como «error». Se pierde el aviso a una persona, pero no hay mensaje de más, tope ni mezcla de rubros."
+          },
+          {
+            "indice": 10,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "En agent.ts el resultado es igual al respaldo previsto en el catch: configuración base completa, con REGLAS_ESTRICTAS dentro de buildSystemPrompt (prompt.ts:121). No responde con datos vacíos. En aprobarPropuesta la propuesta aprobada con PIN va al bot de base en vez del de biblioteca, pero la respuesta y agent_requests dicen «instrucciones del bot de base» y se puede volver atrás. Además, maybeSingle con dos asignaciones activas en la misma área también daría error silencioso: conviene revisar error."
+          },
+          {
+            "indice": 11,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "El comentario documenta que es de mejor esfuerzo («Nunca frena la respuesta») y que la ficha vacía es un estado válido. Con el error devuelto pasa lo mismo que en el catch, solo que sin log. REGLAS_ESTRICTAS ya trae «NUNCA inventes información». El arreglo propuesto, cortar el turno, contradice ese diseño: alcanza con revisar error y loguearlo."
+          },
+          {
+            "indice": 12,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Confirmado. Si alguien pidió la baja después del «Ahora no», el bot pudo crear la detención por baja (created_by «agente», posterior a desde), y esa detención entra en delBot. pidioBajaDespues es el único freno. Si la lectura de mensajes falla, se levanta esa detención y se pone ai_enabled en true a quien pidió no recibir mensajes. Se dispara a mano (POST con LEVANTAR), pero hace efecto real."
+          },
+          {
+            "indice": 13,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Puede lanzar un informe duplicado: no hay índice único de «procesando» por rubro (0617). Pero lo dispara una persona desde el panel, el tope de gasto se revisa dos veces (chequearTopeGemini y llamarGemini) y además tendría que fallar la lectura y salir bien el insert. Como mucho es una llamada extra acotada por el tope."
+          }
+        ]
+      },
+      {
+        "lote": "agentes-2",
+        "conteo": {
+          "alta": 17,
+          "media": 19,
+          "baja": 47,
+          "falso": 19,
+          "no_encontrado": 0
+        },
+        "notas": "Dos patrones repetidos, no se tocó nada. (1) Hay dos helpers locales que tragan el error y conviene arreglar de raíz: paginar() en experimento/servicio.ts devuelve [] ante un error (arreglándolo se cubren 284 y 339), y cargarDatos arma todo con `const { data }` sin error, así que un fallo transitorio termina en un informe permanente con ceros. Conviene un helper único tipo `leerOLanzar(res)` (como ya hace el laboratorio con `for (const r of [...]) if (r.error) throw r.error`) usado en los 304-308, 355, 366, 387, 615 y 243-245. (2) Las guardas (gasto, tope, baja, prueba A/B, ajuste ya lanzado) fallan abiertas: ante un error la lectura vale null, 0 o [] y la guarda deja pasar. La regla debería ser fallar cerrado: if (error) throw. Casos ya correctos que clasifiqué como FALSO: en-vivo 27-32, laboratorio/servicio 114-120, 354-358 y 529-531 (todos revisan r.error después de Promise.all). Detalle: servicio 671 (default versión 2) lo dejé en BAJA porque evaluarSimulacion del Cerebro (cerebro/manos/bot.ts:148) rechaza si la versión 'activa' no coincide. Los casos de rescate.ts distintos del 84 son BAJA porque fallan cerrado (devuelven null y no responden); probar-real.ts 87 y 98 son BAJA (herramienta de prueba, 87 lanza si es null). Sin no_encontrado: todas las consultas siguen en el código, con la misma línea del lote.",
+        "altas": 17,
+        "veredictos": [
+          {
+            "indice": 0,
+            "real": false,
+            "prioridad_final": "falso",
+            "motivo": "Código muerto: handleIntakeFlow (src/lib/ai-agent/intake-flow.ts:107) no lo llama nadie en el repo; solo aparece nombrado en comentarios de agent.ts y notify.ts. El cierre real va por agent.ts:1124. Esa escritura no corre nunca."
+          },
+          {
+            "indice": 1,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se sostiene. Si falla la lectura del conteo, count queda en null y 'if (count) return null' no corta. Las otras lecturas del rescate sí frenan ante un error (devuelven null), pero esta deja seguir. La reserva con turn_rescue_at solo evita dos rescates del mismo mensaje: no cubre el caso que este conteo protege, que es una falla de envío en la que el mensaje pudo haber salido, o un turno retenido o bloqueado. Lo llaman el latido (campaigns/tick) y «Devolver al bot» (oportunidades/[id]), así que puede salir un WhatsApp repetido."
+          },
+          {
+            "indice": 2,
+            "real": false,
+            "prioridad_final": "falso",
+            "motivo": "Código muerto: experimento/acciones.ts no lo importa nadie (aplicarGanador no tiene ruta ni latido). Los llamados se sacaron en el commit 61cbf02f («sin comparación»). Además, requisitosGanador también frena si el candidato está detenido."
+          },
+          {
+            "indice": 3,
+            "real": false,
+            "prioridad_final": "falso",
+            "motivo": "Código muerto: lanzarAjusteC (acciones.ts) no tiene ningún llamador en src. No se puede lanzar ningún ajuste pago desde el sistema actual."
+          },
+          {
+            "indice": 4,
+            "real": false,
+            "prioridad_final": "falso",
+            "motivo": "Código muerto: está dentro de lanzarAjusteC, que no se llama desde ninguna ruta ni latido."
+          },
+          {
+            "indice": 5,
+            "real": false,
+            "prioridad_final": "falso",
+            "motivo": "Código muerto: está dentro de lanzarAjusteC, sin llamadores. revisarAjusteC (el seguimiento desde el latido) tampoco se llama."
+          },
+          {
+            "indice": 6,
+            "real": false,
+            "prioridad_final": "falso",
+            "motivo": "Código muerto: evaluarPlantillasPendientes no tiene llamadores (no está en el latido), así que no hay gasto repetido posible."
+          },
+          {
+            "indice": 7,
+            "real": false,
+            "prioridad_final": "falso",
+            "motivo": "Código muerto: registrarIncidente (experimento/servicio.ts:226) no lo llama nadie, y candidatoParaOportunidad tampoco. Ningún candidato del experimento responde a clientes reales."
+          },
+          {
+            "indice": 8,
+            "real": false,
+            "prioridad_final": "falso",
+            "motivo": "Código muerto: los únicos que llaman a cargarDatos son generarInformesVencidos y listaIndicador, y ninguno de los dos tiene llamadores. No se genera ningún informe."
+          },
+          {
+            "indice": 9,
+            "real": false,
+            "prioridad_final": "falso",
+            "motivo": "Código muerto: está dentro de cargarDatos, al que solo llegan funciones sin llamadores (generarInformesVencidos y listaIndicador)."
+          },
+          {
+            "indice": 10,
+            "real": false,
+            "prioridad_final": "falso",
+            "motivo": "Código muerto: es el mismo paginar dentro de cargarDatos, que no se alcanza desde ninguna ruta ni latido."
+          },
+          {
+            "indice": 11,
+            "real": false,
+            "prioridad_final": "falso",
+            "motivo": "Código muerto: generarInformesVencidos no tiene llamadores, así que el experimento nunca queda en curso repartiendo clientes por este camino."
+          },
+          {
+            "indice": 12,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Es real: si falla la lectura, versionComprometida devuelve null y deja archivar o cambiar el modelo de una versión que rige un perfil. Al archivarla, el bot en vivo pierde sin aviso el modelo y los agregados de la versión (ajustesDeVersion filtra las archivadas). Pero solo pasa por acciones manuales de la ruta perfiles/laboratorio (archivar, descartar o cambiar modelo): no hay WhatsApp de más, ni gasto, ni decisión automática."
+          },
+          {
+            "indice": 13,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Es real: con un error en la lectura de pruebas A/B se puede archivar la versión que está en una prueba en curso, y la variante «prueba» pierde sus agregados (la comparación queda sesgada). Es solo una acción manual del laboratorio y no hay envío ni gasto."
+          },
+          {
+            "indice": 14,
+            "real": true,
+            "prioridad_final": "baja",
+            "motivo": "El error se ignora, pero la consecuencia la ataja la base: laboratorio_revertir (migración 0632) rechaza con un mensaje claro si la versión anterior quedó archivada. Lo peor es perder la opción «Volver a lo anterior» con aviso. No hay estado corrupto."
+          },
+          {
+            "indice": 15,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se sostiene y es peor de lo dicho: aplicarVersionAPerfil lo llama el Cerebro solo (cerebro/manos/bot-servidor.ts:110) y también el asistente (asistente/acciones.ts:93). La función SQL laboratorio_aplicar_version no revisa las pruebas A/B. Además, leerCandidataBot solo mira comparar_con de la asignación, no bot_lab_pruebas_ab. Si esta lectura falla, el Cerebro aplica la versión a todo el perfil en vivo con una prueba A/B corriendo, decidiendo con datos vacíos."
+          },
+          {
+            "indice": 16,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Es real: si falla la lectura, count vale 0 y se salta el tope diario de simulaciones (las corre a mano el laboratorio y también el asistente, laboratorio/asistente.ts:130). Pero el gasto sigue acotado: enCurso (misma tabla, con el error revisado) deja una sola corrida a la vez, cada corrida tiene el máximo MAX_CORRIDAS y chequearTopeGemini frena al llegar al tope mensual. No se pasa el presupuesto; solo se pierde el freno diario."
+          }
+        ]
+      },
+      {
+        "lote": "resto-1",
+        "conteo": {
+          "alta": 12,
+          "media": 35,
+          "baja": 48,
+          "falso": 13,
+          "no_encontrado": 0
+        },
+        "notas": "Corrección: el último caso de la lista (conocimiento/panel.ts línea -1) es un relleno mío por error y hay que ignorarlo; los reales son 12 ALTA y 35 MEDIA, y el panel de contenido que queda como MEDIA es src/lib/contenido/panel.ts:21 (search_console_connections: si falla, muestra «sin_conectar»). Me faltó cargarlo en la lista de casos. Los números de línea coinciden con wt-mkt, no estaban corridos. Patrones repetidos: (1) un helper `registrarCambio` o `ops_change_log` que revise el error, usado en archive.ts:14 y conocimiento/panel.ts:63 y :106; (2) `cerrar()` de tareas de citas (citas/index.ts:161) y de contenido (cola.ts:119): conviene que lance o loguee fuerte el error; (3) en citas/index.ts y citas/llamada.ts hay lecturas con `!cita || !conv` que tratan error de base como «no existe» y cancelan la tarea para siempre: separar error de ausencia; (4) en bases/import.ts hay tres lecturas de «ya contactado» y detenciones (345, 346, 347, 365, 377) en el mismo patrón `{ data }` sin `error`: un helper que lance las resuelve juntas; (5) el try/catch de logAccessEvent no atrapa errores devueltos por supabase. Clasificadas FALSO: pin.ts:347; conocimiento/panel.ts:21-25 (las revisa el `for` con `throw r.error`); contenido/panel.ts:16-20 (las revisa el `find` de errores); contacts.ts:109 y :176 (lanzan si no hay `winner`). No clasifiqué en la lista de casos las BAJA ni las FALSO, como pedía el pedido.",
+        "altas": 12,
+        "veredictos": [
+          {
+            "indice": 0,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se sostiene, aunque el riesgo de doble cita está en parte cubierto. Después del insert, agent.ts busca choques en appointments y cancela la cita más nueva, pero esa lectura tampoco mira el error. Lo que no cubre nada es la lectura de availability_blocks: si falla, `blocks` queda vacío, el bot ofrece y confirma un turno dentro de un bloqueo (feriado o ausencia), y el control de choques no lo ve porque solo mira citas. Es una decisión automática del bot tomada con datos vacíos."
+          },
+          {
+            "indice": 1,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "La consecuencia que se describe no ocurre. El recontacto se frena por conversations.status 'agendado', por la captación y por la atención (recontacto/reglas.ts excluidoDelRecontacto), no por contacts.status. El seguimiento tampoco usa contacts.status para frenar. Si falla, el contacto queda mal marcado en el panel y en el conteo «agendados» de las campañas (campaigns.ts:1143): es un estado operativo que se pierde sin aviso."
+          },
+          {
+            "indice": 2,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Esa escritura es un respaldo. Antes, en la línea 34, la rpc grant_crisis_ack (migración 0625) ya pone ai_enabled=false y status 'requiere_atencion_humana'. La IA solo sigue activa si fallan las dos escrituras, y la falla de la rpc se registra. Conviene revisarlo por lo sensible del caso, pero un solo error no basta para que la IA siga respondiendo."
+          },
+          {
+            "indice": 3,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "prevStateByContact solo se usa para marcar previously_contacted en imported_base_rows y para el resumen de la importación. Las campañas no leen esa marca: planRecipients vuelve a calcularla con previouslyContactedIds, que lanza ante un error (verificarTanda). Si la lectura falla, queda una marca de auditoría equivocada en la pantalla de la base, pero no se le escribe a nadie ya contactado."
+          },
+          {
+            "indice": 4,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "La importación no encola envíos. detainedByPhone solo carga detained_motive en imported_base_rows. Al planear la campaña, detainedContactIds lanza ante un error (detention.ts:205), y al enviar, contactBlockReason falla cerrado y bloquea. Si la rpc falla, la base muestra «sin detenidos» por error, pero no sale ningún mensaje a quien se dio de baja."
+          },
+          {
+            "indice": 5,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se sostiene en los caminos que pasan solo opportunityId. La ruta del operador api/oportunidades/[id] (case atencion_motivo) y captacion:109 no pasan contactId ni conversationId. Si la relectura falla, `opp` queda en null: no se pausa el chat, no se registra la detención, y aun así la ruta responde ok con detenido:true. Así una baja marcada por el operador no frena nada. En inbound y en el agente se pasan contactId y conversationId, y ahí el efecto es menor."
+          },
+          {
+            "indice": 6,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "El camino que se describe es otro: cuando el agente escala porque la persona pidió hablar con alguien, la pausa la hace pauseWithFinalAck y se llama con chatYaPausado:true, así que esta línea no corre. Pero sí corre en los caminos del operador (ruta atencion_motivo), en inbound y en agent.ts:1480. El bot decide responder solo según conversations.ai_enabled (inbound.ts:485 y 544), y nada más vuelve a pausar el chat. Si falla, la IA sigue contestando cuando debía frenarse."
+          },
+          {
+            "indice": 7,
+            "real": true,
+            "prioridad_final": "baja",
+            "motivo": "La consecuencia queda neutralizada. Si la lectura falla, lastIn queda en null, y channelWindow(null) da open:false (contacto/reglas.ts:244). La tarea se cierra 'a_revisar' con el motivo «ventana cerrada» y no sale ningún mensaje. Lo único malo es que el motivo engaña a quien la revisa."
+          },
+          {
+            "indice": 8,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se sostiene para inicio_cita. capture_register (migración 0670) solo cancela de forma atómica las tareas de reagendamiento al captar; inicio_cita depende únicamente de esta lectura. Además, la captación que hace el operador (ruta captar) no pausa el chat, así que el control chatTomado y claim_ai_send no frenan el envío. Si la lectura falla, al captado le llega un mensaje de inicio de cita de más."
+          },
+          {
+            "indice": 9,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "La consecuencia descripta no se sostiene. instanteDiaAntes e instanteUnaHora solo devuelven instantes futuros, y un recordatorio ya enviado tiene scheduled_at en el pasado: nunca se vuelve a poner en 'programada'. Lo que queda es una carrera muy acotada: una tarea en 'enviando' mientras la llamada se mueve. Ahí el upsert le borra el claim_token, el cierre de la ejecución en curso no coincide y puede salir un segundo recordatorio a la hora nueva. Hace falta una falla y la concurrencia a la vez."
+          },
+          {
+            "indice": 10,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se sostiene. Si falla la cancelación, los recordatorios del horario viejo siguen en 'programada'. ejecutarTareaLlamada no revisa llamada_estado para los recordatorios: solo mira si la cita está abierta, la hora, la detención y la franja. Además, sendOutboundMessage con origen recordatorio_cita se saltea claim_ai_send. Resultado: a la persona que dijo que no puede ese día le llega el recordatorio del horario viejo, un mensaje de más."
+          },
+          {
+            "indice": 11,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Es falso que el canal siga publicando: con el token vencido, cada intento vuelve a fallar con token_vencido, y en cada falla se reintenta la pausa. Lo que se pierde es el estado: las piezas siguientes terminan en 'error' en vez de quedar retenidas, y se le pega al proveedor con el token vencido. Es un estado operativo corrompido, sin envíos ni gasto."
+          }
+        ]
+      },
+      {
+        "lote": "resto-2",
+        "conteo": {
+          "alta": 10,
+          "media": 38,
+          "baja": 55,
+          "falso": 4,
+          "no_encontrado": 1
+        },
+        "notas": "Revisé las 108 filas contra el código de wt-mkt. FALSO (4): contenido/panel.ts:22 (borradores entra en el find de errores) y resultados.ts:267, 269, 303 (filasRpc/filasDeResultados lanzan). No encontrado (1): delivery-status.ts:70 viejo (pausa de campaña), ya no existe. La fila delivery-status.ts:62 'pendiente' tampoco existe, pero la reemplaza el update a 'revisar' en la línea 60 y la conté como MEDIA.\n\nPatrón repetido: lectura con { data } sin leer { error }, y el null se trata como 'no hay nada'. Es lo más grave cuando esa lectura alimenta una escritura (read-modify-write): accesos-servidor.ts:7, conexion.ts:79, limpieza/servidor.ts:345, opportunities.ts:81 y presupuesto/servidor.ts:46 y 160. Conviene un helper único (por ejemplo leerOLanzar / unwrap) que revise error y lance, y usarlo en esas lecturas y en los updates de cierre.\n\nAclaraciones: messaging.ts:71 (insertMessageRow) devuelve el error; lo grave es el llamador, messaging.ts:250, que lo descarta, y lo conté como ALTA ahí. Otros llamadores que lo descartan y que no estaban en este lote: wasender/entrada.ts:302, citas/llamada.ts:392 (usa saved?.id ?? null) y marketing/presupuestos.ts:196, 212 y 346. Los de seguimiento/motor.ts y segundo-intento-motor.ts sí lo manejan: reintentan y dejan 'a_revisar'. landing-seguimiento.ts:174 y campaigns.ts:651 también.\n\nFail-safe (los puse BAJA): lecturas cuyo null frena el envío o bloquea (detention.ts:100/105, landing-seguimiento.ts:118/159/165, limpieza 49/55/62, profiles.ts:78/95, recordatorios 49/53). Sólo muestran un mensaje de error engañoso.",
+        "altas": 10,
+        "veredictos": [
+          {
+            "indice": 0,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se sostiene. insertMessageRow no lanza: devuelve {error} y acá se descarta. El tope de 3 automáticos (contacto/tope.ts:44-53) cuenta filas salientes de messages con origen en ORIGENES_CON_TOPE. Si falta la fila, el próximo envío automático no la cuenta y puede pasar el tope; recontacto/motor.ts:377 manda con origen «recuperacion» por este camino. Además messageId vuelve null y la oportunidad no pasa a «Contactado», porque ese cambio lo hace un disparador sobre messages."
+          },
+          {
+            "indice": 1,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se sostiene. En opportunities(contact_id) solo hay un índice único parcial, el de la migración (0103:185, where migration_group is not null). Si falla solo esta lectura y la de contacts anda, se inserta otra oportunidad, y como es la más reciente pasa a ser la vigente. inbound.ts:290-292 toma captado de esa fila nueva: una persona captada se trata como nueva. Hace falta una falla puntual de una sola consulta, pero el camino existe."
+          },
+          {
+            "indice": 2,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "El error se ignora, pero la consecuencia descripta no pasa. followup_gate (0605_wasender_seguimiento.sql) devuelve «oportunidad_cerrada» si capture_state es captado o perdido, y pasarCompuerta cancela la tarea. Los dos caminos pasan por la compuerta antes de enviar: Meta en motor.ts:867 y Wasender en motor.ts:651. No sale un mensaje de más. Lo que queda: tareas «programadas» a la vista hasta su hora y, por Wasender, el bot puede redactar con Gemini antes de la compuerta."
+          },
+          {
+            "indice": 3,
+            "real": true,
+            "prioridad_final": "baja",
+            "motivo": "Los valores por defecto (USD 30 al mes) coinciden con el tope de los dueños escrito en herramientas.md y en claude/sistema.ts. Una config equivocada dura como mucho los 60 s de la caché. Si la base cae entera, también falla gasto_gemini_resumen y se decide con la última lectura buena, que tiene la config real. Solo pega con una falla parcial y una config guardada distinta; no pude ver el valor guardado porque no se toca la base."
+          },
+          {
+            "indice": 4,
+            "real": true,
+            "prioridad_final": "baja",
+            "motivo": "El valor por defecto de Claude (USD 120) es el que manda la orden vigente (ORDENES 19: USD 120 desde el 12/12; 07-estado-verificado todavía dice 100 y está desactualizado). El .catch casi nunca se dispara, porque supabase-js devuelve el error en vez de lanzarlo. Si no se puede leer el gasto, Claude igual se frena (chequearTopeClaude). El riesgo real de pasar el tope es mínimo."
+          },
+          {
+            "indice": 5,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se sostiene. Al pasar el número a Wasender, la línea de Meta queda como estaba (wasender/lineas.ts:320: «la línea de Meta no se toca»). campaigns.ts:247 manda por Meta solo según campaignReadiness, así que este chequeo es el único freno: si la lectura falla, la tanda sale por la línea reemplazada, con plantillas pagas. Contrasta con tope.ts, que frena cuando no puede leer. Mismo patrón en wasender/equivalencias.ts:57 (lineaQueReemplaza)."
+          },
+          {
+            "indice": 6,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Es real: si leerTodo falla y el upsert anda, se pisan los accesos de los demás perfiles. Pero no mezcla rubros y no toca ni envíos ni prospectos. Son atajos (direcciones de Instagram, Facebook y la landing) para abrir ventanas desde el panel: es una pérdida de configuración que se recarga a mano."
+          },
+          {
+            "indice": 7,
+            "real": true,
+            "prioridad_final": "media",
+            "motivo": "Es real, pero pisa source_identifiers del mismo rubro, sin mezclar perfiles. Esos identificadores solo sirven para atribuir first_source (inbound.ts:303, indicadores y el estrato del experimento); no frenan envíos ni cambian estados de captación. Se pierde configuración cargada a mano y queda mal la atribución."
+          },
+          {
+            "indice": 8,
+            "real": true,
+            "prioridad_final": "baja",
+            "motivo": "Si el update falla, solo faltan los 3 identificadores de redes, y se vuelven a sumar en el próximo guardarConexion. El efecto queda en la atribución y las métricas. La parte de lista equivocada depende del caso 7, que ya se cuenta aparte."
+          },
+          {
+            "indice": 9,
+            "real": true,
+            "prioridad_final": "alta",
+            "motivo": "Se sostiene, aunque el mecanismo es otro. La pieza queda «programada» sin proveedor_id. Llegada su fecha, el latido (campaigns/tick:223) llama a publicarVencidas con PUBLICADOR_NO_CONECTADO: sale SinConexionError y la pieza vuelve a «lista» sin proveedor_id (cola.ts:132-175). El Cerebro (cerebro/manos/redes-servidor.ts:182-266) toma las «lista» sin proveedor_id y la reprograma en Metricool: doble publicación decidida en automático con un dato faltante. El mismo error ignorado está en redes-servidor.ts:266."
+          }
+        ]
+      }
+    ],
+    "confirmados": [
+      "src/lib/campaigns.ts:260 — Lee las campañas de la línea (260) y cuenta lo enviado hoy por la línea (261) sin mirar error: con falla el conteo da 0 y no se frena el tope diario de la línea. → Destructurar error en ambas; si alguna falla, devolver daily_limit_reached/not_running y no reservar destinatario.",
+      "src/lib/campaigns.ts:337 — Cuenta enviados hoy de la campaña para el tope diario ignorando error: con falla sentToday=0 y el envío pasa el límite. → Revisar error del count y cortar el tick (not_running con el motivo) si falla.",
+      "src/lib/plantillas/auto-asignar.ts:23 — Lee template_assignments previas (incluye las desactivadas a mano) sin error: con falla 'existe' queda vacío y la asignación automática re-crea asignaciones que la responsable había desactivado, pisando su decisión. → Revisar error de ambas lecturas y retornar res con errores sin asignar nada.",
+      "src/lib/recontacto/motor.ts:77 — Lectura de la config de recontacto ignora error: v=null, se asume todo encendido y se guarda esa config por defecto, reencendiendo el recontacto autónomo que estaba apagado a mano. → Si hay error, lanzar y no escribir defaults; fallar cerrado (todo apagado).",
+      "src/lib/recontacto/motor.ts:217 — Lee la oportunidad (captado/derivado/requiere humano) sin error: con falla opp=null, excluidoDelRecontacto no excluye y el bot le escribe a un lead ya captado o derivado. → Destructurar error; si falla, marcar 'esperando' y no enviar (continue).",
+      "src/lib/recontacto/motor.ts:287 — Lee la última campaña del contacto sin revisar error: si falla, el bot redacta el recontacto con modo y rol vacíos y lo envía creyendo que son reales. → Desestructurar `error`; si hay, `marcar` el turno como liberado/error y `continue` sin llamar al modelo.",
+      "src/lib/seguimiento/caidos-motor.ts:72 — Cancelar la tarea de seguimiento al pasar a Caídos no revisa error; la tarea queda programada y el gate no mira followup_state, así que puede salir un mensaje a alguien ya caído. → Revisar `error` y lanzar (el try/catch del llamador ya existe), o hacerlo en la misma RPC que pasa a caído.",
+      "src/lib/seguimiento/criterio-servidor.ts:62 — Promise.all desestructura solo `data`; si falla `contacts` el criterio usa `{}` (sin nombre ni rubro) y el bot redacta el seguimiento con datos vacíos. → Capturar `error` de cada consulta del Promise.all y devolver null (sale la plantilla) si alguna falla.",
+      "src/lib/seguimiento/criterio-servidor.ts:70 — Misma consulta de última campaña: con error se pierden modo y rol del bot y el texto automático sale con contexto equivocado. → Igual que arriba: si hay error, return null.",
+      "src/lib/seguimiento/segundo-intento-motor.ts:188 — Después de enviar, el update a 'enviado' (con sent_at) no revisa error; sin sent_at el envío no cuenta para cupo diario ni para la pausa entre envíos y el registro queda 'enviando'. → Revisar el error y reintentar/loguear fuerte; ante fallo dejar la línea en `lineasUsadas` y marcar 'a_revisar'.",
+      "src/lib/seguimiento/segundo-intento-motor.ts:208 — pasoLaPausa ignora el error: con falla `ultimo`=0 y devuelve true, o sea se saltea la pausa entre envíos de la línea (falla abierta). → Si hay error devolver false (no pasa la pausa).",
+      "src/lib/wasender/campanas.ts:319 — campanasDeLinea ignora el error y devuelve [] : cupoDeLinea cuenta 0 enviados y frenoDeLinea no frena, así la línea pasa su límite diario y el freno por fallos (usado también por campaigns.ts). → Lanzar si hay error y que cupoDeLinea/frenoDeLinea devuelvan 'agotado'/freno ante la falla.",
+      "src/lib/wasender/campanas.ts:341 — El conteo de enviados de hoy ignora error: count null = 0 y el cupo diario de la línea no se agota. → Destructurar `error`; si falla, devolver agotado:true con detalle 'no se pudo leer'.",
+      "src/lib/wasender/campanas.ts:349 — Conteo de segundos intentos de hoy sin revisar error (la nota dice que sin la migración da 0): una falla real también da 0 y se pasa el tope. → Distinguir tabla inexistente (código 42P01) de otros errores; en otros, tratar como agotado.",
+      "src/lib/wasender/campanas.ts:395 — frenoDeLinea lee los últimos envíos sin revisar error; con falla `filas` queda vacío y no se aplica el freno por fallos/sin entregar. → Si hay error devolver un motivo de freno ('no se pudo comprobar la entrega').",
+      "src/lib/wasender/campanas.ts:417 — Los dos conteos del freno por respuesta ignoran error: enviados=0 y no frena una línea con menos de 1 % de respuesta. → Revisar `error` en ambos y devolver freno por duda.",
+      "src/lib/wasender/entrada.ts:102 — tomarSiSigueConIa no revisa error: si falla, el chat queda con IA encendida cuando la línea no puede responder o está en modo prueba, y el bot le escribe a la persona. → Revisar `error` y lanzar para que el webhook registre 'error' (y Wasender reintente).",
+      "src/lib/wasender/entrada.ts:314 — Cuando una persona escribe desde el celular, el update que apaga la IA no revisa error; el bot puede seguir respondiendo encima del humano. → Revisar `error` y lanzar (el mensaje ya se insertó: registrar el fallo en wasender_eventos).",
+      "src/lib/wasender/entrada.ts:435 — Update de estado de la línea por webhook ignora error: puede no apagar `habilitada` ni reiniciar `calentamiento_desde` tras re-vincular, y seguir enviando sin tope de calentamiento. → Revisar `error` y lanzar para que quede como evento 'error' y se reintente.",
+      "src/app/api/marketing/presupuestos/route.ts:74 — update de estado del presupuesto sin revisar error: si falla, b=null, no corre aprobarPresupuesto y se responde ok:true; el estado de captación Marketing queda sin registrar. → Tomar { data, error }; si error responder 500, y si !data responder 404, nunca ok:true.",
+      "src/app/api/oportunidades/[id]/route.ts:128 — update de conversations (ai_enabled / human_takeover) sin error: si falla, la oportunidad queda en atención humana pero el bot sigue contestando en ese chat (mensaje de más), o al revés. → Revisar error; si falla, revertir/abortar con 500 antes de seguir.",
+      "src/app/api/redes/piezas/[id]/route.ts:29 — update a estado cancelada sin error: si falla, la pieza sigue programada (puede salir) y se responde ok:true tras borrar en Metricool. → Revisar error y responder 500 si no se guardó; no devolver ok:true.",
+      "src/lib/asistente/chats.ts:151 — tomar_chat: update de ai_enabled=false sin revisar error; si falla, devuelve {tomado:true} pero el bot sigue contestando en un chat que la persona cree que atiende ella. → Desestructurar { error } y tirar Error('No se pudo tomar el chat') antes de devolver tomado:true.",
+      "src/lib/asistente/general-servidor.ts:594 — Búsqueda de la campaña ya creada por un intento cortado: si la lectura falla, data es null, no encuentra la existente y crea OTRA campaña por /api/campaigns (duplicada, con los mismos destinatarios). → Revisar error y tirar antes de crear; solo crear si la lectura fue exitosa y vacía.",
+      "src/lib/asistente/motor.ts:366 — proponer_pausa_campana: si la lectura de campañas en_curso falla, responde 'No hay ninguna campaña en curso para pausar' y no se frena un envío que el dueño quería pausar. → Leer { error } y devolver { error: 'No pude leer las campañas, probá de nuevo' } en vez de 'no hay ninguna'.",
+      "src/lib/oficina/empresa/servidor.ts:609 — Igual que 608: recientes (archivadas dentro de DIAS_SIN_REPETIR) vacío por error vuelve a proponer lo ya archivado y gasta de nuevo. → Mismo arreglo: lanzar si error y no planificar.",
+      "src/lib/oficina/empresa/servidor.ts:681 — marcar() devuelve !!data sin mirar error; el cierre `await marcar(t,'revisando',{estado:'entregada'...})` (líneas 880 y 1011) ignora el resultado: si falla, la tarea queda en revisando con la entrega y auditoría ya creadas, recuperarColgadas la vuelve a cola y se rehace (doble gasto y doble entrega). → Que marcar() lance si hay error (distinguir de 0 filas) y en el cierre de entrega verificar el booleano y trabar/avisar.",
+      "src/lib/cerebro/manos/bot-servidor.ts:39 — asignacionDelRubro cae a activa=2 y comparando=false si la lectura falla: el Cerebro decide un cambio de versión del bot creyendo que rige la v2. → Lanzar error si hay error de la base (leerCandidataBot devuelve null o ejecutarCambioBot falla sin cambiar).",
+      "src/lib/cerebro/manos/bot-servidor.ts:46 — cambiosDelCerebro con error da filas vacías: aPrueba=false y vetadas vacío, así propone otro cambio con uno aún a prueba o repropone una versión que ya había revertido. → Destructurar error y lanzar; leerCandidataBot no debe devolver candidata si no pudo leer.",
+      "src/lib/cerebro/manos/linea-servidor.ts:129 — Detenciones (no_contacto/enojo) de los últimos 2 días sin mirar error: si falla, bajas queda subcontado y el arnés ve la línea más sana (más cupo/escalón, envía de más). → Destructurar error y lanzar como ya hacen los dos fetch anteriores del mismo método.",
+      "src/lib/cerebro/manos/redes-servidor.ts:266 — Tras programar en Metricool, el update de proveedor_id/url_publicada ignora el error: la pieza queda 'programada' sin vínculo con el post real (no se puede rastrear ni cancelar y un reintento puede duplicar la publicación). → Revisar el error y, si falla, anotar y dejar una marca de reconciliación (id de Metricool) antes de seguir.",
+      "src/lib/marketing/extraer.ts:45 — usadosHoy: si falla la lectura, cuenta 0 usados y deja crear extracciones por encima del tope diario pago. → Lanzar si hay error; que crearExtraccion no avance sin saber lo usado.",
+      "src/lib/marketing/extraer.ts:133 — Guardado de contadores y progreso después de traer y pagar la zona: si falla, se interpreta como cancelada y la zona queda pendiente, así que se vuelve a cobrar y el tope diario se subcuenta. → Distinguir error de 0 filas (`if (error) throw`) y reintentar el guardado.",
+      "src/lib/marketing/scrape-jobs.ts:82 — Marcar el job «listo» después de buscar e importar (Outscraper pago): si falla, queda ejecutando, el recuperador lo reencola y repite la búsqueda pagada. → Revisar `error` y reintentar o loguear fuerte; no devolver el éxito si no se guardó.",
+      "src/lib/marketing/analysis.ts:661 — Guarda el análisis (ya pagado con Gemini/investigación): si falla, devuelve «listo» al agente pero queda «analizando», el recuperador lo reencola y se vuelve a pagar el análisis. → Revisar `error` y pasar al catch (queda en error visible) en vez de devolver éxito.",
+      "src/lib/marketing/leads.ts:70 — getLeadByContact devuelve null si falla la base: el brief del agente dice «todavía no hay análisis», markLeadContacted no marca nada y setMarketingOutcome pierde el resultado; el bot decide con datos vacíos. → Lanzar con `error` (solo null si no hay fila) para todos los llamadores.",
+      "src/lib/marketing/leads.ts:253 — Cierre «aprobado»: si falla el update de la conversación, no queda cerrado_ganado ni se apaga la IA y el segundo intento / recontacto puede seguir escribiéndole. → Revisar `error` y lanzar para que el aprobado no se dé por registrado.",
+      "src/lib/marketing/presupuestos.ts:69 — leadDe devuelve undefined si falla: registrarVenta no avanza etapa, marcarAceptacion devuelve false, briefVenta deja al agente sin guía de venta. → Lanzar con `error` (o reutilizar el getLeadByContact corregido).",
+      "src/lib/marketing/presupuestos.ts:89 — registrarVenta: si falla el update devuelve {...lead,...cambios} como si estuviera guardado; la etapa y los datos de venta se pierden sin aviso. → Revisar `error` y lanzar.",
+      "src/lib/marketing/presupuestos.ts:228 — Marcar el presupuesto «enviado» después de mandar el documento por WhatsApp: si falla queda «listo» y se manda de nuevo en el próximo mensaje entrante. → Revisar `error` y reintentar o registrar un respaldo; mejor marcar antes de enviar.",
+      "src/lib/marketing/presupuestos.ts:285 — Guardar archivo y estado «listo»: si falla, se avisa que sale programado pero sin archivo_path el latido nunca lo manda. → Revisar `error` y lanzar PresupuestoError 500.",
+      "src/lib/marketing/presupuestos.ts:312 — Programar el envío: si falla, se responde «sale solo el …» y nunca sale. → Revisar `error` y lanzar.",
+      "src/lib/marketing/presupuestos.ts:470 — Reprogramar: si falla, se informa «Reprogramado» pero queda el horario viejo o una marca de procesado que impide el envío. → Revisar `error` y lanzar.",
+      "src/lib/ai-agent/agent.ts:702 — Última mensajería antes de enviar: si falla, `ultimoAhora` es null, no se detecta otra respuesta ni un entrante nuevo y la respuesta del bot sale duplicada o desactualizada por WhatsApp. → Si `error`, no enviar: registrar('bloqueado') y return (falla cerrada).",
+      "src/lib/ai-agent/agent.ts:892 — Fallback de pauseWithFinalAck cuando falla el rpc: si este update también falla, el chat queda con ai_enabled=true tras una escalación/cierre. → Revisar `error` del update y lanzar (o reintentar); no seguir como si estuviera pausado.",
+      "src/lib/ai-agent/agent.ts:1010 — Cancelación de la cita duplicada: si el update falla, quedan dos citas activas en el mismo horario mientras el bot le dice a la persona que se ocupó. → Revisar `error` del update y lanzar/avisar a un humano; no devolver 'se acaba de ocupar' si no se canceló.",
+      "src/lib/agentes/reabrir-ahora-no.ts:50 — Mensajes posteriores del contacto: si falla, `despues` es vacío, pidioBajaDespues=false y se levanta la detención y se reactiva el bot a alguien que pidió la baja. → Revisar `error` y omitir/abortar al candidato (falla cerrada) en vez de asumir que no pidió baja.",
+      "src/lib/ai-agent/rescate.ts:84 — count de agent_turn_logs sin mirar error: si falla, count queda null, 'if (count) return null' no corta y se corre runAgentTurn, con riesgo de responder dos veces. → const {count,error}=...; if (error) return null (fail-closed) antes de reservar el rescate.",
+      "src/lib/laboratorio/servicio.ts:305 — aplicarVersionAPerfil lee las pruebas A/B abiertas sin error: si falla, pasa la guarda y aplica la versión a todo el perfil en vivo con una prueba A/B corriendo. → const {data,error}=...; if (error) throw error antes de llamar a rpcLab.",
+      "src/lib/agenda.ts:32 — Lee citas futuras para ofrecer horarios; si falla `data` es null y se ofrecen horarios ya ocupados (doble cita). → Desestructurar `error` de las tres lecturas y lanzar si alguna falla.",
+      "src/lib/captacion/index.ts:328 — solicitarAtencion lee la oportunidad sin revisar error; si falla `opp` es null y se saltan el estado de atención y las detenciones. → Revisar `error` y lanzar si falla con opportunityId dado.",
+      "src/lib/captacion/index.ts:339 — Update que pausa la IA del chat (ai_enabled=false) sin revisar error; la IA sigue respondiendo a quien pidió una persona. → Revisar `error` y lanzar o reintentar.",
+      "src/lib/citas/index.ts:196 — Lectura de capture_state antes de enviar sin revisar error; si falla no se cancela por captado y se manda el mensaje. → Revisar `error` y no enviar (cerrar a_revisar).",
+      "src/lib/citas/llamada.ts:262 — Cancelación de recordatorios cuando la persona no puede ese día, sin revisar error; salen recordatorios del horario viejo. → Revisar `error` y no confirmar al usuario ni seguir si falla.",
+      "src/lib/messaging.ts:250 — insertMessageRow del mensaje saliente ya enviado por Meta/Wasender: se descarta el error. Si falla, el mensaje salió pero no queda en messages (el tope de 3 automáticos sin respuesta, el historial y el cruce de estados por wamid no lo ven). → Tomar { error }; si falla, reintentar y, si sigue, lanzar/devolver el error con el externalId para que el llamador lo deje 'a_revisar' (como ya hace seguimiento/motor.ts).",
+      "src/lib/opportunities.ts:81 — Lectura de la oportunidad vigente del contacto sin revisar error: si falla, 'existing' queda null y se inserta una oportunidad nueva duplicada (parte la captación en dos). → Desestructurar { data, error } y lanzar si hay error antes de decidir crear.",
+      "src/lib/profiles.ts:165 — Chequeo 'esta línea Meta se pasó a Wasender' sin revisar error: si falla, 'reemplazo' es null y la campaña queda lista para salir por Meta por una línea ya migrada. → Revisar { error } y sumar a 'missing' que no se pudo comprobar (frena por las dudas).",
+      "src/lib/redes/programar.ts:97 — Tras programar en Metricool, el update de content_pieces (proveedor_id/url) ignora el error: la pieza queda 'programada' sin proveedor_id aunque ya está en Metricool, y un publicador propio puede volver a publicarla (doble publicación); el resultado dice 'programada'. → Revisar { error }; si falla, marcar la pieza 'incierta' con el id de Metricool en el motivo y no devolver 'programada'."
+    ],
+    "medias": 323,
+    "plan": "# Plan de arreglo: errores de Supabase que hoy se ignoran\n\nSolo leí `/tmp/claude-0/s/941494316386/scratchpad/wt-mkt` (rama en d4c3992f). No edité nada y no toqué la base. Revisé contra el código los sitios ALTA de envíos, recontacto, seguimiento, Wasender y la plata de Marketing: las líneas coinciden.\n\n## 1. Helper común\n\n**No hay ninguno que sirva.** En `src/lib` no aparece `throwOnError`, `sinError`, `leerOLanzar` ni `registrarCambio`. Lo único parecido:\n- `src/lib/redes/facebook-pagina.ts:107` tiene un `exigir(slug)` local que hace otra cosa.\n- El patrón suelto `for (const r of [...]) if (r.error) throw r.error` (en `laboratorio/servicio.ts:123,360,533` y en `en-vivo.ts:40`).\n- Ya existe `src/lib/base/falta-tabla.ts` con `esTablaFaltante()`, que reconoce 42P01 y PGRST205. Ojo: PostgREST nuevo responde PGRST205, no 42P01, así que el arreglo de `campanas.ts:349` tiene que usar esta función y no comparar contra 42P01.\n\n**Propuesta: `src/lib/base/resultado.ts`**, al lado de `falta-tabla.ts`:\n\n```ts\nexport class FallaDeBase extends Error { constructor(readonly contexto: string, readonly causa: { message?: string; code?: string }) { super(`${contexto}: ${causa.message ?? \"error de la base\"}`); this.name = \"FallaDeBase\"; } }\nexport function exigir<T>(r: { data: T; error: ErrorBase }, contexto: string): T        // lanza si error; null = sin fila\nexport function contar(r: { count: number | null; error: ErrorBase }, contexto: string): number   // nunca convierte una falla en 0\nexport function contarSiExiste(r, contexto): number   // tabla faltante (esTablaFaltante) cuenta 0; otra falla lanza\nexport async function anotar(q: PromiseLike<{ error: ErrorBase }>, contexto: string): Promise<boolean> // bitácoras: console.error, nunca lanza\n```\n\n**Por qué el helper y no `.throwOnError()`:** `.throwOnError()` existe en postgrest-js 2.116, la versión instalada. Pero:\n- el error que lanza no dice qué se estaba leyendo;\n- los clientes falsos que ya usan las pruebas (`{ from: () => ... }`) no lo implementan;\n- no deja tratar aparte la tabla faltante.\n\n**Qué hacer ante un error, según el tipo de consulta:**\n\n| Tipo | Ante un error |\n|---|---|\n| Tope, freno, pausa o conteo | Se frena: «agotado», un motivo de freno, o no pasa la pausa. El detalle dice «no se pudo leer la base, se reintenta en el próximo latido». |\n| Lectura que decide si el bot escribe | No se envía (`continue`, `return null` o `registrar('bloqueado')`). |\n| Escritura que apaga el bot o cancela un envío | Lanzar, para que el llamador registre el error y se reintente. |\n| Escritura después de pagar o de enviar | **Nunca lanzar dentro del `try` cuyo `catch` reencola.** Se reintenta el guardado una vez. Si sigue fallando, queda una marca que no se reintenta sola y un `console.error` con los ids. Nunca se devuelve éxito. Lo mejor es dejar la marca **antes** de pagar o enviar. |\n| Leer para después escribir | Lanzar antes de escribir. |\n| Bitácora (`ops_change_log`, `admin_notifications`, `opportunity_events`) | `anotar()`. |\n| Pantalla o lista | Lanzar y responder 500, nunca una lista vacía. |\n\n**Soporte de pruebas (tanda 0): `tests/unitarias/soporte/base-falsa.ts`.** No coincide con el glob `*.test.ts`, así que no corre como prueba suelta, y `tests/tsconfig.json` ya incluye `unitarias/**`. Trae dos piezas:\n- `clienteFalso(reglas)`: un `from(tabla)` encadenable que devuelve `{ data, error, count }` según tabla y método. Sirve para las funciones que reciben `supabase` por parámetro.\n- `fetchFalso(t, reglas)`: el mismo truco de `tests/unitarias/campanas-pausa-meta.test.ts:72-84`. Pone las variables de entorno y reemplaza `globalThis.fetch`, porque el cliente de `admin.ts` llama a `fetch` en el momento. Devuelve un 500 `{message, code}` para `/rest/v1/<tabla>` con el método elegido, y para los conteos el encabezado `content-range: */N`. Anota cada pedido, así se puede comprobar «no hubo POST» o «una sola llamada a Graph, Outscraper o Gemini».\n\nLa tanda 0 se cierra con `tests/unitarias/base-resultado.test.ts`: `exigir`, `contar` y `contarSiExiste` con PGRST205 frente a XX000, y que `anotar` no lance.\n\n## 2. Tandas (como mucho 8 archivos de código cada una)\n\n### T1 · Envíos: topes y frenos de línea\n**ALTA**\n- `src/lib/wasender/campanas.ts:319, 341, 349, 395, 417`\n- `src/lib/campaigns.ts:260, 337`\n- `src/lib/seguimiento/segundo-intento-motor.ts:188, 208`\n- `src/lib/profiles.ts:165`\n- `src/lib/messaging.ts:250`\n\n**MEDIA que se suman**\n- `campaigns.ts:178, 422, 621, 622, 663, 667, 763, 789`\n- `segundo-intento-motor.ts:227`\n- `src/lib/whatsapp/calidad-servidor.ts:72`\n- `src/lib/wasender/equivalencias.ts:67, 91`\n- `src/lib/cerebro/manos/campanas-servidor.ts:184` (la pausa por calidad roja)\n\n**Arreglos**\n- `cupoDeLinea`: ante un error devuelve `agotado: true` con el detalle «no se pudo leer».\n- `frenoDeLinea`: ante un error devuelve un motivo de freno.\n- En `tickLocked`: sacar `enviadosHoyDeLineaMeta(s, lineId, desde)` y `enviadosHoyDeCampana(s, campaignId, desde)` con `contar()`. Ante `FallaDeBase`, devolver `not_running` antes de reservar destinatario.\n- `pasoLaPausa`: exportarla y que devuelva `false` ante un error.\n- En el segundo intento, sacar `cerrarSegundoIntento(s, id, datos)`: reintenta una vez y, si sigue fallando, devuelve `false`, deja `console.error` y la línea queda en `lineasUsadas`.\n- `messaging.ts:250`: reintentar el guardado una vez y, si sigue fallando, lanzar un error que lleve el `externalId`.\n\n**Pruebas en `tests/unitarias/envios-falla-base.test.ts`**\n- El cupo queda agotado si falla la lectura de `campaigns` o el conteo de `campaign_contacts`.\n- Los segundos intentos cuentan 0 con PGRST205 y agotan el cupo con XX000.\n- El freno frena con cada una de las 3 lecturas fallando.\n- Las dos funciones de conteo de Meta lanzan ante un error. Más una guarda de texto (el mismo estilo de `campanas-pausa-meta.test.ts:95`) que compruebe que `tickLocked` las llama antes de reservar.\n- `pasoLaPausa` devuelve `false` ante un error.\n- `cerrarSegundoIntento` reintenta y, si vuelve a fallar, devuelve `false`.\n- `campaignReadiness` con 500 en `wasender_lineas` deja un pendiente en `missing`.\n- `sendOutboundMessage` con dos 500 en POST `messages` falla con el `externalId` y hace **un solo** envío a Graph o Wasender.\n- Calidad: con 500 en `profile_lines` no se avanza `at`.\n\n### T2 · Plata de Marketing (Outscraper y Gemini)\n**ALTA**\n- `src/lib/marketing/extraer.ts:45, 133`\n- `src/lib/marketing/scrape-jobs.ts:82`\n- `src/lib/marketing/analysis.ts:661`\n\n**MEDIA que se suman**\n- `extraer.ts:109, 139, 149, 176`\n- `scrape-jobs.ts:35, 100`\n- `analysis.ts:688`\n- `src/lib/marketing/propuesta/servicio.ts:81`\n- `src/lib/marketing/import-scrape.ts:157`\n\n**Cuidado con estos tres.** El recuperador de `scrape-jobs.ts:20-26` reencola los trabajos «ejecutando» con `attempts < MAX`, y `extraer.ts:84-88` recupera las extracciones «ejecutando». Lanzar dentro del `try` vuelve a pagar la búsqueda. Lo que hay que hacer:\n- Antes de pagar, dejar la marca con los campos que ya existen, sin migración: `progreso.en_curso` en la extracción y `result.buscando_desde` en el trabajo.\n- Que el recuperador **no repita** lo que tiene esa marca: lo pasa a hechas «(sin confirmar)» o a error visible.\n- Después de pagar, reintentar el guardado una vez.\n- `usadosHoy` lanza, y `crearExtraccion` no sigue sin saber cuánto se usó.\n\n**Pruebas en `tests/unitarias/marketing-gasto-falla-base.test.ts`** (todas con `fetchFalso`)\n- `usadosHoy` falla y `crearExtraccion` no hace POST.\n- `avanzarExtraccion`: el PATCH con la marca de zona en curso sale antes del pedido a Outscraper. Con un 500 en el guardado no devuelve «nuevos» y una segunda vuelta no vuelve a llamar a Outscraper.\n- `runNextScrapeJob`: con un 500 al marcar «listo» no devuelve éxito y el trabajo no pasa a «pendiente».\n- `analyzeLead`: con dos 500 devuelve `null`, el lead queda en `error` y hubo una sola llamada a Gemini.\n- `hasRunnableScrapeJob` devuelve `false` si falla el conteo de la cola.\n\n### T3 · Webhook y momentos en que el bot tiene que callarse\n**ALTA**\n- `src/lib/wasender/entrada.ts:102, 314, 435`\n- `src/lib/captacion/index.ts:328, 339`\n- `src/lib/asistente/chats.ts:151`\n- `src/app/api/oportunidades/[id]/route.ts:128`\n- `src/lib/agentes/reabrir-ahora-no.ts:50`\n- `src/lib/ai-agent/agent.ts:702, 892, 1010`\n- `src/lib/ai-agent/rescate.ts:84`\n\n**MEDIA que se suman**\n- `entrada.ts:48, 126, 190, 192, 196, 209, 236, 238, 255, 258, 374, 387`\n- `src/lib/inbound.ts:247, 263, 297`\n- `chats.ts:47, 59, 157`\n- `oportunidades/[id]/route.ts:89, 139`\n\n**Arreglos**\n- Las escrituras que apagan la IA lanzan. El webhook las registra como `error` y Wasender reintenta.\n- `registrarEvento` revisa `error`: hoy el `try` no atrapa nada porque Supabase no lanza.\n- En `agent.ts` sacar `estadoAntesDeResponder(s, conv, inicioTurno, ultimoEntranteVisto)`, que devuelve `\"sale\" | \"otra_respuesta\" | \"otro_entrante\" | \"sin_lectura\"`.\n- En la ruta, sacar `cambiarAtencionDelChat(s, convId, modo)` a `src/lib` para que lance, y la ruta responde 500.\n\n**Pruebas en `tests/unitarias/bot-se-calla-falla-base.test.ts`**\n- `procesarWebhook` recibe `deps.supabase`, así que va con `clienteFalso`: mensaje del celular, ida y vuelta del modo prueba y evento de sesión con falla en el update. Cada uno da resultado `error` y queda el evento.\n- `solicitarAtencion` con PATCH 500 falla.\n- `tomar_chat` falla con «No se pudo tomar el chat».\n- `cambiarAtencionDelChat` falla.\n- `reabrirAhoraNo` con GET `messages` 500 da `omitidos: 1` y no hay PATCH.\n- `estadoAntesDeResponder` da `sin_lectura`, más una guarda de texto de que solo se envía con `\"sale\"`.\n- `rescatarConversacion` con HEAD 500 en `agent_turn_logs` devuelve `null` y no llama a Gemini.\n- El update de `pauseWithFinalAck` y el de la cita duplicada fallan y no se devuelve «se acaba de ocupar».\n\n### T4 · Seguimiento y recontacto automáticos\n**ALTA**\n- `src/lib/recontacto/motor.ts:77, 217, 287`\n- `src/lib/seguimiento/caidos-motor.ts:72`\n- `src/lib/seguimiento/criterio-servidor.ts:62, 70`\n- `src/lib/plantillas/auto-asignar.ts:23`\n\n**MEDIA que se suman**\n- `recontacto/motor.ts:82, 102, 275, 394`\n- `src/lib/seguimiento/motor.ts:241, 516, 717`\n- `src/lib/seguimiento/panel.ts:146, 159, 314`\n- `src/lib/seguimiento/recontacto-plantilla-servidor.ts:27`\n- `src/lib/plantillas/index.ts:381` (más las bitácoras 394, 416, 436, 557 con `anotar`)\n\n**Arreglos**\n- La config de recontacto falla cerrada: lanza y no escribe los valores por defecto.\n- Sacar `contextoRecontacto(s, contactId)`, que lanza. El lazo marca «esperando» y sigue con el próximo.\n\n**Pruebas en `tests/unitarias/seguimiento-falla-base.test.ts`**\n- `leerConfigRecontactoCompleta` con GET 500 falla y no hay upsert.\n- `contextoRecontacto` lanza.\n- `aplicarCaida` es exportada y recibe `supabase`, así que va con `clienteFalso`: si falla `followup_tasks`, falla.\n- `consultarCriterio` con 500 en `contacts` devuelve `null` y no llama a Gemini.\n- `autoAsignarLinea` con GET `template_assignments` 500 deja un error y no hace POST.\n- Apagar el seguimiento con la cancelación fallando: lanza, no anota «0 canceladas».\n\n### T5 · Ventas de Marketing y presupuestos\n**ALTA**\n- `src/lib/marketing/leads.ts:70, 253`\n- `src/lib/marketing/presupuestos.ts:69, 89, 228, 285, 312, 470`\n- `src/app/api/marketing/presupuestos/route.ts:74`\n\n**MEDIA que se suman**\n- `leads.ts:139, 181, 184, 186, 242, 251, 263, 272`\n- `presupuestos.ts:105, 123, 156, 164, 169, 230, 249, 401, 449`\n- `src/lib/marketing/outreach.ts:56`\n- `src/lib/marketing/ejecutar-base.ts:34, 36, 43, 58`\n- `src/lib/notify-marketing.ts:25, 26, 103, 135`\n- `src/lib/notify.ts:46, 47, 116, 151, 217, 248`\n\n**Arreglos**\n- `leadDe` desaparece y se usa `getLeadByContact` corregido, que lanza.\n- En `presupuestos.ts:228`, «marcar antes de enviar». `estado` tiene un CHECK sin «enviando» (migración 0311:75), así que no hay que inventar un estado. Alcanza con reservar con `enviado_at` (`.is(\"enviado_at\", null)`) antes de mandar el documento, limpiarlo en el `catch`, y que `entregarPresupuestoPendiente` filtre por `enviado_at` nulo.\n- En `notify.ts` sacar `notification!.id`: si el alta falló, el aviso sale igual y no se intenta actualizar la fila.\n\n**Pruebas**\n- `getLeadByContact`: 500 falla, `[]` devuelve `null`.\n- `registrarVenta` con PATCH 500 falla.\n- El cierre «aprobado» falla si no se guarda la conversación.\n- Con un 500 en el update final, una segunda entrega no reenvía: una sola llamada a Graph.\n- Guardar el archivo, programar y reprogramar lanzan `PresupuestoError`.\n- `notify` con POST `admin_notifications` 500 no da TypeError y manda un solo aviso.\n\n### T6 · Cerebro, Oficina y Redes\n**ALTA**\n- `src/lib/oficina/empresa/servidor.ts:609, 681`\n- `src/lib/cerebro/manos/bot-servidor.ts:39, 46`\n- `src/lib/cerebro/manos/linea-servidor.ts:129`\n- `src/lib/cerebro/manos/redes-servidor.ts:266`\n- `src/lib/redes/programar.ts:97`\n- `src/app/api/redes/piezas/[id]/route.ts:29`\n\n**MEDIA que se suman**\n- `oficina/empresa/servidor.ts:253, 259, 475, 568, 584, 589, 691, 701, 714, 725, 730, 741, 749, 760, 765, 886, 925`\n- `src/lib/oficina/empresa/auditoria-servidor.ts:47, 121, 125, 139, 149`\n- `bot-servidor.ts:157`\n- `linea-servidor.ts:228` (solo tragar el caso de tabla faltante)\n- `redes-servidor.ts:267, 274`\n- `src/lib/cerebro/orquestador-servidor.ts:246, 293`\n\n**Arreglos**\n- `marcar()` lanza ante un error y devuelve `false` solo con 0 filas. El cierre de la entrega (líneas 880 y 1011) revisa el booleano.\n- Si Metricool aceptó pero no se pudo guardar, la pieza queda «incierta» con el id de Metricool en el motivo.\n\n**Pruebas**\n- `marcar`: con error lanza, con 0 filas devuelve `false`.\n- La candidata del bot sale `null` o lanza si falla la lectura.\n- Las detenciones lanzan.\n- `programar` con Metricool bien y PATCH 500 deja «incierta», no «programada», y un reintento no vuelve a llamar a Metricool.\n- La ruta de piezas con PATCH 500 responde 500, no `ok: true`.\n\n### T7 · Agenda, citas, oportunidades, asistente y laboratorio\n**ALTA**\n- `src/lib/agenda.ts:32`\n- `src/lib/citas/index.ts:196`\n- `src/lib/citas/llamada.ts:262`\n- `src/lib/opportunities.ts:81`\n- `src/lib/laboratorio/servicio.ts:305`\n- `src/lib/asistente/general-servidor.ts:594`\n- `src/lib/asistente/motor.ts:366`\n\n**MEDIA que se suman**\n- `src/app/api/appointments/[id]/mover/route.ts:36` (doble turno)\n- `general-servidor.ts:151, 163, 232, 236, 411, 676`\n- `motor.ts:268, 300, 304`\n\n**Pruebas** (con `fetchFalso`)\n- `getAvailableSlots` falla, así no se ofrece un horario ocupado.\n- `ensureOpportunity` con GET 500 falla y no hace POST.\n- `aplicarVersionAPerfil` falla antes del rpc.\n- Una tarea de cita con 500 en `capture_state` queda «a revisar» sin envío.\n- El asistente general no hace POST a `/api/campaigns` si falló la búsqueda previa.\n- `proponer_pausa_campana` devuelve «No pude leer las campañas».\n\n### T8 · Agentes: datos personales\n- `src/lib/agentes/entrenamiento-servidor.ts:81` y `src/lib/agentes/informe-mejoras.ts:96`: **propongo tratarlas como ALTA** por la regla de datos personales de CLAUDE.md. Sin nombres para enmascarar no se manda nada a Gemini ni se guarda.\n- Se suman `entrenamiento-servidor.ts:184, 220, 244, 271, 273, 279, 291, 349, 350, 359, 360, 361, 370, 371, 406, 408, 441`.\n- Pruebas: con `contacts` fallando no hay llamada a Gemini ni alta en el corpus; aprobar con el snapshot fallando lanza.\n- Si se prefiere, se puede adelantar a la par de T2.\n\n### T9 y siguientes · Bitácoras y pantallas (el resto de las MEDIA)\nRepartir de a 8 archivos por área:\n- Rutas de `src/app/api/*` con `ops_change_log` u `opportunity_events` → `anotar()`.\n- Lecturas que alimentan una escritura (`contenido/brief:26,60`, `redes/publicidad:11`, `perfiles/[id]/lineas:44`, `cerebro/pendientes:90`) → `exigir()`.\n- `src/lib/wasender/lineas.ts`, `plantillas-servidor.ts`, `salud.ts`.\n- `src/lib/asistente/acciones.ts` y `operaciones.ts`.\n- `src/lib/plantillas/pedido-meta.ts:37`: **no** es solo bitácora, repite el pedido a Meta, así que tiene que lanzar.\n- `src/lib/chat/reapertura-servidor.ts:309, 362, 439`.\n- `src/lib/jarvis/servidor.ts`, `src/lib/claude/conexiones-servidor.ts`, `src/app/api/inbox/route.ts`.\n\n## 3. Cierre de cada tanda\nCorrer `npm run typecheck && npx tsc -p tests/tsconfig.json --noEmit`, `npm run lint` y las pruebas unitarias. Las pruebas de `diseno-guardas` no cambian. Ninguna tanda pide migración: las marcas usan columnas que ya existen (`progreso`, `result`, `enviado_at`).\n\nUsé solo lectura con Bash y Grep, sin skills, plugins ni conectores. Tomé el patrón de `fetch` falso de `tests/unitarias/campanas-pausa-meta.test.ts`. No hay nada nuevo para guardar en memoria.",
+    "diseno": "# Verificación del informe de Nemotron (diseno-css-nemotron.md) contra wt-mkt\n\nSolo lectura. Excluí oficina, torre, ciudad-3d, autos-3d y escenas 3D.\n\n## Números\n\n- Citas verificadas: unas 105. Son las de la lista de 15 arreglos (casi todas) y unas 35 más elegidas de las secciones 1 a 5.\n- Ciertas y con efecto real: unas 66.\n- Ciertas en el archivo, pero sin efecto real hoy: unas 14. Están neutralizadas por otra regla, viven en un archivo muerto o solo se ven en una pantalla de demo.\n- Inventadas o mal citadas: unas 25.\n- El informe dice que leyó 32 hojas, pero el repo tiene 41. Se saltó `retoque.css`, que es la última de la cascada (849 líneas) y donde viven los tokens `--e-*`. Los números de línea son aproximados (a menudo corridos entre 1 y 15 líneas).\n\n## Lo inventado, mal citado o sin efecto real\n\n- **Citas que no existen:**\n  - `controles.css:388` y `:418`: el archivo tiene 356 líneas.\n  - `edificio.css:142` y `oficina.css:140`: la línea dice otra cosa.\n  - `claude.css:104-109`, `:1517-1520` y `:1898-1900`: no hay loop ahí. Los loops reales están en 654, 1008, 1027, 1612 y 1771.\n- **Fuente monoespaciada:** el informe pide pasar `.lab-pestana`, `.bot-pestanas__tab` y `.cz-neu__ic` a Inter Tight, pero esas reglas no usan mono. Además `layout.tsx:35` ya mapea `--font-mono` a `--font-sans`, así que el pedido #7 no cambia nada visible.\n- **\"Reduce motion no respetado\" (12 casos críticos):** es falso. `globals.css:274-285` apaga toda animación y transición con `*` y `!important`. Lo de `cerebro.css:471-478` está dentro de `no-preference`.\n- **`premium.css:366`, anillo de 900 ms:** `motion.css:66` fuerza `--pm-t-anillo` a 300 ms.\n- **`diseno.css:388-400`, revelado de 520 ms:** `motion.css` lo baja a 240 ms con escalón de 30 ms.\n- **Citas de la guía que no existen:**\n  - \"Guía §5: nada de animaciones continuas\": el §5 son atajos de teclado. La regla de loops está en `cerebro/DUENO.md:74`.\n  - \"Versalitas con regla de acento\" (`renovacion.css:197-207`): no está en la guía.\n  - \"Guía permite escena propia §8\": no está.\n  - `estilo-2211.css`: no existe. Se fusionó en `retoque.css`, así que el arreglo #15 está obsoleto.\n- **Descripción equivocada:** `renovacion.css:233-242` no es el menú lateral. Es `li.tarjeta-perfil` con fondo blanco.\n- **Archivo muerto:** `src/components/cerebro/archivo/centro.css` no lo importa nadie (`LEEME.md` dice \"no se usa\"). Caen ahí:\n  - los 11 pasteles;\n  - los radios de 24 y 26 px (`:131`, `:193`, `:210`, `:222`);\n  - los loops y las duraciones largas;\n  - los foco 3px.\n- **`pm-respirar` (`premium.css:571`):** solo lo usa un archivo `.sin-uso.css.txt` archivado.\n- **`premium-fondo.css`** (mesh, parallax, loops de 38 a 56 s): solo se renderiza en `/diseno-muestra`.\n- **Pasteles de `vivo.css:16-23` y `jarvis-vivo.css:33-39`:** `retoque.css:20-27` pisa los tokens de `vivo.css` con tonos oscuros. `.jv-circ` queda en `display:none` (`jarvis-vivo.css:653`). `TarjetaMesh` y `VidrioCirculos` solo los usa `src/archivo` (archivado).\n- **Loops de `claude.css` (`cl-latido`):** son indicadores de \"trabajando\" o \"pensando\", o sea estado real. No tocar.\n- **Piso táctil de 44 px:** los casos de 32 y 36 px (`ayuda.css:34` y `:40`, `renovacion.css:383` y `:404`, `diseno.css:312`) ya suben a 44 en táctil (`motion.css:335`, `diseno.css:328` y `:443`, `vidrio.css:258`). Queda solo con mouse.\n\n## Hallazgos ciertos que valen la pena (por impacto)\n\n| # | Archivo:línea actual | Problema | Arreglo |\n|---|---|---|---|\n| 1 | `globals.css:13-101`, `renovacion.css:17-131`, `tema-premium.css:10-98`, `panel.css:56-72` | Las paletas por perfil están definidas 3 o 4 veces con valores distintos. Ejemplo coberturas `--c-gold-500`: `127 200 67` en globals contra `79 148 108` en renovacion. 0 km: `33 150 224` contra `37 128 216`. Gana la que carga última: renovacion en claro, tema-premium en oscuro. Lo de globals es letra muerta y una fuente de desfasajes. | Dejar una sola definición, la que gana hoy en cada modo, y borrar el resto. Validar con capturas de los 4 perfiles. |\n| 2 | `panel.css:20` (14 px), `diseno.css:46` (`--d-r-l` 16 px), `panel-premium.css:47` (18 px), `premium.css:66` (20 px), `vivo.css:109` (24 px, celdas vivas), `jarvis.css:198` (1rem) | La guía §3 pide 12 px de radio en tarjetas. `retoque.css` no lo corrige. | Fijar `--e-radio-tarjeta: 12px` y que `--d-r-l` y `--pm-r-tarjeta` apunten a ese token. Revisar con capturas. |\n| 3 | `controles.css:17-18` | Inputs, selects y textareas miden 40 px. Ninguna regla `pointer: coarse` los sube a 44 (las existentes cubren botones y chips). | `@media (pointer: coarse){ :is(input,select,textarea){ min-height:44px } }`. |\n| 4 | `ayuda.css:104-105` | `.paleta-cerrar` queda en 36 px justo dentro del bloque táctil. | Cambiar a `min-height: 44px`. |\n| 5 | Shimmer de esqueleto: `globals.css:239-247` (2,5 s), `panel.css:786`, `motion.css:163-177` (1,6 s), `diseno.css:376`, `vivo.css:356` (1,35 s) | El mismo efecto está definido 5 veces con tiempos distintos. | Dejar solo el de `motion.css` y borrar los otros 4. |\n| 6 | Duraciones de más de 300 ms que sí rigen: `citas.css:3`, `:11` y `:15` (420, 420 y 320 ms); `laboratorio.css:90` (400 ms); `accesos-centrales.css:35` (500 ms más escalón de 60 ms); `jarvis.css:231` (900 ms) y `:366` (700 ms); `jarvis-vivo.css:117`, `:205`, `:245-246`, `:259`, `:266`, `:324`, `:330`, `:391` (420 a 1100 ms); `vidrio.css:77-78` (900 ms más 420 ms con demora de 620 ms) | Rompen el tope de 300 ms del dueño. | Pasarlas a `--mv-*` (`--mv-escena` para barras, anillos y trazos). |\n| 7 | `vidrio.css:125` | El menú plegable anima `width` durante 380 ms. Es una propiedad de layout y pasa el tope. | Animar con `transform` o bajar a 300 ms o menos. |\n| 8 | `premium.css:252` | Relieve de tarjeta de 350 ms con curva con sobrepaso (`1.25`). Es un rebote, y el dueño dijo \"sin rebotes\". | Usar `--mv-llega` y 240 ms. |\n| 9 | `motion.css:158` y `diseno.css:300` (`d-luz--late`, usado en `ui/diseno.tsx:128`) | Loops decorativos infinitos: brillo del botón de PIN cada 3,2 s y latido de la luz. DUENO dice \"sin loops decorativos\". | Quitarlos o dejarlos solo mientras hay una acción pendiente. |\n| 10 | `panel.css:264-337` (unos 15 hex de la pantalla de PIN), `controles.css:49` (`#dc2626`), `:69` (`#fff`) | Colores sueltos, y `retoque.css` ya define `--e-error` y `--e-superficie`. Es el tope del test de guardas. | Pasarlos a `var(--e-*)`. Prioridad baja: la pantalla es aislada y coherente. |\n| 11 | `renovacion.css:162-164` | En modo claro el foco es de 3 px, con `#fff` fijo, y la guía pide 2 px con `--e-aro-fuerte`. En oscuro lo pisa `tema-premium.css`. | Pasarlo a 2 px con el token. |\n| 12 | `tema-premium.css:116` | `background-attachment: fixed` sobre el fondo de todo `[data-tema]` oscuro. Fuerza repintado en el scroll, sobre todo en celular. | Pasar a `scroll`, o poner el degradado en un `::before` fijo. |\n| 13 | CSS sin uso para archivar según la regla \"nada se borra\": `vivo.css:195-197` y `:223-250` (vidrio y mesh, sin uso vivo), `premium.css:571`, `components/cerebro/archivo/centro.css` | Peso muerto en la cascada. | Mover a `archivo-estilos` como `.sin-uso.css.txt`. |\n\n## Lo que Nemotron no vio\n\n`retoque.css:628` tiene un loop decorativo de 96 s (`deriva-estelar`) sobre `.marco-panel` en modo oscuro. Está en `no-preference` y es muy lento, pero igual cae bajo \"sin loops decorativos\". Queda para decidir.\n\n## Veredicto\n\nSirve como pista, pero no hay que ejecutar su lista de 15 arreglos tal cual. Los puntos 1, 2, 3, 4, 5 y 6 de la tabla son los que valen. Los arreglos de pasteles, mono, reduce motion y `centro.css` son falsos o ya están resueltos.",
+    "atlas": "## Evaluación del plan «Atlas» (OpenCode) contra la rama `claude/laughing-gates-d39826`\n\nAtlas leyó **la copia de Codex del 13/12** (`C:/Users/kevin/LEGAL-CRM-preview` = `origin/codex/panel-conectado-preview`, commit `984386c7`), no el rescate de hoy. Por eso la mitad de lo que dice ya no vale. Las rutas son relativas a `/tmp/claude-0/s/941494316386/scratchpad/wt-mkt`.\n\n| # | Punto | ¿Es cierto? (archivo:línea) | ¿Hecho o en curso? | ¿Conviene? | Quién |\n|---|---|---|---|---|---|\n| 1 | Tokens y migración de `CentroTrabajo` (tarjetas con `--t-lg`, `--e-superficie`, separación de 16 px) | Cierto solo que `children` va a `central-negocios` (`src/components/perfiles/centro-trabajo.tsx:297-299`). `centro-trabajo.css` ya no tiene ningún color suelto, usa tokens, la escala de 4 px y radio de 12 px (`centro-trabajo.css:6-22`). | Hecho en el rescate (`226a1546`). Las tarjetas de perfil ya tienen prueba (`tests/unitarias/retoque-visual-1012.test.ts:62`). | No como tarea aparte. | Codex, solo si rediseña `/perfiles` dentro del paso 4 |\n| 2 | Botón: 3 variantes y 44 px (sacar `fantasma` y `peligro`) | Hay 5 variantes (`src/components/premium/boton.tsx:4`). Los 44 px ya están (`src/app/premium.css:521-522`, `retoque.css:761`); los 36 px quedan solo en tablas de escritorio, como permite la guía (`retoque.css:734`). | Los 44 px, hechos. Las variantes, sin tocar. | Parcial: `fantasma` puede pasar a llamarse «terciario» con un alias. **Sacar `peligro` no**: marca acciones de riesgo como archivar o pausar (`archive-button.tsx:125`, `pause-control.tsx:128`, `access-settings.tsx:143`). | Claude, prioridad baja |\n| 3 | Partir `CentroTrabajo` en Manual, Asistido y Empresa | Hoy el archivo tiene 301 líneas (Atlas vio el de 143). El panel de actividad lo comparten Asistido y Empresa (`centro-trabajo.tsx:239`), así que partir en tres no encaja. | No hecho. | Bajo valor. Si se toca, sacar «búsqueda» y «actividad» como dos piezas. | Claude, opcional |\n| 4 | Presupuesto 3D con calidades alta, media y baja, movimiento reducido y `useMemo` | Falso que falte: `src/lib/oficina/capacidad.ts` elige la calidad según la placa y la memoria; además `torre-3d.tsx:1641` (resolución por calidad), `:1642` (no dibuja si no se ve), `:1652` (baja sola si el equipo no da) y `torre-oficina.tsx:638` (movimiento reducido). | Hecho el 11/12. | No | Nadie |\n| 5 | Ciudad: geometrías fijas, agua barata y descarte de lo que no se ve | Lo repetido ya va instanciado y las ventanas salen de un sombreador (`ciudad-3d.tsx:8-10`). El agua es liviana en «baja» y usa reflejo de 512 o 1024 en «media» y «alta» (`ciudad-3d.tsx:371-385`); es la parte cara. | Mayormente hecho. | Solo si una medición muestra que «media» se arrastra en placas integradas. | Codex (paso 5) |\n| 6 | Un solo lienzo 3D en `/oficina` | Falso que haya varios: hay uno (`torre-3d.tsx:1639`) y la ciudad se dibuja adentro (`ciudad-3d.tsx:8`). | Hecho. | No. Aparte: hay escenas viejas que ninguna página monta (`cerebro/oficina-3d.tsx`, `oficina-edificio-3d.tsx`, `oficina-visual.tsx`, `oficina-reel-3d.tsx`, `oficina-sectores.tsx`, `oficina/edificio-pisos-3d.tsx`); se pueden **archivar** en `src/components/oficina/archivo/`. | Codex decide (es su zona); el archivado lo puede hacer Claude |\n| 7 | Accesibilidad dura (`aria-live`, trampa de foco, movimiento reducido) | Ya está la mayor parte: foco visible, trampa de foco con `useDialogo`, `scope` en tablas y letra mínima de 12 px (`521550a0`, `71491789`). El centro ya avisa con `role=\"status\"` y `alert` (`centro-trabajo.tsx:165, 171, 246, 256`). | Hecho hoy por Claude. | Solo lo que salga de una prueba, no de suposiciones. | Claude |\n| 8 | Contraste: faltan 10 tokens `--e-*` | Falso: existen en modo claro y oscuro (`src/app/retoque.css:550-598`). Los medí: texto 13,4 a 17,3; texto secundario 6,6 a 10,9; estados 6,0 a 11,9. Todo cumple la guía, y ya hay prueba (`tests/unitarias/diseno-panel.test.ts:17`). | Hecho. | No. Lo que sí falta: 489 colores sueltos en componentes, justo en el tope (`diseno-guardas.test.ts:12`), y actualizar la guía §2, que sigue diciendo que hay solo 7 tokens. | Claude, de a poco |\n| 9 | Pruebas visuales con Storybook y Playwright (umbral 0,1 %) | No hay Storybook, Playwright ni pixelmatch en `package.json`. La guía §8.4 pide capturas de escritorio y celular. | No hecho. | Parcial: capturas con Playwright de 5 o 6 pantallas, con movimiento reducido y sin el 3D. Storybook no. El 0,1 % falla seguro con WebGL y animaciones. Es gratis pero es herramienta nueva: primero 3 líneas y el «dale» del dueño. | Claude |\n| 10 | Celular: barra de abajo con 4 y «Más», tablas como tarjetas, zonas seguras | La barra existe pero con **5 destinos y «Más»** (`src/components/menu-perfil.tsx:54, 183-184`); la guía pide 4 (`cerebro/diseno-panel.md:85`). Las vistas del centro ya ocupan el ancho en el celular (`centro-trabajo.css:51-54`), así que no hace falta deslizar. Las zonas seguras ya aparecen 20 veces en las hojas. | Parcial. | Sí: decidir con el dueño qué destino pasa a «Más» y revisar las tablas que siguen sin tarjeta. | Claude para la estructura; Codex para el retoque visual |\n| 11 | Vaciar «20 hojas viejas» en `estilo-2211.css` | Desactualizado: `estilo-2211.css` ya no existe. El 12/12 se pasó de 17 hojas globales a 12 y se **archivaron** 163 reglas (`b18c0b57`, `src/app/archivo-estilos/`). Hoy se importan 12 (`src/app/layout.tsx:3-16`) y los `!important` están en 241, el tope (`diseno-guardas.test.ts:15`). | En curso. | Sí, de a una hoja por entrega, **archivando y no borrando**, y bajando el tope. Antes, corregir la guía §8.1, que todavía nombra `estilo-2211.css`. | Claude |\n| 12 | Atajos de teclado globales y ayudas «Ctrl K» | Parcialmente cierto. Ctrl+K es global (`layout.tsx:91-92`, `src/lib/paleta-busqueda.ts:262`) y ya se muestra «Ctrl K» (`src/components/ayuda/eventos.ts:72`). Ctrl+J abre Jarvis (`src/components/jarvis/jarvis.tsx:92`). G seguido de H, C, P u O, «?» y Ctrl+N existen solo en el chat de Claude (`src/components/claude/chat-claude.tsx:403-407`). | Parcial. | Sí. Ojo: **Chrome no deja tomar Ctrl+N**; hay que usar otra combinación (el chat usa Ctrl+Mayús+O). Ningún atajo puede actuar mientras se escribe en un campo. | Claude |\n| 13 | Revisar `OrbitaCentral` y respetar movimiento reducido | Falso para esta rama: el componente no existe acá; está solo en la rama de Codex (`src/components/ui/orbita-central.tsx`). Allá es un dibujo fijo y su giro ya está dentro de `@media (prefers-reduced-motion: no-preference)` (`retoque.css:874-875` de esa rama). | No corresponde. | No | Nadie |\n\n### Lo que choca con la guía o con las reglas del dueño\n\n- **Plan paralelo.** El dueño dijo que lo que traiga OpenCode entra en los 8 pasos de Codex o en los pendientes de Claude, sin abrir otro plan (`cerebro/plan-codex-2026-12-19.md:41`). Confirmar los 13 puntos tal cual lo contradice.\n- **Nada se borra.** El punto 11 dice «el resto → borrar». La guía §8.1 lo permite para reglas de código, pero el 12/12 se archivó. Hay que seguir archivando.\n- **Ctrl+N.** La guía §5 lo pide, pero en Chrome no se puede usar. Hay que corregir la guía con una alternativa.\n- **Guía desactualizada.** La §2 dice que faltan tokens que ya existen y la §8.1 nombra un `estilo-2211.css` que ya no está. Hay que actualizarla antes de que otro agente la tome al pie de la letra, como hizo Atlas.\n- **Rubros separados y pagos.** Ningún punto los rompe. Los atajos G y la paleta tienen que quedarse en el perfil activo, como ya hace Ctrl+K (`src/lib/paleta-busqueda.ts:2`). Nada es pago; las capturas con Playwright son herramienta nueva y se consultan antes. Si se corren contra la Preview, solo mirar: la Preview comparte la base con producción.\n\n### Recomendación\n\n1. No confirmar el plan de Atlas: 6 de los 13 puntos ya están hechos o no corresponden (4, 6, 7, 8, 13 y casi todo el 1); sus datos son de la copia del 13/12.\n2. Para los pendientes de Claude, en este orden: atajos que faltan (12, sin Ctrl+N) → corregir la guía §2, §5 y §8.1 → una hoja de estilo por entrega, archivando (11) → bajar de a poco los 489 colores sueltos (8).\n3. Para Codex, dentro de los pasos 4 y 5: agua más barata en «media» solo si una medición lo pide (5), y decidir si se archivan las escenas 3D que nadie monta (6).\n4. Preguntarle al dueño, en 3 líneas, dos cosas: qué destino de la barra del celular pasa a «Más» (10) y si da el «dale» para capturas con Playwright sin Storybook (9).\n5. Botones (2) y partir el centro (3) quedan como mejoras chicas para cuando se toquen esos archivos; `peligro` se queda.\n\nHerramientas usadas: solo lectura con Bash, grep y git, más un cálculo local de contraste. No usé skills, plugins, conectores ni agentes. No edité nada ni toqué la base. No saqué nada de la memoria del dueño.\n"
+  },
+  "workflowProgress": [
+    {
+      "type": "workflow_phase",
+      "index": 1,
+      "title": "Triar"
+    },
+    {
+      "type": "workflow_phase",
+      "index": 2,
+      "title": "Verificar"
+    },
+    {
+      "type": "workflow_phase",
+      "index": 3,
+      "title": "Diseño y Atlas"
+    },
+    {
+      "type": "workflow_phase",
+      "index": 4,
+      "title": "Plan"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 1,
+      "label": "triar:envios-1",
+      "phaseIndex": 1,
+      "phaseTitle": "Triar",
+      "agentId": "a3c23f4c19a0ff498",
+      "model": "claude-sonnet-5-5",
+      "state": "done",
+      "startedAt": 1797681733636,
+      "queuedAt": 1797681733506,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "Se revisaron las 117 filas contra /tmp/claude-0/s/941494316…",
+      "promptPreview": "Trabajás SOLO LEYENDO el código en /tmp/claude-0/s/941494316386/scratchpad/wt-mkt (rama de trabajo actual). No edites nada, no corras git que escriba, no toques la base. Respondé en español rioplatense, corto.\nUn modelo gratis (DeepSeek, por OpenCode) listó consultas a Supabase cuyo error se ignora. El lote está en /tmp/claude-0/s/941494316386/scratchpad/informes-opencode/triar-envios-1.md (tabla:…",
+      "promptFramed": true,
+      "lastProgressAt": 1797682017454,
+      "tokens": 350306,
+      "toolCalls": 35,
+      "durationMs": 283817,
+      "resultPreview": "{\"casos\":[{\"archivo\":\"src/lib/campaigns.ts\",\"linea\":260,\"prioridad\":\"alta\",\"que\":\"Lee las campañas de la línea (260) y cuenta lo enviado hoy por la línea (261) sin mirar error: con falla el conteo da 0 y no se frena el tope diario de la línea.\",\"arreglo\":\"Destructurar error en ambas; si alguna falla, devolver daily_limit_reached/not_running y no reservar destinatario.\"},{\"archivo\":\"src/lib/campaig…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 2,
+      "label": "triar:envios-2",
+      "phaseIndex": 1,
+      "phaseTitle": "Triar",
+      "agentId": "a1fca8ed04bff801e",
+      "model": "claude-sonnet-5-5",
+      "state": "done",
+      "startedAt": 1797681733665,
+      "queuedAt": 1797681733506,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "Las 116 filas están clasificadas. Dos ya no existen en wt-m…",
+      "promptPreview": "Trabajás SOLO LEYENDO el código en /tmp/claude-0/s/941494316386/scratchpad/wt-mkt (rama de trabajo actual). No edites nada, no corras git que escriba, no toques la base. Respondé en español rioplatense, corto.\nUn modelo gratis (DeepSeek, por OpenCode) listó consultas a Supabase cuyo error se ignora. El lote está en /tmp/claude-0/s/941494316386/scratchpad/informes-opencode/triar-envios-2.md (tabla:…",
+      "promptFramed": true,
+      "lastProgressAt": 1797682035910,
+      "tokens": 356122,
+      "toolCalls": 34,
+      "durationMs": 299154,
+      "resultPreview": "{\"casos\":[{\"archivo\":\"src/lib/recontacto/motor.ts\",\"linea\":287,\"prioridad\":\"alta\",\"que\":\"Lee la última campaña del contacto sin revisar error: si falla, el bot redacta el recontacto con modo y rol vacíos y lo envía creyendo que son reales.\",\"arreglo\":\"Desestructurar `error`; si hay, `marcar` el turno como liberado/error y `continue` sin llamar al modelo.\"},{\"archivo\":\"src/lib/seguimiento/caidos-mo…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 3,
+      "label": "triar:api-1",
+      "phaseIndex": 1,
+      "phaseTitle": "Triar",
+      "agentId": "aadb0e99d44f2f4e5",
+      "model": "claude-sonnet-5-5",
+      "state": "done",
+      "startedAt": 1797681733669,
+      "queuedAt": 1797681733506,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "Se revisaron las 102 filas. Dos son FALSO porque el código …",
+      "promptPreview": "Trabajás SOLO LEYENDO el código en /tmp/claude-0/s/941494316386/scratchpad/wt-mkt (rama de trabajo actual). No edites nada, no corras git que escriba, no toques la base. Respondé en español rioplatense, corto.\nUn modelo gratis (DeepSeek, por OpenCode) listó consultas a Supabase cuyo error se ignora. El lote está en /tmp/claude-0/s/941494316386/scratchpad/informes-opencode/triar-api-1.md (tabla: ar…",
+      "promptFramed": true,
+      "lastProgressAt": 1797681934799,
+      "tokens": 333857,
+      "toolCalls": 23,
+      "durationMs": 198037,
+      "resultPreview": "{\"casos\":[{\"archivo\":\"src/app/api/landing/route.ts\",\"linea\":49,\"prioridad\":\"alta\",\"que\":\"Cuenta envíos por origen en landing_submissions sin leer error: si falla, count=0 y el tope de 5 por hora no frena nada (el formulario público dispara el primer WhatsApp a los 5 min).\",\"arreglo\":\"Leer { count, error }; si hay error, responder 503 (falla cerrado) en vez de seguir.\"},{\"archivo\":\"src/app/api/land…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 4,
+      "label": "triar:cerebro-1",
+      "phaseIndex": 1,
+      "phaseTitle": "Triar",
+      "agentId": "afb27435c1227eb9e",
+      "model": "claude-sonnet-5-5",
+      "state": "done",
+      "startedAt": 1797681733678,
+      "queuedAt": 1797681733506,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "Patrón repetido: casi todo el módulo asistente hace `const …",
+      "promptPreview": "Trabajás SOLO LEYENDO el código en /tmp/claude-0/s/941494316386/scratchpad/wt-mkt (rama de trabajo actual). No edites nada, no corras git que escriba, no toques la base. Respondé en español rioplatense, corto.\nUn modelo gratis (DeepSeek, por OpenCode) listó consultas a Supabase cuyo error se ignora. El lote está en /tmp/claude-0/s/941494316386/scratchpad/informes-opencode/triar-cerebro-1.md (tabla…",
+      "promptFramed": true,
+      "lastProgressAt": 1797681909052,
+      "tokens": 314650,
+      "toolCalls": 14,
+      "durationMs": 172283,
+      "resultPreview": "{\"casos\":[{\"archivo\":\"src/lib/asistente/acciones.ts\",\"linea\":58,\"prioridad\":\"alta\",\"que\":\"update del avance de publicaciones (hechas/estado) sin revisar error: si falla, la tanda no avanza y el siguiente pedido reprograma las mismas piezas en Metricool (duplicadas) mientras el navegador cree que avanzó.\",\"arreglo\":\"Leer { error } y, si hay, tirar Error para cortar la tanda; además confirmar con .s…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 5,
+      "label": "triar:cerebro-2",
+      "phaseIndex": 1,
+      "phaseTitle": "Triar",
+      "agentId": "a52e4b19d7ba95f3e",
+      "model": "claude-sonnet-5-5",
+      "state": "done",
+      "startedAt": 1797681733682,
+      "queuedAt": 1797681733506,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "Total 80 filas. FALSO: orquestador-servidor.ts:123, que sí …",
+      "promptPreview": "Trabajás SOLO LEYENDO el código en /tmp/claude-0/s/941494316386/scratchpad/wt-mkt (rama de trabajo actual). No edites nada, no corras git que escriba, no toques la base. Respondé en español rioplatense, corto.\nUn modelo gratis (DeepSeek, por OpenCode) listó consultas a Supabase cuyo error se ignora. El lote está en /tmp/claude-0/s/941494316386/scratchpad/informes-opencode/triar-cerebro-2.md (tabla…",
+      "promptFramed": true,
+      "lastProgressAt": 1797681930305,
+      "tokens": 318154,
+      "toolCalls": 19,
+      "durationMs": 193533,
+      "resultPreview": "{\"casos\":[{\"archivo\":\"src/lib/oficina/empresa/servidor.ts\",\"linea\":599,\"prioridad\":\"alta\",\"que\":\"Director cuenta la cola con activas.count sin mirar error: si falla, enCola=0 y asigna tareas nuevas aunque la cola esté llena (gasto Gemini/Claude).\",\"arreglo\":\"Revisar activas.error y cortar el turno del Director (return 0 con aviso) si no se pudo leer.\"},{\"archivo\":\"src/lib/oficina/empresa/servidor.…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 6,
+      "label": "triar:marketing-1",
+      "phaseIndex": 1,
+      "phaseTitle": "Triar",
+      "agentId": "aa472b3e00fde062c",
+      "model": "claude-sonnet-5-5",
+      "state": "done",
+      "startedAt": 1797681733687,
+      "queuedAt": 1797681733506,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "Las líneas de la lista coinciden con /tmp/claude-0/s/941494…",
+      "promptPreview": "Trabajás SOLO LEYENDO el código en /tmp/claude-0/s/941494316386/scratchpad/wt-mkt (rama de trabajo actual). No edites nada, no corras git que escriba, no toques la base. Respondé en español rioplatense, corto.\nUn modelo gratis (DeepSeek, por OpenCode) listó consultas a Supabase cuyo error se ignora. El lote está en /tmp/claude-0/s/941494316386/scratchpad/informes-opencode/triar-marketing-1.md (tab…",
+      "promptFramed": true,
+      "lastProgressAt": 1797682005354,
+      "tokens": 325411,
+      "toolCalls": 24,
+      "durationMs": 268578,
+      "resultPreview": "{\"casos\":[{\"archivo\":\"src/lib/marketing/extraer.ts\",\"linea\":28,\"prioridad\":\"alta\",\"que\":\"Lee limites_outscraper; si falla, usa los valores por defecto (500 por extracción, 1000 por día) y se pasa el tope de gasto de Outscraper configurado.\",\"arreglo\":\"Si hay error, lanzar (fallar cerrado) en vez de usar el default.\"},{\"archivo\":\"src/lib/marketing/extraer.ts\",\"linea\":45,\"prioridad\":\"alta\",\"que\":\"us…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 7,
+      "label": "triar:agentes-1",
+      "phaseIndex": 1,
+      "phaseTitle": "Triar",
+      "agentId": "afddf43db5d24df2c",
+      "model": "claude-sonnet-5-5",
+      "state": "done",
+      "startedAt": 1797681733691,
+      "queuedAt": 1797681733506,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "Total 102 filas, todas encontradas por texto (las líneas ca…",
+      "promptPreview": "Trabajás SOLO LEYENDO el código en /tmp/claude-0/s/941494316386/scratchpad/wt-mkt (rama de trabajo actual). No edites nada, no corras git que escriba, no toques la base. Respondé en español rioplatense, corto.\nUn modelo gratis (DeepSeek, por OpenCode) listó consultas a Supabase cuyo error se ignora. El lote está en /tmp/claude-0/s/941494316386/scratchpad/informes-opencode/triar-agentes-1.md (tabla…",
+      "promptFramed": true,
+      "lastProgressAt": 1797681965841,
+      "tokens": 327052,
+      "toolCalls": 22,
+      "durationMs": 229059,
+      "resultPreview": "{\"casos\":[{\"archivo\":\"src/lib/ai-agent/agent.ts\",\"linea\":341,\"prioridad\":\"alta\",\"que\":\"campaign_contacts de la última campaña: si falla, campaignName/rolDeCampana quedan null y el bot responde a un lead de campaña en modo consultivo general, sin rol ni primer-respuesta.\",\"arreglo\":\"Destructurar `error` y, si hay, abortar el turno (return + registrarTurno 'bloqueado') en vez de seguir con campaña v…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 8,
+      "label": "triar:agentes-2",
+      "phaseIndex": 1,
+      "phaseTitle": "Triar",
+      "agentId": "a6c9a5baccee502b9",
+      "model": "claude-sonnet-5-5",
+      "state": "done",
+      "startedAt": 1797681733694,
+      "queuedAt": 1797681733506,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "Dos patrones repetidos, no se tocó nada. (1) Hay dos helper…",
+      "promptPreview": "Trabajás SOLO LEYENDO el código en /tmp/claude-0/s/941494316386/scratchpad/wt-mkt (rama de trabajo actual). No edites nada, no corras git que escriba, no toques la base. Respondé en español rioplatense, corto.\nUn modelo gratis (DeepSeek, por OpenCode) listó consultas a Supabase cuyo error se ignora. El lote está en /tmp/claude-0/s/941494316386/scratchpad/informes-opencode/triar-agentes-2.md (tabla…",
+      "promptFramed": true,
+      "lastProgressAt": 1797681893222,
+      "tokens": 314453,
+      "toolCalls": 14,
+      "durationMs": 156435,
+      "resultPreview": "{\"casos\":[{\"archivo\":\"src/lib/ai-agent/intake-flow.ts\",\"linea\":214,\"prioridad\":\"alta\",\"que\":\"update contacts.status=cerrado_ganado sin mirar error; igual se avisa al estudio de un caso 'cerrado' que en la base sigue calificado.\",\"arreglo\":\"const {error}=await ...; si hay error, console.error con marca y no avisar (o reintentar); no seguir como si se hubiera cerrado.\"},{\"archivo\":\"src/lib/ai-agent/…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 9,
+      "label": "triar:resto-1",
+      "phaseIndex": 1,
+      "phaseTitle": "Triar",
+      "agentId": "a9c0327c8bda5b727",
+      "model": "claude-sonnet-5-5",
+      "state": "done",
+      "startedAt": 1797681893241,
+      "queuedAt": 1797681733506,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "Corrección: el último caso de la lista (conocimiento/panel.…",
+      "promptPreview": "Trabajás SOLO LEYENDO el código en /tmp/claude-0/s/941494316386/scratchpad/wt-mkt (rama de trabajo actual). No edites nada, no corras git que escriba, no toques la base. Respondé en español rioplatense, corto.\nUn modelo gratis (DeepSeek, por OpenCode) listó consultas a Supabase cuyo error se ignora. El lote está en /tmp/claude-0/s/941494316386/scratchpad/informes-opencode/triar-resto-1.md (tabla: …",
+      "promptFramed": true,
+      "lastProgressAt": 1797682073397,
+      "tokens": 304928,
+      "toolCalls": 22,
+      "durationMs": 180155,
+      "resultPreview": "{\"casos\":[{\"archivo\":\"src/lib/agenda.ts\",\"linea\":32,\"prioridad\":\"alta\",\"que\":\"Lee citas futuras para ofrecer horarios; si falla `data` es null y se ofrecen horarios ya ocupados (doble cita).\",\"arreglo\":\"Desestructurar `error` de las tres lecturas y lanzar si alguna falla.\"},{\"archivo\":\"src/lib/agenda.ts\",\"linea\":164,\"prioridad\":\"alta\",\"que\":\"Update de contacto a 'agendado' sin mirar el error; el c…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 10,
+      "label": "triar:resto-2",
+      "phaseIndex": 1,
+      "phaseTitle": "Triar",
+      "agentId": "ace79f61ce7099016",
+      "model": "claude-sonnet-5-5",
+      "state": "done",
+      "startedAt": 1797681909071,
+      "queuedAt": 1797681733506,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "Revisé las 108 filas contra el código de wt-mkt. FALSO (4):…",
+      "promptPreview": "Trabajás SOLO LEYENDO el código en /tmp/claude-0/s/941494316386/scratchpad/wt-mkt (rama de trabajo actual). No edites nada, no corras git que escriba, no toques la base. Respondé en español rioplatense, corto.\nUn modelo gratis (DeepSeek, por OpenCode) listó consultas a Supabase cuyo error se ignora. El lote está en /tmp/claude-0/s/941494316386/scratchpad/informes-opencode/triar-resto-2.md (tabla: …",
+      "promptFramed": true,
+      "lastProgressAt": 1797682140978,
+      "tokens": 335269,
+      "toolCalls": 26,
+      "durationMs": 231907,
+      "resultPreview": "{\"casos\":[{\"archivo\":\"src/lib/messaging.ts\",\"linea\":250,\"prioridad\":\"alta\",\"que\":\"insertMessageRow del mensaje saliente ya enviado por Meta/Wasender: se descarta el error. Si falla, el mensaje salió pero no queda en messages (el tope de 3 automáticos sin respuesta, el historial y el cruce de estados por wamid no lo ven).\",\"arreglo\":\"Tomar { error }; si falla, reintentar y, si sigue, lanzar/devolve…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 11,
+      "label": "verificar:agentes-2",
+      "phaseIndex": 2,
+      "phaseTitle": "Verificar",
+      "agentId": "af155f110a50aa50e",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1797681930328,
+      "queuedAt": 1797681893333,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "promptPreview": "Trabajás SOLO LEYENDO el código en /tmp/claude-0/s/941494316386/scratchpad/wt-mkt (rama de trabajo actual). No edites nada, no corras git que escriba, no toques la base. Respondé en español rioplatense, corto.\nOtro revisor marcó estos casos como ALTA prioridad (error de Supabase ignorado en un flujo riesgoso). Intentá REFUTAR cada uno leyendo el código real y lo que lo rodea (quién llama, si hay r…",
+      "promptFramed": true,
+      "lastProgressAt": 1797682100327,
+      "tokens": 304069,
+      "toolCalls": 27,
+      "durationMs": 169999,
+      "resultPreview": "{\"veredictos\":[{\"indice\":0,\"real\":false,\"prioridad_final\":\"falso\",\"motivo\":\"Código muerto: handleIntakeFlow (src/lib/ai-agent/intake-flow.ts:107) no lo llama nadie en el repo; solo aparece nombrado en comentarios de agent.ts y notify.ts. El cierre real va por agent.ts:1124. Esa escritura no corre nunca.\"},{\"indice\":1,\"real\":true,\"prioridad_final\":\"alta\",\"motivo\":\"Se sostiene. Si falla la lectura d…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 12,
+      "label": "verificar:cerebro-1",
+      "phaseIndex": 2,
+      "phaseTitle": "Verificar",
+      "agentId": "a170a97d7b18dccd6",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1797681934830,
+      "queuedAt": 1797681909094,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "promptPreview": "Trabajás SOLO LEYENDO el código en /tmp/claude-0/s/941494316386/scratchpad/wt-mkt (rama de trabajo actual). No edites nada, no corras git que escriba, no toques la base. Respondé en español rioplatense, corto.\nOtro revisor marcó estos casos como ALTA prioridad (error de Supabase ignorado en un flujo riesgoso). Intentá REFUTAR cada uno leyendo el código real y lo que lo rodea (quién llama, si hay r…",
+      "promptFramed": true,
+      "lastProgressAt": 1797682082118,
+      "tokens": 285234,
+      "toolCalls": 25,
+      "durationMs": 147288,
+      "resultPreview": "{\"veredictos\":[{\"indice\":0,\"real\":true,\"prioridad_final\":\"media\",\"motivo\":\"Sí, el error se ignora, pero no se duplica nada en Metricool. Si el update falla, el próximo pedido relee el avance viejo y vuelve a programar la misma tanda. Ahí crearPieza choca con dedupe_key, que es unique en content_pieces (0206_etapa2_contenido_y_seo.sql:67). Devuelve 23505 y la pieza queda marcada duplicada, y progra…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 13,
+      "label": "verificar:cerebro-2",
+      "phaseIndex": 2,
+      "phaseTitle": "Verificar",
+      "agentId": "a75f17a6c316c82d7",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1797681965864,
+      "queuedAt": 1797681930352,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "promptPreview": "Trabajás SOLO LEYENDO el código en /tmp/claude-0/s/941494316386/scratchpad/wt-mkt (rama de trabajo actual). No edites nada, no corras git que escriba, no toques la base. Respondé en español rioplatense, corto.\nOtro revisor marcó estos casos como ALTA prioridad (error de Supabase ignorado en un flujo riesgoso). Intentá REFUTAR cada uno leyendo el código real y lo que lo rodea (quién llama, si hay r…",
+      "promptFramed": true,
+      "lastProgressAt": 1797682384160,
+      "tokens": 365203,
+      "toolCalls": 43,
+      "durationMs": 418295,
+      "resultPreview": "{\"veredictos\":[{\"indice\":0,\"real\":true,\"prioridad_final\":\"media\",\"motivo\":\"Real: si falla el count, enCola=0 y planificar asigna hasta n (cupo=min(n, maxCola-enCola)). Pero el gasto descripto no pasa: la ejecución corta en tareasPorTurno entregadas y en los cupos diarios (evaluarCupo/admitirTarea), sin importar el largo de la cola; los repetidos los frena el índice único parcial de clave. El daño …"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 14,
+      "label": "verificar:api-1",
+      "phaseIndex": 2,
+      "phaseTitle": "Verificar",
+      "agentId": "a1aa30bb762d15169",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1797682005372,
+      "queuedAt": 1797681934872,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "promptPreview": "Trabajás SOLO LEYENDO el código en /tmp/claude-0/s/941494316386/scratchpad/wt-mkt (rama de trabajo actual). No edites nada, no corras git que escriba, no toques la base. Respondé en español rioplatense, corto.\nOtro revisor marcó estos casos como ALTA prioridad (error de Supabase ignorado en un flujo riesgoso). Intentá REFUTAR cada uno leyendo el código real y lo que lo rodea (quién llama, si hay r…",
+      "promptFramed": true,
+      "lastProgressAt": 1797682126883,
+      "tokens": 284311,
+      "toolCalls": 20,
+      "durationMs": 121511,
+      "resultPreview": "{\"veredictos\":[{\"indice\":0,\"real\":true,\"prioridad_final\":\"media\",\"motivo\":\"Es real: si falla la lectura del conteo, count queda en null, se toma como 0 y el tope de 5 por hora deja pasar todo. Pero el tope frena formularios por origen, no envíos. Cada envío de WhatsApp tiene sus propias guardas en src/lib/landing-seguimiento.ts: no repite por persona, respeta el tope por persona, la pausa general …"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 15,
+      "label": "verificar:agentes-1",
+      "phaseIndex": 2,
+      "phaseTitle": "Verificar",
+      "agentId": "a26109facd35f8991",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1797682017470,
+      "queuedAt": 1797681965894,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "promptPreview": "Trabajás SOLO LEYENDO el código en /tmp/claude-0/s/941494316386/scratchpad/wt-mkt (rama de trabajo actual). No edites nada, no corras git que escriba, no toques la base. Respondé en español rioplatense, corto.\nOtro revisor marcó estos casos como ALTA prioridad (error de Supabase ignorado en un flujo riesgoso). Intentá REFUTAR cada uno leyendo el código real y lo que lo rodea (quién llama, si hay r…",
+      "promptFramed": true,
+      "lastProgressAt": 1797682304132,
+      "tokens": 324381,
+      "toolCalls": 39,
+      "durationMs": 286661,
+      "resultPreview": "{\"veredictos\":[{\"indice\":0,\"real\":true,\"prioridad_final\":\"media\",\"motivo\":\"Pasa, pero «sin campaña» es un estado normal (contacto entrante), no datos inventados. Siguen REGLAS_ESTRICTAS y criterioDelRubro, y el historial muestra el texto de la plantilla (historialConPlantillas). El estado del contacto se actualiza igual. Sale un solo mensaje, con otro guion y solo en ese turno: no hay mensaje de m…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 16,
+      "label": "verificar:marketing-1",
+      "phaseIndex": 2,
+      "phaseTitle": "Verificar",
+      "agentId": "ac7e4dfcaf9631f98",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1797682035926,
+      "queuedAt": 1797682005404,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "promptPreview": "Trabajás SOLO LEYENDO el código en /tmp/claude-0/s/941494316386/scratchpad/wt-mkt (rama de trabajo actual). No edites nada, no corras git que escriba, no toques la base. Respondé en español rioplatense, corto.\nOtro revisor marcó estos casos como ALTA prioridad (error de Supabase ignorado en un flujo riesgoso). Intentá REFUTAR cada uno leyendo el código real y lo que lo rodea (quién llama, si hay r…",
+      "promptFramed": true,
+      "lastProgressAt": 1797682380665,
+      "tokens": 332252,
+      "toolCalls": 40,
+      "durationMs": 344739,
+      "resultPreview": "{\"veredictos\":[{\"indice\":0,\"real\":true,\"prioridad_final\":\"baja\",\"motivo\":\"El error se ignora, pero el valor de reserva (500/1000) es el mismo que siembra la migración 0311 y ningún código escribe limites_outscraper. Si falla la lectura, el tope queda igual al configurado, salvo que alguien lo haya bajado a mano por SQL.\"},{\"indice\":1,\"real\":true,\"prioridad_final\":\"alta\",\"motivo\":\"Confirmado. Si la…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 17,
+      "label": "verificar:envios-1",
+      "phaseIndex": 2,
+      "phaseTitle": "Verificar",
+      "agentId": "a4d67d3de0f2f96ae",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1797682073416,
+      "queuedAt": 1797682017489,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "promptPreview": "Trabajás SOLO LEYENDO el código en /tmp/claude-0/s/941494316386/scratchpad/wt-mkt (rama de trabajo actual). No edites nada, no corras git que escriba, no toques la base. Respondé en español rioplatense, corto.\nOtro revisor marcó estos casos como ALTA prioridad (error de Supabase ignorado en un flujo riesgoso). Intentá REFUTAR cada uno leyendo el código real y lo que lo rodea (quién llama, si hay r…",
+      "promptFramed": true,
+      "lastProgressAt": 1797682343465,
+      "tokens": 316063,
+      "toolCalls": 41,
+      "durationMs": 270048,
+      "resultPreview": "{\"veredictos\":[{\"indice\":0,\"real\":true,\"prioridad_final\":\"alta\",\"motivo\":\"Se sostiene. Si falla la lectura de campañas de la línea, queda `.in([])` y el conteo da 0. Si falla el conteo, también da 0. En los dos casos no corta el tope diario de la línea de Meta. Ese tope solo se revisa en campaigns.ts:259: ni el RPC de reserva ni campaignReadiness lo vuelven a mirar. Un count exact puede caer por t…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 18,
+      "label": "verificar:envios-2",
+      "phaseIndex": 2,
+      "phaseTitle": "Verificar",
+      "agentId": "a8c88571206003f14",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1797682082143,
+      "queuedAt": 1797682035956,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "promptPreview": "Trabajás SOLO LEYENDO el código en /tmp/claude-0/s/941494316386/scratchpad/wt-mkt (rama de trabajo actual). No edites nada, no corras git que escriba, no toques la base. Respondé en español rioplatense, corto.\nOtro revisor marcó estos casos como ALTA prioridad (error de Supabase ignorado en un flujo riesgoso). Intentá REFUTAR cada uno leyendo el código real y lo que lo rodea (quién llama, si hay r…",
+      "promptFramed": true,
+      "lastProgressAt": 1797682367009,
+      "tokens": 326808,
+      "toolCalls": 43,
+      "durationMs": 284865,
+      "resultPreview": "{\"veredictos\":[{\"indice\":0,\"real\":true,\"prioridad_final\":\"alta\",\"motivo\":\"Confirmado. motor.ts:286 no lee `error`. Si falla, el contacto de campaña sin imported_base_id pasa a modo «entrante», se pierde el rol (agent_role_id) y el bot igual decide y manda el recontacto con ese contexto vacío. El catch de más abajo no lo ve porque Supabase no lanza. Entra en ALTA porque el bot decide con datos vací…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 19,
+      "label": "verificar:resto-1",
+      "phaseIndex": 2,
+      "phaseTitle": "Verificar",
+      "agentId": "a8eb90dd2ca39c5a1",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1797682100356,
+      "queuedAt": 1797682073411,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "promptPreview": "Trabajás SOLO LEYENDO el código en /tmp/claude-0/s/941494316386/scratchpad/wt-mkt (rama de trabajo actual). No edites nada, no corras git que escriba, no toques la base. Respondé en español rioplatense, corto.\nOtro revisor marcó estos casos como ALTA prioridad (error de Supabase ignorado en un flujo riesgoso). Intentá REFUTAR cada uno leyendo el código real y lo que lo rodea (quién llama, si hay r…",
+      "promptFramed": true,
+      "lastProgressAt": 1797682365432,
+      "tokens": 318288,
+      "toolCalls": 44,
+      "durationMs": 265075,
+      "resultPreview": "{\"veredictos\":[{\"indice\":0,\"real\":true,\"prioridad_final\":\"alta\",\"motivo\":\"Se sostiene, aunque el riesgo de doble cita está en parte cubierto. Después del insert, agent.ts busca choques en appointments y cancela la cita más nueva, pero esa lectura tampoco mira el error. Lo que no cubre nada es la lectura de availability_blocks: si falla, `blocks` queda vacío, el bot ofrece y confirma un turno dentr…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 20,
+      "label": "verificar:resto-2",
+      "phaseIndex": 2,
+      "phaseTitle": "Verificar",
+      "agentId": "a8c6c59bde1248d00",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1797682141178,
+      "queuedAt": 1797682141145,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "promptPreview": "Trabajás SOLO LEYENDO el código en /tmp/claude-0/s/941494316386/scratchpad/wt-mkt (rama de trabajo actual). No edites nada, no corras git que escriba, no toques la base. Respondé en español rioplatense, corto.\nOtro revisor marcó estos casos como ALTA prioridad (error de Supabase ignorado en un flujo riesgoso). Intentá REFUTAR cada uno leyendo el código real y lo que lo rodea (quién llama, si hay r…",
+      "promptFramed": true,
+      "lastProgressAt": 1797682350759,
+      "tokens": 315731,
+      "toolCalls": 36,
+      "durationMs": 209579,
+      "resultPreview": "{\"veredictos\":[{\"indice\":0,\"real\":true,\"prioridad_final\":\"alta\",\"motivo\":\"Se sostiene. insertMessageRow no lanza: devuelve {error} y acá se descarta. El tope de 3 automáticos (contacto/tope.ts:44-53) cuenta filas salientes de messages con origen en ORIGENES_CON_TOPE. Si falta la fila, el próximo envío automático no la cuenta y puede pasar el tope; recontacto/motor.ts:377 manda con origen «recupera…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 21,
+      "label": "verificar:diseno-nemotron",
+      "phaseIndex": 3,
+      "phaseTitle": "Diseño y Atlas",
+      "agentId": "ae7542e7ad6e4faae",
+      "model": "claude-sonnet-5-5",
+      "state": "done",
+      "startedAt": 1797682384204,
+      "queuedAt": 1797682384169,
+      "attempt": 1,
+      "lastToolName": "SubagentHandback",
+      "lastToolSummary": "# Verificación del informe de Nemotron (diseno-css-nemotron…",
+      "promptPreview": "Trabajás SOLO LEYENDO el código en /tmp/claude-0/s/941494316386/scratchpad/wt-mkt (rama de trabajo actual). No edites nada, no corras git que escriba, no toques la base. Respondé en español rioplatense, corto.\nNemotron (modelo gratis) hizo una auditoría del sistema de diseño en /tmp/claude-0/s/941494316386/scratchpad/informes-opencode/diseno-css-nemotron.md (893 líneas). La guía vigente es /tmp/cl…",
+      "promptFramed": true,
+      "lastProgressAt": 1797682683886,
+      "tokens": 361039,
+      "toolCalls": 45,
+      "durationMs": 299681,
+      "resultPreview": "# Verificación del informe de Nemotron (diseno-css-nemotron.md) contra wt-mkt\n\nSolo lectura. Excluí oficina, torre, ciudad-3d, autos-3d y escenas 3D.\n\n## Números\n\n- Citas verificadas: unas 105. Son las de la lista de 15 arreglos (casi todas) y unas 35 más elegidas de las secciones 1 a 5.\n- Ciertas y con efecto real: unas 66.\n- Ciertas en el archivo, pero sin efecto real hoy: unas 14. Están neutral…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 22,
+      "label": "evaluar:atlas",
+      "phaseIndex": 3,
+      "phaseTitle": "Diseño y Atlas",
+      "agentId": "a00a57fa2930bbc62",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1797682384236,
+      "queuedAt": 1797682384169,
+      "attempt": 1,
+      "lastToolName": "SubagentHandback",
+      "lastToolSummary": "## Evaluación del plan «Atlas» (OpenCode) contra la rama `c…",
+      "promptPreview": "Trabajás SOLO LEYENDO el código en /tmp/claude-0/s/941494316386/scratchpad/wt-mkt (rama de trabajo actual). No edites nada, no corras git que escriba, no toques la base. Respondé en español rioplatense, corto.\nEn OpenCode quedó una sesión «Atlas - UX y rendimiento 3D» (Nemotron, sobre la copia de Codex) que terminó proponiendo un plan de 13 puntos y pidiendo confirmación. Su respuesta final está e…",
+      "promptFramed": true,
+      "lastProgressAt": 1797682637706,
+      "tokens": 317897,
+      "toolCalls": 43,
+      "durationMs": 253469,
+      "resultPreview": "## Evaluación del plan «Atlas» (OpenCode) contra la rama `claude/laughing-gates-d39826`\n\nAtlas leyó **la copia de Codex del 13/12** (`C:/Users/kevin/LEGAL-CRM-preview` = `origin/codex/panel-conectado-preview`, commit `984386c7`), no el rescate de hoy. Por eso la mitad de lo que dice ya no vale. Las rutas son relativas a `/tmp/claude-0/s/941494316386/scratchpad/wt-mkt`.\n\n| # | Punto | ¿Es cierto? (…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 23,
+      "label": "plan:errores",
+      "phaseIndex": 4,
+      "phaseTitle": "Plan",
+      "agentId": "ad22962da5bbc6745",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1797682683926,
+      "queuedAt": 1797682683892,
+      "attempt": 1,
+      "lastToolName": "SubagentHandback",
+      "lastToolSummary": "# Plan de arreglo: errores de Supabase que hoy se ignoran S…",
+      "promptPreview": "Trabajás SOLO LEYENDO el código en /tmp/claude-0/s/941494316386/scratchpad/wt-mkt (rama de trabajo actual). No edites nada, no corras git que escriba, no toques la base. Respondé en español rioplatense, corto.\nArmá el plan de arreglo de los errores de Supabase ignorados. Casos ALTA confirmados por dos revisores:\nsrc/lib/campaigns.ts:260 — Lee las campañas de la línea (260) y cuenta lo enviado hoy …",
+      "promptFramed": true,
+      "lastProgressAt": 1797683016237,
+      "tokens": 331656,
+      "toolCalls": 27,
+      "durationMs": 332310,
+      "resultPreview": "# Plan de arreglo: errores de Supabase que hoy se ignoran\n\nSolo leí `/tmp/claude-0/s/941494316386/scratchpad/wt-mkt` (rama en d4c3992f). No edité nada y no toqué la base. Revisé contra el código los sitios ALTA de envíos, recontacto, seguimiento, Wasender y la plata de Marketing: las líneas coinciden.\n\n## 1. Helper común\n\n**No hay ninguno que sirva.** En `src/lib` no aparece `throwOnError`, `sinEr…"
+    }
+  ],
+  "totalTokens": 7463134,
+  "totalToolCalls": 706
+}
