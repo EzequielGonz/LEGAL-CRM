@@ -8,6 +8,7 @@
  */
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logOpportunityEvent } from "@/lib/opportunities";
+import { exigir } from "@/lib/base/resultado";
 import { decidirCaida, type DatosCaida, type DecisionCaida } from "./caidos";
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -69,10 +70,13 @@ export async function aplicarCaida(supabase: Db, f: FilaCandidata, decision: Ext
   if (error) throw new Error(`No se pudo pasar a Caídos: ${error.message}`);
   if (!cambiada) return false;
   if (f.tarea_id) {
-    await (supabase.from("followup_tasks") as any)
+    // 19/12 (plan de errores, T4): si no se pudo cancelar la tarea, lanza. La caída no se cuenta como hecha
+    // con el seguimiento todavía programado; el llamador lo registra.
+    const cancelada = await (supabase.from("followup_tasks") as any)
       .update({ status: "cancelada", status_reason: texto, resolved_at: ahora.toISOString(), resolved_by: actor, updated_at: ahora.toISOString() })
       .eq("id", f.tarea_id)
       .in("status", ["programada", "conflicto", "pendiente"]);
+    exigir({ data: null, error: cancelada.error }, `cancelar la tarea de seguimiento de la oportunidad ${f.opportunity_id}`);
   }
   await logOpportunityEvent({ opportunityId: f.opportunity_id, actor, dimension: "seguimiento", from: f.followup_state, to: "caido", reason: texto, detail: { regla: decision.regla } });
   return true;

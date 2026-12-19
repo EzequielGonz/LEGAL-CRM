@@ -24,6 +24,7 @@ import { GUIA_CAPTACION_Y_CIERRE } from "@/lib/agentes/guia-cierre";
 import { buildSystemPrompt, criterioDelRubro } from "@/lib/ai-agent/prompt";
 import type { Area } from "@/lib/supabase/database.types";
 import { llamarGemini } from "@/lib/presupuesto/llamada";
+import { exigir } from "@/lib/base/resultado";
 import { instruccionSeguimiento, leerCriterio, type CriterioSeguimiento } from "./criterio";
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -56,7 +57,9 @@ export async function consultarCriterio(
 ): Promise<CriterioSeguimiento | null> {
   if (!process.env.GEMINI_API_KEY) return null;
   try {
-    const [{ data: agente }, listo, { data: contacto }, { data: msgs }, { data: ultimaCampana }] = await Promise.all([
+    // 19/12 (plan de errores, T4): el contacto y su última campaña arman el prompt y el criterio. Si no se
+    // pueden leer, lanza: el catch devuelve null y no se llama a Gemini con un contexto vacío.
+    const [{ data: agente }, listo, rContacto, { data: msgs }, rCampana] = await Promise.all([
       supabase.from("ai_agents").select("*").eq("area", d.area).maybeSingle(),
       agentReadiness(d.area),
       supabase.from("contacts").select("*").eq("id", d.contactId).maybeSingle(),
@@ -74,6 +77,8 @@ export async function consultarCriterio(
         .limit(1)
         .maybeSingle(),
     ]);
+    const contacto = exigir(rContacto, "leer el contacto del seguimiento");
+    const ultimaCampana = exigir(rCampana, "leer la última campaña del contacto");
     if (!agente || !(agente as any).active || !listo.ready) return null;
     const lista = (msgs ?? []) as any[];
     if (!lista.length) return null;

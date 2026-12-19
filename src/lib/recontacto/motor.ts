@@ -35,6 +35,7 @@ import { perfilDeArea } from "@/lib/navegacion";
 import { buildSystemPrompt, criterioDelRubro } from "@/lib/ai-agent/prompt";
 import type { Area } from "@/lib/supabase/database.types";
 import { salidaDeConversacion } from "@/lib/wasender/proveedor";
+import { anotar, DETALLE_SIN_LEER, esFallaDeBase, exigir } from "@/lib/base/resultado";
 import {
   CLAVE_RECONTACTO,
   destinoTrasFallaDelModelo,
@@ -74,12 +75,14 @@ const PERFILES = ["juridico", "coberturas_medicas", "agencia_0km", "marketing"] 
  */
 export async function leerConfigRecontactoCompleta(): Promise<{ encendido: Record<string, boolean>; desde: Record<string, string> }> {
   const s = createAdminClient();
-  const { data } = await s.from("system_settings").select("value").eq("key", CLAVE_RECONTACTO).maybeSingle();
+  // 19/12 (plan de errores, T4): falla cerrada. Si no se puede leer, lanza y NO escribe los valores por
+  // defecto (que pisarían la configuración guardada y encenderían el recontacto en los cuatro perfiles).
+  const data = exigir(await s.from("system_settings").select("value").eq("key", CLAVE_RECONTACTO).maybeSingle(), "leer la configuración del recontacto");
   let v = (data as any)?.value ?? null;
   if (!v) {
     const ahora = new Date().toISOString();
     v = { ...Object.fromEntries(PERFILES.map((p) => [p, true])), desde: Object.fromEntries(PERFILES.map((p) => [p, ahora])) };
-    await s.from("system_settings").upsert({ key: CLAVE_RECONTACTO, value: v }, { onConflict: "key" });
+    exigir(await s.from("system_settings").upsert({ key: CLAVE_RECONTACTO, value: v }, { onConflict: "key" }), "crear la configuración por defecto del recontacto");
   }
   const desdeGuardado = (v.desde ?? {}) as Record<string, string>;
   return {
@@ -99,7 +102,10 @@ export async function guardarConfigRecontacto(perfil: string, encendido: boolean
   const s = createAdminClient();
   const { error } = await s.from("system_settings").upsert({ key: CLAVE_RECONTACTO, value: { ...nuevo, desde, at: new Date().toISOString() } as any }, { onConflict: "key" });
   if (error) throw new Error("No se pudo guardar la configuración del recontacto.");
-  await (s.from("ops_change_log") as any).insert({ actor: "panel", action: "recontacto_ia", target: `perfil:${perfil}`, before: { encendido: actual.encendido[perfil] }, after: { encendido } });
+  await anotar(
+    (s.from("ops_change_log") as any).insert({ actor: "panel", action: "recontacto_ia", target: `perfil:${perfil}`, before: { encendido: actual.encendido[perfil] }, after: { encendido } }),
+    `bitácora recontacto_ia perfil ${perfil}`
+  );
   return nuevo;
 }
 
@@ -114,6 +120,25 @@ function historial(filas: { direction: string; body: string | null }[]): Content
     else h.push({ role, parts: [{ text: f.body }] });
   }
   return h;
+}
+
+/**
+ * 19/12 (plan de errores, T4): lo que el recontacto necesita saber del contacto antes de reservar el turno.
+ * Lanza `FallaDeBase` si no se pudo leer: sin el estado de captación, derivación y atención no se sabe si
+ * hay que dejarlo tranquilo, así que no se escribe. El lazo lo cuenta como «esperando» y sigue.
+ */
+export async function contextoRecontacto(s: ReturnType<typeof createAdminClient>, contactId: string) {
+  const opp = exigir(
+    await s
+      .from("opportunities")
+      .select("capture_state, derivation_state, attention_state")
+      .eq("contact_id", contactId)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    "leer la oportunidad del contacto"
+  );
+  return { opp };
 }
 
 /** Marca el mensaje del bot con el estado del recontacto (no se vuelve a evaluar). */
@@ -213,13 +238,17 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
       continue;
     }
 
-    const { data: opp } = await s
-      .from("opportunities")
-      .select("capture_state, derivation_state, attention_state")
-      .eq("contact_id", c.contact_id)
-      .order("updated_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    let opp: Awaited<ReturnType<typeof contextoRecontacto>>["opp"];
+    try {
+      ({ opp } = await contextoRecontacto(s, c.contact_id));
+    } catch (err) {
+      if (!esFallaDeBase(err)) throw err;
+      // No se toca el mensaje: el turno queda libre y se vuelve a mirar en el próximo latido.
+      console.error(`[recontacto] ${c.id}:`, err.message);
+      r.esperando++;
+      r.detalle.push({ conversacion: c.id, perfil, accion: "esperar", paso: plan.paso, motivo: DETALLE_SIN_LEER });
+      continue;
+    }
     // 24/10: a un contacto detenido no se le escribe por iniciativa propia.
     const bloqueo = await contactBlockReason(c.contact_id);
     if (bloqueo) {
@@ -272,7 +301,8 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
     let fase: "antes" | "modelo" | "envio" | "despues" = "antes";
     try {
       const area = c.area as Area;
-      const { data: agente } = await s.from("ai_agents").select("*").eq("area", area).maybeSingle();
+      // 19/12: si la lectura falla, lanza; el catch marca «error» (fase antes) y no sale nada.
+      const agente = exigir(await s.from("ai_agents").select("*").eq("area", area).maybeSingle(), "leer el agente del área");
       const listo = await agentReadiness(area);
       if (!agente || !(agente as any).active || !listo.ready) {
         await marcar(s, reservado, "descartado", "agente apagado o sin identidad");
@@ -283,13 +313,16 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
       const identidad = { presentationName: profile?.agent_presentation_name?.trim() ?? "", brandName: profile?.brand_name?.trim() ?? "" };
       const contacto = c.contacts ?? {};
       // 24/10: mismo modo y rol que el agente en vivo (campaña o escribió por su cuenta).
-      const { data: ultimaCampana } = await s
-        .from("campaign_contacts")
-        .select("campaign_id, campaigns(name, agent_role_id)")
-        .eq("contact_id", c.contact_id)
-        .order("sent_at", { ascending: false, nullsFirst: false })
-        .limit(1)
-        .maybeSingle();
+      const ultimaCampana = exigir(
+        await s
+          .from("campaign_contacts")
+          .select("campaign_id, campaigns(name, agent_role_id)")
+          .eq("contact_id", c.contact_id)
+          .order("sent_at", { ascending: false, nullsFirst: false })
+          .limit(1)
+          .maybeSingle(),
+        "leer la última campaña del contacto"
+      );
       const campNombre = (ultimaCampana as any)?.campaigns?.name ?? null;
       const modo = modoDelContacto({ importedBaseId: contacto.imported_base_id ?? null, campaignName: campNombre, campaignId: (ultimaCampana as any)?.campaign_id ?? null });
       let system = buildSystemPrompt(
@@ -391,11 +424,21 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
       // para el próximo latido (hasta MAX_INTENTOS_RECONTACTO). Una falla del envío nunca se reintenta.
       const intentos = Number(ultimo.metadata?.recontacto_intentos ?? 0);
       if (fase === "modelo" && destinoTrasFallaDelModelo(esFallaTransitoria(err), intentos) === "liberar") {
-        await (s.from("messages") as any)
-          .update({ metadata: { ...(ultimo.metadata ?? {}), recontacto_estado: null, recontacto_intentos: intentos + 1, recontacto_ultima_falla: String(err?.message ?? err).slice(0, 120) } })
-          .eq("id", ultimo.id);
+        // 19/12: no se lanza (cortaría el lazo). Se reintenta una vez; si sigue fallando, el turno queda
+        // «en_curso» (no se reintenta solo) y queda el id en el registro del servidor.
+        const liberar = () =>
+          anotar(
+            (s.from("messages") as any)
+              .update({ metadata: { ...(ultimo.metadata ?? {}), recontacto_estado: null, recontacto_intentos: intentos + 1, recontacto_ultima_falla: String(err?.message ?? err).slice(0, 120) } })
+              .eq("id", ultimo.id),
+            `liberar el turno del recontacto (mensaje ${ultimo.id})`
+          );
         r.errores++;
-        console.error(`[recontacto] ${c.id}: el modelo no respondió; se reintenta en el próximo latido.`);
+        if ((await liberar()) || (await liberar())) {
+          console.error(`[recontacto] ${c.id}: el modelo no respondió; se reintenta en el próximo latido.`);
+        } else {
+          console.error(`[recontacto] ${c.id}: no se pudo liberar el turno del mensaje ${ultimo.id}; queda «en_curso» y no se reintenta solo.`);
+        }
         continue;
       }
       await marcar(s, reservado, bloqueado ? "bloqueado" : "error", String(err?.message ?? err).slice(0, 200));

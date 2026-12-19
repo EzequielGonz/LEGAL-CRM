@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { normalizeTargetHours, FOLLOWUP_RANGE } from "@/lib/contacto/reglas";
 import { logOpportunityEvent } from "@/lib/opportunities";
+import { anotar, exigir } from "@/lib/base/resultado";
 
 /**
  * Etapa 2 · Bloque 2.3 — Lo que el panel muestra y hace con el seguimiento
@@ -142,27 +143,34 @@ export async function setFollowupConfig(rubroId: string, input: { enabled?: bool
   // Al apagar, lo programado se cancela ya (no queda esperando a la compuerta).
   let canceladas = 0;
   if (input.enabled === false) {
-    const { data: cancelled } = await supabase
-      .from("followup_tasks")
-      .update({
-        status: "cancelada",
-        status_reason: "Se apagó el seguimiento automático del perfil",
-        resolved_at: new Date().toISOString(),
-        resolved_by: "panel",
-        updated_at: new Date().toISOString(),
-      })
-      .eq("rubro_id", rubroId)
-      .in("status", ["programada", "pendiente", "conflicto"])
-      .select("id");
+    // 19/12 (plan de errores, T4): si la cancelación falla, lanza (no se anota «0 canceladas» con tareas vivas).
+    const cancelled = exigir(
+      await supabase
+        .from("followup_tasks")
+        .update({
+          status: "cancelada",
+          status_reason: "Se apagó el seguimiento automático del perfil",
+          resolved_at: new Date().toISOString(),
+          resolved_by: "panel",
+          updated_at: new Date().toISOString(),
+        })
+        .eq("rubro_id", rubroId)
+        .in("status", ["programada", "pendiente", "conflicto"])
+        .select("id"),
+      "cancelar las tareas de seguimiento del perfil"
+    );
     canceladas = cancelled?.length ?? 0;
   }
-  await supabase.from("ops_change_log").insert({
-    actor: "panel",
-    action: "seguimiento_configuracion",
-    target: `rubros.${rubroId}`,
-    before: { followup_target_hours: before.followup_target_hours, followup_enabled_since: before.followup_enabled_since },
-    after: { ...after, tareas_canceladas: canceladas },
-  });
+  await anotar(
+    supabase.from("ops_change_log").insert({
+      actor: "panel",
+      action: "seguimiento_configuracion",
+      target: `rubros.${rubroId}`,
+      before: { followup_target_hours: before.followup_target_hours, followup_enabled_since: before.followup_enabled_since },
+      after: { ...after, tareas_canceladas: canceladas },
+    }),
+    `bitácora seguimiento_configuracion rubro ${rubroId}`
+  );
   return after;
 }
 
@@ -311,12 +319,15 @@ export async function generateRepescaBase(rubroId: string) {
     }
     created.push({ baseId: base.id, area, filas: list.length });
   }
-  await supabase.from("ops_change_log").insert({
-    actor: "panel",
-    action: "seguimiento_base_repesca",
-    target: `rubros.${rubroId}`,
-    before: null,
-    after: { bases: created },
-  });
+  await anotar(
+    supabase.from("ops_change_log").insert({
+      actor: "panel",
+      action: "seguimiento_base_repesca",
+      target: `rubros.${rubroId}`,
+      before: null,
+      after: { bases: created },
+    }),
+    `bitácora seguimiento_base_repesca rubro ${rubroId}`
+  );
   return created;
 }
