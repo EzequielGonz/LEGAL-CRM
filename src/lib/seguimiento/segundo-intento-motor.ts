@@ -9,7 +9,7 @@ import { areasForProfile } from "@/lib/profiles";
 import { enviarPorWasender } from "@/lib/wasender/envio";
 import { clasificarFallaWasender, cupoDeLinea, frenoDeLinea, notaFallaWasender } from "@/lib/wasender/campanas";
 import { prepararEnvioWasender, textoDePlantilla } from "@/lib/seguimiento/wasender";
-import { planSegundoIntento, SEGUNDO_INTENTO } from "@/lib/seguimiento/segundo-intento";
+import { destinoFallaSegundoIntento, esReintentoDeEnvio, MOTIVO_PAUSA_SIN_ENVIO, planSegundoIntento, SEGUNDO_INTENTO } from "@/lib/seguimiento/segundo-intento";
 import { GENERAL_SCHEDULE } from "@/lib/plantillas/catalogo";
 import { estadoDelPlan, fechaArgentina, minutosArgentina, planDelDia } from "@/lib/wasender/ritmo-humano";
 import { frenaPorTope, TEXTO_TOPE } from "@/lib/contacto/tope";
@@ -74,15 +74,17 @@ export async function procesarSegundosIntentos(opts: { now?: Date; maxPorVuelta?
     const candidatos = (filas ?? []) as { id: string; campaign_id: string; contact_id: string; status: string; sent_at: string }[];
     if (!candidatos.length) continue;
 
-    const { data: previos } = await (s.from("wasender_segundos_intentos" as any) as any).select("contact_id, status").in("contact_id", candidatos.map((c) => c.contact_id));
-    const yaHechos = new Map(((previos ?? []) as any[]).map((p) => [p.contact_id as string, p.status as string]));
+    const { data: previos } = await (s.from("wasender_segundos_intentos" as any) as any).select("contact_id, status, error").in("contact_id", candidatos.map((c) => c.contact_id));
+    const yaHechos = new Map(((previos ?? []) as any[]).map((p) => [p.contact_id as string, { status: p.status as string, error: (p.error ?? null) as string | null }]));
 
     for (const c of candidatos) {
       if (r.enviados >= (opts.maxPorVuelta ?? 2)) return r;
       const campana = campanas.find((x) => x.id === c.campaign_id)!;
       if (lineasUsadas.has(campana.wasender_line_id)) continue;
       const previo = yaHechos.get(c.contact_id);
-      if (previo && previo !== "pendiente") continue;
+      if (previo && previo.status !== "pendiente") continue;
+      // 19/12 (antibucle): si ya falló un envío real, este es su único reintento.
+      const reintentoDeEnvio = esReintentoDeEnvio(previo);
       r.revisados++;
 
       const { data: conv } = await s.from("conversations").select("id, ai_enabled, area").eq("contact_id", c.contact_id).eq("area", campana.area as any).order("last_message_at", { ascending: false }).limit(1).maybeSingle();
@@ -139,7 +141,7 @@ export async function procesarSegundosIntentos(opts: { now?: Date; maxPorVuelta?
       );
 
       // Reserva: el índice único por contacto garantiza que salga una sola vez.
-      const registroId = await reservar(s, previo === "pendiente", {
+      const registroId = await reservar(s, previo?.status === "pendiente", {
         rubro_id: perfil.id,
         contact_id: c.contact_id,
         conversation_id: (conv as any).id,
@@ -154,7 +156,7 @@ export async function procesarSegundosIntentos(opts: { now?: Date; maxPorVuelta?
       // Justo antes de enviar: pausa general y detención, leídas de nuevo.
       const [pausaAhora, bloqueoAhora] = await Promise.all([getAutomationPause(), contactBlockReason(c.contact_id)]);
       if (pausaAhora.outboundPaused || bloqueoAhora) {
-        await marcar(s, registroId, bloqueoAhora ? "fallido" : "pendiente", bloqueoAhora ? "Contacto detenido: no se envió." : "Pausa general activa: no se envió.");
+        await marcar(s, registroId, bloqueoAhora ? "fallido" : "pendiente", bloqueoAhora ? "Contacto detenido: no se envió." : MOTIVO_PAUSA_SIN_ENVIO);
         continue;
       }
       // 15/11: tope único de 3 automáticos sin respuesta por persona.
@@ -191,9 +193,11 @@ export async function procesarSegundosIntentos(opts: { now?: Date; maxPorVuelta?
       } catch (err) {
         const f = clasificarFallaWasender(err);
         const nota = notaFallaWasender(f);
-        // Problema de la línea o temporal: vuelve a intentarse otro día. Incierto: a revisar, nunca se reenvía solo.
-        await marcar(s, registroId, f.kind === "cuenta" || f.kind === "transitorio" ? "pendiente" : f.kind === "contacto" ? "fallido" : "a_revisar", nota);
-        r.detalle.push(nota);
+        // 19/12 (antibucle): la línea o una falla temporal tienen un solo reintento; si vuelve a fallar queda
+        // «fallido» y no se intenta más. Incierto: a revisar, nunca se reenvía solo.
+        const destino = destinoFallaSegundoIntento(f, reintentoDeEnvio, nota);
+        await marcar(s, registroId, destino.status, destino.nota);
+        r.detalle.push(destino.nota);
       }
     }
   }

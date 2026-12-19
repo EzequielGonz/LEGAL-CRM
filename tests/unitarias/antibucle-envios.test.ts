@@ -18,6 +18,9 @@ import {
   WhatsAppSendError,
 } from "@/lib/envios/errores";
 import { clasificarFallaWasender, notaFallaWasender } from "@/lib/wasender/campanas";
+import { destinoFallaSegundoIntento, esReintentoDeEnvio, MOTIVO_PAUSA_SIN_ENVIO } from "@/lib/seguimiento/segundo-intento";
+import { FOLLOWUP_TASK_STATUS_LABEL } from "@/lib/seguimiento/circuito";
+import { ESTADOS_QUE_CUENTAN } from "@/lib/seguimiento/recontacto-plantilla";
 import { WasenderError } from "@/lib/wasender/cliente";
 import { evaluarAccion, type EntradaArnes } from "@/lib/oficina/empresa/arnes";
 
@@ -73,38 +76,99 @@ test("b) un error definitivo pasa de inmediato a un estado final de la campaña,
   assert.deepEqual(corte, { status: "revisar", error: "nota", uncertain: true });
 });
 
-test("b) seguimientos: la plantilla rechazada ya no vuelve a «pendiente» (antes se reenviaba en cada latido)", () => {
+test("b) seguimientos: lo rechazado con certeza queda «fallida» (final), no «a_revisar» (que es lo incierto)", () => {
   for (const [nombre, falla] of Object.entries(DEFINITIVOS)) {
     for (const intento of [1, 2, 3]) {
-      const r = resultadoFallaSeguimiento(falla, intento, "nota");
-      assert.ok(r.status === "fallida" || r.status === "a_revisar", `${nombre}: quedó «${r.status}»`);
+      assert.equal(resultadoFallaSeguimiento(falla, intento, "nota").status, "fallida", `${nombre} (intento ${intento})`);
     }
   }
-  assert.equal(resultadoFallaSeguimiento(meta(132001), 1, "nota").status, "a_revisar");
-  assert.equal(resultadoFallaSeguimiento(meta(131026), 1, "nota").status, "fallida");
+  // «a_revisar» quiere decir envío incierto: el panel lo muestra así, pide confirmar el doble envío para
+  // reintentarlo, deja marcarlo como enviado y el recontacto lo cuenta como recibido. «fallida», no.
+  assert.equal(FOLLOWUP_TASK_STATUS_LABEL.a_revisar, "A revisar (incierto)");
+  assert.ok((ESTADOS_QUE_CUENTAN as readonly string[]).includes("a_revisar"));
+  assert.ok(!(ESTADOS_QUE_CUENTAN as readonly string[]).includes("fallida"), "una plantilla rechazada no bloquea el teléfono 30 días ni gasta el tope diario");
+  const corte = resultadoFallaSeguimiento(classifySendFailure(new TypeError("fetch failed")), 1, "nota");
+  assert.deepEqual(corte, { status: "a_revisar", nota: "nota" }, "solo lo incierto va a revisión");
+  assert.equal(resultadoFallaSeguimiento(meta(131000, 502), 1, "nota").status, "programada");
+  // Sin código de Meta y con 4xx: rechazado con certeza, motivo no clasificado.
+  assert.equal(resultadoFallaSeguimiento(classifySendFailure(new WhatsAppSendError("x", 400, null)), 1, "nota").status, "fallida");
+});
+
+test("b) seguimientos: una falla temporal tiene un solo reintento", () => {
   for (const [nombre, falla] of Object.entries(TEMPORALES)) {
-    assert.equal(resultadoFallaSeguimiento(falla, 1, "nota").status, "programada", nombre);
-    const ultimo = resultadoFallaSeguimiento(falla, 2, "nota");
-    assert.equal(ultimo.status, "fallida", nombre);
-    assert.match(ultimo.nota, /límite de 2 intentos/);
+    const primero = resultadoFallaSeguimiento(falla, 1, "nota");
+    assert.equal(primero.status, "programada", nombre);
+    assert.match(primero.nota, /una sola vez/);
+    for (const intento of [2, 3, 10]) {
+      const ultimo = resultadoFallaSeguimiento(falla, intento, "nota");
+      assert.equal(ultimo.status, "fallida", nombre);
+      assert.match(ultimo.nota, /límite de 2 intentos: no se reintenta solo/);
+    }
   }
-  assert.equal(resultadoFallaSeguimiento(classifySendFailure(new TypeError("fetch failed")), 1, "nota").status, "a_revisar");
-  // La línea o la cuenta no son del mensaje: la tarea espera a que se arregle (como antes).
-  assert.equal(resultadoFallaSeguimiento(meta(190), 1, "nota").status, "pendiente");
-  assert.equal(resultadoFallaSeguimiento(wasender(401, "Unauthorized"), 1, "nota").status, "pendiente");
+});
+
+test("b) seguimientos: la línea o la cuenta (bloqueo por políticas, cuenta bloqueada, país restringido) salen de la cola", () => {
+  for (const codigo of [190, 368, 131031, 130497]) {
+    const falla = meta(codigo);
+    assert.equal(falla.kind, "cuenta", String(codigo));
+    for (const intento of [1, 2]) {
+      const r = resultadoFallaSeguimiento(falla, intento, failureNote(falla));
+      assert.equal(r.status, "fallida", `${codigo}: no vuelve a «pendiente» (antes se reenviaba en cada latido)`);
+      assert.match(r.nota, /No se reintenta solo: revisá la línea/);
+    }
+  }
+  const wa = wasender(401, "Unauthorized");
+  assert.equal(resultadoFallaSeguimiento(wa, 1, notaFallaWasender(wa)).status, "fallida");
 });
 
 test("b) el motor de seguimientos decide con la regla pura en Meta y en Wasender", () => {
   const motor = leer("src/lib/seguimiento/motor.ts");
   assert.equal(motor.match(/resultadoFallaSeguimiento\(/g)?.length, 2);
+  assert.equal(motor.match(/await finish\(supabase, id, token, destino\.status, destino\.nota\)/g)?.length, 2, "el estado y la nota salen de la regla");
   assert.doesNotMatch(motor, /finish\(supabase, id, token, "pendiente", note\)/, "ningún error de envío vuelve directo a «pendiente»");
   assert.doesNotMatch(motor, /attempts < MAX_TRANSIENT_ATTEMPTS/, "el tope de reintentos vive en un solo lugar");
 });
 
-test("b) la nota de plantilla rechazada no dice «pendiente» y la de Wasender sigue explicando la espera", () => {
-  assert.match(failureNote(meta(132001)), /no se reintenta solo/i);
-  assert.doesNotMatch(failureNote(meta(132001)), /pendiente/);
+test("b) segundo intento: como máximo un reintento; si vuelve a fallar queda «fallido»", () => {
+  const temporal = wasender(429, "Too many requests");
+  const linea = wasender(401, "Unauthorized");
+  for (const falla of [temporal, linea]) {
+    const primero = destinoFallaSegundoIntento(falla, false, "nota");
+    assert.equal(primero.status, "pendiente", falla.kind);
+    const reintento = destinoFallaSegundoIntento(falla, true, "nota");
+    assert.equal(reintento.status, "fallido", `${falla.kind}: el reintento fallido no vuelve a la cola`);
+    assert.match(reintento.nota, /Ya se reintentó una vez/);
+  }
+  assert.equal(destinoFallaSegundoIntento(wasender(422, "The phone number is not registered on WhatsApp"), false, "nota").status, "fallido");
+  assert.equal(destinoFallaSegundoIntento(clasificarFallaWasender(new TypeError("fetch failed")), false, "nota").status, "a_revisar");
+
+  // Solo un «pendiente» que dejó una falla de envío gasta el reintento; el de la pausa general, no.
+  assert.equal(esReintentoDeEnvio(undefined), false);
+  assert.equal(esReintentoDeEnvio({ status: "pendiente", error: MOTIVO_PAUSA_SIN_ENVIO }), false);
+  assert.equal(esReintentoDeEnvio({ status: "pendiente", error: "Wasender pidió esperar antes de seguir (HTTP 429). Se reintenta una sola vez." }), true);
+  assert.equal(esReintentoDeEnvio({ status: "fallido", error: "x" }), false);
+
+  const motor = leer("src/lib/seguimiento/segundo-intento-motor.ts");
+  assert.match(motor, /destinoFallaSegundoIntento\(f, reintentoDeEnvio, nota\)/);
+  assert.match(motor, /await marcar\(s, registroId, destino\.status, destino\.nota\)/);
+  assert.match(motor, /MOTIVO_PAUSA_SIN_ENVIO\)/, "la pausa general usa el motivo que no gasta el reintento");
+  assert.doesNotMatch(motor, /"transitorio" \? "pendiente"/);
+});
+
+test("b) las notas dicen qué pasó y la regla agrega qué pasa: no se contradicen", () => {
+  // Las notas generales no prometen un destino (la reapertura del chat usa la misma nota y no deja nada en revisión).
+  for (const f of [meta(132001), meta(190), wasender(429, "Too many requests"), wasender(401, "Unauthorized")]) {
+    const nota = f.httpStatus && f.code === null ? notaFallaWasender(f) : failureNote(f);
+    assert.doesNotMatch(nota, /pendiente|revisión/, nota);
+  }
   assert.match(notaFallaWasender(wasender(429, "Too many requests")), /esperar/);
+  // Agotado el reintento de Wasender en un seguimiento: «fallida» y una nota que no dice «pendiente».
+  const agotado = resultadoFallaSeguimiento(wasender(429, "Too many requests"), 2, notaFallaWasender(wasender(429, "Too many requests")));
+  assert.equal(agotado.status, "fallida");
+  assert.doesNotMatch(agotado.nota, /pendiente/);
+  // En campañas, la falla temporal pendiente se anuncia una sola vez.
+  const pend = resultadoFallaCampana(wasender(429, "x"), 1, notaFallaWasender(wasender(429, "x")));
+  assert.equal(pend.error.match(/[Pp]endiente/g)?.length, 1);
 });
 
 test("b) nada vuelve a la cola de una campaña sin una persona", () => {

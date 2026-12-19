@@ -215,7 +215,7 @@ test("5: Meta responde bien pero sin el identificador del mensaje: incierto, a r
   assert.deepEqual([e.status, e.send_uncertain], ["revisar", true]);
 });
 
-test("5: solo un error confirmado del destinatario lo marca 'fallido'; cuenta o plantilla pausan la campaña", async () => {
+test("5: solo un error confirmado del destinatario lo marca 'fallido'; la cuenta va a revisión y no pausa la campaña", async () => {
   const { campaignId, destinatarios } = await crearCampana("errores confirmados", 3);
   const [a, b] = destinatarios;
   red.responder(a.phone, { status: 400, body: { error: { code: 131026, message: "Message undeliverable" } } });
@@ -224,10 +224,14 @@ test("5: solo un error confirmado del destinatario lo marca 'fallido'; cuenta o 
   const estados = await estadoDestinatarios(campaignId);
   assert.equal((estados.get(a.ccId) as any).status, "fallo", "Meta confirmó un problema de ese destinatario");
   const eb: any = estados.get(b.ccId);
-  assert.equal(eb.status, "pendiente", "un problema de la línea no se atribuye al prospecto");
-  assert.match(eb.error, /línea o la cuenta/);
+  // 7f71748a y 16/12 (antibucle): un problema de la línea no se atribuye al prospecto ni vuelve solo a la cola:
+  // queda para revisión, sin duda de envío (Meta lo rechazó).
+  assert.equal(eb.status, "revisar", "un problema de la línea no se atribuye al prospecto");
+  assert.equal(eb.send_uncertain, false);
+  assert.match(eb.error, /línea o la cuenta \(código 190\)/);
+  assert.equal(red.enviosA(b.phone).length, 1, "no se reintenta solo");
+  // Solo la calidad roja confirmada por Meta pausa sola una campaña: un error de cuenta, no.
   const { data: camp } = await db().from("campaigns").select("status, pause_reason").eq("id", campaignId).single();
-  assert.equal(camp!.status, "pausada");
-  assert.match(camp!.pause_reason, /código 190/);
-  assert.equal((estados.get(destinatarios[2].ccId) as any).status, "pendiente", "el resto de la cola se conserva");
+  assert.notEqual(camp!.status, "pausada");
+  assert.equal((estados.get(destinatarios[2].ccId) as any).status, "enviado", "el resto de la cola sigue");
 });

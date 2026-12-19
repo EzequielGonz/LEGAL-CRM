@@ -95,16 +95,19 @@ export function classifySendFailure(err: unknown): SendFailure {
   return { kind: "incierto", code: null, httpStatus: null, certainNotSent: false, detail: message };
 }
 
-/** Texto corto para el panel. */
+/**
+ * Texto corto para el panel: dice qué pasó, no qué pasa después (eso lo agrega quien decide el destino:
+ * campaña, seguimiento o reapertura del chat), para que la nota y el estado no se contradigan.
+ */
 export function failureNote(f: SendFailure): string {
   const code = f.code !== null ? ` (código ${f.code})` : f.httpStatus ? ` (HTTP ${f.httpStatus})` : "";
   switch (f.kind) {
     case "contacto":
       return `Meta no pudo entregarle a este destinatario${code}: ${f.detail}`;
     case "plantilla":
-      return `Meta rechazó la plantilla${code}. No se reintenta solo: queda para revisión.`;
+      return `Meta rechazó la plantilla${code}.`;
     case "cuenta":
-      return `Meta rechazó el envío por la línea o la cuenta${code}. El envío quedó pendiente.`;
+      return `Meta rechazó el envío por la línea o la cuenta${code}.`;
     case "transitorio":
       return `Falla temporal de Meta${code}: no aceptó el mensaje.`;
     case "incierto":
@@ -136,22 +139,26 @@ export function resultadoFallaCampana(falla: SendFailure, intentos: number, nota
 }
 
 /**
- * Seguimientos (16/12, antibucle): destino de la tarea cuando el envío falló. Una falla temporal tiene un solo
- * reintento; la plantilla rechazada, la ventana cerrada y lo no clasificado van a revisión, y el destinatario
- * que Meta o Wasender no aceptan (número inválido, bloqueado) queda fallido. Ninguno de esos vuelve solo a la
- * cola: lo reintenta una persona. «pendiente» queda solo para la línea o la cuenta, que no son del mensaje.
+ * Seguimientos (16/12, antibucle; corregido el 19/12 tras la revisión): destino de la tarea cuando el envío falló.
+ *  - Incierto (no se sabe si salió): «a_revisar», el único estado que el panel trata como posible doble envío.
+ *  - Falla temporal: el envío original y un solo reintento («programada»); la segunda falla queda «fallida».
+ *  - Todo lo demás que Meta o Wasender rechazaron con certeza (destinatario inválido o bloqueado, plantilla
+ *    rechazada, ventana de 24 h cerrada, línea o cuenta, motivo no clasificado) queda «fallida» desde el primer
+ *    intento: es un estado final, fuera de la cola, que no cuenta como recontacto recibido ni ocupa el índice de
+ *    «una vez por contacto», y que una persona reintenta desde el panel sin la advertencia de doble envío.
+ * Las notas generales (failureNote, notaFallaWasender) dicen qué pasó; esta función agrega qué pasa ahora.
  */
 export function resultadoFallaSeguimiento(
   falla: SendFailure,
   intentos: number,
   nota: string
-): { status: "pendiente" | "programada" | "fallida" | "a_revisar"; nota: string } {
+): { status: "programada" | "fallida" | "a_revisar"; nota: string } {
   if (!falla.certainNotSent) return { status: "a_revisar", nota };
-  if (falla.kind === "cuenta") return { status: "pendiente", nota };
   if (falla.kind === "transitorio") {
-    if (intentos < MAX_TRANSIENT_ATTEMPTS) return { status: "programada", nota };
-    return { status: "fallida", nota: `${nota} Se alcanzó el límite de ${MAX_TRANSIENT_ATTEMPTS} intentos.` };
+    if (intentos < MAX_TRANSIENT_ATTEMPTS) return { status: "programada", nota: `${nota} Se reintenta una sola vez.` };
+    return { status: "fallida", nota: `${nota} Se alcanzó el límite de ${MAX_TRANSIENT_ATTEMPTS} intentos: no se reintenta solo.` };
   }
   if (falla.kind === "contacto") return { status: "fallida", nota };
-  return { status: "a_revisar", nota };
+  const queHacer = falla.kind === "cuenta" ? "revisá la línea y reintentalo desde el panel" : "reintentalo desde el panel cuando esté resuelto";
+  return { status: "fallida", nota: `${nota} No se reintenta solo: ${queHacer}.` };
 }
