@@ -220,3 +220,20 @@ export async function listarInteresados(rubroId: string, pagina = 1): Promise<{ 
   }));
   return { filas, total: count ?? filas.length, migrada: true, error: null };
 }
+
+/**
+ * Quién cerró cada captación (19/12): solo el rol del evento vigente (`ia`, `operador` o
+ * `sistema`), nunca el texto de la prueba. Del rubro pedido y nada más (rubros separados). Si la
+ * base no responde, el mapa queda vacío y la pantalla dice «Sin identificar».
+ */
+export async function responsablesDeCaptacion(rubroId: string, ids: string[]): Promise<Map<string, string>> {
+  const actores = new Map<string, string>();
+  if (!rubroId || !ids.length) return actores;
+  const s = createAdminClient();
+  const consulta = () => (s.from("capture_events") as any).select("opportunity_id, actor").eq("rubro_id", rubroId).in("opportunity_id", ids);
+  let resultado = await consulta().is("revoked_at", null);
+  // Antes de la 0670 había un evento único por oportunidad y no existía la columna revoked_at.
+  if (resultado.error && faltaColumna(resultado.error) && /revoked_at/i.test(String(resultado.error.message ?? ""))) resultado = await consulta();
+  for (const e of (resultado.data ?? []) as { opportunity_id: string; actor: string }[]) actores.set(e.opportunity_id, e.actor);
+  return actores;
+}
