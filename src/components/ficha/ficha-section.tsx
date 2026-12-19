@@ -20,6 +20,7 @@ import { fuenteDe, origenEnPalabras } from "@/lib/resultados";
 import { cuandoCorto, enlaceConversacion } from "@/lib/cartera";
 import { responsablesDeCaptacion } from "@/lib/captacion/lista";
 import { responsableDeCierre } from "@/lib/inbox/atencion";
+import { AyudaChat } from "@/components/inbox/ayuda-chat";
 import { esSlugPerfil } from "@/lib/marca";
 import { decidirComposicion } from "@/lib/chat/reapertura";
 import { decidirLineaArchivada } from "@/lib/juridico/linea-unica";
@@ -53,11 +54,14 @@ export async function FichaSection({
   contactId,
   compact = false,
   fullHref,
+  chatAbierto,
 }: {
   contactId: string;
   compact?: boolean;
   /** enlace a la ficha completa (por defecto, la de Prospectos de Jurídico) */
   fullHref?: string;
+  /** 19/12: el chat que está a la vista (puede ser otro canal del mismo contacto); lo usa el botón «con IA». */
+  chatAbierto?: string;
 }) {
   const supabase = createClient();
   // Una sola lectura del contacto (Promise.resolve la ejecuta una vez): la usan la ficha y la lectura del Excel.
@@ -129,6 +133,7 @@ export async function FichaSection({
   // 12/11: estado real del chat, para que el «siguiente paso» no diga que no hay nada que hacer
   // cuando la persona escribió y la IA está apagada en esa conversación.
   const convId = (opp as any)?.conversation_id as string | null | undefined;
+  const chatParaJarvis = chatAbierto ?? convId;
   const [{ data: conv }, { data: ultimoMsj }, { data: ultimoEntranteMsj }] = convId
     ? await Promise.all([
         supabase.from("conversations").select("ai_enabled, channels(type)").eq("id", convId).maybeSingle(),
@@ -215,6 +220,10 @@ export async function FichaSection({
         <span className="block text-sm font-medium text-slate-600">Qué sigue</span>
         {paso.texto}
       </p>
+      {/* 19/12: pedido editable para Jarvis (revisar la captación o resumir para derivar); no envía nada solo. */}
+      {opp && chatParaJarvis && esSlugPerfil(slugPerfil) && !block?.detentionId && opp.capture_state !== "perdido" && opp.derivation_state !== "derivado" ? (
+        <AyudaChat perfil={slugPerfil} id={chatParaJarvis} accion={opp.capture_state === "captado" ? "derivar" : "revisar"} />
+      ) : null}
       {block && block.detentionId && (
         <div className={`rounded-lg p-3 text-sm ${block.hardBlock ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-900"}`}>
           <p className="font-semibold">{block.motive === "motivo_no_confirmado" ? "Retenido para revisión" : "Contacto detenido"}: {block.label}</p>
