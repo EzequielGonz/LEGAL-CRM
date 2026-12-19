@@ -114,3 +114,8 @@ Detalle completo: cerebro/14-estilo-del-dueno.md y cerebro/02-ordenes-vigentes.m
 - Plugins y skills de terceros que no ayudan (memorias externas, avisos de diseño, «coach» de prompts, portones de publicación) gastan tokens: no usarlos ni contestarles salvo que la tarea los necesite (10/12).
 - Quiere que se usen las skills de «mentes» (`10x-Team`, `16-minds`) cuando sirvan, y que antes de compactar quede todo guardado sin perder nada (10/12).
 - 11/12: autorizó a Claude a frenar lo que mete ruido, pero «usá lo que sirve, no apagues del todo»: los plugins quedan prendidos para usar sus skills; solo se silencian los avisos que traban (portón de superstack con `SUPERSTACK_GATES=off`); de naksha solo se saca su aviso al cerrar cada respuesta (se repetía sin fin); sus recursos de diseño quedan prendidos y se usan («sirven mucho»). 21st: solo lo gratis, sin generar con IA. Deep-research: sí, para las landings, el SEO y el contenido.
+
+## Reparto de herramientas (19/12)
+- Render, diseño, 3D y motion (Edificio, Oficina, motor de publicaciones, pantalla de inicio): **Codex con GPT-6.3 Astra en «Muy alto»**, exclusivo para eso, por el uso. Estilo de referencia: «Night Garden Path» (escena Three.js realista) y una pantalla de inicio que al tocarla te sumerge en el código. Claude orquesta, audita y lo ve antes de main.
+- Tareas básicas de código o texto: modelos gratis de OpenCode (Nemotron, DeepSeek) en la PC del dueño, para no gastar uso. Claude manda el prompt y audita.
+- Orden: primero cerrar errores y primeros pasos acordados con Codex; después lo visual.
