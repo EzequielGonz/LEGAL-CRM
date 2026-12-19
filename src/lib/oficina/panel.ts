@@ -74,7 +74,7 @@ export function entregasParaOk(tareas: TareaOficina[]): TareaOficina[] {
  * Lo que está en la cola de OK, separado (19/12, revisión del arreglo de la auditoría de Codex 12/12):
  * `propias` es lo que de verdad espera la decisión del dueño; `informes` son los de la empresa
  * («Empresa · …»), que aprueba su comité de auditoría y el dueño no puede aprobar (`puedeAprobar`).
- * Misma regla que `puedeAprobar`, para que lo que se cuenta sea lo que se puede aprobar.
+ * Deja afuera los informes igual que `puedeAprobar`; lo de Gemini sin repasar ya salió antes, en «Para repasar».
  */
 export function separarParaTuOk(tareas: TareaOficina[]): { propias: TareaOficina[]; informes: TareaOficina[] } {
   const todas = entregasParaOk(tareas);
