@@ -5,6 +5,8 @@ actualizado: 2026-12-11
 
 # Ahora: cada frente
 
+**19/12 16:41 UTC — Marketing «13/12 – 14/12» relanzada a pedido del dueño:** línea cambiada a KOCOS (la vieja MARKETING está apagada) y su plantilla `mkt_apertura_propuesta` reactivada en KOCOS; nada más tocado. Primer envío 16:41:04 OK. Quedan 9 en «revisar» (código 100 de la línea vieja) y 20 fallos por «análisis del negocio no listo».
+
 **19/12 16:40 UTC — sesión nueva retomó (traspaso `cerebro/traspaso-sesion-2026-12-19-c.md`).** Rama `claude/laughing-gates-d39826` (PR 118). En curso:
 - Codex relanzado en la PC con la orden 25 (exigencias de diseño de su chat sumadas a `.codex-tarea.md`; referencias Lit Room y Night Garden + Office Designer en `.referencias`; devuelve `codex-referencias-usadas.md`). Lanzador `C:\Users\kevin\codex-orden25.cmd` (con `< NUL`, si no Codex espera entrada).
 - Workflows: `fix/ordenes-23-24-1912` (131049 sin freno, reintento a los 4 días; tope 100 por perfil), `fix/base-t0-t1-1912` (T0+T1) y `fix/diseno-verificado-1912` (diseño fuera de la zona de Codex), cada uno con revisor.
