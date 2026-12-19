@@ -158,11 +158,17 @@ export async function ejecutarCitaTareasVencidas(opts: { now?: Date; clock?: () 
 
 async function cerrar(id: string, token: string, status: string, reason: string | null, extra: Record<string, unknown> = {}) {
   const supabase = createAdminClient();
-  await supabase
-    .from("cita_tareas")
-    .update({ status, status_reason: reason, updated_at: new Date().toISOString(), ...extra })
-    .eq("id", id)
-    .eq("claim_token", token);
+  // 19/12: si el cierre falla, se reintenta una vez y queda registrado con el id: una tarea
+  // que se queda en «enviando» no la reintenta nadie.
+  for (let intento = 1; intento <= 2; intento++) {
+    const { error } = await supabase
+      .from("cita_tareas")
+      .update({ status, status_reason: reason, updated_at: new Date().toISOString(), ...extra })
+      .eq("id", id)
+      .eq("claim_token", token);
+    if (!error) return;
+    console.error(`[citas] Tarea ${id}: no se pudo cerrar como «${status}» (intento ${intento}): ${error.message}`);
+  }
 }
 
 async function ejecutarTarea(t: any, clock: () => Date): Promise<ResultadoTareaCita> {
