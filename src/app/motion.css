@@ -14,7 +14,7 @@
   --mv-rapido: 160ms;       /* elevación, salidas, cartelitos */
   --mv-base: 200ms;         /* filas, pestañas, menús, avisos */
   --mv-lento: 240ms;        /* entrada de tarjetas, diálogos, cajones */
-  --mv-escena: 480ms;       /* única excepción: barras, anillos y cifras que se llenan con un dato */
+  --mv-escena: 300ms;       /* barras, anillos y cifras que se llenan con un dato; tope del dueño: 300 ms (12/12) */
   --mv-fundido: 120ms;      /* lo único que queda con «reducir movimiento» */
   /* Curvas */
   --mv-llega: cubic-bezier(0.16, 1, 0.3, 1);      /* entrar: frena al llegar */
