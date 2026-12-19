@@ -42,13 +42,14 @@ const votos = (aprueba: boolean) =>
   ["auditor-calidad", "auditor-riesgo", "auditor-marca"].map((auditor) => ({ auditor, aprueba, motivo: aprueba ? "Bien." : "No alcanza.", correccion: null }));
 
 /** Arma un turno con los votos ya emitidos y la respuesta que da la base a la actualización del dictamen. */
-function escenario(i: { vuelta: number; aprueba: boolean; dictamen: Respuesta }) {
+function escenario(i: { vuelta: number; aprueba: boolean; dictamen: Respuesta; archivo?: Respuesta }) {
   const base = clienteFalso((tabla, pasos) => {
     const escribe = pasos.some((p) => p.metodo === "update");
     if (tabla === "oficina_empresa_ejecuciones" && !escribe) return { data: [{ ...ejecucion, vuelta: i.vuelta }], error: null };
     if (tabla === "oficina_empresa_ejecuciones" && escribe) return i.dictamen;
     if (tabla === "bandeja_claude") return { data: { titulo: "Informe de prueba", resultado: "contenido" }, error: null };
     if (tabla === "oficina_empresa_votos") return { data: votos(i.aprueba), error: null };
+    if (tabla === "oficina_empresa_tareas" && i.archivo) return i.archivo;
     return { data: null, error: null };
   });
   const notas: string[] = [];
@@ -117,4 +118,43 @@ test("dictamen: si la base confirma la fila, cierra como antes (archiva la tarea
   assert.equal(r2.resueltas, 1);
   assert.equal(tocaTareas(aprobada.escrituras), false, "aprobada no archiva la tarea");
   assert.equal(aprobada.notas.length, 1);
+});
+
+test("corregir: si la base no guarda la vuelta nueva, la tarea no vuelve a la cola, no anota y devuelve el error", async () => {
+  // Vuelta 1 con mayoría en contra: el comité pide corregir.
+  const conError = escenario({ vuelta: 1, aprueba: false, dictamen: { data: null, error: { code: "57014", message: "corte de la base" } } });
+  const r1 = await conError.correr();
+  assert.equal(tocaTareas(conError.escrituras), false, "la tarea no vuelve a la cola si la vuelta no quedó escrita");
+  assert.deepEqual(conError.notas, [], "no anuncia «vuelve a corregir»");
+  assert.equal(r1.resueltas, 0);
+  assert.match(String(r1.error ?? ""), /corte de la base/);
+
+  const sinFila = escenario({ vuelta: 1, aprueba: false, dictamen: { data: null, error: null } });
+  const r2 = await sinFila.correr();
+  assert.equal(tocaTareas(sinFila.escrituras), false);
+  assert.deepEqual(sinFila.notas, []);
+  assert.equal(r2.resueltas, 0);
+  assert.ok(r2.error, "devuelve el error");
+});
+
+test("corregir: la vuelta nueva exige «En auditoría» y, si queda escrita, la tarea vuelve a la cola y se anota", async () => {
+  const e = escenario({ vuelta: 1, aprueba: false, dictamen: { data: { id: "ej-1" }, error: null } });
+  const r = await e.correr();
+  const vueltaNueva = e.escrituras.find((w) => w.tabla === "oficina_empresa_ejecuciones");
+  assert.ok(vueltaNueva);
+  const pasos = vueltaNueva.pasos.map((p) => `${p.metodo}:${p.args.map(String).join(",")}`);
+  assert.ok(pasos.includes("eq:estado,en_auditoria"));
+  assert.ok(pasos.some((p) => p.startsWith("select:")));
+  assert.equal(r.error, undefined);
+  assert.equal(r.resueltas, 1);
+  assert.equal(tocaTareas(e.escrituras), true, "la tarea vuelve a la cola");
+  assert.equal(e.notas.length, 1);
+  assert.match(e.notas[0], /vuelve a corregir/);
+});
+
+test("dictamen: si falla el archivado de la tarea, registra el error sin deshacer el cierre", async () => {
+  const e = escenario({ vuelta: 3, aprueba: false, dictamen: { data: { id: "ej-1" }, error: null }, archivo: { data: null, error: { message: "tarea bloqueada" } } });
+  const r = await e.correr();
+  assert.equal(r.resueltas, 1, "el dictamen ya quedó escrito");
+  assert.match(String(r.error ?? ""), /tarea bloqueada/);
 });

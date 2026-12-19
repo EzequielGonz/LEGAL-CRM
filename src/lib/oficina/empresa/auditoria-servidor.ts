@@ -120,7 +120,22 @@ export async function turnoDelComite(i: { votar: Votar; presupuestoUsd: number; 
     if (comite.resultado === "en_auditoria") continue;
     const ahora = new Date().toISOString();
     if (comite.resultado === "corregir") {
-      await sb().from("oficina_empresa_ejecuciones").update({ vuelta: vuelta + 1, motivo: comite.motivo.slice(0, 600), updated_at: ahora }).eq("id", ej.id);
+      // Igual que el dictamen: si la vuelta nueva no quedó en la base, la tarea no vuelve a la cola (si no, el
+      // próximo comité resolvería con los votos de la vuelta anterior sin votar la entrega nueva).
+      const nuevaVuelta = await sb()
+        .from("oficina_empresa_ejecuciones")
+        .update({ vuelta: vuelta + 1, motivo: comite.motivo.slice(0, 600), updated_at: ahora })
+        .eq("id", ej.id)
+        .eq("estado", "en_auditoria")
+        .select("id")
+        .maybeSingle();
+      if (nuevaVuelta.error || !nuevaVuelta.data) {
+        salida.error = nuevaVuelta.error
+          ? `No se pudo pasar a corregir «${fila.titulo}»: ${String(nuevaVuelta.error.message ?? nuevaVuelta.error)}`.slice(0, 600)
+          : `No se pudo pasar a corregir «${fila.titulo}»: la ejecución ya no estaba «En auditoría».`;
+        console.error("[oficina/empresa] comité:", salida.error);
+        return salida;
+      }
       if (ej.tarea_id) {
         await sb()
           .from("oficina_empresa_tareas")
@@ -162,7 +177,12 @@ export async function turnoDelComite(i: { votar: Votar; presupuestoUsd: number; 
     }
     salida.resueltas++;
     if (decision.estado === "archivada" && ej.tarea_id) {
-      await sb().from("oficina_empresa_tareas").update({ estado: "archivada", archivado_at: ahora, archivado_motivo: decision.motivo.slice(0, 600), updated_at: ahora }).eq("id", ej.tarea_id);
+      // El dictamen ya quedó escrito: si falla el archivado de la tarea, se registra el error sin cortar el turno.
+      const archivo = await sb().from("oficina_empresa_tareas").update({ estado: "archivada", archivado_at: ahora, archivado_motivo: decision.motivo.slice(0, 600), updated_at: ahora }).eq("id", ej.tarea_id);
+      if (archivo?.error) {
+        salida.error = `No se pudo archivar la tarea de «${fila.titulo}»: ${String(archivo.error.message ?? archivo.error)}`.slice(0, 600);
+        console.error("[oficina/empresa] comité:", salida.error);
+      }
     }
     await i.anotar(`Comité: «${fila.titulo}» → ${ETIQUETA_EJECUCION[decision.estado]}. ${decision.motivo}`, 0, ej.tarea_id ?? null);
   }
