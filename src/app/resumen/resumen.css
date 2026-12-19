@@ -104,7 +104,7 @@
 .rs-enlace { min-height: 44px; padding: 0 0.5rem; background: none; border: 0; color: rgb(var(--c-gold-400)); font: inherit; font-size: 0.875rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .rs-fila__cab { display: grid; grid-template-columns: minmax(6.5rem, 9rem) 1fr auto; align-items: center; gap: 0.75rem; min-height: 44px; }
 .rs-fila__texto { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-.rs-nivel { font-style: normal; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 0.15rem 0.5rem; border-radius: 9999px; border: 1px solid currentColor; }
+.rs-nivel { font-style: normal; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 0.15rem 0.5rem; border-radius: 9999px; border: 1px solid currentColor; }
 .rs-nivel--urgente { color: #fca5a5; }
 .rs-nivel--hoy { color: #fcd34d; }
 .rs-nivel--despues { color: #c3c8d4; }

@@ -294,7 +294,7 @@ function TarjetaPropuesta({
       <label htmlFor={`${id}-titulo`} className="sr-only">
         Título de la propuesta
       </label>
-      <input id={`${id}-titulo`} value={titulo} onChange={(e) => setTitulo(e.target.value)} maxLength={140} className="w-full rounded-lg border border-transparent px-1 py-1 text-sm font-semibold text-slate-900 hover:border-slate-200 focus:border-slate-300 outline-none" />
+      <input id={`${id}-titulo`} value={titulo} onChange={(e) => setTitulo(e.target.value)} maxLength={140} className="w-full rounded-lg border border-transparent px-1 py-1 text-sm font-semibold text-slate-900 hover:border-slate-200 focus:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 focus-visible:ring-offset-2" />
       {propuesta.por_que ? <p className="mt-1 text-sm text-slate-700">{propuesta.por_que}</p> : null}
       <p className="mt-1 text-xs text-slate-600">
         Sugerido: {propuesta.destino === "rol" ? "rol nuevo para una base o campaña" : `sumar al bot del perfil · ${CAPA[propuesta.capa] ?? propuesta.capa}`}
