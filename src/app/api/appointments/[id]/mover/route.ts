@@ -33,7 +33,9 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
 
   // Las llamadas a captados no ocupan un turno del equipo: no cuentan para la superposición.
   if (!body?.permitir_superposicion && cita.kind !== "llamada") {
-    const { data: otras } = await supabase.from("appointments").select("id, starts_at, ends_at, kind").eq("area", cita.area).neq("id", cita.id).not("status", "in", "(cancelada,ausente)").lt("starts_at", nuevo.ends_at).gt("ends_at", nuevo.starts_at);
+    const { data: otras, error: errOtras } = await supabase.from("appointments").select("id, starts_at, ends_at, kind").eq("area", cita.area).neq("id", cita.id).not("status", "in", "(cancelada,ausente)").lt("starts_at", nuevo.ends_at).gt("ends_at", nuevo.starts_at);
+    // 19/12: si no se pudo ver si se pisa con otra cita, no se mueve (antes podía quedar un doble turno).
+    if (errOtras) return respuestaErrorInterno(errOtras, "appointments/[id]/mover: superposición");
     if (((otras ?? []) as any[]).some((o) => o.kind !== "ia" && o.kind !== "llamada" && sePisan(o, nuevo))) {
       return NextResponse.json({ error: "Ya hay otra cita en ese horario.", code: "superposicion" }, { status: 409 });
     }

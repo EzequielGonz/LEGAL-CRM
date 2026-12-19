@@ -23,6 +23,7 @@ import { esKindLlamada } from "@/lib/citas/llamada-reglas";
 import { ejecutarTareaLlamada } from "@/lib/citas/llamada";
 import { decidirReagendamiento, horarioFase2, textoInicioCita, textoReagendamiento } from "@/lib/citas/reglas";
 import type { Area } from "@/lib/supabase/database.types";
+import { esFallaDeBase, exigir } from "@/lib/base/resultado";
 
 /** Cita de IA de Fase 2: no consume turnos humanos. Agendar no capta. */
 export async function crearCitaIa(input: {
@@ -193,7 +194,19 @@ async function ejecutarTarea(t: any, clock: () => Date): Promise<ResultadoTareaC
     return { taskId: t.id, action: "cancelada", detail: "sin cita vigente" };
   }
   if (t.opportunity_id) {
-    const { data: opp } = await supabase.from("opportunities").select("capture_state").eq("id", t.opportunity_id).maybeSingle();
+    // 19/12: si no se pudo leer si ya está captado, no se envía; queda para una persona.
+    let opp: { capture_state: string | null } | null;
+    try {
+      opp = exigir(
+        await supabase.from("opportunities").select("capture_state").eq("id", t.opportunity_id).maybeSingle(),
+        "leer si la oportunidad de la cita ya está captada"
+      );
+    } catch (err) {
+      if (!esFallaDeBase(err)) throw err;
+      console.error(`[citas] Tarea ${t.id}: ${err.message}`);
+      await cerrar(t.id, token, "a_revisar", "No se pudo leer la base para saber si ya está captado: no se envió, queda para una persona");
+      return { taskId: t.id, action: "a_revisar", detail: "sin_leer" };
+    }
     if (opp?.capture_state === "captado") {
       await cerrar(t.id, token, "cancelada", "captado");
       return { taskId: t.id, action: "cancelada", detail: "captado" };

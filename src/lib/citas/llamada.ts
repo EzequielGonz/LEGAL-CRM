@@ -13,6 +13,7 @@
  * justo antes de mandar. Nada de esto toca la gestión comercial del bot.
  */
 import { createAdminClient } from "@/lib/supabase/admin";
+import { exigir } from "@/lib/base/resultado";
 import { contactBlockReason } from "@/lib/detention";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { loadContactCalendar } from "@/lib/contacto/calendario";
@@ -257,13 +258,20 @@ export async function atenderRespuestaLlamada(input: { conversationId: string; b
       return true;
     }
     if (p.pideCambio) {
-      await (s.from("appointments") as any).update({ llamada_estado: "a_confirmar" }).eq("id", cita.id);
+      exigir(
+        await (s.from("appointments") as any).update({ llamada_estado: "a_confirmar" }).eq("id", cita.id),
+        "marcar la llamada a confirmar al pedir cambio de día"
+      );
       // No puede ese día: no salen los recordatorios del horario viejo hasta que elija otro.
-      await (s.from("cita_tareas") as any)
-        .update({ status: "cancelada", status_reason: "La persona pidió cambiar el día", updated_at: now.toISOString() })
-        .eq("appointment_id", cita.id)
-        .in("kind", ["recordatorio_dia_antes", "recordatorio_1h"])
-        .eq("status", "programada");
+      // 19/12: si no se pudieron cancelar, lanza y no se pide el día nuevo (lo ve una persona).
+      exigir(
+        await (s.from("cita_tareas") as any)
+          .update({ status: "cancelada", status_reason: "La persona pidió cambiar el día", updated_at: now.toISOString() })
+          .eq("appointment_id", cita.id)
+          .in("kind", ["recordatorio_dia_antes", "recordatorio_1h"])
+          .eq("status", "programada"),
+        "cancelar los recordatorios de la llamada al pedir cambio de día"
+      );
       await sendOutboundMessage({ conversationId: input.conversationId, senderType: "agente_ia", body: textoPedirDia(), origin: "recordatorio_cita" });
       return true;
     }
