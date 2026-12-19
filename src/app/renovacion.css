@@ -148,9 +148,12 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Foco visible (15/11): anillo de 3 px en tinta oscura (contraste ≥ 3:1 sobre
+/* Foco visible (15/11): anillo en tinta oscura (contraste ≥ 3:1 sobre
    cualquier fondo claro, aunque el acento del perfil sea pálido) con el halo
-   blanco de globals.css debajo. El modo oscuro lo pisa en tema-premium.css. */
+   blanco de globals.css debajo. El modo oscuro lo pisa en tema-premium.css.
+   19/12 · diseño verificado #11: 2 px como pide la guía (antes 3 px). Dentro del panel, en claro,
+   toma --e-aro-fuerte (#805b15, más de 6:1 sobre blanco); afuera queda la tinta oscura, porque ahí
+   --e-aro-fuerte es un dorado al 60 % que no llega a 3:1. */
 a:focus-visible,
 button:focus-visible,
 [role="button"]:focus-visible,
@@ -159,9 +162,12 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 [tabindex]:not([tabindex="-1"]):focus-visible {
-  outline: 3px solid rgb(var(--c-slate-900));
+  outline: 2px solid rgb(var(--c-slate-900));
   outline-offset: 2px;
   box-shadow: 0 0 0 5px #ffffff;
+}
+html[data-modo="claro"] :is(.marco-panel, .sala-perfil, .cl-pagina) :is(a, button, [role="button"], summary, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline-color: var(--e-aro-fuerte);
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -589,7 +595,7 @@ summary.chip-filtro::-webkit-details-marker,
 
 /* ---------- 2. Aviso de salud: más fino, sin perder el color de alerta ---------- */
 .barra-salud {
-  border-radius: var(--e-radio-tarjeta, 14px);
+  border-radius: var(--e-radio-tarjeta, 12px);
   padding: 0.7rem 0.85rem 0.7rem 1rem;
   box-shadow: var(--e-sombra-1);
 }

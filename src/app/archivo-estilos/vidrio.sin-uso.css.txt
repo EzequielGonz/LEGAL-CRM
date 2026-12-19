@@ -3,3 +3,6 @@
    Si alguna hace falta, se copia de vuelta a la hoja original. */
 
 /* selectores quitados de una regla compartida: */ #menu-perfil[data-plegado="1"] .menu-grupo {}
+
+/* Archivado el 19/12 desde src/app/vidrio.css · accesibilidad (letra del gráfico del período ≥ 12 px): las letras dejaron de ser <text> del SVG y pasaron a HTML (.grafico-etiqueta) */
+.grafico-texto { fill: rgb(var(--c-slate-500)); font-variant-numeric: tabular-nums; }

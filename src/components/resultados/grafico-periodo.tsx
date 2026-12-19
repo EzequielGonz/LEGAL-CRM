@@ -1,13 +1,15 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { rangoDePeriodo, type ClavePeriodo } from "@/lib/hoy/periodos";
 import type { ClavePeriodoResultado } from "@/lib/resultados";
-import { areaSuave, etiquetaDeDia, leerSerie, puntosDeSerie, topeDeEje, trazoSuave } from "@/lib/resultados-grafico";
+import { areaSuave, etiquetaDeDia, leerSerie, posicionEnLienzo, puntosDeSerie, topeDeEje, trazoSuave } from "@/lib/resultados-grafico";
 
 /**
  * Gráfico del período (13/11): cuántas personas respondieron y cuántas se
  * captaron cada día, y debajo cuántos primeros mensajes salieron. Mismas
  * condiciones que el embudo (función `embudo_por_dia`). Las cifras están
  * también en una tabla para lectores de pantalla. Solo lectura.
+ * 19/12: los números y los días van en HTML encima del dibujo (`.grafico-etiqueta`), así la letra no baja de
+ * 12 px cuando el gráfico se achica en el celular. El SVG queda solo con las líneas, los puntos y las barras.
  */
 export async function GraficoPeriodo({ rubroId, areas, periodo }: { rubroId: string; areas: string[]; periodo: ClavePeriodoResultado }) {
   if (periodo === "todo") return null;
@@ -53,7 +55,8 @@ export async function GraficoPeriodo({ rubroId, areas, periodo }: { rubroId: str
         </ul>
       </div>
 
-      <svg viewBox={`0 0 ${W} ${H}`} className="mt-4 block h-auto w-full" role="img" aria-label="Gráfico de personas que respondieron y captados por día. Las cifras están en la tabla que sigue.">
+      <div className="grafico-lienzo mt-4">
+      <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label="Gráfico de personas que respondieron y captados por día. Las cifras están en la tabla que sigue.">
         <defs>
           <linearGradient id="grafico-relleno" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="rgb(var(--c-gold-500))" stopOpacity="0.42" />
@@ -61,12 +64,7 @@ export async function GraficoPeriodo({ rubroId, areas, periodo }: { rubroId: str
           </linearGradient>
         </defs>
         {guias.map((g) => (
-          <g key={g.valor}>
-            <line className="grafico-guia" x1={margen.izq} x2={W - margen.der} y1={g.y} y2={g.y} strokeWidth="1" />
-            <text className="grafico-texto" x={margen.izq - 8} y={g.y + 4} textAnchor="end" fontSize="12">
-              {g.valor}
-            </text>
-          </g>
+          <line key={g.valor} className="grafico-guia" x1={margen.izq} x2={W - margen.der} y1={g.y} y2={g.y} strokeWidth="1" />
         ))}
         <path className="grafico-area" d={areaSuave(pResp, base)} fill="url(#grafico-relleno)" />
         <path className="grafico-linea" d={trazoSuave(pResp)} fill="none" stroke="rgb(var(--c-gold-500))" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" pathLength={1} />
@@ -76,31 +74,41 @@ export async function GraficoPeriodo({ rubroId, areas, periodo }: { rubroId: str
               <title>{`${etiquetaDeDia(d.dia, false)}: ${n(d.respondieron)} respondieron, ${n(d.captados)} captados, ${n(d.contactados)} primeros mensajes`}</title>
             </circle>
             {d.captados > 0 ? <rect className="grafico-captado" x={pCapt[i].x - 4.5} y={pCapt[i].y - 4.5} width="9" height="9" rx="1.5" transform={`rotate(45 ${pCapt[i].x} ${pCapt[i].y})`} /> : null}
-            {i % cada === 0 || i === serie.length - 1 ? (
-              <text className="grafico-texto" x={pResp[i].x} y={H - 9} textAnchor="middle" fontSize="12">
-                {etiquetaDeDia(d.dia, mes)}
-              </text>
-            ) : null}
           </g>
         ))}
       </svg>
+      {guias.map((g) => (
+        <span key={g.valor} aria-hidden="true" className="grafico-etiqueta grafico-etiqueta--eje" style={posicionEnLienzo({ x: margen.izq, y: g.y }, W, H)}>
+          {n(g.valor)}
+        </span>
+      ))}
+      {serie.map((d, i) =>
+        i % cada === 0 || i === serie.length - 1 ? (
+          <span key={d.dia} aria-hidden="true" className="grafico-etiqueta grafico-etiqueta--dia" data-salteable={i % (cada * 2) === 0 || i === serie.length - 1 ? undefined : ""} style={posicionEnLienzo({ x: pResp[i].x, y: base + 8 }, W, H)}>
+            {etiquetaDeDia(d.dia, mes)}
+          </span>
+        ) : null,
+      )}
+      </div>
 
       <p className="mt-3 text-sm font-medium text-slate-600">Primeros mensajes que salieron cada día</p>
-      <svg viewBox={`0 0 ${W} 54`} className="mt-1 block h-auto w-full" aria-hidden="true">
+      <div className="grafico-lienzo grafico-lienzo--barras mt-1" aria-hidden="true">
+      <svg viewBox={`0 0 ${W} 54`} className="block h-auto w-full">
         {serie.map((d, i) => {
           const alto = d.contactados > 0 ? Math.max(3, (d.contactados / maxEnviados) * 36) : 0;
-          return (
-            <g key={d.dia}>
-              <rect className="grafico-barra" x={pResp[i].x - anchoBarra / 2} y={40 - alto} width={anchoBarra} height={alto} rx={Math.min(4, anchoBarra / 2)} />
-              {!mes && d.contactados > 0 ? (
-                <text className="grafico-texto" x={pResp[i].x} y={52} textAnchor="middle" fontSize="12">
-                  {n(d.contactados)}
-                </text>
-              ) : null}
-            </g>
-          );
+          return <rect key={d.dia} className="grafico-barra" x={pResp[i].x - anchoBarra / 2} y={40 - alto} width={anchoBarra} height={alto} rx={Math.min(4, anchoBarra / 2)} />;
         })}
       </svg>
+      {!mes
+        ? serie.map((d, i) =>
+            d.contactados > 0 ? (
+              <span key={d.dia} className="grafico-etiqueta grafico-etiqueta--dia" style={posicionEnLienzo({ x: pResp[i].x, y: 42 }, W, 54)}>
+                {n(d.contactados)}
+              </span>
+            ) : null,
+          )
+        : null}
+      </div>
 
       <table className="sr-only">
         <caption>Cifras por día</caption>

@@ -10,7 +10,7 @@
 /* Campos: borde suave, respuesta al pasar, foco con anillo del acento */
 [data-tema] :is(input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="tel"], input[type="number"], input[type="url"], input[type="password"], input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"], select, textarea) {
   border-color: rgb(var(--c-slate-900) / 0.16);
-  background-color: #fff;
+  background-color: var(--e-superficie, #fff); /* 19/12 · diseño verificado #10 */
   color: rgb(var(--c-slate-900));
   transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
 }
@@ -46,7 +46,7 @@ main#contenido {
   cursor: not-allowed;
 }
 [data-tema] :is(input, select, textarea)[aria-invalid="true"] {
-  border-color: #dc2626;
+  border-color: var(--e-error, #dc2626); /* 19/12 · diseño verificado #10 */
 }
 [data-tema] select:not([multiple]) {
   appearance: none;
@@ -66,7 +66,7 @@ main#contenido {
   margin-right: 0.75rem;
   border: 1px solid rgb(var(--c-slate-900) / 0.16);
   border-radius: 0.5rem;
-  background: #fff;
+  background: var(--e-superficie, #fff);
   padding: 0.4rem 0.8rem;
   font-weight: 500;
   color: rgb(var(--c-slate-800));

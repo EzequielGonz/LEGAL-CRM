@@ -15,6 +15,16 @@ export interface Punto {
   y: number;
 }
 
+/**
+ * 19/12 (accesibilidad): las letras del gráfico van en HTML encima del dibujo, ubicadas en porcentaje del lienzo.
+ * El SVG se achica con la pantalla y su letra también (en un celular, 12 unidades quedaban en unos 6 px); en HTML
+ * la letra queda en 12 px reales. Devuelve left y top en % para un punto (x, y) del lienzo de ancho × alto. Pura.
+ */
+export function posicionEnLienzo(p: Punto, ancho: number, alto: number): { left: string; top: string } {
+  const pct = (v: number, total: number) => `${Math.round((Math.min(Math.max(v, 0), total) / total) * 10000) / 100}%`;
+  return { left: pct(p.x, ancho), top: pct(p.y, alto) };
+}
+
 /** Tope del eje: un número redondo apenas por encima del máximo. Pura. */
 export function topeDeEje(max: number): number {
   if (max <= 4) return 4;

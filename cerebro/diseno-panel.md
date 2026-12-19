@@ -1,6 +1,6 @@
 ---
 description: Guía única de diseño del panel (12/12). Manda sobre las 21 hojas de estilo viejas. Todo agente que toque la interfaz la sigue; las pruebas de `tests/unitarias/diseno-guardas.test.ts` la vigilan.
-actualizado: 2026-12-12
+actualizado: 2026-12-19
 ---
 
 # Guía única de diseño del panel
@@ -13,7 +13,7 @@ Gusto del dueño (DUENO.md): oscuro con dorado del 22/11, sobrio, premium «como
 
 - **Inter Tight** para todo (ya cargada en `layout.tsx`). Playfair y las serif quedan solo para el logotipo de cada marca, nunca en títulos ni textos del panel.
 - Números siempre con `font-variant-numeric: tabular-nums`.
-- Escala fija (base 16 px, razón 1,2), como variables `--t-*` en `estilo-2211.css`. Nada fuera de esta tabla:
+- Escala fija (base 16 px, razón 1,2), como variables `--t-*` en `src/app/motion.css` (`--t-cifra` en `retoque.css`, dentro del panel). Nada fuera de esta tabla:
 
 | Token | Tamaño | Alto de línea | Uso |
 |---|---|---|---|
@@ -29,7 +29,7 @@ Pesos: 400 texto, 500 etiquetas y botones, 600 títulos. Nada de 300 ni 800.
 
 ## 2. Color: tokens con significado
 
-Base oscura (`estilo-2211.css`, tema oscuro). Hoy existen solo `--e-oro`, `--e-oro-texto`, `--e-oro-suave`, `--e-aro`, `--e-aro-fuerte`, `--e-sombra` y `--e-brillo`; el primer paso es crear los demás ahí, tomando los valores que el panel ya usa. Los componentes usan solo estos nombres, nunca un `#hex` suelto:
+Los tokens `--e-*` ya existen todos, en claro y en oscuro, en `src/app/retoque.css` (bloque `html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina)` y su versión `oscuro`); `tests/unitarias/diseno-panel.test.ts` mide su contraste. Además: `--e-control` (bordes de controles, ≥ 3:1), `--e-tinta-oro` (texto sobre oro) y `--e-curva`. Fuera del panel (pantalla de PIN) cada escena define sus propios `--e-*` con los mismos nombres. Los componentes usan solo estos nombres, nunca un `#hex` suelto:
 
 | Token | Para qué |
 |---|---|
@@ -57,21 +57,25 @@ Contraste mínimo AA: 4,5:1 texto, 3:1 bordes de controles y foco.
 
 - Altura mínima tocable 44 px (36 px solo en tablas densas de escritorio).
 - Botón principal (oro, uno por zona), secundario (borde), terciario (texto). Íconos con nombre accesible.
-- Foco visible siempre: anillo de 2 px `--e-aro-fuerte` con separación de 2 px. Prohibido `outline: none` sin reemplazo.
+- Foco visible siempre: anillo de 2 px `--e-aro-fuerte` con separación de 2 px (en claro, dentro del panel; fuera del panel queda la tinta oscura, porque ahí el dorado no llega a 3:1). Prohibido `outline: none` sin reemplazo.
 - Estados obligatorios de cada componente: normal, hover, foco, presionado, deshabilitado, cargando, vacío y error.
 
 ## 5. Atajos de teclado (los mismos en todas las pantallas)
 
 | Atajo | Qué hace |
 |---|---|
-| Ctrl+K | Buscar y saltar a cualquier lado |
-| Ctrl+J | Jarvis |
-| Ctrl+N | Nuevo (chat, tarea o campaña, según la pantalla) |
-| G y después H, C, P, O | Ir a Hoy, Chats, Prospectos, Oficina |
+| Ctrl+K (⌘K) | Buscar y saltar a cualquier lado |
+| Ctrl+J (⌘J) | Jarvis |
+| Ctrl+Mayús+O (⌘⇧O) | Nuevo (chat, campaña, cita o tarea, según la pantalla) |
+| G y después H, C, P, O | Ir a Hoy, Chats, Contactos (prospectos) u Oficina |
 | ? | Ver todos los atajos |
 | Esc | Cerrar el diálogo o panel abierto |
 
 Cada atajo se muestra en el botón o en el tooltip (`Ctrl K`). Ningún atajo pisa la escritura en un campo.
+
+- **No Ctrl+N (19/12):** Chrome se lo guarda para abrir una ventana nueva y la página no lo puede tomar. «Nuevo» es Ctrl+Mayús+O, el mismo «chat nuevo» del chat de Claude.
+- **Dónde está:** la tabla y la lógica, en `src/lib/atajos.ts` (con pruebas); el que escucha el teclado, en `src/components/ayuda/atajos-globales.tsx`, montado en `AyudaGlobal`. H, C y P van al perfil que está en pantalla (rubros separados, como Ctrl+K); sin perfil, solo O. En la Oficina las letras sueltas no son atajos (se usan para moverse por la escena 3D).
+- **«Nuevo» de cada pantalla:** el botón o formulario lleva `data-atajo-nuevo` (`="campo"` lleva el foco al primer campo) y `aria-keyshortcuts`. Hoy: Campañas («Preparar una campaña»), Citas («Nueva cita») y Bandeja («Nueva tarea»); el chat de Claude atiende el suyo.
 
 ## 6. Accesibilidad (se prueba, no se supone)
 
@@ -82,12 +86,12 @@ Cada atajo se muestra en el botón o en el tooltip (`Ctrl K`). Ningún atajo pis
 
 ## 7. Celular
 
-- Barra de abajo con 4 accesos y «Más»; nada flotante que tape cifras (los botones de ayuda van dentro de «Más»).
+- Barra de abajo con 4 accesos y «Más»: Hoy, Chats, Contactos y Campañas (19/12). Resultados pasa a «Más» en el celular (es para revisar el período, no de trabajo diario, y Hoy ya resume el día); Salud va arriba, con su contador. Lo arma `barraCelular` en `src/lib/menu.ts`. Nada flotante que tape cifras (los botones de ayuda van dentro de «Más»).
 - Una columna; tablas pasan a tarjetas; respetar las zonas seguras del teléfono.
 
 ## 8. Cómo se aplica y se vigila (el arnés de diseño)
 
-1. Los tokens viven en un solo lugar: `src/app/estilo-2211.css` (pasa a ser la base). Las demás hojas se vacían de a una: lo útil pasa a la base, el resto se borra (son reglas de código, no datos).
+1. Los tokens `--e-*` viven en `src/app/retoque.css`, la última hoja de la cascada (el 12/12 `estilo-2211.css` se unió ahí y ya no existe). Las demás hojas se vacían de a una: lo útil pasa a la base y lo que sobra **se archiva, no se borra**, en `src/app/archivo-estilos/<hoja>.sin-uso.css.txt` con fecha y motivo (como el 12/12 y el 19/12).
 2. `tests/unitarias/diseno-guardas.test.ts` cuenta tamaños a mano, colores sueltos, `outline: none`, familias de letra e `!important`. **No pueden subir**; cada vez que bajan, se baja el tope.
 3. Esta guía entra en el contexto del Cerebro de todos los agentes que tocan la interfaz (Claude Code, agente del panel, Oficina).
 4. Cada pantalla se revisa con capturas de escritorio y celular antes de publicar.
