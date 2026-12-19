@@ -7,6 +7,7 @@
  * cinco horas sin respuesta el 24/10.
  */
 import { createAdminClient } from "@/lib/supabase/admin";
+import { contar } from "@/lib/base/resultado";
 import { runAgentTurn } from "@/lib/ai-agent/agent";
 import { MARCA_FALLA_MODELO } from "@/lib/ai-agent/reintento";
 import { getAutomationPause } from "@/lib/automation-pause";
@@ -81,14 +82,25 @@ export async function rescatarConversacion(conversationId: string, ahora: Date, 
   const enFranja = edadMin >= (opts.minMin ?? RESCATE.minMin) && edadMin <= (opts.maxMin ?? RESCATE.maxMin);
   if (!u || u.direction !== "entrante" || !TIPOS_LEGIBLES.includes(u.message_type ?? "text") || !enFranja) return null;
   // 2) Ningún turno del bot registrado después (respondido, retenido o bloqueado ya se ve en el panel).
-  const { count } = await (s.from("agent_turn_logs" as any) as any)
-    .select("id", { count: "exact", head: true })
-    .eq("conversation_id", conversationId)
-    // 15/11: un turno en el que falló la IA no cuenta: se reintenta una vez. Una falla de
-    // envío sí cuenta (el mensaje pudo haber salido: no se repite).
-    .or(`resultado.neq.error,error.not.like.${MARCA_FALLA_MODELO}*`)
-    .gte("created_at", u.created_at);
-  if (count) return null;
+  // 19/12 (tanda T3): es un freno. Si el conteo no se pudo leer, no se rescata (antes una falla contaba 0 y
+  // el bot podía contestar dos veces el mismo mensaje); se vuelve a mirar en el próximo latido.
+  let turnosDespues: number;
+  try {
+    turnosDespues = contar(
+      await (s.from("agent_turn_logs" as any) as any)
+        .select("id", { count: "exact", head: true })
+        .eq("conversation_id", conversationId)
+        // 15/11: un turno en el que falló la IA no cuenta: se reintenta una vez. Una falla de
+        // envío sí cuenta (el mensaje pudo haber salido: no se repite).
+        .or(`resultado.neq.error,error.not.like.${MARCA_FALLA_MODELO}*`)
+        .gte("created_at", u.created_at),
+      "rescate: contar los turnos del bot"
+    );
+  } catch (err) {
+    console.error(`[rescate] ${conversationId}:`, (err as Error)?.message ?? err);
+    return null;
+  }
+  if (turnosDespues) return null;
   const { data: conv } = await s.from("conversations").select("*, contacts(*)").eq("id", conversationId).maybeSingle();
   const c: any = conv;
   if (!c || !c.ai_enabled || !c.contacts) return null;
