@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { correrEvaluacion } from "@/lib/agentes/servicio";
 import { UMBRALES_PROPUESTOS } from "@/lib/agentes/evaluacion";
-import { clavesDelRubro, filasDeClaves } from "@/lib/agentes/rubro";
+import { LecturaEvaluacionError, resultadosEvaluacionDelRubro } from "@/lib/agentes/resultados-evaluacion";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { agenteDelPerfil, faltaColumna, responderError, soloDelPerfil } from "../_comun";
 
@@ -19,15 +19,27 @@ export async function GET(request: Request) {
   const sp = soloDelPerfil(request);
   if (!sp.ok) return sp.response;
   const s = createAdminClient();
-  const [{ data: agentes }, { data: resultados }, comp] = await Promise.all([
-    s.from("agent_library").select("clave, rol, rubro_id"),
-    s.from("eval_results").select("id, agente_clave, version, variante, caso_id:case_id, modelo_identificador, comercial, naturalidad, fallos_criticos, created_at").order("created_at", { ascending: false }).limit(300),
+  // 19/12 · El filtro por bots del rubro va en la consulta, antes del límite (auditoría de Codex del 12/12):
+  // los resultados recientes de otro perfil ya no vacían el historial de este.
+  const [res, comp] = await Promise.all([
+    resultadosEvaluacionDelRubro(s, sp.p.rubroId, 100).then(
+      (filas) => ({ ok: true as const, filas }),
+      (err: unknown) => ({ ok: false as const, err }),
+    ),
     s.from("model_comparisons").select("*").eq("rubro_id", sp.p.rubroId).order("created_at", { ascending: false }).limit(10),
   ]);
-  const claves = clavesDelRubro((agentes ?? []) as any[], sp.p.rubroId);
+  if (!res.ok) {
+    console.error("[agentes/evaluacion] Lectura fallida:", res.err instanceof LecturaEvaluacionError ? res.err.causa : res.err);
+    return NextResponse.json({ error: "No se pudieron leer los resultados de evaluación." }, { status: 500 });
+  }
   // Sin la migración 0675 no hay columna rubro_id: no se muestran comparaciones antes que mostrar las de otro rubro.
-  const comparaciones = comp.error && faltaColumna(comp.error) ? [] : comp.data ?? [];
-  return NextResponse.json({ umbrales: UMBRALES_PROPUESTOS, resultados: filasDeClaves((resultados ?? []) as any[], claves).slice(0, 100), comparaciones });
+  // Cualquier otra falla de lectura es un error, no una lista vacía.
+  if (comp.error && !faltaColumna(comp.error)) {
+    console.error("[agentes/evaluacion] Lectura de comparaciones fallida:", comp.error);
+    return NextResponse.json({ error: "No se pudieron leer las comparaciones de modelos." }, { status: 500 });
+  }
+  const comparaciones = comp.error ? [] : comp.data ?? [];
+  return NextResponse.json({ umbrales: UMBRALES_PROPUESTOS, resultados: res.filas, comparaciones });
 }
 
 export async function POST(request: Request) {
