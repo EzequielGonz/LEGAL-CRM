@@ -10,6 +10,7 @@ import { QueSignifica } from "@/components/ui/que-significa";
 import { significaCifraHoy } from "@/lib/didactico";
 import type { SlugPerfil } from "@/lib/marca";
 import type { FilaDecidir, Franja } from "@/lib/hoy/resumen-hoy";
+import type { AvisoPidenPersona } from "@/lib/hoy/piden-persona";
 
 /**
  * «Hoy» compacto (05/12, plan A7 + B2). Reemplaza al bento del 22/11 (archivado en src/archivo/inicio/).
@@ -30,6 +31,8 @@ export interface DatosHoyBento {
   slug: SlugPerfil;
   saludo: string;
   frases: [string, string?];
+  /** 19/12 (auditoría, prioridad 5): aviso destacado «Piden hablar con alguien». null = nadie lo pidió. */
+  pidenPersona?: AvisoPidenPersona | null;
   decidir: FilaDecidir[];
   recordatorios: RecordatorioDeHoy[] | null;
   /** 11/12: la tabla de recordatorios todavía no existe (falta aplicar la 0680). No es «faltan cifras». */
@@ -86,6 +89,8 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
           {d.frases[1] ? <span> {d.frases[1]}</span> : null}
         </p>
       </header>
+
+      {d.pidenPersona ? <AvisoPiden aviso={d.pidenPersona} /> : null}
 
       <section id="hoy-decidir" aria-labelledby="hoy-decidir-t" className="scroll-mt-24" style={{ display: "grid" }}>
         <Tarjeta titulo={<span id="hoy-decidir-t">Para decidir</span>} nivelTitulo={2}>
@@ -161,6 +166,29 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
         </VerMas>
       </section>
     </div>
+  );
+}
+
+/**
+ * 19/12 (auditoría, prioridad 5): cuántas personas pidieron hablar con alguien del equipo, arriba de «Para decidir».
+ * Formato único de avisos (guía §3): marca + una línea + una acción. La cifra es lo que se ve primero. Ya están
+ * dentro de «Responder a N»: el aviso las destaca, no las suma.
+ */
+function AvisoPiden({ aviso }: { aviso: AvisoPidenPersona }) {
+  return (
+    <section className="hy-piden" role="status" aria-labelledby="hoy-piden-t">
+      <span className="hy-piden__cifra" aria-hidden="true">
+        {aviso.cifra.toLocaleString("es-AR")}
+      </span>
+      <p className="hy-piden__texto">
+        <strong id="hoy-piden-t">{aviso.titulo}</strong>
+        <span>{aviso.detalle}</span>
+      </p>
+      <Boton href={aviso.href} variante="secundario">
+        {aviso.boton}
+        <span className="sr-only"> · {aviso.titulo}</span>
+      </Boton>
+    </section>
   );
 }
 

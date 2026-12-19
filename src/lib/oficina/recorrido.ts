@@ -268,7 +268,7 @@ export function respuestaAgente(a: AgenteChat, p: Pregunta): string {
     if (a.estado === "en_cola") return "Todavía no empecé: está en cola.";
     return "No tengo nada pendiente.";
   }
-  if (a.estado === "listo") return "Que lo revises en «Para tu OK». Después, lo que me pidas.";
+  if (a.estado === "listo") return "Que se revise: si necesita tu decisión, está en «Para tu OK». Después, lo que me pidas.";
   if (a.estado === "trabajando") return "Terminar esto, pasarlo al Cerebro y esperar lo próximo.";
   return `Lo que me dejes. Escribime abajo y lo mando a la mesa de entrada de ${sector}.`;
 }

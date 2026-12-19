@@ -71,7 +71,7 @@ export default async function ConversationPage(
       ficha={
         // 15/11: la ficha llega aparte; el hilo se muestra sin esperarla.
         <Suspense fallback={null}>
-          <FichaSection contactId={contact.id} compact fullHref={fichaDe(contact.id, contact.area)} />
+          <FichaSection contactId={contact.id} chatAbierto={conversation.id} compact fullHref={fichaDe(contact.id, contact.area)} />
         </Suspense>
       }
     />

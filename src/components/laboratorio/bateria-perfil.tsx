@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { SlugPerfil } from "@/lib/marca";
 import {
   GUIA_VACIA,
@@ -13,6 +13,7 @@ import {
   type GuiaAbordaje,
   type ResultadoBateria,
 } from "@/lib/laboratorio/bateria";
+import { crearTurnos, vigilar } from "@/lib/laboratorio/sondeo";
 import type { PedidoConfirmacion } from "./confirmar";
 
 /**
@@ -41,10 +42,11 @@ interface DatosBateria {
   ultimaAplicacion: { id: string; version: number; aplicadaAt: string; por: string } | null;
 }
 
-async function pedirLab<T = any>(cuerpo?: Record<string, unknown>, query?: string): Promise<T> {
+async function pedirLab<T = any>(cuerpo?: Record<string, unknown>, query?: string, senal?: AbortSignal): Promise<T> {
   const r = await fetch(`/api/perfiles/laboratorio${query ?? ""}`, {
     method: cuerpo ? "POST" : "GET",
     cache: "no-store",
+    signal: senal,
     headers: cuerpo ? { "Content-Type": "application/json" } : undefined,
     body: cuerpo ? JSON.stringify(cuerpo) : undefined,
   });
@@ -69,31 +71,38 @@ export function BateriaPerfil({ perfil, nombre, pedir, version }: { perfil: Slug
   const [abierta, setAbierta] = useState<string | null>(null);
   const [creando, setCreando] = useState(false);
 
+  // Solo la última carga escribe: si cambia el perfil, la respuesta del anterior se descarta (auditoría 12/12).
+  const turnos = useRef(crearTurnos()).current;
+  useEffect(() => () => turnos.anular(), [turnos]);
   const cargar = useCallback(async () => {
+    const turno = turnos.nuevo();
     try {
-      setDatos(await pedirLab<DatosBateria>(undefined, `?vista=bateria&perfil=${perfil}`));
+      const d = await pedirLab<DatosBateria>(undefined, `?vista=bateria&perfil=${perfil}`);
+      if (!turno.vigente()) return;
+      setDatos(d);
       setError(null);
     } catch (e) {
-      setError((e as Error).message);
+      if (turno.vigente()) setError((e as Error).message);
     }
-  }, [perfil]);
+  }, [perfil, turnos]);
   useEffect(() => { cargar(); }, [cargar, version]);
 
-  // Mientras corre una batería, se mira cada 5 s hasta que termina.
+  // Mientras corre una batería, se mira cada 5 s hasta que termina. La próxima consulta sale recién cuando
+  // vuelve la anterior, y al cambiar de perfil o de simulación se corta la pendiente y se descarta lo que vuelva.
   const enCurso = datos?.enCurso?.id ?? null;
   useEffect(() => {
     if (!enCurso) return;
-    const t = window.setInterval(async () => {
-      try {
-        const { simulacion } = await pedirLab<{ simulacion: { estado: string } }>(undefined, `?vista=simulacion&perfil=${perfil}&id=${enCurso}`);
-        if (simulacion.estado !== "procesando") {
-          window.clearInterval(t);
-          cargar();
-          setAbierta(enCurso);
-        }
-      } catch { /* se reintenta en la próxima vuelta */ }
-    }, 5000);
-    return () => window.clearInterval(t);
+    return vigilar({
+      cadaMs: 5000,
+      consultar: async (senal) => {
+        const { simulacion } = await pedirLab<{ simulacion: { estado: string } }>(undefined, `?vista=simulacion&perfil=${perfil}&id=${enCurso}`, senal);
+        return simulacion.estado !== "procesando" ? "terminar" : "seguir";
+      },
+      alTerminar: () => {
+        cargar();
+        setAbierta(enCurso);
+      },
+    });
   }, [enCurso, perfil, cargar]);
 
   const est = datos?.plan.estimacion;

@@ -5,6 +5,7 @@ import { type MarcaTarjeta } from "@/components/perfiles/perfil-selector";
 import { SelectorPerfilesPC } from "@/components/perfiles/selector-pc";
 import { AccesosCentrales } from "@/components/perfiles/accesos-centrales";
 import "@/components/perfiles/accesos-centrales.css";
+import { CentroTrabajo } from "@/components/perfiles/centro-trabajo";
 import { MarcaPanel } from "@/components/ui/marca-panel";
 import { leerRubrosActivos, loadPerfiles, type RubroRow } from "@/lib/perfiles-stats";
 import { AREAS_DE_PERFIL, resumenCifrasConMemoria, type ResumenCifras } from "@/lib/cartera-servidor";
@@ -61,25 +62,29 @@ export default async function PerfilesPage(props: { searchParams: Promise<{ next
           </div>
           <p className="escena-gris mt-2 text-sm">Lo pendiente de cada perfil, la semana y la última base. Elegí uno para entrar al panel.</p>
         </div>
-        {destino ? (
-          <nav aria-label="Elegí el perfil para seguir" className="d-tarjeta mx-auto mb-8 max-w-3xl">
-            <p className="text-sm text-slate-700">
-              Para abrir <strong className="text-slate-950">{destino.split("?")[0]}</strong> elegí con qué perfil:
-            </p>
-            <ul className="mt-3 flex flex-wrap gap-2">
-              {SLUGS_PERFIL.map((s) => (
-                <li key={s}>
-                  <Link href={destinoConPerfil(destino, s)} className="btn-suave-sm">
-                    {tarjetas[s]?.nombre ?? marcaDe(s).nombre}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        ) : null}
-        <Suspense fallback={<EsqueletoTarjetas cantidad={rubros.length} />}>
-          <TarjetasPerfiles rubros={rubros} marcas={tarjetas} />
-        </Suspense>
+        {/* 19/12 (rescate de Codex): «Mi trabajo» (las tarjetas), «Con IA» (memoria y mapa de Graphify, con
+            borrador editable para Jarvis, Claude o la Oficina) y «Empresa». Siempre de a un negocio. */}
+        <CentroTrabajo nombres={Object.fromEntries(rubros.map((r) => [r.slug, tarjetas[r.slug as SlugPerfil]?.nombre ?? r.name]))}>
+          {destino ? (
+            <nav aria-label="Elegí el perfil para seguir" className="d-tarjeta mx-auto mb-8 max-w-3xl">
+              <p className="text-sm text-slate-700">
+                Para abrir <strong className="text-slate-950">{destino.split("?")[0]}</strong> elegí con qué perfil:
+              </p>
+              <ul className="mt-3 flex flex-wrap gap-2">
+                {SLUGS_PERFIL.map((s) => (
+                  <li key={s}>
+                    <Link href={destinoConPerfil(destino, s)} className="btn-suave-sm">
+                      {tarjetas[s]?.nombre ?? marcaDe(s).nombre}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ) : null}
+          <Suspense fallback={<EsqueletoTarjetas cantidad={rubros.length} />}>
+            <TarjetasPerfiles rubros={rubros} marcas={tarjetas} />
+          </Suspense>
+        </CentroTrabajo>
         {/* 22/11: el asistente general vive en /asistente (Jarvis) y el laboratorio de bots en /laboratorio; nada se borró. */}
         <div className="mt-12 flex items-center justify-center gap-6 text-sm">
           <LogoutButton className="escena-gris" />

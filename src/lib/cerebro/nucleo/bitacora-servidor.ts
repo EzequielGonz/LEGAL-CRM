@@ -7,7 +7,7 @@ import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RUBRO_IDS } from "@/lib/rubros";
 import type { SlugPerfil } from "@/lib/marca";
-import { AVISO_SIN_BITACORA, faltaLaTabla, validarAnotacion, type AnotacionCerebro, type EntradaBitacora } from "./bitacora";
+import { AVISO_SIN_BITACORA, esAnotacionRepetida, faltaLaTabla, validarAnotacion, type AnotacionCerebro, type EntradaBitacora } from "./bitacora";
 
 const COLUMNAS = "id, pieza, rol, rubro_id, que_hizo, que_aprendio, pendiente, referencia, created_at";
 const ESPERA_MS = 3_000;
@@ -25,13 +25,15 @@ function conTiempo<T>(p: PromiseLike<T>, ms = ESPERA_MS): Promise<T> {
 
 /**
  * Anota en la bitácora común. Devuelve `{ ok: false, aviso }` si la anotación no es válida o la
- * tabla no está; nunca tira error.
+ * tabla no está; nunca tira error. Si la base ya tenía esa misma referencia única (índice de la
+ * migración 0716), no anota otra vez y devuelve `{ ok: true, repetida: true }`.
  */
-export async function anotarEnCerebro(a: AnotacionCerebro): Promise<{ ok: true } | { ok: false; aviso: string }> {
+export async function anotarEnCerebro(a: AnotacionCerebro): Promise<{ ok: true; repetida?: boolean } | { ok: false; aviso: string }> {
   const v = validarAnotacion(a);
   if (!v.ok) return { ok: false, aviso: v.error };
   try {
     const { error } = await conTiempo(createAdminClient().from("cerebro_bitacora" as any).insert(v.fila as any));
+    if (error && esAnotacionRepetida(error)) return { ok: true, repetida: true };
     if (error) {
       const aviso = faltaLaTabla(error) ? AVISO_SIN_BITACORA : `No se pudo anotar en la bitácora: ${error.message}`;
       avisarUnaVez(aviso);

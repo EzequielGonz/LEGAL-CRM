@@ -11,7 +11,8 @@ import { textoBusquedaSeguro } from "@/lib/busqueda";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { rubroIdDe } from "@/lib/indicadores";
 import { leerQuienesEsperan } from "@/lib/cifras/servidor";
-import { sinChat } from "@/lib/cifras";
+import { sinChat, soloPidieronPersona, type PersonaQueEspera } from "@/lib/cifras";
+import { esVistaDeLaListaUnica } from "@/lib/inbox/vista-inicial";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { conTope } from "@/lib/cifras/memoria";
 import { totalSinConteo } from "@/lib/inbox/total";
@@ -64,7 +65,9 @@ export async function GET(request: Request) {
   const contactsSel = q || base ? "contacts!inner(full_name, phone, imported_base_id, qualification_data)" : "contacts(full_name, phone, imported_base_id, qualification_data)";
   const channelsSel = canal ? "channels!inner(type)" : "channels(type)";
   // 13/11: «esperan» y «tomados» miran el estado real del chat (igual que Hoy y la ficha), no la etiqueta de la oportunidad.
-  const porChat = atencion === "esperan" || atencion === "tomados";
+  // 19/12: «piden_persona» (la parte de «esperan» que pidió una persona) también sale de la lista única.
+  const listaUnica = esVistaDeLaListaUnica(atencion);
+  const porChat = listaUnica || atencion === "tomados";
   const oppInner = (atencion && atencion !== "detenidos" && !porChat) || !!respuesta;
   const oppSel = `opportunities${oppInner ? "!inner" : ""}(attention_state, capture_state, contact_state, attention_reason, attention_category)`;
 
@@ -79,11 +82,14 @@ export async function GET(request: Request) {
     // Vista secundaria (Etapa 3): conversaciones de contactos con detención vigente.
     const { data: det } = await supabase.from("contact_detentions").select("contact_id").eq("status", "vigente").not("contact_id", "is", null).limit(2000);
     soloContactos = Array.from(new Set((det ?? []).map((d: any) => d.contact_id as string)));
-  } else if (atencion === "esperan") {
+  } else if (listaUnica) {
     // 05/12 · cifras únicas: la misma lista que «Esperan respuesta» en Hoy, Resumen, Perfiles y Activos
     // (te escribieron o pidieron una persona, sin repetir y sin descartes). Antes este filtro sumaba otra cosa.
+    // 19/12 (auditoría, prioridad 5): «piden_persona» es la parte que pidió hablar con alguien, la misma que
+    // cuenta el aviso «Piden hablar con alguien» de Hoy. La lectura es la del rubro del perfil activo.
     const rubroId = rubroIdDe(perfil);
-    const { lista } = rubroId ? await leerQuienesEsperan(rubroId, areasPerfil) : { lista: [] as { conversationId: string | null }[] };
+    const { lista: todos } = rubroId ? await leerQuienesEsperan(rubroId, areasPerfil) : { lista: [] as PersonaQueEspera[] };
+    const lista = atencion === "piden_persona" ? soloPidieronPersona(todos) : todos;
     // 06/12 (revisión): quienes pidieron una persona sin chat entran en la cifra pero no en esta lista de chats;
     // se devuelve cuántos son para que la pantalla lo avise con un enlace a la lista completa.
     esperanSinChat = sinChat(lista);
@@ -114,7 +120,7 @@ export async function GET(request: Request) {
     if (soloContactos) query = soloContactos.length ? query.in("contact_id", soloContactos) : query.eq("id", NINGUNO);
     else if (soloChats) query = soloChats.length ? query.in("id", soloChats) : query.eq("id", NINGUNO);
     else if (atencion === "tomados") query = query.eq("ai_enabled", false);
-    else if (atencion && atencion !== "detenidos" && atencion !== "esperan") query = query.eq("opportunities.attention_state", atencion);
+    else if (atencion && atencion !== "detenidos" && !listaUnica) query = query.eq("opportunities.attention_state", atencion);
     // Nombre, teléfono y valores de las columnas importadas de sus bases (0204).
     if (q) query = query.or(`full_name.ilike.%${q}%,phone.ilike.%${q}%,base_text.ilike.%${q}%`, { referencedTable: "contacts" });
     return query;
@@ -167,7 +173,7 @@ export async function GET(request: Request) {
     page,
     pageSize: PAGE_SIZE,
     total: sinTotal ? null : contadas ?? totalSinConteo(page, PAGE_SIZE, rows.length),
-    ...(atencion === "esperan" ? { esperanSinChat } : {}),
+    ...(listaUnica ? { esperanSinChat } : {}),
     items: rows.map((r) => {
       const opp = Array.isArray(r.opportunities) ? r.opportunities[0] : r.opportunities;
       const lm = lastById.get(r.id);

@@ -308,14 +308,14 @@ export function BaseRowsTable({
         <table className="w-full text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase text-slate-500">
             <tr>
-              <th className="px-4 py-3">
+              <th scope="col" className="px-4 py-3">
                 <span className="sr-only">Elegir</span>
               </th>
-              <th className="px-4 py-3">Fila</th>
-              <th className="px-4 py-3">Nombre</th>
-              <th className="px-4 py-3">Teléfono</th>
-              <th className="px-4 py-3">Resultado</th>
-              <th className="px-4 py-3">Marcas</th>
+              <th scope="col" className="px-4 py-3">Fila</th>
+              <th scope="col" className="px-4 py-3">Nombre</th>
+              <th scope="col" className="px-4 py-3">Teléfono</th>
+              <th scope="col" className="px-4 py-3">Resultado</th>
+              <th scope="col" className="px-4 py-3">Marcas</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
