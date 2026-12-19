@@ -7,8 +7,12 @@ import type { ErrorBase } from "@/lib/base/resultado";
  * reencolar lo ya pagado). `hacer` arma la consulta de nuevo en cada intento, porque una consulta de
  * Supabase no se puede esperar dos veces.
  */
+const ESPERA_ENTRE_INTENTOS_MS = 400;
+
 export async function conReintento<R extends { error: ErrorBase }>(hacer: () => PromiseLike<R>): Promise<R> {
   const primero = await hacer();
   if (!primero.error) return primero;
+  // 19/12: una pausa corta para que los dos intentos no caigan dentro de la misma caída de la base.
+  await new Promise((r) => setTimeout(r, ESPERA_ENTRE_INTENTOS_MS));
   return await hacer();
 }

@@ -166,6 +166,41 @@ test("runNextScrapeJob: con 500 al marcar «listo» no devuelve éxito y la bús
   );
 });
 
+test("runNextScrapeJob: si Outscraper ya trajo lugares y falla el alta de la base, no vuelve a «pendiente» (no se paga dos veces)", async (t) => {
+  silenciarRegistro(t);
+  const { pedidos } = fetchFalso(
+    t,
+    [
+      { tabla: "marketing_scrape_jobs", metodo: "GET", filas: [{ id: "job-1", rubro: "peluquerías", zona: "Zona A", cantidad: 5, attempts: 0 }] },
+      { tabla: "marketing_scrape_jobs", metodo: "PATCH", cuando: (p) => cuerpo(p).status === "ejecutando", filas: [{ id: "job-1" }] },
+      { tabla: "marketing_scrape_jobs", metodo: "PATCH", cuando: (p) => cuerpo(p).status === "error", filas: [{ id: "job-1" }] },
+      { tabla: "imported_bases", metodo: "POST", falla: {} },
+    ],
+    {
+      externo: () => Response.json({ status: "Success", data: [[{ name: "Negocio de prueba", place_id: "lugar-1" }]] }),
+      entorno: { OUTSCRAPER_API_KEY: "valor-de-prueba" },
+    }
+  );
+
+  const r = await runNextScrapeJob();
+
+  assert.equal(pedidos.filter(esOutscraper).length, 1, "una sola llamada a Outscraper");
+  assert.match(r, /error en/);
+  const parches = patchDe(pedidos, "marketing_scrape_jobs");
+  assert.equal(parches.some((p) => cuerpo(p).status === "pendiente"), false, "ningún PATCH vuelve a «pendiente»");
+  assert.equal(parches.some((p) => cuerpo(p).status === "error"), true, "queda en error visible");
+});
+
+test("crearExtraccion: si falla la lectura de los topes (system_settings) no se crea nada", async (t) => {
+  silenciarRegistro(t);
+  const { pedidos } = fetchFalso(t, [{ tabla: "system_settings", falla: {} }], { entorno: { OUTSCRAPER_API_KEY: "valor-de-prueba" } });
+  await assert.rejects(
+    crearExtraccion({ tipo: "peluquerías", zonas: ["Zona A"], cantidad: 10, nombre: "Base de prueba" }),
+    (e: unknown) => e instanceof FallaDeBase
+  );
+  assert.equal(pedidos.filter((p) => p.metodo === "POST").length, 0, "ningún POST");
+});
+
 test("hasRunnableScrapeJob: con las dos colas leídas y una búsqueda pendiente corre (control)", async (t) => {
   silenciarRegistro(t);
   // Control: con las dos colas leídas y una búsqueda pendiente, corre.

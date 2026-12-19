@@ -26,8 +26,11 @@ export class ExtraccionError extends Error {
 const ahora = () => new Date().toISOString();
 const STALE_MIN = 5;
 
-export async function leerLimites(): Promise<LimitesOutscraper> {
-  const { data } = await createAdminClient().from("system_settings").select("value").eq("key", "limites_outscraper").maybeSingle();
+export async function leerLimites(opciones: { estricto?: boolean } = {}): Promise<LimitesOutscraper> {
+  const res = await createAdminClient().from("system_settings").select("value").eq("key", "limites_outscraper").maybeSingle();
+  // 19/12: al crear una extracción (gasta plata) una falla de la base no puede caer en los topes por defecto,
+  // más altos que los del dueño: lanza FallaDeBase. Para mostrar el panel sigue usando los valores por defecto.
+  const data = opciones.estricto ? exigir(res, "topes de extracción (limites_outscraper)") : res.data;
   const v = ((data as any)?.value ?? {}) as Partial<LimitesOutscraper>;
   return {
     por_extraccion: Number.isFinite(v.por_extraccion) && (v.por_extraccion as number) > 0 ? (v.por_extraccion as number) : 500,
@@ -56,7 +59,7 @@ export async function usadosHoy(): Promise<number> {
 
 export async function crearExtraccion(input: { tipo: string; zonas: string[]; cantidad: number; nombre: string; actor?: string }) {
   if (!(process.env.OUTSCRAPER_API_KEY ?? "").trim()) throw new ExtraccionError("Falta OUTSCRAPER_API_KEY en Vercel: sin esa clave no se puede extraer.", 409);
-  const limites = await leerLimites();
+  const limites = await leerLimites({ estricto: true });
   const errores = validarExtraccion(input, limites, await usadosHoy());
   if (errores.length) throw new ExtraccionError(errores.join(" "), 400);
   const zonas = zonasDeExtraccion(input.zonas);

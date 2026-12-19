@@ -98,11 +98,14 @@ export async function runNextScrapeJob(): Promise<string> {
     .maybeSingle();
   if (!claimed) return "otra ejecución tomó la búsqueda";
 
+  // 19/12: se vuelve verdadero apenas Outscraper contesta (ya cobró). Desde ahí una falla nunca reencola.
+  let pagada = false;
   try {
     const places = await searchGooglePlaces({
       query: `${next.rubro} en ${next.zona}`,
       maxResults: next.cantidad,
     });
+    pagada = true;
 
     const summary =
       places.length > 0
@@ -134,7 +137,9 @@ export async function runNextScrapeJob(): Promise<string> {
     return `${next.rubro} en ${next.zona}: ${summary.creados} negocios nuevos`;
   } catch (err: any) {
     const message = String(err?.message ?? err).slice(0, 500);
-    const finalFailure = next.attempts + 1 >= MAX_ATTEMPTS;
+    // Con la búsqueda ya pagada (falló el alta de la base o de los contactos) no se reencola: error visible.
+    const finalFailure = pagada || next.attempts + 1 >= MAX_ATTEMPTS;
+    if (pagada) console.error(`[marketing] La búsqueda ${next.id} ya se pagó y falló al importar: queda en error, no se repite (${message})`);
     // 19/12: nunca lanza acá (saldría de runNextScrapeJob). Si sigue fallando, queda «ejecutando» con la marca
     // y el recuperador la cierra en error visible.
     await anotar(
