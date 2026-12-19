@@ -423,7 +423,10 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
       // 22/11: si falló el modelo por algo pasajero (tiempo agotado, 429, 5xx), el turno se libera
       // para el próximo latido (hasta MAX_INTENTOS_RECONTACTO). Una falla del envío nunca se reintenta.
       const intentos = Number(ultimo.metadata?.recontacto_intentos ?? 0);
-      if (fase === "modelo" && destinoTrasFallaDelModelo(esFallaTransitoria(err), intentos) === "liberar") {
+      // 19/12: una falla de la base antes del modelo (agente, campaña) también es pasajera: se libera el turno
+      // con el mismo tope de intentos, en vez de marcarlo «error» para siempre con la ventana de 24 h abierta.
+      const pasajera = fase === "modelo" ? esFallaTransitoria(err) : fase === "antes" && esFallaDeBase(err);
+      if ((fase === "modelo" || fase === "antes") && destinoTrasFallaDelModelo(pasajera, intentos) === "liberar") {
         // 19/12: no se lanza (cortaría el lazo). Se reintenta una vez; si sigue fallando, el turno queda
         // «en_curso» (no se reintenta solo) y queda el id en el registro del servidor.
         const liberar = () =>
@@ -435,7 +438,7 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
           );
         r.errores++;
         if ((await liberar()) || (await liberar())) {
-          console.error(`[recontacto] ${c.id}: el modelo no respondió; se reintenta en el próximo latido.`);
+          console.error(`[recontacto] ${c.id}: no se pudo completar (modelo o base); se reintenta en el próximo latido.`);
         } else {
           console.error(`[recontacto] ${c.id}: no se pudo liberar el turno del mensaje ${ultimo.id}; queda «en_curso» y no se reintenta solo.`);
         }

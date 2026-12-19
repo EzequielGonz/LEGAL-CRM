@@ -87,17 +87,32 @@ const fila = {
 } as unknown as FilaCandidata;
 const decision = { caer: true, motivo: "sin respuesta", regla: "prueba" } as any;
 
-test("aplicarCaida: si falla la cancelación de followup_tasks, lanza y no deja el evento de la caída", async () => {
+test("aplicarCaida: si falla la cancelación (también el reintento), devuelve la oportunidad a su estado y lanza", async () => {
   const s = clienteFalso([
-    { tabla: "opportunities", responde: { data: { id: "opp-1" } } },
+    { tabla: "opportunities", metodo: "update", veces: 1, responde: { data: { id: "opp-1" } } },
+    { tabla: "opportunities", metodo: "update", responde: { data: null } },
     { tabla: "followup_tasks", responde: falla() },
   ]);
   await assert.rejects(aplicarCaida(s, fila, decision, ahora), (err) => err instanceof FallaDeBase);
+  assert.equal(s.llamadas.filter((l) => l.tabla === "followup_tasks").length, 2, "la cancelación se reintenta una vez");
+  const cambios = s.llamadas.filter((l) => l.tabla === "opportunities" && l.metodo === "update");
+  assert.equal(cambios.length, 2, "se pasó a Caídos y se devolvió");
+  assert.equal((cambios[1].args[0] as any).followup_state, "programado", "la oportunidad no queda en Caídos con la tarea viva");
   assert.equal(
     s.llamadas.some((l) => l.tabla === "opportunity_events"),
     false,
     "no se registra la caída como hecha con el seguimiento todavía programado"
   );
+});
+
+test("aplicarCaida: si la cancelación falla una vez y el reintento anda, devuelve true", async (t) => {
+  const s = clienteFalso([
+    { tabla: "opportunities", responde: { data: { id: "opp-1" } } },
+    { tabla: "followup_tasks", veces: 1, responde: falla() },
+    { tabla: "followup_tasks", responde: { data: null } },
+  ]);
+  fetchFalso(t);
+  assert.equal(await aplicarCaida(s, fila, decision, ahora), true);
 });
 
 test("aplicarCaida: si la cancelación anda, devuelve true (control)", async (t) => {
@@ -111,7 +126,7 @@ test("aplicarCaida: si la cancelación anda, devuelve true (control)", async (t)
 
 // ---------------------------------------------------------------- criterio del seguimiento
 
-test("consultarCriterio: con 500 en contacts devuelve null y no llama a Gemini", async (t) => {
+test("consultarCriterio: con 500 en contacts lanza FallaDeBase y no llama a Gemini", async (t) => {
   const anotado = silenciarRegistro(t);
   entorno(t, "GEMINI_API_KEY", "valor-de-prueba");
   const externos: string[] = [];
@@ -126,13 +141,12 @@ test("consultarCriterio: con 500 en contacts devuelve null y no llama a Gemini",
     { tabla: "contacts", responde: falla() },
     { tabla: "messages", responde: { data: [{ id: "m1", direction: "entrante", body: "hola", created_at: ahora.toISOString() }] } },
   ]);
-  const r = await consultarCriterio({ conversationId: "conv-1", area: "coberturas_medicas", contactId: "contacto-1", paso: 2, textoLibre: true, ahora }, s);
-  assert.equal(r, null);
+  await assert.rejects(consultarCriterio({ conversationId: "conv-1", area: "coberturas_medicas", contactId: "contacto-1", paso: 2, textoLibre: true, ahora }, s), (err) => err instanceof FallaDeBase);
   assert.deepEqual(externos, [], "no hubo pedidos a Gemini");
   assert.ok(anotado.some((l) => l.includes("conv-1")), "la falla queda en el registro del servidor");
 });
 
-test("consultarCriterio: con 500 en la última campaña devuelve null y no llama a Gemini", async (t) => {
+test("consultarCriterio: con 500 en la última campaña lanza FallaDeBase y no llama a Gemini", async (t) => {
   const anotado = silenciarRegistro(t);
   entorno(t, "GEMINI_API_KEY", "valor-de-prueba");
   const externos: string[] = [];
@@ -148,10 +162,24 @@ test("consultarCriterio: con 500 en la última campaña devuelve null y no llama
     { tabla: "messages", responde: { data: [{ id: "m1", direction: "entrante", body: "hola", created_at: ahora.toISOString() }] } },
     { tabla: "campaign_contacts", responde: falla() },
   ]);
-  const r = await consultarCriterio({ conversationId: "conv-2", area: "coberturas_medicas", contactId: "contacto-1", paso: 2, textoLibre: true, ahora }, s);
-  assert.equal(r, null);
+  await assert.rejects(consultarCriterio({ conversationId: "conv-2", area: "coberturas_medicas", contactId: "contacto-1", paso: 2, textoLibre: true, ahora }, s), (err) => err instanceof FallaDeBase);
   assert.deepEqual(externos, []);
   assert.ok(anotado.some((l) => l.includes("conv-2")), "la falla queda en el registro del servidor");
+});
+
+test("consultarCriterio: con 500 en los mensajes o en el agente lanza FallaDeBase y no llama a Gemini", async (t) => {
+  silenciarRegistro(t);
+  entorno(t, "GEMINI_API_KEY", "valor-de-prueba");
+  fetchFalso(t, [], { externo: () => { throw new Error("no debería llamarse a un servicio externo"); } });
+  const d = { conversationId: "conv-3", area: "coberturas_medicas" as const, contactId: "contacto-1", paso: 2 as const, textoLibre: true, ahora };
+  const sinMensajes = clienteFalso([
+    { tabla: "ai_agents", responde: { data: { area: "coberturas_medicas", active: true } } },
+    { tabla: "contacts", responde: { data: { id: "contacto-1" } } },
+    { tabla: "messages", responde: falla() },
+  ]);
+  await assert.rejects(consultarCriterio(d, sinMensajes), (err) => err instanceof FallaDeBase);
+  const sinAgente = clienteFalso([{ tabla: "ai_agents", responde: falla() }]);
+  await assert.rejects(consultarCriterio(d, sinAgente), (err) => err instanceof FallaDeBase);
 });
 
 // ---------------------------------------------------------------- asignación automática de plantillas

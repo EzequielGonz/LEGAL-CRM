@@ -70,13 +70,28 @@ export async function aplicarCaida(supabase: Db, f: FilaCandidata, decision: Ext
   if (error) throw new Error(`No se pudo pasar a Caídos: ${error.message}`);
   if (!cambiada) return false;
   if (f.tarea_id) {
-    // 19/12 (plan de errores, T4): si no se pudo cancelar la tarea, lanza. La caída no se cuenta como hecha
-    // con el seguimiento todavía programado; el llamador lo registra.
-    const cancelada = await (supabase.from("followup_tasks") as any)
-      .update({ status: "cancelada", status_reason: texto, resolved_at: ahora.toISOString(), resolved_by: actor, updated_at: ahora.toISOString() })
-      .eq("id", f.tarea_id)
-      .in("status", ["programada", "conflicto", "pendiente"]);
-    exigir({ data: null, error: cancelada.error }, `cancelar la tarea de seguimiento de la oportunidad ${f.opportunity_id}`);
+    // 19/12 (plan de errores, T4): la caída no puede quedar hecha con el seguimiento todavía programado.
+    // Se reintenta la cancelación una vez; si sigue fallando, se devuelve la oportunidad a su estado (así vuelve a
+    // ser candidata en el próximo latido) y se lanza. Si ni eso se puede, queda el evento con la tarea sin cancelar.
+    const cancelar = () =>
+      (supabase.from("followup_tasks") as any)
+        .update({ status: "cancelada", status_reason: texto, resolved_at: ahora.toISOString(), resolved_by: actor, updated_at: ahora.toISOString() })
+        .eq("id", f.tarea_id)
+        .in("status", ["programada", "conflicto", "pendiente"]);
+    let cancelada = await cancelar();
+    if (cancelada.error) cancelada = await cancelar();
+    if (cancelada.error) {
+      console.error(`[caidos] oportunidad ${f.opportunity_id}: no se pudo cancelar la tarea ${f.tarea_id}: ${cancelada.error.message ?? "error de la base"}`);
+      const { error: errRevertir } = await (supabase.from("opportunities") as any)
+        .update({ followup_state: f.followup_state, updated_at: ahora.toISOString() })
+        .eq("id", f.opportunity_id)
+        .eq("followup_state", "caido");
+      if (errRevertir) {
+        console.error(`[caidos] oportunidad ${f.opportunity_id}: tampoco se pudo devolver al estado anterior: ${errRevertir.message ?? "error de la base"}`);
+        await logOpportunityEvent({ opportunityId: f.opportunity_id, actor, dimension: "seguimiento", from: f.followup_state, to: "caido", reason: texto, detail: { regla: decision.regla, tarea_sin_cancelar: f.tarea_id } });
+      }
+      exigir({ data: null, error: cancelada.error }, `cancelar la tarea de seguimiento de la oportunidad ${f.opportunity_id}`);
+    }
   }
   await logOpportunityEvent({ opportunityId: f.opportunity_id, actor, dimension: "seguimiento", from: f.followup_state, to: "caido", reason: texto, detail: { regla: decision.regla } });
   return true;

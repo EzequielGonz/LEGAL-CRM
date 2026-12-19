@@ -627,7 +627,16 @@ async function processTaskWasender(
   }
   // 13/11: el bot decide si corresponde y, por Wasender, redacta el mensaje.
   // Si no pudo decidir, sale la plantilla de respaldo (la regla ya limita plazos y cantidad).
-  const criterio = await consultarCriterio({ conversationId: conversation.id, area: conversation.area, contactId: contact.id, paso: task.step, textoLibre: true, ahora: clock() }, supabase);
+  let criterio: Awaited<ReturnType<typeof consultarCriterio>>;
+  try {
+    criterio = await consultarCriterio({ conversationId: conversation.id, area: conversation.area, contactId: contact.id, paso: task.step, textoLibre: true, ahora: clock() }, supabase);
+  } catch (err) {
+    // 19/12 (T4): con la base fallando no se sabe si corresponde insistir: no sale nada y se vuelve a mirar.
+    if (!esFallaDeBase(err)) throw err;
+    const motivo = `No se pudo consultar el criterio del bot: ${DETALLE_SIN_LEER}.`;
+    await markPending(supabase, task, motivo);
+    return { taskId: id, action: "pendiente", detail: motivo };
+  }
   if (criterio && !criterio.escribir) return noInsistir(supabase, task, criterio.motivo);
   const texto =
     criterio?.texto ||
@@ -871,10 +880,19 @@ async function processTask(supabase: Db, task: any, now: Date, calendar: Contact
 
   // 13/11: el bot relee la conversación y decide si corresponde insistir. Por Meta
   // sale la plantilla aprobada; si el bot no pudo decidir, vale la regla de siempre.
-  const criterio = await consultarCriterio(
-    { conversationId: (conversation as any).id, area: (conversation as any).area as Area, contactId: contact.id, paso: task.step, textoLibre: false, ahora: clock() },
-    supabase
-  );
+  let criterio: Awaited<ReturnType<typeof consultarCriterio>>;
+  try {
+    criterio = await consultarCriterio(
+      { conversationId: (conversation as any).id, area: (conversation as any).area as Area, contactId: contact.id, paso: task.step, textoLibre: false, ahora: clock() },
+      supabase
+    );
+  } catch (err) {
+    // 19/12 (T4): con la base fallando no se sabe si corresponde insistir: no sale nada y se vuelve a mirar.
+    if (!esFallaDeBase(err)) throw err;
+    const motivo = `No se pudo consultar el criterio del bot: ${DETALLE_SIN_LEER}.`;
+    await updateTask(supabase, id, { status: "pendiente", status_reason: motivo, line_id: line.id, template_id: check.resolved.template.id, ...(porRecontacto ? reintentoDelRecontacto(task, clock()) : {}) });
+    return { taskId: id, action: "pendiente", detail: motivo };
+  }
   if (criterio && !criterio.escribir) return noInsistir(supabase, task, criterio.motivo);
 
   // 22/11: el tope de 3 automáticos sin respuesta se mira ANTES de reservar y de marcar el recontacto.

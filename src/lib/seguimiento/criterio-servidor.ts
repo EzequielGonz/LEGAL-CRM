@@ -5,7 +5,7 @@
  * corresponde insistir. Las reglas y el formato están en ./criterio (puras).
  *
  * Devuelve null si no se pudo decidir (agente apagado, sin clave, respuesta
- * ilegible, error del proveedor): en ese caso quien llama sigue con la regla
+ * ilegible, error del proveedor). Si falla la base, lanza `FallaDeBase`: en ese caso quien llama sigue con la regla
  * de siempre, que ya limita plazos y cantidad de contactos. Solo lee.
  *
  * 11/12 (auditoría B, C1): la llamada pasa por `llamarGemini` (tope de gasto
@@ -24,7 +24,7 @@ import { GUIA_CAPTACION_Y_CIERRE } from "@/lib/agentes/guia-cierre";
 import { buildSystemPrompt, criterioDelRubro } from "@/lib/ai-agent/prompt";
 import type { Area } from "@/lib/supabase/database.types";
 import { llamarGemini } from "@/lib/presupuesto/llamada";
-import { exigir } from "@/lib/base/resultado";
+import { esFallaDeBase, exigir } from "@/lib/base/resultado";
 import { instruccionSeguimiento, leerCriterio, type CriterioSeguimiento } from "./criterio";
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -59,7 +59,7 @@ export async function consultarCriterio(
   try {
     // 19/12 (plan de errores, T4): el contacto y su última campaña arman el prompt y el criterio. Si no se
     // pueden leer, lanza: el catch devuelve null y no se llama a Gemini con un contexto vacío.
-    const [{ data: agente }, listo, rContacto, { data: msgs }, rCampana] = await Promise.all([
+    const [rAgente, listo, rContacto, rMsgs, rCampana] = await Promise.all([
       supabase.from("ai_agents").select("*").eq("area", d.area).maybeSingle(),
       agentReadiness(d.area),
       supabase.from("contacts").select("*").eq("id", d.contactId).maybeSingle(),
@@ -77,6 +77,8 @@ export async function consultarCriterio(
         .limit(1)
         .maybeSingle(),
     ]);
+    const agente = exigir(rAgente, "leer el agente del seguimiento");
+    const msgs = exigir(rMsgs, "leer los mensajes del seguimiento");
     const contacto = exigir(rContacto, "leer el contacto del seguimiento");
     const ultimaCampana = exigir(rCampana, "leer la última campaña del contacto");
     if (!agente || !(agente as any).active || !listo.ready) return null;
@@ -119,6 +121,9 @@ export async function consultarCriterio(
     return criterio;
   } catch (err: any) {
     console.error(`[seguimiento] criterio ${d.conversationId}:`, err?.message ?? err);
+    // Una falla de la base no es una falla del modelo: se relanza para que el llamador deje la tarea pendiente
+    // en vez de mandar sin haber evaluado el criterio de «no insistir».
+    if (esFallaDeBase(err)) throw err;
     return null;
   }
 }
