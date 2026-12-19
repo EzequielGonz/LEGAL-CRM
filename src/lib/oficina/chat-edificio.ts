@@ -28,8 +28,8 @@ export function respuestaDelEdificio(a: AgenteEmpresa, p: Pregunta): string | nu
   const estado = estadoParaChat(a);
   if (p === "cuanto" && estado === "trabajando") {
     return a.estado === "revisando"
-      ? "Estoy revisando. Cuando termine, la entrega pasa a «Para tu OK»."
-      : "No llevo la cuenta en porcentaje. Cuando termine, la paso al Director para que la revise y después a «Para tu OK».";
+      ? "Estoy revisando. Cuando termine, la entrega pasa al comité o a tu OK, según lo que sea."
+      : "No llevo la cuenta en porcentaje. Cuando termine, la paso al Director para que la revise; si necesita tu decisión, te llega a «Para tu OK».";
   }
   const chat: AgenteChat = { nombre: a.nombre, rol: a.rol, estado, tarea: a.tarea, progreso: 0, area: a.area, motor: "" };
   return respuestaAgente(chat, p);

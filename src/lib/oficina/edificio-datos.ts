@@ -17,6 +17,7 @@
  */
 import { colasDeTareas, type Area, type TareaOficina } from "@/lib/oficina/reglas";
 import { SECTORES, puestosDeSector } from "@/lib/oficina/sectores";
+import { pendientesDelDueno } from "@/lib/oficina/panel";
 
 /** Pisos de arriba hacia abajo: Dirección arriba, Diseño y preferencias en la planta baja. */
 export const PISOS = ["direccion", "landing-seo", "panel", "redes", "cerebro", "diseno-preferencias"] as const;
@@ -86,7 +87,7 @@ export interface EstadoEmpresa {
   pisos: PisoEmpresa[];
   agentes: AgenteEmpresa[];
   gasto: GastoEmpresa;
-  /** Carpetas en la bandeja «Para tu OK» de Dirección. */
+  /** Carpetas en la bandeja «Para tu OK» de Dirección: lo que espera al dueño, sin los informes de la empresa. */
   paraTuOk: number;
   /** ISO de la última lectura. */
   actualizado: string;
@@ -295,7 +296,8 @@ export function estadoEmpresaDesdeTareas(tareas: TareaOficina[], gasto: GastoEmp
     pisos: PISOS.map((id) => PISOS_BASE[id]),
     agentes,
     gasto: gasto ?? { mesUsd: null, topeUsd: null },
-    paraTuOk: colas.ok.length,
+    // 19/12: solo lo que espera al dueño; los informes de la empresa los aprueba su comité.
+    paraTuOk: pendientesDelDueno(tareas).length,
     actualizado: ahora.toISOString(),
     origen: "tareas",
   };
