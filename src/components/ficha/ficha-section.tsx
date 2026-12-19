@@ -17,7 +17,9 @@ import { FUENTE_LABEL, esFuente } from "@/lib/fuente";
 import { estadoCorto, siguientePasoFicha } from "@/lib/inicio";
 import { atencionVisible } from "@/lib/definiciones/estado-chat";
 import { fuenteDe, origenEnPalabras } from "@/lib/resultados";
-import { enlaceConversacion } from "@/lib/cartera";
+import { cuandoCorto, enlaceConversacion } from "@/lib/cartera";
+import { responsablesDeCaptacion } from "@/lib/captacion/lista";
+import { responsableDeCierre } from "@/lib/inbox/atencion";
 import { esSlugPerfil } from "@/lib/marca";
 import { decidirComposicion } from "@/lib/chat/reapertura";
 import { decidirLineaArchivada } from "@/lib/juridico/linea-unica";
@@ -82,14 +84,18 @@ export async function FichaSection({
   ]);
   if (!contact) return null;
 
-  const { data: events } = opp
-    ? await supabase
-        .from("opportunity_events")
-        .select("id, at, actor, dimension, from_value, to_value, reason")
-        .eq("opportunity_id", opp.id)
-        .order("at", { ascending: false })
-        .limit(compact ? 8 : 30)
-    : { data: [] as any[] };
+  // 19/12: junto con el historial, quién cerró la captación (solo el rol del evento vigente, del mismo rubro).
+  const [{ data: events }, cierres] = await Promise.all([
+    opp
+      ? supabase
+          .from("opportunity_events")
+          .select("id, at, actor, dimension, from_value, to_value, reason")
+          .eq("opportunity_id", opp.id)
+          .order("at", { ascending: false })
+          .limit(compact ? 8 : 30)
+      : Promise.resolve({ data: [] as any[] }),
+    opp?.capture_state === "captado" ? responsablesDeCaptacion(opp.rubro_id, [opp.id]) : Promise.resolve(new Map<string, string>()),
+  ]);
 
   const postState: unknown = (opp as any)?.post_derivation_state;
   const postReason: unknown = (opp as any)?.post_derivation_reason;
@@ -176,7 +182,7 @@ export async function FichaSection({
       {/* 05/12 (plan B2): recordatorio por contacto, desde la ficha o el chat; se ve en «Hoy» el día que vence. */}
       {recordatoriosListos ? <AnotarRecordatorio perfil={slugPerfil} contactId={contact.id} conversationId={convId ?? null} origen={compact ? "chat" : "ficha"} /> : null}
       {opp ? (
-        <dl className="grid gap-2 sm:grid-cols-2">
+        <dl className={compact ? "grid gap-2" : "grid gap-2 sm:grid-cols-2"}>
           <div className="min-w-0 rounded-lg border border-slate-200 px-3 py-2">
             <dt className="text-sm font-medium text-slate-600">Etapa</dt>
             <dd className="text-sm font-semibold text-slate-950">{etapa}</dd>
@@ -188,6 +194,20 @@ export async function FichaSection({
               {campana && baseNombre ? <span className="font-normal text-slate-600"> · base «{baseNombre}»</span> : null}
             </dd>
           </div>
+          {opp.capture_state === "captado" ? (
+            <>
+              <div className="min-w-0 rounded-lg border border-slate-200 px-3 py-2">
+                <dt className="text-sm font-medium text-slate-600">Quién cerró la captación</dt>
+                <dd className="text-sm font-semibold text-slate-950">{[responsableDeCierre(cierres.get(opp.id)), cuandoCorto(opp.captured_at)].filter(Boolean).join(" · ")}</dd>
+              </div>
+              <div className="min-w-0 rounded-lg border border-slate-200 px-3 py-2">
+                <dt className="text-sm font-medium text-slate-600">Derivación</dt>
+                <dd className="text-sm font-semibold text-slate-950 [overflow-wrap:anywhere]">
+                  {opp.derivation_state === "derivado" ? [opp.derivation_recipient || "Sin destinatario anotado", cuandoCorto(opp.derived_at)].filter(Boolean).join(" · ") : "Pendiente"}
+                </dd>
+              </div>
+            </>
+          ) : null}
         </dl>
       ) : null}
       {/* Una frase con el siguiente paso; el detalle completo queda en Avanzado. */}
