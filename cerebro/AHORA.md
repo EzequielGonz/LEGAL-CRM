@@ -5,6 +5,8 @@ actualizado: 2026-12-11
 
 # Ahora: cada frente
 
+**20/12 02:40 UTC — publicado en main `1d67d8c`** (respaldo de main en la rama `respaldo/main-20261220-0235`; las etiquetas no se pueden subir desde la nube): tandas 0 y 1 de errores de base + órdenes 23 y 24 (sin freno 131049, reintento a los 4 días, tope de 100 por perfil) + lo de la rama de trabajo. Auditoría previa de bugs con 32 subagentes: 3 bugs confirmados y arreglados (envío manual que se podía duplicar, reintento 131049 que esquivaba el tope en campañas pausadas de la empresa), controles en verde (2220 pruebas, lint, tipos, build). Migración 0716 aplicada en producción. Despliegue de Vercel en cola al publicar. Codex: la etapa A en ultra gastó el cupo de 5 h en 9 min; avance guardado (WIP `60af740d` y `32793399`) y relanzado con la etapa A en xhigh. T2–T9 y diseño siguen en sus ramas (retomados tras el límite de Claude).
+
 **19/12 16:41 UTC — Marketing «13/12 – 14/12» relanzada a pedido del dueño:** línea cambiada a KOCOS (la vieja MARKETING está apagada) y su plantilla `mkt_apertura_propuesta` reactivada en KOCOS; nada más tocado. Primer envío 16:41:04 OK. Quedan 9 en «revisar» (código 100 de la línea vieja) y 20 fallos por «análisis del negocio no listo».
 
 **19/12 16:40 UTC — sesión nueva retomó (traspaso `cerebro/traspaso-sesion-2026-12-19-c.md`).** Rama `claude/laughing-gates-d39826` (PR 118). En curso:
