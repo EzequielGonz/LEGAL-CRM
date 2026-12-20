@@ -166,14 +166,14 @@ export function FichaActions({
   return (
     <div className="space-y-5">
       {opportunity && chat && (
-        <section aria-labelledby="ficha-quien" className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <section aria-labelledby="ficha-quien" className="rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie-2)] p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
-              <h3 id="ficha-quien" className="text-sm font-medium text-slate-600">
+              <h3 id="ficha-quien" className="text-sm font-medium text-[var(--e-texto-2)]">
                 Quién atiende este chat
               </h3>
-              <p className="text-base font-semibold text-slate-950">{detention ? "Nadie: el contacto está detenido" : botAtiende ? "El bot" : "Una persona del equipo"}</p>
-              <p className="mt-0.5 text-sm text-slate-600">
+              <p className="text-base font-semibold text-[var(--e-texto)]">{detention ? "Nadie: el contacto está detenido" : botAtiende ? "El bot" : "Una persona del equipo"}</p>
+              <p className="mt-0.5 text-sm text-[var(--e-texto-2)]">
                 {detention
                   ? "No sale ningún mensaje automático. Para volver a atenderlo, primero hay que levantar la detención."
                   : botAtiende
@@ -209,8 +209,8 @@ export function FichaActions({
             )}
           </div>
           {confirmaDevolver && (
-            <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
-              <p className="text-sm text-slate-800">
+            <div className="mt-3 rounded-lg border border-[var(--e-borde)] bg-[var(--e-superficie)] p-3">
+              <p className="text-sm text-[var(--e-texto)]">
                 El bot vuelve a atender este chat.{" "}
                 {chat.esperaRespuesta
                   ? "Si el mensaje que quedó sin respuesta es de las últimas 23 horas, el bot le contesta ahora (respeta el horario y las pausas)."
@@ -304,10 +304,10 @@ export function FichaActions({
       )}
 
       {form && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-3">
-          {form.accion === "derivar" && <p className="w-full text-sm text-slate-700">No le avisa a nadie: solo deja anotado que ya se lo pasaste a quien lo atiende.</p>}
+        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-[var(--e-superficie-2)] p-3">
+          {form.accion === "derivar" && <p className="w-full text-sm text-[var(--e-texto-2)]">No le avisa a nadie: solo deja anotado que ya se lo pasaste a quien lo atiende.</p>}
           {form.accion === "detener" && (
-            <select value={detMotive} onChange={(e) => setDetMotive(e.target.value)} className="tactil rounded-lg border border-slate-300 px-2 text-sm outline-none focus-gold" aria-label="Motivo">
+            <select value={detMotive} onChange={(e) => setDetMotive(e.target.value)} className="tactil rounded-lg border border-[var(--e-control)] px-2 text-sm outline-none focus-gold" aria-label="Motivo">
               {Object.entries(DETENTION_OPTIONS).map(([k, l]) => (
                 <option key={k} value={k}>
                   {l}
@@ -316,15 +316,15 @@ export function FichaActions({
             </select>
           )}
           {form.accion === "captar" ? (
-            <label className="grid w-full gap-1 text-sm font-medium text-slate-700">
+            <label className="grid w-full gap-1 text-sm font-medium text-[var(--e-texto-2)]">
               ¿Qué dijo al pedir o aceptar el contacto?
-              <textarea value={value} onChange={(e) => setValue(e.target.value)} rows={3} maxLength={1000} placeholder={form.placeholder} className="w-full min-w-0 rounded-lg border border-slate-300 p-3 text-sm font-normal outline-none focus-gold" autoFocus />
+              <textarea value={value} onChange={(e) => setValue(e.target.value)} rows={3} maxLength={1000} placeholder={form.placeholder} className="w-full min-w-0 rounded-lg border border-[var(--e-control)] p-3 text-sm font-normal outline-none focus-gold" autoFocus />
             </label>
           ) : (
-            <input value={value} onChange={(e) => setValue(e.target.value)} maxLength={form.accion === "derivar" ? 200 : 1000} placeholder={form.placeholder} className="tactil min-w-[14rem] flex-1 rounded-lg border border-slate-300 px-3 text-sm outline-none focus-gold" aria-label={form.placeholder} autoFocus />
+            <input value={value} onChange={(e) => setValue(e.target.value)} maxLength={form.accion === "derivar" ? 200 : 1000} placeholder={form.placeholder} className="tactil min-w-[14rem] flex-1 rounded-lg border border-[var(--e-control)] px-3 text-sm outline-none focus-gold" aria-label={form.placeholder} autoFocus />
           )}
           {form.accion === "derivar" && (
-            <input value={value2} onChange={(e) => setValue2(e.target.value)} maxLength={1000} placeholder="Nota (opcional)" className="tactil min-w-[10rem] flex-1 rounded-lg border border-slate-300 px-3 text-sm outline-none focus-gold" aria-label="Nota (opcional)" />
+            <input value={value2} onChange={(e) => setValue2(e.target.value)} maxLength={1000} placeholder="Nota (opcional)" className="tactil min-w-[10rem] flex-1 rounded-lg border border-[var(--e-control)] px-3 text-sm outline-none focus-gold" aria-label="Nota (opcional)" />
           )}
           <button
             type="button"
@@ -349,8 +349,8 @@ export function FichaActions({
         </p>
       )}
 
-      <details open={captado} className="rounded-xl border border-slate-200 p-4">
-        <summary className="tactil flex cursor-pointer items-center text-sm font-semibold text-slate-900">Datos para pasarle a quien lo atiende</summary>
+      <details open={captado} className="rounded-xl border border-[var(--e-borde)] p-4">
+        <summary className="tactil flex cursor-pointer items-center text-sm font-semibold text-[var(--e-texto)]">Datos para pasarle a quien lo atiende</summary>
         <div className="mt-3">
         {faltantes.length > 0 && (
           <p className="mb-2 text-sm text-amber-800">
@@ -360,7 +360,7 @@ export function FichaActions({
         {optionalFields.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-2">
             {optionalFields.map((f) => (
-              <label key={f.key} className="tactil inline-flex cursor-pointer items-center gap-2 rounded-full border border-slate-200 px-3 text-sm text-slate-700">
+              <label key={f.key} className="tactil inline-flex cursor-pointer items-center gap-2 rounded-full border border-[var(--e-borde)] px-3 text-sm text-[var(--e-texto-2)]">
                 <input
                   type="checkbox"
                   checked={chosen.includes(f.key)}
@@ -371,7 +371,7 @@ export function FichaActions({
             ))}
           </div>
         )}
-        <pre className="whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-3 font-sans text-sm text-slate-800">{text}</pre>
+        <pre className="whitespace-pre-wrap rounded-lg border border-[var(--e-borde)] bg-[var(--e-superficie-2)] p-3 font-sans text-sm text-[var(--e-texto)]">{text}</pre>
         <div className="mt-2 flex gap-2">
           <button type="button" onClick={copy} className={btn}>
             {copied ? "Copiado" : "Copiar"}
@@ -380,7 +380,7 @@ export function FichaActions({
             Compartir…
           </button>
         </div>
-        <p className="mt-2 text-sm text-slate-600">Copiar o compartir no cambia nada. Cuando se lo hayas pasado, tocá «Marcar como derivado».</p>
+        <p className="mt-2 text-sm text-[var(--e-texto-2)]">Copiar o compartir no cambia nada. Cuando se lo hayas pasado, tocá «Marcar como derivado».</p>
         </div>
       </details>
     </div>

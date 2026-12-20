@@ -59,14 +59,14 @@ export function ResultadoPosteriorForm({ opportunityId, actual }: { opportunityI
   }
 
   return (
-    <form onSubmit={guardar} className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm" aria-describedby="rp-ayuda">
-      <p id="rp-ayuda" className="text-xs text-slate-600">
+    <form onSubmit={guardar} className="space-y-2 rounded-lg border border-[var(--e-borde)] p-3 text-sm" aria-describedby="rp-ayuda">
+      <p id="rp-ayuda" className="text-sm text-[var(--e-texto-2)]">
         Registrá qué pasó después de derivar. No cambia la captación ni inicia seguimientos.
       </p>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <label className="block">
-          <span className="text-xs font-medium text-slate-700">Resultado</span>
-          <select value={resultado} onChange={(e) => setResultado(e.target.value as ResultadoPosterior)} className="tactil mt-1 w-full rounded-lg border border-slate-300 px-2">
+          <span className="text-sm font-medium text-[var(--e-texto-2)]">Resultado</span>
+          <select value={resultado} onChange={(e) => setResultado(e.target.value as ResultadoPosterior)} className="tactil mt-1 w-full rounded-lg border border-[var(--e-control)] px-2">
             {RESULTADOS_POSTERIORES.map((r) => (
               <option key={r} value={r}>
                 {RESULTADO_POSTERIOR_LABEL[r]}
@@ -75,8 +75,8 @@ export function ResultadoPosteriorForm({ opportunityId, actual }: { opportunityI
           </select>
         </label>
         <label className="block">
-          <span className="text-xs font-medium text-slate-700">Fuente</span>
-          <select value={fuente} onChange={(e) => setFuente(e.target.value)} className="tactil mt-1 w-full rounded-lg border border-slate-300 px-2">
+          <span className="text-sm font-medium text-[var(--e-texto-2)]">Fuente</span>
+          <select value={fuente} onChange={(e) => setFuente(e.target.value)} className="tactil mt-1 w-full rounded-lg border border-[var(--e-control)] px-2">
             <option value="profesional">El profesional</option>
             <option value="operador">Operador</option>
             <option value="prospecto">La persona</option>
@@ -84,8 +84,8 @@ export function ResultadoPosteriorForm({ opportunityId, actual }: { opportunityI
         </label>
         {pideMotivo && (
           <label className="block">
-            <span className="text-xs font-medium text-slate-700">Motivo</span>
-            <select value={motivo} onChange={(e) => setMotivo(e.target.value)} className="tactil mt-1 w-full rounded-lg border border-slate-300 px-2">
+            <span className="text-sm font-medium text-[var(--e-texto-2)]">Motivo</span>
+            <select value={motivo} onChange={(e) => setMotivo(e.target.value)} className="tactil mt-1 w-full rounded-lg border border-[var(--e-control)] px-2">
               {MOTIVOS_NO_AVANCE.map((m) => (
                 <option key={m} value={m}>
                   {MOTIVO_NO_AVANCE_LABEL[m]}
@@ -96,14 +96,14 @@ export function ResultadoPosteriorForm({ opportunityId, actual }: { opportunityI
         )}
         {resultado === "contacto_previsto" && (
           <label className="block">
-            <span className="text-xs font-medium text-slate-700">Contacto previsto (opcional)</span>
-            <input type="datetime-local" value={previsto} onChange={(e) => setPrevisto(e.target.value)} className="tactil mt-1 w-full rounded-lg border border-slate-300 px-2" />
+            <span className="text-sm font-medium text-[var(--e-texto-2)]">Contacto previsto (opcional)</span>
+            <input type="datetime-local" value={previsto} onChange={(e) => setPrevisto(e.target.value)} className="tactil mt-1 w-full rounded-lg border border-[var(--e-control)] px-2" />
           </label>
         )}
       </div>
       <label className="block">
-        <span className="text-xs font-medium text-slate-700">Nota (opcional)</span>
-        <textarea value={nota} onChange={(e) => setNota(e.target.value)} maxLength={1000} rows={2} className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1" />
+        <span className="text-sm font-medium text-[var(--e-texto-2)]">Nota (opcional)</span>
+        <textarea value={nota} onChange={(e) => setNota(e.target.value)} maxLength={1000} rows={2} className="mt-1 w-full rounded-lg border border-[var(--e-control)] px-2 py-1" />
       </label>
       <div className="flex items-center gap-3">
         <button type="submit" disabled={busy} className="tactil rounded-lg bg-slate-900 px-4 text-sm font-medium text-white disabled:opacity-60">
