@@ -153,6 +153,9 @@ html[data-modo="claro"] .cz.of3-pagina {
 .of3-pagina #oficina {
   padding: 0;
   background: var(--card);
+  /* `color` se hereda ya calculado: sin esta línea, con el panel en modo claro la escena oscura
+     recibía el texto oscuro de la cabecera (.cz y .pm-clasico pintan con el --fg del modo claro). */
+  color: var(--fg);
 }
 /* --- Escenario a todo el ancho ---------------------------------------------------------------- */
 
