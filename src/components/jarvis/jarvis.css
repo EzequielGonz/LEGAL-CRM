@@ -215,7 +215,7 @@ html[data-modo="oscuro"] .jv-burbuja-error .jv-burbuja-texto { color: var(--e-er
 .jv-saludo { margin: 0 0 0.4rem; font-size: 1.75rem; font-weight: 600; line-height: 1.1; letter-spacing: -0.02em; color: var(--jv-texto); text-wrap: balance; }
 .jv-frases { margin: 0; font-size: 0.875rem; line-height: 1.55; color: var(--jv-texto-2); max-width: 38ch; text-wrap: pretty; }
 .jv-cerrar-parte {
-  border: 0; background: transparent; color: var(--jv-texto-2); font: inherit; font-size: 0.75rem;
+  border: 0; background: transparent; color: var(--jv-texto-2); font: inherit; font-size: 0.875rem;
   min-height: 2.75rem; padding: 0 0.75rem; border-radius: 8px; cursor: pointer;
 }
 .jv-cerrar-parte:hover { color: var(--jv-texto); background: rgb(var(--c-slate-500) / 0.12); }
@@ -253,9 +253,9 @@ html[data-modo="oscuro"] .jv-anillo-relieve { stroke: rgb(0 0 0 / 0.28); }
 html[data-modo="oscuro"] .jv-estado-ok { color: var(--e-ok); }
 .jv-estado-error { color: rgb(185 28 28); }
 html[data-modo="oscuro"] .jv-estado-error { color: var(--e-error); }
-.jv-check { display: flex; gap: 0.5rem; align-items: flex-start; font-size: 0.75rem; line-height: 1.45; color: var(--jv-texto-2); padding: 0.55rem; border-radius: 8px; background: rgb(var(--c-gold-500) / 0.12); border: 1px solid rgb(var(--c-gold-500) / 0.4); }
+.jv-check { display: flex; gap: 0.5rem; align-items: flex-start; font-size: 0.875rem; line-height: 1.45; color: var(--jv-texto-2); padding: 0.55rem; border-radius: 8px; background: rgb(var(--c-gold-500) / 0.12); border: 1px solid rgb(var(--c-gold-500) / 0.4); }
 .jv-check input { margin-top: 0.15rem; width: 1.1rem; height: 1.1rem; accent-color: rgb(var(--c-gold-600)); }
-.jv-campo { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.75rem; color: var(--jv-texto-2); }
+.jv-campo { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.875rem; color: var(--jv-texto-2); }
 .jv-campo input { width: 8rem; min-height: 2.75rem; padding: 0.5rem 0.7rem; border-radius: 8px; border: 1px solid var(--jv-borde); background: var(--jv-baldosa-alta); color: var(--jv-texto); font: inherit; font-size: 0.875rem; }
 
 /* ------------------------------------------- botones con relieve sobrio */

@@ -654,7 +654,7 @@
 .cz-ed-ajustes summary { list-style: none; cursor: pointer; min-height: 40px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 999px; background: rgba(15, 13, 22, 0.6); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border: 1px solid #ffffff18; font: 500 0.75rem/1 var(--cz-mono), monospace; letter-spacing: 0.06em; text-transform: uppercase; color: #cfc9dc; float: right; }
 .cz-ed-ajustes summary::-webkit-details-marker { display: none; }
 .cz-ed-ajustes > div { clear: both; display: grid; gap: 6px; margin-top: 8px; padding: 10px; border-radius: 14px; background: rgba(15, 13, 22, 0.82); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border: 1px solid #ffffff18; }
-.cz-ed-ajustes button { min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #ffffff22; background: #ffffff0c; color: #f1eff5; font: 500 0.75rem/1 var(--cz-f), system-ui, sans-serif; cursor: pointer; }
+.cz-ed-ajustes button { min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #ffffff22; background: #ffffff0c; color: #f1eff5; font: 500 0.875rem/1 var(--cz-f), system-ui, sans-serif; cursor: pointer; }
 .cz-ed-ajustes button[aria-pressed="true"] { border-color: var(--oro); color: var(--oro); }
 .cz-ed-leyenda { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; font: 500 0.75rem/1 var(--cz-mono), monospace; letter-spacing: 0.06em; text-transform: uppercase; color: #a9a4b8; }
 .cz-ed-leyenda span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; background: var(--c); box-shadow: 0 0 8px var(--c); }

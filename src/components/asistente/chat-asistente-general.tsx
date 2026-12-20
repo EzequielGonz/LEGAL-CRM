@@ -520,7 +520,7 @@ export function ChatAsistenteGeneral({
                   <h2 id={`${ids}-titulo`} className={jv ? "jv-nombre" : "text-sm font-semibold text-slate-950"}>
                     {titulo}
                   </h2>
-                  <p title={jv ? undefined : bajada} className={jv ? "jv-sub" : "truncate text-xs text-slate-600"}>{bajada}</p>
+                  <p title={bajada} className={jv ? "jv-sub" : "truncate text-xs text-slate-600"}>{bajada}</p>
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-1">

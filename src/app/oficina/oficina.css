@@ -266,7 +266,7 @@ html[data-modo="claro"] .cz.of3-pagina {
 .of3-canal li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 8px 10px; border-radius: 12px; background: rgb(255 255 255 / 0.03); animation: of3-crece 200ms ease-out both; }
 .of3-canal li b { font: 600 0.75rem/1.2 var(--cz-f), system-ui, sans-serif; }
 .of3-canal li small { font: 500 0.75rem/1.2 var(--cz-mono), monospace; color: var(--e-texto-3); }
-.of3-canal li p { grid-column: 1 / -1; margin: 0; font-size: 0.75rem; line-height: 1.4; color: var(--e-texto); }
+.of3-canal li p { grid-column: 1 / -1; margin: 0; font-size: 0.875rem; line-height: 1.4; color: var(--e-texto); }
 
 /* --- Carteles sobre los personajes y las salas ---------------------------------------------- */
 .of3-cartel { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 8px; border-radius: 999px; background: rgba(12, 11, 20, 0.82); border: 1px solid var(--e-borde); color: var(--e-texto); font: 500 12px/1 var(--cz-f), system-ui, sans-serif; white-space: nowrap; box-shadow: 0 6px 16px -6px black; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); user-select: none; }
