@@ -34,7 +34,7 @@ export function GrupoAjustes({
 }) {
   return (
     <details id={`grupo-${id}`} open={abierto} data-grupo-ajustes className="grupo-ajustes group scroll-mt-24 rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] [box-shadow:var(--e-sombra)] outline-none open:[box-shadow:var(--e-sombra-alta)]">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-xl px-4 py-3 transition-colors duration-150 hover:bg-[var(--e-superficie-2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)] motion-reduce:transition-none">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-xl px-4 py-3 hover:bg-[var(--e-superficie-2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--e-superficie-2)] text-[var(--e-oro-texto)]">
           <Icono nombre={ICONO[id] ?? "configuracion"} className="h-[18px] w-[18px]" />
         </span>

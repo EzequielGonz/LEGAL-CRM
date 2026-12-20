@@ -105,6 +105,11 @@ a.lab-boton, a.lab-boton-sec { text-decoration: none; }
   .lab-pestana:hover, .lab-chip:hover, .lab-boton:hover, .lab-boton-sec:hover, .lab-boton-peligro:hover { transform: none; }
 }
 
+/* Revisión ola 1: el título de /laboratorio queda fuera de main#contenido, así que el estilo de la guía
+   (28/34, 600) no le llegaba y se veía del tamaño del texto. Colores del modo en vez del blanco fijo. */
+#laboratorio > .ac-cabecera h1 { font-size: var(--t-2xl, 1.75rem); line-height: 1.2143; font-weight: 600; color: var(--e-texto); }
+#laboratorio > .ac-cabecera p { color: var(--e-texto-2); }
+
 /* Tablero por perfil (22/11): cajas vv-celda de vivo.css en grilla. */
 .lab-tablero { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
 .lab-tablero-datos { margin: 0.5rem 0 0; display: grid; gap: 0.25rem; }
