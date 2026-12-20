@@ -1,0 +1,28 @@
+"use client";
+
+import { useEffect, useState, type ComponentType } from "react";
+import { CLAVE_INICIO_VISTO, debeMostrarInicio } from "@/lib/inicio/politica";
+
+type Entrada = ComponentType<{ saludoInicial: string }>;
+
+/**
+ * Puerta de la entrada animada. Solo mira si toca mostrarla (una vez por sesión del navegador, no
+ * dentro de un marco) y recién entonces baja el componente de la entrada, que a su vez baja
+ * Three.js por separado. Si no hay inicio, el panel no descarga nada de eso.
+ */
+export function EntradaInicio({ saludoInicial }: { saludoInicial: string }) {
+  const [Cargada, setCargada] = useState<Entrada | null>(null);
+
+  useEffect(() => {
+    let yaVisto = false;
+    let sinAlmacenamiento = false;
+    try { yaVisto = sessionStorage.getItem(CLAVE_INICIO_VISTO) !== null; } catch { sinAlmacenamiento = true; }
+    if (!debeMostrarInicio({ enMarco: window.top !== window.self, yaVisto, sinAlmacenamiento })) return;
+    let vigente = true;
+    // Si el trozo no baja, el panel sigue como siempre: la entrada es un adorno, no un requisito.
+    import("./inicio-3d").then((m) => { if (vigente) setCargada(() => m.Inicio3D); }).catch(() => {});
+    return () => { vigente = false; };
+  }, []);
+
+  return Cargada ? <Cargada saludoInicial={saludoInicial} /> : null;
+}

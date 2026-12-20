@@ -9,6 +9,7 @@ import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { CircuitosMarketing } from "@/components/marketing/circuitos-marketing";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { TableroHoy } from "@/components/inicio/tablero-hoy";
+import { EntradaInicio } from "@/components/inicio/entrada-inicio";
 import { EsqueletoHoyBento } from "@/components/inicio/hoy-bento";
 import { horaEnBuenosAires, saludoPorHora } from "@/lib/hoy/resumen-hoy";
 import { ColumnaDecisiones, EsqueletoDecisiones } from "@/components/decisiones/columna-decisiones";
@@ -36,7 +37,8 @@ export default async function InicioPerfilPage(
   // armado que viaja como dato: el navegador no vuelve a leer la hora, así que no hay diferencias de hidratación.
   const saludo = saludoPorHora(horaEnBuenosAires(new Date()));
   return (
-    // 11/12: sin `sinSalud`: el aviso único del sistema va también en Hoy (igual que en todas las pantallas).
+    <>
+    <EntradaInicio saludoInicial={saludo} />
     <MarcoPerfil slug={slug} sinSalud={false}>
       <div className="mx-auto max-w-[80rem]">
         <h1 className="sr-only">Hoy</h1>
@@ -55,6 +57,7 @@ export default async function InicioPerfilPage(
         </div>
       </div>
     </MarcoPerfil>
+    </>
   );
 }
 

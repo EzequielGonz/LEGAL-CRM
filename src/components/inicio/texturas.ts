@@ -1,0 +1,315 @@
+import { CanvasTexture, SRGBColorSpace } from "three";
+import { azar, manzanasDeAtras, PALETA_CIUDAD, torresDeEnfrente } from "@/lib/oficina/ciudad";
+
+export function lienzo(ancho: number, alto: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = ancho;
+  canvas.height = alto;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("No se pudo dibujar la textura");
+  return ctx;
+}
+
+export function textura(ctx: CanvasRenderingContext2D) {
+  const mapa = new CanvasTexture(ctx.canvas);
+  mapa.colorSpace = SRGBColorSpace;
+  mapa.anisotropy = 4;
+  return mapa;
+}
+
+export function grano(ctx: CanvasRenderingContext2D, intensidad: number) {
+  const { width, height } = ctx.canvas;
+  const datos = ctx.getImageData(0, 0, width, height);
+  const aleatorio = azar(43);
+  for (let i = 0; i < datos.data.length; i += 4) {
+    const d = (aleatorio() - 0.5) * intensidad;
+    for (let j = i; j < i + 3; j++) datos.data[j] += d;
+  }
+  ctx.putImageData(datos, 0, 0);
+}
+
+// Corte tangencial del tronco. La misma tabla de anillos da fibras rectas
+// en los bordes y arcos más anchos al pasar cerca de la médula.
+export function nogal(ligero: boolean) {
+  const n = ligero ? 512 : 1024;
+  // La fibra es longitudinal. Conviene concentrar muestras en el eje corto.
+  const ctx = lienzo(n, n);
+  const datos = ctx.createImageData(n, n);
+  // Datos lineales separados del albedo. Verde = rugosidad, rojo = relieve.
+  const fisica = lienzo(n, n);
+  const canales = fisica.createImageData(n, n);
+  const aleatorio = azar(131);
+  const muestras = Float32Array.from({ length: 8192 }, aleatorio);
+  function ruido(t: number) {
+    const i = Math.floor(t);
+    return muestras[i & 8191] + (muestras[(i + 1) & 8191] - muestras[i & 8191]) * (t - i);
+  }
+  function curva(t: number) {
+    const i = Math.floor(t);
+    const a = t - i;
+    return ruido(i + a * a * (3 - 2 * a));
+  }
+  // Se calcula una sola vez la alternancia de madera temprana y tardía.
+  const anillos = Float32Array.from({ length: 8192 }, (_, i) => {
+    const v = i / 4;
+    const anillo = Math.sin(v * 0.51 + 5 * curva(v / 36) + ruido(v / 7));
+    return 0.72 + 0.29 * ruido(v / 28) + 0.18 * ruido(v / 4)
+      - 0.15 * anillo ** 8 + 0.14 * (ruido(v * 1.5) - 0.5);
+  });
+  // Cada listón mide 19 cm sobre el tablero de 115 cm. Usar milímetros
+  // para las fibras conserva su escala al bajar la resolución en celular.
+  const paso = 1150 / n;
+  const ejes = [-60, 198, 285, 30, -95, 314];
+  for (const [tabla, eje] of ejes.entries()) {
+    const tono = 0.87 + 0.19 * aleatorio();
+    const desde = Math.floor(n * tabla / ejes.length);
+    const hasta = Math.floor(n * (tabla + 1) / ejes.length);
+    for (let i = 0; i < n; i++) {
+      const x = i * 3600 / n + tabla * 5763;
+      const centro = eje - 16 + 34 * curva(x / 720) + 5 * curva(x / 160);
+      const fondo = 24 + 72 * curva(x / 980) + 12 * curva(x / 160);
+      const deriva = 0.75 * ruido(x / 20) + 0.25 * ruido(x / 7);
+      const fibra = 2 * ruido(x / 15);
+      for (let j = desde; j < hasta; j++) {
+        const y = (j - desde) * paso;
+        const radio = Math.sqrt((y - centro) ** 2 + fondo ** 2);
+        const v = radio + deriva + 1.2 * ruido(y / 39 + x / 120);
+        const poro = ruido(y * 1.7 + v * 2 + fibra) - 0.5;
+        const veta = anillos[(tabla * 1117 + Math.floor(v * 4)) & 8191];
+        const grano = muestras[(i * 29 + j * 337) & 8191] - 0.5;
+        const junta = j === desde;
+        const luz = tono * (veta + 0.19 * poro + 0.09 * grano) * (junta ? 0.7 : 1);
+        const k = (j * n + i) * 4;
+        datos.data[k] = 104 * luz;
+        datos.data[k + 1] = 64 * luz;
+        datos.data[k + 2] = 41 * luz;
+        datos.data[k + 3] = 255;
+        canales.data[k] = junta ? 18 : 145 * veta + 40 * poro + 18 * grano;
+        canales.data[k + 1] = junta ? 180 : 98 + 56 * (1 - veta) - 34 * poro + 12 * grano;
+        canales.data[k + 3] = 255;
+      }
+    }
+  }
+  ctx.putImageData(datos, 0, 0);
+  fisica.putImageData(canales, 0, 0);
+  const poros = new CanvasTexture(fisica.canvas);
+  poros.anisotropy = 4;
+  return { veta: textura(ctx), poros };
+}
+
+// Penumbra de objetos apoyados. Las dos escalas dejan el centro firme
+// y el contorno blando, incluso sin mapa de sombras en la GPU.
+export function contacto(rectangular: boolean) {
+  const ctx = lienzo(256, 256);
+  ctx.fillStyle = "#080506";
+  ctx.beginPath();
+  if (rectangular) ctx.roundRect(47, 47, 162, 162, 8);
+  else ctx.arc(128, 128, 81, 0, 2 * Math.PI);
+  for (const radio of [19, 4]) {
+    ctx.filter = "blur(" + radio + "px)";
+    ctx.globalAlpha = radio === 19 ? 0.62 : 0.78;
+    ctx.fill();
+  }
+  return textura(ctx);
+}
+
+// Luz de la calle filtrada por una persiana fuera de campo. Se proyecta
+// solo sobre el revoque del fondo, sin sumar otra luz con sombras.
+export function luzDeVentana() {
+  const ctx = lienzo(1024, 640);
+  ctx.fillStyle = "black";
+  ctx.fillRect(0, 0, 1024, 640);
+  ctx.translate(728, 298);
+  ctx.rotate(-0.28);
+  ctx.scale(1.45, 1);
+  const luz = ctx.createRadialGradient(0, 0, 4, 0, 0, 266);
+  luz.addColorStop(0, "#85b2e3");
+  luz.addColorStop(1, "black");
+  ctx.fillStyle = luz;
+  ctx.globalAlpha = 0.42;
+  ctx.fillRect(-266, -266, 532, 532);
+  ctx.globalAlpha = 1;
+  ctx.filter = "blur(5px)";
+  for (let i = -6; i <= 6; i++) ctx.fillRect(-260, i * 38, 520, 14);
+  return textura(ctx);
+}
+
+export function esmalte() {
+  const ctx = lienzo(64, 128);
+  const luz = ctx.createLinearGradient(0, 128, 0, 0);
+  luz.addColorStop(0, "#f6ae54");
+  luz.addColorStop(0.24, "#ffce72");
+  luz.addColorStop(0.55, "#ffecb5");
+  luz.addColorStop(1, "#fffbea");
+  ctx.fillStyle = luz;
+  ctx.fillRect(0, 0, 64, 128);
+  grano(ctx, 6);
+  return textura(ctx);
+}
+
+export function superficie(color: string, intensidad: number) {
+  const ctx = lienzo(512, 512);
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, 512, 512);
+  grano(ctx, intensidad);
+  return textura(ctx);
+}
+
+// Cuero grafito. El pespunte queda a 5 mm del canto del tapete de 64 × 31 cm.
+export function tapete(ligero: boolean) {
+  const escala = ligero ? 1 : 2;
+  const ctx = lienzo(512 * escala, 256 * escala);
+  ctx.scale(escala, escala);
+  ctx.fillStyle = "#292a2b";
+  ctx.fillRect(0, 0, 512, 256);
+  ctx.beginPath();
+  ctx.rect(4, 4, 504, 248);
+  ctx.strokeStyle = "#151516";
+  ctx.lineWidth = 1.7;
+  ctx.stroke();
+  ctx.strokeStyle = "#807260";
+  ctx.lineWidth = 0.7;
+  ctx.setLineDash([2.5, 1.5]);
+  ctx.stroke();
+  grano(ctx, 19);
+  return textura(ctx);
+}
+
+// Mástil inclinado y abanico de tensores del puente peatonal.
+function puente(ctx: CanvasRenderingContext2D, tinta: string) {
+  ctx.fillStyle = ctx.strokeStyle = tinta;
+  ctx.fillRect(0, 396, 480, 8);
+  ctx.beginPath();
+  ctx.moveTo(271, 436);
+  ctx.lineTo(76, 92);
+  ctx.lineTo(299, 436);
+  ctx.fill();
+  ctx.beginPath();
+  for (let i = 0; i < 24; i++) {
+    ctx.moveTo(81 + 6.5 * i, 101 + 11.4 * i);
+    ctx.lineTo(4 + 10 * i, 396);
+  }
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+}
+
+// El mismo perfil de edificios de la Oficina, en lámina o en panorámica.
+function edificios(ctx: CanvasRenderingContext2D, tinta: string, luz: string, panorama: boolean) {
+  const torres = torresDeEnfrente().sort((a, b) => a.z - b.z);
+  const bloques = panorama ? [...torres, ...manzanasDeAtras()] : torres;
+  for (const bloque of bloques) {
+    const r = azar(bloque.semilla);
+    const x = bloque.x - bloque.ancho / 2;
+    const h = bloque.alto;
+    const w = bloque.ancho;
+    const intensidad = bloque.z < -140 ? 0.5 : 1;
+    ctx.globalAlpha = intensidad;
+    ctx.fillStyle = tinta;
+    ctx.fillRect(x, -h, w, h);
+    ctx.fillStyle = luz;
+    if (panorama) {
+      ctx.globalAlpha = intensidad * 0.3;
+      ctx.fillRect(x, -h, w, 0.65);
+      ctx.fillRect(x, -h, 0.45, h);
+      ctx.globalAlpha = intensidad * 0.08;
+      ctx.fillRect(x, -h, w * 0.23, h);
+    }
+    for (let y = 3 - h; y < -1; y += 4) {
+      ctx.globalAlpha = intensidad * 0.4;
+      ctx.fillRect(x, y, w * 0.23, 0.7);
+      if (panorama) {
+        for (let dx = w * 0.28; dx < w - 2; dx += 2.6) {
+          ctx.globalAlpha = intensidad * (r() > 0.77 ? r() : 0.05);
+          ctx.fillRect(x + dx, y, 1.6, 1.55);
+        }
+      } else if (r() > 0.74) {
+        ctx.fillRect(x + w * 0.44, y, w * 0.45, 1.2);
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+// Panorámica 4:1 del selector. Se pinta una vez, sin animar las luces.
+export function costanera(ctx: CanvasRenderingContext2D) {
+  const { width, height } = ctx.canvas;
+  const r = azar(316);
+  const orilla = 362;
+  const oro = PALETA_CIUDAD.oro;
+  ctx.save();
+  ctx.scale(width / 2048, height / 512);
+  ctx.save();
+  ctx.translate(1024, orilla);
+  ctx.scale(3.45, 1.85);
+  edificios(ctx, PALETA_CIUDAD.aguaReflejo, oro, true);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(500, -22);
+  ctx.scale(1.82, 0.88);
+  ctx.globalAlpha = 0.72;
+  puente(ctx, oro);
+  ctx.restore();
+
+  ctx.fillStyle = oro;
+  for (let x = 0; x < 2048; x += 17) {
+    ctx.globalAlpha = r() * 0.65;
+    ctx.fillRect(x, orilla - 5, 12, 2);
+  }
+  // Una sola copia reducida del perfil para no leer el lienzo de destino
+  // en cada banda del reflejo. El agua pierde detalle hacia la cámara.
+  const reflejo = lienzo(1024, 181);
+  reflejo.drawImage(ctx.canvas, 0, 0, width, height * orilla / 512, 0, 0, 1024, 181);
+  for (let y = 0; y < 150; y += 2) {
+    ctx.globalAlpha = (0.12 + r() * 0.55) * (1 - y / 150);
+    ctx.drawImage(reflejo.canvas, 0, 179 - y, 1024, 2,
+      (r() - 0.5) * (8 + y * 0.6), orilla + y, 2048, 1.7);
+  }
+  ctx.restore();
+}
+
+// Díptico de la costanera de la Oficina desde el otro lado del dique.
+export function grabado(nocturno: boolean) {
+  const ctx = lienzo(384, 512);
+  ctx.scale(0.8, 0.8);
+  const aleatorio = azar(nocturno ? 12 : 83);
+  const tinta = nocturno ? PALETA_CIUDAD.aguaReflejo : "#302723";
+  const papel = nocturno ? "#cbb896" : "#e3d2af";
+  const cielo = ctx.createLinearGradient(0, 0, 0, 421);
+  cielo.addColorStop(0, nocturno ? PALETA_CIUDAD.perfil : "#cda981");
+  cielo.addColorStop(1, nocturno ? "#477078" : papel);
+  ctx.fillStyle = cielo;
+  ctx.fillRect(0, 0, 480, 640);
+  ctx.fillStyle = nocturno ? papel : "#ad4827";
+  ctx.beginPath();
+  ctx.arc(nocturno ? 337 : 152, nocturno ? 191 : 239, nocturno ? 65 : 119, 0, Math.PI * 2);
+  ctx.fill();
+  const orilla = 418;
+  ctx.save();
+  ctx.translate(nocturno ? 118 : 214, orilla);
+  ctx.scale(0.94, nocturno ? 1.42 : 0.87);
+  edificios(ctx, tinta, papel, false);
+  ctx.restore();
+  ctx.fillStyle = tinta;
+  ctx.fillRect(0, orilla, 480, 640 - orilla);
+  ctx.fillStyle = papel;
+  for (let i = 0; i < 520; i++) {
+    ctx.globalAlpha = aleatorio() * 0.54;
+    ctx.fillRect(aleatorio() * 480, orilla + aleatorio() * 222, 2 + aleatorio() * 51, 1.4);
+  }
+  ctx.globalAlpha = 1;
+  if (nocturno) { ctx.translate(480, 0); ctx.scale(-1, 1); }
+  puente(ctx, nocturno ? papel : tinta);
+  grano(ctx, 37);
+  return textura(ctx);
+}
+
+export function halo() {
+  const ctx = lienzo(256, 256);
+  const luz = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+  luz.addColorStop(0, "white");
+  luz.addColorStop(0.42, "rgba(255,255,255,.48)");
+  luz.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = luz;
+  ctx.fillRect(0, 0, 256, 256);
+  return textura(ctx);
+}
