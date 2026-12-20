@@ -134,10 +134,14 @@ export function Inicio3D({ saludoInicial }: { saludoInicial: string }) {
       estado = "selector";
       clearTimeout(salida);
       selector.hidden = false;
+      // Auditoría ola 1: la habitación sale del árbol accesible ya (su botón del monitor quedaba debajo, obsoleto)
+      // y se oculta del todo al terminar el fundido.
+      sala.inert = true;
       selector.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FUNDIDO_MS, easing: "ease-out" });
       panel.current?.focus({ preventScroll: true });
       salida = window.setTimeout(() => {
         lineas.hidden = true;
+        sala.hidden = true;
         liberarEscena();
       }, FUNDIDO_MS);
     }

@@ -1226,6 +1226,11 @@ function Personas({
   alElegir: (p: PersonaTorre) => void;
 }) {
   const anim = useGLTF(RUTA_ANIM, false, false);
+  // Auditoría ola 1: los modelos de las personas de este piso se piden todos juntos al entrar (en paralelo) y no
+  // recién cuando alguien se acerca, que dejaba todo el piso en cápsulas hasta que bajaba cada modelo.
+  useEffect(() => {
+    for (const m of new Set(personas.map((p) => p.modelo))) useGLTF.preload(RUTA(MODELOS_PERSONAJE[m]), false, false);
+  }, [personas]);
   const camera = useThree((s) => s.camera);
   const tRef = useRef(0);
   // Ecosistema (cosmético): reunión en la sala vidriada, quienes caminan y quienes festejan.
@@ -1252,18 +1257,20 @@ function Personas({
       {ubicadas
         .filter((p) => conDetalle.has(p.id))
         .map((p) => (
-          <Persona
-            key={p.id}
-            p={p}
-            modo={paseoDe.has(p.id) ? "paseo" : festejan.has(p.id) ? "festejo" : "sentado"}
-            paseo={paseoDe.get(p.id)}
-            clips={anim.animations}
-            sombra={sombra}
-            reducido={reducido}
-            tRef={tRef}
-            hover={hover}
-            alElegir={alElegir}
-          />
+          // Cada persona espera su modelo sola (con su figura de cápsulas): las ya detalladas no vuelven atrás.
+          <Suspense key={p.id} fallback={<Figuras personas={[p]} alElegir={alElegir} />}>
+            <Persona
+              p={p}
+              modo={paseoDe.has(p.id) ? "paseo" : festejan.has(p.id) ? "festejo" : "sentado"}
+              paseo={paseoDe.get(p.id)}
+              clips={anim.animations}
+              sombra={sombra}
+              reducido={reducido}
+              tRef={tRef}
+              hover={hover}
+              alElegir={alElegir}
+            />
+          </Suspense>
         ))}
       <Figuras personas={lejanas} alElegir={alElegir} />
     </Suspense>

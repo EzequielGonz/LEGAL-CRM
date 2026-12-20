@@ -407,7 +407,7 @@ a.cc-metricas__item:focus-visible { outline: 2px solid var(--e-aro-fuerte, var(-
 .cc-burbuja {
   --cb-fin: var(--e-superficie, rgb(var(--d-tarjeta-2)));
   box-shadow: var(--e-sombra, var(--cc-brillo));
-  border-radius: 12px;
+  /* Sin border-radius acá: el rounded-xl del TSX da 12 px y rounded-bl-sm / rounded-br-sm marcan la esquina de la cola. */
   backface-visibility: hidden;
   transform-origin: 100% 100%;
 }
@@ -437,13 +437,7 @@ a.cc-metricas__item:focus-visible { outline: 2px solid var(--e-aro-fuerte, var(-
 .cc-burbuja--ia.cc-burbuja--cola::before,
 .cc-burbuja--admin.cc-burbuja--cola::before { right: -7px; clip-path: polygon(0 0, 0 100%, 100% 100%, 60% 70%); }
 
-@keyframes cc-burbuja-entra {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .cc .cc-burbuja { animation: cc-burbuja-entra 150ms ease-out both; }
-}
+/* La entrada de la burbuja (solo opacidad, --mv-rapido) vive en panel-base.css, sección chats. */
 
 /* «Escribiendo» / enviando: tres puntos que suben y bajan (transform + opacity) */
 .cc-escribiendo { display: inline-flex; align-items: center; gap: 5px; min-height: 22px; }

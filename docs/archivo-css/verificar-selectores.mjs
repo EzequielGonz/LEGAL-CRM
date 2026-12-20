@@ -70,7 +70,9 @@ const soloDuracion = (antes, despues) => {
 const aProposito = (clave, antes, despues) =>
   /--mv-(instantaneo|rapido)$|--e-radio-control$/.test(clave) ||
   /^(transition|animation)(-duration)?$/.test(clave.split(" → ").pop()) && soloDuracion(antes, despues) ||
-  /cl-pagina\)::before → animation$/.test(clave);
+  /cl-pagina\)::before → animation$/.test(clave) ||
+  // Auditoría ola 1 (20/12): la burbuja del chat entra solo con opacidad y --mv-rapido (antes 300 ms con escala .92).
+  /\.cc-hilo \.justify-(start|end) > \.cc-burbuja → animation$/.test(clave);
 const valoresDistintos = [];
 for (const [clave, v] of original.ganadores) {
   const f = final.ganadores.get(clave);

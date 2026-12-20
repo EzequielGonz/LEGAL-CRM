@@ -398,9 +398,12 @@
   .cc-ver-cambios .cc-centro .cl-charla {
     display: flex;
   }
-  .cc-ver-cambios .cc-centro .cl-caja,
-  .cc-ver-cambios .cc-centro .cl-banda {
+  .cc-ver-cambios .cc-centro .cl-caja {
     display: block;
+  }
+  /* La banda vuelve con su formato único (marca y texto en una línea, claude.css), no como bloque. */
+  .cc-ver-cambios .cc-centro .cl-banda {
+    display: flex;
   }
 }
 

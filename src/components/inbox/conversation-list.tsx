@@ -354,6 +354,8 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
         )}
         {loading && (
           <div role="status" aria-label="Cargando conversaciones" className="cc-esqueleto">
+            {/* Las regiones en vivo anuncian su texto, no el aria-label: el aviso va como texto oculto. */}
+            <span className="sr-only">Cargando conversaciones…</span>
             {[0, 1, 2, 3].map((n) => (
               <div key={n} aria-hidden="true" className="cc-esqueleto__fila">
                 <span className="cc-esqueleto__avatar" />

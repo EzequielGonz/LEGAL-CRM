@@ -302,7 +302,7 @@ export function CampaignLiveModal({
                 </div>
                 <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--e-superficie-3)]">
                   <div
-                    className="h-full rounded-full bg-[var(--e-oro)] transition-[width] duration-300 ease-out motion-reduce:transition-none"
+                    className="h-full rounded-full bg-[var(--e-aro-fuerte)] transition-[width] duration-300 ease-out motion-reduce:transition-none"
                     style={{ width: `${progressPct}%` }}
                   />
                 </div>

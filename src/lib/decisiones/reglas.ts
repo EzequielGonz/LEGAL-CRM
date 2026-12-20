@@ -90,8 +90,8 @@ export interface DatosDecisiones {
   ahora: Date;
   /** Qué secretos de las apps de Meta hay cargados (solo si están, nunca el valor). */
   secretos: { metaApp: boolean; marketingApp: boolean; marketingLineaPropia: boolean } | null;
-  /** Mensajes retenidos por firma inválida, sin revisar, por perfil de la línea («general» si no se sabe). */
-  firmasInvalidas: Partial<Record<PerfilDecision, { cantidad: number }>> | null;
+  /** Mensajes retenidos por firma inválida, sin revisar, por perfil de la línea («general» si no se sabe), con la fecha del último. */
+  firmasInvalidas: Partial<Record<PerfilDecision, { cantidad: number; ultima?: string | null }>> | null;
   /** Gemini sin crédito (402) con aviso vigente; `okAt` marca el episodio (cambia cuando vuelve a andar). */
   gemini: { vigente: boolean; okAt: string | null } | null;
   /** Gasto de Claude contra su tope del mes. */
@@ -130,21 +130,26 @@ export function detectarDecisiones(d: DatosDecisiones): AsuntoDetectado[] {
       donde: "Cargala en Vercel como META_APP_SECRET (Meta for Developers › tu app › Configuración › Básica › Clave secreta). No la pegues acá.",
       si: "Ya la cargué",
       no: "Lo veo después",
-      firma: "falta",
+      // Auditoría ola 1: la cruz dice «Lo veo después» (posponer). Con la firma fija la alarma no volvía nunca;
+      // con el día, vuelve al día siguiente si la clave sigue faltando.
+      firma: `falta:${dia(d.ahora.toISOString())}`,
     });
   }
 
   // 2. Firmas inválidas: Meta firma con una app cuya clave no está cargada (o no coincide). Por perfil de la línea.
-  for (const [perfil, f] of Object.entries(d.firmasInvalidas ?? {}) as [PerfilDecision, { cantidad: number }][]) {
+  for (const [perfil, f] of Object.entries(d.firmasInvalidas ?? {}) as [PerfilDecision, { cantidad: number; ultima?: string | null }][]) {
     if (!f || f.cantidad <= 0) continue;
     const esMarketing = perfil === "marketing";
     const propia = esMarketing && d.secretos?.marketingLineaPropia;
     const variable = propia ? "WHATSAPP_MARKETING_APP_SECRET" : "META_APP_SECRETS";
-    const nombre = perfil === "general" ? "Una línea sin perfil" : NOMBRE_PERFIL[perfil];
+    // Auditoría ola 1: los retenidos sin perfil siguen la definición única (definiciones/retenidos.ts): se ven solo en
+    // Jurídico, rotulados «sin perfil», y no en los cuatro perfiles (antes iban a «general»).
+    const sinPerfil = perfil === "general";
+    const nombre = sinPerfil ? "Una línea sin perfil" : NOMBRE_PERFIL[perfil];
     const faltaPropia = propia && !d.secretos?.marketingApp;
     out.push({
-      perfil,
-      clave: "firma_meta_app",
+      perfil: sinPerfil ? "juridico" : perfil,
+      clave: sinPerfil ? "firma_meta_app_sin_perfil" : "firma_meta_app",
       tipo: "requiere_dueno",
       gravedad: "frena",
       titulo: faltaPropia
@@ -154,10 +159,11 @@ export function detectarDecisiones(d: DatosDecisiones): AsuntoDetectado[] {
       donde: propia
         ? `Cargá la clave secreta de la app de Marketing en Vercel como ${variable}. No la pegues acá.`
         : `Si la línea es de otra app de Meta, sumá su clave secreta en Vercel en ${variable} (separadas por coma). No la pegues acá.`,
-      href: `/incidencias?vista=retenidos${perfil === "general" ? "" : `&perfil=${perfil}`}`,
+      href: `/incidencias?vista=retenidos&perfil=${sinPerfil ? "juridico" : perfil}`,
       si: "Ya la cargué",
       no: "Lo veo después",
-      firma: variable,
+      // Auditoría ola 1: con el día del último retenido, un retenido nuevo otro día vuelve a mostrar la alarma.
+      firma: `${variable}:${dia(f.ultima ?? null)}`,
     });
   }
 

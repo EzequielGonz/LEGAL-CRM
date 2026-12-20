@@ -140,7 +140,9 @@ html[data-modo="claro"] .cz.of3-pagina {
 .of3-pagina .cz-foot .cz-in { max-width: 1328px; }
 @media (max-width: 760px) {
   .of3-cab { padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right)); }
-  .of3-navegacion { padding-right: 120px; min-height: 64px; gap: 4px; }
+  /* Reserva a la derecha el ancho real de «Guía y ajustes» (summary absoluto, ~128 px + 8 px del borde) y un margen,
+     para que no tape la Bandeja para Claude. */
+  .of3-navegacion { padding-right: 144px; min-height: 64px; gap: 4px; }
   .of3-cab .of3-titulo { font-size: var(--t-lg, 1.125rem); }
   .of3-cab a span, .of3-cab a:first-child::after { display: none; }
   .of3-guia summary { top: 10px; right: max(8px, env(safe-area-inset-right)); padding-inline: 8px; gap: 4px; }
@@ -148,7 +150,7 @@ html[data-modo="claro"] .cz.of3-pagina {
 }
 @media (max-width: 370px) {
   .of3-guia summary svg { display: none; }
-  .of3-navegacion { padding-right: 104px; }
+  .of3-navegacion { padding-right: 120px; }
 }
 .of3-pagina #oficina {
   padding: 0;

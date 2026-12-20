@@ -2,9 +2,13 @@
 
 import { useEffect } from "react";
 import { Boton } from "@/components/premium";
+import { LogoutButton } from "@/components/acceso/logout-button";
+import { usePerfilRecordado } from "@/components/perfiles/perfil-recordado";
 
 /** Si no se pueden leer los perfiles: qué pasó en una línea y cómo seguir, sin códigos técnicos. */
 export default function ErrorPerfiles({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  // Sin perfil recordado, Hoy mandaría de vuelta a /perfiles (esta misma pantalla): ahí se ofrece cerrar sesión.
+  const recordado = usePerfilRecordado();
   useEffect(() => {
     console.error("[perfiles] No se pudieron leer los perfiles:", error.digest ?? error.message);
   }, [error]);
@@ -14,7 +18,7 @@ export default function ErrorPerfiles({ error, reset }: { error: Error & { diges
         <h1 className="text-lg font-semibold">No se pudieron cargar los perfiles</h1>
         <p className="mt-2 text-sm text-[var(--e-texto-2)]">No se perdió nada. Revisá la conexión y probá de nuevo.</p>
         <div className="mt-6 flex flex-wrap justify-end gap-2">
-          <Boton href="/hoy">Ir a Hoy</Boton>
+          {recordado ? <Boton href={`/hoy?perfil=${recordado}`}>Ir a Hoy</Boton> : <LogoutButton className="min-h-11 px-3" />}
           <Boton variante="primario" onClick={() => reset()}>Reintentar</Boton>
         </div>
       </section>

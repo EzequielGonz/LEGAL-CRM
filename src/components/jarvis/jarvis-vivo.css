@@ -68,10 +68,11 @@
 }
 .jv-orbe2:active { transform: scale(0.96); }
 .jv-orbe2:focus-visible { outline: 3px solid var(--jv-foco); outline-offset: 3px; }
+/* Auditoría ola 1: los contadores rojos mezclan 50 % (no 60 %): con el texto claro de 12 px dan 5,6:1 (antes 4,38:1). */
 .jv-orbe2-cuenta {
   position: absolute; top: 0.05rem; right: 0.05rem; min-width: 1.4rem; height: 1.4rem; padding: 0 0.35rem;
   display: grid; place-items: center; border-radius: 9999px;
-  background: color-mix(in srgb, var(--e-error) 60%, var(--e-fondo)); color: var(--e-texto); font-size: 0.75rem; font-weight: 600; line-height: 1;
+  background: color-mix(in srgb, var(--e-error) 50%, var(--e-fondo)); color: var(--e-texto); font-size: 0.75rem; font-weight: 600; line-height: 1;
   border: 2px solid var(--e-borde); box-shadow: 0 4px 10px -2px rgb(255 77 109 / 0.6);
 }
 .jv-orbe2-punto { position: absolute; top: 0.4rem; right: 0.4rem; width: 0.75rem; height: 0.75rem; border-radius: 9999px; background: rgb(var(--c-gold-400, var(--c-gold-500))); border: 2px solid var(--e-borde); }
@@ -170,7 +171,7 @@
 }
 .jv-sec-titulo { margin: 0 0 0.6rem; display: flex; align-items: center; gap: 0.5rem; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--jv-texto-2); }
 .jv-sec-titulo span { font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--jv-texto-3); }
-.jv-cuenta { display: inline-grid; place-items: center; min-width: 1.35rem; height: 1.35rem; padding: 0 0.35rem; border-radius: 9999px; background: color-mix(in srgb, var(--e-error) 60%, var(--e-fondo)); color: var(--e-texto); font-size: 0.75rem; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.jv-cuenta { display: inline-grid; place-items: center; min-width: 1.35rem; height: 1.35rem; padding: 0 0.35rem; border-radius: 9999px; background: color-mix(in srgb, var(--e-error) 50%, var(--e-fondo)); color: var(--e-texto); font-size: 0.75rem; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 
 /* ------------------------------------------------------------- carteles */
 .jv-cartel { margin: 0; }
@@ -286,7 +287,7 @@
 .jv-g-barras-carril { grid-area: carril; position: relative; height: 0.5rem; border-radius: 9999px; background: rgb(0 0 0 / 0.12); overflow: hidden; }
 .jv-g-barras-b, .jv-g-barras-b2 { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 9999px; transform-origin: left; }
 .jv-g-barras-b { background: var(--jv-tinta); }
-.jv-g-barras-b2 { background: color-mix(in srgb, var(--e-error) 60%, var(--e-fondo)); }
+.jv-g-barras-b2 { background: color-mix(in srgb, var(--e-error) 50%, var(--e-fondo)); }
 
 /* ---------------------------------------------------------------- charla */
 .jv-charla-lista { display: flex; flex-direction: column; gap: 1rem; }
@@ -401,7 +402,7 @@
 .jv-neu-icono { flex: none; display: grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: 12px; color: var(--e-texto); box-shadow: 0 4px 10px -4px currentColor, inset 0 1px 0 rgb(255 255 255 / 0.4); }
 .jv-neu-c0 { background: var(--e-superficie-3); }
 .jv-neu-c1 { background: var(--e-oro-suave); }
-.jv-neu-c2 { background: color-mix(in srgb, var(--e-error) 60%, var(--e-fondo)); }
+.jv-neu-c2 { background: color-mix(in srgb, var(--e-error) 50%, var(--e-fondo)); }
 .jv-neu-c3 { background: var(--e-superficie-3); }
 .jv-neu-c4 { background: var(--e-superficie-3); }
 .jv-neu-texto { min-width: 0; }

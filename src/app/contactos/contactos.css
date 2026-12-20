@@ -113,7 +113,11 @@ textarea.ct-input { min-height: 5rem; resize: vertical; }
 /* Hasta 1180 px (con el menú lateral de 256 px) las columnas de Contactos no alcanzan para la etapa y las fechas sin pisarse: cada persona pasa a tarjeta.
    Solo la tabla de Contactos (`.ct-lista--contactos`): Captados y Citas usan estas clases con sus propias columnas y siguen cortando en 860 px. */
 @media (max-width: 1180px) {
-  .ct-lista--contactos .ct-cabeza { display: none; }
+  /* En modo tarjeta queda solo «Seleccionar todas» (el único control para armar un lote de la página entera). */
+  .ct-lista--contactos .ct-cabeza { display: flex; align-items: center; padding: 0 0.75rem 0 0.25rem; text-transform: none; letter-spacing: 0; }
+  .ct-lista--contactos .ct-cabeza > :not(.ct-check) { display: none; }
+  .ct-lista--contactos .ct-cabeza .ct-check { display: flex; gap: 0.5rem; padding-left: 0.75rem; font-size: 0.875rem; }
+  .ct-lista--contactos .ct-cabeza .ct-check::after { content: "Seleccionar todas las de esta página"; content: "Seleccionar todas las de esta página" / ""; }
   .ct-lista--contactos .ct-fila { grid-template-columns: 2.75rem minmax(0, 1fr); padding: 0.75rem 0.75rem 0.75rem 0.25rem; row-gap: 0.5rem; }
   .ct-oculta-m { display: none; }
   .ct-solo-m { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }

@@ -321,7 +321,7 @@ export async function CampanasListView({
                 prefetch={false}
                 href={`${basePath}${qs ? `?${qs}` : ""}`}
                 aria-current={metodo === valor ? "page" : undefined}
-                className={`inline-flex min-h-[44px] items-center rounded-full border px-4 py-2 text-sm transition-colors duration-150 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)] motion-reduce:transition-none ${metodo === valor ? "border-[var(--e-aro)] bg-[var(--e-oro-suave)] font-semibold text-[var(--e-texto)]" : "border-[var(--e-control)] text-[var(--e-texto-2)] hover:border-[var(--e-oro-texto)]"}`}
+                className={`inline-flex min-h-[44px] items-center rounded-full border px-4 py-2 text-sm transition-colors duration-150 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)] motion-reduce:transition-none ${metodo === valor ? "border-[var(--e-aro-fuerte)] bg-[var(--e-oro)] font-semibold text-[var(--e-tinta-oro)]" : "border-[var(--e-control)] text-[var(--e-texto-2)] hover:border-[var(--e-oro-texto)]"}`}
               >
                 {texto} <span className="ml-1.5 tabular-nums opacity-80">{n}</span>
               </Link>

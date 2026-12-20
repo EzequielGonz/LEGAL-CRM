@@ -605,7 +605,7 @@ function Ficha({ perfil, nombre, pedir }: { perfil: SlugPerfil; nombre: string; 
         <div className="lab-form mt-3">
           <div>
             <label htmlFor={idA} className="lab-etiqueta">Ficha</label>
-            <textarea id={idA} className="lab-area min-h-48" value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={LIMITE_FICHA} />
+            <textarea id={idA} className="lab-area" style={{ minHeight: "12rem" }} value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={LIMITE_FICHA} />
             <p className="lab-ayuda">{texto.length} de {LIMITE_FICHA} letras. Sin datos de personas.</p>
           </div>
           <div className="lab-acciones">

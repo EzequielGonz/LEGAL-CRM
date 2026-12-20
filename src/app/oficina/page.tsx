@@ -67,7 +67,7 @@ export default async function OficinaPage({ searchParams }: { searchParams: Prom
               <div className="of3-claude">
                 <InterruptorClaude ambito="oficina" ayuda="Con esto prendido, Claude ordena las tareas nuevas y corre la arena cuando tocás «Que lo haga Gemini» (con su tope de USD 120, aparte del de Gemini)." />
               </div>
-              {oficina ? <Oficina inicial={oficina.tareas} arranqueInicial={oficina.arranque} sector={sector} disparoInicial={oficina.disparo} geminiInicial={oficina.gemini} empresa={empresa} /> : <p role="alert" className="cz-muted">No pude leer la oficina ahora. Probá recargar en un rato. <a href="/oficina">Reintentar</a></p>}
+              {oficina ? <Oficina inicial={oficina.tareas} arranqueInicial={oficina.arranque} sector={sector} disparoInicial={oficina.disparo} geminiInicial={oficina.gemini} empresa={empresa} /> : <p role="alert" className="cz-muted">No pude leer la oficina ahora. Probá recargar en un rato. <Link href={sector ? `/oficina?sector=${encodeURIComponent(sector)}` : "/oficina"} prefetch={false}>Reintentar</Link></p>}
             </div>
           </section>
         </main>

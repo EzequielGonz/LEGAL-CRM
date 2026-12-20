@@ -7,7 +7,7 @@ import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
 import { motorDeRequest } from "@/lib/ia/motor";
 import { textoConAvisoMotor } from "@/lib/ia/eleccion";
 import { geminiFrenadoPorCredito, marcarSinCreditoIA } from "@/lib/ia/credito-servidor";
-import { esTareaSencilla, ETIQUETA_USO_BARATO, leerPedidoBarato } from "@/lib/jarvis/respaldo";
+import { caeAGeminiTrasBarato, esTareaSencilla, ETIQUETA_USO_BARATO, leerPedidoBarato } from "@/lib/jarvis/respaldo";
 import { prepararRespaldo, resolverClaudeBarato } from "@/lib/jarvis/respaldo-servidor";
 
 export const dynamic = "force-dynamic";
@@ -61,11 +61,17 @@ export async function POST(request: Request) {
       }
     }
   }
-  if (!conClaude) {
+  // Clave y tope de Gemini: antes de llamarlo y también si el agente barato falla y se repite con Gemini.
+  const controlesGemini = async (): Promise<NextResponse | null> => {
     if (!process.env.GEMINI_API_KEY) return NextResponse.json({ error: motor.aviso ?? "Jarvis necesita la clave de Gemini configurada en el servidor." }, { status: 503 });
     // Tope de gasto de IA (USD 30 al mes, compartido con los bots y Jarvis).
     const tope = await chequearTopeGemini({ rubroId: null }, new Date(), "en_vivo");
     if (tope.bloquea) return NextResponse.json({ error: `Jarvis no puede pensar respuestas nuevas: ${tope.motivo} Vuelve solo cuando haya margen.` }, { status: 503 });
+    return null;
+  };
+  if (!conClaude) {
+    const corte = await controlesGemini();
+    if (corte) return corte;
     // 20/12 (ORDENES 19): Gemini sin crédito hace menos de 15 min → Claude de respaldo, dentro del tope de Claude.
     if (await geminiFrenadoPorCredito().catch(() => false)) {
       const r = await prepararRespaldo({ causa: "sin_credito", yaEsClaude: false, hayGuardado: false, restanteMs: 55_000 - (Date.now() - t0) });
@@ -98,19 +104,30 @@ export async function POST(request: Request) {
     try {
       r = await responder();
     } catch (err) {
-      // 20/12 (ORDENES 19): Gemini falló (402, 429, 5xx o tiempo agotado) → se repite con Claude de respaldo.
-      if (!conClaude) void marcarSinCreditoIA(err).catch(() => {});
-      const rr = conClaude ? null : await prepararRespaldo({ err, yaEsClaude: false, hayGuardado: !!parcialesDelError(err), restanteMs: 55_000 - (Date.now() - t0) });
-      if (!rr || !rr.usar) {
-        avisoSinRespaldo = rr && !rr.usar ? rr.aviso ?? avisoSinRespaldo : avisoSinRespaldo;
-        throw err;
+      // Auditoría ola 1: el agente barato (Haiku) falló → una sola repetición con Gemini, después de su clave y su tope.
+      if (caeAGeminiTrasBarato({ etiqueta: etiquetaClaude, respaldoUsado, hayGuardado: !!parcialesDelError(err) })) {
+        console.error("[asistente/general] El agente barato falló; responde Gemini:", (err as Error)?.message ?? err);
+        conClaude = null;
+        etiquetaClaude = null;
+        avisoMotor = motor.aviso;
+        const corte = await controlesGemini();
+        if (corte) return corte;
+        r = await responder();
+      } else {
+        // 20/12 (ORDENES 19): Gemini falló (402, 429, 5xx o tiempo agotado) → se repite con Claude de respaldo.
+        if (!conClaude) void marcarSinCreditoIA(err).catch(() => {});
+        const rr = conClaude ? null : await prepararRespaldo({ err, yaEsClaude: false, hayGuardado: !!parcialesDelError(err), restanteMs: 55_000 - (Date.now() - t0) });
+        if (!rr || !rr.usar) {
+          avisoSinRespaldo = rr && !rr.usar ? rr.aviso ?? avisoSinRespaldo : avisoSinRespaldo;
+          throw err;
+        }
+        console.error("[asistente/general] Gemini falló; responde Claude de respaldo:", (err as Error)?.message ?? err);
+        conClaude = rr.claude;
+        avisoMotor = rr.aviso;
+        etiquetaClaude = rr.etiqueta;
+        respaldoUsado = true;
+        r = await responder();
       }
-      console.error("[asistente/general] Gemini falló; responde Claude de respaldo:", (err as Error)?.message ?? err);
-      conClaude = rr.claude;
-      avisoMotor = rr.aviso;
-      etiquetaClaude = rr.etiqueta;
-      respaldoUsado = true;
-      r = await responder();
     }
     return NextResponse.json({ ...r, texto: textoConAvisoMotor(r.texto, avisoMotor), motor: conClaude ? "claude" : "gemini", respaldo: respaldoUsado, adjuntosDescartados: descartados });
   } catch (err) {

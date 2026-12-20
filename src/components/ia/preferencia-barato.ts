@@ -5,18 +5,21 @@
  * dos interruptores de Jarvis (/asistente y la hoja flotante) se sincronizan solos. Sin tabla ni migración.
  */
 import { useCallback, useEffect, useState } from "react";
-import { GALLETA_BARATO, valorGalletaBarato } from "@/lib/jarvis/respaldo";
+import { GALLETA_BARATO, preferenciaBarato, valorGalletaBarato } from "@/lib/jarvis/respaldo";
 
 const EVENTO = "ia-barato-cambio";
 const CLAVE = "ia-barato:jarvis";
 
+/** Auditoría ola 1: mismo criterio que el servidor: este navegador y, si no hay valor (o no se puede leer), la galleta. */
 export function leerBarato(): boolean {
   if (typeof window === "undefined") return false;
+  let local: string | null = null;
   try {
-    return window.localStorage.getItem(CLAVE) === "1";
+    local = window.localStorage.getItem(CLAVE);
   } catch {
-    return false;
+    local = null;
   }
+  return preferenciaBarato(local, document.cookie);
 }
 
 export function guardarBarato(prendido: boolean) {
@@ -29,9 +32,12 @@ export function guardarBarato(prendido: boolean) {
   window.dispatchEvent(new CustomEvent(EVENTO));
 }
 
-/** Para el cuerpo del pedido: `barato: true` solo si está prendido. */
-export function baratoParaEnviar(): { barato: true } | Record<string, never> {
-  return leerBarato() ? { barato: true } : {};
+/**
+ * Para el cuerpo del pedido: siempre explícito (true o false). El servidor respeta el cuerpo antes que la galleta,
+ * así lo que dice la pantalla es lo que se usa (antes, apagado no mandaba nada y mandaba la galleta).
+ */
+export function baratoParaEnviar(): { barato: boolean } {
+  return { barato: leerBarato() };
 }
 
 export function usePreferenciaBarato(): [boolean, (v: boolean) => void] {
