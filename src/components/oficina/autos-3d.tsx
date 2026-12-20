@@ -8,6 +8,7 @@
  */
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { PALETA_CIUDAD, type AutoUbicado, type ModeloAuto } from "@/lib/oficina/ciudad";
 
 interface Forma {
@@ -17,8 +18,6 @@ interface Forma {
   ruedas: [number, number][];
   radio: number;
   trocha: number;
-  faros: { x: number; y: number; z: number; w: number; h: number }[];
-  pilotos: { x: number; y: number; z: number; w: number; h: number }[];
 }
 
 /** Cada sección define distancia longitudinal, altura inferior, cintura, altura
@@ -59,8 +58,8 @@ function volumen(chapa: Malla, cristal: Malla, secciones: Seccion[], liviana: bo
       const b = secciones[Math.min(secciones.length - 1, Math.floor(t / pasos) + 1)];
       const base = THREE.MathUtils.lerp(a[1], b[1], (t % pasos) / pasos);
       const cintura = THREE.MathUtils.lerp(a[2], b[2], (t % pasos) / pasos);
-      const flanco = Math.pow(Math.abs(c), cabina ? 0.58 : 0.48);
-      const z = Math.sign(c) * ancho * flanco * (cabina ? 1 - Math.max(0, h) * 0.13 : 1);
+      const flanco = Math.pow(Math.abs(c), cabina ? 0.58 : h < 0 && deportivo ? 0.2 : 0.48);
+      let z = Math.sign(c) * ancho * flanco * (cabina ? 1 - Math.max(0, h) * 0.13 : 1);
       let y = cintura + Math.sign(h) * Math.pow(Math.abs(h), cabina ? 0.76 : 0.58) * (h > 0 ? techo - cintura : cintura - base);
       if (!cabina) {
         const distancia = Math.min(Math.abs(x - ruedas[0][0]), Math.abs(x - ruedas[1][0]));
@@ -71,6 +70,9 @@ function volumen(chapa: Malla, cristal: Malla, secciones: Seccion[], liviana: bo
           // La depresión del capot deja en relieve los alojamientos de las ópticas.
           y += (0.085 * Math.exp(-((flanco - 0.76) ** 2) * 95) - 0.072 * (1 - flanco)) * Math.exp(-((x + 1.56) ** 2) * 4);
           y += 0.072 * Math.exp(-((flanco - 0.82) ** 2) * 64 - ((x - 1.26) ** 2) * 3);
+        } else if (deportivo) {
+          // Cincelado bajo la puerta. Vuelve a abrirse en el faldón inferior.
+          z *= 1 - 0.093 * Math.exp(-((x - 0.43) ** 2) * 2.4 - ((y - 0.4) ** 2) * 28);
         }
       }
       chapa.puntos.push(x, y, z);
@@ -96,9 +98,9 @@ function volumen(chapa: Malla, cristal: Malla, secciones: Seccion[], liviana: bo
 function formaAuto(deportivo: boolean, liviana: boolean): Forma {
   const ruedas: Forma["ruedas"] = deportivo ? [[-1.32, 0.34], [1.33, 0.34]] : [[-1.42, 0.33], [1.38, 0.33]];
   const cuerpo: Seccion[] = deportivo ? [
-    [-2.26, 0.16, 0.35, 0.45, 0.69], [-2.1, 0.14, 0.46, 0.57, 0.87],
+    [-2.26, 0.155, 0.32, 0.46, 0.69], [-2.1, 0.14, 0.46, 0.59, 0.87],
     [-1.34, 0.14, 0.69, 0.87, 0.97], [-0.82, 0.14, 0.66, 0.87, 0.92],
-    [0.2, 0.14, 0.67, 0.84, 0.89], [1.33, 0.15, 0.79, 1.0, 0.97],
+    [0.2, 0.14, 0.67, 0.84, 0.9], [1.33, 0.15, 0.79, 1.0, 0.97],
     [2.05, 0.19, 0.77, 0.94, 0.92], [2.26, 0.33, 0.63, 0.84, 0.83],
   ] : [
     [-2.35, 0.22, 0.56, 0.72, 0.73], [-2.14, 0.17, 0.65, 0.84, 0.85],
@@ -107,8 +109,8 @@ function formaAuto(deportivo: boolean, liviana: boolean): Forma {
     [2.2, 0.21, 0.74, 0.99, 0.86], [2.35, 0.33, 0.65, 0.86, 0.74],
   ];
   const vidrio: Seccion[] = deportivo ? [
-    [-1.03, 0.78, 0.83, 0.88, 0.62], [-0.33, 0.78, 0.83, 1.19, 0.77],
-    [0.38, 0.78, 0.87, 1.27, 0.77], [0.91, 0.85, 0.9, 1.19, 0.72], [1.5, 0.9, 0.93, 0.99, 0.54],
+    [-1.1, 0.78, 0.83, 0.86, 0.62], [-0.33, 0.78, 0.83, 1.17, 0.77],
+    [0.38, 0.78, 0.87, 1.265, 0.77], [0.91, 0.85, 0.9, 1.18, 0.72], [1.68, 0.9, 0.93, 0.99, 0.54],
   ] : [
     [-1.21, 0.86, 0.92, 0.97, 0.67], [-0.44, 0.89, 0.96, 1.4, 0.82],
     [0.44, 0.91, 0.99, 1.49, 0.82], [0.9, 0.94, 1.0, 1.43, 0.79], [1.72, 0.94, 0.99, 1.04, 0.68],
@@ -123,9 +125,136 @@ function formaAuto(deportivo: boolean, liviana: boolean): Forma {
     ruedas,
     radio: ruedas[0][1],
     trocha: deportivo ? 0.82 : 0.77,
-    faros: [-0.53, 0.53].map((z) => ({ x: deportivo ? -2.25 : -2.34, y: deportivo ? 0.4 : 0.64, z, w: 0.33, h: 0.045 })),
-    pilotos: [-0.55, 0.55].map((z) => ({ x: deportivo ? 2.26 : 2.35, y: 0.71, z, w: 0.36, h: 0.052 })),
   };
+}
+
+/** Los detalles de cada acabado se funden una sola vez y se instancian con el auto. */
+function unir(piezas: THREE.BufferGeometry[]) {
+  const g = mergeGeometries(piezas.map(p => p.deleteAttribute("uv")));
+  for (const p of piezas) p.dispose();
+  return g;
+}
+
+/** Bandas sobre la chapa. Se interpolan los anillos de volumen en vez de ubicar
+ * las piezas a ojo, para que también ajusten al reducir la resolución. */
+function superficie(chapa: THREE.BufferGeometry, liviana: boolean, lado: number) {
+  const n = liviana ? 16 : 32;
+  const pasos = n / 4;
+  const posiciones = chapa.getAttribute("position");
+  const sobreAnillo = (i: number, k: number) => {
+    const u = (k * n / 32 + n) % n;
+    const j = Math.floor(u);
+    return new THREE.Vector3().fromBufferAttribute(posiciones, i * n + j)
+      .lerp(new THREE.Vector3().fromBufferAttribute(posiciones, i * n + (j + 1) % n), u - j);
+  };
+  const punto = (tramo: number, angulo: number) => {
+    const i = Math.floor(tramo * pasos);
+    const p = sobreAnillo(i, angulo).lerp(sobreAnillo(i + 1, angulo), tramo * pasos - i);
+    p.z *= lado;
+    return p;
+  };
+  return (cantidad: number, bordes: (t: number, borde: number, posicion: typeof punto) => THREE.Vector3) => {
+    const malla: Malla = { puntos: [], caras: [] };
+    for (let i = 0; i <= cantidad; i++) {
+      for (const borde of [-1, 1]) malla.puntos.push(...bordes(i / cantidad, borde, punto).toArray());
+      if (i === 0) continue;
+      const u = 2 * (i - 1);
+      if (lado > 0) malla.caras.push(u, u + 2, u + 1, u + 1, u + 2, u + 3);
+      else malla.caras.push(u, u + 1, u + 2, u + 1, u + 3, u + 2);
+    }
+    return geometria(malla);
+  };
+}
+
+function detallesAuto(f: Forma, deportivo: boolean, liviana: boolean) {
+  const radios: THREE.BufferGeometry[] = [];
+  const detalles: THREE.BufferGeometry[] = [];
+  const faros: THREE.BufferGeometry[] = [];
+  const pilotos: THREE.BufferGeometry[] = [];
+  const caja = (x: number, y: number, z: number) => new THREE.BoxGeometry(x, y, z);
+  const segmentos = liviana ? 16 : 32;
+  const ovalo = (x: number, y: number, z: number) => new THREE.SphereGeometry(1, liviana ? 8 : 10, liviana ? 4 : 5).scale(x, y, z);
+  const pintura: THREE.BufferGeometry[] = [];
+  for (const lado of [-1, 1]) {
+    for (const [x, y] of f.ruedas) {
+      const z = lado * (f.trocha + 0.134);
+      for (let i = 0; i < 5; i++) {
+        const a = i * 2 * Math.PI / 5;
+        radios.push(caja(0.22, 0.029, 0.019).translate(0.11, 0, 0).rotateZ(a).translate(x, y, z));
+      }
+      if (deportivo) {
+        radios.push(new THREE.RingGeometry(0.215, 0.232, segmentos).rotateY(lado > 0 ? 0 : Math.PI).translate(x, y, z));
+        radios.push(new THREE.CylinderGeometry(0.049, 0.049, 0.026, 10).rotateX(Math.PI / 2).translate(x, y, z));
+      }
+    }
+
+    if (!deportivo) {
+      detalles.push(caja(0.19, 0.085, 0.16).translate(-0.58, 1, lado * 0.89));
+      faros.push(caja(0.06, 0.045, 0.33).translate(-2.34, 0.64, lado * 0.53));
+      faros.push(caja(0.22, 0.032, 0.065).rotateZ(0.59).translate(-2.275, 0.695, lado * 0.666));
+      pilotos.push(caja(0.06, 0.052, 0.36).translate(2.35, 0.71, lado * 0.55));
+      continue;
+    }
+
+    // Espejos en dos tonos y faldones que se funden con el bajo de la puerta.
+    pintura.push(ovalo(0.108, 0.054, 0.112).translate(-0.54, 0.927, lado * 0.94));
+    detalles.push(ovalo(0.049, 0.031, 0.137).rotateX(-lado * 0.36).translate(-0.54, 0.864, lado * 0.845));
+    detalles.push(ovalo(0.028, 0.039, 0.086).translate(-0.458, 0.927, lado * 0.945));
+    detalles.push(ovalo(0.095, 0.013, 0.029).rotateZ(0.08).translate(0.48, 0.749, lado * 0.91));
+    detalles.push(caja(1.74, 0.067, 0.36).translate(-0.028, 0.207, lado * 0.68));
+    // Los dos anillos de luz quedan embutidos en sus alojamientos.
+    detalles.push(new THREE.CylinderGeometry(0.113, 0.113, 0.09, segmentos).rotateZ(Math.PI / 2).translate(2.233, 0.727, lado * 0.635));
+    pilotos.push(new THREE.RingGeometry(0.056, 0.093, segmentos).rotateY(Math.PI / 2).translate(2.28, 0.727, lado * 0.635));
+
+    // La parrilla se pliega en los extremos para seguir la curva del paragolpes.
+    const banda = superficie(f.carroceria, liviana, lado);
+    detalles.push(banda(12, (t, borde, punto) => {
+      const u = Math.max(0, t * 2 - 1);
+      const p = punto(u * 0.69, -1.75 + borde * 1.75 * (1 - u * u));
+      p.z = (Math.abs(p.z) + 0.014) * lado * Math.min(1, t * 2);
+      p.x -= 0.012;
+      return p;
+    }));
+    pintura.push(caja(0.047, 0.154, 0.024).rotateX(-lado * 0.36).translate(-2.254, 0.257, lado * 0.499));
+    // Lentes barridas que siguen cada sección del guardabarros, también en calidad baja.
+    const lente = (centro: number, ancho: number, altura: number) => banda(liviana ? 6 : 12, (t, borde, punto) => {
+      const k = 4.52 - t * 0.94 + (centro + borde * ancho) * (1.45 - t * 1.15);
+      const p = punto(0.5 + t * 1.5, k);
+      p.y += altura;
+      return p;
+    });
+    detalles.push(lente(0, 1, 0.013));
+    faros.push(lente(-0.55, 0.18, 0.018));
+    faros.push(lente(0.23, 0.26, 0.018));
+    if (!liviana) {
+      // Encuentro de la puerta con la toma de aire en el guardabarros trasero.
+      detalles.push(banda(20, (t, borde, punto) => {
+        const toma = Math.sin(Math.PI * Math.min(1, 1.6 * t));
+        const p = punto(4.19 + 0.25 * Math.sin(t * 2.77) - borde * (0.005 + 0.057 * toma ** 2), -5 + 8 * t);
+        p.z += lado * 0.006;
+        return p;
+      }));
+    }
+  }
+
+  if (deportivo) {
+    f.carroceria = unir([f.carroceria, ...pintura]);
+    detalles.push(ovalo(0.24, 0.033, 0.83).translate(-2.057, 0.16, 0));
+    detalles.push(caja(0.184, 0.16, 1.35).translate(2.19, 0.439, 0));
+    // Difusor y tres escapes de acero bajo los pilotos.
+    for (const z of [-0.54, -0.32, 0.32, 0.54]) {
+      detalles.push(caja(0.5, 0.061, 0.036).rotateZ(0.32).translate(2.061, 0.296, z));
+    }
+    for (const z of [-0.115, 0, 0.115]) {
+      radios.push(new THREE.RingGeometry(0.039, 0.05, 12).rotateY(Math.PI / 2).translate(2.304, 0.442, z));
+      detalles.push(new THREE.CylinderGeometry(0.05, 0.05, 0.11, 12).rotateZ(Math.PI / 2).translate(2.246, 0.442, z));
+    }
+  } else {
+    detalles.push(caja(0.04, 0.18, 0.78).translate(-2.35, 0.44, 0));
+    detalles.push(caja(0.24, 0.035, 1.45).translate(-2.275, 0.234, 0));
+    detalles.push(caja(0.08, 0.13, 1.22).translate(2.33, 0.44, 0));
+  }
+  return { radios: unir(radios), detalles: unir(detalles), faros: unir(faros), pilotos: unir(pilotos) };
 }
 
 const m4 = new THREE.Matrix4();
@@ -150,7 +279,10 @@ const Pieza = memo(function Pieza({ geo, mat, autos, locales, colores, sombra }:
         im.setMatrixAt(i, m4);
         if (colores) {
           col.set(colores[k]);
-          if (a.modelo === "ferrari") col.multiplyScalar(a.color === PALETA_CIUDAD.rojoFerrari ? 2.85 : 1.6);
+          if (a.modelo === "ferrari") {
+            col.multiplyScalar(a.color === PALETA_CIUDAD.rojoFerrari ? 2.85 : 1.6);
+            col.b *= 0.42;
+          }
           im.setColorAt(i, col);
         }
         i++;
@@ -180,94 +312,14 @@ function useFlota(modelo: ModeloAuto, liviana: boolean) {
     rueda.rotateX(Math.PI / 2);
     const llanta = new THREE.CylinderGeometry(f.radio * 0.7, f.radio * 0.7, 0.262, liviana ? 14 : 32);
     llanta.rotateX(Math.PI / 2);
-    const caja = new THREE.BoxGeometry(1, 1, 1);
     const ruedas: THREE.Matrix4[] = [];
     for (const [x, y] of f.ruedas) for (const s of [-1, 1]) ruedas.push(new THREE.Matrix4().makeTranslation(x, y, s * f.trocha));
-    const radios: THREE.Matrix4[] = [];
-    for (const [x, y] of f.ruedas) for (const lado of [-1, 1]) {
-      const z = lado * (f.trocha + 0.134);
-      for (let i = 0; i < 5; i++) {
-        const a = i * 2 * Math.PI / 5;
-        radios.push(new THREE.Matrix4().makeRotationZ(a).scale(new THREE.Vector3(0.24, 0.036, 0.018))
-          .setPosition(x + Math.cos(a) * 0.11, y + Math.sin(a) * 0.11, z));
-      }
-      if (deportivo) {
-        // Aro y maza pulidos, con el mismo material y la misma llamada que los radios.
-        const segmentos = liviana ? 14 : 28;
-        for (let i = 0; i < segmentos; i++) {
-          const a = i * 2 * Math.PI / segmentos;
-          radios.push(new THREE.Matrix4().makeRotationZ(a).scale(new THREE.Vector3(0.016, 1.49 / segmentos, 0.017))
-            .setPosition(x + Math.cos(a) * 0.227, y + Math.sin(a) * 0.227, z));
-        }
-        radios.push(new THREE.Matrix4().makeScale(0.084, 0.084, 0.022).setPosition(x, y, z));
-      }
-    }
-    const frente = deportivo ? -2.26 : -2.35;
-    const detalles = [
-      new THREE.Matrix4().makeScale(0.04, deportivo ? 0.157 : 0.18, deportivo ? 1.14 : 0.78).setPosition(frente, deportivo ? 0.27 : 0.44, 0),
-      new THREE.Matrix4().makeScale(0.24, 0.035, 1.45).setPosition(frente + 0.075, deportivo ? 0.16 : 0.21, 0),
-      new THREE.Matrix4().makeScale(0.08, 0.13, 1.22).setPosition(-frente - 0.02, 0.44, 0),
-      ...[-1, 1].map((lado) => new THREE.Matrix4().makeScale(0.19, 0.085, 0.16).setPosition(-0.58, deportivo ? 0.86 : 1, lado * 0.89)),
-    ];
-    const luz = (l: Forma["faros"][number]) => new THREE.Matrix4().makeScale(0.06, l.h, l.w).setPosition(l.x, l.y, l.z);
-    const faros = deportivo ? [] : f.faros.map(luz);
-    const pilotos = deportivo ? [] : f.pilotos.map(luz);
-    for (const lado of [-1, 1]) {
-      // Faldones, tomas de aire y una firma de luz que dobla hacia el guardabarros.
-      detalles.push(new THREE.Matrix4().makeScale(1.91, 0.065, 0.1).setPosition(0, 0.18, lado * 0.83));
-      detalles.push(new THREE.Matrix4().makeScale(0.055, 0.078, 0.17).setPosition(frente, deportivo ? 0.275 : 0.43, lado * 0.54));
-      if (deportivo) {
-        // Manija enrasada y canal lateral de aire delante del guardabarros trasero.
-        detalles.push(new THREE.Matrix4().makeRotationZ(0.08).scale(new THREE.Vector3(0.15, 0.023, 0.04)).setPosition(0.48, 0.75, lado * 0.91));
-        detalles.push(new THREE.Matrix4().makeRotationZ(0.78).scale(new THREE.Vector3(0.33, 0.049, 0.05)).setPosition(0.72, 0.39, lado * 0.903));
-        detalles.push(new THREE.Matrix4().makeRotationY(lado * 0.59).scale(new THREE.Vector3(0.085, 0.13, 0.282)).setPosition(-2.223, 0.291, lado * 0.66));
-        // Óptica barrida del 458. El proyector nace junto al capot y sube por el guardabarros.
-        const curva = [
-          [-2.18, 0.5, 0.64], [-2.025, 0.61, 0.73], [-1.825, 0.74, 0.8], [-1.54, 0.86, 0.83],
-        ];
-        for (let i = 1; i < curva.length; i++) {
-          const [x0, y0, z0] = curva[i - 1];
-          const [x, y, z] = curva[i];
-          const d = new THREE.Vector3(x - x0, y - y0, lado * (z - z0));
-          const largo = d.length();
-          const giro = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), d.normalize());
-          const centro = new THREE.Vector3((x0 + x) / 2, (y0 + y) / 2, lado * (z0 + z) / 2);
-          detalles.push(new THREE.Matrix4().compose(centro, giro, new THREE.Vector3(largo, 0.045, 0.2 / i)));
-          faros.push(new THREE.Matrix4().compose(centro.add(new THREE.Vector3(-0.018, 0.021, 0)), giro, new THREE.Vector3(largo * 0.87, 0.021, 0.105 / i)));
-        }
-        if (!liviana) {
-          for (let i = 0; i < 5; i++) {
-            faros.push(new THREE.Matrix4().makeRotationZ(0.47).scale(new THREE.Vector3(0.026, 0.026, 0.052))
-              .setPosition(-2.02 + i * 0.094, 0.64 + i * 0.052, lado * (0.775 + i * 0.018)));
-          }
-        }
-        // Dos pilotos circulares sobre la cola alta. Los segmentos comparten lote con los sedanes del mismo color.
-        const pasos = liviana ? 10 : 20;
-        for (let k = 0; k < pasos; k++) {
-          const a = (k / pasos) * Math.PI * 2;
-          pilotos.push(new THREE.Matrix4().makeRotationX(a).scale(new THREE.Vector3(0.045, 0.031, 0.51 / pasos))
-            .setPosition(2.255, 0.71 + 0.075 * Math.cos(a), lado * 0.635 + 0.075 * Math.sin(a)));
-        }
-      } else {
-        faros.push(new THREE.Matrix4().makeRotationZ(0.59).scale(new THREE.Vector3(0.22, 0.032, 0.065)).setPosition(frente + 0.075, 0.695, lado * 0.666));
-      }
-    }
-    if (deportivo) {
-      for (let k = -1; k <= 1; k++) {
-        radios.push(new THREE.Matrix4().makeScale(0.145, 0.083, 0.083).setPosition(2.244, 0.442, k * 0.115));
-        detalles.push(new THREE.Matrix4().makeScale(0.015, 0.052, 0.052).setPosition(2.313, 0.442, k * 0.115));
-      }
-    }
     return {
       forma: f,
       rueda,
       llanta,
-      caja,
       ruedas,
-      radios,
-      detalles,
-      faros,
-      pilotos,
+      ...detallesAuto(f, deportivo, liviana),
       identidad: [new THREE.Matrix4()],
     };
   }, [modelo, liviana]);
@@ -277,11 +329,11 @@ function useMaterialesAutos() {
   const m = useMemo(
     () => ({
       // Pintura con laca: el color va por instancia.
-      pintura: new THREE.MeshPhysicalMaterial({ color: PALETA_CIUDAD.blancoPuro, metalness: 0.45, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.08 }),
-      vidrio: new THREE.MeshPhysicalMaterial({ color: PALETA_CIUDAD.vidrioAuto, metalness: 0.2, roughness: 0.06, clearcoat: 1 }),
+      pintura: new THREE.MeshPhysicalMaterial({ color: PALETA_CIUDAD.blancoPuro, metalness: 0.39, roughness: 0.29, clearcoat: 0.86, clearcoatRoughness: 0.16 }),
+      vidrio: new THREE.MeshPhysicalMaterial({ color: PALETA_CIUDAD.vidrioFrio, metalness: 0.33, roughness: 0.14, clearcoat: 0.85, clearcoatRoughness: 0.12 }),
       goma: new THREE.MeshStandardMaterial({ color: PALETA_CIUDAD.llanta, roughness: 0.9 }),
       grafito: new THREE.MeshStandardMaterial({ color: PALETA_CIUDAD.carroceriaOscura, metalness: 0.55, roughness: 0.37 }),
-      llanta: new THREE.MeshStandardMaterial({ color: PALETA_CIUDAD.rin, metalness: 0.9, roughness: 0.3 }),
+      llanta: new THREE.MeshStandardMaterial({ color: PALETA_CIUDAD.rin, metalness: 0.66, roughness: 0.28 }),
       faro: new THREE.MeshBasicMaterial({ color: PALETA_CIUDAD.faro, toneMapped: false }),
       piloto: new THREE.MeshBasicMaterial({ color: PALETA_CIUDAD.stop, toneMapped: false }),
     }),
@@ -300,21 +352,23 @@ function FlotaModelo({ modelo, autos, sombra, mats, liviana }: { modelo: ModeloA
       f.forma.cabina.dispose();
       f.rueda.dispose();
       f.llanta.dispose();
-      f.caja.dispose();
+      f.radios.dispose();
+      f.detalles.dispose();
+      f.faros.dispose();
+      f.pilotos.dispose();
     },
     [f],
   );
-  if (!autos.length) return null;
   return (
     <group>
       <Pieza geo={f.forma.carroceria} mat={mats.pintura} autos={autos} locales={f.identidad} colores={colores} sombra={sombra} />
       <Pieza geo={f.forma.cabina} mat={mats.vidrio} autos={autos} locales={f.identidad} sombra={false} />
       <Pieza geo={f.rueda} mat={mats.goma} autos={autos} locales={f.ruedas} sombra={sombra} />
       <Pieza geo={f.llanta} mat={mats.grafito} autos={autos} locales={f.ruedas} sombra={false} />
-      <Pieza geo={f.caja} mat={mats.llanta} autos={autos} locales={f.radios} sombra={false} />
-      <Pieza geo={f.caja} mat={mats.grafito} autos={autos} locales={f.detalles} sombra={false} />
-      <Pieza geo={f.caja} mat={mats.faro} autos={autos} locales={f.faros} sombra={false} />
-      <Pieza geo={f.caja} mat={mats.piloto} autos={autos} locales={f.pilotos} sombra={false} />
+      <Pieza geo={f.radios} mat={mats.llanta} autos={autos} locales={f.identidad} sombra={false} />
+      <Pieza geo={f.detalles} mat={mats.grafito} autos={autos} locales={f.identidad} sombra={false} />
+      <Pieza geo={f.faros} mat={mats.faro} autos={autos} locales={f.identidad} sombra={false} />
+      <Pieza geo={f.pilotos} mat={mats.piloto} autos={autos} locales={f.identidad} sombra={false} />
     </group>
   );
 }
@@ -326,8 +380,8 @@ export function Flota({ autos, sombra = false, liviana = false }: { autos: AutoU
   const sedanes = useMemo(() => autos.filter((a) => a.modelo === "sedan"), [autos]);
   return (
     <group>
-      <FlotaModelo modelo="ferrari" autos={ferraris} sombra={sombra} mats={mats} liviana={liviana} />
-      <FlotaModelo modelo="sedan" autos={sedanes} sombra={sombra} mats={mats} liviana={liviana} />
+      {ferraris.length > 0 && <FlotaModelo modelo="ferrari" autos={ferraris} sombra={sombra} mats={mats} liviana={liviana} />}
+      {sedanes.length > 0 && <FlotaModelo modelo="sedan" autos={sedanes} sombra={sombra} mats={mats} liviana={liviana} />}
     </group>
   );
 }

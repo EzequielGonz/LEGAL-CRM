@@ -82,6 +82,49 @@ export function texturaPiso(e: EstiloPiso) {
   return t;
 }
 
+/** Paños de lana en espiga. Cada repetición ocupa el ancho del pasillo y
+ * mantiene los dos vivos de metal paralelos al recorrido. */
+export function tejido(e: EstiloPiso) {
+  const r = azar(84);
+  const t = lienzo(256, 256, ctx => {
+    ctx.fillStyle = e.alfombra;
+    ctx.fillRect(0, 0, 256, 256);
+    const pixels = ctx.getImageData(0, 0, 256, 256);
+    for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+      const par = (y >> 4) % 2 === 0;
+      const trama = ((x + (par ? y : -y)) & 7) / 7;
+      const borde = Math.min(y, 255 - y);
+      const fibra = r() * 11 + trama * 5 + (par ? 1 : -1) - (borde < 16 ? 11 : 3);
+      const k = (y * 256 + x) * 4;
+      for (let i = 0; i < 3; i++) pixels.data[k + i] += fibra;
+    }
+    ctx.putImageData(pixels, 0, 0);
+    ctx.fillStyle = e.metal;
+    ctx.globalAlpha = 0.58;
+    for (const y of [5, 14, 241, 250]) ctx.fillRect(0, y, 256, 1);
+  });
+  t.wrapS = THREE.RepeatWrapping;
+  t.repeat.x = 12;
+  return t;
+}
+
+/** Fondo del monitor modulado por el color de estado que recibe cada instancia. */
+export function cristalPantalla() {
+  return lienzo(192, 112, ctx => {
+    const luz = ctx.createLinearGradient(0, 0, 70, 112);
+    luz.addColorStop(0, "#e4edf4");
+    luz.addColorStop(0.58, "#75808e");
+    luz.addColorStop(1, "#3c5061");
+    ctx.fillStyle = luz;
+    ctx.fillRect(0, 0, 192, 112);
+    ctx.fillStyle = "rgba(255,255,255,0.26)";
+    ctx.fillRect(0, 0, 192, 6);
+    ctx.fillRect(0, 6, 16, 106);
+    ctx.fillRect(20, 10, 104, 96);
+    ctx.fillRect(128, 10, 60, 96);
+  });
+}
+
 /** Panorámica detrás de los tres ventanales. Las diferentes profundidades de los muelles
  * comparten el horizonte, incluso al girar la cámara en las esquinas. */
 export function panorama(nivel: number, simple: boolean) {
