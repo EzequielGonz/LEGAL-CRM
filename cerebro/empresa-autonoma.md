@@ -38,7 +38,7 @@ Especificado 12/12 06:55 UTC. **Implementado y probado en código el 12/12** (ra
 | «Informe para el dueño» de solo lectura, con Deshacer | `torre-oficina.tsx`, `informe-empresa.tsx`, `POST /api/oficina/empresa/deshacer` | Implementado; Deshacer necesita la 0712 |
 | Tablero de plata y competencia | `resultados.ts`, `ranking.ts`, `resultados-servidor.ts`, `GET /api/oficina/empresa/resultados` | Implementado y probado (puro) |
 | Bug del cajón al abrir una tarjeta | `torre-oficina.tsx`, `cajonInforme` en `panel.ts` | Arreglado con prueba |
-| Migración | `supabase/migrations/0712_empresa_autonoma.sql` | Escrita, **sin aplicar** |
+| Migración | `supabase/migrations/0712_empresa_autonoma.sql` | Aplicada en producción el 12/12 (comprobado en la base el 20/12) |
 
 ## Las puertas del arnés (12/12: «MUY IMPORTANTE EL ARNES… SINO ES TODO DECORACION»)
 
