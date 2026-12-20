@@ -2171,6 +2171,8 @@ html .cl-pagina .cl-nuevo.pm-boton { padding-block: 6px; }
 .cl-nota.cl-error::before,
 .cl-nota.cl-aviso[role="alert"]::before {
   content: "!";
+  /* La marca es decorativa: el lector de pantalla lee solo el aviso, sin «signo de exclamación» delante. */
+  content: "!" / "";
   display: grid;
   place-items: center;
   flex: none;
@@ -2192,4 +2194,8 @@ html .cl-pagina .cl-nuevo.pm-boton { padding-block: 6px; }
   display: flex;
   align-items: center;
   min-height: 44px;
+}
+/* «Preparando Claude…» seguía centrado con text-align; en flex lo centra justify-content. */
+.cl-nota.cl-cargando {
+  justify-content: center;
 }
