@@ -32,16 +32,19 @@ export function AccionesRecordatorio({ id, perfil, texto, alTerminar }: { id: st
         body: JSON.stringify({ perfil, accion, opcion, motivo: accion === "archivar" ? motivo.trim() : undefined }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(textoDeFalloRecordatorio(data?.error));
+      if (!res.ok) {
+        setError(textoDeFalloRecordatorio(data?.error));
+        return;
+      }
       setAbierto(null);
       setMotivo("");
       alTerminar(
         accion === "hecho" ? `Listo: «${texto}» quedó hecho.` : accion === "archivar" ? `Archivado: «${texto}». Queda guardado con su motivo; no se borró.` : `Pospuesto: «${texto}».`,
         accion === "posponer" ? data?.recordatorio?.vence_at : undefined
       );
-    } catch (e) {
-      // Un fallo de red trae textos en inglés («Failed to fetch»): el texto pasa siempre por la regla pura.
-      setError(textoDelError(e));
+    } catch {
+      // Un fallo de red trae textos en inglés («Failed to fetch»): se muestra el texto fijo en español.
+      setError(textoDeFalloRecordatorio(undefined));
     } finally {
       setEnviando(false);
     }
@@ -111,10 +114,4 @@ export function AccionesRecordatorio({ id, perfil, texto, alTerminar }: { id: st
       ) : null}
     </div>
   );
-}
-
-/** El error ya viene armado por `textoDeFalloRecordatorio` si lo lanzamos nosotros; si vino de la red, texto fijo. */
-function textoDelError(e: unknown): string {
-  const m = e instanceof Error ? e.message : "";
-  return m.includes("No se cambió nada") ? m : textoDeFalloRecordatorio(undefined);
 }

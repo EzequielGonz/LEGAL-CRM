@@ -269,5 +269,7 @@ export function textoDeFalloRecordatorio(errorDelServidor?: unknown): string {
   const t = typeof errorDelServidor === "string" ? errorDelServidor.trim() : "";
   // Solo se muestra lo que el servidor dijo si es una frase en español pensada para la persona (empieza con mayúscula, sin códigos).
   if (t.length < 8 || t.length > 200 || /^(failed|error|typeerror|network|unexpected|\{)/i.test(t) || /[{}<>]/.test(t)) return MENSAJE_SIN_GUARDAR;
-  return /[.!?]$/.test(t) ? `${t} No se cambió nada: probá de nuevo.` : `${t}. No se cambió nada: probá de nuevo.`;
+  const conPunto = /[.!?]$/.test(t) ? t : `${t}.`;
+  // Si el servidor ya dice qué hacer («Probá de nuevo…», «No se cerró nada…»), no se repite la salida.
+  return /prob[aá] de nuevo/i.test(t) ? conPunto : `${conPunto} No se cambió nada: probá de nuevo.`;
 }

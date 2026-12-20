@@ -121,3 +121,10 @@ test("textoDeFalloRecordatorio: sin texto útil usa el mensaje fijo", () => {
 test("textoDeFalloRecordatorio: una frase del servidor se conserva y suma la salida", () => {
   assert.equal(textoDeFalloRecordatorio("Ese recordatorio ya no existe."), "Ese recordatorio ya no existe. No se cambió nada: probá de nuevo.");
 });
+test("textoDeFalloRecordatorio: si el servidor ya dice «probá de nuevo», no se repite", () => {
+  assert.equal(textoDeFalloRecordatorio("No se pudo completar. Probá de nuevo."), "No se pudo completar. Probá de nuevo.");
+  assert.equal(
+    textoDeFalloRecordatorio("No se pudo leer la lista de descartes ahora. No se cerró nada: probá de nuevo en un rato."),
+    "No se pudo leer la lista de descartes ahora. No se cerró nada: probá de nuevo en un rato."
+  );
+});

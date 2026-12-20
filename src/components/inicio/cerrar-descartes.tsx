@@ -26,12 +26,15 @@ export function CerrarDescartes({ perfil, cantidad }: { perfil: string; cantidad
     try {
       const res = await fetch("/api/hoy/descartar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ perfil }) });
       const j = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(textoDeFalloRecordatorio(j?.error));
-      setMensaje(j.cerrados === 1 ? "Se cerró 1 como perdido." : `Se cerraron ${j.cerrados} como perdidos.`);
-      router.refresh();
-    } catch (err: any) {
-      const m = String(err?.message ?? "");
-      setMensaje(m.includes("No se cambió nada") ? m : textoDeFalloRecordatorio(undefined));
+      if (!res.ok) {
+        setMensaje(textoDeFalloRecordatorio(j?.error));
+      } else {
+        setMensaje(j.cerrados === 1 ? "Se cerró 1 como perdido." : `Se cerraron ${j.cerrados} como perdidos.`);
+        router.refresh();
+      }
+    } catch {
+      // Fallo de red («Failed to fetch»): texto fijo en español.
+      setMensaje(textoDeFalloRecordatorio(undefined));
     }
     setPaso("inicio");
   }

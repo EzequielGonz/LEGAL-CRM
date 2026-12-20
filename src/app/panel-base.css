@@ -6334,3 +6334,13 @@ html :is(.marco-panel, .cl-pagina, .sala-perfil) .pm-boton[aria-busy="true"] { c
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+
+/* ================================================================================================
+   14 · Hoy (ola 2, 20/12): botones chicos con `.tactil`
+   `.btn-gold-sm` y `.btn-suave-sm` fijan `min-height: 2rem` más abajo que `.tactil` y le ganaban por orden,
+   así que en la computadora seguían en 32 px. Con las dos clases juntas el alto llega a 44 px. Solo toca
+   los botones que ya llevan `.tactil` (hoy: recordatorios, descartes y la lista de grupo de «Hoy»).
+   ================================================================================================ */
+.tactil:is(.btn-gold-sm, .btn-suave-sm) {
+  min-height: 44px;
+}
