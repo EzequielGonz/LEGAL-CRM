@@ -238,15 +238,22 @@ export function ConversationThread({
     const next = !aiOn;
     setAiOn(next);
     setSendError(null);
+    let res: Response;
     try {
-      const res = await fetch(`/api/conversations/${conversationId}/toggle-ai`, {
+      res = await fetch(`/api/conversations/${conversationId}/toggle-ai`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ai_enabled: next }),
       });
-      if (!res.ok) throw new Error("toggle-ai");
     } catch {
-      // El servidor no lo cambió: el casillero vuelve a como estaba y se avisa qué hacer.
+      // Se cortó la conexión: no se sabe si el servidor llegó a cambiarlo. Se lee el estado real del bot.
+      setAiOn(!next);
+      setSendError("No se pudo confirmar el cambio del agente. Revisá la conexión y probá de nuevo.");
+      void leerEstadoBot();
+      return;
+    }
+    if (!res.ok) {
+      // El servidor respondió que no lo cambió: el casillero vuelve a como estaba y se avisa qué hacer.
       setAiOn(!next);
       setSendError("No se pudo cambiar el agente. Probá de nuevo.");
     }

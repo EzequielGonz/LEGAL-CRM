@@ -218,7 +218,9 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
         {vista === "conversaciones" ? (
           // Vuelta 6: bento de colores (cajas que entran creciendo) con las cifras reales de los chats.
           <BentoColor className="cc-bento-color" etiqueta="Chats en un vistazo">
-            <CeldaColor color="violeta" etiqueta="Esperando respuesta" area="vv-c-grande" orden={0} como="section" href={!lectura.responder && esperan > 0 ? enlaceEsperan(slug, `/conversaciones?perfil=${slug}`) : undefined}>
+            {/* Sin «Responder ahora», la cifra sale de las listas de abajo (o no se pudo contar la cola de Hoy):
+                el enlace lleva a la lista que más gente tiene, no a una cola vacía. */}
+            <CeldaColor color="violeta" etiqueta="Esperando respuesta" area="vv-c-grande" orden={0} como="section" href={!lectura.responder && esperan > 0 ? `${ruta}?perfil=${slug}&grupo=${(conteos.piden ?? 0) > (conteos.escribieron ?? 0) ? "piden" : "escribieron"}` : undefined}>
               <div className="cc-ring">
                 <Anillo valor={esperan} meta={Math.max(totalActivos, esperan, 1)} rubro={slug} tamano="grande" unidad="personas esperando respuesta" nombre="Esperando respuesta" />
                 <div className="cc-ring__texto">
@@ -391,8 +393,9 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
                   ["Captados", historico?.captacion.captado, "captado"],
                   ["Derivados", historico?.derivacion.derivado, "derivado"],
                   ["Perdidos", historico?.captacion.perdido, "perdido"],
-                  ["Detenidos", historico?.detenidos, "detencion_reciente"],
-                  // Los mensajes son totales sin lista de personas: no llevan enlace.
+                  // «Detenidos» se cuenta por contacto (tabla de detenciones) y la lista «detencion_reciente» por
+                  // oportunidad: darían otra cifra, así que no lleva enlace. Los mensajes tampoco tienen lista de personas.
+                  ["Detenidos", historico?.detenidos, null],
                   ["Mensajes enviados", historico?.mensajes.enviados, null],
                   ["Mensajes recibidos", historico?.mensajes.recibidos, null],
                 ].map(([l, n, clave]) => (
