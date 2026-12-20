@@ -5,6 +5,8 @@ actualizado: 2026-12-20
 
 # Ahora: cada frente
 
+**20/12 09:30 AR — sesión nueva en marcha (traspaso b).** Workflow `ola1-terminar-y-revisar`: 5 pantallas cortadas (Sonnet) con revisor Opus cada una + revisores Opus de perfiles, hoy, resultados, cerebro, oficina-jarvis, inicio-ui, jarvis-respaldo, decisiones-revision y codex/oficina-render, cada uno en su copia y subiendo a su rama. **Cambio de orden:** la capa única va DESPUÉS de integrar las ramas (todas tocan `globals.css`, que la capa única archiva). **Migración 0717 aplicada y comprobada en la base** (columna `envio_reservado_at` + índice). 0719: el control automático la frenó; queda para la confirmación del dueño. 0718: después de la revisión de decisiones.
+
 **20/12 05:45 AR — plan rector confirmado (orden 33). Ejecutando ola 0.** Empresa de agentes: sigue. Vendedores: propuestas sobre objeciones, calidez y entendimiento, a la columna de decisiones (orden 32: no se toca el bot). Rama `claude/laughing-gates-d39826` (PR 118).
 - Ola 0 hecha: migraciones 0709/0711/0712 aplicadas, 0717 sin aplicar; `WHATSAPP_MARKETING_APP_SECRET` no está en Vercel; los 5 modelos de Codex responden (astra, 6.2-sol, luna, terra, 6.2-astra). DUENO.md y orden 20 al día.
 - **09:10 AR — sesión nueva** (pedido del dueño: Opus 5.5, esfuerzo alto, ultracode, muchos subagentes). Retomar con `cerebro/traspaso-sesion-2026-12-20-b.md` (manda sobre el checkpoint). Los workflows se cortaron por el límite a ~11:30 UTC: 5 pantallas, la capa única y 7 revisores quedaron a medias (ramas WIP subidas).
