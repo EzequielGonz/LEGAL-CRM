@@ -38,3 +38,9 @@ Fuente: Metricool, Instagram, reels y posts del feed publicados entre el 10 y el
 - «Escena en curso» y «error caro» ganaron: se reparten entre los dos reels de cada marca. VITA r2 pasa de _dato_ (calendario) a _error caro_; Autos r2 pasa de _contradicción_ a _error caro_; Kocos Marketing r1 repite el ganador (Agus y la jefa, ORDEN) con otro ángulo.
 - Meta del BRIEF (40 % pasa los 3 s y más de 6 s): VITA y Kocos Marketing la cumplen con su ganador; Compara Tu Obra Social llega al 51 % pero con 5,6 s; Automotores Kocos queda abajo (34 %, 3,7 s): su gancho tiene que mostrar el problema en el cuadro 0.
 - Los capítulos: el público solo vio el capítulo 1 de cada protagonista. El 19/12 va el capítulo 9 del calendario, pero sin número en la voz ni en el texto, para que se entienda solo.
+
+## 20/12 (para el plan del 21/12)
+
+Fuente: Metricool, reels de Instagram de las 4 marcas entre el 10 y el 20/12 (consulta del 20/12, 15:30). **No hay piezas nuevas para medir:** siguen siendo solo las del 11/12, porque desde el 12/12 la tarea no puede alojar ni programar (bloqueo de push, ver `2026-12-21/INFORME.md`). Los números del 11/12 no cambiaron respecto del 18/12 (VITA 67 % y 56 %; Kocos Marketing 64 % y 10 %; Compara Tu Obra Social 51 % y 36 %; Automotores Kocos 34 % y sin dato). En Metricool no hay nada programado del 20 al 24/12 en ninguna marca.
+
+**Qué cambia en el plan del 21/12:** nada nuevo. Se mantiene lo del 18/12: cada marca prueba un reel de **escena en curso** y uno de **error caro**; ningún reel abre con un número; en Automotores Kocos el problema se ve en el cuadro 0.
