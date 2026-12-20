@@ -45,7 +45,7 @@ export function RecipientReview({
   return (
     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
       {uncertain && (
-        <label className="flex items-center gap-1 text-amber-800">
+        <label className="flex items-center gap-1 text-[var(--e-texto)]">
           <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} />
           Entiendo que podría llegarle dos veces
         </label>
@@ -54,7 +54,7 @@ export function RecipientReview({
         type="button"
         disabled={busy || (uncertain && !confirm)}
         onClick={() => act("reintentar")}
-        className="rounded border border-slate-300 px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+        className="rounded border border-[var(--e-control)] px-2 py-0.5 font-medium text-[var(--e-texto-2)] hover:bg-[var(--e-superficie-2)] disabled:opacity-50"
       >
         Volver a la cola
       </button>
@@ -62,11 +62,11 @@ export function RecipientReview({
         type="button"
         disabled={busy}
         onClick={() => act("descartar")}
-        className="rounded border border-slate-300 px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+        className="rounded border border-[var(--e-control)] px-2 py-0.5 font-medium text-[var(--e-texto-2)] hover:bg-[var(--e-superficie-2)] disabled:opacity-50"
       >
         Descartar
       </button>
-      {msg && <span role="alert" className="text-red-600">{msg}</span>}
+      {msg && <span role="alert" className="text-[var(--e-error)]">{msg}</span>}
     </div>
   );
 }

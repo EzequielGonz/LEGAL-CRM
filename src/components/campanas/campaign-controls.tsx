@@ -117,12 +117,12 @@ export function CampaignControls({
                 value={pauseReason}
                 onChange={(e) => setPauseReason(e.target.value)}
                 placeholder="Motivo de la pausa (opcional)"
-                className="w-56 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+                className="w-56 rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm outline-none focus-gold"
               />
               <button
                 onClick={pause}
                 disabled={loading}
-                className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-700"
+                className="rounded-lg border border-[var(--e-aviso)] bg-[var(--e-superficie)] px-4 py-2 text-sm font-medium text-[var(--e-texto)]"
               >
                 Confirmar pausa
               </button>
@@ -133,7 +133,7 @@ export function CampaignControls({
                   setPauseReason("");
                 }}
                 disabled={loading}
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm text-slate-800"
+                className="rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie)] px-4 py-2 text-sm text-[var(--e-texto)]"
               >
                 Cancelar
               </button>
@@ -142,7 +142,7 @@ export function CampaignControls({
             <button
               onClick={() => setAskingPause(true)}
               disabled={loading}
-              className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-700"
+              className="rounded-lg border border-[var(--e-aviso)] bg-[var(--e-superficie)] px-4 py-2 text-sm font-medium text-[var(--e-texto)]"
             >
               Pausar campaña
             </button>
@@ -160,14 +160,14 @@ export function CampaignControls({
         {(status === "en_curso" || status === "pausada" || status === "finalizada") && (
           <button
             onClick={() => setShowLive(true)}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600 hover:border-gold-300"
+            className="rounded-lg border border-[var(--e-control)] px-4 py-2 text-sm text-[var(--e-texto-2)] hover:border-[var(--e-oro-texto)]"
           >
             Ver seguimiento en vivo
           </button>
         )}
       </div>
       {confirmando && (
-        <div role="alertdialog" aria-labelledby={`confirmar-${campaignId}`} className="mt-2 max-w-md rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+        <div role="alertdialog" aria-labelledby={`confirmar-${campaignId}`} className="mt-2 max-w-md rounded-lg border border-[var(--e-aviso)] bg-[var(--e-superficie)] p-3 text-sm text-[var(--e-texto)]">
           <p id={`confirmar-${campaignId}`} className="font-semibold">
             {status === "pausada" ? "¿Reanudar los envíos?" : "¿Lanzar la campaña?"}
           </p>
@@ -179,17 +179,17 @@ export function CampaignControls({
             <button onClick={launch} disabled={loading} className="btn-gold">
               Sí, {status === "pausada" ? "reanudar" : "lanzar"} y enviar
             </button>
-            <button onClick={() => setConfirmando(false)} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm text-slate-800">
+            <button onClick={() => setConfirmando(false)} className="rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie)] px-4 py-2 text-sm text-[var(--e-texto)]">
               Cancelar
             </button>
           </div>
         </div>
       )}
       {prep?.pause_reason && status === "pausada" && (
-        <p className="mt-2 max-w-md text-sm text-slate-700">Motivo de la pausa: {motivoPausaLegible(prep.pause_reason)}.</p>
+        <p className="mt-2 max-w-md text-sm text-[var(--e-texto-2)]">Motivo de la pausa: {motivoPausaLegible(prep.pause_reason)}.</p>
       )}
       {prep && blocked && status !== "en_curso" && status !== "finalizada" && (
-        <div id={`campana-falta-${campaignId}`} className="mt-2 max-w-md rounded-lg border border-amber-200 bg-amber-50 p-2 text-sm text-amber-950">
+        <div id={`campana-falta-${campaignId}`} className="mt-2 max-w-md rounded-lg border border-[var(--e-aviso)] bg-[var(--e-superficie)] p-2 text-sm text-[var(--e-texto)]">
           {prep?.pausa_general && <p>Pausa general de envíos activa (Configuración → Pausa general).</p>}
           {prep && prep.missing.length > 0 && (
             <>
@@ -203,10 +203,10 @@ export function CampaignControls({
           )}
         </div>
       )}
-      {errorMsg && <p role="alert" className="mt-2 max-w-md rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-800">{errorMsg}</p>}
-      {message && <p role="status" className="mt-2 max-w-md text-sm text-slate-700">{message}</p>}
+      {errorMsg && <p role="alert" className="mt-2 max-w-md rounded-lg bg-[var(--e-superficie)] px-3 py-2 text-sm font-medium text-[var(--e-error)]">{errorMsg}</p>}
+      {message && <p role="status" className="mt-2 max-w-md text-sm text-[var(--e-texto-2)]">{message}</p>}
       {status === "en_curso" && !message && (
-        <p className="mt-2 max-w-md text-sm text-slate-700">
+        <p className="mt-2 max-w-md text-sm text-[var(--e-texto-2)]">
           En curso: el sistema va enviando los mensajes solo, en segundo plano, respetando el
           ritmo configurado. Se actualiza acá a medida que van saliendo.
         </p>

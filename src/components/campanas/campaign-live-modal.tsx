@@ -212,14 +212,17 @@ export function CampaignLiveModal({
   const progressPct = s && s.counts.total > 0 ? Math.round((s.counts.enviados_total / s.counts.total) * 100) : 0;
   const isWaitingCountdown = s?.waitReason === "esperando_intervalo" || s?.waitReason === "pausa_entre_lotes";
 
-  // El diálogo se monta en <body> (fuera del panel): conserva la paleta del perfil.
+  // El diálogo se monta en el marco del panel (no en <body>): los tokens --e-* viven en
+  // `.marco-panel` y fuera de él quedarían vacíos (caja transparente, texto ilegible).
+  // Sin marco (no debería pasar), cae en <body> como antes.
+  const destino = document.querySelector<HTMLElement>(".marco-panel") ?? document.body;
   const tema = document.querySelector("[data-tema]")?.getAttribute("data-tema") ?? undefined;
 
   return createPortal(
     <div
       data-portal-dialogo=""
       data-tema={tema}
-      className="dialogo-velo fixed inset-0 z-[var(--z-dialogo)] flex items-center justify-center bg-slate-900/50 p-3 sm:p-4"
+      className="dialogo-velo fixed inset-0 z-[var(--z-dialogo)] flex items-center justify-center bg-black/50 p-3 sm:p-4"
       style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
       onClick={onClose}
     >
@@ -230,18 +233,18 @@ export function CampaignLiveModal({
         aria-labelledby="dialogo-vivo-tipo dialogo-vivo-titulo"
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="dialogo-caja flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl outline-none"
+        className="dialogo-caja flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] [box-shadow:var(--e-sombra-alta)] outline-none"
       >
         {/* Header fijo: siempre visible arriba, aunque el contenido de abajo
             haga scroll en pantallas chicas — así los botones nunca quedan
             fuera de alcance. */}
-        <div className="shrink-0 border-b border-slate-100 bg-white/95 px-4 py-3 backdrop-blur sm:px-6 sm:py-4">
+        <div className="shrink-0 border-b border-[var(--e-borde)] bg-[var(--e-superficie)] px-4 py-3 backdrop-blur sm:px-6 sm:py-4">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p id="dialogo-vivo-tipo" className="text-xs font-medium uppercase tracking-wide text-slate-600">
+              <p id="dialogo-vivo-tipo" className="text-xs font-medium uppercase tracking-wide text-[var(--e-texto-2)]">
                 Seguimiento en vivo
               </p>
-              <h2 id="dialogo-vivo-titulo" className="truncate text-base font-semibold text-slate-900 sm:text-lg">
+              <h2 id="dialogo-vivo-titulo" className="truncate text-base font-semibold text-[var(--e-texto)] sm:text-lg">
                 {campaignName}
               </h2>
             </div>
@@ -250,16 +253,16 @@ export function CampaignLiveModal({
                 type="button"
                 onClick={handleManualRefresh}
                 disabled={refreshing}
-                className="flex h-11 w-11 items-center justify-center rounded-full text-base text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-600 active:bg-slate-200 disabled:opacity-50"
+                className="flex h-11 w-11 items-center justify-center rounded-full text-base text-[var(--e-texto-2)] transition-colors duration-150 ease-out motion-reduce:transition-none hover:bg-[var(--e-superficie-2)] hover:text-[var(--e-texto)] active:bg-[var(--e-superficie-3)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)] disabled:opacity-50"
                 aria-label="Actualizar ahora"
                 title="Actualizar ahora"
               >
-                <span aria-hidden="true" className={refreshing ? "animate-spin" : ""}>↻</span>
+                <span aria-hidden="true" className={refreshing ? "animate-spin motion-reduce:animate-none" : ""}>↻</span>
               </button>
               <button
                 type="button"
                 onClick={onClose}
-                className="flex h-11 w-11 items-center justify-center rounded-full text-base text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-600 active:bg-slate-200"
+                className="flex h-11 w-11 items-center justify-center rounded-full text-base text-[var(--e-texto-2)] transition-colors duration-150 ease-out motion-reduce:transition-none hover:bg-[var(--e-superficie-2)] hover:text-[var(--e-texto)] active:bg-[var(--e-superficie-3)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"
                 aria-label="Cerrar el seguimiento en vivo"
               >
                 <span aria-hidden="true">✕</span>
@@ -268,7 +271,7 @@ export function CampaignLiveModal({
           </div>
 
           {lastUpdatedAt && (
-            <p className="mt-1.5 text-xs leading-snug text-slate-400">
+            <p className="mt-1.5 text-xs leading-snug text-[var(--e-texto-3)]">
               Actualizado {lastUpdatedAt.toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23" })}
               {" · "}
               si bloqueás la pantalla o cambiás de app, tocá ↻ al volver.
@@ -280,9 +283,9 @@ export function CampaignLiveModal({
             celulares con poca altura de pantalla el contenido no se corte
             ni empuje el diálogo fuera de la vista. */}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
-          {!s && !errored && <p className="py-8 text-center text-sm text-slate-400">Cargando...</p>}
+          {!s && !errored && <p className="py-8 text-center text-sm text-[var(--e-texto-3)]">Cargando...</p>}
           {errored && !s && (
-            <p className="py-8 text-center text-sm text-red-500">
+            <p className="py-8 text-center text-sm text-[var(--e-error)]">
               No se pudo cargar el estado de la campaña.
             </p>
           )}
@@ -291,39 +294,39 @@ export function CampaignLiveModal({
             <div className="space-y-4">
               {/* Progreso general */}
               <div>
-                <div className="mb-1 flex items-center justify-between text-xs text-slate-500">
+                <div className="mb-1 flex items-center justify-between text-xs text-[var(--e-texto-2)]">
                   <span>
                     {s.counts.enviados_total} / {s.counts.total} contactos
                   </span>
-                  <span className="font-medium text-slate-600">{progressPct}%</span>
+                  <span className="font-medium text-[var(--e-texto-2)]">{progressPct}%</span>
                 </div>
-                <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--e-superficie-3)]">
                   <div
-                    className="h-full rounded-full bg-gold-600 [html[data-modo=oscuro]_&]:bg-gold-500 transition-all duration-500"
+                    className="h-full rounded-full bg-[var(--e-oro)] transition-[width] duration-300 ease-out motion-reduce:transition-none"
                     style={{ width: `${progressPct}%` }}
                   />
                 </div>
               </div>
 
               {/* Cuenta regresiva / estado del ritmo */}
-              <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-center sm:py-4">
-                <p className="flex items-center justify-center gap-1.5 text-xs text-slate-500">
+              <div className="rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie-2)] px-4 py-3.5 text-center sm:py-4">
+                <p className="flex items-center justify-center gap-1.5 text-xs text-[var(--e-texto-2)]">
                   {s.waitReason === "listo" && (
-                    <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-gold-500" />
+                    <span className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--e-oro)]" />
                   )}
                   <span className="break-words">{WAIT_LABEL[s.waitReason]}</span>
                 </p>
                 {isWaitingCountdown && (
-                  <p className="mt-1 text-2xl font-semibold tabular-nums text-slate-900 sm:text-3xl">
+                  <p className="mt-1 text-2xl font-semibold tabular-nums text-[var(--e-texto)] sm:text-3xl">
                     {formatCountdown(countdown)}
                   </p>
                 )}
                 {s.waitReason === "fuera_de_horario" && (
                   <>
-                    <p className="mt-1 text-xl font-semibold text-slate-900 sm:text-2xl">
+                    <p className="mt-1 text-xl font-semibold text-[var(--e-texto)] sm:text-2xl">
                       {s.resumesAt ? formatResumeTime(s.resumesAt) : "—"}
                     </p>
-                    <p className="mt-0.5 text-xs text-slate-400">
+                    <p className="mt-0.5 text-xs text-[var(--e-texto-3)]">
                       Envía de lunes a sábado, de {s.campaign.send_window_start_hour} a {s.campaign.send_window_end_hour}hs
                       (Argentina) — fuera de ese horario y los domingos no manda nada.
                     </p>
@@ -333,33 +336,33 @@ export function CampaignLiveModal({
 
               {/* Último enviado / próximo en la fila */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="min-w-0 rounded-xl border border-slate-200 p-3">
-                  <p className="mb-1 text-xs uppercase text-slate-400">Último enviado</p>
+                <div className="min-w-0 rounded-xl border border-[var(--e-borde)] p-3">
+                  <p className="mb-1 text-xs uppercase text-[var(--e-texto-3)]">Último enviado</p>
                   {s.lastSent ? (
                     <>
-                      <p className="truncate text-sm font-medium text-slate-800">
+                      <p className="truncate text-sm font-medium text-[var(--e-texto)]">
                         {s.lastSent.full_name || "Sin nombre"}
                       </p>
-                      <p className="truncate text-xs text-slate-500">{formatPhone(s.lastSent.phone)}</p>
-                      <p className="mt-1 text-xs text-slate-400">
+                      <p className="truncate text-xs text-[var(--e-texto-2)]">{formatPhone(s.lastSent.phone)}</p>
+                      <p className="mt-1 text-xs text-[var(--e-texto-3)]">
                         {new Date(s.lastSent.sent_at).toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23" })}
                       </p>
                     </>
                   ) : (
-                    <p className="text-xs text-slate-400">Todavía no se mandó ninguno.</p>
+                    <p className="text-xs text-[var(--e-texto-3)]">Todavía no se mandó ninguno.</p>
                   )}
                 </div>
-                <div className="min-w-0 rounded-xl border border-slate-200 p-3">
-                  <p className="mb-1 text-xs uppercase text-slate-400">Próximo en la fila</p>
+                <div className="min-w-0 rounded-xl border border-[var(--e-borde)] p-3">
+                  <p className="mb-1 text-xs uppercase text-[var(--e-texto-3)]">Próximo en la fila</p>
                   {s.nextUp ? (
                     <>
-                      <p className="truncate text-sm font-medium text-slate-800">
+                      <p className="truncate text-sm font-medium text-[var(--e-texto)]">
                         {s.nextUp.full_name || "Sin nombre"}
                       </p>
-                      <p className="truncate text-xs text-slate-500">{formatPhone(s.nextUp.phone)}</p>
+                      <p className="truncate text-xs text-[var(--e-texto-2)]">{formatPhone(s.nextUp.phone)}</p>
                     </>
                   ) : (
-                    <p className="text-xs text-slate-400">No quedan pendientes.</p>
+                    <p className="text-xs text-[var(--e-texto-3)]">No quedan pendientes.</p>
                   )}
                 </div>
               </div>
@@ -367,34 +370,34 @@ export function CampaignLiveModal({
               {/* Desglose de estados */}
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {[
-                  ["Pendientes", s.counts.pendiente, "text-slate-700"],
+                  ["Pendientes", s.counts.pendiente, "text-[var(--e-texto-2)]"],
                   [
                     "Enviados",
                     s.counts.enviado + s.counts.entregado + s.counts.leido,
-                    "text-blue-600",
+                    "text-[var(--e-info)]",
                   ],
-                  ["Respondieron", s.counts.respondio, "text-indigo-600"],
-                  ["Fallidos", s.counts.fallo, "text-red-600"],
-                  ["A revisar", s.counts.revisar ?? 0, "text-amber-700"],
-                  ["En envío", s.counts.enviando ?? 0, "text-slate-700"],
-                  ["Lote actual", `${s.campaign.sent_in_batch}/${s.campaign.batch_size}`, "text-slate-700"],
+                  ["Respondieron", s.counts.respondio, "text-[var(--e-ok)]"],
+                  ["Fallidos", s.counts.fallo, "text-[var(--e-error)]"],
+                  ["A revisar", s.counts.revisar ?? 0, "text-[var(--e-texto)]"],
+                  ["En envío", s.counts.enviando ?? 0, "text-[var(--e-texto-2)]"],
+                  ["Lote actual", `${s.campaign.sent_in_batch}/${s.campaign.batch_size}`, "text-[var(--e-texto-2)]"],
                   [
                     "Ritmo",
                     `${s.campaign.min_send_delay_seconds}-${s.campaign.max_send_delay_seconds}s`,
-                    "text-slate-700",
+                    "text-[var(--e-texto-2)]",
                   ],
                 ].map(([label, value, color]) => (
                   <div
                     key={label as string}
-                    className="min-w-0 rounded-lg bg-slate-50 px-2 py-2.5 text-center"
+                    className="min-w-0 rounded-lg bg-[var(--e-superficie-2)] px-2 py-2.5 text-center"
                   >
-                    <p className="truncate text-xs uppercase text-slate-400">{label}</p>
+                    <p className="truncate text-xs uppercase text-[var(--e-texto-3)]">{label}</p>
                     <p className={`truncate text-sm font-semibold ${color}`}>{value}</p>
                   </div>
                 ))}
               </div>
 
-              <p className="text-center text-xs leading-snug text-slate-400">
+              <p className="text-center text-xs leading-snug text-[var(--e-texto-3)]">
                 Los envíos siguen solos en segundo plano aunque cierres esta ventana.
               </p>
             </div>
@@ -402,6 +405,6 @@ export function CampaignLiveModal({
         </div>
       </div>
     </div>,
-    document.body
+    destino
   );
 }

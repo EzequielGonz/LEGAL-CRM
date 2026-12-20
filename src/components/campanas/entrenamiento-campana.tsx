@@ -45,23 +45,23 @@ export function EntrenamientoCampana({
 
   if (!estado) {
     return (
-      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-slate-600">
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-[var(--e-texto-2)]">
         <span>Sin modo entrenamiento (ritmo elegido a mano).</span>
         <button
           type="button"
           onClick={() => enviar({ entrenamiento: true }, "activar")}
           disabled={guardando !== null}
-          className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-300 px-3 py-2 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          className="inline-flex min-h-[44px] items-center rounded-lg border border-[var(--e-control)] px-3 py-2 font-medium text-[var(--e-texto-2)] hover:bg-[var(--e-superficie-2)] disabled:opacity-50"
         >
           {guardando === "activar" ? "Guardando..." : `Pasar a entrenamiento (${ENTRENAMIENTO.porDia} por día)`}
         </button>
-        <p role="status" className={`w-full text-sm ${msg?.ok ? "text-green-700" : "font-medium text-red-700"}`}>{msg?.text ?? ""}</p>
+        <p role="status" className={`w-full text-sm ${msg?.ok ? "text-[var(--e-ok)]" : "font-medium text-[var(--e-error)]"}`}>{msg?.text ?? ""}</p>
       </div>
     );
   }
 
   return (
-    <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm text-emerald-900">
+    <div className="mt-3 rounded-lg border border-[var(--e-ok)] bg-[var(--e-superficie)] px-3 py-3 text-sm text-[var(--e-ok)]">
       <p className="font-semibold">
         {estado.enEntrenamiento
           ? `Modo entrenamiento: día ${estado.dia} de ${ENTRENAMIENTO.dias} · hasta ${ENTRENAMIENTO.porDia} envíos por día.`
@@ -79,7 +79,7 @@ export function EntrenamientoCampana({
                 type="button"
                 onClick={() => enviar({ resultado_semana: r }, r)}
                 disabled={guardando !== null}
-                className="inline-flex min-h-[44px] items-center rounded-lg border border-emerald-700 bg-white px-3 py-2 font-medium text-emerald-900 hover:bg-emerald-100 disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center rounded-lg border border-[var(--e-ok)] bg-[var(--e-superficie)] px-3 py-2 font-medium text-[var(--e-ok)] hover:bg-[var(--e-superficie-2)] disabled:opacity-50"
               >
                 {guardando === r ? "Guardando..." : ETIQUETA_RESULTADO[r]}
               </button>
@@ -89,7 +89,7 @@ export function EntrenamientoCampana({
       ) : (
         <p className="mt-1">Al día {ENTRENAMIENTO.dias} te pedimos el resultado. Si querés más volumen antes, subí el límite diario a mano (el entrenamiento se apaga).</p>
       )}
-      <p role="status" className={`mt-1 text-sm ${msg?.ok ? "text-green-700" : "font-medium text-red-700"}`}>{msg?.text ?? ""}</p>
+      <p role="status" className={`mt-1 text-sm ${msg?.ok ? "text-[var(--e-ok)]" : "font-medium text-[var(--e-error)]"}`}>{msg?.text ?? ""}</p>
     </div>
   );
 }

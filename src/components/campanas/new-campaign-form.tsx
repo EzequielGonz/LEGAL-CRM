@@ -163,15 +163,15 @@ export function NewCampaignForm({
       ref={formulario}
       data-atajo-nuevo="campo"
       onSubmit={handleSubmit}
-      className="mb-6 space-y-3 rounded-xl border border-slate-200 bg-white p-5"
+      className="mb-6 space-y-3 rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] p-5"
     >
-      <p className="text-sm text-slate-700">
+      <p className="text-sm text-[var(--e-texto-2)]">
         Crear una campaña solo la prepara: no envía nada. Los mensajes salen recién cuando la lanzás y lo confirmás.
       </p>
       {/* 17/11: el método va primero y separa todo lo que sigue: con Meta solo se ven líneas y plantillas de Meta; con Wasender, solo las de Wasender. */}
       {wasender && (
         <fieldset>
-          <legend className="mb-1 block text-sm font-medium text-slate-700">¿Por dónde sale?</legend>
+          <legend className="mb-1 block text-sm font-medium text-[var(--e-texto-2)]">¿Por dónde sale?</legend>
           <div className="grid gap-2 sm:grid-cols-2">
             {([
               ["meta", "WhatsApp oficial (Meta)", "Líneas y plantillas aprobadas por Meta."],
@@ -179,22 +179,22 @@ export function NewCampaignForm({
             ] as const).map(([valor, titulo, ayuda]) => (
               <label
                 key={valor}
-                className={`flex cursor-pointer gap-2 rounded-lg border px-3 py-2 text-sm ${metodo === valor ? "border-gold-400 bg-slate-50" : "border-slate-300"}`}
+                className={`flex cursor-pointer gap-2 rounded-lg border px-3 py-2 text-sm ${metodo === valor ? "border-[var(--e-aro)] bg-[var(--e-oro-suave)]" : "border-[var(--e-control)]"}`}
               >
                 <input type="radio" name="campana-metodo" value={valor} checked={metodo === valor} onChange={() => setMetodo(valor)} className="mt-1" />
                 <span>
-                  <span className="block font-semibold text-slate-900">{titulo}</span>
-                  <span className="block text-xs text-slate-600">{ayuda}</span>
+                  <span className="block font-semibold text-[var(--e-texto)]">{titulo}</span>
+                  <span className="block text-xs text-[var(--e-texto-2)]">{ayuda}</span>
                 </span>
               </label>
             ))}
           </div>
-          <p className="mt-1 text-xs text-slate-600">Se puede cambiar después desde la campaña, mientras no esté en curso.</p>
+          <p className="mt-1 text-xs text-[var(--e-texto-2)]">Se puede cambiar después desde la campaña, mientras no esté en curso.</p>
         </fieldset>
       )}
       {bases.length > 0 && (
         <div>
-          <label htmlFor="campana-base" className="mb-1 block text-sm font-medium text-slate-700">Base</label>
+          <label htmlFor="campana-base" className="mb-1 block text-sm font-medium text-[var(--e-texto-2)]">Base</label>
           <select
             id="campana-base"
             value={baseId}
@@ -204,7 +204,7 @@ export function NewCampaignForm({
               const b = bases.find((x) => x.id === id);
               if (b && !name.trim()) setName(b.nombre);
             }}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+            className="w-full rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm outline-none focus-gold"
           >
             <option value="">Elegir después (o cargar un archivo nuevo en la campaña)</option>
             {bases.map((b) => (
@@ -214,30 +214,30 @@ export function NewCampaignForm({
               </option>
             ))}
           </select>
-          <p className="mt-1 text-xs text-slate-600">
+          <p className="mt-1 text-xs text-[var(--e-texto-2)]">
             Sus contactos entran como pendientes (sin detenidos ni ya contactados). No se envía nada hasta que la lances.
           </p>
         </div>
       )}
       <div>
-        <label htmlFor="campana-nombre" className="mb-1 block text-sm font-medium text-slate-700">Nombre</label>
+        <label htmlFor="campana-nombre" className="mb-1 block text-sm font-medium text-[var(--e-texto-2)]">Nombre</label>
         <input
           id="campana-nombre"
           required
           value={name}
           onChange={(e) => setName(e.target.value)}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+          className="w-full rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm outline-none focus-gold"
           placeholder="Ej: Base clientes 2024 - Accidentes laborales"
         />
       </div>
       {/* Con un solo canal no hace falta elegir: se ve en Avanzado. */}
       <div className={channels.length > 1 ? "" : "solo-avanzado"}>
-        <label htmlFor="campana-canal" className="mb-1 block text-sm font-medium text-slate-700">Canal (WhatsApp)</label>
+        <label htmlFor="campana-canal" className="mb-1 block text-sm font-medium text-[var(--e-texto-2)]">Canal (WhatsApp)</label>
         <select
           id="campana-canal"
           value={channelId}
           onChange={(e) => setChannelId(e.target.value)}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+          className="w-full rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm outline-none focus-gold"
         >
           {channels.map((c) => (
             <option key={c.id} value={c.id}>
@@ -249,12 +249,12 @@ export function NewCampaignForm({
       {porWasender && wasender ? (
         <>
           <div>
-            <label htmlFor="campana-wa-linea" className="mb-1 block text-sm font-medium text-slate-700">Línea de Wasender que envía</label>
+            <label htmlFor="campana-wa-linea" className="mb-1 block text-sm font-medium text-[var(--e-texto-2)]">Línea de Wasender que envía</label>
             <select
               id="campana-wa-linea"
               value={waLinea}
               onChange={(e) => setWaLinea(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+              className="w-full rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm outline-none focus-gold"
             >
               <option value="">Asignar después</option>
               {wasender.lineas.map((l) => (
@@ -263,15 +263,15 @@ export function NewCampaignForm({
                 </option>
               ))}
             </select>
-            <p className="mt-1 text-xs text-slate-600">Líneas de la sección Wasender. Tiene que estar conectada y con «Envía mensajes» prendido para lanzarla.</p>
+            <p className="mt-1 text-xs text-[var(--e-texto-2)]">Líneas de la sección Wasender. Tiene que estar conectada y con «Envía mensajes» prendido para lanzarla.</p>
           </div>
           <div>
-            <label htmlFor="campana-wa-plantilla" className="mb-1 block text-sm font-medium text-slate-700">Plantilla (Wasender)</label>
+            <label htmlFor="campana-wa-plantilla" className="mb-1 block text-sm font-medium text-[var(--e-texto-2)]">Plantilla (Wasender)</label>
             <select
               id="campana-wa-plantilla"
               value={waPlantilla}
               onChange={(e) => setWaPlantilla(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+              className="w-full rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm outline-none focus-gold"
             >
               <option value="rotar">
                 {wasender.rotacion?.plantillas
@@ -284,13 +284,13 @@ export function NewCampaignForm({
                 </option>
               ))}
             </select>
-            <p className="mt-1 text-xs text-slate-600">«Al azar» es el modo normal: cada persona recibe una plantilla de inicio y una variante elegidas al azar, sin repetir las últimas de la línea, con el ritmo del día. Elegí una plantilla fija solo si querés probar un texto puntual.</p>
+            <p className="mt-1 text-xs text-[var(--e-texto-2)]">«Al azar» es el modo normal: cada persona recibe una plantilla de inicio y una variante elegidas al azar, sin repetir las últimas de la línea, con el ritmo del día. Elegí una plantilla fija solo si querés probar un texto puntual.</p>
           </div>
         </>
       ) : (
       <>
       <div>
-        <label htmlFor="campana-linea" className="mb-1 block text-sm font-medium text-slate-700">Línea de Meta que envía</label>
+        <label htmlFor="campana-linea" className="mb-1 block text-sm font-medium text-[var(--e-texto-2)]">Línea de Meta que envía</label>
         <select
           id="campana-linea"
           value={lineId}
@@ -298,7 +298,7 @@ export function NewCampaignForm({
             setLineId(e.target.value);
             setTemplate("");
           }}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+          className="w-full rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm outline-none focus-gold"
         >
           <option value="">Asignar después</option>
           {lines.map((l) => (
@@ -307,26 +307,26 @@ export function NewCampaignForm({
             </option>
           ))}
         </select>
-        <p className="mt-1 text-xs text-slate-600">
+        <p className="mt-1 text-xs text-[var(--e-texto-2)]">
           Sin línea asignada la campaña queda en borrador y no se puede lanzar. Las líneas se cargan en Configuración.
         </p>
       </div>
       <div>
-        <p className="mb-1 block text-sm font-medium text-slate-700">Plantilla (catálogo de la línea)</p>
+        <p className="mb-1 block text-sm font-medium text-[var(--e-texto-2)]">Plantilla (catálogo de la línea)</p>
         <TemplatePicker lineId={lineId || null} value={template} onChange={setTemplate} ariaLabel="Plantilla (catálogo de la línea)" perfil={perfil} />
-        <p className="mt-1 text-xs text-slate-600">
+        <p className="mt-1 text-xs text-[var(--e-texto-2)]">
           Solo plantillas aprobadas según Meta y asignadas a la línea para campañas. Se puede elegir después.
         </p>
       </div>
       </>
       )}
       <div>
-        <label htmlFor="campana-rol" className="mb-1 block text-sm font-medium text-slate-700">Rol del bot en esta campaña</label>
+        <label htmlFor="campana-rol" className="mb-1 block text-sm font-medium text-[var(--e-texto-2)]">Rol del bot en esta campaña</label>
         <select
           id="campana-rol"
           value={rolId}
           onChange={(e) => setRolId(e.target.value)}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+          className="w-full rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm outline-none focus-gold"
         >
           <option value="">Sin rol propio (usa el de la base o el bot del perfil)</option>
           {roles.map((r) => (
@@ -335,25 +335,25 @@ export function NewCampaignForm({
             </option>
           ))}
         </select>
-        <p className="mt-1 text-xs text-slate-600">Vale solo para esta campaña. Se puede cambiar o editar después desde la campaña.</p>
+        <p className="mt-1 text-xs text-[var(--e-texto-2)]">Vale solo para esta campaña. Se puede cambiar o editar después desde la campaña.</p>
       </div>
 
-      <div className="rounded-lg border border-slate-200 bg-white px-3 py-3">
+      <div className="rounded-lg border border-[var(--e-borde)] bg-[var(--e-superficie)] px-3 py-3">
         <button
           type="button"
           aria-pressed={entrenamiento}
           onClick={() => usarEntrenamiento(!entrenamiento)}
-          className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold ${entrenamiento ? "border-emerald-700 bg-emerald-50 text-emerald-900" : "border-slate-300 text-slate-700 hover:bg-slate-50"}`}
+          className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold ${entrenamiento ? "border-[var(--e-ok)] bg-[var(--e-superficie)] text-[var(--e-ok)]" : "border-[var(--e-control)] text-[var(--e-texto-2)] hover:bg-[var(--e-superficie-2)]"}`}
         >
           <span aria-hidden="true">{entrenamiento ? "✓" : "○"}</span> Modo entrenamiento
         </button>
-        <p className="mt-2 text-sm text-slate-700">
+        <p className="mt-2 text-sm text-[var(--e-texto-2)]">
           {entrenamiento
             ? `Sale de a ${ENTRENAMIENTO.porDia} por día durante ${ENTRENAMIENTO.dias} días, con esperas largas y lotes de ${ENTRENAMIENTO.ritmo.batch_size}. Al día ${ENTRENAMIENTO.dias} te pedimos el resultado para decidir si subir. Nada se sube solo.`
             : "Sin entrenamiento: el límite y el ritmo son los que elijas abajo. Podés ir por más volumen cuando quieras."}
         </p>
       </div>
-      <p className="solo-simple rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
+      <p className="solo-simple rounded-lg bg-[var(--e-superficie-2)] px-3 py-2 text-sm text-[var(--e-texto-2)]">
         Ritmo de envío: {entrenamiento ? "el de entrenamiento" : "el recomendado (de a 10 mensajes, con esperas variables y pausas, para cuidar el número)"}.{" "}
         <EnlaceAvanzado href="#campana-ritmo" className="font-medium underline underline-offset-2">
           Personalizar
@@ -376,7 +376,7 @@ export function NewCampaignForm({
       </div>
 
       {error && (
-        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-800">{error}</p>
+        <p role="alert" className="rounded-lg border border-[var(--e-error)] bg-[var(--e-superficie)] px-3 py-2 text-sm font-medium text-[var(--e-texto)]">{error}</p>
       )}
 
       <div className="flex flex-wrap gap-2">
