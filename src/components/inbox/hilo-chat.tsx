@@ -30,6 +30,8 @@ export async function HiloChat({ id, slug, searchParams }: { id: string; slug: s
   ]);
   if (!conversation) notFound();
   const contact = conversation.contacts as any;
+  // contact_id es obligatorio en la base; si igual llegara vacío, no se arma la pantalla con datos que no existen.
+  if (!contact) notFound();
   const duenio = perfilDeArea(contact?.area);
   if (duenio !== slug) {
     const destino = duenio === "juridico" ? `/inbox/${id}` : `/panel/${duenio}/chats/${id}`;
