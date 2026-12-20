@@ -13,6 +13,7 @@ import { MARCA_FALLA_MODELO } from "@/lib/ai-agent/reintento";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { contactBlockReason } from "@/lib/detention";
 import { ensureOpportunity } from "@/lib/opportunities";
+import { esFallaDeBase } from "@/lib/base/resultado";
 import { agentReadiness } from "@/lib/profiles";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import { loadContactCalendar } from "@/lib/contacto/calendario";
@@ -123,7 +124,13 @@ export async function rescatarConversacion(conversationId: string, ahora: Date, 
       if (["presupuesto_pedido", "presupuesto_enviado"].includes((ml as any)?.sale_stage)) captado = false;
     }
     if (captado) return null;
-  } catch {
+  } catch (err) {
+    // 19/12: si la base no respondió, se libera la reserva para que el próximo latido reintente
+    // (si no, el único rescate de este mensaje se pierde y nadie deriva a la persona).
+    if (esFallaDeBase(err)) {
+      console.error(`[rescate] Conversación ${conversationId}: ${err.message}`);
+      await (s.from("conversations") as any).update({ turn_rescue_at: previo }).eq("id", conversationId).eq("turn_rescue_at", ahora.toISOString());
+    }
     return null;
   }
   const pause = await getAutomationPause();
