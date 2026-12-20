@@ -172,7 +172,7 @@ export function BateriaPerfil({ perfil, nombre, pedir, version }: { perfil: Slug
   }
 
   return (
-    <section id={`${idT}-seccion`} data-guia="bateria" tabIndex={-1} aria-labelledby={idT} className="lab-tarjeta lab-entra">
+    <section aria-labelledby={idT} className="lab-tarjeta lab-entra">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id={idT} className="text-lg font-semibold">Compará versiones con la batería</h2>
