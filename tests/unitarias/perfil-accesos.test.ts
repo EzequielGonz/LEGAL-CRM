@@ -5,7 +5,8 @@ import { hrefDeCifra, hrefDeAviso, listaCaptados, nombreAcceso, textoDatosViejos
 test("cada cifra de la semana lleva a una lista del mismo perfil", () => {
   for (const slug of ["juridico", "coberturas_medicas", "agencia_0km", "marketing"] as const) {
     for (const clave of ["escribieron", "captados", "citas", "derivados"] as const) {
-      assert.ok(hrefDeCifra(slug, clave).includes(`perfil=${slug}`), `${slug}/${clave}`);
+      const href = hrefDeCifra(slug, clave);
+      assert.ok(href.includes(`perfil=${slug}`) || href.startsWith(`/panel/${slug}/`), `${slug}/${clave}: ${href}`);
     }
   }
 });
@@ -15,6 +16,13 @@ test("captados y avisos apuntan a las listas que existen", () => {
   assert.equal(hrefDeCifra("agencia_0km", "captados"), listaCaptados("agencia_0km"));
   assert.equal(hrefDeAviso("agencia_0km", "sin_derivar"), "/conversaciones?perfil=agencia_0km&grupo=captados");
   assert.equal(hrefDeAviso("agencia_0km", "esperan"), "/conversaciones?perfil=agencia_0km&grupo=piden");
+  // /contactos no lee `grupo`: citas va a la Agenda y derivados, a la etapa de Contactos.
+  assert.equal(hrefDeCifra("agencia_0km", "citas"), "/panel/agencia_0km/agenda");
+  assert.equal(hrefDeCifra("juridico", "citas"), "/agenda?perfil=juridico");
+  assert.equal(hrefDeCifra("marketing", "derivados"), "/contactos?perfil=marketing&etapa=derivado");
+  for (const clave of ["escribieron", "captados", "citas", "derivados"] as const) {
+    assert.ok(!hrefDeCifra("marketing", clave).includes("grupo="), clave);
+  }
 });
 
 test("el nombre accesible empieza por el texto visible y suma el perfil", () => {

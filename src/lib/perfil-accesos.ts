@@ -1,10 +1,11 @@
 /**
  * Accesos directos de las tarjetas de Perfiles (20/12, ola 2): a qué lista lleva cada cifra y cada aviso,
  * y cómo se llama cada enlace para quien usa lector de pantalla. Puras: las usa el selector de la
- * computadora y las prueba `tests/unitarias/perfil-accesos.test.ts`. Cada dirección lleva `?perfil=`, así
- * los rubros no se mezclan.
+ * computadora y las prueba `tests/unitarias/perfil-accesos.test.ts`. Cada dirección lleva el perfil
+ * (`?perfil=` o `/panel/<perfil>/`), así los rubros no se mezclan.
  */
 import type { SlugPerfil } from "@/lib/marca";
+import { enlaceDePerfil } from "@/lib/perfil-ruta";
 
 export type ClaveCifraSemana = "escribieron" | "captados" | "citas" | "derivados";
 export type ClaveAvisoTarjeta = "sin_derivar" | "esperan";
@@ -16,10 +17,12 @@ export function hrefDeCifra(slug: SlugPerfil, clave: ClaveCifraSemana): string {
       return `/conversaciones?perfil=${slug}`;
     case "captados":
       return listaCaptados(slug);
+    // 20/12 (revisión): /contactos no lee `grupo` (abría «Esperan a una persona»). Las citas están en la
+    // Agenda del perfil y los derivados, en la etapa «Derivados» de Contactos.
     case "citas":
-      return `/contactos?perfil=${slug}&grupo=citas`;
+      return enlaceDePerfil(slug, "agenda");
     case "derivados":
-      return `/contactos?perfil=${slug}&grupo=clientes`;
+      return `/contactos?perfil=${slug}&etapa=derivado`;
   }
 }
 

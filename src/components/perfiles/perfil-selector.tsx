@@ -78,11 +78,15 @@ export function MenuAcciones({ p, onPausar, modo = "pc" }: { p: PerfilStats; onP
   const item = `flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm ${K.texto2} ${K.alPasar} ${K.foco} motion-reduce:transition-none`;
   return (
     // 20/12 (ola 2): si el foco sale del menú con Tab, se cierra (antes quedaba abierto sobre la tarjeta siguiente).
+    // Solo cuando el foco va a otro elemento: Safari y Firefox de Mac (y el iPhone) no enfocan botones ni
+    // enlaces al tocarlos, así que el blur llega sin destino y cerrar ahí desmontaba el ítem antes del clic.
+    // Los clics afuera ya los cierra el «mousedown» del efecto.
     <div
       ref={ref}
       className="relative"
       onBlur={(e) => {
-        if (abierto && !e.currentTarget.contains(e.relatedTarget as Node | null)) setAbierto(false);
+        const destino = e.relatedTarget as Node | null;
+        if (abierto && destino && !e.currentTarget.contains(destino)) setAbierto(false);
       }}
     >
       <button ref={disparador} type="button" onClick={() => setAbierto((v) => !v)} aria-expanded={abierto} aria-haspopup="true" aria-label={`Más acciones de ${p.name}`} className={`tactil grid place-items-center rounded-lg ${K.texto3} ${K.alPasar} ${K.foco}`}>
