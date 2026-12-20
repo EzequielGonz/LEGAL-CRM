@@ -80,7 +80,7 @@ export function crearPerifericos(ligero: boolean): Group {
   }
   cuerpo.setAttribute("color", new Float32BufferAttribute(tonos, 3));
   cuerpo.computeVertexNormals();
-  pieza(mouse, cuerpo, new MeshStandardMaterial({ color: 0x404348, roughness: 0.56, vertexColors: true }), 0, 0, 0);
+  pieza(mouse, cuerpo, new MeshStandardMaterial({ color: 0x686d73, roughness: 0.42, vertexColors: true }), 0, 0, 0);
 
   // Las juntas de ambos botones siguen la misma superficie que la carcasa.
   for (const linea of [
@@ -171,11 +171,12 @@ function agregarTeclas(placa: Group, ligero: boolean) {
   ctx.textBaseline = "middle";
   teclas.forEach(({ nombre, x, z, ancho }, i) => {
     const acento = nombre === "Esc" || nombre === "↵";
-    const color = acento ? 0xb48748 : nombre.length > 1 || ancho > 20 ? 0x34363b : 0x505257;
+    const grafito = nombre.length > 1 || ancho > 20;
+    const color = acento ? 0xc8944c : grafito ? 0x35373a : 0xc4bba9;
     tapas.setColorAt(i, new Color(color));
     tapas.setMatrixAt(i, new Matrix4().makeScale((ancho - 1.5) / 18.5, 1, 1).setPosition(x, 10, z));
     ctx.font = `600 ${nombre.length > 1 ? 4.2 : 6.4}px ${fuente}`;
-    ctx.fillStyle = acento ? "#1c1914" : "#eee9db";
+    ctx.fillStyle = grafito && !acento ? "#eee9db" : "#1c1914";
     ctx.fillText(nombre, 170 + x, 68 + z, ancho - 7);
   });
   const mapa = textura(ctx);

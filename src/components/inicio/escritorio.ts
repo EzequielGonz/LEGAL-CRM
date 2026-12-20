@@ -21,8 +21,8 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
   const laton = material(0xc99248, 0.31, 0.58);
   const grafito = material(0x282c30, 0.38, 0.35);
   const negro = material(0x111316);
-  const metal = material(0x939493, 0.38, 0.68);
-  const porcelana = new MeshPhysicalMaterial({ color: 0xc8bca7, roughness: 0.32,
+  const metal = material(0x777676, 0.32, 0.76);
+  const porcelana = new MeshPhysicalMaterial({ color: 0xe0d1b5, roughness: 0.28,
     clearcoat: ligero ? 0 : 0.8, clearcoatRoughness: 0.14 });
   const difuso = halo();
   const redonda = contacto(false);
@@ -60,14 +60,14 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
   }
 
   const { veta, poros } = nogal(ligero);
-  const madera = new MeshStandardMaterial({ map: veta, roughnessMap: poros, bumpMap: poros, bumpScale: 0.00038 });
-  caja(escena, madera, [0, -0.035, 0.224], [3.6, 0.068, 1.15], 0.01);
-  pieza(escena, new PlaneGeometry(3.6, 1.15), madera, [0, 0, 0.224]).rotation.x = -Math.PI / 2;
-  const revoque = superficie("#514e48", 9);
+  const madera = new MeshStandardMaterial({ map: veta, roughnessMap: poros,
+    bumpMap: ligero ? null : poros, bumpScale: 0.14 });
+  caja(escena, madera, [0, -0.034, 0.224], [3.6, 0.068, 1.15], 0.009);
+  const revoque = superficie("#5b5850", 12);
   revoque.wrapS = revoque.wrapT = RepeatWrapping;
   revoque.repeat.set(5, 3);
-  const pared = new MeshStandardMaterial({ map: revoque, roughness: 0.94, bumpMap: revoque, bumpScale: 0.00034,
-    emissiveMap: luzDeVentana(), emissive: 0x51678d, emissiveIntensity: 0.42 });
+  const pared = new MeshStandardMaterial({ map: revoque, roughness: 0.94, bumpMap: ligero ? null : revoque,
+    bumpScale: 0.37, emissiveMap: luzDeVentana(), emissive: 0x637597, emissiveIntensity: 0.48 });
   pieza(escena, new PlaneGeometry(5, 3), pared, [0, 0.7, -0.35]);
   caja(escena, grafito, [0, 0.021, -0.336], [3.6, 0.042, 0.025], 0.003);
 
@@ -93,11 +93,12 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
   caja(escena, metal, [0, 0.007, 0.028], [0.247, 0.013, 0.17], 0.006);
   caja(escena, metal, [0, 0.12, -0.056], [0.109, 0.23, 0.018], 0.007).rotation.x = -0.2;
   sombra(escena, 0, 0.028, 0.25, 0.17, true);
-  caja(escena, grafito, [0, centro - 0.005, -0.019], [ancho + 0.025, alto + 0.035, 0.037], 0.011);
-  caja(escena, negro, [0, centro, -0.003], [ancho + 0.016, alto + 0.016, 0.005], 0.002);
-  pieza(escena, new PlaneGeometry(ancho, alto), new MeshBasicMaterial({ color: 0x0d1016, toneMapped: false }), [0, centro, 0]);
+  caja(escena, grafito, [0, centro - 0.005, -0.021], [ancho + 0.025, alto + 0.035, 0.037], 0.011);
+  caja(escena, negro, [0, centro, -0.003], [ancho + 0.016, alto + 0.016, 0.005], 0.002).renderOrder = -1;
+  // El vidrio opaco tapa buena parte del ambiente, especialmente durante el viaje.
+  pieza(escena, new PlaneGeometry(ancho, alto), new MeshBasicMaterial({ color: 0x0d1016, toneMapped: false }), [0, centro, 0]).renderOrder = -2;
   caja(escena, new MeshBasicMaterial({ color: 0xffdc94 }), [0.331, 0.104, 0], [0.009, 0.0014, 0.001]);
-  tubo(escena, negro, 0.003, [[0.03, 0.19, -0.05], [0.065, 0.021, -0.11], [0.22, 0.005, -0.1], [0.39, 0.004, -0.34]]);
+  tubo(escena, negro, 0.003, [[0.03, 0.19, -0.05], [0.065, 0.021, -0.11], [0.19, 0.005, -0.133], [0.25, 0.004, -0.34]]);
 
   const alfombra = new MeshStandardMaterial({ map: tapete(ligero), roughness: 0.76 });
   caja(escena, alfombra, [0.038, 0.001, 0.35], [0.642, 0.004, 0.314], 0.002);
@@ -132,12 +133,12 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
   libreta.rotation.y = -0.23;
   sombra(libreta, 0, 0, 0.155, 0.217, true);
   const piel = superficie("#693a23", 34);
-  const cuero = new MeshStandardMaterial({ map: piel, roughness: 0.59, bumpMap: piel, bumpScale: 0.0008 });
+  const cuero = new MeshStandardMaterial({ map: piel, roughness: 0.53, bumpMap: ligero ? null : piel, bumpScale: 0.35 });
   for (const y of [0.002, 0.024]) caja(libreta, cuero, [0, y, 0], [0.153, 0.004, 0.214], 0.002);
   caja(libreta, cuero, [-0.073, 0.013, 0], [0.008, 0.024, 0.214], 0.004);
   caja(libreta, material(0xdfc9a4), [0.002, 0.013, 0], [0.144, 0.018, 0.209], 0.002);
   caja(libreta, negro, [0.055, 0.014, 0], [0.008, 0.026, 0.215], 0.001);
-  caja(libreta, laton, [-0.03, 0.005, 0.11], [0.009, 0.001, 0.045]).rotation.y = 0.14;
+  caja(libreta, laton, [-0.03, 0.005, 0.108], [0.009, 0.001, 0.031]).rotation.y = 0.14;
   const lapicera = new Group();
   lapicera.position.set(-0.015, 0.031, 0.006);
   lapicera.rotation.set(Math.PI / 2, 0, -0.32);
@@ -188,9 +189,9 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
   resplandor.scale.set(0.45, 0.38, 1);
   foco.add(resplandor);
 
-  const lectura = new SpotLight(0xffbb76, 1, 2.4, 1.15, 0.86, 2);
+  const lectura = new SpotLight(0xffc386, 1, 2.4, 1.04, 0.8, 2);
   lectura.position.set(0.12, 0.33, 0.045);
-  lectura.target.position.set(0.33, 0, 0.19);
+  lectura.target.position.set(0.39, 0, 0.35);
   brazo.add(lectura);
   lampara.add(lectura.target);
   if (!ligero) {
@@ -199,34 +200,54 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
     lectura.shadow.camera.near = 0.05;
     lectura.shadow.normalBias = 0.0015;
     lectura.shadow.bias = -0.0002;
-    lectura.shadow.radius = 3;
+    lectura.shadow.radius = 4;
     lectura.shadow.autoUpdate = false;
     lectura.shadow.needsUpdate = true;
   }
-  const rebote = new PointLight(0xffa154, 0.42, 1.5);
+  const rebote = new PointLight(0xffae62, 0.36, 1.5);
   rebote.position.set(0.05, 0.287, -0.065);
   brazo.add(rebote);
-  const reflejo = new PointLight(0x9ac8ff, 0.102, 1.1);
-  reflejo.position.set(0, 0.273, 0.125);
-  const ventana = new DirectionalLight(0x86baff, 1.13);
+  // La luz del panel sale hacia adelante desde el tercio inferior. Dos
+  // lóbulos anchos, uno por el oro del saludo y otro por el azul del vidrio.
+  function derrame(x: number, color: number, potencia: number, destino: number) {
+    const luz = new SpotLight(color, potencia, 0.96, 1.04, 0.82, 2);
+    luz.position.set(x, 0.211, 0.027);
+    luz.target.position.set(destino, 0, 0.394);
+    escena.add(luz, luz.target);
+  }
+  derrame(-0.159, 0xffdb9d, 0.61, -0.142);
+  derrame(0.174, 0x92d6ff, 0.94, 0.246);
+  const relleno = new PointLight(0xffc087, 0.094, 0.94);
+  relleno.position.set(-0.142, 0.18, 0.536);
+  const ventana = new DirectionalLight(0x86baff, 0.87);
   ventana.position.set(2.3, 1.1, -1.2);
-  escena.add(reflejo, ventana, new HemisphereLight(0xa2c0ed, 0xb47c4f, ligero ? 0.39 : 0.22));
+  escena.add(relleno, ventana, new HemisphereLight(0xa2c0ed, 0xb47c4f, ligero ? 0.52 : 0.28));
 
   // Reencuadrar los objetos laterales en retrato sin achatar la perspectiva.
   return (vertical: boolean) => {
-    lampara.position.set(vertical ? -0.353 : -0.59, 0, vertical ? -0.122 : 0.016);
+    lampara.position.set(vertical ? -0.366 : -0.623, 0, vertical ? -0.122 : 0.016);
     brazo.position.y = vertical ? 0.307 : 0.075;
-    extensiones.scale.y = 1 + brazo.position.y / 0.298;
-    lectura.intensity = vertical ? 1.62 : 0.97;
-    rebote.intensity = vertical ? 0.19 : 0.42;
-    taza.position.set(vertical ? -0.24 : -0.37, 0, vertical ? 0.118 : 0.263);
-    planta.position.set(vertical ? 0.423 : 0.53, 0, vertical ? -0.105 : 0.015);
-    libreta.position.set(vertical ? 0.103 : 0.476, 0, vertical ? 0.635 : 0.347);
-    libreta.rotation.y = vertical ? -0.15 : -0.23;
-    oeste.position.x = vertical ? -0.116 : -0.377;
-    este.position.x = vertical ? 0.272 : 0.517;
-    oeste.position.y = vertical ? 0.951 : 0.708;
-    este.position.y = vertical ? 0.876 : 0.644;
+    // Girar los montantes alrededor del perno de la base. En retrato el
+    // cabezal queda delante del cristal para que la luz alcance la mesa.
+    const salida = vertical ? 0.129 : 0;
+    brazo.position.z = salida;
+    const altura = 0.298 - 0.035;
+    const largo = Math.hypot(altura + brazo.position.y, salida - 0.017);
+    extensiones.scale.y = Math.sqrt(largo ** 2 - 0.017 ** 2) / altura;
+    extensiones.rotation.x = Math.atan2(salida - 0.017, altura + brazo.position.y) + Math.asin(0.017 / largo);
+    extensiones.position.set(0, -0.035 * extensiones.scale.y, 0).applyEuler(extensiones.rotation);
+    extensiones.position.y += 0.035;
+    lectura.intensity = vertical ? 1.98 : 1.48;
+    rebote.intensity = vertical ? 0.36 : 0.34;
+    taza.position.set(vertical ? -0.24 : -0.355, 0, vertical ? 0.118 : 0.279);
+    planta.position.set(vertical ? 0.412 : 0.535, 0, vertical ? -0.104 : 0.016);
+    planta.scale.setScalar(vertical ? 0.89 : 1);
+    libreta.position.set(vertical ? 0.103 : 0.476, 0, vertical ? 0.631 : 0.347);
+    libreta.rotation.y = vertical ? -0.07 : -0.23;
+    oeste.position.x = vertical ? -0.116 : -0.449;
+    este.position.x = vertical ? 0.272 : 0.487;
+    oeste.position.y = vertical ? 0.951 : 0.728;
+    este.position.y = vertical ? 0.876 : 0.667;
     lectura.shadow.needsUpdate = true;
   };
 }

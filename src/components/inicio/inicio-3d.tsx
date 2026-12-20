@@ -144,47 +144,67 @@ export function Inicio3D({ saludoInicial }: { saludoInicial: string }) {
     function sumergir() {
       if (estado !== "viaje") return;
       lineas.hidden = false;
-      // Medir una vez, antes de proyectar. El punto de fuga sigue al saludo real.
+      // Medir en el plano del vidrio antes de arrancar las animaciones.
       const filas = Array.from(lineas.querySelectorAll("code"));
       const activa = filas.find((fila) => fila.dataset.activo === "true") ?? filas[Math.floor(filas.length / 2)];
       const indice = filas.indexOf(activa);
       const ancho = lineas.clientWidth;
+      const alto = lineas.clientHeight;
+      const ultima = filas[filas.length - 1];
+      const anchoBloque = Math.max(...filas.map((fila) => fila.offsetWidth));
+      const altoBloque = ultima.offsetTop + ultima.offsetHeight - filas[0].offsetTop;
       const dx = (ancho - activa.offsetWidth) / 2 - activa.offsetLeft;
-      const dy = (lineas.clientHeight - activa.offsetHeight) / 2 - activa.offsetTop;
+      const dy = (alto - activa.offsetHeight) / 2 - activa.offsetTop;
       const perspectiva = parseFloat(getComputedStyle(lineas).perspective);
-      const base = Math.min(1, ancho * 0.66 / Math.max(...filas.map((fila) => fila.offsetWidth)));
-      const final = Math.min(2.5, ancho * 0.88 / activa.offsetWidth);
-      // Inversa de la proyección CSS para acotar el ancho incluso al acercarnos.
-      const plano = (escala: number, x = 0, y = 0) =>
-        `translate3d(${x}px, ${y}px, ${perspectiva * (1 - 1 / escala)}px)`;
+      // Reservar 64 px a cada extremo mantiene el punto de fuga centrado
+      // y las líneas fuera de la zona de Saltar, incluso en horizontal.
+      const altoUtil = Math.max(1, alto - 2 * 64);
+      const centrado = (alto - altoBloque) / 2 - filas[0].offsetTop;
+      const tope = Math.min(ancho * 0.94 / anchoBloque, altoUtil / altoBloque);
+      const lectura = Math.min(1.14, tope * 0.82);
+      const frente = Math.min(lectura * 1.9, tope * 0.94);
+      const final = Math.min(2.6, ancho * 0.86 / activa.offsetWidth);
+      // Repartir el espacio libre a la máxima escala entre el paneo de
+      // cámara y la separación de las filas, sin recortar ninguna.
+      const margen = Math.max(0, (altoUtil / frente - altoBloque) / 2);
+      const paneo = centrado + Math.max((dy - centrado) / 2, -margen / 2);
+      const apertura = Math.min(activa.offsetHeight * 0.65, margen / 2 / (filas.length - 1));
+      // Inversa de la proyección CSS. El avance en Z queda limitado por el
+      // ancho del código y la salida por el de la única línea que sigue en foco.
+      const plano = (escala: number, x = 0, y = 0, giro = 0) =>
+        `translate3d(${x}px, ${y}px, ${perspectiva * (1 - 1 / escala)}px) rotateY(${giro}deg)`;
 
-      lineas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
+      lineas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 100, easing: "ease-out" });
       for (const [i, fila] of filas.entries()) {
-        const radio = Math.abs(i - (filas.length - 1) / 2);
         const foco = fila === activa;
-        const entrada = i * 0.02;
-        // La mirada sube o baja con todo el bloque. Los planos más cercanos
-        // se abren primero y recién cuando pasan se centra la línea dorada.
+        const entrada = 0.06 * i / (filas.length - 1);
+        // Primero se endereza el bloque entero. La cámara sigue avanzando
+        // mientras se leen las condiciones, todavía en el mismo plano.
         const cuadros: Keyframe[] = [
-          { offset: 0, transform: plano(base * (0.64 + radio * 0.04)), opacity: 0 },
+          { offset: 0, transform: plano(lectura * 0.71, -anchoBloque * 0.06, centrado, 12), opacity: 0, easing: "ease-out" },
           { offset: entrada, opacity: 0 },
-          { offset: entrada + 0.14, opacity: foco ? 1 : 0.9 },
-          { offset: 0.36, transform: plano(base * (0.96 + radio * 0.04)) },
+          { offset: entrada + 0.1, opacity: foco ? 1 : 0.9 },
+          { offset: 0.36, transform: plano(lectura, 0, centrado), easing: "ease-in" },
         ];
-        if (!foco) {
-          const apagar = 0.66 - Math.abs(i - indice) * 0.024;
-          cuadros.push({ offset: apagar - 0.15, opacity: 0.9 }, { offset: apagar, opacity: 0 });
-        }
-        cuadros.push({
-          offset: 0.66, transform: plano(base * (1.13 + radio * 0.07), foco ? dx * 0.3 : 0, dy * 0.3),
-          easing: "cubic-bezier(.22,.13,.42,1)",
-        });
         if (foco) {
           cuadros.push(
-            { offset: 0.86, transform: plano(Math.min(1.72, final), dx, dy), opacity: 1 },
+            { offset: 0.71, transform: plano(Math.min(lectura * 1.23, frente), dx * 0.45, paneo), easing: "ease-out" },
+            { offset: 0.88, transform: plano(final * 0.85, dx, dy), opacity: 1 },
             { offset: 1, transform: plano(final, dx, dy), opacity: 0 },
           );
-        } else cuadros.push({ offset: 1, opacity: 0 });
+        } else {
+          // Los planos exteriores pasan primero. Separarlos en la dirección
+          // opuesta al saludo deja libre su recorrido hacia el centro.
+          const distancia = Math.abs(i - indice) / (filas.length - 1);
+          const paso = 0.74 - distancia * 0.2;
+          const escala = Math.min(lectura * (1.3 + distancia * 0.6), frente);
+          const separar = (i - indice) * apertura;
+          cuadros.push(
+            { offset: paso - 0.16, opacity: 0.9 },
+            { offset: paso, transform: plano(escala, 0, paneo + separar), opacity: 0 },
+            { offset: 1, opacity: 0 },
+          );
+        }
         fila.animate(cuadros, { duration: CODIGO_MS, fill: "forwards" });
       }
       salida = window.setTimeout(elegir, CODIGO_MS);

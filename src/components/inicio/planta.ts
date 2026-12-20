@@ -124,7 +124,7 @@ export function crearPlanta(ligero: boolean): Group {
   planta.add(
     new Mesh(mergeGeometries(tallos), new MeshStandardMaterial({ color: 0x596127, roughness: 0.74 })),
     new Mesh(mergeGeometries(hojas), new MeshStandardMaterial({
-      map: venas, bumpMap: ligero ? null : venas, bumpScale: 0.00028,
+      map: venas, bumpMap: ligero ? null : venas, bumpScale: 0.08,
       vertexColors: true, side: DoubleSide, roughness: 0.5,
     })),
   );

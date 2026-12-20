@@ -130,9 +130,9 @@ export function montarEscena(canvas: HTMLCanvasElement, monitor: HTMLButtonEleme
       }
       const { vertical, distanciaFinal } = encuadre(ancho / alto);
       const avance = viaje ? limitar((ahora - viaje.inicio) / ACERCAMIENTO_MS, 0, 1) : 0;
-      const z = (vertical ? 1.14 : 1.225) / vista.z;
-      ojo.set((vertical ? 0 : 0.186) + vista.x, (vertical ? 0.59 : 0.473) + vista.y, z);
-      mira.set(vista.x * 0.1, (vertical ? 0.243 : 0.206) + vista.y * 0.22, 0);
+      const z = (vertical ? 1.14 : 1.338) / vista.z;
+      ojo.set((vertical ? 0 : 0.342) + vista.x, (vertical ? 0.59 : 0.49) + vista.y, z);
+      mira.set(vista.x * 0.1, (vertical ? 0.243 : 0.194) + vista.y * 0.22, 0);
       // Enderezar el eje antes de alcanzar el cristal. Interpolar la escala
       // aparente evita un salto de velocidad en el último tramo del dolly.
       mira.lerp(centro, suave(avance / 0.84));
