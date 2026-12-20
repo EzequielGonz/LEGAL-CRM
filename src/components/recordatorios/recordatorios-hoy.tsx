@@ -46,14 +46,14 @@ export function RecordatoriosHoy({ perfil, items }: { perfil: string; items: Rec
                   {r.chatHref ? (
                     <>
                       {" · "}
-                      <Link prefetch={false} href={r.chatHref} className="underline underline-offset-2">
+                      <Link prefetch={false} href={r.chatHref} className="tactil inline-flex items-center underline underline-offset-2">
                         Abrir chat
                       </Link>
                     </>
                   ) : r.fichaHref ? (
                     <>
                       {" · "}
-                      <Link prefetch={false} href={r.fichaHref} className="underline underline-offset-2">
+                      <Link prefetch={false} href={r.fichaHref} className="tactil inline-flex items-center underline underline-offset-2">
                         Ficha
                       </Link>
                     </>

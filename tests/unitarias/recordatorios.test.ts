@@ -110,3 +110,14 @@ test("recordatorios: «dentro de 2 horas» es relativo (antes se leía como las 
   assert.equal(enAR(interpretarRecordatorio("llamar dentro de una hora", AHORA).vence), "2026-12-04T12:00");
   assert.equal(enAR(interpretarRecordatorio("dentro de 30 minutos escribirle", AHORA).vence), "2026-12-04T11:30");
 });
+
+// 20/12 (ola 2, Hoy): los errores de los botones siempre salen en español y con la salida a la vista.
+import { textoDeFalloRecordatorio, MENSAJE_SIN_GUARDAR } from "@/lib/recordatorios/reglas";
+test("textoDeFalloRecordatorio: sin texto útil usa el mensaje fijo", () => {
+  assert.equal(textoDeFalloRecordatorio(undefined), MENSAJE_SIN_GUARDAR);
+  assert.equal(textoDeFalloRecordatorio("Failed to fetch"), MENSAJE_SIN_GUARDAR);
+  assert.equal(textoDeFalloRecordatorio('{"code":500}'), MENSAJE_SIN_GUARDAR);
+});
+test("textoDeFalloRecordatorio: una frase del servidor se conserva y suma la salida", () => {
+  assert.equal(textoDeFalloRecordatorio("Ese recordatorio ya no existe."), "Ese recordatorio ya no existe. No se cambió nada: probá de nuevo.");
+});

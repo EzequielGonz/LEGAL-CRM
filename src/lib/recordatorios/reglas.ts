@@ -262,3 +262,12 @@ export function cuandoEnPalabras(vence: Date, ahora: Date): string {
   if (dias === -1) return `Ayer ${hhmm}`;
   return `${DIAS_TEXTO[v.semana]} ${v.dia}/${v.mes + 1} ${hhmm}`;
 }
+
+/** Texto de error de «Hecho», «Posponer» y «Archivar» (20/12): siempre en español y con la salida a la vista. Pura. */
+export const MENSAJE_SIN_GUARDAR = "No se pudo guardar. No se cambió nada: probá de nuevo.";
+export function textoDeFalloRecordatorio(errorDelServidor?: unknown): string {
+  const t = typeof errorDelServidor === "string" ? errorDelServidor.trim() : "";
+  // Solo se muestra lo que el servidor dijo si es una frase en español pensada para la persona (empieza con mayúscula, sin códigos).
+  if (t.length < 8 || t.length > 200 || /^(failed|error|typeerror|network|unexpected|\{)/i.test(t) || /[{}<>]/.test(t)) return MENSAJE_SIN_GUARDAR;
+  return /[.!?]$/.test(t) ? `${t} No se cambió nada: probá de nuevo.` : `${t}. No se cambió nada: probá de nuevo.`;
+}
