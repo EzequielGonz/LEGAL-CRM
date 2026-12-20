@@ -225,6 +225,26 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
             ({resumenDescartes}). No {descartes.length === 1 ? "cuenta" : "cuentan"} entre los que esperan respuesta.
           </p>
           <CerrarDescartes perfil={slug} cantidad={descartes.length} />
+          {/* 20/12: antes de cerrar se puede ver quiénes son (cada nombre abre su chat). */}
+          <details className="w-full text-sm text-[var(--e-texto-2)]">
+            <summary className="tactil inline-flex cursor-pointer items-center rounded-lg underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
+              Ver quiénes
+            </summary>
+            <ul className="mt-2 space-y-1">
+              {descartes.map((d, i) => (
+                <li key={`${d.conversationId ?? d.contactId ?? i}`}>
+                  {d.conversationId ? (
+                    <Link prefetch={false} href={conVolver(enlaceConversacion(slug, d.conversationId), aqui)} className="tactil inline-flex items-center underline underline-offset-2">
+                      {d.nombre ?? "Sin nombre"}
+                    </Link>
+                  ) : (
+                    d.nombre ?? "Sin nombre"
+                  )}{" "}
+                  · {d.descarte.etiqueta.toLowerCase()}
+                </li>
+              ))}
+            </ul>
+          </details>
         </div>
       )}
 
@@ -256,12 +276,12 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
                   </div>
                   <div className="flex shrink-0 gap-2">
                     {f.conversationId && (
-                      <Link prefetch={false} href={conVolver(enlaceConversacion(slug, f.conversationId), aqui)} className="btn-gold-sm">
+                      <Link prefetch={false} href={conVolver(enlaceConversacion(slug, f.conversationId), aqui)} className="btn-gold-sm tactil">
                         Abrir chat
                       </Link>
                     )}
                     {f.contactId && (
-                      <Link prefetch={false} href={conVolver(`/ficha/${f.contactId}`, aqui)} className="btn-suave-sm">
+                      <Link prefetch={false} href={conVolver(`/ficha/${f.contactId}`, aqui)} className="btn-suave-sm tactil">
                         Ficha
                       </Link>
                     )}

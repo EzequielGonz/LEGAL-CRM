@@ -103,7 +103,7 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
           ) : null}
           {d.recordatoriosSinMigracion ? (
             <p className="hy-vacio" role="status">
-              Los recordatorios todavía no están disponibles: falta un cambio en la base. Nada se perdió.
+              Los recordatorios no se pueden mostrar ahora. Avisá al equipo técnico; lo que ya cargaste no se perdió.
             </p>
           ) : d.recordatorios === null ? (
             <p className="hy-vacio">No se pudieron leer los recordatorios de hoy. Probá de nuevo en un rato.</p>
