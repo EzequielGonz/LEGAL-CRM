@@ -28,6 +28,7 @@ import { getAutomationPause } from "@/lib/automation-pause";
 import { loadContactCalendar } from "@/lib/contacto/calendario";
 import { isContactAllowed } from "@/lib/contacto/reglas";
 import { describirProgramacion, validarProgramacion } from "./programacion";
+import { corteReservaVencida, cuerpoMensajePresupuesto, estadoReservaEnvio, patronMensajePresupuesto } from "./reserva-envio";
 import {
   avanzarEtapa,
   fusionarDatosVenta,
@@ -209,11 +210,100 @@ export async function urlSubidaPresupuesto(budgetId: string, nombreArchivo: stri
 }
 
 /**
+ * Toma la reserva del envío del documento y devuelve su marca. Lanza 409 si ya salió o si otro proceso lo
+ * está mandando.
+ *
+ * 20/12: la reserva va en `envio_reservado_at` (antes usaba `enviado_at` y, si el servidor se cortaba en el
+ * medio, el presupuesto quedaba trabado para siempre). Una reserva de más de 15 minutos se revisa: si el
+ * documento figura en la conversación se marca como enviado; si no, se toma de nuevo y sale.
+ */
+async function reservarEnvio(s: ReturnType<typeof createAdminClient>, budget: any): Promise<string> {
+  for (let intento = 0; intento < 2; intento++) {
+    const reservaAt = ahora();
+    const tomada = exigirParaElPanel(
+      await s
+        .from("marketing_budgets")
+        .update({ envio_reservado_at: reservaAt, updated_at: reservaAt })
+        .eq("id", budget.id)
+        .is("enviado_at", null)
+        .is("envio_reservado_at", null)
+        .select("id")
+        .maybeSingle(),
+      "reservar el envío del presupuesto",
+      "No se pudo preparar el envío del presupuesto. Probá de nuevo en un momento."
+    );
+    if (tomada) return reservaAt;
+    const fila = exigirParaElPanel(
+      await s.from("marketing_budgets").select("enviado_at, envio_reservado_at").eq("id", budget.id).maybeSingle(),
+      "leer la reserva del presupuesto",
+      "No se pudo preparar el envío del presupuesto. Probá de nuevo en un momento."
+    ) as { enviado_at: string | null; envio_reservado_at: string | null } | null;
+    if (!fila) throw new PresupuestoError("Presupuesto inexistente.", 404);
+    const estado = estadoReservaEnvio(fila, new Date());
+    if (estado === "enviado") throw new PresupuestoError("Este presupuesto ya salió.", 409);
+    if (estado === "en_curso") throw new PresupuestoError("Este presupuesto se está enviando en este momento.", 409);
+    if (estado === "libre") continue; // otro proceso soltó la reserva entre las dos consultas: se prueba de nuevo
+    // Reserva vencida: ¿el documento salió igual? Se busca su mensaje después de la reserva.
+    const yaSalio = exigirParaElPanel(
+      await s
+        .from("messages")
+        .select("created_at, conversations!inner(contact_id)")
+        .eq("conversations.contact_id", budget.contact_id)
+        .eq("direction", "saliente")
+        .like("body", patronMensajePresupuesto(budget.archivo_nombre))
+        .gte("created_at", fila.envio_reservado_at as string)
+        .order("created_at", { ascending: true })
+        .limit(1)
+        .maybeSingle(),
+      "buscar si el presupuesto ya había salido",
+      "No se pudo revisar si el presupuesto ya había salido. Probá de nuevo en un momento."
+    ) as { created_at: string } | null;
+    if (yaSalio) {
+      const enviadoAt = yaSalio.created_at;
+      const marcado = await anotar(
+        s
+          .from("marketing_budgets")
+          .update({ estado: "enviado", enviado_at: enviadoAt, enviado_via: budget.plantilla_pendiente ? "plantilla" : "ventana", plantilla_pendiente: false, updated_at: ahora() })
+          .eq("id", budget.id)
+          .is("enviado_at", null),
+        `marcar enviado el presupuesto ${budget.id} que había salido antes de cortarse el servidor`
+      );
+      if (marcado) {
+        await registrarVenta(budget.contact_id, { etapa: "presupuesto_enviado" }).catch((err) =>
+          console.error(`[presupuesto] No se pudo guardar la etapa de venta del presupuesto ${budget.id}:`, (err as Error)?.message ?? err)
+        );
+        await derivarPorPresupuesto(budget.contact_id, enviadoAt);
+      }
+      throw new PresupuestoError("Este presupuesto ya había salido; quedó marcado como enviado.", 409);
+    }
+    const reservaAt2 = ahora();
+    const retomada = exigirParaElPanel(
+      await s
+        .from("marketing_budgets")
+        .update({ envio_reservado_at: reservaAt2, updated_at: reservaAt2 })
+        .eq("id", budget.id)
+        .is("enviado_at", null)
+        .eq("envio_reservado_at", fila.envio_reservado_at as string)
+        .select("id")
+        .maybeSingle(),
+      "retomar el envío del presupuesto",
+      "No se pudo preparar el envío del presupuesto. Probá de nuevo en un momento."
+    );
+    if (retomada) {
+      console.warn(`[presupuesto] La reserva del presupuesto ${budget.id} había quedado colgada desde ${fila.envio_reservado_at}: se retoma el envío.`);
+      return reservaAt2;
+    }
+    throw new PresupuestoError("Este presupuesto se está enviando en este momento.", 409);
+  }
+  throw new PresupuestoError("Este presupuesto se está enviando en este momento.", 409);
+}
+
+/**
  * Manda el documento del presupuesto. Devuelve si el estado «enviado» quedó guardado.
  *
- * 19/12 (tanda T5): antes de mandar se reserva el envío con `enviado_at` (solo si estaba vacío), así una
- * segunda entrega (otro mensaje, el latido o el botón) no lo reenvía. Si el envío falla, la reserva se limpia.
- * Después de enviar nada lanza: si el guardado final falla, se reintenta una vez y queda en el registro.
+ * Antes de mandar se reserva el envío (`reservarEnvio`), así una segunda entrega (otro mensaje, el latido o el
+ * botón) no lo reenvía. Si el envío falla, la reserva se suelta. Después de enviar nada lanza: primero se
+ * guarda el estado «enviado» (se reintenta una vez), después el mensaje en la conversación y los adjuntos.
  */
 async function enviarDocumento(budget: any, conv: any): Promise<boolean> {
   const s = createAdminClient();
@@ -225,40 +315,35 @@ async function enviarDocumento(budget: any, conv: any): Promise<boolean> {
   if (error || !firmado?.signedUrl) throw new PresupuestoError("No se pudo abrir el archivo guardado.", 500);
   const caption = textoEnvioPresupuesto({ nombre: conv.contacts?.full_name, monto: budget.monto != null ? Number(budget.monto) : null, moneda: budget.moneda, plazo: budget.plazo_entrega });
   const credentialKey = conv.profile_lines?.active ? conv.profile_lines.credential_key : null;
-  const reservaAt = ahora();
-  const reserva = exigirParaElPanel(
-    await s
-      .from("marketing_budgets")
-      .update({ enviado_at: reservaAt, updated_at: reservaAt })
-      .eq("id", budget.id)
-      .is("enviado_at", null)
-      .select("id")
-      .maybeSingle(),
-    "reservar el envío del presupuesto",
-    "No se pudo preparar el envío del presupuesto. Probá de nuevo en un momento."
-  );
-  if (!reserva) throw new PresupuestoError("Este presupuesto ya se está enviando o ya salió.", 409);
+  const reservaAt = await reservarEnvio(s, budget);
   let r: any;
   try {
     r = await sendWhatsAppDocument(to, firmado.signedUrl, budget.archivo_nombre ?? "presupuesto.pdf", caption, credentialKey);
   } catch (err) {
     await anotar(
-      s.from("marketing_budgets").update({ enviado_at: null, updated_at: ahora() }).eq("id", budget.id).eq("enviado_at", reservaAt),
+      s.from("marketing_budgets").update({ envio_reservado_at: null, updated_at: ahora() }).eq("id", budget.id).is("enviado_at", null).eq("envio_reservado_at", reservaAt),
       `liberar la reserva del presupuesto ${budget.id} tras un envío fallido`
     );
     throw err;
   }
+  // El documento ya salió: desde acá nada lanza. Lo primero es dejarlo marcado como enviado.
   const sentAt = ahora();
-  await insertMessageRow(s, {
+  const marcarEnviado = () =>
+    s.from("marketing_budgets").update({ estado: "enviado", enviado_at: sentAt, enviado_via: budget.plantilla_pendiente ? "plantilla" : "ventana", plantilla_pendiente: false, updated_at: sentAt }).eq("id", budget.id);
+  let guardado = await anotar(marcarEnviado(), `marcar enviado el presupuesto ${budget.id}`);
+  if (!guardado) guardado = await anotar(marcarEnviado(), `marcar enviado el presupuesto ${budget.id} (reintento)`);
+  if (!guardado) console.error(`[presupuesto] El presupuesto ${budget.id} salió (${sentAt}) pero no quedó marcado como enviado. La reserva evita que se reenvíe.`);
+  const fila = await insertMessageRow(s, {
     conversation_id: conv.id,
     sender_type: "admin",
     direction: "saliente",
-    body: `[Presupuesto enviado: ${budget.archivo_nombre ?? "archivo"}] ${caption}`,
+    body: cuerpoMensajePresupuesto(budget.archivo_nombre, caption),
     external_message_id: r?.messages?.[0]?.id ?? null,
     delivery_status: "enviado",
     delivery_status_at: sentAt,
     origin: "atencion_humana",
-  });
+  }).catch((err) => ({ data: null, error: err }));
+  if (fila?.error) console.error(`[presupuesto] El presupuesto ${budget.id} salió pero no quedó el mensaje en la conversación:`, fila.error?.message ?? fila.error);
   // Fotos o videos que acompañan al presupuesto (22/10), después del archivo.
   for (const a of (Array.isArray(budget.adjuntos) ? budget.adjuntos : []) as { path: string; nombre?: string }[]) {
     const kind = tipoMedio(a.path);
@@ -281,12 +366,6 @@ async function enviarDocumento(budget: any, conv: any): Promise<boolean> {
       console.error("[presupuesto] No se pudo enviar un adjunto:", err);
     }
   }
-  // El documento ya salió: desde acá nada lanza. La reserva de `enviado_at` impide reenviarlo.
-  const marcarEnviado = () =>
-    s.from("marketing_budgets").update({ estado: "enviado", enviado_at: sentAt, enviado_via: budget.plantilla_pendiente ? "plantilla" : "ventana", plantilla_pendiente: false, updated_at: sentAt }).eq("id", budget.id);
-  let guardado = await anotar(marcarEnviado(), `marcar enviado el presupuesto ${budget.id}`);
-  if (!guardado) guardado = await anotar(marcarEnviado(), `marcar enviado el presupuesto ${budget.id} (reintento)`);
-  if (!guardado) console.error(`[presupuesto] El presupuesto ${budget.id} salió (${sentAt}) pero no quedó marcado como enviado. La reserva evita que se reenvíe.`);
   // La IA retoma para cerrar.
   await anotar(
     s.from("conversations").update({ ai_enabled: true, status: "en_conversacion", last_message_at: sentAt }).eq("id", conv.id),
@@ -460,6 +539,8 @@ export async function entregarPresupuestoPendiente(conversationId: string): Prom
     .eq("estado", "listo")
     .not("archivo_path", "is", null)
     .is("enviado_at", null)
+    // 20/12: no toma uno que se está mandando; sí uno con la reserva vencida (se revisa al reservar).
+    .or(`envio_reservado_at.is.null,envio_reservado_at.lt.${corteReservaVencida(new Date())}`)
     .order("listo_at", { ascending: true })
     .limit(1)
     .maybeSingle();

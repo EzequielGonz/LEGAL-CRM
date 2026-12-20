@@ -199,12 +199,13 @@ function externoDeEntrega(cuenta: { graph: number }, graphResponde: () => Respon
 
 /** Reglas de la entrega. `reservado()` dice si ya se reservó el envío, así la lectura filtra como lo haría la base. */
 function reglasDeEntrega(pedidos: () => PedidoFalso[], extra: ReglaFetch[] = []): ReglaFetch[] {
-  const reservado = () => pedidos().some((p) => p.tabla === "marketing_budgets" && p.metodo === "PATCH" && !!cuerpoDe(p).enviado_at);
+  // 20/12: la reserva va en `envio_reservado_at`; `enviado_at` se llena solo cuando el documento salió.
+  const reservado = () => pedidos().some((p) => p.tabla === "marketing_budgets" && p.metodo === "PATCH" && !!cuerpoDe(p).envio_reservado_at);
   return [
     ...extra,
     { tabla: "conversations", metodo: "GET", filas: [conversacion] },
     { tabla: "marketing_budgets", metodo: "GET", cuando: (p) => p.url.searchParams.get("enviado_at") === "is.null" && !reservado(), filas: [presupuestoListo] },
-    { tabla: "marketing_budgets", metodo: "PATCH", cuando: (p) => !!cuerpoDe(p).enviado_at && p.url.searchParams.get("enviado_at") === "is.null", filas: [{ id: PRESUPUESTO }] },
+    { tabla: "marketing_budgets", metodo: "PATCH", cuando: (p) => !!cuerpoDe(p).envio_reservado_at && p.url.searchParams.get("envio_reservado_at") === "is.null", filas: [{ id: PRESUPUESTO }] },
     { tabla: "rpc/contact_detention", filas: [] },
     { tabla: "marketing_leads", metodo: "GET", filas: [{ ...lead, sale_stage: "presupuesto_pedido" }] },
   ];
@@ -235,8 +236,15 @@ test("entrega del presupuesto: si otro proceso ya reservó el envío, no sale na
     t,
     [
       { tabla: "conversations", metodo: "GET", filas: [conversacion] },
+      // La relectura de la reserva: otro proceso la tomó hace un minuto.
+      {
+        tabla: "marketing_budgets",
+        metodo: "GET",
+        cuando: (p) => (p.url.searchParams.get("select") ?? "").includes("envio_reservado_at"),
+        filas: [{ enviado_at: null, envio_reservado_at: new Date(Date.now() - 60_000).toISOString() }],
+      },
       { tabla: "marketing_budgets", metodo: "GET", filas: [presupuestoListo] },
-      // La reserva condicionada a «enviado_at vacío» no encuentra la fila: otro envío se adelantó.
+      // La reserva condicionada a «sin reserva» no encuentra la fila: otro envío se adelantó.
       { tabla: "marketing_budgets", metodo: "PATCH", filas: [] },
       { tabla: "rpc/contact_detention", filas: [] },
     ],
@@ -275,7 +283,8 @@ test("entrega del presupuesto: si Meta rechaza el documento, se libera la reserv
   await assert.rejects(entregarPresupuestoPendiente(CONVERSACION), PresupuestoError);
   assert.equal(cuenta.graph, 1);
   const cambios = escrituras(pedidos, "marketing_budgets").map(cuerpoDe);
-  assert.ok(cambios.some((c) => c.enviado_at === null), "la reserva se limpia");
+  assert.ok(cambios.some((c) => c.envio_reservado_at === null), "la reserva se limpia");
+  assert.ok(!cambios.some((c) => typeof c.enviado_at === "string"), "enviado_at no se toca si no salió");
   assert.ok(!cambios.some((c) => c.estado === "enviado"), "y no se marca como enviado");
 });
 
