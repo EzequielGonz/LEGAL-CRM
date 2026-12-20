@@ -4,7 +4,20 @@ import {
   QuadraticBezierCurve3, TubeGeometry, Vector2, Vector3,
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { PALETA_CIUDAD } from "@/lib/oficina/ciudad";
+import { azar, PALETA_CIUDAD } from "@/lib/oficina/ciudad";
+import { grano, lienzo, textura } from "./texturas";
+
+// Pequeñas inclusiones de óxido en el gres, a escala de la circunferencia.
+function gres() {
+  const ctx = lienzo(384, 128);
+  const r = azar(137);
+  ctx.fillStyle = "#d1c2aa";
+  ctx.fillRect(0, 0, 384, 128);
+  ctx.fillStyle = "rgba(75, 46, 23, 0.5)";
+  for (let i = 0; i < 460; i++) ctx.fillRect(r() * 384, r() * 128, 0.4 + r(), 0.4 + r());
+  grano(ctx, 19);
+  return textura(ctx);
+}
 
 /** Perfil en milímetros. Las estrías se apagan antes del labio y del pie. */
 function maceta(ligero: boolean) {
@@ -18,29 +31,36 @@ function maceta(ligero: boolean) {
   const esmalte = [];
   for (let i = 0; i < position.count; i++) {
     const y = position.getY(i);
-    const luz = uv.getY(i) > 0.82 ? 0.32 : 0.31 + 0.69 * Math.min(1, y / 0.017);
+    const interior = uv.getY(i) > 0.82;
+    const luz = interior ? 0.32 : 0.31 + 0.69 * Math.min(1, y / 0.017);
     esmalte.push(luz, luz, luz);
-    if (y < 0.009 || y > 0.124 || uv.getY(i) > 0.5) continue;
+    uv.setY(i, y / 0.13);
+    if (y < 0.009 || y > 0.124 || interior) continue;
     const relieve = 1 + 0.017 * Math.cos(uv.getX(i) * canales * 2 * Math.PI);
     position.setXYZ(i, position.getX(i) * relieve, y, position.getZ(i) * relieve);
   }
   cuerpo.setAttribute("color", new Float32BufferAttribute(esmalte, 3));
   cuerpo.computeVertexNormals();
-  return new Mesh(cuerpo, new MeshStandardMaterial({ color: 0xd1c2aa, roughness: 0.68, vertexColors: true }));
+  return new Mesh(cuerpo, new MeshStandardMaterial({ map: gres(), roughness: 0.78, vertexColors: true }));
 }
 
 /** Una textura para todo el follaje. Las venas laterales se curvan hacia la punta. */
 function nervaduras() {
   const ancho = 64, alto = 128;
   const pixeles = new Uint8ClampedArray(ancho * alto * 4);
+  const r = azar(413);
   for (let y = 0; y < alto; y++) {
     const t = y / alto;
     for (let x = 0; x < ancho; x++) {
       const lado = Math.abs((2 * x + 1) / ancho - 1);
-      const central = Math.exp(-lado * 42) * (1 - t);
-      const vena = Math.cos(10 * Math.PI * (t - 0.18 * lado ** 1.4));
-      const tono = 128 + 80 * t + 68 * vena ** 12 * (1 - lado) + 150 * central;
-      pixeles.set([tono + 90 * central, tono, tono * 0.89, 255], (y * ancho + x) * 4);
+      const central = Math.exp(-lado * 28) * (1 - t);
+      const vena = Math.cos(Math.PI * (10 * t + t * t - 2.1 * lado ** 1.5 + (x < ancho / 2 ? 0.22 : 0)));
+      const tono = 133 + 68 * t + 54 * vena ** 20 * (1 - lado) + 120 * central + 22 * (r() - 0.5);
+      const k = (y * ancho + x) * 4;
+      pixeles[k] = tono + 90 * central;
+      pixeles[k + 1] = tono;
+      pixeles[k + 2] = tono * 0.89;
+      pixeles[k + 3] = 255;
     }
   }
   const mapa = new DataTexture(new Uint8Array(pixeles.buffer), ancho, alto);
@@ -63,7 +83,7 @@ export function crearPlanta(ligero: boolean): Group {
   const tallos: TubeGeometry[] = [];
   const cantidad = ligero ? 18 : 23;
   const verde = new Color(PALETA_CIUDAD.follaje).lerp(new Color(0x619336), 0.42);
-  const brote = new Color(0x9bb744);
+  const brote = new Color(0x8aa449);
   for (let i = 0; i < cantidad; i++) {
     const altura = (i / (cantidad - 1)) ** 1.15;
     const giro = i * 2.4 + 1.75;
@@ -86,8 +106,9 @@ export function crearPlanta(ligero: boolean): Group {
     for (let j = 0; j < position.count; j++) {
       const t = uv.getY(j), u = uv.getX(j) * 2 - 1;
       const ancho = largo * (0.29 + 0.11 * t) * Math.max(0.001, Math.sin(t * Math.PI)) ** 0.66;
-      const arco = largo * 0.58 * t * (1 - t);
-      const pliegue = ancho * (0.56 * Math.abs(u) - 0.42 * u * u + 0.32 * u * t * Math.cos(i));
+      const arco = largo * (0.51 + 0.23 * Math.cos(i * 3)) * t * (1 - t);
+      const borde = 0.06 * Math.sin(15 * t + i) * u ** 3;
+      const pliegue = ancho * (0.56 * Math.abs(u) - 0.42 * u * u + 0.32 * u * t * Math.cos(i) + borde);
       punto.copy(base).addScaledVector(eje, largo * t).addScaledVector(lateral, ancho * u)
         .addScaledVector(normal, arco + pliegue);
       position.setXYZ(j, punto.x, punto.y, punto.z);
@@ -99,10 +120,12 @@ export function crearPlanta(ligero: boolean): Group {
     hoja.computeVertexNormals();
     hojas.push(hoja);
   }
+  const venas = nervaduras();
   planta.add(
     new Mesh(mergeGeometries(tallos), new MeshStandardMaterial({ color: 0x596127, roughness: 0.74 })),
     new Mesh(mergeGeometries(hojas), new MeshStandardMaterial({
-      map: nervaduras(), vertexColors: true, side: DoubleSide, roughness: 0.34,
+      map: venas, bumpMap: ligero ? null : venas, bumpScale: 0.00028,
+      vertexColors: true, side: DoubleSide, roughness: 0.5,
     })),
   );
   planta.children.forEach((parte) => { parte.castShadow = parte.receiveShadow = !ligero; });

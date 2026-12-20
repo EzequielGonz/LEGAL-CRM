@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping, Color, InstancedMesh, Matrix4, Mesh, PCFSoftShadowMap, PerspectiveCamera, PMREMGenerator,
+  ACESFilmicToneMapping, Color, InstancedMesh, Matrix4, Mesh, PCFShadowMap, PerspectiveCamera, PMREMGenerator,
   Scene, Sprite, SpotLight, Texture, Vector3, WebGLRenderer,
 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -55,7 +55,7 @@ function iluminar(escena: Scene, renderer: WebGLRenderer) {
   try {
     const entorno = pmrem.fromScene(sala, 0.04, 0.1, 100, { size: 64 });
     escena.environment = entorno.texture;
-    escena.environmentIntensity = 0.24;
+    escena.environmentIntensity = 0.14;
     return entorno;
   } finally {
     sala.dispose();
@@ -83,9 +83,9 @@ export function montarEscena(canvas: HTMLCanvasElement, monitor: HTMLButtonEleme
   const renderer = new WebGLRenderer({ canvas, context });
   renderer.setPixelRatio(Math.min(devicePixelRatio, ligero ? 1.5 : 2));
   renderer.toneMapping = ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.1;
+  renderer.toneMappingExposure = 1;
   renderer.shadowMap.enabled = !ligero;
-  renderer.shadowMap.type = PCFSoftShadowMap;
+  renderer.shadowMap.type = PCFShadowMap;
   let ajustar: ReturnType<typeof crearEscritorio>;
   let entorno: ReturnType<typeof iluminar> | undefined;
   try {
@@ -111,7 +111,6 @@ export function montarEscena(canvas: HTMLCanvasElement, monitor: HTMLButtonEleme
   const ojo = new Vector3();
   const mira = new Vector3();
   const centro = new Vector3(0, MONITOR.centro, 0);
-  const fin = centro.clone();
   const reducir = matchMedia("(prefers-reduced-motion: reduce)");
   let ancho = 0, alto = 0, fotograma = 0, anterior = 0;
   let viaje: { inicio: number; alLlegar: () => void } | undefined;
@@ -131,13 +130,15 @@ export function montarEscena(canvas: HTMLCanvasElement, monitor: HTMLButtonEleme
       }
       const { vertical, distanciaFinal } = encuadre(ancho / alto);
       const avance = viaje ? limitar((ahora - viaje.inicio) / ACERCAMIENTO_MS, 0, 1) : 0;
-      const t = suave(avance);
-      ojo.set((vertical ? 0 : 0.09) + vista.x, (vertical ? 0.59 : 0.48) + vista.y, 1.14 / vista.z);
-      mira.set(vista.x * 0.1, (vertical ? 0.243 : 0.196) + vista.y * 0.22, 0);
-      fin.z = distanciaFinal;
-      // Primero alinear la mirada, después cruzar el plano de la pantalla.
-      mira.lerp(centro, suave(Math.min(1, avance * 1.25)));
-      ojo.lerp(fin, t);
+      const z = (vertical ? 1.14 : 1.225) / vista.z;
+      ojo.set((vertical ? 0 : 0.186) + vista.x, (vertical ? 0.59 : 0.473) + vista.y, z);
+      mira.set(vista.x * 0.1, (vertical ? 0.243 : 0.206) + vista.y * 0.22, 0);
+      // Enderezar el eje antes de alcanzar el cristal. Interpolar la escala
+      // aparente evita un salto de velocidad en el último tramo del dolly.
+      mira.lerp(centro, suave(avance / 0.84));
+      const alinear = Math.min(1, avance / 0.89);
+      ojo.lerp(centro, alinear * alinear * (3 - 2 * alinear));
+      ojo.z = z * (distanciaFinal / z) ** (avance * avance * (2.5 - 1.5 * avance));
       camara.position.copy(ojo);
       camara.lookAt(mira);
       renderer.render(escena, camara);

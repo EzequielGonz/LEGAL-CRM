@@ -154,9 +154,10 @@
   display: grid;
   grid-template-columns: max-content;
   place-content: center;
-  gap: min(3.2vh, 28px);
+  justify-items: start;
+  gap: min(2.8vh, 24px);
   perspective: 640px;
-  background: radial-gradient(ellipse at center, var(--e-superficie), var(--e-fondo) 72%);
+  background: radial-gradient(ellipse at center, var(--e-superficie), transparent 72%);
 }
 
 .codigo code {
@@ -165,10 +166,10 @@
   color: var(--e-texto-2);
 }
 
-.codigo code:nth-child(even):nth-child(n+4) { padding-left: 1.5em; }
+.codigo code:nth-child(even):nth-child(n+4) { margin-inline-start: 1.5em; }
 .codigo b { color: var(--e-texto); font-weight: 600; }
 .codigo em { font-style: normal; }
-.codigo [data-activo="true"], .codigo [data-activo="true"] b { color: var(--e-oro-texto); }
+.codigo [data-activo="true"], .codigo [data-activo="true"] b { color: var(--e-oro-texto); font-weight: 600; }
 
 .destinos {
   display: flex;

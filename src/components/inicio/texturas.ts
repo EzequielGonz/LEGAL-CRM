@@ -35,6 +35,9 @@ export function nogal(ligero: boolean) {
   // La fibra es longitudinal. Conviene concentrar muestras en el eje corto.
   const ctx = lienzo(n, n);
   const datos = ctx.createImageData(n, n);
+  // Datos lineales separados del albedo. Verde = rugosidad, rojo = relieve.
+  const fisica = lienzo(n, n);
+  const canales = fisica.createImageData(n, n);
   const aleatorio = azar(131);
   const muestras = Float32Array.from({ length: 8192 }, aleatorio);
   function ruido(t: number) {
@@ -74,16 +77,73 @@ export function nogal(ligero: boolean) {
         const poro = ruido(y * 1.7 + v * 2 + fibra) - 0.5;
         const veta = anillos[(tabla * 1117 + Math.floor(v * 4)) & 8191];
         const grano = muestras[(i * 29 + j * 337) & 8191] - 0.5;
-        const luz = tono * (veta + 0.21 * poro + 0.12 * grano) * (j === desde ? 0.76 : 1);
+        const junta = j === desde;
+        const luz = tono * (veta + 0.19 * poro + 0.09 * grano) * (junta ? 0.7 : 1);
         const k = (j * n + i) * 4;
-        datos.data[k] = 125 * luz;
-        datos.data[k + 1] = 73 * luz;
-        datos.data[k + 2] = 43 * luz;
+        datos.data[k] = 104 * luz;
+        datos.data[k + 1] = 64 * luz;
+        datos.data[k + 2] = 41 * luz;
         datos.data[k + 3] = 255;
+        canales.data[k] = junta ? 18 : 145 * veta + 40 * poro + 18 * grano;
+        canales.data[k + 1] = junta ? 180 : 98 + 56 * (1 - veta) - 34 * poro + 12 * grano;
+        canales.data[k + 3] = 255;
       }
     }
   }
   ctx.putImageData(datos, 0, 0);
+  fisica.putImageData(canales, 0, 0);
+  const poros = new CanvasTexture(fisica.canvas);
+  poros.anisotropy = 4;
+  return { veta: textura(ctx), poros };
+}
+
+// Penumbra de objetos apoyados. Las dos escalas dejan el centro firme
+// y el contorno blando, incluso sin mapa de sombras en la GPU.
+export function contacto(rectangular: boolean) {
+  const ctx = lienzo(256, 256);
+  ctx.fillStyle = "#080506";
+  ctx.beginPath();
+  if (rectangular) ctx.roundRect(47, 47, 162, 162, 8);
+  else ctx.arc(128, 128, 81, 0, 2 * Math.PI);
+  for (const radio of [19, 4]) {
+    ctx.filter = "blur(" + radio + "px)";
+    ctx.globalAlpha = radio === 19 ? 0.62 : 0.78;
+    ctx.fill();
+  }
+  return textura(ctx);
+}
+
+// Luz de la calle filtrada por una persiana fuera de campo. Se proyecta
+// solo sobre el revoque del fondo, sin sumar otra luz con sombras.
+export function luzDeVentana() {
+  const ctx = lienzo(1024, 640);
+  ctx.fillStyle = "black";
+  ctx.fillRect(0, 0, 1024, 640);
+  ctx.translate(728, 298);
+  ctx.rotate(-0.28);
+  ctx.scale(1.45, 1);
+  const luz = ctx.createRadialGradient(0, 0, 4, 0, 0, 266);
+  luz.addColorStop(0, "#85b2e3");
+  luz.addColorStop(1, "black");
+  ctx.fillStyle = luz;
+  ctx.globalAlpha = 0.42;
+  ctx.fillRect(-266, -266, 532, 532);
+  ctx.globalAlpha = 1;
+  ctx.filter = "blur(5px)";
+  for (let i = -6; i <= 6; i++) ctx.fillRect(-260, i * 38, 520, 14);
+  return textura(ctx);
+}
+
+export function esmalte() {
+  const ctx = lienzo(64, 128);
+  const luz = ctx.createLinearGradient(0, 128, 0, 0);
+  luz.addColorStop(0, "#f6ae54");
+  luz.addColorStop(0.24, "#ffce72");
+  luz.addColorStop(0.55, "#ffecb5");
+  luz.addColorStop(1, "#fffbea");
+  ctx.fillStyle = luz;
+  ctx.fillRect(0, 0, 64, 128);
+  grano(ctx, 6);
   return textura(ctx);
 }
 

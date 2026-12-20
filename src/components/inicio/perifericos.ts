@@ -1,6 +1,6 @@
 import {
   BoxGeometry, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, Float32BufferAttribute,
-  Group, InstancedMesh, Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  Group, InstancedMesh, Material, Matrix4, Mesh, MeshStandardMaterial,
   PlaneGeometry, SphereGeometry, TubeGeometry, Vector3,
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -37,7 +37,17 @@ export function crearPerifericos(ligero: boolean): Group {
   pieza(placa, new RoundedBoxGeometry(347, 2, 137, 1, 1), laton, 0, -5, 0);
   pieza(placa, new RoundedBoxGeometry(348, 9, 138, bisel, 3), aluminio, 0, 0, 0);
   pieza(placa, new BoxGeometry(332, 1, 128), goma, 0, 4.5, 0);
-  pieza(placa, new CylinderGeometry(9, 9, 13, ligero ? 12 : 32), laton, 155, 11, -54);
+  // Moleteado del dial. Los cantos de latón reflejan la lámpara al girar la vista.
+  const dial = new CylinderGeometry(9, 9, 13, ligero ? 16 : 72);
+  if (!ligero) {
+    const p = dial.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const angulo = Math.atan2(p.getX(i), p.getZ(i));
+      if (Math.cos(36 * angulo) < 0) p.setXYZ(i, p.getX(i) * 0.96, p.getY(i), p.getZ(i) * 0.96);
+    }
+    dial.computeVertexNormals();
+  }
+  pieza(placa, dial, laton, 155, 11, -54);
   pieza(placa, new CylinderGeometry(8, 8, 1, 20), aluminio, 155, 17.5, -54);
   pieza(placa, new BoxGeometry(1.5, 0.5, 5), laton, 155, 18, -59);
   agregarTeclas(placa, ligero);
@@ -47,35 +57,78 @@ export function crearPerifericos(ligero: boolean): Group {
   mouse.position.set(268, 0, 355);
   mouse.rotation.y = 0.12;
 
-  // El lomo se eleva hacia la palma y se angosta al llegar al pulgar.
-  function contorno(x: number, y: number, z: number) {
-    const ancho = 33 + 2 * z - 2 * Math.cos(5 * z);
-    return new Vector3(ancho * x, Math.max(0, 8 + y * (y > 0 ? 31 + 7 * z : 18)), 60 * z);
+  // Secciones transversales. La nariz es baja y ancha, la cintura se
+  // cierra bajo el pulgar y la palma descansa sobre el tercio trasero.
+  function contorno(lado: number, z: number) {
+    const ancho = (34 - 4 * Math.exp(-7 * (z + 0.15) ** 2) + z) * (1 - z ** 4) ** 0.36;
+    const altura = (30 + 9 * z) * Math.sqrt(1 - z * z);
+    const lomo = Math.max(0, 1 - Math.abs(lado) ** 2.6) ** 0.45;
+    return new Vector3(ancho * lado, 8 + altura * lomo, 60 * z);
   }
-  const cuerpo = new SphereGeometry(1, ligero ? 20 : 48, ligero ? 12 : 32);
+  // Los paralelos de la esfera forman anillos completos de la carcasa.
+  const cuerpo = new SphereGeometry(1, ligero ? 24 : 48, ligero ? 16 : 32).rotateX(Math.PI / 2);
   const puntos = cuerpo.getAttribute("position");
   const tonos = [];
   for (let i = 0; i < puntos.count; i++) {
-    const p = contorno(puntos.getX(i), puntos.getY(i), puntos.getZ(i));
+    const z = puntos.getZ(i);
+    const lado = puntos.getX(i) / Math.max(0.001, Math.sqrt(1 - z * z));
+    const p = contorno(lado, z);
+    if (puntos.getY(i) < 0) p.y = Math.max(0, 8 + 26 * puntos.getY(i));
     puntos.setXYZ(i, p.x, p.y, p.z);
-    const tono = p.y < 8 ? 0.16 : 1;
+    const tono = p.y < 8 ? 0.14 : Math.abs(lado) > 0.91 ? 0.38 : z < 0.06 - 0.23 * lado ** 2 ? 1.25 : 1;
     tonos.push(tono, tono, tono);
   }
   cuerpo.setAttribute("color", new Float32BufferAttribute(tonos, 3));
   cuerpo.computeVertexNormals();
-  pieza(mouse, cuerpo, new MeshStandardMaterial({ color: 0x404247, roughness: 0.43, vertexColors: true }), 0, 0, 0);
+  pieza(mouse, cuerpo, new MeshStandardMaterial({ color: 0x404348, roughness: 0.56, vertexColors: true }), 0, 0, 0);
 
   // Las juntas de ambos botones siguen la misma superficie que la carcasa.
-  const corte = (x: number, z: number) => contorno(x, Math.sqrt(1 - x * x - z * z), z);
   for (const linea of [
-    [-0.95, -0.8, -0.55, -0.3, -0.1].map(z => corte(0, z)),
-    [-0.98, -0.9, -0.7, -0.4, 0, 0.4, 0.7, 0.9, 0.98].map(x => corte(x, -0.1 - 0.08 * x * x)),
+    [-0.99, -0.95, -0.8, -0.55, -0.3, 0.06].map(z => contorno(0, z)),
+    [-1, -0.96, -0.85, -0.6, 0, 0.6, 0.85, 0.96, 1].map(x => contorno(x, 0.06 - 0.23 * x * x)),
   ]) {
     pieza(mouse, new TubeGeometry(new CatmullRomCurve3(linea), ligero ? 12 : 32, 0.78, 4), goma, 0, 0, 0);
   }
-  pieza(mouse, new CylinderGeometry(8, 8, 8, 16), goma, 0, 32, -24).rotation.z = Math.PI / 2;
-  pieza(mouse, new CylinderGeometry(8.3, 8.3, 2, 16), laton, 0, 32, -24).rotation.z = Math.PI / 2;
+  pieza(mouse, new RoundedBoxGeometry(12, 4, 26, 1, 2), goma, 0, 30, -24).rotation.x = -0.32;
+  pieza(mouse, new CylinderGeometry(8, 8, 8, 20), goma, 0, 30, -24).rotation.z = Math.PI / 2;
+  pieza(mouse, new CylinderGeometry(8.2, 8.2, 2, 20), laton, 0, 30, -24).rotation.z = Math.PI / 2;
   return soporte;
+}
+
+// Una tecla para todas las instancias. Los anillos describen el faldón,
+// el bisel y el pequeño hueco en que apoya el dedo.
+function tecla(ligero: boolean) {
+  const forma = new BufferGeometry();
+  const puntos: number[] = [], colores: number[] = [], indices: number[] = [];
+  const pasos = ligero ? 1 : 2;
+  const lados = 4 * (pasos + 1);
+  function anillo(x: number, z: number, y: number, luz: number) {
+    const inicio = puntos.length / 3;
+    for (let i = 0; i < lados; i++) {
+      const esquina = Math.floor(i / (pasos + 1));
+      const angulo = (esquina + (i % (pasos + 1)) / pasos) * Math.PI / 2;
+      const dx = esquina === 0 || esquina === 3 ? 1 : -1;
+      const dz = esquina < 2 ? 1 : -1;
+      puntos.push(dx * (x - 1.2) + 1.2 * Math.cos(angulo), y, dz * (z - 1.2) + 1.2 * Math.sin(angulo));
+      colores.push(luz, luz, luz);
+      if (inicio > 0) {
+        const a = inicio + i, b = inicio + (i + 1) % lados;
+        indices.push(a - lados, a, b, a - lados, b, b - lados);
+      }
+    }
+  }
+  anillo(9.25, 9.25, -5, 0.1);
+  anillo(8.5, 7.9, 3.8, 0.76);
+  if (!ligero) anillo(8.35, 7.7, 4.65, 0.96);
+  anillo(7.8, 7.1, 5, 1);
+  if (!ligero) anillo(6.7, 5.6, 4.65, 1);
+  const tapa = puntos.length / 3 - lados;
+  for (let i = 1; i < lados - 1; i++) indices.push(tapa, tapa + i + 1, tapa + i);
+  forma.setAttribute("position", new Float32BufferAttribute(puntos, 3));
+  forma.setAttribute("color", new Float32BufferAttribute(colores, 3));
+  forma.setIndex(indices);
+  forma.computeVertexNormals();
+  return forma;
 }
 
 function agregarTeclas(placa: Group, ligero: boolean) {
@@ -105,22 +158,7 @@ function agregarTeclas(placa: Group, ligero: boolean) {
   fila(32, 14.5, "↑");
   fila(52, 13.5, "←", "↓", "→");
 
-  // Una sola geometría biselada. Oscurecer la base simula la oclusión entre teclas.
-  const forma = ligero ? new BoxGeometry(18.5, 10, 18.5) : new RoundedBoxGeometry(18.5, 10, 18.5, 1, 1.6);
-  const puntos = forma.getAttribute("position");
-  const normales = forma.getAttribute("normal");
-  const oclusion = [];
-  for (let i = 0; i < puntos.count; i++) {
-    const altura = (puntos.getY(i) + 5) / 10;
-    const luz = 0.12 + 0.88 * altura;
-    oclusion.push(luz, luz, luz);
-    puntos.setX(i, puntos.getX(i) * (1 - altura * 0.08));
-    puntos.setZ(i, puntos.getZ(i) * (1 - altura * 0.17));
-    normales.setY(i, normales.getY(i) + 0.08 * Math.abs(normales.getX(i)) + 0.16 * Math.abs(normales.getZ(i)));
-  }
-  forma.normalizeNormals();
-  forma.setAttribute("color", new Float32BufferAttribute(oclusion, 3));
-  const tapas = new InstancedMesh(forma, new MeshStandardMaterial({ roughness: 0.57, vertexColors: true }), teclas.length);
+  const tapas = new InstancedMesh(tecla(ligero), new MeshStandardMaterial({ roughness: 0.58, vertexColors: true }), teclas.length);
   tapas.castShadow = tapas.receiveShadow = !ligero;
   placa.add(tapas);
 
@@ -133,19 +171,20 @@ function agregarTeclas(placa: Group, ligero: boolean) {
   ctx.textBaseline = "middle";
   teclas.forEach(({ nombre, x, z, ancho }, i) => {
     const acento = nombre === "Esc" || nombre === "↵";
-    const color = acento ? 0xbe9151 : nombre.length > 1 || ancho > 20 ? 0x34363b : 0x56585b;
+    const color = acento ? 0xb48748 : nombre.length > 1 || ancho > 20 ? 0x34363b : 0x505257;
     tapas.setColorAt(i, new Color(color));
     tapas.setMatrixAt(i, new Matrix4().makeScale((ancho - 1.5) / 18.5, 1, 1).setPosition(x, 10, z));
-    ctx.font = `600 ${nombre.length > 1 ? 3.6 : 5.2}px ${fuente}`;
-    ctx.fillStyle = acento ? "#1c1914" : "#ddd7c8";
+    ctx.font = `600 ${nombre.length > 1 ? 4.2 : 6.4}px ${fuente}`;
+    ctx.fillStyle = acento ? "#1c1914" : "#eee9db";
     ctx.fillText(nombre, 170 + x, 68 + z, ancho - 7);
   });
   const mapa = textura(ctx);
   mapa.anisotropy = ligero ? 1 : 4;
-  const leyendas = new Mesh(new PlaneGeometry(340, 136), new MeshBasicMaterial({
-    map: mapa, transparent: true, opacity: 0.75, depthWrite: false,
+  const leyendas = new Mesh(new PlaneGeometry(340, 136), new MeshStandardMaterial({
+    map: mapa, transparent: true, roughness: 0.75, depthWrite: false,
   }));
+  leyendas.receiveShadow = !ligero;
   leyendas.rotation.x = -Math.PI / 2;
-  leyendas.position.y = 15.1;
+  leyendas.position.y = ligero ? 15.1 : 14.75;
   placa.add(leyendas);
 }

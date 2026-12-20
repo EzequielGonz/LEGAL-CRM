@@ -144,15 +144,48 @@ export function Inicio3D({ saludoInicial }: { saludoInicial: string }) {
     function sumergir() {
       if (estado !== "viaje") return;
       lineas.hidden = false;
-      // Las líneas exteriores avanzan más rápido y se separan del centro.
-      for (const [i, linea] of Array.from(lineas.children).entries()) {
-        const distancia = Math.abs(i - 3);
-        linea.animate([
-          { transform: "translateZ(-160px)", opacity: 0 },
-          { opacity: 1, offset: 0.18 },
-          { opacity: 1, offset: 0.8 },
-          { transform: "translateZ(" + (60 + distancia * 32) + "px)", opacity: 0 },
-        ], { duration: CODIGO_MS, easing: "cubic-bezier(.32, .5, .62, .78)", fill: "forwards" });
+      // Medir una vez, antes de proyectar. El punto de fuga sigue al saludo real.
+      const filas = Array.from(lineas.querySelectorAll("code"));
+      const activa = filas.find((fila) => fila.dataset.activo === "true") ?? filas[Math.floor(filas.length / 2)];
+      const indice = filas.indexOf(activa);
+      const ancho = lineas.clientWidth;
+      const dx = (ancho - activa.offsetWidth) / 2 - activa.offsetLeft;
+      const dy = (lineas.clientHeight - activa.offsetHeight) / 2 - activa.offsetTop;
+      const perspectiva = parseFloat(getComputedStyle(lineas).perspective);
+      const base = Math.min(1, ancho * 0.66 / Math.max(...filas.map((fila) => fila.offsetWidth)));
+      const final = Math.min(2.5, ancho * 0.88 / activa.offsetWidth);
+      // Inversa de la proyección CSS para acotar el ancho incluso al acercarnos.
+      const plano = (escala: number, x = 0, y = 0) =>
+        `translate3d(${x}px, ${y}px, ${perspectiva * (1 - 1 / escala)}px)`;
+
+      lineas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
+      for (const [i, fila] of filas.entries()) {
+        const radio = Math.abs(i - (filas.length - 1) / 2);
+        const foco = fila === activa;
+        const entrada = i * 0.02;
+        // La mirada sube o baja con todo el bloque. Los planos más cercanos
+        // se abren primero y recién cuando pasan se centra la línea dorada.
+        const cuadros: Keyframe[] = [
+          { offset: 0, transform: plano(base * (0.64 + radio * 0.04)), opacity: 0 },
+          { offset: entrada, opacity: 0 },
+          { offset: entrada + 0.14, opacity: foco ? 1 : 0.9 },
+          { offset: 0.36, transform: plano(base * (0.96 + radio * 0.04)) },
+        ];
+        if (!foco) {
+          const apagar = 0.66 - Math.abs(i - indice) * 0.024;
+          cuadros.push({ offset: apagar - 0.15, opacity: 0.9 }, { offset: apagar, opacity: 0 });
+        }
+        cuadros.push({
+          offset: 0.66, transform: plano(base * (1.13 + radio * 0.07), foco ? dx * 0.3 : 0, dy * 0.3),
+          easing: "cubic-bezier(.22,.13,.42,1)",
+        });
+        if (foco) {
+          cuadros.push(
+            { offset: 0.86, transform: plano(Math.min(1.72, final), dx, dy), opacity: 1 },
+            { offset: 1, transform: plano(final, dx, dy), opacity: 0 },
+          );
+        } else cuadros.push({ offset: 1, opacity: 0 });
+        fila.animate(cuadros, { duration: CODIGO_MS, fill: "forwards" });
       }
       salida = window.setTimeout(elegir, CODIGO_MS);
     }

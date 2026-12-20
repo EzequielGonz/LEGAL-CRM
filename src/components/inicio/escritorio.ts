@@ -1,13 +1,13 @@
 import {
   AdditiveBlending, BoxGeometry, BufferGeometry, CatmullRomCurve3, CylinderGeometry,
-  DirectionalLight, DoubleSide, Group, HemisphereLight, LatheGeometry, Material, Mesh,
-  MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, PointLight, RepeatWrapping,
+  BackSide, DirectionalLight, Group, HemisphereLight, LatheGeometry, Material, Mesh,
+  MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, PointLight, RepeatWrapping,
   Scene, SphereGeometry, SpotLight, Sprite, SpriteMaterial, TorusGeometry, TubeGeometry, Vector2, Vector3,
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { crearPerifericos } from "./perifericos";
 import { crearPlanta } from "./planta";
-import { grabado, halo, nogal, superficie, tapete } from "./texturas";
+import { contacto, esmalte, grabado, halo, luzDeVentana, nogal, superficie, tapete } from "./texturas";
 
 export const MONITOR = { ancho: 0.72, alto: 0.405, centro: 0.322 };
 type Punto = [number, number, number];
@@ -22,8 +22,11 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
   const grafito = material(0x282c30, 0.38, 0.35);
   const negro = material(0x111316);
   const metal = material(0x939493, 0.38, 0.68);
-  const porcelana = material(0xdbcbb0, 0.22);
+  const porcelana = new MeshPhysicalMaterial({ color: 0xc8bca7, roughness: 0.32,
+    clearcoat: ligero ? 0 : 0.8, clearcoatRoughness: 0.14 });
   const difuso = halo();
+  const redonda = contacto(false);
+  const rectangular = contacto(true);
 
   function pieza(padre: Object3D, geo: BufferGeometry, mat: Material, pos: Punto) {
     const m = new Mesh(geo, mat);
@@ -48,19 +51,23 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
     pieza(padre, new TubeGeometry(curva, ligero ? 12 : 32, radio, ligero ? 6 : 12), mat, [0, 0, 0]);
   }
   // Oclusión de contacto, también disponible sin mapa de sombras en el celular.
-  function sombra(padre: Object3D, x: number, z: number, ancho: number, fondo: number, opacidad = 0.9) {
-    const mat = new MeshBasicMaterial({ map: difuso, color: 0x080402, transparent: true, opacity: opacidad, depthWrite: false });
-    pieza(padre, new PlaneGeometry(ancho, fondo), mat, [x, 0.0003, z]).rotation.x = -Math.PI / 2;
+  function sombra(padre: Object3D, x: number, z: number, ancho: number, fondo: number, recta = false, y = 0) {
+    const mat = new MeshBasicMaterial({ map: recta ? rectangular : redonda, transparent: true,
+      toneMapped: false, depthWrite: false });
+    const plano = pieza(padre, new PlaneGeometry(ancho * 1.67, fondo * 1.67), mat, [x, y + 0.0003, z]);
+    plano.rotation.x = -Math.PI / 2;
+    return plano;
   }
 
-  const veta = nogal(ligero);
-  const madera = new MeshStandardMaterial({ map: veta, roughness: 0.57, bumpMap: veta, bumpScale: 0.0006 });
+  const { veta, poros } = nogal(ligero);
+  const madera = new MeshStandardMaterial({ map: veta, roughnessMap: poros, bumpMap: poros, bumpScale: 0.00038 });
   caja(escena, madera, [0, -0.035, 0.224], [3.6, 0.068, 1.15], 0.01);
   pieza(escena, new PlaneGeometry(3.6, 1.15), madera, [0, 0, 0.224]).rotation.x = -Math.PI / 2;
-  const revoque = superficie("#706b61", 14);
+  const revoque = superficie("#514e48", 9);
   revoque.wrapS = revoque.wrapT = RepeatWrapping;
   revoque.repeat.set(5, 3);
-  const pared = new MeshStandardMaterial({ map: revoque, bumpMap: revoque, bumpScale: 0.001 });
+  const pared = new MeshStandardMaterial({ map: revoque, roughness: 0.94, bumpMap: revoque, bumpScale: 0.00034,
+    emissiveMap: luzDeVentana(), emissive: 0x51678d, emissiveIntensity: 0.42 });
   pieza(escena, new PlaneGeometry(5, 3), pared, [0, 0.7, -0.35]);
   caja(escena, grafito, [0, 0.021, -0.336], [3.6, 0.042, 0.025], 0.003);
 
@@ -69,10 +76,13 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
     marco.position.set(x, y, -0.35);
     escena.add(marco);
     const ancho = alto * 0.78;
-    caja(marco, negro, [0, 0, 0.018], [ancho, alto, 0.035], 0.003);
-    caja(marco, material(0xe5d8ba), [0, 0, 0.036], [ancho - 0.023, alto - 0.023, 0.002]);
+    const sombraMarco = sombra(marco, 0.008, 0.001, ancho, alto, true);
+    sombraMarco.position.y = -0.019;
+    sombraMarco.rotation.x = 0;
+    caja(marco, negro, [0, 0, 0.015], [ancho, alto, 0.031], 0.003);
+    caja(marco, material(0xc3b99f), [0, 0, 0.032], [ancho - 0.023, alto - 0.023, 0.002]);
     const papel = new MeshStandardMaterial({ map: grabado(noche), roughness: 0.83 });
-    pieza(marco, new PlaneGeometry(alto * 0.59, alto * 0.79), papel, [0, 0, 0.038]);
+    pieza(marco, new PlaneGeometry(alto * 0.59, alto * 0.79), papel, [0, 0, 0.0332]);
     return marco;
   }
   const oeste = cuadro(-0.41, 0.65, 0.48, false);
@@ -82,7 +92,7 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
   const { ancho, alto, centro } = MONITOR;
   caja(escena, metal, [0, 0.007, 0.028], [0.247, 0.013, 0.17], 0.006);
   caja(escena, metal, [0, 0.12, -0.056], [0.109, 0.23, 0.018], 0.007).rotation.x = -0.2;
-  sombra(escena, 0, 0.03, 0.48, 0.34);
+  sombra(escena, 0, 0.028, 0.25, 0.17, true);
   caja(escena, grafito, [0, centro - 0.005, -0.019], [ancho + 0.025, alto + 0.035, 0.037], 0.011);
   caja(escena, negro, [0, centro, -0.003], [ancho + 0.016, alto + 0.016, 0.005], 0.002);
   pieza(escena, new PlaneGeometry(ancho, alto), new MeshBasicMaterial({ color: 0x0d1016, toneMapped: false }), [0, centro, 0]);
@@ -94,35 +104,38 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
   const perifericos = crearPerifericos(ligero);
   perifericos.position.y = 0.003;
   escena.add(perifericos);
-  sombra(perifericos, -0.014, 0.35, 0.57, 0.25);
-  sombra(perifericos, 0.268, 0.355, 0.126, 0.175);
+  sombra(escena, 0.038, 0.35, 0.63, 0.306, true).material.opacity = 0.46;
+  sombra(perifericos, -0.014, 0.35, 0.35, 0.142, true);
+  sombra(perifericos, 0.268, 0.355, 0.068, 0.112);
   const planta = crearPlanta(ligero);
-  planta.position.set(0.54, 0, 0.035);
+  planta.position.set(0.54, 0, -0.038);
   escena.add(planta);
-  sombra(planta, 0.02, -0.01, 0.33, 0.25);
+  sombra(planta, 0, 0, 0.139, 0.139);
 
   // Café sobre posavasos de corcho, con un borde de esmalte y un asa curva.
   const taza = new Group();
   escena.add(taza);
   taza.position.set(-0.394, 0, 0.291);
   taza.rotation.y = 0.4;
-  sombra(taza, 0, 0, 0.21, 0.19);
-  cilindro(taza, material(0x9f6639), [0, 0.004, 0], 0.068, 0.008);
+  sombra(taza, 0, 0, 0.138, 0.138);
+  cilindro(taza, material(0x64402a), [0, 0.004, 0], 0.068, 0.008);
+  sombra(taza, 0, 0, 0.082, 0.082, false, 0.008);
   torno(taza, porcelana, [[0.03, 0.008], [0.036, 0.009], [0.041, 0.015], [0.043, 0.029],
     [0.044, 0.102], [0.043, 0.104], [0.041, 0.104], [0.04, 0.102], [0.039, 0.08]]);
   tubo(taza, porcelana, 0.0065, [[-0.04, 0.084, 0], [-0.068, 0.084, 0], [-0.072, 0.054, 0], [-0.042, 0.03, 0]]);
-  cilindro(taza, material(0x261306, 0.12), [0, 0.093, 0], 0.04, 0.001);
-  pieza(taza, new TorusGeometry(0.039, 0.0011, 6, segmentos), material(0x96522a), [0, 0.094, 0]).rotation.x = Math.PI / 2;
+  cilindro(taza, material(0x190b04, 0.16), [0, 0.093, 0], 0.04, 0.001);
+  pieza(taza, new TorusGeometry(0.039, 0.0011, 6, segmentos), material(0x7c441f), [0, 0.094, 0]).rotation.x = Math.PI / 2;
 
   const libreta = new Group();
   escena.add(libreta);
   libreta.position.set(0.468, 0, 0.33);
   libreta.rotation.y = -0.23;
-  sombra(libreta, 0, 0, 0.3, 0.36);
-  const piel = superficie("#874827", 32);
+  sombra(libreta, 0, 0, 0.155, 0.217, true);
+  const piel = superficie("#693a23", 34);
   const cuero = new MeshStandardMaterial({ map: piel, roughness: 0.59, bumpMap: piel, bumpScale: 0.0008 });
-  caja(libreta, cuero, [0, 0.013, 0], [0.153, 0.025, 0.214], 0.007);
-  caja(libreta, material(0xe0c596), [0.005, 0.013, 0], [0.144, 0.019, 0.205], 0.003);
+  for (const y of [0.002, 0.024]) caja(libreta, cuero, [0, y, 0], [0.153, 0.004, 0.214], 0.002);
+  caja(libreta, cuero, [-0.073, 0.013, 0], [0.008, 0.024, 0.214], 0.004);
+  caja(libreta, material(0xdfc9a4), [0.002, 0.013, 0], [0.144, 0.018, 0.209], 0.002);
   caja(libreta, negro, [0.055, 0.014, 0], [0.008, 0.026, 0.215], 0.001);
   caja(libreta, laton, [-0.03, 0.005, 0.11], [0.009, 0.001, 0.045]).rotation.y = 0.14;
   const lapicera = new Group();
@@ -137,10 +150,10 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
   const lampara = new Group();
   escena.add(lampara);
   lampara.position.set(-0.61, 0, 0.016);
-  sombra(lampara, 0, 0, 0.35, 0.29);
+  sombra(lampara, 0, 0, 0.189, 0.189);
   cilindro(lampara, grafito, [0, 0.013, 0], 0.093, 0.025);
-  cilindro(lampara, laton, [0, 0.024, 0], 0.084, 0.003);
-  cilindro(lampara, grafito, [0, 0.029, 0], 0.08, 0.009);
+  cilindro(lampara, laton, [0, 0.026, 0], 0.088, 0.003);
+  cilindro(lampara, grafito, [0, 0.031, 0], 0.085, 0.008);
   tubo(lampara, negro, 0.004, [[0, 0.016, -0.06], [0.011, 0.005, -0.17], [-0.14, 0.004, -0.25], [-0.44, 0.007, -0.17]]);
   const brazo = new Group();
   const extensiones = new Group();
@@ -155,28 +168,29 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
     cilindro(soporte, laton, pos, 0.012, 0.036).rotation.x = Math.PI / 2;
   }
   const foco = new Group();
-  foco.position.set(0.091, 0.413, 0.043);
-  foco.rotation.set(-0.18, 0, 0.49);
+  foco.position.set(0.082, 0.402, 0.028);
+  foco.rotation.set(-0.15, 0, 0.44);
   brazo.add(foco);
-  const pantalla = material(0x20302c, 0.32, 0.28);
-  pantalla.side = DoubleSide;
-  torno(foco, pantalla, [[0.118, -0.048], [0.117, -0.039], [0.083, 0.02], [0.06, 0.048],
-    [0.043, 0.059], [0.029, 0.065], [0, 0.066]]);
+  const pantalla = material(0x19322d, 0.29, 0.32);
+  const perfil = [[0.118, -0.048], [0.117, -0.039], [0.088, 0.014], [0.074, 0.035],
+    [0.06, 0.048], [0.043, 0.059], [0.029, 0.065], [0, 0.066]];
+  torno(foco, pantalla, perfil);
+  const interior = new MeshBasicMaterial({ map: esmalte(), toneMapped: false, side: BackSide });
+  torno(foco, interior, perfil).scale.setScalar(0.98);
   cilindro(foco, grafito, [0, 0.078, 0], 0.028, 0.044);
   cilindro(foco, laton, [0, 0.069, 0], 0.03, 0.008);
-  cilindro(foco, laton, [0, -0.048, 0], 0.119, 0.005);
-  const luz = new MeshBasicMaterial({ color: 0xffe5b0, toneMapped: false });
-  cilindro(foco, luz, [0, -0.051, 0], 0.115, 0.002);
-  pieza(foco, new SphereGeometry(0.041, segmentos, 16), luz, [0, -0.037, 0]);
+  pieza(foco, new TorusGeometry(0.117, 0.003, 8, segmentos), laton, [0, -0.048, 0]).rotation.x = Math.PI / 2;
+  const luz = new MeshBasicMaterial({ color: 0xfff7d6, toneMapped: false });
+  pieza(foco, new SphereGeometry(0.044, segmentos, 16), luz, [0, -0.027, 0]);
   const resplandor = new Sprite(new SpriteMaterial({ map: difuso, blending: AdditiveBlending,
-    color: 0xff9b3b, transparent: true, opacity: 0.52, depthWrite: false }));
-  resplandor.position.set(0, -0.07, 0.12);
-  resplandor.scale.set(0.42, 0.32, 1);
+    color: 0xff8d37, transparent: true, opacity: 0.38, depthWrite: false, toneMapped: false }));
+  resplandor.position.set(0, -0.082, 0.135);
+  resplandor.scale.set(0.45, 0.38, 1);
   foco.add(resplandor);
 
-  const lectura = new SpotLight(0xffbf7b, 1.28, 2.8, 1.22, 0.72, 2);
-  lectura.position.set(0.144, 0.334, 0.08);
-  lectura.target.position.set(0.38, 0, 0.28);
+  const lectura = new SpotLight(0xffbb76, 1, 2.4, 1.15, 0.86, 2);
+  lectura.position.set(0.12, 0.33, 0.045);
+  lectura.target.position.set(0.33, 0, 0.19);
   brazo.add(lectura);
   lampara.add(lectura.target);
   if (!ligero) {
@@ -185,33 +199,34 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
     lectura.shadow.camera.near = 0.05;
     lectura.shadow.normalBias = 0.0015;
     lectura.shadow.bias = -0.0002;
-    lectura.shadow.radius = 4;
+    lectura.shadow.radius = 3;
     lectura.shadow.autoUpdate = false;
     lectura.shadow.needsUpdate = true;
   }
-  const rebote = new PointLight(0xffa354, 0.38, 1.8);
-  rebote.position.set(0.07, 0.385, -0.116);
+  const rebote = new PointLight(0xffa154, 0.42, 1.5);
+  rebote.position.set(0.05, 0.287, -0.065);
   brazo.add(rebote);
-  const reflejo = new PointLight(0xbad9ff, 0.13, 1.1);
-  reflejo.position.set(0, 0.222, 0.174);
-  const ventana = new DirectionalLight(0xa4c8fa, 1.46);
-  ventana.position.set(2, 1.6, -0.9);
-  escena.add(reflejo, ventana, new HemisphereLight(0xb4c7ed, 0xb88455, ligero ? 0.7 : 0.42));
+  const reflejo = new PointLight(0x9ac8ff, 0.102, 1.1);
+  reflejo.position.set(0, 0.273, 0.125);
+  const ventana = new DirectionalLight(0x86baff, 1.13);
+  ventana.position.set(2.3, 1.1, -1.2);
+  escena.add(reflejo, ventana, new HemisphereLight(0xa2c0ed, 0xb47c4f, ligero ? 0.39 : 0.22));
 
   // Reencuadrar los objetos laterales en retrato sin achatar la perspectiva.
   return (vertical: boolean) => {
-    lampara.position.set(vertical ? -0.374 : -0.58, 0, vertical ? -0.115 : 0.016);
-    brazo.position.y = vertical ? 0.288 : 0;
+    lampara.position.set(vertical ? -0.353 : -0.59, 0, vertical ? -0.122 : 0.016);
+    brazo.position.y = vertical ? 0.307 : 0.075;
     extensiones.scale.y = 1 + brazo.position.y / 0.298;
-    lectura.intensity = vertical ? 2.25 : 1.28;
-    taza.position.set(vertical ? -0.243 : -0.394, 0, vertical ? 0.121 : 0.291);
-    planta.position.x = vertical ? 0.414 : 0.54;
-    libreta.position.set(vertical ? 0.113 : 0.468, 0, vertical ? 0.64 : 0.33);
+    lectura.intensity = vertical ? 1.62 : 0.97;
+    rebote.intensity = vertical ? 0.19 : 0.42;
+    taza.position.set(vertical ? -0.24 : -0.37, 0, vertical ? 0.118 : 0.263);
+    planta.position.set(vertical ? 0.423 : 0.53, 0, vertical ? -0.105 : 0.015);
+    libreta.position.set(vertical ? 0.103 : 0.476, 0, vertical ? 0.635 : 0.347);
     libreta.rotation.y = vertical ? -0.15 : -0.23;
-    oeste.position.x = vertical ? -0.123 : -0.465;
-    este.position.x = vertical ? 0.272 : 0.48;
-    oeste.position.y = vertical ? 0.93 : 0.645;
-    este.position.y = vertical ? 0.845 : 0.6;
+    oeste.position.x = vertical ? -0.116 : -0.377;
+    este.position.x = vertical ? 0.272 : 0.517;
+    oeste.position.y = vertical ? 0.951 : 0.708;
+    este.position.y = vertical ? 0.876 : 0.644;
     lectura.shadow.needsUpdate = true;
   };
 }
