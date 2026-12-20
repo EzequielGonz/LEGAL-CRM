@@ -129,6 +129,9 @@ export function TablaContactos({ filas, slug, aqui, filtrosCsv }: { filas: FilaC
                   </p>
                   <p className="ct-solo-m">
                     <span className={`pm-pastilla pm-pastilla--${ESTADO_PASTILLA[f.tono]}`}><span className="pm-pastilla__punto" aria-hidden="true" />{f.estadoTexto}</span>
+                    <span className="ct-tenue">Etapa: {f.etapaRotulo}</span>
+                    {f.actividad ? <span className="ct-tenue">Actividad: {cuandoCorto(f.actividad)}</span> : null}
+                    {f.cita ? <span className="ct-tenue">Cita: {cuandoCorto(f.cita)}</span> : null}
                   </p>
                 </div>
               </div>
