@@ -13,12 +13,13 @@ import { Component, Suspense, memo, useEffect, useLayoutEffect, useMemo, useRef,
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Html, PerformanceMonitor, useGLTF, useProgress } from "@react-three/drei";
 import * as THREE from "three";
-import { clone as clonarConEsqueleto } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { vestirPersona } from "./personajes-3d";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { FXAAPass } from "three/examples/jsm/postprocessing/FXAAPass.js";
 import { MueblesKenney, type Mueble } from "@/components/cerebro/oficina-reel-mundo";
 import { Flota } from "@/components/oficina/autos-3d";
 import Ciudad, { controlesDeCamara } from "@/components/oficina/ciudad-3d";
@@ -26,6 +27,7 @@ import { cercanosConDetalle, mismoConjunto, type Guia, type Visita, type Sede } 
 import { estiloDePiso, festejanEnPiso, paseosDelPiso, posicionEnPaseo, reunionDelPiso, type PlantaConDespachos, type Paseo, type Tablero } from "@/lib/oficina/torre-vida";
 import { ALTURA_OJOS } from "@/lib/oficina/recorrido";
 import { difusor, entornoInterior, lienzo, panorama, texturaPiso } from "./acabados-3d";
+import { COLGANTES, hojasDeInterior, planoDeLuz, reflejarLuminarias } from "./interior-3d";
 import type { CalidadEscena } from "@/lib/oficina/capacidad";
 import {
   ALTO_TECHO,
@@ -210,9 +212,19 @@ const vP = new THREE.Vector3();
 const vS = new THREE.Vector3();
 const col = new THREE.Color();
 
-const Cajas = memo(function Cajas({ items, material, sombra = false, plano = false }: { items: Caja3D[]; material: THREE.Material; sombra?: boolean; plano?: boolean }) {
+type Pieza = "caja" | "plano" | "maceta" | "tierra" | "hojas";
+
+const Cajas = memo(function Cajas({ items, material, sombra = false, pieza = "caja" }: { items: Caja3D[]; material: THREE.Material; sombra?: boolean; pieza?: Pieza }) {
   const ref = useRef<THREE.InstancedMesh>(null);
-  const geo = useMemo(() => plano ? new THREE.PlaneGeometry().rotateX(-Math.PI / 2) : new THREE.BoxGeometry(1, 1, 1), [plano]);
+  const geo = useMemo(() => {
+    switch (pieza) {
+      case "plano": return new THREE.PlaneGeometry().rotateX(-Math.PI / 2);
+      case "maceta": return new THREE.CylinderGeometry(0.32, 0.24, 0.61, 18);
+      case "tierra": return new THREE.CircleGeometry(0.297, 18).rotateX(-Math.PI / 2);
+      case "hojas": return hojasDeInterior();
+      default: return new THREE.BoxGeometry();
+    }
+  }, [pieza]);
   useLayoutEffect(() => {
     const im = ref.current;
     if (!im) return;
@@ -225,7 +237,8 @@ const Cajas = memo(function Cajas({ items, material, sombra = false, plano = fal
     im.instanceMatrix.needsUpdate = true;
     if (im.instanceColor) im.instanceColor.needsUpdate = true;
     im.computeBoundingSphere();
-  }, [items]);
+    // Al cambiar de acabado R3F vuelve a crear la instancia aunque la planta sea idéntica.
+  }, [geo, material, items]);
   useEffect(() => () => geo.dispose(), [geo]);
   if (items.length === 0) return null;
   return <instancedMesh key={items.length} ref={ref} args={[geo, material, items.length]} castShadow={sombra} receiveShadow />;
@@ -240,14 +253,14 @@ function useMateriales() {
       sombra: new THREE.MeshBasicMaterial({ map: halo, color: PALETA.fondo, transparent: true, opacity: 0.87, depthWrite: false }),
       reflejo: new THREE.MeshBasicMaterial({ map: halo, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }),
       led: new THREE.MeshBasicMaterial({ color: new THREE.Color(PALETA.luzCalida).multiplyScalar(2.6) }),
-      techo: new THREE.MeshStandardMaterial({ color: PALETA.techo, roughness: 1 }),
+      techo: new THREE.MeshStandardMaterial({ color: PALETA.paredClara, emissive: PALETA.vidrio, emissiveIntensity: 0.8, roughness: 1 }),
       zocalo: new THREE.MeshStandardMaterial({ color: PALETA.zocalo, roughness: 0.6 }),
+      hojas: new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.6, emissive: PALETA.planta, emissiveIntensity: 0.11 }),
       oro: new THREE.MeshStandardMaterial({ color: PALETA.oro, roughness: 0.32, metalness: 0.85 }),
       bronce: new THREE.MeshStandardMaterial({ color: PALETA.bronce, roughness: 0.45, metalness: 0.6 }),
       grafito: new THREE.MeshStandardMaterial({ color: PALETA.grafito, roughness: 0.55, metalness: 0.35 }),
       negro: new THREE.MeshStandardMaterial({ color: PALETA.negro, roughness: 0.5 }),
       madera: new THREE.MeshStandardMaterial({ color: PALETA.pisoVeta, roughness: 0.55 }),
-
       pantalla: new THREE.MeshBasicMaterial({ toneMapped: false }),
       carpeta: new THREE.MeshStandardMaterial({ color: PALETA.carpeta, roughness: 0.5, metalness: 0.2, emissive: PALETA.oroProfundo, emissiveIntensity: 0.25 }),
     }),
@@ -265,14 +278,13 @@ function Arquitectura({ piso, despachos, mats, simple, sombras, alTocarPiso }: {
   const pisoTex = useTextura(() => texturaPiso(estilo), [piso]);
   const nivel = pisoTorre(piso).nivel;
   const ciudad = useTextura(() => panorama(nivel, simple), [nivel, simple]);
-  const piso3d = useMemo(() => new THREE.MeshStandardMaterial({
-    map: pisoTex,
-    bumpMap: simple ? null : pisoTex,
-    bumpScale: 0.012,
-    roughness: estilo.dibujo === "losas" ? 0.34 : estilo.dibujo === "hormigon" ? 0.67 : 0.46,
-    metalness: 0.13,
-  }), [pisoTex, estilo, simple]);
-  useEffect(() => () => piso3d.dispose(), [piso3d]);
+  const entorno = useTextura(entornoInterior, []);
+  const scene = useThree((s) => s.scene);
+  useEffect(() => {
+    const previo = scene.environment;
+    scene.environment = entorno;
+    return () => { scene.environment = previo; };
+  }, [scene, entorno]);
   // Materiales del estilo del piso: paredes, columnas, metal y alfombra del pasillo.
   const m = useMemo(
     () => ({
@@ -283,7 +295,7 @@ function Arquitectura({ piso, despachos, mats, simple, sombras, alTocarPiso }: {
       paredClara: new THREE.MeshStandardMaterial({ color: estilo.paredClara, roughness: 0.8 }),
       metal: new THREE.MeshStandardMaterial({ color: estilo.metal, roughness: 0.38, metalness: 0.8 }),
       alfombra: new THREE.MeshStandardMaterial({ color: estilo.alfombra, roughness: 1 }),
-      cristal: new THREE.MeshStandardMaterial({ color: PALETA.ciudad, transparent: true, opacity: 0.21, roughness: 0.1, metalness: 0.65, envMapIntensity: 2.2, depthWrite: false }),
+      cristal: new THREE.MeshStandardMaterial({ color: PALETA.pantallaRevisa, transparent: true, opacity: 0.16, roughness: 0.15, metalness: 0.9, envMapIntensity: 1.6, depthWrite: false }),
     }),
     [estilo],
   );
@@ -301,21 +313,23 @@ function Arquitectura({ piso, despachos, mats, simple, sombras, alTocarPiso }: {
     const columnas: Caja3D[] = [];
     const vidrio: Caja3D[] = [];
     const tiras: Caja3D[] = [];
+    const alfeizar = piso === "lobby" ? 0.22 : 0.6;
+    const alto = H - 0.3 - alfeizar;
     const lado = (x0: number, z0: number, x1: number, z1: number) => {
       const largo = Math.hypot(x1 - x0, z1 - z0);
       const r = Math.atan2(-(z1 - z0), x1 - x0);
       const mx = (x0 + x1) / 2;
       const mz = (z0 + z1) / 2;
-      solidas.push({ p: [mx, 0.45, mz], s: [largo, 0.9, 0.2], r });
+      solidas.push({ p: [mx, alfeizar / 2, mz], s: [largo, alfeizar, 0.2], r });
       solidas.push({ p: [mx, H - 0.15, mz], s: [largo, 0.3, 0.2], r });
       // Módulos de paño fijo y perfiles, con una línea de luz bajo el alféizar.
-      vidrio.push({ p: [mx, (H + 0.6) / 2, mz], s: [largo, H - 1.2, 0.025], r });
-      tiras.push({ p: [mx, 0.87, mz], s: [largo, 0.012, 0.225], r });
+      vidrio.push({ p: [mx, alfeizar + alto / 2, mz], s: [largo, alto, 0.025], r });
+      tiras.push({ p: [mx, alfeizar - 0.03, mz], s: [largo, 0.012, 0.225], r });
       const modulos = Math.round(largo / 2);
       for (let j = 1; j < modulos; j++) {
-        marcos.push({ p: [x0 + (x1 - x0) * j / modulos, (H + 0.6) / 2, z0 + (z1 - z0) * j / modulos], s: [0.055, H - 1.2, 0.095], r });
+        marcos.push({ p: [x0 + (x1 - x0) * j / modulos, alfeizar + alto / 2, z0 + (z1 - z0) * j / modulos], s: [0.055, alto, 0.095], r });
       }
-      marcos.push({ p: [mx, 0.92, mz], s: [largo, 0.04, 0.26], r });
+      marcos.push({ p: [mx, alfeizar + 0.02, mz], s: [largo, 0.04, 0.26], r });
       marcos.push({ p: [mx, H - 0.32, mz], s: [largo, 0.04, 0.26], r });
     };
     lado(PLANTA.x0, PLANTA.z0, NUCLEO_X, PLANTA.z0);
@@ -327,6 +341,17 @@ function Arquitectura({ piso, despachos, mats, simple, sombras, alTocarPiso }: {
       marcos.push({ p: [x, 0.08, PLANTA.z0 + 0.42], s: [0.54, 0.16, 0.04] });
     }
     for (const z of [-6, 6]) columnas.push({ p: [PLANTA.x0 + 0.2, H / 2, z], s: [0.4, H, 0.5] });
+    // El directorio apoya sobre un paño ciego, enmarcado por dos celosías de latón.
+    if (piso === "lobby") {
+      const z = DIRECTORIO.z;
+      solidas.push({ p: [DIRECTORIO.x, H / 2, z], s: [3.35, H, 0.16] });
+      for (const lado of [-1, 1]) {
+        tiras.push({ p: [lado * 1.66, H / 2, z + 0.09], s: [0.025, H, 0.025] });
+        for (let i = 0; i < 8; i++) {
+          marcos.push({ p: [lado * (1.77 + 0.15 * i), H / 2, z], s: [0.04, H, 0.18], r: lado * -0.4 });
+        }
+      }
+    }
     // Frente del núcleo: paños macizos, puertas del ascensor y la boca de la escalera.
     const frente = (z0: number, z1: number) => solidas.push({ p: [NUCLEO_X, H / 2, (z0 + z1) / 2], s: [0.2, H, z1 - z0] });
     frente(PLANTA.z0, ASCENSOR.z0);
@@ -335,7 +360,7 @@ function Arquitectura({ piso, despachos, mats, simple, sombras, alTocarPiso }: {
     solidas.push({ p: [NUCLEO_X, H - 0.4, (ASCENSOR.z0 + ASCENSOR.z1) / 2], s: [0.2, 0.8, ASCENSOR.z1 - ASCENSOR.z0] });
     solidas.push({ p: [NUCLEO_X, H - 0.25, (ESCALERA.z0 + ESCALERA.z1) / 2], s: [0.2, 0.5, ESCALERA.z1 - ESCALERA.z0] });
     return { solidas, marcos, columnas, vidrio, tiras };
-  }, [H]);
+  }, [H, piso]);
 
   // Sala vidriada (noroeste): paños de vidrio con perfiles de metal y la puerta al pasillo.
   const salaVidriada = useMemo(() => {
@@ -361,12 +386,17 @@ function Arquitectura({ piso, despachos, mats, simple, sombras, alTocarPiso }: {
       const frente = z - lado * 2;
       vidrio.push({ p: [x, 1.38, z + lado * 2], s: [4.4, 2.76, 0.04] });
       perfiles.push({ p: [x, 2.82, z], s: [4.5, 0.12, 4.1] });
-      luces.push({ p: [x, 2.74, z], s: [2.3, 0.04, 0.12] });
+      luces.push({ p: [x, 2.74, z], s: [2.3, 0.04, 0.12] },
+        { p: [x, 2.8, frente - lado * 0.055], s: [4.42, 0.022, 0.016] });
       for (const i of [-1, 1]) {
         const borde = x + i * 2.2;
         vidrio.push({ p: [borde, 1.38, z], s: [0.04, 2.76, 4] }, { p: [x + i * 1.5, 1.38, frente], s: [1.4, 2.76, 0.04] });
         for (const dz of [-2, 0, 2]) perfiles.push({ p: [borde, 1.38, z + dz], s: [0.06, 2.76, 0.06] });
         perfiles.push({ p: [x + i * 0.8, 1.38, frente], s: [0.06, 2.76, 0.06] });
+        // Listones junto a la biblioteca para filtrar la vista sin cerrar el despacho.
+        for (let j = 0; j < 7; j++) {
+          perfiles.push({ p: [borde - i * 0.08, 1.38, z + lado * (1.9 - j * 0.14)], s: [0.11, 2.76, 0.035], r: i * lado * 0.5 });
+        }
         for (const y of [0.08, 1.05]) {
           perfiles.push({ p: [borde, y, z], s: [0.07, 0.045, 4] }, { p: [x + i * 1.5, y, frente], s: [1.4, 0.045, 0.07] });
         }
@@ -408,9 +438,21 @@ function Arquitectura({ piso, despachos, mats, simple, sombras, alTocarPiso }: {
     const paneles: Caja3D[] = [];
     const molduras: Caja3D[] = [];
     const y = H - 0.07;
+    if (piso === "lobby") {
+      // Bafles sobre la recepción. Los laterales continúan el eje de la entrada.
+      for (let i = -6; i <= 6; i += simple ? 2 : 1) {
+        molduras.push({ p: [0, y, COLGANTES.z + i * 0.28], s: [10.9, 0.19, 0.128] });
+      }
+      for (const lado of [-1, 1]) {
+        molduras.push({ p: [lado * 5.57, y, 0], s: [0.19, 0.23, 8.9] });
+        paneles.push({ p: [lado * 5.57, y - 0.12, 0], s: [0.077, 0.02, 8.74] });
+        molduras.push({ p: [lado * 1.98, y, 6.1], s: [0.28, 0.14, 11.2] });
+        paneles.push({ p: [lado * 1.98, y - 0.075, 6.1], s: [0.06, 0.02, 11] });
+      }
+    }
     for (let x = PLANTA.x0 + 3; x <= NUCLEO_X - 2; x += 4) {
       for (let z = -9; z <= 9; z += 3) {
-        if (piso === "lobby" && Math.abs(x) < 7 && Math.abs(z) < 5) continue;
+        if (piso === "lobby" && Math.abs(x) < 7 && z > -5) continue;
         switch (estilo.techo) {
           case "casetones":
             molduras.push({ p: [x, y, z - 1.5], s: [4, 0.16, 0.14] }, { p: [x - 2, y, z], s: [0.14, 0.16, 3] });
@@ -435,6 +477,21 @@ function Arquitectura({ piso, despachos, mats, simple, sombras, alTocarPiso }: {
     }
     return { paneles, molduras };
   }, [H, estilo, piso, simple]);
+
+  const plano = useTextura(() => planoDeLuz(paneles, piso === "lobby", simple), [paneles, piso, simple]);
+  const piso3d = useMemo(() => {
+    const material = new THREE.MeshStandardMaterial({
+      map: pisoTex,
+      bumpMap: simple ? null : pisoTex,
+      bumpScale: 0.012,
+      roughness: estilo.dibujo === "losas" ? 0.39 : estilo.dibujo === "hormigon" ? 0.67 : 0.49,
+      metalness: 0.1,
+      envMapIntensity: 0.4,
+    });
+    if (plano) reflejarLuminarias(material, plano, estilo.luz);
+    return material;
+  }, [pisoTex, estilo, simple, plano]);
+  useEffect(() => () => piso3d.dispose(), [piso3d]);
 
   return (
     <group>
@@ -737,7 +794,7 @@ function Equipamiento({ piso, planta, mats, sombras, simple, paraTuOk }: { simpl
     metalLight: PALETA.textoSuave, metalDark: PALETA.grafito, carpet: PALETA.alfombra, carpetDarker: PALETA.zocalo,
     plant: PALETA.planta, lamp: PALETA.luzCalida, glass: PALETA.ciudad, ...estilo.tintes,
   }), [estilo]);
-  const { muebles, monitores, pantallas, carpetas, mostrador, perfiles, leds, contactos, reflejos } = useMemo(() => {
+  const { muebles, macetas, tierras, hojas, monitores, pantallas, carpetas, mostrador, perfiles, leds, contactos, reflejos } = useMemo(() => {
     const perfiles: Caja3D[] = [];
     const leds: Caja3D[] = [];
     const contactos: Caja3D[] = [];
@@ -767,7 +824,7 @@ function Equipamiento({ piso, planta, mats, sombras, simple, paraTuOk }: { simpl
       const p = planta.personas[i];
       const fx = Math.sin(m.r);
       const fz = Math.cos(m.r);
-      const alto = m.tipo === "director" ? 0.95 : m.tipo === "mostrador" ? 1.1 : 0.77;
+      const alto = m.tipo === "director" ? 0.95 : m.tipo === "mostrador" ? 0.82 : 0.77;
       contactos.push({ p: [p.x, 0.009, p.z], s: [1.42, 1, 1.38] }, { p: [m.x, 0.008, m.z], s: [2.85, 1, 1.72], r: m.r });
       if (m.tipo !== "mostrador") muebles.push({ m: "desk", x: m.x, z: m.z, r: m.r, s: m.tipo === "director" ? 1.25 : 1 });
       muebles.push({ m: "chairDesk", x: p.x, z: p.z, r: m.r + ((i * 37) % 7) * 0.04 - 0.12 });
@@ -789,7 +846,7 @@ function Equipamiento({ piso, planta, mats, sombras, simple, paraTuOk }: { simpl
       } else if (m.tipo === "director") muebles.push({ m: "laptop", x: m.x - fx * 0.1, z: m.z - fz * 0.1, y: alto, r: m.r });
       // Monitor: pie, brazo y marco; la pantalla se enciende con el color del estado.
       if (m.tipo !== "director") {
-        const mx = m.x + fx * 0.2 + (m.tipo === "mostrador" ? 0.46 : 0);
+        const mx = m.x + fx * 0.2 + (m.tipo === "mostrador" ? 0.6 : 0);
         const mz = m.z + fz * 0.2;
         monitores.push({ p: [mx, alto + 0.01, mz], s: [0.22, 0.02, 0.16], r: m.r });
         monitores.push({ p: [mx, alto + 0.15, mz + fz * 0.02], s: [0.05, 0.28, 0.05], r: m.r });
@@ -800,20 +857,34 @@ function Equipamiento({ piso, planta, mats, sombras, simple, paraTuOk }: { simpl
     });
     if (piso === "lobby") {
       const { x, z, ancho } = MOSTRADOR;
-      mostrador.push({ p: [x, 0.52, z], s: [ancho, 1.04, 0.8] });
-      mostrador.push({ p: [x, 1.07, z + 0.05], s: [ancho + 0.1, 0.06, 0.95] });
-      for (let i = -55; i <= 55; i++) perfiles.push({ p: [x + i * 0.1, 0.56, z + 0.408], s: [0.018, 0.94, 0.034] });
-      for (const y of [0.1, 1]) leds.push({ p: [x, y, z + 0.43], s: [ancho, 0.014, 0.025] });
+      mostrador.push({ p: [x, 0.43, z], s: [ancho, 0.68, 0.8] });
+      mostrador.push({ p: [x, 0.795, z + 0.05], s: [ancho + 0.1, 0.05, 0.95] });
+      monitores.push({ p: [x, 0.05, z], s: [ancho - 0.22, 0.1, 0.61] });
+      for (let i = -46; i <= 46; i++) perfiles.push({ p: [x + i * 0.1, 0.43, z + 0.408], s: [0.021, 0.66, 0.052] });
+      for (const y of [0.1, 0.75]) leds.push({ p: [x, y, z + 0.43], s: [ancho - 1.92, 0.014, 0.025] });
+      for (const lado of [-1, 1]) {
+        mostrador.push({ p: [x + lado * (ancho / 2 - 0.44), 0.49, z], s: [1, 0.98, 1.04] });
+        // Encuentro con el piso y dos juntas de bronce que acompañan el recorrido.
+        perfiles.push({ p: [x + lado * 1.98, 0.003, 5.5], s: [0.025, 0.005, 12.4] });
+      }
+      contactos.push({ p: [x, 0.008, z], s: [ancho * 1.5, 1, 2.6] });
       for (const dx of [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5]) {
-        reflejos.push({ p: [x + dx, 0.012, z + 0.44], s: [2, 1, 1.4], c: PALETA.oroProfundo });
+        reflejos.push({ p: [x + dx, 0.012, z + 0.44], s: [2, 1, 1.4], c: PALETA.luzCalida });
       }
     }
     if (piso === "direccion") {
       const n = Math.min(paraTuOk, 14);
       for (let k = 0; k < n; k++) carpetas.push({ p: [BANDEJA_OK.x - 0.2 + (k % 2) * 0.42, 0.86 + Math.floor(k / 2) * 0.045, BANDEJA_OK.z - 0.05], s: [0.34, 0.035, 0.26], r: (k % 3) * 0.06 });
     }
+    const macetas: Caja3D[] = [], tierras: Caja3D[] = [], hojas: Caja3D[] = [];
     for (const m of muebles) {
       if (m.y || m.m === "chairDesk" || m.m.startsWith("rug")) continue;
+      if (m.m === "pottedPlant") {
+        const altura = 1.03 + 0.2 * Math.sin(m.x * 3 + m.z);
+        macetas.push({ p: [m.x, 0.306, m.z], s: [1, 1, 1] });
+        tierras.push({ p: [m.x, 0.609, m.z], s: [1, 1, 1] });
+        hojas.push({ p: [m.x, 0.603, m.z], s: [1, altura, 1], r: m.x * 2.7 });
+      }
       const ancho = /Sofa|bookcase|desk/.test(m.m) ? 3 : 1.4;
       contactos.push({ p: [m.x, 0.008, m.z], s: [ancho, 1, 1.45], r: m.r });
     }
@@ -826,26 +897,29 @@ function Equipamiento({ piso, planta, mats, sombras, simple, paraTuOk }: { simpl
         }
       }
     }
-    return { muebles, monitores, pantallas, carpetas, mostrador, perfiles, leds, contactos, reflejos };
+    return { muebles: muebles.filter((m) => m.m !== "pottedPlant"), macetas, tierras, hojas, monitores, pantallas, carpetas, mostrador, perfiles, leds, contactos, reflejos };
   }, [piso, planta, paraTuOk, simple]);
 
   return (
     <group>
       <MueblesKenney items={muebles} sombra={sombras} tintes={tintes} />
-      <Cajas items={contactos} plano material={mats.sombra} />
-      <Cajas items={reflejos} plano material={mats.reflejo} />
+      <Cajas items={contactos} pieza="plano" material={mats.sombra} />
+      <Cajas items={reflejos} pieza="plano" material={mats.reflejo} />
+      <Cajas items={macetas} pieza="maceta" material={mats.bronce} sombra={sombras} />
+      <Cajas items={tierras} pieza="tierra" material={mats.zocalo} />
+      <Cajas items={hojas} pieza="hojas" material={mats.hojas} sombra={sombras} />
       <Cajas items={perfiles} material={mats.bronce} />
       <Cajas items={leds} material={mats.led} />
-      {piso === "lobby" && <group position={[0, 2.72, -2.35]}>
-        {[-3.6, 0, 3.6].map((x) => (
+      {piso === "lobby" && <group position={[0, COLGANTES.altura, COLGANTES.z]}>
+        {COLGANTES.centros.map((x) => (
           <group key={x} position={[x, 0, 0]}>
             <mesh rotation={[Math.PI / 2, 0, 0]} material={mats.oro}>
-              <torusGeometry args={[1.12, 0.044, 8, 56]} />
+              <torusGeometry args={[COLGANTES.radio, 0.044, 8, 56]} />
             </mesh>
             <mesh position={[0, -0.039, 0]} rotation={[Math.PI / 2, 0, 0]} material={mats.led}>
-              <torusGeometry args={[1.12, 0.021, 6, 56]} />
+              <torusGeometry args={[COLGANTES.radio, 0.021, 6, 56]} />
             </mesh>
-            {[-1, 1].map((lado) => <mesh key={lado} position={[lado * 1.12, 0.24, 0]} material={mats.bronce}>
+            {[-1, 1].map((lado) => <mesh key={lado} position={[lado * COLGANTES.radio, 0.24, 0]} material={mats.bronce}>
               <cylinderGeometry args={[0.012, 0.012, 0.48, 6]} />
             </mesh>)}
           </group>
@@ -858,7 +932,7 @@ function Equipamiento({ piso, planta, mats, sombras, simple, paraTuOk }: { simpl
       {mostrador.length > 0 && (
         <>
           <Cajas items={mostrador.slice(0, 1)} material={mats.madera} sombra={sombras} />
-          <Cajas items={mostrador.slice(1)} material={mats.oro} />
+          <Cajas items={mostrador.slice(1)} material={mats.grafito} />
         </>
       )}
     </group>
@@ -893,31 +967,11 @@ const Persona = memo(function Persona({
   alElegir: (p: PersonaTorre) => void;
 }) {
   const grupo = useRef<THREE.Group>(null);
-  const { modelo, mixer, huesos, acciones, guardarBase, base } = useMemo(() => {
-    const m = clonarConEsqueleto(escena) as THREE.Object3D;
-    // Cada persona con su tono de piel, pelo, camisa y pantalón (estables según su id).
-    const tinte: [RegExp, string][] = [
-      [/shirt/i, p.camisa],
-      [/vest|hat/i, p.pantalon],
-      [/^skin$/i, p.piel],
-      [/hair/i, p.pelo],
-      [/pants|^black$/i, p.pantalon],
-    ];
-    m.traverse((o) => {
-      const mesh = o as THREE.SkinnedMesh;
-      if (!mesh.isMesh) return;
-      mesh.castShadow = sombra;
-      mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
-      const mats = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((mt) => {
-        const c = (mt as THREE.MeshStandardMaterial).clone();
-        const t = tinte.find(([re]) => re.test(c.name));
-        if (t) c.color = new THREE.Color(t[1]);
-        c.roughness = 0.78;
-        return c;
-      });
-      mesh.material = Array.isArray(mesh.material) ? mats : mats[0];
-    });
+  const { modelo, liberar, mixer, huesos, acciones, guardarBase, base } = useMemo(() => {
+    const { modelo: m, liberar } = vestirPersona(escena, {
+      piel: p.piel, pelo: p.pelo, camisa: p.camisa, pantalon: p.pantalon,
+      anteojos: (p.id.length + p.id.charCodeAt(0)) % 4 === 0,
+    }, sombra);
     const mixer = new THREE.AnimationMixer(m);
     const accion = (nombre: string, unaVez = false) => {
       const clip = clips.find((x) => x.name === nombre);
@@ -942,23 +996,23 @@ const Persona = memo(function Persona({
     // Pose sentada de base: cada cuadro se parte de acá y se suman los gestos. Sumar sobre lo que
     // dejó el mezclador acumulaba el giro cuadro a cuadro y las personas terminaban volteadas (12/12).
     const base = new Map<string, THREE.Quaternion>();
+    const cuerpo = m.getObjectByName("Body_1");
+    // El asiento del sillón Kenney mide 47 cm. El clip termina a 20 cm.
+    // Los pies se animan desde la raíz y siguen apoyados en el piso.
     const guardarBase = () => {
+      if (cuerpo) cuerpo.position.y = 1.15;
       for (const [n, h] of Object.entries(huesos)) if (h) base.set(n, h.quaternion.clone());
     };
     guardarBase();
-    return { modelo: m, mixer, huesos, acciones, guardarBase, base };
-  }, [escena, clips, p.camisa, p.piel, p.pelo, p.pantalon, sombra]);
+    return { modelo: m, liberar, mixer, huesos, acciones, guardarBase, base };
+  }, [escena, clips, p.camisa, p.piel, p.pelo, p.pantalon, p.id, sombra]);
 
   useEffect(
     () => () => {
       mixer.stopAllAction();
-      modelo.traverse((o) => {
-        const mesh = o as THREE.Mesh;
-        if (!mesh.isMesh) return;
-        (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((x) => x.dispose());
-      });
+      liberar();
     },
-    [mixer, modelo],
+    [mixer, liberar],
   );
 
   const semilla = useMemo(() => (Math.abs(Math.round(p.x * 13 + p.z * 7)) % 17) * 0.37, [p.x, p.z]);
@@ -1007,7 +1061,7 @@ const Persona = memo(function Persona({
       }
     }
     if (g) {
-      g.position.set(p.x + Math.sin(p.r) * 0.4, -0.05, p.z + Math.cos(p.r) * 0.4);
+      g.position.set(p.x + Math.sin(p.r) * 0.4, 0.012, p.z + Math.cos(p.r) * 0.4);
       g.rotation.y = p.r;
     }
     usar("sentar");
@@ -1044,7 +1098,7 @@ const Persona = memo(function Persona({
   });
 
   return (
-    <group ref={grupo} position={[p.x + Math.sin(p.r) * 0.4, -0.05, p.z + Math.cos(p.r) * 0.4]} rotation={[0, p.r, 0]}>
+    <group ref={grupo} position={[p.x + Math.sin(p.r) * 0.4, 0.012, p.z + Math.cos(p.r) * 0.4]} rotation={[0, p.r, 0]}>
       <primitive object={modelo} scale={ESCALA_PJ} />
       {/* Zona de toque: un cilindro invisible, más fácil de acertar que la malla animada. */}
       <mesh
@@ -1234,7 +1288,7 @@ function esCampo(el: EventTarget | null): boolean {
 }
 
 /** Límites de la mirada y del zoom (rueda o pellizco). */
-const MIRADA = { pitchMin: -0.6, pitchMax: 0.45, fovMin: 42, fovMax: 74, fov: 66 } as const;
+const MIRADA = { pitchMin: -0.6, pitchMax: 0.45, fovMin: 42, fovMax: 74, fov: 57 } as const;
 
 function Recorrido({
   planta,
@@ -1424,15 +1478,24 @@ function Recorrido({
 
 // --- Luces y posproceso ---------------------------------------------------------------------------
 
-function Luces({ calidad, sombras, luz }: { calidad: CalidadEscena; sombras: boolean; luz: string }) {
-  const puntos = calidad === "baja" ? [[-18, 0], [-6, 0], [5, 0]] : [[-22, -6], [-13, -6], [-4, -6], [5, -6], [-22, 6], [-13, 6], [-4, 6], [5, 6]];
+function Luces({ calidad, sombras, piso }: { calidad: CalidadEscena; sombras: boolean; piso: PisoTorreId }) {
+  const luz = estiloDePiso(piso).luz;
+  const simple = calidad === "baja";
+  // Fuentes virtuales detrás de los difusores. El techo queda a contraluz,
+  // sin reflejar un punto blanco por lámpara, y el haz llega hasta los escritorios.
+  const puntos = piso === "lobby"
+    ? COLGANTES.centros.map(x => [x, COLGANTES.z + 1.15])
+    : piso === "cochera" ? [[-4.2, 1.7], [2.6, 1.7], [-11, -5]]
+    : simple ? [[-18, 0], [-6, -3], [6, 3]]
+    : [[-21, -5], [-10, -5], [3, -5], [-17, 5], [-6, 5], [5, 5]];
   return (
     <>
-      <hemisphereLight args={[PALETA.pantallaRevisa, PALETA.luzSuelo, 1.6]} />
-      <ambientLight intensity={0.6} />
+      <hemisphereLight args={[PALETA.pantallaRevisa, PALETA.luzSuelo, 1.28]} />
+      <ambientLight intensity={0.52} />
+      <directionalLight position={[3, 2, -9]} color={PALETA.pantallaRevisa} intensity={0.92} />
       <directionalLight
-        position={[-6, 14, 6]}
-        intensity={1.1}
+        position={[-5, 12, 8]}
+        intensity={1.48}
         color={PALETA.luzCalida}
         castShadow={sombras}
         shadow-mapSize={[2048, 2048]}
@@ -1447,7 +1510,7 @@ function Luces({ calidad, sombras, luz }: { calidad: CalidadEscena; sombras: boo
         shadow-camera-far={40}
       />
       {puntos.map(([x, z]) => (
-        <pointLight key={`${x}:${z}`} position={[x, ALTO_TECHO - 0.3, z]} intensity={20} distance={13} decay={2} color={luz} />
+        <pointLight key={`${x}:${z}`} position={[x, ALTO_TECHO + 0.38, z]} intensity={piso === "lobby" ? 17 : 28} distance={12} decay={2} color={luz} />
       ))}
     </>
   );
@@ -1467,8 +1530,10 @@ function Efectos({ calidad, ao }: { calidad: CalidadEscena; ao: boolean }) {
       ao.blendIntensity = 0.8;
       c.addPass(ao);
     }
-    c.addPass(new UnrealBloomPass(new THREE.Vector2(size.width, size.height), 0.28, 0.45, 0.9));
+    c.addPass(new UnrealBloomPass(new THREE.Vector2(size.width, size.height), ao ? 0.18 : 0.24, 0.52, 0.83));
     c.addPass(new OutputPass());
+    // El antialias del lienzo no alcanza a las aristas dibujadas fuera de pantalla.
+    c.addPass(new FXAAPass());
     return c;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gl, scene, camera, calidad, ao]);
@@ -1571,7 +1636,7 @@ function Escena(props: Torre3DProps & { calidad: CalidadEscena }) {
     );
   return (
     <>
-      <Luces calidad={calidad} sombras={sombras} luz={estiloDePiso(piso).luz} />
+      <Luces calidad={calidad} sombras={sombras} piso={piso} />
       <Recorrido
         planta={planta}
         entrada={entrada}

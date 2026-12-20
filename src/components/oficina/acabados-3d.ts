@@ -49,7 +49,7 @@ export function texturaPiso(e: EstiloPiso) {
       const inicio = madera ? -Math.floor(r() * ancho) : 0;
       for (let x = inicio; x < 512; x += ancho) {
         ctx.fillStyle = e.veta;
-        ctx.globalAlpha = 0.12 + r() * 0.68;
+        ctx.globalAlpha = 0.12 + r() * (piedra ? 0.36 : 0.68);
         ctx.fillRect(x, y, ancho, paso);
         ctx.fillStyle = PALETA.zocalo;
         ctx.globalAlpha = 0.85;
@@ -68,7 +68,7 @@ export function texturaPiso(e: EstiloPiso) {
           valor = 10 * ruido(x / 64, v / 2) + 3 * Math.sin(v * 2 + n) + r() * 3;
         } else if (piedra) {
           const veta = Math.abs(Math.sin(n * 4 + (x + y) * Math.PI / 128));
-          valor = 12 * Math.exp(-veta * 18) + n * 9 + r() * 3;
+          valor = 21 * Math.exp(-veta * 22) + n * 9 + r() * 3;
         } else {
           valor = 10 * n + r() * 10 - (r() < 0.02 ? 14 : 4);
         }
@@ -98,30 +98,51 @@ export function panorama(nivel: number, simple: boolean) {
     ctx.fillStyle = cielo;
     ctx.fillRect(0, 0, 4096, 512);
     for (let capa = 0; capa < 3; capa++) {
-      const paso = [3, 5, 7][capa];
+      const paso = [3, 4, 6][capa];
       for (let x = 0; x < 4096;) {
         const ancho = (4 + Math.floor(r() * 12)) * paso;
         const alto = (3 + Math.floor(r() ** 2 * (capa === 1 ? 33 : 14))) * paso;
         const y = horizonte - alto;
         ctx.fillStyle = ["#304968", "#152a46", "#091526"][capa];
         ctx.fillRect(x, y, ancho, alto);
+        const esquina = x + ancho * (0.58 + r() * 0.28);
+        ctx.fillStyle = "#061226";
+        ctx.globalAlpha = 0.46;
+        ctx.fillRect(esquina, y, x + ancho - esquina, alto);
+        ctx.globalAlpha = 1;
+        if (alto > 45) {
+          ctx.fillRect(x + ancho * 0.28, y - 4, ancho * 0.4, 4);
+          ctx.fillStyle = PALETA.pantallaRevisa;
+          ctx.globalAlpha = 0.45;
+          ctx.fillRect(x, y + 1, esquina - x, 1);
+          ctx.globalAlpha = 1;
+        }
         if (alto > 95) {
           ctx.fillRect(x + ancho / 2, y - 10, 1, 10);
           ctx.fillStyle = "#fa572c";
           ctx.fillRect(x + ancho / 2, y - 11, 1.5, 1.5);
         }
         for (let j = y + 3; j < horizonte - paso; j += paso) {
+          const luz = r() > 0.44 ? PALETA.luzCalida : PALETA.pantallaRevisa;
+          const ocupacion = 0.1 + 0.58 * r();
           for (let i = x + 2; i < x + ancho - paso; i += paso) {
-            if (r() < 0.69) continue;
-            ctx.fillStyle = r() > 0.42 ? PALETA.luzCalida : PALETA.pantallaRevisa;
-            ctx.globalAlpha = 0.14 + r() * (0.34 + capa * 0.19);
-            ctx.fillRect(i, j, paso * 0.55, paso * 0.38);
+            const encendida = r() < ocupacion;
+            ctx.fillStyle = encendida ? luz : "#5f83b1";
+            ctx.globalAlpha = encendida ? (0.2 + r() * (0.29 + capa * 0.2)) * (i > esquina ? 0.64 : 1) : 0.12;
+            ctx.fillRect(i, j, paso * 0.66, paso * 0.44);
           }
         }
         ctx.globalAlpha = 1;
         x += ancho + r() * (6 + capa * 28);
       }
     }
+    // Bruma a ras de los diques. El nivel del agua queda debajo de las ventanas.
+    const bruma = ctx.createLinearGradient(0, horizonte - 34, 0, horizonte + 38);
+    bruma.addColorStop(0, "rgba(64,104,148,0)");
+    bruma.addColorStop(0.47, "rgba(64,104,148,0.44)");
+    bruma.addColorStop(1, "rgba(64,104,148,0)");
+    ctx.fillStyle = bruma;
+    ctx.fillRect(0, horizonte - 34, 4096, 72);
     for (let x = 0; x < 4096; x += 21 + r() * 26) {
       const largo = 15 + r() * 110;
       ctx.fillStyle = r() < 0.75 ? PALETA.luzCalida : PALETA.pantallaRevisa;

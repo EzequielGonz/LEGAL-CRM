@@ -13,7 +13,7 @@
  */
 import { Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { vestirPersona } from "./personajes-3d";
 import { MeshReflectorMaterial, useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -126,6 +126,7 @@ void main() {
 const FRAGMENTO = /* glsl */ `
 uniform vec3 uBase;
 uniform bool uSede;
+uniform bool uDocks;
 uniform vec3 uCalida;
 uniform vec3 uFria;
 uniform float uEncendidas;
@@ -157,14 +158,16 @@ void main() {
     // El identificador se interpola en el triángulo. Redondearlo antes del hash evita ruido temporal.
     float semilla = floor(vSemilla * 20.0 + 0.5);
     float pano = h(id + semilla);
-    color = uBase * (0.16 + 0.89 * cielo + 0.23 * pano) + uFria * fresnel * 0.072;
+    color = uBase * (0.27 + 1.08 * cielo + 0.12 * pano) + uFria * fresnel * 0.095;
     // Fachadas vecinas reflejadas sobre el paño. El paralaje se calcula a partir del rayo reflejado.
     vec2 ciudad = vec2(n.x > 0.5 ? reflejo.z : reflejo.x, reflejo.y) * vec2(103.0, 74.0) + 0.15 * pano;
     float altura = h(vec2(floor(ciudad.x / 7.0), 2.1)) * 19.0;
     float skyline = step(ciudad.y, altura) * step(-12.0, ciudad.y);
-    float ventana = step(0.74, h(floor(ciudad))) * skyline * step(0.4, fract(ciudad.x)) * step(0.48, fract(ciudad.y));
-    color *= 1.0 - 0.4 * skyline;
-    color += uFria * 0.052 * ventana;
+    vec2 ventanaUV = fract(ciudad * vec2(1.8, 1.3));
+    float ventana = step(0.72, h(floor(ciudad * vec2(1.8, 1.3)))) * skyline;
+    ventana *= smoothstep(0.23, 0.41, ventanaUV.x) * smoothstep(0.2, 0.47, ventanaUV.y);
+    color *= 1.0 - 0.46 * skyline;
+    color += uFria * (0.017 * ventana + 0.035 * exp(-abs(reflejo.y + 0.07) * 9.0));
     // Entre el vidrio y la pared del fondo hay tres metros. La proyección de cada
     // capa se corre al girar, también en celular, sin mallas interiores por ventana.
     vec2 fuga = vec2(n.x > 0.5 ? vista.z : vista.x, vista.y) / max(0.24, abs(dot(vista, vNormal2))) / uCelda;
@@ -175,7 +178,7 @@ void main() {
     float piso = clamp((f.y - 0.11) / max(0.001, fuga.y), 0.0, 3.2);
     float hueco = smoothstep(0.10, 0.13, f.y) * (1.0 - smoothstep(0.805, 0.83, f.y));
     float ala = h(vec2(floor(uv.x / 3.0), id.y + semilla));
-    float encendida = step(1.0 - uEncendidas, ala) * (0.44 + 0.57 * ala);
+    float encendida = step(1.0 - uEncendidas, ala) * (0.36 + 0.62 * ala);
     vec3 luz = mix(uFria * 0.56, uCalida * vec3(1.0, 0.76, 0.47), smoothstep(0.34, 0.65, ala));
     // Perfiles al fondo, luz rasante en el cielorraso, tiras suspendidas y persianas.
     float fondoX = fract(fondo.x * 0.5);
@@ -184,7 +187,7 @@ void main() {
     nivel *= 0.18 + 0.82 * smoothstep(0.04, 0.22, pared);
     float linea = 1.0 - smoothstep(0.004, 0.012 + fwidth(uv.y), abs(mesa.y - id.y - 0.706));
     nivel += linea * step(0.025, fract(mesa.x * 0.34)) * 1.8;
-    nivel += 1.1 * (1.0 - smoothstep(0.025, 0.09, abs(techo - 2.1))) * step(0.11, fract(uv.x));
+    nivel += 0.85 * (1.0 - smoothstep(0.025, 0.09, abs(techo - 2.1))) * step(0.11, fract(uv.x));
     float cortina = step(0.73, pano) * smoothstep(0.76 - pano * 0.48, 0.78 - pano * 0.48, f.y);
     nivel = mix(nivel, 0.12 + 0.06 * f.y, cortina);
     // Mesas, monitores y respaldos delante del fondo iluminado.
@@ -193,30 +196,60 @@ void main() {
     float escritorio = step(local.y, 0.31) * step(0.08, local.x) * (0.3 + 0.7 * step(0.272, local.y));
     float silla = step(abs(local.x - 0.81), 0.105) * step(local.y, 0.36);
     nivel *= 1.0 - 0.93 * max(monitor, max(escritorio, silla)) * step(0.19, pano) * step(1.0, piso);
-    color += luz * nivel * uIntensidad * (0.06 + encendida) * hueco * (1.0 - fresnel);
+    // La planta baja es un vestíbulo de doble altura. Bandas de luz indirecta
+    // bañan los listones del fondo y se reflejan en la piedra del umbral.
+    if (uDesde == 0.0) {
+      float liston = 0.5 + 0.5 * cos(fondo.x * 74.0);
+      float foco = 0.52 + 0.48 * cos(fondo.x * 3.14);
+      nivel = (0.055 + 0.18 * liston + 0.25 * foco) * smoothstep(0.04, 0.58, pared);
+      nivel += 0.33 * exp(-24.0 * abs(pared - 0.07));
+      nivel += 1.65 * exp(-160.0 * abs(pared - 0.63));
+      luz = uCalida * vec3(1.0, 0.78, 0.48);
+      encendida = 0.95;
+      hueco = 1.0 - smoothstep(0.85, 0.98, f.y);
+    }
+    color += luz * nivel * uIntensidad * (0.085 + encendida) * hueco * (1.0 - fresnel);
     color *= mix(0.18, 1.0, smoothstep(0.01, 0.043, min(f.x, 1.0 - f.x)));
     color *= mix(0.29, 1.0, smoothstep(0.025, 0.08, f.y));
+    color += uFria * 0.045 * (1.0 - smoothstep(0.0, 0.022 + fwidth(uv.x), f.x));
   } else if (n.y < 0.5 && vPos.y > uDesde) {
     vec2 uv = n.x > 0.5 ? vPos.zy : vPos.xy;
+    // La fábrica de ladrillo tiene seis vanos de frente y cinco de lado.
+    if (uDocks) uv.x += n.x > 0.5 ? 11.0 : -sign(vPos.x);
     float semilla = floor(vSemilla * 20.0 + 0.5);
     vec2 c = uv / uCelda + semilla;
     vec2 id = floor(c);
     vec2 f = fract(c);
-    float vent = step(uMarco, f.x) * step(f.x, 1.0 - uMarco) * step(uMarco * 1.8, f.y) * step(f.y, 1.0 - uMarco);
-    float prendida = step(1.0 - uEncendidas, h(id + semilla * 0.37));
-    vec3 luz = mix(uFria, uCalida, step(0.3, h(id * 1.7 + 3.1)));
-    float k = 0.35 + 0.65 * h(id * 2.3 + 1.1);
-    color = mix(base, base * 1.5 + 0.006, vent);
-    color += uBase * smoothstep(1.0, 85.0, vPos.y) * (0.7 + h(vec2(semilla, 1.0)));
-    color *= mix(0.46, 1.0, n.z);
-    float luzInterior = 0.16 + 0.43 * smoothstep(0.37, 0.8, f.y) + 0.63 * step(0.78, f.y);
-    luzInterior *= mix(0.4, 1.0, step(0.04, abs(f.x - 0.5)));
+    vec2 aa = clamp(fwidth(c) * 0.55, 0.001, 0.21);
+    float x = abs(f.x - 0.5);
+    float arco = uDocks ? 1.62 * x * x : 0.0;
+    vec2 borde = vec2(0.5 - uMarco - x, min(f.y - 0.19, 0.85 - arco - f.y));
+    vec2 mascara = smoothstep(-aa, aa, borde);
+    float vent = mascara.x * mascara.y;
+    float piso = h(vec2(id.y, semilla));
+    float prendida = step(1.0 - uEncendidas, h(id + semilla * 0.37) + 0.38 * (piso - 0.5));
+    vec3 luz = mix(uFria, uCalida, step(uDocks ? 0.12 : 0.46, h(vec2(floor(id.x / 3.0), id.y))));
+    float k = 0.25 + 0.75 * h(id * 2.3 + 1.1);
+    // Base y tinte se expresan en lineal. La media geométrica conserva el
+    // relieve de las partes en sombra, incluso en las fachadas laterales.
+    color = sqrt(base) * mix(0.42, 0.78, n.z);
+    if (uDocks) {
+      vec2 ladrillo = uv * vec2(1.8, 4.8);
+      ladrillo.x += 0.5 * mod(floor(ladrillo.y), 2.0);
+      color *= 0.58 + 0.28 * h(floor(ladrillo));
+      color *= 1.0 - 0.33 * step(0.88, fract(ladrillo.y));
+      color *= 1.0 - 0.49 * smoothstep(0.84, 1.0, f.y);
+      float aplique = exp(-3.4 * abs(3.84 - uv.y)) + 0.3 * exp(-0.55 * abs(2.7 - uv.y));
+      color += uCalida * aplique * 0.22 * smoothstep(0.08, 0.5, x);
+      color *= 1.0 - 0.54 * vent;
+    } else {
+      color += uBase * smoothstep(1.0, 76.0, vPos.y) * (0.5 + h(vec2(semilla, 1.0)));
+      color *= 0.64 + 0.51 * vent;
+    }
+    float luzInterior = 0.11 + 0.53 * smoothstep(0.29, 0.8, f.y) + 0.54 * step(0.72, f.y);
+    luzInterior *= mix(0.27, 1.0, smoothstep(0.018, 0.039 + aa.x, x));
+    if (uDocks) luzInterior *= mix(0.21, 1.0, step(0.018, abs(f.y - 0.64)));
     color += vent * prendida * luz * k * uIntensidad * luzInterior;
-    // Una moldura oscura bajo el dintel y un baño tenue en la planta baja.
-    color += uCalida * (0.034 + h(id) * 0.052) * exp(-0.24 * vPos.y) * (1.0 - vent);
-    color *= 0.9 + 0.1 * step(0.27, f.y);
-    // Antepecho de cada piso: una línea más oscura.
-    color *= 0.85 + 0.15 * step(0.08, f.y);
   }
   gl_FragColor = vec4(color, 1.0);
   #include <tonemapping_fragment>
@@ -226,6 +259,7 @@ void main() {
 
 interface OpcionesVentanas {
   sede?: boolean;
+  docks?: boolean;
   base: string;
   encendidas: number;
   intensidad?: number;
@@ -243,6 +277,7 @@ function materialVentanas(o: OpcionesVentanas): THREE.ShaderMaterial {
       THREE.UniformsLib.fog,
       {
         uSede: { value: !!o.sede },
+        uDocks: { value: !!o.docks },
         uBase: { value: new THREE.Color(o.base) },
         uCalida: { value: new THREE.Color(C.ventanaCalida) },
         uFria: { value: new THREE.Color(C.ventanaFria) },
@@ -411,19 +446,24 @@ function Cielo() {
           void main(){
             vec3 dir = normalize(vDir);
             float y = max(0.0, dir.y);
-            vec3 c = mix(uArriba, uHorizonte * vec3(0.91, 1.19, 1.7), exp(-6.4 * y));
-            vec2 uv = dir.xy * vec2(0.12, 0.52);
-            float n = texture2D(uRuido, uv).r * 0.65 + texture2D(uRuido, 3.3 * uv).r * 0.35;
-            c += uLuna * 0.052 * smoothstep(0.38, 0.89, n) * exp(-3.0 * y);
-            vec2 astros = dir.xy * 119.0;
+            vec3 c = mix(uArriba, uHorizonte * vec3(1.13, 1.84, 2.12), exp(-8.6 * y));
+            // Bruma costera sobre la línea del agua, nubes altas y finas contra la luna.
+            float azimut = atan(dir.x, -dir.z);
+            vec2 uv = vec2(azimut * 0.086, dir.y * 0.41);
+            float n = texture2D(uRuido, uv).r * 0.56 + texture2D(uRuido, 2.7 * uv).r * 0.29
+                    + texture2D(uRuido, 7.3 * uv).r * 0.15;
+            float nubes = smoothstep(0.38, 0.82, n);
+            c += vec3(0.045, 0.022, 0.009) * exp(-abs(y - 0.015) * 26.0);
+            c += uLuna * 0.063 * nubes * exp(-3.0 * y);
+            vec2 astros = vec2(azimut, dir.y) * 107.0;
             float brillo = texture2D(uRuido, (floor(astros) + 0.5) / 128.0).r;
             float punto = 1.0 - smoothstep(0.01, 0.16, length(fract(astros) - 0.5));
-            c += uLuna * 0.47 * punto * step(0.974, brillo) * smoothstep(0.06, 0.24, y);
+            c += uLuna * 0.33 * punto * step(0.968, brillo) * smoothstep(0.06, 0.24, y) * (1.0 - nubes);
             float d = distance(dir, normalize(vec3(-0.055, 0.19, -1.0)));
-            float disco = 1.0 - smoothstep(0.020, 0.022, d);
+            float disco = 1.0 - smoothstep(0.0165, 0.018, d);
             float relieve = texture2D(uRuido, dir.xy * 1.8).r;
-            c += uLuna * (0.18 * exp(-14.0 * d) + 0.75 * exp(-86.0 * d));
-            c += vec3(1.0, 1.0, 0.98) * disco * (0.42 + relieve * 0.92);
+            c += uLuna * ((0.19 + 0.24 * nubes) * exp(-13.0 * d) + 0.83 * exp(-86.0 * d));
+            c += vec3(1.0, 1.0, 0.98) * disco * (0.56 + relieve * 0.85);
             gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -489,13 +529,13 @@ function Agua({ calidad, reducido, luces }: { calidad: CalidadEscena; reducido: 
           <MeshReflectorMaterial
             resolution={512}
             distortionMap={ondas}
-            distortion={2.5}
-            mixStrength={3.8}
-            mirror={0.85}
-            roughness={0.4}
+            distortion={1.35}
+            mixStrength={1.6}
+            mirror={0.97}
+            roughness={0.59}
             depthScale={0}
-            color={C.luna}
-            metalness={0.32}
+            color={C.vidrioTorre}
+            metalness={0.08}
             envMapIntensity={0.04}
           />
         )}
@@ -792,16 +832,16 @@ function Oficina({ familia, alElegir }: { familia: string; alElegir: (s: Sede) =
 
 // --- Puerto: docks de ladrillo, grúas y puente ------------------------------------------------------
 
-function Puerto() {
+function Puerto({ perfil }: { perfil: Bloque[] }) {
   const docks = useMemo(galpones, []);
-  const op = useMemo<OpcionesVentanas>(() => ({ base: C.ladrillo, encendidas: 0.5, intensidad: 0.7, celda: [4, 4.2], marco: 0.22, desde: 0.6 }), []);
+  const op = useMemo<OpcionesVentanas>(() => ({ docks: true, base: C.ladrillo, encendidas: 0.68, intensidad: 0.56, celda: [4, 4.16], marco: 0.19, desde: 0 }), []);
   const colores = useMemo(() => [C.ladrillo, C.ladrillo, C.ladrillo], []);
   const mats = useMemo(
     () => ({
       techo: new THREE.MeshStandardMaterial({ color: C.techoGalpon, roughness: 0.8 }),
       grua: new THREE.MeshStandardMaterial({ color: C.grua, roughness: 0.6, metalness: 0.4, emissive: C.grua, emissiveIntensity: 0.32 }),
       gruaOscura: new THREE.MeshStandardMaterial({ color: C.gruaOscura, roughness: 0.7, metalness: 0.3 }),
-      blanco: new THREE.MeshStandardMaterial({ color: C.lineaPintura, roughness: 0.44, metalness: 0.46, emissive: C.luna, emissiveIntensity: 0.27 }),
+      blanco: new THREE.MeshStandardMaterial({ color: C.aluminio, roughness: 0.44, metalness: 0.46, emissive: C.luna, emissiveIntensity: 0.19 }),
       baliza: new THREE.MeshBasicMaterial({ color: new THREE.Color(C.farol).multiplyScalar(2) }),
       granito: new THREE.MeshStandardMaterial({ color: C.granito, roughness: 0.7 }),
     }),
@@ -813,16 +853,44 @@ function Puerto() {
     const techos: Caja[] = docks.map((d) => ({ p: [d.x, d.alto + 0.4, d.z], s: [d.ancho + 0.6, 0.8, d.fondo + 0.6] }));
     const gruas: Caja[] = [];
     const gruasOscuras: Caja[] = [];
+    // Volúmenes técnicos, niveles retranqueados y coronamientos de la ribera.
+    // Usan los mismos lotes que los galpones y no suman pasadas a la escena.
+    for (const b of perfil) {
+      if (b.alto < 22) continue;
+      const alto = 1 + b.alto * 0.048;
+      techos.push({ p: [b.x, b.alto + alto / 2, b.z], s: [b.ancho * 0.64, alto, b.fondo * 0.65] });
+      if (b.alto < 37) continue;
+      techos.push({ p: [b.x, b.alto + alto + 1, b.z], s: [b.ancho * 0.31, 2, b.fondo * 0.5] });
+      if (b.tipo === 1) {
+        balizas.push({ p: [b.x, b.alto - 0.46, b.z + b.fondo / 2], s: [b.ancho * 0.89, 0.25, 0.26] });
+      } else {
+        techos.push({ p: [b.x, b.alto + alto + 6, b.z], s: [0.38, 8, 0.38] });
+        balizas.push({ p: [b.x, b.alto + alto + 10, b.z], s: [0.45, 0.37, 0.45] });
+      }
+    }
     // Docks rehabilitados. Contrafuertes de ladrillo, lucernarios corridos y
     // apliques sobre la planta baja que se continúan en la vereda.
     for (const d of docks) {
       const frente = d.z + d.fondo / 2;
       for (const lado of [-1, 1]) {
-        techos.push({ p: [d.x + 6 * lado, d.alto + 1.15, d.z], s: [3.8, 0.75, 15] });
-        gruasOscuras.push({ p: [d.x + lado * d.ancho / 2, d.alto + 1.05, d.z], s: [0.44, 0.53, d.fondo] });
+        // Cumbrera y lucernarios de chapa plegada.
+        const cara = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -lado * 0.17);
+        techos.push({ p: [d.x + 6.5 * lado, d.alto + 1.86, d.z], s: [13.7, 0.36, d.fondo + 0.6], giro: cara });
+        const testero = d.x + lado * d.ancho / 2;
+        gruasOscuras.push({ p: [testero, d.alto + 1.05, d.z], s: [0.44, 0.53, d.fondo] });
         for (let i = 0; i < 6; i++) {
-          gruasOscuras.push({ p: [d.x + 6 * lado, d.alto + 1.55, d.z - 6.25 + 2.5 * i], s: [3.6, 0.1, 1.85] });
+          gruasOscuras.push({ p: [d.x + 5.6 * lado, d.alto + 2.32, d.z - 6.25 + 2.5 * i], s: [3.6, 0.16, 1.85], giro: cara });
+          gruasOscuras.push({ p: [testero, d.alto / 2, d.z - 10 + i * 4], s: [0.37, d.alto, 0.43] });
         }
+        for (let i = 0; i < 7; i++) {
+          const x = d.x + (i + 0.5) * lado * 13 / 7;
+          gruasOscuras.push({ p: [x, d.alto + 1.67 - i * 0.16, frente - 0.09], s: [13 / 7, 2.28 - i * 0.32, 0.35] });
+        }
+        gruasOscuras.push(tramo([d.x, d.alto + 2.96, frente + 0.26], [testero, d.alto + 0.75, frente + 0.26], 0.37));
+      }
+      for (const y of [4.17, 8.33, 12.48]) {
+        gruasOscuras.push({ p: [d.x, y, frente], s: [d.ancho, 0.26, 0.61] });
+        for (const lado of [-1, 1]) gruasOscuras.push({ p: [d.x + lado * 13, y, d.z], s: [0.46, 0.26, 20] });
       }
       techos.push({ p: [d.x, 4.14, frente + 0.72], s: [d.ancho, 0.21, 1.64] });
       for (let i = 0; i <= 6; i++) {
@@ -837,11 +905,17 @@ function Puerto() {
         gruas.push(tramo([g.x + dx * 1.5, 0, z + dz * 1.5], [g.x + dx * 0.66, 14, z + dz * 0.7], 0.62));
       gruas.push({ p: [g.x, 14.5, z], s: [5, 1, 4] });
       gruasOscuras.push({ p: [g.x, 16.5, z], s: [3.4, 3, 3] });
+      for (const lado of [-1, 1]) {
+        gruasOscuras.push(tramo([g.x + lado * 2.4, 5.3, z + 2], [g.x - lado * 1.4, 13, z + 1.2], 0.19));
+        balizas.push({ p: [g.x + 0.77 * lado, 16.94, z + 1.54], s: [1.14, 0.59, 0.1] });
+      }
       // Pluma: apunta al agua, apenas girada en cada grúa.
       const punta: Caja["p"] = [g.x + Math.sin(g.r) * 28, 24, z - Math.cos(g.r) * 20];
       const torre: Caja["p"] = [g.x, 27, z + 1];
       gruas.push(tramo([g.x, 16, z], punta, 0.86), tramo([g.x, 17, z + 1], torre, 0.56));
       gruasOscuras.push(tramo(torre, punta, 0.13), tramo(punta, [punta[0], 13, punta[2]], 0.085));
+      gruas.push(tramo(torre, [g.x, 17, z + 3.3], 0.28), tramo([g.x, 17, z + 0.8], [g.x, 17, z + 4.1], 0.72));
+      gruasOscuras.push({ p: [g.x, 16.15, z + 3.6], s: [2.1, 1.4, 1.5] });
       balizas.push({ p: torre, s: [0.46, 0.46, 0.46] });
     }
     const P = PUENTE;
@@ -849,22 +923,24 @@ function Puerto() {
     // tirantes se abren en abanico hacia el mástil en la margen opuesta.
     const largo = ORILLA_SUR - ORILLA_NORTE;
     const zc = (ORILLA_SUR + ORILLA_NORTE) / 2;
-    const giro = 0.49;
+    const giro = 0.57;
     const cruce = (z: number) => P.x + (z - zc) * Math.tan(giro);
     const longitud = largo / Math.cos(giro);
-    const puente: Caja[] = [{ p: [P.x, 1.2, zc], s: [P.ancho, 0.5, longitud], r: giro }];
+    const puente: Caja[] = [];
+    techos.push({ p: [P.x, 1.2, zc], s: [P.ancho, 0.5, longitud], r: giro });
     // Mástil inclinado y abanico de tirantes del puente giratorio.
-    const punta: Caja["p"] = [P.x - 24, 29, ORILLA_NORTE - 7];
+    const punta: Caja["p"] = [P.x - 21, 29, ORILLA_NORTE - 5];
     const mastil = (k: number): Caja["p"] => [THREE.MathUtils.lerp(cruce(zc - 7), punta[0], k), 1 + 28 * k, zc - 7 + (punta[2] - zc + 7) * k];
-    for (let i = 0; i < 12; i++) puente.push(tramo(mastil(i / 12), mastil((i + 1) / 12), 1.55 - i * 0.108));
+    for (let i = 0; i < 12; i++) puente.push(tramo(mastil(i / 12), mastil((i + 1) / 12), 1.32 - i * 0.092));
     for (let i = 0; i < 9; i++) {
       const z = zc + 21 - 2.65 * i;
-      puente.push(tramo(mastil(0.92 - i * 0.072), [cruce(z), 1.45, z], 0.105));
+      puente.push(tramo(mastil(0.96 - i * 0.061), [cruce(z), 1.45, z], 0.11));
     }
     for (const dx of [-P.ancho / 2, P.ancho / 2]) {
       const x = P.x + dx * Math.cos(giro), z = zc - dx * Math.sin(giro);
       puente.push({ p: [x, 2.35, z], s: [0.14, 0.16, longitud], r: giro });
-      balizas.push({ p: [x, 1.41, z], s: [0.16, 0.11, longitud], r: giro });
+      puente.push({ p: [x, 1.13, z], s: [0.24, 0.57, longitud], r: giro });
+      balizas.push({ p: [x, 1.46, z], s: [0.16, 0.11, longitud], r: giro });
       for (let i = 0; i <= 20; i++) {
         const t = (i / 20 - 0.5) * longitud;
         puente.push({ p: [x + t * Math.sin(giro), 1.91, z + t * Math.cos(giro)], s: [0.094, 1, 0.094] });
@@ -876,7 +952,7 @@ function Puerto() {
     ];
     for (let i = -35; i <= 35; i++) balizas.push({ p: [i * 9, 0.6, ORILLA_NORTE], s: [0.48, 0.32, 0.4] });
     return { techos, gruas, gruasOscuras, puente, borde, balizas };
-  }, [docks]);
+  }, [docks, perfil]);
   return (
     <group>
       <Bloques bloques={docks} opciones={op} colores={colores} />
@@ -929,14 +1005,19 @@ function Faroles({ puntos }: { puntos: { x: number; z: number }[] }) {
     },
     [mats],
   );
-  const postes = useMemo<Caja[]>(() => puntos.map((p) => ({ p: [p.x, 2.3, p.z], s: [0.12, 4.6, 0.12] })), [puntos]);
-  const cabezas = useMemo<Caja[]>(() => puntos.map((p) => ({ p: [p.x, 4.62, p.z], s: [0.5, 0.12, 0.5] })), [puntos]);
+  const postes = useMemo(() => puntos.flatMap(({ x, z }): Caja[] => [
+    { p: [x, 0.4, z], s: [0.21, 0.8, 0.21] },
+    { p: [x, 2.68, z], s: [0.12, 3.86, 0.12] },
+    { p: [x, 4.47, z], s: [0.36, 0.07, 0.36] },
+    { p: [x, 4.91, z], s: [0.59, 0.1, 0.59] },
+  ]), [puntos]);
+  const cabezas = useMemo<Caja[]>(() => puntos.map((p) => ({ p: [p.x, 4.68, p.z], s: [0.28, 0.37, 0.28] })), [puntos]);
   const charcos = useMemo(() => puntos.map((p) => ({ x: p.x, z: p.z, s: 9 })), [puntos]);
   const halos = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
     const im = halos.current;
     if (!im) return;
-    puntos.forEach((p, i) => im.setMatrixAt(i, m4.makeTranslation(p.x, 4.62, p.z)));
+    puntos.forEach((p, i) => im.setMatrixAt(i, m4.makeTranslation(p.x, 4.68, p.z)));
     im.instanceMatrix.needsUpdate = true;
     im.computeBoundingSphere();
   }, [puntos]);
@@ -1048,18 +1129,46 @@ function orbitaDesde(p: PoseCamara): Orbita {
 const ARBOLES = [-1, 1].flatMap(lado => [
   ...[10, 15].map(x => ({ x: lado * x, z: 25.4 })),
   ...[21, 26, 31, 36].map(x => ({ x: lado * x, z: 30 })),
-  ...[0, 5, 10, 15].map(z => ({ x: lado * 18, z })),
+  ...[-10, -5, -1, 15].map(z => ({ x: lado * 18, z })),
+  ...[-8, -2, 4, 10, 16, 22].map(z => ({ x: lado > 0 ? 85 : -43, z })),
   ...Array.from({ length: 7 }, (_, i) => ({ x: lado * (26 + 6 * i), z: -15 })),
   ...Array.from({ length: 9 }, (_, i) => ({ x: lado * (lado > 0 ? 82 : 43) + lado * 6 * i, z: 27 + Math.sin(i) })),
 ]);
 const LOCALES = [[24, 16], [33, 16], [21, 5], [-24, 16], [-33, 16], [-21, 5]];
 
+/** Una rama recortada compartida por las copas y las jardineras. Las hojas del
+ * borde rompen el contorno del volumen aun cuando el árbol ocupa pocos píxeles. */
+function ramaDeFresno() {
+  const r = azar(503);
+  return lienzo(256, 256, ctx => {
+    for (let i = -4; i <= 4; i++) {
+      const x = 128 + i * 23;
+      const y = 12 + i * i * 5 + r() * 32;
+      ctx.strokeStyle = C.vidrioCalido;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(128, 256);
+      ctx.quadraticCurveTo(128, 160, x, y);
+      ctx.stroke();
+      for (let j = 0; j < 28; j++) {
+        const t = 0.19 + 0.81 * r();
+        const lado = j % 2 ? 1 : -1;
+        const tono = Math.round(131 + 81 * t + r() * 43);
+        ctx.fillStyle = `rgb(${tono},${tono},${tono * 0.87})`;
+        ctx.beginPath();
+        ctx.ellipse(128 + (x - 128) * t * t + lado * (6 + r() * 12), 256 + (y - 256) * t, 8 + 10 * r(), 4 + 4 * r(), i * 0.09 - lado * (0.25 + r()), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  });
+}
+
 const Plaza = memo(function Plaza({ calidad }: { calidad: CalidadEscena }) {
   const piezas = useMemo(() => {
     const grupos = new Map<string, Caja[]>();
-    function pieza(color: string, p: Caja["p"], s: Caja["s"]) {
+    function pieza(color: string, p: Caja["p"], s: Caja["s"], giro?: THREE.Quaternion) {
       const cajas = grupos.get(color) ?? [];
-      cajas.push({ p, s });
+      cajas.push({ p, s, giro });
       grupos.set(color, cajas);
     }
     // Losas del paseo, juntas de granito, calle de doble mano y pasos peatonales.
@@ -1069,9 +1178,14 @@ const Plaza = memo(function Plaza({ calidad }: { calidad: CalidadEscena }) {
     for (let i = -18; i <= 18; i++) pieza(C.lineaPintura, [i * 5, 0.013, 42], [2.5, 0.012, 0.12]);
     for (const { x, z } of ARBOLES) {
       pieza(C.vidrioCalido, [x, 1.82, z], [0.19, 2.6, 0.19]);
+      for (let j = 0; j < 4; j++) {
+        const angulo = x + j * Math.PI / 2;
+        const rama = tramo([x, 1.68 + 0.13 * j, z], [x + Math.cos(angulo), 3.15, z + Math.sin(angulo)], 0.095);
+        pieza(C.vidrioCalido, rama.p, rama.s, rama.giro);
+      }
       if (z === 25.4) continue;
       pieza(C.granito, [x, 0.28, z], [1.8, 0.55, 1.8]);
-      pieza(C.follaje, [x, 0.65, z], [1.62, 0.32, 1.62]);
+      pieza(C.pasto, [x, 0.56, z], [1.62, 0.08, 1.62]);
       pieza(C.farol, [x, 0.15, z + 0.91], [1.45, 0.035, 0.015]);
     }
     for (const lado of [-1, 1]) {
@@ -1116,49 +1230,79 @@ const Plaza = memo(function Plaza({ calidad }: { calidad: CalidadEscena }) {
   }, []);
   useEffect(() => () => piezas.forEach(p => p.material.dispose()), [piezas]);
   const copas = useRef<THREE.InstancedMesh>(null);
-  const racimos = calidad === "baja" ? 5 : 13;
+  const ramas = useRef<THREE.InstancedMesh>(null);
+  const mapaRama = useMemo(ramaDeFresno, []);
+  useEffect(() => () => mapaRama.dispose(), [mapaRama]);
+  const racimos = calidad === "baja" ? 5 : 8;
+  const brotes = calidad === "baja" ? 14 : 27;
+  const setos = calidad === "baja" ? 6 : 12;
   const hojas = useMemo(() => {
-    const g = new THREE.IcosahedronGeometry(1, calidad === "baja" ? 1 : 2);
+    const g = new THREE.IcosahedronGeometry(1, 1);
     const p = g.getAttribute("position");
     const tonos = new THREE.BufferAttribute(new Float32Array(p.count * 3), 3);
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
       const n = Math.cos(x * 13 + Math.sin(y * 27) + z * 11);
       const f = 1 + n * 0.2;
-      const v = 0.69 + 0.34 * y + n * 0.33;
+      const v = 0.42 + 0.19 * y + n * 0.18;
       tonos.setXYZ(i, v * 1.3, v, v * 0.81);
       p.setXYZ(i, x * f, y * f, z * f);
     }
     g.setAttribute("color", tonos);
     return g;
-  }, [calidad]);
+  }, []);
   useEffect(() => () => hojas.dispose(), [hojas]);
   useLayoutEffect(() => {
     const arboles = copas.current;
-    if (!arboles) return;
-    let i = 0;
+    const fronda = ramas.current;
+    if (!arboles || !fronda) return;
+    let i = 0, j = 0;
     const r = azar(212);
+    const euler = new THREE.Euler(0, 0, 0, "YXZ");
+    const rebote = new THREE.Color(C.oroProfundo);
     for (const { x, z } of ARBOLES) {
-      const alto = 3.1 + r() * 0.8;
+      const alto = 3.22 + r() * 0.78;
+      const porte = 0.8 + r() * 0.36;
       for (let k = 0; k < racimos; k++) {
         const angulo = k * 2.4 + r() * 0.4;
-        const radio = k ? 0.5 + r() * 0.81 : 0;
-        const tamano = k ? 0.58 + r() * 0.55 : 1.24;
-        vP.set(x + Math.cos(angulo) * radio, alto + r() * 0.75 - radio * 0.66, z + Math.sin(angulo) * radio);
-        vS.set(tamano, tamano * (0.91 + r() * 0.55), tamano);
+        const radio = k ? (0.55 + r() * 0.5) * porte : 0;
+        const tamano = k ? 0.58 + r() * 0.29 : 1.02;
+        vP.set(x + Math.cos(angulo) * radio, alto + r() * 0.5 - radio * 0.55, z + Math.sin(angulo) * radio);
+        vS.set(tamano * porte, tamano * (0.83 + r() * 0.34), tamano * porte);
         arboles.setMatrixAt(i, m4.compose(vP, q.setFromAxisAngle(eje, angulo), vS));
-        arboles.setColorAt(i++, col.set(C.follaje).multiplyScalar(0.69 + 0.85 * r()));
+        i++;
+      }
+      // Los brotes externos recogen la luz fría. Abajo se aclaran las hojas
+      // por la luz de los bancos, sin agregar una luminaria por macetero.
+      for (let k = 0; k < brotes + setos; k++) {
+        const angulo = k * 2.4 + x;
+        const bajo = k >= brotes;
+        const t = k / brotes;
+        const radio = bajo ? 0.64 : porte * (1.28 - t * t) * (0.82 + r() * 0.27);
+        const y = bajo ? (z === 25.4 ? 1 : 0.76) : alto - 0.76 + 1.92 * t;
+        const largo = bajo ? 0.83 : 1.21 + r() * 0.82;
+        vP.set(x + Math.sin(angulo) * radio * (bajo && z === 25.4 ? 2 : 1), y, z + Math.cos(angulo) * radio * (bajo && z === 25.4 ? 0.5 : 1));
+        q.setFromEuler(euler.set(0.66 - r(), angulo + r(), (r() - 0.5) * 1.95));
+        fronda.setMatrixAt(j, m4.compose(vP, q, vS.set(largo, largo, 1)));
+        const brillo = bajo ? 1.75 : 0.73 + 1.7 * t + 0.7 * r();
+        fronda.setColorAt(j++, col.set(C.follaje).lerp(rebote, bajo ? 0.11 : 0.04 * r()).multiplyScalar(brillo));
       }
     }
-    arboles.instanceMatrix.needsUpdate = true;
-    if (arboles.instanceColor) arboles.instanceColor.needsUpdate = true;
-    arboles.computeBoundingSphere();
-  }, [racimos]);
+    for (const m of [arboles, fronda]) {
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      m.computeBoundingSphere();
+    }
+  }, [racimos, brotes, setos]);
   return (
     <group>
       {piezas.map(p => <Cajas key={p.color} items={p.items} material={p.material} />)}
       <instancedMesh ref={copas} args={[hojas, undefined, ARBOLES.length * racimos]} castShadow={calidad === "alta"}>
-        <meshStandardMaterial vertexColors roughness={0.95} />
+        <meshStandardMaterial color={C.follaje} vertexColors roughness={0.95} />
+      </instancedMesh>
+      <instancedMesh ref={ramas} args={[undefined, undefined, ARBOLES.length * (brotes + setos)]}>
+        <planeGeometry />
+        <meshStandardMaterial map={mapaRama} alphaTest={0.24} side={THREE.DoubleSide} roughness={0.92} />
       </instancedMesh>
     </group>
   );
@@ -1177,26 +1321,13 @@ function PersonaPlaza({ guia, visita, focoGuia, quieto, hablar }: Pick<CiudadPro
   useEffect(() => salir, [salir, visita]);
   const { scene } = useGLTF(`/modelos/oficina/${guia.modelo}.glb`, false, false);
   const { animations } = useGLTF("/modelos/oficina/animaciones.glb", false, false);
-  const { persona, materiales } = useMemo(() => {
-    const persona = clone(scene);
-    const materiales: THREE.Material[] = [];
-    const tonos: Record<string, string> = {
-      Skin: guia.piel, Shirt: guia.camisa, Hair: guia.pelo, Pants: C.perfil, Black: guia.id === "direccion" ? C.bronce : guia.id === "operaciones" ? C.hormigon : C.vidrioFrio, Face: C.negro,
-    };
-    persona.traverse(o => {
-      if (!(o instanceof THREE.Mesh)) return;
-      const vestir = (m: THREE.MeshStandardMaterial) => {
-        const copia = m.clone();
-        if (tonos[m.name]) copia.color.set(tonos[m.name]);
-        copia.roughness = 0.8;
-        materiales.push(copia);
-        return copia;
-      };
-      o.material = Array.isArray(o.material) ? o.material.map(vestir) : vestir(o.material);
-    });
-    return { persona, materiales };
-  }, [scene, guia]);
-  useEffect(() => () => materiales.forEach(m => m.dispose()), [materiales]);
+  const { modelo: persona, liberar } = useMemo(() => vestirPersona(scene, {
+    ...guia,
+    saco: guia.id === "direccion" ? C.bronce : guia.id === "operaciones" ? C.hormigonClaro : C.vidrioTorre,
+    pantalon: C.perfil,
+    anteojos: guia.id === "recepcion",
+  }, true), [scene, guia]);
+  useEffect(() => liberar, [liberar]);
   const mixer = useMemo(() => new THREE.AnimationMixer(persona), [persona]);
   const grupo = useRef<THREE.Group>(null);
   const activo = guia === visita;
@@ -1397,18 +1528,24 @@ export default function Ciudad({ visita, focoGuia, hablar, calidad, reducido, pa
     // de menor escala aparente, no compiten con el cartel ni lo tapan al girar.
     const torres = torresDeEnfrente().map(b => ({
       ...b,
-      alto: b.alto * (b.x < 115 ? 0.3 : 0.58),
+      alto: b.alto * (b.x < 115 ? 0.28 : 0.36 + 0.085 * (b.semilla % 3)),
+      ancho: b.ancho * 0.84,
     }));
     // La otra margen del dique se recorta debajo de la luna.
     for (let x = -176; x < 10; x += 16 + r() * 8) {
-      torres.push({ x, z: ORILLA_NORTE - 18 - r() * 35, ancho: 9 + r() * 9, alto: 12 + r() * 21, fondo: 16, semilla: x, tipo: r() > 0.6 ? 1 : 0 });
+      const valle = THREE.MathUtils.smoothstep(Math.abs(x + 53), 8, 55);
+      torres.push({ x, z: ORILLA_NORTE - 18 - r() * 35, ancho: 9 + r() * 7, alto: 7 + r() * 6 + valle * 15, fondo: 16, semilla: x, tipo: r() > 0.6 ? 1 : 0 });
     }
     for (let x = -185; x < 240; x += 8 + r() * 2) {
       torres.push({ x, z: ORILLA_NORTE - 9, ancho: 8, alto: 3 + r() * 5, fondo: 12, semilla: x, tipo: r() > 0.55 ? 1 : 0 });
     }
     // Segunda línea compacta de edificios que disuelve el horizonte en la bruma.
-    for (let x = -240; x < 410; x += 9 + r() * 4) {
-      torres.push({ x, z: ORILLA_NORTE - 93 - r() * 19, ancho: 12 + r() * 8, alto: 24 + r() * 30, fondo: 15, semilla: x, tipo: r() > 0.38 ? 1 : 0 });
+    for (let x = -240; x < 490; x += 12 + r() * 6) {
+      const valle = THREE.MathUtils.smoothstep(Math.abs(x + 56), 9, 65);
+      torres.push({ x, z: ORILLA_NORTE - 93 - r() * 19, ancho: 10 + r() * 7, alto: 13 + r() * (8 + valle * 25), fondo: 15, semilla: x, tipo: r() > 0.38 ? 1 : 0 });
+    }
+    for (let x = 279; x < 368; x += 19 + r() * 5) {
+      torres.push({ x, z: ORILLA_NORTE - 18 - r() * 19, ancho: 16, alto: 19 + r() * 34, fondo: 18, semilla: x, tipo: r() > 0.6 ? 1 : 0 });
     }
     return torres;
   }, []);
@@ -1426,7 +1563,7 @@ export default function Ciudad({ visita, focoGuia, hablar, calidad, reducido, pa
   }, []);
   const coloresEnfrente = useMemo(() => [C.vidrioFrio, C.vidrioCalido, C.hormigon], []);
   const coloresAtras = useMemo(() => [C.hormigon, C.vidrioCalido, C.hormigonClaro], []);
-  const opEnfrente = useMemo<OpcionesVentanas>(() => ({ base: C.vidrioFrio, encendidas: 0.27, intensidad: 0.34, celda: [2.4, 3.6] }), []);
+  const opEnfrente = useMemo<OpcionesVentanas>(() => ({ base: C.vidrioFrio, encendidas: 0.35, intensidad: 0.45, celda: [1.96, 3.32] }), []);
   const opAtras = useMemo<OpcionesVentanas>(() => ({ base: C.hormigon, encendidas: 0.16, intensidad: 0.14, celda: [3, 3.2] }), []);
   // Reflejos en el agua: bajo cada torre de enfrente (fríos y cálidos), los faroles y la Torre.
   const reflejos = useMemo(() => {
@@ -1484,7 +1621,7 @@ export default function Ciudad({ visita, focoGuia, hablar, calidad, reducido, pa
     const antes = { env: scene.environment, fog: scene.fog, int: scene.environmentIntensity };
     scene.environment = env.texture;
     scene.environmentIntensity = 0.38;
-    scene.fog = new THREE.Fog(C.vidrioTorre, 98, 416);
+    scene.fog = new THREE.Fog(C.vidrioTorre, 91, 331);
     return () => {
       scene.environment = antes.env;
       scene.environmentIntensity = antes.int;
@@ -1515,7 +1652,7 @@ export default function Ciudad({ visita, focoGuia, hablar, calidad, reducido, pa
       </mesh>
       <Bloques bloques={enfrente} opciones={opEnfrente} colores={coloresEnfrente} />
       {!!atras.length && <Bloques bloques={atras} opciones={opAtras} colores={coloresAtras} />}
-      <Puerto />
+      <Puerto perfil={enfrente} />
       <Plaza calidad={calidad} />
       <Suspense fallback={null}>
         {GUIAS.map(guia => <PersonaPlaza key={guia.id} guia={guia} visita={visita} focoGuia={focoGuia} quieto={reducido || pausado} hablar={hablar} />)}
