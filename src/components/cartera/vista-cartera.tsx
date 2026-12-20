@@ -104,7 +104,8 @@ export async function PaginaCartera({ vista, searchParams }: { vista: VistaCarte
       {/* 13/11: el marco se pinta enseguida; la lista llega apenas está. */}
       <Suspense
         fallback={
-          <div role="status" aria-label="Cargando" className="mx-auto max-w-6xl space-y-6">
+          <div role="status" className="mx-auto max-w-6xl space-y-6">
+            <span className="sr-only">Cargando…</span>
             <h1 className="text-2xl font-semibold text-slate-950">{VISTAS_CARTERA[vista].titulo}</h1>
             <div className="flex flex-wrap gap-2">
               {[32, 40, 36, 28].map((w, i) => (
@@ -217,7 +218,9 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
         {vista === "conversaciones" ? (
           // Vuelta 6: bento de colores (cajas que entran creciendo) con las cifras reales de los chats.
           <BentoColor className="cc-bento-color" etiqueta="Chats en un vistazo">
-            <CeldaColor color="violeta" etiqueta="Esperando respuesta" area="vv-c-grande" orden={0} como="section">
+            {/* Sin «Responder ahora», la cifra sale de las listas de abajo (o no se pudo contar la cola de Hoy):
+                el enlace lleva a la lista que más gente tiene, no a una cola vacía. */}
+            <CeldaColor color="violeta" etiqueta="Esperando respuesta" area="vv-c-grande" orden={0} como="section" href={!lectura.responder && esperan > 0 ? `${ruta}?perfil=${slug}&grupo=${(conteos.piden ?? 0) > (conteos.escribieron ?? 0) ? "piden" : "escribieron"}` : undefined}>
               <div className="cc-ring">
                 <Anillo valor={esperan} meta={Math.max(totalActivos, esperan, 1)} rubro={slug} tamano="grande" unidad="personas esperando respuesta" nombre="Esperando respuesta" />
                 <div className="cc-ring__texto">
@@ -338,7 +341,13 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
               ) : null}
             </div>
             {error ? (
-              <p className="rounded-xl bg-red-50 p-4 text-sm text-red-800">No se pudo leer este grupo ({error}). No es «cero»: volvé a intentar.</p>
+              <div role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800">
+                <p>No se pudo leer este grupo. No es «cero»: probá de nuevo.</p>
+                <Link prefetch={false} href={aqui} className={`${clasesBoton("secundario")} mt-3`}>
+                  Reintentar
+                </Link>
+                <p className="solo-avanzado mt-2 text-xs">Detalle técnico: {error}</p>
+              </div>
             ) : fichas.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
                 <p className="text-base font-semibold text-slate-900">Nada en «{g.titulo}» por ahora</p>
@@ -359,7 +368,7 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
           <section aria-labelledby="conv-semana" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             {/* 12/11: las cifras van después del trabajo, no antes. */}
             <h2 id="conv-semana" className="text-base font-semibold text-slate-950">Esta semana</h2>
-            <p className="text-xs text-slate-500">Desde el lunes</p>
+            <p className="text-xs text-slate-500">Desde el lunes · son totales de la semana, sin lista aparte</p>
             <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
               {[
                 ["Personas que escribieron", semana?.semana.respuestas],
@@ -377,20 +386,30 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
               <summary className="font-medium text-slate-800">Historial completo</summary>
               <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {[
-                  ["Oportunidades", historico?.oportunidades],
-                  ["Contactados sin respuesta", historico?.contacto.contactado_sin_respuesta],
-                  ["Respondieron", historico?.contacto.respondio],
-                  ["En conversación", historico?.captacion.en_conversacion],
-                  ["Captados", historico?.captacion.captado],
-                  ["Derivados", historico?.derivacion.derivado],
-                  ["Perdidos", historico?.captacion.perdido],
-                  ["Detenidos", historico?.detenidos],
-                  ["Mensajes enviados", historico?.mensajes.enviados],
-                  ["Mensajes recibidos", historico?.mensajes.recibidos],
-                ].map(([l, n]) => (
+                  ["Oportunidades", historico?.oportunidades, "oportunidades"],
+                  ["Contactados sin respuesta", historico?.contacto.contactado_sin_respuesta, "contactado_sin_respuesta"],
+                  ["Respondieron", historico?.contacto.respondio, "respondio"],
+                  ["En conversación", historico?.captacion.en_conversacion, "en_conversacion"],
+                  ["Captados", historico?.captacion.captado, "captado"],
+                  ["Derivados", historico?.derivacion.derivado, "derivado"],
+                  ["Perdidos", historico?.captacion.perdido, "perdido"],
+                  // «Detenidos» se cuenta por contacto (tabla de detenciones) y la lista «detencion_reciente» por
+                  // oportunidad: darían otra cifra, así que no lleva enlace. Los mensajes tampoco tienen lista de personas.
+                  ["Detenidos", historico?.detenidos, null],
+                  ["Mensajes enviados", historico?.mensajes.enviados, null],
+                  ["Mensajes recibidos", historico?.mensajes.recibidos, null],
+                ].map(([l, n, clave]) => (
                   <div key={String(l)}>
                     <dt className="text-xs text-slate-600">{l as string}</dt>
-                    <dd className="text-lg font-semibold tabular-nums text-slate-950">{cifra(n as number | null | undefined)}</dd>
+                    <dd className="text-lg font-semibold tabular-nums text-slate-950">
+                      {clave ? (
+                        <Link prefetch={false} href={enlaceIndicador(slug, clave as string, aqui)} className="tactil inline-flex items-center underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
+                          {cifra(n as number | null | undefined)}
+                        </Link>
+                      ) : (
+                        cifra(n as number | null | undefined)
+                      )}
+                    </dd>
                   </div>
                 ))}
               </dl>

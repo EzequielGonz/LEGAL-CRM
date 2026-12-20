@@ -202,7 +202,7 @@ export function ConversationThread({
       // El mensaje salió por WhatsApp pero no se pudo guardar: se trata como enviado (no reintentar).
       const enviadoSinRegistro = data.code === "enviado_sin_registro";
       if (!res.ok && !enviadoSinRegistro) {
-        setSendError(data.error ?? "No se pudo enviar el mensaje.");
+        setSendError(data.error ?? "No se pudo enviar. Revisá la conexión y probá de nuevo; si ya salió, no lo mandes dos veces.");
         // El chat se toma antes de enviar: aunque el envío falle, la IA ya quedó apagada.
         if (res.status === 502 && !String(data.error ?? "").startsWith("No se pudo pausar")) setAiOn(false);
         return;
@@ -216,6 +216,8 @@ export function ConversationThread({
       await traerNuevos();
       // Después de enviar vienen los «Entregado / Leído»: el sondeo vuelve al ritmo rápido.
       despertarSondeo();
+    } catch {
+      setSendError("No se pudo enviar. Revisá la conexión y probá de nuevo; si ya salió, no lo mandes dos veces.");
     } finally {
       setSending(false);
     }
@@ -235,11 +237,26 @@ export function ConversationThread({
   async function toggleAi() {
     const next = !aiOn;
     setAiOn(next);
-    await fetch(`/api/conversations/${conversationId}/toggle-ai`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ai_enabled: next }),
-    });
+    setSendError(null);
+    let res: Response;
+    try {
+      res = await fetch(`/api/conversations/${conversationId}/toggle-ai`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ai_enabled: next }),
+      });
+    } catch {
+      // Se cortó la conexión: no se sabe si el servidor llegó a cambiarlo. Se lee el estado real del bot.
+      setAiOn(!next);
+      setSendError("No se pudo confirmar el cambio del agente. Revisá la conexión y probá de nuevo.");
+      void leerEstadoBot();
+      return;
+    }
+    if (!res.ok) {
+      // El servidor respondió que no lo cambió: el casillero vuelve a como estaba y se avisa qué hacer.
+      setAiOn(!next);
+      setSendError("No se pudo cambiar el agente. Probá de nuevo.");
+    }
   }
 
   const visibles = messages.filter((m) => !m.duplicate_of);
@@ -314,7 +331,7 @@ export function ConversationThread({
                 {m.direction === "entrante" && m.message_type && MEDIA_TYPES.has(m.message_type) && (
                   <div className="mt-1.5 space-y-1">
                     {m.message_type === "audio" && (
-                      <audio controls preload="none" className="max-w-full" src={`/api/adjuntos/mensaje/${m.id}`} />
+                      <audio controls preload="none" className="max-w-full" aria-label={`Audio de ${contact.full_name ?? "la persona"}`} src={`/api/adjuntos/mensaje/${m.id}`} />
                     )}
                     {m.message_type === "audio" && (
                       <AudioTexto messageId={m.id} audio={m} onCambio={(a) => setMessages((prev) => mergeAudios(prev, [{ id: m.id, ...a }]))} />
@@ -346,6 +363,7 @@ export function ConversationThread({
                 {m.direction === "saliente" && m.delivery_status === "fallido" && (
                   <p className="mt-2 rounded-lg border border-[var(--e-error)] bg-[var(--e-superficie)] px-3 py-2 text-xs text-[var(--e-texto)]">
                     <strong className="font-semibold text-[var(--e-error)]">{lineaError(m.delivery_error)}.</strong> {explicarError(m.delivery_error).porque}
+                    <span className="mt-1 block"><strong className="font-semibold">Qué hacer:</strong> {explicarError(m.delivery_error).queHacer}</span>
                   </p>
                 )}
               </div>
@@ -354,7 +372,8 @@ export function ConversationThread({
             );
           })}
           {sending && (
-            <div className="flex justify-end" role="status" aria-label="Enviando mensaje">
+            <div className="flex justify-end" role="status">
+              <span className="sr-only">Enviando mensaje…</span>
               <div className="cc-burbuja cc-burbuja--admin cc-escribiendo rounded-xl rounded-br-sm px-4 py-3" aria-hidden="true">
                 <i /><i /><i />
               </div>

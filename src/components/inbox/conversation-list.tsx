@@ -290,7 +290,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
               ? "1 persona espera respuesta y no tiene chat."
               : `${sinChat.toLocaleString("es-AR")} personas esperan respuesta y no tienen chat.`}{" "}
             <Link prefetch={false} href={enlaceEsperan(perfil, lista)} className="inline-flex min-h-11 items-center font-medium text-[var(--e-oro-texto)] underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
-              Ver la lista completa
+              Ver a quiénes responder
             </Link>
           </p>
         ) : null}
