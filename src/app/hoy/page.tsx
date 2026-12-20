@@ -60,9 +60,9 @@ async function CuerpoHoy({ slug, rubroId, searchParams, saludo }: { slug: SlugPe
 
       {slug === "marketing" ? <CircuitosMarketing /> : null}
 
-      <p className="text-sm text-slate-600">
+      <p className="text-sm text-[var(--e-texto-2)]">
         Los números de la semana y del mes, con de dónde vino cada persona, están en{" "}
-        <Link prefetch={false} href={`/resultados?perfil=${slug}`} className="font-medium text-slate-900 underline underline-offset-2">
+        <Link prefetch={false} href={`/resultados?perfil=${slug}`} className="tactil inline-flex items-center font-medium text-[var(--e-texto)] underline underline-offset-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
           Resultados
         </Link>
         .

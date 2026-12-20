@@ -218,8 +218,8 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
       {/* Descartes: se reconocen y no se mezclan con el trabajo. */}
       {descartes.length > 0 && (
         <div className="d-tarjeta flex-row flex-wrap items-center justify-between gap-3">
-          <p className="min-w-0 text-sm text-slate-700">
-            <span className="font-semibold text-slate-950">
+          <p className="min-w-0 text-sm text-[var(--e-texto-2)]">
+            <span className="font-semibold text-[var(--e-texto)]">
               {descartes.length} {descartes.length === 1 ? "respondió" : "respondieron"} que no {descartes.length === 1 ? "sigue" : "siguen"}
             </span>{" "}
             ({resumenDescartes}). No {descartes.length === 1 ? "cuenta" : "cuentan"} entre los que esperan respuesta.
@@ -230,26 +230,26 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
 
       {elegido && (
         <div id="hoy-lista" className="d-tarjeta d-tarjeta--sin-relleno scroll-mt-24">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5">
-            <p className="text-sm font-semibold text-slate-950">
-              {infoGrupo!.titulo} <span className="ml-1 tabular-nums text-slate-500">{personas.conteos[elegido] ?? "—"}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--e-borde)] px-4 py-3">
+            <p className="text-sm font-semibold text-[var(--e-texto)]">
+              {infoGrupo!.titulo} <span className="ml-1 tabular-nums text-[var(--e-texto-3)]">{personas.conteos[elegido] ?? "—"}</span>
             </p>
-            <Link prefetch={false} href={aqui} className="text-sm font-medium text-slate-700 underline underline-offset-2">
+            <Link prefetch={false} href={aqui} className="tactil inline-flex items-center rounded-lg text-sm font-medium text-[var(--e-texto-2)] underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
               Cerrar la lista
             </Link>
           </div>
           {filas.length === 0 ? (
             <Vacio titulo="Nada en este grupo por ahora" texto="Cuando alguien entre en este grupo, aparece acá." />
           ) : (
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-[var(--e-borde)]">
               {filas.map((f, i) => (
-                <li key={`${f.conversationId ?? f.contactId ?? i}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+                <li key={`${f.conversationId ?? f.contactId ?? i}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
                   <span aria-hidden="true" className="avatar-ficha grid h-9 w-9 shrink-0 place-items-center rounded-full text-xs font-semibold">
                     {iniciales(f.nombre)}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-slate-950">{f.nombre ?? "Sin nombre"}</p>
-                    <p className="truncate text-sm text-slate-500">
+                    <p className="truncate text-sm font-semibold text-[var(--e-texto)]">{f.nombre ?? "Sin nombre"}</p>
+                    <p className="truncate text-sm text-[var(--e-texto-3)]">
                       {motivoLegible(f.motivo)}
                       {f.at ? ` · ${cuandoCorto(f.at)}` : ""}
                     </p>
@@ -275,15 +275,15 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
 
       {bot.length > 0 && (
         <div className="d-tarjeta">
-          <p className="flex items-center gap-2 text-sm font-semibold text-slate-950">
+          <p className="flex items-center gap-2 text-sm font-semibold text-[var(--e-texto)]">
             <Luz estado="ok" late />
             Qué está haciendo el bot
           </p>
-          <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-700">
+          <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-2 text-sm text-[var(--e-texto-2)]">
             {bot.map((d) => (
               <li key={d.texto} className="min-w-0">
-                <Link prefetch={false} href={d.href} className="tactil inline-flex max-w-full items-baseline gap-1.5 underline-offset-2 hover:underline">
-                  <span className="font-semibold tabular-nums text-slate-950">
+                <Link prefetch={false} href={d.href} className="tactil inline-flex max-w-full items-baseline gap-1.5 rounded-lg underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
+                  <span className="font-semibold tabular-nums text-[var(--e-texto)]">
                     {(d.n ?? 0).toLocaleString("es-AR")}
                     {d.de != null ? ` de ${d.de.toLocaleString("es-AR")}` : ""}
                   </span>
