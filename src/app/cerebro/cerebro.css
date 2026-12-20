@@ -590,8 +590,9 @@
 @keyframes cz-ed-pulso { from { transform: scale(1); opacity: 0.9; } to { transform: scale(2.1); opacity: 0; } }
 @keyframes cz-ed-latido { 50% { transform: scale(1.12); } }
 
-.cz-ed-volver { position: absolute; z-index: 6; top: 14px; left: 14px; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px 0 14px; border-radius: 999px; border: 1px solid #ffffff26; background: rgba(15, 13, 22, 0.78); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: #f6efe2; font: 600 0.86rem/1 var(--cz-f), system-ui, sans-serif; cursor: pointer; box-shadow: 0 10px 30px -12px #000; }
+.cz-ed-volver { position: absolute; z-index: 6; top: 14px; left: 14px; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px 0 14px; border-radius: 999px; border: 1px solid #ffffff26; background: rgba(15, 13, 22, 0.78); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: #f6efe2; font: 600 0.86rem/1 var(--cz-f), system-ui, sans-serif; cursor: pointer; box-shadow: 0 10px 30px -12px #000; transition: border-color 150ms ease-out, transform 150ms ease-out; }
 .cz-ed-volver:hover { border-color: var(--oro); transform: translateX(-2px); }
+@media (prefers-reduced-motion: reduce) { .cz-ed-volver:hover { transform: none; } }
 .cz-ed-volver:focus-visible, .cz-ed-panel button:focus-visible, .cz-ed-ajustes summary:focus-visible, .cz-ed-ajustes button:focus-visible { outline: 2px solid var(--oro); outline-offset: 2px; }
 .cz-ed-escena[data-sala]:not([data-sala="edificio"]) .cz-ed-panel { top: 70px; max-height: calc(100% - 86px); }
 

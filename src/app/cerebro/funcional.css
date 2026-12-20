@@ -182,8 +182,8 @@
   display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; padding: 2px 10px; border-radius: 999px;
   border: 1px solid var(--e-aro); color: var(--e-oro-texto); font-size: 0.75rem; font-weight: 600; white-space: nowrap;
 }
-.czf-vivo__luz { width: 7px; height: 7px; border-radius: 50%; background: rgb(var(--d-ok)); box-shadow: 0 0 0 3px rgb(var(--d-ok) / 0.2); animation: czfLatido 2.4s ease-in-out infinite; }
-@keyframes czfLatido { 50% { box-shadow: 0 0 0 6px rgb(var(--d-ok) / 0.05); } }
+/* Revisión ola 1 (20/12): el punto queda quieto; la guía no deja nada que lata mientras se lee (§5). */
+.czf-vivo__luz { width: 7px; height: 7px; border-radius: 50%; background: rgb(var(--d-ok)); box-shadow: 0 0 0 3px rgb(var(--d-ok) / 0.2); }
 
 .czf-tit-bloque { display: grid; gap: 2px; min-width: 0; }
 .czf-ayuda { color: var(--pc-t2); font-size: 0.875rem; line-height: 1.45; }
