@@ -7,6 +7,7 @@ actualizado: 2026-12-20
 
 **20/12 05:45 AR — plan rector confirmado (orden 33). Ejecutando ola 0.** Empresa de agentes: sigue. Vendedores: propuestas sobre objeciones, calidez y entendimiento, a la columna de decisiones (orden 32: no se toca el bot). Rama `claude/laughing-gates-d39826` (PR 118).
 - Ola 0 hecha: migraciones 0709/0711/0712 aplicadas, 0717 sin aplicar; `WHATSAPP_MARKETING_APP_SECRET` no está en Vercel; los 5 modelos de Codex responden (astra, 6.2-sol, luna, terra, 6.2-astra). DUENO.md y orden 20 al día.
+- **09:10 AR — sesión nueva** (pedido del dueño: Opus 5.5, esfuerzo alto, ultracode, muchos subagentes). Retomar con `cerebro/traspaso-sesion-2026-12-20-b.md` (manda sobre el checkpoint). Los workflows se cortaron por el límite a ~11:30 UTC: 5 pantallas, la capa única y 7 revisores quedaron a medias (ramas WIP subidas).
 - **Checkpoint 06:10 AR:** Claude frena hasta las 09:05 AR (pedido del dueño); siguen corriendo los workflows y Codex. Retomar con `cerebro/checkpoint-2026-12-20-0610.md`.
 - **Orden 34 (20/12 05:54):** la ola 1 pasa a tener al frente la mejora visual completa de TODAS las pantallas y la capa única. Lanzado: guía 1.0a (Opus) y 10 pantallas en paralelo (Sonnet) con revisor Opus cada una, en ramas `ola1/visual-*`, sobre la capa única (`ola1/una-capa`).
 - Propuestas para los vendedores listas: 30 (Jurídico 8, Coberturas 7, Autos 7, Marketing 8) en `cerebro/propuestas-vendedores-2026-12-20.md`; van a la columna de decisiones cuando exista la tabla (0718). Nada aplicado (orden 32).
