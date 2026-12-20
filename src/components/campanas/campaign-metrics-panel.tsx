@@ -73,9 +73,9 @@ export function CampaignMetricsPanel({
   ].filter(Boolean);
   if (rubro && !compact) {
     const pctEntero = (n: number, d: number) => (d > 0 ? Math.min(100, Math.round((n / d) * 100)) : 0);
-    const chico = (titulo: string, detalle: string, valor: number, meta: number, unidad: string, retraso: number) => (
+    const chico = (titulo: string, detalle: string, valor: number, meta: number, unidad: string) => (
       <div className="cc-ring cc-ring--col" key={titulo}>
-        <Anillo valor={valor} meta={Math.max(meta, valor, 1)} rubro={rubro} tamano="chico" nombre={titulo} unidad={unidad} retrasoMs={retraso} />
+        <Anillo animar={false} valor={valor} meta={Math.max(meta, valor, 1)} rubro={rubro} tamano="chico" nombre={titulo} unidad={unidad} />
         <div className="cc-ring__texto">
           <p className="cc-ring__titulo" style={{ fontSize: "0.95rem" }}>{titulo}</p>
           <p className="cc-ring__detalle">{detalle}</p>
@@ -84,19 +84,19 @@ export function CampaignMetricsPanel({
     );
     return (
       <div className="cc">
-        <Tarjeta relieve rubro={rubro} aparecer={0}>
+        <Tarjeta relieve rubro={rubro}>
           <div className="cc-anillos">
             <div className="cc-ring cc-ring--col">
-              <Anillo valor={pctEntero(m.personas_responden, m.enviados)} rubro={rubro} tamano="grande" sufijo="%" nombre="Tasa de respuesta" unidad={`${m.personas_responden} de ${m.enviados} con envío respondieron`} />
+              <Anillo animar={false} valor={pctEntero(m.personas_responden, m.enviados)} rubro={rubro} tamano="grande" sufijo="%" nombre="Tasa de respuesta" unidad={`${m.personas_responden} de ${m.enviados} con envío respondieron`} />
               <div className="cc-ring__texto">
                 <h2 className="cc-ring__titulo">Tasa de respuesta</h2>
                 <p className="cc-ring__detalle">{m.personas_responden} de {m.enviados} con envío</p>
               </div>
             </div>
             <div className="cc-anillos__chicos">
-              {chico("Con envío", `de ${m.prospectos.toLocaleString("es-AR")}`, m.enviados, m.prospectos, `de ${m.prospectos} destinatarios`, 80)}
-              {chico("Cierres", `de ${m.personas_responden.toLocaleString("es-AR")} que respondieron`, m.cierres, m.personas_responden, `de ${m.personas_responden} que respondieron`, 160)}
-              {chico("Pendientes", "todavía sin enviar", m.pendientes, m.prospectos, `de ${m.prospectos} destinatarios`, 240)}
+              {chico("Con envío", `de ${m.prospectos.toLocaleString("es-AR")}`, m.enviados, m.prospectos, `de ${m.prospectos} destinatarios`)}
+              {chico("Cierres", `de ${m.personas_responden.toLocaleString("es-AR")} que respondieron`, m.cierres, m.personas_responden, `de ${m.personas_responden} que respondieron`)}
+              {chico("Pendientes", "todavía sin enviar", m.pendientes, m.prospectos, `de ${m.prospectos} destinatarios`)}
             </div>
           </div>
           <VerMas cerrado="Ver todas las cifras" abierto="Ocultar las cifras">

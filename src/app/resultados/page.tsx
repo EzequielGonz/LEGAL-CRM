@@ -104,7 +104,7 @@ export default async function Pagina(
             </Link>{" "}
             / Resultados
           </p>
-          <h1 className="mt-1">
+          <h1 className="res-titulo mt-1">
             {vista.titulo} · {per.titulo.toLowerCase()}
           </h1>
           <p className="mt-1 text-sm text-[var(--e-texto-2)]">
@@ -120,7 +120,7 @@ export default async function Pagina(
               key={p.clave}
               href={href(ver, p.clave)}
               aria-current={p.clave === periodo ? "page" : undefined}
-              className={`tactil inline-flex items-center rounded-full border px-4 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)] ${p.clave === periodo ? "border-[var(--e-aro)] bg-[var(--e-oro-suave)] text-[var(--e-oro-texto)]" : "border-[var(--e-borde)] bg-[var(--e-superficie)] text-[var(--e-texto-2)] hover:bg-[var(--e-superficie-2)]"}`}
+              className={`tactil inline-flex items-center rounded-full border px-4 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)] ${p.clave === periodo ? "border-[var(--e-aro-fuerte)] bg-[var(--e-oro-suave)] font-semibold text-[var(--e-oro-texto)]" : "border-[var(--e-borde)] bg-[var(--e-superficie)] text-[var(--e-texto-2)] hover:bg-[var(--e-superficie-2)]"}`}
             >
               {p.titulo}
             </Link>
@@ -155,7 +155,7 @@ export default async function Pagina(
                 <li key={o.nombre} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1">
                   <span title={o.nombre} className="truncate text-sm text-[var(--e-texto)]">{o.nombre}</span>
                   <span className="text-sm font-semibold tabular-nums text-[var(--e-texto)]">{o.cantidad.toLocaleString("es-AR")}</span>
-                  <span aria-hidden="true" className="col-span-2 h-1.5 overflow-hidden rounded-full bg-[var(--e-superficie-3)]">
+                  <span aria-hidden="true" className="col-span-2 h-2 overflow-hidden rounded-full bg-[var(--e-superficie-3)]">
                     <span className="block h-full rounded-full bg-[var(--e-oro)]" style={{ width: `${mayor ? Math.max(3, Math.round((o.cantidad / mayor) * 100)) : 0}%` }} />
                   </span>
                 </li>
@@ -190,11 +190,11 @@ export default async function Pagina(
           ) : (
             <ul className="divide-y divide-[var(--e-borde)]">
               {r.filas.map((f) => (
-                <li key={f.clave} className="flex flex-wrap items-start gap-x-4 gap-y-3 px-4 py-4 sm:px-6">
+                <li key={f.clave} className="flex flex-wrap items-start gap-x-4 gap-y-2 p-4">
                   <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--e-superficie-2)] text-sm font-semibold text-[var(--e-texto-2)]">
                     {iniciales(f.nombre)}
                   </span>
-                  <div className="min-w-0 flex-1 basis-64">
+                  <div className="min-w-0 flex-1 basis-40">
                     <p className="flex flex-wrap items-baseline gap-x-2">
                       <span className="text-base font-semibold text-[var(--e-texto)] [overflow-wrap:anywhere]">{f.nombre ?? "Sin nombre"}</span>
                       {f.telefono ? <span className="text-sm tabular-nums text-[var(--e-texto-3)]">{f.telefono}</span> : null}
@@ -208,9 +208,9 @@ export default async function Pagina(
                     </p>
                     {f.detalle ? <p className="mt-1 text-sm text-[var(--e-texto-2)] [overflow-wrap:anywhere]">{f.detalle}</p> : null}
                   </div>
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="res-acciones flex flex-wrap items-center gap-2">
                     {f.contactId ? (
-                      <Boton href={conVolver(`/ficha/${f.contactId}`, aqui)} prefetch={false} variante="primario" tamano="sm">
+                      <Boton href={conVolver(`/ficha/${f.contactId}`, aqui)} prefetch={false} variante="secundario">
                         Abrir ficha
                       </Boton>
                     ) : null}

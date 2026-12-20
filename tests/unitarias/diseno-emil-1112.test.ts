@@ -118,7 +118,7 @@ test("#8 Chats en el celular: avisos de un renglón, flecha sin tapar texto y fi
   assert.match(leer("src/components/salud/barra-salud.tsx"), /className="barra-salud-detalle"/);
   assert.match(leer("src/components/acceso/aviso-codigo-anterior.tsx"), /className="aviso-largo"/);
   const chats = leer("src/app/chats-campanas.css");
-  assert.match(chats, /@media \(max-width: 640px\) \{\n  \.cc-filtros \{ display: flex;[^}]*overflow-x: auto/);
+  assert.match(chats, /@media \(max-width: 640px\) \{\r?\n  \.cc-filtros \{ display: flex;[^}]*overflow-x: auto/);
 });
 
 test("#9 fondo quieto: sin manchas animadas infinitas en el marco ni en el contenido", () => {

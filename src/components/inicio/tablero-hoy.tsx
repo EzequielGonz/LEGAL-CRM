@@ -267,21 +267,21 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
                   <span aria-hidden="true" className="avatar-ficha grid h-9 w-9 shrink-0 place-items-center rounded-full text-xs font-semibold">
                     {iniciales(f.nombre)}
                   </span>
-                  <div className="min-w-0 flex-1">
-                    <p title={f.nombre ?? "Sin nombre"} className="truncate text-sm font-semibold text-[var(--e-texto)]">{f.nombre ?? "Sin nombre"}</p>
-                    <p title={`${motivoLegible(f.motivo)}${f.at ? ` · ${cuandoCorto(f.at)}` : ""}`} className="truncate text-sm text-[var(--e-texto-3)]">
+                  <div className="min-w-0 flex-1 basis-40">
+                    <p title={f.nombre ?? "Sin nombre"} className="break-words text-sm font-semibold text-[var(--e-texto)]">{f.nombre ?? "Sin nombre"}</p>
+                    <p title={`${motivoLegible(f.motivo)}${f.at ? ` · ${cuandoCorto(f.at)}` : ""}`} className="break-words text-sm text-[var(--e-texto-3)]">
                       {motivoLegible(f.motivo)}
                       {f.at ? ` · ${cuandoCorto(f.at)}` : ""}
                     </p>
                   </div>
-                  <div className="flex shrink-0 gap-2">
+                  <div className="flex flex-wrap gap-2">
                     {f.conversationId && (
-                      <Link prefetch={false} href={conVolver(enlaceConversacion(slug, f.conversationId), aqui)} className="btn-gold-sm tactil">
+                      <Link prefetch={false} href={conVolver(enlaceConversacion(slug, f.conversationId), aqui)} className="pm-boton pm-boton--secundario tactil">
                         Abrir chat
                       </Link>
                     )}
                     {f.contactId && (
-                      <Link prefetch={false} href={conVolver(`/ficha/${f.contactId}`, aqui)} className="btn-suave-sm tactil">
+                      <Link prefetch={false} href={conVolver(`/ficha/${f.contactId}`, aqui)} className="tactil inline-flex items-center text-[var(--e-oro-texto)] underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
                         Ficha
                       </Link>
                     )}

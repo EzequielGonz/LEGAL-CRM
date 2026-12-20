@@ -12,7 +12,7 @@ const TOPES = {
   coloresSueltos: 484, // #rrggbb dentro de .tsx (12/12: 518 → 489; 20/12: 484, lo que dejaron las pantallas de la ola 1)
   outlineNone: 5, // outline: none / 0 en las hojas de estilo
   familiasDeLetra: 6, // declaraciones font-family distintas (12/12: 16 → 6)
-  importantes: 234, // !important en las hojas de estilo (12/12: 319 → 241; 20/12, una sola capa: 241 → 234)
+  importantes: 219, // !important en las hojas de estilo (12/12: 319 → 241; 20/12, una sola capa: 241 → 234; ola 2: 219)
   coloresSueltosCss: 284, // #rgb/#rrggbb fuera de comentarios en las hojas de src/app (20/12, una sola capa: 312 → 284)
   hojasGlobales: 1, // hojas importadas por src/app/layout.tsx (20/12: 12 → 1, «una sola capa»)
 };
@@ -72,7 +72,7 @@ const TOPES_TIPOGRAFIA = {
 };
 
 // Fuera: lo archivado (src/archivo, el anillo viejo del Cerebro y las hojas sin uso); /cerebro/archivo es una pantalla viva y cuenta.
-const sinArchivo = (f: string) => !/^src\/archivo\/|^src\/components\/cerebro\/archivo\/|\/archivo-estilos\//.test(f);
+const sinArchivo = (f: string) => !/^src\/archivo\/|^src\/components\/cerebro\/archivo\/|\/archivo-estilos\//.test(f.replaceAll("\\", "/"));
 const tsxVivos = archivos("src", ".tsx").filter(sinArchivo);
 const cssVivos = archivos("src", ".css").filter(sinArchivo).map((f) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, ""));
 const aPx = (v: string, u: string) => Number(v) * (u === "rem" ? 16 : 1);

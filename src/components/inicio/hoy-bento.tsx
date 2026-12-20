@@ -204,7 +204,7 @@ function FilasDecidir({ filas, slug, destacar = false }: { filas: FilaDecidir[];
           </span>
           {/* 11/12: una sola acción por fila. Si se puede resolver acá, el botón abre la lista debajo (con el
               enlace a la pantalla completa adentro); si no, lleva a la lista. Antes había dos casi iguales. */}
-          <span className="hy-acciones">
+          <div className="hy-acciones">
             {f.enLugar ? (
               <ResolverAca slug={slug} clave={f.enLugar} titulo={f.titulo} hrefLista={f.href} etiqueta={f.boton} primario={destacar && i === 0} />
             ) : (
@@ -213,7 +213,7 @@ function FilasDecidir({ filas, slug, destacar = false }: { filas: FilaDecidir[];
                 <span className="sr-only"> · {f.titulo}</span>
               </Boton>
             )}
-          </span>
+          </div>
         </li>
       ))}
     </ul>

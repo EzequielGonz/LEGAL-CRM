@@ -1,4 +1,3 @@
-import { Cartel } from "@/components/vivo/cartel";
 import { Boton } from "@/components/premium";
 import { Kicker } from "@/components/ui/diseno";
 import { Suspense } from "react";
@@ -59,12 +58,11 @@ export default async function PerfilesPage(props: { searchParams: Promise<{ next
             src/components/perfiles/en-vivo-rubros.tsx por si se quiere volver a mostrar. */}
         {/* 22/11: cuatro accesos iguales (Cerebro, Oficina, Laboratorio de bots, Jarvis) y «Resumen de todo» resaltado. */}
         <AccesosCentrales />
-        <div className="mb-8 text-center">
+        <div className="mb-6 text-center">
           <MarcaPanel className="sello-grande mx-auto mb-4" />
-          {/* Vuelta 6: cartel animado (palabra por palabra, «perfil» recuadrado en serif itálica) y la píldora amarilla del video. */}
           <div className="vv-encabezado-centro">
             <Kicker>Panel central · cuatro perfiles</Kicker>
-            <Cartel como="h1" tamano="xl" texto="¿Con qué perfil trabajás?" retrasoMs={150} />
+            <h1 className="perfiles-titulo">¿Con qué perfil trabajás?</h1>
           </div>
           <p className="escena-gris mx-auto mt-2 max-w-xl text-sm">Lo pendiente de cada perfil, la semana y la última base. Elegí uno para entrar al panel.</p>
           {/* 20/12 (ola 2): si fallan las marcas, se dice (antes las tarjetas usaban los nombres de siempre sin avisar). */}

@@ -122,7 +122,7 @@ export function CampaignControls({
 
   return (
     <div>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         {status === "en_curso" ? (
           askingPause ? (
             <span className="flex flex-wrap items-center gap-2">
@@ -136,7 +136,7 @@ export function CampaignControls({
               <button
                 onClick={pause}
                 disabled={loading}
-                className="min-h-[44px] rounded-lg border border-[var(--e-aviso)] bg-[var(--e-superficie)] px-4 py-2 text-sm font-medium text-[var(--e-texto)]"
+                className="pm-boton cc-control-aviso"
               >
                 Confirmar pausa
               </button>
@@ -147,7 +147,7 @@ export function CampaignControls({
                   setPauseReason("");
                 }}
                 disabled={loading}
-                className="min-h-[44px] rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie)] px-4 py-2 text-sm text-[var(--e-texto)]"
+                className="pm-boton pm-boton--secundario"
               >
                 Cancelar
               </button>
@@ -156,7 +156,7 @@ export function CampaignControls({
             <button
               onClick={() => setAskingPause(true)}
               disabled={loading}
-              className="min-h-[44px] rounded-lg border border-[var(--e-aviso)] bg-[var(--e-superficie)] px-4 py-2 text-sm font-medium text-[var(--e-texto)]"
+              className="pm-boton cc-control-aviso"
             >
               Pausar campaña
             </button>
@@ -164,9 +164,9 @@ export function CampaignControls({
         ) : (
           <button
             onClick={() => setConfirmando(true)}
-            disabled={loading || status === "finalizada" || blocked || confirmando}
+            disabled={loading || blocked || confirmando}
             aria-describedby={blocked ? `campana-falta-${campaignId}` : undefined}
-            className="btn-gold min-h-[44px]"
+            className={confirmando ? "pm-boton pm-boton--secundario" : "pm-boton pm-boton--primario"}
           >
             {loading ? "Lanzando..." : status === "pausada" ? "Reanudar envíos…" : "Lanzar campaña…"}
           </button>
@@ -174,14 +174,14 @@ export function CampaignControls({
         {(status === "en_curso" || status === "pausada" || status === "finalizada") && (
           <button
             onClick={() => setShowLive(true)}
-            className="min-h-[44px] rounded-lg border border-[var(--e-control)] px-4 py-2 text-sm text-[var(--e-texto-2)] hover:border-[var(--e-oro-texto)]"
+            className="pm-boton pm-boton--secundario"
           >
             Ver seguimiento en vivo
           </button>
         )}
       </div>
       {confirmando && (
-        <div ref={dialogoRef} tabIndex={-1} role="alertdialog" aria-modal="true" aria-labelledby={`confirmar-${campaignId}`} className="mt-2 max-w-md rounded-lg border border-[var(--e-aviso)] bg-[var(--e-superficie)] p-3 text-sm text-[var(--e-texto)]">
+        <div ref={dialogoRef} tabIndex={-1} role="alertdialog" aria-modal="true" aria-labelledby={`confirmar-${campaignId}`} className="cc-confirmacion mt-2 max-w-md rounded-lg border border-[var(--e-aviso)] bg-[var(--e-superficie)] p-3 text-sm text-[var(--e-texto)]">
           <p id={`confirmar-${campaignId}`} className="font-semibold">
             {status === "pausada" ? "¿Reanudar los envíos?" : "¿Lanzar la campaña?"}
           </p>
@@ -190,10 +190,10 @@ export function CampaignControls({
             envía no se puede deshacer; podés pausarla en cualquier momento.
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <button onClick={launch} disabled={loading} className="btn-gold min-h-[44px]">
+            <button onClick={launch} disabled={loading} className="pm-boton pm-boton--primario" aria-busy={loading}>
               Sí, {status === "pausada" ? "reanudar" : "lanzar"} y enviar
             </button>
-            <button onClick={() => setConfirmando(false)} className="min-h-[44px] rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie)] px-4 py-2 text-sm text-[var(--e-texto)]">
+            <button onClick={() => setConfirmando(false)} className="pm-boton pm-boton--secundario">
               Cancelar
             </button>
           </div>

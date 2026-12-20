@@ -11,18 +11,23 @@ type Entrada = ComponentType<{ saludoInicial: string }>;
  * Three.js por separado. Si no hay inicio, el panel no descarga nada de eso.
  */
 export function EntradaInicio({ saludoInicial }: { saludoInicial: string }) {
+  const [entradaBreve, setEntradaBreve] = useState(false);
   const [Cargada, setCargada] = useState<Entrada | null>(null);
 
   useEffect(() => {
     let yaVisto = false;
     let sinAlmacenamiento = false;
     try { yaVisto = sessionStorage.getItem(CLAVE_INICIO_VISTO) !== null; } catch { sinAlmacenamiento = true; }
-    if (!debeMostrarInicio({ enMarco: window.top !== window.self, yaVisto, sinAlmacenamiento })) return;
+    if (!debeMostrarInicio({ enMarco: window.top !== window.self, yaVisto, sinAlmacenamiento })) {
+      setEntradaBreve(true);
+      return;
+    }
     let vigente = true;
     // Si el trozo no baja, el panel sigue como siempre: la entrada es un adorno, no un requisito.
     import("./inicio-3d").then((m) => { if (vigente) setCargada(() => m.Inicio3D); }).catch(() => {});
     return () => { vigente = false; };
   }, []);
 
+  if (entradaBreve) return <span hidden data-hoy-entrada-breve="" />;
   return Cargada ? <Cargada saludoInicial={saludoInicial} /> : null;
 }

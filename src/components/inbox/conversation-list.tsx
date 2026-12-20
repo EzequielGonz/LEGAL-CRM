@@ -179,7 +179,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
             onChange={(e) => setQ(e.target.value)}
             placeholder="Buscar nombre o teléfono"
             aria-label="Buscar conversaciones por nombre o teléfono"
-            className="min-h-11 w-full rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie-2)] px-3 py-2 text-sm text-[var(--e-texto)] placeholder:text-[var(--e-texto-3)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"
+            className="min-h-11 w-full rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie-2)] px-3 py-2 text-base text-[var(--e-texto)] placeholder:text-[var(--e-texto-3)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"
           />
         </form>
         {/* Simple: los conjuntos de todos los días (19/12: suma «Piden hablar con alguien»). Los filtros detallados, en Avanzado (se siguen aplicando).
@@ -294,25 +294,24 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
             </Link>
           </p>
         ) : null}
-        {items.map((item, idx) => (
+        {items.map((item) => (
           <Link prefetch={false}
             key={item.id}
-            style={{ "--cc-i": Math.min(idx, 10) } as React.CSSProperties}
             href={hrefChat(item.id)}
             aria-current={params?.id === item.id ? "page" : undefined}
             title={item.channel_type === "whatsapp" ? `WhatsApp por ${item.via === "wasender" ? "Wasender" : "Meta"}` : undefined}
             className="cc-fila"
           >
             {/* 13/11: fila más clara: quién es, qué dijo último (en palabras) y cuándo. */}
-            <span aria-hidden="true" className="avatar-ficha mt-1 grid h-10 w-10 shrink-0 place-items-center rounded-full text-xs font-semibold">
+            <span aria-hidden="true" className="cc-fila__avatar grid h-10 w-10 shrink-0 place-items-center rounded-full text-xs font-semibold">
               {iniciales(item.contact_name)}
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex items-baseline justify-between gap-2">
-                <span title={item.contact_name ?? item.phone ?? "Sin nombre"} className={`min-w-0 truncate text-base text-[var(--e-texto)] ${item.last_from_contact ? "font-semibold" : "font-medium"}`}>{item.contact_name ?? item.phone ?? "Sin nombre"}</span>
+                <span title={item.contact_name ?? item.phone ?? "Sin nombre"} className={`min-w-0 break-words text-base text-[var(--e-texto)] ${item.last_from_contact ? "font-semibold" : "font-medium"}`}>{item.contact_name ?? item.phone ?? "Sin nombre"}</span>
                 {item.last_message_at ? <span className="shrink-0 text-xs font-medium tabular-nums text-[var(--e-texto-3)]">{cuandoCorto(item.last_message_at)}</span> : null}
               </span>
-              <span className={`mt-0.5 block text-sm [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] [overflow:hidden] ${item.last_from_contact ? "font-medium text-[var(--e-texto)]" : "text-[var(--e-texto-2)]"}`}>
+              <span title={previaLegible(item.last_message_preview)} className={`mt-0.5 block break-words text-sm [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] [overflow:hidden] ${item.last_from_contact ? "font-medium text-[var(--e-texto)]" : "text-[var(--e-texto-2)]"}`}>
                 {previaLegible(item.last_message_preview)}
               </span>
               <span className="cc-fila__espera text-xs">

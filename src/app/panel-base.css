@@ -5171,8 +5171,8 @@ html[data-modo="oscuro"] :is(.pm-tarjeta, .d-tarjeta) {
 @keyframes vv-burbuja-izq { from { opacity: 0; } to { opacity: 1; } }
 @keyframes vv-burbuja-der { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: no-preference) {
-  html .cc-hilo .justify-start > .cc-burbuja { transform-origin: bottom left; animation: vv-burbuja-izq var(--mv-rapido) ease-out backwards !important; }
-  html .cc-hilo .justify-end > .cc-burbuja { transform-origin: bottom right; animation: vv-burbuja-der var(--mv-rapido) ease-out backwards !important; }
+  html .cc-hilo .justify-start > .cc-burbuja { animation: none; }
+  html .cc-hilo .justify-end > .cc-burbuja { animation: none; }
   html[data-primera] .cc-ficha { animation: vv-sube 170ms var(--vv-suave) backwards; }
 }
 html[data-modo="oscuro"] .cc-hilo .justify-end > .cc-burbuja:not(.cc-escribiendo) { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 8px 20px -12px rgb(var(--c-gold-500) / 0.7); }
@@ -5219,7 +5219,7 @@ html .lienzo-contenido ul.divide-y > li:hover { background-color: rgb(var(--c-go
 html li.perfil-pc { transition: transform 260ms var(--vv-suave), box-shadow var(--mv-escena) var(--vv-suave); transform-style: preserve-3d; }
 /* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
 @media (hover: hover) and (pointer: fine) {
-  html li.perfil-pc:hover { box-shadow: 0 40px 80px -40px rgb(0 0 0 / 0.95), 0 0 0 1px rgb(var(--c-gold-500) / 0.45), 0 0 60px -20px rgb(var(--c-gold-500) / 0.55) !important; }
+  html li.perfil-pc:hover { box-shadow: var(--e-sombra); }
 }
 .vv-luz { position: absolute; inset: 0; z-index: 3; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity var(--mv-escena) ease; background: radial-gradient(520px circle at var(--bx, 50%) var(--by, 0%), rgb(255 255 255 / 0.16), transparent 42%); mix-blend-mode: soft-light; }
 /* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
@@ -5228,9 +5228,6 @@ html li.perfil-pc { transition: transform 260ms var(--vv-suave), box-shadow var(
 }
 @media (prefers-reduced-motion: no-preference) {
   html ul > li.perfil-pc { animation: vv-crece 300ms var(--vv-resorte) backwards !important; }
-  html ul > li.perfil-pc:nth-child(2) { animation-delay: 110ms !important; }
-  html ul > li.perfil-pc:nth-child(3) { animation-delay: 220ms !important; }
-  html ul > li.perfil-pc:nth-child(4) { animation-delay: 300ms !important; }
 }
 .vv-encabezado-centro { display: grid; justify-items: center; text-align: center; gap: 10px; }
 .vv-encabezado-centro .vv-cartel { justify-items: center; }
@@ -5397,7 +5394,7 @@ html .cc-fila:nth-child(5n + 5) .avatar-ficha, html .cc-ficha:nth-child(5n + 5) 
    etiquetas; ahora el hilo es lo único que se desplaza) y, en el celular, el chat abierto ocupa la pantalla. */
 html .cc-cabecera-chat { position: static; -webkit-backdrop-filter: none; backdrop-filter: none; }
 html[data-modo="oscuro"] .cc-cabecera-chat { background: rgb(21 23 30) !important; }
-html[data-modo="oscuro"] .cc-panel-ficha { background: rgb(21 23 30) !important; border-left-color: rgb(255 255 255 / 0.08) !important; }
+html[data-modo="oscuro"] .cc-panel-ficha { background: var(--e-superficie); border-left-color: var(--e-borde); }
 @media (max-width: 767px) {
   .marco-inbox:has(.cc-marco-chat) { height: calc(100dvh - 4.5rem) !important; min-height: 26rem; }
 }
@@ -5573,17 +5570,17 @@ html .perfil-pc-placa img { width: 82%; height: 82%; }
 /* Un solo borde y una sola sombra; la inclinación queda en la mitad y el logo ya no gira. */
 html li.perfil-pc {
   border: 1px solid rgb(255 255 255 / 0.08);
-  box-shadow: 0 28px 60px -34px rgb(0 0 0 / 0.9) !important;
+  box-shadow: var(--e-sombra);
   transform: perspective(1100px) rotateX(calc(var(--rx, 0deg) * 0.5)) rotateY(calc(var(--ry, 0deg) * 0.5)) translateZ(0);
 }
-html[data-modo="claro"] li.perfil-pc { border-color: rgb(15 23 42 / 0.1); box-shadow: 0 1px 2px rgb(15 23 42 / 0.06), 0 22px 44px -30px rgb(15 23 42 / 0.35) !important; }
+html[data-modo="claro"] li.perfil-pc { border-color: rgb(15 23 42 / 0.1); box-shadow: var(--e-sombra); }
 @media (hover: hover) {
-  html li.perfil-pc:hover { border-color: rgb(var(--c-gold-500) / 0.5); box-shadow: 0 34px 70px -34px rgb(0 0 0 / 0.95) !important; }
-  html[data-modo="claro"] li.perfil-pc:hover { box-shadow: 0 26px 50px -28px rgb(15 23 42 / 0.4) !important; }
+  html li.perfil-pc:hover { border-color: rgb(var(--c-gold-500) / 0.5); box-shadow: var(--e-sombra); }
+  html[data-modo="claro"] li.perfil-pc:hover { box-shadow: var(--e-sombra); }
 }
 /* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
 @media (hover: hover) and (pointer: fine) {
-  html li.perfil-pc:hover .vv-perfil-logo { transform: scale(1.04); }
+  html li.perfil-pc:hover .vv-perfil-logo { transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   html li.perfil-pc { transform: none !important; }
@@ -5717,22 +5714,16 @@ html[data-entrada-vista] .entrada-ingreso :is(
 ) { animation: none !important; }
 html[data-entrada-vista] .entrada-ingreso .marca-maestra--anima::after { animation: none !important; opacity: 0; }
 
-/* Perfiles (11/12, orden del 27/11 «lo mismo en Perfiles»): las tarjetas entran con el mismo giro 3D liviano,
-   una vez por sesión; se salta con clic o tecla (EntradaPerfiles). Relleno «backwards»: al terminar vuelve la
-   inclinación con el cursor. Reemplaza el «crecer» de vivo.css, que se repetía en cada visita. */
+/* Perfiles: entrada simultánea, una vez por sesión (EntradaPerfiles). */
 @keyframes entrada-perfil {
-  from { opacity: 0; transform: perspective(1100px) translate3d(0, 26px, -150px) rotateY(-24deg) rotateX(9deg); }
-  to { opacity: 1; transform: perspective(1100px); }
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  /* 19/12: sin sobrepaso en la curva (antes 1,1); misma escena 3D que el ingreso. */
-  html:not([data-entrada-perfiles-vista]) ul > li.perfil-pc { animation: entrada-perfil 760ms var(--mv-llega) backwards !important; }
-  html:not([data-entrada-perfiles-vista]) ul > li.perfil-pc:nth-child(2) { animation-delay: 110ms !important; }
-  html:not([data-entrada-perfiles-vista]) ul > li.perfil-pc:nth-child(3) { animation-delay: 220ms !important; }
-  html:not([data-entrada-perfiles-vista]) ul > li.perfil-pc:nth-child(4) { animation-delay: 330ms !important; }
+  html:not([data-entrada-perfiles-vista]) ul > li.perfil-pc { animation: entrada-perfil var(--mv-escena) var(--mv-llega) backwards !important; }
 }
 @media (prefers-reduced-motion: reduce) {
-  html:not([data-entrada-perfiles-vista]) ul > li.perfil-pc { animation: entrada-fundido 280ms ease-out backwards !important; }
+  html:not([data-entrada-perfiles-vista]) ul > li.perfil-pc { animation: none !important; }
 }
 html[data-entrada-perfiles-vista] ul > li.perfil-pc { animation: none !important; }
 
@@ -6343,4 +6334,270 @@ html :is(.marco-panel, .cl-pagina, .sala-perfil) .pm-boton[aria-busy="true"] { c
    ================================================================================================ */
 .tactil:is(.btn-gold-sm, .btn-suave-sm) {
   min-height: 44px;
+}
+
+/* Ola 2 · Hoy */
+.hy-pagina:has(.hy-semana-fila) { gap: 16px; }
+.dd-diseno--ancho { max-width: 1280px; margin-inline: auto; gap: 24px; }
+.hy-encabezado--chico { margin: 0 0 -8px; }
+.hy-encabezado--chico .hy-saludo { font-size: 16px; line-height: 24px; font-weight: 400; color: var(--e-texto-2); }
+.hy-saludo .hy-saludo__hola { font-weight: 600; color: var(--e-texto); }
+.hy-pagina :is(.hy-franja[data-estado], .hy-piden) {
+  background: var(--e-superficie); border: 1px solid var(--e-borde);
+  border-inline-start: 4px solid var(--estado, var(--e-ok));
+  border-radius: var(--e-radio-tarjeta); padding: 12px 16px; gap: 12px; box-shadow: none;
+}
+.hy-pagina .hy-franja[data-estado="mal"] { --estado: var(--e-error); }
+.hy-pagina :is(.hy-franja[data-estado="aviso"], .hy-piden) { --estado: var(--e-aviso); }
+.hy-piden .hy-piden__cifra { background: none; color: var(--e-aviso); min-width: 0; padding: 0; font-size: 18px; line-height: 26px; font-weight: 600; }
+html .marco-panel #hoy-decidir .pm-tarjeta { border: 1px solid var(--e-aro); border-radius: 12px; padding: 24px; box-shadow: var(--e-sombra); }
+#hoy-decidir-t { display: inline-flex; align-items: center; gap: 8px; font-size: 18px; line-height: 26px; }
+#hoy-decidir-t::before { content: ""; width: 4px; height: 16px; background: var(--e-aro-fuerte); border-radius: 2px; }
+#hoy-decidir .hy-bloque { margin-block-start: 12px; }
+.hy-decidir > li { column-gap: 16px; row-gap: 8px; border-color: var(--e-borde); }
+.hy-pagina .hy-decidir .hy-quien { gap: 4px; }
+.hy-decidir .hy-quien strong { line-height: 24px; }
+.hy-pagina .hy-decidir .hy-quien span { line-height: 20px; color: var(--e-texto-2); }
+.hy-decidir .hy-acciones, .hy-decidir .hy-resolver { display: contents; }
+.hy-decidir .pm-boton { white-space: normal; }
+.hy-pagina .hy-decidir .hy-resolver__cuerpo { margin-top: 4px; padding: 16px; border-radius: 8px; background: var(--e-superficie-2); }
+.hy-semana-fila { container: hoy-semana / inline-size; }
+.hy-semana-fila .hy-semana-fila__titulo { font-size: 18px; line-height: 26px; margin-bottom: 12px; }
+html .marco-panel .hy-semana-fila .hy-cifras { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html .marco-panel .hy-cifra-caja .hy-cifra { padding: 16px; gap: 8px; grid-template-rows: minmax(40px, auto) 1fr auto; transition: none; }
+.hy-pagina .hy-cifra-caja:has(.hy-cifra__ayuda) .hy-cifra__nombre { padding-inline-end: 40px; overflow-wrap: anywhere; }
+.hy-cifra .hy-cifra__nombre, .hy-cifra .hy-cifra__ver { font-size: 14px; line-height: 20px; }
+.hy-cifra .hy-cifra__ver svg { transition: none; }
+.hy-cifra:is(:hover, :focus-visible) .hy-cifra__ver svg { transform: none; }
+.hy-pagina .hy-cifra-caja > .hy-cifra__ayuda { top: 4px; right: 4px; }
+.hy-cifra__ayuda .qs__boton { min-width: 44px; min-height: 44px; }
+@container hoy-semana (min-width: 904px) {
+  html .marco-panel .hy-semana-fila .hy-cifras { gap: 16px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@container hoy-semana (max-width: 343px) {
+  html .marco-panel .hy-semana-fila .hy-cifras { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  html .marco-panel #hoy-decidir .pm-tarjeta { padding: 16px; }
+  html .marco-panel .hy-cifra-caja .hy-cifra { padding: 12px; }
+  .hy-decidir .hy-quien, .hy-decidir .hy-acciones > .pm-boton, .hy-decidir .hy-resolver > .pm-boton { width: 100%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html .marco-panel .hy-pagina .hy-piden,
+  html .marco-panel .hy-pagina .hy-resolver__cuerpo { animation: ola2-arriba var(--mv-base) var(--mv-llega) backwards; }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  html .marco-panel .hy-cifra-caja .hy-cifra { transition: transform var(--mv-rapido) var(--mv-se-va); }
+  html .marco-panel .hy-cifra-caja .hy-cifra:hover { transform: translateY(-2px); box-shadow: var(--e-sombra-alta); transition-timing-function: var(--mv-llega); }
+}
+@keyframes ola2-arriba { from { opacity: 0; transform: translateY(4px); } }
+@keyframes ola2-fundido { from { opacity: 0; } }
+
+/* Ola 2 · Resultados */
+.grafico-periodo .grafico-linea { filter: none; stroke-dasharray: none; stroke-dashoffset: 0; animation: none; }
+.grafico-periodo .grafico-punto { fill: var(--e-superficie); animation: none; }
+.grafico-periodo :is(.grafico-captado, .grafico-barra) { animation: none; }
+.grafico-periodo .grafico-captado { fill: var(--e-texto); }
+.grafico-periodo .grafico-marca-captado { background: var(--e-texto); }
+.grafico-periodo .grafico-barra { fill: var(--e-control); }
+.grafico-periodo .grafico-guia { stroke: var(--e-borde); }
+.grafico-periodo .grafico-etiqueta { font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: no-preference) { .grafico-periodo .grafico-series { animation: ola2-fundido var(--mv-base) var(--mv-llega) backwards; } }
+
+/* Ola 2 · Perfiles */
+.sala-perfil #perfiles .perfiles-titulo { font-size: 28px; line-height: 34px; font-weight: 600; }
+.sala-perfil #perfiles .ac-pastilla { background: var(--e-superficie); border-color: var(--e-control); color: var(--e-texto); }
+.sala-perfil #perfiles .ac-resumen { border-color: var(--e-aro-fuerte); }
+.sala-perfil #perfiles .central-vistas { gap: 8px; flex-wrap: wrap; }
+html .sala-perfil #perfiles li.perfil-pc[data-tema] {
+  background: var(--e-superficie); border: 1px solid var(--e-borde); border-radius: 12px;
+  box-shadow: var(--e-sombra); transform: none; transition: none;
+}
+#perfiles .perfil-banda { padding: 16px; min-height: 0; --e-foco: var(--banda-texto); }
+#perfiles .perfil-banda > a:focus-visible { outline: 2px solid var(--e-foco); outline-offset: 2px; }
+#perfiles .perfil-banda__marca { font-size: 18px; line-height: 26px; color: var(--banda-texto); }
+#perfiles .perfil-banda__bajada { margin-top: 4px; font-size: 14px; line-height: 20px; color: var(--banda-texto); }
+#perfiles .perfil-banda .vv-perfil-logo { border-radius: 12px; box-shadow: none; }
+#perfiles .vv-perfil-logo .perfil-pc-placa {
+  width: 64px; height: 64px; border-radius: 12px; background: var(--banda-placa);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--banda-texto) 20%, transparent);
+}
+#perfiles .perfil-pc-placa img { width: 82%; height: 82%; }
+#perfiles .perfil-pc > div:nth-child(2) { container: cifras-perfil / inline-size; }
+#perfiles .perfil-pc-cifra { border: 1px solid var(--e-aro); box-shadow: none; overflow-wrap: anywhere; }
+#perfiles .perfil-pc-cifra .pm-cifra__valor { font-size: 32px; line-height: 36px; }
+#perfiles .perfil-pc-cifra__nombre { font-size: 12px; line-height: 16px; }
+@container cifras-perfil (min-width: 504px) {
+  #perfiles .perfil-pc-cifras { grid-template-columns: repeat(4, minmax(120px, 1fr)); }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .perfil-banda__flecha { transition: transform var(--mv-rapido) var(--mv-se-va); }
+  .perfil-banda a:hover .perfil-banda__flecha { transform: translateX(2px); transition-timing-function: var(--mv-llega); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:has([data-hoy-entrada-breve]) .hy-pagina:not([role="status"]) { animation: ola2-arriba var(--mv-base) var(--mv-llega) backwards; }
+}
+
+/* Ola 2 · Chats */
+.marco-inbox:has(.cc) { border: 1px solid var(--e-borde); border-radius: 12px; box-shadow: var(--e-sombra); overflow: hidden; }
+html .marco-inbox .cc-filtros-fila { padding: 4px; gap: 8px; }
+html .marco-inbox .cc-filtros-fila [aria-pressed="true"] { background: var(--e-oro-suave); border-color: var(--e-aro-fuerte); color: var(--e-oro-texto); font-weight: 600; }
+html .marco-inbox .cc .cc-fila { padding: 12px 16px; gap: 12px; animation: none; transform: none; transition: none; }
+html .marco-inbox .cc .cc-fila:not([aria-current]):hover { background: var(--e-superficie-2); }
+html .marco-inbox .cc .cc-fila[aria-current] { background: var(--e-oro-suave); box-shadow: inset 4px 0 var(--e-aro-fuerte); }
+.cc-fila__avatar { background: var(--e-superficie-3); color: var(--e-texto); }
+.marco-inbox .cc-fila__espera { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+html .marco-inbox .cc-hilo > :not([hidden]) ~ :not([hidden]) { margin-top: 8px; }
+html .marco-inbox .cc-hilo > .cc-tanda { margin-top: 16px; }
+html .marco-inbox .cc-hilo .cc-burbuja { max-width: min(85%, 448px); border-radius: 12px; box-shadow: none; font-size: 16px; line-height: 24px; }
+html .marco-inbox .cc-hilo .cc-burbuja::before { content: none; }
+html .marco-inbox .cc-hilo .cc-burbuja--ent { background: var(--e-superficie); }
+html .marco-inbox .cc-hilo .cc-burbuja--admin { background: var(--e-oro-suave); }
+html .marco-inbox .cc-hilo .cc-burbuja--ia { background: var(--e-superficie-3); border-inline-start: 4px solid var(--e-info); }
+html .marco-inbox .cc-hilo .cc-burbuja__hora { color: var(--e-texto-3); line-height: 16px; }
+.marco-inbox .cc-compositor { flex-shrink: 0; }
+html .marco-inbox .cc-redactar .cc-campo { min-width: min(160px, 100%); }
+.cc-redactar .cc-adjuntar { min-width: 44px; min-height: 44px; }
+.cc-redactar .cc-adjuntar:focus-within { outline: 2px solid var(--e-foco); outline-offset: 2px; }
+@media (max-width: 767px) {
+  html .marco-inbox:has(.cc-marco-chat) { min-height: 0; }
+  .marco-inbox .cc-compositor { max-height: 55%; overflow-y: auto; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html .marco-inbox .cc-hilo .cc-burbuja--nueva { animation: ola2-fundido var(--mv-base) var(--mv-llega) backwards; }
+}
+@media (max-width: 1279px) and (prefers-reduced-motion: no-preference) {
+  .marco-inbox .cc-panel-ficha { transition: opacity var(--mv-rapido) var(--mv-se-va), transform var(--mv-rapido) var(--mv-se-va), display var(--mv-rapido) allow-discrete; }
+  .marco-inbox .cc-panel-ficha.hidden { opacity: 0; transform: translateX(8px); }
+  .marco-inbox .cc-panel-ficha.block { transition-duration: var(--mv-escena); transition-timing-function: var(--mv-llega); }
+  @starting-style {
+    .marco-inbox .cc-panel-ficha.block { opacity: 0; transform: translateX(8px); }
+  }
+}
+
+/* Ola 2 · Campañas */
+.cc:has(.cc-camp) { container: campanas / inline-size; }
+.cc .cc-camp { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@container campanas (min-width: 900px) {
+  .cc .cc-camp { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+html .marco-panel .cc .cc-camp > li.pm-tarjeta { padding: 16px; border: 1px solid var(--e-borde); border-radius: 12px; box-shadow: var(--e-sombra); }
+.cc .cc-camp__cabeza, .cc .cc-camp__pie { gap: 8px; }
+.cc .cc-camp__nombre, .cc .cc-ring__titulo, .cc .cc-camp__cifras dd { font-size: 18px; line-height: 26px; overflow-wrap: anywhere; }
+.cc .cc-camp__cuerpo { gap: 16px; margin-top: 16px; }
+.cc .cc-camp__linea--aviso { color: var(--e-aviso); margin-top: 12px; }
+.cc .cc-camp__pie { margin-top: 16px; }
+.cc .cc-camp__cifra-enlace { min-height: 44px; display: inline-flex; align-items: center; gap: 4px; }
+.cc .cc-ring__detalle { font-size: 14px; line-height: 20px; }
+.cc .cc-metricas { gap: 16px; }
+.cc .cc-metricas__item--dato { box-shadow: none; border: 0; }
+html .marco-panel .pm-boton.cc-control-aviso { --borde: var(--e-aviso); --tinta: var(--e-aviso); border-color: var(--e-aviso); color: var(--e-aviso); background: var(--e-superficie); }
+#destinatarios > a { min-height: 44px; display: inline-flex; align-items: center; }
+#destinatarios > a[aria-current] { background: var(--e-oro-suave); color: var(--e-oro-texto); }
+.cc-destinatarios td { overflow-wrap: anywhere; }
+.cc-destinatarios__chat:focus-visible { outline: 2px solid var(--e-foco); outline-offset: 2px; }
+@media (max-width: 520px) {
+  .cc .cc-camp__cifras { flex-basis: 100%; }
+}
+@media (max-width: 640px) {
+  .cc-destinatarios thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .cc-destinatarios :is(tbody, tr) { display: grid; }
+  .cc-destinatarios tbody tr { padding: 12px 16px; gap: 8px; }
+  .cc-destinatarios td { padding: 0; }
+  .cc-destinatarios td:first-child { font-weight: 600; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cc-confirmacion { animation: ola2-fundido var(--mv-base) var(--mv-llega) backwards; }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .cc :is(a.cc-metricas__item, .cc-camp__cifra-enlace) { transition: transform var(--mv-rapido) var(--mv-se-va); }
+  .cc :is(a.cc-metricas__item, .cc-camp__cifra-enlace):hover { transform: translateY(-2px); transition-timing-function: var(--mv-llega); }
+}
+
+/* Ola 2 · Contactos */
+.pp .ct { gap: 16px; }
+.ct .ct-vistas, .ct .ct-anillos { gap: 8px; }
+.ct .ct-etapas { background: var(--e-superficie); padding: 16px; border-radius: 12px; box-shadow: var(--e-sombra); }
+.ct .ct-anillos { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+.ct .ct-anillo { border: 1px solid transparent; transition: none; }
+.ct .ct-anillo:hover { transform: none; box-shadow: none; }
+.ct .ct-vista--on { box-shadow: none; }
+.ct :is(.ct-anillo--on, .ct-vista--on) { background: var(--e-oro-suave); border-color: var(--e-aro-fuerte); color: var(--e-oro-texto); font-weight: 600; }
+.ct-anillo__rotulo { line-height: 20px; }
+.ct-anillo--on .ct-anillo__rotulo { font-weight: 600; }
+.ct-anillo__sin-dato { display: grid; place-items: center; width: 64px; height: 64px; font-size: 18px; }
+.ct .ct-filtros { background: var(--e-superficie); padding: 16px; animation: none; box-shadow: none; }
+.ct .ct-input { background: var(--e-superficie-2); transition: none; }
+.ct-lista--contactos .ct-fila { padding: 12px 16px; animation: none; transition: none; box-shadow: none; }
+.ct-lista--contactos .ct-fila--marcada:hover { background: var(--e-oro-suave); }
+.ct-lista--contactos :is(.ct-nombre, .ct-tel) { font-size: 14px; line-height: 20px; }
+.ct-lista--contactos .ct-fila > .ct-tenue { font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.ct-lista--contactos .ct-acciones-fila { gap: 8px; }
+.ct-lista--contactos .ct-menu { padding: 8px; inset-inline-start: 0; inset-inline-end: auto; }
+@media (min-width: 1181px) {
+  .ct-lista--contactos .ct-menu { inset-inline-start: auto; inset-inline-end: 0; }
+}
+.ct-lista--contactos .ct-fila:last-child .ct-menu { top: auto; bottom: calc(100% + 6px); }
+.ct .ct-lote {
+  position: sticky; left: auto; transform: none; width: fit-content; max-width: 100%;
+  margin: 12px auto 0; padding: 12px 16px; border-radius: 12px; animation: none;
+}
+@media (max-width: 480px) {
+  .ct .ct-fila-filtros .ct-campo { width: 100%; }
+  .ct .ct-lote__sel { min-width: 0; max-width: 100%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ct .ct-lote, .ct-lista--contactos .ct-menu { animation: ola2-arriba var(--mv-base) var(--mv-llega) backwards; }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .ct .ct-anillo { transition: transform var(--mv-rapido) var(--mv-se-va); }
+  .ct .ct-anillo:hover { transform: translateY(-2px); transition-timing-function: var(--mv-llega); }
+}
+
+/* Ola 2 · Resultados */
+.pm-clasico .res-titulo { font-size: 28px; line-height: 34px; }
+#res-embudo { container: embudo / inline-size; }
+.pm-clasico #res-embudo .pc-fila-anillos { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@container embudo (min-width: 344px) {
+  .pm-clasico #res-embudo .pc-fila-anillos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container embudo (min-width: 656px) {
+  .pm-clasico #res-embudo .pc-fila-anillos { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.pm-clasico #res-embudo .pc-celda { height: 100%; gap: 8px; }
+.pc-celda .pc-etiqueta { line-height: 24px; }
+.pm-clasico .pc-celda .pc-paso { background: var(--e-superficie-2); box-shadow: none; line-height: 16px; }
+.pm-clasico .pc-celda .pc-contexto { margin-top: -4px; line-height: 20px; }
+.pm-clasico .pc-celda .pc-enlace { margin-top: auto; }
+.pc-tarjeta-etapa:has(a:focus-visible), .res-enlace:focus-visible { outline: 2px solid var(--e-foco); outline-offset: 2px; }
+.res-enlace { color: var(--e-oro-texto); }
+@media (max-width: 399px) {
+  .pm-clasico #res-embudo .pc-fila-anillos { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 375px) { .res-acciones { flex-basis: 100%; } }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .pc-tarjeta-etapa { transition: transform var(--mv-rapido) var(--mv-se-va); }
+  .pc-tarjeta-etapa:hover { transform: translateY(-2px); box-shadow: var(--e-sombra-alta); transition-timing-function: var(--mv-llega); }
+}
+
+/* Ola 2 · Decisiones en Perfiles y Hoy */
+.dd-diseno .dd-tarjeta { animation: none; }
+.dd-diseno .dd-boton { border-radius: 8px; transition: none; }
+.dd-diseno .dd-boton--si { border-color: var(--e-aro-fuerte); }
+.dd-diseno .dd-boton--no { background: var(--e-superficie); }
+.dd-diseno .dd-boton--no:hover { background: var(--e-superficie-2); }
+.dd-diseno .dd-boton:active { transform: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .dd-diseno .dd-boton { transition: transform var(--mv-instantaneo) var(--mv-se-va); }
+  .dd-diseno .dd-boton:active:not(:disabled) { transform: scale(.97); transition-timing-function: var(--mv-llega); }
+}
+
+/* Ola 2 · Estados de las seis pantallas */
+html[data-primera] main#contenido :is(.hy-decidir, .cc-camp, .cc-metricas) > li:nth-child(-n + 8),
+html[data-primera] .lienzo-contenido .hy-decidir > li,
+html[data-primera] #perfiles .perfil-pc-placa { animation: none; }
+:is(.hy-pagina, .marco-inbox, .ct, .cc, #perfiles, .pm-clasico:has(#res-embudo)) .d-esqueleto::after { content: none; }
+.cc-destinatarios__etiqueta { display: none; }
+@media (max-width: 640px) {
+  .cc-destinatarios__etiqueta { display: inline; }
 }

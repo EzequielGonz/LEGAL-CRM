@@ -68,27 +68,27 @@ function porcentajeEntero(n: number, d: number): number {
  * Tarjeta de una campaña (22/11): estado en pastilla, dos anillos chicos (enviados y respuestas) y el
  * botón «Dejar lista» en las que están preparándose. «Dejar lista» solo abre el detalle: nada se lanza desde acá.
  */
-export function TarjetaCampana({ c, f, m, basePath, orden, rubro, texto }: { c: any; f: any; m: any; basePath: string; orden: number; rubro: SlugPerfil; texto: string }) {
+export function TarjetaCampana({ c, f, m, basePath, rubro, texto }: { c: any; f: any; m: any; basePath: string; rubro: SlugPerfil; texto: string }) {
   const enviados = m?.enviados ?? f?.enviados ?? 0;
   const total = m?.prospectos ?? f?.total ?? 0;
   const responden = m?.personas_responden ?? f?.respondieron ?? 0;
   const preparando = c.status === "borrador";
   return (
-    <Tarjeta como="li" relieve rubro={rubro} aparecer={orden}>
+    <Tarjeta como="li">
       <div className="cc-camp__cabeza">
         <h3 className="cc-camp__nombre">
           <Link prefetch={false} href={`${basePath}/${c.id}`}>
             {c.name}
           </Link>
         </h3>
-        <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Pastilla>{c.proveedor === "wasender" ? "Wasender" : "Meta"}</Pastilla>
           <Pastilla estado={ESTADO_PASTILLA[c.status] ?? "neutro"}>{CAMPAIGN_STATUS_LABEL[c.status] ?? c.status}</Pastilla>
         </span>
       </div>
       <div className="cc-camp__cuerpo">
-        <Anillo valor={enviados} meta={Math.max(total, enviados, 1)} rubro={rubro} tamano="chico" nombre={`Enviados de ${c.name}`} unidad={`de ${total} destinatarios`} />
-        <Anillo valor={porcentajeEntero(responden, enviados)} rubro={rubro} tamano="chico" nombre={`Respuesta de ${c.name}`} unidad="de respuesta" sufijo="%" retrasoMs={80} />
+        <Anillo animar={false} valor={enviados} meta={Math.max(total, enviados, 1)} rubro={rubro} tamano="chico" nombre={`Enviados de ${c.name}`} unidad={`de ${total} destinatarios`} />
+        <Anillo animar={false} valor={porcentajeEntero(responden, enviados)} rubro={rubro} tamano="chico" nombre={`Respuesta de ${c.name}`} unidad="de respuesta" sufijo="%" />
         <dl className="cc-camp__cifras">
           <div>
             <dt>Enviados</dt>
@@ -232,7 +232,7 @@ export async function CampanasListView({
           <BentoCelda columnas={12} columnasMedio={6}>
             <Tarjeta relieve rubro={rubroPerfil} aparecer={0}>
               <div className="cc-ring">
-                <Anillo valor={tasaPrincipal} rubro={rubroPerfil} tamano="grande" sufijo="%" nombre="Respuesta de la campaña" unidad="de las personas con envío respondieron" />
+                <Anillo animar={false} valor={tasaPrincipal} rubro={rubroPerfil} tamano="grande" sufijo="%" nombre="Respuesta de la campaña" unidad="de las personas con envío respondieron" />
                 <div className="cc-ring__texto">
                   <h2 className="cc-ring__titulo">
                     {principal ? (
@@ -325,9 +325,9 @@ export async function CampanasListView({
                 prefetch={false}
                 href={`${basePath}${qs ? `?${qs}` : ""}`}
                 aria-current={metodo === valor ? "page" : undefined}
-                className={`inline-flex min-h-[44px] items-center rounded-full border px-4 py-2 text-sm transition-colors duration-150 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)] motion-reduce:transition-none ${metodo === valor ? "border-[var(--e-aro-fuerte)] bg-[var(--e-oro)] font-semibold text-[var(--e-tinta-oro)]" : "border-[var(--e-control)] text-[var(--e-texto-2)] hover:border-[var(--e-oro-texto)]"}`}
+                className={`inline-flex min-h-[44px] items-center rounded-full border px-4 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)] ${metodo === valor ? "border-[var(--e-aro-fuerte)] bg-[var(--e-oro-suave)] font-semibold text-[var(--e-oro-texto)]" : "border-[var(--e-control)] text-[var(--e-texto-2)] hover:border-[var(--e-oro-texto)]"}`}
               >
-                {texto} <span className="ml-1.5 tabular-nums opacity-80">{n}</span>
+                {texto} <span className="ml-2 tabular-nums">{n}</span>
               </Link>
             );
           })}
@@ -336,7 +336,7 @@ export async function CampanasListView({
 
       {(() => {
         const visibles = (campaigns ?? []).filter((c: any) => metodo === "todas" || (metodo === "wasender") === (c.proveedor === "wasender"));
-        const tarjeta = (c: any, i: number) => <TarjetaCampana key={c.id} c={c} f={funnels.get(c.id)} m={metricas.get(c.id)} basePath={basePath} orden={i + 1} rubro={rubroPerfil} texto={queHace(c, metricas.get(c.id) ? metricas.get(c.id)!.pendientes + (metricas.get(c.id)!.a_revisar ?? 0) : null)} />;
+        const tarjeta = (c: any) => <TarjetaCampana key={c.id} c={c} f={funnels.get(c.id)} m={metricas.get(c.id)} basePath={basePath} rubro={rubroPerfil} texto={queHace(c, metricas.get(c.id) ? metricas.get(c.id)!.pendientes + (metricas.get(c.id)!.a_revisar ?? 0) : null)} />;
         return (
           <>
             <ul id="lista-campanas" className="cc-camp scroll-mt-24" aria-label="Campañas">
@@ -360,7 +360,7 @@ export async function CampanasListView({
             {visibles.length > 3 ? (
               <VerMas cerrado={`Ver las otras ${visibles.length - 3} campañas`} abierto="Ocultar las otras campañas">
                 <ul className="cc-camp" aria-label="Más campañas" style={{ marginTop: 16 }}>
-                  {visibles.slice(3).map((c: any, i: number) => tarjeta(c, i + 4))}
+                  {visibles.slice(3).map(tarjeta)}
                 </ul>
               </VerMas>
             ) : null}
