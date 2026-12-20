@@ -3,6 +3,7 @@ import { destinoSinTexto, ERROR_RESPUESTA_VACIA } from "@/lib/ai-agent/respuesta
 import { bloqueHorarioAtencion } from "@/lib/horario-atencion";
 import { GoogleGenAI, type Content, type Part } from "@google/genai";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { exigir } from "@/lib/base/resultado";
 import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
 import { perfilDeArea } from "@/lib/navegacion";
 import { AutomaticSendBlockedError, sendOutboundMessage } from "@/lib/messaging";
@@ -697,19 +698,11 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
 
   // 24/10: si mientras tanto llegó otro mensaje de la persona (lo responde ese
   // turno, con todo el contexto) o ya salió otra respuesta del bot, esta no sale.
+  // 19/12 (tanda T3): si no se pudo leer el chat, tampoco sale (antes una falla de la base se leía como «sale»).
   if (finalText && !escalated) {
-    const { data: ultimoAhora } = await supabase
-      .from("messages")
-      .select("direction, sender_type, created_at")
-      .eq("conversation_id", conversationId)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    const u: any = ultimoAhora;
-    const otraRespuesta = u && u.direction === "saliente" && u.sender_type === "agente_ia" && Date.parse(u.created_at) > Date.parse(inicioTurno);
-    const otroEntrante = u && u.direction === "entrante" && ultimoEntranteVisto && Date.parse(u.created_at) > Date.parse(ultimoEntranteVisto);
-    if (otraRespuesta || otroEntrante) {
-      await registrar("bloqueado", { error: otraRespuesta ? "Ya salió otra respuesta del bot en este chat: no se duplica." : "Llegó otro mensaje: lo responde el turno siguiente." });
+    const estado = await estadoAntesDeResponder(supabase, conversationId, inicioTurno, ultimoEntranteVisto);
+    if (estado !== "sale") {
+      await registrar("bloqueado", { error: MOTIVO_NO_SALE[estado] });
       return;
     }
   }
@@ -861,6 +854,42 @@ const INSTRUCCION_RESPUESTA: Record<string, string> = {
   ninguna: "No respondas nada más.",
 };
 
+export type EstadoAntesDeResponder = "sale" | "otra_respuesta" | "otro_entrante" | "sin_lectura";
+
+const MOTIVO_NO_SALE: Record<Exclude<EstadoAntesDeResponder, "sale">, string> = {
+  otra_respuesta: "Ya salió otra respuesta del bot en este chat: no se duplica.",
+  otro_entrante: "Llegó otro mensaje: lo responde el turno siguiente.",
+  sin_lectura: "No se pudo leer el chat antes de responder: la respuesta no sale.",
+};
+
+/**
+ * 24/10: justo antes de enviar se mira el último mensaje del chat. Si mientras tanto llegó otro de la persona
+ * (lo responde ese turno) o ya salió otra respuesta del bot, esta no sale. 19/12 (tanda T3): si la lectura
+ * falla, da «sin_lectura» y tampoco sale. Solo se envía con «sale».
+ */
+export async function estadoAntesDeResponder(
+  supabase: ReturnType<typeof createAdminClient>,
+  conversationId: string,
+  inicioTurno: string,
+  ultimoEntranteVisto: string | null
+): Promise<EstadoAntesDeResponder> {
+  const { data: ultimoAhora, error } = await supabase
+    .from("messages")
+    .select("direction, sender_type, created_at")
+    .eq("conversation_id", conversationId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    console.error(`[agente] No se pudo leer el chat ${conversationId} antes de responder:`, error.message);
+    return "sin_lectura";
+  }
+  const u: any = ultimoAhora;
+  if (u && u.direction === "saliente" && u.sender_type === "agente_ia" && Date.parse(u.created_at) > Date.parse(inicioTurno)) return "otra_respuesta";
+  if (u && u.direction === "entrante" && ultimoEntranteVisto && Date.parse(u.created_at) > Date.parse(ultimoEntranteVisto)) return "otro_entrante";
+  return "sale";
+}
+
 /** Pausa la IA en la conversación y otorga el permiso para el acuse final de esta respuesta. */
 async function pauseWithFinalAck(
   ctx: ToolContext,
@@ -872,11 +901,19 @@ async function pauseWithFinalAck(
   // después «finalizar_consulta»), pedirlo de nuevo lo borraba (el chat ya está
   // pausado) y la confirmación a la persona no salía. Se conserva el permiso y
   // solo se actualiza el estado.
+  // 19/12 (tanda T3): las escrituras que apagan el bot lanzan si fallan; el turno queda con error y no sale nada.
   if (ctx.finalAckToken) {
-    await supabase
-      .from("conversations")
-      .update({ ai_enabled: false, status, ...(intakeStep ? { intake_step: intakeStep } : {}) })
-      .eq("id", ctx.conversationId);
+    // El permiso ya se dio en este turno y el RPC dejó ai_enabled=false: el bot ya está apagado. Si falla solo el
+    // cambio de estado, no se corta el turno (se perdería la captación y el aviso): se reintenta una vez y, si
+    // sigue fallando, queda en el registro del servidor.
+    const pausar = () =>
+      supabase
+        .from("conversations")
+        .update({ ai_enabled: false, status, ...(intakeStep ? { intake_step: intakeStep } : {}) })
+        .eq("id", ctx.conversationId);
+    let r = await pausar();
+    if (r.error) r = await pausar();
+    if (r.error) console.error(`[agente] No se pudo actualizar el estado del chat ${ctx.conversationId} (el bot ya estaba apagado):`, r.error.message);
     return;
   }
   const { data, error } = await supabase.rpc("grant_ai_final_ack", {
@@ -888,11 +925,14 @@ async function pauseWithFinalAck(
   if (error) {
     // Sin permiso el acuse no sale, pero la conversación igual queda pausada.
     console.error("[agente] No se pudo otorgar el permiso del acuse final:", error.message);
-    await supabase
-      .from("conversations")
-      .update({ ai_enabled: false, status, ...(intakeStep ? { intake_step: intakeStep } : {}) })
-      .eq("id", ctx.conversationId);
     ctx.finalAckToken = null;
+    exigir(
+      await supabase
+        .from("conversations")
+        .update({ ai_enabled: false, status, ...(intakeStep ? { intake_step: intakeStep } : {}) })
+        .eq("id", ctx.conversationId),
+      "pausar el chat (sin permiso del acuse)"
+    );
     return;
   }
   ctx.finalAckToken = typeof data === "string" ? data : null;
@@ -1007,7 +1047,9 @@ async function executeTool(
         .neq("id", appointment.id);
       const otraPrimero = ((choques ?? []) as any[]).some((c) => c.kind !== "ia" && Date.parse(c.created_at) <= Date.parse((appointment as any).created_at ?? new Date().toISOString()));
       if (otraPrimero) {
-        await (supabase.from("appointments") as any).update({ status: "cancelada" }).eq("id", appointment.id);
+        // 19/12 (tanda T3): si no se pudo cancelar la cita duplicada, se lanza: no se le dice al bot que el
+        // horario se ocupó con la cita todavía activa.
+        exigir(await (supabase.from("appointments") as any).update({ status: "cancelada" }).eq("id", appointment.id), "cancelar la cita duplicada");
         return { output: { ok: false, error: "Ese horario se acaba de ocupar. Usá consultar_disponibilidad y ofrecé otros dos." } };
       }
 

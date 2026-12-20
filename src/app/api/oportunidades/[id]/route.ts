@@ -7,6 +7,8 @@ import { CaptacionError, registrarCaptacion, registrarResultadoPosterior, regist
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { conOlvido } from "@/lib/cifras/servidor";
 import { taparClaves } from "@/lib/seguridad/claves";
+import { cambiarAtencionDelChat } from "@/lib/atencion/chat";
+import { anotar } from "@/lib/base/resultado";
 
 export const dynamic = "force-dynamic";
 // 13/11: «Devolver al bot» puede incluir una respuesta del bot en el mismo pedido.
@@ -86,7 +88,8 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
         }
         // Evento único con evidencia, advertencias y avisos internos pendientes.
         await registrarCaptacion({ opportunityId: opp.id, actor: "operador", aceptacion: true, evidencia: nota, zona: body?.zona, prueba: { cita: nota, basis: "operador" } });
-        if ((opp as any).posible_captacion) await (supabase.from("opportunities") as any).update({ posible_captacion: false }).eq("id", opp.id);
+        // 19/12 (tanda T3): es una marca de revisión; la captación ya quedó registrada. Si falla, queda en el registro.
+        if ((opp as any).posible_captacion) await anotar((supabase.from("opportunities") as any).update({ posible_captacion: false }).eq("id", opp.id), "captar: quitar la marca de posible captación");
         break;
       }
       // 13/11 · «Posible captación a revisar»: la persona miró el chat y no era una captación.
@@ -124,20 +127,11 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
           reason: nota || null,
         });
         // La conversación acompaña: con atención humana la IA no responde en esa conversación.
+        // Tomar el chat anula cualquier acuse final pendiente de la IA. 19/12 (tanda T3): si falla, lanza y se responde 500.
         if (opp.conversation_id) {
-          await supabase
-            .from("conversations")
-            .update(
-              estado === "ia"
-                ? { ai_enabled: true }
-                : // Tomar el chat anula cualquier acuse final pendiente de la IA.
-                  { ai_enabled: false, ai_ack_token: null, ai_ack_expires_at: null, human_takeover_at: new Date().toISOString() }
-            )
-            .eq("id", opp.conversation_id);
+          await cambiarAtencionDelChat(supabase, opp.conversation_id, estado === "ia" ? "ia" : "persona");
           if (estado === "ia") {
-            // 13/11: al devolver el chat al bot, la conversación deja de figurar como «espera a una persona»…
-            await supabase.from("conversations").update({ status: "en_conversacion" }).eq("id", opp.conversation_id).eq("status", "requiere_atencion_humana");
-            // …y si la persona había escrito y quedó sin respuesta (últimas 23 h), el bot le contesta
+            // 13/11: al devolver el chat al bot, si la persona había escrito y quedó sin respuesta (últimas 23 h), el bot le contesta
             // ahora, con la compuerta de siempre (pausa, detención, captado, agente activo y horario).
             let respondio = false;
             try {
