@@ -212,7 +212,10 @@ export function CampaignLiveModal({
   const progressPct = s && s.counts.total > 0 ? Math.round((s.counts.enviados_total / s.counts.total) * 100) : 0;
   const isWaitingCountdown = s?.waitReason === "esperando_intervalo" || s?.waitReason === "pausa_entre_lotes";
 
-  // El diálogo se monta en <body> (fuera del panel): conserva la paleta del perfil.
+  // El diálogo se monta en el marco del panel (no en <body>): los tokens --e-* viven en
+  // `.marco-panel` y fuera de él quedarían vacíos (caja transparente, texto ilegible).
+  // Sin marco (no debería pasar), cae en <body> como antes.
+  const destino = document.querySelector<HTMLElement>(".marco-panel") ?? document.body;
   const tema = document.querySelector("[data-tema]")?.getAttribute("data-tema") ?? undefined;
 
   return createPortal(
@@ -373,7 +376,7 @@ export function CampaignLiveModal({
                     s.counts.enviado + s.counts.entregado + s.counts.leido,
                     "text-[var(--e-info)]",
                   ],
-                  ["Respondieron", s.counts.respondio, "text-indigo-600"],
+                  ["Respondieron", s.counts.respondio, "text-[var(--e-ok)]"],
                   ["Fallidos", s.counts.fallo, "text-[var(--e-error)]"],
                   ["A revisar", s.counts.revisar ?? 0, "text-[var(--e-texto)]"],
                   ["En envío", s.counts.enviando ?? 0, "text-[var(--e-texto-2)]"],
@@ -402,6 +405,6 @@ export function CampaignLiveModal({
         </div>
       </div>
     </div>,
-    document.body
+    destino
   );
 }

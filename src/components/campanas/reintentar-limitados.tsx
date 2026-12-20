@@ -52,7 +52,7 @@ export function ReintentarLimitados({ campaignId, cantidad, enCurso, perfil }: {
         <button
           type="button"
           onClick={() => setConfirmar(true)}
-          className="mt-2 rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie)] min-h-[44px] px-4 py-2 text-sm font-medium text-[var(--e-texto)] hover:bg-[var(--e-superficie-3)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+          className="mt-2 rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie)] min-h-[44px] px-4 py-2 text-sm font-medium text-[var(--e-texto)] hover:bg-[var(--e-superficie-3)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"
         >
           Volver a la cola los limitados por Meta
         </button>
@@ -63,7 +63,7 @@ export function ReintentarLimitados({ campaignId, cantidad, enCurso, perfil }: {
             type="button"
             disabled={ocupado}
             onClick={volverALaCola}
-            className="rounded-lg bg-[var(--e-oro)] min-h-[44px] px-4 py-2 text-sm font-semibold text-[var(--e-tinta-oro)] hover:opacity-90 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+            className="rounded-lg bg-[var(--e-oro)] min-h-[44px] px-4 py-2 text-sm font-semibold text-[var(--e-tinta-oro)] hover:opacity-90 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"
           >
             {ocupado ? "Volviendo a la cola…" : "Sí, volver a la cola"}
           </button>
@@ -71,7 +71,7 @@ export function ReintentarLimitados({ campaignId, cantidad, enCurso, perfil }: {
             type="button"
             disabled={ocupado}
             onClick={() => setConfirmar(false)}
-            className="rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie)] min-h-[44px] px-4 py-2 text-sm font-medium text-[var(--e-texto-2)] hover:bg-[var(--e-superficie-3)] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+            className="rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie)] min-h-[44px] px-4 py-2 text-sm font-medium text-[var(--e-texto-2)] hover:bg-[var(--e-superficie-3)] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"
           >
             Cancelar
           </button>

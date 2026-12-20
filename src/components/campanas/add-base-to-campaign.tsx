@@ -156,7 +156,7 @@ export function AddBaseToCampaign({
         </label>
       )}
       {running && (
-        <p className="mb-3 rounded-lg bg-[var(--e-superficie)] px-3 py-2 text-xs text-[var(--e-texto)]">
+        <p className="mb-3 rounded-lg border border-[var(--e-aviso)] bg-[var(--e-superficie)] px-3 py-2 text-xs text-[var(--e-texto)]">
           La campaña está en curso: pausala antes de agregar contactos.
         </p>
       )}
