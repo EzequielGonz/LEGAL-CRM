@@ -204,22 +204,19 @@ export async function resumenCifras(rubroId: string, areas: string[], ahora = ne
   const camp = lista.find((c) => c.status === "en_curso") ?? lista[0] ?? null;
   const usarCampana = !!camp && (camp.status === "en_curso" || !base || new Date(camp.started_at) >= new Date((base as any).created_at));
   if (camp && usarCampana) {
-    const [{ data: m }, { data: fila }] = await Promise.all([
+    // 20/12 (ola 1, velocidad): el nombre de la base sale en la misma tanda que las cifras de la campaña
+    // (contacto de ejemplo y, con él, su base, encadenados). Antes era una tercera espera en serie.
+    const [{ data: m }, nombreBase] = await Promise.all([
       // 11/12 noche (C7): por la caché de 60 s (antes, cálculo directo en cada carga de la cartera).
       getCampaignMetrics(camp.id).then((m) => ({ data: m }), () => ({ data: null })),
-      s
-        .from("campaign_contacts")
-        .select("contact_id")
-        .eq("campaign_id", camp.id)
-        .limit(1)
-        .maybeSingle(),
+      (async (): Promise<string | null> => {
+        const { data: fila } = await s.from("campaign_contacts").select("contact_id").eq("campaign_id", camp.id).limit(1).maybeSingle();
+        const contactoEj = (fila as any)?.contact_id as string | undefined;
+        if (!contactoEj) return null;
+        const { data: o } = await s.from("opportunities").select("imported_base_id, imported_bases(name, file_name)").eq("contact_id", contactoEj).not("imported_base_id", "is", null).limit(1).maybeSingle();
+        return ((o as any)?.imported_bases?.name || (o as any)?.imported_bases?.file_name) ?? null;
+      })(),
     ]);
-    let nombreBase: string | null = null;
-    const contactoEj = (fila as any)?.contact_id as string | undefined;
-    if (contactoEj) {
-      const { data: o } = await s.from("opportunities").select("imported_base_id, imported_bases(name, file_name)").eq("contact_id", contactoEj).not("imported_base_id", "is", null).limit(1).maybeSingle();
-      nombreBase = ((o as any)?.imported_bases?.name || (o as any)?.imported_bases?.file_name) ?? null;
-    }
     const cm: any = m ?? {};
     ultimaBase = {
       nombre: camp.name || "Campaña sin nombre",
