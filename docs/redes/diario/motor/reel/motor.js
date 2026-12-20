@@ -211,7 +211,7 @@ function lineasDoc(e) { const q = citas(e.muestra); if (q.length) return q.slice
   const m = String(e.muestra || ''); const tras = m.includes(':') ? m.slice(m.lastIndexOf(':') + 1) : '';
   let L = tras ? tras.split(/,|;|·|\by\b/).map(s => s.trim()).filter(Boolean) : [];
   if (L.length < 2 || L.some(l => l.split(/\s+/).length > 4)) L = /lista|checklist|pasos/.test((e.objeto || '').toLowerCase()) ? (e.enfasis || []).filter(w => isNaN(+w)) : []; return L.slice(0, 5).map(s => s.charAt(0).toUpperCase() + s.slice(1)); }
-function tituloDe(e) { const ms = sinT(e.muestra || ''); const kw = ['presupuesto', 'recibo', 'telegrama', 'cartilla', 'contrato'].find(k => ms.includes(k)); if (kw && !e.titulo) return kw.toUpperCase(); const cap = String(e.muestra || '').match(/\b[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ0-9 ]{2,}\b/g); return e.titulo || (cap ? cap[0].trim() : undefined); }
+function tituloDe(e) { const ms = sinT(e.muestra || ''); const kw = ['presupuesto', 'recibo', 'telegrama', 'cartilla', 'contrato'].find(k => ms.includes(k)); if (kw && !e.titulo) return kw.toUpperCase(); const cap = String(e.muestra || '').match(/(?<![A-Za-zÁÉÍÓÚÑáéíóúñ])[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ0-9 ]{2,}(?![A-Za-zÁÉÍÓÚÑáéíóúñ0-9])/g); return e.titulo || (cap ? cap[0].trim() : undefined); }
 function selloDe(e) { const m = String(e.dice || '').match(/[Ss]ello[^:]*:\s*([A-ZÁÉÍÓÚÑ¿?]+)/); if (m) return m[1].replace(/[¿?]/g, '');
   const w = (e.enfasis || []).find(x => x.length <= 9 && !/\d/.test(x)); return e.sello_texto || (w ? w.toUpperCase() : {vita: 'ESPERÁ', mkt: 'OJO', cob: 'REVISÁ', autos: 'OJO'}[TL.marca]); }
 
