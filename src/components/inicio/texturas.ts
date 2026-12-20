@@ -1,4 +1,4 @@
-import { CanvasTexture, SRGBColorSpace } from "three";
+import { CanvasTexture, EquirectangularReflectionMapping, SRGBColorSpace } from "three";
 import { azar, manzanasDeAtras, PALETA_CIUDAD, torresDeEnfrente } from "@/lib/oficina/ciudad";
 
 export function lienzo(ancho: number, alto: number) {
@@ -113,12 +113,89 @@ export function contacto(rectangular: boolean) {
   return textura(ctx);
 }
 
-// Luz de la calle filtrada por una persiana fuera de campo. Se proyecta
-// solo sobre el revoque del fondo, sin sumar otra luz con sombras.
-export function luzDeVentana() {
+// Reflejos para los metales y el esmalte. En el mapa equirectangular el
+// frente está a 3/4 del ancho, la ventana a la derecha y la lámpara a la izquierda.
+export function reflejos() {
+  const ctx = lienzo(512, 256);
+  const sala = ctx.createLinearGradient(0, 0, 0, 256);
+  sala.addColorStop(0, "#394057");
+  sala.addColorStop(0.48, "#24232a");
+  sala.addColorStop(0.56, "#100e0d");
+  sala.addColorStop(1, "#70402a");
+  ctx.fillStyle = sala;
+  ctx.fillRect(0, 0, 512, 256);
+  ctx.fillStyle = "#b1c9e9";
+  for (let x = 225; x < 280; x += 20) ctx.fillRect(x, 49, 17, 84);
+  ctx.fillStyle = "#ffe2ab";
+  ctx.beginPath();
+  ctx.ellipse(456, 76, 36, 25, -0.38, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#8491a3";
+  ctx.fillRect(79, 92, 98, 47);
+  const mapa = textura(ctx);
+  mapa.mapping = EquirectangularReflectionMapping;
+  return mapa;
+}
+
+// El centro queda libre para la tipografía proyectada en el cristal.
+// Un mismo reflejo recorre los biseles del aro exterior y su filete interior.
+export function vidrio(ligero: boolean) {
+  const escala = ligero ? 1 : 2;
+  const ctx = lienzo(640 * escala, 360 * escala);
+  ctx.scale(escala, escala);
+  ctx.translate(320, 180);
+  const fondo = ctx.createRadialGradient(0, 0, 32, 0, 0, 375);
+  fondo.addColorStop(0, "#0d1016");
+  fondo.addColorStop(0.66, "#19212c");
+  fondo.addColorStop(0.81, "#10151d");
+  fondo.addColorStop(1, "#06080d");
+  ctx.fillStyle = fondo;
+  ctx.fillRect(-320, -180, 640, 360);
+
+  const oro = ctx.createLinearGradient(-270, -110, 270, 110);
+  oro.addColorStop(0, "#ffe3a0");
+  oro.addColorStop(0.13, "#ac783e");
+  oro.addColorStop(0.38, "#362921");
+  oro.addColorStop(0.73, "#362921");
+  oro.addColorStop(0.92, "#b98a47");
+  oro.addColorStop(1, "#f8d99d");
+  function aro(radio: number, ancho: number, tinta: string | CanvasGradient, opacidad: number) {
+    ctx.globalAlpha = opacidad;
+    ctx.strokeStyle = tinta;
+    ctx.lineWidth = ancho;
+    ctx.beginPath();
+    ctx.arc(0, 0, radio, 0, 2 * Math.PI);
+    ctx.stroke();
+  }
+  ctx.shadowColor = "black";
+  ctx.shadowBlur = 14 * escala;
+  ctx.shadowOffsetY = 5 * escala;
+  aro(296, 24, "#07090e", 0.96);
+  ctx.shadowBlur = ctx.shadowOffsetY = 0;
+  ctx.shadowColor = "transparent";
+  aro(296, 21, "#1d232b", 1);
+  aro(305, 1, oro, 0.32);
+  aro(286, 2, oro, 0.84);
+  aro(276, 1, oro, 0.48);
+
+  const reflejo = ctx.createLinearGradient(-282, -172, 278, 158);
+  reflejo.addColorStop(0, "rgba(255,184,99,.16)");
+  reflejo.addColorStop(0.32, "rgba(255,184,99,0)");
+  reflejo.addColorStop(0.76, "rgba(150,195,245,0)");
+  reflejo.addColorStop(1, "rgba(150,195,245,.07)");
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = reflejo;
+  ctx.fillRect(-320, -180, 640, 360);
+  return textura(ctx);
+}
+
+// Luz indirecta en la pared de 5 × 3 m. El rebote ámbar de la lámpara
+// y la persiana azul comparten la textura emisiva, también en celular.
+export function luzDePared() {
   const ctx = lienzo(1024, 640);
   ctx.fillStyle = "black";
   ctx.fillRect(0, 0, 1024, 640);
+  ctx.save();
   ctx.translate(728, 298);
   ctx.rotate(-0.28);
   ctx.scale(1.45, 1);
@@ -131,6 +208,25 @@ export function luzDeVentana() {
   ctx.globalAlpha = 1;
   ctx.filter = "blur(5px)";
   for (let i = -6; i <= 6; i++) ctx.fillRect(-260, i * 38, 520, 14);
+  ctx.restore();
+  ctx.translate(512, 640 * 2.2 / 3);
+  ctx.scale(1024 / 5, -640 / 3);
+  ctx.save();
+  ctx.translate(-0.51, 0.31);
+  ctx.rotate(0.38);
+  ctx.scale(1, 0.68);
+  const rebote = ctx.createRadialGradient(0, 0, 0, 0, 0, 0.92);
+  rebote.addColorStop(0, "#e9954a");
+  rebote.addColorStop(0.32, "#ae5927");
+  rebote.addColorStop(0.68, "#4b2010");
+  rebote.addColorStop(1, "rgba(45,18,8,0)");
+  ctx.fillStyle = rebote;
+  ctx.fillRect(-1, -1, 2, 2);
+  ctx.restore();
+  ctx.filter = "blur(14px)";
+  ctx.fillStyle = "rgba(0,0,0,.74)";
+  ctx.fillRect(-0.33, 0.05, 0.79, 0.47);
+  ctx.fillRect(-2.5, -0.2, 5, 0.24);
   return textura(ctx);
 }
 
@@ -147,10 +243,33 @@ export function esmalte() {
   return textura(ctx);
 }
 
-export function superficie(color: string, intensidad: number) {
-  const ctx = lienzo(512, 512);
+// La espuma se acumula junto a la porcelana y se abre hacia el asa.
+export function cafe() {
+  const ctx = lienzo(128, 128);
+  const r = azar(157);
+  const espuma = ctx.createRadialGradient(60, 61, 0, 64, 64, 64);
+  espuma.addColorStop(0, "#1b0e07");
+  espuma.addColorStop(0.74, "#371a0b");
+  espuma.addColorStop(0.92, "#895125");
+  espuma.addColorStop(1, "#d29752");
+  ctx.fillStyle = espuma;
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.fillStyle = "#4f240a";
+  for (let i = 0; i < 110; i++) {
+    const angulo = r() * 5.3;
+    const radio = 58 - 9 * r() ** 3;
+    ctx.beginPath();
+    ctx.arc(64 + radio * Math.cos(angulo), 64 + radio * Math.sin(angulo), 0.4 + r() ** 3 * 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  grano(ctx, 12);
+  return textura(ctx);
+}
+
+export function superficie(color: string, intensidad: number, lado = 512) {
+  const ctx = lienzo(lado, lado);
   ctx.fillStyle = color;
-  ctx.fillRect(0, 0, 512, 512);
+  ctx.fillRect(0, 0, lado, lado);
   grano(ctx, intensidad);
   return textura(ctx);
 }

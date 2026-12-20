@@ -60,7 +60,7 @@
 .habitacion::after {
   content: "";
   pointer-events: none;
-  background: radial-gradient(ellipse at 50% 47%, transparent 45%, rgb(4 5 8 / .48) 100%);
+  background: radial-gradient(ellipse at 50% 47%, transparent 43%, rgb(4 5 8 / .29) 100%);
 }
 
 .habitacion::before {
@@ -68,7 +68,7 @@
   position: absolute;
   inset: 0;
   background-image: var(--grano);
-  opacity: .026;
+  opacity: .018;
   pointer-events: none;
 }
 
@@ -89,9 +89,8 @@
   padding: 0;
   border-radius: 0;
   cursor: pointer;
-  background:
-    linear-gradient(115deg, rgb(232 175 88 / .09), transparent 30%, transparent 74%, rgb(163 198 255 / .04)),
-    radial-gradient(ellipse at 50% 115%, #1e2631, var(--e-fondo) 85%);
+  /* El vidrio y sus reflejos están en el plano 3D, detrás del saludo. */
+  background: transparent;
   color: var(--e-texto);
   white-space: nowrap;
   transition: none;
