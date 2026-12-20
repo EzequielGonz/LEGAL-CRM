@@ -5,6 +5,7 @@ import { RUBRO_IDS } from "@/lib/rubros";
 import { audiosEncendidos } from "@/lib/audios/reglas";
 import { cambiarAudiosDePerfil, leerLlaveAudios } from "@/lib/audios/transcribir";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { anotar } from "@/lib/base/resultado";
 
 export const dynamic = "force-dynamic";
 
@@ -23,13 +24,16 @@ export async function POST(request: Request) {
   try {
     const antes = audiosEncendidos(await leerLlaveAudios(supabase), perfil);
     await cambiarAudiosDePerfil(perfil, encendido, "panel", supabase);
-    await supabase.from("ops_change_log").insert({
-      actor: "panel",
-      action: encendido ? "encender_audios_a_texto" : "apagar_audios_a_texto",
-      target: `system_settings:audios_a_texto:${perfil}`,
-      before: { encendido: antes },
-      after: { encendido },
-    });
+    await anotar(
+      supabase.from("ops_change_log").insert({
+        actor: "panel",
+        action: encendido ? "encender_audios_a_texto" : "apagar_audios_a_texto",
+        target: `system_settings:audios_a_texto:${perfil}`,
+        before: { encendido: antes },
+        after: { encendido },
+      }),
+      "audios/ajuste bitácora"
+    );
     return NextResponse.json({ ok: true, perfil, encendido });
   } catch (err: any) {
     return respuestaErrorInterno(err, "audios/ajuste", 500);

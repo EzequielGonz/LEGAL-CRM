@@ -102,3 +102,37 @@
 }
 
 /* selectores quitados de una regla compartida: */ .boton-perfil img {}
+
+/* Archivado el 19/12 desde src/app/panel.css · diseño verificado #5: un solo shimmer, el de motion.css (m-sk-pasa) */
+/* Esqueleto de carga */
+.skeleton-shimmer {
+  background-image: linear-gradient(90deg, rgb(var(--c-slate-100)) 25%, rgb(255 255 255 / 0.9) 37%, rgb(var(--c-slate-100)) 63%);
+}
+
+/* Archivado el 19/12 desde src/app/panel.css · diseño verificado #1: paleta «neutro» repetida; renovacion.css la define con los mismos selectores y carga después, así que esta no se veía */
+/* Pantallas comunes (ingreso, Inicio, teléfono): grafito y latón, sin la
+   marca de ningún perfil. */
+[data-tema="neutro"] {
+  --c-slate-50: 246 245 243;
+  --c-slate-100: 236 235 232;
+  --c-slate-200: 216 216 214;
+  --c-slate-300: 186 187 190;
+  --c-slate-400: 140 143 150;
+  --c-slate-500: 98 102 110;
+  --c-slate-600: 74 78 86;
+  --c-slate-700: 54 57 64;
+  --c-slate-800: 36 38 44;
+  --c-slate-900: 24 26 30;
+  --c-slate-950: 14 15 18;
+  --c-gold-50: 250 247 240;
+  --c-gold-100: 243 236 220;
+  --c-gold-200: 232 216 182;
+  --c-gold-300: 219 194 141;
+  --c-gold-400: 207 176 112;
+  --c-gold-500: 192 157 92;
+  --c-gold-600: 166 132 72;
+  --c-gold-700: 128 100 54;
+  --c-gold-800: 101 79 44;
+  --c-gold-900: 76 60 34;
+  --c-gold-950: 45 35 20;
+}

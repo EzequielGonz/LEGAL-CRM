@@ -7,6 +7,7 @@ import { qrComoImagen } from "@/lib/wasender/qr";
 import { esNumeroDeMeta, pideQr, puedeHabilitar, requiereRevincular, telefonoValido, ultimosDigitos } from "@/lib/wasender/reglas";
 import { direccionWebhook, recibeEnEsteEntorno } from "@/lib/wasender/webhook-url";
 import { limiteDiarioEfectivo } from "@/lib/wasender/ritmo";
+import { anotar, exigir, type ErrorBase } from "@/lib/base/resultado";
 
 /**
  * Líneas de Wasender (10/11): alta, QR, estado, cambios y archivo. Todo en
@@ -73,7 +74,10 @@ function aVista(f: any): LineaVista {
 
 /** Líneas de Meta del perfil, para elegir cuál reemplaza una línea de Wasender. */
 export async function lineasMetaDelPerfil(rubroId: string, supabase: Db = createAdminClient()): Promise<{ id: string; label: string; telefono: string | null; activa: boolean }[]> {
-  const { data } = await supabase.from("profile_lines").select("id, label, phone_display, active").eq("rubro_id", rubroId).order("created_at");
+  const data = exigir(
+    await supabase.from("profile_lines").select("id, label, phone_display, active").eq("rubro_id", rubroId).order("created_at"),
+    "leer líneas de Meta del perfil"
+  );
   return ((data ?? []) as any[]).map((l) => ({ id: l.id, label: l.label, telefono: l.phone_display ?? null, activa: !!l.active }));
 }
 
@@ -84,20 +88,29 @@ export async function listarLineas(rubroId: string, supabase: Db = createAdminCl
 }
 
 async function cargar(lineaId: string, supabase: Db): Promise<any | null> {
-  const { data } = await (supabase.from("wasender_lineas" as any) as any).select(COLUMNAS).eq("id", lineaId).maybeSingle();
+  // 19/12: null sin error sigue siendo «Línea no encontrada»; un error de la base ya no se confunde con eso.
+  const data = exigir(await (supabase.from("wasender_lineas" as any) as any).select(COLUMNAS).eq("id", lineaId).maybeSingle(), "leer la línea de Wasender");
   return data ?? null;
 }
 
 async function registrar(supabase: Db, accion: string, lineaId: string, extra: { before?: unknown; after?: unknown }) {
-  await supabase.from("ops_change_log").insert({ actor: "panel", action: accion, target: `wasender_lineas:${lineaId}`, ...extra } as any);
+  await anotar(
+    supabase.from("ops_change_log").insert({ actor: "panel", action: accion, target: `wasender_lineas:${lineaId}`, ...extra } as any),
+    `bitácora wasender ${accion}`
+  );
 }
 
-/** Números de las líneas de Meta (solo para no conectar por QR una línea que está en Meta). */
+/**
+ * Números de las líneas de Meta (solo para no conectar por QR una línea que está en Meta).
+ * 19/12: si no se pueden leer, lanza: sin esa lectura no se puede confirmar que el número no es de Meta.
+ */
 async function numerosDeMeta(supabase: Db): Promise<string[]> {
-  const [{ data: lineas }, { data: canales }] = await Promise.all([
+  const [rLineas, rCanales] = await Promise.all([
     supabase.from("profile_lines").select("phone_display").eq("active", true),
     supabase.from("channels").select("phone_number").eq("type", "whatsapp"),
   ]);
+  const lineas = exigir(rLineas, "leer los números de las líneas de Meta");
+  const canales = exigir(rCanales, "leer los números de los canales de Meta");
   return [...((lineas ?? []) as any[]).map((l) => l.phone_display), ...((canales ?? []) as any[]).map((c) => c.phone_number)].filter(Boolean);
 }
 
@@ -153,37 +166,52 @@ export async function crearLinea(
     throw new ErrorLinea(msg);
   }
 
+  // 19/12: el guardado después de crear en Wasender no lanza dentro de este try (su catch archivaría una línea que
+  // sí se creó allá). Se reintenta una vez y, si sigue fallando, se corta abajo con los ids en el registro.
+  let sesionCreada: string | null = null;
+  let errorGuardado: ErrorBase = null;
   try {
     const creada = await crearEnWasender({ nombre, telefono, webhookUrl: webhook.url }, deps);
+    sesionCreada = creada.sesionId;
     let { apiKey, webhookSecret } = creada;
     if (!apiKey || !webhookSecret) {
       const det = await verLinea(creada.sesionId, deps);
       apiKey = apiKey ?? det.apiKey;
       webhookSecret = webhookSecret ?? det.webhookSecret;
     }
-    await (supabase.from("wasender_lineas" as any) as any)
-      .update({
-        sesion_id: creada.sesionId,
-        estado: creada.estado,
-        estado_at: new Date().toISOString(),
-        api_key_cifrada: apiKey ? cifrar(apiKey, env) : null,
-        webhook_secret_cifrado: webhookSecret ? cifrar(webhookSecret, env) : null,
-        ultimo_error: !apiKey || !webhookSecret ? "Wasender no devolvió la clave o el secreto de la línea: se piden al conectar." : null,
-      })
-      .eq("id", id);
+    const guardar = {
+      sesion_id: creada.sesionId,
+      estado: creada.estado,
+      estado_at: new Date().toISOString(),
+      api_key_cifrada: apiKey ? cifrar(apiKey, env) : null,
+      webhook_secret_cifrado: webhookSecret ? cifrar(webhookSecret, env) : null,
+      ultimo_error: !apiKey || !webhookSecret ? "Wasender no devolvió la clave o el secreto de la línea: se piden al conectar." : null,
+    };
+    let guardado = await (supabase.from("wasender_lineas" as any) as any).update(guardar).eq("id", id);
+    if (guardado.error) guardado = await (supabase.from("wasender_lineas" as any) as any).update(guardar).eq("id", id);
+    errorGuardado = guardado.error;
   } catch (err: any) {
     const detalle = err instanceof WasenderError ? err.message : String(err?.message ?? err);
-    await (supabase.from("wasender_lineas" as any) as any)
-      .update({
-        estado: "error",
-        ultimo_error: detalle.slice(0, 500),
-        habilitada: false,
-        archivada_at: new Date().toISOString(),
-        motivo_archivo: `No se pudo crear en Wasender: ${detalle}`.slice(0, 500),
-      })
-      .eq("id", id);
+    await anotar(
+      (supabase.from("wasender_lineas" as any) as any)
+        .update({
+          estado: "error",
+          ultimo_error: detalle.slice(0, 500),
+          habilitada: false,
+          archivada_at: new Date().toISOString(),
+          motivo_archivo: `No se pudo crear en Wasender: ${detalle}`.slice(0, 500),
+        })
+        .eq("id", id),
+      `wasender crear línea: marcar el error (línea ${id})`
+    );
     await registrar(supabase, "wasender_crear_linea_error", id, { after: { rubro_id: datos.rubroId, area: datos.area, nombre, telefono: ultimosDigitos(telefono), detalle: detalle.slice(0, 300) } });
     throw new ErrorLinea(`No se pudo crear la línea en Wasender: ${detalle}`, 502);
+  }
+  if (errorGuardado) {
+    // La línea queda «creando», sin habilitar: nada la reintenta sola. Con estos ids se completa a mano.
+    console.error(`[base] wasender crear línea: se creó en Wasender (sesión ${sesionCreada}) pero no se guardó la línea ${id}: ${errorGuardado.message ?? "error de la base"}`);
+    await registrar(supabase, "wasender_crear_linea_sin_guardar", id, { after: { rubro_id: datos.rubroId, area: datos.area, sesion_id: sesionCreada, detalle: String(errorGuardado.message ?? "").slice(0, 300) } });
+    throw new ErrorLinea("La línea se creó en Wasender pero no se pudo guardar en el panel. No la vuelvas a crear: avisá para completarla.", 500);
   }
 
   await registrar(supabase, "wasender_crear_linea", id, {
@@ -197,7 +225,7 @@ async function completarClaves(supabase: Db, fila: any, det: { apiKey: string | 
   const cambios: Record<string, unknown> = {};
   if (!fila.api_key_cifrada && det.apiKey) cambios.api_key_cifrada = cifrar(det.apiKey, env);
   if (det.webhookSecret && !fila.webhook_secret_cifrado) cambios.webhook_secret_cifrado = cifrar(det.webhookSecret, env);
-  if (Object.keys(cambios).length) await (supabase.from("wasender_lineas" as any) as any).update(cambios).eq("id", fila.id);
+  if (Object.keys(cambios).length) exigir(await (supabase.from("wasender_lineas" as any) as any).update(cambios).eq("id", fila.id), "guardar las claves de la línea de Wasender");
 }
 
 export interface EstadoConQr {
@@ -217,9 +245,12 @@ export async function estadoYQr(lineaId: string, deps: ClienteDeps & { supabase?
   const det = await verLinea(fila.sesion_id, deps);
   await completarClaves(supabase, fila, det, env);
   if (det.estado !== fila.estado) {
-    await (supabase.from("wasender_lineas" as any) as any)
-      .update({ estado: det.estado, estado_at: new Date().toISOString(), ...(requiereRevincular(det.estado) ? { habilitada: false } : {}) })
-      .eq("id", lineaId);
+    exigir(
+      await (supabase.from("wasender_lineas" as any) as any)
+        .update({ estado: det.estado, estado_at: new Date().toISOString(), ...(requiereRevincular(det.estado) ? { habilitada: false } : {}) })
+        .eq("id", lineaId),
+      "guardar el estado de la línea de Wasender"
+    );
   }
   let qrImagen: string | null = null;
   if (det.estado === "need_scan") {
@@ -247,7 +278,10 @@ export async function recibirAqui(lineaId: string, deps: ClienteDeps & { supabas
   await actualizarWebhook(fila.sesion_id, webhook.url, deps);
   const det = await verLinea(fila.sesion_id, deps);
   if (det.webhookSecret) {
-    await (supabase.from("wasender_lineas" as any) as any).update({ webhook_secret_cifrado: cifrar(det.webhookSecret, env) }).eq("id", lineaId);
+    exigir(
+      await (supabase.from("wasender_lineas" as any) as any).update({ webhook_secret_cifrado: cifrar(det.webhookSecret, env) }).eq("id", lineaId),
+      "guardar el secreto de la línea de Wasender"
+    );
   }
   await registrar(supabase, "wasender_recibir_en_este_entorno", lineaId, {
     after: { entorno: webhook.esPreview ? "preview" : "produccion", servidor: new URL(webhook.url).host },
@@ -263,7 +297,10 @@ export async function conectar(lineaId: string, deps: ClienteDeps & { supabase?:
   if (fila.archivada_at) throw new ErrorLinea("La línea está archivada.");
   if (!fila.sesion_id) throw new ErrorLinea("La línea no se llegó a crear en Wasender.");
   const r = await conectarLinea(fila.sesion_id, deps);
-  await (supabase.from("wasender_lineas" as any) as any).update({ estado: r.estado, estado_at: new Date().toISOString(), ultimo_error: null }).eq("id", lineaId);
+  exigir(
+    await (supabase.from("wasender_lineas" as any) as any).update({ estado: r.estado, estado_at: new Date().toISOString(), ultimo_error: null }).eq("id", lineaId),
+    "guardar el estado de la línea de Wasender al conectar"
+  );
   await registrar(supabase, "wasender_conectar_linea", lineaId, { after: { estado: r.estado } });
   const qr = r.qr ?? (pideQr(r.estado) ? await obtenerQr(fila.sesion_id, deps).catch(() => null) : null);
   return { linea: aVista(await cargar(lineaId, supabase)), qrImagen: qr ? qrComoImagen(qr) : null };
@@ -275,7 +312,10 @@ export async function desconectar(lineaId: string, deps: ClienteDeps & { supabas
   if (!fila) throw new ErrorLinea("Línea no encontrada.", 404);
   if (!fila.sesion_id) throw new ErrorLinea("La línea no se llegó a crear en Wasender.");
   await desconectarLinea(fila.sesion_id, deps);
-  await (supabase.from("wasender_lineas" as any) as any).update({ estado: "disconnected", estado_at: new Date().toISOString(), habilitada: false }).eq("id", lineaId);
+  exigir(
+    await (supabase.from("wasender_lineas" as any) as any).update({ estado: "disconnected", estado_at: new Date().toISOString(), habilitada: false }).eq("id", lineaId),
+    "apagar la línea de Wasender al desconectar"
+  );
   await registrar(supabase, "wasender_desconectar_linea", lineaId, { before: { estado: fila.estado, habilitada: fila.habilitada }, after: { estado: "disconnected", habilitada: false } });
   return aVista(await cargar(lineaId, supabase));
 }
@@ -321,16 +361,19 @@ export async function editarLinea(
   if (cambios.reemplaza_linea_meta_id !== undefined) {
     const metaId = cambios.reemplaza_linea_meta_id ? String(cambios.reemplaza_linea_meta_id) : null;
     if (metaId) {
-      const { data: meta } = await supabase.from("profile_lines").select("id, rubro_id, area, label").eq("id", metaId).maybeSingle();
+      const meta = exigir(await supabase.from("profile_lines").select("id, rubro_id, area, label").eq("id", metaId).maybeSingle(), "leer la línea de Meta que se reemplaza");
       if (!meta || (meta as any).rubro_id !== fila.rubro_id) throw new ErrorLinea("Esa línea de Meta no es de este perfil.");
       // Misma área: así, cuando la persona responde por Wasender, cae en el mismo chat de siempre.
       if ((meta as any).area !== fila.area) throw new ErrorLinea(`«${(meta as any).label}» es del área ${(meta as any).area} y esta línea es del área ${fila.area}: tienen que ser de la misma área.`);
-      const { data: otra } = await (supabase.from("wasender_lineas" as any) as any)
-        .select("id, nombre")
-        .eq("reemplaza_linea_meta_id", metaId)
-        .is("archivada_at", null)
-        .neq("id", lineaId)
-        .maybeSingle();
+      const otra: { id: string; nombre: string } | null = exigir(
+        await (supabase.from("wasender_lineas" as any) as any)
+          .select("id, nombre")
+          .eq("reemplaza_linea_meta_id", metaId)
+          .is("archivada_at", null)
+          .neq("id", lineaId)
+          .maybeSingle(),
+        "ver si otra línea ya reemplaza esa línea de Meta"
+      );
       if (otra) throw new ErrorLinea(`Esa línea de Meta ya la reemplaza «${otra.nombre}».`, 409);
     }
     update.reemplaza_linea_meta_id = metaId;
@@ -339,7 +382,10 @@ export async function editarLinea(
   if (typeof cambios.para_avisos === "boolean") {
     if (cambios.para_avisos) {
       // Una sola línea de avisos por perfil: la anterior deja de serlo.
-      await (supabase.from("wasender_lineas" as any) as any).update({ para_avisos: false }).eq("rubro_id", fila.rubro_id).neq("id", lineaId).eq("para_avisos", true);
+      exigir(
+        await (supabase.from("wasender_lineas" as any) as any).update({ para_avisos: false }).eq("rubro_id", fila.rubro_id).neq("id", lineaId).eq("para_avisos", true),
+        "quitar la línea de avisos anterior"
+      );
     }
     update.para_avisos = cambios.para_avisos;
   }
@@ -357,16 +403,23 @@ export async function archivarLinea(lineaId: string, motivo: unknown, supabase: 
   const fila = await cargar(lineaId, supabase);
   if (!fila) throw new ErrorLinea("Línea no encontrada.", 404);
   if (fila.archivada_at) return aVista(fila);
-  await (supabase.from("wasender_lineas" as any) as any).update({ archivada_at: new Date().toISOString(), motivo_archivo: m, habilitada: false }).eq("id", lineaId);
+  exigir(
+    await (supabase.from("wasender_lineas" as any) as any).update({ archivada_at: new Date().toISOString(), motivo_archivo: m, habilitada: false }).eq("id", lineaId),
+    "archivar la línea de Wasender"
+  );
   await registrar(supabase, "wasender_archivar_linea", lineaId, { before: { habilitada: fila.habilitada }, after: { archivada: true, motivo: m } });
   return aVista(await cargar(lineaId, supabase));
 }
 
 /** Línea con sus datos internos (para el webhook y los envíos). Nunca se devuelve al navegador. */
 export async function lineaInterna(lineaId: string, supabase: Db = createAdminClient()): Promise<any | null> {
-  const { data } = await (supabase.from("wasender_lineas" as any) as any)
-    .select("id, rubro_id, area, nombre, telefono, sesion_id, estado, habilitada, responde_con_bot, modo_prueba, api_key_cifrada, webhook_secret_cifrado, archivada_at")
-    .eq("id", lineaId)
-    .maybeSingle();
+  // 19/12: si la base falla se lanza; no se confunde con «la línea no existe».
+  const data = exigir(
+    await (supabase.from("wasender_lineas" as any) as any)
+      .select("id, rubro_id, area, nombre, telefono, sesion_id, estado, habilitada, responde_con_bot, modo_prueba, api_key_cifrada, webhook_secret_cifrado, archivada_at")
+      .eq("id", lineaId)
+      .maybeSingle(),
+    "leer la línea de Wasender"
+  );
   return data ?? null;
 }

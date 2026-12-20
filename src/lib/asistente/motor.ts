@@ -41,6 +41,7 @@ import { contextoDelCerebro } from "@/lib/cerebro/nucleo/contexto-servidor";
 import type { MotorClaude } from "@/lib/ia/motor";
 import { DECLARACIONES_LABORATORIO, NOMBRES_LABORATORIO, REGLAS_LABORATORIO, ejecutarHerramientaLaboratorio } from "@/lib/laboratorio/asistente";
 import { taparClaves, taparClavesProfundo } from "@/lib/seguridad/claves";
+import { esFallaDeBase, exigir } from "@/lib/base/resultado";
 
 export interface MensajeAsistente {
   rol: "usuario" | "asistente";
@@ -265,7 +266,14 @@ async function ejecutar(nombre: string, args: Record<string, unknown>, ctx: Cont
       const areas = AREAS_DE_PERFIL[ctx.slug] ?? [ctx.slug];
       const [m, camp, piezas, quienes] = await Promise.all([
         getProfileMetrics(ctx.rubroId),
-        (s.from("campaigns") as any).select("name, status, pause_reason").in("area", areas).is("archived_at", null).order("created_at", { ascending: false }).limit(5),
+        // 19/12: si falla, lanza; antes salía «campanas: []» como si no hubiera ninguna.
+        (s.from("campaigns") as any)
+          .select("name, status, pause_reason")
+          .in("area", areas)
+          .is("archived_at", null)
+          .order("created_at", { ascending: false })
+          .limit(5)
+          .then((r: any) => exigir(r, "resumen_perfil: leer campañas")),
         s.from("content_pieces").select("estado", { count: "exact", head: true }).eq("rubro_id", ctx.rubroId).eq("estado", "programada"),
         // 11/12: «esperan» con la misma lista que Hoy, así Jarvis y Hoy dicen la misma N.
         leerQuienesEsperan(ctx.rubroId, areas).catch(() => ({ lista: null })),
@@ -283,7 +291,7 @@ async function ejecutar(nombre: string, args: Record<string, unknown>, ctx: Cont
         en_seguimiento: m.captacion.en_seguimiento,
         perdidos: m.captacion.perdido,
         revision_pendiente: m.revision_pendiente,
-        campanas: (camp.data ?? []).map((c: any) => ({ nombre: c.name, estado: c.status, ...(c.status === "pausada" ? { motivo_pausa: motivoDePausaLegible(c.pause_reason) } : {}) })),
+        campanas: ((camp ?? []) as any[]).map((c: any) => ({ nombre: c.name, estado: c.status, ...(c.status === "pausada" ? { motivo_pausa: motivoDePausaLegible(c.pause_reason) } : {}) })),
         publicaciones_programadas: piezas.count ?? 0,
       };
     }
@@ -297,12 +305,16 @@ async function ejecutar(nombre: string, args: Record<string, unknown>, ctx: Cont
         .order("captured_at", { ascending: false, nullsFirst: false })
         .limit(limite);
       if (args.solo_sin_derivar === true) q = q.eq("derivation_state", "no_derivado");
-      const { data } = await q;
+      // 19/12: si falla, lanza (la herramienta responde error), nunca «captados: []».
+      const data = exigir(await q, "listar_captados: leer oportunidades");
       const filas = (data ?? []) as any[];
       const ids = filas.map((f) => f.contact_id).filter(Boolean);
-      const { data: citas } = ids.length
-        ? await s.from("appointments").select("contact_id, starts_at, status").in("contact_id", ids).gte("starts_at", new Date().toISOString()).order("starts_at", { ascending: true })
-        : { data: [] as any[] };
+      const citas = ids.length
+        ? exigir(
+            await s.from("appointments").select("contact_id, starts_at, status").in("contact_id", ids).gte("starts_at", new Date().toISOString()).order("starts_at", { ascending: true }),
+            "listar_captados: leer próximas citas"
+          )
+        : [];
       return {
         captados: filas.map((f) => ({
           nombre: f.contacts?.full_name ?? "Sin nombre",
@@ -363,14 +375,25 @@ async function ejecutar(nombre: string, args: Record<string, unknown>, ctx: Cont
       return { propuesta: prop.id, resumen: cambio.resumen, aviso: "Quedó como propuesta: el bot sigue igual hasta que se confirme." };
     }
     case "proponer_pausa_campana": {
-      const { data: camp } = await s
-        .from("campaigns")
-        .select("id, name, status")
-        .in("area", ctx.slug === "juridico" ? ["civil", "penal"] : [ctx.slug])
-        .eq("status", "en_curso")
-        .is("archived_at", null)
-        .order("created_at", { ascending: false })
-        .limit(1);
+      // 19/12: si no se pudieron leer, se dice; antes respondía «no hay ninguna campaña en curso».
+      let camp: { id: string; name: string; status: string }[] | null;
+      try {
+        camp = exigir(
+          await s
+            .from("campaigns")
+            .select("id, name, status")
+            .in("area", ctx.slug === "juridico" ? ["civil", "penal"] : [ctx.slug])
+            .eq("status", "en_curso")
+            .is("archived_at", null)
+            .order("created_at", { ascending: false })
+            .limit(1),
+          "proponer_pausa_campana: leer campañas"
+        );
+      } catch (err) {
+        if (!esFallaDeBase(err)) throw err;
+        console.error("[asistente]", err.message);
+        return { error: "No pude leer las campañas en este momento. Probá de nuevo en un rato." };
+      }
       const c: any = (camp ?? [])[0];
       if (!c) return { resultado: "No hay ninguna campaña en curso para pausar." };
       const motivo = typeof args.motivo === "string" && args.motivo.trim() ? args.motivo.trim().slice(0, 200) : "Pausada desde el asistente";

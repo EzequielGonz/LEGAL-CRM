@@ -17,6 +17,7 @@
  */
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { exigir } from "@/lib/base/resultado";
 import { crearLlamadaDeCaptado } from "@/lib/citas/llamada";
 import { createDetention, type DetentionMotive } from "@/lib/detention";
 import { ensureOpportunity, logOpportunityEvent, setOpportunityState, type Actor } from "@/lib/opportunities";
@@ -325,8 +326,8 @@ export async function solicitarAtencion(input: {
 
   let opp: any = null;
   if (input.opportunityId) {
-    const { data } = await supabase.from("opportunities").select("*").eq("id", input.opportunityId).maybeSingle();
-    opp = data;
+    // 19/12 (tanda T3): con error se lanza antes de pausar el chat o marcar la atención; null sigue siendo «no hay fila».
+    opp = exigir(await supabase.from("opportunities").select("*").eq("id", input.opportunityId).maybeSingle(), "solicitarAtencion: leer la oportunidad");
   } else if (input.contactId) {
     opp = (await ensureOpportunity({ contactId: input.contactId, conversationId: input.conversationId ?? null })).row;
   }
@@ -334,16 +335,20 @@ export async function solicitarAtencion(input: {
   const contactId = input.contactId ?? opp?.contact_id ?? null;
 
   // Pausa del chat: la IA deja de responder en esa conversación.
+  // 19/12 (tanda T3): si no se pudo pausar, se lanza: no se da la atención por tomada con la IA respondiendo.
   if (t.pausarChat && conversationId && !input.chatYaPausado) {
-    await supabase
-      .from("conversations")
-      .update({
-        ai_enabled: false,
-        ai_ack_token: null,
-        ai_ack_expires_at: null,
-        ...(t.principal ? { status: "requiere_atencion_humana" } : {}),
-      })
-      .eq("id", conversationId);
+    exigir(
+      await supabase
+        .from("conversations")
+        .update({
+          ai_enabled: false,
+          ai_ack_token: null,
+          ai_ack_expires_at: null,
+          ...(t.principal ? { status: "requiere_atencion_humana" } : {}),
+        })
+        .eq("id", conversationId),
+      "solicitarAtencion: pausar el chat"
+    );
   }
 
   if (opp) {

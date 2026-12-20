@@ -250,13 +250,13 @@ test("a) arnés del Cerebro: la pausa de la línea solo se guarda con calidad ro
   const mano = leer("src/lib/cerebro/manos/campanas-servidor.ts");
   const escrituras = mano.match(/from\("empresa_arnes_linea"\)\.upsert/g) ?? [];
   assert.equal(escrituras.length, 1);
-  assert.match(mano, /if \(linea\.calidad === "roja" && !previa\.permitida && previa\.pausarLineaHasta\) \{\s*await db\(\)\.from\("empresa_arnes_linea"\)\.upsert/);
+  assert.match(mano, /if \(linea\.calidad === "roja" && !previa\.permitida && previa\.pausarLineaHasta\) \{\s*(?:const \{ error: \w+ \} = )?await db\(\)\.from\("empresa_arnes_linea"\)\.upsert/);
   // Ningún otro archivo escribe la pausa de línea del arnés.
   const otros = archivos("src").filter((f) => !f.endsWith(join("manos", "campanas-servidor.ts")) && /from\(["']empresa_arnes_linea["']\)\s*\.(upsert|update|insert)/.test(leer(f)));
   assert.deepEqual(otros, []);
 
   // Con alarmas que no son el rojo (131049, bajas) el arnés avisa, pero no ordena pausa.
-  const linea: NonNullable<EntradaArnes["linea"]> = { calidad: "verde", conectada: true, escalon: 2, tierMeta: 1000, enviadosHoyPorEmpresa: 0, pausadaHasta: null, recientes: { enviados: 100, con131049: 60, bajas: 10 } };
+  const linea: NonNullable<EntradaArnes["linea"]> = { calidad: "verde", conectada: true, tierMeta: 1000, enviadosHoyPerfil: 0, pausadaHasta: null, recientes: { enviados: 100, con131049: 60, bajas: 10 } };
   const base: EntradaArnes = {
     accion: "recontactar",
     rubroDelRol: "juridico",

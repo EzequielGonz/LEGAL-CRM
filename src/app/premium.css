@@ -63,7 +63,7 @@
 
   /* Radios */
   --pm-r-chico: 8px;
-  --pm-r-tarjeta: 20px;
+  --pm-r-tarjeta: var(--e-radio-tarjeta, 12px); /* 19/12: radio de tarjeta único (guía §3) */
   --pm-r-jarvis: 28px;
   --pm-r-pastilla: 999px;
 
@@ -239,8 +239,9 @@
   perspective: var(--pm-persp, 1000px);
   perspective-origin: 50% 40%;
 }
-/* Relieve: inclinación de hasta 5° con resorte suave al soltar (350 ms), elevación de 2 px y brillo
-   en el borde que sigue al puntero. Solo se animan transform y opacity. */
+/* Relieve: inclinación de hasta 5°, elevación de 2 px y brillo en el borde que sigue al puntero.
+   Al soltar vuelve en 240 ms con frenado al llegar, sin rebote (19/12 · diseño verificado #8; antes
+   350 ms con sobrepaso). Solo se animan transform y opacity. */
 .pm-tarjeta--relieve {
   --pm-rx: 0deg;
   --pm-ry: 0deg;
@@ -249,10 +250,10 @@
   transform: perspective(1000px) rotateX(var(--pm-rx)) rotateY(var(--pm-ry)) translateZ(0);
   transform-style: preserve-3d;
   will-change: transform;
-  transition: transform 350ms cubic-bezier(0.22, 1.25, 0.36, 1), border-color var(--pm-t-rapido) var(--pm-ease);
+  transition: transform var(--mv-lento) var(--mv-llega), border-color var(--pm-t-rapido) var(--pm-ease);
 }
 .pm-tarjeta--relieve[data-inclinando="1"] {
-  /* Mientras sigue al puntero, casi sin demora; al soltar vuelve la transición con resorte. */
+  /* Mientras sigue al puntero, casi sin demora; al soltar vuelve la transición de arriba. */
   transition: transform 90ms linear, border-color var(--pm-t-rapido) var(--pm-ease);
 }
 .pm-tarjeta--relieve:hover {
@@ -389,7 +390,7 @@
 }
 .pm-anillo--relieve .pm-anillo__centro {
   transform: perspective(600px) translateZ(0) scale(1);
-  transition: transform 600ms var(--pm-ease-expo) 100ms, opacity 400ms var(--pm-ease-expo) 100ms;
+  transition: transform var(--mv-escena) var(--pm-ease-expo) 60ms, opacity var(--mv-lento) var(--pm-ease-expo) 60ms; /* 19/12 #6: antes 600/400 ms */
 }
 .pm-anillo--relieve[data-fase="previa"] .pm-anillo__centro {
   transform: perspective(600px) translateZ(-24px) scale(0.96);

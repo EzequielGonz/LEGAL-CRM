@@ -12,6 +12,8 @@ import { IAFrenadaPorTopeError, llamarGemini } from "@/lib/presupuesto/llamada";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { BUCKET_SALIENTES } from "@/lib/adjuntos/salientes";
 import { logMarketingEvent } from "../leads";
+import { anotar } from "@/lib/base/resultado";
+import { conReintento } from "../reintento";
 import { armarPdfPropuesta } from "./pdf";
 import { datosDesdeLead, nombreArchivo, promptPropuesta, validarContenido, type PropuestaContenido } from "./reglas";
 
@@ -78,7 +80,12 @@ export async function propuestaParaLead(leadId: string, nombreNegocio: string): 
     const { error: errSubida } = await s.storage.from(BUCKET_SALIENTES).upload(path, bytes, { contentType: "application/pdf", upsert: false });
     if (errSubida) return { ok: false, motivo: `No se pudo guardar el PDF: ${errSubida.message}` };
     const generada_at = new Date().toISOString();
-    await s.from("marketing_leads").update({ analysis: { ...(l.analysis ?? {}), propuesta_pdf: { path, generada_at, contenido } }, updated_at: generada_at }).eq("id", leadId);
+    // 19/12 (plan de errores de Supabase): Gemini ya cobró y el PDF está subido. Se reintenta una vez; si sigue
+    // fallando, queda en el registro del servidor y el envío sigue con este PDF (la próxima vez se arma otro).
+    await anotar(
+      conReintento(() => s.from("marketing_leads").update({ analysis: { ...(l.analysis ?? {}), propuesta_pdf: { path, generada_at, contenido } }, updated_at: generada_at }).eq("id", leadId)),
+      `guardar la propuesta en PDF del lead ${leadId}`
+    );
     await logMarketingEvent({ leadId, contactId: l.contact_id, type: "propuesta_pdf", detail: { path, modelo: identificadorModelo(), tokens_entrada: tokens.entrada, tokens_salida: tokens.salida } });
     reutilizada = false;
   }

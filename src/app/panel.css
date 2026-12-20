@@ -17,7 +17,8 @@
    ===================================================================== */
 
 :root {
-  --e-radio-tarjeta: 14px;
+  /* 19/12 · diseño verificado #2: la guía §3 pide 12 px; todos los radios de tarjeta apuntan acá. */
+  --e-radio-tarjeta: 12px;
   --e-radio-control: 10px;
   --e-borde: rgb(var(--c-slate-900) / 0.09);
   --e-borde-fuerte: rgb(var(--c-slate-900) / 0.16);
@@ -50,32 +51,8 @@ h1, h2, h3 {
   font-variant-numeric: tabular-nums;
 }
 
-/* Pantallas comunes (ingreso, Inicio, teléfono): grafito y latón, sin la
-   marca de ningún perfil. */
-[data-tema="neutro"] {
-  --c-slate-50: 246 245 243;
-  --c-slate-100: 236 235 232;
-  --c-slate-200: 216 216 214;
-  --c-slate-300: 186 187 190;
-  --c-slate-400: 140 143 150;
-  --c-slate-500: 98 102 110;
-  --c-slate-600: 74 78 86;
-  --c-slate-700: 54 57 64;
-  --c-slate-800: 36 38 44;
-  --c-slate-900: 24 26 30;
-  --c-slate-950: 14 15 18;
-  --c-gold-50: 250 247 240;
-  --c-gold-100: 243 236 220;
-  --c-gold-200: 232 216 182;
-  --c-gold-300: 219 194 141;
-  --c-gold-400: 207 176 112;
-  --c-gold-500: 192 157 92;
-  --c-gold-600: 166 132 72;
-  --c-gold-700: 128 100 54;
-  --c-gold-800: 101 79 44;
-  --c-gold-900: 76 60 34;
-  --c-gold-950: 45 35 20;
-}
+/* Pantallas comunes (ingreso, Inicio, teléfono): la paleta «neutro» vive en renovacion.css (con un ajuste
+   en retoque.css). La copia que estaba acá quedaba tapada y se archivó el 19/12. */
 
 /* =====================================================================
    1. Ingreso: la sala de la lámpara
@@ -257,16 +234,34 @@ h1, h2, h3 {
 
 /* Formulario del PIN (grafito, texto claro, acentos de latón) */
 .pin-tarjeta {
+  /* 19/12 · diseño verificado #10: la pantalla de PIN es siempre oscura y queda fuera de .marco-panel, así que
+     define acá sus propios --e-* con los mismos valores que se veían. Las reglas de abajo solo usan tokens. */
+  --e-superficie-2: #222328;
+  --e-superficie: #18191c;
+  --e-fondo: #141517;
+  --e-campo: #0f1012;
+  --e-texto: #f4eee3;
+  --e-texto-cuerpo: #ece6da;
+  --e-texto-2: #a9a59d;
+  --e-control: #b9b2a5;
+  --e-error: #f4a397;
+  --e-error-borde: #f08a7e;
+  --e-oro-texto: #f1dfb6;
+  --e-oro-texto-2: #ecd9b0;
+  --e-boton: #34352f;
+  --e-boton-2: #26251f;
+  --e-boton-alto: #3d3d35;
+  --e-boton-alto-2: #2c2b24;
   position: relative;
   width: 100%;
   border-radius: calc(1.4rem - 1px);
   padding: 2rem 1.75rem 1.75rem;
-  background: linear-gradient(160deg, #222328 0%, #18191c 55%, #141517 100%);
-  color: #ece6da;
+  background: linear-gradient(160deg, var(--e-superficie-2) 0%, var(--e-superficie) 55%, var(--e-fondo) 100%);
+  color: var(--e-texto-cuerpo);
   text-align: left;
 }
-.pin-titulo { color: #f4eee3; }
-.pin-bajada { color: #a9a59d; }
+.pin-titulo { color: var(--e-texto); }
+.pin-bajada { color: var(--e-texto-2); }
 [data-tema] .pin-tarjeta .pin-etiqueta {
   display: block;
   margin: 0 0 8px;
@@ -275,7 +270,7 @@ h1, h2, h3 {
   letter-spacing: 0.12em;
   line-height: 1rem;
   text-transform: uppercase;
-  color: #b9b2a5;
+  color: var(--e-control);
 }
 [data-tema] .pin-tarjeta input.pin-campo {
   display: block;
@@ -286,8 +281,8 @@ h1, h2, h3 {
   padding: 0 0 0 0.5em;
   border: 1px solid rgb(255 255 255 / 0.16);
   border-radius: 0.75rem;
-  background: #0f1012;
-  color: #f4eee3;
+  background: var(--e-campo);
+  color: var(--e-texto);
   font-family: var(--d-f-mono);
   font-size: 1.375rem;
   letter-spacing: 0.5em;
@@ -306,26 +301,26 @@ h1, h2, h3 {
   outline: none;
 }
 [data-tema] .pin-tarjeta input.pin-campo[aria-invalid="true"] {
-  border-color: #f08a7e;
+  border-color: var(--e-error-borde);
 }
 .pin-error {
   margin: -0.5rem 0 1rem;
   font-size: 0.875rem;
   font-weight: 500;
-  color: #f4a397;
+  color: var(--e-error);
 }
 .pin-boton {
   display: flex !important;
   height: 48px;
   border-radius: 0.75rem !important;
   font-size: 1rem !important;
-  background: linear-gradient(180deg, #34352f, #26251f) !important;
-  color: #f1dfb6 !important;
+  background: linear-gradient(180deg, var(--e-boton), var(--e-boton-2)) !important;
+  color: var(--e-oro-texto) !important;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 10px 24px -14px rgb(0 0 0 / 0.9) !important;
   --tw-ring-color: rgb(201 169 108 / 0.45) !important;
 }
 .pin-boton:hover:not(:disabled) {
-  background: linear-gradient(180deg, #3d3d35, #2c2b24) !important;
+  background: linear-gradient(180deg, var(--e-boton-alto), var(--e-boton-alto-2)) !important;
 }
 .pin-boton:focus-visible {
   outline: 2px solid var(--laton) !important;
@@ -333,10 +328,10 @@ h1, h2, h3 {
 }
 .pin-tarjeta .bg-amber-50 {
   background: rgb(201 169 108 / 0.12) !important;
-  color: #ecd9b0 !important;
+  color: var(--e-oro-texto-2) !important;
 }
 .pin-sacudida {
-  animation: pin-sacudida 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  animation: pin-sacudida var(--mv-escena) cubic-bezier(0.36, 0.07, 0.19, 0.97) both; /* 19/12 #6: antes 420 ms */
 }
 .pin-spinner {
   display: inline-block;
@@ -780,11 +775,6 @@ main#contenido table,
 .menu-marca > span:first-child > span,
 .barra-movil > div > span:first-child > span {
   color: #fff !important;
-}
-
-/* Esqueleto de carga */
-.skeleton-shimmer {
-  background-image: linear-gradient(90deg, rgb(var(--c-slate-100)) 25%, rgb(255 255 255 / 0.9) 37%, rgb(var(--c-slate-100)) 63%);
 }
 
 /* =====================================================================

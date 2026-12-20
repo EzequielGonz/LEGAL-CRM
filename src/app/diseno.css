@@ -43,7 +43,7 @@
   /* Radios. */
   --d-r-s: 8px;
   --d-r-m: 12px;
-  --d-r-l: 16px;
+  --d-r-l: var(--e-radio-tarjeta, 12px); /* 19/12: radio de tarjeta único (guía §3) */
   --d-r-xl: 22px;
   --d-r-pildora: 999px;
 
@@ -287,7 +287,9 @@ a.d-tarjeta, .d-tarjeta--enlace { cursor: pointer; text-decoration: none; }
 [data-estado="info"] { --d-luz: var(--d-info); }
 [data-estado="apagado"] { --d-luz: var(--d-apagado); }
 .d-luz[data-estado="apagado"] { box-shadow: none; }
-/* Una luz que late: solo cuando algo está pasando ahora (enviando, conectado, en vivo). */
+/* Una luz que late: solo cuando algo está pasando ahora (enviando, trabajando). 19/12 · diseño verificado #9:
+   late únicamente en verde (trabajo en curso, estado real). En aviso o error la luz queda quieta: el color y el
+   texto ya dicen el estado, y un loop que no indica trabajo en curso es decorativo. */
 .d-luz--late::after {
   content: "";
   position: absolute;
@@ -297,7 +299,7 @@ a.d-tarjeta, .d-tarjeta--enlace { cursor: pointer; text-decoration: none; }
   opacity: 0;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .d-luz--late::after { animation: d-latido 1.8s ease-out infinite; }
+  .d-luz--late[data-estado="ok"]::after { animation: d-latido 1.8s ease-out infinite; }
 }
 @keyframes d-latido {
   0% { transform: scale(1); opacity: 0.55; }
@@ -368,14 +370,7 @@ a.d-chip:hover { border-color: rgb(var(--c-gold-500) / 0.55); }
 .d-esqueleto {
   display: block;
   border-radius: var(--d-r-m);
-  background: linear-gradient(100deg, rgb(var(--c-slate-500) / 0.1) 30%, rgb(var(--c-slate-500) / 0.2) 50%, rgb(var(--c-slate-500) / 0.1) 70%);
-  background-size: 300% 100%;
-  background-position: 100% 0;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .d-esqueleto { animation: d-brillo-carga 1.6s ease-in-out infinite; }
-}
-@keyframes d-brillo-carga { to { background-position: -50% 0; } }
 .d-cargando { display: inline-flex; align-items: center; gap: var(--d-e2); color: var(--d-texto-2); font-size: 0.875rem; }
 .d-cargando i { width: 6px; height: 6px; border-radius: 50%; background: var(--d-acento); opacity: 0.35; }
 @media (prefers-reduced-motion: no-preference) {

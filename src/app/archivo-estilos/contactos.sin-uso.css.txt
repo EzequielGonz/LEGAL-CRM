@@ -1,0 +1,8 @@
+/* Reglas archivadas de src/app/contactos/contactos.css. Se guardan como texto para que no se compilen.
+   Si alguna hace falta, se copia de vuelta a la hoja original. */
+
+/* Archivado el 19/12 desde src/app/contactos/contactos.css · diseño verificado #5: un solo shimmer, el de motion.css (m-sk-pasa) (antes: degradé propio con ct-brillo 1,4 s) */
+.ct-esqueleto { border-radius: var(--pm-r-tarjeta, 12px); background: linear-gradient(100deg, rgb(var(--d-tarjeta-2)) 30%, rgb(var(--d-tarjeta)) 50%, rgb(var(--d-tarjeta-2)) 70%); background-size: 220% 100%; animation: ct-brillo 1.4s linear infinite; border: 1px solid var(--d-linea); }
+
+/* Archivado el 19/12 desde src/app/contactos/contactos.css · diseño verificado #5: un solo shimmer, el de motion.css (m-sk-pasa) */
+@keyframes ct-brillo { to { background-position: -220% 0; } }

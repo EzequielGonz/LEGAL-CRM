@@ -15,6 +15,7 @@
  * confirma y el mismo cuerpo que el formulario de Campañas: quedan idénticas.
  */
 import { createAdminClient } from "@/lib/supabase/admin";
+import { anotar, exigir } from "@/lib/base/resultado";
 import { RUBRO_IDS } from "@/lib/rubros";
 import type { SlugPerfil } from "@/lib/marca";
 import type { Area } from "@/lib/supabase/database.types";
@@ -148,18 +149,22 @@ export async function leerArchivo(id: string): Promise<ArchivoGuardado> {
 // ---------------------------------------------------------------------------
 
 async function lineasWasender(rubroId: string): Promise<LineaBoceto[]> {
-  const { data } = await (createAdminClient().from("wasender_lineas" as any) as any)
-    .select("id, nombre, estado, habilitada, limite_diario")
-    .eq("rubro_id", rubroId)
-    .is("archivada_at", null)
-    .order("created_at");
+  // 19/12: una falla lanza en vez de decir «no tiene líneas».
+  const data = exigir(
+    await (createAdminClient().from("wasender_lineas" as any) as any)
+      .select("id, nombre, estado, habilitada, limite_diario")
+      .eq("rubro_id", rubroId)
+      .is("archivada_at", null)
+      .order("created_at"),
+    "leer las líneas de Wasender"
+  );
   return ((data ?? []) as any[]).map((l) => ({ id: l.id, nombre: String(l.nombre ?? "Línea"), conectada: l.estado === "connected" && l.habilitada === true, limite: typeof l.limite_diario === "number" ? l.limite_diario : null }));
 }
 
 /** Plantillas de inicio que pueden rotar y hasta 3 textos de ejemplo (con un nombre ficticio). */
 async function ejemplosDeInicio(slug: SlugPerfil): Promise<{ rotacion: { plantillas: number; textos: number }; ejemplos: string[] }> {
   const rubroId = RUBRO_IDS[slug];
-  const [{ data }, perfil] = await Promise.all([
+  const [rPlantillas, perfil] = await Promise.all([
     (createAdminClient().from("wasender_plantillas" as any) as any)
       .select("id, rubro_id, nombre, cuerpo, variantes, activa, archivada_at")
       .eq("rubro_id", rubroId)
@@ -168,6 +173,7 @@ async function ejemplosDeInicio(slug: SlugPerfil): Promise<{ rotacion: { plantil
       .is("archivada_at", null),
     getProfile(rubroId).catch(() => null),
   ]);
+  const data = exigir(rPlantillas, "leer las plantillas de inicio");
   const usables = plantillasDeInicioUsables(
     ((data ?? []) as any[]).map((p) => ({ ...p, variantes: Array.isArray(p.variantes) ? p.variantes.filter((v: unknown) => typeof v === "string") : [] })) as PlantillaCampana[]
   );
@@ -229,11 +235,14 @@ export async function analizarArchivo(id: string, area: string, leer: (id: strin
   const contactoPorTelefono = new Map<string, string>();
   for (let i = 0; i < lista.length; i += 500) {
     const parte = lista.slice(i, i + 500);
-    const { data: ids } = await s.from("contact_identities").select("contact_id, external_user_id").eq("area", area as Area).eq("channel_type", "whatsapp").in("external_user_id", parte);
+    const ids = exigir(
+      await s.from("contact_identities").select("contact_id, external_user_id").eq("area", area as Area).eq("channel_type", "whatsapp").in("external_user_id", parte),
+      "cruzar teléfonos con identidades"
+    );
     for (const r of (ids ?? []) as any[]) contactoPorTelefono.set(r.external_user_id, r.contact_id);
     const faltan = parte.filter((p) => !contactoPorTelefono.has(p));
     if (faltan.length) {
-      const { data: cs } = await s.from("contacts").select("id, phone").eq("area", area as Area).in("phone", faltan);
+      const cs = exigir(await s.from("contacts").select("id, phone").eq("area", area as Area).in("phone", faltan), "cruzar teléfonos con contactos");
       for (const c of (cs ?? []) as any[]) if (c.phone) contactoPorTelefono.set(c.phone, c.id);
     }
   }
@@ -408,13 +417,17 @@ async function proponerUna(c: Record<string, unknown>, ctx: CtxGeneral): Promise
  */
 export async function planesParaRetomar(): Promise<{ id: string; tipo: string; titulo: string; resumen: string; estado: string; detalle: unknown; resultado: unknown }[]> {
   const desde = new Date(Date.now() - 7 * 86_400_000).toISOString();
-  const { data } = await (createAdminClient().from("asistente_acciones" as any) as any)
-    .select("id, tipo, titulo, resumen, estado, payload, resultado")
-    .eq("tipo", "plan_campanas")
-    .in("estado", ["propuesta", "ejecutando", "error"])
-    .gte("created_at", desde)
-    .order("created_at", { ascending: false })
-    .limit(24);
+  // 19/12: una falla lanza (la pantalla responde error), no una lista vacía.
+  const data = exigir(
+    await (createAdminClient().from("asistente_acciones" as any) as any)
+      .select("id, tipo, titulo, resumen, estado, payload, resultado")
+      .eq("tipo", "plan_campanas")
+      .in("estado", ["propuesta", "ejecutando", "error"])
+      .gte("created_at", desde)
+      .order("created_at", { ascending: false })
+      .limit(24),
+    "leer los planes para retomar"
+  );
   return ((data ?? []) as any[]).map((a) => ({ id: a.id, tipo: a.tipo, titulo: a.titulo, resumen: a.resumen, estado: a.estado, detalle: a.payload, resultado: a.resultado }));
 }
 
@@ -591,15 +604,19 @@ async function hacerPaso(paso: string, a: any, p: PayloadPlan, pasos: PasosPlan,
     const baseId = pasos.bases?.[0]?.id;
     if (!baseId) throw new Error("Falta la base importada.");
     // Un intento anterior que se cortó pudo haberla creado: se busca antes de crear otra.
-    const { data: previa } = await (s.from("campaigns") as any)
-      .select("id, name")
-      .eq("area", p.area)
-      .eq("name", p.campana.nombre)
-      .eq("proveedor", "wasender")
-      .eq("wasender_line_id", p.campana.wasender_line_id)
-      .gte("created_at", a.created_at)
-      .is("archived_at", null)
-      .limit(1);
+    // 19/12: si la búsqueda falla, lanza antes del POST (si no, se creaba una campaña duplicada).
+    const previa = exigir(
+      await (s.from("campaigns") as any)
+        .select("id, name")
+        .eq("area", p.area)
+        .eq("name", p.campana.nombre)
+        .eq("proveedor", "wasender")
+        .eq("wasender_line_id", p.campana.wasender_line_id)
+        .gte("created_at", a.created_at)
+        .is("archived_at", null)
+        .limit(1),
+      "buscar una campaña previa del plan"
+    );
     const yaCreada = ((previa ?? []) as any[])[0];
     if (yaCreada) {
       pasos.campana = { id: yaCreada.id, nombre: yaCreada.name, destinatarios: null, falta_base_inicial: true };
@@ -665,18 +682,12 @@ async function hacerPaso(paso: string, a: any, p: PayloadPlan, pasos: PasosPlan,
 
 /** Deja anotado que la campaña se creó desde el asistente general (no cambia cómo funciona). */
 async function rotularCampana(s: Db, campanaId: string, a: any) {
-  await (s.from("campaigns") as any)
-    .update({ creada_desde: "asistente_general" })
-    .eq("id", campanaId)
-    .then(
-      () => undefined,
-      () => undefined
-    );
-  await s
-    .from("ops_change_log")
-    .insert({ actor: "asistente_general", action: "crear_campana", target: `campaigns:${campanaId}`, before: null, after: { propuesta: a.id, perfil: a.payload?.perfil }, note: ROTULO_ORIGEN })
-    .then(
-      () => undefined,
-      () => undefined
-    );
+  // Rótulo y bitácora: si fallan queda en el registro del servidor, sin romper la campaña ya creada.
+  await anotar((s.from("campaigns") as any).update({ creada_desde: "asistente_general" }).eq("id", campanaId), "rotular la campaña creada desde el asistente");
+  await anotar(
+    s
+      .from("ops_change_log")
+      .insert({ actor: "asistente_general", action: "crear_campana", target: `campaigns:${campanaId}`, before: null, after: { propuesta: a.id, perfil: a.payload?.perfil }, note: ROTULO_ORIGEN }),
+    "bitácora crear_campana"
+  );
 }

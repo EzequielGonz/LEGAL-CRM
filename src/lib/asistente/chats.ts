@@ -10,6 +10,7 @@ import { registrarCaptacion } from "@/lib/captacion";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { referenciaDeChat } from "@/lib/inbox/atencion";
 import { slugDeRubro } from "@/lib/rubros";
+import { exigir } from "@/lib/base/resultado";
 
 interface Ctx {
   slug: string;
@@ -44,7 +45,8 @@ export async function buscar(slug: string, persona: unknown) {
     : digitos.length >= 6
       ? q.ilike("contacts.phone", `%${digitos.slice(-8)}%`)
       : q.ilike("contacts.full_name", `%${pedido.replace(/[%_,()]/g, " ")}%`);
-  const { data } = await q;
+  // 19/12 (tanda T3): una falla de la base no se muestra como «no encontré el chat».
+  const data = exigir(await q, "buscar el chat");
   return (data ?? []) as any[];
 }
 
@@ -56,14 +58,18 @@ async function unico(slug: string, persona: unknown): Promise<{ conv?: any; erro
 }
 
 async function oportunidadDe(rubroId: string, contactId: string) {
-  const { data } = await createAdminClient()
-    .from("opportunities")
-    .select("id, capture_state, derivation_state")
-    .eq("rubro_id", rubroId)
-    .eq("contact_id", contactId)
-    .order("updated_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  // 19/12 (tanda T3): con error se lanza; antes parecía que la persona no tenía oportunidad.
+  const data = exigir(
+    await createAdminClient()
+      .from("opportunities")
+      .select("id, capture_state, derivation_state")
+      .eq("rubro_id", rubroId)
+      .eq("contact_id", contactId)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    "buscar la oportunidad del chat"
+  );
   return data as any;
 }
 
@@ -74,10 +80,12 @@ export async function ejecutarChats(nombre: string, args: Record<string, unknown
     if (!r.length) return { resultado: "No encontré un chat de esa persona en este perfil." };
     const chats = await Promise.all(
       r.slice(0, 3).map(async (c) => {
-        const [{ data: msgs }, opp] = await Promise.all([
+        const [rMsgs, opp] = await Promise.all([
           s.from("messages").select("direction, sender_type, body, created_at").eq("conversation_id", c.id).order("created_at", { ascending: false }).limit(10),
           oportunidadDe(ctx.rubroId, c.contact_id),
         ]);
+        // 19/12 (tanda T3): una falla de la base no se muestra como un chat sin mensajes.
+        const msgs = exigir(rMsgs, "leer los mensajes del chat");
         return {
           nombre: c.contacts?.full_name ?? "Sin nombre",
           atiende: c.ai_enabled ? "bot" : "una persona",
@@ -140,21 +148,25 @@ export const TIPOS_CHATS = ["responder_chat", "tomar_chat", "soltar_chat", "marc
 export async function ejecutarAccionChat(a: { tipo: string; rubro_id: string; payload: any }): Promise<Record<string, unknown>> {
   const s = createAdminClient();
   const p = a.payload ?? {};
-  const { data: conv } = await s.from("conversations").select("id, area, ai_enabled").eq("id", String(p.conversation_id ?? "")).maybeSingle();
+  const conv = exigir(await s.from("conversations").select("id, area, ai_enabled").eq("id", String(p.conversation_id ?? "")).maybeSingle(), "No se pudo leer el chat");
   if (!conv || !areasDe(slugDeRubro(a.rubro_id)).includes((conv as any).area)) throw new Error("El chat ya no existe o no es de este perfil.");
   const ahora = new Date().toISOString();
   switch (a.tipo) {
     case "responder_chat":
       await sendOutboundMessage({ conversationId: (conv as any).id, senderType: "admin", body: String(p.texto ?? "") });
       return { enviado: true };
+    // 19/12 (tanda T3): si la base no guardó el cambio, se lanza; nunca se informa «tomado» con el bot prendido.
     case "tomar_chat":
-      await s
-        .from("conversations")
-        .update({ ai_enabled: false, status: "requiere_atencion_humana", ai_ack_token: null, ai_ack_expires_at: null, human_takeover_at: ahora })
-        .eq("id", (conv as any).id);
+      exigir(
+        await s
+          .from("conversations")
+          .update({ ai_enabled: false, status: "requiere_atencion_humana", ai_ack_token: null, ai_ack_expires_at: null, human_takeover_at: ahora })
+          .eq("id", (conv as any).id),
+        "No se pudo tomar el chat"
+      );
       return { tomado: true };
     case "soltar_chat":
-      await s.from("conversations").update({ ai_enabled: true, status: "en_conversacion" }).eq("id", (conv as any).id);
+      exigir(await s.from("conversations").update({ ai_enabled: true, status: "en_conversacion" }).eq("id", (conv as any).id), "No se pudo devolver el chat al bot");
       return { devuelto_al_bot: true };
     case "marcar_captado": {
       const r = await registrarCaptacion({ opportunityId: String(p.opportunity_id), actor: "operador", aceptacion: true, evidencia: String(p.evidencia ?? ""), prueba: { cita: String(p.evidencia ?? "") || null, basis: "operador" } });

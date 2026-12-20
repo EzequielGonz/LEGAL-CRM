@@ -10,6 +10,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { anotar } from "@/lib/base/resultado";
 import { crearPieza, politica } from "@/lib/contenido/cola";
 import type { Canal, Formato } from "@/lib/contenido/politica";
 import { MetricoolError, programarEnMetricool } from "@/lib/redes/metricool";
@@ -84,8 +85,9 @@ export async function programarPiezas(rubroId: string, piezas: PiezaPlan[], ctaP
     if (r?.id && r.estado === "programada" && !r.duplicada) {
       const pol = await politica(rubroId, p.canal);
       if (pol.proveedor === "metricool" && pol.destino_ref) {
+        let m: Awaited<ReturnType<typeof programarEnMetricool>> | null = null;
         try {
-          const m = await programarEnMetricool(pol.destino_ref, {
+          m = await programarEnMetricool(pol.destino_ref, {
             canal: p.canal,
             formato: p.formato,
             texto,
@@ -94,9 +96,6 @@ export async function programarPiezas(rubroId: string, piezas: PiezaPlan[], ctaP
             fecha: p.fecha,
             zonaHoraria: pol.zona_horaria,
           });
-          await supabase.from("content_pieces").update({ proveedor_id: m.id, url_publicada: m.url, motivo: null, updated_at: new Date().toISOString() }).eq("id", r.id);
-          await supabase.from("content_publish_attempts").insert({ pieza_id: r.id, resultado: "omitida", detalle: "Programada en Metricool para su fecha", proveedor_id: m.id, url: m.url });
-          fila.metricool = "programada";
         } catch (err) {
           const e = err as MetricoolError;
           const motivo = String(e?.message ?? err).slice(0, 300);
@@ -108,6 +107,27 @@ export async function programarPiezas(rubroId: string, piezas: PiezaPlan[], ctaP
           fila.estado = sinConexion ? "lista" : "error";
           fila.motivo = motivo;
           fila.metricool = sinConexion ? "no_conectado" : "error";
+        }
+        if (m) {
+          // 19/12: Metricool ya la aceptó; el guardado va fuera del catch de arriba (que la devolvería a «lista»
+          // o «error» y la dejaría para programar de nuevo). Se reintenta una vez; si sigue fallando, la pieza
+          // queda «incierta» con el id de Metricool en el motivo y nunca se informa como programada.
+          const programada = m;
+          const guardar = () => supabase.from("content_pieces").update({ proveedor_id: programada.id, url_publicada: programada.url, motivo: null, updated_at: new Date().toISOString() }).eq("id", r.id);
+          let g = await guardar();
+          if (g.error) g = await guardar();
+          if (g.error) {
+            const motivo = `Metricool la programó (id ${programada.id}) pero no pude guardarlo: revisala en Metricool antes de repetir.`.slice(0, 300);
+            console.error(`[redes/programar] pieza ${r.id} programada en Metricool (id ${programada.id}) sin guardar: ${g.error.message ?? "error de la base"}`);
+            const marca = await supabase.from("content_pieces").update({ estado: "incierta", motivo, updated_at: new Date().toISOString() }).eq("id", r.id);
+            if (marca.error) console.error(`[redes/programar] no pude dejar incierta la pieza ${r.id} (Metricool ${programada.id}): ${marca.error.message ?? "error de la base"}`);
+            fila.estado = "incierta";
+            fila.motivo = motivo;
+            fila.metricool = "error";
+          } else {
+            await anotar(supabase.from("content_publish_attempts").insert({ pieza_id: r.id, resultado: "omitida", detalle: "Programada en Metricool para su fecha", proveedor_id: programada.id, url: programada.url }), "intento de publicación programada");
+            fila.metricool = "programada";
+          }
         }
       } else {
         fila.metricool = "no_conectado";

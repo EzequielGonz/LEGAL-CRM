@@ -3,12 +3,13 @@
  * que el Cerebro (o el directorio) aprobó:
  *
  *  1. Vuelve a leer el interruptor del rubro: si está apagado no hace nada y lo anota (nunca lo prende).
- *  2. Lee la línea (conexión, calidad, escalón, pausa, envíos de hoy) y elige la plantilla aprobada.
+ *  2. Lee la línea (conexión, calidad, pausa) y lo que usó hoy el perfil (19/12: 100 mensajes por perfil y por
+ *     día, recontactos y campañas nuevas juntos), y elige la plantilla aprobada.
  *  3. Pasa por el arnés con `exigirArnes` (si dice que no, se anota el motivo y no sale nada).
  *  4. Arma las personas (sin datos personales: solo ids y estados) y las filtra con `filtrarDestinatarios`.
  *  5. Crea la campaña en el motor de siempre (la misma función que usa Jarvis), con el cupo del arnés como
- *     límite diario, y la lanza: el motor respeta las detenciones, el tope de 3 por persona, el freno 131049
- *     y el horario.
+ *     límite diario, y la lanza: el motor respeta las detenciones, el tope de 3 por persona, la calidad roja
+ *     de la línea y el horario (19/12: el 131049 ya no frena; esas personas vuelven solas a la cola a los 4 días).
  *  6. Anota la acción en `empresa_arnes_acciones` y en la bitácora del Cerebro.
  *
  * Nada de datos de personas en lo que anota: conteos, motivo, id de la línea y de la campaña.
@@ -22,12 +23,13 @@ import { attachRecipients, planRecipients } from "@/lib/campaign-recipients";
 import { CampaignNotReadyError, launchCampaign } from "@/lib/campaigns";
 import { insertarCampanaBorrador } from "@/lib/asistente/campanas";
 import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
-import { evaluarAccion, filtrarDestinatarios, type AccionArnes, type MotivoPersona, type PersonaArnes } from "@/lib/oficina/empresa/arnes";
+import { ARNES, evaluarAccion, filtrarDestinatarios, type AccionArnes, type MotivoPersona, type PersonaArnes } from "@/lib/oficina/empresa/arnes";
 import { ArnesError, exigirArnes } from "@/lib/oficina/empresa/salidas";
 import { nombreRubro } from "@/lib/oficina/empresa/director";
 import type { Slug } from "@/lib/alcance";
-import { diaArgentino, DIAS_FRIO, type Orden } from "@/lib/cerebro/orquestador";
-import { areasDelRubro, enviosDeLaEmpresa, estadoDeLinea, PREFIJO_CAMPANA_CEREBRO, type FilaLinea } from "./linea-servidor";
+import { diaArgentino, DIAS_FRIO, motivoSinLinea, type Orden } from "@/lib/cerebro/orquestador";
+import { areasDelRubro, consumoHoyDelPerfil, enviosDeLaEmpresa, estadoDeLinea, lineasDelRubro, PREFIJO_CAMPANA_CEREBRO, type FilaLinea } from "./linea-servidor";
+import { DETALLE_SIN_LEER } from "@/lib/base/resultado";
 
 const db = () => createAdminClient() as any;
 
@@ -53,6 +55,13 @@ export async function autonomiaDelRubro(rubro: Slug): Promise<boolean> {
   const { data, error } = await db().from("empresa_arnes_rubro").select("encendida").eq("rubro", rubro).maybeSingle();
   if (error) return false;
   return data?.encendida === true;
+}
+
+/** Por qué ninguna línea del rubro sirve ahora (19/12): lee las líneas y su estado, sin datos de personas. */
+async function motivoRealSinLinea(rubro: Slug, ahora: Date): Promise<string> {
+  const [filas, usadoHoy] = await Promise.all([lineasDelRubro(rubro), consumoHoyDelPerfil(rubro, ahora).catch(() => ARNES.topePorPerfilDia)]);
+  const estados = await Promise.all(filas.map((f) => estadoDeLinea(f, ahora, new Map(), usadoHoy)));
+  return motivoSinLinea(nombreRubro(rubro), estados.map((e) => e.linea), ahora);
 }
 
 export interface FilaAccion {
@@ -149,7 +158,8 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
       return { estado: "rechazada", texto: motivo };
     }
     if (!o.lineaId) {
-      const motivo = "Ninguna línea del rubro sirve hoy (conexión, calidad, plantilla o cupo).";
+      // 19/12: el motivo real (apagada, en rojo, sin plantilla, sin cupo…), leído ahora; si no se puede, el genérico.
+      const motivo = await motivoRealSinLinea(rubro, ahora).catch(() => "Ninguna línea del rubro sirve hoy (conexión, calidad, plantilla o cupo).");
       await anotarAccion({ accion, rubro, linea: null, permitida: false, motivo, referencia: o.clave }, ahora);
       return { estado: "rechazada", texto: motivo };
     }
@@ -162,8 +172,19 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
       return { estado: "rechazada", texto: motivo };
     }
     if (!areasDelRubro(rubro).includes(fila.area)) return { estado: "rechazada", texto: "La línea es de un área que no corresponde al rubro." };
-    const envios = await enviosDeLaEmpresa(rubro, ahora).catch(() => new Map());
-    const { linea, plantillas } = await estadoDeLinea(fila as FilaLinea, ahora, envios);
+    // 19/12: sin el conteo de lo que ya salió hoy no se sabe el cupo: no sale nada (antes una falla contaba 0).
+    const envios = await enviosDeLaEmpresa(rubro, ahora).catch((err) => {
+      console.error("[cerebro] no se pudieron contar los envíos de la empresa:", err?.message ?? err);
+      return null;
+    });
+    if (!envios) {
+      const motivo = `No se pudo contar lo que ya salió hoy por las líneas del rubro: ${DETALLE_SIN_LEER}.`;
+      await anotarAccion({ accion, rubro, linea: o.lineaId, permitida: false, motivo, referencia: o.clave }, ahora);
+      return { estado: "rechazada", texto: motivo };
+    }
+    // Sin saber cuánto usó hoy el perfil, se toma como agotado: el arnés no deja salir nada.
+    const usadoHoy = await consumoHoyDelPerfil(rubro, ahora).catch(() => ARNES.topePorPerfilDia);
+    const { linea, plantillas } = await estadoDeLinea(fila as FilaLinea, ahora, envios, usadoHoy);
     const plantilla = plantillas[0] ?? null;
     const pausa = await getAutomationPause();
 
@@ -175,13 +196,20 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
       autonomiaEncendida: true,
       pausaGeneral: pausa.outboundPaused,
       ahora,
-      linea: { calidad: linea.calidad, conectada: linea.conectada, escalon: linea.escalon, tierMeta: linea.tierMeta, enviadosHoyPorEmpresa: linea.enviadosHoyPorEmpresa, pausadaHasta: linea.pausadaHasta, recientes: linea.recientes },
+      linea: { calidad: linea.calidad, conectada: linea.conectada, tierMeta: linea.tierMeta, enviadosHoyPerfil: linea.enviadosHoyPerfil, pausadaHasta: linea.pausadaHasta, recientes: linea.recientes },
       cantidad: o.cantidad,
       plantilla: { aprobada: !!plantilla, calidadBaja: false },
     };
     const previa = evaluarAccion(entrada);
+    // 19/12: si la pausa por calidad roja no se guarda, se avisa (la acción se rechaza igual y se vuelve a intentar
+    // guardar en el próximo latido). El aviso va solo en el texto: el motivo anotado queda igual para agruparlo.
+    let avisoPausa = "";
     if (linea.calidad === "roja" && !previa.permitida && previa.pausarLineaHasta) {
-      await db().from("empresa_arnes_linea").upsert({ linea: linea.lineaId, rubro, pausada_hasta: previa.pausarLineaHasta, motivo: previa.motivo.slice(0, 300), updated_at: ahora.toISOString() }, { onConflict: "linea" });
+      const { error: errPausa } = await db().from("empresa_arnes_linea").upsert({ linea: linea.lineaId, rubro, pausada_hasta: previa.pausarLineaHasta, motivo: previa.motivo.slice(0, 300), updated_at: ahora.toISOString() }, { onConflict: "linea" });
+      if (errPausa) {
+        console.error(`[cerebro] no se pudo guardar la pausa por calidad roja de la línea ${linea.lineaId}:`, errPausa.message);
+        avisoPausa = " No se pudo guardar la pausa de la línea: se reintenta en el próximo latido.";
+      }
     }
     let cupo: number;
     try {
@@ -191,7 +219,7 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
       // Se anota el motivo tal cual lo da el arnés (así se agrupan las rechazadas iguales del día).
       const motivo = !previa.permitida ? previa.motivo : e instanceof ArnesError ? e.message : "El arnés no dejó salir la acción.";
       await anotarAccion({ accion, rubro, linea: linea.lineaId, permitida: false, motivo, referencia: o.clave }, ahora);
-      return { estado: "rechazada", texto: motivo };
+      return { estado: "rechazada", texto: motivo + avisoPausa };
     }
 
     // 4. Personas: primero el filtro barato, después el tope de mensajes sin respuesta de los que quedan.
@@ -242,7 +270,7 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
     // 6. Registro: arnés y bitácora (solo conteos).
     await anotarAccion({ accion, rubro, linea: linea.lineaId, permitida: true, motivo: lanzada ? null : nota.slice(0, 400), cantidad: agregados, omitidos: omitidosTotal, referencia: campana.id }, ahora);
     const texto = lanzada
-      ? `${etiqueta} de ${nombre}: ${agregados} ${agregados === 1 ? "persona" : "personas"} en la línea «${linea.etiqueta}» (cupo de hoy ${cupo}).`
+      ? `${etiqueta} de ${nombre}: ${agregados} ${agregados === 1 ? "persona" : "personas"} en la línea «${linea.etiqueta}» (le quedaban ${cupo} de los ${ARNES.topePorPerfilDia} mensajes de hoy del perfil).`
       : `${etiqueta} de ${nombre} armada con ${agregados} personas, sin lanzar. ${nota}`;
     anotarAlTerminar({
       pieza: "empresa",

@@ -4,6 +4,7 @@ import { listCalendarExceptions } from "@/lib/contacto/calendario";
 import { argentinaParts, exceptionProblems } from "@/lib/contacto/reglas";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { anotar } from "@/lib/base/resultado";
 
 export const dynamic = "force-dynamic";
 
@@ -64,12 +65,15 @@ export async function POST(request: Request) {
     return respuestaErrorInterno(error, "calendario");
   }
 
-  await supabase.from("ops_change_log").insert({
-    actor: "panel",
-    action: "calendario_excepcion_agregada",
-    target: `contact_calendar_exceptions.${data.id}`,
-    before: null,
-    after: { day: data.day, closed: data.closed, start_hour: data.start_hour, end_hour: data.end_hour, note: data.note },
-  });
+  await anotar(
+    supabase.from("ops_change_log").insert({
+      actor: "panel",
+      action: "calendario_excepcion_agregada",
+      target: `contact_calendar_exceptions.${data.id}`,
+      before: null,
+      after: { day: data.day, closed: data.closed, start_hour: data.start_hour, end_hour: data.end_hour, note: data.note },
+    }),
+    "calendario bitácora"
+  );
   return NextResponse.json({ ok: true, exception: data });
 }

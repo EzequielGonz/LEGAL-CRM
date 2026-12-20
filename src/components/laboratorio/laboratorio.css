@@ -87,7 +87,7 @@
 .lab-casilla input { width: 1.25rem; height: 1.25rem; margin-top: 0.15rem; flex: none; }
 
 .lab-frase { font-size: 1.05rem; line-height: 1.5; }
-.lab-entra { animation: lab-entra 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.lab-entra { animation: lab-entra var(--mv-lento) cubic-bezier(0.22, 1, 0.36, 1) backwards; }
 @keyframes lab-entra { from { opacity: 0; transform: translateY(6px) scale(0.99); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
   .lab-entra, .lab-dialogo { animation: none; }

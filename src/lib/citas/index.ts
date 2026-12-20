@@ -23,6 +23,7 @@ import { esKindLlamada } from "@/lib/citas/llamada-reglas";
 import { ejecutarTareaLlamada } from "@/lib/citas/llamada";
 import { decidirReagendamiento, horarioFase2, textoInicioCita, textoReagendamiento } from "@/lib/citas/reglas";
 import type { Area } from "@/lib/supabase/database.types";
+import { esFallaDeBase, exigir } from "@/lib/base/resultado";
 
 /** Cita de IA de Fase 2: no consume turnos humanos. Agendar no capta. */
 export async function crearCitaIa(input: {
@@ -157,11 +158,17 @@ export async function ejecutarCitaTareasVencidas(opts: { now?: Date; clock?: () 
 
 async function cerrar(id: string, token: string, status: string, reason: string | null, extra: Record<string, unknown> = {}) {
   const supabase = createAdminClient();
-  await supabase
-    .from("cita_tareas")
-    .update({ status, status_reason: reason, updated_at: new Date().toISOString(), ...extra })
-    .eq("id", id)
-    .eq("claim_token", token);
+  // 19/12: si el cierre falla, se reintenta una vez y queda registrado con el id: una tarea
+  // que se queda en «enviando» no la reintenta nadie.
+  for (let intento = 1; intento <= 2; intento++) {
+    const { error } = await supabase
+      .from("cita_tareas")
+      .update({ status, status_reason: reason, updated_at: new Date().toISOString(), ...extra })
+      .eq("id", id)
+      .eq("claim_token", token);
+    if (!error) return;
+    console.error(`[citas] Tarea ${id}: no se pudo cerrar como «${status}» (intento ${intento}): ${error.message}`);
+  }
 }
 
 async function ejecutarTarea(t: any, clock: () => Date): Promise<ResultadoTareaCita> {
@@ -193,7 +200,19 @@ async function ejecutarTarea(t: any, clock: () => Date): Promise<ResultadoTareaC
     return { taskId: t.id, action: "cancelada", detail: "sin cita vigente" };
   }
   if (t.opportunity_id) {
-    const { data: opp } = await supabase.from("opportunities").select("capture_state").eq("id", t.opportunity_id).maybeSingle();
+    // 19/12: si no se pudo leer si ya está captado, no se envía; queda para una persona.
+    let opp: { capture_state: string | null } | null;
+    try {
+      opp = exigir(
+        await supabase.from("opportunities").select("capture_state").eq("id", t.opportunity_id).maybeSingle(),
+        "leer si la oportunidad de la cita ya está captada"
+      );
+    } catch (err) {
+      if (!esFallaDeBase(err)) throw err;
+      console.error(`[citas] Tarea ${t.id}: ${err.message}`);
+      await cerrar(t.id, token, "a_revisar", "No se pudo leer la base para saber si ya está captado: no se envió, queda para una persona");
+      return { taskId: t.id, action: "a_revisar", detail: "sin_leer" };
+    }
     if (opp?.capture_state === "captado") {
       await cerrar(t.id, token, "cancelada", "captado");
       return { taskId: t.id, action: "cancelada", detail: "captado" };

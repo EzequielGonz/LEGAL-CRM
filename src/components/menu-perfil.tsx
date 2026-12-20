@@ -6,7 +6,7 @@ import { EnlaceAlPasar } from "@/components/enlace-al-pasar";
 import { usePathname, useSearchParams } from "next/navigation";
 import { LogoutButton } from "@/components/acceso/logout-button";
 import { marcaDe, type SlugPerfil } from "@/lib/marca";
-import { seccionActiva, seccionesDePerfil } from "@/lib/menu";
+import { barraCelular, seccionActiva, seccionesDePerfil } from "@/lib/menu";
 import type { MenuPersonal } from "@/lib/personalizacion/menu";
 import { Icono } from "@/components/ui/icono-seccion";
 import { LogoPerfil } from "@/components/ui/logo-perfil";
@@ -25,6 +25,8 @@ import { cookiePlegado } from "@/lib/menu-plegado";
  * Barra del menú (10/12, B1): Hoy · Chats · Contactos · Campañas · Resultados · Más (11/12: Salud entra al
  * menú principal en la computadora y arriba en el celular, con contador rojo). Jarvis y la Bandeja
  * son los dos asistentes (Jarvis en el encabezado, la Bandeja en «Más»).
+ * 19/12 (guía §7): en el celular la barra de abajo lleva cuatro destinos y «Más»; Resultados se abre desde «Más»
+ * (ver `barraCelular` en src/lib/menu.ts). En la computadora el menú sigue igual.
  */
 const CLAVE_PLEGADO = "menu-plegado";
 
@@ -51,11 +53,13 @@ export function MenuPerfil({
   const secciones = seccionesDePerfil(slug, menu);
   const activa = seccionActiva(secciones, pathname, search?.toString() ?? null);
   const principales = secciones.filter((s) => s.grupo === "trabajo" && !s.oculta);
-  // 11/12: Salud pasa al menú principal. En el celular la barra de abajo sigue con cinco destinos y «Más»;
-  // Salud va arriba, a la vista, en el lugar del ícono de Jarvis (Jarvis queda en la burbuja).
+  // 11/12: Salud pasa al menú principal. En el celular va arriba, a la vista, en el lugar del ícono de Jarvis
+  // (Jarvis queda en la burbuja). 19/12: la barra de abajo lleva cuatro destinos y «Más»; lo que no entra
+  // (Resultados) se abre desde la hoja «Más» en el celular.
   const seccionSalud = principales.find((s) => s.clave === "salud") ?? null;
-  const principalesMovil = principales.filter((s) => s.clave !== "salud");
+  const { barra: principalesMovil, aMas: masSoloCelular } = barraCelular(secciones);
   const enMas = activa?.seccion.grupo === "mas";
+  const enMasCelular = enMas || masSoloCelular.some((s) => s.clave === activa?.seccion.clave);
   // 22/11: «Más» es una hoja (diálogo) en computadora y celular; ya no hay menú lateral desplegable en el celular.
   const [masAbierto, setMasAbierto] = useState(false);
   const botonMas = useRef<HTMLButtonElement | null>(null);
@@ -180,7 +184,7 @@ export function MenuPerfil({
         </div>
       </div>
 
-      {/* 22/11: barra inferior del celular con los cinco destinos y «Más». La activa muestra su nombre. */}
+      {/* 22/11: barra inferior del celular; 19/12: cuatro destinos y «Más» (guía §7). La activa muestra su nombre. */}
       <nav aria-label="Secciones principales" className="barra-inferior lg:hidden">
         <ul>
           {principalesMovil.map((s) => {
@@ -197,7 +201,7 @@ export function MenuPerfil({
             );
           })}
           <li>
-            <button type="button" onClick={() => setMasAbierto(true)} aria-haspopup="dialog" aria-expanded={masAbierto} aria-controls="hoja-mas" aria-label="Más secciones" data-activa={enMas ? "1" : undefined} className="barra-inferior-item">
+            <button type="button" onClick={() => setMasAbierto(true)} aria-haspopup="dialog" aria-expanded={masAbierto} aria-controls="hoja-mas" aria-label="Más secciones" data-activa={enMasCelular ? "1" : undefined} className="barra-inferior-item">
               <Icono nombre="puntos" className="h-5 w-5 shrink-0" />
               <span className="barra-inferior-nombre" aria-hidden="true">
                 Más
@@ -207,7 +211,7 @@ export function MenuPerfil({
         </ul>
       </nav>
 
-      <HojaMas abierto={masAbierto} alCerrar={() => setMasAbierto(false)} secciones={secciones.filter((s) => s.grupo === "mas" && !s.oculta)} activaClave={activa?.seccion.clave ?? null} slug={slug} plegado={plegado} />
+      <HojaMas abierto={masAbierto} alCerrar={() => setMasAbierto(false)} secciones={secciones.filter((s) => s.grupo === "mas" && !s.oculta)} soloCelular={masSoloCelular} activaClave={activa?.seccion.clave ?? null} slug={slug} plegado={plegado} />
 
       <aside
         id="menu-perfil"

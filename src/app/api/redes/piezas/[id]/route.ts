@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { politica } from "@/lib/contenido/cola";
 import { borrarEnMetricool } from "@/lib/redes/metricool";
+import { respuestaErrorInterno, TEXTO_ERROR_GENERICO } from "@/lib/error-publico";
 
 export const dynamic = "force-dynamic";
 
@@ -17,15 +18,26 @@ export async function DELETE(request: Request, props: { params: Promise<{ id: st
   if (!auth.ok) return auth.response;
   if (!/^[0-9a-f-]{36}$/i.test(params.id)) return NextResponse.json({ error: "Pieza no válida." }, { status: 400 });
   const s = createAdminClient();
-  const { data: p } = await s.from("content_pieces").select("id, rubro_id, canal, estado, proveedor, proveedor_id").eq("id", params.id).maybeSingle();
+  const leida = await s.from("content_pieces").select("id, rubro_id, canal, estado, proveedor, proveedor_id").eq("id", params.id).maybeSingle();
+  // 19/12: una falla de la base no se informa como «no existe».
+  if (leida.error) return respuestaErrorInterno(leida.error, "redes/piezas leer");
+  const p = leida.data;
   if (!p) return NextResponse.json({ error: "No existe." }, { status: 404 });
   if (["publicada", "publicando", "cancelada"].includes(p.estado)) return NextResponse.json({ error: "Esta pieza ya no se puede cancelar." }, { status: 409 });
+  // «incierta»: Metricool ya pudo haberla programado y su id solo quedó en el motivo (sin proveedor_id no se
+  // puede borrar allá). Cancelarla pisaría ese motivo y la publicación saldría igual, liberando cupo y horario.
+  if (p.estado === "incierta") return NextResponse.json({ error: "Esta pieza quedó en estado incierto: revisala en Metricool (borrala allá si hace falta) antes de cancelar." }, { status: 409 });
   let enMetricool: boolean | null = null;
   if (p.proveedor === "metricool" && p.proveedor_id) {
     const pol = await politica(p.rubro_id, p.canal);
     enMetricool = pol.destino_ref ? await borrarEnMetricool(pol.destino_ref, p.proveedor_id) : false;
   }
   const motivo = enMetricool === false ? "Cancelada en el panel. No se pudo borrar en Metricool: borrala también allá." : "Cancelada desde el panel";
-  await s.from("content_pieces").update({ estado: "cancelada", motivo, updated_at: new Date().toISOString() }).eq("id", p.id);
+  const cancelada = await s.from("content_pieces").update({ estado: "cancelada", motivo, updated_at: new Date().toISOString() }).eq("id", p.id);
+  // 19/12: si no se guardó, no se responde ok (la pieza seguiría programada en el panel).
+  if (cancelada.error) {
+    console.error("[api] redes/piezas cancelar:", cancelada.error.message);
+    return NextResponse.json({ error: TEXTO_ERROR_GENERICO, metricool: enMetricool }, { status: 500 });
+  }
   return NextResponse.json({ ok: true, metricool: enMetricool });
 }

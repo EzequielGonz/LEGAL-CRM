@@ -205,7 +205,8 @@ export function motivoDePausaLegible(motivo: string | null | undefined): string 
   if (!t) return "sin motivo anotado";
   const n = t.toLowerCase();
   if (/l[ií]mite diario/.test(n)) return "llegó al límite diario";
-  if (/131049/.test(n)) return "Meta frenó envíos para cuidar la calidad de la línea";
+  // 19/12: el 131049 ya no pausa nada; solo quedan pausas viejas con ese motivo, que se pueden reanudar.
+  if (/131049/.test(n)) return "un freno viejo por límites de Meta que ya no se usa: se puede reanudar";
   if (/calidad|quality/.test(n)) return "la calidad de la línea bajó";
   if (/sin cr[eé]dito|402|prepay/.test(n)) return "la IA se quedó sin crédito";
   if (/horario/.test(n)) return "fuera del horario de envío";

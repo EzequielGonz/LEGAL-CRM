@@ -65,3 +65,23 @@ Lo hacen los dueños en el editor SQL de Supabase o con la CLI, después de 0702
 ### Revertir (sin perder datos)
 
 Archivar el agente en la consola de Anthropic o sacar `ANTHROPIC_API_KEY` apaga el modo Agente; el Chat simple sigue igual. Las tablas pueden quedar sin uso. La función de lectura se puede quitar con `revoke execute` sin tocar datos.
+
+## 0717_presupuestos_reserva_envio.sql (20/12, aplicada en producción)
+
+Arregla el envío de presupuestos de Marketing que podía quedar trabado: la reserva del envío usaba `enviado_at` y, si el servidor se cortaba entre la reserva y el envío, el presupuesto no salía nunca más. Agrega:
+
+- `marketing_budgets.envio_reservado_at`: la reserva del envío. `enviado_at` ahora se llena solo cuando el documento salió.
+- Índice parcial `marketing_budgets_reserva_envio_idx` para que el latido encuentre las reservas vencidas (más de 15 minutos).
+- Conversión de reservas viejas: un presupuesto «listo» con `enviado_at` lleno pasa la marca a `envio_reservado_at` (al 20/12 no había ninguno).
+
+Repetible (`if not exists` y un `update` que solo toca filas «listo» con `enviado_at` lleno y sin reserva). Sin borrados; la tabla ya tiene RLS y bloqueo de borrado (0311).
+
+### Aplicar
+
+1. Aplicar 0717 **antes** de publicar el código que la usa (el código nuevo necesita la columna).
+2. Con el despliegue nuevo en línea, volver a correr solo el `update` de 0717: cubre una reserva que el código viejo haya hecho entre la migración y la publicación.
+3. Comprobar: `select count(*) from marketing_budgets where estado = 'listo' and enviado_at is not null;` devuelve 0.
+
+### Revertir (sin perder datos)
+
+Volver al código anterior en Vercel. La columna puede quedar sin uso; el código viejo no la lee.
