@@ -903,13 +903,17 @@ async function pauseWithFinalAck(
   // solo se actualiza el estado.
   // 19/12 (tanda T3): las escrituras que apagan el bot lanzan si fallan; el turno queda con error y no sale nada.
   if (ctx.finalAckToken) {
-    exigir(
-      await supabase
+    // El permiso ya se dio en este turno y el RPC dejó ai_enabled=false: el bot ya está apagado. Si falla solo el
+    // cambio de estado, no se corta el turno (se perdería la captación y el aviso): se reintenta una vez y, si
+    // sigue fallando, queda en el registro del servidor.
+    const pausar = () =>
+      supabase
         .from("conversations")
         .update({ ai_enabled: false, status, ...(intakeStep ? { intake_step: intakeStep } : {}) })
-        .eq("id", ctx.conversationId),
-      "pausar el chat (con el permiso del acuse ya dado)"
-    );
+        .eq("id", ctx.conversationId);
+    let r = await pausar();
+    if (r.error) r = await pausar();
+    if (r.error) console.error(`[agente] No se pudo actualizar el estado del chat ${ctx.conversationId} (el bot ya estaba apagado):`, r.error.message);
     return;
   }
   const { data, error } = await supabase.rpc("grant_ai_final_ack", {

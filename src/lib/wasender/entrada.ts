@@ -17,7 +17,7 @@ import { lineaInterna } from "@/lib/wasender/lineas";
 import { wasenderHabilitado } from "@/lib/wasender/envio";
 import { antesDeProcesar, cambiosDevolver, cambiosTomar, despuesDeProcesar } from "@/lib/wasender/prueba";
 import type { Area } from "@/lib/supabase/database.types";
-import { anotar, contar, exigir } from "@/lib/base/resultado";
+import { anotar, contar, exigir, FallaDeBase } from "@/lib/base/resultado";
 
 /**
  * Entrada de Wasender (10/11): lo que llega por el webhook de una línea.
@@ -95,7 +95,8 @@ async function conversacionDe(supabase: Db, area: Area, telefono: string, nombre
 }
 
 async function yaGuardado(supabase: Db, claveId: string): Promise<boolean> {
-  const { data } = await supabase.from("messages").select("id").eq("external_message_id", claveId).is("duplicate_of", null).limit(1).maybeSingle();
+  // 19/12 (tanda T3): si la lectura falla, se lanza; no se toma una entrega repetida (o un eco) como mensaje nuevo.
+  const data = exigir(await supabase.from("messages").select("id").eq("external_message_id", claveId).is("duplicate_of", null).limit(1).maybeSingle(), "buscar si el mensaje ya estaba guardado");
   return !!data;
 }
 
@@ -166,23 +167,31 @@ async function procesarEntrante(supabase: Db, linea: any, ev: Extract<EventoWase
 }
 
 async function pendientesDe(supabase: Db, conversationId: string): Promise<PendienteEco[]> {
-  const { data } = await supabase
-    .from("messages")
-    .select("id, body, message_type, created_at, metadata")
-    .eq("conversation_id", conversationId)
-    .eq("direction", "saliente")
-    .is("external_message_id", null)
-    .order("created_at", { ascending: false })
-    .limit(20);
+  // 19/12 (tanda T3): si una lectura falla se lanza; con lista vacía el eco del panel se tomaba por mensaje del celular
+  // (se duplicaba y se apagaba el bot sin motivo).
+  const data = exigir(
+    await supabase
+      .from("messages")
+      .select("id, body, message_type, created_at, metadata")
+      .eq("conversation_id", conversationId)
+      .eq("direction", "saliente")
+      .is("external_message_id", null)
+      .order("created_at", { ascending: false })
+      .limit(20),
+    "leer los envíos pendientes del eco"
+  );
   const sinId = (data ?? []) as PendienteEco[];
-  const { data: conId } = await supabase
-    .from("messages")
-    .select("id, body, message_type, created_at, metadata")
-    .eq("conversation_id", conversationId)
-    .eq("direction", "saliente")
-    .like("external_message_id", "wasender:%")
-    .order("created_at", { ascending: false })
-    .limit(20);
+  const conId = exigir(
+    await supabase
+      .from("messages")
+      .select("id, body, message_type, created_at, metadata")
+      .eq("conversation_id", conversationId)
+      .eq("direction", "saliente")
+      .like("external_message_id", "wasender:%")
+      .order("created_at", { ascending: false })
+      .limit(20),
+    "leer los envíos con id provisorio del eco"
+  );
   return [...sinId, ...((conId ?? []) as PendienteEco[])];
 }
 
@@ -333,8 +342,9 @@ async function procesarPropio(
   const { conversation } = existente ? { conversation: existente } : await conversacionDe(supabase, area, ev.telefono, null);
   const ahora = new Date().toISOString();
   // 19/12 (tanda T3): primero se apaga el bot y después se guarda el mensaje. Si apagarlo falla, se lanza antes
-  // de guardar: así un reintento no cae en «duplicado» y vuelve a pasar por acá (con el orden de antes, el bot
-  // seguía contestando mientras escribía una persona desde el celular).
+  // de guardar: el webhook responde 5xx (ver `reintentar`) para que, si Wasender reintenta, el mensaje no caiga en
+  // «duplicado» y vuelva a pasar por acá (con el orden de antes, el bot seguía contestando mientras escribía una
+  // persona desde el celular).
   exigir(
     await (supabase.from("conversations") as any)
       .update({
@@ -448,6 +458,8 @@ export interface ResultadoWebhook {
   ok: boolean;
   motivo?: string;
   resultados: string[];
+  /** 19/12 (tanda T3): hubo una falla de la base que cortó un evento antes de guardar; la ruta responde 5xx. */
+  reintentar?: boolean;
 }
 
 /** Punto de entrada del webhook de una línea. Siempre registra qué pasó. */
@@ -475,6 +487,7 @@ export async function procesarWebhook(
   }
 
   const resultados: string[] = [];
+  let reintentar = false;
   for (const ev of traducirEvento(entrada.payload)) {
     try {
       if (ev.tipo === "sesion") {
@@ -482,18 +495,16 @@ export async function procesarWebhook(
         const caida = sinSesion || ev.estado === "disconnected";
         // 12/11: si se vuelve a vincular después de quedar sin sesión, el calentamiento empieza de nuevo.
         const revinculada = ev.estado === "connected" && requiereRevincular(linea.estado);
-        // 19/12 (tanda T3): si no se pudo guardar (y deshabilitar la línea sin sesión), se lanza y queda el error.
-        exigir(
-          await (supabase.from("wasender_lineas" as any) as any)
+        // 19/12 (tanda T3): si no se pudo guardar (y deshabilitar la línea sin sesión), el aviso de la caída sale igual
+        // (nadie más se enteraría) y después se lanza para que el evento quede con error.
+        const guardado = await (supabase.from("wasender_lineas" as any) as any)
             .update({
               estado: ev.estado,
               estado_at: new Date().toISOString(),
               ...(sinSesion ? { habilitada: false } : {}),
               ...(revinculada ? { calentamiento_desde: new Date().toISOString() } : {}),
             })
-            .eq("id", linea.id),
-          "actualizar el estado de la línea"
-        );
+            .eq("id", linea.id);
         // 15/11: aviso al teléfono cuando una línea que andaba se cae (sin datos de personas).
         if (caida && !requiereRevincular(linea.estado) && (sinSesion || linea.estado !== "disconnected")) {
           try {
@@ -511,6 +522,7 @@ export async function procesarWebhook(
             console.error("[wasender] No se pudo avisar la caída de la línea:", err);
           }
         }
+        exigir(guardado, "actualizar el estado de la línea");
         resultados.push(`sesion:${ev.estado}`);
       } else if (ev.tipo === "mensaje") {
         if (!ev.deMi) {
@@ -544,9 +556,11 @@ export async function procesarWebhook(
       console.error("[wasender] Error procesando un evento:", err);
       await registrarEvento(supabase, { linea_id: linea.id, evento, resultado: "error", detalle: String(err?.message ?? err), payload: entrada.payload });
       resultados.push("error");
+      // Una falla de la base se puede reintentar; un error de código no (reintentarlo no lo arregla).
+      if (err instanceof FallaDeBase) reintentar = true;
     }
   }
   const todoIgnorado = resultados.every((r) => r.startsWith("ignorado") || r === "qr");
   await registrarEvento(supabase, { linea_id: linea.id, evento, resultado: todoIgnorado ? "ignorado" : "procesado", detalle: resultados.join(", ") });
-  return { ok: true, resultados };
+  return { ok: true, resultados, ...(reintentar ? { reintentar: true } : {}) };
 }

@@ -2,7 +2,9 @@
  * Plan de errores de Supabase (19/12), tanda T3 · webhook y momentos en que el bot tiene que callarse.
  * Regla: si la base falla al apagar o devolver el bot, o al leer lo que decide si responde, el código lanza o
  * no sale nada. Nunca se informa «chat tomado» con la IA prendida, ni el bot contesta a ciegas, ni se
- * contesta dos veces. El webhook deja el evento con resultado «error» (Wasender reintenta).
+ * contesta dos veces. El webhook deja el evento con resultado «error» y la ruta responde 503 si fue una falla de la base (Wasender puede
+ * reintentar; si no lo hace, queda el evento con error para revisarlo, y el mensaje de una persona no se pierde en silencio
+ * porque la ruta lo avisa).
  * Sin datos personales: teléfonos, nombres e ids son inventados.
  */
 import assert from "node:assert/strict";
@@ -80,9 +82,19 @@ function escrituras(s: ReturnType<typeof clienteFalso>, tabla: string) {
 
 // ---------------------------------------------------------------- webhook de Wasender
 
-test("webhook: si falla el update del estado de la línea, el resultado es «error», queda el evento y no se avisa la caída", async (t) => {
+test("webhook: si falla el update del estado de la línea, el resultado es «error», queda el evento, pide reintento y el aviso de la caída sale igual", async (t) => {
   conClaveDeCifrado(t);
   silenciarRegistro(t);
+  // Claves VAPID de relleno (solo el largo en base64url: 65 y 32 bytes) para que el aviso llegue a leer los dispositivos.
+  const vapid = { VAPID_PUBLIC_KEY: Buffer.alloc(65, 1).toString("base64url"), VAPID_PRIVATE_KEY: Buffer.alloc(32, 1).toString("base64url"), VAPID_SUBJECT: "mailto:prueba@example.com" };
+  const previas = Object.fromEntries(Object.keys(vapid).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, vapid);
+  t.after(() => {
+    for (const [k, v] of Object.entries(previas)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
   const { pedidos } = fetchFalso(t, []);
   const s = clienteFalso([
     { tabla: "wasender_lineas", metodo: "select", responde: { data: lineaDePrueba() } },
@@ -94,14 +106,14 @@ test("webhook: si falla el update del estado de la línea, el resultado es «err
   );
   assert.equal(r.ok, true, "el webhook responde, no revienta");
   assert.deepEqual(r.resultados, ["error"], "Wasender no recibe «sesion:logged_out» si no se guardó");
+  assert.equal(r.reintentar, true, "la ruta responde 503");
   const eventos = eventosDe(s);
   const error = eventos.find((e) => e.resultado === "error");
   assert.ok(error, "queda el evento con resultado error");
   assert.match(String(error.detalle), /actualizar el estado de la línea/);
-  assert.equal(
+  assert.ok(
     pedidos.some((p) => p.tabla?.startsWith("push_")),
-    false,
-    "sin estado guardado no se avisa la caída de la línea"
+    "aunque el estado no se guardó, se intenta avisar la caída de la línea (nadie más se enteraría)"
   );
 });
 
@@ -363,7 +375,12 @@ test("agente: la respuesta solo se envía si estadoAntesDeResponder dio «sale»
   const updates = pausa.match(/\.update\(\{ ai_enabled: false, status/g) ?? [];
   const exigidos = pausa.match(/exigir\(\s*await supabase\s*\.from\("conversations"\)\s*\.update\(\{ ai_enabled: false, status/g) ?? [];
   assert.equal(updates.length, 2);
-  assert.equal(exigidos.length, updates.length, "los dos updates que apagan el bot lanzan si fallan");
+  assert.equal(exigidos.length, 1, "el update de la rama sin permiso (el bot sigue prendido) lanza si falla");
+  // La rama con el permiso ya dado: el RPC ya apagó el bot, así que se reintenta una vez y se anota, sin cortar el turno.
+  const conPermiso = pausa.slice(pausa.indexOf("if (ctx.finalAckToken)"), pausa.indexOf("const { data, error } = await supabase.rpc"));
+  assert.doesNotMatch(conPermiso, /exigir\(/);
+  assert.match(conPermiso, /if \(r\.error\) r = await pausar\(\)/);
+  assert.match(conPermiso, /console\.error/);
 
   // La cita duplicada: la cancelación lanza antes de decirle al bot «se acaba de ocupar».
   const cancelar = fuente.indexOf('exigir(await (supabase.from("appointments") as any).update({ status: "cancelada" })');
