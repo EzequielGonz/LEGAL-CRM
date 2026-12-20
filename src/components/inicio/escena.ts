@@ -1,17 +1,17 @@
 import {
-  ACESFilmicToneMapping, Color, InstancedMesh, Matrix4, Mesh, PCFShadowMap, PerspectiveCamera, PMREMGenerator,
+  ACESFilmicToneMapping, Color, InstancedMesh, Matrix4, Mesh, PCFShadowMap, PerspectiveCamera,
   Scene, Sprite, SpotLight, Texture, Vector3, WebGLRenderer,
 } from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { clasificarGPU } from "@/lib/oficina/capacidad";
 import { limitarPixelRatio } from "@/lib/inicio/politica";
+import { clasificarGPU } from "@/lib/oficina/capacidad";
 import { suave } from "@/lib/oficina/ciudad";
 import { crearEscritorio, MONITOR } from "./escritorio";
-import { ACERCAMIENTO_MS, calidadReducida, encuadre, gestos, limitar } from "./recorrido";
-import { costanera, grano, lienzo } from "./texturas";
+import { ACERCAMIENTO_MS, CODIGO_MS, calidadReducida, encuadre, gestos, limitar } from "./recorrido";
+import { costanera, grano, lienzo, reflejos } from "./texturas";
 
 function liberar(escena: Scene, renderer: WebGLRenderer) {
   const recursos = new Set<{ dispose(): void }>();
+  if (escena.environment) recursos.add(escena.environment);
   escena.traverse((objeto) => {
     if (objeto instanceof SpotLight) recursos.add(objeto.shadow);
     if (objeto instanceof InstancedMesh) recursos.add(objeto);
@@ -48,21 +48,9 @@ function proyectar(boton: HTMLElement, camara: PerspectiveCamera, ancho: number,
   boton.style.transform = "matrix3d(" + m.join(",") + ")";
 }
 
-// Como en la Costanera de la Oficina, los metales reflejan un interior.
-// Se hornea una sola vez y se libera junto con su framebuffer.
-function iluminar(escena: Scene, renderer: WebGLRenderer) {
-  const pmrem = new PMREMGenerator(renderer);
-  const sala = new RoomEnvironment();
-  try {
-    const entorno = pmrem.fromScene(sala, 0.04, 0.1, 100, { size: 64 });
-    escena.environment = entorno.texture;
-    escena.environmentIntensity = 0.14;
-    return entorno;
-  } finally {
-    sala.dispose();
-    pmrem.dispose();
-  }
-}
+// La cámara cruza el vidrio mientras se abren las filas de código.
+// Este tiempo forma parte de CODIGO_MS, sin alargar la entrada.
+const CRUCE_MS = CODIGO_MS * 0.6;
 
 export function montarEscena(canvas: HTMLCanvasElement, monitor: HTMLButtonElement, alFallar: () => void, ciudad: HTMLCanvasElement) {
   const zona = canvas.parentElement!;
@@ -88,11 +76,13 @@ export function montarEscena(canvas: HTMLCanvasElement, monitor: HTMLButtonEleme
   renderer.toneMappingExposure = 1;
   renderer.shadowMap.enabled = !ligero;
   renderer.shadowMap.type = PCFShadowMap;
-  let ajustar: ReturnType<typeof crearEscritorio>;
-  let entorno: ReturnType<typeof iluminar> | undefined;
+  let escritorio: ReturnType<typeof crearEscritorio>;
   try {
-    if (!ligero) entorno = iluminar(escena, renderer);
-    ajustar = crearEscritorio(escena, ligero);
+    if (!ligero) {
+      escena.environment = reflejos();
+      escena.environmentIntensity = 0.64;
+    }
+    escritorio = crearEscritorio(escena, ligero);
     const ruido = lienzo(160, 160);
     ruido.fillStyle = "gray";
     ruido.fillRect(0, 0, 160, 160);
@@ -103,7 +93,6 @@ export function montarEscena(canvas: HTMLCanvasElement, monitor: HTMLButtonEleme
     const ctx = ciudad.getContext("2d");
     if (ctx) costanera(ctx);
   } catch (error) {
-    entorno?.dispose();
     liberar(escena, renderer);
     throw error;
   }
@@ -115,12 +104,32 @@ export function montarEscena(canvas: HTMLCanvasElement, monitor: HTMLButtonEleme
   const centro = new Vector3(0, MONITOR.centro, 0);
   const reducir = matchMedia("(prefers-reduced-motion: reduce)");
   let ancho = 0, alto = 0, fotograma = 0, anterior = 0;
-  let viaje: { inicio: number; alLlegar: () => void } | undefined;
+  let viaje: { inicio: number; cruce?: number; alLlegar: () => void } | undefined;
   let detenido = false;
 
   function pedirCuadro() {
-    if (!fotograma && !detenido) fotograma = requestAnimationFrame(dibujar);
+    // Con la pestaña oculta no se pide ningún cuadro; al volver, se retoma donde iba.
+    if (!fotograma && !detenido && !document.hidden) fotograma = requestAnimationFrame(dibujar);
   }
+  let ocultaDesde = 0;
+  function alCambiarVisibilidad() {
+    if (document.hidden) {
+      cancelAnimationFrame(fotograma);
+      fotograma = 0;
+      ocultaDesde = performance.now();
+    } else {
+      // El viaje no salta al final: se corre su reloj lo que duró la pausa.
+      const pausa = ocultaDesde ? performance.now() - ocultaDesde : 0;
+      ocultaDesde = 0;
+      if (viaje) {
+        viaje.inicio += pausa;
+        if (viaje.cruce !== undefined) viaje.cruce += pausa;
+      }
+      anterior = performance.now();
+      pedirCuadro();
+    }
+  }
+  document.addEventListener("visibilitychange", alCambiarVisibilidad);
   function dibujar(ahora: number) {
     fotograma = 0;
     try {
@@ -132,29 +141,38 @@ export function montarEscena(canvas: HTMLCanvasElement, monitor: HTMLButtonEleme
       }
       const { vertical, distanciaFinal } = encuadre(ancho / alto);
       const avance = viaje ? limitar((ahora - viaje.inicio) / ACERCAMIENTO_MS, 0, 1) : 0;
-      const z = (vertical ? 1.14 : 1.338) / vista.z;
-      ojo.set((vertical ? 0 : 0.342) + vista.x, (vertical ? 0.59 : 0.49) + vista.y, z);
-      mira.set(vista.x * 0.1, (vertical ? 0.243 : 0.194) + vista.y * 0.22, 0);
-      // Enderezar el eje antes de alcanzar el cristal. Interpolar la escala
-      // aparente evita un salto de velocidad en el último tramo del dolly.
-      mira.lerp(centro, suave(avance / 0.84));
-      const alinear = Math.min(1, avance / 0.89);
+      const cruce = viaje?.cruce === undefined ? 0 : limitar((ahora - viaje.cruce) / CRUCE_MS, 0, 1);
+      const z = (vertical ? 1.14 : 1.22) / vista.z;
+      ojo.set((vertical ? 0 : 0.295) + vista.x, (vertical ? 0.59 : 0.485) + vista.y, z);
+      mira.set(vista.x * 0.1, (vertical ? 0.243 : 0.185) + vista.y * 0.22, 0);
+      // Resolver primero el giro y después el avance sobre el eje óptico.
+      // Interpolación cúbica en log(distancia), con la misma velocidad de
+      // salida que el tramo recto, incluso si el viaje arrancó con zoom.
+      mira.lerp(centro, suave(avance / 0.88));
+      const alinear = Math.min(1, avance / 0.94);
       ojo.lerp(centro, alinear * alinear * (3 - 2 * alinear));
-      ojo.z = z * (distanciaFinal / z) ** (avance * avance * (2.5 - 1.5 * avance));
+      const curva = avance * avance * (3 - 2 * avance);
+      const enlace = avance * avance * (1 - avance) * ACERCAMIENTO_MS / CRUCE_MS;
+      ojo.z = z * Math.exp(Math.log(distanciaFinal / z) * curva + enlace) * (1 - cruce);
+      if (avance === 1) mira.z = -1;
+      escritorio.habitacion.visible = avance < 1;
+      escritorio.cristal.visible = ojo.z > camara.near;
       camara.position.copy(ojo);
       camara.lookAt(mira);
       renderer.render(escena, camara);
       zona.dataset.lista = "";
-      proyectar(monitor, camara, ancho, alto);
       // Al llenar un viewport angosto, el saludo se apaga antes de recortarse.
-      const apagar = vertical ? 0.16 : 0.42;
-      monitor.style.opacity = String(1 - limitar((avance - apagar) / 0.24, 0, 1));
+      const apagar = vertical ? 0.19 : 0.45;
+      const opacidad = 1 - suave((avance - apagar) / 0.25);
+      if (opacidad > 0) proyectar(monitor, camara, ancho, alto);
+      monitor.style.opacity = String(opacidad);
       if (viaje) {
-        if (avance < 1) pedirCuadro();
-        else {
-          detenido = true;
+        if (avance === 1 && viaje.cruce === undefined) {
+          viaje.cruce = ahora;
           viaje.alLlegar();
         }
+        if (cruce < 1) pedirCuadro();
+        else detenido = true;
       }
     } catch {
       alFallar();
@@ -170,7 +188,7 @@ export function montarEscena(canvas: HTMLCanvasElement, monitor: HTMLButtonEleme
     camara.fov = fov;
     camara.updateProjectionMatrix();
     renderer.setSize(ancho, alto, false);
-    ajustar(vertical);
+    escritorio.ajustar(vertical);
     const px = alto * MONITOR.ancho / (2 * Math.tan(fov * Math.PI / 360) * 1.14);
     monitor.style.setProperty("--escala-lectura", String(limitar(640 / px, 1, 2.5)));
     pedirCuadro();
@@ -190,6 +208,7 @@ export function montarEscena(canvas: HTMLCanvasElement, monitor: HTMLButtonEleme
   function detener() {
     detenido = true;
     cancelAnimationFrame(fotograma);
+    document.removeEventListener("visibilitychange", alCambiarVisibilidad);
     observador.disconnect();
     quitarGestos();
   }
@@ -201,7 +220,6 @@ export function montarEscena(canvas: HTMLCanvasElement, monitor: HTMLButtonEleme
     },
     desmontar() {
       detener();
-      entorno?.dispose();
       liberar(escena, renderer);
     },
   };

@@ -7,7 +7,7 @@ import {
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { crearPerifericos } from "./perifericos";
 import { crearPlanta } from "./planta";
-import { contacto, esmalte, grabado, halo, luzDeVentana, nogal, superficie, tapete } from "./texturas";
+import { cafe, contacto, esmalte, grabado, halo, luzDePared, nogal, superficie, tapete, vidrio } from "./texturas";
 
 export const MONITOR = { ancho: 0.72, alto: 0.405, centro: 0.322 };
 type Punto = [number, number, number];
@@ -16,7 +16,9 @@ const material = (color: number, roughness = 0.6, metalness = 0) =>
   new MeshStandardMaterial({ color, roughness, metalness });
 
 // Todas las cotas en metros. El vidrio está en z=0 y el escritorio en y=0.
-export function crearEscritorio(escena: Scene, ligero: boolean) {
+export function crearEscritorio(sala: Scene, ligero: boolean) {
+  const escena = new Group();
+  sala.add(escena);
   const segmentos = ligero ? 24 : 64;
   const laton = material(0xc99248, 0.31, 0.58);
   const grafito = material(0x282c30, 0.38, 0.35);
@@ -62,12 +64,12 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
   const { veta, poros } = nogal(ligero);
   const madera = new MeshStandardMaterial({ map: veta, roughnessMap: poros,
     bumpMap: ligero ? null : poros, bumpScale: 0.14 });
-  caja(escena, madera, [0, -0.034, 0.224], [3.6, 0.068, 1.15], 0.009);
-  const revoque = superficie("#5b5850", 12);
+  caja(escena, madera, [0, -0.024, 0.224], [3.6, 0.048, 1.15], 0.006);
+  const revoque = superficie("#494446", 15);
   revoque.wrapS = revoque.wrapT = RepeatWrapping;
   revoque.repeat.set(5, 3);
   const pared = new MeshStandardMaterial({ map: revoque, roughness: 0.94, bumpMap: ligero ? null : revoque,
-    bumpScale: 0.37, emissiveMap: luzDeVentana(), emissive: 0x637597, emissiveIntensity: 0.48 });
+    bumpScale: 0.37, emissiveMap: luzDePared(), emissive: 0xfff2dc, emissiveIntensity: 0.27 });
   pieza(escena, new PlaneGeometry(5, 3), pared, [0, 0.7, -0.35]);
   caja(escena, grafito, [0, 0.021, -0.336], [3.6, 0.042, 0.025], 0.003);
 
@@ -95,9 +97,15 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
   sombra(escena, 0, 0.028, 0.25, 0.17, true);
   caja(escena, grafito, [0, centro - 0.005, -0.021], [ancho + 0.025, alto + 0.035, 0.037], 0.011);
   caja(escena, negro, [0, centro, -0.003], [ancho + 0.016, alto + 0.016, 0.005], 0.002).renderOrder = -1;
-  // El vidrio opaco tapa buena parte del ambiente, especialmente durante el viaje.
-  pieza(escena, new PlaneGeometry(ancho, alto), new MeshBasicMaterial({ color: 0x0d1016, toneMapped: false }), [0, centro, 0]).renderOrder = -2;
-  caja(escena, new MeshBasicMaterial({ color: 0xffdc94 }), [0.331, 0.104, 0], [0.009, 0.0014, 0.001]);
+  // El cristal se dibuja primero. Cuando ocupa toda la toma se puede
+  // dejar de enviar la habitación a la GPU y continuar hasta cruzar el plano.
+  const cristal = pieza(sala, new PlaneGeometry(ancho, alto),
+    new MeshBasicMaterial({ map: vidrio(ligero), toneMapped: false }), [0, centro, 0]);
+  cristal.renderOrder = -2;
+  cristal.castShadow = cristal.receiveShadow = false;
+  caja(escena, grafito, [0, 0.108, -0.002], [ancho + 0.021, 0.02, 0.006], 0.002);
+  caja(escena, metal, [0, 0.099, 0.001], [ancho + 0.016, 0.001, 0.001]);
+  caja(escena, new MeshBasicMaterial({ color: 0xffdc94 }), [0.331, 0.106, 0.0012], [0.009, 0.0014, 0.001]);
   tubo(escena, negro, 0.003, [[0.03, 0.19, -0.05], [0.065, 0.021, -0.11], [0.19, 0.005, -0.133], [0.25, 0.004, -0.34]]);
 
   const alfombra = new MeshStandardMaterial({ map: tapete(ligero), roughness: 0.76 });
@@ -119,13 +127,16 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
   taza.position.set(-0.394, 0, 0.291);
   taza.rotation.y = 0.4;
   sombra(taza, 0, 0, 0.138, 0.138);
-  cilindro(taza, material(0x64402a), [0, 0.004, 0], 0.068, 0.008);
+  cilindro(taza, new MeshStandardMaterial({ map: superficie("#865531", 56, 128), roughness: 0.93 }),
+    [0, 0.004, 0], 0.068, 0.008);
   sombra(taza, 0, 0, 0.082, 0.082, false, 0.008);
   torno(taza, porcelana, [[0.03, 0.008], [0.036, 0.009], [0.041, 0.015], [0.043, 0.029],
     [0.044, 0.102], [0.043, 0.104], [0.041, 0.104], [0.04, 0.102], [0.039, 0.08]]);
   tubo(taza, porcelana, 0.0065, [[-0.04, 0.084, 0], [-0.068, 0.084, 0], [-0.072, 0.054, 0], [-0.042, 0.03, 0]]);
-  cilindro(taza, material(0x190b04, 0.16), [0, 0.093, 0], 0.04, 0.001);
-  pieza(taza, new TorusGeometry(0.039, 0.0011, 6, segmentos), material(0x7c441f), [0, 0.094, 0]).rotation.x = Math.PI / 2;
+  pieza(taza, new TorusGeometry(0.04395, 0.0007, 6, segmentos), laton, [0, 0.096, 0]).rotation.x = Math.PI / 2;
+  const liquido = new MeshStandardMaterial({ map: cafe(), roughness: 0.21 });
+  cilindro(taza, liquido, [0, 0.093, 0], 0.04, 0.001);
+  pieza(taza, new TorusGeometry(0.039, 0.0007, 6, segmentos), material(0x663819, 0.24), [0, 0.094, 0]).rotation.x = Math.PI / 2;
 
   const libreta = new Group();
   escena.add(libreta);
@@ -137,6 +148,7 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
   for (const y of [0.002, 0.024]) caja(libreta, cuero, [0, y, 0], [0.153, 0.004, 0.214], 0.002);
   caja(libreta, cuero, [-0.073, 0.013, 0], [0.008, 0.024, 0.214], 0.004);
   caja(libreta, material(0xdfc9a4), [0.002, 0.013, 0], [0.144, 0.018, 0.209], 0.002);
+  sombra(libreta, -0.011, 0.01, 0.016, 0.14, false, 0.026).rotation.z = 0.32;
   caja(libreta, negro, [0.055, 0.014, 0], [0.008, 0.026, 0.215], 0.001);
   caja(libreta, laton, [-0.03, 0.005, 0.108], [0.009, 0.001, 0.031]).rotation.y = 0.14;
   const lapicera = new Group();
@@ -204,7 +216,7 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
     lectura.shadow.autoUpdate = false;
     lectura.shadow.needsUpdate = true;
   }
-  const rebote = new PointLight(0xffae62, 0.36, 1.5);
+  const rebote = new PointLight(0xffb56b, 0.24, 1.5);
   rebote.position.set(0.05, 0.287, -0.065);
   brazo.add(rebote);
   // La luz del panel sale hacia adelante desde el tercio inferior. Dos
@@ -215,16 +227,16 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
     luz.target.position.set(destino, 0, 0.394);
     escena.add(luz, luz.target);
   }
-  derrame(-0.159, 0xffdb9d, 0.61, -0.142);
-  derrame(0.174, 0x92d6ff, 0.94, 0.246);
+  derrame(-0.159, 0xffdfae, 0.68, -0.142);
+  derrame(0.174, 0xadd3ff, 0.76, 0.246);
   const relleno = new PointLight(0xffc087, 0.094, 0.94);
   relleno.position.set(-0.142, 0.18, 0.536);
-  const ventana = new DirectionalLight(0x86baff, 0.87);
+  const ventana = new DirectionalLight(0x95bcf8, 0.74);
   ventana.position.set(2.3, 1.1, -1.2);
   escena.add(relleno, ventana, new HemisphereLight(0xa2c0ed, 0xb47c4f, ligero ? 0.52 : 0.28));
 
   // Reencuadrar los objetos laterales en retrato sin achatar la perspectiva.
-  return (vertical: boolean) => {
+  function ajustar(vertical: boolean) {
     lampara.position.set(vertical ? -0.366 : -0.623, 0, vertical ? -0.122 : 0.016);
     brazo.position.y = vertical ? 0.307 : 0.075;
     // Girar los montantes alrededor del perno de la base. En retrato el
@@ -238,8 +250,7 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
     extensiones.position.set(0, -0.035 * extensiones.scale.y, 0).applyEuler(extensiones.rotation);
     extensiones.position.y += 0.035;
     lectura.intensity = vertical ? 1.98 : 1.48;
-    rebote.intensity = vertical ? 0.36 : 0.34;
-    taza.position.set(vertical ? -0.24 : -0.355, 0, vertical ? 0.118 : 0.279);
+    taza.position.set(vertical ? -0.24 : -0.381, 0, vertical ? 0.118 : 0.289);
     planta.position.set(vertical ? 0.412 : 0.535, 0, vertical ? -0.104 : 0.016);
     planta.scale.setScalar(vertical ? 0.89 : 1);
     libreta.position.set(vertical ? 0.103 : 0.476, 0, vertical ? 0.631 : 0.347);
@@ -248,6 +259,7 @@ export function crearEscritorio(escena: Scene, ligero: boolean) {
     este.position.x = vertical ? 0.272 : 0.487;
     oeste.position.y = vertical ? 0.951 : 0.728;
     este.position.y = vertical ? 0.876 : 0.667;
-    lectura.shadow.needsUpdate = true;
-  };
+    lectura.shadow.needsUpdate = !ligero;
+  }
+  return { ajustar, habitacion: escena, cristal };
 }
