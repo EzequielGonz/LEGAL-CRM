@@ -1,11 +1,27 @@
 ---
 description: Una línea por frente con el estado verificado y qué sigue. Se carga entera al abrir cada sesión. Se actualiza al cerrar cada tarea y en cada lectura del negocio (más de 24 h).
-actualizado: 2026-12-11
+actualizado: 2026-12-20
 ---
 
 # Ahora: cada frente
 
-**19/12 tarde (16:05 UTC) — sesión cortada por el dueño para seguir en otra.** Todo el estado y el prompt para retomar están en `cerebro/traspaso-sesion-2026-12-19-c.md`. Rama de trabajo `claude/laughing-gates-d39826` (PR 118, borrador); main sin cambios desde el 17/12 (`2c46ccf1`).
+**20/12 05:45 AR — plan rector confirmado (orden 33). Ejecutando ola 0.** Empresa de agentes: sigue. Vendedores: propuestas sobre objeciones, calidez y entendimiento, a la columna de decisiones (orden 32: no se toca el bot). Rama `claude/laughing-gates-d39826` (PR 118).
+
+**20/12 08:45 UTC — pausa para entendernos (orden 28) y objetivo final.** Leer `cerebro/traspaso-sesion-2026-12-20.md`, `cerebro/OBJETIVO.md` y `cerebro/plan-rector-2026-12-20.md` antes de hacer nada. Codex frenado (tarea de Windows desactivada). Presupuestos arreglado en la rama, sin publicar; 0717 sin aplicar. Nada se ejecuta hasta el «dale» del dueño al plan rector. Lo de abajo es historia: si choca con el traspaso del 20/12, manda el traspaso.
+
+
+**20/12 03:45 UTC — segunda publicación en main `57a551f`** (respaldo `respaldo/main-20261220-0345`): tandas T2 a T9 de errores de base (plata de Marketing, webhook y silencio del bot, seguimiento y recontacto, ventas, Cerebro/Oficina/Redes, agenda y citas, agentes, bitácoras y pantallas) + tanda de diseño revisada (radios 12 px, un solo shimmer, duraciones ≤300 ms, atajos G+H/C/P/O, «?» y Ctrl+Mayús+O, barra del celular con 4 destinos). Dos auditorías de bugs antes de publicar (29 y 9 subagentes): 9 bugs confirmados y arreglados; 1 pendiente (reserva `enviado_at` de presupuestos que puede quedar colgada si el servidor se corta: necesita columna nueva). Controles: 2346 pruebas, tipos, lint y build en verde. Sin migraciones nuevas. Vercel en cola al publicar. La orden 23 ya corrió sola en producción (02:43 UTC: 60 de 400 a la cola, 1 campaña reabierta).
+
+**20/12 02:40 UTC — publicado en main `1d67d8c`** (respaldo de main en la rama `respaldo/main-20261220-0235`; las etiquetas no se pueden subir desde la nube): tandas 0 y 1 de errores de base + órdenes 23 y 24 (sin freno 131049, reintento a los 4 días, tope de 100 por perfil) + lo de la rama de trabajo. Auditoría previa de bugs con 32 subagentes: 3 bugs confirmados y arreglados (envío manual que se podía duplicar, reintento 131049 que esquivaba el tope en campañas pausadas de la empresa), controles en verde (2220 pruebas, lint, tipos, build). Migración 0716 aplicada en producción. Despliegue de Vercel en cola al publicar. Codex: la etapa A en ultra gastó el cupo de 5 h en 9 min; avance guardado (WIP `60af740d` y `32793399`) y relanzado con la etapa A en xhigh. T2–T9 y diseño siguen en sus ramas (retomados tras el límite de Claude).
+
+**19/12 16:41 UTC — Marketing «13/12 – 14/12» relanzada a pedido del dueño:** línea cambiada a KOCOS (la vieja MARKETING está apagada) y su plantilla `mkt_apertura_propuesta` reactivada en KOCOS; nada más tocado. Primer envío 16:41:04 OK. Quedan 9 en «revisar» (código 100 de la línea vieja) y 20 fallos por «análisis del negocio no listo».
+
+**19/12 16:40 UTC — sesión nueva retomó (traspaso `cerebro/traspaso-sesion-2026-12-19-c.md`).** Rama `claude/laughing-gates-d39826` (PR 118). En curso:
+- Codex relanzado en la PC con la orden 25 (exigencias de diseño de su chat sumadas a `.codex-tarea.md`; referencias Lit Room y Night Garden + Office Designer en `.referencias`; devuelve `codex-referencias-usadas.md`). Lanzador `C:\Users\kevin\codex-orden25.cmd` (con `< NUL`, si no Codex espera entrada).
+- Workflows: `fix/ordenes-23-24-1912` (131049 sin freno, reintento a los 4 días; tope 100 por perfil), `fix/base-t0-t1-1912` (T0+T1) y `fix/diseno-verificado-1912` (diseño fuera de la zona de Codex), cada uno con revisor.
+- OpenCode (Nemotron) verifica T2 y T3 → `C:\Users\kevin\opencode-informes\t2-verificado.md` y `t3-verificado.md`.
+- Oficina (Gemini): 2 tareas pedidas por Claude (131049 de VITA y matriz de pruebas 23/24).
+- Envíos revisados 16:30 UTC: sin errores nuestros. 131049 y 131026 son de Meta; 2 errores 131042 (pago de Meta) a las 13:33 UTC en Jurídico, los revisa el dueño; Marketing «13/12 – 14/12» usa la línea vieja apagada (código 100), pausada desde el 17/12. Recontactos de la empresa de las 12:00: Coberturas 44/50 llegaron y 15 respondieron; Jurídico 10/50, 36 rechazos 131049.
 
 **Vuelta del 11/12 noche (23:50 UTC), verificada:**
 

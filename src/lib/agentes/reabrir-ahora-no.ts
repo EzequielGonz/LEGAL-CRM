@@ -46,13 +46,16 @@ export async function candidatosAhoraNo(dias = 30): Promise<CandidatoAhoraNo[]> 
       .eq("status", "vigente");
     const delBot = ((dets ?? []) as any[]).filter((d) => d.created_by === "agente" && d.created_at >= c.desde);
     if (!delBot.length) continue;
-    const { data: despues } = await s
+    const { data: despues, error: errDespues } = await s
       .from("messages")
       .select("body")
       .eq("conversation_id", conversationId)
       .eq("direction", "entrante")
       .gt("created_at", c.desde);
-    const pidioBajaDespues = ((despues ?? []) as any[]).some((m) => clasificarRespuesta(String(m.body ?? "")) === "baja");
+    // 19/12 (tanda T3): si no se pudo leer lo que escribió después, se trata como si hubiera pedido la baja:
+    // no se reabre ni se le prende el bot sin saberlo.
+    if (errDespues) console.error(`[ahora-no] No se pudieron leer los mensajes de ${conversationId}: se omite.`, errDespues.message);
+    const pidioBajaDespues = !!errDespues || ((despues ?? []) as any[]).some((m) => clasificarRespuesta(String(m.body ?? "")) === "baja");
     salida.push({ conversationId, contactId: c.contactId, area: c.area, detenciones: delBot.map((d) => ({ id: d.id, motive: d.motive })), pidioBajaDespues });
   }
   return salida;

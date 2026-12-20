@@ -142,7 +142,7 @@ export function NewCampaignForm({
     return (
       <div ref={inicio}>
         <div className="flex flex-wrap items-center gap-3">
-          <Boton variante={iaAbierta ? "secundario" : "primario"} tamano="lg" onClick={() => setOpen(true)}>
+          <Boton variante={iaAbierta ? "secundario" : "primario"} tamano="lg" onClick={() => setOpen(true)} data-atajo-nuevo="" aria-keyshortcuts="Control+Shift+O Meta+Shift+O" title="Atajo: Ctrl+Mayús+O (⌘⇧O en Mac)">
             Preparar una campaña
           </Boton>
           {perfil && !iaAbierta && (
@@ -161,6 +161,7 @@ export function NewCampaignForm({
   return (
     <form
       ref={formulario}
+      data-atajo-nuevo="campo"
       onSubmit={handleSubmit}
       className="mb-6 space-y-3 rounded-xl border border-slate-200 bg-white p-5"
     >

@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Area } from "@/lib/supabase/database.types";
+import { exigir } from "@/lib/base/resultado";
 
 export interface Slot {
   starts_at: string;
@@ -21,7 +22,9 @@ export async function getAvailableSlots(
   const now = new Date();
   const horizon = new Date(now.getTime() + daysAhead * 24 * 60 * 60 * 1000);
 
-  const [{ data: rules }, { data: blocks }, { data: appointments }] = await Promise.all([
+  // Si falla cualquiera de las tres lecturas se lanza FallaDeBase (19/12): con las citas vacías se ofrecerían
+  // horarios ocupados y con las reglas vacías se diría «no hay turnos» sin aviso.
+  const [reglas, bloqueos, citas] = await Promise.all([
     supabase.from("availability_rules").select("*").eq("area", area).eq("active", true),
     supabase
       .from("availability_blocks")
@@ -38,9 +41,9 @@ export async function getAvailableSlots(
   ]);
 
   return calcularTurnos({
-    reglas: rules ?? [],
-    bloqueos: blocks ?? [],
-    citas: appointments ?? [],
+    reglas: exigir(reglas, "leer reglas de disponibilidad") ?? [],
+    bloqueos: exigir(bloqueos, "leer bloqueos de agenda") ?? [],
+    citas: exigir(citas, "leer citas tomadas") ?? [],
     ahora: now,
     daysAhead,
     limit,

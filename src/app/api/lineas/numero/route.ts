@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ejecutarPasoNumero, esAccionNumero, esIdNumero, listarNumerosDeCuenta } from "@/lib/whatsapp/verificar-numero";
+import { anotar } from "@/lib/base/resultado";
 
 export const dynamic = "force-dynamic";
 
@@ -45,15 +46,17 @@ export async function POST(request: Request) {
   if (!esAccionNumero(body?.accion) || !esIdNumero(body?.numero_id)) return NextResponse.json({ error: "Pedido no válido." }, { status: 400 });
 
   const r = await ejecutarPasoNumero(linea.clave, { accion: body.accion, numeroId: body.numero_id, metodo: body.metodo, codigo: body.codigo, pin: body.pin });
-  await createAdminClient()
-    .from("ops_change_log")
-    .insert({
-      actor: "panel",
-      action: "verificar_numero_whatsapp",
-      target: `profile_lines:${linea.etiqueta}`,
-      before: null,
-      after: { paso: body.accion, resultado: r.ok ? "ok" : "error", http: r.http ?? null },
-    })
-    .then(() => {}, () => {});
+  await anotar(
+    createAdminClient()
+      .from("ops_change_log")
+      .insert({
+        actor: "panel",
+        action: "verificar_numero_whatsapp",
+        target: `profile_lines:${linea.etiqueta}`,
+        before: null,
+        after: { paso: body.accion, resultado: r.ok ? "ok" : "error", http: r.http ?? null },
+      }),
+    "lineas/numero bitácora"
+  );
   return NextResponse.json({ ok: r.ok, mensaje: r.mensaje }, { status: r.ok ? 200 : 400 });
 }

@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { liftDetention } from "@/lib/detention";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { mensajeVisible } from "@/lib/error-publico";
+import { anotar } from "@/lib/base/resultado";
 
 export const dynamic = "force-dynamic";
 
@@ -40,23 +41,28 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
     return NextResponse.json({ error: mensajeVisible(err, "revision/detenciones/[id]/levantar") }, { status: 400 });
   }
 
-  const { data: opp } = await supabase
+  const { data: opp, error: errorOpp } = await supabase
     .from("opportunities")
     .select("id")
     .eq("contact_id", det.contact_id)
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
+  // 19/12: la detención ya se levantó; si no se pudo leer la oportunidad solo falta la constancia, y queda en el registro.
+  if (errorOpp) console.error(`[base] revision/detenciones/levantar: leer la oportunidad: ${errorOpp.message}`);
   if (opp) {
-    await supabase.from("opportunity_events").insert({
-      opportunity_id: opp.id,
-      actor: "operador",
-      dimension: "detencion",
-      from_value: det.motive,
-      to_value: "levantada",
-      reason: motivo,
-      detail: { detencion: det.id },
-    });
+    await anotar(
+      supabase.from("opportunity_events").insert({
+        opportunity_id: opp.id,
+        actor: "operador",
+        dimension: "detencion",
+        from_value: det.motive,
+        to_value: "levantada",
+        reason: motivo,
+        detail: { detencion: det.id },
+      }),
+      "revision/detenciones/levantar bitácora"
+    );
   }
   return NextResponse.json({ ok: true });
 }

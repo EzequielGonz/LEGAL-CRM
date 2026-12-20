@@ -11,11 +11,15 @@
  *  1. Interruptor maestro: sin la autonomía encendida para ese rubro, o con la pausa general, no sale nada.
  *  2. Rubros separados: un rol de un rubro solo actúa sobre ese rubro; los roles de todo el panel no tocan
  *     prospectos.
- *  3. Línea sana: solo con calidad de Meta verde; amarilla, mitad de cupo y sin campañas nuevas; roja o
- *     desconocida, nada.
- *  4. Volumen escalonado: cada línea arranca en el escalón 0 (50 envíos de la empresa por día) y sube uno
- *     por cada 3 días seguidos limpios; una alarma la baja al 0.
- *  5. Solo el rojo de Meta pausa la línea. Los porcentajes de rechazos y bajas son avisos.
+ *  3. Línea sana: con calidad de Meta verde o amarilla sale (19/12: la amarilla ya no reduce ni frena las
+ *     campañas nuevas); roja o desconocida, nada.
+ *  4. Tope por perfil (19/12, dueño: «dale 100 mensajes de tope maximo a cada perfil»): como mucho 100 mensajes
+ *     de la empresa por día argentino en cada perfil (Jurídico, Coberturas, Autos y Marketing), recontactos y
+ *     campañas nuevas juntos, desde el primer día. Reemplaza los escalones por línea (50, 100, 250…). Nunca más
+ *     que la mitad del límite diario que Meta le da al número, si se conoce.
+ *  5. Solo el rojo de Meta pausa la línea. El 131049 (Meta limitó a una persona) ya no frena nada (19/12, dueño:
+ *     «ese freno sacalo»): se cuenta como dato y esas personas se reintentan solas a los 4 días. Las bajas
+ *     son un aviso.
  *  6. Personas: nunca a quien pidió la baja (para siempre), a quien está con una persona del equipo, a un
  *     cliente ya cerrado, ni dos veces en 7 días; tres recontactos sin respuesta y se termina.
  *  7. Grupo de control: el 10 % de cada base queda afuera de los recontactos, fijo por persona, para medir
@@ -44,18 +48,19 @@ export function esAccionConArnes(accion: string): accion is AccionArnes {
   return (ACCIONES_CON_ARNES as readonly string[]).includes(accion);
 }
 
-/** Acciones que mandan mensajes a personas (las que gastan cupo de la línea). */
+/** Acciones que mandan mensajes a personas (las que gastan el cupo del perfil). */
 const ACCIONES_DE_ENVIO: readonly AccionArnes[] = ["lanzar_campana", "recontactar"];
 
 // --- Constantes del perímetro (solo los dueños las cambian, en este archivo) -----------------------
 
 export const ARNES = {
-  /** Envíos de la empresa por línea y por día, por escalón. */
-  escalones: [50, 100, 250, 500, 1000] as const,
-  /** Días seguidos limpios para subir un escalón. */
-  diasParaSubir: 3,
-  /** Fracción de 131049 en los envíos recientes de la empresa para avisar. */
-  fraccion131049: 0.3,
+  /**
+   * Mensajes de la empresa por día argentino y por perfil (rubro), recontactos y campañas nuevas juntos
+   * (19/12). Sale del primer día, sin escalones.
+   */
+  topePorPerfilDia: 100,
+  /** Fracción de 131049 en los envíos recientes para avisar. Solo informa: no frena ni baja el cupo (19/12). */
+  fraccion131049Aviso: 0.3,
   /** Fracción de bajas para avisar. */
   fraccionBajas: 0.03,
   /** Con menos envíos recientes que esto, las fracciones no deciden (muestra chica). */
@@ -77,10 +82,11 @@ export const ARNES = {
   horaHasta: 20,
 } as const;
 
-// --- Calidad de la línea y escalón ---------------------------------------------------------------
+// --- Calidad de la línea y cupo del perfil -------------------------------------------------------
 
 export type CalidadLinea = "verde" | "amarilla" | "roja" | null;
 
+/** Un día de una línea (historia diaria 0711, solo conteos). El 131049 queda como dato informativo. */
 export interface DiaLinea {
   /** Día en hora argentina, YYYY-MM-DD. */
   dia: string;
@@ -94,51 +100,47 @@ export interface Alarma {
   motivo: string;
 }
 
-/** Señales para el historial de volumen y los avisos. Solo el rojo permite escribir una pausa. */
-export function alarmaDeDia(d: Pick<DiaLinea, "calidad" | "enviados" | "con131049" | "bajas">): Alarma | null {
+/**
+ * Señales de una línea. Solo el rojo de Meta permite escribir una pausa; las bajas son un aviso. El 131049
+ * no es una alarma (19/12): Meta limita a una persona, no a la línea.
+ */
+export function alarmaDeDia(d: Pick<DiaLinea, "calidad" | "enviados" | "bajas">): Alarma | null {
   if (d.calidad === "roja") return { motivo: "Meta puso la calidad de la línea en rojo." };
-  if (d.enviados >= ARNES.muestraMinima) {
-    if (d.con131049 / d.enviados >= ARNES.fraccion131049) return { motivo: `Meta frenó ${Math.round((100 * d.con131049) / d.enviados)} % de los envíos (131049).` };
-    if (d.bajas / d.enviados >= ARNES.fraccionBajas) return { motivo: `Pidieron la baja ${Math.round((100 * d.bajas) / d.enviados)} % de las personas.` };
+  if (d.enviados >= ARNES.muestraMinima && d.bajas / d.enviados >= ARNES.fraccionBajas) {
+    return { motivo: `Pidieron la baja ${Math.round((100 * d.bajas) / d.enviados)} % de las personas.` };
   }
   return null;
 }
 
 /**
- * Escalón actual de una línea a partir de su historia (de más viejo a más nuevo). Empieza en 0; sube uno por
- * cada `diasParaSubir` días seguidos verdes y sin alarma con envíos; una alarma lo baja al 0. Los días sin
- * envíos no suben ni bajan.
+ * Aviso informativo cuando Meta limitó (131049) una parte grande de los envíos recientes. No frena, no pausa
+ * y no baja el cupo: esas personas vuelven solas a la cola a los 4 días.
  */
-export function escalonDeLinea(historia: readonly DiaLinea[]): number {
-  let escalon = 0;
-  let racha = 0;
-  for (const d of historia) {
-    if (alarmaDeDia(d)) {
-      escalon = 0;
-      racha = 0;
-      continue;
-    }
-    if (d.enviados === 0) continue;
-    if (d.calidad !== "verde") {
-      racha = 0;
-      continue;
-    }
-    racha += 1;
-    if (racha >= ARNES.diasParaSubir) {
-      escalon = Math.min(escalon + 1, ARNES.escalones.length - 1);
-      racha = 0;
-    }
-  }
-  return escalon;
+export function avisoDeLimitados(r: { enviados: number; con131049: number }): string | null {
+  if (r.enviados < ARNES.muestraMinima || r.con131049 / r.enviados < ARNES.fraccion131049Aviso) return null;
+  return `Meta limitó ${Math.round((100 * r.con131049) / r.enviados)} % de los envíos recientes (131049): no frena nada y esas personas se reintentan solas a los 4 días.`;
 }
 
-/** Cupo de envíos de la empresa para hoy en una línea, con la calidad de ahora. */
-export function cupoDeHoy(escalon: number, calidad: CalidadLinea, tierMeta: number | null): number {
+/**
+ * Cupo de mensajes de la empresa para hoy en un perfil, con la calidad de la línea que se usaría (19/12).
+ * Roja o desconocida: 0. Verde o amarilla: el tope del perfil (100). Nunca más que la mitad del límite diario
+ * que Meta le da al número (si se conoce); se compara con lo enviado en todo el perfil, que es más prudente.
+ */
+export function cupoDeHoy(calidad: CalidadLinea, tierMeta: number | null): number {
   if (calidad !== "verde" && calidad !== "amarilla") return 0;
-  const base = ARNES.escalones[Math.max(0, Math.min(escalon, ARNES.escalones.length - 1))];
-  const conCalidad = calidad === "amarilla" ? Math.floor(base / 2) : base;
-  // Nunca más que la mitad del límite diario que Meta le da al número.
-  return tierMeta && tierMeta > 0 ? Math.min(conCalidad, Math.floor(tierMeta / 2)) : conCalidad;
+  const tope = ARNES.topePorPerfilDia;
+  return tierMeta && tierMeta > 0 ? Math.min(tope, Math.floor(tierMeta / 2)) : tope;
+}
+
+/**
+ * Cuánto usó hoy el perfil (19/12). Se toma lo mayor entre lo que el arnés ya autorizó hoy y lo que salió hoy
+ * más lo que espera en la cola de las campañas de la empresa en curso: así cuentan las campañas de días
+ * anteriores que siguen mandando y las personas que volvieron solas a la cola (131049), sin contar dos veces
+ * lo autorizado hoy que todavía no salió.
+ */
+export function consumoDelPerfil(c: { autorizadoHoy: number; salieronHoy: number; pendientes: number }): number {
+  const n = (x: number) => (Number.isFinite(x) && x > 0 ? Math.floor(x) : 0);
+  return Math.max(n(c.autorizadoHoy), n(c.salieronHoy) + n(c.pendientes));
 }
 
 // --- Horario ------------------------------------------------------------------------------------
@@ -274,13 +276,18 @@ export interface EntradaArnes {
   linea?: {
     calidad: CalidadLinea;
     conectada: boolean;
-    escalon: number;
     tierMeta: number | null;
-    enviadosHoyPorEmpresa: number;
+    /** Mensajes de la empresa hoy en TODO el perfil (recontactos y campañas nuevas juntos), ver `consumoDelPerfil`. */
+    enviadosHoyPerfil: number;
     /** Hasta cuándo está en pausa por alarma (ISO) o null. */
     pausadaHasta: string | null;
     recientes: { enviados: number; con131049: number; bajas: number };
   };
+  /**
+   * Solo acciones de envío sin línea elegida: por qué ninguna línea del perfil sirve (19/12), por ejemplo «La
+   * línea de Marketing está apagada». Sin esto, el motivo es genérico.
+   */
+  motivoSinLinea?: string | null;
   /** Cuántos mensajes quiere mandar ahora. */
   cantidad?: number;
   /** subir_plantilla: plantillas nuevas de hoy del rubro. */
@@ -395,19 +402,20 @@ export function evaluarAccion(e: EntradaArnes): DecisionArnes {
   if (!ACCIONES_DE_ENVIO.includes(e.accion)) return { permitida: false, motivo: "Acción sin regla de envío." };
   if (!dentroDeHorarioArnes(e.ahora)) return { permitida: false, motivo: "Fuera de horario: los envíos salen de lunes a sábado, de 9 a 20." };
   const l = e.linea;
-  if (!l) return { permitida: false, motivo: "No se pudo leer el estado de la línea: no sale nada." };
+  if (!l) return { permitida: false, motivo: e.motivoSinLinea?.trim() || "No se pudo leer el estado de la línea: no sale nada." };
   if (!l.conectada) return { permitida: false, motivo: "La línea no está conectada." };
   if (l.pausadaHasta && new Date(l.pausadaHasta).getTime() > e.ahora.getTime()) return { permitida: false, motivo: "La línea está en pausa por una alarma reciente." };
   if (!e.plantilla?.aprobada) return { permitida: false, motivo: "La plantilla no está aprobada por Meta." };
   if (e.plantilla.calidadBaja) return { permitida: false, motivo: "Meta marcó la plantilla con calidad baja." };
-  const alarma = alarmaDeDia({ calidad: l.calidad, ...l.recientes });
+  const alarma = alarmaDeDia({ calidad: l.calidad, enviados: l.recientes.enviados, bajas: l.recientes.bajas });
   if (l.calidad === "roja" && alarma) return { permitida: false, motivo: alarma.motivo, pausarLineaHasta: new Date(e.ahora.getTime() + ARNES.horasPausaAlarma * 3600_000).toISOString() };
-  if (e.accion === "lanzar_campana" && l.calidad !== "verde") return { permitida: false, motivo: "Con la calidad de la línea en amarillo no se lanzan campañas nuevas." };
-  const cupoTotal = cupoDeHoy(l.escalon, l.calidad, l.tierMeta);
-  const cupo = Math.max(0, cupoTotal - Math.max(0, l.enviadosHoyPorEmpresa));
-  if (cupo <= 0) return { permitida: false, motivo: `La línea ya usó su cupo de hoy (${cupoTotal}).` };
+  if (l.calidad !== "verde" && l.calidad !== "amarilla") return { permitida: false, motivo: "Meta todavía no informa la calidad de la línea: no sale nada hasta que la califique." };
+  // 19/12: la amarilla ya no reduce el cupo ni frena las campañas nuevas; solo el rojo frena.
+  const cupoTotal = cupoDeHoy(l.calidad, l.tierMeta);
+  const cupo = Math.max(0, cupoTotal - Math.max(0, l.enviadosHoyPerfil));
+  if (cupo <= 0) return { permitida: false, motivo: `El perfil ya usó sus ${cupoTotal} mensajes de hoy (recontactos y campañas nuevas juntos).` };
   const pedido = Math.max(0, Math.floor(e.cantidad ?? cupo));
-  const aviso = [alarma?.motivo, pedido > cupo ? `Salen ${cupo} hoy; el resto sigue mañana.` : null].filter(Boolean).join(" ");
+  const aviso = [alarma?.motivo, avisoDeLimitados(l.recientes), pedido > cupo ? `Salen ${cupo} hoy; el resto sigue mañana.` : null].filter(Boolean).join(" ");
   return { permitida: true, cupo: Math.min(cupo, pedido), aviso: aviso || null };
 }
 

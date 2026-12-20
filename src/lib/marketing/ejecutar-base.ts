@@ -11,6 +11,7 @@ import { CampaignNotReadyError, launchCampaign } from "@/lib/campaigns";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { getProfile } from "@/lib/profiles";
 import { RUBRO_IDS } from "@/lib/rubros";
+import { exigir } from "@/lib/base/resultado";
 
 export const PLANTILLA_APERTURA = "mkt_apertura_propuesta";
 
@@ -31,20 +32,30 @@ export async function requisitosEjecutarBase(): Promise<RequisitosBase> {
   const s = createAdminClient();
   const faltan: string[] = [];
   const avisos: string[] = [];
-  const { data: canal } = await s.from("channels").select("id").eq("area", "marketing").eq("type", "whatsapp").limit(1).maybeSingle();
+  // 19/12 (tanda T5): una falla de la base lanza en lugar de figurar como «falta el canal, la línea, la plantilla o el agente».
+  const canal = exigir(
+    await s.from("channels").select("id").eq("area", "marketing").eq("type", "whatsapp").limit(1).maybeSingle(),
+    "leer el canal de WhatsApp de Marketing"
+  );
   if (!canal) faltan.push("Canal de WhatsApp de Marketing (Configuración → Canales).");
-  const { data: lineas } = await s.from("profile_lines").select("id, label, active, use_for_campaigns").eq("rubro_id", RUBRO_IDS.marketing).eq("active", true).eq("use_for_campaigns", true);
+  const lineas = exigir(
+    await s.from("profile_lines").select("id, label, active, use_for_campaigns").eq("rubro_id", RUBRO_IDS.marketing).eq("active", true).eq("use_for_campaigns", true),
+    "leer las líneas de Marketing para campañas"
+  );
   const linea = ((lineas ?? []) as any[])[0] ?? null;
   if (!linea) faltan.push("Línea de WhatsApp de Marketing activa y habilitada para campañas (Configuración → Líneas).");
   let templateId: string | null = null;
   let templateName: string | null = null;
   if (linea) {
-    const { data: asig } = await s
-      .from("template_assignments")
-      .select("template:whatsapp_templates(id, name, status)")
-      .eq("line_id", linea.id)
-      .eq("purpose", "campana")
-      .eq("active", true);
+    const asig = exigir(
+      await s
+        .from("template_assignments")
+        .select("template:whatsapp_templates(id, name, status)")
+        .eq("line_id", linea.id)
+        .eq("purpose", "campana")
+        .eq("active", true),
+      "leer las plantillas asignadas a la línea de Marketing"
+    );
     const tpls = ((asig ?? []) as any[]).map((a) => a.template).filter(Boolean);
     const elegida = tpls.find((t) => t.name === PLANTILLA_APERTURA) ?? tpls[0] ?? null;
     if (!elegida) faltan.push(`Plantilla de campaña asignada a la línea «${linea.label}» (recomendada: ${PLANTILLA_APERTURA}, aprobada en Meta).`);
@@ -55,7 +66,7 @@ export async function requisitosEjecutarBase(): Promise<RequisitosBase> {
       if (elegida.name !== PLANTILLA_APERTURA) avisos.push(`Se usa ${elegida.name}: la apertura nueva (${PLANTILLA_APERTURA}) todavía no está asignada a la línea.`);
     }
   }
-  const { data: agente } = await s.from("ai_agents").select("active").eq("area", "marketing").maybeSingle();
+  const agente = exigir(await s.from("ai_agents").select("active").eq("area", "marketing").maybeSingle(), "leer el agente de Marketing");
   if (!(agente as any)?.active) faltan.push("Agente IA de Marketing encendido (Agentes IA → Marketing), para que responda a quien conteste.");
   const perfil = await getProfile(RUBRO_IDS.marketing);
   if (!perfil?.agent_presentation_name?.trim()) faltan.push("Nombre de presentación del asesor en el perfil de Marketing (va en la plantilla).");

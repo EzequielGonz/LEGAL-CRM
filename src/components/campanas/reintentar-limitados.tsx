@@ -8,6 +8,8 @@ import { mensajeDeError } from "@/lib/errores-ui";
  * «Volver a la cola los limitados por Meta» (10/12, urgentes). Los destinatarios con 131049 no se dan por
  * perdidos: con la campaña pausada, una persona los vuelve a la cola en dos pasos (pedir y confirmar).
  * Nada sale desde acá: salen cuando se reanuda la campaña. No se borra nada.
+ * 19/12: además vuelven solos a la cola a los 4 días del rechazo (hasta 2 veces por persona, ver
+ * src/lib/envios/reintento-131049.ts); este botón queda para no esperar.
  */
 export function ReintentarLimitados({ campaignId, cantidad, enCurso, perfil }: { campaignId: string; cantidad: number; enCurso: boolean; /** 11/12: perfil de la página (lo comprueba el servidor). */ perfil?: string }) {
   const router = useRouter();
@@ -42,7 +44,7 @@ export function ReintentarLimitados({ campaignId, cantidad, enCurso, perfil }: {
   return (
     <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
       <p className="text-slate-700">
-        {cantidad} {cantidad === 1 ? "destinatario quedó frenado" : "destinatarios quedaron frenados"} por Meta. No están perdidos: podés volver a ponerlos en la cola.
+        Meta limitó a {cantidad} {cantidad === 1 ? "destinatario" : "destinatarios"} (límite de mensajes de marketing por persona). No están perdidos: vuelven solos a la cola a los 4 días del rechazo, hasta 2 veces por persona. Si no querés esperar, podés volverlos ahora.
       </p>
       {enCurso ? (
         <p className="mt-1 text-xs font-medium text-amber-800">Pausá la campaña primero: si no, salen enseguida y Meta los vuelve a frenar.</p>
@@ -56,7 +58,7 @@ export function ReintentarLimitados({ campaignId, cantidad, enCurso, perfil }: {
         </button>
       ) : (
         <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Confirmar volver a la cola">
-          <span className="text-sm text-slate-700">¿Seguro? Conviene esperar 48 h o bajar los envíos por día antes de reanudar.</span>
+          <span className="text-sm text-slate-700">¿Seguro? Meta suele volver a limitar a quien recibió hace poco: lo automático espera 4 días.</span>
           <button
             type="button"
             disabled={ocupado}

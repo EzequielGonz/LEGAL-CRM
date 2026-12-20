@@ -4,16 +4,16 @@ import {
   ARNES,
   alarmaDeDia,
   aprendizaje,
+  avisoDeLimitados,
+  consumoDelPerfil,
   cupoDeHoy,
   dentroDeHorarioArnes,
   enGrupoDeControl,
-  escalonDeLinea,
   evaluarAccion,
   filtrarDestinatarios,
   motivoParaNoEscribir,
   problemaDeTexto,
   rutasProtegidasTocadas,
-  type DiaLinea,
   type EntradaArnes,
   type PersonaArnes,
 } from "../../src/lib/oficina/empresa/arnes";
@@ -31,7 +31,7 @@ function base(extra: Partial<EntradaArnes> = {}): EntradaArnes {
     autonomiaEncendida: true,
     pausaGeneral: false,
     ahora: MARTES_TARDE,
-    linea: { calidad: "verde", conectada: true, escalon: 0, tierMeta: 1000, enviadosHoyPorEmpresa: 0, pausadaHasta: null, recientes: { enviados: 100, con131049: 5, bajas: 1 } },
+    linea: { calidad: "verde", conectada: true, tierMeta: 1000, enviadosHoyPerfil: 0, pausadaHasta: null, recientes: { enviados: 100, con131049: 5, bajas: 1 } },
     plantilla: { aprobada: true, calidadBaja: false },
     cantidad: 30,
     ...extra,
@@ -70,7 +70,14 @@ test("arnés: línea sin conectar, sin estado, en pausa o con plantilla no aprob
   assert.equal(evaluarAccion(base({ plantilla: undefined })).permitida, false);
 });
 
-test("arnés: 131049 y bajas generan avisos, solo el rojo de Meta ordena una pausa", () => {
+test("arnés (19/12): sin línea elegida da el motivo real del perfil; sin motivo, el genérico", () => {
+  const conMotivo = evaluarAccion(base({ linea: undefined, motivoSinLinea: "La línea de Kocos Marketing está apagada." }));
+  assert.deepEqual(conMotivo, { permitida: false, motivo: "La línea de Kocos Marketing está apagada." });
+  const sinMotivo = evaluarAccion(base({ linea: undefined, motivoSinLinea: "  " }));
+  assert.ok(!sinMotivo.permitida && /No se pudo leer el estado de la línea/.test(sinMotivo.motivo));
+});
+
+test("arnés: 131049 y bajas solo avisan, solo el rojo de Meta ordena una pausa", () => {
   const l = base().linea!;
   for (const accion of ["lanzar_campana", "recontactar"] as const) {
     for (const recientes of [{ enviados: 100, con131049: 30, bajas: 0 }, { enviados: 100, con131049: 0, bajas: 3 }]) {
@@ -88,36 +95,69 @@ test("arnés: 131049 y bajas generan avisos, solo el rojo de Meta ordena una pau
   assert.ok(chica.permitida && !chica.aviso);
 });
 
-test("arnés: calidad roja no deja nada, amarilla la mitad y sin campañas nuevas", () => {
+test("arnés (19/12, «ese freno sacalo»): el 131049 no frena, no pausa ni baja el cupo, aunque sea todo", () => {
+  const l = base().linea!;
+  for (const accion of ["lanzar_campana", "recontactar"] as const) {
+    const d = evaluarAccion(base({ accion, cantidad: 999, linea: { ...l, recientes: { enviados: 200, con131049: 200, bajas: 0 } } }));
+    assert.ok(d.permitida, "el 131049 no frena");
+    assert.equal(d.cupo, ARNES.topePorPerfilDia, "ni baja el cupo");
+    assert.match(d.aviso ?? "", /131049/);
+    assert.match(d.aviso ?? "", /4 días/);
+  }
+  // El 131049 no es una alarma de línea (solo el rojo y las bajas).
+  assert.equal(alarmaDeDia({ calidad: "verde", enviados: 100, bajas: 0 }), null);
+  assert.equal(avisoDeLimitados({ enviados: 100, con131049: 29 }), null);
+  assert.equal(avisoDeLimitados({ enviados: 19, con131049: 19 }), null);
+  assert.ok(avisoDeLimitados({ enviados: 100, con131049: 30 }));
+  assert.equal("fraccion131049" in ARNES, false, "no queda el umbral de freno viejo");
+});
+
+test("arnés (19/12): calidad roja o desconocida no deja nada; amarilla ya no reduce ni frena campañas nuevas", () => {
   const l = base().linea!;
   assert.equal(evaluarAccion(base({ linea: { ...l, calidad: "roja" } })).permitida, false);
-  assert.equal(evaluarAccion(base({ linea: { ...l, calidad: null } })).permitida, false);
+  const sinCalidad = evaluarAccion(base({ linea: { ...l, calidad: null } }));
+  assert.ok(!sinCalidad.permitida && /calidad/.test(sinCalidad.motivo) && !sinCalidad.pausarLineaHasta);
   const amarilla = evaluarAccion(base({ cantidad: 999, linea: { ...l, calidad: "amarilla" } }));
-  assert.ok(amarilla.permitida && amarilla.cupo === 25);
-  assert.equal(evaluarAccion(base({ accion: "lanzar_campana", linea: { ...l, calidad: "amarilla" } })).permitida, false);
+  assert.ok(amarilla.permitida && amarilla.cupo === ARNES.topePorPerfilDia);
+  const lanzar = evaluarAccion(base({ accion: "lanzar_campana", linea: { ...l, calidad: "amarilla" } }));
+  assert.ok(lanzar.permitida && lanzar.cupo === 30);
 });
 
-test("arnés: cupo por escalón, descontando lo ya enviado y la mitad del límite de Meta", () => {
-  assert.equal(cupoDeHoy(0, "verde", 1000), 50);
-  assert.equal(cupoDeHoy(4, "verde", 1000), 500);
-  assert.equal(cupoDeHoy(4, "verde", null), 1000);
-  assert.equal(cupoDeHoy(99, "verde", null), 1000);
+test("arnés (19/12, «dale 100 mensajes de tope maximo a cada perfil»): 100 por perfil desde el primer día", () => {
+  assert.equal(ARNES.topePorPerfilDia, 100);
+  assert.equal("escalones" in ARNES, false, "sin escalones por línea");
+  assert.equal(cupoDeHoy("verde", null), 100);
+  assert.equal(cupoDeHoy("verde", 1000), 100);
+  assert.equal(cupoDeHoy("amarilla", 1000), 100);
+  // Resguardo: nunca más que la mitad del límite diario de Meta para el número.
+  assert.equal(cupoDeHoy("verde", 150), 75);
+  assert.equal(cupoDeHoy("roja", 1000), 0);
+  assert.equal(cupoDeHoy(null, 1000), 0);
   const l = base().linea!;
-  const d = evaluarAccion(base({ cantidad: 999, linea: { ...l, enviadosHoyPorEmpresa: 40 } }));
-  assert.ok(d.permitida && d.cupo === 10 && d.aviso);
-  assert.equal(evaluarAccion(base({ linea: { ...l, enviadosHoyPorEmpresa: 50 } })).permitida, false);
+  // Recontactos y campañas nuevas descuentan del mismo 100 del perfil.
+  const d = evaluarAccion(base({ cantidad: 999, linea: { ...l, enviadosHoyPerfil: 40 } }));
+  assert.ok(d.permitida && d.cupo === 60 && /Salen 60 hoy/.test(d.aviso ?? ""));
+  const nueva = evaluarAccion(base({ accion: "lanzar_campana", cantidad: 999, linea: { ...l, enviadosHoyPerfil: 70 } }));
+  assert.ok(nueva.permitida && nueva.cupo === 30);
+  const agotado = evaluarAccion(base({ linea: { ...l, enviadosHoyPerfil: 100 } }));
+  assert.ok(!agotado.permitida && /100 mensajes de hoy/.test(agotado.motivo));
+  assert.equal(evaluarAccion(base({ linea: { ...l, enviadosHoyPerfil: 250 } })).permitida, false);
 });
 
-test("arnés: escalón sube cada 3 días verdes limpios y baja a 0 con una alarma", () => {
-  const ok = (dia: string): DiaLinea => ({ dia, calidad: "verde", enviados: 50, con131049: 2, bajas: 0 });
-  const seis = ["01", "02", "03", "04", "05", "06"].map((d) => ok(`2026-12-${d}`));
-  assert.equal(escalonDeLinea(seis), 2);
-  assert.equal(escalonDeLinea([...seis, { dia: "2026-12-07", calidad: "verde", enviados: 50, con131049: 20, bajas: 0 }]), 0);
-  // Días sin envíos no suben ni cortan la racha.
-  assert.equal(escalonDeLinea([ok("2026-12-01"), { dia: "2026-12-02", calidad: "verde", enviados: 0, con131049: 0, bajas: 0 }, ok("2026-12-03"), ok("2026-12-04")]), 1);
-  // Amarilla corta la racha.
-  assert.equal(escalonDeLinea([ok("2026-12-01"), ok("2026-12-02"), { dia: "2026-12-03", calidad: "amarilla", enviados: 50, con131049: 0, bajas: 0 }, ok("2026-12-04")]), 0);
-  assert.equal(alarmaDeDia({ calidad: "roja", enviados: 0, con131049: 0, bajas: 0 })?.motivo.includes("rojo"), true);
+test("arnés (19/12): lo usado hoy por el perfil cuenta lo autorizado, lo que salió y lo que espera, sin contar dos veces", () => {
+  // Autorizado hoy 60, salieron 20 y esperan 40 de esa misma campaña: 60.
+  assert.equal(consumoDelPerfil({ autorizadoHoy: 60, salieronHoy: 20, pendientes: 40 }), 60);
+  // Una campaña de ayer que sigue mandando hoy (nada autorizado hoy): cuenta lo que sale y lo que espera.
+  assert.equal(consumoDelPerfil({ autorizadoHoy: 0, salieronHoy: 30, pendientes: 25 }), 55);
+  // Personas que volvieron solas a la cola (131049) suman encima de lo autorizado.
+  assert.equal(consumoDelPerfil({ autorizadoHoy: 60, salieronHoy: 20, pendientes: 50 }), 70);
+  assert.equal(consumoDelPerfil({ autorizadoHoy: -5, salieronHoy: Number.NaN, pendientes: 2.7 }), 2);
+});
+
+test("arnés: solo el rojo y las bajas son alarma de la línea", () => {
+  assert.equal(alarmaDeDia({ calidad: "roja", enviados: 0, bajas: 0 })?.motivo.includes("rojo"), true);
+  assert.match(alarmaDeDia({ calidad: "verde", enviados: 100, bajas: 3 })?.motivo ?? "", /baja/);
+  assert.equal(alarmaDeDia({ calidad: "verde", enviados: 10, bajas: 5 }), null);
 });
 
 test("arnés: personas — baja para siempre, con persona, cliente, control, tope y 7 días", () => {

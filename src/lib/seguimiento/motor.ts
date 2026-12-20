@@ -26,6 +26,7 @@ import { consultarCriterio } from "@/lib/seguimiento/criterio-servidor";
 import { motivoNoInsistir } from "@/lib/seguimiento/criterio";
 import { frenaPorTope, TEXTO_TOPE } from "@/lib/contacto/tope";
 import { contactBlockReason } from "@/lib/detention";
+import { DETALLE_SIN_LEER, esFallaDeBase, exigir } from "@/lib/base/resultado";
 import { perfilDeArea } from "@/lib/navegacion";
 import {
   canalDelContacto,
@@ -238,7 +239,9 @@ export async function runDueFollowups(
 ): Promise<{ skipped?: string; results: ExecResult[] }> {
   const now = opts.now ?? new Date();
   const supabase = createAdminClient();
-  await supabase.rpc("followup_recover_stale", { p_lease_seconds: LEASE_SECONDS });
+  // 19/12 (plan de errores, T4): si no se pudieron recuperar las tareas trabadas, lanza y no se envía nada
+  // en este latido (el latido lo anota y se vuelve a intentar en el próximo).
+  exigir(await supabase.rpc("followup_recover_stale", { p_lease_seconds: LEASE_SECONDS }), "recuperar las tareas de seguimiento vencidas");
 
   const pause = await getAutomationPause();
   if (pause.outboundPaused) return { skipped: "Pausa general de envíos automáticos activa", results: [] };
@@ -513,7 +516,14 @@ async function cerrarEnviada(supabase: Db, task: any, token: string, messageId: 
     extra: { followup_reason: `Contacto ${task.step} enviado`, followup_next_at: null },
     detail: { tarea: id, mensaje: messageId },
   });
-  const { data: opp } = await supabase.from("opportunities").select("capture_state").eq("id", task.opportunity_id).single();
+  // 19/12 (plan de errores, T4): el contacto ya salió. Si no se puede leer la oportunidad, no se cambia la
+  // captación y queda en el registro del servidor; nunca se lanza (el envío no se repite).
+  let opp: { capture_state: string } | null = null;
+  try {
+    opp = exigir(await supabase.from("opportunities").select("capture_state").eq("id", task.opportunity_id).single(), "leer la captación tras enviar el seguimiento");
+  } catch (err: any) {
+    console.error(`[seguimiento] tarea ${id}, oportunidad ${task.opportunity_id}: ${err?.message ?? err}. La captación no se actualizó.`);
+  }
   if (opp?.capture_state === "en_conversacion") {
     await setOpportunityState({
       opportunityId: task.opportunity_id,
@@ -617,7 +627,16 @@ async function processTaskWasender(
   }
   // 13/11: el bot decide si corresponde y, por Wasender, redacta el mensaje.
   // Si no pudo decidir, sale la plantilla de respaldo (la regla ya limita plazos y cantidad).
-  const criterio = await consultarCriterio({ conversationId: conversation.id, area: conversation.area, contactId: contact.id, paso: task.step, textoLibre: true, ahora: clock() }, supabase);
+  let criterio: Awaited<ReturnType<typeof consultarCriterio>>;
+  try {
+    criterio = await consultarCriterio({ conversationId: conversation.id, area: conversation.area, contactId: contact.id, paso: task.step, textoLibre: true, ahora: clock() }, supabase);
+  } catch (err) {
+    // 19/12 (T4): con la base fallando no se sabe si corresponde insistir: no sale nada y se vuelve a mirar.
+    if (!esFallaDeBase(err)) throw err;
+    const motivo = `No se pudo consultar el criterio del bot: ${DETALLE_SIN_LEER}.`;
+    await markPending(supabase, task, motivo);
+    return { taskId: id, action: "pendiente", detail: motivo };
+  }
   if (criterio && !criterio.escribir) return noInsistir(supabase, task, criterio.motivo);
   const texto =
     criterio?.texto ||
@@ -701,9 +720,21 @@ async function processTaskWasender(
     await finish(supabase, id, token, "a_revisar", note, { externalId });
     return { taskId: id, action: "a_revisar", detail: note };
   }
-  await (supabase.from("conversations") as any).update({ wasender_line_id: prep.linea.id }).eq("id", task.conversation_id);
+  // 19/12 (plan de errores, T4): el contacto ya salió y quedó registrado. Si no se puede marcar la línea en la
+  // conversación, se reintenta una vez; si sigue fallando, queda en el registro del servidor con los ids y en el
+  // detalle del resultado. Nunca se lanza: el envío no se repite.
+  const marcarLinea = async () => {
+    try {
+      exigir(await (supabase.from("conversations") as any).update({ wasender_line_id: prep.linea.id }).eq("id", task.conversation_id), "marcar la línea de Wasender en la conversación");
+      return true;
+    } catch (err: any) {
+      console.error(`[seguimiento] tarea ${id}, conversación ${task.conversation_id}, mensaje ${messageId}: ${err?.message ?? err}`);
+      return false;
+    }
+  };
+  const lineaMarcada = (await marcarLinea()) || (await marcarLinea());
   await cerrarEnviada(supabase, task, token, messageId, externalId, sentAt);
-  return { taskId: id, action: "enviada", detail: `contacto ${task.step} por Wasender` };
+  return { taskId: id, action: "enviada", detail: `contacto ${task.step} por Wasender${lineaMarcada ? "" : " (no se pudo marcar la línea en la conversación)"}` };
 }
 
 async function processTask(supabase: Db, task: any, now: Date, calendar: ContactCalendar, clock: () => Date): Promise<ExecResult> {
@@ -750,8 +781,22 @@ async function processTask(supabase: Db, task: any, now: Date, calendar: Contact
   // en el contacto 3 o con la ventana abierta, todo sigue como antes.
   const perfil = perfilDeArea((conversation as any).area);
   const configRecontacto = await configRecontactoPlantilla(perfil, supabase);
+  // 19/12 (plan de errores, T4): sin saber cuándo escribió la persona no se elige la plantilla paga ni el texto
+  // libre: la tarea queda pendiente y se vuelve a mirar más tarde.
+  let ultimoEntranteAt: Date | null = null;
+  if (configRecontacto.activo) {
+    try {
+      ultimoEntranteAt = await ultimoEntranteDe(task.conversation_id, supabase);
+    } catch (err) {
+      if (!esFallaDeBase(err)) throw err;
+      console.error(`[seguimiento] tarea ${id}:`, err.message);
+      const motivo = `No se pudo leer el último mensaje de la persona: ${DETALLE_SIN_LEER}.`;
+      await markPending(supabase, task, motivo, reintentoDelRecontacto(task, clock()));
+      return { taskId: id, action: "pendiente", detail: motivo };
+    }
+  }
   const canal = configRecontacto.activo
-    ? canalDelContacto({ config: configRecontacto, paso: task.step, ultimoEntranteAt: await ultimoEntranteDe(task.conversation_id, supabase), ahora: clock() })
+    ? canalDelContacto({ config: configRecontacto, paso: task.step, ultimoEntranteAt, ahora: clock() })
     : ({ canal: "como_hoy", motivo: "apagado" } as const);
   if (canal.canal === "wasender") {
     // PUNTO DE EXTENSIÓN (migración a Wasender): cuando el rubro tenga sus líneas de Wasender, el
@@ -823,10 +868,19 @@ async function processTask(supabase: Db, task: any, now: Date, calendar: Contact
 
   // 13/11: el bot relee la conversación y decide si corresponde insistir. Por Meta
   // sale la plantilla aprobada; si el bot no pudo decidir, vale la regla de siempre.
-  const criterio = await consultarCriterio(
-    { conversationId: (conversation as any).id, area: (conversation as any).area as Area, contactId: contact.id, paso: task.step, textoLibre: false, ahora: clock() },
-    supabase
-  );
+  let criterio: Awaited<ReturnType<typeof consultarCriterio>>;
+  try {
+    criterio = await consultarCriterio(
+      { conversationId: (conversation as any).id, area: (conversation as any).area as Area, contactId: contact.id, paso: task.step, textoLibre: false, ahora: clock() },
+      supabase
+    );
+  } catch (err) {
+    // 19/12 (T4): con la base fallando no se sabe si corresponde insistir: no sale nada y se vuelve a mirar.
+    if (!esFallaDeBase(err)) throw err;
+    const motivo = `No se pudo consultar el criterio del bot: ${DETALLE_SIN_LEER}.`;
+    await updateTask(supabase, id, { status: "pendiente", status_reason: motivo, line_id: line.id, template_id: check.resolved.template.id, ...(porRecontacto ? reintentoDelRecontacto(task, clock()) : {}) });
+    return { taskId: id, action: "pendiente", detail: motivo };
+  }
   if (criterio && !criterio.escribir) return noInsistir(supabase, task, criterio.motivo);
 
   // 22/11: el tope de 3 automáticos sin respuesta se mira ANTES de reservar y de marcar el recontacto.

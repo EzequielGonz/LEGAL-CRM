@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { ensureLead } from "./leads";
+import { exigir } from "@/lib/base/resultado";
 
 /**
  * Selección de a quién se le manda el PRIMER mensaje en una campaña de
@@ -53,7 +54,11 @@ export async function pickNextMarketingContact(campaignId: string): Promise<Mark
       .limit(1)
       .maybeSingle();
     if (!next) return { kind: "empty" };
-    const { data: lead } = await supabase.from("marketing_leads").select("id").eq("contact_id", (next as any).contact_id).maybeSingle();
+    // 19/12 (tanda T5): si la base falla, no se envía (lanza antes de tomar el destinatario).
+    const lead = exigir(
+      await supabase.from("marketing_leads").select("id").eq("contact_id", (next as any).contact_id).maybeSingle(),
+      "leer el lead del próximo destinatario de Marketing"
+    );
     return {
       kind: "ready",
       campaignContactId: (next as any).id,

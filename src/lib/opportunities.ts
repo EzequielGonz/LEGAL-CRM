@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { exigir } from "@/lib/base/resultado";
 
 /**
  * Oportunidad de captación (bloque 1.3): separada del contacto, con
@@ -78,13 +79,17 @@ export async function ensureOpportunity(input: {
   actor?: Actor;
 }): Promise<{ id: string; created: boolean; row: any }> {
   const supabase = createAdminClient();
-  const { data: existing } = await supabase
-    .from("opportunities")
-    .select("*")
-    .eq("contact_id", input.contactId)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  // 19/12: si la lectura falla, lanza; antes se tomaba como «no hay» y se creaba una oportunidad duplicada.
+  const existing = exigir(
+    await supabase
+      .from("opportunities")
+      .select("*")
+      .eq("contact_id", input.contactId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    "leer la oportunidad del contacto"
+  );
 
   if (existing) {
     if (!existing.conversation_id && input.conversationId) {

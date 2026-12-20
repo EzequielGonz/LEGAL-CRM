@@ -5,6 +5,9 @@
  * 10/12 (B1): barra Hoy · Chats · Contactos · Campañas · Resultados · Más. Contactos abre en Captados;
  * Salud pasa a «Más»; Bot IA suma atajos a sus pestañas (Biblioteca, Comparar…) en «Más» y en Ctrl+K.
  *
+ * 19/12 (guía §7): en el celular la barra de abajo queda en cuatro (Hoy · Chats · Contactos · Campañas) y
+ * «Más»; Resultados se abre desde «Más» (ver `barraCelular`). En la computadora el menú no cambia.
+ *
  * 22/11 (simplificación): cinco destinos de trabajo (Hoy · Chats · Campañas ·
  * Resultados · Salud) y «Más», que junta todo lo demás (Contactos, Bot IA,
  * WhatsApp, Redes, Ajustes). Nada se borra: lo que sale de la barra sigue
@@ -202,6 +205,36 @@ function seccionesDeFabrica(slug: SlugPerfil): SeccionMenu[] {
     seccion("redes", "Redes", "redes", redes, "mas"),
     seccion("configuracion", "Ajustes", "configuracion", configuracion, "mas"),
   ];
+}
+
+/** 19/12 (guía §7): la barra de abajo del celular lleva como mucho cuatro destinos, más el botón «Más». */
+export const MAXIMO_BARRA_CELULAR = 4;
+
+/**
+ * Qué deja el celular fuera de la barra cuando no entra, en este orden. Resultados primero: es una pantalla
+ * para revisar el período (cifras e historial), no de trabajo diario, y Hoy ya muestra lo del día. Hoy, Chats,
+ * Contactos y Campañas son lo que se usa a cada rato.
+ */
+const SALEN_PRIMERO_DE_LA_BARRA: ClaveSeccion[] = ["resultados"];
+
+/**
+ * Barra de abajo del celular (19/12): los destinos de trabajo visibles, sin Salud (que va arriba, con su
+ * contador), hasta cuatro. Lo que no entra va a la hoja «Más» en el celular y queda en el menú de la computadora.
+ * Nada se oculta ni se borra: cambia solo dónde aparece en pantallas chicas. Respeta el menú a medida del perfil
+ * (si ocultó una sección y ya entran, Resultados vuelve a la barra).
+ */
+export function barraCelular(secciones: SeccionMenu[]): { barra: SeccionMenu[]; aMas: SeccionMenu[] } {
+  const candidatas = secciones.filter((s) => s.grupo === "trabajo" && !s.oculta && s.clave !== "salud");
+  if (candidatas.length <= MAXIMO_BARRA_CELULAR) return { barra: candidatas, aMas: [] };
+  const fuera = new Set<ClaveSeccion>();
+  for (const clave of SALEN_PRIMERO_DE_LA_BARRA) {
+    if (candidatas.length - fuera.size <= MAXIMO_BARRA_CELULAR) break;
+    if (candidatas.some((s) => s.clave === clave)) fuera.add(clave);
+  }
+  const quedan = candidatas.filter((s) => !fuera.has(s.clave));
+  const barra = quedan.slice(0, MAXIMO_BARRA_CELULAR);
+  const enBarra = new Set(barra.map((s) => s.clave));
+  return { barra, aMas: candidatas.filter((s) => !enBarra.has(s.clave)) };
 }
 
 /** Compatibilidad con el armado anterior: un grupo por sección. */

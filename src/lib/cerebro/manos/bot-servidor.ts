@@ -16,6 +16,7 @@
  * Sin datos de personas en lo que anota: versiones, conteos y motivos.
  */
 import { createAdminClient } from "@/lib/supabase/admin";
+import { exigir } from "@/lib/base/resultado";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { aplicarVersionAPerfil, LaboratorioError, revertirAplicacion } from "@/lib/laboratorio/servicio";
@@ -36,20 +37,25 @@ const PREFIJO_VIGILADO = "bot:vigilado:";
 
 /** Versión que rige hoy en el perfil y si hay una comparación A/B por porcentaje en curso. */
 async function asignacionDelRubro(rubro: Slug): Promise<{ activa: number; comparando: boolean }> {
-  const { data } = await db().from("bot_knowledge_assignment").select("version, comparar_con").eq("rubro", rubro).maybeSingle();
+  // 19/12: una falla de la base lanza (antes se tomaba la v2 como activa y se decidía sobre eso).
+  const data = exigir(await db().from("bot_knowledge_assignment").select("version, comparar_con").eq("rubro", rubro).maybeSingle(), "leer la versión activa del bot") as { version?: number; comparar_con?: number | null } | null;
   return { activa: Number(data?.version ?? 2), comparando: data?.comparar_con != null };
 }
 
 /** Cambios del Cerebro en el rubro: los que siguen a prueba (sin juzgar) y las versiones que tuvo que volver atrás. */
 async function cambiosDelCerebro(rubro: Slug, ahora: Date): Promise<{ aPrueba: boolean; vetadas: Set<number> }> {
-  const { data } = await db()
-    .from("bot_lab_aplicaciones")
-    .select("id, version, aplicada_at, revertida_at, revertida_por")
-    .eq("tipo", "version_perfil")
-    .eq("rubro", rubro)
-    .eq("aplicada_por", ACTOR_CEREBRO)
-    .order("aplicada_at", { ascending: false })
-    .limit(50);
+  // 19/12: sin esta lista no se sabe qué cambio sigue a prueba ni qué versión está vetada: lanza.
+  const data = exigir(
+    await db()
+      .from("bot_lab_aplicaciones")
+      .select("id, version, aplicada_at, revertida_at, revertida_por")
+      .eq("tipo", "version_perfil")
+      .eq("rubro", rubro)
+      .eq("aplicada_por", ACTOR_CEREBRO)
+      .order("aplicada_at", { ascending: false })
+      .limit(50),
+    "leer los cambios de bot del Cerebro"
+  );
   const filas = (data ?? []) as { id: string; version: number; aplicada_at: string; revertida_at: string | null; revertida_por: string | null }[];
   const vetadas = new Set(filas.filter((f) => f.revertida_at && f.revertida_por === ACTOR_CEREBRO).map((f) => Number(f.version)));
   const corte = ahora.getTime() - VIGILANCIA_BOT.diasMaximos * 86_400_000;
@@ -70,6 +76,9 @@ export async function leerCandidataBot(rubro: Slug, ahora: Date = new Date()): P
     db().from("bot_lab_versiones").select("version, rubros, archived_at"),
   ]);
   if (aPrueba) return null;
+  // 19/12: sin simulaciones o versiones leídas no se elige candidata a ciegas: lanza (el latido la anota como falla).
+  exigir(sims, "leer las simulaciones del laboratorio");
+  exigir(vers, "leer las versiones del laboratorio");
   const simulaciones = ((sims.data ?? []) as any[]).map(leerFilaSimulacion).filter((s): s is NonNullable<typeof s> => !!s);
   const versiones: VersionLab[] = ((vers.data ?? []) as any[]).map((v) => ({ version: Number(v.version), rubros: Array.isArray(v.rubros) ? v.rubros : [], archivada: !!v.archived_at }));
   return candidataDelRubro(rubro, simulaciones, activa, versiones, vetadas, ahora, comparando);
@@ -153,19 +162,24 @@ export interface ResultadoVigilancia {
 export async function vigilarCambiosDeBot(ahora: Date = new Date()): Promise<ResultadoVigilancia> {
   const r: ResultadoVigilancia = { revisadas: 0, vueltasAtras: 0, quedaron: 0 };
   const desde = new Date(ahora.getTime() - (VIGILANCIA_BOT.diasMaximos + 2) * 86_400_000).toISOString();
-  const { data } = await db()
-    .from("bot_lab_aplicaciones")
-    .select("id, rubro, version, antes, aplicada_at, revertida_at")
-    .eq("tipo", "version_perfil")
-    .eq("aplicada_por", ACTOR_CEREBRO)
-    .is("revertida_at", null)
-    .gte("aplicada_at", desde)
-    .order("aplicada_at", { ascending: true })
-    .limit(20);
+  // 19/12: una falla de la base lanza; antes se leía como «no hay cambios que vigilar».
+  const data = exigir(
+    await db()
+      .from("bot_lab_aplicaciones")
+      .select("id, rubro, version, antes, aplicada_at, revertida_at")
+      .eq("tipo", "version_perfil")
+      .eq("aplicada_por", ACTOR_CEREBRO)
+      .is("revertida_at", null)
+      .gte("aplicada_at", desde)
+      .order("aplicada_at", { ascending: true })
+      .limit(20),
+    "leer los cambios de bot a vigilar"
+  );
   const filas = (data ?? []) as { id: string; rubro: Slug; version: number; antes: { version?: number } | null; aplicada_at: string }[];
   if (!filas.length) return r;
 
-  const { data: marcas } = await db().from("cerebro_bitacora").select("referencia").in("referencia", filas.map((f) => `${PREFIJO_VIGILADO}${f.id}`));
+  // 19/12: sin las marcas se volvería a juzgar un cambio ya juzgado: lanza antes de decidir.
+  const marcas = exigir(await db().from("cerebro_bitacora").select("referencia").in("referencia", filas.map((f) => `${PREFIJO_VIGILADO}${f.id}`)), "leer los cambios de bot ya juzgados");
   const juzgadas = new Set(((marcas ?? []) as { referencia: string }[]).map((m) => m.referencia));
 
   for (const f of filas) {
