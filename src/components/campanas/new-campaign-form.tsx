@@ -355,7 +355,7 @@ export function NewCampaignForm({
       </div>
       <p className="solo-simple rounded-lg bg-[var(--e-superficie-2)] px-3 py-2 text-sm text-[var(--e-texto-2)]">
         Ritmo de envío: {entrenamiento ? "el de entrenamiento" : "el recomendado (de a 10 mensajes, con esperas variables y pausas, para cuidar el número)"}.{" "}
-        <EnlaceAvanzado href="#campana-ritmo" className="font-medium underline underline-offset-2">
+        <EnlaceAvanzado href="#campana-ritmo" className="tactil inline-flex items-center font-medium underline underline-offset-2">
           Personalizar
         </EnlaceAvanzado>
       </p>

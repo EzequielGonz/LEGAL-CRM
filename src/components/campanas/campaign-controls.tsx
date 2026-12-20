@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { CampaignLiveModal } from "./campaign-live-modal";
 import { motivoPausaLegible } from "@/lib/textos/pantalla";
 import { mensajeDeError } from "@/lib/errores-ui";
+import { useDialogo } from "@/components/ui/use-dialogo";
 
 const ACTION_MESSAGE: Record<string, string> = {
   sent: "Primer mensaje enviado. El resto de los envíos van a seguir en segundo plano, solos, respetando el ritmo configurado — no hace falta dejar esta pantalla abierta.",
@@ -40,14 +41,23 @@ export function CampaignControls({
   const [askingPause, setAskingPause] = useState(false);
   // Lanzar o reanudar envía mensajes reales: siempre se confirma aparte (rediseño 17/10).
   const [confirmando, setConfirmando] = useState(false);
+  // Si no se pudo revisar qué falta, se avisa y se ofrece reintentar (antes el botón quedaba apagado sin explicación).
+  const [prepError, setPrepError] = useState(false);
+  const dialogoRef = useDialogo<HTMLDivElement>(confirmando, () => setConfirmando(false));
 
   // Qué falta para lanzar (configuración del perfil, línea, plantilla, pausa general).
   const loadPrep = useCallback(async () => {
     try {
       const res = await fetch(`/api/campaigns/${campaignId}/preparacion`, { cache: "no-store" });
-      if (res.ok) setPrep(await res.json());
+      if (res.ok) {
+        setPrep(await res.json());
+        setPrepError(false);
+      } else {
+        setPrepError(true);
+      }
     } catch {
-      // sin datos: el servidor igual rechaza el lanzamiento si falta algo
+      // sin datos: el servidor igual rechaza el lanzamiento si falta algo; se avisa para que se pueda reintentar
+      setPrepError(true);
     }
   }, [campaignId]);
   useEffect(() => {
@@ -63,7 +73,11 @@ export function CampaignControls({
       const res = await fetch(`/api/campaigns/${campaignId}/launch`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ perfil }) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.error) {
-        setErrorMsg(data.error ? `Error: ${data.error}` : "No se pudo lanzar. Probá de nuevo.");
+        setErrorMsg(
+          data.error
+            ? `No se pudo lanzar y no se envió nada. Revisá que la campaña esté completa y probá de nuevo; si sigue igual, avisá al equipo técnico (detalle: ${data.error}).`
+            : "No se pudo lanzar y no se envió nada. Probá de nuevo.",
+        );
       } else {
         setMessage(ACTION_MESSAGE[data.action] ?? "Campaña lanzada.");
         // Al lanzar, abrimos directo el panel de seguimiento en vivo para que
@@ -117,12 +131,12 @@ export function CampaignControls({
                 value={pauseReason}
                 onChange={(e) => setPauseReason(e.target.value)}
                 placeholder="Motivo de la pausa (opcional)"
-                className="w-56 rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm outline-none focus-gold"
+                className="min-h-[44px] w-56 rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm outline-none focus-gold"
               />
               <button
                 onClick={pause}
                 disabled={loading}
-                className="rounded-lg border border-[var(--e-aviso)] bg-[var(--e-superficie)] px-4 py-2 text-sm font-medium text-[var(--e-texto)]"
+                className="min-h-[44px] rounded-lg border border-[var(--e-aviso)] bg-[var(--e-superficie)] px-4 py-2 text-sm font-medium text-[var(--e-texto)]"
               >
                 Confirmar pausa
               </button>
@@ -133,7 +147,7 @@ export function CampaignControls({
                   setPauseReason("");
                 }}
                 disabled={loading}
-                className="rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie)] px-4 py-2 text-sm text-[var(--e-texto)]"
+                className="min-h-[44px] rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie)] px-4 py-2 text-sm text-[var(--e-texto)]"
               >
                 Cancelar
               </button>
@@ -142,7 +156,7 @@ export function CampaignControls({
             <button
               onClick={() => setAskingPause(true)}
               disabled={loading}
-              className="rounded-lg border border-[var(--e-aviso)] bg-[var(--e-superficie)] px-4 py-2 text-sm font-medium text-[var(--e-texto)]"
+              className="min-h-[44px] rounded-lg border border-[var(--e-aviso)] bg-[var(--e-superficie)] px-4 py-2 text-sm font-medium text-[var(--e-texto)]"
             >
               Pausar campaña
             </button>
@@ -152,7 +166,7 @@ export function CampaignControls({
             onClick={() => setConfirmando(true)}
             disabled={loading || status === "finalizada" || blocked || confirmando}
             aria-describedby={blocked ? `campana-falta-${campaignId}` : undefined}
-            className="btn-gold"
+            className="btn-gold min-h-[44px]"
           >
             {loading ? "Lanzando..." : status === "pausada" ? "Reanudar envíos…" : "Lanzar campaña…"}
           </button>
@@ -160,14 +174,14 @@ export function CampaignControls({
         {(status === "en_curso" || status === "pausada" || status === "finalizada") && (
           <button
             onClick={() => setShowLive(true)}
-            className="rounded-lg border border-[var(--e-control)] px-4 py-2 text-sm text-[var(--e-texto-2)] hover:border-[var(--e-oro-texto)]"
+            className="min-h-[44px] rounded-lg border border-[var(--e-control)] px-4 py-2 text-sm text-[var(--e-texto-2)] hover:border-[var(--e-oro-texto)]"
           >
             Ver seguimiento en vivo
           </button>
         )}
       </div>
       {confirmando && (
-        <div role="alertdialog" aria-labelledby={`confirmar-${campaignId}`} className="mt-2 max-w-md rounded-lg border border-[var(--e-aviso)] bg-[var(--e-superficie)] p-3 text-sm text-[var(--e-texto)]">
+        <div ref={dialogoRef} tabIndex={-1} role="alertdialog" aria-modal="true" aria-labelledby={`confirmar-${campaignId}`} className="mt-2 max-w-md rounded-lg border border-[var(--e-aviso)] bg-[var(--e-superficie)] p-3 text-sm text-[var(--e-texto)]">
           <p id={`confirmar-${campaignId}`} className="font-semibold">
             {status === "pausada" ? "¿Reanudar los envíos?" : "¿Lanzar la campaña?"}
           </p>
@@ -176,10 +190,10 @@ export function CampaignControls({
             envía no se puede deshacer; podés pausarla en cualquier momento.
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <button onClick={launch} disabled={loading} className="btn-gold">
+            <button onClick={launch} disabled={loading} className="btn-gold min-h-[44px]">
               Sí, {status === "pausada" ? "reanudar" : "lanzar"} y enviar
             </button>
-            <button onClick={() => setConfirmando(false)} className="rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie)] px-4 py-2 text-sm text-[var(--e-texto)]">
+            <button onClick={() => setConfirmando(false)} className="min-h-[44px] rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie)] px-4 py-2 text-sm text-[var(--e-texto)]">
               Cancelar
             </button>
           </div>
@@ -201,6 +215,14 @@ export function CampaignControls({
               </ul>
             </>
           )}
+        </div>
+      )}
+      {prepError && !prep && status !== "en_curso" && status !== "finalizada" && (
+        <div role="alert" className="mt-2 max-w-md rounded-lg border border-[var(--e-aviso)] bg-[var(--e-superficie)] p-2 text-sm text-[var(--e-texto)]">
+          <p>No pudimos revisar qué falta para lanzar. Reintentá; si sigue igual, volvé a cargar la página.</p>
+          <button type="button" onClick={loadPrep} className="mt-2 min-h-[44px] rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie)] px-4 py-2 text-sm text-[var(--e-texto)]">
+            Reintentar
+          </button>
         </div>
       )}
       {errorMsg && <p role="alert" className="mt-2 max-w-md rounded-lg bg-[var(--e-superficie)] px-3 py-2 text-sm font-medium text-[var(--e-error)]">{errorMsg}</p>}

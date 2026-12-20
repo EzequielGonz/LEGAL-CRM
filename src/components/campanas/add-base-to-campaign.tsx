@@ -161,11 +161,17 @@ export function AddBaseToCampaign({
         </p>
       )}
       {error && <p role="alert" className="mb-2 text-xs text-[var(--e-error)]">{error}</p>}
+      {!running && !loading && campaign?.archived && (
+        <p className="mb-2 text-xs text-[var(--e-texto-2)]">No se puede agregar: la campaña está archivada.</p>
+      )}
+      {!running && !loading && !campaign?.archived && plan && plan.elegibles === 0 && (
+        <p className="mb-2 text-xs text-[var(--e-texto-2)]">No hay contactos elegibles para agregar con esta selección.</p>
+      )}
       <button
         type="button"
         onClick={confirm}
         disabled={saving || loading || !plan || plan.elegibles === 0 || running || campaign?.archived}
-        className="btn-gold"
+        className="btn-gold min-h-[44px]"
       >
         {saving ? "Agregando…" : `Confirmar: agregar ${plan?.elegibles ?? 0} a la campaña (no la lanza)`}
       </button>

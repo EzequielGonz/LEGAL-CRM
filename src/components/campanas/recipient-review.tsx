@@ -33,7 +33,7 @@ export function RecipientReview({
         body: JSON.stringify({ accion, confirmar_incierto: confirm }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) setMsg(data.error ?? "No se pudo.");
+      if (!res.ok) setMsg(data.error ?? "No se pudo. Probá de nuevo o revisá el destinatario en la ficha.");
       else router.refresh();
     } catch (e) {
       setMsg(mensajeDeError(e, "No se pudo. Probá de nuevo."));
@@ -54,7 +54,7 @@ export function RecipientReview({
         type="button"
         disabled={busy || (uncertain && !confirm)}
         onClick={() => act("reintentar")}
-        className="rounded border border-[var(--e-control)] px-2 py-0.5 font-medium text-[var(--e-texto-2)] hover:bg-[var(--e-superficie-2)] disabled:opacity-50"
+        className="min-h-[44px] rounded border border-[var(--e-control)] px-3 py-0.5 font-medium text-[var(--e-texto-2)] hover:bg-[var(--e-superficie-2)] disabled:opacity-50"
       >
         Volver a la cola
       </button>
@@ -62,7 +62,7 @@ export function RecipientReview({
         type="button"
         disabled={busy}
         onClick={() => act("descartar")}
-        className="rounded border border-[var(--e-control)] px-2 py-0.5 font-medium text-[var(--e-texto-2)] hover:bg-[var(--e-superficie-2)] disabled:opacity-50"
+        className="min-h-[44px] rounded border border-[var(--e-control)] px-3 py-0.5 font-medium text-[var(--e-texto-2)] hover:bg-[var(--e-superficie-2)] disabled:opacity-50"
       >
         Descartar
       </button>

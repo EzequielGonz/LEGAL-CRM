@@ -35,7 +35,7 @@ export function RolDeCampana({ campaignId, perfil, rolActualId }: { campaignId: 
       if (!r.ok) throw new Error(j.error ?? "No se pudieron leer los roles.");
       setRoles(j.roles ?? []);
     } catch (e) {
-      setMsg({ ok: false, text: mensajeDeError(e, "No se pudo guardar. Probá de nuevo.") });
+      setMsg({ ok: false, text: mensajeDeError(e, "No se pudieron leer los roles del bot. Recargá la página.") });
     }
   }, [perfil]);
 

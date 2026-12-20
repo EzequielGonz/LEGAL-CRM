@@ -109,6 +109,7 @@ export function TarjetaCampana({ c, f, m, basePath, orden, rubro, texto }: { c: 
             </dd>
           </div>
           <div>
+            {/* Sin lista propia en la campaña: se muestra solo como cifra (pendiente: filtro de agendados en el detalle). */}
             <dt>Agendados</dt>
             <dd>{(f?.agendados ?? 0).toLocaleString("es-AR")}</dd>
           </div>
@@ -219,7 +220,10 @@ export async function CampanasListView({
 
       {error ? (
         <p role="alert" className="rounded-lg border border-[var(--e-error)] bg-[var(--e-superficie)] p-3 text-sm font-medium text-[var(--e-texto)]">
-          No se pudieron leer las campañas. No es que no haya: volvé a intentar.
+          No se pudieron leer las campañas. No es que no haya: volvé a intentar.{" "}
+          <a href={verArchivadas ? `${basePath}?archivadas=1` : basePath} className="tactil inline-flex items-center font-semibold underline underline-offset-2">
+            Reintentar
+          </a>
         </p>
       ) : null}
 
