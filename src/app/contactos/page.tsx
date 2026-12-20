@@ -53,11 +53,11 @@ export default async function Pagina(props: { searchParams: Promise<Record<strin
             );
           })}
         </nav>
-        <Suspense fallback={<div className="ct-esqueleto" role="status" aria-label="Cargando etapas" style={{ height: 112 }} />}>
+        <Suspense fallback={<div className="ct-esqueleto ct-esqueleto--etapas" role="status" aria-label="Cargando etapas" />}>
           <Etapas slug={slug} rubroId={rubroId} activa={filtros.etapa} filtros={filtros} />
         </Suspense>
         <FiltrosContactos slug={slug} f={filtros} areas={AREAS_DE_PERFIL[slug] ?? []} />
-        <Suspense key={JSON.stringify(filtros)} fallback={<div className="ct-esqueleto" role="status" aria-label="Cargando contactos" style={{ height: 360 }} />}>
+        <Suspense key={JSON.stringify(filtros)} fallback={<div className="ct-esqueleto ct-esqueleto--lista" role="status" aria-label="Cargando contactos" />}>
           <Lista slug={slug} rubroId={rubroId} filtros={filtros} />
         </Suspense>
       </div>
@@ -106,17 +106,27 @@ async function Lista({ slug, rubroId, filtros }: { slug: SlugPerfil; rubroId: st
         {estado.encabezado}
       </h2>
       {estado.tipo === "error" ? (
-        <div role="alert" className="ct-vacio">
-          <p className="ct-vacio__t">No se pudo leer ({error}).</p>
-          <p>No es «cero»: volvé a intentar.</p>
-          <Link prefetch={false} href={aqui} className="pm-boton pm-boton--primario">{estado.accion}</Link>
+        <div role="alert" className="ct-vacio ct-vacio--error">
+          <p className="ct-vacio__t">No se pudo leer la lista.</p>
+          <p>Esto no quiere decir que no haya contactos: probá de nuevo en unos segundos.</p>
+          <div className="ct-vacio__acciones">
+            <Link prefetch={false} href={aqui} className="pm-boton pm-boton--primario">{estado.accion}</Link>
+          </div>
+          {error ? (
+            <details className="ct-detalle">
+              <summary>Ver el detalle para quien lo arregla</summary>
+              <p>{error}</p>
+            </details>
+          ) : null}
         </div>
       ) : estado.tipo !== "lista" ? (
         <div className="ct-vacio">
           <p className="ct-vacio__t">{estado.titulo}</p>
           <p>{estado.ayuda}</p>
-          {estado.tipo === "sin_coincidencias" ? <Link prefetch={false} href={`/contactos?perfil=${slug}`} className="pm-boton pm-boton--secundario">{estado.accion}</Link> : null}
-          {esperan ? <Link prefetch={false} href={enlaceContactos("/contactos", slug, filtros, { vista: "todos" })} className="pm-boton pm-boton--secundario">Ver todos los contactos</Link> : null}
+          <div className="ct-vacio__acciones">
+            {estado.tipo === "sin_coincidencias" ? <Link prefetch={false} href={`/contactos?perfil=${slug}`} className="pm-boton pm-boton--primario">{estado.accion}</Link> : null}
+            {esperan ? <Link prefetch={false} href={enlaceContactos("/contactos", slug, filtros, { vista: "todos" })} className="pm-boton pm-boton--secundario">Ver todos los contactos</Link> : null}
+          </div>
         </div>
       ) : (
         <>
