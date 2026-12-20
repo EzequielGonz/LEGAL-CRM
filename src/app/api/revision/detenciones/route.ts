@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { DETENTION_MOTIVES, createDetention, type DetentionMotive } from "@/lib/detention";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { mensajeVisible } from "@/lib/error-publico";
+import { anotar } from "@/lib/base/resultado";
 
 export const dynamic = "force-dynamic";
 
@@ -26,22 +27,27 @@ export async function POST(request: Request) {
       evidence: nota ? { nota } : {},
     });
     const supabase = createAdminClient();
-    const { data: opp } = await supabase
+    const { data: opp, error: errorOpp } = await supabase
       .from("opportunities")
       .select("id")
       .eq("contact_id", contactId)
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
+    // 19/12: la detención ya quedó; si no se pudo leer la oportunidad solo falta la constancia, y queda en el registro.
+    if (errorOpp) console.error(`[base] revision/detenciones: leer la oportunidad: ${errorOpp.message}`);
     if (opp) {
-      await supabase.from("opportunity_events").insert({
-        opportunity_id: opp.id,
-        actor: "operador",
-        dimension: "detencion",
-        to_value: motive,
-        reason: nota || "Detención registrada desde el panel",
-        detail: { detencion: id },
-      });
+      await anotar(
+        supabase.from("opportunity_events").insert({
+          opportunity_id: opp.id,
+          actor: "operador",
+          dimension: "detencion",
+          to_value: motive,
+          reason: nota || "Detención registrada desde el panel",
+          detail: { detencion: id },
+        }),
+        "revision/detenciones bitácora"
+      );
     }
     return NextResponse.json({ ok: true, id });
   } catch (err: any) {
