@@ -11,6 +11,7 @@ import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { TableroHoy } from "@/components/inicio/tablero-hoy";
 import { EsqueletoHoyBento } from "@/components/inicio/hoy-bento";
 import { horaEnBuenosAires, saludoPorHora } from "@/lib/hoy/resumen-hoy";
+import { ColumnaDecisiones, EsqueletoDecisiones } from "@/components/decisiones/columna-decisiones";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Hoy" };
@@ -39,10 +40,19 @@ export default async function InicioPerfilPage(
     <MarcoPerfil slug={slug} sinSalud={false}>
       <div className="mx-auto max-w-[80rem]">
         <h1 className="sr-only">Hoy</h1>
-        {/* 13/11: el marco y el saludo se pintan enseguida; los datos llegan apenas están. */}
-        <Suspense fallback={<EsqueletoHoyBento saludo={saludo} />}>
-          <CuerpoHoy slug={slug} rubroId={rubroId} searchParams={searchParams} saludo={saludo} />
-        </Suspense>
+        {/* 20/12 (Ola 1, pista B): lo que depende del dueño, con tilde o cruz, al costado del perfil abierto
+            (lo general y lo de este perfil). Llega en su propio bloque: no demora el tablero. */}
+        <div className="dd-diseno dd-diseno--ancho">
+          <Suspense fallback={<EsqueletoDecisiones />}>
+            <ColumnaDecisiones slug={slug} />
+          </Suspense>
+          <div className="dd-principal">
+            {/* 13/11: el marco y el saludo se pintan enseguida; los datos llegan apenas están. */}
+            <Suspense fallback={<EsqueletoHoyBento saludo={saludo} />}>
+              <CuerpoHoy slug={slug} rubroId={rubroId} searchParams={searchParams} saludo={saludo} />
+            </Suspense>
+          </div>
+        </div>
       </div>
     </MarcoPerfil>
   );

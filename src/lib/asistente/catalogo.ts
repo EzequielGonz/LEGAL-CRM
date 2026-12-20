@@ -1274,6 +1274,7 @@ export function operacionPorClave(clave: string): OperacionPanel | null {
  * toda ruta del panel esté en el catálogo, en una herramienta propia o acá.
  */
 export const FUERA_DEL_CATALOGO: Record<string, string> = {
+  decisiones: "Tilde o cruz de la columna «Depende de vos» (20/12, Ola 1): la decisión es del dueño en persona; un asistente no puede decidir por él. Solo queda registrada: no aplica nada (orden 32).",
   "claude/chat": "Chat de la pantalla Claude (11/12, ORDENES 19; 12/12 con Gemini): conversación de los dueños con Claude, aparte de Jarvis; consulta el panel solo en lectura, no lo cambia y gasta del tope de Claude (y de Gemini, hasta USD 3 al mes).",
   "claude/chats": "Lista y alta de chats de la pantalla Claude (11/12): los maneja el dueño en persona; no tocan el panel.",
   "claude/accion": "Botón «Anotar / Descartar» de una anotación que propuso el chat de Claude (12/12): la confirma el dueño en persona y solo escribe en la bitácora del Cerebro; un asistente no puede confirmarse a sí mismo.",
