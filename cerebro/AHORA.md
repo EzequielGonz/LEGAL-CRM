@@ -5,6 +5,8 @@ actualizado: 2026-12-20
 
 # Ahora: cada frente
 
+**20/12 19:50 AR — ola 2 en marcha.** Claude: workflow `ola2-botones-funciones-accesibilidad` (7 pantallas + seguimiento, cada una con revisor, ramas `ola2/*`). Codex en la PC (por Desktop Commander, «DESKTOP-18ERABB»): `codex-ola2-visual.cmd` en `C:\Users\kevin\wt-ola2-visual` (rama `codex/ola2-visual`): Astra escribe el diseño (2.3 Hoy insignia, 2.4 resto, 2.5 efectos) en `codex-ola2-diseno.md` y Sol 6.2 lo implementa con controles; sin push (lo revisa y sube Claude). Logs: `C:\Users\kevin\codex-ola2-astra.log` y `codex-ola2-sol.log` (termina con FIN).
+
 **20/12 — 0719 aplicada con el OK del dueño** (índice `opportunities_rubro_updated_lista_idx`, válido en la base). Las tres migraciones de la ola 1 (0717, 0718, 0719) quedan aplicadas y comprobadas. Sigue: mirar el panel en el navegador y olas 2 y 3.
 
 **20/12 18:10 AR — ola 1 PUBLICADA en main `6bbfc4c` (con el OK del dueño al push).** Respaldo `respaldo/main-20261220-2054` (`57a551f`). Vercel producción **READY** (`dpl_DcCL6b2…`), sin errores de servidor en los primeros 15 min. Falta: 0719 (índice de Contactos, frenada por el control automático), mirar el panel en el navegador, y seguir con olas 2 y 3.
