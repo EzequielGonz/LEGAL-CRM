@@ -26,6 +26,8 @@ Rama de trabajo: `claude/laughing-gates-d39826` (borrador PR 118). Main publicad
 
 ## Reglas nuevas de hoy (resumen)
 
+- **Orden 34 (lo primero):** mejora visual completa de TODAS las pantallas del panel, sobre lo que hay y sin rehacer, más una sola capa (fundir las 12 hojas). Va en la ola 1 junto al inicio 3D; no es solo el render de Codex.
+
 - GPT-6.3 Astra **solo diseño y render**; el código con otros modelos (Codex: gpt-6.2-sol para código grande, gpt-6-luna para lo chico, gpt-6.1-terra para revisar interfaz; ver el catálogo). Lo grande para lo grande, lo chico para lo chico. Muchos subagentes con roles específicos y tareas cortas.
 - Diseño: mejorar lo que hay (estilo del 22/11 reversionado), **una sola capa**, accesibilidad por sobre todo, cada botón con función, rápido.
 - Decisiones del dueño **a un costado de los perfiles, con tilde o cruz**.

@@ -115,7 +115,26 @@ Para armarlo solo se leyó: no se tocó código, base, producción ni la PC, y n
 | 0.5 | Conseguir «Interview Scope» (ver punto 3) | Lectura | Sonnet · bajo | El archivo o la descripción, y `codex-referencias-usadas.md` | Opus |
 | 0.6 | Poner al día `AHORA.md`, `07-estado`, la línea vieja de `DUENO.md` que dice «Astra en todo» y la orden 20 («Codex no») | Mecánico | Haiku · bajo | Documentos al día | Opus los revisa contra `ORDENES.md` |
 
-**Ola 1 · Lo más visible y más pedido**
+**Ola 1 · Lo más visible y más pedido: mejora visual completa de TODO el panel + una sola capa + inicio 3D** (orden 34)
+
+> El centro de esta ola es la **mejora visual completa de todas las pantallas** y la **sola capa**, no solo el render de Codex. Se mejora sobre lo que hay, no se rehace. Las tareas E y C arrancan el primer día, en paralelo con A.
+
+| # | Tarea | Rol | Modelo · esfuerzo | Se entrega | Auditoría |
+|---|---|---|---|---|---|
+| **E. Mejora visual completa, pantalla por pantalla** (una tarea por pantalla, en paralelo; base: estilo del 22/11 reversionado, una tipografía, tonos profundos, sombras suaves, jerarquía de botones, motion 100–300 ms) | | | | | |
+| 1.0a | Guía visual única al día (`cerebro/diseno-panel.md`): tokens, tipografía, radios, sombras, motion, estados vacíos y de carga | Criterio | Opus · alto; Astra · alto (propuesta visual) | Guía corta con ejemplos aprobados y rechazados | Terra revisa, Opus decide |
+| 1.0b | Perfiles (tarjetas, logos, bordes, color por rubro, barra de decisiones al costado) | Diseño y pantalla | Astra · medio (diseño); Sonnet · medio (código) | Pantalla mejorada | Guardas + revisión de accesibilidad + Opus |
+| 1.0c | Hoy (pantalla insignia) | ídem | ídem | ídem | ídem |
+| 1.0d | Chats y conversación | ídem | ídem | ídem | ídem |
+| 1.0e | Contactos (con sus funciones de vuelta) | ídem | ídem | ídem | ídem |
+| 1.0f | Campañas y Presupuestos | ídem | ídem | ídem | ídem |
+| 1.0g | Resultados | ídem | ídem | ídem | ídem |
+| 1.0h | Cerebro (universo) y memoria | ídem | ídem | ídem | ídem |
+| 1.0i | Oficina = Edificio y Jarvis (pantalla; el render 3D va en A y ola 3) | ídem | ídem | ídem | ídem |
+| 1.0j | Chat de IA (botón de Claude) | ídem | ídem | ídem | ídem |
+| 1.0k | Laboratorio (solo pantalla, orden 32), Salud, Ajustes y Empresa | ídem | ídem | ídem | ídem |
+| 1.0l | Pasada final de tipografía y textos encimados en todo el panel | Mecánico | Haiku · bajo (detecta); Luna · bajo (arregla) | Cero errores de texto | Guardas |
+
 
 | # | Tarea | Rol | Modelo · esfuerzo | Se entrega | Auditoría |
 |---|---|---|---|---|---|
@@ -130,7 +149,7 @@ Para armarlo solo se leyó: no se tocó código, base, producción ni la PC, y n
 | 1.7 | Tabla de decisiones: migración nueva, repetible, con RLS y sin borrados | Migraciones | Opus · alto | Migración y su vuelta atrás | Opus adversarial |
 | 1.8 | Detectores por perfil, cada rubro solo ve lo suyo: clave de Marketing (firmas inválidas), saldo de Gemini, Wasender caído, amenazas legales abiertas, avisos de pago de Meta, código de ingreso pendiente | Lógica | Sonnet · medio | Funciones puras en `src/lib/`, con pruebas | Opus |
 | 1.9 | Columna al costado de cada perfil: tilde o cruz, la decisión se guarda y el panel vuelve a comprobar solo. Nunca pide claves en pantalla. | Pantalla | Sonnet · medio | Componente accesible | Revisión automática de accesibilidad; Opus revisa la seguridad |
-| **C. Una sola capa y velocidad** | | | | | |
+| **C. Una sola capa y velocidad** (arranca el día 1, junto con E: las pantallas se mejoran ya sobre la capa única) | | | | | |
 | 1.10 | Inventario de las 12 hojas: colores, `!important`, radios, tipografías y duplicados | Mecánico | Haiku · bajo | Tabla | — |
 | 1.11 | Plan de una sola capa: tokens únicos y estilos por componente, sin perder animaciones | Criterio | Opus · alto | Plan corto | — |
 | 1.12 | Fundir las hojas por grupos, una tarea por grupo, en paralelo | Código grande | Sol 6.2 · alto | Menos hojas, los mismos estilos | Las guardas tienen que **bajar** sus topes; build |
@@ -143,7 +162,7 @@ Para armarlo solo se leyó: no se tocó código, base, producción ni la PC, y n
 | **Cierre** | | | | | |
 | 1.18 | Cazadores de bugs por grupo de archivos, verificador adversarial, respaldo de main, publicación (orden 27, una vez que confirmes este plan) e informe corto | Auditoría | Sonnet · medio (cazadores); Opus · alto (verificador) | Main con respaldo y documentos al día (orden 31) | — |
 
-**Ola 2 · Diseño sobre lo que hay, cada botón y accesibilidad**
+**Ola 2 · Cada botón, funciones y accesibilidad a fondo** (lo visual de cada pantalla ya salió en la ola 1, E)
 
 | # | Tarea | Modelo · esfuerzo | Auditoría |
 |---|---|---|---|
