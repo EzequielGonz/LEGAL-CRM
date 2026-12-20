@@ -24,6 +24,10 @@ actualizado: 2026-12-20
 - **Claude Code desde el panel** para editar el panel: mejoras y errores que detecten el dueño, el Cerebro, la Oficina, Jarvis, el mapa.
 - Para Jarvis (Gemini): sumarle un agente de Claude más barato, con opción de usarlo o no en tareas sencillas, para no tener costo.
 
+## Oficina y Edificio (20/12)
+- **La Oficina y el Edificio tienen que ser iguales**: el mismo mundo.
+- «1 millón de agentes (por así decirlo) que sean muy específicos para tareas muy específicas y lograr un resultado más que excelente, rápido, de calidad, y con un excelente nivel a bajo costo.»
+
 ## Empresa autónoma (se planea más a detalle en el futuro)
 - Todo lo de hoy sigue igual. **En paralelo**, algo totalmente autónomo y separado (ni siquiera comparte las redes del dueño), con los mismos rubros y **la base del dueño**, que ejecute desde el paso 1 **hasta el dinero en la cuenta**, independiente y ajeno a él.
 - Sirve para comparar y contrastar con el trabajo manual del dueño (que se ayuda con la empresa, el Cerebro, el arnés, la memoria y la IA, pero **la captación, la venta y la derivación siempre son manuales**).
@@ -33,3 +37,5 @@ actualizado: 2026-12-20
 - Las migraciones las maneja Claude.
 - Los videos de referencia: el link ya se pasó; Claude se encarga.
 - No hace falta comprobar con capturas: leer el CRM completo y todas las conversaciones desde el día uno y entender lo que el dueño pidió muchas veces.
+- Leer **todo** chat que tenga que ver con el proyecto: Codex, el chat de Claude y Claude Code del panel, Jarvis, la Oficina y el Edificio, la bandeja, el Cerebro, y todo lo demás. Guardar el pedido y el flujo de trabajo **a detalle total**.
+- Para trabajar, apoyarse en la Oficina y el Edificio del panel, en OpenCode y en Codex.
