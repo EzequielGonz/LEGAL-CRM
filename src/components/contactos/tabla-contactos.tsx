@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { conVolver } from "@/lib/navegacion";
 import { cuandoCorto, enlaceConversacion, iniciales } from "@/lib/cartera";
 import type { SlugPerfil } from "@/lib/marca";
-import { ACCIONES, cuerpoDeAccion, faltaTexto, planDeLote, puedeHacer, TOPE_LOTE, type AccionContacto } from "@/lib/contactos/consulta";
+import { ACCIONES, avisoReversa, cuerpoDeAccion, faltaTexto, planDeLote, puedeHacer, TOPE_LOTE, type AccionContacto } from "@/lib/contactos/consulta";
 import type { FilaContacto } from "@/lib/contactos/servidor";
 import { Dialogo } from "./dialogo";
 import { FormularioCita } from "@/components/agenda/formulario-cita";
@@ -159,9 +159,20 @@ export function TablaContactos({ filas, slug, aqui, filtrosCsv }: { filas: FilaC
                       const r = puedeHacer(a, estadoDe(f));
                       return (
                         <li key={a}>
-                          <button type="button" disabled={!r.ok} title={r.ok ? undefined : `No: ${r.porque}`} onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); abrir(a, [f]); }}>
+                          <button
+                            type="button"
+                            aria-disabled={!r.ok}
+                            aria-describedby={r.ok ? undefined : `ct-no-${f.id}-${a}`}
+                            className={r.ok ? undefined : "ct-menu__no"}
+                            onClick={(e) => {
+                              if (!r.ok) return;
+                              e.currentTarget.closest("details")?.removeAttribute("open");
+                              abrir(a, [f]);
+                            }}
+                          >
                             {a === "derivar" ? "Derivar" : a === "perder" ? "Marcar perdido" : a === "no_contactar" ? "No contactar" : a === "captar" ? "Mover a Captado" : ACCIONES[a].rotulo}
                           </button>
+                          {r.ok ? null : <span id={`ct-no-${f.id}-${a}`} className="ct-menu__motivo">No se puede: {r.porque}</span>}
                         </li>
                       );
                     })}
@@ -197,7 +208,7 @@ export function TablaContactos({ filas, slug, aqui, filtrosCsv }: { filas: FilaC
               {pend.filas.length > 1
                 ? `Vas a aplicar «${def.rotulo}» a ${plan.aplicables.length} de ${pend.filas.length} personas.`
                 : `Vas a cambiar a ${pend.filas[0].nombre} a «${def.rotulo}».`}{" "}
-              {def.ayuda} Podés revertirlo desde la ficha.
+              {def.ayuda} {avisoReversa(pend.accion)}
             </p>
             {plan.omitidas.length > 0 ? (
               <details className="ct-omitidas">

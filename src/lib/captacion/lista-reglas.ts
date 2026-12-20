@@ -14,6 +14,16 @@ export const VISTA_CAPTADOS_LABEL: Record<VistaCaptados, string> = {
   interesados: "Interesados",
 };
 
+/**
+ * Cifra de una pestaña para mostrar («1.234»), o null si no se pudo leer o no es un número válido. Con `tope`
+ * (la lista se corta ahí), llegar al tope se muestra «200+»: nunca una cifra menor que la real.
+ */
+export function cifraPestana(n: number | null | undefined, tope?: number): string | null {
+  if (typeof n !== "number" || !Number.isFinite(n) || n < 0) return null;
+  if (tope !== undefined && n >= tope) return `${Math.trunc(tope).toLocaleString("es-AR")}+`;
+  return Math.trunc(n).toLocaleString("es-AR");
+}
+
 export function vistaCaptados(valor: unknown): VistaCaptados {
   return typeof valor === "string" && (VISTAS_CAPTADOS as readonly string[]).includes(valor) ? (valor as VistaCaptados) : "captados";
 }

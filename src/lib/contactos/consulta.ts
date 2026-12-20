@@ -275,6 +275,26 @@ export const ACCIONES: Record<AccionContacto, DefAccion> = {
   no_contactar: { clave: "no_contactar", rotulo: "No contactar", pide: "nota", pregunta: "Nota (opcional)", ayuda: "Frena los mensajes automáticos a esta persona. No se borra nada.", obligatorio: false },
 };
 
+/**
+ * Qué se le dice a la persona sobre cómo volver atrás (ola 2, 20/12). Solo se promete la reversa que la ficha
+ * tiene de verdad: «Deshacer la derivación» (derivar), «Marcar como derivado» (volver a sin derivar) y
+ * «Levantar detención» (no contactar). Captar y perder no tienen vuelta atrás en pantalla: se avisa que queda en
+ * el historial y que no se borra nada. Pura.
+ */
+export function avisoReversa(accion: AccionContacto): string {
+  switch (accion) {
+    case "derivar":
+      return "Podés deshacerlo desde la ficha, con «Deshacer la derivación».";
+    case "no_derivar":
+      return "Podés volver a marcarlo desde la ficha, con «Marcar como derivado».";
+    case "no_contactar":
+      return "Podés levantarlo desde la ficha, con «Levantar detención».";
+    case "captar":
+    case "perder":
+      return "Queda en el historial y no se borra nada. Para volver atrás, avisá a quien mantiene el sistema.";
+  }
+}
+
 export interface EstadoPersona {
   capture_state: string;
   derivation_state: string;

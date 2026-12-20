@@ -10,8 +10,8 @@ import { Pager } from "@/components/ui/pager";
 import { cuandoCorto, enlaceConversacion, iniciales } from "@/lib/cartera";
 import { responsableDeCierre } from "@/lib/inbox/atencion";
 import { conVolver } from "@/lib/navegacion";
-import { TAMANO_PAGINA_CAPTADOS, listarCaptados, listarInteresados, listarRevision, type FilaCaptado } from "@/lib/captacion/lista";
-import { VISTAS_CAPTADOS, VISTA_CAPTADOS_LABEL, citaCorta, textoBase, textoMotivoInteres, vistaCaptados, type VistaCaptados } from "@/lib/captacion/lista-reglas";
+import { TAMANO_PAGINA_CAPTADOS, TOPE_REVISION, contarPestanas, listarCaptados, listarInteresados, listarRevision, type FilaCaptado } from "@/lib/captacion/lista";
+import { VISTAS_CAPTADOS, VISTA_CAPTADOS_LABEL, cifraPestana, citaCorta, textoBase, textoMotivoInteres, vistaCaptados, type VistaCaptados } from "@/lib/captacion/lista-reglas";
 import { AVISO_DERIVADO, BotonDeshacer, BotonesRevision, RegionAvisosRevision, TITULO_DECIDIDAS, TITULO_REVISAR } from "@/components/captados/botones-revision";
 import "../contactos.css";
 import "./captados.css";
@@ -50,6 +50,7 @@ export default async function Pagina(props: { searchParams: Promise<Record<strin
   const vista = vistaCaptados(sp.vista);
   const pagina = Math.max(1, Number.parseInt(typeof sp.pagina === "string" ? sp.pagina : "1", 10) || 1);
   const aqui = enlace(slug, vista, pagina);
+  const cifras = await contarPestanas(rubroId);
 
   return (
     <MarcoPerfil slug={slug}>
@@ -64,6 +65,12 @@ export default async function Pagina(props: { searchParams: Promise<Record<strin
               <li key={v}>
                 <Link prefetch={false} href={enlace(slug, v)} className="cp-pestana" aria-current={v === vista ? "page" : undefined}>
                   {VISTA_CAPTADOS_LABEL[v]}
+                  {cifraPestana(cifras[v], v === "revisar" ? TOPE_REVISION : undefined) ? (
+                    <>
+                      {" "}
+                      <span className="cp-pestana__n">{cifraPestana(cifras[v], v === "revisar" ? TOPE_REVISION : undefined)}</span>
+                    </>
+                  ) : null}
                 </Link>
               </li>
             ))}
@@ -81,8 +88,8 @@ export default async function Pagina(props: { searchParams: Promise<Record<strin
 function SinMigracion() {
   return (
     <div role="status" className="ct-vacio">
-      <p className="ct-vacio__t">Falta aplicar la actualización de la base (0670)</p>
-      <p>Hasta que se aplique, la lista muestra lo que hay pero no se puede revisar ni ver Interesados. Nada se perdió.</p>
+      <p className="ct-vacio__t">Falta aplicar una actualización de la base</p>
+      <p>Avisá a quien mantiene el sistema: falta aplicar la migración 0670. Mientras tanto la lista muestra lo que hay, pero no se puede revisar ni ver Interesados. Nada se perdió.</p>
     </div>
   );
 }
@@ -90,9 +97,13 @@ function SinMigracion() {
 function ErrorLectura({ error, aqui }: { error: string; aqui: string }) {
   return (
     <div role="alert" className="ct-vacio">
-      <p className="ct-vacio__t">No se pudo leer ({error}).</p>
+      <p className="ct-vacio__t">No se pudo leer la lista.</p>
       <p>No es «cero»: volvé a intentar.</p>
       <Link prefetch={false} href={aqui} className="pm-boton pm-boton--primario">Reintentar</Link>
+      <details className="ct-detalle">
+        <summary>Ver el detalle para quien lo arregla</summary>
+        <p>{error}</p>
+      </details>
     </div>
   );
 }

@@ -155,12 +155,14 @@ export function FichaActions({
         setForm(null);
         router.refresh();
       }
+    } catch {
+      setMsg({ ok: false, text: "No hay conexión con el panel. Revisá internet y probá de nuevo." });
     } finally {
       setBusy(false);
     }
   }
 
-  const btn = "btn-suave-sm disabled:opacity-50";
+  const btn = "btn-suave-sm tactil disabled:opacity-50";
   const captado = opportunity?.capture_state === "captado";
 
   return (
@@ -192,7 +194,7 @@ export function FichaActions({
               <div className="flex shrink-0 flex-wrap items-center gap-2">
                 {chat.ventanaCerrada && chat.conversationId ? <ReabrirConPlantilla conversationId={chat.conversationId} variante="ficha" /> : null}
                 {chat.href ? (
-                  <a href={chat.href} className={chat.esperaRespuesta && !botAtiende && !chat.ventanaCerrada ? "btn-gold-sm" : btn}>
+                  <a href={chat.href} className={chat.esperaRespuesta && !botAtiende && !chat.ventanaCerrada ? "btn-gold-sm tactil" : btn}>
                     {chat.esperaRespuesta && !botAtiende && !chat.ventanaCerrada ? "Responder" : "Abrir el chat"}
                   </a>
                 ) : null}
@@ -201,7 +203,7 @@ export function FichaActions({
                     {busy ? "Guardando…" : "Tomar el chat"}
                   </button>
                 ) : captado ? null : (
-                  <button type="button" className={chat.esperaRespuesta ? btn : "btn-gold-sm"} disabled={busy} onClick={() => setConfirmaDevolver(true)}>
+                  <button type="button" className={chat.esperaRespuesta ? btn : "btn-gold-sm tactil"} disabled={busy} onClick={() => setConfirmaDevolver(true)}>
                     Devolver al bot
                   </button>
                 )}
@@ -217,7 +219,7 @@ export function FichaActions({
                   : "No manda nada ahora: responde cuando la persona vuelva a escribir."}
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
-                <button type="button" className="btn-gold-sm" disabled={busy} onClick={() => run("atencion", { estado: "ia" })}>
+                <button type="button" className="btn-gold-sm tactil" disabled={busy} onClick={() => run("atencion", { estado: "ia" })}>
                   {busy ? "Devolviendo…" : "Sí, devolver al bot"}
                 </button>
                 <button type="button" className={btn} disabled={busy} onClick={() => setConfirmaDevolver(false)}>
@@ -256,7 +258,7 @@ export function FichaActions({
                 Deshacer la derivación
               </button>
             ) : (
-              <button type="button" className="btn-gold-sm" disabled={busy} onClick={() => setForm({ accion: "derivar", label: "Marcar como derivado", field: "destinatario", placeholder: "A quién se lo pasaste (opcional)" })}>
+              <button type="button" className="btn-gold-sm tactil" disabled={busy} onClick={() => setForm({ accion: "derivar", label: "Marcar como derivado", field: "destinatario", placeholder: "A quién se lo pasaste (opcional)" })}>
                 Marcar como derivado
               </button>
             )
@@ -329,7 +331,7 @@ export function FichaActions({
           <button
             type="button"
             disabled={busy || (form.accion === "captar" && !value.trim())}
-            className="btn-gold-sm"
+            className="btn-gold-sm tactil"
             onClick={() =>
               form.accion === "detener"
                 ? detener()
