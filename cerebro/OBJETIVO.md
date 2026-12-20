@@ -26,7 +26,7 @@ actualizado: 2026-12-20
 
 ## Oficina y Edificio (20/12)
 - **La Oficina y el Edificio tienen que ser iguales**: el mismo mundo.
-- «1 millón de agentes (por así decirlo) que sean muy específicos para tareas muy específicas y lograr un resultado más que excelente, rápido, de calidad, y con un excelente nivel a bajo costo.»
+- **Muchísimos agentes, no literalmente un millón** («1 millón de agentes, por así decirlo»; aclaración del dueño: «LITERALMENTE 1 millón de agentes no!!»): «que sean muy específicos para tareas muy específicas y lograr un resultado más que excelente, rápido, de calidad, y con un excelente nivel a bajo costo.»
 
 ## Empresa autónoma (se planea más a detalle en el futuro)
 - Todo lo de hoy sigue igual. **En paralelo**, algo totalmente autónomo y separado (ni siquiera comparte las redes del dueño), con los mismos rubros y **la base del dueño**, que ejecute desde el paso 1 **hasta el dinero en la cuenta**, independiente y ajeno a él.
@@ -39,3 +39,4 @@ actualizado: 2026-12-20
 - No hace falta comprobar con capturas: leer el CRM completo y todas las conversaciones desde el día uno y entender lo que el dueño pidió muchas veces.
 - Leer **todo** chat que tenga que ver con el proyecto: Codex, el chat de Claude y Claude Code del panel, Jarvis, la Oficina y el Edificio, la bandeja, el Cerebro, y todo lo demás. Guardar el pedido y el flujo de trabajo **a detalle total**.
 - Para trabajar, apoyarse en la Oficina y el Edificio del panel, en OpenCode y en Codex.
+- **Siempre al día, sin volver a explicar (20/12):** «cada vez que se sume un cambio, hable con vos o lo que sea, ya sepas todo y entiendas todo sin explicarlo como recién». Cada mensaje, cambio o decisión del dueño se vuelca en el momento a este archivo, a `ORDENES.md` y a `AHORA.md`; cada sesión y cada agente (Claude, Codex, la Oficina, Jarvis) arranca leyendo esto. Nunca se trabaja con un documento viejo sin cruzarlo con lo último.
