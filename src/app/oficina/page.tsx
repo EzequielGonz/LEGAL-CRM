@@ -35,30 +35,35 @@ export default async function OficinaPage({ searchParams }: { searchParams: Prom
   return (
     <div className="cz of3-pagina" style={FUENTES_OFICINA}>
       <Clasico cerebro>
-        <nav className="cz-top" aria-label="Volver">
-          <Link href="/cerebro" prefetch={false}>
-            ← Cerebro
-          </Link>
-          <Link href="/bandeja" prefetch={false}>
-            Bandeja para Claude
-          </Link>
-        </nav>
-        <header className="cz-cab of3-cab">
-          <div className="cz-in">
-            <p className="of3-pildora">Oficina de agentes</p>
-            <h1 className="of3-titulo">
-              Tus agentes, <span className="recuadro">trabajando</span> en vivo.
-            </h1>
-            <p className="cz-lead of3-lead">
-              Llegás de noche por la costanera: elegís la Torre (la estructura central, un piso por departamento, Captación con una mesa por rubro y el Director arriba) o la Oficina de apoyo, con su cochera. Acercate a cualquier agente para ver qué hace y pedirle algo. Lo que hace la empresa lo aprueba su comité de auditoría y te llega en el «Informe para el dueño», donde podés deshacerlo. Solo lo que de verdad necesita tu decisión te pide el OK.
-            </p>
+        <header className="of3-cab">
+          <div className="of3-navegacion">
+            <Link href="/cerebro" prefetch={false} aria-label="Volver a Cerebro" title="Volver a Cerebro">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
+              <span>Cerebro</span>
+            </Link>
+            <h1 className="of3-titulo">Oficina de agentes</h1>
+            <Link href="/bandeja" prefetch={false} aria-label="Bandeja para Claude" title="Bandeja para Claude">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13 6 5h12l3 8v6H3zM3 13h5l2 3h4l2-3h5" /></svg>
+              <span>Bandeja para Claude</span>
+            </Link>
           </div>
+          <details className="of3-guia">
+            <summary>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg>
+              Guía y ajustes
+            </summary>
+            <div className="of3-detalle">
+              <p className="cz-lead of3-lead">
+                Llegás de noche por la costanera: elegís la Torre (la estructura central, un piso por departamento, Captación con una mesa por rubro y el Director arriba) o la Oficina de apoyo, con su cochera. Acercate a cualquier agente para ver qué hace y pedirle algo. Lo que hace la empresa lo aprueba su comité de auditoría y te llega en el «Informe para el dueño», donde podés deshacerlo. Solo lo que de verdad necesita tu decisión te pide el OK.
+              </p>
+            </div>
+          </details>
         </header>
         <main>
           <section id="oficina" className="of3-seccion">
             <div className="of3-ancho">
               <PermisosCodigo />
-              {/* 11/12 (ORDENES 19): prendido, ordenar las tareas nuevas y «Que lo haga Gemini» los hace Claude. */}
+              {/* 11/12 (ORDENES 19): el interruptor queda a la vista, no escondido en la guía (plan rector 3.1). */}
               <div className="of3-claude">
                 <InterruptorClaude ambito="oficina" ayuda="Con esto prendido, Claude ordena las tareas nuevas y corre la arena cuando tocás «Que lo haga Gemini» (con su tope de USD 120, aparte del de Gemini)." />
               </div>

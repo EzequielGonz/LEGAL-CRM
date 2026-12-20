@@ -292,18 +292,11 @@ export function estadoTorre({ tareas, motor, gasto, ahora = new Date() }: Entrad
       });
     });
   }
-  // 12/12: el plantel completo de la empresa (166 en el Edificio y 35 en la Oficina). Los 28 roles del
-  // motor ya están arriba con su estado real; el resto entra en su piso, en pausa hasta que tenga turno.
-  // Entran hasta llenar los escritorios de cada piso (nadie encimado ni fuera de la planta).
-  const ocupados = new Map<PisoTorreId, number>();
-  for (const a of agentes) ocupados.set(a.piso, (ocupados.get(a.piso) ?? 0) + a.equipo + 1);
+  // Los 28 roles del motor ya están arriba con su estado real. La distribución de los muebles
+  // se resuelve en plantaDePiso y nunca recorta el plantel ni los puestos del plano accesible.
   for (const c of CARGOS) {
-    if (c.rolMotor === c.id) continue;
+    if (c.delMotor) continue;
     const piso = pisoDeCargo(c);
-    const n = ocupados.get(piso) ?? 0;
-    // Cada equipo ocupa su escritorio y deja una columna libre al lado.
-    if (n + 2 > capacidadDePiso(piso)) continue;
-    ocupados.set(piso, n + 2);
     agentes.push({
       id: `cargo:${c.id}`,
       nombre: c.puesto,
@@ -482,24 +475,44 @@ interface Fila {
   z: number;
   desde: number;
   hasta: number;
+  separacion?: number;
 }
+
+// Captación tiene más puestos que los otros pisos. Dos alas de cuatro filas dejan el
+// pasillo central libre y un paso de 0,82 m entre el respaldo y la mesa siguiente.
+// Los puestos transversales (sin rubro) tienen su propia isla, al lado de VITA.
+const NORTE = [-2.9, -5.45, -8, -10.55];
+const SUR = [2.1, 4.65, 7.2, 9.75];
+const ISLAS_CAPTACION: { rubro: SlugPerfil | null; x: number; columnas: number; filas: number[] }[] = [
+  { rubro: "juridico", x: -16.6, columnas: 6, filas: NORTE },
+  { rubro: null, x: -3.4, columnas: 7, filas: NORTE },
+  { rubro: "coberturas_medicas", x: -16.6, columnas: 4, filas: SUR },
+  { rubro: "agencia_0km", x: -7.5, columnas: 4, filas: SUR },
+  { rubro: "marketing", x: 1.6, columnas: 4, filas: SUR },
+];
 
 /** Filas de escritorios libres en cada piso (lo demás queda para muebles propios). */
 function filasDePiso(piso: PisoTorreId): Fila[] {
-  const todas = (desde = 0, hasta = COLUMNAS.length - 1) => (z: number) => ({ z, desde, hasta });
-  if (piso === "lobby" || piso === "cochera") return [];
-  if (piso === "direccion") return FILAS.slice(1).map(todas());
-  if (piso === "captacion") return FILAS.slice(0, 3).map(todas());
-  return FILAS.map(todas());
+  if (piso === "lobby" || piso === "cochera" || piso === "captacion") return [];
+  const filas = piso === "direccion" ? FILAS.slice(1) : FILAS;
+  // En las plantas más pobladas el espacio libre se concentra en un pasillo transversal.
+  if (piso === "redes" || piso === "apoyo") {
+    return filas.flatMap((z) => [
+      { z, desde: 0, hasta: 4, separacion: 0 },
+      { z, desde: 6, hasta: 10, separacion: 0 },
+    ]);
+  }
+  return filas.map((z) => ({ z, desde: 0, hasta: COLUMNAS.length - 1 }));
 }
 
 /** Cuántos escritorios entran en un piso (para saber si el organigrama cabe). */
 export function capacidadDePiso(piso: PisoTorreId): number {
+  if (piso === "captacion") return ISLAS_CAPTACION.reduce((n, isla) => n + isla.columnas * isla.filas.length, 0);
   return filasDePiso(piso).reduce((n, f) => n + f.hasta - f.desde + 1, 0);
 }
 
 /**
- * Reparte equipos en las filas: escritorios contiguos por equipo y una columna libre entre equipos.
+ * Reparte equipos en las filas: escritorios contiguos por equipo, con separación opcional entre equipos.
  * Devuelve, por equipo, las X/Z de cada silla (mirando al norte).
  */
 export function ubicarEquipos(tamanos: number[], filas: Fila[]): { x: number; z: number }[][] {
@@ -517,7 +530,7 @@ export function ubicarEquipos(tamanos: number[], filas: Fila[]): { x: number; z:
     }
     const fila = filas[f];
     salida.push(Array.from({ length: n }, (_, k) => ({ x: COLUMNAS[col + k], z: fila.z + SILLA })));
-    col += n + 1;
+    col += n + (fila.separacion ?? 1);
   }
   return salida;
 }
@@ -658,20 +671,18 @@ export function plantaDePiso(piso: PisoTorreId, agentes: AgenteTorre[], paletaCa
       personas.push(persona(a, 0, x, RECEPCION.z, 0));
     });
   } else if (piso === "captacion") {
-    const filas = filasDePiso(piso);
-    const porRubro = SLUGS_PERFIL.map((s) => propios.filter((a) => a.rubro === s));
-    const lugares = ubicarEquipos(
-      porRubro.map((l) => l.length),
-      filas,
-    );
-    porRubro.forEach((lista, i) => {
-      const sillas = lugares[i];
-      lista.forEach((a, k) => sillas[k] && personas.push(persona(a, 0, sillas[k].x, sillas[k].z, Math.PI)));
-      if (sillas.length) {
-        const cx = (sillas[0].x + sillas[sillas.length - 1].x) / 2;
-        carteles.push({ x: cx, z: sillas[0].z - SILLA - 0.6, texto: marcaDe(SLUGS_PERFIL[i]).nombre });
+    for (const { rubro, x, columnas, filas } of ISLAS_CAPTACION) {
+      const lista = propios.filter((a) => a.rubro === rubro);
+      filas.forEach((z, fila) => {
+        const inicio = fila * columnas;
+        lista.slice(inicio, inicio + columnas).forEach((a, columna) => {
+          personas.push(persona(a, 0, x + columna * 2, z + SILLA, Math.PI));
+        });
+      });
+      if (rubro && lista.length) {
+        carteles.push({ x: x + Math.min(lista.length, columnas) - 1, z: filas[0] - 0.6, texto: marcaDe(rubro).nombre });
       }
-    });
+    }
   } else if (piso !== "cochera") {
     const director = propios.find((a) => a.director);
     if (director) personas.push(persona(director, 0, DIRECTOR.x, DIRECTOR.z, 0));
@@ -770,7 +781,7 @@ export function decoracion(piso: PisoTorreId): Decoracion[] {
     planta(-7.2, -3.0);
     planta(7.2, -3.0);
     d.push({ m: "bookcaseClosedWide", x: -12, z: PLANTA.z0 + 0.38, solido: [1.9, 0.7] });
-    d.push({ m: "bookcaseClosedWide", x: 12 - 24, z: PLANTA.z0 + 0.38, solido: [1.9, 0.7] });
+    d.push({ m: "bookcaseClosedWide", x: -10, z: PLANTA.z0 + 0.38, solido: [1.9, 0.7] });
     return d;
   }
   if (piso === "cochera") {
@@ -812,16 +823,6 @@ export function decoracion(piso: PisoTorreId): Decoracion[] {
   d.push({ m: "loungeDesignChair", x: -22.8, z: 9.6, r: 0, solido: [0.9, 0.9] });
   d.push({ m: "tableCoffeeGlass", x: -22.4, z: 7, r: Math.PI / 2, solido: [1.2, 0.7] });
   d.push({ m: "lampRoundFloor", x: -19.6, z: 10.8 });
-  if (piso === "captacion") {
-    // Living de espera al sur de las mesas: donde se escuchan las charlas que se revisan.
-    d.push({ m: "rugRounded", x: -6, z: 6.6, s: 1.4 });
-    d.push({ m: "loungeSofa", x: -6, z: 8.8, r: Math.PI, solido: [2.0, 0.9] });
-    d.push({ m: "loungeChair", x: -8.8, z: 6.2, r: Math.PI / 2, solido: [0.9, 0.9] });
-    d.push({ m: "loungeChair", x: -3.2, z: 6.2, r: -Math.PI / 2, solido: [0.9, 0.9] });
-    d.push({ m: "tableCoffee", x: -6, z: 6.4, solido: [1.2, 0.7] });
-    d.push({ m: "speaker", x: 1.4, z: PLANTA.z1 - 0.5, r: Math.PI });
-    planta(4.6, 6.2);
-  }
   if (piso === "direccion") {
     d.push({ m: "bookcaseClosedWide", x: -3.6, z: PLANTA.z0 + 0.38, solido: [1.9, 0.7] });
     d.push({ m: "bookcaseClosedWide", x: 1.2, z: PLANTA.z0 + 0.38, solido: [1.9, 0.7] });
@@ -909,6 +910,7 @@ export const PALETA = {
   grafito: "#2a2930",
   negro: "#0b0b0e",
   vidrio: "#0f1622",
+  planta: "#276345",
   ciudad: "#2a3247",
   luzCalida: "#ffd9a0",
   luzRelleno: "#3a3550",

@@ -300,46 +300,48 @@ export const PUERTA: Record<Sede, PoseCamara> = {
   oficina: { pos: [OFICINA_EXT.x, 1.7, OFICINA_EXT.z + OFICINA_EXT.fondo / 2 + 4], mira: [OFICINA_EXT.x, 1.6, OFICINA_EXT.z] },
 };
 
-/** Punto de paso del vuelo: entra por un costado, sin atravesar autos ni árboles. */
-const PASO: Record<Sede, PoseCamara> = {
-  edificio: { pos: [-8, 2.6, 33], mira: [0, 3, 13] },
-  oficina: { pos: [36, 5.5, 44], mira: [OFICINA_EXT.x, 3, OFICINA_EXT.z] },
-};
-
 /** Duración del vuelo de entrada (ms). Con «reducir movimiento» no hay vuelo. */
-export const DURACION_VUELO = 1600;
+export const DURACION_VUELO = 1950;
 
+/** La primera tangente saca la cámara de la órbita y la última la alinea con
+ * la puerta. El descenso se completa una vez que pasamos la fila de autos. */
 export function rutaDeVuelo(desde: PoseCamara, sede: Sede): PoseCamara[] {
-  return [desde, PASO[sede], PUERTA[sede]];
+  const fin = PUERTA[sede];
+  const [x, y, z] = desde.pos;
+  const [puerta] = fin.pos;
+  const torre = sede === "edificio";
+  return [
+    desde,
+    {
+      pos: [puerta + (x - puerta) * 0.59, Math.max(10, y * 0.47), Math.max(43, z * 0.62)],
+      mira: [puerta, 7, fin.mira[2]],
+    },
+    {
+      pos: [puerta, torre ? 3.9 : 5.4, torre ? 33 : 41],
+      mira: [puerta, torre ? 2.65 : 2.1, fin.mira[2]],
+    },
+    fin,
+  ];
 }
 
 /** Entrada y salida suaves (sin rebote). */
 export function suave(t: number): number {
   const x = Math.min(1, Math.max(0, t));
-  return x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2;
+  return x * x * (3 - 2 * x);
 }
 
-function catmull(a: number, b: number, c: number, d: number, t: number): number {
-  const t2 = t * t;
-  const t3 = t2 * t;
-  return 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
-}
-
-function curva(puntos: Vec3[], t: number): Vec3 {
-  const n = puntos.length - 1;
-  const u = Math.min(0.999999, Math.max(0, t)) * n;
-  const i = Math.floor(u);
-  const f = u - i;
-  const p = (k: number) => puntos[Math.max(0, Math.min(n, k))];
-  const [a, b, c, d] = [p(i - 1), p(i), p(i + 1), p(i + 2)];
-  if (t >= 1) return puntos[n];
-  return [catmull(a[0], b[0], c[0], d[0], f), catmull(a[1], b[1], c[1], d[1], f), catmull(a[2], b[2], c[2], d[2], f)];
+/** La Bézier queda dentro del volumen de control incluso al partir de una órbita alta. */
+function curva(a: Vec3, b: Vec3, c: Vec3, d: Vec3, t: number): Vec3 {
+  const u = 1 - t;
+  const eje = (i: number) => u ** 3 * a[i] + 3 * u * t * (u * b[i] + t * c[i]) + t ** 3 * d[i];
+  return [eje(0), eje(1), eje(2)];
 }
 
 /** Pose de la cámara en el instante t (0 a 1) de una ruta, con aceleración y frenado suaves. */
 export function poseDeVuelo(ruta: PoseCamara[], t: number): PoseCamara {
   const s = suave(t);
-  return { pos: curva(ruta.map((p) => p.pos), s), mira: curva(ruta.map((p) => p.mira), s) };
+  const [a, b, c, d] = ruta;
+  return { pos: curva(a.pos, b.pos, c.pos, d.pos, s), mira: curva(a.mira, b.mira, c.mira, d.mira, s) };
 }
 
 // --- Nivel de detalle -----------------------------------------------------------------------------
