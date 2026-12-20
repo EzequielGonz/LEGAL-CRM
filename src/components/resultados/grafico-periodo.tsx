@@ -34,23 +34,23 @@ export async function GraficoPeriodo({ rubroId, areas, periodo }: { rubroId: str
   const anchoBarra = Math.max(4, Math.min(34, ((W - margen.izq - margen.der) / serie.length) * 0.55));
 
   return (
-    <section aria-labelledby="res-grafico" className="grafico-periodo d-tarjeta !block">
+    <section aria-labelledby="res-grafico" className="grafico-periodo rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] p-4 sm:p-6 [box-shadow:var(--e-sombra)]">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-        <h2 id="res-grafico" className="text-base font-semibold text-slate-950">
+        <h2 id="res-grafico" className="text-lg font-semibold text-[var(--e-texto)]">
           Día por día
         </h2>
-        <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-700">
+        <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-[var(--e-texto-2)]">
           <li className="flex items-center gap-2">
-            <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-gold-500" />
-            Respondieron <span className="font-semibold tabular-nums text-slate-950">{n(total("respondieron"))}</span>
+            <span aria-hidden="true" className="h-3 w-3 rounded-full bg-[var(--e-oro)]" />
+            Respondieron <span className="font-semibold tabular-nums text-[var(--e-texto)]">{n(total("respondieron"))}</span>
           </li>
           <li className="flex items-center gap-2">
-            <span aria-hidden="true" className="grafico-marca-captado h-2.5 w-2.5 rotate-45 rounded-[2px]" />
-            Captados <span className="font-semibold tabular-nums text-slate-950">{n(total("captados"))}</span>
+            <span aria-hidden="true" className="grafico-marca-captado h-3 w-3 rotate-45 rounded-sm" />
+            Captados <span className="font-semibold tabular-nums text-[var(--e-texto)]">{n(total("captados"))}</span>
           </li>
           <li className="flex items-center gap-2">
-            <span aria-hidden="true" className="h-2.5 w-1.5 rounded-sm bg-slate-400" />
-            Primeros mensajes <span className="font-semibold tabular-nums text-slate-950">{n(total("contactados"))}</span>
+            <span aria-hidden="true" className="h-3 w-2 rounded-sm bg-[var(--e-control)]" />
+            Primeros mensajes <span className="font-semibold tabular-nums text-[var(--e-texto)]">{n(total("contactados"))}</span>
           </li>
         </ul>
       </div>
@@ -59,18 +59,18 @@ export async function GraficoPeriodo({ rubroId, areas, periodo }: { rubroId: str
       <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label="Gráfico de personas que respondieron y captados por día. Las cifras están en la tabla que sigue.">
         <defs>
           <linearGradient id="grafico-relleno" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="rgb(var(--c-gold-500))" stopOpacity="0.42" />
-            <stop offset="100%" stopColor="rgb(var(--c-gold-500))" stopOpacity="0" />
+            <stop offset="0%" stopColor="var(--e-oro)" stopOpacity="0.42" />
+            <stop offset="100%" stopColor="var(--e-oro)" stopOpacity="0" />
           </linearGradient>
         </defs>
         {guias.map((g) => (
           <line key={g.valor} className="grafico-guia" x1={margen.izq} x2={W - margen.der} y1={g.y} y2={g.y} strokeWidth="1" />
         ))}
         <path className="grafico-area" d={areaSuave(pResp, base)} fill="url(#grafico-relleno)" />
-        <path className="grafico-linea" d={trazoSuave(pResp)} fill="none" stroke="rgb(var(--c-gold-500))" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" pathLength={1} />
+        <path className="grafico-linea" d={trazoSuave(pResp)} fill="none" stroke="var(--e-oro)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" pathLength={1} />
         {serie.map((d, i) => (
           <g key={d.dia}>
-            <circle className="grafico-punto" cx={pResp[i].x} cy={pResp[i].y} r={mes ? 2.5 : 4} stroke="rgb(var(--c-gold-500))" strokeWidth="2">
+            <circle className="grafico-punto" cx={pResp[i].x} cy={pResp[i].y} r={mes ? 2.5 : 4} stroke="var(--e-oro)" strokeWidth="2">
               <title>{`${etiquetaDeDia(d.dia, false)}: ${n(d.respondieron)} respondieron, ${n(d.captados)} captados, ${n(d.contactados)} primeros mensajes`}</title>
             </circle>
             {d.captados > 0 ? <rect className="grafico-captado" x={pCapt[i].x - 4.5} y={pCapt[i].y - 4.5} width="9" height="9" rx="1.5" transform={`rotate(45 ${pCapt[i].x} ${pCapt[i].y})`} /> : null}
@@ -91,7 +91,7 @@ export async function GraficoPeriodo({ rubroId, areas, periodo }: { rubroId: str
       )}
       </div>
 
-      <p className="mt-3 text-sm font-medium text-slate-600">Primeros mensajes que salieron cada día</p>
+      <p className="mt-4 text-sm font-medium text-[var(--e-texto-2)]">Primeros mensajes que salieron cada día</p>
       <div className="grafico-lienzo grafico-lienzo--barras mt-1" aria-hidden="true">
       <svg viewBox={`0 0 ${W} 54`} className="block h-auto w-full">
         {serie.map((d, i) => {
