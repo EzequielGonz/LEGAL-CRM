@@ -7,6 +7,7 @@ actualizado: 2026-12-20
 
 **20/12 05:45 AR — plan rector confirmado (orden 33). Ejecutando ola 0.** Empresa de agentes: sigue. Vendedores: propuestas sobre objeciones, calidez y entendimiento, a la columna de decisiones (orden 32: no se toca el bot). Rama `claude/laughing-gates-d39826` (PR 118).
 - Ola 0 hecha: migraciones 0709/0711/0712 aplicadas, 0717 sin aplicar; `WHATSAPP_MARKETING_APP_SECRET` no está en Vercel; los 5 modelos de Codex responden (astra, 6.2-sol, luna, terra, 6.2-astra). DUENO.md y orden 20 al día.
+- **Checkpoint 06:10 AR:** Claude frena hasta las 09:05 AR (pedido del dueño); siguen corriendo los workflows y Codex. Retomar con `cerebro/checkpoint-2026-12-20-0610.md`.
 - **Orden 34 (20/12 05:54):** la ola 1 pasa a tener al frente la mejora visual completa de TODAS las pantallas y la capa única. Lanzado: guía 1.0a (Opus) y 10 pantallas en paralelo (Sonnet) con revisor Opus cada una, en ramas `ola1/visual-*`, sobre la capa única (`ola1/una-capa`).
 - Propuestas para los vendedores listas: 30 (Jurídico 8, Coberturas 7, Autos 7, Marketing 8) en `cerebro/propuestas-vendedores-2026-12-20.md`; van a la columna de decisiones cuando exista la tabla (0718). Nada aplicado (orden 32).
 - Ola 1 en curso: Codex Astra hace solo el render del inicio en la PC (`codex-ola1-render.cmd`, rama `codex/inicio-3d`); Claude construye en ramas `ola1/*` (decisiones, una-capa, velocidad, laboratorio sin tocar bots, inicio-ui) con revisor adversarial cada una; OpenCode adelanta el inventario de botones sin función (ola 2.1).
