@@ -108,12 +108,12 @@ export function TablaContactos({ filas, slug, aqui, filtrosCsv }: { filas: FilaC
           <span role="columnheader" className="ct-oculta-m">Cita</span>
           <span role="columnheader" className="ct-der">Acciones</span>
         </div>
-        {filas.map((f, i) => {
+        {filas.map((f) => {
           const ficha = f.contactId ? conVolver(`/ficha/${f.contactId}`, aqui) : null;
           const chat = f.conversationId ? conVolver(enlaceConversacion(slug, f.conversationId), aqui) : null;
           const marcada = sel.has(f.id);
           return (
-            <div key={f.id} role="row" className={`ct-fila${marcada ? " ct-fila--marcada" : ""}`} style={{ ["--ct-orden" as string]: Math.min(i, 12) }}>
+            <div key={f.id} role="row" className={`ct-fila${marcada ? " ct-fila--marcada" : ""}`}>
               <label className="ct-check" role="cell">
                 <input type="checkbox" checked={marcada} onChange={() => alternar(f.id)} aria-label={`Seleccionar a ${f.nombre}`} />
               </label>
@@ -145,10 +145,10 @@ export function TablaContactos({ filas, slug, aqui, filtrosCsv }: { filas: FilaC
               <div role="cell" className="ct-oculta-m ct-tenue">{f.actividad ? cuandoCorto(f.actividad) : "—"}</div>
               <div role="cell" className="ct-oculta-m ct-tenue">{f.cita ? cuandoCorto(f.cita) : "—"}</div>
               <div role="cell" className="ct-acciones-fila">
-                {ficha ? <Link prefetch={false} href={ficha} className="pm-boton pm-boton--primario ct-boton">Ficha</Link> : null}
-                {chat ? <Link prefetch={false} href={chat} className="pm-boton pm-boton--secundario ct-boton">Chat</Link> : null}
+                {ficha ? <Link prefetch={false} href={ficha} className="pm-boton pm-boton--secundario ct-boton">Ficha</Link> : null}
+                {chat ? <Link prefetch={false} href={chat} className="ct-link">Chat</Link> : null}
                 <details className="ct-mas">
-                  <summary className="pm-boton pm-boton--secundario ct-boton" aria-label={`Más acciones para ${f.nombre}`}>Más ▾</summary>
+                  <summary className="pm-boton pm-boton--fantasma ct-boton" aria-label={`Más acciones para ${f.nombre}`}>Más ▾</summary>
                   <ul className="ct-menu">
                     {f.contactId ? (
                       <li>
@@ -215,7 +215,7 @@ export function TablaContactos({ filas, slug, aqui, filtrosCsv }: { filas: FilaC
             {ocupado ? <p role="status" className="ct-ayuda">Aplicando… {ocupado.hechas} de {ocupado.total}</p> : null}
             <div className="ct-acciones">
               <button type="button" className="pm-boton pm-boton--secundario" onClick={cerrar} disabled={!!ocupado}>Cancelar</button>
-              <button type="submit" className="pm-boton pm-boton--primario" disabled={!!ocupado || plan.aplicables.length === 0}>{ocupado ? "Aplicando…" : "Confirmar"}</button>
+              <button type="submit" aria-busy={!!ocupado} className={`pm-boton pm-boton--${pend.accion === "no_contactar" || pend.accion === "perder" ? "peligro" : "primario"}`} disabled={!!ocupado || plan.aplicables.length === 0}>{ocupado ? "Aplicando…" : "Confirmar"}</button>
             </div>
           </form>
         ) : null}

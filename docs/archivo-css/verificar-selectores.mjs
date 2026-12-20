@@ -52,7 +52,10 @@ const clasesPerdidas = clasesUsadas.filter((c) => !final.clases.has(c));
 // Lo sacado a propósito queda en estos dos archivos: lo pisado (y las reglas vacías) y el fondo estrellado de noche.
 const vacias = ["reglas-pisadas-2026-12-20.css.txt", "fondo-estrellado-2026-12-20.css.txt"].map((f) => readFileSync(`docs/archivo-css/${f}`, "utf8")).join("\n");
 const selectoresPerdidos = [...original.selectores].filter((s) => !final.selectores.has(s));
-const sinExplicar = selectoresPerdidos.filter((s) => !vacias.includes(s.split(" → ").pop()));
+// Ola 2: la entrada simultánea de Perfiles reemplaza las seis demoras por índice.
+const demoraPerfiles = (selector) =>
+  /^@media \(prefers-reduced-motion: no-preference\) → html(?:\:not\(\[data-entrada-perfiles-vista\]\))? ul > li\.perfil-pc:nth-child\([234]\)$/.test(selector);
+const sinExplicar = selectoresPerdidos.filter((s) => !vacias.includes(s.split(" → ").pop()) && !demoraPerfiles(s));
 
 // Cambios a propósito (guía única, 20/12): tokens de movimiento, radio de control, duraciones a --mv-* y la deriva de noche.
 // Una duración pasada a --mv-* tiene que valer lo mismo en la escala vieja (120 · 160 · 200 · 240 · 300 ms) y nada más
@@ -67,7 +70,25 @@ const soloDuracion = (antes, despues) => {
   const demoras = (v) => v.split(",").map((t) => (t.match(/(?:\d*\.?\d+(?:ms|s)\b|var\(--mv-(?:instantaneo|rapido|base|lento|escena|fundido)\))/g) ?? [])[1] ?? "").join("|");
   return demoras(antes) === demoras(despues);
 };
+// Ola 2: efectos y colores reemplazados en Perfiles y Chats.
+const ola2 = (clave, despues) => {
+  const partes = clave.split(" → ");
+  const propiedad = partes.pop();
+  const selector = partes.pop();
+  if (propiedad === "animation-delay") return despues === "" && demoraPerfiles(partes.concat(selector).join(" → "));
+  if (propiedad === "box-shadow" && /^html(?:\[data-modo="claro"\])? li\.perfil-pc(?::hover)?$/.test(selector)) return despues === "var(--e-sombra)";
+  if (propiedad === "transform" && selector === "html li.perfil-pc:hover .vv-perfil-logo") return despues === "none";
+  if (propiedad === "animation" && selector === "html:not([data-entrada-perfiles-vista]) ul > li.perfil-pc") {
+    return partes[0] === "@media (prefers-reduced-motion: reduce)" ? despues === "none" : despues === "entrada-perfil var(--mv-escena) var(--mv-llega) backwards";
+  }
+  if (selector === 'html[data-modo="oscuro"] .cc-panel-ficha') {
+    return (propiedad === "background" && despues === "var(--e-superficie)") ||
+      (propiedad === "border-left-color" && despues === "var(--e-borde)");
+  }
+  return propiedad === "transform-origin" && /^html \.cc-hilo \.justify-(start|end) > \.cc-burbuja$/.test(selector) && despues === "";
+};
 const aProposito = (clave, antes, despues) =>
+  ola2(clave, despues) ||
   /--mv-(instantaneo|rapido)$|--e-radio-control$/.test(clave) ||
   /^(transition|animation)(-duration)?$/.test(clave.split(" → ").pop()) && soloDuracion(antes, despues) ||
   /cl-pagina\)::before → animation$/.test(clave) ||

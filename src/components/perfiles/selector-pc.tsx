@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import type { PerfilStats } from "@/lib/perfiles-stats";
 import type { ResumenCifras } from "@/lib/cartera-servidor";
 import { marcaDe, temaDe, type SlugPerfil } from "@/lib/marca";
-import { acentoTarjeta } from "@/lib/acento";
 import { estiloTarjeta } from "@/lib/tarjeta-perfil";
 import { enlaceDePerfil } from "@/lib/perfil-ruta";
 import { LogoPerfil } from "@/components/ui/logo-perfil";
@@ -73,11 +72,10 @@ export function SelectorPerfilesPC({
         </p>
       )}
       <ul className="grid gap-4 lg:grid-cols-2">
-        {perfiles.map((p, i) => {
+        {perfiles.map((p) => {
           const slug = temaDe(p.slug);
           const original = marcaDe(slug);
           const m = marcas[slug] ?? { nombre: original.nombre, logo: null, acento: null };
-          const estilo = (acentoTarjeta(m.acento) ?? undefined) as React.CSSProperties | undefined;
           const banda = estiloTarjeta(slug, m.acento);
           const c = cifras[p.id] ?? null;
           const b = c?.ultimaBase ?? null;
@@ -85,9 +83,7 @@ export function SelectorPerfilesPC({
           const pendientes = p.accion.humano === null ? null : p.accion.sin_derivar + p.accion.humano;
           const ficha = (id: string) => (slug === "juridico" ? `/prospectos/${id}` : `/ficha/${id}`);
           return (
-            <li key={p.id} data-tema={slug} data-inclinar style={{ ...estilo, animationDelay: `${i * 70}ms` }} className="perfil-pc tarjeta-perfil d-tarjeta--brillo relative isolate flex flex-col overflow-hidden rounded-xl">
-              {/* Vuelta 6: luz que sigue al mouse. 10/12: banda con los colores de la marca (antes, mesh animado). */}
-              <span className="vv-luz" aria-hidden="true" />
+            <li key={p.id} data-tema={slug} className="perfil-pc tarjeta-perfil relative isolate flex flex-col overflow-hidden rounded-xl">
               <div
                 className="vv-perfil-banda perfil-banda"
                 style={{ ["--banda-a" as string]: banda.fondo, ["--banda-b" as string]: banda.fondo2, ["--banda-linea" as string]: banda.linea, ["--banda-texto" as string]: banda.texto, ["--banda-placa" as string]: banda.placa } as React.CSSProperties}
@@ -102,17 +98,17 @@ export function SelectorPerfilesPC({
                     <LogoPerfil slug={slug} src={m.logo} alt="" tamano="lg" className="perfil-pc-placa" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span title={m.nombre} className="perfil-banda__marca block truncate group-hover/banda:underline">{m.nombre}</span>
-                    <span title={p.name} className="perfil-banda__bajada block truncate">{p.name}</span>
+                    <span title={m.nombre} className="perfil-banda__marca block break-words group-hover/banda:underline">{m.nombre}</span>
+                    <span title={p.name} className="perfil-banda__bajada block break-words">{p.name}</span>
                   </span>
-                  <Icono nombre="flecha" className="h-5 w-5 shrink-0 transition-transform duration-150 ease-out group-hover/banda:translate-x-0.5 motion-reduce:transition-none motion-reduce:transform-none" />
+                  <Icono nombre="flecha" className="h-5 w-5 shrink-0 perfil-banda__flecha" />
                 </Link>
               </div>
               <div className="flex flex-1 flex-col p-4 sm:p-6">
                 {/* Marca */}
                 <div className="flex items-start gap-4">
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="flex flex-wrap gap-2">
                       {p.accion.sin_derivar > 0 && <Chip tono="urgente">{p.accion.sin_derivar === 1 ? "1 captado sin derivar" : `${p.accion.sin_derivar} captados sin derivar`}</Chip>}
                       {p.accion.humano === null ? (
                         <Chip tono="info">— esperan respuesta (no se pudo contar)</Chip>
@@ -136,7 +132,7 @@ export function SelectorPerfilesPC({
                 {/* Esta semana */}
                 <div className="mt-6">
                   <p className="d-kicker">Esta semana</p>
-                  <dl className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <dl className="perfil-pc-cifras mt-2 grid grid-cols-2 gap-2">
                     {[
                       { t: "Escribieron", clave: "escribieron", v: c?.semana.respuestas },
                       { t: "Captados", clave: "captados", v: c?.semana.captados },

@@ -56,7 +56,7 @@ export function EmbudoVista({ slug, c, antes, periodo, ver }: { slug: string; c:
         Embudo del período
       </h2>
       <ol className="pc-fila-anillos">
-        {ANILLOS.map((a, i) => {
+        {ANILLOS.map((a) => {
           const e = etapas.find((x) => x.ver === a.ver);
           if (!e) return null;
           const activa = e.ver === ver;
@@ -67,7 +67,7 @@ export function EmbudoVista({ slug, c, antes, periodo, ver }: { slug: string; c:
           return (
             <li key={e.ver} className="min-w-0">
               {/* Cada etapa es una tarjeta con el relieve del 22/11; la elegida lleva el anillo dorado. Toda la tarjeta abre sus personas. */}
-              <div className={`relative h-full rounded-xl border p-4 transition-transform duration-150 ease-out hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:transform-none [box-shadow:var(--e-sombra)] ${activa ? "border-[var(--e-aro)] bg-[var(--e-oro-suave)]" : "border-[var(--e-borde)] bg-[var(--e-superficie)]"}`}>
+              <div className={`relative h-full rounded-xl border p-4 pc-tarjeta-etapa [box-shadow:var(--e-sombra)] ${activa ? "border-[var(--e-aro-fuerte)] bg-[var(--e-oro-suave)]" : "border-[var(--e-borde)] bg-[var(--e-superficie)]"}`}>
                 <div className="pc-celda">
                   <span className="pc-etiqueta">{e.titulo}</span>
                   {sinDato ? (
@@ -75,7 +75,7 @@ export function EmbudoVista({ slug, c, antes, periodo, ver }: { slug: string; c:
                       —
                     </span>
                   ) : (
-                    <Anillo valor={valor} meta={meta} rubro={slug as SlugPerfil} tamano="medio" nombre={e.titulo} unidad="personas" mostrarMeta={a.base !== null && a.base !== undefined} retrasoMs={i * 80} />
+                    <Anillo valor={valor} meta={meta} rubro={slug as SlugPerfil} tamano="medio" nombre={e.titulo} unidad="personas" mostrarMeta={a.base !== null && a.base !== undefined} animar={false} />
                   )}
                   <span className="pc-paso">{e.paso ? `${e.paso}` : "Primer mensaje"}</span>
                   <span className="pc-contexto">{e.nota}</span>
@@ -92,12 +92,12 @@ export function EmbudoVista({ slug, c, antes, periodo, ver }: { slug: string; c:
       <VerMas cerrado="Ver más etapas" abierto="Ver menos etapas" abiertoAlInicio={["conversaron", "derivados", "ventas", "perdidos"].includes(ver)}>
         <div className="space-y-4">
       {/* 22/11: grilla bento; en el celular angosto, una etapa por renglón para que la cifra respire. */}
-      <ol className="grid grid-cols-1 gap-4 min-[400px]:grid-cols-2 md:grid-cols-4">
+      <ol className="pc-fila-anillos">
         {etapas.map((e) => {
           const v = antes ? variacion(e.valor, e.antes) : null;
           const activa = e.ver === ver;
           return (
-            <li key={e.ver} className={`relative min-w-0 rounded-xl border p-4 transition-transform duration-150 ease-out hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:transform-none [box-shadow:var(--e-sombra)] ${activa ? "border-[var(--e-aro)] bg-[var(--e-oro-suave)]" : "border-[var(--e-borde)] bg-[var(--e-superficie)]"}`}>
+            <li key={e.ver} className={`relative min-w-0 rounded-xl border p-4 pc-tarjeta-etapa [box-shadow:var(--e-sombra)] ${activa ? "border-[var(--e-aro-fuerte)] bg-[var(--e-oro-suave)]" : "border-[var(--e-borde)] bg-[var(--e-superficie)]"}`}>
               <div className="flex min-h-10 items-start justify-between gap-3">
                 <p className="min-w-0 text-sm font-medium text-[var(--e-texto-2)]">{e.titulo}</p>
                 {e.fraccion !== null ? <AnilloAvance fraccion={e.fraccion} /> : null}
@@ -121,7 +121,7 @@ export function EmbudoVista({ slug, c, antes, periodo, ver }: { slug: string; c:
           );
         })}
       </ol>
-      <p className={`relative flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border px-4 py-2 text-sm [box-shadow:var(--e-sombra)] ${ver === "perdidos" ? "border-[var(--e-aro)] bg-[var(--e-oro-suave)]" : "border-[var(--e-borde)] bg-[var(--e-superficie)]"}`}>
+      <p className={`relative flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border px-4 py-2 text-sm [box-shadow:var(--e-sombra)] ${ver === "perdidos" ? "border-[var(--e-aro-fuerte)] bg-[var(--e-oro-suave)]" : "border-[var(--e-borde)] bg-[var(--e-superficie)]"}`}>
         <span className="font-semibold tabular-nums text-[var(--e-texto)]">{n(c.perdidos)}</span>
         <span className="text-[var(--e-texto-2)]">cerrados sin avanzar (perdidos)</span>
         {/* En perdidos, subir no es bueno: el color se invierte. */}

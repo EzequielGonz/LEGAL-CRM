@@ -145,15 +145,15 @@ test("ingreso público: sin logos ni nombres de las marcas (rubros separados); p
   assert.match(SCRIPT_ENTRADA, /catch\(e\)\{document\.documentElement\.setAttribute/);
 });
 
-test("perfiles: entrada 3D de las tarjetas, una vez por sesión, se salta y con menos movimiento es un fundido", () => {
+test("perfiles: entrada simultánea de las tarjetas, una vez por sesión, sin movimiento al reducirlo", () => {
   assert.notEqual(CLAVE_ENTRADA_PERFILES, CLAVE_ENTRADA);
   assert.ok(SCRIPT_ENTRADA_PERFILES.includes(CLAVE_ENTRADA_PERFILES) && SCRIPT_ENTRADA_PERFILES.includes(ATRIBUTO_ENTRADA_PERFILES));
   const pagina = readFileSync("src/app/perfiles/page.tsx", "utf8");
   assert.match(pagina, /SCRIPT_ENTRADA_PERFILES/);
   assert.match(pagina, /<EntradaPerfiles \/>/);
   assert.match(readFileSync("src/components/perfiles/entrada-perfiles.tsx", "utf8"), /useEntradaUnaVez\(CLAVE_ENTRADA_PERFILES, ATRIBUTO_ENTRADA_PERFILES\)/);
-  assert.match(css, /html:not\(\[data-entrada-perfiles-vista\]\) ul > li\.perfil-pc \{ animation: entrada-perfil [^;]*backwards !important; \}/);
-  assert.match(css, /prefers-reduced-motion: reduce\) \{\s*html:not\(\[data-entrada-perfiles-vista\]\) ul > li\.perfil-pc \{ animation: entrada-fundido/);
+  assert.match(css, /html:not\(\[data-entrada-perfiles-vista\]\) ul > li\.perfil-pc \{ animation: entrada-perfil var\(--mv-escena\) var\(--mv-llega\) backwards !important; \}/);
+  assert.match(css, /prefers-reduced-motion: reduce\) \{\s*html:not\(\[data-entrada-perfiles-vista\]\) ul > li\.perfil-pc \{ animation: none/);
   assert.match(css, /html\[data-entrada-perfiles-vista\] ul > li\.perfil-pc \{ animation: none !important; \}/);
   // El ingreso y Perfiles comparten el mismo manejo (clic, tecla, tope de 2 s).
   assert.match(readFileSync("src/components/acceso/entrada-ingreso.tsx", "utf8"), /useEntradaUnaVez\(CLAVE_ENTRADA, ATRIBUTO_ENTRADA\)/);

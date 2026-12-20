@@ -284,22 +284,22 @@ export async function CampaignDetailView({
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)]">
-        <table className="w-full text-sm">
-          <thead className="border-b border-[var(--e-borde)] bg-[var(--e-superficie-2)] text-left text-xs font-semibold text-[var(--e-texto-2)]">
-            <tr>
-              <th scope="col" className="px-4 py-3">Nombre</th>
-              <th scope="col" className="px-4 py-3">Teléfono</th>
-              <th scope="col" className="px-4 py-3">Estado</th>
-              <th scope="col" className="px-4 py-3">Enviado</th>
-              <th scope="col" className="px-4 py-3">Abrir</th>
+        <table role="table" className="cc-destinatarios w-full text-sm">
+          <thead role="rowgroup" className="border-b border-[var(--e-borde)] bg-[var(--e-superficie-2)] text-left text-xs font-semibold text-[var(--e-texto-2)]">
+            <tr role="row">
+              <th role="columnheader" scope="col" className="px-4 py-3">Nombre</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Teléfono</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Estado</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Enviado</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Abrir</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[var(--e-borde)]">
+          <tbody role="rowgroup" className="divide-y divide-[var(--e-borde)]">
             {(recipients ?? []).map((r: any) => (
-              <tr key={r.id}>
-                <td className="px-4 py-3">{r.contacts?.full_name || "—"}</td>
-                <td className="px-4 py-3 text-[var(--e-texto-2)]">{r.contacts?.phone}</td>
-                <td className="px-4 py-3">
+              <tr role="row" key={r.id}>
+                <td role="cell" className="px-4 py-3">{r.contacts?.full_name || "—"}</td>
+                <td role="cell" className="px-4 py-3 text-[var(--e-texto-2)]">{r.contacts?.phone}</td>
+                <td role="cell" className="px-4 py-3">
                   {STATUS_LABEL[r.status] ?? r.status}
                   {r.status === "fallo" && r.error ? (
                     <span className="block text-xs text-[var(--e-error)]">
@@ -318,16 +318,16 @@ export async function CampaignDetailView({
                     </>
                   ) : null}
                 </td>
-                <td className="px-4 py-3 tabular-nums text-[var(--e-texto-2)]">{r.sent_at ? new Date(r.sent_at).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23" }) : "—"}</td>
-                <td className="px-4 py-3">
+                <td role="cell" className="px-4 py-3 tabular-nums text-[var(--e-texto-2)]"><span className="cc-destinatarios__etiqueta" aria-hidden="true">Enviado: </span>{r.sent_at ? new Date(r.sent_at).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23" }) : "—"}</td>
+                <td role="cell" className="px-4 py-3">
                   <span className="flex flex-wrap gap-2">
                     {r.contact_id && (
-                      <Link prefetch={false} href={`/ficha/${r.contact_id}?volver=${encodeURIComponent(detailPath)}`} className="rounded-lg border border-[var(--e-borde)] bg-[var(--e-superficie)] px-2 py-1 text-xs font-medium text-[var(--e-texto-2)] hover:border-[var(--e-borde)]">
+                      <Link prefetch={false} href={`/ficha/${r.contact_id}?volver=${encodeURIComponent(detailPath)}`} className="pm-boton pm-boton--secundario">
                         Ficha
                       </Link>
                     )}
                     {r.contact_id && chatDe.get(r.contact_id) && (
-                      <Link prefetch={false} href={enlaceChat(chatDe.get(r.contact_id)!)} className="rounded-lg bg-[var(--e-oro)] px-2 py-1 text-xs font-medium text-[var(--e-tinta-oro)]">
+                      <Link prefetch={false} href={enlaceChat(chatDe.get(r.contact_id)!)} className="cc-destinatarios__chat tactil inline-flex items-center underline text-[var(--e-oro-texto)]">
                         Chat
                       </Link>
                     )}
@@ -336,8 +336,8 @@ export async function CampaignDetailView({
               </tr>
             ))}
             {(recipients ?? []).length === 0 && (
-              <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-[var(--e-texto-2)]">
+              <tr role="row">
+                <td role="cell" colSpan={5} className="px-4 py-8 text-center text-[var(--e-texto-2)]">
                   {filter.key === "todos" ? "Todavía no cargaste destinatarios." : "No hay destinatarios en este estado."}
                 </td>
               </tr>

@@ -75,13 +75,13 @@ async function Etapas({ slug, rubroId, activa, filtros }: { slug: SlugPerfil; ru
     <Tarjeta relieve rubro={slug} aparecer={0} className="ct-etapas" como="section">
       <h2 className="ct-sub">El recorrido, de la base fría al cliente</h2>
       <ol className="ct-anillos">
-        {ETAPAS.map((e, i) => {
+        {ETAPAS.map((e) => {
           const n = conteos[e.clave];
           const encendida = activa === e.clave;
           return (
             <li key={e.clave}>
               <Link prefetch={false} href={enlaceContactos("/contactos", slug, filtros, { etapa: encendida ? undefined : e.clave })} aria-current={encendida ? "true" : undefined} className={`ct-anillo${encendida ? " ct-anillo--on" : ""}`} aria-label={`${e.rotulo}: ${n ?? "sin dato"}. ${encendida ? "Quitar filtro" : "Filtrar la lista"}`}>
-                <Anillo valor={n ?? 0} meta={total} rubro={slug} tamano="chico" nombre={e.rotulo} unidad="personas" mostrarMeta={false} retrasoMs={60 * i} />
+                {n == null ? <span className="ct-anillo__sin-dato" aria-hidden="true">—</span> : <Anillo valor={n} meta={total} rubro={slug} tamano="chico" nombre={e.rotulo} unidad="personas" mostrarMeta={false} animar={false} />}
                 <span className="ct-anillo__rotulo">{e.rotulo}</span>
               </Link>
             </li>

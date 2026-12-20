@@ -95,6 +95,7 @@ export function ConversationThread({
   /** Ficha compartida (la misma que en Prospectos), renderizada en el servidor. */
   ficha?: React.ReactNode;
 }) {
+  const historialInicial = useRef(new Set(initialMessages.map((m) => m.id)));
   const [messages, setMessages] = useState<ThreadMessage[]>(initialMessages as ThreadMessage[]);
   const [aiOn, setAiOn] = useState(aiEnabled);
   // 4/12: en pantallas de menos de 1280 px la ficha se abre encima del chat con un botón.
@@ -279,7 +280,7 @@ export function ConversationThread({
         </div>
 
         {/* 15/11 (accesibilidad): los mensajes nuevos se anuncian a los lectores de pantalla. */}
-        <div role="log" aria-live="polite" aria-label="Mensajes" tabIndex={0} className="cc-hilo flex-1 space-y-3 overflow-y-auto bg-[var(--e-superficie-2)] p-3 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--e-foco)] sm:p-5">
+        <div role="log" aria-live="polite" aria-label="Mensajes" tabIndex={0} className="cc-hilo flex-1 space-y-3 overflow-y-auto min-h-0 bg-[var(--e-superficie-2)] p-3 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--e-foco)] sm:p-4">
           {visibles.map((m, i) => {
             // Separador de día y cola de la burbuja solo en la primera de cada tanda (presentación).
             const previo = i > 0 ? visibles[i - 1] : null;
@@ -297,12 +298,12 @@ export function ConversationThread({
               className={`flex ${m.direction === "saliente" ? "justify-end" : "justify-start"} ${primeroDeTanda && !nuevoDia ? "cc-tanda" : ""}`}
             >
               <div
-                className={`cc-burbuja ${primeroDeTanda ? "cc-burbuja--cola" : ""} min-w-0 max-w-[85%] rounded-xl px-4 py-2 [overflow-wrap:anywhere] sm:max-w-md ${
+                className={`cc-burbuja ${historialInicial.current.has(m.id) ? "" : "cc-burbuja--nueva"} ${primeroDeTanda ? "cc-burbuja--cola" : ""} min-w-0 max-w-[85%] rounded-xl px-4 py-2 [overflow-wrap:anywhere] sm:max-w-md ${
                   m.direction === "saliente"
                     ? m.sender_type === "admin"
-                      ? "cc-burbuja--admin rounded-br-sm"
-                      : "cc-burbuja--ia rounded-br-sm"
-                    : "cc-burbuja--ent rounded-bl-sm"
+                      ? "cc-burbuja--admin"
+                      : "cc-burbuja--ia"
+                    : "cc-burbuja--ent"
                 }`}
               >
                 {m.message_type && m.message_type !== "text" && m.message_type !== "button" && (
@@ -355,7 +356,7 @@ export function ConversationThread({
           })}
           {sending && (
             <div className="flex justify-end" role="status" aria-label="Enviando mensaje">
-              <div className="cc-burbuja cc-burbuja--admin cc-escribiendo rounded-xl rounded-br-sm px-4 py-3" aria-hidden="true">
+              <div className="cc-burbuja cc-burbuja--admin cc-escribiendo rounded-xl px-4 py-3" aria-hidden="true">
                 <i /><i /><i />
               </div>
             </div>
@@ -374,7 +375,7 @@ export function ConversationThread({
             {!ventana.cerrada && visibles.length > 0 ? <AyudaChat perfil={perfilDeArea(contact.area)} id={conversationId} accion="responder" /> : null}
           </div>
           {archivo && (
-            <p className="cc-adjunto mb-2 flex items-center gap-2 text-sm text-[var(--e-texto-2)]">
+            <p className="cc-adjunto mb-2 flex flex-wrap break-all items-center gap-2 text-sm text-[var(--e-texto-2)]">
               Adjunto: {archivo.name}
               <button type="button" onClick={() => { setArchivo(null); if (fileRef.current) fileRef.current.value = ""; }} className={clasesBoton("fantasma", "sm")}>Quitar</button>
             </p>
@@ -410,7 +411,7 @@ export function ConversationThread({
           )}
           {sendError && <p role="alert" className="mb-2 text-sm font-medium text-[var(--e-error)]">{sendError}</p>}
           {sendAviso && <p role="status" className="mb-2 text-sm font-medium text-[var(--e-aviso)]">{sendAviso}</p>}
-          <div className="flex min-w-0 gap-2">
+          <div className="cc-redactar flex min-w-0 flex-wrap gap-2">
             <input
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
@@ -423,10 +424,10 @@ export function ConversationThread({
                     : "Escribir un mensaje como administrador..."
               }
               aria-label="Mensaje"
-              className="cc-campo min-w-0 flex-1 px-3 py-2 text-base"
+              className="cc-campo min-w-0 grow basis-40 px-3 py-2 text-base"
             />
             <label className="cc-adjuntar pm-boton pm-boton--icono" title="Adjuntar foto, video o PDF">
-              <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
                 <path d="m20.5 11.5-8.1 8.1a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8" />
               </svg>
               <span className="sr-only">Adjuntar foto, video o PDF</span>
