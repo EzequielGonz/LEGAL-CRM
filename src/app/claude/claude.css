@@ -35,6 +35,8 @@
   --cl-diff-menos-fondo: rgba(190, 60, 60, 0.12);
   --cl-velo: rgba(0, 0, 0, 0.55);
   --cl-codigo-fondo: #07090d;
+  /* La vista previa muestra HTML ajeno que da por hecho un lienzo blanco: no sigue el tema. */
+  --cl-vista-fondo: #fff;
   --cl-tk-kw: #dcc88e;
   --cl-tk-str: #a7c796;
   --cl-tk-num: #e3c477;
@@ -220,7 +222,7 @@ html .cl-pagina .cl-nuevo.pm-boton { padding-block: 6px; }
 .cl-nuevo .cl-ico {
   width: 28px;
   height: 28px;
-  padding: 5px;
+  padding: 4px;
   border-radius: 50%;
   background: var(--cl-acento);
   color: var(--cl-sobre-oro);
@@ -333,16 +335,17 @@ html .cl-pagina .cl-nuevo.pm-boton { padding-block: 6px; }
   color: var(--cl-aviso);
 }
 .cl-seccion-titulo {
-  margin: 20px 20px 4px;
+  margin: 24px 8px 4px;
+  padding: 0 12px;
   color: var(--cl-tenue);
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.02em;
 }
 .cl-perfil-chip {
-  width: 10px;
-  height: 10px;
-  margin: 0 5px;
+  width: 8px;
+  height: 8px;
+  margin: 0 6px 0 4px;
   flex: none;
   border-radius: 50%;
   background: var(--cl-tenue);
@@ -407,13 +410,16 @@ html .cl-pagina .cl-nuevo.pm-boton { padding-block: 6px; }
   background: var(--cl-sup2);
 }
 .cl-chats > .cl-nota {
-  padding: 0 20px;
+  margin: 0 8px;
+  padding: 0 12px;
 }
 .cl-grupos .cl-nota {
-  padding: 8px 20px;
+  margin: 0 8px;
+  padding: 8px 12px;
 }
 .cl-grupo {
-  margin: 12px 20px 4px;
+  margin: 12px 8px 4px;
+  padding: 0 12px;
   color: var(--cl-tenue);
   font-size: 12px;
   font-weight: 500;
@@ -517,7 +523,7 @@ html .cl-pagina .cl-nuevo.pm-boton { padding-block: 6px; }
 .cl-uso-barra {
   height: 4px;
   margin: 4px 0;
-  border-radius: 2px;
+  border-radius: 8px;
   background: var(--cl-sup2);
   overflow: hidden;
 }
@@ -1100,7 +1106,7 @@ html .cl-pagina .cl-nuevo.pm-boton { padding-block: 6px; }
   justify-content: center;
   width: 44px;
   height: 44px;
-  margin: -12px -10px -12px -4px;
+  margin: -12px -8px -12px -4px;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -1333,6 +1339,10 @@ html .cl-pagina .cl-nuevo.pm-boton { padding-block: 6px; }
   background: color-mix(in srgb, var(--cl-error) 12%, transparent);
   color: var(--cl-error);
 }
+.cl-banda-aviso {
+  background: color-mix(in srgb, var(--cl-aviso) 12%, transparent);
+  color: var(--cl-aviso);
+}
 .cl-ajustes {
   display: flex;
   flex-direction: column;
@@ -1363,7 +1373,7 @@ html .cl-pagina .cl-nuevo.pm-boton { padding-block: 6px; }
 }
 .ag-lista-nota {
   margin: 0;
-  padding-left: 20px;
+  padding-left: 24px;
   color: var(--cl-suave);
   font-size: 14px;
 }
@@ -1433,12 +1443,12 @@ html .cl-pagina .cl-nuevo.pm-boton { padding-block: 6px; }
 .cl-md ul,
 .cl-md ol,
 .cl-md blockquote {
-  margin: 0 0 0.85rem;
+  margin: 0 0 16px;
 }
 .cl-md h3,
 .cl-md h4,
 .cl-md h5 {
-  margin: 1.2rem 0 0.5rem;
+  margin: 24px 0 8px;
   line-height: 1.3;
 }
 .cl-md h3,
@@ -1463,34 +1473,34 @@ html .cl-pagina .cl-nuevo.pm-boton { padding-block: 6px; }
 }
 .cl-md ul,
 .cl-md ol {
-  padding-left: 1.35rem;
+  padding-left: 24px;
 }
 .cl-md li + li {
-  margin-top: 0.3rem;
+  margin-top: 4px;
 }
 .cl-md a {
   color: var(--cl-acento-2);
   text-underline-offset: 2px;
 }
 .cl-md code {
-  padding: 0.1rem 0.35rem;
+  padding: 0 4px;
   border-radius: 8px;
   background: var(--cl-sup2);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.88em;
 }
 .cl-md blockquote {
-  padding-left: 0.85rem;
+  padding-left: 12px;
   border-left: 3px solid var(--cl-borde);
   color: var(--cl-suave);
 }
 .cl-md hr {
   border: 0;
   border-top: 1px solid var(--cl-borde);
-  margin: 1.2rem 0;
+  margin: 24px 0;
 }
 .cl-codigo {
-  margin: 0 0 0.85rem;
+  margin: 0 0 16px;
   border: 1px solid var(--cl-borde);
   border-radius: 12px;
   overflow: hidden;
@@ -1500,14 +1510,14 @@ html .cl-pagina .cl-nuevo.pm-boton { padding-block: 6px; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 0.25rem 0 0.75rem;
+  padding: 0 4px 0 12px;
   font-size: 12px;
   color: var(--cl-suave);
   background: var(--cl-sup);
 }
 .cl-codigo pre {
   margin: 0;
-  padding: 0.85rem;
+  padding: 12px;
   overflow-x: auto;
 }
 .cl-codigo pre code {
@@ -1517,7 +1527,7 @@ html .cl-pagina .cl-nuevo.pm-boton { padding-block: 6px; }
 }
 .cl-tabla {
   overflow-x: auto;
-  margin: 0 0 0.85rem;
+  margin: 0 0 16px;
 }
 .cl-tabla table {
   border-collapse: collapse;
@@ -1525,7 +1535,7 @@ html .cl-pagina .cl-nuevo.pm-boton { padding-block: 6px; }
 }
 .cl-tabla th,
 .cl-tabla td {
-  padding: 0.45rem 0.7rem;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--cl-borde);
   text-align: left;
   vertical-align: top;
@@ -1540,9 +1550,9 @@ html .cl-pagina .cl-nuevo.pm-boton { padding-block: 6px; }
 }
 .cl-vista {
   width: 100%;
-  min-height: 18rem;
+  min-height: 288px;
   border: 0;
-  background: #fff;
+  background: var(--cl-vista-fondo);
 }
 .cl-tk-kw {
   color: var(--cl-tk-kw);
@@ -2041,7 +2051,7 @@ html .cl-pagina .cl-nuevo.pm-boton { padding-block: 6px; }
 .ag-gemini-form {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 .ag-gemini-campo {
   display: flex;
@@ -2137,4 +2147,49 @@ html .cl-pagina .cl-nuevo.pm-boton { padding-block: 6px; }
   .cl-accion-propuesta {
     animation: none;
   }
+}
+
+/* Avisos con un solo formato (guía §3 y §6, 20/12): marca + una línea, alto mínimo 44 px, sin depender solo del color.
+   Alcanza a las bandas y a las notas de error o de aviso con role="alert"; el texto lo sigue poniendo cada pantalla. */
+.cl-banda,
+.cl-nota.cl-error,
+.cl-nota.cl-aviso[role="alert"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  animation: cl-baja 200ms var(--cl-entra);
+}
+.cl-nota.cl-error,
+.cl-nota.cl-aviso[role="alert"] {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.cl-banda::before,
+.cl-nota.cl-error::before,
+.cl-nota.cl-aviso[role="alert"]::before {
+  content: "!";
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+/* Vacío y cargando: el texto se centra y se parte sin encimarse con el nombre más largo. */
+.cl-vacio {
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.cl-nota.cl-cargando,
+.cl-nota.cl-pensando {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
 }

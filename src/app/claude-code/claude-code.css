@@ -6,12 +6,12 @@
 
 /* Celular: una columna; el selector Charla / Cambios elige qué se ve. */
 .cc-selector {
-  margin: 0 0.75rem;
+  margin: 0 12px;
 }
 .cc-cambios {
   display: none;
   min-width: 0;
-  padding: 0.75rem;
+  padding: 12px;
   overflow-y: auto;
 }
 .cc-ver-cambios .cc-cambios {
@@ -38,7 +38,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.1rem;
+  gap: 4px;
   white-space: normal;
 }
 .cc-item-titulo {
@@ -60,11 +60,11 @@
 /* Herramientas que usó el agente en cada respuesta. */
 .cc-herr {
   list-style: none;
-  margin: 0 0 0.6rem;
-  padding: 0.5rem 0.7rem;
+  margin: 0 0 8px;
+  padding: 8px 12px;
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 4px;
   border: 1px solid var(--cl-borde);
   border-radius: 12px;
   background: var(--cl-sup);
@@ -73,16 +73,16 @@
 .cc-herr-item {
   display: flex;
   align-items: baseline;
-  gap: 0.5rem;
+  gap: 8px;
   color: var(--cl-texto);
 }
 .cc-herr-punto {
   flex: none;
-  width: 0.5rem;
-  height: 0.5rem;
+  width: 8px;
+  height: 8px;
   border-radius: 999px;
   background: var(--cl-suave);
-  transform: translateY(-0.05rem);
+  transform: translateY(-1px);
 }
 .cc-herr-ok .cc-herr-punto {
   background: var(--cl-ok);
@@ -111,7 +111,7 @@
 .cc-cambios-int {
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: 8px;
 }
 .cc-cambios-cab {
   display: flex;
@@ -126,7 +126,7 @@
 .cc-rama {
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 12px;
-  padding: 0.05rem 0.35rem;
+  padding: 2px 4px;
   border-radius: 8px;
   background: var(--cl-sup2);
   overflow-wrap: anywhere;
@@ -145,19 +145,19 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 4px;
   font-size: 14px;
 }
 .cc-verif-item {
   display: flex;
-  gap: 0.5rem;
+  gap: 8px;
   align-items: center;
   min-height: 28px;
 }
 .cc-verif-estado {
   flex: none;
-  min-width: 4.5rem;
-  padding: 0.1rem 0.4rem;
+  min-width: 72px;
+  padding: 4px 8px;
   border-radius: 8px;
   text-align: center;
   background: var(--cl-sup2);
@@ -185,7 +185,7 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 4px;
 }
 .cc-archivo {
   border: 1px solid var(--cl-borde);
@@ -198,8 +198,8 @@
   min-height: 44px;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.4rem 0.6rem;
+  gap: 8px;
+  padding: 8px 8px;
   border: 0;
   background: transparent;
   color: var(--cl-texto);
@@ -229,7 +229,7 @@
 }
 .cc-etiqueta {
   flex: none;
-  padding: 0.05rem 0.4rem;
+  padding: 2px 8px;
   border-radius: 8px;
   font-size: 12px;
   background: var(--cl-sup2);
@@ -258,16 +258,16 @@
 }
 .cc-dl {
   display: grid;
-  grid-template-columns: 2.8rem 2.8rem 1fr;
+  grid-template-columns: 44px 44px 1fr;
 }
 .cc-dl-n {
-  padding-right: 0.5rem;
+  padding-right: 8px;
   text-align: right;
   color: var(--cl-tenue);
   user-select: none;
 }
 .cc-dl-t {
-  padding-right: 1rem;
+  padding-right: 16px;
   white-space: pre;
 }
 .cc-dl-suma {
@@ -281,15 +281,15 @@
   background: var(--cl-sup2);
 }
 .cc-diff-nota {
-  padding: 0.5rem 0.6rem;
+  padding: 8px 8px;
 }
 
 /* Acciones y diálogo de publicar */
 .cc-acciones {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  padding-top: 0.6rem;
+  gap: 8px;
+  padding-top: 8px;
   border-top: 1px solid var(--cl-borde);
 }
 .cc-acciones > .cl-boton {
@@ -298,20 +298,20 @@
 .cc-confirmar {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 8px;
 }
 .cc-fila {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
+  gap: 8px;
+  margin-top: 8px;
 }
 .cc-fila > .cl-boton {
   display: inline-flex;
 }
 .cc-dialogo {
-  width: min(92vw, 30rem);
-  padding: 1.1rem;
+  width: min(92vw, 480px);
+  padding: 16px;
   border: 1px solid var(--cl-borde);
   border-radius: 12px;
   background: var(--cl-sup);
@@ -326,21 +326,21 @@
   outline-offset: 2px;
 }
 .cc-dialogo-titulo {
-  margin: 0 0 0.6rem;
+  margin: 0 0 8px;
   font-size: 18px;
 }
 .cc-dialogo-lista {
-  margin: 0.5rem 0;
-  padding-left: 1.1rem;
+  margin: 8px 0;
+  padding-left: 16px;
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 4px;
   font-size: 14px;
 }
 .cc-palabra {
   width: 100%;
   min-height: 44px;
-  margin-top: 0.4rem;
+  margin-top: 8px;
   letter-spacing: 0.08em;
 }
 
@@ -360,14 +360,14 @@
   .cc-ver-cambios .cc-cambios {
     grid-column: 2;
     grid-row: 2;
-    padding-inline: 1.5rem;
+    padding-inline: 24px;
   }
 }
 
 /* Escritorio ancho: tres columnas (sesiones · charla · cambios), como Claude Code. */
 @media (min-width: 1280px) {
   .cc {
-    grid-template-columns: 17.5rem minmax(0, 1fr) minmax(22rem, 30rem);
+    grid-template-columns: 280px minmax(0, 1fr) minmax(352px, 480px);
   }
   .cc-selector {
     display: none;
@@ -384,7 +384,7 @@
     display: block;
     grid-column: 3;
     grid-row: 1;
-    padding-inline: 0.75rem;
+    padding-inline: 12px;
     position: sticky;
     top: 0;
     height: calc(100dvh - 45px);
@@ -444,12 +444,12 @@
 }
 .cl-mas-lista {
   position: absolute;
-  top: calc(100% + 0.25rem);
+  top: calc(100% + 4px);
   right: 0;
   z-index: 50;
-  width: min(86vw, 18rem);
+  width: min(86vw, 288px);
   margin: 0;
-  padding: 0.35rem;
+  padding: 4px;
   list-style: none;
   border: 1px solid var(--cl-borde);
   border-radius: 12px;
@@ -463,9 +463,9 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 0.1rem;
+  gap: 4px;
   min-height: 44px;
-  padding: 0.45rem 0.6rem;
+  padding: 8px;
   border-radius: 8px;
   color: var(--cl-texto);
   font-size: 14px;
