@@ -4,6 +4,7 @@ import {
 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { clasificarGPU } from "@/lib/oficina/capacidad";
+import { limitarPixelRatio } from "@/lib/inicio/politica";
 import { suave } from "@/lib/oficina/ciudad";
 import { crearEscritorio, MONITOR } from "./escritorio";
 import { ACERCAMIENTO_MS, calidadReducida, encuadre, gestos, limitar } from "./recorrido";
@@ -81,7 +82,8 @@ export function montarEscena(canvas: HTMLCanvasElement, monitor: HTMLButtonEleme
   escena.background = new Color(0x0d1016);
   const camara = new PerspectiveCamera(42, 1, 0.01, 8);
   const renderer = new WebGLRenderer({ canvas, context });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, ligero ? 1.5 : 2));
+  // Tope único de la política de Inicio (1,5): más densidad gasta batería y memoria sin verse mejor.
+  renderer.setPixelRatio(limitarPixelRatio(devicePixelRatio));
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1;
   renderer.shadowMap.enabled = !ligero;
