@@ -70,7 +70,7 @@ export function papel(ctx, o) {
   sombra(ctx, 'rgba(0,0,0,.5)', 60, 30); ctx.fillStyle = tipo === 'telegrama' ? '#f1ead2' : '#f8f5ee'; ctx.fillRect(-W / 2, -H / 2, W, H); sinSombra(ctx);
   const gr = ctx.createLinearGradient(-W / 2, -H / 2, W / 2, H / 2); gr.addColorStop(0, 'rgba(255,255,255,.25)'); gr.addColorStop(1, 'rgba(120,100,70,.12)'); ctx.fillStyle = gr; ctx.fillRect(-W / 2, -H / 2, W, H);
   // encabezado
-  const cab = o.titulo || {telegrama: 'TELEGRAMA', recibo: 'RECIBO DE SUELDO', contrato: 'CONTRATO', formulario: 'FORMULARIO', folleto: 'PLAN 0 KM', cartilla: 'CARTILLA', carta: 'AVISO'}[tipo] || 'DOCUMENTO';
+  const cab = o.titulo || {telegrama: 'TELEGRAMA', recibo: 'RECIBO DE SUELDO', contrato: 'CONTRATO', formulario: 'FORMULARIO', folleto: 'FOLLETO', cartilla: 'CARTILLA', carta: 'AVISO'}[tipo] || 'DOCUMENTO';
   ctx.fillStyle = tipo === 'telegrama' ? '#2d3f7a' : sh(M.base, -.1); ctx.fillRect(-W / 2, -H / 2, W, 120);
   texto(ctx, M, cab, -W / 2 + 46, -H / 2 + 80, W - 92, 54, 800, '#fff', 1); reg(ctx, -W / 2, -H / 2, W, 120, cab, texto.px);
   // renglones con texto real (lo que dice la escena) y líneas de relleno
@@ -167,7 +167,6 @@ export function auto(ctx, o) {
 
 export function lupa(ctx, o) { ctx.save(); ctx.scale(2.6, 2.6); ctx.rotate(.3); ctx.strokeStyle = '#2b2b2b'; ctx.lineWidth = 22; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, 60); ctx.lineTo(0, 150); ctx.stroke();
   ctx.strokeStyle = o.M.acc; ctx.lineWidth = 14; ctx.beginPath(); ctx.arc(0, 0, 70, 0, 7); ctx.stroke(); ctx.fillStyle = 'rgba(220,245,255,.25)'; ctx.fill(); ctx.restore(); }
-
 export function local(ctx, o) { const {M} = o; ctx.save();
   ctx.fillStyle = '#e8dcc6'; ctx.fillRect(-380, -420, 760, 840); ctx.fillStyle = sh(M.acc, -.1); ctx.fillRect(-380, -420, 760, 110);
   for (let i = 0; i < 8; i++) { ctx.fillStyle = i % 2 ? '#f2ece0' : M.acc; ctx.beginPath(); ctx.moveTo(-380 + i * 95, -310); ctx.lineTo(-380 + (i + 1) * 95, -310); ctx.lineTo(-380 + (i + 1) * 95 + 10, -220); ctx.lineTo(-380 + i * 95 + 10, -220); ctx.fill(); }
