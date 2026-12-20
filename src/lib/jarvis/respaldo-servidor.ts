@@ -6,7 +6,7 @@
 import { chequearTopeClaude } from "@/lib/presupuesto/servidor";
 import { hayClaveClaude, listarModelosClaude } from "@/lib/claude/cliente";
 import type { MotorClaude } from "@/lib/ia/motor";
-import { avisoRespaldo, causaDeRespaldo, decidirRespaldo, elegirModeloBarato, etiquetaUsoRespaldo, type CausaRespaldo } from "./respaldo";
+import { avisoRespaldo, avisoRespaldoFrenado, causaDeRespaldo, decidirRespaldo, elegirModeloBarato, etiquetaUsoRespaldo, type CausaRespaldo } from "./respaldo";
 
 export type ClaudeBarato = { ok: true; claude: MotorClaude; avisoTope: string | null } | { ok: false; motivo: string };
 
@@ -25,7 +25,7 @@ export async function resolverClaudeBarato(): Promise<ClaudeBarato> {
   }
 }
 
-export type RespaldoListo = { usar: true; causa: CausaRespaldo; claude: MotorClaude; aviso: string; etiqueta: string } | { usar: false; motivo: string };
+export type RespaldoListo = { usar: true; causa: CausaRespaldo; claude: MotorClaude; aviso: string; etiqueta: string } | { usar: false; motivo: string; aviso: string | null };
 
 /**
  * Prepara el Claude de respaldo cuando Gemini falló (`err`) o está frenado por falta de crédito (`causa` directa).
@@ -36,9 +36,11 @@ export async function prepararRespaldo(o: { err?: unknown; causa?: CausaRespaldo
   const causa = o.causa ?? causaDeRespaldo(o.err);
   const hayClave = hayClaveClaude();
   const tope = causa && hayClave && !o.yaEsClaude ? await chequearTopeClaude() : null;
-  const d = decidirRespaldo({ causa, yaEsClaude: o.yaEsClaude, hayClave, tope: tope ? { bloquea: tope.bloquea, motivo: tope.motivo } : null, hayGuardado: o.hayGuardado, restanteMs: o.restanteMs });
-  if (!d.usar) return d;
+  const entrada = { causa, yaEsClaude: o.yaEsClaude, hayClave, tope: tope ? { bloquea: tope.bloquea, motivo: tope.motivo } : null, hayGuardado: o.hayGuardado, restanteMs: o.restanteMs };
+  const d = decidirRespaldo(entrada);
+  // Con el tope de Claude alcanzado no se gasta: la ruta sigue con su error de siempre y suma este aviso.
+  if (!d.usar) return { ...d, aviso: avisoRespaldoFrenado(entrada) };
   const b = await resolverClaudeBarato();
-  if (!b.ok) return { usar: false, motivo: b.motivo };
+  if (!b.ok) return { usar: false, motivo: b.motivo, aviso: null };
   return { usar: true, causa: d.causa, claude: b.claude, aviso: avisoRespaldo(d.causa), etiqueta: etiquetaUsoRespaldo(d.causa) };
 }

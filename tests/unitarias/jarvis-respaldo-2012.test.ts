@@ -4,7 +4,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { avisoRespaldo, causaDeRespaldo, decidirRespaldo, elegirModeloBarato, esTareaSencilla, etiquetaUsoRespaldo, leerPedidoBarato, valorGalletaBarato, type EntradaRespaldo } from "@/lib/jarvis/respaldo";
+import { avisoRespaldo, avisoRespaldoFrenado, causaDeRespaldo, decidirRespaldo, elegirModeloBarato, esTareaSencilla, etiquetaUsoRespaldo, leerPedidoBarato, valorGalletaBarato, type EntradaRespaldo } from "@/lib/jarvis/respaldo";
 import { normalizarModelos } from "@/lib/claude/modelos";
 
 test("causaDeRespaldo: 402, 429, 5xx y tiempo agotado sí; un 400 común no", () => {
@@ -74,4 +74,15 @@ test("leerPedidoBarato: apagado por defecto; el cuerpo manda sobre la galleta", 
   assert.equal(leerPedidoBarato({ barato: "si" }, null), false);
   assert.equal(valorGalletaBarato(true), "1");
   assert.equal(valorGalletaBarato(false), "0");
+});
+
+test("avisoRespaldoFrenado: con el tope de Claude alcanzado lo dice claro; en otros casos, nada", () => {
+  const motivo = "El gasto del mes (US$ 125,00) llegó al presupuesto de US$ 120,00.";
+  const a = avisoRespaldoFrenado({ ...base, tope: { bloquea: true, motivo } });
+  assert.ok(a && a.includes(motivo) && /no gastar por encima de su tope/.test(a));
+  assert.match(avisoRespaldoFrenado({ ...base, tope: { bloquea: true, motivo: "" } }) ?? "", /tope del mes/);
+  assert.equal(avisoRespaldoFrenado(base), null);
+  assert.equal(avisoRespaldoFrenado({ ...base, causa: null, tope: { bloquea: true, motivo } }), null);
+  assert.equal(avisoRespaldoFrenado({ ...base, hayClave: false, tope: { bloquea: true, motivo } }), null);
+  assert.equal(avisoRespaldoFrenado({ ...base, yaEsClaude: true, tope: { bloquea: true, motivo } }), null);
 });

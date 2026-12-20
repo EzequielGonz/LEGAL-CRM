@@ -55,6 +55,16 @@ export function decidirRespaldo(e: EntradaRespaldo): DecisionRespaldo {
   return { usar: true, causa: e.causa };
 }
 
+/**
+ * 20/12 (revisión): si el respaldo no corrió porque el tope de Claude está alcanzado (o no se pudo medir), la
+ * respuesta lo dice en vez de quedar solo el error de Gemini. Null en cualquier otro caso. Pura.
+ */
+export function avisoRespaldoFrenado(e: EntradaRespaldo): string | null {
+  if (!e.causa || e.yaEsClaude || !e.hayClave || !e.tope?.bloquea) return null;
+  const motivo = e.tope.motivo.trim() || "su tope del mes está alcanzado.";
+  return `Claude de respaldo no se usó, para no gastar por encima de su tope: ${motivo}`;
+}
+
 const TEXTO_CAUSA: Record<CausaRespaldo, string> = {
   sin_credito: "Gemini no tiene crédito",
   limite: "Gemini estaba saturado",
