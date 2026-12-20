@@ -15,16 +15,16 @@ export function HorarioAtencion() {
   ];
   return (
     <div className="rounded-xl border border-gold-500/25 bg-gold-500/5 p-4">
-      <p className="text-sm font-semibold text-slate-950">Horario de atención · todos los perfiles</p>
+      <p className="text-sm font-semibold text-[var(--e-texto)]">Horario de atención · todos los perfiles</p>
       <ul className="mt-3 grid gap-3 sm:grid-cols-2">
         {filas.map((f) => (
           <li key={f.titulo} className="flex gap-3">
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-white text-gold-700 shadow-sm">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[var(--e-superficie)] text-[var(--e-oro-texto)] [box-shadow:var(--e-sombra)]">
               <Icono nombre={f.icono} className="h-4 w-4" />
             </span>
             <span className="min-w-0">
-              <span className="block text-sm font-medium text-slate-900">{f.titulo}</span>
-              <span className="block text-xs leading-relaxed text-slate-600">{f.texto}</span>
+              <span className="block text-sm font-medium text-[var(--e-texto)]">{f.titulo}</span>
+              <span className="block text-xs leading-relaxed text-[var(--e-texto-2)]">{f.texto}</span>
             </span>
           </li>
         ))}

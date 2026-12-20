@@ -42,12 +42,12 @@ export function NotificationPhonesForm({ phones }: { phones: NotificationPhone[]
 
   return (
     <div>
-      <ul className="mb-2 divide-y divide-slate-100">
+      <ul className="mb-2 divide-y divide-[var(--e-borde)]">
         {phones.map((p) => (
           <li key={p.id} className="flex items-center justify-between py-2 text-sm">
-            <span className="text-slate-700">
+            <span className="text-[var(--e-texto-2)]">
               {p.phone}
-              {p.label && <span className="ml-2 text-xs text-slate-400">({p.label})</span>}
+              {p.label && <span className="ml-2 text-xs text-[var(--e-texto-3)]">({p.label})</span>}
             </span>
             <button type="button"
               onClick={() => handleDelete(p.id)}
@@ -59,7 +59,7 @@ export function NotificationPhonesForm({ phones }: { phones: NotificationPhone[]
           </li>
         ))}
         {phones.length === 0 && (
-          <li className="py-2 text-sm text-slate-400">Sin números adicionales cargados.</li>
+          <li className="py-2 text-sm text-[var(--e-texto-3)]">Sin números adicionales cargados.</li>
         )}
       </ul>
 
@@ -68,8 +68,8 @@ export function NotificationPhonesForm({ phones }: { phones: NotificationPhone[]
           + Agregar número
         </button>
       ) : (
-        <form onSubmit={handleAdd} className="mt-2 space-y-2 rounded-lg border border-slate-200 p-3">
-          <label className="block text-sm font-medium text-slate-700">
+        <form onSubmit={handleAdd} className="mt-2 space-y-2 rounded-lg border border-[var(--e-borde)] p-3">
+          <label className="block text-sm font-medium text-[var(--e-texto-2)]">
             Teléfono, con código de país
             <input
               required
@@ -77,16 +77,16 @@ export function NotificationPhonesForm({ phones }: { phones: NotificationPhone[]
               placeholder="5491139435473"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+              className="mt-1 w-full rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm focus-gold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"
             />
           </label>
-          <label className="block text-sm font-medium text-slate-700">
+          <label className="block text-sm font-medium text-[var(--e-texto-2)]">
             Etiqueta (opcional)
             <input
               placeholder="Ej.: Responsable"
               value={label}
               onChange={(e) => setLabel(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+              className="mt-1 w-full rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm focus-gold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"
             />
           </label>
           <div className="flex gap-2">

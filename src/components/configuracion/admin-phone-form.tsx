@@ -27,7 +27,7 @@ export function AdminPhoneForm({ initialPhone }: { initialPhone: string | null }
 
   return (
     <div>
-      <label htmlFor="telefono-administrador" className="mb-1 block text-sm font-medium text-slate-700">
+      <label htmlFor="telefono-administrador" className="mb-1 block text-sm font-medium text-[var(--e-texto-2)]">
         Teléfono del administrador (recibe la notificación de WhatsApp al cerrar/agendar)
       </label>
       <div className="flex flex-wrap gap-2">
@@ -37,13 +37,13 @@ export function AdminPhoneForm({ initialPhone }: { initialPhone: string | null }
           value={phone}
           onChange={(e) => setPhone(e.target.value)}
           placeholder="5491122223333"
-          className="w-full max-w-64 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+          className="w-full max-w-64 rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm focus-gold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"
         />
         <button type="button" onClick={save} disabled={saving} aria-busy={saving} className={clasesBoton("secundario")}>
           {saving ? "Guardando…" : "Guardar teléfono"}
         </button>
       </div>
-      <p role="status" className={`mt-1 text-sm ${resultado?.ok === false ? "font-medium text-red-700" : "text-green-700"}`}>
+      <p role="status" className={`mt-1 text-sm ${resultado?.ok === false ? "font-medium text-[var(--e-error)]" : "text-green-700"}`}>
         {resultado?.texto ?? ""}
       </p>
     </div>

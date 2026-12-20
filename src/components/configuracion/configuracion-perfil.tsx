@@ -39,8 +39,8 @@ export async function ConfiguracionPerfil({ slug }: { slug: Exclude<SlugPerfil, 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold text-slate-950">Configuración</h1>
-        <p className="mt-1 text-sm text-slate-600">Tocá un grupo para abrirlo. Primero, los ajustes de este perfil; al final, los que valen para los cuatro.</p>
+        <h1>Configuración</h1>
+        <p className="mt-1 text-sm text-[var(--e-texto-2)]">Tocá un grupo para abrirlo. Primero, los ajustes de este perfil; al final, los que valen para los cuatro.</p>
       </div>
 
       <NavegacionAjustes grupos={grupos} />
@@ -64,18 +64,18 @@ export async function ConfiguracionPerfil({ slug }: { slug: Exclude<SlugPerfil, 
           palabras="whatsapp conexión"
           descripcion={DESCRIPCION_CANALES}
         >
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-[var(--e-borde)]">
             {(channels ?? []).map((c) => (
               <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <AreaBadge area={c.area} />
-                  <span className="text-slate-800 [overflow-wrap:anywhere]">{c.label}</span>
-                  {c.phone_number && <span className="text-sm text-slate-600">({c.phone_number})</span>}
+                  <span className="text-[var(--e-texto)] [overflow-wrap:anywhere]">{c.label}</span>
+                  {c.phone_number && <span className="text-sm text-[var(--e-texto-2)]">({c.phone_number})</span>}
                 </div>
                 <EtiquetaEstadoCanal estado={c.estado} />
               </li>
             ))}
-            {(channels ?? []).length === 0 && <li className="py-2 text-sm text-slate-600">Sin canales cargados.</li>}
+            {(channels ?? []).length === 0 && <li className="py-2 text-sm text-[var(--e-texto-2)]">Sin canales cargados.</li>}
           </ul>
         </SeccionAjustes>
         <SeccionAjustes id="plantillas" titulo="Plantillas de WhatsApp" alcance="perfil" palabras="meta mensajes aprobadas">
@@ -88,7 +88,7 @@ export async function ConfiguracionPerfil({ slug }: { slug: Exclude<SlugPerfil, 
           <HorarioAtencion />
         </SeccionAjustes>
         <SeccionAjustes id="agenda-enlaces" titulo="Citas y disponibilidad" alcance="perfil" palabras="citas turnos horarios feriados excepciones">
-          <p className="text-sm text-slate-700">
+          <p className="text-sm text-[var(--e-texto-2)]">
             Las citas de este perfil están en <Link prefetch={false} href={`/panel/${slug}/agenda`} className="font-medium underline">Contactos › Citas</Link>. Los feriados y excepciones del horario valen para los cuatro perfiles y se cargan acá abajo.
           </p>
         </SeccionAjustes>
@@ -99,13 +99,13 @@ export async function ConfiguracionPerfil({ slug }: { slug: Exclude<SlugPerfil, 
 
       <GrupoAjustes id="agentes" titulo="Bot de este perfil" resumen="En Bot IA" soloAvanzado>
         <SeccionAjustes id="agentes-config" titulo="Dónde se configura el bot" alcance="perfil" palabras="modelo versión prompt evaluación entrenamiento agente">
-          <p className="text-sm text-slate-700">
+          <p className="text-sm text-[var(--e-texto-2)]">
             La configuración del bot de este perfil está en <Link prefetch={false} href={`/panel/${slug}/agentes`} className="font-medium underline">Bot IA</Link>. No se cambia desde acá.
           </p>
         </SeccionAjustes>
       </GrupoAjustes>
 
-      <p className="col-span-full rounded-xl border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-700">
+      <p className="col-span-full rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie-2)] px-4 py-3 text-sm text-[var(--e-texto-2)]">
         Los grupos que siguen valen para <strong>los cuatro perfiles</strong>: lo que cambies acá cambia en todos.
       </p>
       <GruposAjustesGenerales d={generales} hrefRetenidos={`/salud?perfil=${slug}#fallas`} />
