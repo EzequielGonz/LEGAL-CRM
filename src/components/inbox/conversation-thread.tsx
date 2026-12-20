@@ -344,7 +344,7 @@ export function ConversationThread({
                     : ""}
                 </p>
                 {m.direction === "saliente" && m.delivery_status === "fallido" && (
-                  <p role="alert" className="mt-2 rounded-lg border border-[var(--e-error)] bg-[var(--e-superficie)] px-3 py-2 text-xs text-[var(--e-texto)]">
+                  <p className="mt-2 rounded-lg border border-[var(--e-error)] bg-[var(--e-superficie)] px-3 py-2 text-xs text-[var(--e-texto)]">
                     <strong className="font-semibold text-[var(--e-error)]">{lineaError(m.delivery_error)}.</strong> {explicarError(m.delivery_error).porque}
                   </p>
                 )}

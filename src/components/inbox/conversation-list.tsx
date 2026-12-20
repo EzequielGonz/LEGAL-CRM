@@ -344,7 +344,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
         {!loading && !fallo && items.length === 0 && (
           <div className="p-6 text-sm text-[var(--e-texto-2)]">
             <p className="text-base font-semibold text-[var(--e-texto)]">No hay conversaciones con estos filtros</p>
-            <p className="mt-1">Probá con «Todas» o sacá algún filtro para ver más chats.</p>
+            <p className="mt-1">{atencion !== "todas" ? "Probá con «Todas» o sacá algún filtro para ver más chats." : "Sacá algún filtro o cambiá la búsqueda para ver más chats."}</p>
             {atencion !== "todas" ? (
               <button type="button" onClick={() => setFilter("atencion", "todas")} className="pm-boton cc-chico mt-3">
                 Ver todas
