@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { contraste, mezclar } from "@/lib/premium/contraste";
+import { seccionCss } from "./apoyo-hoja-panel";
 
-const css = readFileSync("src/app/retoque.css", "utf8");
+const css = seccionCss("retoque");
 const panel = ":is(.marco-panel, .sala-perfil, .cl-pagina)";
 function colores(selector: string): Record<string, string> {
   const bloque = css.split(selector + " {")[1]?.split("}")[0];

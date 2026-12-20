@@ -5,8 +5,8 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { leerRgb, pasaAA, razonContraste, type Rgb } from "@/lib/diseno/contraste";
+import { seccionCss } from "./apoyo-hoja-panel";
 
 const TARJETA_OSCURA: Rgb = [18, 18, 25];
 const FONDO_OSCURO: Rgb = [8, 8, 11];
@@ -32,7 +32,7 @@ test("la razón de contraste coincide con WCAG", () => {
 });
 
 test("acento como texto en oscuro: AA sobre la tarjeta y el fondo, en los cuatro perfiles", () => {
-  const css = readFileSync("src/app/tema-premium.css", "utf8");
+  const css = seccionCss("tema-premium");
   for (const p of PERFILES) {
     const c = paso(css, `html[data-modo="oscuro"] [data-tema="${p}"]`, 700);
     assert.ok(pasaAA(c, TARJETA_OSCURA), `${p}: ${razonContraste(c, TARJETA_OSCURA).toFixed(2)}:1 sobre la tarjeta`);
@@ -41,7 +41,7 @@ test("acento como texto en oscuro: AA sobre la tarjeta y el fondo, en los cuatro
 });
 
 test("acento como texto en claro: AA sobre blanco, en los cuatro perfiles", () => {
-  const css = readFileSync("src/app/renovacion.css", "utf8");
+  const css = seccionCss("renovacion");
   for (const p of PERFILES) {
     const c = paso(css, `[data-tema="${p}"] {`.replace('[data-tema="juridico"] {', ':root, [data-tema="juridico"] {'), 700);
     assert.ok(pasaAA(c, BLANCO), `${p}: ${razonContraste(c, BLANCO).toFixed(2)}:1 sobre blanco`);

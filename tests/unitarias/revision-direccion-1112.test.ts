@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { esTablaFaltante } from "../../src/lib/base/falta-tabla";
 import { RUTA_OFICINA, textoTrasAprobar } from "../../src/lib/jarvis/pedido-codigo";
 import { accionesDePaleta } from "../../src/lib/paleta-busqueda";
+import { seccionCss } from "./apoyo-hoja-panel";
 
 const leer = (p: string) => readFileSync(p, "utf8");
 
@@ -60,7 +61,7 @@ test("salud: la alerta de IA no lee ni muestra nombres de prospectos", () => {
 test("modo claro: sin cajas pastel en la Bandeja y el retoque las tapa en todo el panel", () => {
   const bandeja = leer("src/components/bandeja/bandeja-claude.tsx");
   assert.doesNotMatch(bandeja, /\bbg-(violet|amber|purple|pink|rose|yellow)-50\b/);
-  const retoque = leer("src/app/retoque.css");
+  const retoque = seccionCss("retoque");
   assert.match(retoque, /html\[data-modo="claro"\] :is\(\.bg-violet-50/);
   assert.match(retoque, /html\[data-modo="claro"\] :is\(\.bg-amber-50/);
 });

@@ -20,11 +20,12 @@ import {
   modoEntrada,
   variablesEntrada,
 } from "../../src/lib/entrada";
+import { seccionCss } from "./apoyo-hoja-panel";
 
 // 10/12 · retoque visual (plan C): pruebas del retoque, sin pantalla.
 
 const rgb = (t: string) => "#" + t.trim().split(/\s+/).map((n) => Number(n).toString(16).padStart(2, "0")).join("");
-const css = readFileSync("src/app/retoque.css", "utf8");
+const css = seccionCss("retoque");
 
 test("cajas sin pastel: los tokens --vv-* son tonos profundos y la letra clara da AA (≥ 7:1)", () => {
   const raiz = css.slice(css.indexOf(":root {"), css.indexOf("}", css.indexOf(":root {")));
@@ -127,8 +128,8 @@ test("entrada 3D: saltada o ya vista, también se corta lo de adentro de la tarj
   // Lo que responde a la persona no se corta.
   assert.doesNotMatch(regla, /pin-sacudida|vv-saliendo|pin-spinner/);
   // Las piezas cortadas son las que animan motion.css y vivo.css al entrar.
-  const motion = readFileSync("src/app/motion.css", "utf8");
-  const vivo = readFileSync("src/app/vivo.css", "utf8");
+  const motion = seccionCss("motion");
+  const vivo = seccionCss("vivo");
   assert.match(motion, /\.pin-tarjeta > div > :nth-child\(2\) \{ animation:/);
   assert.match(vivo, /\.vv-trazo rect \{ animation:/);
 });
@@ -178,7 +179,7 @@ test("tipografía: solo dos familias cargadas con next/font (Inter Tight y Playf
   for (const f of ["src/app/layout.tsx", "src/app/cerebro/page.tsx", "src/app/oficina/page.tsx"]) {
     assert.doesNotMatch(readFileSync(f, "utf8"), /JetBrains_Mono|Instrument_Serif|Space_Grotesk|Fraunces/, f);
   }
-  assert.match(layout, /import "\.\/retoque\.css";/);
+  assert.match(layout, /import "\.\/panel-base\.css";/); // 20/12: una sola hoja global (el retoque es su sección 12)
   const tw = readFileSync("tailwind.config.ts", "utf8");
   assert.match(tw, /serif: \["var\(--font-serif\)"/);
   assert.match(tw, /sans: \["var\(--font-sans\)"/);
