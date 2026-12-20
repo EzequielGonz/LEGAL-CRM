@@ -22,12 +22,12 @@
 .rp-boton--principal:disabled { opacity: 0.55; cursor: not-allowed; filter: none; }
 .rp-boton--secundario,
 .rp-boton--ficha {
-  border: 1px solid var(--d-linea-fuerte);
-  background: rgb(var(--d-tarjeta));
-  color: var(--d-texto);
+  border: 1px solid var(--e-control, var(--d-linea-fuerte));
+  background: var(--e-superficie, rgb(var(--d-tarjeta)));
+  color: var(--e-texto, var(--d-texto));
 }
 .rp-boton--secundario:hover,
-.rp-boton--ficha:hover { background: rgb(var(--d-tarjeta-2)); }
+.rp-boton--ficha:hover { background: var(--e-superficie-2, rgb(var(--d-tarjeta-2))); }
 
 .rp-hecho { margin-top: 0.375rem; font-size: 0.875rem; color: var(--d-texto-2); }
 

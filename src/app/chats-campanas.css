@@ -236,7 +236,7 @@ html[data-modo="oscuro"] .cc {
   display: flex;
   gap: 12px;
   padding: 12px 16px;
-  border-bottom: 1px solid var(--d-linea);
+  border-bottom: 1px solid var(--e-borde, var(--d-linea));
   border-left: 3px solid transparent;
   transition: background-color 150ms ease-out, border-color 150ms ease-out;
   /* 11/12 · revisión Emil #10: la entrada de la fila (170 ms, sin cascada, solo en la primera carga
@@ -253,8 +253,7 @@ html[data-modo="oscuro"] .cc {
 /* ------------------------------------------------- burbujas de vidrio */
 .cc-burbuja {
   position: relative;
-  border: 1px solid var(--d-linea);
-  box-shadow: var(--cc-brillo), 0 1px 1px rgb(0 0 0 / 0.1), 0 10px 22px -12px rgb(0 0 0 / 0.35);
+  border: 1px solid var(--e-borde, var(--d-linea));
   font-size: 1rem;
   line-height: 1.5;
 }
@@ -392,7 +391,7 @@ a.cc-metricas__item:focus-visible { outline: 2px solid var(--e-aro-fuerte, var(-
 
 /* Separador de día */
 .cc-dia { display: flex; align-items: center; gap: 12px; color: var(--e-texto-2, var(--d-texto-2)); }
-.cc-dia::before, .cc-dia::after { content: ""; flex: 1; height: 1px; background: var(--d-linea); }
+.cc-dia::before, .cc-dia::after { content: ""; flex: 1; height: 1px; background: var(--e-borde, var(--d-linea)); }
 .cc-dia > span {
   padding: 4px 12px;
   border: 1px solid var(--e-borde, var(--d-linea));
@@ -448,7 +447,7 @@ a.cc-metricas__item:focus-visible { outline: 2px solid var(--e-aro-fuerte, var(-
 
 /* «Escribiendo» / enviando: tres puntos que suben y bajan (transform + opacity) */
 .cc-escribiendo { display: inline-flex; align-items: center; gap: 5px; min-height: 22px; }
-.cc-escribiendo i { width: 7px; height: 7px; border-radius: 50%; background: var(--d-texto-2); opacity: 0.55; }
+.cc-escribiendo i { width: 7px; height: 7px; border-radius: 50%; background: var(--e-texto-2, var(--d-texto-2)); opacity: 0.55; }
 @keyframes cc-punto { 0%, 60%, 100% { transform: none; opacity: 0.4; } 30% { transform: translateY(-4px); opacity: 1; } }
 @media (prefers-reduced-motion: no-preference) {
   .cc-escribiendo i { animation: cc-punto 1.2s ease-in-out infinite; }
@@ -494,7 +493,7 @@ a.cc-metricas__item:focus-visible { outline: 2px solid var(--e-aro-fuerte, var(-
   border: 1px solid var(--e-borde, var(--d-linea));
   border-radius: 999px;
   background: var(--e-superficie-2, rgb(var(--d-tarjeta-2)));
-  color: var(--d-texto);
+  color: var(--e-texto, var(--d-texto));
   font-weight: 500;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -525,3 +524,11 @@ a.cc-metricas__item:focus-visible { outline: 2px solid var(--e-aro-fuerte, var(-
 @media (min-width: 1280px) {
   html .marco-panel .pm-boton.cc-ver-ficha { display: none; }
 }
+
+/* 20/12 · ola 1 (orden 34): «cargando» de la lista. Filas fijas con el mismo alto que las reales (sin saltos al llegar
+   los datos) y sin animación: el estado se anuncia por role="status". */
+.cc-esqueleto { display: flex; flex-direction: column; }
+.cc-esqueleto__fila { display: flex; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--e-borde, var(--d-linea)); }
+.cc-esqueleto__avatar { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--e-superficie-3, rgb(var(--d-tarjeta-2))); }
+.cc-esqueleto__lineas { display: flex; flex: 1; flex-direction: column; gap: 10px; padding-top: 4px; min-width: 0; }
+.cc-esqueleto__linea { display: block; height: 12px; border-radius: 6px; background: var(--e-superficie-3, rgb(var(--d-tarjeta-2))); }

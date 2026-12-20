@@ -352,7 +352,19 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
             ) : null}
           </div>
         )}
-        {loading && <p role="status" className="p-4 text-sm text-[var(--e-texto-2)]">Cargando…</p>}
+        {loading && (
+          <div role="status" aria-label="Cargando conversaciones" className="cc-esqueleto">
+            {[0, 1, 2, 3].map((n) => (
+              <div key={n} aria-hidden="true" className="cc-esqueleto__fila">
+                <span className="cc-esqueleto__avatar" />
+                <span className="cc-esqueleto__lineas">
+                  <span className="cc-esqueleto__linea" style={{ width: "55%" }} />
+                  <span className="cc-esqueleto__linea" style={{ width: "85%" }} />
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="flex items-center justify-between border-t border-[var(--e-borde)] px-3 py-1 text-xs text-[var(--e-texto-2)]">
