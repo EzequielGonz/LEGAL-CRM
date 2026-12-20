@@ -88,10 +88,11 @@ export async function leerDatosDecisiones(opciones: { codigoAnterior: boolean },
       return { hayClave, medido: r.medido, estado: r.estado, mesUsd: r.mesUsd, mensualUsd: r.mensualUsd };
     }),
     seguro(async () => {
-      const { data, error } = await s.from("wasender_lineas").select("id, nombre, rubro_id, estado").is("archivada_at", null).limit(200);
+      const { data, error } = await s.from("wasender_lineas").select("id, nombre, rubro_id, estado, habilitada").is("archivada_at", null).limit(200);
       if (error) throw new Error(error.message);
-      return ((data ?? []) as { id: string; nombre: string | null; rubro_id: string; estado: string | null }[])
-        .filter((l) => SLUG_POR_RUBRO[l.rubro_id])
+      return ((data ?? []) as { id: string; nombre: string | null; rubro_id: string; estado: string | null; habilitada: boolean | null }[])
+        // Revisión ola 1: una línea que el dueño desconectó a mano (queda «disconnected» y apagada) no es un pendiente suyo.
+        .filter((l) => SLUG_POR_RUBRO[l.rubro_id] && !(l.estado === "disconnected" && l.habilitada === false))
         .map((l) => ({ perfil: SLUG_POR_RUBRO[l.rubro_id], id: String(l.id), nombre: (l.nombre ?? "sin nombre").slice(0, 60), estado: l.estado }));
     }),
     seguro(async () => {
@@ -105,7 +106,8 @@ export async function leerDatosDecisiones(opciones: { codigoAnterior: boolean },
       if (error) throw new Error(error.message);
       const out: Partial<Record<SlugDecision, { cantidad: number; ultima: string | null }>> = {};
       for (const f of (data ?? []) as { rubro_id: string | null; created_at: string }[]) {
-        const slug = f.rubro_id ? SLUG_POR_RUBRO[f.rubro_id] : "juridico";
+        // Revisión ola 1: cada rubro separado; una incidencia sin rubro no se atribuye a Jurídico.
+        const slug = f.rubro_id ? SLUG_POR_RUBRO[f.rubro_id] : null;
         if (!slug) continue;
         const prev = out[slug];
         out[slug] = { cantidad: (prev?.cantidad ?? 0) + 1, ultima: prev?.ultima ?? f.created_at };
@@ -116,7 +118,9 @@ export async function leerDatosDecisiones(opciones: { codigoAnterior: boolean },
       const { data, error } = await s
         .from("campaign_contacts")
         .select("send_started_at, campaigns!inner(area)")
-        .eq("status", "fallo")
+        // Revisión ola 1: un 131042 es un problema de la cuenta, no del contacto. El panel lo deja en «revisar»
+        // (al enviar, errores.ts; y al llegar el estado de Meta, delivery-status.ts), casi nunca en «fallo».
+        .in("status", ["fallo", "revisar"])
         .ilike("error", "%131042%")
         .gte("send_started_at", hace7d)
         .order("send_started_at", { ascending: false })

@@ -208,8 +208,9 @@ export function detectarDecisiones(d: DatosDecisiones): AsuntoDetectado[] {
       gravedad: "revisar",
       titulo: `${NOMBRE_PERFIL[l.perfil]}: la línea de Wasender «${l.nombre}» está desconectada`,
       detalle: "Por esa línea no salen los segundos intentos ni las campañas de Wasender.",
-      donde: "Se reconecta escaneando el QR desde Configuración › Líneas › Wasender.",
-      href: l.perfil === "juridico" ? "/configuracion" : `/panel/${l.perfil}/configuracion`,
+      donde: "Se reconecta escaneando el QR desde la pantalla Wasender de este perfil.",
+      // Revisión ola 1: Configuración no tiene las líneas de Wasender; se reconectan en /wasender (igual que Salud).
+      href: `/wasender?perfil=${l.perfil}`,
       si: "Ya la reconecté",
       no: "Dejarla desconectada",
       firma: (l.estado ?? "sin_estado").toLowerCase(),

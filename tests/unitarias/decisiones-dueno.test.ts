@@ -226,3 +226,19 @@ test("ruta y pantallas: la ruta pide sesión; la columna va en Perfiles y en el 
   const lista = readFileSync("src/components/decisiones/lista-decisiones.tsx", "utf8");
   assert.doesNotMatch(lista, /type="password"|<input/);
 });
+
+/* ───────────── Revisión ola 1 (revisor adversarial) ───────────── */
+
+test("revisión ola 1: la línea de Wasender se reconecta en /wasender de su perfil, no en Configuración", () => {
+  const [a] = detectarDecisiones(datos({ wasender: [{ perfil: "coberturas_medicas", id: "z9", nombre: "Cob", estado: "need_scan" }] }));
+  assert.equal(a.href, "/wasender?perfil=coberturas_medicas");
+});
+
+test("revisión ola 1: el servidor lee los 131042 en «revisar» (donde los deja el panel), sin mezclar rubros ni alarmar por líneas apagadas a mano", () => {
+  const srv = readFileSync("src/lib/decisiones/servidor.ts", "utf8");
+  assert.match(srv, /\.in\("status", \["fallo", "revisar"\]\)/);
+  assert.doesNotMatch(srv, /SLUG_POR_RUBRO\[f\.rubro_id\] : "juridico"/);
+  assert.match(srv, /l\.estado === "disconnected" && l\.habilitada === false/);
+  const sql = readFileSync("supabase/migrations/0718_decisiones_dueno.sql", "utf8");
+  assert.equal((sql.match(/tgrelid = 'public\.decisiones_dueno'::regclass/g) ?? []).length, 2);
+});

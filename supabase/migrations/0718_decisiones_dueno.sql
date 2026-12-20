@@ -84,12 +84,16 @@ begin
 end $function$;
 revoke all on function public.decisiones_dueno_historial() from public, anon, authenticated;
 
+-- Revisión ola 1: la comprobación mira el disparador de ESTA tabla. Si se revirtió (renombrada a
+-- decisiones_dueno_archivada, que se queda con su disparador) y se vuelve a crear, la nueva también lo lleva.
 do $$ begin
-  if not exists (select 1 from pg_trigger where tgname = 'decisiones_dueno_historial') then
+  if not exists (select 1 from pg_trigger where tgname = 'decisiones_dueno_historial'
+                 and tgrelid = 'public.decisiones_dueno'::regclass) then
     create trigger decisiones_dueno_historial before update on public.decisiones_dueno
       for each row execute function public.decisiones_dueno_historial();
   end if;
-  if not exists (select 1 from pg_trigger where tgname = 'decisiones_dueno_no_delete') then
+  if not exists (select 1 from pg_trigger where tgname = 'decisiones_dueno_no_delete'
+                 and tgrelid = 'public.decisiones_dueno'::regclass) then
     create trigger decisiones_dueno_no_delete before delete on public.decisiones_dueno
       for each row execute function public.prevent_hard_delete();
   end if;

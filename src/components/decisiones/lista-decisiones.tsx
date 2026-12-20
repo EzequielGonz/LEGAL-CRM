@@ -51,8 +51,10 @@ export function ListaDecisiones({ tarjetas, vista }: { tarjetas: TarjetaDecision
         <h2 id={idTitulo} className="dd-titulo">
           Depende de vos
         </h2>
-        <span className="dd-cuenta" aria-label={visibles.length === 1 ? "1 asunto pendiente" : `${visibles.length} asuntos pendientes`}>
-          {visibles.length}
+        {/* Revisión ola 1: un aria-label en un span sin rol no se lee; el número va con su texto oculto. */}
+        <span className="dd-cuenta">
+          <span aria-hidden="true">{visibles.length}</span>
+          <span className="sr-only">{visibles.length === 1 ? "1 asunto pendiente" : `${visibles.length} asuntos pendientes`}</span>
         </span>
       </div>
       <p role="status" aria-live="polite" className="sr-only">
