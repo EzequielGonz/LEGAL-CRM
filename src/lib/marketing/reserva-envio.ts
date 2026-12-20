@@ -47,10 +47,9 @@ export function cuerpoMensajePresupuesto(archivoNombre: string | null | undefine
 }
 
 /**
- * Patrón `like` que encuentra el mensaje de este documento. Escapa `%`, `_` y la barra invertida del nombre
- * para que un nombre de archivo raro no encuentre el mensaje de otro presupuesto.
+ * Patrón `like` del mensaje que deja cualquier envío de presupuesto. No usa el nombre del archivo (el equipo
+ * puede cambiarlo después del corte) ni comodines de PostgREST (`*`): solo el prefijo fijo.
  */
-export function patronMensajePresupuesto(archivoNombre: string | null | undefined): string {
-  const nombre = (archivoNombre ?? "archivo").replace(/[\\%_]/g, (c) => `\\${c}`);
-  return `${PREFIJO_MENSAJE_PRESUPUESTO} ${nombre}]%`;
+export function patronMensajePresupuesto(): string {
+  return `${PREFIJO_MENSAJE_PRESUPUESTO}%`;
 }

@@ -65,6 +65,19 @@ export class PresupuestoError extends Error {
   }
 }
 
+/** 409 de un presupuesto cuyo documento ya había salido (20/12). `marcado`: si quedó guardado como enviado. */
+export class PresupuestoYaSalio extends PresupuestoError {
+  constructor(public marcado: boolean) {
+    super(
+      marcado
+        ? "Este presupuesto ya había salido; quedó marcado como enviado."
+        : "Este presupuesto ya había salido, pero no se pudo guardar como enviado. No lo vuelvas a mandar: se vuelve a revisar en el próximo intento.",
+      409
+    );
+    this.name = "PresupuestoYaSalio";
+  }
+}
+
 const ahora = () => new Date().toISOString();
 /** Esperas entre los intentos de guardar «enviado» después de que el documento salió (20/12). */
 const ESPERAS_GUARDADO_ENVIO = [0, 300, 1000, 2000];
@@ -213,7 +226,12 @@ export async function urlSubidaPresupuesto(budgetId: string, nombreArchivo: stri
 
 type Db = ReturnType<typeof createAdminClient>;
 
-/** ¿El documento de este presupuesto figura en alguna conversación del contacto desde `desde`? Devuelve cuándo salió. */
+/**
+ * ¿El documento de este presupuesto figura en alguna conversación del contacto desde `desde`? Devuelve cuándo
+ * salió. Busca cualquier envío de presupuesto, no el nombre del archivo: el equipo puede haber cambiado el
+ * archivo después del corte, y un contacto tiene un solo presupuesto abierto a la vez (`pedirPresupuesto`
+ * devuelve el abierto), así que un envío posterior a la reserva solo puede ser el de este.
+ */
 async function buscarEnvioPrevio(s: Db, budget: any, desde: string): Promise<string | null> {
   const yaSalio = exigirParaElPanel(
     await s
@@ -221,7 +239,7 @@ async function buscarEnvioPrevio(s: Db, budget: any, desde: string): Promise<str
       .select("created_at, conversations!inner(contact_id)")
       .eq("conversations.contact_id", budget.contact_id)
       .eq("direction", "saliente")
-      .like("body", patronMensajePresupuesto(budget.archivo_nombre))
+      .like("body", patronMensajePresupuesto())
       .gte("created_at", desde)
       .order("created_at", { ascending: true })
       .limit(1)
@@ -249,16 +267,6 @@ async function marcarEnviadoTrasCorte(s: Db, budget: any, enviadoAt: string): Pr
     await derivarPorPresupuesto(budget.contact_id, enviadoAt);
   }
   return marcado;
-}
-
-/** 409 de un presupuesto que ya había salido, con el texto según si quedó guardado o no. */
-function errorYaHabiaSalido(marcado: boolean): PresupuestoError {
-  return new PresupuestoError(
-    marcado
-      ? "Este presupuesto ya había salido; quedó marcado como enviado."
-      : "Este presupuesto ya había salido, pero no se pudo guardar como enviado. No lo vuelvas a mandar: se vuelve a revisar en el próximo intento.",
-    409
-  );
 }
 
 /**
@@ -297,7 +305,7 @@ async function reservarEnvio(s: Db, budget: any): Promise<string> {
     if (estado === "libre") continue; // otro proceso soltó la reserva entre las dos consultas: se prueba de nuevo
     // Reserva vencida: ¿el documento salió igual? Se busca su mensaje después de la reserva.
     const salioA = await buscarEnvioPrevio(s, budget, fila.envio_reservado_at as string);
-    if (salioA) throw errorYaHabiaSalido(await marcarEnviadoTrasCorte(s, budget, salioA));
+    if (salioA) throw new PresupuestoYaSalio(await marcarEnviadoTrasCorte(s, budget, salioA));
     const reservaAt2 = ahora();
     const retomada = exigirParaElPanel(
       await s
@@ -642,26 +650,40 @@ async function soltarReservaVencida(s: Db, budget: any): Promise<"marcado" | "so
  * suelta y el presupuesto queda «listo» para cuando la persona responda. Una falla no traba el latido: la
  * reserva se suelta igual y queda en el registro.
  */
-async function recuperarReservasVencidas(s: Db, ids: string[]): Promise<{ recuperados: number; pendientes: string[] }> {
+async function recuperarReservasVencidas(s: Db, ids: string[], hastaMs: number): Promise<{ recuperados: number; pendientes: string[] }> {
   let recuperados = 0;
   const pendientes: string[] = [];
   for (const id of ids) {
-    const b = exigir(await s.from("marketing_budgets").select("*").eq("id", id).maybeSingle(), `leer el presupuesto ${id}`) as any;
-    if (!b || b.estado !== "listo" || b.enviado_at || !b.envio_reservado_at) continue;
+    if (Date.now() > hastaMs) {
+      pendientes.push(`Presupuesto ${id}: el envío cortado se revisa en el próximo latido (no alcanzó el tiempo).`);
+      continue;
+    }
+    let b: any = null;
     try {
-      const { conv, ultimoEntrante } = await conversacionDe(b);
-      if (ventanaAbierta(ultimoEntrante)) {
+      b = exigir(await s.from("marketing_budgets").select("*").eq("id", id).maybeSingle(), `leer el presupuesto ${id}`);
+      if (!b || b.estado !== "listo" || b.enviado_at || !b.envio_reservado_at) continue;
+      // Si el equipo lo programó para más tarde, sale a su hora por el lazo de programados: acá solo se suelta.
+      const programadoMasTarde = !!b.envio_programado_at && !b.programado_procesado_at && Date.parse(b.envio_programado_at) > Date.now();
+      const { conv, ultimoEntrante } = programadoMasTarde ? { conv: null, ultimoEntrante: null } : await conversacionDe(b);
+      if (!programadoMasTarde && ventanaAbierta(ultimoEntrante)) {
         await enviarDocumento(b, conv);
         recuperados++;
         continue;
       }
       const hecho = await soltarReservaVencida(s, b);
       if (hecho === "marcado") recuperados++;
+      else if (programadoMasTarde) pendientes.push(`Presupuesto ${id}: el envío se había cortado; sale a la hora programada.`);
       else pendientes.push(`Presupuesto ${id}: el envío se había cortado y la ventana de 24 h ya cerró; sale cuando la persona responda.`);
     } catch (err: any) {
+      if (err instanceof PresupuestoYaSalio && err.marcado) {
+        recuperados++;
+        continue;
+      }
       const detalle = String(err?.message ?? err).slice(0, 300);
       console.error(`[presupuesto] No se pudo recuperar el envío cortado del presupuesto ${id}: ${detalle}`);
-      await soltarReservaVencida(s, b).catch((e) => console.error(`[presupuesto] No se pudo soltar la reserva vencida del presupuesto ${id}:`, (e as Error)?.message ?? e));
+      if (b && !(err instanceof PresupuestoYaSalio)) {
+        await soltarReservaVencida(s, b).catch((e) => console.error(`[presupuesto] No se pudo soltar la reserva vencida del presupuesto ${id}:`, (e as Error)?.message ?? e));
+      }
       pendientes.push(`Presupuesto ${id}: ${detalle}`);
     }
   }
@@ -678,8 +700,11 @@ async function recuperarReservasVencidas(s: Db, ids: string[]): Promise<{ recupe
  */
 export async function enviarPresupuestosProgramados(
   ahoraFecha = new Date(),
-  limite = 3
+  limite = 3,
+  /** Hasta cuándo (epoch en ms) se puede empezar un envío: después queda para el próximo latido (20/12). */
+  opciones: { hastaMs?: number } = {}
 ): Promise<{ enviados: number; pendientes: string[]; recuperados: number }> {
+  const hastaMs = opciones.hastaMs ?? Number.POSITIVE_INFINITY;
   const s = createAdminClient();
   const { data: vencidos } = await s
     .from("marketing_budgets")
@@ -712,6 +737,10 @@ export async function enviarPresupuestosProgramados(
   let enviados = 0;
   const pendientes: string[] = [];
   for (const v of programados) {
+    if (Date.now() > hastaMs) {
+      pendientes.push(`Presupuesto ${v.id}: sale en el próximo latido (no alcanzó el tiempo).`);
+      continue;
+    }
     const marca = ahora();
     const { data: tomado } = await s
       .from("marketing_budgets")
@@ -726,6 +755,11 @@ export async function enviarPresupuestosProgramados(
       if (r.estado !== "listo") enviados++;
       else pendientes.push(r.detalle);
     } catch (err: any) {
+      // Una reserva cortada que resultó ya enviada y quedó marcada no es una falla.
+      if (err instanceof PresupuestoYaSalio && err.marcado) {
+        enviados++;
+        continue;
+      }
       const detalle = String(err?.message ?? err).slice(0, 500);
       await anotar(
         s.from("marketing_budgets").update({ programado_error: detalle, updated_at: ahora() }).eq("id", v.id),
@@ -736,7 +770,7 @@ export async function enviarPresupuestosProgramados(
   }
   let recuperados = 0;
   if (cortadosIds.length) {
-    const r = await recuperarReservasVencidas(s, cortadosIds);
+    const r = await recuperarReservasVencidas(s, cortadosIds, hastaMs);
     recuperados = r.recuperados;
     pendientes.push(...r.pendientes);
   }

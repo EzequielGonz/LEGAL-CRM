@@ -7,7 +7,7 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { entregarPresupuestoPendiente, enviarPresupuestosProgramados, PresupuestoError } from "@/lib/marketing/presupuestos";
+import { entregarPresupuestoPendiente, enviarPresupuestosProgramados, PresupuestoError, PresupuestoYaSalio } from "@/lib/marketing/presupuestos";
 import {
   corteReservaVencida,
   cuerpoMensajePresupuesto,
@@ -49,12 +49,12 @@ test("corteReservaVencida: 15 minutos antes de ahora", () => {
   assert.equal(corteReservaVencida(ahora), "2026-12-20T11:45:00.000Z");
 });
 
-test("patronMensajePresupuesto: encuentra el mensaje de este archivo y escapa los comodines del nombre", () => {
+test("cuerpo y patrón del mensaje del documento: el patrón es el prefijo fijo, sin el nombre del archivo ni comodines de PostgREST", () => {
   assert.equal(cuerpoMensajePresupuesto("presupuesto.pdf", "Hola"), `${PREFIJO_MENSAJE_PRESUPUESTO} presupuesto.pdf] Hola`);
   assert.equal(cuerpoMensajePresupuesto(null, "Hola"), `${PREFIJO_MENSAJE_PRESUPUESTO} archivo] Hola`);
-  assert.equal(patronMensajePresupuesto("presupuesto.pdf"), `${PREFIJO_MENSAJE_PRESUPUESTO} presupuesto.pdf]%`);
-  assert.equal(patronMensajePresupuesto("100%_final\\v2.pdf"), `${PREFIJO_MENSAJE_PRESUPUESTO} 100\\%\\_final\\\\v2.pdf]%`);
-  assert.equal(patronMensajePresupuesto(undefined), `${PREFIJO_MENSAJE_PRESUPUESTO} archivo]%`);
+  assert.equal(patronMensajePresupuesto(), `${PREFIJO_MENSAJE_PRESUPUESTO}%`);
+  assert.ok(!patronMensajePresupuesto().includes("*"));
+  assert.ok(cuerpoMensajePresupuesto("otro*nombre_%.pdf", "x").startsWith(patronMensajePresupuesto().slice(0, -1)), "cualquier nombre de archivo queda cubierto por el prefijo");
 });
 
 // ---------------------------------------------------------------- la entrega con la base falsa
@@ -152,6 +152,10 @@ test("reserva colgada hace 20 minutos y el documento no figura: se retoma y sale
   const busqueda = pedidos.find((p) => p.tabla === "messages" && p.metodo === "GET");
   assert.ok(busqueda, "antes de retomar busca si el documento ya había salido");
   assert.equal(busqueda.url.searchParams.get("created_at"), `gte.${reservadoAt}`);
+  assert.equal(busqueda.url.searchParams.get("direction"), "eq.saliente", "solo mensajes que salieron");
+  assert.equal(busqueda.url.searchParams.get("conversations.contact_id"), `eq.${CONTACTO}`, "de cualquier conversación del contacto");
+  assert.match(busqueda.url.searchParams.get("body") ?? "", /^like\.\[Presupuesto enviado:/, "por el prefijo del mensaje del documento");
+  assert.equal(busqueda.url.searchParams.get("order"), "created_at.asc");
   const cambios = cambiosDelPresupuesto(pedidos).map(cuerpoDe);
   assert.ok(cambios.some((c) => c.estado === "enviado" && typeof c.enviado_at === "string"), "queda marcado como enviado");
   assert.ok(anotado.some((a) => a.includes(PRESUPUESTO) && a.includes("colgada")), "queda en el registro que se retomó");
@@ -163,7 +167,7 @@ test("reserva colgada y el documento ya figura en la conversación: no se reenv�
   const reservadoAt = new Date(Date.now() - 20 * 60_000).toISOString();
   const salioA = new Date(Date.now() - 19 * 60_000).toISOString();
   const { pedidos } = fetchFalso(t, reglasConReservaTomada(reservadoAt, [{ created_at: salioA }]), { entorno: ENTORNO_GRAPH, externo: externoDeEntrega(cuenta) });
-  await assert.rejects(entregarPresupuestoPendiente(CONVERSACION), (err: unknown) => err instanceof PresupuestoError && err.status === 409);
+  await assert.rejects(entregarPresupuestoPendiente(CONVERSACION), (err: unknown) => err instanceof PresupuestoYaSalio && err.marcado && err.status === 409);
   assert.equal(cuenta.graph, 0, "no se manda de nuevo");
   const cambios = cambiosDelPresupuesto(pedidos);
   const marcado = cambios.find((p) => cuerpoDe(p).estado === "enviado");
@@ -196,6 +200,8 @@ test("reserva vencida y otro proceso la retoma primero: 409 y no sale nada", asy
     // El compare-and-swap sobre la marca vieja no encuentra la fila: otro proceso la cambió.
     { tabla: "marketing_budgets", metodo: "PATCH", cuando: (p) => p.url.searchParams.get("envio_reservado_at") === `eq.${reservadoAt}`, filas: [] },
     ...reglasConReservaTomada(reservadoAt, []),
+    // Cualquier otro PATCH «encuentra» la fila: así la prueba falla si la retomada no se condiciona a la marca vieja.
+    { tabla: "marketing_budgets", metodo: "PATCH", filas: [{ id: PRESUPUESTO }] },
   ];
   fetchFalso(t, reglas, { entorno: ENTORNO_GRAPH, externo: externoDeEntrega(cuenta) });
   await assert.rejects(entregarPresupuestoPendiente(CONVERSACION), (err: unknown) => err instanceof PresupuestoError && err.status === 409);
@@ -314,6 +320,121 @@ test("latido: con la pausa general puesta no retoma nada ni suelta reservas", as
   assert.equal(r.recuperados, 0);
   assert.ok(r.pendientes.some((x) => x.includes("pausa")));
   assert.equal(cambiosDelPresupuesto(pedidos).length, 0);
+});
+
+test("latido: fuera de la franja de salidas no retoma nada ni suelta reservas", async (t) => {
+  silenciarRegistro(t);
+  const cuenta = { graph: 0 };
+  const reservadoAt = new Date(Date.now() - 20 * 60_000).toISOString();
+  const domingo = new Date("2026-12-27T14:00:00.000Z");
+  const { pedidos } = fetchFalso(t, reglasDelLatido(reservadoAt, new Date(Date.now() - 3600_000).toISOString()), { entorno: ENTORNO_GRAPH, externo: externoDeEntrega(cuenta) });
+  const r = await enviarPresupuestosProgramados(domingo);
+  assert.equal(cuenta.graph, 0);
+  assert.ok(r.pendientes.some((x) => x.includes("franja")), JSON.stringify(r));
+  assert.equal(cambiosDelPresupuesto(pedidos).length, 0);
+});
+
+test("latido: ventana cerrada pero el documento ya figura: lo marca como enviado y no suelta la reserva", async (t) => {
+  silenciarRegistro(t);
+  const cuenta = { graph: 0 };
+  const reservadoAt = new Date(Date.now() - 20 * 60_000).toISOString();
+  const salioA = new Date(Date.now() - 19 * 60_000).toISOString();
+  const reglas = reglasDelLatido(reservadoAt, new Date(Date.now() - 3 * 86_400_000).toISOString(), [
+    { tabla: "messages", metodo: "GET", cuando: (p) => p.url.searchParams.get("direction") === "eq.saliente", filas: [{ created_at: salioA }] },
+  ]);
+  const { pedidos } = fetchFalso(t, reglas, { entorno: ENTORNO_GRAPH, externo: externoDeEntrega(cuenta) });
+  const r = await enviarPresupuestosProgramados(MARTES_11);
+  assert.equal(cuenta.graph, 0);
+  assert.equal(r.recuperados, 1, JSON.stringify(r));
+  const cambios = cambiosDelPresupuesto(pedidos);
+  assert.ok(cambios.some((p) => cuerpoDe(p).estado === "enviado" && cuerpoDe(p).enviado_at === salioA));
+  assert.ok(!cambios.some((p) => cuerpoDe(p).envio_reservado_at === null), "no suelta la reserva");
+});
+
+test("latido: ventana abierta y el documento ya figura: cuenta como recuperado, no sale de nuevo y no queda como falla", async (t) => {
+  silenciarRegistro(t);
+  const cuenta = { graph: 0 };
+  const reservadoAt = new Date(Date.now() - 20 * 60_000).toISOString();
+  const reglas = reglasDelLatido(reservadoAt, new Date(Date.now() - 3600_000).toISOString(), [
+    { tabla: "messages", metodo: "GET", cuando: (p) => p.url.searchParams.get("direction") === "eq.saliente", filas: [{ created_at: new Date(Date.now() - 19 * 60_000).toISOString() }] },
+  ]);
+  const { pedidos } = fetchFalso(t, reglas, { entorno: ENTORNO_GRAPH, externo: externoDeEntrega(cuenta) });
+  const r = await enviarPresupuestosProgramados(MARTES_11);
+  assert.equal(cuenta.graph, 0);
+  assert.equal(r.recuperados, 1, JSON.stringify(r));
+  assert.equal(r.pendientes.length, 0, JSON.stringify(r));
+  assert.ok(!cambiosDelPresupuesto(pedidos).some((p) => cuerpoDe(p).envio_reservado_at === null || "programado_error" in cuerpoDe(p)));
+});
+
+test("latido: un envío cortado que el equipo programó para más tarde no sale antes: se suelta la reserva y sale a su hora", async (t) => {
+  silenciarRegistro(t);
+  const cuenta = { graph: 0 };
+  const reservadoAt = new Date(Date.now() - 20 * 60_000).toISOString();
+  const masTarde = new Date(Date.now() + 5 * 3600_000).toISOString();
+  const reglas = reglasDelLatido(reservadoAt, new Date(Date.now() - 3600_000).toISOString(), [
+    {
+      tabla: "marketing_budgets",
+      metodo: "GET",
+      cuando: (p) => p.url.searchParams.get("select") === "*",
+      filas: [{ ...presupuestoListo, envio_reservado_at: reservadoAt, envio_programado_at: masTarde, programado_procesado_at: null }],
+    },
+  ]);
+  const { pedidos } = fetchFalso(t, reglas, { entorno: ENTORNO_GRAPH, externo: externoDeEntrega(cuenta) });
+  const r = await enviarPresupuestosProgramados(MARTES_11);
+  assert.equal(cuenta.graph, 0, "no sale antes de la hora elegida");
+  assert.ok(r.pendientes.some((x) => x.includes("hora programada")), JSON.stringify(r));
+  assert.ok(cambiosDelPresupuesto(pedidos).some((p) => cuerpoDe(p).envio_reservado_at === null && p.url.searchParams.get("envio_reservado_at") === `eq.${reservadoAt}`));
+});
+
+test("latido: si falla la lectura de un envío cortado, no cae la etapa y se informa", async (t) => {
+  silenciarRegistro(t);
+  const cuenta = { graph: 0 };
+  const reservadoAt = new Date(Date.now() - 20 * 60_000).toISOString();
+  const reglas = reglasDelLatido(reservadoAt, new Date(Date.now() - 3600_000).toISOString(), [
+    { tabla: "marketing_budgets", metodo: "GET", cuando: (p) => p.url.searchParams.get("select") === "*", falla: { code: "XX000" } },
+  ]);
+  fetchFalso(t, reglas, { entorno: ENTORNO_GRAPH, externo: externoDeEntrega(cuenta) });
+  const r = await enviarPresupuestosProgramados(MARTES_11);
+  assert.equal(cuenta.graph, 0);
+  assert.equal(r.recuperados, 0);
+  assert.ok(r.pendientes.some((x) => x.includes(PRESUPUESTO)), JSON.stringify(r));
+});
+
+test("latido: pasado el tope de tiempo no empieza envíos nuevos y los deja para el próximo latido", async (t) => {
+  silenciarRegistro(t);
+  const cuenta = { graph: 0 };
+  const reservadoAt = new Date(Date.now() - 20 * 60_000).toISOString();
+  const { pedidos } = fetchFalso(t, reglasDelLatido(reservadoAt, new Date(Date.now() - 3600_000).toISOString()), { entorno: ENTORNO_GRAPH, externo: externoDeEntrega(cuenta) });
+  const r = await enviarPresupuestosProgramados(MARTES_11, 3, { hastaMs: Date.now() - 1 });
+  assert.equal(cuenta.graph, 0);
+  assert.ok(r.pendientes.some((x) => x.includes("próximo latido")), JSON.stringify(r));
+  assert.equal(cambiosDelPresupuesto(pedidos).length, 0);
+});
+
+test("latido: un programado cuyo envío ya había salido (reserva cortada) cuenta como enviado y no guarda error", async (t) => {
+  silenciarRegistro(t);
+  const cuenta = { graph: 0 };
+  const reservadoAt = new Date(Date.now() - 20 * 60_000).toISOString();
+  const programado = { ...presupuestoListo, envio_reservado_at: reservadoAt, envio_programado_at: "2026-12-22T13:30:00.000Z", programado_procesado_at: null };
+  const reglas: ReglaFetch[] = [
+    { tabla: "system_settings", metodo: "GET", filas: [{ value: { ai_replies_paused: false, outbound_automations_paused: false } }] },
+    { tabla: "marketing_budgets", metodo: "GET", cuando: (p) => p.url.searchParams.get("select") === "id" && p.url.searchParams.has("programado_procesado_at"), filas: [{ id: PRESUPUESTO }] },
+    { tabla: "marketing_budgets", metodo: "GET", cuando: (p) => p.url.searchParams.get("select") === "id", filas: [] },
+    { tabla: "marketing_budgets", metodo: "GET", cuando: (p) => (p.url.searchParams.get("select") ?? "").includes("envio_reservado_at"), filas: [{ enviado_at: null, envio_reservado_at: reservadoAt }] },
+    { tabla: "marketing_budgets", metodo: "GET", filas: [programado] },
+    { tabla: "marketing_budgets", metodo: "PATCH", cuando: (p) => "programado_procesado_at" in cuerpoDe(p), filas: [{ id: PRESUPUESTO }] },
+    { tabla: "marketing_budgets", metodo: "PATCH", cuando: (p) => p.url.searchParams.get("envio_reservado_at") === "is.null", filas: [] },
+    { tabla: "messages", metodo: "GET", cuando: (p) => p.url.searchParams.get("direction") === "eq.entrante", filas: [{ created_at: new Date(Date.now() - 3600_000).toISOString() }] },
+    { tabla: "messages", metodo: "GET", cuando: (p) => p.url.searchParams.get("direction") === "eq.saliente", filas: [{ created_at: new Date(Date.now() - 19 * 60_000).toISOString() }] },
+    { tabla: "conversations", metodo: "GET", filas: [conversacion] },
+    { tabla: "rpc/contact_detention", filas: [] },
+    { tabla: "marketing_leads", metodo: "GET", filas: [lead] },
+  ];
+  const { pedidos } = fetchFalso(t, reglas, { entorno: ENTORNO_GRAPH, externo: externoDeEntrega(cuenta) });
+  const r = await enviarPresupuestosProgramados(MARTES_11);
+  assert.equal(cuenta.graph, 0, "no sale de nuevo");
+  assert.equal(r.enviados, 1, JSON.stringify(r));
+  assert.ok(!cambiosDelPresupuesto(pedidos).some((p) => "programado_error" in cuerpoDe(p)), "no queda como falla");
 });
 
 test("latido: sin programados ni envíos cortados no consulta la pausa ni manda nada", async (t) => {

@@ -296,7 +296,8 @@ export async function POST(request: Request) {
     let presupuestos: unknown = null;
     if (Date.now() - inicio < 52_000) {
       try {
-        presupuestos = await enviarPresupuestosProgramados();
+        // 20/12: no empieza un envío nuevo pasados los 80 s, así ninguno queda cortado por el límite de 120 s.
+        presupuestos = await enviarPresupuestosProgramados(new Date(), 3, { hastaMs: inicio + 80_000 });
       } catch (err: any) {
         presupuestos = { error: String(err?.message ?? err) };
       }
