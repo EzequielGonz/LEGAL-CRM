@@ -207,7 +207,7 @@ export function ConversationThread({
         if (res.status === 502 && !String(data.error ?? "").startsWith("No se pudo pausar")) setAiOn(false);
         return;
       }
-      if (enviadoSinRegistro) setSendAviso(data.error ?? "El mensaje salió, pero no se pudo guardar en el historial: no lo vuelvas a mandar.");
+      if (enviadoSinRegistro) setSendAviso(data.aviso ?? data.error ?? "El mensaje salió, pero no se pudo guardar en el historial: no lo vuelvas a mandar.");
       setDraft("");
       setArchivo(null);
       if (fileRef.current) fileRef.current.value = "";
