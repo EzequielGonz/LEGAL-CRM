@@ -17,7 +17,7 @@ import { TIPOS_CHATS, ejecutarAccionChat } from "@/lib/asistente/chats";
 import { ejecutarReabrirConPlantilla } from "@/lib/jarvis/reabrir-servidor";
 import { ejecutarOperacionPanel, type LlamadaInterna } from "@/lib/asistente/panel-operaciones";
 import { avanzarPlanCampanas } from "@/lib/asistente/general-servidor";
-import { aplicarVersionAPerfil, crearVersion, revertirAplicacion } from "@/lib/laboratorio/servicio";
+import { aplicarVersionAPerfil, crearVersion, exigirBateriaGanada, revertirAplicacion } from "@/lib/laboratorio/servicio";
 import { esRubro } from "@/lib/laboratorio/reglas";
 import { aplicarPersonalizacionMenu, deshacerPersonalizacionMenu, leerMenuDirecto, restablecerMenu } from "@/lib/personalizacion/servidor";
 import { taparClaves, taparClavesProfundo } from "@/lib/seguridad/claves";
@@ -90,6 +90,8 @@ export async function confirmarAccion(id: string, http?: LlamadaInterna): Promis
     } else if (a.tipo === "version_bot_usar") {
       const { perfil, version } = a.payload ?? {};
       if (!esRubro(perfil)) throw new Error("Perfil no válido.");
+      // Candado (ORDEN 32): el asistente no aplica una versión que no ganó la batería de este perfil.
+      await exigirBateriaGanada(perfil, Number(version));
       resultado = { ...(await aplicarVersionAPerfil(perfil, Number(version), "asistente")), version: Number(version) };
     } else if (a.tipo === "version_bot_volver") {
       const { aplicacion_id } = a.payload ?? {};
