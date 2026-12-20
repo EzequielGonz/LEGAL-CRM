@@ -111,15 +111,17 @@ export function montarEscena(canvas: HTMLCanvasElement, monitor: HTMLButtonEleme
     // Con la pestaña oculta no se pide ningún cuadro; al volver, se retoma donde iba.
     if (!fotograma && !detenido && !document.hidden) fotograma = requestAnimationFrame(dibujar);
   }
-  let ocultaDesde = 0;
+  // La escena puede montarse con la pestaña ya oculta (Enter durante la carga y cambio de pestaña).
+  let ocultaDesde = document.hidden ? performance.now() : 0;
   function alCambiarVisibilidad() {
     if (document.hidden) {
       cancelAnimationFrame(fotograma);
       fotograma = 0;
       ocultaDesde = performance.now();
     } else {
-      // El viaje no salta al final: se corre su reloj lo que duró la pausa.
-      const pausa = ocultaDesde ? performance.now() - ocultaDesde : 0;
+      // El viaje no salta al final: se corre su reloj lo que estuvo oculto,
+      // contado desde que arrancó si arrancó con la pestaña ya oculta.
+      const pausa = ocultaDesde && viaje ? performance.now() - Math.max(ocultaDesde, viaje.inicio) : 0;
       ocultaDesde = 0;
       if (viaje) {
         viaje.inicio += pausa;
