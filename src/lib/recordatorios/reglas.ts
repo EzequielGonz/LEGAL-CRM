@@ -273,3 +273,24 @@ export function textoDeFalloRecordatorio(errorDelServidor?: unknown): string {
   // Si el servidor ya dice qué hacer («Probá de nuevo…», «No se cerró nada…»), no se repite la salida.
   return /prob[aá] de nuevo/i.test(t) ? conPunto : `${conPunto} No se cambió nada: probá de nuevo.`;
 }
+
+/**
+ * Lista de captados (ola 2, tarea 2.9): el próximo pendiente de cada contacto, el que vence primero.
+ * Los que no son pendientes se ignoran. Pura.
+ */
+export function proximoPorContacto<T extends { contact_id: string; vence_at: string; estado: string }>(filas: readonly T[]): Map<string, T> {
+  const m = new Map<string, T>();
+  for (const f of filas) {
+    if (f.estado !== "pendiente") continue;
+    const actual = m.get(f.contact_id);
+    if (!actual || Date.parse(f.vence_at) < Date.parse(actual.vence_at)) m.set(f.contact_id, f);
+  }
+  return m;
+}
+
+/** Texto corto para la lista: «Llamar · Mañana 9:00» o «Llamar · venció Ayer 15:00». Pura. */
+export function rotuloDeLista(r: { texto: string; vence_at: string }, ahora: Date): { texto: string; vencido: boolean } {
+  const vencido = estaVencido(r, ahora);
+  const cuando = cuandoEnPalabras(new Date(r.vence_at), ahora);
+  return { texto: `${r.texto} · ${vencido ? "venció " : ""}${cuando}`, vencido };
+}

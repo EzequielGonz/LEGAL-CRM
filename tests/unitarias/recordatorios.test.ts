@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cuandoEnPalabras, estaVencido, finDelDiaAR, interpretarRecordatorio, limpiarTexto, posponer, recordatoriosDeHoy } from "../../src/lib/recordatorios/reglas";
+import { cuandoEnPalabras, estaVencido, finDelDiaAR, interpretarRecordatorio, limpiarTexto, posponer, proximoPorContacto, recordatoriosDeHoy, rotuloDeLista } from "../../src/lib/recordatorios/reglas";
 
 // 05/12 · plan B2. «Ahora» fijo: viernes 4/12/2026 a las 11:00 de Buenos Aires (14:00 UTC).
 const AHORA = new Date("2026-12-04T14:00:00Z");
@@ -127,4 +127,29 @@ test("textoDeFalloRecordatorio: si el servidor ya dice «probá de nuevo», no s
     textoDeFalloRecordatorio("No se pudo leer la lista de descartes ahora. No se cerró nada: probá de nuevo en un rato."),
     "No se pudo leer la lista de descartes ahora. No se cerró nada: probá de nuevo en un rato."
   );
+});
+
+// Ola 2 (2.9): recordatorio en la lista de captados.
+test("recordatorios: el próximo por contacto es el que vence primero y solo cuenta lo pendiente", () => {
+  const filas = [
+    { contact_id: "a", vence_at: "2026-12-06T12:00:00Z", estado: "pendiente" },
+    { contact_id: "a", vence_at: "2026-12-05T12:00:00Z", estado: "pendiente" },
+    { contact_id: "a", vence_at: "2026-12-01T12:00:00Z", estado: "hecho" },
+    { contact_id: "b", vence_at: "2026-12-02T12:00:00Z", estado: "archivado" },
+    { contact_id: "c", vence_at: "2026-12-09T12:00:00Z", estado: "pendiente" },
+  ];
+  const m = proximoPorContacto(filas);
+  assert.equal(m.get("a")?.vence_at, "2026-12-05T12:00:00Z");
+  assert.equal(m.has("b"), false);
+  assert.equal(m.get("c")?.vence_at, "2026-12-09T12:00:00Z");
+  assert.equal(proximoPorContacto([]).size, 0);
+});
+
+test("recordatorios: el rótulo de la lista marca lo vencido", () => {
+  const futuro = rotuloDeLista({ texto: "Llamar", vence_at: "2026-12-05T12:00:00Z" }, AHORA);
+  assert.equal(futuro.vencido, false);
+  assert.equal(futuro.texto, "Llamar · Mañana 9:00");
+  const pasado = rotuloDeLista({ texto: "Llamar", vence_at: "2026-12-03T18:00:00Z" }, AHORA);
+  assert.equal(pasado.vencido, true);
+  assert.equal(pasado.texto, "Llamar · venció Ayer 15:00");
 });
