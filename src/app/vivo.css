@@ -106,7 +106,7 @@ html:not([data-modo="oscuro"]) .vv-cita { color: rgb(15 23 42 / 0.75); }
   display: flex;
   flex-direction: column;
   min-width: 0;
-  border-radius: 24px;
+  border-radius: var(--e-radio-tarjeta, 12px);
   padding: 16px 18px 18px;
   background: var(--vv-fondo);
   color: var(--vv-tinta);
@@ -179,7 +179,7 @@ html:not([data-modo="oscuro"]) .vv-cita { color: rgb(15 23 42 / 0.75); }
 .vv-linea { width: 100%; height: 40px; color: var(--vv-tinta); overflow: visible; }
 .vv-linea polyline { stroke-dasharray: 1; stroke-dashoffset: 0; }
 @keyframes vv-trazo { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@media (prefers-reduced-motion: no-preference) { .vv-linea polyline { animation: vv-trazo 1.4s var(--vv-suave) 0.4s both; } }
+@media (prefers-reduced-motion: no-preference) { .vv-linea polyline { animation: vv-trazo var(--mv-escena) var(--vv-suave) 120ms both; } }
 
 /* ======================================= VIDRIO SOBRE CÍRCULOS ====== */
 .vv-vidrio {
@@ -279,7 +279,7 @@ html:not([data-modo="oscuro"]) .vv-cita { color: rgb(15 23 42 / 0.75); }
 @keyframes vv-sol { from { transform: translate3d(0, 40px, 0) scale(0.7); opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: no-preference) {
   .vv-paralaje { animation: vv-crece 300ms var(--vv-suave) backwards; }
-  .vv-paralaje__sol { animation: vv-sol 1.2s var(--vv-suave) 0.2s backwards; }
+  .vv-paralaje__sol { animation: vv-sol var(--mv-escena) var(--vv-suave) 60ms backwards; }
 }
 
 /* ================================================ NEUMORFISMO ======= */
@@ -341,22 +341,9 @@ html[data-modo="oscuro"] :is(.pm-tarjeta, .d-tarjeta) {
   html :is(a.d-tarjeta, .d-tarjeta--enlace):hover { transform: translateY(-4px); }
 }
 
-/* ============================================ ESQUELETOS ============ */
-html :is(.d-esqueleto, .animate-pulse) { position: relative; overflow: hidden; }
-html :is(.d-esqueleto, .animate-pulse)::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(100deg, transparent 20%, rgb(255 255 255 / 0.14) 50%, transparent 80%);
-  transform: translateX(-100%);
-  pointer-events: none;
-}
-html:not([data-modo="oscuro"]) :is(.d-esqueleto, .animate-pulse)::after { background: linear-gradient(100deg, transparent 20%, rgb(255 255 255 / 0.75) 50%, transparent 80%); }
-@keyframes vv-barrido { to { transform: translateX(100%); } }
-@media (prefers-reduced-motion: no-preference) { html :is(.d-esqueleto, .animate-pulse)::after { animation: vv-barrido 1.35s ease-in-out infinite; } }
-
 /* ============================================ AVISOS (toasts) ======= */
-@keyframes vv-aviso { 0% { opacity: 0; transform: translate3d(0, -12px, 0) scale(0.96); } 70% { opacity: 1; transform: translate3d(0, 2px, 0) scale(1.01); } 100% { opacity: 1; transform: none; } }
+/* 19/12 · sin rebote (DUENO: «sin rebotes»): el aviso baja y frena; antes se pasaba 2 px y volvía. */
+@keyframes vv-aviso { 0% { opacity: 0; transform: translate3d(0, -12px, 0) scale(0.96); } 100% { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: no-preference) {
   html :is(p[role="status"], div[role="status"]:not(.cc-escribiendo):not([aria-label^="Cargando"]), [role="alert"], .pin-error) { animation: vv-aviso 300ms var(--vv-resorte) backwards; }
 }
@@ -439,7 +426,7 @@ html li.perfil-pc { transform: perspective(1100px) rotateX(var(--rx, 0deg)) rota
 .vv-logo-trazo svg.vv-trazo { position: absolute; inset: -10px; width: calc(100% + 20px); height: calc(100% + 20px); overflow: visible; pointer-events: none; }
 .vv-trazo rect { fill: none; stroke: #ffd77a; stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 0; filter: drop-shadow(0 0 6px rgb(255 210 110 / 0.8)); }
 @media (prefers-reduced-motion: no-preference) {
-  .vv-trazo rect { animation: vv-trazo 1.8s var(--vv-suave) 0.3s both; }
+  .vv-trazo rect { animation: vv-trazo var(--mv-escena) var(--vv-suave) 120ms both; }
   html .pin-tarjeta > * { animation: vv-sube 300ms var(--vv-suave) backwards; }
   html .pin-tarjeta > *:nth-child(2) { animation-delay: 300ms; }
   html .pin-tarjeta > *:nth-child(3) { animation-delay: 300ms; }

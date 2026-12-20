@@ -27,3 +27,10 @@
 .perfil-pc-logo {
   box-shadow: 0 10px 22px -14px rgb(0 0 0 / 0.7);
 }
+
+/* Archivado el 19/12 desde src/app/renovacion.css (revisión de diseño) · diseño verificado #11: pesaba 0,5,1 y pisaba
+   el foco propio de los componentes. En /resumen el aro blanco de las tarjetas oscuras pasaba a #805b15 sobre #16181d
+   (2,9:1, no llega a 3:1). Sin esta regla el anillo vuelve a --m-foco de motion.css, como estaba antes del 19/12. */
+html[data-modo="claro"] :is(.marco-panel, .sala-perfil, .cl-pagina) :is(a, button, [role="button"], summary, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline-color: var(--e-aro-fuerte);
+}

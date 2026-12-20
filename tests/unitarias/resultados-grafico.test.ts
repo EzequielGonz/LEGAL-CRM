@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { areaSuave, etiquetaDeDia, leerSerie, puntosDeSerie, topeDeEje, trazoSuave } from "@/lib/resultados-grafico";
+import { areaSuave, etiquetaDeDia, leerSerie, posicionEnLienzo, puntosDeSerie, topeDeEje, trazoSuave } from "@/lib/resultados-grafico";
 
 test("gráfico: el eje termina en un número redondo por encima del máximo", () => {
   assert.deepEqual([0, 3, 4, 5, 14, 22, 26, 51, 140, 1000].map(topeDeEje), [4, 4, 4, 5, 20, 25, 50, 100, 200, 1000]);
@@ -27,4 +27,10 @@ test("gráfico: etiquetas de día y lectura de la serie", () => {
   assert.equal(etiquetaDeDia("2026-11-13", true), "13");
   assert.deepEqual(leerSerie([{ dia: "2026-11-10", contactados: "30", respondieron: 1, captados: null }, { dia: 5 }, null]), [{ dia: "2026-11-10", contactados: 30, respondieron: 1, captados: 0 }]);
   assert.deepEqual(leerSerie(null), []);
+});
+
+test("gráfico (19/12): las letras van en HTML ubicadas en % del lienzo, así no bajan de 12 px en el celular", () => {
+  assert.deepEqual(posicionEnLienzo({ x: 40, y: 200 }, 720, 230), { left: "5.56%", top: "86.96%" });
+  assert.deepEqual(posicionEnLienzo({ x: 0, y: 0 }, 720, 54), { left: "0%", top: "0%" });
+  assert.deepEqual(posicionEnLienzo({ x: 900, y: -5 }, 720, 54), { left: "100%", top: "0%" }, "nada se sale del lienzo");
 });

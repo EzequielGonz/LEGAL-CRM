@@ -1,0 +1,22 @@
+/* Reglas archivadas de src/app/motion.css. Se guardan como texto para que no se compilen.
+   Si alguna hace falta, se copia de vuelta a la hoja original. */
+
+/* Archivado el 19/12 desde src/app/motion.css · diseño verificado #9: loop decorativo infinito (brillo del botón de PIN cada 3,2 s); el dueño no quiere loops decorativos */
+/* ------------------------------------- brillo suave que recorre el botón */
+/* Solo en el botón principal del ingreso; el recorrido es un ::after que se
+   traslada (transform) y se corta con overflow. Una pasada cada pocos segundos. */
+.pin-boton { position: relative; overflow: hidden; isolation: isolate; }
+.pin-boton::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 42%;
+  background: linear-gradient(100deg, transparent, rgb(255 244 214 / 0.2), transparent);
+  transform: translateX(-120%);
+  opacity: 0;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pin-boton:not(:disabled)::after { animation: m-brillo-pasa 3.2s var(--m-ease-suave) 1.4s infinite; opacity: 1; }
+  .pin-boton:disabled::after { animation: none; }
+}

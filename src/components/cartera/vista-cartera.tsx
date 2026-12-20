@@ -108,10 +108,10 @@ export async function PaginaCartera({ vista, searchParams }: { vista: VistaCarte
             <h1 className="text-2xl font-semibold text-slate-950">{VISTAS_CARTERA[vista].titulo}</h1>
             <div className="flex flex-wrap gap-2">
               {[32, 40, 36, 28].map((w, i) => (
-                <span key={i} className="h-10 animate-pulse rounded-full bg-slate-200/70" style={{ width: `${w * 4}px` }} />
+                <span key={i} className="h-10 skeleton-shimmer rounded-full bg-slate-200/70" style={{ width: `${w * 4}px` }} />
               ))}
             </div>
-            <div className="h-96 animate-pulse rounded-2xl bg-slate-200/60" />
+            <div className="h-96 skeleton-shimmer rounded-2xl bg-slate-200/60" />
           </div>
         }
       >

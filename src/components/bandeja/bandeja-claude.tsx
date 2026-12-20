@@ -158,7 +158,7 @@ export function BandejaClaude({
       )}
 
       {/* Nueva tarea */}
-      <section aria-labelledby="bandeja-nueva" className="d-tarjeta d-tarjeta--brillo !block sm:!p-5">
+      <section aria-labelledby="bandeja-nueva" data-atajo-nuevo="campo" className="d-tarjeta d-tarjeta--brillo !block sm:!p-5">
         <h2 id="bandeja-nueva" className="text-base font-semibold text-slate-900">
           Nueva tarea
         </h2>

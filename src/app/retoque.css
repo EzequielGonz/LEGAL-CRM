@@ -228,10 +228,12 @@ html main.entrada-ingreso {
 }
 @keyframes entrada-fundido { from { opacity: 0; } to { opacity: 1; } }
 
-/* Primera vez en la sesión y con movimiento: giro 3D de las placas y la tarjeta sube detrás. */
+/* Primera vez en la sesión y con movimiento: giro 3D de las placas y la tarjeta sube detrás.
+   19/12: escena 3D con sus tiempos probados en src/lib/entrada.ts (tope 2 s, se salta con clic o tecla); se le
+   quitó el sobrepaso de la curva (antes 1,15) porque el dueño no quiere rebotes. */
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-entrada-vista]) .entrada-placa {
-    animation: entrada-placa var(--ent-placa, 780ms) cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+    animation: entrada-placa var(--ent-placa, 780ms) var(--mv-llega) both;
     animation-delay: calc(var(--i, 0) * var(--ent-escalon, 110ms));
   }
   html:not([data-entrada-vista]) .entrada-tarjeta {
@@ -270,7 +272,8 @@ html[data-entrada-vista] .entrada-ingreso .marca-maestra--anima::after { animati
   to { opacity: 1; transform: perspective(1100px); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-entrada-perfiles-vista]) ul > li.perfil-pc { animation: entrada-perfil 760ms cubic-bezier(0.2, 0.9, 0.25, 1.1) backwards !important; }
+  /* 19/12: sin sobrepaso en la curva (antes 1,1); misma escena 3D que el ingreso. */
+  html:not([data-entrada-perfiles-vista]) ul > li.perfil-pc { animation: entrada-perfil 760ms var(--mv-llega) backwards !important; }
   html:not([data-entrada-perfiles-vista]) ul > li.perfil-pc:nth-child(2) { animation-delay: 110ms !important; }
   html:not([data-entrada-perfiles-vista]) ul > li.perfil-pc:nth-child(3) { animation-delay: 220ms !important; }
   html:not([data-entrada-perfiles-vista]) ul > li.perfil-pc:nth-child(4) { animation-delay: 330ms !important; }
@@ -395,7 +398,7 @@ html[data-modo="oscuro"] [data-tema] {
 .md-medallon__arco {
   stroke: currentColor;
   filter: drop-shadow(0 0 6px rgb(var(--c-gold-500) / 0.35));
-  animation: md-arco 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: md-arco var(--mv-escena) cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 @keyframes md-arco { from { stroke-dashoffset: var(--md-largo); } }
 .md-medallon__valor {

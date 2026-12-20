@@ -74,3 +74,21 @@
 .vv-neu-placa .vv-neu { min-width: 0; }
 
 /* selectores quitados de una regla compartida: */ html .vv-celda .vv-anillo-pie {}
+
+/* Archivado el 19/12 desde src/app/vivo.css · diseño verificado #5: un solo shimmer, el de motion.css (m-sk-pasa) */
+/* ============================================ ESQUELETOS ============ */
+html :is(.d-esqueleto, .animate-pulse) { position: relative; overflow: hidden; }
+html :is(.d-esqueleto, .animate-pulse)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, rgb(255 255 255 / 0.14) 50%, transparent 80%);
+  transform: translateX(-100%);
+  pointer-events: none;
+}
+html:not([data-modo="oscuro"]) :is(.d-esqueleto, .animate-pulse)::after { background: linear-gradient(100deg, transparent 20%, rgb(255 255 255 / 0.75) 50%, transparent 80%); }
+@keyframes vv-barrido { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: no-preference) { html :is(.d-esqueleto, .animate-pulse)::after { animation: vv-barrido 1.35s ease-in-out infinite; } }
+
+/* Archivado el 19/12 desde src/app/vivo.css · sin rebotes: el aviso se pasaba 2 px y volvía */
+@keyframes vv-aviso { 0% { opacity: 0; transform: translate3d(0, -12px, 0) scale(0.96); } 70% { opacity: 1; transform: translate3d(0, 2px, 0) scale(1.01); } 100% { opacity: 1; transform: none; } }
