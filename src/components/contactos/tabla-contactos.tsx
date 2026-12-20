@@ -97,7 +97,7 @@ export function TablaContactos({ filas, slug, aqui, filtrosCsv }: { filas: FilaC
         {aviso}
       </p>
 
-      <div className="ct-lista" role="table" aria-label="Contactos">
+      <div className="ct-lista ct-lista--contactos" role="table" aria-label="Contactos">
         <div className="ct-cabeza" role="row">
           <label className="ct-check" role="columnheader">
             <input type="checkbox" checked={todas} onChange={() => setSel(todas ? new Set() : new Set(filas.map((f) => f.id)))} aria-label="Seleccionar todas las de esta página" />

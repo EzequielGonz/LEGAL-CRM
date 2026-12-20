@@ -110,19 +110,23 @@ textarea.ct-input { min-height: 5rem; resize: vertical; }
 @keyframes ct-entra { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes ct-sube { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
-/* Hasta 1180 px (con el menú lateral de 256 px) las columnas no alcanzan para la etapa y las fechas sin pisarse: cada persona pasa a tarjeta. */
+/* Hasta 1180 px (con el menú lateral de 256 px) las columnas de Contactos no alcanzan para la etapa y las fechas sin pisarse: cada persona pasa a tarjeta.
+   Solo la tabla de Contactos (`.ct-lista--contactos`): Captados y Citas usan estas clases con sus propias columnas y siguen cortando en 860 px. */
 @media (max-width: 1180px) {
-  .ct-cabeza { display: none; }
-  .ct-fila { grid-template-columns: 2.75rem minmax(0, 1fr); padding: 0.75rem 0.75rem 0.75rem 0.25rem; row-gap: 0.5rem; }
+  .ct-lista--contactos .ct-cabeza { display: none; }
+  .ct-lista--contactos .ct-fila { grid-template-columns: 2.75rem minmax(0, 1fr); padding: 0.75rem 0.75rem 0.75rem 0.25rem; row-gap: 0.5rem; }
   .ct-oculta-m { display: none; }
   .ct-solo-m { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
-  .ct-acciones-fila { grid-column: 1 / -1; justify-content: flex-start; }
+  .ct-lista--contactos .ct-acciones-fila { grid-column: 1 / -1; justify-content: flex-start; }
 }
 /* Con la barra de abajo del celular y la tableta, la barra de lote sube para no taparla. */
 @media (max-width: 1023.98px) {
   .ct-lote { bottom: calc(6rem + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 860px) {
+  .ct-cabeza { display: none; }
+  .ct-fila { grid-template-columns: 2.75rem minmax(0, 1fr); padding: 0.75rem 0.75rem 0.75rem 0.25rem; row-gap: 0.5rem; }
+  .ct-acciones-fila { grid-column: 1 / -1; justify-content: flex-start; }
   .ct-fila-campos { grid-template-columns: 1fr; }
   .ct-lote { border-radius: var(--e-radio-tarjeta,12px); left: 1rem; right: 1rem; transform: none; animation-name: ct-entra; }
 }
