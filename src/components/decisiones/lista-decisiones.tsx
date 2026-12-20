@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { NOMBRE_PERFIL, type Decision, type SlugDecision, type TarjetaDecision } from "@/lib/decisiones/reglas";
@@ -17,8 +17,21 @@ export function ListaDecisiones({ tarjetas, vista }: { tarjetas: TarjetaDecision
   const [ocupada, setOcupada] = useState<string | null>(null);
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [anuncio, setAnuncio] = useState("");
+  // Revisión ola 1: la tarjeta decidida se va con el botón que tenía el foco; el foco pasa a la tarjeta
+  // siguiente (o a la anterior) y, si no queda ninguna, al título. Así no cae al principio de la página.
+  const tituloRef = useRef<HTMLHeadingElement>(null);
+  const listaRef = useRef<HTMLUListElement>(null);
+  const focoPendiente = useRef<string | null>(null);
 
   const visibles = tarjetas.filter((t) => !hechas.has(`${t.perfil}/${t.clave}`));
+
+  useEffect(() => {
+    const destino = focoPendiente.current;
+    if (destino === null) return;
+    focoPendiente.current = null;
+    const li = Array.from(listaRef.current?.children ?? []).find((n) => (n as HTMLElement).dataset.ddClave === destino);
+    (li?.querySelector("button") ?? tituloRef.current)?.focus();
+  }, [hechas]);
 
   async function decidir(t: TarjetaDecision, decision: Decision) {
     const k = `${t.perfil}/${t.clave}`;
@@ -35,6 +48,9 @@ export function ListaDecisiones({ tarjetas, vista }: { tarjetas: TarjetaDecision
         setErrores((e) => ({ ...e, [k]: typeof data.error === "string" ? data.error : "No se pudo guardar. Probá de nuevo." }));
         return;
       }
+      const i = visibles.findIndex((v) => `${v.perfil}/${v.clave}` === k);
+      const vecina = visibles[i + 1] ?? visibles[i - 1];
+      focoPendiente.current = vecina ? `${vecina.perfil}/${vecina.clave}` : "";
       setHechas((h) => new Set(h).add(k));
       setAnuncio(`Guardado: ${decision === "aprobada" ? t.si : t.no}. ${t.titulo}.`);
       router.refresh();
@@ -48,7 +64,7 @@ export function ListaDecisiones({ tarjetas, vista }: { tarjetas: TarjetaDecision
   return (
     <aside className="dd-columna" aria-labelledby={idTitulo}>
       <div className="dd-cabeza">
-        <h2 id={idTitulo} className="dd-titulo">
+        <h2 id={idTitulo} ref={tituloRef} tabIndex={-1} className="dd-titulo">
           Depende de vos
         </h2>
         {/* Revisión ola 1: un aria-label en un span sin rol no se lee; el número va con su texto oculto. */}
@@ -65,13 +81,13 @@ export function ListaDecisiones({ tarjetas, vista }: { tarjetas: TarjetaDecision
           <Tilde /> Nada pendiente de tu lado. El panel lo vuelve a comprobar en cada carga.
         </p>
       ) : (
-        <ul className="dd-lista">
+        <ul ref={listaRef} className="dd-lista">
           {visibles.map((t, i) => {
             const k = `${t.perfil}/${t.clave}`;
             const enCurso = ocupada === k;
             const error = errores[k];
             return (
-              <li key={k} className={`dd-tarjeta dd-tarjeta--${t.gravedad}`} style={{ ["--i" as string]: i }} aria-busy={enCurso || undefined}>
+              <li key={k} data-dd-clave={k} className={`dd-tarjeta dd-tarjeta--${t.gravedad}`} style={{ ["--i" as string]: i }} aria-busy={enCurso || undefined}>
                 <p className="dd-etiquetas">
                   <span className={`dd-estado dd-estado--${t.gravedad}`}>
                     <Marca gravedad={t.gravedad} />

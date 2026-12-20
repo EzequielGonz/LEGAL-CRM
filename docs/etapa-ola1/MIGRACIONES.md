@@ -39,6 +39,10 @@ La columna se oculta sola si la tabla no está. Para dejar de usarla sin perder 
 drop trigger if exists decisiones_dueno_historial on public.decisiones_dueno;
 drop function if exists public.decisiones_dueno_historial();
 alter table if exists public.decisiones_dueno rename to decisiones_dueno_archivada;
+-- Los nombres de índice son de todo el esquema: si quedaran con el nombre de siempre, una 0718 corrida
+-- de nuevo crearía la tabla nueva SIN su índice único (lo saltea «if not exists») y el guardado fallaría.
+alter index if exists public.decisiones_dueno_perfil_clave rename to decisiones_dueno_archivada_perfil_clave;
+alter index if exists public.decisiones_dueno_pendientes rename to decisiones_dueno_archivada_pendientes;
 ```
 
-El disparador `decisiones_dueno_no_delete` queda puesto sobre la tabla archivada. Para volver: renombrarla otra vez a `decisiones_dueno` y correr de nuevo la 0718 (vuelve a crear la función y el disparador del historial).
+El disparador `decisiones_dueno_no_delete` queda puesto sobre la tabla archivada. Para volver con lo decidido: renombrar la tabla y sus dos índices a los nombres de antes (`decisiones_dueno`, `decisiones_dueno_perfil_clave`, `decisiones_dueno_pendientes`) y correr de nuevo la 0718 (vuelve a crear la función y el disparador del historial). Si en cambio se corre la 0718 sin renombrar nada, crea una tabla nueva vacía con sus índices y disparadores, y la archivada queda aparte.

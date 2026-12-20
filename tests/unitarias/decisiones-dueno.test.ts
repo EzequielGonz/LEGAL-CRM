@@ -242,3 +242,16 @@ test("revisión ola 1: el servidor lee los 131042 en «revisar» (donde los deja
   const sql = readFileSync("supabase/migrations/0718_decisiones_dueno.sql", "utf8");
   assert.equal((sql.match(/tgrelid = 'public\.decisiones_dueno'::regclass/g) ?? []).length, 2);
 });
+
+test("revisión ola 1: al decidir, el foco pasa a la tarjeta vecina o al título (no se pierde)", () => {
+  const lista = readFileSync("src/components/decisiones/lista-decisiones.tsx", "utf8");
+  assert.match(lista, /ref=\{tituloRef\} tabIndex=\{-1\}/);
+  assert.match(lista, /focoPendiente\.current = vecina/);
+  assert.match(lista, /data-dd-clave=\{k\}/);
+});
+
+test("revisión ola 1: la reversión de la 0718 renombra también los índices (si no, al volver a crearla falta el índice único)", () => {
+  const doc = readFileSync("docs/etapa-ola1/MIGRACIONES.md", "utf8");
+  assert.match(doc, /alter index if exists public\.decisiones_dueno_perfil_clave rename to/);
+  assert.match(doc, /alter index if exists public\.decisiones_dueno_pendientes rename to/);
+});
