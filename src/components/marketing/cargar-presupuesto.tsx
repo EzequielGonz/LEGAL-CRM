@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { cantidad } from "@/lib/textos/pantalla";
+import { MAX_ARCHIVO_PRESUPUESTO_MB, TEXTO_ARCHIVO_GRANDE, TEXTO_FALLO_ENVIO, TEXTO_FALLO_SUBIDA, adjuntoPasado, avisoSobrantes, limitarSeleccion, textoAdjuntoPasado } from "@/lib/marketing/adjuntos-presupuesto";
 
 /**
  * Carga del presupuesto (16/10): sube el archivo directo al almacenamiento
@@ -15,6 +16,7 @@ export function CargarPresupuesto({ budgetId, minimo, sugerido }: { budgetId: st
   const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
   const [extras, setExtras] = useState<File[]>([]);
+  const [avisoExtras, setAvisoExtras] = useState("");
   const [monto, setMonto] = useState("");
   const [moneda, setMoneda] = useState("ARS");
   const [alcance, setAlcance] = useState("");
@@ -32,8 +34,14 @@ export function CargarPresupuesto({ budgetId, minimo, sugerido }: { budgetId: st
       onSubmit={async (e) => {
         e.preventDefault();
         if (!file) return;
-        if (file.size > 15 * 1024 * 1024) {
-          setMsg({ ok: false, text: "El archivo supera 15 MB." });
+        if (file.size > MAX_ARCHIVO_PRESUPUESTO_MB * 1024 * 1024) {
+          setMsg({ ok: false, text: TEXTO_ARCHIVO_GRANDE });
+          return;
+        }
+        // Todos los adjuntos se validan antes de subir nada: así no queda un archivo suelto en el almacenamiento.
+        const pasado = adjuntoPasado(extras);
+        if (pasado) {
+          setMsg({ ok: false, text: textoAdjuntoPasado(pasado) });
           return;
         }
         setBusy(true);
@@ -45,17 +53,21 @@ export function CargarPresupuesto({ budgetId, minimo, sugerido }: { budgetId: st
           // 15/11: el cliente de Supabase se carga solo al subir (no va en el paquete inicial).
           const { createClient } = await import("@/lib/supabase/client");
           const { error } = await createClient().storage.from("presupuestos").uploadToSignedUrl(d1.path, d1.token, file);
-          if (error) throw new Error(`No se pudo subir el archivo: ${error.message}`);
+          if (error) {
+            console.error("Subida del presupuesto", error.message);
+            throw new Error(TEXTO_FALLO_SUBIDA);
+          }
           // Fotos o videos que acompañan (22/10).
           const adjuntos: { path: string; nombre: string }[] = [];
           for (const x of extras) {
-            const esVideo = x.type.startsWith("video/");
-            if (x.size > (esVideo ? 16 : 5) * 1024 * 1024) throw new Error(`${x.name}: supera ${esVideo ? "16" : "5"} MB (límite de WhatsApp).`);
             const rx = await fetch("/api/marketing/presupuestos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accion: "subida_extra", budgetId, nombre: x.name }) });
             const dx = await rx.json().catch(() => ({}));
             if (!rx.ok) throw new Error(dx.error ?? `No se pudo preparar ${x.name}.`);
             const { error: ex } = await createClient().storage.from(dx.bucket).uploadToSignedUrl(dx.path, dx.token, x);
-            if (ex) throw new Error(`No se pudo subir ${x.name}: ${ex.message}`);
+            if (ex) {
+              console.error("Subida de adjunto", ex.message);
+              throw new Error(`No se pudo subir ${x.name}. No se envió nada: probá de nuevo; si vuelve a fallar, avisá al equipo.`);
+            }
             adjuntos.push({ path: dx.path, nombre: x.name });
           }
           const r2 = await fetch("/api/marketing/presupuestos", {
@@ -78,7 +90,7 @@ export function CargarPresupuesto({ budgetId, minimo, sugerido }: { budgetId: st
             }),
           });
           const d2 = await r2.json().catch(() => ({}));
-          if (!r2.ok) throw new Error(d2.error ?? "No se pudo enviar.");
+          if (!r2.ok) throw new Error(d2.error ?? TEXTO_FALLO_ENVIO);
           setMsg({ ok: true, text: d2.detalle ?? "Listo." });
           router.refresh();
         } catch (err: any) {
@@ -91,11 +103,16 @@ export function CargarPresupuesto({ budgetId, minimo, sugerido }: { budgetId: st
     >
       <label className="block">
         <span className="mb-1 block text-xs font-medium text-slate-700">Archivo del presupuesto (PDF, imagen, Word o Excel)</span>
-        <input type="file" required accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-sm" />
+        <input type="file" required accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="tactil block w-full text-sm" />
       </label>
       <label className="block">
         <span className="mb-1 block text-xs font-medium text-slate-700">Fotos o videos que acompañan (opcional, hasta 10)</span>
-        <input type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/3gpp,video/quicktime" onChange={(e) => setExtras(Array.from(e.target.files ?? []).slice(0, 10))} className="block w-full text-sm" />
+        <input type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/3gpp,video/quicktime" onChange={(e) => {
+          const { elegidos, sobran } = limitarSeleccion(Array.from(e.target.files ?? []));
+          setExtras(elegidos);
+          setAvisoExtras(sobran > 0 ? avisoSobrantes(elegidos.length + sobran) : "");
+        }} className="tactil block w-full text-sm" />
+        {avisoExtras && <span role="status" className="mt-0.5 block text-xs font-medium text-amber-800">{avisoExtras}</span>}
         {extras.length > 0 && <span className="mt-0.5 block text-xs text-slate-600">{cantidad(extras.length, "archivo")}: salen después del presupuesto.</span>}
       </label>
       <div className="grid gap-2 sm:grid-cols-3">
@@ -126,11 +143,11 @@ export function CargarPresupuesto({ budgetId, minimo, sugerido }: { budgetId: st
       <fieldset className="rounded-lg border border-slate-200 bg-white p-2">
         <legend className="px-1 text-xs font-medium text-slate-700">¿Cuándo se lo mandamos?</legend>
         <div className="flex flex-wrap gap-4">
-          <label className="inline-flex items-center gap-2">
+          <label className="tactil inline-flex items-center gap-2 pr-2">
             <input type="radio" name={`modo-${budgetId}`} checked={modo === "ahora"} onChange={() => setModo("ahora")} />
             Ahora
           </label>
-          <label className="inline-flex items-center gap-2">
+          <label className="tactil inline-flex items-center gap-2 pr-2">
             <input type="radio" name={`modo-${budgetId}`} checked={modo === "programar"} onChange={() => setModo("programar")} />
             Programar día y hora
           </label>

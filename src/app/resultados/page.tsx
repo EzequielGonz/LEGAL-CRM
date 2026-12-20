@@ -148,6 +148,8 @@ export default async function Pagina(
             <p className="text-sm text-[var(--e-texto-2)]">
               La campaña o la base de la que salió cada persona de esta lista{r.origenesParciales ? " (calculado sobre las más recientes)" : ""}.
             </p>
+            {/* Pendiente (ola 2): enlazar cada origen a la lista filtrada. Hoy /resultados no filtra por origen y no se inventa esa lógica;
+                cada persona de la lista de abajo ya muestra su origen. */}
             <ul className="mt-4 space-y-3">
               {r.origenes.slice(0, 8).map((o) => (
                 <li key={o.nombre} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1">

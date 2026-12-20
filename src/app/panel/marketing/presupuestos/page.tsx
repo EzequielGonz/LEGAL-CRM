@@ -46,6 +46,8 @@ export default async function PidePresupuestoPage(props: { searchParams: Promise
   if (ver === "abiertos") q = q.in("estado", ["pedido", "listo", "enviado"]);
   const { data, error } = await q;
   const filas = (data ?? []) as any[];
+  // El detalle técnico (p. ej. una migración sin aplicar) queda en el registro del servidor, no en la pantalla.
+  if (error) console.error("Presupuestos: no se pudo leer la lista", error.message);
   // Para programar: mínimo dentro de 2 min; sugerido, la próxima media hora hábil.
   const ahora = new Date();
   const minimo = instanteAHoraArgentina(new Date(ahora.getTime() + 2 * 60_000));
@@ -88,7 +90,7 @@ export default async function PidePresupuestoPage(props: { searchParams: Promise
       </header>
 
       <details className="rounded-xl border border-slate-200 bg-white p-4">
-        <summary className="cursor-pointer text-sm font-semibold text-slate-900">Cargar un presupuesto nuevo</summary>
+        <summary className="tactil inline-flex cursor-pointer items-center text-sm font-semibold text-slate-900">Cargar un presupuesto nuevo</summary>
         <p className="mt-1 text-xs text-slate-600">Para un cliente de Kocos Marketing que no lo pidió por el agente. Después cargás el archivo y elegís si sale ahora o a un día y hora.</p>
         <div className="mt-2 max-w-md">
           <AccionConPin
@@ -103,7 +105,11 @@ export default async function PidePresupuestoPage(props: { searchParams: Promise
         </div>
       </details>
 
-      {error && <p role="alert" className="text-sm text-red-700">No se pudo leer la lista ({error.message}). ¿Falta aplicar la migración 0311?</p>}
+      {error && (
+        <p role="alert" className="text-sm text-red-700">
+          No se pudo leer la lista de presupuestos. Probá recargar la página; si sigue igual, avisá al equipo.
+        </p>
+      )}
       {!error && filas.length === 0 && <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">No hay pedidos de presupuesto {ver === "abiertos" ? "abiertos" : "todavía"}.</p>}
 
       <ul className="space-y-3">
@@ -118,11 +124,12 @@ export default async function PidePresupuestoPage(props: { searchParams: Promise
                   <p className="font-semibold text-slate-900">
                     {c.full_name ?? "Sin nombre"}
                     {c.id && interesados.has(c.id) && (
-                      <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 align-middle text-xs font-medium text-amber-900" title="Pidió presupuesto: todavía no pidió ni aceptó una llamada o reunión">
+                      <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 align-middle text-xs font-medium text-amber-900">
                         {textoMotivoInteres(interesados.get(c.id))}
                       </span>
                     )}
                   </p>
+                  {c.id && interesados.has(c.id) && <p className="text-xs text-amber-900">Pidió presupuesto: todavía no pidió ni aceptó una llamada o reunión.</p>}
                   <p className="text-xs text-slate-600">
                     {c.phone ?? "—"} · {(c.qualification_data?.rubro_buscado as string) ?? "negocio"} · pedido hace {h} h
                   </p>
@@ -154,7 +161,7 @@ export default async function PidePresupuestoPage(props: { searchParams: Promise
                 <div className="mt-3 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm">
                   <p className="font-medium text-sky-900">Programado: sale el {describirProgramacion(new Date(b.envio_programado_at))} (hora de Buenos Aires). Si el cliente escribe antes, sale en ese momento y la IA retoma la venta.</p>
                   <details className="mt-2">
-                    <summary className="cursor-pointer text-xs font-medium text-sky-900">Cambiar la hora o mandarlo ya</summary>
+                    <summary className="tactil inline-flex cursor-pointer items-center text-xs font-medium text-sky-900">Cambiar la hora o mandarlo ya</summary>
                     <div className="mt-2 grid gap-3 sm:grid-cols-2">
                       <AccionConPin
                         endpoint="/api/marketing/presupuestos"
@@ -191,7 +198,7 @@ export default async function PidePresupuestoPage(props: { searchParams: Promise
               )}
               {["enviado", "listo"].includes(b.estado) && (
                 <details className="mt-2">
-                  <summary className="cursor-pointer text-xs font-medium text-slate-700">Registrar resultado a mano</summary>
+                  <summary className="tactil inline-flex cursor-pointer items-center text-xs font-medium text-slate-700">Registrar resultado a mano</summary>
                   <div className="mt-2 max-w-sm">
                     <AccionConPin
                       endpoint="/api/marketing/presupuestos"
