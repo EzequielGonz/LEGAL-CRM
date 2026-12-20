@@ -36,3 +36,4 @@ hallazgo. Se agregaron al final del archivo de su hoja (o en uno nuevo si la hoj
 | Letra del gráfico ≥ 12 px | `.grafico-texto` (letras dentro del SVG): ahora son HTML (`.grafico-etiqueta`). | `vidrio` |
 | #9 loop decorativo | El latido del punto del saludo en el parte del día de Jarvis (no indica trabajo en curso). | `jarvis` |
 | Sin rebotes | El sobrepaso de 2 px de los avisos (`vv-aviso`). | `vivo` |
+| #7 menú plegable | La transición del ancho de `#menu-perfil` (380 ms); la flecha queda con transform (agregado en la revisión de diseño). | `vidrio` |
