@@ -44,10 +44,10 @@ export async function HiloChat({ id, slug, searchParams }: { id: string; slug: s
   return (
     <>
       {volver ? (
-        <EnlaceVolver volver={volver} respaldo={lista} className="tactil mb-2 inline-flex items-center gap-1.5 px-4 text-sm font-medium text-slate-700 hover:underline" />
+        <EnlaceVolver volver={volver} respaldo={lista} className="tactil mb-2 inline-flex items-center gap-1.5 px-4 text-sm font-medium text-[var(--e-texto-2)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]" />
       ) : (
         // En teléfono la lista y la conversación van de a una: regreso a la lista con sus filtros.
-        <EnlaceVolver volver={null} respaldo={lista} textoRespaldo="Volver a la lista" className="tactil mb-2 inline-flex items-center gap-1.5 px-4 text-sm font-medium text-slate-700 hover:underline md:hidden" />
+        <EnlaceVolver volver={null} respaldo={lista} textoRespaldo="Volver a la lista" className="tactil mb-2 inline-flex items-center gap-1.5 px-4 text-sm font-medium text-[var(--e-texto-2)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)] md:hidden" />
       )}
       <ConversationThread
         conversationId={conversation.id}

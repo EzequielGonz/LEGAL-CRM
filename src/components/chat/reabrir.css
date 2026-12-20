@@ -8,29 +8,28 @@
   justify-content: center;
   min-height: 44px;
   padding: 0 16px;
-  border-radius: 12px;
+  border-radius: 8px;
   font-size: 0.875rem;
-  font-weight: 650;
+  font-weight: 600;
   white-space: nowrap;
 }
-.rp-boton:focus-visible { outline: 3px solid rgb(var(--c-gold-500)); outline-offset: 2px; }
+.rp-boton:focus-visible { outline: 2px solid var(--e-foco, rgb(var(--c-gold-500))); outline-offset: 2px; }
 .rp-boton--principal {
-  background: rgb(var(--c-gold-500));
-  color: #0b0d12;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.35);
+  background: var(--e-oro, rgb(var(--c-gold-500)));
+  color: var(--e-tinta-oro, #0b0d12);
 }
 .rp-boton--principal:hover { filter: brightness(1.06); }
 .rp-boton--principal:disabled { opacity: 0.55; cursor: not-allowed; filter: none; }
 .rp-boton--secundario,
 .rp-boton--ficha {
-  border: 1px solid var(--d-linea-fuerte);
-  background: rgb(var(--d-tarjeta));
-  color: var(--d-texto);
+  border: 1px solid var(--e-control, var(--d-linea-fuerte));
+  background: var(--e-superficie, rgb(var(--d-tarjeta)));
+  color: var(--e-texto, var(--d-texto));
 }
 .rp-boton--secundario:hover,
-.rp-boton--ficha:hover { background: rgb(var(--d-tarjeta-2)); }
+.rp-boton--ficha:hover { background: var(--e-superficie-2, rgb(var(--d-tarjeta-2))); }
 
-.rp-hecho { margin-top: 0.375rem; font-size: 0.8125rem; color: var(--d-texto-2); }
+.rp-hecho { margin-top: 0.375rem; font-size: 0.875rem; color: var(--d-texto-2); }
 
 .rp-dialogo {
   margin: auto;
@@ -42,34 +41,34 @@
   border-radius: var(--d-r-xl);
   background: rgb(var(--d-tarjeta));
   color: var(--d-texto);
-  box-shadow: 0 40px 80px -30px rgb(0 0 0 / 0.5);
+  box-shadow: var(--e-sombra-alta, 0 24px 48px -24px rgb(0 0 0 / 0.5));
   overflow: auto;
   overscroll-behavior: contain;
 }
 .rp-dialogo::backdrop { background: rgb(8 10 16 / 0.55); }
 @media (prefers-reduced-motion: no-preference) {
-  .rp-dialogo[open] { animation: rp-entra 200ms var(--d-curva); }
+  .rp-dialogo[open] { animation: rp-entra 200ms ease-out; }
   @keyframes rp-entra { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 }
 .rp-cuerpo { display: grid; gap: 0.875rem; padding: 1.25rem 1.25rem 1.25rem; }
 @media (min-width: 640px) { .rp-cuerpo { padding: 1.5rem; } }
-.rp-titulo { font-size: 1.125rem; font-weight: 650; letter-spacing: -0.01em; }
+.rp-titulo { font-size: 1.125rem; font-weight: 600; letter-spacing: -0.01em; }
 
 .rp-aviso {
   border: 1px solid rgb(var(--d-aviso) / 0.45);
   border-radius: var(--d-r-m);
   background: rgb(var(--d-aviso) / 0.1);
   padding: 0.625rem 0.75rem;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   line-height: 1.45;
   color: var(--d-texto);
 }
 .rp-aviso strong { color: rgb(var(--d-aviso)); }
-.rp-texto-2 { font-size: 0.8125rem; color: var(--d-texto-2); overflow-wrap: anywhere; }
-.rp-error { font-size: 0.875rem; font-weight: 550; color: rgb(var(--d-mal)); overflow-wrap: anywhere; }
+.rp-texto-2 { font-size: 0.875rem; color: var(--d-texto-2); overflow-wrap: anywhere; }
+.rp-error { font-size: 0.875rem; font-weight: 500; color: rgb(var(--d-mal)); overflow-wrap: anywhere; }
 
 .rp-campo { display: grid; gap: 0.25rem; min-width: 0; }
-.rp-etiqueta { font-size: 0.8125rem; font-weight: 600; color: var(--d-texto-2); }
+.rp-etiqueta { font-size: 0.875rem; font-weight: 600; color: var(--d-texto-2); }
 .rp-etiqueta-2 { font-size: 0.75rem; color: var(--d-texto-2); overflow-wrap: anywhere; }
 .rp-control {
   min-height: 44px;
@@ -82,7 +81,7 @@
   padding: 0 0.75rem;
   font-size: 0.875rem;
 }
-.rp-control:focus-visible { outline: 3px solid rgb(var(--c-gold-500)); outline-offset: 1px; }
+.rp-control:focus-visible { outline: 2px solid var(--e-foco, rgb(var(--c-gold-500))); outline-offset: 2px; }
 .rp-control[aria-invalid="true"] { border-color: rgb(var(--d-mal)); }
 .rp-variables { display: grid; gap: 0.625rem; border: 0; padding: 0; margin: 0; min-width: 0; }
 
@@ -90,7 +89,7 @@
 .rp-burbuja {
   justify-self: end;
   max-width: 100%;
-  border-radius: 16px 16px 4px 16px;
+  border-radius: 12px 12px 4px 12px;
   border: 1px solid var(--d-linea);
   background: rgb(var(--c-gold-500) / 0.12);
   padding: 0.625rem 0.875rem;
@@ -117,8 +116,8 @@
   background: rgb(var(--d-aviso) / 0.1);
   padding: 0.5rem 0.625rem;
 }
-.rp-franja__texto { flex: 1 1 14rem; min-width: 0; font-size: 0.8125rem; color: var(--d-texto); overflow-wrap: anywhere; }
-.rp-franja__texto summary { cursor: pointer; font-weight: 600; }
+.rp-franja__texto { flex: 1 1 14rem; min-width: 0; font-size: 0.875rem; color: var(--d-texto); overflow-wrap: anywhere; }
+.rp-franja__texto summary { cursor: pointer; font-weight: 600; min-height: 24px; }
 .rp-franja .rp-hecho { flex: 1 1 100%; margin-top: 0; }
 
 /* 06/12 (revisión de Ingeniería): en el celular la franja ocupaba dos renglones encima del campo. Va en una sola
