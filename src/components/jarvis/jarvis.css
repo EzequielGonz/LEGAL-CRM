@@ -195,12 +195,12 @@ html[data-modo="oscuro"] .jv-burbuja-error .jv-burbuja-texto { color: #fca5a5; }
 
 /* ------------------------------------------------------------------ bento */
 .jv-bento { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.6rem; }
-.jv-baldosa { border-radius: 1rem; padding: 0.9rem; min-width: 0; }
+.jv-baldosa { border-radius: var(--e-radio-tarjeta, 12px); padding: 0.9rem; min-width: 0; }
 .jv-baldosa-saludo { grid-column: span 6; padding: 1rem 1.2rem 1.2rem; }
 .jv-baldosa-anillo { grid-column: span 2; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.15rem; padding: 0.85rem 0.4rem 0.8rem; }
 .jv-baldosa-decidir { grid-column: span 6; display: flex; flex-direction: column; gap: 0.6rem; }
 @media (prefers-reduced-motion: no-preference) {
-  .jv-baldosa { animation: jv-sube 320ms var(--jv-ease) both; }
+  .jv-baldosa { animation: jv-sube var(--mv-lento) var(--jv-ease) both; }
   .jv-bento > :nth-child(2) { animation-delay: 60ms; }
   .jv-bento > :nth-child(3) { animation-delay: 120ms; }
   .jv-bento > :nth-child(4) { animation-delay: 180ms; }
@@ -210,10 +210,8 @@ html[data-modo="oscuro"] .jv-burbuja-error .jv-burbuja-texto { color: #fca5a5; }
 
 .jv-saludo-cabeza { display: flex; align-items: center; justify-content: space-between; min-height: 2.75rem; }
 .jv-vivo { width: 0.5rem; height: 0.5rem; border-radius: 9999px; background: rgb(var(--c-gold-500)); }
-@media (prefers-reduced-motion: no-preference) {
-  .jv-vivo { animation: jv-vivo 2s ease-in-out infinite; }
-}
-@keyframes jv-vivo { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.3); } }
+/* 19/12 · diseño verificado #9: el punto ya no late. Era un loop decorativo (el parte del día no está
+   trabajando); el latido viejo quedó en src/app/archivo-estilos/jarvis.sin-uso.css.txt. */
 .jv-saludo { margin: 0 0 0.4rem; font-size: 1.75rem; font-weight: 600; line-height: 1.1; letter-spacing: -0.02em; color: var(--jv-texto); text-wrap: balance; }
 .jv-frases { margin: 0; font-size: 0.92rem; line-height: 1.55; color: var(--jv-texto-2); max-width: 38ch; text-wrap: pretty; }
 .jv-cerrar-parte {
@@ -228,7 +226,7 @@ html[data-modo="oscuro"] .jv-burbuja-error .jv-burbuja-texto { color: #fca5a5; }
 .jv-anillo-relieve { stroke: rgb(var(--c-slate-900) / 0.06); }
 html[data-modo="oscuro"] .jv-anillo-relieve { stroke: rgb(0 0 0 / 0.28); }
 .jv-anillo-pista { stroke: rgb(var(--c-slate-500) / 0.22); }
-.jv-anillo-arco { stroke: var(--jv-arco); transition: stroke-dashoffset 900ms var(--jv-ease); filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.3)); }
+.jv-anillo-arco { stroke: var(--jv-arco); transition: stroke-dashoffset var(--mv-escena) var(--jv-ease); filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.3)); }
 @media (prefers-reduced-motion: reduce) { .jv-anillo-arco { transition: none; } }
 .jv-anillo-cifra {
   position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.5rem; font-weight: 600;
@@ -363,7 +361,7 @@ html[data-modo="oscuro"] .jv-flecha-baja { color: #fcd34d; }
 .jv-barra-carril { height: 0.6rem; border-radius: 9999px; background: rgb(var(--c-slate-500) / 0.2); overflow: hidden; box-shadow: inset 0 1px 2px rgb(var(--c-slate-900) / 0.15); }
 .jv-barra-relleno { display: block; height: 100%; border-radius: 9999px; background: var(--jv-arco); transform-origin: left; }
 .jv-barra-relleno-ant { background: rgb(var(--c-slate-500) / 0.55); }
-@media (prefers-reduced-motion: no-preference) { .jv-barra-relleno { animation: jv-barra 700ms var(--jv-ease) both; } }
+@media (prefers-reduced-motion: no-preference) { .jv-barra-relleno { animation: jv-barra var(--mv-escena) var(--jv-ease) both; } }
 @keyframes jv-barra { from { transform: scaleX(0); } to { transform: none; } }
 .jv-barra-n { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--jv-texto); min-width: 2rem; text-align: right; }
 .jv-perfil-pie { margin: 0; font-size: 0.75rem; color: var(--jv-texto-3); }

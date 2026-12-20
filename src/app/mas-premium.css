@@ -29,7 +29,7 @@ main#contenido:has([data-mas="1"]) .lienzo-contenido h1::after {
   background: rgb(var(--c-gold-500));
   box-shadow: 0 2px 8px rgb(var(--c-gold-500) / 0.45);
   transform-origin: left;
-  animation: mas-trazo 0.6s var(--mas-curva) 0.15s backwards;
+  animation: mas-trazo var(--mv-escena) var(--mas-curva) 60ms backwards;
 }
 main#contenido:has([data-mas="1"]) .lienzo-contenido :is(h2, h3) { letter-spacing: -0.015em; text-wrap: balance; }
 main#contenido:has([data-mas="1"]) .lienzo-contenido p { text-wrap: pretty; }

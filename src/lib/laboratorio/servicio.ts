@@ -18,6 +18,7 @@
  * una sola transacción junto con su línea en ops_change_log (0632).
  */
 import { createAdminClient } from "@/lib/supabase/admin";
+import { exigir } from "@/lib/base/resultado";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { identificadorModelo } from "@/lib/agentes/modelo";
 import { guardarRol } from "@/lib/agentes/roles";
@@ -302,7 +303,11 @@ export async function diferenciasParaAplicar(rubro: Rubro, version: number) {
 
 export async function aplicarVersionAPerfil(rubro: Rubro, version: number, actor: string) {
   await sinComparacionGeneral();
-  const { data: abiertas } = await createAdminClient().from("bot_lab_pruebas_ab" as any).select("inicio, fin, cortada_at").eq("rubro", rubro).is("cortada_at", null);
+  // 19/12: si no se puede leer, lanza antes de aplicar (no se cambia la versión a ciegas durante una prueba A/B).
+  const abiertas = exigir(
+    await createAdminClient().from("bot_lab_pruebas_ab" as any).select("inicio, fin, cortada_at").eq("rubro", rubro).is("cortada_at", null),
+    "leer las pruebas A/B abiertas del perfil"
+  );
   if (((abiertas as any[]) ?? []).some((p) => pruebaVigente(p, new Date()))) {
     throw new LaboratorioError("Este perfil tiene una prueba A/B en curso. Cortala o esperá a que termine antes de cambiar la versión de todo el perfil: si no, la comparación deja de ser justa.");
   }

@@ -12,7 +12,8 @@ import type { EstadoLuz } from "@/lib/textos/pantalla";
  * - `Estadistica`: rótulo, cifra grande (cuenta desde cero al aparecer, sin
  *   correr nada) y nota. Sin dato muestra «—», distinto de cero.
  * - `Luz` y `ChipEstado`: el punto de estado de /cerebro; `late` solo cuando
- *   algo está pasando ahora.
+ *   algo está pasando ahora. Desde el 19/12 la luz late solo en estado «ok»
+ *   (trabajo en curso); en aviso o error queda quieta.
  * - `Vacio`, `Esqueleto` y `Cargando`: estados vacíos y de carga.
  * - `Revelar`: los hijos entran de a uno.
  */

@@ -27,6 +27,26 @@ export class CanalSinEnvioError extends Error {
   }
 }
 
+/**
+ * 19/12: el mensaje ya salió por el canal (lleva el id externo, si lo hay) pero no se pudo guardar en el historial
+ * ni al segundo intento. Quien lo recibe lo trata como «salió, a revisar»: nunca se vuelve a mandar.
+ */
+export class MensajeEnviadoSinRegistroError extends Error {
+  externalId: string | null;
+  /** El detalle de la base queda acá y en el registro del servidor, no en el texto que puede ver una persona. */
+  causa: string;
+  constructor(externalId: string | null, causa: string, salio = true) {
+    super(
+      salio
+        ? `El mensaje salió${externalId ? ` (id externo ${externalId})` : ""} pero no se pudo guardar en el historial: queda a revisar y no se reenvía.`
+        : "No se pudo guardar el mensaje en el historial."
+    );
+    this.name = "MensajeEnviadoSinRegistroError";
+    this.externalId = externalId;
+    this.causa = causa;
+  }
+}
+
 /** ¿Hay por dónde mandar un mensaje en este canal? Pura. */
 export function puedeEnviarElCanal(tipo: string | null | undefined): boolean {
   return tipo === "whatsapp" || tipo === "instagram" || tipo === "facebook";
@@ -247,7 +267,7 @@ export async function sendOutboundMessage({
   }
 
   const sentAt = new Date().toISOString();
-  const { data: saved } = await insertMessageRow(supabase, {
+  const fila: Record<string, unknown> = {
     conversation_id: conversationId,
     sender_type: senderType,
     direction: "saliente",
@@ -258,7 +278,17 @@ export async function sendOutboundMessage({
     delivery_status: externalId ? "enviado" : null,
     delivery_status_at: externalId ? sentAt : null,
     origin: origen,
-  }, { select: "id, created_at" });
+  };
+  // 19/12: el mensaje ya salió; si el historial no se guarda se reintenta una vez y, si sigue fallando, se avisa
+  // con el id externo (antes la falla se perdía en silencio y el envío no quedaba en ningún lado).
+  // 23505 = ya está guardado con ese id externo (por ejemplo, el primer intento llegó y la respuesta se cortó).
+  let guardado = await insertMessageRow(supabase, fila, { select: "id, created_at" });
+  if (guardado.error && guardado.error.code !== "23505") guardado = await insertMessageRow(supabase, fila, { select: "id, created_at" });
+  if (guardado.error && guardado.error.code !== "23505") {
+    console.error(`[mensajes] salió ${externalId ?? "sin id externo"} por la conversación ${conversationId} y no se guardó:`, guardado.error.message);
+    throw new MensajeEnviadoSinRegistroError(externalId, guardado.error.message ?? "error de la base", puedeEnviarElCanal(channelType));
+  }
+  const saved = guardado.error ? null : guardado.data;
 
   await supabase
     .from("conversations")

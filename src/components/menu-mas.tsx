@@ -15,11 +15,14 @@ import { InterruptorTutorial } from "@/components/ayuda/interruptor-tutorial";
  * Cada tarjeta es una sección del perfil con sus vistas; nada de otro perfil aparece acá (los enlaces
  * salen de `secciones`, que ya es del perfil activo). Es un diálogo: Escape cierra, el foco queda adentro
  * y vuelve al botón «Más».
+ * 19/12: `soloCelular` son destinos de trabajo que en el celular no entran en la barra de abajo (Resultados).
+ * Se muestran primero y solo en pantallas chicas; en la computadora ya están en el menú.
  */
 export function HojaMas({
   abierto,
   alCerrar,
   secciones,
+  soloCelular = [],
   activaClave,
   slug,
   plegado = false,
@@ -27,6 +30,7 @@ export function HojaMas({
   abierto: boolean;
   alCerrar: () => void;
   secciones: SeccionMenu[];
+  soloCelular?: SeccionMenu[];
   activaClave: string | null;
   slug: SlugPerfil;
   plegado?: boolean;
@@ -51,10 +55,10 @@ export function HojaMas({
         </header>
         <div className="mas-cuerpo">
           <ul className="mas-grilla">
-            {secciones.map((s) => {
+            {[...soloCelular.map((s) => ({ s, celular: true })), ...secciones.map((s) => ({ s, celular: false }))].map(({ s, celular }) => {
               const vistas = s.tabs.filter((t) => !t.oculto);
               return (
-                <li key={s.clave} className="mas-tarjeta" data-activa={activaClave === s.clave ? "1" : undefined}>
+                <li key={s.clave} className={celular ? "mas-tarjeta mas-tarjeta--celular" : "mas-tarjeta"} data-activa={activaClave === s.clave ? "1" : undefined}>
                   <Link href={s.href} className="mas-tarjeta-cab" aria-current={activaClave === s.clave ? "page" : undefined}>
                     <span className="mas-icono" aria-hidden="true">
                       <Icono nombre={s.icono} className="h-[18px] w-[18px]" />

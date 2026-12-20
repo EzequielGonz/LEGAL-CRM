@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { CanalSinEnvioError, sendOutboundMessage } from "@/lib/messaging";
+import { CanalSinEnvioError, MensajeEnviadoSinRegistroError, sendOutboundMessage } from "@/lib/messaging";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { enlaceFirmado, tipoAdjunto } from "@/lib/adjuntos/salientes";
@@ -115,6 +115,11 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
   } catch (err: any) {
     // 4/12: canal sin envío (formulario de la web): no es una falla del proveedor, es un pedido que no corresponde.
     if (err instanceof CanalSinEnvioError) return NextResponse.json({ error: err.message, code: "canal_sin_envio" }, { status: 409 });
+    // 19/12: salió pero no quedó en el historial. El envío se hizo: se responde 200 para que el compositor limpie el
+    // borrador (con 502 lo dejaba en el cuadro y un clic más lo mandaba duplicado) y se agrega el aviso para mostrarlo.
+    if (err instanceof MensajeEnviadoSinRegistroError) {
+      return NextResponse.json({ ok: true, code: "enviado_sin_registro", aviso: "El mensaje salió, pero no se pudo guardar en el historial: no lo vuelvas a mandar. Queda a revisar." });
+    }
     return NextResponse.json({ error: mensajeVisible(err, "conversations/[id]/messages") }, { status: 502 });
   }
 

@@ -74,7 +74,7 @@ html[data-modo="oscuro"] .pm-clasico,
 .pm-clasico .pm-tarjeta {
   padding: 20px;
   border: 1px solid var(--pc-linea);
-  border-radius: 16px;
+  border-radius: var(--e-radio-tarjeta, 12px);
   background: var(--pc-sup);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;

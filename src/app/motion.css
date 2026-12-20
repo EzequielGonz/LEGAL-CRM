@@ -140,33 +140,20 @@ html:root {
   }
 }
 
-/* ------------------------------------- brillo suave que recorre el botón */
-/* Solo en el botón principal del ingreso; el recorrido es un ::after que se
-   traslada (transform) y se corta con overflow. Una pasada cada pocos segundos. */
+/* 19/12 · diseño verificado #9: el brillo que recorría el botón de PIN en loop quedó archivado
+   (src/app/archivo-estilos/motion.sin-uso.css.txt). El botón conserva su apilado. */
 .pin-boton { position: relative; overflow: hidden; isolation: isolate; }
-.pin-boton::after {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 42%;
-  background: linear-gradient(100deg, transparent, rgb(255 244 214 / 0.2), transparent);
-  transform: translateX(-120%);
-  opacity: 0;
-  pointer-events: none;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .pin-boton:not(:disabled)::after { animation: m-brillo-pasa 3.2s var(--m-ease-suave) 1.4s infinite; opacity: 1; }
-  .pin-boton:disabled::after { animation: none; }
-}
 
 /* --------------------------------------------- esqueletos con shimmer */
-.skeleton-shimmer, .d-esqueleto {
+/* 19/12 · diseño verificado #5: el único brillo de carga del panel. Los otros (globals, panel, diseno,
+   vivo, contactos y resumen) quedaron en src/app/archivo-estilos/. */
+:is(.skeleton-shimmer, .d-esqueleto, .ct-esqueleto, .rs-esqueleto) {
   position: relative;
   overflow: hidden;
   background-image: none !important;
   background-color: var(--m-sk-base);
 }
-.skeleton-shimmer::after, .d-esqueleto::after {
+:is(.skeleton-shimmer, .d-esqueleto, .ct-esqueleto, .rs-esqueleto)::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -174,7 +161,7 @@ html:root {
   transform: translateX(-100%);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .skeleton-shimmer::after, .d-esqueleto::after { animation: m-sk-pasa 1.6s ease-in-out infinite; }
+  :is(.skeleton-shimmer, .d-esqueleto, .ct-esqueleto, .rs-esqueleto)::after { animation: m-sk-pasa 1.6s ease-in-out infinite; }
 }
 
 /* ------------------------------------------------ ingreso: entrada en motion */
@@ -207,21 +194,23 @@ html:root {
   pointer-events: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .lampara-tarjeta { animation: m-tarjeta-entra 700ms var(--m-ease) 120ms backwards; }
-  .marca-maestra--anima svg { animation: m-logo-entra 760ms var(--m-ease) 260ms backwards; }
-  .marca-maestra--anima::after { opacity: 1; animation: m-brillo-pasa 1100ms var(--m-ease-suave) 900ms 1 both; }
-  .pin-tarjeta > div > :nth-child(2) { animation: m-sube 560ms var(--m-ease) 420ms backwards; }
-  .pin-tarjeta > div > :nth-child(3) { animation: m-sube 560ms var(--m-ease) 490ms backwards; }
-  .pin-tarjeta > div > :nth-child(4) { animation: m-sube 560ms var(--m-ease) 560ms backwards; }
-  .pin-tarjeta > .pin-etiqueta { animation: m-sube 560ms var(--m-ease) 640ms backwards; }
-  .pin-tarjeta > .pin-campo { animation: m-sube 560ms var(--m-ease) 710ms backwards; }
-  .pin-tarjeta > .pin-boton { animation: m-sube 560ms var(--m-ease) 780ms backwards; }
+  /* 19/12 · diseño verificado #6: la entrada del ingreso respeta el tope de 300 ms por pieza
+     (antes 560 a 1100 ms con esperas de hasta 900 ms). Todo junto termina antes de 550 ms. */
+  .lampara-tarjeta { animation: m-tarjeta-entra var(--mv-lento) var(--m-ease) backwards; }
+  .marca-maestra--anima svg { animation: m-logo-entra var(--mv-escena) var(--m-ease) 60ms backwards; }
+  .marca-maestra--anima::after { opacity: 1; animation: m-brillo-pasa var(--mv-escena) var(--m-ease-suave) 240ms 1 both; }
+  .pin-tarjeta > div > :nth-child(2) { animation: m-sube var(--mv-base) var(--m-ease) 90ms backwards; }
+  .pin-tarjeta > div > :nth-child(3) { animation: m-sube var(--mv-base) var(--m-ease) 120ms backwards; }
+  .pin-tarjeta > div > :nth-child(4) { animation: m-sube var(--mv-base) var(--m-ease) 150ms backwards; }
+  .pin-tarjeta > .pin-etiqueta { animation: m-sube var(--mv-base) var(--m-ease) 180ms backwards; }
+  .pin-tarjeta > .pin-campo { animation: m-sube var(--mv-base) var(--m-ease) 210ms backwards; }
+  .pin-tarjeta > .pin-boton { animation: m-sube var(--mv-base) var(--m-ease) 240ms backwards; }
 }
 
 /* ---------------------------------------------------- reducir movimiento */
 @media (prefers-reduced-motion: reduce) {
   main#contenido, .modo-telefono > main { animation: none !important; }
-  .pin-boton::after, .skeleton-shimmer::after, .d-esqueleto::after, .marca-maestra--anima::after { animation: none !important; opacity: 0; }
+  :is(.skeleton-shimmer, .d-esqueleto, .ct-esqueleto, .rs-esqueleto)::after, .marca-maestra--anima::after { animation: none !important; opacity: 0; }
   .lampara-tarjeta, .marca-maestra--anima svg, .pin-tarjeta > div > *, .pin-tarjeta > .pin-etiqueta, .pin-tarjeta > .pin-campo, .pin-tarjeta > .pin-boton { animation: none !important; }
   :is(a, button, .d-tarjeta, .tarjeta-luz, .card-lift, .pm-boton):is(:hover, :active) { translate: none !important; scale: none !important; }
 }
@@ -337,6 +326,9 @@ html[data-modo="oscuro"] .barra-inferior { box-shadow: 0 -1px 0 rgb(255 255 255 
   /* 11/12 · revisión Emil #7: los que quedaban chicos en el celular (ayuda y tutorial;
      la Oficina tiene su regla en oficina.css). Crecen solo en pantallas táctiles; con mouse se ven igual que antes. */
   :is(.ayuda-flotante-boton, .tutorial-boton, .tutorial-saltar, .ayuda-buscar) { min-height: 44px; }
+  /* 19/12 · diseño verificado #3: campos, listas y textos a 44 px en cualquier pantalla táctil
+     (antes solo en el celular angosto, retoque.css). Casillas, radios y rangos tienen su propia área. */
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]), select, textarea):not(.sr-only) { min-height: 44px; }
   :is(.tutorial-boton, .tutorial-saltar, .ayuda-buscar) { display: inline-flex; align-items: center; }
   .tutorial-saltar { min-width: 44px; justify-content: center; }
   /* El interruptor del tutorial mide 30 × 17: el área de toque crece por fuera sin cambiar el dibujo. */

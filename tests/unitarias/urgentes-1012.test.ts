@@ -12,16 +12,8 @@ import {
   leerMarcaCredito,
 } from "@/lib/ia/credito";
 import { esFallaTransitoria } from "@/lib/ai-agent/reintento";
-import {
-  FRENO_131049,
-  TEXTO_FRENO_131049,
-  desdeFreno131049,
-  errorAlReintentar131049,
-  es131049,
-  esReintentable131049,
-  evaluarFreno131049,
-  puedeReintentarLimitados,
-} from "@/lib/envios/freno-131049";
+import * as freno131049 from "@/lib/envios/freno-131049";
+import { errorAlReintentar131049, es131049, esReintentable131049, puedeReintentarLimitados } from "@/lib/envios/freno-131049";
 import { filaATareaOficina, mezclarDetalle, necesitaDetalle } from "@/lib/oficina/reglas";
 
 const ERROR_402 =
@@ -97,40 +89,16 @@ test("131049: reconoce el código en JSON, en texto y como número", () => {
   assert.equal(es131049("1310490"), false);
 });
 
-test("131049: con menos de 20 intentos no decide; con la mitad limitada, frena", () => {
-  assert.equal(evaluarFreno131049(intentos(19, 0)).frena, false);
-  const e = evaluarFreno131049(intentos(10, 10));
-  assert.equal(e.frena, true);
-  assert.equal(e.limitados, 10);
-  assert.ok(e.motivo?.includes(TEXTO_FRENO_131049));
-  assert.equal(evaluarFreno131049(intentos(9, 11)).frena, false);
-});
-
-test("131049: mira solo los últimos 40 intentos (del más nuevo al más viejo)", () => {
-  // 40 buenos recientes y 40 limitados viejos: no frena.
-  assert.equal(evaluarFreno131049([...intentos(0, 40), ...intentos(40, 0)]).frena, false);
-  const e = evaluarFreno131049([...intentos(30, 10), ...intentos(0, 40)]);
-  assert.equal(e.total, FRENO_131049.ventana);
-  assert.equal(e.frena, true);
-});
-
-test("131049: cuentan los fallidos y los «a revisar», no los entregados con un error viejo", () => {
-  const filas = [
-    ...Array.from({ length: 10 }, () => ({ status: "revisar", error: ERROR_131049 })),
-    ...Array.from({ length: 5 }, () => ({ status: "entregado", error: ERROR_131049 })),
-    ...intentos(0, 5),
-  ];
-  const e = evaluarFreno131049(filas);
-  assert.equal(e.limitados, 10);
-  assert.equal(e.frena, true);
-});
-
-test("131049: la ventana arranca en la última reanudación o hace 48 h, lo más nuevo", () => {
-  const ahora = new Date("2026-12-10T12:00:00Z");
-  assert.equal(desdeFreno131049(null, ahora), "2026-12-08T12:00:00.000Z");
-  assert.equal(desdeFreno131049("2026-12-10T10:00:00Z", ahora), "2026-12-10T10:00:00.000Z");
-  assert.equal(desdeFreno131049("2026-12-01T10:00:00Z", ahora), "2026-12-08T12:00:00.000Z");
-  assert.equal(desdeFreno131049("basura", ahora), "2026-12-08T12:00:00.000Z");
+test("131049 (19/12, «ese freno sacalo»): ya no hay freno por campaña ni por línea, aunque Meta limite a todos", () => {
+  // El módulo solo reconoce el código y arma la nota para volver a la cola: no decide frenar nada.
+  for (const viejo of ["evaluarFreno131049", "desdeFreno131049", "FRENO_131049", "TEXTO_FRENO_131049"]) {
+    assert.equal(viejo in freno131049, false, `no queda ${viejo}`);
+  }
+  // Ningún archivo de la aplicación vuelve a pausar, frenar o bajar el cupo por 131049.
+  const fuentes = ["src/lib/campaigns.ts", "src/lib/oficina/empresa/arnes.ts", "src/lib/cerebro/orquestador.ts", "src/lib/cerebro/manos/campanas-servidor.ts"].map(leer).join("\n");
+  assert.doesNotMatch(fuentes, /evaluarFreno131049|desdeFreno131049|FRENO_131049|fraccion131049\b|frenoPor131049/);
+  // Una línea con todos los envíos limitados sigue saliendo (ver también oficina-arnes).
+  assert.equal(intentos(40, 0).every((i) => esReintentable131049(i)), true, "quedan para volver a la cola, no para frenar");
 });
 
 test("131049: los limitados no se pierden: se vuelven a la cola con la campaña quieta y sin borrar el error", () => {

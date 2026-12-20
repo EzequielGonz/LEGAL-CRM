@@ -64,7 +64,21 @@ html[data-modo="oscuro"] .anillo-avance .anillo-pista { stroke: rgb(255 255 255 
 
 /* ------------------------------------------------- gráfico del período (13/11) */
 .grafico-guia { stroke: rgb(var(--c-slate-200)); }
-.grafico-texto { fill: rgb(var(--c-slate-500)); font-variant-numeric: tabular-nums; }
+/* 19/12 (accesibilidad): números y días en HTML encima del dibujo, en 12 px reales aunque el gráfico se achique.
+   Antes eran <text> del SVG y en el celular quedaban en unos 6 px (regla vieja en archivo-estilos/vidrio). */
+.grafico-lienzo { position: relative; }
+.grafico-lienzo--barras { margin-bottom: 0.5rem; }
+.grafico-etiqueta { position: absolute; font-size: 12px; line-height: 1; color: rgb(var(--c-slate-500)); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.grafico-etiqueta--eje { transform: translate(calc(-100% - 8px), -50%); }
+.grafico-etiqueta--dia { transform: translate(-50%, 0); }
+@media (max-width: 640px) {
+  /* El margen del eje se achica con el gráfico: el número va arriba de su línea, adentro del dibujo. */
+  .grafico-etiqueta--eje { transform: translate(0, calc(-100% - 3px)); }
+}
+@media (max-width: 400px) {
+  /* Muy angosto: un día sí y uno no, para que no se encimen. */
+  .grafico-etiqueta[data-salteable] { display: none; }
+}
 .grafico-punto { fill: rgb(255 255 255); }
 .grafico-barra { fill: rgb(var(--c-slate-400) / 0.55); }
 .grafico-captado, .grafico-marca-captado { fill: rgb(var(--c-slate-900)); background: rgb(var(--c-slate-900)); }
@@ -74,8 +88,9 @@ html[data-modo="oscuro"] .grafico-punto { fill: rgb(14 16 22); }
 html[data-modo="oscuro"] .grafico-captado, html[data-modo="oscuro"] .grafico-marca-captado { fill: rgb(255 255 255); background: rgb(255 255 255); }
 @media (prefers-reduced-motion: no-preference) {
   /* La línea se dibuja de izquierda a derecha y el relleno aparece detrás. */
-  .grafico-linea { stroke-dasharray: 1; stroke-dashoffset: 1; animation: grafico-dibuja 900ms cubic-bezier(0.2, 0.8, 0.2, 1) 120ms forwards; }
-  .grafico-area, .grafico-punto, .grafico-captado { opacity: 0; animation: grafico-aparece 420ms ease 620ms forwards; }
+  /* 19/12 · diseño verificado #6: 300 ms de trazo y 200 ms de fundido (antes 900 y 420 ms). */
+  .grafico-linea { stroke-dasharray: 1; stroke-dashoffset: 1; animation: grafico-dibuja var(--mv-escena) var(--mv-llega) 60ms forwards; }
+  .grafico-area, .grafico-punto, .grafico-captado { opacity: 0; animation: grafico-aparece var(--mv-base) var(--mv-llega) 240ms forwards; }
 }
 @keyframes grafico-dibuja { to { stroke-dashoffset: 0; } }
 @keyframes grafico-aparece { to { opacity: 1; } }
@@ -122,8 +137,9 @@ html[data-modo="oscuro"] .menu-plegar { color: rgb(255 255 255 / 0.8); }
   #menu-perfil[data-plegado="1"] nav > div + div { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--vidrio-borde-bajo); }
 }
 @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
-  #menu-perfil { transition: width 380ms cubic-bezier(0.22, 0.9, 0.24, 1); }
-  .menu-plegar svg { transition: transform 300ms cubic-bezier(0.22, 0.9, 0.24, 1); }
+  /* 19/12 · diseño verificado #7: el ancho del menú ya no se anima (animar width recalcula toda la
+     página en cada cuadro). El menú cambia de una y la flecha gira con transform. */
+  .menu-plegar svg { transition: transform var(--mv-base) var(--mv-llega); }
 }
 
 /* ------------------------------------------ barra inferior en el celular (13/11) */

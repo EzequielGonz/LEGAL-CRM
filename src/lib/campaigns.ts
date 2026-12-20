@@ -1,6 +1,7 @@
 import { insertMessageRow } from "@/lib/messaging";
 import { topeDiarioDeCampana } from "@/lib/campanas/tope-diario";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { anotar, contar, DETALLE_SIN_LEER, esFallaDeBase, exigir } from "@/lib/base/resultado";
 import { sendWhatsAppTemplate } from "@/lib/whatsapp/client";
 import { findOrCreateConversation } from "@/lib/contacts";
 import { AUTO_CAMPAIGN_NAME, pickNextMarketingContact } from "@/lib/marketing/outreach";
@@ -175,11 +176,52 @@ export async function tickCampaign(
   try {
     // Reservas que quedaron de una ejecución cortada: sin marca de inicio
     // vuelven a la cola; con marca, a revisión (no se reenvían solas).
-    await supabase.rpc("campaign_recover_stale", { p_campaign: campaignId, p_lease_seconds: CLAIM_LEASE_SECONDS });
+    await anotar(supabase.rpc("campaign_recover_stale", { p_campaign: campaignId, p_lease_seconds: CLAIM_LEASE_SECONDS }), `recuperar las reservas cortadas de la campaña ${campaignId}`);
     return await tickLocked(supabase, campaignId, token, opts.now ?? new Date());
   } finally {
     await supabase.rpc("campaign_tick_unlock", { p_campaign: campaignId, p_token: token });
   }
+}
+
+const ENVIADOS_HOY = ["enviado", "entregado", "leido", "respondio"];
+
+/**
+ * 19/12: lo que ya salió hoy por una línea de Meta (sumando todas sus campañas). Lanza FallaDeBase si la base
+ * falla: el motor frena antes de reservar un destinatario (antes una falla contaba 0 y la línea pasaba su tope).
+ */
+export async function enviadosHoyDeLineaMeta(s: ReturnType<typeof createAdminClient>, lineId: string, desde: Date): Promise<number> {
+  const campanas = exigir(await s.from("campaigns").select("id").eq("line_id", lineId), "leer las campañas de la línea");
+  return contar(
+    await s
+      .from("campaign_contacts")
+      .select("id", { count: "exact", head: true })
+      .in("campaign_id", (campanas ?? []).map((c: any) => c.id))
+      .in("status", ENVIADOS_HOY)
+      .gte("sent_at", desde.toISOString()),
+    "contar los envíos de hoy de la línea"
+  );
+}
+
+/** 19/12: lo que ya salió hoy por una campaña (Meta o Wasender). Lanza FallaDeBase si la base falla. */
+export async function enviadosHoyDeCampana(s: ReturnType<typeof createAdminClient>, campaignId: string, desde: Date): Promise<number> {
+  return contar(
+    await s
+      .from("campaign_contacts")
+      .select("*", { count: "exact", head: true })
+      .eq("campaign_id", campaignId)
+      .in("status", ENVIADOS_HOY)
+      .gte("sent_at", desde.toISOString()),
+    "contar los envíos de hoy de la campaña"
+  );
+}
+
+/** Para los conteos de los topes: una falla de la base da null (el motor frena); cualquier otro error sigue. */
+function nullSiFallaDeBase(err: unknown): null {
+  if (esFallaDeBase(err)) {
+    console.error(`[campaigns] ${err.message}`);
+    return null;
+  }
+  throw err;
 }
 
 async function tickLocked(
@@ -242,7 +284,8 @@ async function tickLocked(
   if (wa?.linea) {
     const cupo = await cupoDeLinea(wa.linea, startOfArgentinaDay(now), now, supabase, planWa?.factorCupo ?? 1);
     faltanHoyWa = cupo.delDia - cupo.enviadosHoy;
-    if (cupo.agotado) return { campaignId, action: "daily_limit_reached", detail: cupo.detalle };
+    // 19/12: si no se pudo leer el cupo no es el límite del día: se reintenta en el próximo latido.
+    if (cupo.agotado) return { campaignId, action: cupo.sinLeer ? "not_running" : "daily_limit_reached", detail: cupo.detalle };
   }
   const readiness = wa ? null : await campaignReadiness(campaign);
   if (readiness && (!readiness.ready || !readiness.line || !readiness.template)) {
@@ -257,14 +300,12 @@ async function tickLocked(
   const template = resolved?.template ?? null;
   // Límite diario de la línea (sumando todas las campañas que la usan).
   if (line?.daily_limit) {
-    const { data: lineCampaigns } = await supabase.from("campaigns").select("id").eq("line_id", line.id);
-    const { count: sentByLine } = await supabase
-      .from("campaign_contacts")
-      .select("id", { count: "exact", head: true })
-      .in("campaign_id", (lineCampaigns ?? []).map((c: any) => c.id))
-      .in("status", ["enviado", "entregado", "leido", "respondio"])
-      .gte("sent_at", startOfArgentinaDay(now).toISOString());
-    if ((sentByLine ?? 0) >= line.daily_limit) {
+    // 19/12: si no se puede contar, no sale nada (antes una falla contaba 0 y la línea pasaba su límite).
+    const sentByLine = await enviadosHoyDeLineaMeta(supabase, line.id, startOfArgentinaDay(now)).catch(nullSiFallaDeBase);
+    if (sentByLine === null) {
+      return { campaignId, action: "not_running", detail: `Límite diario de la línea «${line.label}»: ${DETALLE_SIN_LEER}.` };
+    }
+    if (sentByLine >= line.daily_limit) {
       return { campaignId, action: "daily_limit_reached", detail: `La línea «${line.label}» llegó a su límite de ${line.daily_limit} envíos por hoy.` };
     }
   }
@@ -334,17 +375,16 @@ async function tickLocked(
   if (campaign.daily_send_limit) {
     const startOfToday = startOfArgentinaDay(now);
 
-    const { count: sentToday } = await supabase
-      .from("campaign_contacts")
-      .select("*", { count: "exact", head: true })
-      .eq("campaign_id", campaignId)
-      .in("status", ["enviado", "entregado", "leido", "respondio"])
-      .gte("sent_at", startOfToday.toISOString());
+    // 19/12: si no se puede contar, no sale nada (antes una falla contaba 0 y la campaña pasaba su límite).
+    const sentToday = await enviadosHoyDeCampana(supabase, campaignId, startOfToday).catch(nullSiFallaDeBase);
+    if (sentToday === null) {
+      return { campaignId, action: "not_running", detail: `Límite diario de la campaña: ${DETALLE_SIN_LEER}.` };
+    }
 
-    if (wa) faltanHoyWa = Math.min(faltanHoyWa, campaign.daily_send_limit - (sentToday ?? 0));
+    if (wa) faltanHoyWa = Math.min(faltanHoyWa, campaign.daily_send_limit - sentToday);
     // 14/11: el límite de la campaña frena el día, no la campaña: mañana sigue sola (lunes a sábado sin tener que
     // reanudarla a mano). 11/12 (QA B4): Meta hace lo mismo que Wasender; antes quedaba pausada para siempre.
-    const tope = topeDiarioDeCampana({ proveedor: wa ? "wasender" : "meta", enviadosHoy: sentToday ?? 0, limite: campaign.daily_send_limit });
+    const tope = topeDiarioDeCampana({ proveedor: wa ? "wasender" : "meta", enviadosHoy: sentToday, limite: campaign.daily_send_limit });
     if (tope) return { campaignId, action: "daily_limit_reached", detail: tope.detalle };
   }
 
@@ -410,18 +450,25 @@ async function tickLocked(
     }
     // Termina solo cuando no queda nada pendiente ni en envío (lo que está a
     // revisar lo decide una persona).
-    const { count: open } = await supabase
+    const { count: open, error: errOpen } = await supabase
       .from("campaign_contacts")
       .select("id", { count: "exact", head: true })
       .eq("campaign_id", campaignId)
       .in("status", ["pendiente", "enviando"]);
-    if ((open ?? 0) > 0) {
+    // 19/12: si no se puede contar lo que falta, la campaña no se da por terminada.
+    if (errOpen || open === null) {
+      return { campaignId, action: "not_running", detail: `No se pudo comprobar si quedan destinatarios: ${DETALLE_SIN_LEER}.` };
+    }
+    if (open > 0) {
       return { campaignId, action: "waiting_interval", detail: "Hay destinatarios en envío por otra ejecución" };
     }
-    await supabase
+    const { error: errFin } = await supabase
       .from("campaigns")
       .update({ status: "finalizada", finished_at: now.toISOString() })
       .eq("id", campaignId);
+    if (errFin) {
+      return { campaignId, action: "not_running", detail: `No se pudo marcar la campaña como finalizada: ${DETALLE_SIN_LEER}.` };
+    }
     return { campaignId, action: "finished" };
   }
 
@@ -618,8 +665,9 @@ async function tickLocked(
     });
     // La conversación queda asociada a la línea por la que salió el envío,
     // así las respuestas manuales salen por la misma línea.
-    if (wa) await (supabase.from("conversations") as any).update({ wasender_line_id: wa.linea!.id }).eq("id", conversation.id);
-    else await supabase.from("conversations").update({ line_id: line!.id }).eq("id", conversation.id).is("line_id", null);
+    // 19/12: el envío ya salió; si no se guarda, queda en el registro del servidor y se sigue registrando el mensaje.
+    if (wa) await anotar((supabase.from("conversations") as any).update({ wasender_line_id: wa.linea!.id }).eq("id", conversation.id), `asociar la conversación ${conversation.id} a la línea de Wasender`);
+    else await anotar(supabase.from("conversations").update({ line_id: line!.id }).eq("id", conversation.id).is("line_id", null), `asociar la conversación ${conversation.id} a su línea`);
     const sentAt = new Date().toISOString();
     // Wasender: queda el texto real que recibió la persona (el bot lo ve y el eco del envío se empareja por texto).
     const messageRow = wa
@@ -658,14 +706,20 @@ async function tickLocked(
     if (campaign.area === "marketing") {
       await markLeadContacted(claim.contact_id, marketingHook);
     }
-    await supabase
-      .from("conversations")
-      .update({ status: "esperando_respuesta_prospecto", last_message_at: sentAt })
-      .eq("id", conversation.id);
-    await supabase
-      .from("contacts")
-      .update({ status: "esperando_respuesta_prospecto" })
-      .eq("id", claim.contact_id);
+    await anotar(
+      supabase
+        .from("conversations")
+        .update({ status: "esperando_respuesta_prospecto", last_message_at: sentAt })
+        .eq("id", conversation.id),
+      `pasar la conversación ${conversation.id} a esperando respuesta`
+    );
+    await anotar(
+      supabase
+        .from("contacts")
+        .update({ status: "esperando_respuesta_prospecto" })
+        .eq("id", claim.contact_id),
+      `pasar el contacto ${claim.contact_id} a esperando respuesta`
+    );
   } catch (err) {
     console.error(`[campaigns] El envío ${messageId} salió pero falló el registro posterior:`, err);
   }
@@ -759,11 +813,13 @@ export async function launchCampaign(campaignId: string): Promise<TickResult> {
 
   if (campaignError || !campaign) throw new Error("Campaña no encontrada");
   if (campaign.archived_at) throw new Error("La campaña está archivada: recuperala antes de lanzarla.");
-  const { data: full } = await supabase
+  const { data: full, error: errFull } = await supabase
     .from("campaigns")
     .select("area, line_id, message_template_name, template_id, proveedor, wasender_line_id, wasender_plantilla_id, wasender_rotar_inicio" as any)
     .eq("id", campaignId)
     .single();
+  // 19/12: sin la fila completa no se sabe por qué proveedor sale (antes una falla se tomaba como Meta).
+  if (errFull || !full) throw new Error(`No se pudo leer la campaña para lanzarla: ${errFull?.message ?? "sin datos"}`);
   if (proveedorDe((full ?? {}) as any) === "wasender") {
     // 10/11: por Wasender no hay aprobación de plantilla: se comprueban la línea y la plantilla propia.
     const wa = await preparacionWasender(full as any, supabase);
@@ -785,7 +841,7 @@ export async function launchCampaign(campaignId: string): Promise<TickResult> {
     console.error(`[campañas] no se pudo reordenar por gravedad ${campaignId}:`, err?.message ?? err);
   }
 
-  await supabase
+  const { error: errLanzar } = await supabase
     .from("campaigns")
     .update({
       status: "en_curso",
@@ -797,7 +853,8 @@ export async function launchCampaign(campaignId: string): Promise<TickResult> {
       ...(!(campaign as any).started_at && (campaign as any).entrenamiento_desde ? { entrenamiento_desde: new Date().toISOString() } : {}),
     } as any)
     .eq("id", campaignId);
-  // 10/12: desde cuándo cuenta el freno por 131049 (así reanudar no vuelve a pausar por los fallos viejos).
+  if (errLanzar) throw new Error(`No se pudo lanzar la campaña: ${errLanzar.message}`);
+  // 10/12: momento de la última reanudación (lo usaba el freno por 131049, que se sacó el 19/12; queda como dato).
   // Aparte y sin frenar el lanzamiento: si la columna todavía no existe (migración 0699), no pasa nada.
   {
     const { error: errReanudada } = await (supabase.from("campaigns") as any).update({ reanudada_at: new Date().toISOString() }).eq("id", campaignId);

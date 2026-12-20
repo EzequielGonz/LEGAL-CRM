@@ -113,7 +113,9 @@ html[data-modo="oscuro"] [data-tema]:not(.marco-panel) {
   background:
     radial-gradient(1100px 520px at 78% -8%, rgb(var(--c-gold-500) / 0.13) 0%, transparent 60%),
     rgb(var(--c-slate-50));
-  background-attachment: fixed;
+  /* 19/12 · diseño verificado #12: sin background-attachment: fixed (repintaba todo el fondo en cada
+     scroll, sobre todo en el celular). El degradé queda arriba y se va con la página. */
+  background-attachment: scroll;
   color: rgb(var(--c-slate-900));
 }
 html[data-modo="oscuro"] main#contenido { background: transparent; }

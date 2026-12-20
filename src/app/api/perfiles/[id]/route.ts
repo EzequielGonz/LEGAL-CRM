@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { anotar } from "@/lib/base/resultado";
 
 export const dynamic = "force-dynamic";
 
@@ -38,22 +39,26 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
   update.settings_updated_at = new Date().toISOString();
 
   const supabase = createAdminClient();
-  const { data: before } = await supabase
+  const { data: before, error: errorLectura } = await supabase
     .from("rubros")
     .select("id, name, brand_name, agent_presentation_name")
     .eq("id", params.id)
     .maybeSingle();
+  if (errorLectura) return respuestaErrorInterno(errorLectura, "perfiles/[id]: leer el perfil");
   if (!before) return NextResponse.json({ error: "Perfil no encontrado" }, { status: 404 });
 
   const { error } = await supabase.from("rubros").update(update).eq("id", params.id);
   if (error) return respuestaErrorInterno(error, "perfiles/[id]");
-  await supabase.from("ops_change_log").insert({
-    actor: "panel",
-    action: "editar_perfil",
-    target: `rubros:${params.id}`,
-    before,
-    after: update,
-  });
+  await anotar(
+    supabase.from("ops_change_log").insert({
+      actor: "panel",
+      action: "editar_perfil",
+      target: `rubros:${params.id}`,
+      before,
+      after: update,
+    }),
+    "perfiles/[id] bitácora"
+  );
   revalidateTag("marca-perfil");
   return NextResponse.json({ ok: true });
 }

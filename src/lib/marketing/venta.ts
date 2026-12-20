@@ -100,6 +100,34 @@ export function reservadosHoy(filas: { estado: string; cantidad_max: number | nu
   }, 0);
 }
 
+/** Avance de una extracción, como se guarda en `marketing_extracciones.progreso`. */
+export interface ProgresoExtraccion {
+  hechas: string[];
+  pendientes: string[];
+  consultas: number;
+  /** Zona que se está buscando en Outscraper (19/12): se marca antes de pagar y se borra al guardar. */
+  en_curso?: string | null;
+}
+
+/**
+ * Cierra la zona que quedó «en curso» (19/12, plan de errores de Supabase): si la búsqueda se cortó o no se
+ * pudo guardar después de pagar, esa zona pasa a hechas «(sin confirmar)» y sale de pendientes, así nadie la
+ * vuelve a buscar ni a pagar. Sin zona en curso, devuelve el mismo avance (sin la marca).
+ */
+export function cerrarZonaSinConfirmar(progreso: Partial<ProgresoExtraccion> | null | undefined): ProgresoExtraccion {
+  const hechas = Array.isArray(progreso?.hechas) ? progreso!.hechas : [];
+  const pendientes = Array.isArray(progreso?.pendientes) ? progreso!.pendientes : [];
+  const consultas = Number(progreso?.consultas) || 0;
+  const zona = progreso?.en_curso;
+  if (!zona) return { hechas, pendientes, consultas };
+  const i = pendientes.indexOf(zona);
+  return {
+    hechas: [...hechas, `${zona} (sin confirmar)`],
+    pendientes: i >= 0 ? [...pendientes.slice(0, i), ...pendientes.slice(i + 1)] : pendientes,
+    consultas: consultas + 1,
+  };
+}
+
 /** Valida un pedido de extracción contra los topes de gasto. */
 export function validarExtraccion(input: { tipo: string; zonas: string[]; cantidad: number; nombre: string }, limites: LimitesOutscraper, usadosHoy: number): string[] {
   const errores: string[] = [];

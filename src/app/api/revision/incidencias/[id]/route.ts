@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { anotar } from "@/lib/base/resultado";
 
 export const dynamic = "force-dynamic";
 
@@ -34,14 +35,17 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   if (!data) return NextResponse.json({ error: "Incidencia no encontrada" }, { status: 404 });
 
   if (data.opportunity_id) {
-    await supabase.from("opportunity_events").insert({
-      opportunity_id: data.opportunity_id,
-      actor: "operador",
-      dimension: "revision",
-      to_value: update.status,
-      reason: `Incidencia: ${data.kind}`,
-      detail: { incidencia: data.id, nota },
-    });
+    await anotar(
+      supabase.from("opportunity_events").insert({
+        opportunity_id: data.opportunity_id,
+        actor: "operador",
+        dimension: "revision",
+        to_value: update.status,
+        reason: `Incidencia: ${data.kind}`,
+        detail: { incidencia: data.id, nota },
+      }),
+      "revision/incidencias bitácora"
+    );
   }
   return NextResponse.json({ ok: true });
 }

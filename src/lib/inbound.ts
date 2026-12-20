@@ -3,6 +3,7 @@ import { atenderRespuestaLlamada } from "@/lib/citas/llamada";
 import { atenderCrisis } from "@/lib/atencion/crisis";
 import { esCrisis, esEnojoConNosotros, TEXTO_DISCULPA_AMENAZA, TEXTO_DISCULPA_ENOJO } from "@/lib/agentes/crisis-y-enojo";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { anotar, exigir } from "@/lib/base/resultado";
 import { findOrCreateContact, findOrCreateConversation } from "@/lib/contacts";
 import { runAgentTurn } from "@/lib/ai-agent/agent";
 import { onMarketingInbound } from "@/lib/marketing/leads";
@@ -243,27 +244,35 @@ async function afterInboundSaved({
 }): Promise<InboundResult> {
   // Sale de "nuevo" y también de "esperando_respuesta_prospecto" (estado en el
   // que queda una conversación recién iniciada por una campaña).
-  await supabase
-    .from("conversations")
-    .update({
-      last_message_at: new Date().toISOString(),
-      status: ["nuevo", "esperando_respuesta_prospecto"].includes(conversation.status)
-        ? "en_conversacion"
-        : conversation.status,
-      ...(lineId && !conversation.line_id ? { line_id: lineId } : {}),
-    })
-    .eq("id", conversation.id);
+  // 19/12 (tanda T3): estas dos marcas no deciden si el bot contesta; si fallan quedan en el registro del
+  // servidor y se sigue (lanzar acá dejaría a la persona sin respuesta: el reintento ya da «duplicado»).
+  await anotar(
+    supabase
+      .from("conversations")
+      .update({
+        last_message_at: new Date().toISOString(),
+        status: ["nuevo", "esperando_respuesta_prospecto"].includes(conversation.status)
+          ? "en_conversacion"
+          : conversation.status,
+        ...(lineId && !conversation.line_id ? { line_id: lineId } : {}),
+      })
+      .eq("id", conversation.id),
+    "entrante: actualizar la conversación"
+  );
 
   // Si este contacto venía de una campaña y todavía no había respondido, lo
   // marcamos (se busca por contact_id: un contacto llegado vía Bases puede
   // tener una fila en campaign_contacts sin campaign_id en el contacto).
   // También los que estaban "a revisar" (no se sabía si Meta había aceptado
   // el envío): que la persona responda confirma que el mensaje llegó.
-  await supabase
-    .from("campaign_contacts")
-    .update({ status: "respondio", responded_at: new Date().toISOString() })
-    .eq("contact_id", contact.id)
-    .in("status", ["enviado", "entregado", "leido", "revisar"]);
+  await anotar(
+    supabase
+      .from("campaign_contacts")
+      .update({ status: "respondio", responded_at: new Date().toISOString() })
+      .eq("contact_id", contact.id)
+      .in("status", ["enviado", "entregado", "leido", "revisar"]),
+    "entrante: marcar la respuesta a la campaña"
+  );
 
   // Marketing: registra la respuesta en el pipeline de prospección. Nunca
   // debe frenar el guardado del mensaje.
@@ -293,9 +302,11 @@ async function afterInboundSaved({
     // Fuente acreditada (2.8): la primera comprobable; nunca se pisa.
     if (opp.row && opp.row.first_source == null && "first_source" in opp.row) {
       const rubroFuente = (contact as any).rubro_id ?? AREA_TO_RUBRO_ID[area] ?? null;
-      const { data: rubroCfg } = rubroFuente
-        ? await supabase.from("rubros").select("*").eq("id", rubroFuente).maybeSingle()
-        : { data: null as any };
+      // 19/12 (tanda T3): la fuente acreditada nunca se pisa; si el perfil no se pudo leer, se lanza antes de
+      // escribirla (el catch de abajo lo registra y la fuente queda para el próximo mensaje).
+      const rubroCfg = rubroFuente
+        ? exigir(await supabase.from("rubros").select("*").eq("id", rubroFuente).maybeSingle(), "entrante: leer el perfil para la fuente")
+        : null;
       const f = detectarFuente({
         channelType: channelType ?? "whatsapp",
         metadata,

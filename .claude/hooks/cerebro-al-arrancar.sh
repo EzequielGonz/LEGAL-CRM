@@ -27,6 +27,9 @@ if [ "$PARTE" = "2" ] && [ -f "$C/DUENO.md" ]; then
   sin_cabecera "$C/DUENO.md" | awk '/^## Gustos de dise/ {p=1} p {print}'
   echo
 fi
+echo "--- OBJETIVO FINAL DEL DUEÑO (cerebro/OBJETIVO.md): manda sobre todo plan ---"
+if [ -f "$C/OBJETIVO.md" ]; then sin_cabecera "$C/OBJETIVO.md"; fi
+echo
 echo "--- 3 de 3 · AHORA: cada frente (cerebro/AHORA.md) ---"
 if [ -f "$C/AHORA.md" ]; then sin_cabecera "$C/AHORA.md"; else echo "(falta cerebro/AHORA.md)"; fi
 echo

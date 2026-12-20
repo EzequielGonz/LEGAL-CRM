@@ -102,8 +102,24 @@ html[data-modo="claro"] :is(.paleta-cerrar, .ayuda-flotante-boton, .tutorial-bot
 /* 11/12 (Dirección): en pantallas táctiles no hay teclado: el botón dice «Cerrar» y no se muestra la ayuda de teclas. */
 .paleta-cerrar-texto { display: none; }
 @media (pointer: coarse) {
-  .paleta-cerrar { font: 600 13px/1 var(--font-sans, system-ui, sans-serif); padding: 8px 10px; min-height: 36px; }
+  /* 19/12 (diseño verificado #4): 44 px de alto para el dedo, como el resto de los controles táctiles. */
+  .paleta-cerrar { font: 600 13px/1 var(--font-sans, system-ui, sans-serif); padding: 8px 12px; min-height: 44px; min-width: 44px; }
   .paleta-cerrar-tecla { display: none; }
   .paleta-cerrar-texto { display: inline; }
   .paleta-pie-teclas { display: none; }
 }
+
+/* Diálogo «?» (19/12, guía §5): la tabla de atajos, en el mismo marco que la búsqueda. */
+.atajos { width: min(520px, 100%); overflow-y: auto; }
+.atajos-cabeza { justify-content: space-between; }
+.atajos-titulo { margin: 0; font-size: 15px; font-weight: 600; color: #f6f7f9; }
+.atajos-tabla { width: 100%; border-collapse: collapse; font-size: 14px; }
+.atajos-tabla tr + tr { border-top: 1px solid #222731; }
+.atajos-tabla th, .atajos-tabla td { padding: 10px 14px; text-align: left; vertical-align: middle; }
+.atajos-tabla td { color: #d3d7de; }
+.atajos-teclas { width: 1%; white-space: nowrap; font-weight: 400; }
+.atajos-teclas kbd { display: inline-block; min-width: 24px; margin-right: 4px; padding: 3px 6px; border: 1px solid #3a404c; border-radius: 6px; background: #1b1f27; color: #e8eaee; font: 600 12px/1.2 var(--font-mono, monospace); text-align: center; }
+html[data-modo="claro"] .atajos-titulo { color: #15181d; }
+html[data-modo="claro"] .atajos-tabla tr + tr { border-color: #e3e6eb; }
+html[data-modo="claro"] .atajos-tabla td { color: #3b424d; }
+html[data-modo="claro"] .atajos-teclas kbd { background: #f4f5f7; border-color: #cfd4dc; color: #1a1d23; }
