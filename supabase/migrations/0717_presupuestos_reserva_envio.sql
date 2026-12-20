@@ -17,3 +17,8 @@ update public.marketing_budgets
  where estado = 'listo'
    and enviado_at is not null
    and envio_reservado_at is null;
+
+-- El latido busca las reservas vencidas cada minuto: índice chico, solo de las filas con reserva y sin enviar.
+create index if not exists marketing_budgets_reserva_envio_idx
+  on public.marketing_budgets (envio_reservado_at)
+  where estado = 'listo' and enviado_at is null and envio_reservado_at is not null;
