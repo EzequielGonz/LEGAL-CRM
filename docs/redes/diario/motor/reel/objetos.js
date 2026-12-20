@@ -167,6 +167,7 @@ export function auto(ctx, o) {
 
 export function lupa(ctx, o) { ctx.save(); ctx.scale(2.6, 2.6); ctx.rotate(.3); ctx.strokeStyle = '#2b2b2b'; ctx.lineWidth = 22; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, 60); ctx.lineTo(0, 150); ctx.stroke();
   ctx.strokeStyle = o.M.acc; ctx.lineWidth = 14; ctx.beginPath(); ctx.arc(0, 0, 70, 0, 7); ctx.stroke(); ctx.fillStyle = 'rgba(220,245,255,.25)'; ctx.fill(); ctx.restore(); }
+
 export function local(ctx, o) { const {M} = o; ctx.save();
   ctx.fillStyle = '#e8dcc6'; ctx.fillRect(-380, -420, 760, 840); ctx.fillStyle = sh(M.acc, -.1); ctx.fillRect(-380, -420, 760, 110);
   for (let i = 0; i < 8; i++) { ctx.fillStyle = i % 2 ? '#f2ece0' : M.acc; ctx.beginPath(); ctx.moveTo(-380 + i * 95, -310); ctx.lineTo(-380 + (i + 1) * 95, -310); ctx.lineTo(-380 + (i + 1) * 95 + 10, -220); ctx.lineTo(-380 + i * 95 + 10, -220); ctx.fill(); }
