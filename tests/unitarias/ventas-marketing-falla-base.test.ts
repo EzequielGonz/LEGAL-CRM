@@ -13,6 +13,7 @@ import {
   aprobarPresupuesto,
   cargarYEnviarPresupuesto,
   entregarPresupuestoPendiente,
+  pedirPresupuesto,
   PresupuestoError,
   registrarVenta,
   reprogramarPresupuesto,
@@ -106,6 +107,18 @@ test("cierre «aprobado» con todo sano guarda lead, contacto y conversación y 
   assert.equal(cambios.length, 1);
   assert.equal(cambios[0].ai_enabled, false, "apaga al agente");
   assert.deepEqual(eventosDe(pedidos), ["aprobado", "derivado_a_equipo"]);
+});
+
+test("pedirPresupuesto: si no se guarda la etapa, el pedido igual se crea y devuelve nuevo: true (no se pierde el aviso al equipo)", async (t) => {
+  silenciarRegistro(t);
+  fetchFalso(t, [
+    { tabla: "marketing_leads", metodo: "GET", filas: [lead] },
+    { tabla: "marketing_budgets", metodo: "GET", filas: [] },
+    { tabla: "marketing_budgets", metodo: "POST", filas: [{ id: PRESUPUESTO }] },
+    { tabla: "marketing_leads", metodo: "PATCH", falla: { code: "XX000" } },
+  ]);
+  const r = await pedirPresupuesto({ contactId: CONTACTO, opportunityId: null, conversationId: CONVERSACION, detalle: "Necesita una web" });
+  assert.deepEqual(r, { id: PRESUPUESTO, nuevo: true });
 });
 
 test("aprobarPresupuesto: con la lectura del presupuesto caída lanza y no cierra la venta", async (t) => {

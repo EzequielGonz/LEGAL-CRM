@@ -109,13 +109,14 @@ export async function registrarVenta(contactId: string, input: { etapa?: EtapaVe
 export async function marcarAceptacion(contactId: string): Promise<boolean> {
   const lead = await getLeadByContact(contactId);
   if (!lead || lead.sale_stage !== "apertura") return false;
-  await registrarVenta(contactId, { etapa: "acepto" });
+  // 19/12 (tanda T5): primero el análisis pendiente; si la etapa fallara después, el turno siguiente reintenta (sigue en «apertura»).
   if (["no_iniciado", "error", "omitido"].includes(lead.analysis_status)) {
     exigir(
       await createAdminClient().from("marketing_leads").update({ analysis_status: "pendiente", updated_at: ahora() }).eq("id", lead.id),
       "marcar análisis pendiente"
     );
   }
+  await registrarVenta(contactId, { etapa: "acepto" });
   return true;
 }
 
@@ -158,10 +159,11 @@ export async function pedirPresupuesto(input: {
     .select("id")
     .single();
   if (error) throw new PresupuestoError(error.message, 500);
+  // 19/12 (tanda T5): el pedido ya está creado; si la etapa no se guarda, no se corta el flujo (se perdería el aviso al equipo).
   await registrarVenta(input.contactId, {
     etapa: "presupuesto_pedido",
     datos: { necesidad: input.detalle.slice(0, 500), servicios_conversados: input.servicios ?? [], ...(input.presupuestoMencionado ? { presupuesto_cliente: input.presupuestoMencionado } : {}) },
-  });
+  }).catch((err) => console.error(`[presupuesto] Pedido ${(data as any).id} creado pero no se guardó la etapa:`, err));
   return { id: (data as any).id as string, nuevo: true };
 }
 

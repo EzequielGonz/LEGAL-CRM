@@ -194,10 +194,9 @@ export async function onMarketingInbound(contact: { id: string; source: string }
       update.followup_count = 0;
     }
   }
-  // 19/12 (tanda T5): estas escrituras cancelan el seguimiento pendiente o reactivan al dado de baja;
-  // si la base falla, se lanza para que no quede a medias en silencio.
-  exigir(await supabase.from("marketing_leads").update(update).eq("id", lead.id), "registrar la respuesta del prospecto");
-
+  // 19/12 (tanda T5): si la base falla se lanza para que no quede a medias en silencio. Primero se reactiva
+  // el contacto y la conversación y al final se actualiza el lead: si algo falla en el medio, el lead sigue
+  // en «baja» y el próximo mensaje rehace todo.
   if (wasBaja) {
     exigir(
       await supabase.from("contacts").update({ status: "en_conversacion" }).eq("id", contact.id),
@@ -211,6 +210,11 @@ export async function onMarketingInbound(contact: { id: string; source: string }
         .eq("status", "cerrado_perdido"),
       "reabrir la conversación de un prospecto dado de baja"
     );
+  }
+  // Esta escritura cancela el seguimiento pendiente: se reintenta una vez antes de lanzar.
+  const guardarLead = () => supabase.from("marketing_leads").update(update).eq("id", lead.id);
+  if (!(await anotar(guardarLead(), "registrar la respuesta del prospecto"))) {
+    exigir(await guardarLead(), "registrar la respuesta del prospecto (reintento)");
   }
 
   // Solo contamos "respondió" la primera vez desde cada contacto / repesca.

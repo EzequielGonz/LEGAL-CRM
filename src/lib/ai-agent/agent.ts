@@ -1051,7 +1051,11 @@ async function executeTool(
         } catch (err) {
           console.error("No se pudo avisar al equipo del lead de Marketing:", err);
         }
-        const lead = await getLeadByContact(ctx.contact.id);
+        // Bitácora: si la lectura falla, el escalado igual se confirma (el chat ya está pausado y el equipo avisado).
+        const lead = await getLeadByContact(ctx.contact.id).catch((err) => {
+          console.error("[agente] escalado sin leer el lead:", err);
+          return null;
+        });
         await logMarketingEvent({
           leadId: lead?.id ?? null,
           contactId: ctx.contact.id,
