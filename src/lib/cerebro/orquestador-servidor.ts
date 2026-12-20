@@ -17,6 +17,7 @@
  * Nada de datos personales: conteos, ids internos y motivos. Si falta una tabla, sigue sin esa parte.
  */
 import { createAdminClient } from "@/lib/supabase/admin";
+import { anotar as anotarEnBase, exigir } from "@/lib/base/resultado";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { SLUGS_PERFIL } from "@/lib/marca";
@@ -249,8 +250,16 @@ async function memoriaDeHoy(ahora: Date): Promise<{ yaDecididas: Set<string>; ve
   } else {
     for (const r of (data ?? []) as { clave: string }[]) yaDecididas.add(r.clave);
     const desde = new Date(ahora.getTime() - DIAS_VETO_DIRECTORIO * 86_400_000).toISOString();
-    const v = await db().from("cerebro_ordenes").select("clave").eq("quien", "directorio").eq("estado", "rechazada").in("tipo", ["codigo", "trabajo_rol"]).gte("updated_at", desde).limit(2000);
-    for (const r of (v.data ?? []) as { clave: string }[]) vetadas.add(r.clave);
+    // 19/12: la tabla existe (se leyó arriba); si los «no» del directorio no se pueden leer, lanza antes de
+    // decidir, así no se vuelve a votar (ni a aprobar) lo que el directorio rechazó.
+    // Si falla, el latido no se cae: sigue sin memoria (conMemoria=false) y lo avisa.
+    try {
+      const v = exigir(await db().from("cerebro_ordenes").select("clave").eq("quien", "directorio").eq("estado", "rechazada").in("tipo", ["codigo", "trabajo_rol"]).gte("updated_at", desde).limit(2000), "leer los vetos del directorio");
+      for (const r of (v ?? []) as { clave: string }[]) vetadas.add(r.clave);
+    } catch (e) {
+      conMemoria = false;
+      console.error("[cerebro/orquestador] no pude leer los vetos del directorio; el latido sigue sin memoria:", (e as Error)?.message ?? e);
+    }
   }
   const acc = await db().from("empresa_arnes_acciones").select("accion, rubro").eq("rol", ROL_ORQUESTADOR).eq("permitida", true).gte("created_at", inicio).limit(500);
   for (const r of (acc.data ?? []) as { accion: string; rubro: string }[]) {
@@ -295,12 +304,16 @@ async function guardarOrden(o: Orden, quien: "cerebro" | "directorio", estado: E
       return;
     }
     if (acta && data?.id) {
-      await db()
-        .from("cerebro_directorio_votos")
-        .upsert(
-          acta.votos.map((v) => ({ orden_id: data.id, miembro: v.miembro, a_favor: v.aFavor, porque: v.porque.slice(0, 400) })),
-          { onConflict: "orden_id,miembro" }
-        );
+      // 19/12: el acta es registro (no decide nada): si no se guarda, queda en el registro del servidor.
+      await anotarEnBase(
+        db()
+          .from("cerebro_directorio_votos")
+          .upsert(
+            acta.votos.map((v) => ({ orden_id: data.id, miembro: v.miembro, a_favor: v.aFavor, porque: v.porque.slice(0, 400) })),
+            { onConflict: "orden_id,miembro" }
+          ),
+        "votos del directorio"
+      );
     }
   } catch (e) {
     console.warn("[cerebro/orquestador] no pude guardar la orden:", (e as Error)?.message ?? e);
@@ -423,7 +436,10 @@ export async function latidoDelCerebro(origen: OrigenTurno, ahora: Date = new Da
   // 1. Mirar.
   const { sentidos, hoy } = await leerSentidos(ahora);
   // 2. Recordar (y dejar la historia de hoy de cada línea para el escalón de mañana).
-  const [{ yaDecididas, vetadas, conMemoria }] = await Promise.all([memoriaDeHoy(ahora), ...hoy.map((h) => guardarDiaDeLinea(h.rubro, h.linea, h.hoy, ahora))]);
+  const [{ yaDecididas, vetadas, conMemoria }] = await Promise.all([memoriaDeHoy(ahora), ...hoy.map((h) =>
+      // 19/12: si no se guarda el día de una línea, solo baja el escalón de mañana (conservador): no se corta el latido.
+      guardarDiaDeLinea(h.rubro, h.linea, h.hoy, ahora).catch((e: unknown) => console.error(`[cerebro/orquestador] no pude guardar el día de la línea de ${h.rubro}:`, (e as Error)?.message ?? e))
+    )]);
   // 3. Decidir (4. los frenos del arnés van adentro de cada decisión).
   // Las órdenes del motor no gastan IA; el tope por tarea solo pesa en el voto de código (va en el turno).
   const config = await leerConfigEmpresa().catch(() => null);
@@ -477,7 +493,11 @@ export async function latidoDelCerebro(origen: OrigenTurno, ahora: Date = new Da
   // 6. Aprender (una vez por día y rubro con la autonomía prendida).
   const aprendido: string[] = [];
   // Los cambios de versión del bot se vigilan siempre (aunque el interruptor esté apagado): volver atrás es lo seguro.
-  const vigilancia = await vigilarCambiosDeBot(ahora).catch(() => null);
+  const vigilancia = await vigilarCambiosDeBot(ahora).catch((e) => {
+    // 19/12: si no se pudo vigilar (falla de la base) queda en el registro; se vuelve a mirar en el próximo latido.
+    console.error("[cerebro/orquestador] no pude vigilar los cambios del bot:", (e as Error)?.message ?? e);
+    return null;
+  });
   if (vigilancia?.vueltasAtras) {
     aprendido.push(`Volví ${vigilancia.vueltasAtras === 1 ? "una versión del bot" : `${vigilancia.vueltasAtras} versiones del bot`} a la anterior porque empeoraron los captados.`);
     novedades++;

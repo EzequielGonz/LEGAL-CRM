@@ -12,6 +12,7 @@
  * igual que antes. Sin datos de personas: ids, conteos y motivos.
  */
 import { createAdminClient } from "@/lib/supabase/admin";
+import { esFallaDeBase, exigir } from "@/lib/base/resultado";
 import type { Slug } from "@/lib/alcance";
 import { auditoresPara, leerVoto, promptVoto, resolverAuditoria, type Auditor, type Voto } from "./auditoria";
 import { decidirEjecucion, ETIQUETA_EJECUCION, esAccionEjecutable, planDeshacer, type AccionEjecutable, type PlanDeshacer } from "./manos";
@@ -44,7 +45,8 @@ export async function registrarEnAuditoria(e: EntradaAuditoria): Promise<string 
     }
     const participantes = [...new Set(e.participantes)];
     if (previa.data?.id) {
-      await db().from("oficina_empresa_ejecuciones").update({ bandeja_id: e.bandejaId, participantes, updated_at: new Date().toISOString() }).eq("id", previa.data.id);
+      // 19/12: si no se pudo retomar, no se devuelve el id como si estuviera hecho (el catch lo registra).
+      exigir(await db().from("oficina_empresa_ejecuciones").update({ bandeja_id: e.bandejaId, participantes, updated_at: new Date().toISOString() }).eq("id", previa.data.id), "retomar la ejecución en auditoría");
       return previa.data.id;
     }
     const { data, error } = await db()
@@ -86,7 +88,20 @@ export async function turnoDelComite(i: { votar: Votar; presupuestoUsd: number; 
     if (!sinTabla(lect.error)) console.error("[oficina/empresa] comité:", lect.error.message);
     return salida;
   }
-  for (const ej of (lect.data ?? []) as any[]) {
+  try {
+    await votarEntregas(i, (lect.data ?? []) as any[], salida);
+  } catch (e) {
+    // 19/12: una falla de la base al resolver corta el comité con el motivo (el turno lo registra) sin perder
+    // lo que ya se pagó en votos, que va en `salida.claudeUsd`.
+    if (!esFallaDeBase(e)) throw e;
+    console.error("[oficina/empresa] comité:", e.message);
+    salida.corte = `El comité se detuvo: ${e.message}`.slice(0, 300);
+  }
+  return salida;
+}
+
+async function votarEntregas(i: { votar: Votar; presupuestoUsd: number; anotar: (texto: string, costoUsd: number, tareaId: string | null) => Promise<void> }, ejecuciones: any[], salida: ResultadoComite): Promise<void> {
+  for (const ej of ejecuciones) {
     if (!esAccionEjecutable(ej.accion)) continue;
     const vuelta = Number(ej.vuelta) || 1;
     const participantes: string[] = Array.isArray(ej.participantes) ? ej.participantes : [];
@@ -97,15 +112,15 @@ export async function turnoDelComite(i: { votar: Votar; presupuestoUsd: number; 
     for (const auditor of auditoresPara(participantes)) {
       if (votos.some((v) => v.auditor === auditor)) continue;
       const restante = i.presupuestoUsd - salida.claudeUsd;
-      if (restante < MINIMO_POR_VOTO_USD) return salida;
+      if (restante < MINIMO_POR_VOTO_USD) return;
       // El suplente mira lo mismo que el auditor al que reemplaza.
       const mira = ((AUDITORES as readonly string[]).includes(auditor) ? auditor : AUDITORES.find((a) => participantes.includes(a)) ?? "auditor-calidad") as Auditor;
       const r = await i.votar(promptVoto(mira, { titulo: String(fila.titulo ?? ""), contenido: String(fila.resultado ?? ""), accion: ej.accion, rubro: ej.rubro ?? "todo el panel" }), "empresa-comite", Math.min(restante, 0.2));
       if ("corte" in r) {
         salida.corte = r.corte;
-        return salida;
+        return;
       }
-      if ("sinPresupuesto" in r) return salida;
+      if ("sinPresupuesto" in r) return;
       salida.claudeUsd += r.costoUsd;
       const voto = leerVoto(auditor, r.texto);
       votos.push(voto);
@@ -118,13 +133,16 @@ export async function turnoDelComite(i: { votar: Votar; presupuestoUsd: number; 
     salida.resueltas++;
     const ahora = new Date().toISOString();
     if (comite.resultado === "corregir") {
-      await db().from("oficina_empresa_ejecuciones").update({ vuelta: vuelta + 1, motivo: comite.motivo.slice(0, 600), updated_at: ahora }).eq("id", ej.id);
+      exigir(await db().from("oficina_empresa_ejecuciones").update({ vuelta: vuelta + 1, motivo: comite.motivo.slice(0, 600), updated_at: ahora }).eq("id", ej.id), "pasar la ejecución a otra vuelta");
       if (ej.tarea_id) {
-        await db()
-          .from("oficina_empresa_tareas")
-          .update({ estado: "en_cola", nota_revision: comite.correcciones.join(" · ").slice(0, 800) || "El comité pidió corregir.", motivo: "El comité de auditoría pidió corregir: se rehace en el próximo turno.", updated_at: ahora })
-          .eq("id", ej.tarea_id)
-          .eq("estado", "entregada");
+        exigir(
+          await db()
+            .from("oficina_empresa_tareas")
+            .update({ estado: "en_cola", nota_revision: comite.correcciones.join(" · ").slice(0, 800) || "El comité pidió corregir.", motivo: "El comité de auditoría pidió corregir: se rehace en el próximo turno.", updated_at: ahora })
+            .eq("id", ej.tarea_id)
+            .eq("estado", "entregada"),
+          "devolver la tarea a corregir"
+        );
       }
       await i.anotar(`Comité: «${fila.titulo}» vuelve a corregir. ${comite.motivo}`, 0, ej.tarea_id ?? null);
       continue;
@@ -133,24 +151,26 @@ export async function turnoDelComite(i: { votar: Votar; presupuestoUsd: number; 
     // lo arma la mano de cada acción en el momento de ejecutar; acá solo corre el informe (interno).
     const decision = decidirEjecucion({ accion: ej.accion, comite, contexto: null });
     const plan: PlanDeshacer | null = decision.ejecuta ? planDeshacer(ej.accion, { bandejaId: String(ej.bandeja_id ?? "") }) : null;
-    await db()
-      .from("oficina_empresa_ejecuciones")
-      .update({
-        estado: decision.estado,
-        motivo: decision.motivo.slice(0, 600),
-        arnes: decision.arnes,
-        deshacer: plan,
-        ejecutada_at: decision.ejecuta ? ahora : null,
-        archivada_at: decision.estado === "archivada" ? ahora : null,
-        updated_at: ahora,
-      })
-      .eq("id", ej.id);
+    exigir(
+      await db()
+        .from("oficina_empresa_ejecuciones")
+        .update({
+          estado: decision.estado,
+          motivo: decision.motivo.slice(0, 600),
+          arnes: decision.arnes,
+          deshacer: plan,
+          ejecutada_at: decision.ejecuta ? ahora : null,
+          archivada_at: decision.estado === "archivada" ? ahora : null,
+          updated_at: ahora,
+        })
+        .eq("id", ej.id),
+      "guardar la decisión del comité"
+    );
     if (decision.estado === "archivada" && ej.tarea_id) {
-      await db().from("oficina_empresa_tareas").update({ estado: "archivada", archivado_at: ahora, archivado_motivo: decision.motivo.slice(0, 600), updated_at: ahora }).eq("id", ej.tarea_id);
+      exigir(await db().from("oficina_empresa_tareas").update({ estado: "archivada", archivado_at: ahora, archivado_motivo: decision.motivo.slice(0, 600), updated_at: ahora }).eq("id", ej.tarea_id), "archivar la tarea que rechazó el comité");
     }
     await i.anotar(`Comité: «${fila.titulo}» → ${ETIQUETA_EJECUCION[decision.estado]}. ${decision.motivo}`, 0, ej.tarea_id ?? null);
   }
-  return salida;
 }
 
 export interface FilaEjecucion {
