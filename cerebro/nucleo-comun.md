@@ -96,8 +96,8 @@ Las dos están declaradas en `src/lib/cerebro/nucleo/herramientas.ts` y se ejecu
 
 **Sin probar:**
 
-- Una corrida real contra la base: la 0709 no está aplicada, así que hoy las anotaciones solo avisan.
+- Una corrida real contra la base: la 0709 se aplicó el 11/12 (comprobado en la base el 20/12).
 - El agente con la versión nueva, que espera «Preparar agente».
 - Que el texto le sirva de verdad a cada modelo.
 
-**Sin publicar ni habilitar.** Para habilitarlo hay que aplicar la 0709 (la aplican los dueños) y después tocar «Preparar agente».
+**Publicado** (main desde el 11/12). La 0709 está aplicada (comprobado el 20/12).
