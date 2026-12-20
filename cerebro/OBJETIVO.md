@@ -40,3 +40,4 @@ actualizado: 2026-12-20
 - Leer **todo** chat que tenga que ver con el proyecto: Codex, el chat de Claude y Claude Code del panel, Jarvis, la Oficina y el Edificio, la bandeja, el Cerebro, y todo lo demás. Guardar el pedido y el flujo de trabajo **a detalle total**.
 - Para trabajar, apoyarse en la Oficina y el Edificio del panel, en OpenCode y en Codex.
 - **Siempre al día, sin volver a explicar (20/12):** «cada vez que se sume un cambio, hable con vos o lo que sea, ya sepas todo y entiendas todo sin explicarlo como recién». Cada mensaje, cambio o decisión del dueño se vuelca en el momento a este archivo, a `ORDENES.md` y a `AHORA.md`; cada sesión y cada agente (Claude, Codex, la Oficina, Jarvis) arranca leyendo esto. Nunca se trabaja con un documento viejo sin cruzarlo con lo último.
+- **Bots (20/12):** «NO TOQUES EL ENTRENAMIENTO ACTUAL… NI LA CONFIGURACION TAMPOCO» (orden 32).
