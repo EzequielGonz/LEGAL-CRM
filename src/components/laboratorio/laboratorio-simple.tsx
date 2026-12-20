@@ -204,7 +204,7 @@ function ComoAnda({ perfil, nombre, s, cargando }: { perfil: SlugPerfil; nombre:
   const cmp = compararEnPalabras(hoy, antes);
   return (
     <section aria-labelledby={idT} className="lab-tarjeta lab-entra">
-      <h2 id={idT} className="text-xl font-semibold">Cómo anda el bot de {nombre}</h2>
+      <h2 id={idT} className="text-lg font-semibold">Cómo anda el bot de {nombre}</h2>
       <p className="lab-t2 mt-1 text-sm">Lo que pasó en los últimos 30 días con las charlas reales.</p>
       {cargando ? (
         <p role="status" className="lab-t2 mt-4 text-sm">Cargando…</p>
@@ -253,7 +253,7 @@ function Roles({ perfil, nombre, roles, campanas, cargando, pedir }: { perfil: S
     <section aria-labelledby={idT} className="lab-tarjeta lab-entra">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 id={idT} className="text-xl font-semibold">Roles del bot de {nombre}</h2>
+          <h2 id={idT} className="text-lg font-semibold">Roles del bot de {nombre}</h2>
           <p className="lab-t2 mt-1 max-w-2xl text-sm">Un rol le enseña al bot a atender un tipo de consulta: qué hacer, cómo hablar y qué no prometer. Nada se borra: lo que ya no sirve se archiva.</p>
         </div>
         <button type="button" className="lab-boton" aria-expanded={creando} onClick={() => setCreando((v) => !v)}>
@@ -563,7 +563,7 @@ function Ficha({ perfil, nombre, pedir }: { perfil: SlugPerfil; nombre: string; 
   const cambio = actual !== null && fichaCambio(actual, texto);
   return (
     <section aria-labelledby={idT} className="lab-tarjeta lab-entra">
-      <h2 id={idT} className="text-xl font-semibold">Ficha del negocio de {nombre}</h2>
+      <h2 id={idT} className="text-lg font-semibold">Ficha del negocio de {nombre}</h2>
       <p className="lab-t2 mt-1 max-w-2xl text-sm">Son los datos reales del negocio que el bot suma a cada respuesta: qué ofrece, zonas, horarios y lo que no se puede prometer.{fecha ? ` Última vez que se cambió: ${fechaAR(fecha)}.` : ""}</p>
       {err && <p role="alert" className="lab-msg lab-msg-error mt-3">{err}</p>}
       {actual === null && !err ? (

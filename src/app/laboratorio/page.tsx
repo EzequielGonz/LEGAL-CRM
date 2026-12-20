@@ -32,7 +32,7 @@ export default async function LaboratorioPage(props: { searchParams: Promise<{ p
       <main id="laboratorio" className="escena-capa relative w-full max-w-6xl">
         <div className="ac-cabecera">
           <div>
-            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Laboratorio de bots</h1>
+            <h1>Laboratorio de bots</h1>
             <p className="mt-2 text-sm">Cómo anda el bot de cada perfil. Entrá a uno para probarlo, ver sus roles, comparar versiones y aprobar mejoras.</p>
           </div>
           <Link href="/perfiles" prefetch={false} className="ac-volver">

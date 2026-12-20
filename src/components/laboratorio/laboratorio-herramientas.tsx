@@ -61,7 +61,7 @@ export function Simulador({ perfil, nombre, roles, precarga }: { perfil: SlugPer
   );
   return (
     <section aria-labelledby={`${id}-t`} className="lab-tarjeta lab-entra">
-      <h2 id={`${id}-t`} className="text-xl font-semibold">Probá el bot de {nombre}</h2>
+      <h2 id={`${id}-t`} className="text-lg font-semibold">Probá el bot de {nombre}</h2>
       <p className="lab-t2 mt-1 max-w-2xl text-sm">Escribí un mensaje como si fueras un cliente y mirá qué respondería. Es una prueba: no se envía nada a nadie ni se toca ninguna conversación real.</p>
       <form onSubmit={simular} className="lab-form mt-3">
         <div>
@@ -136,7 +136,7 @@ export function PublicarAgente({ perfil, nombre, pedirConfirmacion }: { perfil: 
   const ag = agentes?.find((a) => a.clave === clave);
   return (
     <section aria-labelledby={`${id}-t`} className="lab-tarjeta lab-entra">
-      <h2 id={`${id}-t`} className="text-xl font-semibold">Publicar un agente de {nombre}</h2>
+      <h2 id={`${id}-t`} className="text-lg font-semibold">Publicar un agente de {nombre}</h2>
       <p className="lab-t2 mt-1 max-w-2xl text-sm">Poné en marcha (o pausá) un agente de la biblioteca. Para publicar tiene que tener la evaluación aprobada. El código de acceso se pide cada vez y no se guarda.</p>
       {err && <p role="alert" className="lab-msg lab-msg-error mt-3">{err}</p>}
       {!agentes && !err ? <p role="status" className="lab-t2 mt-3 text-sm">Cargando agentes…</p> : agentes && (
@@ -211,7 +211,7 @@ export function HistorialCambios({ perfil, nombre, version }: { perfil: SlugPerf
   }, [perfil, version]);
   return (
     <section aria-labelledby={`${id}-t`} className="lab-tarjeta lab-entra">
-      <h2 id={`${id}-t`} className="text-xl font-semibold">Qué cambió en {nombre}</h2>
+      <h2 id={`${id}-t`} className="text-lg font-semibold">Qué cambió en {nombre}</h2>
       <p className="lab-t2 mt-1 text-sm">Roles, ficha y agentes, del cambio más nuevo al más viejo.</p>
       {err && <p role="alert" className="lab-msg lab-msg-error mt-3">{err}</p>}
       {!eventos && !err && <p role="status" className="lab-t2 mt-3 text-sm">Cargando…</p>}
