@@ -87,6 +87,7 @@ Corto, en minúscula, con errores de tipeo; muchas órdenes en un mensaje: conte
 7. Sin suscripción a avisos de GitHub ni de Vercel de los PR (29/11).
 8. Los controles consultan, no prohíben: borrar lo grande y usar lo pago se consulta; lo chico y lo gratis, directo (29/11).
 9. Explicar cambios del panel mostrando dónde: el menú donde cambia, cómo se ve antes y cómo después, y la función que se agrega; nada de listas técnicas («eso que me mandaste no sé ni qué cambia… mostrándote el menú donde cambia», 05/12).
+10. La entrada de la PC (inicio 3D) va al ingresar el PIN, sobre el panel completo, no al abrir cada perfil («la entrada de la pc era al ingresar el pin del panel apenas inicias… al panel completo», 20/12).
 
 10. Subagentes: usarlos para repartir el trabajo, con modelo y esfuerzo más chicos a criterio de Claude según la tarea («usa subagentes que te ayuden… con menor modelo a tu criterio, y esfuerzo también», 05/12). Lo de criterio sigue en el modelo de primer nivel y Claude audita todo (ORDENES 4).
 

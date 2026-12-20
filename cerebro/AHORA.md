@@ -5,6 +5,8 @@ actualizado: 2026-12-20
 
 # Ahora: cada frente
 
+**20/12 23:45 UTC — ola 2 integrada en la rama del PR (`a0a10ac4`), NO publicada.** 8 ramas `ola2/*` integradas; 2463 pruebas, tipos, lint, selectores y build en verde. Entrada de la PC movida a `/perfiles` (al ingresar el PIN, pedido del dueño). Faltan: revisión de ajustes y campañas (los revisores Opus se cortaron por el límite semanal, hasta el 24/12 22:00 UTC; OpenCode las revisa en la PC), arreglo de `toggle-ai` sin control de rubro, integrar `codex/ola2-visual` (5 choques), auditoría, respaldo y publicación. Todo el detalle en `cerebro/traspaso-sesion-2026-12-20-c.md`.
+
 **20/12 19:50 AR — ola 2 en marcha.** Claude: workflow `ola2-botones-funciones-accesibilidad` (7 pantallas + seguimiento, cada una con revisor, ramas `ola2/*`). Codex en la PC (por Desktop Commander, «DESKTOP-18ERABB»): `codex-ola2-visual.cmd` en `C:\Users\kevin\wt-ola2-visual` (rama `codex/ola2-visual`): Astra escribe el diseño (2.3 Hoy insignia, 2.4 resto, 2.5 efectos) en `codex-ola2-diseno.md` y Sol 6.2 lo implementa con controles; sin push (lo revisa y sube Claude). Logs: `C:\Users\kevin\codex-ola2-astra.log` y `codex-ola2-sol.log` (termina con FIN).
 
 **20/12 — 0719 aplicada con el OK del dueño** (índice `opportunities_rubro_updated_lista_idx`, válido en la base). Las tres migraciones de la ola 1 (0717, 0718, 0719) quedan aplicadas y comprobadas. Sigue: mirar el panel en el navegador y olas 2 y 3.
