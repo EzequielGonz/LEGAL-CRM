@@ -80,12 +80,15 @@ export default async function Pagina(
     console.error("[resultados]", error);
     return null;
   });
+  // 20/12: el aviso va dentro del marco del perfil; fuera de `.marco-panel` los tokens --e-* no existen.
   if (!r) return (
-    <div role="alert" className="mx-auto flex max-w-xl flex-col items-start gap-3 rounded-xl border border-[var(--e-error)] bg-[var(--e-superficie)] p-6 [box-shadow:var(--e-sombra)]">
-      <h1>No se pudieron cargar los resultados</h1>
-      <p className="text-sm text-[var(--e-texto-2)]">Fue un problema al leer los datos, no es que no haya resultados. Probá de nuevo en unos segundos.</p>
-      <Boton href={aqui} variante="primario">Reintentar</Boton>
-    </div>
+    <MarcoPerfil slug={slug}>
+      <div role="alert" className="mx-auto flex max-w-xl flex-col items-start gap-3 rounded-xl border border-[var(--e-error)] bg-[var(--e-superficie)] p-6 [box-shadow:var(--e-sombra)]">
+        <h1>No se pudieron cargar los resultados</h1>
+        <p className="text-sm text-[var(--e-texto-2)]">Fue un problema al leer los datos, no es que no haya resultados. Probá de nuevo en unos segundos.</p>
+        <Boton href={aqui} variante="primario">Reintentar</Boton>
+      </div>
+    </MarcoPerfil>
   );
   const chat = (id: string) => conVolver(enlaceConversacion(slug, id), aqui);
   const mayor = r.origenes[0]?.cantidad ?? 0;
@@ -117,7 +120,7 @@ export default async function Pagina(
               key={p.clave}
               href={href(ver, p.clave)}
               aria-current={p.clave === periodo ? "page" : undefined}
-              className={`tactil inline-flex items-center rounded-full border px-4 text-sm font-medium transition-colors duration-150 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)] motion-reduce:transition-none ${p.clave === periodo ? "border-[var(--e-aro)] bg-[var(--e-oro-suave)] text-[var(--e-oro-texto)]" : "border-[var(--e-borde)] bg-[var(--e-superficie)] text-[var(--e-texto-2)] hover:bg-[var(--e-superficie-2)]"}`}
+              className={`tactil inline-flex items-center rounded-full border px-4 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)] ${p.clave === periodo ? "border-[var(--e-aro)] bg-[var(--e-oro-suave)] text-[var(--e-oro-texto)]" : "border-[var(--e-borde)] bg-[var(--e-superficie)] text-[var(--e-texto-2)] hover:bg-[var(--e-superficie-2)]"}`}
             >
               {p.titulo}
             </Link>
