@@ -49,11 +49,11 @@ export async function EstadisticasPerfil({ slug, ruta, extra }: { slug: SlugPerf
     : [];
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="mx-auto max-w-5xl space-y-4">
       <div>
-        <h1 className="text-2xl font-semibold text-slate-900">Estadísticas</h1>
+        <h1>Estadísticas</h1>
         {slug === "juridico" && porArea.length === 2 ? (
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-[var(--e-texto-2)]">
             Civil: <span className="tabular-nums">{(porArea[0].count ?? 0).toLocaleString("es-AR")}</span> · Penal:{" "}
             <span className="tabular-nums">{(porArea[1].count ?? 0).toLocaleString("es-AR")}</span> oportunidades
           </p>
@@ -61,7 +61,7 @@ export async function EstadisticasPerfil({ slug, ruta, extra }: { slug: SlugPerf
       </div>
 
       {!metrics ? (
-        <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">
+        <p role="alert" className="flex min-h-11 items-center rounded-xl border border-[var(--e-error)] bg-[var(--e-superficie)] px-4 py-2 text-sm font-medium text-[var(--e-texto)]">
           No se pudieron calcular las cifras. No son cero: volvé a intentar en unos minutos.
         </p>
       ) : (
@@ -87,25 +87,25 @@ export async function EstadisticasPerfil({ slug, ruta, extra }: { slug: SlugPerf
       )}
 
       <section id="est-completo" tabIndex={-1} aria-labelledby="est-completo-titulo" className="solo-avanzado space-y-4">
-        <h2 id="est-completo-titulo" className="text-base font-semibold text-slate-900">Todas las cifras</h2>
+        <h2 id="est-completo-titulo" className="text-lg font-semibold text-[var(--e-texto)]">Todas las cifras</h2>
         <MetricsPanel metrics={metrics} perfil={slug} volver={ruta} />
       </section>
 
       {extra}
 
-      <section aria-labelledby="est-citas" className="rounded-xl border border-slate-200 bg-white p-5">
-        <h2 id="est-citas" className="mb-3 text-base font-semibold text-slate-900">Próximas citas</h2>
+      <section aria-labelledby="est-citas" className="rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] p-4 sm:p-6 [box-shadow:var(--e-sombra)]">
+        <h2 id="est-citas" className="mb-3 text-lg font-semibold text-[var(--e-texto)]">Próximas citas</h2>
         {(proximasCitas ?? []).length === 0 ? (
-          <p className="text-sm text-slate-600">No hay citas próximas.</p>
+          <p className="text-sm text-[var(--e-texto-2)]">No hay citas próximas. Las que se agenden aparecen acá, ordenadas por fecha.</p>
         ) : (
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-[var(--e-borde)]">
             {(proximasCitas ?? []).map((c: any) => (
-              <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
                 <span className="flex min-w-0 items-center gap-2">
                   <AreaBadge area={c.area} />
-                  <span className="min-w-0 truncate text-slate-800">{c.contacts?.full_name ?? "Sin nombre"}</span>
+                  <span className="min-w-0 truncate text-[var(--e-texto)]">{c.contacts?.full_name ?? "Sin nombre"}</span>
                 </span>
-                <span className="text-xs tabular-nums text-slate-600">{new Date(c.starts_at).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23", dateStyle: "medium", timeStyle: "short" })}</span>
+                <span className="text-xs tabular-nums text-[var(--e-texto-2)]">{new Date(c.starts_at).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23", dateStyle: "medium", timeStyle: "short" })}</span>
               </li>
             ))}
           </ul>

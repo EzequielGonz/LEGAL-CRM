@@ -5,7 +5,8 @@ import { GraficoPeriodo } from "@/components/resultados/grafico-periodo";
 import { EmbudoPeriodo } from "@/components/resultados/embudo-periodo";
 import { notFound } from "next/navigation";
 import { requirePageSession } from "@/lib/acceso/pagina";
-import { Clasico, VerMas } from "@/components/premium";
+import { Boton, Clasico, VerMas } from "@/components/premium";
+import { Vacio } from "@/components/ui/diseno";
 import { MarcoPerfil } from "@/components/perfiles/marco-perfil";
 import { Pager, pageFromParam } from "@/components/ui/pager";
 import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
@@ -79,11 +80,15 @@ export default async function Pagina(
     console.error("[resultados]", error);
     return null;
   });
+  // 20/12: el aviso va dentro del marco del perfil; fuera de `.marco-panel` los tokens --e-* no existen.
   if (!r) return (
-    <div role="alert" className="p-6">
-      <h1 className="font-semibold">No se pudieron cargar los resultados</h1>
-      <a href={aqui} className="underline">Volvé a intentar</a>
-    </div>
+    <MarcoPerfil slug={slug}>
+      <div role="alert" className="mx-auto flex max-w-xl flex-col items-start gap-3 rounded-xl border border-[var(--e-error)] bg-[var(--e-superficie)] p-6 [box-shadow:var(--e-sombra)]">
+        <h1>No se pudieron cargar los resultados</h1>
+        <p className="text-sm text-[var(--e-texto-2)]">Fue un problema al leer los datos, no es que no haya resultados. Probá de nuevo en unos segundos.</p>
+        <Boton href={aqui} variante="primario">Reintentar</Boton>
+      </div>
+    </MarcoPerfil>
   );
   const chat = (id: string) => conVolver(enlaceConversacion(slug, id), aqui);
   const mayor = r.origenes[0]?.cantidad ?? 0;
@@ -91,21 +96,21 @@ export default async function Pagina(
 
   return (
     <MarcoPerfil slug={slug}>
-      <Clasico className="mx-auto max-w-5xl space-y-6">
+      <Clasico className="mx-auto max-w-5xl space-y-4">
         <div>
-          <p className="text-sm text-slate-600">
-            <Link prefetch={false} href={`/hoy?perfil=${slug}`} className="tactil inline-flex items-center font-medium text-slate-800 underline underline-offset-2">
+          <p className="text-sm text-[var(--e-texto-2)]">
+            <Link prefetch={false} href={`/hoy?perfil=${slug}`} className="tactil inline-flex items-center rounded-lg font-medium text-[var(--e-oro-texto)] underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
               Hoy
             </Link>{" "}
             / Resultados
           </p>
-          <h1 className="mt-1 text-2xl font-semibold text-slate-950 sm:text-3xl">
+          <h1 className="mt-1">
             {vista.titulo} · {per.titulo.toLowerCase()}
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-[var(--e-texto-2)]">
             {vista.bajada}
             {rango.desde && rango.hasta ? ` · del ${dia(rango.desde)} al ${dia(new Date(rango.hasta.getTime() - 1))}` : ""} ·{" "}
-            <span className="font-semibold tabular-nums text-slate-900">{r.total.toLocaleString("es-AR")}</span> {r.total === 1 ? "persona" : "personas"}
+            <span className="font-semibold tabular-nums text-[var(--e-texto)]">{r.total.toLocaleString("es-AR")}</span> {r.total === 1 ? "persona" : "personas"}
           </p>
         </div>
 
@@ -115,7 +120,7 @@ export default async function Pagina(
               key={p.clave}
               href={href(ver, p.clave)}
               aria-current={p.clave === periodo ? "page" : undefined}
-              className={`tactil inline-flex items-center rounded-full border px-3 text-sm font-medium ${p.clave === periodo ? "border-gold-500 bg-gold-500/15 text-gold-900" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}
+              className={`tactil inline-flex items-center rounded-full border px-4 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)] ${p.clave === periodo ? "border-[var(--e-aro)] bg-[var(--e-oro-suave)] text-[var(--e-oro-texto)]" : "border-[var(--e-borde)] bg-[var(--e-superficie)] text-[var(--e-texto-2)] hover:bg-[var(--e-superficie-2)]"}`}
             >
               {p.titulo}
             </Link>
@@ -123,38 +128,38 @@ export default async function Pagina(
         </nav>
 
         {/* 13/11: el embudo del período; cada etapa abre sus personas (reemplaza a los botones «Qué ver»). */}
-        <Suspense fallback={<div role="status" aria-label="Cargando el embudo" className="d-esqueleto h-44 !rounded-2xl" />}>
+        <Suspense fallback={<div role="status" aria-label="Cargando el embudo" className="d-esqueleto h-44 !rounded-xl" />}>
           <EmbudoPeriodo slug={slug} rubroId={rubroId} areas={AREAS_DE_PERFIL[slug]} periodo={periodo} ver={ver} />
         </Suspense>
 
         {/* 13/11: el período día por día. */}
-        <Suspense fallback={null}>
+        <Suspense fallback={<div role="status" aria-label="Cargando el gráfico" className="d-esqueleto h-64 !rounded-xl" />}>
           <GraficoPeriodo rubroId={rubroId} areas={AREAS_DE_PERFIL[slug]} periodo={periodo} />
         </Suspense>
 
         {/* 22/11: lo secundario va detrás de «Ver más»; se abre solo si la persona pidió ver quiénes. */}
         <VerMas cerrado="Ver más: de dónde vienen y quiénes son" abierto="Ver menos" abiertoAlInicio={buscoQuienes}>
-        <div className="space-y-6">
+        <div className="space-y-4">
         {r.origenes.length > 0 ? (
           <section aria-labelledby="res-origen" className="d-tarjeta">
-            <h2 id="res-origen" className="text-base font-semibold text-slate-950">
+            <h2 id="res-origen" className="text-lg font-semibold text-[var(--e-texto)]">
               De dónde vienen
             </h2>
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-[var(--e-texto-2)]">
               La campaña o la base de la que salió cada persona de esta lista{r.origenesParciales ? " (calculado sobre las más recientes)" : ""}.
             </p>
-            <ul className="mt-4 space-y-2.5">
+            <ul className="mt-4 space-y-3">
               {r.origenes.slice(0, 8).map((o) => (
                 <li key={o.nombre} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1">
-                  <span className="truncate text-sm text-slate-800">{o.nombre}</span>
-                  <span className="text-sm font-semibold tabular-nums text-slate-950">{o.cantidad.toLocaleString("es-AR")}</span>
-                  <span aria-hidden="true" className="col-span-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
-                    <span className="block h-full rounded-full bg-gold-500" style={{ width: `${mayor ? Math.max(3, Math.round((o.cantidad / mayor) * 100)) : 0}%` }} />
+                  <span className="truncate text-sm text-[var(--e-texto)]">{o.nombre}</span>
+                  <span className="text-sm font-semibold tabular-nums text-[var(--e-texto)]">{o.cantidad.toLocaleString("es-AR")}</span>
+                  <span aria-hidden="true" className="col-span-2 h-1.5 overflow-hidden rounded-full bg-[var(--e-superficie-3)]">
+                    <span className="block h-full rounded-full bg-[var(--e-oro)]" style={{ width: `${mayor ? Math.max(3, Math.round((o.cantidad / mayor) * 100)) : 0}%` }} />
                   </span>
                 </li>
               ))}
             </ul>
-            {r.origenes.length > 8 ? <p className="mt-3 text-sm text-slate-600">Y {r.origenes.length - 8} orígenes más con menos personas.</p> : null}
+            {r.origenes.length > 8 ? <p className="mt-3 text-sm text-[var(--e-texto-2)]">Y {r.origenes.length - 8} orígenes más con menos personas.</p> : null}
           </section>
         ) : null}
 
@@ -163,54 +168,54 @@ export default async function Pagina(
             Personas
           </h2>
           {r.filas.length === 0 ? (
-            <div className="d-vacio">
-              <span className="d-vacio__icono" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round"><circle cx="11" cy="11" r="6" /><path d="m20 20-4.2-4.2" /></svg>
-              </span>
-              <p className="d-vacio__titulo">{VACIO[ver]}</p>
-              <p className="d-vacio__texto">
-                Probá con otro período:{" "}
-                <Link prefetch={false} href={href(ver, "mes")} className="font-medium underline underline-offset-2">
-                  este mes
-                </Link>{" "}
-                o{" "}
-                <Link prefetch={false} href={href(ver, "todo")} className="font-medium underline underline-offset-2">
-                  desde siempre
-                </Link>
-                .
-              </p>
-            </div>
+            <Vacio
+              icono="buscar"
+              titulo={VACIO[ver]}
+              texto={
+                <>
+                  Probá con otro período:{" "}
+                  <Link prefetch={false} href={href(ver, "mes")} className="tactil inline-flex items-center rounded-lg font-medium text-[var(--e-oro-texto)] underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
+                    este mes
+                  </Link>{" "}
+                  o{" "}
+                  <Link prefetch={false} href={href(ver, "todo")} className="tactil inline-flex items-center rounded-lg font-medium text-[var(--e-oro-texto)] underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
+                    desde siempre
+                  </Link>
+                  .
+                </>
+              }
+            />
           ) : (
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-[var(--e-borde)]">
               {r.filas.map((f) => (
-                <li key={f.clave} className="flex flex-wrap items-start gap-x-4 gap-y-3 px-5 py-4">
-                  <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-slate-700">
+                <li key={f.clave} className="flex flex-wrap items-start gap-x-4 gap-y-3 px-4 py-4 sm:px-6">
+                  <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--e-superficie-2)] text-sm font-semibold text-[var(--e-texto-2)]">
                     {iniciales(f.nombre)}
                   </span>
                   <div className="min-w-0 flex-1 basis-64">
                     <p className="flex flex-wrap items-baseline gap-x-2">
-                      <span className="text-base font-semibold text-slate-950 [overflow-wrap:anywhere]">{f.nombre ?? "Sin nombre"}</span>
-                      {f.telefono ? <span className="text-sm tabular-nums text-slate-500">{f.telefono}</span> : null}
+                      <span className="text-base font-semibold text-[var(--e-texto)] [overflow-wrap:anywhere]">{f.nombre ?? "Sin nombre"}</span>
+                      {f.telefono ? <span className="text-sm tabular-nums text-[var(--e-texto-3)]">{f.telefono}</span> : null}
                     </p>
-                    <p className="mt-0.5 text-sm text-slate-600">
-                      {fechaHora(f.at)} · <span className="font-medium text-slate-800">{f.estado}</span>
+                    <p className="mt-1 text-sm text-[var(--e-texto-2)]">
+                      {fechaHora(f.at)} · <span className="font-medium text-[var(--e-texto)]">{f.estado}</span>
                     </p>
-                    <p className="mt-1 text-sm text-slate-800 [overflow-wrap:anywhere]">
+                    <p className="mt-1 text-sm text-[var(--e-texto)] [overflow-wrap:anywhere]">
                       {f.origen}
-                      {f.base ? <span className="text-slate-500"> · base «{f.base}»</span> : null}
+                      {f.base ? <span className="text-[var(--e-texto-3)]"> · base «{f.base}»</span> : null}
                     </p>
-                    {f.detalle ? <p className="mt-1 text-sm text-slate-600 [overflow-wrap:anywhere]">{f.detalle}</p> : null}
+                    {f.detalle ? <p className="mt-1 text-sm text-[var(--e-texto-2)] [overflow-wrap:anywhere]">{f.detalle}</p> : null}
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     {f.contactId ? (
-                      <Link prefetch={false} href={conVolver(`/ficha/${f.contactId}`, aqui)} className="btn-gold-sm">
+                      <Boton href={conVolver(`/ficha/${f.contactId}`, aqui)} prefetch={false} variante="primario" tamano="sm">
                         Abrir ficha
-                      </Link>
+                      </Boton>
                     ) : null}
                     {f.conversationId ? (
-                      <Link prefetch={false} href={chat(f.conversationId)} className="btn-suave-sm">
+                      <Boton href={chat(f.conversationId)} prefetch={false} tamano="sm">
                         Ver chat
-                      </Link>
+                      </Boton>
                     ) : null}
                   </div>
                 </li>
