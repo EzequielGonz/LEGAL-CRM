@@ -191,3 +191,23 @@ body {
   min-height: 44px;
   min-width: 44px;
 }
+
+/* =====================================================================
+   Tokens que faltaban en la guía única (20/12, ola 1 · tarea 1.0a, cerebro/diseno-panel.md §1).
+   Única excepción a «no tocar las hojas globales» en la ola 1: solo suma nombres nuevos y no
+   cambia ninguno. Va en el mismo alcance que los --e-* de retoque.css (no en :root) para que
+   cada var() se resuelva con la paleta del panel y del modo; en :root quedarían vacíos.
+   ===================================================================== */
+html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina) {
+  /* Superficie 3: elemento elevado o elegido dentro de la superficie 2. */
+  --e-superficie-3: color-mix(in srgb, var(--e-superficie-2) 70%, var(--e-borde));
+  /* Texto 3: pistas y marcas de hora. Medido: 5,1:1 o más en claro y 6,4:1 o más en oscuro sobre fondo y superficies. */
+  --e-texto-3: color-mix(in srgb, var(--e-texto-2) 90%, var(--e-fondo));
+  /* Foco: un solo nombre para el anillo de 2 px (≥ 3:1). */
+  --e-foco: var(--e-aro-fuerte);
+  /* Sombra nivel 2: al pasar, menús y diálogos (el nivel 1 es --e-sombra). */
+  --e-sombra-alta: 0 2px 4px rgb(22 32 46 / 0.08), 0 16px 32px -12px rgb(22 32 46 / 0.28);
+}
+html[data-modo="oscuro"] :is(.marco-panel, .sala-perfil, .cl-pagina) {
+  --e-sombra-alta: 0 2px 4px rgb(0 0 0 / 0.5), 0 18px 40px -14px rgb(0 0 0 / 0.75);
+}
