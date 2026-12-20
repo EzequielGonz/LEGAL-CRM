@@ -14,10 +14,10 @@ import { AREAS_DE_PERFIL, resumenCifrasConMemoria, type ResumenCifras } from "@/
 import { requirePageSession } from "@/lib/acceso/pagina";
 import { marcasResueltas } from "@/lib/marca-servidor";
 import { SLUGS_PERFIL, marcaDe, type SlugPerfil } from "@/lib/marca";
-import Link from "next/link";
 import { destinoConPerfil, destinoSeguro } from "@/lib/perfil-ruta";
 import { SCRIPT_ENTRADA_PERFILES } from "@/lib/entrada";
 import { EntradaPerfiles } from "@/components/perfiles/entrada-perfiles";
+import { ColumnaDecisiones, EsqueletoDecisiones } from "@/components/decisiones/columna-decisiones";
 
 export const metadata = { title: "Perfiles" };
 
@@ -48,7 +48,7 @@ export default async function PerfilesPage(props: { searchParams: Promise<{ next
       <script dangerouslySetInnerHTML={{ __html: SCRIPT_ENTRADA_PERFILES }} />
       <EntradaPerfiles />
       {/* 13/11: las tarjetas se inclinan con el cursor, como las cifras del panel. */}
-      <main id="perfiles" className="escena-capa relative w-full max-w-6xl">
+      <main id="perfiles" className="escena-capa relative w-full max-w-[80rem]">
         {/* 15/11: las tarjetas se actualizan solas (cada 20 s y al volver a la pestaña) desde el selector;
             antes además se recargaba toda la página cada 30 s, lo que duplicaba las mismas lecturas. */}
         {/* 22/11: sin el cuadro «En vivo» (orden del 19/11: «sacarlo»). El componente sigue en
@@ -66,25 +66,34 @@ export default async function PerfilesPage(props: { searchParams: Promise<{ next
         </div>
         {/* 19/12 (rescate de Codex): «Mi trabajo» (las tarjetas), «Con IA» (memoria y mapa de Graphify, con
             borrador editable para Jarvis, Claude o la Oficina) y «Empresa». Siempre de a un negocio. */}
-        <CentroTrabajo nombres={Object.fromEntries(rubros.map((r) => [r.slug, tarjetas[r.slug as SlugPerfil]?.nombre ?? r.name]))}>
-          {destino ? (
-            <nav aria-label="Elegí el perfil para seguir" className="d-tarjeta mx-auto mb-6 max-w-3xl">
-              <p className="text-sm text-[var(--e-texto-2)]">
-                Para abrir <strong className="text-[var(--e-texto)]">{destino.split("?")[0]}</strong> elegí con qué perfil:
-              </p>
-              <ul className="mt-4 flex flex-wrap gap-2">
-                {SLUGS_PERFIL.map((s) => (
-                  <li key={s}>
-                    <Boton href={destinoConPerfil(destino, s)}>{tarjetas[s]?.nombre ?? marcaDe(s).nombre}</Boton>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          ) : null}
-          <Suspense fallback={<EsqueletoTarjetas cantidad={rubros.length} />}>
-            <TarjetasPerfiles rubros={rubros} marcas={tarjetas} />
+        {/* 20/12 (Ola 1, pista B): «ves todo esto que depende de mi, deberia estar en un costado apenas entras a los
+            perfiles del panel, yo tocar un tilde o una cruz y listo». En el celular va primero; en la PC, al costado. */}
+        <div className="dd-diseno">
+          <Suspense fallback={<EsqueletoDecisiones />}>
+            <ColumnaDecisiones slug={null} />
           </Suspense>
-        </CentroTrabajo>
+          <div className="dd-principal">
+            <CentroTrabajo nombres={Object.fromEntries(rubros.map((r) => [r.slug, tarjetas[r.slug as SlugPerfil]?.nombre ?? r.name]))}>
+              {destino ? (
+                <nav aria-label="Elegí el perfil para seguir" className="d-tarjeta mx-auto mb-6 max-w-3xl">
+                  <p className="text-sm text-[var(--e-texto-2)]">
+                    Para abrir <strong className="text-[var(--e-texto)]">{destino.split("?")[0]}</strong> elegí con qué perfil:
+                  </p>
+                  <ul className="mt-4 flex flex-wrap gap-2">
+                    {SLUGS_PERFIL.map((s) => (
+                      <li key={s}>
+                        <Boton href={destinoConPerfil(destino, s)}>{tarjetas[s]?.nombre ?? marcaDe(s).nombre}</Boton>
+                      </li>
+                    ))}
+                  </ul>
+                </nav>
+              ) : null}
+              <Suspense fallback={<EsqueletoTarjetas cantidad={rubros.length} />}>
+                <TarjetasPerfiles rubros={rubros} marcas={tarjetas} />
+              </Suspense>
+            </CentroTrabajo>
+          </div>
+        </div>
         {/* 22/11: el asistente general vive en /asistente (Jarvis) y el laboratorio de bots en /laboratorio; nada se borró. */}
         <div className="mt-8 flex items-center justify-center gap-6 text-sm">
           <LogoutButton className="escena-gris" />
