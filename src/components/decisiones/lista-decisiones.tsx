@@ -98,6 +98,7 @@ export function ListaDecisiones({ tarjetas, vista }: { tarjetas: TarjetaDecision
             const k = `${t.perfil}/${t.clave}`;
             const enCurso = ocupadas.has(k);
             const error = errores[k];
+            const idTitulo = `dd-asunto-${k.replace(/[^a-z0-9_-]/gi, "-")}`;
             return (
               <li key={k} data-dd-clave={k} className={`dd-tarjeta dd-tarjeta--${t.gravedad}`} style={{ ["--i" as string]: i }} aria-busy={enCurso || undefined}>
                 <p className="dd-etiquetas">
@@ -107,7 +108,7 @@ export function ListaDecisiones({ tarjetas, vista }: { tarjetas: TarjetaDecision
                   </span>
                   {!vista ? <span className="dd-perfil">{t.perfil === "general" ? "Todos los perfiles" : NOMBRE_PERFIL[t.perfil]}</span> : null}
                 </p>
-                <h3 className="dd-asunto">{t.titulo}</h3>
+                <h3 id={idTitulo} className="dd-asunto">{t.titulo}</h3>
                 {t.detalle ? <p className="dd-detalle">{t.detalle}</p> : null}
                 {t.donde ? (
                   <p className="dd-detalle">
@@ -123,11 +124,11 @@ export function ListaDecisiones({ tarjetas, vista }: { tarjetas: TarjetaDecision
                   </Link>
                 ) : null}
                 <div className="dd-botones">
-                  <button type="button" className="dd-boton dd-boton--si" disabled={enCurso} onClick={() => decidir(t, "aprobada")} aria-label={`Tilde, ${t.si}: ${t.titulo}`}>
+                  <button type="button" className="dd-boton dd-boton--si" disabled={enCurso} onClick={() => decidir(t, "aprobada")} aria-describedby={idTitulo}>
                     <Tilde />
                     <span>{t.si}</span>
                   </button>
-                  <button type="button" className="dd-boton dd-boton--no" disabled={enCurso} onClick={() => decidir(t, "rechazada")} aria-label={`Cruz, ${t.no}: ${t.titulo}`}>
+                  <button type="button" className="dd-boton dd-boton--no" disabled={enCurso} onClick={() => decidir(t, "rechazada")} aria-describedby={idTitulo}>
                     <Cruz />
                     <span>{t.no}</span>
                   </button>

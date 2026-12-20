@@ -9,6 +9,7 @@ import { marcaDe, temaDe, type SlugPerfil } from "@/lib/marca";
 import { acentoTarjeta } from "@/lib/acento";
 import { estiloTarjeta } from "@/lib/tarjeta-perfil";
 import { enlaceDePerfil } from "@/lib/perfil-ruta";
+import { hrefDeAviso, hrefDeCifra, listaCaptados, nombreAcceso, TEXTO_NO_SE_PUDO_CONTAR, type ClaveCifraSemana } from "@/lib/perfil-accesos";
 import { LogoPerfil } from "@/components/ui/logo-perfil";
 // 10/12 · retoque visual (plan C): la banda deja el «gradient mesh» (src/components/vivo/tarjeta-mesh.tsx
 // queda sin enlace, archivado) y usa la paleta de la marca con letra que da AA.
@@ -18,7 +19,10 @@ import { significaCifraHoy } from "@/lib/didactico";
 import { cantidad } from "@/lib/textos/pantalla";
 import { Boton, Cifra } from "@/components/premium";
 import { K } from "@/components/perfiles/clases";
-import { Chip, ESTADO_CAMPANA, EditarPerfil, MenuAcciones, usePerfilesEnVivo, type MarcaTarjeta } from "@/components/perfiles/perfil-selector";
+import { Chip, ESTADO_CAMPANA, EditarPerfil, MenuAcciones, AvisoDatosViejos, usePerfilesEnVivo, type MarcaTarjeta } from "@/components/perfiles/perfil-selector";
+
+/** Aviso accionable de la tarjeta: lleva a la lista donde se resuelve (44 px de alto, foco visible). */
+const ENLACE_CHIP = "inline-flex min-h-11 items-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]";
 
 function n(v: number | null | undefined) {
   return v === null || v === undefined ? "—" : v.toLocaleString("es-AR");
@@ -39,7 +43,7 @@ function accesos(slug: SlugPerfil) {
     { href: `/contactos?perfil=${slug}`, texto: "Contactos", icono: "cerrados" },
     // 10/12: Jurídico lleva ?perfil=juridico (su pantalla está en la raíz y si no, el perfil activo quedaba en otro).
     { href: enlaceDePerfil(slug, "campanas"), texto: "Campañas", icono: "campanas" },
-    { href: enlaceDePerfil(slug, "estadisticas"), texto: "Historial", icono: "estadisticas" },
+    { href: enlaceDePerfil(slug, "estadisticas"), texto: "Estadísticas", icono: "estadisticas" },
   ];
 }
 
@@ -60,7 +64,7 @@ export function SelectorPerfilesPC({
   cifras: Record<string, ResumenCifras | null>;
 }) {
   const router = useRouter();
-  const { perfiles, setPerfiles, aviso, avisoError, pausar, cifras: cifrasVivas } = usePerfilesEnVivo(inicial, { cifras: cifrasIniciales });
+  const { perfiles, setPerfiles, aviso, avisoError, pausar, cifras: cifrasVivas, datosViejos, reintentar } = usePerfilesEnVivo(inicial, { cifras: cifrasIniciales });
   const cifras = cifrasVivas ?? cifrasIniciales;
   const [marcas, setMarcas] = useState(marcasIniciales);
   const [editando, setEditando] = useState<string | null>(null);
@@ -72,6 +76,7 @@ export function SelectorPerfilesPC({
           {aviso}
         </p>
       )}
+      <AvisoDatosViejos texto={datosViejos} onReintentar={reintentar} />
       <ul className="grid gap-4 lg:grid-cols-2">
         {perfiles.map((p, i) => {
           const slug = temaDe(p.slug);
@@ -113,11 +118,17 @@ export function SelectorPerfilesPC({
                 <div className="flex items-start gap-4">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap gap-1.5">
-                      {p.accion.sin_derivar > 0 && <Chip tono="urgente">{p.accion.sin_derivar === 1 ? "1 captado sin derivar" : `${p.accion.sin_derivar} captados sin derivar`}</Chip>}
+                      {p.accion.sin_derivar > 0 && (
+                        <Link href={hrefDeAviso(slug, "sin_derivar")} className={ENLACE_CHIP}>
+                          <Chip tono="urgente">{p.accion.sin_derivar === 1 ? "1 captado sin derivar" : `${p.accion.sin_derivar} captados sin derivar`}</Chip>
+                        </Link>
+                      )}
                       {p.accion.humano === null ? (
-                        <Chip tono="info">— esperan respuesta (no se pudo contar)</Chip>
+                        <Chip tono="info">{TEXTO_NO_SE_PUDO_CONTAR}</Chip>
                       ) : p.accion.humano > 0 ? (
-                        <Chip tono="urgente">{p.accion.humano === 1 ? "1 espera respuesta" : `${p.accion.humano} esperan respuesta`}</Chip>
+                        <Link href={hrefDeAviso(slug, "esperan")} className={ENLACE_CHIP}>
+                          <Chip tono="urgente">{p.accion.humano === 1 ? "1 espera respuesta" : `${p.accion.humano} esperan respuesta`}</Chip>
+                        </Link>
                       ) : null}
                       {(p.recibidos24h ?? 0) > 0 && <Chip tono="info">{p.recibidos24h === 1 ? "1 persona escribió" : `${cantidad(p.recibidos24h, "persona")} escribieron`} en 24 h</Chip>}
                       {p.campana && <Chip tono={p.campana.estado === "en_curso" ? "ok" : "info"}>Campaña {ESTADO_CAMPANA[p.campana.estado] ?? p.campana.estado}</Chip>}
@@ -136,12 +147,13 @@ export function SelectorPerfilesPC({
                 {/* Esta semana */}
                 <div className="mt-6">
                   <p className="d-kicker">Esta semana</p>
+                  {c === null && <p className="mt-1 text-xs text-[var(--e-texto-2)]">No se pudieron leer las cifras. Se vuelven a pedir solas en un minuto.</p>}
                   <dl className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {[
-                      { t: "Escribieron", clave: "escribieron", v: c?.semana.respuestas },
-                      { t: "Captados", clave: "captados", v: c?.semana.captados },
-                      { t: "Citas", clave: "citas", v: c?.semana.citas },
-                      { t: "Derivados", clave: "derivados", v: c?.semana.derivados },
+                      { t: "Escribieron", clave: "escribieron" as ClaveCifraSemana, v: c?.semana.respuestas },
+                      { t: "Captados", clave: "captados" as ClaveCifraSemana, v: c?.semana.captados },
+                      { t: "Citas", clave: "citas" as ClaveCifraSemana, v: c?.semana.citas },
+                      { t: "Derivados", clave: "derivados" as ClaveCifraSemana, v: c?.semana.derivados },
                     ].map((x) => (
                       // 15/11: el término va antes que la cifra (dl válida); se ve igual con flex-col-reverse.
                       // 11/12 tarde: anillo fino en vez de caja de color y un «?» con qué cuenta cada cifra.
@@ -152,14 +164,18 @@ export function SelectorPerfilesPC({
                         </dt>
                         {/* --pm-texto: la cifra toma el texto del modo (sin esto quedaba casi blanca sobre la tarjeta clara). */}
                         <dd className="font-semibold tabular-nums text-[var(--e-texto)] [--pm-texto:var(--e-texto)]">
-                          {typeof x.v === "number" ? (
-                            <Cifra valor={x.v} tamano="l" duracionMs={300} />
-                          ) : (
-                            <span className="pm-cifra pm-cifra--l">
-                              <span className="pm-cifra__valor" aria-hidden="true">—</span>
-                              <span className="sr-only">Sin dato</span>
-                            </span>
-                          )}
+                          {/* 20/12 (ola 2): la cifra lleva a la lista donde se resuelve (44 px, foco visible, nombre con el perfil). */}
+                          <Link href={hrefDeCifra(slug, x.clave)} className="-mx-1 inline-flex min-h-11 items-center rounded-md px-1 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
+                            {typeof x.v === "number" ? (
+                              <Cifra valor={x.v} tamano="l" duracionMs={300} />
+                            ) : (
+                              <span className="pm-cifra pm-cifra--l">
+                                <span className="pm-cifra__valor" aria-hidden="true">—</span>
+                                <span className="sr-only">Sin dato</span>
+                              </span>
+                            )}
+                            <span className="sr-only">{`, ${x.t} de ${m.nombre}: ver la lista`}</span>
+                          </Link>
                         </dd>
                       </div>
                     ))}
@@ -176,11 +192,13 @@ export function SelectorPerfilesPC({
                       <div className="mt-2">
                         <p className="truncate text-sm font-medium text-[var(--e-texto)]" title={b.nombre}>
                           {b.tipo === "campana" && b.campanaId ? (
-                            <Link href={enlaceDePerfil(slug, "campanas", b.campanaId)} className="hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
+                            <Link href={enlaceDePerfil(slug, "campanas", b.campanaId)} className="inline-flex min-h-11 items-center hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
                               {b.nombre}
                             </Link>
                           ) : (
-                            b.nombre
+                            <Link href={enlaceDePerfil(slug, "bases")} className="inline-flex min-h-11 items-center hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
+                              {b.nombre}
+                            </Link>
                           )}{" "}
                           <span className="font-normal text-[var(--e-texto-2)]">· {fechaCorta(b.fecha)}</span>
                         </p>
@@ -205,7 +223,11 @@ export function SelectorPerfilesPC({
                   </div>
                   <div>
                     <p className="d-kicker">
-                      Captados <span className="font-normal normal-case tracking-normal text-[var(--e-texto-2)]">({n(p.agendados)} en total)</span>
+                      Captados{" "}
+                      <Link href={listaCaptados(slug)} className="inline-flex min-h-11 items-center font-normal normal-case tracking-normal text-[var(--e-texto-2)] underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
+                        ({n(p.agendados)} en total)
+                        <span className="sr-only"> de {m.nombre}: ver la lista</span>
+                      </Link>
                     </p>
                     {p.casos.length > 0 ? (
                       <ul className="mt-2">
@@ -225,11 +247,11 @@ export function SelectorPerfilesPC({
 
                 {/* Accesos */}
                 <div className="mt-auto flex flex-wrap items-center gap-2 pt-6">
-                  <Boton href={`/panel/${slug}`} variante="primario" icono={<Icono nombre="flecha" className="h-4 w-4" />}>
+                  <Boton href={`/panel/${slug}`} variante="primario" etiqueta={nombreAcceso("Entrar al panel", m.nombre)} icono={<Icono nombre="flecha" className="h-4 w-4" />}>
                     Entrar al panel
                   </Boton>
                   {accesos(slug).map((a) => (
-                    <Boton key={a.href} href={a.href} icono={<Icono nombre={a.icono} className="h-4 w-4" />}>
+                    <Boton key={a.href} href={a.href} etiqueta={nombreAcceso(a.texto, m.nombre)} icono={<Icono nombre={a.icono} className="h-4 w-4" />}>
                       {a.texto}
                     </Boton>
                   ))}
