@@ -47,17 +47,7 @@ export default async function OficinaPage({ searchParams }: { searchParams: Prom
           <div className="cz-in">
             <p className="of3-pildora">Oficina de agentes</p>
             <h1 className="of3-titulo">
-              {["Tus", "agentes,"].map((w, i) => (
-                <span key={w} className="pal" style={{ animationDelay: `${i * 0.08}s` }}>
-                  {w}{" "}
-                </span>
-              ))}
-              <em className="recuadro pal" style={{ animationDelay: "0.2s" }}>
-                trabajando
-              </em>
-              <span className="pal" style={{ animationDelay: "0.3s" }}>
-                {" "}en vivo.
-              </span>
+              Tus agentes, <span className="recuadro">trabajando</span> en vivo.
             </h1>
             <p className="cz-lead of3-lead">
               Llegás de noche por la costanera: elegís la Torre (la estructura central, un piso por departamento, Captación con una mesa por rubro y el Director arriba) o la Oficina de apoyo, con su cochera. Acercate a cualquier agente para ver qué hace y pedirle algo. Lo que hace la empresa lo aprueba su comité de auditoría y te llega en el «Informe para el dueño», donde podés deshacerlo. Solo lo que de verdad necesita tu decisión te pide el OK.
@@ -72,7 +62,7 @@ export default async function OficinaPage({ searchParams }: { searchParams: Prom
               <div className="of3-claude">
                 <InterruptorClaude ambito="oficina" ayuda="Con esto prendido, Claude ordena las tareas nuevas y corre la arena cuando tocás «Que lo haga Gemini» (con su tope de USD 120, aparte del de Gemini)." />
               </div>
-              {oficina ? <Oficina inicial={oficina.tareas} arranqueInicial={oficina.arranque} sector={sector} disparoInicial={oficina.disparo} geminiInicial={oficina.gemini} empresa={empresa} /> : <p className="cz-muted">No pude leer la oficina ahora. Probá recargar en un rato.</p>}
+              {oficina ? <Oficina inicial={oficina.tareas} arranqueInicial={oficina.arranque} sector={sector} disparoInicial={oficina.disparo} geminiInicial={oficina.gemini} empresa={empresa} /> : <p role="alert" className="cz-muted">No pude leer la oficina ahora. Probá recargar en un rato. <a href="/oficina">Reintentar</a></p>}
             </div>
           </section>
         </main>

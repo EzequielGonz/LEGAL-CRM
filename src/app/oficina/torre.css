@@ -8,20 +8,20 @@
  * tinta sobre el botón dorado 11:1. Todo AA.
  */
 .tr {
-  --tr-fondo: rgb(8 7 11);
-  --tr-sup: rgb(14 14 20);
-  --tr-sup-2: rgb(22 21 29);
-  --tr-vidrio: rgb(10 10 16 / 0.9);
-  --tr-linea: rgb(255 255 255 / 0.09);
-  --tr-linea-f: rgb(255 255 255 / 0.16);
-  --tr-texto: rgb(241 239 245);
-  --tr-texto-2: rgb(176 173 189);
-  --tr-texto-3: rgb(150 147 163);
-  --tr-oro: rgb(233 198 119);
-  --tr-oro-suave: rgb(233 198 119 / 0.1);
-  --tr-tinta: rgb(24 18 8);
-  --tr-ok: rgb(143 214 175);
-  --tr-err: rgb(255 150 150);
+  --tr-fondo: var(--e-fondo);
+  --tr-sup: var(--e-superficie);
+  --tr-sup-2: var(--e-superficie-2);
+  --tr-vidrio: color-mix(in srgb, var(--e-fondo) 90%, transparent);
+  --tr-linea: var(--e-borde);
+  --tr-linea-f: var(--e-control);
+  --tr-texto: var(--e-texto);
+  --tr-texto-2: var(--e-texto-2);
+  --tr-texto-3: var(--e-texto-3);
+  --tr-oro: var(--e-oro-texto);
+  --tr-oro-suave: var(--e-oro-suave);
+  --tr-tinta: var(--e-tinta-oro);
+  --tr-ok: var(--e-ok);
+  --tr-err: var(--e-error);
   --tr-entra: cubic-bezier(0.16, 1, 0.3, 1);
   --tr-sale: cubic-bezier(0.7, 0, 0.84, 0);
   --tr-sombra: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 24px 56px -28px rgb(0 0 0 / 0.9);
@@ -57,7 +57,7 @@
   margin: 0;
 }
 .tr :focus-visible {
-  outline: 2px solid var(--tr-oro);
+  outline: 2px solid var(--e-foco);
   outline-offset: 2px;
 }
 
@@ -130,7 +130,7 @@
   gap: 8px;
   padding: 6px 12px;
   border: 1px solid var(--tr-linea-f);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--tr-vidrio);
   box-shadow: var(--tr-sombra);
   white-space: nowrap;
@@ -190,7 +190,7 @@
   height: 40px;
   padding: 0 8px;
   border: 1px solid var(--tr-oro);
-  border-radius: 10px;
+  border-radius: 8px;
   color: var(--tr-oro);
   font-weight: 600;
   font-size: 1rem;
@@ -328,7 +328,7 @@
   min-height: 44px;
   padding: 0 16px;
   border: 1px solid var(--tr-oro);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--tr-oro);
   color: var(--tr-tinta);
   font: inherit;
@@ -600,7 +600,7 @@
   gap: 4px;
   padding: 8px 12px;
   border: 1px solid var(--tr-linea);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--tr-sup-2);
   font-size: 0.875rem;
 }
@@ -613,7 +613,7 @@
   min-height: 96px;
   padding: 12px;
   border: 1px solid var(--tr-linea-f);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--tr-fondo);
   color: var(--tr-texto);
   font: inherit;
@@ -684,7 +684,7 @@
   max-height: calc(100% - 32px);
   overflow: auto;
   border: 1px solid var(--tr-linea-f);
-  border-radius: 16px;
+  border-radius: 12px;
   background: var(--tr-sup);
   box-shadow: var(--tr-sombra);
   translate: -50% -50%;
@@ -799,7 +799,7 @@
   min-height: 44px;
   padding: 8px 12px;
   border: 1px solid var(--tr-linea);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--tr-sup-2);
   color: var(--tr-texto);
   font: inherit;
@@ -857,7 +857,7 @@
   min-height: 44px;
   padding: 0 12px;
   border: 1px solid var(--tr-linea);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--tr-sup-2);
   color: var(--tr-texto);
   font: inherit;
