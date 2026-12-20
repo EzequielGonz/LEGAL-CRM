@@ -47,16 +47,17 @@ test("inicio: el pixel ratio nunca pasa de 1,5", () => {
   assert.equal(limitarPixelRatio(NaN), 1);
 });
 
-test("inicio: «Panel» y «Saltar» llevan a /hoy; «Empresa autónoma» a /oficina", () => {
-  assert.equal(DESTINO_PANEL, "/hoy");
+test("inicio: «Panel» y «Saltar» llevan al panel completo; «Empresa autónoma» a /oficina", () => {
+  // 20/12 (dueño): la entrada es al ingresar el PIN, sobre el panel completo, no al abrir cada perfil.
+  assert.equal(DESTINO_PANEL, "/perfiles");
   assert.equal(DESTINO_EMPRESA, "/oficina");
-  // Ya en Hoy (con su perfil) solo se cierra la entrada: nada de recargar ni perder ?perfil=.
-  assert.equal(destinoDe("panel", "/hoy"), null);
-  assert.equal(destinoDe("saltar", "/hoy/"), null);
-  assert.equal(destinoDe("panel", "/hoy?perfil=autos"), null);
-  // Desde cualquier otra ruta, a /hoy.
-  assert.equal(destinoDe("panel", "/oportunidades"), "/hoy");
-  assert.equal(destinoDe("saltar", "/"), "/hoy");
-  assert.equal(destinoDe("empresa", "/hoy"), "/oficina");
+  // Ya en el panel completo solo se cierra la entrada, sin recargar.
+  assert.equal(destinoDe("panel", "/perfiles"), null);
+  assert.equal(destinoDe("saltar", "/perfiles/"), null);
+  assert.equal(destinoDe("panel", "/perfiles?next=/hoy"), null);
+  // Desde cualquier otra ruta, al panel completo.
+  assert.equal(destinoDe("panel", "/oportunidades"), "/perfiles");
+  assert.equal(destinoDe("saltar", "/"), "/perfiles");
+  assert.equal(destinoDe("empresa", "/perfiles"), "/oficina");
   assert.equal(destinoDe("empresa", "/oficina"), "/oficina");
 });

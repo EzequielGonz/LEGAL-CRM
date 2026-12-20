@@ -9,7 +9,6 @@ import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { CircuitosMarketing } from "@/components/marketing/circuitos-marketing";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { TableroHoy } from "@/components/inicio/tablero-hoy";
-import { EntradaInicio } from "@/components/inicio/entrada-inicio";
 import { EsqueletoHoyBento } from "@/components/inicio/hoy-bento";
 import { horaEnBuenosAires, saludoPorHora } from "@/lib/hoy/resumen-hoy";
 import { ColumnaDecisiones, EsqueletoDecisiones } from "@/components/decisiones/columna-decisiones";
@@ -38,7 +37,7 @@ export default async function InicioPerfilPage(
   const saludo = saludoPorHora(horaEnBuenosAires(new Date()));
   return (
     <>
-    <EntradaInicio saludoInicial={saludo} />
+    {/* 20/12 (dueño): la entrada 3D ya no se muestra al abrir cada perfil; va al ingresar el PIN, en /perfiles. */}
     <MarcoPerfil slug={slug} sinSalud={false}>
       <div className="mx-auto max-w-[80rem]">
         <h1 className="sr-only">Hoy</h1>

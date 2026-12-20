@@ -1,5 +1,6 @@
 "use client";
 
+import { CLAVE_INICIO_VISTO } from "@/lib/inicio/politica";
 import { useState } from "react";
 import { MarcaPanel } from "@/components/ui/marca-panel";
 import { Paralaje } from "@/components/vivo/paralaje";
@@ -43,6 +44,8 @@ export function PinLoginForm({ configured, next }: { configured: boolean; next: 
       // Navegación completa: así el servidor ya ve la cookie nueva.
       // Vuelta 6: transición al entrar (la tarjeta se agranda y se desvanece) antes de cambiar de pantalla.
       const destino = data.next ?? "/inicio";
+      // 20/12 (dueño): cada ingreso con PIN vuelve a mostrar la entrada de la PC sobre el panel completo.
+      try { window.sessionStorage.removeItem(CLAVE_INICIO_VISTO); } catch { /* modo restringido: no pasa nada */ }
       const quieto = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       setSaliendo(true);
       window.setTimeout(() => window.location.assign(destino), quieto ? 0 : 480);

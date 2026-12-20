@@ -11,7 +11,8 @@ export const FUNDIDO_LIVIANO_MS = 200;
 /** Tope de la densidad de píxeles del render 3D (equipos sin tope propio gastan batería y memoria). */
 export const PIXEL_RATIO_MAX = 1.5;
 
-export const DESTINO_PANEL = "/hoy";
+/** 20/12 (dueño): la entrada va al ingresar el PIN, sobre el panel completo (/perfiles), no al abrir cada perfil. */
+export const DESTINO_PANEL = "/perfiles";
 export const DESTINO_EMPRESA = "/oficina";
 export type Destino = "panel" | "empresa" | "saltar";
 
@@ -65,8 +66,8 @@ export function limitarPixelRatio(dpr: number): number {
 
 /**
  * A dónde lleva cada botón. `null` significa «cerrar la entrada y quedarse»: «Panel» y
- * «Saltar» ya están en /hoy (con su perfil), así que no recargan la página ni pierden `?perfil=`.
- * Desde otra ruta llevan a /hoy.
+ * «Saltar» ya están en el panel completo (/perfiles), así que no recargan la página.
+ * Desde otra ruta llevan a /perfiles.
  */
 export function destinoDe(boton: Destino, rutaActual: string): string | null {
   if (boton === "empresa") return DESTINO_EMPRESA;

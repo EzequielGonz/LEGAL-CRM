@@ -17,6 +17,8 @@ import { SLUGS_PERFIL, marcaDe, type SlugPerfil } from "@/lib/marca";
 import { destinoConPerfil, destinoSeguro } from "@/lib/perfil-ruta";
 import { SCRIPT_ENTRADA_PERFILES } from "@/lib/entrada";
 import { EntradaPerfiles } from "@/components/perfiles/entrada-perfiles";
+import { EntradaInicio } from "@/components/inicio/entrada-inicio";
+import { horaEnBuenosAires, saludoPorHora } from "@/lib/hoy/resumen-hoy";
 import { ColumnaDecisiones, EsqueletoDecisiones } from "@/components/decisiones/columna-decisiones";
 
 export const metadata = { title: "Perfiles" };
@@ -47,6 +49,8 @@ export default async function PerfilesPage(props: { searchParams: Promise<{ next
       {/* 11/12: entrada 3D liviana de las tarjetas, una vez por sesión (como el ingreso); el script corre antes de pintar. */}
       <script dangerouslySetInnerHTML={{ __html: SCRIPT_ENTRADA_PERFILES }} />
       <EntradaPerfiles />
+      {/* 20/12 (dueño): la entrada de la PC va acá, apenas se ingresa el PIN, sobre el panel completo (una vez por ingreso). */}
+      <EntradaInicio saludoInicial={saludoPorHora(horaEnBuenosAires(new Date()))} />
       {/* 13/11: las tarjetas se inclinan con el cursor, como las cifras del panel. */}
       <main id="perfiles" className="escena-capa relative w-full max-w-[80rem]">
         {/* 15/11: las tarjetas se actualizan solas (cada 20 s y al volver a la pestaña) desde el selector;
