@@ -342,16 +342,31 @@ export type TintesMuebles = Partial<Record<string, string>>;
 
 const InstanciasMueble = memo(function InstanciasMueble({ pl, items, sombra, tintes }: { pl: Plantilla; items: Mueble[]; sombra: boolean; tintes?: TintesMuebles }) {
   const refs = useRef<(THREE.InstancedMesh | null)[]>([]);
+  const silla = items[0].m === "chairDesk";
   const mats = useMemo(
     () =>
       pl.partes.map((parte) => {
-        const t = tintes?.[parte.mat.name];
+        const nombre = parte.mat.name;
+        // El tapizado del sillón de escritorio comparte el «carpet» coral de las alfombras.
+        const t = silla && nombre === "carpet" ? tintes?.carpetBlue : tintes?.[nombre];
         if (!t) return parte.mat;
         const c = (parte.mat as THREE.MeshStandardMaterial).clone();
-        c.color = new THREE.Color(t);
+        c.color.set(t);
+        if (nombre.startsWith("metal")) {
+          c.metalness = 0.64;
+          c.roughness = 0.38;
+        } else if (nombre.startsWith("wood")) {
+          c.roughness = 0.48;
+        } else if (nombre === "lamp") {
+          c.emissive.set(t);
+          c.emissiveIntensity = 1.4;
+        } else if (nombre === "glass") {
+          c.roughness = 0.12;
+          c.metalness = 0.45;
+        }
         return c;
       }),
-    [pl, tintes],
+    [pl, tintes, silla],
   );
   useEffect(() => () => mats.forEach((m, k) => m !== pl.partes[k].mat && m.dispose()), [mats, pl]);
   useLayoutEffect(() => {

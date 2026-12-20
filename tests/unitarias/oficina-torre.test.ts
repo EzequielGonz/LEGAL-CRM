@@ -5,10 +5,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { TareaOficina } from "../../src/lib/oficina/reglas";
+import { CARGOS } from "../../src/lib/oficina/empresa/cargos";
 import { ROLES } from "../../src/lib/oficina/empresa/organigrama";
 import { estadoEmpresaSinBase } from "../../src/lib/oficina/empresa/tipos";
+import { conDespachos } from "../../src/lib/oficina/torre-vida";
 import {
   ENTRADA_LOBBY,
+  PISOS_OFICINA,
   PISOS_TORRE,
   PLANTA,
   SALIDA_ASCENSOR,
@@ -64,6 +67,30 @@ test("cada rol del organigrama está en la torre y hay más gente que roles", ()
   assert.equal(e.agentes.filter((a) => a.director).length, 1);
   assert.ok(agentesDePisoTorre(e.agentes, "lobby").length > 0, "la recepción tiene a la secretaría");
   assert.equal(agentesDePisoTorre(e.agentes, "captacion").filter((a) => a.rubro === "juridico").length > 0, true);
+});
+
+test("los 166 cargos del Edificio y los 35 de la Oficina tienen un único puesto accesible en su sede", () => {
+  const { agentes } = estadoTorre({ tareas: [], motor: null, gasto: null, ahora: AHORA });
+  // Contar desde el catálogo: si la vista recorta cargos antes de repartir sillas, también debe fallar.
+  for (const [sede, pisos, total] of [["edificio", PISOS_TORRE, 166], ["oficina", PISOS_OFICINA, 35]] as const) {
+    const titulares = new Set<string>();
+    for (const piso of pisos) {
+      const planta = conDespachos(piso.id, plantaDePiso(piso.id, agentes));
+      for (const p of planta.personas) {
+        if (!p.titular) continue;
+        assert.ok(!titulares.has(p.agente), `Puesto repetido: ${p.agente}`);
+        titulares.add(p.agente);
+        // En recepción y Dirección se habla frente a la mesa. En las filas, detrás de la silla.
+        const z = p.z + (p.r === 0 ? 1.9 : 0.8);
+        assert.ok(puntoLibre(p.x, z, planta.cajas), `Sin paso: ${p.agente}`);
+        const cerca = queHayCerca(p.x, z, 0, planta);
+        assert.ok(cerca?.tipo === "agente" && cerca.persona.id === p.id, `Inaccesible: ${p.agente}`);
+      }
+    }
+    const cargos = CARGOS.filter((c) => c.lugar === sede);
+    assert.equal(cargos.length, total);
+    for (const c of cargos) assert.ok(titulares.has(c.delMotor ? c.id : `cargo:${c.id}`), `Falta ${c.id} en ${sede}`);
+  }
 });
 
 test("Captación: la mesa de cada rubro sigue las tareas de bots de ese rubro y nada más", () => {
