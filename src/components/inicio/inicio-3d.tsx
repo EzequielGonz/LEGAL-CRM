@@ -2,7 +2,9 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { horaEnBuenosAires, saludoPorHora } from "@/lib/hoy/resumen-hoy";
-import { CLAVE_INICIO, CODIGO_MS, FUNDIDO_MS } from "./recorrido";
+import { CODIGO_MS } from "./recorrido";
+import { CLAVE_INICIO_VISTO, FUNDIDO_LIVIANO_MS as FUNDIDO_MS, debeMostrarInicio, destinoDe, elegirModoInicio } from "@/lib/inicio/politica";
+import { sondearEquipo } from "./sonda-equipo";
 import styles from "./inicio-3d.module.css";
 
 type Escena = ReturnType<typeof import("./escena").montarEscena>;
@@ -51,6 +53,7 @@ function Codigo({ saludo }: { saludo: string }) {
 
 export function Inicio3D({ saludoInicial }: { saludoInicial: string }) {
   const dialogo = useRef<HTMLDialogElement>(null);
+  const habitacion = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const monitor = useRef<HTMLButtonElement>(null);
   const codigo = useRef<HTMLDivElement>(null);
@@ -65,15 +68,18 @@ export function Inicio3D({ saludoInicial }: { saludoInicial: string }) {
 
   useLayoutEffect(() => {
     const modal = dialogo.current!;
+    const sala = habitacion.current!;
     const lienzo = canvas.current!;
     const boton = monitor.current!;
     const lineas = codigo.current!;
     const selector = destinos.current!;
-    // La Oficina puede mostrar Hoy en un iframe. No consumir la visita real.
-    if (window.top !== window.self) return;
+    // Una vez por sesión del navegador. La Oficina puede mostrar Hoy en un iframe: no consumir la visita real.
+    let yaVisto = false;
+    let sinAlmacenamiento = false;
+    try { yaVisto = sessionStorage.getItem(CLAVE_INICIO_VISTO) !== null; } catch { sinAlmacenamiento = true; }
+    if (!debeMostrarInicio({ enMarco: window.top !== window.self, yaVisto: yaVisto && !primera.current, sinAlmacenamiento })) return;
     try {
-      if (!primera.current && sessionStorage.getItem(CLAVE_INICIO)) return;
-      sessionStorage.setItem(CLAVE_INICIO, "1");
+      sessionStorage.setItem(CLAVE_INICIO_VISTO, "1");
       primera.current = true;
       modal.showModal();
     } catch {
@@ -97,7 +103,7 @@ export function Inicio3D({ saludoInicial }: { saludoInicial: string }) {
       reloj = window.setTimeout(actualizar, 60000 - (ahora.getTime() % 60000));
     }
     function liberarEscena() {
-      lienzo.removeEventListener("webglcontextlost", terminar);
+      lienzo.removeEventListener("webglcontextlost", pasarALiviano);
       escena?.desmontar();
       escena = undefined;
     }
@@ -122,8 +128,9 @@ export function Inicio3D({ saludoInicial }: { saludoInicial: string }) {
       modal.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FUNDIDO_MS, easing: "ease-in", fill: "forwards" });
       salida = window.setTimeout(terminar, FUNDIDO_MS);
     }
+    // Los dos botones. Se llega desde el viaje 3D o, en la versión liviana, directo desde la espera.
     function elegir() {
-      if (estado !== "viaje") return;
+      if (estado !== "viaje" && estado !== "espera") return;
       estado = "selector";
       clearTimeout(salida);
       selector.hidden = false;
@@ -133,6 +140,17 @@ export function Inicio3D({ saludoInicial }: { saludoInicial: string }) {
         lineas.hidden = true;
         liberarEscena();
       }, FUNDIDO_MS);
+    }
+    // WebGL no está, se perdió o la escena no bajó: la versión sin 3D, sin cortar el ingreso.
+    function pasarALiviano() {
+      lienzo.removeEventListener("webglcontextlost", pasarALiviano);
+      if (estado === "cerrado" || estado === "fundido") return;
+      if (estado === "selector") { liberarEscena(); return; }
+      clearTimeout(salida);
+      liberarEscena();
+      sala.hidden = true;
+      lineas.hidden = true;
+      elegir();
     }
     function cambiarMovimiento() {
       if (reducir.matches && estado === "viaje") {
@@ -209,7 +227,11 @@ export function Inicio3D({ saludoInicial }: { saludoInicial: string }) {
       }
       salida = window.setTimeout(elegir, CODIGO_MS);
     }
-    saltar.current = fundir;
+    // «Panel» y «Saltar» llevan a /hoy: ya estamos ahí, así que solo se cierra la entrada (sin perder el perfil).
+    saltar.current = () => {
+      const destino = destinoDe("saltar", location.pathname);
+      if (destino) location.assign(destino); else fundir();
+    };
     entrar.current = () => {
       if (estado !== "espera") return;
       if (!escena) { pendiente = true; return; }
@@ -221,12 +243,18 @@ export function Inicio3D({ saludoInicial }: { saludoInicial: string }) {
     };
     actualizar();
     reducir.addEventListener("change", cambiarMovimiento);
-    lienzo.addEventListener("webglcontextlost", terminar);
+    // Sin 3D (movimiento reducido, sin WebGL o equipo lento) no se descarga Three.js.
+    if (elegirModoInicio(sondearEquipo()) === "liviano") {
+      sala.hidden = true;
+      elegir();
+      return cerrar;
+    }
+    lienzo.addEventListener("webglcontextlost", pasarALiviano);
     import("./escena").then(({ montarEscena }) => {
       if (estado !== "espera") return;
-      escena = montarEscena(lienzo, boton, terminar, ciudad.current!);
+      escena = montarEscena(lienzo, boton, pasarALiviano, ciudad.current!);
       if (pendiente) entrar.current();
-    }).catch(terminar);
+    }).catch(pasarALiviano);
     return cerrar;
   }, []);
 
@@ -244,7 +272,7 @@ export function Inicio3D({ saludoInicial }: { saludoInicial: string }) {
         }
       }}
     >
-      <div className={styles.habitacion}>
+      <div ref={habitacion} className={styles.habitacion}>
         <span className={styles.cargando} role="status">Preparando el escritorio…</span>
         <canvas ref={canvas} aria-hidden="true" />
         <button type="button" ref={monitor} className={styles.monitor} onClick={() => entrar.current()} aria-keyshortcuts="Enter">
@@ -261,7 +289,7 @@ export function Inicio3D({ saludoInicial }: { saludoInicial: string }) {
           <h2 id="inicio-destino">¿A dónde querés entrar?</h2>
           <div className={styles.acciones}>
             <button type="button" ref={panel} onClick={() => saltar.current()}>Panel <Flecha /></button>
-            <a href="/oficina">Empresa autónoma <Flecha /></a>
+            <a href={destinoDe("empresa", "/hoy") ?? "/oficina"}>Empresa autónoma <Flecha /></a>
           </div>
         </div>
       </section>

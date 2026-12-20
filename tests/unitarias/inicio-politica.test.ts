@@ -1,0 +1,62 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  CLAVE_INICIO_VISTO, DESTINO_EMPRESA, DESTINO_PANEL, FUNDIDO_LIVIANO_MS, PIXEL_RATIO_MAX,
+  debeMostrarInicio, destinoDe, elegirModoInicio, equipoLento, limitarPixelRatio,
+} from "@/lib/inicio/politica";
+import { CLAVE_INICIO, FUNDIDO_MS } from "@/components/inicio/recorrido";
+
+test("inicio: se muestra una sola vez por sesión del navegador", () => {
+  assert.equal(debeMostrarInicio({ enMarco: false, yaVisto: false }), true);
+  assert.equal(debeMostrarInicio({ enMarco: false, yaVisto: true }), false);
+});
+
+test("inicio: en un marco (la Oficina) o sin sessionStorage no se muestra ni gasta la visita", () => {
+  assert.equal(debeMostrarInicio({ enMarco: true, yaVisto: false }), false);
+  assert.equal(debeMostrarInicio({ enMarco: false, yaVisto: false, sinAlmacenamiento: true }), false);
+});
+
+test("inicio: la clave de sesión y el fundido coinciden con los de la escena", () => {
+  assert.equal(CLAVE_INICIO_VISTO, CLAVE_INICIO);
+  assert.equal(FUNDIDO_LIVIANO_MS, 200);
+  assert.equal(FUNDIDO_LIVIANO_MS, FUNDIDO_MS);
+});
+
+test("inicio: con 3D solo si hay movimiento permitido, WebGL y equipo que lo aguante", () => {
+  const bueno = { reducirMovimiento: false, webgl: true, nucleos: 8, memoriaGB: 8 };
+  assert.equal(elegirModoInicio(bueno), "3d");
+  assert.equal(elegirModoInicio({ ...bueno, reducirMovimiento: true }), "liviano");
+  assert.equal(elegirModoInicio({ ...bueno, webgl: false }), "liviano");
+  assert.equal(elegirModoInicio({ ...bueno, gpuSoftware: true }), "liviano");
+  assert.equal(elegirModoInicio({ ...bueno, nucleos: 2 }), "liviano");
+  assert.equal(elegirModoInicio({ ...bueno, memoriaGB: 2 }), "liviano");
+  assert.equal(elegirModoInicio({ ...bueno, ahorroDatos: true }), "liviano");
+});
+
+test("inicio: un navegador que no informa núcleos ni memoria no cuenta como lento", () => {
+  assert.equal(equipoLento({}), false);
+  assert.equal(elegirModoInicio({ reducirMovimiento: false, webgl: true }), "3d");
+});
+
+test("inicio: el pixel ratio nunca pasa de 1,5", () => {
+  assert.equal(PIXEL_RATIO_MAX, 1.5);
+  assert.equal(limitarPixelRatio(1), 1);
+  assert.equal(limitarPixelRatio(2), 1.5);
+  assert.equal(limitarPixelRatio(3.5), 1.5);
+  assert.equal(limitarPixelRatio(0), 1);
+  assert.equal(limitarPixelRatio(NaN), 1);
+});
+
+test("inicio: «Panel» y «Saltar» llevan a /hoy; «Empresa autónoma» a /oficina", () => {
+  assert.equal(DESTINO_PANEL, "/hoy");
+  assert.equal(DESTINO_EMPRESA, "/oficina");
+  // Ya en Hoy (con su perfil) solo se cierra la entrada: nada de recargar ni perder ?perfil=.
+  assert.equal(destinoDe("panel", "/hoy"), null);
+  assert.equal(destinoDe("saltar", "/hoy/"), null);
+  assert.equal(destinoDe("panel", "/hoy?perfil=autos"), null);
+  // Desde cualquier otra ruta, a /hoy.
+  assert.equal(destinoDe("panel", "/oportunidades"), "/hoy");
+  assert.equal(destinoDe("saltar", "/"), "/hoy");
+  assert.equal(destinoDe("empresa", "/hoy"), "/oficina");
+  assert.equal(destinoDe("empresa", "/oficina"), "/oficina");
+});

@@ -9,7 +9,7 @@ import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { CircuitosMarketing } from "@/components/marketing/circuitos-marketing";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { TableroHoy } from "@/components/inicio/tablero-hoy";
-import { Inicio3D } from "@/components/inicio/inicio-3d";
+import { EntradaInicio } from "@/components/inicio/entrada-inicio";
 import { EsqueletoHoyBento } from "@/components/inicio/hoy-bento";
 import { horaEnBuenosAires, saludoPorHora } from "@/lib/hoy/resumen-hoy";
 
@@ -37,7 +37,7 @@ export default async function InicioPerfilPage(
   const saludo = saludoPorHora(horaEnBuenosAires(new Date()));
   return (
     <>
-    <Inicio3D saludoInicial={saludo} />
+    <EntradaInicio saludoInicial={saludo} />
     <MarcoPerfil slug={slug} sinSalud={false}>
       <div className="mx-auto max-w-[80rem]">
         <h1 className="sr-only">Hoy</h1>
