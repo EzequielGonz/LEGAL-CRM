@@ -74,7 +74,7 @@ export function ListaEnLugar({ slug, clave, pedido, hrefPantalla, alCambiar }: {
           <ul className="rs-lista__items">
             {estado.items.map((it, i) => (
               <li key={it.id} className="rs-item" style={{ ["--i" as string]: i }}>
-                {clave === "propuestas" && it.propuesta ? <PropuestaEnLugar p={it.propuesta} alResolver={(m) => quitar(it.id, m)} /> : <Item it={it} clave={clave} alQuitar={quitar} />}
+                {clave === "propuestas" && it.propuesta ? <PropuestaEnLugar p={it.propuesta} alResolver={(m) => quitar(it.id, m)} /> : <Item it={it} slug={slug} clave={clave} alQuitar={quitar} />}
               </li>
             ))}
           </ul>
@@ -96,7 +96,7 @@ export function ListaEnLugar({ slug, clave, pedido, hrefPantalla, alCambiar }: {
   );
 }
 
-function Item({ it, clave, alQuitar }: { it: ItemLista; clave: ClaveLista; alQuitar: (id: string, mensaje: string) => void }) {
+function Item({ it, slug, clave, alQuitar }: { it: ItemLista; slug: SlugPerfil; clave: ClaveLista; alQuitar: (id: string, mensaje: string) => void }) {
   const [modo, setModo] = useState<null | "descartar" | "derivar">(null);
   const [texto, setTexto] = useState("");
   const [ocupado, setOcupado] = useState(false);
@@ -123,7 +123,7 @@ function Item({ it, clave, alQuitar }: { it: ItemLista; clave: ClaveLista; alQui
 
   async function tomar() {
     if (!it.conversationId) return;
-    if (await llamar(`/api/conversations/${it.conversationId}/toggle-ai`, { ai_enabled: false })) setTomado(true);
+    if (await llamar(`/api/conversations/${it.conversationId}/toggle-ai`, { ai_enabled: false, perfil: slug })) setTomado(true);
   }
   async function confirmarDescarte() {
     if (texto.trim().length < 3) return setError("Escribí el motivo (unas palabras alcanzan).");

@@ -94,7 +94,7 @@ test("3: una respuesta de la IA en curso no sale si una persona tomó el chat mi
 test("3: si el operador pausó el chat desde el panel, la IA tampoco envía", async () => {
   await fijarPausa(SIN_PAUSA);
   const { conv, phone } = await chat();
-  await cambiarIa(json({ ai_enabled: false }), { params: { id: conv } });
+  await cambiarIa(json({ ai_enabled: false, perfil: "juridico" }), { params: { id: conv } });
   await assert.rejects(
     sendOutboundMessage({ conversationId: conv, senderType: "agente_ia", body: "x" }),
     (e: any) => e.reason === "chat_pausado"
@@ -181,7 +181,7 @@ test("3: pausar la IA desde el panel anula un acuse final pendiente", async () =
   await fijarPausa(SIN_PAUSA);
   const { conv, phone } = await chat();
   const g = await db().rpc("grant_ai_final_ack", { p_conversation: conv, p_status: "requiere_atencion_humana", p_intake_step: null, p_minutes: 5 });
-  await cambiarIa(json({ ai_enabled: false }), { params: { id: conv } });
+  await cambiarIa(json({ ai_enabled: false, perfil: "juridico" }), { params: { id: conv } });
   const despues = await conversacion(conv);
   assert.deepEqual([despues.ai_enabled, despues.ai_ack_token, despues.ai_ack_expires_at], [false, null, null]);
   assert.ok(despues.human_takeover_at);
