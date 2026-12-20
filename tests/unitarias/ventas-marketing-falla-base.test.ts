@@ -324,11 +324,33 @@ test("programar el presupuesto: si no se guarda la hora, lanza PresupuestoError 
   fetchFalso(t, [
     { tabla: "marketing_budgets", metodo: "GET", filas: [presupuestoPedido] },
     { tabla: "marketing_budgets", metodo: "PATCH", cuando: (p) => !!cuerpoDe(p).envio_programado_at, falla: { code: "XX000" } },
+    { tabla: "marketing_budgets", metodo: "PATCH", cuando: (p) => !!cuerpoDe(p).archivo_path, filas: [{ id: PRESUPUESTO }] },
   ]);
   await assert.rejects(
     cargarYEnviarPresupuesto({ ...datosDeArchivo, programadoPara: proximoDiaHabil() }),
     (err: unknown) => err instanceof PresupuestoError && err.status === 500 && /programar/.test(err.message)
   );
+});
+
+test("guardar el archivo del presupuesto: si en el medio salió o lo tomó un envío, 409 y no se despacha nada", async (t) => {
+  silenciarRegistro(t);
+  const cuenta = { graph: 0 };
+  const { pedidos } = fetchFalso(
+    t,
+    [
+      { tabla: "marketing_budgets", metodo: "GET", filas: [presupuestoPedido] },
+      // El guardado condicionado no encuentra la fila: ya no está libre.
+      { tabla: "marketing_budgets", metodo: "PATCH", filas: [] },
+    ],
+    { entorno: ENTORNO_GRAPH, externo: externoDeEntrega(cuenta) }
+  );
+  await assert.rejects(cargarYEnviarPresupuesto(datosDeArchivo), (err: unknown) => err instanceof PresupuestoError && err.status === 409 && /cambió mientras lo guardabas/.test(err.message));
+  assert.equal(cuenta.graph, 0);
+  const guardado = escrituras(pedidos, "marketing_budgets").find((p) => !!cuerpoDe(p).archivo_path);
+  assert.ok(guardado);
+  assert.equal(guardado.url.searchParams.get("estado"), "in.(pedido,listo)");
+  assert.equal(guardado.url.searchParams.get("enviado_at"), "is.null");
+  assert.equal(guardado.url.searchParams.get("envio_reservado_at"), "is.null");
 });
 
 test("reprogramar el presupuesto: si no se guarda la nueva hora, lanza PresupuestoError 500", async (t) => {

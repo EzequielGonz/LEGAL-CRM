@@ -79,6 +79,8 @@ export class PresupuestoYaSalio extends PresupuestoError {
 }
 
 const ahora = () => new Date().toISOString();
+/** El presupuesto cambió mientras el equipo cargaba el archivo (se está enviando o ya salió). */
+const CAMBIO_EN_EL_MEDIO = "El presupuesto cambió mientras lo guardabas: se está enviando o ya salió. Recargá la lista antes de volver a cargarlo.";
 /** Esperas entre los intentos de guardar «enviado» después de que el documento salió (20/12). */
 const ESPERAS_GUARDADO_ENVIO = [0, 300, 1000, 2000];
 
@@ -484,6 +486,7 @@ export async function cargarYEnviarPresupuesto(input: {
     const hecho = await soltarReservaVencida(s, b);
     if (hecho === "marcado") throw new PresupuestoYaSalio(true);
     if (hecho === "salio_sin_marcar") throw new PresupuestoYaSalio(false);
+    if (hecho !== "soltada") throw new PresupuestoError(CAMBIO_EN_EL_MEDIO, 409);
   }
   let programado: Date | null = null;
   if (input.programadoPara) {
@@ -492,7 +495,7 @@ export async function cargarYEnviarPresupuesto(input: {
     if (!v.ok) throw new PresupuestoError(v.error, 400);
     programado = v.instante;
   }
-  exigirParaElPanel(
+  const guardadoArchivo = exigirParaElPanel(
     await s
       .from("marketing_budgets")
       .update({
@@ -512,10 +515,17 @@ export async function cargarYEnviarPresupuesto(input: {
         listo_at: ahora(),
         updated_at: ahora(),
       })
-      .eq("id", input.budgetId),
+      .eq("id", input.budgetId)
+      // 20/12: solo si sigue libre; si en el medio salió o lo tomó un envío, no se pisa nada.
+      .in("estado", ["pedido", "listo"])
+      .is("enviado_at", null)
+      .is("envio_reservado_at", null)
+      .select("id")
+      .maybeSingle(),
     "guardar archivo del presupuesto",
     "No se pudo guardar el presupuesto. Probá de nuevo en un momento."
   );
+  if (!guardadoArchivo) throw new PresupuestoError(CAMBIO_EN_EL_MEDIO, 409);
   await registrarVenta((b as any).contact_id, {
     datos: {
       ...(input.monto != null && input.moneda ? { precios_mencionados: [`Presupuesto: ${input.moneda} ${input.monto}`] } : {}),
