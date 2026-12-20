@@ -101,37 +101,37 @@ export function CampaignSetup({
   }
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4">
+    <div className="rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] p-4">
       {archivedAt && (
-        <p className="mb-3 rounded-lg bg-slate-100 p-2 text-xs text-slate-600">
+        <p className="mb-3 rounded-lg bg-[var(--e-superficie-3)] p-2 text-xs text-[var(--e-texto-2)]">
           Campaña archivada el {fechaHoraAR(archivedAt)}. Se conserva todo; para lanzarla primero hay que recuperarla.
         </p>
       )}
       <div className="flex flex-wrap items-end gap-4">
         {wasender && (
-          <label className="text-xs font-medium text-slate-600">
+          <label className="text-xs font-medium text-[var(--e-texto-2)]">
             Método de envío
             <select
               value={metodo}
               disabled={running}
               onChange={(e) => setMetodo(e.target.value === "wasender" ? "wasender" : "meta")}
-              className="mt-1 block w-56 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold disabled:opacity-60"
+              className="mt-1 block w-56 rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm outline-none focus-gold disabled:opacity-60"
             >
               <option value="meta">Meta (API oficial)</option>
               <option value="wasender">Wasender (QR)</option>
             </select>
-            <span className="mt-1 block font-normal text-slate-400">
+            <span className="mt-1 block font-normal text-[var(--e-texto-3)]">
               {running ? "Pausá la campaña para cambiarlo." : metodo !== proveedor ? "Se aplica al guardar. Los destinatarios no cambian." : "Los destinatarios no cambian al pasar de uno a otro."}
             </span>
           </label>
         )}
         {porWa ? (
-          <label className="text-xs font-medium text-slate-600">
+          <label className="text-xs font-medium text-[var(--e-texto-2)]">
             Línea que envía (Wasender)
             <select
               value={waLinea}
               onChange={(e) => setWaLinea(e.target.value)}
-              className="mt-1 block w-64 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+              className="mt-1 block w-64 rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm outline-none focus-gold"
             >
               <option value="">Sin asignar</option>
               {porWa.lineas.map((l) => (
@@ -142,7 +142,7 @@ export function CampaignSetup({
             </select>
           </label>
         ) : (
-        <label className="text-xs font-medium text-slate-600">
+        <label className="text-xs font-medium text-[var(--e-texto-2)]">
           Línea que envía
           <select
             value={line}
@@ -150,7 +150,7 @@ export function CampaignSetup({
               setLine(e.target.value);
               setTpl("");
             }}
-            className="mt-1 block w-64 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+            className="mt-1 block w-64 rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm outline-none focus-gold"
           >
             <option value="">Sin asignar</option>
             {lines.map((l) => (
@@ -163,7 +163,7 @@ export function CampaignSetup({
           </select>
         </label>
         )}
-        <div className="text-xs font-medium text-slate-600">
+        <div className="text-xs font-medium text-[var(--e-texto-2)]">
           Días de ejecución
           <div className="mt-1 flex gap-1">
             {DAYS.map((d) => {
@@ -173,28 +173,28 @@ export function CampaignSetup({
                   key={d.n}
                   type="button"
                   onClick={() => setDays(on ? days.filter((x) => x !== d.n) : [...days, d.n].sort())}
-                  className={`rounded-md border px-2 py-1.5 text-xs ${on ? "border-gold-400 bg-slate-900 text-gold-100" : "border-slate-300 text-slate-600"}`}
+                  className={`rounded-lg border px-2 py-1.5 text-xs ${on ? "border-[var(--e-aro)] bg-[var(--e-oro-suave)] text-[var(--e-texto)]" : "border-[var(--e-control)] text-[var(--e-texto-2)]"}`}
                 >
                   {d.label}
                 </button>
               );
             })}
           </div>
-          <p className="mt-1 font-normal text-slate-400">
+          <p className="mt-1 font-normal text-[var(--e-texto-3)]">
             {days.length === 0 ? "Sin selección = de lunes a sábado" : ""} Los domingos no se envía; horario de 8 a 21.
           </p>
         </div>
-        <div className="w-72 text-xs font-medium text-slate-600">
+        <div className="w-72 text-xs font-medium text-[var(--e-texto-2)]">
           {porWa ? "Plantilla (Wasender)" : "Plantilla (catálogo de la línea)"}
           <div className="mt-1 font-normal">
             {running ? (
-              <p className="text-slate-500">Pausá la campaña para cambiar la plantilla.</p>
+              <p className="text-[var(--e-texto-2)]">Pausá la campaña para cambiar la plantilla.</p>
             ) : porWa ? (
               <select
                 value={waPlantilla}
                 onChange={(e) => setWaPlantilla(e.target.value)}
                 aria-label="Plantilla (Wasender)"
-                className="block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+                className="block w-full rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm outline-none focus-gold"
               >
                 <option value="rotar">
                   Al azar entre las {porWa.rotacion?.plantillas ?? 0} plantillas de inicio ({porWa.rotacion?.textos ?? 0} textos)
@@ -206,18 +206,18 @@ export function CampaignSetup({
                 ))}
               </select>
             ) : running ? (
-              <p className="text-slate-500">Pausá la campaña para cambiar la plantilla.</p>
+              <p className="text-[var(--e-texto-2)]">Pausá la campaña para cambiar la plantilla.</p>
             ) : (
               <TemplatePicker lineId={line || null} value={tpl} onChange={setTpl} perfil={perfil} />
             )}
           </div>
           {!templateId && legacyTemplateName && (
-            <p className="mt-1 font-normal text-amber-700">
+            <p className="mt-1 font-normal text-[var(--e-texto)]">
               Escrita antes: «{legacyTemplateName}». No cuenta como aprobada hasta elegirla del catálogo.
             </p>
           )}
         </div>
-        <label className="text-xs font-medium text-slate-600">
+        <label className="text-xs font-medium text-[var(--e-texto-2)]">
           Máximo de mensajes por día
           <input
             type="number"
@@ -227,17 +227,17 @@ export function CampaignSetup({
             value={limite}
             onChange={(e) => setLimite(e.target.value.replace(/[^0-9]/g, ""))}
             placeholder="Sin límite propio"
-            className="mt-1 block w-40 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+            className="mt-1 block w-40 rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm outline-none focus-gold"
           />
-          <span className="mt-1 block font-normal text-slate-400">Se puede cambiar aunque esté en curso.</span>
+          <span className="mt-1 block font-normal text-[var(--e-texto-3)]">Se puede cambiar aunque esté en curso.</span>
         </label>
-        <button type="button" onClick={save} disabled={busy} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+        <button type="button" onClick={save} disabled={busy} className="rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm font-medium text-[var(--e-texto-2)] hover:bg-[var(--e-superficie-2)]">
           {busy ? "Guardando..." : "Guardar"}
         </button>
-        {msg && <span role={msg.ok ? "status" : "alert"} className={`text-xs ${msg.ok ? "text-green-600" : "text-red-600"}`}>{msg.text}</span>}
+        {msg && <span role={msg.ok ? "status" : "alert"} className={`text-xs ${msg.ok ? "text-[var(--e-ok)]" : "text-[var(--e-error)]"}`}>{msg.text}</span>}
       </div>
       {!porWa && lines.length === 0 && (
-        <p className="mt-2 text-xs text-amber-700">Este perfil no tiene líneas habilitadas para campañas: se registran en Configuración → Perfil, nombres y líneas.</p>
+        <p className="mt-2 text-xs text-[var(--e-texto)]">Este perfil no tiene líneas habilitadas para campañas: se registran en Configuración → Perfil, nombres y líneas.</p>
       )}
     </div>
   );

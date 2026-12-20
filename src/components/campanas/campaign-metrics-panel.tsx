@@ -149,7 +149,7 @@ export function CampaignMetricsPanel({
             </>
           );
           return t.href ? (
-            <a key={t.largo} href={t.href} title={t.largo} className="rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] px-2 py-3 text-center hover:border-gold-500/50">
+            <a key={t.largo} href={t.href} title={t.largo} className="rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] px-2 py-3 text-center hover:border-[var(--e-oro-texto)]">
               {contenido}
             </a>
           ) : (

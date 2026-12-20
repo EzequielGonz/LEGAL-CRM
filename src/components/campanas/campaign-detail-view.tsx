@@ -293,7 +293,7 @@ export async function CampaignDetailView({
               <th scope="col" className="px-4 py-3">Abrir</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-[var(--e-borde)]">
             {(recipients ?? []).map((r: any) => (
               <tr key={r.id}>
                 <td className="px-4 py-3">{r.contacts?.full_name || "—"}</td>
@@ -326,7 +326,7 @@ export async function CampaignDetailView({
                       </Link>
                     )}
                     {r.contact_id && chatDe.get(r.contact_id) && (
-                      <Link prefetch={false} href={enlaceChat(chatDe.get(r.contact_id)!)} className="rounded-lg bg-slate-900 px-2 py-1 text-xs font-medium text-white">
+                      <Link prefetch={false} href={enlaceChat(chatDe.get(r.contact_id)!)} className="rounded-lg bg-[var(--e-oro)] px-2 py-1 text-xs font-medium text-[var(--e-tinta-oro)]">
                         Chat
                       </Link>
                     )}

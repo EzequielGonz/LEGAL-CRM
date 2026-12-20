@@ -98,7 +98,7 @@ export function AddBaseToCampaign({
 
   if (done !== null) {
     return (
-      <div role="status" className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">
+      <div role="status" className="rounded-xl border border-[var(--e-ok)] bg-[var(--e-superficie)] p-4 text-sm text-[var(--e-ok)]">
         {done} contactos agregados a la campaña «{campaign?.name}» como pendientes. La campaña no se lanzó: sigue{" "}
         {campaign ? (CAMPAIGN_STATUS_LABEL[campaign.status] ?? campaign.status).toLowerCase() : "como estaba"} hasta que la lances a mano.
       </div>
@@ -107,35 +107,35 @@ export function AddBaseToCampaign({
 
   const running = campaign?.status === "en_curso";
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm">
-      <p className="mb-2 font-medium text-slate-800">Agregar los contactos de esta base a la campaña</p>
+    <div className="rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] p-4 text-sm">
+      <p className="mb-2 font-medium text-[var(--e-texto)]">Agregar los contactos de esta base a la campaña</p>
       {campaign && (
-        <dl className="mb-3 grid grid-cols-1 gap-x-4 gap-y-1 text-xs text-slate-600 sm:grid-cols-2">
+        <dl className="mb-3 grid grid-cols-1 gap-x-4 gap-y-1 text-xs text-[var(--e-texto-2)] sm:grid-cols-2">
           <div>
-            <dt className="inline text-slate-400">Perfil: </dt>
+            <dt className="inline text-[var(--e-texto-3)]">Perfil: </dt>
             <dd className="inline">{campaign.profile_name ?? "—"}</dd>
           </div>
           <div>
-            <dt className="inline text-slate-400">Campaña: </dt>
+            <dt className="inline text-[var(--e-texto-3)]">Campaña: </dt>
             <dd className="inline">
               {campaign.name} ({CAMPAIGN_STATUS_LABEL[campaign.status] ?? campaign.status})
             </dd>
           </div>
           <div>
-            <dt className="inline text-slate-400">Canal: </dt>
+            <dt className="inline text-[var(--e-texto-3)]">Canal: </dt>
             <dd className="inline">{campaign.channel_label ?? "—"}</dd>
           </div>
           <div>
-            <dt className="inline text-slate-400">Línea: </dt>
+            <dt className="inline text-[var(--e-texto-3)]">Línea: </dt>
             <dd className="inline">{campaign.line_label ?? "Sin línea asignada (no se podrá lanzar hasta asignarla)"}</dd>
           </div>
         </dl>
       )}
-      {loading && <p className="text-xs text-slate-400">Calculando…</p>}
+      {loading && <p className="text-xs text-[var(--e-texto-3)]">Calculando…</p>}
       {plan && !loading && (
-        <ul className="mb-3 space-y-1 text-xs text-slate-700">
+        <ul className="mb-3 space-y-1 text-xs text-[var(--e-texto-2)]">
           <li>
-            <span className="font-semibold text-slate-900">{plan.elegibles}</span> contactos entrarían como pendientes
+            <span className="font-semibold text-[var(--e-texto)]">{plan.elegibles}</span> contactos entrarían como pendientes
           </li>
           <li>{plan.detenidos} detenidos: no entran</li>
           <li>
@@ -147,7 +147,7 @@ export function AddBaseToCampaign({
         </ul>
       )}
       {plan && plan.contactados_anteriormente > 0 && (
-        <label className="mb-3 flex items-start gap-2 text-xs text-amber-800">
+        <label className="mb-3 flex items-start gap-2 text-xs text-[var(--e-texto)]">
           <input type="checkbox" checked={includePrev} onChange={(e) => setIncludePrev(e.target.checked)} className="mt-0.5" />
           <span>
             Incluir también a los {plan.contactados_anteriormente} que ya fueron contactados. Volver a escribirles no es un recontacto
@@ -156,11 +156,11 @@ export function AddBaseToCampaign({
         </label>
       )}
       {running && (
-        <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+        <p className="mb-3 rounded-lg bg-[var(--e-superficie)] px-3 py-2 text-xs text-[var(--e-texto)]">
           La campaña está en curso: pausala antes de agregar contactos.
         </p>
       )}
-      {error && <p role="alert" className="mb-2 text-xs text-red-600">{error}</p>}
+      {error && <p role="alert" className="mb-2 text-xs text-[var(--e-error)]">{error}</p>}
       <button
         type="button"
         onClick={confirm}
