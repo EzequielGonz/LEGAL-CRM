@@ -57,7 +57,7 @@ Contraste mínimo AA: 4,5:1 texto, 3:1 bordes de controles y foco.
 
 - Altura mínima tocable 44 px (36 px solo en tablas densas de escritorio).
 - Botón principal (oro, uno por zona), secundario (borde), terciario (texto). Íconos con nombre accesible.
-- Foco visible siempre: anillo de 2 px `--e-aro-fuerte` con separación de 2 px (en claro, dentro del panel; fuera del panel queda la tinta oscura, porque ahí el dorado no llega a 3:1). Prohibido `outline: none` sin reemplazo.
+- Foco visible siempre: anillo de 2 px `--e-aro-fuerte` con separación de 2 px. Prohibido `outline: none` sin reemplazo. (Revisión 19/12: hoy el anillo que se ve es `--m-foco` de `motion.css`, oro 600 del perfil en claro sobre halo blanco y oro 400 en oscuro, de 2 px y con más de 3:1; pasar todo el panel a `--e-aro-fuerte` cambia el color del anillo en Coberturas, Autos y Marketing y queda para decidir.)
 - Estados obligatorios de cada componente: normal, hover, foco, presionado, deshabilitado, cargando, vacío y error.
 
 ## 5. Atajos de teclado (los mismos en todas las pantallas)

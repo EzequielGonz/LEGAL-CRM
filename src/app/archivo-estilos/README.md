@@ -37,3 +37,4 @@ hallazgo. Se agregaron al final del archivo de su hoja (o en uno nuevo si la hoj
 | #9 loop decorativo | El latido del punto del saludo en el parte del día de Jarvis (no indica trabajo en curso). | `jarvis` |
 | Sin rebotes | El sobrepaso de 2 px de los avisos (`vv-aviso`). | `vivo` |
 | #7 menú plegable | La transición del ancho de `#menu-perfil` (380 ms); la flecha queda con transform (agregado en la revisión de diseño). | `vidrio` |
+| #11 color del foco | El color `--e-aro-fuerte` del anillo en claro dentro del panel: tapaba el foco de los componentes (en `/resumen` quedaba en 2,9:1). El anillo vuelve a `--m-foco` (agregado en la revisión de diseño). | `renovacion` |

@@ -151,9 +151,13 @@ body {
 /* Foco visible (15/11): anillo en tinta oscura (contraste ≥ 3:1 sobre
    cualquier fondo claro, aunque el acento del perfil sea pálido) con el halo
    blanco de globals.css debajo. El modo oscuro lo pisa en tema-premium.css.
-   19/12 · diseño verificado #11: 2 px como pide la guía (antes 3 px). Dentro del panel, en claro,
-   toma --e-aro-fuerte (#805b15, más de 6:1 sobre blanco); afuera queda la tinta oscura, porque ahí
-   --e-aro-fuerte es un dorado al 60 % que no llega a 3:1. */
+   19/12 · diseño verificado #11: 2 px como pide la guía (antes 3 px).
+   Revisión de diseño 19/12: el color de esta regla no se ve. motion.css carga después y su regla de foco pesa
+   más (:is con [tabindex]:not(…) = 0,3,0), así que el anillo que se ve es --m-foco: oro 600 del perfil en claro
+   (3,4:1 sobre el halo blanco) y oro 400 en oscuro. Se probó pasar --e-aro-fuerte al panel en claro con un selector
+   más pesado y tapaba el foco propio de los componentes (el aro blanco de las tarjetas oscuras de /resumen quedaba
+   en 2,9:1), así que el color queda como estaba. Usar --e-aro-fuerte en todo el panel cambia el color del anillo
+   en Coberturas, Autos y Marketing: es decisión del dueño. */
 a:focus-visible,
 button:focus-visible,
 [role="button"]:focus-visible,
@@ -165,9 +169,6 @@ textarea:focus-visible,
   outline: 2px solid rgb(var(--c-slate-900));
   outline-offset: 2px;
   box-shadow: 0 0 0 5px #ffffff;
-}
-html[data-modo="claro"] :is(.marco-panel, .sala-perfil, .cl-pagina) :is(a, button, [role="button"], summary, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
-  outline-color: var(--e-aro-fuerte);
 }
 
 ::-webkit-scrollbar-thumb:hover {
