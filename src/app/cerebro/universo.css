@@ -66,7 +66,7 @@
   color: var(--uv-t);
   position: relative; overflow: hidden; isolation: isolate;
   min-height: clamp(500px, 70vh, 760px);
-  border-radius: 16px; border: 1px solid var(--uv-borde);
+  border-radius: 12px; border: 1px solid var(--uv-borde);
   background: var(--uv-fondo);
   box-shadow: 0 30px 60px -36px rgb(0 0 0 / 0.9), inset 0 1px 0 rgb(255 255 255 / 0.04);
 }
