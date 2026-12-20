@@ -83,7 +83,7 @@
   padding-block: 8px 24px;
   display: grid;
   align-items: start;
-  grid-template-columns: 1.5fr 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   border-top: 1px solid var(--line);
 }
@@ -146,6 +146,7 @@ html[data-modo="claro"] .cz.of3-pagina {
   transition: none;
 }
 #oficina .of3-ancho :is(textarea, input)::placeholder { color: var(--dim); }
+.of3-claude { margin-block: 16px; }
 .of3-claude :is(.icl-switch, .icl-pista, .icl-bola) { transition: none; }
 .of3-claude .icl-nota { overflow-wrap: anywhere; color: var(--muted); font-size: var(--t-sm, 0.875rem); }
 .of3-claude .icl-aviso { color: var(--of3-oro); }

@@ -56,9 +56,6 @@ export default async function OficinaPage({ searchParams }: { searchParams: Prom
             <p className="cz-lead of3-lead">
               Llegás de noche por la costanera: elegís la Torre (la estructura central, un piso por departamento, Captación con una mesa por rubro y el Director arriba) o la Oficina de apoyo, con su cochera. Acercate a cualquier agente para ver qué hace y pedirle algo. Lo que hace la empresa lo aprueba su comité de auditoría y te llega en el «Informe para el dueño», donde podés deshacerlo. Solo lo que de verdad necesita tu decisión te pide el OK.
             </p>
-              <div className="of3-claude">
-                <InterruptorClaude ambito="oficina" ayuda="Con esto prendido, Claude ordena las tareas nuevas y corre la arena cuando tocás «Que lo haga Gemini» (con su tope de USD 120, aparte del de Gemini)." />
-              </div>
             </div>
           </details>
         </header>
@@ -66,6 +63,10 @@ export default async function OficinaPage({ searchParams }: { searchParams: Prom
           <section id="oficina" className="of3-seccion">
             <div className="of3-ancho">
               <PermisosCodigo />
+              {/* 11/12 (ORDENES 19): el interruptor queda a la vista, no escondido en la guía (plan rector 3.1). */}
+              <div className="of3-claude">
+                <InterruptorClaude ambito="oficina" ayuda="Con esto prendido, Claude ordena las tareas nuevas y corre la arena cuando tocás «Que lo haga Gemini» (con su tope de USD 120, aparte del de Gemini)." />
+              </div>
               {oficina ? <Oficina inicial={oficina.tareas} arranqueInicial={oficina.arranque} sector={sector} disparoInicial={oficina.disparo} geminiInicial={oficina.gemini} empresa={empresa} /> : <p className="cz-muted">No pude leer la oficina ahora. Probá recargar en un rato.</p>}
             </div>
           </section>
