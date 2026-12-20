@@ -115,7 +115,7 @@ Para armarlo solo se leyó: no se tocó código, base, producción ni la PC, y n
 | 0.5 | Conseguir «Interview Scope» (ver punto 3) | Lectura | Sonnet · bajo | El archivo o la descripción, y `codex-referencias-usadas.md` | Opus |
 | 0.6 | Poner al día `AHORA.md`, `07-estado`, la línea vieja de `DUENO.md` que dice «Astra en todo» y la orden 20 («Codex no») | Mecánico | Haiku · bajo | Documentos al día | Opus los revisa contra `ORDENES.md` |
 
-**Ola 1 · Lo más visible y más pedido: mejora visual completa de TODO el panel + una sola capa + inicio 3D** (orden 33)
+**Ola 1 · Lo más visible y más pedido: mejora visual completa de TODO el panel + una sola capa + inicio 3D** (orden 34)
 
 > El centro de esta ola es la **mejora visual completa de todas las pantallas** y la **sola capa**, no solo el render de Codex. Se mejora sobre lo que hay, no se rehace. Las tareas E y C arrancan el primer día, en paralelo con A.
 
