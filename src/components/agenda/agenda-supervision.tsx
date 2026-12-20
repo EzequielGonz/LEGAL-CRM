@@ -204,7 +204,7 @@ export async function AgendaSupervision({
                     <Link
                       href={href({ tab: tab === "citas" ? undefined : tab, ficha: r.contactId, pagina: page > 1 ? String(page) : undefined })}
                       scroll={false}
-                      className="font-medium text-slate-900 hover:underline"
+                      className="tactil inline-flex items-center py-1 font-medium text-slate-900 hover:underline"
                     >
                       {r.name ?? "Sin nombre"}
                     </Link>

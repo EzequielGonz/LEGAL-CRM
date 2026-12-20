@@ -14,6 +14,11 @@ export const VISTA_CAPTADOS_LABEL: Record<VistaCaptados, string> = {
   interesados: "Interesados",
 };
 
+/** Cifra de una pestaña para mostrar («1.234»), o null si no se pudo leer o no es un número válido. */
+export function cifraPestana(n: number | null | undefined): string | null {
+  return typeof n === "number" && Number.isFinite(n) && n >= 0 ? Math.trunc(n).toLocaleString("es-AR") : null;
+}
+
 export function vistaCaptados(valor: unknown): VistaCaptados {
   return typeof valor === "string" && (VISTAS_CAPTADOS as readonly string[]).includes(valor) ? (valor as VistaCaptados) : "captados";
 }

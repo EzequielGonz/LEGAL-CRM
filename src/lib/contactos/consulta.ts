@@ -275,6 +275,17 @@ export const ACCIONES: Record<AccionContacto, DefAccion> = {
   no_contactar: { clave: "no_contactar", rotulo: "No contactar", pide: "nota", pregunta: "Nota (opcional)", ayuda: "Frena los mensajes automáticos a esta persona. No se borra nada.", obligatorio: false },
 };
 
+/**
+ * Qué se le dice a la persona sobre cómo volver atrás (ola 2, 20/12): solo la derivación se deshace desde la
+ * ficha («Deshacer la derivación»). Para el resto no hay reversa en pantalla, así que no se promete: se avisa que
+ * queda en el historial y que no se borra nada. Pura.
+ */
+export function avisoReversa(accion: AccionContacto): string {
+  return accion === "derivar"
+    ? "Podés deshacerlo desde la ficha, con «Deshacer la derivación»."
+    : "Queda en el historial y no se borra nada. Para volver atrás, avisá a quien mantiene el sistema.";
+}
+
 export interface EstadoPersona {
   capture_state: string;
   derivation_state: string;

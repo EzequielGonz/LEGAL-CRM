@@ -221,6 +221,35 @@ export async function listarInteresados(rubroId: string, pagina = 1): Promise<{ 
   return { filas, total: count ?? filas.length, migrada: true, error: null };
 }
 
+/**
+ * Cifra de cada pestaña de Captados (ola 2, 20/12). Una cifra que no se pudo leer queda en null: la pestaña
+ * se muestra sin número, nunca con un cero inventado. Todo filtra por rubro.
+ */
+export async function contarPestanas(rubroId: string): Promise<Record<"captados" | "revisar" | "interesados", number | null>> {
+  const s = createAdminClient();
+  const contar = async (consulta: any): Promise<number | null> => {
+    try {
+      const { count, error } = await consulta;
+      return error ? null : (count ?? 0);
+    } catch {
+      return null;
+    }
+  };
+  const [captados, interesados, revision] = await Promise.all([
+    contar((s.from("opportunities") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("capture_state", "captado")),
+    contar(
+      (s.from("opportunities") as any)
+        .select("id", { count: "exact", head: true })
+        .eq("rubro_id", rubroId)
+        .eq("interest_state", "interesado")
+        .neq("capture_state", "captado")
+        .neq("capture_state", "perdido")
+    ),
+    listarRevision(rubroId).then((r) => (r.error || !r.migrada ? null : r.pendientes.length)).catch(() => null),
+  ]);
+  return { captados, revisar: revision, interesados };
+}
+
 /** Quién cerró cada captación: el rol por oportunidad y si la base dejó leerlo. */
 export interface CierresDeCaptacion {
   /** Falso si la base falló: la pantalla dice «No se pudo leer quién cerró», no «Sin identificar». */

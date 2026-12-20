@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { agruparPorDia, horaAR, hoyAR, pasoDeVista, parsearVista, rangoDeVista, tituloDia, tituloRango } from "@/lib/agenda-vista";
+import { agruparPorDia, diaPrimeraPasada, horaAR, hoyAR, pasoDeVista, parsearVista, rangoDeVista, tituloDia, tituloRango } from "@/lib/agenda-vista";
 import { enlaceConversacion } from "@/lib/cartera";
 import { conVolver } from "@/lib/navegacion";
 import type { SlugPerfil } from "@/lib/marca";
@@ -39,6 +39,7 @@ export async function VistaCitas({ slug, areas, basePath, sp }: { slug: SlugPerf
   const abiertas = citas.filter((c) => c.status === "pendiente" || c.status === "confirmada").length;
   const porCerrar = citas.filter((c) => (c.status === "pendiente" || c.status === "confirmada") && new Date(c.ends_at) < new Date()).length;
   const aqui = href({});
+  const diaPasadas = diaPrimeraPasada(citas);
 
   return (
     <section aria-label="Agenda de citas" className="ct-citas">
@@ -59,7 +60,7 @@ export async function VistaCitas({ slug, areas, basePath, sp }: { slug: SlugPerf
 
       <p className="ct-resumen">
         <strong>{abiertas}</strong> {abiertas === 1 ? "cita abierta" : "citas abiertas"} en este período
-        {porCerrar > 0 ? <> · <span className="ct-resumen__alerta">{porCerrar} ya {porCerrar === 1 ? "pasó" : "pasaron"}: cargá si asistió</span></> : null}
+        {porCerrar > 0 ? <> · <Link prefetch={false} className="ct-resumen__alerta ct-link" href={href({ vista: "dia", fecha: diaPasadas ?? fecha })}>{porCerrar} ya {porCerrar === 1 ? "pasó" : "pasaron"}: cargá si asistió</Link></> : null}
         {" · "}
         <Link prefetch={false} className="ct-link" href={href({ canceladas: conCanceladas ? undefined : "1" })}>{conCanceladas ? "Ocultar canceladas" : "Ver canceladas"}</Link>
       </p>

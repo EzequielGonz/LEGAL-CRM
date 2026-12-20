@@ -50,6 +50,17 @@ export function agruparPorDia<T extends { starts_at: string }>(citas: T[], dias:
   return dias.map((d) => ({ dia: d, citas: (mapa.get(d) ?? []).sort((a, b) => a.starts_at.localeCompare(b.starts_at)) }));
 }
 
+/**
+ * Día (AAAA-MM-DD, hora argentina) de la cita abierta más vieja que ya terminó: adonde lleva la alerta «ya
+ * pasaron: cargá si asistió». Null si no hay ninguna. Pura.
+ */
+export function diaPrimeraPasada(citas: { status: string; starts_at: string; ends_at: string }[], ahora = new Date()): string | null {
+  const pasadas = citas.filter((c) => (c.status === "pendiente" || c.status === "confirmada") && Date.parse(c.ends_at) < ahora.getTime());
+  if (pasadas.length === 0) return null;
+  const primera = pasadas.reduce((a, b) => (Date.parse(b.starts_at) < Date.parse(a.starts_at) ? b : a));
+  return diaAR(primera.starts_at);
+}
+
 export function tituloDia(fecha: string, hoy = hoyAR()): string {
   const d = new Date(`${fecha}T12:00:00Z`);
   const txt = d.toLocaleDateString("es-AR", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" });
