@@ -1,4 +1,6 @@
-import { Cartel, PildoraAmarilla } from "@/components/vivo/cartel";
+import { Cartel } from "@/components/vivo/cartel";
+import { Boton } from "@/components/premium";
+import { Kicker } from "@/components/ui/diseno";
 import { Suspense } from "react";
 import { LogoutButton } from "@/components/acceso/logout-button";
 import { type MarcaTarjeta } from "@/components/perfiles/perfil-selector";
@@ -41,7 +43,7 @@ export default async function PerfilesPage(props: { searchParams: Promise<{ next
     : {};
 
   return (
-    <div className="escena-oscura sala-perfil flex min-h-screen items-start justify-center px-4 py-12 sm:px-6">
+    <div className="escena-oscura sala-perfil flex min-h-screen items-start justify-center px-4 py-8 sm:px-6 sm:py-12">
       {/* 11/12: entrada 3D liviana de las tarjetas, una vez por sesión (como el ingreso); el script corre antes de pintar. */}
       <script dangerouslySetInnerHTML={{ __html: SCRIPT_ENTRADA_PERFILES }} />
       <EntradaPerfiles />
@@ -53,29 +55,27 @@ export default async function PerfilesPage(props: { searchParams: Promise<{ next
             src/components/perfiles/en-vivo-rubros.tsx por si se quiere volver a mostrar. */}
         {/* 22/11: cuatro accesos iguales (Cerebro, Oficina, Laboratorio de bots, Jarvis) y «Resumen de todo» resaltado. */}
         <AccesosCentrales />
-        <div className="mb-10 text-center">
-          <MarcaPanel className="sello-grande mx-auto mb-5" />
+        <div className="mb-8 text-center">
+          <MarcaPanel className="sello-grande mx-auto mb-4" />
           {/* Vuelta 6: cartel animado (palabra por palabra, «perfil» recuadrado en serif itálica) y la píldora amarilla del video. */}
           <div className="vv-encabezado-centro">
-            <PildoraAmarilla>Panel central · cuatro perfiles</PildoraAmarilla>
-            <Cartel como="h1" tamano="xl" texto="¿Con qué [perfil] trabajás?" retrasoMs={150} />
+            <Kicker>Panel central · cuatro perfiles</Kicker>
+            <Cartel como="h1" tamano="xl" texto="¿Con qué perfil trabajás?" retrasoMs={150} />
           </div>
-          <p className="escena-gris mt-2 text-sm">Lo pendiente de cada perfil, la semana y la última base. Elegí uno para entrar al panel.</p>
+          <p className="escena-gris mx-auto mt-2 max-w-xl text-sm">Lo pendiente de cada perfil, la semana y la última base. Elegí uno para entrar al panel.</p>
         </div>
         {/* 19/12 (rescate de Codex): «Mi trabajo» (las tarjetas), «Con IA» (memoria y mapa de Graphify, con
             borrador editable para Jarvis, Claude o la Oficina) y «Empresa». Siempre de a un negocio. */}
         <CentroTrabajo nombres={Object.fromEntries(rubros.map((r) => [r.slug, tarjetas[r.slug as SlugPerfil]?.nombre ?? r.name]))}>
           {destino ? (
-            <nav aria-label="Elegí el perfil para seguir" className="d-tarjeta mx-auto mb-8 max-w-3xl">
-              <p className="text-sm text-slate-700">
-                Para abrir <strong className="text-slate-950">{destino.split("?")[0]}</strong> elegí con qué perfil:
+            <nav aria-label="Elegí el perfil para seguir" className="d-tarjeta mx-auto mb-6 max-w-3xl">
+              <p className="text-sm text-[var(--e-texto-2)]">
+                Para abrir <strong className="text-[var(--e-texto)]">{destino.split("?")[0]}</strong> elegí con qué perfil:
               </p>
-              <ul className="mt-3 flex flex-wrap gap-2">
+              <ul className="mt-4 flex flex-wrap gap-2">
                 {SLUGS_PERFIL.map((s) => (
                   <li key={s}>
-                    <Link href={destinoConPerfil(destino, s)} className="btn-suave-sm">
-                      {tarjetas[s]?.nombre ?? marcaDe(s).nombre}
-                    </Link>
+                    <Boton href={destinoConPerfil(destino, s)}>{tarjetas[s]?.nombre ?? marcaDe(s).nombre}</Boton>
                   </li>
                 ))}
               </ul>
@@ -86,7 +86,7 @@ export default async function PerfilesPage(props: { searchParams: Promise<{ next
           </Suspense>
         </CentroTrabajo>
         {/* 22/11: el asistente general vive en /asistente (Jarvis) y el laboratorio de bots en /laboratorio; nada se borró. */}
-        <div className="mt-12 flex items-center justify-center gap-6 text-sm">
+        <div className="mt-8 flex items-center justify-center gap-6 text-sm">
           <LogoutButton className="escena-gris" />
         </div>
       </main>
@@ -110,17 +110,19 @@ function EsqueletoTarjetas({ cantidad }: { cantidad: number }) {
   return (
     <div role="status" aria-live="polite">
       <span className="sr-only">Cargando los perfiles…</span>
-      <ul aria-hidden="true" className="grid gap-5 lg:grid-cols-2">
+      <ul aria-hidden="true" className="grid gap-4 lg:grid-cols-2">
         {Array.from({ length: Math.max(cantidad, 1) }, (_, i) => (
-          <li key={i} className="tarjeta-perfil relative flex min-h-[22rem] flex-col gap-4 overflow-hidden rounded-3xl p-5 pt-6">
-            <span className="absolute inset-x-0 top-0 h-1 bg-gold-500" />
-            <div className="flex items-center gap-3">
-              <div className="h-12 w-12 rounded-2xl d-esqueleto" />
-              <div className="h-5 w-40 rounded d-esqueleto" />
+          <li key={i} className="relative flex min-h-[22rem] flex-col gap-4 overflow-hidden rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] [box-shadow:var(--e-sombra)]">
+            <div className="flex items-center gap-4 border-b-2 border-[var(--e-oro)] bg-[var(--e-superficie-2)] p-4">
+              <div className="h-16 w-16 rounded-xl d-esqueleto" />
+              <div className="h-6 w-40 rounded-lg d-esqueleto" />
             </div>
-            <div className="h-16 rounded-2xl d-esqueleto" />
-            <div className="h-24 rounded-2xl d-esqueleto" />
-            <div className="mt-auto h-10 rounded-xl d-esqueleto" />
+            <div className="flex flex-1 flex-col gap-4 px-4 pb-4 sm:px-6 sm:pb-6">
+              <div className="h-8 w-2/3 rounded-lg d-esqueleto" />
+              <div className="h-16 rounded-lg d-esqueleto" />
+              <div className="h-20 rounded-lg d-esqueleto" />
+              <div className="mt-auto h-11 w-40 rounded-lg d-esqueleto" />
+            </div>
           </li>
         ))}
       </ul>

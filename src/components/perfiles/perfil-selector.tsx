@@ -11,6 +11,8 @@ import { Icono } from "@/components/ui/icono-seccion";
 import { pedirConfirmacion } from "@/components/ui/dialogo-confirmar";
 import { mensajeDeError } from "@/lib/errores-ui";
 import { cantidad } from "@/lib/textos/pantalla";
+import { Boton } from "@/components/premium";
+import { K } from "@/components/perfiles/clases";
 
 /**
  * La vista previa se vuelve a pedir al servidor cada 60 s (pestaña visible) y al abrir la pantalla.
@@ -30,22 +32,39 @@ function base(slug: SlugPerfil) {
 
 export const ESTADO_CAMPANA: Record<string, string> = { borrador: "en borrador", en_curso: "enviando", pausada: "pausada", finalizada: "finalizada" };
 
+const TONO_CHIP = {
+  urgente: { caja: "bg-[color-mix(in_srgb,var(--e-aviso,theme(colors.amber.500))_14%,transparent)] ring-[var(--e-aviso,theme(colors.amber.500))]", punto: "bg-[var(--e-aviso,theme(colors.amber.500))]" },
+  ok: { caja: "bg-[color-mix(in_srgb,var(--e-ok,theme(colors.emerald.600))_14%,transparent)] ring-[var(--e-ok,theme(colors.emerald.600))]", punto: "bg-[var(--e-ok,theme(colors.emerald.600))]" },
+  info: { caja: "bg-[var(--e-superficie-2,theme(colors.slate.100))] ring-[var(--e-borde,theme(colors.slate.200))]", punto: "bg-[var(--e-info,theme(colors.slate.500))]" },
+} as const;
+
+/** Estado de la tarjeta: la palabra dice qué pasa; el punto de color solo refuerza (nunca va solo). */
 export function Chip({ tono, children }: { tono: "urgente" | "info" | "ok"; children: React.ReactNode }) {
-  const clase = tono === "urgente" ? "bg-amber-50 text-amber-900 ring-amber-200" : tono === "ok" ? "bg-emerald-50 text-emerald-800 ring-emerald-200" : "bg-slate-50 text-slate-700 ring-slate-200";
-  return <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset ${clase}`}>{children}</span>;
+  const t = TONO_CHIP[tono];
+  return (
+    <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset ${K.texto} ${t.caja}`}>
+      <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${t.punto}`} />
+      {children}
+    </span>
+  );
 }
 
 /** Menú de tres puntos: campañas, publicaciones y entrar. */
 export function MenuAcciones({ p, onPausar, modo = "pc" }: { p: PerfilStats; onPausar: () => void; modo?: "pc" | "telefono" }) {
   const [abierto, setAbierto] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const disparador = useRef<HTMLButtonElement>(null);
   const slug = temaDe(p.slug);
   useEffect(() => {
     if (!abierto) return;
     const fuera = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setAbierto(false);
     };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setAbierto(false);
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setAbierto(false);
+      disparador.current?.focus();
+    };
     document.addEventListener("mousedown", fuera);
     document.addEventListener("keydown", esc);
     return () => {
@@ -53,14 +72,14 @@ export function MenuAcciones({ p, onPausar, modo = "pc" }: { p: PerfilStats; onP
       document.removeEventListener("keydown", esc);
     };
   }, [abierto]);
-  const item = "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-100 hover:text-slate-950";
+  const item = `flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm ${K.texto2} ${K.alPasar} ${K.foco} motion-reduce:transition-none`;
   return (
     <div ref={ref} className="relative">
-      <button type="button" onClick={() => setAbierto((v) => !v)} aria-expanded={abierto} aria-label={`Más acciones de ${p.name}`} className="tactil grid place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900">
+      <button ref={disparador} type="button" onClick={() => setAbierto((v) => !v)} aria-expanded={abierto} aria-haspopup="true" aria-label={`Más acciones de ${p.name}`} className={`tactil grid place-items-center rounded-lg ${K.texto3} ${K.alPasar} ${K.foco}`}>
         <Icono nombre="puntos" className="h-5 w-5" />
       </button>
       {abierto && (
-        <div className="absolute right-0 top-full z-30 mt-1 w-60 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl animate-scale-in">
+        <div className={`absolute right-0 top-full z-30 mt-1 w-60 max-w-[calc(100vw-2rem)] rounded-xl border p-2 animate-scale-in motion-reduce:animate-none ${K.borde} ${K.superficie} ${K.sombraAlta}`}>
           <Link href={modo === "telefono" ? `/telefono/${slug}/campana` : `${base(slug)}/campanas`} className={item}>
             <Icono nombre="campanas" className="h-4 w-4" /> Cargar campaña
           </Link>
@@ -89,7 +108,7 @@ export function MenuAcciones({ p, onPausar, modo = "pc" }: { p: PerfilStats; onP
           <Link href={`/redes?perfil=${slug}`} className={item}>
             <Icono nombre="contenido" className="h-4 w-4" /> Programar publicaciones
           </Link>
-          <div className="my-1 h-px bg-slate-100" />
+          <div className="my-2 h-px bg-[var(--e-borde,theme(colors.slate.200))]" />
           <Link href={`/panel/${slug}`} className={item}>
             <Icono nombre="flecha" className="h-4 w-4" /> {modo === "telefono" ? "Abrir el panel completo" : "Entrar al panel"}
           </Link>
@@ -142,20 +161,20 @@ export function EditarPerfil({ p, marca, onCerrar, onGuardado }: { p: PerfilStat
   }
 
   return (
-    <dialog ref={dialogo} onClose={onCerrar} className="w-full max-w-md rounded-2xl border border-slate-200 p-0 shadow-2xl backdrop:bg-slate-950/40">
-      <form onSubmit={guardar} className="p-6">
+    <dialog ref={dialogo} onClose={onCerrar} className={`w-full max-w-md rounded-xl border p-0 ${K.borde} ${K.superficie} ${K.texto} ${K.sombraAlta} backdrop:bg-slate-950/50`}>
+      <form onSubmit={guardar} aria-busy={guardando || undefined} className="p-6">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-slate-950">Editar perfil</h2>
-          <button type="button" onClick={onCerrar} className="tactil grid place-items-center rounded-lg text-slate-500 hover:bg-slate-100" aria-label="Cerrar">
+          <h2 className={`text-lg font-semibold ${K.texto}`}>Editar perfil</h2>
+          <button type="button" onClick={onCerrar} className={`tactil grid place-items-center rounded-lg ${K.texto3} ${K.alPasar} ${K.foco}`} aria-label="Cerrar">
             <Icono nombre="cerrar" className="h-5 w-5" />
           </button>
         </div>
-        <div className="mt-5 flex items-center gap-4">
+        <div className="mt-6 flex items-center gap-4">
           <span className="block h-16 w-16 shrink-0">
             <LogoPerfil slug={slug} src={quitar ? null : vista} tamano="lg" />
           </span>
           <div className="flex flex-col gap-1.5 text-sm">
-            <label className="cursor-pointer font-medium text-slate-800 underline underline-offset-2">
+            <label className={`inline-flex min-h-11 cursor-pointer items-center font-medium underline underline-offset-2 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--e-foco,theme(colors.slate.900))] ${K.texto}`}>
               Cambiar logo
               <input
                 type="file"
@@ -172,7 +191,7 @@ export function EditarPerfil({ p, marca, onCerrar, onGuardado }: { p: PerfilStat
             {(marca.logo || logo) && (
               <button
                 type="button"
-                className="text-left text-slate-600 underline underline-offset-2"
+                className={`min-h-11 text-left underline underline-offset-2 ${K.texto2} ${K.foco}`}
                 onClick={() => {
                   setLogo(null);
                   setQuitar(true);
@@ -183,30 +202,28 @@ export function EditarPerfil({ p, marca, onCerrar, onGuardado }: { p: PerfilStat
             )}
           </div>
         </div>
-        <label className="mt-5 block text-sm">
-          <span className="font-medium text-slate-800">Nombre</span>
-          <input value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={80} className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-          <span className="mt-1 block text-xs text-slate-500">El que se ve en el panel y en las publicaciones.</span>
+        <label className="mt-6 block text-sm">
+          <span className={`font-medium ${K.texto}`}>Nombre</span>
+          <input value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={80} className={`mt-1 block min-h-11 w-full rounded-lg border px-3 py-2 text-base ${K.control} ${K.superficie} ${K.texto} ${K.foco}`} />
+          <span className={`mt-1 block text-xs ${K.texto3}`}>El que se ve en el panel y en las publicaciones.</span>
         </label>
         <label className="mt-4 block text-sm">
-          <span className="font-medium text-slate-800">Nombre interno</span>
-          <input value={interno} onChange={(e) => setInterno(e.target.value)} maxLength={60} className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          <span className={`font-medium ${K.texto}`}>Nombre interno</span>
+          <input value={interno} onChange={(e) => setInterno(e.target.value)} maxLength={60} className={`mt-1 block min-h-11 w-full rounded-lg border px-3 py-2 text-base ${K.control} ${K.superficie} ${K.texto} ${K.foco}`} />
         </label>
         <div className="mt-4 flex items-center gap-3 text-sm">
-          <label className="flex items-center gap-2 font-medium text-slate-800">
-            <input type="checkbox" checked={usarColor} onChange={(e) => setUsarColor(e.target.checked)} className="h-4 w-4" />
+          <label className={`flex min-h-11 items-center gap-2 font-medium ${K.texto}`}>
+            <input type="checkbox" checked={usarColor} onChange={(e) => setUsarColor(e.target.checked)} className={`h-5 w-5 ${K.foco}`} />
             Color propio del panel
           </label>
-          <input type="color" value={color} disabled={!usarColor} onChange={(e) => setColor(e.target.value)} className="h-9 w-14 cursor-pointer rounded-md border border-slate-300 p-0.5 disabled:opacity-40" aria-label="Color de acento" />
+          <input type="color" value={color} disabled={!usarColor} onChange={(e) => setColor(e.target.value)} className={`h-11 w-14 cursor-pointer rounded-lg border p-1 disabled:cursor-not-allowed disabled:opacity-40 ${K.control} ${K.foco}`} aria-label="Color de acento" />
         </div>
-        {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className={`mt-4 text-sm ${K.error}`}>{error}</p>}
         <div className="mt-6 flex justify-end gap-2">
-          <button type="button" onClick={onCerrar} className="btn-suave">
-            Cancelar
-          </button>
-          <button type="submit" disabled={guardando} className="btn-gold">
+          <Boton onClick={onCerrar}>Cancelar</Boton>
+          <Boton variante="primario" tipo="submit" cargando={guardando}>
             {guardando ? "Guardando…" : "Guardar"}
-          </button>
+          </Boton>
         </div>
       </form>
     </dialog>
@@ -298,7 +315,7 @@ export function PerfilSelector({ perfiles: initial, marcas: marcasIniciales, mod
   return (
     <div>
       {aviso && (
-        <p role={avisoError ? "alert" : "status"} className="mb-4 rounded-xl bg-white px-4 py-3 text-sm text-slate-800 shadow-sm ring-1 ring-slate-200">
+        <p role={avisoError ? "alert" : "status"} className={`mb-4 flex min-h-11 items-center rounded-xl border px-4 py-3 text-sm ${K.borde} ${K.superficie} ${K.texto} ${K.sombra}`}>
           {aviso}
         </p>
       )}
@@ -311,7 +328,7 @@ export function PerfilSelector({ perfiles: initial, marcas: marcasIniciales, mod
           // 06/12: si «esperan respuesta» no se pudo leer, no se dice «Todo al día».
           const pendientes = p.accion.humano === null ? null : p.accion.sin_derivar + p.accion.humano;
           return (
-            <li key={p.id} data-tema={slug} style={estilo} className="tarjeta-perfil group relative overflow-hidden rounded-3xl border border-slate-200 !bg-white shadow-sm transition-shadow hover:shadow-md">
+            <li key={p.id} data-tema={slug} style={estilo} className="tarjeta-perfil group relative overflow-hidden rounded-xl border border-slate-200 !bg-white shadow-sm">
               <span className="absolute inset-x-0 top-0 h-1 bg-gold-500" aria-hidden="true" />
               <div className="p-4 pt-5">
                 <div className="flex items-start gap-3">
@@ -320,12 +337,12 @@ export function PerfilSelector({ perfiles: initial, marcas: marcasIniciales, mod
                       <LogoPerfil slug={slug} src={m.logo} alt="" tamano="lg" />
                     </span>
                     <span className="min-w-0">
-                      <span className="block truncate text-base font-semibold text-slate-950">{m.nombre}</span>
-                      <span className="block truncate text-xs text-slate-500">{p.name}</span>
+                      <span className="block truncate text-base font-semibold text-[var(--e-texto,theme(colors.slate.950))]">{m.nombre}</span>
+                      <span className="block truncate text-xs text-[var(--e-texto-3,theme(colors.slate.600))]">{p.name}</span>
                     </span>
                   </Link>
                   <div className="flex shrink-0 items-center">
-                    <button type="button" onClick={() => setEditando(p.id)} aria-label={`Editar ${m.nombre}`} className="tactil grid place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900">
+                    <button type="button" onClick={() => setEditando(p.id)} aria-label={`Editar ${m.nombre}`} className={`tactil grid place-items-center rounded-lg ${K.texto3} ${K.alPasar} ${K.foco}`}>
                       <Icono nombre="lapiz" className="h-[18px] w-[18px]" />
                     </button>
                     <MenuAcciones p={p} onPausar={() => pausar(p)} modo={modo} />
@@ -353,7 +370,7 @@ export function PerfilSelector({ perfiles: initial, marcas: marcasIniciales, mod
                       <Link
                         key={a.href}
                         href={a.href}
-                        className={`flex min-h-[3.25rem] flex-col items-center justify-center gap-1 rounded-2xl px-2 py-2 text-center text-xs font-semibold ${a.principal ? "bg-slate-900 text-white shadow-sm" : "bg-slate-100 text-slate-800"}`}
+                        className={`flex min-h-[3.25rem] flex-col items-center justify-center gap-1 rounded-lg px-2 py-2 text-center text-xs font-semibold ${a.principal ? "bg-slate-900 text-white shadow-sm" : "bg-slate-100 text-slate-800"}`}
                       >
                         <Icono nombre={a.icono} className="h-[18px] w-[18px]" />
                         {a.texto}

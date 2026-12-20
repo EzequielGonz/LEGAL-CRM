@@ -16,10 +16,12 @@ import { Icono } from "@/components/ui/icono-seccion";
 import { QueSignifica } from "@/components/ui/que-significa";
 import { significaCifraHoy } from "@/lib/didactico";
 import { cantidad } from "@/lib/textos/pantalla";
+import { Boton, Cifra } from "@/components/premium";
+import { K } from "@/components/perfiles/clases";
 import { Chip, ESTADO_CAMPANA, EditarPerfil, MenuAcciones, usePerfilesEnVivo, type MarcaTarjeta } from "@/components/perfiles/perfil-selector";
 
 function n(v: number | null | undefined) {
-  return v === null || v === undefined ? "–" : v.toLocaleString("es-AR");
+  return v === null || v === undefined ? "—" : v.toLocaleString("es-AR");
 }
 
 function porcentaje(parte: number, total: number) {
@@ -66,11 +68,11 @@ export function SelectorPerfilesPC({
   return (
     <div>
       {aviso && (
-        <p role={avisoError ? "alert" : "status"} className="mx-auto mb-5 max-w-xl rounded-xl bg-white px-4 py-3 text-center text-sm text-slate-800 shadow-sm">
+        <p role={avisoError ? "alert" : "status"} className="mx-auto mb-4 flex min-h-11 max-w-xl items-center justify-center rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] px-4 py-3 text-center text-sm text-[var(--e-texto)] [box-shadow:var(--e-sombra)]">
           {aviso}
         </p>
       )}
-      <ul className="grid gap-5 lg:grid-cols-2">
+      <ul className="grid gap-4 lg:grid-cols-2">
         {perfiles.map((p, i) => {
           const slug = temaDe(p.slug);
           const original = marcaDe(slug);
@@ -83,24 +85,30 @@ export function SelectorPerfilesPC({
           const pendientes = p.accion.humano === null ? null : p.accion.sin_derivar + p.accion.humano;
           const ficha = (id: string) => (slug === "juridico" ? `/prospectos/${id}` : `/ficha/${id}`);
           return (
-            <li key={p.id} data-tema={slug} data-inclinar style={{ ...estilo, animationDelay: `${i * 70}ms` }} className="perfil-pc tarjeta-perfil d-tarjeta--brillo relative isolate flex flex-col overflow-hidden rounded-3xl">
+            <li key={p.id} data-tema={slug} data-inclinar style={{ ...estilo, animationDelay: `${i * 70}ms` }} className="perfil-pc tarjeta-perfil d-tarjeta--brillo relative isolate flex flex-col overflow-hidden rounded-xl">
               {/* Vuelta 6: luz que sigue al mouse. 10/12: banda con los colores de la marca (antes, mesh animado). */}
               <span className="vv-luz" aria-hidden="true" />
               <div
                 className="vv-perfil-banda perfil-banda"
                 style={{ ["--banda-a" as string]: banda.fondo, ["--banda-b" as string]: banda.fondo2, ["--banda-linea" as string]: banda.linea, ["--banda-texto" as string]: banda.texto, ["--banda-placa" as string]: banda.placa } as React.CSSProperties}
               >
-                <Link href={`/panel/${slug}`} className="vv-perfil-logo" aria-label={`Entrar a ${m.nombre}`}>
-                  <LogoPerfil slug={slug} src={m.logo} alt="" tamano="lg" className="perfil-pc-placa" />
+                {/* Toda la banda abre el panel del perfil: logo, nombre y flecha son un solo enlace. */}
+                <Link
+                  href={`/panel/${slug}`}
+                  aria-label={`Entrar a ${m.nombre}`}
+                  className="group/banda -m-2 flex min-h-11 min-w-0 flex-1 items-center gap-4 rounded-lg p-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"
+                >
+                  <span className="vv-perfil-logo">
+                    <LogoPerfil slug={slug} src={m.logo} alt="" tamano="lg" className="perfil-pc-placa" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="perfil-banda__marca block truncate group-hover/banda:underline">{m.nombre}</span>
+                    <span className="perfil-banda__bajada block truncate">{p.name}</span>
+                  </span>
+                  <Icono nombre="flecha" className="h-5 w-5 shrink-0 transition-transform duration-150 ease-out group-hover/banda:translate-x-0.5 motion-reduce:transition-none motion-reduce:transform-none" />
                 </Link>
-                <span className="min-w-0">
-                  <Link href={`/panel/${slug}`} className="perfil-banda__marca block truncate hover:underline">
-                    {m.nombre}
-                  </Link>
-                  <span className="perfil-banda__bajada block truncate">{p.name}</span>
-                </span>
               </div>
-              <div className="flex flex-1 flex-col p-5 pt-4">
+              <div className="flex flex-1 flex-col p-4 sm:p-6">
                 {/* Marca */}
                 <div className="flex items-start gap-4">
                   <div className="min-w-0 flex-1">
@@ -118,17 +126,17 @@ export function SelectorPerfilesPC({
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center">
-                    <button type="button" onClick={() => setEditando(p.id)} aria-label={`Editar ${m.nombre}`} className="tactil grid place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900">
-                      <Icono nombre="lapiz" className="h-[18px] w-[18px]" />
+                    <button type="button" onClick={() => setEditando(p.id)} aria-label={`Editar ${m.nombre}`} className={`tactil grid place-items-center rounded-lg ${K.texto3} ${K.alPasar} ${K.foco}`}>
+                      <Icono nombre="lapiz" className="h-5 w-5" />
                     </button>
                     <MenuAcciones p={p} onPausar={() => pausar(p)} modo="pc" />
                   </div>
                 </div>
 
                 {/* Esta semana */}
-                <div className="mt-5">
+                <div className="mt-6">
                   <p className="d-kicker">Esta semana</p>
-                  <dl className="mt-2 grid grid-cols-4 gap-2">
+                  <dl className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {[
                       { t: "Escribieron", clave: "escribieron", v: c?.semana.respuestas },
                       { t: "Captados", clave: "captados", v: c?.semana.captados },
@@ -137,79 +145,93 @@ export function SelectorPerfilesPC({
                     ].map((x) => (
                       // 15/11: el término va antes que la cifra (dl válida); se ve igual con flex-col-reverse.
                       // 11/12 tarde: anillo fino en vez de caja de color y un «?» con qué cuenta cada cifra.
-                      <div key={x.t} className="perfil-pc-cifra flex flex-col-reverse rounded-2xl px-3 py-2.5">
-                        <dt className="perfil-pc-cifra__nombre text-xs text-slate-500">
+                      <div key={x.t} className="perfil-pc-cifra flex min-w-0 flex-col-reverse rounded-lg px-3 py-2">
+                        <dt className="perfil-pc-cifra__nombre text-xs text-[var(--e-texto-2)]">
                           {x.t}
                           <QueSignifica tema={x.t} texto={significaCifraHoy(x.clave) ?? ""} className="perfil-pc-cifra__ayuda" />
                         </dt>
-                        <dd className="cifra-premium text-2xl font-semibold tabular-nums text-slate-950">{n(x.v)}</dd>
+                        {/* --pm-texto: la cifra toma el texto del modo (sin esto quedaba casi blanca sobre la tarjeta clara). */}
+                        <dd className="font-semibold tabular-nums text-[var(--e-texto)] [--pm-texto:var(--e-texto)]">
+                          {typeof x.v === "number" ? (
+                            <Cifra valor={x.v} tamano="l" duracionMs={300} />
+                          ) : (
+                            <span className="pm-cifra pm-cifra--l">
+                              <span className="pm-cifra__valor" aria-hidden="true">—</span>
+                              <span className="sr-only">Sin dato</span>
+                            </span>
+                          )}
+                        </dd>
                       </div>
                     ))}
                   </dl>
                 </div>
 
                 {/* Última base y captados */}
-                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <div className="mt-6 grid gap-4 sm:grid-cols-2">
                   <div>
                     <p className="d-kicker">
                       {b?.tipo === "campana" ? (b.estado === "en_curso" ? "Campaña enviando" : b.estado === "pausada" ? "Campaña pausada" : "Última campaña") : "Última base"}
                     </p>
                     {b ? (
                       <div className="mt-2">
-                        <p className="truncate text-sm font-medium text-slate-900" title={b.nombre}>
+                        <p className="truncate text-sm font-medium text-[var(--e-texto)]" title={b.nombre}>
                           {b.tipo === "campana" && b.campanaId ? (
-                            <Link href={enlaceDePerfil(slug, "campanas", b.campanaId)} className="hover:underline">
+                            <Link href={enlaceDePerfil(slug, "campanas", b.campanaId)} className="hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
                               {b.nombre}
                             </Link>
                           ) : (
                             b.nombre
                           )}{" "}
-                          <span className="font-normal text-slate-500">· {fechaCorta(b.fecha)}</span>
+                          <span className="font-normal text-[var(--e-texto-2)]">· {fechaCorta(b.fecha)}</span>
                         </p>
-                        {b.tipo === "campana" && b.base && <p className="truncate text-xs text-slate-500" title={b.base}>Base: {b.base}</p>}
-                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
-                          <div className="h-full rounded-full bg-gold-600 [html[data-modo=oscuro]_&]:bg-gold-500" style={{ width: `${porcentaje(b.contactados, b.cargados)}%` }} />
+                        {b.tipo === "campana" && b.base && <p className="truncate text-xs text-[var(--e-texto-2)]" title={b.base}>Base: {b.base}</p>}
+                        <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--e-superficie-3)]" aria-hidden="true">
+                          <div className="h-full rounded-full bg-[var(--e-oro)]" style={{ width: `${porcentaje(b.contactados, b.cargados)}%` }} />
                         </div>
-                        <p className="mt-1.5 text-xs text-slate-600 tabular-nums">
+                        <p className="mt-2 text-xs text-[var(--e-texto-2)] tabular-nums">
                           {b.tipo === "campana"
                             ? `${n(b.cargados)} destinatarios · ${n(b.contactados)} con envío · ${n(b.respondieron)} respondieron · ${n(b.captados)} cierres`
                             : `${n(b.cargados)} cargados · ${n(b.contactados)} contactados · ${n(b.respondieron)} respondieron · ${n(b.captados)} captados`}
                         </p>
                       </div>
                     ) : (
-                      <p className="mt-2 text-sm text-slate-500">Todavía no hay bases cargadas.</p>
+                      <p className="mt-2 text-sm text-[var(--e-texto-2)]">
+                        Todavía no hay bases cargadas.{" "}
+                        <Link href={enlaceDePerfil(slug, "campanas")} className="inline-flex min-h-11 items-center font-medium text-[var(--e-oro-texto)] underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
+                          Cargar una campaña
+                        </Link>
+                      </p>
                     )}
                   </div>
                   <div>
                     <p className="d-kicker">
-                      Captados <span className="font-normal normal-case tracking-normal text-slate-600">({n(p.agendados)} en total)</span>
+                      Captados <span className="font-normal normal-case tracking-normal text-[var(--e-texto-2)]">({n(p.agendados)} en total)</span>
                     </p>
                     {p.casos.length > 0 ? (
-                      <ul className="mt-2 space-y-0.5">
+                      <ul className="mt-2">
                         {p.casos.slice(0, 3).map((x) => (
                           <li key={x.id}>
-                            <Link href={ficha(x.id)} className="block min-h-[24px] truncate py-0.5 text-sm text-slate-800 hover:text-slate-950 hover:underline">
-                              {x.full_name || "Sin nombre"}
+                            <Link href={ficha(x.id)} className="flex min-h-11 items-center text-sm text-[var(--e-texto)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
+                              <span className="min-w-0 truncate">{x.full_name || "Sin nombre"}</span>
                             </Link>
                           </li>
                         ))}
                       </ul>
                     ) : (
-                      <p className="mt-2 text-sm text-slate-500">Sin captados todavía.</p>
+                      <p className="mt-2 text-sm text-[var(--e-texto-2)]">Sin captados todavía: aparecen cuando alguien cierra una cita.</p>
                     )}
                   </div>
                 </div>
 
                 {/* Accesos */}
-                <div className="mt-auto flex flex-wrap items-center gap-2 pt-5">
-                  <button type="button" onClick={() => router.push(`/panel/${slug}`)} className="btn-gold">
-                    Entrar al panel <Icono nombre="flecha" className="h-4 w-4" />
-                  </button>
+                <div className="mt-auto flex flex-wrap items-center gap-2 pt-6">
+                  <Boton href={`/panel/${slug}`} variante="primario" icono={<Icono nombre="flecha" className="h-4 w-4" />}>
+                    Entrar al panel
+                  </Boton>
                   {accesos(slug).map((a) => (
-                    <Link key={a.href} href={a.href} className="btn-suave-sm inline-flex items-center gap-1.5">
-                      <Icono nombre={a.icono} className="h-4 w-4" />
+                    <Boton key={a.href} href={a.href} icono={<Icono nombre={a.icono} className="h-4 w-4" />}>
                       {a.texto}
-                    </Link>
+                    </Boton>
                   ))}
                 </div>
               </div>
