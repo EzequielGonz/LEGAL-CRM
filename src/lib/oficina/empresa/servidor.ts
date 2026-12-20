@@ -233,16 +233,15 @@ const COLUMNAS_TAREA =
 
 /** Estado completo de la empresa. Nunca lanza: si falta la migración, el edificio con todos libres. */
 export async function estadoEmpresa(ahora: Date = new Date()): Promise<EstadoEmpresa> {
-  let config: ConfigEmpresa | null = null;
-  try {
-    config = await leerConfigEmpresa();
-  } catch (e) {
-    console.error("[oficina/empresa] estado:", (e as Error).message);
-  }
-  if (!config) return estadoEmpresaSinBase(ahora);
   const hace7 = new Date(ahora.getTime() - 7 * 86_400_000).toISOString();
   const avisos: string[] = [];
-  const [gasto, bots, tareas, registro, turno] = await Promise.all([
+  // 20/12 (ola 1, velocidad): la configuración se lee en la misma tanda que el resto (antes, una espera previa
+  // y recién después las cinco lecturas). Si falta la migración, se descarta lo leído y queda el edificio libre.
+  const [config, gasto, bots, tareas, registro, turno] = await Promise.all([
+    leerConfigEmpresa().catch((e) => {
+      console.error("[oficina/empresa] estado:", (e as Error).message);
+      return null;
+    }),
     leerGastoEmpresa(ahora).catch(() => {
       avisos.push("No pude leer el gasto de la empresa ahora: las cifras de abajo pueden estar en cero.");
       return { gemini: { diaUsd: 0, mesUsd: 0 }, claude: { diaUsd: 0, mesUsd: 0 } };
@@ -252,6 +251,7 @@ export async function estadoEmpresa(ahora: Date = new Date()): Promise<EstadoEmp
     db().from("oficina_empresa_registro").select("id, created_at, tipo, texto, proveedor, costo_usd, tarea_id").order("created_at", { ascending: false }).limit(40),
     db().from("oficina_empresa_turnos").select("id, origen, estado, motivo, inicio_at, fin_at, asignadas, entregadas").order("inicio_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
+  if (!config) return estadoEmpresaSinBase(ahora);
   const filas = (tareas.data ?? []) as FilaTareaEmpresa[];
   const ids = filas.filter((t) => t.estado === "entregada" && t.bandeja_id).map((t) => t.bandeja_id!);
   let entregas: FilaEntrega[] = [];

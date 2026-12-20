@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { loadPerfiles } from "@/lib/perfiles-stats";
+import { leerRubrosActivos, loadPerfiles } from "@/lib/perfiles-stats";
 import { AREAS_DE_PERFIL, resumenCifrasConMemoria } from "@/lib/cartera-servidor";
 import { requireSession } from "@/lib/acceso/autorizacion";
 
@@ -17,10 +17,16 @@ export async function GET(request: Request) {
   if (!auth.ok) return auth.response;
   const url = new URL(request.url);
   // 10/12: ?fresco=1 después de pausar o lanzar: no usa la copia guardada de esta instancia.
-  const perfiles = await loadPerfiles(undefined, { fresco: url.searchParams.get("fresco") === "1" });
-  if (url.searchParams.get("cifras") !== "1") return NextResponse.json({ perfiles });
-  const filas = await Promise.all(
-    perfiles.map(async (p) => [p.id, await resumenCifrasConMemoria(p.id, AREAS_DE_PERFIL[p.slug] ?? [p.slug]).catch(() => null)] as const)
-  );
+  // 20/12 (ola 1, velocidad): se leen primero los rubros (60 s en caché) y con ellos se piden a la vez las
+  // tarjetas y las cifras de la semana. Antes las cifras esperaban a que terminaran las tarjetas (dos tiempos
+  // sumados en cada consulta periódica). Además usa la misma memoria que la pantalla de Perfiles (misma clave).
+  const rubros = await leerRubrosActivos();
+  const fresco = url.searchParams.get("fresco") === "1";
+  const conCifras = url.searchParams.get("cifras") === "1";
+  const [perfiles, filas] = await Promise.all([
+    loadPerfiles(rubros, { fresco }),
+    conCifras ? Promise.all(rubros.map(async (p) => [p.id, await resumenCifrasConMemoria(p.id, AREAS_DE_PERFIL[p.slug] ?? [p.slug]).catch(() => null)] as const)) : Promise.resolve(null),
+  ]);
+  if (!filas) return NextResponse.json({ perfiles });
   return NextResponse.json({ perfiles, cifras: Object.fromEntries(filas) }, { headers: { "Cache-Control": "no-store" } });
 }
