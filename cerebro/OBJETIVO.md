@@ -1,6 +1,6 @@
 ---
 description: Objetivo final del panel, en palabras del dueño (20/12). Manda sobre planes y traspasos. Todo trabajo se mide contra esto.
-actualizado: 2026-12-20
+actualizado: 2026-12-20 05:45
 ---
 
 # Objetivo final (dueño, 20/12)
@@ -41,3 +41,8 @@ actualizado: 2026-12-20
 - Para trabajar, apoyarse en la Oficina y el Edificio del panel, en OpenCode y en Codex.
 - **Siempre al día, sin volver a explicar (20/12):** «cada vez que se sume un cambio, hable con vos o lo que sea, ya sepas todo y entiendas todo sin explicarlo como recién». Cada mensaje, cambio o decisión del dueño se vuelca en el momento a este archivo, a `ORDENES.md` y a `AHORA.md`; cada sesión y cada agente (Claude, Codex, la Oficina, Jarvis) arranca leyendo esto. Nunca se trabaja con un documento viejo sin cruzarlo con lo último.
 - **Bots (20/12):** «NO TOQUES EL ENTRENAMIENTO ACTUAL… NI LA CONFIGURACION TAMPOCO» (orden 32).
+
+## Decisiones del 20/12 05:45
+- **Plan rector confirmado**: se ejecuta por olas 0 a 5 (orden 33).
+- **Empresa de agentes por sus líneas: sigue** como está.
+- **Vendedores**: «propuestas y mejoras sobre objeciones, calidez o entendimiento al cliente, etc etc». Van como propuestas a su columna de tilde o cruz; el entrenamiento y la configuración actual no se tocan sin su tilde (orden 32).

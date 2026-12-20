@@ -1,9 +1,11 @@
 ---
 description: Una línea por frente con el estado verificado y qué sigue. Se carga entera al abrir cada sesión. Se actualiza al cerrar cada tarea y en cada lectura del negocio (más de 24 h).
-actualizado: 2026-12-11
+actualizado: 2026-12-20
 ---
 
 # Ahora: cada frente
+
+**20/12 05:45 AR — plan rector confirmado (orden 33). Ejecutando ola 0.** Empresa de agentes: sigue. Vendedores: propuestas sobre objeciones, calidez y entendimiento, a la columna de decisiones (orden 32: no se toca el bot). Rama `claude/laughing-gates-d39826` (PR 118).
 
 **20/12 08:45 UTC — pausa para entendernos (orden 28) y objetivo final.** Leer `cerebro/traspaso-sesion-2026-12-20.md`, `cerebro/OBJETIVO.md` y `cerebro/plan-rector-2026-12-20.md` antes de hacer nada. Codex frenado (tarea de Windows desactivada). Presupuestos arreglado en la rama, sin publicar; 0717 sin aplicar. Nada se ejecuta hasta el «dale» del dueño al plan rector. Lo de abajo es historia: si choca con el traspaso del 20/12, manda el traspaso.
 
