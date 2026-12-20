@@ -24,6 +24,7 @@ import { guardarRol } from "@/lib/agentes/roles";
 import { validarRol } from "@/lib/agentes/roles-reglas";
 import { experimentoEnCurso } from "@/lib/experimento/servicio";
 import { limpiarCacheConocimiento } from "@/lib/conocimiento/servicio";
+import { decidirPorVersion } from "@/lib/laboratorio/candado";
 import { sumar, tasas, veredicto, type FilaEstadistica } from "@/lib/conocimiento/estadisticas";
 import { probarBotReal } from "@/lib/ai-agent/probar-real";
 import { limpiarCacheLaboratorio } from "./en-vivo";
@@ -876,6 +877,17 @@ export async function aplicarSiGana(rubro: Rubro, simulacionId: string, actor: s
   if (!v.ganoEvaluacion) throw new LaboratorioError(`No se aplica: ${v.motivo}`);
   const r = await aplicarVersionAPerfil(rubro, v.version, actor);
   return { ...r, version: v.version, motivo: v.motivo };
+}
+
+/**
+ * Candado (ORDEN 32): para cualquier camino que no pasa por `aplicarSiGana` (por ejemplo el asistente), exige que
+ * la versión sea una candidata de este perfil que ganó la batería. Si no, lanza y no se cambia nada.
+ */
+export async function exigirBateriaGanada(rubro: Rubro, version: number) {
+  const b = await bateriaDelPerfil(rubro);
+  const d = decidirPorVersion(b.candidatas, version);
+  if (!d.ok) throw new LaboratorioError(d.motivo, 409);
+  return d;
 }
 
 /** Descartar una candidata = archivarla con motivo (nada se borra). Solo si es de este perfil y nada más. */

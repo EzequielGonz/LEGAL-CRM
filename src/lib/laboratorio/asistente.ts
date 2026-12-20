@@ -9,7 +9,8 @@ import { after } from "next/server";
 import { resolverPerfil, NOMBRE_PERFIL } from "@/lib/asistente/general";
 import type { SlugPerfil } from "@/lib/marca";
 import { modelosDisponibles } from "./modelos";
-import { diferenciasParaAplicar, leerSimulacion, listarSimulaciones, prepararSimulacion, resumenLaboratorio } from "./servicio";
+import { bateriaDelPerfil, diferenciasParaAplicar, leerSimulacion, listarSimulaciones, prepararSimulacion, resumenLaboratorio } from "./servicio";
+import { decidirPorVersion } from "./candado";
 import { aplicacionParaVolver, modeloEnPalabras, pedidoVersionDelAsistente, resumenPrueba, versionVigente, versionesDelPerfil } from "./simple";
 import type { Rubro } from "./reglas";
 
@@ -147,6 +148,10 @@ export async function ejecutarHerramientaLaboratorio(nombre: string, args: Recor
       const v = buscar(args.version);
       if (!v || !v.laboratorio || !v.rubros.includes(perfil) || v.estado === "archivada") return { error: "Solo se puede usar una versión nueva creada para este perfil." };
       if (v.version === vigente) return { resultado: "Esa versión ya rige en este perfil." };
+      // Candado (ORDEN 32): no se propone usar una versión que no ganó la batería de este perfil.
+      const b = await bateriaDelPerfil(perfil).catch(() => null);
+      const cand = b ? decidirPorVersion(b.candidatas, v.version) : { ok: false, motivo: "No se pudo comprobar la batería." };
+      if (!cand.ok) return { error: cand.motivo };
       const dif = await diferenciasParaAplicar(perfil, v.version).catch(() => null);
       const texto = `${nombrePerfil}: el bot pasa de la v${vigente} a ${nombreVersion(v)} en las charlas REALES (en hasta 1 minuto). Podés volver a la anterior cuando quieras.`;
       const p = await ctx.guardar(perfil as SlugPerfil, "version_bot_usar", `Usar ${nombreVersion(v)} en ${nombrePerfil}`, texto, { perfil, version: v.version, desde: vigente, diferencias: dif });

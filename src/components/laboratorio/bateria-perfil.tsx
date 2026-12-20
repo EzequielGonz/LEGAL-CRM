@@ -13,6 +13,7 @@ import {
   type GuiaAbordaje,
   type ResultadoBateria,
 } from "@/lib/laboratorio/bateria";
+import { decidirAplicacion } from "@/lib/laboratorio/candado";
 import type { PedidoConfirmacion } from "./confirmar";
 
 /**
@@ -119,7 +120,8 @@ export function BateriaPerfil({ perfil, nombre, pedir, version }: { perfil: Slug
   }
 
   function aplicar(c: Candidata) {
-    if (!c.veredicto?.gano || !datos) return;
+    // Candado (ORDEN 32): sin batería ganada no se aplica nada.
+    if (!decidirAplicacion(c).ok || !c.veredicto || !datos) return;
     const sim = c.veredicto.simulacionId;
     pedir({
       titulo: `¿Aplico «${c.nombre}» a ${nombre}?`,
@@ -170,14 +172,14 @@ export function BateriaPerfil({ perfil, nombre, pedir, version }: { perfil: Slug
   }
 
   return (
-    <section aria-labelledby={idT} className="lab-tarjeta lab-entra">
+    <section id={`${idT}-seccion`} data-guia="bateria" tabIndex={-1} aria-labelledby={idT} className="lab-tarjeta lab-entra">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 id={idT} className="text-lg font-semibold">Versiones y batería</h2>
+          <h2 id={idT} className="text-lg font-semibold">Compará versiones con la batería</h2>
           <p className="lab-t2 mt-1 text-sm">Una versión nueva solo se aplica si gana la batería contra la que rige.</p>
         </div>
         <button type="button" className="lab-boton" aria-expanded={creando} onClick={() => setCreando((v) => !v)}>
-          {creando ? "Cerrar" : "Crear versión candidata"}
+          {creando ? "Cerrar el formulario de versión candidata" : "Crear versión candidata"}
         </button>
       </div>
 
@@ -192,7 +194,7 @@ export function BateriaPerfil({ perfil, nombre, pedir, version }: { perfil: Slug
               <strong>«{datos.activa.nombre}»</strong> <span className="lab-t2 text-sm">(v{datos.activa.version})</span>
             </p>
             {datos.ultimaAplicacion && datos.ultimaAplicacion.version === datos.activa.version && (
-              <button type="button" className="lab-boton-sec" onClick={volverAtras}>Volver a la anterior</button>
+              <button type="button" className="lab-boton-sec" aria-label={`Volver a la anterior: ${nombre}`} onClick={volverAtras}>Volver a la anterior</button>
             )}
           </div>
 
@@ -205,6 +207,7 @@ export function BateriaPerfil({ perfil, nombre, pedir, version }: { perfil: Slug
               {datos.candidatas.map((c) => {
                 const corriendo = datos.enCurso?.version === c.version;
                 const e = estadoDe(c, corriendo);
+                const decision = decidirAplicacion(c);
                 const simId = c.veredicto?.simulacionId ?? (c.ultima?.comparada ? c.ultima.id : null);
                 return (
                   <li key={c.version} className="lab-sub">
@@ -216,18 +219,29 @@ export function BateriaPerfil({ perfil, nombre, pedir, version }: { perfil: Slug
                     {c.veredicto && <p className="mt-2 text-sm">{c.veredicto.motivo}</p>}
                     {c.soloEstePerfil && !c.vetada && (
                       <div className="lab-acciones">
-                        {c.veredicto?.gano && <button type="button" className="lab-boton" onClick={() => aplicar(c)}>Aplicar a {nombre}</button>}
-                        <button type="button" className="lab-boton-sec" disabled={!!datos.enCurso || est?.excede} onClick={() => correr(c)}>
+                        <button
+                          type="button"
+                          className="lab-boton"
+                          disabled={!decision.ok}
+                          aria-disabled={!decision.ok}
+                          aria-describedby={decision.ok ? undefined : `${idT}-bloqueo-${c.version}`}
+                          aria-label={`${decision.ok ? `Aplicar a ${nombre}` : "Usar si ganó"}: ${c.nombre}`}
+                          onClick={() => aplicar(c)}
+                        >
+                          {decision.ok ? `Aplicar a ${nombre}` : "Usar si ganó"}
+                        </button>
+                        <button type="button" className="lab-boton-sec" aria-label={`${c.veredicto ? "Correr de nuevo" : "Correr batería"}: ${c.nombre}`} disabled={!!datos.enCurso || est?.excede} onClick={() => correr(c)}>
                           {c.veredicto ? "Correr de nuevo" : "Correr batería"}
                         </button>
                         {simId && (
-                          <button type="button" className="lab-boton-sec" aria-expanded={abierta === simId} onClick={() => setAbierta(abierta === simId ? null : simId)}>
+                          <button type="button" className="lab-boton-sec" aria-label={`${abierta === simId ? "Ocultar resultado" : "Ver resultado"}: ${c.nombre}`} aria-expanded={abierta === simId} onClick={() => setAbierta(abierta === simId ? null : simId)}>
                             {abierta === simId ? "Ocultar resultado" : "Ver resultado"}
                           </button>
                         )}
-                        <button type="button" className="lab-boton-peligro" disabled={corriendo} onClick={() => descartar(c)}>Descartar</button>
+                        <button type="button" className="lab-boton-peligro" aria-label={`Descartar la versión ${c.nombre}`} disabled={corriendo} onClick={() => descartar(c)}>Descartar</button>
                       </div>
                     )}
+                    {c.soloEstePerfil && !c.vetada && !decision.ok && <p id={`${idT}-bloqueo-${c.version}`} className="lab-t2 mt-2 text-sm">{decision.motivo}</p>}
                     {simId && abierta === simId && <ResultadoBateria perfil={perfil} simulacionId={simId} />}
                   </li>
                 );
