@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { OFICINA_EXT, PALETA_CIUDAD as C, PUENTE, ORILLA_NORTE, TORRE_EXT, type Sede } from "@/lib/oficina/ciudad";
 import { PALETA } from "@/lib/oficina/torre";
 import type { EstiloPiso } from "@/lib/oficina/torre-vida";
 
@@ -35,13 +36,15 @@ function grano(r: () => number) {
   };
 }
 
-export function texturaPiso(e: EstiloPiso) {
+export function texturaPiso(e: EstiloPiso, simple = false) {
   const r = azar(11);
   const ruido = grano(r);
   const madera = e.dibujo === "tablas";
   const piedra = e.dibujo === "losas";
   const paso = madera ? 32 : piedra ? 128 : 256;
-  const t = lienzo(512, 512, (ctx) => {
+  const tam = simple ? 256 : 512;
+  const t = lienzo(tam, tam, (ctx) => {
+    ctx.scale(tam / 512, tam / 512);
     ctx.fillStyle = e.piso;
     ctx.fillRect(0, 0, 512, 512);
     for (let y = 0; y < 512; y += paso) {
@@ -57,10 +60,11 @@ export function texturaPiso(e: EstiloPiso) {
         ctx.fillRect(x, y, 1, paso);
       }
     }
-    const img = ctx.getImageData(0, 0, 512, 512);
-    for (let y = 0; y < 512; y++) {
-      for (let x = 0; x < 512; x++) {
-        const k = 4 * (x + y * 512);
+    const img = ctx.getImageData(0, 0, tam, tam);
+    for (let j = 0; j < tam; j++) {
+      for (let i = 0; i < tam; i++) {
+        const k = 4 * (i + j * tam);
+        const x = i * 512 / tam, y = j * 512 / tam;
         const n = ruido(x / 64, y / 64) + ruido(x / 16, y / 16) * 0.3 + ruido(x / 4, y / 4) * 0.09;
         let valor: number;
         if (madera) {
@@ -127,19 +131,36 @@ export function cristalPantalla() {
 
 /** Panorámica detrás de los tres ventanales. Las diferentes profundidades de los muelles
  * comparten el horizonte, incluso al girar la cámara en las esquinas. */
-export function panorama(nivel: number, simple: boolean) {
+export function panorama(nivel: number, simple: boolean, sede: Sede) {
   const r = azar(23);
-  const horizonte = 257 + nivel * 7;
-  return lienzo(simple ? 2048 : 4096, simple ? 256 : 512, (ctx) => {
+  const origen = sede === "oficina" ? OFICINA_EXT : TORRE_EXT;
+  const altura = nivel === 0 ? 0 : sede === "oficina" ? OFICINA_EXT.cochera : TORRE_EXT.podio + (nivel - 1) * TORRE_EXT.alturaPiso;
+  const vertical = 512 * 2.8 / Math.PI;
+  const horizonte = 257 + Math.atan2(altura, 104) * vertical;
+  const t = lienzo(simple ? 2048 : 4096, simple ? 256 : 512, (ctx) => {
     if (simple) ctx.scale(0.5, 0.5);
     const cielo = ctx.createLinearGradient(0, 0, 0, 512);
-    cielo.addColorStop(0, "#030917");
+    cielo.addColorStop(0, C.cielo);
     cielo.addColorStop(0.34, "#102745");
     cielo.addColorStop(horizonte / 512, "#496682");
     cielo.addColorStop((horizonte + 2) / 512, "#162942");
     cielo.addColorStop(1, "#060e20");
     ctx.fillStyle = cielo;
     ctx.fillRect(0, 0, 4096, 512);
+    // Misma dirección que el disco lunar de la costanera. La esfera cierra también
+    // la vista hacia arriba y hacia abajo al acercarse al vidrio.
+    const lunaX = 2048 + Math.atan(0.055) * 4096 / (2 * Math.PI);
+    const lunaY = 256 - Math.atan(0.19) * vertical;
+    const halo = ctx.createRadialGradient(lunaX, lunaY, 6, lunaX, lunaY, 112);
+    halo.addColorStop(0, C.luna);
+    halo.addColorStop(0.2, "rgba(159,178,217,0.32)");
+    halo.addColorStop(1, "rgba(159,178,217,0)");
+    ctx.fillStyle = halo;
+    ctx.fillRect(lunaX - 112, lunaY - 112, 224, 224);
+    ctx.fillStyle = C.luzOficina;
+    ctx.beginPath();
+    ctx.ellipse(lunaX, lunaY, 11, 7.6, 0, 0, Math.PI * 2);
+    ctx.fill();
     for (let capa = 0; capa < 3; capa++) {
       const paso = [3, 4, 6][capa];
       for (let x = 0; x < 4096;) {
@@ -186,7 +207,11 @@ export function panorama(nivel: number, simple: boolean) {
     bruma.addColorStop(1, "rgba(64,104,148,0)");
     ctx.fillStyle = bruma;
     ctx.fillRect(0, horizonte - 34, 4096, 72);
-    for (let x = 0; x < 4096; x += 21 + r() * 26) {
+    // El dique está al norte. Hacia el acceso se ve la calle.
+    ctx.fillStyle = C.costanera;
+    ctx.fillRect(0, horizonte, 1024, 512);
+    ctx.fillRect(3072, horizonte, 1024, 512);
+    for (let x = 1024; x < 3072; x += 21 + r() * 26) {
       const largo = 15 + r() * 110;
       ctx.fillStyle = r() < 0.75 ? PALETA.luzCalida : PALETA.pantallaRevisa;
       ctx.shadowBlur = 7;
@@ -199,7 +224,36 @@ export function panorama(nivel: number, simple: boolean) {
       }
       ctx.globalAlpha = 1;
     }
+    // Proyección del mástil y los tensores del puente de Puerto Madero en el
+    // mismo mapa del horizonte. No requiere dibujar el puerto en cada cuadro.
+    const proyectar = (x: number, y: number, z: number): [number, number] => {
+      const dx = origen.x - x, dz = origen.z - z;
+      return [2048 + Math.atan2(dx, dz) * 4096 / (2 * Math.PI),
+        256 - vertical * Math.atan2(y - altura - 1.65, Math.hypot(dx, dz))];
+    };
+    const linea = (a: [number, number], b: [number, number], ancho: number) => {
+      ctx.beginPath();
+      ctx.moveTo(...a);
+      ctx.lineTo(...b);
+      ctx.lineWidth = ancho;
+      ctx.stroke();
+    };
+    const pie = proyectar(PUENTE.x - 4.5, 1, ORILLA_NORTE + 15.5);
+    const punta = proyectar(PUENTE.x - 21, 29, ORILLA_NORTE - 5);
+    ctx.strokeStyle = C.luna;
+    linea(pie, punta, 4);
+    for (let i = 0; i < 9; i++) {
+      const k = 0.04 + i * 0.061;
+      linea([punta[0] + (pie[0] - punta[0]) * k, punta[1] + (pie[1] - punta[1]) * k],
+        proyectar(PUENTE.x + 13.5 - 1.7 * i, 1.45, ORILLA_NORTE + 43.5 - 2.65 * i), 0.9);
+    }
+    ctx.strokeStyle = C.farol;
+    linea(proyectar(PUENTE.x - 14.4, 1.4, ORILLA_NORTE), proyectar(PUENTE.x + 14.4, 1.4, ORILLA_NORTE + 45), 2);
   });
+  t.wrapS = THREE.RepeatWrapping;
+  t.repeat.y = 2.8;
+  t.offset.set(-0.25, (1 - t.repeat.y) / 2);
+  return t;
 }
 
 /** Entorno especular pequeño. Refleja tiras del cielorraso, vidrio azul y luz de latón.

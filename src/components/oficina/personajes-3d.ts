@@ -82,12 +82,12 @@ export function vestirPersona(escena: THREE.Object3D, ropa: Vestuario, sombra: b
   const cuero = new THREE.Color(C.brillo);
   const pantalon = new THREE.Color(ropa.pantalon);
   const camisa = new THREE.Color(ropa.camisa);
-  const saco = ropa.saco ? new THREE.Color(ropa.saco) : camisa.clone().multiplyScalar(1.45);
+  const saco = ropa.saco ? new THREE.Color(ropa.saco) : camisa.clone().lerp(pantalon, 0.28).multiplyScalar(1.7);
   const oro = new THREE.Color(C.oroProfundo);
   const corbata = ropa.saco === C.bronce ? new THREE.Color(C.vidrioTorre)
     : ropa.saco ? oro : camisa.clone().multiplyScalar(2.6);
-  const seda = traje ? saco.clone().multiplyScalar(1.6) : new THREE.Color(C.blanco);
-  const blusa = traje ? ropa.saco ? camisa : new THREE.Color(C.blanco) : camisa.clone().multiplyScalar(1.6);
+  const seda = traje ? saco.clone().multiplyScalar(1.55) : new THREE.Color(C.blanco).lerp(camisa, 0.22);
+  const blusa = traje ? ropa.saco ? camisa : new THREE.Color(C.blanco).lerp(camisa, 0.25) : camisa.clone().multiplyScalar(1.65);
   const telas: Record<string, [THREE.Color, number]> = {
     Skin: [new THREE.Color(ropa.piel), 0.63],
     Hair: [new THREE.Color(ropa.pelo), 0.43],
@@ -95,7 +95,7 @@ export function vestirPersona(escena: THREE.Object3D, ropa: Vestuario, sombra: b
     Black: [saco, 0.77],
     Shirt: [blusa, 0.74],
     Pants: [pantalon, 0.82],
-    Vest: [pantalon, 0.67],
+    Vest: [saco, 0.67],
     Belt: [cuero, 0.38],
     Details: [corbata, 0.45],
   };
@@ -103,7 +103,7 @@ export function vestirPersona(escena: THREE.Object3D, ropa: Vestuario, sombra: b
   const sumar = (hueso: string, geo: THREE.BufferGeometry, color: THREE.Color, rugosidad: number) => {
     partes.push({ forma: accesorio(geo, cuerpo.skeleton, hueso), tela: [color, rugosidad], nombre: hueso });
   };
-  const marco = new THREE.Color(C.perfil);
+  const marco = new THREE.Color(traje ? C.bronce : C.aluminio);
   for (const lado of [-1, 1]) {
     sumar("Torso", solapa(lado, traje), seda, 0.51);
     if (!traje) {
@@ -113,7 +113,7 @@ export function vestirPersona(escena: THREE.Object3D, ropa: Vestuario, sombra: b
     // En el hueso del pie, Y apunta hacia la punta del zapato y Z hacia arriba.
     const pie = lado === 1 ? "FootL" : "FootR";
     sumar(pie, new THREE.SphereGeometry(1, 14, 8).scale(0.119, 0.205, 0.095).translate(0, 0.063, 0.059), cuero, 0.38);
-    sumar(pie, new THREE.CylinderGeometry(1, 0.97, 0.04, 14).rotateX(Math.PI / 2).scale(0.12, 0.206, 1).translate(0, 0.063, -0.023), marco, 0.78);
+    sumar(pie, new THREE.CylinderGeometry(1, 0.97, 0.04, 14).rotateX(Math.PI / 2).scale(0.12, 0.206, 1).translate(0, 0.063, -0.023), cuero, 0.78);
     sumar("Head", new THREE.SphereGeometry(0.015, 7, 5).translate(lado * 0.238 - 0.01, 0.43, 0.484), new THREE.Color(C.blanco), 0.25);
     if (ropa.anteojos) {
       sumar("Head", new THREE.TorusGeometry(0.184, 0.016, 6, 28).scale(1, 0.78, 1)
@@ -176,10 +176,14 @@ export function vestirPersona(escena: THREE.Object3D, ropa: Vestuario, sombra: b
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vColor.a;")
       .replace("#include <emissivemap_fragment>", `
-        // Rebote frío de la ciudad en los contornos, incluso a contraluz.
-        float borde = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
+        // Relleno frontal difuso y contraluz lunar. La intensidad depende del
+        // tinte propio de cada pieza, también en rincones sin luz directa.
+        float frente = saturate(dot(normal, normalize(vViewPosition)));
+        float borde = 1.0 - frente;
+        vec3 rebote = sqrt(max(diffuseColor.rgb, vec3(0.0)));
         totalEmissiveRadiance += diffuseColor.rgb * 0.16
-          + vec3(0.036, 0.057, 0.086) * borde * borde;
+          + rebote * vec3(0.135, 0.117, 0.102) * (0.42 + 0.58 * frente)
+          + vec3(0.032, 0.055, 0.089) * borde * borde;
       `);
   };
   cuerpo.geometry = geometria;

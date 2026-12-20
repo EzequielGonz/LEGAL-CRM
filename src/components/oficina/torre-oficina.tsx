@@ -436,9 +436,11 @@ function CajonLateral({
   const pestanas = useRef<(HTMLButtonElement | null)[]>([]);
   const mover = (e: React.KeyboardEvent, i: number) => {
     const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-    if (!d) return;
+    if (!d && e.key !== "Home" && e.key !== "End") return;
     e.preventDefault();
-    const n = (i + d + PESTANAS.length) % PESTANAS.length;
+    const n = e.key === "Home" ? 0
+      : e.key === "End" ? PESTANAS.length - 1
+      : (i + d + PESTANAS.length) % PESTANAS.length;
     alPestana(PESTANAS[n].id);
     pestanas.current[n]?.focus();
   };
@@ -835,19 +837,23 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
     setVista("exterior");
     setAnuncio("Estás afuera, en la costanera. Elegí la Torre o la Oficina.");
   }, []);
+  const guiaDeRegreso = useRef<Guia["id"] | null>(null);
   const visitar = useCallback((lugar: Visita) => {
     if (vuelo || algoAbierto || fundido) return;
     setMenu(false);
     setRespuesta(false);
     focoGuia.current = null;
+    guiaDeRegreso.current = lugar === "plaza" && visita && visita !== "plaza" ? visita.id : null;
     navegando.current = true;
     setVisita(lugar);
     setAnuncio(!lugar ? "Vista general de la costanera" : lugar === "plaza" ? "Plaza. Elegí con quién hablar." : `${lugar.nombre} · ${lugar.rol}`);
-  }, [vuelo, algoAbierto, fundido]);
+  }, [vuelo, algoAbierto, fundido, visita]);
   useEffect(() => {
     if (!navegando.current) return;
     navegando.current = false;
-    contenedor.current?.querySelector<HTMLButtonElement>("[data-inicio-visita]")?.focus({ preventScroll: true });
+    const id = guiaDeRegreso.current;
+    const anterior = id && contenedor.current?.querySelector<HTMLButtonElement>(`[data-guia="${id}"]`);
+    (anterior || contenedor.current?.querySelector<HTMLButtonElement>("[data-inicio-visita]"))?.focus({ preventScroll: true });
   }, [visita]);
 
   // Al reemplazar los botones de viaje, conservar un punto de entrada al recorrido.
@@ -1168,6 +1174,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
                 {GUIAS.map((g, i) => (
                   <button
                     type="button" key={g.id} className="tr-btn tr-btn-sec"
+                    data-guia={g.id}
                     data-inicio-visita={i === 0 || undefined}
                     onFocus={e => { if (e.currentTarget.matches(":focus-visible")) focoGuia.current = g; }}
                     onBlur={() => { focoGuia.current = null; }}

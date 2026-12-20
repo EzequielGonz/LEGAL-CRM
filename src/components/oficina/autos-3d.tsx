@@ -38,10 +38,11 @@ function geometria({ puntos, caras }: Malla): THREE.BufferGeometry {
  * comparten sus bordes, sin paneles superpuestos ni otra llamada de dibujo. */
 function volumen(chapa: Malla, cristal: Malla, secciones: Seccion[], liviana: boolean, ruedas: Forma["ruedas"] = [], deportivo = false) {
   const cabina = !ruedas.length;
-  const n = liviana && !cabina ? 16 : 32;
-  const pasos = liviana && !cabina ? 4 : 8;
+  const n = liviana ? 16 : 32;
+  const pasos = n / 4;
   const curva = new THREE.CatmullRomCurve3(secciones.map(([x, , , techo, ancho]) => new THREE.Vector3(x, techo, ancho)));
   const muestras = (secciones.length - 1) * pasos;
+  const pilarLateral = Math.round(n * 5 / 32);
   const inicio = chapa.puntos.length / 3;
   const punto = new THREE.Vector3();
   for (let i = 0; i <= muestras; i++) {
@@ -51,7 +52,7 @@ function volumen(chapa: Malla, cristal: Malla, secciones: Seccion[], liviana: bo
       const h = Math.sin(angulo);
       // El parabrisas se ensancha hacia el capot y la luneta hacia el baúl.
       const pendiente = cabina ? 1 - THREE.MathUtils.smoothstep(Math.abs(h), 0, 0.83) : 0;
-      const apertura = Math.min(i, muestras - i, 9) * THREE.MathUtils.clamp((16 - i) / 7, -1, 1);
+      const apertura = Math.min(i, muestras - i, pasos * 1.125) * THREE.MathUtils.clamp((2 - i / pasos) / 0.875, -1, 1);
       const t = i - pendiente * apertura * 0.65;
       const { x, y: techo, z: ancho } = curva.getPoint(t / muestras, punto);
       const a = secciones[Math.floor(t / pasos)];
@@ -63,9 +64,12 @@ function volumen(chapa: Malla, cristal: Malla, secciones: Seccion[], liviana: bo
       let y = cintura + Math.sign(h) * Math.pow(Math.abs(h), cabina ? 0.76 : 0.58) * (h > 0 ? techo - cintura : cintura - base);
       if (!cabina) {
         const distancia = Math.min(Math.abs(x - ruedas[0][0]), Math.abs(x - ruedas[1][0]));
-        const arco = Math.sqrt(Math.max(0, 0.39 ** 2 - distancia ** 2));
-        const labio = 1 - THREE.MathUtils.smoothstep(distancia, 0.37, 0.45);
-        y = Math.max(y, base + (0.34 + arco - base) * labio * THREE.MathUtils.smoothstep(flanco, 0.48, 0.88));
+        const radio = ruedas[0][1];
+        const arco = Math.sqrt(Math.max(0, (radio + 0.039) ** 2 - distancia ** 2));
+        const labio = 1 - THREE.MathUtils.smoothstep(distancia, radio + 0.02, radio + 0.1);
+        const borde = radio + arco;
+        y = Math.max(y, base + (borde - base) * labio * THREE.MathUtils.smoothstep(flanco, 0.48, 0.86));
+        if (deportivo) z *= 1 + 0.028 * labio * Math.exp(-((y - borde - 0.015) ** 2) * 260);
         if (deportivo && h > 0) {
           // La depresión del capot deja en relieve los alojamientos de las ópticas.
           y += (0.085 * Math.exp(-((flanco - 0.76) ** 2) * 95) - 0.072 * (1 - flanco)) * Math.exp(-((x + 1.56) ** 2) * 4);
@@ -79,8 +83,10 @@ function volumen(chapa: Malla, cristal: Malla, secciones: Seccion[], liviana: bo
       if (cabina) cristal.puntos.push(x, y, z);
       const u = i * n + k;
       const v = i * n + (k + 1) % n;
-      const techoPintado = k >= 5 && k < 11 && i >= 9 && i < 23;
-      const pilar = i === 9 || i === 22 || i === 23 || (i === 18 && (k < 5 || k >= 11));
+      // Las divisiones de techo y cristal conservan su proporción al reducir los anillos.
+      const cubierta = k >= pilarLateral && k < n / 2 - pilarLateral;
+      const techoPintado = cubierta && i >= pasos * 1.125 && i < pasos * 2.875;
+      const pilar = i === Math.floor(pasos * 1.125) || (i >= pasos * 2.75 && i < pasos * 3) || (i === pasos * 2.25 && !cubierta);
       const pintado = !cabina || techoPintado || pilar;
       const caras = pintado ? chapa.caras : cristal.caras;
       const offset = pintado ? inicio : 0;
@@ -98,7 +104,7 @@ function volumen(chapa: Malla, cristal: Malla, secciones: Seccion[], liviana: bo
 function formaAuto(deportivo: boolean, liviana: boolean): Forma {
   const ruedas: Forma["ruedas"] = deportivo ? [[-1.32, 0.34], [1.33, 0.34]] : [[-1.42, 0.33], [1.38, 0.33]];
   const cuerpo: Seccion[] = deportivo ? [
-    [-2.26, 0.155, 0.32, 0.46, 0.69], [-2.1, 0.14, 0.46, 0.59, 0.87],
+    [-2.26, 0.155, 0.34, 0.48, 0.615], [-2.07, 0.14, 0.46, 0.575, 0.875],
     [-1.34, 0.14, 0.69, 0.87, 0.97], [-0.82, 0.14, 0.66, 0.87, 0.92],
     [0.2, 0.14, 0.67, 0.84, 0.9], [1.33, 0.15, 0.79, 1.0, 0.97],
     [2.05, 0.19, 0.77, 0.94, 0.92], [2.26, 0.33, 0.63, 0.84, 0.83],
@@ -181,6 +187,9 @@ function detallesAuto(f: Forma, deportivo: boolean, liviana: boolean) {
       for (let i = 0; i < 5; i++) {
         const a = i * 2 * Math.PI / 5;
         radios.push(caja(0.22, 0.029, 0.019).translate(0.11, 0, 0).rotateZ(a).translate(x, y, z));
+        if (deportivo && !liviana) {
+          radios.push(caja(0.14, 0.016, 0.013).rotateZ(0.27).translate(0.15, 0.017, 0).rotateZ(a).translate(x, y, z));
+        }
       }
       if (deportivo) {
         radios.push(new THREE.RingGeometry(0.215, 0.232, segmentos).rotateY(lado > 0 ? 0 : Math.PI).translate(x, y, z));
@@ -225,7 +234,24 @@ function detallesAuto(f: Forma, deportivo: boolean, liviana: boolean) {
     });
     detalles.push(lente(0, 1, 0.013));
     faros.push(lente(-0.55, 0.18, 0.018));
-    faros.push(lente(0.23, 0.26, 0.018));
+    if (liviana) faros.push(lente(0.23, 0.26, 0.018));
+    else {
+      // Proyector delantero y diodos que ascienden sobre el guardabarros.
+      const foco = banda(10, (t, borde, punto) => {
+        const p = punto(0.65 + 0.32 * t, 4.75 - 0.23 * t + borde * 0.44 * Math.sin(t * Math.PI));
+        p.y += 0.021;
+        return p;
+      });
+      faros.push(foco);
+      for (let j = 0; j < 6; j++) {
+        faros.push(banda(2, (t, borde, punto) => {
+          const u = 0.37 + j * 0.095 + t * 0.053;
+          const p = punto(0.5 + u * 1.5, 4.52 - u * 0.94 + (0.36 + borde * 0.25) * (1.45 - u * 1.15));
+          p.y += 0.021;
+          return p;
+        }));
+      }
+    }
     if (!liviana) {
       // Encuentro de la puerta con la toma de aire en el guardabarros trasero.
       detalles.push(banda(20, (t, borde, punto) => {
@@ -291,7 +317,7 @@ const Pieza = memo(function Pieza({ geo, mat, autos, locales, colores, sombra }:
     im.instanceMatrix.needsUpdate = true;
     if (im.instanceColor) im.instanceColor.needsUpdate = true;
     im.computeBoundingSphere();
-  }, [autos, locales, colores]);
+  }, [autos, locales, colores, geo, mat]);
   if (!n) return null;
   return <instancedMesh ref={ref} args={[geo, mat, n]} castShadow={sombra} receiveShadow />;
 });
@@ -325,19 +351,19 @@ function useFlota(modelo: ModeloAuto, liviana: boolean) {
   }, [modelo, liviana]);
 }
 
-function useMaterialesAutos() {
+function useMaterialesAutos(liviana: boolean) {
   const m = useMemo(
     () => ({
       // Pintura con laca: el color va por instancia.
-      pintura: new THREE.MeshPhysicalMaterial({ color: PALETA_CIUDAD.blancoPuro, metalness: 0.39, roughness: 0.29, clearcoat: 0.86, clearcoatRoughness: 0.16 }),
-      vidrio: new THREE.MeshPhysicalMaterial({ color: PALETA_CIUDAD.vidrioFrio, metalness: 0.33, roughness: 0.14, clearcoat: 0.85, clearcoatRoughness: 0.12 }),
+      pintura: new THREE.MeshPhysicalMaterial({ color: PALETA_CIUDAD.blancoPuro, metalness: 0.34, roughness: 0.24, clearcoat: liviana ? 0 : 0.86, clearcoatRoughness: 0.16 }),
+      vidrio: new THREE.MeshPhysicalMaterial({ color: PALETA_CIUDAD.vidrioFrio, metalness: 0.33, roughness: 0.14, clearcoat: liviana ? 0 : 0.85, clearcoatRoughness: 0.12 }),
       goma: new THREE.MeshStandardMaterial({ color: PALETA_CIUDAD.llanta, roughness: 0.9 }),
       grafito: new THREE.MeshStandardMaterial({ color: PALETA_CIUDAD.carroceriaOscura, metalness: 0.55, roughness: 0.37 }),
       llanta: new THREE.MeshStandardMaterial({ color: PALETA_CIUDAD.rin, metalness: 0.66, roughness: 0.28 }),
       faro: new THREE.MeshBasicMaterial({ color: PALETA_CIUDAD.faro, toneMapped: false }),
       piloto: new THREE.MeshBasicMaterial({ color: PALETA_CIUDAD.stop, toneMapped: false }),
     }),
-    [],
+    [liviana],
   );
   useEffect(() => () => Object.values(m).forEach((x) => x.dispose()), [m]);
   return m;
@@ -375,13 +401,13 @@ function FlotaModelo({ modelo, autos, sombra, mats, liviana }: { modelo: ModeloA
 
 /** Todos los autos de una vista: un grupo instanciado por modelo. */
 export function Flota({ autos, sombra = false, liviana = false }: { autos: AutoUbicado[]; sombra?: boolean; liviana?: boolean }) {
-  const mats = useMaterialesAutos();
+  const mats = useMaterialesAutos(liviana);
   const ferraris = useMemo(() => autos.filter((a) => a.modelo === "ferrari"), [autos]);
   const sedanes = useMemo(() => autos.filter((a) => a.modelo === "sedan"), [autos]);
   return (
     <group>
       {ferraris.length > 0 && <FlotaModelo modelo="ferrari" autos={ferraris} sombra={sombra} mats={mats} liviana={liviana} />}
-      {sedanes.length > 0 && <FlotaModelo modelo="sedan" autos={sedanes} sombra={sombra} mats={mats} liviana={liviana} />}
+      {sedanes.length > 0 && <FlotaModelo modelo="sedan" autos={sedanes} sombra={sombra} mats={mats} liviana />}
     </group>
   );
 }
