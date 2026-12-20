@@ -83,6 +83,15 @@ export function etiquetaUsoRespaldo(causa: CausaRespaldo): string {
 }
 export const ETIQUETA_USO_BARATO = "agente barato";
 
+/**
+ * Auditoría ola 1: si respondía el agente barato (Haiku) y falló (429, 529, tiempo agotado…), el turno se repite una
+ * vez con Gemini, como promete el interruptor («si no se puede, sigue Gemini»). No se repite con el respaldo de
+ * Claude ya en uso ni si Jarvis guardó propuestas o borradores antes del corte (se duplicarían). Pura.
+ */
+export function caeAGeminiTrasBarato(e: { etiqueta: string | null; respaldoUsado: boolean; hayGuardado: boolean }): boolean {
+  return e.etiqueta === ETIQUETA_USO_BARATO && !e.respaldoUsado && !e.hayGuardado;
+}
+
 /** El modelo Haiku más nuevo de la lista; si no hay, el de menor precio de salida. Null con la lista vacía. Pura. */
 export function elegirModeloBarato(modelos: readonly OpcionModelo[]): OpcionModelo | null {
   if (modelos.length === 0) return null;
@@ -110,6 +119,16 @@ export function leerPedidoBarato(cuerpo: unknown, cookie: string | null | undefi
   return false;
 }
 
+/**
+ * Lo que muestra el interruptor en la pantalla, con el mismo criterio que el servidor: lo guardado en este navegador
+ * y, si no hay nada (o no se pudo leer), la galleta. Así la pantalla no dice «Apagado» mientras el servidor usa Haiku. Pura.
+ */
+export function preferenciaBarato(valorLocal: string | null | undefined, cookie: string | null | undefined): boolean {
+  if (valorLocal === "1") return true;
+  if (valorLocal === "0") return false;
+  return leerPedidoBarato(undefined, cookie);
+}
+
 /** Valor de la galleta. Pura. */
 export function valorGalletaBarato(prendido: boolean): string {
   return prendido ? "1" : "0";
@@ -117,7 +136,11 @@ export function valorGalletaBarato(prendido: boolean): string {
 
 // Pedidos de acción o de cambio (voseo e infinitivo): esos van siempre al modelo completo.
 const PEDIDO_DE_ACCION =
-  /(?<![\p{L}])(cre[aá](r|me)?|arm[aá](r|me)?|cambi[aá](r|me)?|paus[aá](r|me)?|lanz[aá](r|me)?|activ[aá](r|me)?|desactiv[aá](r)?|borr[aá](r)?|elimin[aá](r)?|program[aá](r|me)?|mand[aá](r|me)?|envi[aá](r|me)?|public[aá](r|me)?|agreg[aá](r|me)?|modific[aá](r|me)?|edit[aá](r|me)?|configur[aá](r|me)?|propon[eé](r|me)?|import[aá](r|me)?|cargá|cargar|guard[aá](r|me)?|actualiz[aá](r|me)?|reprogram[aá](r|me)?|aprob[aá](r|me)?|confirm[aá](r|me)?|respond[eé](le)?|escrib[ií](le|r)?|redact[aá](r|me)?|gener[aá](r|me)?|campa[ñn]a|plantilla|c[oó]digo|program[aá]|agend[aá](r|me)?|anot[aá](r|me)?|recordame|recordar)(?![\p{L}])/iu;
+  /(?<![\p{L}])(cre[aá](r|me)?|arm[aá](r|me)?|cambi[aá](r|me)?|paus[aá](r|me)?|lanz[aá](r|me)?|(re|des)?activ[aá](r|me)?|apag[aá](r|me)?|prend[eé](r|me)?|encend[eé](r|me)?|(des)?habilit[aá](r|me)?|archiv[aá](r|me)?|asign[aá](r|me)?|deriv[aá](r|me)?|ejecut[aá](r|me)?|mov[eé](r|me)?|movés|fren[aá](r|me)?|cancel[aá](r|me)?|sac[aá](r|me)?|quit[aá](r|me)?|conect[aá](r|me)?|desconect[aá](r|me)?|borr[aá](r)?|elimin[aá](r)?|program[aá](r|me)?|mand[aá](r|me)?|envi[aá](r|me)?|public[aá](r|me)?|agreg[aá](r|me)?|modific[aá](r|me)?|edit[aá](r|me)?|configur[aá](r|me)?|propon[eé](r|me)?|import[aá](r|me)?|cargá|cargar|guard[aá](r|me)?|actualiz[aá](r|me)?|reprogram[aá](r|me)?|aprob[aá](r|me)?|confirm[aá](r|me)?|respond[eé](le)?|escrib[ií](le|r)?|redact[aá](r|me)?|gener[aá](r|me)?|campa[ñn]a|plantilla|c[oó]digo|program[aá]|agend[aá](r|me)?|anot[aá](r|me)?|recordame|recordar)(?![\p{L}])/iu;
+// Auditoría ola 1: solo cuenta como sencilla una pregunta (con signo, o que empieza con una palabra de pregunta).
+// Lo demás —una orden con un verbo que la lista no tiene, por ejemplo— va al modelo completo.
+const ES_PREGUNTA =
+  /^¿|\?\s*$|^(qu[eé]|cu[aá]nt[oa]s?|cu[aá]l(es)?|c[oó]mo|d[oó]nde|cu[aá]ndo|qui[eé]n(es)?|hay|hubo|tengo|tenemos|ten[eé]s|est[aá]n?|sigue|siguen|ya)(?![\p{L}])/iu;
 const PIDE_ANALISIS = /(?<![\p{L}])(analiz[aá]|compar[aá]|resum[ií]|explic[aá]|por qu[eé]|estrategia|plan\b|informe|reporte)/iu;
 
 export interface OpcionesSencilla {
@@ -126,8 +149,8 @@ export interface OpcionesSencilla {
 }
 
 /**
- * ¿Es una pregunta sencilla? Corta (hasta 160 caracteres), de una sola línea, sin adjuntos y sin pedido de acción
- * ni de análisis. Ante la duda, no: va al modelo completo. Pura.
+ * ¿Es una pregunta sencilla? Una pregunta corta (hasta 160 caracteres), de una sola línea, sin adjuntos y sin pedido
+ * de acción ni de análisis. Ante la duda, no: va al modelo completo. Pura.
  */
 export function esTareaSencilla(texto: unknown, o: OpcionesSencilla = {}): boolean {
   if (typeof texto !== "string") return false;
@@ -135,6 +158,7 @@ export function esTareaSencilla(texto: unknown, o: OpcionesSencilla = {}): boole
   if (!t || t.length > LARGO_MAXIMO_SENCILLA) return false;
   if (/\n/.test(t)) return false;
   if ((o.adjuntos ?? 0) > 0) return false;
+  if (!ES_PREGUNTA.test(t)) return false;
   if (PEDIDO_DE_ACCION.test(t) || PIDE_ANALISIS.test(t)) return false;
   return true;
 }

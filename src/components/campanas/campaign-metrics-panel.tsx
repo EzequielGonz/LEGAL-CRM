@@ -143,7 +143,7 @@ export function CampaignMetricsPanel({
         {tiles.map((t) => {
           const contenido = (
             <>
-              <p className="truncate text-xs font-medium text-[var(--e-texto-2)]">{t.corto}</p>
+              <p title={t.corto} className="truncate text-xs font-medium text-[var(--e-texto-2)]">{t.corto}</p>
               <p className={`mt-0.5 text-lg font-semibold tabular-nums ${t.valor === 0 ? "text-[var(--e-texto-3)]" : TONO[t.tono]}`}>{t.valor.toLocaleString("es-AR")}</p>
               {t.href ? <p className="mt-0.5 text-xs font-medium text-[var(--e-oro-texto)]">Ver quiénes →</p> : null}
             </>

@@ -309,7 +309,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex items-baseline justify-between gap-2">
-                <span className={`min-w-0 truncate text-base text-[var(--e-texto)] ${item.last_from_contact ? "font-semibold" : "font-medium"}`}>{item.contact_name ?? item.phone ?? "Sin nombre"}</span>
+                <span title={item.contact_name ?? item.phone ?? "Sin nombre"} className={`min-w-0 truncate text-base text-[var(--e-texto)] ${item.last_from_contact ? "font-semibold" : "font-medium"}`}>{item.contact_name ?? item.phone ?? "Sin nombre"}</span>
                 {item.last_message_at ? <span className="shrink-0 text-xs font-medium tabular-nums text-[var(--e-texto-3)]">{cuandoCorto(item.last_message_at)}</span> : null}
               </span>
               <span className={`mt-0.5 block text-sm [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] [overflow:hidden] ${item.last_from_contact ? "font-medium text-[var(--e-texto)]" : "text-[var(--e-texto-2)]"}`}>
@@ -354,6 +354,8 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
         )}
         {loading && (
           <div role="status" aria-label="Cargando conversaciones" className="cc-esqueleto">
+            {/* Las regiones en vivo anuncian su texto, no el aria-label: el aviso va como texto oculto. */}
+            <span className="sr-only">Cargando conversaciones…</span>
             {[0, 1, 2, 3].map((n) => (
               <div key={n} aria-hidden="true" className="cc-esqueleto__fila">
                 <span className="cc-esqueleto__avatar" />

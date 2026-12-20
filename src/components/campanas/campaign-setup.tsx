@@ -172,8 +172,9 @@ export function CampaignSetup({
                 <button
                   key={d.n}
                   type="button"
+                  aria-pressed={on}
                   onClick={() => setDays(on ? days.filter((x) => x !== d.n) : [...days, d.n].sort())}
-                  className={`rounded-lg border px-2 py-1.5 text-xs ${on ? "border-[var(--e-aro)] bg-[var(--e-oro-suave)] text-[var(--e-texto)]" : "border-[var(--e-control)] text-[var(--e-texto-2)]"}`}
+                  className={`rounded-lg border px-2 py-1.5 text-xs ${on ? "border-[var(--e-aro-fuerte)] bg-[var(--e-oro)] font-semibold text-[var(--e-tinta-oro)]" : "border-[var(--e-control)] text-[var(--e-texto-2)]"}`}
                 >
                   {d.label}
                 </button>

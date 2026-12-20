@@ -158,7 +158,7 @@ export function MenuPerfil({
       <div data-no-inerte="" className="barra-movil sticky top-0 z-30 flex items-center justify-between gap-2 px-3 py-2.5 sm:px-4 lg:hidden">
         <div className="flex min-w-0 items-center gap-2.5">
           <LogoPerfil slug={slug} src={logoUrl} tamano="sm" />
-          <p className="truncate text-sm font-semibold text-slate-950">{titulo}</p>
+          <p title={titulo} className="truncate text-sm font-semibold text-slate-950">{titulo}</p>
         </div>
         <div className="flex items-center gap-1">
           {/* 10/12 (B1): buscar en el perfil desde el celular. */}
@@ -222,8 +222,8 @@ export function MenuPerfil({
         <EnlaceAlPasar href="/perfiles" className="menu-marca mx-3 mt-4 flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-slate-50" title="Cambiar de perfil">
           <LogoPerfil slug={slug} src={logoUrl} tamano="sm" />
           <span className="menu-texto min-w-0">
-            <span className="block truncate text-sm font-semibold text-slate-950">{titulo}</span>
-            <span className="block truncate text-xs text-slate-500">{marca.bajada}</span>
+            <span title={titulo} className="block truncate text-sm font-semibold text-slate-950">{titulo}</span>
+            <span title={marca.bajada} className="block truncate text-xs text-slate-500">{marca.bajada}</span>
           </span>
         </EnlaceAlPasar>
         <button

@@ -103,7 +103,7 @@ export async function EstadisticasPerfil({ slug, ruta, extra }: { slug: SlugPerf
               <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
                 <span className="flex min-w-0 items-center gap-2">
                   <AreaBadge area={c.area} />
-                  <span className="min-w-0 truncate text-[var(--e-texto)]">{c.contacts?.full_name ?? "Sin nombre"}</span>
+                  <span title={c.contacts?.full_name ?? "Sin nombre"} className="min-w-0 truncate text-[var(--e-texto)]">{c.contacts?.full_name ?? "Sin nombre"}</span>
                 </span>
                 <span className="text-xs tabular-nums text-[var(--e-texto-2)]">{new Date(c.starts_at).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23", dateStyle: "medium", timeStyle: "short" })}</span>
               </li>

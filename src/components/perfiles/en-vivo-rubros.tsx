@@ -125,7 +125,7 @@ export function EnVivoRubros({ nombres }: { nombres: Record<string, string> }) {
             return (
               <div key={c.perfil} className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
                 <div className="mb-1.5 flex items-center justify-between gap-2">
-                  <p className="truncate text-sm font-semibold text-slate-900">{nombres[c.perfil] ?? c.perfil}</p>
+                  <p title={nombres[c.perfil] ?? c.perfil} className="truncate text-sm font-semibold text-slate-900">{nombres[c.perfil] ?? c.perfil}</p>
                   <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${c.campanasEnCurso ? "border border-emerald-200 bg-emerald-50 text-emerald-800" : "bg-slate-200 text-slate-600"}`}>
                     {c.campanasEnCurso ? `${c.campanasEnCurso} enviando` : "sin campaña en curso"}
                   </span>

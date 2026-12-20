@@ -220,7 +220,7 @@ export function PerfilesRedes({ perfil, enlaceInstagram, bioSugerida }: { perfil
           {enlaceInstagram ? (
             <div className="rounded-xl border border-slate-200 p-3">
               <p className="text-xs font-medium text-slate-500">Enlace de la biografía (con origen)</p>
-              <code className="mt-1 block truncate text-xs text-slate-700">{enlaceInstagram}</code>
+              <code title={enlaceInstagram} className="mt-1 block truncate text-xs text-slate-700">{enlaceInstagram}</code>
               <button type="button" onClick={() => copiar(enlaceInstagram, "enlace")} className="btn-suave-sm mt-2">
                 {copiado === "enlace" ? "Copiado" : "Copiar enlace"}
               </button>

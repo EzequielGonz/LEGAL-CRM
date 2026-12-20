@@ -244,7 +244,7 @@ export function CampaignLiveModal({
               <p id="dialogo-vivo-tipo" className="text-xs font-medium uppercase tracking-wide text-[var(--e-texto-2)]">
                 Seguimiento en vivo
               </p>
-              <h2 id="dialogo-vivo-titulo" className="truncate text-base font-semibold text-[var(--e-texto)] sm:text-lg">
+              <h2 id="dialogo-vivo-titulo" title={campaignName} className="truncate text-base font-semibold text-[var(--e-texto)] sm:text-lg">
                 {campaignName}
               </h2>
             </div>
@@ -302,7 +302,7 @@ export function CampaignLiveModal({
                 </div>
                 <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--e-superficie-3)]">
                   <div
-                    className="h-full rounded-full bg-[var(--e-oro)] transition-[width] duration-300 ease-out motion-reduce:transition-none"
+                    className="h-full rounded-full bg-[var(--e-aro-fuerte)] transition-[width] duration-300 ease-out motion-reduce:transition-none"
                     style={{ width: `${progressPct}%` }}
                   />
                 </div>
@@ -340,10 +340,10 @@ export function CampaignLiveModal({
                   <p className="mb-1 text-xs uppercase text-[var(--e-texto-3)]">Último enviado</p>
                   {s.lastSent ? (
                     <>
-                      <p className="truncate text-sm font-medium text-[var(--e-texto)]">
+                      <p title={s.lastSent.full_name || "Sin nombre"} className="truncate text-sm font-medium text-[var(--e-texto)]">
                         {s.lastSent.full_name || "Sin nombre"}
                       </p>
-                      <p className="truncate text-xs text-[var(--e-texto-2)]">{formatPhone(s.lastSent.phone)}</p>
+                      <p title={formatPhone(s.lastSent.phone)} className="truncate text-xs text-[var(--e-texto-2)]">{formatPhone(s.lastSent.phone)}</p>
                       <p className="mt-1 text-xs text-[var(--e-texto-3)]">
                         {new Date(s.lastSent.sent_at).toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23" })}
                       </p>
@@ -356,10 +356,10 @@ export function CampaignLiveModal({
                   <p className="mb-1 text-xs uppercase text-[var(--e-texto-3)]">Próximo en la fila</p>
                   {s.nextUp ? (
                     <>
-                      <p className="truncate text-sm font-medium text-[var(--e-texto)]">
+                      <p title={s.nextUp.full_name || "Sin nombre"} className="truncate text-sm font-medium text-[var(--e-texto)]">
                         {s.nextUp.full_name || "Sin nombre"}
                       </p>
-                      <p className="truncate text-xs text-[var(--e-texto-2)]">{formatPhone(s.nextUp.phone)}</p>
+                      <p title={formatPhone(s.nextUp.phone)} className="truncate text-xs text-[var(--e-texto-2)]">{formatPhone(s.nextUp.phone)}</p>
                     </>
                   ) : (
                     <p className="text-xs text-[var(--e-texto-3)]">No quedan pendientes.</p>
@@ -391,8 +391,8 @@ export function CampaignLiveModal({
                     key={label as string}
                     className="min-w-0 rounded-lg bg-[var(--e-superficie-2)] px-2 py-2.5 text-center"
                   >
-                    <p className="truncate text-xs uppercase text-[var(--e-texto-3)]">{label}</p>
-                    <p className={`truncate text-sm font-semibold ${color}`}>{value}</p>
+                    <p title={String(label)} className="truncate text-xs uppercase text-[var(--e-texto-3)]">{label}</p>
+                    <p title={String(value)} className={`truncate text-sm font-semibold ${color}`}>{value}</p>
                   </div>
                 ))}
               </div>

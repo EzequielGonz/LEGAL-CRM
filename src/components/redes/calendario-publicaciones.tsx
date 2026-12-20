@@ -97,8 +97,8 @@ export function CalendarioPublicaciones({ piezas: inicial }: { piezas: PiezaCale
                       {hora && <span className="text-slate-500">· {hora}</span>}
                       <span className={`ml-auto rounded-full px-2 py-0.5 text-xs font-semibold ${e.clase}`}>{e.texto}</span>
                     </div>
-                    <p className="mt-1 line-clamp-2 text-sm font-medium text-slate-900">{p.titulo || p.texto}</p>
-                    {p.motivo && p.estado !== "programada" && <p className="mt-1 line-clamp-2 text-xs text-amber-800">{p.motivo}</p>}
+                    <p title={p.titulo || p.texto} className="mt-1 line-clamp-2 text-sm font-medium text-slate-900">{p.titulo || p.texto}</p>
+                    {p.motivo && p.estado !== "programada" && <p title={p.motivo} className="mt-1 line-clamp-2 text-xs text-amber-800">{p.motivo}</p>}
                     <div className="mt-2 flex flex-wrap gap-3 text-xs font-medium">
                       <button type="button" onClick={() => setAbierta(abiertaEsta ? null : p.id)} className="text-slate-700 underline underline-offset-2">
                         {abiertaEsta ? "Ocultar texto" : "Ver texto"}

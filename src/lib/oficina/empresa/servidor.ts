@@ -234,6 +234,17 @@ const COLUMNAS_TAREA =
 
 /** Estado completo de la empresa. Nunca lanza: si falta la migración, el edificio con todos libres. */
 export async function estadoEmpresa(ahora: Date = new Date()): Promise<EstadoEmpresa> {
+  // Auditoría ola 1: db() puede lanzar al armar las consultas (por ejemplo, sin la URL de la base) antes de que exista
+  // la tanda en paralelo; acá se atrapa y queda el edificio libre, como prometía el contrato.
+  try {
+    return await leerEstadoEmpresa(ahora);
+  } catch (e) {
+    console.error("[oficina/empresa] estado:", (e as Error)?.message ?? e);
+    return estadoEmpresaSinBase(ahora);
+  }
+}
+
+async function leerEstadoEmpresa(ahora: Date): Promise<EstadoEmpresa> {
   const hace7 = new Date(ahora.getTime() - 7 * 86_400_000).toISOString();
   const avisos: string[] = [];
   // 20/12 (ola 1, velocidad): la configuración se lee en la misma tanda que el resto (antes, una espera previa

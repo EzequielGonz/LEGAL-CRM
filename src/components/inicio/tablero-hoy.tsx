@@ -248,8 +248,8 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
                     {iniciales(f.nombre)}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-[var(--e-texto)]">{f.nombre ?? "Sin nombre"}</p>
-                    <p className="truncate text-sm text-[var(--e-texto-3)]">
+                    <p title={f.nombre ?? "Sin nombre"} className="truncate text-sm font-semibold text-[var(--e-texto)]">{f.nombre ?? "Sin nombre"}</p>
+                    <p title={`${motivoLegible(f.motivo)}${f.at ? ` · ${cuandoCorto(f.at)}` : ""}`} className="truncate text-sm text-[var(--e-texto-3)]">
                       {motivoLegible(f.motivo)}
                       {f.at ? ` · ${cuandoCorto(f.at)}` : ""}
                     </p>
@@ -287,7 +287,7 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
                     {(d.n ?? 0).toLocaleString("es-AR")}
                     {d.de != null ? ` de ${d.de.toLocaleString("es-AR")}` : ""}
                   </span>
-                  <span className="truncate">{d.texto}</span>
+                  <span title={d.texto} className="truncate">{d.texto}</span>
                 </Link>
               </li>
             ))}

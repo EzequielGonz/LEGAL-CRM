@@ -22,12 +22,11 @@ export async function ColumnaDecisiones({ slug }: { slug: SlugDecision | null })
   return <ListaDecisiones tarjetas={r.tarjetas} vista={slug} />;
 }
 
-/** Lugar de la columna mientras llega (mismo ancho, así la grilla no salta). */
+/**
+ * Mientras llega la columna no se reserva lugar (auditoría ola 1, 20/12): antes el esqueleto era una `.dd-columna`, la
+ * grilla abría 20rem al costado y, si la columna terminaba vacía (0718 sin aplicar o base caída), el contenido saltaba
+ * en cada carga y desaparecía una región que había anunciado «Cargando…». Ahora la columna aparece solo con datos.
+ */
 export function EsqueletoDecisiones() {
-  return (
-    <div className="dd-columna" role="status" aria-live="polite">
-      <span className="sr-only">Cargando lo que depende de vos…</span>
-      <div aria-hidden="true" className="dd-esqueleto d-esqueleto" />
-    </div>
-  );
+  return null;
 }

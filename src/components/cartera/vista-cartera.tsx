@@ -48,13 +48,13 @@ export function Ficha({ f, slug, aqui, accion, orden = 0, ahoraMs, esperando = f
         <div className="min-w-0 flex-1">
           {/* 13/11: toda la tarjeta abre a la persona (antes solo los botones de abajo). */}
           {principal ? (
-            <Link prefetch={false} href={principal} className="block truncate text-sm font-semibold text-slate-950 outline-none after:absolute after:inset-0 after:rounded-2xl after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-slate-900">
+            <Link prefetch={false} href={principal} title={f.nombre} className="block truncate text-sm font-semibold text-slate-950 outline-none after:absolute after:inset-0 after:rounded-2xl after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-slate-900">
               {f.nombre}
             </Link>
           ) : (
-            <p className="truncate text-sm font-semibold text-slate-950">{f.nombre}</p>
+            <p title={f.nombre} className="truncate text-sm font-semibold text-slate-950">{f.nombre}</p>
           )}
-          <p className="truncate text-sm tabular-nums text-slate-500">{f.telefono ? `+${f.telefono.replace(/^\+/, "")}` : "Sin teléfono"}</p>
+          <p title={f.telefono ? `+${f.telefono.replace(/^\+/, "")}` : "Sin teléfono"} className="truncate text-sm tabular-nums text-slate-500">{f.telefono ? `+${f.telefono.replace(/^\+/, "")}` : "Sin teléfono"}</p>
         </div>
         {f.area === "penal" ? <span className="rounded-full bg-slate-100 px-2 py-0.5 text-sm font-medium text-slate-600">Penal</span> : null}
       </div>

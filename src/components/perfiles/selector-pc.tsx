@@ -102,8 +102,8 @@ export function SelectorPerfilesPC({
                     <LogoPerfil slug={slug} src={m.logo} alt="" tamano="lg" className="perfil-pc-placa" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="perfil-banda__marca block truncate group-hover/banda:underline">{m.nombre}</span>
-                    <span className="perfil-banda__bajada block truncate">{p.name}</span>
+                    <span title={m.nombre} className="perfil-banda__marca block truncate group-hover/banda:underline">{m.nombre}</span>
+                    <span title={p.name} className="perfil-banda__bajada block truncate">{p.name}</span>
                   </span>
                   <Icono nombre="flecha" className="h-5 w-5 shrink-0 transition-transform duration-150 ease-out group-hover/banda:translate-x-0.5 motion-reduce:transition-none motion-reduce:transform-none" />
                 </Link>
@@ -212,7 +212,7 @@ export function SelectorPerfilesPC({
                         {p.casos.slice(0, 3).map((x) => (
                           <li key={x.id}>
                             <Link href={ficha(x.id)} className="flex min-h-11 items-center text-sm text-[var(--e-texto)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
-                              <span className="min-w-0 truncate">{x.full_name || "Sin nombre"}</span>
+                              <span title={x.full_name || "Sin nombre"} className="min-w-0 truncate">{x.full_name || "Sin nombre"}</span>
                             </Link>
                           </li>
                         ))}

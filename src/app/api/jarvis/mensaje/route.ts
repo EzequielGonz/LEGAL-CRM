@@ -13,7 +13,7 @@ import { conLimite, motivoDeFalla, PLAZOS_JARVIS, respuestaPorReglas, type Motiv
 import { SLUGS_PERFIL } from "@/lib/marca";
 import { motorDeRequest } from "@/lib/ia/motor";
 import { textoConAvisoMotor } from "@/lib/ia/eleccion";
-import { esTareaSencilla, ETIQUETA_USO_BARATO, leerPedidoBarato } from "@/lib/jarvis/respaldo";
+import { caeAGeminiTrasBarato, esTareaSencilla, ETIQUETA_USO_BARATO, leerPedidoBarato } from "@/lib/jarvis/respaldo";
 import { prepararRespaldo, resolverClaudeBarato } from "@/lib/jarvis/respaldo-servidor";
 import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
 import { queHizoConPropuestas } from "@/lib/cerebro/nucleo/bitacora";
@@ -98,11 +98,17 @@ export async function POST(request: Request) {
       }
     }
   }
-  if (!conClaude) {
+  // Clave y tope de Gemini: antes de llamarlo y también si el agente barato falla y se repite con Gemini.
+  const controlesGemini = async (): Promise<NextResponse | null> => {
     if (!process.env.GEMINI_API_KEY) return sinIA("sin_clave");
     // Tope de gasto de IA (USD 30 al mes, compartido): si se llegó, Jarvis no llama al modelo y lo dice claro.
     const tope = await chequearTopeGemini({ rubroId: rubroDelAlcance(alcance) }, new Date(), "en_vivo");
     if (tope.bloquea) return sinIA("tope");
+    return null;
+  };
+  if (!conClaude) {
+    const corte = await controlesGemini();
+    if (corte) return corte;
     // 10/12: si Gemini contestó 402 (sin crédito) hace menos de 15 min, no se vuelve a llamar. 20/12: en vez de
     // quedarse sin IA, responde Claude de respaldo (dentro del tope mensual de Claude); si no se puede, con los números.
     if (await geminiFrenadoPorCredito().catch(() => false)) {
@@ -137,19 +143,31 @@ export async function POST(request: Request) {
       // 20/12 (ORDENES 19): Gemini falló (402, 429, 5xx o tiempo agotado) → se repite con Claude de respaldo. Si Jarvis
       // ya guardó propuestas o borradores antes del corte no se repite (se duplicarían): sigue la respuesta sin IA.
       const guardado = parcialesDelError(err);
-      // Se anota el 402 igual (Hoy y Salud lo siguen mostrando y los próximos 15 min no se vuelve a llamar a Gemini).
-      if (!conClaude) void marcarSinCreditoIA(err).catch(() => {});
-      const rr = conClaude ? null : await prepararRespaldo({ err, yaEsClaude: false, hayGuardado: !!guardado, restanteMs: 55_000 - (Date.now() - t0) });
-      if (!rr || !rr.usar) {
-        avisoSinRespaldo = rr && !rr.usar ? rr.aviso : null;
-        throw err;
+      // Auditoría ola 1: el agente barato (Haiku) falló → una sola repetición con Gemini, después de su clave y su tope
+      // (antes caía directo a la respuesta por reglas aunque Gemini estuviera sano).
+      if (caeAGeminiTrasBarato({ etiqueta: etiquetaClaude, respaldoUsado, hayGuardado: !!guardado })) {
+        console.error("[jarvis] El agente barato falló; responde Gemini:", (err as Error)?.message ?? err);
+        conClaude = null;
+        etiquetaClaude = null;
+        avisoMotor = motor.aviso;
+        const corte = await controlesGemini();
+        if (corte) return corte;
+        r = await responder();
+      } else {
+        // Se anota el 402 igual (Hoy y Salud lo siguen mostrando y los próximos 15 min no se vuelve a llamar a Gemini).
+        if (!conClaude) void marcarSinCreditoIA(err).catch(() => {});
+        const rr = conClaude ? null : await prepararRespaldo({ err, yaEsClaude: false, hayGuardado: !!guardado, restanteMs: 55_000 - (Date.now() - t0) });
+        if (!rr || !rr.usar) {
+          avisoSinRespaldo = rr && !rr.usar ? rr.aviso : null;
+          throw err;
+        }
+        console.error("[jarvis] Gemini falló; responde Claude de respaldo:", (err as Error)?.message ?? err);
+        conClaude = rr.claude;
+        avisoMotor = rr.aviso;
+        etiquetaClaude = rr.etiqueta;
+        respaldoUsado = true;
+        r = await responder();
       }
-      console.error("[jarvis] Gemini falló; responde Claude de respaldo:", (err as Error)?.message ?? err);
-      conClaude = rr.claude;
-      avisoMotor = rr.aviso;
-      etiquetaClaude = rr.etiqueta;
-      respaldoUsado = true;
-      r = await responder();
     }
     // Orden 22: la respuesta con acción (propuestas o borradores) queda en la bitácora común del Cerebro.
     // 12/12: anota también la respuesta sin propuestas (antes casi nunca anotaba y la bitácora quedaba vacía).

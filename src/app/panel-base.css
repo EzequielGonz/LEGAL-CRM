@@ -5166,11 +5166,13 @@ html[data-modo="oscuro"] :is(.pm-tarjeta, .d-tarjeta) {
 }
 
 /* ============================================ CHATS ================= */
-@keyframes vv-burbuja-izq { from { opacity: 0; transform: translate3d(-10px, 10px, 0) scale(0.92); } to { opacity: 1; transform: none; } }
-@keyframes vv-burbuja-der { from { opacity: 0; transform: translate3d(10px, 10px, 0) scale(0.92); } to { opacity: 1; transform: none; } }
+/* 20/12 (auditoría ola 1): la burbuja entra solo con opacidad y --mv-rapido (antes 300 ms con desplazamiento y escala
+   .92, que además le ganaban siempre a la regla de chats-campanas.css; ahora la entrada vive solo acá). */
+@keyframes vv-burbuja-izq { from { opacity: 0; } to { opacity: 1; } }
+@keyframes vv-burbuja-der { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: no-preference) {
-  html .cc-hilo .justify-start > .cc-burbuja { transform-origin: bottom left; animation: vv-burbuja-izq 300ms var(--vv-resorte) backwards !important; }
-  html .cc-hilo .justify-end > .cc-burbuja { transform-origin: bottom right; animation: vv-burbuja-der 300ms var(--vv-resorte) backwards !important; }
+  html .cc-hilo .justify-start > .cc-burbuja { transform-origin: bottom left; animation: vv-burbuja-izq var(--mv-rapido) ease-out backwards !important; }
+  html .cc-hilo .justify-end > .cc-burbuja { transform-origin: bottom right; animation: vv-burbuja-der var(--mv-rapido) ease-out backwards !important; }
   html[data-primera] .cc-ficha { animation: vv-sube 170ms var(--vv-suave) backwards; }
 }
 html[data-modo="oscuro"] .cc-hilo .justify-end > .cc-burbuja:not(.cc-escribiendo) { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 8px 20px -12px rgb(var(--c-gold-500) / 0.7); }
@@ -6056,6 +6058,34 @@ html[data-modo="oscuro"] :is(.marco-panel, .sala-perfil, .cl-pagina) {
   --d-tarjeta-2: 34 40 50;
   --superficie: 23 27 34;
   --superficie-alta: 34 40 50;
+}
+
+/* 20/12 (auditoría ola 1): el modo teléfono (/telefono/[slug]) no va dentro de .marco-panel ni .sala-perfil, pero monta
+   componentes del panel que pintan con --e-* (Agregar base a la campaña, por ejemplo). Acá solo se dan esos tokens, con
+   los --d-* del sistema (que ya cambian con el modo claro u oscuro); el fondo y el texto del modo teléfono no cambian.
+   Los estados se mezclan con el texto para pasar 4,5:1 en letra chica. */
+.modo-telefono [data-tema] {
+  --e-fondo: rgb(var(--d-fondo));
+  --e-superficie: rgb(var(--d-tarjeta));
+  --e-superficie-2: rgb(var(--d-tarjeta-2));
+  --e-borde: var(--d-linea-fuerte);
+  --e-superficie-3: color-mix(in srgb, var(--e-superficie-2) 70%, var(--e-borde));
+  --e-control: rgb(var(--d-apagado));
+  --e-texto: var(--d-texto);
+  --e-texto-2: var(--d-texto-2);
+  --e-texto-3: var(--d-texto-3);
+  --e-oro: var(--d-acento);
+  --e-oro-texto: var(--d-acento-texto);
+  --e-oro-suave: var(--d-acento-suave);
+  --e-tinta-oro: rgb(var(--c-slate-950));
+  --e-aro-fuerte: var(--d-acento-texto);
+  --e-aro: var(--e-borde);
+  --e-foco: var(--e-aro-fuerte);
+  --e-ok: color-mix(in srgb, rgb(var(--d-ok)) 65%, var(--d-texto));
+  --e-aviso: color-mix(in srgb, rgb(var(--d-aviso)) 65%, var(--d-texto));
+  --e-error: color-mix(in srgb, rgb(var(--d-mal)) 65%, var(--d-texto));
+  --e-info: color-mix(in srgb, rgb(var(--d-info)) 65%, var(--d-texto));
+  --e-sombra: 0 6px 16px -8px rgb(22 32 46 / 0.22);
 }
 
 /* Una sola capa fija. La bruma son trazos difusos sobre azul grisáceo.

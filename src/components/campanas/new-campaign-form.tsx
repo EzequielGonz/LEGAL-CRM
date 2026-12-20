@@ -179,7 +179,7 @@ export function NewCampaignForm({
             ] as const).map(([valor, titulo, ayuda]) => (
               <label
                 key={valor}
-                className={`flex cursor-pointer gap-2 rounded-lg border px-3 py-2 text-sm ${metodo === valor ? "border-[var(--e-aro)] bg-[var(--e-oro-suave)]" : "border-[var(--e-control)]"}`}
+                className={`flex cursor-pointer gap-2 rounded-lg border px-3 py-2 text-sm ${metodo === valor ? "border-[var(--e-aro-fuerte)] bg-[var(--e-oro-suave)] [box-shadow:inset_0_0_0_1px_var(--e-aro-fuerte)]" : "border-[var(--e-control)]"}`}
               >
                 <input type="radio" name="campana-metodo" value={valor} checked={metodo === valor} onChange={() => setMetodo(valor)} className="mt-1" />
                 <span>

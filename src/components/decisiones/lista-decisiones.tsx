@@ -14,7 +14,8 @@ export function ListaDecisiones({ tarjetas, vista }: { tarjetas: TarjetaDecision
   const router = useRouter();
   const idTitulo = useId();
   const [hechas, setHechas] = useState<Set<string>>(() => new Set());
-  const [ocupada, setOcupada] = useState<string | null>(null);
+  // Auditoría ola 1: un pedido en vuelo por tarjeta (antes un solo string: al terminar uno se reactivaba otra en vuelo).
+  const [ocupadas, setOcupadas] = useState<ReadonlySet<string>>(() => new Set());
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [anuncio, setAnuncio] = useState("");
   // Revisión ola 1: la tarjeta decidida se va con el botón que tenía el foco; el foco pasa a la tarjeta
@@ -24,6 +25,12 @@ export function ListaDecisiones({ tarjetas, vista }: { tarjetas: TarjetaDecision
   const focoPendiente = useRef<string | null>(null);
 
   const visibles = tarjetas.filter((t) => !hechas.has(`${t.perfil}/${t.clave}`));
+
+  // Auditoría ola 1: lo ocultado vale hasta que llegan tarjetas nuevas del servidor (router.refresh conserva este
+  // estado). Si el asunto vuelve (siguió igual pasada la gracia o cambió), se tiene que ver de nuevo.
+  useEffect(() => {
+    setHechas((h) => (h.size === 0 ? h : new Set()));
+  }, [tarjetas]);
 
   useEffect(() => {
     const destino = focoPendiente.current;
@@ -35,7 +42,8 @@ export function ListaDecisiones({ tarjetas, vista }: { tarjetas: TarjetaDecision
 
   async function decidir(t: TarjetaDecision, decision: Decision) {
     const k = `${t.perfil}/${t.clave}`;
-    setOcupada(k);
+    if (ocupadas.has(k)) return;
+    setOcupadas((o) => new Set(o).add(k));
     setErrores((e) => ({ ...e, [k]: "" }));
     try {
       const res = await fetch("/api/decisiones", {
@@ -57,7 +65,11 @@ export function ListaDecisiones({ tarjetas, vista }: { tarjetas: TarjetaDecision
     } catch {
       setErrores((e) => ({ ...e, [k]: "Sin conexión. Probá de nuevo." }));
     } finally {
-      setOcupada(null);
+      setOcupadas((o) => {
+        const n = new Set(o);
+        n.delete(k);
+        return n;
+      });
     }
   }
 
@@ -84,7 +96,7 @@ export function ListaDecisiones({ tarjetas, vista }: { tarjetas: TarjetaDecision
         <ul ref={listaRef} className="dd-lista">
           {visibles.map((t, i) => {
             const k = `${t.perfil}/${t.clave}`;
-            const enCurso = ocupada === k;
+            const enCurso = ocupadas.has(k);
             const error = errores[k];
             return (
               <li key={k} data-dd-clave={k} className={`dd-tarjeta dd-tarjeta--${t.gravedad}`} style={{ ["--i" as string]: i }} aria-busy={enCurso || undefined}>

@@ -191,7 +191,7 @@ export default async function OportunidadesPage(
                       {iniciales(o.contacts?.full_name)}
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-slate-950">{o.contacts?.full_name ?? "Sin nombre"}</p>
+                      <p title={o.contacts?.full_name ?? "Sin nombre"} className="truncate text-sm font-semibold text-slate-950">{o.contacts?.full_name ?? "Sin nombre"}</p>
                       <p className="solo-simple text-sm text-slate-700">
                         <span className="tabular-nums">{o.contacts?.phone ?? "Sin teléfono"}</span> · {estadoCorto(o).texto}
                       </p>

@@ -17,6 +17,57 @@ export function textura(ctx: CanvasRenderingContext2D) {
   return mapa;
 }
 
+// Auditoría ola 1 (20/12): Safari anterior a 18 ignora `ctx.filter` y no todos tienen `roundRect`. Sin desenfoque, las
+// sombras de contacto y la luz de pared quedaban como parches duros. Estas ayudas usan el filtro si está y, si no,
+// la sombra del lienzo (shadowBlur), que existe en todos: la forma se dibuja fuera del lienzo y solo cae su sombra.
+const FUERA_DEL_LIENZO = 8192;
+
+export function soportaFiltro(ctx: CanvasRenderingContext2D): boolean {
+  if (!("filter" in ctx)) return false;
+  const previo = ctx.filter;
+  ctx.filter = "blur(1px)";
+  const ok = ctx.filter === "blur(1px)";
+  ctx.filter = previo;
+  return ok;
+}
+
+/** Rellena lo que traza `trazar` con el color dado y desenfoque de `radio` px (en píxeles del lienzo). */
+export function rellenoDesenfocado(ctx: CanvasRenderingContext2D, radio: number, color: string, trazar: () => void) {
+  ctx.save();
+  ctx.fillStyle = color;
+  if (soportaFiltro(ctx)) {
+    ctx.filter = "blur(" + radio + "px)";
+    trazar();
+  } else {
+    // Se corre el dibujo en el espacio del lienzo (antes de la transformación actual) y la sombra lo devuelve.
+    const m = ctx.getTransform();
+    ctx.setTransform(1, 0, 0, 1, -FUERA_DEL_LIENZO, 0);
+    ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
+    // La forma va opaca: la sombra toma el alfa del color (y el globalAlpha), igual que el relleno con filtro.
+    ctx.fillStyle = "#000";
+    ctx.shadowColor = color;
+    ctx.shadowBlur = radio * 2;
+    ctx.shadowOffsetX = FUERA_DEL_LIENZO;
+    ctx.shadowOffsetY = 0;
+    trazar();
+  }
+  ctx.restore();
+}
+
+/** `roundRect` donde existe; si no, el mismo contorno con arcos. */
+export function rectanguloRedondeado(ctx: CanvasRenderingContext2D, x: number, y: number, ancho: number, alto: number, radio: number) {
+  if (typeof ctx.roundRect === "function") {
+    ctx.roundRect(x, y, ancho, alto, radio);
+    return;
+  }
+  ctx.moveTo(x + radio, y);
+  ctx.arcTo(x + ancho, y, x + ancho, y + alto, radio);
+  ctx.arcTo(x + ancho, y + alto, x, y + alto, radio);
+  ctx.arcTo(x, y + alto, x, y, radio);
+  ctx.arcTo(x, y, x + ancho, y, radio);
+  ctx.closePath();
+}
+
 export function grano(ctx: CanvasRenderingContext2D, intensidad: number) {
   const { width, height } = ctx.canvas;
   const datos = ctx.getImageData(0, 0, width, height);
@@ -101,14 +152,14 @@ export function nogal(ligero: boolean) {
 // y el contorno blando, incluso sin mapa de sombras en la GPU.
 export function contacto(rectangular: boolean) {
   const ctx = lienzo(256, 256);
-  ctx.fillStyle = "#080506";
-  ctx.beginPath();
-  if (rectangular) ctx.roundRect(47, 47, 162, 162, 8);
-  else ctx.arc(128, 128, 81, 0, 2 * Math.PI);
   for (const radio of [19, 4]) {
-    ctx.filter = "blur(" + radio + "px)";
     ctx.globalAlpha = radio === 19 ? 0.62 : 0.78;
-    ctx.fill();
+    rellenoDesenfocado(ctx, radio, "#080506", () => {
+      ctx.beginPath();
+      if (rectangular) rectanguloRedondeado(ctx, 47, 47, 162, 162, 8);
+      else ctx.arc(128, 128, 81, 0, 2 * Math.PI);
+      ctx.fill();
+    });
   }
   return textura(ctx);
 }
@@ -206,8 +257,15 @@ export function luzDePared() {
   ctx.globalAlpha = 0.42;
   ctx.fillRect(-266, -266, 532, 532);
   ctx.globalAlpha = 1;
-  ctx.filter = "blur(5px)";
-  for (let i = -6; i <= 6; i++) ctx.fillRect(-260, i * 38, 520, 14);
+  if (soportaFiltro(ctx)) {
+    ctx.filter = "blur(5px)";
+    for (let i = -6; i <= 6; i++) ctx.fillRect(-260, i * 38, 520, 14);
+  } else {
+    // Sin filtro: la persiana (pintada con degradé, que la sombra no copia) se suaviza con copias corridas de a 1 px.
+    ctx.globalAlpha = 1 / 9;
+    for (let i = -6; i <= 6; i++) for (let k = -4; k <= 4; k++) ctx.fillRect(-260, i * 38 + k, 520, 14);
+    ctx.globalAlpha = 1;
+  }
   ctx.restore();
   ctx.translate(512, 640 * 2.2 / 3);
   ctx.scale(1024 / 5, -640 / 3);
@@ -223,10 +281,10 @@ export function luzDePared() {
   ctx.fillStyle = rebote;
   ctx.fillRect(-1, -1, 2, 2);
   ctx.restore();
-  ctx.filter = "blur(14px)";
-  ctx.fillStyle = "rgba(0,0,0,.74)";
-  ctx.fillRect(-0.33, 0.05, 0.79, 0.47);
-  ctx.fillRect(-2.5, -0.2, 5, 0.24);
+  rellenoDesenfocado(ctx, 14, "rgba(0,0,0,.74)", () => {
+    ctx.fillRect(-0.33, 0.05, 0.79, 0.47);
+    ctx.fillRect(-2.5, -0.2, 5, 0.24);
+  });
   return textura(ctx);
 }
 

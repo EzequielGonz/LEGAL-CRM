@@ -40,12 +40,12 @@ const TOPE_CEREBRO_MS = 3_500;
 
 /**
  * 10/12 · retoque visual (plan C): el Cerebro ya no carga fuentes propias (eran archivos repetidos de
- * Inter Tight, JetBrains Mono e Instrument Serif). Usa las dos del panel que carga el layout: la sans
- * para texto y rótulos, y Playfair para las palabras recuadradas. La animación no cambia.
+ * Inter Tight, JetBrains Mono e Instrument Serif). Usa la sans del panel para texto, rótulos y palabras
+ * recuadradas (20/12, pasada 1.0l: Playfair queda solo para el logotipo de cada marca). La animación no cambia.
  */
 const FUENTES_CEREBRO = {
   clase: "",
-  estilo: { ["--cz-f" as string]: "var(--font-sans)", ["--cz-mono" as string]: "var(--font-sans)", ["--cz-serif" as string]: "var(--font-serif)" },
+  estilo: { ["--cz-f" as string]: "var(--font-sans)", ["--cz-mono" as string]: "var(--font-sans)", ["--cz-serif" as string]: "var(--font-sans)" },
 };
 
 /**

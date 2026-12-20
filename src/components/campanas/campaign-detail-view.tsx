@@ -272,9 +272,10 @@ export async function CampaignDetailView({
           <Link prefetch={false}
             key={f.key}
             href={f.key === "todos" ? detailPath : `${detailPath}?estado=${f.key}`}
+            aria-current={filter.key === f.key ? "page" : undefined}
             className={clsx(
               "rounded-full border px-3 py-1 text-xs font-medium",
-              filter.key === f.key ? "border-[var(--e-aro)] bg-[var(--e-oro-suave)] text-[var(--e-texto)]" : "border-[var(--e-borde)] bg-[var(--e-superficie)] text-[var(--e-texto-2)] hover:border-[var(--e-oro-texto)]"
+              filter.key === f.key ? "border-[var(--e-aro-fuerte)] bg-[var(--e-oro)] font-semibold text-[var(--e-tinta-oro)]" : "border-[var(--e-borde)] bg-[var(--e-superficie)] text-[var(--e-texto-2)] hover:border-[var(--e-oro-texto)]"
             )}
           >
             {f.label}

@@ -242,7 +242,7 @@ function TarjetaPlan({
         <summary className="flex min-h-[44px] cursor-pointer list-none items-start justify-between gap-2">
           <span className="min-w-0">
             <span className="block text-xs font-semibold uppercase tracking-wide text-slate-600">{NOMBRE_PERFIL[d.perfil]}</span>
-            <span className="block truncate text-sm font-semibold text-slate-950">{d.campana.nombre}</span>
+            <span title={d.campana.nombre} className="block truncate text-sm font-semibold text-slate-950">{d.campana.nombre}</span>
             <span className="block text-sm text-slate-700">
               {n(b.elegibles)} personas · {linea?.nombre ?? "sin línea"}
               {linea && !linea.conectada ? " (desconectada)" : ""} · {d.campana.daily_send_limit ? `${n(d.campana.daily_send_limit)} por día` : "límite de la línea"}

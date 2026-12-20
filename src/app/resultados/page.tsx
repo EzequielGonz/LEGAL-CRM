@@ -151,7 +151,7 @@ export default async function Pagina(
             <ul className="mt-4 space-y-3">
               {r.origenes.slice(0, 8).map((o) => (
                 <li key={o.nombre} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1">
-                  <span className="truncate text-sm text-[var(--e-texto)]">{o.nombre}</span>
+                  <span title={o.nombre} className="truncate text-sm text-[var(--e-texto)]">{o.nombre}</span>
                   <span className="text-sm font-semibold tabular-nums text-[var(--e-texto)]">{o.cantidad.toLocaleString("es-AR")}</span>
                   <span aria-hidden="true" className="col-span-2 h-1.5 overflow-hidden rounded-full bg-[var(--e-superficie-3)]">
                     <span className="block h-full rounded-full bg-[var(--e-oro)]" style={{ width: `${mayor ? Math.max(3, Math.round((o.cantidad / mayor) * 100)) : 0}%` }} />

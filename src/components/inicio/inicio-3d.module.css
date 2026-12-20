@@ -134,14 +134,15 @@
   transition: opacity 100ms ease-out, transform 150ms ease-out;
 }
 
+/* Auditoría ola 1: el aro del monitor lo decide :focus-visible (el navegador no lo muestra con el mouse). Antes se
+   ocultaba hasta el primer Tab y quien entraba con teclado y usaba Enter o Espacio no veía el foco (WCAG 2.4.7). */
 .inicio .saltar:focus-visible, .inicio .acciones :is(button, a):focus-visible,
-.inicio[data-teclado] .monitor:focus-visible {
+.inicio .monitor:focus-visible {
   outline: 2px solid var(--e-aro-fuerte);
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--e-fondo);
 }
 
-.inicio:not([data-teclado]) .monitor:focus-visible { outline-color: transparent; box-shadow: none; }
 .inicio .saltar:active { opacity: .8; }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .inicio .saltar:hover, .monitor:hover .invitacion { transform: translateY(-2px); }
@@ -185,6 +186,9 @@
   width: max(100%, 960px);
   height: auto;
   max-height: 40%;
+  /* Con el ancho fijo, el tope de alto aplastaba el dibujo (4:1): ahora se recorta desde abajo, sin deformarse. */
+  object-fit: cover;
+  object-position: bottom center;
   opacity: .68;
   pointer-events: none;
 }

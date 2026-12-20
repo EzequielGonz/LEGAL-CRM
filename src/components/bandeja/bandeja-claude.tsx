@@ -456,7 +456,7 @@ function ListaEnlaces({ enlaces, titulo }: { enlaces: string[]; titulo: string }
       <p className="text-xs font-medium text-slate-600">{titulo}</p>
       <ul className="mt-1 space-y-0.5">
         {enlaces.map((e) => (
-          <li key={e} className="truncate text-sm">
+          <li key={e} title={e} className="truncate text-sm">
             <a href={e} target="_blank" rel="noopener noreferrer nofollow" className="text-slate-800 underline underline-offset-2 hover:text-slate-950">
               {e}
             </a>

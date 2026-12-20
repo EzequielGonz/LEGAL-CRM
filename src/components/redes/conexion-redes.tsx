@@ -99,7 +99,7 @@ export function ConexionRedes({ perfil, inicial }: { perfil: string; inicial: Es
             estado.enlaces[r] ? (
               <li key={r} className="flex flex-wrap items-center gap-2">
                 <span className="w-24 shrink-0 font-medium text-slate-700">{r === "landing" ? "Web" : r === "instagram" ? "Instagram" : "Facebook"}</span>
-                <code className="min-w-0 flex-1 truncate rounded bg-white px-2 py-1 text-xs text-slate-700">{estado.enlaces[r]}</code>
+                <code title={estado.enlaces[r]} className="min-w-0 flex-1 truncate rounded bg-white px-2 py-1 text-xs text-slate-700">{estado.enlaces[r]}</code>
                 <button type="button" onClick={() => copiar(estado.enlaces[r]!, r)} className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700">
                   {copiado === r ? "Copiado" : "Copiar"}
                 </button>
