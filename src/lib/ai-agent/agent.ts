@@ -396,7 +396,7 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
   }
   // Marketing: se suma lo que el sistema sabe del negocio (análisis), la guía de venta y cómo registrar el resultado.
   const marketingBrief =
-    area === "marketing" ? [await buildMarketingBrief(contact.id), await briefVenta(contact.id).catch(() => "")].filter(Boolean).join("\n\n") : "";
+    area === "marketing" ? [await buildMarketingBrief(contact.id).catch(() => ""), await briefVenta(contact.id).catch(() => "")].filter(Boolean).join("\n\n") : "";
   const criterio = criterioDelRubro(area, contact.rubro_id ?? null, modo);
   const withCriterio = criterio ? `${system}\n\n${criterio}` : system;
   let systemWithBrief = marketingBrief ? `${withCriterio}\n\n${marketingBrief}` : withCriterio;
@@ -675,14 +675,17 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
     // Falla del modelo: se registra y se deja para atención humana.
     // Revisión 15/11: la marca «falla_modelo» separa la falla de la IA (se puede reintentar)
     // de la falla de un envío (podría haber salido: no se reintenta).
-    const detalle = `${MARCA_FALLA_MODELO} ${String(err?.message ?? err)}`.slice(0, 400);
+    // 20/12: si ya corrieron herramientas (pudieron crear citas o avisar al equipo), repetir el turno
+    // duplicaría esos efectos: sin la marca el rescate no lo reintenta y el chat pasa a una persona.
+    const huboEfectos = uso.herramientas.length > 0;
+    const detalle = `${huboEfectos ? "falla_con_herramientas" : MARCA_FALLA_MODELO} ${String(err?.message ?? err)}`.slice(0, 400);
     await registrar("error", { error: detalle });
     // 10/12: sin crédito de Gemini no hay reintento que sirva (el rescate se frena 15 min): se recuerda
     // el 402 y el chat pasa a una persona en este mismo turno.
     const sinCredito = await marcarSinCreditoIA(err).catch(() => false);
     // 15/11: si el mismo mensaje ya tuvo un turno con error (el rescate lo
     // reintentó), el chat pasa a una persona: no queda nadie sin respuesta.
-    const derivado = await derivarSiFallaDeNuevo({ conversationId, contactId: contact.id, opportunityId, desde: ultimoEntranteVisto, yaMismo: sinCredito });
+    const derivado = await derivarSiFallaDeNuevo({ conversationId, contactId: contact.id, opportunityId, desde: ultimoEntranteVisto, yaMismo: sinCredito || huboEfectos, nota: huboEfectos && !sinCredito ? "El bot falló después de ejecutar acciones (cita o aviso): no se repite el turno para no duplicarlas. Revisá el chat y contestá vos." : undefined });
     if (derivado) {
       // 12/12 (análisis VITA-02): la persona no queda en silencio. Recibe el acuse del rubro
       // («te contacta un asesor»), como ya pasaba con el tope de gasto, y el Cerebro se entera.
@@ -705,7 +708,13 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
       if (estado === "sin_lectura") {
         // La respuesta quedó sin salir por una falla pasajera, no por una decisión: se registra como falla
         // reintentable (con la marca) para que el rescate lo vuelva a intentar una vez y no quede sin respuesta.
-        await registrar("error", { error: `${MARCA_FALLA_MODELO}: ${MOTIVO_NO_SALE.sin_lectura}` });
+        // Si ya corrieron herramientas con efectos, repetir el turno los duplicaría: sin marca y a una persona.
+        if (uso.herramientas.length > 0) {
+          await registrar("error", { error: `falla_con_herramientas: ${MOTIVO_NO_SALE.sin_lectura}` });
+          await derivarSiFallaDeNuevo({ conversationId, contactId: contact.id, opportunityId, desde: ultimoEntranteVisto, yaMismo: true, nota: "El bot ejecutó acciones pero no pudo leer el chat antes de responder: no se repite el turno para no duplicarlas. Contestá vos." });
+        } else {
+          await registrar("error", { error: `${MARCA_FALLA_MODELO}: ${MOTIVO_NO_SALE.sin_lectura}` });
+        }
       } else {
         await registrar("bloqueado", { error: MOTIVO_NO_SALE[estado] });
       }
@@ -1516,7 +1525,7 @@ async function executeTool(
 }
 
 /** 15/11: segunda falla del modelo para el mismo mensaje → atención humana. */
-async function derivarSiFallaDeNuevo(input: { conversationId: string; contactId: string; opportunityId: string | null; desde: string | null; yaMismo?: boolean }): Promise<boolean> {
+async function derivarSiFallaDeNuevo(input: { conversationId: string; contactId: string; opportunityId: string | null; desde: string | null; yaMismo?: boolean; nota?: string }): Promise<boolean> {
   if (!input.desde && !input.yaMismo) return false;
   try {
     const supabase = createAdminClient();
@@ -1535,9 +1544,9 @@ async function derivarSiFallaDeNuevo(input: { conversationId: string; contactId:
       conversationId: input.conversationId,
       motivo: "consulta_fuera_alcance",
       actor: "sistema",
-      nota: input.yaMismo
+      nota: input.nota ?? (input.yaMismo
         ? "El bot no pudo responder: Gemini se quedó sin crédito prepago. Contestá vos."
-        : "El bot no pudo responder: la IA falló dos veces con el mismo mensaje",
+        : "El bot no pudo responder: la IA falló dos veces con el mismo mensaje"),
     });
     return true;
   } catch (e) {
