@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { SCRIPT_PRIMERA_ENTRADA, CLAVE_PRIMERA_CARGA, DURACION_ENTRADA_MS } from "../../src/lib/primera-carga";
+import { seccionCss } from "./apoyo-hoja-panel";
 
 const leer = (p: string) => readFileSync(p, "utf8");
 const sinComentarios = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -14,13 +15,13 @@ test("#2 chips de área: en oscuro, color del área al 14 % y texto claro", () =
   const badge = leer("src/components/ui/badge.tsx");
   assert.match(badge, /data-area=\{area\}/);
   assert.match(badge, /"chip-area /);
-  const css = leer("src/app/retoque.css");
+  const css = seccionCss("retoque");
   assert.match(css, /html\[data-modo="oscuro"\] \.chip-area\[data-area="civil"\][\s\S]*?rgb\(37 99 235 \/ 0\.14\)/);
   assert.match(css, /\.chip-area\[data-area="penal"\]/);
 });
 
 test("#3 campos de 16 px en el celular en todo el panel (no solo dentro de [data-tema])", () => {
-  const css = leer("src/app/controles.css");
+  const css = seccionCss("controles");
   const bloque = css.slice(css.indexOf("@media (max-width: 640px)"), css.indexOf("@media (max-width: 640px)") + 300);
   assert.match(bloque, /font-size: max\(16px, 1em\)/);
   assert.doesNotMatch(bloque, /\[data-tema\] :is\(input/);
@@ -46,7 +47,7 @@ test("#10 entradas cortas: 150-180 ms, sin escalonado y solo en la primera carga
   assert.match(SCRIPT_PRIMERA_ENTRADA, new RegExp(`sessionStorage\\.getItem\\("${CLAVE_PRIMERA_CARGA}"\\)`));
   assert.match(SCRIPT_PRIMERA_ENTRADA, /removeAttribute\("data-primera"\)/);
   assert.match(leer("src/app/layout.tsx"), /SCRIPT_PRIMERA_ENTRADA/);
-  const hojas = ["src/app/vidrio.css", "src/app/motion.css", "src/app/vivo.css"].map((p) => sinComentarios(leer(p))).join("\n");
+  const hojas = ["vidrio", "motion", "vivo"].map((h) => sinComentarios(seccionCss(h))).join("\n");
   // Sin cascada en las entradas de pantalla y listas.
   assert.doesNotMatch(hojas, /fila-entra \d+ms/);
   assert.doesNotMatch(hojas, /li:nth-child\(\d\)[^{]*\{ animation-delay/);
@@ -92,7 +93,7 @@ test("#6 menú plegado: el servidor lo lee de una cookie y el menú arranca con 
 });
 
 test("#7 toques de 44 px en pantallas táctiles: ayuda, tutorial, flechas y Oficina", () => {
-  const motion = sinComentarios(leer("src/app/motion.css"));
+  const motion = sinComentarios(seccionCss("motion"));
   const tactil = motion.slice(motion.indexOf("@media (pointer: coarse)"));
   for (const clase of [".ayuda-flotante-boton", ".tutorial-boton", ".tutorial-saltar", ".ayuda-buscar"]) {
     assert.ok(tactil.includes(clase), `${clase} en la regla de 44 px`);
@@ -103,12 +104,12 @@ test("#7 toques de 44 px en pantallas táctiles: ayuda, tutorial, flechas y Ofic
   const posChat = oficina.indexOf(".of3-chat .acc .of3-neu { min-height: 40px");
   const posTactil = oficina.indexOf("@media (pointer: coarse) { :is(.of3-seg, .of3-chat .acc) .of3-neu { min-height: 44px; } }");
   assert.ok(posTactil > posChat && posChat > 0, "la regla táctil de Oficina va después de las que achican");
-  assert.match(leer("src/app/diseno.css"), /\.aviso-codigo a \{[^}]*min-height: 44px/);
+  assert.match(seccionCss("diseno"), /\.aviso-codigo a \{[^}]*min-height: 44px/);
   assert.match(leer("src/app/contactos/contactos.css"), /\.ct-check \{[^}]*min-height: 44px; min-width: 44px/);
 });
 
 test("#8 Chats en el celular: avisos de un renglón, flecha sin tapar texto y filtros en una fila", () => {
-  const diseno = leer("src/app/diseno.css");
+  const diseno = seccionCss("diseno");
   const celular = diseno.slice(diseno.indexOf("revisión Emil #7: en el celular los avisos"));
   assert.match(celular, /\.aviso-codigo \.aviso-largo \{ display: none; \}/);
   assert.match(celular, /\.barra-salud \.barra-salud-detalle, \.barra-salud \.barra-salud-lista \{ display: none; \}/);
@@ -121,7 +122,7 @@ test("#8 Chats en el celular: avisos de un renglón, flecha sin tapar texto y fi
 });
 
 test("#9 fondo quieto: sin manchas animadas infinitas en el marco ni en el contenido", () => {
-  const css = sinComentarios(leer("src/app/vidrio.css"));
+  const css = sinComentarios(seccionCss("vidrio"));
   assert.doesNotMatch(css, /animation:\s*mancha-[ab]/);
   assert.doesNotMatch(css, /\.marco-panel::(before|after) \{ animation/);
 });
@@ -140,8 +141,8 @@ test("#10 sin salto al cargar: lugar del aviso de salud, fecha reservada y esque
   const aviso = leer("src/components/salud/aviso-sistema.tsx");
   assert.match(aviso, /return <RecordarAvisoSalud slug=\{slug\} visible=\{false\} \/>/);
   assert.match(leer("src/components/salud/aviso-sistema-vista.tsx"), /document\.cookie = cookieAvisoSalud\(slug, !cerrado\)/);
-  assert.match(leer("src/app/diseno.css"), /\.aviso-sistema-lugar \{ align-self: stretch; min-height:/);
-  assert.match(leer("src/app/panel.css"), /\.encabezado-fecha \{[^}]*min-width: 12rem;[^}]*text-align: right;/);
+  assert.match(seccionCss("diseno"), /\.aviso-sistema-lugar \{ align-self: stretch; min-height:/);
+  assert.match(seccionCss("panel"), /\.encabezado-fecha \{[^}]*min-width: 12rem;[^}]*text-align: right;/);
   assert.match(leer("src/app/conversaciones/loading.tsx"), /forma="fichas"/);
   const esq = leer("src/components/ui/esqueleto-pagina.tsx");
   assert.match(esq, /className="cc-filtros"/);
@@ -150,15 +151,15 @@ test("#10 sin salto al cargar: lugar del aviso de salud, fecha reservada y esque
 });
 
 test("extra · una sola escala de capas: los diálogos arriba de las hojas y de los flotantes", () => {
-  const raiz = leer("src/app/diseno.css");
+  const raiz = seccionCss("diseno");
   const n = (v: string) => Number(new RegExp(`--z-${v}: (\\d+);`).exec(raiz)?.[1]);
   assert.ok(n("dialogo") > n("hoja") && n("dialogo") > n("flotante") && n("dialogo") > n("orbe"));
   assert.ok(n("tutorial") > n("dialogo") && n("paleta") > n("tutorial") && n("salto") > n("paleta"));
   for (const p of ["src/components/ui/dialogo-confirmar.tsx", "src/components/campanas/campaign-live-modal.tsx"]) {
     assert.match(leer(p), /z-\[var\(--z-dialogo\)\]/, p);
   }
-  for (const p of ["src/app/panel-premium.css", "src/components/jarvis/jarvis-vivo.css", "src/components/jarvis/jarvis.css", "src/components/ayuda/ayuda.css"]) {
-    assert.doesNotMatch(sinComentarios(leer(p)), /z-index: (40|50|60|61|70|80|85|90);/, `${p} sin números sueltos de capa`);
+  for (const p of ["panel-premium", "src/components/jarvis/jarvis-vivo.css", "src/components/jarvis/jarvis.css", "src/components/ayuda/ayuda.css"]) {
+    assert.doesNotMatch(sinComentarios(p.endsWith(".css") ? leer(p) : seccionCss(p)), /z-index: (40|50|60|61|70|80|85|90);/, `${p} sin números sueltos de capa`);
   }
 });
 
@@ -178,7 +179,7 @@ test("extra · orbe de Jarvis con el color de cada perfil, sin violeta ni cian f
 test("#10 la lista de chats tampoco entra en cascada", () => {
   const chats = sinComentarios(leer("src/app/chats-campanas.css"));
   assert.doesNotMatch(chats, /animation-delay: calc\(var\(--cc-i/);
-  const vivo = sinComentarios(leer("src/app/vivo.css"));
+  const vivo = sinComentarios(seccionCss("vivo"));
   assert.match(vivo, /html\[data-primera\] \.cc-fila \{ animation: vv-fila 170ms/);
   assert.doesNotMatch(vivo, /html \.cc-fila \{ animation: vv-fila/);
 });

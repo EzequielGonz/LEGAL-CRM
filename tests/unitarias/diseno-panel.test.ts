@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { contraste, mezclar } from "@/lib/premium/contraste";
+import { contraste } from "@/lib/premium/contraste";
+import { seccionCss } from "./apoyo-hoja-panel";
 
-const css = readFileSync("src/app/retoque.css", "utf8");
+const css = seccionCss("retoque");
 const panel = ":is(.marco-panel, .sala-perfil, .cl-pagina)";
 function colores(selector: string): Record<string, string> {
   const bloque = css.split(selector + " {")[1]?.split("}")[0];
@@ -16,8 +16,6 @@ const oscuro = { ...claro, ...colores(`html[data-modo="oscuro"] ${panel}`) };
 for (const [modo, c] of Object.entries({ claro, oscuro })) {
   test(`panel ${modo} · contraste del texto, acciones, bordes y foco`, () => {
     const fondos = [c.fondo, c.superficie, c["superficie-2"], c["oro-suave"]];
-    // Peor caso de la deriva nocturna, un punto blanco en su máxima opacidad.
-    if (modo === "oscuro") fondos.push(mezclar("#ffffff", 0.22, c.fondo));
     for (const fondo of fondos) {
       function comprobar(token: string, minimo: number) {
         const relacion = contraste(c[token], fondo);
@@ -31,10 +29,9 @@ for (const [modo, c] of Object.entries({ claro, oscuro })) {
   });
 }
 
-test("panel · la deriva se activa solo si se permite el movimiento", () => {
-  const reglas = css.match(/@keyframes deriva-estelar \{([\s\S]*?)\n\}/)?.[1];
-  assert.ok(reglas);
-  assert.deepEqual([...new Set(Array.from(reglas.matchAll(/([a-z-]+):/g), m => m[1]))].sort(), ["opacity", "transform"]);
-  assert.match(css, /@media \(prefers-reduced-motion: no-preference\)\s*\{\s*html\[data-modo="oscuro"\][^{]+::before\s*\{\s*animation: deriva-estelar (?:[6-9]\d|1[01]\d|120)s /);
-  assert.equal(css.split("animation: deriva-estelar").length - 1, 1);
+test("panel · de noche no hay capa de estrellas ni deriva infinita (20/12, una sola capa)", () => {
+  // Guía única §5 y §9: nada que se mueva solo mientras se lee, ni fondos encimados. De día queda la bruma quieta.
+  assert.doesNotMatch(css, /deriva-estelar/);
+  assert.match(css, /html\[data-modo="oscuro"\] :is\(\.marco-panel, \.sala-perfil, \.cl-pagina\)::before \{ content: none; \}/);
+  assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ""), /cl-pagina\)::before\s*\{[^}]*animation:/);
 });
