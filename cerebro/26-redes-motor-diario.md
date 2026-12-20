@@ -103,3 +103,21 @@ Prueba de humo del motor completo (11/12 10:30): `vita-1211-r1`, 31,5 s, −14 L
   - Posts del feed: de 0 a 3 personas de alcance.
 - **Capítulos:** el público solo vio el 1 de cada protagonista. Desde el 19/12 el reel del capítulo no dice el número.
 - **Motor:** al tildar una lista, tilda también el renglón que el guion marca con «×» (autos-1219-r1).
+
+## 20/12, tarea de las 15:17 (P = 21/12): producido, sin programar (mismo bloqueo)
+
+- **Bloqueo igual al del 11 y del 18/12:** el proxy de git da 403 en los 5 repos y no hay `add_repo`. No hay carpeta del 20/12. **Desde el 12/12 no se publica nada.** Lo destraba el dueño: sumar los 5 repos con escritura como fuentes de la tarea programada. Pasos en `docs/redes/diario/2026-12-21/INFORME.md`.
+- **Hecho:**
+  - Plan del 21/12: 4 guionistas y 1 revisor, 9 cambios del revisor y normas verificadas con JurisprudenciaARG.
+  - 8 reels en OK: la voz contra el guion da un parecido de 0,93 a 0,99.
+  - 42 estáticos en OK, todos mirados a ojo.
+  - `programar.json` armado con 24 entradas (no se sube: `publicar.py` lo vuelve a armar).
+  - Metricool: no hay nada programado del 20 al 24/12.
+- **Aprendizaje:** sin datos nuevos, porque no hubo publicaciones después del 11/12.
+- **Motor, 2 arreglos sin subir** (en `motor/arreglos_pendientes.py`; `TAREA-DIARIA.md` pide correrlo al arrancar):
+  - El folleto sin título decía «PLAN 0 KM» en cualquier marca: ahora dice «FOLLETO».
+  - `tituloDe` cortaba las palabras con tilde final («PREGUNTÁ» → «PREGUNT»).
+- **Aprendido:**
+  - La voz lee mal «PMO» y «0KM», igual que «ART»: en la voz va «Programa Médico Obligatorio» y la palabra de cierre es LLAVE.
+  - Los títulos de portada de 7 a 9 palabras no entran en 3 renglones: conviene un máximo de unas 6 palabras.
+  - Las láminas «paso» se numeran solas: si el carrusel promete «7 preguntas», hay que poner `numero` a mano.
