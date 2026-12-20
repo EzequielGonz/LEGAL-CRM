@@ -10,7 +10,7 @@ import { Pager } from "@/components/ui/pager";
 import { cuandoCorto, enlaceConversacion, iniciales } from "@/lib/cartera";
 import { responsableDeCierre } from "@/lib/inbox/atencion";
 import { conVolver } from "@/lib/navegacion";
-import { TAMANO_PAGINA_CAPTADOS, contarPestanas, listarCaptados, listarInteresados, listarRevision, type FilaCaptado } from "@/lib/captacion/lista";
+import { TAMANO_PAGINA_CAPTADOS, TOPE_REVISION, contarPestanas, listarCaptados, listarInteresados, listarRevision, type FilaCaptado } from "@/lib/captacion/lista";
 import { VISTAS_CAPTADOS, VISTA_CAPTADOS_LABEL, cifraPestana, citaCorta, textoBase, textoMotivoInteres, vistaCaptados, type VistaCaptados } from "@/lib/captacion/lista-reglas";
 import { AVISO_DERIVADO, BotonDeshacer, BotonesRevision, RegionAvisosRevision, TITULO_DECIDIDAS, TITULO_REVISAR } from "@/components/captados/botones-revision";
 import "../contactos.css";
@@ -65,7 +65,12 @@ export default async function Pagina(props: { searchParams: Promise<Record<strin
               <li key={v}>
                 <Link prefetch={false} href={enlace(slug, v)} className="cp-pestana" aria-current={v === vista ? "page" : undefined}>
                   {VISTA_CAPTADOS_LABEL[v]}
-                  {cifraPestana(cifras[v]) ? <span className="cp-pestana__n">{cifraPestana(cifras[v])}</span> : null}
+                  {cifraPestana(cifras[v], v === "revisar" ? TOPE_REVISION : undefined) ? (
+                    <>
+                      {" "}
+                      <span className="cp-pestana__n">{cifraPestana(cifras[v], v === "revisar" ? TOPE_REVISION : undefined)}</span>
+                    </>
+                  ) : null}
                 </Link>
               </li>
             ))}

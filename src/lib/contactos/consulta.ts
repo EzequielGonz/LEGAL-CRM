@@ -276,14 +276,23 @@ export const ACCIONES: Record<AccionContacto, DefAccion> = {
 };
 
 /**
- * Qué se le dice a la persona sobre cómo volver atrás (ola 2, 20/12): solo la derivación se deshace desde la
- * ficha («Deshacer la derivación»). Para el resto no hay reversa en pantalla, así que no se promete: se avisa que
- * queda en el historial y que no se borra nada. Pura.
+ * Qué se le dice a la persona sobre cómo volver atrás (ola 2, 20/12). Solo se promete la reversa que la ficha
+ * tiene de verdad: «Deshacer la derivación» (derivar), «Marcar como derivado» (volver a sin derivar) y
+ * «Levantar detención» (no contactar). Captar y perder no tienen vuelta atrás en pantalla: se avisa que queda en
+ * el historial y que no se borra nada. Pura.
  */
 export function avisoReversa(accion: AccionContacto): string {
-  return accion === "derivar"
-    ? "Podés deshacerlo desde la ficha, con «Deshacer la derivación»."
-    : "Queda en el historial y no se borra nada. Para volver atrás, avisá a quien mantiene el sistema.";
+  switch (accion) {
+    case "derivar":
+      return "Podés deshacerlo desde la ficha, con «Deshacer la derivación».";
+    case "no_derivar":
+      return "Podés volver a marcarlo desde la ficha, con «Marcar como derivado».";
+    case "no_contactar":
+      return "Podés levantarlo desde la ficha, con «Levantar detención».";
+    case "captar":
+    case "perder":
+      return "Queda en el historial y no se borra nada. Para volver atrás, avisá a quien mantiene el sistema.";
+  }
 }
 
 export interface EstadoPersona {

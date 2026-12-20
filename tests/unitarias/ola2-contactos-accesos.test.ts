@@ -4,9 +4,11 @@ import { avisoReversa } from "../../src/lib/contactos/consulta";
 import { cifraPestana } from "../../src/lib/captacion/lista-reglas";
 import { diaPrimeraPasada } from "../../src/lib/agenda-vista";
 
-test("avisoReversa: solo la derivación promete deshacerse desde la ficha", () => {
+test("avisoReversa: promete la ficha solo donde la ficha tiene el botón que vuelve atrás", () => {
   assert.match(avisoReversa("derivar"), /Deshacer la derivación/);
-  for (const a of ["captar", "perder", "no_contactar", "no_derivar"] as const) {
+  assert.match(avisoReversa("no_derivar"), /Marcar como derivado/);
+  assert.match(avisoReversa("no_contactar"), /Levantar detención/);
+  for (const a of ["captar", "perder"] as const) {
     assert.doesNotMatch(avisoReversa(a), /desde la ficha/);
     assert.match(avisoReversa(a), /historial/);
   }
@@ -19,6 +21,8 @@ test("cifraPestana: formatea y no inventa ceros", () => {
   assert.equal(cifraPestana(undefined), null);
   assert.equal(cifraPestana(Number.NaN), null);
   assert.equal(cifraPestana(-3), null);
+  assert.equal(cifraPestana(199, 200), "199");
+  assert.equal(cifraPestana(200, 200), "200+");
 });
 
 test("diaPrimeraPasada: la cita abierta más vieja que ya terminó, en hora argentina", () => {

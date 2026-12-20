@@ -236,10 +236,11 @@ export async function contarPestanas(rubroId: string): Promise<Record<"captados"
     }
   };
   const [captados, interesados, revision] = await Promise.all([
-    contar((s.from("opportunities") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("capture_state", "captado")),
+    // Mismo cruce con contacts que las listas (contacts!inner), para que la cifra y la lista coincidan.
+    contar((s.from("opportunities") as any).select("id, contacts!inner(id)", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("capture_state", "captado")),
     contar(
       (s.from("opportunities") as any)
-        .select("id", { count: "exact", head: true })
+        .select("id, contacts!inner(id)", { count: "exact", head: true })
         .eq("rubro_id", rubroId)
         .eq("interest_state", "interesado")
         .neq("capture_state", "captado")
