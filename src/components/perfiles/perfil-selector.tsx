@@ -337,8 +337,8 @@ export function PerfilSelector({ perfiles: initial, marcas: marcasIniciales, mod
                       <LogoPerfil slug={slug} src={m.logo} alt="" tamano="lg" />
                     </span>
                     <span className="min-w-0">
-                      <span className="block truncate text-base font-semibold text-[var(--e-texto,theme(colors.slate.950))]">{m.nombre}</span>
-                      <span className="block truncate text-xs text-[var(--e-texto-3,theme(colors.slate.600))]">{p.name}</span>
+                      <span title={m.nombre} className="block truncate text-base font-semibold text-[var(--e-texto,theme(colors.slate.950))]">{m.nombre}</span>
+                      <span title={p.name} className="block truncate text-xs text-[var(--e-texto-3,theme(colors.slate.600))]">{p.name}</span>
                     </span>
                   </Link>
                   <div className="flex shrink-0 items-center">

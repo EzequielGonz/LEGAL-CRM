@@ -95,7 +95,7 @@ function Row({ label, value, href }: { label: string; value: number; href?: stri
       <p className="border-b border-slate-50 last:border-0">
         <Link prefetch={false} href={href} className="flex justify-between rounded py-1 hover:bg-slate-50" aria-label={`${label}: ${value}. Ver la lista`}>
           <span className="text-slate-600 underline-offset-2 hover:underline">{label}</span>
-          <span className="font-medium text-slate-800">{value.toLocaleString("es-AR")}</span>
+          <span className="font-medium tabular-nums text-slate-800">{value.toLocaleString("es-AR")}</span>
         </Link>
       </p>
     );
@@ -103,7 +103,7 @@ function Row({ label, value, href }: { label: string; value: number; href?: stri
   return (
     <p className="flex justify-between border-b border-slate-50 py-1 last:border-0">
       <span className="text-slate-500">{label}</span>
-      <span className="font-medium text-slate-900">{formatCount(value)}</span>
+      <span className="font-medium tabular-nums text-slate-900">{formatCount(value)}</span>
     </p>
   );
 }

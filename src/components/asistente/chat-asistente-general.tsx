@@ -520,7 +520,7 @@ export function ChatAsistenteGeneral({
                   <h2 id={`${ids}-titulo`} className={jv ? "jv-nombre" : "text-sm font-semibold text-slate-950"}>
                     {titulo}
                   </h2>
-                  <p className={jv ? "jv-sub" : "truncate text-xs text-slate-600"}>{bajada}</p>
+                  <p title={jv ? undefined : bajada} className={jv ? "jv-sub" : "truncate text-xs text-slate-600"}>{bajada}</p>
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-1">
@@ -681,7 +681,7 @@ export function ChatAsistenteGeneral({
                           PDF
                         </span>
                       )}
-                      <span className="max-w-[10rem] truncate">{a.nombre}</span>
+                      <span title={a.nombre} className="max-w-[10rem] truncate">{a.nombre}</span>
                       <button type="button" onClick={() => setAdjuntos((x) => x.filter((_, j) => j !== k))} className="tactil grid place-items-center rounded-lg text-slate-600 hover:bg-slate-100" aria-label={`Quitar ${a.nombre}`}>
                         <Icono nombre="cerrar" className="h-4 w-4" />
                       </button>

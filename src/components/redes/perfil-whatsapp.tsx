@@ -82,12 +82,12 @@ function FormLinea({ perfil, linea }: { perfil: string; linea: LineaPerfil }) {
         <label className="block text-sm sm:col-span-2">
           <span className="font-medium text-slate-800">Info (frase corta)</span>
           <input value={datos.about} maxLength={139} onChange={(e) => set("about", e.target.value)} className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-          <span className="mt-1 block text-right text-xs text-slate-500">{datos.about.length}/139</span>
+          <span className="mt-1 block text-right text-xs tabular-nums text-slate-500">{datos.about.length}/139</span>
         </label>
         <label className="block text-sm sm:col-span-2">
           <span className="font-medium text-slate-800">Descripción</span>
           <textarea value={datos.description} maxLength={512} rows={4} onChange={(e) => set("description", e.target.value)} className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-          <span className="mt-1 block text-right text-xs text-slate-500">{datos.description.length}/512</span>
+          <span className="mt-1 block text-right text-xs tabular-nums text-slate-500">{datos.description.length}/512</span>
         </label>
         <label className="block text-sm">
           <span className="font-medium text-slate-800">Mail</span>

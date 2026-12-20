@@ -11,7 +11,7 @@
 .paleta:focus { outline: none; }
 .paleta-campo { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid #262b34; }
 .paleta-lupa { width: 18px; height: 18px; color: #a9b0bc; flex: none; }
-.paleta-input { flex: 1; min-width: 0; background: transparent; border: 0; color: inherit; font-size: 15px; padding: 6px 0; }
+.paleta-input { flex: 1; min-width: 0; background: transparent; border: 0; color: inherit; font-size: 16px; padding: 6px 0; }
 .paleta-input::placeholder { color: #8d95a3; }
 .paleta-input:focus { outline: none; }
 .paleta-campo:focus-within { box-shadow: inset 0 -2px 0 #c9a45c; }
@@ -24,7 +24,7 @@
 .paleta-opcion[aria-selected="true"] { background: #222833; border-left-color: #c9a45c; }
 .paleta-opcion-titulo { font-size: 14px; font-weight: 500; color: #f1f3f6; }
 .paleta-opcion-detalle { font-size: 12px; color: #a9b0bc; }
-.paleta-vacio { padding: 14px 16px; margin: 0; font-size: 13px; color: #c3c8d1; }
+.paleta-vacio { padding: 14px 16px; margin: 0; font-size: 14px; color: #c3c8d1; }
 .paleta-pie { margin: 0; padding: 8px 14px; font-size: 12px; color: #a9b0bc; border-top: 1px solid #222731; }
 
 /* Interruptor del modo tutorial (en el pie del menú y en «Más»). */
@@ -59,12 +59,12 @@
 .tutorial-tarjeta { position: fixed; z-index: calc(var(--z-tutorial, 80) + 5); width: 340px; max-width: calc(100vw - 24px); padding: 14px 16px; border-radius: 12px; background: #14171d; color: #e8eaee; border: 1px solid #3a404c; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55); }
 .tutorial-tarjeta[data-centrada="1"] { left: 50%; bottom: 24px; transform: translateX(-50%); }
 .tutorial-progreso { margin: 0 0 4px; font: 600 12px/1.3 var(--font-mono, monospace); letter-spacing: 0.04em; color: #c9a45c; }
-.tutorial-titulo { margin: 0 0 6px; font-size: 15px; font-weight: 600; color: #f6f7f9; }
+.tutorial-titulo { margin: 0 0 6px; font-size: 16px; font-weight: 600; color: #f6f7f9; }
 .tutorial-titulo:focus { outline: none; }
-.tutorial-texto { margin: 0 0 12px; font-size: 13px; line-height: 1.45; color: #d3d7de; }
+.tutorial-texto { margin: 0 0 12px; font-size: 14px; line-height: 1.45; color: #d3d7de; }
 .tutorial-botones { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .tutorial-espacio { flex: 1; }
-.tutorial-boton { padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; background: #222833; color: #f1f3f6; border: 1px solid #3a404c; }
+.tutorial-boton { padding: 6px 12px; border-radius: 8px; font-size: 14px; font-weight: 600; background: #222833; color: #f1f3f6; border: 1px solid #3a404c; }
 .tutorial-boton--principal { background: #8a6a2c; border-color: #c9a45c; color: #fff; }
 .tutorial-saltar { padding: 6px 6px; font-size: 12px; color: #c3c8d1; text-decoration: underline; text-underline-offset: 2px; background: none; border: 0; }
 
@@ -103,7 +103,7 @@ html[data-modo="claro"] :is(.paleta-cerrar, .ayuda-flotante-boton, .tutorial-bot
 .paleta-cerrar-texto { display: none; }
 @media (pointer: coarse) {
   /* 19/12 (diseño verificado #4): 44 px de alto para el dedo, como el resto de los controles táctiles. */
-  .paleta-cerrar { font: 600 13px/1 var(--font-sans, system-ui, sans-serif); padding: 8px 12px; min-height: 44px; min-width: 44px; }
+  .paleta-cerrar { font: 600 14px/1 var(--font-sans, system-ui, sans-serif); padding: 8px 12px; min-height: 44px; min-width: 44px; }
   .paleta-cerrar-tecla { display: none; }
   .paleta-cerrar-texto { display: inline; }
   .paleta-pie-teclas { display: none; }
@@ -112,7 +112,7 @@ html[data-modo="claro"] :is(.paleta-cerrar, .ayuda-flotante-boton, .tutorial-bot
 /* Diálogo «?» (19/12, guía §5): la tabla de atajos, en el mismo marco que la búsqueda. */
 .atajos { width: min(520px, 100%); overflow-y: auto; }
 .atajos-cabeza { justify-content: space-between; }
-.atajos-titulo { margin: 0; font-size: 15px; font-weight: 600; color: #f6f7f9; }
+.atajos-titulo { margin: 0; font-size: 16px; font-weight: 600; color: #f6f7f9; }
 .atajos-tabla { width: 100%; border-collapse: collapse; font-size: 14px; }
 .atajos-tabla tr + tr { border-top: 1px solid #222731; }
 .atajos-tabla th, .atajos-tabla td { padding: 10px 14px; text-align: left; vertical-align: middle; }

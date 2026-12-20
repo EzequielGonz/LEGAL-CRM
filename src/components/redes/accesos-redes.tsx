@@ -102,7 +102,7 @@ export function AccesosRedes({ perfil, inicial }: { perfil: string; inicial: Ite
                       )}
                     </div>
                   )}
-                  {i.url && !i.fija && editando !== i.clave ? <p className="mt-2 truncate text-sm text-slate-500">{i.url.replace(/^https:\/\/(www\.)?/, "")}</p> : null}
+                  {i.url && !i.fija && editando !== i.clave ? <p title={i.url} className="mt-2 truncate text-sm text-slate-500">{i.url.replace(/^https:\/\/(www\.)?/, "")}</p> : null}
                   {aviso?.clave === i.clave ? (
                     <p role="status" className={`mt-2 text-sm ${aviso.ok ? "text-emerald-700" : "text-red-700"}`}>
                       {aviso.texto}

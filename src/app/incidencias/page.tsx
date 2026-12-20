@@ -405,7 +405,7 @@ async function Retenidos({ searchParams, page, slug }: { searchParams: { estado?
                     {QUARANTINE_REASON_LABEL[q.reason] ?? q.reason}
                     <span className="ml-2 text-xs font-normal uppercase text-slate-400">{q.source}</span>
                   </p>
-                  <p className="mt-0.5 truncate text-sm text-slate-600">
+                  <p title={`${s.remitente ? `${s.remitente}: ` : ""}${s.texto ?? "(sin texto)"}`} className="mt-0.5 truncate text-sm text-slate-600">
                     {s.remitente ? `${s.remitente}: ` : ""}
                     {s.texto ?? "(sin texto)"}
                     {s.cantidad > 1 ? ` (+${s.cantidad - 1})` : ""}

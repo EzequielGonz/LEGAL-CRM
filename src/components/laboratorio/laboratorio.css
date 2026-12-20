@@ -132,6 +132,6 @@ a.lab-boton, a.lab-boton-sec { text-decoration: none; }
 .lab-guia { display: grid; gap: 0.6rem; margin: 0; padding: 0; list-style: none; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
 .lab-guia-paso { display: flex; gap: 0.75rem; align-items: flex-start; min-height: 44px; padding: 0.75rem; border-radius: 0.75rem; border: 1px solid var(--lab-borde); background: var(--lab-fondo-2); color: var(--lab-t1); text-decoration: none; }
 .lab-guia-paso:hover { border-color: var(--lab-acento); }
-.lab-guia-n { display: inline-grid; place-items: center; flex: none; width: 1.75rem; height: 1.75rem; border-radius: 9999px; background: var(--lab-acento); color: #0b0d12; font-weight: 700; }
+.lab-guia-n { display: inline-grid; place-items: center; flex: none; width: 1.75rem; height: 1.75rem; border-radius: 9999px; background: var(--lab-acento); color: #0b0d12; font-weight: 600; }
 .lab-boton:focus-visible, .lab-boton-sec:focus-visible, .lab-boton-peligro:focus-visible, .lab-chip:focus-visible, .lab-pestana:focus-visible, .lab-guia-paso:focus-visible,
 .lab-campo:focus-visible, .lab-area:focus-visible, .lab-select:focus-visible, .lab-casilla input:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; box-shadow: 0 0 0 5px #3b4fd8; }

@@ -67,12 +67,12 @@ export default async function EsperanRespuestaPage(props: { searchParams: Promis
                     </span>
                     <div className="min-w-[55%] flex-1 sm:min-w-0">
                       <p className="flex flex-wrap items-center gap-x-2 text-sm font-semibold text-slate-950">
-                        <span className="truncate">{p.nombre ?? "Sin nombre"}</span>
+                        <span title={p.nombre ?? "Sin nombre"} className="truncate">{p.nombre ?? "Sin nombre"}</span>
                         <span className="rounded-full bg-slate-100 px-2 py-0.5 text-sm font-medium text-slate-700">{etiquetaDeEspera(p)}</span>
                         {/* 11/12 (QA B1): nadie le contestó nada (por ejemplo, el bot sin crédito): va arriba. */}
                         {p.sinRespuesta ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-sm font-semibold text-amber-900">Sin respuesta</span> : null}
                       </p>
-                      <p className="mt-0.5 text-sm text-slate-600 sm:truncate">
+                      <p title={p.texto ?? undefined} className="mt-0.5 text-sm text-slate-600 sm:truncate">
                         {p.desde ? `Espera desde ${cuandoCorto(p.desde)}` : ""}
                         {p.texto ? `${p.desde ? " · " : ""}${p.texto}` : ""}
                       </p>
