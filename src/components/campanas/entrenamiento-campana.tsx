@@ -28,12 +28,21 @@ export function EntrenamientoCampana({
   async function enviar(cuerpo: Record<string, unknown>, cual: ResultadoSemana | "activar") {
     setGuardando(cual);
     setMsg(null);
-    const res = await fetch(`/api/campaigns/${campaignId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...cuerpo, perfil }),
-    });
-    const data = await res.json().catch(() => ({}));
+    let res: Response;
+    let data: { error?: string } = {};
+    try {
+      res = await fetch(`/api/campaigns/${campaignId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...cuerpo, perfil }),
+      });
+      data = await res.json().catch(() => ({}));
+    } catch {
+      // Sin red: se vuelven a habilitar los botones y se avisa (antes quedaban apagados para siempre).
+      setGuardando(null);
+      setMsg({ ok: false, text: "No se pudo guardar. Probá de nuevo." });
+      return;
+    }
     setGuardando(null);
     if (!res.ok) {
       setMsg({ ok: false, text: data.error ?? "No se pudo guardar. Probá de nuevo." });

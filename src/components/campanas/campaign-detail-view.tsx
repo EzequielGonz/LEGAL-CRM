@@ -274,7 +274,7 @@ export async function CampaignDetailView({
             href={f.key === "todos" ? detailPath : `${detailPath}?estado=${f.key}`}
             aria-current={filter.key === f.key ? "page" : undefined}
             className={clsx(
-              "rounded-full border px-3 py-1 text-xs font-medium",
+              "inline-flex min-h-[44px] items-center rounded-full border px-3 py-1 text-xs font-medium",
               filter.key === f.key ? "border-[var(--e-aro-fuerte)] bg-[var(--e-oro)] font-semibold text-[var(--e-tinta-oro)]" : "border-[var(--e-borde)] bg-[var(--e-superficie)] text-[var(--e-texto-2)] hover:border-[var(--e-oro-texto)]"
             )}
           >
@@ -308,7 +308,7 @@ export async function CampaignDetailView({
                   ) : null}
                   {r.status === "pendiente" && r.error ? (
                     <span className="block text-xs text-[var(--e-texto-2)]">
-                      {explicarError(r.error).codigo !== null ? <><strong className="font-semibold">{lineaError(r.error)}.</strong> {explicarError(r.error).queHacer}</> : String(r.error).slice(0, 200)}
+                      {explicarError(r.error).codigo !== null ? <><strong className="font-semibold">{lineaError(r.error)}.</strong> {explicarError(r.error).queHacer}</> : <>No se pudo enviar todavía y queda en la cola para reintentar solo. Si sigue pendiente, revisá la línea y la plantilla de la campaña.</>}
                     </span>
                   ) : null}
                   {r.status === "revisar" ? (

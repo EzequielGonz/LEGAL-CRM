@@ -50,7 +50,7 @@ export function CampaignMetricsPanel({
 }) {
   const filtro = (k: string) => (baseFiltro ? `${baseFiltro}${k === "todos" ? "" : `?estado=${k}`}#destinatarios` : undefined);
   if (!m) {
-    return <p className="rounded-xl border border-dashed border-[var(--e-borde)] p-4 text-sm text-[var(--e-texto-2)]">No se pudieron calcular las cifras de la campaña.</p>;
+    return <p className="rounded-xl border border-dashed border-[var(--e-borde)] p-4 text-sm text-[var(--e-texto-2)]">No se pudieron calcular las cifras de la campaña. Recargá la página; si sigue igual, volvé más tarde.</p>;
   }
   // 20/10: «Respondieron» cuenta personas (no mensajes) y abre la lista de quienes respondieron.
   const tiles: { corto: string; largo: string; valor: number; tono: Tono; href?: string }[] = [

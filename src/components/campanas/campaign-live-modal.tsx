@@ -285,8 +285,21 @@ export function CampaignLiveModal({
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
           {!s && !errored && <p className="py-8 text-center text-sm text-[var(--e-texto-3)]">Cargando...</p>}
           {errored && !s && (
-            <p className="py-8 text-center text-sm text-[var(--e-error)]">
-              No se pudo cargar el estado de la campaña.
+            <div role="alert" className="py-8 text-center text-sm text-[var(--e-error)]">
+              <p>No se pudo cargar el estado de la campaña. Tocá «Reintentar» o ↻ arriba.</p>
+              <button
+                type="button"
+                onClick={() => fetchSnapshotRef.current()}
+                className="mt-3 min-h-[44px] rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie)] px-4 py-2 text-sm font-medium text-[var(--e-texto)]"
+              >
+                Reintentar
+              </button>
+            </div>
+          )}
+          {errored && s && (
+            <p role="alert" className="mb-3 rounded-lg border border-[var(--e-aviso)] bg-[var(--e-superficie)] px-3 py-2 text-xs text-[var(--e-texto)]">
+              No se pudo actualizar: los datos son de las{" "}
+              {lastUpdatedAt ? lastUpdatedAt.toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23", hour: "2-digit", minute: "2-digit" }) : "últimas consultas"}. Tocá ↻ arriba para reintentar.
             </p>
           )}
 
