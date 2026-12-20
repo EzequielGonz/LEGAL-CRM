@@ -702,7 +702,13 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
   if (finalText && !escalated) {
     const estado = await estadoAntesDeResponder(supabase, conversationId, inicioTurno, ultimoEntranteVisto);
     if (estado !== "sale") {
-      await registrar("bloqueado", { error: MOTIVO_NO_SALE[estado] });
+      if (estado === "sin_lectura") {
+        // La respuesta quedó sin salir por una falla pasajera, no por una decisión: se registra como falla
+        // reintentable (con la marca) para que el rescate lo vuelva a intentar una vez y no quede sin respuesta.
+        await registrar("error", { error: `${MARCA_FALLA_MODELO}: ${MOTIVO_NO_SALE.sin_lectura}` });
+      } else {
+        await registrar("bloqueado", { error: MOTIVO_NO_SALE[estado] });
+      }
       return;
     }
   }

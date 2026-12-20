@@ -542,6 +542,16 @@ export async function correrTurno(origen: OrigenTurno, ahora: Date = new Date(),
         // 19/12: un tropiezo de la base antes de gastar nada no traba la tarea (una trabada no se reintenta
         // sola): queda como estaba y la retoma el próximo turno o la recuperación de colgadas.
         if (e instanceof FallaDeBase && gastoTarea.geminiUsd === 0 && gastoTarea.claudeUsd === 0) {
+          // La Bandeja ya pudo quedar «en curso» por `adoptar`: se devuelve para que el próximo turno la pueda
+          // adoptar de nuevo (si no, la empresa la vería «tomada por otro» y la archivaría). Si esto también
+          // falla, solo se registra: recuperarColgadas la suelta cuando la tarea se corte.
+          if (t.fuente === "oficina" && t.bandeja_id) {
+            try {
+              await soltarAdoptada(t.bandeja_id, "La empresa la soltó: falló la base antes de empezar.");
+            } catch (e2) {
+              console.error("[oficina/empresa] soltar tarea adoptada:", (e2 as Error)?.message ?? String(e2));
+            }
+          }
           r = { geminiUsd: 0, claudeUsd: 0, entregada: false };
         } else {
           await trabar(t, `Falló: ${msg}`.slice(0, 600), ctx.turnoId);

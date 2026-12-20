@@ -24,6 +24,9 @@ export async function DELETE(request: Request, props: { params: Promise<{ id: st
   const p = leida.data;
   if (!p) return NextResponse.json({ error: "No existe." }, { status: 404 });
   if (["publicada", "publicando", "cancelada"].includes(p.estado)) return NextResponse.json({ error: "Esta pieza ya no se puede cancelar." }, { status: 409 });
+  // «incierta»: Metricool ya pudo haberla programado y su id solo quedó en el motivo (sin proveedor_id no se
+  // puede borrar allá). Cancelarla pisaría ese motivo y la publicación saldría igual, liberando cupo y horario.
+  if (p.estado === "incierta") return NextResponse.json({ error: "Esta pieza quedó en estado incierto: revisala en Metricool (borrala allá si hace falta) antes de cancelar." }, { status: 409 });
   let enMetricool: boolean | null = null;
   if (p.proveedor === "metricool" && p.proveedor_id) {
     const pol = await politica(p.rubro_id, p.canal);

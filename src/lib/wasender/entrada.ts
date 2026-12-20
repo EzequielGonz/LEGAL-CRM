@@ -469,7 +469,16 @@ export async function procesarWebhook(
 ): Promise<ResultadoWebhook> {
   const supabase = deps.supabase ?? createAdminClient();
   const evento = typeof entrada.payload?.event === "string" ? entrada.payload.event : null;
-  const linea = /^[0-9a-f-]{36}$/i.test(entrada.lineaId) ? await lineaInterna(entrada.lineaId, supabase) : null;
+  let linea: any = null;
+  if (/^[0-9a-f-]{36}$/i.test(entrada.lineaId)) {
+    try {
+      linea = await lineaInterna(entrada.lineaId, supabase);
+    } catch (err) {
+      // 20/12: si la base falla al leer la línea, no se pierde el mensaje: la ruta responde 5xx para que Wasender reintente.
+      if (err instanceof FallaDeBase) return { ok: false, motivo: "base_no_disponible", resultados: [], reintentar: true };
+      throw err;
+    }
+  }
   if (!linea) {
     // 11/12 (auditoría B, C5): sin línea ni firma lo puede mandar cualquiera: se guarda recortado.
     await registrarSinFirma(supabase, { linea_id: null, evento, detalle: "Llegó para una línea que no existe.", payload: entrada.payload });

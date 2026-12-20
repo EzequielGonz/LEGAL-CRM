@@ -104,6 +104,8 @@ async function sentidoDeRubro(rubro: Slug, encendida: boolean, ahora: Date, fall
   const nombre = nombreRubro(rubro);
   const opps = () => db().from("opportunities").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId);
 
+  // Si falla la lectura de envíos/bajas, no se arma `hoy`: guardar ceros inventados pisaría la historia real de la línea.
+  let enviosIlegibles = false;
   const [frios, sinContactar, chats, fallasBot, plantillasHoy, publicacionesHoy, campanas, lineas, envios, candidata, redes, usadoHoy] = await Promise.all([
     contar(
       opps()
@@ -138,6 +140,7 @@ async function sentidoDeRubro(rubro: Slug, encendida: boolean, ahora: Date, fall
     }),
     enviosDeLaEmpresa(rubro, ahora).catch(() => {
       fallas.push(`envíos de la empresa en ${nombre}`);
+      enviosIlegibles = true;
       return new Map<string, { hoy: ConteoEnvios; recientes: ConteoEnvios }>();
     }),
     leerCandidataBot(rubro, ahora).catch(() => {
@@ -187,7 +190,7 @@ async function sentidoDeRubro(rubro: Slug, encendida: boolean, ahora: Date, fall
       versionBotCandidata: candidata ? { etiqueta: `v${candidata.version}`, ganoEvaluacion: candidata.ganoEvaluacion, version: candidata.version } : null,
       redes,
     },
-    hoy: estados.map((e) => ({ linea: e.linea, hoy: envios.get(e.linea.lineaId)?.hoy ?? { enviados: 0, con131049: 0, bajas: 0 } })),
+    hoy: enviosIlegibles ? [] : estados.map((e) => ({ linea: e.linea, hoy: envios.get(e.linea.lineaId)?.hoy ?? { enviados: 0, con131049: 0, bajas: 0 } })),
   };
 }
 

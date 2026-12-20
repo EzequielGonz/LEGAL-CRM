@@ -368,7 +368,8 @@ test("agente: la respuesta solo se envía si estadoAntesDeResponder dio «sale»
   const corte = fuente.indexOf('if (estado !== "sale")');
   const envio = fuente.indexOf('origin: "respuesta_entrante"', corte);
   assert.ok(corte > 0 && envio > corte, "el corte por estado va antes del envío");
-  assert.match(fuente.slice(corte, corte + 200), /return;/);
+  // Entre el corte y el envío tiene que haber un return (el bloque ahora distingue «sin_lectura» del resto).
+  assert.match(fuente.slice(corte, envio), /return;/);
 
   // pauseWithFinalAck no es exportada: se comprueba que sus dos updates pasan por exigir.
   const pausa = fuente.slice(fuente.indexOf("async function pauseWithFinalAck"), fuente.indexOf("function rubroDelAgente"));
