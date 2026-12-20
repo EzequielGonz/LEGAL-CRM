@@ -69,7 +69,7 @@ export function TableroPerfiles({ nombres }: { nombres: Record<string, string>; 
 
   return (
     <section aria-labelledby={idT} className="space-y-3">
-      <h2 id={idT} className="text-xl font-semibold">Los bots de cada perfil</h2>
+      <h2 id={idT} className="text-lg font-semibold">Los bots de cada perfil</h2>
       <p className="lab-t2 text-sm">Cifras reales de los últimos 7 días. Tocá un perfil para entrar a su laboratorio: cada uno ve y cambia solo lo suyo.</p>
       <div className="lab-tablero">
         {SLUGS_PERFIL.map((p) => {
@@ -107,7 +107,7 @@ export function PruebaEnUnToque({ perfil, nombre, alProbar }: { perfil: SlugPerf
   const idT = useId();
   return (
     <section aria-labelledby={idT} className="lab-tarjeta lab-entra">
-      <h2 id={idT} className="text-xl font-semibold">Probar en un toque · {nombre}</h2>
+      <h2 id={idT} className="text-lg font-semibold">Probar en un toque · {nombre}</h2>
       <p className="lab-t2 mt-1 max-w-2xl text-sm">Tocá un mensaje de ejemplo y se carga en el simulador de más abajo. Es una prueba: no se envía nada a nadie.</p>
       <div className="lab-chips mt-3">
         {EJEMPLOS_POR_RUBRO[perfil].map((t) => (
@@ -136,7 +136,7 @@ export function CalidadDelRol({ perfil, nombre, roles }: { perfil: SlugPerfil; n
   return (
     <section aria-labelledby={idT} className="lab-tarjeta lab-entra">
       {/* 4/12 · auditoría: esta revisión lee solo el texto del rol. Marcaba como «incompletos» roles en uso cuyo saludo y límites están en la base general y la ficha. */}
-      <h2 id={idT} className="text-xl font-semibold">Qué dice el texto del rol · {nombre}</h2>
+      <h2 id={idT} className="text-lg font-semibold">Qué dice el texto del rol · {nombre}</h2>
       {!rol || !rev ? (
         <p className="lab-sub mt-3 text-sm">Todavía no hay roles para {nombre}. Cuando crees uno, acá vas a ver qué le falta.</p>
       ) : (

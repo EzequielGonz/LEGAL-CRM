@@ -71,12 +71,12 @@ export function NavegacionAjustes({ grupos: _grupos }: { grupos: GrupoNav[] }) {
             value={q}
             onChange={(e) => filtrar(e.target.value)}
             placeholder="Buscar un ajuste (por ejemplo: horario, PIN, plantillas)"
-            className="tactil w-full rounded-xl border border-slate-200 bg-white px-4 shadow-sm"
+            className="tactil w-full rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] px-4 [box-shadow:var(--e-sombra)]"
           />
         </label>
         {q && <Boton variante="secundario" tamano="sm" onClick={() => { filtrar(""); campo.current?.focus(); }}>Limpiar</Boton>}
       </div>
-      <p role="status" aria-live="polite" className={aviso ? "text-sm text-slate-700" : "sr-only"}>
+      <p role="status" aria-live="polite" className={aviso ? "text-sm text-[var(--e-texto-2)]" : "sr-only"}>
         {aviso}
       </p>
     </div>

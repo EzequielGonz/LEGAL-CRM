@@ -117,14 +117,14 @@ export function GruposAjustesGenerales({ d, hrefRetenidos }: { d: DatosAjustesGe
         </SeccionAjustes>
         <SeccionAjustes id="cuarentena" titulo="Mensajes retenidos por seguridad" alcance="general" palabras="meta webhooks firma cuarentena">
           {d.retenidos > 0 ? (
-            <p className="text-sm text-amber-900">
+            <p className="text-sm text-[var(--e-texto)]">
               Hay {cantidad(d.retenidos, "evento")} de Meta {d.retenidos === 1 ? "retenido" : "retenidos"} sin revisar.{" "}
               <Link prefetch={false} href={hrefRetenidos} className="font-semibold underline">
                 Revisarlos
               </Link>
             </p>
           ) : (
-            <p className="text-sm text-slate-700">No hay eventos de Meta retenidos sin revisar.</p>
+            <p className="text-sm text-[var(--e-texto-2)]">No hay eventos de Meta retenidos sin revisar.</p>
           )}
         </SeccionAjustes>
       </GrupoAjustes>

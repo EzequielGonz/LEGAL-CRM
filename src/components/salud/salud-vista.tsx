@@ -11,9 +11,9 @@ import { cantidad } from "@/lib/textos/pantalla";
 import { Boton, Clasico, Medidor, Tarjeta as Tarjeta2, VerMas } from "@/components/premium";
 
 const ESTILO: Record<ItemSalud["estado"], { caja: string; punto: string; texto: string; borde: string }> = {
-  rojo: { caja: "border-red-300 bg-red-50", punto: "bg-red-600", texto: "Frena la operación", borde: "border-l-red-600" },
-  amarillo: { caja: "border-amber-300 bg-amber-50", punto: "bg-amber-500", texto: "Para revisar", borde: "border-l-amber-500" },
-  verde: { caja: "border-emerald-200 bg-white", punto: "bg-emerald-600", texto: "En orden", borde: "border-l-emerald-600" },
+  rojo: { caja: "border-[var(--e-error)] bg-[var(--e-superficie)]", punto: "bg-[var(--e-error)]", texto: "Frena la operación", borde: "border-l-[var(--e-error)]" },
+  amarillo: { caja: "border-[var(--e-aviso)] bg-[var(--e-superficie)]", punto: "bg-[var(--e-aviso)]", texto: "Para revisar", borde: "border-l-[var(--e-aviso)]" },
+  verde: { caja: "border-[var(--e-borde)] bg-[var(--e-superficie)]", punto: "bg-[var(--e-ok)]", texto: "En orden", borde: "border-l-[var(--e-ok)]" },
 };
 
 /** 17/11: los controles de Wasender van en su propio bloque, separados de Meta. */
@@ -37,19 +37,19 @@ export function SaludVista({ slug, base, wasender, fallas }: { slug: SlugPerfil;
     const l = lecturaSimple(i);
     return (
       <li className="pc-falla" data-estado={i.estado === "rojo" ? "mal" : "aviso"}>
-        <p className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600">
+        <p className="flex flex-wrap items-center gap-2 text-xs font-medium text-[var(--e-texto-2)]">
           <Luz estado={i.estado === "rojo" ? "mal" : "aviso"} late={i.estado === "rojo"} />
           {ESTILO[i.estado].texto} · {esDeWasender(i) ? "WhatsApp por QR (Wasender)" : "Sistema y WhatsApp oficial (Meta)"}
         </p>
         <p className="pc-falla__que">{l.que}</p>
         <div className="pc-falla__fila">
           {l.accion && l.href ? (
-            <Boton href={l.href} variante="primario">
+            <Boton href={l.href} variante={i.estado === "rojo" ? "primario" : undefined}>
               {l.accion}
             </Boton>
           ) : null}
           {l.quien === "tecnico" ? <span className="pc-nota">Lo resuelve quien administra el sistema.</span> : null}
-          <EnlaceAvanzado href={`#salud-${i.clave}`} className="tactil inline-flex items-center px-1 text-sm font-medium text-slate-700 underline underline-offset-2">
+          <EnlaceAvanzado href={`#salud-${i.clave}`} className="tactil inline-flex items-center rounded-lg px-1 text-sm font-medium text-[var(--e-oro-texto)] underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
             Ver detalle técnico
           </EnlaceAvanzado>
         </div>
@@ -77,7 +77,7 @@ export function SaludVista({ slug, base, wasender, fallas }: { slug: SlugPerfil;
           <Tarjeta2 rubro={slug} relieve aparecer={1} como="section">
             <div className="pc-medidor-celda">
               {total === 0 ? (
-                <span role="img" aria-label="Servicios en orden: sin dato" style={{ minHeight: 120, display: "grid", placeItems: "center", fontSize: 36, color: "var(--d-texto-3)" }}>
+                <span role="img" aria-label="Servicios en orden: sin dato" className="grid min-h-[120px] place-items-center text-lg text-[var(--e-texto-3)]">
                   —
                 </span>
               ) : (
@@ -100,13 +100,13 @@ export function SaludVista({ slug, base, wasender, fallas }: { slug: SlugPerfil;
               <ul className="pc-lista" aria-label="Fallas de las últimas 24 horas">
                 {fallas.slice(0, 3).map((f) => (
                   <li key={f.clave} className="pc-falla" data-estado="aviso">
-                    <p className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600">
+                    <p className="flex flex-wrap items-center gap-2 text-xs font-medium text-[var(--e-texto-2)]">
                       <Luz estado="aviso" />
                       Falló en las últimas 24 h · {f.alcance === "sistema" ? "de todo el sistema" : "de este perfil"}
                     </p>
                     <p className="pc-falla__que">{f.titulo}</p>
                     <div className="pc-falla__fila">
-                      <Boton href={f.href} variante="primario">
+                      <Boton href={f.href}>
                         {f.accion}
                       </Boton>
                     </div>
@@ -150,19 +150,19 @@ export function SaludVista({ slug, base, wasender, fallas }: { slug: SlugPerfil;
 
             {/* 13/11 · fallas del sistema: problemas nuestros, aparte de las incidencias de personas. */}
             <section id="fallas" aria-labelledby="salud-fallas" tabIndex={-1} className="d-tarjeta scroll-mt-24">
-              <h2 id="salud-fallas" className="text-lg font-semibold text-slate-950">
+              <h2 id="salud-fallas" className="text-lg font-semibold text-[var(--e-texto)]">
                 Fallas del sistema
               </h2>
-              <p className="mt-1 text-sm text-slate-600">Cosas que fallaron de nuestro lado: mensajes que no salieron, seguimientos trabados o el bot que no pudo contestar. No son reclamos de personas.</p>
+              <p className="mt-1 text-sm text-[var(--e-texto-2)]">Cosas que fallaron de nuestro lado: mensajes que no salieron, seguimientos trabados o el bot que no pudo contestar. No son reclamos de personas.</p>
               {fallas.length === 0 ? (
                 <Vacio titulo="Sin fallas en las últimas 24 horas" texto="Todos los mensajes, seguimientos y respuestas del bot salieron bien." />
               ) : (
-                <ul className="mt-4 divide-y divide-slate-100">
+                <ul className="mt-4 divide-y divide-[var(--e-borde)]">
                   {fallas.map((f) => (
                     <li key={f.clave} className="flex flex-wrap items-center justify-between gap-3 py-3">
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold text-slate-950 [overflow-wrap:anywhere]">{f.titulo}</p>
-                        <p className="text-sm text-slate-600">{f.alcance === "sistema" ? "De todo el sistema" : "De este perfil"}</p>
+                        <p className="text-sm font-semibold text-[var(--e-texto)] [overflow-wrap:anywhere]">{f.titulo}</p>
+                        <p className="text-sm text-[var(--e-texto-2)]">{f.alcance === "sistema" ? "De todo el sistema" : "De este perfil"}</p>
                       </div>
                       <Boton href={f.href}>{f.accion}</Boton>
                     </li>
@@ -181,22 +181,22 @@ export function SaludVista({ slug, base, wasender, fallas }: { slug: SlugPerfil;
         ] as const).map(([tituloBloque, lista]) =>
           lista.length === 0 ? null : (
           <section key={tituloBloque} aria-label={tituloBloque} className="solo-avanzado space-y-3">
-            <h2 className="text-lg font-semibold text-slate-950">{tituloBloque}</h2>
+            <h2 className="text-lg font-semibold text-[var(--e-texto)]">{tituloBloque}</h2>
             <ul className="d-revelar grid gap-3 md:grid-cols-2">
               {lista.map((i) => (
-            <li key={i.clave} id={`salud-${i.clave}`} tabIndex={-1} className={`rounded-xl border p-4 ${ESTILO[i.estado].caja}`}>
-              <p className="flex items-center gap-2 font-mono text-xs font-medium uppercase tracking-[0.12em] text-slate-700">
+            <li key={i.clave} id={`salud-${i.clave}`} tabIndex={-1} className={`rounded-xl border p-4 [box-shadow:var(--e-sombra)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)] ${ESTILO[i.estado].caja}`}>
+              <p className="flex items-center gap-2 text-xs font-medium text-[var(--e-texto-2)]">
                 <Luz estado={i.estado === "rojo" ? "mal" : i.estado === "amarillo" ? "aviso" : "ok"} /> {ESTILO[i.estado].texto}
               </p>
-              <p className="mt-1 text-base font-semibold text-slate-900">{i.titulo}</p>
-              <p className="mt-1 text-sm text-slate-700 [overflow-wrap:anywhere]">{i.detalle}</p>
+              <p className="mt-1 text-base font-semibold text-[var(--e-texto)]">{i.titulo}</p>
+              <p className="mt-1 text-sm text-[var(--e-texto-2)] [overflow-wrap:anywhere]">{i.detalle}</p>
               {i.accion &&
                 (i.href ? (
-                  <Link prefetch={false} href={i.href} className="tactil mt-3 inline-flex items-center rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800">
+                  <Link prefetch={false} href={i.href} className="tactil mt-3 inline-flex items-center rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie)] px-4 text-sm font-semibold text-[var(--e-texto)] transition-transform duration-150 ease-out hover:-translate-y-px motion-reduce:transition-none motion-reduce:transform-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
                     {i.accion}
                   </Link>
                 ) : (
-                  <p className="mt-3 text-sm font-semibold text-slate-900 [overflow-wrap:anywhere]">Qué hacer: {i.accion}</p>
+                  <p className="mt-3 text-sm font-semibold text-[var(--e-texto)] [overflow-wrap:anywhere]">Qué hacer: {i.accion}</p>
                 ))}
             </li>
           ))}
