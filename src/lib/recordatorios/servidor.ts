@@ -2,7 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { esTablaFaltante } from "@/lib/base/falta-tabla";
 import { AREA_TO_RUBRO_ID, RUBRO_IDS } from "@/lib/rubros";
 import type { SlugPerfil } from "@/lib/marca";
-import { MENSAJE_MOTIVO, finDelDiaAR, motivoDeArchivo, posponer, type OpcionPosponer, type OrigenRecordatorio } from "@/lib/recordatorios/reglas";
+import { MENSAJE_MOTIVO, finDelDiaAR, motivoDeArchivo, posponer, proximoPorContacto, type OpcionPosponer, type OrigenRecordatorio } from "@/lib/recordatorios/reglas";
 
 /**
  * Recordatorios por contacto (05/12, plan B2). Lectura y escritura con la clave de servicio; quien llama ya
@@ -116,4 +116,16 @@ export async function cambiarRecordatorio(e: { perfil: SlugPerfil; id: string; a
   const { data, error } = await tabla().update(cambios).eq("id", e.id).eq("estado", "pendiente").select(CAMPOS).single();
   if (error) throw new ErrorRecordatorio("No se pudo guardar el cambio.", 500);
   return data as Recordatorio;
+}
+
+/**
+ * El próximo recordatorio pendiente de cada contacto de la lista, solo de ese rubro (lista de Captados).
+ * null = no se pudo leer; SIN_TABLA = falta aplicar la 0680. Una sola consulta para toda la página.
+ */
+export async function proximosRecordatoriosDeContactos(rubroId: string, contactIds: string[]): Promise<Map<string, Recordatorio> | null | typeof SIN_TABLA> {
+  const ids = [...new Set(contactIds.filter(Boolean))].slice(0, 200);
+  if (ids.length === 0) return new Map();
+  const { data, error } = await tabla().select(CAMPOS).eq("rubro_id", rubroId).eq("estado", "pendiente").in("contact_id", ids).order("vence_at", { ascending: true }).limit(500);
+  if (error) return esTablaFaltante(error) ? SIN_TABLA : null;
+  return proximoPorContacto((data ?? []) as Recordatorio[]);
 }

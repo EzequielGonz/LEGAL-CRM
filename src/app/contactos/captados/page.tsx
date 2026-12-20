@@ -10,6 +10,8 @@ import { Pager } from "@/components/ui/pager";
 import { cuandoCorto, enlaceConversacion, iniciales } from "@/lib/cartera";
 import { responsableDeCierre } from "@/lib/inbox/atencion";
 import { conVolver } from "@/lib/navegacion";
+import { proximosRecordatoriosDeContactos, SIN_TABLA, type Recordatorio } from "@/lib/recordatorios/servidor";
+import { rotuloDeLista } from "@/lib/recordatorios/reglas";
 import { TAMANO_PAGINA_CAPTADOS, listarCaptados, listarInteresados, listarRevision, type FilaCaptado } from "@/lib/captacion/lista";
 import { VISTAS_CAPTADOS, VISTA_CAPTADOS_LABEL, citaCorta, textoBase, textoMotivoInteres, vistaCaptados, type VistaCaptados } from "@/lib/captacion/lista-reglas";
 import { AVISO_DERIVADO, BotonDeshacer, BotonesRevision, RegionAvisosRevision, TITULO_DECIDIDAS, TITULO_REVISAR } from "@/components/captados/botones-revision";
@@ -118,6 +120,29 @@ function Prueba({ f }: { f: FilaCaptado }) {
   );
 }
 
+/** Próximo recordatorio del captado (ola 2, 2.9): vencido en ámbar; sin recordatorio, un enlace a la ficha para anotarlo. */
+function Seguimiento({ rec, ahora, ficha, nombre }: { rec: Recordatorio | null; ahora: Date; ficha: string | null; nombre: string }) {
+  if (rec) {
+    const r = rotuloDeLista(rec, ahora);
+    return (
+      <p className="ct-etapa">
+        <span className={`pm-pastilla pm-pastilla--${r.vencido ? "atencion" : "neutro"}`}>
+          <span className="pm-pastilla__punto" aria-hidden="true" />
+          Recordatorio: {r.texto}
+        </span>
+      </p>
+    );
+  }
+  if (!ficha) return null;
+  return (
+    <p className="ct-tenue ct-etapa">
+      <Link prefetch={false} href={ficha} className="underline underline-offset-2">
+        Anotar recordatorio<span className="ct-solo-lector"> para {nombre}</span>
+      </Link>
+    </p>
+  );
+}
+
 function Llamada({ f }: { f: FilaCaptado }) {
   return (
     <div>
@@ -152,6 +177,10 @@ function Abrir({ slug, f, aqui }: { slug: SlugPerfil; f: { nombre: string; conta
 async function VistaCaptadosLista({ slug, rubroId, pagina, aqui }: { slug: SlugPerfil; rubroId: string; pagina: number; aqui: string }) {
   const { filas, total, error } = await listarCaptados(rubroId, pagina);
   if (error) return <ErrorLectura error={error} aqui={aqui} />;
+  // Ola 2 (2.9): el próximo recordatorio de cada captado. Si no se puede leer, la lista sigue como estaba.
+  const recs = await proximosRecordatoriosDeContactos(rubroId, filas.map((f) => f.contactId ?? "")).catch(() => null);
+  const proximos = recs && recs !== SIN_TABLA ? (recs as Map<string, Recordatorio>) : null;
+  const ahora = new Date();
   return (
     <section aria-labelledby="cp-resultado" className="ct-resultado">
       <h2 id="cp-resultado" className="ct-sub">{`${total.toLocaleString("es-AR")} ${total === 1 ? "captado" : "captados"}, lo más nuevo arriba`}</h2>
@@ -178,6 +207,7 @@ async function VistaCaptadosLista({ slug, rubroId, pagina, aqui }: { slug: SlugP
                       Captado {f.capturadoEn ? cuandoCorto(f.capturadoEn) : "sin fecha"} · Cerró: {responsableDeCierre(f.actor)}
                     </p>
                     <p className="ct-tenue ct-etapa">{f.derivado ? "Ya derivado" : "Por derivar"}</p>
+                    <Seguimiento rec={f.contactId ? proximos?.get(f.contactId) ?? null : null} ahora={ahora} ficha={f.contactId ? conVolver(`/ficha/${f.contactId}`, aqui) : null} nombre={f.nombre} />
                   </div>
                   <div role="cell"><Prueba f={f} /></div>
                   <div role="cell"><Llamada f={f} /></div>
