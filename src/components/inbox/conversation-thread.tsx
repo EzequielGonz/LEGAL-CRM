@@ -255,14 +255,14 @@ export function ConversationThread({
     // el alto; la ficha va al lado recién desde 1280 px y, en pantallas más chicas, se abre con «Ver ficha».
     <div ref={raizRef} className="cc cc-marco-chat relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden xl:flex-row">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="chat-cabecera cc-cabecera-chat flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3 sm:px-5">
+        <div className="chat-cabecera cc-cabecera-chat flex flex-wrap items-center justify-between gap-2 border-b border-[var(--e-borde)] bg-[var(--e-superficie)] px-4 py-3 sm:px-5">
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-slate-900 [overflow-wrap:anywhere]">
+            <h2 className="text-lg font-semibold text-[var(--e-texto)] [overflow-wrap:anywhere]">
               {contact.full_name ?? "Sin nombre"}
-            </p>
-            <p className="text-xs text-slate-600 [overflow-wrap:anywhere]">{contact.phone ?? contact.email ?? "—"}</p>
+            </h2>
+            <p className="text-sm text-[var(--e-texto-2)] [overflow-wrap:anywhere]">{contact.phone ?? contact.email ?? "—"}</p>
             {/* En pantallas chicas la cabecera va compacta para dejarle el alto al hilo (lo demás está en la ficha). */}
-            {entroPor ? <p className="hidden text-xs font-medium text-slate-700 [overflow-wrap:anywhere] xl:block">Entró por {entroPor}</p> : null}
+            {entroPor ? <p className="hidden text-xs font-medium text-[var(--e-texto-2)] [overflow-wrap:anywhere] xl:block">Entró por {entroPor}</p> : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="hidden xl:contents">
@@ -279,7 +279,7 @@ export function ConversationThread({
         </div>
 
         {/* 15/11 (accesibilidad): los mensajes nuevos se anuncian a los lectores de pantalla. */}
-        <div role="log" aria-live="polite" aria-label="Mensajes" tabIndex={0} className="cc-hilo flex-1 space-y-3 overflow-y-auto bg-slate-50 p-3 sm:p-5">
+        <div role="log" aria-live="polite" aria-label="Mensajes" tabIndex={0} className="cc-hilo flex-1 space-y-3 overflow-y-auto bg-[var(--e-superficie-2)] p-3 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--e-foco)] sm:p-5">
           {visibles.map((m, i) => {
             // Separador de día y cola de la burbuja solo en la primera de cada tanda (presentación).
             const previo = i > 0 ? visibles[i - 1] : null;
@@ -297,16 +297,16 @@ export function ConversationThread({
               className={`flex ${m.direction === "saliente" ? "justify-end" : "justify-start"} ${primeroDeTanda && !nuevoDia ? "cc-tanda" : ""}`}
             >
               <div
-                className={`cc-burbuja ${primeroDeTanda ? "cc-burbuja--cola" : ""} min-w-0 max-w-[85%] animate-fade-in-up rounded-2xl px-4 py-2.5 [overflow-wrap:anywhere] sm:max-w-md ${
+                className={`cc-burbuja ${primeroDeTanda ? "cc-burbuja--cola" : ""} min-w-0 max-w-[85%] rounded-xl px-4 py-2 [overflow-wrap:anywhere] sm:max-w-md ${
                   m.direction === "saliente"
                     ? m.sender_type === "admin"
-                      ? "cc-burbuja--admin rounded-br-md"
-                      : "cc-burbuja--ia rounded-br-md"
-                    : "cc-burbuja--ent rounded-bl-md"
+                      ? "cc-burbuja--admin rounded-br-sm"
+                      : "cc-burbuja--ia rounded-br-sm"
+                    : "cc-burbuja--ent rounded-bl-sm"
                 }`}
               >
                 {m.message_type && m.message_type !== "text" && m.message_type !== "button" && (
-                  <p className="mb-0.5 text-xs font-semibold opacity-80">
+                  <p className="mb-1 text-xs font-semibold text-[var(--e-texto-2)]">
                     {m.message_type}
                   </p>
                 )}
@@ -325,13 +325,13 @@ export function ConversationThread({
                         href={`/api/adjuntos/mensaje/${m.id}${n ? `?n=${n}` : ""}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="mr-3 inline-block text-xs font-medium underline"
+                        className="mr-3 inline-flex min-h-11 items-center text-sm font-medium text-[var(--e-oro-texto)] underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"
                       >
                         {MEDIA_ACTION[m.message_type!] ?? "Abrir archivo"}
                         {attachmentCount(m) > 1 ? ` ${n + 1}` : ""}
                       </a>
                     ))}
-                    <p className="solo-avanzado text-xs opacity-80">Original en almacenamiento privado (solo con sesión).</p>
+                    <p className="solo-avanzado text-xs text-[var(--e-texto-2)]">Original en almacenamiento privado (solo con sesión).</p>
                   </div>
                 )}
                 <p
@@ -344,8 +344,8 @@ export function ConversationThread({
                     : ""}
                 </p>
                 {m.direction === "saliente" && m.delivery_status === "fallido" && (
-                  <p className="mt-1 rounded bg-red-50 px-2 py-1 text-xs text-red-800">
-                    <strong className="font-semibold">{lineaError(m.delivery_error)}.</strong> {explicarError(m.delivery_error).porque}
+                  <p role="alert" className="mt-2 rounded-lg border border-[var(--e-error)] bg-[var(--e-superficie)] px-3 py-2 text-xs text-[var(--e-texto)]">
+                    <strong className="font-semibold text-[var(--e-error)]">{lineaError(m.delivery_error)}.</strong> {explicarError(m.delivery_error).porque}
                   </p>
                 )}
               </div>
@@ -355,7 +355,7 @@ export function ConversationThread({
           })}
           {sending && (
             <div className="flex justify-end" role="status" aria-label="Enviando mensaje">
-              <div className="cc-burbuja cc-burbuja--admin cc-escribiendo rounded-2xl rounded-br-md px-4 py-3" aria-hidden="true">
+              <div className="cc-burbuja cc-burbuja--admin cc-escribiendo rounded-xl rounded-br-sm px-4 py-3" aria-hidden="true">
                 <i /><i /><i />
               </div>
             </div>
@@ -363,18 +363,18 @@ export function ConversationThread({
           <div ref={bottomRef} />
         </div>
 
-        <div className="chat-compositor cc-compositor border-t border-slate-200 bg-white p-3">
-          <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-700">
+        <div className="chat-compositor cc-compositor border-t border-[var(--e-borde)] bg-[var(--e-superficie)] p-3">
+          <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[var(--e-texto-2)]">
             <label className="tactil flex cursor-pointer items-center gap-2">
-              <input type="checkbox" checked={aiOn} onChange={toggleAi} className="h-4 w-4" />
+              <input type="checkbox" checked={aiOn} onChange={toggleAi} className="h-5 w-5 accent-[var(--e-oro)]" />
               Agente IA activo en esta conversación
             </label>
-            <span className="hidden text-xs text-slate-600 xl:inline">{aiOn ? "Si escribís vos, el agente se apaga en este chat." : "Responde una persona; el agente no escribe."}</span>
+            <span className="hidden text-xs text-[var(--e-texto-2)] xl:inline">{aiOn ? "Si escribís vos, el agente se apaga en este chat." : "Responde una persona; el agente no escribe."}</span>
             {/* 19/12: borrador editable en Jarvis; lo revisás y lo mandás vos (con la ventana cerrada, primero la plantilla). */}
             {!ventana.cerrada && visibles.length > 0 ? <AyudaChat perfil={perfilDeArea(contact.area)} id={conversationId} accion="responder" /> : null}
           </div>
           {archivo && (
-            <p className="cc-adjunto mb-2 flex items-center gap-2 text-xs text-slate-700">
+            <p className="cc-adjunto mb-2 flex items-center gap-2 text-sm text-[var(--e-texto-2)]">
               Adjunto: {archivo.name}
               <button type="button" onClick={() => { setArchivo(null); if (fileRef.current) fileRef.current.value = ""; }} className={clasesBoton("fantasma", "sm")}>Quitar</button>
             </p>
@@ -408,8 +408,8 @@ export function ConversationThread({
               />
             </div>
           )}
-          {sendError && <p role="alert" className="mb-2 text-sm font-medium text-red-700">{sendError}</p>}
-          {sendAviso && <p role="status" className="mb-2 text-sm font-medium text-amber-800">{sendAviso}</p>}
+          {sendError && <p role="alert" className="mb-2 text-sm font-medium text-[var(--e-error)]">{sendError}</p>}
+          {sendAviso && <p role="status" className="mb-2 text-sm font-medium text-[var(--e-aviso)]">{sendAviso}</p>}
           <div className="flex min-w-0 gap-2">
             <input
               value={draft}
@@ -423,7 +423,7 @@ export function ConversationThread({
                     : "Escribir un mensaje como administrador..."
               }
               aria-label="Mensaje"
-              className="cc-campo min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+              className="cc-campo min-w-0 flex-1 px-3 py-2 text-base"
             />
             <label className="cc-adjuntar pm-boton pm-boton--icono" title="Adjuntar foto, video o PDF">
               <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
@@ -441,7 +441,7 @@ export function ConversationThread({
 
       <div
         id="cc-panel-ficha"
-        className={`cc-panel-ficha ${fichaAbierta ? "block" : "hidden"} absolute inset-y-0 right-0 z-20 w-full max-w-sm overflow-y-auto border-l border-slate-200 bg-white p-4 shadow-2xl xl:static xl:z-auto xl:block xl:w-80 xl:max-w-none xl:shrink-0 xl:shadow-none`}
+        className={`cc-panel-ficha ${fichaAbierta ? "block" : "hidden"} absolute inset-y-0 right-0 z-20 w-full max-w-sm overflow-y-auto border-l border-[var(--e-borde)] bg-[var(--e-superficie)] p-4 [box-shadow:var(--e-sombra-alta)] xl:static xl:z-auto xl:block xl:w-80 xl:max-w-none xl:shrink-0 xl:[box-shadow:none]`}
       >
         <button type="button" onClick={() => setFichaAbierta(false)} className={`cc-ver-ficha mb-3 ${clasesBoton("fantasma")}`}>
           Cerrar ficha y volver al chat
@@ -449,16 +449,16 @@ export function ConversationThread({
         {ficha && <div className="mb-5">{ficha}</div>}
         {/* 05/12: el rótulo decía «por la IA», pero acá también entran datos de la base al importar. Las columnas del
             Excel completas están arriba, en la ficha («Datos del Excel»). */}
-        <h3 className="mb-1 text-sm font-semibold text-slate-900">Datos anotados del prospecto</h3>
-        <p className="mb-3 text-xs text-slate-600">Los anota el bot en la charla; algunos vinieron de la base al importar.</p>
+        <h3 className="mb-1 text-lg font-semibold text-[var(--e-texto)]">Datos anotados del prospecto</h3>
+        <p className="mb-3 text-xs text-[var(--e-texto-2)]">Los anota el bot en la charla; algunos vinieron de la base al importar.</p>
         {Object.keys(contact.qualification_data ?? {}).length === 0 ? (
-          <p className="text-sm text-slate-600">Todavía no hay datos recopilados.</p>
+          <p className="text-sm text-[var(--e-texto-2)]">Todavía no hay datos recopilados.</p>
         ) : (
           <dl className="space-y-2">
             {datosLegibles(contact.qualification_data).map((d) => (
               <div key={d.clave}>
-                <dt className="text-xs font-medium text-slate-600">{d.etiqueta}</dt>
-                <dd className="text-sm text-slate-800 [overflow-wrap:anywhere]">{d.valor}</dd>
+                <dt className="text-xs font-medium text-[var(--e-texto-2)]">{d.etiqueta}</dt>
+                <dd className="text-sm text-[var(--e-texto)] [overflow-wrap:anywhere]">{d.valor}</dd>
               </div>
             ))}
           </dl>

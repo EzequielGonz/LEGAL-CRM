@@ -238,15 +238,14 @@ html[data-modo="oscuro"] .cc {
   padding: 12px 16px;
   border-bottom: 1px solid var(--d-linea);
   border-left: 3px solid transparent;
-  transition: background-color 150ms, border-color 150ms;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out;
   /* 11/12 · revisión Emil #10: la entrada de la fila (170 ms, sin cascada, solo en la primera carga
      y con movimiento permitido) está en vivo.css; antes entraba en cascada en cada navegación. */
 }
-.cc-fila:hover { background: rgb(var(--d-tarjeta-2)); }
+.cc-fila:hover { background: var(--e-superficie-2, rgb(var(--d-tarjeta-2))); }
 .cc-fila[aria-current="page"] {
-  background: rgb(var(--d-tarjeta-2));
-  border-left-color: rgb(var(--c-gold-500));
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
+  background: var(--e-oro-suave, rgb(var(--d-tarjeta-2)));
+  border-left-color: var(--e-oro, rgb(var(--c-gold-500)));
 }
 /* 12/12 (hallazgo PO-06): las marcas pasan de línea en vez de ensanchar la fila y cortar la hora en el celular. */
 .cc-fila__espera { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
@@ -260,45 +259,44 @@ html[data-modo="oscuro"] .cc {
   line-height: 1.5;
 }
 .cc-burbuja--ent {
-  background: linear-gradient(160deg, rgb(var(--d-tarjeta)), rgb(var(--d-tarjeta-2)));
-  color: var(--d-texto);
+  background: var(--e-superficie, rgb(var(--d-tarjeta)));
+  color: var(--e-texto, var(--d-texto));
 }
 .cc-burbuja--ia {
-  background: linear-gradient(160deg, rgb(var(--d-tarjeta-2)), rgb(var(--d-tarjeta)));
-  color: var(--d-texto);
-  border-color: var(--d-linea-fuerte);
+  background: var(--e-superficie-3, rgb(var(--d-tarjeta-2)));
+  color: var(--e-texto, var(--d-texto));
+  border-color: var(--e-control, var(--d-linea-fuerte));
 }
 .cc-burbuja--admin {
-  background: linear-gradient(160deg, color-mix(in srgb, rgb(var(--c-gold-500)) 24%, rgb(var(--d-tarjeta))), color-mix(in srgb, rgb(var(--c-gold-500)) 12%, rgb(var(--d-tarjeta))));
-  border-color: color-mix(in srgb, rgb(var(--c-gold-500)) 45%, transparent);
-  color: var(--d-texto);
+  background: var(--e-oro-suave, color-mix(in srgb, rgb(var(--c-gold-500)) 16%, rgb(var(--d-tarjeta))));
+  border-color: var(--e-aro, color-mix(in srgb, rgb(var(--c-gold-500)) 45%, transparent));
+  color: var(--e-texto, var(--d-texto));
 }
-.cc-burbuja__hora { color: var(--d-texto-2); }
+.cc-burbuja__hora { color: var(--e-texto-2, var(--d-texto-2)); }
 .cc-hilo {
-  background: rgb(var(--d-tarjeta-2));
+  background: var(--e-superficie-2, rgb(var(--d-tarjeta-2)));
 }
 .cc-cabecera-chat {
-  box-shadow: var(--cc-brillo), 0 8px 18px -14px rgb(0 0 0 / 0.5);
+  box-shadow: var(--e-sombra, var(--cc-brillo));
   position: relative;
   z-index: 1;
 }
 .cc-compositor {
-  box-shadow: 0 -10px 22px -16px rgb(0 0 0 / 0.5), var(--cc-brillo);
+  box-shadow: var(--e-sombra, var(--cc-brillo));
   position: relative;
   z-index: 1;
 }
 .cc-enviar {
-  background: linear-gradient(160deg, color-mix(in srgb, rgb(var(--c-gold-500)) 78%, white), rgb(var(--c-gold-500)) 60%, color-mix(in srgb, rgb(var(--c-gold-500)) 82%, black));
-  color: #0b0d12;
+  background: var(--e-oro, rgb(var(--c-gold-500)));
+  color: var(--e-tinta-oro, #0b0d12);
   font-weight: 600;
-  border-radius: 12px;
-  padding: 0 22px;
+  border-radius: 8px;
+  padding: 0 24px;
   min-height: 44px;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 18px -8px color-mix(in srgb, rgb(var(--c-gold-500)) 60%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.5);
-  transition: transform 120ms, box-shadow 120ms, filter 120ms;
+  transition: transform 100ms ease-out, filter 100ms ease-out;
 }
 .cc-enviar:hover { filter: brightness(1.06); }
-.cc-enviar:active { transform: translateY(1px); box-shadow: inset 2px 3px 8px rgb(0 0 0 / 0.3); }
+.cc-enviar:active { transform: translateY(1px); }
 .cc-enviar:disabled { opacity: 0.55; cursor: not-allowed; }
 
 /* ------------------------------------------------------- campañas */
@@ -372,7 +370,7 @@ a.cc-metricas__item:focus-visible { outline: 2px solid var(--e-aro-fuerte, var(-
   .cc-camp__cuerpo { flex-wrap: wrap; }
   .cc-camp__cifras { flex-basis: 100%; }
 }
-.cc .cc-fila:focus-visible { outline: 2px solid var(--d-texto); outline-offset: -3px; }
+.cc .cc-fila:focus-visible { outline: 2px solid var(--e-foco, var(--d-texto)); outline-offset: -3px; }
 .cc .pm-boton, .cc .cc-filtro, .cc .cc-enviar, .cc-fila { touch-action: manipulation; }
 .cc-ring__titulo, .cc-camp__nombre { text-wrap: balance; }
 .cc-ring__detalle, .cc-burbuja p { text-wrap: pretty; }
@@ -393,14 +391,13 @@ a.cc-metricas__item:focus-visible { outline: 2px solid var(--e-aro-fuerte, var(-
 .cc-hilo { scroll-behavior: smooth; overscroll-behavior: contain; }
 
 /* Separador de día */
-.cc-dia { display: flex; align-items: center; gap: 12px; color: var(--d-texto-2); }
+.cc-dia { display: flex; align-items: center; gap: 12px; color: var(--e-texto-2, var(--d-texto-2)); }
 .cc-dia::before, .cc-dia::after { content: ""; flex: 1; height: 1px; background: var(--d-linea); }
 .cc-dia > span {
   padding: 4px 12px;
-  border: 1px solid var(--d-linea);
+  border: 1px solid var(--e-borde, var(--d-linea));
   border-radius: 999px;
-  background: rgb(var(--d-tarjeta));
-  box-shadow: var(--cc-brillo), var(--sh-1, none);
+  background: var(--e-superficie, rgb(var(--d-tarjeta)));
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -409,23 +406,18 @@ a.cc-metricas__item:focus-visible { outline: 2px solid var(--e-aro-fuerte, var(-
 
 /* Burbujas: sombra en capas, cola sutil y jerarquía de texto */
 .cc-burbuja {
-  --cb-fin: rgb(var(--d-tarjeta-2));
-  box-shadow: var(--cc-brillo), 0 1px 2px rgb(15 23 42 / 0.08), 0 8px 20px -10px rgb(15 23 42 / 0.28);
+  --cb-fin: var(--e-superficie, rgb(var(--d-tarjeta-2)));
+  box-shadow: var(--e-sombra, var(--cc-brillo));
+  border-radius: 12px;
   backface-visibility: hidden;
   transform-origin: 100% 100%;
 }
-html[data-modo="oscuro"] .cc-burbuja {
-  box-shadow: var(--cc-brillo), 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 22px -10px rgb(0 0 0 / 0.65);
-}
-.cc-burbuja--ent { --cb-fin: rgb(var(--d-tarjeta-2)); transform-origin: 0 100%; }
+.cc-burbuja--ent { --cb-fin: var(--e-superficie, rgb(var(--d-tarjeta))); transform-origin: 0 100%; }
 .cc-burbuja--ia {
-  --cb-fin: rgb(var(--d-tarjeta));
-  box-shadow: var(--cc-brillo), inset -3px 0 0 color-mix(in srgb, rgb(var(--d-info)) 70%, transparent), 0 1px 2px rgb(15 23 42 / 0.08), 0 8px 20px -10px rgb(15 23 42 / 0.28);
+  --cb-fin: var(--e-superficie-3, rgb(var(--d-tarjeta)));
+  box-shadow: inset -3px 0 0 var(--e-info, rgb(var(--d-info))), var(--e-sombra, var(--cc-brillo));
 }
-html[data-modo="oscuro"] .cc-burbuja--ia {
-  box-shadow: var(--cc-brillo), inset -3px 0 0 color-mix(in srgb, rgb(var(--d-info)) 70%, transparent), 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 22px -10px rgb(0 0 0 / 0.65);
-}
-.cc-burbuja--admin { --cb-fin: color-mix(in srgb, rgb(var(--c-gold-500)) 12%, rgb(var(--d-tarjeta))); }
+.cc-burbuja--admin { --cb-fin: var(--e-oro-suave, rgb(var(--d-tarjeta))); }
 .cc-burbuja p:first-child { margin: 0; }
 .cc-burbuja__hora {
   font-size: 12px;
@@ -447,11 +439,11 @@ html[data-modo="oscuro"] .cc-burbuja--ia {
 .cc-burbuja--admin.cc-burbuja--cola::before { right: -7px; clip-path: polygon(0 0, 0 100%, 100% 100%, 60% 70%); }
 
 @keyframes cc-burbuja-entra {
-  from { opacity: 0; transform: translateY(8px) scale(0.96); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .cc .cc-burbuja.animate-fade-in-up { animation: cc-burbuja-entra 260ms var(--m-ease, cubic-bezier(0.16, 1, 0.3, 1)) both; }
+  .cc .cc-burbuja { animation: cc-burbuja-entra 150ms ease-out both; }
 }
 
 /* «Escribiendo» / enviando: tres puntos que suben y bajan (transform + opacity) */
@@ -465,47 +457,43 @@ html[data-modo="oscuro"] .cc-burbuja--ia {
 }
 
 /* Cabecera del chat: nombre, dato y estado con jerarquía */
-.cc-cabecera-chat .text-sm.font-semibold { font-family: var(--d-f-titulo); font-size: 1.125rem; letter-spacing: -0.01em; line-height: 1.25; }
-.cc-cabecera-chat .text-xs { font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.cc-cabecera-chat h2 { margin: 0; line-height: 1.4; letter-spacing: 0; }
+.cc-cabecera-chat .text-xs { font-size: 0.75rem; font-variant-numeric: tabular-nums; }
 
 /* Compositor: campo con relieve hundido, adjuntar y enviar con volumen */
-.cc-compositor { background: rgb(var(--d-tarjeta)); }
+.cc-compositor { background: var(--e-superficie, rgb(var(--d-tarjeta))); }
 .cc-campo, .cc-compositor input[type="text"], .cc-compositor input:not([type]) {
   min-height: 44px;
-  border-radius: 12px;
-  border: 1px solid var(--d-linea-fuerte);
-  background: rgb(var(--d-tarjeta-2));
-  color: var(--d-texto);
-  box-shadow: inset 0 1px 3px rgb(15 23 42 / 0.12), inset 0 0 0 1px rgb(255 255 255 / 0.02);
-  transition: border-color 150ms, box-shadow 150ms;
+  border-radius: 8px;
+  border: 1px solid var(--e-control, var(--d-linea-fuerte));
+  background: var(--e-superficie-2, rgb(var(--d-tarjeta-2)));
+  color: var(--e-texto, var(--d-texto));
+  transition: border-color 150ms ease-out;
 }
-html[data-modo="oscuro"] .cc-campo { box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5); }
-.cc-campo::placeholder { color: var(--d-texto-3); }
-.cc-campo:focus { border-color: rgb(var(--c-gold-500)); box-shadow: inset 0 1px 3px rgb(15 23 42 / 0.1), 0 0 0 3px rgb(var(--c-gold-500) / 0.22); }
+.cc-campo::placeholder { color: var(--e-texto-3, var(--d-texto-3)); }
+.cc-campo:focus-visible { border-color: var(--e-foco, rgb(var(--c-gold-500))); outline: 2px solid var(--e-foco, rgb(var(--c-gold-500))); outline-offset: 2px; }
 .cc-adjuntar {
   min-width: 44px;
   justify-content: center;
-  border-radius: 12px;
-  border: 1px solid var(--d-linea-fuerte);
-  background: var(--cc-neu-base);
-  color: var(--d-texto);
-  box-shadow: var(--cc-neu-sale);
-  transition: box-shadow 150ms, transform 150ms, border-color 150ms;
+  border-radius: 8px;
+  border: 1px solid var(--e-control, var(--d-linea-fuerte));
+  background: var(--e-superficie, rgb(var(--d-tarjeta)));
+  color: var(--e-texto, var(--d-texto));
+  cursor: pointer;
+  transition: border-color 150ms ease-out;
 }
 /* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
 @media (hover: hover) and (pointer: fine) {
-  .cc-adjuntar:hover { border-color: rgb(var(--c-gold-500) / 0.6); transform: translateY(-1px); }
+  .cc-adjuntar:hover { border-color: var(--e-aro, rgb(var(--c-gold-500) / 0.6)); }
 }
-.cc-adjuntar:active { box-shadow: var(--cc-neu-hundido); transform: none; }
-.cc-adjuntar:focus-within { outline: 2px solid var(--m-foco, currentColor); outline-offset: 2px; }
+.cc-adjuntar:focus-within { outline: 2px solid var(--e-foco, currentColor); outline-offset: 2px; }
 .cc-adjunto {
   width: fit-content;
   max-width: 100%;
-  padding: 6px 12px;
-  border: 1px solid var(--d-linea);
+  padding: 4px 12px;
+  border: 1px solid var(--e-borde, var(--d-linea));
   border-radius: 999px;
-  background: rgb(var(--d-tarjeta-2));
-  box-shadow: var(--cc-brillo);
+  background: var(--e-superficie-2, rgb(var(--d-tarjeta-2)));
   color: var(--d-texto);
   font-weight: 500;
 }

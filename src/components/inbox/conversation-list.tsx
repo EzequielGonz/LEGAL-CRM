@@ -166,8 +166,8 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
   return (
     // Teléfono y tablet chica: lista o conversación, una a la vez (la
     // conversación tiene su «Volver»); desde 768 px, las dos lado a lado.
-    <div className={`cc ${params?.id ? "hidden md:flex" : "flex"} h-full w-full shrink-0 flex-col border-r border-slate-200 bg-white md:w-80 lg:w-[22rem] xl:w-[26rem]`}>
-      <div className="space-y-2 border-b border-slate-200 p-3">
+    <div className={`cc ${params?.id ? "hidden md:flex" : "flex"} h-full w-full shrink-0 flex-col border-r border-[var(--e-borde)] bg-[var(--e-superficie)] md:w-80 lg:w-[22rem] xl:w-[26rem]`}>
+      <div className="space-y-2 border-b border-[var(--e-borde)] p-3">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -179,7 +179,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
             onChange={(e) => setQ(e.target.value)}
             placeholder="Buscar nombre o teléfono"
             aria-label="Buscar conversaciones por nombre o teléfono"
-            className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus-gold"
+            className="min-h-11 w-full rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie-2)] px-3 py-2 text-sm text-[var(--e-texto)] placeholder:text-[var(--e-texto-3)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"
           />
         </form>
         {/* Simple: los conjuntos de todos los días (19/12: suma «Piden hablar con alguien»). Los filtros detallados, en Avanzado (se siguen aplicando).
@@ -198,16 +198,16 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
           ) : null}
           <button type="button" aria-expanded={verFiltros} aria-controls="cc-mas-filtros" onClick={() => setVerFiltros((v) => !v)} className="pm-boton cc-chico">
             {verFiltros ? "Ocultar filtros" : "Más filtros"}
-            {filtrosPuestos > 0 ? <span className="ml-1.5 rounded-full bg-gold-500/20 px-2 py-0.5 text-xs font-semibold text-gold-900">{filtrosPuestos}<span className="sr-only">{filtrosPuestos === 1 ? " puesto" : " puestos"}</span></span> : null}
+            {filtrosPuestos > 0 ? <span className="ml-1.5 rounded-full bg-[var(--e-oro-suave)] px-2 py-0.5 text-xs font-semibold text-[var(--e-oro-texto)] tabular-nums">{filtrosPuestos}<span className="sr-only">{filtrosPuestos === 1 ? " puesto" : " puestos"}</span></span> : null}
           </button>
         </div>
         {/* 13/11: la lista primero. Los filtros finos quedan plegados y avisan cuántos hay puestos. */}
         <div id="cc-mas-filtros">
           {verFiltros ? (
-          <div className="rounded-lg border border-slate-200 p-2">
+          <div className="rounded-lg border border-[var(--e-borde)] p-2">
         <div className="grid grid-cols-2 gap-2">
           <select
-            className="col-span-2 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus-gold"
+            className="col-span-2 min-h-11 w-full rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie-2)] px-3 py-2 text-sm text-[var(--e-texto)] placeholder:text-[var(--e-texto-3)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"
             aria-label="Base"
             value={searchParams.get("base") ?? ""}
             onChange={(e) => setFilter("base", e.target.value)}
@@ -220,7 +220,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
             ))}
           </select>
           <select
-            className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus-gold"
+            className="min-h-11 w-full rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie-2)] px-3 py-2 text-sm text-[var(--e-texto)] placeholder:text-[var(--e-texto-3)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"
             aria-label="Respuesta"
             value={searchParams.get("respuesta") ?? ""}
             onChange={(e) => setFilter("respuesta", e.target.value)}
@@ -232,7 +232,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
           {/* 10/12 (orden 18): Penal no se unifica en Civil; el filtro por área vuelve (solo la línea de Meta es una). */}
           {juridico ? (
             <select
-              className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus-gold"
+              className="min-h-11 w-full rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie-2)] px-3 py-2 text-sm text-[var(--e-texto)] placeholder:text-[var(--e-texto-3)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"
               aria-label="Área"
               value={searchParams.get("area") ?? ""}
               onChange={(e) => setFilter("area", e.target.value)}
@@ -243,7 +243,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
             </select>
           ) : null}
           <select
-            className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus-gold"
+            className="min-h-11 w-full rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie-2)] px-3 py-2 text-sm text-[var(--e-texto)] placeholder:text-[var(--e-texto-3)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"
             aria-label="Canal"
             value={searchParams.get("canal") ?? ""}
             onChange={(e) => setFilter("canal", e.target.value)}
@@ -261,7 +261,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
           ) : null}
         </div>
         <select
-          className="solo-avanzado w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus-gold"
+          className="solo-avanzado min-h-11 w-full rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie-2)] px-3 py-2 text-sm text-[var(--e-texto)] placeholder:text-[var(--e-texto-3)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"
           aria-label="Atención"
           value={atencion}
           onChange={(e) => setFilter("atencion", e.target.value)}
@@ -281,7 +281,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
         {/* 06/12 (revisión): la cifra «Esperan respuesta» cuenta también a quienes pidieron una persona y no tienen chat.
             Acá no aparecen (es una lista de chats): se avisa cuántos son y se enlaza la lista completa. */}
         {esVistaDeLaListaUnica(atencion) && sinChat > 0 && esSlugPerfil(perfil) ? (
-          <p className="border-b border-slate-200 px-3 py-2 text-sm text-slate-800">
+          <p className="border-b border-[var(--e-borde)] px-3 py-3 text-sm text-[var(--e-texto)]">
             {atencion === "piden_persona"
               ? sinChat === 1
                 ? "1 persona pidió hablar con alguien y no tiene chat."
@@ -289,7 +289,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
               : sinChat === 1
               ? "1 persona espera respuesta y no tiene chat."
               : `${sinChat.toLocaleString("es-AR")} personas esperan respuesta y no tienen chat.`}{" "}
-            <Link prefetch={false} href={enlaceEsperan(perfil, lista)} className="font-medium underline underline-offset-2">
+            <Link prefetch={false} href={enlaceEsperan(perfil, lista)} className="inline-flex min-h-11 items-center font-medium text-[var(--e-oro-texto)] underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
               Ver la lista completa
             </Link>
           </p>
@@ -304,15 +304,15 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
             className="cc-fila"
           >
             {/* 13/11: fila más clara: quién es, qué dijo último (en palabras) y cuándo. */}
-            <span aria-hidden="true" className="avatar-ficha mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-full text-xs font-semibold">
+            <span aria-hidden="true" className="avatar-ficha mt-1 grid h-10 w-10 shrink-0 place-items-center rounded-full text-xs font-semibold">
               {iniciales(item.contact_name)}
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex items-baseline justify-between gap-2">
-                <span className={`min-w-0 truncate text-base text-slate-950 ${item.last_from_contact ? "font-semibold" : "font-medium"}`}>{item.contact_name ?? item.phone ?? "Sin nombre"}</span>
-                {item.last_message_at ? <span className="shrink-0 text-xs tabular-nums text-slate-600">{cuandoCorto(item.last_message_at)}</span> : null}
+                <span className={`min-w-0 truncate text-base text-[var(--e-texto)] ${item.last_from_contact ? "font-semibold" : "font-medium"}`}>{item.contact_name ?? item.phone ?? "Sin nombre"}</span>
+                {item.last_message_at ? <span className="shrink-0 text-xs font-medium tabular-nums text-[var(--e-texto-3)]">{cuandoCorto(item.last_message_at)}</span> : null}
               </span>
-              <span className={`mt-0.5 block text-sm [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] [overflow:hidden] ${item.last_from_contact ? "font-medium text-slate-900" : "text-slate-600"}`}>
+              <span className={`mt-0.5 block text-sm [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] [overflow:hidden] ${item.last_from_contact ? "font-medium text-[var(--e-texto)]" : "text-[var(--e-texto-2)]"}`}>
                 {previaLegible(item.last_message_preview)}
               </span>
               <span className="cc-fila__espera text-xs">
@@ -334,25 +334,35 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
           </Link>
         ))}
         {fallo ? (
-          <div role="alert" className="flex flex-wrap items-center gap-3 border-b border-slate-200 p-4 text-sm text-slate-800">
-            <span>No se pudo cargar la lista.</span>
+          <div role="alert" className="flex flex-wrap items-center gap-3 border-b border-[var(--e-borde)] p-4 text-sm text-[var(--e-texto)]">
+            <span>No se pudo cargar la lista. Revisá tu conexión y volvé a probar.</span>
             <button type="button" onClick={() => void load()} className="pm-boton cc-chico">
               Reintentar
             </button>
           </div>
         ) : null}
-        {!loading && !fallo && items.length === 0 && <p className="p-4 text-sm text-slate-700">No hay conversaciones con estos filtros.</p>}
-        {loading && <p role="status" className="p-4 text-sm text-slate-700">Cargando…</p>}
+        {!loading && !fallo && items.length === 0 && (
+          <div className="p-6 text-sm text-[var(--e-texto-2)]">
+            <p className="text-base font-semibold text-[var(--e-texto)]">No hay conversaciones con estos filtros</p>
+            <p className="mt-1">Probá con «Todas» o sacá algún filtro para ver más chats.</p>
+            {atencion !== "todas" ? (
+              <button type="button" onClick={() => setFilter("atencion", "todas")} className="pm-boton cc-chico mt-3">
+                Ver todas
+              </button>
+            ) : null}
+          </div>
+        )}
+        {loading && <p role="status" className="p-4 text-sm text-[var(--e-texto-2)]">Cargando…</p>}
       </div>
 
-      <div className="flex items-center justify-between border-t border-slate-200 px-3 py-2 text-xs text-slate-700">
+      <div className="flex items-center justify-between border-t border-[var(--e-borde)] px-3 py-1 text-xs text-[var(--e-texto-2)]">
         <span className="tabular-nums">{loading && total === 0 ? "Cargando conversaciones…" : `${total.toLocaleString("es-AR")} conversaciones`}</span>
         <span className="flex items-center gap-2">
-          <button type="button" aria-label="Página anterior" disabled={page <= 1} onClick={() => goPage(page - 1)} className="tactil px-2 disabled:text-slate-400">
+          <button type="button" aria-label="Página anterior" disabled={page <= 1} onClick={() => goPage(page - 1)} className="tactil px-2 text-[var(--e-texto)] disabled:text-[var(--e-texto-3)] disabled:opacity-60">
             ←
           </button>
           {page}/{pages}
-          <button type="button" aria-label="Página siguiente" disabled={page >= pages} onClick={() => goPage(page + 1)} className="tactil px-2 disabled:text-slate-400">
+          <button type="button" aria-label="Página siguiente" disabled={page >= pages} onClick={() => goPage(page + 1)} className="tactil px-2 text-[var(--e-texto)] disabled:text-[var(--e-texto-3)] disabled:opacity-60">
             →
           </button>
         </span>
