@@ -47,9 +47,11 @@ export function cuerpoMensajePresupuesto(archivoNombre: string | null | undefine
 }
 
 /**
- * Patrón `like` del mensaje que deja cualquier envío de presupuesto. No usa el nombre del archivo (el equipo
- * puede cambiarlo después del corte) ni comodines de PostgREST (`*`): solo el prefijo fijo.
+ * Patrón `like` del mensaje de un documento anterior al 20/12 (sin `metadata.budget_id`): el prefijo y el
+ * nombre del archivo. Escapa `%`, `_` y la barra invertida, y cambia `*` (que PostgREST convierte en `%`) por
+ * `_`, que solo admite un carácter: un nombre raro no puede encontrar el mensaje de otro archivo de largo distinto.
  */
-export function patronMensajePresupuesto(): string {
-  return `${PREFIJO_MENSAJE_PRESUPUESTO}%`;
+export function patronMensajeDelArchivo(archivoNombre: string | null | undefined): string {
+  const nombre = (archivoNombre ?? "archivo").replace(/[\\%_]/g, (c) => `\\${c}`).replace(/\*/g, "_");
+  return `${PREFIJO_MENSAJE_PRESUPUESTO} ${nombre}]%`;
 }

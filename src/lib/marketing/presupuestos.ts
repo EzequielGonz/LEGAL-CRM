@@ -28,7 +28,7 @@ import { getAutomationPause } from "@/lib/automation-pause";
 import { loadContactCalendar } from "@/lib/contacto/calendario";
 import { isContactAllowed } from "@/lib/contacto/reglas";
 import { describirProgramacion, validarProgramacion } from "./programacion";
-import { corteReservaVencida, cuerpoMensajePresupuesto, estadoReservaEnvio, patronMensajePresupuesto } from "./reserva-envio";
+import { corteReservaVencida, cuerpoMensajePresupuesto, estadoReservaEnvio, patronMensajeDelArchivo } from "./reserva-envio";
 import {
   avanzarEtapa,
   fusionarDatosVenta,
@@ -228,26 +228,36 @@ type Db = ReturnType<typeof createAdminClient>;
 
 /**
  * ¿El documento de este presupuesto figura en alguna conversación del contacto desde `desde`? Devuelve cuándo
- * salió. Busca cualquier envío de presupuesto, no el nombre del archivo: el equipo puede haber cambiado el
- * archivo después del corte, y un contacto tiene un solo presupuesto abierto a la vez (`pedirPresupuesto`
- * devuelve el abierto), así que un envío posterior a la reserva solo puede ser el de este.
+ * salió. Solo cuentan los mensajes que deja el envío del equipo (`admin` / `atencion_humana`), nunca un texto
+ * de la IA que copie el formato. Desde el 20/12 el mensaje lleva el id del presupuesto en `metadata.budget_id`
+ * y se busca por ese id (aunque el equipo haya cambiado el archivo o haya otro presupuesto del contacto); los
+ * mensajes anteriores, sin id, se reconocen por el nombre del archivo.
  */
 async function buscarEnvioPrevio(s: Db, budget: any, desde: string): Promise<string | null> {
-  const yaSalio = exigirParaElPanel(
-    await s
-      .from("messages")
-      .select("created_at, conversations!inner(contact_id)")
-      .eq("conversations.contact_id", budget.contact_id)
-      .eq("direction", "saliente")
-      .like("body", patronMensajePresupuesto())
-      .gte("created_at", desde)
-      .order("created_at", { ascending: true })
-      .limit(1)
-      .maybeSingle(),
-    "buscar si el presupuesto ya había salido",
-    "No se pudo revisar si el presupuesto ya había salido. Probá de nuevo en un momento."
-  ) as { created_at: string } | null;
-  return yaSalio?.created_at ?? null;
+  const buscar = async (filtro: (q: any) => any, contexto: string) =>
+    (exigirParaElPanel(
+      await filtro(
+        s
+          .from("messages")
+          .select("created_at, conversations!inner(contact_id)")
+          .eq("conversations.contact_id", budget.contact_id)
+          .eq("direction", "saliente")
+          .eq("sender_type", "admin")
+          .eq("origin", "atencion_humana")
+          .gte("created_at", desde)
+      )
+        .order("created_at", { ascending: true })
+        .limit(1)
+        .maybeSingle(),
+      contexto,
+      "No se pudo revisar si el presupuesto ya había salido. Probá de nuevo en un momento."
+    ) as { created_at: string } | null)?.created_at ?? null;
+  const porId = await buscar((q) => q.eq("metadata->>budget_id", String(budget.id)), "buscar si el presupuesto ya había salido");
+  if (porId) return porId;
+  return buscar(
+    (q) => q.is("metadata->>budget_id", null).like("body", patronMensajeDelArchivo(budget.archivo_nombre)),
+    "buscar si el presupuesto ya había salido (mensajes anteriores al 20/12)"
+  );
 }
 
 /** El documento había salido antes de cortarse el servidor: se marca como enviado. Devuelve si quedó guardado. */
@@ -373,6 +383,7 @@ async function enviarDocumento(budget: any, conv: any): Promise<boolean> {
     sender_type: "admin",
     direction: "saliente",
     body: cuerpoMensajePresupuesto(budget.archivo_nombre, caption),
+    metadata: { budget_id: String(budget.id) },
     external_message_id: r?.messages?.[0]?.id ?? null,
     delivery_status: "enviado",
     delivery_status_at: sentAt,
@@ -466,6 +477,14 @@ export async function cargarYEnviarPresupuesto(input: {
   if (!b) throw new PresupuestoError("Presupuesto inexistente.", 404);
   if (!["pedido", "listo"].includes((b as any).estado)) throw new PresupuestoError(`El presupuesto está «${(b as any).estado}».`, 409);
   if (!input.archivoPath.startsWith(`${input.budgetId}/`)) throw new PresupuestoError("El archivo no corresponde a este presupuesto.", 400);
+  // 20/12: no se pisa el archivo de un envío en curso ni de uno que se cortó y ya había salido.
+  const reserva = estadoReservaEnvio({ envio_reservado_at: (b as any).envio_reservado_at ?? null }, new Date());
+  if (reserva === "en_curso") throw new PresupuestoError("Este presupuesto se está enviando en este momento.", 409);
+  if (reserva === "vencida") {
+    const hecho = await soltarReservaVencida(s, b);
+    if (hecho === "marcado") throw new PresupuestoYaSalio(true);
+    if (hecho === "salio_sin_marcar") throw new PresupuestoYaSalio(false);
+  }
   let programado: Date | null = null;
   if (input.programadoPara) {
     const { calendar } = await loadContactCalendar();
@@ -620,20 +639,23 @@ export async function entregarPresupuestoPendiente(conversationId: string): Prom
 
 /**
  * Suelta una reserva vencida que no se puede retomar ahora (ventana cerrada, contacto detenido, sin
- * conversación). Antes mira si el documento salió igual: si salió, lo marca como enviado. Devuelve qué hizo.
+ * conversación, programado para más tarde). Antes mira si el documento salió igual: si salió, lo marca como
+ * enviado. Si el presupuesto está programado para más tarde, también lo devuelve a su hora (el latido lo toma).
  */
-async function soltarReservaVencida(s: Db, budget: any): Promise<"marcado" | "soltada" | "nada"> {
+async function soltarReservaVencida(s: Db, budget: any): Promise<"marcado" | "salio_sin_marcar" | "soltada" | "nada"> {
   const fila = exigir(
     await s.from("marketing_budgets").select("enviado_at, envio_reservado_at").eq("id", budget.id).maybeSingle(),
     `leer la reserva del presupuesto ${budget.id}`
   ) as { enviado_at: string | null; envio_reservado_at: string | null } | null;
   if (!fila || estadoReservaEnvio(fila, new Date()) !== "vencida") return "nada";
   const salioA = await buscarEnvioPrevio(s, budget, fila.envio_reservado_at as string);
-  if (salioA) return (await marcarEnviadoTrasCorte(s, budget, salioA)) ? "marcado" : "nada";
+  if (salioA) return (await marcarEnviadoTrasCorte(s, budget, salioA)) ? "marcado" : "salio_sin_marcar";
+  const cambios: Record<string, unknown> = { envio_reservado_at: null, updated_at: ahora() };
+  if (programadoParaMasTarde(budget)) cambios.programado_procesado_at = null;
   const soltada = exigir(
     await s
       .from("marketing_budgets")
-      .update({ envio_reservado_at: null, updated_at: ahora() })
+      .update(cambios)
       .eq("id", budget.id)
       .is("enviado_at", null)
       .eq("envio_reservado_at", fila.envio_reservado_at as string)
@@ -642,6 +664,11 @@ async function soltarReservaVencida(s: Db, budget: any): Promise<"marcado" | "so
     `soltar la reserva vencida del presupuesto ${budget.id}`
   );
   return soltada ? "soltada" : "nada";
+}
+
+/** ¿Está programado para una hora que todavía no llegó? (aunque un mensaje lo haya tomado antes y se cortara). */
+function programadoParaMasTarde(budget: any): boolean {
+  return !!budget.envio_programado_at && Date.parse(budget.envio_programado_at) > Date.now();
 }
 
 /**
@@ -663,7 +690,7 @@ async function recuperarReservasVencidas(s: Db, ids: string[], hastaMs: number):
       b = exigir(await s.from("marketing_budgets").select("*").eq("id", id).maybeSingle(), `leer el presupuesto ${id}`);
       if (!b || b.estado !== "listo" || b.enviado_at || !b.envio_reservado_at) continue;
       // Si el equipo lo programó para más tarde, sale a su hora por el lazo de programados: acá solo se suelta.
-      const programadoMasTarde = !!b.envio_programado_at && !b.programado_procesado_at && Date.parse(b.envio_programado_at) > Date.now();
+      const programadoMasTarde = programadoParaMasTarde(b);
       const { conv, ultimoEntrante } = programadoMasTarde ? { conv: null, ultimoEntrante: null } : await conversacionDe(b);
       if (!programadoMasTarde && ventanaAbierta(ultimoEntrante)) {
         await enviarDocumento(b, conv);
@@ -672,6 +699,7 @@ async function recuperarReservasVencidas(s: Db, ids: string[], hastaMs: number):
       }
       const hecho = await soltarReservaVencida(s, b);
       if (hecho === "marcado") recuperados++;
+      else if (hecho === "salio_sin_marcar") pendientes.push(`Presupuesto ${id}: el documento ya había salido pero no se pudo guardar como enviado; se revisa de nuevo.`);
       else if (programadoMasTarde) pendientes.push(`Presupuesto ${id}: el envío se había cortado; sale a la hora programada.`);
       else pendientes.push(`Presupuesto ${id}: el envío se había cortado y la ventana de 24 h ya cerró; sale cuando la persona responda.`);
     } catch (err: any) {

@@ -7,12 +7,12 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { entregarPresupuestoPendiente, enviarPresupuestosProgramados, PresupuestoError, PresupuestoYaSalio } from "@/lib/marketing/presupuestos";
+import { cargarYEnviarPresupuesto, entregarPresupuestoPendiente, enviarPresupuestosProgramados, PresupuestoError, PresupuestoYaSalio } from "@/lib/marketing/presupuestos";
 import {
   corteReservaVencida,
   cuerpoMensajePresupuesto,
   estadoReservaEnvio,
-  patronMensajePresupuesto,
+  patronMensajeDelArchivo,
   PREFIJO_MENSAJE_PRESUPUESTO,
   RESERVA_ENVIO_VENCE_MS,
 } from "@/lib/marketing/reserva-envio";
@@ -49,12 +49,14 @@ test("corteReservaVencida: 15 minutos antes de ahora", () => {
   assert.equal(corteReservaVencida(ahora), "2026-12-20T11:45:00.000Z");
 });
 
-test("cuerpo y patrón del mensaje del documento: el patrón es el prefijo fijo, sin el nombre del archivo ni comodines de PostgREST", () => {
+test("cuerpo del mensaje y patrón de los mensajes anteriores al 20/12: escapa comodines y no deja «*» de PostgREST", () => {
   assert.equal(cuerpoMensajePresupuesto("presupuesto.pdf", "Hola"), `${PREFIJO_MENSAJE_PRESUPUESTO} presupuesto.pdf] Hola`);
   assert.equal(cuerpoMensajePresupuesto(null, "Hola"), `${PREFIJO_MENSAJE_PRESUPUESTO} archivo] Hola`);
-  assert.equal(patronMensajePresupuesto(), `${PREFIJO_MENSAJE_PRESUPUESTO}%`);
-  assert.ok(!patronMensajePresupuesto().includes("*"));
-  assert.ok(cuerpoMensajePresupuesto("otro*nombre_%.pdf", "x").startsWith(patronMensajePresupuesto().slice(0, -1)), "cualquier nombre de archivo queda cubierto por el prefijo");
+  assert.equal(patronMensajeDelArchivo("presupuesto.pdf"), `${PREFIJO_MENSAJE_PRESUPUESTO} presupuesto.pdf]%`);
+  assert.equal(patronMensajeDelArchivo("100%_final\\v2.pdf"), `${PREFIJO_MENSAJE_PRESUPUESTO} 100\\%\\_final\\\\v2.pdf]%`);
+  assert.equal(patronMensajeDelArchivo("a*b.pdf"), `${PREFIJO_MENSAJE_PRESUPUESTO} a_b.pdf]%`);
+  assert.ok(!patronMensajeDelArchivo("**.pdf").includes("*"));
+  assert.equal(patronMensajeDelArchivo(undefined), `${PREFIJO_MENSAJE_PRESUPUESTO} archivo]%`);
 });
 
 // ---------------------------------------------------------------- la entrega con la base falsa
@@ -149,13 +151,20 @@ test("reserva colgada hace 20 minutos y el documento no figura: se retoma y sale
   const { pedidos } = fetchFalso(t, reglasConReservaTomada(reservadoAt, []), { entorno: ENTORNO_GRAPH, externo: externoDeEntrega(cuenta) });
   assert.equal(await entregarPresupuestoPendiente(CONVERSACION), true);
   assert.equal(cuenta.graph, 1, "el documento sale una vez");
-  const busqueda = pedidos.find((p) => p.tabla === "messages" && p.metodo === "GET");
-  assert.ok(busqueda, "antes de retomar busca si el documento ya había salido");
-  assert.equal(busqueda.url.searchParams.get("created_at"), `gte.${reservadoAt}`);
-  assert.equal(busqueda.url.searchParams.get("direction"), "eq.saliente", "solo mensajes que salieron");
-  assert.equal(busqueda.url.searchParams.get("conversations.contact_id"), `eq.${CONTACTO}`, "de cualquier conversación del contacto");
-  assert.match(busqueda.url.searchParams.get("body") ?? "", /^like\.\[Presupuesto enviado:/, "por el prefijo del mensaje del documento");
-  assert.equal(busqueda.url.searchParams.get("order"), "created_at.asc");
+  const busquedas = pedidos.filter((p) => p.tabla === "messages" && p.metodo === "GET" && p.url.searchParams.get("direction") === "eq.saliente");
+  assert.equal(busquedas.length, 2, "antes de retomar busca si el documento ya había salido: por id y por el nombre (mensajes viejos)");
+  for (const b of busquedas) {
+    assert.equal(b.url.searchParams.get("created_at"), `gte.${reservadoAt}`);
+    assert.equal(b.url.searchParams.get("conversations.contact_id"), `eq.${CONTACTO}`, "de cualquier conversación del contacto");
+    assert.equal(b.url.searchParams.get("sender_type"), "eq.admin", "solo el envío del equipo, no un texto de la IA");
+    assert.equal(b.url.searchParams.get("origin"), "eq.atencion_humana");
+    assert.equal(b.url.searchParams.get("order"), "created_at.asc");
+  }
+  assert.equal(busquedas[0].url.searchParams.get("metadata->>budget_id"), `eq.${PRESUPUESTO}`, "primero por el id del presupuesto");
+  assert.equal(busquedas[1].url.searchParams.get("metadata->>budget_id"), "is.null", "después solo mensajes sin id");
+  assert.equal(busquedas[1].url.searchParams.get("body"), `like.${patronMensajeDelArchivo("presupuesto.pdf")}`);
+  const mensaje = pedidos.find((p) => p.tabla === "messages" && p.metodo === "POST" && String(cuerpoDe(p).body ?? "").startsWith(PREFIJO_MENSAJE_PRESUPUESTO));
+  assert.deepEqual(cuerpoDe(mensaje!).metadata, { budget_id: PRESUPUESTO }, "el mensaje nuevo lleva el id del presupuesto");
   const cambios = cambiosDelPresupuesto(pedidos).map(cuerpoDe);
   assert.ok(cambios.some((c) => c.estado === "enviado" && typeof c.enviado_at === "string"), "queda marcado como enviado");
   assert.ok(anotado.some((a) => a.includes(PRESUPUESTO) && a.includes("colgada")), "queda en el registro que se retomó");
@@ -376,14 +385,52 @@ test("latido: un envío cortado que el equipo programó para más tarde no sale 
       tabla: "marketing_budgets",
       metodo: "GET",
       cuando: (p) => p.url.searchParams.get("select") === "*",
-      filas: [{ ...presupuestoListo, envio_reservado_at: reservadoAt, envio_programado_at: masTarde, programado_procesado_at: null }],
+      // Un mensaje lo tomó antes de su hora y se cortó: tiene programado_procesado_at puesto.
+      filas: [{ ...presupuestoListo, envio_reservado_at: reservadoAt, envio_programado_at: masTarde, programado_procesado_at: "2026-12-22T12:00:00.000Z" }],
     },
   ]);
   const { pedidos } = fetchFalso(t, reglas, { entorno: ENTORNO_GRAPH, externo: externoDeEntrega(cuenta) });
   const r = await enviarPresupuestosProgramados(MARTES_11);
   assert.equal(cuenta.graph, 0, "no sale antes de la hora elegida");
   assert.ok(r.pendientes.some((x) => x.includes("hora programada")), JSON.stringify(r));
-  assert.ok(cambiosDelPresupuesto(pedidos).some((p) => cuerpoDe(p).envio_reservado_at === null && p.url.searchParams.get("envio_reservado_at") === `eq.${reservadoAt}`));
+  const soltada = cambiosDelPresupuesto(pedidos).find((p) => cuerpoDe(p).envio_reservado_at === null && p.url.searchParams.get("envio_reservado_at") === `eq.${reservadoAt}`);
+  assert.ok(soltada, "suelta la reserva");
+  assert.equal(cuerpoDe(soltada).programado_procesado_at, null, "y lo devuelve a su hora para que lo tome el latido");
+});
+
+test("recargar el archivo de un presupuesto con un envío cortado que ya había salido: no pisa los datos y avisa", async (t) => {
+  silenciarRegistro(t);
+  const cuenta = { graph: 0 };
+  const reservadoAt = new Date(Date.now() - 20 * 60_000).toISOString();
+  const reglas: ReglaFetch[] = [
+    { tabla: "marketing_budgets", metodo: "GET", cuando: (p) => (p.url.searchParams.get("select") ?? "").includes("envio_reservado_at"), filas: [{ enviado_at: null, envio_reservado_at: reservadoAt }] },
+    { tabla: "marketing_budgets", metodo: "GET", filas: [{ ...presupuestoListo, envio_reservado_at: reservadoAt }] },
+    { tabla: "messages", metodo: "GET", cuando: (p) => p.url.searchParams.get("metadata->>budget_id") === `eq.${PRESUPUESTO}`, filas: [{ created_at: new Date(Date.now() - 19 * 60_000).toISOString() }] },
+    { tabla: "marketing_leads", metodo: "GET", filas: [lead] },
+  ];
+  const { pedidos } = fetchFalso(t, reglas, { entorno: ENTORNO_GRAPH, externo: externoDeEntrega(cuenta) });
+  await assert.rejects(
+    cargarYEnviarPresupuesto({ budgetId: PRESUPUESTO, archivoPath: `${PRESUPUESTO}/2.pdf`, archivoNombre: "corregido.pdf" }),
+    (err: unknown) => err instanceof PresupuestoYaSalio && err.marcado
+  );
+  assert.equal(cuenta.graph, 0);
+  const cambios = cambiosDelPresupuesto(pedidos).map(cuerpoDe);
+  assert.ok(cambios.some((c) => c.estado === "enviado"), "queda marcado como enviado");
+  assert.ok(!cambios.some((c) => "archivo_path" in c), "no pisa el archivo que salió");
+});
+
+test("recargar el archivo mientras el envío está en curso: 409 y no pisa nada", async (t) => {
+  silenciarRegistro(t);
+  const cuenta = { graph: 0 };
+  const reglas: ReglaFetch[] = [
+    { tabla: "marketing_budgets", metodo: "GET", filas: [{ ...presupuestoListo, envio_reservado_at: new Date(Date.now() - 60_000).toISOString() }] },
+  ];
+  const { pedidos } = fetchFalso(t, reglas, { entorno: ENTORNO_GRAPH, externo: externoDeEntrega(cuenta) });
+  await assert.rejects(
+    cargarYEnviarPresupuesto({ budgetId: PRESUPUESTO, archivoPath: `${PRESUPUESTO}/2.pdf`, archivoNombre: "corregido.pdf" }),
+    (err: unknown) => err instanceof PresupuestoError && err.status === 409
+  );
+  assert.equal(cambiosDelPresupuesto(pedidos).length, 0);
 });
 
 test("latido: si falla la lectura de un envío cortado, no cae la etapa y se informa", async (t) => {
