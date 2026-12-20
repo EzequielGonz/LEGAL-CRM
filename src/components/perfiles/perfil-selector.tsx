@@ -13,6 +13,7 @@ import { mensajeDeError } from "@/lib/errores-ui";
 import { cantidad } from "@/lib/textos/pantalla";
 import { Boton } from "@/components/premium";
 import { K } from "@/components/perfiles/clases";
+import { TEXTO_NO_SE_PUDO_CONTAR, textoDatosViejos } from "@/lib/perfil-accesos";
 
 /**
  * La vista previa se vuelve a pedir al servidor cada 60 s (pestaña visible) y al abrir la pantalla.
@@ -57,6 +58,8 @@ export function MenuAcciones({ p, onPausar, modo = "pc" }: { p: PerfilStats; onP
   const slug = temaDe(p.slug);
   useEffect(() => {
     if (!abierto) return;
+    // 20/12 (ola 2): al abrir, el foco pasa al primer ítem del menú.
+    ref.current?.querySelector<HTMLElement>("a, button:not([aria-haspopup])")?.focus();
     const fuera = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setAbierto(false);
     };
@@ -74,7 +77,18 @@ export function MenuAcciones({ p, onPausar, modo = "pc" }: { p: PerfilStats; onP
   }, [abierto]);
   const item = `flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm ${K.texto2} ${K.alPasar} ${K.foco} motion-reduce:transition-none`;
   return (
-    <div ref={ref} className="relative">
+    // 20/12 (ola 2): si el foco sale del menú con Tab, se cierra (antes quedaba abierto sobre la tarjeta siguiente).
+    // Solo cuando el foco va a otro elemento: Safari y Firefox de Mac (y el iPhone) no enfocan botones ni
+    // enlaces al tocarlos, así que el blur llega sin destino y cerrar ahí desmontaba el ítem antes del clic.
+    // Los clics afuera ya los cierra el «mousedown» del efecto.
+    <div
+      ref={ref}
+      className="relative"
+      onBlur={(e) => {
+        const destino = e.relatedTarget as Node | null;
+        if (abierto && destino && !e.currentTarget.contains(destino)) setAbierto(false);
+      }}
+    >
       <button ref={disparador} type="button" onClick={() => setAbierto((v) => !v)} aria-expanded={abierto} aria-haspopup="true" aria-label={`Más acciones de ${p.name}`} className={`tactil grid place-items-center rounded-lg ${K.texto3} ${K.alPasar} ${K.foco}`}>
         <Icono nombre="puntos" className="h-5 w-5" />
       </button>
@@ -239,18 +253,27 @@ export function usePerfilesEnVivo<C = unknown>(initial: PerfilStats[], opciones:
   const [cifras, setCifras] = useState<C | undefined>(opciones.cifras);
   const [aviso, setAviso] = useState<string | null>(null);
   const [avisoError, setAvisoError] = useState(false);
+  // 20/12 (ola 2): si falla la actualización de cada 60 s, se dice y se ofrece reintentar (antes, silencio).
+  const ultimoOk = useRef(Date.now());
+  const [datosViejos, setDatosViejos] = useState<string | null>(null);
   const conCifras = opciones.cifras !== undefined;
 
   const refrescar = useCallback(async (fresco = false) => {
     try {
       const qs = [conCifras ? "cifras=1" : "", fresco ? "fresco=1" : ""].filter(Boolean).join("&");
       const res = await fetch(`/api/perfiles/estado${qs ? `?${qs}` : ""}`, { cache: "no-store" });
-      if (!res.ok) return;
+      if (!res.ok) {
+        setDatosViejos(textoDatosViejos(ultimoOk.current, Date.now()));
+        return;
+      }
       const data = (await res.json()) as { perfiles: PerfilStats[]; cifras?: C };
       if (Array.isArray(data.perfiles)) setPerfiles(data.perfiles);
       if (data.cifras) setCifras(data.cifras);
+      ultimoOk.current = Date.now();
+      setDatosViejos(null);
     } catch {
-      // sin conexión: se reintenta en el próximo ciclo
+      // sin conexión: se avisa y se reintenta en el próximo ciclo (o con el botón)
+      setDatosViejos(textoDatosViejos(ultimoOk.current, Date.now()));
     }
   }, [conCifras]);
 
@@ -296,7 +319,20 @@ export function usePerfilesEnVivo<C = unknown>(initial: PerfilStats[], opciones:
     refrescar(true);
   }
 
-  return { perfiles, setPerfiles, cifras, aviso, avisoError, pausar };
+  return { perfiles, setPerfiles, cifras, aviso, avisoError, pausar, datosViejos, reintentar: () => refrescar(true) };
+}
+
+/** Aviso de que la actualización automática falló, con el botón para reintentar (se oculta al tener éxito). */
+export function AvisoDatosViejos({ texto, onReintentar }: { texto: string | null; onReintentar: () => void }) {
+  if (!texto) return null;
+  return (
+    <div role="status" className="mx-auto mb-4 flex min-h-11 max-w-xl flex-wrap items-center justify-center gap-3 rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] px-4 py-3 text-center text-sm text-[var(--e-texto)] [box-shadow:var(--e-sombra)]">
+      <span>{texto}</span>
+      <Boton variante="secundario" tamano="sm" onClick={onReintentar}>
+        Reintentar
+      </Boton>
+    </div>
+  );
 }
 
 /**
@@ -308,7 +344,7 @@ export function usePerfilesEnVivo<C = unknown>(initial: PerfilStats[], opciones:
  */
 export function PerfilSelector({ perfiles: initial, marcas: marcasIniciales, modo = "telefono" }: { perfiles: PerfilStats[]; marcas: Partial<Record<SlugPerfil, MarcaTarjeta>>; modo?: "pc" | "telefono" }) {
   const router = useRouter();
-  const { perfiles, setPerfiles, aviso, avisoError, pausar } = usePerfilesEnVivo(initial);
+  const { perfiles, setPerfiles, aviso, avisoError, pausar, datosViejos, reintentar } = usePerfilesEnVivo(initial);
   const [marcas, setMarcas] = useState(marcasIniciales);
   const [editando, setEditando] = useState<string | null>(null);
 
@@ -319,6 +355,7 @@ export function PerfilSelector({ perfiles: initial, marcas: marcasIniciales, mod
           {aviso}
         </p>
       )}
+      <AvisoDatosViejos texto={datosViejos} onReintentar={reintentar} />
       <ul className="space-y-3">
         {perfiles.map((p) => {
           const slug = temaDe(p.slug);
@@ -351,7 +388,7 @@ export function PerfilSelector({ perfiles: initial, marcas: marcasIniciales, mod
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {p.accion.sin_derivar > 0 && <Chip tono="urgente">{p.accion.sin_derivar === 1 ? "1 captado sin derivar" : `${p.accion.sin_derivar} captados sin derivar`}</Chip>}
                   {p.accion.humano === null ? (
-                        <Chip tono="info">— esperan respuesta (no se pudo contar)</Chip>
+                        <Chip tono="info">{TEXTO_NO_SE_PUDO_CONTAR}</Chip>
                       ) : p.accion.humano > 0 ? (
                         <Chip tono="urgente">{p.accion.humano === 1 ? "1 espera respuesta" : `${p.accion.humano} esperan respuesta`}</Chip>
                       ) : null}
@@ -365,7 +402,7 @@ export function PerfilSelector({ perfiles: initial, marcas: marcasIniciales, mod
                     {[
                       { href: `/telefono/${slug}/campana`, texto: "Campaña", icono: "campanas", principal: true },
                       { href: `/telefono/${slug}/clientes`, texto: "Cerrados", icono: "cerrados", principal: false },
-                      { href: `/telefono/${slug}/estadisticas`, texto: "Cifras", icono: "estadisticas", principal: false },
+                      { href: `/telefono/${slug}/estadisticas`, texto: "Estadísticas", icono: "estadisticas", principal: false },
                     ].map((a) => (
                       <Link
                         key={a.href}

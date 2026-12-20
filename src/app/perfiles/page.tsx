@@ -63,6 +63,12 @@ export default async function PerfilesPage(props: { searchParams: Promise<{ next
             <Cartel como="h1" tamano="xl" texto="¿Con qué perfil trabajás?" retrasoMs={150} />
           </div>
           <p className="escena-gris mx-auto mt-2 max-w-xl text-sm">Lo pendiente de cada perfil, la semana y la última base. Elegí uno para entrar al panel.</p>
+          {/* 20/12 (ola 2): si fallan las marcas, se dice (antes las tarjetas usaban los nombres de siempre sin avisar). */}
+          {marcas ? null : (
+            <p role="status" className="escena-gris mx-auto mt-2 max-w-xl text-xs">
+              No se pudieron leer los nombres y logos personalizados: se muestran los de siempre. Recargá la página para reintentar.
+            </p>
+          )}
         </div>
         {/* 19/12 (rescate de Codex): «Mi trabajo» (las tarjetas), «Con IA» (memoria y mapa de Graphify, con
             borrador editable para Jarvis, Claude o la Oficina) y «Empresa». Siempre de a un negocio. */}

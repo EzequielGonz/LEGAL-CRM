@@ -8,6 +8,9 @@ import { DESTINOS_BORRADOR, direccionDeBorrador, prepararBorrador, type DestinoB
 import { SLUGS_PERFIL, esSlugPerfil, marcaDe, type SlugPerfil } from "@/lib/marca";
 import "./centro-trabajo.css";
 
+/** 20/12 (ola 2): el error dice qué hacer, y el botón «Actualizar» está a la vista junto al aviso. */
+const MENSAJE_SIN_CONSULTA = "No se pudo consultar el Cerebro. Revisá la conexión y tocá Actualizar.";
+
 const FECHA = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "America/Argentina/Buenos_Aires" });
 const TEXTO_DESTINO: Record<DestinoBorrador, string> = { Jarvis: "Seguir en Jarvis", Claude: "Seguir en Claude", Oficina: "Preparar tarea en la Oficina" };
 const INTRO: Record<Exclude<VistaCentral, "manual">, string> = {
@@ -70,12 +73,12 @@ export function CentroTrabajo({ children, nombres }: { children: ReactNode; nomb
     })
       .then(async (res) => {
         const cuerpo = await res.json().catch(() => null);
-        if (!cuerpo) throw new Error(res.status === 401 ? "Volvé a ingresar al panel." : "No se pudo consultar el panel.");
-        if (!res.ok) throw new Error(cuerpo.error || "No se pudo consultar el panel.");
+        if (!cuerpo) throw new Error(res.status === 401 ? "Volvé a ingresar al panel." : MENSAJE_SIN_CONSULTA);
+        if (!res.ok) throw new Error(cuerpo.error || MENSAJE_SIN_CONSULTA);
         if (!corte.signal.aborted) setDatos(cuerpo as LecturaCentral);
       })
       .catch((e) => {
-        if (!corte.signal.aborted) setError(e instanceof Error && e.message ? e.message : "No se pudo consultar el panel.");
+        if (!corte.signal.aborted) setError(e instanceof Error && e.message ? e.message : MENSAJE_SIN_CONSULTA);
       });
     return () => corte.abort();
   }, [leer, perfil, consulta, intento]);
@@ -170,6 +173,12 @@ export function CentroTrabajo({ children, nombres }: { children: ReactNode; nomb
         {(vista !== "manual" && perfil && error) || avisoBorrador ? (
           <p className="central-aviso central-aviso--error" role="alert">
             {avisoBorrador || error}
+            {/* 20/12 (ola 2): la solución a la vista; antes «Actualizar» solo estaba dentro del panel de actividad. */}
+            {error && !avisoBorrador ? (
+              <Boton variante="secundario" tamano="sm" className="ml-3" onClick={() => setIntento((n) => n + 1)}>
+                Actualizar
+              </Boton>
+            ) : null}
           </p>
         ) : null}
 
