@@ -19,7 +19,7 @@ idea de la sección 13; la fusión se volvió a hacer con un guion que se puede 
 | `globals.css` … `retoque.css` | Las 12 hojas originales, sin tocar. |
 | `fundir.mjs` | El guion que hizo la fusión (pega las 12 en orden y saca lo pisado). Registro: `panel-base.css` ya es la fuente y se edita a mano. |
 | `reglas-pisadas-2026-12-20.css.txt` | Lo que sacó la fusión, cada línea con su sección y la línea que la pisaba. |
-| `fondo-estrellado-2026-12-20.css.txt` | La capa de estrellas de noche y su deriva infinita, sacadas por la guía. |
+| `fondo-estrellado-2026-12-20.css.txt` | La deriva infinita de las estrellas de noche, sacada por la guía (las estrellas quedan, quietas). |
 | `tailwind-animaciones-2026-12-20.txt` | `fade-in-up`, `shimmer`, `float` y `glow` de `tailwind.config.ts` (ninguna pantalla las usaba). |
 | `verificar-selectores.mjs` | La comprobación sin capturas (abajo). |
 
@@ -34,10 +34,11 @@ idea de la sección 13; la fusión se volvió a hacer con un guion que se puede 
 
 - `--mv-instantaneo` 120 → 100 ms y `--mv-rapido` 160 → 150 ms (la escala 100 · 150 · 200 · 300).
 - `--e-radio-control` 10 → 8 px.
-- 64 duraciones sueltas de transiciones y animaciones (120, 160, 200, 240 y 300 ms) usan `--mv-instantaneo`, `--mv-rapido`,
+- 58 duraciones sueltas de transiciones y animaciones (120, 160, 200, 240 y 300 ms) usan `--mv-instantaneo`, `--mv-rapido`,
   `--mv-base`, `--mv-lento` y `--mv-escena`. Solo la duración, nunca la demora; nada dentro de «reducir movimiento» ni con
   `!important`. Con «reducir movimiento» esas variables ya bajan a un fundido corto o a 0.
-- De noche no hay capa de estrellas ni deriva infinita de 96 s: el marco queda con su fondo liso. De día sigue la bruma quieta.
+- De noche las estrellas quedan quietas: sin la deriva infinita de 96 s (guía §5). El plan rector 2.3 pide «estrellas en oscuro,
+  cielo en claro», así que la capa sigue; de día, la bruma quieta. (Revisión: la primera versión había sacado también las estrellas.)
 - Sección 13: un vidrio dentro de otro vidrio no vuelve a desenfocar (casi el mismo aspecto y menos trabajo para la placa de video).
 - Fuera de la hoja: `<Cifra>` cuenta en 300 ms por defecto (antes 900); los comentarios de `vivo/cartel.tsx` ya no hablan de
   itálica serif (la hoja ya la pintaba en Inter Tight); `tailwind.config.ts` sin animaciones infinitas ni la de 500 ms.
@@ -48,8 +49,11 @@ idea de la sección 13; la fusión se volvió a hacer con un guion que se puede 
 
 - Clases: 629 en las 12 hojas, 502 usadas en `src/` (tsx y ts), **0 perdidas** en `panel-base.css`.
 - Selectores: 1395 de 1395; el único que falta es el de la deriva de noche, sacado a propósito.
+- Demoras: las 6 que la primera versión había pasado a `--mv-*` (120 y 240 ms) volvieron a su valor literal; las de 120 ms
+  habrían bajado a 100.
 - Propiedades ganadoras: para cada selector, contexto y propiedad, el valor que gana es el mismo en las 4243, salvo los cambios a
-  propósito de la lista de arriba.
+  propósito de la lista de arriba. Una duración pasada a `--mv-*` solo se acepta si, con la escala vieja (120 · 160 · 200 · 240 ·
+  300 ms), la declaración queda idéntica y sus demoras siguen escritas igual.
 
 ## Guardas (`tests/unitarias/diseno-guardas.test.ts`, solo hacia abajo)
 

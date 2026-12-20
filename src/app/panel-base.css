@@ -8,8 +8,9 @@
    reglas-pisadas-2026-12-20.css.txt, con el guion fundir.mjs que hizo la fusión).
    Regla de la casa: no se suma otra hoja global; lo nuevo va a su sección o a la hoja de su componente.
    Guía única (cerebro/diseno-panel.md), aplicada al fundir: --mv-instantaneo 100 ms y --mv-rapido 150 ms; --e-radio-control
-   8 px; las duraciones sueltas de 120, 160, 200, 240 y 300 ms de transiciones y animaciones usan la familia --mv-*; de
-   noche no hay capa de estrellas ni deriva infinita; sección 13: un vidrio dentro de otro no vuelve a desenfocar.
+   8 px; las duraciones sueltas de 120, 160, 200, 240 y 300 ms de transiciones y animaciones usan la familia --mv-* (las
+   demoras quedan como estaban); las estrellas de noche quedan quietas, sin la deriva infinita; sección 13: un vidrio
+   dentro de otro no vuelve a desenfocar.
    Para comprobar que no se perdió nada que el panel use: node docs/archivo-css/verificar-selectores.mjs
    ################################################################################################ */
 
@@ -2403,7 +2404,7 @@ html[data-modo="oscuro"] .grafico-captado, html[data-modo="oscuro"] .grafico-mar
   /* La línea se dibuja de izquierda a derecha y el relleno aparece detrás. */
   /* 19/12 · diseño verificado #6: 300 ms de trazo y 200 ms de fundido (antes 900 y 420 ms). */
   .grafico-linea { stroke-dasharray: 1; stroke-dashoffset: 1; animation: grafico-dibuja var(--mv-escena) var(--mv-llega) 60ms forwards; }
-  .grafico-area, .grafico-punto, .grafico-captado { opacity: 0; animation: grafico-aparece var(--mv-base) var(--mv-llega) var(--mv-lento) forwards; }
+  .grafico-area, .grafico-punto, .grafico-captado { opacity: 0; animation: grafico-aparece var(--mv-base) var(--mv-llega) 240ms forwards; }
 }
 @keyframes grafico-dibuja { to { stroke-dashoffset: 0; } }
 @keyframes grafico-aparece { to { opacity: 1; } }
@@ -4679,13 +4680,13 @@ html:root {
      (antes 560 a 1100 ms con esperas de hasta 900 ms). Todo junto termina antes de 550 ms. */
   .lampara-tarjeta { animation: m-tarjeta-entra var(--mv-lento) var(--m-ease) backwards; }
   .marca-maestra--anima svg { animation: m-logo-entra var(--mv-escena) var(--m-ease) 60ms backwards; }
-  .marca-maestra--anima::after { opacity: 1; animation: m-brillo-pasa var(--mv-escena) var(--m-ease-suave) var(--mv-lento) 1 both; }
+  .marca-maestra--anima::after { opacity: 1; animation: m-brillo-pasa var(--mv-escena) var(--m-ease-suave) 240ms 1 both; }
   .pin-tarjeta > div > :nth-child(2) { animation: m-sube var(--mv-base) var(--m-ease) 90ms backwards; }
-  .pin-tarjeta > div > :nth-child(3) { animation: m-sube var(--mv-base) var(--m-ease) var(--mv-instantaneo) backwards; }
+  .pin-tarjeta > div > :nth-child(3) { animation: m-sube var(--mv-base) var(--m-ease) 120ms backwards; }
   .pin-tarjeta > div > :nth-child(4) { animation: m-sube var(--mv-base) var(--m-ease) 150ms backwards; }
   .pin-tarjeta > .pin-etiqueta { animation: m-sube var(--mv-base) var(--m-ease) 180ms backwards; }
   .pin-tarjeta > .pin-campo { animation: m-sube var(--mv-base) var(--m-ease) 210ms backwards; }
-  .pin-tarjeta > .pin-boton { animation: m-sube var(--mv-base) var(--m-ease) var(--mv-lento) backwards; }
+  .pin-tarjeta > .pin-boton { animation: m-sube var(--mv-base) var(--m-ease) 240ms backwards; }
 }
 
 /* ---------------------------------------------------- reducir movimiento */
@@ -4996,7 +4997,7 @@ html:not([data-modo="oscuro"]) .vv-cita { color: rgb(15 23 42 / 0.75); }
 .vv-linea { width: 100%; height: 40px; color: var(--vv-tinta); overflow: visible; }
 .vv-linea polyline { stroke-dasharray: 1; stroke-dashoffset: 0; }
 @keyframes vv-trazo { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@media (prefers-reduced-motion: no-preference) { .vv-linea polyline { animation: vv-trazo var(--mv-escena) var(--vv-suave) var(--mv-instantaneo) both; } }
+@media (prefers-reduced-motion: no-preference) { .vv-linea polyline { animation: vv-trazo var(--mv-escena) var(--vv-suave) 120ms both; } }
 
 /* ======================================= VIDRIO SOBRE CÍRCULOS ====== */
 .vv-vidrio {
@@ -5240,7 +5241,7 @@ html li.perfil-pc { transition: transform 260ms var(--vv-suave), box-shadow var(
 .vv-logo-trazo svg.vv-trazo { position: absolute; inset: -10px; width: calc(100% + 20px); height: calc(100% + 20px); overflow: visible; pointer-events: none; }
 .vv-trazo rect { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 0; }
 @media (prefers-reduced-motion: no-preference) {
-  .vv-trazo rect { animation: vv-trazo var(--mv-escena) var(--vv-suave) var(--mv-instantaneo) both; }
+  .vv-trazo rect { animation: vv-trazo var(--mv-escena) var(--vv-suave) 120ms both; }
   html .pin-tarjeta > * { animation: vv-sube var(--mv-escena) var(--vv-suave) backwards; }
   html .pin-tarjeta > *:nth-child(2) { animation-delay: 300ms; }
   html .pin-tarjeta > *:nth-child(3) { animation-delay: 300ms; }
@@ -6057,7 +6058,8 @@ html[data-modo="oscuro"] :is(.marco-panel, .sala-perfil, .cl-pagina) {
   --superficie-alta: 34 40 50;
 }
 
-/* Una sola capa fija, solo de día. La bruma son trazos difusos sobre azul grisáceo. */
+/* Una sola capa fija. La bruma son trazos difusos sobre azul grisáceo.
+   En la noche los puntos miden de 1 a 1,6 px y nunca pasan del 22 % de blanco. */
 :is(.marco-panel, .sala-perfil, .cl-pagina)::before {
   content: "";
   position: fixed;
@@ -6066,9 +6068,13 @@ html[data-modo="oscuro"] :is(.marco-panel, .sala-perfil, .cl-pagina) {
   pointer-events: none;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 840' preserveAspectRatio='none'%3E%3Cfilter id='b' x='-50%25' width='200%25' y='-100%25' height='300%25'%3E%3CfeGaussianBlur stdDeviation='44'/%3E%3C/filter%3E%3Cpath fill='white' opacity='.7' filter='url(%23b)' d='M-120 380 Q210 540 502 398 T1320 322 V910 H-120Z M-120 192 Q350 84 820 154 Q186 127 -120 280Z'/%3E%3C/svg%3E") center / cover no-repeat;
 }
-/* 20/12 · una sola capa: de noche no hay capa de estrellas ni deriva infinita (guía §5 y §9); queda el fondo liso
-   del marco. Lo que había está en docs/archivo-css/fondo-estrellado-2026-12-20.css.txt. */
-html[data-modo="oscuro"] :is(.marco-panel, .sala-perfil, .cl-pagina)::before { content: none; }
+/* De noche, la misma capa con estrellas quietas (plan rector 2.3: «estrellas en oscuro, cielo en claro»).
+   20/12 · una sola capa: sin la deriva infinita de 96 s (guía §5, nada que se mueva solo mientras se lee);
+   quedó en docs/archivo-css/fondo-estrellado-2026-12-20.css.txt. */
+html[data-modo="oscuro"] :is(.marco-panel, .sala-perfil, .cl-pagina)::before {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='520' fill='none' stroke-linecap='round'%3E%3Cpath stroke='white' stroke-width='1.35' d='M29 90h.01M199 48h.01M85 389h.01M128 214h.01M253 327h.01M312 86h.01M386 271h.01M506 439h.01M545 225h.01M589 66h.01M357 492h.01M611 347h.01'/%3E%3Cpath stroke='%23f2cf84' stroke-width='1.6' d='M91 157h.01M192 463h.01M318 186h.01M426 371h.01M494 108h.01M603 468h.01'/%3E%3C/svg%3E") repeat;
+  opacity: 0.22;
+}
 @media (forced-colors: active), print {
   :is(.marco-panel, .sala-perfil, .cl-pagina)::before { content: none; }
 }

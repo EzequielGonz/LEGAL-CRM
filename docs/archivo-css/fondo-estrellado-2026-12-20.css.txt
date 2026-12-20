@@ -1,7 +1,8 @@
-/* Fondo estrellado de la noche, sacado de src/app/panel-base.css (sección 12, antes retoque.css) el 20/12/2026.
-   Motivo: guía única (cerebro/diseno-panel.md §5 y §9): nada que se mueva solo mientras se lee (la deriva era una
-   animación infinita de 96 s) y nada de fondos quietos encimados. En oscuro el marco queda con su color de fondo liso;
-   en claro sigue la bruma quieta. Se guarda tal cual estaba (orden 9: nada se borra). */
+/* Fondo estrellado de la noche, tal cual estaba en retoque.css antes del 20/12/2026 (orden 9: nada se borra).
+   Lo único que salió de src/app/panel-base.css (sección 12) es la deriva: @keyframes deriva-estelar y su animation de
+   96 s infinita (guía única, cerebro/diseno-panel.md §5: nada que se mueva solo mientras se lee). Las estrellas siguen,
+   quietas, con la misma opacidad (plan rector 2.3: «estrellas en oscuro, cielo en claro»); la primera regla de abajo
+   sigue viva en panel-base.css. */
 
 html[data-modo="oscuro"] :is(.marco-panel, .sala-perfil, .cl-pagina)::before {
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='520' fill='none' stroke-linecap='round'%3E%3Cpath stroke='white' stroke-width='1.35' d='M29 90h.01M199 48h.01M85 389h.01M128 214h.01M253 327h.01M312 86h.01M386 271h.01M506 439h.01M545 225h.01M589 66h.01M357 492h.01M611 347h.01'/%3E%3Cpath stroke='%23f2cf84' stroke-width='1.6' d='M91 157h.01M192 463h.01M318 186h.01M426 371h.01M494 108h.01M603 468h.01'/%3E%3C/svg%3E") repeat;

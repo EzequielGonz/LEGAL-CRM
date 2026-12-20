@@ -54,11 +54,23 @@ const vacias = ["reglas-pisadas-2026-12-20.css.txt", "fondo-estrellado-2026-12-2
 const selectoresPerdidos = [...original.selectores].filter((s) => !final.selectores.has(s));
 const sinExplicar = selectoresPerdidos.filter((s) => !vacias.includes(s.split(" → ").pop()));
 
-// Cambios a propósito (guía única, 20/12): tokens de movimiento, radio de control, duraciones a --mv-* y el fondo de noche.
+// Cambios a propósito (guía única, 20/12): tokens de movimiento, radio de control, duraciones a --mv-* y la deriva de noche.
+// Una duración pasada a --mv-* tiene que valer lo mismo en la escala vieja (120 · 160 · 200 · 240 · 300 ms) y nada más
+// puede cambiar en la declaración: ni las demoras, ni las curvas, ni las propiedades.
+const ESCALA_VIEJA = { instantaneo: 120, rapido: 160, base: 200, lento: 240, escena: 300 };
+const enMs = (v) => v
+  .replace(/var\(--mv-(instantaneo|rapido|base|lento|escena)\)/g, (_, n) => `${ESCALA_VIEJA[n]}ms`)
+  .replace(/(\d*\.?\d+)(ms|s)\b/g, (_, n, u) => `${Math.round(Number(n) * (u === "s" ? 1000 : 1))}ms`);
+const soloDuracion = (antes, despues) => {
+  if (!despues.includes("var(--mv-") || enMs(antes) !== enMs(despues)) return false;
+  // Las demoras (el segundo tiempo de cada tramo) no se tocan: tienen que quedar escritas igual.
+  const demoras = (v) => v.split(",").map((t) => (t.match(/(?:\d*\.?\d+(?:ms|s)\b|var\(--mv-(?:instantaneo|rapido|base|lento|escena|fundido)\))/g) ?? [])[1] ?? "").join("|");
+  return demoras(antes) === demoras(despues);
+};
 const aProposito = (clave, antes, despues) =>
   /--mv-(instantaneo|rapido)$|--e-radio-control$/.test(clave) ||
-  /^(transition|animation)(-duration)?$/.test(clave.split(" → ").pop()) && despues.includes("var(--mv-") ||
-  /cl-pagina\)::before → (animation|background|opacity|content)$/.test(clave);
+  /^(transition|animation)(-duration)?$/.test(clave.split(" → ").pop()) && soloDuracion(antes, despues) ||
+  /cl-pagina\)::before → animation$/.test(clave);
 const valoresDistintos = [];
 for (const [clave, v] of original.ganadores) {
   const f = final.ganadores.get(clave);

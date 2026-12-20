@@ -9,7 +9,7 @@ actualizado: 2026-12-20
 
 **Reglas de la ola 1 para cada agente de pantalla**
 - Hay **una sola hoja global**: `src/app/panel-base.css` (20/12, orden 34 «una sola capa»; las 12 hojas que se apilaban quedaron fundidas ahí, en el mismo orden, y archivadas en `docs/archivo-css/`). No se suma otra hoja global ni se toca `layout.tsx`. Tus estilos van en clases Tailwind del componente o en el CSS propio de la pantalla, siempre con los tokens de abajo; un arreglo de la base va a su sección de `panel-base.css`.
-- Nada de fondos fijos nuevos, pseudo-elementos a pantalla completa, `backdrop-filter` apilado ni `<FondoVivo>` nuevo: el fondo del panel ya existe (una capa quieta de día en la sección 12 de `panel-base.css`; de noche, fondo liso).
+- Nada de fondos fijos nuevos, pseudo-elementos a pantalla completa, `backdrop-filter` apilado ni `<FondoVivo>` nuevo: el fondo del panel ya existe (una capa quieta en la sección 12 de `panel-base.css`: bruma de día, estrellas quietas de noche).
 - Orden 32: no se tocan entrenamiento, prompts, versiones ni configuración de bots; tampoco lógica de envíos, campañas en curso, redes, base ni migraciones. Textos en rioplatense con voseo. Sin claves ni datos de prospectos.
 
 ## 1. Tokens (variables reales; nunca un `#hex` suelto)
@@ -137,4 +137,4 @@ Contraste AA (4,5:1 texto, 3:1 bordes de control y foco) · foco visible siempre
 - `tests/unitarias/diseno-guardas.test.ts` cuenta tamaños a mano, colores sueltos, `outline: none`, familias de letra e `!important`: no pueden subir; cuando bajan, se baja el tope en la misma entrega.
 - `tests/unitarias/diseno-panel.test.ts` mide el contraste de los `--e-*` en los dos modos.
 - Las hojas que se vacían no se borran: se archivan en `src/app/archivo-estilos/<hoja>.sin-uso.css.txt` con fecha y motivo.
-- **Una sola capa (1.10 a 1.13, aplicada el 20/12):** `--mv-instantaneo` 100 ms y `--mv-rapido` 150 ms; `--e-radio-control` 8 px; `<Cifra>` cuenta en 300 ms por defecto; los carteles (`vivo/cartel.tsx`) van en Inter Tight sin itálica serif; `animate-float`, `animate-glow`, `animate-shimmer` y `animate-fade-in-up` salieron de `tailwind.config.ts`; de noche no hay capa de estrellas ni deriva. `diseno-guardas` también vigila que `layout.tsx` cargue una sola hoja. Cómo comprobar que la fusión no perdió nada: `node docs/archivo-css/verificar-selectores.mjs`.
+- **Una sola capa (1.10 a 1.13, aplicada el 20/12):** `--mv-instantaneo` 100 ms y `--mv-rapido` 150 ms; `--e-radio-control` 8 px; `<Cifra>` cuenta en 300 ms por defecto; los carteles (`vivo/cartel.tsx`) van en Inter Tight sin itálica serif; `animate-float`, `animate-glow`, `animate-shimmer` y `animate-fade-in-up` salieron de `tailwind.config.ts`; de noche las estrellas quedan quietas, sin deriva. `diseno-guardas` también vigila que `layout.tsx` cargue una sola hoja. Cómo comprobar que la fusión no perdió nada: `node docs/archivo-css/verificar-selectores.mjs`.

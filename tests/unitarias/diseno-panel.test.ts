@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { contraste } from "@/lib/premium/contraste";
+import { contraste, mezclar } from "@/lib/premium/contraste";
 import { seccionCss } from "./apoyo-hoja-panel";
 
 const css = seccionCss("retoque");
@@ -16,6 +16,8 @@ const oscuro = { ...claro, ...colores(`html[data-modo="oscuro"] ${panel}`) };
 for (const [modo, c] of Object.entries({ claro, oscuro })) {
   test(`panel ${modo} · contraste del texto, acciones, bordes y foco`, () => {
     const fondos = [c.fondo, c.superficie, c["superficie-2"], c["oro-suave"]];
+    // Peor caso de las estrellas de noche (quietas desde el 20/12): un punto blanco en su máxima opacidad.
+    if (modo === "oscuro") fondos.push(mezclar("#ffffff", 0.22, c.fondo));
     for (const fondo of fondos) {
       function comprobar(token: string, minimo: number) {
         const relacion = contraste(c[token], fondo);
@@ -29,9 +31,13 @@ for (const [modo, c] of Object.entries({ claro, oscuro })) {
   });
 }
 
-test("panel · de noche no hay capa de estrellas ni deriva infinita (20/12, una sola capa)", () => {
-  // Guía única §5 y §9: nada que se mueva solo mientras se lee, ni fondos encimados. De día queda la bruma quieta.
-  assert.doesNotMatch(css, /deriva-estelar/);
-  assert.match(css, /html\[data-modo="oscuro"\] :is\(\.marco-panel, \.sala-perfil, \.cl-pagina\)::before \{ content: none; \}/);
-  assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ""), /cl-pagina\)::before\s*\{[^}]*animation:/);
+test("panel · de noche las estrellas quedan quietas, sin deriva infinita (20/12, una sola capa)", () => {
+  // Guía única §5: nada que se mueva solo mientras se lee. Plan rector 2.3: estrellas en oscuro, cielo en claro.
+  const sinComentarios = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.doesNotMatch(sinComentarios, /deriva-estelar/);
+  const noche = sinComentarios.split('html[data-modo="oscuro"] :is(.marco-panel, .sala-perfil, .cl-pagina)::before {')[1]?.split("}")[0];
+  assert.ok(noche, "falta la capa de estrellas de noche");
+  assert.match(noche, /background: url\("data:image\/svg\+xml/);
+  assert.match(noche, /opacity: 0\.22;/);
+  assert.doesNotMatch(sinComentarios, /cl-pagina\)::before\s*\{[^}]*animation:/);
 });
