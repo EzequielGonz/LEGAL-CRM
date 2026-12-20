@@ -19,9 +19,9 @@
 .jv-orbe2 {
   --jv-acento: rgb(var(--c-gold-500));
   --jv-arco: rgb(var(--c-gold-400));
-  --jv-texto: var(--e-oro);
-  --jv-texto-2: var(--e-oro);
-  --jv-texto-3: var(--e-oro);
+  --jv-texto: var(--e-texto);
+  --jv-texto-2: var(--e-texto-2);
+  --jv-texto-3: var(--e-texto-3);
   --jv-borde: rgb(255 255 255 / 0.12);
   --jv-baldosa: rgb(255 255 255 / 0.05);
   --jv-baldosa-alta: rgb(255 255 255 / 0.09);
@@ -78,10 +78,10 @@
 .jv-orbe2-tip {
   position: absolute; right: calc(100% + 0.6rem); top: 50%; transform: translate(6px, -50%); opacity: 0; pointer-events: none;
   white-space: nowrap; padding: 0.35rem 0.6rem; border-radius: 8px; font-size: 0.78rem; font-weight: 600;
-  background: rgb(14 16 32 / 0.92); color: var(--e-oro-texto); border: 1px solid rgb(255 255 255 / 0.14);
+  background: rgb(14 16 32 / 0.92); color: var(--e-texto); border: 1px solid rgb(255 255 255 / 0.14);
   transition: opacity 180ms ease, transform 180ms var(--jv-ease);
 }
-.jv-orbe2-tip kbd, .jv-kbd { font: inherit; font-size: 0.75rem; padding: 0.05rem 0.3rem; border-radius: 0.3rem; border: 1px solid rgb(255 255 255 / 0.25); color: var(--e-oro-texto); margin-left: 0.3rem; }
+.jv-orbe2-tip kbd, .jv-kbd { font: inherit; font-size: 0.75rem; padding: 0.05rem 0.3rem; border-radius: 0.3rem; border: 1px solid rgb(255 255 255 / 0.25); color: var(--e-texto-2); margin-left: 0.3rem; }
 .jv-orbe2:hover .jv-orbe2-tip, .jv-orbe2:focus-visible .jv-orbe2-tip { opacity: 1; transform: translate(0, -50%); }
 @media (max-width: 1023px) { .jv-orbe2-tip { display: none; } }
 
