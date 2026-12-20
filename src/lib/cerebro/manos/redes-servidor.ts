@@ -133,11 +133,11 @@ async function aprobacionesDeReels(ids: readonly string[]): Promise<Map<string, 
   return out;
 }
 
-/** Horarios ya ocupados por la marca en una red (programadas, publicándose o publicadas) en los próximos días. */
+/** Horarios ya ocupados por la marca en una red (programadas, publicándose, publicadas o inciertas) en los próximos días. */
 async function horariosOcupados(rubro: Slug, ahora: Date, canal: string): Promise<string[]> {
   const desde = new Date(ahora.getTime() - 86_400_000).toISOString();
   const hasta = new Date(ahora.getTime() + 10 * 86_400_000).toISOString();
-  const { data, error } = await db().from("content_pieces").select("programada_para").eq("rubro_id", RUBRO_IDS[rubro]).in("estado", ["programada", "publicando", "publicada"]).eq("canal", canal).gte("programada_para", desde).lte("programada_para", hasta);
+  const { data, error } = await db().from("content_pieces").select("programada_para").eq("rubro_id", RUBRO_IDS[rubro]).in("estado", ["programada", "publicando", "publicada", "incierta"]).eq("canal", canal).gte("programada_para", desde).lte("programada_para", hasta);
   if (error) throw new Error("No se pudo leer el calendario de la marca; no se publica.");
   return ((data ?? []) as { programada_para: string | null }[]).map((f) => f.programada_para).filter((x): x is string => !!x);
 }
@@ -195,9 +195,11 @@ export async function ejecutarPublicacionRedes(o: Orden, ahora: Date = new Date(
     const omitidas: Record<string, number> = {};
     const omitir = (motivo: string) => (omitidas[motivo] = (omitidas[motivo] ?? 0) + 1);
     let corte: string | null = null;
+    // Las «inciertas» (Metricool ya las aceptó, pero no se pudo guardar su id) también gastan cupo.
+    let inciertas = 0;
 
     for (const p of piezas) {
-      if (programadas.length >= cupo) break;
+      if (programadas.length + inciertas >= cupo) break;
       const pol = canales.get(p.canal)!;
       const libres = horariosPorRed.get(p.canal) ?? [];
       const usados = usadosPorRed.get(p.canal) ?? 0;
@@ -291,6 +293,9 @@ export async function ejecutarPublicacionRedes(o: Orden, ahora: Date = new Date(
         const marca = await db().from("content_pieces").update({ estado: "incierta", motivo, updated_at: new Date().toISOString() }).eq("id", p.id);
         if (marca.error) console.error(`[cerebro/manos/redes] no pude dejar incierta la pieza ${p.id} (Metricool ${m.id}): ${marca.error.message ?? "error de la base"}`);
         omitir(motivo);
+        // Metricool la tiene: cuenta para el cupo y el arnés, y su horario queda ocupado.
+        await anotarAccion({ accion, rubro, linea: null, permitida: true, motivo: `Programada para ${fecha} en ${p.canal}.`, cantidad: 1, referencia: `content_pieces:${p.id}` }, ahora);
+        inciertas++;
         continue;
       }
       await anotarEnBase(db().from("content_publish_attempts").insert({ pieza_id: p.id, resultado: "omitida", detalle: "Programada por el Cerebro en Metricool para su fecha", proveedor_id: m.id, url: m.url }), "intento de publicación del Cerebro");

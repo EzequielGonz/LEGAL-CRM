@@ -187,3 +187,69 @@ test("ruta de piezas: si falla la lectura de la pieza, responde 500 y no «No ex
   assert.equal(res.status, 500);
   assert.ok(!pedidos.some((p) => p.metodo === "PATCH"), "no se intentó cancelar nada");
 });
+
+// ---------------------------------------------------------------- tareas de la empresa (Oficina)
+
+import { marcar } from "@/lib/oficina/empresa/servidor";
+
+const TAREA = { id: "tarea-1" } as any;
+
+test("empresa · marcar: con la fila en el estado previo devuelve true (control)", async (t) => {
+  fetchFalso(t, [{ tabla: "oficina_empresa_tareas", metodo: "PATCH", filas: [{ id: "tarea-1" }] }]);
+  assert.equal(await marcar(TAREA, "en_cola", { estado: "produciendo" }), true);
+});
+
+test("empresa · marcar: si la base falla (500), lanza FallaDeBase y no lo toma como «la movió otro»", async (t) => {
+  silenciarRegistro(t);
+  fetchFalso(t, [{ tabla: "oficina_empresa_tareas", metodo: "PATCH", falla: {} }]);
+  await assert.rejects(marcar(TAREA, "en_cola", { estado: "produciendo" }), (e: unknown) => e instanceof FallaDeBase);
+});
+
+test("empresa · marcar: con 0 filas (otro la movió) devuelve false, sin lanzar", async (t) => {
+  fetchFalso(t, [{ tabla: "oficina_empresa_tareas", metodo: "PATCH", filas: [] }]);
+  assert.equal(await marcar(TAREA, "en_cola", { estado: "produciendo" }), false);
+});
+
+// ---------------------------------------------------------------- publicar en redes del Cerebro
+
+import { ejecutarPublicacionRedes } from "@/lib/cerebro/manos/redes-servidor";
+
+const RUBRO_JURIDICO = "11111111-1111-1111-1111-111111111111";
+const ORDEN_REDES = { clave: "motor:redes:juridico:2026-12-19", tipo: "publicar_en_redes", rubro: "juridico", cantidad: 1 } as any;
+const piezaDeCola = (id: string) => ({
+  id,
+  rubro_id: RUBRO_JURIDICO,
+  canal: "facebook",
+  formato: "post",
+  titulo: "Titular de prueba",
+  texto: "Texto de prueba para la pieza.",
+  cta_url: CTA.url,
+  media: [{ tipo: "imagen", ref: `https://panel.prueba.invalid/piezas/${id}/1.png`, alt: "Imagen de prueba" }],
+  afirmaciones: [],
+});
+
+test("Cerebro · redes: Metricool la aceptó y el PATCH del id da 500 → queda «incierta», cuenta para el cupo y el arnés, y no toma otra", async (t) => {
+  silenciarRegistro(t);
+  const { pedidos } = fetchFalso(
+    t,
+    [
+      { tabla: "empresa_arnes_rubro", filas: [{ encendida: true }] },
+      { tabla: "system_settings", filas: [{ value: { ai_replies_paused: false, outbound_automations_paused: false } }] },
+      { tabla: "content_policies", filas: [{ ...POLITICA.filas[0], rubro_id: RUBRO_JURIDICO, canal: "facebook" }] },
+      { tabla: "content_pieces", metodo: "GET", filas: [piezaDeCola("pieza-1"), piezaDeCola("pieza-2")] },
+      { tabla: "content_pieces", metodo: "PATCH", cuando: (p) => cuerpoDe(p).estado === "programada", filas: [{ id: "pieza-1" }] },
+      { tabla: "content_pieces", metodo: "PATCH", cuando: (p) => cuerpoDe(p).estado === "incierta", filas: [] },
+      { tabla: "content_pieces", metodo: "PATCH", falla: {} },
+    ],
+    { entorno: ENTORNO_METRICOOL, externo: metricoolAcepta }
+  );
+  const r = await ejecutarPublicacionRedes(ORDEN_REDES, ahora);
+
+  assert.notEqual(r.estado, "ejecutada", "no se informa como programada");
+  assert.equal(pedidos.filter(esMetricool).length, 1, "Metricool se llamó una sola vez: la incierta gastó el cupo");
+  const marcas = pedidos.filter((p) => p.metodo === "PATCH" && cuerpoDe(p).estado === "incierta");
+  assert.equal(marcas.length, 1, "la pieza quedó «incierta»");
+  assert.match(String(cuerpoDe(marcas[0]).motivo), /mc-777/);
+  const acciones = pedidos.filter((p) => p.tabla === "empresa_arnes_acciones" && p.metodo === "POST");
+  assert.ok(acciones.some((p) => JSON.stringify(p.cuerpo).includes('"permitida":true')), "el arnés anotó la acción como permitida");
+});

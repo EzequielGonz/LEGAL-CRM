@@ -539,8 +539,14 @@ export async function correrTurno(origen: OrigenTurno, ahora: Date = new Date(),
       } catch (e) {
         const msg = (e as Error)?.message ?? String(e);
         console.error("[oficina/empresa] tarea:", msg);
-        await trabar(t, `Falló: ${msg}`.slice(0, 600), ctx.turnoId);
-        r = { geminiUsd: gastoTarea.geminiUsd, claudeUsd: gastoTarea.claudeUsd, entregada: false };
+        // 19/12: un tropiezo de la base antes de gastar nada no traba la tarea (una trabada no se reintenta
+        // sola): queda como estaba y la retoma el próximo turno o la recuperación de colgadas.
+        if (e instanceof FallaDeBase && gastoTarea.geminiUsd === 0 && gastoTarea.claudeUsd === 0) {
+          r = { geminiUsd: 0, claudeUsd: 0, entregada: false };
+        } else {
+          await trabar(t, `Falló: ${msg}`.slice(0, 600), ctx.turnoId);
+          r = { geminiUsd: gastoTarea.geminiUsd, claudeUsd: gastoTarea.claudeUsd, entregada: false };
+        }
       }
       gastado = { gemini: gastado.gemini + r.geminiUsd, claude: gastado.claude + r.claudeUsd };
       gemini = sumarGasto(gemini, r.geminiUsd, topes);
@@ -705,7 +711,7 @@ function paraPrompt(t: FilaTareaEmpresa): TareaParaPrompt {
  * Pasa la tarea de `estadoPrevio` a lo que diga `cambios`. `false` solo si no había fila en ese estado (otro la
  * movió); una falla de la base lanza (19/12: antes se leía como «otro la tomó» y el turno seguía a ciegas).
  */
-async function marcar(t: FilaTareaEmpresa, estadoPrevio: string, cambios: Record<string, unknown>): Promise<boolean> {
+export async function marcar(t: FilaTareaEmpresa, estadoPrevio: string, cambios: Record<string, unknown>): Promise<boolean> {
   const fila = exigir(
     await db()
       .from("oficina_empresa_tareas")
