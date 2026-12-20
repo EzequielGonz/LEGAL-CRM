@@ -15,6 +15,7 @@ import { getAutomationPause } from "@/lib/automation-pause";
 import { getTareasServidor } from "@/lib/tareas-servidor";
 import { listCalendarExceptions } from "@/lib/contacto/calendario";
 import { cantidad } from "@/lib/textos/pantalla";
+import { resumenAcceso, resumenSistema, textoRetenidos } from "@/lib/ajustes/resumenes";
 
 /**
  * Ajustes que valen para los cuatro perfiles (13/11 · cada rubro separado).
@@ -24,7 +25,7 @@ import { cantidad } from "@/lib/textos/pantalla";
  */
 export async function leerAjustesGenerales() {
   const supabase = createClient();
-  const [{ data: adminProfile }, { data: notificationPhones }, { data: pinRow }, { data: accessEvents }, { count: retenidos }, pause, calendar, tareas] = await Promise.all([
+  const [{ data: adminProfile }, { data: notificationPhones }, { data: pinRow, error: errorPin }, { data: accessEvents }, { count: retenidos, error: errorRetenidos }, pause, calendar, tareas] = await Promise.all([
     // Con el PIN general ya no hay usuario logueado: se muestra el teléfono del perfil de administrador que ya existía.
     supabase.from("admin_profiles").select("phone").order("created_at", { ascending: true }).limit(1).maybeSingle(),
     supabase.from("notification_phones").select("*").is("archived_at", null).order("created_at", { ascending: true }),
@@ -40,10 +41,10 @@ export async function leerAjustesGenerales() {
   const grupos: GrupoNav[] = [
     { id: "automatizaciones", titulo: "Automatizaciones y pausas", resumen: pausaActiva ? "Pausa general activa" : "Pausa general levantada" },
     { id: "notificaciones", titulo: "Notificaciones y dispositivos", resumen: `${(notificationPhones ?? []).length + (adminPhone ? 1 : 0)} números de aviso` },
-    { id: "acceso", titulo: "Acceso, PIN y sesiones", resumen: pinRow?.source ? "PIN configurado" : "PIN sin configurar" },
-    { id: "sistema", titulo: "Sistema, tareas e integraciones", resumen: (retenidos ?? 0) > 0 ? `${retenidos} eventos retenidos sin revisar` : "Sin eventos retenidos" },
+    { id: "acceso", titulo: "Acceso, PIN y sesiones", resumen: resumenAcceso(pinRow?.source, !!errorPin) },
+    { id: "sistema", titulo: "Sistema, tareas e integraciones", resumen: resumenSistema(retenidos, !!errorRetenidos) },
   ];
-  return { adminPhone, notificationPhones: notificationPhones ?? [], pinRow, accessEvents: accessEvents ?? [], retenidos: retenidos ?? 0, pause, calendar, tareas, grupos };
+  return { adminPhone, notificationPhones: notificationPhones ?? [], pinRow, accessEvents: accessEvents ?? [], retenidos: errorRetenidos ? null : (retenidos ?? 0), falloRetenidos: !!errorRetenidos, pause, calendar, tareas, grupos };
 }
 
 export type DatosAjustesGenerales = Awaited<ReturnType<typeof leerAjustesGenerales>>;
@@ -116,15 +117,15 @@ export function GruposAjustesGenerales({ d, hrefRetenidos }: { d: DatosAjustesGe
           <Conexiones />
         </SeccionAjustes>
         <SeccionAjustes id="cuarentena" titulo="Mensajes retenidos por seguridad" alcance="general" palabras="meta webhooks firma cuarentena">
-          {d.retenidos > 0 ? (
+          {textoRetenidos(d.retenidos, d.falloRetenidos) === null && d.retenidos != null ? (
             <p className="text-sm text-[var(--e-texto)]">
               Hay {cantidad(d.retenidos, "evento")} de Meta {d.retenidos === 1 ? "retenido" : "retenidos"} sin revisar.{" "}
-              <Link prefetch={false} href={hrefRetenidos} className="font-semibold underline">
+              <Link prefetch={false} href={hrefRetenidos} className="tactil inline-flex items-center font-semibold underline">
                 Revisarlos
               </Link>
             </p>
           ) : (
-            <p className="text-sm text-[var(--e-texto-2)]">No hay eventos de Meta retenidos sin revisar.</p>
+            <p role={d.falloRetenidos ? "alert" : undefined} className="text-sm text-[var(--e-texto-2)]">{textoRetenidos(d.retenidos, d.falloRetenidos)}</p>
           )}
         </SeccionAjustes>
       </GrupoAjustes>

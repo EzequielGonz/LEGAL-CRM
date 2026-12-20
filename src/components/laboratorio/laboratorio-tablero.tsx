@@ -84,6 +84,7 @@ export function TableroPerfiles({ nombres }: { nombres: Record<string, string>; 
               <div className="vv-celda__cuerpo">
                 <span className="vv-num vv-num--m">{c ? c.atendidas : "—"}</span>
                 <p className="vv-celda__texto">charlas atendidas esta semana</p>
+                {r === null ? <p role="alert" className="lab-t2 text-sm">No pudimos leer este bot ahora: las cifras de abajo muestran «—».</p> : null}
                 <dl className="lab-tablero-datos">
                   <div><dt>Responde</dt><dd>{responde}</dd></div>
                   <div><dt>Pasaron a una persona</dt><dd>{c && c.atendidas > 0 ? `${c.tasaDerivados} %` : "—"}</dd></div>
@@ -123,12 +124,14 @@ export function CalidadDelRol({ perfil, nombre, roles }: { perfil: SlugPerfil; n
   const idS = useId();
   const [rolId, setRolId] = useState("");
   const [textoBase, setTextoBase] = useState<string | null>(null);
+  // 20/12: si la base no se pudo leer, la revisión puede dar como faltante algo que la base sí dice: se avisa en vez de mostrarla.
+  const [falloBase, setFalloBase] = useState(false);
   // 05/12: lo que ya dice la base del bot del perfil cuenta como cubierto; un rol en uso no se marca incompleto.
   useEffect(() => {
     let vivo = true;
     leer<{ bots: { instrucciones: string }[] }>(`/api/perfiles/laboratorio?vista=bots&perfil=${perfil}`)
-      .then((j) => vivo && setTextoBase((j.bots ?? []).map((b) => b.instrucciones).join("\n")))
-      .catch(() => vivo && setTextoBase(null));
+      .then((j) => vivo && (setTextoBase((j.bots ?? []).map((b) => b.instrucciones).join("\n")), setFalloBase(false)))
+      .catch(() => vivo && (setTextoBase(null), setFalloBase(true)));
     return () => { vivo = false; };
   }, [perfil]);
   const rol = roles.find((r) => r.id === rolId) ?? roles[0] ?? null;
@@ -139,6 +142,8 @@ export function CalidadDelRol({ perfil, nombre, roles }: { perfil: SlugPerfil; n
       <h2 id={idT} className="text-lg font-semibold">Qué dice el texto del rol · {nombre}</h2>
       {!rol || !rev ? (
         <p className="lab-sub mt-3 text-sm">Todavía no hay roles para {nombre}. Cuando crees uno, acá vas a ver qué le falta.</p>
+      ) : falloBase ? (
+        <p role="alert" className="lab-msg lab-msg-error mt-3">No pudimos leer la base del bot de {nombre}: esta revisión puede estar incompleta, así que no la mostramos. Recargá la página para reintentar.</p>
       ) : (
         <>
           <div className="mt-3 max-w-md">

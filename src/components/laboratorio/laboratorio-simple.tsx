@@ -131,10 +131,10 @@ export function LaboratorioSimple({ nombres, perfilFijo }: { nombres: Record<str
     <div className="lab space-y-5">
       {!perfilFijo && <TableroPerfiles nombres={nombres} roles={biblio?.roles ?? []} cargandoRoles={!biblio && !errorCarga} />}
       {!perfilFijo && (
-      <ul role="tablist" aria-label="Perfil" className="lab-pestanas">
+      <div role="tablist" aria-label="Perfil" className="lab-pestanas">
         {SLUGS_PERFIL.map((p, i) => (
-          <li key={p}>
             <button
+              key={p}
               type="button"
               role="tab"
               id={`${idBase}-tab-${p}`}
@@ -147,14 +147,13 @@ export function LaboratorioSimple({ nombres, perfilFijo }: { nombres: Record<str
             >
               {nombres[p] ?? NOMBRE_RUBRO[p]}
             </button>
-          </li>
         ))}
-      </ul>
+      </div>
       )}
 
       <GuiaCorta idBase={idBase} />
 
-      <div ref={mensajeRef} tabIndex={-1} className="space-y-2 empty:hidden focus:outline-none">
+      <div ref={mensajeRef} tabIndex={-1} className="space-y-2 empty:hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
         {ok && <p role="status" className="lab-msg lab-msg-ok">{ok}</p>}
         {error && <p role="alert" className="lab-msg lab-msg-error">{error}</p>}
       </div>
@@ -171,18 +170,20 @@ export function LaboratorioSimple({ nombres, perfilFijo }: { nombres: Record<str
           }}
         />
         <CalidadDelRol key={`q-${perfil}`} perfil={perfil} nombre={nombre} roles={roles} />
-        <ComoAnda key={`a-${perfil}`} perfil={perfil} nombre={nombre} s={s} cargando={!stats && !errorCarga} />
-        <div id={`${idBase}-bateria`} tabIndex={-1} className="focus:outline-none"><BateriaPerfil key={`b-${perfil}`} perfil={perfil} nombre={nombre} pedir={setPedido} version={cambios} /></div>
-        <div id={`${idBase}-roles`} tabIndex={-1} className="focus:outline-none"><Roles
+        <ComoAnda key={`a-${perfil}`} perfil={perfil} nombre={nombre} s={s} cargando={!stats && !errorCarga} falla={!!errorCarga && !stats} reintentar={cargar} />
+        <div id={`${idBase}-bateria`} tabIndex={-1} className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"><BateriaPerfil key={`b-${perfil}`} perfil={perfil} nombre={nombre} pedir={setPedido} version={cambios} /></div>
+        <div id={`${idBase}-roles`} tabIndex={-1} className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"><Roles
           key={`r-${perfil}`}
           perfil={perfil}
           nombre={nombre}
           roles={roles}
           campanas={campanas}
           cargando={!biblio && !errorCarga}
+          falla={!!errorCarga && !biblio}
+          reintentar={cargar}
           pedir={setPedido}
         /></div>
-        <div id={`${idBase}-simulador`} tabIndex={-1} className="focus:outline-none"><Simulador key={`s-${perfil}`} perfil={perfil} nombre={nombre} roles={roles} precarga={precarga} /></div>
+        <div id={`${idBase}-simulador`} tabIndex={-1} className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"><Simulador key={`s-${perfil}`} perfil={perfil} nombre={nombre} roles={roles} precarga={precarga} /></div>
         <Ficha key={`f-${perfil}`} perfil={perfil} nombre={nombre} pedir={setPedido} />
         <PublicarAgente key={`p-${perfil}`} perfil={perfil} nombre={nombre} pedirConfirmacion={setPedido} />
         <HistorialCambios perfil={perfil} nombre={nombre} version={cambios} />
@@ -226,7 +227,7 @@ function GuiaCorta({ idBase }: { idBase: string }) {
 // 1. Cómo anda el bot
 // ---------------------------------------------------------------------------
 
-function ComoAnda({ perfil, nombre, s, cargando }: { perfil: SlugPerfil; nombre: string; s: PerfilStats | null; cargando: boolean }) {
+function ComoAnda({ perfil, nombre, s, cargando, falla, reintentar }: { perfil: SlugPerfil; nombre: string; s: PerfilStats | null; cargando: boolean; falla: boolean; reintentar: () => void }) {
   const idT = useId();
   // Se muestra la versión que rige hoy; la otra es con la que se compara.
   const rigeNueva = (s?.asignacion?.version ?? 2) >= 2;
@@ -240,6 +241,12 @@ function ComoAnda({ perfil, nombre, s, cargando }: { perfil: SlugPerfil; nombre:
       <p className="lab-t2 mt-1 text-sm">Lo que pasó en los últimos 30 días con las charlas reales.</p>
       {cargando ? (
         <p role="status" className="lab-t2 mt-4 text-sm">Cargando…</p>
+      ) : falla ? (
+        // 20/12: si no se pudo leer, no se muestran ceros (parecería que no hubo charlas): se avisa y se puede reintentar.
+        <div className="mt-4 space-y-2">
+          <p role="alert" className="lab-msg lab-msg-error">No pudimos leer cómo anda el bot de {nombre} (—). Reintentá; no significa que no haya charlas.</p>
+          <button type="button" className="lab-boton-sec" onClick={reintentar}>Reintentar</button>
+        </div>
       ) : (
         <>
           <div className="lab-anillos mt-4">
@@ -275,7 +282,7 @@ function ComoAnda({ perfil, nombre, s, cargando }: { perfil: SlugPerfil; nombre:
 // 2. Roles del bot
 // ---------------------------------------------------------------------------
 
-function Roles({ perfil, nombre, roles, campanas, cargando, pedir }: { perfil: SlugPerfil; nombre: string; roles: RolLista[]; campanas: CampanaLista[]; cargando: boolean; pedir: (p: PedidoConfirmacion) => void }) {
+function Roles({ perfil, nombre, roles, campanas, cargando, falla, reintentar, pedir }: { perfil: SlugPerfil; nombre: string; roles: RolLista[]; campanas: CampanaLista[]; cargando: boolean; falla: boolean; reintentar: () => void; pedir: (p: PedidoConfirmacion) => void }) {
   const idT = useId();
   const [creando, setCreando] = useState(false);
   const [abierto, setAbierto] = useState<{ id: string; modo: "mejora" | "campana" } | null>(null);
@@ -298,6 +305,11 @@ function Roles({ perfil, nombre, roles, campanas, cargando, pedir }: { perfil: S
       <div className="mt-4">
         {cargando ? (
           <p role="status" className="lab-t2 text-sm">Cargando los roles…</p>
+        ) : falla ? (
+          <div className="space-y-2">
+            <p className="lab-sub text-sm">No pudimos leer los roles de {nombre}. Reintentá; no significa que no haya.</p>
+            <button type="button" className="lab-boton-sec" onClick={reintentar}>Reintentar</button>
+          </div>
         ) : roles.length === 0 ? (
           <p className="lab-sub text-sm">Todavía no hay roles para {nombre}. Tocá «Crear rol nuevo» y elegí una de las plantillas para empezar.</p>
         ) : (
@@ -601,6 +613,11 @@ function Ficha({ perfil, nombre, pedir }: { perfil: SlugPerfil; nombre: string; 
       {err && <p role="alert" className="lab-msg lab-msg-error mt-3">{err}</p>}
       {actual === null && !err ? (
         <p role="status" className="lab-t2 mt-3 text-sm">Cargando la ficha…</p>
+      ) : actual === null ? (
+        // 20/12: sin lectura no se muestra el formulario vacío (parecería que la ficha está en blanco).
+        <div className="mt-3">
+          <button type="button" className="lab-boton-sec" onClick={leer}>Reintentar</button>
+        </div>
       ) : (
         <div className="lab-form mt-3">
           <div>
