@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { parse } from "postcss";
 import { esAtajoBuscar, indiceActivo, moverIndice } from "@/lib/paleta-busqueda";
 import { esTeclaSaltar, modoEntrada } from "@/lib/entrada";
+import { seccionCss } from "./apoyo-hoja-panel";
 
 test("A33 · el atajo abre la búsqueda y las flechas siguen la opción elegida cuando llegan más resultados", () => {
   const tecla = { key: "k", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false };
@@ -24,7 +24,7 @@ test("A33 · el atajo abre la búsqueda y las flechas siguen la opción elegida 
 });
 
 // Leemos las reglas reales. El foco efectivo y la cascada de cada pantalla requieren un navegador.
-const estilos = parse(readFileSync("src/app/globals.css", "utf8"));
+const estilos = parse(seccionCss("globals"));
 
 test("A33 · los controles de teclado tienen un contorno visible y separado al recibir foco", () => {
   const controles = ["a", "button", '[role="button"]', "summary", "input", "select", "textarea", '[tabindex]:not([tabindex="-1"])'];

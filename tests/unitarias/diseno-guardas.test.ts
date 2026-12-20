@@ -9,10 +9,12 @@ import { join } from "node:path";
  */
 const TOPES = {
   tamanosAMano: 5, // text-[13px] y parecidos en componentes (12/12: 84 → 5)
-  coloresSueltos: 489, // #rrggbb dentro de .tsx (12/12: 518 → 489)
+  coloresSueltos: 484, // #rrggbb dentro de .tsx (12/12: 518 → 489; 20/12: 484, lo que dejaron las pantallas de la ola 1)
   outlineNone: 5, // outline: none / 0 en las hojas de estilo
   familiasDeLetra: 6, // declaraciones font-family distintas (12/12: 16 → 6)
-  importantes: 241, // !important en las hojas de estilo (12/12: 319 → 241)
+  importantes: 234, // !important en las hojas de estilo (12/12: 319 → 241; 20/12, una sola capa: 241 → 234)
+  coloresSueltosCss: 284, // #rgb/#rrggbb fuera de comentarios en las hojas de src/app (20/12, una sola capa: 312 → 284)
+  hojasGlobales: 1, // hojas importadas por src/app/layout.tsx (20/12: 12 → 1, «una sola capa»)
 };
 
 function archivos(dir: string, ext: string, out: string[] = []): string[] {
@@ -44,4 +46,12 @@ test("diseño: no se suman familias de letra", () => {
 });
 test("diseño: no suben los !important", () => {
   assert.ok(contar(css, /!important/g) <= TOPES.importantes);
+});
+test("diseño: no suben los colores sueltos en las hojas", () => {
+  const sinComentarios = css.map((t) => t.replace(/\/\*[\s\S]*?\*\//g, ""));
+  assert.ok(contar(sinComentarios, /#[0-9a-fA-F]{3,8}\b/g) <= TOPES.coloresSueltosCss);
+});
+test("diseño: una sola hoja global, sin sumar capas («una sola capa», 20/12)", () => {
+  const layout = readFileSync("src/app/layout.tsx", "utf8");
+  assert.ok((layout.match(/^import "\.\/[^"]+\.css";/gm) ?? []).length <= TOPES.hojasGlobales);
 });

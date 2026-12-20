@@ -8,13 +8,13 @@ actualizado: 2026-12-20
 **Orden 34 (20/12), textual:** «HABLANDO DE LA MEJORA VISUAL COMPLETA, NO DE REHACERLO TAMPOCO, Y LAS CAPAS QUE HABLAMOS». Se **mejora lo que hay**: mismas pantallas, mismos bloques, mismos recorridos y mismas funciones. Base: el estilo del 22/11 reversionado («ok ahora sí me gusta mucho más todo»): oscuro, dorado, anillos con relieve, sombras suaves, borde fino. Más vida, prolijidad, accesibilidad y claridad.
 
 **Reglas de la ola 1 para cada agente de pantalla**
-- No se editan las hojas globales (`src/app/*.css` que importa `layout.tsx`) ni `layout.tsx`: otra pista las funde en una sola cascada (tareas 1.10 a 1.13). Tus estilos van en clases Tailwind del componente o en el CSS propio de la pantalla, siempre con los tokens de abajo.
-- Nada de fondos fijos nuevos, pseudo-elementos a pantalla completa, `backdrop-filter` apilado ni `<FondoVivo>` nuevo: el fondo del panel ya existe (una capa en `retoque.css`).
+- Hay **una sola hoja global**: `src/app/panel-base.css` (20/12, orden 34 «una sola capa»; las 12 hojas que se apilaban quedaron fundidas ahí, en el mismo orden, y archivadas en `docs/archivo-css/`). No se suma otra hoja global ni se toca `layout.tsx`. Tus estilos van en clases Tailwind del componente o en el CSS propio de la pantalla, siempre con los tokens de abajo; un arreglo de la base va a su sección de `panel-base.css`.
+- Nada de fondos fijos nuevos, pseudo-elementos a pantalla completa, `backdrop-filter` apilado ni `<FondoVivo>` nuevo: el fondo del panel ya existe (una capa quieta en la sección 12 de `panel-base.css`: bruma de día, estrellas quietas de noche).
 - Orden 32: no se tocan entrenamiento, prompts, versiones ni configuración de bots; tampoco lógica de envíos, campañas en curso, redes, base ni migraciones. Textos en rioplatense con voseo. Sin claves ni datos de prospectos.
 
 ## 1. Tokens (variables reales; nunca un `#hex` suelto)
 
-Viven en `src/app/retoque.css` (bloque `html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina)` y su versión `oscuro`); los 4 que faltaban, en el bloque final de `src/app/globals.css` (20/12). Funcionan dentro del panel (`.marco-panel`), la sala del perfil y el chat de Claude. En Tailwind: `bg-[var(--e-superficie)]`, `text-[var(--e-texto-2)]`, `border-[var(--e-borde)]`.
+Viven en `src/app/panel-base.css`, sección 12 (antes `retoque.css`: bloque `html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina)` y su versión `oscuro`); los 4 que faltaban, al final de la sección 01 (antes `globals.css`, 20/12). Funcionan dentro del panel (`.marco-panel`), la sala del perfil y el chat de Claude. En Tailwind: `bg-[var(--e-superficie)]`, `text-[var(--e-texto-2)]`, `border-[var(--e-borde)]`.
 
 | Para qué | Token | Claro · oscuro |
 |---|---|---|
@@ -63,7 +63,7 @@ El color de cada rubro va solo en su chip, su logo o su insignia, nunca de fondo
 
 ## 4. Botones: jerarquía clara (uno primario por zona)
 
-Usá `<Boton>` de `@/components/premium` (o `clasesBoton(variante, tamano)` cuando necesitás el elemento nativo). El contrato visual está en `retoque.css` (§ «Una familia de acciones»).
+Usá `<Boton>` de `@/components/premium` (o `clasesBoton(variante, tamano)` cuando necesitás el elemento nativo). El contrato visual está en la sección 12 de `panel-base.css` (antes `retoque.css`, § «Una familia de acciones»).
 
 | Nivel | Cómo | Se ve | Para |
 |---|---|---|---|
@@ -79,7 +79,7 @@ Usá `<Boton>` de `@/components/premium` (o `clasesBoton(variante, tamano)` cuan
 ## 5. Movimiento: 100 · 150 · 200 · 300 ms
 
 - Solo `transform` y `opacity`. Entrar con *ease-out*, salir con *ease-in*. Sin rebotes, sin loops decorativos (ni `animate-float`, `animate-glow` o `animate-fade-in-up` de Tailwind, que dura 500 ms).
-- 100 ms presión y foco · 150 ms al pasar y salidas · 200 ms filas, pestañas, menús · 300 ms tope: diálogos, cajones, barras, anillos y cifras que se llenan. Tailwind: `transition-transform duration-150 ease-out`. En CSS: `--mv-instantaneo`, `--mv-rapido`, `--mv-base`, `--mv-escena` y curvas `--mv-llega` (entra) y `--mv-se-va` (sale), de `motion.css`.
+- 100 ms presión y foco · 150 ms al pasar y salidas · 200 ms filas, pestañas, menús · 300 ms tope: diálogos, cajones, barras, anillos y cifras que se llenan. Tailwind: `transition-transform duration-150 ease-out`. En CSS: `--mv-instantaneo`, `--mv-rapido`, `--mv-base`, `--mv-escena` y curvas `--mv-llega` (entra) y `--mv-se-va` (sale), en la sección 10 de `panel-base.css` (antes `motion.css`).
 - **Reducir movimiento, siempre:** `motion-reduce:transition-none motion-reduce:transform-none` en Tailwind o `@media (prefers-reduced-motion: reduce)` en CSS; queda a lo sumo un fundido.
 - **WOW solo si ayuda a trabajar:** la entrada al perfil, cifras que cuentan una vez al aparecer (`<Cifra>` con `duracionMs={300}`), una tarjeta que se eleva 2 px al pasar porque abre algo. Nada que lata o se mueva solo mientras se lee.
 
@@ -137,4 +137,4 @@ Contraste AA (4,5:1 texto, 3:1 bordes de control y foco) · foco visible siempre
 - `tests/unitarias/diseno-guardas.test.ts` cuenta tamaños a mano, colores sueltos, `outline: none`, familias de letra e `!important`: no pueden subir; cuando bajan, se baja el tope en la misma entrega.
 - `tests/unitarias/diseno-panel.test.ts` mide el contraste de los `--e-*` en los dos modos.
 - Las hojas que se vacían no se borran: se archivan en `src/app/archivo-estilos/<hoja>.sin-uso.css.txt` con fecha y motivo.
-- **Desvíos conocidos para la pista de una sola capa (1.13):** `--mv-instantaneo` (120 ms) y `--mv-rapido` (160 ms) pasan a 100 y 150; `--e-radio-control` (10 px, `panel.css`) pasa a 8; `<Cifra>` cuenta en 900 ms por defecto y pasa a 300; los carteles con palabras en itálica serif (`vivo/cartel.tsx`) pasan a Inter Tight; `animate-float`, `animate-glow` y `animate-fade-in-up` de `tailwind.config.ts` se archivan.
+- **Una sola capa (1.10 a 1.13, aplicada el 20/12):** `--mv-instantaneo` 100 ms y `--mv-rapido` 150 ms; `--e-radio-control` 8 px; `<Cifra>` cuenta en 300 ms por defecto; los carteles (`vivo/cartel.tsx`) van en Inter Tight sin itálica serif; `animate-float`, `animate-glow`, `animate-shimmer` y `animate-fade-in-up` salieron de `tailwind.config.ts`; de noche las estrellas quedan quietas, sin deriva. `diseno-guardas` también vigila que `layout.tsx` cargue una sola hoja. Cómo comprobar que la fusión no perdió nada: `node docs/archivo-css/verificar-selectores.mjs`.

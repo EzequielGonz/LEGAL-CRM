@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { cifrasDeEspera, personasQueEsperan, soloPidieronPersona, type EntradaEspera } from "../../src/lib/cifras";
 import { ATENCION_PIDEN_PERSONA, avisoPidenPersona, enlaceChatsPidenPersona } from "../../src/lib/hoy/piden-persona";
 import { VISTAS_DE_LA_LISTA_UNICA, esVistaDeLaListaUnica } from "../../src/lib/inbox/vista-inicial";
+import { seccionCss } from "./apoyo-hoja-panel";
 
 // 19/12 · prioridad 5 de la auditoría del 16/12: en Hoy, un aviso destacado con cuántas personas pidieron hablar
 // con alguien del equipo, que abre Chats filtrado en esas mismas personas. Datos inventados, sin personas reales.
@@ -74,12 +75,15 @@ test("piden persona: Hoy muestra el aviso con la cifra de la lectura que ya hace
 });
 
 test("piden persona: el movimiento del aviso es corto, solo opacidad y desplazamiento, y respeta «reducir movimiento»", () => {
-  const css = readFileSync("src/app/panel-premium.css", "utf8");
+  const css = seccionCss("panel-premium");
   const bloque = css.slice(css.indexOf("/* 19/12 · Piden hablar con alguien"));
   assert.ok(bloque.length > 0 && bloque.includes(".hy-piden"));
   const anim = bloque.match(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n\}/);
   assert.ok(anim, "la animación va solo con «sin preferencia de movimiento»");
-  const ms = [...anim![0].matchAll(/(\d+)ms/g)].map((m) => Number(m[1]));
+  // 20/12: las duraciones usan la familia --mv-* (sección de movimiento); se leen con su valor.
+  const mv = Object.fromEntries([...seccionCss("motion").matchAll(/--mv-([a-z-]+): (\d+)ms;/g)].map((m) => [m[1], m[2]]));
+  const conValores = anim![0].replace(/var\(--mv-([a-z-]+)\)/g, (todo, n: string) => (mv[n] ? `${mv[n]}ms` : todo));
+  const ms = [...conValores.matchAll(/(\d+)ms/g)].map((m) => Number(m[1]));
   assert.ok(ms.length > 0 && ms.every((x) => x >= 100 && x <= 300), `duraciones entre 100 y 300 ms: ${ms}`);
   const claves = bloque.match(/@keyframes hy-piden-entra \{[^}]*\{[^}]*\}[^}]*\{[^}]*\}\s*\}/);
   assert.ok(claves, "tiene su animación propia");

@@ -1,20 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Inter_Tight, Playfair_Display } from "next/font/google";
-import "./globals.css";
-import "./panel.css";
-import "./controles.css";
-import "./renovacion.css";
-import "./tema-premium.css";
-import "./vidrio.css";
-import "./diseno.css";
-import "./premium.css";
-import "./panel-premium.css";
-import "./motion.css";
-// Vuelta 6: los elementos marcados del video (bento de colores, vidrio, neumorfismo, mesh, parallax, carteles). Va última.
-import "./vivo.css";
-// 10/12 · retoque visual (plan C): cajas sin pastel, tarjetas de perfil, contrastes AA y entrada 3D. Va última.
-import "./retoque.css";
-// 12/12: de 17 hojas globales a 12. Las chicas se unieron, en el mismo orden, a la que venía antes (ver src/app/archivo-estilos/README.md).
+// 20/12: una sola hoja global (orden 34, «una sola capa»; plan rector 1.10 a 1.13). Las 12 hojas que se apilaban
+// acá quedaron fundidas en panel-base.css, en el mismo orden de cascada; las originales están en docs/archivo-css/.
+import "./panel-base.css";
 import { Suspense } from "react";
 import { SCRIPT_MODO } from "@/lib/modo";
 import { SCRIPT_PRIMERA_ENTRADA } from "@/lib/primera-carga";
@@ -36,7 +24,7 @@ const FUENTES_UNIFICADAS = {
   "--font-cartel": "var(--font-serif)",
 } as React.CSSProperties;
 
-// 22/11: la fundación premium (premium.css) usa estas mismas fuentes del panel: el dueño pidió mantener
+// 22/11: la fundación premium (sección 08 de panel-base.css, antes premium.css) usa estas mismas fuentes del panel: el dueño pidió mantener
 // la estética clásica, así que no se cargan fuentes nuevas.
 
 export const viewport: Viewport = {

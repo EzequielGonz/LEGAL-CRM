@@ -4,8 +4,8 @@ import type { EstadoLuz } from "@/lib/textos/pantalla";
 
 /**
  * Componentes base del sistema de diseño (22/11). Solo presentación: no leen
- * datos ni cambian nada. Los estilos están en `src/app/diseno.css` (clases
- * `.d-*`) y toman el color del perfil y el modo claro u oscuro solos.
+ * datos ni cambian nada. Los estilos están en la sección 07 de `src/app/panel-base.css`
+ * (antes `diseno.css`; clases `.d-*`) y toman el color del perfil y el modo claro u oscuro solos.
  *
  * - `Bento` y `Tarjeta`: la grilla de resumen y su tarjeta (con enlace, toda
  *   la tarjeta abre la lista que cuenta).
