@@ -32,7 +32,12 @@ export default async function SaludPage(props: { searchParams: Promise<{ perfil?
   // 15/11: los datos se empiezan a pedir acá y se esperan adentro del marco, así la marca y el
   // menú del marco se leen a la vez que la salud (antes el marco esperaba a que terminara todo).
   // 12/11: las líneas de Wasender también son salud del sistema (antes no aparecían).
-  const datos = Promise.all([leerSalud(), leerSaludWasender().catch(() => []), leerFallas(slug).catch(() => [])]);
+  // 20/12: una lectura que falla ya no se confunde con «sin datos»: se marca y la pantalla lo avisa con su Reintentar.
+  const datos = Promise.all([
+    leerSalud(),
+    leerSaludWasender().then((w) => ({ w, falla: false }), () => ({ w: [] as ItemSalud[], falla: true })),
+    leerFallas(slug).then((f) => ({ f, falla: false }), () => ({ f: [] as Falla[], falla: true })),
+  ]);
   // Si el marco falla antes de esperar los datos, el rechazo no queda sin atender (el contenido lo vuelve a ver).
   datos.catch(() => {});
   return (
@@ -46,8 +51,8 @@ export default async function SaludPage(props: { searchParams: Promise<{ perfil?
 }
 
 
-async function SaludContenido({ slug, datos }: { slug: SlugPerfil; datos: Promise<[ItemSalud[], ItemSalud[], Falla[]]> }) {
-  const [base, wasender, fallas] = await datos;
+async function SaludContenido({ slug, datos }: { slug: SlugPerfil; datos: Promise<[ItemSalud[], { w: ItemSalud[]; falla: boolean }, { f: Falla[]; falla: boolean }]> }) {
+  const [base, lecturaWasender, lecturaFallas] = await datos;
   // 11/12: el código de ingreso anterior es un punto más para revisar (antes, una franja aparte arriba de todo).
   // El crédito de la IA y los retenidos ya son ítems de la lista (antes, además, dos franjas sueltas arriba).
   let codigoAnterior = false;
@@ -61,5 +66,5 @@ async function SaludContenido({ slug, datos }: { slug: SlugPerfil; datos: Promis
   const detalle = avisoMarketing ? await diagnosticoRecepcionMarketing().catch(() => null) : null;
   const revisados = detalle ? base.map((i) => i.clave === "avisos_Marketing" ? { ...i, detalle: `${i.detalle} ${detalle}` } : i) : base;
   const items = codigoAnterior ? [...revisados, itemCodigoIngreso()] : revisados;
-  return <SaludVista slug={slug} base={items} wasender={wasender} fallas={fallas} />;
+  return <SaludVista slug={slug} base={items} wasender={lecturaWasender.w} fallas={lecturaFallas.f} errores={{ fallas: lecturaFallas.falla, wasender: lecturaWasender.falla }} />;
 }

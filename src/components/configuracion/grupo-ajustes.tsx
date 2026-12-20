@@ -40,7 +40,7 @@ export function GrupoAjustes({
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold text-[var(--e-texto)]">{titulo}</span>
-          {resumen ? <span title={typeof resumen === "string" ? resumen : undefined} className="block truncate text-xs text-[var(--e-texto-3)]">{resumen}</span> : null}
+          {resumen ? <span title={typeof resumen === "string" ? resumen : undefined} className="block text-xs text-[var(--e-texto-3)] [overflow-wrap:anywhere]">{resumen}</span> : null}
         </span>
         <span aria-hidden="true" className="text-[var(--e-texto-3)] transition-transform duration-200 ease-out group-open:rotate-180 motion-reduce:transition-none motion-reduce:transform-none">
           ▾

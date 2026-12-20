@@ -99,7 +99,10 @@ export function CalendarSettings({
       </p>
       {loadError && (
         <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-2 text-xs text-[var(--e-error)]">
-          No se pudo leer el calendario ({loadError}). Mientras tanto no sale ningún envío automático.
+          No se pudo leer el calendario ({loadError}). Mientras tanto no sale ningún envío automático. Reintentá con el botón; si sigue igual, avisá a quien administra el sistema.{" "}
+          <button type="button" onClick={() => router.refresh()} className="tactil inline-flex items-center font-semibold underline">
+            Reintentar
+          </button>
         </p>
       )}
 
