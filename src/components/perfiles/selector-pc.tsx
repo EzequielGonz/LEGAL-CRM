@@ -150,8 +150,16 @@ export function SelectorPerfilesPC({
                           {x.t}
                           <QueSignifica tema={x.t} texto={significaCifraHoy(x.clave) ?? ""} className="perfil-pc-cifra__ayuda" />
                         </dt>
-                        <dd className="font-semibold tabular-nums text-[var(--e-texto)]">
-                          {typeof x.v === "number" ? <Cifra valor={x.v} tamano="l" duracionMs={300} /> : <span className="pm-cifra pm-cifra--l" aria-label="Sin dato">—</span>}
+                        {/* --pm-texto: la cifra toma el texto del modo (sin esto quedaba casi blanca sobre la tarjeta clara). */}
+                        <dd className="font-semibold tabular-nums text-[var(--e-texto)] [--pm-texto:var(--e-texto)]">
+                          {typeof x.v === "number" ? (
+                            <Cifra valor={x.v} tamano="l" duracionMs={300} />
+                          ) : (
+                            <span className="pm-cifra pm-cifra--l">
+                              <span className="pm-cifra__valor" aria-hidden="true">—</span>
+                              <span className="sr-only">Sin dato</span>
+                            </span>
+                          )}
                         </dd>
                       </div>
                     ))}
@@ -203,8 +211,8 @@ export function SelectorPerfilesPC({
                       <ul className="mt-2">
                         {p.casos.slice(0, 3).map((x) => (
                           <li key={x.id}>
-                            <Link href={ficha(x.id)} className="flex min-h-11 items-center truncate text-sm text-[var(--e-texto)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
-                              {x.full_name || "Sin nombre"}
+                            <Link href={ficha(x.id)} className="flex min-h-11 items-center text-sm text-[var(--e-texto)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
+                              <span className="min-w-0 truncate">{x.full_name || "Sin nombre"}</span>
                             </Link>
                           </li>
                         ))}

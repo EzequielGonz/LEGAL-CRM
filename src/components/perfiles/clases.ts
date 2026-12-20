@@ -6,14 +6,16 @@
  * que Tailwind las encuentre.
  */
 export const K = {
-  superficie: "bg-[var(--e-superficie,theme(colors.white))]",
+  /** Reserva con --superficie: en el teléfono oscuro es grafito (como hacía bg-white); en claro, blanco. */
+  superficie: "bg-[var(--e-superficie,rgb(var(--superficie,255_255_255)))]",
   superficie2: "bg-[var(--e-superficie-2,theme(colors.slate.100))]",
   borde: "border-[var(--e-borde,theme(colors.slate.200))]",
   control: "border-[var(--e-control,theme(colors.slate.400))]",
   texto: "text-[var(--e-texto,theme(colors.slate.950))]",
   texto2: "text-[var(--e-texto-2,theme(colors.slate.700))]",
   texto3: "text-[var(--e-texto-3,theme(colors.slate.600))]",
-  error: "text-[var(--e-error,theme(colors.red.700))]",
+  /** text-red-700 queda para que en el teléfono oscuro tome el rojo claro de tema-premium.css. */
+  error: "text-red-700 [color:var(--e-error,theme(colors.red.700))]",
   /** Sombra de nivel 1 (reposo) y de nivel 2 (menús y diálogos). */
   sombra: "[box-shadow:var(--e-sombra,0_1px_2px_rgb(15_23_42/0.08))]",
   sombraAlta: "[box-shadow:var(--e-sombra-alta,0_12px_28px_-8px_rgb(15_23_42/0.3))]",

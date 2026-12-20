@@ -328,7 +328,7 @@ export function PerfilSelector({ perfiles: initial, marcas: marcasIniciales, mod
           // 06/12: si «esperan respuesta» no se pudo leer, no se dice «Todo al día».
           const pendientes = p.accion.humano === null ? null : p.accion.sin_derivar + p.accion.humano;
           return (
-            <li key={p.id} data-tema={slug} style={estilo} className="tarjeta-perfil group relative overflow-hidden rounded-xl border !bg-white shadow-sm">
+            <li key={p.id} data-tema={slug} style={estilo} className="tarjeta-perfil group relative overflow-hidden rounded-xl border border-slate-200 !bg-white shadow-sm">
               <span className="absolute inset-x-0 top-0 h-1 bg-gold-500" aria-hidden="true" />
               <div className="p-4 pt-5">
                 <div className="flex items-start gap-3">
