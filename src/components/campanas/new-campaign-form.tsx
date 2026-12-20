@@ -376,7 +376,7 @@ export function NewCampaignForm({
       </div>
 
       {error && (
-        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-800">{error}</p>
+        <p role="alert" className="rounded-lg border border-[var(--e-error)] bg-[var(--e-superficie)] px-3 py-2 text-sm font-medium text-[var(--e-texto)]">{error}</p>
       )}
 
       <div className="flex flex-wrap gap-2">

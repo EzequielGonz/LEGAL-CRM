@@ -148,28 +148,28 @@ export async function CampaignDetailView({
 
   return (
     <div className="cc">
-      <Link prefetch={false} href={backHref} className="tactil mb-2 inline-flex items-center text-sm font-medium text-slate-700 underline-offset-2 hover:underline">
+      <Link prefetch={false} href={backHref} className="tactil mb-2 inline-flex items-center text-sm font-medium text-[var(--e-texto-2)] underline-offset-2 hover:underline">
         ← Volver a campañas
       </Link>
 
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold text-slate-900 [overflow-wrap:anywhere]">{campaign.name}</h1>
-          <p className="mt-1 text-sm text-slate-700">
+          <h1 className="[overflow-wrap:anywhere]">{campaign.name}</h1>
+          <p className="mt-1 text-sm text-[var(--e-texto-2)]">
             <Pastilla estado={campaign.status === "en_curso" ? "ok" : campaign.status === "pausada" ? "atencion" : campaign.status === "borrador" ? "info" : "neutro"}>{CAMPAIGN_STATUS_LABEL[campaign.status] ?? campaign.status}</Pastilla>
             {campaign.status === "borrador" || campaign.status === "pausada" ? " — no envía nada hasta que la lances y lo confirmes." : ""}
           </p>
           {/* 24/10: el motivo real de la pausa, arriba de todo. */}
           {campaign.status === "pausada" && (campaign as any).pause_reason ? (
-            <p className="mt-1 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">Motivo de la pausa: {motivoPausaLegible((campaign as any).pause_reason)}.</p>
+            <p className="mt-1 rounded-lg border border-[var(--e-aviso)] bg-[var(--e-superficie)] px-3 py-2 text-sm font-medium text-[var(--e-texto)]">Motivo de la pausa: {motivoPausaLegible((campaign as any).pause_reason)}.</p>
           ) : null}
           {campaign.status === "finalizada" && metrics && metrics.pendientes + (metrics.a_revisar ?? 0) > 0 ? (
-            <p className="mt-1 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">
+            <p className="mt-1 rounded-lg border border-[var(--e-aviso)] bg-[var(--e-superficie)] px-3 py-2 text-sm font-medium text-[var(--e-texto)]">
               Terminada con {cantidad(metrics.pendientes + (metrics.a_revisar ?? 0), "destinatario")} sin enviar: no se envían solos.
             </p>
           ) : null}
           {/* Simple: lo que hace falta para poder enviar, en una lista corta. */}
-          <ul className="solo-simple mt-2 space-y-1 text-sm text-slate-800" aria-label="Antes de enviar">
+          <ul className="solo-simple mt-2 space-y-1 text-sm text-[var(--e-texto)]" aria-label="Antes de enviar">
             <li><Marca ok={renglonLinea.ok} /> Línea que envía: {renglonLinea.texto}</li>
             <li><Marca ok={!!template} /> Plantilla: {template ? `${template.name} (${statusLabel(template.status)})` : "sin elegir del catálogo"}</li>
             <li>
@@ -178,11 +178,11 @@ export async function CampaignDetailView({
             </li>
           </ul>
           <p className="solo-simple mt-1 text-sm">
-            <EnlaceAvanzado href="#campana-config" className="font-medium text-slate-700 underline underline-offset-2">
+            <EnlaceAvanzado href="#campana-config" className="font-medium text-[var(--e-texto-2)] underline underline-offset-2">
               Ver ritmo y configuración completa
             </EnlaceAvanzado>
           </p>
-          <p className="solo-avanzado mt-1 text-sm text-slate-600 [overflow-wrap:anywhere]">
+          <p className="solo-avanzado mt-1 text-sm text-[var(--e-texto-2)] [overflow-wrap:anywhere]">
             {(campaign as any).channels?.label} · línea {line ? `${line.label}${line.phone_display ? ` (${line.phone_display})` : ""}` : "sin asignar"} ·
             {template
               ? `plantilla ${template.name} (${template.language}, ${statusLabel(template.status)})`
@@ -224,23 +224,23 @@ export async function CampaignDetailView({
 
       {/* 24/10: los motivos de falla, antes de la configuración. */}
       {gruposError.length > 0 && (
-        <section className="mb-6 rounded-xl border border-red-200 bg-white p-4" aria-labelledby="por-que-fallaron">
-          <h2 id="por-que-fallaron" className="text-base font-semibold text-slate-900">Por qué fallaron los envíos</h2>
-          <p className="mt-1 text-sm text-slate-600">Agrupado por número de error de Meta (WhatsApp). Incluye los que quedaron pendientes por un problema de la cuenta.</p>
+        <section className="mb-6 rounded-xl border border-[var(--e-error)] bg-[var(--e-superficie)] p-4 [box-shadow:var(--e-sombra)]" aria-labelledby="por-que-fallaron">
+          <h2 id="por-que-fallaron" className="text-base font-semibold text-[var(--e-texto)]">Por qué fallaron los envíos</h2>
+          <p className="mt-1 text-sm text-[var(--e-texto-2)]">Agrupado por número de error de Meta (WhatsApp). Incluye los que quedaron pendientes por un problema de la cuenta.</p>
           <ul className="mt-3 space-y-3">
             {gruposError.map((g) => (
-              <li key={g.codigo ?? g.titulo} className="rounded-lg border border-slate-200 p-3 text-sm">
-                <p className="font-semibold text-slate-900">
+              <li key={g.codigo ?? g.titulo} className="rounded-lg border border-[var(--e-borde)] p-3 text-sm">
+                <p className="font-semibold text-[var(--e-texto)]">
                   {g.codigo !== null ? `Error ${g.codigo} · ` : ""}{g.titulo}{" "}
-                  <span className="tabular-nums font-normal text-slate-600">({g.cantidad} {g.cantidad === 1 ? "envío" : "envíos"})</span>
+                  <span className="tabular-nums font-normal text-[var(--e-texto-2)]">({g.cantidad} {g.cantidad === 1 ? "envío" : "envíos"})</span>
                 </p>
-                <p className="mt-1 text-slate-700"><strong className="font-semibold">Por qué ocurre:</strong> {g.porque}</p>
-                <p className="mt-1 text-slate-700"><strong className="font-semibold">Qué hacer:</strong> {g.queHacer}</p>
+                <p className="mt-1 text-[var(--e-texto-2)]"><strong className="font-semibold">Por qué ocurre:</strong> {g.porque}</p>
+                <p className="mt-1 text-[var(--e-texto-2)]"><strong className="font-semibold">Qué hacer:</strong> {g.queHacer}</p>
                 {g.codigo === CODIGO_LIMITE_MARKETING && !campaign.archived_at && limitadosReintentables > 0 && (
                   <ReintentarLimitados campaignId={campaign.id} cantidad={limitadosReintentables} enCurso={campaign.status === "en_curso"} perfil={rubroDe(backHref)} />
                 )}
                 {(g.origen === "cuenta" || g.origen === "plantilla") && (
-                  <p className="mt-1 text-xs font-medium text-red-800">Es un problema de la {g.origen === "cuenta" ? "cuenta o la línea" : "plantilla"}, no de los destinatarios.</p>
+                  <p className="mt-1 text-xs font-medium text-[var(--e-texto)]">Es un problema de la {g.origen === "cuenta" ? "cuenta o la línea" : "plantilla"}, no de los destinatarios.</p>
                 )}
               </li>
             ))}
@@ -274,7 +274,7 @@ export async function CampaignDetailView({
             href={f.key === "todos" ? detailPath : `${detailPath}?estado=${f.key}`}
             className={clsx(
               "rounded-full border px-3 py-1 text-xs font-medium",
-              filter.key === f.key ? "border-gold-400 bg-slate-900 text-gold-100" : "border-slate-200 bg-white text-slate-600 hover:border-gold-300"
+              filter.key === f.key ? "border-[var(--e-aro)] bg-[var(--e-oro-suave)] text-[var(--e-texto)]" : "border-[var(--e-borde)] bg-[var(--e-superficie)] text-[var(--e-texto-2)] hover:border-[var(--e-oro-texto)]"
             )}
           >
             {f.label}
@@ -282,9 +282,9 @@ export async function CampaignDetailView({
         ))}
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+      <div className="overflow-x-auto rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)]">
         <table className="w-full text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs font-semibold text-slate-700">
+          <thead className="border-b border-[var(--e-borde)] bg-[var(--e-superficie-2)] text-left text-xs font-semibold text-[var(--e-texto-2)]">
             <tr>
               <th scope="col" className="px-4 py-3">Nombre</th>
               <th scope="col" className="px-4 py-3">Teléfono</th>
@@ -297,36 +297,36 @@ export async function CampaignDetailView({
             {(recipients ?? []).map((r: any) => (
               <tr key={r.id}>
                 <td className="px-4 py-3">{r.contacts?.full_name || "—"}</td>
-                <td className="px-4 py-3 text-slate-600">{r.contacts?.phone}</td>
+                <td className="px-4 py-3 text-[var(--e-texto-2)]">{r.contacts?.phone}</td>
                 <td className="px-4 py-3">
                   {STATUS_LABEL[r.status] ?? r.status}
                   {r.status === "fallo" && r.error ? (
-                    <span className="block text-xs text-red-700">
+                    <span className="block text-xs text-[var(--e-error)]">
                       <strong className="font-semibold">{lineaError(r.error)}.</strong> {explicarError(r.error).porque}
                     </span>
                   ) : null}
                   {r.status === "pendiente" && r.error ? (
-                    <span className="block text-xs text-slate-600">
+                    <span className="block text-xs text-[var(--e-texto-2)]">
                       {explicarError(r.error).codigo !== null ? <><strong className="font-semibold">{lineaError(r.error)}.</strong> {explicarError(r.error).queHacer}</> : String(r.error).slice(0, 200)}
                     </span>
                   ) : null}
                   {r.status === "revisar" ? (
                     <>
-                      <span className="block text-xs text-amber-900">{String(r.review_reason ?? r.error ?? "").slice(0, 240)}</span>
+                      <span className="block text-xs text-[var(--e-texto-2)]">{String(r.review_reason ?? r.error ?? "").slice(0, 240)}</span>
                       {!campaign.archived_at && <RecipientReview campaignId={campaign.id} recipientId={r.id} uncertain={!!r.send_uncertain} />}
                     </>
                   ) : null}
                 </td>
-                <td className="px-4 py-3 tabular-nums text-slate-600">{r.sent_at ? new Date(r.sent_at).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23" }) : "—"}</td>
+                <td className="px-4 py-3 tabular-nums text-[var(--e-texto-2)]">{r.sent_at ? new Date(r.sent_at).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23" }) : "—"}</td>
                 <td className="px-4 py-3">
                   <span className="flex flex-wrap gap-2">
                     {r.contact_id && (
-                      <Link prefetch={false} href={`/ficha/${r.contact_id}?volver=${encodeURIComponent(detailPath)}`} className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:border-slate-300">
+                      <Link prefetch={false} href={`/ficha/${r.contact_id}?volver=${encodeURIComponent(detailPath)}`} className="rounded-lg border border-[var(--e-borde)] bg-[var(--e-superficie)] px-2 py-1 text-xs font-medium text-[var(--e-texto-2)] hover:border-[var(--e-borde)]">
                         Ficha
                       </Link>
                     )}
                     {r.contact_id && chatDe.get(r.contact_id) && (
-                      <Link prefetch={false} href={enlaceChat(chatDe.get(r.contact_id)!)} className="rounded-md bg-slate-900 px-2 py-1 text-xs font-medium text-white">
+                      <Link prefetch={false} href={enlaceChat(chatDe.get(r.contact_id)!)} className="rounded-lg bg-slate-900 px-2 py-1 text-xs font-medium text-white">
                         Chat
                       </Link>
                     )}
@@ -336,7 +336,7 @@ export async function CampaignDetailView({
             ))}
             {(recipients ?? []).length === 0 && (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-slate-600">
+                <td colSpan={5} className="px-4 py-8 text-center text-[var(--e-texto-2)]">
                   {filter.key === "todos" ? "Todavía no cargaste destinatarios." : "No hay destinatarios en este estado."}
                 </td>
               </tr>
@@ -360,7 +360,7 @@ export async function CampaignDetailView({
 function Marca({ ok }: { ok: boolean }) {
   return (
     <>
-      <span aria-hidden="true" className={ok ? "font-semibold text-emerald-700" : "font-semibold text-red-700"}>
+      <span aria-hidden="true" className={ok ? "font-semibold text-[var(--e-ok)]" : "font-semibold text-[var(--e-error)]"}>
         {ok ? "✓" : "✗"}
       </span>
       <span className="sr-only">{ok ? "Listo:" : "Falta:"}</span>

@@ -209,8 +209,8 @@ export async function CampanasListView({
     <div className="cc mx-auto max-w-5xl space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold text-slate-900">Campañas</h1>
-          <p className="mt-1 text-sm text-slate-600">Conversaciones que se inician con una base cargada — {perfilNombre}.</p>
+          <h1>Campañas</h1>
+          <p className="mt-1 text-sm text-[var(--e-texto-2)]">Conversaciones que se inician con una base cargada — {perfilNombre}.</p>
         </div>
         <span className={verArchivadas ? "" : "solo-avanzado"}>
           <ArchivedToggle basePath={basePath} showing={verArchivadas} />
@@ -218,7 +218,7 @@ export async function CampanasListView({
       </div>
 
       {error ? (
-        <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">
+        <p role="alert" className="rounded-lg border border-[var(--e-error)] bg-[var(--e-superficie)] p-3 text-sm font-medium text-[var(--e-texto)]">
           No se pudieron leer las campañas. No es que no haya: volvé a intentar.
         </p>
       ) : null}
@@ -321,7 +321,7 @@ export async function CampanasListView({
                 prefetch={false}
                 href={`${basePath}${qs ? `?${qs}` : ""}`}
                 aria-current={metodo === valor ? "page" : undefined}
-                className={`inline-flex min-h-[40px] items-center rounded-full border px-3 py-1.5 text-sm ${metodo === valor ? "border-gold-400 bg-slate-900 font-semibold text-gold-100" : "border-slate-300 text-slate-700 hover:border-slate-400"}`}
+                className={`inline-flex min-h-[44px] items-center rounded-full border px-4 py-2 text-sm transition-colors duration-150 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)] motion-reduce:transition-none ${metodo === valor ? "border-[var(--e-aro)] bg-[var(--e-oro-suave)] font-semibold text-[var(--e-texto)]" : "border-[var(--e-control)] text-[var(--e-texto-2)] hover:border-[var(--e-oro-texto)]"}`}
               >
                 {texto} <span className="ml-1.5 tabular-nums opacity-80">{n}</span>
               </Link>
@@ -338,15 +338,15 @@ export async function CampanasListView({
             <ul id="lista-campanas" className="cc-camp scroll-mt-24" aria-label="Campañas">
               {visibles.slice(0, 3).map(tarjeta)}
               {!error && (campaigns ?? []).length === 0 ? (
-                <li className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-700" style={{ gridColumn: "1 / -1" }}>
+                <li className="rounded-xl border border-dashed border-[var(--e-control)] p-8 text-center text-sm text-[var(--e-texto-2)]" style={{ gridColumn: "1 / -1" }}>
                   {verArchivadas ? "No hay campañas archivadas." : `Todavía no creaste ninguna campaña de ${perfilNombre}.`}
                 </li>
               ) : null}
               {!error && (campaigns ?? []).length > 0 && visibles.length === 0 ? (
-                <li className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-700" style={{ gridColumn: "1 / -1" }}>
+                <li className="rounded-xl border border-dashed border-[var(--e-control)] p-8 text-center text-sm text-[var(--e-texto-2)]" style={{ gridColumn: "1 / -1" }}>
                   <p>No hay campañas con este método.</p>
                   <p className="mt-2">
-                    <Link prefetch={false} href={`${basePath}${verArchivadas ? "?archivadas=1" : ""}`} className="font-semibold text-slate-900 underline underline-offset-2">
+                    <Link prefetch={false} href={`${basePath}${verArchivadas ? "?archivadas=1" : ""}`} className="font-semibold text-[var(--e-texto)] underline underline-offset-2">
                       Ver todas
                     </Link>
                   </p>

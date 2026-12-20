@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 
 const enlaceONo = (texto: string, href?: string): ReactNode =>
   href ? (
-    <a key={texto} href={href} className="font-medium text-slate-900 underline underline-offset-2">
+    <a key={texto} href={href} className="font-medium text-[var(--e-texto)] underline underline-offset-2">
       {texto}
     </a>
   ) : (
@@ -21,10 +21,10 @@ function pct(n: number, d: number): string {
 /** Tono de la cifra: neutro; solo avisan con color los caídos y los cierres. */
 type Tono = "fuerte" | "suave" | "atencion" | "logro";
 const TONO: Record<Tono, string> = {
-  fuerte: "text-slate-950",
-  suave: "text-slate-600",
-  atencion: "text-amber-700",
-  logro: "text-emerald-700",
+  fuerte: "text-[var(--e-texto)]",
+  suave: "text-[var(--e-texto-2)]",
+  atencion: "text-[var(--e-aviso)]",
+  logro: "text-[var(--e-ok)]",
 };
 
 /**
@@ -50,7 +50,7 @@ export function CampaignMetricsPanel({
 }) {
   const filtro = (k: string) => (baseFiltro ? `${baseFiltro}${k === "todos" ? "" : `?estado=${k}`}#destinatarios` : undefined);
   if (!m) {
-    return <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-600">No se pudieron calcular las cifras de la campaña.</p>;
+    return <p className="rounded-xl border border-dashed border-[var(--e-borde)] p-4 text-sm text-[var(--e-texto-2)]">No se pudieron calcular las cifras de la campaña.</p>;
   }
   // 20/10: «Respondieron» cuenta personas (no mensajes) y abre la lista de quienes respondieron.
   const tiles: { corto: string; largo: string; valor: number; tono: Tono; href?: string }[] = [
@@ -119,7 +119,7 @@ export function CampaignMetricsPanel({
               })}
             </ul>
             {extras.length > 0 && (
-              <p className="mt-3 text-xs text-slate-600">
+              <p className="mt-3 text-xs text-[var(--e-texto-2)]">
                 {extras.map((x, i) => (
                   <span key={i}>
                     {i > 0 ? " · " : ""}
@@ -128,7 +128,7 @@ export function CampaignMetricsPanel({
                 ))}
               </p>
             )}
-            <p className="mt-2 text-xs text-slate-500">
+            <p className="mt-2 text-xs text-[var(--e-texto-3)]">
               Todas las cifras cuentan destinatarios.
               {m.actualizado ? ` Última actividad: ${new Date(m.actualizado).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23" })}.` : " Todavía sin actividad."}
             </p>
@@ -143,17 +143,17 @@ export function CampaignMetricsPanel({
         {tiles.map((t) => {
           const contenido = (
             <>
-              <p className="truncate text-xs font-medium text-slate-600">{t.corto}</p>
-              <p className={`mt-0.5 text-xl font-semibold tabular-nums ${t.valor === 0 ? "text-slate-400" : TONO[t.tono]}`}>{t.valor.toLocaleString("es-AR")}</p>
-              {t.href ? <p className="mt-0.5 text-xs font-medium text-gold-800">Ver quiénes →</p> : null}
+              <p className="truncate text-xs font-medium text-[var(--e-texto-2)]">{t.corto}</p>
+              <p className={`mt-0.5 text-lg font-semibold tabular-nums ${t.valor === 0 ? "text-[var(--e-texto-3)]" : TONO[t.tono]}`}>{t.valor.toLocaleString("es-AR")}</p>
+              {t.href ? <p className="mt-0.5 text-xs font-medium text-[var(--e-oro-texto)]">Ver quiénes →</p> : null}
             </>
           );
           return t.href ? (
-            <a key={t.largo} href={t.href} title={t.largo} className="rounded-xl border border-slate-200 bg-white px-2 py-3 text-center hover:border-gold-500/50">
+            <a key={t.largo} href={t.href} title={t.largo} className="rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] px-2 py-3 text-center hover:border-gold-500/50">
               {contenido}
             </a>
           ) : (
-            <div key={t.largo} title={t.largo} className="rounded-xl border border-slate-200 bg-white px-2 py-3 text-center">
+            <div key={t.largo} title={t.largo} className="rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] px-2 py-3 text-center">
               {contenido}
             </div>
           );
@@ -161,20 +161,20 @@ export function CampaignMetricsPanel({
       </div>
       <dl className="mt-3 space-y-1 text-sm">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-          <dt className="text-slate-600">Tasa de respuesta</dt>
-          <dd className="font-semibold tabular-nums text-slate-950">
-            {pct(m.personas_responden, m.enviados)} <span className="font-normal text-slate-600">· {m.personas_responden} de {m.enviados} con envío</span>
+          <dt className="text-[var(--e-texto-2)]">Tasa de respuesta</dt>
+          <dd className="font-semibold tabular-nums text-[var(--e-texto)]">
+            {pct(m.personas_responden, m.enviados)} <span className="font-normal text-[var(--e-texto-2)]">· {m.personas_responden} de {m.enviados} con envío</span>
           </dd>
         </div>
         <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-          <dt className="text-slate-600">Cierres sobre respuestas</dt>
-          <dd className="font-semibold tabular-nums text-slate-950">
-            {pct(m.cierres, m.personas_responden)} <span className="font-normal text-slate-600">· {m.cierres} de {m.personas_responden}</span>
+          <dt className="text-[var(--e-texto-2)]">Cierres sobre respuestas</dt>
+          <dd className="font-semibold tabular-nums text-[var(--e-texto)]">
+            {pct(m.cierres, m.personas_responden)} <span className="font-normal text-[var(--e-texto-2)]">· {m.cierres} de {m.personas_responden}</span>
           </dd>
         </div>
       </dl>
       {extras.length > 0 && (
-        <p className="mt-2 text-xs text-slate-600">
+        <p className="mt-2 text-xs text-[var(--e-texto-2)]">
           {extras.map((x, i) => (
             <span key={i}>
               {i > 0 ? " · " : ""}
@@ -183,7 +183,7 @@ export function CampaignMetricsPanel({
           ))}
         </p>
       )}
-      <p className="mt-2 text-xs text-slate-500">
+      <p className="mt-2 text-xs text-[var(--e-texto-3)]">
         Todas las cifras cuentan destinatarios.
         {m.actualizado ? ` Última actividad: ${new Date(m.actualizado).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23" })}.` : " Todavía sin actividad."}
       </p>
