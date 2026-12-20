@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Boton } from "@/components/premium/boton";
+import { Cifra } from "@/components/premium/cifra";
 import { Tarjeta } from "@/components/premium/tarjeta";
 import { VerMas } from "@/components/premium/ver-mas";
 import { ResolverAca } from "@/components/inicio/resolver-aca";
@@ -92,7 +93,7 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
 
       {d.pidenPersona ? <AvisoPiden aviso={d.pidenPersona} /> : null}
 
-      <section id="hoy-decidir" aria-labelledby="hoy-decidir-t" className="scroll-mt-24" style={{ display: "grid" }}>
+      <section id="hoy-decidir" aria-labelledby="hoy-decidir-t" className="grid scroll-mt-24">
         <Tarjeta titulo={<span id="hoy-decidir-t">Para decidir</span>} nivelTitulo={2}>
           {hayRecordatorios ? (
             <div className="hy-bloque">
@@ -145,7 +146,7 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
                     <Icono nombre={ICONO_SEMANA[c.clave] ?? "estadisticas"} className="h-4 w-4 shrink-0" />
                     {c.nombre}
                   </span>
-                  <span className="hy-cifra__valor">{c.valor === null ? "—" : c.valor.toLocaleString("es-AR")}</span>
+                  <span className="hy-cifra__valor">{c.valor === null ? "—" : <Cifra valor={c.valor} tamano="l" duracionMs={300} />}</span>
                   <span className="hy-cifra__ver" aria-hidden="true">
                     Ver la lista <Icono nombre="flecha" className="h-4 w-4 shrink-0" />
                   </span>
@@ -228,8 +229,8 @@ export function EsqueletoHoyBento({ saludo }: { saludo: string }) {
           <strong className="hy-saludo__hola">{saludo}.</strong> <span>Estoy armando tu resumen de hoy.</span>
         </p>
       </header>
-      <div className="d-esqueleto" style={{ minHeight: 220, borderRadius: 20 }} />
-      <div className="d-esqueleto" style={{ minHeight: 72, borderRadius: 16 }} />
+      <div className="d-esqueleto min-h-[220px] rounded-xl" aria-hidden="true" />
+      <div className="d-esqueleto min-h-[72px] rounded-xl" aria-hidden="true" />
     </div>
   );
 }
