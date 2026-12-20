@@ -25,6 +25,8 @@ import { AYUDA_ALCANCE, ETIQUETA_ALCANCE, claveCharla } from "@/lib/jarvis/alcan
 import { JvBorrador } from "@/components/jarvis/jv-borrador";
 import { InterruptorClaude } from "@/components/ia/interruptor-claude";
 import { motorParaEnviar } from "@/components/ia/preferencia-claude";
+import { InterruptorBarato } from "@/components/ia/interruptor-barato";
+import { baratoParaEnviar } from "@/components/ia/preferencia-barato";
 
 type Alcance = "perfil" | "todos";
 /** Arreglos 06/12: el alcance se guarda por perfil, así elegir «Los cuatro» en uno no abre así los otros. */
@@ -214,6 +216,7 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
             ...envio,
             // 11/12 (ORDENES 19): interruptor «Usar Claude» (mismo que en /asistente).
             motor: motorParaEnviar("jarvis") ?? { usar: "gemini" },
+            ...baratoParaEnviar(),
           }),
         });
         const data = await res.json().catch(() => ({}));
@@ -474,6 +477,7 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
                 </div>
               )}
               <InterruptorClaude ambito="jarvis" compacto className="jv-claude" />
+              <InterruptorBarato compacto className="jv-claude" />
               <form
                 className={escuchando ? "jv-form2 jv-form2-escucha" : "jv-form2"}
                 onSubmit={(e) => {

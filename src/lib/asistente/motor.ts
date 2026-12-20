@@ -641,6 +641,9 @@ export interface OpcionesJarvis {
   claude?: MotorClaude | null;
   /** Para el registro del gasto de Claude: quién lo pidió. */
   origenClaude?: "jarvis" | "cerebro";
+  /** 20/12: tiempo que le queda a Claude (cuando entra de respaldo después de Gemini) y etiqueta del registro de uso. */
+  plazoClaudeMs?: number;
+  etiquetaClaude?: string | null;
 }
 
 /** Arreglos 06/12: en «Los cuatro perfiles», el pedido de código también puede ser de todo el panel («todos»). */
@@ -782,7 +785,7 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
     };
     texto = opciones.claude
       ? // Con Claude no se llama a `alUso`: su gasto va a claude_gasto y `registrarGastoJarvis` no anota nada de Gemini.
-        await bucleConHerramientasClaude(armarContenidos(mensajes, imagenes, opciones.textos ?? [], extra), sistemaJarvis, declaraciones, ejecutarSegura, opciones.claude, opciones.origenClaude ?? "jarvis")
+        await bucleConHerramientasClaude(armarContenidos(mensajes, imagenes, opciones.textos ?? [], extra), sistemaJarvis, declaraciones, ejecutarSegura, opciones.claude, opciones.origenClaude ?? "jarvis", { plazoTotalMs: opciones.plazoClaudeMs, etiqueta: opciones.etiquetaClaude })
       : await bucleConHerramientas(
       armarContenidos(mensajes, imagenes, opciones.textos ?? [], extra),
       sistemaJarvis,
@@ -888,11 +891,11 @@ export const DECLARACIONES_DEL_GENERAL = DECLARACIONES_DEL_GENERAL_BASE();
 export async function conversarConAsistenteGeneral(
   mensajes: MensajeAsistente[],
   imagenes: ImagenAdjunta[] = [],
-  opciones: { textos?: TextoAdjunto[]; archivos?: ResumenArchivo[]; contexto?: ContextoGeneral | null; ruta?: string; claude?: MotorClaude | null; origenClaude?: "jarvis" | "cerebro" } = {}
+  opciones: { textos?: TextoAdjunto[]; archivos?: ResumenArchivo[]; contexto?: ContextoGeneral | null; ruta?: string; claude?: MotorClaude | null; origenClaude?: "jarvis" | "cerebro"; plazoClaudeMs?: number; etiquetaClaude?: string | null } = {}
 ): Promise<RespuestaJarvis> {
   // 06/12: la pantalla real (Jarvis en /asistente, el Cerebro o el Laboratorio), no siempre «asistente».
   const ruta = opciones.ruta ? rutaSegura(opciones.ruta) : opciones.contexto ? "/laboratorio" : "/asistente";
-  return conversarConJarvis({ tipo: "todos" }, mensajes, imagenes, { pantalla: pantallaDeRuta(ruta).pantalla, ruta, textos: opciones.textos, archivos: opciones.archivos, contexto: opciones.contexto ?? null, claude: opciones.claude ?? null, origenClaude: opciones.origenClaude });
+  return conversarConJarvis({ tipo: "todos" }, mensajes, imagenes, { pantalla: pantallaDeRuta(ruta).pantalla, ruta, textos: opciones.textos, archivos: opciones.archivos, contexto: opciones.contexto ?? null, claude: opciones.claude ?? null, origenClaude: opciones.origenClaude, plazoClaudeMs: opciones.plazoClaudeMs, etiquetaClaude: opciones.etiquetaClaude });
 }
 
 // ---------------------------------------------------------------------------

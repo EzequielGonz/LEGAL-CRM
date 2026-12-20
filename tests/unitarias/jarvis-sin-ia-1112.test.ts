@@ -155,7 +155,7 @@ test("límites de tiempo: por llamada, total y nunca una vuelta sin margen", () 
   const ruta = readFileSync("src/app/api/jarvis/mensaje/route.ts", "utf8");
   assert.match(ruta, /maxDuration = 60/);
   // Ninguna falla deja a Jarvis sin contestar: cae a la respuesta por reglas.
-  assert.match(ruta, /return await sinIA\(motivoDeFalla\(err\), parciales\)/);
+  assert.match(ruta, /return await sinIA\(motivoDeFalla\(err\), parciales(, avisoSinRespaldo)?\)/);
   const motor = readFileSync("src/lib/asistente/motor.ts", "utf8");
   assert.match(motor, /abortSignal: corte\.signal/);
   assert.match(motor, /plazoParaLlamada\(inicio, Date\.now\(\)\)/);

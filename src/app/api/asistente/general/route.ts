@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
-import { adjuntosDescartados, avisoDescartados, conversarConAsistenteGeneral, validarImagenes, validarTextos, type MensajeAsistente } from "@/lib/asistente/motor";
+import { adjuntosDescartados, avisoDescartados, conversarConAsistenteGeneral, parcialesDelError, validarImagenes, validarTextos, type MensajeAsistente } from "@/lib/asistente/motor";
 import { resolverPerfil, sanearResumenes } from "@/lib/asistente/general";
 import { AVISO_SIN_CREDITO_IA, esFaltaDeCreditoIA } from "@/lib/ia/credito";
 import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
 import { motorDeRequest } from "@/lib/ia/motor";
 import { textoConAvisoMotor } from "@/lib/ia/eleccion";
+import { geminiFrenadoPorCredito, marcarSinCreditoIA } from "@/lib/ia/credito-servidor";
+import { esTareaSencilla, ETIQUETA_USO_BARATO, leerPedidoBarato } from "@/lib/jarvis/respaldo";
+import { prepararRespaldo, resolverClaudeBarato } from "@/lib/jarvis/respaldo-servidor";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -22,6 +25,7 @@ export const maxDuration = 60;
  * No envía mensajes a nadie ni ejecuta acciones por su cuenta.
  */
 export async function POST(request: Request) {
+  const t0 = Date.now();
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   const body = await request.json().catch(() => ({}));
@@ -37,21 +41,48 @@ export async function POST(request: Request) {
   // `motor` en el cuerpo manda; si no viene, la galleta del ámbito. Sin Claude posible, sigue Gemini con aviso.
   const ambito = typeof body?.ruta === "string" && body.ruta.startsWith("/cerebro") ? "cerebro" : "jarvis";
   const motor = await motorDeRequest(request, body, ambito);
-  const conClaude = motor.motor === "claude" ? motor.claude : null;
+  let conClaude = motor.motor === "claude" ? motor.claude : null;
+  let avisoMotor = motor.aviso;
+  let etiquetaClaude: string | null = null;
+  let respaldoUsado = false;
+  let avisoSinRespaldo: string | null = null;
+  const imagenes = validarImagenes(body?.imagenes);
+  const descartados = adjuntosDescartados(body?.imagenes, imagenes);
+  // 20/12: «Agente barato (Claude Haiku)», apagado por defecto: prendido, las preguntas sencillas van a Haiku.
+  // Solo en Jarvis: el Cerebro no tiene ese interruptor y la galleta de Jarvis no se aplica ahí.
+  if (!conClaude && ambito === "jarvis" && leerPedidoBarato(body, request.headers.get("cookie"))) {
+    const adjuntos = imagenes.length + (Array.isArray(body?.textos) ? body.textos.length : 0) + (Array.isArray(body?.archivos) ? body.archivos.length : 0);
+    if (esTareaSencilla(mensajes[mensajes.length - 1].texto, { adjuntos })) {
+      const b = await resolverClaudeBarato();
+      if (b.ok) {
+        conClaude = b.claude;
+        etiquetaClaude = ETIQUETA_USO_BARATO;
+        avisoMotor = b.avisoTope;
+      }
+    }
+  }
   if (!conClaude) {
     if (!process.env.GEMINI_API_KEY) return NextResponse.json({ error: motor.aviso ?? "Jarvis necesita la clave de Gemini configurada en el servidor." }, { status: 503 });
     // Tope de gasto de IA (USD 30 al mes, compartido con los bots y Jarvis).
     const tope = await chequearTopeGemini({ rubroId: null }, new Date(), "en_vivo");
     if (tope.bloquea) return NextResponse.json({ error: `Jarvis no puede pensar respuestas nuevas: ${tope.motivo} Vuelve solo cuando haya margen.` }, { status: 503 });
+    // 20/12 (ORDENES 19): Gemini sin crédito hace menos de 15 min → Claude de respaldo, dentro del tope de Claude.
+    if (await geminiFrenadoPorCredito().catch(() => false)) {
+      const r = await prepararRespaldo({ causa: "sin_credito", yaEsClaude: false, hayGuardado: false, restanteMs: 55_000 - (Date.now() - t0) });
+      if (r.usar) {
+        conClaude = r.claude;
+        avisoMotor = r.aviso;
+        etiquetaClaude = r.etiqueta;
+        respaldoUsado = true;
+      } else avisoSinRespaldo = r.aviso;
+    }
   }
   // 15/11: abierto dentro del Laboratorio del bot, con un perfil elegido.
   const perfilLab = body?.contexto?.tipo === "laboratorio" ? resolverPerfil(body.contexto.perfil) : null;
   const contexto = perfilLab && "perfil" in perfilLab ? { tipo: "laboratorio" as const, perfil: perfilLab.perfil } : null;
   // 06/12: imágenes o PDF que no entran se cuentan y Jarvis lo dice (antes se descartaban callados).
-  const imagenes = validarImagenes(body?.imagenes);
-  const descartados = adjuntosDescartados(body?.imagenes, imagenes);
-  try {
-    const r = await conversarConAsistenteGeneral(avisoDescartados(mensajes, descartados), imagenes, {
+  const responder = () =>
+    conversarConAsistenteGeneral(avisoDescartados(mensajes, descartados), imagenes, {
       textos: validarTextos(body?.textos),
       archivos: sanearResumenes(body?.archivos),
       contexto,
@@ -59,12 +90,34 @@ export async function POST(request: Request) {
       ruta: typeof body?.ruta === "string" ? body.ruta : undefined,
       claude: conClaude,
       origenClaude: ambito,
+      etiquetaClaude,
+      plazoClaudeMs: respaldoUsado ? 55_000 - (Date.now() - t0) : undefined,
     });
-    return NextResponse.json({ ...r, texto: textoConAvisoMotor(r.texto, motor.aviso), motor: conClaude ? "claude" : "gemini", adjuntosDescartados: descartados });
+  try {
+    let r;
+    try {
+      r = await responder();
+    } catch (err) {
+      // 20/12 (ORDENES 19): Gemini falló (402, 429, 5xx o tiempo agotado) → se repite con Claude de respaldo.
+      if (!conClaude) void marcarSinCreditoIA(err).catch(() => {});
+      const rr = conClaude ? null : await prepararRespaldo({ err, yaEsClaude: false, hayGuardado: !!parcialesDelError(err), restanteMs: 55_000 - (Date.now() - t0) });
+      if (!rr || !rr.usar) {
+        avisoSinRespaldo = rr && !rr.usar ? rr.aviso ?? avisoSinRespaldo : avisoSinRespaldo;
+        throw err;
+      }
+      console.error("[asistente/general] Gemini falló; responde Claude de respaldo:", (err as Error)?.message ?? err);
+      conClaude = rr.claude;
+      avisoMotor = rr.aviso;
+      etiquetaClaude = rr.etiqueta;
+      respaldoUsado = true;
+      r = await responder();
+    }
+    return NextResponse.json({ ...r, texto: textoConAvisoMotor(r.texto, avisoMotor), motor: conClaude ? "claude" : "gemini", respaldo: respaldoUsado, adjuntosDescartados: descartados });
   } catch (err) {
     console.error("[asistente/general]", err);
-    if (conClaude) return NextResponse.json({ error: `Claude no pudo responder: ${(err as Error)?.message ?? "falló"} Apagá «Usar Claude» para seguir con Gemini.` }, { status: 502 });
-    if (esFaltaDeCreditoIA(err)) return NextResponse.json({ error: `${AVISO_SIN_CREDITO_IA} Jarvis vuelve solo cuando haya saldo.` }, { status: 503 });
-    return NextResponse.json({ error: "Jarvis no pudo responder ahora. Probá de nuevo en unos segundos." }, { status: 502 });
+    if (conClaude && !respaldoUsado && !etiquetaClaude) return NextResponse.json({ error: `Claude no pudo responder: ${(err as Error)?.message ?? "falló"} Apagá «Usar Claude» para seguir con Gemini.` }, { status: 502 });
+    const extra = avisoSinRespaldo ? ` ${avisoSinRespaldo}` : "";
+    if (esFaltaDeCreditoIA(err)) return NextResponse.json({ error: `${AVISO_SIN_CREDITO_IA} Jarvis vuelve solo cuando haya saldo.${extra}` }, { status: 503 });
+    return NextResponse.json({ error: `Jarvis no pudo responder ahora. Probá de nuevo en unos segundos.${extra}` }, { status: 502 });
   }
 }

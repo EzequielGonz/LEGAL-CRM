@@ -17,6 +17,8 @@ import type { BorradorVista } from "@/components/jarvis/jv-borrador";
 import type { TarjetaJarvis } from "@/lib/jarvis/tablero";
 import { InterruptorClaude } from "@/components/ia/interruptor-claude";
 import { motorParaEnviar } from "@/components/ia/preferencia-claude";
+import { InterruptorBarato } from "@/components/ia/interruptor-barato";
+import { baratoParaEnviar } from "@/components/ia/preferencia-barato";
 import type { AmbitoIA } from "@/lib/ia/eleccion";
 
 /**
@@ -431,6 +433,7 @@ export function ChatAsistenteGeneral({
             ruta,
             ...(contexto ? { contexto } : {}),
             motor: (interruptorClaude && motorParaEnviar(interruptorClaude)) || { usar: "gemini" },
+            ...(interruptorClaude === "jarvis" ? baratoParaEnviar() : {}),
           }),
         });
         const data = await res.json().catch(() => ({}));
@@ -628,6 +631,7 @@ export function ChatAsistenteGeneral({
               }}
             >
               {interruptorClaude ? <InterruptorClaude ambito={interruptorClaude} compacto className="mb-2" ayuda="Responde Claude con las mismas herramientas de Jarvis; su gasto va al tope de Claude." /> : null}
+              {interruptorClaude === "jarvis" ? <InterruptorBarato compacto className="mb-2" /> : null}
               {jv && !ocultarAccesos && accesos.length > 0 && (
                 <div className="jv-sugerencias" role="group" aria-label="Sugerencias rápidas">
                   {accesos.map((a) => (
