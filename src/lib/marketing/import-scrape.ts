@@ -3,6 +3,8 @@ import { normalizePhoneAR } from "@/lib/phone";
 import { findOrCreateContact } from "@/lib/contacts";
 import type { ScrapedPlace } from "./google-places";
 import { ensureLead } from "./leads";
+import { anotar } from "@/lib/base/resultado";
+import { conReintento } from "./reintento";
 
 export interface ImportScrapeSummary {
   base_id: string;
@@ -153,22 +155,32 @@ export async function importScrapedPlaces({
     if (created) {
       creados++;
       newContactIds.push(contact.id);
-      await supabase
-        .from("contacts")
-        .update({
-          imported_base_id: base.id,
-          qualification_data: {
-            direccion: place.address,
-            sitio_web: place.website,
-            rating: place.rating,
-            rubro_buscado: rubroBuscado,
-            zona_buscada: zona,
-          },
-        })
-        .eq("id", contact.id);
+      // 19/12 (plan de errores de Supabase): la búsqueda ya se pagó; lanzar acá haría que quien llama
+      // reencole y vuelva a pagar. Se reintenta una vez y, si sigue fallando, queda en el registro del servidor.
+      await anotar(
+        conReintento(() =>
+          supabase
+            .from("contacts")
+            .update({
+              imported_base_id: base.id,
+              qualification_data: {
+                direccion: place.address,
+                sitio_web: place.website,
+                rating: place.rating,
+                rubro_buscado: rubroBuscado,
+                zona_buscada: zona,
+              },
+            })
+            .eq("id", contact.id)
+        ),
+        `asociar el contacto ${contact.id} a la base ${base.id}`
+      );
       // 21/10: la oportunidad se crea antes de conocer la base; se la asocia acá
       // para que la tarjeta del perfil y Prospectos cuenten la base extraída.
-      await supabase.from("opportunities").update({ imported_base_id: base.id }).eq("contact_id", contact.id).is("imported_base_id", null);
+      await anotar(
+        conReintento(() => supabase.from("opportunities").update({ imported_base_id: base.id }).eq("contact_id", contact.id).is("imported_base_id", null)),
+        `asociar la oportunidad del contacto ${contact.id} a la base ${base.id}`
+      );
     } else {
       duplicados++;
     }

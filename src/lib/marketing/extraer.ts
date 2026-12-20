@@ -12,7 +12,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { searchGooglePlaces } from "./google-places";
 import { importScrapedPlaces } from "./import-scrape";
 import { inicioDelDiaAR } from "@/lib/hora-ar";
-import { cantidadParaZona, consultaZona, reservadosHoy, validarExtraccion, zonasDeExtraccion, type LimitesOutscraper } from "./venta";
+import { anotar, exigir } from "@/lib/base/resultado";
+import { conReintento } from "./reintento";
+import { cantidadParaZona, cerrarZonaSinConfirmar, consultaZona, reservadosHoy, validarExtraccion, zonasDeExtraccion, type LimitesOutscraper } from "./venta";
 
 export class ExtraccionError extends Error {
   constructor(message: string, public status = 400) {
@@ -24,8 +26,11 @@ export class ExtraccionError extends Error {
 const ahora = () => new Date().toISOString();
 const STALE_MIN = 5;
 
-export async function leerLimites(): Promise<LimitesOutscraper> {
-  const { data } = await createAdminClient().from("system_settings").select("value").eq("key", "limites_outscraper").maybeSingle();
+export async function leerLimites(opciones: { estricto?: boolean } = {}): Promise<LimitesOutscraper> {
+  const res = await createAdminClient().from("system_settings").select("value").eq("key", "limites_outscraper").maybeSingle();
+  // 19/12: al crear una extracción (gasta plata) una falla de la base no puede caer en los topes por defecto,
+  // más altos que los del dueño: lanza FallaDeBase. Para mostrar el panel sigue usando los valores por defecto.
+  const data = opciones.estricto ? exigir(res, "topes de extracción (limites_outscraper)") : res.data;
   const v = ((data as any)?.value ?? {}) as Partial<LimitesOutscraper>;
   return {
     por_extraccion: Number.isFinite(v.por_extraccion) && (v.por_extraccion as number) > 0 ? (v.por_extraccion as number) : 500,
@@ -41,16 +46,20 @@ export async function leerLimites(): Promise<LimitesOutscraper> {
 export async function usadosHoy(): Promise<number> {
   // 24/10: el tope diario se reinicia a la medianoche de Argentina (antes, a la del servidor en UTC: 21 h AR).
   const inicio = inicioDelDiaAR();
-  const { data } = await createAdminClient()
-    .from("marketing_extracciones" as any)
-    .select("cantidad_max, encontrados, estado")
-    .gte("created_at", inicio.toISOString());
-  return reservadosHoy((data ?? []) as any[]);
+  // 19/12: si la base falla, lanza (FallaDeBase) y crearExtraccion no sigue: antes una falla contaba 0 usados.
+  const filas = exigir(
+    await createAdminClient()
+      .from("marketing_extracciones" as any)
+      .select("cantidad_max, encontrados, estado")
+      .gte("created_at", inicio.toISOString()),
+    "tope diario de extracciones"
+  );
+  return reservadosHoy((filas ?? []) as any[]);
 }
 
 export async function crearExtraccion(input: { tipo: string; zonas: string[]; cantidad: number; nombre: string; actor?: string }) {
   if (!(process.env.OUTSCRAPER_API_KEY ?? "").trim()) throw new ExtraccionError("Falta OUTSCRAPER_API_KEY en Vercel: sin esa clave no se puede extraer.", 409);
-  const limites = await leerLimites();
+  const limites = await leerLimites({ estricto: true });
   const errores = validarExtraccion(input, limites, await usadosHoy());
   if (errores.length) throw new ExtraccionError(errores.join(" "), 400);
   const zonas = zonasDeExtraccion(input.zonas);
@@ -78,35 +87,63 @@ export async function crearExtraccion(input: { tipo: string; zonas: string[]; ca
   return data as any;
 }
 
+/**
+ * 19/12 (plan de errores de Supabase): recupera las que quedaron «ejecutando» por un corte. Si la zona estaba
+ * marcada «en curso», Outscraper ya pudo cobrarla: pasa a hechas «(sin confirmar)» y no se vuelve a buscar.
+ * Si la base falla acá, las filas siguen «ejecutando» (no se paga nada) y se reintenta en el próximo latido.
+ */
+async function recuperarColgadas(s: ReturnType<typeof createAdminClient>) {
+  const limite = new Date(Date.now() - STALE_MIN * 60_000).toISOString();
+  const { data, error } = await s.from("marketing_extracciones" as any).select("id, progreso").eq("estado", "ejecutando").lt("updated_at", limite);
+  if (error) {
+    console.error(`[base] recuperar extracciones colgadas: ${error.message ?? "error de la base"}`);
+    return;
+  }
+  for (const fila of (data ?? []) as any[]) {
+    await anotar(
+      s
+        .from("marketing_extracciones" as any)
+        .update({ estado: "pendiente", progreso: cerrarZonaSinConfirmar(fila.progreso), updated_at: ahora() })
+        .eq("id", fila.id)
+        .eq("estado", "ejecutando")
+        .lt("updated_at", limite),
+      `recuperar la extracción colgada ${fila.id}`
+    );
+  }
+}
+
 /** Corre la próxima zona de la extracción indicada (o de la más vieja pendiente). */
 export async function avanzarExtraccion(id?: string): Promise<string> {
   const s = createAdminClient();
-  // Recupera las que quedaron «ejecutando» por un corte.
-  await s
-    .from("marketing_extracciones" as any)
-    .update({ estado: "pendiente", updated_at: ahora() })
-    .eq("estado", "ejecutando")
-    .lt("updated_at", new Date(Date.now() - STALE_MIN * 60_000).toISOString());
+  await recuperarColgadas(s);
   let q = s.from("marketing_extracciones" as any).select("*").eq("estado", "pendiente").order("created_at").limit(1);
   if (id) q = s.from("marketing_extracciones" as any).select("*").eq("id", id).eq("estado", "pendiente").limit(1);
   const { data: filas } = await q;
   const ext = ((filas ?? []) as any[])[0];
   if (!ext) return "sin extracciones pendientes";
+
+  // Una zona que quedó «en curso» nunca se vuelve a pagar: pasa a hechas «(sin confirmar)».
+  const progreso = cerrarZonaSinConfirmar(ext.progreso);
+  const zona = progreso.pendientes[0];
+  const cantidad = zona ? cantidadParaZona({ maxTotal: ext.cantidad_max, encontrados: ext.encontrados, zonasRestantes: progreso.pendientes.length }) : 0;
+  // 19/12: la marca de la zona en curso sale con el reclamo, antes de pedirle nada a Outscraper.
+  const marca = zona && cantidad > 0 ? { progreso: { ...progreso, en_curso: zona } } : {};
   const { data: tomada } = await s
     .from("marketing_extracciones" as any)
-    .update({ estado: "ejecutando", started_at: ext.started_at ?? ahora(), updated_at: ahora() })
+    .update({ estado: "ejecutando", started_at: ext.started_at ?? ahora(), updated_at: ahora(), ...marca })
     .eq("id", ext.id)
     .eq("estado", "pendiente")
     .select("id")
     .maybeSingle();
   if (!tomada) return "otra ejecución tomó la extracción";
 
-  const progreso = { hechas: [] as string[], pendientes: [] as string[], consultas: 0, ...(ext.progreso ?? {}) };
-  const zona = progreso.pendientes[0];
-  const cantidad = zona ? cantidadParaZona({ maxTotal: ext.cantidad_max, encontrados: ext.encontrados, zonasRestantes: progreso.pendientes.length }) : 0;
   if (!zona || cantidad === 0) {
     // 27/11: solo si sigue «ejecutando» (si la cancelaron mientras tanto, queda cancelada).
-    await s.from("marketing_extracciones" as any).update({ estado: "listo", finished_at: ahora(), updated_at: ahora() }).eq("id", ext.id).eq("estado", "ejecutando");
+    // 19/12: si la base falla, queda «ejecutando» y la recuperación la cierra sin pagar nada.
+    await anotar(
+      s.from("marketing_extracciones" as any).update({ estado: "listo", progreso, finished_at: ahora(), updated_at: ahora() }).eq("id", ext.id).eq("estado", "ejecutando"),
+      `cerrar la extracción ${ext.id} sin zonas`
+    );
     return `${ext.nombre_base}: lista`;
   }
   try {
@@ -129,14 +166,26 @@ export async function avanzarExtraccion(id?: string): Promise<string> {
     // 27/11 (auditoría): se guarda solo si sigue «ejecutando». Si la cancelaron
     // durante la tanda, no se la vuelve a «pendiente»: se anotan los contadores
     // (lo traído ya se pagó y cuenta para el tope diario) y se corta.
-    const { data: guardada } = await s
-      .from("marketing_extracciones" as any)
-      .update({ ...contadores, estado: terminada ? "listo" : "pendiente", error: null, finished_at: terminada ? ahora() : null })
-      .eq("id", ext.id)
-      .eq("estado", "ejecutando")
-      .select("id");
-    if (!(guardada ?? []).length) {
-      await s.from("marketing_extracciones" as any).update(contadores).eq("id", ext.id).eq("estado", "cancelado");
+    // 19/12: Outscraper ya cobró: el guardado se reintenta una vez y una falla nunca cae en el catch
+    // (que reencolaría la zona pagada). Si sigue fallando, la zona queda «en curso» y la recuperación la
+    // pasa a «(sin confirmar)» sin volver a buscarla.
+    const guardada = await conReintento(() =>
+      s
+        .from("marketing_extracciones" as any)
+        .update({ ...contadores, estado: terminada ? "listo" : "pendiente", error: null, finished_at: terminada ? ahora() : null })
+        .eq("id", ext.id)
+        .eq("estado", "ejecutando")
+        .select("id")
+    );
+    if (guardada.error) {
+      console.error(`[base] guardar el avance de la extracción ${ext.id} (zona ${zona}, ya pagada): ${guardada.error.message ?? "error de la base"}`);
+      return `${ext.nombre_base}: no se guardó el avance de ${zona} (queda «sin confirmar» y no se vuelve a buscar)`;
+    }
+    if (!(guardada.data ?? []).length) {
+      await anotar(
+        conReintento(() => s.from("marketing_extracciones" as any).update(contadores).eq("id", ext.id).eq("estado", "cancelado")),
+        `anotar los contadores de la extracción cancelada ${ext.id}`
+      );
       return `${ext.nombre_base}: cancelada durante la tanda (se guardaron ${r.creados} nuevos y se cortó)`;
     }
     return `${ext.nombre_base} · ${zona}: ${r.creados} nuevos`;
@@ -145,13 +194,21 @@ export async function avanzarExtraccion(id?: string): Promise<string> {
     // Un fallo en una zona no frena el resto: se anota y se sigue con la próxima.
     const nuevoProgreso = { hechas: [...progreso.hechas, `${zona} (error)`], pendientes: progreso.pendientes.slice(1), consultas: progreso.consultas + 1 };
     const terminada = nuevoProgreso.pendientes.length === 0;
-    const { data: guardada } = await s
-      .from("marketing_extracciones" as any)
-      .update({ estado: terminada ? (ext.encontrados > 0 ? "listo" : "error") : "pendiente", progreso: nuevoProgreso, error: msg, finished_at: terminada ? ahora() : null, updated_at: ahora() })
-      .eq("id", ext.id)
-      .eq("estado", "ejecutando")
-      .select("id");
-    if (!(guardada ?? []).length) return `${ext.nombre_base}: cancelada durante la tanda (error en ${zona}: ${msg})`;
+    // 19/12: el fallo pudo llegar después de que Outscraper cobró: se reintenta una vez y, si la base sigue
+    // fallando, la zona queda «en curso» (la recuperación la cierra «sin confirmar», sin volver a buscarla).
+    const guardada = await conReintento(() =>
+      s
+        .from("marketing_extracciones" as any)
+        .update({ estado: terminada ? (ext.encontrados > 0 ? "listo" : "error") : "pendiente", progreso: nuevoProgreso, error: msg, finished_at: terminada ? ahora() : null, updated_at: ahora() })
+        .eq("id", ext.id)
+        .eq("estado", "ejecutando")
+        .select("id")
+    );
+    if (guardada.error) {
+      console.error(`[base] anotar el error de la extracción ${ext.id} (zona ${zona}): ${guardada.error.message ?? "error de la base"}`);
+      return `error en ${zona}: ${msg} (no se guardó el registro)`;
+    }
+    if (!(guardada.data ?? []).length) return `${ext.nombre_base}: cancelada durante la tanda (error en ${zona}: ${msg})`;
     return `error en ${zona}: ${msg}`;
   }
 }
@@ -173,6 +230,10 @@ export async function leerExtraccion(id: string) {
 }
 
 export async function listarExtracciones(limite = 20) {
-  const { data } = await createAdminClient().from("marketing_extracciones" as any).select("*").order("created_at", { ascending: false }).limit(limite);
+  // 19/12: una falla de la base lanza (la ruta responde 500) en lugar de mostrar una lista vacía.
+  const data = exigir(
+    await createAdminClient().from("marketing_extracciones" as any).select("*").order("created_at", { ascending: false }).limit(limite),
+    "listar extracciones"
+  );
   return (data ?? []) as any[];
 }
