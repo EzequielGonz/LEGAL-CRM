@@ -6,6 +6,7 @@ import { esSlugPerfil } from "@/lib/marca";
 import { colasDeHoy } from "@/lib/hoy/colas";
 import { setOpportunityState } from "@/lib/opportunities";
 import { conOlvido } from "@/lib/cifras/servidor";
+import { avisoDescartar } from "@/lib/hoy/descartar-resultado";
 
 /**
  * Cierra como perdidos los descartes que «Hoy» reconoció (12/11): personas
@@ -51,7 +52,12 @@ async function postSinOlvido(request: Request) {
       errores.push(String(err?.message ?? err).slice(0, 120));
     }
   }
-  return NextResponse.json({ ok: errores.length === 0, cerrados, errores: errores.slice(0, 3) });
+  // 21/12 (ola 3): cerradas y fallidas por separado. Antes se respondía «Se cerraron N» aunque algunos fallaran.
+  // Los detalles técnicos quedan en el registro del servidor; a la pantalla solo van las cuentas.
+  const fallidos = errores.length;
+  if (fallidos) console.error("[hoy/descartar] no se pudieron cerrar", fallidos, errores.slice(0, 3));
+  const resultado = { cerrados, fallidos };
+  return NextResponse.json({ ok: fallidos === 0, ...resultado, pedidos: elegidos.length, aviso: avisoDescartar(resultado) });
 }
 
 // 06/12 (revisión de Ingeniería): si sale bien, las cifras de «Esperan respuesta» (y Perfiles) se vuelven a leer.
