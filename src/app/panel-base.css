@@ -215,6 +215,8 @@ body {
    cambia ninguno. Va en el mismo alcance que los --e-* de retoque.css (no en :root) para que
    cada var() se resuelva con la paleta del panel y del modo; en :root quedarían vacíos.
    ===================================================================== */
+html[data-modo] .modo-telefono,
+html[data-modo] .dialogo-velo,
 html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina) {
   /* Superficie 3: elemento elevado o elegido dentro de la superficie 2. */
   --e-superficie-3: color-mix(in srgb, var(--e-superficie-2) 70%, var(--e-borde));
@@ -225,6 +227,8 @@ html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina) {
   /* Sombra nivel 2: al pasar, menús y diálogos (el nivel 1 es --e-sombra). */
   --e-sombra-alta: 0 2px 4px rgb(22 32 46 / 0.08), 0 16px 32px -12px rgb(22 32 46 / 0.28);
 }
+html[data-modo="oscuro"] .modo-telefono,
+html[data-modo="oscuro"] .dialogo-velo,
 html[data-modo="oscuro"] :is(.marco-panel, .sala-perfil, .cl-pagina) {
   --e-sombra-alta: 0 2px 4px rgb(0 0 0 / 0.5), 0 18px 40px -14px rgb(0 0 0 / 0.75);
 }
@@ -2361,7 +2365,7 @@ html[data-modo="oscuro"] .anillo-avance .anillo-pista { stroke: rgb(255 255 255 
   .menu-pildora[data-animar="1"] { transition: transform 180ms cubic-bezier(0.22, 0.9, 0.24, 1), height 180ms cubic-bezier(0.22, 0.9, 0.24, 1), opacity var(--mv-rapido) ease; }
 
   /* Al presionar, una leve reducción antes de soltar. */
-  :is(.btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm, .menu-item, .pestana, .chip-filtro, .chip-estado):active {
+  :is(.menu-item, .pestana, .chip-filtro, .chip-estado):active {
     transform: scale(0.97);
     transition: transform 90ms ease;
   }
@@ -4600,19 +4604,16 @@ html:root {
   }
   /* Sombra en capas solo donde la tarjeta no trae la suya. */
   :is(.card-lift, a.tarjeta-cifra, .tarjeta-perfil-tel):hover { box-shadow: var(--m-sombra-alta); }
-  :is(.btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm, .pm-boton):hover:not(:disabled) {
-    translate: 0 -1px;
-  }
 }
 
 /* ----------------------------------------- presión (micro-interacción) */
 @media (prefers-reduced-motion: no-preference) {
-  :is(.btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm, .pm-boton, .chip-filtro, .chip-estado, .pestana, .menu-item):not(:disabled) {
+  :is(.chip-filtro, .chip-estado, .pestana, .menu-item):not(:disabled) {
     transition-property: color, background-color, border-color, box-shadow, translate, scale, filter, transform, opacity;
     transition-duration: var(--mv-rapido);
     transition-timing-function: var(--m-ease);
   }
-  :is(.btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm, .pm-boton, .chip-filtro, .chip-estado, .pestana):active:not(:disabled) {
+  :is(.chip-filtro, .chip-estado, .pestana):active:not(:disabled) {
     scale: var(--mv-presion);
     translate: 0 0;
   }
@@ -5259,7 +5260,7 @@ html .pin-campo:focus { transform: translateY(-1px); box-shadow: 0 0 0 3px rgb(v
 @media (prefers-reduced-motion: reduce) {
   .vv-celda, .vv-vidrio, .vv-paralaje, .vv-neu, .vv-p, .vv-barras__b, .vv-linea polyline, .vv-mesh__nube, .vv-vidrio__c, .vv-trazo rect,
   .vv-entrada > *, .escena-capa > *, .cc > *, .cc-ficha, li.perfil-pc, .pin-tarjeta > * { animation: none !important; transition: none !important; }
-  .vv-celda::after, .btn-gold::before, .pm-boton--primario::before, .ac-resumen::before, .cc-enviar::before { display: none; }
+  .vv-celda::after, .ac-resumen::before, .cc-enviar::before { display: none; }
 }
 .vv-bento { grid-auto-flow: dense; }
 .vv-celda .pm-anillo { flex-shrink: 0; }
@@ -5875,13 +5876,19 @@ html[data-modo="oscuro"] [data-tema] {
   font: 600 12px/1 var(--d-f-titulo, inherit);
   cursor: help;
   touch-action: manipulation;
-  transition: background-color 150ms ease, border-color 150ms ease;
+  transition: transform var(--mv-rapido) var(--mv-se-va);
 }
 /* Se ve chico pero se toca en 44 × 44. */
 .qs__boton::after { content: ""; position: absolute; inset: -11px; border-radius: 50%; }
 .qs__boton:hover,
 .qs[data-abierto="1"] .qs__boton { background: var(--e-oro-suave); border-color: var(--e-oro); }
-.qs__boton:focus-visible { outline: 2px solid var(--e-oro); outline-offset: 3px; }
+.qs__boton:focus-visible { outline: 2px solid var(--e-foco); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .qs__boton:hover { transform: translateY(-2px); box-shadow: var(--e-sombra-alta); transition-timing-function: var(--e-curva); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .qs__boton:active { transform: translateY(1px); transition-duration: var(--mv-instantaneo); }
+}
 .qs__globo {
   position: absolute;
   z-index: 60;
@@ -5993,6 +6000,7 @@ html[data-modo="claro"] li.perfil-pc { border-color: var(--e-aro); }
 
 /* Panel operativo. El acento de la marca queda en su insignia. El oro de las
    acciones y el contraste de las superficies no dependen del perfil activo. */
+html[data-modo] .dialogo-velo,
 html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina) {
   --t-cifra: 2rem;
   --e-fondo: #e4edf3;
@@ -6027,6 +6035,7 @@ html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina) {
   color: var(--e-texto);
   font-variant-numeric: tabular-nums;
 }
+html[data-modo="oscuro"] .dialogo-velo,
 html[data-modo="oscuro"] :is(.marco-panel, .sala-perfil, .cl-pagina) {
   --e-fondo: #0d1016;
   --e-superficie: #171b22;
@@ -6160,16 +6169,21 @@ html .marco-panel :is(.encabezado-panel, .barra-inferior, .barra-movil, .pestana
   }
 }
 
-/* Una familia de acciones. Las clases de formularios anteriores siguen el
-   mismo contrato mientras se migran las acciones de cada pantalla. */
-html :is(.marco-panel, .cl-pagina, .sala-perfil) :is(.pm-boton, .btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm) {
+/* Acciones de la guía §4. Cada variante define sus colores una vez, también
+   para los formularios viejos y los diálogos que se montan en body. */
+html[data-modo] :is(.marco-panel, .cl-pagina, .sala-perfil, .modo-telefono, .dialogo-velo) :is(
+  .pm-boton, .btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm, .lab-boton, .lab-boton-sec,
+  .lab-boton-peligro, .rp-boton, .dd-boton, .rs-btn, .cl-boton, .jv-boton, .tr-btn
+) {
   --alto: 44px;
   --relleno: 16px;
   --fondo: var(--e-superficie);
   --tinta: var(--e-texto);
   --borde: var(--e-control);
   --sobre: var(--e-superficie-2);
+  --borde-sobre: var(--e-oro-texto);
   --tamano: var(--t-sm);
+  --relieve: inset 0 -2px color-mix(in srgb, var(--e-control) 14%, transparent);
   box-sizing: border-box;
   position: relative;
   display: inline-flex;
@@ -6177,10 +6191,11 @@ html :is(.marco-panel, .cl-pagina, .sala-perfil) :is(.pm-boton, .btn-gold, .btn-
   justify-content: center;
   gap: 8px;
   min-height: var(--alto);
+  min-width: 44px;
   max-width: 100%;
   padding: 8px var(--relleno);
   border: 1px solid var(--borde);
-  border-radius: 8px;
+  border-radius: var(--e-radio-control);
   background: var(--fondo);
   color: var(--tinta);
   font-size: var(--tamano);
@@ -6192,68 +6207,92 @@ html :is(.marco-panel, .cl-pagina, .sala-perfil) :is(.pm-boton, .btn-gold, .btn-
   overflow-wrap: anywhere;
   cursor: pointer;
   touch-action: manipulation;
-  box-shadow: none;
+  box-shadow: var(--relieve);
   filter: none;
-  transition: border-color var(--mv-rapido) ease, transform 180ms var(--e-curva), box-shadow 180ms ease;
+  transform: none;
+  transition: transform var(--mv-rapido) var(--mv-se-va);
 }
-html :is(.marco-panel, .cl-pagina, .sala-perfil) :is(.pm-boton--sm, .btn-suave-sm, .btn-gold-sm) { --relleno: 12px; }
-html :is(.marco-panel, .cl-pagina, .sala-perfil) .pm-boton--lg { --alto: 48px; --relleno: 24px; --tamano: var(--t-base); }
+html[data-modo] :is(.marco-panel, .cl-pagina, .sala-perfil, .modo-telefono, .dialogo-velo) :is(.pm-boton--sm, .btn-suave-sm, .btn-gold-sm, .jv-boton-chico) { --relleno: 12px; }
+html[data-modo] :is(.marco-panel, .cl-pagina, .sala-perfil, .modo-telefono, .dialogo-velo) .pm-boton--lg { --alto: 48px; --relleno: 24px; --tamano: var(--t-base); }
 @media (min-width: 768px) and (pointer: fine) {
-  html .marco-panel table .pm-boton--sm { --alto: 36px; padding-block: 4px; }
+  html[data-modo] :is(.marco-panel, .cl-pagina, .sala-perfil, .modo-telefono, .dialogo-velo) table :is(.pm-boton--sm, .btn-suave-sm, .btn-gold-sm):not(.pm-boton--icono) {
+    --alto: 36px;
+    padding-block: 4px;
+  }
 }
-html :is(.marco-panel, .cl-pagina, .sala-perfil) :is(.pm-boton--primario, .btn-gold) {
+@media (max-width: 767px), (pointer: coarse) {
+  html[data-modo] :is(.marco-panel, .cl-pagina, .sala-perfil, .modo-telefono, .dialogo-velo) :is(
+  .pm-boton, .btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm, .lab-boton, .lab-boton-sec,
+  .lab-boton-peligro, .rp-boton, .dd-boton, .rs-btn, .cl-boton, .jv-boton, .tr-btn
+) { --alto: 44px; --relleno: 12px; }
+}
+html[data-modo] :is(.marco-panel, .cl-pagina, .sala-perfil, .modo-telefono, .dialogo-velo) :is(.pm-boton--primario, .btn-gold, .btn-gold-sm, .lab-boton, .rp-boton--principal, .dd-boton--si, .rs-btn--jarvis, .cl-boton-fuerte, .jv-boton-acento, .tr-btn:where(:not(.tr-btn-sec))) {
   --fondo: var(--e-oro);
   --borde: var(--e-aro-fuerte);
   --tinta: var(--e-tinta-oro);
-  --sobre: #ebca84;
-  box-shadow: inset 0 -2px rgb(75 48 6 / 0.2);
+  --sobre: color-mix(in srgb, var(--e-oro) 92%, var(--e-superficie));
+  --relieve: inset 0 1px color-mix(in srgb, var(--e-oro-suave) 42%, transparent),
+             inset 0 -3px color-mix(in srgb, var(--e-tinta-oro) 19%, transparent);
+  font-weight: 600;
+  box-shadow: var(--relieve), var(--e-sombra);
 }
-html :is(.marco-panel, .cl-pagina, .sala-perfil) :is(.pm-boton--fantasma, .pm-boton--icono) {
+html[data-modo] :is(.marco-panel, .cl-pagina, .sala-perfil, .modo-telefono, .dialogo-velo) :is(.pm-boton--fantasma, .pm-boton--icono, .rs-btn--suave) {
   --fondo: transparent;
   --borde: transparent;
+  --borde-sobre: var(--e-borde);
+  --relieve: 0 0 transparent;
 }
-html :is(.marco-panel, .cl-pagina, .sala-perfil) .pm-boton--icono {
+html[data-modo] :is(.marco-panel, .cl-pagina, .sala-perfil, .modo-telefono, .dialogo-velo) :is(.pm-boton--icono, .jv-boton-redondo) {
+  --alto: 44px;
   --relleno: 0;
   width: var(--alto);
-  min-width: var(--alto);
   height: var(--alto);
   flex: none;
 }
-html :is(.marco-panel, .cl-pagina, .sala-perfil) .pm-boton--peligro {
-  --fondo: var(--e-superficie);
+html[data-modo] :is(.marco-panel, .cl-pagina, .sala-perfil, .modo-telefono, .dialogo-velo) :is(.pm-boton--peligro, .lab-boton-peligro, .cl-boton-parar) {
   --tinta: var(--e-error);
   --borde: var(--e-error);
+  --borde-sobre: var(--e-error);
   --sobre: color-mix(in srgb, var(--e-error) 8%, var(--e-superficie));
 }
-@media (max-width: 767px), (pointer: coarse) {
-  html :is(.marco-panel, .cl-pagina, .sala-perfil) .pm-boton { --alto: 44px; --relleno: 12px; }
-  html :is(.marco-panel, .cl-pagina, .sala-perfil) .pm-boton--icono { --relleno: 0; }
+html[data-modo] :is(.marco-panel, .cl-pagina, .sala-perfil, .modo-telefono, .dialogo-velo) .pm-boton:is([aria-pressed="true"], [aria-selected="true"], [aria-expanded="true"], [aria-current="page"]) {
+  --fondo: var(--e-oro-suave);
+  --sobre: var(--e-oro-suave);
+  --borde: var(--e-aro-fuerte);
+  --tinta: var(--e-oro-texto);
+  --relieve: inset 0 -2px var(--e-aro-fuerte);
 }
-html .marco-panel label.pm-boton:focus-within,
-html[data-modo] :is(.marco-panel, .cl-pagina, .sala-perfil) :is(.pm-boton, .btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm):focus-visible {
-  outline: 2px solid var(--e-aro-fuerte);
+html[data-modo] :is(.marco-panel, .cl-pagina, .sala-perfil, .modo-telefono, .dialogo-velo) label.pm-boton:focus-within,
+html[data-modo] :is(.marco-panel, .cl-pagina, .sala-perfil, .modo-telefono, .dialogo-velo) :is(a, button, summary, input, select, textarea, [role="button"], [tabindex]):focus-visible {
+  outline: 2px solid var(--e-foco);
   outline-offset: 2px;
 }
-html .marco-panel .pm-boton:is([aria-pressed="true"], [aria-selected="true"], [aria-expanded="true"]) {
-  background: var(--e-oro-suave);
-  border-color: var(--e-aro-fuerte);
-  color: var(--e-oro-texto);
-}
 @media (hover: hover) and (pointer: fine) {
-  html :is(.marco-panel, .cl-pagina, .sala-perfil) :is(.pm-boton, .btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm):hover:not(:disabled, [aria-disabled="true"]) {
+  html[data-modo] :is(.marco-panel, .cl-pagina, .sala-perfil, .modo-telefono, .dialogo-velo) :is(
+  .pm-boton, .btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm, .lab-boton, .lab-boton-sec,
+  .lab-boton-peligro, .rp-boton, .dd-boton, .rs-btn, .cl-boton, .jv-boton, .tr-btn
+):hover:not(:disabled, [aria-disabled="true"], [aria-busy="true"]) {
     background: var(--sobre);
     color: var(--tinta);
-    border-color: var(--e-aro-fuerte);
-    box-shadow: var(--e-sombra);
+    border-color: var(--borde-sobre);
+    box-shadow: var(--relieve), var(--e-sombra-alta);
     filter: none;
-    transform: var(--boton-elevar, none);
+    transform: translateY(-2px);
+    transition-timing-function: var(--e-curva);
   }
 }
-html :is(.marco-panel, .cl-pagina, .sala-perfil) :is(.pm-boton, .btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm):active:not(:disabled, [aria-disabled="true"]) {
-  transform: var(--boton-presionar, none);
-  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.2);
+html[data-modo] :is(.marco-panel, .cl-pagina, .sala-perfil, .modo-telefono, .dialogo-velo) :is(
+  .pm-boton, .btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm, .lab-boton, .lab-boton-sec,
+  .lab-boton-peligro, .rp-boton, .dd-boton, .rs-btn, .cl-boton, .jv-boton, .tr-btn
+):active:not(:disabled, [aria-disabled="true"], [aria-busy="true"]) {
+  transform: translateY(1px);
+  transition: transform var(--mv-instantaneo) var(--e-curva);
+  box-shadow: inset 0 2px 4px color-mix(in srgb, var(--e-tinta-oro) 24%, transparent);
 }
-html :is(.marco-panel, .cl-pagina, .sala-perfil) :is(.pm-boton, .btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm):is(:disabled, [aria-disabled="true"]) {
+html[data-modo] :is(.marco-panel, .cl-pagina, .sala-perfil, .modo-telefono, .dialogo-velo) :is(
+  .pm-boton, .btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm, .lab-boton, .lab-boton-sec,
+  .lab-boton-peligro, .rp-boton, .dd-boton, .rs-btn, .cl-boton, .jv-boton, .tr-btn
+):is(:disabled, [aria-disabled="true"], [aria-busy="true"]) {
   background: var(--e-superficie-2);
   border-color: var(--e-borde);
   color: var(--e-texto-2);
@@ -6261,11 +6300,16 @@ html :is(.marco-panel, .cl-pagina, .sala-perfil) :is(.pm-boton, .btn-gold, .btn-
   opacity: 1;
   transform: none;
   box-shadow: none;
+  filter: none;
 }
-html :is(.marco-panel, .cl-pagina, .sala-perfil) .pm-boton[aria-busy="true"] { cursor: progress; }
+html[data-modo] :is(.marco-panel, .cl-pagina, .sala-perfil, .modo-telefono, .dialogo-velo) :is(
+  .pm-boton, .btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm, .lab-boton, .lab-boton-sec,
+  .lab-boton-peligro, .rp-boton, .dd-boton, .rs-btn, .cl-boton, .jv-boton, .tr-btn
+)[aria-busy="true"] { cursor: progress; }
 .pm-boton[aria-busy="true"] .pm-boton__icono { display: none; }
-.pm-boton[aria-busy="true"]::before {
+:is(.pm-boton, .btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm, .lab-boton, .lab-boton-sec, .lab-boton-peligro, .rp-boton, .dd-boton, .rs-btn, .cl-boton, .jv-boton, .tr-btn)[aria-busy="true"]::before {
   content: "";
+  display: inline-block;
   width: 16px;
   height: 16px;
   flex: none;
@@ -6275,17 +6319,15 @@ html :is(.marco-panel, .cl-pagina, .sala-perfil) .pm-boton[aria-busy="true"] { c
 }
 @keyframes boton-cargando { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: no-preference) {
-  .pm-boton[aria-busy="true"]::before { animation: boton-cargando 800ms linear infinite; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  :is(.marco-panel, .cl-pagina, .sala-perfil) {
-    --boton-elevar: perspective(640px) translate3d(0, -1px, 3px);
-    --boton-presionar: translateY(1px);
-  }
+  :is(.pm-boton, .btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm, .lab-boton, .lab-boton-sec, .lab-boton-peligro, .rp-boton, .dd-boton, .rs-btn, .cl-boton, .jv-boton, .tr-btn)[aria-busy="true"]::before { animation: boton-cargando 800ms linear infinite; }
 }
 @media (prefers-reduced-motion: reduce) {
-  html :is(.marco-panel, .cl-pagina, .sala-perfil) :is(.pm-boton, .btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm) {
+  html[data-modo] :is(.marco-panel, .cl-pagina, .sala-perfil, .modo-telefono, .dialogo-velo) :is(
+  .pm-boton, .btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm, .lab-boton, .lab-boton-sec,
+  .lab-boton-peligro, .rp-boton, .dd-boton, .rs-btn, .cl-boton, .jv-boton, .tr-btn
+):is(:hover, :active, :enabled, [href], [aria-disabled]):not(:disabled) {
     transition: none;
+    transform: none;
   }
 }
 
@@ -6582,15 +6624,6 @@ html .marco-panel .pm-boton.cc-control-aviso { --borde: var(--e-aviso); --tinta:
 
 /* Ola 2 · Decisiones en Perfiles y Hoy */
 .dd-diseno .dd-tarjeta { animation: none; }
-.dd-diseno .dd-boton { border-radius: 8px; transition: none; }
-.dd-diseno .dd-boton--si { border-color: var(--e-aro-fuerte); }
-.dd-diseno .dd-boton--no { background: var(--e-superficie); }
-.dd-diseno .dd-boton--no:hover { background: var(--e-superficie-2); }
-.dd-diseno .dd-boton:active { transform: none; }
-@media (prefers-reduced-motion: no-preference) {
-  .dd-diseno .dd-boton { transition: transform var(--mv-instantaneo) var(--mv-se-va); }
-  .dd-diseno .dd-boton:active:not(:disabled) { transform: scale(.97); transition-timing-function: var(--mv-llega); }
-}
 
 /* Ola 2 · Estados de las seis pantallas */
 html[data-primera] main#contenido :is(.hy-decidir, .cc-camp, .cc-metricas) > li:nth-child(-n + 8),

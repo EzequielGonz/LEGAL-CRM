@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
-import clsx from "clsx";
+import { clasesBoton } from "@/components/premium/boton";
 import { useDialogo } from "@/components/ui/use-dialogo";
 
 export interface CampoConfirmacion {
@@ -86,13 +86,13 @@ export function DialogoConfirmar({ opciones, alResolver }: DialogoConfirmarProps
         aria-describedby={parrafos.length ? idTexto : undefined}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="dialogo-caja max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl outline-none"
+        className="dialogo-caja max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] p-6 text-[var(--e-texto)] [box-shadow:var(--e-sombra-alta)]"
       >
-        <h2 id={idTitulo} className="text-base font-semibold text-slate-900 [overflow-wrap:anywhere]">
+        <h2 id={idTitulo} className="text-lg font-semibold [overflow-wrap:anywhere]">
           {titulo}
         </h2>
         {parrafos.length > 0 && (
-          <div id={idTexto} className="mt-2 space-y-2 text-sm text-slate-700 [overflow-wrap:anywhere]">
+          <div id={idTexto} className="mt-2 space-y-2 text-sm text-[var(--e-texto-2)] [overflow-wrap:anywhere]">
             {parrafos.map((p, i) => (
               <p key={i}>{p}</p>
             ))}
@@ -100,7 +100,7 @@ export function DialogoConfirmar({ opciones, alResolver }: DialogoConfirmarProps
         )}
         {campo && (
           <label htmlFor={idCampo} className="mt-4 block text-sm">
-            <span className="font-medium text-slate-800">{campo.etiqueta}</span>
+            <span className="font-medium">{campo.etiqueta}</span>
             <input
               id={idCampo}
               ref={campoRef}
@@ -117,22 +117,20 @@ export function DialogoConfirmar({ opciones, alResolver }: DialogoConfirmarProps
                   aceptar();
                 }
               }}
-              className="tactil focus-gold mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400"
+              className="tactil mt-1 block w-full rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie-2)] px-3 text-base text-[var(--e-texto)] placeholder:text-[var(--e-texto-3)]"
             />
           </label>
         )}
-        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button type="button" onClick={cancelarDialogo} className="tactil focus-gold rounded-lg border border-slate-300 bg-white px-4 text-sm text-slate-700 hover:bg-slate-50">
+        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
+          <button type="button" onClick={cancelarDialogo} className={clasesBoton("secundario")}>
             {cancelar}
           </button>
           <button
             type="button"
             onClick={aceptar}
             disabled={bloqueado}
-            className={clsx(
-              "tactil focus-gold rounded-lg px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50",
-              peligro ? "bg-red-700 hover:bg-red-800" : "bg-slate-900 hover:bg-slate-800"
-            )}
+            title={bloqueado ? "Completá el campo obligatorio para continuar" : undefined}
+            className={clasesBoton(peligro ? "peligro" : "primario")}
           >
             {confirmar}
           </button>
