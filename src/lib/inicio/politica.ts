@@ -1,17 +1,16 @@
 /**
- * Inicio 3D: reglas puras de cuándo se muestra la entrada, con qué versión y a dónde lleva
- * cada botón (20/12, plan rector 1.4 y 1.5). El componente lee el navegador y pasa los datos acá;
- * nada de esto toca el DOM, Three.js ni el almacenamiento.
+ * Reglas de Lit Room. El ingreso decide con las capacidades del navegador;
+ * las reglas de la presentación anterior quedan para el componente archivado.
  */
 
-/** Una sola vez por sesión del navegador (sessionStorage). */
+/** Marca de la presentación anterior. Se limpia al ingresar con el PIN. */
 export const CLAVE_INICIO_VISTO = "panel-inicio-3d-visto";
 /** Duración del fundido de salida y de la versión sin 3D. */
 export const FUNDIDO_LIVIANO_MS = 200;
 /** Tope de la densidad de píxeles del render 3D (equipos sin tope propio gastan batería y memoria). */
 export const PIXEL_RATIO_MAX = 1.5;
 
-/** 20/12 (dueño): la entrada va al ingresar el PIN, sobre el panel completo (/perfiles), no al abrir cada perfil. */
+/** Destino del botón «Panel» de la presentación archivada. */
 export const DESTINO_PANEL = "/perfiles";
 export const DESTINO_EMPRESA = "/oficina";
 export type Destino = "panel" | "empresa" | "saltar";
@@ -44,6 +43,12 @@ export type EquipoInicio = {
 };
 
 export type ModoInicio = "3d" | "liviano";
+
+export function elegirModoIngreso(e: EquipoInicio & { enMarco: boolean }): "lit-room" | "plano" {
+  if (e.enMarco || e.reducirMovimiento || !e.webgl || e.gpuSoftware || e.ahorroDatos) return "plano";
+  // La escena ajusta la calidad para pantallas chicas y equipos con pocos recursos.
+  return "lit-room";
+}
 
 /** Equipo claramente lento: con 2 núcleos o menos, 2 GB o menos, o ahorro de datos. */
 export function equipoLento(e: Pick<EquipoInicio, "nucleos" | "memoriaGB" | "ahorroDatos" | "gpuSoftware">): boolean {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { CLAVE_INICIO_VISTO } from "@/lib/inicio/politica";
 
 export function limpiarPin(valor: string): string {
@@ -19,9 +19,9 @@ export function usarIngresoPin(next: string | null) {
   const [destino, setDestino] = useState<string | null>(null);
   const ocupado = useRef(false);
 
-  function actualizarPin(valor: string) {
+  const actualizarPin = useCallback((valor: string) => {
     if (!ocupado.current) setPin(limpiarPin(valor));
-  }
+  }, []);
 
   function avisarError(mensaje: string) {
     setError(mensaje);

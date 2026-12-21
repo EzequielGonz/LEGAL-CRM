@@ -1,7 +1,26 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MONITOR } from "@/components/inicio/escritorio";
-import { ACERCAMIENTO_MS, CODIGO_MS, FUNDIDO_MS, calidadReducida, encuadre, gestos } from "@/components/inicio/recorrido";
+import {
+  ACERCAMIENTO_MS, CODIGO_MS, FUNDIDO_MS, TEMBLOR_PIN_MS, VUELO_PIN_MS,
+  calidadReducida, encuadre, gestos, recorridoPin,
+} from "@/components/inicio/recorrido";
+
+test("ingreso 3D: el vuelo se acerca al monitor y conserva el encuadre hasta llegar", () => {
+  for (const aspecto of [1280 / 720, 390 / 844]) {
+    const inicio = recorridoPin(aspecto, 0);
+    const mitad = recorridoPin(aspecto, 0.5);
+    const final = recorridoPin(aspecto, 1);
+    assert.equal(inicio.progreso, 0);
+    assert.ok(mitad.progreso > 0.5);
+    assert.equal(final.progreso, 1);
+    assert.equal(final.x, 0);
+    assert.equal(final.distancia, encuadre(aspecto).distanciaFinal);
+    assert.ok(inicio.distancia > mitad.distancia && mitad.distancia > final.distancia);
+  }
+  assert.ok(VUELO_PIN_MS >= 150 && VUELO_PIN_MS <= 300);
+  assert.ok(TEMBLOR_PIN_MS > 0 && TEMBLOR_PIN_MS <= 150);
+});
 
 test("inicio 3D: el vidrio llena la vista al terminar el acercamiento, en ambas orientaciones", () => {
   for (const aspecto of [320 / 780, 390 / 844, 1, 4 / 3, 16 / 9, 844 / 390, 21 / 9]) {
