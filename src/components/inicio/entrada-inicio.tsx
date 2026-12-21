@@ -6,7 +6,8 @@ import { CLAVE_INICIO_VISTO, debeMostrarInicio } from "@/lib/inicio/politica";
 type Entrada = ComponentType<{ saludoInicial: string }>;
 
 /**
- * Puerta de la entrada animada. Solo mira si toca mostrarla (una vez por sesión del navegador, no
+ * Archivado cuando Lit Room pasó a ser el ingreso con PIN en /login.
+ * Puerta de la entrada animada anterior. Solo mira si toca mostrarla (una vez por sesión del navegador, no
  * dentro de un marco) y recién entonces baja el componente de la entrada, que a su vez baja
  * Three.js por separado. Si no hay inicio, el panel no descarga nada de eso.
  */
