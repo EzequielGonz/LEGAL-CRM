@@ -4,6 +4,14 @@ description: Diario de sesiones y aprendizajes. Lo más nuevo arriba. Una entrad
 
 # Bitácora
 
+## 21/12 (madrugada) — Oficina: repaso de Gemini (5 tareas)
+
+- **Vuelta:** arranque desde el panel · Dirección repasó lo que hizo Gemini antes de entregar.
+- **Entrada:** 0 tareas nuevas · 17 tareas de Gemini para repasar (tomadas 5).
+- **Repaso:** 4 OK sin cambios (Créditos Gemini, Equipo Jurídico, Línea Civil+Penal, Ampliación agentes) · 1 corregida (removido nombre propio "Nancy" de Auditoría Nexo).
+- **Escritorios:** Análisis (Gemini completó modo arena) · Dirección (revisión con Opus + Skeptic).
+- **Próximo:** 12 tareas de Gemini más en cola para repasar; entrada nueva en 0 en esta vuelta.
+
 ## 29/11 (mañana) — Los controles consultan, no prohíben
 
 - **Pedido del dueño:** borrar lo chico directo y lo grande consultado; subir a main permitido cuando lo pide, con respaldo; lo pago, consultar o proponer, nunca bloqueo total, y buscar lo gratis; herramientas y plugins solo cuando ayudan, sin frenar. Terminar lo que quedó a medias.
