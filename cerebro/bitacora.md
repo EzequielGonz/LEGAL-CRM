@@ -242,3 +242,12 @@ description: Diario de sesiones y aprendizajes. Lo más nuevo arriba. Una entrad
 - Fallas de la Oficina encontradas en la prueba real y corregidas: el juez leía respuestas cortadas, la ruta por Ingeniería marcaba «código», la escena no se refrescaba sola, «Para tu OK» listaba lo no aprobable.
 - Las dos campañas de la línea Civil se pausaron solas a las 11:19 por calidad baja en Meta. No se tocaron; la decisión de retomarlas es del dueño.
 - Pendiente de la auditoría: chats y ficha, resto de Hoy, Cerebro, perfiles, resultados (con las tandas del plan). Sin medir: la causa de los 12 segundos de Hoy y Salud.
+
+## 21/12 · Arranque Oficina · Checkpoint por límite de tokens
+
+- Arranque disparado a 01:44 UTC (tarea programada "Oficina · procesar tareas").
+- **5 tareas tomadas**, 2 completadas exitosamente, 8 interrumpidas por alcance de límite semanal.
+- **Completadas:** T2 «Registrar ventas cerradas de otra forma» (R2 Sonnet: especificado, alternativa C elegida, plan de 8 archivos sin migración, 6 decisiones del dueño). T3 «Ajustes del panel 19/11: archivar prospectos» (R2 Sonnet: pendiente vigente, 570 descartados por primera pasada, dónde botón, 3 decisiones del dueño).
+- **Interrumpidas (límite 24/12 22h UTC):** T1 línea CIVIL (2 candidatos), T2 ventas R1, T3 archivar R1, T4 panel conectado (2×), T5 reinyectar (2×), repaso de Gemini. Se retoman cuando se resetee el límite o por indicación del dueño.
+- **Próxima:** revisar los 2 completos como Dirección, marcar decisiones, hacer bitácora de aprendizajes por área.
+- **Herramientas usadas:** Bash, Read, Grep, `mcp__Supabase__execute_sql`. Skills: ninguna (ningún subagente los alcanzó a llamar).
