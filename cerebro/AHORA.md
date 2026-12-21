@@ -158,3 +158,9 @@ Qué sigue, en este orden: 1) pantalla única de Claude; 2) funciones perdidas (
 - PC del dueño en línea. Copia nueva `C:\Users\kevin\wt-pin-litroom` (rama local `codex/pin-litroom`, base main `250306e`) con la consigna completa en `.codex-tarea.md` (10 puntos: monitor = pantalla del PIN, input real accesible, hook compartido `usar-ingreso-pin.ts`, vuelo al acertar, respaldo plano sin WebGL o con reducir movimiento, sacar la escena de `/perfiles` archivándola, pruebas y build).
 - Falta lanzar Codex Sol 6.2 (`C:\Users\kevin\codex-pin-litroom.cmd`, sin push; deja `codex-pin-litroom.bundle` e informe). El lanzamiento quedó a la espera del permiso del dueño.
 - Después: Claude revisa el bundle (adversarial), lo integra y sigue con 3.1 (auditar `codex/oficina-render`).
+
+## 21/12 21:30 UTC · pedido del dueño: «el panel sigue igual» + universo del cerebro flojo
+- Corriendo en la nube (flujo `wf_2c263816-308`): 3 copias aisladas con revisor adversarial cada una → ramas `claude/ola3-universo`, `claude/ola3-botones-tarjetas`, `claude/ola3-hoy-funcional` (sin push hasta revisarlas).
+- Corriendo en la PC del dueño: 4 auditorías OpenCode (GLM, solo lectura) → `C:\Users\kevin\opencode-informes\ola3-{universo,botones,oficina,funcional}.md`.
+- Codex del PIN en Lit Room: consigna lista en `C:\Users\kevin\wt-pin-litroom\.codex-tarea.md`; lanzamiento pendiente del permiso del dueño.
+- Al terminar: Claude integra las ramas en `claude/laughing-gates-d39826`, controles completos, push; producción solo con el OK del dueño.
