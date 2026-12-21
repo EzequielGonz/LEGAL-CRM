@@ -27,6 +27,7 @@ test("lo aprendido se busca igual que los .md y muestra la fuente", () => {
 test("decisiones: las fechadas van primero, de la más nueva a la más vieja, y las de fondo después", () => {
   const md = "## Regla de fondo\n- No se paga nada.\n## Órdenes del 21/11 (tarde)\n- Punto A uno\n## Órdenes del 22/11\n- Punto B dos\n### 22/11 · Jarvis\n- Punto C tres";
   const d = decisionesDe(md);
+  assert.deepEqual(decisionesDe(md.replace(/\n/g, "\r\n")), d, "Las decisiones se leen igual en Windows y en Linux");
   assert.deepEqual(d.map((x) => x.titulo), ["22/11 · Jarvis", "Órdenes del 22/11", "Órdenes del 21/11 (tarde)", "Regla de fondo"]);
   assert.equal(d[3].fecha, null);
   assert.equal(fechaLarga("2026-11-22"), "22 de noviembre");

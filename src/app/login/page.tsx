@@ -1,6 +1,5 @@
 import { ensurePinState } from "@/lib/acceso/pin";
-import { PinLoginForm } from "@/components/acceso/pin-login-form";
-import { EntradaIngreso } from "@/components/acceso/entrada-ingreso";
+import { IngresoPin } from "@/components/acceso/ingreso-pin";
 import { SCRIPT_ENTRADA } from "@/lib/entrada";
 
 export const metadata = { title: "Ingreso" };
@@ -26,14 +25,10 @@ export default async function LoginPage(
     console.error("[login] No se pudo leer el estado del PIN:", err);
   }
 
-  // 10/12 · retoque visual (plan C): entrada 3D liviana en lugar de la lámpara (archivada, sin enlace).
-  // El script corre antes de pintar: si la entrada ya se vio en la sesión, no se anima.
   return (
     <>
       <script dangerouslySetInnerHTML={{ __html: SCRIPT_ENTRADA }} />
-      <EntradaIngreso>
-        <PinLoginForm configured={configured} next={searchParams?.next ?? null} />
-      </EntradaIngreso>
+      <IngresoPin configured={configured} next={searchParams?.next ?? null} />
     </>
   );
 }

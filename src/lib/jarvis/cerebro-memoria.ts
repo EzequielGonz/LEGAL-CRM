@@ -33,7 +33,7 @@ export function seccionesDe(archivo: string, md: string): SeccionCerebro[] {
     const texto = buf.join("\n").trim();
     if (texto) out.push({ archivo, titulo, texto });
   };
-  for (const linea of md.split("\n")) {
+  for (const linea of md.split(/\r?\n/)) {
     const m = /^#{1,3}\s+(.*)$/.exec(linea);
     if (m) {
       cerrar();

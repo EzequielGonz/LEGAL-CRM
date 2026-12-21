@@ -2,9 +2,20 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   CLAVE_INICIO_VISTO, DESTINO_EMPRESA, DESTINO_PANEL, FUNDIDO_LIVIANO_MS, PIXEL_RATIO_MAX,
-  debeMostrarInicio, destinoDe, elegirModoInicio, equipoLento, limitarPixelRatio,
+  debeMostrarInicio, destinoDe, elegirModoIngreso, elegirModoInicio, equipoLento, limitarPixelRatio,
 } from "@/lib/inicio/politica";
 import { CLAVE_INICIO, FUNDIDO_MS } from "@/components/inicio/recorrido";
+
+test("ingreso: Lit Room cede al formulario plano en un marco, sin WebGL o con movimiento reducido", () => {
+  const equipo = { enMarco: false, reducirMovimiento: false, webgl: true };
+  assert.equal(elegirModoIngreso(equipo), "lit-room");
+  assert.equal(elegirModoIngreso({ ...equipo, enMarco: true }), "plano");
+  assert.equal(elegirModoIngreso({ ...equipo, webgl: false }), "plano");
+  assert.equal(elegirModoIngreso({ ...equipo, reducirMovimiento: true }), "plano");
+  assert.equal(elegirModoIngreso({ ...equipo, gpuSoftware: true }), "plano");
+  assert.equal(elegirModoIngreso({ ...equipo, ahorroDatos: true }), "plano");
+  assert.equal(elegirModoIngreso({ ...equipo, nucleos: 2, memoriaGB: 2 }), "lit-room");
+});
 
 test("inicio: se muestra una sola vez por sesión del navegador", () => {
   assert.equal(debeMostrarInicio({ enMarco: false, yaVisto: false }), true);

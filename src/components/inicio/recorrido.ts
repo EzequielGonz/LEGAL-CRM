@@ -5,6 +5,8 @@ export const CLAVE_INICIO = "panel-inicio-3d-visto";
 export const ACERCAMIENTO_MS = 1000;
 export const CODIGO_MS = 1250;
 export const FUNDIDO_MS = 200;
+export const VUELO_PIN_MS = 280;
+export const TEMBLOR_PIN_MS = 140;
 
 export const limitar = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 
@@ -26,6 +28,19 @@ export function encuadre(aspecto: number) {
     vertical,
     fov: 2 * Math.atan(tangente) * 180 / Math.PI,
     distanciaFinal: 0.96 * Math.min(0.405 / 2, 0.72 / (2 * aspecto)) / tangente,
+  };
+}
+
+export function recorridoPin(aspecto: number, avance: number) {
+  const { vertical, fov, distanciaFinal } = encuadre(aspecto);
+  const progreso = 1 - (1 - limitar(avance, 0, 1)) ** 3;
+  const distancia = vertical ? 1.1 : 1.17;
+  return {
+    vertical, fov, progreso,
+    x: (vertical ? 0 : 0.16) * (1 - progreso),
+    altura: vertical ? 0.53 : 0.49,
+    mirada: vertical ? 0.105 : 0.22,
+    distancia: distancia * Math.pow(distanciaFinal / distancia, progreso),
   };
 }
 
