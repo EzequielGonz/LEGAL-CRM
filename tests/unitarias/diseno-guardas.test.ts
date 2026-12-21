@@ -39,6 +39,8 @@ test("diseño: no suben los colores sueltos en componentes", () => {
 });
 test("diseño: no se saca el foco sin reemplazo nuevo", () => {
   assert.ok(contar(css, /outline:\s*(none|0)/g) <= TOPES.outlineNone);
+  // El recuento global no incluye las hojas propias de cada pantalla.
+  assert.doesNotMatch(readFileSync("src/app/cerebro/universo.css", "utf8"), /outline:\s*(none|0)/);
 });
 test("diseño: no se suman familias de letra", () => {
   const familias = new Set(css.flatMap((t) => t.match(/font-family:[^;]+/g) ?? []));

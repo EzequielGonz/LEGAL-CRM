@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Component, type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   enlaceDeRubro,
   QUIEN_SABE_QUE,
@@ -10,26 +10,16 @@ import {
   NOMBRE_RUBRO,
   ordenesNuevas,
   type CuerpoUniverso,
-  type IdAstro,
   type OrdenUniverso,
   type PlanetaUniverso,
   type Universo,
 } from "@/lib/cerebro/universo";
+import { aristasUniverso, buscarAstros, nombreDe, normalizar, vecinosDe, type Nodo as Elegible, type Arista } from "@/lib/cerebro/universo-red";
+import { PALETA_UNIVERSO as P } from "@/lib/cerebro/universo-paleta";
+import { Boton } from "@/components/premium/boton";
 import { formatoNumero } from "@/lib/premium/anillo";
 
-/**
- * El universo del Cerebro (12/12, pedido del dueño: «la pantalla del cerebro tiene que ser wow, como un
- * universo con muchísimas animaciones») y, sobre todo, lo que el Cerebro decidió. En el centro, el
- * núcleo (el orquestador); alrededor, los órganos y los cuatro rubros como planetas. Cada orden real
- * viaja del núcleo a quien la cumple. Tocar un astro abre su panel con el detalle y sus órdenes.
- *
- * - La escena 3D se baja sola, después de pintar, y solo en esta ruta (no pesa en el resto del panel).
- * - Vista en lista para lectores de pantalla y equipos lentos (se recuerda en este navegador).
- * - «Reducir movimiento»: la escena queda quieta y las órdenes son arcos fijos.
- * - Se pausa con la pestaña oculta o fuera de pantalla. Cada minuto, con la pestaña visible, vuelve a
- *   leer las órdenes: si llegó una, sale del núcleo con un pulso y se avisa por voz.
- * - Interfaz (panel, botones): 100/150/200 ms, entra con ease-out y sale con ease-in, solo transform y opacidad.
- */
+// Three.js se carga solo al abrir el mapa. La lista y el buscador no dependen del lienzo.
 const UniversoEscena = dynamic(() => import("@/components/cerebro/universo-escena"), {
   ssr: false,
   loading: () => <Quieto texto="Encendiendo el universo…" />,
@@ -37,9 +27,82 @@ const UniversoEscena = dynamic(() => import("@/components/cerebro/universo-escen
 
 const CLAVE_MODO = "v3-cerebro-universo-modo";
 const CADA_MS = 60_000;
+const color = (tono: number) => "#" + tono.toString(16).padStart(6, "0");
+const cielo = {
+  "--uv-cielo": color(P.fondo),
+  "--uv-luz": color(P.estrella),
+  "--uv-dorado": color(P.oro300),
+} as CSSProperties;
 
 type Modo = "3d" | "lista";
-type Elegible = IdAstro | "nucleo";
+
+function ordenesRecientes(disponibles: boolean, cantidad: number) {
+  if (!disponibles) return "Órdenes sin dato";
+  return cantidad === 1 ? "1 orden reciente" : `${cantidad} órdenes recientes`;
+}
+
+class RespaldoEscena extends Component<{ children: ReactNode; onFallo: () => void }> {
+  state = { fallo: false };
+  static getDerivedStateFromError() { return { fallo: true }; }
+  componentDidCatch() { this.props.onFallo(); }
+  render() { return this.state.fallo ? null : this.props.children; }
+}
+
+function Buscador({ universo, elegir, campo }: {
+  universo: Universo;
+  elegir: (id: Elegible, origen: HTMLElement | null) => void;
+  campo: RefObject<HTMLInputElement | null>;
+}) {
+  const [texto, setTexto] = useState("");
+  const [indice, setIndice] = useState(0);
+  const resultados = buscarAstros(universo, texto);
+  const abierto = normalizar(texto).length >= 2;
+  const actual = resultados[indice] ?? resultados[0];
+  function ir(id: Elegible) {
+    setTexto("");
+    elegir(id, campo.current);
+  }
+  return (
+    <div className="uv-buscar" onBlur={(e) => {
+      if (!e.currentTarget.contains(e.relatedTarget)) setTexto("");
+    }}>
+      <label htmlFor="uv-busqueda">Buscar en el universo</label>
+      <input id="uv-busqueda" type="search" role="combobox" autoComplete="off" ref={campo}
+        placeholder="Probá con VITA, envíos o memoria" value={texto}
+        aria-autocomplete="list" aria-expanded={abierto} aria-controls="uv-resultados"
+        aria-activedescendant={actual ? `uv-op-${actual.id}` : undefined}
+        onChange={(e) => { setTexto(e.target.value); setIndice(0); }}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === "Escape" && texto) {
+            e.stopPropagation();
+            e.preventDefault();
+            setTexto("");
+          } else if (e.key === "Enter" && actual) {
+            e.preventDefault();
+            ir(actual.id);
+          } else if (actual && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+            e.preventDefault();
+            const siguiente = (indice + (e.key === "ArrowDown" ? 1 : -1) + resultados.length) % resultados.length;
+            setIndice(siguiente);
+            document.getElementById(`uv-op-${resultados[siguiente].id}`)?.scrollIntoView({ block: "nearest" });
+          }
+        }}
+      />
+      <div className="uv-resultados" hidden={!abierto}>
+        <ul role="listbox" aria-label="Astros encontrados" id="uv-resultados">
+          {resultados.map((r, i) => (
+            <li key={r.id} role="option" aria-selected={r.id === actual.id} id={`uv-op-${r.id}`}
+              onMouseDown={(e) => e.preventDefault()} onMouseMove={() => setIndice(i)} onClick={() => ir(r.id)}>
+              {r.nombre}
+            </li>
+          ))}
+        </ul>
+        {!actual && <p role="status">Sin coincidencias. Probá con otro nombre o rubro.</p>}
+      </div>
+    </div>
+  );
+}
 
 function Quieto({ texto }: { texto: string }) {
   return (
@@ -53,7 +116,9 @@ function Quieto({ texto }: { texto: string }) {
 function hayWebGL(): boolean {
   try {
     const c = document.createElement("canvas");
-    return Boolean(c.getContext("webgl2") || c.getContext("webgl"));
+    const gl = c.getContext("webgl2");
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return Boolean(gl);
   } catch {
     return false;
   }
@@ -71,7 +136,6 @@ export function UniversoCerebro({ inicial, ahora }: { inicial: Universo; ahora: 
   const [webgl, setWebgl] = useState(true);
   const [ligero, setLigero] = useState(false);
   const [quieto, setQuieto] = useState(false);
-  // WCAG 2.2.2: el movimiento continuo se puede pausar a mano (además de «reducir movimiento» y la Lista).
   const [pausado, setPausado] = useState(false);
   const [visible, setVisible] = useState(true);
   const [enPantalla, setEnPantalla] = useState(true);
@@ -83,6 +147,13 @@ export function UniversoCerebro({ inicial, ahora }: { inicial: Universo; ahora: 
   const [reloj, setReloj] = useState(() => new Date(ahora));
   const escenario = useRef<HTMLDivElement>(null);
   const panelTit = useRef<HTMLHeadingElement>(null);
+  const campo = useRef<HTMLInputElement>(null);
+  const aristas = useMemo(() => aristasUniverso(universo), [universo]);
+  const sinMapa = useCallback(() => {
+    setWebgl(false);
+    setModo("lista");
+    setResaltado(null);
+  }, []);
   const origen = useRef<HTMLElement | null>(null);
 
   // Preferencias del equipo y del navegador (después de pintar: el servidor no las conoce).
@@ -90,7 +161,10 @@ export function UniversoCerebro({ inicial, ahora }: { inicial: Universo; ahora: 
     const gl = hayWebGL();
     setWebgl(gl);
     const lento = equipoLento();
-    setLigero(lento);
+    const celular = matchMedia("(max-width: 767px), (pointer: coarse)");
+    const ajustar = () => setLigero(lento || celular.matches);
+    ajustar();
+    celular.addEventListener("change", ajustar);
     let guardado: string | null = null;
     try {
       guardado = localStorage.getItem(CLAVE_MODO);
@@ -112,6 +186,7 @@ export function UniversoCerebro({ inicial, ahora }: { inicial: Universo; ahora: 
     if (w.requestIdleCallback) idle = w.requestIdleCallback(() => setListo(true), { timeout: 1200 });
     else t = window.setTimeout(() => setListo(true), 250);
     return () => {
+      celular.removeEventListener("change", ajustar);
       mq.removeEventListener("change", leerMq);
       document.removeEventListener("visibilitychange", vis);
       if (idle != null) w.cancelIdleCallback?.(idle);
@@ -147,8 +222,8 @@ export function UniversoCerebro({ inicial, ahora }: { inicial: Universo; ahora: 
         actual.current = j;
         setUniverso(j);
         setReloj(new Date());
+        setRecientes(anteriores.ordenesDisponibles ? nuevas : []);
         if (nuevas.length && anteriores.ordenesDisponibles) {
-          setRecientes(nuevas);
           const o = j.ordenes.find((x) => x.id === nuevas[0]);
           if (o) setAviso(`Nueva orden del Cerebro: «${o.titulo}», para ${FICHA_CUERPO[o.cuerpo].nombre}${o.rubro ? ` de ${NOMBRE_RUBRO[o.rubro]}` : ""}. ${o.estadoTexto}.`);
         }
@@ -164,6 +239,7 @@ export function UniversoCerebro({ inicial, ahora }: { inicial: Universo; ahora: 
   }, [visible]);
 
   const cambiarModo = (m: Modo) => {
+    setResaltado(null);
     setModo(m);
     try {
       localStorage.setItem(CLAVE_MODO, m);
@@ -174,33 +250,32 @@ export function UniversoCerebro({ inicial, ahora }: { inicial: Universo; ahora: 
 
   const [ordenFoco, setOrdenFoco] = useState<string | null>(null);
   const elegir = useCallback((id: Elegible, el: HTMLElement | null, orden: string | null = null) => {
-    origen.current = el ?? (document.activeElement as HTMLElement | null);
+    // Al recorrer vecinos conservá el control que abrió el panel.
+    if (!el?.closest(".uv-panel")) origen.current = el ?? campo.current;
+    setResaltado(null);
     setSeleccion(id);
     setUltima(id);
     setOrdenFoco(orden);
     window.requestAnimationFrame(() => {
-      // Desde una tarjeta de abajo el panel se abre en el escenario: se lo trae a la vista.
-      if (orden) escenario.current?.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-      panelTit.current?.focus({ preventScroll: !!orden });
+      const titulo = panelTit.current;
+      if (!titulo) return;
+      const panel = titulo.closest("aside");
+      panel?.scrollTo(0, 0);
+      const destino = orden ? panel?.querySelector<HTMLElement>(".uv-orden[data-foco]") ?? titulo : titulo;
+      destino.focus({ preventScroll: true });
+      const enColumna = panel && panel.offsetTop > 0;
+      destino.scrollIntoView({ block: enColumna ? "center" : "nearest" });
     });
   }, []);
   const cerrar = useCallback(() => {
     setSeleccion(null);
     const el = origen.current;
-    if (el && document.contains(el)) el.focus();
+    setResaltado(null);
+    window.requestAnimationFrame(() => {
+      if (el?.isConnected && getComputedStyle(el).visibility === "visible") el.focus();
+      else campo.current?.focus();
+    });
   }, []);
-
-  useEffect(() => {
-    if (!seleccion) return;
-    const tecla = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        cerrar();
-      }
-    };
-    window.addEventListener("keydown", tecla);
-    return () => window.removeEventListener("keydown", tecla);
-  }, [seleccion, cerrar]);
 
   const cuerpoDe = useMemo(() => new Map(universo.cuerpos.map((c) => [c.id, c])), [universo.cuerpos]);
   const planetaDe = useMemo(() => new Map(universo.planetas.map((p) => [p.id, p])), [universo.planetas]);
@@ -215,83 +290,91 @@ export function UniversoCerebro({ inicial, ahora }: { inicial: Universo; ahora: 
       const c = cuerpoDe.get(id as CuerpoUniverso["id"]);
       if (c) {
         const cifra = estadoCuerpo(c, universo.empresaEncendida);
-        return { nombre: c.nombre, cifra, sinDato: cifra === "sin dato", aria: `${c.nombre}: ${c.id === "empresa" || c.cifra == null ? cifra : `${cifra} ${c.unidad}`}. ${universo.ordenesDisponibles ? `${c.ordenes.length} órdenes recientes` : "Órdenes sin dato"}. Ver detalle.` };
+        return { nombre: c.nombre, cifra, sinDato: cifra === "sin dato", aria: `${c.nombre}: ${c.id === "empresa" || c.cifra == null ? cifra : `${cifra} ${c.unidad}`}. ${ordenesRecientes(universo.ordenesDisponibles, c.ordenes.length)}. Ver detalle.` };
       }
       const p = planetaDe.get(id as PlanetaUniverso["id"])!;
       const cifra = p.encendida == null ? "sin dato" : p.encendida ? "encendido" : "apagado";
-      return { nombre: p.nombre, cifra, sinDato: p.encendida == null, aria: `${p.nombre}: ${p.estadoTexto}. ${universo.ordenesDisponibles ? `${p.ordenes.length} órdenes recientes` : "Órdenes sin dato"}. Ver detalle.` };
+      return { nombre: p.nombre, cifra, sinDato: p.encendida == null, aria: `${p.nombre}: ${p.estadoTexto}. ${ordenesRecientes(universo.ordenesDisponibles, p.ordenes.length)}. Ver detalle.` };
     },
     [cuerpoDe, planetaDe, hoy, universo.ordenesDisponibles, universo.empresaEncendida]
   );
 
   const activa = visible && enPantalla;
-  const vivo = !quieto && !pausado && activa;
+  const destacado = resaltado && etiqueta(resaltado);
 
   return (
-    <section className="uv" aria-labelledby="uv-tit">
+    <section className="uv" aria-labelledby="uv-tit" onKeyDown={(e) => {
+      if (seleccion && e.key === "Escape" && !e.defaultPrevented) {
+        e.preventDefault();
+        cerrar();
+      }
+    }}>
       <div className="uv-cab">
         <div className="czf-tit-bloque">
           <h2 id="uv-tit" className="czf-h2">
             El universo del Cerebro
           </h2>
           <p className="czf-ayuda">
-            En el centro decide el Cerebro; cada luz que viaja es una orden real hacia el órgano que la cumple. Tocá un astro para ver su detalle y sus órdenes.
+            El tamaño de cada astro refleja su actividad. Elegí uno para ver sus conexiones y sus órdenes.
           </p>
         </div>
+      </div>
+      <div className="uv-herramientas">
+        <Buscador universo={universo} elegir={elegir} campo={campo} />
         <div className="uv-modos" role="group" aria-label="Vista y movimiento del universo">
-          <button type="button" className="uv-modo" aria-pressed={modo === "3d"} disabled={!webgl} onClick={() => cambiarModo("3d")}>
+          <Boton variante="fantasma" presionado={modo === "3d"} deshabilitado={!webgl}
+            title={!webgl ? "Necesitás WebGL 2 para ver el mapa" : undefined} onClick={() => cambiarModo("3d")}>
             Universo
-          </button>
-          <button type="button" className="uv-modo" aria-pressed={modo === "lista"} onClick={() => cambiarModo("lista")}>
-            Lista
-          </button>
-          {modo === "3d" && webgl && !quieto ? (
-            <button type="button" className="uv-modo uv-modo--pausa" aria-pressed={pausado} onClick={() => setPausado((v) => !v)}>
+          </Boton>
+          <Boton variante="fantasma" presionado={modo === "lista"} onClick={() => cambiarModo("lista")}>Lista</Boton>
+          {modo === "3d" && webgl && !quieto && (
+            <Boton variante="fantasma" presionado={pausado} onClick={() => setPausado((v) => !v)}>
               {pausado ? "Reanudar movimiento" : "Pausar movimiento"}
-            </button>
-          ) : null}
+            </Boton>
+          )}
         </div>
       </div>
+      {!webgl && <p role="status" className="uv-vacio">El mapa 3D no está disponible. Podés buscar y recorrer todas las conexiones en la lista.</p>}
 
       <div className="uv-escenario" ref={escenario} data-modo={modo} data-panel={seleccion ? "abierto" : undefined}>
         {modo === "3d" ? (
           <>
-            <div className="uv-lienzo-caja">
+            <div className="uv-lienzo-caja" style={cielo}>
               {listo ? (
-                <UniversoEscena
-                  universo={universo}
-                  seleccion={seleccion === "nucleo" ? null : seleccion}
-                  resaltado={resaltado}
-                  onElegir={elegir}
-                  onResaltar={setResaltado}
-                  etiqueta={etiqueta}
-                  activa={activa}
-                  quieto={quieto}
-                  detenido={pausado}
-                  ligero={ligero}
-                  recientes={recientes}
-                />
+                <RespaldoEscena onFallo={sinMapa}>
+                  <UniversoEscena
+                    onFallo={sinMapa}
+                    aristas={aristas}
+                    universo={universo}
+                    seleccion={seleccion}
+                    resaltado={resaltado}
+                    onElegir={elegir}
+                    onResaltar={setResaltado}
+                    etiqueta={etiqueta}
+                    activa={activa}
+                    quieto={quieto || pausado}
+                    ligero={ligero}
+                    recientes={recientes}
+                  />
+                </RespaldoEscena>
               ) : (
                 <Quieto texto="Preparando el universo…" />
               )}
             </div>
-            <div className="uv-hud" aria-hidden="true">
-              <span className="uv-hud__vivo" data-vivo={vivo || undefined}>
-                <i />
-                {vivo ? "En vivo" : quieto ? "Quieto (reducir movimiento)" : pausado ? "Movimiento pausado" : "En pausa"} · {cuandoCorto(reloj.toISOString(), reloj)}
-              </span>
-              <span className="uv-hud__ley">
-                <i data-t="orden" /> Orden en viaje <i data-t="frenada" /> Rechazada o falló <i data-t="apagado" /> Rubro apagado
-              </span>
+            <div className="uv-hud">
+              <span><i /> Estructura</span>
+              <span><i data-t="orden" /> Con órdenes</span>
+              <span><i data-t="frenada" /> Rechazo o falla</span>
+              <span>{destacado ? `${destacado.nombre} · ${destacado.cifra}` :
+                quieto ? "Movimiento reducido" : pausado ? "Movimiento pausado" : "Arrastrá para girar"}</span>
             </div>
-            <p className="sr-only">Cada astro es un botón: recorrelos con Tab y abrí el detalle con Enter. La misma información está en la vista Lista.</p>
           </>
         ) : (
           <VistaLista universo={universo} onElegir={elegir} seleccion={seleccion} />
         )}
 
         <aside className="uv-panel" data-abierto={seleccion ? "si" : undefined} aria-labelledby="uv-panel-tit" aria-hidden={seleccion ? undefined : true} inert={seleccion ? undefined : true}>
-          <PanelAstro id={seleccion ?? ultima} ordenFoco={ordenFoco} universo={universo} cuerpoDe={cuerpoDe} planetaDe={planetaDe} ahora={reloj} tituloRef={panelTit} onCerrar={cerrar} />
+          <PanelAstro aristas={aristas} onElegir={elegir} id={seleccion ?? ultima} ordenFoco={ordenFoco} universo={universo} cuerpoDe={cuerpoDe} planetaDe={planetaDe} ahora={reloj} tituloRef={panelTit} onCerrar={cerrar} />
         </aside>
       </div>
 
@@ -337,7 +420,7 @@ function VistaLista({ universo, onElegir, seleccion }: { universo: Universo; onE
                     {p.encendida == null ? "Sin dato" : p.encendida ? "Encendido" : "Apagado"}
                   </span>
                   <span className="uv-fila__det">
-                    {universo.ordenesDisponibles ? `${p.ordenes.length} órdenes recientes` : "Órdenes sin dato"}
+                    {ordenesRecientes(universo.ordenesDisponibles, p.ordenes.length)}
                     {p.salieron != null ? ` · ${p.salieron} ${p.salieron === 1 ? "acción permitida" : "acciones permitidas"} en 7 días` : ""}
                   </span>
                 </button>
@@ -369,6 +452,8 @@ function VistaLista({ universo, onElegir, seleccion }: { universo: Universo; onE
 // --- Panel lateral ---------------------------------------------------------------------------------------
 
 function PanelAstro({
+  aristas,
+  onElegir,
   id,
   ordenFoco,
   universo,
@@ -378,6 +463,8 @@ function PanelAstro({
   tituloRef,
   onCerrar,
 }: {
+  aristas: Arista[];
+  onElegir: (id: Elegible, el: HTMLElement) => void;
   id: Elegible;
   ordenFoco: string | null;
   universo: Universo;
@@ -389,7 +476,8 @@ function PanelAstro({
 }) {
   const c = id !== "nucleo" ? cuerpoDe.get(id) : undefined;
   const p = id !== "nucleo" ? planetaDe.get(id) : undefined;
-  const titulo = id === "nucleo" ? "Cerebro · el núcleo" : c ? c.nombre : p ? p.nombre : "";
+  const titulo = nombreDe(universo, id);
+  const vecinos = vecinosDe(aristas, id);
   const ordenes = id === "nucleo" ? universo.ordenes.slice(0, 10) : c ? c.ordenes : p ? p.ordenes : [];
   return (
     <div className="uv-panel__in">
@@ -397,7 +485,7 @@ function PanelAstro({
         <h3 id="uv-panel-tit" className="uv-panel__tit" tabIndex={-1} ref={tituloRef}>
           {titulo}
         </h3>
-        <button type="button" className="uv-cerrar" onClick={onCerrar} aria-label="Cerrar el detalle" title="Cerrar (Esc)">
+        <button type="button" className="uv-cerrar" onClick={onCerrar} aria-label="Cerrar el detalle (Esc)" aria-keyshortcuts="Escape">
           <span aria-hidden="true">×</span>
         </button>
       </header>
@@ -438,6 +526,17 @@ function PanelAstro({
           ) : null}
         </>
       ) : null}
+
+      <nav aria-label={`Conexiones de ${titulo}`} className="uv-vecinos">
+        <h4 className="uv-panel__sub">Conexiones · {vecinos.length}</h4>
+        {vecinos.map((v) => (
+          <button key={v.id} type="button" onClick={(e) => onElegir(v.id, e.currentTarget)}>
+            <span>{nombreDe(universo, v.id)}</span>
+            <span>{v.ordenes ? `${v.ordenes} ${v.ordenes === 1 ? "orden" : "órdenes"}` : "Estructura"}</span>
+            <span aria-hidden="true">→</span>
+          </button>
+        ))}
+      </nav>
 
       {id === "empresa" && c ? (
         <>
@@ -557,7 +656,7 @@ function RankingPanel({ ranking }: { ranking: Universo["ranking"] }) {
 
 function OrdenItem({ o, ahora, abierta }: { o: OrdenUniverso; ahora: Date; abierta: boolean }) {
   return (
-    <li className="uv-orden" data-foco={abierta || undefined}>
+    <li className="uv-orden" data-foco={abierta || undefined} tabIndex={abierta ? -1 : undefined}>
       <div className="uv-orden__cab">
         <span className="uv-chip" data-estado={o.estado === "rechazada" || o.estado === "fallida" ? "no" : o.estado === "ejecutada" ? "si" : "medio"}>
           {o.estadoTexto}
