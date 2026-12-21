@@ -36,6 +36,11 @@ const cielo = {
 
 type Modo = "3d" | "lista";
 
+function ordenesRecientes(disponibles: boolean, cantidad: number) {
+  if (!disponibles) return "Órdenes sin dato";
+  return cantidad === 1 ? "1 orden reciente" : `${cantidad} órdenes recientes`;
+}
+
 class RespaldoEscena extends Component<{ children: ReactNode; onFallo: () => void }> {
   state = { fallo: false };
   static getDerivedStateFromError() { return { fallo: true }; }
@@ -285,11 +290,11 @@ export function UniversoCerebro({ inicial, ahora }: { inicial: Universo; ahora: 
       const c = cuerpoDe.get(id as CuerpoUniverso["id"]);
       if (c) {
         const cifra = estadoCuerpo(c, universo.empresaEncendida);
-        return { nombre: c.nombre, cifra, sinDato: cifra === "sin dato", aria: `${c.nombre}: ${c.id === "empresa" || c.cifra == null ? cifra : `${cifra} ${c.unidad}`}. ${universo.ordenesDisponibles ? `${c.ordenes.length} órdenes recientes` : "Órdenes sin dato"}. Ver detalle.` };
+        return { nombre: c.nombre, cifra, sinDato: cifra === "sin dato", aria: `${c.nombre}: ${c.id === "empresa" || c.cifra == null ? cifra : `${cifra} ${c.unidad}`}. ${ordenesRecientes(universo.ordenesDisponibles, c.ordenes.length)}. Ver detalle.` };
       }
       const p = planetaDe.get(id as PlanetaUniverso["id"])!;
       const cifra = p.encendida == null ? "sin dato" : p.encendida ? "encendido" : "apagado";
-      return { nombre: p.nombre, cifra, sinDato: p.encendida == null, aria: `${p.nombre}: ${p.estadoTexto}. ${universo.ordenesDisponibles ? `${p.ordenes.length} órdenes recientes` : "Órdenes sin dato"}. Ver detalle.` };
+      return { nombre: p.nombre, cifra, sinDato: p.encendida == null, aria: `${p.nombre}: ${p.estadoTexto}. ${ordenesRecientes(universo.ordenesDisponibles, p.ordenes.length)}. Ver detalle.` };
     },
     [cuerpoDe, planetaDe, hoy, universo.ordenesDisponibles, universo.empresaEncendida]
   );
@@ -415,7 +420,7 @@ function VistaLista({ universo, onElegir, seleccion }: { universo: Universo; onE
                     {p.encendida == null ? "Sin dato" : p.encendida ? "Encendido" : "Apagado"}
                   </span>
                   <span className="uv-fila__det">
-                    {universo.ordenesDisponibles ? `${p.ordenes.length} órdenes recientes` : "Órdenes sin dato"}
+                    {ordenesRecientes(universo.ordenesDisponibles, p.ordenes.length)}
                     {p.salieron != null ? ` · ${p.salieron} ${p.salieron === 1 ? "acción permitida" : "acciones permitidas"} en 7 días` : ""}
                   </span>
                 </button>
