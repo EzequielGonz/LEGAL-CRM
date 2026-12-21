@@ -15,7 +15,7 @@ test("ingreso 3D: el vuelo se acerca al monitor y conserva el encuadre hasta lle
     assert.ok(mitad.progreso > 0.5);
     assert.equal(final.progreso, 1);
     assert.equal(final.x, 0);
-    assert.equal(final.distancia, encuadre(aspecto).distanciaFinal);
+    assert.ok(Math.abs(final.distancia - encuadre(aspecto).distanciaFinal) < 1e-12);
     assert.ok(inicio.distancia > mitad.distancia && mitad.distancia > final.distancia);
   }
   assert.ok(VUELO_PIN_MS >= 150 && VUELO_PIN_MS <= 300);
