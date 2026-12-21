@@ -25,14 +25,16 @@ export function IngresoPin({ configured, next }: { configured: boolean; next: st
   const enEscena = lista && visible;
 
   useLayoutEffect(() => {
+    const huboFallo = fallos !== ultimoFallo.current;
     pantalla.current = {
       cantidad: pin.length,
       error,
       estado: destino !== null ? "entrando" : cargando ? "verificando" : "espera",
     };
-    escena.current?.actualizar(pantalla.current, fallos !== ultimoFallo.current);
+    escena.current?.actualizar(pantalla.current, huboFallo);
+    if (huboFallo && enEscena && document.hasFocus()) campo.current?.focus({ preventScroll: true });
     ultimoFallo.current = fallos;
-  }, [pin.length, error, cargando, destino, fallos]);
+  }, [pin.length, error, cargando, destino, fallos, enEscena]);
 
   useEffect(() => {
     if (!configured || !canvas.current || window.top !== window.self) return;
