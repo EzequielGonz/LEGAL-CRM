@@ -19,6 +19,9 @@ export function ResolverAca({ slug, clave, titulo, hrefLista, etiqueta = "Resolv
   const caja = useRef<HTMLDivElement>(null);
   function alTeclear(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key !== "Escape" || !abierto || e.defaultPrevented) return;
+    // Esc dentro de un campo (motivo, a quién se deriva) no cierra el panel: se perdería lo escrito.
+    const objetivo = e.target as HTMLElement | null;
+    if (objetivo && objetivo.closest("input, textarea, select, [contenteditable=\"true\"]")) return;
     e.stopPropagation();
     setAbierto(false);
     caja.current?.querySelector<HTMLButtonElement>(":scope > button")?.focus();

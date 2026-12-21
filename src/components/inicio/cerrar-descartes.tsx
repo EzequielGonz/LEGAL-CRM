@@ -108,10 +108,10 @@ export function CerrarDescartes({ perfil, cantidad }: { perfil: string; cantidad
         </button>
       )}
       {/* Siempre montadas (vacías hasta que hay algo que decir): así el aviso se anuncia de verdad. */}
-      <span role="status" aria-live="polite" aria-atomic="true" className="contents">
+      <span role="status" aria-live="polite" aria-atomic="true" className="inline-flex">
         {aviso && !esError ? linea : null}
       </span>
-      <span role="alert" aria-live="assertive" aria-atomic="true" className="contents">
+      <span role="alert" aria-atomic="true" className="inline-flex">
         {aviso && esError ? linea : null}
       </span>
     </span>

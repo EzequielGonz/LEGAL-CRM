@@ -63,7 +63,7 @@ test("descartar: la ruta exige sesión, informa fallidos y no manda errores téc
 test("descartar: el aviso del botón vive siempre en la página (role=status y alert con aria-live)", () => {
   const c = leer("src/components/inicio/cerrar-descartes.tsx");
   assert.match(c, /role="status" aria-live="polite" aria-atomic="true"/);
-  assert.match(c, /role="alert" aria-live="assertive" aria-atomic="true"/);
+  assert.match(c, /role="alert" aria-atomic="true"/);
   assert.doesNotMatch(c, /\{mensaje \? \(\s*<span role="status"/, "la zona no aparece recién con el texto");
   assert.match(c, /e\.key === "Escape"/, "Esc cancela la confirmación");
   assert.match(c, /aria-busy=\{paso === "enviando"/, "mientras cierra, el botón muestra que trabaja");
