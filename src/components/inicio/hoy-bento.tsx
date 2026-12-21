@@ -5,6 +5,7 @@ import { Cifra } from "@/components/premium/cifra";
 import { Tarjeta } from "@/components/premium/tarjeta";
 import { VerMas } from "@/components/premium/ver-mas";
 import { ResolverAca } from "@/components/inicio/resolver-aca";
+import { ReintentarHoy } from "@/components/inicio/reintentar-hoy";
 import { RecordatoriosHoy, type RecordatorioDeHoy } from "@/components/recordatorios/recordatorios-hoy";
 import { Icono } from "@/components/ui/icono-seccion";
 import { QueSignifica } from "@/components/ui/que-significa";
@@ -106,18 +107,28 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
               Los recordatorios no se pueden mostrar ahora. Avisá al equipo técnico; lo que ya cargaste no se perdió.
             </p>
           ) : d.recordatorios === null ? (
-            <p className="hy-vacio">No se pudieron leer los recordatorios de hoy. Probá de nuevo en un rato.</p>
+            // 21/12 (ola 3): un error con aviso y salida (guía §6), no una línea suelta.
+            <AvisoError texto="No se pudieron leer los recordatorios de hoy." que="los recordatorios de hoy" />
           ) : null}
           {d.decidir.length === 0 && !hayRecordatorios ? (
-            <p className="hy-vacio">
-              {/* 11/12 (revisión de Dirección): «faltan cifras» solo si faltan cifras; si solo fallaron los
-                  recordatorios, ya lo dice el aviso de arriba y el resto sí se comprobó. */}
-              {(d.cifrasSinLeer ?? 0) > 0
-                ? "No pude comprobar si hay algo para decidir: faltan cifras. Probá de nuevo en un rato."
-                : d.recordatorios === null || d.recordatoriosSinMigracion
-                ? "Fuera de los recordatorios, no hay nada para decidir."
-                : "Nada para decidir ahora."}
-            </p>
+            /* 11/12 (revisión de Dirección): «faltan cifras» solo si faltan cifras; si solo fallaron los
+               recordatorios, ya lo dice el aviso de arriba y el resto sí se comprobó.
+               21/12 (ola 3): el vacío dice qué se comprobó y adónde seguir; el error trae «Reintentar». */
+            (d.cifrasSinLeer ?? 0) > 0 ? (
+              <AvisoError texto="No pude comprobar si hay algo para decidir: faltan cifras." que="las cifras de hoy" />
+            ) : (
+              <div className="hy-vacio flex items-start gap-3 text-sm">
+                <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[var(--e-superficie-2)] text-[var(--e-ok)] [box-shadow:inset_0_0_0_1px_var(--e-borde)]" aria-hidden="true">
+                  <Icono nombre="check" className="h-4 w-4" />
+                </span>
+                <p className="m-0 min-w-0">
+                  <strong className="font-semibold text-[var(--e-texto)]">
+                    {d.recordatorios === null || d.recordatoriosSinMigracion ? "Fuera de los recordatorios, no hay nada para decidir." : "Nada para decidir ahora."}
+                  </strong>{" "}
+                  Nadie espera respuesta y no falta derivar a nadie. Lo que lleva el bot está en «Ver más».
+                </p>
+              </div>
+            )
           ) : (
             <>
               <FilasDecidir filas={visibles} slug={d.slug} destacar={!graveArriba || !d.franja.href || !d.franja.accion} />
@@ -166,6 +177,19 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
           <div className="hy-detalle">{d.detalle}</div>
         </VerMas>
       </section>
+    </div>
+  );
+}
+
+/** 21/12 (ola 3): error de «Hoy» con un solo formato: ícono, una línea y «Reintentar» (guía §3 y §6). */
+function AvisoError({ texto, que }: { texto: string; que: string }) {
+  return (
+    <div className="mt-3 flex min-h-[44px] flex-wrap items-center gap-3 rounded-lg border border-[var(--e-borde)] bg-[var(--e-superficie-2)] px-3 py-2 text-sm text-[var(--e-texto-2)]" role="alert">
+      <span className="shrink-0 text-[var(--e-error)]" aria-hidden="true">
+        <Icono nombre="alerta" className="h-4 w-4" />
+      </span>
+      <p className="m-0 min-w-0 flex-1 basis-48 break-words">{texto} Lo demás de la pantalla sí se leyó.</p>
+      <ReintentarHoy que={que} />
     </div>
   );
 }
