@@ -1274,6 +1274,7 @@ export function operacionPorClave(clave: string): OperacionPanel | null {
  * toda ruta del panel esté en el catálogo, en una herramienta propia o acá.
  */
 export const FUERA_DEL_CATALOGO: Record<string, string> = {
+  "admin/reprocesar-retenidos": "Reprocesamiento masivo de eventos retenidos por firma inválida (21/12): operación técnica de mantenimiento que dispara el dueño o Claude a mano tras cambiar el secreto de Meta; un asistente no puede reinyectar eventos.",
   decisiones: "Tilde o cruz de la columna «Depende de vos» (20/12, Ola 1): la decisión es del dueño en persona; un asistente no puede decidir por él. Solo queda registrada: no aplica nada (orden 32).",
   "claude/chat": "Chat de la pantalla Claude (11/12, ORDENES 19; 12/12 con Gemini): conversación de los dueños con Claude, aparte de Jarvis; consulta el panel solo en lectura, no lo cambia y gasta del tope de Claude (y de Gemini, hasta USD 3 al mes).",
   "claude/chats": "Lista y alta de chats de la pantalla Claude (11/12): los maneja el dueño en persona; no tocan el panel.",
