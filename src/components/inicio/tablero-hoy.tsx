@@ -31,6 +31,7 @@ import { conTope } from "@/lib/cifras/memoria";
 import { contarIndicadorCompartido } from "@/lib/cifras/conteos";
 import { recordatoriosDeHoyDelPerfil, SIN_TABLA } from "@/lib/recordatorios/servidor";
 import { cuandoEnPalabras, estaVencido } from "@/lib/recordatorios/reglas";
+import { accesosGruposHoy, esGrupoFiltrableHoy } from "@/lib/hoy/grupos-hoy";
 
 /**
  * Tablero de «Hoy» (05/12, plan A7 + B2: «Hoy compacto»). Lee todo en una sola tanda de consultas en paralelo
@@ -62,7 +63,9 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
   const baseCampanas = slug === "juridico" ? "/campanas" : `/panel/${slug}/campanas`;
   const hace24 = new Date(ahora.getTime() - ESPERA_CAPTADO_HORAS * 3_600_000).toISOString();
   const grupoHablando = VISTAS_CARTERA.conversaciones.grupos.find((g) => g.clave === "hablando")!;
-  const conGrupo = GRUPOS_PERSONAS.some((g) => g.clave === grupo && g.clave !== "por_cerrar" && g.clave !== "no_interesado");
+  // 21/12 (ola 3): una sola regla para qué grupos se pueden abrir con ?grupo= (la misma que arma los enlaces).
+  const conGrupo = esGrupoFiltrableHoy(grupo);
+  const sinPersonas: ResumenPersonas = { conteos: { por_cerrar: null, pide_persona: null, bot_trabado: null, se_enfrio: null, no_interesado: null }, listas: {} };
 
   // Una sola tanda: lo que depende de otra lectura (Meta de las líneas, cifras de la campaña, citas de los
   // captados viejos) se encadena adentro de su propia promesa, sin frenar a las demás.
@@ -83,7 +86,8 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
     conTope(contarIndicadorCompartido(rubroId, "posible_captacion"), TOPE_SECUNDARIO_MS, null),
     (s.from("wasender_lineas" as any) as any).select("id, nombre, estado, habilitada").eq("rubro_id", rubroId).is("archivada_at", null),
     // 27/11: solo se usa con ?grupo= (el grupo elegido); sin eso no se consulta.
-    conGrupo ? resumenPersonas(rubroId, areas) : Promise.resolve<ResumenPersonas>({ conteos: { por_cerrar: null, pide_persona: null, bot_trabado: null, se_enfrio: null, no_interesado: null }, listas: {} }),
+    // 21/12 (ola 3): si la lectura del grupo falla, la pantalla sale igual y la lista avisa (antes caía todo Hoy).
+    conGrupo ? resumenPersonas(rubroId, areas).catch(() => sinPersonas) : Promise.resolve(sinPersonas),
     lineasP,
     // 05/12: con tope de 2,5 s (antes hasta 7 s por línea) y la memoria de dos minutos de siempre.
     lineasP.then((l) => (l.length ? conTope(consultarEstadosLineas(l.map((x) => x.credential_key), { memoria: true }), TOPE_META_MS, {} as Record<string, any>) : ({} as Record<string, any>))),
@@ -175,7 +179,8 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
     href: baseWasender,
   }));
 
-  const elegido = (GRUPOS_PERSONAS.find((g) => g.clave === grupo && g.clave !== "por_cerrar" && g.clave !== "no_interesado")?.clave ?? null) as GrupoPersonas | null;
+  const elegido: GrupoPersonas | null = esGrupoFiltrableHoy(grupo) ? grupo : null;
+  const accesosGrupos = accesosGruposHoy(slug, elegido);
   const filas = elegido ? personas.listas[elegido] ?? [] : [];
   const infoGrupo = elegido ? GRUPOS_PERSONAS.find((g) => g.clave === elegido)! : null;
 
@@ -248,18 +253,52 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
         </div>
       )}
 
+      {/* 21/12 (ola 3): «Hoy» aceptaba ?grupo= pero ninguna pantalla armaba ese enlace. Cada grupo tiene ahora su
+          «Ver solo este grupo»; el enlace lleva el perfil, así que solo se ven personas de este rubro. */}
+      <nav aria-labelledby="hoy-grupos-t" className="d-tarjeta">
+        <p id="hoy-grupos-t" className="text-sm font-semibold text-[var(--e-texto)]">
+          Ver solo un grupo
+        </p>
+        <p className="text-sm text-[var(--e-texto-3)]">La lista se abre acá abajo, sin salir de Hoy.</p>
+        <ul className="mt-3 flex flex-wrap gap-2">
+          {accesosGrupos.map((g) => (
+            <li key={g.clave} className="max-w-full">
+              <Link
+                prefetch={false}
+                href={g.href}
+                aria-current={g.actual ? "true" : undefined}
+                title={`${g.titulo}: ${g.detalle}`}
+                className={`tactil inline-flex min-h-[44px] max-w-full items-center gap-2 rounded-full border px-4 text-sm transition-transform duration-150 ease-out hover:-translate-y-0.5 active:translate-y-0 motion-reduce:transition-none motion-reduce:transform-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)] ${
+                  g.actual ? "border-[var(--e-aro)] bg-[var(--e-oro-suave)] font-semibold text-[var(--e-texto)]" : "border-[var(--e-borde)] bg-[var(--e-superficie-2)] font-medium text-[var(--e-texto-2)] hover:text-[var(--e-texto)]"
+                }`}
+              >
+                <span title={g.titulo} className="truncate">{g.titulo}</span>
+                <span title={g.detalle} className="hidden truncate font-normal text-[var(--e-texto-3)] sm:inline">· {g.detalle}</span>
+                <span className="sr-only">{g.actual ? " (abierto ahora)" : ": ver solo este grupo"}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
       {elegido && (
-        <div id="hoy-lista" className="d-tarjeta d-tarjeta--sin-relleno scroll-mt-24">
+        <section id="hoy-lista" aria-labelledby="hoy-lista-t" className="d-tarjeta d-tarjeta--sin-relleno scroll-mt-24">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--e-borde)] px-4 py-3">
-            <p className="text-sm font-semibold text-[var(--e-texto)]">
+            <p id="hoy-lista-t" className="text-sm font-semibold text-[var(--e-texto)]">
               {infoGrupo!.titulo} <span className="ml-1 tabular-nums text-[var(--e-texto-3)]">{personas.conteos[elegido] ?? "—"}</span>
             </p>
             <Link prefetch={false} href={aqui} className="tactil inline-flex items-center rounded-lg text-sm font-medium text-[var(--e-texto-2)] underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
               Cerrar la lista
             </Link>
           </div>
-          {filas.length === 0 ? (
-            <Vacio titulo="Nada en este grupo por ahora" texto="Cuando alguien entre en este grupo, aparece acá." />
+          {personas.conteos[elegido] === null && filas.length === 0 ? (
+            // 21/12 (ola 3): si la lectura falló, se dice; antes figuraba «Nada en este grupo» con la cifra en «—».
+            <div role="alert" className="px-4 py-3 text-sm text-[var(--e-texto-2)]">
+              No se pudo leer este grupo ahora. Volvé a abrirlo en un rato; nadie salió de la lista por esto.
+            </div>
+          ) : null}
+          {filas.length === 0 && personas.conteos[elegido] === null ? null : filas.length === 0 ? (
+            <Vacio titulo="Nada en este grupo por ahora" texto={`${infoGrupo!.titulo}: ${infoGrupo!.detalle}. Cuando alguien entre en este grupo, aparece acá.`} />
           ) : (
             <ul className="divide-y divide-[var(--e-borde)]">
               {filas.map((f, i) => (
@@ -290,13 +329,14 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
               ))}
             </ul>
           )}
-        </div>
+        </section>
       )}
 
       {bot.length > 0 && (
         <div className="d-tarjeta">
           <p className="flex items-center gap-2 text-sm font-semibold text-[var(--e-texto)]">
-            <Luz estado="ok" late />
+            {/* 21/12 (ola 3): la luz queda quieta (guía §5: nada que lata mientras se lee). */}
+            <Luz estado="ok" />
             Qué está haciendo el bot
           </p>
           <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-2 text-sm text-[var(--e-texto-2)]">
