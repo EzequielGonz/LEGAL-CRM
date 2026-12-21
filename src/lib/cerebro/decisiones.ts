@@ -21,7 +21,7 @@ function limpiar(l: string): string {
 export function decisionesDe(md: string): Decision[] {
   const crudas: { titulo: string; lineas: string[]; orden: number }[] = [];
   let actual: { titulo: string; lineas: string[]; orden: number } | null = null;
-  for (const linea of md.split("\n")) {
+  for (const linea of md.split(/\r?\n/)) {
     const m = /^#{2,3}\s+(.*)$/.exec(linea);
     if (m) {
       actual = { titulo: m[1].trim(), lineas: [], orden: crudas.length };
