@@ -7,13 +7,13 @@ import type { PantallaPin } from "@/components/inicio/texturas";
 import { EntradaIngreso } from "./entrada-ingreso";
 import { FormularioLitRoom } from "./formulario-lit-room";
 import { PinLoginForm } from "./pin-login-form";
-import { usarIngresoPin } from "./usar-ingreso-pin";
+import { useIngresoPin } from "./usar-ingreso-pin";
 import estilos from "./ingreso-pin.module.css";
 
 type EscenaPin = ReturnType<typeof import("@/components/inicio/escena").montarEscenaPin>;
 
 export function IngresoPin({ configured, next }: { configured: boolean; next: string | null }) {
-  const ingreso = usarIngresoPin(next);
+  const ingreso = useIngresoPin(next);
   const { pin, cargando, error, fallos, destino, actualizarPin } = ingreso;
   const campo = useRef<HTMLInputElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -35,15 +35,15 @@ export function IngresoPin({ configured, next }: { configured: boolean; next: st
   }, [pin.length, error, cargando, destino, fallos]);
 
   useEffect(() => {
+    if (!configured || !canvas.current || window.top !== window.self) return;
     const lienzo = canvas.current;
-    if (!configured || !lienzo || window.top !== window.self) return;
     const reducir = window.matchMedia("(prefers-reduced-motion: reduce)");
     if (reducir.matches || elegirModoIngreso({ ...sondearEquipo(), enMarco: false }) === "plano") return;
 
     let vigente = true;
     function liberar() {
       vigente = false;
-      lienzo!.removeEventListener("webglcontextlost", volverAlPlano);
+      lienzo.removeEventListener("webglcontextlost", volverAlPlano);
       reducir.removeEventListener("change", cambiarMovimiento);
       escena.current?.desmontar();
       escena.current = null;

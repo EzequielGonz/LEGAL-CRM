@@ -164,11 +164,16 @@ test("perfiles: «Cerrar sesión» vuelve a cambiar al pasar el mouse o con foco
   assert.ok(css.indexOf(".escena-gris:is(:hover") > css.indexOf(".escena-oscura .escena-gris {"));
 });
 
-test("ingreso: usa la entrada 3D; la lámpara queda archivada sin enlace", () => {
+test("ingreso: el formulario plano respalda a Lit Room y la entrada anterior queda archivada", () => {
   const login = readFileSync("src/app/login/page.tsx", "utf8");
-  assert.match(login, /EntradaIngreso/);
+  const ingreso = readFileSync("src/components/acceso/ingreso-pin.tsx", "utf8");
+  const perfiles = readFileSync("src/app/perfiles/page.tsx", "utf8");
+  assert.match(login, /<IngresoPin /);
+  assert.match(ingreso, /<EntradaIngreso>\s*<PinLoginForm /);
+  assert.match(ingreso, /import\("@\/components\/inicio\/escena"\)/);
+  assert.doesNotMatch(perfiles, /<EntradaInicio /);
   assert.match(login, /SCRIPT_ENTRADA/);
-  assert.doesNotMatch(login, /LamparaIngreso/);
+  assert.doesNotMatch(login + ingreso, /LamparaIngreso/);
   assert.match(readFileSync("src/components/acceso/lampara-ingreso.tsx", "utf8"), /ARCHIVADA 10\/12/);
   assert.match(readFileSync("src/components/acceso/entrada-ingreso.tsx", "utf8"), /<main /);
 });

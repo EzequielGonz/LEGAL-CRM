@@ -11,7 +11,7 @@ export function pinValido(valor: string): boolean {
   return /^(\d{6}|\d{8})$/.test(valor);
 }
 
-export function usarIngresoPin(next: string | null) {
+export function useIngresoPin(next: string | null) {
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [fallos, setFallos] = useState(0);
@@ -64,4 +64,4 @@ export function usarIngresoPin(next: string | null) {
   return { pin, actualizarPin, error, fallos, cargando, destino, enviar };
 }
 
-export type IngresoPin = ReturnType<typeof usarIngresoPin>;
+export type IngresoPin = ReturnType<typeof useIngresoPin>;
