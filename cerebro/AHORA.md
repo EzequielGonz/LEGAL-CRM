@@ -172,3 +172,11 @@ Qué sigue, en este orden: 1) pantalla única de Claude; 2) funciones perdidas (
 - Codex Sol 6.2 sigue con el PIN en Lit Room (`wt-pin-litroom`).
 - Falta: revisar los 3 bundles de Codex, integrarlos y publicarlos (el dueño ya autorizó producción).
 - Revisión de Hoy, observación pendiente (baja): hoy-bento repite «Lo demás sí se leyó» cuando fallan dos lecturas.
+
+## 21/12 00:45 UTC · control programado
+- Producción **READY**: `dpl_BTZRzb4DBVzPgKeszQuD9HPnXHeY` (main `c00a62b`), **0 errores de servidor** en 30 min.
+- **Codex también llegó a su límite de uso** (se renueva «Dec 21st 12:50 AM», hora de la PC = 03:50 UTC). No se compra nada. Avance que quedó en la PC (commits locales, sin bundle):
+  - `wt-pin-litroom`: varios commits (último `718a21c` «Admití redondeo al verificar el recorrido»).
+  - `wt-botones`: `c207755` «Unificá los botones, la carga y el foco del panel y las confirmaciones».
+  - `wt-universo`: sin commits nuevos (sigue en `d93401f`).
+- Retoma programada después de las 03:50 UTC: relanzar las 3 tareas de Codex desde donde quedaron, revisar los bundles, integrar y publicar (autorizado por el dueño).
