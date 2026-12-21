@@ -180,3 +180,4 @@ Qué sigue, en este orden: 1) pantalla única de Claude; 2) funciones perdidas (
   - `wt-botones`: `c207755` «Unificá los botones, la carga y el foco del panel y las confirmaciones».
   - `wt-universo`: sin commits nuevos (sigue en `d93401f`).
 - Retoma programada después de las 03:50 UTC: relanzar las 3 tareas de Codex desde donde quedaron, revisar los bundles, integrar y publicar (autorizado por el dueño).
+- 04:02 UTC: Codex relanzado en las 3 copias (`codex-ola3-retomar.cmd`); arrancaron bien, sin error de límite. Control programado 05:00 UTC.
