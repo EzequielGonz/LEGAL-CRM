@@ -181,3 +181,10 @@ Qué sigue, en este orden: 1) pantalla única de Claude; 2) funciones perdidas (
   - `wt-universo`: sin commits nuevos (sigue en `d93401f`).
 - Retoma programada después de las 03:50 UTC: relanzar las 3 tareas de Codex desde donde quedaron, revisar los bundles, integrar y publicar (autorizado por el dueño).
 - 04:02 UTC: Codex relanzado en las 3 copias (`codex-ola3-retomar.cmd`); arrancaron bien, sin error de límite. Control programado 05:00 UTC.
+
+## 21/12 05:35 UTC · ola 3 visual publicada
+- **En producción: main `ed130cf`**, Vercel `dpl_5kMPsApWfGHzAHi4Avp8znj6WbcF` **READY**, 0 errores de servidor. Respaldos: `respaldo/main-20261221-0524` y `respaldo/main-20261221-0529b`.
+- Entró (Codex, revisado por Claude): **PIN dentro de Lit Room** (`/login`: la escena es la pantalla del PIN, input real accesible, formulario plano sin WebGL o con reducir movimiento; la escena salió de `/perfiles`, archivada), **Universo del Cerebro** (red 3D conectada al buscador, vuelo de cámara, lista de vecinos), **botones, tarjetas e insignias unificados** (jerarquía, carga, foco, confirmaciones de riesgo enfocan Cancelar).
+- Controles: 2493/2493 pruebas, tipos, lint, build. Revisión propia: sin archivos borrados, sin PIN guardado, mismo endpoint y validación. Los #hex nuevos están solo en el dibujo del canvas (texturas) y en el módulo de la escena del PIN.
+- Otra sesión había subido `admin/reprocesar-retenidos` sin catalogar (rompía una prueba): quedó en `FUERA_DEL_CATALOGO` con su motivo.
+- No probado: en el navegador con el PIN real (lo ve el dueño).
