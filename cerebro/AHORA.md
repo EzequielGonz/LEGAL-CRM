@@ -165,3 +165,10 @@ Qué sigue, en este orden: 1) pantalla única de Claude; 2) funciones perdidas (
 - Codex del PIN en Lit Room: **lanzado 21:45 UTC con el OK del dueño** (Sol 6.2, `wt-pin-litroom`, log `wt-pin-litroom.log`, deja `codex-pin-litroom.bundle` e informe).
 - Al terminar: Claude integra las ramas en `claude/laughing-gates-d39826`, controles completos, push; producción solo con el OK del dueño.
 - 21:40 UTC: **el dueño autorizó subir todo a producción** («subi todo a produccion»). Se publica apenas las 3 ramas pasen revisión y controles: respaldo `respaldo/main-…`, push a main, Vercel READY y 15 min de errores. El PIN en Lit Room entra cuando Codex lo termine (sigue esperando permiso de lanzamiento).
+
+## 21/12 00:20 UTC · publicación parcial y relevo a Codex
+- **Hoy funcional en producción**: main `c00a62b` (respaldo `respaldo/main-20261221-0017`). Enlace «Ver solo un grupo», cerrar descartes con cerradas y fallidas por separado, errores con «Reintentar», avisos accesibles, Esc. Revisión adversarial aplicada (Esc dentro de campos, regiones vivas sin display:contents). 2472/2472 pruebas, tipos, lint, build. Vercel `dpl_BTZRzb4DBVzPgKeszQuD9HPnXHeY` construyendo al cierre de esta nota.
+- **Universo y botones**: los agentes de Claude se cortaron por **límite de uso**. Lo hecho quedó en ramas remotas `claude/ola3-universo` (lógica pura con pruebas, sin conectar a la vista) y `claude/ola3-botones-tarjetas` (WIP). Siguen en la PC con **Codex Astra** (`wt-universo`, `wt-botones`; consignas en `.codex-tarea.md` y `C:\Users\kevin\ola3-comun.md`; bundles `codex-universo.bundle` y `codex-botones.bundle`).
+- Codex Sol 6.2 sigue con el PIN en Lit Room (`wt-pin-litroom`).
+- Falta: revisar los 3 bundles de Codex, integrarlos y publicarlos (el dueño ya autorizó producción).
+- Revisión de Hoy, observación pendiente (baja): hoy-bento repite «Lo demás sí se leyó» cuando fallan dos lecturas.
