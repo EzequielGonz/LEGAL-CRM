@@ -51,6 +51,7 @@ function Codigo({ saludo }: { saludo: string }) {
   );
 }
 
+/** Presentación archivada de /perfiles. El ingreso usa el escritorio y el monitor en /login. */
 export function Inicio3D({ saludoInicial }: { saludoInicial: string }) {
   const dialogo = useRef<HTMLDialogElement>(null);
   const habitacion = useRef<HTMLDivElement>(null);

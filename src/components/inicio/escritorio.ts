@@ -2,7 +2,7 @@ import {
   AdditiveBlending, BoxGeometry, BufferGeometry, CatmullRomCurve3, CylinderGeometry,
   BackSide, DirectionalLight, Group, HemisphereLight, LatheGeometry, Material, Mesh,
   MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, PointLight, RepeatWrapping,
-  Scene, SphereGeometry, SpotLight, Sprite, SpriteMaterial, TorusGeometry, TubeGeometry, Vector2, Vector3,
+  Scene, SphereGeometry, SpotLight, Sprite, SpriteMaterial, Texture, TorusGeometry, TubeGeometry, Vector2, Vector3,
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { crearPerifericos } from "./perifericos";
@@ -16,7 +16,7 @@ const material = (color: number, roughness = 0.6, metalness = 0) =>
   new MeshStandardMaterial({ color, roughness, metalness });
 
 // Todas las cotas en metros. El vidrio está en z=0 y el escritorio en y=0.
-export function crearEscritorio(sala: Scene, ligero: boolean) {
+export function crearEscritorio(sala: Scene, ligero: boolean, texturaMonitor?: Texture) {
   const escena = new Group();
   sala.add(escena);
   const segmentos = ligero ? 24 : 64;
@@ -95,17 +95,19 @@ export function crearEscritorio(sala: Scene, ligero: boolean) {
   caja(escena, metal, [0, 0.007, 0.028], [0.247, 0.013, 0.17], 0.006);
   caja(escena, metal, [0, 0.12, -0.056], [0.109, 0.23, 0.018], 0.007).rotation.x = -0.2;
   sombra(escena, 0, 0.028, 0.25, 0.17, true);
-  caja(escena, grafito, [0, centro - 0.005, -0.021], [ancho + 0.025, alto + 0.035, 0.037], 0.011);
-  caja(escena, negro, [0, centro, -0.003], [ancho + 0.016, alto + 0.016, 0.005], 0.002).renderOrder = -1;
+  const marcoMonitor = new Group();
+  escena.add(marcoMonitor);
+  caja(marcoMonitor, grafito, [0, centro - 0.005, -0.021], [ancho + 0.025, alto + 0.035, 0.037], 0.011);
+  caja(marcoMonitor, negro, [0, centro, -0.003], [ancho + 0.016, alto + 0.016, 0.005], 0.002).renderOrder = -1;
   // El cristal se dibuja primero. Cuando ocupa toda la toma se puede
   // dejar de enviar la habitación a la GPU y continuar hasta cruzar el plano.
   const cristal = pieza(sala, new PlaneGeometry(ancho, alto),
-    new MeshBasicMaterial({ map: vidrio(ligero), toneMapped: false }), [0, centro, 0]);
+    new MeshBasicMaterial({ map: texturaMonitor ?? vidrio(ligero), toneMapped: false }), [0, centro, 0]);
   cristal.renderOrder = -2;
   cristal.castShadow = cristal.receiveShadow = false;
-  caja(escena, grafito, [0, 0.108, -0.002], [ancho + 0.021, 0.02, 0.006], 0.002);
-  caja(escena, metal, [0, 0.099, 0.001], [ancho + 0.016, 0.001, 0.001]);
-  caja(escena, new MeshBasicMaterial({ color: 0xffdc94 }), [0.331, 0.106, 0.0012], [0.009, 0.0014, 0.001]);
+  caja(marcoMonitor, grafito, [0, 0.108, -0.002], [ancho + 0.021, 0.02, 0.006], 0.002);
+  caja(marcoMonitor, metal, [0, 0.099, 0.001], [ancho + 0.016, 0.001, 0.001]);
+  caja(marcoMonitor, new MeshBasicMaterial({ color: 0xffdc94 }), [0.331, 0.106, 0.0012], [0.009, 0.0014, 0.001]);
   tubo(escena, negro, 0.003, [[0.03, 0.19, -0.05], [0.065, 0.021, -0.11], [0.19, 0.005, -0.133], [0.25, 0.004, -0.34]]);
 
   const alfombra = new MeshStandardMaterial({ map: tapete(ligero), roughness: 0.76 });
@@ -261,5 +263,5 @@ export function crearEscritorio(sala: Scene, ligero: boolean) {
     este.position.y = vertical ? 0.876 : 0.667;
     lectura.shadow.needsUpdate = !ligero;
   }
-  return { ajustar, habitacion: escena, cristal };
+  return { ajustar, habitacion: escena, cristal, marcoMonitor };
 }

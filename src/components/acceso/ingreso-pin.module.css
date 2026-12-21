@@ -1,0 +1,103 @@
+.habitacion {
+  position: fixed;
+  inset: 0;
+  background: #0d1016;
+  visibility: hidden;
+}
+
+.habitacion[data-visible] {
+  visibility: visible;
+  animation: entrar 200ms ease-out both;
+}
+
+.habitacion canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes entrar {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.campo {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+  font-size: 16px;
+}
+
+.acciones {
+  position: fixed;
+  inset-inline: 0;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  width: max-content;
+  margin-inline: auto;
+}
+
+.acciones button {
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid #80766b;
+  border-radius: 6px;
+  background: #1b2028;
+  color: #f6f1e9;
+  font: 600 16px/1 system-ui, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.acciones .ingresar {
+  min-width: 120px;
+  background: #f0cd8c;
+  border-color: #f0cd8c;
+  color: #191a1d;
+}
+
+.acciones button:focus-visible {
+  outline: 2px solid #f6f1e9;
+  outline-offset: 3px;
+}
+
+.acciones button:disabled { cursor: wait; }
+.tecla { display: none; }
+
+@media (any-pointer: coarse) {
+  .acciones {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    width: min(320px, calc(100% - 32px));
+    padding: 10px;
+    border-radius: 10px;
+    background: #101820;
+  }
+
+  .acciones .tecla {
+    display: block;
+    font-size: 20px;
+  }
+
+  .acciones .ingresar {
+    min-width: 0;
+    padding-inline: 2px;
+  }
+}
+
+@media (any-pointer: coarse) and (orientation: landscape) {
+  .acciones {
+    inset-inline: auto max(8px, env(safe-area-inset-right));
+    width: min(230px, 29%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .habitacion[data-visible] { animation: none; }
+}

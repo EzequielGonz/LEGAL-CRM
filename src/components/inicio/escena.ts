@@ -6,8 +6,11 @@ import { limitarPixelRatio } from "@/lib/inicio/politica";
 import { clasificarGPU } from "@/lib/oficina/capacidad";
 import { suave } from "@/lib/oficina/ciudad";
 import { crearEscritorio, MONITOR } from "./escritorio";
-import { ACERCAMIENTO_MS, CODIGO_MS, calidadReducida, encuadre, gestos, limitar } from "./recorrido";
-import { costanera, grano, lienzo, reflejos } from "./texturas";
+import {
+  ACERCAMIENTO_MS, CODIGO_MS, TEMBLOR_PIN_MS, VUELO_PIN_MS,
+  calidadReducida, encuadre, gestos, limitar, recorridoPin,
+} from "./recorrido";
+import { costanera, crearPantallaPin, grano, lienzo, reflejos, type PantallaPin } from "./texturas";
 
 function liberar(escena: Scene, renderer: WebGLRenderer) {
   const recursos = new Set<{ dispose(): void }>();
@@ -52,11 +55,10 @@ function proyectar(boton: HTMLElement, camara: PerspectiveCamera, ancho: number,
 // Este tiempo forma parte de CODIGO_MS, sin alargar la entrada.
 const CRUCE_MS = CODIGO_MS * 0.6;
 
-export function montarEscena(canvas: HTMLCanvasElement, monitor: HTMLButtonElement, alFallar: () => void, ciudad: HTMLCanvasElement) {
-  const zona = canvas.parentElement!;
+function prepararLitRoom(canvas: HTMLCanvasElement, pantalla?: Texture) {
   const equipo = {
     tactil: matchMedia("(pointer: coarse)").matches,
-    ancho: zona.clientWidth,
+    ancho: canvas.parentElement!.clientWidth,
     nucleos: navigator.hardwareConcurrency,
     memoria: (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
   };
@@ -76,13 +78,23 @@ export function montarEscena(canvas: HTMLCanvasElement, monitor: HTMLButtonEleme
   renderer.toneMappingExposure = 1;
   renderer.shadowMap.enabled = !ligero;
   renderer.shadowMap.type = PCFShadowMap;
-  let escritorio: ReturnType<typeof crearEscritorio>;
   try {
     if (!ligero) {
       escena.environment = reflejos();
       escena.environmentIntensity = 0.64;
     }
-    escritorio = crearEscritorio(escena, ligero);
+    const escritorio = crearEscritorio(escena, ligero, pantalla);
+    return { escena, camara, renderer, escritorio, ligero };
+  } catch (error) {
+    liberar(escena, renderer);
+    throw error;
+  }
+}
+
+export function montarEscena(canvas: HTMLCanvasElement, monitor: HTMLButtonElement, alFallar: () => void, ciudad: HTMLCanvasElement) {
+  const zona = canvas.parentElement!;
+  const { escena, camara, renderer, escritorio, ligero } = prepararLitRoom(canvas);
+  try {
     const ruido = lienzo(160, 160);
     ruido.fillStyle = "gray";
     ruido.fillRect(0, 0, 160, 160);
@@ -224,5 +236,112 @@ export function montarEscena(canvas: HTMLCanvasElement, monitor: HTMLButtonEleme
       detener();
       liberar(escena, renderer);
     },
+  };
+}
+
+export function montarEscenaPin(
+  canvas: HTMLCanvasElement,
+  pantallaInicial: PantallaPin,
+  alPintar: () => void,
+  alFallar: () => void,
+) {
+  const zona = canvas.parentElement!;
+  const pantalla = crearPantallaPin();
+  let sala: ReturnType<typeof prepararLitRoom>;
+  try {
+    sala = prepararLitRoom(canvas, pantalla.mapa);
+  } catch (error) {
+    pantalla.mapa.dispose();
+    throw error;
+  }
+  const { escena, camara, renderer, escritorio } = sala;
+  const mirada = new Vector3();
+  let cuadro = 0;
+  let listo = false;
+  let cerrado = false;
+  let temblor: number | undefined;
+  let vuelo: { inicio: number; alLlegar?: () => void } | undefined;
+
+  function pedirCuadro() {
+    if (!cuadro && !cerrado) cuadro = requestAnimationFrame(dibujar);
+  }
+
+  function dibujar(ahora: number) {
+    cuadro = 0;
+    try {
+      const avance = vuelo ? limitar((ahora - vuelo.inicio) / VUELO_PIN_MS, 0, 1) : 0;
+      const toma = recorridoPin(camara.aspect, avance);
+      const centro = MONITOR.centro;
+      camara.position.set(toma.x, toma.altura + (centro - toma.altura) * toma.progreso, toma.distancia);
+      mirada.set(0, toma.mirada + (centro - toma.mirada) * toma.progreso, 0);
+      camara.lookAt(mirada);
+      const paso = temblor === undefined ? 1 : limitar((ahora - temblor) / TEMBLOR_PIN_MS, 0, 1);
+      const desplazamiento = paso < 1 ? -0.007 * Math.sin(Math.PI * paso) : 0;
+      escritorio.cristal.position.x = desplazamiento;
+      escritorio.marcoMonitor.position.x = desplazamiento;
+      renderer.render(escena, camara);
+      if (!listo) {
+        listo = true;
+        alPintar();
+      }
+      if (avance === 1 && vuelo?.alLlegar) {
+        const llegar = vuelo.alLlegar;
+        vuelo.alLlegar = undefined;
+        llegar();
+      } else if (avance < 1 && (vuelo || paso < 1)) {
+        pedirCuadro();
+      }
+    } catch {
+      alFallar();
+    }
+  }
+
+  function redimensionar() {
+    if (cerrado) return;
+    const ancho = Math.max(1, zona.clientWidth);
+    const alto = Math.max(1, zona.clientHeight);
+    camara.aspect = ancho / alto;
+    const { fov, vertical } = recorridoPin(camara.aspect, 0);
+    camara.fov = fov;
+    camara.updateProjectionMatrix();
+    renderer.setSize(ancho, alto, false);
+    escritorio.ajustar(vertical);
+    pedirCuadro();
+  }
+
+  const observador = new ResizeObserver(() => {
+    try {
+      redimensionar();
+    } catch {
+      alFallar();
+    }
+  });
+  function desmontar() {
+    cerrado = true;
+    cancelAnimationFrame(cuadro);
+    observador.disconnect();
+    liberar(escena, renderer);
+  }
+  try {
+    observador.observe(zona);
+    pantalla.pintar(pantallaInicial);
+    redimensionar();
+  } catch (error) {
+    desmontar();
+    throw error;
+  }
+
+  return {
+    actualizar(datos: PantallaPin, sacudir: boolean) {
+      pantalla.pintar(datos);
+      if (sacudir) temblor = performance.now();
+      pedirCuadro();
+    },
+    entrar(alLlegar: () => void) {
+      temblor = undefined;
+      vuelo = { inicio: performance.now(), alLlegar };
+      pedirCuadro();
+    },
+    desmontar,
   };
 }

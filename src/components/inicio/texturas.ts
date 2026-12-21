@@ -17,6 +17,68 @@ export function textura(ctx: CanvasRenderingContext2D) {
   return mapa;
 }
 
+export type PantallaPin = {
+  cantidad: number;
+  error: string | null;
+  estado: "espera" | "verificando" | "entrando";
+};
+
+export function crearPantallaPin() {
+  const ctx = lienzo(1280, 720);
+  const mapa = textura(ctx);
+  ctx.scale(2, 2);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  function pintar({ cantidad, error, estado }: PantallaPin) {
+    ctx.fillStyle = "#101820";
+    ctx.fillRect(0, 0, 640, 360);
+    ctx.fillStyle = "#f6f1e9";
+    ctx.font = "600 60px system-ui";
+    ctx.fillText("Panel central", 320, 58);
+    ctx.font = "500 36px system-ui";
+    ctx.fillText("Ingresá tu PIN", 320, 119);
+
+    const puntos = cantidad === 6 ? 6 : 8;
+    for (let i = 0; i < puntos; i++) {
+      ctx.beginPath();
+      ctx.arc(320 + (i - (puntos - 1) / 2) * 52, 176, 11, 0, 2 * Math.PI);
+      if (i < cantidad) {
+        ctx.fillStyle = "#f0cd8c";
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = "#a8a9a7";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+    }
+    if (error) {
+      ctx.fillStyle = "#ffb7a5";
+      ctx.font = "500 34px system-ui";
+      let linea = "";
+      let y = 214;
+      for (const palabra of error.split(/\s+/)) {
+        const unida = linea ? linea + " " + palabra : palabra;
+        if (linea && ctx.measureText(unida).width > 582) {
+          ctx.fillText(linea, 320, y, 582);
+          y += 34;
+          linea = palabra;
+        } else {
+          linea = unida;
+        }
+      }
+      ctx.fillText(linea, 320, y, 582);
+    } else {
+      ctx.fillStyle = "#c6cbd1";
+      const leyenda = { espera: "6 u 8 números", verificando: "Verificando…", entrando: "Entrando…" };
+      ctx.fillText(leyenda[estado], 320, 241);
+    }
+    mapa.needsUpdate = true;
+  }
+
+  return { mapa, pintar };
+}
+
 // Auditoría ola 1 (20/12): Safari anterior a 18 ignora `ctx.filter` y no todos tienen `roundRect`. Sin desenfoque, las
 // sombras de contacto y la luz de pared quedaban como parches duros. Estas ayudas usan el filtro si está y, si no,
 // la sombra del lienzo (shadowBlur), que existe en todos: la forma se dibuja fuera del lienzo y solo cae su sombra.
