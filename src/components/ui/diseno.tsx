@@ -191,7 +191,7 @@ export function Cargando({ texto = "Cargando…" }: { texto?: string }) {
   );
 }
 
-/** Los hijos entran de a uno, una sola vez (solo opacidad y 10 px). */
+/** Los hijos entran de a uno, una sola vez (solo opacidad y 8 px). */
 export function Revelar({ children, className = "", como: Etiqueta = "div" }: { children: ReactNode; className?: string; como?: "div" | "ul" | "ol" | "section" }) {
   return <Etiqueta className={`d-revelar ${className}`}>{children}</Etiqueta>;
 }

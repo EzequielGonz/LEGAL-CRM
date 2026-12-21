@@ -1,5 +1,6 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useEffect, useState } from "react";
 
 /**
@@ -62,11 +63,11 @@ export function SelectorModo({ className }: { className?: string }) {
     <button
       type="button"
       onClick={cambiar}
-      className={className ?? "flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-xs font-medium"}
+      className={className ?? `${clasesBoton("fantasma")} w-full`}
       // 15/11: nombre fijo y estado en aria-pressed (antes el nombre cambiaba según el modo).
       aria-pressed={modo === "oscuro"}
     >
-      <span>Modo oscuro</span>
+      <span className="mr-auto">Modo oscuro</span>
       <span aria-hidden="true">{modo === "oscuro" ? "☀" : "☾"}</span>
     </button>
   );
