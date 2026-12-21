@@ -47,7 +47,8 @@ export function DialogoConfirmar({ opciones, alResolver }: DialogoConfirmarProps
   const [valor, setValor] = useState(campo?.valorInicial ?? "");
   const campoRef = useRef<HTMLInputElement | null>(null);
   const cancelarDialogo = useCallback(() => alResolver(null), [alResolver]);
-  const dialogoRef = useDialogo<HTMLDivElement>(true, cancelarDialogo);
+  // Si hay riesgo, el primer Enter tiene que cancelar. Con campo, empieza en el campo.
+  const dialogoRef = useDialogo<HTMLDivElement>(true, cancelarDialogo, { enfocarPrimero: peligro && !campo });
 
   // Con campo, el foco inicial va al campo (después del foco que pone useDialogo).
   useEffect(() => {
@@ -74,7 +75,7 @@ export function DialogoConfirmar({ opciones, alResolver }: DialogoConfirmarProps
     <div
       data-portal-dialogo=""
       data-tema={tema}
-      className="dialogo-velo fixed inset-0 z-[var(--z-dialogo)] flex items-center justify-center bg-slate-900/50 p-4"
+      className="dialogo-velo fixed inset-0 z-[var(--z-dialogo)] flex items-center justify-center p-4"
       style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
       onClick={cancelarDialogo}
     >
