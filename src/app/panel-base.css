@@ -1185,17 +1185,17 @@ main#contenido p {
 /* Diálogos (rediseño 17/10, bloque 1): aparición breve (200 ms) que no
    condiciona el uso; sin movimiento si la persona lo pidió. */
 .dialogo-velo {
-  animation: dialogo-velo-entra var(--mv-base) ease-out both;
+  animation: dialogo-velo-entra var(--mv-base) var(--mv-llega) backwards;
 }
 .dialogo-caja {
-  animation: dialogo-caja-entra 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: dialogo-caja-entra var(--mv-base) var(--mv-llega) backwards;
 }
 @keyframes dialogo-velo-entra {
   from { opacity: 0; }
   to { opacity: 1; }
 }
 @keyframes dialogo-caja-entra {
-  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  from { opacity: 0; transform: translateY(var(--mv-media)); }
   to { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2833,39 +2833,12 @@ html[data-modo="oscuro"] .cifra-premium,
 }
 .d-tarjeta--sin-relleno { padding: 0; gap: 0; }
 .d-tarjeta--sin-relleno > header { padding: var(--d-e4) var(--d-e5) var(--d-e3); border-bottom: 1px solid var(--d-linea); }
-/* Brillo del color del perfil en una esquina (como las tarjetas de marca de /cerebro). */
-.d-tarjeta--brillo::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: -45% -35% auto auto;
-  width: 220px;
-  height: 220px;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(var(--c-gold-500) / 0.9), transparent);
-  opacity: 0.16;
-  pointer-events: none;
-  transition: opacity var(--d-t-medio) ease;
-}
-html[data-modo="oscuro"] .d-tarjeta--brillo::before { opacity: 0.22; }
-/* Tarjeta destacada: borde del acento. */
-.d-tarjeta--acento { border-color: rgb(var(--c-gold-500) / 0.45); box-shadow: var(--d-sombra-1), var(--d-sombra-acento); }
+/* El relieve de las destacadas se define junto con la superficie en la sección 12. */
 /* Borde izquierdo de estado (lista de alertas de /cerebro). */
 .d-tarjeta[data-estado] { border-left: 3px solid rgb(var(--d-luz, var(--d-apagado))); }
 
 /* Tarjeta que abre algo: toda la superficie es el enlace. */
 a.d-tarjeta, .d-tarjeta--enlace { cursor: pointer; text-decoration: none; }
-@media (hover: hover) and (pointer: fine) {
-  a.d-tarjeta:hover, .d-tarjeta--enlace:hover {
-    border-color: rgb(var(--c-gold-500) / 0.55);
-    box-shadow: var(--d-sombra-2), var(--d-sombra-acento);
-  }
-  a.d-tarjeta:hover.d-tarjeta--brillo::before, .d-tarjeta--enlace:hover.d-tarjeta--brillo::before { opacity: 0.32; }
-}
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  a.d-tarjeta, .d-tarjeta--enlace { transition: transform var(--d-t-medio) var(--d-curva-suave), box-shadow var(--d-t-medio) ease, border-color var(--d-t-rapido) ease; }
-  a.d-tarjeta:hover, .d-tarjeta--enlace:hover { transform: translateY(-3px); }
-}
 
 /* ------------------------------------------------------------- estadística */
 .d-stat { display: grid; gap: 2px; align-content: start; min-width: 0; }
@@ -3011,9 +2984,9 @@ a.d-chip:hover { border-color: rgb(var(--c-gold-500) / 0.55); }
 @keyframes d-tecleo { 0%, 80%, 100% { opacity: 0.3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
 
 /* --------------------------------------------------- revelado escalonado */
-/* Los hijos de `.d-revelar` entran de a uno (solo opacidad y 10 px de recorrido). */
+/* Los hijos de `.d-revelar` entran de a uno (solo opacidad y 8 px de recorrido). */
 @media (prefers-reduced-motion: no-preference) {
-  .d-revelar > * { animation: d-entra var(--d-t-lento) var(--d-curva) both; }
+  .d-revelar > * { animation: d-entra var(--mv-base) var(--mv-llega) backwards; }
   .d-revelar > :nth-child(2) { animation-delay: calc(var(--d-escalon) * 1); }
   .d-revelar > :nth-child(3) { animation-delay: calc(var(--d-escalon) * 2); }
   .d-revelar > :nth-child(4) { animation-delay: calc(var(--d-escalon) * 3); }
@@ -3022,7 +2995,7 @@ a.d-chip:hover { border-color: rgb(var(--c-gold-500) / 0.55); }
   .d-revelar > :nth-child(7) { animation-delay: calc(var(--d-escalon) * 6); }
   .d-revelar > :nth-child(n + 8) { animation-delay: calc(var(--d-escalon) * 7); }
 }
-@keyframes d-entra { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes d-entra { from { opacity: 0; transform: translateY(var(--mv-media)); } to { opacity: 1; transform: none; } }
 
 /* ----------------------------------------------------------- encabezado de pantalla */
 .d-cabeza { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--d-e3) var(--d-e4); }
@@ -3521,20 +3494,20 @@ html[data-modo="oscuro"] .pin-kicker { color: rgb(var(--c-gold-600)); }
   font-size: 14px;
   color: var(--pm-texto-2);
 }
-/* Aparecer: opacidad y 8 px, 300 ms; el escalonado de 50 ms lo da `--pm-orden` (0 a 7) en el contenedor. */
+/* Aparecer: opacidad y 8 px. El orden de entrada lo da el contenedor. */
 .pm-aparece {
   /* `backwards` (no `both`): al terminar, el `transform` queda libre para el relieve y el hover. */
-  animation: pm-aparecer var(--pm-t-aparecer) var(--pm-ease-expo) backwards;
-  animation-delay: calc(var(--pm-orden, 0) * 50ms);
+  animation: pm-aparecer var(--mv-base) var(--mv-llega) backwards;
+  animation-delay: calc(var(--pm-orden, 0) * var(--mv-paso-fila));
 }
 @keyframes pm-aparecer {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
 }
 
-/* Vidrio (panel, Jarvis, modales): entra desde 8 px con fundido de 220 ms, una sola vez. */
+/* Vidrio (panel, Jarvis, modales): entra desde 8 px con fundido, una sola vez. */
 .pm-entra-vidrio {
-  animation: pm-aparecer 220ms var(--pm-ease-expo) backwards;
+  animation: pm-aparecer var(--mv-base) var(--mv-llega) backwards;
 }
 
 /* ------------------------------------------------------ escena y relieve 3D */
@@ -4503,9 +4476,9 @@ html:not([data-modo="oscuro"]) .cc .pm-anillo__pista { filter: none; }
   --mv-instantaneo: 100ms;  /* presión, color al pasar, check, foco (antes 120 ms) */
   --mv-rapido: 150ms;       /* elevación, salidas, cartelitos (antes 160 ms) */
   --mv-base: 200ms;         /* filas, pestañas, menús, avisos */
-  --mv-lento: 240ms;        /* entrada de tarjetas, diálogos, cajones */
+  --mv-lento: var(--mv-base); /* entrada de tarjetas, diálogos, cajones */
   --mv-escena: 300ms;       /* barras, anillos y cifras que se llenan con un dato; tope del dueño: 300 ms (12/12) */
-  --mv-fundido: 120ms;      /* lo único que queda con «reducir movimiento» */
+  --mv-fundido: var(--mv-instantaneo); /* lo único que queda con «reducir movimiento» */
   /* Curvas */
   --mv-llega: cubic-bezier(0.16, 1, 0.3, 1);      /* entrar: frena al llegar */
   --mv-suave: cubic-bezier(0.2, 0.8, 0.2, 1);     /* elevación y presión */
@@ -4589,21 +4562,6 @@ html:root {
     animation: m-pagina-entra 170ms var(--m-ease) backwards;
   }
 
-  /* ----------------------------------- elevación en tarjetas (al pasar) */
-  :is(a.d-tarjeta, .d-tarjeta--enlace, .tarjeta-luz, .card-lift, a.tarjeta-cifra, .tarjeta-perfil-tel) {
-    transition-property: border-color, box-shadow, translate, scale, background-color;
-    transition-duration: 220ms;
-    transition-timing-function: var(--m-ease);
-  }
-  .card-lift { box-shadow: var(--m-sombra-reposo); }
-}
-
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  :is(a.d-tarjeta, .d-tarjeta--enlace, .tarjeta-luz, .card-lift, a.tarjeta-cifra, .tarjeta-perfil-tel):hover {
-    translate: 0 -2px;
-  }
-  /* Sombra en capas solo donde la tarjeta no trae la suya. */
-  :is(.card-lift, a.tarjeta-cifra, .tarjeta-perfil-tel):hover { box-shadow: var(--m-sombra-alta); }
 }
 
 /* ----------------------------------------- presión (micro-interacción) */
@@ -4615,10 +4573,6 @@ html:root {
   }
   :is(.chip-filtro, .chip-estado, .pestana):active:not(:disabled) {
     scale: var(--mv-presion);
-    translate: 0 0;
-  }
-  :is(a.d-tarjeta, .d-tarjeta--enlace, .tarjeta-luz, .tarjeta-perfil-tel):active {
-    scale: var(--mv-presion-tarjeta);
     translate: 0 0;
   }
 }
@@ -4981,7 +4935,7 @@ html:not([data-modo="oscuro"]) .vv-cita { color: rgb(15 23 42 / 0.75); }
 
 @keyframes vv-crece { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: no-preference) {
-  .vv-celda { animation: vv-crece var(--mv-escena) var(--vv-resorte) backwards; animation-delay: calc(var(--vv-i, 0) * 50ms); }
+  .vv-celda { animation: vv-crece var(--mv-base) var(--mv-llega) backwards; animation-delay: min(var(--mv-base), calc(var(--vv-i, 0) * var(--mv-paso-fila))); }
 }
 
 /* Barras chicas de la semana (crecen desde abajo). */
@@ -5154,10 +5108,6 @@ html #menu-perfil .menu-item[aria-current="page"] svg { color: var(--e-oro-texto
 html[data-modo="oscuro"] :is(.pm-tarjeta, .d-tarjeta) {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 1px 2px rgb(0 0 0 / 0.35), 0 10px 24px -14px rgb(0 0 0 / 0.7), 0 30px 60px -40px rgb(0 0 0 / 0.8);
 }
-@media (hover: hover) {
-  html :is(a.d-tarjeta, .d-tarjeta--enlace, .pm-tarjeta:has(> a)) { transition: transform var(--mv-escena) var(--vv-resorte), box-shadow var(--mv-escena) var(--vv-suave); }
-  html :is(a.d-tarjeta, .d-tarjeta--enlace):hover { transform: translateY(-4px); }
-}
 
 /* ============================================ AVISOS (toasts) ======= */
 /* 19/12 · sin rebote (DUENO: «sin rebotes»): el aviso baja y frena; antes se pasaba 2 px y volvía. */
@@ -5174,7 +5124,7 @@ html[data-modo="oscuro"] :is(.pm-tarjeta, .d-tarjeta) {
 @media (prefers-reduced-motion: no-preference) {
   html .cc-hilo .justify-start > .cc-burbuja { animation: none; }
   html .cc-hilo .justify-end > .cc-burbuja { animation: none; }
-  html[data-primera] .cc-ficha { animation: vv-sube 170ms var(--vv-suave) backwards; }
+  html[data-primera] .cc-ficha { animation: vv-sube var(--mv-base) var(--mv-llega) backwards; }
 }
 html[data-modo="oscuro"] .cc-hilo .justify-end > .cc-burbuja:not(.cc-escribiendo) { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 8px 20px -12px rgb(var(--c-gold-500) / 0.7); }
 html[data-modo="oscuro"] .cc-hilo .justify-start > .cc-burbuja { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 8px 20px -14px rgb(0 0 0 / 0.8); }
@@ -5182,10 +5132,6 @@ html .cc-cabecera-chat { top: 0; z-index: 5;
 }
 html[data-modo="oscuro"] .cc-cabecera-chat { border-bottom-color: rgb(255 255 255 / 0.08) !important; box-shadow: 0 10px 24px -18px rgb(0 0 0 / 0.9); }
 html .cc-escribiendo i { background: rgb(var(--c-gold-400)) !important; opacity: 0.9; }
-@media (hover: hover) {
-  html .cc-ficha { transition: transform 280ms var(--vv-resorte), box-shadow 280ms var(--vv-suave); }
-  html .cc-ficha:hover { transform: translateY(-3px); }
-}
 /* Punto «en vivo» que late en las fichas que esperan. */
 html .cc-ficha__espera { position: relative; }
 
@@ -5323,19 +5269,11 @@ html .mas-grilla > .mas-tarjeta:nth-child(6n + 4) .mas-icono { background: var(-
 html .mas-grilla > .mas-tarjeta:nth-child(6n + 5) .mas-icono { background: var(--vv-lila) !important; color: var(--vv-tinta) !important; }
 html .mas-grilla > .mas-tarjeta:nth-child(6n + 6) .mas-icono { background: var(--vv-rosa-claro) !important; color: var(--vv-tinta) !important; }
 html .mas-icono { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), 0 8px 18px -10px rgb(0 0 0 / 0.8) !important; transition: transform var(--mv-escena) var(--vv-resorte); }
-html .mas-tarjeta { transition: transform 280ms var(--vv-resorte), box-shadow 280ms var(--vv-suave); }
-@media (hover: hover) {
-  html .mas-tarjeta:hover { transform: translateY(-3px); }
-  html .mas-tarjeta:hover .mas-icono { transform: scale(1.12) rotate(-8deg); }
-}
 @media (prefers-reduced-motion: no-preference) {
-  html .mas-grilla > .mas-tarjeta { animation: vv-crece var(--mv-escena) var(--vv-resorte) backwards; }
-  html .mas-grilla > .mas-tarjeta:nth-child(2) { animation-delay: 40ms; }
-  html .mas-grilla > .mas-tarjeta:nth-child(3) { animation-delay: 80ms; }
-  html .mas-grilla > .mas-tarjeta:nth-child(4) { animation-delay: 120ms; }
-  html .mas-grilla > .mas-tarjeta:nth-child(5) { animation-delay: 160ms; }
-  html .mas-grilla > .mas-tarjeta:nth-child(6) { animation-delay: 200ms; }
-  html .mas-grilla > .mas-tarjeta:nth-child(n + 7) { animation-delay: 240ms; }
+  html .mas-grilla > .mas-tarjeta { animation: vv-crece var(--mv-base) var(--mv-llega) backwards; }
+  html .mas-grilla > .mas-tarjeta:nth-child(2) { animation-delay: var(--mv-paso); }
+  html .mas-grilla > .mas-tarjeta:nth-child(3) { animation-delay: calc(2 * var(--mv-paso)); }
+  html .mas-grilla > .mas-tarjeta:nth-child(n + 4) { animation-delay: calc(3 * var(--mv-paso)); }
 }
 @media (prefers-reduced-motion: reduce) { html .mas-tarjeta, html .mas-icono { animation: none !important; transition: none !important; } }
 .vv-perfil-banda .vv-mesh__texto { justify-content: flex-start; }
@@ -5834,22 +5772,22 @@ html[data-modo="oscuro"] [data-tema] {
   place-items: center;
   flex: none;
   border-radius: 50%;
-  color: var(--e-oro);
-  background: transparent;
+  color: var(--e-aro-fuerte);
+  background: var(--e-superficie-2);
+  box-shadow: inset 0 2px 4px var(--e-borde), var(--e-sombra);
 }
 .md-medallon svg { position: absolute; inset: 0; overflow: visible; }
 .md-medallon__pista { stroke: currentColor; opacity: 0.2; }
 .md-medallon__arco {
   stroke: currentColor;
-  filter: drop-shadow(0 0 6px rgb(var(--c-gold-500) / 0.35));
-  animation: md-arco var(--mv-escena) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: md-arco var(--mv-escena) var(--mv-llega) backwards;
 }
-@keyframes md-arco { from { stroke-dashoffset: var(--md-largo); } }
+@keyframes md-arco { from { opacity: 0; } }
 .md-medallon__valor {
   position: relative;
   max-width: 78%;
   font-family: var(--d-f-titulo);
-  font-size: 1.375rem;
+  font-size: var(--t-lg);
   font-weight: 600;
   letter-spacing: -0.03em;
   line-height: 1;
@@ -5953,13 +5891,12 @@ html[data-modo="oscuro"] [data-tema] {
 .hy-cifra { grid-template-rows: auto 1fr auto; }
 .hy-cifra__valor { align-self: end; }
 @media (prefers-reduced-motion: no-preference) {
-  .hy-cifra__ver svg { transition: transform 180ms var(--e-curva); }
-  .hy-cifra:is(:hover, :focus-visible) .hy-cifra__ver svg { transform: translateX(3px); }
+  a.hy-cifra .hy-cifra__ver svg { transition: transform var(--mv-rapido) var(--e-curva); }
+  a.hy-cifra:is(:hover, :focus-visible) .hy-cifra__ver svg { transform: translateX(4px); }
 }
 .hy-cifra-caja > .hy-cifra__ayuda { position: absolute; top: 10px; right: 10px; }
 @media (hover: hover) and (pointer: fine) {
-  .hy-cifra:hover { border-color: var(--e-aro-fuerte); transform: translateY(-1px); }
-  .hy-cifra:hover .hy-cifra__ver { text-decoration: underline; text-underline-offset: 3px; }
+  a.hy-cifra:hover .hy-cifra__ver { text-decoration: underline; text-underline-offset: 3px; }
 }
 
 /* Hoy · «Para decidir»: anillo fino dorado y sombra suave; cada fila, quién + qué hacer + botón. */
@@ -6000,7 +5937,7 @@ html[data-modo="claro"] li.perfil-pc { border-color: var(--e-aro); }
 
 /* Panel operativo. El acento de la marca queda en su insignia. El oro de las
    acciones y el contraste de las superficies no dependen del perfil activo. */
-html[data-modo] .dialogo-velo,
+html[data-modo] :is(.dialogo-velo, .modo-telefono),
 html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina) {
   --t-cifra: 2rem;
   --e-fondo: #e4edf3;
@@ -6030,12 +5967,14 @@ html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina) {
   --d-acento-texto: var(--e-oro-texto);
   --c-slate-400: 83 97 110;
   --c-slate-500: 69 84 96;
+}
+html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina, .dialogo-velo) {
   isolation: isolate;
   background: var(--e-fondo);
   color: var(--e-texto);
   font-variant-numeric: tabular-nums;
 }
-html[data-modo="oscuro"] .dialogo-velo,
+html[data-modo="oscuro"] :is(.dialogo-velo, .modo-telefono),
 html[data-modo="oscuro"] :is(.marco-panel, .sala-perfil, .cl-pagina) {
   --e-fondo: #0d1016;
   --e-superficie: #171b22;
@@ -6088,6 +6027,18 @@ html[data-modo="oscuro"] :is(.marco-panel, .sala-perfil, .cl-pagina) {
   --e-sombra: 0 6px 16px -8px rgb(22 32 46 / 0.22);
 }
 
+/* Los perfiles anidados conservan el dorado y el contraste de los controles.
+   El acento del rubro sigue disponible en su logo y sus insignias. */
+html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina, .modo-telefono, .dialogo-velo) [data-tema] {
+  --e-oro: inherit;
+  --e-oro-texto: inherit;
+  --e-tinta-oro: inherit;
+  --e-oro-suave: inherit;
+  --e-aro-fuerte: inherit;
+  --e-aro: inherit;
+  --e-sombra: inherit;
+}
+
 /* Una sola capa fija. La bruma son trazos difusos sobre azul grisáceo.
    En la noche los puntos miden de 1 a 1,6 px y nunca pasan del 22 % de blanco. */
 :is(.marco-panel, .sala-perfil, .cl-pagina)::before {
@@ -6127,13 +6078,135 @@ html .marco-panel :is(.pm-tarjeta__titulo, .cc-ring__titulo, .hy-semana-fila__ti
   font-weight: 600;
   line-height: 1.444;
 }
-html .marco-panel :is(.pm-tarjeta, .d-tarjeta, .hy-cifra, .cc-ficha, .grupo-ajustes, .vv-celda, .kpi-hoy) {
+/* Las tarjetas informativas quedan quietas. El aro interior de la destacada
+   se conserva cuando cambia la sombra exterior. */
+html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina, .modo-telefono) :is(
+  .pm-tarjeta, .d-tarjeta, .tarjeta-luz, .card-lift, .hy-cifra, .cc-ficha, .grupo-ajustes,
+  .vv-celda, .kpi-hoy, .lab-tarjeta, .dd-tarjeta, .mas-tarjeta, .rs-card, .jv-tarjeta,
+  .tarjeta-resumen, .ag-tarjeta
+) {
+  --aro-tarjeta: inset 0 1px color-mix(in srgb, var(--e-texto) 4%, transparent);
+  min-width: 0;
   background: var(--e-superficie);
   border: 1px solid var(--e-borde);
-  border-radius: 12px;
-  box-shadow: var(--e-sombra);
+  border-radius: var(--e-radio-tarjeta);
+  box-shadow: var(--aro-tarjeta), var(--e-sombra);
   color: var(--e-texto);
+  -webkit-backdrop-filter: none;
   backdrop-filter: none;
+  transform: none;
+  transition: none;
+}
+html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina, .modo-telefono) :is(
+  .pm-tarjeta--relieve, .d-tarjeta--acento, .d-tarjeta--brillo, .mas-tarjeta[data-activa="1"]
+) {
+  --e-aro: color-mix(in srgb, var(--e-aro-fuerte) 64%, var(--e-borde));
+  --aro-tarjeta: inset 0 0 0 3px var(--e-superficie), inset 0 0 0 4px var(--e-aro),
+                 inset 0 6px 12px -8px var(--e-aro);
+  border-color: var(--e-aro);
+}
+html[data-modo] .marco-panel .dd-tarjeta--frena { border-inline-start: 3px solid var(--e-error); }
+html[data-modo] .marco-panel :is(.dd-tarjeta--revisar, .tarjeta-resumen.border-amber-400) { border-inline-start: 3px solid var(--e-aviso); }
+html[data-modo] .marco-panel .dd-tarjeta--propuesta { border-inline-start: 3px solid var(--e-info); }
+html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina, .modo-telefono) .pm-tarjeta--relieve::before,
+html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina, .modo-telefono) .pm-tarjeta--relieve::after { content: none; }
+html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina, .modo-telefono) .d-tarjeta[data-estado] {
+  border-inline-start: 3px solid rgb(var(--d-luz, var(--d-apagado)));
+}
+html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina, .modo-telefono) .d-tarjeta:not(.d-tarjeta--sin-relleno) {
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina, .modo-telefono) .tarjeta-cifra { gap: 4px; }
+html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina, .modo-telefono) .tarjeta-cifra-etiqueta { font-size: var(--t-sm); font-weight: 500; color: var(--e-texto-2); }
+html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina, .modo-telefono) .tarjeta-cifra-valor { margin: 0; font-size: var(--t-cifra); line-height: 1.125; color: var(--e-texto); }
+html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina, .modo-telefono) .tarjeta-cifra-ir { color: var(--e-oro-texto); }
+html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina, .modo-telefono) .tarjeta-cifra:is(:hover, :focus-visible) .tarjeta-cifra-ir { text-decoration: underline; }
+
+/* Las bases tienen además un control para archivar. El enlace del título
+   cubre el fondo y el botón queda por encima, como acción independiente. */
+.marco-panel :is(li.card-lift, .mas-tarjeta) { position: relative; isolation: isolate; }
+.marco-panel li.card-lift > div > h3 > a::after,
+.marco-panel .mas-tarjeta > a:only-child::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--e-radio-tarjeta);
+}
+.marco-panel li.card-lift button { position: relative; z-index: 1; }
+.marco-panel .cc-ficha__fila a::after { z-index: 1; border-radius: var(--e-radio-tarjeta); }
+.marco-panel .cc-ficha__pie { z-index: auto; }
+.marco-panel .cc-ficha__pie a { position: relative; z-index: 2; }
+.marco-panel li.card-lift:has(h3 > a:focus-visible),
+.marco-panel .mas-tarjeta:has(> a:only-child:focus-visible),
+.marco-panel .cc-ficha:has(.cc-ficha__fila a:focus-visible) {
+  outline: 2px solid var(--e-foco);
+  outline-offset: 2px;
+}
+html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina, .modo-telefono) :is(
+  a.d-tarjeta, a.pm-tarjeta, a.tarjeta-luz, a.card-lift, a.hy-cifra, a.kpi-hoy, a.tarjeta-resumen,
+  .card-lift:has(> div > h3 > a), .cc-ficha:has(.cc-ficha__fila a), .mas-tarjeta:has(> a:only-child)
+) {
+  transition: var(--tarjeta-transicion, none);
+}
+@media (hover: hover) and (pointer: fine) {
+  html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina, .modo-telefono) :is(
+    a.d-tarjeta, a.pm-tarjeta, a.tarjeta-luz, a.card-lift, a.hy-cifra, a.kpi-hoy, a.tarjeta-resumen,
+    .card-lift:has(> div > h3 > a), .cc-ficha:has(.cc-ficha__fila a), .mas-tarjeta:has(> a:only-child)
+  ):hover:not([aria-disabled="true"], :has(button:hover, .cc-ficha__pie a:hover)) {
+    border-color: var(--e-control);
+    box-shadow: var(--aro-tarjeta), var(--e-sombra-alta);
+    transform: var(--tarjeta-elevar, none);
+    transition-timing-function: var(--e-curva);
+  }
+}
+html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina, .modo-telefono) :is(
+  a.d-tarjeta, a.pm-tarjeta, a.tarjeta-luz, a.card-lift, a.hy-cifra, a.kpi-hoy, a.tarjeta-resumen,
+  .card-lift:has(> div > h3 > a), .cc-ficha:has(.cc-ficha__fila a), .mas-tarjeta:has(> a:only-child)
+):active:not([aria-disabled="true"], :has(button:active, .cc-ficha__pie a:active)) {
+  transform: var(--tarjeta-presionar, none);
+  transition-duration: var(--mv-instantaneo);
+  transition-timing-function: var(--e-curva);
+  box-shadow: var(--aro-tarjeta), var(--e-sombra);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina, .modo-telefono) {
+    --tarjeta-transicion: transform var(--mv-rapido) var(--mv-se-va);
+    --tarjeta-elevar: translateY(-2px);
+    --tarjeta-presionar: translateY(1px);
+  }
+}
+
+/* La palabra identifica el estado incluso si no distinguís el color. */
+.d-insignia {
+  --tono: var(--e-texto-3);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--e-borde);
+  border-radius: 999px;
+  background: var(--e-superficie-2);
+  color: var(--e-texto);
+  font-size: var(--t-xs);
+  line-height: 1.333;
+  font-weight: 500;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.d-insignia[data-tono="ok"] { --tono: var(--e-ok); }
+.d-insignia[data-tono="aviso"] { --tono: var(--e-aviso); }
+.d-insignia[data-tono="error"] { --tono: var(--e-error); }
+.d-insignia[data-tono="info"] { --tono: var(--e-info); }
+.d-insignia[data-tono="oro"] { --tono: var(--e-oro-texto); }
+.d-insignia__punto {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tono);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tono) 16%, transparent);
 }
 html[data-modo="claro"] .marco-panel .vv-celda { --c-gold-400: 128 91 21; }
 html .marco-panel .hy-cifras {
@@ -6159,18 +6232,12 @@ html .marco-panel :is(.encabezado-panel, .barra-inferior, .barra-movil, .pestana
   backdrop-filter: none;
   box-shadow: none;
 }
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  html .marco-panel :is(a.hy-cifra, a.d-tarjeta, a.kpi-hoy, .cc-ficha) {
-    transition: transform 180ms var(--e-curva), border-color var(--mv-rapido) ease;
-  }
-  html .marco-panel :is(a.hy-cifra, a.d-tarjeta, a.kpi-hoy, .cc-ficha):hover {
-    transform: perspective(900px) translateY(-2px) rotateX(1.5deg);
-    border-color: var(--e-control);
-  }
-}
 
 /* Acciones de la guía §4. Cada variante define sus colores una vez, también
    para los formularios viejos y los diálogos que se montan en body. */
+html[data-modo] .dialogo-velo {
+  background: color-mix(in srgb, var(--e-tinta-oro) 56%, transparent);
+}
 html[data-modo] :is(.marco-panel, .cl-pagina, .sala-perfil, .modo-telefono, .dialogo-velo) :is(
   .pm-boton, .btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm, .lab-boton, .lab-boton-sec,
   .lab-boton-peligro, .rp-boton, .dd-boton, .rs-btn, .cl-boton, .jv-boton, .tr-btn
@@ -6392,7 +6459,7 @@ html[data-modo] :is(.marco-panel, .cl-pagina, .sala-perfil, .modo-telefono, .dia
 .hy-pagina .hy-franja[data-estado="mal"] { --estado: var(--e-error); }
 .hy-pagina :is(.hy-franja[data-estado="aviso"], .hy-piden) { --estado: var(--e-aviso); }
 .hy-piden .hy-piden__cifra { background: none; color: var(--e-aviso); min-width: 0; padding: 0; font-size: 18px; line-height: 26px; font-weight: 600; }
-html .marco-panel #hoy-decidir .pm-tarjeta { border: 1px solid var(--e-aro); border-radius: 12px; padding: 24px; box-shadow: var(--e-sombra); }
+html .marco-panel #hoy-decidir .pm-tarjeta { border-color: var(--e-aro-fuerte); padding: 24px; box-shadow: var(--aro-tarjeta), var(--e-sombra); }
 #hoy-decidir-t { display: inline-flex; align-items: center; gap: 8px; font-size: 18px; line-height: 26px; }
 #hoy-decidir-t::before { content: ""; width: 4px; height: 16px; background: var(--e-aro-fuerte); border-radius: 2px; }
 #hoy-decidir .hy-bloque { margin-block-start: 12px; }
@@ -6427,10 +6494,6 @@ html .marco-panel .hy-cifra-caja .hy-cifra { padding: 16px; gap: 8px; grid-templ
 @media (prefers-reduced-motion: no-preference) {
   html .marco-panel .hy-pagina .hy-piden,
   html .marco-panel .hy-pagina .hy-resolver__cuerpo { animation: ola2-arriba var(--mv-base) var(--mv-llega) backwards; }
-}
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  html .marco-panel .hy-cifra-caja .hy-cifra { transition: transform var(--mv-rapido) var(--mv-se-va); }
-  html .marco-panel .hy-cifra-caja .hy-cifra:hover { transform: translateY(-2px); box-shadow: var(--e-sombra-alta); transition-timing-function: var(--mv-llega); }
 }
 @keyframes ola2-arriba { from { opacity: 0; transform: translateY(4px); } }
 @keyframes ola2-fundido { from { opacity: 0; } }
