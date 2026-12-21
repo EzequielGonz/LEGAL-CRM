@@ -1,5 +1,6 @@
 import clsx from "clsx";
 import type { Area, ConversationStatus } from "@/lib/supabase/database.types";
+import { clasesInsignia, tonoDeEstadoConversacion } from "@/lib/diseno/insignias";
 
 // "area" ahora tiene 5 valores posibles (civil/penal de Jurídico, más un
 // valor 1:1 por cada rubro nuevo) — antes este badge asumía que solo
@@ -71,29 +72,13 @@ export const STATUS_LABEL: Record<ConversationStatus, string> = {
   requiere_atencion_humana: "Requiere atención humana",
 };
 
-const STATUS_COLOR: Record<ConversationStatus, string> = {
-  nuevo: "bg-slate-100 text-slate-700",
-  en_conversacion: "bg-blue-100 text-blue-700",
-  esperando_respuesta_prospecto: "bg-amber-100 text-amber-700",
-  calificando: "bg-indigo-100 text-indigo-700",
-  calificado: "bg-teal-100 text-teal-700",
-  no_califica: "bg-slate-200 text-slate-600",
-  agendado: "bg-gold-100 text-gold-800 ring-1 ring-gold-500/30",
-  cerrado_ganado: "bg-green-100 text-green-700",
-  cerrado_perdido: "bg-red-100 text-red-700",
-  requiere_atencion_humana: "bg-orange-100 text-orange-700",
-};
-
+// Ola 3 (21/12): sin pasteles. Pastilla de superficie, borde fino y un punto del color del estado
+// (`.d-insignia` en la sección 12 de panel-base.css); el tono sale de `src/lib/diseno/insignias.ts`.
 export function StatusBadge({ status }: { status: ConversationStatus }) {
   return (
-    <span
-      className={clsx(
-        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ring-black/5",
-        STATUS_COLOR[status]
-      )}
-    >
-      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current opacity-70" />
-      {STATUS_LABEL[status]}
+    <span {...clasesInsignia(tonoDeEstadoConversacion(status))}>
+      <span aria-hidden="true" className="d-insignia__punto" />
+      {STATUS_LABEL[status] ?? status}
     </span>
   );
 }
@@ -111,7 +96,7 @@ const SOURCE_LABEL: Record<string, string> = {
 
 export function SourceBadge({ source }: { source: string }) {
   return (
-    <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+    <span {...clasesInsignia("neutro")}>
       {SOURCE_LABEL[source] ?? source}
     </span>
   );

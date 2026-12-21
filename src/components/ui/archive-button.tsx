@@ -65,17 +65,19 @@ export function ArchiveButton({
     }
   }
 
-  const base =
-    "rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-500 hover:border-gold-300 hover:bg-slate-50 hover:text-slate-800 disabled:opacity-50";
+  // Ola 3 (21/12): la familia de botones de la guía (§4). «Archivar» es una acción de peligro con
+  // confirmación; «Recuperar», secundaria. Mientras trabaja, aria-busy pone el giro.
+  const base = clasesBoton("peligro", "sm");
+  const baseRecuperar = clasesBoton("secundario", "sm");
 
   if (archived) {
     return (
       <span className="flex flex-col items-end gap-1">
-        <button type="button" onClick={run} disabled={busy} className={base} title={`Recuperar ${kind}`}>
+        <button type="button" onClick={run} disabled={busy} aria-busy={busy || undefined} className={baseRecuperar} title={`Recuperar ${kind}`}>
           {busy ? "Recuperando..." : "Recuperar"}
         </button>
         {error && (
-          <span role="alert" className="text-xs text-red-700">
+          <span role="alert" className="text-xs text-[var(--e-error,rgb(185_28_28))]">
             {error}
           </span>
         )}
@@ -105,7 +107,7 @@ export function ArchiveButton({
     <span
       role="group"
       aria-label={`Confirmar archivo de «${name}»`}
-      className="flex max-w-xs flex-col items-end gap-1 rounded-lg border border-slate-200 bg-slate-50 p-2 text-right"
+      className="flex max-w-xs flex-col items-end gap-2 rounded-lg border border-[var(--e-borde,rgb(226_232_240))] bg-[var(--e-superficie-2,rgb(248_250_252))] p-2 text-right [box-shadow:var(--e-sombra-alta,none)]"
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -117,7 +119,7 @@ export function ArchiveButton({
         }
       }}
     >
-      <span className="text-xs leading-snug text-slate-600">
+      <span className="text-xs leading-4 text-[var(--e-texto-2,rgb(71_85_105))]">
         ¿Archivar {kind === "base" ? "la base" : "la campaña"} «{name}»? No se borra nada
         {kind === "campaña" ? "; si está en curso queda pausada y al recuperarla sigue pausada." : "; se puede recuperar cuando quieras."}
       </span>
@@ -138,7 +140,7 @@ export function ArchiveButton({
         </button>
       </span>
       {error && (
-        <span role="alert" className="text-xs text-red-700">
+        <span role="alert" className="text-xs text-[var(--e-error,rgb(185_28_28))]">
           {error}
         </span>
       )}
