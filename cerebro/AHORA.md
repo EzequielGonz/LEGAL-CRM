@@ -162,6 +162,6 @@ Qué sigue, en este orden: 1) pantalla única de Claude; 2) funciones perdidas (
 ## 21/12 21:30 UTC · pedido del dueño: «el panel sigue igual» + universo del cerebro flojo
 - Corriendo en la nube (flujo `wf_2c263816-308`): 3 copias aisladas con revisor adversarial cada una → ramas `claude/ola3-universo`, `claude/ola3-botones-tarjetas`, `claude/ola3-hoy-funcional` (sin push hasta revisarlas).
 - Corriendo en la PC del dueño: 4 auditorías OpenCode (GLM, solo lectura) → `C:\Users\kevin\opencode-informes\ola3-{universo,botones,oficina,funcional}.md`.
-- Codex del PIN en Lit Room: consigna lista en `C:\Users\kevin\wt-pin-litroom\.codex-tarea.md`; lanzamiento pendiente del permiso del dueño.
+- Codex del PIN en Lit Room: **lanzado 21:45 UTC con el OK del dueño** (Sol 6.2, `wt-pin-litroom`, log `wt-pin-litroom.log`, deja `codex-pin-litroom.bundle` e informe).
 - Al terminar: Claude integra las ramas en `claude/laughing-gates-d39826`, controles completos, push; producción solo con el OK del dueño.
 - 21:40 UTC: **el dueño autorizó subir todo a producción** («subi todo a produccion»). Se publica apenas las 3 ramas pasen revisión y controles: respaldo `respaldo/main-…`, push a main, Vercel READY y 15 min de errores. El PIN en Lit Room entra cuando Codex lo termine (sigue esperando permiso de lanzamiento).
