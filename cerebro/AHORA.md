@@ -164,3 +164,4 @@ Qué sigue, en este orden: 1) pantalla única de Claude; 2) funciones perdidas (
 - Corriendo en la PC del dueño: 4 auditorías OpenCode (GLM, solo lectura) → `C:\Users\kevin\opencode-informes\ola3-{universo,botones,oficina,funcional}.md`.
 - Codex del PIN en Lit Room: consigna lista en `C:\Users\kevin\wt-pin-litroom\.codex-tarea.md`; lanzamiento pendiente del permiso del dueño.
 - Al terminar: Claude integra las ramas en `claude/laughing-gates-d39826`, controles completos, push; producción solo con el OK del dueño.
+- 21:40 UTC: **el dueño autorizó subir todo a producción** («subi todo a produccion»). Se publica apenas las 3 ramas pasen revisión y controles: respaldo `respaldo/main-…`, push a main, Vercel READY y 15 min de errores. El PIN en Lit Room entra cuando Codex lo termine (sigue esperando permiso de lanzamiento).
