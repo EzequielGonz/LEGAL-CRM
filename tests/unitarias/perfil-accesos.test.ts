@@ -15,7 +15,13 @@ test("captados y avisos apuntan a las listas que existen", () => {
   assert.equal(listaCaptados("agencia_0km"), "/contactos/captados?perfil=agencia_0km");
   assert.equal(hrefDeCifra("agencia_0km", "captados"), listaCaptados("agencia_0km"));
   assert.equal(hrefDeAviso("agencia_0km", "sin_derivar"), "/conversaciones?perfil=agencia_0km&grupo=captados");
-  assert.equal(hrefDeAviso("agencia_0km", "esperan"), "/conversaciones?perfil=agencia_0km&grupo=piden");
+  for (const slug of ["juridico", "coberturas_medicas", "agencia_0km", "marketing"] as const) {
+    const url = new URL(hrefDeAviso(slug, "esperan"), "https://panel.test");
+    assert.equal(url.pathname, "/hoy/responder");
+    assert.equal(url.searchParams.get("perfil"), slug);
+    assert.equal(url.searchParams.get("volver"), "/perfiles");
+    assert.equal(url.searchParams.has("grupo"), false);
+  }
   // /contactos no lee `grupo`: citas va a la Agenda y derivados, a la etapa de Contactos.
   assert.equal(hrefDeCifra("agencia_0km", "citas"), "/panel/agencia_0km/agenda");
   assert.equal(hrefDeCifra("juridico", "citas"), "/agenda?perfil=juridico");

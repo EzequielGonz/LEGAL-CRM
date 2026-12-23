@@ -73,7 +73,7 @@ test("decisiones: los retenidos sin perfil se ven solo en Jurídico (definición
   assert.equal(detectados.length, 1);
   assert.equal(detectados[0].perfil, "juridico");
   assert.equal(detectados[0].clave, "firma_meta_app_sin_perfil");
-  assert.match(detectados[0].titulo, /^Una línea sin perfil/);
+  assert.match(detectados[0].titulo, /^Sin perfil asignado/);
   assert.equal(detectados[0].href, "/incidencias?vista=retenidos&perfil=juridico");
   assert.equal(decisionesDelPerfil(detectados, "juridico").length, 1);
   for (const otro of ["coberturas_medicas", "agencia_0km", "marketing"] as const) assert.equal(decisionesDelPerfil(detectados, otro).length, 0, otro);

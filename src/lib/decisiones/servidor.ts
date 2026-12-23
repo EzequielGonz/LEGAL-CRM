@@ -2,8 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { estadoCredito, leerMarcaCredito } from "@/lib/ia/credito";
 import { hayClaveClaude } from "@/lib/claude/cliente";
 import { resumenPresupuestoClaude } from "@/lib/presupuesto/servidor";
-import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
-import { AREA_TO_RUBRO_ID, RUBRO_IDS, envPrefixForArea } from "@/lib/rubros";
+import { AREA_TO_RUBRO_ID, RUBRO_IDS } from "@/lib/rubros";
 import {
   DIAS_PAGOS_META,
   armarColumna,
@@ -39,18 +38,6 @@ async function seguro<T>(f: () => Promise<T>): Promise<T | null> {
   }
 }
 
-/** Número de teléfono de cada línea oficial → perfil (de las variables de Vercel; solo el id del número). */
-function perfilPorNumero(): Map<string, SlugDecision> {
-  const m = new Map<string, SlugDecision>();
-  for (const [slug, areas] of Object.entries(AREAS_DE_PERFIL) as [SlugDecision, string[]][]) {
-    for (const area of areas) {
-      const id = process.env[`${envPrefixForArea(area)}_PHONE_NUMBER_ID`]?.trim();
-      if (id) m.set(id, slug);
-    }
-  }
-  return m;
-}
-
 /** Junta todo lo que miran los detectores. Nunca lanza. */
 export async function leerDatosDecisiones(opciones: { codigoAnterior: boolean }, ahora: Date = new Date()): Promise<DatosDecisiones> {
   const s = createAdminClient() as any;
@@ -58,9 +45,8 @@ export async function leerDatosDecisiones(opciones: { codigoAnterior: boolean },
 
   const [firmasInvalidas, gemini, claude, wasender, amenazas, pagosMeta] = await Promise.all([
     seguro(async () => {
-      // Auditoría ola 1: mismo criterio que la definición única de retenidos (definiciones/retenidos.ts): sin revisar y
-      // sin tope de horas (la cifra coincide con la lista del enlace), y el perfil sale de `rubro_id` (0637). Si la fila
-      // no lo tiene, se prueba con el número de la línea; lo que queda sin perfil va aparte (solo se ve en Jurídico).
+      // Misma clasificación que Incidencias. Un número declarado en un
+      // evento sin firma válida no acredita que pertenezca a ese negocio.
       const consulta = (columnas: string) =>
         s
           .from("webhook_quarantine")
@@ -69,14 +55,13 @@ export async function leerDatosDecisiones(opciones: { codigoAnterior: boolean },
           .is("reviewed_at", null)
           .order("received_at", { ascending: false })
           .limit(1000);
-      let r = await consulta("account_id, received_at, rubro_id");
+      let r = await consulta("received_at, rubro_id");
       // Sin la migración 0637, la columna rubro_id no existe: se lee sin ella.
-      if (r.error && (r.error.code === "42703" || /rubro_id/i.test(String(r.error.message ?? "")))) r = await consulta("account_id, received_at");
+      if (r.error && (r.error.code === "42703" || /rubro_id/i.test(String(r.error.message ?? "")))) r = await consulta("received_at");
       if (r.error) throw new Error(r.error.message);
-      const numeros = perfilPorNumero();
       const out: Partial<Record<PerfilDecision, { cantidad: number; ultima: string | null }>> = {};
-      for (const f of (r.data ?? []) as { account_id: string | null; received_at: string | null; rubro_id?: string | null }[]) {
-        const perfil: PerfilDecision = (f.rubro_id && SLUG_POR_RUBRO[f.rubro_id]) || (f.account_id && numeros.get(f.account_id)) || "general";
+      for (const f of (r.data ?? []) as { received_at: string | null; rubro_id?: string | null }[]) {
+        const perfil: PerfilDecision = (f.rubro_id && SLUG_POR_RUBRO[f.rubro_id]) || "general";
         const prev = out[perfil];
         out[perfil] = { cantidad: (prev?.cantidad ?? 0) + 1, ultima: prev?.ultima ?? f.received_at };
       }

@@ -62,10 +62,10 @@ export function resumenRetenidosDelPerfil(rows: RetenidoMinimo[], slug: SlugPerf
 export function avisoDeRetenidos(slug: SlugPerfil, c: { cantidad: number; porFalla: number }): { titulo: string; detalle: string; href: string } | null {
   if (!c.cantidad || c.cantidad <= 0) return null;
   const uno = c.cantidad === 1;
-  const titulo = `${c.cantidad.toLocaleString("es-AR")} ${uno ? "mensaje retenido sin revisar" : "mensajes retenidos sin revisar"}`;
+  const titulo = `${c.cantidad.toLocaleString("es-AR")} ${uno ? "evento retenido sin revisar" : "eventos retenidos sin revisar"}`;
   const porQue =
     c.porFalla > 0
       ? `${c.porFalla === c.cantidad ? (uno ? "Llegó por WhatsApp y no se pudo procesar" : "Llegaron por WhatsApp y no se pudieron procesar") : `${c.porFalla.toLocaleString("es-AR")} no se pudieron procesar`} (por ejemplo, cuando el bot se quedó sin crédito): ${uno ? "esa persona puede estar esperando" : "esas personas pueden estar esperando"} una respuesta.`
-      : `${uno ? "Llegó por WhatsApp y no se pudo procesar" : "Llegaron por WhatsApp y no se pudieron procesar"} con seguridad.`;
+      : "Puede incluir estados de entrega y avisos de cuenta. Revisá el tipo de evento antes de actuar.";
   return { titulo, detalle: `${porQue} Revisalos y decidí qué hacer con cada uno: no se reprocesa solo.`, href: `/incidencias?perfil=${slug}&vista=retenidos` };
 }

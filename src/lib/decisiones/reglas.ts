@@ -145,7 +145,7 @@ export function detectarDecisiones(d: DatosDecisiones): AsuntoDetectado[] {
     // Auditoría ola 1: los retenidos sin perfil siguen la definición única (definiciones/retenidos.ts): se ven solo en
     // Jurídico, rotulados «sin perfil», y no en los cuatro perfiles (antes iban a «general»).
     const sinPerfil = perfil === "general";
-    const nombre = sinPerfil ? "Una línea sin perfil" : NOMBRE_PERFIL[perfil];
+    const nombre = sinPerfil ? "Sin perfil asignado" : NOMBRE_PERFIL[perfil];
     const faltaPropia = propia && !d.secretos?.marketingApp;
     out.push({
       perfil: sinPerfil ? "juridico" : perfil,
@@ -154,13 +154,13 @@ export function detectarDecisiones(d: DatosDecisiones): AsuntoDetectado[] {
       gravedad: "frena",
       titulo: faltaPropia
         ? `${nombre}: falta la clave de su app de Meta`
-        : `${nombre}: Meta firma con una clave que el panel no tiene`,
-      detalle: `${cantidad(f.cantidad, "mensaje entrante quedó retenido", "mensajes entrantes quedaron retenidos")} por firma inválida: el bot no los ve ni los contesta.`,
+        : `${nombre}: eventos de Meta con firma no válida`,
+      detalle: `${cantidad(f.cantidad, "evento pendiente", "eventos pendientes")} por firma inválida. Puede incluir estados de entrega y avisos de cuenta. No equivale a clientes sin respuesta.`,
       donde: propia
         ? `Cargá la clave secreta de la app de Marketing en Vercel como ${variable}. No la pegues acá.`
         : `Si la línea es de otra app de Meta, sumá su clave secreta en Vercel en ${variable} (separadas por coma). No la pegues acá.`,
       href: `/incidencias?vista=retenidos&perfil=${sinPerfil ? "juridico" : perfil}`,
-      si: "Ya la cargué",
+      si: "Ya lo revisé",
       no: "Lo veo después",
       // Auditoría ola 1: con el día del último retenido, un retenido nuevo otro día vuelve a mostrar la alarma.
       firma: `${variable}:${dia(f.ultima ?? null)}`,

@@ -98,6 +98,11 @@ export async function quarantineWebhook(input: {
       reason: input.reason,
       bytes: bytesDelCuerpo(input.payload),
     });
+    // Si el evento verificado no quedó ni en el chat ni en revisión, el
+    // callback debe permitir que WhatsApp lo intente otra vez.
+    if (input.source === "whatsapp" && !esSinFirma(input.reason)) {
+      throw new Error("No se pudo conservar el evento verificado de WhatsApp");
+    }
   }
 }
 

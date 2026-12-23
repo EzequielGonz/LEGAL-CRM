@@ -5,6 +5,9 @@ import { createClient } from "@/lib/supabase/server";
 import { INCIDENCE_LABEL, QUARANTINE_REASON_LABEL, summarizeQuarantine } from "@/lib/revision";
 import { filtroRetenidosDelPerfil, rotuloPerfilDeRetenido } from "@/lib/definiciones/retenidos";
 import { DETENTION_LABEL, type DetentionMotive } from "@/lib/detention";
+import { chatGuardado, idDeEntrada, type EntradaGuardada } from "@/lib/webhooks/chats-retenidos";
+import { enlaceConversacion } from "@/lib/cartera";
+import { conVolver } from "@/lib/navegacion";
 import { ReviewAction } from "@/components/revision/review-action";
 import { AVISO_SIN_FIRMA, CONFIRMAR_SIN_FIRMA, esSinFirma } from "@/lib/webhooks/reprocesar";
 import { Pager, pageFromParam } from "@/components/ui/pager";
@@ -61,7 +64,7 @@ export default async function RevisionPage(
   const tabs: { key: Tab; label: string; count: number | null }[] = [
     { key: "incidencias", label: "Incidencias abiertas", count: openIncidences },
     { key: "detenciones", label: "Detenciones vigentes", count: activeDetentions },
-    { key: "retenidos", label: "Mensajes retenidos", count: pendingQuarantine },
+    { key: "retenidos", label: "Eventos retenidos", count: pendingQuarantine },
     { key: "adjuntos", label: "Archivos sin guardar", count: unsavedAttachments },
   ];
 
@@ -374,11 +377,28 @@ async function Retenidos({ searchParams, page, slug }: { searchParams: { estado?
   let query = supabase
     .from("webhook_quarantine")
     .select("id, received_at, source, reason, account_id, payload, detail, reviewed_at, reviewed_action, note, rubro_id", { count: "exact" })
+    // En Jurídico, los eventos de la línea van antes de los avisos sin perfil.
+    .order("rubro_id", { ascending: true, nullsFirst: false })
     .order("received_at", { ascending: false })
+    .order("id", { ascending: false })
     .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
   query = pendientes ? query.is("reviewed_at", null) : query.not("reviewed_at", "is", null);
   query = filtrarRetenidos(query as any, slug) as any;
-  const { data: rows, count } = await query;
+  const { data: rows, count, error } = await query;
+  if (error) return <p role="alert">No se pudieron leer los retenidos. Volvé a intentar.</p>;
+
+  // Una sola consulta para la página. Abrir un chat nunca reproduce el evento.
+  const ids = (rows ?? []).map((fila) => idDeEntrada(fila, slug)).filter((id): id is string => !!id);
+  let entradas: EntradaGuardada[] = [];
+  let sinComprobar = false;
+  if (ids.length) {
+    const guardados = await supabase.from("messages")
+      .select("external_message_id, conversation_id, linea:metadata->>phone_number_id, conversations!inner(area)")
+      .eq("direction", "entrante").is("duplicate_of", null).in("external_message_id", ids);
+    sinComprobar = !!guardados.error;
+    entradas = (guardados.data ?? []) as unknown as EntradaGuardada[];
+  }
+  const volver = `/incidencias?perfil=${slug}&vista=retenidos&pagina=${page}`;
 
   return (
     <div>
@@ -391,18 +411,20 @@ async function Retenidos({ searchParams, page, slug }: { searchParams: { estado?
         </Link>
       </div>
       <p className="mb-3 text-xs text-slate-500">
-        Eventos de Meta que no se procesaron solos: sin firma válida, de una línea sin perfil o con un error al guardarse.
-        Reprocesar los pasa por el circuito normal (la pausa general y las detenciones siguen aplicando).
+        Incluye mensajes, estados de entrega y avisos de cuenta. Si el mensaje ya está guardado, abrí el chat para revisar la última respuesta.
+        Reprocesar puede activar el bot.
       </p>
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <ul className="divide-y divide-slate-100">
           {(rows ?? []).map((q: any) => {
             const s = summarizeQuarantine(q.source, q.payload);
+            const chat = chatGuardado(q, slug, entradas);
+            const revisar = sinComprobar && !!idDeEntrada(q, slug);
             return (
               <li key={q.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-slate-900">
-                    {QUARANTINE_REASON_LABEL[q.reason] ?? q.reason}
+                    {chat ? "Mensaje guardado · revisar respuesta" : revisar ? "No se pudo comprobar el chat" : q.reason === "error_procesamiento" ? "Error de procesamiento" : QUARANTINE_REASON_LABEL[q.reason] ?? q.reason}
                     <span className="ml-2 text-xs font-normal uppercase text-slate-400">{q.source}</span>
                   </p>
                   <p title={`${s.remitente ? `${s.remitente}: ` : ""}${s.texto ?? "(sin texto)"}`} className="mt-0.5 truncate text-sm text-slate-600">
@@ -421,7 +443,11 @@ async function Retenidos({ searchParams, page, slug }: { searchParams: { estado?
                 </div>
                 {!q.reviewed_at && (
                   <div className="flex shrink-0 flex-wrap gap-2 sm:max-w-xs">
-                    {esSinFirma(q.reason) ? (
+                    {chat ? (
+                      <Link prefetch={false} className="btn-gold-sm" href={conVolver(enlaceConversacion(slug, chat), volver)}>Abrir chat</Link>
+                    ) : revisar ? (
+                      <span role="alert" className="text-sm">Volvé a cargar antes de reprocesar.</span>
+                    ) : esSinFirma(q.reason) ? (
                       // 11/12 (auditoría B, C6): sin firma de Meta, reprocesar pide escribir «SIN FIRMA».
                       <ReviewAction endpoint={`/api/revision/retenidos/${q.id}`} extra={{ accion: "reprocesar" }} label="Reprocesar" tone="danger" confirmWord={CONFIRMAR_SIN_FIRMA} />
                     ) : (
@@ -433,7 +459,7 @@ async function Retenidos({ searchParams, page, slug }: { searchParams: { estado?
               </li>
             );
           })}
-          {(rows ?? []).length === 0 && <li className="px-4 py-8 text-center text-sm text-slate-400">No hay mensajes {pendientes ? "pendientes" : "revisados"}.</li>}
+          {(rows ?? []).length === 0 && <li className="px-4 py-8 text-center text-sm text-slate-400">No hay eventos {pendientes ? "pendientes" : "revisados"}.</li>}
         </ul>
         <Pager basePath="/incidencias" params={{ perfil: slug, vista: "retenidos", estado: searchParams.estado }} page={page} pageSize={PAGE_SIZE} total={count ?? 0} unit="eventos" />
       </div>

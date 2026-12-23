@@ -52,6 +52,7 @@ export async function POST(request: Request) {
     await processWhatsAppPayload(payload);
   } catch (err) {
     console.error("Error procesando webhook de WhatsApp:", err);
+    return NextResponse.json({ ok: false }, { status: 503 });
   }
   return NextResponse.json({ ok: true });
 }

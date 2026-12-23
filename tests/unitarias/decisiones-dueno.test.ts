@@ -61,14 +61,14 @@ test("decisiones: firmas inválidas de Marketing con app propia sin clave → WH
   assert.equal(a.perfil, "marketing");
   assert.match(a.titulo, /falta la clave de su app/);
   assert.match(a.donde ?? "", /WHATSAPP_MARKETING_APP_SECRET/);
-  assert.match(a.detalle, /4 mensajes entrantes quedaron retenidos/);
+  assert.match(a.detalle, /4 eventos pendientes/);
 });
 
 test("decisiones: firmas inválidas de otra línea → META_APP_SECRETS en su perfil", () => {
   const [a] = detectarDecisiones(datos({ firmasInvalidas: { coberturas_medicas: { cantidad: 1 } } }));
   assert.equal(a.perfil, "coberturas_medicas");
   assert.match(a.donde ?? "", /META_APP_SECRETS/);
-  assert.match(a.detalle, /^1 mensaje entrante quedó retenido/);
+  assert.match(a.detalle, /^1 evento pendiente/);
 });
 
 test("decisiones: Gemini sin saldo → general; la firma es el episodio (no cambia con cada 402)", () => {

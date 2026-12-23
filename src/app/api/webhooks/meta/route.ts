@@ -49,6 +49,9 @@ export async function POST(request: Request) {
     await processMetaPayload(payload);
   } catch (err) {
     console.error("Error procesando webhook de Meta:", err);
+    if (payload?.object === "whatsapp_business_account") {
+      return NextResponse.json({ ok: false }, { status: 503 });
+    }
   }
   return NextResponse.json({ ok: true });
 }

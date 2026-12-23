@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { anotar, exigir } from "@/lib/base/resultado";
 import { findOrCreateContact, findOrCreateConversation } from "@/lib/contacts";
 import { runAgentTurn } from "@/lib/ai-agent/agent";
+import { leerAntesDeGuardar, turnoTrasGuardar } from "@/lib/webhooks/recepcion";
 import { onMarketingInbound } from "@/lib/marketing/leads";
 import { entregarPresupuestoPendiente } from "@/lib/marketing/presupuestos";
 import { getAutomationPause } from "@/lib/automation-pause";
@@ -84,25 +85,27 @@ export async function handleInboundMessage({
   // 1) Deduplicación: Meta puede reenviar el mismo mensaje. Si ya está, no
   //    se repite nada (ni el guardado, ni los cambios de estado, ni la IA).
   if (externalMessageId) {
-    const { data: existing } = await supabase
+    const { data: existing, error: errorDuplicado } = await leerAntesDeGuardar(() => supabase
       .from("messages")
       .select("id, conversation_id")
       .eq("external_message_id", externalMessageId)
       .is("duplicate_of", null)
       .limit(1)
-      .maybeSingle();
+      .maybeSingle(), channelType);
+    if (errorDuplicado && channelType === "whatsapp") throw new Error("No se pudo verificar si el mensaje ya estaba guardado");
     if (existing) {
       return { status: "duplicado", messageId: existing.id, conversationId: existing.conversation_id };
     }
   }
 
-  const { data: channel } = await supabase
+  const { data: channel, error: errorCanal } = await leerAntesDeGuardar(() => supabase
     .from("channels")
     .select("*")
     .eq("area", area)
     .eq("type", channelType)
-    .single();
+    .single(), channelType);
 
+  if (errorCanal && channelType === "whatsapp") throw new Error("No se pudo consultar el canal de WhatsApp");
   if (!channel) throw new Error(`No existe el canal ${channelType} para el área ${area}`);
 
   const source: SourceType =
@@ -533,7 +536,9 @@ async function afterInboundSaved({
     return result;
   }
 
-  await runAgentTurn(conversation.id);
+  // Un turno vacío ya se registró en el agente. El rescate controla el
+  // reintento y la derivación humana, sin volver a procesar el entrante.
+  await turnoTrasGuardar(channelType, () => runAgentTurn(conversation.id));
   return result;
 }
 

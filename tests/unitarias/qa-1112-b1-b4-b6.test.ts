@@ -147,12 +147,12 @@ test("B6: sin retenidos no hay aviso", () => {
 
 test("B6: con retenidos hay aviso con la cantidad y el enlace a donde se revisan", () => {
   const a = avisoDeRetenidos("juridico", { cantidad: 6, porFalla: 6 })!;
-  assert.match(a.titulo, /6 mensajes retenidos sin revisar/);
+  assert.match(a.titulo, /6 eventos retenidos sin revisar/);
   assert.match(a.detalle, /no se pudieron procesar/);
   assert.match(a.detalle, /no se reprocesa solo/i);
   assert.equal(a.href, "/incidencias?perfil=juridico&vista=retenidos");
   const uno = avisoDeRetenidos("coberturas_medicas", { cantidad: 1, porFalla: 0 })!;
-  assert.match(uno.titulo, /^1 mensaje retenido sin revisar/);
+  assert.match(uno.titulo, /^1 evento retenido sin revisar/);
   assert.equal(uno.href, "/incidencias?perfil=coberturas_medicas&vista=retenidos");
 });
 

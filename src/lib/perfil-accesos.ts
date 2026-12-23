@@ -6,6 +6,7 @@
  */
 import type { SlugPerfil } from "@/lib/marca";
 import { enlaceDePerfil } from "@/lib/perfil-ruta";
+import { enlaceEsperan } from "@/lib/cifras";
 
 export type ClaveCifraSemana = "escribieron" | "captados" | "citas" | "derivados";
 export type ClaveAvisoTarjeta = "sin_derivar" | "esperan";
@@ -33,7 +34,9 @@ export function listaCaptados(slug: SlugPerfil): string {
 
 /** Lista donde se resuelve cada aviso accionable de la tarjeta («sin derivar», «esperan respuesta»). */
 export function hrefDeAviso(slug: SlugPerfil, clave: ClaveAvisoTarjeta): string {
-  return `/conversaciones?perfil=${slug}&grupo=${clave === "sin_derivar" ? "captados" : "piden"}`;
+  // El grupo «piden» solo incluye a quienes pidieron una persona.
+  if (clave === "esperan") return enlaceEsperan(slug, "/perfiles");
+  return `/conversaciones?perfil=${slug}&grupo=captados`;
 }
 
 /** Nombre accesible de un acceso repetido en cada tarjeta: el texto visible va primero, después el perfil. */
