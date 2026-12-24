@@ -1,9 +1,18 @@
 ---
 description: Una línea por frente con el estado verificado y qué sigue. Se carga entera al abrir cada sesión. Se actualiza al cerrar cada tarea y en cada lectura del negocio (más de 24 h).
-actualizado: 2026-12-20
+actualizado: 2026-12-24
 ---
 
 # Ahora: cada frente
+
+**24/12 20:40 AR — sesión nueva, a la par con Codex y OpenCode (orden 35). Nada publicado.**
+- **Etapas del plan de Codex: en pausa** hasta que el dueño dé el inicio. Codex recuperó el contexto y sus 9 modelos responden; su cupo semanal vuelve el 26/12 23:38 AR (hasta entonces cada uso gasta créditos: no lanzarlo sin OK).
+- **Contraste del plan con el código:** hecho, `cerebro/contraste-plan-codex-2026-12-24.md`.
+- **Laboratorio aislado:** `tests/laboratorio/` (base local, datos inventados, salidas bloqueadas). Se levanta con `levantar.sh base|api|compilar|panel` y se recorre con `recorrer.cjs`. Las 18 pantallas abren en PC y celular.
+- **Arreglos chicos:** en la rama `claude/epic-mendel-0i3lia`, por lotes con revisor. Sin publicar.
+- **OpenCode en la PC:** barrido de 633 tareas en `opencode-informes\claude-2412\`; el cupo gratis se agotó a las 37 y el corredor sigue solo cuando se libera.
+- **Atención, envíos automáticos:** el motor lanza campañas y recontactos solo, todos los días a las 9:00, en los rubros con permiso prendido (los 4 desde el 19/12). El dueño dijo «sigue» el 20/12 y «yo me encargo de las campañas» el 24/12: **falta que diga cuál vale**. No tocar el interruptor sin su respuesta.
+- **PC:** todo se movió a `C:\Users\kevin\PROYECTO COMPLETO CRM`; la copia a D quedó cortada (faltan wt-opencode, wt-pin-litroom, wt-recepcion-2312, wt-universo y casi todo wt-ola2-visual). No borrar nada de C. Las copias de trabajo de Git apuntan a las rutas viejas.
 
 **21/12 00:10 UTC — pedidos nuevos del dueño y traspaso d.** Ola 3 con recursos de la referencia Office Designer (sin editor de muebles): agentes con plan de trabajo real y más funciones en Oficina y Edificio. Entrada: la escena Lit Room **es la pantalla del PIN** (se escribe en el monitor; no PIN plano y después animación). Plan detallado en `cerebro/plan-ola3-2026-12-21.md`; retomar con `cerebro/traspaso-sesion-2026-12-21-d.md`.
 
