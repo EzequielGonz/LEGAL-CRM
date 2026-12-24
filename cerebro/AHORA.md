@@ -192,3 +192,4 @@ Qué sigue, en este orden: 1) pantalla única de Claude; 2) funciones perdidas (
 ## 24/12 22:55 UTC · se sigue en otro chat
 - El dueño rechazó el diseño publicado el 21/12: genérico, sin textura, animación, vida ni gráficos. **El rediseño está sin empezar.**
 - Todo lo necesario para seguir: `cerebro/traspaso-sesion-2026-12-24.md`.
+- Redes **frenadas** por orden del dueño: tarea diaria apagada (`trig_019iarLojNacHU75En3DM4Qf`) y 0 publicaciones programadas en Metricool en las 4 marcas.

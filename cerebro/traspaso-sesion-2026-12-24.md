@@ -63,5 +63,5 @@ La autorización «subi todo a produccion» cubrió la ola 3 ya publicada.
 - Ramas remotas ya integradas: `codex/ola3-pin-litroom`, `codex/ola3-universo`, `codex/ola3-botones`. Trabajo parcial: `claude/ola3-universo`, `claude/ola3-botones-tarjetas`.
 - PC: copias `wt-pin-litroom`, `wt-universo`, `wt-botones` y 4 informes de OpenCode sin leer en `C:\Users\kevin\opencode-informes\ola3-*.md`.
 - La PC no estaba conectada a esta sesión al cerrar.
-- Tarea «Redes: contenido diario»: la corrida del 24/12 falló por límite de uso. Su propio texto dice que se apaga después del 23/12, pero sigue encendida porque no llegó a correr.
+- Tarea «Redes: contenido diario»: **apagada el 24/12 por orden del dueño** («frena las redes»). Metricool: 0 publicaciones programadas en las 4 marcas hasta el 31/03/2027.
 - Tarea «Oficina · procesar tareas»: la última corrida (21/12) está frenada esperando un permiso o respuesta del dueño en su sesión.
