@@ -165,3 +165,32 @@ Qué sigue, en este orden: 1) pantalla única de Claude; 2) funciones perdidas (
 - Codex del PIN en Lit Room: **lanzado 21:45 UTC con el OK del dueño** (Sol 6.2, `wt-pin-litroom`, log `wt-pin-litroom.log`, deja `codex-pin-litroom.bundle` e informe).
 - Al terminar: Claude integra las ramas en `claude/laughing-gates-d39826`, controles completos, push; producción solo con el OK del dueño.
 - 21:40 UTC: **el dueño autorizó subir todo a producción** («subi todo a produccion»). Se publica apenas las 3 ramas pasen revisión y controles: respaldo `respaldo/main-…`, push a main, Vercel READY y 15 min de errores. El PIN en Lit Room entra cuando Codex lo termine (sigue esperando permiso de lanzamiento).
+
+## 21/12 00:20 UTC · publicación parcial y relevo a Codex
+- **Hoy funcional en producción**: main `c00a62b` (respaldo `respaldo/main-20261221-0017`). Enlace «Ver solo un grupo», cerrar descartes con cerradas y fallidas por separado, errores con «Reintentar», avisos accesibles, Esc. Revisión adversarial aplicada (Esc dentro de campos, regiones vivas sin display:contents). 2472/2472 pruebas, tipos, lint, build. Vercel `dpl_BTZRzb4DBVzPgKeszQuD9HPnXHeY` construyendo al cierre de esta nota.
+- **Universo y botones**: los agentes de Claude se cortaron por **límite de uso**. Lo hecho quedó en ramas remotas `claude/ola3-universo` (lógica pura con pruebas, sin conectar a la vista) y `claude/ola3-botones-tarjetas` (WIP). Siguen en la PC con **Codex Astra** (`wt-universo`, `wt-botones`; consignas en `.codex-tarea.md` y `C:\Users\kevin\ola3-comun.md`; bundles `codex-universo.bundle` y `codex-botones.bundle`).
+- Codex Sol 6.2 sigue con el PIN en Lit Room (`wt-pin-litroom`).
+- Falta: revisar los 3 bundles de Codex, integrarlos y publicarlos (el dueño ya autorizó producción).
+- Revisión de Hoy, observación pendiente (baja): hoy-bento repite «Lo demás sí se leyó» cuando fallan dos lecturas.
+
+## 21/12 00:45 UTC · control programado
+- Producción **READY**: `dpl_BTZRzb4DBVzPgKeszQuD9HPnXHeY` (main `c00a62b`), **0 errores de servidor** en 30 min.
+- **Codex también llegó a su límite de uso** (se renueva «Dec 21st 12:50 AM», hora de la PC = 03:50 UTC). No se compra nada. Avance que quedó en la PC (commits locales, sin bundle):
+  - `wt-pin-litroom`: varios commits (último `718a21c` «Admití redondeo al verificar el recorrido»).
+  - `wt-botones`: `c207755` «Unificá los botones, la carga y el foco del panel y las confirmaciones».
+  - `wt-universo`: sin commits nuevos (sigue en `d93401f`).
+- Retoma programada después de las 03:50 UTC: relanzar las 3 tareas de Codex desde donde quedaron, revisar los bundles, integrar y publicar (autorizado por el dueño).
+- 04:02 UTC: Codex relanzado en las 3 copias (`codex-ola3-retomar.cmd`); arrancaron bien, sin error de límite. Control programado 05:00 UTC.
+
+## 21/12 05:35 UTC · ola 3 visual publicada
+- **En producción: main `ed130cf`**, Vercel `dpl_5kMPsApWfGHzAHi4Avp8znj6WbcF` **READY**, 0 errores de servidor. Respaldos: `respaldo/main-20261221-0524` y `respaldo/main-20261221-0529b`.
+- Entró (Codex, revisado por Claude): **PIN dentro de Lit Room** (`/login`: la escena es la pantalla del PIN, input real accesible, formulario plano sin WebGL o con reducir movimiento; la escena salió de `/perfiles`, archivada), **Universo del Cerebro** (red 3D conectada al buscador, vuelo de cámara, lista de vecinos), **botones, tarjetas e insignias unificados** (jerarquía, carga, foco, confirmaciones de riesgo enfocan Cancelar).
+- Controles: 2493/2493 pruebas, tipos, lint, build. Revisión propia: sin archivos borrados, sin PIN guardado, mismo endpoint y validación. Los #hex nuevos están solo en el dibujo del canvas (texturas) y en el módulo de la escena del PIN.
+- Otra sesión había subido `admin/reprocesar-retenidos` sin catalogar (rompía una prueba): quedó en `FUERA_DEL_CATALOGO` con su motivo.
+- No probado: en el navegador con el PIN real (lo ve el dueño).
+
+## 24/12 22:55 UTC · se sigue en otro chat
+- El dueño rechazó el diseño publicado el 21/12: genérico, sin textura, animación, vida ni gráficos. **El rediseño está sin empezar.**
+- Todo lo necesario para seguir: `cerebro/traspaso-sesion-2026-12-24.md`.
+- Redes **frenadas** por orden del dueño: tarea diaria apagada (`trig_019iarLojNacHU75En3DM4Qf`) y 0 publicaciones programadas en Metricool en las 4 marcas.
+- Interruptor de publicación del panel: estaba activo solo en el rubro `44444444…` (Instagram y Facebook); quedó en pausa (`content_policies.calendario_pausado=true`, `habilitada` sin tocar). Para volver: `calendario_pausado=false` en esos dos canales.
