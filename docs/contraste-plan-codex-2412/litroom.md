@@ -39,10 +39,7 @@ El selector Panel / Empresa autónoma se perdió en el ingreso: vive en `inicio-
 
 ## LIT-6 · falso
 
-- **Plan:** Después del PIN nunca se reenvía a un destino externo indicado por el enlace.
-- **Evidencia:** safeNextPath (src/lib/acceso/pin.ts:404-409) solo rechaza lo que no empieza con '/', y '//', '/api' y '/login'. Deja pasar '/\\sitio' y '/<tab>/sitio'. Comprobé con new URL() en Node que ambos resuelven a https://sitio/. La ruta lo devuelve (api/acceso/ingresar/route.ts:102) y el cliente hace window.location.assign (ingreso-pin.tsx:79). La prueba actual (acceso-y-webhooks.test.ts:62-63) no cubre esos casos. src/ es igual a producción.
-- **Qué hacer:** En safeNextPath, rechazar barras invertidas y caracteres de control, resolver contra un origen ficticio y exigir el mismo origen; sumar los casos a la prueba. (tamaño chico, riesgo alto, toca permisos)
-- **Refutador:** se sostiene. Confirmado. src/lib/acceso/pin.ts:404-409 no filtra barra invertida ni caracteres de control. Repetí la prueba con new URL() en Node: '/\\ej.invalid', '/<tab>/ej.invalid' y '/<salto>/ej.invalid' resuelven a https://ej.invalid/. No hay otra guardia: login/page.tsx:31 pasa `next` crudo, route.ts:102 lo devuelve e ingreso-pin.tsx:79 lo asigna. Solo se dispara con un PIN correcto. Dos correcciones a la acción. 1) Tiene que devolver el texto original y no la ruta normalizada: '/.//ej.invalid' pasa la prueba de mismo origen, pero su pathname es '//ej.invalid', que reabre el agujero. 2) El proyecto ya rechaza la barra invertida en destinoSeguro (src/lib/perfil-ruta.ts:145-149) y volverSeguro (src/lib/navegacion.ts:11-13), pero ninguna filtra tabulación ni salto de línea: no sirve copiarlas tal cual. Además no está fuera del plan: la p. 13 dice «Nunca reenviar a un destino externo indicado por el enlace».
+Falla de seguridad del ingreso. Arreglada en la rama con su prueba; el detalle no se escribe acá mientras el repositorio sea público.
 
 ## LIT-7 · confirmado
 
@@ -74,7 +71,7 @@ El selector Panel / Empresa autónoma se perdió en el ingreso: vive en `inicio-
 
 ## Fuera del plan
 
-- Redirección abierta después del PIN: src/lib/acceso/pin.ts:404-409 acepta `next` como '/\\sitio' o '/<tab>/sitio', que el navegador resuelve como sitio externo; llega por api/acceso/ingresar/route.ts:102 y se navega en src/components/acceso/ingreso-pin.tsx:79. Un enlace /login?next=/%5Csitio puede llevar a una pantalla falsa que vuelva a pedir el PIN (detalle en LIT-6).
+- Falla de seguridad del ingreso. Arreglada en la rama con su prueba; el detalle no se escribe acá mientras el repositorio sea público.
 
 ## Lo que sumó el refutador
 

@@ -18,7 +18,7 @@ Solo lectura. El plan está en `cerebro/plan-codex-2026-12-23.md`; el detalle de
 - FALSO: que hoy las campañas las maneje solo el dueño. Con el rubro prendido el código arma y lanza solo (campanas-servidor.ts:249-264). Falta comprobar en la base qué rubros están prendidos.
 - FALSO: que apagar la Empresa frene los envíos. No frena campañas, bot ni redes.
 - INCOMPLETO: que la Oficina esté frenada solo por el gasto de USD 120,16. También figuraba apagada; confirmar en la base.
-- FALSO: que hoy nunca se reenvíe a un destino externo después del PIN. Se puede (LIT-6).
+- Falla de seguridad del ingreso. Arreglada en la rama con su prueba; el detalle no se escribe acá mientras el repositorio sea público.
 - FALSO: que «N cambios de código» esté en /perfiles y se vea mal por cz-card. Está en /oficina y la causa es propuesta-codigo.tsx:16-19.
 - A CORREGIR: el recorte a 960 caracteres existe, pero hoy no se alcanza desde la pantalla. El corte que sí daña es el de 600 en recorrido.ts:291-292.
 - A CORREGIR: Jarvis sí puede proponer lanzar campañas y cambiar límites, con confirmación; la lista de herramientas vedadas está vacía (seguridad.ts:12).
@@ -137,7 +137,7 @@ Solo lectura. El plan está en `cerebro/plan-codex-2026-12-23.md`; el detalle de
 
 ## Arreglos chicos (lotes)
 
-- **L1 Ingreso (va primero: incluye una falla de seguridad)**: LIT-6 (Después del PIN se puede terminar en un sitio externo.); LIT-4 (En el formulario plano el foco no vuelve al campo después de un PIN equivocado.); LIT-7/8 («Ingresar» e «Ingresando…» desbordan el botón en pantallas táctiles.)
+- **L1 Ingreso (va primero: incluye una falla de seguridad)**: LIT-6 (falla de seguridad del ingreso); LIT-4 (En el formulario plano el foco no vuelve al campo después de un PIN equivocado.); LIT-7/8 («Ingresar» e «Ingresando…» desbordan el botón en pantallas táctiles.)
 - **L2 Hoy, estado verdadero**: HOY-A (Dice «Todo en orden. La línea y las campañas andan bien» sin haber comprobado Salud o la línea, o con una campaña en rojo.); HOY-B (Una falla de lectura se muestra como «Ninguna campaña activa» o «Sin línea de WhatsApp».); HOY-C (Un cero falso de captados de más de 24 h baja la urgencia de «Derivar».); HOY-10 («Lo demás de la pantalla sí se leyó» se repite y puede ser falso.); HOY-11 (Los enlaces de grupo quedan escondidos en «Ver más».)
 - **L3 Perfiles, datos honestos**: VEL-8 (Una lectura fallida se ve como cero, «Todo al día» o «Todavía no hay bases cargadas».); VEL-2 (Los pedidos de actualización se encimen y una respuesta vieja puede pisar a una nueva.); RUBROS (Si la respuesta trae la lista de perfiles vacía desaparecen las cuatro tarjetas.); ESQ (No se puede entrar a un perfil hasta que terminan de cargar las cifras.); INI-5/INI-4 (Las cifras de «Esta semana» abren listas de toda la historia.); VP-6 (Insignias desparejas en la tarjeta.); VP-DIALOGO (En modo oscuro el velo de «Editar perfil» aclara el fondo.)
 - **L4 Estilos base y acento**: HOY-1 (Círculos «?» enormes en Hoy.); IDEN-10 (El color propio del perfil se vuelve ilegible en modo oscuro (contrastes informados: 3,94, 2,23 y 3,22 a 1).)

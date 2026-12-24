@@ -12,6 +12,7 @@ actualizado: 2026-12-24
 - **Arreglos chicos:** en la rama `claude/epic-mendel-0i3lia`, por lotes con revisor. Sin publicar.
 - **OpenCode en la PC:** barrido de 633 tareas en `opencode-informes\claude-2412\`; el cupo gratis se agotó a las 37 y el corredor sigue solo cuando se libera.
 - **Atención, envíos automáticos:** el motor lanza campañas y recontactos solo, todos los días a las 9:00, en los rubros con permiso prendido (los 4 desde el 19/12). El dueño dijo «sigue» el 20/12 y «yo me encargo de las campañas» el 24/12: **falta que diga cuál vale**. No tocar el interruptor sin su respuesta.
+- **El repositorio de GitHub es PÚBLICO** (comprobado sin sesión, 24/12). Se buscaron claves en los archivos y en el historial disponible: ninguna real. Quedan a la vista la estrategia, las órdenes y las auditorías. Pasarlo a privado lo decide el dueño.
 - **PC:** todo se movió a `C:\Users\kevin\PROYECTO COMPLETO CRM`; la copia a D quedó cortada (faltan wt-opencode, wt-pin-litroom, wt-recepcion-2312, wt-universo y casi todo wt-ola2-visual). No borrar nada de C. Las copias de trabajo de Git apuntan a las rutas viejas.
 
 **21/12 00:10 UTC — pedidos nuevos del dueño y traspaso d.** Ola 3 con recursos de la referencia Office Designer (sin editor de muebles): agentes con plan de trabajo real y más funciones en Oficina y Edificio. Entrada: la escena Lit Room **es la pantalla del PIN** (se escribe en el monitor; no PIN plano y después animación). Plan detallado en `cerebro/plan-ola3-2026-12-21.md`; retomar con `cerebro/traspaso-sesion-2026-12-21-d.md`.
