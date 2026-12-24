@@ -188,3 +188,7 @@ Qué sigue, en este orden: 1) pantalla única de Claude; 2) funciones perdidas (
 - Controles: 2493/2493 pruebas, tipos, lint, build. Revisión propia: sin archivos borrados, sin PIN guardado, mismo endpoint y validación. Los #hex nuevos están solo en el dibujo del canvas (texturas) y en el módulo de la escena del PIN.
 - Otra sesión había subido `admin/reprocesar-retenidos` sin catalogar (rompía una prueba): quedó en `FUERA_DEL_CATALOGO` con su motivo.
 - No probado: en el navegador con el PIN real (lo ve el dueño).
+
+## 24/12 22:55 UTC · se sigue en otro chat
+- El dueño rechazó el diseño publicado el 21/12: genérico, sin textura, animación, vida ni gráficos. **El rediseño está sin empezar.**
+- Todo lo necesario para seguir: `cerebro/traspaso-sesion-2026-12-24.md`.
