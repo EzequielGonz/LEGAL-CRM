@@ -193,3 +193,4 @@ Qué sigue, en este orden: 1) pantalla única de Claude; 2) funciones perdidas (
 - El dueño rechazó el diseño publicado el 21/12: genérico, sin textura, animación, vida ni gráficos. **El rediseño está sin empezar.**
 - Todo lo necesario para seguir: `cerebro/traspaso-sesion-2026-12-24.md`.
 - Redes **frenadas** por orden del dueño: tarea diaria apagada (`trig_019iarLojNacHU75En3DM4Qf`) y 0 publicaciones programadas en Metricool en las 4 marcas.
+- Interruptor de publicación del panel: estaba activo solo en el rubro `44444444…` (Instagram y Facebook); quedó en pausa (`content_policies.calendario_pausado=true`, `habilitada` sin tocar). Para volver: `calendario_pausado=false` en esos dos canales.
