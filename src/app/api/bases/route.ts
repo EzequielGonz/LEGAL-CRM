@@ -3,6 +3,7 @@ import { importBase, RepeatedImportError } from "@/lib/bases/import";
 import type { Area } from "@/lib/supabase/database.types";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 // Margen de seguridad: con el importador en lotes (ver src/lib/bases/import.ts)
 // esto no debería hacer falta ni de cerca, pero por las dudas le damos más
@@ -58,6 +59,10 @@ export async function POST(request: Request) {
   if (!AREAS.includes(area)) {
     return NextResponse.json({ error: "Área inválida" }, { status: 400 });
   }
+  // 25/12: cada rubro separado. El archivo subido tiene que ser del mismo perfil que la base.
+  const deArchivo = typeof storage_path === "string" ? storage_path.split("/")[0] : null;
+  const rechazo = rechazoDeOtroPerfil(request, [{ area }, { area: deArchivo }], body);
+  if (rechazo) return rechazo;
   // 10/12 (orden 18): Penal no se unifica en Civil; una base de Penal queda en Penal.
   if (!name?.trim() || !source_label?.trim()) {
     return NextResponse.json({ error: "Faltan nombre o fuente de la base" }, { status: 400 });

@@ -7,6 +7,7 @@ import { aprobarPresupuesto, cargarYEnviarPresupuesto, crearPresupuestoManual, P
 import { mensajeVisible } from "@/lib/error-publico";
 import { exigir } from "@/lib/base/resultado";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -24,6 +25,8 @@ export const maxDuration = 60;
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const rechazo = rechazoDeOtroPerfil(request, { perfil: "marketing" });
+  if (rechazo) return rechazo;
   const body = (await request.json().catch(() => ({}))) as Record<string, any>;
   if (body?.accion === "nuevo") {
     const conversationId = typeof body?.conversationId === "string" ? body.conversationId : "";
