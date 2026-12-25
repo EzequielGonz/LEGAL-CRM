@@ -105,3 +105,81 @@ test("sacar de Metricool: si se acaba el tiempo, dice cuántas faltan", async (t
   assert.equal(r.faltan, 2);
   assert.match(textoSacadas(r).texto, /Faltan 2/);
 });
+
+// ---------------------------------------------------------------- contenido-1 · lo que se programa llega a Metricool
+
+import { POST as pieza } from "@/app/api/contenido/pieza/route";
+import { POST as piezas } from "@/app/api/contenido/piezas/route";
+import { resumenDeTanda } from "@/lib/contenido/guiado";
+
+const BRIEF: ReglaFetch = {
+  tabla: "brand_briefs",
+  filas: [{ nombre_publico: "Marca de prueba", logo_ref: null, colores: { principal: "#112250" }, servicios: ["Páginas web"], publico: "comercios", zonas: null, tono: "claro", contacto: {}, objetivos: null, afirmaciones_autorizadas: [], prohibido: [] }],
+};
+const ALTA = (estado = "programada"): ReglaFetch => ({ tabla: "content_pieces", metodo: "POST", filas: [{ id: "pieza-1", estado, motivo: null }] });
+const PEDIDO = { perfil: "marketing", canal: "instagram", tema: "Cómo ordenar las consultas", textoPropio: "Texto que la persona escribió y confirmó.", accion: "programar" };
+const conFecha = () => ({ ...PEDIDO, fecha: new Date(Date.now() + 5 * 86_400_000).toISOString() });
+const acepta = () => Response.json({ data: { id: "mc-777" } });
+
+test("programar desde Contenido: manda a Metricool el texto confirmado, con una imagen que se puede abrir, y lo informa", async (t) => {
+  const { pedidos } = fetchFalso(t, [SESION, BRIEF, politicaCon(), ALTA()], { entorno: ENTORNO, externo: acepta });
+  const pedido = conFecha();
+  const r = await llamar(pieza, "POST", pedido);
+  const [m, ...resto] = pedidos.filter(esMetricool);
+  assert.equal(resto.length, 0);
+  assert.equal(m.metodo, "POST");
+  assert.equal(cuerpoDe(m).text, pedido.textoPropio, "sale lo que la persona vio, sin agregados");
+  assert.match(cuerpoDe(m).media[0], /^https:\/\/panel\.prueba\.invalid\/piezas\/[0-9a-f-]{36}\/1\.png$/);
+  const alta = pedidos.find((p) => p.tabla === "content_pieces" && p.metodo === "POST")!;
+  assert.ok(cuerpoDe(m).media[0].includes(cuerpoDe(alta).id), "la imagen es la de la pieza guardada");
+  assert.equal(r.cuerpo.metricool, "programada");
+  assert.match(r.cuerpo.mensaje, /Metricool la aceptó: se publica sola/);
+});
+
+test("programar desde Contenido: si Metricool la rechaza, no contesta o falta conectarlo, no promete que sale", async (t) => {
+  callar(t);
+  const casos: [string, () => Response, Record<string, string>, string, RegExp][] = [
+    ["rechazo", () => Response.json({ message: "Imagen no válida" }, { status: 400 }), ENTORNO, "error", /No quedó programada.*Imagen no válida/],
+    ["sin respuesta", () => { throw new TypeError("Failed to fetch"); }, ENTORNO, "incierta", /No se sabe si Metricool la programó/],
+    ["sin conexión", acepta, { ...ENTORNO, METRICOOL_USER_TOKEN: "" }, "lista", /No sale sola.*Falta conectar Metricool/],
+  ];
+  for (const [nombre, externo, entorno, estado, dice] of casos) {
+    const { pedidos } = fetchFalso(t, [SESION, BRIEF, politicaCon(), ALTA()], { entorno, externo });
+    const r = await llamar(pieza, "POST", conFecha());
+    assert.equal(r.cuerpo.estado, estado, nombre);
+    assert.match(r.cuerpo.mensaje, dice, nombre);
+    assert.doesNotMatch(r.cuerpo.mensaje, /se publica sola/, nombre);
+    const guardado = pedidos.filter((p) => p.metodo === "PATCH" && p.tabla === "content_pieces").at(-1)!;
+    assert.equal(cuerpoDe(guardado).estado, estado, `${nombre}: el estado queda guardado`);
+  }
+});
+
+test("programar desde Contenido: con la política apagada o en la preview no se llama a Metricool", async (t) => {
+  callar(t);
+  const apagada = fetchFalso(t, [SESION, BRIEF, politicaCon({ habilitada: false, calendario_pausado: true }), ALTA("lista")], { entorno: ENTORNO, externo: acepta });
+  const r = await llamar(pieza, "POST", conFecha());
+  assert.equal(apagada.pedidos.filter(esMetricool).length, 0);
+  assert.doesNotMatch(r.cuerpo.mensaje, /se publica sola/);
+  const preview = fetchFalso(t, [SESION, BRIEF, politicaCon(), ALTA()], { entorno: { ...ENTORNO, VERCEL_ENV: "preview" }, externo: acepta });
+  assert.equal((await llamar(pieza, "POST", conFecha())).estado, 409);
+  assert.equal(preview.pedidos.filter(esMetricool).length, 0);
+  assert.ok(!preview.pedidos.some((p) => p.tabla === "content_pieces"), "tampoco queda guardada para que la mande producción");
+});
+
+test("vista previa: sin Metricool en el servidor no dice que se publica sola, y no guarda ni manda nada", async (t) => {
+  const { pedidos } = fetchFalso(t, [SESION, BRIEF, politicaCon()], { entorno: { ...ENTORNO, METRICOOL_USER_TOKEN: "" }, externo: acepta });
+  const r = await llamar(pieza, "POST", { ...PEDIDO, accion: "vista" });
+  assert.equal(r.cuerpo.consecuencias.sePublicaria, false);
+  assert.ok(r.cuerpo.consecuencias.bloqueos.includes("Falta conectar Metricool"));
+  assert.ok(!pedidos.some((p) => p.metodo === "POST"));
+});
+
+test("generar varias: cada una va a Metricool y el resumen separa las que salen de las que no", async (t) => {
+  const { pedidos } = fetchFalso(t, [SESION, BRIEF, politicaCon(), ALTA()], { entorno: ENTORNO, externo: acepta });
+  const r = await llamar(piezas, "POST", { perfil: "marketing", canales: ["instagram"], semanas: 1, porSemana: 2 });
+  assert.equal(pedidos.filter(esMetricool).length, 2);
+  assert.deepEqual(r.cuerpo.piezas.map((p: any) => p.metricool), ["programada", "programada"]);
+  const dicho = resumenDeTanda([...r.cuerpo.piezas, { estado: "lista", motivo: "El calendario está en pausa", metricool: "no_corresponde" }], 1);
+  assert.match(dicho.text, /salen solas en su fecha: 2\. Guardadas sin salir: 1 \(El calendario está en pausa\)\. Faltan 1/);
+  assert.equal(dicho.ok, false);
+});

@@ -108,8 +108,9 @@ export function CreadorGuiado({ perfil }: { perfil: string }) {
       if (r.data?.campo) enfocarCampo(r.data.campo);
       return;
     }
-    const estado = r.data.estado === "programada" ? "Programada" : r.data.estado === "borrador" ? "Borrador guardado" : r.data.estado === "retenida" ? "Guardada y retenida" : "Guardada";
-    setMsg({ ok: true, text: `${estado}. ${r.data.mensaje ?? ""}${r.data.bloqueos?.length ? ` Pendiente: ${r.data.bloqueos.join("; ")}.` : ""}` });
+    const fallo = r.data.estado === "error" || r.data.estado === "incierta";
+    const estado = fallo ? "Con error" : r.data.estado === "programada" && r.data.metricool === "programada" ? "Programada" : r.data.estado === "borrador" ? "Borrador guardado" : r.data.estado === "retenida" ? "Guardada y retenida" : "Guardada";
+    setMsg({ ok: !fallo, text: `${estado}. ${r.data.mensaje ?? ""}${r.data.bloqueos?.length ? ` Pendiente: ${r.data.bloqueos.join("; ")}.` : ""}` });
     try {
       sessionStorage.removeItem(clave);
     } catch {

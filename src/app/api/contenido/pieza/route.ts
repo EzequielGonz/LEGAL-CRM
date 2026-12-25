@@ -1,11 +1,13 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { rubroIdDe } from "@/lib/indicadores";
 import { faltantesDelBrief, generarPieza, PILARES, type BriefMarca } from "@/lib/contenido/brief";
 import { CANALES, evaluarPieza, type Canal } from "@/lib/contenido/politica";
-import { crearPieza, politica } from "@/lib/contenido/cola";
-import { consecuencias, faltaImprescindible, fechaProgramable, type AccionPieza } from "@/lib/contenido/guiado";
+import { politica } from "@/lib/contenido/cola";
+import { consecuencias, faltaImprescindible, fechaProgramable, mensajeAlProgramar, type AccionPieza } from "@/lib/contenido/guiado";
+import { credencialesMetricool } from "@/lib/redes/metricool";
+import { mediaDePieza, programarPieza, urlPublica } from "@/lib/redes/programar";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
@@ -19,8 +21,8 @@ const SLUG = Object.fromEntries(Object.entries(RUBRO_IDS).map(([k, v]) => [v, k]
  * misma). POST { perfil, canal, tema?, indicePilar?, textoPropio?, accion, fecha? }.
  *  - «vista»: texto, imagen y qué pasaría con cada acción. No guarda nada.
  *  - «borrador»: se guarda en estado borrador (no se programa ni se publica).
- *  - «programar»: entra a la cola con fecha; la política del canal decide si
- *    queda programada, lista o retenida (con motivo). Nunca publica desde acá.
+ *  - «programar»: si la política del canal lo permite, se programa en Metricool
+ *    para esa fecha; si no, queda lista o retenida con su motivo.
  */
 export async function POST(request: Request) {
   const auth = await requireSession(request);
@@ -59,8 +61,10 @@ export async function POST(request: Request) {
   const cta = pol.ctas[0] ?? null;
   const indicePilar = Number.isInteger(body?.indicePilar) ? Number(body.indicePilar) : 0;
   const p = generarPieza({ brief, canal, indicePilar, cta, tema, textoPropio });
-  const ev = evaluarPieza(p, pol);
-  const resumen = consecuencias(ev, p.motivosRetencion);
+  // La imagen que se publica es la placa de la pieza, no el boceto de la vista previa.
+  const media = mediaDePieza(urlPublica(), randomUUID(), { formato: p.formato, titular: p.titulo || p.texto });
+  const ev = evaluarPieza({ ...p, media }, pol);
+  const resumen = consecuencias(ev, p.motivosRetencion, !ev.publicable || (pol.proveedor === "metricool" && !!credencialesMetricool()));
   const faltan = faltaImprescindible(faltantesDelBrief(brief));
 
   if (accion === "vista") {
@@ -101,8 +105,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, id: data?.id ?? null, estado: "retenida", motivo: data?.motivo ?? null, mensaje: resumen.programar, bloqueos: resumen.bloqueos });
   }
   try {
-    const r: any = await crearPieza({ ...p, rubroId, programadaPara: f.fecha, createdBy: "guiado" });
-    return NextResponse.json({ ok: true, id: r?.id ?? null, estado: r?.estado ?? null, motivo: r?.motivo ?? null, duplicada: !!r?.duplicada, mensaje: resumen.programar, bloqueos: resumen.bloqueos });
+    const r = await programarPieza(rubroId, { canal, formato: p.formato, titulo: p.titulo, texto: p.texto, cta_url: p.cta_url, afirmaciones: p.afirmaciones, fecha: f.fecha }, "guiado");
+    return NextResponse.json({ ok: true, id: r.id, estado: r.estado, motivo: r.motivo, metricool: r.metricool, duplicada: !!r.duplicada, mensaje: mensajeAlProgramar(r), bloqueos: [] });
   } catch {
     return NextResponse.json({ error: "No se pudo guardar la pieza." }, { status: 500 });
   }

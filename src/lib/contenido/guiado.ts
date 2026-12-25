@@ -33,19 +33,42 @@ export interface Consecuencias {
 }
 
 /** Qué pasa con cada acción, dicho antes de elegirla. */
-export function consecuencias(ev: EvaluacionPieza, motivosBrief: string[] = []): Consecuencias {
-  const bloqueos = [...motivosBrief, ...ev.motivos.map((m) => MOTIVO_RETENCION_TEXTO[m])];
-  const sePublicaria = ev.publicable && motivosBrief.length === 0;
+export function consecuencias(ev: EvaluacionPieza, motivosBrief: string[] = [], metricoolListo = true): Consecuencias {
+  const bloqueos = [...motivosBrief, ...ev.motivos.map((m) => MOTIVO_RETENCION_TEXTO[m]), ...(metricoolListo ? [] : ["Falta conectar Metricool"])];
+  const sePublicaria = ev.publicable && motivosBrief.length === 0 && metricoolListo;
   return {
     borrador: "Se guarda como borrador en Contenido. No se programa ni se publica; podés retomarlo cuando quieras.",
     programar: sePublicaria
-      ? "Queda programada y se publica sola en la fecha elegida, porque la política del canal está habilitada y la cuenta conectada. Podés cancelarla antes."
+      ? "Se manda a Metricool y se publica sola en la fecha elegida, con este texto y una placa de tu marca con el título. Podés cancelarla antes desde Publicaciones."
       : "Queda guardada con su fecha, pero no se publica mientras siga pendiente lo que figura abajo.",
     publicar:
-      "No hay «publicar ahora»: la publicación la hace el ejecutor en la fecha programada y solo con la política del canal habilitada y la cuenta conectada (regla vigente).",
+      "No hay «publicar ahora»: la publica Metricool en la fecha programada, y solo con la publicación del canal habilitada y la cuenta conectada.",
     bloqueos,
     sePublicaria,
   };
+}
+
+/** Lo que pasó al programar, según lo que contestó Metricool (25/12): solo se dice «sale sola» si la aceptó. */
+export function mensajeAlProgramar(r: { estado: string; motivo: string | null; metricool: string; duplicada?: boolean }): string {
+  if (r.duplicada) return "Esa misma pieza ya estaba guardada para esa fecha: no se repitió. Fijate cómo quedó en Publicaciones.";
+  if (r.metricool === "programada") return "Metricool la aceptó: se publica sola en la fecha elegida. Podés cancelarla antes desde Publicaciones.";
+  const motivo = (r.motivo ?? "").replace(/\.$/, "");
+  if (r.estado === "incierta") return `${motivo || "No se sabe si Metricool la programó: revisala allá antes de repetir"}.`;
+  if (r.estado === "error") return `No quedó programada. ${motivo || "Metricool no la aceptó"}.`;
+  return `No sale sola: queda guardada con su fecha. Pendiente: ${motivo || "revisar la conexión de las redes"}.`;
+}
+
+/** Resumen de «Generar y programar»: cuántas van a salir solas y cuántas no, con el motivo. */
+export function resumenDeTanda(piezas: { estado: string | null; motivo?: string | null; metricool?: string; duplicada?: boolean }[], faltan = 0): { ok: boolean; text: string } {
+  const salen = piezas.filter((p) => p.metricool === "programada").length;
+  const repetidas = piezas.filter((p) => p.duplicada).length;
+  const quedan = piezas.filter((p) => p.metricool !== "programada" && !p.duplicada);
+  const motivos = [...new Set(quedan.map((p) => (p.motivo ?? "").replace(/\.$/, "")).filter(Boolean))].slice(0, 3);
+  const partes = [`En Metricool, salen solas en su fecha: ${salen}.`];
+  if (quedan.length) partes.push(`Guardadas sin salir: ${quedan.length}${motivos.length ? ` (${motivos.join("; ")})` : ""}.`);
+  if (repetidas) partes.push(`Ya estaban guardadas: ${repetidas}.`);
+  if (faltan) partes.push(`Faltan ${faltan}: tocá de nuevo para seguir.`);
+  return { ok: !faltan && !quedan.some((p) => p.estado === "error" || p.estado === "incierta"), text: partes.join(" ") };
 }
 
 /** Fecha para programar: entre 10 minutos y 90 días desde ahora. */

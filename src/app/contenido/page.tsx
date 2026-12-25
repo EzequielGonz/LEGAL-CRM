@@ -38,7 +38,7 @@ const cifra = (v: number | null | undefined) => (v === null || v === undefined ?
  *    restricciones, identidad visual), la generación por lotes, la
  *    auditoría de la landing y las políticas por canal.
  * Las dos vistas usan los mismos datos y la misma API. Nada se publica sin
- * política habilitada, cuenta conectada y ejecutor encendido.
+ * política habilitada y Metricool conectado.
  */
 export default async function ContenidoPage(props: { searchParams: Promise<{ perfil?: string; volver?: string }> }) {
   const searchParams = await props.searchParams;
@@ -236,7 +236,7 @@ export default async function ContenidoPage(props: { searchParams: Promise<{ per
 
           <section aria-labelledby="c-gen" className="rounded-xl border border-slate-200 bg-white p-4">
             <h3 id="c-gen" className="mb-2 text-base font-semibold text-slate-900">Generar varias piezas</h3>
-            <p className="mb-2 text-xs text-slate-600">Texto e imagen a partir del brief. Entran a la cola como listas, programadas o retenidas con motivo; se publican solo con la política del canal habilitada, la cuenta conectada y el ejecutor encendido.</p>
+            <p className="mb-2 text-xs text-slate-600">Texto e imagen a partir del brief. Con la publicación del canal habilitada y Metricool conectado, se programan allá y salen en su fecha; si no, quedan guardadas con el motivo.</p>
             <GeneradorPiezas perfil={perfil} />
           </section>
 

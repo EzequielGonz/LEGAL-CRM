@@ -3,14 +3,16 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { enfocarCampo } from "@/components/nivel/nivel";
+import { pedirConfirmacion } from "@/components/ui/dialogo-confirmar";
+import { resumenDeTanda } from "@/lib/contenido/guiado";
 import { limpiarSvg } from "@/lib/contenido/svg-seguro";
 import { fechaAR, fechaHoraAR } from "@/lib/fecha-ar";
 
 /**
  * Etapa 3 · Contenido: brief de marca (qué somos, a quién hablamos, qué se
  * puede afirmar), generador de piezas con vista previa (texto + imagen) y
- * auditoría de la landing. Nada se publica desde acá: las piezas entran a
- * la cola según la política del canal.
+ * auditoría de la landing. Las piezas confirmadas se programan en Metricool
+ * solo si la política del canal lo permite.
  */
 
 async function pedir(url: string, method = "GET", body?: unknown) {
@@ -195,6 +197,8 @@ export function GeneradorPiezas({ perfil }: { perfil: string }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const enviar = async (soloVista: boolean) => {
+    // 25/12: con la publicación habilitada, salen de verdad. Se confirma antes de mandarlas.
+    if (!soloVista && !(await pedirConfirmacion({ titulo: "¿Programar estas piezas?", texto: "Las que cumplan se mandan a Metricool y se publican solas en su fecha. Si no viste los textos, mirá antes la vista previa.", confirmar: "Programar piezas", cancelar: "Volver" }))) return;
     setBusy(true);
     setMsg(null);
     const r = await pedir("/api/contenido/piezas", "POST", { perfil, canales, semanas, porSemana, soloVista });
@@ -205,8 +209,7 @@ export function GeneradorPiezas({ perfil }: { perfil: string }) {
       setMsg({ ok: true, text: `${r.data.piezas.length} piezas en vista previa. Nada guardado.` });
     } else {
       setVista([]);
-      const cuenta = r.data.piezas.reduce((a: any, p: any) => ({ ...a, [p.estado]: (a[p.estado] ?? 0) + 1 }), {});
-      setMsg({ ok: true, text: `Encoladas: ${Object.entries(cuenta).map(([k, v]) => `${v} ${k}`).join(", ")}. Nada se publica sin política habilitada, cuenta conectada y ejecutor encendido.` });
+      setMsg(resumenDeTanda(r.data.piezas, r.data.faltan ?? 0));
       router.refresh();
     }
   };
@@ -233,7 +236,7 @@ export function GeneradorPiezas({ perfil }: { perfil: string }) {
           Vista previa
         </button>
         <button type="button" disabled={busy} onClick={() => enviar(false)} className="tactil rounded-lg bg-slate-900 px-4 text-sm font-medium text-white disabled:opacity-60">
-          {busy ? "Generando…" : "Generar y encolar"}
+          {busy ? "Generando…" : "Generar y programar"}
         </button>
       </div>
       <Estado msg={msg} />
