@@ -3,6 +3,7 @@
 import { clasesBoton } from "@/components/premium/boton";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { mensajeDeError } from "@/lib/errores-ui";
 
 export function StudioForm() {
   const router = useRouter();
@@ -12,21 +13,33 @@ export function StudioForm() {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
-    await fetch("/api/studios", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, area, contact_phone: phone, contact_email: email }),
-    });
-    setLoading(false);
-    setOpen(false);
-    setName("");
-    setPhone("");
-    setEmail("");
-    router.refresh();
+    setError(null);
+    try {
+      const res = await fetch("/api/studios", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, area, contact_phone: phone, contact_email: email }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error ?? "No se guardó el estudio. Probá de nuevo.");
+        return;
+      }
+      setOpen(false);
+      setName("");
+      setPhone("");
+      setEmail("");
+      router.refresh();
+    } catch (err) {
+      setError(mensajeDeError(err, "No se pudo confirmar si se guardó. Fijate en la lista antes de repetirlo."));
+    } finally {
+      setLoading(false);
+    }
   }
 
   if (!open) {
@@ -78,6 +91,7 @@ export function StudioForm() {
           className="mt-1 w-full rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm focus-gold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"
         />
       </label>
+      {error && <p role="alert" className="text-sm font-medium text-[var(--e-error)]">{error}</p>}
       <div className="flex gap-2">
         <button
           type="submit"

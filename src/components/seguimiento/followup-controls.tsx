@@ -203,17 +203,23 @@ export function RepescaBaseButton({ rubroId, count }: { rubroId: string; count: 
   async function generate() {
     setBusy(true);
     setMsg(null);
-    const res = await fetch("/api/seguimiento/repesca", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rubro_id: rubroId }),
-    });
-    const data = await res.json().catch(() => ({}));
-    setBusy(false);
-    if (!res.ok) setMsg({ ok: false, text: data.error ?? "No se pudo generar." });
-    else {
-      const total = (data.bases ?? []).reduce((n: number, b: any) => n + (b.filas ?? 0), 0);
-      setMsg({ ok: true, text: `Base generada con ${cantidad(total, "contacto")}. Está en Bases; la campaña se arma aparte, a mano.` });
+    try {
+      const res = await fetch("/api/seguimiento/repesca", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rubro_id: rubroId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) setMsg({ ok: false, text: data.error ?? "No se pudo generar." });
+      else {
+        const total = (data.bases ?? []).reduce((n: number, b: any) => n + (b.filas ?? 0), 0);
+        setMsg({ ok: true, text: `Base generada con ${cantidad(total, "contacto")}. Está en Bases; la campaña se arma aparte, a mano.` });
+      }
+    } catch {
+      setMsg({ ok: false, text: "Se cortó la conexión y no se sabe si la base se generó. Fijate en Bases antes de repetirlo." });
+    } finally {
+      setBusy(false);
+      // También si falló: pudo quedar lista una parte.
       router.refresh();
     }
   }

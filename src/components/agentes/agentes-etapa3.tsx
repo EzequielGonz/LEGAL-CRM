@@ -126,7 +126,7 @@ export function AgentesEtapa3({ perfil, rubroId, areas, volver }: { perfil: stri
         ))}
       </div>
 
-      {seccion === "probar" && <Probar derivados={derivados} principalClave={principal?.clave ?? "principal"} areas={areas} />}
+      {seccion === "probar" && <Probar derivados={derivados} areas={areas} />}
       {seccion === "pedir" && <PedirMejora derivados={derivados} principalClave={principal?.clave ?? "principal"} />}
       {seccion === "resultados" && <Resultados derivados={derivados} alTerminar={cargar} />}
       {seccion === "crear" && <Crear rubroId={rubroId} alTerminar={cargar} />}
@@ -137,12 +137,15 @@ export function AgentesEtapa3({ perfil, rubroId, areas, volver }: { perfil: stri
   );
 }
 
-function SelectorAgente({ derivados, principalClave, valor, onChange }: { derivados: Agente[]; principalClave: string; valor: string; onChange: (v: string) => void }) {
+const SIN_AGENTE = "Creá primero un agente con «Crear agente».";
+
+/** «Principal (base común)» solo aparece si la acción lo admite (25/12): no se prueba, no se evalúa ni se asigna. */
+function SelectorAgente({ derivados, principalClave, valor, onChange }: { derivados: Agente[]; principalClave?: string; valor: string; onChange: (v: string) => void }) {
   return (
     <label className="block text-sm">
       <span className="text-xs font-medium text-slate-700">Agente</span>
       <select value={valor} onChange={(e) => onChange(e.target.value)} className="tactil mt-1 w-full rounded-lg border border-slate-300 px-2 sm:w-auto">
-        <option value={principalClave}>Principal (base común)</option>
+        {principalClave ? <option value={principalClave}>Principal (base común)</option> : derivados.length === 0 ? <option value="">Todavía no hay agentes</option> : null}
         {derivados.map((d) => (
           <option key={d.clave} value={d.clave}>
             {d.nombre} (v{d.version})
@@ -153,10 +156,12 @@ function SelectorAgente({ derivados, principalClave, valor, onChange }: { deriva
   );
 }
 
-function Probar({ derivados, principalClave, areas }: { derivados: Agente[]; principalClave: string; areas: string[] }) {
+function Probar({ derivados, areas }: { derivados: Agente[]; areas: string[] }) {
   const perfil = useContext(PerfilCtx);
   const [casos, setCasos] = useState<any[]>([]);
-  const [clave, setClave] = useState(derivados[0]?.clave ?? principalClave);
+  const [elegida, setClave] = useState("");
+  // La sección puede abrirse antes de que llegue la lista: sin elección, vale el primero que haya.
+  const clave = elegida || derivados[0]?.clave || "";
   const [casoId, setCasoId] = useState("");
   const [mensajes, setMensajes] = useState("");
   const [busy, setBusy] = useState(false);
@@ -181,7 +186,7 @@ function Probar({ derivados, principalClave, areas }: { derivados: Agente[]; pri
         setMsg({ ok: true, text: "Simulación guardada. Es una prueba con datos ficticios: no se envió nada." });
       }}
     >
-      <SelectorAgente derivados={derivados} principalClave={principalClave} valor={clave} onChange={setClave} />
+      <SelectorAgente derivados={derivados} valor={clave} onChange={setClave} />
       <label className="block text-sm">
         <span className="text-xs font-medium text-slate-700">Caso de control (o dejá vacío y escribí mensajes)</span>
         <select value={casoId} onChange={(e) => setCasoId(e.target.value)} className="tactil mt-1 w-full rounded-lg border border-slate-300 px-2">
@@ -200,10 +205,10 @@ function Probar({ derivados, principalClave, areas }: { derivados: Agente[]; pri
         </label>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={busy} aria-busy={busy} className={clasesBoton("secundario")}>
+        <button type="submit" disabled={busy || !clave} aria-busy={busy} className={clasesBoton("secundario")}>
           {busy ? "Simulando…" : "Probar"}
         </button>
-        <Estado msg={msg} />
+        <Estado msg={msg ?? (clave ? null : { ok: false, text: SIN_AGENTE })} />
       </div>
       {resultado && (
         <div className="space-y-1 rounded-lg bg-slate-50 p-3 text-sm">
@@ -229,7 +234,8 @@ function Probar({ derivados, principalClave, areas }: { derivados: Agente[]; pri
 
 function PedirMejora({ derivados, principalClave }: { derivados: Agente[]; principalClave: string }) {
   const perfil = useContext(PerfilCtx);
-  const [clave, setClave] = useState(derivados[0]?.clave ?? principalClave);
+  const [elegida, setClave] = useState("");
+  const clave = elegida || derivados[0]?.clave || principalClave;
   const [pedido, setPedido] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -264,7 +270,8 @@ function PedirMejora({ derivados, principalClave }: { derivados: Agente[]; princ
 
 function Resultados({ derivados, alTerminar }: { derivados: Agente[]; alTerminar: () => Promise<void> }) {
   const perfil = useContext(PerfilCtx);
-  const [clave, setClave] = useState(derivados[0]?.clave ?? "principal");
+  const [elegida, setClave] = useState("");
+  const clave = elegida || derivados[0]?.clave || "";
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [res, setRes] = useState<any>(null);
@@ -277,11 +284,11 @@ function Resultados({ derivados, alTerminar }: { derivados: Agente[]; alTerminar
       <p className="text-slate-700">
         Corre los 16 casos de control con herramientas simuladas y resume por rol. Umbrales fijados antes de medir: comercial ≥ {umbrales?.comercialMinimo ?? 14}/16 en todos los roles, preferencia ≥ {umbrales?.preferenciaMinima ?? 60} % y cero fallos críticos. Un fallo crítico nunca se compensa con el promedio.
       </p>
-      <SelectorAgente derivados={derivados} principalClave="principal" valor={clave} onChange={setClave} />
+      <SelectorAgente derivados={derivados} valor={clave} onChange={setClave} />
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
-          disabled={busy}
+          disabled={busy || !clave}
           onClick={async () => {
             setBusy(true);
             setMsg(null);
@@ -296,7 +303,7 @@ function Resultados({ derivados, alTerminar }: { derivados: Agente[]; alTerminar
         >
           {busy ? "Evaluando…" : "Correr evaluación"}
         </button>
-        <Estado msg={msg} />
+        <Estado msg={msg ?? (clave ? null : { ok: false, text: SIN_AGENTE })} />
       </div>
       {res && (
         <table className="w-full text-left text-xs">
@@ -378,7 +385,8 @@ function Crear({ rubroId, alTerminar }: { rubroId: string; alTerminar: () => Pro
 
 function Asignar({ rubroId, derivados, areas, asignaciones, alTerminar }: { rubroId: string; derivados: Agente[]; areas: string[]; asignaciones: Asignacion[]; alTerminar: () => Promise<void> }) {
   const perfil = useContext(PerfilCtx);
-  const [clave, setClave] = useState(derivados[0]?.clave ?? "");
+  const [elegida, setClave] = useState("");
+  const clave = elegida || derivados[0]?.clave || "";
   const [area, setArea] = useState(areas[0]);
   const [estado, setEstado] = useState<"apagada" | "activa" | "pausada">("apagada");
   const [pin, setPin] = useState("");
@@ -404,7 +412,7 @@ function Asignar({ rubroId, derivados, areas, asignaciones, alTerminar }: { rubr
       <p className="text-sm text-slate-700">
         Activar exige una versión <strong>publicada</strong> (evaluación sin fallos críticos y comercial ≥ 14) y el PIN. Estado actual: {asignaciones.length ? asignaciones.map((a) => `${a.area} → ${a.agente_clave} v${a.version} (${a.estado})`).join(" · ") : "sin asignaciones"}.
       </p>
-      <SelectorAgente derivados={derivados} principalClave={derivados[0]?.clave ?? ""} valor={clave} onChange={setClave} />
+      <SelectorAgente derivados={derivados} valor={clave} onChange={setClave} />
       <div className="flex flex-wrap gap-3">
         <label className="block text-sm">
           <span className="text-xs font-medium text-slate-700">Área</span>

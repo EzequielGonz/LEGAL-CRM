@@ -109,7 +109,7 @@ test("pantallas: el botón está en el chat y en la ficha, y la ficha muestra el
 
 test("diálogo: avisa si se corta la conexión y el aviso de ventana cerrada solo con plantilla · hilo", () => {
   const hilo = readFileSync("src/components/inbox/conversation-thread.tsx", "utf8");
-  assert.match(hilo, /if \(!info\?\.incierto\) setAiOn\(false\)/);
+  assert.match(hilo, /if \(!info\?\.incierto\) fijarAtencion\(false\)/);
 });
 
 test("ruta manual: con la ventana cerrada responde 409 claro y no toma el chat ni llama a Meta", async (t) => {
