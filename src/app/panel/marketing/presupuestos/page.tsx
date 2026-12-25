@@ -4,6 +4,7 @@ import { requirePageSession } from "@/lib/acceso/pagina";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CargarPresupuesto } from "@/components/marketing/cargar-presupuesto";
 import { AccionConPin } from "@/components/accion-con-pin";
+import { estaEnDuda, TEXTO_EN_DUDA } from "@/lib/marketing/presupuestos";
 import { describirProgramacion, instanteAHoraArgentina } from "@/lib/marketing/programacion";
 import { nextAllowedInstant } from "@/lib/contacto/reglas";
 import { RUBRO_IDS } from "@/lib/rubros";
@@ -117,6 +118,7 @@ export default async function PidePresupuestoPage(props: { searchParams: Promise
           const h = horasDesde(b.pedido_at);
           const vencido = b.estado === "pedido" && h >= 24;
           const c = b.contacts ?? {};
+          const enDuda = b.estado === "listo" && estaEnDuda(b);
           return (
             <li key={b.id} className={`rounded-xl border bg-white p-4 ${vencido ? "border-red-300" : "border-slate-200"}`}>
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -135,7 +137,7 @@ export default async function PidePresupuestoPage(props: { searchParams: Promise
                   </p>
                 </div>
                 <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${vencido ? "bg-red-100 text-red-800" : "bg-slate-100 text-slate-800"}`}>
-                  {vencido ? "Vencido (+24 h)" : b.estado === "listo" && b.envio_programado_at && !b.programado_procesado_at ? ESTADO.programado : ESTADO[b.estado] ?? b.estado}
+                  {vencido ? "Vencido (+24 h)" : enDuda ? "Sin confirmar" : b.estado === "listo" && b.envio_programado_at && !b.programado_procesado_at ? ESTADO.programado : ESTADO[b.estado] ?? b.estado}
                 </span>
               </div>
               <p className="mt-2 text-sm text-slate-800">
@@ -157,7 +159,23 @@ export default async function PidePresupuestoPage(props: { searchParams: Promise
                 {c.id && <EnlaceDetalle href={`/ficha/${c.id}`} className="tactil inline-flex items-center rounded-lg border border-slate-300 px-3">Ficha</EnlaceDetalle>}
                 {b.conversation_id && <EnlaceDetalle href={`/panel/marketing/chats/${b.conversation_id}`} className="tactil inline-flex items-center rounded-lg border border-slate-300 px-3">Conversación</EnlaceDetalle>}
               </div>
-              {b.estado === "listo" && b.envio_programado_at && !b.programado_procesado_at && (
+              {enDuda && (
+                <div role="status" className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">
+                  <p className="font-medium text-amber-900">{TEXTO_EN_DUDA}. No se reenvía solo, para que no le llegue dos veces. Fijate con la persona y elegí:</p>
+                  <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                    <AccionConPin endpoint="/api/marketing/presupuestos" cuerpo={{ accion: "programacion", budgetId: b.id, cuando: "ya_salio" }} etiqueta="Ya le llegó" pidePin />
+                    <AccionConPin
+                      endpoint="/api/marketing/presupuestos"
+                      cuerpo={{ accion: "programacion", budgetId: b.id, cuando: "ahora" }}
+                      etiqueta="Mandarlo de nuevo"
+                      variante="secundaria"
+                      pidePin
+                      confirmacion="Si el primero salió, le va a llegar dos veces. ¿Mandarlo de nuevo?"
+                    />
+                  </div>
+                </div>
+              )}
+              {!enDuda && b.estado === "listo" && b.envio_programado_at && !b.programado_procesado_at && (
                 <div className="mt-3 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm">
                   <p className="font-medium text-sky-900">Programado: sale el {describirProgramacion(new Date(b.envio_programado_at))} (hora de Buenos Aires). Si el cliente escribe antes, sale en ese momento. Después sigue el asistente, salvo que hayas tomado el chat.</p>
                   <details className="mt-2">
@@ -182,10 +200,10 @@ export default async function PidePresupuestoPage(props: { searchParams: Promise
                   </details>
                 </div>
               )}
-              {b.programado_error && <p className="mt-2 text-sm font-medium text-red-700">El envío programado falló: {b.programado_error}. Revisalo y reprogramalo o mandalo a mano.</p>}
+              {!enDuda && b.programado_error && <p className="mt-2 text-sm font-medium text-red-700">El envío programado falló: {b.programado_error}. Revisalo y reprogramalo o mandalo a mano.</p>}
               {b.estado === "pedido" && <CargarPresupuesto budgetId={b.id} minimo={minimo} sugerido={sugerido} />}
-              {b.estado === "listo" && !b.envio_programado_at && <CargarPresupuesto budgetId={b.id} minimo={minimo} sugerido={sugerido} />}
-              {b.estado === "listo" && b.programado_error && (
+              {!enDuda && b.estado === "listo" && !b.envio_programado_at && <CargarPresupuesto budgetId={b.id} minimo={minimo} sugerido={sugerido} />}
+              {!enDuda && b.estado === "listo" && b.programado_error && (
                 <div className="mt-2 max-w-sm">
                   <AccionConPin
                     endpoint="/api/marketing/presupuestos"

@@ -18,12 +18,14 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getProfile } from "@/lib/profiles";
 import { RUBRO_IDS } from "@/lib/rubros";
-import { sendWhatsAppMedia, sendWhatsAppTemplate, whatsappCredentials } from "@/lib/whatsapp/client";
+import { sendWhatsAppMedia, sendWhatsAppTemplate, WhatsAppSendError, WhatsAppUnconfirmedError, whatsappCredentials } from "@/lib/whatsapp/client";
 import { enlaceFirmado, tipoMedio } from "@/lib/adjuntos/salientes";
 import { insertMessageRow } from "@/lib/messaging";
 import { manualContactCheck } from "@/lib/detention";
 import { getLeadByContact, logMarketingEvent } from "./leads";
 import { anotar, exigir, type ErrorBase } from "@/lib/base/resultado";
+import { esperaAUnaPersona, INCIDENCIAS_DE_UNA_PERSONA } from "@/lib/atencion/espera-persona";
+import { estadoDeLaFalla } from "@/lib/chat/envio-unico-servidor";
 import { derivarPorPresupuesto } from "./derivar-presupuesto";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { loadContactCalendar } from "@/lib/contacto/calendario";
@@ -39,14 +41,16 @@ import {
   type DatosVenta,
   type EtapaVenta,
 } from "./venta";
-import { exigirSalida } from "@/lib/entorno/salidas";
+import { exigirSalida, SalidaFrenadaError } from "@/lib/entorno/salidas";
 
 export const BUCKET_PRESUPUESTOS = "presupuestos";
 
-/** Documento por enlace (solo dentro de la ventana de 24 h). Meta lo descarga del enlace firmado. */
-async function sendWhatsAppDocument(to: string, link: string, filename: string, caption: string, credentialKey: string | null) {
+/**
+ * Documento por enlace (solo dentro de la ventana de 24 h). Meta lo descarga del enlace firmado. Falla con los errores
+ * de `src/lib/envios/errores.ts`, que dicen si es seguro que no salió.
+ */
+async function sendWhatsAppDocument(to: string, link: string, filename: string, caption: string, { phoneNumberId, accessToken }: ReturnType<typeof whatsappCredentials>) {
   exigirSalida("whatsapp", to);
-  const { phoneNumberId, accessToken } = whatsappCredentials("marketing", credentialKey);
   const res = await fetch(`https://graph.facebook.com/v21.0/${phoneNumberId}/messages`, {
     method: "POST",
     headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
@@ -54,9 +58,17 @@ async function sendWhatsAppDocument(to: string, link: string, filename: string, 
     signal: AbortSignal.timeout(20_000),
   });
   const raw = await res.text();
-  if (!res.ok) throw new PresupuestoError(`WhatsApp no aceptó el documento (${res.status}): ${raw.slice(0, 300)}`, 502);
-  const j = raw ? JSON.parse(raw) : {};
-  if (!j?.messages?.[0]?.id) throw new PresupuestoError("Meta respondió sin el identificador del mensaje: no se puede confirmar el envío.", 502);
+  let j: any = null;
+  try {
+    j = raw ? JSON.parse(raw) : null;
+  } catch {
+    // queda en null: no se pudo leer
+  }
+  if (!res.ok) {
+    const codigo = j?.error?.code;
+    throw new WhatsAppSendError(`WhatsApp no aceptó el documento (${res.status}): ${raw.slice(0, 300)}`, res.status, typeof codigo === "number" ? codigo : null);
+  }
+  if (!j?.messages?.[0]?.id) throw new WhatsAppUnconfirmedError("Meta respondió sin el identificador del mensaje: no se puede confirmar el envío.");
   return j;
 }
 export const PLANTILLA_PRESUPUESTO = "mkt_presupuesto_listo";
@@ -85,8 +97,26 @@ export class PresupuestoYaSalio extends PresupuestoError {
   }
 }
 
+/**
+ * Queda en `programado_error` cuando no se sabe si el documento salió (25/12): Meta no llegó a contestar o el servidor
+ * se cortó. La reserva no se suelta sola, así que nada lo reenvía: lo resolvés vos en Presupuestos. Es un valor fijo,
+ * por el que se filtra: si lo cambiás, los que ya están anotados dejan de reconocerse.
+ */
+export const TEXTO_EN_DUDA = "No se pudo confirmar si el presupuesto salió";
+
+/** ¿Está anotado que no se sabe si salió? */
+export const estaEnDuda = (b: { envio_reservado_at?: string | null; programado_error?: string | null }) => !!b.envio_reservado_at && b.programado_error === TEXTO_EN_DUDA;
+
+/** No se sabe si el documento salió: no se vuelve a mandar hasta que lo decidas. */
+export class PresupuestoEnDuda extends PresupuestoError {
+  constructor() {
+    super(`${TEXTO_EN_DUDA}. No se reenvía solo, para que no le llegue dos veces: fijate con la persona y elegí en Presupuestos si ya le llegó o si lo mandás de nuevo.`, 409);
+    this.name = "PresupuestoEnDuda";
+  }
+}
+
 const ahora = () => new Date().toISOString();
-/** En `messages.metadata`: el documento salió porque la persona escribió (`enviarDocumento`). La lee Prioritarios. */
+/** En `messages.metadata`: el documento salió solo, no lo mandaste vos (`enviarDocumento`). La lee Prioritarios. */
 export const MARCA_PRESUPUESTO_AL_ESCRIBIR = "presupuesto_al_escribir";
 /** El presupuesto cambió mientras el equipo cargaba el archivo (se está enviando o ya salió). */
 const CAMBIO_EN_EL_MEDIO = "El presupuesto cambió mientras lo guardabas: se está enviando o ya salió. Recargá la lista antes de volver a cargarlo.";
@@ -236,6 +266,7 @@ export async function urlSubidaPresupuesto(budgetId: string, nombreArchivo: stri
 }
 
 type Db = ReturnType<typeof createAdminClient>;
+type FilaDeReserva = { enviado_at: string | null; envio_reservado_at: string | null; programado_error: string | null };
 type EnvioPrevio = { created_at: string; conversation_id?: string | null };
 
 /**
@@ -279,18 +310,19 @@ async function buscarEnvioPrevio(s: Db, budget: any, desde: string): Promise<Env
 async function marcarEnviadoTrasCorte(s: Db, budget: any, envio: EnvioPrevio): Promise<{ marcado: boolean; sigueElAsistente: boolean | null }> {
   const enviadoAt = envio.created_at;
   const conversationId = envio.conversation_id ?? (budget.conversation_id as string | null);
+  const chat = conversationId ? { id: conversationId, contact_id: budget.contact_id as string } : null;
   let sigueElAsistente: boolean | null = null;
   const marcado = await anotar(
     s
       .from("marketing_budgets")
-      .update({ estado: "enviado", enviado_at: enviadoAt, enviado_via: budget.plantilla_pendiente ? "plantilla" : "ventana", plantilla_pendiente: false, updated_at: ahora() })
+      .update({ estado: "enviado", enviado_at: enviadoAt, enviado_via: budget.plantilla_pendiente ? "plantilla" : "ventana", plantilla_pendiente: false, programado_error: null, updated_at: ahora() })
       .eq("id", budget.id)
       .is("enviado_at", null),
     `marcar enviado el presupuesto ${budget.id} que había salido antes de cortarse el servidor`
   );
   if (marcado) {
     // Sin la hora del envío: después de esa pudo escribir la persona y el chat bajaría en la lista.
-    if (conversationId) sigueElAsistente = await retomarSalvoPersona(s, conversationId, null);
+    if (chat) sigueElAsistente = await retomarSalvoPersona(s, chat, await mirarChat(s, chat), null);
     await registrarVenta(budget.contact_id, { etapa: "presupuesto_enviado" }).catch((err) =>
       console.error(`[presupuesto] No se pudo guardar la etapa de venta del presupuesto ${budget.id}:`, (err as Error)?.message ?? err)
     );
@@ -305,7 +337,8 @@ async function marcarEnviadoTrasCorte(s: Db, budget: any, envio: EnvioPrevio): P
  *
  * 20/12: la reserva va en `envio_reservado_at` (antes usaba `enviado_at` y, si el servidor se cortaba en el
  * medio, el presupuesto quedaba trabado para siempre). Una reserva de más de 15 minutos se revisa: si el
- * documento figura en la conversación se marca como enviado; si no, se toma de nuevo y sale.
+ * documento figura en la conversación se marca como enviado. 25/12: si no figura, no se sabe si salió (la reserva se
+ * toma justo antes de llamar a Meta) y queda en duda: solo vos lo podés mandar de nuevo.
  */
 async function reservarEnvio(s: Db, budget: any): Promise<string> {
   for (let intento = 0; intento < 2; intento++) {
@@ -324,75 +357,119 @@ async function reservarEnvio(s: Db, budget: any): Promise<string> {
     );
     if (tomada) return reservaAt;
     const fila = exigirParaElPanel(
-      await s.from("marketing_budgets").select("enviado_at, envio_reservado_at").eq("id", budget.id).maybeSingle(),
+      await s.from("marketing_budgets").select("enviado_at, envio_reservado_at, programado_error").eq("id", budget.id).maybeSingle(),
       "leer la reserva del presupuesto",
       "No se pudo preparar el envío del presupuesto. Probá de nuevo en un momento."
-    ) as { enviado_at: string | null; envio_reservado_at: string | null } | null;
+    ) as FilaDeReserva | null;
     if (!fila) throw new PresupuestoError("Presupuesto inexistente.", 404);
     const estado = estadoReservaEnvio(fila, new Date());
     if (estado === "enviado") throw new PresupuestoError("Este presupuesto ya salió.", 409);
-    if (estado === "en_curso") throw new PresupuestoError("Este presupuesto se está enviando en este momento.", 409);
     if (estado === "libre") continue; // otro proceso soltó la reserva entre las dos consultas: se prueba de nuevo
+    if (estado === "en_curso" && !estaEnDuda(fila)) throw new PresupuestoError("Este presupuesto se está enviando en este momento.", 409);
     // Reserva vencida: ¿el documento salió igual? Se busca su mensaje después de la reserva.
     const envio = await buscarEnvioPrevio(s, budget, fila.envio_reservado_at as string);
     if (envio) {
       const r = await marcarEnviadoTrasCorte(s, budget, envio);
       throw new PresupuestoYaSalio(r.marcado, r.sigueElAsistente);
     }
-    const reservaAt2 = ahora();
-    const retomada = exigirParaElPanel(
-      await s
-        .from("marketing_budgets")
-        .update({ envio_reservado_at: reservaAt2, updated_at: reservaAt2 })
-        .eq("id", budget.id)
-        .is("enviado_at", null)
-        .eq("envio_reservado_at", fila.envio_reservado_at as string)
-        .select("id")
-        .maybeSingle(),
-      "retomar el envío del presupuesto",
-      "No se pudo preparar el envío del presupuesto. Probá de nuevo en un momento."
-    );
-    if (retomada) {
-      console.warn(`[presupuesto] La reserva del presupuesto ${budget.id} había quedado colgada desde ${fila.envio_reservado_at}: se retoma el envío.`);
-      return reservaAt2;
-    }
-    throw new PresupuestoError("Este presupuesto se está enviando en este momento.", 409);
+    await anotarEnDuda(s, budget.id, fila.envio_reservado_at as string);
+    throw new PresupuestoEnDuda();
   }
   throw new PresupuestoError("Este presupuesto se está enviando en este momento.", 409);
 }
 
+/** Deja a la vista que no se sabe si salió. Si no se puede guardar, la reserva igual frena el reenvío. */
+async function anotarEnDuda(s: Db, budgetId: string, reservaAt: string): Promise<void> {
+  await anotar(
+    s.from("marketing_budgets").update({ programado_error: TEXTO_EN_DUDA, updated_at: ahora() }).eq("id", budgetId).is("enviado_at", null).eq("envio_reservado_at", reservaAt),
+    `anotar que no se sabe si salió el presupuesto ${budgetId}`
+  );
+}
+
+type ChatDeVenta = { id: string; contact_id: string };
+interface MiradaDelChat {
+  asistente: boolean;
+  esperaPersona: boolean;
+  /** Último mensaje de la persona en los minutos recién pasados (ms), o null. */
+  escribio: number | null;
+}
+/** Cuánto se mira para atrás lo que escribió la persona: alcanza para el mensaje que dispara el envío y los que se crucen. */
+const RECIEN_MS = 10 * 60_000;
+
+/** Quién tiene el chat y si lo espera una persona. null si algo no se pudo leer: ahí no se enciende nada. */
+async function mirarChat(s: Db, chat: ChatDeVenta): Promise<MiradaDelChat | null> {
+  try {
+    const [conv, opps, incidencias, mensajes] = await Promise.all([
+      s.from("conversations").select("ai_enabled").eq("id", chat.id).maybeSingle(),
+      s.from("opportunities").select("attention_state, capture_state").eq("contact_id", chat.contact_id).eq("rubro_id", RUBRO_IDS.marketing),
+      (s.from("incidences") as any).select("id").eq("contact_id", chat.contact_id).eq("status", "abierta").in("kind", [...INCIDENCIAS_DE_UNA_PERSONA]).limit(1),
+      s.from("messages").select("body, created_at").eq("conversation_id", chat.id).eq("direction", "entrante").gte("created_at", new Date(Date.now() - RECIEN_MS).toISOString()).order("created_at", { ascending: false }).limit(20),
+    ]);
+    const fila = exigir(conv, "leer quién tiene el chat") as { ai_enabled: boolean } | null;
+    if (!fila) return null;
+    const oportunidades = (exigir(opps, "leer la atención") ?? []) as { attention_state: string | null; capture_state: string | null }[];
+    const escritos = (exigir(mensajes, "leer lo que escribió") ?? []) as { body: string | null; created_at: string }[];
+    return {
+      asistente: fila.ai_enabled,
+      esperaPersona: esperaAUnaPersona({
+        atenciones: oportunidades.map((o) => o.attention_state),
+        captado: oportunidades.some((o) => o.capture_state === "captado"),
+        incidenciaAbierta: ((exigir(incidencias, "leer las incidencias") ?? []) as unknown[]).length > 0,
+        escribio: escritos.map((m) => m.body),
+      }),
+      escribio: escritos.length ? Date.parse(escritos[0].created_at) : null,
+    };
+  } catch (err) {
+    console.error(`[presupuesto] No se pudo comprobar quién tiene que seguir la conversación ${chat.id}; no se enciende el asistente:`, (err as Error)?.message ?? err);
+    return null;
+  }
+}
+
+/** ¿Pasó algo por lo que el chat tiene que quedar con una persona? Si escribió en el medio, su mensaje puede ser ese pedido y todavía no estar anotado. */
+const quedaConUnaPersona = (antes: MiradaDelChat, luego: MiradaDelChat) => luego.esperaPersona || (luego.escribio !== null && luego.escribio > (antes.escribio ?? 0));
+
 /**
- * Con el presupuesto enviado, el asistente retoma la venta, salvo que el chat lo tenga una persona:
- * `ai_enabled = false` con `human_takeover_at` (25/12). La pausa de la captación no carga esa hora. La condición
- * viaja en la actualización y no en una lectura previa: así no pisa una toma hecha mientras salía el documento.
- * `sentAt` es la hora del último mensaje del chat; con null no se toca. Nunca lanza. Devuelve si sigue el
- * asistente, o null si la base no lo confirmó.
+ * Con el presupuesto enviado, el asistente retoma la venta. No, si el chat lo tiene una persona (`ai_enabled = false` con
+ * `human_takeover_at`), si la persona la está esperando (`esperaAUnaPersona`: esas pausas no cargan la hora) o si lo
+ * pausaron mientras salía el documento. Queda la pausa simple de la captación, que sí se levanta.
+ *
+ * `antes`: cómo estaba el chat al empezar. La toma se comprueba en la propia actualización; lo demás está en otras
+ * tablas, así que se vuelve a mirar después de encender y, si cambió, se apaga sin pisar una toma. `sentAt` es la hora
+ * del último mensaje del chat; con null no se toca. Nunca lanza. Devuelve si sigue el asistente, o null si no se pudo
+ * confirmar.
  */
-async function retomarSalvoPersona(s: Db, conversationId: string, sentAt: string | null): Promise<boolean | null> {
+async function retomarSalvoPersona(s: Db, chat: ChatDeVenta, antes: MiradaDelChat | null, sentAt: string | null): Promise<boolean | null> {
   const ultimoMensaje = sentAt ? { last_message_at: sentAt } : {};
-  // Primero el chat que nadie tomó (hora vacía) y, si no era ese, el que tiene una hora vieja con el asistente
-  // encendido. Van por separado: PostgREST rechaza (42703) un `or` en una actualización que devuelve solo `id`.
-  for (const [columna, valor] of [["human_takeover_at", null], ["ai_enabled", true]] as const) {
-    let sigue = false;
+  /** Cambia el chat si todavía cumple la condición. null: la base no lo confirmó. */
+  const cambiar = async (cambios: Record<string, unknown>, condicion: (q: any) => any): Promise<boolean | null> => {
+    let filas = 0;
     const confirmado = await anotar(
-      s
-        .from("conversations")
-        .update({ ai_enabled: true, status: "en_conversacion", ...ultimoMensaje })
-        .eq("id", conversationId)
-        .is(columna, valor)
+      condicion((s.from("conversations") as any).update(cambios).eq("id", chat.id))
         .select("id")
-        .maybeSingle()
-        .then((r) => {
-          sigue = !!r.data;
+        .then((r: any) => {
+          filas = r.data?.length ?? 0;
           return r;
         }),
-      `devolver la conversación ${conversationId} al asistente tras enviar el presupuesto`
+      `dejar la conversación ${chat.id} con quien corresponde tras enviar el presupuesto`
     );
-    if (!confirmado) return null;
-    if (sigue) return true;
+    return confirmado ? filas > 0 : null;
+  };
+
+  const hoy = await mirarChat(s, chat);
+  if (antes && hoy && !antes.asistente && !hoy.asistente && !quedaConUnaPersona(antes, hoy)) {
+    const encendido = await cambiar({ ai_enabled: true, status: "en_conversacion", ...ultimoMensaje }, (q) => q.eq("ai_enabled", false).is("human_takeover_at", null));
+    if (encendido === null) return null;
+    if (encendido) {
+      const luego = await mirarChat(s, chat);
+      if (luego && !quedaConUnaPersona(antes, luego)) return luego.asistente;
+      const apagar = () => cambiar({ ai_enabled: false, status: "requiere_atencion_humana" }, (q) => q.eq("ai_enabled", true).is("human_takeover_at", null));
+      return ((await apagar()) ?? (await apagar())) === null ? null : false;
+    }
   }
-  if (sentAt) await anotar(s.from("conversations").update(ultimoMensaje).eq("id", conversationId), `anotar la salida del presupuesto en la conversación ${conversationId}`);
-  return false;
+  const sigue = await cambiar({ status: "en_conversacion", ...ultimoMensaje }, (q) => q.eq("ai_enabled", true));
+  if (sigue !== false) return sigue;
+  if (sentAt) await anotar(s.from("conversations").update(ultimoMensaje).eq("id", chat.id), `anotar la salida del presupuesto en la conversación ${chat.id}`);
+  return hoy ? false : null;
 }
 
 /** Con quién quedó el chat, para el aviso del botón de Presupuestos. */
@@ -406,11 +483,11 @@ function textoQuienSigue(sigueElAsistente: boolean | null): string {
  * asistente (`retomarSalvoPersona`).
  *
  * Antes de mandar se reserva el envío (`reservarEnvio`), así una segunda entrega (otro mensaje, el latido o el
- * botón) no lo reenvía. Si el envío falla, la reserva se suelta. Después de enviar nada lanza: primero se
+ * botón) no lo reenvía. La reserva se suelta solo si es seguro que no salió; en la duda queda puesta (`TEXTO_EN_DUDA`). Después de enviar nada lanza: primero se
  * guarda el estado «enviado» (se reintenta una vez), después el mensaje en la conversación y los adjuntos.
  *
- * `alEscribir`: el documento sale porque la persona escribió, no porque lo mandaste vos. Queda como último mensaje
- * del chat, pero no contesta lo que ella preguntó: la marca es para que Prioritarios no la dé por atendida. Va
+ * `alEscribir`: el documento sale solo (porque la persona escribió, o por el latido), no porque lo mandaste vos. Queda
+ * como último mensaje del chat, pero no contesta lo que ella preguntó: la marca es para que Prioritarios no la dé por atendida. Va
  * siempre, porque el mensaje se guarda antes de saber quién sigue; al leer solo cuenta con el asistente apagado.
  */
 async function enviarDocumento(budget: any, conv: any, alEscribir = false): Promise<{ guardado: boolean; sigueElAsistente: boolean | null }> {
@@ -423,15 +500,23 @@ async function enviarDocumento(budget: any, conv: any, alEscribir = false): Prom
   if (error || !firmado?.signedUrl) throw new PresupuestoError("No se pudo abrir el archivo guardado.", 500);
   const caption = textoEnvioPresupuesto({ nombre: conv.contacts?.full_name, monto: budget.monto != null ? Number(budget.monto) : null, moneda: budget.moneda, plazo: budget.plazo_entrega });
   const credentialKey = conv.profile_lines?.active ? conv.profile_lines.credential_key : null;
+  const credenciales = whatsappCredentials("marketing", credentialKey); // sin claves lanza acá, antes de reservar
+  const antes = await mirarChat(s, conv);
   const reservaAt = await reservarEnvio(s, budget);
   let r: any;
   try {
-    r = await sendWhatsAppDocument(to, firmado.signedUrl, budget.archivo_nombre ?? "presupuesto.pdf", caption, credentialKey);
+    r = await sendWhatsAppDocument(to, firmado.signedUrl, budget.archivo_nombre ?? "presupuesto.pdf", caption, credenciales);
   } catch (err) {
+    if (estadoDeLaFalla(err) !== "no_salio") {
+      console.error(`[presupuesto] No se sabe si salió el presupuesto ${budget.id}:`, (err as Error)?.message ?? err);
+      await anotarEnDuda(s, budget.id, reservaAt);
+      throw new PresupuestoEnDuda();
+    }
     await anotar(
       s.from("marketing_budgets").update({ envio_reservado_at: null, updated_at: ahora() }).eq("id", budget.id).is("enviado_at", null).eq("envio_reservado_at", reservaAt),
       `liberar la reserva del presupuesto ${budget.id} tras un envío fallido`
     );
+    if (err instanceof WhatsAppSendError && !(err instanceof SalidaFrenadaError)) throw new PresupuestoError(err.message, 502);
     throw err;
   }
   // El documento ya salió: desde acá nada lanza. Lo primero es dejarlo marcado como enviado.
@@ -488,7 +573,7 @@ async function enviarDocumento(budget: any, conv: any, alEscribir = false): Prom
       console.error("[presupuesto] No se pudo enviar un adjunto:", err);
     }
   }
-  const sigueElAsistente = await retomarSalvoPersona(s, conv.id, sentAt);
+  const sigueElAsistente = await retomarSalvoPersona(s, conv, antes, sentAt);
   await registrarVenta(conv.contact_id, { etapa: "presupuesto_enviado" }).catch((err) =>
     console.error(`[presupuesto] El presupuesto ${budget.id} salió pero no se pudo guardar la etapa de venta:`, (err as Error)?.message ?? err)
   );
@@ -546,14 +631,7 @@ export async function cargarYEnviarPresupuesto(input: {
   if (!["pedido", "listo"].includes((b as any).estado)) throw new PresupuestoError(`El presupuesto está «${(b as any).estado}».`, 409);
   if (!input.archivoPath.startsWith(`${input.budgetId}/`)) throw new PresupuestoError("El archivo no corresponde a este presupuesto.", 400);
   // 20/12: no se pisa el archivo de un envío en curso ni de uno que se cortó y ya había salido.
-  const reserva = estadoReservaEnvio({ envio_reservado_at: (b as any).envio_reservado_at ?? null }, new Date());
-  if (reserva === "en_curso") throw new PresupuestoError("Este presupuesto se está enviando en este momento.", 409);
-  if (reserva === "vencida") {
-    const hecho = await soltarReservaVencida(s, b);
-    if (hecho === "marcado") throw new PresupuestoYaSalio(true);
-    if (hecho === "salio_sin_marcar") throw new PresupuestoYaSalio(false);
-    if (hecho !== "soltada") throw new PresupuestoError(CAMBIO_EN_EL_MEDIO, 409);
-  }
+  await soltarPorDecisionTuya(s, b);
   let programado: Date | null = null;
   if (input.programadoPara) {
     const { calendar } = await loadContactCalendar();
@@ -614,18 +692,20 @@ export async function cargarYEnviarPresupuesto(input: {
 }
 
 /**
+ * `solo`: lo manda el latido y no vos (`alEscribir`).
+ *
  * Manda un presupuesto «listo» con su archivo: con la ventana de 24 h abierta
  * sale el documento; si no, la plantilla de aviso y el archivo queda para
  * cuando la persona responda.
  */
-async function despacharPresupuesto(budgetId: string): Promise<Despacho<"enviado" | "aviso_enviado" | "listo">> {
+async function despacharPresupuesto(budgetId: string, solo = false): Promise<Despacho<"enviado" | "aviso_enviado" | "listo">> {
   const s = createAdminClient();
   const input = { budgetId };
   const { data: listo } = await s.from("marketing_budgets").select("*").eq("id", budgetId).single();
   if (!listo || (listo as any).estado !== "listo" || !(listo as any).archivo_path) throw new PresupuestoError("El presupuesto no tiene archivo cargado o ya no está listo.", 409);
   const { conv, ultimoEntrante } = await conversacionDe(listo);
   if (ventanaAbierta(ultimoEntrante)) {
-    const { guardado, sigueElAsistente } = await enviarDocumento(listo, conv);
+    const { guardado, sigueElAsistente } = await enviarDocumento(listo, conv, solo);
     const salida = guardado
       ? "La ventana de 24 h estaba abierta: el presupuesto se envió."
       : "El presupuesto se envió, pero no se pudo guardar su estado en la base: no lo vuelvas a mandar y revisalo en la lista.";
@@ -681,7 +761,7 @@ export async function entregarPresupuesto(conversationId: string): Promise<{ ent
     .eq("estado", "listo")
     .not("archivo_path", "is", null)
     .is("enviado_at", null)
-    // 20/12: no toma uno que se está mandando; sí uno con la reserva vencida (se revisa al reservar).
+    // 20/12: no toma uno que se está mandando; sí uno con la reserva vencida (al reservar se mira si ya había salido).
     .or(`envio_reservado_at.is.null,envio_reservado_at.lt.${corteReservaVencida(new Date())}`)
     .order("listo_at", { ascending: true })
     .limit(1)
@@ -708,6 +788,8 @@ export async function entregarPresupuesto(conversationId: string): Promise<{ ent
   } catch (err) {
     // Había salido antes de un corte y recién ahora el chat volvió al asistente: que conteste este mensaje.
     if (err instanceof PresupuestoYaSalio && err.sigueElAsistente) return { entregado: false, sigueElAsistente: true };
+    // No se sabe si salió: no vuelve a su hora ni se reintenta; ya quedó a la vista.
+    if (err instanceof PresupuestoEnDuda) return nada;
     // Si falla, el programado vuelve a quedar para su hora.
     if (programadoPendiente) {
       await anotar(
@@ -727,45 +809,52 @@ export async function entregarPresupuestoPendiente(conversationId: string): Prom
   return (await entregarPresupuesto(conversationId)).sigueElAsistente === true;
 }
 
-/**
- * Suelta una reserva vencida que no se puede retomar ahora (ventana cerrada, contacto detenido, sin
- * conversación, programado para más tarde). Antes mira si el documento salió igual: si salió, lo marca como
- * enviado. Si el presupuesto está programado para más tarde, también lo devuelve a su hora (el latido lo toma).
- */
-async function soltarReservaVencida(s: Db, budget: any): Promise<"marcado" | "salio_sin_marcar" | "soltada" | "nada"> {
+/** Mira si un envío que quedó cortado había salido: si salió, lo marca como enviado; si no figura, queda en duda. */
+async function revisarReservaVencida(s: Db, budget: any): Promise<"marcado" | "salio_sin_marcar" | "en_duda" | "nada"> {
   const fila = exigir(
-    await s.from("marketing_budgets").select("enviado_at, envio_reservado_at").eq("id", budget.id).maybeSingle(),
+    await s.from("marketing_budgets").select("enviado_at, envio_reservado_at, programado_error").eq("id", budget.id).maybeSingle(),
     `leer la reserva del presupuesto ${budget.id}`
-  ) as { enviado_at: string | null; envio_reservado_at: string | null } | null;
-  if (!fila || estadoReservaEnvio(fila, new Date()) !== "vencida") return "nada";
+  ) as FilaDeReserva | null;
+  if (!fila || (estadoReservaEnvio(fila, new Date()) !== "vencida" && !estaEnDuda(fila))) return "nada";
   const envio = await buscarEnvioPrevio(s, budget, fila.envio_reservado_at as string);
   if (envio) return (await marcarEnviadoTrasCorte(s, budget, envio)).marcado ? "marcado" : "salio_sin_marcar";
-  const cambios: Record<string, unknown> = { envio_reservado_at: null, updated_at: ahora() };
-  if (programadoParaMasTarde(budget)) cambios.programado_procesado_at = null;
-  const soltada = exigir(
-    await s
-      .from("marketing_budgets")
-      .update(cambios)
-      .eq("id", budget.id)
-      .is("enviado_at", null)
-      .eq("envio_reservado_at", fila.envio_reservado_at as string)
-      .select("id")
-      .maybeSingle(),
-    `soltar la reserva vencida del presupuesto ${budget.id}`
-  );
-  return soltada ? "soltada" : "nada";
-}
-
-/** ¿Está programado para una hora que todavía no llegó? (aunque un mensaje lo haya tomado antes y se cortara). */
-function programadoParaMasTarde(budget: any): boolean {
-  return !!budget.envio_programado_at && Date.parse(budget.envio_programado_at) > Date.now();
+  if (!estaEnDuda(fila)) await anotarEnDuda(s, budget.id, fila.envio_reservado_at as string);
+  return "en_duda";
 }
 
 /**
- * 20/12: reservas de envío que quedaron colgadas (el servidor se cortó entre la reserva y el envío). Con la
- * ventana de 24 h abierta, el documento sale (la reserva revisa antes si ya había salido); si no, la reserva se
- * suelta y el presupuesto queda «listo» para cuando la persona responda. Una falla no traba el latido: la
- * reserva se suelta igual y queda en el registro.
+ * Vas a volver a cargarlo, mandarlo o programarlo. Si había quedado en duda, suelta la reserva: ya viste el aviso y lo
+ * decidís vos. Si el aviso recién aparece ahora, primero te lo muestra. Lanza si se está enviando o si ya había salido.
+ */
+async function soltarPorDecisionTuya(s: Db, b: any): Promise<void> {
+  const reserva = estadoReservaEnvio({ envio_reservado_at: b.envio_reservado_at ?? null }, new Date());
+  if (reserva === "libre") return;
+  if (reserva === "en_curso" && !estaEnDuda(b)) throw new PresupuestoError("Este presupuesto se está enviando en este momento.", 409);
+  const hecho = await revisarReservaVencida(s, b);
+  if (hecho === "marcado") throw new PresupuestoYaSalio(true);
+  if (hecho === "salio_sin_marcar") throw new PresupuestoYaSalio(false);
+  if (hecho === "en_duda" && !estaEnDuda(b)) throw new PresupuestoEnDuda();
+  const soltada =
+    hecho === "en_duda" &&
+    exigirParaElPanel(
+      await s
+        .from("marketing_budgets")
+        .update({ envio_reservado_at: null, programado_error: null, updated_at: ahora() })
+        .eq("id", b.id)
+        .is("enviado_at", null)
+        .eq("envio_reservado_at", b.envio_reservado_at)
+        .select("id")
+        .maybeSingle(),
+      "soltar la reserva del presupuesto en duda",
+      "No se pudo preparar el envío del presupuesto. Probá de nuevo en un momento."
+    );
+  if (!soltada) throw new PresupuestoError(CAMBIO_EN_EL_MEDIO, 409);
+}
+
+/**
+ * 20/12: reservas de envío que quedaron colgadas (el servidor se cortó entre la reserva y el final). Si el documento
+ * figura en la conversación, se marca como enviado. 25/12: si no figura, no se manda de nuevo: queda en duda, a la
+ * vista. Una falla no traba el latido.
  */
 async function recuperarReservasVencidas(s: Db, ids: string[], hastaMs: number): Promise<{ recuperados: number; pendientes: string[] }> {
   let recuperados = 0;
@@ -775,34 +864,16 @@ async function recuperarReservasVencidas(s: Db, ids: string[], hastaMs: number):
       pendientes.push(`Presupuesto ${id}: el envío cortado se revisa en el próximo latido (no alcanzó el tiempo).`);
       continue;
     }
-    let b: any = null;
     try {
-      b = exigir(await s.from("marketing_budgets").select("*").eq("id", id).maybeSingle(), `leer el presupuesto ${id}`);
-      if (!b || b.estado !== "listo" || b.enviado_at || !b.envio_reservado_at) continue;
-      // Si el equipo lo programó para más tarde, sale a su hora por el lazo de programados: acá solo se suelta.
-      const programadoMasTarde = programadoParaMasTarde(b);
-      const { conv, ultimoEntrante } = programadoMasTarde ? { conv: null, ultimoEntrante: null } : await conversacionDe(b);
-      if (!programadoMasTarde && ventanaAbierta(ultimoEntrante)) {
-        // No se sabe si el envío cortado era del botón o de un mensaje de la persona: ante la duda, no la da por atendida.
-        await enviarDocumento(b, conv, true);
-        recuperados++;
-        continue;
-      }
-      const hecho = await soltarReservaVencida(s, b);
+      const b = exigir(await s.from("marketing_budgets").select("*").eq("id", id).maybeSingle(), `leer el presupuesto ${id}`) as any;
+      if (!b || b.estado !== "listo") continue;
+      const hecho = await revisarReservaVencida(s, b);
       if (hecho === "marcado") recuperados++;
       else if (hecho === "salio_sin_marcar") pendientes.push(`Presupuesto ${id}: el documento ya había salido pero no se pudo guardar como enviado; se revisa de nuevo.`);
-      else if (programadoMasTarde) pendientes.push(`Presupuesto ${id}: el envío se había cortado; sale a la hora programada.`);
-      else pendientes.push(`Presupuesto ${id}: el envío se había cortado y la ventana de 24 h ya cerró; sale cuando la persona responda.`);
+      else if (hecho === "en_duda") pendientes.push(`Presupuesto ${id}: ${TEXTO_EN_DUDA}. No se reenvía solo: resolvelo en Presupuestos.`);
     } catch (err: any) {
-      if (err instanceof PresupuestoYaSalio && err.marcado) {
-        recuperados++;
-        continue;
-      }
       const detalle = String(err?.message ?? err).slice(0, 300);
-      console.error(`[presupuesto] No se pudo recuperar el envío cortado del presupuesto ${id}: ${detalle}`);
-      if (b && !(err instanceof PresupuestoYaSalio)) {
-        await soltarReservaVencida(s, b).catch((e) => console.error(`[presupuesto] No se pudo soltar la reserva vencida del presupuesto ${id}:`, (e as Error)?.message ?? e));
-      }
+      console.error(`[presupuesto] No se pudo revisar el envío cortado del presupuesto ${id}: ${detalle}`);
       pendientes.push(`Presupuesto ${id}: ${detalle}`);
     }
   }
@@ -815,7 +886,7 @@ async function recuperarReservasVencidas(s: Db, ids: string[], hastaMs: number):
  * latido llega tarde y ya son las 21, espera a la próxima franja). Cada uno
  * se toma una sola vez (marca atómica): si el envío falla, queda el error a
  * la vista y no se reintenta solo.
- * 20/12: también retoma los envíos que quedaron cortados (reserva vencida), con las mismas reglas.
+ * 20/12: también revisa los envíos que quedaron cortados (reserva vencida), con las mismas reglas.
  */
 export async function enviarPresupuestosProgramados(
   ahoraFecha = new Date(),
@@ -841,6 +912,8 @@ export async function enviarPresupuestosProgramados(
     .not("archivo_path", "is", null)
     .is("enviado_at", null)
     .lt("envio_reservado_at", corteReservaVencida(ahoraFecha))
+    // Los que ya están en duda te esperan a vos: si no, ocuparían el cupo de todos los latidos.
+    .or(`programado_error.is.null,programado_error.neq."${TEXTO_EN_DUDA}"`)
     .order("envio_reservado_at", { ascending: true })
     .limit(limite);
   if (errorCortados) console.error(`[presupuesto] No se pudieron leer los envíos cortados: ${errorCortados.message ?? "error de la base"}`);
@@ -870,7 +943,7 @@ export async function enviarPresupuestosProgramados(
       .maybeSingle();
     if (!tomado) continue; // otro latido ya lo tomó
     try {
-      const r = await despacharPresupuesto(v.id);
+      const r = await despacharPresupuesto(v.id, true);
       if (r.estado !== "listo") enviados++;
       else pendientes.push(r.detalle);
     } catch (err: any) {
@@ -880,6 +953,10 @@ export async function enviarPresupuestosProgramados(
         continue;
       }
       const detalle = String(err?.message ?? err).slice(0, 500);
+      if (err instanceof PresupuestoEnDuda) {
+        pendientes.push(`Presupuesto ${v.id}: ${TEXTO_EN_DUDA}. No se reenvía solo: resolvelo en Presupuestos.`);
+        continue; // ya quedó anotado
+      }
       await anotar(
         s.from("marketing_budgets").update({ programado_error: detalle, updated_at: ahora() }).eq("id", v.id),
         `guardar el error del presupuesto programado ${v.id}`
@@ -896,19 +973,27 @@ export async function enviarPresupuestosProgramados(
   return { enviados, pendientes, recuperados };
 }
 
-/** Cambia la hora programada, la quita o lo manda ya («ahora»). */
+/** Cambia la hora programada, la quita o lo manda ya («ahora»). «ya_salio»: estaba en duda y sabés que le llegó. */
 export async function reprogramarPresupuesto(budgetId: string, cuando: string): Promise<Despacho<string>> {
   const s = createAdminClient();
-  const { data: b } = await s.from("marketing_budgets").select("id, estado, archivo_path, programado_procesado_at").eq("id", budgetId).maybeSingle();
+  const { data: b } = await s.from("marketing_budgets").select("*").eq("id", budgetId).maybeSingle();
   if (!b) throw new PresupuestoError("Presupuesto inexistente.", 404);
   if ((b as any).estado !== "listo" || !(b as any).archivo_path) throw new PresupuestoError("Solo se puede reprogramar un presupuesto con archivo que todavía no salió.", 409);
+  if (cuando === "ya_salio") {
+    if (!estaEnDuda(b as any)) throw new PresupuestoError("Este presupuesto ya no está en duda. Recargá la lista.", 409);
+    const r = await marcarEnviadoTrasCorte(s, b, { created_at: (b as any).envio_reservado_at });
+    if (!r.marcado) throw new PresupuestoError("No se pudo guardar. Probá de nuevo en un momento.", 500);
+    return { estado: "enviado", detalle: `Quedó como enviado. ${textoQuienSigue(r.sigueElAsistente)}`, sigueElAsistente: r.sigueElAsistente };
+  }
   if (cuando === "ahora") {
+    await soltarPorDecisionTuya(s, b);
     await s.from("marketing_budgets").update({ envio_programado_at: null, programado_procesado_at: null, programado_error: null, updated_at: ahora() }).eq("id", budgetId);
     return despacharPresupuesto(budgetId);
   }
   const { calendar } = await loadContactCalendar();
   const v = validarProgramacion(cuando, new Date(), calendar);
   if (!v.ok) throw new PresupuestoError(v.error, 400);
+  await soltarPorDecisionTuya(s, b);
   exigirParaElPanel(
     await s
       .from("marketing_budgets")

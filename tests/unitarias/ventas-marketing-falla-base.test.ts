@@ -180,6 +180,7 @@ const conversacion = {
   id: CONVERSACION,
   contact_id: CONTACTO,
   area: "marketing",
+  ai_enabled: true,
   line_id: null,
   contacts: { full_name: "Persona de Prueba", phone: "5491155550100", qualification_data: {} },
   profile_lines: { credential_key: "WHATSAPP_PRUEBA", active: true },

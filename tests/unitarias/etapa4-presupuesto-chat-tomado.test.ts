@@ -2,7 +2,7 @@
  * Etapa 4 · lote 4E (25/12): el presupuesto sale igual, pero no le saca el chat a una persona.
  *
  * «Lo tiene una persona» es `ai_enabled = false` con `human_takeover_at`. La captación pausa sin esa hora, y ahí el
- * asistente retoma la venta. La conversación de prueba guarda su estado y cumple los filtros de cada pedido, como la
+ * asistente retoma la venta, salvo que la persona espere a alguien (`esperaAUnaPersona`). La conversación de prueba guarda su estado y cumple los filtros de cada pedido, como la
  * base. Teléfonos, nombres e ids inventados; nada sale de la prueba.
  */
 import assert from "node:assert/strict";
@@ -10,6 +10,7 @@ import { afterEach, test, type TestContext } from "node:test";
 import { POST as cambiarAsistente } from "@/app/api/conversations/[id]/toggle-ai/route";
 import { invalidateSessionVersionCache, SESSION_COOKIE, signSession } from "@/lib/acceso/session";
 import { cambiarAtencionDelChat } from "@/lib/atencion/chat";
+import { esperaAUnaPersona } from "@/lib/atencion/espera-persona";
 import { solicitarAtencion } from "@/lib/captacion";
 import { cargarYEnviarPresupuesto, entregarPresupuesto, entregarPresupuestoPendiente, enviarPresupuestosProgramados, PresupuestoYaSalio } from "@/lib/marketing/presupuestos";
 import { setOpportunityState } from "@/lib/opportunities";
@@ -105,7 +106,9 @@ function escenario(t: TestContext, inicial: Chat, o: { alSalir?: () => Promise<v
 
 const tomar = () => cambiarAtencionDelChat(createAdminClient(), CONVERSACION, "persona", new Date(TOMADO_A));
 const devolver = () => cambiarAtencionDelChat(createAdminClient(), CONVERSACION, "ia");
-const captar = () => solicitarAtencion({ opportunityId: OPORTUNIDAD, conversationId: CONVERSACION, motivo: "mensaje_posterior_captado", actor: "sistema" });
+/** La pausa simple de la captación, como la deja `grant_ai_final_ack`: sin hora y con la atención en «ia». */
+const captar = async () => assert.equal((await createAdminClient().from("conversations").update({ ai_enabled: false, status: "requiere_atencion_humana" }).eq("id", CONVERSACION)).error, null);
+const pedirPersona = () => solicitarAtencion({ opportunityId: OPORTUNIDAD, conversationId: CONVERSACION, motivo: "pide_persona", actor: "sistema" });
 const cargar = () => cargarYEnviarPresupuesto({ budgetId: PRESUPUESTO, archivoPath: `${PRESUPUESTO}/1.pdf`, archivoNombre: "presupuesto.pdf" });
 
 async function pedirCambio(t: TestContext, ai_enabled: boolean) {
@@ -162,10 +165,10 @@ test("pausado por la captación y tomado MIENTRAS salía el documento: sigue la 
 });
 
 test("toda actualización que enciende al asistente lleva su condición: nunca una lectura previa", async (t) => {
-  const e = escenario(t, DE_UNA_PERSONA);
+  const e = escenario(t, PAUSADO_POR_CAPTACION);
   await entregarPresupuesto(CONVERSACION);
   const encienden = e.pedidos.filter((p) => p.tabla === "conversations" && p.metodo === "PATCH" && cuerpoDe(p).ai_enabled === true);
-  assert.deepEqual(encienden.map((p) => [p.url.searchParams.get("human_takeover_at"), p.url.searchParams.get("ai_enabled")]), [["is.null", null], [null, "is.true"]]);
+  assert.deepEqual(encienden.map((p) => [p.url.searchParams.get("human_takeover_at"), p.url.searchParams.get("ai_enabled")]), [["is.null", "eq.false"]]);
 });
 
 test("encendido con una hora de toma vieja (caminos que no la vacían): sigue el asistente", async (t) => {
@@ -183,6 +186,65 @@ test("pausado por la captación: no carga la hora de toma, el presupuesto sale y
   sigueElAsistente(e);
   assert.equal(r.sigueElAsistente, true);
   assert.match(r.detalle, /El chat quedó en manos del asistente\.$/);
+});
+
+/** Sale el documento y el asistente queda apagado, sin que nadie haya tomado el chat. */
+function quedaEsperandote(e: ReturnType<typeof escenario>) {
+  assert.equal(e.cuenta.documentos, 1);
+  assert.equal(e.presupuesto.estado, "enviado");
+  assert.deepEqual([e.chat.ai_enabled, e.chat.status, e.chat.human_takeover_at], [false, "requiere_atencion_humana", null]);
+}
+
+test("pidió una persona: el presupuesto sale y el asistente no se enciende", async (t) => {
+  const e = escenario(t, DEL_ASISTENTE);
+  await pedirPersona();
+  assert.equal(e.chat.human_takeover_at, null, "esa pausa no carga la hora");
+  assert.equal((await cargar()).sigueElAsistente, false);
+  quedaEsperandote(e);
+});
+
+test("con una crisis o un reclamo abiertos, tampoco", async (t) => {
+  const e = escenario(t, PAUSADO_POR_CAPTACION, { reglas: [{ tabla: "incidences", metodo: "GET", filas: [{ id: "i-1" }] }] });
+  assert.equal((await entregarPresupuesto(CONVERSACION)).sigueElAsistente, false);
+  quedaEsperandote(e);
+  const consulta = e.pedidos.find((p) => p.tabla === "incidences")!.url.searchParams;
+  assert.deepEqual([consulta.get("status"), consulta.get("kind")], ["eq.abierta", "in.(amenaza_legal,queja_cliente_captado,crisis)"]);
+});
+
+test("si no se puede leer la atención, las incidencias o lo que escribió, no se enciende", async (t) => {
+  for (const tabla of ["opportunities", "incidences", "messages"]) {
+    t.mock.restoreAll();
+    const e = escenario(t, PAUSADO_POR_CAPTACION, { reglas: [{ tabla, metodo: "GET", cuando: (p) => tabla !== "messages" || p.url.searchParams.has("created_at"), falla: { code: "XX000" } }] });
+    assert.equal((await entregarPresupuesto(CONVERSACION)).sigueElAsistente, null, tabla);
+    quedaEsperandote(e);
+  }
+});
+
+test("escribió otra cosa mientras salía: puede ser un pedido todavía sin anotar, así que no se enciende", async (t) => {
+  let escribio = new Date(Date.now() - 60_000).toISOString();
+  const e = escenario(t, PAUSADO_POR_CAPTACION, {
+    alSalir: () => void (escribio = new Date().toISOString()),
+    reglas: [{ tabla: "messages", metodo: "GET", cuando: (p) => p.url.searchParams.has("created_at"), get filas() { return [{ body: "Una cosa más", created_at: escribio }]; } }],
+  });
+  assert.equal((await entregarPresupuesto(CONVERSACION)).sigueElAsistente, false);
+  quedaEsperandote(e);
+});
+
+test("el mensaje que dispara el envío es una crisis o una denuncia que la recepción todavía no anotó: no se enciende", async (t) => {
+  const e = escenario(t, PAUSADO_POR_CAPTACION, {
+    reglas: [{ tabla: "messages", metodo: "GET", cuando: (p) => p.url.searchParams.has("created_at"), filas: [{ body: "me quiero matar", created_at: new Date().toISOString() }] }],
+  });
+  await entregarPresupuesto(CONVERSACION);
+  quedaEsperandote(e);
+});
+
+test("esperaAUnaPersona: atención, incidencia abierta o lo que acaba de escribir", () => {
+  const nada = { atenciones: ["ia", null], captado: false, incidenciaAbierta: false, escribio: ["¿Cuánto tarda?", null] };
+  assert.equal(esperaAUnaPersona(nada), false);
+  for (const a of ["requiere_humano", "humano_en_curso"]) assert.equal(esperaAUnaPersona({ ...nada, atenciones: ["ia", a] }), true, a);
+  assert.equal(esperaAUnaPersona({ ...nada, incidenciaAbierta: true }), true);
+  assert.equal(esperaAUnaPersona({ ...nada, escribio: ["me quiero matar"] }), true);
+  assert.equal(esperaAUnaPersona({ ...nada, escribio: ["los voy a denunciar en defensa del consumidor"] }), true);
 });
 
 test("captado con el chat ya tomado: la pausa de la captación no borra la toma y sigue la persona", async (t) => {

@@ -1,8 +1,9 @@
 // Presupuesto y chat tomado (25/12, plano 04 · 4E) contra PostgREST y Postgres de prueba: las unitarias no ven lo que la API rechaza.
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
-import { RedSimulada, SIN_PAUSA, crearContacto, crearConversacion, db, esperarApi, fijarPausa } from "./soporte/entorno";
-import { entregarPresupuesto } from "@/lib/marketing/presupuestos";
+import { RedSimulada, SIN_PAUSA, crearContacto, crearConversacion, db, esperarApi, fijarPausa, sql } from "./soporte/entorno";
+import { entregarPresupuesto, enviarPresupuestosProgramados, reprogramarPresupuesto, TEXTO_EN_DUDA } from "@/lib/marketing/presupuestos";
+import { solicitarAtencion } from "@/lib/captacion";
 import { cambiarAtencionDelChat } from "@/lib/atencion/chat";
 import { handleInboundMessage } from "@/lib/inbound";
 import { leerPrioritarios } from "@/lib/chats/prioritarios";
@@ -139,4 +140,107 @@ test("corte después de salir: la recuperación devuelve el chat pausado al asis
     assert.equal((await leer(conv)).ai_enabled, sigue);
     assert.equal(r.respuesta.motivo === "chat_tomado", !sigue, "con el chat devuelto, este mensaje lo atiende el asistente");
   }
+});
+
+/* ───────────── Segunda revisión: a quién no se le enciende el asistente, y cuándo no se reenvía ───────────── */
+
+const PAUSADO = () => ({ ...TOMADO(), human_takeover_at: null });
+const sinTerminar = (budget: string) => sql(`update public.marketing_budgets set envio_reservado_at = envio_reservado_at - interval '20 minutes' where id = '${budget}'`);
+const filaDe = async (budget: string) => (await db().from("marketing_budgets").select("*").eq("id", budget).single()).data as any;
+const oportunidadDe = async (conv: string) => (await db().from("opportunities").select("id, contact_id, attention_state").eq("conversation_id", conv).single()).data as any;
+const pedirAtencion = async (conv: string, motivo: string) => {
+  const o = await oportunidadDe(conv);
+  await solicitarAtencion({ opportunityId: o.id, contactId: o.contact_id, conversationId: conv, motivo, actor: "sistema" });
+};
+
+test("pidió una persona, amenazó o está en crisis: sale el presupuesto y el asistente no se enciende", async () => {
+  for (const motivo of ["pide_persona", "amenaza_legal", "crisis"]) {
+    const { conv, phone } = await caso({ ai_enabled: true });
+    if (motivo === "crisis") await handleInboundMessage({ area: "marketing", channelType: "whatsapp", externalUserId: phone, phone, body: "me quiero matar", externalMessageId: `wamid.${Math.random()}` });
+    else await pedirAtencion(conv, motivo);
+    const previo = await leer(conv);
+    assert.deepEqual([previo.ai_enabled, previo.human_takeover_at], [false, null], `${motivo}: la pausa no carga la hora`);
+    await escribe(phone);
+    assert.ok(red.enviosA(phone).some((e) => e.type === "document"), motivo);
+    assert.equal((await leer(conv)).ai_enabled, false, motivo);
+    assert.equal((await prioritario(conv)).length, 1, `${motivo}: sigue en Prioritarios`);
+  }
+});
+test("con la incidencia abierta alcanza, aunque la atención ya figure en el asistente", async () => {
+  const { conv, phone } = await caso(PAUSADO());
+  const o = await oportunidadDe(conv);
+  sql(`insert into public.incidences (rubro_id, contact_id, conversation_id, kind) values ('${RUBRO_IDS.marketing}', '${o.contact_id}', '${conv}', 'queja_cliente_captado')`);
+  await escribe(phone);
+  assert.equal((await leer(conv)).ai_enabled, false);
+});
+test("pide una persona MIENTRAS sale el documento, con el chat encendido o en pausa simple: el asistente queda apagado", async () => {
+  for (const previo of [{ ai_enabled: true }, PAUSADO()]) {
+    const { conv } = await caso(previo);
+    red.alRecibirEnvio = () => pedirAtencion(conv, "pide_persona");
+    try { assert.equal((await entregarPresupuesto(conv)).sigueElAsistente, false); } finally { red.alRecibirEnvio = null; }
+    assert.equal((await leer(conv)).ai_enabled, false);
+  }
+});
+test("pide una persona justo después de encender: se vuelve a apagar, y si alguien lo tomó no se pisa", async () => {
+  for (const tomarlo of [false, true]) {
+    const { conv } = await caso(PAUSADO());
+    const deLaRed = globalThis.fetch;
+    let hecho = false;
+    globalThis.fetch = (async (i: any, o: any) => {
+      const r = await deLaRed(i, o);
+      if (!hecho && o?.method === "PATCH" && String(i?.url ?? i).includes("/conversations?") && String(o.body).includes('"ai_enabled":true')) {
+        hecho = true;
+        const op = await oportunidadDe(conv);
+        // Como lo deja `solicitarAtencion` si había pausado el chat un instante antes de que se encendiera.
+        sql(`update public.opportunities set attention_state = 'requiere_humano' where id = '${op.id}'`);
+        if (tomarlo) assert.equal((await db().rpc("claim_manual_send", { p_conversation: conv })).error, null);
+      }
+      return r;
+    }) as typeof fetch;
+    try { assert.equal((await entregarPresupuesto(conv)).sigueElAsistente, false); } finally { globalThis.fetch = deLaRed; }
+    assert.ok(hecho, "llegó a encenderse");
+    const f = await leer(conv);
+    assert.deepEqual([f.ai_enabled, f.status, !!f.human_takeover_at], [false, "requiere_atencion_humana", tomarlo]);
+  }
+});
+test("el latido no tapa lo que preguntó la persona", async () => {
+  const { conv, budget } = await caso(TOMADO());
+  await db().from("messages").insert({ conversation_id: conv, sender_type: "prospecto", direction: "entrante", body: PREGUNTA });
+  await db().from("marketing_budgets").update({ envio_programado_at: "2026-12-22T13:30:00.000Z" }).eq("id", budget);
+  assert.equal((await enviarPresupuestosProgramados(new Date("2026-12-22T14:00:00.000Z"))).enviados, 1);
+  assert.deepEqual((await prioritario(conv)).map((f) => f.motivo), ["Te escribió y salió el presupuesto: contestale vos"]);
+});
+test("se vence la respuesta de Meta: no se reenvía solo, ni al escribir de nuevo ni por el latido, y queda a la vista", async () => {
+  const { phone, budget } = await caso(TOMADO());
+  red.responder(phone, { red: "tiempo_vencido" });
+  await escribe(phone);
+  assert.equal((await filaDe(budget)).programado_error, TEXTO_EN_DUDA);
+  await escribe(phone);
+  sinTerminar(budget);
+  await escribe(phone);
+  await enviarPresupuestosProgramados(new Date("2026-12-22T14:00:00.000Z"));
+  assert.equal(red.enviosA(phone).length, 1, "salió, como mucho, una vez");
+  const b = await filaDe(budget);
+  assert.deepEqual([b.estado, b.programado_error, !!b.envio_reservado_at], ["listo", TEXTO_EN_DUDA, true]);
+  assert.deepEqual(await enviarPresupuestosProgramados(new Date("2026-12-22T14:00:00.000Z")), { enviados: 0, pendientes: [], recuperados: 0 }, "ya anotado, no ocupa el latido");
+
+  await reprogramarPresupuesto(budget, "ahora");
+  assert.equal(red.enviosA(phone).length, 2, "lo mandaste de nuevo vos");
+  assert.deepEqual([(await filaDe(budget)).estado, (await filaDe(budget)).programado_error], ["enviado", null]);
+});
+test("en duda y te confirman que llegó: queda como enviado sin mandar nada", async () => {
+  const { phone, budget } = await caso(TOMADO());
+  red.responder(phone, { red: "tiempo_vencido" });
+  await escribe(phone);
+  const r = await reprogramarPresupuesto(budget, "ya_salio");
+  assert.equal(r.estado, "enviado");
+  assert.deepEqual([(await filaDe(budget)).estado, (await filaDe(budget)).programado_error, red.enviosA(phone).length], ["enviado", null, 1]);
+});
+test("Meta lo rechaza: es seguro que no salió y el próximo mensaje lo manda", async () => {
+  const { phone, budget } = await caso(TOMADO());
+  red.responder(phone, { status: 400, body: { error: { message: "x", code: 131000 } } });
+  await escribe(phone);
+  assert.deepEqual([(await filaDe(budget)).envio_reservado_at, (await filaDe(budget)).programado_error], [null, null]);
+  await escribe(phone);
+  assert.equal((await filaDe(budget)).estado, "enviado");
 });
