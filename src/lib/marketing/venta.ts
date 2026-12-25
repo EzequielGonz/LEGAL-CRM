@@ -252,14 +252,19 @@ export function guiaVenta(input: {
   if (input.etapa === "propuesta") {
     l.push("Ya le presentaste la propuesta. Resolvé dudas y objeciones con honestidad. Cuando muestre interés, preguntale si quiere que le preparemos un presupuesto.");
   }
-  if (input.etapa === "presupuesto_pedido") {
+  // 25/12: la etapa del lead no retrocede; lo que se dice del presupuesto depende del estado del último.
+  const estado = input.etapa === "presupuesto_pedido" || input.etapa === "presupuesto_enviado" ? input.presupuesto?.estado : undefined;
+  if (estado === "pedido" || estado === "listo" || (input.etapa === "presupuesto_pedido" && !estado)) {
     l.push("Ya pidió presupuesto y está en preparación (menos de 24 h). Si escribe, decile que ya lo están preparando y que se lo mandás apenas esté. No des precios ni armes el presupuesto vos.");
   }
-  if (input.etapa === "presupuesto_enviado" && input.presupuesto) {
+  if (estado === "enviado" && input.presupuesto) {
     const p = input.presupuesto;
     l.push(
       `Ya recibió el presupuesto${p.monto != null && p.moneda ? ` (total ${p.moneda} ${p.monto.toLocaleString("es-AR")})` : ""}${p.alcance ? `; alcance: ${p.alcance}` : ""}${p.plazo ? `; plazo de entrega: ${p.plazo}` : ""}. Tu objetivo es cerrarlo: respondé dudas, recordá el valor y preguntá si lo aprobamos. Si lo aprueba, usá presupuesto_aprobado. No cambies montos ni condiciones: si pide cambios, usá escalar_a_humano.`
     );
+  }
+  if (estado === "rechazado" || estado === "anulado" || estado === "sin_respuesta") {
+    l.push("El presupuesto anterior ya no está vigente: no lo ofrezcas ni repitas su monto. Si vuelve a interesarse, preguntale si quiere que le preparemos uno nuevo.");
   }
   l.push(
     "Cierre: cuando haya interés, preguntá SIEMPRE si quiere que le preparemos un presupuesto. Si dice que sí, usá pedir_presupuesto y decile que va a estar listo en menos de 24 horas. Nunca armes ni estimes el presupuesto vos.",
