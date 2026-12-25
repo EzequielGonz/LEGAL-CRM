@@ -6,7 +6,7 @@ import { esMotivoNoAvance, type FuenteResultado, type MotivoNoAvance, type Resul
 import { inicioDelDiaAR } from "@/lib/hora-ar";
 import type { SlugPerfil } from "@/lib/marca";
 import type {
-  Cargo, CodigoError, Comprador, DatosDeshacer, DatosImporte, DatosReasignar, DatosResultado, Derivacion, Estado, Informo, Moneda, MotivoReasignar, PorMoneda,
+  Cargo, CodigoError, Comprador, DatosDeshacer, DatosImporte, DatosReasignar, DatosResultado, Derivacion, Estado, Informo, Moneda, MotivoReasignar, ImporteConMoneda, PorMoneda, SegundoAviso,
 } from "./tipos";
 
 // ---------------------------------------------------------------------
@@ -176,13 +176,8 @@ export interface CambioResultado {
   suspenderLlamada: "Caso cerrado" | "Caso perdido" | null;
 }
 
-export interface AvisoRepetido {
+export interface AvisoRepetido extends SegundoAviso {
   tipo: "segundo_aviso";
-  cerradoEl: string | null;
-  /** Lo registrado; `null` si falta el importe. */
-  importe: number | null;
-  /** El importe de este aviso, si no es el registrado: hay que preguntar cuál vale. */
-  importeAvisado: number | null;
   /**
    * Lo que corrige quien está mirando el cierre (mandó la versión actual). Con versión vieja o sin versión queda
    * vacío y el aviso va solo al historial: un segundo mensaje no pisa la fecha ni la evidencia del cierre.
@@ -196,15 +191,25 @@ function texto(v: unknown): string | null {
 
 const FECHA_MALA = "Revisá la fecha: tiene que ser un día que ya pasó, u hoy.";
 const IMPORTE_MALO = "El importe tiene que ser mayor que cero y con dos decimales como máximo.";
+const esMoneda = (v: unknown): v is Moneda => v === "ARS" || v === "USD";
+
+/** El importe que escribió él, con su moneda; `null` si no mandó ninguno. Sin moneda no se adivina cuál es. */
+function importeEscrito(pedido: DatosResultado): ImporteConMoneda | null | Rechazo {
+  if (pedido.importe == null) return null;
+  if (!importeValido(pedido.importe)) return rechazo("datos", IMPORTE_MALO);
+  return esMoneda(pedido.moneda) ? { importe: pedido.importe, moneda: pedido.moneda } : rechazo("datos", "Indicá si el importe es en pesos o en dólares.");
+}
 
 function segundoAviso(actual: Caso, pedido: DatosResultado, intento: Intento, ahora: Date): AvisoRepetido | Rechazo {
-  const importe = actual.cargo && !actual.cargo.anulado ? actual.cargo.importe : null;
-  if (pedido.importe != null && !importeValido(pedido.importe)) return rechazo("datos", IMPORTE_MALO);
+  const { cargo } = actual;
+  const registrado = cargo && !cargo.anulado && cargo.importe !== null ? { importe: cargo.importe, moneda: cargo.moneda } : null;
+  const avisado = importeEscrito(pedido);
+  if (avisado && "tipo" in avisado) return avisado;
   const aviso: AvisoRepetido = {
     tipo: "segundo_aviso",
     cerradoEl: actual.ocurridoEl,
-    importe,
-    importeAvisado: pedido.importe != null && pedido.importe !== importe ? pedido.importe : null,
+    registrado,
+    avisado: avisado?.importe === registrado?.importe && avisado?.moneda === registrado?.moneda ? null : avisado,
     correccion: {},
   };
   if (intento.version !== actual.version) return aviso;
@@ -229,27 +234,30 @@ function frenoPorCobros(cargo: Cargo | null, importe: number | null, moneda: Mon
 }
 
 /**
- * El cargo de un caso que se cierra. Por defecto vale lo último que tuvo el cargo, en su moneda, y si no lo pactado:
- * reactivarlo no deshace una corrección anterior.
+ * El cargo de un caso que se cierra. Vale lo que él escribió, en la moneda que eligió. Si no escribió nada, lo último
+ * que tuvo el cargo, en su moneda, y si no lo pactado: reactivarlo no deshace una corrección anterior.
  */
-function cargoAlCerrar(actual: Caso, pedido: number | null | undefined): CambioResultado["cargo"] | Rechazo {
-  if (pedido != null && !importeValido(pedido)) return rechazo("datos", IMPORTE_MALO);
+function cargoAlCerrar(actual: Caso, pedido: DatosResultado): CambioResultado["cargo"] | Rechazo {
   const { cargo } = actual;
-  const conCobros = cobrosVivos(cargo).length > 0;
-  let importe = cargo && importeValido(cargo.importe) ? cargo.importe : null;
-  // Sin importe propio, el cargo toma la moneda pactada, salvo que ya tenga cobros en la suya.
-  const moneda = cargo && (importe !== null || conCobros) ? cargo.moneda : actual.moneda;
-  if (importe === null && moneda === actual.moneda && importeValido(actual.importePactado)) importe = actual.importePactado;
-  const vivo = cargo !== null && !cargo.anulado;
-  if (pedido != null) importe = pedido;
-  // «Todavía no se sabe» no borra el importe de un cargo vivo ni de uno con cobros.
-  else if (pedido === null && !vivo && !conCobros) importe = null;
+  const escrito = importeEscrito(pedido);
+  if (escrito && "tipo" in escrito) return escrito;
 
-  const freno = frenoPorCobros(cargo, importe, moneda);
+  const vivo = cargo !== null && !cargo.anulado;
+  // Un cargo vivo o con cobros no pierde su importe ni su moneda por un «todavía no se sabe».
+  const atado = vivo || cobrosVivos(cargo).length > 0;
+  let final: { importe: number | null; moneda: Moneda };
+  if (escrito) final = escrito;
+  else if (pedido.importe === null) final = cargo && atado ? { importe: cargo.importe, moneda: cargo.moneda } : { importe: null, moneda: actual.moneda };
+  else if (cargo && importeValido(cargo.importe)) final = { importe: cargo.importe, moneda: cargo.moneda };
+  // Lo pactado en pesos no completa un cargo ya cobrado en dólares.
+  else if (cargo && cobrosVivos(cargo).length && cargo.moneda !== actual.moneda) final = { importe: null, moneda: cargo.moneda };
+  else final = { importe: importeValido(actual.importePactado) ? actual.importePactado : null, moneda: actual.moneda };
+
+  const freno = frenoPorCobros(cargo, final.importe, final.moneda);
   if (freno) return freno;
-  if (!cargo) return { accion: "crear", importe, moneda };
-  if (cargo.anulado) return { accion: "reactivar", importe, moneda };
-  return importe === cargo.importe ? null : { accion: "corregir", importe, moneda };
+  if (!cargo) return { accion: "crear", ...final };
+  if (cargo.anulado) return { accion: "reactivar", ...final };
+  return final.importe === cargo.importe && (final.importe === null || final.moneda === cargo.moneda) ? null : { accion: "corregir", ...final };
 }
 
 /** ¿El pedido trae algo distinto de lo guardado, además del estado? */
@@ -299,7 +307,7 @@ export function decidirResultado(actual: Caso, pedido: DatosResultado, intento: 
 
   let cargo: CambioResultado["cargo"] = null;
   if (pedido.estado === "cerrado") {
-    const alCerrar = cargoAlCerrar(actual, pedido.importe);
+    const alCerrar = cargoAlCerrar(actual, pedido);
     if (alCerrar && "tipo" in alCerrar) return alCerrar;
     cargo = alCerrar;
   } else if (cambia && actual.cargo && !actual.cargo.anulado) {
@@ -367,7 +375,7 @@ export function decidirImporte(
   const freno = frenoComun(actual, intento);
   if (freno) return freno;
   if (actual.estado !== "cerrado") return rechazo("datos", "El importe a cobrar se carga cuando el caso está cerrado.");
-  if (!importeValido(pedido.importe) || (pedido.moneda !== "ARS" && pedido.moneda !== "USD")) return rechazo("datos", IMPORTE_MALO);
+  if (!importeValido(pedido.importe) || !esMoneda(pedido.moneda)) return rechazo("datos", IMPORTE_MALO);
   const { cargo } = actual;
   const porCobros = frenoPorCobros(cargo, pedido.importe, pedido.moneda);
   if (porCobros) return porCobros;

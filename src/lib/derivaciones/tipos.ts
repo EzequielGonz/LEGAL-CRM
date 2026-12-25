@@ -80,9 +80,9 @@ export interface RespuestaDerivar { derivacion: Derivacion; repetido: boolean; l
 
 /**
  * `ocurridoEl` va solo si él eligió la fecha: al cerrar, sin ella vale hoy; en un caso ya cerrado, mandarla la corrige.
- * `importe`: sin mandarlo vale el último del cargo y, si no hay, el pactado; `null` es «todavía no se sabe».
+ * `importe` va siempre con su `moneda`; sin mandarlo vale el último del cargo y, si no hay, el pactado; `null` es «todavía no se sabe».
  */
-export interface DatosResultado { estado: Estado; ocurridoEl?: string; informadoPor?: Informo; evidencia?: string | null; motivo?: string; nota?: string | null; importe?: number | null }
+export interface DatosResultado { estado: Estado; ocurridoEl?: string; informadoPor?: Informo; evidencia?: string | null; motivo?: string; nota?: string | null; importe?: number | null; moneda?: Moneda }
 export interface DatosReasignar extends DatosDerivar { motivo: MotivoReasignar; nota?: string }
 export interface DatosDeshacer { motivo: MotivoReasignar }
 export interface DatosImporte { importe: number; moneda: Moneda }
@@ -94,7 +94,9 @@ export type PedidoCambioDerivacion = { perfil: SlugPerfil; clave: string; versio
   | ({ accion: "deshacer" } & DatosDeshacer)
   | ({ accion: "importe" } & DatosImporte)
 );
-export interface SegundoAviso { cerradoEl: string | null; importe: number | null }
+export interface ImporteConMoneda { importe: number; moneda: Moneda }
+/** `registrado`: lo que ya estaba (`null` si falta el importe). `avisado`: lo que dice este aviso, solo si es distinto: hay que preguntar cuál vale. */
+export interface SegundoAviso { cerradoEl: string | null; registrado: ImporteConMoneda | null; avisado: ImporteConMoneda | null }
 export interface RespuestaCambioDerivacion { derivacion: Derivacion; repetido: boolean; segundoAviso?: SegundoAviso }
 
 /** POST /api/cobros */

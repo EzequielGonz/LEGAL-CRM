@@ -9,7 +9,7 @@ import { esDatoDeSalud } from "@/lib/bases/datos-excel";
 import { fechaAR, fechaHoraAR } from "@/lib/fecha-ar";
 import { barrioRank, optionalShareFields, type ShareField } from "@/lib/ficha";
 import { etiquetaDeClave, valorLegible } from "@/lib/juridico/marca-penal-vista";
-import { estaMarcadaPenal, normalizarTexto } from "@/lib/juridico/rama-penal";
+import { esPenalSegura, estaMarcadaPenal, normalizarTexto } from "@/lib/juridico/rama-penal";
 import type { SlugPerfil } from "@/lib/marca";
 import type { DatosVenta } from "@/lib/marketing/venta";
 import { esSoloLugar } from "./localidades";
@@ -68,13 +68,13 @@ const NUNCA_SALE = new RegExp(
     // Notas internas
     "notas?", "obs", "observacion(es)?", "comentarios?", "intern[oa]s?", "justificacion(es)?", "objecion(es)?", "seguimiento", "evidencia", "rating", "score", "puntaje", "nivel de interes", "marcada penal en", "derivar a",
     // Origen
-    "(?<!obra social de )origen", "procedencia", "fuente", "source", "base", "campana", "campaign", "anuncio", "canal", "plataforma", "utm", "gclid", "fbclid", "scraper", "place id", "referid[oa]s?",
+    "origen", "procedencia", "fuente", "source", "base", "campana", "campaign", "anuncio", "canal", "plataforma", "utm", "gclid", "fbclid", "scraper", "place id", "referid[oa]s?",
     "(rubro|zona) buscad[oa]", "(como|donde) nos (conocio|encontro|vio)",
   ].join("|")})\\b`,
 );
 
 function sinLoQueNuncaSale(datos: Datos | null | undefined): Datos {
-  return Object.fromEntries(Object.entries(datos ?? {}).filter(([k]) => !NUNCA_SALE.test(claveNormal(k))));
+  return Object.fromEntries(Object.entries(datos ?? {}).filter(([k]) => !NUNCA_SALE.test(claveNormal(k).replace("obra social de origen", "obra social"))));
 }
 
 // ---------------------------------------------------------------------
@@ -127,12 +127,52 @@ function dondeVive(datos: Datos, filaBase: Datos): string[] {
 // ---------------------------------------------------------------------
 
 /**
- * Una etiqueta se pone solo si el texto la nombra y TODAS sus palabras son de ese tema. Así «despido sin causa» es
- * Laboral, y «busco trabajo», «cláusula penal de un contrato» o «vendo mi pick-up» quedan sin etiqueta.
+ * Una etiqueta se pone solo si el texto la nombra y TODAS sus palabras son de ese tema: «busco trabajo», «cláusula
+ * penal de un contrato» o «vendo mi pick-up» quedan sin etiqueta. Lo que se manda es la etiqueta, nunca el texto.
  */
 interface Etiqueta { nombre: string; senal: RegExp; palabras: Set<string> }
 const etiqueta = (nombre: string, senal: RegExp, palabras: string, comunes: string): Etiqueta => ({ nombre, senal, palabras: new Set(`${palabras} ${comunes}`.split(" ")) });
 const reconoce = (e: Etiqueta, v: string) => e.senal.test(v) && v.split(" ").every((p) => e.palabras.has(p));
+
+/**
+ * Expresiones que alcanzan solas, aunque el texto diga algo más («accidente laboral con fractura»), si no hay una
+ * negación ni otro tema. Las palabras sueltas que cambian de sentido («trabajo», «alimentos», «familia») no están:
+ * esas valen únicamente con el texto entero, por la lista de arriba.
+ */
+const TEMA_CLARO: readonly (readonly [nombre: string, senal: RegExp])[] = [
+  [
+    "Laboral",
+    /\b(laboral(es)?|despidos?|despidieron|despidio|art(?! \d)|itinere|accidentes? (de|en el) trabajo|riesgos? del trabajo|enfermedad(es)? profesional(es)?|trabajo (en negro|informal)|echaron( \w+){0,3} del? (trabajo|empleo))\b/,
+  ],
+  [
+    "Tránsito",
+    /\b(transito|choques?(?! (electrico|septico|anafilactico|cultural))|(me|nos|lo|la) (choco|chocaron)|vial(es)?|atropell(o|aron|ad[oa])|accidentes? (de|en|con) (la |el |mi |una? )?(moto|auto|bici|bicicleta|colectivo|camion))\b/,
+  ],
+  [
+    "Familia",
+    /\b(divorcios?|divorciar(me|nos|se)?|cuota alimentaria|alimentos (para|de) (mi|mis|el|la|los|las|su|sus) (hij[oa]s?|nen[ea]s?|bebes?|chic[oa]s|menor(es)?)|tenencia (compartida|de (mi|mis|el|la|los|las|su|sus) (hij[oa]s?|nen[ea]s?|bebes?|chic[oa]s|menor(es)?))|regimen de (visitas|comunicacion)|filiacion|derecho de familia)\b/,
+  ],
+  ["Sucesión", /\b(sucesion(es)?(?! de (hechos|eventos|accidentes|despidos|contratos))|sucesori[oa]s?|herencias?|hereder[oa]s?)\b/],
+];
+/** Lo que alcanza para sospechar de otro tema: con dos en el mismo texto no se elige por él. */
+const OTRO_TEMA: Record<string, RegExp> = {
+  Laboral: /\b(trabajo|trabajar|trabajando|empleo|empleador|sueldos?)\b/,
+  Familia: /\balimentos\b|\btenencia\b/,
+  Civil: /\bcivil(es)?\b/,
+};
+const NEGACION = /\b(no|ni|nunca|tampoco|menos|salvo|excepto|nada)\b|\bsin (ser |un |una )?(laboral|despido|choque|divorcio|tenencia|sucesion|herencia)\b/;
+
+function temaJuridico(v: string): string | null {
+  const texto = v.replace(/\bno registrad[oa]\b/g, "informal").replace(/\ben transito\b/g, "en viaje");
+  const claros = TEMA_CLARO.filter(([, senal]) => senal.test(texto)).map(([nombre]) => nombre);
+  if (claros.length > 1) return null;
+  if (claros.length === 1) {
+    const hayOtro = esPenalSegura(texto) || Object.entries(OTRO_TEMA).some(([nombre, senal]) => nombre !== claros[0] && senal.test(texto));
+    return hayOtro || NEGACION.test(texto) ? null : claros[0];
+  }
+  const enteros = TEMAS_JURIDICO.filter((e) => reconoce(e, texto));
+  return enteros.length === 1 ? enteros[0].nombre : null;
+}
 
 const COMUNES_JURIDICO = "de del la el los las un una por con sin y en a al mi me consulta caso tema reclamo juicio demanda derecho abogado";
 const TEMAS_JURIDICO = [
@@ -151,12 +191,15 @@ const TEMAS_JURIDICO = [
     COMUNES_JURIDICO,
   ),
   etiqueta("Sucesión", /\b(sucesion(es)?|herencias?)\b/, "sucesion sucesiones herencia herencias testamento bienes padre madre padres tramite iniciar", COMUNES_JURIDICO),
-  etiqueta("Civil", /\bcivil(es)?\b/, "civil civiles responsabilidad danos perjuicios", COMUNES_JURIDICO),
+  etiqueta("Civil", /\b(civil(es)?|danos y perjuicios)\b/, "civil civiles responsabilidad danos perjuicios", COMUNES_JURIDICO),
 ];
 
-// «Camioneta» no está: puede ser pick-up o SUV.
+// «Camioneta» sola no da etiqueta: puede ser pick-up o SUV.
 const COMUNES_AUTO =
-  "un una el la de para auto autos vehiculo tipo 0 0km km cero nuevo nueva chico chica mediano mediana grande compacto compacta 2 3 4 5 puertas doble simple cabina 4x4 4x2 manual automatico automatica nafta diesel hibrido hibrida electrico electrica trabajar trabajo familia familiar busco quiero necesito";
+  "un una el la de para auto autos vehiculo tipo 0 0km km cero nuevo nueva chico chica mediano mediana grande compacto compacta 2 3 4 5 puertas doble simple cabina 4x4 4x2 manual automatico automatica nafta diesel hibrido hibrida electrico electrica trabajar trabajo familia familiar busco quiero necesito usado usada economico economica 7 asientos camioneta camionetas " +
+  // Marca y modelo no dicen el tipo (no se deduce «Hilux es pick-up»), pero tampoco lo contradicen.
+  "toyota ford chevrolet volkswagen vw fiat renault peugeot citroen nissan honda hyundai kia jeep ram mitsubishi chery baic mercedes benz audi bmw suzuki haval " +
+  "hilux ranger amarok s10 frontier toro strada saveiro oroch montana maverick alaskan l200 corolla cross tracker ecosport duster territory taos nivus renegade compass kicks creta tucson sportage 2008 3008 kangoo partner berlingo fiorino trafic master sprinter";
 const TIPOS_DE_AUTO = [
   etiqueta("Pick-up", /\bpickups?\b/, "pickup pickups", COMUNES_AUTO),
   etiqueta("SUV", /\bsuvs?\b/, "suv suvs", COMUNES_AUTO),
@@ -167,7 +210,7 @@ const TIPOS_DE_AUTO = [
 
 // Un pedido de Marketing puede nombrar varios servicios: acá las palabras valen para todas las etiquetas.
 const PALABRAS_SERVICIO =
-  "sitio sitios pagina paginas web landing tienda online redes sociales community manager instagram facebook tiktok publicidad google maps my business seo automatizacion automatizar chatbot bot whatsapp branding logo identidad visual diseno marca gestion manejo optimizacion desarrollo creacion de del en para la las el los un una mi negocio y e con nuevo nueva quiero necesito busco";
+  "sitio sitios pagina paginas web landing tienda online redes sociales community manager instagram facebook tiktok publicidad google maps my business seo automatizacion automatizar chatbot bot whatsapp branding logo identidad visual diseno marca gestion manejo optimizacion desarrollo creacion de del en para la las el los un una mi negocio y e con nuevo nueva quiero necesito busco campana campanas aparecer contenido contenidos";
 const SERVICIOS = (
   [
     ["Sitio web", /\b(sitios?|paginas?|web|landing|tienda online)\b/],
@@ -206,17 +249,22 @@ function primeraConDatos(datos: Datos, claves: readonly string[]): { clave: stri
   return null;
 }
 
-function unaEtiqueta(datos: Datos, claves: readonly string[], etiquetas: readonly Etiqueta[]): string | null {
-  const valores = primeraConDatos(datos, claves)?.valores ?? [];
-  const halladas = new Set(valores.map((v) => etiquetas.filter((e) => reconoce(e, v)).map((e) => e.nombre).join()));
+/** La etiqueta en la que coinciden todos los valores de la clave que decide. */
+function unaEtiqueta(datos: Datos, claves: readonly string[], etiquetar: (v: string) => string | null): string | null {
+  const halladas = new Set((primeraConDatos(datos, claves)?.valores ?? []).map(etiquetar));
   const [unica] = halladas;
-  return halladas.size === 1 && etiquetas.some((e) => e.nombre === unica) ? unica : null;
+  return halladas.size === 1 ? unica : null;
+}
+
+function tipoDeAuto(v: string): string | null {
+  const halladas = TIPOS_DE_AUTO.filter((e) => reconoce(e, v));
+  return halladas.length === 1 ? halladas[0].nombre : null;
 }
 
 const PARA_SI = /^((es )?(solo |solamente )?para mi( sol[oa]| mism[oa])?|para si|(solo )?yo( sol[oa])?|sol[oa]|individual|una persona)$/;
-const PARIENTES = "yo|hij[oa]s?|espos[oa]|pareja|marido|mujer|concubin[oa]|novi[oa]|mama|papa|madre|padre|herman[oa]s?|adultos?|menor(es)?";
+const PARIENTES = "yo|hij[oa]s?|espos[oa]|pareja|marido|mujer|concubin[oa]|novi[oa]|mama|papa|madre|padre|herman[oa]s?|niet[oa]s?|senora?|bebes?|chic[oa]s|nen[ea]s?|titular|adultos?|menor(es)?";
 const ES_PARIENTE = new RegExp(`^(${PARIENTES})$`);
-const DE_FAMILIA = new RegExp(`^(${PARIENTES}|para|mi|mis|la|el|toda|y|con|un|una|dos|tres|cuatro|\\d|grupo|familiar|familia|matrimonio)$`);
+const DE_FAMILIA = new RegExp(`^(${PARIENTES}|para|mi|mis|la|el|las|los|toda|y|e|con|de|un|una|dos|tres|cuatro|\\d|personas|integrantes|grupo|familiar|familia|matrimonio)$`);
 
 function paraQuien(datos: Datos): string | null {
   const dato = primeraConDatos(datos, [
@@ -227,7 +275,8 @@ function paraQuien(datos: Datos): string | null {
   if (PARA_SI.test(v)) return "Para sí";
   if (dato.clave === "grupo familiar" && v === "si") return "Grupo familiar";
   // «Para mi hijo» no es para sí ni es un grupo: hace falta la familia entera o más de una persona.
-  const palabras = v.split(" ");
+  // «Para mí» también es una persona del grupo; «para mi esposa», no son dos.
+  const palabras = v.replace(/\bpara mi(?= (y|e|con|mis?|para) |$)/g, "para yo").split(" ");
   if (palabras.every((p) => DE_FAMILIA.test(p)) && (/\b(grupo familiar|familia|matrimonio)\b/.test(v) || palabras.filter((p) => ES_PARIENTE.test(p)).length > 1)) return "Grupo familiar";
   const cuantos = dato.clave === "integrantes y edades" || dato.clave === "tipo de consulta" ? null : /^(somos )?(\d{1,2})( (personas?|integrantes?))?$/.exec(v);
   if (!cuantos || Number(cuantos[2]) < 1) return null;
@@ -251,13 +300,13 @@ const TEMA: Record<SlugPerfil, Tema> = {
     valor: (caso, datos) =>
       caso.area === "penal" || estaMarcadaPenal(datos)
         ? "Consulta penal"
-        : unaEtiqueta(datos, ["tema legal", "tema", "tipo de consulta", "tipo de caso"], TEMAS_JURIDICO),
+        : unaEtiqueta(datos, ["tema legal", "tema", "tipo de consulta", "tipo de caso"], temaJuridico),
   },
   coberturas_medicas: { label: "Cobertura", falta: "para quién es", valor: (_, datos) => paraQuien(datos) },
   agencia_0km: {
     label: "Tipo de auto",
     falta: "tipo de auto",
-    valor: (_, datos) => unaEtiqueta(datos, ["tipo de auto", "tipo de vehiculo", "vehiculo buscado", "auto buscado", "modelo", "modelo de interes", "tipo de consulta"], TIPOS_DE_AUTO),
+    valor: (_, datos) => unaEtiqueta(datos, ["tipo de auto", "tipo de vehiculo", "vehiculo buscado", "auto buscado", "modelo", "modelo de interes", "tipo de consulta"], tipoDeAuto),
   },
   marketing: { label: "Servicio", falta: "servicio", valor: (caso, datos) => servicios(datos, caso.venta) },
 };
@@ -303,7 +352,8 @@ export function datosParaDerivar(perfil: SlugPerfil, caso: CasoParaDerivar): Res
   if (caso.llamadaConfirmada) siempre("llamada", "Llamada confirmada", textoLlamada(caso.llamadaConfirmada));
 
   // Lo que no es solo un lugar puede traer una dirección, salud o su situación: se ofrece, y él decide.
-  zonas.filter((z) => esMarketing || !esSoloLugar(z)).forEach((z, i) => ofrecer(i ? `zona_${i + 1}` : "zona", "Zona", z));
+  // Otro lugar distinto también: «San Martín» solo no dice que es el de Córdoba.
+  zonas.filter((z) => esMarketing || z !== barrio).forEach((z, i) => ofrecer(i ? `zona_${i + 1}` : "zona", "Zona", z));
   if (esMarketing) {
     ofrecer("detalle_pedido", "Detalle del pedido", caso.venta?.necesidad);
     ofrecer("servicios_conversados", "Servicios conversados", caso.venta?.servicios_conversados?.join(", "));

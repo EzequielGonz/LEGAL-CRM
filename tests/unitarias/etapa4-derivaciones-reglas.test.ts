@@ -91,19 +91,24 @@ test("regla 1: cerrar crea el cargo con el pactado, o reactiva el anulado; sin i
   const r = cambio(pedir(caso(), { estado: "cerrado", informadoPor: "comprador" }));
   assert.deepEqual(r.cargo, { accion: "crear", importe: 150000, moneda: "ARS" });
   assert.deepEqual(r.fecha, { ocurridoEl: "2026-12-14", momento: "2026-12-14T15:00:00.000Z" });
-  assert.deepEqual(cambio(pedir(caso(), { estado: "cerrado", importe: 90000.5 })).cargo, { accion: "crear", importe: 90000.5, moneda: "ARS" });
+  assert.deepEqual(cambio(pedir(caso(), { estado: "cerrado", importe: 90000.5, moneda: "ARS" })).cargo, { accion: "crear", importe: 90000.5, moneda: "ARS" });
   assert.deepEqual(cambio(pedir(caso({ importePactado: null, moneda: "USD" }), { estado: "cerrado" })).cargo, { accion: "crear", importe: null, moneda: "USD" });
   assert.deepEqual(cambio(pedir(caso(), { estado: "cerrado", importe: null })).cargo, { accion: "crear", importe: null, moneda: "ARS" });
   for (const importe of [0, -1, 10.001, Number.NaN]) assert.equal(codigo(pedir(caso(), { estado: "cerrado", importe })), "datos");
 });
 
 test("regla 2: el segundo aviso no crea otro cargo y muestra los dos importes si difieren", () => {
-  const r = pedir(cerrado(), { estado: "cerrado", importe: 200000 });
-  assert.deepEqual(r, { tipo: "segundo_aviso", cerradoEl: "2026-12-12", importe: 150000, importeAvisado: 200000, correccion: {} });
-  const igual = pedir(cerrado(), { estado: "cerrado", importe: 150000 });
-  assert.equal(igual.tipo === "segundo_aviso" && igual.importeAvisado, null);
-  const sinCargo = pedir(cerrado({ cargo: null }), { estado: "cerrado", importe: 80000 });
-  assert.ok(sinCargo.tipo === "segundo_aviso" && sinCargo.importe === null && sinCargo.importeAvisado === 80000);
+  const aviso = (actual: Actual, importe?: number, moneda?: "ARS" | "USD") => pedir(actual, { estado: "cerrado", importe, moneda });
+  const registrado = { importe: 150000, moneda: "ARS" };
+  assert.deepEqual(aviso(cerrado(), 200000, "ARS"), { tipo: "segundo_aviso", cerradoEl: "2026-12-12", registrado, avisado: { importe: 200000, moneda: "ARS" }, correccion: {} });
+  // El mismo número en otra moneda es otro importe.
+  assert.deepEqual(aviso(cerrado(), 150000, "USD"), { tipo: "segundo_aviso", cerradoEl: "2026-12-12", registrado, avisado: { importe: 150000, moneda: "USD" }, correccion: {} });
+  for (const igual of [aviso(cerrado(), 150000, "ARS"), aviso(cerrado())]) assert.equal(igual.tipo === "segundo_aviso" && igual.avisado, null);
+  const sinCargo = aviso(cerrado({ cargo: null }), 80000, "ARS");
+  assert.deepEqual(sinCargo.tipo === "segundo_aviso" && [sinCargo.registrado, sinCargo.avisado], [null, { importe: 80000, moneda: "ARS" }]);
+  const nada = aviso(cerrado({ cargo: null }));
+  assert.deepEqual(nada.tipo === "segundo_aviso" && [nada.registrado, nada.avisado], [null, null]);
+  assert.equal(codigo(aviso(cerrado(), 200000)), "datos", "importe sin moneda");
 });
 
 test("regla 2: solo quien mira el cierre actual lo corrige; un aviso viejo o sin versión no pisa nada", () => {
@@ -216,8 +221,8 @@ test("reactivar un cargo conserva su último importe y su moneda, y no baja de l
   assert.deepEqual(cambio(pedir(perdido({ importe: 200000 }), { estado: "cerrado" })).cargo, { accion: "reactivar", importe: 200000, moneda: "ARS" });
   assert.deepEqual(cambio(pedir(perdido({ importe: null, moneda: "USD" }), { estado: "cerrado" })).cargo, { accion: "reactivar", importe: 150000, moneda: "ARS" }, "sin importe propio, lo pactado");
   const conCobro = perdido({ cobros: [cobro(50000)] });
-  assert.equal(codigo(pedir(conCobro, { estado: "cerrado", importe: 49999.99 })), "tiene_cobros");
-  assert.deepEqual(cambio(pedir(conCobro, { estado: "cerrado", importe: 50000 })).cargo, { accion: "reactivar", importe: 50000, moneda: "ARS" });
+  assert.equal(codigo(pedir(conCobro, { estado: "cerrado", importe: 49999.99, moneda: "ARS" })), "tiene_cobros");
+  assert.deepEqual(cambio(pedir(conCobro, { estado: "cerrado", importe: 50000, moneda: "ARS" })).cargo, { accion: "reactivar", importe: 50000, moneda: "ARS" });
   assert.deepEqual(cambio(pedir(conCobro, { estado: "cerrado", importe: null })).cargo, { accion: "reactivar", importe: 150000, moneda: "ARS" }, "con cobros no se vacía");
   const porImporte = decidirImporte(cerrado({ cargo: cargo({ anulado: ANULADO }) }), { importe: 100, moneda: "ARS" }, { yaHecho: false, version: 3 });
   assert.ok(porImporte.tipo === "cambio" && porImporte.accion === "reactivar");
@@ -225,11 +230,30 @@ test("reactivar un cargo conserva su último importe y su moneda, y no baja de l
 
 test("cerrar un caso «Para revisar», con cargo vivo y cobros, nunca descarta el importe", () => {
   const revisar = caso({ cargo: cargo({ cobros: [cobro(50000)] }) });
-  assert.deepEqual(cambio(pedir(revisar, { estado: "cerrado", importe: 200000 })).cargo, { accion: "corregir", importe: 200000, moneda: "ARS" });
-  assert.equal(codigo(pedir(revisar, { estado: "cerrado", importe: 40000 })), "tiene_cobros");
-  for (const importe of [undefined, null, 150000]) assert.equal(cambio(pedir(revisar, { estado: "cerrado", importe })).cargo, null, "el cargo queda como está");
+  assert.deepEqual(cambio(pedir(revisar, { estado: "cerrado", importe: 200000, moneda: "ARS" })).cargo, { accion: "corregir", importe: 200000, moneda: "ARS" });
+  assert.equal(codigo(pedir(revisar, { estado: "cerrado", importe: 40000, moneda: "ARS" })), "tiene_cobros");
+  for (const importe of [undefined, null, 150000]) assert.equal(cambio(pedir(revisar, { estado: "cerrado", importe, moneda: "ARS" })).cargo, null, "el cargo queda como está");
   const sinImporte = caso({ cargo: cargo({ importe: null, moneda: "USD", cobros: [cobro(50000)] }) });
   assert.equal(cambio(pedir(sinImporte, { estado: "cerrado" })).cargo, null, "lo pactado en pesos no completa un cargo cobrado en dólares");
+});
+
+test("el importe escrito y su moneda viajan juntos", () => {
+  const usd = caso({ estado: "perdido", cargo: cargo({ importe: 500, moneda: "USD", anulado: ANULADO }) });
+  assert.deepEqual(cambio(pedir(usd, { estado: "cerrado", importe: 150000, moneda: "ARS" })).cargo, { accion: "reactivar", importe: 150000, moneda: "ARS" });
+  assert.deepEqual(cambio(pedir(caso(), { estado: "cerrado", importe: 500, moneda: "USD" })).cargo, { accion: "crear", importe: 500, moneda: "USD" });
+  for (const moneda of [undefined, "EUR"]) for (const actual of [usd, caso()]) assert.equal(codigo(pedir(actual, { estado: "cerrado", importe: 150000, moneda: moneda as never })), "datos");
+  // Con cobros vivos en otra moneda, el mismo freno que al corregir el importe.
+  const cobrado = cargo({ cobros: [cobro(100)] });
+  assert.equal(codigo(pedir(caso({ cargo: cobrado }), { estado: "cerrado", importe: 150000, moneda: "USD" })), "tiene_cobros");
+  assert.equal(codigo(decidirImporte(cerrado({ cargo: cobrado }), { importe: 150000, moneda: "USD" }, { yaHecho: false })), "tiene_cobros");
+  assert.deepEqual(cambio(pedir(caso({ cargo: cargo() }), { estado: "cerrado", importe: 150000, moneda: "USD" })).cargo, { accion: "corregir", importe: 150000, moneda: "USD" });
+});
+
+test("cargo vivo sin importe: «todavía no se sabe» no pone el pactado", () => {
+  assert.equal(cambio(pedir(caso({ cargo: cargo({ importe: null }) }), { estado: "cerrado", importe: null })).cargo, null);
+  assert.deepEqual(cambio(pedir(caso({ cargo: cargo({ importe: null }) }), { estado: "cerrado" })).cargo, { accion: "corregir", importe: 150000, moneda: "ARS" });
+  const anuladoConCobro = caso({ estado: "perdido", cargo: cargo({ importe: null, moneda: "USD", anulado: ANULADO, cobros: [cobro(10)] }) });
+  assert.deepEqual(cambio(pedir(anuladoConCobro, { estado: "cerrado", importe: null })).cargo, { accion: "reactivar", importe: null, moneda: "USD" });
 });
 
 test("reasignar: con cargo vivo lo anula; con cobros vivos no deja", () => {
@@ -411,8 +435,13 @@ test("el tema sale de la lista cerrada; sin reconocerlo no se inventa y se avisa
     ["agencia_0km", { modelo: "entrego un sedán" }], ["marketing", { servicio: "ya tengo página web, quiero redes" }],
     // Lo primero que dijo no es claro: no se completa con un dato más viejo.
     ["juridico", { tema_legal: "choque yendo al trabajo", tipo_de_consulta: "Accidente laboral" }],
-    // Un relato largo no da etiqueta aunque nombre el tema.
-    ["juridico", { tema_legal: "accidente laboral que tuve hace dos años cuando manejaba para la empresa de mi primo" }], ["agencia_0km", { tipo_de_auto: "SUV o sedán" }], ["marketing", { servicio: "algo para vender más" }],
+    // Una palabra de más no quita la etiqueta, pero otro tema o una negación sí.
+    ...["choque con el auto de trabajo", "denuncia penal contra mi ex por alimentos", "despido y divorcio", "me despidieron y quedé detenido", "no me despidieron", "separados sin divorcio", "tenencia de estupefacientes",
+      "tenencia de un arma", "choque eléctrico", "mercadería en tránsito", "sucesión de hechos", "me hicieron mal un trabajo de plomería", "mi familia tuvo un problema con la obra", "violencia familiar", "demanda civil y laboral"]
+      .map((tema_legal): [SlugPerfil, Record<string, unknown>] => ["juridico", { tema_legal }]),
+    ["coberturas_medicas", { para_quien: "mi señora" }], ["coberturas_medicas", { para_quien: "titular" }], ["coberturas_medicas", { para_quien: "mi hijo, yo ya tengo" }], ["agencia_0km", { modelo: "Hilux" }],
+    ["agencia_0km", { modelo: "camioneta pick up o SUV" }],
+    ["agencia_0km", { tipo_de_auto: "SUV o sedán" }], ["marketing", { servicio: "algo para vender más" }],
   ];
   const aviso = { juridico: "tema", coberturas_medicas: "para quién es", agencia_0km: "tipo de auto", marketing: "servicio" };
   for (const [perfil, datos] of sinTema) {
@@ -430,6 +459,44 @@ const zona = (datos: Record<string, unknown>, filaBase?: Record<string, unknown>
     falta: faltan.includes("barrio"),
   };
 };
+
+test("una palabra de más no quita el tema, y sale la etiqueta, nunca el texto", () => {
+  const esperados: Record<string, string[]> = {
+    Laboral: ["incapacidad laboral", "despido directo", "despido por embarazo", "telegrama de despido", "rechazo de ART", "accidente laboral con fractura", "enfermedad profesional", "trabajo no registrado",
+      "accidente laboral que tuve hace dos años en la empresa de mi primo"],
+    Tránsito: ["choque de autos", "accidente de moto"],
+    Familia: ["tenencia de mis hijos", "alimentos para mi hija"],
+    Sucesión: ["sucesión de mi mamá"],
+    Civil: ["daños y perjuicios"],
+  };
+  for (const [etiqueta, textos] of Object.entries(esperados)) for (const t of textos) assert.equal(tema("juridico", con({ tema_legal: t })), etiqueta, t);
+  const { campos } = datosParaDerivar("juridico", con({ tema_legal: "accidente laboral con fractura" }));
+  assert.doesNotMatch(textoParaDerivar(campos), /fractura/);
+});
+
+test("grupo familiar, tipo de auto y servicio dichos de otras formas", () => {
+  for (const v of ["para mi y mis hijos", "para mi esposa y para mi", "titular y 2 hijos", "mi señora y 2 hijos", "grupo familiar de 4"]) assert.equal(tema("coberturas_medicas", con({ para_quien: v })), "Grupo familiar", v);
+  for (const v of ["SUV Toyota", "camioneta SUV", "SUV usada"]) assert.equal(tema("agencia_0km", con({ tipo_de_auto: v })), "SUV", v);
+  for (const v of ["Pick up Hilux", "camioneta pick up"]) assert.equal(tema("agencia_0km", con({ tipo_de_auto: v })), "Pick-up", v);
+  assert.equal(tema("marketing", con({ servicio: "campañas de Google Ads" })), "Publicidad");
+  assert.equal(tema("marketing", con({ servicio: "aparecer en Google Maps" })), "Google Maps");
+});
+
+test("los lugares se reconocen como los escribe la gente", () => {
+  const PARTIDOS_AL_AZAR = ["Adolfo Gonzales Chaves", "General La Madrid", "Leandro N. Alem", "Mar Chiquita", "Punta Indio", "Salliqueló", "Tres Lomas", "Villarino", "Coronel Rosales", "Patagones"];
+  for (const l of [
+    ...PARTIDOS_AL_AZAR, "GRAL. SAN MARTIN", "Pte. Perón", "Ing. Maschwitz", "Cnel. Suárez", "Alte. Brown", "Vte. López", "Fcio. Varela", "Mte. Grande", "Sta. Fe", "Sto. Tomé", "Stgo. del Estero", "Cdad. Evita", "San Fco. Solano",
+    "Villa Gdor. Gálvez", "Pdo. de La Matanza", "Bº Flores", "B° Flores", "Cap. Fed.", "C.A.B.A.", "Ciudad de Buenos Aires", "J.C.Paz", "JC Paz", "BSAS", "Lanús y Avellaneda", "zona Quilmes", "B1824 Lanús", "Lanús B1824",
+    "Lanús Buenos Aires", "Quilmes zona sur", "Rivadavia, Mendoza", "Lanús - Oeste",
+  ]) assert.equal(esSoloLugar(l), true, l);
+});
+
+test("dos lugares pegados o una esquina no se marcan: pueden ser la dirección o un nombre", () => {
+  for (const l of [
+    "Rivadavia 9 de Julio", "Belgrano 25 de Mayo", "Mercedes Martinez", "Rivadavia, CABA 1234", "Rivadavia CABA 1234", "9 de Julio CABA 1100", "CABA 1234 Rivadavia", "Lanús 1824", "San Martín y Belgrano", "Rivadavia / 9 de Julio",
+    "Salta y Tucumán", "B1824ABC Lanús", "Oeste",
+  ]) assert.equal(esSoloLugar(l), false, l);
+});
 
 test("el barrio va marcado solo si todo el texto son lugares conocidos", () => {
   for (const lugar of [
@@ -454,6 +521,9 @@ test("un barrio vacío o que no sirve no tapa a uno bueno", () => {
   assert.deepEqual(zona({}, { BARRIO: "Calle Falsa 1234", LOCALIDAD: "Lanús" }), { barrio: "Lanús", zonas: ["Calle Falsa 1234"], marcadas: 0, falta: false });
   assert.deepEqual(zona({ zona: "internado en Lanús" }, { LOCALIDAD: "Lanús" }), { barrio: "Lanús", zonas: ["internado en Lanús"], marcadas: 0, falta: false });
   assert.deepEqual(zona({ localidad: "s/d" }), { barrio: null, zonas: [], marcadas: 0, falta: true });
+  // Otro lugar distinto se ofrece: hay más de un San Martín.
+  assert.deepEqual(zona({}, { BARRIO: "San Martín", LOCALIDAD: "Córdoba" }), { barrio: "San Martín", zonas: ["Córdoba"], marcadas: 0, falta: false });
+  assert.deepEqual(zona({ barrio: "Lanús" }, { LOCALIDAD: "LANUS" }), { barrio: "Lanús", zonas: [], marcadas: 0, falta: false });
   // A igual prioridad manda la ficha; el barrio, antes que la localidad.
   assert.equal(zona({ localidad: "Bernal" }, { LOCALIDAD: "Quilmes" }).barrio, "Bernal");
   assert.equal(zona({ localidad: "Lanús", barrio: "Gerli" }).barrio, "Gerli");
