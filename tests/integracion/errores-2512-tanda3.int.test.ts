@@ -10,7 +10,6 @@ import { leerFallas } from "@/lib/salud/fallas";
 import { ensureOpportunity } from "@/lib/opportunities";
 import { registrarCaptacion } from "@/lib/captacion";
 import { findOrCreateContact, findOrCreateConversation } from "@/lib/contacts";
-import { FallaDeBase } from "@/lib/base/resultado";
 import { handleInboundMessage } from "@/lib/inbound";
 import { usarModeloAgente, type ModeloAgente } from "@/lib/ai-agent/agent";
 import { aprobarPresupuesto } from "@/lib/marketing/presupuestos";
@@ -158,13 +157,22 @@ test("volver a captar: si no se pudo cerrar la llamada vieja, no queda captado a
   assert.equal(sql(`select count(*) from public.appointments where opportunity_id = '${a.opp}' and kind = 'llamada' and status in ('pendiente', 'confirmada')`), "1");
 });
 
-test("contactos: si la base falla al guardar a una persona nueva, se pide reintento", async () => {
-  const nuevo = () => ({ area: "civil" as const, source: "organico_whatsapp" as const, channelType: "whatsapp" as const, externalUserId: `prueba-${randomUUID()}`, phone: `54911${String(10_000_000 + Math.floor(Math.random() * 80_000_000))}` });
-  await conFalla("insert", "public.contacts", () => assert.rejects(findOrCreateContact(nuevo()), FallaDeBase));
-  await conFalla("insert", "public.contact_identities", () => assert.rejects(findOrCreateContact(nuevo()), FallaDeBase));
-  const c = await crearContacto({ area: "civil", rubroId: JURIDICO });
+test("dos primeros mensajes a la vez de alguien sin teléfono: un solo contacto y un solo chat; el sobrante se archiva", async () => {
   const canal = sql(`select id from public.channels where area = 'civil' and type = 'whatsapp' limit 1`);
-  await conFalla("insert", "public.conversations", () => assert.rejects(findOrCreateConversation({ contactId: c.id, channelId: canal, area: "civil" }), FallaDeBase));
+  for (let vez = 0; vez < 5; vez++) {
+    const externalUserId = `prueba-${randomUUID()}`;
+    const nombre = `Persona ${externalUserId}`;
+    const r = await Promise.all([1, 2, 3].map(() => findOrCreateContact({ area: "civil", channelType: "instagram", externalUserId, fullName: nombre, source: "organico_instagram" })));
+    assert.equal(new Set(r.map((x) => x.contact.id)).size, 1, "todos usan el mismo contacto");
+    assert.equal(r.filter((x) => x.created).length <= 1, true);
+    const chats = await Promise.all(r.map((x) => findOrCreateConversation({ contactId: x.contact.id, channelId: canal, area: "civil" })));
+    assert.equal(new Set(chats.map((c) => c.id)).size, 1, "un solo chat");
+    const abiertas = sql(`select c.id from public.contacts c join public.opportunities o on o.contact_id = c.id where c.full_name = '${nombre}' and o.capture_state <> 'perdido'`);
+    assert.equal(abiertas, r[0].contact.id, "solo el que vale queda por atender");
+    const sobrantes = Number(sql(`select count(*) from public.contacts where full_name = '${nombre}' and notes like 'Contacto repetido%'`));
+    assert.equal(sobrantes, Number(sql(`select count(*) from public.contacts where full_name = '${nombre}'`)) - 1, "los demás se conservan, con el motivo");
+    if (vez === 0) assert.ok(sobrantes > 0, "hubo carrera de verdad");
+  }
 });
 
 test("bot: si aceptó y no se pudo registrar la captación, el chat queda pidiendo una persona", async (t) => {
