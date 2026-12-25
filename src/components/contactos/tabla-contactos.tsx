@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { conVolver } from "@/lib/navegacion";
 import { cuandoCorto, enlaceConversacion, iniciales } from "@/lib/cartera";
 import type { SlugPerfil } from "@/lib/marca";
-import { ACCIONES, avisoReversa, cuerpoDeAccion, faltaTexto, planDeLote, puedeHacer, TOPE_LOTE, type AccionContacto } from "@/lib/contactos/consulta";
+import { ACCIONES, avisoReversa, cuerpoDeAccion, faltaTexto, planDeLote, puedeHacer, TOPE_EXPORTACION, TOPE_LOTE, type AccionContacto } from "@/lib/contactos/consulta";
 import type { FilaContacto } from "@/lib/contactos/servidor";
 import { Dialogo } from "./dialogo";
 import { FormularioCita } from "@/components/agenda/formulario-cita";
@@ -22,7 +22,7 @@ type Pendiente = { accion: AccionContacto; filas: FilaContacto[] };
  * contactar, y acciones en lote con selección y CSV. Todo lo que cambia datos pide confirmación y usa la ruta que
  * ya existe (`/api/oportunidades/[id]`), que deja el historial. Nada se borra.
  */
-export function TablaContactos({ filas, slug, aqui, filtrosCsv }: { filas: FilaContacto[]; slug: SlugPerfil; aqui: string; filtrosCsv: string }) {
+export function TablaContactos({ filas, slug, aqui, filtrosCsv, total }: { filas: FilaContacto[]; slug: SlugPerfil; aqui: string; filtrosCsv: string; total: number }) {
   const router = useRouter();
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [pend, setPend] = useState<Pendiente | null>(null);
@@ -199,6 +199,7 @@ export function TablaContactos({ filas, slug, aqui, filtrosCsv }: { filas: FilaC
 
       <p className="ct-exportar">
         <a className="ct-link" href={`/api/contactos/exportar?${filtrosCsv}`} download>Exportar a CSV todo lo que muestran los filtros</a>
+        {total > TOPE_EXPORTACION ? <span className="ct-ayuda"> El archivo trae las primeras {TOPE_EXPORTACION.toLocaleString("es-AR")} de {total.toLocaleString("es-AR")} personas. Usá los filtros para exportar por partes.</span> : null}
       </p>
 
       <Dialogo abierto={!!pend} titulo={def ? (pend!.filas.length > 1 ? `${def.rotulo}: ${plan?.aplicables.length ?? 0} personas` : `${def.rotulo}: ${pend!.filas[0].nombre}`) : ""} onCerrar={cerrar}>

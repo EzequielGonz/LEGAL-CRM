@@ -11,8 +11,8 @@ import { textoBusquedaSeguro, soloDigitos } from "@/lib/busqueda";
 export const TAMANO_PAGINA_CONTACTOS = 25;
 /** Tope de personas por acción en lote y por exportación de una selección. */
 export const TOPE_LOTE = 50;
-/** Tope de filas de una exportación por filtros. */
-export const TOPE_EXPORTACION = 2000;
+/** Tope de filas de una exportación por filtros (25/12: se lee de a mil; el archivo entra en una respuesta). */
+export const TOPE_EXPORTACION = 20_000;
 
 /** Etapas del recorrido. Cada una usa el mismo indicador que su lista completa en Oportunidades. */
 export const ETAPAS = [

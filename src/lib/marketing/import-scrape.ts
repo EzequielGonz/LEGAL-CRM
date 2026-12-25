@@ -4,6 +4,7 @@ import { findOrCreateContact } from "@/lib/contacts";
 import type { ScrapedPlace } from "./google-places";
 import { ensureLead } from "./leads";
 import { anotar } from "@/lib/base/resultado";
+import { leerTodasLasPaginas } from "@/lib/cifras/paginar";
 import { conReintento } from "./reintento";
 
 export interface ImportScrapeSummary {
@@ -13,6 +14,16 @@ export interface ImportScrapeSummary {
   duplicados: number;
   invalidos: number;
   new_contact_ids: string[];
+}
+
+/** Todas las filas de una base, en orden (25/12: de a mil, que es lo máximo que entrega la base por pedido). Lanza si falla. */
+export async function filasDeLaBase(baseId: string): Promise<{ row_number: number; status: string; raw_data: any }[]> {
+  const supabase = createAdminClient();
+  const { filas } = await leerTodasLasPaginas<any>(
+    (desde, hasta) => supabase.from("imported_base_rows").select("row_number, status, raw_data").eq("base_id", baseId).order("row_number").order("id").range(desde, hasta),
+    { tope: Number.MAX_SAFE_INTEGER }
+  );
+  return filas;
 }
 
 /**
