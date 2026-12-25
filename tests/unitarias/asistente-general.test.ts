@@ -33,6 +33,7 @@ import { DECLARACIONES } from "@/lib/asistente/herramientas";
 import { DECLARACIONES_DEL_GENERAL } from "@/lib/asistente/motor";
 import { nivelDeAccion, TIPOS_ACCION } from "@/lib/asistente/permisos";
 import { ENTRENAMIENTO } from "@/lib/campanas/entrenamiento";
+import { EVENTO_ASISTENTE } from "@/lib/asistente/eventos";
 import { VENCE_PASO_MS, leerArchivo, rutaArchivo } from "@/lib/asistente/general-servidor";
 
 // Datos ficticios: teléfonos de prueba y nombres inventados.
@@ -290,9 +291,15 @@ test("asistente general: las filas guardadas solo se leen por su identificador, 
 });
 
 test("asistente general: no escucha el evento del asistente de perfil ni lo monta (convive con el Laboratorio)", () => {
+  // Desde el 22/11 el evento se usa por su constante: buscar solo el texto «crm:asistente» no veía a quien lo escuchara.
+  const prohibido = /crm:asistente|EVENTO_ASISTENTE|abrirAsistente|<AsistentePanel\b/;
+  // Control: los nombres que se buscan son los que de verdad usa el asistente de perfil.
+  assert.equal(EVENTO_ASISTENTE, "crm:asistente");
+  const panel = readFileSync("src/components/asistente/asistente-panel.tsx", "utf8");
+  for (const nombre of [/\bEVENTO_ASISTENTE\b/, /\babrirAsistente\b/, /export function AsistentePanel\b/]) assert.match(panel, nombre);
   // 05/12: el acceso viejo se archivó en src/archivo/asistente-general/ (no se borra).
   for (const f of ["src/archivo/asistente-general/asistente-general.tsx", "src/components/asistente/chat-asistente-general.tsx", "src/components/asistente/boceto-campanas.tsx"]) {
     const codigo = readFileSync(f, "utf8");
-    assert.ok(!/crm:asistente|abrirAsistente|<AsistentePanel\b/.test(codigo), `${f} no debe abrir ni escuchar el asistente de perfil`);
+    assert.ok(!prohibido.test(codigo), `${f} no debe abrir ni escuchar el asistente de perfil`);
   }
 });
