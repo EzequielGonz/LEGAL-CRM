@@ -44,6 +44,11 @@ export interface ContactBlock {
   label: string;
 }
 
+/** ¿El bloqueo es solo porque no se pudo leer? Frena el envío, pero no es una detención: nunca se cierra por esto (25/12). */
+export function detencionSinVerificar(block: ContactBlock | null | undefined): boolean {
+  return !!block && !block.detentionId;
+}
+
 export async function contactBlockReason(contactId: string): Promise<ContactBlock | null> {
   const supabase = createAdminClient();
   const { data, error } = await supabase.rpc("contact_detention", { p_contact_id: contactId });

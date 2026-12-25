@@ -4,7 +4,7 @@ import { exigir } from "@/lib/base/resultado";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { contactBlockReason } from "@/lib/detention";
 import { loadContactCalendar } from "@/lib/contacto/calendario";
-import { frenaPorTope, TEXTO_TOPE } from "@/lib/contacto/tope";
+import { automaticosSinRespuesta, TEXTO_TOPE, topeAlcanzado } from "@/lib/contacto/tope";
 import { getSendWindow } from "@/lib/horario";
 import { GENERAL_SCHEDULE } from "@/lib/plantillas/catalogo";
 import type { CalendarException } from "@/lib/contacto/reglas";
@@ -196,7 +196,12 @@ export async function contactarFormulariosDeLanding(ahora = new Date(), limite =
     }
     if (await contactBlockReason(c.id)) continue;
     // 11/12 (C4): el mismo tope por persona que campañas y seguimientos (si no se puede leer, frena).
-    if (await frenaPorTope(c.id, s)) {
+    const automaticos = await automaticosSinRespuesta(c.id, s);
+    if (automaticos === null) {
+      pendientes.push(`No se pudo comprobar el tope de un formulario de ${c.area}: no se envía por las dudas`);
+      continue;
+    }
+    if (topeAlcanzado(automaticos)) {
       pendientes.push(`Formulario de ${c.area} sin primer mensaje: ${TEXTO_TOPE}`);
       continue;
     }
