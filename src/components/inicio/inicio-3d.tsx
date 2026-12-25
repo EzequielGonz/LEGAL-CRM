@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { horaEnBuenosAires, saludoPorHora } from "@/lib/hoy/resumen-hoy";
 import { CODIGO_MS } from "./recorrido";
-import { CLAVE_INICIO_VISTO, FUNDIDO_LIVIANO_MS as FUNDIDO_MS, debeMostrarInicio, destinoDe, elegirModoInicio } from "@/lib/inicio/politica";
+import { CLAVE_INICIO_VISTO, DESTINO_EMPRESA, FUNDIDO_LIVIANO_MS as FUNDIDO_MS, debeMostrarInicio, destinoDe, elegirModoInicio } from "@/lib/inicio/politica";
 import { sondearEquipo } from "./sonda-equipo";
 import styles from "./inicio-3d.module.css";
 
@@ -294,7 +294,7 @@ export function Inicio3D({ saludoInicial }: { saludoInicial: string }) {
           <h2 id="inicio-destino">¿A dónde querés entrar?</h2>
           <div className={styles.acciones}>
             <button type="button" ref={panel} onClick={() => saltar.current()}>Panel <Flecha /></button>
-            <a href={destinoDe("empresa", "/hoy") ?? "/oficina"}>Empresa autónoma <Flecha /></a>
+            <a href={DESTINO_EMPRESA}>Empresa autónoma <Flecha /></a>
           </div>
         </div>
       </section>
