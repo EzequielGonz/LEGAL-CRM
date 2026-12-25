@@ -465,3 +465,37 @@ ORDEN DE CONSTRUCCIÓN QUE RESULTA (con los arreglos de abajo)
 - Las pruebas de tests/integracion que lean archivos de varios lotes: solo pasé el script por tests/unitarias. Ese script detecta rutas src/ escritas en la prueba, no importaciones con @/.
 - La viabilidad técnica interna de cada lote (consultas, SQL, estilos) y los números de línea citados: eran de otra revisión.
 - No corrí pruebas, tipos ni el panel.
+
+## Respuesta (25/12)
+
+Los puntos se comprobaron en el código o en los planos antes de corregir. Se tocaron solo documentos.
+
+| Punto | Qué se hizo | Dónde quedó |
+|---|---|---|
+| derivacion 1 | Aplicado. Cerrar o perder cancela la llamada y sus mensajes; se vuelve a mirar antes de enviar; escrito qué pasa al solo derivar | 05: 3.3, 3.4 regla 9, 5A |
+| derivacion 2 | Aplicado, con un cambio: se compara contra lo último que se escribió (`espejo`), no contra el estado traducido, porque la traducción no es de ida y vuelta. No hace falta comparar fechas | 05: 3.1 |
+| derivacion 3 | Aplicado: `cargo_presupuestos` y `venta_por_presupuesto`. El índice único es sobre los no anulados, para poder corregir un cierre y volver a cargarlo | 05: 3.1, 3.6 |
+| derivacion 4 | Aplicado en `aprobarPresupuesto`; `agent.ts` y el entrenamiento no cambian | 05: 3.6 |
+| derivacion 5 y 6 | Aplicados: inactivos archivados, estudio anotado, valor viejo y «Necesita que hagas algo» | 05: 3.1, 3.2 |
+| derivacion 7 | Aplicado: la carga inicial va al final de la 0739 | 05: 3.1 |
+| derivacion 8 | Aplicado: «Falta cobrar hoy», en renglón propio | 05: 3.5 |
+| inicio 1 y 10 | Aplicados: Oficina se despliega en el lateral, «Más» lista todas las familias y hay menú sin negocio | 03: 3.7 |
+| inicio 2 | Aplicado: hoja de pendientes en el marco general y botón «Pendientes» en Oficina, Cerebro, Claude, Laboratorio y Jarvis. No queda excepción para el dueño | 03: 3.7, caso 6b |
+| inicio 3 | Aplicado: una última tarea por negocio | 03: 3.3, 3.7, 3.11 |
+| inicio 4, cruce 1 y 7 | Aplicados en el 04: tramo, `resumenDeGrupos` y la marca de «Siguiente», con `data-accion-pantalla` | 04: 3.2, 3.3, 3.4 |
+| inicio 5 | Aplicado: crisis con fecha y dirección, `sinDerivarMas24h` y desempate de 24 horas solo donde hay fecha | 03: 3.3, 3.11 |
+| inicio 6, 7 y cruce 11 | Aplicados: un solo «sin derivar» y se leen solo dos grupos | 03: 3.4, 3.5; 04: 3.3 |
+| inicio 8 y 9 | Aplicados: tres puntos con «Editar negocio», Bandeja para Claude y «Mis pendientes» | 03: 3.2, 3.7, 3D |
+| inicio 11, 12, 13 y 14 | Aplicados: favorito que no existe, estrella, marca propia y un solo `<h1>` | 03: 3.2, 3.7 |
+| inicio 15 y cruce 8 | Aplicados: `contarResultados` en 5D, con las condiciones de la lista | 05: 5D; 03: 3.5 |
+| cruce 2 y 3 | Aplicados: `perfil` en `ReabrirConPlantilla`, contrato de `?panel=` y `/ficha/[id]` en 5B. La propiedad `panelInicial` la agrega 4-0 sin efecto, para que 4D compile antes que 5B | 04: 3.2, 4-0, 4C; 05: 5B |
+| cruce 4, 5 y 6 | Aplicados: `lo-que-sigue` en 3C y las esperas corregidas | 03: 4 |
+| cruce 9 | **Aplicado de otra forma.** «Cerrados» no espera a 3F ni necesita otra función: es la vista `ventas` que ya existe, sale de `opportunities` y el 05 la mantiene al día. Con el orden de construcción, 3B ya la puede mostrar | 03: 3.5; 05: 5D |
+| cruce 10 | Aplicado: tipos, rutas y firmas en 5-0 | 05: 3.10 |
+| cruce 12 | Aplicado: lo frenado por el entorno es `no_salio` y no enciende el asistente | 04: 3.6, 3.7 |
+| cruce 13 | Aplicado: la prueba es de 3D, después de 5F | 03: 3D |
+| cruce 14 | No es de estos planos: lo ve la sesión que dirige | — |
+
+**Orden de construcción:** el de «cruce», igual en los tres planos. Se escribieron dos esperas más, que ya se cumplen en ese orden: 3A espera a 5D (por `contarResultados`) y 3D espera a 5F.
+
+**Sin comprobar:** no se corrieron pruebas ni navegador y no se consultó la base. Falta ver el código real de `entorno` y la entrega de la sesión de errores.

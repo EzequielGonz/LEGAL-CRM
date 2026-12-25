@@ -146,12 +146,19 @@ Una fila por asunto, agrupadas por categoría y en este orden:
 | `atencion=todas`, `requiere_humano`, `humano_en_curso`, `ia`, `detenidos` | Todas con ese filtro |
 | `q`, `base`, `respuesta`, `area` o `canal` sin `grupo` | Todas con esos filtros |
 | `grupo=incidencias&causa=<código>` | Los chats de esa causa de envío fallido |
+| `grupo=captados&tramo=por-derivar` o `tramo=derivados` | Captados, solo ese tramo. La cifra de la pestaña sigue siendo la del grupo; arriba de la lista, «3 por derivar» y «Ver todos». Un tramo desconocido, o en otro grupo, se ignora |
 | `/hoy/responder?perfil=X` | Redirige a Todas con «Espera respuesta» y conserva `volver` |
 | `/conversaciones?perfil=X&grupo=captados` | Captados |
 | `…grupo=posibles`, `escribieron` o `piden` | Prioritarios |
 | `…grupo=agendaron` | Seguimiento |
 | `…grupo=hablando` | Todas |
 | `/conversaciones?perfil=X` | La regla de «Nada» |
+
+**`?panel=ficha|derivar`** acompaña a un chat abierto o a la ficha suelta (`/ficha/ID`). El contrato lo fija 4-0:
+
+- `leerPanel(params)` devuelve `"ficha"`, `"derivar"` o `null`, y `sinPanel(dirección)` lo saca.
+- `<FichaSection … panelInicial={"derivar" | null} />`. 4-0 suma la propiedad, opcional y sin efecto; 4D la pasa desde el chat; 5B la implementa y la pasa también desde la ficha suelta.
+- **Lo saca quien lo usó, después de abrir:** el chat, si era `ficha`; el panel de derivar, si era `derivar`. Así no se pierde si la ficha tarda en cargar.
 
 **La cifra «Esperan» del inicio** no cambia de cuenta ni de enlace: `enlaceEsperan` sigue dando `/hoy/responder`, que ahora redirige. No hay que tocar sus once usos.
 
@@ -161,8 +168,8 @@ Una fila por asunto, agrupadas por categoría y en este orden:
 
 | Pedido | Devuelve |
 |---|---|
-| `?perfil=&conteos=1&penal=` | `{ perfil, conteos: { captados, prioritarios, seguimiento, incidencias } }`; cada uno número o `null` |
-| `?perfil=&grupo=&pagina=&q=&penal=1&motivo=&causa=` | `{ perfil, grupo, total, pagina, paginas, filas, sinLeer }` |
+| `?perfil=&conteos=1&penal=` | `{ perfil, conteos: { captados, prioritarios, seguimiento, incidencias }, proximos }`; cada conteo, número o `null` |
+| `?perfil=&grupo=&tramo=&pagina=&q=&penal=1&motivo=&causa=` | `{ perfil, grupo, total, pagina, paginas, filas, sinLeer }` |
 | `?perfil=&grupo=auto` | Lo mismo, con el grupo que eligió |
 | `?perfil=&grupo=esperan` | La lista única completa, para el filtro de Todas |
 
@@ -187,7 +194,19 @@ export interface FilaGrupo {
   accion: { texto: string; href: string } | null;   // segunda acción, si la hay
   recordatorioId: string | null;
 }
+/** Una clave ausente es «no se pidió»; `null`, «no se pudo leer». */
+export interface ResumenDeGrupos {
+  perfil: SlugPerfil;
+  captados?: { total: number; sinDerivar: number; sinDerivarMas24h: number; sinDerivarDesde: string | null } | null;
+  prioritarios?: { total: number; desde: string | null; proximos: { clave: string; href: string }[] } | null;  // los 2 primeros
+  seguimiento?: { total: number } | null;
+  incidencias?: { total: number } | null;
+}
 ```
+
+- **`resumenDeGrupos(perfil, grupos)`** lee solo los grupos que se le piden. La portada del plano 03 pide Captados y Prioritarios, que guardan 20 s; `conteos=1` pide los cuatro. **Los dos usan esta función:** no hay otra cuenta.
+- `sinDerivar` es el largo del tramo «Por derivar». Las 24 horas se cuentan desde `captured_at`; sin esa fecha, suma en `sinDerivar` y no en `sinDerivarMas24h`.
+- `proximos` lleva la dirección del chat o, si no tiene, la de la ficha. Es lo que abre «Siguiente», también cuando el grupo a la vista es otro.
 
 - **Una función por grupo** devuelve la lista completa. La cifra es `filas.length`; la página es un recorte.
 - **Memoria:** Captados y Prioritarios guardan 20 s con `crearMemoriaCorta(…, { deCifras: true })`, que ya se vacía al responder, derivar o tomar un chat (`conOlvido`). Seguimiento e Incidencias **no guardan nada**: sus rutas (`recordatorios`, `revision`, `appointments`) no la vacían y una fila resuelta seguiría a la vista.
@@ -222,6 +241,7 @@ Computadora (1280 px o más)
 - **Fila:** nombre y hora; detalle en un renglón; motivo con antigüedad. Un ícono con texto oculto dice quién atiende. El color de acento marca solo la fila abierta.
 - **La fila es un enlace** si tiene una sola acción. Con segunda acción («Derivar», «Hecho»), el enlace es el nombre con área extendida y el botón va aparte (guía §7).
 - **Volver:** la dirección conserva grupo, filtros, búsqueda y página. `panel` se usa una vez y se quita: ni la lista ni «Volver» lo arrastran a otro chat. La posición de la lista se guarda por negocio y grupo en `sessionStorage` y se repone al volver, porque algunos navegadores la pierden cuando la lista se oculta en celular.
+- **«Siguiente»** (barra del celular, plano 03): el marco de la lista lleva `data-accion-pantalla="Siguiente"` y `data-accion-href` con el primero de `proximos` que no sea el chat abierto. Sin prioritarios, no lleva la marca. `data-atajo-nuevo` no se usa acá: queda solo para crear.
 - **Cambiar de negocio** vuelve a montar la lista (`key={perfil}`) y corta el pedido en curso.
 - **Vacíos**, cada uno con su salida:
 
@@ -290,6 +310,7 @@ Sale por «VITA Civil».                    Otras plantillas ▾
   - La hora de la plantilla se toma **antes** de llamar a Meta y se usa como `created_at` y `delivery_status_at`. Vale para las dos elecciones.
   - Se anota el instante en que se encendió el asistente. Si el último mensaje es de la persona y es **anterior** a ese instante, entró con el chat tomado: se llama a `rescatarConversacion(id, ahora, { minMin: 0, maxMin: 23 * 60 })`. Si es posterior, lo atiende la recepción y no se rescata.
   - Contra la doble contestación quedan las guardas que ya existen: la reserva `turn_rescue_at` (`src/lib/ai-agent/rescate.ts:113-120`) y la relectura antes de enviar, que frena si ya salió otra respuesta (`src/lib/ai-agent/agent.ts:902-904`).
+- **Frenado por el entorno.** En la preview, el candado de la ola 1 contesta «No salió: estás en la preview». **No es un sí de Meta:** cuenta como «seguro que no salió», no enciende el asistente, no guarda la elección y el chat vuelve a como estaba. La pantalla muestra ese motivo.
 - **Fallas:** si es seguro que no salió, el chat vuelve a como estaba (`devolverBot`, ya existe). Si no se sabe, queda con la persona. Si salió pero no se pudo devolver al asistente, se avisa: «Salió, pero el chat quedó con vos».
 - **Se guarda** en `messages.metadata.quien_sigue` (`persona` o `asistente`) y en el registro `ops_change_log` de esa salida. Funciona sin migración.
 - **Se ve** debajo de la plantilla en el hilo: «Elegiste: seguís vos» o «Elegiste: sigue el asistente».
@@ -339,11 +360,12 @@ El borrador guardado ya avisa cuando un envío quedó en duda. Falta que el serv
 |---|---|
 | Salió, o salió y no se pudo guardar (`MensajeEnviadoSinRegistroError`) | `enviado` |
 | Canal sin envío (`CanalSinEnvioError`), o rechazo de Meta con `certainNotSent` de `classifySendFailure` | `no_salio` |
+| Frenado por el entorno (preview): la respuesta simulada de la ola 1 | `no_salio`, con «No salió: estás en la preview». Nunca `enviado` |
 | Corte, tiempo agotado o cualquier otro error, incluida la falla al pausar el chat | `dudoso` |
 
 Ante la duda se elige `dudoso`: molesta con un toque más, pero no duplica. `messaging.ts` no se toca.
 
-**Migración `0734_chat_envios_manuales.sql`.** Repetible, con RLS, sin permisos públicos y sin borrados:
+**Migración `docs/ejecucion-plan-2512/migraciones/0734_chat_envios_manuales.sql`.** Va en esa carpeta y no en `supabase/` hasta que el dueño dé el OK para aplicarla (`LEEME.md` de ahí); las pruebas de integración ya la leen. Repetible, con RLS, sin permisos públicos y sin borrados:
 
 ```sql
 set lock_timeout = '5s';
@@ -376,50 +398,69 @@ No guarda el texto ni el teléfono. **Sin la tabla aplicada**, `esTablaFaltante`
 
 ## 4. Lotes
 
-**4-0 va primero.** Con eso, 4A, 4B, 4C, 4D y 4E corren a la vez. 4F y 4G cierran. Ningún archivo está en dos lotes.
+**4-0 va primero.** Con eso, 4A, 4B, 4C, 4D y 4E corren a la vez. 4F y 4G cierran. Ningún archivo está en dos lotes de este plano.
 
 | Lote | Objetivo | Depende de | Tamaño |
 |---|---|---|---|
 | 4-0 Contrato | Tipos, direcciones, regla de quién sigue y negocio del chat | — | Chico |
 | 4A Lectura | Los grupos en el servidor | 4-0 | Grande |
 | 4B Lista | La pantalla de los cinco grupos | 4-0 | Grande |
-| 4C Reapertura | Saludo corto y quién sigue | 4-0 | Mediano |
-| 4D Hilo | Editor, clave de envío y volver | 4-0 | Mediano |
+| 4C Reapertura | Saludo corto y quién sigue | 4-0 y el entorno de la ola 1 | Mediano |
+| 4D Hilo | Editor, clave de envío y volver | 4-0 y el entorno de la ola 1 | Mediano |
 | 4E Presupuesto | Respetar el chat tomado | 4-0 y la recepción de la ola 1 integrada | Mediano |
 | 4F Redirecciones | Direcciones viejas | 4A y 4B | Chico |
 | 4G Recorridos | Navegador, PC y celular | Todos, y el laboratorio de la ola 1 | Mediano |
 
+### Orden de construcción
+
+Es el mismo en los planos 03, 04 y 05.
+
+| Paso | Qué | Espera |
+|---|---|---|
+| 0 | Ola 1 integrada: recepción, Jarvis, entorno, velocidad, ingreso, cerebro-memoria y laboratorio | — |
+| 1 | 4-0 y 5-0, a la vez | — |
+| 2 | 4A, 4B, 4C, 4D, 4E y 5A, a la vez | 4C y 4D, entorno; 4E, recepción; 5A, Jarvis y la entrega de la sesión de errores |
+| 3 | 5B, 5C, 5D, 5E, 5F y 4F, a la vez | 5B: 4C, 4D y 5A · 5C y 5D: 5A · 5E: 5A y 4E · 5F: 5A y 4A · 4F: 4A y 4B |
+| 4 | 4G y después 5G. En paralelo, 3-0 | 3-0: 4-0, 4B y 4F |
+| 5 | 3A y 3E, a la vez | 3A: 4A y 5D |
+| 6 | 3C y 3D, a la vez | 3C: 3A · 3D: 3E y 5F |
+| 7 | 3B | 3A, 3C, 3D y 3E |
+| 8 | 3F | 3B, 3E, 5C y 5D |
+| 9 | 3G | Todos |
+
 ### 4-0 · Contrato
 
-- **Archivos:** `src/lib/chats/tipos.ts`, `src/lib/chats/direccion.ts`, `src/lib/chat/quien-sigue.ts`, `src/lib/chat/chat-del-perfil.ts`, `tests/unitarias/etapa4-contrato.test.ts` (nuevos) y `tests/unitarias/{cifras-revision-0612,rendimiento-1112-noche,reapertura-plantilla,hilo-ventana-atencion-2512,chats-y-ficha-2412}.test.ts`.
-- **Hace:** los tipos de 3.3; `ORDEN_GRUPOS`; `leerDireccion` y `armarDireccion`; `puedeSeguirElAsistente` y `leerQuienSigue`; y `chatDelPerfil(conversationId, perfil | null): Promise<{ ok: true } | { ok: false; status: 400 | 404 | 500; error: string }>`, que usan 4C y 4D.
+- **Archivos:** `src/lib/chats/tipos.ts`, `src/lib/chats/direccion.ts`, `src/lib/chat/quien-sigue.ts`, `src/lib/chat/chat-del-perfil.ts`, `tests/unitarias/etapa4-contrato.test.ts` (nuevos), `src/components/ficha/ficha-section.tsx` (solo la propiedad `panelInicial`; después es de 5B) y `tests/unitarias/{cifras-revision-0612,rendimiento-1112-noche,reapertura-plantilla,hilo-ventana-atencion-2512,chats-y-ficha-2412}.test.ts`.
+- **Hace:** los tipos de 3.3; `ORDEN_GRUPOS`; `leerDireccion` y `armarDireccion`, con `tramo`; `leerPanel` y `sinPanel`; `puedeSeguirElAsistente` y `leerQuienSigue`; y `chatDelPerfil(conversationId, perfil | null): Promise<{ ok: true } | { ok: false; status: 400 | 404 | 500; error: string }>`, que usan 4C y 4D.
 - **Separa las pruebas cruzadas.** Esas cinco miran archivos de varios lotes a la vez. Sin cambiar qué comprueban, sus aserciones se mudan a `etapa4-previas-{lista,reapertura,hilo,ficha}.test.ts`, una por lote (la de la ficha es del plano 05, lote 5B); en el original queda lo que no toca nadie. Desde ahí cada lote ajusta solo la suya.
-- **Prueba:** cada renglón de la tabla 3.2; el orden congelado; los cinco motivos y su precedencia; un valor desconocido de `quien_sigue` se rechaza; un chat de otro negocio da 404.
+- **Prueba:** cada renglón de la tabla 3.2, incluidos los dos tramos, uno desconocido y un tramo en otro grupo; `panel` se lee y se saca sin perder el resto; el orden congelado; los cinco motivos y su precedencia; un valor desconocido de `quien_sigue` se rechaza; un chat de otro negocio da 404.
 
 ### 4A · Lectura
 
 - **Archivos:** `src/lib/chats/captados.ts`, `prioritarios.ts`, `seguimiento.ts`, `incidencias.ts` y `servidor.ts` (nuevos, en `src/lib/chats/`), `src/app/api/chats/grupos/route.ts` (nuevo), `src/lib/hoy/colas.ts` (solo exportar `turnosDelBotDesde`), `src/lib/recordatorios/servidor.ts` (sumar `recordatoriosPendientesDelPerfil`), `src/lib/salud/fallas.ts` (sumar una lectura que devuelva `null` si falla, sin cambiar la actual), `tests/unitarias/etapa4-grupos-*.test.ts`, `tests/integracion/chats-grupos.int.test.ts` (nuevos).
 - **Prueba:** cada condición de 3.1 por separado; sin repetidos; el silencio a propósito no entra a Prioritarios; 90 fallas iguales son un asunto; fuente caída da `null`, nunca cero. De integración: por cada negocio, `conteos` es igual al `total` y a la suma de las páginas; una fila de un negocio nunca sale en otro; contestar saca a la persona en la siguiente lectura.
 
+- **Exporta** `resumenDeGrupos(perfil, grupos)` (3.3), que usan `conteos=1` y el lote 3A. **Prueba:** pedir dos grupos no lee los otros dos; `sinDerivar` es igual al total de `tramo=por-derivar`; con 10 sin derivar y uno solo de ayer, `sinDerivarMas24h` es 1; una fuente caída da `null` en su grupo y no toca al otro.
+
 ### 4B · Lista
 
 - **Archivos:** `src/components/inbox/conversation-list.tsx`, `src/components/chats/**` (nuevo), los cuatro `layout.tsx` y `page.tsx` de la lista (`src/app/(dashboard)/inbox/` y `src/app/panel/{marketing,coberturas_medicas,agencia_0km}/chats/`), `src/lib/inbox/vista-inicial.ts`, `src/app/chats-campanas.css` (solo si sobra algo del encabezado viejo), `tests/unitarias/etapa4-lista.test.ts` (nuevo), `etapa4-previas-lista`, `pantallas-1112`, `hoy-piden-persona-1912`, `linea-unica-juridico` y `diseno-emil-1112` (estas, `.test.ts` en `tests/unitarias/`).
 - **Hace:** 3.4. En `vista-inicial.ts` queda `esVistaDeLaListaUnica`, que usa la API, y sale `ATENCION_INICIAL`. `conversation-list.tsx` queda como contenedor y el dibujo se parte en `grupos.tsx`, `fila.tsx`, `lista-grupo.tsx` y `filtros-todas.tsx`.
-- **Prueba:** los cinco grupos en orden en los cuatro negocios; `null` se ve «—»; respuesta de otro negocio descartada; ninguna fila con un botón dentro de un enlace. Las pruebas viejas que miran el texto del archivo se pasan a mirar la conducta nueva, **sin sacar ninguna**. `diseno-guardas` no sube.
+- **Prueba:** los cinco grupos en orden en los cuatro negocios; `null` se ve «—»; respuesta de otro negocio descartada; ninguna fila con un botón dentro de un enlace; `tramo=por-derivar` muestra esas filas y solo esas; la marca «Siguiente» apunta al primer prioritario aunque el grupo abierto sea Captados, saltea el chat abierto y no está si no hay nadie. Las pruebas viejas que miran el texto del archivo se pasan a mirar la conducta nueva, **sin sacar ninguna**. `diseno-guardas` no sube.
 - **Cuidado:** `chats-campanas.css` la importan también las pantallas de campañas (ola 1). Esa hoja no se achica en este lote si toca algo de ellas.
 
 ### 4C · Reapertura y quién sigue
 
 - **Archivos:** `src/components/chat/reabrir-con-plantilla.tsx`, `src/components/chat/reabrir.css`, `src/components/chat/saludo-en-el-chat.tsx` (nuevo), `src/lib/chat/reapertura.ts`, `src/lib/chat/reapertura-servidor.ts`, `src/app/api/conversations/[id]/plantilla/route.ts`, `src/lib/plantillas/propuestas.ts`, `src/app/api/plantillas/enviar-a-meta/route.ts`, `src/components/plantillas/enviar-propuestas.tsx`, `tests/unitarias/etapa4-quien-sigue.test.ts` (nuevo), `etapa4-previas-reapertura`, `reapertura-orden` y `arreglos-0612-plantillas-integracion` (`.test.ts` en `tests/unitarias/`).
 - **Contrato con 4D:** `<SaludoEnElChat conversationId perfil alEnviar={({ quienSigue, incierto }) => …} />`.
-- **Contrato con la ficha:** `<ReabrirConPlantilla conversationId variante="ficha" />` no cambia. `ficha-actions.tsx` es del plano 05.
-- **Prueba (con Meta simulada):** seguir yo deja el asistente apagado; seguir el asistente lo enciende **solo** después del sí de Meta; si Meta rechaza, queda como estaba; si se corta, queda con la persona; captado no deja elegir asistente aunque el pedido venga armado a mano, y en Marketing con presupuesto pedido sí; dos clics mandan una; la elección queda en el mensaje; la respuesta que entra **antes** de guardar la plantilla y la que entra **justo después** de encender reciben una sola contestación; `{{2}}` del repuesto sale con la marca. Las comprobaciones de orden del 06/12 siguen valiendo.
+- **Contrato con la ficha:** `<ReabrirConPlantilla conversationId perfil? variante="ficha" />`. Se suma `perfil`, opcional, y viaja en el GET y en el POST de la plantilla. Sin él, como hoy; lo pasa 5B. `ficha-actions.tsx` es del plano 05.
+- **Prueba (con Meta simulada):** frenado por el entorno, el asistente no se enciende, no queda elección guardada y el chat sigue como estaba; con `perfil` de otro negocio, 404; seguir yo deja el asistente apagado; seguir el asistente lo enciende **solo** después del sí de Meta; si Meta rechaza, queda como estaba; si se corta, queda con la persona; captado no deja elegir asistente aunque el pedido venga armado a mano, y en Marketing con presupuesto pedido sí; dos clics mandan una; la elección queda en el mensaje; la respuesta que entra **antes** de guardar la plantilla y la que entra **justo después** de encender reciben una sola contestación; `{{2}}` del repuesto sale con la marca. Las comprobaciones de orden del 06/12 siguen valiendo.
 
 ### 4D · Hilo y envío a mano
 
-- **Archivos:** `src/components/inbox/conversation-thread.tsx`, `src/components/inbox/hilo-chat.tsx`, las cuatro páginas del chat abierto (`src/app/(dashboard)/inbox/[id]/page.tsx` y `src/app/panel/{marketing,coberturas_medicas,agencia_0km}/chats/[id]/page.tsx`), `src/lib/inbox/borrador-chat.ts`, `src/app/api/conversations/[id]/messages/route.ts`, `src/lib/chat/envio-unico.ts`, `src/lib/chat/envio-unico-servidor.ts` (nuevos), `supabase/migrations/0734_chat_envios_manuales.sql` (nuevo), `tests/unitarias/etapa4-envio-unico.test.ts`, `tests/integracion/chat-envio-unico.int.test.ts` (nuevos), `etapa4-previas-hilo`, `borrador-chat`, `ventana-24h`, `chat-marco`, `hilo-comportamiento-2512` y `canal-sin-envio` (`.test.ts` en `tests/unitarias/`), y de integración `intervencion-humana` y `estados-entrega`.
-- **Hace:** muestra `SaludoEnElChat` cuando la ventana está cerrada; `?panel=ficha|derivar` abre la ficha (en celular, encima); 3.7; el rótulo de quién siguió; foco al abrir y volver en celular.
-- **Prueba:** dos pestañas con negocios distintos siguen leyendo, escribiendo y mandando plantillas, cada una en el suyo; misma clave en paralelo manda una; `no_salio` reintenta; vieja reservada no manda sola; sin la tabla, conducta de hoy; escribir con el asistente encendido lo apaga antes de enviar. La migración corre dos veces en base limpia sin error y rechaza el borrado.
+- **Archivos:** `src/components/inbox/conversation-thread.tsx`, `src/components/inbox/hilo-chat.tsx`, las cuatro páginas del chat abierto (`src/app/(dashboard)/inbox/[id]/page.tsx` y `src/app/panel/{marketing,coberturas_medicas,agencia_0km}/chats/[id]/page.tsx`), `src/lib/inbox/borrador-chat.ts`, `src/app/api/conversations/[id]/messages/route.ts`, `src/lib/chat/envio-unico.ts`, `src/lib/chat/envio-unico-servidor.ts` (nuevos), `docs/ejecucion-plan-2512/migraciones/0734_chat_envios_manuales.sql` (nuevo), `tests/unitarias/etapa4-envio-unico.test.ts`, `tests/integracion/chat-envio-unico.int.test.ts` (nuevos), `etapa4-previas-hilo`, `borrador-chat`, `ventana-24h`, `chat-marco`, `hilo-comportamiento-2512` y `canal-sin-envio` (`.test.ts` en `tests/unitarias/`), y de integración `intervencion-humana` y `estados-entrega`.
+- **Hace:** muestra `SaludoEnElChat` cuando la ventana está cerrada; `?panel=ficha|derivar` abre la ficha (en celular, encima) y le pasa `panelInicial`; 3.7; el rótulo de quién siguió; foco al abrir y volver en celular.
+- **Prueba:** frenado por el entorno queda `no_salio` y el texto sigue en el editor; dos pestañas con negocios distintos siguen leyendo, escribiendo y mandando plantillas, cada una en el suyo; misma clave en paralelo manda una; `no_salio` reintenta; vieja reservada no manda sola; sin la tabla, conducta de hoy; escribir con el asistente encendido lo apaga antes de enviar. La migración corre dos veces en base limpia sin error y rechaza el borrado.
 
 ### 4E · Presupuesto y chat tomado
 
@@ -466,6 +507,8 @@ No guarda el texto ni el teléfono. **Sin la tabla aplicada**, `esTablaFaltante`
 | 21 | Alguien contestó hace 8 días en un chat tuyo | Sigue en Prioritarios, al final, con su antigüedad |
 | 22 | Notebook de 1366 × 768 | Cinco filas enteras a la vista en los cuatro negocios |
 | 23 | Movimiento reducido, claro y oscuro | Mismas acciones y contraste AA |
+| 24 | «3 sin derivar» desde el inicio | La lista muestra esas 3 y solo esas |
+| 25 | En la preview, mandar un texto y una plantilla con «que siga el asistente» | Dice que no salió; no queda como enviado y el asistente no se enciende |
 
 **Condición para avanzar** (página 25): un cliente de ensayo recorre los grupos y la atención completa. La parte de derivación, cierre y cobro se comprueba con el plano 05.
 
@@ -479,6 +522,7 @@ No guarda el texto ni el teléfono. **Sin la tabla aplicada**, `esTablaFaltante`
 | Que nadie conteste por elegir asistente en un captado | No se ofrece y el servidor lo rechaza |
 | Prioritarios se llena de casos viejos | Van en el nivel 3, al final, y salen al contestar, al decidir o a los 30 días |
 | Dos pantallas de lo mismo durante la transición | Captados completo, Seguimiento e Incidencias quedan como lugar para resolver; el grupo solo enlaza. Los planos 03 y 05 cierran el menú |
+| La preview comparte base con producción | Lo frenado por el entorno nunca se guarda como enviado ni cambia quién atiende |
 | La lista tarda más | Los grupos se leen con memoria de 20 s. Si en el laboratorio un grupo pasa de 800 ms con 16.000 contactos, se mide la consulta y recién ahí se usa la 0735 para un índice |
 | Pruebas viejas atadas al texto del código | Se listan por lote y se reescriben; no se borra ninguna |
 
