@@ -46,12 +46,11 @@ export async function POST(request: Request) {
   }
 
   try {
-    await processMetaPayload(payload);
+    await processMetaPayload(payload, { desdeMeta: true });
   } catch (err) {
     console.error("Error procesando webhook de Meta:", err);
-    if (payload?.object === "whatsapp_business_account") {
-      return NextResponse.json({ ok: false }, { status: 503 });
-    }
+    // No quedó ni en el chat ni en retenidos: Meta tiene que volver a mandarlo (lo ya guardado no se repite).
+    return NextResponse.json({ ok: false }, { status: 503 });
   }
   return NextResponse.json({ ok: true });
 }

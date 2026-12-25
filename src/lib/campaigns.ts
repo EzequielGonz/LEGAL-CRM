@@ -1,4 +1,5 @@
 import { insertMessageRow } from "@/lib/messaging";
+import { reaplicarEstadosGuardados } from "@/lib/delivery-status";
 import { topeDiarioDeCampana } from "@/lib/campanas/tope-diario";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { anotar, contar, DETALLE_SIN_LEER, esFallaDeBase, exigir, FallaDeBase } from "@/lib/base/resultado";
@@ -657,6 +658,7 @@ async function tickLocked(
   // cuando la persona responda por WhatsApp, el agente IA arranca sin
   // saber qué se le mandó ni de qué campaña vino. El identificador de Meta
   // y el estado inicial quedan en el mensaje para registrar entrega y lectura.
+  let registrado = false;
   try {
     const conversation = await findOrCreateConversation({
       contactId: claim.contact_id,
@@ -702,7 +704,7 @@ async function tickLocked(
     }
     if (msgError && (msgError as any).code !== "23505") {
       console.error(`[campaigns] No se pudo registrar el mensaje ${messageId} en la conversación:`, msgError.message);
-    }
+    } else registrado = true;
     if (campaign.area === "marketing") {
       await markLeadContacted(claim.contact_id, marketingHook);
     }
@@ -723,6 +725,9 @@ async function tickLocked(
   } catch (err) {
     console.error(`[campaigns] El envío ${messageId} salió pero falló el registro posterior:`, err);
   }
+  // 25/12: el aviso de entrega pudo llegar antes de marcar al destinatario. Al guardar el mensaje ya se repasa; si no
+  // se pudo guardar, el destinatario igual lo necesita. Nunca lanza ni envía.
+  if (!wa && !registrado) await reaplicarEstadosGuardados(messageId, supabase);
 
   await supabase.from("campaigns").update(pacingUpdate).eq("id", campaignId);
 

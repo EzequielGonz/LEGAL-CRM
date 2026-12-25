@@ -9,6 +9,7 @@ import { getSendWindow } from "@/lib/horario";
 import { GENERAL_SCHEDULE } from "@/lib/plantillas/catalogo";
 import type { CalendarException } from "@/lib/contacto/reglas";
 import { insertMessageRow } from "@/lib/messaging";
+import { reaplicarEstadosGuardados } from "@/lib/delivery-status";
 import { sendWhatsAppTemplate } from "@/lib/whatsapp/client";
 import type { Area } from "@/lib/supabase/database.types";
 
@@ -235,6 +236,8 @@ export async function contactarFormulariosDeLanding(ahora = new Date(), limite =
         .update({ external_message_id: r?.messages?.[0]?.id ?? null, delivery_status: "enviado", delivery_status_at: ahoraIso, metadata: { formulario_primer_mensaje: "enviado" } })
         .eq("id", reservaId);
       if (errorCierre) console.error("[formularios] El mensaje salió pero no se pudo completar su registro:", errorCierre.message);
+      // 25/12: el aviso de entrega pudo llegar antes de completar la fila. Nunca lanza ni envía.
+      else await reaplicarEstadosGuardados(r?.messages?.[0]?.id, s);
       await s.from("conversations").update({ last_message_at: ahoraIso, ...(linea ? { line_id: (linea as any).id } : {}) } as any).eq("id", conv.id);
       enviados++;
     } catch (err: any) {

@@ -3,7 +3,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { processMetaPayload, processWhatsAppPayload } from "@/lib/webhooks/process";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { mensajeVisible, respuestaErrorInterno } from "@/lib/error-publico";
-import { decidirReprocesar, notaReprocesoSinFirma } from "@/lib/webhooks/reprocesar";
+import { decidirReprocesar, frenoPorChatGuardado, notaReprocesoSinFirma } from "@/lib/webhooks/reprocesar";
+import { comprobarChatGuardado } from "@/lib/webhooks/chats-retenidos";
 
 export const dynamic = "force-dynamic";
 
@@ -27,11 +28,12 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
     return NextResponse.json({ error: "Acción inválida" }, { status: 400 });
   }
   const supabase = createAdminClient();
-  const { data: item } = await supabase
+  const { data: item, error: errorLectura } = await supabase
     .from("webhook_quarantine")
-    .select("id, source, reason, payload, reviewed_at")
+    .select("id, source, reason, payload, reviewed_at, rubro_id, account_id")
     .eq("id", params.id)
     .maybeSingle();
+  if (errorLectura) return respuestaErrorInterno(errorLectura, "revision/retenidos/[id] leer");
   if (!item) return NextResponse.json({ error: "No encontrado" }, { status: 404 });
   if (item.reviewed_at) return NextResponse.json({ error: "Ya fue revisado" }, { status: 409 });
 
@@ -40,6 +42,9 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   if (accion === "reprocesar") {
     const decision = decidirReprocesar({ reason: (item as any).reason, payload: item.payload, confirmacion: body?.confirmacion });
     if (!decision.ok) return NextResponse.json({ error: decision.error }, { status: decision.status });
+    // La misma guardia que la pantalla: si el mensaje ya está en un chat, se abre el chat. No se reprocesa.
+    const freno = frenoPorChatGuardado(await comprobarChatGuardado(supabase, item as any));
+    if (freno) return NextResponse.json({ error: freno.error }, { status: freno.status });
     sinFirma = decision.sinFirma;
     if (sinFirma) {
       // Constancia antes de procesar: aunque después falle, queda quién lo confirmó y cuándo.
