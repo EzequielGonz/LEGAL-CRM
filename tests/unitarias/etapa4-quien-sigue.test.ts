@@ -9,7 +9,7 @@ import Module from "node:module";
 import * as React from "react";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { disparar, instalarDom } from "./soporte/dom-minimo";
-import { fuentesPropuestas, leerPedidoReapertura, soloFrenanPosteriores } from "@/lib/chat/reapertura";
+import { ACCION_ENVIADA, ACCION_LIBERADA, ACCION_RESERVA, avisoSinConfirmar, enviosSinConfirmar, fuentesPropuestas, leerPedidoReapertura, nombrePropuesto, soloFrenanPosteriores, TEXTO_NO_SALIO } from "@/lib/chat/reapertura";
 import { TEXTO_SIN_ASISTENTE } from "@/lib/chat/quien-sigue";
 import { PLANTILLAS_PROPUESTAS, SALUDOS_CORTOS } from "@/lib/plantillas/propuestas";
 import { payloadMeta } from "@/lib/plantillas/enviar";
@@ -69,12 +69,48 @@ test("dos clics cruzados: solo el primero espera a que el otro se retire", () =>
   assert.equal(soloFrenanPosteriores(7, [r(7), r(8)], [8], ahora), false, "ya no la frena nadie");
 });
 
+test("sin confirmar: una reserva sin liberar ni un sí de Meta posterior, de más de un minuto y menos de un día", () => {
+  const ahora = new Date("2026-12-25T18:00:00Z");
+  const f = (id: number, min: number, action: string, after: Record<string, unknown> = {}) => ({ id, at: new Date(ahora.getTime() - min * 60_000).toISOString(), action, after: { plantilla: "jur_x", ...after } });
+  const mirar = (filas: ReturnType<typeof f>[], confirmada: number | null = null) => { const r = enviosSinConfirmar(filas, confirmada, ahora); return [r.sinConfirmar?.at ?? null, r.enCurso]; };
+  const dudosa = f(10, 5, ACCION_RESERVA);
+  assert.deepEqual(mirar([dudosa]), [dudosa.at, false]);
+  assert.deepEqual(mirar([f(10, 0.5, ACCION_RESERVA)]), [null, true], "puede estar saliendo");
+  assert.deepEqual(mirar([dudosa, f(11, 4, ACCION_LIBERADA, { reserva: 10 })]), [null, false]);
+  assert.deepEqual(mirar([dudosa, f(11, 4, ACCION_ENVIADA, { reserva: 10 })]), [null, false]);
+  assert.deepEqual(mirar([dudosa, f(12, 2, ACCION_RESERVA), f(13, 2, ACCION_ENVIADA, { reserva: 12 })]), [null, false], "hubo uno confirmado después");
+  assert.deepEqual(mirar([f(8, 7, ACCION_RESERVA), f(9, 7, ACCION_ENVIADA, { reserva: 8 }), dudosa]), [dudosa.at, false], "el confirmado es anterior");
+  assert.deepEqual(mirar([dudosa, f(12, 2, ACCION_RESERVA), f(13, 2, ACCION_LIBERADA, { reserva: 12 })]), [dudosa.at, false], "el reintento no salió: sigue la duda");
+  assert.deepEqual(mirar([dudosa, f(12, 0.2, ACCION_RESERVA)]), [dudosa.at, true]);
+  assert.deepEqual(mirar([dudosa], 10), [null, false], "el mensaje está guardado aunque falte su fila en el registro");
+  assert.deepEqual(mirar([f(10, 24 * 60 + 1, ACCION_RESERVA)]), [null, false]);
+});
+
+test("sin confirmar: el aviso dice la hora de acá, y si fue ayer", () => {
+  const ahora = new Date("2026-12-25T18:00:00Z");
+  assert.equal(avisoSinConfirmar("2026-12-25T17:32:10Z", ahora), "El saludo de las 14:32 quedó sin confirmar. Si no le llegó, mandalo de nuevo.");
+  assert.match(avisoSinConfirmar("2026-12-25T02:05:00Z", ahora), /^El saludo de ayer a las 23:05 /);
+});
+
+test("lo que no es un nombre queda vacío para que lo pida; los nombres de verdad pasan", () => {
+  for (const n of ["5491100112233", "+54 9 11 0011-2233", "Cel 1100112233", "Sin nombre", "SIN NOMBRE 3", "desconocido", "~", "-", "...", "🌸", "A", "ana@prueba.invalid", "Contacto {{2}}", "", null]) assert.equal(nombrePropuesto(n), "", String(n));
+  for (const [n, sale] of [["José Ñandú", "José"], ["MARÍA-JOSÉ PAZ", "María-José"], ["D'ANGELO, JUAN", "Juan"], ["D'Angelo", "D'Angelo"], ["~Ana~", "Ana"], ["Lu", "Lu"], ["TALLER DEMO SRL", "Taller Demo SRL"], ["Taller Norte", "Taller Norte"]]) assert.equal(nombrePropuesto(n), sale, n);
+});
+
+test("los motivos de un rechazo son cortos, dicen qué hacer y no traen códigos ni la respuesta de Meta", () => {
+  for (const [k, t] of Object.entries(TEXTO_NO_SALIO)) {
+    assert.match(t, /^No salió/, k);
+    assert.ok(t.length < 110, k);
+    assert.doesNotMatch(t, /\d|[{}"]|código|HTTP|error/i, k);
+  }
+});
+
 // ------------------------------------------------------------------ pantalla
 
-const SALUDO = { id: ID, nombre: "jur_saludo_corto", idioma: "es_AR", categoria: "MARKETING", texto: "Hola {{1}}, ¿cómo estás?", asignada: false, paraReabrir: false, elegida: false, variables: [{ token: "{{1}}", etiqueta: "Nombre del contacto", propuesto: "Ana" }], vistaPrevia: "" };
+const SALUDO = { id: ID, nombre: "jur_saludo_corto", idioma: "es_AR", categoria: "MARKETING", texto: "Hola {{1}}, ¿cómo estás?", asignada: false, paraReabrir: false, elegida: false, variables: [{ token: "{{1}}", etiqueta: "Nombre del contacto", propuesto: "Ana" }], vistaPrevia: "", encabezado: null, pie: null, botones: [] as string[], huella: "h1" };
 const OTRA = { ...SALUDO, id: ID.replace("1", "9"), nombre: "jur_otra", texto: "Hola {{1}}, retomamos lo tuyo." };
-const CTX = { modo: "plantilla", motivo: "Pasaron más de 24 h desde su último mensaje: WhatsApp solo deja mandar una plantilla aprobada.", linea: { id: "l", nombre: "Línea de prueba" }, bloqueo: null, fueraDeHorario: false, plantillas: [SALUDO, OTRA], asistente: { puede: true, aviso: null } };
-type Respuesta = { estado?: number; cuerpo?: unknown } | "corte";
+const CTX = { modo: "plantilla", motivo: "Pasaron más de 24 h desde su último mensaje: WhatsApp solo deja mandar una plantilla aprobada.", linea: { id: "l", nombre: "Línea de prueba" }, bloqueo: null, fueraDeHorario: false, plantillas: [SALUDO, OTRA], asistente: { puede: true, aviso: null }, sinConfirmar: null, enCurso: false };
+type Respuesta = { estado?: number; cuerpo?: unknown; html?: string } | "corte" | "nunca";
 
 async function abrir(t: TestContext, { ctx = {}, lectura, envio = { cuerpo: { ok: true, quienSigue: "persona", aviso: null } } }: { ctx?: Record<string, unknown>; lectura?: Respuesta; envio?: Respuesta } = {}) {
   const pedidos: { url: string; cuerpo: any }[] = [];
@@ -83,6 +119,8 @@ async function abrir(t: TestContext, { ctx = {}, lectura, envio = { cuerpo: { ok
     pedidos.push({ url: `${init?.method ?? "GET"} ${url}`, cuerpo: init?.body ? JSON.parse(String(init.body)) : null });
     const r = init?.method === "POST" ? (await red.espera, red.envio) : red.lectura;
     if (r === "corte") throw new TypeError("sin conexión");
+    if (r === "nunca") return new Promise((_, falla) => init?.signal?.addEventListener("abort", () => falla(new DOMException("cortado", "AbortError"))));
+    if (r.html) return new Response(r.html, { status: r.estado });
     return Response.json(r.cuerpo ?? {}, { status: r.estado ?? 200 });
   });
   const caja = documento.body.appendChild(documento.createElement("div"));
@@ -128,7 +166,7 @@ for (const [nombre, elegido] of [[YO, "persona"], [ASISTENTE, "asistente"]] as c
       disparar(h.boton(YO), "click");
     });
     await React.act(async () => soltar());
-    assert.deepEqual(h.envios().map((e) => e.cuerpo), [{ template_id: ID, valores: ["Ana"], quien_sigue: elegido, confirmar: true, perfil: "juridico" }]);
+    assert.deepEqual(h.envios().map((e) => e.cuerpo), [{ template_id: ID, valores: ["Ana"], quien_sigue: elegido, huella: "h1", confirmar: true, perfil: "juridico" }]);
     assert.deepEqual(h.avisos, [{ quienSigue: elegido, incierto: false }]);
     assert.match(h.texto(), elegido === "persona" ? /lo atendés vos/ : /sigue el asistente/);
     assert.equal(h.boton(YO), undefined, "no queda a mano para mandarla otra vez");
@@ -163,7 +201,11 @@ test("si el asistente no contesta a toda hora, se avisa al lado del botón y se 
 test("falta un dato: se dice cuál, el campo está a la vista y no se puede mandar", async (t) => {
   const h = await abrir(t, { ctx: { plantillas: [{ ...SALUDO, variables: [{ ...SALUDO.variables[0], propuesto: "" }] }] } });
   assert.match(h.texto(), /Falta completar: Nombre del contacto\./);
-  assert.ok(h.boton(YO).hasAttribute("disabled") && h.boton(ASISTENTE).hasAttribute("disabled"));
+  for (const b of [YO, ASISTENTE]) {
+    assert.equal(h.boton(b).getAttribute("aria-disabled"), "true");
+    await h.clic(h.boton(b));
+  }
+  assert.equal(h.envios().length, 0);
   const campo = h.uno("input");
   await React.act(async () => { campo.value = "Bea"; disparar(campo, "input"); });
   assert.match(h.texto(), /Hola Bea, ¿cómo estás\?/);
@@ -212,15 +254,96 @@ test("no salió seguro: se muestra el motivo y se puede reintentar; si dejó de 
 });
 
 test("no se sabe si salió: se avisa, se lee el estado real y no queda el botón para mandarla de nuevo", async (t) => {
-  for (const envio of ["corte", { estado: 502, cuerpo: { error: "No se pudo confirmar si Meta aceptó el mensaje.", incierto: true } }] as Respuesta[]) {
+  const deLaPlataforma = { error: { code: "504", message: "FUNCTION_INVOCATION_TIMEOUT" } };
+  for (const envio of ["corte", { estado: 502, cuerpo: { error: "El saludo de las 14:32 quedó sin confirmar.", incierto: true } }, { estado: 504, cuerpo: deLaPlataforma }, { estado: 500, html: "<h1>x</h1>" }, { estado: 500, cuerpo: { error: "x" } }, { estado: 200, html: "listo" }] as Respuesta[]) {
     const h = await abrir(t, { envio });
     await h.clic(h.boton(ASISTENTE));
-    assert.match(h.texto(), /No se pudo confirmar/);
+    assert.match(h.texto(), /El saludo de las \d\d:\d\d quedó sin confirmar/);
+    assert.doesNotMatch(h.texto(), /FUNCTION|object|<h1>/);
     assert.deepEqual(h.avisos, [{ quienSigue: "persona", incierto: true }]);
     assert.equal(h.boton(YO), undefined);
-    await h.clic(h.boton("Ya lo miré"));
+    // Al volver, el aviso sigue mientras el servidor lo tenga saliendo o sin confirmar; mandar otra se puede.
+    h.red.lectura = { cuerpo: { ...CTX, enCurso: true } };
+    await h.clic(h.boton("Volver a las plantillas"));
+    assert.match(h.texto(), /quedó sin confirmar\. Si no le llegó, mandalo de nuevo\./);
     assert.ok(h.boton(YO));
   }
+});
+
+test("al abrir, lo que el servidor tiene sin confirmar se avisa y se puede mandar otra; si ya se confirmó, no se avisa", async (t) => {
+  const h = await abrir(t, { ctx: { sinConfirmar: { at: "2026-12-25T17:32:00Z", plantilla: "jur_x" } } });
+  assert.match(h.texto(), /14:32 quedó sin confirmar/);
+  await h.clic(h.boton(YO));
+  assert.equal(h.envios().length, 1);
+  const c = await abrir(t, { envio: "corte" });
+  await c.clic(c.boton(YO));
+  await c.clic(c.boton("Volver a las plantillas"));
+  assert.doesNotMatch(c.texto(), /sin confirmar/, "el servidor dice que se resolvió");
+});
+
+test("un rechazo seguro no se toma como dudoso aunque sea 502; solo se dibuja un texto; si el chat se tocó, se relee quién atiende", async (t) => {
+  const h = await abrir(t, { envio: { estado: 502, cuerpo: { error: "No salió: Meta no aceptó esta plantilla.", incierto: false, releer: true } } });
+  await h.clic(h.boton(YO));
+  assert.match(h.texto(), /Meta no aceptó esta plantilla/);
+  assert.deepEqual(h.avisos, [{ quienSigue: "persona", incierto: true }]);
+  assert.ok(h.boton(YO));
+  const x = await abrir(t, { envio: { estado: 403, cuerpo: { error: { message: "x" } } } });
+  await x.clic(x.boton(YO));
+  assert.match(x.texto(), /No se envió\. Probá de nuevo\./);
+  assert.deepEqual(x.avisos, []);
+});
+
+test("la plantilla cambió: se ve la nueva y se conserva lo escrito en los datos que siguen; una variable nueva se pide", async (t) => {
+  const h = await abrir(t, { envio: { estado: 409, cuerpo: { error: "La plantilla cambió en Meta. Revisala y mandala de nuevo.", incierto: false } } });
+  const campo = h.uno("input");
+  await React.act(async () => { campo.value = "Bea"; disparar(campo, "input"); });
+  h.red.lectura = { cuerpo: { ...CTX, plantillas: [{ ...SALUDO, texto: "Hola {{1}}, te escribe {{2}}.", variables: [...SALUDO.variables, { token: "{{2}}", etiqueta: "Completalo vos", propuesto: "" }], huella: "h2", encabezado: "Estudio de prueba", pie: "Respondé BAJA para no recibir más", botones: ["Sí", "No"] }] } };
+  await h.clic(h.boton(YO));
+  assert.match(h.texto(), /La plantilla cambió en Meta/);
+  assert.match(h.texto(), /Estudio de pruebaHola Bea, te escribe \{\{2\}\}\.Respondé BAJA para no recibir másCon botones: «Sí», «No»/);
+  assert.match(h.texto(), /Falta completar: Dato \{\{2\}\}/);
+});
+
+test("mientras sale: el foco no se va del botón, los campos no se editan y un segundo Enter no manda; tras el error sigue ahí", async (t) => {
+  const h = await abrir(t, { envio: { estado: 409, cuerpo: { error: "No se envió.", incierto: false } } });
+  let soltar = () => {};
+  h.red.espera = new Promise((r) => (soltar = r));
+  const b = h.boton(YO);
+  b.focus();
+  await h.clic(b);
+  await h.clic(b);
+  assert.equal(b.hasAttribute("disabled"), false, "un botón deshabilitado suelta el foco");
+  assert.equal(b.getAttribute("aria-disabled"), "true");
+  assert.ok(h.uno("input").hasAttribute("readonly"));
+  await React.act(async () => soltar());
+  assert.equal(documento.activeElement, b);
+  assert.equal(b.getAttribute("aria-disabled"), null);
+  assert.equal(h.uno("input").hasAttribute("readonly"), false);
+  assert.equal(h.envios().length, 1);
+});
+
+test("si el botón que tocó desaparece, el foco queda en el bloque o en el resultado", async (t) => {
+  const h = await abrir(t, { lectura: "corte" });
+  const b = h.boton("Reintentar");
+  b.focus();
+  h.red.lectura = { cuerpo: CTX };
+  documento.activeElement = documento.body; // lo que hace el navegador al sacar el elemento con foco
+  await h.clic(b);
+  assert.equal(documento.activeElement, h.uno(".rp-saludo"));
+  await h.clic(h.boton(YO));
+  assert.equal(documento.activeElement.getAttribute("role"), "status");
+});
+
+test("la lectura no contesta: a los 9 segundos se ofrece «Reintentar»", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const h = await abrir(t, { lectura: "nunca" });
+  await React.act(async () => t.mock.timers.tick(8_000));
+  assert.match(h.texto(), /Buscando el saludo/);
+  await React.act(async () => t.mock.timers.tick(1_500));
+  assert.match(h.texto(), /tardando demasiado/);
+  h.red.lectura = { cuerpo: CTX };
+  await h.clic(h.boton("Reintentar"));
+  assert.ok(h.boton(YO));
 });
 
 // ------------------------------------------------------------------ mandar una sola propuesta a Meta

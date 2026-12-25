@@ -14,11 +14,15 @@
  * Quién sigue (25/12, plano 04 · 3.6): con «que siga el asistente» el chat se toma igual y se le devuelve recién con el
  * sí de Meta, si nadie lo tomó en el medio y si todavía puede seguirlo. Ante la duda, queda con la persona.
  */
+import { createHash } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { agentReadiness, getLine, getProfile, getProfileLines, profileIdForArea, type ProfileLine } from "@/lib/profiles";
 import { confirmTemplateLive, lineWabaId, recordTemplateSendError, templateProblems, type CatalogTemplateRow } from "@/lib/plantillas";
 import { sendWhatsAppTemplate } from "@/lib/whatsapp/client";
 import { classifySendFailure, failureNote } from "@/lib/envios/errores";
+import { esCrisis } from "@/lib/agentes/crisis-y-enojo";
+import { reclamoEnMensaje } from "@/lib/atencion/reclamos";
+import { taparDatosPersonales } from "@/lib/bandeja-claude";
 import { insertMessageRow } from "@/lib/messaging";
 import { contactBlockReason, detencionSinVerificar, manualContactCheck } from "@/lib/detention";
 import { decidirSalida, salidaDeConversacion } from "@/lib/wasender/proveedor";
@@ -30,11 +34,14 @@ import { decidirLineaArchivada } from "@/lib/juridico/linea-unica";
 import { AVISO_SALIO_SIN_COMPROBAR } from "@/lib/inbox/ventana-24h";
 import type { SourceValues } from "@/lib/plantillas/catalogo";
 import {
+  ACCION_ENVIADA,
   ACCION_LIBERADA,
   ACCION_RESERVA,
   armarVariables,
+  avisoSinConfirmar,
   cuerpoGuardado,
   decidirComposicion,
+  enviosSinConfirmar,
   esPlantillaDelRubro,
   fuentesPropuestas,
   ganaLaReserva,
@@ -45,7 +52,11 @@ import {
   perfilDeArea,
   reaperturaReciente,
   soloFrenanPosteriores,
+  HORAS_SIN_CONFIRMAR,
+  TEXTO_NO_SALIO,
   type DecisionComposicion,
+  type EnvioSinConfirmar,
+  type FilaDelRegistro,
   type PedidoReapertura,
 } from "@/lib/chat/reapertura";
 import { frenarSalida, SalidaFrenadaError } from "@/lib/entorno/salidas";
@@ -60,11 +71,14 @@ export class ReaperturaError extends Error {
   status: number;
   /** La plantilla salió o puede haber salido: la pantalla no ofrece mandarla de nuevo y lee el estado real del chat. */
   incierto: boolean;
-  constructor(message: string, status = 409, { incierto = false } = {}) {
+  /** No salió, pero el chat se llegó a tomar: puede no haber quedado como estaba y hay que releer quién atiende. */
+  releer: boolean;
+  constructor(message: string, status = 409, { incierto = false, releer = false } = {}) {
     super(message);
     this.name = "ReaperturaError";
     this.status = status;
     this.incierto = incierto;
+    this.releer = releer;
   }
 }
 
@@ -81,6 +95,12 @@ export interface OpcionPlantilla {
   elegida: boolean;
   variables: { token: string; etiqueta: string; propuesto: string }[];
   vistaPrevia: string;
+  /** Lo demás que le llega y no se puede cambiar. */
+  encabezado: string | null;
+  pie: string | null;
+  botones: string[];
+  /** Cómo es hoy la plantilla. Vuelve en el pedido: si Meta la cambió desde que se mostró, no sale. */
+  huella: string;
 }
 
 export interface ContextoReapertura {
@@ -92,6 +112,10 @@ export interface ContextoReapertura {
   plantillas: OpcionPlantilla[];
   /** ¿Se puede elegir que siga el asistente? `null` si no hay plantilla para mandar. */
   asistente: DecisionAsistente | null;
+  /** El último envío que no se sabe si salió. */
+  sinConfirmar: EnvioSinConfirmar | null;
+  /** Hay uno de menos de un minuto, que todavía puede estar saliendo. */
+  enCurso: boolean;
 }
 
 interface Conversacion {
@@ -245,10 +269,20 @@ async function valoresDelPerfil(c: Conversacion): Promise<SourceValues> {
 /** Atención que se le devuelve al asistente; «ia» ya es suya. */
 const ESPERA_PERSONA = ["requiere_humano", "humano_en_curso"];
 
+/** Reclamos y crisis: con una abierta, el asistente no sigue. */
+const INCIDENCIAS_QUE_FRENAN = ["amenaza_legal", "queja_cliente_captado", "crisis"];
+const incidenciasQueFrenan = (contactId: string) =>
+  (createAdminClient().from("incidences") as any).select("id").eq("contact_id", contactId).eq("status", "abierta").in("kind", INCIDENCIAS_QUE_FRENAN).limit(1);
+/** La oportunidad que mira la recepción (`ensureOpportunity`): la más nueva del contacto. */
+const oportunidadDe = (contactId: string) =>
+  createAdminClient().from("opportunities").select("id, capture_state, attention_state").eq("contact_id", contactId).order("created_at", { ascending: false }).limit(1).maybeSingle();
+type OportunidadDelChat = { id: string; capture_state: string | null; attention_state: string | null };
+
 interface SituacionLeida {
   asistente: DecisionAsistente;
   oportunidadId: string | null;
   atencion: string | null;
+  captado: boolean;
 }
 
 /** Los datos de `puedeSeguirElAsistente`, leídos de la base. Lo que no se pudo leer va en `null`, y así no se ofrece. */
@@ -263,16 +297,9 @@ async function situacionDelAsistente(c: Conversacion, line: ProfileLine): Promis
     }
   };
   const [opp, venta, incidencias, agente, rubro, preparado, pausa, freno] = await Promise.all([
-    leer<{ id: string; capture_state: string | null; attention_state: string | null }>(
-      "la oportunidad",
-      // La misma que mira la recepción (`ensureOpportunity`): la más nueva del contacto.
-      s.from("opportunities").select("id, capture_state, attention_state").eq("contact_id", c.contact_id).order("created_at", { ascending: false }).limit(1).maybeSingle()
-    ),
+    leer<OportunidadDelChat>("la oportunidad", oportunidadDe(c.contact_id)),
     c.area === "marketing" ? leer<{ sale_stage: string | null }>("la etapa de venta", s.from("marketing_leads").select("sale_stage").eq("contact_id", c.contact_id).maybeSingle()) : null,
-    leer<unknown[]>(
-      "los reclamos abiertos",
-      (s.from("incidences") as any).select("id").eq("contact_id", c.contact_id).eq("status", "abierta").in("kind", ["amenaza_legal", "queja_cliente_captado", "crisis"]).limit(1)
-    ),
+    leer<unknown[]>("los reclamos abiertos", incidenciasQueFrenan(c.contact_id)),
     leer<{ active: boolean }>("el asistente del negocio", s.from("ai_agents").select("active").eq("area", c.area).maybeSingle()),
     leer<{ inbound_24h_enabled?: boolean | null }>("el negocio", s.from("rubros").select("*").eq("id", profileIdForArea(c.area)!).maybeSingle()),
     agentReadiness(c.area).catch(() => null),
@@ -291,7 +318,7 @@ async function situacionDelAsistente(c: Conversacion, line: ProfileLine): Promis
     lineaConAsistente: line.answers_with_agent === true,
     atiende24h: rubro?.dato ? rubro.dato.inbound_24h_enabled === true : null,
   });
-  return { asistente, oportunidadId: opp?.dato?.id ?? null, atencion: opp?.dato?.attention_state ?? null };
+  return { asistente, oportunidadId: opp?.dato?.id ?? null, atencion: opp?.dato?.attention_state ?? null, captado: opp?.dato?.capture_state === "captado" };
 }
 
 type Candidata = { nombre: string; tpl: CatalogTemplateRow; fuentes: string[] | null; asignada: boolean; paraReabrir: boolean; elegida: boolean };
@@ -331,9 +358,25 @@ async function plantillasDeLaLinea(line: ProfileLine, area: Area): Promise<Candi
   }
   return ordenarParaReabrir(
     [...porId.values()].filter(
-      (x) => esPlantillaDelRubro(x.tpl.name, perfil, x.asignada) && templateProblems(x.tpl, waba).length === 0 && x.tpl.variables?.bodyText
+      (x) =>
+        esPlantillaDelRubro(x.tpl.name, perfil, x.asignada) &&
+        templateProblems(x.tpl, waba).length === 0 &&
+        x.tpl.variables?.bodyText &&
+        // Con un documento en el encabezado Meta la rechaza: desde acá no se adjunta nada.
+        (!x.tpl.variables.header || x.tpl.variables.header.format === "TEXT")
     )
   );
+}
+
+/** Todo lo que recibe la persona. Los ejemplos no: son para la revisión de Meta y traen enlaces que cambian solos. */
+function huellaDe(components: unknown): string {
+  const enOrden = (v: unknown): unknown =>
+    Array.isArray(v)
+      ? v.map(enOrden)
+      : v && typeof v === "object"
+      ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== "example").sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, enOrden(x)]))
+      : v;
+  return createHash("sha256").update(JSON.stringify(enOrden(components ?? []))).digest("hex").slice(0, 32);
 }
 
 function opcion(x: Candidata, datos: SourceValues): OpcionPlantilla {
@@ -350,7 +393,29 @@ function opcion(x: Candidata, datos: SourceValues): OpcionPlantilla {
     elegida: x.elegida,
     variables: armado.variables.map((v) => ({ token: v.token, etiqueta: v.etiqueta, propuesto: v.valor })),
     vistaPrevia: armado.vistaPrevia,
+    encabezado: x.tpl.variables.header?.text ?? null,
+    pie: x.tpl.variables.footer ?? null,
+    botones: (x.tpl.variables.buttons ?? []).flatMap((b) => b.text ?? []),
+    huella: huellaDe(x.tpl.components),
   };
+}
+
+/** Lo que quedó sin confirmar en este chat. Si no se puede leer, lanza: callarlo sería decir que no hay nada en duda. */
+async function leerSinConfirmar(conversationId: string, ahora: Date): Promise<{ sinConfirmar: EnvioSinConfirmar | null; enCurso: boolean }> {
+  const s = createAdminClient();
+  const [registro, ultimo] = await Promise.all([
+    (s.from("ops_change_log" as any) as any)
+      .select("id, at, action, after")
+      .eq("target", destinoReserva(conversationId))
+      .in("action", [ACCION_RESERVA, ACCION_LIBERADA, ACCION_ENVIADA])
+      .gte("at", new Date(ahora.getTime() - HORAS_SIN_CONFIRMAR * 3_600_000).toISOString())
+      .order("id", { ascending: false })
+      .limit(500),
+    (s.from("messages") as any).select("metadata").eq("conversation_id", conversationId).eq("direction", "saliente").contains("metadata", { reapertura: true }).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  const filas = (exigir(registro, "reapertura: leer el registro de envíos") ?? []) as FilaDelRegistro[];
+  const guardado = exigir(ultimo, "reapertura: leer la última plantilla") as { metadata: { reserva?: number } | null } | null;
+  return enviosSinConfirmar(filas, Number(guardado?.metadata?.reserva) || null, ahora);
 }
 
 /** Qué ve la pantalla: si hace falta plantilla, por qué línea sale y qué plantillas hay. */
@@ -362,9 +427,10 @@ export async function contextoDeReapertura(conversationId: string, ahora = new D
   const decision = decidirComposicion({ ultimoEntrante: entrante.fecha, ahora, canal: c.canal, proveedor: salida?.proveedor ?? null, llegoPorLineaArchivada: entrante.porLineaArchivada });
   const { calendar } = await loadContactCalendar(ahora);
   const fueraDeHorario = !isContactAllowed(ahora, calendar);
-  if (decision.modo !== "plantilla") return { decision, linea: null, bloqueo: null, fueraDeHorario, plantillas: [], asistente: null };
+  if (decision.modo !== "plantilla") return { decision, linea: null, bloqueo: null, fueraDeHorario, plantillas: [], asistente: null, sinConfirmar: null, enCurso: false };
+  const duda = await leerSinConfirmar(conversationId, ahora);
   const linea = await lineaDeLaConversacion(c);
-  if (!linea.ok) return { decision, linea: null, bloqueo: linea.motivo, fueraDeHorario, plantillas: [], asistente: null };
+  if (!linea.ok) return { decision, linea: null, bloqueo: linea.motivo, fueraDeHorario, plantillas: [], asistente: null, ...duda };
   const [candidatas, datos, situacion] = await Promise.all([plantillasDeLaLinea(linea.line, c.area), valoresDelPerfil(c), situacionDelAsistente(c, linea.line)]);
   return {
     decision,
@@ -373,6 +439,7 @@ export async function contextoDeReapertura(conversationId: string, ahora = new D
     fueraDeHorario,
     plantillas: candidatas.map((x) => opcion(x, datos)),
     asistente: situacion.asistente,
+    ...duda,
   };
 }
 
@@ -416,11 +483,10 @@ async function reservarEnvio(conversationId: string, plantilla: string, lineaId:
   return null;
 }
 
-/** `toma`: la hora con que este envío tomó el chat. Si después es otra, alguien lo volvió a tomar. */
-type EstadoBot = { ai_enabled: boolean; status: string | null; human_takeover_at: string | null; toma?: string | null } | null;
+type EstadoBot = { ai_enabled: boolean; status: string | null; human_takeover_at: string | null };
 
-/** Cómo estaba el bot del chat antes de tomarlo (null si no se pudo leer: entonces no se toca nada después). */
-async function estadoDelBot(conversationId: string): Promise<EstadoBot> {
+/** Quién tiene el chat (null si no se pudo leer). */
+async function estadoDelBot(conversationId: string): Promise<EstadoBot | null> {
   try {
     const { data, error } = await (createAdminClient().from("conversations") as any)
       .select("ai_enabled, status, human_takeover_at")
@@ -433,19 +499,75 @@ async function estadoDelBot(conversationId: string): Promise<EstadoBot> {
   }
 }
 
+/** Cómo estaba el chat antes de tomarlo y con qué hora se tomó: es lo que hace falta para devolverlo. */
+interface Toma {
+  previo: EstadoBot;
+  /** Generada acá: si en el chat hay otra, alguien lo volvió a tomar. */
+  hora: string;
+  /** Su último mensaje cuando empezó el envío. */
+  desde: Date | null;
+  /** `undefined`: no se pudo leer. */
+  atencion: string | null | undefined;
+}
+
+/** Con microsegundos al azar, que la base guarda: dos tomas del mismo milisegundo no se confunden. */
+const horaPropia = () => new Date().toISOString().replace("Z", `${String(Math.floor(Math.random() * 1000)).padStart(3, "0")}+00:00`);
+
 /**
- * Si no salió nada después de tomar el chat, lo devuelve como estaba. Solo si nadie lo volvió a tocar desde la toma
- * (sigue apagado y con la misma hora): nunca pisa una decisión nueva. 25/12: también si ya estaba apagado, porque la
- * hora de la toma dice si lo tiene una persona, y un envío que no salió no lo puede cambiar.
+ * Toma el chat para la persona. Escribe lo mismo que `claim_manual_send` (0116): apaga el asistente, anula el acuse
+ * pendiente y pasa por el mismo candado de la fila, así que tampoco puede salir una respuesta encima (`claim_ai_send`
+ * espera ese candado y después la encuentra apagada). Dos diferencias, que la función no permite: la hora es la nuestra
+ * y solo toma si el chat sigue como se leyó. `false`: alguien lo tocó en el medio y no se tomó.
  */
-async function devolverBot(conversationId: string, previo: EstadoBot): Promise<void> {
-  if (!previo) return;
+async function tomarChat(conversationId: string, { previo, hora }: Toma): Promise<boolean> {
   let q = (createAdminClient().from("conversations") as any)
-    .update({ ai_enabled: previo.ai_enabled, status: previo.status, human_takeover_at: previo.human_takeover_at })
+    .update({ ai_enabled: false, status: "requiere_atencion_humana", ai_ack_token: null, ai_ack_expires_at: null, human_takeover_at: hora })
     .eq("id", conversationId)
-    .eq("ai_enabled", false);
-  if (previo.toma) q = q.eq("human_takeover_at", previo.toma);
-  await anotar(q, "reapertura: dejar el chat como estaba");
+    .eq("ai_enabled", previo.ai_enabled);
+  q = previo.status === null ? q.is("status", null) : q.eq("status", previo.status);
+  q = previo.human_takeover_at === null ? q.is("human_takeover_at", null) : q.eq("human_takeover_at", previo.human_takeover_at);
+  return (exigir(await q.select("id"), "reapertura: tomar el chat") as unknown[]).length > 0;
+}
+
+/** ¿Escribió algo que tiene que ver una persona? Se mira el texto porque la recepción tarda en dejarlo anotado. */
+async function escribioAlgoGrave(conversationId: string, desde: Date | null, captado: boolean): Promise<boolean> {
+  let q = createAdminClient().from("messages").select("body").eq("conversation_id", conversationId).eq("direction", "entrante");
+  // Un milisegundo más: `Date` corta los microsegundos y, si no, volvería a entrar ese mismo mensaje.
+  if (desde) q = q.gte("created_at", new Date(desde.getTime() + 1).toISOString());
+  const nuevos = exigir(await q.order("created_at", { ascending: false }).limit(20), "reapertura: leer lo que escribió") as { body: string | null }[];
+  return nuevos.some((m) => esCrisis(m.body) || !!reclamoEnMensaje(m.body, { captado }));
+}
+
+/**
+ * ¿Mientras salía pasó algo por lo que el chat tiene que quedar con una persona? Reclamo, crisis o un pedido de atención.
+ * Hace falta leerlo: esas pausas apagan el asistente sin cambiar la hora de la toma. Si no se puede leer, sí.
+ */
+async function quedaConUnaPersona(c: Conversacion, toma: Toma): Promise<boolean> {
+  try {
+    const [opp, incidencias] = await Promise.all([oportunidadDe(c.contact_id), incidenciasQueFrenan(c.contact_id)]);
+    const o = exigir(opp, "reapertura: releer la atención") as OportunidadDelChat | null;
+    const atencion = o?.attention_state ?? null;
+    if ((exigir(incidencias, "reapertura: releer los reclamos") as unknown[]).length) return true;
+    if (ESPERA_PERSONA.includes(atencion ?? "") && atencion !== toma.atencion) return true;
+    return await escribioAlgoGrave(c.id, toma.desde, o?.capture_state === "captado");
+  } catch (err) {
+    console.error("[chat] No se pudo comprobar si el chat se puede devolver; queda con la persona:", err);
+    return true;
+  }
+}
+
+/**
+ * Si no salió nada después de tomar el chat, lo devuelve como estaba: también si ya estaba apagado, porque la hora de la
+ * toma dice si lo tiene una persona. Nunca pisa una decisión nueva: ni otra toma, ni un reclamo o una crisis que entraron
+ * en el medio (25/12).
+ */
+async function devolverBot(c: Conversacion, toma: Toma): Promise<void> {
+  if (await quedaConUnaPersona(c, toma)) return;
+  const { ai_enabled, status, human_takeover_at } = toma.previo;
+  await anotar(
+    (createAdminClient().from("conversations") as any).update({ ai_enabled, status, human_takeover_at }).eq("id", c.id).eq("ai_enabled", false).eq("human_takeover_at", toma.hora),
+    "reapertura: dejar el chat como estaba"
+  );
 }
 
 /**
@@ -454,13 +576,19 @@ async function devolverBot(conversationId: string, previo: EstadoBot): Promise<v
  * El chat va con una sola actualización condicionada a nuestra toma (no con `cambiarAtencionDelChat`, que no compara):
  * si él escribió mientras salía la plantilla, el asistente no se le enciende encima.
  */
-async function devolverAlAsistente(c: Conversacion, line: ProfileLine, previo: EstadoBot, antes: SituacionLeida): Promise<{ encendidoEn: Date } | null> {
+async function devolverAlAsistente(c: Conversacion, line: ProfileLine, toma: Toma, antes: SituacionLeida): Promise<{ encendidoEn: Date } | null> {
   const s = createAdminClient();
-  if (!previo?.toma) return null;
   const ahora = await situacionDelAsistente(c, line);
   const espera = ESPERA_PERSONA.includes(ahora.atencion ?? "");
   // Pidió una persona mientras salía la plantilla: la elección ya no vale.
   if (!ahora.asistente.puede || (espera && ahora.atencion !== antes.atencion)) return null;
+  try {
+    // `puedeSeguir` ya frena a un captado, salvo la venta de Marketing: ahí una queja también es de una persona.
+    if (await escribioAlgoGrave(c.id, toma.desde, ahora.captado)) return null;
+  } catch (err) {
+    console.error("[chat] No se pudo leer lo que escribió; el chat queda con la persona:", err);
+    return null;
+  }
   const atencion = (value: string, reason: string) =>
     setOpportunityState({ opportunityId: ahora.oportunidadId!, dimension: "atencion", field: "attention_state", value, actor: "operador", reason });
   try {
@@ -478,7 +606,7 @@ async function devolverAlAsistente(c: Conversacion, line: ProfileLine, previo: E
         .update({ ...DEVUELTO_AL_ASISTENTE, status: "en_conversacion" })
         .eq("id", c.id)
         .eq("ai_enabled", false)
-        .eq("human_takeover_at", previo.toma)
+        .eq("human_takeover_at", toma.hora)
         .select("id"),
       "reapertura: devolver el chat al asistente"
     ) as unknown[];
@@ -510,12 +638,20 @@ async function contestarLoQueEntro(conversationId: string, encendidoEn: Date): P
 
 /** Libera una reserva cuando es seguro que no salió nada (el registro no se borra: se agrega la liberación). */
 async function liberarReserva(conversationId: string, reserva: number | string, motivo: string): Promise<void> {
-  await (createAdminClient().from("ops_change_log" as any) as any)
-    .insert({ actor: "panel", action: ACCION_LIBERADA, target: destinoReserva(conversationId), before: null, after: { reserva, motivo } })
-    .then(
-      () => undefined,
-      () => undefined
-    );
+  await anotar(
+    (createAdminClient().from("ops_change_log" as any) as any).insert({ actor: "panel", action: ACCION_LIBERADA, target: destinoReserva(conversationId), before: null, after: { reserva, motivo } }),
+    "reapertura: liberar la reserva"
+  );
+}
+
+/** Lo que dice `confirmTemplateLive` cuando no puede preguntar viene con nombres de variables y la respuesta de Meta. */
+function motivoDePlantilla(mensaje: string | null): string {
+  if (!mensaje) return "La plantilla ya no está aprobada en Meta.";
+  if (!/^(No se pudo confirmar en Meta|Falta )/.test(mensaje)) return `No se envió. ${mensaje}.`;
+  console.error("[chat] No se pudo comprobar la plantilla:", taparDatosPersonales(mensaje));
+  return mensaje.startsWith("Falta ")
+    ? "No se envió: a esta línea le falta la conexión con Meta. Revisala en Configuración."
+    : "No se envió: Meta no contestó al comprobar la plantilla. Probá de nuevo en unos minutos.";
 }
 
 export interface ResultadoReapertura {
@@ -530,8 +666,20 @@ export interface ResultadoReapertura {
 
 const AVISO_QUEDO_CON_VOS = "Salió, pero el chat quedó con vos.";
 
-/** Manda la plantilla elegida y deja el chat con quien se eligió. */
+/** Manda la plantilla elegida y deja el chat con quien se eligió. Solo lanza `ReaperturaError`, con un texto para la persona. */
 export async function enviarReapertura(conversationId: string, pedido: PedidoReapertura, ahora = new Date()): Promise<ResultadoReapertura> {
+  const marca = { llamoAMeta: false };
+  try {
+    return await enviarPlantilla(conversationId, pedido, ahora, marca);
+  } catch (err) {
+    if (err instanceof ReaperturaError) throw err;
+    console.error("[chat] Falla inesperada al reabrir con plantilla:", taparDatosPersonales(String((err as Error)?.message ?? err)));
+    if (marca.llamoAMeta) throw new ReaperturaError(avisoSinConfirmar(new Date(), new Date()), 502, { incierto: true });
+    throw new ReaperturaError("No se envió. Probá de nuevo en un momento.", 502, { releer: true });
+  }
+}
+
+async function enviarPlantilla(conversationId: string, pedido: PedidoReapertura, ahora: Date, marca: { llamoAMeta: boolean }): Promise<ResultadoReapertura> {
   const eleccion: QuienSigue = pedido.quienSigue ?? "persona";
   const freno = frenarSalida("whatsapp", conversationId);
   if (freno) throw new ReaperturaError(freno.mensaje, 409);
@@ -585,23 +733,42 @@ export async function enviarReapertura(conversationId: string, pedido: PedidoRea
   if (!antes.allowed) throw new ReaperturaError(antes.reason ?? "Contacto detenido: no se le puede escribir.");
   // Meta al momento de enviar: si la plantilla cambió o ya no está, no sale.
   const viva = await confirmTemplateLive(elegida.tpl.id, line);
-  if (!viva.ok) throw new ReaperturaError(viva.message ?? "La plantilla ya no está aprobada en Meta.");
+  if (!viva.ok) throw new ReaperturaError(motivoDePlantilla(viva.message));
+  // Esa comprobación actualiza el catálogo: se compara con lo que la persona vio, que puede ser de hace horas.
+  const { data: deHoy, error: catalogoError } = await s.from("whatsapp_templates").select("components").eq("id", elegida.tpl.id).maybeSingle();
+  if (catalogoError || !deHoy) throw new ReaperturaError("No se envió: no se pudo comprobar la plantilla. Probá de nuevo en un momento.", 502);
+  if (huellaDe((deHoy as any).components) !== (pedido.huella ?? huellaDe(elegida.tpl.components))) {
+    throw new ReaperturaError("La plantilla cambió en Meta. Revisala y mandala de nuevo.");
+  }
 
   // Reserva antes de llamar a Meta: si hay otro envío en curso o reciente en este chat, este no sale.
   const reserva = await reservarEnvio(conversationId, elegida.tpl.name, line.id, ahora);
   if (reserva === null) {
-    throw new ReaperturaError("Ya hay otro envío de plantilla en este chat (o salió uno hace menos de un minuto). Mirá el chat antes de volver a probar.", 429);
+    throw new ReaperturaError("Hace menos de un minuto ya se mandó una plantilla en este chat. Esperá un minuto antes de mandar otra.", 429);
   }
 
   // Igual que un mensaje a mano: la persona toma el chat y se respeta la detención (otra vez, por si cambió recién).
   // Antes de tomar el chat se guarda cómo estaba el bot, para devolverlo así si al final no sale nada.
-  const previo = await estadoDelBot(conversationId);
-  const { error: tomaError } = await s.rpc("claim_manual_send", { p_conversation: conversationId });
-  if (tomaError) {
-    await liberarReserva(conversationId, reserva, "no se pudo tomar el chat");
-    throw new ReaperturaError("No se pudo pausar el bot del chat antes de enviar.", 502);
+  const [previo, opp] = await Promise.all([estadoDelBot(conversationId), oportunidadDe(c.contact_id)]);
+  if (!previo) {
+    await liberarReserva(conversationId, reserva, "no se pudo leer el chat");
+    throw new ReaperturaError("No se envió: no se pudo leer el chat. Probá de nuevo en un momento.", 502);
   }
-  if (previo) previo.toma = (await estadoDelBot(conversationId))?.human_takeover_at ?? null;
+  const toma: Toma = { previo, hora: horaPropia(), desde: entrante.fecha, atencion: opp.error ? undefined : (opp.data as OportunidadDelChat | null)?.attention_state ?? null };
+  let tomado: boolean;
+  try {
+    tomado = await tomarChat(conversationId, toma);
+  } catch (err) {
+    // La toma pudo haber quedado guardada aunque la respuesta se haya perdido: se intenta deshacer y la pantalla relee.
+    console.error("[chat] No se pudo tomar el chat antes de enviar:", err);
+    await devolverBot(c, toma);
+    await liberarReserva(conversationId, reserva, "no se pudo tomar el chat");
+    throw new ReaperturaError("No se envió: no se pudo pausar el asistente. Probá de nuevo en un momento.", 502, { releer: true });
+  }
+  if (!tomado) {
+    await liberarReserva(conversationId, reserva, "el chat cambió de manos");
+    throw new ReaperturaError("No se envió: el chat cambió recién. Miralo y volvé a probar.", 409, { releer: true });
+  }
   // La hora de la plantilla es de antes de llamar a Meta y de la última mirada al chat (25/12): lo que la persona escriba
   // desde acá queda siempre después de la plantilla, y no parece contestado.
   const enviadoEn = new Date().toISOString();
@@ -610,41 +777,44 @@ export async function enviarReapertura(conversationId: string, pedido: PedidoRea
     recien.leido &&
     decidirComposicion({ ultimoEntrante: recien.fecha, ahora: new Date(enviadoEn), canal: c.canal, proveedor: recien.porQr ? "wasender" : salida.proveedor, llegoPorLineaArchivada: recien.porLineaArchivada }).modo === "plantilla";
   if (!sigueCerrada) {
-    await devolverBot(conversationId, previo);
+    await devolverBot(c, toma);
     await liberarReserva(conversationId, reserva, "la ventana ya no está cerrada");
     throw recien.leido
-      ? new ReaperturaError("No se envió: te acaba de escribir. Ya le podés contestar desde el chat.")
-      : new ReaperturaError("No se envió: no se pudo leer el chat. Probá de nuevo en un momento.", 502);
+      ? new ReaperturaError("No se envió: te acaba de escribir. Ya le podés contestar desde el chat.", 409, { releer: true })
+      : new ReaperturaError("No se envió: no se pudo leer el chat. Probá de nuevo en un momento.", 502, { releer: true });
   }
   let check: Awaited<ReturnType<typeof manualContactCheck>>;
   try {
     check = await manualContactCheck(c.contact_id, conversationId);
   } catch (err) {
-    await devolverBot(conversationId, previo);
+    await devolverBot(c, toma);
     await liberarReserva(conversationId, reserva, "no se pudo comprobar la detención");
-    throw err;
+    console.error("[chat] No se pudo comprobar la detención antes de enviar:", err);
+    throw new ReaperturaError("No se envió: no se pudo comprobar si se le puede escribir. Probá de nuevo en un momento.", 502, { releer: true });
   }
   if (!check.allowed) {
-    await devolverBot(conversationId, previo);
+    await devolverBot(c, toma);
     await liberarReserva(conversationId, reserva, "contacto detenido");
-    throw new ReaperturaError(check.reason ?? "Contacto detenido: no se le puede escribir.");
+    throw new ReaperturaError(check.reason ?? "Contacto detenido: no se le puede escribir.", 409, { releer: true });
   }
 
   let externalId: string | null = null;
+  marca.llamoAMeta = true;
   try {
     const r: any = await sendWhatsAppTemplate(c.area, c.telefono, elegida.tpl.name, elegida.tpl.language, armado.parametros, { credentialKey: line.credential_key });
     externalId = r?.messages?.[0]?.id ?? null;
   } catch (err) {
     const f = classifySendFailure(err);
-    const nota = err instanceof SalidaFrenadaError ? err.message : failureNote(f);
-    if (f.kind === "plantilla" || f.kind === "cuenta") await recordTemplateSendError(elegida.tpl.id, nota);
+    if (f.kind === "plantilla" || f.kind === "cuenta") await recordTemplateSendError(elegida.tpl.id, failureNote(f));
+    console.error(`[chat] Reapertura con «${elegida.tpl.name}»: ${taparDatosPersonales(failureNote(f))}`);
     // Si es seguro que no salió, se puede reintentar enseguida; si quedó en duda, la reserva sigue frenando un minuto.
     if (f.certainNotSent) {
       // No salió nada: el chat vuelve a quedar como estaba.
-      await devolverBot(conversationId, previo);
+      await devolverBot(c, toma);
       await liberarReserva(conversationId, reserva, "Meta no lo mandó");
     }
-    throw new ReaperturaError(nota, 502, { incierto: !f.certainNotSent });
+    if (!f.certainNotSent || f.kind === "incierto") throw new ReaperturaError(avisoSinConfirmar(enviadoEn, new Date()), 502, { incierto: true });
+    throw new ReaperturaError(err instanceof SalidaFrenadaError ? err.message : TEXTO_NO_SALIO[f.kind], 502, { releer: true });
   }
 
   const texto = cuerpoGuardado(elegida.tpl.name, armado.vistaPrevia);
@@ -658,7 +828,7 @@ export async function enviarReapertura(conversationId: string, pedido: PedidoRea
     delivery_status_at: enviadoEn,
     created_at: enviadoEn,
     origin: "atencion_humana",
-    metadata: { plantilla: elegida.tpl.name, reapertura: true, linea: line.id, quien_sigue: eleccion },
+    metadata: { plantilla: elegida.tpl.name, reapertura: true, linea: line.id, quien_sigue: eleccion, reserva },
   };
   // Ya salió: si no se guarda se intenta una vez más (23505 = el primer intento sí había quedado).
   const guardar = async () => {
@@ -668,17 +838,18 @@ export async function enviarReapertura(conversationId: string, pedido: PedidoRea
   const insertError = (await guardar()) && (await guardar());
   await s.from("conversations").update({ last_message_at: new Date().toISOString() } as any).eq("id", conversationId);
   // Recién acá, con el sí de Meta y la plantilla en el historial, se enciende el asistente.
-  const devuelto = situacion && !insertError ? await devolverAlAsistente(c, line, previo, situacion) : null;
+  const devuelto = situacion && !insertError ? await devolverAlAsistente(c, line, toma, situacion) : null;
   // Registro sin datos personales: qué plantilla, por qué línea y en qué chat.
   await (s.from("ops_change_log" as any) as any).insert({
     actor: "panel",
-    action: "reabrir_con_plantilla",
+    action: ACCION_ENVIADA,
     target: `conversations:${conversationId}`,
     before: null,
     after: { plantilla: elegida.tpl.name, linea: line.id, mensaje_meta: externalId, guardado: !insertError, reserva, quien_sigue: eleccion, quedo_con: devuelto ? "asistente" : "persona" },
   });
   if (insertError) {
-    throw new ReaperturaError(`Meta aceptó la plantilla (${externalId ?? "sin id"}) pero no se pudo guardar en el chat. No la mandes de nuevo. El chat quedó con vos.`, 502, { incierto: true });
+    console.error(`[chat] La plantilla salió (${externalId ?? "sin id"}) y no se pudo guardar en ${conversationId}: ${taparDatosPersonales(String(insertError.message ?? "error de la base"))}`);
+    throw new ReaperturaError("Salió, pero no se pudo guardar en el chat. No la mandes de nuevo: el chat quedó con vos.", 502, { incierto: true });
   }
   if (devuelto) await contestarLoQueEntro(conversationId, devuelto.encendidoEn);
   // Si contestó y el asistente no pudo o lo derivó, el chat ya volvió a una persona: se dice cómo quedó de verdad.

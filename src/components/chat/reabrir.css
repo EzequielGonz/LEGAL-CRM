@@ -108,7 +108,11 @@
 .rp-saludo { display: grid; gap: 0.5rem; min-width: 0; }
 .rp-saludo .rp-hecho { margin-top: 0; font-weight: 500; color: var(--e-texto); }
 .rp-saludo [tabindex="-1"]:focus-visible { outline: 2px solid var(--e-foco); outline-offset: 2px; border-radius: var(--e-radio-control); }
+.rp-saludo:focus-visible { outline: 2px solid var(--e-foco); outline-offset: 2px; border-radius: var(--e-radio-control); }
 .rp-izquierda { justify-self: start; }
+.rp-duda { border: 1px solid var(--e-aviso); border-radius: var(--e-radio-control); padding: 0.5rem 0.75rem; font-size: 0.875rem; font-weight: 500; color: var(--e-texto); }
+.rp-burbuja__titulo { font-weight: 600; }
+.rp-burbuja__pie { margin-top: 0.25rem; font-size: 0.75rem; color: var(--e-texto-2); }
 .rp-renglon { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 0.75rem; }
 .rp-otras { display: grid; gap: 0.5rem; }
 .rp-otras[hidden] { display: none; }
@@ -121,10 +125,10 @@
    siempre a la vista y arriba se siguen viendo mensajes. */
 .chat-compositor:has(.rp-saludo) { min-height: 0; max-height: 66%; overflow-y: auto; overscroll-behavior: contain; }
 .chat-compositor .rp-quien { position: sticky; bottom: -0.75rem; margin-bottom: -0.75rem; padding-block: 0.25rem 0.75rem; background: var(--e-superficie); }
-.chat-compositor .rp-previa { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.75rem; }
+.chat-compositor .rp-previa { grid-template-columns: auto minmax(0, 1fr); align-items: first baseline; gap: 0.75rem; }
 @media (max-width: 639px) {
   /* La vista previa es la confirmación: en el celular va primera, con lo que falte completar, para que no quede abajo de los botones. */
-  .chat-compositor .rp-saludo > :is(.rp-previa, .rp-campo) { order: -1; }
+  .chat-compositor .rp-saludo > :is(.rp-duda, .rp-previa, .rp-campo) { order: -1; }
   /* El botón flotante de Jarvis sube arriba del pie: si no, tapa el de enviar. */
   body:has(.chat-compositor .rp-quien) .jv-orbe2 { bottom: calc(66dvh - 3rem) !important; }
 }

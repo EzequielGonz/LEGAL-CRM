@@ -211,13 +211,14 @@ test("pantallas: el botón está en el chat y en la ficha, y la ficha muestra el
 
 test("servidor: lo que frena el envío va antes de tomar el chat y la reserva antes de Meta", () => {
   const servidor = readFileSync("src/lib/chat/reapertura-servidor.ts", "utf8");
-  const cuerpo = servidor.slice(servidor.indexOf("export async function enviarReapertura"));
+  const cuerpo = servidor.slice(servidor.indexOf("async function enviarPlantilla("));
   const pos = (t: string) => {
     const i = cuerpo.indexOf(t);
     assert.ok(i >= 0, `falta ${t}`);
     return i;
   };
-  const toma = pos('s.rpc("claim_manual_send"');
+  // 25/12: `tomarChat` escribe lo mismo que `claim_manual_send`, con una hora propia (integración `quien-sigue`).
+  const toma = pos("await tomarChat(");
   assert.ok(pos("manualContactCheck(") < toma, "la detención se mira antes de tomar el chat");
   assert.ok(pos("confirmTemplateLive(") < toma, "la plantilla viva se mira antes de tomar el chat");
   assert.ok(pos("reservarEnvio(") < toma, "la reserva va antes de tomar el chat");
@@ -225,17 +226,18 @@ test("servidor: lo que frena el envío va antes de tomar el chat y la reserva an
   // Después de tomar el chat se vuelve a mirar la detención (carrera), como en sendOutboundMessage.
   assert.ok(cuerpo.indexOf("manualContactCheck(", toma) > toma);
   // Si es seguro que no salió, la reserva se libera.
-  assert.match(cuerpo, /if \(f\.certainNotSent\) \{\s*\/\/[^\n]*\n\s*await devolverBot\(conversationId, previo\);\s*await liberarReserva/);
+  assert.match(cuerpo, /if \(f\.certainNotSent\) \{\s*\/\/[^\n]*\n\s*await devolverBot\(c, toma\);\s*await liberarReserva/);
   // Arreglos 06/12: si no sale nada después de tomar el chat, el bot vuelve a como estaba.
-  assert.ok(cuerpo.indexOf("estadoDelBot(conversationId)") < cuerpo.indexOf('s.rpc("claim_manual_send"'), "se guarda el estado del bot antes de tomar el chat");
-  assert.match(cuerpo, /if \(!check\.allowed\) \{\s*await devolverBot\(conversationId, previo\);/);
+  assert.ok(cuerpo.indexOf("estadoDelBot(conversationId)") < toma, "se guarda el estado del bot antes de tomar el chat");
+  assert.match(cuerpo, /if \(!check\.allowed\) \{\s*await devolverBot\(c, toma\);/);
 });
 
 test("diálogo: avisa si se corta la conexión y el aviso de ventana cerrada solo con plantilla · reapertura", () => {
   const dialogo = readFileSync("src/components/chat/saludo-en-el-chat.tsx", "utf8");
   // Las dos llamadas tienen catch; al enviar, el texto pide mirar el chat y se trae el estado real.
   assert.equal((dialogo.match(/\} catch \{/g) ?? []).length, 2);
-  assert.match(dialogo, /Antes de reintentar, mirá en el chat si la plantilla ya salió\./);
+  // 25/12: «mirá en el chat si ya salió» no servía, porque un envío dudoso no deja nada en el chat: ahora se avisa.
+  assert.match(dialogo, /texto \?\? avisoSinConfirmar\(at, new Date\(\)\)/);
   assert.match(dialogo, /alEnviar\?\.\(\{ quienSigue: "persona", incierto: true \}\)/);
   assert.match(leer("src/components/chat/reabrir-con-plantilla.tsx"), /onEnviado\("", \{ incierto: incierto \|\| /);
   // Lo de la ventana cerrada depende del modo, y la vista previa ya no se anuncia en cada tecla.

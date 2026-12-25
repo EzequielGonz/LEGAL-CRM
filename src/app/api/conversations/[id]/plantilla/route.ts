@@ -37,6 +37,8 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
       fueraDeHorario: ctx.fueraDeHorario,
       plantillas: ctx.plantillas,
       asistente: ctx.asistente,
+      sinConfirmar: ctx.sinConfirmar,
+      enCurso: ctx.enCurso,
     });
   } catch (err) {
     return NextResponse.json({ error: mensajeVisible(err, "conversations/[id]/plantilla") }, { status: 500 });
@@ -57,7 +59,7 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
     const r = await enviarReapertura(id, leido.pedido);
     return NextResponse.json({ ok: true, ...r });
   } catch (err) {
-    if (err instanceof ReaperturaError) return NextResponse.json({ error: err.message, incierto: err.incierto }, { status: err.status });
+    if (err instanceof ReaperturaError) return NextResponse.json({ error: err.message, incierto: err.incierto, releer: err.releer }, { status: err.status });
     return NextResponse.json({ error: mensajeVisible(err, "conversations/[id]/plantilla"), incierto: true }, { status: 502 });
   }
 }

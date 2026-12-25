@@ -15,6 +15,7 @@ import { ensureOpportunity } from "@/lib/opportunities";
 import { analyzeTemplate } from "@/lib/plantillas/catalogo";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { GET, POST } from "@/app/api/conversations/[id]/plantilla/route";
+import { contextoDeReapertura, enviarReapertura } from "@/lib/chat/reapertura-servidor";
 
 type Area = "civil" | "marketing";
 const RUBRO = { civil: RUBRO_IDS.juridico, marketing: RUBRO_IDS.marketing };
@@ -129,6 +130,19 @@ const enElChat = async (c: Caso) => (await ok(db().from("messages").select("body
 const salidas = (c: Caso, tipo: string) => red.enviosA(c.phone).filter((e) => e.type === tipo);
 const escribe = (c: Caso, body = "Hola, sí, contame") =>
   handleInboundMessage({ area: c.area, channelType: "whatsapp", externalUserId: c.phone, phone: c.phone, body, externalMessageId: `wamid.${randomUUID()}`, lineId: linea[c.area] });
+/** El pedido que toma el chat para mandar la plantilla. */
+const tomaElChat = (u: string, o: any) => u.includes("/rest/v1/conversations?") && String(o?.method).toUpperCase() === "PATCH" && String(o?.body).includes('"ai_ack_token":null');
+/** Manda con algo en el medio de un pedido a la base o a Meta: recibe la dirección, el pedido y cómo seguir. */
+async function conRed<T>(medio: (u: string, o: any, seguir: () => Promise<Response>) => Promise<Response>, hacer: () => Promise<T>): Promise<T> {
+  const real = globalThis.fetch;
+  globalThis.fetch = ((i: any, o: any) => medio(decodeURIComponent(String(i?.url ?? i)), o, () => real(i, o))) as typeof fetch;
+  try {
+    return await hacer();
+  } finally {
+    globalThis.fetch = real;
+  }
+}
+const FALLA = () => Response.json({ message: "falla de prueba" }, { status: 500 });
 /** Errores esperados: no ensucian la salida. */
 function callado(t: { mock: any }) {
   t.mock.method(console, "error", () => {});
@@ -216,12 +230,12 @@ test("frenado por el entorno, antes de empezar o a mitad de camino: no salió y 
   t.after(() => { globalThis.fetch = real; });
   // El entorno pasa a frenar en cada paso: al comprobar el negocio (ni se empieza) y con el chat ya tomado, donde frena
   // el candado del punto de salida (`SalidaFrenadaError`).
-  for (const [paso, estado] of [["/rest/v1/conversations?select=id%2Ccontacts%28area%29", 409], ["/rpc/claim_manual_send", 502]] as const) {
+  for (const [paso, estado] of [["/rest/v1/conversations?select=id%2Ccontacts%28area%29", 409], ["toma", 502]] as const) {
     for (const previo of [DEL_ASISTENTE, TOMADO]) {
       const c = await caso({ previo });
       globalThis.fetch = (async (i: any, o: any) => {
         const res = await real(i, o);
-        if (String(i?.url ?? i).includes(paso)) process.env.VERCEL_ENV = "preview";
+        if (paso === "toma" ? tomaElChat(String(i?.url ?? i), o) : String(i?.url ?? i).includes(paso)) process.env.VERCEL_ENV = "preview";
         return res;
       }) as typeof fetch;
       const r = await mandar(c, "asistente");
@@ -415,7 +429,7 @@ test("escribe justo antes de mandarle la plantilla: no sale, y el chat vuelve co
   const real = globalThis.fetch;
   let una = true;
   globalThis.fetch = (async (i: any, o: any) => {
-    if (una && String(i?.url ?? i).includes("/rpc/claim_manual_send")) { una = false; await escribe(c); }
+    if (una && String(i?.url ?? i).includes("/rest/v1/ops_change_log")) { una = false; await escribe(c); }
     return real(i, o);
   }) as typeof fetch;
   let r;
@@ -438,4 +452,202 @@ test("si él escribe mientras atiende el asistente, el asistente se pausa y no s
   await runAgentTurn(c.conv);
   await escribe(c);
   assert.deepEqual(salidas(c, "text").map((e) => e.body.text.body), ["Sigo yo"]);
+});
+
+// ------------------------------------------------------------------ revisión del 25/12
+
+const AMENAZA = "Los voy a denunciar por acoso, mi abogado ya está al tanto";
+const CRISIS = "No quiero vivir más, me quiero matar";
+
+test("Meta la rechaza y en el medio entró un reclamo o una crisis: el asistente no vuelve; sin nada en el medio, sí", async (t) => {
+  callado(t);
+  for (const [texto, sigue] of [[AMENAZA, false], [CRISIS, false], ["Hola, sí", true], [null, true]] as const) {
+    const c = await caso({ previo: DEL_ASISTENTE });
+    red.responder(c.phone, RECHAZO);
+    red.alRecibirEnvio = async (e) => { if (e.to === c.phone && e.type === "template" && texto) { red.alRecibirEnvio = null; await escribe(c, texto); } };
+    await mandar(c, "persona");
+    assert.equal((await chat(c)).ai_enabled, sigue, String(texto));
+    if (!sigue) {
+      assert.equal(sql(`select count(*) from public.incidences where contact_id = '${c.id}' and status = 'abierta'`), "1");
+      const antes = salidas(c, "text").length;
+      await escribe(c, "¿Hola?");
+      assert.equal(salidas(c, "text").length, antes, "el asistente no le contesta encima");
+    }
+  }
+});
+
+test("lo mismo si la recepción todavía no lo dejó anotado, o si no se puede leer", async (t) => {
+  callado(t);
+  const guardar = (c: Caso, body: string) => ok(db().from("messages").insert({ conversation_id: c.conv, sender_type: "prospecto", direction: "entrante", body, message_type: "text" }));
+  const c = await caso({ previo: DEL_ASISTENTE });
+  red.responder(c.phone, RECHAZO);
+  red.alRecibirEnvio = async (e) => { if (e.to === c.phone) await guardar(c, AMENAZA); };
+  await mandar(c, "persona");
+  assert.equal((await chat(c)).ai_enabled, false, "el mensaje ya está, la incidencia todavía no");
+  // Con el sí de Meta, tampoco se le da.
+  const s = await caso();
+  red.alRecibirEnvio = async (e) => { if (e.to === s.phone) await guardar(s, CRISIS); };
+  assert.equal((await mandar(s, "asistente")).d.quienSigue, "persona");
+  red.alRecibirEnvio = null;
+  // Un reclamo viejo, de antes del envío, no cuenta como «en el medio».
+  const v = await caso({ previo: DEL_ASISTENTE });
+  await ok(db().from("messages").update({ body: AMENAZA }).eq("conversation_id", v.conv));
+  red.responder(v.phone, RECHAZO);
+  await mandar(v, "persona");
+  assert.equal((await chat(v)).ai_enabled, true);
+  const f = await caso({ previo: DEL_ASISTENTE });
+  red.responder(f.phone, RECHAZO);
+  await conRed(async (u, _o, seguir) => (u.includes("/rest/v1/incidences") ? FALLA() : seguir()), () => mandar(f, "persona"));
+  assert.equal((await chat(f)).ai_enabled, false);
+});
+
+test("envío dudoso: no deja un mensaje en el chat, se avisa después de un minuto y se va con uno confirmado o a las 24 h", async (t) => {
+  callado(t);
+  const c = await caso({ previo: DEL_ASISTENTE });
+  // El registro solo admite agregar: en vez de mover filas al pasado, se mira y se manda «dentro de unos minutos».
+  const en = (min: number) => new Date(Date.now() + min * 60_000);
+  const duda = async (min = 0) => { const x = (await contextoDeReapertura(c.conv, en(min)))!; return [x.sinConfirmar?.plantilla ?? null, x.enCurso]; };
+  const otra = (min: number) => enviarReapertura(c.conv, { templateId: plantilla.jur_otra, valores: [], quienSigue: "persona" }, en(min)).then(() => "salió", (e) => (e.incierto ? "dudoso" : "no salió"));
+  assert.deepEqual(await duda(), [null, false]);
+  red.responder(c.phone, { red: "sin_respuesta" });
+  const r = await mandar(c, "persona");
+  assert.match(r.d.error, /^El saludo de las \d\d:\d\d quedó sin confirmar\. Si no le llegó, mandalo de nuevo\.$/);
+  assert.deepEqual([(await ver(c)).d.enCurso, (await enElChat(c)).length], [true, 0]);
+  assert.deepEqual([await duda(), await duda(2)], [[null, true], ["jur_otra", false]]);
+  red.responder(c.phone, RECHAZO);
+  assert.equal(await otra(2), "no salió");
+  assert.deepEqual(await duda(2), ["jur_otra", false], "un reintento que no salió no la resuelve");
+  assert.equal(await otra(2), "salió", "mandar otra se puede");
+  assert.deepEqual(await duda(2), [null, false]);
+  red.responder(c.phone, { red: "tiempo_vencido" });
+  assert.equal(await otra(4), "dudoso");
+  assert.deepEqual([await duda(4), await duda(24 * 60 + 5)], [["jur_otra", false], [null, false]], "uno posterior al confirmado; al día siguiente ya no");
+  const g = await conRed(async (u, _o, seguir) => (u.includes("/rest/v1/ops_change_log") ? FALLA() : seguir()), () => ver(c));
+  assert.equal(g.status, 500, "si no se puede leer, no se dice que no hay nada");
+});
+
+test("no se pudo leer cómo estaba el chat: no se toma ni se manda, y se puede reintentar enseguida", async (t) => {
+  callado(t);
+  const c = await caso({ previo: DEL_ASISTENTE });
+  const r = await conRed(async (u, _o, seguir) => (u.includes("/rest/v1/conversations?select=ai_enabled,status,human_takeover_at") ? FALLA() : seguir()), () => mandar(c, "persona"));
+  assert.deepEqual([r.status, r.d.incierto, salidas(c, "template").length], [502, false, 0]);
+  assert.deepEqual([(await chat(c)).ai_enabled, encendidos.includes(c.conv)], [true, false], "ni se tocó");
+  assert.equal((await mandar(c, "persona")).status, 200);
+});
+
+test("la toma quedó guardada pero su respuesta se perdió: se deshace, no se manda y la pantalla relee", async (t) => {
+  callado(t);
+  for (const previo of [DEL_ASISTENTE, TOMADO]) {
+    const c = await caso({ previo });
+    const r = await conRed(async (u, o, seguir) => {
+      const res = await seguir();
+      if (tomaElChat(u, o)) throw new TypeError("fetch failed");
+      return res;
+    }, () => mandar(c, "asistente"));
+    assert.deepEqual([r.status, r.d.incierto, r.d.releer, salidas(c, "template").length], [502, false, true, 0]);
+    const f = await chat(c);
+    assert.deepEqual([f.ai_enabled, f.status, f.human_takeover_at], [previo.ai_enabled, previo.status, previo.human_takeover_at]);
+  }
+});
+
+test("otra persona toma el chat antes o justo después de nuestra toma: la suya queda", async (t) => {
+  callado(t);
+  const suya = "2026-12-25T10:00:00.123456+00:00";
+  for (const cuando of ["antes", "después"]) {
+    const c = await caso({ previo: DEL_ASISTENTE });
+    const tomar = () => ok(db().from("conversations").update({ ai_enabled: false, status: "requiere_atencion_humana", human_takeover_at: suya }).eq("id", c.conv));
+    const r = await conRed(async (u, o, seguir) => {
+      if (!tomaElChat(u, o)) return seguir();
+      if (cuando === "antes") await tomar();
+      const res = await seguir();
+      if (cuando === "después") await tomar();
+      return res;
+    }, () => mandar(c, "asistente"));
+    const f = await chat(c);
+    assert.deepEqual([f.ai_enabled, f.human_takeover_at], [false, suya], cuando);
+    if (cuando === "antes") assert.deepEqual([r.status, r.d.releer, salidas(c, "template").length], [409, true, 0], "no se manda");
+    else assert.deepEqual([r.status, r.d.quienSigue, r.d.aviso], [200, "persona", "Salió, pero el chat quedó con vos."]);
+  }
+});
+
+test("la toma protege lo mismo que claim_manual_send: espera el candado del asistente, lo deja sin salida y anula su acuse", async () => {
+  const c = await caso({ previo: DEL_ASISTENTE });
+  await ok(db().from("conversations").update({ ai_ack_token: randomUUID(), ai_ack_expires_at: new Date(Date.now() + 300_000).toISOString() } as any).eq("id", c.conv));
+  let gate: unknown;
+  let acuse: string | null = null;
+  red.alRecibirEnvio = async (e) => {
+    if (e.to !== c.phone) return;
+    gate = (await db().rpc("claim_ai_send", { p_conversation: c.conv, p_ack_token: null })).data;
+    acuse = sql(`select coalesce(ai_ack_token::text, 'sin acuse') from public.conversations where id = '${c.conv}'`);
+  };
+  await mandar(c, "persona");
+  assert.deepEqual([gate, acuse], ["chat_pausado", "sin acuse"]);
+  // Con la fila bloqueada, como la deja `claim_ai_send` mientras decide, la toma espera.
+  const d = await caso({ previo: DEL_ASISTENTE });
+  const [cmd, ...args] = process.env.PRUEBAS_PSQL!.split(/\s+/);
+  const { spawn } = await import("node:child_process");
+  const candado = spawn(cmd, [...args, "-X", "-c", `begin; select id from public.conversations where id = '${d.conv}' for update; select pg_sleep(1.5); commit;`]);
+  const soltado = new Promise<number>((r) => candado.on("close", () => r(Date.now())));
+  await new Promise((r) => setTimeout(r, 500));
+  const salio = new Promise<number>((r) => { red.alRecibirEnvio = (e) => { if (e.to === d.phone) r(Date.now()); }; });
+  await mandar(d, "persona");
+  assert.ok((await salio) >= (await soltado) - 100, "no llamó a Meta con el candado puesto");
+});
+
+test("la plantilla cambió en Meta desde que se mostró (cuerpo, encabezado, pie o botones): no sale y al releer se ve la nueva", async (t) => {
+  callado(t);
+  const vieja: any = enMeta.get("jur_otra");
+  t.after(async () => {
+    enMeta.set("jur_otra", vieja);
+    await ok(db().from("whatsapp_templates").update({ components: vieja.components, variables: analyzeTemplate(vieja), body_text: analyzeTemplate(vieja).bodyText } as any).eq("id", plantilla.jur_otra));
+  });
+  const [cuerpo] = vieja.components;
+  const cambios: any[][] = [
+    [{ ...cuerpo, text: "Hola {{1}}, última oportunidad: tu causa vence hoy." }],
+    [{ type: "HEADER", format: "TEXT", text: "Aviso" }, cuerpo],
+    [cuerpo, { type: "FOOTER", text: "Un pie" }],
+    [cuerpo, { type: "BUTTONS", buttons: [{ type: "QUICK_REPLY", text: "No me escriban más" }] }],
+  ];
+  const otra = async (c: Caso) => (await ver(c)).d.plantillas.find((p: any) => p.nombre === "jur_otra");
+  for (const components of cambios) {
+    const c = await caso({ previo: DEL_ASISTENTE });
+    const { huella } = await otra(c);
+    enMeta.set("jur_otra", { ...vieja, components });
+    const r = await mandar(c, "persona", { huella });
+    assert.deepEqual([r.status, r.d.error, salidas(c, "template").length], [409, "La plantilla cambió en Meta. Revisala y mandala de nuevo.", 0]);
+    assert.deepEqual([(await chat(c)).ai_enabled, encendidos.includes(c.conv)], [true, false], "ni se tomó el chat");
+    // Sin tocar nada, la huella vieja sigue sin servir aunque el catálogo ya se haya puesto al día.
+    assert.equal((await mandar(c, "persona", { huella })).status, 409);
+    const nueva = await otra(c);
+    assert.notEqual(nueva.huella, huella);
+    assert.equal((await mandar(c, "persona", { huella: nueva.huella })).status, 200);
+  }
+  const c = await caso();
+  const p = await otra(c);
+  assert.deepEqual([p.encabezado, p.pie, p.botones], [null, null, ["No me escriban más"]]);
+  // Sin huella (Jarvis) se compara con el catálogo de cuando empezó el envío.
+  enMeta.set("jur_otra", vieja);
+  assert.equal((await mandar(c, "persona")).status, 409);
+  // Los ejemplos que Meta cambia solos no cuentan.
+  const { huella } = await otra(c);
+  enMeta.set("jur_otra", { ...vieja, components: [{ ...cuerpo, example: { body_text: [["Otro"]] } }] });
+  assert.equal((await mandar(c, "persona", { huella })).status, 200);
+});
+
+test("los rechazos de Meta se dicen en criollo; el detalle va al registro del servidor, sin el teléfono", async (t) => {
+  const errores = t.mock.method(console, "error", () => {});
+  t.mock.method(console, "warn", () => {});
+  for (const [code, texto] of [[131026, /no le puede entregar a este número/], [132001, /no aceptó esta plantilla/], [131042, /frenó la línea o la cuenta/], [131000, /falla momentánea/], [999999, /no aceptó el envío/]] as const) {
+    const c = await caso();
+    red.responder(c.phone, { status: 400, body: { error: { message: `No se puede a ${c.phone}`, code } } });
+    const r = await mandar(c, "persona");
+    assert.match(r.d.error, texto);
+    assert.doesNotMatch(r.d.error, /[{}]|código|HTTP|\d{3}/);
+    const registro = errores.mock.calls.map((x: any) => x.arguments.map(String).join(" ")).join("\n");
+    assert.match(registro, new RegExp(String(code)));
+    assert.ok(!registro.includes(c.phone), "sin el teléfono");
+  }
+  const c = await caso();
+  const r = await conRed(async (u, _o, seguir) => (u.includes("/message_templates") ? Response.json({ error: { message: "token viejo", code: 190 } }, { status: 401 }) : seguir()), () => mandar(c, "persona"));
+  assert.equal(r.d.error, "No se envió: Meta no contestó al comprobar la plantilla. Probá de nuevo en unos minutos.");
 });
