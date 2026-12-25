@@ -8,7 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { exigir } from "@/lib/base/resultado";
 import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
 import { perfilDeArea } from "@/lib/navegacion";
-import { AutomaticSendBlockedError, sendOutboundMessage } from "@/lib/messaging";
+import { AutomaticSendBlockedError, bloqueoReintentable, sendOutboundMessage } from "@/lib/messaging";
 import { getAvailableSlots, createAppointment, horarioOfrecido, ocupaTurno } from "@/lib/agenda";
 import { notifyAdminOfClosedAppointment, notifyAdminOfQualifiedIntake } from "@/lib/notify";
 import { notifyMarketingHandoff } from "@/lib/notify-marketing";
@@ -61,12 +61,13 @@ import { instruccionesDeRol } from "@/lib/agentes/roles";
 import { buildSystemPrompt, criterioDelRubro, REGLAS_ESTRICTAS } from "./prompt";
 import { GUIA_CAPTACION_Y_CIERRE } from "@/lib/agentes/guia-cierre";
 import { conTiempoYReintento, debeProbarClaude, esFallaTransitoria, MARCA_FALLA_MODELO } from "@/lib/ai-agent/reintento";
-import { MIRAR_ATRAS, noCambiaLaEspera, ultimoQueCuenta, type MensajeDelChat } from "@/lib/ai-agent/espera";
+import { COLUMNAS_DE_ESPERA, MIRAR_ATRAS, noCambiaLaEspera, tandaDeLaPersona, ultimoQueCuenta, type MensajeDelChat } from "@/lib/ai-agent/espera";
 import { marcaDeTiempo } from "@/lib/agentes/tiempo-historial";
 import { modoDelContacto } from "@/lib/agentes/entrante";
 import { historialConPlantillas } from "@/lib/agentes/historial-servidor";
 import { respuestaAnteCierre } from "@/lib/agentes/ante-cierre";
-import { cierreClaroDe, type CierreClaro } from "@/lib/hoy/descartes";
+import { suenaARechazo } from "@/lib/hoy/baja";
+import { cierreDeTanda, ultimoDicho, type CierreClaro } from "@/lib/hoy/descartes";
 import { esPostergaFirme, instruccionUltimaRespuesta } from "@/lib/agentes/plantillas-en-historial";
 import { motivoParaNoResponder, pareceContestador, TEXTO_SILENCIO_ANTE_CONTESTADOR, TEXTO_SIN_RESPUESTA } from "@/lib/agentes/automaticos";
 import { bloqueFichaNegocio, leerFichaNegocio } from "@/lib/agentes/ficha-negocio";
@@ -563,9 +564,35 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { d
       ...extra,
       ...(avisoModeloLab && !extra.error ? { error: avisoModeloLab } : {}),
     });
+  // 25/12: lo último que escribió, aunque lo haya partido en varios mensajes: «no me escriban más» + «gracias» es una baja.
+  const tanda = tandaDeLaPersona(ordenados as MensajeDelChat[]).map((m) => m.body);
+  const cierreDeLaPersona = cierreDeTanda(tanda);
   // Contexto de las herramientas. Si la IA deriva a una persona, la
   // herramienta deja acá el permiso de un solo uso para el acuse final.
-  const toolCtx: ToolContext = { area, contact, conversationId, cierre: false, finalAckToken: null, opportunityId, pendingDetention: null, postergo: esPostergaFirme(ultimaRespuesta), ultimoEntrante: [...ordenados].reverse().find((m: any) => m.direction === "entrante")?.body ?? null, historialEvidencia: ordenados.map((m: any) => ({ id: m.id ?? null, direction: m.direction, sender_type: m.sender_type ?? null, body: m.body ?? null, created_at: m.created_at ?? null })) };
+  const toolCtx: ToolContext = { area, contact, conversationId, cierre: false, finalAckToken: null, opportunityId, pendingDetention: null, postergo: esPostergaFirme(ultimaRespuesta), ultimoEntrante: ultimoDicho(tanda), historialEvidencia: ordenados.map((m: any) => ({ id: m.id ?? null, direction: m.direction, sender_type: m.sender_type ?? null, body: m.body ?? null, created_at: m.created_at ?? null })) };
+  // La detención se registra DESPUÉS de la disculpa (si no, la disculpa no podría salir) y también si no salió: quien pidió
+  // que no le escriban queda registrado siempre. 25/12: si la base no responde se prueba de nuevo y, si sigue sin andar,
+  // el chat queda para que una persona lo cargue a mano.
+  const registrarDetencionPendiente = async () => {
+    const d = toolCtx.pendingDetention;
+    if (!d) return;
+    toolCtx.pendingDetention = null;
+    for (let intento = 1; ; intento++) {
+      try {
+        await registrarDetencion({ contactId: contact.id, motivo: d.motivo, menor: d.menor, actor: "ia", nota: d.nota, motivoAtencion: d.motivoAtencion });
+        return;
+      } catch (err) {
+        console.error(`[agente] No se pudo registrar la detención en ${conversationId} (intento ${intento}):`, err);
+        if (intento < 3) await new Promise((r) => setTimeout(r, intento * 400));
+        else break;
+      }
+    }
+    await atencionDelAgente(toolCtx, "consulta_fuera_alcance", "Pidió que no le escriban (o hay que dejar de escribirle) y no se pudo registrar. Detenelo a mano desde la ficha.")
+      .catch((err) => console.error(`[agente] Tampoco se pudo avisar que falta detener a ${conversationId}:`, err));
+  };
+  // 25/12: lo que se resuelve sin la IA cuando no hay respuesta del modelo. A quien puede haber dicho que no, o a un
+  // contestador, no le sale un «te contacta un asesor»: el chat lo mira una persona.
+  const sinAvisarle = () => !!cierreDeLaPersona || suenaARechazo(toolCtx.ultimoEntrante) || suenaARechazo(tanda.join(" ")) || pareceContestador(toolCtx.ultimoEntrante);
   // Horario de atención (18/10, todos los perfiles): fuera de la franja de asesores igual se capta.
   systemWithBrief = `${systemWithBrief}\n\n${bloqueHorarioAtencion(new Date())}`;
 
@@ -579,7 +606,17 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { d
     const marcaTope = `${MARCA_TOPE_GASTO}_${tope.estado === "tope_mes" ? "mes" : "dia"}: ${tope.motivo}`.slice(0, 400);
     console.warn(`[agente] Tope de gasto de IA en ${conversationId}: ${tope.motivo}`);
     try {
+      if (cierreDeLaPersona?.detencion) {
+        toolCtx.pendingDetention = detencionPorBaja(cierreDeLaPersona);
+        await registrarDetencionPendiente();
+        await registrar("bloqueado", { error: `${marcaTope} (pidió la baja: quedó registrada y no salió nada)`.slice(0, 480) });
+        return;
+      }
       await atencionDelAgente(toolCtx, "consulta_fuera_alcance", `La IA está frenada por el tope de gasto. ${tope.motivo}`);
+      if (sinAvisarle()) {
+        await registrar("bloqueado", { error: `${marcaTope} (pasó a una persona, sin avisarle)`.slice(0, 480) });
+        return;
+      }
       await sendOutboundMessage({
         conversationId,
         senderType: "agente_ia",
@@ -599,18 +636,6 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { d
     return;
   }
 
-  // La detención se registra DESPUÉS de la disculpa (si no, la disculpa no podría salir) y también si no salió: quien pidió
-  // que no le escriban queda registrado siempre.
-  const registrarDetencionPendiente = async () => {
-    const d = toolCtx.pendingDetention;
-    if (!d) return;
-    toolCtx.pendingDetention = null;
-    try {
-      await registrarDetencion({ contactId: contact.id, motivo: d.motivo, menor: d.menor, actor: "ia", nota: d.nota, motivoAtencion: d.motivoAtencion });
-    } catch (err) {
-      console.error("[agente] No se pudo registrar la detención:", err);
-    }
-  };
   // La respuesta quedó sin salir por una falla pasajera, no por una decisión: se registra como falla reintentable (con la
   // marca) para que el rescate lo vuelva a intentar una vez y no quede sin respuesta. Si ya corrieron herramientas con
   // efectos, repetir el turno los duplicaría: sin marca y a una persona.
@@ -710,13 +735,12 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { d
   }
   // 11/12 (pedido del dueño): si la persona cerró la charla, el bot no le contesta con otra pregunta de venta.
   // Ante un cierre claro sale una despedida corta; ante una baja, nada.
+  // 25/12: si pidió la baja y el bot no la registró, queda registrada en este mismo turno, también si pasa a una persona.
+  if (cierreDeLaPersona?.detencion && !toolCtx.cierre) toolCtx.pendingDetention ??= detencionPorBaja(cierreDeLaPersona);
   if (!toolCtx.cierre && !escalated && !retenido) {
-    const cierre = cierreClaroDe(toolCtx.ultimoEntrante);
-    const anteCierre = respuestaAnteCierre(cierre, finalText);
+    const anteCierre = respuestaAnteCierre(cierreDeLaPersona, finalText);
     finalText = anteCierre.texto;
     if (anteCierre.silencio) toolCtx.silencioPedido = true;
-    // 25/12: si pidió la baja y el bot no la registró, queda registrada en este mismo turno.
-    if (cierre?.detencion) toolCtx.pendingDetention ??= detencionPorBaja(cierre);
   }
   // 4/12 · auditoría: un turno sin texto ya no deja a la persona en silencio sin que nadie se entere.
   const sinTexto = destinoSinTexto({ texto: finalText, retenido: !!retenido, derivado: escalated, detencionPendiente: !!toolCtx.pendingDetention, silencioPedido: !!toolCtx.silencioPedido, herramientasUsadas: uso.herramientas.length });
@@ -748,16 +772,15 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { d
     const detenida = !!toolCtx.pendingDetention;
     await registrarDetencionPendiente();
     // 25/12: si mientras tanto otro turno ya le contestó, o llegó un mensaje nuevo (que tiene su propio turno), no hay nada que hacer.
-    const loAtiendeOtro = !sinCredito && !huboEfectos && ["otra_respuesta", "otro_entrante"].includes(await estadoAntesDeResponder(supabase, conversationId, inicioTurno, ultimoEntranteVisto));
+    const loAtiendeOtro = !huboEfectos && ["otra_respuesta", "otro_entrante"].includes(await estadoAntesDeResponder(supabase, conversationId, inicioTurno, ultimoEntranteVisto));
     // 25/12: pidió la baja o dijo que no le interesa. No necesita a una persona ni un «te contacta un asesor»: la baja se
-    // registra ya mismo y sin mandar nada; al «no, gracias» le sale la despedida de siempre. Un «ya lo resolví» o un
-    // «número equivocado» pasan a una persona, sin aviso: si se leyó mal, alguien lo ve.
-    const cierre = huboEfectos || !(sinCredito || desdeRescate) ? null : cierreClaroDe(toolCtx.ultimoEntrante);
-    const cierreClaro = cierre && (cierre.tipo === "baja" || cierre.descarte.clave === "no_interesa") ? cierre : null;
-    if (cierreClaro?.detencion) {
+    // registra ya mismo y sin mandar nada, pase lo que pase con el turno; al «no, gracias» le sale la despedida de siempre
+    // cuando ya no hay reintento. Un «ya lo resolví» o un «número equivocado» pasan a una persona, sin aviso.
+    const cierreClaro = cierreDeLaPersona?.detencion || (cierreDeLaPersona?.descarte.clave === "no_interesa" && !huboEfectos && (sinCredito || desdeRescate)) ? cierreDeLaPersona : null;
+    if (cierreClaro?.detencion && !detenida) {
       toolCtx.pendingDetention = detencionPorBaja(cierreClaro);
       await registrarDetencionPendiente();
-    } else if (cierreClaro && !loAtiendeOtro && !sinAviso) {
+    } else if (cierreClaro && !cierreClaro.detencion && !detenida && !loAtiendeOtro && !sinAviso) {
       const { texto } = respuestaAnteCierre(cierreClaro, "");
       if (texto) await sendOutboundMessage({ conversationId, senderType: "agente_ia", body: texto, origin: "respuesta_entrante" }).catch((e) => console.warn("[agente] No salió la despedida tras la falla:", (e as Error)?.message ?? e));
     }
@@ -768,8 +791,8 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { d
       // 12/12 (análisis VITA-02): la persona no queda en silencio. Recibe el acuse del rubro
       // («te contacta un asesor»), como ya pasaba con el tope de gasto, y el Cerebro se entera.
       // 25/12: sale con el permiso que se pidió antes de pausar el chat (sin él la base lo frenaba siempre). No va a un
-      // contestador, a quien dijo que ya lo resolvió ni cuando hay alguien del equipo mirando el chat.
-      const aviso = !sinAviso && !cierre && !!toolCtx.finalAckToken && !pareceContestador(toolCtx.ultimoEntrante)
+      // contestador, a quien pudo haber dicho que no ni cuando hay alguien del equipo mirando el chat.
+      const aviso = !sinAviso && !!toolCtx.finalAckToken && !sinAvisarle()
         && await sendOutboundMessage({ conversationId, senderType: "agente_ia", body: cierreDeReserva(area, contact.full_name), origin: "respuesta_entrante", finalAckToken: toolCtx.finalAckToken }).then(
           () => true,
           (e) => (console.warn("[agente] No salió el acuse tras la falla:", (e as Error)?.message ?? e), false)
@@ -823,7 +846,7 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { d
         if (err instanceof AutomaticSendBlockedError) {
           console.warn(`[agente] Respuesta no enviada en ${conversationId}: ${err.message}`);
           // 25/12: la base o la línea no respondieron. No salió nada y no fue una decisión: antes quedaba sin contestar.
-          if (["error_compuerta", "wasender_no_disponible"].includes(err.reason) && !toolCtx.pendingDetention) return await quedoSinSalir(err.message);
+          if ((bloqueoReintentable(err) || err.reason === "wasender_no_disponible") && !toolCtx.pendingDetention) return await quedoSinSalir(err.message);
           // Al revalidar antes de enviar ya no correspondía (pausa general o
           // chat tomado por una persona): la respuesta no sale.
           await registrar("bloqueado", { error: err.message });
@@ -982,7 +1005,7 @@ export async function estadoAntesDeResponder(
 ): Promise<EstadoAntesDeResponder> {
   const { data: ultimos, error } = await supabase
     .from("messages")
-    .select("direction, sender_type, body, created_at, message_type, audio_texto_estado")
+    .select(COLUMNAS_DE_ESPERA)
     .eq("conversation_id", conversationId)
     .order("created_at", { ascending: false })
     .limit(MIRAR_ATRAS);

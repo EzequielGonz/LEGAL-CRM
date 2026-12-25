@@ -11,7 +11,7 @@ import { anotar, contar, esFallaDeBase, exigir } from "@/lib/base/resultado";
 import { esRespuestaVacia } from "@/lib/webhooks/motivo-vacio";
 import { runAgentTurn } from "@/lib/ai-agent/agent";
 import { MARCA_FALLA_MODELO } from "@/lib/ai-agent/reintento";
-import { MIRAR_ATRAS, rescatable, ultimoQueCuenta, type MensajeDelChat } from "@/lib/ai-agent/espera";
+import { COLUMNAS_DE_ESPERA, MIRAR_ATRAS, rescatable, ultimoQueCuenta, type MensajeDelChat } from "@/lib/ai-agent/espera";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { contactBlockReason } from "@/lib/detention";
 import { ensureOpportunity } from "@/lib/opportunities";
@@ -77,7 +77,7 @@ export async function rescatarConversacion(conversationId: string, ahora: Date, 
   //    después no cambian que sigue esperando (25/12).
   const ultimos = exigir(await s
     .from("messages")
-    .select("created_at, direction, body, message_type, audio_texto_estado")
+    .select(COLUMNAS_DE_ESPERA)
     .eq("conversation_id", conversationId)
     .order("created_at", { ascending: false })
     .limit(MIRAR_ATRAS), "rescate: leer los últimos mensajes");

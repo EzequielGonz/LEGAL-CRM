@@ -337,7 +337,7 @@ export async function cierresConRespuestaPosterior(rubroId: string): Promise<
     const desdeTanda = tanda.map((id) => oppDe.get(id)!.last_inbound_at as string).sort()[0];
     const { data, error } = await s
       .from("messages")
-      .select("conversation_id, direction, created_at, body")
+      .select("conversation_id, direction, created_at, body, message_type")
       .in("conversation_id", tanda)
       .eq("direction", "entrante")
       .is("duplicate_of", null)

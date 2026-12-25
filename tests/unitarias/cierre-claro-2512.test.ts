@@ -40,7 +40,6 @@ const CIERRAN = [
   "caso cerrado",
   "Ya tengo asesor",
   "contraté una prepaga hace poco",
-  "no quiero",
   "quiero darme de baja",
   "quiero darme de baja de la lista",
   "denme de baja de este grupo por favor",
@@ -69,6 +68,7 @@ const CIERRAN = [
   "ya tengo abogado y estoy conforme",
   "numero equivocado, igual gracias",
   "ya compré en otro lado",
+  "no me llamen más, ya tengo obra social",
 ];
 
 const SIGUEN = [

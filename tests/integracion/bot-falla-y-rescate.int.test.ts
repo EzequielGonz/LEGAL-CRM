@@ -7,12 +7,14 @@ import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { RedSimulada, SIN_PAUSA, SUPABASE_URL, crearContacto, crearConversacion, db, esperarApi, fijarPausa, pedido, prepararSesionDePrueba, sql } from "./soporte/entorno";
 import { runAgentTurn, usarModeloAgente, type ModeloAgente } from "@/lib/ai-agent/agent";
+import { COLUMNAS_DE_ESPERA } from "@/lib/ai-agent/espera";
 import { rescatarConversacion } from "@/lib/ai-agent/rescate";
 import { cierreDeReserva } from "@/lib/agentes/cierre-captacion";
 import { DESPEDIDA_ANTE_CIERRE } from "@/lib/agentes/ante-cierre";
 import { esRespuestaAutomatica } from "@/lib/agentes/automaticos";
 import { handleInboundMessage } from "@/lib/inbound";
 import { ensureOpportunity } from "@/lib/opportunities";
+import { vaciarCachePresupuesto } from "@/lib/presupuesto/servidor";
 import { leerFallas } from "@/lib/salud/fallas";
 import { POST as accionOportunidad } from "@/app/api/oportunidades/[id]/route";
 
@@ -277,10 +279,12 @@ test("si mientras el reintento está colgado otro turno ya contestó, la falla n
 test("si la base no deja leer ni derivar, el reintento no se da por usado y el próximo contesta", async (t) => {
   const p = await escribeYFalla(t, "¿Cuánto tarda un juicio laboral?");
   guion = async () => ({ parts: [{ text: "Depende del caso." }] });
+  let lecturas = 0;
   const anterior = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
-    const antesDeResponder = url.pathname.endsWith("/messages") && url.searchParams.get("select") === "direction,sender_type,body,created_at,message_type,audio_texto_estado";
+    // La primera es la del rescate, que sí puede leer; la que falla es la de antes de responder.
+    const antesDeResponder = url.pathname.endsWith("/messages") && url.searchParams.get("select") === COLUMNAS_DE_ESPERA.replace(/\s/g, "") && lecturas++ > 0;
     const alDerivar = url.pathname.endsWith("/opportunities") && url.searchParams.get("select") === "*" && url.searchParams.get("id") === `eq.${p.opp}`;
     if (url.origin === SUPABASE_URL && (antesDeResponder || alDerivar)) return new Response(JSON.stringify({ code: "57014", message: "falla simulada" }), { status: 500, headers: { "content-type": "application/json" } });
     return anterior(input, init);
@@ -345,5 +349,126 @@ test("sin crédito y con dos mensajes seguidos: los dos turnos fallan a la vez y
     await callado(t, () => Promise.allSettled([runAgentTurn(conv), runAgentTurn(conv)]));
     assert.deepEqual(textos(c.phone), [AVISO], `ronda ${ronda + 1}`);
     assert.equal((await chat(conv)).ai_enabled, false);
+  }
+});
+
+const SIN_CREDITO = '{"error":{"code":402,"message":"Your prepayment credits are depleted.","status":"RESOURCE_EXHAUSTED"}}';
+const escribir = (p: { phone: string }, body: string, mas: Record<string, unknown> = {}) =>
+  handleInboundMessage({ area: "civil", channelType: "whatsapp", externalUserId: p.phone, phone: p.phone, body, externalMessageId: `wamid.mas.${p.phone}.${Math.random()}`, ...mas });
+/** Cambia lo que contesta la base para los pedidos que elija `ante`, mientras dura `hacer`. */
+async function conLaBase<T>(ante: (url: URL, metodo: string) => Response | null, hacer: () => Promise<T>): Promise<T> {
+  const anterior = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+    const metodo = String(init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+    return (url.origin === SUPABASE_URL ? ante(url, metodo) : null) ?? anterior(input, init);
+  };
+  try {
+    return await hacer();
+  } finally {
+    globalThis.fetch = anterior;
+  }
+}
+const fallaDeBase = () => new Response(JSON.stringify({ code: "57014", message: "falla simulada" }), { status: 500, headers: { "content-type": "application/json" } });
+
+test("la baja partida en dos mensajes («no me escriban más» + «gracias») vale igual, conteste o falle el modelo", async (t) => {
+  for (const modelo of [caido, async () => ({ parts: [{ text: "¡De nada! ¿Te ayudo con algo más?" }] })] as ModeloAgente[]) {
+    const c = await crearContacto({ area: "civil", rubroId: JURIDICO });
+    const conv = await crearConversacion(c.id, { area: "civil" });
+    const opp = (await ensureOpportunity({ contactId: c.id, conversationId: conv })).id;
+    const hace = (seg: number) => new Date(Date.now() - seg * 1000).toISOString();
+    const cargados = await db().from("messages").insert([
+      { conversation_id: conv, direction: "entrante", sender_type: "prospecto", body: "No me escriban más", message_type: "text", created_at: hace(9) },
+      { conversation_id: conv, direction: "entrante", sender_type: "prospecto", body: "[Sticker]", message_type: "sticker", created_at: hace(6) },
+      { conversation_id: conv, direction: "entrante", sender_type: "prospecto", body: "gracias", message_type: "text", created_at: hace(3) },
+    ] as any);
+    assert.equal(cargados.error, null, cargados.error?.message);
+    guion = modelo;
+    await callado(t, () => runAgentTurn(conv).catch(() => undefined));
+    assert.deepEqual([textos(c.phone), atencion(opp), detenciones(c.id)], [[], "ia", "1"]);
+  }
+});
+
+test("la baja queda registrada aunque el bot ya haya usado herramientas antes de fallar", async (t) => {
+  let vuelta = 0;
+  const p = await escribeYFalla(t, "No me escriban más, yo nunca pedí nada", async () => {
+    if (vuelta++ === 0) return { parts: [{ functionCall: { name: "herramienta_inventada", args: {} } }] };
+    throw new Error("se cortó");
+  });
+  assert.equal(vuelta, 2);
+  assert.deepEqual([textos(p.phone), detenciones(p.id), (await chat(p.conv)).ai_enabled], [[], "1", true]);
+});
+
+test("si la base falla al registrar la baja se prueba de nuevo; si no hay caso, lo carga una persona", async (t) => {
+  let fallas = 0;
+  const altaDeDetencion = (cuantas: number) => (url: URL, metodo: string) => (metodo === "POST" && url.pathname.endsWith("/contact_detentions") && fallas < cuantas ? (fallas++, fallaDeBase()) : null);
+  const a = await conLaBase(altaDeDetencion(2), () => escribeYFalla(t, "No me escriban más, yo nunca pedí nada"));
+  assert.equal(fallas, 2);
+  assert.deepEqual([textos(a.phone), detenciones(a.id), atencion(a.opp)], [[], "1", "ia"]);
+  fallas = 0;
+  const b = await conLaBase(altaDeDetencion(99), () => escribeYFalla(t, "No me escriban más, yo nunca pedí nada"));
+  assert.deepEqual([textos(b.phone), detenciones(b.id), atencion(b.opp), (await chat(b.conv)).ai_enabled], [[], "0", "requiere_humano", false]);
+});
+
+test("lo que puede ser un rechazo lo mira una persona, sin mandarle el aviso y sin detenerlo", async (t) => {
+  for (const texto of ["No me escriban más, cuando quiera yo les escribo", "Al final no", "Ok, gracias", "Ya tengo abogado laboral, esto es por un choque"]) {
+    const p = await escribeYFalla(t, texto);
+    await rescatar(t, p.conv);
+    assert.deepEqual([textos(p.phone), atencion(p.opp), detenciones(p.id)], [[], "requiere_humano", "0"], texto);
+  }
+});
+
+test("sin crédito y con el «no» en dos mensajes, sale una sola despedida", async (t) => {
+  const c = await crearContacto({ area: "civil", rubroId: JURIDICO });
+  await crearConversacion(c.id, { area: "civil" });
+  let primera = true;
+  guion = async () => {
+    if (primera) {
+      primera = false;
+      await escribir(c, "gracias").catch(() => null);
+    }
+    throw new Error(SIN_CREDITO);
+  };
+  await callado(t, () => escribir(c, "No me interesa").catch(() => null));
+  assert.deepEqual(textos(c.phone), [DESPEDIDA_ANTE_CIERRE]);
+});
+
+test("con el tope de gasto: la baja se registra, la duda la ve una persona y la consulta recibe el aviso", async (t) => {
+  const alTope = (url: URL) => (url.pathname.endsWith("/rpc/gasto_gemini_resumen") ? new Response(JSON.stringify([{ rubro_id: JURIDICO, tokens_entrada_dia: 0, tokens_salida_dia: 0, tokens_entrada_mes: 9e11, tokens_salida_mes: 9e11 }]), { status: 200, headers: { "content-type": "application/json" } }) : null);
+  const previas = llamadas;
+  try {
+    await conLaBase(alTope, async () => {
+      vaciarCachePresupuesto();
+      const baja = await escribeYFalla(t, "No me escriban más, yo nunca pedí nada");
+      assert.deepEqual([textos(baja.phone), detenciones(baja.id), atencion(baja.opp)], [[], "1", "ia"]);
+      const duda = await escribeYFalla(t, "Al final no");
+      assert.deepEqual([textos(duda.phone), detenciones(duda.id), atencion(duda.opp)], [[], "0", "requiere_humano"]);
+      const consulta = await escribeYFalla(t, "Me echaron del trabajo, ¿me pueden ayudar?");
+      assert.deepEqual([textos(consulta.phone), atencion(consulta.opp)], [[AVISO], "requiere_humano"]);
+    });
+  } finally {
+    vaciarCachePresupuesto();
+  }
+  assert.equal(llamadas, previas, "con el tope alcanzado no se llama a la IA");
+});
+
+test("una foto con texto es una consulta: si el bot falla, el reintento la contesta", async (t) => {
+  const c = await crearContacto({ area: "civil", rubroId: JURIDICO });
+  const conv = await crearConversacion(c.id, { area: "civil" });
+  await ensureOpportunity({ contactId: c.id, conversationId: conv });
+  guion = caido;
+  await callado(t, () => escribir(c, "[Foto] ¿Me sirve este recibo?", { messageType: "image", aiReadable: false, metadata: { epigrafe: "¿Me sirve este recibo?" } }).catch(() => null));
+  envejecer(conv);
+  guion = async () => ({ parts: [{ text: "Sí, contame qué pasó." }] });
+  assert.equal(await rescatar(t, conv), conv);
+  assert.deepEqual(textos(c.phone), ["Sí, contame qué pasó."]);
+});
+
+test("en Jurídico, quien quiere denunciar una estafa no se toma por una amenaza: el bot lo atiende", async () => {
+  guion = async () => ({ parts: [{ text: "Lamento lo que pasó. ¿Cuándo fue?" }] });
+  for (const texto of ["quiero hacer la denuncia por estafa", "fui a defensa del consumidor y no me resolvieron nada", "Son unos ladrones, no me pagaron las vacaciones"]) {
+    const c = await crearContacto({ area: "civil", rubroId: JURIDICO });
+    await escribir(c, texto);
+    assert.deepEqual([textos(c.phone), detenciones(c.id)], [["Lamento lo que pasó. ¿Cuándo fue?"], "0"], texto);
   }
 });

@@ -9,6 +9,9 @@
  * Funciones puras.
  */
 
+import { traeOtraCosa } from "@/lib/hoy/baja";
+import { normalizar as normalizarDicho, palabrasSinReconocer } from "@/lib/hoy/dicho";
+
 function normalizar(t: unknown): string {
   return String(t ?? "")
     .toLowerCase()
@@ -68,23 +71,36 @@ const ENOJO: RegExp[] = [
   /\bno (?:me )?(?:jodan|molesten|rompan|hinchen|jodas|molestes)\b(?!.*\b(?:ahora|hoy|despues|manana|mas tarde|escribime|escribanme|llamame|llamenme)\b)/,
   /\bdejame de (?:joder|molestar|romper|hinchar)\b/,
   /\bbasta de (?:mensajes|escribir|escribirme|molestar|joder|mandar)\b/,
-  /\bustedes son (?:unos |unas )?(?:pesad|forr|pelotud|bolud|chant|estafador|chorr|ladron|idiota|imbecil|mentiros)\w*/,
-  /^(?:son|sos) (?:unos |unas |un |una )?(?:pesad|forr|pelotud|bolud|chant|estafador|chorr|ladron|idiota|imbecil|mentiros)\w*/,
-  /\bme (?:tienen|tenes) (?:re )?(?:podrid|hart|cansad|las bolas llenas)\w*/,
   // Revisión 15/11: el insulto cuenta si es el mensaje entero o va contra «ustedes» (no «mi jefe es un hdp»).
   /^(?:(?:son|sos|que|unos|manga de)\s+)?(?:unos?\s+)?(?:hdp|hijos? de (?:re)?puta|la concha de (?:tu|su|la) madre|andate a la mierda|vayanse a la mierda)[\s.!]*$/,
-  /\b(?:ustedes|vos|son|sos)\b[^.!?]{0,20}\b(?:hdp|hijos? de (?:re)?puta)\b/,
   /\b(?:andate|vayanse|vallanse) a la mierda\b/,
   /\bmetanse (?:el|los) /,
-  /\b(?:que|son re|son muy) pesad(?:o|a|os|as)\b(?! (?:el|la|los|las) )/,
   /\bdejen de mandarme (?:spam|mensajes)\b|\besto es spam\b|\bson spam\b/,
 ];
 
-/** ¿Es enojo dirigido a quien le escribe (no el enojo con su ART, su jefe o su prepaga)? Pura. */
+/** Un insulto o un «me tienen harto» es con nosotros si no cuenta nada más o si habla de los mensajes. */
+const INSULTO: RegExp[] = [
+  /\bustedes son (?:unos |unas )?(?:pesad|forr|pelotud|bolud|chant|estafador|chorr|ladron|idiota|imbecil|mentiros)\w*/,
+  /^(?:son|sos) (?:unos |unas |un |una )?(?:pesad|forr|pelotud|bolud|chant|estafador|chorr|ladron|idiota|imbecil|mentiros)\w*/,
+  /\bme (?:tienen|tenes) (?:re )?(?:podrid|hart|cansad|las bolas llenas)\w*/,
+  /\b(?:ustedes|vos|son|sos)\b[^.!?]{0,20}\b(?:hdp|hijos? de (?:re)?puta)\b/,
+  /\b(?:que|son re|son muy) pesad(?:o|a|os|as)\b(?! (?:el|la|los|las) )/,
+];
+const HABLA_DE_LOS_MENSAJES = /\b(?:mensaj|whats|wsp|escrib|llam|molest|jod|insist|mand|spam)\w*/;
+
+/**
+ * ¿Es enojo dirigido a quien le escribe (no el enojo con su ART, su jefe o su prepaga)? Pura.
+ * 25/12: con esto se corta el contacto en el acto, así que tiene que ser claro. «Son unos ladrones, no me pagaron las
+ * vacaciones» o «dejen de mandar audios y escriban» son de alguien que quiere que lo atiendan: los lee el bot.
+ */
 export function esEnojoConNosotros(texto: unknown): boolean {
   const t = normalizar(texto);
-  if (!t) return false;
-  return ENOJO.some((re) => re.test(t));
+  if (!t || traeOtraCosa(String(texto))) return false;
+  if (ENOJO.some((re) => re.test(t))) return true;
+  const insulto = INSULTO.find((re) => re.test(t));
+  if (!insulto) return false;
+  const loDemas = t.replace(insulto, " ");
+  return HABLA_DE_LOS_MENSAJES.test(loDemas) || INSULTO.reduce((resto, re) => resto.replace(re, " "), loDemas).split(/[^\p{L}\p{N}]+/u).filter(Boolean).length === 0 || palabrasSinReconocer(normalizarDicho(loDemas)).length === 0;
 }
 
 /** Disculpa breve ante el enojo (después se corta). */

@@ -80,7 +80,6 @@ const BAJAS = [
   "no me escriban más pero gracias igual",
   "no quiero recibir nada",
   "no quiero que me manden más mensajes",
-  "no me llamen más, ya tengo obra social",
   "Buenas, por favor sacame de tu lista no quiero que me escriban",
   "me canse de que me escriban no me escriban mas",
   "No molestar",

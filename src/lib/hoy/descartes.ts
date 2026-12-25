@@ -8,7 +8,9 @@
  * Pura: se prueba sola.
  */
 
-import { pideBaja, sinAcentos, sinMarcaDeAudio } from "@/lib/hoy/baja";
+import { sinContenido } from "@/lib/ai-agent/espera";
+import { pideBaja } from "@/lib/hoy/baja";
+import { loQueDijo, normalizar, palabrasSinReconocer } from "@/lib/hoy/dicho";
 
 export interface Descarte {
   clave: "ya_tiene_profesional" | "ya_resuelto" | "no_interesa" | "numero_equivocado" | "no_escribir";
@@ -16,64 +18,47 @@ export interface Descarte {
 }
 
 const REGLAS: { clave: Descarte["clave"]; etiqueta: string; patron: RegExp }[] = [
-  // Lo que pide la baja con todas las letras se decide en `baja.ts`. Acá quedan las que valen solo si son todo el mensaje:
-  // «no me llamen» puede ser «mejor por escrito» y «quiero la baja», la médica.
-  { clave: "no_escribir", etiqueta: "Pidió que no le escriban", patron: /\b(no me llamen|(darme|me doy|quiero darme) de baja|quiero (la|mi) baja)\b|^baja( por favor)?$/ },
-  { clave: "numero_equivocado", etiqueta: "Número equivocado", patron: /\b(numero equivocado|se equivoco de (numero|persona)|te equivocaste|no soy (esa persona|yo|el|ella)|equivocad[oa])\b/ },
-  { clave: "ya_tiene_profesional", etiqueta: "Ya tiene quien lo atienda", patron: /\b(ya )?(tengo|tenemos|estoy con|contrate) (un |una |mi |otro |otra )?(abogad[oa]s?|estudio|asesor[a]?|gestor[a]?|agencia|concesionari[ao]|prepaga|obra social|cobertura)\b/ },
-  { clave: "ya_resuelto", etiqueta: "Ya lo resolvió", patron: /\b(ya (esta|fue|quedo) (resuelto|solucionado|cerrado|arreglado)|ya (lo|la) (resolvi|solucione|cerre|arregle|cobre)|caso (ya )?(esta )?(resuelto|cerrado)|ya cobre|ya me pagaron|ya (lo )?compre)\b/ },
-  { clave: "no_interesa", etiqueta: "No le interesa", patron: /^(no gracias|no muchas gracias|no,? ?(?:muchas )?gracias.*|no me interesa.*|no estoy interesad[oa].*|no,? ?no me interesa.*|por ahora no gracias|no quiero|no)$|\bno me interesa\b|\bno estoy interesad[oa]\b/ },
+  // La baja se decide en `baja.ts`.
+  { clave: "numero_equivocado", etiqueta: "Número equivocado", patron: /\b(?:(?:es |son )?(?:el )?numero (?:es )?equivocado|(?:creo que )?(?:se|te) equivoc(?:o|aste|aron|as|a) (?:de|el) (?:numero|persona|telefono)|(?:se|te) equivoc(?:o|aste|aron)|equivocad[oa]|no soy (?:esa persona|la persona que (?:busca|buscan|buscas)|yo|el|ella))\b/ },
+  {
+    clave: "ya_tiene_profesional",
+    etiqueta: "Ya tiene quien lo atienda",
+    // «Tengo una agencia de viajes» es alguien que se presenta: esos tres piden el «ya».
+    patron: /\b(?:ya (?:tengo|tenemos|estoy con|contrate|consegui)|contrate) (?:a )?(?:un |una |mi |otro |otra )?(?:abogad[oa]s?|estudio|asesor[a]?|gestor[a]?|agencia|concesionari[ao]|prepaga|obra social|cobertura|alguien|quien)\b|\b(?:tengo|tenemos|estoy con) (?:un |una |mi |otro |otra )?(?:abogad[oa]s?|asesor[a]?|gestor[a]?|prepaga|obra social|cobertura)\b/,
+  },
+  { clave: "ya_resuelto", etiqueta: "Ya lo resolvió", patron: /\b(?:ya (?:esta|fue|quedo|se) (?:todo )?(?:resuelto|solucionado|soluciono|cerrado|arreglado|arreglo|resolvio)|ya (?:lo |la )?(?:resolvi|resolvimos|solucione|solucionamos|cerre|arregle|arreglamos)|ya (?:lo |la )cobre|caso (?:ya )?(?:esta )?(?:resuelto|cerrado)|ya cobre|ya me pagaron|ya (?:lo |me )?compre)\b/ },
+  { clave: "no_interesa", etiqueta: "No le interesa", patron: /\bno me interesan?(?: (?:hacer )?nada)?\b|\bno estoy interesad[oa]\b|\bno (?:muchas )?gracias\b|^no$|^(?:ya )?no quiero\b|\bpor (?:ahora|el momento) no\b|\b(?:ahora|gracias pero) no\b/ },
 ];
 
 /**
- * 25/12: la frase de cierre tiene que ser el mensaje, no una parte. «Ya compré el auto y me salió fallado, qué hago» o
- * «tengo obra social y me niegan la cirugía» traen un «ya compré» o un «tengo obra social», pero son consultas: antes se
- * cerraban solas como perdidas. Se mira oración por oración: se saca la frase de cierre y la cortesía, y se ve qué queda.
- * La baja es otra pregunta y se decide aparte (`baja.ts`).
+ * 25/12: la frase de cierre tiene que ser el mensaje entero. «Ya compré el auto y me salió fallado» o «tengo obra social
+ * y me niegan la cirugía» traen un «ya compré» o un «tengo obra social», pero son consultas: antes se cerraban solas como
+ * perdidas. Se saca lo que se reconoce y, si queda una sola palabra que no, lo ve una persona.
  */
-const FRASES_DE_CIERRE = new RegExp(
-  [...REGLAS.filter((r) => r.clave !== "no_interesa").map((r) => r.patron.source), "\\bno (?:me interesan?|estoy interesad[oa]|quiero)\\b", "\\bpor ahora no\\b"].join("|"),
-  "g"
-);
-const RECHAZO_DE_ENTRADA = /^(?:hola |buenas? |buen dia |dias |tardes |noches )*no,? ?(?:muchas )?(?:gracias|me interesa|estoy interesad)/;
-/** «No necesito nada», «no hace falta que me llamen»: acompaña al cierre, no agrega nada. */
-const NEGACION_DE_CORTESIA =
-  /\bno (?:necesito|preciso|busco|estoy buscando|estoy necesitando|ando buscando|quiero|me hace falta|hace falta|hacia falta|es necesario|tengo interes)(?: (?:nada|mas|otr[oa]s?|por ahora|por el momento|que me (?:llamen|escriban|contacten|ayuden)|ningun[oa]?|ayuda|asesoramiento|asesoria|asesor[a]?|abogad[oa]s?|agencia|cobertura|plan|auto))*(?= |$)/g;
-const CORTESIA =
-  /\bigual (?=gracias|muchas gracias)|\bno (?:muchas )?gracias\b|\b(?:hola|buen[oa]?s?|dias?|tardes?|noches?|muchas|muy|mil|gracias|igualmente|saludos?|disculp[ae]n?|perdon|por favor|amables?|bueno|ok|dale|listo|perfecto|(?:(?:estoy|estamos) (?:muy |re )?)?(?:conformes?|content[oa]s?|tranquil[oa]s?)|(?:estoy|estamos) bien|suerte|exitos|abrazo|bendiciones)\b|\ba dios\b|\bpor (?:escribir(?:me|nos)?|avisar|contactar(?:me|te|se|nos)?|comunicar(?:te|se)|preguntar|todo|ahora|el momento|(?:el|tu|su) (?:mensaje|contacto|tiempo|interes))\b|\b(?:el|mi|ese|este|todo el) (?:problema|tema|caso|asunto|inconveniente|reclamo)\b|\bhace (?:poco|mucho|rato|tiempo|anos?|meses|dias|(?:un|una|dos|tres|varios|unos|\d+) (?:anos?|mes(?:es)?|dias?|semanas?))\b/g;
-/** La charla sigue: pide algo, cuenta un problema o dice cómo prefiere que le hablen. */
-const SIGUE =
-  /\bno\b|\bque hago\b|\b(?:ayud|necesit|quier|quis|busc|cambi|consult|asesor|dud|inform|preci|cotiz|fall|estaf|engan|nieg|neg[oa]|rechaz|reclam|demand|juici|denunci|culp|choc|choq|accident|despid|echar|cirug|adeud|anticip|cuot|parte|mitad|resto|falta|todavia|audio|desapar|aument|abandon|perdi|problem|sigo|sigu|descont|descuent|correspond|indemniz|apel|truch|firm)\w*|\b(?:mal|menos|sin|poc[oa]s?)\b|\b(?:me|nos) (?!atiend|llev|represent|asesor|ayud|resolv|solucion|pag|sirv|manej)\w+|\bdeb(?:e|en|ia|ian|ieron)\b|\bcobr(?:an|aron|aban)\b|\b(?:escrib|mand|llam|habl)(?:i|a|e|an|en|ame|ime|eme|anme|enme|emos|amos)\b/;
-const SIN_PESO = new Set("el la los las un una uno unos unas de del en a al y e o u que con por para mi mis me te se lo le les nos ya hace es esta este eso esto ese esa su sus mas si aca aqui ahi hoy ayer".split(" "));
+const FRASES_DE_CIERRE = new RegExp(REGLAS.map((r) => r.patron.source).join("|"), "g");
+/** Lo que puede acompañar a un cierre sin cambiarlo: «ya compré uno en otra agencia», «tengo obra social OSDE». */
+const ACOMPANA =
+  /\b(?:en|con|de|por) otr[oa] (?:lado|lugar|parte|agencia|estudio|concesionaria|abogad[oa]|asesor[a]?|empresa|persona|colega)\b|\b(?:el |un |mi |otro |una |la )?(?:auto|coche|vehiculo|camioneta|moto|cero|0 ?km)\b|\b(?:uno|una|otr[oa]|todo|de confianza|de la familia|particular|por mi cuenta)\b|\bhace (?:poco|mucho|rato|tiempo|anos?|meses|dias|(?:un|una|dos|tres|varios|unos|\d+) (?:anos?|mes(?:es)?|dias?|semanas?))\b|\b(?:que )?(?:me|nos) (?:lleva|atiende|asesora|representa|ayuda)(?: (?:el|la|con el|con la) (?:caso|tema|causa|juicio|asunto))?\b|\bque maneja (?:las |mis |nuestras )?redes\b|\b(?:el|mi|ese|este|todo el) (?:problema|tema|caso|asunto|inconveniente|reclamo)\b|\b(?:osde|galeno|swiss medical|omint|medife|medicus|sancor(?: salud)?|avalian|pami|ioma|osecac|osprera|union personal|premedic)\b|\bhacer nada\b/g;
 
-/** «Baja» también es la médica, la del trabajo o la de la obra social: solo vale sola o si habla de los mensajes. */
-const DE_LOS_MENSAJES = new Set("baja lista listado base grupo mensaje mensajes whatsapp publicidad promociones numero telefono contacto".split(" "));
-
-/** ¿El mensaje es solo el cierre? Ante la duda, no: lo ve una persona. Pura. */
-function soloCierra(original: string, clave: Descarte["clave"]): boolean {
-  const rechazo = RECHAZO_DE_ENTRADA.test(sinAcentos(original));
-  return original.split(/[.,;:!\n]+| y /i).every((parte) => {
-    const t = sinAcentos(parte);
+function soloCierra(dicho: string, clave: Descarte["clave"]): boolean {
+  return dicho.split(/[.,;:!\n]+| y /i).every((parte) => {
+    const t = normalizar(parte);
     const sinCierre = t.replace(FRASES_DE_CIERRE, " ");
-    const resto = sinCierre.replace(NEGACION_DE_CORTESIA, " ").replace(CORTESIA, " ").replace(/^\s*no\b/, " ").replace(/\s+/g, " ").trim();
-    if (SIGUE.test(resto)) return false;
-    const palabras = resto.split(" ").filter((p) => p && !SIN_PESO.has(p));
-    if (clave === "no_escribir") return palabras.every((p) => DE_LOS_MENSAJES.has(p));
-    // Lo que se agrega vale pegado al cierre («ya compré uno en otra agencia»); una oración aparte es otro tema. «No soy
-    // yo» no admite nada más: «no soy yo el titular, es mi viejo» es alguien que pregunta por otro.
-    return rechazo || palabras.length <= (sinCierre !== t && clave !== "numero_equivocado" ? 2 : 0);
+    // El acompañamiento vale pegado al cierre. A «no soy yo» y a «no me interesa» no se les suma nada: «no me interesa el
+    // usado» dice qué sí le interesa.
+    const admite = sinCierre !== t && (clave === "ya_resuelto" || clave === "ya_tiene_profesional");
+    return palabrasSinReconocer((admite ? sinCierre.replace(ACOMPANA, " ") : sinCierre).replace(/\bno me (?:llam|escrib|contact)\w+\b/g, " ")).length === 0;
   });
 }
 
 /** Motivo de descarte del último mensaje de la persona, o null si no es un descarte claro. */
 export function descarteDe(texto: string | null | undefined): Descarte | null {
-  if (pideBaja(texto)) return { clave: "no_escribir", etiqueta: REGLAS[0].etiqueta };
-  const original = sinMarcaDeAudio(texto ?? "");
-  const t = sinAcentos(original);
-  if (!t || t.length > 160 || original.includes("?")) return null;
+  if (pideBaja(texto)) return { clave: "no_escribir", etiqueta: "Pidió que no le escriban" };
+  const dicho = loQueDijo(texto);
+  const t = normalizar(dicho);
   // Una pregunta o un «pero» indican que la charla sigue: no es descarte.
-  if (/\b(pero|aunque|igual(?! (?:muchas )?gracias)|cuanto|como seria|quisiera|me interesa saber)\b/.test(t) && !/\bno me interesa\b/.test(t)) return null;
-  for (const r of REGLAS) if (r.patron.test(t)) return soloCierra(original, r.clave) ? { clave: r.clave, etiqueta: r.etiqueta } : null;
+  if (!t || t.length > 160 || dicho.includes("?") || /\b(?:(?<!agradezco )pero(?! no\b| gracias)|aunque|cuanto|como seria|quisiera|me interesa saber)\b/.test(t)) return null;
+  for (const r of REGLAS) if (r.patron.test(t)) return soloCierra(dicho, r.clave) ? { clave: r.clave, etiqueta: r.etiqueta } : null;
   return null;
 }
 
@@ -107,17 +92,38 @@ const MOTIVO_DE_CLAVE: Record<Descarte["clave"], CierreClaro["motivoAtencion"]> 
 };
 
 /** Respuestas de una palabra que no alcanzan para cerrar: pueden contestar otra pregunta del bot. */
-const DUDOSOS = new Set(["no"]);
+const DUDOSOS = new Set(["no", "no quiero", "ya no quiero"]);
 
 export function cierreClaroDe(texto: string | null | undefined): CierreClaro | null {
   const d = descarteDe(texto);
   if (!d) return null;
   const baja = d.clave === "no_escribir";
-  const t = sinAcentos(sinMarcaDeAudio(texto ?? ""));
-  if (DUDOSOS.has(t)) return null;
-  // Con un «pero» la charla sigue («no me interesa pero ¿cuánto sale?»): no es un cierre claro. La baja sí lo es.
-  if (!baja && /\b(pero|aunque|cuanto|como seria|quisiera)\b/.test(t)) return null;
+  if (DUDOSOS.has(normalizar(loQueDijo(texto)))) return null;
   return { tipo: baja ? "baja" : "cierre", descarte: d, motivoAtencion: MOTIVO_DE_CLAVE[d.clave], detencion: baja ? "no_contacto" : null };
+}
+
+/** «Gracias», «ok», «saludos»: acompaña a lo que dijo antes. */
+const soloAcompana = (dicho: string) => palabrasSinReconocer(normalizar(dicho)).length === 0;
+
+/**
+ * Lo último que dijo, cuando escribe en varios mensajes seguidos (de más viejo a más nuevo): el último que dice algo, con
+ * las cortesías que le siguen. «No me interesa» + «gracias» es un cierre; antes se leía solo el «gracias». Pura.
+ */
+export function ultimoDicho(tanda: (string | null | undefined)[]): string | null {
+  const dichos = tanda.map((t) => loQueDijo(t)).filter(Boolean);
+  if (!dichos.length) return null;
+  let i = dichos.length - 1;
+  if (!cierreClaroDe(dichos[i])) while (i > 0 && soloAcompana(dichos[i])) i--;
+  return dichos.slice(i).join("\n");
+}
+
+/** El cierre de una tanda de mensajes seguidos. La baja se busca en toda la tanda: «no me escriban más» + «ya se los dije». Pura. */
+export function cierreDeTanda(tanda: (string | null | undefined)[]): CierreClaro | null {
+  const ultimo = cierreClaroDe(ultimoDicho(tanda));
+  if (ultimo?.tipo === "baja" || tanda.length < 2) return ultimo;
+  // «[Foto]» suelto es un rótulo del sistema: no le cambia el sentido a lo que escribió.
+  const todo = cierreClaroDe(tanda.map((t) => loQueDijo(t)).filter((t) => t && !/^\[[^\]]{1,40}\]$/.test(t)).join("\n"));
+  return todo?.tipo === "baja" ? todo : ultimo;
 }
 
 /** El bot no marca «Interesado» si lo último que escribió la persona es un cierre claro o una baja. */
@@ -129,13 +135,14 @@ export interface MensajeParaCierre {
   direction: string;
   body?: string | null;
   created_at: string;
+  message_type?: string | null;
 }
 
-/** Último mensaje de la persona (entrante) del chat, aunque después haya escrito el bot o el equipo. Pura. */
+/** Último mensaje de la persona (entrante) del chat, aunque después haya escrito el bot o el equipo. Un sticker no cuenta (25/12). Pura. */
 export function ultimoMensajeDeLaPersona<T extends MensajeParaCierre>(mensajes: T[]): T | null {
   let ultimo: T | null = null;
   for (const m of mensajes) {
-    if (m.direction !== "entrante") continue;
+    if (m.direction !== "entrante" || sinContenido(m)) continue;
     if (!ultimo || Date.parse(m.created_at) > Date.parse(ultimo.created_at)) ultimo = m;
   }
   return ultimo;

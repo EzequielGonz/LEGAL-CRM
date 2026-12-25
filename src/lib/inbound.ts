@@ -1,4 +1,5 @@
 import { reclamoEnMensaje } from "@/lib/atencion/reclamos";
+import { perfilDeArea } from "@/lib/navegacion";
 import { atenderRespuestaLlamada } from "@/lib/citas/llamada";
 import { atenderCrisis } from "@/lib/atencion/crisis";
 import { esCrisis, esEnojoConNosotros, TEXTO_DISCULPA_AMENAZA, TEXTO_DISCULPA_ENOJO } from "@/lib/agentes/crisis-y-enojo";
@@ -401,11 +402,12 @@ async function afterInboundSaved({
   // agente es asesor y no tiene ese dato; lo atiende el equipo de
   // marketing), y se detiene el contacto. No pasa a atención humana.
   // Si ya estaba detenido, la disculpa no se repite: responde el agente con la nota de contacto detenido.
+  const juridico = perfilDeArea(area) === "juridico";
   const pedidoDatos = aiReadable && !block ? pideOrigenOBajaDeDatos(body) : null;
   if (pedidoDatos) {
     await atenderPedidoDeDatos({ contact, conversation, pedido: pedidoDatos });
     // Revisión 15/11: si además amenaza o denuncia («borren mis datos o los denuncio»), se avisa igual.
-    const amenaza = reclamoEnMensaje(body, { captado });
+    const amenaza = reclamoEnMensaje(body, { captado, juridico });
     if (amenaza?.tipo === "amenaza_legal") {
       try {
         await solicitarAtencion({ opportunityId, contactId: contact.id, conversationId: conversation.id, motivo: "amenaza_legal", actor: "sistema", nota: amenaza.senal.que, chatYaPausado: true });
@@ -426,7 +428,7 @@ async function afterInboundSaved({
   // 2 bis) Reclamo serio (13/11): una amenaza legal o denuncia contra nosotros, o
   //    la queja de un cliente captado, abre una incidencia del perfil, pasa a una
   //    persona y el bot no contesta. El enojo y el «no me escriban» no entran acá.
-  const reclamo = reclamoEnMensaje(body, { captado });
+  const reclamo = reclamoEnMensaje(body, { captado, juridico });
   // Revisión 15/11: sin oportunidad igual se atiende (solicitarAtencion la busca o la crea por el contacto).
   if (reclamo) {
     // 15/11 (decisión de la responsable): ante una amenaza o denuncia, disculpa
