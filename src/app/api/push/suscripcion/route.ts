@@ -4,6 +4,7 @@ import { rubroDePerfilPedido } from "@/lib/definiciones/avisos";
 import { vapidConfig } from "@/lib/webpush";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,8 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const sesion = await requireSession(request);
   if (!sesion.ok) return sesion.response;
+  const freno = respuestaDiferidoFrenado("activar los avisos en este equipo");
+  if (freno) return freno;
   if (!vapidConfig().config) {
     return NextResponse.json({ error: "Los avisos web todavía no están configurados en el servidor." }, { status: 409 });
   }

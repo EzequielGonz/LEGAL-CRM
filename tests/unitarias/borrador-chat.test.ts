@@ -84,6 +84,7 @@ test("chat: marca la duda antes de mandar, borra al salir bien y no toca el pedi
   const pedido = envio.indexOf("/messages`");
   const borrado = envio.indexOf("borrarBorrador(conversationId)");
   assert.ok(marca > 0 && marca < pedido, "la duda se anota antes del pedido: si se recarga en el medio, avisa al volver");
+  assert.ok(envio.includes("setSendError(data.error"), "está el control de error (si no, lo de abajo compara contra -1)");
   assert.ok(borrado > envio.indexOf("setSendError(data.error"), "solo se borra pasado el control de error");
   assert.ok(Math.abs(borrado - envio.indexOf('setDraft("")')) < 80, "se borra junto con el cuadro (también en «enviado sin registro»)");
   // Un rechazo claro del pedido (4xx) no salió: vuelve a la duda que tenía antes.

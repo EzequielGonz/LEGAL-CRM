@@ -27,6 +27,13 @@ export function tipoAdjunto(nombre: string): "image" | "video" | "document" | nu
   return EXT[ext] ?? null;
 }
 
+export const TEXTO_FORMATO_META = "WhatsApp oficial no acepta fotos WEBP ni videos MOV. Guardala como JPG o PNG, o el video como MP4, y volvé a adjuntar. No se envió nada.";
+
+/** La línea oficial (Meta) rechaza WEBP y MOV después de aceptar el pedido: se avisa antes de subir (25/12). Pura. */
+export function admitidoPorMeta(nombre: string): boolean {
+  return !/\.(webp|mov)$/i.test(nombre.trim());
+}
+
 export async function urlSubidaSaliente(prefijo: string, nombre: string, bucket = BUCKET_SALIENTES) {
   if (!tipoAdjunto(nombre)) throw new Error("Formato no admitido: subí una foto (JPG, PNG o WEBP), un video (MP4) o un PDF.");
   const ext = (nombre.split(".").pop() ?? "").toLowerCase();

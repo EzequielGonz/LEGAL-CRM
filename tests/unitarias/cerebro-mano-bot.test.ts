@@ -182,12 +182,16 @@ test("vigilancia: espera, vuelve atrás si empeora y queda si no empeora", () =>
   assert.equal(veredictoCambioBot({ personas: 100, respuestas: 0, captados: 2 }, antes, VIGILANCIA_BOT.diasMaximos).veredicto, "volver_atras", "empeorar manda aunque se cumpla el plazo");
 });
 
-test("la mano del bot pasa por el interruptor, el arnés y el laboratorio, y no borra nada", () => {
+test("la mano del bot pasa por el permiso y el arnés, no puede cambiar la versión y no borra nada", () => {
   const src = readFileSync("src/lib/cerebro/manos/bot-servidor.ts", "utf8");
   assert.match(src, /autonomiaDelRubro\(rubro\)/);
   assert.match(src, /exigirArnes\(/);
-  assert.match(src, /aplicarVersionAPerfil\(/);
-  assert.match(src, /revertirAplicacion\(/);
+  assert.doesNotMatch(src, /aplicarVersionAPerfil|revertirAplicacion|laboratorio\/servicio/, "solo propone (orden 32)");
+  assert.match(src, /proponerAlDueno\(/);
   assert.doesNotMatch(src, /\.delete\(/);
   assert.doesNotMatch(src, /empresa_arnes_rubro"\)\.(update|upsert|insert)/, "nunca prende interruptores");
+  // También con `(… .from("x" as any) as any).update(` o partido en varias líneas, como se escribe acá.
+  assert.doesNotMatch(src, /from\("empresa_arnes_rubro"[^;]*?\.(update|upsert|insert|delete)\(/, "nunca prende interruptores");
+  // La mano del bot no toca esa tabla: ni siquiera la nombra (así no se escapa una escritura en dos pasos).
+  assert.doesNotMatch(src, /empresa_arnes_rubro/);
 });

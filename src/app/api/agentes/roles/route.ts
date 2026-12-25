@@ -5,6 +5,7 @@ import { esSlugPerfil } from "@/lib/marca";
 import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { archivarRol, asignarRolABase, asignarRolACampana, guardarRol, listarRoles } from "@/lib/agentes/roles";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +44,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("cambiar los roles del bot");
+  if (freno) return freno;
   const body = await request.json().catch(() => null);
   const perfil = perfilDe(body?.perfil);
   if (!perfil) return NextResponse.json({ error: "Perfil no válido" }, { status: 400 });

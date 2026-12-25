@@ -2,9 +2,9 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { searchGooglePlaces } from "@/lib/marketing/google-places";
 import { importScrapedPlaces } from "@/lib/marketing/import-scrape";
-import { launchCampaign } from "@/lib/campaigns";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 // Una búsqueda de hasta 60 negocios + hasta 2 pausas de 2s entre páginas de
 // Google puede llevar unos segundos — le damos margen extra a la función.
@@ -13,12 +13,15 @@ export const maxDuration = 60;
 /**
  * Dispara una búsqueda de negocios en Google Maps (rubro + zona), los
  * carga como leads nuevos de Marketing (sin repetir ninguno ya visto en
- * una corrida anterior) y, si se pidió, crea y lanza de una la campaña de
- * WhatsApp con el primer mensaje a los leads nuevos.
+ * una corrida anterior) y, si se pidió, deja preparada en borrador la campaña
+ * de WhatsApp con el primer mensaje a los leads nuevos. Las campañas las lanza
+ * el dueño desde Campañas: desde acá no se envía nada.
  */
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("buscar y contactar negocios");
+  if (freno) return freno;
   const body = await request.json().catch(() => null);
   if (!body) return NextResponse.json({ error: "Body inválido" }, { status: 400 });
 
@@ -96,7 +99,7 @@ export async function POST(request: Request) {
         ...summary,
         campaign_id: null,
         warning:
-          "Se cargaron los negocios pero no se pudo enviar el primer mensaje: no hay un canal de WhatsApp de Marketing configurado.",
+          "Se cargaron los negocios pero no se preparó la campaña: no hay un canal de WhatsApp de Marketing configurado.",
       });
     }
 
@@ -151,18 +154,7 @@ export async function POST(request: Request) {
       });
     }
 
-    try {
-      await launchCampaign(campaign.id);
-      campaign_id = campaign.id;
-    } catch (err: any) {
-      return NextResponse.json({
-        ...summary,
-        campaign_id: campaign.id,
-        warning: `Los negocios se cargaron y la campaña quedó creada (en borrador), pero no se pudo lanzar automáticamente: ${String(
-          err.message ?? err
-        )}. Podés lanzarla a mano desde Campañas.`,
-      });
-    }
+    campaign_id = campaign.id;
   }
 
   return NextResponse.json({ ...summary, campaign_id });

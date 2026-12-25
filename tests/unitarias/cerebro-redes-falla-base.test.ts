@@ -215,7 +215,7 @@ test("empresa · marcar: con 0 filas (otro la movió) devuelve false, sin lanzar
 import { ejecutarPublicacionRedes } from "@/lib/cerebro/manos/redes-servidor";
 
 const RUBRO_JURIDICO = "11111111-1111-1111-1111-111111111111";
-const ORDEN_REDES = { clave: "motor:redes:juridico:2026-12-19", tipo: "publicar_en_redes", rubro: "juridico", cantidad: 1 } as any;
+const ORDEN_REDES = { clave: "motor:redes:juridico:2026-12-19", tipo: "publicar_en_redes", rubro: "juridico", cantidad: 1, aprobadaAt: ahora.toISOString() } as any;
 const piezaDeCola = (id: string) => ({
   id,
   rubro_id: RUBRO_JURIDICO,

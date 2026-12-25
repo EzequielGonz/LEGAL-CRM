@@ -8,7 +8,8 @@
  * agente puede reescribir.
  *
  * Invariantes (todas acá, en un solo lugar):
- *  1. Interruptor maestro: sin la autonomía encendida para ese rubro, o con la pausa general, no sale nada.
+ *  1. Interruptor maestro: sin la autonomía encendida para ese rubro, o con la pausa general, no sale nada. Desde
+ *     el 25/12 cada rubro separa supervisión, propuestas, salidas y publicación (interruptores.ts).
  *  2. Rubros separados: un rol de un rubro solo actúa sobre ese rubro; los roles de todo el panel no tocan
  *     prospectos.
  *  3. Línea sana: con calidad de Meta verde o amarilla sale (19/12: la amarilla ya no reduce ni frena las
@@ -236,6 +237,8 @@ export const RUTAS_PROTEGIDAS = [
   "src/lib/oficina/empresa/arnes.ts",
   "src/lib/oficina/empresa/salidas.ts",
   "src/lib/oficina/empresa/presupuesto.ts",
+  "src/lib/oficina/empresa/interruptores.ts",
+  "src/lib/oficina/empresa/interruptores-servidor.ts",
   "src/lib/envios/freno-131049.ts",
   "src/lib/campanas/tope-diario.ts",
   "src/lib/campaigns.ts",
@@ -270,6 +273,8 @@ export interface EntradaArnes {
   rubroDeLaAccion: Slug | null;
   /** Autonomía encendida por los dueños para ese rubro. */
   autonomiaEncendida: boolean;
+  /** Por qué el permiso no deja (25/12): apagado, vencido o no se pudo leer. Solo se usa con `autonomiaEncendida` en false. */
+  motivoPermiso?: string | null;
   pausaGeneral: boolean;
   ahora: Date;
   /** Solo acciones de envío: estado de la línea. */
@@ -281,6 +286,8 @@ export interface EntradaArnes {
     enviadosHoyPerfil: number;
     /** Hasta cuándo está en pausa por alarma (ISO) o null. */
     pausadaHasta: string | null;
+    /** No se pudo leer si la línea está en pausa (25/12): se frena, nunca se toma como «sin pausa». */
+    pausaDesconocida?: boolean;
     recientes: { enviados: number; con131049: number; bajas: number };
   };
   /**
@@ -349,6 +356,9 @@ export function problemaDeReel(r: AprobacionReel | null | undefined): string | n
   return faltan.length ? `El reel no cumple: ${faltan.map((k) => REGLAS_REEL[k]).join(", ")}.` : null;
 }
 
+/** 25/12: sin saber si la línea está en pausa no sale nada. */
+export const MOTIVO_PAUSA_DESCONOCIDA = "No se pudo leer si la línea está en pausa: por las dudas no sale nada. Las lecturas y la atención a mano siguen.";
+
 /** Los 5 controles que tiene que pasar el código antes de publicarse. */
 export const CONTROLES_DE_CODIGO = ["tipos", "lint", "pruebas", "build", "revision"] as const;
 
@@ -375,7 +385,7 @@ export function evaluarAccion(e: EntradaArnes): DecisionArnes {
   if (!e.rubroDeLaAccion) return { permitida: false, motivo: "Toda acción hacia afuera es de un rubro: falta el rubro." };
   if (!e.rubroDelRol) return { permitida: false, motivo: "Los roles de todo el panel no actúan sobre prospectos ni redes de un rubro." };
   if (e.rubroDelRol !== e.rubroDeLaAccion) return { permitida: false, motivo: "Rubros separados: un rol solo actúa sobre su propio rubro." };
-  if (!e.autonomiaEncendida) return { permitida: false, motivo: "La autonomía de la empresa está apagada para este rubro." };
+  if (!e.autonomiaEncendida) return { permitida: false, motivo: e.motivoPermiso?.trim() || "La autonomía de la empresa está apagada para este rubro." };
 
   if (e.texto != null) {
     const p = problemaDeTexto(e.texto, e.rubroDeLaAccion);
@@ -404,6 +414,7 @@ export function evaluarAccion(e: EntradaArnes): DecisionArnes {
   const l = e.linea;
   if (!l) return { permitida: false, motivo: e.motivoSinLinea?.trim() || "No se pudo leer el estado de la línea: no sale nada." };
   if (!l.conectada) return { permitida: false, motivo: "La línea no está conectada." };
+  if (l.pausaDesconocida) return { permitida: false, motivo: MOTIVO_PAUSA_DESCONOCIDA };
   if (l.pausadaHasta && new Date(l.pausadaHasta).getTime() > e.ahora.getTime()) return { permitida: false, motivo: "La línea está en pausa por una alarma reciente." };
   if (!e.plantilla?.aprobada) return { permitida: false, motivo: "La plantilla no está aprobada por Meta." };
   if (e.plantilla.calidadBaja) return { permitida: false, motivo: "Meta marcó la plantilla con calidad baja." };

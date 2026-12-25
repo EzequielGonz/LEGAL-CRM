@@ -4,6 +4,7 @@ import { confirmPin } from "@/lib/acceso/confirmar-pin";
 import { esSlugPerfil } from "@/lib/marca";
 import { guardarConfigRecontacto, leerConfigRecontacto, procesarRecontactos } from "@/lib/recontacto/motor";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,8 @@ export async function POST(request: Request) {
   if (!esSlugPerfil(body?.perfil)) return NextResponse.json({ error: "Perfil no válido." }, { status: 400 });
   if (typeof body?.encendido !== "boolean") return NextResponse.json({ error: "Falta encendido." }, { status: 400 });
   if (body.encendido) {
+    const freno = respuestaDiferidoFrenado("encender el recontacto automático");
+    if (freno) return freno;
     const pin = await confirmPin(request, body?.pin, "seguimiento_automatico", { perfil: body.perfil, recontacto_24h: true });
     if (!pin.ok) return NextResponse.json({ error: pin.error }, { status: pin.status });
   }

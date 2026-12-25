@@ -15,11 +15,14 @@ import {
   validarAccion,
   validarNuevoPendiente,
 } from "@/lib/cerebro/pendientes";
+import { validarMemoria, revisarComun } from "@/lib/cerebro/conocimiento";
+import { archivarConocimiento, guardarConocimiento } from "@/lib/cerebro/conocimiento-servidor";
 import { leerPendientes, leerTareasAbiertas } from "@/lib/cerebro/vivo-servidor";
 import { crearTareasOficina } from "@/lib/oficina/servidor";
 import { etapaDe, ETIQUETA_ETAPA } from "@/lib/oficina/reglas";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { taparClavesProfundo } from "@/lib/seguridad/claves";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -68,6 +71,8 @@ export async function PATCH(request: Request) {
   if (!auth.ok) return auth.response;
   const v = validarAccion(await request.json().catch(() => ({})));
   if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
+  const freno = v.valor.accion === "delegar" ? respuestaDiferidoFrenado("delegar en la Oficina") : null;
+  if (freno) return freno;
   const db = createAdminClient();
   const { data: fila, error: errLeer } = await db.from("cerebro_pendientes" as any).select(COLUMNAS_SQL_PENDIENTE).eq("id", v.valor.id).maybeSingle();
   if (errLeer) {
@@ -108,9 +113,10 @@ export async function PATCH(request: Request) {
   let reglaArchivada = false;
   let aviso: string | null = null;
   if (archivar) {
-    const { error: errA } = await db.from("cerebro_conocimiento" as any).update({ archivada_at: new Date().toISOString() }).eq("id", archivar).is("archivada_at", null);
-    if (errA) {
-      console.error("[cerebro/pendientes→archivar regla]", errA.message);
+    // El pendiente ya dice de qué regla se trata: no hace falta volver a separar por negocio.
+    const a = await archivarConocimiento(archivar, "Se deshizo la respuesta del pendiente.", p.rubro_id, true);
+    // 404: ya estaba archivada, que es lo que se buscaba (archivada_at no se pisa).
+    if (!a.ok && a.status !== 404) {
       aviso = "El pendiente se reabrió, pero la regla que dejó la respuesta sigue activa: archivala desde la Memoria.";
     } else reglaArchivada = true;
   }
@@ -138,10 +144,13 @@ export async function PATCH(request: Request) {
   let aprendido = false;
   if (v.valor.accion === "responder" && v.valor.respuesta) {
     const c = conocimientoDeRespuesta(p, v.valor.respuesta);
-    const { data: k, error: errC } = await db.from("cerebro_conocimiento" as any).insert({ ...taparClavesProfundo(c), rubro_id: p.rubro_id, creado_por: "operador" }).select("id").single();
-    if (errC) console.error("[cerebro/pendientes→conocimiento]", errC.message);
-    const kid = (k as { id?: unknown } | null)?.id;
-    if (!errC && typeof kid === "string") {
+    const m = validarMemoria({ motivo: "Respuesta a un pendiente del Cerebro." }, c.tipo, p.rubro_id);
+    // Sin negocio, la respuesta pasaría a los cuatro: solo si no cuenta un caso ni es de un solo negocio.
+    const comun = p.rubro_id ? { ok: true as const } : revisarComun(c);
+    const k = !m.ok ? m : !comun.ok ? comun : await guardarConocimiento(c, m.valor, p.rubro_id);
+    if (!k.ok) aviso = `La respuesta quedó guardada en el pendiente, pero no como regla del Cerebro. ${k.error}`;
+    const kid = k.ok && "item" in k ? k.item.id : null;
+    if (typeof kid === "string") {
       aprendido = true;
       const { data: d3, error: errK } = await db.from("cerebro_pendientes" as any).update({ conocimiento_id: kid }).eq("id", p.id).select(COLUMNAS_SQL_PENDIENTE).maybeSingle();
       if (errK) console.error("[cerebro/pendientes→id de la regla]", errK.message);

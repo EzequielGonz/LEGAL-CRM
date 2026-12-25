@@ -90,7 +90,10 @@ export function ConversationThread({
   initialMessages,
   ficha,
   entroPor = null,
+  canal = null,
 }: {
+  /** Canal del chat (whatsapp, instagram, facebook…); null si no se pudo leer. */
+  canal?: string | null;
   /** 17/11: por dónde entró el chat: «WhatsApp oficial (Meta) · CIVIL» o «WhatsApp por QR (Wasender) · …». */
   entroPor?: string | null;
   conversationId: string;
@@ -110,6 +113,9 @@ export function ConversationThread({
     setAiOn(aiEnabled);
   }, [aiEnabled, initialMessages]);
   const [cambiandoIA, setCambiandoIA] = useState(false);
+  // 25/12: el sondeo también dice quién atiende (el bot puede derivar y apagarse, u otra persona tomar el chat). Una
+  // lectura que salió antes de un cambio hecho acá, o mientras se guarda, no lo pisa.
+  const atencion = useRef({ aiOn: aiEnabled, ocupado: false, cambios: 0 });
   // 4/12: en pantallas de menos de 1280 px la ficha se abre encima del chat con un botón.
   // 25/12: como diálogo del panel (foco adentro y de vuelta al botón, Escape y fondo inerte).
   const [fichaAbierta, setFichaAbierta] = useState(false);
@@ -146,6 +152,15 @@ export function ConversationThread({
   }, []);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  useEffect(() => {
+    atencion.current.aiOn = aiOn;
+    atencion.current.ocupado = cambiandoIA || sending;
+  }, [aiOn, cambiandoIA, sending]);
+  /** Quién atiende según lo que se hizo en esta pantalla. */
+  const fijarAtencion = (valor: boolean) => {
+    atencion.current.cambios++;
+    setAiOn(valor);
+  };
   const [sendError, setSendError] = useState<string | null>(null);
   // Aviso (no error): el mensaje salió pero no quedó en el historial; no hay que reintentar.
   const [sendAviso, setSendAviso] = useState<string | null>(null);
@@ -177,19 +192,30 @@ export function ConversationThread({
   // hasta tener la respuesta: sin eso, un chat pasado a QR quedaba trabado hasta recargar).
   const faltaLeerAtencion = useRef(false);
   const faltaLeerVentana = useRef<string | null>(null);
+  // 25/12: las lecturas van numeradas; una que llega después de otra más nueva se descarta.
+  const lecturas = useRef({ pedidas: 0, aplicada: 0 });
   const [veredicto, setVeredicto] = useState<VeredictoVentana | null>(null);
   const traerNuevos = useCallback(async () => {
     const qs = new URLSearchParams();
     if (lastAtRef.current) qs.set("after", lastAtRef.current);
-    if (faltaLeerAtencion.current) qs.set("bot", "1");
+    qs.set("bot", "1");
+    const cambios = atencion.current.cambios;
+    // Solo una lectura que salió después de quedar la duda la puede resolver.
+    const pedia = faltaLeerAtencion.current;
     const claveVentana = faltaLeerVentana.current;
     if (claveVentana) qs.set("ventana", "1");
+    const numero = ++lecturas.current.pedidas;
     try {
       const res = await fetch(`/api/conversations/${conversationId}/messages?${qs}`, { cache: "no-store" });
       if (!res.ok) return false;
       const data = (await res.json()) as { messages?: ThreadMessage[]; estados?: DeliveryUpdate[]; audios?: AudioUpdate[]; parcial?: boolean; ai_enabled?: boolean; ventana?: { cerrada: boolean; aviso: string | null; porLineaArchivada?: boolean } };
-      if (faltaLeerAtencion.current && typeof data.ai_enabled === "boolean") {
+      if (numero < lecturas.current.aplicada) return false;
+      lecturas.current.aplicada = numero;
+      if (pedia && atencion.current.cambios === cambios && typeof data.ai_enabled === "boolean") {
         faltaLeerAtencion.current = false;
+        setAiOn(data.ai_enabled);
+        router.refresh();
+      } else if (typeof data.ai_enabled === "boolean" && !atencion.current.ocupado && atencion.current.cambios === cambios && atencion.current.aiOn !== data.ai_enabled) {
         setAiOn(data.ai_enabled);
         router.refresh();
       }
@@ -292,7 +318,7 @@ export function ConversationThread({
       setArchivo(null);
       if (fileRef.current) fileRef.current.value = "";
       // El chat pasa a atención humana antes de enviar el mensaje manual.
-      setAiOn(false);
+      fijarAtencion(false);
       if (aiOn) router.refresh();
       await traerNuevos();
       // Después de enviar vienen los «Entregado / Leído»: el sondeo vuelve al ritmo rápido.
@@ -321,15 +347,17 @@ export function ConversationThread({
       const res = await fetch(`/api/conversations/${conversationId}/toggle-ai`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ai_enabled: next }),
+        // El perfil es el del chat: el último usado puede ser otro (otra pestaña, un enlace directo).
+        body: JSON.stringify({ ai_enabled: next, perfil: perfilDeArea(contact.area) }),
       });
       if (!res.ok) {
-        setSendError("No se pudo cambiar el agente. Probá de nuevo.");
+        const data = await res.json().catch(() => ({}));
+        setSendError(data.error ?? "No se pudo cambiar el agente. Probá de nuevo.");
         if (res.status >= 500) await leerEstadoBot();
         return;
       }
       faltaLeerAtencion.current = false;
-      setAiOn(next);
+      fijarAtencion(next);
       router.refresh();
     } catch {
       // Se cortó la conexión: no se sabe si el servidor llegó a cambiarlo. Se lee el estado real del bot.
@@ -517,7 +545,7 @@ export function ConversationThread({
                 onEnviado={(_texto, info) => {
                   // Si salió, el chat ya está tomado. Si se cortó la conexión o el servidor falló después de tomar el
                   // chat, no se sabe: se lee el estado real del bot (10/12, revisión) y se trae lo real del chat.
-                  if (!info?.incierto) setAiOn(false);
+                  if (!info?.incierto) fijarAtencion(false);
                   else faltaLeerAtencion.current = true;
                   void traerNuevos();
                   router.refresh();
@@ -546,13 +574,16 @@ export function ConversationThread({
               aria-label="Mensaje"
               className={`cc-campo ${ventana.cerrada ? "cc-campo--cerrado" : ""} min-w-0 grow basis-40 px-3 py-2 text-base`}
             />
+            {/* 25/12: Instagram y Facebook solo admiten texto desde el panel: el botón no se ofrece. */}
+            {!canal || canal === "whatsapp" ? (
             <label className="cc-adjuntar pm-boton pm-boton--icono" title="Adjuntar foto, video o PDF">
               <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
                 <path d="m20.5 11.5-8.1 8.1a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8" />
               </svg>
               <span className="sr-only">Adjuntar foto, video o PDF</span>
-              <input ref={fileRef} type="file" disabled={sending || ventana.cerrada} accept="image/jpeg,image/png,image/webp,video/mp4,video/3gpp,video/quicktime,application/pdf,.pdf" className="sr-only" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />
+              <input ref={fileRef} type="file" disabled={sending || ventana.cerrada} accept={porLineaOficial ? "image/jpeg,image/png,video/mp4,video/3gpp,application/pdf,.pdf" : "image/jpeg,image/png,image/webp,video/mp4,video/3gpp,video/quicktime,application/pdf,.pdf"} className="sr-only" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />
             </label>
+            ) : null}
             <Boton variante={ventana.aviso ? "secundario" : "primario"} onClick={handleSend} deshabilitado={cambiandoIA || ventana.cerrada || (!draft.trim() && !archivo)} cargando={sending}>
               {sending ? "Enviando…" : "Enviar"}
             </Boton>

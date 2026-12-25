@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { confirmPin } from "@/lib/acceso/confirmar-pin";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +37,10 @@ export async function POST(request: Request) {
   const rubroId = body?.rubro_id;
   if (!rubroValido(rubroId)) return NextResponse.json({ error: "Perfil no válido." }, { status: 400 });
   if (typeof body?.enabled !== "boolean") return NextResponse.json({ error: "Indicá si se habilita o no." }, { status: 400 });
+  if (body.enabled) {
+    const freno = respuestaDiferidoFrenado("habilitar la atención de 24 horas");
+    if (freno) return freno;
+  }
   const pin = await confirmPin(request, body?.pin, "atencion_entrante_24h", { perfil: rubroId, activo: body.enabled });
   if (!pin.ok) return NextResponse.json({ error: pin.error }, { status: pin.status });
   const supabase = createAdminClient();

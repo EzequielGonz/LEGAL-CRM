@@ -26,6 +26,7 @@ test("filtros: por perfil no mezcla rubros y por urgencia agrupa", () => {
   const soloMk = filtrarFilas(filas, { slug: "marketing", nivel: "todos" });
   assert.ok(soloMk.length > 0 && soloMk.every((f) => f.slug === "marketing"));
   const urg = filtrarFilas(filas, { slug: "todos", nivel: "urgente" });
+  assert.ok(urg.length > 0 && urg.length < filas.length, "hay urgentes, y las que no lo son quedan afuera");
   assert.ok(urg.every((f) => nivelDeUrgencia(f.urgencia) === "urgente"));
   assert.equal(filtrarFilas(filas, { slug: "todos", nivel: "todos" }, new Set([filas[0].clave])).length, filas.length - 1);
   assert.equal(claveDeFila(filas[0]), "esperan");

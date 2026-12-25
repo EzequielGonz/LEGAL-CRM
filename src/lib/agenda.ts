@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Area } from "@/lib/supabase/database.types";
 import { exigir } from "@/lib/base/resultado";
+import { sePisan } from "@/lib/agenda-vista";
 
 export interface Slot {
   starts_at: string;
@@ -59,6 +60,9 @@ export interface ReglaTurnos {
   slot_duration_minutes: number;
 }
 
+/** Las citas de IA (Fase 2) y los llamados a captados (sin día elegido, con una hora de relleno) no ocupan un turno. Pura. */
+export const ocupaTurno = (kind: string | null | undefined): boolean => kind !== "ia" && kind !== "llamada";
+
 /**
  * Arma los turnos libres en hora argentina (27/11, auditoría): el servidor
  * corre en UTC y antes «9 a 13» salía 06 a 10 de Argentina y el día de la
@@ -91,9 +95,8 @@ export function calcularTurnos({
     porDia.set(regla.weekday, arr);
   }
 
-  // Las citas de IA (Fase 2) no consumen turnos humanos.
   const ocupadas = citas
-    .filter((a) => a.kind !== "ia")
+    .filter((a) => ocupaTurno(a.kind))
     .map((a) => [Date.parse(a.starts_at), Date.parse(a.ends_at)] as const);
   const bloqueadas = bloqueos.map((b) => [Date.parse(b.starts_at), Date.parse(b.ends_at)] as const);
 
@@ -128,6 +131,23 @@ export function calcularTurnos({
   }
 
   return slots;
+}
+
+/**
+ * ¿El equipo ya tiene otra cita en ese horario? (25/12: la misma cuenta al crear y al mover). Las de Fase 2 con la IA y
+ * las llamadas a captados no ocupan un turno. Si no se pudo leer, lanza: no se agenda encima sin saberlo.
+ */
+export async function hayOtraCita(area: Area, horario: { starts_at: string; ends_at: string }, excepto?: string): Promise<boolean> {
+  let q = createAdminClient()
+    .from("appointments")
+    .select("id, starts_at, ends_at, kind")
+    .eq("area", area)
+    .not("status", "in", "(cancelada,ausente)")
+    .lt("starts_at", horario.ends_at)
+    .gt("ends_at", horario.starts_at);
+  if (excepto) q = q.neq("id", excepto);
+  const otras = exigir(await q, "agenda: superposición") as { starts_at: string; ends_at: string; kind: string | null }[] | null;
+  return (otras ?? []).some((o) => ocupaTurno(o.kind) && sePisan(o, horario));
 }
 
 export async function createAppointment({

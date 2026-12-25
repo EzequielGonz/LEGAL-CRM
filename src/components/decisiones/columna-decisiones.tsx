@@ -17,9 +17,9 @@ export async function ColumnaDecisiones({ slug }: { slug: SlugDecision | null })
   } catch {
     codigoAnterior = false;
   }
-  const r = await columnaDecisiones(slug, { codigoAnterior }).catch(() => ({ disponible: false, tarjetas: [] }));
+  const r = await columnaDecisiones(slug, { codigoAnterior }).catch(() => ({ disponible: false, tarjetas: [], decididas: [] }));
   if (!r.disponible) return null;
-  return <ListaDecisiones tarjetas={r.tarjetas} vista={slug} />;
+  return <ListaDecisiones tarjetas={r.tarjetas} decididas={r.decididas} vista={slug} />;
 }
 
 /**

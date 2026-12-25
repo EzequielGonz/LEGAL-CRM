@@ -1,13 +1,15 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { findOrCreateConversation } from "@/lib/contacts";
+import { exigir } from "@/lib/base/resultado";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { contactBlockReason } from "@/lib/detention";
 import { loadContactCalendar } from "@/lib/contacto/calendario";
-import { frenaPorTope, TEXTO_TOPE } from "@/lib/contacto/tope";
+import { automaticosSinRespuesta, TEXTO_TOPE, topeAlcanzado } from "@/lib/contacto/tope";
 import { getSendWindow } from "@/lib/horario";
 import { GENERAL_SCHEDULE } from "@/lib/plantillas/catalogo";
 import type { CalendarException } from "@/lib/contacto/reglas";
 import { insertMessageRow } from "@/lib/messaging";
+import { reaplicarEstadosGuardados } from "@/lib/delivery-status";
 import { sendWhatsAppTemplate } from "@/lib/whatsapp/client";
 import type { Area } from "@/lib/supabase/database.types";
 
@@ -103,6 +105,54 @@ async function leerYaEscritos(s: ReturnType<typeof createAdminClient>, contactos
   }
 }
 
+export interface CandidatoFormulario {
+  id: string;
+  area: Area;
+  full_name: string | null;
+  phone: string;
+  created_at: string;
+}
+
+/** Cuántos formularios se leen por vuelta y tope de seguridad por latido (25/12). */
+export const PAGINA_FORMULARIOS = 30;
+export const TOPE_FORMULARIOS = 600;
+/** Con muchos formularios frenados (detenidos, en el tope) no se lleva el latido entero: sigue en el próximo. */
+const MAX_MS_FORMULARIOS = 15_000;
+
+/**
+ * Formularios de la ventana, del más viejo al más nuevo, sin los que ya tienen mensaje (25/12). Lee de a páginas y sigue
+ * mientras quien la usa pida más: antes se leían solo los 30 más viejos, aunque a todos ya se les hubiera escrito, y los
+ * nuevos esperaban hasta que esos salieran de la ventana. `ya` null = no se pudo saber de una vez (se cuenta de a uno).
+ */
+export async function* formulariosSinMensaje(
+  s: ReturnType<typeof createAdminClient>,
+  ahora: Date,
+  leerYa: (ids: string[]) => Promise<Set<string> | null> = (ids) => leerYaEscritos(s, ids)
+): AsyncGenerator<{ c: CandidatoFormulario; ya: false | null }> {
+  const desde = new Date(ahora.getTime() - VENTANA_MS).toISOString();
+  const hasta = new Date(ahora.getTime() - ESPERA_MS).toISOString();
+  for (let inicio = 0; inicio < TOPE_FORMULARIOS; inicio += PAGINA_FORMULARIOS) {
+    const pagina = (exigir(
+      await s
+        .from("contacts")
+        .select("id, area, full_name, phone, created_at")
+        .eq("source", "landing")
+        .gte("created_at", desde)
+        .lte("created_at", hasta)
+        .not("phone", "is", null)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(inicio, inicio + PAGINA_FORMULARIOS - 1),
+      "leer los formularios de las landings"
+    ) ?? []) as CandidatoFormulario[];
+    const lista = pagina.filter((c) => tocaContactar(c.created_at, ahora) && !!PLANTILLA_FORMULARIO[c.area]);
+    // 11/12 noche (C9): una sola lectura por página; si no alcanza para saber, se cuenta de a uno como antes.
+    const ya = await leerYa(lista.map((c) => c.id));
+    for (const c of lista) if (!ya?.has(c.id)) yield { c, ya: ya ? false : null };
+    if (pagina.length < PAGINA_FORMULARIOS) return;
+  }
+}
+
 export async function contactarFormulariosDeLanding(ahora = new Date(), limite = 5): Promise<{ enviados: number; pendientes: string[] }> {
   const s = createAdminClient();
   const pausa = await getAutomationPause();
@@ -112,33 +162,18 @@ export async function contactarFormulariosDeLanding(ahora = new Date(), limite =
   if (calendario.error) return { enviados: 0, pendientes: [`Formularios: ${calendario.error}. No se envía por las dudas.`] };
   if (!franjaDelPrimerMensaje(ahora, calendario.calendar.exceptions).withinWindow) return { enviados: 0, pendientes: [] };
 
-  const desde = new Date(ahora.getTime() - VENTANA_MS).toISOString();
-  const hasta = new Date(ahora.getTime() - ESPERA_MS).toISOString();
-  const { data: candidatos } = await s
-    .from("contacts")
-    .select("id, area, full_name, phone, created_at")
-    .eq("source", "landing")
-    .gte("created_at", desde)
-    .lte("created_at", hasta)
-    .not("phone", "is", null)
-    .order("created_at", { ascending: true })
-    .limit(30);
-
   let enviados = 0;
   const pendientes: string[] = [];
-  const lista = ((candidatos ?? []) as { id: string; area: Area; full_name: string | null; phone: string; created_at: string }[]).filter(
-    (c) => tocaContactar(c.created_at, ahora) && !!PLANTILLA_FORMULARIO[c.area]
-  );
-  // 11/12 noche (C9): una sola lectura para todos; si no alcanza para saber, se cuenta de a uno como antes.
-  const yaEscritos = await leerYaEscritos(s, lista.map((c) => c.id));
-  for (const c of lista) {
-    if (enviados >= limite) break;
+  const plantillas = new Map<string, { name: string; language: string } | null>();
+  const empezo = Date.now();
+  for await (const { c, ya } of formulariosSinMensaje(s, ahora)) {
+    if (enviados >= limite || Date.now() - empezo > MAX_MS_FORMULARIOS) break;
     const plantilla = PLANTILLA_FORMULARIO[c.area];
     if (!plantilla) continue;
 
     // ¿Ya le escribimos (con esta plantilla o la persona ya habló por WhatsApp)?
-    const { count: yaEscrito, error: errorCuenta } = yaEscritos
-      ? { count: yaEscritos.has(c.id) ? 1 : 0, error: null }
+    const { count: yaEscrito, error: errorCuenta } = ya === false
+      ? { count: 0, error: null }
       : await s
           .from("messages")
           .select("id, conversations!inner(contact_id, channels!inner(type))", { count: "exact", head: true })
@@ -149,18 +184,28 @@ export async function contactarFormulariosDeLanding(ahora = new Date(), limite =
       if (errorCuenta) pendientes.push(`No se pudo comprobar si ya se le escribió a un formulario de ${c.area}: no se envía por las dudas`);
       continue;
     }
-    if (await contactBlockReason(c.id)) continue;
-    // 11/12 (C4): el mismo tope por persona que campañas y seguimientos (si no se puede leer, frena).
-    if (await frenaPorTope(c.id, s)) {
-      pendientes.push(`Formulario de ${c.area} sin primer mensaje: ${TEXTO_TOPE}`);
-      continue;
+    // 25/12: la plantilla se busca una vez por latido y antes que lo demás: sin aprobar, no se lee nada de cada persona.
+    if (!plantillas.has(plantilla)) {
+      const { data } = await s.from("whatsapp_templates").select("name, language").eq("name", plantilla).eq("status", "APPROVED").is("missing_since", null).limit(1).maybeSingle();
+      plantillas.set(plantilla, data);
     }
-
-    const { data: tpl } = await s.from("whatsapp_templates").select("name, language").eq("name", plantilla).eq("status", "APPROVED").is("missing_since", null).limit(1).maybeSingle();
+    const tpl = plantillas.get(plantilla);
     if (!tpl) {
       pendientes.push(`${plantilla} todavía no está aprobada en Meta`);
       continue;
     }
+    if (await contactBlockReason(c.id)) continue;
+    // 11/12 (C4): el mismo tope por persona que campañas y seguimientos (si no se puede leer, frena).
+    const automaticos = await automaticosSinRespuesta(c.id, s);
+    if (automaticos === null) {
+      pendientes.push(`No se pudo comprobar el tope de un formulario de ${c.area}: no se envía por las dudas`);
+      continue;
+    }
+    if (topeAlcanzado(automaticos)) {
+      pendientes.push(`Formulario de ${c.area} sin primer mensaje: ${TEXTO_TOPE}`);
+      continue;
+    }
+
     const [{ data: canal }, { data: linea }] = await Promise.all([
       s.from("channels").select("id").eq("area", c.area).eq("type", "whatsapp").limit(1).maybeSingle(),
       s.from("profile_lines").select("id, credential_key").eq("area", c.area).eq("active", true).order("created_at").limit(1).maybeSingle(),
@@ -196,6 +241,8 @@ export async function contactarFormulariosDeLanding(ahora = new Date(), limite =
         .update({ external_message_id: r?.messages?.[0]?.id ?? null, delivery_status: "enviado", delivery_status_at: ahoraIso, metadata: { formulario_primer_mensaje: "enviado" } })
         .eq("id", reservaId);
       if (errorCierre) console.error("[formularios] El mensaje salió pero no se pudo completar su registro:", errorCierre.message);
+      // 25/12: el aviso de entrega pudo llegar antes de completar la fila. Nunca lanza ni envía.
+      else await reaplicarEstadosGuardados(r?.messages?.[0]?.id, s);
       await s.from("conversations").update({ last_message_at: ahoraIso, ...(linea ? { line_id: (linea as any).id } : {}) } as any).eq("id", conv.id);
       enviados++;
     } catch (err: any) {

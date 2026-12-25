@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { confirmPin } from "@/lib/acceso/confirmar-pin";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { urlSubidaSaliente } from "@/lib/adjuntos/salientes";
+import { TEXTO_FORMATO_META, admitidoPorMeta, urlSubidaSaliente } from "@/lib/adjuntos/salientes";
 import { aprobarPresupuesto, cargarYEnviarPresupuesto, crearPresupuestoManual, PresupuestoError, reprogramarPresupuesto, urlSubidaPresupuesto } from "@/lib/marketing/presupuestos";
 import { mensajeVisible } from "@/lib/error-publico";
 import { exigir } from "@/lib/base/resultado";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -41,7 +42,13 @@ export async function POST(request: Request) {
       return NextResponse.json(await urlSubidaPresupuesto(budgetId, String(body?.nombre ?? "presupuesto.pdf")));
     }
     if (body.accion === "subida_extra") {
+      // El presupuesto sale siempre por la línea oficial.
+      if (!admitidoPorMeta(String(body?.nombre ?? ""))) return NextResponse.json({ error: TEXTO_FORMATO_META }, { status: 400 });
       return NextResponse.json(await urlSubidaSaliente(`presupuesto-${budgetId}`, String(body?.nombre ?? "")));
+    }
+    if (body.accion === "enviar" || body.accion === "programacion") {
+      const freno = respuestaDiferidoFrenado("enviar o programar el presupuesto");
+      if (freno) return freno;
     }
     if (body.accion === "enviar") {
       const pin = await confirmPin(request, body?.pin, "presupuesto" as any, { budgetId });
@@ -77,7 +84,7 @@ export async function POST(request: Request) {
         await s.from("marketing_budgets").update({ estado, respuesta_at: new Date().toISOString(), resultado_detalle: typeof body?.detalle === "string" ? body.detalle.slice(0, 1000) : null, updated_at: new Date().toISOString() }).eq("id", budgetId).select("contact_id").maybeSingle(),
         "registrar el resultado del presupuesto"
       );
-      if (b && estado === "aprobado") await aprobarPresupuesto({ contactId: (b as any).contact_id, evidencia: "Aprobado (registrado a mano en el panel)" });
+      if (b && estado === "aprobado") await aprobarPresupuesto({ contactId: (b as any).contact_id, budgetId, evidencia: "Aprobado (registrado a mano en el panel)" });
       return NextResponse.json({ ok: true });
     }
     return NextResponse.json({ error: "Acción desconocida." }, { status: 400 });

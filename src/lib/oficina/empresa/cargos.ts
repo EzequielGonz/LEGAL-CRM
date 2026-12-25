@@ -48,7 +48,7 @@ export const SALAS: readonly Sala[] = [
   { id: "diseno", lugar: "edificio", piso: 3, nombre: "Diseño y preferencias", bajada: "Que todo se vea premium y respete lo que le gusta al dueño." },
   { id: "redes", lugar: "edificio", piso: 4, nombre: "Redes y fotos", bajada: "Contenido de cada marca con gancho, guion, fotos y voz rioplatense." },
   { id: "viralidad", lugar: "edificio", piso: 5, nombre: "Departamento de Redes y viralidad", bajada: "Prueba todo para hacer virales a las marcas (VITA primero): tendencias, ganchos, reels y experimentos medidos con Metricool." },
-  { id: "bots", lugar: "edificio", piso: 6, nombre: "Departamento de Bots", bajada: "Entrenamiento y abordaje de los bots por rubro: primer mensaje, preguntas, cierre y derivación; versiones que salen solo si ganan." },
+  { id: "bots", lugar: "edificio", piso: 6, nombre: "Departamento de Bots", bajada: "Entrenamiento y abordaje de los bots por rubro: primer mensaje, preguntas, cierre y derivación; versiones que se proponen solo si ganan." },
   { id: "campanas", lugar: "edificio", piso: 7, nombre: "Campañas y plantillas", bajada: "Campañas con bases, plantillas aprobadas por Meta y grupo de control." },
   { id: "captacion", lugar: "edificio", piso: 8, nombre: "Captación, cierre y recontacto", bajada: "Atraer, convertir en cliente y volver a contactar a quien quedó a mitad de camino." },
   { id: "rubro-autos", lugar: "edificio", piso: 9, nombre: "Gerencia Automotores Kocos", bajada: "Captación y ventas de 0 km." },
@@ -255,8 +255,8 @@ const DEPARTAMENTO_VIRALIDAD: Cargo[] = [
 
 /**
  * Departamento de Bots (12/12, dueño: «ARMAR UN DEPARTAMENTO ESPECIFICO PARA EL ENTRENAMIENTO Y ABORDAJE DE LOS
- * BOTS»). Propone versiones candidatas que la mano del bot (src/lib/cerebro/manos/bot-servidor.ts) activa solo
- * si ganan la evaluación (arnés: `ganoEvaluacion`). La pantalla y el motor del laboratorio son de otro equipo.
+ * BOTS»). Propone versiones candidatas que la mano del bot (src/lib/cerebro/manos/bot-servidor.ts) deja en la
+ * columna del dueño si ganan la evaluación (arnés: `ganoEvaluacion`); nunca las activa sola. La pantalla y el motor del laboratorio son de otro equipo.
  */
 const DEPARTAMENTO_BOTS: Cargo[] = [
   E("bots", "auditor-bots", "Auditor de bots", "presidente-comite", "panel", "decide", "control-calidad", "Audita cada versión candidata: que no prometa resultados, derive bien y respete el rubro."),

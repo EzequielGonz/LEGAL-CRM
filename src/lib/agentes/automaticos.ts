@@ -104,6 +104,33 @@ export function esRespuestaAutomatica(texto: string | null | undefined): boolean
   return opciones.length >= 3;
 }
 
+/**
+ * 25/12: para cuando el propio modelo decidió callar, como le pide su guía ante un contestador. Hace falta un saludo que
+ * solo diría un negocio y una segunda señal, y que nadie hable de sí: «me chocaron el sábado a las 22 hs» o «vi su aviso
+ * en www…, ¿qué horarios tienen?» son personas. Ante la duda, no: lo ve una persona.
+ */
+const SALUDO_DE_NEGOCIO: RegExp[] = [
+  /\bgracias por (?:comunicarte|comunicarse|contactarte|contactarse|contactarnos|escribirnos|elegirnos|escribir a|tu mensaje|su mensaje|tu consulta|su consulta|tu contacto|su contacto)\b/,
+  /\bbienvenid[oa]s? al?\b/,
+  /\b(?:te|le|les|los) (?:respond|contest|atend|contactar)(?:emos|eremos|aremos)\b/,
+  /\b(?:como|en que) (?:te |le |los |las )?(?:podemos|podriamos) ayudar/,
+  /\b(?:dejanos|dejenos|indicanos|indiquenos|envianos|envienos|contanos|cuentenos) (?:tu|tus|su|sus|que|en que|como)\b/,
+];
+const ACOMPANA_AL_SALUDO: RegExp[] = [
+  /\bhorarios?\b|\b(?:lunes|martes|sabados?)\b[^]{0,60}\b\d{1,2}(?:[:.]\d{2})? ?(?:hs?|a)\b/,
+  /\b(?:en breve|a la brevedad|lo antes posible|enseguida|pronto)\b/,
+  /\b(?:vacaciones|receso|feriado|cerrados?)\b/,
+  /https?:\/\/|\bwww\.|\bcatalogo\b/,
+];
+const HABLA_DE_SI = /\b(?:yo|me|mi|mis|necesito|quiero|quisiera|queria|tengo|tenia|tuve|soy|estoy|estaba|busco|buscaba|puedo|podria|consulto|trabajo|trabajaba|vivo|compre|recibi|vi)\b/;
+
+export function pareceContestador(texto: string | null | undefined): boolean {
+  if (esRespuestaAutomatica(texto)) return true;
+  const t = normalizar(texto ?? "");
+  const saludos = SALUDO_DE_NEGOCIO.filter((re) => re.test(t)).length;
+  return saludos > 0 && !HABLA_DE_SI.test(t) && saludos + ACOMPANA_AL_SALUDO.filter((re) => re.test(t)).length >= 2;
+}
+
 export interface MensajeHistorial {
   direction: string;
   sender_type?: string | null;
@@ -120,6 +147,9 @@ export const TEXTO_SIN_RESPUESTA: Record<MotivoSinRespuesta, string> = {
   respuesta_automatica: "Respuesta automática de otro negocio: el bot no responde ni usa herramientas (regla 24/10).",
   bucle_automatico: "Bucle con un contestador automático: se cortó la conversación del bot (regla 24/10).",
 };
+
+/** 25/12: el modelo dejó la respuesta vacía ante lo que parece un contestador. Es lo que corresponde: no es una falla. */
+export const TEXTO_SILENCIO_ANTE_CONTESTADOR = "Parece un contestador automático: el bot leyó el mensaje y no respondió (regla 24/10).";
 
 /**
  * Decide si el bot NO debe responder porque del otro lado hay un contestador.

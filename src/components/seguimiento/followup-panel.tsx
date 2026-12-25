@@ -177,7 +177,7 @@ export async function FollowupPanel({ rubroId }: { rubroId: string }) {
           filas={o.agotadas.map((a: any) => (
             <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <Who name={a.contacts?.full_name} phone={a.contacts?.phone} contactId={a.contact_id} />
-              <span className="text-xs text-slate-700">{a.repesca_base_id ? "Ya está en una base" : "Sin base todavía"}</span>
+              <span className="text-xs text-slate-700">{a.armando ? "Su base se está armando" : a.repesca_base_id ? "Ya está en una base" : "Sin base todavía"}</span>
             </li>
           ))}
         />

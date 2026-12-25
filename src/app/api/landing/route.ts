@@ -2,9 +2,11 @@ import { NextResponse } from "next/server";
 import { findOrCreateContact, findOrCreateConversation } from "@/lib/contacts";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { originHash } from "@/lib/acceso/pin";
+import { dejarFormularioALaVista } from "@/lib/landing-existente";
 import { normalizarLead, origenPermitido, planFormulario } from "@/lib/landing-lead";
 import { ensureOpportunity, logOpportunityEvent } from "@/lib/opportunities";
 import { normalizePhoneAR } from "@/lib/phone";
+import { motivoDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +38,8 @@ export async function POST(request: Request) {
   const perfilParam = new URL(request.url).searchParams.get("perfil");
   const lead = normalizarLead(body as Record<string, unknown> | null, perfilParam);
   if ("error" in lead) return json({ error: lead.error }, 400);
+  const motivo = motivoDiferidoFrenado("registrar la consulta");
+  if (motivo) return json({ error: motivo }, 409);
   const { area, nombre: full_name, email, pagina } = lead;
   // 21/10: el teléfono queda en el formato de WhatsApp (549…), así la respuesta
   // por WhatsApp cae en la misma ficha y el primer mensaje a los 5 min sale bien.
@@ -75,16 +79,18 @@ export async function POST(request: Request) {
 
   // 11/12 (auditoría B, C3): el teléfono no se verifica. Si la persona ya existía, el formulario no
   // escribe en sus notas ni le mete un mensaje en el chat: deja un evento aparte en su oportunidad.
+  // 25/12: además queda un recordatorio en «Hoy» y un aviso al equipo. Si no quedó nada a la vista, no se dice que salió bien.
   const plan = planFormulario({ contactoNuevo: created, consulta: lead.consulta, pagina, llegada: lead.llegada });
 
   if (plan.evento) {
     try {
       const opp = await ensureOpportunity({ contactId: contact.id, actor: "sistema" });
-      await logOpportunityEvent({ opportunityId: opp.id, actor: "sistema", dimension: "contacto", reason: plan.evento.reason, detail: plan.evento.detail });
+      const guardada = await logOpportunityEvent({ opportunityId: opp.id, actor: "sistema", dimension: "contacto", reason: plan.evento.reason, detail: plan.evento.detail });
+      if (guardada && (await dejarFormularioALaVista({ contactId: contact.id, oportunidad: opp.row, area }))) return json({ ok: true });
     } catch (err) {
       console.error("[landing] No se pudo registrar el formulario de un contacto existente:", (err as Error)?.message ?? err);
     }
-    return json({ ok: true });
+    return json({ error: "No pudimos recibir tu consulta. Probá de nuevo en unos minutos." }, 503);
   }
 
   if (plan.notas) {

@@ -1,3 +1,5 @@
+import { huellaDelCodigo } from "./src/lib/conocimiento/huella-codigo.mjs";
+
 // 13/11 · Política de contenido del navegador. Limita de dónde puede cargar
 // cosas una página del panel: si algún texto ajeno (un mensaje de un contacto,
 // una base, una página analizada) llegara a colarse como código, no puede
@@ -28,6 +30,8 @@ const CSP = [
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // 25/12: con qué código se compiló, para saber si el mapa del código quedó viejo.
+  env: { CRM_HUELLA_CODIGO: huellaDelCodigo(process.cwd()) ?? "" },
   // 22/11: Jarvis consulta la memoria del cerebro (cerebro/**/*.md) desde estas rutas.
   outputFileTracingIncludes: {
     // 11/12 (orden 22): todas las piezas toman su contexto del núcleo común del Cerebro, que lee

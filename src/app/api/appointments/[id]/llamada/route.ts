@@ -4,6 +4,7 @@ import { esUuid } from "@/lib/rutas/comprobar";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { cambiarLlamada } from "@/lib/citas/llamada";
 import { cuandoTexto, type DiaHabil, type Franja } from "@/lib/citas/llamada-reglas";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,8 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("cambiar la llamada");
+  if (freno) return freno;
   if (!esUuid(params.id)) return NextResponse.json({ error: "Cita no válida." }, { status: 400 });
   const body = await request.json().catch(() => ({}));
   const dia = Number(body?.dia);

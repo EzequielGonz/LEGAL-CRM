@@ -9,6 +9,8 @@ import { isContactAllowed } from "@/lib/contacto/reglas";
 import { politicaPorOrigen, type OrigenTarea } from "@/lib/contacto/origen";
 import { salidaDeConversacion } from "@/lib/wasender/proveedor";
 import { enviarPorWasender, LineaWasenderNoDisponible } from "@/lib/wasender/envio";
+import { exigirSalida, frenarSalida } from "@/lib/entorno/salidas";
+import { reaplicarEstadosGuardados } from "@/lib/delivery-status";
 import { frenaPorTope, ORIGENES_CON_TOPE } from "@/lib/contacto/tope";
 
 /**
@@ -68,6 +70,8 @@ export class AutomaticSendBlockedError extends Error {
         ? `Contacto detenido: no se envió${detail ? ` (${detail})` : ""}.`
         : reason === "tope_por_contacto"
         ? "La persona ya recibió 3 mensajes automáticos sin contestar: no se envió."
+        : reason === "entorno_de_prueba"
+        ? detail ?? "No salió: este entorno es de prueba."
         : reason === "acuse_no_autorizado"
         ? "El acuse final no tiene un permiso vigente: no se envió."
         : `Salida automática bloqueada (${reason})${detail ? `: ${detail}` : ""}.`
@@ -96,6 +100,10 @@ export async function insertMessageRow(
     const { origin: _omit, ...rest } = row;
     res = await run(rest);
   }
+  // 25/12: el aviso de entrega pudo llegar antes que esta fila (23505: ya estaba guardada). Vale para todo envío que
+  // se registra acá. Nunca lanza ni envía. El id provisorio de Wasender no tiene avisos: se repasan al emparejar el eco.
+  const id = row.direction === "saliente" ? row.external_message_id : null;
+  if (typeof id === "string" && id && !id.startsWith("wasender:") && (!res.error || res.error.code === "23505")) await reaplicarEstadosGuardados(id, supabase);
   return res;
 }
 
@@ -144,6 +152,13 @@ export async function sendOutboundMessage({
   origin?: OrigenTarea;
   clock?: () => Date;
 }) {
+  // 25/12: fuera de producción no sale. Va primero, antes de tomar el chat o gastar un permiso: la base es la misma
+  // que usa producción y el bot quedaría pausado por un mensaje que nunca salió.
+  if (senderType === "admin") exigirSalida("whatsapp", conversationId);
+  else {
+    const freno = frenarSalida("whatsapp", conversationId);
+    if (freno) throw new AutomaticSendBlockedError("entorno_de_prueba", freno.mensaje);
+  }
   const supabase = createAdminClient();
   const origen: OrigenTarea = origin ?? (senderType === "admin" ? "atencion_humana" : "respuesta_entrante");
   if (senderType === "admin" && origen !== "atencion_humana") {

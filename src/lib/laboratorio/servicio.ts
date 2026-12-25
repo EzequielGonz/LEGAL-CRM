@@ -867,7 +867,7 @@ export async function correrBateria(rubro: Rubro, version: unknown, actor: strin
 
 /**
  * Aplica la versión de una corrida SOLO si ganó la batería contra la activa (regla del Cerebro). Queda en
- * `bot_lab_aplicaciones` (con lo de antes) y se puede volver atrás. El Cerebro usa `aplicarVersionAPerfil`.
+ * `bot_lab_aplicaciones` (con lo de antes) y se puede volver atrás. El Cerebro no aplica versiones: solo las propone (25/12, orden 32).
  */
 export async function aplicarSiGana(rubro: Rubro, simulacionId: string, actor: string) {
   const { data, error } = await createAdminClient().from("bot_lab_simulaciones" as any).select("id, creada_at, estado, pedido, resultado").eq("id", simulacionId).maybeSingle();

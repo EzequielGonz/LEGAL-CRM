@@ -38,11 +38,13 @@ import {
   type DatosVenta,
   type EtapaVenta,
 } from "./venta";
+import { exigirSalida } from "@/lib/entorno/salidas";
 
 export const BUCKET_PRESUPUESTOS = "presupuestos";
 
 /** Documento por enlace (solo dentro de la ventana de 24 h). Meta lo descarga del enlace firmado. */
 async function sendWhatsAppDocument(to: string, link: string, filename: string, caption: string, credentialKey: string | null) {
+  exigirSalida("whatsapp", to);
   const { phoneNumberId, accessToken } = whatsappCredentials("marketing", credentialKey);
   const res = await fetch(`https://graph.facebook.com/v21.0/${phoneNumberId}/messages`, {
     method: "POST",
@@ -185,20 +187,27 @@ export async function pedirPresupuesto(input: {
   return { id: (data as any).id as string, nuevo: true };
 }
 
-/** Presupuesto aprobado en la conversación → cerrado. */
-export async function aprobarPresupuesto(input: { contactId: string; evidencia: string }) {
+/**
+ * Cuál aprobó si no se sabe: el que recibió antes que uno sin mandar; entre iguales, el más nuevo (25/12). Si repite que
+ * aprueba y lo que queda sin mandar ya estaba pedido cuando aprobó el otro, no es una aprobación nueva: null. Pura.
+ */
+export function presupuestoQueAprobo<T extends { estado: string; pedido_at: string | null; respuesta_at?: string | null }>(presupuestos: T[]): T | null {
+  const orden = ["enviado", "listo", "pedido"];
+  const ultimaAprobacion = presupuestos.filter((p) => p.estado === "aprobado").map((p) => p.respuesta_at ?? "").sort().at(-1) ?? "";
+  const abiertos = presupuestos.filter((p) => orden.includes(p.estado) && (p.estado === "enviado" || Date.parse(p.pedido_at ?? "") > (Date.parse(ultimaAprobacion) || -Infinity) || !ultimaAprobacion));
+  return abiertos.sort((a, b) => orden.indexOf(a.estado) - orden.indexOf(b.estado) || String(b.pedido_at ?? "").localeCompare(String(a.pedido_at ?? "")))[0] ?? null;
+}
+
+/**
+ * Presupuesto aprobado → cerrado. Con `budgetId` (registrado a mano en el panel) no se toca ningún otro de la persona;
+ * sin él (aprobó en la conversación) se busca cuál fue.
+ */
+export async function aprobarPresupuesto(input: { contactId: string; evidencia: string; budgetId?: string }) {
   const s = createAdminClient();
-  const b = exigir(
-    await s
-      .from("marketing_budgets")
-      .select("id")
-      .eq("contact_id", input.contactId)
-      .in("estado", ["enviado", "listo", "pedido"])
-      .order("pedido_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-    "buscar el presupuesto a aprobar"
-  );
+  const presupuestos = input.budgetId
+    ? []
+    : exigir(await s.from("marketing_budgets").select("id, estado, pedido_at, respuesta_at").eq("contact_id", input.contactId).in("estado", ["enviado", "listo", "pedido", "aprobado"]), "buscar el presupuesto a aprobar") ?? [];
+  const b = input.budgetId ? null : presupuestoQueAprobo(presupuestos as { id: string; estado: string; pedido_at: string | null; respuesta_at: string | null }[]);
   if (b) {
     exigir(
       await s.from("marketing_budgets").update({ estado: "aprobado", respuesta_at: ahora(), resultado_detalle: input.evidencia.slice(0, 1000), updated_at: ahora() }).eq("id", (b as any).id),

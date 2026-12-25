@@ -9,6 +9,7 @@ import { conOlvido } from "@/lib/cifras/servidor";
 import { taparClaves } from "@/lib/seguridad/claves";
 import { cambiarAtencionDelChat } from "@/lib/atencion/chat";
 import { anotar } from "@/lib/base/resultado";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 // 13/11: «Devolver al bot» puede incluir una respuesta del bot en el mismo pedido.
@@ -41,6 +42,10 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
   if (!auth.ok) return auth.response;
   const body = await request.json().catch(() => ({}));
   const accion = body?.accion as string;
+  if (accion === "captar" || (accion === "atencion" && body?.estado === "ia")) {
+    const freno = respuestaDiferidoFrenado("captar o devolver el chat al bot");
+    if (freno) return freno;
+  }
   // 12/12: una clave pegada en una nota no se guarda en texto (ORDENES 12).
   const nota = typeof body?.nota === "string" ? taparClaves(body.nota.trim()).slice(0, 1000) : "";
   const supabase = createAdminClient();
@@ -135,11 +140,17 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
             // ahora, con la compuerta de siempre (pausa, detención, captado, agente activo y horario).
             let respondio = false;
             try {
-              respondio = !!(await rescatarConversacion(opp.conversation_id, new Date(), { minMin: 0, maxMin: 23 * 60 }));
+              respondio = !!(await rescatarConversacion(opp.conversation_id, new Date(), { minMin: 0, maxMin: 23 * 60, sinAviso: true }));
             } catch (err) {
               console.error("[ficha] devolver al bot:", err);
             }
-            return NextResponse.json({ ok: true, respondio });
+            // 25/12: la pantalla dice cómo quedó de verdad. Si el bot falló, el chat ya volvió a una persona; si no
+            // correspondía contestar (horario, pausa, contestador), puede quedar un mensaje esperando.
+            const [chat, ultimo] = await Promise.all([
+              supabase.from("conversations").select("ai_enabled").eq("id", opp.conversation_id).maybeSingle(),
+              supabase.from("messages").select("direction").eq("conversation_id", opp.conversation_id).is("duplicate_of", null).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+            ]);
+            return NextResponse.json({ ok: true, respondio, sigue_con_persona: chat.data?.ai_enabled === false, sin_contestar: !respondio && (!!ultimo.error || ultimo.data?.direction === "entrante") });
           }
         }
         break;

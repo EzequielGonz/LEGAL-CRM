@@ -4,6 +4,7 @@ import { leerSesionAgente } from "@/lib/claude/agente/servidor";
 import { procesarEvento, type MemoriaCanal, type PasoUI } from "@/lib/claude/agente/sesion";
 import { EVENTOS_CON_PERMISO, esFinDeTurno, taparTexto } from "@/lib/claude/agente/reglas";
 import { json, respuestaDeError, UUID } from "@/lib/claude/agente/respuestas";
+import { motivoDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 // El canal se corta antes del plazo de Vercel y la pantalla se vuelve a conectar sola.
@@ -35,6 +36,8 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
   }
   if (!sesion) return json({ error: "No existe esa sesión." }, 404);
   const s = sesion;
+  // En la preview el canal solo muestra: atender un pedido corre herramientas, confirma ante Anthropic y escribe.
+  const soloVer = motivoDiferidoFrenado("usar el agente") !== null;
 
   const corte = new AbortController();
   request.signal.addEventListener("abort", () => corte.abort());
@@ -63,7 +66,7 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
       let api!: ReturnType<typeof claude>["beta"]["sessions"]["events"];
       /** Busca entre los últimos pedidos los que Anthropic espera y este canal no vio, y los atiende (con botón). */
       const atenderFaltantes = async (ids: string[]): Promise<PasoUI[]> => {
-        if (ids.length === 0) return [];
+        if (soloVer || ids.length === 0) return [];
         const buscados = new Set(ids);
         const salida: PasoUI[] = [];
         try {
@@ -124,7 +127,7 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
           if (!ev?.id || !ev.processed_at) continue;
           vistos.add(ev.id);
           if (ev.type === "session.usage" && ev !== ultimoUso) continue;
-          pasos.push(...(await procesarEvento(s, ev, memoria, !esperando.has(ev.id), esperando.has(ev.id))));
+          pasos.push(...(await procesarEvento(s, ev, memoria, soloVer || !esperando.has(ev.id), esperando.has(ev.id))));
         }
         // Lo que Anthropic espera y no vino en el historial leído (muy largo, o de un subagente): se busca aparte.
         pasos.push(...(await atenderFaltantes([...esperando].filter((id) => !vistos.has(id)))));
@@ -146,7 +149,7 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
           if (ev?.type === "event_start") continue;
           if (!ev?.id || vistos.has(ev.id)) continue;
           vistos.add(ev.id);
-          const nuevos = await procesarEvento(s, ev, memoria, false);
+          const nuevos = await procesarEvento(s, ev, memoria, soloVer);
           // Red de seguridad: si el agente queda esperando algo que este canal no vio, se busca y se atiende.
           if (ev.type === "session.status_idle" && ev.stop_reason?.type === "requires_action") {
             nuevos.push(...(await atenderFaltantes(((ev.stop_reason.event_ids ?? []) as string[]).filter((id) => !vistos.has(id)))));

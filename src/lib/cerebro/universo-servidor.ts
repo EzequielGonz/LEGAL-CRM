@@ -102,7 +102,7 @@ export async function leerUniversoCerebro(ahora = new Date()): Promise<LecturaUn
   const desde = new Date(ahora.getTime() - 7 * 86_400_000).toISOString();
   const [ordenes, arnesRubro, acciones, ultimasFrenadas] = await Promise.all([
     leerOrdenesCerebro(),
-    filas<FilaArnesRubro>("empresa_arnes_rubro", () => db().from("empresa_arnes_rubro").select("rubro, encendida, motivo, updated_at")),
+    filas<FilaArnesRubro>("empresa_arnes_rubro", () => db().from("empresa_arnes_rubro").select("*")),
     leer("empresa_arnes_acciones (7 días)", () => leerAcciones(desde)),
     filas<FilaAccion>("empresa_arnes_acciones (frenadas)", () => db().from("empresa_arnes_acciones").select("accion, rubro, permitida, motivo, created_at").eq("permitida", false).order("created_at", { ascending: false }).limit(5)),
   ]);
@@ -121,7 +121,7 @@ const contar = (tabla: string, consulta: () => PromiseLike<{ count: number | nul
   });
 
 /** La página y la actualización periódica usan la misma proyección. */
-export async function leerEstadoUniverso(ahora = new Date(), oficina = leerOficina(), bitacora = leerBitacora(10)): Promise<Universo> {
+export async function leerEstadoUniverso(ahora = new Date(), oficina = leerOficina(), bitacora = leerBitacora(10, null, null, true)): Promise<Universo> {
   const desde = new Date(ahora.getTime() - 7 * 86_400_000).toISOString();
   const [lectura, anotaciones, grafo, aprendidos, propuestasJarvis, pedidosClaude, tareas, ranking, campanas, plantillas, redes, bot, empresa] = await Promise.all([
     leerUniversoCerebro(ahora),
@@ -152,6 +152,7 @@ export async function leerEstadoUniverso(ahora = new Date(), oficina = leerOfici
       rol: null,
     })) : null,
     inicioDia: inicioDiaArgentino(ahora),
+    ahora,
     aprendidos,
     nodosMapa: grafo?.nodos,
     fechaMapa: grafo?.fecha,

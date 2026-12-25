@@ -4,6 +4,7 @@ import { rubroIdDe } from "@/lib/indicadores";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { errorDeRevision } from "@/lib/captacion/lista-reglas";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("revisar captados");
+  if (freno) return freno;
   const body = await request.json().catch(() => ({}));
   const rubroId = rubroIdDe(typeof body?.perfil === "string" ? body.perfil : null);
   if (!rubroId) return NextResponse.json({ error: "Perfil no válido." }, { status: 400 });

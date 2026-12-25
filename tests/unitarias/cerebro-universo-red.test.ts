@@ -17,7 +17,7 @@ import {
 } from "../../src/lib/cerebro/universo-red";
 
 const INICIO = "2026-12-12T03:00:00.000Z";
-const vacio = (extra: Partial<EntradaUniverso> = {}): EntradaUniverso => ({ ordenes: null, votos: null, arnesRubro: null, acciones: null, bitacora: null, inicioDia: INICIO, ...extra });
+const vacio = (extra: Partial<EntradaUniverso> = {}): EntradaUniverso => ({ ordenes: null, votos: null, arnesRubro: null, acciones: null, bitacora: null, inicioDia: INICIO, ahora: new Date("2026-12-12T15:00:00.000Z"), ...extra });
 const orden = (id: string, extra: Partial<FilaOrden> = {}): FilaOrden => ({
   id,
   tipo: "campana",

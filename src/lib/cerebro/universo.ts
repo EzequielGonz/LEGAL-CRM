@@ -10,9 +10,11 @@
  *
  * Reglas: sin datos de prospectos (solo títulos de órdenes, conteos y estados); una tabla que falta o
  * no se pudo leer llega como `null` y se muestra como «sin dato», nunca como cero inventado.
- * No importa nada del orquestador para que la pantalla no arrastre el arnés al navegador.
+ * No importa nada del orquestador para que la pantalla no arrastre el arnés al navegador: de la Oficina
+ * solo usa las reglas de los permisos, que son puras.
  */
 import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
+import { NOMBRE_INTERRUPTOR, permisosDe, type FilaInterruptores } from "@/lib/oficina/empresa/interruptores";
 import { rutaDePerfil } from "@/lib/perfil-ruta";
 
 // --- Filas tal como llegan de la base ------------------------------------------------------------------
@@ -45,11 +47,11 @@ export interface FilaVoto {
   a_favor: boolean;
   porque: string | null;
 }
-export interface FilaArnesRubro {
+/** Fila del rubro. Con la 0722 trae además un permiso por cada cosa que hace el Cerebro. */
+export interface FilaArnesRubro extends FilaInterruptores {
   rubro: string;
   encendida: boolean;
   motivo: string | null;
-  updated_at?: string | null;
 }
 export interface FilaAccion {
   accion: string;
@@ -251,6 +253,8 @@ export interface EntradaUniverso {
   bitacora: FilaBitacoraUniverso[] | null;
   /** Comienzo del día argentino (ISO), para contar las órdenes de hoy. */
   inicioDia: string;
+  /** La hora de la lectura: un permiso vencido ya no cuenta como encendido. */
+  ahora: Date;
   /** Lectura independiente de los últimos frenos, incluso si son anteriores a los siete días. */
   ultimasFrenadas?: FilaAccion[] | null;
   ranking?: RankingUniverso | null;
@@ -390,6 +394,17 @@ function cifraYDetalle(id: IdCuerpo, e: EntradaUniverso, ordenes: OrdenUniverso[
   }
 }
 
+/** Qué puede hacer solo el Cerebro en ese rubro, con la misma regla que usa el tablero de la Oficina. */
+function permisoDelPlaneta(f: FilaArnesRubro | undefined, ahora: Date): { encendida: boolean | null; estadoTexto: string } {
+  if (typeof f?.encendida !== "boolean") return { encendida: null, estadoTexto: "Sin dato" };
+  const p = permisosDe(f, ahora);
+  if (p.estado === "desconocido") return { encendida: null, estadoTexto: "Sin dato" };
+  const actuan = (["propuestas", "salidas", "publicacion"] as const).filter((i) => p.supervision.prendido && p[i].prendido);
+  if (!actuan.length) return { encendida: false, estadoTexto: "Autonomía apagada" };
+  if (actuan.length === 3) return { encendida: true, estadoTexto: "Autonomía encendida" };
+  return { encendida: true, estadoTexto: `Autonomía parcial: ${actuan.map((i) => NOMBRE_INTERRUPTOR[i].toLowerCase()).join(" y ")}` };
+}
+
 /** Arma el universo con lo que se pudo leer. Lo que falta queda como «sin dato». */
 export function armarUniverso(e: EntradaUniverso): Universo {
   const ordenes = ordenesDeFilas(e.ordenes ?? [], e.votos);
@@ -397,13 +412,12 @@ export function armarUniverso(e: EntradaUniverso): Universo {
   const interruptor = new Map((e.arnesRubro ?? []).filter((f) => esRubro(f.rubro)).map((f) => [f.rubro as SlugPerfil, f]));
   const planetas: PlanetaUniverso[] = (Object.keys(ORBITA_PLANETA) as SlugPerfil[]).map((slug) => {
     const f = interruptor.get(slug);
-    const encendida = typeof f?.encendida === "boolean" ? f.encendida : null;
+    const permiso = permisoDelPlaneta(f, e.ahora);
     const propias = acciones?.filter((a) => a.rubro === slug && esAccion(a.accion)) ?? null;
     return {
       id: slug,
       nombre: NOMBRE_RUBRO[slug],
-      encendida,
-      estadoTexto: encendida == null ? "Sin dato" : encendida ? "Autonomía encendida" : "Autonomía apagada",
+      ...permiso,
       motivo: f?.motivo ? linea(f.motivo, 200) : null,
       salieron: propias ? propias.filter((a) => a.permitida).length : null,
       frenadas: propias ? propias.filter((a) => !a.permitida).length : null,

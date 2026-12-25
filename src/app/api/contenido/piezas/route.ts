@@ -6,6 +6,7 @@ import { CANALES, type Canal } from "@/lib/contenido/politica";
 import { crearPieza, politica } from "@/lib/contenido/cola";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +36,8 @@ export async function POST(request: Request) {
   if (!rubroId) return NextResponse.json({ error: "Perfil no válido." }, { status: 400 });
   const canales = (Array.isArray(body?.canales) ? body.canales : ["instagram", "facebook"]).filter((c: unknown): c is Canal => CANALES.includes(c as Canal) && c !== "landing");
   if (!canales.length) return NextResponse.json({ error: "Elegí al menos un canal (instagram o facebook)." }, { status: 400 });
+  const freno = body?.soloVista !== true ? respuestaDiferidoFrenado("programar publicaciones") : null;
+  if (freno) return freno;
   const semanas = Math.min(4, Math.max(1, Number(body?.semanas) || 1));
   const porSemana = Math.min(3, Math.max(1, Number(body?.porSemana) || 2));
   const { data: b } = await createAdminClient().from("brand_briefs").select("*").eq("rubro_id", rubroId).maybeSingle();
