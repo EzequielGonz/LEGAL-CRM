@@ -80,6 +80,8 @@ export function momentoDelResultado(ocurridoEl: string, ahora: Date): string | n
   const mediodia = new Date(/^\d{4}-\d{2}-\d{2}$/.test(ocurridoEl) ? `${ocurridoEl}T15:00:00Z` : Number.NaN);
   // La ida y vuelta descarta días que no existen (30 de febrero), que `Date` corre al mes siguiente.
   if (Number.isNaN(mediodia.getTime()) || mediodia.toISOString().slice(0, 10) !== ocurridoEl || ocurridoEl > hoyAR(ahora)) return null;
+  // «0002-12-14» es un año a medio escribir.
+  if (ocurridoEl < "2000") return null;
   return new Date(Math.min(mediodia.getTime(), ahora.getTime())).toISOString();
 }
 
@@ -87,9 +89,9 @@ export function momentoDelResultado(ocurridoEl: string, ahora: Date): string | n
 // Plata: siempre en centavos enteros y por moneda
 // ---------------------------------------------------------------------
 
-/** Centavos enteros. `null` si no es un importe o trae más de dos decimales (no se redondea plata ajena). */
+/** Centavos enteros, de un número o del texto que devuelve la base («150000.10»; no de lo que se escribe a mano). `null` si no es un importe o trae más de dos decimales (no se redondea plata ajena). */
 export function aCentavos(importe: unknown): number | null {
-  const n = typeof importe === "string" && importe.trim() ? Number(importe) : importe;
+  const n = typeof importe === "string" && /^-?\d+(\.\d+)?$/.test(importe) ? Number(importe) : importe;
   if (typeof n !== "number" || !Number.isFinite(n)) return null;
   const centavos = Math.round(n * 100);
   return Number.isSafeInteger(centavos) && centavos / 100 === n ? centavos : null;
@@ -139,7 +141,7 @@ export function saldoPorMoneda(cargos: readonly Pick<Cargo, "importe" | "moneda"
 // ---------------------------------------------------------------------
 
 export interface Rechazo { tipo: "rechazo"; codigo: CodigoError; error: string }
-/** La misma `clave` ya se procesó: se devuelve lo hecho. */
+/** Ya está hecho (la misma `clave`, o una pestaña vieja que repite lo guardado): se devuelve el caso como está, sin escribir. */
 export interface Repetido { tipo: "repetido" }
 
 /** Lo que trae todo pedido de cambio. Sin versión (el asistente) vale como la última. */
@@ -150,7 +152,7 @@ const CAMBIO_RECIEN = "Esto cambió recién. Así está ahora.";
 const TIENE_COBROS = "Este cierre ya tiene cobros anotados. Primero anulá esos cobros y después corregí el resultado.";
 const versionVieja = (actual: Pick<Derivacion, "version">, i: Intento) => i.version !== undefined && i.version !== actual.version;
 
-type Caso = Pick<Derivacion, "version" | "vigente" | "estado" | "ocurridoEl" | "informadoPor" | "evidencia" | "motivoPerdida" | "nota" | "importePactado" | "cargo">;
+type Caso = Pick<Derivacion, "version" | "vigente" | "estado" | "ocurridoEl" | "informadoPor" | "evidencia" | "motivoPerdida" | "nota" | "importePactado" | "moneda" | "cargo">;
 
 /** `momento` es el `post_derivation_at` nuevo; viene solo cuando la fecha cambia. */
 export interface FechaResultado { ocurridoEl: string; momento: string }
@@ -165,8 +167,11 @@ export interface CambioResultado {
   evidencia: string | null;
   motivoPerdida: MotivoNoAvance | null;
   nota: string | null;
-  /** `importe` y el motivo van solo donde corresponden. Un cargo sin importe queda en «Falta el importe». */
-  cargo: { accion: "crear" | "reactivar"; importe: number | null } | { accion: "anular"; motivo: string } | null;
+  /**
+   * Un cargo sin importe queda en «Falta el importe». «corregir»: el caso ya tenía un cargo vivo sin estar cerrado
+   * («Para revisar») y se cierra con otro importe.
+   */
+  cargo: { accion: "crear" | "reactivar" | "corregir"; importe: number | null; moneda: Moneda } | { accion: "anular"; motivo: string } | null;
   /** Motivo con el que se cancelan la llamada abierta y sus mensajes; `null` si siguen. */
   suspenderLlamada: "Caso cerrado" | "Caso perdido" | null;
 }
@@ -203,7 +208,7 @@ function segundoAviso(actual: Caso, pedido: DatosResultado, intento: Intento, ah
     correccion: {},
   };
   if (intento.version !== actual.version) return aviso;
-  if (pedido.ocurridoEl !== undefined && pedido.ocurridoEl !== actual.ocurridoEl) {
+  if (pedido.ocurridoEl != null && pedido.ocurridoEl !== actual.ocurridoEl) {
     const momento = momentoDelResultado(pedido.ocurridoEl, ahora);
     if (!momento) return rechazo("datos", FECHA_MALA);
     aviso.correccion.fecha = { ocurridoEl: pedido.ocurridoEl, momento };
@@ -214,9 +219,54 @@ function segundoAviso(actual: Caso, pedido: DatosResultado, intento: Intento, ah
   return aviso;
 }
 
+/** Regla 5: con cobros anotados, el importe no baja de lo cobrado y la moneda no cambia. */
+function frenoPorCobros(cargo: Cargo | null, importe: number | null, moneda: Moneda): Rechazo | null {
+  if (!cargo || !cobrosVivos(cargo).length) return null;
+  if (moneda !== cargo.moneda) return rechazo("tiene_cobros", "Ya hay cobros en la otra moneda. Primero anulá esos cobros.");
+  const cobrado = cobradoDeCargo(cargo);
+  if (cobrado === null) return rechazo("error", "No se pudo leer lo ya cobrado. Probá de nuevo.");
+  return importe !== null && aCentavos(importe)! < cobrado ? rechazo("tiene_cobros", "El importe no puede ser menor que lo ya cobrado.") : null;
+}
+
+/**
+ * El cargo de un caso que se cierra. Por defecto vale lo último que tuvo el cargo, en su moneda, y si no lo pactado:
+ * reactivarlo no deshace una corrección anterior.
+ */
+function cargoAlCerrar(actual: Caso, pedido: number | null | undefined): CambioResultado["cargo"] | Rechazo {
+  if (pedido != null && !importeValido(pedido)) return rechazo("datos", IMPORTE_MALO);
+  const { cargo } = actual;
+  const conCobros = cobrosVivos(cargo).length > 0;
+  let importe = cargo && importeValido(cargo.importe) ? cargo.importe : null;
+  // Sin importe propio, el cargo toma la moneda pactada, salvo que ya tenga cobros en la suya.
+  const moneda = cargo && (importe !== null || conCobros) ? cargo.moneda : actual.moneda;
+  if (importe === null && moneda === actual.moneda && importeValido(actual.importePactado)) importe = actual.importePactado;
+  const vivo = cargo !== null && !cargo.anulado;
+  if (pedido != null) importe = pedido;
+  // «Todavía no se sabe» no borra el importe de un cargo vivo ni de uno con cobros.
+  else if (pedido === null && !vivo && !conCobros) importe = null;
+
+  const freno = frenoPorCobros(cargo, importe, moneda);
+  if (freno) return freno;
+  if (!cargo) return { accion: "crear", importe, moneda };
+  if (cargo.anulado) return { accion: "reactivar", importe, moneda };
+  return importe === cargo.importe ? null : { accion: "corregir", importe, moneda };
+}
+
+/** ¿El pedido trae algo distinto de lo guardado, además del estado? */
+function traeCambios(actual: Caso, p: DatosResultado): boolean {
+  return (
+    (p.ocurridoEl != null && p.ocurridoEl !== actual.ocurridoEl) ||
+    (p.informadoPor !== undefined && p.informadoPor !== actual.informadoPor) ||
+    (p.evidencia !== undefined && texto(p.evidencia) !== actual.evidencia) ||
+    (p.nota !== undefined && texto(p.nota) !== actual.nota) ||
+    (p.motivo !== undefined && p.motivo !== actual.motivoPerdida)
+  );
+}
+
 /**
  * Qué hacer con un resultado. El orden importa: primero la misma clave; después el segundo aviso de un cierre, sin
- * rechazar por versión; recién ahí, la versión vieja que pide otro estado.
+ * rechazar por versión; recién ahí, la versión vieja: con otro estado u otros datos se rechaza, y si repite lo que ya
+ * está no hace nada.
  */
 export function decidirResultado(actual: Caso, pedido: DatosResultado, intento: Intento, ahora: Date): Repetido | AvisoRepetido | Rechazo | CambioResultado {
   if (intento.yaHecho) return { tipo: "repetido" };
@@ -227,7 +277,7 @@ export function decidirResultado(actual: Caso, pedido: DatosResultado, intento: 
   if (pedido.estado === "cerrado" && actual.estado === "cerrado") return segundoAviso(actual, pedido, intento, ahora);
 
   const cambia = pedido.estado !== actual.estado;
-  if (cambia && versionVieja(actual, intento)) return rechazo("cambio_recien", CAMBIO_RECIEN);
+  if (versionVieja(actual, intento)) return cambia || traeCambios(actual, pedido) ? rechazo("cambio_recien", CAMBIO_RECIEN) : { tipo: "repetido" };
   if (cambia && pedido.estado !== "cerrado" && cobrosVivos(actual.cargo).length) return rechazo("tiene_cobros", TIENE_COBROS);
 
   let motivoPerdida: MotivoNoAvance | null = null;
@@ -240,20 +290,19 @@ export function decidirResultado(actual: Caso, pedido: DatosResultado, intento: 
   let fecha: CambioResultado["fecha"] = null;
   if (pedido.estado === "sin_actualizacion") {
     fecha = cambia ? "vaciar" : null;
-  } else if (cambia || (pedido.ocurridoEl !== undefined && pedido.ocurridoEl !== actual.ocurridoEl)) {
+  } else if (cambia || (pedido.ocurridoEl != null && pedido.ocurridoEl !== actual.ocurridoEl)) {
     const ocurridoEl = pedido.ocurridoEl ?? hoyAR(ahora);
     const momento = momentoDelResultado(ocurridoEl, ahora);
     if (!momento) return rechazo("datos", FECHA_MALA);
     fecha = { ocurridoEl, momento };
   }
 
-  const vivo = actual.cargo && !actual.cargo.anulado;
   let cargo: CambioResultado["cargo"] = null;
   if (pedido.estado === "cerrado") {
-    if (pedido.importe != null && !importeValido(pedido.importe)) return rechazo("datos", IMPORTE_MALO);
-    const porDefecto = [actual.importePactado, actual.cargo?.importe].find(importeValido) ?? null;
-    if (!vivo) cargo = { accion: actual.cargo ? "reactivar" : "crear", importe: pedido.importe === undefined ? porDefecto : pedido.importe };
-  } else if (cambia && vivo) {
+    const alCerrar = cargoAlCerrar(actual, pedido.importe);
+    if (alCerrar && "tipo" in alCerrar) return alCerrar;
+    cargo = alCerrar;
+  } else if (cambia && actual.cargo && !actual.cargo.anulado) {
     cargo = { accion: "anular", motivo: `Se corrigió el resultado: ${ESTADO_LABEL[pedido.estado]}` };
   }
 
@@ -300,14 +349,15 @@ export function decidirDeshacer(actual: Caso, pedido: DatosDeshacer, intento: In
 }
 
 /** Pasarle el caso a otro. Cerrado no se puede: primero se corrige el resultado. */
-export function decidirReasignar(actual: Caso, pedido: Pick<DatosReasignar, "motivo">, intento: Intento): Repetido | Rechazo | { tipo: "cambio"; motivo: MotivoReasignar } {
+export function decidirReasignar(actual: Caso, pedido: Pick<DatosReasignar, "motivo">, intento: Intento): Repetido | Rechazo | { tipo: "cambio"; motivo: MotivoReasignar; anularCargo: string | null } {
   const freno = frenoComun(actual, intento);
   if (freno) return freno;
   if (actual.estado === "cerrado") return rechazo("ya_cerrado", "Este caso está cerrado. Primero corregí el resultado y después pasáselo a otro.");
   // Un cargo con cobros sin cierre es una diferencia a revisar: no se deja atrás en la derivación vieja.
   if (cobrosVivos(actual.cargo).length) return rechazo("tiene_cobros", "Este caso tiene cobros anotados. Primero anulá esos cobros y después pasáselo a otro.");
   if (!esMotivoReasignar(pedido.motivo)) return rechazo("datos", "Elegí por qué se lo pasás a otro.");
-  return { tipo: "cambio", motivo: pedido.motivo };
+  // Sin anularlo, el cargo viejo ocuparía el único lugar del caso y el nuevo cierre no podría crear el suyo.
+  return { tipo: "cambio", motivo: pedido.motivo, anularCargo: actual.cargo && !actual.cargo.anulado ? "Se le pasó el caso a otro" : null };
 }
 
 /** Cargar o corregir el importe de un cierre: no baja de lo cobrado y, con cobros, no cambia de moneda. */
@@ -319,12 +369,8 @@ export function decidirImporte(
   if (actual.estado !== "cerrado") return rechazo("datos", "El importe a cobrar se carga cuando el caso está cerrado.");
   if (!importeValido(pedido.importe) || (pedido.moneda !== "ARS" && pedido.moneda !== "USD")) return rechazo("datos", IMPORTE_MALO);
   const { cargo } = actual;
-  if (cargo && cobrosVivos(cargo).length) {
-    if (pedido.moneda !== cargo.moneda) return rechazo("tiene_cobros", "Ya hay cobros en la otra moneda. Primero anulá esos cobros.");
-    const cobrado = cobradoDeCargo(cargo);
-    if (cobrado === null) return rechazo("error", "No se pudo leer lo ya cobrado. Probá de nuevo.");
-    if (aCentavos(pedido.importe)! < cobrado) return rechazo("tiene_cobros", "El importe no puede ser menor que lo ya cobrado.");
-  }
+  const porCobros = frenoPorCobros(cargo, pedido.importe, pedido.moneda);
+  if (porCobros) return porCobros;
   return { tipo: "cambio", accion: !cargo ? "crear" : cargo.anulado ? "reactivar" : "corregir", importe: pedido.importe, moneda: pedido.moneda };
 }
 

@@ -80,7 +80,7 @@ export interface RespuestaDerivar { derivacion: Derivacion; repetido: boolean; l
 
 /**
  * `ocurridoEl` va solo si él eligió la fecha: al cerrar, sin ella vale hoy; en un caso ya cerrado, mandarla la corrige.
- * `importe`: sin mandarlo vale el pactado; `null` es «todavía no se sabe».
+ * `importe`: sin mandarlo vale el último del cargo y, si no hay, el pactado; `null` es «todavía no se sabe».
  */
 export interface DatosResultado { estado: Estado; ocurridoEl?: string; informadoPor?: Informo; evidencia?: string | null; motivo?: string; nota?: string | null; importe?: number | null }
 export interface DatosReasignar extends DatosDerivar { motivo: MotivoReasignar; nota?: string }

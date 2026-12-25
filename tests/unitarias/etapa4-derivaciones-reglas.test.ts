@@ -11,6 +11,7 @@ import {
   type CambioResultado,
 } from "@/lib/derivaciones/reglas";
 import { ROTULO_SALUD, datosParaDerivar, textoParaDerivar, type CasoParaDerivar } from "@/lib/derivaciones/resumen";
+import { esSoloLugar } from "@/lib/derivaciones/localidades";
 import type { Cargo, Cobro, Comprador, DatosResultado } from "@/lib/derivaciones/tipos";
 import { buildShareText } from "@/lib/ficha";
 import { SLUGS_PERFIL, type SlugPerfil } from "@/lib/marca";
@@ -22,7 +23,7 @@ const ANULADO = { en: "2026-12-13", motivo: "prueba" };
 
 type Actual = Parameters<typeof decidirResultado>[0];
 const caso = (o: Partial<Actual> = {}): Actual => ({
-  version: 3, vigente: true, estado: "en_gestion", ocurridoEl: "2026-12-10", informadoPor: "comprador", evidencia: null, motivoPerdida: null, nota: null, importePactado: 150000, cargo: null, ...o,
+  version: 3, vigente: true, estado: "en_gestion", ocurridoEl: "2026-12-10", informadoPor: "comprador", evidencia: null, motivoPerdida: null, nota: null, importePactado: 150000, moneda: "ARS", cargo: null, ...o,
 });
 const cerrado = (o: Partial<Actual> = {}) => caso({ estado: "cerrado", ocurridoEl: "2026-12-12", evidencia: "convenio firmado", cargo: cargo(), ...o });
 const pedir = (actual: Actual, pedido: DatosResultado, version: number | undefined = actual.version, yaHecho = false) => decidirResultado(actual, pedido, { yaHecho, version }, AHORA);
@@ -81,20 +82,18 @@ test("3.2: la fecha es el mediodía argentino, o este momento si todavía no lle
   const noche = new Date("2026-12-15T01:30:00Z");
   assert.equal(momentoDelResultado("2026-12-15", noche), null);
   assert.equal(momentoDelResultado("2026-12-14", noche), "2026-12-14T15:00:00.000Z");
-  for (const mala of ["2026-02-30", "14/12/2026", ""]) assert.equal(momentoDelResultado(mala, AHORA), null);
+  for (const mala of ["2026-02-30", "14/12/2026", "", "0002-12-14", "1026-12-14"]) assert.equal(momentoDelResultado(mala, AHORA), null);
 });
 
 // ── 3.4 ──
 
 test("regla 1: cerrar crea el cargo con el pactado, o reactiva el anulado; sin importe se cierra igual", () => {
   const r = cambio(pedir(caso(), { estado: "cerrado", informadoPor: "comprador" }));
-  assert.deepEqual(r.cargo, { accion: "crear", importe: 150000 });
+  assert.deepEqual(r.cargo, { accion: "crear", importe: 150000, moneda: "ARS" });
   assert.deepEqual(r.fecha, { ocurridoEl: "2026-12-14", momento: "2026-12-14T15:00:00.000Z" });
-  assert.deepEqual(cambio(pedir(caso(), { estado: "cerrado", importe: 90000.5 })).cargo, { accion: "crear", importe: 90000.5 });
-  assert.deepEqual(cambio(pedir(caso({ importePactado: null }), { estado: "cerrado" })).cargo, { accion: "crear", importe: null });
-  assert.deepEqual(cambio(pedir(caso(), { estado: "cerrado", importe: null })).cargo, { accion: "crear", importe: null });
-  const conAnulado = caso({ estado: "perdido", cargo: cargo({ anulado: ANULADO }) });
-  assert.deepEqual(cambio(pedir(conAnulado, { estado: "cerrado" })).cargo, { accion: "reactivar", importe: 150000 });
+  assert.deepEqual(cambio(pedir(caso(), { estado: "cerrado", importe: 90000.5 })).cargo, { accion: "crear", importe: 90000.5, moneda: "ARS" });
+  assert.deepEqual(cambio(pedir(caso({ importePactado: null, moneda: "USD" }), { estado: "cerrado" })).cargo, { accion: "crear", importe: null, moneda: "USD" });
+  assert.deepEqual(cambio(pedir(caso(), { estado: "cerrado", importe: null })).cargo, { accion: "crear", importe: null, moneda: "ARS" });
   for (const importe of [0, -1, 10.001, Number.NaN]) assert.equal(codigo(pedir(caso(), { estado: "cerrado", importe })), "datos");
 });
 
@@ -163,8 +162,7 @@ test("regla 6 y orden: misma clave, después segundo aviso sin mirar versión, d
   // La versión vieja se avisa antes que los cobros o el motivo que falta.
   assert.equal(codigo(pedir(conCobro, { estado: "perdido" }, 1)), "cambio_recien");
   assert.equal(codigo(pedir(caso(), { estado: "cerrado" }, 1)), "cambio_recien");
-  // Mismo estado con versión vieja no pisa a nadie; sin versión vale como la última.
-  assert.equal(codigo(pedir(caso(), { estado: "en_gestion" }, 1)), "cambio");
+  // Sin versión vale como la última.
   assert.equal(codigo(decidirResultado(caso(), { estado: "recibido" }, { yaHecho: false }, AHORA)), "cambio");
   // Una derivación reemplazada no se toca.
   assert.equal(codigo(pedir(cerrado({ vigente: false }), { estado: "cerrado" })), "cambio_recien");
@@ -207,9 +205,74 @@ test("regla 9: cerrar o perder corta los mensajes; los demás estados no", () =>
 test("reasignar: cerrado no se puede y el motivo es de la lista", () => {
   const i = { yaHecho: false, version: 3 };
   assert.equal(codigo(decidirReasignar(cerrado(), { motivo: "otro" }, i)), "ya_cerrado");
-  assert.deepEqual(decidirReasignar(caso(), { motivo: "no_acepto" }, i), { tipo: "cambio", motivo: "no_acepto" });
+  assert.deepEqual(decidirReasignar(caso(), { motivo: "no_acepto" }, i), { tipo: "cambio", motivo: "no_acepto", anularCargo: null });
   assert.equal(codigo(decidirReasignar(caso(), { motivo: "porque_si" as never }, i)), "datos");
   assert.equal(codigo(decidirReasignar(caso(), { motivo: "otro" }, { yaHecho: true, version: 1 })), "repetido");
+});
+
+test("reactivar un cargo conserva su último importe y su moneda, y no baja de lo cobrado", () => {
+  const perdido = (o: Partial<Cargo>, resto: Partial<Actual> = {}) => caso({ estado: "perdido", cargo: cargo({ anulado: ANULADO, ...o }), ...resto });
+  assert.deepEqual(cambio(pedir(perdido({ importe: 500, moneda: "USD" }), { estado: "cerrado" })).cargo, { accion: "reactivar", importe: 500, moneda: "USD" });
+  assert.deepEqual(cambio(pedir(perdido({ importe: 200000 }), { estado: "cerrado" })).cargo, { accion: "reactivar", importe: 200000, moneda: "ARS" });
+  assert.deepEqual(cambio(pedir(perdido({ importe: null, moneda: "USD" }), { estado: "cerrado" })).cargo, { accion: "reactivar", importe: 150000, moneda: "ARS" }, "sin importe propio, lo pactado");
+  const conCobro = perdido({ cobros: [cobro(50000)] });
+  assert.equal(codigo(pedir(conCobro, { estado: "cerrado", importe: 49999.99 })), "tiene_cobros");
+  assert.deepEqual(cambio(pedir(conCobro, { estado: "cerrado", importe: 50000 })).cargo, { accion: "reactivar", importe: 50000, moneda: "ARS" });
+  assert.deepEqual(cambio(pedir(conCobro, { estado: "cerrado", importe: null })).cargo, { accion: "reactivar", importe: 150000, moneda: "ARS" }, "con cobros no se vacía");
+  const porImporte = decidirImporte(cerrado({ cargo: cargo({ anulado: ANULADO }) }), { importe: 100, moneda: "ARS" }, { yaHecho: false, version: 3 });
+  assert.ok(porImporte.tipo === "cambio" && porImporte.accion === "reactivar");
+});
+
+test("cerrar un caso «Para revisar», con cargo vivo y cobros, nunca descarta el importe", () => {
+  const revisar = caso({ cargo: cargo({ cobros: [cobro(50000)] }) });
+  assert.deepEqual(cambio(pedir(revisar, { estado: "cerrado", importe: 200000 })).cargo, { accion: "corregir", importe: 200000, moneda: "ARS" });
+  assert.equal(codigo(pedir(revisar, { estado: "cerrado", importe: 40000 })), "tiene_cobros");
+  for (const importe of [undefined, null, 150000]) assert.equal(cambio(pedir(revisar, { estado: "cerrado", importe })).cargo, null, "el cargo queda como está");
+  const sinImporte = caso({ cargo: cargo({ importe: null, moneda: "USD", cobros: [cobro(50000)] }) });
+  assert.equal(cambio(pedir(sinImporte, { estado: "cerrado" })).cargo, null, "lo pactado en pesos no completa un cargo cobrado en dólares");
+});
+
+test("reasignar: con cargo vivo lo anula; con cobros vivos no deja", () => {
+  const i = { yaHecho: false, version: 3 };
+  assert.deepEqual(decidirReasignar(caso({ cargo: cargo() }), { motivo: "otro" }, i), { tipo: "cambio", motivo: "otro", anularCargo: "Se le pasó el caso a otro" });
+  const anulado = decidirReasignar(caso({ cargo: cargo({ anulado: ANULADO }) }), { motivo: "otro" }, i);
+  assert.ok(anulado.tipo === "cambio" && anulado.anularCargo === null);
+  assert.equal(codigo(decidirReasignar(caso({ cargo: cargo({ cobros: [cobro(1)] }) }), { motivo: "otro" }, i)), "tiene_cobros");
+});
+
+test("versión vieja con el mismo estado: con cambios se rechaza, sin cambios no hace nada", () => {
+  const actual = caso({ evidencia: "E", nota: "N" });
+  for (const p of [{ nota: null }, { evidencia: "otra" }, { ocurridoEl: "2026-12-01" }, { informadoPor: "vos" as const }]) assert.equal(codigo(pedir(actual, { estado: "en_gestion", ...p }, 1)), "cambio_recien", JSON.stringify(p));
+  const perdido = caso({ estado: "perdido", motivoPerdida: "presupuesto" });
+  assert.equal(codigo(pedir(perdido, { estado: "perdido", motivo: "otro" }, 1)), "cambio_recien");
+  assert.equal(codigo(pedir(perdido, { estado: "perdido", motivo: "presupuesto" }, 1)), "repetido");
+  assert.equal(codigo(pedir(actual, { estado: "en_gestion", nota: " N ", evidencia: "E", ocurridoEl: "2026-12-10" }, 1)), "repetido");
+});
+
+test("una derivación reemplazada no se deshace, no se reasigna y no cambia de importe", () => {
+  const vieja = cerrado({ vigente: false });
+  const i = { yaHecho: false, version: 3 };
+  assert.equal(codigo(decidirDeshacer(vieja, { motivo: "otro" }, i)), "cambio_recien");
+  assert.equal(codigo(decidirReasignar(caso({ vigente: false }), { motivo: "otro" }, i)), "cambio_recien");
+  assert.equal(codigo(decidirImporte(vieja, { importe: 100, moneda: "ARS" }, i)), "cambio_recien");
+});
+
+test("moneda, quién informó y cobros ilegibles se rechazan", () => {
+  const i = { yaHecho: false, version: 3 };
+  assert.equal(codigo(decidirImporte(cerrado(), { importe: 100, moneda: "EUR" as never }, i)), "datos");
+  for (const informadoPor of ["profesional", "toString"]) assert.equal(codigo(pedir(caso(), { estado: "recibido", informadoPor: informadoPor as never })), "datos");
+  const ilegible = cargo({ cobros: [cobro(Number.NaN)] });
+  assert.equal(saldoDeCargo(ilegible), null);
+  assert.equal(codigo(decidirImporte(cerrado({ cargo: ilegible }), { importe: 100, moneda: "ARS" }, i)), "error");
+});
+
+test("al cambiar de estado no se arrastran nota ni evidencia, y sin fecha se usa la que había", () => {
+  const actual = caso({ nota: "vieja", evidencia: "vieja" });
+  const otro = cambio(pedir(actual, { estado: "recibido" }));
+  assert.deepEqual([otro.nota, otro.evidencia, otro.informadoPor], [null, null, "vos"]);
+  const mismo = cambio(pedir(actual, { estado: "en_gestion", ocurridoEl: null as never }));
+  assert.deepEqual([mismo.nota, mismo.evidencia, mismo.informadoPor, mismo.fecha], ["vieja", "vieja", "comprador", null]);
+  assert.equal(cambio(pedir(actual, { estado: "sin_actualizacion", informadoPor: "vos" })).informadoPor, null);
 });
 
 // ── Plata ──
@@ -232,6 +295,7 @@ test("pesos y dólares nunca se suman; anulados y sin importe no cuentan", () =>
   assert.deepEqual(saldoPorMoneda(cargos), { ARS: 10000010, USD: 20050 });
   assert.deepEqual(saldoPorMoneda([]), { ARS: 0, USD: 0 });
   assert.equal(saldoDeCargo(cargo({ importe: null })), null);
+  assert.equal(saldoDeCargo(cargo({ anulado: ANULADO })), 0, "anulado no debe nada");
   assert.equal(saldoPorMoneda([cargo(), cargo({ importe: Number.NaN })]), null, "ilegible no es un total incompleto");
 });
 
@@ -314,9 +378,10 @@ test("nunca salen la conversación, las notas internas ni el origen", () => {
   const prohibidos = {
     conversacion: "X", resumen_de_la_conversacion: "X", ultimo_mensaje: "X", historial: "X", notas: "X", nota_interna: "X", observaciones_base: "X", Observaciones: "X", comentarios: "X", origen: "X", fuente: "X",
     fecha_de_consulta_base: "X", rubro_buscado: "X", zona_buscada: "X", rating: "X", sales_intent_score: "X", campana: "X", utm_source: "X", evidencia: "X", marcada_penal_en: "X",
+    resumen: "X", notaInterna: "X", obs: "X", charla: "X", justificacion: "X", como_nos_conocio: "X", objecion_principal: "X",
   };
   for (const perfil of SLUGS_PERFIL) {
-    const { campos } = datosParaDerivar(perfil, { ...base, datos: prohibidos, filaBase: { ...prohibidos, telefono_2: "X", diagnostico: "X" } });
+    const { campos } = datosParaDerivar(perfil, { ...base, datos: prohibidos, filaBase: { ...prohibidos, telefono_2: "X", diagnostico: "X", domicilio_notas: "X" } });
     assert.deepEqual(campos.map((c) => c.key), ["nombre", "telefono"], perfil);
   }
 });
@@ -324,7 +389,11 @@ test("nunca salen la conversación, las notas internas ni el origen", () => {
 test("el tema sale de la lista cerrada; sin reconocerlo no se inventa y se avisa", () => {
   assert.equal(tema("juridico", con({ tipo_de_consulta: "Accidente laboral" })), "Laboral");
   assert.equal(tema("juridico", con({ tema_legal: "Accidente de tránsito" })), "Tránsito");
-  assert.equal(tema("juridico", con({ tema_legal: "divorcio" })), "Familia");
+  for (const t of ["despido sin causa", "accidente laboral sin ART"]) assert.equal(tema("juridico", con({ tema_legal: t })), "Laboral", t);
+  for (const t of ["divorcio", "divorcio sin acuerdo"]) assert.equal(tema("juridico", con({ tema_legal: t })), "Familia", t);
+  for (const v of ["para mi familia", "familia"]) assert.equal(tema("coberturas_medicas", con({ para_quien: v })), "Grupo familiar", v);
+  assert.equal(tema("agencia_0km", con({ vehiculo_buscado: "SUV" })), "SUV");
+  assert.equal(tema("marketing", con({ servicio_buscado: "página web" })), "Sitio web");
   assert.equal(tema("juridico", con({}, { area: "penal" })), "Consulta penal");
   assert.equal(tema("coberturas_medicas", con({ para_quien: "para mí" })), "Para sí");
   assert.equal(tema("coberturas_medicas", con({ para_quien: "yo, mi esposa y dos hijos" })), "Grupo familiar");
@@ -335,7 +404,15 @@ test("el tema sale de la lista cerrada; sin reconocerlo no se inventa y se avisa
   const sinTema: [SlugPerfil, Record<string, unknown>][] = [
     ["juridico", {}], ["juridico", { que_paso: "me despidieron" }], ["juridico", { tema_legal: "no es laboral" }], ["juridico", { tema_legal: "choque yendo al trabajo" }],
     ["juridico", { tema_legal: "un problema con un vecino" }], ["coberturas_medicas", { para_quien: "para mi hijo" }], ["coberturas_medicas", { integrantes_y_edades: "35" }],
-    ["agencia_0km", { modelo: "camioneta" }], ["agencia_0km", { tipo_de_auto: "SUV o sedán" }], ["marketing", { servicio: "algo para vender más" }],
+    ["agencia_0km", { modelo: "camioneta" }], ["coberturas_medicas", { para_quien: "para mi hijo con discapacidad" }], ["coberturas_medicas", { para_quien: "para mi hija y es urgente" }],
+    ["juridico", { tema_legal: "intoxicación por alimentos" }], ["juridico", { tema_legal: "cláusula penal de un contrato" }], ["juridico", { tema_legal: "busco trabajo" }], ["juridico", { tema_legal: "menos laboral" }], ["juridico", { tema_legal: ["laboral", "divorcio"] }],
+    ["coberturas_medicas", { para_quien: "para mi hijo y mi hija con discapacidad" }],
+    ["agencia_0km", { modelo: "vendo mi pick up para comprar uno más chico" }], ["agencia_0km", { modelo: "tengo un sedán, busco algo más grande" }], ["agencia_0km", { modelo: "cualquiera menos SUV" }],
+    ["agencia_0km", { modelo: "entrego un sedán" }], ["marketing", { servicio: "ya tengo página web, quiero redes" }],
+    // Lo primero que dijo no es claro: no se completa con un dato más viejo.
+    ["juridico", { tema_legal: "choque yendo al trabajo", tipo_de_consulta: "Accidente laboral" }],
+    // Un relato largo no da etiqueta aunque nombre el tema.
+    ["juridico", { tema_legal: "accidente laboral que tuve hace dos años cuando manejaba para la empresa de mi primo" }], ["agencia_0km", { tipo_de_auto: "SUV o sedán" }], ["marketing", { servicio: "algo para vender más" }],
   ];
   const aviso = { juridico: "tema", coberturas_medicas: "para quién es", agencia_0km: "tipo de auto", marketing: "servicio" };
   for (const [perfil, datos] of sinTema) {
@@ -344,15 +421,57 @@ test("el tema sale de la lista cerrada; sin reconocerlo no se inventa y se avisa
   }
 });
 
-test("el barrio va marcado solo si es un barrio", () => {
-  const barrio = (datos: Record<string, unknown>) => datosParaDerivar("juridico", { ...base, datos });
-  assert.ok(barrio({ zona_de_la_lesion: "rodilla", localidad_del_accidente: "Quilmes" }).faltan.includes("barrio"));
-  for (const localidad of ["Calle Falsa 1234, Lanús", "Vivo en Lanús, al lado del hospital donde me atendieron", "internado en Lanús"]) {
-    const { campos, faltan } = barrio({ localidad });
-    assert.ok(faltan.includes("barrio"), localidad);
-    assert.equal(campos.find((c) => c.key === "zona")?.marcado, false, localidad);
+const zona = (datos: Record<string, unknown>, filaBase?: Record<string, unknown>) => {
+  const { campos, faltan } = datosParaDerivar("juridico", { ...base, datos, filaBase });
+  return {
+    barrio: campos.find((c) => c.key === "barrio")?.value ?? null,
+    zonas: campos.filter((c) => c.label === "Zona").map((c) => c.value),
+    marcadas: campos.filter((c) => c.label === "Zona" && c.marcado).length,
+    falta: faltan.includes("barrio"),
+  };
+};
+
+test("el barrio va marcado solo si todo el texto son lugares conocidos", () => {
+  for (const lugar of [
+    "Lanús", "LANUS", "lanús oeste", "Dolores", "Lanús (1824)", "CABA 1425", "Lomas de Zamora, Provincia de Buenos Aires", "Caballito, Ciudad Autónoma de Buenos Aires", "Ciudad Evita",
+    "Barrio Villa Crespo", "Partido de La Matanza", "Rosario - Santa Fe", "Pcia. de Bs. As.", "9 de Julio", "San Martín de los Andes", "Moreno CP 1744",
+  ]) {
+    assert.deepEqual(zona({ localidad: lugar }), { barrio: lugar, zonas: [], marcadas: 0, falta: false }, lugar);
   }
+  for (const texto of [
+    "detenido en Ezeiza", "Penal de Ezeiza", "tengo asma, Lanús", "Mz 12 Casa 8, Lanús", "Mitre 45, Lanús", "Calle Falsa 1234, Lanús", "Moreno 1234", "Salta 850", "RODILLA", "me operé en Lanús",
+    "Lanús, estoy con domiciliaria", "cerca del Hospital Evita", "Lanús tel 44 44 55 66", "ana@ejemplo.test", "Lanús @ana", "Lanús 病院", "Barrio 140 Viviendas", "Villa Internacional", "C1425ABC", "barrio",
+  ]) {
+    assert.deepEqual(zona({ localidad: texto }), { barrio: null, zonas: [texto], marcadas: 0, falta: true }, texto);
+  }
+  assert.deepEqual(zona({}, { ZONA: "RODILLA" }), { barrio: null, zonas: ["RODILLA"], marcadas: 0, falta: true });
+  assert.equal(esSoloLugar(""), false);
   assert.deepEqual(datosParaDerivar("juridico", { nombre: null, telefono: null }), { campos: [], faltan: ["nombre", "barrio", "teléfono", "tema"] });
+});
+
+test("un barrio vacío o que no sirve no tapa a uno bueno", () => {
+  for (const vacio of ["-", "s/d", "N/A", "no informa", " "]) assert.deepEqual(zona({}, { BARRIO: vacio, LOCALIDAD: "Lanús" }), { barrio: "Lanús", zonas: [], marcadas: 0, falta: false }, vacio);
+  assert.deepEqual(zona({}, { BARRIO: "Calle Falsa 1234", LOCALIDAD: "Lanús" }), { barrio: "Lanús", zonas: ["Calle Falsa 1234"], marcadas: 0, falta: false });
+  assert.deepEqual(zona({ zona: "internado en Lanús" }, { LOCALIDAD: "Lanús" }), { barrio: "Lanús", zonas: ["internado en Lanús"], marcadas: 0, falta: false });
+  assert.deepEqual(zona({ localidad: "s/d" }), { barrio: null, zonas: [], marcadas: 0, falta: true });
+  // A igual prioridad manda la ficha; el barrio, antes que la localidad.
+  assert.equal(zona({ localidad: "Bernal" }, { LOCALIDAD: "Quilmes" }).barrio, "Bernal");
+  assert.equal(zona({ localidad: "Lanús", barrio: "Gerli" }).barrio, "Gerli");
+  // Otra zona no es donde vive.
+  assert.deepEqual(zona({ zona_de_la_lesion: "rodilla", localidad_del_accidente: "Quilmes", zona_de_trabajo: "Lanús" }), { barrio: null, zonas: [], marcadas: 0, falta: true });
+});
+
+test("el rótulo de salud reconoce las raíces que faltaban y no confunde palabras parecidas", () => {
+  const rotulo = (valor: string) => datosParaDerivar("juridico", con({ detalle: valor })).campos.find((c) => c.key === "q:detalle")?.rotulo ?? null;
+  for (const v of ["me operé en marzo", "me quebré la muñeca", "tuve un infarto", "asma", "autismo", "diálisis", "un tumor", "obesidad", "dolor de espalda", "internada"]) assert.equal(rotulo(v), ROTULO_SALUD, v);
+  for (const v of ["Dolores", "viaje internacional", "enfermera", "la empresa quebró", "operación inmobiliaria"]) assert.equal(rotulo(v), null, v);
+});
+
+test("servicio y vehículo buscados sí se ofrecen; el rubro y la zona de la búsqueda, no", () => {
+  const claves = (perfil: SlugPerfil, datos: Record<string, unknown>) => datosParaDerivar(perfil, { ...base, datos }).campos.filter((c) => !c.marcado).map((c) => c.key);
+  assert.deepEqual(claves("marketing", { servicio_buscado: "página web", rubro_buscado: "panadería", zona_buscada: "Lanús" }), ["q:servicio_buscado"]);
+  assert.deepEqual(claves("agencia_0km", { vehiculo_buscado: "SUV" }), ["q:vehiculo_buscado"]);
+  assert.deepEqual(claves("coberturas_medicas", { obra_social_de_origen: "OS Inventada", origen: "Facebook" }), ["q:obra_social_de_origen"]);
 });
 
 test("la llamada confirmada suma día y hora de Argentina", () => {

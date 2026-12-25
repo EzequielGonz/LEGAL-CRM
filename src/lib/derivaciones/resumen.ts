@@ -7,11 +7,12 @@
  */
 import { esDatoDeSalud } from "@/lib/bases/datos-excel";
 import { fechaAR, fechaHoraAR } from "@/lib/fecha-ar";
-import { barrioRank, findBarrio, optionalShareFields, type ShareField } from "@/lib/ficha";
+import { barrioRank, optionalShareFields, type ShareField } from "@/lib/ficha";
 import { etiquetaDeClave, valorLegible } from "@/lib/juridico/marca-penal-vista";
 import { estaMarcadaPenal, normalizarTexto } from "@/lib/juridico/rama-penal";
 import type { SlugPerfil } from "@/lib/marca";
 import type { DatosVenta } from "@/lib/marketing/venta";
+import { esSoloLugar } from "./localidades";
 
 type Datos = Record<string, unknown>;
 
@@ -48,127 +49,197 @@ export interface ResumenParaDerivar {
   faltan: string[];
 }
 
-const claveNormal = (k: string) => normalizarTexto(k).replace(/[^a-z0-9]+/g, " ").trim();
+const normal = (t: string) => normalizarTexto(t).replace(/[^a-z0-9]+/g, " ").trim();
+/** Clave en palabras: «nota_interna», «Nota interna» y «notaInterna» son la misma. */
+const claveNormal = (k: string) => normal(k.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2"));
 const enUnaLinea = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
+/** Lo que se escribe en una planilla cuando el dato no está. */
+const esVacio = (v: string) => /^(s d|sd|n a|na|n c|nc|ns nc|x+|no|ningun[oa]?|no (informa|informado|dice|sabe|especifica)|sin (datos?|informar|especificar)|desconocid[oa]|null|undefined)?$/.test(normal(v));
 
 // ---------------------------------------------------------------------
 // Lo que nunca sale
 // ---------------------------------------------------------------------
 
 /** Conversación, notas internas y origen de los datos, por las palabras de la clave. */
-const NUNCA_SALE =
-  /\b(conversacion(es)?|chats?|mensajes?|historial|transcripcion(es)?|notas?|observacion(es)?|comentarios?|intern[oa]s?|origen|fuente|source|base|campana|campaign|canal|utm|scraper|buscad[oa]|rating|score|puntaje|evidencia|place id|marcada penal en|derivar a)\b/;
+const NUNCA_SALE = new RegExp(
+  `\\b(${[
+    // Conversación
+    "conversacion(es)?", "chats?", "charlas?", "dialogos?", "mensajes?", "historial", "transcripcion(es)?", "resumen(es)?", "ultima respuesta", "lo que dijo",
+    // Notas internas
+    "notas?", "obs", "observacion(es)?", "comentarios?", "intern[oa]s?", "justificacion(es)?", "objecion(es)?", "seguimiento", "evidencia", "rating", "score", "puntaje", "nivel de interes", "marcada penal en", "derivar a",
+    // Origen
+    "(?<!obra social de )origen", "procedencia", "fuente", "source", "base", "campana", "campaign", "anuncio", "canal", "plataforma", "utm", "gclid", "fbclid", "scraper", "place id", "referid[oa]s?",
+    "(rubro|zona) buscad[oa]", "(como|donde) nos (conocio|encontro|vio)",
+  ].join("|")})\\b`,
+);
 
 function sinLoQueNuncaSale(datos: Datos | null | undefined): Datos {
   return Object.fromEntries(Object.entries(datos ?? {}).filter(([k]) => !NUNCA_SALE.test(claveNormal(k))));
 }
 
 // ---------------------------------------------------------------------
-// Salud y barrio
+// Salud: solo pone el rótulo. Lo que decide qué va marcado son las listas cerradas.
 // ---------------------------------------------------------------------
 
-const PALABRAS_DE_SALUD =
-  /\b(salud|diagnostic|lesion|patolog|enferm|tratamiento|incapacidad|medicacion|medicamento|discapacid|preexist|embaraz|cirug|operaron|internad|internacion|diabet|cancer|oncolog|hipertens|celiac|epilep|vih|hiv|fractur|amputa|terapia|psiqu|psicolog|dolor|hernia|cardiac|sintoma)/;
+const PALABRAS_DE_SALUD = new RegExp(
+  `\\b(${[
+    // Raíces que no se confunden con otra palabra
+    "(diagnostic|lesion|patolog|discapaci|preexist|embaraz|cirug|diabet|oncolog|quimioterap|radioterap|hiperten|celiac|epilep|fractur|amputa|psiqui|psicolog|cardiac|cardiopat|cardiolog|sintoma|asmatic|autis|tumor|obes|infart|dialisis|alergi|trasplant|kinesio|hepat|tiroid|depresi|medicament|esguince)[a-z]*",
+    // Palabras enteras: «internacional», «enfermera» o «Dolores» no son un dato de salud
+    "salud", "enferm(o|a|os|as|edad|edades)", "tratamientos?", "incapacidad(es)?", "medicacion(es)?", "internad[oa]s?", "internacion(es)?", "cancer", "vih", "hiv", "sida", "acv", "asma", "terapia", "rehabilitacion",
+    "hernias?", "insulina", "alzheimer", "parkinson", "esclerosis", "lupus", "artrosis", "artritis", "ansiedad", "renal", "protesis", "quemaduras?", "cronic[oa]s?",
+    "dolor", "dolores (de|en|cronicos|musculares)", "presion (alta|arterial)", "condicion medica", "historia clinica", "silla de ruedas",
+    "opere", "operaron", "operad[oa]s?", "(me|se|le) opero", "(me|se) quebr(e|o|aron)", "quebradura",
+    "rodillas?", "tobillos?", "munecas?", "columna", "espalda", "cadera", "hombros?", "cuello", "piernas?", "brazos?", "craneo", "cervical(es)?", "lumbar(es)?",
+  ].join("|")})\\b`,
+);
 
-const esDeSalud = (clave: string, valor: string) => esDatoDeSalud(clave) || PALABRAS_DE_SALUD.test(`${claveNormal(clave)} ${normalizarTexto(valor)}`);
+const esDeSalud = (clave: string, valor: string) => esDatoDeSalud(clave) || PALABRAS_DE_SALUD.test(claveNormal(clave)) || PALABRAS_DE_SALUD.test(normal(valor));
 
+// ---------------------------------------------------------------------
+// Barrio
+// ---------------------------------------------------------------------
+
+const PRIORIDAD_BARRIO = ["barrio", "localidad", "partido", "municipio", "ciudad", "zona"];
 // «Zona de la lesión» o «localidad del accidente» también dicen zona, pero no son donde vive la persona.
-const SOLO_DONDE_VIVE = /^(barrio|localidad|partido|municipio|ciudad|zona|de|del|la|el|o|y|donde|vive|vivo|residencia|domicilio|actual)( (barrio|localidad|partido|municipio|ciudad|zona|de|del|la|el|o|y|donde|vive|vivo|residencia|domicilio|actual))*$/;
+const DONDE_VIVE = new Set([...PRIORIDAD_BARRIO, "provincia", "de", "del", "la", "el", "o", "y", "donde", "vive", "vivo", "residencia", "domicilio", "actual", "mi", "su", "persona", "cliente", "paciente"]);
 
-const esClaveDeBarrio = (k: string) => barrioRank(k) !== null && SOLO_DONDE_VIVE.test(claveNormal(k));
-const soloBarrios = (datos: Datos) => Object.fromEntries(Object.entries(datos).filter(([k]) => esClaveDeBarrio(k)));
+/** Prioridad de una clave que dice dónde vive (la misma de `ficha.ts`), o -1 si habla de otra cosa. */
+function prioridadDeBarrio(k: string): number {
+  const palabras = claveNormal(k).split(" ");
+  return palabras.every((p) => DONDE_VIVE.has(p)) ? PRIORIDAD_BARRIO.findIndex((p) => palabras.includes(p)) : -1;
+}
 
-/** Un barrio es un nombre corto: ni un relato, ni una calle con altura, ni un dato de salud. */
-const pareceBarrio = (v: string) => v.length <= 40 && !/\d{3,}/.test(v) && !PALABRAS_DE_SALUD.test(normalizarTexto(v));
+/** Lo que dice dónde vive, del mejor dato al peor: por prioridad y, a igual prioridad, primero la ficha. */
+function dondeVive(datos: Datos, filaBase: Datos): string[] {
+  const valores = [datos, filaBase]
+    .flatMap((origen) => Object.entries(origen))
+    .filter(([, v]) => typeof v === "string")
+    .map(([k, v]) => ({ prioridad: prioridadDeBarrio(k), valor: enUnaLinea(v) }))
+    .filter(({ prioridad, valor }) => prioridad >= 0 && !esVacio(valor))
+    .sort((a, b) => a.prioridad - b.prioridad)
+    .map(({ valor }) => valor);
+  return valores.filter((v, i) => valores.findIndex((otro) => normal(otro) === normal(v)) === i);
+}
 
 // ---------------------------------------------------------------------
 // Tema: una etiqueta de la lista cerrada de cada negocio
 // ---------------------------------------------------------------------
 
-type Etiquetas = readonly (readonly [etiqueta: string, senal: RegExp])[];
+/**
+ * Una etiqueta se pone solo si el texto la nombra y TODAS sus palabras son de ese tema. Así «despido sin causa» es
+ * Laboral, y «busco trabajo», «cláusula penal de un contrato» o «vendo mi pick-up» quedan sin etiqueta.
+ */
+interface Etiqueta { nombre: string; senal: RegExp; palabras: Set<string> }
+const etiqueta = (nombre: string, senal: RegExp, palabras: string, comunes: string): Etiqueta => ({ nombre, senal, palabras: new Set(`${palabras} ${comunes}`.split(" ")) });
+const reconoce = (e: Etiqueta, v: string) => e.senal.test(v) && v.split(" ").every((p) => e.palabras.has(p));
 
-const TEMAS_JURIDICO: Etiquetas = [
-  ["Consulta penal", /\bpenal(es)?\b/],
-  ["Laboral", /\b(laboral(es)?|despid(o|os|ieron)|trabajo|art)\b/],
-  ["Tránsito", /\b(transito|choque|vial)\b/],
-  ["Familia", /\b(familia|divorcio|alimentos|cuota alimentaria|tenencia|filiacion|adopcion)\b/],
-  ["Sucesión", /\b(sucesion(es)?|herencia)\b/],
-  ["Civil", /\bcivil(es)?\b/],
+const COMUNES_JURIDICO = "de del la el los las un una por con sin y en a al mi me consulta caso tema reclamo juicio demanda derecho abogado";
+const TEMAS_JURIDICO = [
+  etiqueta("Consulta penal", /\bpenal(es)?\b/, "penal penales causa denuncia proceso defensa", COMUNES_JURIDICO),
+  etiqueta(
+    "Laboral",
+    /\b(laboral(es)?|despidos?|despidieron|despidio|echaron|trabajo|art|itinere)\b/,
+    "laboral laborales despido despidos despidieron despidio echaron trabajo art in itinere accidente accidentes lesion enfermedad profesional causa justa injustificado indirecto indemnizacion sueldos adeudados negro",
+    COMUNES_JURIDICO,
+  ),
+  etiqueta("Tránsito", /\b(transito|choque|vial(es)?)\b/, "transito choque vial viales accidente accidentes siniestro auto moto bicicleta colectivo via publica seguro lesiones", COMUNES_JURIDICO),
+  etiqueta(
+    "Familia",
+    /\b(familia|divorcio|alimentos|alimentaria|tenencia|filiacion|adopcion|regimen de (visitas|comunicacion))\b/,
+    "familia divorcio vincular express unilateral mutuo comun acuerdo alimentos cuota alimentaria aumento tenencia compartida filiacion adopcion regimen visitas comunicacion hijo hija hijos hijas",
+    COMUNES_JURIDICO,
+  ),
+  etiqueta("Sucesión", /\b(sucesion(es)?|herencias?)\b/, "sucesion sucesiones herencia herencias testamento bienes padre madre padres tramite iniciar", COMUNES_JURIDICO),
+  etiqueta("Civil", /\bcivil(es)?\b/, "civil civiles responsabilidad danos perjuicios", COMUNES_JURIDICO),
 ];
 
 // «Camioneta» no está: puede ser pick-up o SUV.
-const TIPOS_DE_AUTO: Etiquetas = [
-  ["Pick-up", /\bpick ?up\b/],
-  ["SUV", /\bsuv\b/],
-  ["Utilitario", /\b(utilitario|furgon)\b/],
-  ["Sedán", /\bsedan\b/],
-  ["Hatchback", /\bhatch(back)?\b/],
+const COMUNES_AUTO =
+  "un una el la de para auto autos vehiculo tipo 0 0km km cero nuevo nueva chico chica mediano mediana grande compacto compacta 2 3 4 5 puertas doble simple cabina 4x4 4x2 manual automatico automatica nafta diesel hibrido hibrida electrico electrica trabajar trabajo familia familiar busco quiero necesito";
+const TIPOS_DE_AUTO = [
+  etiqueta("Pick-up", /\bpickups?\b/, "pickup pickups", COMUNES_AUTO),
+  etiqueta("SUV", /\bsuvs?\b/, "suv suvs", COMUNES_AUTO),
+  etiqueta("Utilitario", /\b(utilitarios?|furgon(es)?)\b/, "utilitario utilitarios furgon furgones", COMUNES_AUTO),
+  etiqueta("Sedán", /\bsedan(es)?\b/, "sedan sedanes", COMUNES_AUTO),
+  etiqueta("Hatchback", /\bhatch(back)?\b/, "hatch hatchback", COMUNES_AUTO),
 ];
 
-const SERVICIOS: Etiquetas = [
-  ["Sitio web", /\b(sitio|pagina|web|landing|tienda online)\b/],
-  ["Redes sociales", /\b(redes|community manager)\b/],
-  ["Publicidad", /\b(publicidad|anuncios|ads)\b/],
-  ["Google Maps", /\bgoogle (maps|my business)\b/],
-  ["Posicionamiento en Google", /\b(seo|posicionamiento)\b/],
-  ["Automatización", /\b(automatizacion|automatizar|chatbot|bot)\b/],
-  ["Diseño de marca", /\b(branding|logo|identidad visual|diseno de marca)\b/],
-];
+// Un pedido de Marketing puede nombrar varios servicios: acá las palabras valen para todas las etiquetas.
+const PALABRAS_SERVICIO =
+  "sitio sitios pagina paginas web landing tienda online redes sociales community manager instagram facebook tiktok publicidad google maps my business seo automatizacion automatizar chatbot bot whatsapp branding logo identidad visual diseno marca gestion manejo optimizacion desarrollo creacion de del en para la las el los un una mi negocio y e con nuevo nueva quiero necesito busco";
+const SERVICIOS = (
+  [
+    ["Sitio web", /\b(sitios?|paginas?|web|landing|tienda online)\b/],
+    ["Redes sociales", /\b(redes|community manager|instagram|facebook|tiktok)\b/],
+    ["Publicidad", /\bpublicidad\b/],
+    ["Google Maps", /\b(maps|my business)\b/],
+    ["Posicionamiento en Google", /\bseo\b/],
+    ["Automatización", /\b(automatizacion|automatizar|chatbot|bot)\b/],
+    ["Diseño de marca", /\b(branding|logo|identidad visual|diseno de marca)\b/],
+  ] as const
+).map(([nombre, senal]) => etiqueta(nombre, senal, "", PALABRAS_SERVICIO));
 
-/** Valor corto y afirmativo, listo para comparar. Un relato o un «no es…» no alcanza para poner una etiqueta. */
-function paraReconocer(v: unknown): string | null {
-  if (typeof v !== "string" && typeof v !== "number") return null;
-  const t = claveNormal(String(v));
-  return t && t.length <= 60 && !/\b(no|ni|sin|tampoco)\b/.test(t) ? t : null;
-}
+/** Formas de decir lo mismo, y combinaciones que nombran un canal sin pedir ese servicio («publicidad en redes»). */
+const enTerminosComunes = (v: string) =>
+  v
+    .replace(/\bpick ups?\b/g, "pickup")
+    .replace(/\b(meta|facebook|instagram|google) ads\b|\b(anuncios|ads)\b/g, "publicidad")
+    .replace(/\bpublicidad (en|para|por) (las )?(redes( sociales)?|instagram|facebook|tiktok|google)\b/g, "publicidad")
+    .replace(/\bposicionamiento (web|en google)\b/g, "seo");
 
-/** Los valores de esas claves, en ese orden y sin importar cómo esté escrita la clave. */
-function valoresDe(datos: Datos, claves: readonly string[]): [clave: string, valor: string][] {
+/**
+ * Los valores de la primera clave que tenga algo, en ese orden. Esa sola decide: si lo último que dijo no es claro,
+ * no se busca la etiqueta en un dato más viejo.
+ */
+function primeraConDatos(datos: Datos, claves: readonly string[]): { clave: string; valores: string[] } | null {
   const entradas = Object.entries(datos).map(([k, v]) => [claveNormal(k), v] as const);
-  return claves.flatMap((clave) =>
-    entradas
+  for (const clave of claves) {
+    const valores = entradas
       .filter(([k]) => k === clave)
-      .flatMap(([, v]) => (Array.isArray(v) ? v : [v]))
-      .flatMap((v): [string, string][] => {
-        const t = paraReconocer(v);
-        return t ? [[clave, t]] : [];
-      }),
-  );
-}
-
-/** La primera clave que da una sola etiqueta. Si una clave da dos, es ambigua: no se elige por él. */
-function unaEtiqueta(valores: readonly [string, string][], etiquetas: Etiquetas): string | null {
-  for (const [, v] of valores) {
-    const halladas = etiquetas.filter(([, senal]) => senal.test(v));
-    if (halladas.length === 1) return halladas[0][0];
-    if (halladas.length > 1) return null;
+      .flatMap(([, v]): unknown[] => (Array.isArray(v) ? v : [v]))
+      .map((v) => (v === true ? "si" : typeof v === "string" || typeof v === "number" ? String(v) : ""))
+      .filter((v) => !esVacio(v))
+      .map((v) => enTerminosComunes(normal(v)));
+    if (valores.length) return { clave, valores };
   }
   return null;
+}
+
+function unaEtiqueta(datos: Datos, claves: readonly string[], etiquetas: readonly Etiqueta[]): string | null {
+  const valores = primeraConDatos(datos, claves)?.valores ?? [];
+  const halladas = new Set(valores.map((v) => etiquetas.filter((e) => reconoce(e, v)).map((e) => e.nombre).join()));
+  const [unica] = halladas;
+  return halladas.size === 1 && etiquetas.some((e) => e.nombre === unica) ? unica : null;
 }
 
 const PARA_SI = /^((es )?(solo |solamente )?para mi( sol[oa]| mism[oa])?|para si|(solo )?yo( sol[oa])?|sol[oa]|individual|una persona)$/;
-const FAMILIAR = /\b(familia|hij[oa]s?|espos[oa]|pareja|marido|mujer|concubin[oa])\b/;
+const PARIENTES = "yo|hij[oa]s?|espos[oa]|pareja|marido|mujer|concubin[oa]|novi[oa]|mama|papa|madre|padre|herman[oa]s?|adultos?|menor(es)?";
+const ES_PARIENTE = new RegExp(`^(${PARIENTES})$`);
+const DE_FAMILIA = new RegExp(`^(${PARIENTES}|para|mi|mis|la|el|toda|y|con|un|una|dos|tres|cuatro|\\d|grupo|familiar|familia|matrimonio)$`);
 
 function paraQuien(datos: Datos): string | null {
-  for (const [clave, v] of valoresDe(datos, ["para quien", "para quien es", "grupo familiar", "integrantes", "cantidad de integrantes", "integrantes y edades", "tipo de consulta"])) {
-    if (PARA_SI.test(v)) return "Para sí";
-    // «Para mi hijo» no es para sí ni dice que sea un grupo: hace falta que nombre a más de uno.
-    if (/\b(grupo familiar|matrimonio)\b/.test(v) || (FAMILIAR.test(v) && /\b(yo|y|con|toda)\b/.test(v))) return "Grupo familiar";
-    if (clave === "grupo familiar" && v === "si") return "Grupo familiar";
-    const cuantos = clave === "integrantes y edades" ? null : /^(\d{1,2})( (personas?|integrantes?))?$/.exec(v);
-    if (cuantos && clave !== "tipo de consulta" && Number(cuantos[1]) > 0) return cuantos[1] === "1" ? "Para sí" : "Grupo familiar";
-  }
-  return null;
+  const dato = primeraConDatos(datos, [
+    "para quien", "para quien es", "para quienes", "grupo familiar", "integrantes", "cantidad de integrantes", "cantidad de personas", "integrantes y edades", "tipo de consulta",
+  ]);
+  if (dato?.valores.length !== 1) return null;
+  const [v] = dato.valores;
+  if (PARA_SI.test(v)) return "Para sí";
+  if (dato.clave === "grupo familiar" && v === "si") return "Grupo familiar";
+  // «Para mi hijo» no es para sí ni es un grupo: hace falta la familia entera o más de una persona.
+  const palabras = v.split(" ");
+  if (palabras.every((p) => DE_FAMILIA.test(p)) && (/\b(grupo familiar|familia|matrimonio)\b/.test(v) || palabras.filter((p) => ES_PARIENTE.test(p)).length > 1)) return "Grupo familiar";
+  const cuantos = dato.clave === "integrantes y edades" || dato.clave === "tipo de consulta" ? null : /^(somos )?(\d{1,2})( (personas?|integrantes?))?$/.exec(v);
+  if (!cuantos || Number(cuantos[2]) < 1) return null;
+  return Number(cuantos[2]) === 1 ? "Para sí" : "Grupo familiar";
 }
 
 function servicios(datos: Datos, venta: CasoParaDerivar["venta"]): string | null {
-  const valores = valoresDe(
-    { ...datos, "servicios conversados": venta?.servicios_conversados ?? [] },
-    ["servicios conversados", "servicio", "servicios", "servicio de interes", "servicios de interes", "tipo de consulta"],
-    // «Publicidad en redes» es publicidad, no manejo de redes.
-  ).map(([, v]) => v.replace(/\b(publicidad|anuncios|ads) (en|para) (las )?redes( sociales)?\b/g, "publicidad"));
-  const halladas = SERVICIOS.filter(([, senal]) => valores.some((v) => senal.test(v))).map(([etiqueta]) => etiqueta);
-  return halladas.join(", ") || null;
+  const valores =
+    primeraConDatos({ ...datos, "servicios conversados": venta?.servicios_conversados ?? [] }, [
+      "servicios conversados", "servicio", "servicios", "servicio de interes", "servicios de interes", "servicio buscado", "servicios buscados", "tipo de consulta",
+    ])?.valores ?? [];
+  return SERVICIOS.filter((e) => valores.some((v) => reconoce(e, v))).map((e) => e.nombre).join(", ") || null;
 }
 
 interface Tema { label: string; falta: string; valor: (caso: CasoParaDerivar, datos: Datos) => string | null }
@@ -180,13 +251,13 @@ const TEMA: Record<SlugPerfil, Tema> = {
     valor: (caso, datos) =>
       caso.area === "penal" || estaMarcadaPenal(datos)
         ? "Consulta penal"
-        : unaEtiqueta(valoresDe(datos, ["tema legal", "tema", "tipo de consulta", "tipo de caso"]), TEMAS_JURIDICO),
+        : unaEtiqueta(datos, ["tema legal", "tema", "tipo de consulta", "tipo de caso"], TEMAS_JURIDICO),
   },
   coberturas_medicas: { label: "Cobertura", falta: "para quién es", valor: (_, datos) => paraQuien(datos) },
   agencia_0km: {
     label: "Tipo de auto",
     falta: "tipo de auto",
-    valor: (_, datos) => unaEtiqueta(valoresDe(datos, ["tipo de auto", "tipo de vehiculo", "modelo", "modelo de interes", "tipo de consulta"]), TIPOS_DE_AUTO),
+    valor: (_, datos) => unaEtiqueta(datos, ["tipo de auto", "tipo de vehiculo", "vehiculo buscado", "auto buscado", "modelo", "modelo de interes", "tipo de consulta"], TIPOS_DE_AUTO),
   },
   marketing: { label: "Servicio", falta: "servicio", valor: (caso, datos) => servicios(datos, caso.venta) },
 };
@@ -219,30 +290,33 @@ export function datosParaDerivar(perfil: SlugPerfil, caso: CasoParaDerivar): Res
     if (value) campos.push({ key, label, value, marcado: false, rotulo: esDeSalud(key.replace(/^[qb]:/, ""), value) ? ROTULO_SALUD : null });
   };
 
-  const barrio = enUnaLinea(findBarrio(soloBarrios(datos), soloBarrios(filaBase)));
-  const barrioCorto = pareceBarrio(barrio) ? barrio : null;
+  const zonas = dondeVive(datos, filaBase);
+  const barrio = zonas.find(esSoloLugar);
   const telefono = enUnaLinea(caso.telefono).replace(/^\+/, "");
   const tema = TEMA[perfil];
 
   if (esMarketing) siempre("negocio", "Negocio", caso.negocio, "negocio");
   siempre("nombre", esMarketing ? "Contacto" : "Nombre y apellido", caso.nombre, esMarketing ? "contacto" : "nombre");
-  if (!esMarketing) siempre("barrio", "Barrio", barrioCorto, "barrio");
+  if (!esMarketing) siempre("barrio", "Barrio", barrio, "barrio");
   siempre("telefono", "Teléfono", telefono && `+${telefono}`, "teléfono");
   siempre("tema", tema.label, tema.valor(caso, datos), tema.falta);
   if (caso.llamadaConfirmada) siempre("llamada", "Llamada confirmada", textoLlamada(caso.llamadaConfirmada));
 
-  if (barrio && (esMarketing || !barrioCorto)) ofrecer("zona", "Zona", barrio);
+  // Lo que no es solo un lugar puede traer una dirección, salud o su situación: se ofrece, y él decide.
+  zonas.filter((z) => esMarketing || !esSoloLugar(z)).forEach((z, i) => ofrecer(i ? `zona_${i + 1}` : "zona", "Zona", z));
   if (esMarketing) {
     ofrecer("detalle_pedido", "Detalle del pedido", caso.venta?.necesidad);
     ofrecer("servicios_conversados", "Servicios conversados", caso.venta?.servicios_conversados?.join(", "));
     ofrecer("presupuesto_conversado", "Presupuesto conversado", caso.venta?.presupuesto_cliente);
   }
-  for (const campo of optionalShareFields({ dni: caso.dni, email: caso.email, qualificationData: datos, baseRow: filaBase })) {
+  // Lo que dice dónde vive ya está arriba, como barrio o como zona.
+  const sinBarrio = (d: Datos) => Object.fromEntries(Object.entries(d).filter(([k]) => prioridadDeBarrio(k) < 0));
+  for (const campo of optionalShareFields({ dni: caso.dni, email: caso.email, qualificationData: sinBarrio(datos), baseRow: sinBarrio(filaBase) })) {
     ofrecer(campo.key, campo.label, campo.value);
   }
   // `ficha.ts` da por mandado todo lo que dice zona o localidad; lo que no es donde vive la persona se ofrece acá.
-  for (const [k, v] of Object.entries(datos)) {
-    if (barrioRank(k) !== null && !esClaveDeBarrio(k) && typeof v !== "object") ofrecer(`q:${k}`, etiquetaDeClave(k), valorLegible(k, v));
+  for (const [k, v] of Object.entries(sinBarrio(datos))) {
+    if (barrioRank(k) !== null && typeof v !== "object") ofrecer(`q:${k}`, etiquetaDeClave(k), valorLegible(k, v));
   }
   return { campos, faltan };
 }
