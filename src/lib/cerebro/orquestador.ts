@@ -8,7 +8,7 @@
  *
  * - Las órdenes chicas las decide el Cerebro solo (recontactar, subir una plantilla, publicar, trabajo de
  *   texto o análisis de un rol), siempre detrás del arnés.
- * - Las grandes (lanzar una campaña nueva, cambiar el bot, cambios grandes de código o diseño) van al
+ * - Las grandes (lanzar una campaña nueva, proponer otra versión del bot, cambios grandes de código o diseño) van al
  *   DIRECTORIO: el Director general preside y escribe el acta; votan los jefes de captación, marca y
  *   tecnología. Se aprueba con 2 de 3 a favor y nunca contra el arnés: el arnés va primero, y si dice que
  *   no, el directorio ni se reúne.
@@ -30,6 +30,7 @@ import {
   type EntradaArnes,
 } from "@/lib/oficina/empresa/arnes";
 import { nombreRubro, planificar, PRIORIDAD_RUBRO, rangoDeCandidato, type Asignacion, type EntradaPlan, type PlanDirector } from "@/lib/oficina/empresa/director";
+import { INTERRUPTOR_DE, permisoPara, type AccionDeRubro, type PermisosRubro } from "@/lib/oficina/empresa/interruptores";
 import { slugCorto, type Candidato, type Gravedad } from "@/lib/oficina/empresa/fuentes";
 import type { PisoId, TipoTrabajo } from "@/lib/oficina/empresa/organigrama";
 
@@ -77,6 +78,8 @@ export interface SentidoLinea {
   /** Mensajes de la empresa hoy en todo el perfil (19/12: el cupo de 100 es del perfil, no de la línea). */
   enviadosHoyPerfil: number;
   pausadaHasta: string | null;
+  /** No se pudo leer si está en pausa (25/12): se sigue mirando, pero no sale nada por esta línea. */
+  pausaDesconocida?: boolean;
   recientes: { enviados: number; con131049: number; bajas: number };
   /** Plantillas de campaña aprobadas por Meta y asignadas a esta línea (sin calidad baja). */
   plantillasAprobadas: number;
@@ -86,6 +89,10 @@ export interface SentidoRubro {
   rubro: Slug;
   /** Interruptor del rubro en `empresa_arnes_rubro` (lo prenden solo los dueños). */
   autonomiaEncendida: boolean;
+  /** Los cuatro permisos del rubro (25/12). Si vienen, mandan sobre `autonomiaEncendida`. */
+  permisos?: PermisosRubro;
+  /** No se pudo leer qué campañas hay en curso (25/12): no se lanza otra encima a ciegas. */
+  campanasSinLeer?: boolean;
   /** Prospectos fríos: en captación, sin contacto en 14 días o más. */
   frios: number;
   /** Contactos de bases del rubro que nunca recibieron un mensaje (para una campaña nueva). */
@@ -166,8 +173,10 @@ export interface Orden {
   cantidad?: number;
   /** Trabajo de un rol que armó el Director. */
   asignacion?: Asignacion;
-  /** cambiar_bot: número de la versión que se aprueba (la mano comprueba que siga siendo la candidata). */
+  /** cambiar_bot: número de la versión que se propone (la mano comprueba que siga siendo la candidata). */
   versionBot?: number;
+  /** Cuándo se aprobó (ISO). La aprobación vence a los minutos (25/12). */
+  aprobadaAt?: string;
 }
 
 const SIN_COSTO: CostoOrden = { iaUsd: 0, envios: 0, nota: "Sin gasto de IA." };
@@ -221,7 +230,8 @@ export function motivoSinLinea(nombre: string, lineas: readonly SentidoLinea[], 
   if (conectadas.every((l) => l.calidad === "roja")) return `${de(conectadas)} ${conectadas.length === 1 ? "tiene" : "tienen"} calidad roja en Meta.`;
   const conCalidad = conectadas.filter((l) => l.calidad === "verde" || l.calidad === "amarilla");
   if (!conCalidad.length) return `Meta todavía no informa la calidad de ${una ? "la línea" : "las líneas"} de ${nombre}.`;
-  const sinPausa = conCalidad.filter((l) => !(l.pausadaHasta && new Date(l.pausadaHasta).getTime() > ahora.getTime()));
+  if (conCalidad.every((l) => l.pausaDesconocida)) return `No se pudo leer si ${una ? "la línea" : "las líneas"} de ${nombre} ${una ? "está" : "están"} en pausa: por las dudas no sale nada.`;
+  const sinPausa = conCalidad.filter((l) => !l.pausaDesconocida && !(l.pausadaHasta && new Date(l.pausadaHasta).getTime() > ahora.getTime()));
   if (!sinPausa.length) return `${de(conCalidad)} ${conCalidad.length === 1 ? "está" : "están"} en pausa por calidad roja reciente.`;
   const conPlantilla = sinPausa.filter((l) => l.plantillasAprobadas > 0);
   if (!conPlantilla.length) return `${de(sinPausa)} no ${sinPausa.length === 1 ? "tiene" : "tienen"} una plantilla de campaña aprobada por Meta.`;
@@ -242,6 +252,7 @@ export function mejorLinea(lineas: readonly SentidoLinea[], ahora: Date): Sentid
       l.conectada &&
       l.plantillasAprobadas > 0 &&
       (l.calidad === "verde" || l.calidad === "amarilla") &&
+      !l.pausaDesconocida &&
       !(l.pausadaHasta && new Date(l.pausadaHasta).getTime() > ahora.getTime()) &&
       cupoRestante(l) > 0
   );
@@ -267,7 +278,7 @@ export function ordenesDeRubro(s: SentidoRubro, ahora: Date, costoPlantillaUsd =
   const lineasConPlantilla = s.lineas.filter((l) => l.conectada && l.plantillasAprobadas > 0);
   // 19/12: recontacto y campaña nueva salen del mismo cupo de 100 del perfil (una sola línea elegida).
   const quiereRecontactar = enHorario && s.frios > 0;
-  const quiereLanzar = enHorario && s.basesSinContactar > 0 && s.campanasEmpresaEnCurso === 0;
+  const quiereLanzar = enHorario && s.basesSinContactar > 0 && s.campanasEmpresaEnCurso === 0 && !s.campanasSinLeer;
   const elegida = quiereRecontactar || quiereLanzar ? mejorLinea(s.lineas, ahora) : null;
   const reparto = elegida ? repartirCupoDelPerfil(cupoRestante(elegida), quiereRecontactar ? s.frios : 0, quiereLanzar ? s.basesSinContactar : 0) : null;
 
@@ -336,8 +347,8 @@ export function ordenesDeRubro(s: SentidoRubro, ahora: Date, costoPlantillaUsd =
       rubro: s.rubro,
       rango,
       gravedad: 2,
-      titulo: `Activar la versión «${s.versionBotCandidata.etiqueta}» del bot de ${nombre}`,
-      motivo: s.versionBotCandidata.ganoEvaluacion ? "La versión nueva ganó la evaluación contra la actual." : "Hay una versión nueva, pero no ganó la evaluación.",
+      titulo: `Proponer la versión «${s.versionBotCandidata.etiqueta}» del bot de ${nombre}`,
+      motivo: s.versionBotCandidata.ganoEvaluacion ? "La versión nueva ganó la evaluación contra la actual. Queda como propuesta para el dueño: el bot no cambia solo." : "Hay una versión nueva, pero no ganó la evaluación.",
       costo: SIN_COSTO,
       necesitaDirectorio: true,
       accionArnes: "cambiar_bot",
@@ -399,8 +410,10 @@ export function avisosDeSentidos(s: SentidosCaptacion): string[] {
     // 19/12: el 131049 ya no pausa nada; solo quedan las pausas viejas, que los dueños reanudan si quieren.
     const frenadas = r.campanasEnPausa.freno_131049 ?? 0;
     if (frenadas) avisos.push(`${nombre}: ${frenadas} ${frenadas === 1 ? "campaña sigue pausada" : "campañas siguen pausadas"} por el freno viejo de 131049, que ya no existe: ${frenadas === 1 ? "reanudala" : "reanudalas"} si corresponde.`);
+    if (r.permisos?.estado === "desconocido") avisos.push(`${nombre}: ${r.permisos.motivo} El Cerebro sigue mirando, pero no manda ni publica nada.`);
     for (const l of r.lineas) {
       if (l.calidad === "roja") avisos.push(`${nombre}: la línea «${l.etiqueta}» está en rojo para Meta.`);
+      else if (l.pausaDesconocida) avisos.push(`${nombre}: no pude leer si la línea «${l.etiqueta}» está en pausa. No sale nada por ella hasta poder leerlo.`);
       else if (!l.conectada) avisos.push(`${nombre}: la línea «${l.etiqueta}» no está conectada.`);
     }
   }
@@ -533,6 +546,7 @@ function votoTecnologia(o: Orden, c: ContextoVoto): Voto {
     const l = c.linea;
     if (!l) return voto(id, false, "No hay línea elegida.");
     if (!l.conectada) return voto(id, false, "La línea no está conectada.");
+    if (l.pausaDesconocida) return voto(id, false, "No se pudo leer si la línea está en pausa.");
     if (l.pausadaHasta && new Date(l.pausadaHasta).getTime() > c.ahora.getTime()) return voto(id, false, "La línea está en pausa por una alarma.");
     if (cupoRestante(l) <= 0) return voto(id, false, `El perfil ya usó sus ${ARNES.topePorPerfilDia} mensajes de hoy.`);
     return voto(id, true, `La línea está conectada y al perfil le quedan ${cupoRestante(l)} mensajes hoy.`);
@@ -569,16 +583,18 @@ export function entradaArnesDe(o: Orden, s: SentidosCaptacion, ahora: Date): Ent
   if (!o.accionArnes) return null;
   const r = o.rubro ? (s.rubros.find((x) => x.rubro === o.rubro) ?? null) : null;
   const l = r && o.lineaId ? (r.lineas.find((x) => x.lineaId === o.lineaId) ?? null) : null;
+  const permiso = r?.permisos && o.accionArnes in INTERRUPTOR_DE ? permisoPara(r.permisos, o.accionArnes as AccionDeRubro) : null;
   const esEnvio = o.accionArnes === "recontactar" || o.accionArnes === "lanzar_campana";
   return {
     accion: o.accionArnes,
     rubroDelRol: o.rubro,
     rubroDeLaAccion: o.rubro,
-    autonomiaEncendida: !!r?.autonomiaEncendida,
+    autonomiaEncendida: permiso ? permiso.ok : !!r?.autonomiaEncendida,
+    motivoPermiso: permiso && !permiso.ok ? permiso.motivo : null,
     pausaGeneral: s.pausaGeneral,
     ahora,
     linea: l
-      ? { calidad: l.calidad, conectada: l.conectada, tierMeta: l.tierMeta, enviadosHoyPerfil: l.enviadosHoyPerfil, pausadaHasta: l.pausadaHasta, recientes: l.recientes }
+      ? { calidad: l.calidad, conectada: l.conectada, tierMeta: l.tierMeta, enviadosHoyPerfil: l.enviadosHoyPerfil, pausadaHasta: l.pausadaHasta, pausaDesconocida: l.pausaDesconocida, recientes: l.recientes }
       : undefined,
     // 19/12: sin línea, el motivo real (apagada, en rojo, sin plantilla, sin cupo…) en vez de uno genérico.
     motivoSinLinea: !l && esEnvio && r ? motivoSinLinea(nombreRubro(r.rubro), r.lineas, ahora) : null,

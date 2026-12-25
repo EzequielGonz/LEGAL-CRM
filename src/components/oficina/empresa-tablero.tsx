@@ -4,12 +4,14 @@
  * Tablero «Empresa» de la Oficina (11/12): el Director, los pisos y qué hace cada agente ahora, la
  * cola, el gasto del día y del mes contra el tope, los informes para el dueño (con Deshacer) y la Bitácora del
  * Director. Con el interruptor «Empresa encendida/apagada» (arranca apagada; solo maneja el trabajo de
- * los agentes, no los envíos del motor automático), el botón «Correr un turno ahora» y los topes. La
+ * los agentes, no los envíos del motor automático), los interruptores por rubro (25/12), el botón «Correr un turno ahora» y los topes. La
  * escena 3D del edificio lee el mismo estado (`EstadoEmpresa`).
  */
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { EstadoEmpresa, AgenteEmpresa } from "@/lib/oficina/empresa/tipos";
+import { ESTADOS_SIN_DATO, EXPLICACION_ESTADO_TAREA, TEXTO_ESTADO_TAREA, type AgenteEmpresa, type EstadoEmpresa } from "@/lib/oficina/empresa/tipos";
+import type { PreviaLatido } from "@/lib/cerebro/manos/reserva";
+import { EmpresaInterruptores } from "@/components/oficina/empresa-interruptores";
 import type { CupoEvaluado } from "@/lib/oficina/empresa/presupuesto";
 import { InformeEmpresa } from "@/components/oficina/informe-empresa";
 import { pedirConfirmacion, type OpcionesConfirmacion } from "@/components/ui/dialogo-confirmar";
@@ -38,7 +40,7 @@ export function textoInterruptor(encendida: boolean, horario: string): string {
 export const CONFIRMAR_TURNO: OpcionesConfirmacion = {
   titulo: "¿Correr un turno ahora?",
   texto:
-    "Corre la rutina completa. En los rubros con permiso puede mandar campañas y recontactos a personas reales, publicar en redes y cambiar el bot.\n\nLas campañas y los recontactos se lanzan de lunes a sábado, de 9 a 20. Una vez lanzados, los mensajes salen de a poco, de 8 a 21, y pueden seguir otro día. Con «Envíos automáticos» en pausa no sale ninguno.",
+    "Corre la rutina completa. En los rubros con permiso puede mandar campañas y recontactos a personas reales y publicar en redes. Para el bot solo deja propuestas: no lo cambia. Si hay algo para mandar o publicar, antes te muestro a cuántas personas y por qué línea.\n\nLas campañas y los recontactos se lanzan de lunes a sábado, de 9 a 20. Una vez lanzados, los mensajes salen de a poco, de 8 a 21, y pueden seguir otro día. Con «Envíos automáticos» en pausa no sale ninguno.",
   confirmar: "Correr el turno",
   peligro: true,
 };
@@ -46,6 +48,32 @@ export const CONFIRMAR_TURNO: OpcionesConfirmacion = {
 /** Sin el OK de la persona no se llama a nada. */
 export async function correrConPermiso(correr: () => Promise<void>, confirmar: (o: OpcionesConfirmacion) => Promise<boolean> = pedirConfirmacion): Promise<void> {
   if (await confirmar(CONFIRMAR_TURNO)) await correr();
+}
+
+/** Segunda confirmación: destino, línea, cantidad y costo de lo que saldría. Si algo cambia, el servidor la vuelve a pedir. */
+export function confirmarSalidas(previa: PreviaLatido): OpcionesConfirmacion {
+  const filas = previa.salidas.map((s) => `${s.titulo}. ${s.linea ? `Línea «${s.linea}», hasta ${s.cantidad} ${s.cantidad === 1 ? "persona" : "personas"}. ` : ""}${s.nota}`);
+  return { titulo: "Esto es lo que saldría ahora", texto: `${filas.join("\n\n")}\n\nLa confirmación vale 10 minutos y solo para estas cifras.`, confirmar: "Sí, que salga", peligro: true };
+}
+
+/**
+ * Pide el turno. Si el servidor contesta que hay salidas para confirmar, las muestra y vuelve a pedir con esa
+ * confirmación. null = la persona canceló y no salió nada.
+ */
+export async function pedirTurno(confirmar: (o: OpcionesConfirmacion) => Promise<boolean> = pedirConfirmacion, buscar: typeof fetch = fetch): Promise<any | null> {
+  let confirmacion: { huella: string; venceAt: string } | null = null;
+  for (let vuelta = 0; vuelta < 4; vuelta++) {
+    const r: Response = await buscar("/api/oficina/empresa/latido", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirmacion }) });
+    const j: any = await r.json().catch(() => ({}));
+    if (r.status === 409 && j?.necesitaConfirmacion && j.previa) {
+      if (!(await confirmar(confirmarSalidas(j.previa as PreviaLatido)))) return null;
+      confirmacion = { huella: j.previa.huella, venceAt: j.previa.venceAt };
+      continue;
+    }
+    if (!r.ok) throw new Error(j?.error ?? "No se pudo correr el turno.");
+    return j;
+  }
+  throw new Error("Las cifras cambiaron varias veces mientras confirmabas: no salió nada. Probá en un rato.");
 }
 
 const TEXTO_AGENTE: Record<AgenteEmpresa["estado"], string> = { trabajando: "Trabajando", listo: "Entregó", en_cola: "Le toca", libre: "Libre" };
@@ -146,9 +174,11 @@ export function EmpresaTablero({ inicial }: { inicial: EstadoEmpresa }) {
     setError(null);
     setMensaje("Corriendo un turno… puede tardar hasta 4 minutos. Podés seguir usando el panel.");
     try {
-      const r = await fetch("/api/oficina/empresa/latido", { method: "POST" });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j?.error ?? "No se pudo correr el turno.");
+      const j = await pedirTurno();
+      if (!j) {
+        setMensaje("Cancelado: no salió nada.");
+        return;
+      }
       const cerebro = typeof j.cerebro?.resumen === "string" ? ` Cerebro: ${j.cerebro.resumen}` : "";
       setMensaje(`${j.corrio ? `Turno terminado: ${j.asignadas} asignadas y ${j.entregadas} entregadas al comité de auditoría (${usd((j.gastoUsd?.gemini ?? 0) + (j.gastoUsd?.claude ?? 0))}).${j.motivo ? ` ${j.motivo}` : ""}` : `No corrió: ${j.motivo}`}${cerebro}`);
       await refrescar();
@@ -162,6 +192,7 @@ export function EmpresaTablero({ inicial }: { inicial: EstadoEmpresa }) {
 
   const sinBase = !estado.migracionAplicada;
   const bots = estado.gasto.pausaBots;
+  const frenos = sinBase ? [] : estado.frenos;
 
   return (
     <section className="emp" aria-labelledby="emp-titulo">
@@ -187,14 +218,14 @@ export function EmpresaTablero({ inicial }: { inicial: EstadoEmpresa }) {
             <span className="emp-interruptor-riel" aria-hidden="true">
               <span />
             </span>
-            {estado.encendida ? "Empresa encendida" : "Empresa apagada"}
+            {estado.sinLeer ? "Empresa: sin dato" : estado.encendida ? "Empresa encendida" : "Empresa apagada"}
           </button>
           <button type="button" className="emp-boton" disabled={sinBase || ocupado !== null} onClick={() => void correrConPermiso(correrTurno)}>
             {ocupado === "turno" ? "Corriendo un turno…" : "Correr un turno ahora"}
           </button>
           <p className="emp-horario">
             {estado.horario.texto}.{" "}
-            {estado.encendida && estado.horario.proximo ? `Próximo turno: ${hora(estado.horario.proximo)}.` : "Apagada: los agentes solo trabajan con el botón."}
+            {estado.sinLeer ? "No pude leer si está encendida." : estado.encendida && estado.horario.proximo ? `Próximo turno: ${hora(estado.horario.proximo)}.` : "Apagada: los agentes solo trabajan con el botón."}
           </p>
         </div>
       </header>
@@ -207,10 +238,29 @@ export function EmpresaTablero({ inicial }: { inicial: EstadoEmpresa }) {
           </Link>
           .
         </p>
+        <p className="emp-aviso">
+          El reloj de campañas despierta al Cerebro cada media hora, antes del turno de la Oficina. Por eso puede lanzar campañas, recontactos y publicaciones aunque la Empresa esté apagada, en los rubros que lo tengan permitido más abajo.
+        </p>
+        {frenos === undefined ? <p className="emp-aviso emp-aviso-error">No pude leer por qué está frenada la Oficina, si es que lo está.</p> : null}
+        {frenos?.length ? (
+          <div className="emp-aviso">
+            <b>Qué frena o limita a los agentes ahora</b>
+            <ul>
+              {frenos.map((f) => (
+                <li key={f.motivo}>
+                  {f.motivo} Se libera: {f.seLibera.charAt(0).toLowerCase() + f.seLibera.slice(1)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
       </div>
 
+      <EmpresaInterruptores estado={estado.interruptores} alCambiar={(interruptores) => setEstado((e) => ({ ...e, interruptores }))} />
+
       <div aria-live="polite" className="emp-avisos">
-        {sinBase ? <p className="emp-aviso">Falta aplicar la migración 0705 en la base (la aplican los dueños). Hasta entonces la empresa no trabaja.</p> : null}
+        {estado.sinLeer ? <p className="emp-aviso emp-aviso-error">No pude leer la Empresa ahora: lo de abajo puede faltar. Recargá en un rato.</p> : null}
+        {sinBase && !estado.sinLeer ? <p className="emp-aviso">Falta aplicar la migración 0705 en la base (la aplican los dueños). Hasta entonces la empresa no trabaja.</p> : null}
         {error ? <p className="emp-aviso emp-aviso-error">{error}</p> : null}
         {mensaje ? <p className="emp-aviso emp-aviso-ok">{mensaje}</p> : null}
         {estado.avisos.map((a) => (
@@ -328,11 +378,23 @@ export function EmpresaTablero({ inicial }: { inicial: EstadoEmpresa }) {
                   <p className="emp-sutil emp-chico">
                     {t.pisoNombre} · {t.rubroNombre} · {t.tipoNombre} · hace {t.productor}, revisa {t.revisor} · presupuesto {usd(t.presupuestoUsd)}
                   </p>
-                  {t.motivo ? <p className="emp-chico">{t.motivo}</p> : null}
+                  {t.motivo ? <p className="emp-chico">{t.motivo}</p> : t.estado === "trabada" ? <p className="emp-chico">No quedó anotado por qué se trabó.</p> : null}
                 </li>
               ))}
             </ul>
           )}
+
+          <details className="emp-topes">
+            <summary>Qué quiere decir cada estado</summary>
+            <ul className="emp-chico">
+              {(Object.keys(EXPLICACION_ESTADO_TAREA) as (keyof typeof EXPLICACION_ESTADO_TAREA)[]).map((e) => (
+                <li key={e}>
+                  <b>{TEXTO_ESTADO_TAREA[e]}:</b> {EXPLICACION_ESTADO_TAREA[e]}.
+                </li>
+              ))}
+            </ul>
+            <p className="emp-sutil emp-chico">{ESTADOS_SIN_DATO}</p>
+          </details>
 
           <h3 className="emp-h3">Informe para el dueño ({estado.entregas.length})</h3>
           {estado.entregas.length === 0 ? (

@@ -6,6 +6,8 @@
  * informes para el dueño (en auditoría) y la Bitácora del Director. Se arma con `armarEstadoEmpresa`, que es pura
  * (se prueba sin base) y no trae nada del servidor: la puede importar un componente de cliente.
  */
+import type { FrenoOficina } from "./frenos";
+import type { EstadoInterruptores } from "./interruptores";
 import type { Slug } from "@/lib/alcance";
 import { SLUGS_PERFIL } from "@/lib/marca";
 import { ID_DIRECTOR, NOMBRE_TIPO, PISOS_DE_ARRIBA, ROLES, esPisoId, esTipoTrabajo, pisoPorId, puestoDeRol, rolPorId, type PisoId, type TipoTrabajo } from "./organigrama";
@@ -23,6 +25,19 @@ export const TEXTO_ESTADO_TAREA: Record<EstadoTareaEmpresa, string> = {
   trabada: "Trabada",
   archivada: "Archivada",
 };
+
+/** Qué quiere decir cada estado (25/12). Solo lo que el panel puede probar con un dato guardado. */
+export const EXPLICACION_ESTADO_TAREA: Record<EstadoTareaEmpresa, string> = {
+  en_cola: "propuesta y con presupuesto, todavía sin empezar",
+  produciendo: "un agente la está haciendo",
+  revisando: "la mira otro agente, que no la hizo",
+  entregada: "terminada; falta el voto del comité",
+  trabada: "frenada; abajo dice por qué",
+  archivada: "cerrada con su motivo, sin borrarla",
+};
+
+/** Lo que el panel no sabe: no se muestra como si lo supiera. */
+export const ESTADOS_SIN_DATO = "«En preview», «Publicada» y «Verificada» no aparecen: el panel todavía no guarda un dato que lo pruebe.";
 
 /** Mismos valores que `EstadoVisual` de la escena: trabajando, listo, en_cola o libre. */
 export type EstadoAgente = "trabajando" | "listo" | "en_cola" | "libre";
@@ -170,6 +185,12 @@ export interface EstadoEmpresa {
   entregas: EntregaVista[];
   bitacora: EntradaBitacora[];
   avisos: string[];
+  /** La configuración existe pero no se pudo leer (25/12): no se sabe si está encendida. */
+  sinLeer?: boolean;
+  /** Todos los motivos por los que hoy no trabaja sola, juntos (25/12). Sin el campo: no se pudieron leer. */
+  frenos?: FrenoOficina[];
+  /** Interruptores por rubro (25/12). Sin el campo: no se pudieron leer. */
+  interruptores?: EstadoInterruptores;
 }
 
 const n = (v: unknown) => {
