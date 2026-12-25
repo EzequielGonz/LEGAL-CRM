@@ -9,6 +9,7 @@ import { handleInboundMessage } from "@/lib/inbound";
 import { usarModeloAgente, type ModeloAgente } from "@/lib/ai-agent/agent";
 import { registrarCaptacion, solicitarAtencion } from "@/lib/captacion";
 import { ensureOpportunity } from "@/lib/opportunities";
+import { AutomaticSendBlockedError, sendOutboundMessage } from "@/lib/messaging";
 import { crearCitaIa, ejecutarCitaTareasVencidas, registrarInicioEnviado } from "@/lib/citas";
 import { POST as accionOportunidad } from "@/app/api/oportunidades/[id]/route";
 import { POST as cambiar24h } from "@/app/api/perfiles/atencion-24h/route";
@@ -169,28 +170,91 @@ test("C12: un captado que vuelve a escribir: el mensaje se guarda, sin respuesta
   fijar24h(false);
 });
 
-test("A14: número equivocado → la IA manda una sola disculpa breve y recién después queda detenido (archivo secundario)", async () => {
+// 24/10 (cerebro/02-ordenes-vigentes.md): la detención frena lo que inicia la empresa y no apaga al agente en el
+// chat; si la persona vuelve a escribir, la atiende sin ofrecer ni insistir (salvo el número de una menor).
+// 20/10: además pasa a Perdido. Antes de eso el chat quedaba en pausa y no salía nada más.
+test("A14: número equivocado → una sola disculpa breve y recién después queda detenido (archivo secundario); la empresa ya no le escribe y, si vuelve a escribir, se lo atiende sin insistir", async () => {
   await fijarPausa(SIN_PAUSA);
   fijar24h(true);
   const a = await chat();
+  const vigentes = () => sql(`select count(*) || ':' || min(motive) || ':' || min(source) from public.contact_detentions where contact_id = '${a.contactId}' and status = 'vigente'`);
+  const detenidoAlEnviar: string[] = [];
+  red.alRecibirEnvio = (e) => {
+    if (e.to === a.phone) detenidoAlEnviar.push(sql(`select count(*) from public.contact_detentions where contact_id = '${a.contactId}'`));
+  };
   let vuelta = 0;
   guion = async () => {
     vuelta++;
     if (vuelta === 1) return { parts: [{ functionCall: { name: "detener_contacto", args: { motivo: "numero_equivocado", detalle: "Dice que no es la persona" } } }] };
     return { parts: [{ text: "Disculpá la molestia, no te vamos a volver a escribir." }] };
   };
-  await entrante(a.phone, "Número equivocado, no soy esa persona");
+  try {
+    await entrante(a.phone, "Número equivocado, no soy esa persona");
+  } finally {
+    red.alRecibirEnvio = null;
+  }
   assert.equal(red.enviosA(a.phone).length, 1, "sale una sola disculpa");
-  assert.equal(sql(`select count(*) || ':' || min(motive) || ':' || min(source) from public.contact_detentions where contact_id = '${a.contactId}' and status = 'vigente'`), "1:numero_equivocado:agente");
+  assert.deepEqual(detenidoAlEnviar, ["0"], "la detención se registra después de la disculpa");
+  assert.equal(vigentes(), "1:numero_equivocado:agente");
   const o = await oportunidad(a.opp);
   assert.equal(o.attention_category, "detencion");
   assert.equal(o.attention_state, "ia", "no queda como pendiente de la atención principal");
-  assert.equal(sql(`select ai_enabled from public.conversations where id = '${a.conv}'`), "f");
-  // Si vuelve a escribir, no hay respuesta automática.
-  const antes = llamadasModelo;
-  await entrante(a.phone, "Hola?");
-  assert.equal(llamadasModelo, antes);
+  assert.equal(o.capture_state, "perdido");
+  assert.equal(sql(`select ai_enabled || ':' || status from public.conversations where id = '${a.conv}'`), "true:cerrado_perdido", "la detención no apaga al agente en el chat");
+
+  // Nada que inicie la empresa vuelve a salir, aun en horario y sin pausas.
+  for (const origin of ["inicio_campana", "seguimiento", "recuperacion", "recordatorio_cita"] as const) {
+    await assert.rejects(
+      sendOutboundMessage({ conversationId: a.conv, senderType: "agente_ia", body: "Hola de nuevo", origin, clock: () => art("2026-10-20", 12) }),
+      (e: any) => e instanceof AutomaticSendBlockedError && e.reason === "contacto_detenido",
+      origin
+    );
+  }
   assert.equal(red.enviosA(a.phone).length, 1);
+
+  // Si vuelve a escribir por su cuenta: una respuesta, con la regla de no ofrecer, no insistir ni repetir la disculpa.
+  const antes = llamadasModelo;
+  let instrucciones = "";
+  guion = async (req) => {
+    instrucciones = req.systemInstruction;
+    return { parts: [{ text: "Hola, decime." }] };
+  };
+  const r = await entrante(a.phone, "Hola?");
+  assert.deepEqual(r.respuesta, { responder: true });
+  assert.equal(llamadasModelo, antes + 1);
+  assert.match(instrucciones, /Contacto detenido \(regla del sistema\).*Número equivocado.*No le ofrezcas servicios por tu cuenta, no insistas y no repitas la disculpa/);
+  assert.deepEqual(red.enviosA(a.phone).map((e) => e.body.text?.body), ["Disculpá la molestia, no te vamos a volver a escribir.", "Hola, decime."]);
+  assert.equal(vigentes(), "1:numero_equivocado:agente", "responderle no levanta la detención");
+  await assert.rejects(
+    sendOutboundMessage({ conversationId: a.conv, senderType: "agente_ia", body: "¿Seguís ahí?", origin: "seguimiento", clock: () => art("2026-10-20", 12) }),
+    (e: any) => e instanceof AutomaticSendBlockedError && e.reason === "contacto_detenido"
+  );
+  fijar24h(false);
+});
+
+// La excepción de la misma regla (24/10). El chat no queda en pausa: al pasar a Perdido vuelve al bot (13/11,
+// .claude/referencias/reglas-comunes.md §6); lo que frena la respuesta es la detención marcada como de una menor.
+test("A14: el número de una menor es la excepción: una sola disculpa y, si vuelve a escribir, no hay respuesta automática y queda para una persona", async () => {
+  await fijarPausa(SIN_PAUSA);
+  fijar24h(true);
+  const a = await chat();
+  let vuelta = 0;
+  guion = async () => {
+    vuelta++;
+    if (vuelta === 1) return { parts: [{ functionCall: { name: "escalar_a_humano", args: { categoria: "numero_de_menor", motivo: "Dice que el número es de una nena" } } }] };
+    return { parts: [{ text: "Disculpá la molestia." }] };
+  };
+  await entrante(a.phone, "Este número es de mi hija de 10 años");
+  assert.equal(red.enviosA(a.phone).length, 1, "sale una sola disculpa");
+  assert.equal(sql(`select count(*) || ':' || min(motive) || ':' || bool_and(minor_reported) from public.contact_detentions where contact_id = '${a.contactId}' and status = 'vigente'`), "1:no_contacto:true");
+  const antes = llamadasModelo;
+  // Con la IA prendida en ese chat: así se prueba el freno de la detención y no el de la pausa.
+  sql(`update public.conversations set ai_enabled = true where id = '${a.conv}'`);
+  await entrante(a.phone, "Hola?");
+  await entrante(a.phone, "Hola??");
+  assert.equal(llamadasModelo, antes, "la IA no se llama");
+  assert.equal(red.enviosA(a.phone).length, 1);
+  assert.equal((await oportunidad(a.opp)).attention_state, "requiere_humano", "queda para una persona");
   fijar24h(false);
 });
 

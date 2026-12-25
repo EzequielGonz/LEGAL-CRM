@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
 import { NextRequest } from "next/server";
-import { COOKIE_SESION, RedSimulada, SIN_PAUSA, db, esperarApi, fijarPausa, pedido, prepararSesionDePrueba } from "./soporte/entorno";
+import { COOKIE_SESION, RedSimulada, SIN_PAUSA, crearContacto, crearConversacion, db, esperarApi, fijarPausa, pedido, prepararSesionDePrueba } from "./soporte/entorno";
 import { AGENCIA, crearCampana } from "./soporte/campanas";
 import { SESSION_COOKIE, invalidateSessionVersionCache, signSession, validateSession } from "@/lib/acceso/session";
 import { requireSession } from "@/lib/acceso/autorizacion";
@@ -24,8 +24,19 @@ before(async () => {
 });
 after(() => red.restaurar());
 
+const JURIDICO = "11111111-1111-1111-1111-111111111111";
 const SIN_COOKIE = { cookie: "" };
 const excepcionFutura = () => ({ day: `2031-03-${String(3 + Math.floor(Math.random() * 20)).padStart(2, "0")}`, closed: true, note: "prueba 1.12" });
+
+const token = () => COOKIE_SESION.replace(`${SESSION_COOKIE}=`, "");
+
+/** Cierra las sesiones en todos los dispositivos como lo haría otra instancia: cambia la base y no toca la copia en memoria. */
+async function subirVersion() {
+  const s = db();
+  const { data: row } = await s.from("access_pin").select("session_version").eq("id", true).single();
+  const { error } = await s.from("access_pin").update({ session_version: row!.session_version + 1 }).eq("id", true);
+  assert.equal(error, null);
+}
 
 async function excepciones(): Promise<number> {
   const { count } = await db().from("contact_calendar_exceptions").select("id", { count: "exact", head: true });
@@ -65,21 +76,28 @@ test("1.12: una sesión revocada (cerrada en todos los dispositivos) deja de val
   assert.equal(error, null);
   invalidateSessionVersionCache();
   try {
-    const res = await inbox(pedido("http://local/api/inbox", { headers: { cookie: vieja } }));
+    // 13/11: el Inbox pide el perfil en la dirección (el panel siempre lo manda); sin él mira la cookie del último usado.
+    const res = await inbox(pedido("http://local/api/inbox?perfil=juridico", { headers: { cookie: vieja } }));
     assert.equal(res.status, 401);
     assert.equal((await res.json()).code, "sesion_revocada");
     // Con la versión nueva vuelve a entrar.
     const nueva = await prepararSesionDePrueba();
-    const ok = await inbox(pedido("http://local/api/inbox", { headers: { cookie: `${SESSION_COOKIE}=${nueva}` } }));
+    const ok = await inbox(pedido("http://local/api/inbox?perfil=juridico", { headers: { cookie: `${SESSION_COOKIE}=${nueva}` } }));
     assert.equal(ok.status, 200);
+    // Y la vieja sigue afuera también con la versión nueva ya en memoria.
+    const otraVez = await inbox(pedido("http://local/api/inbox?perfil=juridico", { headers: { cookie: vieja } }));
+    assert.equal(otraVez.status, 401);
+    assert.equal((await otraVez.json()).code, "sesion_revocada");
   } finally {
     await prepararSesionDePrueba();
   }
 });
 
+// 12/12 (PC-01 y PO-02 de reviews/hallazgos-2026-12-12.md): sin copia en memoria se reintenta una vez antes de dar 503,
+// y con copia vale la última versión conocida hasta 10 min. Por eso «la base no responde» son dos lecturas fallidas.
 test("1.12: si la base no responde al comprobar la revocación, la operación se rechaza con un error recuperable y la cookie se conserva", async () => {
   invalidateSessionVersionCache();
-  red.fallasSesion = 1;
+  red.fallasSesion = 2;
   const antes = await excepciones();
   const res = await agregarExcepcion(pedido("http://local/api/calendario", { method: "POST", body: JSON.stringify(excepcionFutura()) }));
   assert.equal(res.status, 503);
@@ -88,6 +106,7 @@ test("1.12: si la base no responde al comprobar la revocación, la operación se
   assert.equal(body.reintentar, true);
   assert.equal(res.headers.get("retry-after"), "5");
   assert.equal(res.headers.get("set-cookie"), null, "no borra ni cambia la cookie");
+  assert.equal(red.fallasSesion, 0, "leyó la versión dos veces y ni una más");
   assert.equal(await excepciones(), antes, "no se guardó nada");
 
   // La base vuelve: la misma cookie sigue valiendo sin volver a ingresar.
@@ -96,16 +115,89 @@ test("1.12: si la base no responde al comprobar la revocación, la operación se
 
   // Y con la versión en memoria vencida, la comprobación directa también lo dice.
   invalidateSessionVersionCache();
-  red.fallasSesion = 2;
-  const check = await validateSession(COOKIE_SESION.replace(`${SESSION_COOKIE}=`, ""));
+  red.fallasSesion = 4;
+  const check = await validateSession(token());
   assert.equal(check.status, "no_comprobable");
   const guard = await requireSession(pedido("http://local/api/inbox"));
   assert.equal(guard.ok, false);
+  assert.equal((guard as { status: string }).status, "no_comprobable");
+  assert.equal(red.fallasSesion, 0);
+
+  // Una sola lectura fallida se recupera con el reintento, y el reintento comprueba de verdad la versión.
+  invalidateSessionVersionCache();
+  red.fallasSesion = 1;
+  assert.equal((await validateSession(token())).status, "valida");
+  assert.equal(red.fallasSesion, 0);
+});
+
+test("1.12: una sesión revocada, sin versión conocida en memoria y con la base sin responder, no entra; cuando la base vuelve, figura revocada", async () => {
+  const vieja = token();
+  try {
+    await subirVersion();
+    invalidateSessionVersionCache();
+    red.fallasSesion = 4;
+    assert.equal((await validateSession(vieja)).status, "no_comprobable");
+    const antes = await excepciones();
+    const res = await agregarExcepcion(
+      pedido("http://local/api/calendario", { method: "POST", headers: { cookie: `${SESSION_COOKIE}=${vieja}` }, body: JSON.stringify(excepcionFutura()) })
+    );
+    assert.equal(res.status, 503);
+    assert.equal((await res.json()).code, "sesion_no_comprobable");
+    assert.equal(await excepciones(), antes, "no se guardó nada");
+    assert.equal(red.fallasSesion, 0);
+
+    // Con una sola falla, el reintento tampoco la deja pasar: lee la versión nueva.
+    red.fallasSesion = 1;
+    assert.equal((await validateSession(vieja)).status, "revocada");
+    assert.equal(red.fallasSesion, 0);
+  } finally {
+    red.fallasSesion = 0;
+    await prepararSesionDePrueba();
+  }
+});
+
+test("1.12: la versión conocida en memoria tiene tope: 60 s con la base respondiendo y 10 min desde la última lectura buena si no responde", async (t) => {
+  const MIN = 60_000;
+  const vieja = token();
+  // Solo se mueve el reloj (Date); la red y las esperas siguen reales.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  try {
+    invalidateSessionVersionCache();
+    assert.equal((await validateSession(vieja)).status, "valida");
+
+    // Con la base caída, el panel sigue andando con la última versión leída…
+    t.mock.timers.tick(5 * MIN);
+    red.fallasSesion = 1;
+    assert.equal((await validateSession(vieja)).status, "valida");
+    assert.equal(red.fallasSesion, 0, "intentó leer la base antes de usar la copia");
+
+    // …pero usar la copia no renueva el plazo: a los 10 min de la última lectura buena falla cerrado,
+    // también para una sesión que se revocó mientras tanto.
+    await subirVersion();
+    t.mock.timers.tick(5 * MIN);
+    red.fallasSesion = 2;
+    assert.equal((await validateSession(vieja)).status, "no_comprobable");
+    assert.equal(red.fallasSesion, 0);
+
+    // La base vuelve: la revocada no entra y la vigente sí.
+    assert.equal((await validateSession(vieja)).status, "revocada");
+    const nueva = await prepararSesionDePrueba();
+    assert.equal((await validateSession(nueva)).status, "valida");
+
+    // Con la base respondiendo, una revocación hecha desde otra instancia se ve, como mucho, a los 60 s.
+    await subirVersion();
+    t.mock.timers.tick(MIN);
+    assert.equal((await validateSession(nueva)).status, "revocada");
+  } finally {
+    t.mock.timers.reset();
+    red.fallasSesion = 0;
+    await prepararSesionDePrueba();
+  }
 });
 
 test("1.12: el middleware también falla cerrado: 503 recuperable para páginas y API, y al ingreso sin cookie", async () => {
   invalidateSessionVersionCache();
-  red.fallasSesion = 2;
+  red.fallasSesion = 4; // dos lecturas por comprobación (12/12): la página y la API
   const pagina = await middleware(new NextRequest("http://local/prospectos", { headers: { cookie: COOKIE_SESION } }) as any);
   assert.equal(pagina.status, 503);
   assert.match(pagina.headers.get("content-type") ?? "", /text\/html/);
@@ -115,6 +207,7 @@ test("1.12: el middleware también falla cerrado: 503 recuperable para páginas 
   const api = await middleware(new NextRequest("http://local/api/inbox", { headers: { cookie: COOKIE_SESION } }) as any);
   assert.equal(api.status, 503);
   assert.equal((await api.json()).code, "sesion_no_comprobable");
+  assert.equal(red.fallasSesion, 0);
 
   const sinCookie = await middleware(new NextRequest("http://local/prospectos?q=a") as any);
   assert.equal(sinCookie.status, 307);
@@ -191,8 +284,21 @@ test("1.12: recursos de otro perfil se rechazan en el servidor sin efectos ni da
 
 test("1.12: el texto de búsqueda no puede alterar el filtro del servidor", async () => {
   // Una búsqueda con comas y paréntesis (sintaxis del filtro) responde 200 con el texto limpio, no con un error de PostgREST.
-  const res = await inbox(pedido(`http://local/api/inbox?q=${encodeURIComponent('Pérez,phone.ilike.*)(')}`));
-  assert.equal(res.status, 200);
-  const body = await res.json();
-  assert.ok(Array.isArray(body.items), "devuelve la lista (vacía o no), no un error del filtro");
+  const buscar = async (q: string) => {
+    const res = await inbox(pedido(`http://local/api/inbox?perfil=juridico&q=${encodeURIComponent(q)}`));
+    assert.equal(res.status, 200, q);
+    const body = await res.json();
+    assert.ok(Array.isArray(body.items), "devuelve la lista (vacía o no), no un error del filtro");
+    return body;
+  };
+  await buscar("Pérez,phone.ilike.*)(");
+
+  // Y no trae chats de más: este aparece por su teléfono, pero no con un filtro escrito dentro del texto.
+  const c = await crearContacto({ area: "civil", rubroId: JURIDICO });
+  const conv = await crearConversacion(c.id, { area: "civil" });
+  assert.equal((await db().from("messages").insert({ conversation_id: conv, sender_type: "prospecto", direction: "entrante", body: "hola" })).error, null);
+  assert.deepEqual((await buscar(c.phone)).items.map((i: any) => i.id), [conv]);
+  const inyectada = await buscar(`zzqx-inexistente,phone.ilike.*${c.phone}*`);
+  assert.equal(inyectada.total, 0);
+  assert.deepEqual(inyectada.items, []);
 });

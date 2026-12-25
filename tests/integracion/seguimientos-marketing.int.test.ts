@@ -175,6 +175,16 @@ async function oportunidad(opp: string) {
 }
 const json = (body: unknown, method = "POST") => pedido("http://local/api", { method, body: JSON.stringify(body) });
 
+/**
+ * Deja el seguimiento activo desde una fecha simulada. Activarlo desde el panel guarda la hora REAL, y estas
+ * pruebas usan fechas fijas: sin esto dejan de proteger en cuanto el calendario real las pasa (se vio el 25/12).
+ */
+async function seguimientoActivoDesde(fecha: Date) {
+  await ok(db().from("rubros").update({ followup_enabled_since: fecha.toISOString() }).eq("id", MARKETING), "activar seguimiento");
+}
+/** Activación simulada de las correcciones de noviembre: después de las 200 antiguas (1/10) y antes de cada caso nuevo. */
+const ACTIVACION_NOVIEMBRE = art("2026-11-02", 12, 0);
+
 const caso1: { c?: Caso } = {};
 
 test("2.3 (C08): conversación interrumpida el jueves 20:15 → contacto 2 programado el sábado 20:15; sin duplicados", async () => {
@@ -224,15 +234,21 @@ test("2.3 (corrección 4): el contacto 2 sale una sola vez, con la plantilla de 
   assert.equal((await oportunidad(c.opp)).capture_state, "en_seguimiento");
 });
 
-test("2.3: sin respuesta al contacto 2 se detiene a las 72 h y no hay contacto 3 ni repesca", async () => {
+test("2.3: sin respuesta al contacto 2 pasa a Caídos a las 24 h y no hay contacto 3 ni repesca", async () => {
+  // 13/11 (decisión de la responsable): «si no responde en 24 hs, a caídos». Antes se esperaban 72 h.
+  // El contacto 2 salió el sábado 17 a las 20:20.
   const c = caso1.c!;
-  await planFollowups({ now: art("2026-10-19", 12, 0) });
-  assert.equal((await oportunidad(c.opp)).followup_state, "activo", "dentro de las 72 h se espera");
-  await planFollowups({ now: art("2026-10-20", 20, 31) });
+  await planFollowups({ now: artS("2026-10-18", 20, 19, 59) });
+  assert.equal((await oportunidad(c.opp)).followup_state, "activo", "un segundo antes de las 24 h todavía se espera");
+  await planFollowups({ now: art("2026-10-18", 20, 20) });
   const o = await oportunidad(c.opp);
-  assert.equal(o.followup_state, "caido");
-  assert.match(o.followup_reason, /Sin respuesta al segundo contacto/);
+  assert.equal(o.followup_state, "caido", "a las 24 h justas");
+  assert.equal(o.followup_reason, "No respondió al seguimiento");
   assert.equal(o.followup_exhausted_at, null, "no entra a la repesca");
+  // Pasado también el plazo viejo (72 h) no aparece otro contacto.
+  await planFollowups({ now: art("2026-10-20", 20, 31) });
+  await runDueFollowups({ now: art("2026-10-20", 20, 31) });
+  assert.equal((await oportunidad(c.opp)).followup_state, "caido");
   assert.equal((await tareas(c.opp)).length, 1);
   assert.equal(red.enviosA(c.phone).length, 1);
 });
@@ -260,7 +276,7 @@ test("2.3: responde al 2 y se interrumpe → contacto 3 con su plantilla; despu�
   // Sin respuesta al 3: agotado (no es baja) y pasa a la base para campaña manual.
   await planFollowups({ now: art("2026-10-27", 9, 11) });
   const o = await oportunidad(c.opp);
-  assert.equal(o.followup_state, "completado");
+  assert.equal(o.followup_state, "caido");
   assert.ok(o.followup_exhausted_at);
   const { data: detencion } = await db().from("contact_detentions").select("id").eq("contact_id", c.contactId);
   assert.equal((detencion ?? []).length, 0, "agotar el circuito no detiene al contacto");
@@ -335,7 +351,13 @@ test("2.3 (corrección 5): sin respuesta de Meta queda a revisar, no se reenvía
   assert.equal(sinConfirmar.status, 409);
   const marcado = await revisarTarea(json({ action: "marcar_enviado", note: "La persona confirmó que le llegó" }, "PATCH"), { params: Promise.resolve({ id: t.id }) });
   assert.equal(marcado.status, 200);
-  assert.equal((await tareas(c.opp))[0].status, "enviada");
+  const [enviada] = await tareas(c.opp);
+  assert.equal(enviada.status, "enviada");
+  assert.ok(enviada.send_started_at);
+  assert.equal(enviada.sent_at, enviada.send_started_at, "cuenta desde que salió, no desde que se revisó");
+  // La base anota la hora REAL en que arranca el envío: se pasa a la simulada para que esta persona no quede «esperando
+  // respuesta» en el futuro y ocupe el lugar de otra en las pruebas que siguen.
+  await ok(db().from("followup_tasks").update({ sent_at: art("2026-10-29", 20, 5).toISOString() }).eq("id", t.id), "hora simulada del envío");
 });
 
 test("2.3: sin plantilla de seguimiento en la línea queda pendiente y sale cuando se asigna (dentro del plazo)", async () => {
@@ -397,6 +419,8 @@ test("2.3: activar o apagar el seguimiento pide el PIN; apagarlo cancela lo prog
   // Volver a activarlo: solo entran las interrupciones posteriores (la de esta prueba es anterior).
   const activar = await configurar(json({ rubro_id: MARKETING, enabled: true, pin: PIN_PRUEBA }));
   assert.equal(activar.status, 200);
+  const { data: r2 } = await db().from("rubros").select("followup_enabled_since").eq("id", MARKETING).single();
+  assert.ok(Math.abs(Date.now() - Date.parse(r2!.followup_enabled_since)) < 5 * 60_000, "cuenta desde el momento en que se reactivó, no desde antes");
   const { count } = await db().from("access_events").select("id", { count: "exact", head: true }).eq("kind", "seguimiento_automatico");
   assert.ok((count ?? 0) >= 2, "queda en el registro de accesos");
 });
@@ -406,6 +430,7 @@ test("2.3: activar o apagar el seguimiento pide el PIN; apagarlo cancela lo prog
 // ---------------------------------------------------------------------------
 
 test("corrección 1: una conversación con la línea de otro perfil no envía, y una línea propia desactivada no se cambia por otra", async () => {
+  await seguimientoActivoDesde(ACTIVACION_NOVIEMBRE);
   // Línea de Autos 0 km con plantilla de seguimiento asignada: estaría lista para enviar, pero no es del perfil de la tarea.
   const lineaAutos: any = await ok(
     db()
@@ -465,6 +490,7 @@ test("corrección 1: una conversación con la línea de otro perfil no envía, y
 });
 
 test("corrección 2: una ejecución que empieza a las 20:59:59 y llega al envío a las 21:00:02 no envía; se reprograma dentro del plazo", async () => {
+  await seguimientoActivoDesde(ACTIVACION_NOVIEMBRE);
   const base = artS("2026-11-09", 8, 59, 59); // lunes
   const c = await interrumpida(base, { nombre: "Elena" });
   await planFollowups({ now: new Date(base.getTime() + 5 * 60 * 1000) });
@@ -485,6 +511,7 @@ test("corrección 2: una ejecución que empieza a las 20:59:59 y llega al envío
 });
 
 test("corrección 2: si la hora cruza las 21 entre la compuerta y la llamada a Meta, tampoco sale", async () => {
+  await seguimientoActivoDesde(ACTIVACION_NOVIEMBRE);
   const base = artS("2026-11-16", 8, 59, 59); // lunes
   const c = await interrumpida(base, { nombre: "Fabián" });
   await planFollowups({ now: new Date(base.getTime() + 5 * 60 * 1000) });
@@ -492,11 +519,22 @@ test("corrección 2: si la hora cruza las 21 entre la compuerta y la llamada a M
   const programada = new Date(t.scheduled_at);
   assert.equal(programada.toISOString(), artS("2026-11-18", 20, 59, 59).toISOString());
 
-  // El motor lee la hora real dos veces: antes de reservar y justo antes de llamar a Meta.
+  // La hora cruza las 21 recién cuando la tarea ya está reservada: así se prueba el tramo entre la reserva y
+  // Meta aunque el motor sume lecturas del reloj (el 13/11 sumó una, al consultar el criterio del bot).
   const tarde = artS("2026-11-18", 21, 0, 2);
-  let lecturas = 0;
-  await runDueFollowups({ now: programada, clock: () => (++lecturas === 1 ? new Date(programada.getTime() + 500) : tarde) });
-  assert.equal(lecturas, 2);
+  let antesDeReservar = 0;
+  let conReserva = 0;
+  const reloj = () => {
+    if (sql(`select status from public.followup_tasks where id = '${t.id}'`) !== "enviando") {
+      antesDeReservar++;
+      return new Date(programada.getTime() + 500);
+    }
+    conReserva++;
+    return tarde;
+  };
+  await runDueFollowups({ now: programada, clock: reloj });
+  assert.ok(antesDeReservar >= 1, "la hora se comprueba antes de reservar");
+  assert.equal(conReserva, 1, "y otra vez con la tarea ya reservada, justo antes de llamar a Meta");
   assert.equal(red.enviosA(c.phone).length, 0);
   const [t2] = await tareas(c.opp);
   assert.equal(t2.status, "programada");
@@ -507,6 +545,7 @@ test("corrección 2: si la hora cruza las 21 entre la compuerta y la llamada a M
 });
 
 test("corrección 3: 200 interrupciones antiguas y 30 descartadas no tapan a una nueva, y ninguna se reactiva", async () => {
+  await seguimientoActivoDesde(ACTIVACION_NOVIEMBRE);
   const canal = await canalId("marketing");
   // 200 interrupciones anteriores a la activación del seguimiento y 30 recientes cuya tarea se descartó.
   sql(`do $$
@@ -555,6 +594,7 @@ test("corrección 3: 200 interrupciones antiguas y 30 descartadas no tapan a una
 });
 
 test("corrección 3: el planificador recorre todas las páginas, con el tope de páginas por vuelta", async () => {
+  await seguimientoActivoDesde(ACTIVACION_NOVIEMBRE);
   const a = await interrumpida(art("2026-11-24", 10, 0), { nombre: "Hilda" });
   const b = await interrumpida(art("2026-11-24", 10, 10), { nombre: "Ivo" });
   const c = await interrumpida(art("2026-11-24", 10, 20), { nombre: "Juana" });

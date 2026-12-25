@@ -5,6 +5,10 @@ actualizado: 2026-12-25
 
 # Ahora: cada frente
 
+**25/12 07:40 AR — traspaso a una sesión nueva. Leer `cerebro/traspaso-sesion-2026-12-25.md` (manda sobre lo de abajo).**
+- La ola 1 y los planos se cortaron por el límite de uso: solo habían leído, no dejaron código ni planos. Se relanzan por tandas desde `docs/ejecucion-plan-2512/flujos/`.
+- Integración al día: 93 de 93. Se arregló «Base para campaña manual», que no mostraba a quienes agotaron el tercer contacto desde el 13/11. Nada publicado.
+
 **25/12 03:00 AR — el plan de Codex se ejecuta entero, sin Codex y sin preguntar (orden 37). Nada publicado.**
 - **Orden del dueño:** «ejecuta el plan de codex aunque no esté activo lee todo», «hace todo automático termina y ejecuta», «Usa todo al maximo», «cargas mil subagentes tuyos». Claude dirige; Codex no se lanza (gasta créditos hasta el 26/12). Main queda estable; todo va a la rama `claude/epic-mendel-0i3lia`.
 - **Tablero de la ejecución:** `cerebro/ejecucion-plan-codex.md` (cada punto del plan con su estado y su prueba). Planos de las etapas 2 a 7: `docs/ejecucion-plan-2512/planos/`.

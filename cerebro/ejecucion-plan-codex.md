@@ -7,7 +7,7 @@ actualizado: 2026-12-25
 
 Plan: `cerebro/plan-codex-2026-12-23.md`. Contraste con el código: `cerebro/contraste-plan-codex-2026-12-24.md`. Planos de las etapas 2 a 7: `docs/ejecucion-plan-2512/planos/`. Todo va a la rama `claude/epic-mendel-0i3lia` (la preview). Main no se toca hasta el OK del dueño.
 
-**Cómo leerlo.** *Hecho* = implementado y probado en la rama, con la versión. *En curso* = hay un equipo trabajando ahora. *Diseñándose* = se está escribiendo su plano. *Después* = el dueño lo dejó para otra etapa. Nada de esto está publicado.
+**Cómo leerlo.** *Hecho* = implementado y probado en la rama, con la versión. *Por relanzar* = el equipo se cortó por el límite de uso el 25/12, antes de escribir código. *Plano por hacer* = falta escribirlo. *Después* = el dueño lo dejó para otra etapa. Nada de esto está publicado.
 
 ## Etapa 0 · Recuperación y laboratorio
 
@@ -16,60 +16,60 @@ Plan: `cerebro/plan-codex-2026-12-23.md`. Contraste con el código: `cerebro/con
 | 0A.1 Base fija y copias | Hecho (Codex) | Inventario de las 11 copias en la PC (`laboratorio-0/inventario.json`) |
 | 0A.2 Resguardo | Hecho | Copia a E de 423.084 archivos comparados por huella; paquete privado de 1,9 GB listo para la nube |
 | 0A.3 Recuperar lo exclusivo de la preview vieja | Hecho · `3f2c91b8` | Las 21 funciones perdidas, rehechas con pruebas: `docs/contraste-plan-codex-2412/recuperacion-984386c7.md` |
-| 0B.1 Ensayo aislado y navegable | Parcial → en curso | `tests/laboratorio/` abre las 18 pantallas en PC y celular. Falta: reloj controlado, doble clic, registro de cero salidas |
-| 0B.1 Preview que no comparte con lo real | En curso | Candado de salidas fuera de producción y marca de entorno. Después: la preview usa la base de ensayo (ver «Hallazgos») |
+| 0B.1 Ensayo aislado y navegable | Parcial → por relanzar | `tests/laboratorio/` abre las 18 pantallas en PC y celular. Falta: reloj controlado, doble clic, registro de cero salidas |
+| 0B.1 Preview que no comparte con lo real | Por relanzar | Candado de salidas fuera de producción y marca de entorno. Después: la preview usa la base de ensayo (ver «Hallazgos») |
 | 0B.2 Laboratorio simple y avanzado | Pendiente | Se valida con prueba, sin tocar bots |
 | 0B.3 Recuperar archivos de prueba | Hecho (Codex) | `laboratorio-0/restaurar.py` |
-| 0B.4 Retorno completo | En curso | Ensayo de vuelta atrás en el laboratorio |
-| 0C.1 Línea de base | Hecho · `3f2c91b8` | 2.736 pruebas unitarias, tipos y estilo en cero. Integración: 70 de 90; las 20 restantes se están poniendo al día |
-| 0C.2 Recorridos como los haría una persona | En curso | PIN, bandeja, separación de perfiles, doble clic, cifras y cero salidas |
+| 0B.4 Retorno completo | Por relanzar | Ensayo de vuelta atrás en el laboratorio |
+| 0C.1 Línea de base | Hecho · `3f2c91b8` | 2.736 pruebas unitarias, tipos y estilo en cero. Integración: 93 de 93 |
+| 0C.2 Recorridos como los haría una persona | Por relanzar | PIN, bandeja, separación de perfiles, doble clic, cifras y cero salidas |
 
 ## Etapa 1 · Confianza operativa
 
 | Punto | Estado | Evidencia |
 |---|---|---|
 | 1A.1 Doble fallo, duplicado y retención en WhatsApp | Hecho (main `5fee5e9a`) | 7 pruebas |
-| 1A.2 Instagram y Facebook, estados de entrega, respuesta vacía | En curso | |
+| 1A.2 Instagram y Facebook, estados de entrega, respuesta vacía | Por relanzar | |
 | 1A.3 Civil y Penal en línea común | Parcial | 7 pruebas; falta verlo en la ficha |
 | 1B.1 Freno y reintentos | Hecho (main) | 11 pruebas. El criterio del tope no se cambia sin el dueño |
-| 1B.2 Saber qué saldría antes de lanzar | En curso | Un solo cálculo, el mismo que usa el motor |
-| 1B.3 Dos colas, baja, lectura fallida | En curso | Reserva por teléfono entre campañas (migración 0720, sin aplicar) |
-| 1C.1 Velocidad de Perfiles | En curso | Medición por consulta y línea de base |
+| 1B.2 Saber qué saldría antes de lanzar | Por relanzar | Un solo cálculo, el mismo que usa el motor |
+| 1B.3 Dos colas, baja, lectura fallida | Por relanzar | Reserva por teléfono entre campañas (migración 0720, sin aplicar) |
+| 1C.1 Velocidad de Perfiles | Por relanzar | Medición por consulta y línea de base |
 | 1C.2 Seguimientos en conflicto | Revisado (25/12, solo lectura) | 15 tareas: 12 de Jurídico y 3 de Marketing. Todas por horario: 13 porque venció el plazo de 72 h sin una franja válida y 2 porque no había franja de lunes a sábado de 8 a 21. Ninguna es un error; quedan para revisar una por una, no se resuelven en lote |
 
 ## Etapa 2 · Jarvis y Oficina
 
 | Punto | Estado |
 |---|---|
-| 2.1 Resolver dentro del panel | En curso (núcleo) y diseñándose (Jarvis en todo el panel) |
-| 2.2 Intención, negación y permiso | En curso |
-| 2.3 Pedido completo y dos traspasos | En curso |
-| 2.4 Elección de motor y relevo | En curso |
-| 2.5 Ficha transferible y revisión independiente | Diseñándose |
-| 2.6 Oficina con autonomía según el riesgo, sin depender de un proveedor | En curso (controles) y diseñándose (independencia) |
-| Memoria con motivo, vigencia y fuente | En curso |
+| 2.1 Resolver dentro del panel | Por relanzar (núcleo) y plano por hacer (Jarvis en todo el panel) |
+| 2.2 Intención, negación y permiso | Por relanzar |
+| 2.3 Pedido completo y dos traspasos | Por relanzar |
+| 2.4 Elección de motor y relevo | Por relanzar |
+| 2.5 Ficha transferible y revisión independiente | Plano por hacer |
+| 2.6 Oficina con autonomía según el riesgo, sin depender de un proveedor | Por relanzar (controles) y plano por hacer (independencia) |
+| Memoria con motivo, vigencia y fuente | Por relanzar |
 
 ## Etapa 3 · Ingreso e inicio
 
 | Punto | Estado |
 |---|---|
-| 3.1 PIN en el monitor de Lit Room | En curso |
-| 3.2 Dos destinos después del PIN (Panel y Empresa autónoma) | En curso |
-| 3.3 Empresa autónoma «En preparación» | En curso |
-| 3.4 Alternativa ligera | En curso |
-| 3.5 Inicio inteligente y editable | Diseñándose |
-| 3.6 Barra superior, lateral, dock y celular | Diseñándose |
-| 3.7 Separación por perfil comprobada en pantalla | En curso (recorridos) |
+| 3.1 PIN en el monitor de Lit Room | Por relanzar |
+| 3.2 Dos destinos después del PIN (Panel y Empresa autónoma) | Por relanzar |
+| 3.3 Empresa autónoma «En preparación» | Por relanzar |
+| 3.4 Alternativa ligera | Por relanzar |
+| 3.5 Inicio inteligente y editable | Plano por hacer |
+| 3.6 Barra superior, lateral, dock y celular | Plano por hacer |
+| 3.7 Separación por perfil comprobada en pantalla | Por relanzar (recorridos) |
 
 ## Etapas 4 a 8
 
 | Etapa | Estado |
 |---|---|
-| 4 Bandeja de cinco grupos, plantilla y «quién sigue» | Diseñándose |
-| 4 Derivación a mano con comprador e importe, cobro por cierre | Diseñándose |
-| 5 Cuatro identidades y dos modos | Diseñándose. Muestra de «Hoy»: https://claude.ai/artifact/NTq9YdTWqQKf2Rj3Dhiffw |
-| 6 Oficina, Edificio, ciudad y Cerebro con datos reales | Diseñándose |
-| 7 Aprendizaje y motor de diseño | Diseñándose (solo las bases baratas) |
+| 4 Bandeja de cinco grupos, plantilla y «quién sigue» | Plano por hacer |
+| 4 Derivación a mano con comprador e importe, cobro por cierre | Plano por hacer |
+| 5 Cuatro identidades y dos modos | Plano por hacer. Muestra de «Hoy»: https://claude.ai/artifact/NTq9YdTWqQKf2Rj3Dhiffw |
+| 6 Oficina, Edificio, ciudad y Cerebro con datos reales | Plano por hacer |
+| 7 Aprendizaje y motor de diseño | Plano por hacer (solo las bases baratas) |
 | 8 Empresa autónoma, Evolution, celulares y compradores automáticos | Después (decisión del dueño) |
 
 ## Hallazgos de la ejecución

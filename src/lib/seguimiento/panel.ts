@@ -8,6 +8,10 @@ import { anotar, exigir } from "@/lib/base/resultado";
  * de un perfil: configuración, tareas, revisión y base para campaña manual.
  */
 
+// Desde el 13/11 el circuito cierra en «caido» también a quien agotó el tercer contacto; «completado» queda en lo
+// anterior. Lo que dice que se agotó es la marca `followup_exhausted_at`, que los dos filtros exigen aparte.
+const ESTADOS_AGOTADO = ["completado", "caido"];
+
 export class FollowupError extends Error {
   constructor(message: string, public status = 400) {
     super(message);
@@ -77,7 +81,7 @@ export async function followupOverview(rubroId: string) {
       .from("opportunities")
       .select("id, contact_id, area, followup_reason, followup_exhausted_at, repesca_base_id, contacts(full_name, phone)")
       .eq("rubro_id", rubroId)
-      .eq("followup_state", "completado")
+      .in("followup_state", ESTADOS_AGOTADO)
       .not("followup_exhausted_at", "is", null)
       .order("followup_exhausted_at", { ascending: false })
       .limit(300),
@@ -257,7 +261,7 @@ export async function generateRepescaBase(rubroId: string) {
     .from("opportunities")
     .select("id, area, contact_id, followup_reason, contacts(full_name, phone)")
     .eq("rubro_id", rubroId)
-    .eq("followup_state", "completado")
+    .in("followup_state", ESTADOS_AGOTADO)
     .not("followup_exhausted_at", "is", null)
     .is("repesca_base_id", null)
     .limit(5000);
