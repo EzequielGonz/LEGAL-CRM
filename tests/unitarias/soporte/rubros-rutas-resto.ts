@@ -27,6 +27,7 @@ export const CUBIERTAS: string[] = [
   "agentes/probar-real",
   "agentes/publicar",
   "agentes/resumen",
+  "agentes/roles",
   "agentes/simulador",
   "asistente",
   "asistente/charlas",
@@ -258,3 +259,35 @@ export function geminiUsa(llamadas: { name: string; args: Record<string, unknown
 
 /** Todo lo que salió hacia la IA, en un solo texto. */
 export const enviadoALaIA = (c: Contexto) => c.base.externos().filter(esGemini).map((p) => JSON.stringify(p.cuerpo)).join("\n");
+
+// ---------------------------------------------------------------------------
+// Laboratorio y conocimiento del bot
+// ---------------------------------------------------------------------------
+
+/** La versión del laboratorio propia de cada rubro. La 1 y la 2 son de todos. */
+export const versionDe = (r: Rubro) => (r === JUR ? 3 : 4);
+
+/** Versiones, fichas y corridas de los dos rubros. Las fichas «común» y sin rubro son de todos. */
+export function tablasDeLaboratorio(): Record<string, Fila[]> {
+  const hoy = AHORA();
+  const ficha = (clave: string, rubro: string | null, marca: string): Fila => ({ version: 2, clave, capa: "tema", rubro, titulo: `Ficha ${marca}`, contenido: `Contenido de la ficha ${marca}.`, disparadores: [], activo: true, orden: 1 });
+  return {
+    bot_knowledge_versions: [
+      { version: 1, nombre: "v1", descripcion: "" },
+      { version: 2, nombre: "v2", descripcion: "" },
+      ...[JUR, MKT].map((r) => ({ version: versionDe(r), nombre: `Versión ${r.marca}`, descripcion: "" })),
+    ],
+    bot_lab_versiones: [JUR, MKT].map((r) => ({ version: versionDe(r), rubros: [r.perfil], archived_at: null, modelo: null, roles: [], tono: "", reglas: "" })),
+    bot_knowledge_assignment: [JUR, MKT].map((r) => ({ rubro: r.perfil, version: 2, comparar_con: null, porcentaje: 100, desde: hoy })),
+    bot_knowledge_items: [...[JUR, MKT].map((r) => ficha(`ficha-${r.perfil}`, r.perfil, r.marca)), ficha("ficha-comun", "comun", "compartida"), ficha("ficha-suelta", null, "suelta")],
+    bot_lab_simulaciones: [JUR, MKT].map((r) => ({ id: uid("c8", r), creada_at: hoy, estado: "listo", pedido: { rubros: [r.perfil], version: versionDe(r), nota: `Corrida ${r.marca}` }, resultado: { resultados: [] }, error: null, terminada_at: hoy })),
+    bot_lab_aplicaciones: [],
+    bot_lab_pruebas_ab: [],
+    bot_lab_proveedores: [],
+  };
+}
+
+/** La pestaña «Laboratorio» de Bot IA de un rubro: el perfil lo dice la página. */
+export const pestana = (r: Rubro) => (r === JUR ? "/agentes?perfil=juridico" : `/panel/${r.perfil}/agentes`);
+/** Pantallas que juntan los cuatro: no dicen ningún perfil. */
+export const GENERALES = ["/laboratorio", "/cerebro"];
