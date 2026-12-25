@@ -69,20 +69,32 @@ TU LOTE: ${l.k}.
 Tus archivos exclusivos: ${l.archivos}. Prefijo de tus pruebas nuevas: tests/unitarias/${l.pref}-*.test.ts.${l.mig ? ' Número de migración reservado para vos: ' + l.mig + '.' : ' No tenés migración asignada: si creés que hace falta una, pedila en fuera_de_lote.'}
 Leé primero: docs/contraste-plan-codex-2412/ (${l.docs}).
 Qué hay que dejar hecho y probado:
-${l.puntos}`
+${l.puntos}${LIVIANO}`
 }
+
+// Agentes livianos (25/12): solo archivos y consola. Arrancan con 12 mil tokens; los comunes cargan todos los plugins y conectores (246 mil).
+// Modelo y esfuerzo según el riesgo: lo que puede mandar o perder un mensaje, y el diseño, con el de primer nivel.
+const NIVEL = {
+  recepcion: ['opus', 'high'], 'campanas-motor': ['opus', 'high'], entorno: ['opus', 'high'], 'campanas-previa': ['opus', 'medium'],
+  'jarvis-nucleo': ['opus', 'medium'], 'oficina-empresa': ['opus', 'medium'], ingreso: ['opus', 'medium'], 'cerebro-memoria': ['opus', 'medium'],
+  'laboratorio-base': ['sonnet', 'medium'], 'laboratorio-recorridos': ['sonnet', 'medium'], velocidad: ['sonnet', 'high'],
+}
+const LIVIANO = `
+
+AHORRO: no tenés la herramienta de skills; si una te sirve, leé su archivo (.claude/skills/NOMBRE/SKILL.md) y nada más. Buscá con Grep y leé solo el tramo que necesitás; no leas archivos enteros ni documentos completos si alcanza una sección; recortá la salida de los comandos (tail). Puede haber trabajo a medio hacer de una vuelta anterior de TU lote: empezá por git status y git diff sobre tus archivos, revisalo con ojo crítico y seguí desde ahí, sin rehacer lo que esté bien.`
+const con = (l, rol, o) => ({ agentType: rol === 'revisar' ? 'dev-squad:code-reviewer' : 'dev-squad:backend-dev', model: NIVEL[l.k][0], effort: NIVEL[l.k][1], ...o })
 
 // De a tandas: args = { solo: ['clave', …] } corre solo esos; sin args corre todos.
 const ELEGIDOS = args && args.solo ? LOTES.filter((x) => args.solo.includes(x.k)) : LOTES
 const r = await pipeline(ELEGIDOS,
-  (l) => agent(pedido(l), { label: `construir:${l.k}`, phase: 'Construir', schema: H }),
+  (l) => agent(pedido(l), con(l, 'construir', { label: `construir:${l.k}`, phase: 'Construir', schema: H })),
   (h, l) => h && agent(`${COMUN}
 
 Sos el REVISOR independiente del lote ${l.k}. NO edites ningún archivo del repositorio. Lo que había que hacer:
 ${l.puntos}
 Archivos exclusivos del lote: ${l.archivos}.
 Informe del que lo construyó (no le creas: comprobalo): ${JSON.stringify(h)}
-Mirá lo hecho con git diff HEAD -- sobre esos archivos y leyendo los archivos nuevos. Buscá con mala fe: (1) puntos declarados como hechos que no lo están, o hechos a medias; (2) fallas de lógica, carreras y casos borde; en campañas, seguimientos, recepción y candado de entorno, cualquier camino que mande un mensaje de más, deje de mandar en producción o pierda un mensaje bloquea; (3) violaciones a los límites (bots, campañas, producción, borrados, rubros mezclados, datos personales, detalle explotable de seguridad en textos); (4) pruebas que pasan sin comprobar nada, o aflojadas; (5) ceros, vacíos o «todo bien» ante lecturas fallidas; (6) que el código ande sin la migración aplicada y que la migración sea repetible, con RLS y sin borrados; (7) archivos tocados fuera del lote; (8) textos: voseo, cortos, sin jerga, y que digan la verdad de lo que el código hace; (9) interfaz: accesibilidad (teclado, foco, nombres, contraste), celular y la guía cerebro/diseno-panel.md. Corré las pruebas del lote y poné el resultado textual. Por cada problema: archivo, línea, gravedad (bloquea, importante o menor), la falla y el arreglo exacto. Aprobado solo si no queda nada que bloquee ni importante.`, { label: `revisar:${l.k}`, phase: 'Revisar', schema: V }).then((v) => ({ h, v })),
+Mirá lo hecho con git diff HEAD -- sobre esos archivos y leyendo los archivos nuevos. Buscá con mala fe: (1) puntos declarados como hechos que no lo están, o hechos a medias; (2) fallas de lógica, carreras y casos borde; en campañas, seguimientos, recepción y candado de entorno, cualquier camino que mande un mensaje de más, deje de mandar en producción o pierda un mensaje bloquea; (3) violaciones a los límites (bots, campañas, producción, borrados, rubros mezclados, datos personales, detalle explotable de seguridad en textos); (4) pruebas que pasan sin comprobar nada, o aflojadas; (5) ceros, vacíos o «todo bien» ante lecturas fallidas; (6) que el código ande sin la migración aplicada y que la migración sea repetible, con RLS y sin borrados; (7) archivos tocados fuera del lote; (8) textos: voseo, cortos, sin jerga, y que digan la verdad de lo que el código hace; (9) interfaz: accesibilidad (teclado, foco, nombres, contraste), celular y la guía cerebro/diseno-panel.md. Corré las pruebas del lote y poné el resultado textual. Por cada problema: archivo, línea, gravedad (bloquea, importante o menor), la falla y el arreglo exacto. Aprobado solo si no queda nada que bloquee ni importante.${LIVIANO}`, con(l, 'revisar', { label: `revisar:${l.k}`, phase: 'Revisar', schema: V })).then((v) => ({ h, v })),
   (hv, l) => {
     if (!hv) return null
     const serios = (hv.v && hv.v.problemas || []).filter((p) => p.gravedad !== 'menor')
@@ -90,6 +102,6 @@ Mirá lo hecho con git diff HEAD -- sobre esos archivos y leyendo los archivos n
     return agent(`${pedido(l)}
 
 YA SE CONSTRUYÓ este lote y un revisor independiente encontró problemas. Tu trabajo ahora es CORREGIRLOS, con las mismas reglas y los mismos archivos exclusivos. Para cada problema: si es cierto, arreglalo de raíz y sumá o ajustá la prueba que lo habría atrapado; si es falso, explicá por qué con archivo y línea en el campo detalle. Volvé a correr todas las pruebas del lote, tipos y estilo. Informe de la construcción: ${JSON.stringify(hv.h)}
-Problemas del revisor (incluí también los menores que sean rápidos): ${JSON.stringify(hv.v.problemas)}`, { label: `corregir:${l.k}`, phase: 'Corregir', schema: H }).then((c) => ({ lote: l.k, ...hv, c }), (e) => ({ lote: l.k, ...hv, c: null, error: String(e && e.message || e) }))
+Problemas del revisor (incluí también los menores que sean rápidos): ${JSON.stringify(hv.v.problemas)}`, con(l, 'corregir', { label: `corregir:${l.k}`, phase: 'Corregir', schema: H })).then((c) => ({ lote: l.k, ...hv, c }), (e) => ({ lote: l.k, ...hv, c: null, error: String(e && e.message || e) }))
   })
 return r
