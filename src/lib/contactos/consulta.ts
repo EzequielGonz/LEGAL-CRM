@@ -114,11 +114,29 @@ export function diaSiguiente(fecha: string): string {
   return d.toISOString().slice(0, 10);
 }
 
+const CON_TILDE: Record<string, string> = { a: "[aáàäÁÀÄ]", e: "[eéèëÉÈË]", i: "[iíìïÍÌÏ]", o: "[oóòöÓÒÖ]", u: "[uúùüÚÙÜ]", n: "[nñÑ]" };
+
+/**
+ * Condición por nombre (25/12): tienen que estar todas las palabras, en cualquier orden («Juan Perez» encuentra a
+ * «PEREZ JUAN») y con o sin tilde. Cada palabra va como expresión regular; lo que no es letra ni número vale por
+ * cualquier signo, así nada de lo escrito cambia la expresión. null si no hay ninguna palabra. Pura.
+ */
+function condicionNombre(texto: string): string | null {
+  const palabras = texto
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .split(" ")
+    .filter((p) => /[\p{L}\p{N}]/u.test(p))
+    .map((p) => `full_name.imatch.${Array.from(p, (c) => CON_TILDE[c] ?? (/[\p{L}\p{N}]/u.test(c) ? c : ".")).join("")}`);
+  return palabras.length > 1 ? `and(${palabras.join(",")})` : palabras[0] ?? null;
+}
+
 /** Condición «o» de PostgREST para buscar por nombre o teléfono (sobre la tabla de contactos). null si no hay búsqueda. */
 export function armarOrBusqueda(q: string): string | null {
   const texto = textoBusquedaSeguro(q);
   if (!texto) return null;
-  const partes = [`full_name.ilike.%${texto}%`];
+  const partes = [condicionNombre(texto) ?? `full_name.ilike.%${texto}%`];
   const digitos = soloDigitos(texto);
   // Un teléfono se escribe con espacios, guiones o «+»: se busca también solo con los dígitos.
   if (digitos.length >= 3) partes.push(`phone.ilike.%${digitos}%`);
