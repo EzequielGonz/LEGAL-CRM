@@ -74,6 +74,7 @@ async function chat(conv: string) {
   return data as any;
 }
 const atencion = (opp: string) => sql(`select attention_state from public.opportunities where id = '${opp}'`);
+const detenciones = (contactId: string) => sql(`select count(*) from public.contact_detentions where contact_id = '${contactId}' and lifted_at is null`);
 const turnos = (conv: string) => sql(`select string_agg(resultado, ',' order by created_at) from public.agent_turn_logs where conversation_id = '${conv}'`);
 
 test("si el bot falla y el único reintento también, el chat pasa a una persona y quien escribió recibe un solo aviso", async (t) => {
@@ -126,9 +127,68 @@ test("a quien dijo que no le sale la despedida, a quien pidió la baja no le sal
   const no = await escribeYFalla(t, "No me interesa, gracias");
   await rescatar(t, no.conv);
   assert.deepEqual([textos(no.phone), atencion(no.opp), (await chat(no.conv)).ai_enabled], [[DESPEDIDA_ANTE_CIERRE], "ia", true]);
-  const baja = await escribeYFalla(t, "No me escriban más");
-  await rescatar(t, baja.conv);
-  assert.deepEqual([textos(baja.phone), atencion(baja.opp)], [[], "ia"]);
+  for (const texto of ["No me escriban más", "No me escriban más, yo nunca pedí nada", "ya les dije que no me escriban más, no sé quiénes son", "por favor no me contacten más, no autoricé esto"]) {
+    const baja = await escribeYFalla(t, texto);
+    await rescatar(t, baja.conv);
+    assert.deepEqual([textos(baja.phone), atencion(baja.opp), detenciones(baja.id)], [[], "ia", "1"], texto);
+  }
+});
+
+test("un «ya lo resolví» o un «número equivocado» con el bot caído lo mira una persona, sin aviso: si se leyó mal, alguien lo ve", async (t) => {
+  for (const texto of ["Ya lo resolví, gracias", "Número equivocado"]) {
+    const p = await escribeYFalla(t, texto);
+    await rescatar(t, p.conv);
+    assert.deepEqual([textos(p.phone), atencion(p.opp), detenciones(p.id)], [[], "requiere_humano", "0"], texto);
+  }
+});
+
+test("lo que dice un audio vale como si lo hubiera escrito", async (t) => {
+  const decir = async (dicho: string, modelo: ModeloAgente) => {
+    const c = await crearContacto({ area: "civil", rubroId: JURIDICO });
+    const conv = await crearConversacion(c.id, { area: "civil" });
+    const opp = (await ensureOpportunity({ contactId: c.id, conversationId: conv })).id;
+    const fila = await db().from("messages").insert({ conversation_id: conv, direction: "entrante", sender_type: "prospecto", body: "[Audio]", message_type: "audio", audio_texto: dicho, audio_texto_estado: "hecha" } as any);
+    assert.equal(fila.error, null, fila.error?.message);
+    guion = modelo;
+    await callado(t, () => runAgentTurn(conv, { desdeRescate: true }).catch(() => undefined));
+    return { ...c, conv, opp };
+  };
+  const pregunta: ModeloAgente = async () => ({ parts: [{ text: "Entiendo. ¿Querés que te llame un abogado?" }] });
+  for (const modelo of [caido, pregunta]) {
+    const baja = await decir("No me escriban más.", modelo);
+    assert.deepEqual([textos(baja.phone), atencion(baja.opp), detenciones(baja.id)], [[], "ia", "1"]);
+    const no = await decir("No me interesa, gracias.", modelo);
+    assert.deepEqual([textos(no.phone), detenciones(no.id)], [[DESPEDIDA_ANTE_CIERRE], "0"]);
+  }
+});
+
+test("si pidió la baja y el modelo contesta otra cosa sin registrarla, no sale nada y queda registrada igual", async (t) => {
+  const c = await crearContacto({ area: "civil", rubroId: JURIDICO });
+  guion = async () => ({ parts: [{ text: "¿Seguro? ¿Te puedo hacer una pregunta?" }] });
+  await handleInboundMessage({ area: "civil", channelType: "whatsapp", externalUserId: c.phone, phone: c.phone, body: "No me escriban más, yo nunca pedí nada", externalMessageId: `wamid.baja.${c.phone}` });
+  assert.deepEqual([textos(c.phone), detenciones(c.id)], [[], "1"]);
+});
+
+test("un sticker, una reacción o una foto no hacen perder la consulta: el reintento la contesta o la ve una persona", async (t) => {
+  const mandar = (p: { phone: string }, messageType: string) =>
+    handleInboundMessage({ area: "civil", channelType: "whatsapp", externalUserId: p.phone, phone: p.phone, body: { sticker: "[Sticker]", reaction: "[Reacción 👍]", image: "[Foto]" }[messageType]!, messageType, aiReadable: false, externalMessageId: `wamid.${messageType}.${p.phone}` });
+  for (const tipo of ["sticker", "reaction", "image"]) {
+    // Llega después de la primera falla: el reintento igual contesta la consulta.
+    const a = await escribeYFalla(t, "Tuve un choque, ¿me pueden ayudar?");
+    await mandar(a, tipo);
+    const antes = textos(a.phone).length;
+    guion = async () => ({ parts: [{ text: "Sí, contame qué pasó." }] });
+    assert.equal(await rescatar(t, a.conv), a.conv, tipo);
+    assert.deepEqual(textos(a.phone).slice(antes), ["Sí, contame qué pasó."], tipo);
+    // Llega mientras el reintento está fallando: pasa a una persona, con su aviso.
+    const b = await escribeYFalla(t, "Tuve un choque, ¿me pueden ayudar?");
+    guion = async () => {
+      await mandar(b, tipo);
+      throw new Error("se cortó");
+    };
+    await rescatar(t, b.conv);
+    assert.deepEqual([textos(b.phone).at(-1), atencion(b.opp)], [AVISO, "requiere_humano"], tipo);
+  }
 });
 
 test("una consulta que trae una frase de cierre adentro no se despide: pasa a una persona", async (t) => {
@@ -220,7 +280,7 @@ test("si la base no deja leer ni derivar, el reintento no se da por usado y el p
   const anterior = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
-    const antesDeResponder = url.pathname.endsWith("/messages") && url.searchParams.get("select") === "direction,sender_type,created_at";
+    const antesDeResponder = url.pathname.endsWith("/messages") && url.searchParams.get("select") === "direction,sender_type,body,created_at,message_type,audio_texto_estado";
     const alDerivar = url.pathname.endsWith("/opportunities") && url.searchParams.get("select") === "*" && url.searchParams.get("id") === `eq.${p.opp}`;
     if (url.origin === SUPABASE_URL && (antesDeResponder || alDerivar)) return new Response(JSON.stringify({ code: "57014", message: "falla simulada" }), { status: 500, headers: { "content-type": "application/json" } });
     return anterior(input, init);
@@ -247,6 +307,14 @@ test("«Devolver al bot»: si no puede contestar, el panel dice que el chat sigu
   guion = async () => ({ parts: [{ text: "Contame." }] });
   assert.deepEqual(await devolver(q.opp), { ok: true, respondio: true, sigue_con_persona: false, sin_contestar: false });
   assert.deepEqual(textos(q.phone), ["Contame."]);
+
+  // Contestó y en la misma respuesta lo pasó a una persona: las dos cosas son ciertas.
+  const d = await escribeYFalla(t, "Quiero hablar con un abogado");
+  sql(`update public.conversations set ai_enabled = false where id = '${d.conv}'`);
+  let vuelta = 0;
+  guion = async () => (vuelta++ ? { parts: [{ text: "Listo, en breve te contacta alguien del equipo." }] } : { parts: [{ functionCall: { name: "escalar_a_humano", args: { motivo: "pide_persona", detalle: "Quiere hablar con un abogado." } } }] });
+  assert.deepEqual(await devolver(d.opp), { ok: true, respondio: true, sigue_con_persona: true, sin_contestar: false });
+  assert.deepEqual(textos(d.phone), ["Listo, en breve te contacta alguien del equipo."]);
 
   // Del otro lado hay un contestador: el bot vuelve a atender, pero no dice que le contestó.
   const r = await escribeYFalla(t, CONTESTADOR, caido);

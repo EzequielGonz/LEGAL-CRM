@@ -59,6 +59,16 @@ const CIERRAN = [
   "buenas noches no me interesa",
   "no estoy interesada gracias",
   "No me interesa hacer nada por ahora",
+  "no gracias, no necesito nada",
+  "no gracias, no hace falta",
+  "No gracias, no estoy buscando nada",
+  "ya lo resolví, no necesito nada más",
+  "ya tengo abogado, no necesito otro",
+  "ya lo solucioné, no hace falta que me llamen",
+  "Ya compré, muchas gracias",
+  "ya tengo abogado y estoy conforme",
+  "numero equivocado, igual gracias",
+  "ya compré en otro lado",
 ];
 
 const SIGUEN = [
@@ -101,6 +111,16 @@ const SIGUEN = [
   "quiero la baja del servicio",
   "tengo obra social por mi marido, me separé",
   "ya cerré la sucesión de mi viejo y apareció otro heredero",
+  "ya me pagaron y firmé sin leer",
+  "no soy yo el titular, es mi viejo",
+  "ya compré, gracias. Se prendió la luz del motor",
+  "ya fue resuelto en primera instancia, apelaron",
+  "ya cobré, firmé un acuerdo trucho",
+  "ya me pagaron poco",
+  "ya compré. El mecánico dice que está chocado",
+  "ya lo resolví pero quedé con dudas",
+  "ya tengo prepaga pero es carisima",
+  "no me interesa el juicio me interesa la mediacion",
 ];
 
 test("un cierre claro sigue siendo un cierre, con saludo, cortesía o dos frases juntas", () => {

@@ -124,11 +124,15 @@ const ACOMPANA_AL_SALUDO: RegExp[] = [
 ];
 const HABLA_DE_SI = /\b(?:yo|me|mi|mis|necesito|quiero|quisiera|queria|tengo|tenia|tuve|soy|estoy|estaba|busco|buscaba|puedo|podria|consulto|trabajo|trabajaba|vivo|compre|recibi|vi)\b/;
 
+const LE_PIDE_AL_NEGOCIO = /\b(?:contest|respond|avis|llam|mand|pas|envi)(?:ame|enme|anme|eme)\b|\b(?:tienen|tenes|hacen|venden|aceptan|decime|diganme)\b/;
+
 export function pareceContestador(texto: string | null | undefined): boolean {
   if (esRespuestaAutomatica(texto)) return true;
   const t = normalizar(texto ?? "");
   const saludos = SALUDO_DE_NEGOCIO.filter((re) => re.test(t)).length;
-  return saludos > 0 && !HABLA_DE_SI.test(t) && saludos + ACOMPANA_AL_SALUDO.filter((re) => re.test(t)).length >= 2;
+  if (!saludos || HABLA_DE_SI.test(t)) return false;
+  // Con un solo saludo, una pregunta o un pedido es de alguien que espera: «gracias por tu mensaje, ¿qué horarios tienen?».
+  return saludos >= 2 || (!texto?.includes("?") && !LE_PIDE_AL_NEGOCIO.test(t) && ACOMPANA_AL_SALUDO.some((re) => re.test(t)));
 }
 
 export interface MensajeHistorial {

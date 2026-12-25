@@ -11,6 +11,7 @@ import { anotar, contar, esFallaDeBase, exigir } from "@/lib/base/resultado";
 import { esRespuestaVacia } from "@/lib/webhooks/motivo-vacio";
 import { runAgentTurn } from "@/lib/ai-agent/agent";
 import { MARCA_FALLA_MODELO } from "@/lib/ai-agent/reintento";
+import { MIRAR_ATRAS, rescatable, ultimoQueCuenta, type MensajeDelChat } from "@/lib/ai-agent/espera";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { contactBlockReason } from "@/lib/detention";
 import { ensureOpportunity } from "@/lib/opportunities";
@@ -22,13 +23,7 @@ import { geminiFrenadoPorCredito } from "@/lib/ia/credito-servidor";
 
 /** Desde cuándo y hasta cuándo se busca un mensaje sin responder. */
 export const RESCATE = { minMin: 2, maxMin: 60 };
-const TIPOS_LEGIBLES = ["text", "button", "interactive"];
-
-/** ¿El bot puede leer el mensaje? Un audio, solo si ya está pasado a texto (igual que al recibirlo). Pura. */
-export function rescatable(m: { message_type?: string | null; audio_texto_estado?: string | null }): boolean {
-  const tipo = m.message_type ?? "text";
-  return TIPOS_LEGIBLES.includes(tipo) || (tipo === "audio" && m.audio_texto_estado === "hecha");
-}
+export { rescatable };
 
 /** ¿El mensaje está en la franja de rescate? Pura. */
 export function enFranjaDeRescate(creado: string, ahora: Date): boolean {
@@ -78,18 +73,18 @@ export async function rescatarTurnosPerdidos({ presupuestoMs = 15_000, maximo = 
  */
 export async function rescatarConversacion(conversationId: string, ahora: Date, opts: { maxMin?: number; minMin?: number; sinAviso?: boolean } = {}): Promise<string | null> {
   const s = createAdminClient();
-  // 1) El último mensaje del chat tiene que ser de la persona, de texto y en la franja.
-  const ultimo = exigir(await s
+  // 1) El último mensaje del chat tiene que ser de la persona, de texto y en la franja. Un sticker, una reacción o una foto
+  //    después no cambian que sigue esperando (25/12).
+  const ultimos = exigir(await s
     .from("messages")
-    .select("direction, created_at, message_type, audio_texto_estado")
+    .select("created_at, direction, body, message_type, audio_texto_estado")
     .eq("conversation_id", conversationId)
     .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle(), "rescate: leer el último mensaje");
-  const u: any = ultimo;
+    .limit(MIRAR_ATRAS), "rescate: leer los últimos mensajes");
+  const u = ultimoQueCuenta((ultimos ?? []) as MensajeDelChat[]);
   const edadMin = u ? (ahora.getTime() - Date.parse(u.created_at)) / 60_000 : -1;
   const enFranja = edadMin >= (opts.minMin ?? RESCATE.minMin) && edadMin <= (opts.maxMin ?? RESCATE.maxMin);
-  if (!u || u.direction !== "entrante" || !rescatable(u) || !enFranja) return null;
+  if (!u || u.direction !== "entrante" || !enFranja) return null;
   // 2) Ningún turno del bot registrado después (respondido, retenido o bloqueado ya se ve en el panel).
   // 19/12 (tanda T3): es un freno. Si el conteo no se pudo leer, no se rescata (antes una falla contaba 0 y
   // el bot podía contestar dos veces el mismo mensaje); se vuelve a mirar en el próximo latido.
