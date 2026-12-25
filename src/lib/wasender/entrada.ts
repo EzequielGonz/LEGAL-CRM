@@ -522,7 +522,7 @@ export async function procesarWebhook(
               title: "Se desconectó una línea",
               body: `La línea «${linea.nombre ?? "sin nombre"}» quedó sin conexión. ${sinSesion ? "Volvé a vincularla y habilitá los envíos." : "Los envíos esperan la reconexión."}`,
               url: "/wasender",
-              tag: "linea-caida",
+              tag: `linea-caida:${linea.id}`,
               kind: "aviso",
               rubroId: linea.rubro_id ?? null,
               eventKey: `linea-caida:${linea.id}:${new Date().toISOString().slice(0, 13)}`,

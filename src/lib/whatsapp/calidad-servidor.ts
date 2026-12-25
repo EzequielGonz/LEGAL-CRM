@@ -74,7 +74,7 @@ export async function vigilarCalidadLineas(ahora = new Date()): Promise<unknown>
   // guardaba la consulta como hecha y la pausa por calidad baja quedaba 10 minutos sin mirar).
   const lineas = exigir(await s.from("profile_lines").select("id, label, rubro_id, credential_key").eq("active", true), "leer las líneas para la calidad de Meta");
   const nuevo: EstadoCalidad = { at: ahora.toISOString(), lineas: {} };
-  const avisos: { texto: string; rubroId: string }[] = [];
+  const avisos: { texto: string; rubroId: string; lineaId: string }[] = [];
   for (const l of (lineas ?? []) as { id: string; label: string; rubro_id: string; credential_key: string }[]) {
     const inf = await consultarEstadoLinea(l.credential_key, { memoria: true });
     const antes = previo.lineas[l.id];
@@ -95,16 +95,16 @@ export async function vigilarCalidadLineas(ahora = new Date()): Promise<unknown>
         pausadas: Array.from(new Set([...(antes?.pausadas ?? []), ...pausadas])),
       };
       if (nuevaBaja || pausadas.length) {
-        avisos.push({ texto: `Línea ${l.label}: calidad baja en Meta.${pausadas.length ? ` Se pausó: ${pausadas.join(", ")}.` : " No quedan campañas en curso en esa línea."}`, rubroId: l.rubro_id });
+        avisos.push({ texto: `Línea ${l.label}: calidad baja en Meta.${pausadas.length ? ` Se pausó: ${pausadas.join(", ")}.` : " No quedan campañas en curso en esa línea."}`, rubroId: l.rubro_id, lineaId: l.id });
       }
     } else {
       nuevo.lineas[l.id] = { label: l.label, rubroId: l.rubro_id, calidad: inf.calidad, desde: null, pausadas: [], leidoAt: ahora.toISOString() };
     }
   }
   await s.from("system_settings").upsert({ key: CLAVE_CALIDAD, value: nuevo as any }, { onConflict: "key" });
-  for (const { texto, rubroId } of avisos) {
+  for (const { texto, rubroId, lineaId } of avisos) {
     try {
-      await sendToDevices({ title: "Calidad baja en una línea de WhatsApp", body: texto, url: "/salud", tag: "calidad-linea", kind: "aviso", eventKey: `calidad:${texto}:${ahora.toISOString().slice(0, 13)}`, rubroId });
+      await sendToDevices({ title: "Calidad baja en una línea de WhatsApp", body: texto, url: "/salud", tag: `calidad-linea:${lineaId}`, kind: "aviso", eventKey: `calidad:${texto}:${ahora.toISOString().slice(0, 13)}`, rubroId });
     } catch (err) {
       console.error("[calidad] No se pudo enviar el aviso:", err);
     }
