@@ -3,7 +3,7 @@ import Link from "next/link";
 import clsx from "clsx";
 import { createClient } from "@/lib/supabase/server";
 import { INCIDENCE_LABEL, QUARANTINE_REASON_LABEL, summarizeQuarantine } from "@/lib/revision";
-import { filtroRetenidosDelPerfil, rotuloPerfilDeRetenido } from "@/lib/definiciones/retenidos";
+import { FILTRO_POSIBLE_CLIENTE, filtroRetenidosDelPerfil, rotuloPerfilDeRetenido } from "@/lib/definiciones/retenidos";
 import { DETENTION_LABEL, type DetentionMotive } from "@/lib/detention";
 import { chatGuardado, idDeEntrada, type EntradaGuardada } from "@/lib/webhooks/chats-retenidos";
 import { enlaceConversacion } from "@/lib/cartera";
@@ -366,9 +366,10 @@ function filtrarRetenidos<T extends { eq: (c: string, v: string) => T; or: (f: s
 }
 
 async function conteoRetenidos(supabase: ReturnType<typeof createClient>, slug: SlugPerfil) {
-  const q: any = filtrarRetenidos((supabase.from("webhook_quarantine") as any).select("id", { count: "exact", head: true }).is("reviewed_at", null), slug);
-  const { count } = await q;
-  return { count: count ?? 0 };
+  // Solo lo que puede ser una persona: los avisos técnicos siguen en la lista, pero no suman.
+  const q: any = filtrarRetenidos((supabase.from("webhook_quarantine") as any).select("id", { count: "exact", head: true }).is("reviewed_at", null).or(FILTRO_POSIBLE_CLIENTE), slug);
+  const { count, error } = await q;
+  return { count: error ? null : (count ?? 0) };
 }
 
 async function Retenidos({ searchParams, page, slug }: { searchParams: { estado?: string }; page: number; slug: SlugPerfil }) {
@@ -393,7 +394,7 @@ async function Retenidos({ searchParams, page, slug }: { searchParams: { estado?
   let sinComprobar = false;
   if (ids.length) {
     const guardados = await supabase.from("messages")
-      .select("external_message_id, conversation_id, linea:metadata->>phone_number_id, conversations!inner(area)")
+      .select("external_message_id, conversation_id, linea:metadata->>phone_number_id, pagina:metadata->>page_id, conversations!inner(area)")
       .eq("direction", "entrante").is("duplicate_of", null).in("external_message_id", ids);
     sinComprobar = !!guardados.error;
     entradas = (guardados.data ?? []) as unknown as EntradaGuardada[];

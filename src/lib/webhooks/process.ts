@@ -7,17 +7,48 @@ import { rubroDeRetenidoPorArea } from "@/lib/definiciones/retenidos";
 import { parseWhatsAppMessage } from "@/lib/webhooks/whatsapp-parse";
 import { applyDeliveryStatus } from "@/lib/delivery-status";
 import { findLineByPhoneNumberId } from "@/lib/profiles";
+import { esFallaDeBase } from "@/lib/base/resultado";
+import { textoGuardable } from "@/lib/webhooks/texto-guardable";
+import { esRespuestaVacia } from "@/lib/webhooks/motivo-vacio";
 
 /**
  * Procesamiento de los eventos de Meta, una vez verificada la firma (o
  * cuando una persona decide reprocesar un evento retenido desde Revisión).
  * Lo que no se puede ubicar o falla al guardarse queda en "retenidos".
+ * Si tampoco se pudo retener, o la base no respondió, se termina igual el
+ * resto del lote y recién ahí se lanza: la ruta contesta 503 y Meta lo manda
+ * de nuevo (lo que ya quedó guardado no se repite).
  */
 export interface ProcessSummary {
   mensajes: number;
   duplicados: number;
   estados: number;
   retenidos: number;
+}
+
+/** `desdeMeta`: el lote puede volver a llegar igual, así que lo ya retenido no suma dos veces. Al reprocesar a mano no va. */
+export interface OpcionesDeProceso {
+  desdeMeta?: boolean;
+}
+
+/** Lo que quedó sin guardar en un lote. Un evento que falla no deja afuera a los que vienen atrás. */
+function loteEnCurso(summary: ProcessSummary, opciones: OpcionesDeProceso) {
+  const pendientes: unknown[] = [];
+  return {
+    pendiente: (err: unknown) => void pendientes.push(err),
+    async retener(evento: Parameters<typeof quarantineWebhook>[0]) {
+      try {
+        await quarantineWebhook({ ...evento, sinRepetir: opciones.desdeMeta === true });
+        summary.retenidos++;
+      } catch (err) {
+        pendientes.push(err);
+      }
+    },
+    cerrar(): ProcessSummary {
+      if (pendientes.length) throw pendientes[0];
+      return summary;
+    },
+  };
 }
 
 /**
@@ -37,32 +68,39 @@ export function areaForPhoneNumberId(phoneNumberId: string): Area | null {
   return null;
 }
 
-export async function processWhatsAppPayload(payload: any): Promise<ProcessSummary> {
+export async function processWhatsAppPayload(recibido: any, opciones: OpcionesDeProceso = {}): Promise<ProcessSummary> {
+  const payload: any = textoGuardable(recibido);
   const summary: ProcessSummary = { mensajes: 0, duplicados: 0, estados: 0, retenidos: 0 };
+  const lote = loteEnCurso(summary, opciones);
 
   for (const entry of payload?.entry ?? []) {
     for (const change of entry?.changes ?? []) {
       const value = change?.value;
+      // Un aviso de cuenta o de plantilla no trae nada para guardar en un chat.
+      if (!value?.messages?.length && !value?.statuses?.length) continue;
       const phoneNumberId: string | undefined = value?.metadata?.phone_number_id;
       // Primero las líneas registradas en los perfiles; si no, las conexiones de siempre.
-      const line = phoneNumberId ? await findLineByPhoneNumberId(phoneNumberId) : null;
+      let line: Awaited<ReturnType<typeof findLineByPhoneNumberId>> = null;
+      try {
+        if (phoneNumberId) line = await findLineByPhoneNumberId(phoneNumberId);
+      } catch (err) {
+        // Sin saber de qué perfil es, no se adivina: se pide el reintento.
+        lote.pendiente(err);
+        continue;
+      }
       const areaLeida = line?.area ?? (phoneNumberId ? areaForPhoneNumberId(phoneNumberId) : null);
       const area = areaLeida ? areaDeEntradaMeta(areaLeida) : null;
       const porLineaPenal =
         areaLeida === "penal" || (!!phoneNumberId && phoneNumberId === process.env.WHATSAPP_PENAL_PHONE_NUMBER_ID?.trim());
-      const hasContent = (value?.messages?.length ?? 0) > 0 || (value?.statuses?.length ?? 0) > 0;
 
       if (!area) {
-        if (hasContent) {
-          await quarantineWebhook({
-            source: "whatsapp",
-            reason: "linea_no_asignada",
-            accountId: phoneNumberId ?? null,
-            payload: { object: payload?.object ?? "whatsapp_business_account", entry: [{ id: entry?.id ?? null, changes: [change] }] },
-            detail: "Llegó por una línea que no está asignada a ningún perfil.",
-          });
-          summary.retenidos++;
-        }
+        await lote.retener({
+          source: "whatsapp",
+          reason: "linea_no_asignada",
+          accountId: phoneNumberId ?? null,
+          payload: { object: payload?.object ?? "whatsapp_business_account", entry: [{ id: entry?.id ?? null, changes: [change] }] },
+          detail: "Llegó por una línea que no está asignada a ningún perfil.",
+        });
         continue;
       }
 
@@ -93,7 +131,7 @@ export async function processWhatsAppPayload(payload: any): Promise<ProcessSumma
           else summary.mensajes++;
         } catch (err: any) {
           console.error("Error procesando mensaje de WhatsApp:", err);
-          await quarantineWebhook({
+          await lote.retener({
             source: "whatsapp",
             reason: "error_procesamiento",
             accountId: phoneNumberId ?? null,
@@ -104,7 +142,6 @@ export async function processWhatsAppPayload(payload: any): Promise<ProcessSumma
             detail: String(err?.message ?? err).slice(0, 2000),
             rubroId: rubroDeRetenidoPorArea(area),
           });
-          summary.retenidos++;
         }
       }
 
@@ -112,13 +149,31 @@ export async function processWhatsAppPayload(payload: any): Promise<ProcessSumma
         try {
           await applyDeliveryStatus(status);
           summary.estados++;
-        } catch (err) {
-          console.error("Error guardando estado de entrega:", err);
+        } catch (err: any) {
+          console.error("Error guardando estado de entrega:", err?.message ?? err);
+          if (esFallaDeBase(err)) {
+            // Se termina el resto del lote y recién después se pide el reintento.
+            lote.pendiente(err);
+            continue;
+          }
+          // Repetirlo no lo arregla: queda en retenidos ya archivado, porque no es una persona esperando.
+          await lote.retener({
+            source: "whatsapp",
+            reason: "error_procesamiento",
+            accountId: phoneNumberId ?? null,
+            payload: {
+              object: payload?.object ?? "whatsapp_business_account",
+              entry: [{ id: entry?.id ?? null, changes: [{ field: change?.field ?? "messages", value: { metadata: value?.metadata ?? null, statuses: [status] } }] }],
+            },
+            detail: String(err?.message ?? err).slice(0, 2000),
+            rubroId: rubroDeRetenidoPorArea(area),
+            avisoTecnico: true,
+          });
         }
       }
     }
   }
-  return summary;
+  return lote.cerrar();
 }
 
 export function resolveAreaAndPlatform(
@@ -147,24 +202,25 @@ function describeMetaMessage(message: any): { body: string; messageType: string;
   return { body: "[Mensaje no compatible]", messageType: "unknown", aiReadable: false };
 }
 
-export async function processMetaPayload(payload: any): Promise<ProcessSummary> {
+export async function processMetaPayload(recibido: any, opciones: OpcionesDeProceso = {}): Promise<ProcessSummary> {
   // Una app puede usar el callback general de Meta para WhatsApp. El endpoint ya verificó la firma.
-  if (payload?.object === "whatsapp_business_account") return processWhatsAppPayload(payload);
+  if (recibido?.object === "whatsapp_business_account") return processWhatsAppPayload(recibido, opciones);
+  const payload: any = textoGuardable(recibido);
   const summary: ProcessSummary = { mensajes: 0, duplicados: 0, estados: 0, retenidos: 0 };
+  const lote = loteEnCurso(summary, opciones);
 
   for (const entry of payload?.entry ?? []) {
     const resolved = resolveAreaAndPlatform(entry?.id);
     const events: any[] = (entry?.messaging ?? []).filter((e: any) => e?.message && !e.message.is_echo);
     if (!resolved) {
       if (events.length) {
-        await quarantineWebhook({
+        await lote.retener({
           source: "meta",
           reason: "linea_no_asignada",
           accountId: entry?.id ?? null,
           payload: { object: payload?.object ?? "page", entry: [entry] },
           detail: "Llegó por una página o cuenta que no está asignada a ningún perfil.",
         });
-        summary.retenidos++;
       }
       continue;
     }
@@ -185,8 +241,14 @@ export async function processMetaPayload(payload: any): Promise<ProcessSummary> 
         if (result.status === "duplicado") summary.duplicados++;
         else summary.mensajes++;
       } catch (err: any) {
+        if (esRespuestaVacia(err)) {
+          // El turno corre después de guardar: el mensaje está en su chat y el rescate se ocupa. No es un retenido.
+          console.warn(`[Instagram y Facebook] Entrante guardado. Turno vacío registrado para seguimiento. ${err.message}`);
+          summary.mensajes++;
+          continue;
+        }
         console.error("Error procesando webhook de Meta:", err);
-        await quarantineWebhook({
+        await lote.retener({
           source: "meta",
           reason: "error_procesamiento",
           accountId: entry?.id ?? null,
@@ -194,9 +256,8 @@ export async function processMetaPayload(payload: any): Promise<ProcessSummary> 
           detail: String(err?.message ?? err).slice(0, 2000),
           rubroId: rubroDeRetenidoPorArea(resolved.area),
         });
-        summary.retenidos++;
       }
     }
   }
-  return summary;
+  return lote.cerrar();
 }

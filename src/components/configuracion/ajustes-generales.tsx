@@ -16,6 +16,7 @@ import { getTareasServidor } from "@/lib/tareas-servidor";
 import { listCalendarExceptions } from "@/lib/contacto/calendario";
 import { cantidad } from "@/lib/textos/pantalla";
 import { resumenAcceso, resumenSistema, textoRetenidos } from "@/lib/ajustes/resumenes";
+import { FILTRO_POSIBLE_CLIENTE } from "@/lib/definiciones/retenidos";
 
 /**
  * Ajustes que valen para los cuatro perfiles (13/11 · cada rubro separado).
@@ -31,7 +32,7 @@ export async function leerAjustesGenerales() {
     supabase.from("notification_phones").select("*").is("archived_at", null).order("created_at", { ascending: true }),
     supabase.from("access_pin").select("source, updated_at").eq("id", true).maybeSingle(),
     supabase.from("access_events").select("id, at, kind, device").order("at", { ascending: false }).limit(15),
-    supabase.from("webhook_quarantine").select("id", { count: "exact", head: true }).is("reviewed_at", null),
+    supabase.from("webhook_quarantine").select("id", { count: "exact", head: true }).is("reviewed_at", null).or(FILTRO_POSIBLE_CLIENTE),
     getAutomationPause(),
     listCalendarExceptions(),
     getTareasServidor(),

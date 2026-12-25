@@ -9,6 +9,7 @@ import { isContactAllowed } from "@/lib/contacto/reglas";
 import { politicaPorOrigen, type OrigenTarea } from "@/lib/contacto/origen";
 import { salidaDeConversacion } from "@/lib/wasender/proveedor";
 import { enviarPorWasender, LineaWasenderNoDisponible } from "@/lib/wasender/envio";
+import { reaplicarEstadosGuardados } from "@/lib/delivery-status";
 import { frenaPorTope, ORIGENES_CON_TOPE } from "@/lib/contacto/tope";
 
 /**
@@ -96,6 +97,10 @@ export async function insertMessageRow(
     const { origin: _omit, ...rest } = row;
     res = await run(rest);
   }
+  // 25/12: el aviso de entrega pudo llegar antes que esta fila (23505: ya estaba guardada). Vale para todo envío que
+  // se registra acá. Nunca lanza ni envía. El id provisorio de Wasender no tiene avisos: se repasan al emparejar el eco.
+  const id = row.direction === "saliente" ? row.external_message_id : null;
+  if (typeof id === "string" && id && !id.startsWith("wasender:") && (!res.error || res.error.code === "23505")) await reaplicarEstadosGuardados(id, supabase);
   return res;
 }
 

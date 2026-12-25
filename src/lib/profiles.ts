@@ -3,7 +3,7 @@ import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import type { Area } from "@/lib/supabase/database.types";
 import { consultarEstadoLinea } from "@/lib/whatsapp/estado-linea";
 import { campaignTemplateCheck, type ResolvedCampaignTemplate } from "@/lib/plantillas";
-import { DETALLE_SIN_LEER } from "@/lib/base/resultado";
+import { DETALLE_SIN_LEER, exigir } from "@/lib/base/resultado";
 
 /**
  * Perfiles y líneas (bloque 1.4). Los nombres (perfil o marca, nombre de
@@ -101,7 +101,8 @@ export async function getLine(lineId: string): Promise<ProfileLine | null> {
 export async function findLineByPhoneNumberId(phoneNumberId: string): Promise<ProfileLine | null> {
   if (!phoneNumberId) return null;
   const supabase = createAdminClient();
-  const { data } = await supabase.from("profile_lines").select("*").eq("active", true);
+  // Si no se pudo leer, no se adivina la línea: el webhook contesta 503 y el mensaje vuelve a entrar.
+  const data = exigir(await supabase.from("profile_lines").select("*").eq("active", true), "leer las líneas de los perfiles");
   for (const line of (data ?? []) as ProfileLine[]) {
     if (process.env[`${line.credential_key}_PHONE_NUMBER_ID`]?.trim() === phoneNumberId) return line;
   }

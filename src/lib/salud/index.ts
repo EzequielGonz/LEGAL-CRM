@@ -9,7 +9,7 @@ import { leerEstadoAvisos } from "@/lib/whatsapp/avisos-servidor";
 import { resumenPresupuesto } from "@/lib/presupuesto/servidor";
 import { consultarEstadosLineas } from "@/lib/whatsapp/estado-linea";
 import { conTope } from "@/lib/cifras/memoria";
-import { resumenRetenidosDelPerfil, type RetenidoMinimo } from "@/lib/definiciones/retenidos";
+import { FILTRO_POSIBLE_CLIENTE, resumenRetenidosDelPerfil, type RetenidoMinimo } from "@/lib/definiciones/retenidos";
 import type { SlugPerfil } from "@/lib/marca";
 import { evaluarSalud, itemSinLeer, type DatosSalud, type ItemSalud } from "./reglas";
 
@@ -119,9 +119,9 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
     getAutomationPause(),
     // 22/11: definición única de retenidos (`definiciones/retenidos.ts`): sin revisar, sin tope de horas, por perfil.
     seguro(async () => {
-      let r: any = await (s.from("webhook_quarantine") as any).select("detail, reason, rubro_id, reviewed_at").is("reviewed_at", null).order("received_at", { ascending: false }).limit(1000);
+      let r: any = await (s.from("webhook_quarantine") as any).select("detail, reason, rubro_id, reviewed_at").is("reviewed_at", null).or(FILTRO_POSIBLE_CLIENTE).order("received_at", { ascending: false }).limit(1000);
       // Antes de aplicar la migración 0637 no existe `rubro_id`: todo cuenta como «sin perfil» (solo Jurídico).
-      if (r.error) r = await (s.from("webhook_quarantine") as any).select("detail, reason, reviewed_at").is("reviewed_at", null).order("received_at", { ascending: false }).limit(1000);
+      if (r.error) r = await (s.from("webhook_quarantine") as any).select("detail, reason, reviewed_at").is("reviewed_at", null).or(FILTRO_POSIBLE_CLIENTE).order("received_at", { ascending: false }).limit(1000);
       if (r.error) throw r.error;
       return ((r.data ?? []) as any[]).map((x) => ({ rubro_id: x.rubro_id ?? null, reviewed_at: x.reviewed_at ?? null, detail: x.detail ?? null, reason: x.reason ?? null })) as RetenidoMinimo[];
     }, [] as RetenidoMinimo[], "los mensajes retenidos"),
