@@ -8,9 +8,23 @@ import { CIFRAS_SEMANA, totalSemana, variacion, type ClaveSemana, type CifrasPer
  */
 export const CIERRE_CONFIRMAR = "Proponémelo paso a paso y no ejecutes nada hasta que yo te lo confirme.";
 
-/** Dirección del asistente con el pedido en la URL. */
+/** Lo que entra en la dirección sin que el navegador o Vercel la rechacen. */
+const TOPE_EN_LA_DIRECCION = 4000;
+const AVISO_SIGUE = " […] (El pedido es más largo: quedó copiado entero, pegalo acá.)";
+
+/**
+ * Dirección del asistente con el pedido en la URL. 25/12: antes cortaba a 600 en silencio y se llevaba lo del
+ * final, que es el «no ejecutes nada hasta que yo te lo confirme». Ahora va entero; si no entra, lo avisa y
+ * conserva ese cierre.
+ */
 export function urlAsistente(pedido: string): string {
-  return `/asistente?pedido=${encodeURIComponent(pedido.slice(0, 600))}`;
+  let texto = pedido;
+  if (pedido.length > TOPE_EN_LA_DIRECCION) {
+    const cierre = pedido.trimEnd().endsWith(CIERRE_CONFIRMAR) ? ` ${CIERRE_CONFIRMAR}` : "";
+    texto = `${pedido.slice(0, TOPE_EN_LA_DIRECCION - AVISO_SIGUE.length - cierre.length)}${AVISO_SIGUE}${cierre}`;
+  }
+  // Un emoji cortado al medio rompe encodeURIComponent.
+  return `/asistente?pedido=${encodeURIComponent(texto.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/g, ""))}`;
 }
 
 const POR_CLAVE: Record<ClaveCifra, (perfil: string, n: string) => string> = {
