@@ -199,6 +199,20 @@ test("servidor: si escribió a la línea de Penal en Meta, sigue el freno de sie
   assert.match(r.bloqueo?.motivo ?? "", /Penal/);
 });
 
+test("servidor: si escribió a la línea de Penal y no se pudo leer el reemplazo por QR, el freno queda", async (t) => {
+  simular(t, { entrante: { created_at: haceHoras(1), metadata: { llego_por_linea_archivada: "penal" } }, reemplazo: true, fallaQr: true });
+  const r = await revisarTextoLibre("chat");
+  assert.equal(r.bloqueo?.code, "linea_archivada");
+  assert.equal(r.aviso, null);
+});
+
+test("servidor: si escribió a la línea de Penal pero no se entiende la hora, sigue el aviso de hora desconocida", async (t) => {
+  simular(t, { entrante: { created_at: "sin fecha", metadata: { llego_por_linea_archivada: "penal" } }, fallaQr: true });
+  const r = await revisarTextoLibre("chat");
+  assert.equal(r.bloqueo, null);
+  assert.ok(r.aviso);
+});
+
 for (const [nombre, caso] of [
   ["falla la lectura de su último mensaje", { falla: true }],
   ["la hora viene ilegible", { entrante: { created_at: "sin fecha" } }],
