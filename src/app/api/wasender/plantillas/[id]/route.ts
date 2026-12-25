@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { archivarPlantilla, editarPlantilla } from "@/lib/wasender/plantillas-servidor";
 import { perfilDe, respuestaError } from "@/lib/wasender/rutas";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +11,8 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("cambiar una plantilla");
+  if (freno) return freno;
   const body = await request.json().catch(() => ({}));
   const perfil = perfilDe(body?.perfil);
   if (!perfil) return NextResponse.json({ error: "Perfil inválido." }, { status: 400 });
@@ -25,6 +28,8 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("cambiar una plantilla");
+  if (freno) return freno;
   const body = await request.json().catch(() => ({}));
   const perfil = perfilDe(body?.perfil);
   if (!perfil) return NextResponse.json({ error: "Perfil inválido." }, { status: 400 });

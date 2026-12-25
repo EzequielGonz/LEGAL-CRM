@@ -1,6 +1,7 @@
 import { esUuid } from "@/lib/rutas/comprobar";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { exigir } from "@/lib/base/resultado";
 import { detainedContactIds } from "@/lib/detention";
 import { cambiosDePrioridad, prioridadDeEnvio, resumenPorGravedad, type FuenteDeDiagnostico } from "@/lib/bases/gravedad";
 import { computeCampaignPriority } from "@/lib/bases/priority";
@@ -62,7 +63,9 @@ export interface RecipientPlan {
  */
 export async function baseContacts(baseId: string): Promise<{ ids: string[]; priority: Map<string, number>; filasSinContacto: number }> {
   const supabase = createAdminClient();
-  const { data: base } = await supabase.from("imported_bases").select("area").eq("id", baseId).maybeSingle();
+  const base = exigir(await supabase.from("imported_bases").select("area, archived_at").eq("id", baseId).maybeSingle(), "leer la base de la campaña");
+  // Una base archivada puede estar a medio armar: no se usa aunque llegue su identificador.
+  if ((base as any)?.archived_at) throw new SeleccionInvalida("Esa base está archivada y no se usa para campañas. Elegí una base activa.");
   const juridico = esJuridico((base as any)?.area);
   const ids: string[] = [];
   const priority = new Map<string, number>();

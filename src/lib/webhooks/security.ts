@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { anotar } from "@/lib/base/resultado";
 import { bytesDelCuerpo, debeGuardarSinFirma, limitarCuerpoSinFirma } from "@/lib/webhooks/cuerpo-limitado";
 import { esSinFirma } from "@/lib/webhooks/reprocesar";
 import { huellaDeRetenido } from "@/lib/webhooks/retenido-repetido";
@@ -137,6 +138,24 @@ async function archivarSiEstabaRetenido(supabase: ReturnType<typeof createAdminC
   } catch (err) {
     console.warn("[webhook] No se pudo comprobar si el retenido estaba repetido:", (err as Error)?.message ?? String(err));
   }
+}
+
+/**
+ * El mensaje falló, quedó retenido y después entró bien en otra entrega de Meta: ya está en su chat, así que el retenido
+ * deja de contarse como una persona esperando. Se archiva con el motivo, no se borra. Nunca lanza: el mensaje ya entró.
+ */
+export async function archivarRetenidoQueEntro(accountId: string | null, payload: unknown): Promise<void> {
+  const huella = huellaDeRetenido(payload);
+  if (!huella || !accountId) return;
+  await anotar(
+    (createAdminClient().from("webhook_quarantine") as any)
+      .update({ reviewed_at: new Date().toISOString(), note: "Se archivó solo: el mensaje entró en otra entrega de Meta y está en su chat." })
+      .eq("reason", "error_procesamiento")
+      .eq("account_id", accountId)
+      .is("reviewed_at", null)
+      .contains("payload", huella),
+    "archivar el retenido que ya entró"
+  );
 }
 
 /**

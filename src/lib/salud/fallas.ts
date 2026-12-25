@@ -80,7 +80,7 @@ export async function leerFallas(slug: SlugPerfil, ahora: Date = new Date()): Pr
   const [fallidos24h, seguimientos, bot24h, archivos, retenidos, audios24h, wasender24h] = await Promise.all([
     contarFallidos24h(AREAS[slug], ahora),
     cuenta((s.from("followup_tasks") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).in("status", ["fallida", "a_revisar", "conflicto", "pendiente"])),
-    cuenta((s.from("agent_turn_logs") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).not("error", "is", null).gte("created_at", desde)),
+    cuenta((s.from("agent_turn_logs") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("resultado", "error").gte("created_at", desde)),
     cuenta((s.from("message_attachments") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).in("status", ["pendiente", "error"])),
     // 22/11: retenidos del perfil (definición única de `definiciones/retenidos.ts`).
     (async () => {

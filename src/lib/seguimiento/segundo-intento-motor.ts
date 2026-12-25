@@ -2,7 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { loadContactCalendar } from "@/lib/contacto/calendario";
 import { isContactAllowed } from "@/lib/contacto/reglas";
-import { contactBlockReason } from "@/lib/detention";
+import { contactBlockReason, detencionSinVerificar, type ContactBlock } from "@/lib/detention";
 import { insertMessageRow } from "@/lib/messaging";
 import { startOfArgentinaDay } from "@/lib/horario";
 import { areasForProfile } from "@/lib/profiles";
@@ -12,7 +12,9 @@ import { prepararEnvioWasender, textoDePlantilla } from "@/lib/seguimiento/wasen
 import { destinoFallaSegundoIntento, esReintentoDeEnvio, MOTIVO_PAUSA_SIN_ENVIO, planSegundoIntento, SEGUNDO_INTENTO } from "@/lib/seguimiento/segundo-intento";
 import { GENERAL_SCHEDULE } from "@/lib/plantillas/catalogo";
 import { estadoDelPlan, fechaArgentina, minutosArgentina, planDelDia } from "@/lib/wasender/ritmo-humano";
-import { frenaPorTope, TEXTO_TOPE } from "@/lib/contacto/tope";
+import { automaticosSinRespuesta, TEXTO_TOPE, topeAlcanzado } from "@/lib/contacto/tope";
+import { notaSinVerificar } from "@/lib/envios/sin-verificar";
+import { QUE_DETENCION, QUE_TOPE } from "@/lib/campanas/reglas-motor";
 
 /**
  * Segundo intento a quien nunca respondió, por Wasender (decisión del 12/11).
@@ -89,12 +91,14 @@ export async function procesarSegundosIntentos(opts: { now?: Date; maxPorVuelta?
 
       const { data: conv } = await s.from("conversations").select("id, ai_enabled, area").eq("contact_id", c.contact_id).eq("area", campana.area as any).order("last_message_at", { ascending: false }).limit(1).maybeSingle();
       if (!conv || !(conv as any).ai_enabled) continue;
-      const [{ count: entrantes }, bloqueo] = await Promise.all([
+      const [{ count: entrantes, error: errEntrantes }, bloqueo] = await Promise.all([
         s.from("messages").select("id", { count: "exact", head: true }).eq("conversation_id", (conv as any).id).eq("direction", "entrante").is("duplicate_of", null),
         contactBlockReason(c.contact_id),
       ]);
+      // 25/12 (CAMP-11): sin saber si respondió no sale nada en esta vuelta (antes una falla contaba como «no respondió»).
+      if (errEntrantes || typeof entrantes !== "number") continue;
       const plan = planSegundoIntento(
-        { porWasender: true, primerEnvioAt: c.sent_at, estadoPrimerEnvio: c.status, respondio: (entrantes ?? 0) > 0, detenido: !!bloqueo, segundosHechos: 0, semilla: c.contact_id },
+        { porWasender: true, primerEnvioAt: c.sent_at, estadoPrimerEnvio: c.status, respondio: entrantes > 0, detenido: !!bloqueo, segundosHechos: 0, semilla: c.contact_id },
         ahora
       );
       if (plan.accion !== "enviar") continue;
@@ -153,15 +157,12 @@ export async function procesarSegundosIntentos(opts: { now?: Date; maxPorVuelta?
       if (!registroId) continue;
       lineasUsadas.add(prep.linea.id);
 
-      // Justo antes de enviar: pausa general y detención, leídas de nuevo.
-      const [pausaAhora, bloqueoAhora] = await Promise.all([getAutomationPause(), contactBlockReason(c.contact_id)]);
-      if (pausaAhora.outboundPaused || bloqueoAhora) {
-        await marcar(s, registroId, bloqueoAhora ? "fallido" : "pendiente", bloqueoAhora ? "Contacto detenido: no se envió." : MOTIVO_PAUSA_SIN_ENVIO);
-        continue;
-      }
-      // 15/11: tope único de 3 automáticos sin respuesta por persona.
-      if (await frenaPorTope(c.contact_id, s)) {
-        await marcar(s, registroId, "fallido", TEXTO_TOPE);
+      // Justo antes de enviar: pausa general, detención y tope por persona, leídos de nuevo.
+      const [pausaAhora, bloqueoAhora, automaticos] = await Promise.all([getAutomationPause(), contactBlockReason(c.contact_id), automaticosSinRespuesta(c.contact_id, s)]);
+      const frenado = frenoAntesDelSegundoIntento({ pausa: pausaAhora.outboundPaused, detencion: bloqueoAhora, automaticos, notaPrevia: previo?.error });
+      if (frenado) {
+        await marcar(s, registroId, frenado.status, frenado.nota);
+        if (frenado.sinVerificar) r.detalle.push(frenado.nota);
         continue;
       }
 
@@ -203,6 +204,36 @@ export async function procesarSegundosIntentos(opts: { now?: Date; maxPorVuelta?
     }
   }
   return r;
+}
+
+interface FrenoSegundoIntento {
+  status: "fallido" | "pendiente" | "a_revisar";
+  nota: string;
+  sinVerificar: boolean;
+}
+
+/**
+ * Lo que frena un segundo intento ya reservado, justo antes de enviar; null = puede salir. Pura.
+ * 25/12 (CAMP-11): lo que no se pudo leer (`automaticos` null, detención sin comprobar) no cierra a nadie: vuelve a
+ * intentarse, con límite, y después queda a revisar. Antes quedaba «fallido» con un motivo que nadie comprobó.
+ */
+export function frenoAntesDelSegundoIntento(d: {
+  pausa: boolean;
+  detencion: ContactBlock | null;
+  automaticos: number | null;
+  notaPrevia: string | null | undefined;
+}): FrenoSegundoIntento | null {
+  const frenar = (status: FrenoSegundoIntento["status"], nota: string, sinVerificar = false): FrenoSegundoIntento => ({ status, nota, sinVerificar });
+  const sinLeerDetencion = detencionSinVerificar(d.detencion);
+  if (d.detencion && !sinLeerDetencion) return frenar("fallido", "Contacto detenido: no se envió.");
+  // La nota previa se conserva: ahí está si ya gastó su único reintento o cuántas veces no se pudo verificar.
+  if (d.pausa) return frenar("pendiente", d.notaPrevia || MOTIVO_PAUSA_SIN_ENVIO);
+  if (sinLeerDetencion || d.automaticos === null) {
+    const nota = notaSinVerificar(sinLeerDetencion ? QUE_DETENCION : QUE_TOPE, d.notaPrevia);
+    return frenar(nota.agotado ? "a_revisar" : "pendiente", nota.texto, true);
+  }
+  // 15/11: tope único de 3 automáticos sin respuesta por persona.
+  return topeAlcanzado(d.automaticos) ? frenar("fallido", TEXTO_TOPE) : null;
 }
 
 /** ¿Pasó la pausa mínima desde el último segundo intento de la línea? 19/12: si no se puede leer, no pasa. */

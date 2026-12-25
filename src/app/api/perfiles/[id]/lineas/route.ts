@@ -8,6 +8,7 @@ import { RUBRO_IDS } from "@/lib/rubros";
 import { areasParaLineaNueva } from "@/lib/juridico/linea-unica";
 import { anotar } from "@/lib/base/resultado";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,8 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("agregar una línea");
+  if (freno) return freno;
   const body = await request.json().catch(() => ({}));
   // 10/12 (orden 18): Penal no se archiva; se puede registrar una línea en cualquier área del perfil.
   const areas = areasParaLineaNueva(areasForProfile(params.id));

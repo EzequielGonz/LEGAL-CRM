@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { esSlugPerfil } from "@/lib/marca";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { deshacerMovimiento, encenderCaidos, pasoDirecto, pasoRelectura, puntuarAbiertas } from "@/lib/limpieza/servidor";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 // La relectura le pide al bot que lea cada chat: trabaja por tandas dentro de este tiempo.
@@ -26,6 +27,10 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.response;
   const body = await request.json().catch(() => ({}));
   const accion = String(body?.accion ?? "");
+  if (accion !== "simular") {
+    const freno = respuestaDiferidoFrenado("aplicar la limpieza");
+    if (freno) return freno;
+  }
   try {
     if (accion === "deshacer") {
       if (typeof body?.id !== "string") return NextResponse.json({ error: "Falta el movimiento." }, { status: 400 });

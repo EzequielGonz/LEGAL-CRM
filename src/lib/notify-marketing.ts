@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { exigirSalida } from "@/lib/entorno/salidas";
 import { enviarAvisoInterno } from "@/lib/wasender/avisos";
 import { normalizePhoneAR } from "@/lib/phone";
 import { anotar, FallaDeBase } from "@/lib/base/resultado";
@@ -58,6 +59,7 @@ export async function notifyMarketingHandoff(
   motivo: string,
   tipo: "atender" | "cierre" = "atender"
 ) {
+  exigirSalida("whatsapp", "equipo");
   const supabase = createAdminClient();
 
   const { data: contact } = await supabase

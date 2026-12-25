@@ -45,6 +45,7 @@ import {
   type DecisionComposicion,
   type PedidoReapertura,
 } from "@/lib/chat/reapertura";
+import { frenarSalida } from "@/lib/entorno/salidas";
 
 export class ReaperturaError extends Error {
   status: number;
@@ -387,6 +388,8 @@ async function liberarReserva(conversationId: string, reserva: number | string, 
 
 /** Manda la plantilla elegida. Devuelve el texto que quedó en el chat. */
 export async function enviarReapertura(conversationId: string, pedido: PedidoReapertura, ahora = new Date()): Promise<{ texto: string; fueraDeHorario: boolean }> {
+  const freno = frenarSalida("whatsapp", conversationId);
+  if (freno) throw new ReaperturaError(freno.mensaje, 409);
   const s = createAdminClient();
   const c = await cargarConversacion(conversationId);
   if (!c) throw new ReaperturaError("No se encontró la conversación.", 404);

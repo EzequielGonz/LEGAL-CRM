@@ -119,16 +119,18 @@ export function FichaActions({
       const data = await res.json().catch(() => ({}));
       if (!res.ok) setMsg({ ok: false, text: data.error ?? "No se pudo guardar. Probá de nuevo; si sigue, recargá la página." });
       else {
-        const texto =
-          accion === "atencion" && payload.estado === "ia"
+        const sigueConPersona = accion === "atencion" && payload.estado === "ia" && data.sigue_con_persona === true;
+        const texto = sigueConPersona
+          ? "El bot no pudo contestar el mensaje que estaba esperando, así que el chat sigue con vos. Contestale y, si querés, devolvéselo más tarde."
+          : accion === "atencion" && payload.estado === "ia"
             ? data.respondio
               ? "Listo: el bot volvió a atender y ya le contestó el mensaje que estaba esperando."
               : "Listo: el bot volvió a atender este chat. Va a responder cuando la persona escriba."
             : accion === "atencion"
               ? "Listo: el chat es tuyo. El bot no va a responder hasta que se lo devuelvas."
               : "Guardado.";
-        setMsg({ ok: true, text: texto });
-        if (accion === "atencion") setAtiendeBot(payload.estado === "ia");
+        setMsg({ ok: !sigueConPersona, text: texto });
+        if (accion === "atencion") setAtiendeBot(payload.estado === "ia" && !sigueConPersona);
         setForm(null);
         setConfirmaDevolver(false);
         router.refresh();

@@ -6,6 +6,7 @@ import { esUuid } from "@/lib/rutas/comprobar";
 import { conOlvido } from "@/lib/cifras/servidor";
 import { perfilActivoApi } from "@/lib/perfil-activo";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 /**
  * Prende o apaga la IA en una conversación. Apagarla es tomar el chat: se
@@ -21,6 +22,10 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
   if (!esUuid(params.id)) return NextResponse.json({ error: "Chat no válido." }, { status: 400 });
   const { ai_enabled, perfil: perfilPedido } = await request.json().catch(() => ({}) as any);
   if (typeof ai_enabled !== "boolean") return NextResponse.json({ error: "Falta indicar si la IA queda encendida o apagada." }, { status: 400 });
+  if (ai_enabled === true) {
+    const freno = respuestaDiferidoFrenado("prender el bot en el chat");
+    if (freno) return freno;
+  }
   const perfil = await perfilActivoApi(perfilPedido);
   if (!perfil) return NextResponse.json({ error: "Falta indicar el perfil." }, { status: 400 });
   const areasPerfil = AREAS_DE_PERFIL[perfil] ?? [];

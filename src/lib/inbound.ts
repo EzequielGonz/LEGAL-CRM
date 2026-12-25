@@ -275,7 +275,8 @@ async function afterInboundSaved({
       .from("campaign_contacts")
       .update({ status: "respondio", responded_at: new Date().toISOString() })
       .eq("contact_id", contact.id)
-      .in("status", ["enviado", "entregado", "leido", "revisar"]),
+      // «A revisar» solo cuenta si se llegó a llamar al proveedor: quien quedó en conflicto o sin verificar nunca recibió esa campaña.
+      .or("status.in.(enviado,entregado,leido),and(status.eq.revisar,send_started_at.not.is.null)"),
     "entrante: marcar la respuesta a la campaña"
   );
 

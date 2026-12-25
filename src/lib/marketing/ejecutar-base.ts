@@ -82,6 +82,8 @@ export async function ejecutarBase(input: { baseId: string; extraccionId?: strin
   if (!base || (base as any).area !== "marketing") throw new Error("La base no existe o no es de Marketing.");
   const req = await requisitosEjecutarBase();
   if (!req.channelId) return { ok: false as const, campaignId: null, faltan: req.faltan, avisos: req.avisos };
+  // Antes de crear la campaña: si la base no se puede usar, no queda un borrador vacío.
+  const bc = await baseContacts(input.baseId);
 
   const { data: camp, error } = await s
     .from("campaigns")
@@ -100,7 +102,6 @@ export async function ejecutarBase(input: { baseId: string; extraccionId?: strin
     .single();
   if (error || !camp) throw new Error(`No se pudo crear la campaña: ${error?.message}`);
   const campaignId = (camp as any).id as string;
-  const bc = await baseContacts(input.baseId);
   const plan = await planRecipients(bc.ids, { campaignId, includePreviouslyContacted: false, priority: bc.priority, filasSinContacto: bc.filasSinContacto });
   const agregados = await attachRecipients(campaignId, plan);
   const resumen = planSummary(plan);

@@ -4,6 +4,7 @@
  * (WhatsApp Cloud API). El token es el de la línea, en la configuración
  * privada del servidor.
  */
+import { frenarSalida } from "@/lib/entorno/salidas";
 import { META_GRAPH_VERSION } from "@/lib/plantillas/meta";
 
 export const VERTICALES = [
@@ -62,6 +63,9 @@ function acceso(credentialKey: string) {
 }
 
 async function graph(url: string, init: RequestInit) {
+  // 25/12: leer se puede; cambiar la página o el perfil reales, solo en producción.
+  const freno = (init.method ?? "GET") === "GET" ? null : frenarSalida("redes", url);
+  if (freno) throw new PerfilError(freno.mensaje, undefined, 409);
   const res = await fetch(url, init);
   const text = await res.text();
   let json: any = null;

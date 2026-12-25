@@ -6,6 +6,7 @@ import { ESTADO_ESPERA_PERMISO, transicionPedidoCodigo, type EstadoDisparoAproba
 import { puedeArrancar, TEXTO_ARRANQUE } from "@/lib/oficina/reglas";
 import { disparar, disparoConectado } from "@/lib/oficina/servidor";
 import { taparClaves } from "@/lib/seguridad/claves";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -98,6 +99,8 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
   if (body?.accion !== "descartar" && body?.accion !== "aprobar") return NextResponse.json({ error: "Acción no válida." }, { status: 400 });
   const rubroId = body?.perfil === undefined ? null : rubroIdDePerfil(body.perfil);
   if (body?.perfil !== undefined && !rubroId) return NextResponse.json({ error: "Perfil no válido." }, { status: 400 });
+  const freno = body.accion === "aprobar" ? respuestaDiferidoFrenado("aprobar el pedido") : null;
+  if (freno) return freno;
   if (body.accion === "aprobar") return aprobar(params.id, rubroId);
   const motivo = validarMotivo(body?.motivo);
   if (!motivo.ok) return NextResponse.json({ error: motivo.error }, { status: 400 });

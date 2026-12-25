@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { AssignmentError, createAssignment } from "@/lib/plantillas";
 import { requireSession } from "@/lib/acceso/autorizacion";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,8 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("cambiar la plantilla que sale");
+  if (freno) return freno;
   const body = await request.json().catch(() => ({}));
   try {
     const result = await createAssignment({
