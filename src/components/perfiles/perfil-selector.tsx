@@ -15,6 +15,7 @@ import { Boton } from "@/components/premium";
 import { K } from "@/components/perfiles/clases";
 import { TEXTO_NO_SE_PUDO_CONTAR, textoDatosViejos } from "@/lib/perfil-accesos";
 import { conVolver } from "@/lib/navegacion";
+import { conservarCifras, conservarPerfiles, faltanDatos, textoDeAntes, type CifrasEnPantalla, marcarPausada, marcarPausadaEnCifras } from "@/lib/cifras/anterior";
 
 /**
  * La vista previa se vuelve a pedir al servidor cada 60 s (pestaña visible) y al abrir la pantalla.
@@ -313,8 +314,13 @@ export function usePerfilesEnVivo<C = unknown>(initial: PerfilStats[], opciones:
           return (await res.json()) as { perfiles: PerfilStats[]; cifras?: C };
         },
         (data) => {
-          if (Array.isArray(data.perfiles)) setPerfiles(data.perfiles);
-          if (data.cifras) setCifras(data.cifras);
+          // 25/12: lo que no llegó (rubro lento o lectura caída) conserva el dato anterior, con su hora.
+          const leidoAntes = new Date(ultimoOk.current).toISOString();
+          if (Array.isArray(data.perfiles)) setPerfiles((antes) => conservarPerfiles(antes, data.perfiles, leidoAntes));
+          if (data.cifras) {
+            type Filas = Record<string, CifrasEnPantalla | null>;
+            setCifras((antes) => conservarCifras((antes ?? {}) as Filas, data.cifras as Filas, leidoAntes) as C);
+          }
           ultimoOk.current = Date.now();
           setDatosViejos(null);
         },
@@ -365,6 +371,10 @@ export function usePerfilesEnVivo<C = unknown>(initial: PerfilStats[], opciones:
     if (!(await pedirConfirmacion({ titulo: `¿Pausar la campaña «${campana.nombre}»?`, texto: "Deja de enviar hasta que la reanudes.", confirmar: "Pausar" }))) return;
     try {
       const res = await fetch(`/api/campaigns/${campana.id}/pause`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ motivo: "Pausada desde la pantalla de perfiles", perfil: p.slug }) });
+      if (res.ok) {
+        setPerfiles((ps) => marcarPausada(ps, campana.id));
+        setCifras((c) => c && (marcarPausadaEnCifras(c as Record<string, CifrasEnPantalla | null>, campana.id) as C));
+      }
       setAvisoError(!res.ok);
       setAviso(res.ok ? `Campaña «${campana.nombre}» pausada.` : "No se pudo pausar: la campaña puede seguir enviando. Probá de nuevo.");
     } catch {
@@ -454,9 +464,10 @@ export function PerfilSelector({ perfiles: initial, marcas: marcasIniciales, mod
                   {p.campana && <Chip tono={p.campana.estado === "en_curso" ? "ok" : "info"}>Campaña {ESTADO_CAMPANA[p.campana.estado] ?? p.campana.estado}</Chip>}
                   {(p.programadas ?? 0) > 0 && <Chip tono="info">{p.programadas} publicaciones programadas</Chip>}
                   {/* 24/12: «Todo al día» solo con todo leído (lo decide `loadPerfiles`); si faltó otra cosa, se dice. */}
-                  {p.alDia === null && p.accion.sin_derivar !== null && p.accion.humano !== null && <Chip tono="info">{TEXTO_FALTAN_DATOS}</Chip>}
+                  {faltanDatos(p) && <Chip tono="info">{TEXTO_FALTAN_DATOS}</Chip>}
                   {p.alDia && <Chip tono="ok">Todo al día</Chip>}
                 </div>
+                {p.deAntes && <p className={`mt-2 text-xs ${K.texto3}`}>{textoDeAntes(p.deAntes)}</p>}
                 {modo === "telefono" ? (
                   <div className="mt-4 grid grid-cols-3 gap-2">
                     {[
