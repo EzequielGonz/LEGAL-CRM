@@ -11,7 +11,7 @@ actualizado: 2026-12-25
 | --- | --- | --- |
 | Tanda A: mensajes, motor de campañas, candado de la preview, laboratorio | 4 | `wf_3eba890d-300` |
 | Tandas B y C adelantadas: Jarvis, ingreso, Oficina, memoria del Cerebro | 4 | `wf_669cc108-470` |
-| Planos de las etapas 2 a 7 | 8 | `wf_c61bf773-bac` |
+| Planos: bandeja, derivación e inicio, de a uno | Sesión aparte «Panel · Diseño» | Rama `claude/planos-bandeja-derivacion-inicio`. Los otros cinco esperan (`wf_c61bf773-bac` se frenó sin escribir nada) |
 | Caza de errores (solo lectura; el detalle no va al repo, que es público) | 7 | `wf_ee905c2f-ad0` |
 
 - **Esperan a otros:** vista previa de campañas (necesita el motor), velocidad y recorridos (necesitan el panel quieto).
