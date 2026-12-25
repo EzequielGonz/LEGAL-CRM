@@ -1,7 +1,8 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { cifrasDelPeriodo } from "@/components/resultados/embudo-periodo";
 import { rangoDePeriodo, type ClavePeriodo } from "@/lib/hoy/periodos";
 import type { ClavePeriodoResultado } from "@/lib/resultados";
-import { etiquetaDeDia, leerSerie, posicionEnLienzo, puntosDeSerie, topeDeEje, trazoSuave } from "@/lib/resultados-grafico";
+import { etiquetaDeDia, leerSerie, leyendaRespondieron, posicionEnLienzo, puntosDeSerie, topeDeEje, trazoSuave } from "@/lib/resultados-grafico";
 
 /**
  * Gráfico del período (13/11): cuántas personas respondieron y cuántas se
@@ -14,7 +15,10 @@ import { etiquetaDeDia, leerSerie, posicionEnLienzo, puntosDeSerie, topeDeEje, t
 export async function GraficoPeriodo({ rubroId, areas, periodo }: { rubroId: string; areas: string[]; periodo: ClavePeriodoResultado }) {
   if (periodo === "todo") return null;
   const r = rangoDePeriodo(periodo as ClavePeriodo, new Date());
-  const { data, error } = await (createAdminClient() as any).rpc("embudo_por_dia", { p_rubro: rubroId, p_areas: areas, p_desde: r.desde.toISOString(), p_hasta: r.hasta.toISOString() });
+  const [{ data, error }, cifras] = await Promise.all([
+    (createAdminClient() as any).rpc("embudo_por_dia", { p_rubro: rubroId, p_areas: areas, p_desde: r.desde.toISOString(), p_hasta: r.hasta.toISOString() }),
+    cifrasDelPeriodo(rubroId, areas, periodo),
+  ]);
   const serie = error ? [] : leerSerie(data);
   if (serie.length < 2) return null;
 
@@ -28,7 +32,8 @@ export async function GraficoPeriodo({ rubroId, areas, periodo }: { rubroId: str
   const mes = serie.length > 8;
   const cada = mes ? Math.ceil(serie.length / 8) : 1;
   const maxEnviados = Math.max(1, ...serie.map((d) => d.contactados));
-  const total = (k: "contactados" | "respondieron" | "captados") => serie.reduce((a, d) => a + d[k], 0);
+  const respondieron = leyendaRespondieron(serie, cifras.respondieron);
+  const total = (k: "contactados" | "captados") => serie.reduce((a, d) => a + d[k], 0);
   const n = (v: number) => v.toLocaleString("es-AR");
   const guias = [0, 0.5, 1].map((f) => ({ y: margen.arriba + (base - margen.arriba) * (1 - f), valor: Math.round(tope * f) }));
   const anchoBarra = Math.max(4, Math.min(34, ((W - margen.izq - margen.der) / serie.length) * 0.55));
@@ -42,7 +47,7 @@ export async function GraficoPeriodo({ rubroId, areas, periodo }: { rubroId: str
         <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-[var(--e-texto-2)]">
           <li className="flex items-center gap-2">
             <span aria-hidden="true" className="h-3 w-3 rounded-full border-2 border-[var(--e-oro-texto)] bg-[var(--e-superficie)]" />
-            Respondieron <span className="font-semibold tabular-nums text-[var(--e-texto)]">{n(total("respondieron"))}</span>
+            Respondieron <span className="font-semibold tabular-nums text-[var(--e-texto)]">{respondieron.personas === null ? "—" : n(respondieron.personas)}</span>
           </li>
           <li className="flex items-center gap-2">
             <span aria-hidden="true" className="grafico-marca-captado h-3 w-3 rotate-45 rounded-sm" />
@@ -54,6 +59,7 @@ export async function GraficoPeriodo({ rubroId, areas, periodo }: { rubroId: str
           </li>
         </ul>
       </div>
+      {respondieron.aclaracion ? <p className="mt-1 text-sm text-[var(--e-texto-2)]">{respondieron.aclaracion}</p> : null}
 
       <div className="grafico-lienzo mt-4">
       <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label="Gráfico de personas que respondieron y captados por día. Las cifras están en la tabla que sigue.">

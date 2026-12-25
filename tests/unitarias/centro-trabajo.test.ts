@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
@@ -10,7 +10,7 @@ import {
   pedidoCentral,
   vistaDeHash,
 } from "@/lib/cerebro/central";
-import { DESTINOS_BORRADOR, MARCA_BORRADOR, direccionDeBorrador, prepararBorrador, tomarBorrador } from "@/lib/cerebro/traspaso";
+import { DESTINOS_BORRADOR, MARCA_BORRADOR, MAX_BORRADOR, direccionDeBorrador, prepararBorrador, tomarBorrador } from "@/lib/cerebro/traspaso";
 import { SLUGS_PERFIL } from "@/lib/marca";
 import { irAlAncla, type VentanaAncla } from "@/lib/ancla";
 import { cambioDeAncla } from "@/lib/paleta-busqueda";
@@ -55,9 +55,11 @@ test("centro: la consulta tiene tope y no acepta claves ni datos personales", ()
   assert.equal(leerConsultaCentral({ texto: "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789", perfil: "juridico" }).ok, false);
 });
 
-test("centro: el pedido para seguir con otro nombra el negocio y tiene tope", () => {
+test("centro: el pedido para seguir con otro nombra el negocio y nunca se corta", () => {
   assert.equal(pedidoCentral("VITA", "  ¿Cómo se registra una captación?  "), "Negocio: VITA. ¿Cómo se registra una captación?");
-  assert.ok(pedidoCentral("VITA", "x".repeat(5000)).length <= 960);
+  // 24/12 (JAR-1): se cortaba a 960 y la restricción del final desaparecía sin aviso.
+  const largo = `${"Revisar captaciones. ".repeat(50)}No publicar. Sólo borrador`;
+  assert.equal(pedidoCentral("VITA", largo), `Negocio: VITA. ${largo}`);
 });
 
 test("traspaso: Jarvis abre en el inicio del mismo negocio, nunca en el Jarvis de los cuatro perfiles", () => {
@@ -71,7 +73,8 @@ test("traspaso: Jarvis abre en el inicio del mismo negocio, nunca en el Jarvis d
   assert.equal(direccionDeBorrador("Oficina", "agencia_0km"), "/oficina#borrador-central");
 });
 
-test("traspaso: el borrador siempre lleva negocio, lo toma solo su destinatario, una vez y antes de vencer", (t) => {
+/** Pestaña falsa: el almacenamiento de la sesión y la dirección con la marca del borrador. */
+function pestanaFalsa(t: TestContext) {
   const mem = new Map<string, string>();
   Object.defineProperty(globalThis, "sessionStorage", {
     configurable: true,
@@ -83,6 +86,11 @@ test("traspaso: el borrador siempre lleva negocio, lo toma solo su destinatario,
     Reflect.deleteProperty(globalThis, "sessionStorage");
     Reflect.deleteProperty(globalThis, "window");
   });
+  return { mem, ubicacion };
+}
+
+test("traspaso: el borrador siempre lleva negocio, lo toma solo su destinatario, una vez y antes de vencer", (t) => {
+  const { mem, ubicacion } = pestanaFalsa(t);
 
   // Sin negocio, con un negocio inventado, vacío o con datos personales: no se prepara.
   assert.equal(prepararBorrador("Jarvis", { texto: "Revisar captaciones", perfil: null as never }), false);
@@ -111,8 +119,47 @@ test("traspaso: el borrador siempre lleva negocio, lo toma solo su destinatario,
   assert.equal(tomarBorrador("Oficina"), null);
 
   // Un borrador guardado a mano sin negocio válido tampoco se toma.
-  mem.set("central:borrador", JSON.stringify({ texto: "x", perfil: null, destino: "Claude", vence: ahora + 999_999 }));
+  mem.set("central:borrador:Claude:todos", JSON.stringify({ texto: "x", vence: ahora + 999_999 }));
   assert.equal(tomarBorrador("Claude"), null);
+});
+
+test("traspaso: un pedido largo no se corta en silencio, no se prepara (JAR-1)", (t) => {
+  const { mem } = pestanaFalsa(t);
+  const cierre = " No publicar. Sólo borrador";
+  const justo = "a".repeat(MAX_BORRADOR - cierre.length) + cierre;
+  assert.equal(prepararBorrador("Jarvis", { texto: "a".repeat(1062 - cierre.length) + cierre, perfil: "juridico" }), false);
+  assert.equal(mem.size, 0, "no guarda una versión recortada");
+  assert.ok(prepararBorrador("Jarvis", { texto: justo, perfil: "juridico" }));
+  assert.equal(tomarBorrador("Jarvis", "juridico")?.texto, justo);
+});
+
+test("traspaso: un borrador no pisa a otro de distinto destino o negocio (JAR-3)", (t) => {
+  pestanaFalsa(t);
+  const jarvisJuridico = { texto: "Pedido A", perfil: "juridico" as const };
+  const oficina = { texto: "Pedido B", perfil: "juridico" as const };
+  const jarvisMarketing = { texto: "Pedido C. No publicar", perfil: "marketing" as const };
+  assert.ok(prepararBorrador("Jarvis", jarvisJuridico));
+  assert.ok(prepararBorrador("Oficina", oficina));
+  assert.ok(prepararBorrador("Jarvis", jarvisMarketing));
+  // El Jarvis de un negocio sin borrador no consume el de los otros.
+  assert.equal(tomarBorrador("Jarvis", "agencia_0km"), null);
+  assert.deepEqual(tomarBorrador("Jarvis", "juridico"), jarvisJuridico);
+  assert.deepEqual(tomarBorrador("Oficina"), oficina);
+  assert.deepEqual(tomarBorrador("Jarvis", "marketing"), jarvisMarketing);
+  for (const d of DESTINOS_BORRADOR) assert.equal(tomarBorrador(d), null, `${d}: una sola vez`);
+});
+
+test("traspaso: Claude y la Oficina toman primero el último pedido, sea del negocio que sea", (t) => {
+  pestanaFalsa(t);
+  const antes = { texto: "Primero", perfil: "marketing" as const };
+  const despues = { texto: "Último", perfil: "juridico" as const };
+  const ahora = Date.now();
+  const reloj = t.mock.method(Date, "now", () => ahora);
+  assert.ok(prepararBorrador("Claude", antes));
+  reloj.mock.mockImplementation(() => ahora + 1000);
+  assert.ok(prepararBorrador("Claude", despues));
+  assert.deepEqual(tomarBorrador("Claude"), despues);
+  assert.deepEqual(tomarBorrador("Claude"), antes, "el anterior no se perdió");
 });
 
 const fuente = (ruta: string) => readFileSync(ruta, "utf8");
@@ -137,6 +184,9 @@ test("centro de trabajo: sin «todos los negocios», sin modo vista previa y sin
   assert.doesNotMatch(src, /beta|esPreviewPanel|acceso\/preview/);
   assert.match(src, /Elegí un negocio/);
   assert.match(src, /prepararBorrador\(/);
+  // 24/12: maxLength corta lo pegado sin avisar; el largo se avisa en pantalla.
+  assert.doesNotMatch(src, /maxLength/);
+  assert.match(src, /avisoTextoLargo\([^)]*, MAX_BORRADOR\)/);
   // Solo lee: el único fetch es la búsqueda; nada llama a Claude, Jarvis ni la Oficina directo.
   assert.equal((src.match(/fetch\(/g) ?? []).length, 1);
   assert.match(src, /fetch\("\/api\/cerebro\/central"/);
@@ -147,8 +197,7 @@ test("centro de trabajo: sin «todos los negocios», sin modo vista previa y sin
 
 test("los destinos del borrador solo completan la caja: no envían nada solos", () => {
   const jarvis = fuente("src/components/jarvis/jarvis.tsx");
-  assert.match(jarvis, /tomarBorrador\("Jarvis"\)/);
-  assert.match(jarvis, /b\.perfil === slug/, "Jarvis solo toma el borrador de su propio negocio");
+  assert.match(jarvis, /tomarBorrador\("Jarvis", slug\)/, "Jarvis solo toma el borrador de su propio negocio");
   const efecto = (src: string, destino: string) => {
     const i = src.indexOf(`tomarBorrador("${destino}")`);
     assert.ok(i > -1, destino);
@@ -251,7 +300,7 @@ test("centro y paleta: la vista sigue a la dirección (avisos del navegador y de
   assert.match(centro, /history\.replaceState\(null, "", /);
   assert.doesNotMatch(centro, /replaceState\(history\.state/);
   const paleta = fuente("src/components/ayuda/paleta-busqueda.tsx");
-  assert.match(paleta, /const ancla = cambioDeAncla\(r\.href, window\.location\.href\);\s*if \(ancla !== null\) irAlAncla\(ancla\);\s*else router\.push\(r\.href\);/);
+  assert.match(paleta, /const ancla = cambioDeAncla\(r\.href, window\.location\.href\);\s*if \(ancla !== null\) irAlAncla\(ancla\);\s*else router\.push\(/);
 });
 
 test("ruta /api/cerebro/central: si la memoria falla, avisa en pantalla y deja la causa en el registro", () => {

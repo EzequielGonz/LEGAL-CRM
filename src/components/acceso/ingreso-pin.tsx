@@ -32,9 +32,9 @@ export function IngresoPin({ configured, next }: { configured: boolean; next: st
       estado: destino !== null ? "entrando" : cargando ? "verificando" : "espera",
     };
     escena.current?.actualizar(pantalla.current, huboFallo);
-    if (huboFallo && enEscena && document.hasFocus()) campo.current?.focus({ preventScroll: true });
+    if (huboFallo && document.hasFocus()) campo.current?.focus({ preventScroll: true });
     ultimoFallo.current = fallos;
-  }, [pin.length, error, cargando, destino, fallos, enEscena]);
+  }, [pin.length, error, cargando, destino, fallos]);
 
   useEffect(() => {
     if (!configured || !canvas.current || window.top !== window.self) return;

@@ -285,11 +285,14 @@ export function pedidoParaAgente(area: Area, nombre: string, texto: string): str
   return pedidoParaSector(area, `(para ${nombre}) ${limpio}`);
 }
 
-/** Enlace a Jarvis con el pedido precargado (no se envía solo). */
+/** Lo que entra en la caja «Pedile algo» de un agente. */
+export const MAX_PEDIDO_AGENTE = 2000;
+
+/** Enlace a Jarvis con el pedido precargado (no se envía solo). La restricción va primera y nada se corta (24/12). */
 export function enlaceJarvis(area: Area, nombre: string, texto: string): string {
   const base = texto.trim() || `Contame qué está haciendo ${nombre} de ${SECTORES[area].titulo}`;
-  const pedido = `${base} (${nombre} · ${SECTORES[area].titulo}). No ejecutes nada hasta que yo te lo confirme.`;
-  return `/asistente?pedido=${encodeURIComponent(pedido.slice(0, 600))}`;
+  const pedido = `No ejecutes nada hasta que yo te lo confirme. ${base} (${nombre} · ${SECTORES[area].titulo}).`;
+  return `/asistente?pedido=${encodeURIComponent(pedido)}`;
 }
 
 /** Iniciales para el avatar redondo del agente. */

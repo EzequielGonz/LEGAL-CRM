@@ -6,12 +6,13 @@ import { useRouter } from "next/navigation";
 import { useDialogo } from "@/components/ui/use-dialogo";
 import { abrirAsistente } from "@/lib/asistente/eventos";
 import { aplicarModo, leerModo as leerModoColor } from "@/components/ui/selector-modo";
-import { EVENTO_BUSCAR, modoTutorialActual, cambiarModoTutorial, perfilDeLaPantalla, verRecorrido } from "@/components/ayuda/eventos";
+import { EVENTO_BUSCAR, modoTutorialActual, cambiarModoTutorial, menuDeLaPantalla, perfilDeLaPantalla, verRecorrido } from "@/components/ayuda/eventos";
 import {
   agruparResultados,
   anuncioResultados,
   cambioDeAncla,
   debeBuscarEnServidor,
+  destinoDeResultado,
   esAtajoBuscar,
   filtrarLocales,
   indiceActivo,
@@ -21,6 +22,7 @@ import {
   type ResultadoPaleta,
 } from "@/lib/paleta-busqueda";
 import type { SlugPerfil } from "@/lib/marca";
+import type { MenuPersonal } from "@/lib/personalizacion/menu";
 import { irAlAncla } from "@/lib/ancla";
 
 /**
@@ -32,6 +34,7 @@ import { irAlAncla } from "@/lib/ancla";
 export function PaletaBusqueda() {
   const [abierta, setAbierta] = useState(false);
   const [slug, setSlug] = useState<SlugPerfil | null>(null);
+  const [menu, setMenu] = useState<MenuPersonal | null>(null);
   const [q, setQ] = useState("");
   const [remotos, setRemotos] = useState<ResultadoPaleta[]>([]);
   const [buscando, setBuscando] = useState(false);
@@ -48,6 +51,7 @@ export function PaletaBusqueda() {
 
   const abrir = useCallback(() => {
     setSlug(perfilDeLaPantalla());
+    setMenu(menuDeLaPantalla());
     setTutorial(modoTutorialActual());
     setQ("");
     setRemotos([]);
@@ -104,7 +108,7 @@ export function PaletaBusqueda() {
 
   // 11/12: el modo de color actual, para que la acción diga «Pasar a modo claro» u «oscuro».
   const modoColor = useMemo(() => (abierta && typeof document !== "undefined" && document.documentElement.dataset.modo === "claro" ? "claro" : "oscuro"), [abierta]);
-  const locales = useMemo(() => filtrarLocales(itemsLocales(slug, tutorial, modoColor), q, q.trim() ? 8 : 10), [slug, tutorial, modoColor, q]);
+  const locales = useMemo(() => filtrarLocales(itemsLocales(slug, tutorial, modoColor, menu), q, q.trim() ? 8 : 10), [slug, tutorial, modoColor, menu, q]);
   const grupos = useMemo(() => agruparResultados([...remotos, ...locales], q.trim().length > 0), [remotos, locales, q]);
   const lista = useMemo(() => ordenVisible(grupos), [grupos]);
   const indice = indiceActivo(lista, activoId);
@@ -138,7 +142,7 @@ export function PaletaBusqueda() {
       // «hashchange» y la vista elegida por el ancla no cambiaría. Se salta como el navegador, con aviso.
       const ancla = cambioDeAncla(r.href, window.location.href);
       if (ancla !== null) irAlAncla(ancla);
-      else router.push(r.href);
+      else router.push(destinoDeResultado(r, window.location.pathname + window.location.search));
     }
   };
 

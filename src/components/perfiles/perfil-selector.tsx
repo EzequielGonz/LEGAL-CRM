@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { PerfilStats } from "@/lib/perfiles-stats";
@@ -20,6 +20,13 @@ import { TEXTO_NO_SE_PUDO_CONTAR, textoDatosViejos } from "@/lib/perfil-accesos"
  * 05/12 (velocidad): antes cada 20 s, y cada pedido recalculaba las cifras de los cuatro perfiles.
  */
 const POLL_MS = 60000;
+
+/** Lo máximo que se espera una actualización; pasado eso se cancela y se avisa que los datos son viejos. */
+export const TOPE_CONSULTA_MS = 20_000;
+
+/** 24/12: qué decir cuando no se pudo leer algo de la tarjeta (nunca un 0 ni «Todo al día»). */
+export const TEXTO_SIN_DERIVAR_SIN_DATO = "No se pudo contar los captados sin derivar. Se vuelve a intentar sola en un minuto.";
+export const TEXTO_FALTAN_DATOS = "Faltan datos: no se pudo leer todo. Se vuelve a intentar sola en un minuto.";
 
 export interface MarcaTarjeta {
   nombre: string;
@@ -245,8 +252,43 @@ export function EditarPerfil({ p, marca, onCerrar, onGuardado }: { p: PerfilStat
 }
 
 /**
+ * Una sola consulta a la vez, con tope de tiempo (24/12). Si hay una en curso, el pedido periódico no se encima;
+ * el pedido `fresco` (después de pausar o al reintentar) la cancela y ocupa su lugar. Lo que llega de una
+ * consulta cancelada se descarta, así una respuesta vieja nunca pisa a una nueva.
+ */
+export function crearConsultaUnica<T>(pedir: (senal: AbortSignal, fresco: boolean) => Promise<T>, alLlegar: (datos: T) => void, alFallar: () => void) {
+  let enCurso: AbortController | null = null;
+  const cancelar = () => {
+    const anterior = enCurso;
+    enCurso = null;
+    anterior?.abort();
+  };
+  return {
+    cancelar,
+    async pedir(fresco = false) {
+      if (enCurso && !fresco) return;
+      cancelar();
+      const esta = new AbortController();
+      enCurso = esta;
+      const tope = setTimeout(() => esta.abort(), TOPE_CONSULTA_MS);
+      try {
+        const datos = await pedir(esta.signal, fresco);
+        if (enCurso === esta) alLlegar(datos);
+      } catch {
+        if (enCurso === esta) alFallar();
+      } finally {
+        clearTimeout(tope);
+        if (enCurso === esta) enCurso = null;
+      }
+    },
+  };
+}
+
+/**
  * Vista previa en vivo de los perfiles (teléfono y computadora): se vuelve a
  * pedir al abrir y cada 60 s con la pestaña visible, y permite pausar la campaña en curso.
+ * `refTarjetas` va en la lista de tarjetas cuando otra vista puede taparla («Con IA», «Empresa»): mientras
+ * no se ve, no se consulta; al volver a verse, se pide enseguida lo que se salteó.
  */
 export function usePerfilesEnVivo<C = unknown>(initial: PerfilStats[], opciones: { cifras?: C } = {}) {
   const [perfiles, setPerfiles] = useState(initial);
@@ -258,24 +300,28 @@ export function usePerfilesEnVivo<C = unknown>(initial: PerfilStats[], opciones:
   const [datosViejos, setDatosViejos] = useState<string | null>(null);
   const conCifras = opciones.cifras !== undefined;
 
-  const refrescar = useCallback(async (fresco = false) => {
-    try {
-      const qs = [conCifras ? "cifras=1" : "", fresco ? "fresco=1" : ""].filter(Boolean).join("&");
-      const res = await fetch(`/api/perfiles/estado${qs ? `?${qs}` : ""}`, { cache: "no-store" });
-      if (!res.ok) {
-        setDatosViejos(textoDatosViejos(ultimoOk.current, Date.now()));
-        return;
-      }
-      const data = (await res.json()) as { perfiles: PerfilStats[]; cifras?: C };
-      if (Array.isArray(data.perfiles)) setPerfiles(data.perfiles);
-      if (data.cifras) setCifras(data.cifras);
-      ultimoOk.current = Date.now();
-      setDatosViejos(null);
-    } catch {
-      // sin conexión: se avisa y se reintenta en el próximo ciclo (o con el botón)
-      setDatosViejos(textoDatosViejos(ultimoOk.current, Date.now()));
-    }
-  }, [conCifras]);
+  const refTarjetas = useRef<HTMLUListElement>(null);
+
+  const consulta = useMemo(
+    () =>
+      crearConsultaUnica(
+        async (signal, fresco) => {
+          const qs = [conCifras ? "cifras=1" : "", fresco ? "fresco=1" : ""].filter(Boolean).join("&");
+          const res = await fetch(`/api/perfiles/estado${qs ? `?${qs}` : ""}`, { cache: "no-store", signal });
+          if (!res.ok) throw new Error("estado");
+          return (await res.json()) as { perfiles: PerfilStats[]; cifras?: C };
+        },
+        (data) => {
+          if (Array.isArray(data.perfiles)) setPerfiles(data.perfiles);
+          if (data.cifras) setCifras(data.cifras);
+          ultimoOk.current = Date.now();
+          setDatosViejos(null);
+        },
+        // sin conexión, con error o vencida: se avisa y se reintenta en el próximo ciclo (o con el botón)
+        () => setDatosViejos(textoDatosViejos(ultimoOk.current, Date.now()))
+      ),
+    [conCifras]
+  );
 
   useEffect(() => {
     // 22/10: se actualiza apenas se abre la pantalla (el navegador puede
@@ -284,12 +330,19 @@ export function usePerfilesEnVivo<C = unknown>(initial: PerfilStats[], opciones:
     // completa de la página cada 30 s). Al volver a la pestaña o desde la copia
     // guardada del navegador, solo si pasaron más de cinco segundos.
     let ultimo = Date.now();
-    refrescar();
+    void consulta.pedir();
+    const tarjetas = refTarjetas.current;
+    let salteada = false;
     const tick = () => {
       if (document.visibilityState !== "visible") return;
+      salteada = !!tarjetas && tarjetas.getClientRects().length === 0;
+      if (salteada) return;
       ultimo = Date.now();
-      refrescar();
+      void consulta.pedir();
     };
+    // Pasar de tapadas a visibles les cambia el tamaño: ahí se pide lo que se salteó.
+    const alMostrar = tarjetas ? new ResizeObserver(() => salteada && tick()) : null;
+    if (tarjetas) alMostrar?.observe(tarjetas);
     const alVolver = () => {
       if (document.visibilityState === "visible" && Date.now() - ultimo > 5_000) tick();
     };
@@ -298,10 +351,12 @@ export function usePerfilesEnVivo<C = unknown>(initial: PerfilStats[], opciones:
     window.addEventListener("pageshow", alVolver);
     return () => {
       clearInterval(interval);
+      alMostrar?.disconnect();
+      consulta.cancelar();
       document.removeEventListener("visibilitychange", alVolver);
       window.removeEventListener("pageshow", alVolver);
     };
-  }, [refrescar]);
+  }, [consulta]);
 
   async function pausar(p: PerfilStats) {
     if (!p.campana) return;
@@ -316,10 +371,10 @@ export function usePerfilesEnVivo<C = unknown>(initial: PerfilStats[], opciones:
       setAviso("No se pudo pausar: la campaña puede seguir enviando. Revisá la conexión y probá de nuevo.");
     }
     // 10/12: pide el estado sin la copia guardada, así la tarjeta no sigue diciendo «Campaña en curso».
-    refrescar(true);
+    void consulta.pedir(true);
   }
 
-  return { perfiles, setPerfiles, cifras, aviso, avisoError, pausar, datosViejos, reintentar: () => refrescar(true) };
+  return { perfiles, setPerfiles, cifras, aviso, avisoError, pausar, datosViejos, reintentar: () => void consulta.pedir(true), refTarjetas };
 }
 
 /** Aviso de que la actualización automática falló, con el botón para reintentar (se oculta al tener éxito). */
@@ -362,8 +417,6 @@ export function PerfilSelector({ perfiles: initial, marcas: marcasIniciales, mod
           const original = marcaDe(slug);
           const m = marcas[slug] ?? { nombre: original.nombre, logo: null, acento: null };
           const estilo = (variablesAcento(m.acento) ?? undefined) as React.CSSProperties | undefined;
-          // 06/12: si «esperan respuesta» no se pudo leer, no se dice «Todo al día».
-          const pendientes = p.accion.humano === null ? null : p.accion.sin_derivar + p.accion.humano;
           return (
             <li key={p.id} data-tema={slug} style={estilo} className="tarjeta-perfil group relative overflow-hidden rounded-xl border border-slate-200 !bg-white shadow-sm">
               <span className="absolute inset-x-0 top-0 h-1 bg-gold-500" aria-hidden="true" />
@@ -386,7 +439,11 @@ export function PerfilSelector({ perfiles: initial, marcas: marcasIniciales, mod
                   </div>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-1.5">
-                  {p.accion.sin_derivar > 0 && <Chip tono="urgente">{p.accion.sin_derivar === 1 ? "1 captado sin derivar" : `${p.accion.sin_derivar} captados sin derivar`}</Chip>}
+                  {p.accion.sin_derivar === null ? (
+                    <Chip tono="info">{TEXTO_SIN_DERIVAR_SIN_DATO}</Chip>
+                  ) : p.accion.sin_derivar > 0 ? (
+                    <Chip tono="urgente">{p.accion.sin_derivar === 1 ? "1 captado sin derivar" : `${p.accion.sin_derivar} captados sin derivar`}</Chip>
+                  ) : null}
                   {p.accion.humano === null ? (
                         <Chip tono="info">{TEXTO_NO_SE_PUDO_CONTAR}</Chip>
                       ) : p.accion.humano > 0 ? (
@@ -395,7 +452,9 @@ export function PerfilSelector({ perfiles: initial, marcas: marcasIniciales, mod
                   {(p.recibidos24h ?? 0) > 0 && <Chip tono="info">{cantidad(p.recibidos24h, "mensaje")} hoy</Chip>}
                   {p.campana && <Chip tono={p.campana.estado === "en_curso" ? "ok" : "info"}>Campaña {ESTADO_CAMPANA[p.campana.estado] ?? p.campana.estado}</Chip>}
                   {(p.programadas ?? 0) > 0 && <Chip tono="info">{p.programadas} publicaciones programadas</Chip>}
-                  {pendientes === 0 && !(p.recibidos24h ?? 0) && <Chip tono="ok">Todo al día</Chip>}
+                  {/* 24/12: «Todo al día» solo con todo leído (lo decide `loadPerfiles`); si faltó otra cosa, se dice. */}
+                  {p.alDia === null && p.accion.sin_derivar !== null && p.accion.humano !== null && <Chip tono="info">{TEXTO_FALTAN_DATOS}</Chip>}
+                  {p.alDia && <Chip tono="ok">Todo al día</Chip>}
                 </div>
                 {modo === "telefono" ? (
                   <div className="mt-4 grid grid-cols-3 gap-2">

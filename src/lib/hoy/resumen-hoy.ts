@@ -34,8 +34,8 @@ export interface ConteosHoy {
   posibles: number;
   /** De los que esperan, cuántos pidieron hablar con una persona (ya están dentro de `esperan`). */
   pidenPersona?: number | null;
-  /** Recordatorios que vencen hoy o ya vencieron. */
-  recordatorios?: number;
+  /** Recordatorios que vencen hoy o ya vencieron. null = no se pudieron leer. */
+  recordatorios?: number | null;
   /** Cifras que no se pudieron leer (06/12): con alguna, nunca se dice «Todo al día». */
   sinLeer?: number;
 }
@@ -53,7 +53,8 @@ export function frasesDeHoy(c: ConteosHoy): [string, string?] {
   if (c.porDerivar === null) a.push("No pude contar los captados sin derivar.");
   else if (c.porDerivar > 0) a.push(c.porDerivar === 1 ? "Hay un captado para pasar a quien lo atiende." : `Hay ${c.porDerivar.toLocaleString("es-AR")} captados para pasar a quien los atiende.`);
   const rec = c.recordatorios ?? 0;
-  if (rec > 0) a.push(rec === 1 ? "Tenés un recordatorio para hoy." : `Tenés ${rec.toLocaleString("es-AR")} recordatorios para hoy.`);
+  if (c.recordatorios === null) a.push("No pude leer los recordatorios de hoy.");
+  else if (rec > 0) a.push(rec === 1 ? "Tenés un recordatorio para hoy." : `Tenés ${rec.toLocaleString("es-AR")} recordatorios para hoy.`);
   if (c.posibles > 0) a.push(c.posibles === 1 ? "Hay una posible captación para revisar." : `Hay ${c.posibles.toLocaleString("es-AR")} posibles captaciones para revisar.`);
   if (a.length === 0 && (c.sinLeer ?? 0) > 0) return ["No pude leer todas las cifras de hoy.", "Las que faltan figuran como «—» y no son cero."];
   if (a.length === 0) return ["Todo al día: no hay nadie esperando una respuesta tuya.", "Cuando entre algo, lo vas a ver acá."];
@@ -127,6 +128,43 @@ export function filasParaDecidir(e: EntradaDecidir): FilaDecidir[] {
   return f.sort((a, b) => a.urgencia - b.urgencia);
 }
 
+type TonoHoy = "rojo" | "amarillo" | "verde" | "gris";
+
+export interface ChipHoy {
+  tono: TonoHoy;
+  texto: string;
+}
+
+/**
+ * Chip de la línea (24/12). «Sin línea» solo si la lista de líneas se leyó y está vacía; sin respuesta de Meta
+ * (`informe` null), la línea queda «sin comprobar».
+ */
+export function chipDeLineaHoy(e: { leidas: boolean; linea: { label: string } | null; informe: { ok: boolean; calidad?: string | null; etiqueta?: string | null } | null }): ChipHoy {
+  if (!e.leidas) return { tono: "gris", texto: "Línea de WhatsApp · sin comprobar" };
+  if (!e.linea) return { tono: "rojo", texto: "Sin línea de WhatsApp" };
+  const nombre = `Línea ${e.linea.label}`;
+  if (!e.informe) return { tono: "gris", texto: `${nombre} · sin comprobar` };
+  if (!e.informe.ok) return { tono: "rojo", texto: `${nombre} · ${(e.informe.etiqueta ?? "con problema").toLowerCase()}` };
+  const { calidad } = e.informe;
+  return { tono: calidad === "baja" ? "rojo" : calidad === "media" ? "amarillo" : "verde", texto: `${nombre} · calidad ${calidad ?? "sin calificar"}` };
+}
+
+/**
+ * Chip de la campaña (24/12). «Ninguna campaña activa» solo si la lista se leyó y está vacía; si faltan sus cifras
+ * (`comprobada` false), no se muestra «0 de 0».
+ */
+export function chipDeCampanaHoy(e: { leidas: boolean; nombre: string | null; estado: ChipHoy | null; comprobada: boolean }): ChipHoy {
+  if (!e.leidas) return { tono: "gris", texto: "Campañas · sin comprobar" };
+  if (!e.estado) return { tono: "gris", texto: "Ninguna campaña activa" };
+  return e.comprobada ? e.estado : { tono: "gris", texto: `Campaña «${e.nombre}» · sin comprobar` };
+}
+
+/** Lo que Hoy no pudo leer, en palabras (24/12): con algo acá, la franja no dice «Todo en orden». */
+export function loSinComprobar(leido: { salud: boolean; lineas: boolean; campanas: boolean; bot: boolean; pausa: boolean }): string[] {
+  const nombres = { salud: "la salud del sistema", lineas: "la línea de WhatsApp", campanas: "las campañas", bot: "el bot", pausa: "la pausa general" };
+  return (Object.keys(nombres) as (keyof typeof nombres)[]).filter((k) => !leido[k]).map((k) => nombres[k]);
+}
+
 export type EstadoFranja = "ok" | "aviso" | "mal";
 
 export interface EntradaFranja {
@@ -143,6 +181,8 @@ export interface EntradaFranja {
   paros?: { tono: "rojo" | "amarillo" | "verde" | "gris"; texto: string; href?: string }[];
   /** Cifras que no se pudieron leer. */
   cifrasSinLeer?: number;
+  /** Lo que no se pudo comprobar (`loSinComprobar`). */
+  sinComprobar?: string[];
 }
 
 export interface Franja {
@@ -172,6 +212,12 @@ export function franjaDeEstado(e: EntradaFranja): Franja {
     return { estado: "mal", titulo: parosRojos.length === 1 ? "Algo frena este perfil" : `${parosRojos.length} cosas frenan este perfil`, detalle: parosRojos[0].texto, accion: "Ver", href: parosRojos[0].href ?? e.hrefSalud };
   const puntos = e.amarillos + lineasAmarillas.length + parosAmarillos.length;
   if (puntos > 0) return { estado: "aviso", titulo: puntos === 1 ? "Un punto para revisar" : `${puntos} puntos para revisar`, detalle: e.primero ?? lineasAmarillas[0]?.texto ?? parosAmarillos[0]?.texto ?? null, accion: "Ver", href: e.amarillos > 0 ? e.hrefSalud : lineasAmarillas[0]?.href ?? parosAmarillos[0]?.href ?? e.hrefSalud, ...(lineasAmarillas.length + parosAmarillos.length === 0 ? { deSalud: true } : {}) };
+  const faltan = [...(e.sinComprobar ?? [])];
+  if (faltan.length > 0) {
+    if ((e.cifrasSinLeer ?? 0) > 0) faltan.push("algunas cifras");
+    const lista = faltan.length === 1 ? faltan[0] : `${faltan.slice(0, -1).join(", ")} y ${faltan[faltan.length - 1]}`;
+    return { estado: "aviso", titulo: "No pude comprobar todo", detalle: `Falta comprobar ${lista}.`, accion: null, href: null };
+  }
   if ((e.cifrasSinLeer ?? 0) > 0)
     return { estado: "aviso", titulo: "Faltan algunas cifras", detalle: "No se pudieron leer; figuran como «—» y no son cero.", accion: null, href: null };
   return { estado: "ok", titulo: "Todo en orden", detalle: "La línea y las campañas andan bien.", accion: null, href: null };

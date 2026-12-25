@@ -51,6 +51,11 @@ test("A6: estado de la llamada, en palabras", () => {
   assert.equal(estadoLlamada({ status: "cancelada", starts_at: null }).clave, "cancelada");
   assert.equal(estadoLlamada(null, "contactado_por_profesional").clave, "hecha");
   assert.equal(estadoLlamada(null, "contacto_previsto").clave, "sin_llamada");
+  // 24/12 (RES-LLAMADA): si se deshizo la derivación, el resultado que quedó guardado ya no dice «Llamada hecha».
+  assert.equal(estadoLlamada(null, "contactado_por_profesional", true).clave, "hecha");
+  assert.equal(estadoLlamada(null, "contactado_por_profesional", false).clave, "sin_llamada");
+  assert.equal(estadoLlamada({ status: "pendiente", llamada_estado: "a_confirmar", starts_at: null }, "avanzo", false).clave, "a_confirmar");
+  assert.equal(estadoLlamada({ status: "realizada", starts_at: null }, "avanzo", false).clave, "hecha");
 });
 
 test("A6: de varias llamadas manda la abierta; si no hay, la más nueva", () => {

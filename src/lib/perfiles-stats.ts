@@ -4,12 +4,14 @@ import { getProfileMetrics } from "@/lib/metrics";
 import { personasQueEscribieron } from "@/lib/estadisticas-personas";
 import { leerQuienesEsperan } from "@/lib/cifras/servidor";
 import { crearMemoriaCorta } from "@/lib/cifras/memoria";
+import { exigir } from "@/lib/base/resultado";
 
 /**
  * Vista previa de cada perfil (pantalla de perfiles y teléfono). Usa el
  * cálculo único de cifras (bloque 1.5): lo que se ve acá coincide con
  * Estadísticas y con Casos. Además (18/10): mensajes que llegaron en las
  * últimas 24 h, la campaña más reciente y las publicaciones programadas.
+ * 24/12: en todas las cifras y listas, null = no se pudo leer; un 0 o una lista vacía son de verdad.
  */
 export type RubroRow = {
   id: string;
@@ -21,21 +23,24 @@ export type RubroRow = {
 
 export type PerfilStats = RubroRow & {
   /** captados (unidad: oportunidad) */
-  agendados: number;
+  agendados: number | null;
   /** captados sin derivar */
-  cerrados: number;
+  cerrados: number | null;
   /**
    * Qué requiere acción de una persona. `humano` = «Esperan respuesta» (la lista única de Hoy, Resumen, Activos y
    * Chats); null = no se pudo leer (se muestra «—», nunca otra cuenta ni cero).
    */
-  accion: { humano: number | null; sin_derivar: number; revision: number };
-  casos: { id: string; full_name: string | null; phone: string | null }[];
+  accion: { humano: number | null; sin_derivar: number | null; revision: number | null };
+  /** Últimos captados. */
+  casos: { id: string; full_name: string | null; phone: string | null }[] | null;
   /** Personas que escribieron en las últimas 24 h (24/10; null = no se pudo leer). */
   recibidos24h: number | null;
-  /** Campaña más reciente sin archivar. */
+  /** Campaña más reciente sin archivar (null = no hay o no se pudo leer; lo segundo deja `alDia` en null). */
   campana: { id: string; nombre: string; estado: string } | null;
   /** Publicaciones programadas que todavía no salieron. */
   programadas: number | null;
+  /** «Todo al día»: true solo si se leyó todo y no hay nada pendiente ni nuevo; null = faltó leer algo y no se puede afirmar. */
+  alDia: boolean | null;
 };
 
 const CASOS_PREVIEW_LIMIT = 8;
@@ -49,12 +54,13 @@ const AREAS: Record<string, string[]> = {
 
 /** Rubros activos en el orden de la pantalla (15/11: aparte, para empezar otras lecturas sin esperar las cifras). */
 async function leerRubrosActivosSinCache(): Promise<RubroRow[]> {
-  const { data } = await createAdminClient()
+  const r = await createAdminClient()
     .from("rubros")
     .select("id, slug, name, emoji, description")
     .eq("active", true)
     .order("sort_order", { ascending: true });
-  return (data ?? []) as RubroRow[];
+  // 24/12: si la base falla, error (así no se guarda 60 s una lista vacía que borraba las cuatro tarjetas).
+  return (exigir(r, "leer los perfiles activos") ?? []) as RubroRow[];
 }
 
 /** 22/11 (velocidad): la lista de rubros casi no cambia; se guarda 60 s en el servidor (no lleva datos de personas ni cifras). La sesión se comprueba antes, en cada pantalla. */
@@ -83,7 +89,7 @@ async function loadPerfilesSinMemoria(rubrosLeidos?: RubroRow[]): Promise<Perfil
   return Promise.all(
     rubros.map(async (r) => {
       const areas = AREAS[r.slug] ?? [r.slug];
-      const [metrics, { data: ultimos }, recibidos, { data: camp }, programadas, piden] = await Promise.all([
+      const [metrics, ultimos, recibidos, camp, programadas, piden] = await Promise.all([
         getProfileMetrics(r.id),
         supabase
           .from("opportunities")
@@ -99,22 +105,27 @@ async function loadPerfilesSinMemoria(rubrosLeidos?: RubroRow[]): Promise<Perfil
         // 05/12 · cifras únicas: «Esperan respuesta», la misma lista que Hoy, Resumen, Activos y Chats.
         leerQuienesEsperan(r.id, areas).then((q) => (q.lista ? q.lista.length : null)).catch(() => null),
       ]);
-      const c: any = (camp ?? [])[0];
+      const c: any = (camp.data ?? [])[0];
+      const sinDerivar = metrics?.derivacion.no_derivado ?? null;
+      const faltaLeer = sinDerivar === null || piden === null || recibidos === null || !!ultimos.error || !!camp.error || !!programadas.error;
       return {
         ...r,
-        agendados: metrics?.captacion.captado ?? 0,
-        cerrados: metrics?.derivacion.no_derivado ?? 0,
+        agendados: metrics?.captacion.captado ?? null,
+        cerrados: sinDerivar,
         // 06/12 (revisión): si la lista no se pudo leer, null («—»). Antes caía en `requiere_humano`, otra cuenta
         // bajo el mismo rótulo «esperan respuesta».
-        accion: { humano: piden, sin_derivar: metrics?.derivacion.no_derivado ?? 0, revision: metrics?.revision_pendiente ?? 0 },
-        casos: ((ultimos ?? []) as any[]).map((o) => ({
-          id: o.contact_id,
-          full_name: o.contacts?.full_name ?? null,
-          phone: o.contacts?.phone ?? null,
-        })),
+        accion: { humano: piden, sin_derivar: sinDerivar, revision: metrics?.revision_pendiente ?? null },
+        casos: ultimos.error
+          ? null
+          : ((ultimos.data ?? []) as any[]).map((o) => ({
+              id: o.contact_id,
+              full_name: o.contacts?.full_name ?? null,
+              phone: o.contacts?.phone ?? null,
+            })),
         recibidos24h: recibidos,
         campana: c ? { id: c.id, nombre: c.name, estado: c.status } : null,
         programadas: programadas.error ? null : programadas.count ?? 0,
+        alDia: faltaLeer ? null : sinDerivar === 0 && piden === 0 && recibidos === 0,
       };
     })
   );

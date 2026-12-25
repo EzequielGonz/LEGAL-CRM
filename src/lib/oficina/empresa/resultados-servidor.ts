@@ -35,10 +35,11 @@ export async function leerTablero(ahora: Date = new Date(), semanas = 6): Promis
   };
   const okCaptados = await leer("captados", "captured_at", (q) => q.eq("capture_state", "captado"));
   const okDerivados = await leer("derivados", "derived_at", (q) => q.eq("derivation_state", "derivado"));
-  const okVentas = await leer("ventas", "post_derivation_at", (q) => q.eq("post_derivation_state", "operacion_concretada"));
+  const okVentas = await leer("ventas", "post_derivation_at", (q) => q.eq("derivation_state", "derivado").eq("post_derivation_state", "operacion_concretada"));
   // Ventas: solo se miden en el rubro donde alguien ya carga el resultado de las derivaciones.
+  // 24/12: como en Hoy y en Cartera, una derivación deshecha no cuenta.
   for (const r of TODOS_LOS_RUBROS) {
-    const { count, error } = await db().from("opportunities").select("id", { count: "exact", head: true }).eq("rubro_id", RUBRO_IDS[r]).not("post_derivation_state", "is", null);
+    const { count, error } = await db().from("opportunities").select("id", { count: "exact", head: true }).eq("rubro_id", RUBRO_IDS[r]).eq("derivation_state", "derivado").not("post_derivation_state", "is", null);
     medido.set(r, !error && (count ?? 0) > 0);
   }
   const filas = armarTablero({
@@ -56,7 +57,11 @@ export async function leerTablero(ahora: Date = new Date(), semanas = 6): Promis
  */
 export async function leerRanking(): Promise<Ranking> {
   const { data, error } = await db().from("oficina_empresa_ejecuciones").select("id, cargo, accion, rubro, estado, resultado").in("estado", ["ejecutada", "aprobada_auditoria", "deshecha"]).limit(5_000);
-  if (error) return armarRanking({ atribuciones: [], mejoras: [] });
+  if (error) {
+    // 24/12: queda anotado; si no, «sin medir» y «no se pudo leer» se ven igual.
+    console.error("[oficina/ranking] No se pudieron leer las ejecuciones:", error.message);
+    return armarRanking({ atribuciones: [], mejoras: [] });
+  }
   const atribuciones: AtribucionDeAgente[] = [];
   const mejoras: MejoraAprobada[] = [];
   for (const e of (data ?? []) as any[]) {

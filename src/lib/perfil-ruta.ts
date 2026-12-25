@@ -144,7 +144,17 @@ export function enlaceDePerfil(slug: SlugPerfil, seccion: SeccionPerfil, id?: st
  */
 export function destinoSeguro(ruta: string | null | undefined): string | null {
   if (!ruta || ruta.length > 500 || !ruta.startsWith("/") || ruta.startsWith("//") || ruta.includes("\\")) return null;
-  if (/^\/(perfiles|login)(\/|\?|$)/.test(ruta)) return null;
+  if (/\p{Cc}/u.test(ruta)) return null;
+  // 24/12: se mira la ruta como la va a leer el navegador, ya resuelta, y no solo cómo viene escrita.
+  let camino: string;
+  try {
+    const u = new URL(ruta, "http://x");
+    if (u.origin !== "http://x") return null;
+    camino = u.pathname;
+  } catch {
+    return null;
+  }
+  if (camino.includes("//") || /^\/(perfiles|login)(\/|$)/.test(camino)) return null;
   return ruta;
 }
 

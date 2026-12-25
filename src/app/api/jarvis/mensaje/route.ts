@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { adjuntosDescartados, avisoDescartados, conversarConJarvis, parcialesDelError, validarImagenes, validarTextos, type MensajeAsistente } from "@/lib/asistente/motor";
 import { sanearResumenes } from "@/lib/asistente/general";
 import { leerAlcance, rubroDelAlcance } from "@/lib/jarvis/alcance";
+import { MAX_MENSAJE_JARVIS, avisoTextoLargo } from "@/lib/jarvis/largo";
 import { pantallaDeRuta, perfilCoincideConRuta, rutaSegura } from "@/lib/jarvis/pantallas";
 import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
 import { esFaltaDeCreditoIA } from "@/lib/ia/credito";
@@ -42,10 +43,13 @@ export async function POST(request: Request) {
   const alcance = leido.valor;
   // Cada rubro separado: si la pantalla dice otro perfil, no se mezcla (leerAlcance ya lo comprobó; se repite a la vista).
   if (alcance.tipo === "perfil" && !perfilCoincideConRuta(alcance.perfil, body?.ruta)) return NextResponse.json({ error: "El perfil no coincide con la pantalla. Recargá la página." }, { status: 400 });
+  // 24/12: un pedido nuevo que no entra se rechaza entero (cortarlo perdía la restricción del final); solo se recorta el historial.
+  const largo = avisoTextoLargo(String((Array.isArray(body?.mensajes) ? body.mensajes.at(-1)?.texto : null) ?? ""), MAX_MENSAJE_JARVIS);
+  if (largo) return NextResponse.json({ error: largo }, { status: 400 });
   const mensajes: MensajeAsistente[] = Array.isArray(body?.mensajes)
     ? body.mensajes
         .filter((m: any) => (m?.rol === "usuario" || m?.rol === "asistente") && typeof m?.texto === "string" && m.texto.trim())
-        .map((m: any) => ({ rol: m.rol, texto: String(m.texto).slice(0, 4000) }))
+        .map((m: any) => ({ rol: m.rol, texto: String(m.texto).slice(0, MAX_MENSAJE_JARVIS) }))
         // 22/11: solo los últimos 20 turnos llegan al modelo (tope de costo).
         .slice(-20)
     : [];

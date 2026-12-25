@@ -7,6 +7,7 @@ import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
 import { motorDeRequest } from "@/lib/ia/motor";
 import { textoConAvisoMotor } from "@/lib/ia/eleccion";
 import { geminiFrenadoPorCredito, marcarSinCreditoIA } from "@/lib/ia/credito-servidor";
+import { MAX_MENSAJE_JARVIS, avisoTextoLargo } from "@/lib/jarvis/largo";
 import { caeAGeminiTrasBarato, esTareaSencilla, ETIQUETA_USO_BARATO, leerPedidoBarato } from "@/lib/jarvis/respaldo";
 import { prepararRespaldo, resolverClaudeBarato } from "@/lib/jarvis/respaldo-servidor";
 
@@ -29,10 +30,13 @@ export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   const body = await request.json().catch(() => ({}));
+  // 24/12: un pedido nuevo que no entra se rechaza entero (cortarlo perdía la restricción del final); solo se recorta el historial.
+  const largo = avisoTextoLargo(String((Array.isArray(body?.mensajes) ? body.mensajes.at(-1)?.texto : null) ?? ""), MAX_MENSAJE_JARVIS);
+  if (largo) return NextResponse.json({ error: largo }, { status: 400 });
   const mensajes: MensajeAsistente[] = Array.isArray(body?.mensajes)
     ? body.mensajes
         .filter((m: any) => (m?.rol === "usuario" || m?.rol === "asistente") && typeof m?.texto === "string" && m.texto.trim())
-        .map((m: any) => ({ rol: m.rol, texto: String(m.texto).slice(0, 4000) }))
+        .map((m: any) => ({ rol: m.rol, texto: String(m.texto).slice(0, MAX_MENSAJE_JARVIS) }))
     : [];
   if (mensajes.length === 0 || mensajes[mensajes.length - 1].rol !== "usuario") {
     return NextResponse.json({ error: "Escribí qué necesitás." }, { status: 400 });

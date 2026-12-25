@@ -45,7 +45,7 @@ export async function MarcoPerfil({ slug, children, sinSalud = true }: { slug: S
   const estilo = (variablesAcento(marca.acento) ?? undefined) as React.CSSProperties | undefined;
   return (
     <NivelProvider>
-      <div data-tema={slug} style={estilo} className="marco-panel pp min-h-screen lg:flex">
+      <div data-tema={slug} data-menu={menu ? JSON.stringify(menu) : undefined} style={estilo} className="marco-panel pp min-h-screen lg:flex">
         {/* 15/11: primero de todo, antes de la barra del celular, para que funcione también ahí. */}
         <a href="#contenido" className="skip-link">
           Saltar al contenido

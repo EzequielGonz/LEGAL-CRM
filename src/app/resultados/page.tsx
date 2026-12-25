@@ -99,7 +99,7 @@ export default async function Pagina(
       <Clasico className="mx-auto max-w-5xl space-y-4">
         <div>
           <p className="text-sm text-[var(--e-texto-2)]">
-            <Link prefetch={false} href={`/hoy?perfil=${slug}`} className="tactil inline-flex items-center rounded-lg font-medium text-[var(--e-oro-texto)] underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
+            <Link prefetch={false} href={`/hoy?perfil=${slug}`} className="tactil -me-3.5 inline-flex items-center rounded-lg font-medium text-[var(--e-oro-texto)] underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
               Hoy
             </Link>{" "}
             / Resultados

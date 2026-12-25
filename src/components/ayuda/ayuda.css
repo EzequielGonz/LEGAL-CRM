@@ -37,7 +37,7 @@
 .ayuda-interruptor[data-prendido="1"]::after { transform: translateX(13px); background: #fff; }
 
 /* Botón de búsqueda del encabezado. */
-.ayuda-buscar { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 8px; font-size: 12px; font-weight: 500; }
+.ayuda-buscar { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border-radius: 8px; font-size: 14px; font-weight: 500; white-space: nowrap; }
 .ayuda-buscar kbd, .ayuda-flotante-boton kbd { font: 600 12px/1 var(--font-mono, monospace); border: 1px solid currentColor; border-radius: 4px; padding: 2px 4px; opacity: 0.85; }
 
 /* Botón flotante en las pantallas generales (Cerebro, Oficina, Jarvis, Bandeja). */

@@ -14,6 +14,7 @@ import {
   conLimite,
   fraseParteSinIA,
   lineaParciales,
+  textoSinRespuesta,
   planDeHerramientas,
   plazoParaHerramienta,
   SALIDA_HERRAMIENTA_VENCIDA,
@@ -235,6 +236,14 @@ test("revisión: el preámbulo de una vuelta con herramientas no es la respuesta
   assert.equal(lineaParciales({ propuestas: 0, borradores: 0 }), "");
   assert.match(lineaParciales({ propuestas: 2, borradores: 0 }), /quedaron 2 propuestas guardadas/);
   assert.match(lineaParciales({ propuestas: 1, borradores: 1 }), /quedó 1 propuesta guardada y quedó 1 borrador listo/);
+  // 24/12: un pedido de código ya escrito en la Bandeja también cuenta, así el respaldo no lo carga dos veces.
+  assert.match(lineaParciales({ propuestas: 0, borradores: 0, pedidos: 1 }), /quedó 1 pedido esperando tu permiso/);
+  assert.match(motor, /borradores\.length > 0 \|\| pedidos > 0/);
+  assert.match(motor, /n === "pedir_cambio_de_codigo" && r\.pedido\) pedidos \+= 1/);
+  // 24/12: sin texto del modelo no se dice «Listo.».
+  assert.match(textoSinRespuesta({ propuestas: 0, borradores: 0 }), /no cambié nada/);
+  assert.match(textoSinRespuesta({ propuestas: 1, borradores: 0 }), /quedó 1 propuesta guardada/);
+  assert.doesNotMatch(motor, /texto \|\| "Listo\."/);
   const r = respuestaPorReglas([panel()], "tiempo", { propuestas: 3, borradores: 0 });
   assert.match(r.texto, /La IA está caída o tardó demasiado.*quedaron 3 propuestas guardadas/);
   assert.match(respuestaPorReglas([], "tiempo", { propuestas: 1, borradores: 0 }).texto, /quedó 1 propuesta guardada/);

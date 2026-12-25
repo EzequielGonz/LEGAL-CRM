@@ -94,10 +94,21 @@ export function variacion(actual: number | null, anterior: number | null): { tex
   return { texto: `${dif > 0 ? "+" : "−"}${pct} % (antes ${anterior.toLocaleString("es-AR")})`, tono: dif > 0 ? "sube" : "baja" };
 }
 
-/** Tasa en porcentaje con un decimal, o null si no hay base. Pura. */
+/** Tasa en porcentaje con un decimal, o null si no hay base o el total no contiene a la parte (nunca pasa de 100 %). Pura. */
 export function tasa(parte: number | null, total: number | null): string | null {
-  if (parte === null || total === null || total <= 0) return null;
+  if (parte === null || total === null || total <= 0 || parte > total) return null;
   return `${((parte / total) * 100).toFixed(1).replace(".", ",")} %`;
+}
+
+/**
+ * Cuántos pasaron de la etapa anterior a esta (24/12). Cada etapa cuenta lo que pasó en el período, así que puede
+ * traer gente de antes: si supera a la anterior no es una parte de ella y va la cifra sola con `notaDeAntes`. Pura.
+ */
+export function pasoDeEtapa(valor: number | null, anterior: number | null, nota: string, notaDeAntes: string): { paso: string | null; fraccion: number | null; nota: string } {
+  const paso = tasa(valor, anterior);
+  if (paso !== null) return { paso, fraccion: valor! / anterior!, nota };
+  if (valor !== null && anterior === null) return { paso, fraccion: null, nota: "sin dato para comparar" };
+  return { paso, fraccion: null, nota: valor !== null && valor > anterior! ? notaDeAntes : nota };
 }
 
 /** Cifras que se pueden pedir sueltas (las demás quedan en null y no se consultan). */

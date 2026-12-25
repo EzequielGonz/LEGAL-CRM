@@ -76,6 +76,13 @@ const nextConfig = {
   async redirects() {
     return [
       { source: "/telefono", destination: "/perfiles", permanent: false },
+      // 24/12 (NAV-9): cada dirección vieja del teléfono lleva a la pantalla del mismo perfil. Van antes de la general.
+      // Jurídico vive en la raíz y lleva ?perfil=juridico (igual que `enlaceDePerfil`).
+      { source: "/telefono/:slug(juridico|coberturas_medicas|agencia_0km|marketing)/clientes", destination: "/conversaciones?perfil=:slug&grupo=captados", permanent: false },
+      { source: "/telefono/juridico/campana", destination: "/campanas?perfil=juridico", permanent: false },
+      { source: "/telefono/juridico/estadisticas", destination: "/estadisticas?perfil=juridico", permanent: false },
+      { source: "/telefono/:slug(coberturas_medicas|agencia_0km|marketing)/campana", destination: "/panel/:slug/campanas", permanent: false },
+      { source: "/telefono/:slug(coberturas_medicas|agencia_0km|marketing)/estadisticas", destination: "/panel/:slug/estadisticas", permanent: false },
       { source: "/telefono/:path*", destination: "/perfiles", permanent: false },
       // 05/12: el asistente general se retiró; hay un solo Jarvis (pantalla completa en /asistente, alcance «Los cuatro perfiles»).
       { source: "/asistente-general", destination: "/asistente", permanent: false },

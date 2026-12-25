@@ -7,6 +7,19 @@
 .cz.czf {
   background: rgb(var(--d-fondo));
   font-size: 16px;
+  /* 24/12: /cerebro no va dentro de .marco-panel; el universo pinta con estos tokens de la guía y sin ellos el
+     buscador quedaba sin borde ni foco. Salen de los --d-* del sistema: siguen el modo claro u oscuro. */
+  --e-superficie: rgb(var(--d-tarjeta));
+  --e-superficie-2: rgb(var(--d-tarjeta-2));
+  --e-borde: var(--d-linea-fuerte);
+  --e-control: rgb(var(--d-apagado));
+  --e-texto: var(--d-texto);
+  --e-texto-2: var(--d-texto-2);
+  --e-texto-3: var(--d-texto-3);
+  --e-foco: var(--e-aro-fuerte);
+  --e-ok: color-mix(in srgb, rgb(var(--d-ok)) 65%, var(--d-texto));
+  --e-error: color-mix(in srgb, rgb(var(--d-mal)) 65%, var(--d-texto));
+  --e-sombra-alta: var(--pc-sombra-alta, var(--pc-sombra));
 }
 .czf-ancho {
   max-width: 72rem;
@@ -39,13 +52,42 @@
 
 /* Caja de mando: la misma barra; acá sin vidrio ni blur, como una tarjeta del panel */
 .czf-mando .cz-mando {
-  width: 100%; margin-top: 0; border-radius: 12px;
+  display: grid; gap: 12px; padding: 16px;
+  width: 100%; border-radius: 12px;
   background: var(--pc-sup); border: 1px solid var(--pc-linea);
-  -webkit-backdrop-filter: none; backdrop-filter: none;
   box-shadow: var(--pc-brillo), var(--pc-sombra);
 }
 .czf-mando[data-pensando="1"] .cz-mando { border-color: var(--pc-linea-fuerte); box-shadow: var(--pc-brillo), var(--pc-sombra), 0 0 0 3px rgb(255 255 255 / 0.06); }
-@media (max-width: 640px) { .czf-mando .cz-mando { grid-template-columns: 1fr; padding: 10px; } }
+@media (max-width: 640px) { .czf-mando .cz-mando { padding: 12px; } }
+/* 24/12: la estructura de la caja vivía en centro.css (archivada el 12/12) y la barra quedó sin forma. */
+.czf .cz-modos { display: flex; flex-wrap: wrap; gap: 8px; }
+.czf .cz-mando__form { display: flex; gap: 8px; align-items: flex-end; min-width: 0; }
+.czf .cz-mando__form textarea {
+  flex: 1; min-width: 0; min-height: 48px; max-height: 160px; resize: none; field-sizing: content;
+  padding: 12px 16px; border-radius: 12px; border: 1px solid var(--e-control);
+  background: var(--e-superficie-2); color: var(--e-texto); font: inherit; line-height: 1.375;
+}
+.czf .cz-mando__form textarea::placeholder { color: var(--e-texto-3); }
+.czf .cz-mando__ayuda { font-size: 0.875rem; line-height: 1.45; color: var(--pc-t2); }
+.czf .cz-mando__ayuda b { color: var(--pc-t); }
+.czf .cz-mando__tecla { padding: 2px 6px; border-radius: 6px; border: 1px solid var(--e-borde); font-size: 0.75rem; }
+.czf .cz-giro { width: 18px; height: 18px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: czfGira 0.7s linear infinite; }
+.czf .cz-resp-zona { display: grid; gap: 12px; }
+.czf .cz-resp-zona:empty { display: none; }
+.czf .cz-resp-caja {
+  display: grid; gap: 12px; max-height: min(46vh, 460px); overflow: auto; padding: 16px;
+  border-radius: 12px; border: 1px solid var(--e-aro); background: var(--e-superficie-2); color: var(--e-texto);
+}
+.czf .cz-fuentes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.czf .cz-fuentes li { display: grid; gap: 4px; padding: 12px; border-radius: 8px; border: 1px solid var(--e-borde); background: var(--e-superficie); font-size: 0.875rem; }
+.czf .cz-fuente-chip { justify-self: start; padding: 4px 8px; border-radius: 999px; font-size: 0.75rem; line-height: 1rem; color: var(--e-oro-texto); background: var(--e-oro-suave); }
+.czf .cz-resp-acc, .czf .cz-inline, .czf .cz-ruta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.czf .cz-ruta { list-style: none; margin: 0; padding: 0; counter-reset: r; }
+.czf .cz-ruta li { counter-increment: r; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--e-borde); font-size: 0.875rem; }
+.czf .cz-ruta li::before { content: counter(r) " · "; }
+.czf .cz-resp-caja label { display: grid; gap: 4px; font-size: 0.875rem; color: var(--e-texto-2); }
+.czf .cz-resp-caja :is(select, input) { min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--e-control); background: var(--e-superficie); color: var(--e-texto); font: inherit; }
+.czf .cz-resp-caja .cz-ens-fila { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
 
 /* Grilla de tarjetas: una columna en el celular */
 .czf-tarjetas { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
@@ -241,7 +283,7 @@
 .czf-escena-quieta .czf-nota { color: var(--pc-t2); }
 
 @media (prefers-reduced-motion: reduce) {
-  .czf-vivo__luz, .czf-escena-quieta__aros i { animation: none; }
+  .czf-vivo__luz, .czf-escena-quieta__aros i, .czf .cz-giro { animation: none; }
   .czf-tarjeta__accion { transition: none; }
 }
 
@@ -252,6 +294,8 @@
 /* Botones de la caja (Preguntale, Enseñale, Ordenale y flechas): eran neumórficos claros, fuera del estilo
    oscuro dorado del 22/11. Ahora superficie oscura con anillo dorado fino; el elegido, con el dorado lleno. */
 .czf .cz-neu {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 16px 4px 8px;
+  border-radius: 12px; font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer;
   color: var(--pc-t, #ecebe7);
   background: linear-gradient(145deg, rgb(32 33 38), rgb(21 22 26));
   border: 1px solid var(--e-aro);
@@ -263,9 +307,10 @@
   border-color: var(--e-oro);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 0 0 3px var(--e-oro-suave);
 }
-.czf .cz-neu__ic { color: var(--ic); background: rgb(255 255 255 / 0.05); box-shadow: none; }
+.czf .cz-neu:disabled { opacity: 0.55; cursor: not-allowed; }
+.czf .cz-neu__ic { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--ic); background: rgb(255 255 255 / 0.05); box-shadow: none; }
 .czf .cz-neu[aria-checked="true"] .cz-neu__ic { color: rgb(20 18 13); background: var(--ic); }
-.czf .cz-neu--ir { color: var(--ic); }
+.czf .cz-neu--ir { flex: none; justify-content: center; width: 48px; height: 48px; padding: 0; color: var(--ic); }
 
 /* 11/12 (auditoría de interfaz): el verde de «ok» en claro daba 3,6:1 sobre la tarjeta; un paso más oscuro, 5,2:1. */
 html:not([data-modo="oscuro"]) .czf-estado[data-estado="ok"] { color: rgb(4 120 87); }

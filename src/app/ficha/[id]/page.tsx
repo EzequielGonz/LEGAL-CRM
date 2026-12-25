@@ -6,6 +6,8 @@ import { requirePageSession } from "@/lib/acceso/pagina";
 import { EnlaceVolver } from "@/components/ui/enlaces-navegacion";
 import { inicioDePerfil, volverSeguro } from "@/lib/navegacion";
 import { MarcoPerfil } from "@/components/perfiles/marco-perfil";
+import { AreaDelCaso } from "@/components/ui/badge";
+import { etiquetaPenal } from "@/lib/juridico/marca-penal-vista";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +25,7 @@ export default async function FichaPage(
   const supabase = createClient();
   const { data: contact } = await supabase
     .from("contacts")
-    .select("id, full_name, phone, email, dni_cuil, source, rubros(name, emoji, slug), conversations(id)")
+    .select("id, full_name, phone, email, dni_cuil, source, area, qualification_data, rubros(name, emoji, slug), conversations(id)")
     .eq("id", params.id)
     .maybeSingle();
   if (!contact) notFound();
@@ -41,6 +43,7 @@ export default async function FichaPage(
               {contact.phone ?? "—"}
               {contact.dni_cuil ? ` · DNI ${contact.dni_cuil}` : ""}
             </p>
+            <AreaDelCaso perfil={rubro?.slug} area={contact.area} etiqueta={etiquetaPenal(contact.qualification_data as Record<string, unknown> | null, contact.area)} />
           </div>
           <EnlaceVolver volver={volver} respaldo={inicioDePerfil(temaDe(rubro?.slug))} />
         </div>

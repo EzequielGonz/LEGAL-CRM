@@ -8,6 +8,7 @@ import { estadoDeVentana, type EstadoVentana } from "@/lib/inbox/ventana-24h";
 import type { Area, Message } from "@/lib/supabase/database.types";
 import { AreaBadge, PenalBadge, SourceBadge, StatusBadge } from "@/components/ui/badge";
 import { datosLegibles, etiquetaPenal } from "@/lib/juridico/marca-penal-vista";
+import { borrarBorrador, guardarBorrador, leerBorrador, sigueEnDuda } from "@/lib/inbox/borrador-chat";
 import { mergeAudios, mergePoll, type AudioUpdate, type DeliveryUpdate } from "@/lib/inbox/estados";
 import { useSondeo } from "@/lib/sondeo/use-sondeo";
 import { AudioTexto } from "@/components/inbox/audio-texto";
@@ -112,6 +113,20 @@ export function ConversationThread({
   // Aviso (no error): el mensaje salió pero no quedó en el historial; no hay que reintentar.
   const [sendAviso, setSendAviso] = useState<string | null>(null);
   const [archivo, setArchivo] = useState<File | null>(null);
+  // 24/12 (NAV-8): lo escrito sin enviar se recupera al volver a este chat. Si había quedado de un envío sin confirmar, se avisa.
+  // La duda es del texto que se mandó: si se borra o se escribe otro, el aviso se va.
+  const [dudoso, setDudoso] = useState<string | null>(null);
+  const avisoDuda = !sending && !sendError && sigueEnDuda(dudoso, draft);
+  useEffect(() => {
+    const b = leerBorrador(conversationId);
+    if (!b) return;
+    setDraft(b.texto);
+    setDudoso(b.dudoso);
+  }, [conversationId]);
+  function anotarBorrador(texto: string, mandado: string | null) {
+    setDudoso(mandado);
+    guardarBorrador(conversationId, texto, mandado);
+  }
   const fileRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const lastAtRef = useRef<string | null>(
@@ -194,6 +209,9 @@ export function ConversationThread({
         }
         adjunto = { path: d1.path, nombre: archivo.name };
       }
+      // Si se sale o se recarga antes de la respuesta, el borrador vuelve con el aviso.
+      const dudaPrevia = dudoso;
+      anotarBorrador(draft, draft);
       const res = await fetch(`/api/conversations/${conversationId}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -204,12 +222,16 @@ export function ConversationThread({
       const enviadoSinRegistro = data.code === "enviado_sin_registro";
       if (!res.ok && !enviadoSinRegistro) {
         setSendError(data.error ?? "No se pudo enviar. Revisá la conexión y probá de nuevo; si ya salió, no lo mandes dos veces.");
+        // Rechazado antes de enviar: seguro que no salió por este intento.
+        if (res.status < 500) anotarBorrador(draft, dudaPrevia);
         // El chat se toma antes de enviar: aunque el envío falle, la IA ya quedó apagada.
         if (res.status === 502 && !String(data.error ?? "").startsWith("No se pudo pausar")) setAiOn(false);
         return;
       }
       if (enviadoSinRegistro) setSendAviso(data.aviso ?? data.error ?? "El mensaje salió, pero no se pudo guardar en el historial: no lo vuelvas a mandar.");
       setDraft("");
+      setDudoso(null);
+      borrarBorrador(conversationId);
       setArchivo(null);
       if (fileRef.current) fileRef.current.value = "";
       // El chat pasa a atención humana antes de enviar el mensaje manual.
@@ -430,10 +452,14 @@ export function ConversationThread({
           )}
           {sendError && <p role="alert" className="mb-2 text-sm font-medium text-[var(--e-error)]">{sendError}</p>}
           {sendAviso && <p role="status" className="mb-2 text-sm font-medium text-[var(--e-aviso)]">{sendAviso}</p>}
+          {avisoDuda && <p role="status" className="mb-2 text-sm font-medium text-[var(--e-aviso)]">Este texto quedó de un envío sin confirmar. Fijate en el chat si ya salió antes de mandarlo.</p>}
           <div className="cc-redactar flex min-w-0 flex-wrap gap-2">
             <input
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                anotarBorrador(e.target.value, dudoso);
+              }}
               onKeyDown={(e) => e.key === "Enter" && handleSend()}
               placeholder={
                 ventana.cerrada

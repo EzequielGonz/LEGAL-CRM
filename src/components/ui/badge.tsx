@@ -59,6 +59,17 @@ export function PenalBadge({ etiqueta }: { etiqueta: { texto: string; urgente: b
   );
 }
 
+/** Área del caso en la ficha (24/12): Civil o Penal, con la marca penal si entró por Civil. Solo en Jurídico. */
+export function AreaDelCaso({ perfil, area, etiqueta }: { perfil: string | null | undefined; area: string | null | undefined; etiqueta: { texto: string; urgente: boolean } | null }) {
+  if (perfil !== "juridico" || (area !== "civil" && area !== "penal")) return null;
+  return (
+    <p className="mt-1 flex flex-wrap gap-2">
+      <AreaBadge area={area} />
+      <PenalBadge etiqueta={etiqueta} />
+    </p>
+  );
+}
+
 export const STATUS_LABEL: Record<ConversationStatus, string> = {
   nuevo: "Nuevo",
   en_conversacion: "En conversación",
@@ -67,7 +78,7 @@ export const STATUS_LABEL: Record<ConversationStatus, string> = {
   calificado: "Calificado",
   no_califica: "No califica",
   agendado: "Agendado",
-  cerrado_ganado: "Cerrado (ganado)",
+  cerrado_ganado: "Captado",
   cerrado_perdido: "Cerrado (perdido)",
   requiere_atencion_humana: "Requiere atención humana",
 };

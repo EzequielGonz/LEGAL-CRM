@@ -3,14 +3,16 @@
 /**
  * Tablero «Empresa» de la Oficina (11/12): el Director, los pisos y qué hace cada agente ahora, la
  * cola, el gasto del día y del mes contra el tope, los informes para el dueño (con Deshacer) y la Bitácora del
- * Director. Con el interruptor «Empresa encendida/apagada» (arranca apagada), el botón «Correr un
- * turno ahora» y los topes. La escena 3D del edificio lee el mismo estado (`EstadoEmpresa`).
+ * Director. Con el interruptor «Empresa encendida/apagada» (arranca apagada; solo maneja el trabajo de
+ * los agentes, no los envíos del motor automático), el botón «Correr un turno ahora» y los topes. La
+ * escena 3D del edificio lee el mismo estado (`EstadoEmpresa`).
  */
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { EstadoEmpresa, AgenteEmpresa } from "@/lib/oficina/empresa/tipos";
 import type { CupoEvaluado } from "@/lib/oficina/empresa/presupuesto";
 import { InformeEmpresa } from "@/components/oficina/informe-empresa";
+import { pedirConfirmacion, type OpcionesConfirmacion } from "@/components/ui/dialogo-confirmar";
 
 const ZONA = "America/Argentina/Buenos_Aires";
 const REFRESCO_MS = 20_000;
@@ -23,6 +25,27 @@ function usd(v: number): string {
 function hora(iso: string | null): string {
   if (!iso) return "—";
   return new Date(iso).toLocaleString("es-AR", { timeZone: ZONA, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+
+/** Aviso al prender o apagar. El interruptor no toca los envíos del motor automático. */
+export function textoInterruptor(encendida: boolean, horario: string): string {
+  return encendida
+    ? `Empresa encendida: los agentes trabajan solos ${horario.charAt(0).toLowerCase()}${horario.slice(1)}.`
+    : "Empresa apagada: los agentes no trabajan solos. Esto no frena las campañas ni los recontactos automáticos.";
+}
+
+/** El botón corre la rutina completa, con envíos reales (`latidoDelCerebro`), no solo el turno de los agentes. */
+export const CONFIRMAR_TURNO: OpcionesConfirmacion = {
+  titulo: "¿Correr un turno ahora?",
+  texto:
+    "Corre la rutina completa. En los rubros con permiso puede mandar campañas y recontactos a personas reales, publicar en redes y cambiar el bot.\n\nLos mensajes salen de lunes a sábado, de 9 a 20. Con la pausa general activa no sale nada.",
+  confirmar: "Correr el turno",
+  peligro: true,
+};
+
+/** Sin el OK de la persona no se llama a nada. */
+export async function correrConPermiso(correr: () => Promise<void>, confirmar: (o: OpcionesConfirmacion) => Promise<boolean> = pedirConfirmacion): Promise<void> {
+  if (await confirmar(CONFIRMAR_TURNO)) await correr();
 }
 
 const TEXTO_AGENTE: Record<AgenteEmpresa["estado"], string> = { trabajando: "Trabajando", listo: "Entregó", en_cola: "Le toca", libre: "Libre" };
@@ -107,9 +130,10 @@ export function EmpresaTablero({ inicial }: { inicial: EstadoEmpresa }) {
       const r = await fetch("/api/oficina/empresa", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j?.error ?? "No se pudo guardar.");
-      setEstado(j as EstadoEmpresa);
-      setTopes({ ...(j as EstadoEmpresa).topes });
-      setMensaje(que === "topes" ? "Topes guardados." : (j as EstadoEmpresa).encendida ? "Empresa encendida: trabaja sola de 8 a 22." : "Empresa apagada.");
+      const nuevo = j as EstadoEmpresa;
+      setEstado(nuevo);
+      setTopes({ ...nuevo.topes });
+      setMensaje(que === "topes" ? "Topes guardados." : textoInterruptor(nuevo.encendida, nuevo.horario.texto));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -165,15 +189,25 @@ export function EmpresaTablero({ inicial }: { inicial: EstadoEmpresa }) {
             </span>
             {estado.encendida ? "Empresa encendida" : "Empresa apagada"}
           </button>
-          <button type="button" className="emp-boton" disabled={sinBase || ocupado !== null} onClick={() => void correrTurno()}>
+          <button type="button" className="emp-boton" disabled={sinBase || ocupado !== null} onClick={() => void correrConPermiso(correrTurno)}>
             {ocupado === "turno" ? "Corriendo un turno…" : "Correr un turno ahora"}
           </button>
           <p className="emp-horario">
             {estado.horario.texto}.{" "}
-            {estado.encendida && estado.horario.proximo ? `Próximo turno: ${hora(estado.horario.proximo)}.` : "Apagada, solo corre con el botón."}
+            {estado.encendida && estado.horario.proximo ? `Próximo turno: ${hora(estado.horario.proximo)}.` : "Apagada: los agentes solo trabajan con el botón."}
           </p>
         </div>
       </header>
+
+      <div className="emp-avisos">
+        <p className="emp-aviso">
+          Apagar la Empresa no frena los envíos. Prendida o apagada, el motor automático lanza campañas y recontactos de lunes a sábado, desde las 9, en los rubros con permiso. Lo que frena todo es la{" "}
+          <Link href="/configuracion#pausa" prefetch={false} className="emp-enlace">
+            pausa general
+          </Link>
+          .
+        </p>
+      </div>
 
       <div aria-live="polite" className="emp-avisos">
         {sinBase ? <p className="emp-aviso">Falta aplicar la migración 0705 en la base (la aplican los dueños). Hasta entonces la empresa no trabaja.</p> : null}

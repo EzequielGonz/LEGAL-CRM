@@ -7,7 +7,7 @@
  * nunca en el Jarvis de los cuatro perfiles. El destino solo completa su caja: nada se envía solo.
  */
 import { pareceDatoPersonal } from "@/lib/bandeja-claude";
-import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
+import { SLUGS_PERFIL, esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { inicioDePerfil } from "@/lib/navegacion";
 import { tieneClaves } from "@/lib/seguridad/claves";
 
@@ -21,9 +21,11 @@ export interface Borrador {
 
 /** Marca de la dirección que avisa al destino que hay un borrador esperando. */
 export const MARCA_BORRADOR = "#borrador-central";
-const CLAVE = "central:borrador";
 const VIGENCIA_MS = 120_000;
-const MAX_BORRADOR = 960;
+export const MAX_BORRADOR = 960;
+
+/** Un lugar por destino y negocio: preparar un borrador nunca pisa a otro que todavía no se tomó (24/12). */
+const claveDe = (destino: DestinoBorrador, perfil: SlugPerfil): string => `central:borrador:${destino}:${perfil}`;
 
 /** Dónde se abre cada borrador. Pura. */
 export function direccionDeBorrador(destino: DestinoBorrador, perfil: SlugPerfil): string {
@@ -31,28 +33,35 @@ export function direccionDeBorrador(destino: DestinoBorrador, perfil: SlugPerfil
   return base + MARCA_BORRADOR;
 }
 
-/** Guarda el borrador para la próxima pantalla. Devuelve false si falta el negocio, está vacío o trae datos sensibles. */
+/** Guarda el borrador para la próxima pantalla. Devuelve false si falta el negocio, está vacío, no entra entero (nunca se corta) o trae datos sensibles. */
 export function prepararBorrador(destino: DestinoBorrador, datos: Borrador): boolean {
-  const texto = typeof datos.texto === "string" ? datos.texto.trim().slice(0, MAX_BORRADOR) : "";
-  if (!texto || !esSlugPerfil(datos.perfil) || tieneClaves(texto) || pareceDatoPersonal(texto)) return false;
+  const texto = typeof datos.texto === "string" ? datos.texto.trim() : "";
+  if (!texto || texto.length > MAX_BORRADOR || !esSlugPerfil(datos.perfil) || tieneClaves(texto) || pareceDatoPersonal(texto)) return false;
   try {
-    sessionStorage.setItem(CLAVE, JSON.stringify({ texto, perfil: datos.perfil, destino, vence: Date.now() + VIGENCIA_MS }));
+    sessionStorage.setItem(claveDe(destino, datos.perfil), JSON.stringify({ texto, vence: Date.now() + VIGENCIA_MS }));
     return true;
   } catch {
     return false;
   }
 }
 
-/** Lo toma el destino al abrir: solo con la marca en la dirección, una vez, antes de vencer y con negocio válido. */
-export function tomarBorrador(destino: DestinoBorrador): Borrador | null {
+/**
+ * Lo toma el destino al abrir: solo con la marca en la dirección, una vez y antes de vencer. Con `perfil`
+ * mira solo ese negocio (Jarvis); sin él, toma el último que se preparó (Claude y la Oficina).
+ */
+export function tomarBorrador(destino: DestinoBorrador, perfil?: SlugPerfil): Borrador | null {
   if (typeof window === "undefined" || window.location.hash !== MARCA_BORRADOR) return null;
   try {
-    const dato = JSON.parse(sessionStorage.getItem(CLAVE) ?? "null");
-    if (!dato || dato.destino !== destino) return null;
-    sessionStorage.removeItem(CLAVE);
-    if (typeof dato.vence !== "number" || dato.vence <= Date.now()) return null;
-    if (typeof dato.texto !== "string" || !dato.texto.trim() || !esSlugPerfil(dato.perfil)) return null;
-    return { texto: dato.texto.slice(0, MAX_BORRADOR), perfil: dato.perfil };
+    let ultimo: (Borrador & { vence: number }) | null = null;
+    for (const p of perfil ? [perfil] : SLUGS_PERFIL) {
+      const dato = JSON.parse(sessionStorage.getItem(claveDe(destino, p)) ?? "null");
+      if (typeof dato?.texto !== "string" || typeof dato.vence !== "number") continue;
+      if (dato.vence <= Date.now()) sessionStorage.removeItem(claveDe(destino, p));
+      else if (!ultimo || dato.vence > ultimo.vence) ultimo = { texto: dato.texto, perfil: p, vence: dato.vence };
+    }
+    if (!ultimo) return null;
+    sessionStorage.removeItem(claveDe(destino, ultimo.perfil));
+    return { texto: ultimo.texto, perfil: ultimo.perfil };
   } catch {
     return null;
   }

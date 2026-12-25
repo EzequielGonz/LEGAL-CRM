@@ -13,10 +13,10 @@ const fecha = (iso: string) =>
 export function PropuestaCodigo({ propuesta, aprobadoAt, estado, oscuro = false }: { propuesta: unknown; aprobadoAt?: string | null; /** Estado de la tarea: con «pendiente», todavía nadie la tomó. */ estado?: string; oscuro?: boolean }) {
   const p = propuestaGuardada(propuesta);
   if (!p && !aprobadoAt) return null;
-  const titulo = oscuro ? "text-xs font-semibold uppercase tracking-wide text-slate-300" : "text-xs font-semibold uppercase tracking-wide text-violet-900";
-  const cuerpo = oscuro ? "mt-0.5 whitespace-pre-wrap text-sm leading-relaxed text-slate-100 [overflow-wrap:anywhere]" : "mt-0.5 whitespace-pre-wrap text-sm leading-relaxed text-slate-900 [overflow-wrap:anywhere]";
+  const titulo = oscuro ? "text-xs font-semibold uppercase tracking-wide text-[var(--e-texto-2)]" : "text-xs font-semibold uppercase tracking-wide text-violet-900";
+  const cuerpo = oscuro ? "mt-0.5 whitespace-pre-wrap text-sm leading-relaxed text-[var(--e-texto)] [overflow-wrap:anywhere]" : "mt-0.5 whitespace-pre-wrap text-sm leading-relaxed text-slate-900 [overflow-wrap:anywhere]";
   return (
-    <div className={oscuro ? "mt-2 rounded-lg border border-slate-600 bg-slate-900/60 px-3 py-2" : "mt-3 rounded-lg border border-slate-300 bg-white px-3 py-2"}>
+    <div className={oscuro ? "mt-2 rounded-lg border border-[var(--e-borde)] bg-[var(--e-superficie-2)] px-3 py-2" : "mt-3 rounded-lg border border-slate-300 bg-white px-3 py-2"}>
       {p && (
         <dl className="space-y-2">
           <div>

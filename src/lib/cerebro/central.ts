@@ -31,7 +31,6 @@ export function entornoDe(pieza: PiezaBitacora): VistaCentral {
 }
 
 export const MAX_CONSULTA_CENTRAL = 320;
-const MAX_PEDIDO_CENTRAL = 960;
 
 export type ConsultaCentral = { ok: true; texto: string; perfil: SlugPerfil } | { ok: false; error: string };
 
@@ -52,9 +51,9 @@ export function leerConsultaCentral(cuerpo: unknown): ConsultaCentral {
   return { ok: true, texto, perfil: c.perfil };
 }
 
-/** Pedido editable para seguir con Jarvis, Claude o la Oficina: nombra el negocio y nunca se envía solo. */
+/** Pedido editable para seguir con Jarvis, Claude o la Oficina: nombra el negocio, va entero y nunca se envía solo. */
 export function pedidoCentral(nombreNegocio: string, tarea: string): string {
-  return `Negocio: ${nombreNegocio}. ${tarea.trim()}`.slice(0, MAX_PEDIDO_CENTRAL);
+  return `Negocio: ${nombreNegocio}. ${tarea.trim()}`;
 }
 
 /** Una anotación reciente de la bitácora, ya recortada. `perfil` null = anotación general del panel. */

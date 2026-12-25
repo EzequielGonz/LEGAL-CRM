@@ -1,8 +1,10 @@
 /**
  * A6 (plan del 27/11): reglas puras de la lista de captados de Contactos.
  * Estado de la llamada, orden por fecha de captación, qué es un «captado
- * viejo» a revisar y los textos del estado «Interesado». Sin dependencias.
+ * viejo» a revisar y los textos del estado «Interesado». Solo depende de `reglas.ts` (también pura).
+ * 24/12: suma lo que la ficha muestra de lo guardado: el detalle del historial y el resultado posterior.
  */
+import { esFuenteResultado, esMotivoNoAvance, esResultadoPosterior, MOTIVO_NO_AVANCE_LABEL, type FuenteResultado, type MotivoNoAvance, type ResultadoPosterior } from "@/lib/captacion/reglas";
 
 /** Vistas de Contactos → Captados. */
 export const VISTAS_CAPTADOS = ["captados", "revisar", "interesados"] as const;
@@ -57,10 +59,13 @@ export function elegirLlamada<T extends CitaLlamada>(citas: T[]): T | null {
   return [...citas].sort((a, b) => String(b.starts_at ?? "").localeCompare(String(a.starts_at ?? "")))[0];
 }
 
-/** Estado de la llamada del captado, en palabras para el dueño. Pura. */
-export function estadoLlamada(cita: CitaLlamada | null, posterior?: string | null): EstadoLlamada {
+/**
+ * Estado de la llamada del captado, en palabras para el dueño. Pura. El resultado posterior queda guardado aunque
+ * se deshaga la derivación: solo cuenta si sigue `derivado` (24/12).
+ */
+export function estadoLlamada(cita: CitaLlamada | null, posterior?: string | null, derivado = true): EstadoLlamada {
   const st = cita ? String(cita.status ?? "") : "";
-  if (st === "realizada" || (posterior && POSTERIOR_HECHA.has(posterior))) return { clave: "hecha", texto: "Llamada hecha", tono: "ok", cuando: null };
+  if (st === "realizada" || (derivado && posterior && POSTERIOR_HECHA.has(posterior))) return { clave: "hecha", texto: "Llamada hecha", tono: "ok", cuando: null };
   if (!cita) return { clave: "sin_llamada", texto: "Sin llamada agendada", tono: "atencion", cuando: null };
   if (st === "ausente") return { clave: "no_atendio", texto: "No atendió", tono: "bloqueo", cuando: null };
   if (st === "cancelada") return { clave: "cancelada", texto: "Llamada cancelada", tono: "info", cuando: null };
@@ -176,4 +181,51 @@ export function necesitaRevision(
 ): boolean {
   if (!evento) return true;
   return esCaptadoViejo(evento, eventosRevisados.has(evento.id));
+}
+
+/** Quién contó el resultado posterior, en palabras (el formulario y el historial usan los mismos nombres). */
+export const FUENTE_RESULTADO_LABEL: Record<FuenteResultado, string> = {
+  profesional: "El profesional",
+  operador: "Operador",
+  prospecto: "La persona",
+};
+
+/** Instante guardado → «AAAA-MM-DDTHH:mm» en hora argentina (UTC-3) para el campo de fecha; vacío si no hay. Pura. */
+export function campoDesdeInstante(iso: unknown): string {
+  const ms = typeof iso === "string" ? Date.parse(iso) : NaN;
+  return Number.isNaN(ms) ? "" : new Date(ms - 3 * 60 * 60_000).toISOString().slice(0, 16);
+}
+
+export interface ResultadoGuardado {
+  resultado: ResultadoPosterior;
+  fuente: FuenteResultado;
+  motivo: MotivoNoAvance;
+  nota: string;
+  previsto: string;
+}
+
+/** Con qué abre el formulario «Después de derivar»: lo guardado en la oportunidad, o los valores de siempre. Pura. */
+export function resultadoGuardado(opp: Record<string, unknown>): ResultadoGuardado {
+  const { post_derivation_state: resultado, post_derivation_source: fuente, post_derivation_reason: motivo, post_derivation_note: nota } = opp;
+  return {
+    resultado: esResultadoPosterior(resultado) ? resultado : "contacto_previsto",
+    fuente: esFuenteResultado(fuente) ? fuente : "profesional",
+    motivo: esMotivoNoAvance(motivo) ? motivo : "no_se_pudo_contactar",
+    nota: typeof nota === "string" ? nota : "",
+    previsto: campoDesdeInstante(opp.post_derivation_contact_expected_at),
+  };
+}
+
+/** Segunda línea de un paso del historial: a quién se derivó, motivo y fuente (si se guardaron) y la nota. Pura. */
+export function detalleDelHistorial(e: { dimension: string; reason: string | null; detail?: Record<string, unknown> | null }): string | null {
+  const d = e.detail ?? {};
+  const partes: string[] = [];
+  if (e.dimension === "derivacion" && typeof d.destinatario === "string" && d.destinatario) partes.push(`A ${d.destinatario}`);
+  if (e.dimension === "resultado_posterior") {
+    if (esMotivoNoAvance(d.motivo)) partes.push(`Motivo: ${MOTIVO_NO_AVANCE_LABEL[d.motivo]}`);
+    if (esFuenteResultado(d.fuente)) partes.push(`Fuente: ${FUENTE_RESULTADO_LABEL[d.fuente]}`);
+    // Sin nota, `reason` repite la clave del motivo.
+    if (e.reason && e.reason !== d.motivo) partes.push(e.reason);
+  } else if (e.reason) partes.push(e.reason);
+  return partes.join(" · ") || null;
 }

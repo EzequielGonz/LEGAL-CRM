@@ -15,7 +15,7 @@ import { statusLabel } from "@/lib/plantillas/catalogo";
 import { detalleWasender } from "@/lib/wasender/campanas";
 import { CAMPAIGN_STATUS_LABEL } from "@/lib/campaign-status";
 import { EnlaceAvanzado } from "@/components/nivel/nivel";
-import { agruparErrores, explicarError, leerErrorGuardado, lineaError } from "@/lib/envios/explicacion";
+import { agruparErrores } from "@/lib/envios/explicacion";
 import { CODIGO_LIMITE_MARKETING, esReintentable131049 } from "@/lib/envios/freno-131049";
 import { ReintentarLimitados } from "@/components/campanas/reintentar-limitados";
 import { EntrenamientoCampana } from "@/components/campanas/entrenamiento-campana";
@@ -24,6 +24,11 @@ import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { Pastilla } from "@/components/premium";
 import { consultarEstadoLinea } from "@/lib/whatsapp/estado-linea";
 import { renglonLineaQueEnvia } from "@/lib/campanas/linea-lista";
+import { errorConNumeroDeMeta, FILTROS_DESTINATARIOS, frenadosPorElPanel, leerDestinatario, type FilaDestinatario } from "@/lib/campanas/destinatarios";
+import { leerTodasLasPaginas } from "@/lib/cifras/paginar";
+import { TEXTO_TOPE } from "@/lib/contacto/tope";
+import { conVolver, volverSeguro } from "@/lib/navegacion";
+import { EnlaceVolver } from "@/components/ui/enlaces-navegacion";
 import "@/app/chats-campanas.css";
 
 /** Perfil según la ruta de regreso: «/campanas» es Jurídico; «/panel/<perfil>/campanas», el resto. */
@@ -34,27 +39,6 @@ function rubroDe(backHref: string): SlugPerfil | undefined {
 }
 
 const PAGE_SIZE = 100;
-
-const STATUS_LABEL: Record<string, string> = {
-  pendiente: "Pendiente",
-  enviando: "En envío",
-  revisar: "A revisar",
-  enviado: "Enviado",
-  entregado: "Entregado",
-  leido: "Leído",
-  respondio: "Respondió",
-  fallo: "Falló",
-  opt_out: "Pidió la baja",
-};
-
-const FILTERS: { key: string; label: string; statuses: string[] | null }[] = [
-  { key: "todos", label: "Todos", statuses: null },
-  { key: "pendientes", label: "Pendientes", statuses: ["pendiente"] },
-  { key: "enviados", label: "Con envío", statuses: ["enviado", "entregado", "leido", "respondio", "opt_out"] },
-  { key: "respondieron", label: "Respondieron", statuses: ["respondio"] },
-  { key: "fallidos", label: "Fallidos", statuses: ["fallo"] },
-  { key: "revisar", label: "A revisar", statuses: ["revisar"] },
-];
 
 /**
  * Detalle de una campaña, igual para todos los perfiles: configuración
@@ -74,7 +58,7 @@ export async function CampaignDetailView({
   areas: string[];
   backHref: string;
   basesPath: string | null;
-  searchParams: { pagina?: string; estado?: string };
+  searchParams: { pagina?: string; estado?: string; volver?: string };
 }) {
   const supabase = createClient();
   const { data: campaign } = await supabase
@@ -85,7 +69,7 @@ export async function CampaignDetailView({
     .maybeSingle();
   if (!campaign) notFound();
 
-  const filter = FILTERS.find((f) => f.key === searchParams.estado) ?? FILTERS[0];
+  const filter = FILTROS_DESTINATARIOS.find((f) => f.key === searchParams.estado) ?? FILTROS_DESTINATARIOS[0];
   const page = pageFromParam(searchParams.pagina);
   let recipientsQuery = supabase
     .from("campaign_contacts")
@@ -95,11 +79,11 @@ export async function CampaignDetailView({
     .order("priority", { ascending: true }) // 22/11: como el envío real (menor = antes)
     .order("queued_at", { ascending: true })
     .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
-  if (filter.statuses) recipientsQuery = recipientsQuery.in("status", filter.statuses);
+  if (filter.donde) recipientsQuery = recipientsQuery.or(filter.donde);
 
   // 10/11: en una campaña de Wasender, la línea y la plantilla son las propias.
   const wa = (campaign as any).proveedor === "wasender" ? await detalleWasender(campaign as any) : null;
-  const [{ data: recipients, count }, metrics, { data: line }, { data: template }, { data: conError }] = await Promise.all([
+  const [{ data: recipients, count }, metrics, { data: line }, { data: template }, conError] = await Promise.all([
     recipientsQuery,
     getCampaignMetrics(campaignId),
     wa
@@ -112,24 +96,34 @@ export async function CampaignDetailView({
       : campaign.template_id
       ? supabase.from("whatsapp_templates").select("name, language, status").eq("id", campaign.template_id).maybeSingle()
       : Promise.resolve({ data: null as any }),
-    // 23/10: por qué fallaron (o quedaron pendientes por un error de Meta), agrupado por número de error.
-    supabase
-      .from("campaign_contacts")
-      .select("error, status")
-      .eq("campaign_id", campaignId)
-      .in("status", ["fallo", "pendiente", "revisar"])
-      .not("error", "is", null)
-      .limit(5000),
+    // 23/10: por qué fallaron (o quedaron pendientes por un error de Meta) y, desde el 24/12, a quiénes frenó el panel.
+    leerTodasLasPaginas<FilaDestinatario>((desde, hasta) =>
+      supabase
+        .from("campaign_contacts")
+        .select("error, status")
+        .eq("campaign_id", campaignId)
+        .or("status.eq.opt_out,and(status.in.(fallo,pendiente,revisar),error.not.is.null)")
+        .order("id")
+        .range(desde, hasta)
+    )
+      .then((l) => l.filas)
+      .catch(() => [] as FilaDestinatario[]),
   ]);
   // 4/12 · auditoría: el tilde de «Línea que envía» sale solo si Meta confirma la línea (antes alcanzaba con tenerla asignada).
   const informeLinea = !wa && (line as any)?.credential_key ? await consultarEstadoLinea((line as any).credential_key, { memoria: true }).catch(() => null) : null;
   const renglonLinea = renglonLineaQueEnvia(line as any, informeLinea, { wasender: !!wa });
-  // Solo los que traen número de error de Meta (las pausas internas no son errores de envío).
-  const gruposError = agruparErrores(((conError ?? []) as any[]).map((r) => r.error).filter((e) => typeof e === "string" && leerErrorGuardado(e).codigo !== null));
+  // Solo los que traen número de error de Meta (las pausas y los frenos internos no son errores de envío).
+  const gruposError = agruparErrores(conError.filter((r) => r.status !== "opt_out" && errorConNumeroDeMeta(r.error)).map((r) => r.error));
+  const frenados = frenadosPorElPanel(conError);
+  // La base cuenta el tope como fallido: se resta para que la cifra y la lista «Fallidos» coincidan.
+  const cifras = metrics && { ...metrics, fallidos: Math.max(0, metrics.fallidos - frenados.tope) };
   // 10/12 · urgentes: los que Meta limitó (131049) se pueden volver a la cola con la campaña quieta.
-  const limitadosReintentables = ((conError ?? []) as any[]).filter((r) => esReintentable131049(r)).length;
+  const limitadosReintentables = conError.filter((r) => esReintentable131049(r)).length;
   const hours = effectiveSendHours(campaign);
   const detailPath = `${backHref}/${campaignId}`;
+  // 24/12: «Volver» lleva a la pantalla desde la que se abrió, y el origen se conserva al filtrar y paginar.
+  const volver = volverSeguro(searchParams.volver);
+  const conFiltro = (key: string) => conVolver(key === "todos" ? detailPath : `${detailPath}?estado=${key}`, volver);
   // 20/10: desde cada destinatario se entra a su ficha y a su chat.
   const idsContacto = ((recipients ?? []) as any[]).map((r) => r.contact_id).filter(Boolean);
   const { data: convs } = idsContacto.length
@@ -148,9 +142,7 @@ export async function CampaignDetailView({
 
   return (
     <div className="cc">
-      <Link prefetch={false} href={backHref} className="tactil mb-2 inline-flex items-center text-sm font-medium text-[var(--e-texto-2)] underline-offset-2 hover:underline">
-        ← Volver a campañas
-      </Link>
+      <EnlaceVolver volver={volver} respaldo={backHref} textoRespaldo="Volver a campañas" className="tactil mb-2 inline-flex items-center gap-1 text-sm font-medium text-[var(--e-texto-2)] underline-offset-2 hover:underline" />
 
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
@@ -248,12 +240,38 @@ export async function CampaignDetailView({
         </section>
       )}
 
+      {/* 24/12: lo que frenó el panel, aparte de los errores de Meta. */}
+      {frenados.tope + frenados.detenidos > 0 && (
+        <section className="mb-6 rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] p-4 [box-shadow:var(--e-sombra)]" aria-labelledby="frenados-panel">
+          <h2 id="frenados-panel" className="text-lg font-semibold text-[var(--e-texto)]">Frenados por el panel</h2>
+          <p className="mt-1 text-sm text-[var(--e-texto-2)]">El panel frenó estos envíos. No son errores de Meta.</p>
+          <ul className="mt-2 text-sm text-[var(--e-texto-2)]">
+            {frenados.tope > 0 && (
+              <li>
+                <Link prefetch={false} href={`${conFiltro("tope")}#destinatarios`} className="tactil inline-flex items-center font-semibold text-[var(--e-texto)] underline underline-offset-2">
+                  Frenados por tope: {frenados.tope.toLocaleString("es-AR")}
+                </Link>
+                <span className="block">{TEXTO_TOPE}</span>
+              </li>
+            )}
+            {frenados.detenidos > 0 && (
+              <li>
+                <Link prefetch={false} href={`${conFiltro("detenidos")}#destinatarios`} className="tactil inline-flex items-center font-semibold text-[var(--e-texto)] underline underline-offset-2">
+                  Detenidos: {frenados.detenidos.toLocaleString("es-AR")}
+                </Link>
+                <span className="block">{frenados.motivos.map((m) => `${m.motivo}: ${m.cantidad.toLocaleString("es-AR")}`).join(" · ")}</span>
+              </li>
+            )}
+          </ul>
+        </section>
+      )}
+
       <div id="campana-config" tabIndex={-1} className="mb-6">
         <CampaignSetupSection campaignId={campaign.id} />
       </div>
 
       <div className="mb-6">
-        <CampaignMetricsPanel m={metrics} rubro={rubroDe(backHref)} baseFiltro={detailPath} />
+        <CampaignMetricsPanel m={cifras} rubro={rubroDe(backHref)} baseFiltro={detailPath} />
       </div>
 
       {!campaign.archived_at && (
@@ -268,10 +286,10 @@ export async function CampaignDetailView({
       )}
 
       <div id="destinatarios" className="mb-3 flex scroll-mt-24 flex-wrap gap-2">
-        {FILTERS.map((f) => (
+        {FILTROS_DESTINATARIOS.map((f) => (
           <Link prefetch={false}
             key={f.key}
-            href={f.key === "todos" ? detailPath : `${detailPath}?estado=${f.key}`}
+            href={conFiltro(f.key)}
             aria-current={filter.key === f.key ? "page" : undefined}
             className={clsx(
               "inline-flex min-h-[44px] items-center rounded-full border px-3 py-1 text-xs font-medium",
@@ -282,6 +300,12 @@ export async function CampaignDetailView({
           </Link>
         ))}
       </div>
+
+      {filter.key === "fallidos" && frenados.tope > 0 && (
+        <p className="mb-3 text-sm text-[var(--e-texto-2)]">
+          No incluye {cantidad(frenados.tope, "destinatario")} que frenó el tope del panel: están en «Frenados por tope».
+        </p>
+      )}
 
       <div className="overflow-x-auto rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)]">
         <table role="table" className="cc-destinatarios w-full text-sm">
@@ -295,46 +319,45 @@ export async function CampaignDetailView({
             </tr>
           </thead>
           <tbody role="rowgroup" className="divide-y divide-[var(--e-borde)]">
-            {(recipients ?? []).map((r: any) => (
-              <tr role="row" key={r.id}>
-                <td role="cell" className="px-4 py-3">{r.contacts?.full_name || "—"}</td>
-                <td role="cell" className="px-4 py-3 text-[var(--e-texto-2)]">{r.contacts?.phone}</td>
-                <td role="cell" className="px-4 py-3">
-                  {STATUS_LABEL[r.status] ?? r.status}
-                  {r.status === "fallo" && r.error ? (
-                    <span className="block text-xs text-[var(--e-error)]">
-                      <strong className="font-semibold">{lineaError(r.error)}.</strong> {explicarError(r.error).porque}
+            {(recipients ?? []).map((r: any) => {
+              const lectura = leerDestinatario(r);
+              return (
+                <tr role="row" key={r.id}>
+                  <td role="cell" className="px-4 py-3">{r.contacts?.full_name || "—"}</td>
+                  <td role="cell" className="px-4 py-3 text-[var(--e-texto-2)]">{r.contacts?.phone}</td>
+                  <td role="cell" className="px-4 py-3">
+                    {lectura.rotulo}
+                    {lectura.detalle ? (
+                      <span className={clsx("block text-xs [overflow-wrap:anywhere]", lectura.falla ? "text-[var(--e-error)]" : "text-[var(--e-texto-2)]")}>
+                        {lectura.titulo ? <strong className="font-semibold">{lectura.titulo} </strong> : null}
+                        {lectura.detalle}
+                      </span>
+                    ) : null}
+                    {r.status === "revisar" ? (
+                      <>
+                        <span className="block text-xs text-[var(--e-texto-2)]">{String(r.review_reason ?? r.error ?? "").slice(0, 240)}</span>
+                        {!campaign.archived_at && <RecipientReview campaignId={campaign.id} recipientId={r.id} uncertain={!!r.send_uncertain} />}
+                      </>
+                    ) : null}
+                  </td>
+                  <td role="cell" className="px-4 py-3 tabular-nums text-[var(--e-texto-2)]"><span className="cc-destinatarios__etiqueta" aria-hidden="true">Enviado: </span>{r.sent_at ? new Date(r.sent_at).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23" }) : "—"}</td>
+                  <td role="cell" className="px-4 py-3">
+                    <span className="flex flex-wrap gap-2">
+                      {r.contact_id && (
+                        <Link prefetch={false} href={conVolver(`/ficha/${r.contact_id}`, conFiltro(filter.key))} className="pm-boton pm-boton--secundario">
+                          Ficha
+                        </Link>
+                      )}
+                      {r.contact_id && chatDe.get(r.contact_id) && (
+                        <Link prefetch={false} href={enlaceChat(chatDe.get(r.contact_id)!)} className="cc-destinatarios__chat tactil inline-flex items-center underline text-[var(--e-oro-texto)]">
+                          Chat
+                        </Link>
+                      )}
                     </span>
-                  ) : null}
-                  {r.status === "pendiente" && r.error ? (
-                    <span className="block text-xs text-[var(--e-texto-2)]">
-                      {explicarError(r.error).codigo !== null ? <><strong className="font-semibold">{lineaError(r.error)}.</strong> {explicarError(r.error).queHacer}</> : <>No se pudo enviar todavía y queda en la cola para reintentar solo. Si sigue pendiente, revisá la línea y la plantilla de la campaña.</>}
-                    </span>
-                  ) : null}
-                  {r.status === "revisar" ? (
-                    <>
-                      <span className="block text-xs text-[var(--e-texto-2)]">{String(r.review_reason ?? r.error ?? "").slice(0, 240)}</span>
-                      {!campaign.archived_at && <RecipientReview campaignId={campaign.id} recipientId={r.id} uncertain={!!r.send_uncertain} />}
-                    </>
-                  ) : null}
-                </td>
-                <td role="cell" className="px-4 py-3 tabular-nums text-[var(--e-texto-2)]"><span className="cc-destinatarios__etiqueta" aria-hidden="true">Enviado: </span>{r.sent_at ? new Date(r.sent_at).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23" }) : "—"}</td>
-                <td role="cell" className="px-4 py-3">
-                  <span className="flex flex-wrap gap-2">
-                    {r.contact_id && (
-                      <Link prefetch={false} href={`/ficha/${r.contact_id}?volver=${encodeURIComponent(detailPath)}`} className="pm-boton pm-boton--secundario">
-                        Ficha
-                      </Link>
-                    )}
-                    {r.contact_id && chatDe.get(r.contact_id) && (
-                      <Link prefetch={false} href={enlaceChat(chatDe.get(r.contact_id)!)} className="cc-destinatarios__chat tactil inline-flex items-center underline text-[var(--e-oro-texto)]">
-                        Chat
-                      </Link>
-                    )}
-                  </span>
-                </td>
-              </tr>
-            ))}
+                  </td>
+                </tr>
+              );
+            })}
             {(recipients ?? []).length === 0 && (
               <tr role="row">
                 <td role="cell" colSpan={5} className="px-4 py-8 text-center text-[var(--e-texto-2)]">
@@ -346,7 +369,7 @@ export async function CampaignDetailView({
         </table>
         <Pager
           basePath={detailPath}
-          params={{ estado: filter.key === "todos" ? undefined : filter.key }}
+          params={{ estado: filter.key === "todos" ? undefined : filter.key, volver: volver ?? undefined }}
           page={page}
           pageSize={PAGE_SIZE}
           total={count ?? 0}

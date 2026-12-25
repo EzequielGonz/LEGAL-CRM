@@ -13,6 +13,7 @@ import { JvConfirmar } from "@/components/jarvis/jv-confirmar";
 import { CharlasAnteriores, type CharlaResumen } from "@/components/asistente/charlas-anteriores";
 import { ResultadosJarvis } from "@/components/asistente/resultados-jarvis";
 import { MAX_ADJUNTOS_BINARIOS, bytesDeBase64, excedeTopeBinarios } from "@/lib/jarvis/adjuntos";
+import { MAX_MENSAJE_JARVIS, avisoTextoLargo } from "@/lib/jarvis/largo";
 import type { BorradorVista } from "@/components/jarvis/jv-borrador";
 import type { TarjetaJarvis } from "@/lib/jarvis/tablero";
 import { InterruptorClaude } from "@/components/ia/interruptor-claude";
@@ -412,10 +413,13 @@ export function ChatAsistenteGeneral({
 
   const leyendo = planillas.some((p) => p.estado === "leyendo" || p.estado === "subiendo");
 
+  const avisoLargo = avisoTextoLargo(texto, MAX_MENSAJE_JARVIS);
+
   async function enviar(contenido: string) {
     {
       const limpio = contenido.trim();
       if ((!limpio && adjuntos.length === 0) || pensando || leyendo) return;
+      if (avisoTextoLargo(limpio, MAX_MENSAJE_JARVIS)) return;
       const enviados = adjuntos;
       const historial: Mensaje[] = [...mensajes, { rol: "usuario", texto: limpio || "Mirá lo que te adjunto." }];
       setAdjuntos([]);
@@ -694,6 +698,11 @@ export function ChatAsistenteGeneral({
                   {aviso}
                 </p>
               )}
+              {avisoLargo && (
+                <p id={`${ids}-largo`} role="status" className="mb-2 text-sm text-red-700">
+                  {avisoLargo}
+                </p>
+              )}
               {avisoGuardado && (
                 <p role="status" className="mb-2 text-xs text-slate-600">
                   {avisoGuardado}
@@ -734,9 +743,11 @@ export function ChatAsistenteGeneral({
                     }
                   }}
                   placeholder={placeholder}
+                  aria-invalid={!!avisoLargo}
+                  aria-describedby={avisoLargo ? `${ids}-largo` : undefined}
                   className={jv ? "jv-texto" : "sin-anillo max-h-40 min-h-[2.75rem] flex-1 resize-none border-0 bg-transparent p-1 text-sm text-slate-900 shadow-none focus:ring-0"}
                 />
-                <button type="submit" disabled={pensando || leyendo || (!texto.trim() && adjuntos.length === 0)} className={jv ? "jv-boton jv-boton-redondo jv-boton-acento" : "btn-gold-sm tactil"} aria-label={leyendo ? "Esperá a que terminen de subir las planillas" : "Enviar"}>
+                <button type="submit" disabled={pensando || leyendo || !!avisoLargo || (!texto.trim() && adjuntos.length === 0)} className={jv ? "jv-boton jv-boton-redondo jv-boton-acento" : "btn-gold-sm tactil"} aria-label={leyendo ? "Esperá a que terminen de subir las planillas" : "Enviar"}>
                   <Icono nombre="enviar" className="h-4 w-4" />
                 </button>
               </div>

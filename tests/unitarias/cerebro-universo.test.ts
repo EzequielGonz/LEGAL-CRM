@@ -78,6 +78,7 @@ test("tablas vacías: cero real y estado vacío explicado", () => {
   const campanas = u.cuerpos.find((c) => c.id === "campanas")!;
   assert.equal(campanas.cifra, 0);
   assert.match(campanas.detalle, /Ninguna acción/);
+  assert.equal(u.cuerpos.find((c) => c.id === "bitacora")!.cifra, 0);
   // Sin fila del interruptor para el rubro, no se inventa el estado.
   assert.equal(u.planetas.find((p) => p.id === "juridico")!.encendida, null);
 });
@@ -176,7 +177,16 @@ test("el estado de las manos es independiente del registro del arnés", () => {
   assert.equal(cuerpos.get("redes")?.cifra, 0);
   assert.equal(cuerpos.get("bot")?.cifra, 1);
   assert.match(cuerpos.get("bot")!.detalle, /VITA · v4/);
-  assert.match(cuerpos.get("bot")!.detalle, /Kocos Marketing · sin dato/);
+  assert.match(cuerpos.get("bot")!.detalle, /Kocos Marketing · sin versión/);
+});
+
+test("bot: sin versiones asignadas es cero; si no se pudo leer, sin dato", () => {
+  const bot = (filas: { rubro: string; version: number }[] | null) =>
+    armarUniverso(vacio({ manos: { campanas: null, plantillas: null, redes: null, bot: filas } })).cuerpos.find((c) => c.id === "bot")!;
+  assert.equal(bot([]).cifra, 0);
+  assert.match(bot([]).detalle, /VITA · sin versión/);
+  assert.equal(bot(null).cifra, null);
+  assert.match(bot(null).detalle, /VITA · sin dato/);
 });
 
 test("el Arnés muestra los últimos frenos aunque estén fuera de la ventana de actividad", () => {

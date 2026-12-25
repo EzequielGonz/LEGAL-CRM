@@ -19,7 +19,7 @@ Archivados acá, con sus importaciones apuntando a esta carpeta para que sigan c
 | `centro-cerebro.tsx` | Anillo 3D de pantallas | Lo reemplaza el universo |
 | `escena-cerebro.tsx` | Esfera de puntos (lienzo 2D) | Lo reemplaza el núcleo 3D |
 | `bento-cerebro.tsx` | Carteles y círculos del anillo | Solo los usaba el anillo |
-| `centro.css` | Estilos del anillo (`.cz-centro`) | Solo los usaba el anillo |
+| `centro.css` | Estilos del anillo (`.cz-centro`) y de la barra de mando | El anillo ya no se usa; lo que sigue vivo (barra, avisos, enlaces) está en `src/app/cerebro/funcional.css` |
 
 Para volver atrás: mover los archivos a `src/components/cerebro/` (y `centro.css` a `src/app/cerebro/`),
 importar `VistaAnimada` en `cerebro-vista.tsx` y la hoja en `src/app/cerebro/page.tsx`.

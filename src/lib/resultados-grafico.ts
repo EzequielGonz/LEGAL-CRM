@@ -62,6 +62,15 @@ export function areaSuave(p: Punto[], base: number): string {
   return `${trazoSuave(p)} L${p[p.length - 1].x},${base} L${p[0].x},${base} Z`;
 }
 
+/**
+ * La cifra de «Respondieron» en la leyenda (24/12). La serie cuenta personas por día y repite a quien escribió varios
+ * días, así que no se suma: va el total de personas del período, y si los días suman más se aclara. Pura.
+ */
+export function leyendaRespondieron(serie: DiaSerie[], personas: number | null): { personas: number | null; aclaracion: string | null } {
+  const suma = serie.reduce((a, d) => a + d.respondieron, 0);
+  return { personas, aclaracion: personas !== null && suma > personas ? "Quien escribió más de un día figura en cada uno de esos días." : null };
+}
+
 const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 
 /** Etiqueta corta del día: «lun 9» en una semana, «9» en un mes. Pura. */

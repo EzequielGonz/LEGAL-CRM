@@ -10,7 +10,7 @@ import "@/components/ayuda/ayuda.css";
 /** Pantallas públicas: ahí no hay búsqueda ni tutorial (no hay sesión). */
 const SIN_AYUDA = ["/login", "/landing", "/recuperar"];
 /** Pantallas generales sin el menú del perfil: llevan un botón flotante de ayuda. */
-const GENERALES = ["/cerebro", "/oficina", "/asistente", "/bandeja", "/perfiles"];
+const GENERALES = ["/cerebro", "/oficina", "/asistente", "/perfiles"];
 
 /**
  * Ayuda global (B1): la búsqueda Ctrl+K y el modo tutorial, montados una sola vez en el layout raíz.

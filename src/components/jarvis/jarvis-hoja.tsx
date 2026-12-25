@@ -21,6 +21,7 @@ import { BotonesNeumorficos } from "@/components/jarvis/jv-neumorfico";
 import type { DatosParte } from "@/components/jarvis/jarvis";
 import { cuerpoAdjuntos, prepararAdjunto, type AdjuntoListo } from "@/components/jarvis/jv-adjuntos";
 import { ACEPTA_ADJUNTOS } from "@/lib/jarvis/adjuntos";
+import { MAX_MENSAJE_JARVIS, avisoTextoLargo } from "@/lib/jarvis/largo";
 import { AYUDA_ALCANCE, ETIQUETA_ALCANCE, claveCharla } from "@/lib/jarvis/alcance";
 import { JvBorrador } from "@/components/jarvis/jv-borrador";
 import { InterruptorClaude } from "@/components/ia/interruptor-claude";
@@ -49,6 +50,11 @@ interface PropsHoja {
   alCerrar: () => void;
   alLeerParte: () => void;
   alCambiarPendiente: (p: Propuesta) => void;
+}
+
+/** Lo que viaja a Jarvis. La charla guardada lleva solo los nombres de los adjuntos, nunca su contenido. */
+function mensajeCompleto(escrito: string, adjuntos: AdjuntoListo[]): string {
+  return [escrito.trim() || "Mirá lo que te adjunto.", adjuntos.length > 0 ? `(Adjuntos: ${adjuntos.map((a) => a.nombre).join(", ")})` : ""].filter(Boolean).join("\n");
 }
 
 /** Web Speech API (sin servicios pagos): solo si el navegador la trae. */
@@ -191,12 +197,10 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
 
   const enviar = useCallback(
     async (contenido: string) => {
-      const escrito = contenido.trim();
-      const conAdjuntos = adjuntos.length > 0;
-      if ((!escrito && !conAdjuntos) || pensando || leyendo) return;
+      if ((!contenido.trim() && adjuntos.length === 0) || pensando || leyendo) return;
+      const limpio = mensajeCompleto(contenido, adjuntos);
+      if (avisoTextoLargo(limpio, MAX_MENSAJE_JARVIS)) return;
       callar();
-      // La charla guardada lleva solo los nombres de los adjuntos, nunca su contenido.
-      const limpio = [escrito || "Mirá lo que te adjunto.", conAdjuntos ? `(Adjuntos: ${adjuntos.map((a) => a.nombre).join(", ")})` : ""].filter(Boolean).join("\n");
       const historial: MensajeJarvis[] = [...mensajes, { rol: "usuario", texto: limpio }];
       const envio = cuerpoAdjuntos(adjuntos);
       setMensajes(historial);
@@ -315,6 +319,7 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
     }
   }
 
+  const avisoLargo = avisoTextoLargo(mensajeCompleto(texto, adjuntos), MAX_MENSAJE_JARVIS);
   const hayParaDecidir = (parte?.decisiones.length ?? 0) > 0 || pendientes.length > 0;
 
   return (
@@ -476,6 +481,11 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
                   )}
                 </div>
               )}
+              {avisoLargo && (
+                <p id="jarvis-largo" role="status" className="jv-nota-chica jv-adjunto-aviso">
+                  {avisoLargo}
+                </p>
+              )}
               <InterruptorClaude ambito="jarvis" compacto className="jv-claude" />
               <InterruptorBarato compacto className="jv-claude" />
               <form
@@ -501,6 +511,8 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
                     }
                   }}
                   placeholder={escuchando ? "Te escucho…" : alcance === "todos" ? "Preguntá lo que quieras de los cuatro perfiles" : "Preguntá lo que quieras o pedile algo"}
+                  aria-invalid={!!avisoLargo}
+                  aria-describedby={avisoLargo ? "jarvis-largo" : undefined}
                   className="jv-texto2"
                 />
                 <OndaVoz activa={escuchando} />
@@ -525,7 +537,7 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
                     </svg>
                   </button>
                 )}
-                <button type="submit" className="jv-redondo jv-redondo-enviar" disabled={pensando || leyendo || (!texto.trim() && adjuntos.length === 0)} aria-label="Enviar">
+                <button type="submit" className="jv-redondo jv-redondo-enviar" disabled={pensando || leyendo || !!avisoLargo || (!texto.trim() && adjuntos.length === 0)} aria-label="Enviar">
                   <Icono nombre="enviar" className="h-4 w-4" />
                 </button>
               </form>

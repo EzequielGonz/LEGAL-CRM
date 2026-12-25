@@ -12,6 +12,7 @@ import { Pastilla } from "@/components/premium/pastilla";
 import { esperaHace } from "@/lib/premium/espera";
 import { enlaceEsperan } from "@/lib/cifras";
 import { esSlugPerfil } from "@/lib/marca";
+import { TRATAMIENTO_ATENCION } from "@/lib/captacion/reglas";
 import "@/app/chats-campanas.css";
 
 export interface ConversationListItem {
@@ -46,6 +47,28 @@ const ATTENTION_LABEL: Record<string, string> = {
   requiere_humano: "Requiere atención humana",
   humano_en_curso: "Atención humana en curso",
 };
+
+/** Por qué espera a una persona (24/12), en una sola línea. No repite lo que ya dice la marca «Pide persona». */
+export function MotivoDeEspera({ estado, motivo }: { estado: string | null; motivo: string | null }) {
+  if (!motivo || !estado || !ATTENTION_LABEL[estado]) return null;
+  if (estado === "requiere_humano" && motivo === TRATAMIENTO_ATENCION.pide_persona.label) return null;
+  return (
+    <span title={`Motivo: ${motivo}`} className="mt-1 block truncate text-xs text-[var(--e-texto-2)]">{motivo}</span>
+  );
+}
+
+/** La búsqueda mira solo la vista puesta: con una búsqueda activa se ofrece ampliarla a todos los chats (24/12). */
+export function BuscarEnTodas({ busqueda, atencion, onBuscar }: { busqueda: string | null; atencion: string; onBuscar: () => void }) {
+  if (!busqueda?.trim() || atencion === "todas") return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm text-[var(--e-texto-2)]">
+      <span>Buscás solo en esta vista.</span>
+      <button type="button" onClick={onBuscar} className="pm-boton cc-chico">
+        Buscar en todas
+      </button>
+    </div>
+  );
+}
 
 /**
  * Lista del Inbox con filtros, búsqueda, total y páginas del lado del
@@ -182,6 +205,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
             className="min-h-11 w-full rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie-2)] px-3 py-2 text-base text-[var(--e-texto)] placeholder:text-[var(--e-texto-3)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"
           />
         </form>
+        <BuscarEnTodas busqueda={searchParams.get("q")} atencion={atencion} onBuscar={() => setFilter("atencion", "todas")} />
         {/* Simple: los conjuntos de todos los días (19/12: suma «Piden hablar con alguien»). Los filtros detallados, en Avanzado (se siguen aplicando).
             11/12: en una sola fila que se desliza de costado (antes ocupaban tres renglones), con «Más filtros» al final. */}
         <div role="group" aria-label="Vistas rápidas" className="cc-filtros-fila">
@@ -329,6 +353,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
                 {!item.ai_enabled && !item.attention_state ? <Pastilla estado="atencion">La atiende una persona</Pastilla> : null}
                 {item.detained ? <Pastilla estado="error">{item.detained === "detenido" ? "Detenido" : "Retenido"}</Pastilla> : null}
               </span>
+              <MotivoDeEspera estado={item.attention_state} motivo={item.attention_reason} />
             </span>
           </Link>
         ))}
@@ -344,7 +369,8 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
           <div className="p-6 text-sm text-[var(--e-texto-2)]">
             <p className="text-base font-semibold text-[var(--e-texto)]">No hay conversaciones con estos filtros</p>
             <p className="mt-1">{atencion !== "todas" ? "Probá con «Todas» o sacá algún filtro para ver más chats." : "Sacá algún filtro o cambiá la búsqueda para ver más chats."}</p>
-            {atencion !== "todas" ? (
+            {/* Con una búsqueda puesta, el mismo paso ya está arriba como «Buscar en todas». */}
+            {atencion !== "todas" && !searchParams.get("q") ? (
               <button type="button" onClick={() => setFilter("atencion", "todas")} className="pm-boton cc-chico mt-3">
                 Ver todas
               </button>

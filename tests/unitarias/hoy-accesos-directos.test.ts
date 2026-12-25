@@ -59,6 +59,15 @@ test("PC-11: el destino guardado es solo una ruta interna y no vuelve a Perfiles
   assert.equal(destinoSeguro("/salud"), "/salud");
   assert.equal(destinoSeguro("/hoy?grupo=x"), "/hoy?grupo=x");
   for (const malo of ["//evil.com", "https://evil.com", "/perfiles", "/perfiles?next=/x", "/login", "/a\\b", "", null]) assert.equal(destinoSeguro(malo as any), null, String(malo));
+  // 24/12: el destino se revisa ya resuelto; y lo que sale de destinoConPerfil sigue siendo una ruta del panel.
+  for (const malo of ["/.//otro.test", "/%2e//otro.test", "/a/..//otro.test", "/hoy//x", "/x/../login", "/./perfiles", "/a\tb", "/a\nb"]) {
+    assert.equal(destinoSeguro(malo), null, JSON.stringify(malo));
+  }
+  for (const bueno of ["/salud", "/hoy?grupo=x", "/panel/marketing/campanas?ver=1#lista", "/contactos?q=//texto"]) {
+    const d = destinoSeguro(bueno);
+    assert.equal(d, bueno);
+    assert.equal(new URL(destinoConPerfil(d!, "marketing"), "https://panel.test").origin, "https://panel.test");
+  }
   assert.equal(destinoConPerfil("/hoy?grupo=x&perfil=juridico", "marketing"), "/hoy?grupo=x&perfil=marketing");
   assert.equal(destinoConPerfil("/salud", "agencia_0km"), "/salud?perfil=agencia_0km");
 });

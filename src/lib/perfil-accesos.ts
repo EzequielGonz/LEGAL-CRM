@@ -14,16 +14,16 @@ export type ClaveAvisoTarjeta = "sin_derivar" | "esperan";
 /** Lista donde se resuelve cada cifra de «Esta semana». */
 export function hrefDeCifra(slug: SlugPerfil, clave: ClaveCifraSemana): string {
   switch (clave) {
+    // 24/12: estas tres cifras son de la semana, así que abren la lista de la semana (antes, la de toda la historia).
     case "escribieron":
-      return `/conversaciones?perfil=${slug}`;
+      return `/resultados?perfil=${slug}&ver=respondieron&periodo=semana`;
     case "captados":
-      return listaCaptados(slug);
-    // 20/12 (revisión): /contactos no lee `grupo` (abría «Esperan a una persona»). Las citas están en la
-    // Agenda del perfil y los derivados, en la etapa «Derivados» de Contactos.
+      return `/resultados?perfil=${slug}&ver=captados&periodo=semana`;
+    // 20/12 (revisión): las citas están en la Agenda del perfil.
     case "citas":
       return enlaceDePerfil(slug, "agenda");
     case "derivados":
-      return `/contactos?perfil=${slug}&etapa=derivado`;
+      return `/resultados?perfil=${slug}&ver=derivados&periodo=semana`;
   }
 }
 

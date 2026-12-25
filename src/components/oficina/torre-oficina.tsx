@@ -21,7 +21,8 @@ import { cargarConReintento, clasificarGPU, elegirModoInicial, type CalidadEscen
 import { respuestaDelEdificio } from "@/lib/oficina/chat-edificio";
 import { pisoDeArea, type GastoEmpresa } from "@/lib/oficina/edificio-datos";
 import { cajonInforme, entregasParaOk } from "@/lib/oficina/panel";
-import { SUGERENCIAS, enlaceJarvis, iniciales, type Pregunta } from "@/lib/oficina/recorrido";
+import { avisoTextoLargo } from "@/lib/jarvis/largo";
+import { MAX_PEDIDO_AGENTE, SUGERENCIAS, enlaceJarvis, iniciales, type Pregunta } from "@/lib/oficina/recorrido";
 import { colasDeTareas, type Area, type TareaOficina } from "@/lib/oficina/reglas";
 import {
   COLOR_ESTADO_AGENTE,
@@ -224,6 +225,7 @@ function PanelAgente({
   const entrega = useMemo(() => (agente ? ultimaEntrega(agente, tareas, motor) : null), [agente, tareas, motor]);
   const mensajes = charla[idAgente] ?? [];
   const nombre = agente ? nombreCompleto(agente) : "";
+  const avisoLargo = avisoTextoLargo(texto, MAX_PEDIDO_AGENTE);
 
   const preguntar = (p: Pregunta, t: string) => {
     if (!agente) return;
@@ -233,7 +235,7 @@ function PanelAgente({
 
   const mandar = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!agente?.area || enviando) return;
+    if (!agente?.area || enviando || avisoLargo) return;
     if (!texto.trim()) return setResultado({ ok: false, texto: "Escribí el pedido antes de mandarlo." });
     setEnviando(true);
     setResultado(null);
@@ -316,7 +318,8 @@ function PanelAgente({
                   id={`${titulo}-pedido`}
                   rows={3}
                   value={texto}
-                  maxLength={2000}
+                  aria-invalid={!!avisoLargo}
+                  aria-describedby={avisoLargo ? `${titulo}-largo` : undefined}
                   onChange={(e) => setTexto(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void mandar(e);
@@ -324,13 +327,20 @@ function PanelAgente({
                   placeholder={`Ej.: ${agente.rubro ? "Revisá las últimas charlas del bot y marcá las respuestas flojas." : "Armame un borrador para la semana que viene."}`}
                 />
                 <p className="tr-meta">Va a la mesa de entrada de su sector. Antes de salir, lo vota el comité de auditoría.</p>
+                {avisoLargo && (
+                  <p id={`${titulo}-largo`} className="tr-err" role="status">
+                    {avisoLargo}
+                  </p>
+                )}
                 <div className="tr-fila">
-                  <button type="submit" className="tr-btn" disabled={enviando} aria-busy={enviando}>
+                  <button type="submit" className="tr-btn" disabled={enviando || !!avisoLargo} aria-busy={enviando}>
                     {enviando ? "Mandando…" : "Mandar pedido"}
                   </button>
-                  <a className="tr-btn tr-btn-sec" href={enlaceJarvis(agente.area, nombre, texto)}>
-                    Abrir en Jarvis
-                  </a>
+                  {!avisoLargo && (
+                    <a className="tr-btn tr-btn-sec" href={enlaceJarvis(agente.area, nombre, texto)}>
+                      Abrir en Jarvis
+                    </a>
+                  )}
                 </div>
                 {resultado && (
                   <p className={resultado.ok ? "tr-ok" : "tr-err"} role={resultado.ok ? "status" : "alert"}>

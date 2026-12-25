@@ -150,8 +150,8 @@ export function BandejaClaude({
               {resumen.en_espera === 1 ? "Una tarea está en espera" : `${resumen.en_espera} tareas están en espera`}
             </p>
             <p className="mt-0.5">
-              Claude no pudo terminarlas (por ejemplo, se agotó el uso del plan o falta una decisión tuya). Leé el motivo en cada una; la próxima vez que
-              arranque la Oficina las retoma.
+              No se pudo terminar (por ejemplo, se agotó el uso del plan o falta una decisión tuya). El motivo está en cada tarea; Claude sigue cuando arranque
+              la Oficina.
             </p>
           </div>
         </div>

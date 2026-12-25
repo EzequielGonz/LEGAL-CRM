@@ -35,7 +35,7 @@ import { tarjetasDeResultados, type TarjetaJarvis } from "@/lib/jarvis/tablero";
 import { leerQuienesEsperan } from "@/lib/cifras/servidor";
 import { cifrasDeEspera } from "@/lib/cifras";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
-import { conLimite, historialLiviano, motivoDePausaLegible, JarvisSinTiempoError, PLAZOS_JARVIS, planDeHerramientas, plazoParaHerramienta, plazoParaLlamada, SALIDA_HERRAMIENTA_VENCIDA, salidaLiviana, type ParcialesJarvis } from "@/lib/jarvis/sin-ia";
+import { conLimite, historialLiviano, motivoDePausaLegible, JarvisSinTiempoError, PLAZOS_JARVIS, planDeHerramientas, plazoParaHerramienta, plazoParaLlamada, SALIDA_HERRAMIENTA_VENCIDA, salidaLiviana, textoSinRespuesta, type ParcialesJarvis } from "@/lib/jarvis/sin-ia";
 import { bucleConHerramientasClaude } from "@/lib/claude/bucle";
 import { contextoDelCerebro } from "@/lib/cerebro/nucleo/contexto-servidor";
 import type { MotorClaude } from "@/lib/ia/motor";
@@ -592,7 +592,7 @@ export async function conversarConAsistente(
     throw err;
   }
   await anotar(texto ? "enviado" : "sin_texto");
-  return { texto: texto || "Listo.", propuestas: ctx.propuestas, enlaces: ctx.enlaces };
+  return { texto: texto || textoSinRespuesta({ propuestas: ctx.propuestas.length, borradores: 0 }), propuestas: ctx.propuestas, enlaces: ctx.enlaces };
 }
 
 // ---------------------------------------------------------------------------
@@ -614,14 +614,14 @@ export interface RespuestaJarvis extends RespuestaAsistente {
 
 /** Error de una charla cortada que ya había dejado propuestas o borradores guardados (11/12). */
 export interface CortadoConParciales {
-  parcialesJarvis?: { propuestas: PropuestaVista[]; enlaces: { href: string; texto: string }[]; borradores: BorradorJarvis[] };
+  parcialesJarvis?: { propuestas: PropuestaVista[]; enlaces: { href: string; texto: string }[]; borradores: BorradorJarvis[]; pedidos: number };
 }
 
 /** Lo que quedó guardado antes del corte, leído del error (o null). Para la respuesta sin IA. */
 export function parcialesDelError(err: unknown): (CortadoConParciales["parcialesJarvis"] & { cuenta: ParcialesJarvis }) | null {
   const p = (err as CortadoConParciales | null)?.parcialesJarvis;
   if (!p) return null;
-  return { ...p, cuenta: { propuestas: p.propuestas.length, borradores: p.borradores.length } };
+  return { ...p, cuenta: { propuestas: p.propuestas.length, borradores: p.borradores.length, pedidos: p.pedidos } };
 }
 
 export interface OpcionesJarvis {
@@ -777,11 +777,15 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
   const usadas = new Set<string>();
   const t0 = Date.now();
   let texto = "";
+  // 24/12: el pedido de código ya queda escrito en la Bandeja. Si después se corta, el respaldo no tiene que volver a cargarlo.
+  let pedidos = 0;
   try {
     const ejecutarSegura = async (n: string, a: Record<string, unknown>) => {
       usadas.add(n);
       if (HERRAMIENTAS_VEDADAS.includes(n)) return { error: "Jarvis no tiene esa herramienta: lanzar, publicar y escribirle a una persona lo hacen los dueños." };
-      return ejecutarUna(n, a);
+      const r = await ejecutarUna(n, a);
+      if (n === "pedir_cambio_de_codigo" && r.pedido) pedidos += 1;
+      return r;
     };
     texto = opciones.claude
       ? // Con Claude no se llama a `alUso`: su gasto va a claude_gasto y `registrarGastoJarvis` no anota nada de Gemini.
@@ -803,8 +807,8 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
     // 11/12 (revisión): si se cortó (tiempo agotado, 402, caída) después de guardar propuestas o borradores, no se
     // pierden: viajan pegados al error y la respuesta sin IA los muestra y lo dice.
     const { visibles } = sinVedadas(propuestas);
-    if (err && typeof err === "object" && (visibles.length > 0 || borradores.length > 0)) {
-      const parciales: CortadoConParciales["parcialesJarvis"] = { propuestas: visibles, enlaces, borradores };
+    if (err && typeof err === "object" && (visibles.length > 0 || borradores.length > 0 || pedidos > 0)) {
+      const parciales: CortadoConParciales["parcialesJarvis"] = { propuestas: visibles, enlaces, borradores, pedidos };
       Object.assign(err, { parcialesJarvis: parciales });
     }
     throw err;
@@ -825,7 +829,7 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
     const propios = leidos.filter((l) => l.perfil === slug);
     if (propios.length) tarjetas.push(...tarjetasDeResultados(propios, slug));
   }
-  return { texto: texto || "Listo.", propuestas: visibles, enlaces, borradores, tarjetas, descartadas: vedadas.length };
+  return { texto: texto || textoSinRespuesta({ propuestas: visibles.length, borradores: borradores.length, pedidos }), propuestas: visibles, enlaces, borradores, tarjetas, descartadas: vedadas.length };
 }
 
 // ---------------------------------------------------------------------------

@@ -136,14 +136,30 @@ export const SALIDA_HERRAMIENTA_VENCIDA = { error: "tardó demasiado" } as const
 export interface ParcialesJarvis {
   propuestas: number;
   borradores: number;
+  /** Pedidos de cambio de código que ya entraron a la Bandeja: cuentan como guardados, así el respaldo no los repite (24/12). */
+  pedidos?: number;
+}
+
+function partesGuardadas(p: ParcialesJarvis): string[] {
+  const partes: string[] = [];
+  if (p.propuestas > 0) partes.push(p.propuestas === 1 ? "quedó 1 propuesta guardada" : `quedaron ${p.propuestas} propuestas guardadas`);
+  if (p.borradores > 0) partes.push(p.borradores === 1 ? "quedó 1 borrador listo" : `quedaron ${p.borradores} borradores listos`);
+  const pedidos = p.pedidos ?? 0;
+  if (pedidos > 0) partes.push(pedidos === 1 ? "quedó 1 pedido esperando tu permiso" : `quedaron ${pedidos} pedidos esperando tu permiso`);
+  return partes;
+}
+
+/** Cuando el modelo termina sin escribir nada (24/12): antes decía «Listo.» aunque no hubiera hecho nada. */
+export function textoSinRespuesta(p: ParcialesJarvis): string {
+  const partes = partesGuardadas(p);
+  if (partes.length === 0) return "No me salió una respuesta esta vez y no cambié nada. Probá preguntarlo de nuevo.";
+  return `No me salió una respuesta escrita, pero ${partes.join(" y ")}. Lo ves abajo.`;
 }
 
 /** Línea para la respuesta sin IA cuando ya quedaron cosas guardadas antes del corte. Vacía si no hay nada. */
 export function lineaParciales(p: ParcialesJarvis | null | undefined): string {
   if (!p) return "";
-  const partes: string[] = [];
-  if (p.propuestas > 0) partes.push(p.propuestas === 1 ? "quedó 1 propuesta guardada" : `quedaron ${p.propuestas} propuestas guardadas`);
-  if (p.borradores > 0) partes.push(p.borradores === 1 ? "quedó 1 borrador listo" : `quedaron ${p.borradores} borradores listos`);
+  const partes = partesGuardadas(p);
   if (partes.length === 0) return "";
   const t = `Antes del corte ${partes.join(" y ")}: las ves abajo para revisar y confirmar.`;
   return t;

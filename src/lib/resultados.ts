@@ -266,7 +266,8 @@ export async function leerResultados(d: { rubroId: string; areas: string[]; ver:
     const [envios, origen] = await Promise.all([
       s.rpc("resultados_contactados", args, { count: "exact" })
         .order("sent_at", { ascending: false, nullsFirst: false }).order("contact_id").range(de, a),
-      s.rpc("resultados_envios", args).select("campana")
+      // 24/12: se piden también las columnas del orden; sin ellas PostgREST 13 rechaza la consulta (42703).
+      s.rpc("resultados_envios", args).select("campana, sent_at, id")
         .order("sent_at", { ascending: false, nullsFirst: false }).order("id").limit(TOPE_CONTACTADOS),
     ]);
     const ESTADO: Record<string, string> = { enviado: "Enviado", entregado: "Entregado", leido: "Leído", respondio: "Respondió" };
@@ -293,7 +294,7 @@ export async function leerResultados(d: { rubroId: string; areas: string[]; ver:
   const args = { p_areas: d.areas, p_desde: desde?.toISOString() ?? null, p_hasta: hasta?.toISOString() ?? null };
   const consulta = () => s.rpc("resultados_respondieron", args, { count: "exact" })
     .order("created_at", { ascending: false }).order("conversation_id");
-  const [detalle, muestra] = await Promise.all([consulta().range(de, a), consulta().select("conversation_id").limit(600)]);
+  const [detalle, muestra] = await Promise.all([consulta().range(de, a), consulta().select("conversation_id, created_at").limit(600)]);
   const mensajes = filasRpc<UltimaRespuesta>(detalle);
   const idsOrigen = filasRpc<Pick<UltimaRespuesta, "conversation_id">>(muestra).map(m => m.conversation_id as string);
   const pagina = mensajes.map(m => m.conversation_id as string);

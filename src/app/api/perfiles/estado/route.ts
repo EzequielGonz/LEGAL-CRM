@@ -20,7 +20,9 @@ export async function GET(request: Request) {
   // 20/12 (ola 1, velocidad): se leen primero los rubros (60 s en caché) y con ellos se piden a la vez las
   // tarjetas y las cifras de la semana. Antes las cifras esperaban a que terminaran las tarjetas (dos tiempos
   // sumados en cada consulta periódica). Además usa la misma memoria que la pantalla de Perfiles (misma clave).
-  const rubros = await leerRubrosActivos();
+  // 24/12: si los rubros no se pudieron leer, error (el navegador conserva las tarjetas y avisa que no actualizó).
+  const rubros = await leerRubrosActivos().catch(() => null);
+  if (!rubros) return NextResponse.json({ error: "No se pudieron leer los perfiles. Probá de nuevo." }, { status: 503 });
   const fresco = url.searchParams.get("fresco") === "1";
   const conCifras = url.searchParams.get("cifras") === "1";
   const [perfiles, filas] = await Promise.all([

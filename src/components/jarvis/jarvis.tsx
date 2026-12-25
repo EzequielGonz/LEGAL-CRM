@@ -82,8 +82,8 @@ export function Jarvis({ slug, nombrePerfil }: { slug: SlugPerfil; nombrePerfil:
   // 19/12: borrador del centro de trabajo (/perfiles#central). Solo lo toma el Jarvis del mismo negocio;
   // queda escrito en la caja para revisarlo y nunca se envía solo.
   useEffect(() => {
-    const b = tomarBorrador("Jarvis");
-    if (b && b.perfil === slug) abrir(b.texto);
+    const b = tomarBorrador("Jarvis", slug);
+    if (b) abrir(b.texto);
   }, [abrir, slug]);
 
   useEffect(() => {

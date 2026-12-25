@@ -71,7 +71,7 @@ function FormFacebook({ perfil, inicial }: { perfil: string; inicial: PaginaFace
           ) : (
             <span>Sin foto</span>
           )}
-          <span className="absolute inset-x-0 bottom-0 bg-slate-950/60 py-0.5 text-center text-xs font-medium text-white opacity-100 transition-opacity group-focus-within:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100">Cambiar</span>
+          <span className="absolute inset-x-0 bottom-0 bg-black/60 py-0.5 text-center text-xs font-medium text-white opacity-100 transition-opacity group-focus-within:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100">Cambiar</span>
           <input
             type="file"
             accept="image/jpeg,image/png"

@@ -362,7 +362,7 @@ function cifraYDetalle(id: IdCuerpo, e: EntradaUniverso, ordenes: OrdenUniverso[
     case "mapa":
       return dato(e.nodosMapa, "pieza en el mapa", "piezas en el mapa", e.fechaMapa ? `Graphify · ${e.fechaMapa}` : "Código y documentos conectados.");
     case "bitacora":
-      return dato(e.bitacora?.length || null, "anotación reciente", "anotaciones recientes", e.bitacora?.[0] ? linea(e.bitacora[0].que_hizo, 90) : "Sin anotaciones para mostrar.");
+      return dato(e.bitacora?.length, "anotación reciente", "anotaciones recientes", e.bitacora?.[0] ? linea(e.bitacora[0].que_hizo, 90) : e.bitacora ? "Sin anotaciones para mostrar." : "No se pudo leer la bitácora.");
     case "directorio":
       return dato(e.ordenes ? ordenes.filter((o) => o.porDirectorio).length : null, "orden votada", "órdenes votadas", "Entre las últimas órdenes del Cerebro.");
     case "jarvis":
@@ -384,8 +384,8 @@ function cifraYDetalle(id: IdCuerpo, e: EntradaUniverso, ordenes: OrdenUniverso[
       if (id === "plantillas") return dato(e.manos.plantillas, "plantilla aprobada", "plantillas aprobadas", actividad);
       if (id === "redes") return dato(e.manos.redes, "publicación programada", "publicaciones programadas", actividad);
       const versiones = new Map(e.manos.bot?.filter((b) => esRubro(b.rubro) && Number.isInteger(b.version) && b.version > 0).map((b) => [b.rubro, b.version]));
-      const detalle = planetas.map((p) => `${p.nombre} · ${versiones.has(p.id) ? "v" + versiones.get(p.id) : "sin dato"}`).join(" / ");
-      return dato(versiones.size || null, "rubro con versión asignada", "rubros con versión asignada", `${detalle}. ${actividad}`);
+      const detalle = planetas.map((p) => `${p.nombre} · ${versiones.has(p.id) ? "v" + versiones.get(p.id) : e.manos?.bot ? "sin versión" : "sin dato"}`).join(" / ");
+      return dato(e.manos.bot ? versiones.size : null, "rubro con versión asignada", "rubros con versión asignada", `${detalle}. ${actividad}`);
     }
   }
 }

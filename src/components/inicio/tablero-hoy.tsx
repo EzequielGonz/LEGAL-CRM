@@ -19,7 +19,7 @@ import { getAutomationPause } from "@/lib/automation-pause";
 import { ChipEstado, Luz, Vacio, estadoDeTono } from "@/components/ui/diseno";
 import { HoyBento, type CifraSemana } from "@/components/inicio/hoy-bento";
 import { cifrasDeLaSemana } from "@/lib/hoy/periodos";
-import { filasParaDecidir, franjaDeEstado, frasesDeHoy } from "@/lib/hoy/resumen-hoy";
+import { chipDeCampanaHoy, chipDeLineaHoy, filasParaDecidir, franjaDeEstado, frasesDeHoy, loSinComprobar } from "@/lib/hoy/resumen-hoy";
 import { saludResumida } from "@/components/salud/barra-salud";
 import { resumenSalud } from "@/lib/salud";
 import { lecturaSimple } from "@/lib/salud/reglas";
@@ -69,7 +69,8 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
 
   // Una sola tanda: lo que depende de otra lectura (Meta de las líneas, cifras de la campaña, citas de los
   // captados viejos) se encadena adentro de su propia promesa, sin frenar a las demás.
-  const lineasP = Promise.resolve(s.from("profile_lines").select("label, credential_key, active").eq("rubro_id", rubroId).eq("active", true)).then((r) => ((r.data ?? []) as any[]).filter((l) => l.credential_key));
+  // 24/12: un error de lectura es null, nunca una lista vacía («Sin línea» y «Ninguna campaña» se dicen solo si se leyó).
+  const lineasP = Promise.resolve(s.from("profile_lines").select("label, credential_key, active").eq("rubro_id", rubroId).eq("active", true)).then((r) => (r.error ? null : ((r.data ?? []) as any[]).filter((l) => l.credential_key)));
   const campsP = Promise.resolve(
     s
       .from("campaigns")
@@ -79,8 +80,8 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
       .in("status", ["en_curso", "pausada"])
       .order("created_at", { ascending: false })
       .limit(5)
-  ).then((r) => (r.data ?? []) as any[]);
-  const [quienes, posibles, { data: lineasWa }, personas, lineasActivas, estados, camps, cifrasCamp, embudos, semana, saludItems, pausaGeneral, { data: agentesDelPerfil }, recordatorios, captadosViejos, hablando, dejaron] = await Promise.all([
+  ).then((r) => (r.error ? null : ((r.data ?? []) as any[])));
+  const [quienes, posibles, { data: lineasWa, error: errorWasender }, personas, lineasLeidas, estados, campsLeidas, cifrasCamp, embudos, semana, saludItems, pausaGeneral, { data: agentesDelPerfil, error: errorAgentes }, recordatorios, captadosViejos, hablando, dejaron] = await Promise.all([
     leerQuienesEsperan(rubroId, areas),
     // 11/12 (velocidad): los conteos se guardan 30 s y se comparten entre instancias; lo secundario tiene tope.
     conTope(contarIndicadorCompartido(rubroId, "posible_captacion"), TOPE_SECUNDARIO_MS, null),
@@ -90,12 +91,12 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
     conGrupo ? resumenPersonas(rubroId, areas).catch(() => sinPersonas) : Promise.resolve(sinPersonas),
     lineasP,
     // 05/12: con tope de 2,5 s (antes hasta 7 s por línea) y la memoria de dos minutos de siempre.
-    lineasP.then((l) => (l.length ? conTope(consultarEstadosLineas(l.map((x) => x.credential_key), { memoria: true }), TOPE_META_MS, {} as Record<string, any>) : ({} as Record<string, any>))),
+    lineasP.then((l) => (l?.length ? conTope(consultarEstadosLineas(l.map((x) => x.credential_key), { memoria: true }), TOPE_META_MS, {} as Record<string, any>) : ({} as Record<string, any>))),
     campsP,
     // 05/12: el cartel de la campaña cuenta solo las fallas de esa campaña.
     conTope(
       campsP.then(async (lista) => {
-        const camp = lista.find((c) => c.status === "en_curso") ?? lista[0] ?? null;
+        const camp = lista?.find((c) => c.status === "en_curso") ?? lista?.[0] ?? null;
         if (!camp) return null;
         const [metricas, fallidos] = await Promise.all([getCampaignMetrics(camp.id).catch(() => null), contarFallidos24hDeCampana(camp.id).catch(() => null)]);
         return { metricas, fallidos };
@@ -103,11 +104,11 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
       TOPE_SECUNDARIO_MS,
       null
     ),
-    conTope(campsP.then((lista) => Promise.all(lista.filter((c) => c.status === "en_curso").slice(0, 3).map((c) => getCampaignFunnelCounts(s, c.id).then((e) => ({ id: c.id as string, nombre: c.name as string, e })).catch(() => null)))), TOPE_SECUNDARIO_MS, []),
+    conTope(campsP.then((lista) => Promise.all((lista ?? []).filter((c) => c.status === "en_curso").slice(0, 3).map((c) => getCampaignFunnelCounts(s, c.id).then((e) => ({ id: c.id as string, nombre: c.name as string, e })).catch(() => null)))), TOPE_SECUNDARIO_MS, []),
     conTope(cifrasDeLaSemana(rubroId, areas, ahora), TOPE_SECUNDARIO_MS, null),
     // 22/11: la franja de estado resume lo que hoy dicen las barras de salud (cacheado un minuto).
     conTope(saludResumida().then((x) => itemsDelPerfil(x, slug)), TOPE_SECUNDARIO_MS, null),
-    getAutomationPause().catch(() => ({ aiRepliesPaused: false, outboundPaused: false }) as any),
+    getAutomationPause(),
     s.from("ai_agents").select("area, active").in("area", areas),
     conTope(recordatoriosDeHoyDelPerfil(rubroId, ahora), TOPE_SECUNDARIO_MS, null),
     // 15/11: captados que esperan el llamado hace más de 24 horas y no tienen cita.
@@ -126,21 +127,22 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
     conTope(contarIndicadorCompartido(rubroId, "dejaron_de_responder"), TOPE_SECUNDARIO_MS, null),
   ]);
 
-  const linea = lineasActivas[0];
-  const informe = linea ? (estados as any)[linea.credential_key] : null;
-  const chipLinea = !linea
-    ? { tono: "rojo", texto: "Sin línea de WhatsApp" }
-    : !informe
-    ? { tono: "gris", texto: `Línea ${linea.label} · sin comprobar` }
-    : informe.ok
-    ? { tono: informe.calidad === "baja" ? "rojo" : informe.calidad === "media" ? "amarillo" : "verde", texto: `Línea ${linea.label} · calidad ${informe.calidad ?? "sin calificar"}` }
-    : { tono: "rojo", texto: `Línea ${linea.label} · ${String(informe.etiqueta ?? "con problema").toLowerCase()}` };
+  const lineasActivas = lineasLeidas ?? [];
+  const camps = campsLeidas ?? [];
+  const lineasSinLeer = lineasLeidas === null || !!errorWasender;
+  // 24/12: sin respuesta de Meta (o con «no se pudo comprobar»), la línea no está ni bien ni mal.
+  const informeDe = (l: any) => {
+    const inf = (estados as any)[l.credential_key];
+    return inf && inf.estado !== "no_comprobado" ? inf : null;
+  };
+  const linea = lineasActivas[0] ?? null;
+  const chipLinea = chipDeLineaHoy({ leidas: !!linea || !lineasSinLeer, linea, informe: linea ? informeDe(linea) : null });
 
   const camp = camps.find((c) => c.status === "en_curso") ?? camps[0] ?? null;
   // 12/11: una campaña «en curso» por una línea de Wasender que no puede enviar no está enviando.
   const lineasWasender = (lineasWa ?? []) as { id: string; nombre: string; estado: string | null; habilitada: boolean }[];
   const lineaDeCamp = camp?.proveedor === "wasender" ? lineasWasender.find((l) => l.id === camp.wasender_line_id) ?? null : null;
-  const campFrenada = camp?.status === "en_curso" && camp?.proveedor === "wasender" && (!lineaDeCamp || lineaDeCamp.estado !== "connected" || !lineaDeCamp.habilitada);
+  const campFrenada = !errorWasender && camp?.status === "en_curso" && camp?.proveedor === "wasender" && (!lineaDeCamp || lineaDeCamp.estado !== "connected" || !lineaDeCamp.habilitada);
   const estadoCamp = camp
     ? estadoDeCampana({
         status: camp.status,
@@ -153,19 +155,29 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
         fallidos24h: cifrasCamp?.fallidos ?? 0,
       })
     : null;
-  const chipCampana = !camp || !estadoCamp ? { tono: "gris", texto: "Ninguna campaña activa", href: baseCampanas } : { tono: estadoCamp.tono, texto: estadoCamp.texto, href: `${baseCampanas}/${camp.id}` };
+  // Pausada o frenada se sabe sin las cifras; «enviando» o «con fallas», no.
+  const campComprobada =
+    campsLeidas !== null &&
+    (camp?.status !== "en_curso" || campFrenada || (!!cifrasCamp?.metricas && cifrasCamp.fallidos !== null && !(camp.proveedor === "wasender" && errorWasender)));
+  const chipCampana = {
+    ...chipDeCampanaHoy({ leidas: campsLeidas !== null, nombre: camp?.name ?? null, estado: estadoCamp, comprobada: campComprobada }),
+    href: camp ? `${baseCampanas}/${camp.id}` : baseCampanas,
+  };
 
   // 22/11: por qué está parado el perfil (pausa, líneas, calidad, campañas pausadas, agente), con palabras y no con nombres internos.
+  // 24/12: lo que no se pudo leer no cuenta como motivo (la pausa figura activa cuando falla su lectura).
+  const pausaLeida = !pausaGeneral.readError;
+  const sinLineas = lineasActivas.length === 0 && lineasWasender.length === 0;
   const motivosParo = motivosDeParo({
-    pausaGeneral: { ia: !!pausaGeneral.aiRepliesPaused, envios: !!pausaGeneral.outboundPaused },
+    pausaGeneral: { ia: pausaLeida && pausaGeneral.aiRepliesPaused, envios: pausaLeida && pausaGeneral.outboundPaused },
     lineasMeta: lineasActivas.map((l) => {
-      const inf = (estados as any)[l.credential_key];
+      const inf = informeDe(l);
       return { nombre: l.label, estado: inf?.estado ?? null, ok: inf ? !!inf.ok : true, etiqueta: inf?.etiqueta ?? null, calidad: inf?.calidad ?? null };
     }),
     lineasWasender: lineasWasender.map((l) => ({ nombre: l.nombre, estado: l.estado, habilitada: l.habilitada })),
     campanas: camps.map((c) => ({ id: c.id, nombre: c.name, status: c.status, pauseReason: c.pause_reason })),
-    agenteActivo: ((agentesDelPerfil ?? []) as any[]).some((a) => a.active),
-  });
+    agenteActivo: !!errorAgentes || ((agentesDelPerfil ?? []) as any[]).some((a) => a.active),
+  }).filter((m) => !(m.destino === "linea" && sinLineas && lineasSinLeer));
 
   const baseWasender = `/wasender?perfil=${slug}`;
   // 12/12: cada chip de estado lleva a donde se arregla (antes la línea y los motivos de paro no hacían nada).
@@ -196,63 +208,9 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
   ];
   const bot = datosBot.filter((d) => d.n !== null && d.n !== undefined && (d.n > 0 || d.de != null));
 
-  const detalle = (
+  // 24/12: a la vista, debajo de «Para decidir» (antes quedaba cerrado dentro de «Ver más»).
+  const grupos = (
     <div className="tablero-hoy space-y-4">
-      <h2 id="hoy-tablero" className="sr-only">
-        Detalle de hoy
-      </h2>
-      <ul className="d-revelar flex flex-wrap gap-2" aria-label="Estado de la línea y la campaña">
-        <Chip tono={chipLinea.tono} texto={chipLinea.texto} href={hrefLineas} />
-        {/* 22/11: la luz late solo mientras la campaña está enviando de verdad. */}
-        <Chip tono={chipCampana.tono} texto={chipCampana.texto} href={chipCampana.href} late={camp?.status === "en_curso" && !campFrenada} />
-        {chipsWasender.map((c) => (
-          <Chip key={c.texto} tono={c.tono} texto={c.texto} href={c.href} />
-        ))}
-      </ul>
-      {motivosParo.length > 0 ? (
-        <ul className="flex flex-col gap-2" aria-label="Por qué este perfil no está enviando o contestando">
-          {motivosParo.map((m) => (
-            <Chip key={m.texto} tono={m.tono} texto={m.texto} href={hrefParo(m)} />
-          ))}
-        </ul>
-      ) : null}
-
-      {/* 05/12: las colas «Atención humana» y «Captados para derivar» se archivaron (src/archivo/inicio/colas-hoy-2211.tsx):
-          repetían las filas de «Para decidir», que ahora abren su lista o la resuelven en el lugar. */}
-
-      {/* Descartes: se reconocen y no se mezclan con el trabajo. */}
-      {descartes.length > 0 && (
-        <div className="d-tarjeta flex-row flex-wrap items-center justify-between gap-3">
-          <p className="min-w-0 text-sm text-[var(--e-texto-2)]">
-            <span className="font-semibold text-[var(--e-texto)]">
-              {descartes.length} {descartes.length === 1 ? "respondió" : "respondieron"} que no {descartes.length === 1 ? "sigue" : "siguen"}
-            </span>{" "}
-            ({resumenDescartes}). No {descartes.length === 1 ? "cuenta" : "cuentan"} entre los que esperan respuesta.
-          </p>
-          <CerrarDescartes perfil={slug} cantidad={descartes.length} />
-          {/* 20/12: antes de cerrar se puede ver quiénes son (cada nombre abre su chat). */}
-          <details className="w-full text-sm text-[var(--e-texto-2)]">
-            <summary className="tactil inline-flex cursor-pointer items-center rounded-lg underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
-              Ver quiénes
-            </summary>
-            <ul className="mt-2 space-y-1">
-              {descartes.map((d, i) => (
-                <li key={`${d.conversationId ?? d.contactId ?? i}`}>
-                  {d.conversationId ? (
-                    <Link prefetch={false} href={conVolver(enlaceConversacion(slug, d.conversationId), aqui)} className="tactil inline-flex items-center underline underline-offset-2">
-                      {d.nombre ?? "Sin nombre"}
-                    </Link>
-                  ) : (
-                    d.nombre ?? "Sin nombre"
-                  )}{" "}
-                  · {d.descarte.etiqueta.toLowerCase()}
-                </li>
-              ))}
-            </ul>
-          </details>
-        </div>
-      )}
-
       {/* 21/12 (ola 3): «Hoy» aceptaba ?grupo= pero ninguna pantalla armaba ese enlace. Cada grupo tiene ahora su
           «Ver solo este grupo»; el enlace lleva el perfil, así que solo se ven personas de este rubro. */}
       <nav aria-labelledby="hoy-grupos-t" className="d-tarjeta">
@@ -331,6 +289,65 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
           )}
         </section>
       )}
+    </div>
+  );
+
+  const detalle = (
+    <div className="tablero-hoy space-y-4">
+      <h2 id="hoy-tablero" className="sr-only">
+        Detalle de hoy
+      </h2>
+      <ul className="d-revelar flex flex-wrap gap-2" aria-label="Estado de la línea y la campaña">
+        <Chip tono={chipLinea.tono} texto={chipLinea.texto} href={hrefLineas} />
+        {/* 22/11: la luz late solo mientras la campaña está enviando de verdad. */}
+        <Chip tono={chipCampana.tono} texto={chipCampana.texto} href={chipCampana.href} late={camp?.status === "en_curso" && campComprobada && !campFrenada} />
+        {chipsWasender.map((c) => (
+          <Chip key={c.texto} tono={c.tono} texto={c.texto} href={c.href} />
+        ))}
+      </ul>
+      {motivosParo.length > 0 ? (
+        <ul className="flex flex-col gap-2" aria-label="Por qué este perfil no está enviando o contestando">
+          {motivosParo.map((m) => (
+            <Chip key={m.texto} tono={m.tono} texto={m.texto} href={hrefParo(m)} />
+          ))}
+        </ul>
+      ) : null}
+
+      {/* 05/12: las colas «Atención humana» y «Captados para derivar» se archivaron (src/archivo/inicio/colas-hoy-2211.tsx):
+          repetían las filas de «Para decidir», que ahora abren su lista o la resuelven en el lugar. */}
+
+      {/* Descartes: se reconocen y no se mezclan con el trabajo. */}
+      {descartes.length > 0 && (
+        <div className="d-tarjeta flex-row flex-wrap items-center justify-between gap-3">
+          <p className="min-w-0 text-sm text-[var(--e-texto-2)]">
+            <span className="font-semibold text-[var(--e-texto)]">
+              {descartes.length} {descartes.length === 1 ? "respondió" : "respondieron"} que no {descartes.length === 1 ? "sigue" : "siguen"}
+            </span>{" "}
+            ({resumenDescartes}). No {descartes.length === 1 ? "cuenta" : "cuentan"} entre los que esperan respuesta.
+          </p>
+          <CerrarDescartes perfil={slug} cantidad={descartes.length} />
+          {/* 20/12: antes de cerrar se puede ver quiénes son (cada nombre abre su chat). */}
+          <details className="w-full text-sm text-[var(--e-texto-2)]">
+            <summary className="tactil inline-flex cursor-pointer items-center rounded-lg underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
+              Ver quiénes
+            </summary>
+            <ul className="mt-2 space-y-1">
+              {descartes.map((d, i) => (
+                <li key={`${d.conversationId ?? d.contactId ?? i}`}>
+                  {d.conversationId ? (
+                    <Link prefetch={false} href={conVolver(enlaceConversacion(slug, d.conversationId), aqui)} className="tactil inline-flex items-center underline underline-offset-2">
+                      {d.nombre ?? "Sin nombre"}
+                    </Link>
+                  ) : (
+                    d.nombre ?? "Sin nombre"
+                  )}{" "}
+                  · {d.descarte.etiqueta.toLowerCase()}
+                </li>
+              ))}
+            </ul>
+          </details>
+        </div>
+      )}
 
       {bot.length > 0 && (
         <div className="d-tarjeta">
@@ -377,28 +394,9 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
       }))
     : null;
   const sinLeer = [quienes.lista === null, quienes.captadosSinDerivar === null, posibles === null].filter(Boolean).length;
-  const conteos = { esperan: espera.esperanRespuesta, porDerivar, esperanDeMas: captadosViejos, posibles: posibles ?? 0, pidenPersona: espera.pidieronPersona, recordatorios: recordatoriosHoy?.length ?? 0, sinLeer };
+  const conteos = { esperan: espera.esperanRespuesta, porDerivar, esperanDeMas: captadosViejos, posibles: posibles ?? 0, pidenPersona: espera.pidieronPersona, recordatorios: recordatoriosHoy?.length ?? null, sinLeer };
   const salud = saludItems ? resumenSalud(saludItems) : null;
   const primero = saludItems && salud && salud.rojo > 0 ? lecturaSimple(saludItems.filter((i) => i.estado === "rojo")[0]).que : saludItems && salud && salud.amarillo > 0 ? lecturaSimple(saludItems.filter((i) => i.estado === "amarillo")[0]).que : null;
-  const franja = franjaDeEstado({
-    rojos: salud?.rojo ?? 0,
-    amarillos: salud?.amarillo ?? 0,
-    primero,
-    hrefSalud: `/salud?perfil=${encodeURIComponent(slug)}`,
-    lineas: [{ tono: chipLinea.tono as any, texto: chipLinea.texto, href: hrefLineas }, ...chipsWasender.map((c) => ({ tono: c.tono as any, texto: c.texto, href: c.href }))],
-    // 4/12 · auditoría: los motivos de paro iban dentro de «líneas» y la franja decía «3 líneas con problema» con una sola línea.
-    paros: motivosParo.map((m) => ({ tono: m.tono as any, texto: m.texto, href: hrefParo(m) })),
-    cifrasSinLeer: sinLeer,
-  });
-  const decidir = filasParaDecidir({
-    ...conteos,
-    hrefResponder: enlaceEsperan(slug, aqui),
-    sinRespuesta: quienes.lista?.filter((p) => p.sinRespuesta).length ?? 0,
-    hrefDerivar: enlaceIndicador(slug, "captado_sin_derivar", aqui),
-    hrefPosibles: enlaceIndicador(slug, "posible_captacion", aqui),
-    campana: camp ? { texto: chipCampana.texto, href: chipCampana.href ?? baseCampanas, tono: chipCampana.tono as any } : null,
-    sinLinea: lineasActivas.length === 0 && !lineasWasender.some((l) => l.estado === "connected" && l.habilitada) ? { href: hrefLineas } : null,
-  });
   const resultados = (ver: string) => `/resultados?perfil=${slug}&ver=${ver}&periodo=semana`;
   const cifrasSemana: CifraSemana[] = [
     { clave: "contactados", nombre: "Contactados", valor: semana?.contactados ?? null, href: resultados("contactados") },
@@ -407,6 +405,26 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
     { clave: "captados", nombre: "Captados", valor: semana?.captados ?? null, href: resultados("captados") },
     { clave: "derivados", nombre: "Derivados", valor: semana?.derivados ?? null, href: resultados("derivados") },
   ];
+  const franja = franjaDeEstado({
+    rojos: salud?.rojo ?? 0,
+    amarillos: salud?.amarillo ?? 0,
+    primero,
+    hrefSalud: `/salud?perfil=${encodeURIComponent(slug)}`,
+    lineas: [{ tono: chipLinea.tono as any, texto: chipLinea.texto, href: hrefLineas }, ...chipsWasender.map((c) => ({ tono: c.tono as any, texto: c.texto, href: c.href }))],
+    // 4/12 · auditoría: los motivos de paro iban dentro de «líneas» y la franja decía «3 líneas con problema» con una sola línea.
+    paros: motivosParo.map((m) => ({ tono: m.tono as any, texto: m.texto, href: hrefParo(m) })),
+    cifrasSinLeer: sinLeer + cifrasSemana.filter((c) => c.valor === null).length,
+    sinComprobar: loSinComprobar({ salud: salud !== null, lineas: !lineasSinLeer && lineasActivas.every((l) => informeDe(l)), campanas: campComprobada, bot: !errorAgentes, pausa: pausaLeida }),
+  });
+  const decidir = filasParaDecidir({
+    ...conteos,
+    hrefResponder: enlaceEsperan(slug, aqui),
+    sinRespuesta: quienes.lista?.filter((p) => p.sinRespuesta).length ?? 0,
+    hrefDerivar: enlaceIndicador(slug, "captado_sin_derivar", aqui),
+    hrefPosibles: enlaceIndicador(slug, "posible_captacion", aqui),
+    campana: camp ? { texto: chipCampana.texto, href: chipCampana.href ?? baseCampanas, tono: chipCampana.tono as any } : null,
+    sinLinea: !lineasSinLeer && lineasActivas.length === 0 && !lineasWasender.some((l) => l.estado === "connected" && l.habilitada) ? { href: hrefLineas } : null,
+  });
   return (
     <HoyBento
       d={{
@@ -421,9 +439,10 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
         recordatoriosSinMigracion,
         semana: cifrasSemana,
         franja,
+        grupos,
         detalle,
-        verMasAbierto: verTodo || !!elegido,
-        cifrasSinLeer: sinLeer,
+        verMasAbierto: verTodo,
+        cifrasSinLeer: sinLeer + (campComprobada ? 0 : 1),
       }}
     />
   );

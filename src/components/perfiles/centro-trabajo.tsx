@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Boton } from "@/components/premium/boton";
 import { MAX_CONSULTA_CENTRAL, VISTAS_CENTRAL, hashDeVista, pedidoCentral, vistaDeHash, type LecturaCentral, type VistaCentral } from "@/lib/cerebro/central";
-import { DESTINOS_BORRADOR, direccionDeBorrador, prepararBorrador, type DestinoBorrador } from "@/lib/cerebro/traspaso";
+import { DESTINOS_BORRADOR, MAX_BORRADOR, direccionDeBorrador, prepararBorrador, type DestinoBorrador } from "@/lib/cerebro/traspaso";
+import { avisoTextoLargo } from "@/lib/jarvis/largo";
 import { SLUGS_PERFIL, esSlugPerfil, marcaDe, type SlugPerfil } from "@/lib/marca";
 import "./centro-trabajo.css";
 
@@ -112,7 +113,9 @@ export function CentroTrabajo({ children, nombres }: { children: ReactNode; nomb
   function buscar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const t = texto.trim();
-    if (!t) return;
+    const largo = avisoTextoLargo(t, MAX_CONSULTA_CENTRAL);
+    setAvisoBorrador(largo);
+    if (!t || largo) return;
     setConsulta(t);
     setIntento((n) => n + 1);
   }
@@ -120,7 +123,10 @@ export function CentroTrabajo({ children, nombres }: { children: ReactNode; nomb
   // Solo prepara el borrador y abre la pantalla: allá queda escrito para revisarlo. Nada se envía solo.
   function delegar(destino: DestinoBorrador, tarea: string) {
     if (!perfil || !tarea.trim()) return;
-    if (!prepararBorrador(destino, { texto: pedidoCentral(nombre(perfil), tarea), perfil })) {
+    const pedido = pedidoCentral(nombre(perfil), tarea);
+    const largo = avisoTextoLargo(pedido, MAX_BORRADOR);
+    if (largo) return setAvisoBorrador(largo);
+    if (!prepararBorrador(destino, { texto: pedido, perfil })) {
       setAvisoBorrador("No se pudo preparar el borrador. Quitá datos personales y claves, o revisá que el navegador permita guardar en esta pestaña.");
       return;
     }
@@ -193,7 +199,6 @@ export function CentroTrabajo({ children, nombres }: { children: ReactNode; nomb
                 ref={caja}
                 type="search"
                 value={texto}
-                maxLength={MAX_CONSULTA_CENTRAL}
                 placeholder="Ej.: ¿Cómo se registra una captación?"
                 onChange={(e) => {
                   setTexto(e.target.value);

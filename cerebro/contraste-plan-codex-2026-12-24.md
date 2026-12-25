@@ -163,3 +163,13 @@ Solo lectura. El plan está en `cerebro/plan-codex-2026-12-23.md`; el detalle de
 - Jarvis, Oficina, Laboratorio, Agenda, Redes, Ajustes y Presupuestos no tuvieron revisión visual propia. Las páginas 28 y 29 del plan quedaron sin informe.
 - El doble envío entre campañas y pasarse del tope se dedujeron leyendo; no se reprodujeron.
 - De los 14 lotes se comprobó que existen todos los archivos citados (salvo los marcados como nuevos) y que no se repiten entre lotes. No todas las líneas citadas se releyeron: las de Cerebro, Oficina, Jarvis, Navegación, Campañas y Ficha vienen de los informes ya revisados.
+
+## Barrido de OpenCode (modelos gratis, 24/12)
+
+37 de 633 tareas antes de agotar el cupo gratis; 18 marcas, auditadas por Claude contra el código:
+
+- **Reales, chicas, para la etapa 2 (tocan pantallas de bots):** una lectura fallida se ve como vacía en `src/app/api/agentes/asignaciones/route.ts:30` y `ajuste/route.ts:22`, y como «base» o «apagado» en `resumen/route.ts:29-31`.
+- **Falsa:** la pestaña activa de `prospectos/page.tsx:162`; `panel-base.css` ya corrige `bg-slate-900` en modo oscuro.
+- **Sin confirmar:** 9 recortes de texto en rutas de API. Donde se miró, la pantalla ya limita la caja al mismo largo, así que no se llega al recorte.
+- **Menores:** 3 fallas que no dejan registro (`resumen/route.ts:24` y `:27`, `_comun.ts:56`).
+

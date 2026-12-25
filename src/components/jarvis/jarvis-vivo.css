@@ -151,7 +151,7 @@
 .jv-ctrl-cerrar { padding: 0 0.7rem; }
 @media (max-width: 639px) {
   .jv-ctrl-texto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .jv-ctrl { padding: 0; }
+  .jv-ctrl:has(.jv-ctrl-texto) { padding: 0; }
   .jv-kbd { display: none; }
   .jv-modo-nombre { font-size: 1.25rem; }
 }
@@ -255,15 +255,16 @@
 
 .jv-g-cols { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.15rem; align-items: end; height: 5.2rem; margin-top: auto; }
 .jv-g-col { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; height: 100%; justify-content: flex-end; }
-.jv-g-col-barra { width: 100%; max-width: 1.1rem; border-radius: 0.4rem 0.4rem 0.2rem 0.2rem; background: var(--jv-tinta); transform-origin: bottom; }
+.jv-g-col-barra { width: 100%; max-width: 1.1rem; border-radius: 0.4rem 0.4rem 0.2rem 0.2rem; background: var(--e-oro); transform-origin: bottom; }
 @media (prefers-reduced-motion: no-preference) { .jv-g-col-barra { transform: scaleY(0); animation: jv-crece-y var(--mv-escena) var(--jv-ease) forwards; } }
 @keyframes jv-crece-y { to { transform: scaleY(1); } }
 .jv-g-col-dia { font-size: 0.75rem; font-weight: 600; }
 
 .jv-g-aro { position: relative; display: grid; place-items: center; flex: none; }
 .jv-g-aro svg { position: absolute; inset: 0; filter: drop-shadow(0 3px 5px rgb(0 0 0 / 0.18)); }
-.jv-g-aro-pista { stroke: rgb(0 0 0 / 0.14); }
-.jv-g-aro-arco { stroke: var(--jv-tinta); transition: stroke-dashoffset var(--mv-escena) var(--jv-ease); }
+/* 24/12: gráficos con los tokens del panel; la tinta de fondo los dejaba invisibles sobre la baldosa oscura. */
+.jv-g-aro-pista { stroke: var(--e-borde); }
+.jv-g-aro-arco { stroke: var(--e-oro); transition: stroke-dashoffset var(--mv-escena) var(--jv-ease); }
 @media (prefers-reduced-motion: reduce) { .jv-g-aro-arco { transition: none; } }
 .jv-g-aro-centro { position: relative; font-size: 1.35rem; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 
@@ -272,8 +273,8 @@
 .jv-g-comp-et { font-size: 0.75rem; font-weight: 600; }
 .jv-g-comp-barras { display: flex; flex-direction: column; gap: 0.2rem; }
 .jv-g-comp-b { display: block; height: 0.55rem; border-radius: 9999px; transform-origin: left; }
-.jv-g-comp-act { background: var(--jv-tinta); }
-.jv-g-comp-ant { background: rgb(20 16 31 / 0.28); }
+.jv-g-comp-act { background: var(--e-oro); }
+.jv-g-comp-ant { background: var(--e-control); }
 @media (prefers-reduced-motion: no-preference) { .jv-g-comp-b, .jv-g-barras-b, .jv-g-barras-b2 { transform: scaleX(0); animation: jv-crece-x var(--mv-escena) var(--jv-ease) forwards; } }
 @keyframes jv-crece-x { to { transform: scaleX(1); } }
 .jv-g-comp-n { font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -284,9 +285,9 @@
 .jv-g-barras-et { grid-area: et; font-size: 0.75rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jv-g-barras-n { grid-area: n; font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .jv-g-barras-n small { font-weight: 600; }
-.jv-g-barras-carril { grid-area: carril; position: relative; height: 0.5rem; border-radius: 9999px; background: rgb(0 0 0 / 0.12); overflow: hidden; }
+.jv-g-barras-carril { grid-area: carril; position: relative; height: 0.5rem; border-radius: 9999px; background: var(--e-borde); overflow: hidden; }
 .jv-g-barras-b, .jv-g-barras-b2 { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 9999px; transform-origin: left; }
-.jv-g-barras-b { background: var(--jv-tinta); }
+.jv-g-barras-b { background: var(--e-oro); }
 .jv-g-barras-b2 { background: color-mix(in srgb, var(--e-error) 50%, var(--e-fondo)); }
 
 /* ---------------------------------------------------------------- charla */

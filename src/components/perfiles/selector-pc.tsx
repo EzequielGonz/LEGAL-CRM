@@ -103,7 +103,7 @@ export function SelectorPerfilesPC({
                     <LogoPerfil slug={slug} src={m.logo} alt="" tamano="lg" className="perfil-pc-placa" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span title={m.nombre} className="perfil-banda__marca block break-words group-hover/banda:underline">{m.nombre}</span>
+                    <span title={m.nombre} className="perfil-banda__marca block break-words">{m.nombre}</span>
                     <span title={p.name} className="perfil-banda__bajada block break-words">{p.name}</span>
                   </span>
                   <Icono nombre="flecha" className="h-5 w-5 shrink-0 perfil-banda__flecha" />
@@ -113,7 +113,7 @@ export function SelectorPerfilesPC({
                 {/* Marca */}
                 <div className="flex items-start gap-4">
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       {p.accion.sin_derivar > 0 && (
                         <Link href={hrefDeAviso(slug, "sin_derivar")} className={ENLACE_CHIP}>
                           <Chip tono="urgente">{p.accion.sin_derivar === 1 ? "1 captado sin derivar" : `${p.accion.sin_derivar} captados sin derivar`}</Chip>
@@ -128,7 +128,7 @@ export function SelectorPerfilesPC({
                       ) : null}
                       {(p.recibidos24h ?? 0) > 0 && <Chip tono="info">{p.recibidos24h === 1 ? "1 persona escribió" : `${cantidad(p.recibidos24h, "persona")} escribieron`} en 24 h</Chip>}
                       {p.campana && <Chip tono={p.campana.estado === "en_curso" ? "ok" : "info"}>Campaña {ESTADO_CAMPANA[p.campana.estado] ?? p.campana.estado}</Chip>}
-                      {(p.programadas ?? 0) > 0 && <Chip tono="info">{p.programadas} publicaciones programadas</Chip>}
+                      {(p.programadas ?? 0) > 0 && <Chip tono="info">{p.programadas === 1 ? "1 publicación programada" : `${p.programadas} publicaciones programadas`}</Chip>}
                       {pendientes === 0 && !(p.recibidos24h ?? 0) && <Chip tono="ok">Todo al día</Chip>}
                     </div>
                   </div>
@@ -220,7 +220,7 @@ export function SelectorPerfilesPC({
                   <div>
                     <p className="d-kicker">
                       Captados{" "}
-                      <Link href={listaCaptados(slug)} className="inline-flex min-h-11 items-center font-normal normal-case tracking-normal text-[var(--e-texto-2)] underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
+                      <Link href={listaCaptados(slug)} className="-my-3 inline-flex min-h-11 items-center font-normal normal-case tracking-normal text-[var(--e-texto-2)] underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
                         ({n(p.agendados)} en total)
                         <span className="sr-only"> de {m.nombre}: ver la lista</span>
                       </Link>

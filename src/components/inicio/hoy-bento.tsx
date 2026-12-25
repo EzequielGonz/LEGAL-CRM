@@ -41,10 +41,12 @@ export interface DatosHoyBento {
   recordatoriosSinMigracion?: boolean;
   semana: CifraSemana[];
   franja: Franja;
+  /** «Ver solo un grupo» y la lista elegida (24/12): a la vista, debajo de «Para decidir». */
+  grupos: ReactNode;
   /** Lo que no entra en la pantalla principal: líneas y campaña, descartes, lo que hace el bot. */
   detalle: ReactNode;
   verMasAbierto?: boolean;
-  /** Cifras que no se pudieron leer (06/12): con alguna, «Para decidir» no dice «Todo al día». */
+  /** Lecturas de «Para decidir» que fallaron (06/12): con alguna, no dice «Nada para decidir». */
   cifrasSinLeer?: number;
 }
 
@@ -63,6 +65,10 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
   const visibles = d.decidir.slice(0, FILAS_VISIBLES);
   const resto = d.decidir.slice(FILAS_VISIBLES);
   const hayRecordatorios = (d.recordatorios?.length ?? 0) > 0;
+  const sinRecordatorios = d.recordatorios === null && !d.recordatoriosSinMigracion;
+  const sinFilas = d.decidir.length === 0 && !hayRecordatorios;
+  // 11/12 (revisión de Dirección): si solo fallaron los recordatorios, el resto sí se comprobó.
+  const sinComprobar = sinFilas && (d.cifrasSinLeer ?? 0) > 0;
   const franja = (
     <section className="hy-franja" data-estado={d.franja.estado} role={d.franja.estado === "mal" ? "alert" : "status"} aria-label="Estado del sistema">
       <span className="hy-franja__luz" aria-hidden="true" />
@@ -106,17 +112,18 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
             <p className="hy-vacio" role="status">
               Los recordatorios no se pueden mostrar ahora. Avisá al equipo técnico; lo que ya cargaste no se perdió.
             </p>
-          ) : d.recordatorios === null ? (
-            // 21/12 (ola 3): un error con aviso y salida (guía §6), no una línea suelta.
-            <AvisoError texto="No se pudieron leer los recordatorios de hoy." que="los recordatorios de hoy" />
           ) : null}
-          {d.decidir.length === 0 && !hayRecordatorios ? (
-            /* 11/12 (revisión de Dirección): «faltan cifras» solo si faltan cifras; si solo fallaron los
-               recordatorios, ya lo dice el aviso de arriba y el resto sí se comprobó.
-               21/12 (ola 3): el vacío dice qué se comprobó y adónde seguir; el error trae «Reintentar». */
-            (d.cifrasSinLeer ?? 0) > 0 ? (
-              <AvisoError texto="No pude comprobar si hay algo para decidir: faltan cifras." que="las cifras de hoy" />
-            ) : (
+          {/* 21/12 (ola 3): un error con aviso y salida (guía §6), no una línea suelta.
+              24/12: uno solo, que nombra todo lo que faltó leer. */}
+          {sinRecordatorios || sinComprobar ? (
+            <AvisoError
+              texto={[sinRecordatorios ? "No se pudieron leer los recordatorios de hoy." : "", sinComprobar ? "No pude comprobar si hay algo para decidir." : ""].filter(Boolean).join(" ")}
+              que={sinComprobar ? "los datos de hoy" : "los recordatorios de hoy"}
+            />
+          ) : null}
+          {sinFilas ? (
+            // 21/12 (ola 3): el vacío dice qué se comprobó y adónde seguir.
+            sinComprobar ? null : (
               <div className="hy-vacio flex items-start gap-3 text-sm">
                 <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[var(--e-superficie-2)] text-[var(--e-ok)] [box-shadow:inset_0_0_0_1px_var(--e-borde)]" aria-hidden="true">
                   <Icono nombre="check" className="h-4 w-4" />
@@ -141,6 +148,8 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
           )}
         </Tarjeta>
       </section>
+
+      {d.grupos}
 
       <section aria-labelledby="hoy-semana-t" className="hy-semana-fila">
         <h2 id="hoy-semana-t" className="hy-semana-fila__titulo">
@@ -188,7 +197,7 @@ function AvisoError({ texto, que }: { texto: string; que: string }) {
       <span className="shrink-0 text-[var(--e-error)]" aria-hidden="true">
         <Icono nombre="alerta" className="h-4 w-4" />
       </span>
-      <p className="m-0 min-w-0 flex-1 basis-48 break-words">{texto} Lo demás de la pantalla sí se leyó.</p>
+      <p className="m-0 min-w-0 flex-1 basis-48 break-words">{texto}</p>
       <ReintentarHoy que={que} />
     </div>
   );

@@ -32,6 +32,7 @@ export function FormularioLitRoom({ ingreso, campo }: { ingreso: IngresoPin; cam
         />
         <p id="lit-room-ayuda" className="sr-only">Ingresá 6 u 8 números y presioná Enter.</p>
         <p id="lit-room-error" role="alert" className="sr-only">{error}</p>
+        <p role="status" className="sr-only">{cargando ? "Ingresando…" : ""}</p>
         <div className={estilos.acciones} role="group" aria-label="Controles del PIN">
           {DIGITOS.map((digito) => (
             <button
@@ -65,7 +66,7 @@ export function FormularioLitRoom({ ingreso, campo }: { ingreso: IngresoPin; cam
             0
           </button>
           <button type="submit" className={estilos.ingresar} disabled={cargando}>
-            {cargando ? "Ingresando…" : "Ingresar"}
+            Ingresar
           </button>
         </div>
       </form>

@@ -8,22 +8,26 @@ import {
   MOTIVOS_NO_AVANCE,
   RESULTADO_POSTERIOR_LABEL,
   RESULTADOS_POSTERIORES,
+  FUENTES_RESULTADO,
   type ResultadoPosterior,
 } from "@/lib/captacion/reglas";
+import { FUENTE_RESULTADO_LABEL, type ResultadoGuardado } from "@/lib/captacion/lista-reglas";
+import { instanteDesdeCampo } from "@/lib/agenda-vista";
 
 /**
  * Resultado posterior a la derivación (parche 2.0, 10.2): otra dimensión,
  * con fecha, fuente y nota. No cambia la captación ni la derivación y no
  * inicia ninguna secuencia automática. Solo muestra «Guardado» cuando el
  * servidor lo confirma; si falla, el error queda visible.
+ * 24/12: abre con lo guardado (cada guardado pisa todos los campos) y la nota queda puesta después de guardar.
  */
-export function ResultadoPosteriorForm({ opportunityId, actual }: { opportunityId: string; actual: ResultadoPosterior | null }) {
+export function ResultadoPosteriorForm({ opportunityId, guardado }: { opportunityId: string; guardado: ResultadoGuardado }) {
   const router = useRouter();
-  const [resultado, setResultado] = useState<ResultadoPosterior>(actual ?? "contacto_previsto");
-  const [fuente, setFuente] = useState("profesional");
-  const [motivo, setMotivo] = useState<string>("no_se_pudo_contactar");
-  const [nota, setNota] = useState("");
-  const [previsto, setPrevisto] = useState("");
+  const [resultado, setResultado] = useState<ResultadoPosterior>(guardado.resultado);
+  const [fuente, setFuente] = useState<string>(guardado.fuente);
+  const [motivo, setMotivo] = useState<string>(guardado.motivo);
+  const [nota, setNota] = useState(guardado.nota);
+  const [previsto, setPrevisto] = useState(guardado.previsto);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const pideMotivo = resultado === "no_avanzo" || resultado === "necesita_nueva_gestion";
@@ -42,14 +46,13 @@ export function ResultadoPosteriorForm({ opportunityId, actual }: { opportunityI
           fuente,
           motivo: pideMotivo ? motivo : undefined,
           nota,
-          contacto_previsto: resultado === "contacto_previsto" && previsto ? new Date(previsto).toISOString() : undefined,
+          contacto_previsto: resultado === "contacto_previsto" ? instanteDesdeCampo(previsto) ?? undefined : undefined,
         }),
       });
       const data = await res.json().catch(() => ({}));
       const aviso = avisoResultadoPosterior(res, data?.error);
       setMsg(aviso);
       if (!aviso.ok) return;
-      setNota("");
       router.refresh();
     } catch {
       setMsg(avisoResultadoPosterior(null));
@@ -77,9 +80,11 @@ export function ResultadoPosteriorForm({ opportunityId, actual }: { opportunityI
         <label className="block">
           <span className="text-sm font-medium text-[var(--e-texto-2)]">Fuente</span>
           <select value={fuente} onChange={(e) => setFuente(e.target.value)} className="tactil mt-1 w-full rounded-lg border border-[var(--e-control)] px-2">
-            <option value="profesional">El profesional</option>
-            <option value="operador">Operador</option>
-            <option value="prospecto">La persona</option>
+            {FUENTES_RESULTADO.map((f) => (
+              <option key={f} value={f}>
+                {FUENTE_RESULTADO_LABEL[f]}
+              </option>
+            ))}
           </select>
         </label>
         {pideMotivo && (

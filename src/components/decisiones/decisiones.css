@@ -108,7 +108,8 @@
   text-underline-offset: 2px;
 }
 
-.dd-botones { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* 24/12: de a dos solo si entran; en la columna angosta se apilan y el texto no se parte en tres renglones. */
+.dd-botones { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: 8px; }
 .dd-boton {
   display: inline-flex;
   min-height: 44px;

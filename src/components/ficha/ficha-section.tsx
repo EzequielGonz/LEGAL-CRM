@@ -19,6 +19,7 @@ import { atencionVisible } from "@/lib/definiciones/estado-chat";
 import { fuenteDe, origenEnPalabras } from "@/lib/resultados";
 import { cuandoCorto, enlaceConversacion } from "@/lib/cartera";
 import { responsablesDeCaptacion } from "@/lib/captacion/lista";
+import { detalleDelHistorial, resultadoGuardado } from "@/lib/captacion/lista-reglas";
 import { responsableDeCierre } from "@/lib/inbox/atencion";
 import { AyudaChat } from "@/components/inbox/ayuda-chat";
 import { esSlugPerfil } from "@/lib/marca";
@@ -93,7 +94,7 @@ export async function FichaSection({
     opp
       ? supabase
           .from("opportunity_events")
-          .select("id, at, actor, dimension, from_value, to_value, reason")
+          .select("id, at, actor, dimension, from_value, to_value, reason, detail")
           .eq("opportunity_id", opp.id)
           .order("at", { ascending: false })
           .limit(compact ? 8 : 30)
@@ -288,7 +289,7 @@ export async function FichaSection({
         </div>
       )}
       {opp && opp.derivation_state === "derivado" && !compact && (
-        <ResultadoPosteriorForm opportunityId={opp.id} actual={resultadoPost} />
+        <ResultadoPosteriorForm key={opp.id} opportunityId={opp.id} guardado={resultadoGuardado(opp as Record<string, unknown>)} />
       )}
 
       {opp && esFuente(fuente) && (
@@ -392,7 +393,7 @@ export async function FichaSection({
                   </span>{" "}
                   · <span className="font-medium">{DIMENSION[e.dimension] ?? String(e.dimension).replaceAll("_", " ")}</span>
                   {e.to_value ? `: ${String(e.to_value).replaceAll("_", " ")}` : ""} <span className="text-[var(--e-texto-2)]">· {ACTOR_LABEL[e.actor] ?? e.actor}</span>
-                  {e.reason ? <span className="block text-sm text-[var(--e-texto-2)] [overflow-wrap:anywhere]">{e.reason}</span> : null}
+                  <span className="block text-sm text-[var(--e-texto-2)] [overflow-wrap:anywhere]">{detalleDelHistorial(e)}</span>
                 </li>
               ))}
             </ol>

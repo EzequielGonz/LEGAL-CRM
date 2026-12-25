@@ -258,6 +258,7 @@ export function ReabrirConPlantilla({
                 {armado && armado.faltan.length ? (
                   <p className="rp-texto-2">Falta completar {armado.faltan.join(", ")}.</p>
                 ) : null}
+                <p className="rp-texto-2">Al enviar, el chat queda con vos y el asistente espera.</p>
               </>
             ) : null}
 

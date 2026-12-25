@@ -6,6 +6,7 @@ import type { SlugPerfil } from "@/lib/marca";
 import type { ClaveLista, ItemLista } from "@/lib/resumen/lista-reglas";
 import { PedirAJarvis } from "@/components/resumen/pedir-a-jarvis";
 import { PropuestaEnLugar } from "@/components/resumen/propuesta-en-lugar";
+import "./en-lugar.css";
 
 type Estado = { fase: "cargando" } | { fase: "error"; mensaje: string } | { fase: "lista"; items: ItemLista[]; total: number | null };
 

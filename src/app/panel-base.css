@@ -978,7 +978,7 @@ main#contenido table,
   transition: border-color var(--mv-rapido) ease, box-shadow var(--mv-rapido) ease, background-color var(--mv-rapido) ease;
 }
 [data-tema] :is(input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="tel"], input[type="number"], input[type="url"], input[type="password"], input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"], select):not([class*="py-0"]):not([class*="h-"]) {
-  min-height: 2.5rem;
+  min-height: 2.75rem;
 }
 [data-tema] :is(input, select, textarea):hover:not(:disabled):not(:focus) {
   border-color: rgb(var(--c-slate-900) / 0.3);
@@ -2581,10 +2581,12 @@ html[data-modo="oscuro"] .barra-inferior { background: rgb(18 20 26 / 0.88); bor
     min-height: 2.75rem;
   }
   /* Enlaces y botones de texto (sin fondo ni borde): crecer en alto no se nota. */
-  :is(main#contenido, [data-asistente], [role="dialog"], #menu-perfil) :is(button, a[href], summary, [role="tab"], [role="radio"]):not(.tactil):not([class*="bg-"]):not([class*="border"]):not([class*="h-"]):not(.pestana):not(.menu-item) {
+  :is(main#contenido, [data-asistente], [role="dialog"], #menu-perfil) :is(button, a[href], summary, [role="tab"], [role="radio"]):not(.tactil):not([class*="bg-"]):not([class*="border"]):not([class*="h-"]):not(.pestana):not(.menu-item):not(.qs__boton) {
     min-height: 2.75rem;
   }
-  :is(main#contenido, [data-asistente], [role="dialog"], #menu-perfil) :is(li, td, div) > a[href]:not(.tactil):not([class*="bg-"]):not([class*="border"]):not([class*="h-"]):not([class~="block"]):not([class*="flex"]):not([class*="grid"]):not(.hy-cifra):not(.pestana):not(.menu-item) {
+  /* 24/12: con :where no pesa nada: un enlace que ya trae su forma (tarjeta, anillo, celda) la conserva. Antes la pisaba
+     y en el celular los anillos de Contactos y las celdas de Chats quedaban corridos. */
+  :where(:is(main#contenido, [data-asistente], [role="dialog"], #menu-perfil) :is(li, td, div) > a[href]:not(.tactil):not([class*="bg-"]):not([class*="border"]):not([class*="h-"]):not([class~="block"]):not([class*="flex"]):not([class*="grid"]):not(.hy-cifra):not(.pestana):not(.menu-item)) {
     display: inline-flex;
     align-items: center;
   }
@@ -5214,17 +5216,11 @@ html .pin-campo:focus { transform: translateY(-1px); box-shadow: 0 0 0 3px rgb(v
 .vv-celda .vv-barras__riel { height: 58px; }
 .rs-total-vivo { display: grid; gap: 12px; margin-bottom: 28px; }
 
-/* Títulos de las demás pantallas: entran con desenfoque y una raya de acento que se dibuja debajo. */
+/* Títulos de las demás pantallas: entran con desenfoque. 24/12: sin raya debajo, en ninguna pantalla. */
 html .lienzo-contenido h1:not(.sr-only):not(.vv-cartel__titulo) { position: relative; padding-bottom: 6px; }
-html .lienzo-contenido h1:not(.sr-only):not(.vv-cartel__titulo)::after { position: absolute; left: 0; bottom: 0; width: 56px; height: 3px; border-radius: 3px;
-  background: linear-gradient(90deg, rgb(var(--c-gold-400)), var(--vv-rosa));
-  transform-origin: left;
-}
 html .lienzo-contenido .vv-cartel h1.vv-cartel__titulo { padding-bottom: 2px; }
-@keyframes vv-raya { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @media (prefers-reduced-motion: no-preference) {
   html .lienzo-contenido h1:not(.sr-only):not(.vv-cartel__titulo) { animation: vv-palabra var(--mv-escena) var(--vv-suave) backwards; }
-  html .lienzo-contenido h1:not(.sr-only):not(.vv-cartel__titulo)::after { animation: vv-raya var(--mv-escena) var(--vv-resorte) 250ms backwards; }
 }
 
 /* Iteración 2 (capturas locales): ajustes de lectura. */
@@ -5434,11 +5430,6 @@ html .cc-fila[aria-current="page"] {
 html[data-modo="claro"] .cc-fila[aria-current="page"] {
   box-shadow: inset 4px 0 0 rgb(var(--c-gold-600)), inset 0 0 0 1px rgb(var(--c-gold-600) / 0.3) !important;
   background: var(--e-oro-suave);
-}
-
-/* La ubicación y el peso distinguen el título. */
-html .lienzo-contenido h1:not(.sr-only):not(.vv-cartel__titulo)::after {
-  content: none;
 }
 
 /* Barras fuera de las cajas: sin violeta. */
@@ -6501,8 +6492,7 @@ html .marco-panel .hy-cifra-caja .hy-cifra { padding: 16px; gap: 8px; grid-templ
 .hy-cifra .hy-cifra__nombre, .hy-cifra .hy-cifra__ver { font-size: 14px; line-height: 20px; }
 .hy-cifra .hy-cifra__ver svg { transition: none; }
 .hy-cifra:is(:hover, :focus-visible) .hy-cifra__ver svg { transform: none; }
-.hy-pagina .hy-cifra-caja > .hy-cifra__ayuda { top: 4px; right: 4px; }
-.hy-cifra__ayuda .qs__boton { min-width: 44px; min-height: 44px; }
+.hy-pagina .hy-cifra-caja > .hy-cifra__ayuda { top: 16px; right: 14px; }
 @container hoy-semana (min-width: 904px) {
   html .marco-panel .hy-semana-fila .hy-cifras { gap: 16px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }

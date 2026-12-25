@@ -53,7 +53,8 @@ async function Pendientes() {
 
 export default async function AsistentePage({ searchParams }: { searchParams: Promise<{ pedido?: string | string[] }> }) {
   const sp = await searchParams;
-  const pedido = typeof sp.pedido === "string" ? sp.pedido.slice(0, 1000) : "";
+  // Entero: si no entra en un mensaje, la caja lo avisa (24/12).
+  const pedido = typeof sp.pedido === "string" ? sp.pedido : "";
   const sesion = await requirePageSession();
   if (!sesion.ok) return sesion.fallback;
   return (
