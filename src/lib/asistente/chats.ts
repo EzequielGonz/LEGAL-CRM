@@ -5,6 +5,7 @@
  */
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendOutboundMessage } from "@/lib/messaging";
+import { revisarTextoLibre } from "@/lib/chat/reapertura-servidor";
 import { setOpportunityState } from "@/lib/opportunities";
 import { registrarCaptacion } from "@/lib/captacion";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
@@ -111,6 +112,9 @@ export async function ejecutarChats(nombre: string, args: Record<string, unknown
     case "proponer_respuesta_chat": {
       const texto = limpiar(args.texto, 1500);
       if (texto.length < 2) return { error: "Falta el texto del mensaje." };
+      // 25/12: la misma regla que el envío a mano. Con la ventana de 24 h cerrada, Meta no entrega texto libre.
+      const { bloqueo } = await revisarTextoLibre(conv.id);
+      if (bloqueo) return { error: `No se puede proponer ese mensaje: ${bloqueo.motivo}` };
       return proponer("responder_chat", `Responderle a ${quien}`, `Se le envía por su chat: «${texto}». El chat pasa a atención humana.`, { texto });
     }
     case "proponer_tomar_chat":
@@ -152,9 +156,13 @@ export async function ejecutarAccionChat(a: { tipo: string; rubro_id: string; pa
   if (!conv || !areasDe(slugDeRubro(a.rubro_id)).includes((conv as any).area)) throw new Error("El chat ya no existe o no es de este perfil.");
   const ahora = new Date().toISOString();
   switch (a.tipo) {
-    case "responder_chat":
+    case "responder_chat": {
+      // Entre la propuesta y el «Sí» puede haberse cerrado la ventana: se vuelve a mirar antes de mandar.
+      const { bloqueo, aviso } = await revisarTextoLibre((conv as any).id);
+      if (bloqueo) throw new Error(`No se mandó: ${bloqueo.motivo}`);
       await sendOutboundMessage({ conversationId: (conv as any).id, senderType: "admin", body: String(p.texto ?? "") });
-      return { enviado: true };
+      return aviso ? { enviado: true, aviso } : { enviado: true };
+    }
     // 19/12 (tanda T3): si la base no guardó el cambio, se lanza; nunca se informa «tomado» con el bot prendido.
     case "tomar_chat":
       exigir(

@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 import { decisionConfirmar } from "@/lib/jarvis/seguridad";
 import type { ItemLista } from "@/lib/resumen/lista-reglas";
 import "./en-lugar.css";
+import { mensajeDeError } from "@/lib/errores-ui";
 
 type P = NonNullable<ItemLista["propuesta"]>;
 
@@ -53,7 +54,7 @@ export function PropuestaEnLugar({ p, alResolver }: { p: P; alResolver: (mensaje
       }
       alResolver(`En marcha: ${p.titulo}. Seguila en el asistente.`);
     } catch (e) {
-      setError((e as Error).message);
+      setError(mensajeDeError(e));
     } finally {
       setOcupado(false);
       setCodigo("");

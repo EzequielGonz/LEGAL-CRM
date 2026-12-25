@@ -6,7 +6,8 @@ import { enlaceFirmado, tipoAdjunto } from "@/lib/adjuntos/salientes";
 import { COLUMNAS_HILO } from "@/lib/chat-mensajes";
 import { mensajeVisible, respuestaErrorInterno } from "@/lib/error-publico";
 import { conOlvido } from "@/lib/cifras/servidor";
-import { bloqueoTextoLibre } from "@/lib/chat/reapertura-servidor";
+import { revisarTextoLibre } from "@/lib/chat/reapertura-servidor";
+import { AVISO_SALIO_SIN_COMPROBAR } from "@/lib/inbox/ventana-24h";
 import { CAMBIOS_RECIENTES, COLUMNAS_CAMBIOS, repartirCambios, type FilaCambio } from "@/lib/inbox/cambios-hilo";
 
 /**
@@ -61,15 +62,20 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
   // 10/12 (revisión de chats): con ?bot=1 también dice si el bot está encendido (después de un envío dudoso, el
   // hilo vuelve a leer el estado real en vez de suponerlo).
   const conBot = searchParams.get("bot") === "1";
-  const [{ data, error }, { data: cambios, error: errorCambios }, bot] = await Promise.all([
+  // 25/12: con ?ventana=1 dice si se puede escribir, con la misma regla que frena el envío (sabe si el chat sale por
+  // una línea por QR y no depende del reloj de la computadora). Si no lo pudo comprobar, no dice nada.
+  const conVentana = searchParams.get("ventana") === "1";
+  const [{ data, error }, { data: cambios, error: errorCambios }, bot, revision] = await Promise.all([
     query,
     qCambios,
     conBot ? supabase.from("conversations").select("ai_enabled").eq("id", params.id).maybeSingle() : Promise.resolve(null),
+    conVentana ? revisarTextoLibre(params.id).catch(() => null) : Promise.resolve(null),
   ]);
   const { estados, audios } = repartirCambios(errorCambios ? null : cambios, cambiosDesde);
   if (error) return respuestaErrorInterno(error, "conversations/[id]/messages");
   const aiEnabled = bot && !bot.error && bot.data ? (bot.data as { ai_enabled: boolean | null }).ai_enabled : undefined;
-  return NextResponse.json({ messages: data ?? [], estados, audios, parcial: !!errorCambios, ...(typeof aiEnabled === "boolean" ? { ai_enabled: aiEnabled } : {}) });
+  const ventana = revision && !revision.aviso ? { cerrada: !!revision.bloqueo, aviso: revision.bloqueo?.motivo ?? null, porLineaArchivada: revision.bloqueo?.code === "linea_archivada" } : undefined;
+  return NextResponse.json({ messages: data ?? [], estados, audios, parcial: !!errorCambios, ...(typeof aiEnabled === "boolean" ? { ai_enabled: aiEnabled } : {}), ...(ventana ? { ventana } : {}) });
 }
 
 /**
@@ -102,8 +108,10 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
 
   // 06/12 (revisión de Ingeniería): si la persona le escribió al línea de Penal (sin uso en Meta), el texto libre saldría
   // por Civil sin ventana abierta: Meta lo rechaza o le llega desde un número que no conoce. No se manda.
-  const bloqueo = await bloqueoTextoLibre(params.id).catch(() => null);
-  if (bloqueo) return NextResponse.json({ error: bloqueo, code: "linea_archivada" }, { status: 409 });
+  // 25/12: lo mismo con la ventana de 24 h cerrada en la línea oficial. Va antes de tomar el chat: si no sale, el agente
+  // sigue como estaba. Es solo de este envío manual: los bots y las campañas no pasan por esta ruta.
+  const { bloqueo, aviso } = await revisarTextoLibre(params.id).catch(() => ({ bloqueo: null, aviso: AVISO_SALIO_SIN_COMPROBAR }));
+  if (bloqueo) return NextResponse.json({ error: `No se mandó. ${bloqueo.motivo}`, aviso: bloqueo.motivo, code: bloqueo.code }, { status: 409 });
 
   try {
     await sendOutboundMessage({
@@ -123,7 +131,7 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
     return NextResponse.json({ error: mensajeVisible(err, "conversations/[id]/messages") }, { status: 502 });
   }
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, ...(aviso ? { aviso } : {}) });
 }
 
 // 06/12 (revisión de Ingeniería): si sale bien, las cifras de «Esperan respuesta» (y Perfiles) se vuelven a leer.

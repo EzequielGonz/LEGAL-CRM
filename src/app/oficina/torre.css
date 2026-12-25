@@ -889,6 +889,16 @@
   font-size: var(--t-base, 1rem);
   background: var(--tr-sup-2);
 }
+/* Elegido: fondo y borde doble, no solo el color. */
+.tr-filtros .tr-btn[aria-pressed="true"] {
+  border-color: var(--tr-oro);
+  background: var(--tr-oro-suave);
+  color: var(--tr-oro);
+  box-shadow: inset 0 0 0 1px var(--tr-oro);
+}
+.tr-filtros .tr-btn[aria-pressed="true"] .tr-cuenta {
+  background: var(--tr-sup);
+}
 .tr-plano-piso {
   padding: 16px;
   border: 1px solid var(--tr-linea);
@@ -914,13 +924,29 @@
   font-weight: 600;
   letter-spacing: 0;
 }
-.tr-plano-piso ul {
+.tr-plano-piso ul,
+.tr-plano-ahora {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
   gap: 8px;
   margin: 12px 0 0;
   padding: 0;
   list-style: none;
+}
+/* Los que trabajan, de cualquier piso: cada uno con su botón para ir. */
+.tr-plano-ahora {
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  margin: 0;
+}
+.tr-plano-ahora li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.tr-plano-ahora .tr-agente {
+  flex: 1 1 168px;
+  width: auto;
 }
 .tr-agente {
   display: grid;

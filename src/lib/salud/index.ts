@@ -11,7 +11,7 @@ import { consultarEstadosLineas } from "@/lib/whatsapp/estado-linea";
 import { conTope } from "@/lib/cifras/memoria";
 import { resumenRetenidosDelPerfil, type RetenidoMinimo } from "@/lib/definiciones/retenidos";
 import type { SlugPerfil } from "@/lib/marca";
-import { evaluarSalud, type DatosSalud, type ItemSalud } from "./reglas";
+import { evaluarSalud, itemSinLeer, type DatosSalud, type ItemSalud } from "./reglas";
 
 export { evaluarSalud, resumenSalud, type ItemSalud, type EstadoSalud } from "./reglas";
 
@@ -56,12 +56,23 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
   const s = createAdminClient();
   const hace24 = new Date(ahora.getTime() - 24 * 3_600_000).toISOString();
   const hace20 = new Date(ahora.getTime() - 20 * 3_600_000).toISOString();
-  const seguro = async <T>(f: () => Promise<T>, def: T): Promise<T> => {
+  // 25/12: lo que falla se anota y sale como un control más. Antes la falla quedaba en 0 y se leía «todo bien».
+  const sinLeer = new Set<string>();
+  const seguro = async <T>(f: () => Promise<T>, def: T, que?: string): Promise<T> => {
     try {
       return await f();
-    } catch {
+    } catch (err) {
+      if (que) {
+        sinLeer.add(que);
+        console.error(`[salud] No se pudo leer ${que}:`, (err as Error)?.message ?? err);
+      }
       return def;
     }
+  };
+  const contar = async (consulta: PromiseLike<{ count: number | null; error: unknown }>): Promise<number> => {
+    const { count, error } = await consulta;
+    if (error) throw error;
+    return count ?? 0;
   };
 
   // 15/11: lo que no depende de nada (perfiles listos y calidad de las líneas) se pide a la vez
@@ -111,14 +122,15 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
       let r: any = await (s.from("webhook_quarantine") as any).select("detail, reason, rubro_id, reviewed_at").is("reviewed_at", null).order("received_at", { ascending: false }).limit(1000);
       // Antes de aplicar la migración 0637 no existe `rubro_id`: todo cuenta como «sin perfil» (solo Jurídico).
       if (r.error) r = await (s.from("webhook_quarantine") as any).select("detail, reason, reviewed_at").is("reviewed_at", null).order("received_at", { ascending: false }).limit(1000);
+      if (r.error) throw r.error;
       return ((r.data ?? []) as any[]).map((x) => ({ rubro_id: x.rubro_id ?? null, reviewed_at: x.reviewed_at ?? null, detail: x.detail ?? null, reason: x.reason ?? null })) as RetenidoMinimo[];
-    }, [] as RetenidoMinimo[]),
+    }, [] as RetenidoMinimo[], "los mensajes retenidos"),
     seguro(async () => ((await s.from("messages").select("created_at").eq("direction", "entrante").order("created_at", { ascending: false }).limit(1).maybeSingle()).data as any)?.created_at ?? null, null),
     seguro(async () => ((await s.from("ai_agents").select("area, active")).data ?? []) as { area: string; active: boolean }[], []),
-    seguro(async () => (await s.from("agent_turn_logs" as any).select("id", { count: "exact", head: true }).gte("created_at", hace24)).count ?? 0, 0),
-    seguro(async () => (await s.from("agent_turn_logs" as any).select("id", { count: "exact", head: true }).gte("created_at", hace24).eq("resultado", "error")).count ?? 0, 0),
+    seguro(() => contar(s.from("agent_turn_logs" as any).select("id", { count: "exact", head: true }).gte("created_at", hace24)), 0, "los turnos del bot"),
+    seguro(() => contar(s.from("agent_turn_logs" as any).select("id", { count: "exact", head: true }).gte("created_at", hace24).eq("resultado", "error")), 0, "los turnos del bot"),
     seguro(() => leerEstadoAvisos(), {} as Awaited<ReturnType<typeof leerEstadoAvisos>>),
-    seguro(async () => (await s.from("marketing_budgets" as any).select("id", { count: "exact", head: true }).eq("estado", "pedido").lte("pedido_at", hace20)).count ?? 0, 0),
+    seguro(() => contar(s.from("marketing_budgets" as any).select("id", { count: "exact", head: true }).eq("estado", "pedido").lte("pedido_at", hace20)), 0, "los presupuestos"),
     // 24/10: el último error, para llevar directo a esa conversación y explicarlo.
     seguro(async () => {
       const { data } = await s
@@ -189,5 +201,6 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
       resultado: a.resultado ?? null,
     })),
   };
-  return evaluarSalud(datos);
+  const items = evaluarSalud(datos);
+  return sinLeer.size ? [...items, itemSinLeer([...sinLeer])] : items;
 }

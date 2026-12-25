@@ -22,6 +22,9 @@ after(() => red.restaurar());
 async function chat() {
   const c = await crearContacto({ area: "civil" });
   const conv = await crearConversacion(c.id, { area: "civil", aiEnabled: true });
+  // 25/12: la persona escribió recién. Sin eso la ventana de 24 h está cerrada y el texto a mano no sale.
+  const { error } = await db().from("messages").insert({ conversation_id: conv, sender_type: "prospecto", direction: "entrante", body: "Hola" });
+  if (error) throw new Error(`No se pudo crear el mensaje de prueba: ${error.message}`);
   return { conv, phone: c.phone };
 }
 async function conversacion(id: string) {
@@ -29,7 +32,7 @@ async function conversacion(id: string) {
   return data as any;
 }
 async function mensajes(id: string) {
-  const { data } = await db().from("messages").select("sender_type, body").eq("conversation_id", id);
+  const { data } = await db().from("messages").select("sender_type, body").eq("conversation_id", id).eq("direction", "saliente");
   return data ?? [];
 }
 const json = (body: unknown) => pedido("http://local/api", { method: "POST", body: JSON.stringify(body) });

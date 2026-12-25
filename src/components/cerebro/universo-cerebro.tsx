@@ -27,6 +27,8 @@ const UniversoEscena = dynamic(() => import("@/components/cerebro/universo-escen
 
 const CLAVE_MODO = "v3-cerebro-universo-modo";
 const CADA_MS = 60_000;
+/** Una lectura que no vuelve se corta antes de la siguiente: así nunca hay dos a la vez. */
+const TOPE_MS = 30_000;
 const color = (tono: number) => "#" + tono.toString(16).padStart(6, "0");
 const cielo = {
   "--uv-cielo": color(P.fondo),
@@ -129,6 +131,67 @@ function equipoLento(): boolean {
   return (n.hardwareConcurrency ?? 8) <= 4 || (n.deviceMemory ?? 8) <= 4 || Boolean(n.connection?.saveData);
 }
 
+/**
+ * El servidor contesta 200 aunque la base falle: ahí las órdenes vienen sin dato. Es una falla si antes sí se habían leído
+ * (la tabla existe) o si no se pudo leer nada de la base; el mapa del código no cuenta, sale de un archivo. Órdenes sin
+ * dato con el resto leído es que la tabla no está: la lectura vale.
+ */
+export function lecturaCaida(u: Universo, previo: Universo | null): boolean {
+  if (u.ordenesDisponibles) return false;
+  if (previo?.ordenesDisponibles) return true;
+  return u.bitacora === null && u.frenadas === null && u.empresaEncendida === null &&
+    u.cuerpos.every((c) => c.id === "mapa" || c.cifra === null) && u.planetas.every((p) => p.encendida === null);
+}
+
+/**
+ * Lee el universo mientras la pestaña está a la vista: enseguida si la última lectura ya tiene un minuto (al volver
+ * después de un rato) y después cada minuto. Devuelve cómo cortar; cortar no cuenta como falla ni como lectura.
+ */
+export function seguirUniverso(ultima: { current: number }, alLeer: (u: Universo) => void, alFallar: () => void, previo: { current: Universo }): () => void {
+  let vivo = true;
+  let corte: AbortController | undefined;
+  const leer = async () => {
+    const esta = (corte = new AbortController());
+    const tope = setTimeout(() => esta.abort(), TOPE_MS);
+    let leido: Universo | null = null;
+    try {
+      const r = await fetch("/api/cerebro/universo", { cache: "no-store", signal: esta.signal });
+      const u = r.ok ? ((await r.json()) as Universo) : null;
+      if (u && !lecturaCaida(u, previo.current)) leido = u;
+    } catch {
+      /* sin red, cortada o respuesta rota: queda lo último leído y se avisa */
+    }
+    clearTimeout(tope);
+    if (!vivo) return;
+    ultima.current = Date.now();
+    if (leido) alLeer(leido);
+    else alFallar();
+  };
+  if (Date.now() - ultima.current >= CADA_MS) void leer();
+  const id = setInterval(leer, CADA_MS);
+  return () => {
+    vivo = false;
+    clearInterval(id);
+    corte?.abort();
+  };
+}
+
+/** Cuándo se leyó bien por última vez (null = todavía nunca). Solo la falla se anuncia; la hora queda afuera para no repetirla cada minuto. */
+export function UltimaLectura({ leido, ahora, falla }: { leido: Date | null; ahora: Date; falla: boolean }) {
+  if (!leido)
+    return (
+      <p className="uv-lectura" data-falla>
+        <span role="status">No se pudo leer el Cerebro.</span> Se vuelve a intentar cada minuto.
+      </p>
+    );
+  return (
+    <p className="uv-lectura" data-falla={falla || undefined}>
+      <span role="status">{falla ? "No se pudo actualizar. " : ""}</span>
+      Última lectura: <time dateTime={leido.toISOString()}>{cuandoCorto(leido.toISOString(), ahora)}</time>
+    </p>
+  );
+}
+
 export function UniversoCerebro({ inicial, ahora }: { inicial: Universo; ahora: string }) {
   const [universo, setUniverso] = useState(inicial);
   const [modo, setModo] = useState<Modo>("3d");
@@ -145,6 +208,10 @@ export function UniversoCerebro({ inicial, ahora }: { inicial: Universo; ahora: 
   const [recientes, setRecientes] = useState<string[]>([]);
   const [aviso, setAviso] = useState("");
   const [reloj, setReloj] = useState(() => new Date(ahora));
+  // Si la primera lectura no trajo nada no hay hora que mostrar, y se vuelve a leer apenas abre.
+  const [leido, setLeido] = useState(() => (lecturaCaida(inicial, null) ? null : reloj));
+  const [falla, setFalla] = useState(false);
+  const ultimaLectura = useRef(leido?.getTime() ?? 0);
   const escenario = useRef<HTMLDivElement>(null);
   const panelTit = useRef<HTMLHeadingElement>(null);
   const campo = useRef<HTMLInputElement>(null);
@@ -210,32 +277,26 @@ export function UniversoCerebro({ inicial, ahora }: { inicial: Universo; ahora: 
   }, [universo]);
   useEffect(() => {
     if (!visible) return;
-    let vivo = true;
-    const leer = async () => {
-      try {
-        const r = await fetch("/api/cerebro/universo", { cache: "no-store" });
-        if (!r.ok) return;
-        const j = (await r.json()) as Universo;
-        if (!vivo) return;
-        const anteriores = actual.current;
-        const nuevas = ordenesNuevas(anteriores.ordenes, j.ordenes);
-        actual.current = j;
-        setUniverso(j);
-        setReloj(new Date());
-        setRecientes(anteriores.ordenesDisponibles ? nuevas : []);
-        if (nuevas.length && anteriores.ordenesDisponibles) {
-          const o = j.ordenes.find((x) => x.id === nuevas[0]);
-          if (o) setAviso(`Nueva orden del Cerebro: «${o.titulo}», para ${FICHA_CUERPO[o.cuerpo].nombre}${o.rubro ? ` de ${NOMBRE_RUBRO[o.rubro]}` : ""}. ${o.estadoTexto}.`);
-        }
-      } catch {
-        /* sin red: queda lo último leído */
+    const alLeer = (j: Universo) => {
+      const anteriores = actual.current;
+      const nuevas = ordenesNuevas(anteriores.ordenes, j.ordenes);
+      const ya = new Date();
+      actual.current = j;
+      setUniverso(j);
+      setReloj(ya);
+      setLeido(ya);
+      setFalla(false);
+      setRecientes(anteriores.ordenesDisponibles ? nuevas : []);
+      if (nuevas.length && anteriores.ordenesDisponibles) {
+        const o = j.ordenes.find((x) => x.id === nuevas[0]);
+        if (o) setAviso(`Nueva orden del Cerebro: «${o.titulo}», para ${FICHA_CUERPO[o.cuerpo].nombre}${o.rubro ? ` de ${NOMBRE_RUBRO[o.rubro]}` : ""}. ${o.estadoTexto}.`);
       }
     };
-    const id = window.setInterval(leer, CADA_MS);
-    return () => {
-      vivo = false;
-      window.clearInterval(id);
+    const alFallar = () => {
+      setReloj(new Date());
+      setFalla(true);
     };
+    return seguirUniverso(ultimaLectura, alLeer, alFallar, actual);
   }, [visible]);
 
   const cambiarModo = (m: Modo) => {
@@ -263,8 +324,9 @@ export function UniversoCerebro({ inicial, ahora }: { inicial: Universo; ahora: 
       panel?.scrollTo(0, 0);
       const destino = orden ? panel?.querySelector<HTMLElement>(".uv-orden[data-foco]") ?? titulo : titulo;
       destino.focus({ preventScroll: true });
-      const enColumna = panel && panel.offsetTop > 0;
-      destino.scrollIntoView({ block: enColumna ? "center" : "nearest" });
+      destino.scrollIntoView({ block: "nearest" });
+      // Desde una orden de la lista, o con el panel debajo del mapa, que entre entero: con su título y el botón de cerrar.
+      if (panel && (orden || panel.offsetTop > 0)) panel.scrollIntoView({ block: "nearest" });
     });
   }, []);
   const cerrar = useCallback(() => {
@@ -317,6 +379,7 @@ export function UniversoCerebro({ inicial, ahora }: { inicial: Universo; ahora: 
           <p className="czf-ayuda">
             El tamaño de cada astro refleja su actividad. Elegí uno para ver sus conexiones y sus órdenes.
           </p>
+          <UltimaLectura leido={leido} ahora={reloj} falla={falla} />
         </div>
       </div>
       <div className="uv-herramientas">
@@ -378,9 +441,9 @@ export function UniversoCerebro({ inicial, ahora }: { inicial: Universo; ahora: 
         </aside>
       </div>
 
+      <UltimasOrdenes universo={universo} ahora={reloj} onElegir={elegir} />
       <QuienSabeQue />
       <ResumenArnes universo={universo} ahora={reloj} />
-      <UltimasOrdenes universo={universo} ahora={reloj} onElegir={elegir} />
 
       <p className="sr-only" role="status" aria-live="polite">
         {aviso}

@@ -19,12 +19,14 @@
 import type { EstadoEmpresa as EstadoMotor } from "@/lib/oficina/empresa/tipos";
 import { ROLES, type RolEmpresa } from "@/lib/oficina/empresa/organigrama";
 import { SLUGS_PERFIL, marcaDe, type SlugPerfil } from "@/lib/marca";
+import { NOMBRE_RUBRO } from "@/lib/premium/rubros";
 import { SECTORES } from "@/lib/oficina/sectores";
 import { colasDeTareas, type Area, type TareaOficina } from "@/lib/oficina/reglas";
-import { RADIO_PERSONA, moverConChoques, type Caja } from "@/lib/oficina/recorrido";
+import { RADIO_PERSONA, moverConChoques, type Caja, type Pregunta } from "@/lib/oficina/recorrido";
+import { respuestaDelEdificio } from "@/lib/oficina/chat-edificio";
 import { COLOR_ESTADO_AGENTE, ETIQUETA_ESTADO_AGENTE, PISOS_BASE, estadoEmpresaDesdeTareas, textoCorto, type AgenteEmpresa, type EstadoAgente, type EstadoEmpresa, type GastoEmpresa, type PisoId } from "./edificio-datos";
 import { estadoEdificioDesdeMotor } from "./edificio-motor";
-import { PALETA_CIUDAD, type AutoUbicado, type Sede } from "./ciudad";
+import { PALETA_CIUDAD, SEDES, type AutoUbicado, type Sede } from "./ciudad";
 import { aparienciaDePersona, estiloDePiso } from "./torre-vida";
 import { CARGOS, type Cargo } from "@/lib/oficina/empresa/cargos";
 
@@ -336,8 +338,114 @@ export function nombreCompleto(a: Pick<AgenteTorre, "nombre" | "rubro">): string
   return a.rubro ? `${a.nombre} · ${marcaDe(a.rubro).nombre}` : a.nombre;
 }
 
+// --- Lista de puestos: buscar, filtrar y ordenar ------------------------------------------------
+
+/** Los puestos sin área no reciben pedidos: se les puede consultar, y el pedido va al Director. */
+export function recibePedidos(a: Pick<AgenteTorre, "area">): boolean {
+  return a.area !== null;
+}
+
+export type FiltroPuestos = "todos" | "actividad" | "auditoria" | "pedidos";
+
+export const FILTROS_PUESTOS: readonly { id: FiltroPuestos; etiqueta: string }[] = [
+  { id: "todos", etiqueta: "Todos" },
+  { id: "actividad", etiqueta: "En actividad" },
+  { id: "auditoria", etiqueta: "En auditoría" },
+  { id: "pedidos", etiqueta: "Reciben pedidos" },
+];
+
+/** Orden de la lista: quien trabaja o revisa, lo que está en auditoría y, al final, los que están en pausa. */
+const TURNO: Record<EstadoAgente, number> = { trabajando: 0, revisando: 0, esperando_ok: 1, en_pausa: 2 };
+
+function pasaFiltro(a: AgenteTorre, filtro: FiltroPuestos): boolean {
+  if (filtro === "actividad") return TURNO[a.estado] === 0;
+  if (filtro === "auditoria") return a.estado === "esperando_ok";
+  return filtro === "todos" || recibePedidos(a);
+}
+
+/** Palabras sin acentos ni signos, para que «Captación · VITA» y «vita captacion» busquen lo mismo («0 km» es una sola). */
+function palabrasDe(texto: string): string[] {
+  return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/0\s+km/g, "0km").split(/[^a-z0-9]+/).filter(Boolean);
+}
+
+/** Lo que se puede buscar de un puesto. La sede va sin «Grupo Kocos»: si no, «Kocos» traería toda la Torre. */
+function fichaDeBusqueda(a: AgenteTorre): string {
+  const sede = a.sede === "edificio" ? "Torre" : SEDES.oficina.nombre;
+  return palabrasDe([nombreCompleto(a), a.rubro ? NOMBRE_RUBRO[a.rubro] : "", a.rol, pisoTorre(a.piso).nombre, sede].join(" ")).join(" ");
+}
+
+/** Puestos que tienen todas las palabras (en el nombre, el rubro, el rol, el piso o la sede), primero los que trabajan. */
+export function buscarPuestos(agentes: AgenteTorre[], texto: string, filtro: FiltroPuestos = "todos"): AgenteTorre[] {
+  const buscadas = palabrasDe(texto);
+  return agentes
+    .filter((a) => {
+      if (!pasaFiltro(a, filtro)) return false;
+      const ficha = fichaDeBusqueda(a);
+      return buscadas.every((p) => ficha.includes(p));
+    })
+    .sort((x, y) => TURNO[x.estado] - TURNO[y.estado]);
+}
+
+/**
+ * ¿Se pudo leer quién trabaja en la empresa? `estadoEmpresa()` no lanza: si la lectura falla devuelve a
+ * todos libres, o un aviso. En esos casos un cero no está comprobado y no se muestra.
+ */
+export function actividadLeida(motor: EstadoMotor | null): boolean {
+  return !!motor?.migracionAplicada && !motor.avisos.some((a) => a.startsWith("No pude leer toda la empresa"));
+}
+
+/** Cuántos puestos hay en cada filtro. Null: no se pudo leer la actividad (`leida` en falso). */
+export function contarPuestos(agentes: AgenteTorre[], leida: boolean): Record<FiltroPuestos, number | null> {
+  const contar = (f: FiltroPuestos) => agentes.filter((a) => pasaFiltro(a, f)).length;
+  return { todos: contar("todos"), actividad: leida ? contar("actividad") : null, auditoria: leida ? contar("auditoria") : null, pedidos: contar("pedidos") };
+}
+
+/** La línea que dice cuántos puestos se ven o por qué no hay ninguno. `enTodos`: los que da la búsqueda sin filtro. */
+export function resumenPuestos(cuantos: number, texto: string, filtro: FiltroPuestos, leida: boolean, enTodos: number): string {
+  if (cuantos > 0) return cuantos === 1 ? "1 puesto" : `${cuantos} puestos`;
+  if (enTodos === 0) return "No encontré ese puesto. Probá con otro nombre o piso.";
+  if (!leida && (filtro === "actividad" || filtro === "auditoria")) return "Sin datos para este filtro por ahora.";
+  if (palabrasDe(texto).length) return "Ningún puesto de tu búsqueda entra en este filtro. Probá con «Todos».";
+  return filtro === "actividad" ? "Nadie está en actividad ahora." : filtro === "auditoria" ? "Nada está en auditoría ahora." : "Ningún puesto recibe pedidos.";
+}
+
+export interface PuestosDeSede {
+  sede: Sede;
+  pisos: { piso: PisoTorre; agentes: AgenteTorre[] }[];
+}
+
+export interface ListaDePuestos {
+  /** Quienes trabajan o revisan, de cualquier sede y piso: se dibujan arriba de todo. */
+  enActividad: AgenteTorre[];
+  /** El resto, por sede y piso. */
+  sedes: PuestosDeSede[];
+}
+
+/**
+ * La lista en el orden en que se dibuja: primero los que trabajan y después el resto por sede y piso, de
+ * arriba abajo como el edificio. Al buscar o filtrar (`acotado`) salen los pisos sin resultados y suben los
+ * que tienen algo en auditoría.
+ */
+export function listaDePuestos(visibles: AgenteTorre[], acotado: boolean): ListaDePuestos {
+  const enActividad = visibles.filter((a) => pasaFiltro(a, "actividad"));
+  const resto = visibles.filter((a) => !pasaFiltro(a, "actividad"));
+  const sedes = (["edificio", "oficina"] as const).map((sede) => ({
+    sede,
+    pisos: [...pisosDeSede(sede)].reverse().map((piso) => ({ piso, agentes: agentesDePisoTorre(resto, piso.id) })),
+  }));
+  if (!acotado) return { enActividad, sedes };
+  const turno = (agentes: AgenteTorre[]) => Math.min(...agentes.map((a) => TURNO[a.estado]));
+  return {
+    enActividad,
+    sedes: sedes
+      .map((s) => ({ ...s, pisos: s.pisos.filter((p) => p.agentes.length > 0).sort((x, y) => turno(x.agentes) - turno(y.agentes)) }))
+      .filter((s) => s.pisos.length > 0)
+      .sort((x, y) => turno(x.pisos[0].agentes) - turno(y.pisos[0].agentes)),
+  };
+}
+
 /** El agente con la forma que esperan las respuestas rápidas del chat del edificio. */
-export function agenteParaChat(a: AgenteTorre): AgenteEmpresa {
+function agenteParaChat(a: AgenteTorre): AgenteEmpresa {
   return {
     id: a.id,
     nombre: nombreCompleto(a),
@@ -352,6 +460,12 @@ export function agenteParaChat(a: AgenteTorre): AgenteEmpresa {
   };
 }
 
+/** Respuesta del puesto a una pregunta rápida. Sin leer la empresa no dice que está libre: dice que no pudo leer. */
+export function respuestaRapida(a: AgenteTorre, p: Pregunta, leida: boolean): string {
+  if (a.area && !leida && a.estado === "en_pausa" && !a.tarea && p !== "sigue") return "No pude leer mis tareas ahora. Probá recargar en un rato.";
+  return respuestaDelEdificio(agenteParaChat(a), p) ?? "Este puesto no recibe pedidos directos: hablalo con el Director.";
+}
+
 /** Resumen de un piso para el directorio y el ascensor. */
 export function resumenPiso(agentes: AgenteTorre[], piso: PisoTorreId): { personas: number; trabajando: number; esperanOk: number } {
   const propios = agentesDePisoTorre(agentes, piso);
@@ -360,6 +474,23 @@ export function resumenPiso(agentes: AgenteTorre[], piso: PisoTorreId): { person
     trabajando: propios.filter((a) => a.estado === "trabajando" || a.estado === "revisando").length,
     esperanOk: propios.filter((a) => a.estado === "esperando_ok").length,
   };
+}
+
+/**
+ * «28 personas · 3 trabajando». Sin leer la empresa (`leida` en falso), un cero no está comprobado: se dice
+ * que faltan datos, o que puede haber más si las tareas de la Oficina ya muestran a alguien.
+ */
+export function textoDePiso(r: ReturnType<typeof resumenPiso>, leida: boolean): string {
+  const partes = [`${r.personas} personas`];
+  if (leida || r.trabajando) partes.push(`${r.trabajando} trabajando`);
+  if (r.esperanOk) partes.push(`${r.esperanOk} en auditoría`);
+  if (!leida && r.personas) partes.push(r.trabajando || r.esperanOk ? "puede haber más" : "sin datos de actividad");
+  return partes.join(" · ");
+}
+
+/** El estado de un puesto en palabras. «En pausa» solo se dice si se pudo leer la empresa. */
+export function textoDeEstado(e: EstadoAgente, leida: boolean): string {
+  return e === "en_pausa" && !leida ? "Sin datos de actividad" : ETIQUETA_ESTADO_AGENTE[e];
 }
 
 /**

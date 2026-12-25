@@ -18,7 +18,6 @@ import { CARGOS_EDIFICIO, CARGOS_OFICINA } from "@/lib/oficina/empresa/cargos";
 import type { EstadoEmpresa as EstadoMotor } from "@/lib/oficina/empresa/tipos";
 import type { ResultadoEnvio } from "@/components/oficina/edificio-oficina";
 import { cargarConReintento, clasificarGPU, elegirModoInicial, type CalidadEscena } from "@/lib/oficina/capacidad";
-import { respuestaDelEdificio } from "@/lib/oficina/chat-edificio";
 import { pisoDeArea, type GastoEmpresa } from "@/lib/oficina/edificio-datos";
 import { cajonInforme, entregasParaOk } from "@/lib/oficina/panel";
 import { direccionDeBorrador, prepararBorrador } from "@/lib/cerebro/traspaso";
@@ -28,24 +27,33 @@ import { colasDeTareas, type Area, type TareaOficina } from "@/lib/oficina/regla
 import {
   COLOR_ESTADO_AGENTE,
   ENTRADA_LOBBY,
-  ETIQUETA_ESTADO_AGENTE,
+  FILTROS_PUESTOS,
   PISOS_OFICINA,
   PISOS_TORRE,
   PISO_DE_ENTRADA,
   SALIDA_ASCENSOR,
   SALIDA_ESCALERA,
-  agenteParaChat,
+  actividadLeida,
   agentesDePisoTorre,
+  buscarPuestos,
+  contarPuestos,
   estadoTorre,
+  listaDePuestos,
   nombreCompleto,
   pisoTorre,
   pisoVecino,
   pisosDeSede,
   plantaDePiso,
+  recibePedidos,
+  respuestaRapida,
   resumenPiso,
+  resumenPuestos,
+  textoDeEstado,
+  textoDePiso,
   ultimaEntrega,
   type AgenteTorre,
   type Cercania,
+  type FiltroPuestos,
   type PersonaTorre,
   type PisoTorreId,
   type PuntoDeVistaTorre,
@@ -196,7 +204,7 @@ interface Mensaje {
   texto: string;
 }
 
-function PanelAgente({
+export function PanelAgente({
   agente,
   abierto,
   tareas,
@@ -227,10 +235,12 @@ function PanelAgente({
   const mensajes = charla[idAgente] ?? [];
   const nombre = agente ? nombreCompleto(agente) : "";
   const avisoLargo = avisoTextoLargo(texto, MAX_PEDIDO_AGENTE);
+  // Sin leer la empresa no se sabe si está libre ni si entregó algo.
+  const leida = actividadLeida(motor);
 
   const preguntar = (p: Pregunta, t: string) => {
     if (!agente) return;
-    const r = respuestaDelEdificio(agenteParaChat(agente), p) ?? "Este puesto no recibe pedidos directos: hablalo con el Director.";
+    const r = respuestaRapida(agente, p, leida);
     setCharla((c) => ({ ...c, [agente.id]: [...(c[agente.id] ?? []), { de: "vos" as const, texto: t }, { de: "agente" as const, texto: r }].slice(-8) }));
   };
 
@@ -275,7 +285,7 @@ function PanelAgente({
           <div className="tr-panel-cuerpo">
             <p className="tr-estado">
               <Punto estado={agente.estado} />
-              <b>{ETIQUETA_ESTADO_AGENTE[agente.estado]}</b>
+              <b>{textoDeEstado(agente.estado, leida)}</b>
               <span className="tr-meta">
                 Piso {pisoTorre(agente.piso).etiqueta} · {pisoTorre(agente.piso).nombre}
                 {agente.equipo > 1 ? ` · equipo de ${agente.equipo}` : ""}
@@ -283,7 +293,7 @@ function PanelAgente({
             </p>
             <section className="tr-bloque" aria-label="Qué está haciendo">
               <h3>Qué está haciendo</h3>
-              <p>{agente.tarea ?? (agente.estado === "en_pausa" ? "Nada ahora. Está libre para lo que le pidas." : "Sin tarea con título.")}</p>
+              <p>{agente.tarea ?? (agente.estado !== "en_pausa" ? "Sin tarea con título." : leida ? "Nada ahora. Está libre para lo que le pidas." : "No pude leer sus tareas ahora. Probá recargar en un rato.")}</p>
             </section>
             <section className="tr-bloque" aria-label="Última entrega">
               <h3>Última entrega</h3>
@@ -297,7 +307,7 @@ function PanelAgente({
                   </span>
                 </p>
               ) : (
-                <p className="tr-sec">Todavía no entregó nada.</p>
+                <p className="tr-sec">{leida ? "Todavía no entregó nada." : "No pude leer sus entregas ahora."}</p>
               )}
             </section>
             <section className="tr-bloque" aria-label="Preguntas rápidas">
@@ -337,7 +347,7 @@ function PanelAgente({
                   }}
                   placeholder={`Ej.: ${agente.rubro ? "Revisá las últimas charlas del bot y marcá las respuestas flojas." : "Armame un borrador para la semana que viene."}`}
                 />
-                <p className="tr-meta">Va a la mesa de entrada de su sector. Antes de salir, lo vota el comité de auditoría.</p>
+                <p className="tr-meta">Va a la mesa de entrada de su sector. El resultado vuelve para tu decisión.</p>
                 {avisoLargo && (
                   <p id={`${titulo}-largo`} className="tr-err" role="status">
                     {avisoLargo}
@@ -379,6 +389,7 @@ function PanelAscensor({
   abierto,
   actual,
   agentes,
+  leida,
   alElegir,
   alCerrar,
   alSalir,
@@ -386,6 +397,8 @@ function PanelAscensor({
   abierto: boolean;
   actual: PisoTorreId;
   agentes: AgenteTorre[];
+  /** Falso si no se pudo leer la empresa (`actividadLeida`). */
+  leida: boolean;
   alElegir: (p: PisoTorreId) => void;
   alCerrar: () => void;
   alSalir: () => void;
@@ -408,7 +421,6 @@ function PanelAscensor({
       </header>
       <ol className="tr-botonera">
         {[...pisosDeSede(sede)].reverse().map((p) => {
-          const r = resumenPiso(agentes, p.id);
           const aca = p.id === actual;
           return (
             <li key={p.id}>
@@ -417,7 +429,7 @@ function PanelAscensor({
                 <span>
                   <span className="tr-piso-nombre">{p.nombre}</span>
                   <span className="tr-meta">
-                    {r.personas} personas · {r.trabajando} trabajando{r.esperanOk ? ` · ${r.esperanOk} en auditoría` : ""}
+                    {textoDePiso(resumenPiso(agentes, p.id), leida)}
                     {aca ? " · estás acá" : ""}
                   </span>
                 </span>
@@ -551,75 +563,103 @@ function Palanca({ valor }: { valor: React.MutableRefObject<Joystick> }) {
 
 interface PlanoProps {
   agentes: AgenteTorre[];
+  /** Falso si no se pudo leer la empresa: los números de actividad no se muestran. */
+  actividadComprobada: boolean;
   actual: PisoTorreId;
   alAbrir: (a: AgenteTorre) => void;
   alIr: ((p: PisoTorreId) => void) | null;
 }
 
-function normalizar(texto: string) {
-  return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+/** Un puesto de la lista. `lugar`: dónde está, cuando no lo dice el encabezado del piso. */
+function FilaPuesto({ a, leida, lugar, alAbrir }: { a: AgenteTorre; leida: boolean; lugar?: string; alAbrir: (a: AgenteTorre) => void }) {
+  return (
+    <button type="button" className="tr-agente" onClick={() => alAbrir(a)}>
+      <Punto estado={a.estado} />
+      <span className="tr-agente-nombre">{nombreCompleto(a)}</span>
+      <span className="tr-meta">
+        {textoDeEstado(a.estado, leida)}
+        {a.equipo > 1 ? ` · equipo de ${a.equipo}` : ""} · {recibePedidos(a) ? "Recibe pedidos" : "Solo consulta"}
+      </span>
+      {lugar && <span className="tr-meta">{lugar}</span>}
+    </button>
+  );
 }
 
-function TorrePlano({ agentes, actual, alAbrir, alIr }: PlanoProps) {
+export function TorrePlano({ agentes, actividadComprobada, actual, alAbrir, alIr }: PlanoProps) {
   const [busqueda, setBusqueda] = useState("");
-  const filtro = normalizar(busqueda);
-  const visibles = filtro ? agentes.filter((a) =>
-    normalizar([nombreCompleto(a), a.rol, pisoTorre(a.piso).nombre, SEDES[a.sede].nombre].join(" ")).includes(filtro)
-  ) : agentes;
+  const [filtro, setFiltro] = useState<FiltroPuestos>("todos");
+  // Cada número cuenta dentro de lo buscado: es lo que se ve al tocar ese filtro.
+  const buscados = buscarPuestos(agentes, busqueda);
+  const cuentas = contarPuestos(buscados, actividadComprobada);
+  const visibles = buscarPuestos(agentes, busqueda, filtro);
+  const { enActividad, sedes } = listaDePuestos(visibles, filtro !== "todos" || busqueda.trim() !== "");
   return (
     <div className="tr-plano">
       <label className="tr-buscar">
-        <span>Buscá por nombre, rol o piso</span>
+        <span>Buscá por nombre, rubro, rol o piso</span>
         <input type="search" data-foco value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
       </label>
+      <div className="tr-fila tr-filtros" role="group" aria-label="Filtrar puestos">
+        {FILTROS_PUESTOS.map((f) => (
+          <button key={f.id} type="button" className="tr-btn tr-btn-sec" aria-pressed={filtro === f.id} onClick={() => setFiltro(f.id)}>
+            {f.etiqueta} {cuentas[f.id] !== null && <span className="tr-cuenta">{cuentas[f.id]}</span>}
+          </button>
+        ))}
+      </div>
+      {!actividadComprobada && <p className="tr-sec">No pude leer toda la empresa ahora: puede haber más puestos en actividad o en auditoría. Probá recargar en un rato.</p>}
       <p role="status" className="tr-sec">
-        {visibles.length === 0 ? "No encontré ese puesto. Probá con otro nombre o piso." : visibles.length === 1 ? "1 puesto" : `${visibles.length} puestos`}
+        {resumenPuestos(visibles.length, busqueda, filtro, actividadComprobada, buscados.length)}
       </p>
-      {(["edificio", "oficina"] as const).map((sede) => filtro && !visibles.some((a) => a.sede === sede) ? null : (
+      {enActividad.length > 0 && (
+        <section className="tr-plano-sede" aria-labelledby="tr-plano-ahora">
+          <h2 id="tr-plano-ahora" className="tr-plano-titulo">En actividad ahora</h2>
+          <ul className="tr-plano-ahora">
+            {enActividad.map((a) => (
+              <li key={a.id}>
+                <FilaPuesto a={a} leida={actividadComprobada} lugar={`${SEDES[a.sede].corto} · Piso ${pisoTorre(a.piso).etiqueta} · ${pisoTorre(a.piso).nombre}`} alAbrir={alAbrir} />
+                {alIr && (
+                  <button type="button" className="tr-btn tr-btn-sec" onClick={() => alIr(a.piso)} aria-label={`Ir en 3D al piso de ${nombreCompleto(a)}`}>
+                    Ir en 3D
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {sedes.map(({ sede, pisos }) => (
         <div key={sede} className="tr-plano-sede">
           <h2 className="tr-plano-titulo">
             {SEDES[sede].nombre}
             <span className="tr-sec">{SEDES[sede].bajada}</span>
           </h2>
-          {[...pisosDeSede(sede)].reverse().map((p) => {
-            const propios = agentesDePisoTorre(visibles, p.id);
-            if (filtro && !propios.length) return null;
-            const r = resumenPiso(agentes, p.id);
-            return (
-              <section key={p.id} className="tr-plano-piso" aria-labelledby={`tr-plano-${p.id}`} data-actual={p.id === actual}>
-                <header>
-                  <b className="tr-piso-num">{p.etiqueta}</b>
-                  <div>
-                    <h3 id={`tr-plano-${p.id}`}>{p.nombre}</h3>
-                    <p className="tr-meta">
-                      {estiloDePiso(p.id).nombre} · {r.personas} personas · {r.trabajando} trabajando{r.esperanOk ? ` · ${r.esperanOk} en auditoría` : ""}
-                    </p>
-                  </div>
-                  {alIr && (
-                    <button type="button" className="tr-btn tr-btn-sec" onClick={() => alIr(p.id)} aria-label={`Ir en 3D a ${p.nombre}, ${SEDES[sede].corto}`}>
-                      Ir en 3D
-                    </button>
-                  )}
-                </header>
-                {propios.length > 0 && (
-                  <ul>
-                    {propios.map((a) => (
-                      <li key={a.id}>
-                        <button type="button" className="tr-agente" onClick={() => alAbrir(a)}>
-                          <Punto estado={a.estado} />
-                          <span className="tr-agente-nombre">{nombreCompleto(a)}</span>
-                          <span className="tr-meta">
-                            {ETIQUETA_ESTADO_AGENTE[a.estado]}
-                            {a.equipo > 1 ? ` · equipo de ${a.equipo}` : ""}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
+          {pisos.map(({ piso: p, agentes: propios }) => (
+            <section key={p.id} className="tr-plano-piso" aria-labelledby={`tr-plano-${p.id}`} data-actual={p.id === actual}>
+              <header>
+                <b className="tr-piso-num">{p.etiqueta}</b>
+                <div>
+                  <h3 id={`tr-plano-${p.id}`}>{p.nombre}</h3>
+                  <p className="tr-meta">
+                    {estiloDePiso(p.id).nombre} · {textoDePiso(resumenPiso(agentes, p.id), actividadComprobada)}
+                  </p>
+                </div>
+                {alIr && (
+                  <button type="button" className="tr-btn tr-btn-sec" onClick={() => alIr(p.id)} aria-label={`Ir en 3D a ${p.nombre}, ${SEDES[sede].corto}`}>
+                    Ir en 3D
+                  </button>
                 )}
-              </section>
-            );
-          })}
+              </header>
+              {propios.length > 0 && (
+                <ul>
+                  {propios.map((a) => (
+                    <li key={a.id}>
+                      <FilaPuesto a={a} leida={actividadComprobada} alAbrir={alAbrir} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ))}
         </div>
       ))}
     </div>
@@ -752,7 +792,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
   const porId = useMemo(() => new Map(torre.agentes.map((a) => [a.id, a])), [torre.agentes]);
   const planta = useMemo(() => conDespachos(piso, plantaDePiso(piso, torre.agentes)), [piso, torre.agentes]);
   const info = pisoTorre(piso);
-  const resumenActual = resumenPiso(torre.agentes, piso);
+  const leida = actividadLeida(motor);
   const colas = useMemo(() => colasDeTareas(tareas), [tareas]);
   const paraOk = useMemo(() => entregasParaOk(tareas), [tareas]);
   // 12/12 (bug): las entregas de la empresa ya están en `paraOk`; antes se sumaban otra vez desde el motor.
@@ -763,9 +803,9 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
     () =>
       PISOS_TORRE.map((p) => {
         const r = resumenPiso(torre.agentes, p.id);
-        return { etiqueta: p.etiqueta, nombre: p.nombre, detalle: `${r.personas} personas · ${r.trabajando} trabajando` };
+        return { etiqueta: p.etiqueta, nombre: p.nombre, detalle: leida ? `${r.personas} personas · ${r.trabajando} trabajando` : `${r.personas} personas` };
       }),
-    [torre.agentes],
+    [torre.agentes, leida],
   );
 
   const algoAbierto = !!agenteAbierto || ascensor || !!cajon || puestos;
@@ -1075,10 +1115,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
                 <p className="tr-sec">
                   {SEDES[sedeActual].corto} · {estiloDePiso(piso).nombre}
                 </p>
-                <p className="tr-meta">
-                  {resumenActual.personas} personas · {resumenActual.trabajando} trabajando
-                  {resumenActual.esperanOk ? ` · ${resumenActual.esperanOk} en auditoría` : ""}
-                </p>
+                <p className="tr-meta">{textoDePiso(resumenPiso(torre.agentes, piso), leida)}</p>
               </>
             ) : afuera ? null : (
               <p className="tr-piso-actual">
@@ -1170,7 +1207,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
         )}
         {sinWebGL && <p role="status" className="tr-nota">Este navegador muestra el plano de los dos edificios con los mismos agentes.</p>}
         {fallo && modo === "plano" && <p role="status" className="tr-nota">No se pudo cargar el recorrido. Podés consultar todos los puestos en el plano.</p>}
-        {modo === "plano" && <TorrePlano agentes={torre.agentes} actual={piso} alAbrir={(a) => abrirAgente(a.id)} alIr={sinWebGL ? null : (p) => (setModo("3d"), irAPiso(p, "calle"))} />}
+        {modo === "plano" && <TorrePlano agentes={torre.agentes} actividadComprobada={leida} actual={piso} alAbrir={(a) => abrirAgente(a.id)} alIr={sinWebGL ? null : (p) => (setModo("3d"), irAPiso(p, "calle"))} />}
 
         {en3D && <div className="tr-fundido" data-on={fundido} aria-hidden="true" />}
 
@@ -1286,6 +1323,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
       {puestos && (
         <Puestos
           agentes={torre.agentes}
+          actividadComprobada={leida}
           actual={piso}
           conFicha={!!agenteAbierto}
           alCerrar={() => setPuestos(false)}
@@ -1297,7 +1335,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
         />
       )}
       <PanelAgente agente={agenteVisible} abierto={!!agenteAbierto} tareas={tareas} motor={motor} alCerrar={() => setAgenteAbierto(null)} alMandar={alMandarAAgente} />
-      <PanelAscensor abierto={ascensor} actual={piso} agentes={torre.agentes} alElegir={(p) => irAPiso(p, "ascensor")} alCerrar={() => setAscensor(false)} alSalir={salirAfuera} />
+      <PanelAscensor abierto={ascensor} actual={piso} agentes={torre.agentes} leida={leida} alElegir={(p) => irAPiso(p, "ascensor")} alCerrar={() => setAscensor(false)} alSalir={salirAfuera} />
       <CajonLateral abierto={!!cajon} pestana={pestana} alPestana={setPestana} alCerrar={() => setCajon(null)} contenido={contenidoCajon} paraTuOk={totalOk} />
     </section>
   );

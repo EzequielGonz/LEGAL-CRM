@@ -31,6 +31,19 @@ export interface ItemSalud {
   perfil?: string;
 }
 
+/** 25/12: control que sale cuando la propia Salud no pudo leer algo: sin él, la falla se leía como «todo bien». Pura. */
+export const CLAVE_SIN_LEER = "salud_sin_leer";
+export function itemSinLeer(que: readonly string[]): ItemSalud {
+  return {
+    clave: CLAVE_SIN_LEER,
+    estado: "amarillo",
+    titulo: "Salud no pudo leer todo",
+    detalle: `No se pudieron leer ${que.length > 1 ? `${que.slice(0, -1).join(", ")} y ${que[que.length - 1]}` : que[0]}. Puede haber un problema que acá no se ve.`,
+    accion: "Recargá en un minuto. Si sigue igual, la base de datos está respondiendo mal.",
+    href: "/salud",
+  };
+}
+
 export interface DatosSalud {
   ahora: Date;
   /** Última vez que corrió el latido del servidor (null = nunca registrado). */

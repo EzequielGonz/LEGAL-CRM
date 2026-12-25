@@ -3,8 +3,12 @@
 import { Boton, clasesBoton } from "@/components/premium/boton";
 import { AyudaChat } from "@/components/inbox/ayuda-chat";
 import { perfilDeArea } from "@/lib/navegacion";
+import { useRouter } from "next/navigation";
+import { useDialogo } from "@/components/ui/use-dialogo";
+import { EVENTO_ASISTENTE } from "@/lib/asistente/eventos";
+import { LIMITE_HILO } from "@/lib/chat-mensajes";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { estadoDeVentana, type EstadoVentana } from "@/lib/inbox/ventana-24h";
+import { ventanaDelHilo, type VeredictoVentana } from "@/lib/inbox/ventana-24h";
 import type { Area, Message } from "@/lib/supabase/database.types";
 import { AreaBadge, PenalBadge, SourceBadge, StatusBadge } from "@/components/ui/badge";
 import { datosLegibles, etiquetaPenal } from "@/lib/juridico/marca-penal-vista";
@@ -96,11 +100,44 @@ export function ConversationThread({
   /** Ficha compartida (la misma que en Prospectos), renderizada en el servidor. */
   ficha?: React.ReactNode;
 }) {
+  const router = useRouter();
   const historialInicial = useRef(new Set(initialMessages.map((m) => m.id)));
   const [messages, setMessages] = useState<ThreadMessage[]>(initialMessages as ThreadMessage[]);
   const [aiOn, setAiOn] = useState(aiEnabled);
+  // 25/12: si el chat se toma o se devuelve desde la ficha, la página vuelve con el dato nuevo y el hilo lo sigue
+  // (`initialMessages` cambia con cada lectura del servidor, aunque quién atiende sea lo mismo).
+  useEffect(() => {
+    setAiOn(aiEnabled);
+  }, [aiEnabled, initialMessages]);
+  const [cambiandoIA, setCambiandoIA] = useState(false);
   // 4/12: en pantallas de menos de 1280 px la ficha se abre encima del chat con un botón.
+  // 25/12: como diálogo del panel (foco adentro y de vuelta al botón, Escape y fondo inerte).
   const [fichaAbierta, setFichaAbierta] = useState(false);
+  const cerrarFicha = () => {
+    // Con «Reabrir con plantilla» abierto encima, Escape cierra ese diálogo y la ficha queda.
+    const encima = panelFicha.current?.querySelector<HTMLDialogElement>("dialog[open]");
+    if (encima) encima.close();
+    else setFichaAbierta(false);
+  };
+  const panelFicha = useDialogo<HTMLDivElement>(fichaAbierta, cerrarFicha, { enfocarPrimero: true });
+  useEffect(() => {
+    if (!fichaAbierta) return;
+    const cerrar = () => setFichaAbierta(false);
+    // Desde 1280 px la ficha va al lado del chat: deja de ser un diálogo.
+    const ancha = window.matchMedia("(min-width: 1280px)");
+    const alEnsanchar = () => ancha.matches && cerrar();
+    // Jarvis se abre fuera de la ficha, en el fondo inerte: se cierra la ficha para poder usarlo.
+    const alTeclear = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "j" && cerrar();
+    alEnsanchar();
+    ancha.addEventListener("change", alEnsanchar);
+    window.addEventListener(EVENTO_ASISTENTE, cerrar);
+    window.addEventListener("keydown", alTeclear);
+    return () => {
+      ancha.removeEventListener("change", alEnsanchar);
+      window.removeEventListener(EVENTO_ASISTENTE, cerrar);
+      window.removeEventListener("keydown", alTeclear);
+    };
+  }, [fichaAbierta]);
   const [ahoraMs, setAhoraMs] = useState<number | null>(null);
   useEffect(() => {
     setAhoraMs(Date.now());
@@ -136,12 +173,27 @@ export function ConversationThread({
   // Lecturas del lado del servidor (la clave pública ya no lee tablas):
   // se piden los mensajes posteriores al último que se ve en pantalla y el
   // estado de entrega actual de los salientes (Enviado → Entregado → Leído).
+  // 25/12: si quedó sin confirmar quién atiende o si todavía se puede escribir, la misma lectura lo trae (y se repite
+  // hasta tener la respuesta: sin eso, un chat pasado a QR quedaba trabado hasta recargar).
+  const faltaLeerAtencion = useRef(false);
+  const faltaLeerVentana = useRef<string | null>(null);
+  const [veredicto, setVeredicto] = useState<VeredictoVentana | null>(null);
   const traerNuevos = useCallback(async () => {
-    const qs = lastAtRef.current ? `?after=${encodeURIComponent(lastAtRef.current)}` : "";
+    const qs = new URLSearchParams();
+    if (lastAtRef.current) qs.set("after", lastAtRef.current);
+    if (faltaLeerAtencion.current) qs.set("bot", "1");
+    const claveVentana = faltaLeerVentana.current;
+    if (claveVentana) qs.set("ventana", "1");
     try {
-      const res = await fetch(`/api/conversations/${conversationId}/messages${qs}`, { cache: "no-store" });
+      const res = await fetch(`/api/conversations/${conversationId}/messages?${qs}`, { cache: "no-store" });
       if (!res.ok) return false;
-      const data = (await res.json()) as { messages?: ThreadMessage[]; estados?: DeliveryUpdate[]; audios?: AudioUpdate[]; parcial?: boolean };
+      const data = (await res.json()) as { messages?: ThreadMessage[]; estados?: DeliveryUpdate[]; audios?: AudioUpdate[]; parcial?: boolean; ai_enabled?: boolean; ventana?: { cerrada: boolean; aviso: string | null; porLineaArchivada?: boolean } };
+      if (faltaLeerAtencion.current && typeof data.ai_enabled === "boolean") {
+        faltaLeerAtencion.current = false;
+        setAiOn(data.ai_enabled);
+        router.refresh();
+      }
+      if (claveVentana && typeof data.ventana?.cerrada === "boolean") setVeredicto({ clave: claveVentana, estado: { horas: null, ...data.ventana } });
       const recibidos = data.messages ?? [];
       setMessages((prev) => mergeAudios(mergePoll(prev, recibidos, data.estados ?? []), data.audios ?? []));
       // Conservá el cursor para volver a consultar los cambios con la misma ventana.
@@ -151,7 +203,7 @@ export function ConversationThread({
       // sin conexión: se reintenta en el próximo ciclo
       return false;
     }
-  }, [conversationId]);
+  }, [conversationId, router]);
 
   // Con la pestaña oculta no consulta; al volver, se pone al día una vez (useSondeo).
   const despertarSondeo = useSondeo(traerNuevos, RITMO_HILO, { clave: conversationId });
@@ -179,7 +231,7 @@ export function ConversationThread({
   }, [messages.length]);
 
   async function handleSend() {
-    if ((!draft.trim() && !archivo) || sending) return;
+    if ((!draft.trim() && !archivo) || sending || cambiandoIA || ventana.cerrada) return;
     setSending(true);
     setSendError(null);
     setSendAviso(null);
@@ -224,11 +276,16 @@ export function ConversationThread({
         setSendError(data.error ?? "No se pudo enviar. Revisá la conexión y probá de nuevo; si ya salió, no lo mandes dos veces.");
         // Rechazado antes de enviar: seguro que no salió por este intento.
         if (res.status < 500) anotarBorrador(draft, dudaPrevia);
-        // El chat se toma antes de enviar: aunque el envío falle, la IA ya quedó apagada.
-        if (res.status === 502 && !String(data.error ?? "").startsWith("No se pudo pausar")) setAiOn(false);
+        // 25/12: la ventana se cerró (o el reloj de esta computadora atrasa): queda solo reabrir con plantilla.
+        if (data.code === "ventana_cerrada" || data.code === "linea_archivada") {
+          setVeredicto({ clave: claveVentana, estado: { cerrada: true, horas: null, aviso: data.aviso ?? data.error, porLineaArchivada: data.code === "linea_archivada" } });
+        }
+        // El chat se toma antes de enviar: aunque el envío falle, la IA pudo quedar apagada. Se lee cómo quedó.
+        if (res.status >= 500) void leerEstadoBot();
         return;
       }
-      if (enviadoSinRegistro) setSendAviso(data.aviso ?? data.error ?? "El mensaje salió, pero no se pudo guardar en el historial: no lo vuelvas a mandar.");
+      const aviso = data.aviso ?? (enviadoSinRegistro ? (data.error ?? "El mensaje salió, pero no se pudo guardar en el historial: no lo vuelvas a mandar.") : null);
+      if (aviso) setSendAviso(aviso);
       setDraft("");
       setDudoso(null);
       borrarBorrador(conversationId);
@@ -236,58 +293,69 @@ export function ConversationThread({
       if (fileRef.current) fileRef.current.value = "";
       // El chat pasa a atención humana antes de enviar el mensaje manual.
       setAiOn(false);
+      if (aiOn) router.refresh();
       await traerNuevos();
       // Después de enviar vienen los «Entregado / Leído»: el sondeo vuelve al ritmo rápido.
       despertarSondeo();
     } catch {
-      setSendError("No se pudo enviar. Revisá la conexión y probá de nuevo; si ya salió, no lo mandes dos veces.");
+      setSendError("No se pudo confirmar el envío. Fijate en el chat si ya salió antes de mandarlo de nuevo.");
+      // El servidor pausa la IA antes de enviar: aunque se haya cortado, el chat pudo quedar tomado.
+      void leerEstadoBot();
     } finally {
       setSending(false);
     }
   }
 
-  /** Estado real del bot en el servidor (después de un envío dudoso). Si no se puede leer, queda como estaba. */
-  async function leerEstadoBot() {
-    try {
-      const r = await fetch(`/api/conversations/${conversationId}/messages?bot=1&after=${encodeURIComponent(new Date().toISOString())}`, { cache: "no-store" });
-      const d = await r.json().catch(() => ({}));
-      if (r.ok && typeof d.ai_enabled === "boolean") setAiOn(d.ai_enabled);
-    } catch {
-      /* sin conexión: el próximo cambio de chat vuelve a leerlo */
-    }
+  /** Estado real del bot en el servidor (después de un envío o un cambio dudoso), con lo nuevo del chat. */
+  function leerEstadoBot() {
+    faltaLeerAtencion.current = true;
+    return traerNuevos();
   }
 
   async function toggleAi() {
+    if (cambiandoIA || sending) return;
     const next = !aiOn;
-    setAiOn(next);
+    setCambiandoIA(true);
     setSendError(null);
-    let res: Response;
     try {
-      res = await fetch(`/api/conversations/${conversationId}/toggle-ai`, {
+      const res = await fetch(`/api/conversations/${conversationId}/toggle-ai`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ai_enabled: next }),
       });
+      if (!res.ok) {
+        setSendError("No se pudo cambiar el agente. Probá de nuevo.");
+        if (res.status >= 500) await leerEstadoBot();
+        return;
+      }
+      faltaLeerAtencion.current = false;
+      setAiOn(next);
+      router.refresh();
     } catch {
       // Se cortó la conexión: no se sabe si el servidor llegó a cambiarlo. Se lee el estado real del bot.
-      setAiOn(!next);
       setSendError("No se pudo confirmar el cambio del agente. Revisá la conexión y probá de nuevo.");
-      void leerEstadoBot();
-      return;
-    }
-    if (!res.ok) {
-      // El servidor respondió que no lo cambió: el casillero vuelve a como estaba y se avisa qué hacer.
-      setAiOn(!next);
-      setSendError("No se pudo cambiar el agente. Probá de nuevo.");
+      await leerEstadoBot();
+    } finally {
+      setCambiandoIA(false);
     }
   }
 
   const visibles = messages.filter((m) => !m.duplicate_of);
   // 4/12 · auditoría: aviso cuando pasaron más de 24 h del último mensaje de la persona.
   // Se calcula en el navegador (después de montar) para que el servidor y el cliente no difieran por la hora.
-  // La ventana de 24 h es de la línea oficial (Meta): en un chat por QR o de formulario no corre.
   const porLineaOficial = /oficial \(Meta\)/i.test(entroPor ?? "");
-  const ventana: EstadoVentana = ahoraMs === null || !porLineaOficial ? { cerrada: false, horas: null, aviso: null } : estadoDeVentana(visibles, new Date(ahoraMs));
+  const { ventana, clave: claveVentana, preguntar } = ventanaDelHilo({
+    conversationId,
+    mensajes: visibles,
+    ahora: ahoraMs === null ? null : new Date(ahoraMs),
+    historialCompleto: initialMessages.length < LIMITE_HILO,
+    lineaOficial: porLineaOficial,
+    veredicto,
+  });
+  useEffect(() => {
+    faltaLeerVentana.current = preguntar ? claveVentana : null;
+    if (preguntar) void traerNuevos();
+  }, [preguntar, claveVentana, traerNuevos]);
 
   return (
     // 4/12 · auditoría: a 1024 px la columna del chat quedaba de 160 px (lista + ficha al lado) y en el celular el hilo
@@ -312,14 +380,16 @@ export function ConversationThread({
               <SourceBadge source={contact.source} />
             </span>
             <Pastilla estado={aiOn ? "ok" : "atencion"}>{aiOn ? "Atiende el agente IA" : "Responde una persona"}</Pastilla>
-            <button type="button" onClick={() => setFichaAbierta((v) => !v)} aria-expanded={fichaAbierta} aria-controls="cc-panel-ficha" className={`cc-ver-ficha ${clasesBoton("secundario", "sm")}`}>
-              {fichaAbierta ? "Cerrar ficha" : "Ver ficha"}
+            <button type="button" onClick={() => setFichaAbierta(true)} aria-haspopup="dialog" aria-expanded={fichaAbierta} aria-controls="cc-panel-ficha" className={`cc-ver-ficha ${clasesBoton("secundario", "sm")}`}>
+              Ver ficha
             </button>
           </div>
         </div>
 
         {/* 15/11 (accesibilidad): los mensajes nuevos se anuncian a los lectores de pantalla. */}
         <div role="log" aria-live="polite" aria-label="Mensajes" tabIndex={0} className="cc-hilo flex-1 space-y-3 overflow-y-auto min-h-0 bg-[var(--e-superficie-2)] p-3 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--e-foco)] sm:p-4">
+          {/* 25/12: la página no se abre si falla la lectura de los mensajes: acá, sin mensajes es sin mensajes. */}
+          {messages.length === 0 && !sending ? <p className="py-6 text-center text-sm text-[var(--e-texto-2)]">Todavía no hay mensajes en esta conversación.</p> : null}
           {visibles.map((m, i) => {
             // Separador de día y cola de la burbuja solo en la primera de cada tanda (presentación).
             const previo = i > 0 ? visibles[i - 1] : null;
@@ -408,17 +478,19 @@ export function ConversationThread({
         <div className="chat-compositor cc-compositor border-t border-[var(--e-borde)] bg-[var(--e-superficie)] p-3">
           <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[var(--e-texto-2)]">
             <label className="tactil flex cursor-pointer items-center gap-2">
-              <input type="checkbox" checked={aiOn} onChange={toggleAi} className="h-5 w-5 accent-[var(--e-oro)]" />
+              {/* `aria-disabled` y no `disabled`: mientras se guarda no se puede cambiar (lo frena `toggleAi`), pero quien usa el teclado no pierde el foco. */}
+              <input type="checkbox" checked={aiOn} onChange={toggleAi} aria-disabled={cambiandoIA || sending} className="h-5 w-5 accent-[var(--e-oro)] aria-disabled:cursor-wait aria-disabled:opacity-60" />
               Agente IA activo en esta conversación
             </label>
-            <span className="hidden text-xs text-[var(--e-texto-2)] xl:inline">{aiOn ? "Si escribís vos, el agente se apaga en este chat." : "Responde una persona; el agente no escribe."}</span>
+            <span role="status" className="text-sm font-medium text-[var(--e-texto)]">{cambiandoIA ? "Guardando…" : ""}</span>
+            <span id="cc-ayuda-atencion" className="hidden text-xs text-[var(--e-texto-2)] xl:inline">{aiOn ? "Al enviar un mensaje, tomás el chat y el agente se apaga." : "Responde una persona; el agente no escribe."}</span>
             {/* 19/12: borrador editable en Jarvis; lo revisás y lo mandás vos (con la ventana cerrada, primero la plantilla). */}
             {!ventana.cerrada && visibles.length > 0 ? <AyudaChat perfil={perfilDeArea(contact.area)} id={conversationId} accion="responder" /> : null}
           </div>
           {archivo && (
             <p className="cc-adjunto mb-2 flex flex-wrap break-all items-center gap-2 text-sm text-[var(--e-texto-2)]">
               Adjunto: {archivo.name}
-              <button type="button" onClick={() => { setArchivo(null); if (fileRef.current) fileRef.current.value = ""; }} className={clasesBoton("fantasma", "sm")}>Quitar</button>
+              <button type="button" onClick={() => { setArchivo(null); if (fileRef.current) fileRef.current.value = ""; }} disabled={sending} className={clasesBoton("fantasma", "sm")}>Quitar</button>
             </p>
           )}
           {ventana.aviso && (
@@ -428,12 +500,14 @@ export function ConversationThread({
               <details className="rp-franja__texto">
                 {/* 06/12: en pantallas angostas se ve «Ventana de 24 h cerrada» y el resto queda para el lector de pantalla
                     (la franja va en una sola línea con el botón). */}
-                <summary>
+                <summary id="cc-motivo-ventana">
                   {ventana.porLineaArchivada ? (
                     // 10/12 (orden 18): escribió a la línea de Penal en Meta (sin uso): solo plantilla desde Civil.
                     <>Escribió a la línea de Penal<span className="rp-franja__resto">: el texto libre no le llega</span></>
+                  ) : ventana.sinHora ? (
+                    <>Ventana sin comprobar<span className="rp-franja__resto">: el texto puede no llegar</span></>
                   ) : (
-                    <>Ventana de 24 h cerrada<span className="rp-franja__resto">: un texto libre puede no llegar</span></>
+                    <>Ventana de 24 h cerrada<span className="rp-franja__resto">: solo sale una plantilla aprobada</span></>
                   )}
                 </summary>
                 <p className="mt-1">{ventana.aviso}</p>
@@ -444,8 +518,9 @@ export function ConversationThread({
                   // Si salió, el chat ya está tomado. Si se cortó la conexión o el servidor falló después de tomar el
                   // chat, no se sabe: se lee el estado real del bot (10/12, revisión) y se trae lo real del chat.
                   if (!info?.incierto) setAiOn(false);
-                  else void leerEstadoBot();
+                  else faltaLeerAtencion.current = true;
                   void traerNuevos();
+                  router.refresh();
                 }}
               />
             </div>
@@ -453,6 +528,7 @@ export function ConversationThread({
           {sendError && <p role="alert" className="mb-2 text-sm font-medium text-[var(--e-error)]">{sendError}</p>}
           {sendAviso && <p role="status" className="mb-2 text-sm font-medium text-[var(--e-aviso)]">{sendAviso}</p>}
           {avisoDuda && <p role="status" className="mb-2 text-sm font-medium text-[var(--e-aviso)]">Este texto quedó de un envío sin confirmar. Fijate en el chat si ya salió antes de mandarlo.</p>}
+          {ventana.cerrada && draft.trim() && <p role="status" className="mb-2 text-sm text-[var(--e-texto-2)]">Lo que escribiste queda acá: lo mandás cuando la persona conteste.</p>}
           <div className="cc-redactar flex min-w-0 flex-wrap gap-2">
             <input
               value={draft}
@@ -460,33 +536,39 @@ export function ConversationThread({
                 setDraft(e.target.value);
                 anotarBorrador(e.target.value, dudoso);
               }}
-              onKeyDown={(e) => e.key === "Enter" && handleSend()}
-              placeholder={
-                ventana.cerrada
-                  ? "Ventana cerrada: reabrí con una plantilla para que llegue"
-                  : aiOn
-                    ? "Escribir desactiva el agente IA para esta conversación..."
-                    : "Escribir un mensaje como administrador..."
-              }
+              // Mientras sale un mensaje no se escribe (al salir, el campo se vacía) y con la ventana cerrada tampoco.
+              readOnly={sending || ventana.cerrada}
+              // Enter mientras el teclado compone una letra (acentos, otros idiomas) confirma la letra: no manda.
+              // El 229 es de Safari, que avisa el fin de la composición antes que la tecla.
+              onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229 && handleSend()}
+              placeholder={ventana.cerrada ? "Solo sale una plantilla" : aiOn ? "Al enviar, tomás el chat" : "Escribí un mensaje"}
+              aria-describedby={ventana.cerrada ? "cc-motivo-ventana" : "cc-ayuda-atencion"}
               aria-label="Mensaje"
-              className="cc-campo min-w-0 grow basis-40 px-3 py-2 text-base"
+              className={`cc-campo ${ventana.cerrada ? "cc-campo--cerrado" : ""} min-w-0 grow basis-40 px-3 py-2 text-base`}
             />
             <label className="cc-adjuntar pm-boton pm-boton--icono" title="Adjuntar foto, video o PDF">
               <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
                 <path d="m20.5 11.5-8.1 8.1a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8" />
               </svg>
               <span className="sr-only">Adjuntar foto, video o PDF</span>
-              <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/3gpp,video/quicktime,application/pdf,.pdf" className="sr-only" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />
+              <input ref={fileRef} type="file" disabled={sending || ventana.cerrada} accept="image/jpeg,image/png,image/webp,video/mp4,video/3gpp,video/quicktime,application/pdf,.pdf" className="sr-only" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />
             </label>
-            <Boton variante={ventana.aviso ? "secundario" : "primario"} onClick={handleSend} deshabilitado={!draft.trim() && !archivo} cargando={sending}>
+            <Boton variante={ventana.aviso ? "secundario" : "primario"} onClick={handleSend} deshabilitado={cambiandoIA || ventana.cerrada || (!draft.trim() && !archivo)} cargando={sending}>
               {sending ? "Enviando…" : "Enviar"}
             </Boton>
           </div>
         </div>
       </div>
 
+      {/* El velo tapa el chat mientras la ficha está encima; al tocarlo, se cierra. */}
+      {fichaAbierta && <div data-no-inerte="" aria-hidden="true" onClick={() => setFichaAbierta(false)} className="dialogo-velo absolute inset-0 z-10 xl:hidden" />}
       <div
         id="cc-panel-ficha"
+        ref={panelFicha}
+        role={fichaAbierta ? "dialog" : "region"}
+        aria-modal={fichaAbierta || undefined}
+        aria-label="Ficha del contacto"
+        tabIndex={fichaAbierta ? -1 : undefined}
         className={`cc-panel-ficha ${fichaAbierta ? "block" : "hidden"} absolute inset-y-0 right-0 z-20 w-full max-w-sm overflow-y-auto border-l border-[var(--e-borde)] bg-[var(--e-superficie)] p-4 [box-shadow:var(--e-sombra-alta)] xl:static xl:z-auto xl:block xl:w-80 xl:max-w-none xl:shrink-0 xl:[box-shadow:none]`}
       >
         <button type="button" onClick={() => setFichaAbierta(false)} className={`cc-ver-ficha mb-3 ${clasesBoton("fantasma")}`}>

@@ -19,11 +19,13 @@ import { sendWhatsAppTemplate } from "@/lib/whatsapp/client";
 import { classifySendFailure, failureNote } from "@/lib/envios/errores";
 import { insertMessageRow } from "@/lib/messaging";
 import { manualContactCheck } from "@/lib/detention";
-import { salidaDeConversacion } from "@/lib/wasender/proveedor";
+import { decidirSalida, salidaDeConversacion } from "@/lib/wasender/proveedor";
+import { reemplazoDeConversacion } from "@/lib/wasender/equivalencias";
 import { isContactAllowed } from "@/lib/contacto/reglas";
 import { loadContactCalendar } from "@/lib/contacto/calendario";
 import type { Area } from "@/lib/supabase/database.types";
 import { decidirLineaArchivada } from "@/lib/juridico/linea-unica";
+import { AVISO_SALIO_SIN_COMPROBAR } from "@/lib/inbox/ventana-24h";
 import type { SourceValues } from "@/lib/plantillas/catalogo";
 import {
   ACCION_LIBERADA,
@@ -107,8 +109,17 @@ async function cargarConversacion(conversationId: string): Promise<Conversacion 
   };
 }
 
-async function ultimoEntrante(conversationId: string): Promise<{ fecha: Date | null; porLineaArchivada: boolean }> {
-  const { data } = await createAdminClient()
+interface UltimoEntrante {
+  fecha: Date | null;
+  porLineaArchivada: boolean;
+  /** La persona escribió por una línea de Wasender (QR). */
+  porQr: boolean;
+  /** false = la lectura falló o la hora no se entiende: `fecha` en null no quiere decir que nunca escribió. */
+  leido: boolean;
+}
+
+async function ultimoEntrante(conversationId: string): Promise<UltimoEntrante> {
+  const { data, error } = await createAdminClient()
     .from("messages")
     .select("created_at, metadata")
     .eq("conversation_id", conversationId)
@@ -116,26 +127,71 @@ async function ultimoEntrante(conversationId: string): Promise<{ fecha: Date | n
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  const t = (data as any)?.created_at ? new Date((data as any).created_at) : null;
+  const metadata = (data as any)?.metadata ?? null;
+  const t = data ? new Date((data as any).created_at) : null;
+  const fecha = t && Number.isFinite(t.getTime()) ? t : null;
   return {
-    fecha: t && Number.isFinite(t.getTime()) ? t : null,
+    fecha,
     // 06/12: si llegó al línea de Penal (sin uso en Meta), desde Civil solo sale una plantilla.
-    porLineaArchivada: !!decidirLineaArchivada((data as any)?.metadata ?? null),
+    porLineaArchivada: !!decidirLineaArchivada(metadata),
+    porQr: decidirSalida(data ? { direction: "entrante", metadata } : null, null).proveedor === "wasender",
+    leido: !error && (!data || fecha !== null),
   };
 }
 
+export interface RevisionTextoLibre {
+  /** Por qué no puede salir; null = sale. */
+  bloqueo: { code: "ventana_cerrada" | "linea_archivada"; motivo: string } | null;
+  /** No se pudo comprobar la ventana: sale igual, y después de enviar se muestra este aviso. */
+  aviso: string | null;
+}
+
 /**
- * 06/12 (revisión de Ingeniería): ¿el texto libre de una persona del panel no puede salir porque la persona le
- * escribió al línea de Penal (sin uso en Meta)? Devuelve el motivo o null. Lo usa el envío de texto del chat.
+ * ¿Un chat que no entró por QR sale igual por una línea por QR? Las mismas reglas que `salidaDeConversacion`, pero acá una
+ * lectura fallida lanza: allá se toma como «sale por Meta», y con eso se frenaría un chat por QR sin haberlo comprobado.
  */
-export async function bloqueoTextoLibre(conversationId: string, ahora = new Date()): Promise<string | null> {
+async function saleIgualPorQr(conversationId: string, nuncaEscribio: boolean): Promise<boolean> {
+  if (nuncaEscribio) {
+    const { data, error } = await createAdminClient()
+      .from("messages")
+      .select("direction, metadata")
+      .eq("conversation_id", conversationId)
+      .eq("direction", "saliente")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw error;
+    if (decidirSalida(null, data as Parameters<typeof decidirSalida>[1]).proveedor === "wasender") return true;
+  }
+  return !!(await reemplazoDeConversacion(conversationId));
+}
+
+/**
+ * ¿Puede salir el texto o el archivo que manda una persona del panel? Lo usan la ruta del envío manual y la respuesta
+ * que propone Jarvis y confirma el dueño (los bots, las campañas y los avisos van directo a `sendOutboundMessage`).
+ *  - 06/12: si la persona le escribió al línea de Penal (sin uso en Meta), no.
+ *  - 25/12: en la línea oficial de Meta con la ventana de 24 h cerrada, tampoco: solo una plantilla.
+ *  - Por QR, Instagram y Facebook, sin cambios. Si falló alguna lectura (el chat, la hora de su último mensaje o la línea
+ *    por la que sale), no se frena con un dato que no se tiene: sale y se avisa.
+ */
+export async function revisarTextoLibre(conversationId: string, ahora = new Date()): Promise<RevisionTextoLibre> {
+  const libre: RevisionTextoLibre = { bloqueo: null, aviso: null };
+  const sinComprobar: RevisionTextoLibre = { bloqueo: null, aviso: AVISO_SALIO_SIN_COMPROBAR };
   const c = await cargarConversacion(conversationId);
-  if (!c || c.canal !== "whatsapp") return null;
+  if (!c) return sinComprobar;
+  if (c.canal !== "whatsapp") return libre;
   const entrante = await ultimoEntrante(conversationId);
-  if (!entrante.porLineaArchivada) return null;
-  const salida = await salidaDeConversacion(conversationId).catch(() => null);
-  const decision = decidirComposicion({ ultimoEntrante: entrante.fecha, ahora, canal: c.canal, proveedor: salida?.proveedor ?? "meta", llegoPorLineaArchivada: true });
-  return decision.modo === "texto_libre" ? null : decision.motivo;
+  if (entrante.porQr) return libre;
+  const decision = decidirComposicion({ ultimoEntrante: entrante.fecha, ahora, canal: c.canal, proveedor: "meta", llegoPorLineaArchivada: entrante.porLineaArchivada });
+  if (decision.modo === "texto_libre") return libre;
+  try {
+    if (await saleIgualPorQr(conversationId, entrante.leido && !entrante.fecha)) return libre;
+  } catch (err) {
+    console.error("[chat] No se pudo comprobar por qué línea sale; el texto no se frena:", err);
+    return sinComprobar;
+  }
+  if (!entrante.leido) return sinComprobar;
+  return { bloqueo: { code: entrante.porLineaArchivada ? "linea_archivada" : "ventana_cerrada", motivo: decision.motivo }, aviso: null };
 }
 
 /** La línea por la que sale, con las mismas reglas que el seguimiento: nunca se cambia de número ni de rubro. */

@@ -480,6 +480,9 @@ a.cc-metricas__item:focus-visible { outline: 2px solid var(--e-aro-fuerte, var(-
   .cc-adjuntar:hover { border-color: var(--e-aro, rgb(var(--c-gold-500) / 0.6)); }
 }
 .cc-adjuntar:focus-within { outline: 2px solid var(--e-foco, currentColor); outline-offset: 2px; }
+/* 25/12 · ventana de 24 h cerrada: el campo se lee y se copia, pero no se escribe; adjuntar queda apagado. */
+.cc-compositor input.cc-campo--cerrado:read-only { background: transparent; color: var(--e-texto-2, var(--d-texto-2)); cursor: not-allowed; }
+.cc-adjuntar:has(input:disabled) { opacity: 0.55; cursor: not-allowed; }
 .cc-adjunto {
   width: fit-content;
   max-width: 100%;
@@ -518,8 +521,10 @@ a.cc-metricas__item:focus-visible { outline: 2px solid var(--e-aro-fuerte, var(-
 .cc-pastilla-enlace:hover .pm-pastilla { border-color: var(--e-aro-fuerte, currentColor); }
 .cc-pastilla-enlace:focus-visible { outline: 2px solid var(--e-aro-fuerte, var(--e-oro)); outline-offset: 2px; }
 
+/* 25/12: con `[data-modo]` y `.cc-marco-chat` porque la regla general de botones de panel-base.css le ganaba y
+   «Ver ficha» y «Cerrar ficha» quedaban a la vista con la ficha ya puesta al lado. */
 @media (min-width: 1280px) {
-  html .marco-panel .pm-boton.cc-ver-ficha { display: none; }
+  html[data-modo] .marco-panel .cc-marco-chat .pm-boton.cc-ver-ficha { display: none; }
 }
 
 /* 20/12 · ola 1 (orden 34): «cargando» de la lista. Filas fijas con el mismo alto que las reales (sin saltos al llegar

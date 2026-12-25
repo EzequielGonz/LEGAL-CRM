@@ -25,6 +25,8 @@
   outline: 2px solid var(--e-foco);
   outline-offset: 2px;
 }
+.uv-lectura { font-size: 0.75rem; line-height: 1rem; color: var(--uv-t2); font-variant-numeric: tabular-nums; }
+.uv-lectura[data-falla] { color: var(--uv-no); }
 .uv-herramientas, .uv-modos { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .uv-herramientas { justify-content: space-between; align-items: end; gap: 16px; }
 .uv-modos { padding: 4px; border: 1px solid var(--e-borde); border-radius: 12px; background: var(--e-superficie); }
@@ -91,7 +93,7 @@
   font-size: 0.875rem; padding: 4px 8px; border-radius: 8px; width: max-content; pointer-events: none;
   background: var(--e-superficie); color: var(--e-texto); border: 1px solid var(--e-control);
 }
-.uv-cerrar:is(:hover, :focus-visible)::after { top: 64px; bottom: auto; left: auto; right: 16px; transform: none; }
+.uv-cerrar:is(:hover, :focus-visible)::after { top: 100%; bottom: auto; left: auto; right: 16px; transform: none; }
 .uv-camara button {
   width: 44px; min-height: 44px; font-size: 1.125rem; border-radius: 8px;
   color: var(--uv-luz); background: transparent; border: 1px solid var(--e-control); cursor: pointer;
@@ -113,7 +115,15 @@
 @keyframes uv-abrir { from { opacity: 0; transform: translateX(8px); } }
 .uv-panel__in { display: grid; gap: 12px; padding: 16px; }
 .uv-escenario[data-modo="3d"] .uv-panel__in { position: absolute; inset: 0 0 auto; }
-.uv-panel__cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* El mapa le da el alto al panel; en la lista lo pone esta regla. Así se recorre por dentro y la cabecera queda fija. */
+.uv-escenario[data-modo="lista"] .uv-panel { max-height: min(70vh, 40rem); }
+.uv-panel__cab {
+  position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin: -16px -16px 0; padding: 8px 16px; background: var(--uv-sup); border-bottom: 1px solid var(--uv-linea);
+}
+/* Lo que se elige o se enfoca no queda tapado por la cabecera fija. */
+.uv-panel :is(.uv-panel__tit, .uv-orden, .uv-vecinos button, .uv-ir, summary) { scroll-margin-block: 72px 16px; }
+@media (min-width: 1024px) { .uv-panel { scroll-margin-top: 68px; } }
 .uv .uv-panel__tit { font-size: 1.125rem; font-weight: 600; line-height: 1.4; color: var(--uv-t); }
 .uv-cerrar {
   flex: none; width: 44px; height: 44px; border-radius: 8px; border: 1px solid var(--uv-linea-f);
@@ -201,7 +211,10 @@ button.uv-decidio__item:hover { border-color: var(--uv-borde); }
 
 @container (max-width: 48rem) {
   .uv-escenario[data-panel] { grid-template-columns: minmax(0, 1fr); }
-  .uv-panel[data-abierto] { grid-column: 1; grid-row: auto; border: 0; border-top: 1px solid var(--uv-linea); }
+  .uv-panel[data-abierto] {
+    grid-column: 1; grid-row: auto; max-height: min(70vh, 40rem); overscroll-behavior: auto;
+    border: 0; border-top: 1px solid var(--uv-linea);
+  }
   .uv-escenario[data-modo="3d"] .uv-panel__in { position: static; }
   .uv-lienzo-caja { height: clamp(22rem, 52vh, 32rem); }
   .uv-buscar { max-width: none; }
