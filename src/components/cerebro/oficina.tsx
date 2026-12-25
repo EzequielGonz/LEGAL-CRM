@@ -3,7 +3,7 @@
 import type { EstadoEmpresa as EstadoMotor } from "@/lib/oficina/empresa/tipos";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MAX_PEDIDO, pareceDatoPersonal } from "@/lib/bandeja-claude";
-import { tomarBorrador } from "@/lib/cerebro/traspaso";
+import { acusarBorrador, tomarBorrador } from "@/lib/cerebro/traspaso";
 import type { ResultadoEnvio } from "@/components/oficina/edificio-oficina";
 import { TorreOficina } from "@/components/oficina/torre-oficina";
 import { EmpresaTablero } from "@/components/oficina/empresa-tablero";
@@ -144,6 +144,7 @@ export function Oficina({
     if (!borrador) return;
     setSelector({ ...SELECTOR_INICIAL, opcion: borrador.perfil });
     setTexto(borrador.texto.slice(0, MAX_PEDIDO));
+    acusarBorrador(borrador);
     setCandidatos(1);
     window.dispatchEvent(new Event("oficina:tarea"));
   }, []);
