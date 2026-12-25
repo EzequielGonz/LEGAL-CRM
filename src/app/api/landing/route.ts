@@ -5,7 +5,7 @@ import { originHash } from "@/lib/acceso/pin";
 import { dejarFormularioALaVista } from "@/lib/landing-existente";
 import { normalizarLead, origenPermitido, planFormulario } from "@/lib/landing-lead";
 import { ensureOpportunity, logOpportunityEvent } from "@/lib/opportunities";
-import { normalizePhoneAR } from "@/lib/phone";
+import { telefonoDeFormulario } from "@/lib/phone";
 import { motivoDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +43,10 @@ export async function POST(request: Request) {
   const { area, nombre: full_name, email, pagina } = lead;
   // 21/10: el teléfono queda en el formato de WhatsApp (549…), así la respuesta
   // por WhatsApp cae en la misma ficha y el primer mensaje a los 5 min sale bien.
-  const phone = normalizePhoneAR(lead.telefono).phone ?? lead.telefono;
+  // 25/12: si no se entiende, se pide de nuevo ahora: con un número inventado la consulta queda sin respuesta.
+  const telefono = telefonoDeFormulario(lead.telefono);
+  if ("error" in telefono) return json({ error: telefono.error }, 400);
+  const phone = telefono.phone;
 
   const supabase = createAdminClient();
 
