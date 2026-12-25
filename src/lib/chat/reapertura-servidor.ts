@@ -172,7 +172,7 @@ async function saleIgualPorQr(conversationId: string, nuncaEscribio: boolean): P
  *  - 06/12: si la persona le escribió al línea de Penal (sin uso en Meta), no.
  *  - 25/12: en la línea oficial de Meta con la ventana de 24 h cerrada, tampoco: solo una plantilla.
  *  - Por QR, Instagram y Facebook, sin cambios. Si falló alguna lectura (el chat, la hora de su último mensaje o la línea
- *    por la que sale), no se frena con un dato que no se tiene: sale y se avisa.
+ *    por la que sale), no se frena con un dato que no se tiene: sale y se avisa. El freno de Penal sí queda: ese dato se tiene.
  */
 export async function revisarTextoLibre(conversationId: string, ahora = new Date()): Promise<RevisionTextoLibre> {
   const libre: RevisionTextoLibre = { bloqueo: null, aviso: null };
@@ -187,6 +187,11 @@ export async function revisarTextoLibre(conversationId: string, ahora = new Date
   try {
     if (await saleIgualPorQr(conversationId, entrante.leido && !entrante.fecha)) return libre;
   } catch (err) {
+    // Que escribió al número de Penal ya se sabe: no poder leer si la línea pasó a una por QR no suelta ese freno.
+    if (entrante.porLineaArchivada && entrante.leido) {
+      console.error("[chat] No se pudo comprobar por qué línea sale; sigue el freno de la línea de Penal:", err);
+      return { bloqueo: { code: "linea_archivada", motivo: decision.motivo }, aviso: null };
+    }
     console.error("[chat] No se pudo comprobar por qué línea sale; el texto no se frena:", err);
     return sinComprobar;
   }

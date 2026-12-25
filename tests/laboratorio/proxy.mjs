@@ -2,6 +2,7 @@
  * Laboratorio aislado · «Supabase» de mentira.
  * /rest/v1/*    → PostgREST local (base con datos inventados).
  * /storage/v1/* → archivos en memoria (no se guarda nada).
+ * /laboratorio  → qué base está sirviendo (levantar.sh lo usa para no mezclar dos laboratorios).
  * Todo lo demás responde 404. Escucha solo en 127.0.0.1.
  */
 import http from "node:http";
@@ -13,6 +14,11 @@ const archivos = new Map();
 http
   .createServer((req, res) => {
     const url = new URL(req.url, `http://127.0.0.1:${PUERTO}`);
+    if (url.pathname === "/laboratorio") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ base: process.env.LAB_DB ?? null }));
+      return;
+    }
     if (url.pathname.startsWith("/rest/v1")) {
       const destino = http.request(
         { host: "127.0.0.1", port: REST, method: req.method, path: (url.pathname.slice(8) || "/") + url.search, headers: { ...req.headers, host: `127.0.0.1:${REST}` } },

@@ -1,4 +1,5 @@
 import { validarPedidoCampana } from "@/lib/campanas/perfil-campana";
+import { repescaIncompleta } from "@/lib/seguimiento/repesca-base";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -23,12 +24,15 @@ async function logChange(kind: Kind, id: string, action: string, before: unknown
 
 export async function setBaseArchived(id: string, archive: boolean, note: string | null) {
   const supabase = createAdminClient();
-  const { data: before, error } = await supabase
+  const { data: base, error } = await supabase
     .from("imported_bases")
-    .select("id, name, archived_at")
+    .select("id, name, archived_at, import_summary")
     .eq("id", id)
     .maybeSingle();
-  if (error || !before) throw new Error("Base no encontrada");
+  if (error || !base) throw new Error("Base no encontrada");
+  const { import_summary, ...before } = base;
+  // 25/12: sus personas quedaron libres para otra base; recuperarla las pondría en dos.
+  if (!archive && repescaIncompleta(import_summary)) throw new Error("Esta base no se terminó de armar y no se usa. Generá una nueva desde Seguimiento.");
   const after = { archived_at: archive ? new Date().toISOString() : null, archived_note: archive ? note : null };
   const { error: upErr } = await supabase.from("imported_bases").update(after).eq("id", id);
   if (upErr) throw new Error(upErr.message);

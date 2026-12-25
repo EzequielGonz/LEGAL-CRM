@@ -312,8 +312,12 @@ export async function crearContacto(opts: { area?: string; nombre?: string | nul
       })
       .select("id, phone")
       .single();
-    // Si el número inventado ya existía (otra ejecución sobre la misma base), se prueba con otro.
-    if (error && (error as any).code === "23505" && !opts.telefono && intento < 20) continue;
+    // Si el número inventado ya existía (otra prueba con el mismo bloque de números), se salta lejos: de a uno se
+    // agotaban los intentos cuando la otra ya había creado más de veinte.
+    if (error && (error as any).code === "23505" && !opts.telefono && intento < 20) {
+      secuencia += 487;
+      continue;
+    }
     if (error || !data) throw new Error(`No se pudo crear el contacto de prueba: ${error?.message}`);
     return { id: data.id as string, phone: data.phone as string };
   }
