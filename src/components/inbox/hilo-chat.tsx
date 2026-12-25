@@ -59,7 +59,6 @@ export async function HiloChat({ id, slug, searchParams = {} }: { id: string; sl
         conversationId={conversation.id}
         entroPor={via}
         aiEnabled={conversation.ai_enabled}
-        panelInicial={panel}
         contact={{
           id: contact.id,
           full_name: contact.full_name,

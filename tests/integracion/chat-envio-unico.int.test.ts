@@ -30,8 +30,8 @@ async function chat({ area = "civil", horas = 0, type }: { area?: string; horas?
   return { id, contacto: c.id, phone: c.phone };
 }
 
-async function mandar(id: string, clave: string | undefined, { body = "Hola, te escribo yo.", perfil = "juridico" }: { body?: string; perfil?: string } = {}) {
-  const res = await responder(pedido("http://local/api", { method: "POST", body: JSON.stringify({ body, perfil, clave }) }), { params: Promise.resolve({ id }) });
+async function mandar(id: string, clave: string | undefined, { body = "Hola, te escribo yo.", perfil = "juridico", adjunto }: { body?: string; perfil?: string; adjunto?: { path: string; nombre: string } } = {}) {
+  const res = await responder(pedido("http://local/api", { method: "POST", body: JSON.stringify({ body, perfil, clave, adjunto }) }), { params: Promise.resolve({ id }) });
   return { status: res.status, ...((await res.json()) as { ok?: boolean; code?: string; error?: string; aviso?: string }) };
 }
 
@@ -144,6 +144,25 @@ test("un canal que no manda queda «no salió»", async () => {
   assert.deepEqual([r.status, r.code], [409, "canal_sin_envio"]);
   assert.deepEqual(await estados(id), ["no_salio"]);
   assert.equal(red.enviosA(phone).length, 0);
+});
+
+test("una foto por Instagram o Facebook se rechaza antes: sin fila y con el chat como estaba", async () => {
+  for (const type of ["instagram", "facebook"]) {
+    const { id } = await chat({ area: "marketing", type });
+    const path = `${id}/foto.jpg`;
+    red.storage.set(`chat-salientes/${path}`, { bytes: new Uint8Array([1]), contentType: "image/jpeg", upsert: null });
+    const { data: antes } = await db().from("conversations").select("*").eq("id", id).single();
+    const r = await mandar(id, randomUUID(), { body: "", perfil: "marketing", adjunto: { path, nombre: "foto.jpg" } });
+    assert.deepEqual([r.status, r.code], [409, "no_salio"], JSON.stringify(r));
+    assert.match(r.error ?? "", /solo por WhatsApp/);
+    assert.deepEqual(await estados(id), []);
+    assert.deepEqual((await db().from("conversations").select("*").eq("id", id).single()).data, antes);
+  }
+  const wa = await chat();
+  const path = `${wa.id}/foto.jpg`;
+  red.storage.set(`chat-salientes/${path}`, { bytes: new Uint8Array([1]), contentType: "image/jpeg", upsert: null });
+  assert.equal((await mandar(wa.id, randomUUID(), { body: "", adjunto: { path, nombre: "foto.jpg" } })).status, 200, "por WhatsApp sigue saliendo");
+  assert.equal(red.enviosA(wa.phone).length, 1);
 });
 
 test("lo que se rechaza antes no reserva la clave ni toma el chat: ventana cerrada, detenido, otro negocio, pedido inválido", async () => {

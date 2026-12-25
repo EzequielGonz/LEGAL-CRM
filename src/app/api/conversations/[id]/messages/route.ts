@@ -137,10 +137,12 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
   let reserva: Reserva;
   try {
     const chat = exigir(
-      await createAdminClient().from("conversations").select("area, contact_id").eq("id", params.id).maybeSingle(),
+      await createAdminClient().from("conversations").select("area, contact_id, channels(type)").eq("id", params.id).maybeSingle(),
       "envío a mano: leer el chat"
-    ) as { area: Area; contact_id: string } | null;
+    ) as { area: Area; contact_id: string; channels: { type: string } | null } | null;
     if (!chat) return noSalio("No se mandó: ese chat no existe.", 404);
+    // `sendOutboundMessage` lo rechaza igual, pero ya con el chat tomado.
+    if (media && chat.channels?.type !== "whatsapp") return noSalio("No se mandó: las fotos, los videos y los PDF salen solo por WhatsApp. Por acá podés mandar texto.", 409);
     // `sendOutboundMessage` lo vuelve a mirar, pero después de tomar el chat.
     const contacto = await manualContactCheck(chat.contact_id, params.id);
     if (!contacto.allowed) return noSalio(contacto.reason ?? "Contacto detenido.", 409);

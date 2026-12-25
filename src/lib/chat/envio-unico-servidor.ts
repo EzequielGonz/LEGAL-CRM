@@ -9,7 +9,7 @@ import { anotar, exigir, FallaDeBase } from "@/lib/base/resultado";
 import { classifySendFailure } from "@/lib/envios/errores";
 import { CanalSinEnvioError, MensajeEnviadoSinRegistroError } from "@/lib/messaging";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { LineaWasenderNoDisponible } from "@/lib/wasender/envio";
+import { clasificarFallaWasender } from "@/lib/wasender/campanas";
 import { decidirConClave, type DecisionClave, type EstadoEnvio } from "./envio-unico";
 
 /** `id: null`: la tabla todavía no está aplicada; se manda sin reserva, como hasta ahora. */
@@ -52,12 +52,21 @@ export async function cerrarReserva(id: string | null, estado: Exclude<EstadoEnv
   );
 }
 
+/** Con estas respuestas Wasender no aceptó el mensaje. Un 200 que no se pudo leer, en cambio, pudo haber salido. */
+const RECHAZOS_WASENDER = [400, 401, 403, 422, 429];
+
+function rechazoWasender(err: unknown): boolean {
+  const { certainNotSent, httpStatus } = clasificarFallaWasender(err);
+  // Seguro y sin respuesta: la línea no estaba disponible y no se llegó a pedir nada.
+  return certainNotSent && (httpStatus === null || RECHAZOS_WASENDER.includes(httpStatus));
+}
+
 /**
  * Cómo queda un envío que terminó en error. Solo es «no salió» lo que consta: el canal no envía, la línea por QR no
- * está disponible, Meta lo rechazó o lo frenó el entorno. Todo lo demás es dudoso.
+ * está disponible, Meta o Wasender lo rechazaron o lo frenó el entorno. Todo lo demás es dudoso.
  */
 export function estadoDeLaFalla(err: unknown): Exclude<EstadoEnvio, "reservado"> {
   if (err instanceof MensajeEnviadoSinRegistroError) return "enviado";
-  if (err instanceof CanalSinEnvioError || err instanceof LineaWasenderNoDisponible || classifySendFailure(err).certainNotSent) return "no_salio";
+  if (err instanceof CanalSinEnvioError || classifySendFailure(err).certainNotSent || rechazoWasender(err)) return "no_salio";
   return "dudoso";
 }

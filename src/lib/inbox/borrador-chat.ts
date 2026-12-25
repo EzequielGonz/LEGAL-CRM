@@ -14,8 +14,9 @@ export interface BorradorChat {
 }
 
 function leerIntento(v: unknown): { intento?: Intento } {
-  const { clave, firma } = (v ?? {}) as Partial<Intento>;
-  return typeof clave === "string" && typeof firma === "string" ? { intento: { clave, firma } } : {};
+  const { clave, firma, enDuda, despuesDe } = (v ?? {}) as Partial<Intento>;
+  if (typeof clave !== "string" || typeof firma !== "string") return {};
+  return { intento: { clave, firma, ...(enDuda === true ? { enDuda } : {}), ...(typeof despuesDe === "string" ? { despuesDe } : {}) } };
 }
 
 /** ¿Lo escrito sigue siendo el texto mandado (o un retoque)? Sí, si conserva más de la mitad entre el comienzo y el final. */
