@@ -32,5 +32,11 @@ for f in supabase/migrations/0[1-9][0-9][0-9]_*.sql; do
   echo "  $f"
   run "$DB" < "$f"
 done
+# Migraciones que esperan el OK del dueño: viven fuera de supabase/ (ver el LEEME de esa carpeta).
+for f in docs/ejecucion-plan-2512/migraciones/0[1-9][0-9][0-9]_*.sql; do
+  [ -e "$f" ] || continue
+  echo "  $f"
+  run "$DB" < "$f"
+done
 run "$DB" < tests/integracion/sql/03_api.sql
 echo "Lista."
