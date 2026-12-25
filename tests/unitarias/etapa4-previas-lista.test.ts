@@ -12,11 +12,16 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { TRATAMIENTO_ATENCION } from "../../src/lib/captacion/reglas";
+import { leerDireccion } from "../../src/lib/chats/direccion";
+import { reducir, type DatosLista, type Estado } from "../../src/components/chats/estado";
+import { filaDeChat } from "../../src/components/chats/filas";
 
 // El JSX se compila en modo clásico dentro de las pruebas, y Node no sabe leer hojas de estilo.
 (globalThis as { React?: unknown }).React = React;
 (Module as unknown as { _extensions: Record<string, unknown> })._extensions[".css"] = () => {};
-const { BuscarEnTodas, MotivoDeEspera } = require("../../src/components/inbox/conversation-list") as typeof import("../../src/components/inbox/conversation-list");
+const { BuscarEnTodas } = require("../../src/components/chats/filtros-todas") as typeof import("../../src/components/chats/filtros-todas");
+const { AvisoSinChat } = require("../../src/components/chats/lista-grupo") as typeof import("../../src/components/chats/lista-grupo");
+const { Fila } = require("../../src/components/chats/fila") as typeof import("../../src/components/chats/fila");
 
 const leer = (p: string) => readFileSync(p, "utf8");
 const pintar = (e: React.ReactElement) => {
@@ -25,41 +30,52 @@ const pintar = (e: React.ReactElement) => {
 };
 
 test("esperan: sin chat se cuenta, y Chats avisa cuántos no tiene (no los puede mostrar) · lista", () => {
-  const lista = leer("src/components/inbox/conversation-list.tsx");
-  assert.match(lista, /no tienen chat/);
-  assert.match(lista, /enlaceEsperan\(/);
+  const aviso = (cuantos: number) => pintar(React.createElement(AvisoSinChat, { cuantos, href: "/inbox?grupo=todas&atencion=esperan" }));
+  assert.match(aviso(3), /3 personas esperan respuesta y no tienen chat\./);
+  assert.match(aviso(1), /1 persona espera respuesta y no tiene chat\./);
+  assert.match(aviso(3), /href="\/inbox\?grupo=todas&amp;atencion=esperan"/, "lleva a la lista completa, que sí los muestra");
+  assert.equal(aviso(0), "");
 });
 
 test("sondeos: lista de Chats, barra del Cerebro y Oficina pausan ocultos y no redibujan si no cambió · lista", () => {
-  const lista = leer("src/components/inbox/conversation-list.tsx");
-  assert.match(lista, /useSondeo\(load, RITMO_LISTA/);
-  assert.match(lista, /if \(cambio\) setItems/);
+  assert.match(leer("src/components/chats/use-lista.ts"), /useSondeo\(consultar, RITMO_LISTA/);
+  const datos = (): DatosLista => ({ grupo: "todas", filas: [], total: 3, pagina: 1, paginas: 1, haySiguiente: false, sinLeer: [], sinChat: 0 });
+  const antes: Estado<DatosLista> = { clave: "A", alias: null, numero: 2, carga: "lista", datos: datos() };
+  assert.equal(reducir(antes, { tipo: "llego", clave: "A", numero: 2, datos: datos() }).datos, antes.datos, "los mismos datos: las filas no se vuelven a dibujar");
+  assert.notEqual(reducir(antes, { tipo: "llego", clave: "A", numero: 2, datos: { ...datos(), total: 4 } }).datos, antes.datos);
 });
 
 test("BAND-3: la fila dice por qué espera, en una línea que se corta y con el texto completo al pasar el mouse", () => {
-  const fila = (estado: string | null, motivo: string | null) => pintar(React.createElement(MotivoDeEspera, { estado, motivo }));
+  const fila = (attention_state: string | null, attention_reason: string | null) =>
+    pintar(
+      React.createElement(Fila, {
+        fila: filaDeChat({ id: "v1", area: "civil", status: "nuevo", last_message_at: null, ai_enabled: true, contact_name: "Ana Inventada", phone: null, channel_type: "whatsapp", last_message_preview: "Hola", last_from_contact: false, attention_state, attention_reason, detained: null }),
+        grupo: "todas", perfil: "juridico", direccion: leerDireccion(new URLSearchParams("grupo=todas")), ahoraMs: 0, abierta: false, alResolver() {},
+      })
+    );
   const precio = TRATAMIENTO_ATENCION.precio_fuera_alcance.label;
   const html = fila("requiere_humano", precio);
   assert.ok(html.includes(`>${precio}<`));
   assert.ok(html.includes(`title="Motivo: ${precio}"`));
-  assert.match(html, /class="[^"]*\bblock\b[^"]*\btruncate\b/);
-  assert.equal(fila("requiere_humano", null), "");
-  assert.equal(fila("ia", precio), "", "un motivo viejo no se muestra si ya no espera a una persona");
-  assert.equal(fila("requiere_humano", TRATAMIENTO_ATENCION.pide_persona.label), "", "la marca «Pide persona» ya lo dice");
+  assert.match(html, /title="Motivo: [^"]*" class="[^"]*\bblock\b[^"]*\btruncate\b/);
+  assert.ok(fila("requiere_humano", null).includes(`title="Motivo: ${TRATAMIENTO_ATENCION.pide_persona.label}"`), "sin motivo guardado, al menos que pide una persona");
+  assert.ok(!fila("ia", precio).includes(precio), "un motivo viejo no se muestra si ya no espera a una persona");
+  const pide = fila("requiere_humano", TRATAMIENTO_ATENCION.pide_persona.label);
+  assert.equal(pide.split(`>${TRATAMIENTO_ATENCION.pide_persona.label}<`).length, 2, "se dice una sola vez");
 });
 
 test("BAND-5: con una búsqueda puesta se ofrece «Buscar en todas»; sin búsqueda o ya en «Todas», no", () => {
   let toques = 0;
-  const oferta = (busqueda: string | null, atencion: string) => BuscarEnTodas({ busqueda, atencion, onBuscar: () => toques++ });
-  assert.match(pintar(oferta("Ana", "esperan")!), /Buscar en todas/);
-  assert.match(pintar(oferta("Ana", "tomados")!), /Buscar en todas/);
+  const oferta = (busqueda: string | null, grupo: "captados" | "prioritarios" | "todas" | null) => BuscarEnTodas({ busqueda, grupo, alBuscar: () => toques++ });
+  assert.match(pintar(oferta("Ana", "prioritarios")!), /Buscar en todas/);
+  assert.match(pintar(oferta("Ana", "captados")!), /Buscar en todas/);
   assert.equal(oferta("Ana", "todas"), null);
-  assert.equal(oferta(null, "esperan"), null);
-  assert.equal(oferta("  ", "esperan"), null);
-  const lista = leer("src/components/inbox/conversation-list.tsx");
-  // Cambia solo la vista: `setFilter` conserva la búsqueda y arma la dirección con la lista del mismo perfil.
-  assert.match(lista, /<BuscarEnTodas busqueda=\{searchParams\.get\("q"\)\} atencion=\{atencion\} onBuscar=\{\(\) => setFilter\("atencion", "todas"\)\} \/>/);
-  assert.match(leer("src/lib/inbox/vista-inicial.ts"), /ATENCION_INICIAL\b[^=]*= "esperan"/);
+  assert.equal(oferta(null, "prioritarios"), null);
+  assert.equal(oferta("  ", "prioritarios"), null);
+  // Cambia solo el grupo: la búsqueda queda.
+  assert.match(leer("src/components/inbox/conversation-list.tsx"), /<BuscarEnTodas busqueda=\{direccion\.q\} grupo=\{abierto\} alBuscar=\{\(\) => cambiar\(\{ grupo: "todas" \}\)\} \/>/);
+  assert.equal(leerDireccion(new URLSearchParams("q=Ana")).grupo, "todas", "una búsqueda sin grupo ya mira todos los chats");
+  assert.equal(leerDireccion(new URLSearchParams("")).grupo, "auto", "con qué abre lo elige el servidor");
 });
 
 test("hilo: desde 1280 px los botones de la ficha no se ven, aunque la regla general de botones los muestre", () => {
