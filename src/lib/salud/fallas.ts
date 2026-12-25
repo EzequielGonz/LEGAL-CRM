@@ -8,7 +8,7 @@
  */
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RUBRO_IDS } from "@/lib/rubros";
-import { filtroRetenidosDelPerfil } from "@/lib/definiciones/retenidos";
+import { FILTRO_POSIBLE_CLIENTE, filtroRetenidosDelPerfil } from "@/lib/definiciones/retenidos";
 import { rutaDePerfil } from "@/lib/perfil-ruta";
 import { enlaceEsperan } from "@/lib/cifras";
 import type { SlugPerfil } from "@/lib/marca";
@@ -80,12 +80,12 @@ export async function leerFallas(slug: SlugPerfil, ahora: Date = new Date()): Pr
   const [fallidos24h, seguimientos, bot24h, archivos, retenidos, audios24h, wasender24h] = await Promise.all([
     contarFallidos24h(AREAS[slug], ahora),
     cuenta((s.from("followup_tasks") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).in("status", ["fallida", "a_revisar", "conflicto", "pendiente"])),
-    cuenta((s.from("agent_turn_logs") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).not("error", "is", null).gte("created_at", desde)),
+    cuenta((s.from("agent_turn_logs") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("resultado", "error").gte("created_at", desde)),
     cuenta((s.from("message_attachments") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).in("status", ["pendiente", "error"])),
     // 22/11: retenidos del perfil (definición única de `definiciones/retenidos.ts`).
     (async () => {
       const f = filtroRetenidosDelPerfil(slug);
-      let q = (s.from("webhook_quarantine") as any).select("id", { count: "exact", head: true }).is("reviewed_at", null);
+      let q = (s.from("webhook_quarantine") as any).select("id", { count: "exact", head: true }).is("reviewed_at", null).or(FILTRO_POSIBLE_CLIENTE);
       q = f.tipo === "eq" ? q.eq("rubro_id", f.valor) : q.or(f.valor);
       return cuenta(q);
     })(),

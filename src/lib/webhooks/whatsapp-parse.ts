@@ -155,8 +155,10 @@ export function parseWhatsAppMessage(message: any): ParsedInbound {
   }
 }
 
+export type EstadoEntrega = "enviado" | "entregado" | "leido" | "fallido";
+
 /** Estados de entrega de WhatsApp → estado guardado en `messages.delivery_status`. */
-export function mapDeliveryStatus(status: unknown): "enviado" | "entregado" | "leido" | "fallido" | null {
+export function mapDeliveryStatus(status: unknown): EstadoEntrega | null {
   switch (status) {
     case "sent":
       return "enviado";
@@ -171,5 +173,23 @@ export function mapDeliveryStatus(status: unknown): "enviado" | "entregado" | "l
   }
 }
 
-/** Orden para no retroceder un estado (un "entregado" tardío no pisa un "leído"). */
-export const DELIVERY_RANK: Record<string, number> = { enviado: 1, entregado: 2, leido: 3, fallido: 4 };
+/**
+ * Desde qué estados se puede pasar a cada uno (además de «sin estado»). Un "entregado" tardío no pisa un
+ * "leído". El orden es enviado, entregado, fallido, leído: "leído" es final y gana siempre, porque prueba que
+ * llegó. Lleguen como lleguen los avisos, el resultado es el mismo que da `estadoMasAvanzado`.
+ */
+export const ESTADOS_PREVIOS: Record<EstadoEntrega, EstadoEntrega[]> = {
+  enviado: [],
+  entregado: ["enviado"],
+  leido: ["enviado", "entregado", "fallido"],
+  fallido: ["enviado", "entregado"],
+};
+
+/** El estado que vale entre varios guardados. Leído gana: prueba que llegó. Pura. */
+export function estadoMasAvanzado<T extends { status: EstadoEntrega }>(filas: T[]): T | null {
+  for (const estado of ["leido", "fallido", "entregado", "enviado"] as const) {
+    const f = filas.find((x) => x.status === estado);
+    if (f) return f;
+  }
+  return null;
+}

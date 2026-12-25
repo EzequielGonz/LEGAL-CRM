@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { CLAVE_INICIO_VISTO } from "@/lib/inicio/politica";
+import { CLAVE_INICIO_VISTO, DESTINO_INICIO } from "@/lib/inicio/politica";
 
 export function limpiarPin(valor: string): string {
   return valor.replace(/\D/g, "").slice(0, 8);
@@ -11,12 +11,13 @@ export function pinValido(valor: string): boolean {
   return /^(\d{6}|\d{8})$/.test(valor);
 }
 
-export function useIngresoPin(next: string | null) {
+/** `yaIngreso`: hay una sesión abierta (por ejemplo, al recargar los destinos) y no se vuelve a pedir el PIN. */
+export function useIngresoPin(next: string | null, yaIngreso = false) {
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [fallos, setFallos] = useState(0);
   const [cargando, setCargando] = useState(false);
-  const [destino, setDestino] = useState<string | null>(null);
+  const [destino, setDestino] = useState<string | null>(yaIngreso ? next ?? DESTINO_INICIO : null);
   const ocupado = useRef(false);
 
   const actualizarPin = useCallback((valor: string) => {
@@ -55,7 +56,7 @@ export function useIngresoPin(next: string | null) {
       }
       try { window.sessionStorage.removeItem(CLAVE_INICIO_VISTO); } catch { /* Almacenamiento restringido. */ }
       setPin("");
-      setDestino(datos.next ?? "/inicio");
+      setDestino(typeof datos.next === "string" ? datos.next : DESTINO_INICIO);
     } catch {
       avisarError("No hay conexión con el servidor. Probá de nuevo.");
     }

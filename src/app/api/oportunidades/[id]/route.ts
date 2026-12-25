@@ -9,6 +9,7 @@ import { conOlvido } from "@/lib/cifras/servidor";
 import { taparClaves } from "@/lib/seguridad/claves";
 import { cambiarAtencionDelChat } from "@/lib/atencion/chat";
 import { anotar } from "@/lib/base/resultado";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 // 13/11: «Devolver al bot» puede incluir una respuesta del bot en el mismo pedido.
@@ -41,6 +42,10 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
   if (!auth.ok) return auth.response;
   const body = await request.json().catch(() => ({}));
   const accion = body?.accion as string;
+  if (accion === "captar" || (accion === "atencion" && body?.estado === "ia")) {
+    const freno = respuestaDiferidoFrenado("captar o devolver el chat al bot");
+    if (freno) return freno;
+  }
   // 12/12: una clave pegada en una nota no se guarda en texto (ORDENES 12).
   const nota = typeof body?.nota === "string" ? taparClaves(body.nota.trim()).slice(0, 1000) : "";
   const supabase = createAdminClient();
@@ -134,12 +139,16 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
             // 13/11: al devolver el chat al bot, si la persona había escrito y quedó sin respuesta (últimas 23 h), el bot le contesta
             // ahora, con la compuerta de siempre (pausa, detención, captado, agente activo y horario).
             let respondio = false;
+            let fallo = false;
             try {
-              respondio = !!(await rescatarConversacion(opp.conversation_id, new Date(), { minMin: 0, maxMin: 23 * 60 }));
+              respondio = !!(await rescatarConversacion(opp.conversation_id, new Date(), { minMin: 0, maxMin: 23 * 60, sinAviso: true }));
             } catch (err) {
+              fallo = true;
               console.error("[ficha] devolver al bot:", err);
             }
-            return NextResponse.json({ ok: true, respondio });
+            // 25/12: si el bot no pudo contestar, el chat ya volvió a una persona. La pantalla lo tiene que decir.
+            const { data: chat, error } = await supabase.from("conversations").select("ai_enabled").eq("id", opp.conversation_id).maybeSingle();
+            return NextResponse.json({ ok: true, respondio, sigue_con_persona: error || !chat ? fallo : !chat.ai_enabled });
           }
         }
         break;

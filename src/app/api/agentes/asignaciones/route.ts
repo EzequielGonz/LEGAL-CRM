@@ -5,6 +5,7 @@ import { asignarAgente, comprobarAsignacion } from "@/lib/agentes/servicio";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { agenteDelPerfil, faltaColumna, responderError, soloDelPerfil } from "../_comun";
 import { evaluacionHabilitaVersion } from "@/lib/agentes/entrenamiento-semanal";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +41,10 @@ export async function POST(request: Request) {
   if (!sp.p.areas.includes(body?.area)) return NextResponse.json({ error: "Esa área no es de este perfil." }, { status: 403 });
   const estado = body?.estado;
   if (!["apagada", "activa", "pausada"].includes(estado)) return NextResponse.json({ error: "Estado no válido." }, { status: 400 });
+  if (estado === "activa") {
+    const freno = respuestaDiferidoFrenado("cambiar qué bot atiende");
+    if (freno) return freno;
+  }
   const ag = await agenteDelPerfil(body?.clave, sp.p.rubroId);
   if (!ag.ok) return ag.response;
   const pin = await confirmPin(request, body?.pin, "asignacion_agente", { perfil: sp.p.perfil, area: body?.area, clave: body?.clave, version: body?.version, estado });

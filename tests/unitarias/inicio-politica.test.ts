@@ -58,10 +58,11 @@ test("inicio: el pixel ratio nunca pasa de 1,5", () => {
   assert.equal(limitarPixelRatio(NaN), 1);
 });
 
-test("inicio: «Panel» y «Saltar» llevan al panel completo; «Empresa autónoma» a /oficina", () => {
+test("presentación archivada: «Panel» y «Saltar» llevan al panel completo; «Empresa autónoma» a su propio espacio", () => {
   // 20/12 (dueño): la entrada es al ingresar el PIN, sobre el panel completo, no al abrir cada perfil.
   assert.equal(DESTINO_PANEL, "/perfiles");
-  assert.equal(DESTINO_EMPRESA, "/oficina");
+  // 24/12 (dueño): la Empresa tiene su espacio «En preparación»; no cae en la Oficina de mantenimiento.
+  assert.equal(DESTINO_EMPRESA, "/empresa");
   // Ya en el panel completo solo se cierra la entrada, sin recargar.
   assert.equal(destinoDe("panel", "/perfiles"), null);
   assert.equal(destinoDe("saltar", "/perfiles/"), null);
@@ -69,6 +70,6 @@ test("inicio: «Panel» y «Saltar» llevan al panel completo; «Empresa autóno
   // Desde cualquier otra ruta, al panel completo.
   assert.equal(destinoDe("panel", "/oportunidades"), "/perfiles");
   assert.equal(destinoDe("saltar", "/"), "/perfiles");
-  assert.equal(destinoDe("empresa", "/perfiles"), "/oficina");
-  assert.equal(destinoDe("empresa", "/oficina"), "/oficina");
+  assert.equal(destinoDe("empresa", "/perfiles"), "/empresa");
+  assert.equal(destinoDe("empresa", "/oficina"), "/empresa");
 });

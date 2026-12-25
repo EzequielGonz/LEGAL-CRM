@@ -19,7 +19,7 @@ import { datosDesdeLead, nombreArchivo, promptPropuesta, validarContenido, type 
 
 export type ResultadoPropuesta =
   | { ok: true; link: string; filename: string; reutilizada: boolean }
-  | { ok: false; motivo: string };
+  | { ok: false; motivo: string; sinVerificar?: boolean };
 
 /** Generador del contenido, separable para pruebas. */
 export type GeneradorContenido = (prompt: string) => Promise<{ texto: string; tokensEntrada: number; tokensSalida: number }>;
@@ -50,7 +50,8 @@ export async function propuestaParaLead(leadId: string, nombreNegocio: string): 
   if (!leadId) return { ok: false, motivo: "El negocio no tiene análisis: sin análisis no se arma la propuesta en PDF." };
   const s = createAdminClient();
   const { data: lead, error } = await s.from("marketing_leads").select("*").eq("id", leadId).maybeSingle();
-  if (error || !lead) return { ok: false, motivo: "No se encontró el análisis del negocio." };
+  if (error) return { ok: false, motivo: "No se pudo leer el análisis del negocio.", sinVerificar: true };
+  if (!lead) return { ok: false, motivo: "No se encontró el análisis del negocio." };
   const l = lead as any;
   if (l.analysis_status !== "listo") return { ok: false, motivo: "El análisis del negocio no está listo: sin análisis no se arma la propuesta." };
   const filename = nombreArchivo(nombreNegocio);

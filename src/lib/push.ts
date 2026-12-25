@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { frenarSalida } from "@/lib/entorno/salidas";
 import { sendWebPush, vapidConfig } from "@/lib/webpush";
 import { filtrarDispositivos } from "@/lib/definiciones/avisos";
 
@@ -91,6 +92,10 @@ export async function sendToDevices(input: {
   /** 22/11: perfil al que pertenece el aviso; solo llega a los dispositivos de ese perfil (y a los sin perfil). Sin rubro: a todos. */
   rubroId?: string | null;
 }): Promise<{ results: DeliveryResult[]; missing: string[] }> {
+  // 25/12: va antes de registrar la entrega. La base es la misma: con el evento anotado acá, producción lo daría
+  // por avisado y el aviso real no saldría nunca.
+  const freno = frenarSalida("push", input.deviceId ?? "dispositivos");
+  if (freno) return { results: [{ deviceId: input.deviceId ?? "entorno", label: null, status: "error", detail: freno.mensaje }], missing: [] };
   const { config, missing } = vapidConfig();
   if (!config) return { results: [], missing };
   const supabase = createAdminClient();

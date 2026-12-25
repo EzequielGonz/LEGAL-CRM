@@ -42,17 +42,20 @@ export async function pickNextMarketingContact(campaignId: string): Promise<Mark
   // automática histórica (por ejemplo «Ejecutar base») van en orden de carga
   // con la apertura genérica: el análisis se hace recién cuando el negocio
   // acepta escuchar la propuesta. Sin gancho.
-  const { data: camp } = await supabase.from("campaigns").select("name").eq("id", campaignId).maybeSingle();
+  const camp = exigir(await supabase.from("campaigns").select("name").eq("id", campaignId).maybeSingle(), "leer la campaña de Marketing");
   if ((camp as any)?.name !== AUTO_CAMPAIGN_NAME) {
-    const { data: next } = await supabase
-      .from("campaign_contacts")
-      .select("id, contact_id, contacts(full_name, phone)")
-      .eq("campaign_id", campaignId)
-      .eq("status", "pendiente")
-      .order("priority", { ascending: true })
-      .order("queued_at", { ascending: true })
-      .limit(1)
-      .maybeSingle();
+    const next = exigir(
+      await supabase
+        .from("campaign_contacts")
+        .select("id, contact_id, contacts(full_name, phone)")
+        .eq("campaign_id", campaignId)
+        .eq("status", "pendiente")
+        .order("priority", { ascending: true })
+        .order("queued_at", { ascending: true })
+        .limit(1)
+        .maybeSingle(),
+      "leer el próximo destinatario de Marketing"
+    );
     if (!next) return { kind: "empty" };
     // 19/12 (tanda T5): si la base falla, no se envía (lanza antes de tomar el destinatario).
     const lead = exigir(
@@ -70,18 +73,22 @@ export async function pickNextMarketingContact(campaignId: string): Promise<Mark
     };
   }
 
-  const { data: pending } = await supabase
-    .from("campaign_contacts")
-    .select("id, contact_id, contacts(full_name, phone, source, qualification_data)")
-    .eq("campaign_id", campaignId)
-    .eq("status", "pendiente")
-    .order("queued_at", { ascending: true })
-    .limit(300);
+  const pending = exigir(
+    await supabase
+      .from("campaign_contacts")
+      .select("id, contact_id, contacts(full_name, phone, source, qualification_data)")
+      .eq("campaign_id", campaignId)
+      .eq("status", "pendiente")
+      .order("queued_at", { ascending: true })
+      .limit(300),
+    "leer los destinatarios de Marketing"
+  );
 
   if (!pending || pending.length === 0) return { kind: "empty" };
 
   const contactIds = pending.map((p) => p.contact_id);
-  const { data: leadRows } = await supabase.from("marketing_leads").select("*").in("contact_id", contactIds);
+  // Con la lectura caída nadie se cierra como «Sin análisis disponible»: lanza antes de tomar o cerrar a alguien.
+  const leadRows = exigir(await supabase.from("marketing_leads").select("*").in("contact_id", contactIds), "leer los análisis de los destinatarios de Marketing");
   const leadByContact = new Map<string, any>((leadRows ?? []).map((l: any) => [l.contact_id, l]));
 
   const discard = new Map<string, string[]>(); // motivo -> ids de campaign_contacts

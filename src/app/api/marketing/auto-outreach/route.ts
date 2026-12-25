@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { AUTO_CAMPAIGN_NAME } from "@/lib/marketing/outreach";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 /**
  * Prende / apaga la prospección automática de Marketing: una campaña
@@ -46,6 +47,9 @@ export async function POST(request: Request) {
   if (action !== "activar") {
     return NextResponse.json({ error: "Acción inválida" }, { status: 400 });
   }
+
+  const freno = respuestaDiferidoFrenado("activar la prospección automática");
+  if (freno) return freno;
 
   const template = (message_template_name ?? existing?.message_template_name ?? "").trim();
   if (!template) {

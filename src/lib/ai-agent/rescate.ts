@@ -7,13 +7,13 @@
  * cinco horas sin respuesta el 24/10.
  */
 import { createAdminClient } from "@/lib/supabase/admin";
-import { contar } from "@/lib/base/resultado";
+import { anotar, contar, esFallaDeBase, exigir } from "@/lib/base/resultado";
+import { esRespuestaVacia } from "@/lib/webhooks/motivo-vacio";
 import { runAgentTurn } from "@/lib/ai-agent/agent";
 import { MARCA_FALLA_MODELO } from "@/lib/ai-agent/reintento";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { contactBlockReason } from "@/lib/detention";
 import { ensureOpportunity } from "@/lib/opportunities";
-import { esFallaDeBase } from "@/lib/base/resultado";
 import { agentReadiness } from "@/lib/profiles";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import { loadContactCalendar } from "@/lib/contacto/calendario";
@@ -23,6 +23,12 @@ import { geminiFrenadoPorCredito } from "@/lib/ia/credito-servidor";
 /** Desde cuándo y hasta cuándo se busca un mensaje sin responder. */
 export const RESCATE = { minMin: 2, maxMin: 60 };
 const TIPOS_LEGIBLES = ["text", "button", "interactive"];
+
+/** ¿El bot puede leer el mensaje? Un audio, solo si ya está pasado a texto (igual que al recibirlo). Pura. */
+export function rescatable(m: { message_type?: string | null; audio_texto_estado?: string | null }): boolean {
+  const tipo = m.message_type ?? "text";
+  return TIPOS_LEGIBLES.includes(tipo) || (tipo === "audio" && m.audio_texto_estado === "hecha");
+}
 
 /** ¿El mensaje está en la franja de rescate? Pura. */
 export function enFranjaDeRescate(creado: string, ahora: Date): boolean {
@@ -38,14 +44,15 @@ export async function rescatarTurnosPerdidos({ presupuestoMs = 15_000, maximo = 
   const s = createAdminClient();
   const desde = new Date(ahora.getTime() - RESCATE.maxMin * 60_000).toISOString();
   const hasta = new Date(ahora.getTime() - RESCATE.minMin * 60_000).toISOString();
-  const { data: entrantes } = await s
+  // Si no se pudo leer, lanza: el latido lo muestra como etapa con error y no como «0 revisadas».
+  const entrantes = exigir(await s
     .from("messages")
     .select("conversation_id, created_at")
     .eq("direction", "entrante")
     .gte("created_at", desde)
     .lte("created_at", hasta)
     .order("created_at", { ascending: false })
-    .limit(300);
+    .limit(300), "rescate: buscar mensajes sin responder");
   const vistos = new Set<string>();
   const hechos: string[] = [];
   for (const m of (entrantes ?? []) as { conversation_id: string; created_at: string }[]) {
@@ -56,7 +63,8 @@ export async function rescatarTurnosPerdidos({ presupuestoMs = 15_000, maximo = 
       const r = await rescatarConversacion(m.conversation_id, ahora);
       if (r) hechos.push(r);
     } catch (err) {
-      console.error("[rescate] No se pudo revisar la conversación:", err);
+      if (esRespuestaVacia(err)) console.warn(`[rescate] Turno vacío en la conversación ${m.conversation_id}: el reintento también falló y pasa a una persona. ${err.message}`);
+      else console.error(`[rescate] No se pudo revisar la conversación ${m.conversation_id}:`, err);
     }
   }
   return { revisadas: vistos.size, rescatadas: hechos.length };
@@ -68,20 +76,20 @@ export async function rescatarTurnosPerdidos({ presupuestoMs = 15_000, maximo = 
  * contesta el mensaje que quedó esperando si es de las últimas horas. La compuerta
  * es la misma (pausa, detención, captado, agente activo y horario).
  */
-export async function rescatarConversacion(conversationId: string, ahora: Date, opts: { maxMin?: number; minMin?: number } = {}): Promise<string | null> {
+export async function rescatarConversacion(conversationId: string, ahora: Date, opts: { maxMin?: number; minMin?: number; sinAviso?: boolean } = {}): Promise<string | null> {
   const s = createAdminClient();
   // 1) El último mensaje del chat tiene que ser de la persona, de texto y en la franja.
-  const { data: ultimo } = await s
+  const ultimo = exigir(await s
     .from("messages")
-    .select("direction, created_at, message_type")
+    .select("direction, created_at, message_type, audio_texto_estado")
     .eq("conversation_id", conversationId)
     .order("created_at", { ascending: false })
     .limit(1)
-    .maybeSingle();
+    .maybeSingle(), "rescate: leer el último mensaje");
   const u: any = ultimo;
   const edadMin = u ? (ahora.getTime() - Date.parse(u.created_at)) / 60_000 : -1;
   const enFranja = edadMin >= (opts.minMin ?? RESCATE.minMin) && edadMin <= (opts.maxMin ?? RESCATE.maxMin);
-  if (!u || u.direction !== "entrante" || !TIPOS_LEGIBLES.includes(u.message_type ?? "text") || !enFranja) return null;
+  if (!u || u.direction !== "entrante" || !rescatable(u) || !enFranja) return null;
   // 2) Ningún turno del bot registrado después (respondido, retenido o bloqueado ya se ve en el panel).
   // 19/12 (tanda T3): es un freno. Si el conteo no se pudo leer, no se rescata (antes una falla contaba 0 y
   // el bot podía contestar dos veces el mismo mensaje); se vuelve a mirar en el próximo latido.
@@ -112,6 +120,9 @@ export async function rescatarConversacion(conversationId: string, ahora: Date, 
   q = previo ? q.eq("turn_rescue_at", previo) : q.is("turn_rescue_at", null);
   const { data: reservada } = await q.select("id").maybeSingle();
   if (!reservada) return null;
+  // Si la base no dejó terminar, se libera la reserva para que el próximo latido reintente (si no, el único rescate de
+  // este mensaje se pierde y nadie deriva a la persona).
+  const liberar = () => anotar((s.from("conversations") as any).update({ turn_rescue_at: previo }).eq("id", conversationId).eq("turn_rescue_at", ahora.toISOString()), "rescate: liberar la reserva");
   // 4) Misma compuerta que un mensaje recién llegado.
   const contact = c.contacts;
   const bloqueo = await contactBlockReason(contact.id);
@@ -125,11 +136,9 @@ export async function rescatarConversacion(conversationId: string, ahora: Date, 
     }
     if (captado) return null;
   } catch (err) {
-    // 19/12: si la base no respondió, se libera la reserva para que el próximo latido reintente
-    // (si no, el único rescate de este mensaje se pierde y nadie deriva a la persona).
     if (esFallaDeBase(err)) {
       console.error(`[rescate] Conversación ${conversationId}: ${err.message}`);
-      await (s.from("conversations") as any).update({ turn_rescue_at: previo }).eq("id", conversationId).eq("turn_rescue_at", ahora.toISOString());
+      await liberar();
     }
     return null;
   }
@@ -154,6 +163,8 @@ export async function rescatarConversacion(conversationId: string, ahora: Date, 
     calendar
   );
   if (!decision.responder) return null;
-  await runAgentTurn(conversationId);
-  return conversationId;
+  // Con cualquiera de los dos valores no salió nada: no cuenta como rescatado.
+  const quedo = await runAgentTurn(conversationId, { desdeRescate: true, sinAviso: opts.sinAviso });
+  if (quedo === "sin_lectura") await liberar();
+  return quedo ? null : conversationId;
 }

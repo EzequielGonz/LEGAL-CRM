@@ -1,7 +1,10 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { anotar } from "@/lib/base/resultado";
 import { bytesDelCuerpo, debeGuardarSinFirma, limitarCuerpoSinFirma } from "@/lib/webhooks/cuerpo-limitado";
 import { esSinFirma } from "@/lib/webhooks/reprocesar";
+import { huellaDeRetenido } from "@/lib/webhooks/retenido-repetido";
+import { textoGuardable } from "@/lib/webhooks/texto-guardable";
 
 export { esSinFirma };
 
@@ -72,6 +75,13 @@ export async function quarantineWebhook(input: {
   detail?: string | null;
   /** 22/11: perfil (rubro) de la línea por la que llegó, si se conoce. Sin rubro solo se ve en Jurídico. */
   rubroId?: string | null;
+  /** 25/12: aviso técnico (un estado de entrega). Se conserva ya archivado: no espera la decisión de nadie. */
+  avisoTecnico?: boolean;
+  /**
+   * 25/12: viene de Meta, que puede mandar el mismo lote otra vez: si ya había uno igual pendiente, el nuevo se archiva.
+   * Nunca al reprocesar: el que ya está es el mismo que se reprocesa, y se marca como revisado al terminar.
+   */
+  sinRepetir?: boolean;
 }): Promise<void> {
   try {
     const supabase = createAdminClient();
@@ -80,7 +90,7 @@ export async function quarantineWebhook(input: {
       console.warn("[webhook] Demasiados retenidos sin firma en la última hora: no se guarda el cuerpo.", { source: input.source, reason: input.reason, bytes: bytesDelCuerpo(input.payload) });
       return;
     }
-    const fila = {
+    const fila = textoGuardable({
       source: input.source,
       reason: input.reason,
       account_id: input.accountId ?? null,
@@ -88,9 +98,16 @@ export async function quarantineWebhook(input: {
       payload: (esSinFirma(input.reason) ? limitarCuerpoSinFirma(input.payload) : input.payload) ?? {},
       detail: input.detail ?? null,
       rubro_id: input.rubroId ?? null,
-    };
-    const error = await insertarRetenido(fila, async (f) => (await (supabase.from("webhook_quarantine") as any).insert(f)).error ?? null);
+      ...(input.avisoTecnico ? { reviewed_at: new Date().toISOString(), note: "Aviso técnico: se archivó solo, no es un mensaje de una persona." } : {}),
+    });
+    let id: unknown = null;
+    const error = await insertarRetenido(fila, async (f) => {
+      const r = await (supabase.from("webhook_quarantine") as any).insert(f).select("id");
+      id = r.data?.[0]?.id ?? null;
+      return r.error ?? null;
+    });
     if (error) throw new Error(error.message);
+    if (input.sinRepetir && !input.avisoTecnico && id !== null) await archivarSiEstabaRetenido(supabase, id, fila);
   } catch (err) {
     // 11/12 (auditoría B, P5): en los registros, solo el motivo y el tamaño (sin cuerpos ni teléfonos).
     console.error("[webhook] No se pudo guardar en retenidos:", (err as Error)?.message ?? String(err), {
@@ -99,11 +116,46 @@ export async function quarantineWebhook(input: {
       bytes: bytesDelCuerpo(input.payload),
     });
     // Si el evento verificado no quedó ni en el chat ni en revisión, el
-    // callback debe permitir que WhatsApp lo intente otra vez.
-    if (input.source === "whatsapp" && !esSinFirma(input.reason)) {
-      throw new Error("No se pudo conservar el evento verificado de WhatsApp");
+    // callback debe permitir que Meta (WhatsApp, Instagram o Facebook) lo intente otra vez.
+    if (!esSinFirma(input.reason)) {
+      throw new Error("No se pudo conservar el evento verificado");
     }
   }
+}
+
+/**
+ * Se mira después de guardar, así nunca se pierde: si algo falla acá, quedan los dos pendientes. Solo cuenta uno
+ * anterior (id menor): si dos entregas llegan juntas, siempre queda pendiente la primera.
+ */
+async function archivarSiEstabaRetenido(supabase: ReturnType<typeof createAdminClient>, id: unknown, fila: { reason: string; account_id: string | null; payload: unknown }): Promise<void> {
+  const huella = huellaDeRetenido(fila.payload);
+  if (!huella || !fila.account_id) return;
+  try {
+    const tabla = () => supabase.from("webhook_quarantine") as any;
+    const { data, error } = await tabla().select("id").eq("reason", fila.reason).eq("account_id", fila.account_id).is("reviewed_at", null).lt("id", id).contains("payload", huella).limit(1);
+    if (error || !data?.length) return;
+    await tabla().update({ reviewed_at: new Date().toISOString(), note: `Repetido: Meta lo mandó otra vez y ya estaba retenido (${data[0].id}).` }).eq("id", id);
+  } catch (err) {
+    console.warn("[webhook] No se pudo comprobar si el retenido estaba repetido:", (err as Error)?.message ?? String(err));
+  }
+}
+
+/**
+ * El mensaje falló, quedó retenido y después entró bien en otra entrega de Meta: ya está en su chat, así que el retenido
+ * deja de contarse como una persona esperando. Se archiva con el motivo, no se borra. Nunca lanza: el mensaje ya entró.
+ */
+export async function archivarRetenidoQueEntro(accountId: string | null, payload: unknown): Promise<void> {
+  const huella = huellaDeRetenido(payload);
+  if (!huella || !accountId) return;
+  await anotar(
+    (createAdminClient().from("webhook_quarantine") as any)
+      .update({ reviewed_at: new Date().toISOString(), note: "Se archivó solo: el mensaje entró en otra entrega de Meta y está en su chat." })
+      .eq("reason", "error_procesamiento")
+      .eq("account_id", accountId)
+      .is("reviewed_at", null)
+      .contains("payload", huella),
+    "archivar el retenido que ya entró"
+  );
 }
 
 /**

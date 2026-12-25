@@ -1,4 +1,5 @@
 import { insertMessageRow } from "@/lib/messaging";
+import { reaplicarEstadosGuardados } from "@/lib/delivery-status";
 import { topeDiarioDeCampana } from "@/lib/campanas/tope-diario";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { anotar, contar, DETALLE_SIN_LEER, esFallaDeBase, exigir, FallaDeBase } from "@/lib/base/resultado";
@@ -8,7 +9,7 @@ import { AUTO_CAMPAIGN_NAME, pickNextMarketingContact } from "@/lib/marketing/ou
 import { propuestaParaLead } from "@/lib/marketing/propuesta/servicio";
 import { markLeadContacted } from "@/lib/marketing/leads";
 import { assertOutboundAllowed, getAutomationPause } from "@/lib/automation-pause";
-import { contactBlockReason } from "@/lib/detention";
+import { contactBlockReason, detencionSinVerificar } from "@/lib/detention";
 import { campaignReadiness, getProfile } from "@/lib/profiles";
 import { buildBodyParameters } from "@/lib/plantillas/catalogo";
 import { confirmTemplateLive, recordTemplateSendError } from "@/lib/plantillas";
@@ -21,7 +22,11 @@ import { desfaseEnElMinuto, esperaIrregular } from "@/lib/wasender/ritmo";
 import { mapConTope } from "@/lib/concurrencia";
 import { cortarTanda, elegirTextoAlAzar, esperaParaRepartir, estadoDelPlan, fechaArgentina, instanteDelDia, minutosArgentina, pausaEntreTandas, planDelDia } from "@/lib/wasender/ritmo-humano";
 import { enviarPorWasender } from "@/lib/wasender/envio";
-import { frenaPorTope, TEXTO_TOPE } from "@/lib/contacto/tope";
+import { automaticosSinRespuesta } from "@/lib/contacto/tope";
+import { esFuncionFaltante } from "@/lib/base/falta-tabla";
+import { notaSinVerificar } from "@/lib/envios/sin-verificar";
+import { decidirAntesDeEnviar, QUE_ANALISIS, QUE_DETENCION, QUE_RESERVA } from "@/lib/campanas/reglas-motor";
+import { leerRespuestaReserva, RESERVA_TELEFONO_SEGUNDOS, textoConflicto } from "@/lib/campanas/reserva-telefono";
 import { taparTelefono, taparTelefonosEnObjeto } from "@/lib/privacidad/registros";
 import { pausarPorCalidadMeta } from "@/lib/whatsapp/calidad-servidor";
 import { reordenarPendientesPorGravedad } from "@/lib/campaign-recipients";
@@ -144,6 +149,26 @@ export async function finishClaim(
     if (attempt < retries) await new Promise((r) => setTimeout(r, 200 * attempt * attempt));
   }
   return false;
+}
+
+/**
+ * 25/12 (CAMP-11): no se pudo leer algo que hay que mirar antes de escribir. No sale nada y la persona no se cierra
+ * con un motivo que nadie comprobó: vuelve a la cola y a la tercera vez queda a revisar, para no trabar la campaña.
+ */
+async function cerrarSinVerificar(
+  supabase: ReturnType<typeof createAdminClient>,
+  campaignId: string,
+  claimId: string,
+  token: string,
+  que: string
+): Promise<TickResult> {
+  const { data, error } = await supabase.from("campaign_contacts").select("error").eq("id", claimId).maybeSingle();
+  const nota = notaSinVerificar(que, (data as { error?: string | null } | null)?.error);
+  // Sin la nota anterior no se sabe cuántas veces va: a revisar, así el límite se cumple siempre.
+  const status = error || nota.agotado ? "revisar" : "pendiente";
+  const texto = error ? `No se pudo leer ${que}, así que no se envió. Queda a revisar.` : nota.texto;
+  await finishClaim(supabase, claimId, token, status, { error: texto });
+  return { campaignId, action: status === "revisar" ? "failed_send" : "waiting_interval", detail: `No se pudo leer ${que}: no se envió` };
 }
 
 /**
@@ -473,29 +498,32 @@ async function tickLocked(
   }
 
   const claim = claimed;
-  const phone = claim.phone;
   const name = claim.full_name ?? "";
 
-  // Detención persistente: un contacto detenido nunca recibe el envío,
-  // aunque esté en la cola. Queda registrado y no cuenta para el ritmo.
-  const block = await contactBlockReason(claim.contact_id);
-  if (block) {
-    await finishClaim(supabase, claim.id, token, "opt_out", { error: `Detenido: ${block.label}` });
-    return { campaignId, action: "failed_send", detail: `Contacto detenido (${block.label}), no se envió` };
+  // Detención persistente (un contacto detenido nunca recibe el envío, aunque esté en la cola), tope único de 3
+  // automáticos sin respuesta por persona (15/11) y teléfono. La regla está en campanas/reglas-motor.ts. Nada de
+  // esto cuenta para el ritmo: el próximo tick prueba con el siguiente contacto.
+  const [detencion, automaticos] = await Promise.all([contactBlockReason(claim.contact_id), automaticosSinRespuesta(claim.contact_id, supabase)]);
+  const previa = decidirAntesDeEnviar({ detencion, automaticos, telefono: claim.phone });
+  if (previa.grupo === "sin_verificar") return cerrarSinVerificar(supabase, campaignId, claim.id, token, previa.que);
+  if (previa.grupo !== "puede_salir") {
+    await finishClaim(supabase, claim.id, token, previa.estado, { error: previa.motivo });
+    return { campaignId, action: "failed_send", detail: previa.detalle };
   }
+  const phone = previa.telefono;
 
-  // 15/11: tope único de 3 automáticos sin respuesta por persona (todas sus campañas y seguimientos).
-  if (await frenaPorTope(claim.contact_id, supabase)) {
-    // No es una baja: queda como «no enviado» con el motivo (no cuenta en las bajas de la campaña).
-    await finishClaim(supabase, claim.id, token, "fallo", { error: `Tope por persona: ${TEXTO_TOPE}` });
-    return { campaignId, action: "failed_send", detail: TEXTO_TOPE };
-  }
-
-  if (!phone) {
-    // No cuenta como intento de envío real: no tocamos el ritmo, así el
-    // próximo tick prueba con el siguiente contacto sin esperar de más.
-    await finishClaim(supabase, claim.id, token, "fallo", { error: "Sin teléfono" });
-    return { campaignId, action: "failed_send", detail: "Contacto sin teléfono" };
+  // 25/12 (CAMP-6): el teléfono, reservado entre campañas (migración 0720). Una sola lo toma; la otra no envía y
+  // queda a revisar con el conflicto escrito. Sin la migración, sigue como antes.
+  const reserva = await (supabase.rpc as any)("campaign_reserve_phone", { p_campaign_contact: claim.id, p_token: token, p_segundos: RESERVA_TELEFONO_SEGUNDOS });
+  if (!esFuncionFaltante(reserva.error)) {
+    const r = reserva.error ? null : leerRespuestaReserva(reserva.data);
+    if (!r) return cerrarSinVerificar(supabase, campaignId, claim.id, token, QUE_RESERVA);
+    if (r.resultado === "reserva_perdida") return { campaignId, action: "busy", detail: "La reserva de este destinatario ya no está vigente: no se envió" };
+    if (r.resultado === "conflicto") {
+      const motivo = textoConflicto(r);
+      await finishClaim(supabase, claim.id, token, "revisar", { error: motivo });
+      return { campaignId, action: "failed_send", detail: motivo };
+    }
   }
 
   // 12/11 (solo Wasender): se consulta si el número tiene WhatsApp antes de escribirle.
@@ -543,6 +571,8 @@ async function tickLocked(
     }
     const prop = await propuestaParaLead(marketingLeadId, name);
     if (!prop.ok) {
+      // 25/12 (CAMP-11): si lo que falló fue la lectura del análisis, no se cierra al negocio por eso.
+      if ("sinVerificar" in prop && prop.sinVerificar) return cerrarSinVerificar(supabase, campaignId, claim.id, token, QUE_ANALISIS);
       await finishClaim(supabase, claim.id, token, "fallo", { error: `No se envió: ${prop.motivo}` });
       return { campaignId, action: "failed_send", detail: prop.motivo };
     }
@@ -556,6 +586,7 @@ async function tickLocked(
     supabase.from("campaigns").select("status, archived_at").eq("id", campaignId).maybeSingle(),
     contactBlockReason(claim.contact_id),
   ]);
+  if (detencionSinVerificar(blockNow)) return cerrarSinVerificar(supabase, campaignId, claim.id, token, QUE_DETENCION);
   const stopReason = pauseNow.outboundPaused
     ? "Pausa general de envíos automáticos activa"
     : !fresh || fresh.status !== "en_curso" || fresh.archived_at
@@ -657,6 +688,7 @@ async function tickLocked(
   // cuando la persona responda por WhatsApp, el agente IA arranca sin
   // saber qué se le mandó ni de qué campaña vino. El identificador de Meta
   // y el estado inicial quedan en el mensaje para registrar entrega y lectura.
+  let registrado = false;
   try {
     const conversation = await findOrCreateConversation({
       contactId: claim.contact_id,
@@ -702,7 +734,7 @@ async function tickLocked(
     }
     if (msgError && (msgError as any).code !== "23505") {
       console.error(`[campaigns] No se pudo registrar el mensaje ${messageId} en la conversación:`, msgError.message);
-    }
+    } else registrado = true;
     if (campaign.area === "marketing") {
       await markLeadContacted(claim.contact_id, marketingHook);
     }
@@ -723,6 +755,9 @@ async function tickLocked(
   } catch (err) {
     console.error(`[campaigns] El envío ${messageId} salió pero falló el registro posterior:`, err);
   }
+  // 25/12: el aviso de entrega pudo llegar antes de marcar al destinatario. Al guardar el mensaje ya se repasa; si no
+  // se pudo guardar, el destinatario igual lo necesita. Nunca lanza ni envía.
+  if (!wa && !registrado) await reaplicarEstadosGuardados(messageId, supabase);
 
   await supabase.from("campaigns").update(pacingUpdate).eq("id", campaignId);
 
@@ -852,7 +887,9 @@ export async function launchCampaign(campaignId: string): Promise<TickResult> {
       // Revisión 15/11: la semana de entrenamiento se cuenta desde el primer lanzamiento, no desde que se creó.
       ...(!(campaign as any).started_at && (campaign as any).entrenamiento_desde ? { entrenamiento_desde: new Date().toISOString() } : {}),
     } as any)
-    .eq("id", campaignId);
+    .eq("id", campaignId)
+    // 25/12 (CAMP-7): un segundo clic sobre una campaña que ya corre no corta su pausa entre tandas ni arranca otra.
+    .neq("status", "en_curso");
   if (errLanzar) throw new Error(`No se pudo lanzar la campaña: ${errLanzar.message}`);
   // 10/12: momento de la última reanudación (lo usaba el freno por 131049, que se sacó el 19/12; queda como dato).
   // Aparte y sin frenar el lanzamiento: si la columna todavía no existe (migración 0699), no pasa nada.

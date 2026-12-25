@@ -16,6 +16,7 @@
  * No envía mensajes a personas. Nunca devuelve ni registra el token; los
  * textos son propios.
  */
+import { frenarSalida } from "@/lib/entorno/salidas";
 import { META_GRAPH_VERSION } from "@/lib/plantillas/meta";
 
 type Fetcher = (
@@ -119,6 +120,9 @@ export async function appsSuscriptas(clave: string, opciones: OpcionesAvisos = {
  */
 export async function suscribirAvisos(clave: string, opciones: OpcionesAvisos = {}): Promise<ResultadoAvisos> {
   const env = opciones.env ?? process.env;
+  // 25/12: fuera de producción no se cambia a dónde avisa la cuenta real.
+  const freno = frenarSalida("whatsapp", clave, env);
+  if (freno) return { ok: false, mensaje: freno.mensaje };
   const { waba, token } = acceso(clave, env);
   if (!waba || !token) return { ok: false, mensaje: `Faltan ${clave}_WABA_ID o ${clave}_ACCESS_TOKEN en Vercel.` };
   const callback = urlWebhook(env);
@@ -172,6 +176,7 @@ export async function corregirDestinoMarketing(opciones: OpcionesAvisos = {}): P
   const destino = urlWebhook(env);
   const verify = env.WHATSAPP_VERIFY_TOKEN?.trim();
   if (!numero || !token || !verify || !destino?.startsWith("https://") || (env.VERCEL_ENV && env.VERCEL_ENV !== "production")) return null;
+  if (frenarSalida("whatsapp", numero, env)) return null;
   if (await destinoMarketing(opciones) !== "numero_desviado") return null;
   const fetchImpl: Fetcher = opciones.fetchImpl ?? ((u, i) => fetch(u, i));
   try {

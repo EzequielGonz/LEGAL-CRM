@@ -5,6 +5,7 @@ import { argentinaParts, exceptionProblems } from "@/lib/contacto/reglas";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { anotar } from "@/lib/base/resultado";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("cambiar el calendario de contacto");
+  if (freno) return freno;
   const body = await request.json().catch(() => ({}));
   const closed = body?.closed === true;
   const toHour = (v: unknown) => (v === null || v === undefined || v === "" ? null : Number(v));

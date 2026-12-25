@@ -13,6 +13,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { anotar } from "@/lib/base/resultado";
 import { crearPieza, politica } from "@/lib/contenido/cola";
 import type { Canal, Formato } from "@/lib/contenido/politica";
+import { motivoDiferidoFrenado } from "@/lib/entorno/diferidos";
 import { MetricoolError, programarEnMetricool } from "@/lib/redes/metricool";
 
 export interface PiezaPlan {
@@ -60,6 +61,10 @@ export interface CtaCanal {
 }
 
 export async function programarPiezas(rubroId: string, piezas: PiezaPlan[], ctaPorCanal: Record<string, CtaCanal | null>, autor = "asistente"): Promise<ResultadoProgramacion[]> {
+  // 25/12: con la base compartida ni siquiera se guarda en la cola: la publicaría producción. Con base propia se
+  // guarda, y el candado de Metricool la deja «lista» sin programarla afuera.
+  const freno = motivoDiferidoFrenado("programar publicaciones");
+  if (freno) return piezas.map((p) => ({ id: null, canal: p.canal, formato: p.formato, fecha: p.fecha, estado: "retenida", motivo: freno, metricool: "no_corresponde" }));
   const supabase = createAdminClient();
   const base = urlPublica();
   const out: ResultadoProgramacion[] = [];

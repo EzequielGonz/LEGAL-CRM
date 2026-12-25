@@ -8,6 +8,7 @@ import { validarEleccionWasender } from "@/lib/wasender/campanas";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { apagaEntrenamiento, esResultadoSemana, valoresDeEntrenamiento } from "@/lib/campanas/entrenamiento";
 import { anotar } from "@/lib/base/resultado";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 /**
  * Las campañas ya no se eliminan (pregunta 20): un DELETE la archiva (y la
@@ -37,6 +38,8 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("cambiar la campaña");
+  if (freno) return freno;
   const body = await request.json().catch(() => ({}));
   const supabase = createAdminClient();
   const { data: campaign } = await supabase
