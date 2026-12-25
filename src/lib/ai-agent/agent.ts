@@ -863,6 +863,26 @@ async function atencionDelAgente(ctx: ToolContext, motivoAtencion: MotivoAtencio
   return r;
 }
 
+/**
+ * 25/12: aceptó y el bot se despide, pero la captación no quedó guardada. Sin esto no figuraba en Captados ni entre los
+ * que esperan: el chat queda pidiendo una persona, con el motivo. No cambia lo que dice el bot.
+ */
+async function captacionSinRegistrar(ctx: ToolContext) {
+  try {
+    await solicitarAtencion({
+      opportunityId: ctx.opportunityId,
+      contactId: ctx.contact.id,
+      conversationId: ctx.conversationId,
+      motivo: "pide_persona",
+      actor: "sistema",
+      nota: "Aceptó el llamado, pero no se pudo registrar como captado. Marcalo como captado desde la ficha y coordiná el llamado.",
+      chatYaPausado: !!ctx.finalAckToken,
+    });
+  } catch (err) {
+    console.error(`[agente] Tampoco se pudo pedir una persona para el chat ${ctx.conversationId}:`, err);
+  }
+}
+
 const INSTRUCCION_RESPUESTA: Record<string, string> = {
   disculpa_breve: "Respondé solo una disculpa breve y cordial, sin insistir ni ofrecer nada más.",
   aviso_de_persona: "Avisale con calidez que una persona del equipo va a seguir la conversación. No prometas plazos.",
@@ -1181,6 +1201,7 @@ async function executeTool(
             });
           } catch (err) {
             console.error("[agente] No se pudo registrar la captación:", err);
+            await captacionSinRegistrar(ctx);
           }
         }
 
@@ -1253,6 +1274,7 @@ async function executeTool(
           }
         } catch (err) {
           console.error("[agente] No se pudo registrar la captación de Marketing:", err);
+          await captacionSinRegistrar(ctx);
         }
       }
       if (resultado === "aprobado") {

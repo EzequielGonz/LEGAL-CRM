@@ -33,6 +33,7 @@ import {
   instanteDiaAntes,
   instanteLlamada,
   instanteUnaHora,
+  esRespuestaAlMenu,
   interpretarPreferencia,
   quienLlama,
   textoConfirmacion,
@@ -247,8 +248,8 @@ export async function atenderRespuestaLlamada(input: { conversationId: string; b
   // Solo respuestas cortas: un mensaje largo («el lunes me despidieron…») lo ve una persona.
   const texto = input.body.trim();
   if (texto.length > 40) return false;
-  // Un número solo («3») vale como respuesta al menú mientras el día está a confirmar.
-  if (/^\D{0,8}[1-5]\D{0,2}$/.test(texto) && cita.llamada_estado !== "a_confirmar") return false;
+  // «3» o «3 a la tarde» valen como respuesta al menú mientras el día está a confirmar.
+  if (esRespuestaAlMenu(texto) && cita.llamada_estado !== "a_confirmar") return false;
   const p = interpretarPreferencia(texto, now);
   const area = cita.area as Area;
   try {

@@ -192,6 +192,8 @@ export function ConversationThread({
   // hasta tener la respuesta: sin eso, un chat pasado a QR quedaba trabado hasta recargar).
   const faltaLeerAtencion = useRef(false);
   const faltaLeerVentana = useRef<string | null>(null);
+  // 25/12: las lecturas van numeradas; una que llega después de otra más nueva se descarta.
+  const lecturas = useRef({ pedidas: 0, aplicada: 0 });
   const [veredicto, setVeredicto] = useState<VeredictoVentana | null>(null);
   const traerNuevos = useCallback(async () => {
     const qs = new URLSearchParams();
@@ -202,10 +204,13 @@ export function ConversationThread({
     const pedia = faltaLeerAtencion.current;
     const claveVentana = faltaLeerVentana.current;
     if (claveVentana) qs.set("ventana", "1");
+    const numero = ++lecturas.current.pedidas;
     try {
       const res = await fetch(`/api/conversations/${conversationId}/messages?${qs}`, { cache: "no-store" });
       if (!res.ok) return false;
       const data = (await res.json()) as { messages?: ThreadMessage[]; estados?: DeliveryUpdate[]; audios?: AudioUpdate[]; parcial?: boolean; ai_enabled?: boolean; ventana?: { cerrada: boolean; aviso: string | null; porLineaArchivada?: boolean } };
+      if (numero < lecturas.current.aplicada) return false;
+      lecturas.current.aplicada = numero;
       if (pedia && atencion.current.cambios === cambios && typeof data.ai_enabled === "boolean") {
         faltaLeerAtencion.current = false;
         setAiOn(data.ai_enabled);

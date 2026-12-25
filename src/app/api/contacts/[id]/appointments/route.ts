@@ -4,6 +4,8 @@ import { createAppointment, hayOtraCita } from "@/lib/agenda";
 import { validarHorario } from "@/lib/agenda-vista";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { exigir } from "@/lib/base/resultado";
+import { esUuid } from "@/lib/rutas/comprobar";
 
 /**
  * Agenda manual: el administrador agenda una cita directamente desde la
@@ -19,6 +21,7 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  if (!esUuid(params.id)) return NextResponse.json({ error: "Prospecto no encontrado" }, { status: 404 });
   const cuerpo = await request.json().catch(() => null);
   if (!cuerpo || typeof cuerpo !== "object") return NextResponse.json({ error: "El pedido no trae un JSON válido." }, { status: 400 });
   const { starts_at, duration_minutes, consultation_type, permitir_superposicion } = cuerpo as Record<string, any>;
@@ -28,11 +31,13 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   }
 
   const supabase = createAdminClient();
-  const { data: contact } = await supabase
-    .from("contacts")
-    .select("area")
-    .eq("id", params.id)
-    .single();
+  // 25/12: una falla de la base no es lo mismo que «no existe».
+  let contact;
+  try {
+    contact = exigir(await supabase.from("contacts").select("area").eq("id", params.id).maybeSingle(), "leer el prospecto");
+  } catch (err) {
+    return respuestaErrorInterno(err, "contacts/[id]/appointments");
+  }
 
   if (!contact) return NextResponse.json({ error: "Prospecto no encontrado" }, { status: 404 });
 

@@ -21,16 +21,18 @@ export default async function ConversationPage(
 
   // 15/11: conversación y mensajes a la vez (antes, uno después del otro). Del contacto, solo lo que se
   // usa; de los mensajes, los últimos 300 con las columnas que dibuja el hilo.
-  const [{ data: conversation }, messages, via] = await Promise.all([
+  const [{ data: conversation, error }, messages, via] = await Promise.all([
     supabase
       .from("conversations")
       .select("id, ai_enabled, channels(type), contacts(id, full_name, phone, email, area, status, source, qualification_data)")
       .eq("id", params.id)
-      .single(),
+      .maybeSingle(),
     ultimosMensajes(supabase, params.id),
     entroPor(params.id),
   ]);
 
+  // 25/12: si no se pudo leer, va a la pantalla de error (ofrece reintentar); «no encontrado» es solo sin fila (o un id mal escrito).
+  if (error && error.code !== "22P02") throw new Error("No se pudo cargar la conversación. Volvé a intentar.");
   if (!conversation) notFound();
   // Conversaciones de Coberturas, Autos 0 km y Marketing: se abren con el
   // marco (menú y colores) de su propio perfil.

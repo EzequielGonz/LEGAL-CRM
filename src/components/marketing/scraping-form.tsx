@@ -2,7 +2,6 @@
 
 import { useState, useId } from "react";
 import { useRouter } from "next/navigation";
-import { mensajeDeError } from "@/lib/errores-ui";
 import { SendLimitsFields } from "@/components/campanas/send-limits-fields";
 
 interface ScrapeSummary {
@@ -11,11 +10,13 @@ interface ScrapeSummary {
   creados: number;
   duplicados: number;
   invalidos: number;
+  /** Campaña preparada, siempre en borrador: la lanza el dueño. */
   campaign_id: string | null;
-  /** La campaña se lanzó de verdad (si no, quedó en borrador). */
-  lanzada?: boolean;
   warning?: string;
 }
+
+/** 25/12: sin respuesta no se sabe si la búsqueda cargó algo: antes de repetirla se mira la lista. */
+const SIN_CONFIRMAR = "No se pudo confirmar la búsqueda. Fijate en la lista antes de repetirla.";
 
 export function ScrapingForm() {
   const router = useRouter();
@@ -61,13 +62,13 @@ export function ScrapingForm() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.error) {
-        setError(data.error ?? "No se pudo completar la búsqueda. Probá de nuevo.");
+        setError(data.error ?? SIN_CONFIRMAR);
         return;
       }
       setSummary(data);
       router.refresh();
-    } catch (e) {
-      setError(mensajeDeError(e, "No se pudo confirmar la búsqueda. Fijate en la lista antes de repetirla."));
+    } catch {
+      setError(SIN_CONFIRMAR);
     } finally {
       setLoading(false);
     }
@@ -82,9 +83,7 @@ export function ScrapingForm() {
           <li>{summary.creados} leads nuevos</li>
           <li>{summary.duplicados} ya estaban cargados de una búsqueda anterior</li>
           <li>{summary.invalidos} sin teléfono publicado</li>
-          {summary.lanzada && (
-            <li>Se lanzó el primer mensaje automático a los {summary.creados} leads nuevos.</li>
-          )}
+          {summary.campaign_id && <li>La campaña quedó en borrador: la lanzás desde Campañas.</li>}
         </ul>
         {summary.warning && <p className="mt-2 text-amber-700">{summary.warning}</p>}
         <div className="mt-3 flex gap-2">

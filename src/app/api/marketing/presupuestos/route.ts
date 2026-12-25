@@ -79,7 +79,7 @@ export async function POST(request: Request) {
         await s.from("marketing_budgets").update({ estado, respuesta_at: new Date().toISOString(), resultado_detalle: typeof body?.detalle === "string" ? body.detalle.slice(0, 1000) : null, updated_at: new Date().toISOString() }).eq("id", budgetId).select("contact_id").maybeSingle(),
         "registrar el resultado del presupuesto"
       );
-      if (b && estado === "aprobado") await aprobarPresupuesto({ contactId: (b as any).contact_id, evidencia: "Aprobado (registrado a mano en el panel)" });
+      if (b && estado === "aprobado") await aprobarPresupuesto({ contactId: (b as any).contact_id, budgetId, evidencia: "Aprobado (registrado a mano en el panel)" });
       return NextResponse.json({ ok: true });
     }
     return NextResponse.json({ error: "Acción desconocida." }, { status: 400 });

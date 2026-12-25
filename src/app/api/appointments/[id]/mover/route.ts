@@ -4,6 +4,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { esUuid } from "@/lib/rutas/comprobar";
 import { ensureOpportunity, logOpportunityEvent } from "@/lib/opportunities";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { exigir } from "@/lib/base/resultado";
 import { hayOtraCita } from "@/lib/agenda";
 import { accionesDeCita, validarHorario } from "@/lib/agenda-vista";
 import { programarTareasLlamada } from "@/lib/citas/llamada";
@@ -24,7 +25,13 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const body = await request.json().catch(() => ({}));
   const inicio = typeof body?.starts_at === "string" && !Number.isNaN(Date.parse(body.starts_at)) ? new Date(body.starts_at).toISOString() : null;
   const supabase = createAdminClient();
-  const { data: cita } = await supabase.from("appointments").select("id, area, status, kind, contact_id, conversation_id, starts_at, ends_at").eq("id", params.id).maybeSingle();
+  // 25/12: una falla de la base no es lo mismo que «no existe».
+  let cita;
+  try {
+    cita = exigir(await supabase.from("appointments").select("id, area, status, kind, contact_id, conversation_id, starts_at, ends_at").eq("id", params.id).maybeSingle(), "leer la cita");
+  } catch (err) {
+    return respuestaErrorInterno(err, "appointments/[id]/mover");
+  }
   if (!cita) return NextResponse.json({ error: "Esa cita no existe." }, { status: 404 });
   const dur = Number(body?.duration_minutes) || Math.round((Date.parse(cita.ends_at) - Date.parse(cita.starts_at)) / 60000) || 30;
   const mal = validarHorario(inicio, dur);

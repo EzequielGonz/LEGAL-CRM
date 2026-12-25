@@ -7,6 +7,14 @@ import { RedSimulada, SIN_PAUSA, crearContacto, crearConversacion, db, esperarAp
 import { crearCitaIa, ejecutarCitaTareasVencidas } from "@/lib/citas";
 import { leerFallas } from "@/lib/salud/fallas";
 import { ensureOpportunity } from "@/lib/opportunities";
+import { registrarCaptacion } from "@/lib/captacion";
+import { findOrCreateContact, findOrCreateConversation } from "@/lib/contacts";
+import { FallaDeBase } from "@/lib/base/resultado";
+import { handleInboundMessage } from "@/lib/inbound";
+import { usarModeloAgente, type ModeloAgente } from "@/lib/ai-agent/agent";
+import { aprobarPresupuesto } from "@/lib/marketing/presupuestos";
+import { POST as accionOportunidad } from "@/app/api/oportunidades/[id]/route";
+import { POST as presupuestos } from "@/app/api/marketing/presupuestos/route";
 import { GET as inbox } from "@/app/api/inbox/route";
 import { POST as subida } from "@/app/api/conversations/[id]/subida/route";
 import { POST as reprocesar } from "@/app/api/admin/reprocesar-retenidos/route";
@@ -103,4 +111,101 @@ test("publicar un bot: una evaluación simulada, aunque dé bien, no habilita", 
   assert.match(((await r.json()) as any).error, /simulada/);
   sql(`update public.agent_library set ultima_evaluacion = ultima_evaluacion || '{"proveedor":"gemini_api"}' where clave = '${clave}'`);
   assert.equal((await pedir()).status, 200);
+});
+
+// ------------------------------------------------------------------ revisión de las tandas 1 y 2
+
+const accion = (id: string, body: unknown) => accionOportunidad(json(body), { params: Promise.resolve({ id }) });
+const oportunidad = async (id: string) => (await s().from("opportunities").select("*").eq("id", id).single()).data;
+/** Corre algo mientras la base rechaza un permiso puntual (como una falla), y lo devuelve al final. */
+async function conFalla<T>(permiso: string, objeto: string, hacer: () => Promise<T>): Promise<T> {
+  sql(`revoke ${permiso} on ${objeto} from service_role`);
+  try {
+    return await hacer();
+  } finally {
+    sql(`grant ${permiso} on ${objeto} to service_role`);
+  }
+}
+
+test("volver a captar a un derivado: vuelve a «No derivado» y lo anterior queda en el historial", async () => {
+  const a = await chat();
+  await accion(a.opp, { accion: "captar", nota: "Sí, llamame" });
+  assert.equal((await accion(a.opp, { accion: "derivar", destinatario: "Estudio de prueba" })).status, 200);
+  sql(`update public.opportunities set post_derivation_state = 'no_avanzo', post_derivation_at = now() where id = '${a.opp}'`);
+  await accion(a.opp, { accion: "perder", motivo: "No contestó" });
+  assert.equal((await accion(a.opp, { accion: "captar", nota: "Ahora sí, llamame" })).status, 200);
+  const o = await oportunidad(a.opp);
+  assert.deepEqual([o.capture_state, o.derivation_state, o.post_derivation_state], ["captado", "no_derivado", null]);
+  const ev = (await s().from("opportunity_events").select("*").eq("opportunity_id", a.opp).eq("to_value", "no_derivado")).data;
+  assert.equal(ev.length, 1);
+  assert.equal(ev[0].detail.destinatario, "Estudio de prueba");
+  assert.equal(ev[0].detail.resultado, "no_avanzo");
+  assert.ok(ev[0].detail.derivado_at);
+});
+
+test("volver a captar: si no se pudo cerrar la llamada vieja, no queda captado a medias", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const a = await chat();
+  await registrarCaptacion({ opportunityId: a.opp, actor: "ia", aceptacion: true, evidencia: "Quiero que me llamen", datos: {} });
+  sql(`update public.opportunities set capture_state = 'perdido' where id = '${a.opp}'`);
+  await conFalla("update", "public.appointments", async () => {
+    await assert.rejects(registrarCaptacion({ opportunityId: a.opp, actor: "ia", aceptacion: true, evidencia: "Sí, llamame", datos: {} }), /llamada anterior sigue abierta/);
+  });
+  assert.equal((await oportunidad(a.opp)).capture_state, "perdido");
+  assert.equal(sql(`select count(*) from public.capture_events where opportunity_id = '${a.opp}' and revoked_at is null`), "1", "el evento no se revocó");
+  await registrarCaptacion({ opportunityId: a.opp, actor: "ia", aceptacion: true, evidencia: "Sí, llamame", datos: {} });
+  assert.equal(sql(`select count(*) from public.appointments where opportunity_id = '${a.opp}' and kind = 'llamada' and status in ('pendiente', 'confirmada')`), "1");
+});
+
+test("contactos: si la base falla al guardar a una persona nueva, se pide reintento", async () => {
+  const nuevo = () => ({ area: "civil" as const, source: "organico_whatsapp" as const, channelType: "whatsapp" as const, externalUserId: `prueba-${randomUUID()}`, phone: `54911${String(10_000_000 + Math.floor(Math.random() * 80_000_000))}` });
+  await conFalla("insert", "public.contacts", () => assert.rejects(findOrCreateContact(nuevo()), FallaDeBase));
+  await conFalla("insert", "public.contact_identities", () => assert.rejects(findOrCreateContact(nuevo()), FallaDeBase));
+  const c = await crearContacto({ area: "civil", rubroId: JURIDICO });
+  const canal = sql(`select id from public.channels where area = 'civil' and type = 'whatsapp' limit 1`);
+  await conFalla("insert", "public.conversations", () => assert.rejects(findOrCreateConversation({ contactId: c.id, channelId: canal, area: "civil" }), FallaDeBase));
+});
+
+test("bot: si aceptó y no se pudo registrar la captación, el chat queda pidiendo una persona", async (t) => {
+  t.mock.method(console, "error", () => {});
+  sql(`insert into public.ai_agents (area, display_name, system_prompt, active) values ('civil', 'Agente de prueba', 'Prueba', true) on conflict (area) do update set active = true`);
+  sql(`update public.rubros set brand_name = 'Estudio de Prueba', agent_presentation_name = 'Asistente de Prueba', inbound_24h_enabled = true where id = '${JURIDICO}'`);
+  let vuelta = 0;
+  const guion: ModeloAgente = async () =>
+    vuelta++ === 0
+      ? { parts: [{ functionCall: { name: "finalizar_consulta", args: { resultado: "completado", disponibilidad_para_reunion: "mañana", cita_textual: "Sí, quiero que me llamen" } } }] }
+      : { parts: [{ text: "Gracias. Te va a llamar un abogado del estudio. ¡Que tengas un buen día!" }] };
+  usarModeloAgente(guion);
+  const a = await chat();
+  try {
+    await conFalla("execute", sql("select 'function ' || string_agg(oid::regprocedure::text, ', ') from pg_proc where proname = 'capture_register'"), () => handleInboundMessage({ area: "civil", channelType: "whatsapp", externalUserId: a.phone, phone: a.phone, body: "Sí, quiero que me llamen", externalMessageId: `wamid.prueba.${randomUUID()}` }));
+  } finally {
+    usarModeloAgente(null);
+    sql(`update public.ai_agents set active = false where area = 'civil'`);
+  }
+  const o = await oportunidad(a.opp);
+  assert.notEqual(o.capture_state, "captado");
+  assert.deepEqual([o.attention_state, o.attention_reason], ["requiere_humano", "pide_persona"]);
+  const ev = (await s().from("opportunity_events").select("reason").eq("opportunity_id", a.opp).eq("dimension", "atencion")).data;
+  assert.match(ev.map((e: any) => e.reason).join(" "), /no se pudo registrar como captado/);
+});
+
+test("presupuesto aprobado: solo el elegido a mano, o el que recibió; repetirlo no aprueba otro", async () => {
+  const MARKETING = "44444444-4444-4444-4444-444444444444";
+  const persona = async () => {
+    const rubro = sql(`select id from public.rubros where slug = 'marketing'`) || MARKETING;
+    const c = await crearContacto({ area: "marketing", rubroId: rubro });
+    const poner = (estado: string, dias: number) => sql(`insert into public.marketing_budgets (contact_id, detalle_pedido, estado, pedido_at) values ('${c.id}', 'prueba', '${estado}', now() - interval '${dias} days') returning id`).split("\n")[0];
+    return { id: c.id, a: poner("enviado", 3), b: poner("pedido", 1) };
+  };
+  const estado = (id: string) => sql(`select estado from public.marketing_budgets where id = '${id}'`);
+  const mano = await persona();
+  const registrar = () => presupuestos(json({ accion: "resultado", budgetId: mano.a, estado: "aprobado" }));
+  assert.equal((await registrar()).status, 200);
+  assert.equal((await registrar()).status, 200);
+  assert.deepEqual([estado(mano.a), estado(mano.b)], ["aprobado", "pedido"]);
+  const bot = await persona();
+  await aprobarPresupuesto({ contactId: bot.id, evidencia: "dale" });
+  await aprobarPresupuesto({ contactId: bot.id, evidencia: "sí, dale" });
+  assert.deepEqual([estado(bot.a), estado(bot.b)], ["aprobado", "pedido"]);
 });

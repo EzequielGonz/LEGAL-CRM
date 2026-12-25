@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { FallaDeBase } from "@/lib/base/resultado";
 import type { Area, ChannelType, SourceType } from "@/lib/supabase/database.types";
 import { AREA_TO_RUBRO_ID, RUBRO_IDS } from "@/lib/rubros";
 
@@ -116,7 +117,7 @@ export async function findOrCreateContact({
         return { contact: winner, created: false };
       }
     }
-    throw new Error(`No se pudo crear el contacto: ${error.message}`);
+    throw new FallaDeBase("crear el contacto", error);
   }
 
   await attachIdentity(created.id, area, channelType, externalUserId);
@@ -139,7 +140,7 @@ async function attachIdentity(
   // Si ya existe (carrera concurrente insertando la misma identidad), no es
   // un error real: alguien más ya dejó esa fila.
   if (error && error.code !== UNIQUE_VIOLATION) {
-    throw new Error(`No se pudo asociar la identidad del contacto: ${error.message}`);
+    throw new FallaDeBase("asociar la identidad del contacto", error);
   }
 }
 
@@ -180,7 +181,7 @@ export async function findOrCreateConversation({
         .single();
       if (winner) return winner;
     }
-    throw new Error(`No se pudo crear la conversación: ${error.message}`);
+    throw new FallaDeBase("crear la conversación", error);
   }
 
   return created;
