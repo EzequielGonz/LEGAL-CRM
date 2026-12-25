@@ -24,7 +24,7 @@ El cupo se cortó 09:18, con todo corriendo, y volvió 12:20. La máquina del ta
 
 **Segunda caza de errores:** 43 hallazgos en cinco zonas, sin segunda comprobación. El detalle no va acá (repositorio público): está en una página privada del dueño y lo toma la sesión de errores. Faltan las zonas de base de datos y de gasto.
 
-**Orden de las sesiones:** primero Dirección, Errores, Bandeja y Pruebas; Velocidad, Planos de Oficina y Jarvis, y Diseño siguen cuando cierren las correcciones del taller. Retoma del taller programada 17:26, después de la próxima renovación.
+**Sesiones:** las siete retomaron solas al volver el cupo. Todas tienen que subir piezas chicas ya probadas y dejarse una retoma para las 17:26: con todo corriendo, el cupo anterior duró unas dos horas. La retoma del taller también quedó para esa hora.
 
 ## Quién es quién
 
