@@ -88,6 +88,7 @@ const FRENA: Record<string, string> = {
   "wasender/plantillas/[id]": "texto que usan los envíos",
   // El bot de producción (es solo un freno: no toca versiones ni configuración)
   "agentes/publicar": "versión que usa el bot",
+  "agentes/evaluacion-real": "gasta IA y el resultado habilita publicar",
   "agentes/asignaciones": "POST: solo activar",
   "agentes/entrenamiento": "solo aprobar y correr",
   "agentes/entrenamiento/latido": "gasta y deja propuestas",

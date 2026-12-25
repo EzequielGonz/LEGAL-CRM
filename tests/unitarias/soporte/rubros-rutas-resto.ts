@@ -19,6 +19,7 @@ export const CUBIERTAS: string[] = [
   "agentes/crear",
   "agentes/entrenamiento",
   "agentes/evaluacion",
+  "agentes/evaluacion-real",
   "agentes/ficha",
   "agentes/informes",
   "agentes/informes/[id]/aplicar",

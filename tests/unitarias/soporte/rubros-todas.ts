@@ -27,6 +27,7 @@ export const RUTAS_CONOCIDAS: string[] = [
   "agentes/entrenamiento",
   "agentes/entrenamiento/latido",
   "agentes/evaluacion",
+  "agentes/evaluacion-real",
   "agentes/ficha",
   "agentes/informes",
   "agentes/informes/[id]/aplicar",
