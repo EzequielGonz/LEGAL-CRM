@@ -282,3 +282,11 @@ test("borrador retomado: al programarlo se archiva; si Metricool lo rechazó, si
   await llamar(pieza, "POST", { ...conFecha(), borradorId: BORRADOR });
   assert.ok(!cambiosDe(mal.pedidos).some((p) => p.url.searchParams.get("id") === `eq.${BORRADOR}`));
 });
+
+test("el asistente avisa, antes de confirmar, que la pieza se publica sola y que pausar no frena lo ya mandado", async () => {
+  const { readFileSync } = await import("node:fs");
+  const catalogo = readFileSync("src/lib/asistente/catalogo.ts", "utf8");
+  const bloque = (clave: string) => catalogo.slice(catalogo.indexOf(`clave: "${clave}"`)).split("\n  },")[0];
+  assert.match(bloque("contenido_programar_pieza"), /efecto: "[^"]*se publica sola en esa fecha/);
+  for (const clave of ["contenido_politica", "redes_conexion_y_publicacion_automatica"]) assert.match(bloque(clave), /efecto: "[^"]*lo que ya está en Metricool sale igual/, clave);
+});
