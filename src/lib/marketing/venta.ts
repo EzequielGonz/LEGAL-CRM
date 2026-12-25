@@ -305,3 +305,24 @@ export function guiaVenta(input: {
   );
   return l;
 }
+
+/**
+ * 25/12 · Cifras de seguimiento de un grupo de contactos, desde los envíos reales del circuito general. «Respondieron»
+ * son personas que escribieron después de su primer seguimiento, así que nunca pasa de las personas seguidas.
+ */
+export function resumenSeguimientos(
+  envios: { contact_id: string; sent_at: string | null }[],
+  personas: { contact_id: string; last_inbound_at: string | null }[]
+): { enviados: number; personas: number; respondieron: number } {
+  const primero = new Map<string, number>();
+  const delGrupo = new Set(personas.map((p) => p.contact_id));
+  let enviados = 0;
+  for (const e of envios) {
+    if (!e.sent_at || !delGrupo.has(e.contact_id)) continue;
+    enviados++;
+    const t = Date.parse(e.sent_at);
+    primero.set(e.contact_id, Math.min(t, primero.get(e.contact_id) ?? t));
+  }
+  const respondieron = personas.filter((p) => p.last_inbound_at && Date.parse(p.last_inbound_at) > (primero.get(p.contact_id) ?? Infinity)).length;
+  return { enviados, personas: primero.size, respondieron };
+}
