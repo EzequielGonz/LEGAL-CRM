@@ -8,6 +8,7 @@ import { crearPieza, politica } from "@/lib/contenido/cola";
 import { consecuencias, faltaImprescindible, fechaProgramable, type AccionPieza } from "@/lib/contenido/guiado";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,8 @@ export async function POST(request: Request) {
   const canal = body?.canal as Canal;
   if (!CANALES.includes(canal) || canal === "landing") return NextResponse.json({ error: "Elegí Instagram o Facebook.", campo: "guiado-canal" }, { status: 400 });
   const accion: AccionPieza = body?.accion === "borrador" || body?.accion === "programar" ? body.accion : "vista";
+  const freno = accion === "programar" ? respuestaDiferidoFrenado("programar la publicación") : null;
+  if (freno) return freno;
   const tema = typeof body?.tema === "string" ? body.tema : "";
   const textoPropio = typeof body?.textoPropio === "string" ? body.textoPropio : "";
   if (!tema.trim() && !textoPropio.trim() && !Number.isInteger(body?.indicePilar)) {

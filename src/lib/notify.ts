@@ -1,5 +1,6 @@
 import { lineaAvisoRama } from "@/lib/juridico/rama-penal";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { exigirSalida } from "@/lib/entorno/salidas";
 import { enviarAvisoInterno } from "@/lib/wasender/avisos";
 import { normalizePhoneAR } from "@/lib/phone";
 import type { Area } from "@/lib/supabase/database.types";
@@ -75,6 +76,7 @@ export async function getAdminPhones(): Promise<string[]> {
  * para poder auditar envíos fallidos.
  */
 export async function notifyAdminOfClosedAppointment(appointmentId: string) {
+  exigirSalida("whatsapp", "equipo");
   const supabase = createAdminClient();
 
   const { data: appointment } = await supabase
@@ -193,6 +195,7 @@ export async function notifyAdminOfClosedAppointment(appointmentId: string) {
  * estudio se ponga en contacto.
  */
 export async function notifyAdminOfQualifiedIntake(contactId: string) {
+  exigirSalida("whatsapp", "equipo");
   const supabase = createAdminClient();
 
   const { data: contact } = await supabase

@@ -6,6 +6,7 @@ import { TEXTO_FORMATO_META, admitidoPorMeta, urlSubidaSaliente } from "@/lib/ad
 import { aprobarPresupuesto, cargarYEnviarPresupuesto, crearPresupuestoManual, PresupuestoError, reprogramarPresupuesto, urlSubidaPresupuesto } from "@/lib/marketing/presupuestos";
 import { mensajeVisible } from "@/lib/error-publico";
 import { exigir } from "@/lib/base/resultado";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -44,6 +45,10 @@ export async function POST(request: Request) {
       // El presupuesto sale siempre por la línea oficial.
       if (!admitidoPorMeta(String(body?.nombre ?? ""))) return NextResponse.json({ error: TEXTO_FORMATO_META }, { status: 400 });
       return NextResponse.json(await urlSubidaSaliente(`presupuesto-${budgetId}`, String(body?.nombre ?? "")));
+    }
+    if (body.accion === "enviar" || body.accion === "programacion") {
+      const freno = respuestaDiferidoFrenado("enviar o programar el presupuesto");
+      if (freno) return freno;
     }
     if (body.accion === "enviar") {
       const pin = await confirmPin(request, body?.pin, "presupuesto" as any, { budgetId });

@@ -15,6 +15,7 @@ import { getAutomationPause } from "@/lib/automation-pause";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { anotar } from "@/lib/base/resultado";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,11 @@ export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   const body = await request.json().catch(() => ({}));
+  // En la preview se puede pausar; reanudar, no.
+  if (body?.ai_replies_paused === false || body?.outbound_automations_paused === false) {
+    const freno = respuestaDiferidoFrenado("reanudar lo pausado");
+    if (freno) return freno;
+  }
   const pin = typeof body?.pin === "string" ? body.pin.trim() : "";
   const origin = await originHash(request);
   const device = deviceSummary(request);

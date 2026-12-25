@@ -38,11 +38,13 @@ import {
   type DatosVenta,
   type EtapaVenta,
 } from "./venta";
+import { exigirSalida } from "@/lib/entorno/salidas";
 
 export const BUCKET_PRESUPUESTOS = "presupuestos";
 
 /** Documento por enlace (solo dentro de la ventana de 24 h). Meta lo descarga del enlace firmado. */
 async function sendWhatsAppDocument(to: string, link: string, filename: string, caption: string, credentialKey: string | null) {
+  exigirSalida("whatsapp", to);
   const { phoneNumberId, accessToken } = whatsappCredentials("marketing", credentialKey);
   const res = await fetch(`https://graph.facebook.com/v21.0/${phoneNumberId}/messages`, {
     method: "POST",

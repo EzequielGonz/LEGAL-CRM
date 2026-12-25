@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { candidatosAhoraNo, reabrirAhoraNo } from "@/lib/agentes/reabrir-ahora-no";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -28,6 +29,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("levantar las detenciones de Ahora no");
+  if (freno) return freno;
   const body = await request.json().catch(() => ({}));
   if (body?.confirmacion !== "LEVANTAR") {
     return NextResponse.json({ error: "Incluye detenciones por pedido de no contacto: confirmá con LEVANTAR.", requiere_confirmacion: true }, { status: 409 });

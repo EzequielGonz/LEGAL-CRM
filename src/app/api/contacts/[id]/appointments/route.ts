@@ -6,6 +6,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { exigir } from "@/lib/base/resultado";
 import { esUuid } from "@/lib/rutas/comprobar";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 /**
  * Agenda manual: el administrador agenda una cita directamente desde la
@@ -22,6 +23,8 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   if (!esUuid(params.id)) return NextResponse.json({ error: "Prospecto no encontrado" }, { status: 404 });
+  const freno = respuestaDiferidoFrenado("agendar la cita");
+  if (freno) return freno;
   const cuerpo = await request.json().catch(() => null);
   if (!cuerpo || typeof cuerpo !== "object") return NextResponse.json({ error: "El pedido no trae un JSON válido." }, { status: 400 });
   const { starts_at, duration_minutes, consultation_type, permitir_superposicion } = cuerpo as Record<string, any>;

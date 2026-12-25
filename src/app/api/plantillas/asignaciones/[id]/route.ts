@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { AssignmentError, deactivateAssignment } from "@/lib/plantillas";
 import { requireSession } from "@/lib/acceso/autorizacion";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +10,8 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("cambiar la plantilla que sale");
+  if (freno) return freno;
   const body = await request.json().catch(() => ({}));
   if (body?.accion !== "desactivar") return NextResponse.json({ error: "Acción desconocida" }, { status: 400 });
   try {

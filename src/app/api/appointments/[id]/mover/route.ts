@@ -9,6 +9,7 @@ import { hayOtraCita } from "@/lib/agenda";
 import { accionesDeCita, validarHorario } from "@/lib/agenda-vista";
 import { programarTareasLlamada } from "@/lib/citas/llamada";
 import { fechaHoraAR } from "@/lib/fecha-ar";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,8 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("mover la cita");
+  if (freno) return freno;
   if (!esUuid(params.id)) return NextResponse.json({ error: "Cita no válida." }, { status: 400 });
   const body = await request.json().catch(() => ({}));
   const inicio = typeof body?.starts_at === "string" && !Number.isNaN(Date.parse(body.starts_at)) ? new Date(body.starts_at).toISOString() : null;

@@ -20,6 +20,7 @@ import { crearTareasOficina } from "@/lib/oficina/servidor";
 import { etapaDe, ETIQUETA_ETAPA } from "@/lib/oficina/reglas";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { taparClavesProfundo } from "@/lib/seguridad/claves";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -68,6 +69,8 @@ export async function PATCH(request: Request) {
   if (!auth.ok) return auth.response;
   const v = validarAccion(await request.json().catch(() => ({})));
   if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
+  const freno = v.valor.accion === "delegar" ? respuestaDiferidoFrenado("delegar en la Oficina") : null;
+  if (freno) return freno;
   const db = createAdminClient();
   const { data: fila, error: errLeer } = await db.from("cerebro_pendientes" as any).select(COLUMNAS_SQL_PENDIENTE).eq("id", v.valor.id).maybeSingle();
   if (errLeer) {

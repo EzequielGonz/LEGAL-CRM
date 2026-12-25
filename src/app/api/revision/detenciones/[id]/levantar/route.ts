@@ -4,6 +4,7 @@ import { liftDetention } from "@/lib/detention";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { mensajeVisible } from "@/lib/error-publico";
 import { anotar } from "@/lib/base/resultado";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,8 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("levantar una detención");
+  if (freno) return freno;
   const body = await request.json().catch(() => ({}));
   const motivo = typeof body?.motivo === "string" ? body.motivo.trim() : "";
   if (!motivo) return NextResponse.json({ error: "Escribí el motivo." }, { status: 400 });

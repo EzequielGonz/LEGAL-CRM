@@ -11,6 +11,7 @@
  * `content_policies.destino_ref`.
  */
 import type { Canal, Formato } from "@/lib/contenido/politica";
+import { frenarSalida } from "@/lib/entorno/salidas";
 
 export const METRICOOL_API = "https://app.metricool.com/api";
 
@@ -91,6 +92,9 @@ export async function programarEnMetricool(
   cred: CredencialesMetricool | null = credencialesMetricool(),
   fetchImpl: typeof fetch = fetch
 ): Promise<{ id: string; url: string | null }> {
+  // 25/12: «sin_conexion» hace que quien llama devuelva la pieza a «lista»: nunca queda como programada.
+  const freno = frenarSalida("redes", pieza.canal);
+  if (freno) throw new MetricoolError(freno.mensaje, 0, "sin_conexion");
   if (!cred) throw new MetricoolError("Falta conectar Metricool en la configuración privada del servidor (METRICOOL_USER_TOKEN y METRICOOL_USER_ID).", 0, "sin_conexion");
   if (!/^\d+$/.test(blogId)) throw new MetricoolError("El identificador de la marca de Metricool no es válido.", 0, "sin_conexion");
   const qs = new URLSearchParams({ blogId, userId: cred.userId });
@@ -122,6 +126,7 @@ export async function programarEnMetricool(
 
 /** Borra una publicación programada en Metricool (antes de que salga). */
 export async function borrarEnMetricool(blogId: string, postId: string, cred: CredencialesMetricool | null = credencialesMetricool(), fetchImpl: typeof fetch = fetch): Promise<boolean> {
+  if (frenarSalida("redes", "publicación")) return false;
   if (!cred || !/^\d+$/.test(blogId) || !/^[\w-]{1,64}$/.test(postId)) return false;
   const qs = new URLSearchParams({ blogId, userId: cred.userId });
   try {

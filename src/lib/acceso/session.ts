@@ -110,10 +110,18 @@ export function randomId(bytes = 16): string {
   return toBase64Url(buf);
 }
 
+/**
+ * 25/12: la preview firma aparte, aunque comparta la clave con producción: una sesión de una no abre la otra.
+ * Solo cambia la firma de la cookie; el código de ingreso y la versión de sesiones siguen siendo los mismos.
+ */
+function usoSesion(): string {
+  return process.env.VERCEL_ENV === "preview" ? "sesion-preview" : "sesion";
+}
+
 export async function signSession(payload: SessionPayload): Promise<string> {
   const body = toBase64Url(encoder.encode(JSON.stringify(payload)));
   const key = await hmacKey();
-  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(`sesion:${body}`)));
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(`${usoSesion()}:${body}`)));
   return `${body}.${toBase64Url(sig)}`;
 }
 
@@ -129,7 +137,7 @@ export async function readSignedSession(cookieValue: string | undefined | null):
       "HMAC",
       key,
       fromBase64Url(sig),
-      encoder.encode(`sesion:${body}`)
+      encoder.encode(`${usoSesion()}:${body}`)
     );
     if (!ok) return null;
     const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(body))) as SessionPayload;

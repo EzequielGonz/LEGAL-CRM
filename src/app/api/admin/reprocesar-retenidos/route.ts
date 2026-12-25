@@ -7,6 +7,7 @@ import { filtroRetenidosDelPerfil } from "@/lib/definiciones/retenidos";
 import { perfilActivoApi } from "@/lib/perfil-activo";
 import { CONFIRMAR_SIN_FIRMA, decidirReprocesar, notaReprocesoSinFirma } from "@/lib/webhooks/reprocesar";
 import { mensajeVisible, respuestaErrorInterno } from "@/lib/error-publico";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,8 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("reprocesar mensajes reales");
+  if (freno) return freno;
   const body = await request.json().catch(() => ({}));
   const perfil = await perfilActivoApi(body?.perfil);
   if (!perfil) return NextResponse.json({ error: "Falta indicar el perfil." }, { status: 400 });

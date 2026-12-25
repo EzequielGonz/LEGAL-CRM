@@ -5,6 +5,7 @@ import { esArea } from "@/lib/oficina/reglas";
 import { crearTareasOficina, leerOficina } from "@/lib/oficina/servidor";
 import { motorDeRequest } from "@/lib/ia/motor";
 import { firmaDe } from "@/lib/sondeo/reglas";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +33,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("encargar una tarea a la Oficina");
+  if (freno) return freno;
   const body = await request.json().catch(() => ({}));
   const destino = destinoDeCuerpo(body);
   if (!destino.ok) return NextResponse.json({ error: destino.error }, { status: 400 });
