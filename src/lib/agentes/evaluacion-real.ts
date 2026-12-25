@@ -125,7 +125,8 @@ export async function correrTandaReal(input: { clave: string; rubro: RubroSlug; 
       .eq("version", input.version)
       // Dos pedidos a la vez: la misma corrida no se anota dos veces.
       .or(`ultima_evaluacion.is.null,ultima_evaluacion->>corrida.is.null,ultima_evaluacion->>corrida.neq.${corrida}`)
-      .select("clave"),
+      // La base solo acepta el filtro de arriba si la columna también se pide.
+      .select("clave, ultima_evaluacion"),
     "guardar la evaluación"
   );
   if (!guardada?.length) await leerBot();

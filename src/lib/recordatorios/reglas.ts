@@ -54,6 +54,7 @@ const NUMEROS: Record<string, number> = { un: 1, una: 1, dos: 2, tres: 3, cuatro
 
 /** 25/12: lo que no se entiende con seguridad se pide de nuevo; antes se guardaba para otro día sin avisar. */
 export const TEXTO_FECHA_DUDOSA = "No se entiende para qué día. Escribí la fecha así: «15/1 10 h».";
+export const TEXTO_DOS_FECHAS = "Hay más de una fecha. Dejá solo la del recordatorio, por ejemplo: «15/1 10 h llamar».";
 const NO_EXISTE = "Esa fecha no existe. Revisá el día y el mes.";
 /** Un número que no es la hora («10 h», «10:30») ni parte de una fecha con barras. */
 const NUMERO_SUELTO = "(\\d{1,2})\\b(?!\\s?(?:h|hs|horas|hrs|am|pm|de la (?:manana|tarde|noche))\\b|[:./-]\\d)";
@@ -61,6 +62,61 @@ const NUMERO_SUELTO = "(\\d{1,2})\\b(?!\\s?(?:h|hs|horas|hrs|am|pm|de la (?:mana
 const FECHA_SIN_RESOLVER = new RegExp(
   `\\b\\d{1,2} de (?:${MESES.join("|")}|setiembre)\\b|\\b(?:semana|mes|quincena|ano)s? (?:que viene|proxim[oa]|entrante|siguiente)\\b|\\b(?:proxim[oa]|est[ea]|otr[oa]|fin de|fines de|principios de|mediados de) (?:semana|mes|quincena|ano|${MESES.join("|")}|setiembre)\\b|\\b(?:en|dentro de) \\S+ (?:semana|mes|quincena|ano)(?:s|es)?\\b`
 );
+
+/** Lo mismo, dicho del tema y no del día: «la cuota de este mes», «el informe del mes que viene». */
+const VAGA_DEL_TEMA = /\b([a-z]+) (?:de|del)(?: (?:el|la|los|las))?$/;
+
+/**
+ * Partes de una frase que nombran un día. Si hay dos separadas («llamar el lunes, chocó el 5 de diciembre») no se sabe
+ * cuál es la del recordatorio (25/12).
+ */
+const DIA_NOMBRADO = new RegExp(
+  "\\b(?:" +
+    [
+      `(?<fecha>\\d{1,2}[/-]\\d{1,2}(?:[/-]\\d{2,4})?|\\d{1,2} de (?:${MESES.join("|")}|setiembre)(?: (?:de|del) \\d{4})?)`,
+      `(?<plazo>(?:dentro de|en) (?:\\d{1,3}|${Object.keys(NUMEROS).join("|")}) (?:horas?|minutos?|min|dias?|semanas?|mes(?:es)?))`,
+      "(?<semana>semana que viene|proxima semana|semana proxima|semana entrante)",
+      "(?<cerca>pasado manana|(?<!\\b(?:a|por) la )manana|hoy)",
+      // «Llamar a Domingo» es una persona.
+      "(?<dia>lunes|martes|miercoles|jueves|viernes|sabado|(?<!\\b(?:a|con|don) )domingo)",
+      `el (?:dia )?(?<suelto>${NUMERO_SUELTO})(?! de (?:${MESES.join("|")}|setiembre))`,
+    ].join("|") +
+    ")\\b",
+  "g"
+);
+type Nombrado = { tipo: "fecha" | "plazo" | "semana" | "cerca" | "dia" | "suelto"; texto: string; desde: number; hasta: number };
+/** Lo que puede ir entre dos partes de un mismo día: la hora, la franja y las palabritas («el martes 10 h de la semana que viene»). */
+const UNE = /\b(?:a las? )?\d{1,2}(?:[:.]\d{2})?(?: ?(?:h|hs|horas|hrs|am|pm))?\b|\b(?:a|por) la (?:manana|tarde|noche)\b|\bal mediodia\b|\b(?:de|del|el|la|este|dia)\b|[\s,;.()]/g;
+
+/** «El 2 piso», «el 1 presupuesto»: puede no ser una fecha. Vale al principio, al final o seguido de la hora. */
+function esDiaDelMes(t: string, desde: number, hasta: number): boolean {
+  const despues = t.slice(hasta).trim();
+  return !despues || !t.slice(0, desde).trim() || /^(?:a la|por la|al mediodia|\d{1,2}(?:[:.]\d{2})? ?(?:h|hs|horas|hrs|am|pm)?\b)/.test(despues);
+}
+
+function diasNombrados(t: string): Nombrado[] {
+  const out: Nombrado[] = [];
+  for (const m of t.matchAll(DIA_NOMBRADO)) {
+    const tipo = (Object.entries(m.groups ?? {}).find(([, v]) => v !== undefined)?.[0] ?? "dia") as Nombrado["tipo"];
+    const n = { tipo, texto: m[0], desde: m.index, hasta: m.index + m[0].length };
+    if (tipo !== "suelto" || esDiaDelMes(t, n.desde, n.hasta)) out.push(n);
+  }
+  return out;
+}
+
+/** ¿Las dos partes son un solo día? «El viernes 15 de enero», «el martes de la semana que viene», «mañana sábado». */
+function esElMismoDia(t: string, a: Nombrado, b: Nombrado, hoy: { anio: number; mes: number; dia: number }): boolean {
+  if (t.slice(a.hasta, b.desde).replace(UNE, "")) return false;
+  const de = (tipo: Nombrado["tipo"]) => [a, b].find((x) => x.tipo === tipo);
+  const cerca = de("cerca");
+  const dia = de("dia");
+  if (dia) return !!(de("fecha") || de("semana") || de("suelto")) || (!!cerca && diaDeSemana(hoy.anio, hoy.mes, hoy.dia + sumaDe(cerca.texto)) === DIAS.indexOf(dia.texto));
+  const fecha = /^(\d{1,2})[/-](\d{1,2})/.exec(de("fecha")?.texto ?? "");
+  if (!cerca || !fecha) return false;
+  const f = new Date(Date.UTC(hoy.anio, hoy.mes, hoy.dia + sumaDe(cerca.texto)));
+  return f.getUTCDate() === Number(fecha[1]) && f.getUTCMonth() + 1 === Number(fecha[2]);
+}
+const sumaDe = (cerca: string) => (cerca === "hoy" ? 0 : cerca === "manana" ? 1 : 2);
 
 /** Minúsculas sin tildes, para comparar. */
 function plano(s: string): string {
@@ -92,10 +148,25 @@ export function interpretarRecordatorio(frase: string, ahora: Date): Interpretac
   // Muletillas del comienzo.
   quitar(/^\s*(recordame|recordarme|recorda|acordate de|acordarme de|recordatorio:?|avisame)\s+(que\s+|de\s+)?/);
 
+  // «5 en punto», «5 y media»: es la hora, no el día del mes (25/12).
+  t = t.replace(/\b(?:a las? )?(\d{1,2}) (en punto|y media|y cuarto)\b/, (_, h, resto) => `a las ${h}${resto === "y media" ? ":30" : resto === "y cuarto" ? ":15" : ""}`);
   // «3 de la tarde» es «a las 3 a la tarde» (25/12).
   t = t.replace(/\b(?:a las? )?(\d{1,2}(?:[:.]\d{2})?) de la (manana|tarde|noche)\b/, "a las $1 a la $2");
 
   const hoy = partesAR(ahora);
+  const nombrados = diasNombrados(t);
+  if (nombrados.length > 2 || (nombrados.length === 2 && !esElMismoDia(t, nombrados[0], nombrados[1], hoy))) return noSeEntiende(TEXTO_DOS_FECHAS);
+  // «El martes por la cuota de este mes»: el mes es del tema. Sin otro día, o pegado al día, no se adivina.
+  if (nombrados.length) {
+    t = t.replace(new RegExp(FECHA_SIN_RESOLVER.source, "g"), (vaga, desde: number) => {
+      const antes = t.slice(0, desde).trimEnd();
+      const palabra = VAGA_DEL_TEMA.exec(antes)?.[1];
+      const esDelTema = !!palabra && !/^(?:antes|despues|partir|el|la|dia|manana|tarde|noche|h|hs|horas|primer|segundo|tercer|ultimo)$/.test(palabra) && !DIAS.includes(palabra);
+      const esDia = nombrados.some((n) => n.desde < desde + vaga.length && desde < n.hasta);
+      // Con espacios duros queda en el texto y ya no se lee como fecha; se limpia al final.
+      return esDelTema && !esDia ? vaga.replace(/ /g, "\u00a0") : vaga;
+    });
+  }
   let dia: { anio: number; mes: number; dia: number } | null = null;
   let hora: number | null = null;
   let minuto = 0;
@@ -190,10 +261,12 @@ export function interpretarRecordatorio(frase: string, ahora: Date): Interpretac
   if (!dia) {
     const ds = /\b(?:el |este |esta |(proximo|que viene) )?(domingo|lunes|martes|miercoles|jueves|viernes|sabado)( que viene| proximo)?\b/.exec(t);
     // «el lunes 11»: el número es el día del mes (25/12).
-    const conNumero = ds ? new RegExp(`${ds[0]} (?:el )?${NUMERO_SUELTO}( \\S+s\\b)?`).exec(t) : null;
+    const conNumero = ds ? new RegExp(`${ds[0]} (?:el )?${NUMERO_SUELTO}( (?!(?:despues|antes|tras|las|los|sus)\\b)\\S+s\\b)?`).exec(t) : null;
     if (ds && conNumero) {
       const f = proximoDiaDelMes(Number(conNumero[1]), hoy);
-      if (f && diaDeSemana(f.anio, f.mes, f.dia) === DIAS.indexOf(ds[2])) {
+      // «El lunes 4 personas»: aunque el 4 también caiga lunes, es una cantidad, salvo que sea justo el lunes que viene.
+      const esCantidad = !!conNumero[2] && !!f && f.dia !== partesAR(instanteAR(hoy.anio, hoy.mes, hoy.dia + (((DIAS.indexOf(ds[2]) - hoy.semana + 7) % 7) || 7), 12)).dia;
+      if (f && !esCantidad && diaDeSemana(f.anio, f.mes, f.dia) === DIAS.indexOf(ds[2])) {
         dia = f;
         quitar(new RegExp(`${ds[0]} (?:el )?${conNumero[1]}\\b`));
       } else if (!conNumero[2]) return noSeEntiende(noCae(`El ${conNumero[1]}`, ds[2]));
@@ -208,10 +281,7 @@ export function interpretarRecordatorio(frase: string, ahora: Date): Interpretac
   // «el 15»: el próximo 15 (25/12).
   const suelto = !dia && diaSemana === null && !diaRelativo && relativo === null ? new RegExp(`\\bel (?:dia )?${NUMERO_SUELTO}`).exec(t) : null;
   if (suelto) {
-    // «el 2 piso», «el 1 presupuesto»: puede no ser una fecha. Vale al principio, al final o seguido de la hora.
-    const despues = t.slice(suelto.index + suelto[0].length).trim();
-    const esFecha = !despues || !t.slice(0, suelto.index).trim() || /^(?:a la|por la|al mediodia|\d{1,2}(?:[:.]\d{2})? ?(?:h|hs|horas|hrs|am|pm)?\b)/.test(despues);
-    if (!esFecha) return noSeEntiende();
+    if (!esDiaDelMes(t, suelto.index, suelto.index + suelto[0].length)) return noSeEntiende();
     dia = proximoDiaDelMes(Number(suelto[1]), hoy);
     if (!dia) return noSeEntiende(NO_EXISTE);
     quitar(new RegExp(suelto[0]));
@@ -339,7 +409,7 @@ export function estaVencido(r: { vence_at: string }, ahora: Date): boolean {
   return Date.parse(r.vence_at) <= ahora.getTime();
 }
 
-/** «Hoy 10:00», «Mañana 9:00», «Ayer 15:00», «Martes 9/12 10:00». Pura. */
+/** «Hoy 10:00», «Mañana 9:00», «Ayer 15:00», «Martes 9/12 10:00», «Lunes 4/1/2027 9:00». Pura. */
 export function cuandoEnPalabras(vence: Date, ahora: Date): string {
   const v = partesAR(vence);
   const h = partesAR(ahora);
@@ -348,7 +418,8 @@ export function cuandoEnPalabras(vence: Date, ahora: Date): string {
   if (dias === 0) return `Hoy ${hhmm}`;
   if (dias === 1) return `Mañana ${hhmm}`;
   if (dias === -1) return `Ayer ${hhmm}`;
-  return `${DIAS_TEXTO[v.semana]} ${v.dia}/${v.mes + 1} ${hhmm}`;
+  // 25/12: el año se dice cuando no es el actual, para que un «5/12» que quedó para el año que viene se note.
+  return `${DIAS_TEXTO[v.semana]} ${v.dia}/${v.mes + 1}${v.anio === h.anio ? "" : `/${v.anio}`} ${hhmm}`;
 }
 
 /** Texto de error de «Hecho», «Posponer» y «Archivar» (20/12): siempre en español y con la salida a la vista. Pura. */

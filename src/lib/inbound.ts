@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { anotar, exigir } from "@/lib/base/resultado";
 import { findOrCreateContact, findOrCreateConversation } from "@/lib/contacts";
 import { runAgentTurn } from "@/lib/ai-agent/agent";
+import type { TurnoPendiente } from "@/lib/webhooks/lote-retenidos";
 import { errorDeBase, leerAntesDeGuardar, turnoTrasGuardar } from "@/lib/webhooks/recepcion";
 import { onMarketingInbound } from "@/lib/marketing/leads";
 import { entregarPresupuestoPendiente, retenerPresupuestoPorRechazo } from "@/lib/marketing/presupuestos";
@@ -60,6 +61,8 @@ export async function handleInboundMessage({
   now,
   audio,
   alGuardar,
+  recibidoAt,
+  decidirDespues,
 }: {
   area: Area;
   channelType: ChannelType;
@@ -83,6 +86,10 @@ export async function handleInboundMessage({
   audio?: () => Promise<AudioCrudo | null>;
   /** Se corre apenas se guarda el mensaje, antes del bot (Wasender guarda acá su archivo). Una falla no frena lo demás. */
   alGuardar?: (ids: { messageId: string; conversationId: string; contactId: string }) => Promise<void>;
+  /** Cuándo llegó de verdad, si se guarda más tarde (un retenido): queda en su lugar en el chat y no como recién llegado. */
+  recibidoAt?: string;
+  /** Lotes de retenidos: guarda el mensaje y deja para después, una vez por persona, lo que se hace con él. */
+  decidirDespues?: (t: TurnoPendiente) => void;
 }): Promise<InboundResult> {
   const supabase = createAdminClient();
 
@@ -149,6 +156,7 @@ export async function handleInboundMessage({
       external_message_id: externalMessageId ?? null,
       message_type: messageType,
       metadata,
+      ...(recibidoAt ? { created_at: recibidoAt } : {}),
     })
     .select("id")
     .single();
@@ -212,8 +220,8 @@ export async function handleInboundMessage({
     }
   }
 
-  try {
-    return await afterInboundSaved({
+  const seguir = () =>
+    afterInboundSaved({
       supabase,
       area,
       contact,
@@ -226,6 +234,10 @@ export async function handleInboundMessage({
       metadata,
       body: dicho,
     });
+  try {
+    if (!decidirDespues) return await seguir();
+    decidirDespues({ contactId: contact.id, conversationId: conversation.id, texto: dicho, legible, recibidoAt: recibidoAt ?? new Date().toISOString(), decidir: seguir });
+    return { status: "guardado", messageId: inserted?.id, conversationId: conversation.id, contactId: contact.id };
   } finally {
     if (attachmentIds.length) await saveInboundAttachments(attachmentIds);
   }

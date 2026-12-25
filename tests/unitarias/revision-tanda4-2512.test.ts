@@ -168,3 +168,15 @@ test("Metricool: el pedido tiene tope de espera, y una respuesta cortada queda c
   await assert.rejects(programarEnMetricool("12345", pieza, { token: "t", userId: "1" }, cortada), (e: any) => e.tipo === "sin_respuesta");
   assert.ok(senal instanceof AbortSignal);
 });
+
+// ---------------------------------------------------------------- retenidos en lote
+
+test("retenidos: con cuál de los mensajes de una persona se decide", async () => {
+  const { mensajeQueDecide } = await import("@/lib/webhooks/lote-retenidos");
+  const elige = (...textos: string[]) => mensajeQueDecide(textos.map((texto) => ({ texto, legible: true })));
+  assert.equal(elige("Hola", "Tuve un choque").mensaje.texto, "Tuve un choque", "si no pide nada especial, el último");
+  assert.deepEqual([elige("Hola", "Borren mis datos", "¿están?").mensaje.texto, elige("Hola", "Borren mis datos", "¿están?").senal], ["Borren mis datos", "datos"], "la baja no se pierde por lo que escribió después");
+  assert.equal(elige("me quiero matar", "Borren mis datos").senal, "crisis", "una crisis gana siempre");
+  const noLegible = mensajeQueDecide([{ texto: "Borren mis datos", legible: false }, { texto: "Hola", legible: true }]);
+  assert.equal(noLegible.senal, null);
+});

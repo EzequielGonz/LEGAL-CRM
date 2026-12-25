@@ -196,3 +196,83 @@ test("recordatorios: un número que es una cantidad no se toma como fecha", () =
   assert.equal(enAR(interpretarRecordatorio("mañana 8 de la noche llamar", AHORA).vence), "2026-12-05T20:00");
   assert.equal(interpretarRecordatorio("mañana ofrecer el plan de 3 meses", AHORA).error, null);
 });
+
+// 25/12 (revisión de la tanda 3): una fecha o un plazo del tema no le gana al día pedido. «Ahora» es viernes 25/12/2026, 11:00.
+const NAVIDAD = new Date("2026-12-25T14:00:00Z");
+test("recordatorios: si la frase nombra dos fechas separadas, no se elige una: se pide de nuevo", () => {
+  for (const frase of [
+    "llamar el lunes, chocó el 5 de diciembre",
+    "el lunes pedirle el recibo del 10 de enero",
+    "llamar el lunes por la deuda en 3 meses",
+    "el lunes avisarle que responde en 2 horas",
+    "llamar mañana por el turno del jueves",
+    "llamar mañana, le vence el 5/1",
+    "el 15 llamar por lo del lunes",
+    "el 5/1 llamar por el choque del 10/12",
+    "llamar el lunes o el martes",
+    "hoy o mañana llamar",
+    "el lunes mandar lo de la semana que viene",
+    "llamar el lunes, el 15 de enero o el 20 de enero",
+    "mañana martes llamar",
+  ]) {
+    const r = interpretarRecordatorio(frase, NAVIDAD);
+    assert.equal(r.vence, null, frase);
+    assert.match(r.error ?? "", /más de una fecha/, frase);
+  }
+});
+
+test("recordatorios: el mismo día dicho en dos partes pegadas es uno solo", () => {
+  const casos: [string, string][] = [
+    ["llamar el viernes 15 de enero", "2027-01-15T09:00"],
+    ["llamar el lunes, 28/12", "2026-12-28T09:00"],
+    ["llamar el lunes el 28", "2026-12-28T09:00"],
+    ["el martes 10 h de la semana que viene llamar", "2026-12-29T10:00"],
+    ["la semana que viene, el martes, llamar", "2026-12-29T09:00"],
+    ["mañana sábado llamar", "2026-12-26T09:00"],
+    ["mañana 26/12 llamar", "2026-12-26T09:00"],
+    ["mañana a la mañana llamar", "2026-12-26T09:00"],
+    ["mañana llamar a Domingo", "2026-12-26T09:00"],
+    ["el lunes a la tarde a las 5 llamar", "2026-12-28T17:00"],
+  ];
+  for (const [frase, vence] of casos) {
+    const r = interpretarRecordatorio(frase, NAVIDAD);
+    assert.deepEqual([r.error, enAR(r.vence)], [null, vence], frase);
+  }
+});
+
+test("recordatorios: el mes del que se habla no es el día del recordatorio", () => {
+  const casos: [string, string, string][] = [
+    ["el martes por la cuota de este mes", "2026-12-29T09:00", "Por la cuota de este mes"],
+    ["llamar el lunes por el aumento del mes que viene", "2026-12-28T09:00", "Llamar por el aumento del mes que viene"],
+    ["el martes 10 h mandar el informe de fin de mes", "2026-12-29T10:00", "Mandar el informe de fin de mes"],
+  ];
+  for (const [frase, vence, texto] of casos) {
+    const r = interpretarRecordatorio(frase, NAVIDAD);
+    assert.deepEqual([r.error, enAR(r.vence), r.texto], [null, vence, texto], frase);
+  }
+  for (const frase of ["el lunes del mes que viene llamar", "el primer lunes del mes que viene llamar", "el lunes a la tarde del mes que viene", "el mes que viene llamar el lunes", "el lunes llamar antes de fin de mes", "cobrar la cuota de este mes"]) {
+    assert.equal(interpretarRecordatorio(frase, NAVIDAD).vence, null, frase);
+  }
+});
+
+test("recordatorios: una cantidad o la hora en palabras no saltan una semana", () => {
+  const casos: [string, string][] = [
+    ["el lunes 4 personas", "2026-12-28T09:00"],
+    ["el martes 5 en punto", "2026-12-29T17:00"],
+    ["el martes a las 5 en punto llamar", "2026-12-29T17:00"],
+    ["el martes 5 y media llamar", "2026-12-29T17:30"],
+    ["mañana 10 y cuarto llamar", "2026-12-26T10:15"],
+    ["el lunes 28 entregas pendientes", "2026-12-28T09:00"],
+    ["el lunes 4 llamar", "2027-01-04T09:00"],
+    ["el lunes 4 después de comer llamar", "2027-01-04T09:00"],
+  ];
+  for (const [frase, vence] of casos) {
+    const r = interpretarRecordatorio(frase, NAVIDAD);
+    assert.deepEqual([r.error, enAR(r.vence)], [null, vence], frase);
+  }
+});
+
+test("recordatorios: la vista previa dice el año cuando no es el actual", () => {
+  assert.equal(cuandoEnPalabras(new Date("2027-12-05T12:00:00Z"), NAVIDAD), "Domingo 5/12/2027 9:00");
+  assert.equal(cuandoEnPalabras(new Date("2026-12-28T12:00:00Z"), NAVIDAD), "Lunes 28/12 9:00");
+});

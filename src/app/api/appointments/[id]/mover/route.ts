@@ -7,7 +7,7 @@ import { respuestaErrorInterno } from "@/lib/error-publico";
 import { exigir } from "@/lib/base/resultado";
 import { hayOtraCita } from "@/lib/agenda";
 import { accionesDeCita, validarHorario } from "@/lib/agenda-vista";
-import { programarTareasLlamada } from "@/lib/citas/llamada";
+import { cerrarPreguntaDelDia, programarTareasLlamada } from "@/lib/citas/llamada";
 import { fechaHoraAR } from "@/lib/fecha-ar";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
@@ -56,6 +56,8 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   if (error) return respuestaErrorInterno(error, "appointments/[id]/mover");
   // 05/12: la llamada a un captado mueve también sus dos recordatorios.
   if (cita.kind === "llamada") {
+    // 25/12: igual que al elegir el día en Citas. Si no, el aviso rojo de la pregunta quedaba pegado.
+    await cerrarPreguntaDelDia(cita.id);
     try {
       await programarTareasLlamada(cita.id);
     } catch (err) {
