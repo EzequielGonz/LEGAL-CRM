@@ -22,6 +22,7 @@ import { RUBRO_IDS } from "@/lib/rubros";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { evaluarPieza, MOTIVO_RETENCION_TEXTO, type Canal, type Formato } from "@/lib/contenido/politica";
 import { credencialesMetricool, MetricoolError, programarEnMetricool } from "@/lib/redes/metricool";
+import { FILTRO_NO_SACADAS } from "@/lib/redes/pausa";
 import { urlPublica } from "@/lib/redes/programar";
 import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
 import { ArnesError, exigirArnes } from "@/lib/oficina/empresa/salidas";
@@ -192,6 +193,8 @@ export async function ejecutarPublicacionRedes(o: Orden, ahora: Date = new Date(
       .eq("rubro_id", RUBRO_IDS[rubro])
       .eq("estado", "lista")
       .is("proveedor_id", null)
+      // 25/12: las que una persona sacó de Metricool no vuelven a salir por su cuenta.
+      .or(FILTRO_NO_SACADAS)
       .in("canal", [...canales.keys()])
       .in("formato", FORMATOS as unknown as string[])
       .order("created_at", { ascending: true })

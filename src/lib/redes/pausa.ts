@@ -9,7 +9,10 @@ import type { Canal } from "@/lib/contenido/politica";
 import { borrarEnMetricool } from "@/lib/redes/metricool";
 
 const REDES: Canal[] = ["instagram", "facebook"];
-const MOTIVO_SACADA = "Se sacó de Metricool con el calendario en pausa.";
+/** Una persona la sacó a propósito: no vuelve a salir sola, hay que programarla de nuevo. */
+export const MOTIVO_SACADA = "Se sacó de Metricool con el calendario en pausa.";
+/** Para `.or(...)`: todas menos esas. */
+export const FILTRO_NO_SACADAS = `motivo.is.null,motivo.neq."${MOTIVO_SACADA}"`;
 
 /** Cuántas ya están en Metricool con fecha futura. null = no se pudo leer (nunca se toma como «ninguna»). */
 export async function enMetricoolAFuturo(rubroId: string, ahora = new Date()): Promise<number | null> {

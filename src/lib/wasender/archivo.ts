@@ -17,7 +17,7 @@ type Linea = { id: string; api_key_cifrada: string | null };
 /** El aviso con el que queda guardado el contenido cifrado, en `wasender_eventos`. */
 const EVENTO = "archivo_pendiente";
 /** Pasado este tiempo desde que se empezó, no se hace el segundo intento (la función del webhook tiene 60 s). */
-const TOPE_REINTENTO_MS = 15_000;
+export const TOPE_REINTENTO_MS = 15_000;
 
 export class ArchivoMuyPesado extends Error {
   constructor() {

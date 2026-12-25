@@ -50,7 +50,8 @@ export function consecuencias(ev: EvaluacionPieza, motivosBrief: string[] = [], 
 
 /** Lo que pasó al programar, según lo que contestó Metricool (25/12): solo se dice «sale sola» si la aceptó. */
 export function mensajeAlProgramar(r: { estado: string; motivo: string | null; metricool: string; duplicada?: boolean }): string {
-  if (r.duplicada) return "Esa misma pieza ya estaba guardada para esa fecha: no se repitió. Fijate cómo quedó en Publicaciones o elegí otra hora para mandarla de nuevo.";
+  if (r.duplicada && ["programada", "publicada", "publicando"].includes(r.estado)) return "Esa misma pieza ya estaba programada para esa fecha: no se repitió.";
+  if (r.duplicada) return `Esa misma pieza ya estaba guardada para esa fecha y no salió${r.motivo ? `: ${r.motivo.replace(/\.$/, "")}` : ""}. Mirala en Publicaciones o elegí otra hora.`;
   if (r.metricool === "programada") return "Metricool la aceptó: se publica sola en la fecha elegida. Podés cancelarla antes desde Publicaciones.";
   const motivo = (r.motivo ?? "").replace(/\.$/, "");
   if (r.estado === "incierta") return `${motivo || "No se sabe si Metricool la programó: revisala allá antes de repetir"}.`;
@@ -61,12 +62,14 @@ export function mensajeAlProgramar(r: { estado: string; motivo: string | null; m
 /** Resumen de «Generar y programar»: cuántas van a salir solas y cuántas no, con el motivo. */
 export function resumenDeTanda(piezas: { estado: string | null; motivo?: string | null; metricool?: string; duplicada?: boolean }[], faltan = 0): { ok: boolean; text: string } {
   const salen = piezas.filter((p) => p.metricool === "programada").length;
-  const repetidas = piezas.filter((p) => p.duplicada).length;
-  const quedan = piezas.filter((p) => p.metricool !== "programada" && !p.duplicada);
+  // 25/12: una repetida que nunca salió no cuenta como «ya estaba»: hay que decir que no va a salir.
+  const yaEstaba = (p: { estado: string | null; duplicada?: boolean }) => !!p.duplicada && ["programada", "publicada", "publicando"].includes(p.estado ?? "");
+  const repetidas = piezas.filter(yaEstaba).length;
+  const quedan = piezas.filter((p) => p.metricool !== "programada" && !yaEstaba(p));
   const motivos = [...new Set(quedan.map((p) => (p.motivo ?? "").replace(/\.$/, "")).filter(Boolean))].slice(0, 3);
   const partes = [`En Metricool, salen solas en su fecha: ${salen}.`];
   if (quedan.length) partes.push(`Guardadas sin salir: ${quedan.length}${motivos.length ? ` (${motivos.join("; ")})` : ""}.`);
-  if (repetidas) partes.push(`Ya estaban guardadas: ${repetidas}.`);
+  if (repetidas) partes.push(`Ya estaban programadas: ${repetidas}.`);
   if (faltan) partes.push(`Faltan ${faltan}: tocá de nuevo para seguir.`);
   return { ok: !faltan && !quedan.some((p) => p.estado === "error" || p.estado === "incierta"), text: partes.join(" ") };
 }

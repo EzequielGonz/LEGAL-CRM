@@ -9,7 +9,7 @@ import { getAdminPhones } from "@/lib/notify";
 import { supabaseAttachmentStore } from "@/lib/adjuntos/guardar";
 import { ATTACHMENTS_BUCKET, baseMime, downloadDeadline, extensionFor, storageContentType, storagePathFor, type AttachmentKind } from "@/lib/adjuntos/modelo";
 import { descifrar } from "@/lib/wasender/cifrado";
-import { anotarArchivoPendiente, ArchivoMuyPesado, bajarArchivo } from "@/lib/wasender/archivo";
+import { anotarArchivoPendiente, ArchivoMuyPesado, bajarArchivo, TOPE_REINTENTO_MS } from "@/lib/wasender/archivo";
 import { elegirEco, type PendienteEco, VENTANA_ECO_MS } from "@/lib/wasender/eco";
 import { estadoComoMeta, firmaValida, traducirEvento, type ArchivoWasender, type EventoWasender } from "@/lib/wasender/eventos";
 import { requiereRevincular } from "@/lib/wasender/reglas";
@@ -132,11 +132,13 @@ async function procesarEntrante(supabase: Db, linea: any, ev: Extract<EventoWase
   }
 
   // 13/11 · El archivo se baja una sola vez: lo usan el guardado y la transcripción del audio. 25/12: si falla, no queda
-  // la falla guardada (la transcripción vuelve a intentar en vez de heredarla).
+  // la falla guardada (la transcripción vuelve a intentar en vez de heredarla), salvo que ya haya tardado demasiado: el
+  // turno del bot viene después y la función tiene 60 s.
   let bajada: Promise<Uint8Array> | null = null;
+  const inicioBajada = Date.now();
   const bajar = () =>
     (bajada ??= bajarArchivo(linea, ev.claveId, ev.archivo!.contenido).catch((err) => {
-      bajada = null;
+      if (Date.now() - inicioBajada < TOPE_REINTENTO_MS) bajada = null;
       throw err;
     }));
 

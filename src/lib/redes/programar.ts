@@ -10,7 +10,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { anotar } from "@/lib/base/resultado";
+import { anotar, exigir } from "@/lib/base/resultado";
 import { crearPieza, politica } from "@/lib/contenido/cola";
 import { clasificarFalloPublicacion, type Canal, type Formato } from "@/lib/contenido/politica";
 import { motivoDiferidoFrenado } from "@/lib/entorno/diferidos";
@@ -85,6 +85,24 @@ export async function programarPiezas(rubroId: string, piezas: PiezaPlan[], ctaP
   return out;
 }
 
+/**
+ * 25/12: la misma pieza ya estaba guardada pero nunca salió (Metricool la rechazó o no estaba conectado): se vuelve a
+ * mandar esa. La toma una sola vez, y nunca una que esté en Metricool o que no se sepa si llegó.
+ */
+async function retomarSinMandar(id: string, media: ReturnType<typeof mediaDePieza>): Promise<boolean> {
+  const tomada = exigir(
+    await createAdminClient()
+      .from("content_pieces")
+      .update({ estado: "programada", motivo: null, media, updated_at: new Date().toISOString() })
+      .eq("id", id)
+      .in("estado", ["lista", "error", "retenida"])
+      .is("proveedor_id", null)
+      .select("id"),
+    "volver a programar la pieza"
+  );
+  return !!tomada?.length;
+}
+
 /** Guarda la pieza y, si los controles y la política la dejan, la programa en Metricool. Informa lo que contestó. */
 export async function programarPieza(rubroId: string, p: PiezaConfirmada, autor: string): Promise<ResultadoProgramacion> {
   // 25/12: con la base compartida ni siquiera se guarda en la cola: la publicaría producción. Con base propia se
@@ -93,7 +111,8 @@ export async function programarPieza(rubroId: string, p: PiezaConfirmada, autor:
   if (freno) return { id: null, canal: p.canal, formato: p.formato, fecha: p.fecha, estado: "retenida", motivo: freno, metricool: "no_corresponde" };
   const supabase = createAdminClient();
   const id = randomUUID();
-  const media = mediaDePieza(urlPublica(), id, { formato: p.formato, titular: p.titulo || p.texto, diapositivas: p.diapositivas });
+  const mediaPara = (piezaId: string) => mediaDePieza(urlPublica(), piezaId, { formato: p.formato, titular: p.titulo || p.texto, diapositivas: p.diapositivas });
+  let media = mediaPara(id);
   const r: any = await crearPieza({
     id,
     rubroId,
@@ -108,7 +127,12 @@ export async function programarPieza(rubroId: string, p: PiezaConfirmada, autor:
     createdBy: autor,
   });
   const fila: ResultadoProgramacion = { id: r?.id ?? null, canal: p.canal, formato: p.formato, fecha: p.fecha, estado: r?.estado ?? "error", motivo: r?.motivo ?? null, metricool: "no_corresponde", ...(r?.duplicada ? { duplicada: true } : {}) };
-  if (!r?.id || r.estado !== "programada" || r.duplicada) return fila;
+  if (r?.duplicada && r.id && r.evaluacion?.publicable && (await retomarSinMandar(r.id, mediaPara(r.id)))) {
+    media = mediaPara(r.id);
+    fila.estado = "programada";
+    fila.motivo = null;
+    delete fila.duplicada;
+  } else if (!r?.id || r.estado !== "programada" || r.duplicada) return fila;
   const pol = await politica(rubroId, p.canal);
   if (pol.proveedor !== "metricool" || !pol.destino_ref) {
     // 25/12: nadie más la publica. Queda «lista» con el motivo, no «programada».

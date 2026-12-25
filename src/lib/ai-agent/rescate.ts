@@ -24,10 +24,14 @@ import { geminiFrenadoPorCredito } from "@/lib/ia/credito-servidor";
 export const RESCATE = { minMin: 2, maxMin: 60 };
 const TIPOS_LEGIBLES = ["text", "button", "interactive"];
 
-/** ¿El bot puede leer el mensaje? Un audio, solo si ya está pasado a texto (igual que al recibirlo). Pura. */
-export function rescatable(m: { message_type?: string | null; audio_texto_estado?: string | null }): boolean {
+/**
+ * ¿El bot puede leer el mensaje? Igual que al recibirlo: un audio, solo si ya está pasado a texto; una foto, un video o
+ * un documento, solo si la persona escribió algo con el archivo (25/12). Pura.
+ */
+export function rescatable(m: { message_type?: string | null; audio_texto_estado?: string | null; metadata?: unknown }): boolean {
   const tipo = m.message_type ?? "text";
-  return TIPOS_LEGIBLES.includes(tipo) || (tipo === "audio" && m.audio_texto_estado === "hecha");
+  const epigrafe = (m.metadata as { epigrafe?: unknown } | null | undefined)?.epigrafe;
+  return TIPOS_LEGIBLES.includes(tipo) || (tipo === "audio" && m.audio_texto_estado === "hecha") || (typeof epigrafe === "string" && !!epigrafe.trim());
 }
 
 /** ¿El mensaje está en la franja de rescate? Pura. */
@@ -81,7 +85,7 @@ export async function rescatarConversacion(conversationId: string, ahora: Date, 
   // 1) El último mensaje del chat tiene que ser de la persona, de texto y en la franja.
   const ultimo = exigir(await s
     .from("messages")
-    .select("direction, created_at, message_type, audio_texto_estado")
+    .select("direction, created_at, message_type, audio_texto_estado, metadata")
     .eq("conversation_id", conversationId)
     .order("created_at", { ascending: false })
     .limit(1)

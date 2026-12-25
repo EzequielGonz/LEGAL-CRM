@@ -57,23 +57,27 @@ export async function registerDevice(input: {
   rubroId?: string | null;
 }): Promise<string> {
   const supabase = createAdminClient();
-  const { data, error } = await supabase
-    .from("push_subscriptions")
-    .upsert(
-      {
-        endpoint: input.endpoint,
-        p256dh: input.p256dh,
-        auth: input.auth,
-        label: input.label,
-        user_agent: input.userAgent,
-        status: "activo",
-        updated_at: new Date().toISOString(),
-        ...(input.rubroId !== undefined ? { rubro_id: input.rubroId } : {}),
-      },
-      { onConflict: "endpoint" }
-    )
-    .select("id")
-    .single();
+  const guardar = (rubro: { rubro_id?: string | null }) =>
+    supabase
+      .from("push_subscriptions")
+      .upsert(
+        {
+          endpoint: input.endpoint,
+          p256dh: input.p256dh,
+          auth: input.auth,
+          label: input.label,
+          user_agent: input.userAgent,
+          status: "activo",
+          updated_at: new Date().toISOString(),
+          ...rubro,
+        },
+        { onConflict: "endpoint" }
+      )
+      .select("id")
+      .single();
+  let { data, error } = await guardar(input.rubroId !== undefined ? { rubro_id: input.rubroId } : {});
+  // Sin la migración 0637 no hay columna: «los cuatro negocios» es lo que ya pasa (igual que en `listDevices`).
+  if (error && input.rubroId === null && /rubro_id/i.test(error.message)) ({ data, error } = await guardar({}));
   if (error || !data) throw new Error(`No se pudo registrar el dispositivo: ${error?.message}`);
   return data.id as string;
 }

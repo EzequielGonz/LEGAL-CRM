@@ -129,9 +129,9 @@ test("calendario: la que ya pasó su fecha figura sin confirmar y no se puede ca
   assert.equal(h.boton("Cancelar"), undefined);
 });
 
-test("calendario: la que tiene fecha pero no llegó a Metricool lo dice", async (t) => {
+test("calendario: la que tiene fecha pero no el dato de Metricool pide mirar allá", async (t) => {
   const h = await abrir(t, calendario([{ ...PIEZA, proveedor_id: null }]), () => ({}));
-  assert.match(h.texto(), /Sin mandar.*no sale sola/);
+  assert.match(h.texto(), /Sin confirmar.*Fijate allá si está antes de volver a programarla/);
   assert.ok(h.boton("Cancelar"));
 });
 

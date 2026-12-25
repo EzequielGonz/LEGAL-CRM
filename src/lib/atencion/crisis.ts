@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { AutomaticSendBlockedError, sendOutboundMessage } from "@/lib/messaging";
+import { AutomaticSendBlockedError, bloqueoReintentable, sendOutboundMessage } from "@/lib/messaging";
 import { setOpportunityState } from "@/lib/opportunities";
 import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
 import { TEXTO_CRISIS } from "@/lib/agentes/crisis-y-enojo";
@@ -27,10 +27,10 @@ export async function atenderCrisis(input: {
 }) {
   const supabase = createAdminClient();
   let enviado = false;
-  try {
-    // 15/11 (responsable): las líneas de ayuda salen siempre, también si una
-    // persona ya había tomado el chat. El permiso de un solo uso deja el chat
-    // en atención humana y habilita solo este mensaje.
+  // 15/11 (responsable): las líneas de ayuda salen siempre, también si una
+  // persona ya había tomado el chat. El permiso de un solo uso deja el chat
+  // en atención humana y habilita solo este mensaje.
+  const mandar = async () => {
     const { data: permiso, error: errPermiso } = await supabase.rpc("grant_crisis_ack", { p_conversation: input.conversationId });
     if (errPermiso) console.error("[crisis] No se pudo otorgar el permiso del mensaje de ayuda:", errPermiso.message);
     await sendOutboundMessage({
@@ -39,6 +39,13 @@ export async function atenderCrisis(input: {
       body: TEXTO_CRISIS,
       origin: "respuesta_entrante",
       finalAckToken: typeof permiso === "string" ? permiso : null,
+    });
+  };
+  try {
+    // 25/12: si no salió porque la base no contestó, se prueba una vez más. Nadie más lo vuelve a intentar.
+    await mandar().catch((err) => {
+      if (!bloqueoReintentable(err)) throw err;
+      return mandar();
     });
     enviado = true;
   } catch (err) {

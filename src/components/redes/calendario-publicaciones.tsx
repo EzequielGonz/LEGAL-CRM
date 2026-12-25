@@ -29,8 +29,8 @@ const yaPaso = (p: PiezaCalendario) => p.estado === "programada" && !!p.proveedo
 function estadoVisible(p: PiezaCalendario): { texto: string; clase: string } {
   if (yaPaso(p)) return { texto: "Sin confirmar", clase: "bg-amber-50 text-amber-800" };
   if (p.estado === "programada" && p.proveedor_id) return { texto: "En Metricool", clase: "bg-emerald-50 text-emerald-800" };
-  // Guardada con fecha, pero Metricool no la tiene: no sale sola.
-  if (p.estado === "programada") return { texto: "Sin mandar", clase: "bg-amber-50 text-amber-800" };
+  // Guardada con fecha y sin el dato de Metricool: no se sabe si llegó.
+  if (p.estado === "programada") return { texto: "Sin confirmar", clase: "bg-amber-50 text-amber-800" };
   if (p.estado === "publicada") return { texto: "Publicada", clase: "bg-slate-100 text-slate-700" };
   if (p.estado === "lista") return { texto: "Espera conexión", clase: "bg-amber-50 text-amber-800" };
   if (p.estado === "retenida") return { texto: "Retenida", clase: "bg-amber-50 text-amber-800" };
@@ -60,13 +60,14 @@ export function CalendarioPublicaciones({ piezas: inicial }: { piezas: PiezaCale
     return Array.from(m.entries()).sort(([a], [b]) => a.localeCompare(b));
   }, [piezas]);
 
-  async function cancelar(id: string) {
-    if (!(await pedirConfirmacion({ titulo: "¿Cancelar esta publicación?", texto: "No se publica y queda en el historial.", confirmar: "Cancelar la publicación", cancelar: "Volver", peligro: true }))) return;
+  async function cancelar(id: string, incierta: boolean) {
+    const texto = incierta ? "No se sabe si Metricool la programó. Buscala allá y borrala si está: si no, sale igual. Acá queda en el historial." : "No se publica y queda en el historial.";
+    if (!(await pedirConfirmacion({ titulo: "¿Cancelar esta publicación?", texto, confirmar: incierta ? "Ya la revisé: cancelar" : "Cancelar la publicación", cancelar: "Volver", peligro: true }))) return;
     setOcupada(id);
     const avisar = (texto: string) => setAvisos((a) => ({ ...a, [id]: texto }));
     avisar("");
     try {
-      const res = await fetch(`/api/redes/piezas/${id}`, { method: "DELETE" });
+      const res = await fetch(`/api/redes/piezas/${id}`, { method: "DELETE", ...(incierta ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revisada: true }) } : {}) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         avisar(`${data?.error ?? "No se pudo cancelar."}${data?.metricool === true ? " En Metricool ya se borró." : ""}`);
@@ -123,7 +124,7 @@ export function CalendarioPublicaciones({ piezas: inicial }: { piezas: PiezaCale
                     </div>
                     <p title={p.titulo || p.texto} className="mt-1 line-clamp-2 text-sm font-medium text-slate-900">{p.titulo || p.texto}</p>
                     {(avisos[p.id] || p.estado === "cancelada") && <p role="alert" className="mt-1 text-xs font-medium text-red-700">{avisos[p.id] || SIGUE_ALLA}</p>}
-                    {p.estado === "programada" && !p.proveedor_id && <p className="mt-1 text-xs text-amber-800">No llegó a Metricool: no sale sola. Volvé a programarla con otra hora.</p>}
+                    {p.estado === "programada" && !p.proveedor_id && <p className="mt-1 text-xs text-amber-800">No se confirmó en Metricool. Fijate allá si está antes de volver a programarla.</p>}
                     {p.motivo && !["programada", "cancelada"].includes(p.estado) && <p title={p.motivo} className="mt-1 line-clamp-2 text-xs text-amber-800">{p.motivo}</p>}
                     <div className="mt-2 flex flex-wrap gap-3 text-xs font-medium">
                       <button type="button" onClick={() => setAbierta(abiertaEsta ? null : p.id)} className="text-slate-700 underline underline-offset-2">
@@ -135,7 +136,7 @@ export function CalendarioPublicaciones({ piezas: inicial }: { piezas: PiezaCale
                         </a>
                       )}
                       {!["publicada", "publicando", "cancelada"].includes(p.estado) && !yaPaso(p) && (
-                        <button type="button" disabled={ocupada === p.id} onClick={() => cancelar(p.id)} className="text-red-700 underline underline-offset-2">
+                        <button type="button" disabled={ocupada === p.id} onClick={() => cancelar(p.id, p.estado === "incierta")} className="text-red-700 underline underline-offset-2">
                           {ocupada === p.id ? "Cancelando…" : "Cancelar"}
                         </button>
                       )}

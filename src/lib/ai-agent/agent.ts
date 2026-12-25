@@ -8,7 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { exigir } from "@/lib/base/resultado";
 import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
 import { perfilDeArea } from "@/lib/navegacion";
-import { AutomaticSendBlockedError, sendOutboundMessage } from "@/lib/messaging";
+import { AutomaticSendBlockedError, bloqueoReintentable, sendOutboundMessage } from "@/lib/messaging";
 import { getAvailableSlots, createAppointment, horarioOfrecido, ocupaTurno } from "@/lib/agenda";
 import { notifyAdminOfClosedAppointment, notifyAdminOfQualifiedIntake } from "@/lib/notify";
 import { notifyMarketingHandoff } from "@/lib/notify-marketing";
@@ -811,7 +811,7 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { d
         if (err instanceof AutomaticSendBlockedError) {
           console.warn(`[agente] Respuesta no enviada en ${conversationId}: ${err.message}`);
           // 25/12: la base o la línea no respondieron. No salió nada y no fue una decisión: antes quedaba sin contestar.
-          if (["error_compuerta", "wasender_no_disponible"].includes(err.reason) && !toolCtx.pendingDetention) return await quedoSinSalir(err.message);
+          if ((bloqueoReintentable(err) || err.reason === "wasender_no_disponible") && !toolCtx.pendingDetention) return await quedoSinSalir(err.message);
           // Al revalidar antes de enviar ya no correspondía (pausa general o
           // chat tomado por una persona): la respuesta no sale.
           await registrar("bloqueado", { error: err.message });
