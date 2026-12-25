@@ -7,14 +7,13 @@
  * cinco horas sin respuesta el 24/10.
  */
 import { createAdminClient } from "@/lib/supabase/admin";
-import { contar, exigir } from "@/lib/base/resultado";
+import { anotar, contar, esFallaDeBase, exigir } from "@/lib/base/resultado";
 import { esRespuestaVacia } from "@/lib/webhooks/motivo-vacio";
 import { runAgentTurn } from "@/lib/ai-agent/agent";
 import { MARCA_FALLA_MODELO } from "@/lib/ai-agent/reintento";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { contactBlockReason } from "@/lib/detention";
 import { ensureOpportunity } from "@/lib/opportunities";
-import { esFallaDeBase } from "@/lib/base/resultado";
 import { agentReadiness } from "@/lib/profiles";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import { loadContactCalendar } from "@/lib/contacto/calendario";
@@ -77,7 +76,7 @@ export async function rescatarTurnosPerdidos({ presupuestoMs = 15_000, maximo = 
  * contesta el mensaje que quedó esperando si es de las últimas horas. La compuerta
  * es la misma (pausa, detención, captado, agente activo y horario).
  */
-export async function rescatarConversacion(conversationId: string, ahora: Date, opts: { maxMin?: number; minMin?: number } = {}): Promise<string | null> {
+export async function rescatarConversacion(conversationId: string, ahora: Date, opts: { maxMin?: number; minMin?: number; sinAviso?: boolean } = {}): Promise<string | null> {
   const s = createAdminClient();
   // 1) El último mensaje del chat tiene que ser de la persona, de texto y en la franja.
   const ultimo = exigir(await s
@@ -121,6 +120,9 @@ export async function rescatarConversacion(conversationId: string, ahora: Date, 
   q = previo ? q.eq("turn_rescue_at", previo) : q.is("turn_rescue_at", null);
   const { data: reservada } = await q.select("id").maybeSingle();
   if (!reservada) return null;
+  // Si la base no dejó terminar, se libera la reserva para que el próximo latido reintente (si no, el único rescate de
+  // este mensaje se pierde y nadie deriva a la persona).
+  const liberar = () => anotar((s.from("conversations") as any).update({ turn_rescue_at: previo }).eq("id", conversationId).eq("turn_rescue_at", ahora.toISOString()), "rescate: liberar la reserva");
   // 4) Misma compuerta que un mensaje recién llegado.
   const contact = c.contacts;
   const bloqueo = await contactBlockReason(contact.id);
@@ -134,11 +136,9 @@ export async function rescatarConversacion(conversationId: string, ahora: Date, 
     }
     if (captado) return null;
   } catch (err) {
-    // 19/12: si la base no respondió, se libera la reserva para que el próximo latido reintente
-    // (si no, el único rescate de este mensaje se pierde y nadie deriva a la persona).
     if (esFallaDeBase(err)) {
       console.error(`[rescate] Conversación ${conversationId}: ${err.message}`);
-      await (s.from("conversations") as any).update({ turn_rescue_at: previo }).eq("id", conversationId).eq("turn_rescue_at", ahora.toISOString());
+      await liberar();
     }
     return null;
   }
@@ -163,6 +163,8 @@ export async function rescatarConversacion(conversationId: string, ahora: Date, 
     calendar
   );
   if (!decision.responder) return null;
-  // «sin_lectura»: no salió nada. No cuenta como rescatado.
-  return (await runAgentTurn(conversationId, { desdeRescate: true })) === "sin_lectura" ? null : conversationId;
+  // Con cualquiera de los dos valores no salió nada: no cuenta como rescatado.
+  const quedo = await runAgentTurn(conversationId, { desdeRescate: true, sinAviso: opts.sinAviso });
+  if (quedo === "sin_lectura") await liberar();
+  return quedo ? null : conversationId;
 }

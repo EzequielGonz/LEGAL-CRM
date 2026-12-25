@@ -84,9 +84,11 @@ export default async function RevisionPage(
           estado={(() => {
             // 13/11: las detenciones vigentes son un registro (gente a la que no se le escribe), no trabajo pendiente.
             const total = tabs.filter((t) => t.key !== "detenciones").reduce((a, t) => a + (t.count ?? 0), 0);
+            // 25/12: «no se pudo contar» no es «no hay nada».
+            if (tabs.some((t) => t.key !== "detenciones" && t.count === null)) return `${total ? `Hay ${cantidad(total, "cosa")} para decidir y algo` : "Hay algo"} que no se pudo contar: actualizá la página`;
             return total ? total === 1 ? "Una cosa espera una decisión" : `${cantidad(total, "cosa")} esperan una decisión` : "No hay nada esperando una decisión";
           })()}
-          tono={tabs.some((t) => t.key !== "detenciones" && t.count) ? "atencion" : "ok"}
+          tono={tabs.some((t) => t.key !== "detenciones" && (t.count || t.count === null)) ? "atencion" : "ok"}
           puntos={tabs.map((t) => ({
             texto: t.key === "detenciones" ? "Detenciones vigentes (registro, no es pendiente)" : t.label,
             cantidad: t.count,

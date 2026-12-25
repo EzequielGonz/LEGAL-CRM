@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { exigir, type ErrorBase } from "@/lib/base/resultado";
+import { esFallaDeBase, exigir, type ErrorBase } from "@/lib/base/resultado";
 import { errorDeBase } from "@/lib/webhooks/recepcion";
 import { ESTADOS_PREVIOS, estadoMasAvanzado, mapDeliveryStatus, type EstadoEntrega } from "@/lib/webhooks/whatsapp-parse";
 import { esProblemaDeCuenta, explicarError, lineaError } from "@/lib/envios/explicacion";
@@ -44,22 +44,33 @@ export async function applyDeliveryStatus(status: any): Promise<void> {
 /**
  * El aviso de entrega puede llegar antes de que el envío quede guardado: el evento está, pero no encontró a
  * quién aplicarse. Se llama después de guardar el saliente y aplica el estado más avanzado que haya.
- * Nunca lanza: el mensaje ya salió y esto no puede hacer que se repita. No envía nada.
+ * Nunca lanza: el mensaje ya salió y esto no puede hacer que se repita. No envía nada. Meta no vuelve a mandar ese
+ * aviso, así que ante un corte se insiste dos veces antes de darse por vencido.
  */
 export async function reaplicarEstadosGuardados(wamid: string | null | undefined, supabase: Db = createAdminClient()): Promise<void> {
   if (!wamid) return;
-  try {
-    const filas = exigir(
-      await supabase.from("message_status_events").select("status, status_at, errors").eq("external_message_id", wamid).order("status_at", { ascending: true }).limit(50),
-      "leer los estados guardados"
-    ) as { status: EstadoEntrega; status_at: string; errors: any }[] | null;
-    const f = estadoMasAvanzado(filas ?? []);
-    if (!f) return;
-    const e: Estado = { wamid, estado: f.status, at: f.status_at, errors: Array.isArray(f.errors) && f.errors.length ? f.errors : null };
-    await todos([() => marcarMensaje(supabase, e), () => marcarCampana(supabase, e)]);
-  } catch (err) {
-    console.error(`[entrega] No se pudieron reaplicar los estados de ${wamid}:`, (err as Error)?.message ?? err);
+  for (const espera of [200, 800, 0]) {
+    try {
+      return await reaplicar(wamid, supabase);
+    } catch (err) {
+      if (!espera || !esFallaDeBase(err)) {
+        console.error(`[entrega] No se pudieron reaplicar los estados de ${wamid}:`, (err as Error)?.message ?? err);
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, espera));
+    }
   }
+}
+
+async function reaplicar(wamid: string, supabase: Db): Promise<void> {
+  const filas = exigir(
+    await supabase.from("message_status_events").select("status, status_at, errors").eq("external_message_id", wamid).order("status_at", { ascending: true }).limit(50),
+    "leer los estados guardados"
+  ) as { status: EstadoEntrega; status_at: string; errors: any }[] | null;
+  const f = estadoMasAvanzado(filas ?? []);
+  if (!f) return;
+  const e: Estado = { wamid, estado: f.status, at: f.status_at, errors: Array.isArray(f.errors) && f.errors.length ? f.errors : null };
+  await todos([() => marcarMensaje(supabase, e), () => marcarCampana(supabase, e)]);
 }
 
 /** Corre todos los pasos aunque alguno falle y lanza al final: primero la falla que se puede reintentar. */
@@ -74,8 +85,8 @@ function comprobar(r: { error: ErrorBase }, contexto: string): void {
 }
 
 async function registrarEvento(supabase: Db, e: Estado, raw: any): Promise<void> {
-  // Un reintento trae el mismo estado con la misma hora: no se anota dos veces.
-  const previo = await supabase.from("message_status_events").select("id").eq("external_message_id", e.wamid).eq("status", e.estado).eq("status_at", e.at).limit(1);
+  // Cada estado pasa una sola vez por mensaje. No se compara la hora: los avisos de la línea por QR no la traen.
+  const previo = await supabase.from("message_status_events").select("id").eq("external_message_id", e.wamid).eq("status", e.estado).limit(1);
   comprobar(previo, "leer el historial de entrega");
   if (previo.data?.length) return;
   comprobar(
@@ -132,12 +143,17 @@ async function marcarCampana(supabase: Db, e: Estado): Promise<void> {
   // En la campaña, «fallido» se llama «fallo».
   const enCampana = (x: EstadoEntrega) => (x === "fallido" ? "fallo" : x);
   const update: Record<string, unknown> = { status: enCampana(e.estado) };
-  if (e.estado === "leido") update.error = null;
+  const desde: string[] = ESTADOS_PREVIOS[e.estado].map(enCampana);
+  if (e.estado === "leido") {
+    // 25/12: leído prueba que llegó, aunque antes se lo haya dejado «a revisar»: si no, se le podría mandar otra vez.
+    desde.push("revisar");
+    Object.assign(update, { error: null, review_reason: null, send_uncertain: false });
+  }
   if (e.estado === "fallido") {
     update.error = e.errors ? JSON.stringify(e.errors).slice(0, 1000) : "Meta informó que no se pudo entregar.";
   }
   comprobar(
-    await supabase.from("campaign_contacts").update(update).eq("message_id", e.wamid).in("status", ESTADOS_PREVIOS[e.estado].map(enCampana)),
+    await supabase.from("campaign_contacts").update(update).eq("message_id", e.wamid).in("status", desde as any),
     "actualizar la entrega del destinatario"
   );
 }

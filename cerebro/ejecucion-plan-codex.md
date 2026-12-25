@@ -30,7 +30,8 @@ Plan: `cerebro/plan-codex-2026-12-23.md`. Contraste con el código: `cerebro/con
 | Punto | Estado | Evidencia |
 |---|---|---|
 | 1A.1 Doble fallo, duplicado y retención en WhatsApp | Hecho (main `5fee5e9a`) | 7 pruebas |
-| 1A.2 Instagram y Facebook, estados de entrega, respuesta vacía | En corrección (taller, equipo recepción) | Se acepta contra la matriz de diez casos de Codex |
+| 1A.2 Instagram y Facebook, estados de entrega, respuesta vacía | Hecho en la rama · `0d01024f` y ajustes de la revisión (25/12) | Matriz de Codex contra PostgreSQL y PostgREST reales: 16 casos (`tests/integracion/recepcion-matriz.int.test.ts`). Sin migraciones. Anotado: el toque de un botón de Instagram o Facebook no se guarda; hoy la app no está suscripta y nunca llegó uno |
+| 1A.2b Qué pasa cuando el bot no puede contestar | Hecho en la rama (25/12) | 10 casos contra base real (`tests/integracion/bot-falla-y-rescate.int.test.ts`): sale el aviso aprobado el 12/12 (antes no salía nunca), a quien dijo que no le sale la despedida, y el silencio ante un contestador deja de contarse como falla (regla del 24/10) |
 | 1A.3 Civil y Penal en línea común | Parcial | 7 pruebas; falta verlo en la ficha. El freno de la línea de Penal ya no se suelta si falla la consulta por QR (`5ad5d7b`) |
 | 1B.1 Freno y reintentos | Hecho (main) | 11 pruebas. El criterio del tope no se cambia sin el dueño |
 | 1B.2 Saber qué saldría antes de lanzar | En construcción (taller, equipo campanas-previa) | Un solo cálculo, el mismo que usa el motor |
@@ -54,10 +55,10 @@ Plan: `cerebro/plan-codex-2026-12-23.md`. Contraste con el código: `cerebro/con
 
 | Punto | Estado |
 |---|---|
-| 3.1 PIN en el monitor de Lit Room | En revisión (taller, ingreso) |
-| 3.2 Dos destinos después del PIN (Panel y Empresa autónoma) | En revisión (taller, ingreso) |
-| 3.3 Empresa autónoma «En preparación» | En revisión (taller, ingreso) |
-| 3.4 Alternativa ligera | En revisión (taller, ingreso) |
+| 3.1 PIN en el monitor de Lit Room | Hecho en la rama · `ca1054a9` (25/12) |
+| 3.2 Dos destinos después del PIN (Panel y Empresa autónoma) | Hecho en la rama · `ca1054a9` (25/12) |
+| 3.3 Empresa autónoma «En preparación» | Hecho en la rama · `ca1054a9` (25/12) |
+| 3.4 Alternativa ligera | Hecho en la rama · `ca1054a9` (25/12) |
 | 3.5 Inicio inteligente y editable | Plano hecho y corregido (25/12): `docs/ejecucion-plan-2512/planos/03-inicio-y-navegacion.md`, con `REVISION.md`. Sin implementar |
 | 3.6 Barra superior, lateral, dock y celular | Plano hecho y corregido (25/12): `docs/ejecucion-plan-2512/planos/03-inicio-y-navegacion.md`, con `REVISION.md`. Sin implementar |
 | 3.7 Separación por perfil comprobada en pantalla | En marcha (recorridos) |
