@@ -16,6 +16,7 @@ import * as corpus from "@/app/api/agentes/corpus/route";
 import * as crear from "@/app/api/agentes/crear/route";
 import * as entrenamiento from "@/app/api/agentes/entrenamiento/route";
 import * as evaluacion from "@/app/api/agentes/evaluacion/route";
+import * as evaluacionReal from "@/app/api/agentes/evaluacion-real/route";
 import * as ficha from "@/app/api/agentes/ficha/route";
 import * as informes from "@/app/api/agentes/informes/route";
 import * as aplicarInforme from "@/app/api/agentes/informes/[id]/aplicar/route";
@@ -145,6 +146,13 @@ test("agentes/asignaciones", async (t) => {
     const r = await c.pedir(asignaciones.POST, { ruta, perfil: JUR.perfil, cuerpo: { area: JUR.area, clave: bot(MKT), version: 1, estado: "pausada", pin: PIN } });
     nadaDelOtro(c, antes, r, [MKT.marca]);
   });
+});
+
+test("agentes/evaluacion-real: un bot de otro perfil no se evalúa", async (t) => {
+  const c = await entrar(t, conIA);
+  const antes = c.foto();
+  const r = await c.pedir(evaluacionReal.POST, { ruta: "/api/agentes/evaluacion-real", perfil: JUR.perfil, cuerpo: { clave: bot(MKT), version: 1, confirmado: true } });
+  nadaDelOtro(c, antes, r, [MKT.marca]);
 });
 
 test("agentes/biblioteca", async (t) => {
