@@ -308,6 +308,13 @@ test("cambiarAtencionDelChat: con la base bien, tomar guarda una sola vez y no l
   assert.equal((u.args[0] as any).ai_enabled, false);
 });
 
+test("cambiarAtencionDelChat: devolver al bot vacía la hora de la toma en el mismo guardado que lo prende (25/12)", async () => {
+  const s = clienteFalso([{ tabla: "conversations", metodo: "update", responde: {} }]);
+  await cambiarAtencionDelChat(s, "conv-1", "ia", ahora);
+  const [u] = escrituras(s, "conversations");
+  assert.deepEqual(u.args[0], { ai_enabled: true, human_takeover_at: null, wasender_toma_automatica_at: null });
+});
+
 test("ruta de oportunidades: la atención del chat va por cambiarAtencionDelChat y un error interno responde 500", () => {
   const ruta = readFileSync("src/app/api/oportunidades/[id]/route.ts", "utf8");
   assert.match(ruta, /await cambiarAtencionDelChat\(supabase, opp\.conversation_id/);

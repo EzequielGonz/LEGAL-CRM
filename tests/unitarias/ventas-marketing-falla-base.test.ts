@@ -204,6 +204,8 @@ function reglasDeEntrega(pedidos: () => PedidoFalso[], extra: ReglaFetch[] = [])
   return [
     ...extra,
     { tabla: "conversations", metodo: "GET", filas: [conversacion] },
+    // 25/12: la base confirma que el chat no lo tenía una persona y sigue el asistente.
+    { tabla: "conversations", metodo: "PATCH", filas: [{ id: CONVERSACION }] },
     { tabla: "marketing_budgets", metodo: "GET", cuando: (p) => p.url.searchParams.get("enviado_at") === "is.null" && !reservado(), filas: [presupuestoListo] },
     { tabla: "marketing_budgets", metodo: "PATCH", cuando: (p) => !!cuerpoDe(p).envio_reservado_at && p.url.searchParams.get("envio_reservado_at") === "is.null", filas: [{ id: PRESUPUESTO }] },
     { tabla: "rpc/contact_detention", filas: [] },

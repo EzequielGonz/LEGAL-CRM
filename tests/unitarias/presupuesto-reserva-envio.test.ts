@@ -113,6 +113,8 @@ function externoDeEntrega(cuenta: { graph: number }) {
 function reglasConReservaTomada(reservadoAt: string, mensajes: unknown[]): ReglaFetch[] {
   return [
     { tabla: "conversations", metodo: "GET", filas: [conversacion] },
+    // 25/12: la base confirma que el chat no lo tenía una persona y sigue el asistente.
+    { tabla: "conversations", metodo: "PATCH", filas: [{ id: CONVERSACION }] },
     // Relectura de la reserva.
     {
       tabla: "marketing_budgets",
