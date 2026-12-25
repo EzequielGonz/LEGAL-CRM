@@ -154,6 +154,7 @@ test("reintento 131049: la etapa del latido vuelve a la cola con guardas, sin bo
   assert.doesNotMatch(srv, /\.delete\(/, "nada se borra");
   assert.match(srv, /from\("ops_change_log"\)/);
   assert.match(srv, /ACCION_REINTENTO_AUTOMATICO/);
+  assert.match(srv, /action: ACCION_REINTENTO_AUTOMATICO/, "la anota, no solo la importa");
   assert.equal(ACCION_REINTENTO_AUTOMATICO, "campana_reintento_131049_auto");
   // Reabre solo campañas terminadas y no archivadas; nunca reanuda una pausada.
   assert.match(srv, /\.eq\("status", "finalizada"\)\.is\("archived_at", null\)/);
