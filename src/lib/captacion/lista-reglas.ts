@@ -1,10 +1,11 @@
 /**
  * A6 (plan del 27/11): reglas puras de la lista de captados de Contactos.
  * Estado de la llamada, orden por fecha de captación, qué es un «captado
- * viejo» a revisar y los textos del estado «Interesado». Solo depende de `reglas.ts` (también pura).
+ * viejo» a revisar y los textos del estado «Interesado». Solo depende de reglas también puras.
  * 24/12: suma lo que la ficha muestra de lo guardado: el detalle del historial y el resultado posterior.
  */
 import { esFuenteResultado, esMotivoNoAvance, esResultadoPosterior, MOTIVO_NO_AVANCE_LABEL, type FuenteResultado, type MotivoNoAvance, type ResultadoPosterior } from "@/lib/captacion/reglas";
+import { MOTIVO_FORMULARIO_EXISTENTE, detalleFormularioExistente } from "@/lib/landing-lead";
 
 /** Vistas de Contactos → Captados. */
 export const VISTAS_CAPTADOS = ["captados", "revisar", "interesados"] as const;
@@ -219,6 +220,7 @@ export function resultadoGuardado(opp: Record<string, unknown>): ResultadoGuarda
 /** Segunda línea de un paso del historial: a quién se derivó, motivo y fuente (si se guardaron) y la nota. Pura. */
 export function detalleDelHistorial(e: { dimension: string; reason: string | null; detail?: Record<string, unknown> | null }): string | null {
   const d = e.detail ?? {};
+  if (e.reason === MOTIVO_FORMULARIO_EXISTENTE) return detalleFormularioExistente(d);
   const partes: string[] = [];
   if (e.dimension === "derivacion" && typeof d.destinatario === "string" && d.destinatario) partes.push(`A ${d.destinatario}`);
   if (e.dimension === "resultado_posterior") {
