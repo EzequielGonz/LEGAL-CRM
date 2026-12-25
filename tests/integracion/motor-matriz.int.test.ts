@@ -491,7 +491,7 @@ test("3.1 recontacto: con la línea del chat apagada y el reemplazo sin poder co
   await x.correr();
   const m = await x.marca();
   assert.deepEqual([x.llamadas.modelo, m.recontacto_estado ?? null, m.recontacto_intentos ?? 0, red.enviosA(x.phone).length], [1, null, 0, 0], JSON.stringify(m));
-  assert.match(m.recontacto_motivo, /no se pudo comprobar su reemplazo/);
+  assert.match(m.recontacto_motivo, /No se pudo comprobar si correspondía enviar \(la línea del chat\)/);
 });
 
 test("3.2: retomar el chat mientras llega el acuse de entrega: quedan los dos cambios (diez veces)", async () => {

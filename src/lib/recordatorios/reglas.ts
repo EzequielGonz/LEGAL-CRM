@@ -54,6 +54,7 @@ const NUMEROS: Record<string, number> = { un: 1, una: 1, dos: 2, tres: 3, cuatro
 
 /** 25/12: lo que no se entiende con seguridad se pide de nuevo; antes se guardaba para otro día sin avisar. */
 export const TEXTO_FECHA_DUDOSA = "No se entiende para qué día. Escribí la fecha así: «15/1 10 h».";
+export const TEXTO_HORA_DUDOSA = "No se entiende a qué hora. Escribila así: «el lunes 14:30».";
 export const TEXTO_DOS_FECHAS = "Hay más de una fecha. Dejá solo la del recordatorio, por ejemplo: «15/1 10 h llamar».";
 const NO_EXISTE = "Esa fecha no existe. Revisá el día y el mes.";
 /** Un número que no es la hora («10 h», «10:30») ni parte de una fecha con barras. */
@@ -63,6 +64,9 @@ const FECHA_SIN_RESOLVER = new RegExp(
   `\\b\\d{1,2} de (?:${MESES.join("|")}|setiembre)\\b|\\b(?:semana|mes|quincena|ano)s? (?:que viene|proxim[oa]|entrante|siguiente)\\b|\\b(?:proxim[oa]|est[ea]|otr[oa]|fin de|fines de|principios de|mediados de) (?:semana|mes|quincena|ano|${MESES.join("|")}|setiembre)\\b|\\b(?:en|dentro de) \\S+ (?:semana|mes|quincena|ano)(?:s|es)?\\b`
 );
 
+/** Una hora dicha de un modo que no se sabe convertir: antes quedaba para las 9 sin avisar (25/12). */
+const HORA_SIN_RESOLVER =
+  /\b\d{1,2} menos (?:cuarto|diez|veinte|cinco)\b|\b(?:antes|despues|a partir|desde|hasta) (?:de )?las? \d{1,2}\b|\bentre las? \d{1,2} y\b|\bde \d{1,2} a \d{1,2}\b(?! (?:dias|semanas|mes|meses|anos|personas|cuotas|pesos|mil|millones)\b)/;
 /** Lo mismo, dicho del tema y no del día: «la cuota de este mes», «el informe del mes que viene». */
 const VAGA_DEL_TEMA = /\b([a-z]+) (?:de|del)(?: (?:el|la|los|las))?$/;
 
@@ -91,7 +95,7 @@ const UNE = /\b(?:a las? )?\d{1,2}(?:[:.]\d{2})?(?: ?(?:h|hs|horas|hrs|am|pm))?\
 /** «El 2 piso», «el 1 presupuesto»: puede no ser una fecha. Vale al principio, al final o seguido de la hora. */
 function esDiaDelMes(t: string, desde: number, hasta: number): boolean {
   const despues = t.slice(hasta).trim();
-  return !despues || !t.slice(0, desde).trim() || /^(?:a la|por la|al mediodia|\d{1,2}(?:[:.]\d{2})? ?(?:h|hs|horas|hrs|am|pm)?\b)/.test(despues);
+  return !despues || !t.slice(0, desde).trim() || /^(?:a la|por la|al mediodia|(?:el )?(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b|\d{1,2}(?:[:.]\d{2})? ?(?:h|hs|horas|hrs|am|pm)?\b)/.test(despues);
 }
 
 function diasNombrados(t: string): Nombrado[] {
@@ -110,11 +114,25 @@ function esElMismoDia(t: string, a: Nombrado, b: Nombrado, hoy: { anio: number; 
   const de = (tipo: Nombrado["tipo"]) => [a, b].find((x) => x.tipo === tipo);
   const cerca = de("cerca");
   const dia = de("dia");
+  // «El 15/1 el lunes»: el día viene después de la fecha y se perdía sin comprobar si coinciden.
+  if (dia && a.tipo === "suelto") return false;
+  if (dia && a.tipo === "fecha") return diaDeLaFecha(a.texto, hoy) === DIAS.indexOf(dia.texto);
   if (dia) return !!(de("fecha") || de("semana") || de("suelto")) || (!!cerca && diaDeSemana(hoy.anio, hoy.mes, hoy.dia + sumaDe(cerca.texto)) === DIAS.indexOf(dia.texto));
   const fecha = /^(\d{1,2})[/-](\d{1,2})/.exec(de("fecha")?.texto ?? "");
   if (!cerca || !fecha) return false;
   const f = new Date(Date.UTC(hoy.anio, hoy.mes, hoy.dia + sumaDe(cerca.texto)));
   return f.getUTCDate() === Number(fecha[1]) && f.getUTCMonth() + 1 === Number(fecha[2]);
+}
+/** Qué día de la semana cae «15/1» o «15 de enero» (sin año, la próxima vez que venga); null si no existe. */
+function diaDeLaFecha(texto: string, hoy: { anio: number; mes: number; dia: number }): number | null {
+  const m = /^(\d{1,2})(?:[/-](\d{1,2})(?:[/-](\d{2,4}))?| de ([a-z]+)(?: (?:de|del) (\d{4}))?)$/.exec(texto);
+  if (!m) return null;
+  const mes = m[2] ? Number(m[2]) - 1 : m[4] === "setiembre" ? 8 : MESES.indexOf(m[4]);
+  const escrito = m[3] ?? m[5];
+  let anio = escrito ? Number(escrito) : hoy.anio;
+  if (anio < 100) anio += 2000;
+  if (!escrito && (mes < hoy.mes || (mes === hoy.mes && Number(m[1]) < hoy.dia))) anio += 1;
+  return fechaExiste(anio, mes, Number(m[1])) ? diaDeSemana(anio, mes, Number(m[1])) : null;
 }
 const sumaDe = (cerca: string) => (cerca === "hoy" ? 0 : cerca === "manana" ? 1 : 2);
 
@@ -148,6 +166,10 @@ export function interpretarRecordatorio(frase: string, ahora: Date): Interpretac
   // Muletillas del comienzo.
   quitar(/^\s*(recordame|recordarme|recorda|acordate de|acordarme de|recordatorio:?|avisame)\s+(que\s+|de\s+)?/);
 
+  // «En una hora y media», «en media hora», «14hs30», «a las 12 y 30» (25/12).
+  t = t.replace(/\b(dentro de|en) (\d{1,2}|una?|dos|tres|cuatro|cinco) horas? y (media|cuarto)\b/, (_, en, n, resto) => `${en} ${(NUMEROS[n] ?? Number(n)) * 60 + (resto === "media" ? 30 : 15)} minutos`);
+  t = t.replace(/\b(dentro de|en) media hora\b/, "$1 30 minutos");
+  t = t.replace(/\b(\d{1,2}) ?hs? ?(\d{2})\b/, "$1:$2 h").replace(/\ba las (\d{1,2}) y ([1-5][05])\b/, "a las $1:$2");
   // «5 en punto», «5 y media»: es la hora, no el día del mes (25/12).
   t = t.replace(/\b(?:a las? )?(\d{1,2}) (en punto|y media|y cuarto)\b/, (_, h, resto) => `a las ${h}${resto === "y media" ? ":30" : resto === "y cuarto" ? ":15" : ""}`);
   // «3 de la tarde» es «a las 3 a la tarde» (25/12).
@@ -301,11 +323,14 @@ export function interpretarRecordatorio(frase: string, ahora: Date): Interpretac
       if (horaFranja === 15 || horaFranja === 20) h += 12;
       else if (horaFranja !== 9 && h >= 1 && h <= 7) h += 12;
     }
+    if (/^(?:a las? )?\d{1,2} menos (?:cuarto|diez|veinte|cinco)\b/.test(t.slice(hm.index))) return noSeEntiende(TEXTO_HORA_DUDOSA);
     if (h >= 0 && h <= 23 && mi >= 0 && mi <= 59) {
       hora = h;
       minuto = mi;
     }
     quitar(new RegExp(hm[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  } else if (HORA_SIN_RESOLVER.test(t)) {
+    return noSeEntiende(TEXTO_HORA_DUDOSA);
   } else if (horaFranja !== null) {
     hora = horaFranja;
   }

@@ -177,6 +177,12 @@ export function motivoParaNoPublicar(ev: UltimaEvaluacion | null | undefined, d:
   return null;
 }
 
+/** ¿Esa misma versión se evaluó con el modelo real y no pasó? Entonces haber estado publicada antes ya no alcanza (25/12). Pura. */
+export function evaluacionRealFallida(ev: UltimaEvaluacion | null | undefined, version: number): boolean {
+  if (!ev?.proveedor || ev.proveedor === "simulado" || ev.version !== version) return false;
+  return (ev.fallos_criticos ?? 0) > 0 || (ev.comercial_min ?? UMBRALES_PROPUESTOS.comercialMinimo) < UMBRALES_PROPUESTOS.comercialMinimo;
+}
+
 /** Promedio para comparar con un umbral: se corta en un decimal, nunca se redondea para arriba. Pura. */
 export const promedioParaUmbral = (suma: number, casos: number): number => Math.floor((suma / Math.max(1, casos)) * 10 + 1e-9) / 10;
 

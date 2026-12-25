@@ -10,6 +10,7 @@ import { contar } from "@/lib/base/resultado";
 import { registrarDetencion, solicitarAtencion } from "@/lib/captacion";
 import { contactBlockReason } from "@/lib/detention";
 import { descarteDe } from "@/lib/hoy/descartes";
+import { retenerPresupuestoPorRechazo } from "@/lib/marketing/presupuestos";
 import { ensureOpportunity, setOpportunityState } from "@/lib/opportunities";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -22,6 +23,8 @@ export interface TurnoPendiente {
   legible: boolean;
   /** Cuándo llegó. */
   recibidoAt: string;
+  /** Las marcas de «escribió» (chat y campaña), cuando no sigue el camino de siempre. */
+  anotar: () => Promise<void>;
   /** El camino de siempre: estados, detenciones y, si corresponde, la respuesta. */
   decidir: () => Promise<unknown>;
 }
@@ -43,12 +46,13 @@ function senalDe(m: Mensaje): Senal | null {
 
 /**
  * Con cuál de los mensajes de una persona se decide: una crisis gana siempre; después, el último que pide algo que hay
- * que respetar (baja, reclamo, enojo, «no me interesa»); si no hay, el último. Pura.
+ * que respetar (baja, reclamo, enojo, «no me interesa»); si no hay, el último que se puede leer (una reacción o una
+ * foto suelta no tapan la pregunta de antes). Pura.
  */
 export function mensajeQueDecide<T extends Mensaje>(mensajes: readonly T[]): { mensaje: T; senal: Senal | null } {
   const conSenal = mensajes.map((mensaje) => ({ mensaje, senal: senalDe(mensaje) }));
   const ultimo = conSenal[conSenal.length - 1];
-  return conSenal.findLast((x) => x.senal === "crisis") ?? conSenal.findLast((x) => x.senal) ?? ultimo;
+  return conSenal.findLast((x) => x.senal === "crisis") ?? conSenal.findLast((x) => x.senal) ?? conSenal.findLast((x) => x.mensaje.legible) ?? ultimo;
 }
 
 export interface ResumenDecisiones {
@@ -66,26 +70,27 @@ export async function decidirPorPersona(turnos: readonly TurnoPendiente[], opts:
   const r: ResumenDecisiones = { decididas: 0, aUnaPersona: 0, soloGuardadas: 0 };
   const porPersona = new Map<string, TurnoPendiente[]>();
   for (const t of turnos) porPersona.set(t.contactId, [...(porPersona.get(t.contactId) ?? []), t]);
-  for (const lista of porPersona.values()) {
+  const personas = [...porPersona.values()].map((lista) => {
     const mensajes = [...lista].sort((a, b) => Date.parse(a.recibidoAt) - Date.parse(b.recibidoAt));
-    const ultimo = mensajes[mensajes.length - 1];
-    const { mensaje, senal } = mensajeQueDecide(mensajes);
+    return { ultimo: mensajes[mensajes.length - 1], ...mensajeQueDecide(mensajes) };
+  });
+  // Primero lo que no puede quedar por la mitad si se acaba el tiempo: crisis, bajas y reclamos.
+  personas.sort((a, b) => Number(!!b.senal) - Number(!!a.senal));
+  for (const { ultimo, mensaje, senal } of personas) {
     try {
       if (senal !== "crisis") {
-        if (await siguioDespues(ultimo)) {
+        const siguio = await siguioDespues(ultimo);
+        // Lo que pidió se respeta aunque la charla haya seguido; si no pidió nada, ya está atendido.
+        if (siguio && (!senal || senal === "descarte")) {
           r.soloGuardadas++;
           continue;
         }
         // La detención puede ser posterior a este mensaje: no se le contesta solo.
         const bloqueo = await contactBlockReason(ultimo.contactId);
-        if (bloqueo) {
-          await pasarAPersona(ultimo, `Escribió un contacto detenido (${bloqueo.label})`);
-          r.aUnaPersona++;
-          continue;
-        }
         const vencido = ahora() - Date.parse(ultimo.recibidoAt) > HORAS_PARA_CONTESTAR_SOLO * 3_600_000;
-        const motivo = vencido ? `Escribió hace más de ${HORAS_PARA_CONTESTAR_SOLO} h y el mensaje estaba retenido.` : (opts.sinContestar ?? (ahora() > (opts.hastaMs ?? Infinity) ? "El mensaje estaba retenido y no se llegó a contestar." : null));
+        const motivo = siguio ? "El mensaje estaba retenido y la charla siguió después." : bloqueo ? `Escribió un contacto detenido (${bloqueo.label}).` : vencido ? `Escribió hace más de ${HORAS_PARA_CONTESTAR_SOLO} h y el mensaje estaba retenido.` : (opts.sinContestar ?? (ahora() > (opts.hastaMs ?? Infinity) ? "El mensaje estaba retenido y no se llegó a contestar." : null));
         if (motivo) {
+          await ultimo.anotar();
           await sinContestar(mensaje, senal, motivo);
           r.aUnaPersona++;
           continue;
@@ -103,11 +108,11 @@ export async function decidirPorPersona(turnos: readonly TurnoPendiente[], opts:
   return r;
 }
 
-/** ¿Hubo otro mensaje en el chat después de este? Entonces ya se siguió hablando y no se contesta uno viejo. */
+/** ¿Volvió a escribir o le escribió alguien del equipo después de este? Un envío automático no cuenta como respuesta. */
 async function siguioDespues(t: TurnoPendiente): Promise<boolean> {
   return (
     contar(
-      await createAdminClient().from("messages").select("id", { count: "exact", head: true }).eq("conversation_id", t.conversationId).gt("created_at", t.recibidoAt),
+      await createAdminClient().from("messages").select("id", { count: "exact", head: true }).eq("conversation_id", t.conversationId).gt("created_at", t.recibidoAt).or("direction.eq.entrante,sender_type.eq.admin"),
       "ver si el chat siguió después del mensaje retenido"
     ) > 0
   );
@@ -130,6 +135,8 @@ async function sinContestar(t: TurnoPendiente, senal: Senal | null, motivo: stri
     });
     return;
   }
+  // Un presupuesto programado no sale después de un «no me interesa».
+  if (senal === "descarte") await retenerPresupuestoPorRechazo(t.contactId, descarteDe(t.texto)?.etiqueta ?? "No le interesa");
   const reclamo = senal === "reclamo" ? reclamoEnMensaje(t.texto, { captado: false }) : null;
   if (reclamo) {
     const opp = await ensureOpportunity({ contactId: t.contactId, conversationId: t.conversationId });

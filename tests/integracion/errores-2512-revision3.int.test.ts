@@ -9,6 +9,7 @@ import { casosDeControl } from "@/lib/agentes/servicio";
 import { correrTandaReal } from "@/lib/agentes/evaluacion-real";
 import { registrarCaptacion } from "@/lib/captacion";
 import { findOrCreateContact } from "@/lib/contacts";
+import { handleInboundMessage } from "@/lib/inbound";
 import { ensureOpportunity } from "@/lib/opportunities";
 import { POST as reprocesar } from "@/app/api/admin/reprocesar-retenidos/route";
 import { POST as mover } from "@/app/api/appointments/[id]/mover/route";
@@ -104,6 +105,49 @@ test("retenidos en lote: si el chat siguió después, el mensaje viejo se guarda
   assert.equal(r.personas.soloGuardadas, 1);
 });
 
+test("retenidos en lote: una baja se respeta aunque después haya salido un automático o la persona haya escrito otra cosa", async () => {
+  const personas: string[] = [];
+  for (const despues of ["('agente_ia', 'saliente')", "('prospecto', 'entrante')"]) {
+    const c = await crearContacto({ area: "civil", rubroId: JURIDICO });
+    const conv = await crearConversacion(c.id, { area: "civil", aiEnabled: true });
+    const [quien, sentido] = despues.replace(/[()' ]/g, "").split(",");
+    sql(`insert into public.messages (conversation_id, sender_type, direction, body, created_at) values ('${conv}', '${quien}', '${sentido}', 'otra cosa', now() - interval '30 minutes')`);
+    retenido(c.phone, "Borren mis datos", 2);
+    personas.push(c.phone);
+  }
+  await enLote();
+  assert.deepEqual(personas.map(detenido), ["1", "1"]);
+  assert.equal(red.enviosA(personas[1]).length, 0, "si ya siguió hablando no se le contesta el mensaje viejo");
+});
+
+test("retenidos en lote: un envío automático posterior no cuenta como respuesta a la pregunta", async () => {
+  const c = await crearContacto({ area: "civil", rubroId: JURIDICO });
+  const conv = await crearConversacion(c.id, { area: "civil", aiEnabled: true });
+  sql(`insert into public.messages (conversation_id, sender_type, direction, body, created_at) values ('${conv}', 'agente_ia', 'saliente', 'Recordatorio', now() - interval '30 minutes')`);
+  retenido(c.phone, "¿Atienden mañana?", 30);
+  const r = await enLote();
+  assert.equal(atencion(c.phone), "requiere_humano");
+  assert.equal(r.personas.soloGuardadas, 0);
+});
+
+test("retenidos en lote: «mañana» de un mensaje que llegó otro día no mueve la llamada; lo ve una persona", async () => {
+  const c = await crearContacto({ area: "civil", rubroId: JURIDICO });
+  const conv = await crearConversacion(c.id, { area: "civil", aiEnabled: true });
+  const opp = await ensureOpportunity({ contactId: c.id, conversationId: conv });
+  await registrarCaptacion({ opportunityId: opp.id, actor: "ia", aceptacion: true, evidencia: "Sí, llamame", datos: {} } as any);
+  const cita = () => sql(`select starts_at || '|' || coalesce(llamada_estado, '') from public.appointments where opportunity_id = '${opp.id}' and kind = 'llamada'`);
+  // Un martes al mediodía se reprocesa lo que escribió el lunes a la tarde; la llamada está para el jueves.
+  const martes = new Date(Date.now() + 86_400_000);
+  while (martes.getUTCDay() !== 2) martes.setUTCDate(martes.getUTCDate() + 1);
+  martes.setUTCHours(13, 0, 0, 0);
+  const jueves = new Date(martes.getTime() + 2 * 86_400_000).toISOString();
+  sql(`update public.appointments set starts_at = '${jueves}', ends_at = '${jueves}'::timestamptz + interval '30 minutes' where opportunity_id = '${opp.id}' and kind = 'llamada'`);
+  const antes = cita();
+  await handleInboundMessage({ area: "civil", channelType: "whatsapp", externalUserId: c.phone, phone: c.phone, body: "mañana a la tarde", externalMessageId: `wamid.prueba.${randomUUID()}`, recibidoAt: new Date(martes.getTime() - 16 * 3_600_000).toISOString(), now: martes });
+  assert.equal(cita(), antes);
+  assert.equal(atencion(c.phone), "requiere_humano");
+});
+
 test("retenidos en lote: cada negocio reprocesa los suyos, también los que se guardaron sin perfil", async () => {
   const tel = telefono();
   const id = retenido(tel, "Hola, quiero una página", 30, LINEA_MARKETING, null);
@@ -162,6 +206,8 @@ test("bot pausado: la misma versión que ya estuvo publicada vuelve sin evaluarl
   sql(`update public.agent_library set ultima_evaluacion = null where clave = '${clave}'`);
   assert.equal(await pedir("publicado"), 200);
   assert.equal(await pedir("pausado"), 200);
+  sql(`update public.agent_library set ultima_evaluacion = jsonb_build_object('fecha', now(), 'version', 1, 'proveedor', 'gemini_api', 'fallos_criticos', 2, 'comercial_min', 9, 'casos', 99) where clave = '${clave}'`);
+  assert.equal(await pedir("publicado"), 409, "si se la evaluó de verdad y no pasó, no vuelve sola");
   sql(`update public.agent_library set version = 2 where clave = '${clave}'`);
   assert.equal(await pedir("publicado", 2), 409);
 });

@@ -15,9 +15,9 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 /** Hasta acá se guardan mensajes; lo que falta se pide de nuevo. */
-const TOPE_GUARDAR_MS = 150_000;
+const TOPE_GUARDAR_MS = 100_000;
 /** Hasta acá se empieza una respuesta nueva; las demás personas quedan para alguien del equipo. */
-const TOPE_CONTESTAR_MS = 240_000;
+const TOPE_CONTESTAR_MS = 170_000;
 
 /**
  * Reprocesamiento masivo de eventos en webhook_quarantine con firma inválida.
@@ -132,7 +132,7 @@ export async function POST(request: Request) {
     const personas = await decidirPorPersona(turnos, {
       hastaMs: inicio + TOPE_CONTESTAR_MS,
       // Entre lo que no se guardó puede haber una baja: hasta tenerlo todo, no se contesta solo.
-      sinContestar: faltan || errores.length ? "El mensaje estaba retenido y todavía falta reprocesar otros." : null,
+      sinContestar: faltan || errores.length || otraVezRetenidos ? "El mensaje estaba retenido y todavía falta reprocesar otros." : null,
     });
 
     return NextResponse.json({

@@ -8,7 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { anotar, exigir } from "@/lib/base/resultado";
 import { validarCambioAgente, type AgenteBiblioteca } from "@/lib/agentes/biblioteca";
 import { CASOS, type CasoControl } from "@/lib/agentes/casos";
-import { evaluarSimulacion, motivoParaNoPublicar, resumirEvaluacion, type UltimaEvaluacion } from "@/lib/agentes/evaluacion";
+import { evaluacionRealFallida, evaluarSimulacion, motivoParaNoPublicar, resumirEvaluacion, type UltimaEvaluacion } from "@/lib/agentes/evaluacion";
 import { generadorSimulado, generadorVertex, informeModeloActivo, type Generador, type Proveedor } from "@/lib/agentes/modelo";
 import { TODOS_LOS_MODULOS } from "@/lib/agentes/modulos";
 import { simularConversacion, type ResultadoSimulacion } from "@/lib/agentes/simulador";
@@ -175,8 +175,8 @@ export async function publicarVersion(input: { clave: string; version: number; p
   const publicadaHoy = ag.publicacion === "publicado" && ag.version_aprobada === ag.version;
   if (input.publicacion === "publicado") {
     const motivo = motivoParaNoPublicar(ag.ultima_evaluacion as UltimaEvaluacion | null, { version: input.version, versionActual: ag.version, casosDelPerfil: casosDeControl(SLUG_POR_ID[ag.rubro_id ?? ""]).length });
-    // 25/12: volver a publicar esa misma versión no pide evaluarla de nuevo.
-    if (motivo && !(input.version === ag.version && (publicadaHoy || (await yaEstuvoPublicada(ag.clave, ag.version))))) throw new AgentesError(motivo, 409);
+    // 25/12: volver a publicar esa misma versión no pide evaluarla de nuevo, salvo que ya se la haya evaluado y no pasara.
+    if (motivo && !(input.version === ag.version && !evaluacionRealFallida(ag.ultima_evaluacion as UltimaEvaluacion | null, ag.version) && (publicadaHoy || (await yaEstuvoPublicada(ag.clave, ag.version))))) throw new AgentesError(motivo, 409);
   } else if (publicadaHoy) {
     // Lo publicado antes de que existiera la constancia la deja acá, antes de salir de «publicado». No frena la pausa.
     await anotarPublicada(ag.clave, ag.version, actor);

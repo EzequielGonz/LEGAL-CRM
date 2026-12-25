@@ -276,3 +276,35 @@ test("recordatorios: la vista previa dice el año cuando no es el actual", () =>
   assert.equal(cuandoEnPalabras(new Date("2027-12-05T12:00:00Z"), NAVIDAD), "Domingo 5/12/2027 9:00");
   assert.equal(cuandoEnPalabras(new Date("2026-12-28T12:00:00Z"), NAVIDAD), "Lunes 28/12 9:00");
 });
+
+test("recordatorios: si el día de la semana viene después de la fecha y no coincide, se pide de nuevo", () => {
+  for (const frase of ["llamar el 15/1 el lunes", "llamar el 5/1 viernes", "llamar el 30 el lunes", "cobrar la cuota 3/6 el viernes"]) {
+    assert.equal(interpretarRecordatorio(frase, NAVIDAD).vence, null, frase);
+  }
+  assert.equal(enAR(interpretarRecordatorio("llamar el 28/12 lunes", NAVIDAD).vence), "2026-12-28T09:00");
+  assert.equal(enAR(interpretarRecordatorio("llamar el 15 de enero, viernes", NAVIDAD).vence), "2027-01-15T09:00");
+});
+
+test("recordatorios: una hora que no se entiende se pide de nuevo, no queda para las 9", () => {
+  for (const frase of ["el lunes después de las 18 llamar", "el lunes antes de las 12", "llamar el lunes a partir de las 10", "el lunes 8 menos cuarto llamar", "a las 8 menos cuarto llamar", "el lunes de 14 a 16 llamar", "el lunes entre las 14 y las 16"]) {
+    const r = interpretarRecordatorio(frase, NAVIDAD);
+    assert.equal(r.vence, null, frase);
+    assert.match(r.error ?? "", /a qué hora|para qué día/, frase);
+  }
+  const casos: [string, string][] = [
+    ["el lunes 14hs30 llamar", "2026-12-28T14:30"],
+    ["mañana a las 9hs30 llamar", "2026-12-26T09:30"],
+    ["mañana 9 h 30 llamar", "2026-12-26T09:30"],
+    ["el lunes a las 12 y 30 llamar", "2026-12-28T12:30"],
+    ["en una hora y media llamar", "2026-12-25T12:30"],
+    ["en media hora llamar", "2026-12-25T11:30"],
+    ["en 2 horas y media llamar", "2026-12-25T13:30"],
+    ["el lunes 10 h llamar, atiende hasta las 18", "2026-12-28T10:00"],
+    ["el lunes ofrecer el plan de 3 a 6 meses", "2026-12-28T09:00"],
+    ["el lunes a las 10 mandar 2 fotos", "2026-12-28T10:00"],
+  ];
+  for (const [frase, vence] of casos) {
+    const r = interpretarRecordatorio(frase, NAVIDAD);
+    assert.deepEqual([r.error, enAR(r.vence)], [null, vence], frase);
+  }
+});

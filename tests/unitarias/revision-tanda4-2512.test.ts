@@ -179,4 +179,6 @@ test("retenidos: con cuál de los mensajes de una persona se decide", async () =
   assert.equal(elige("me quiero matar", "Borren mis datos").senal, "crisis", "una crisis gana siempre");
   const noLegible = mensajeQueDecide([{ texto: "Borren mis datos", legible: false }, { texto: "Hola", legible: true }]);
   assert.equal(noLegible.senal, null);
+  const conReaccion = mensajeQueDecide([{ texto: "¿Cuánto sale?", legible: true }, { texto: "[Reacción 👍]", legible: false }]);
+  assert.equal(conReaccion.mensaje.texto, "¿Cuánto sale?", "una reacción no tapa la pregunta");
 });
