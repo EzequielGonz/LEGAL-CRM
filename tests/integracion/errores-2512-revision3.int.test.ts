@@ -70,12 +70,12 @@ test("retenidos en lote: una sola respuesta por persona, y ninguna que ignore la
   turnosDelBot = 0;
   const r = await enLote();
   assert.equal(r.procesados, 5);
-  assert.equal(r.personas.decididas, 2);
   assert.deepEqual([mensajes(baja), mensajes(consulta)], ["3", "2"], "todos quedan en su chat");
   assert.equal(turnosDelBot, 1, "el bot contesta una vez, y solo a quien consultó");
   assert.equal(red.enviosA(consulta).length, 1);
   assert.equal(detenido(baja), "1");
   assert.ok(red.enviosA(baja).length <= 1, "como mucho, la disculpa");
+  assert.equal(r.personas.decididas, 2);
 });
 
 test("retenidos en lote: a lo de más de 24 h no se le contesta solo; la baja se respeta igual y lo demás queda para una persona", async () => {
@@ -84,12 +84,12 @@ test("retenidos en lote: a lo de más de 24 h no se le contesta solo; la baja se
   retenido(bajaVieja, "Borren mis datos", 30);
   turnosDelBot = 0;
   const r = await enLote();
-  assert.equal(r.personas.aUnaPersona, 2);
   assert.equal(turnosDelBot, 0);
   assert.equal(red.enviosA(vieja).length + red.enviosA(bajaVieja).length, 0);
   assert.equal(atencion(vieja), "requiere_humano");
   assert.equal(detenido(bajaVieja), "1");
   assert.equal(sql(`select m.created_at < now() - interval '29 hours' from public.messages m join public.conversations c on c.id = m.conversation_id where c.contact_id = '${contacto(vieja)}'`), "t", "queda con la hora en que llegó");
+  assert.equal(r.personas.aUnaPersona, 2);
 });
 
 test("retenidos en lote: si el chat siguió después, el mensaje viejo se guarda y no se contesta", async () => {
@@ -99,9 +99,9 @@ test("retenidos en lote: si el chat siguió después, el mensaje viejo se guarda
   retenido(c.phone, "Hola", 2);
   turnosDelBot = 0;
   const r = await enLote();
-  assert.equal(r.personas.soloGuardadas, 1);
   assert.equal(turnosDelBot, 0);
   assert.equal(red.enviosA(c.phone).length, 0);
+  assert.equal(r.personas.soloGuardadas, 1);
 });
 
 test("retenidos en lote: cada negocio reprocesa los suyos, también los que se guardaron sin perfil", async () => {
