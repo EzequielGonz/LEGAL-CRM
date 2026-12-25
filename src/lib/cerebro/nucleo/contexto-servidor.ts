@@ -14,6 +14,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { perfilDeRubro } from "@/lib/jarvis/alcance";
+import { RUBRO_IDS } from "@/lib/rubros";
+import { versionDelMapa } from "@/lib/cerebro/mapa";
 import { leerAprendido } from "@/lib/cerebro/conocimiento-servidor";
 import { resumenSemanaEnMemoria } from "@/lib/asistente/semana-cache";
 import { armarNucleo, limiteEfectivo, type FuentesNucleo, type MapaNucleo, type NucleoArmado } from "./armar";
@@ -46,7 +48,7 @@ function leerArchivo(relativo: string): string | null {
 /** Del índice del mapa, solo cuántas entradas tiene y cuándo se generó. */
 function leerMapa(): MapaNucleo | null {
   const indice = indiceDelProyecto();
-  return indice ? { entradas: indice.entradas.length, generado: indice.generado || null } : null;
+  return indice ? { entradas: indice.entradas.length, generado: indice.generado || null, version: versionDelMapa(indice, process.env.CRM_HUELLA_CODIGO || null).texto } : null;
 }
 
 function conTiempo<T>(p: Promise<T>, siFalla: T): Promise<T> {
@@ -62,7 +64,7 @@ export function perfilDe(v: unknown): SlugPerfil | null {
 /** Lee todas las fuentes en paralelo, cada una con su red de seguridad. */
 async function leerFuentes(perfil: SlugPerfil | null, hasta: string | null): Promise<FuentesNucleo> {
   const [aprendido, bitacora, semana] = await Promise.all([
-    conTiempo(leerAprendido(60), { disponible: false, items: [] }),
+    conTiempo(leerAprendido(60, { rubroId: perfil ? RUBRO_IDS[perfil] : null }), { disponible: false, items: [] }),
     conTiempo(leerBitacora(12, perfil, hasta), { disponible: false, entradas: [] }),
     conTiempo(
       (async () => {

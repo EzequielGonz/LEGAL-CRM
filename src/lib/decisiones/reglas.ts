@@ -67,6 +67,8 @@ export interface FilaDecision {
   firma: string | null;
   origen: string;
   decidido_at: string | null;
+  /** Hasta cuándo vale lo decidido (migración 0723). */
+  vigente_hasta?: string | null;
 }
 
 /** Lo que ve la columna: una tarjeta por asunto pendiente. */
@@ -303,7 +305,9 @@ export function armarColumna(detectados: AsuntoDetectado[], filas: FilaDecision[
     vistas.add(k);
     const f = porClave.get(k);
     const base: TarjetaDecision = { perfil: a.perfil, clave: a.clave, tipo: a.tipo, gravedad: a.gravedad, titulo: a.titulo, detalle: a.detalle, donde: a.donde, href: a.href, si: a.si, no: a.no, sigue: false };
-    if (!f || f.estado === "pendiente" || (f.firma ?? "") !== a.firma) {
+    // 25/12: una decisión vencida ya no se usa; el asunto vuelve a preguntarse.
+    const vencida = !!f?.vigente_hasta && !(Date.parse(f.vigente_hasta) > ahora.getTime());
+    if (!f || f.estado === "pendiente" || vencida || (f.firma ?? "") !== a.firma) {
       out.push(base);
       continue;
     }

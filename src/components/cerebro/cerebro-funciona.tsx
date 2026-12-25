@@ -202,7 +202,22 @@ export function BuscadorMapa() {
   const [q, setQ] = useState("");
   const [res, setRes] = useState<ResultadoMapa[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Qué versión del código está indexada y si quedó vieja. */
+  const [version, setVersion] = useState<string | null>(null);
   const id = useId();
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    fetch("/api/cerebro/mapa", { cache: "no-store", signal: ctrl.signal })
+      .then(async (r) => {
+        const j = await r.json().catch(() => ({}));
+        setVersion(r.ok && typeof j?.version?.texto === "string" ? j.version.texto : "No pude leer qué versión del código tiene el mapa.");
+      })
+      .catch((e: Error) => {
+        if (e.name !== "AbortError") setVersion("No pude leer qué versión del código tiene el mapa.");
+      });
+    return () => ctrl.abort();
+  }, []);
 
   useEffect(() => {
     const t = q.trim();
@@ -237,6 +252,7 @@ export function BuscadorMapa() {
         <small id={`${id}-ayuda`} className="cz-muted">
           Las pantallas se abren acá; la memoria, en el visor del Cerebro; el código, en el repositorio.
         </small>
+        {version && <small className="cz-muted">{version}</small>}
       </div>
       <div aria-live="polite">
         {error && <p className="cz-err">{error}</p>}

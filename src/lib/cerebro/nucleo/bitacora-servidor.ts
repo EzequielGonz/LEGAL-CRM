@@ -62,14 +62,16 @@ export function anotarAlTerminar(a: AnotacionCerebro): void {
 }
 
 /**
- * Lo último de la bitácora, del más nuevo al más viejo. Con `perfil`: lo de ese rubro y lo general.
+ * Lo último de la bitácora, del más nuevo al más viejo. Con `perfil`: lo de ese rubro y lo general. Sin perfil, solo
+ * lo general. `todosLosNegocios` es para las pantallas del dueño que muestran cada renglón con su negocio.
  * Con `hasta`: solo lo anotado hasta esa fecha. Sin la tabla devuelve `disponible: false` y el aviso.
  */
-export async function leerBitacora(limite = 10, perfil: SlugPerfil | null = null, hasta: string | null = null): Promise<{ disponible: boolean; entradas: EntradaBitacora[]; aviso?: string }> {
+export async function leerBitacora(limite = 10, perfil: SlugPerfil | null = null, hasta: string | null = null, todosLosNegocios = false): Promise<{ disponible: boolean; entradas: EntradaBitacora[]; aviso?: string }> {
   const n = Math.max(1, Math.min(100, Math.round(limite)));
   try {
     let q = createAdminClient().from("cerebro_bitacora" as any).select(COLUMNAS).order("created_at", { ascending: false }).limit(n);
     if (perfil) q = q.or(`rubro_id.is.null,rubro_id.eq.${RUBRO_IDS[perfil]}`);
+    else if (!todosLosNegocios) q = q.is("rubro_id", null);
     // Con `hasta` (Claude Code): solo lo anotado antes, así el contexto no cambia en toda la sesión.
     if (hasta && Number.isFinite(Date.parse(hasta))) q = q.lte("created_at", new Date(hasta).toISOString());
     const { data, error } = await conTiempo(q);

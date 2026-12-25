@@ -121,7 +121,7 @@ const contar = (tabla: string, consulta: () => PromiseLike<{ count: number | nul
   });
 
 /** La página y la actualización periódica usan la misma proyección. */
-export async function leerEstadoUniverso(ahora = new Date(), oficina = leerOficina(), bitacora = leerBitacora(10)): Promise<Universo> {
+export async function leerEstadoUniverso(ahora = new Date(), oficina = leerOficina(), bitacora = leerBitacora(10, null, null, true)): Promise<Universo> {
   const desde = new Date(ahora.getTime() - 7 * 86_400_000).toISOString();
   const [lectura, anotaciones, grafo, aprendidos, propuestasJarvis, pedidosClaude, tareas, ranking, campanas, plantillas, redes, bot, empresa] = await Promise.all([
     leerUniversoCerebro(ahora),
