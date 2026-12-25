@@ -393,11 +393,11 @@ Antes del **piloto real**, no del ensayo, el dueño elige rubro, capital, límit
 
 ## 4. Lotes
 
-Ningún archivo está en dos lotes. Todos esperan la ola 1 integrada; los que nombran un equipo necesitan esa entrega en particular.
+Ningún archivo está en dos lotes. Esperan la ola 1 integrada, salvo 8-0 y 8A, que van en la primera tanda (`ORDEN.md`); los que nombran un equipo necesitan esa entrega en particular.
 
 | Lote | Objetivo | Depende de | Migración | Tamaño |
 |---|---|---|---|---|
-| 8-0 Reglas | Tipos y reglas puras | Ola 1 (`cerebro-memoria`) | — | Chico |
+| 8-0 Reglas | Tipos y reglas puras | — | — | Chico |
 | 8A Qué funcionó | Lectura, enlace, Contenido y fuente | 8-0 | 0745 | Mediano |
 | 8B Gustos | Memoria creativa, biblioteca y lugar en el núcleo | 8-0; ola 1 (`oficina-empresa`, `cerebro-memoria`) | 0744 | Mediano |
 | 8C Propuestas | Patrones y base del resultado por cargo | 8A y 1A (plano 01); ola 1 (`oficina-empresa`) | — | Mediano |
@@ -410,7 +410,7 @@ Orden: 8-0 y 8D a la vez → 8A y 8B a la vez → 8C → 8E → 8F. 8C espera ad
 ### 8-0 · Reglas
 
 - **Archivos:** `src/lib/cerebro/aprendizaje/tipos.ts` y `reglas.ts`; `tests/unitarias/etapa7-aprendizaje-reglas.test.ts`.
-- **Antes de escribir:** mira qué columnas trajo la 0723 y qué dejó escrito 1A sobre `proponerDecision`. Deja las dos respuestas escritas arriba de `tipos.ts`.
+- **No espera a nadie:** son tipos y reglas puras. Qué columnas trajo la 0723 lo mira 8B antes de escribir la 0744; cómo quedó `proponerDecision`, 8C.
 - **Prueba:** las cinco condiciones de 3.5, cada una fallando sola; 200 envíos de ayer sumados a un lado no cambian el veredicto; 40 pares iguales inventados, con semilla fija, no generan propuesta; con un par ya aprobado se propone el siguiente; el intervalo coincide con valores de referencia de Newcombe; 0, nulo y error dan tres textos distintos; `enlacePublico` rechaza Metricool, `http` y dominios parecidos; `gustosDeTabla` lee el `DUENO.md` real y avisa si cambia la forma.
 
 ### 8A · Qué funcionó
