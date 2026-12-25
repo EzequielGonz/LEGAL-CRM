@@ -23,7 +23,7 @@ on:
       - 'tests/unitarias/etapa3-ingreso-navegador.test.ts'
       - '.github/workflows/verificar-ingreso.yml'
   push:
-    branches: [main]
+    branches: [main, claude/pruebas-controles-2512]
     paths: *ingreso
   workflow_dispatch:
 
