@@ -12,9 +12,13 @@ export class ContenidoError extends Error {
 
 export async function panoramaContenido(rubroId: string) {
   const s = createAdminClient();
+  const ahora = new Date().toISOString();
   const [pol, proximas, publicadas, atencion, pedidos, gsc, borradores] = await Promise.all([
     s.from("content_policies").select("canal, habilitada, calendario_pausado, objetivos, temas, frecuencia_semanal, destino_ref, proveedor, zona_horaria, version, updated_at").eq("rubro_id", rubroId),
-    s.from("content_pieces").select("id, canal, formato, titulo, texto, estado, programada_para, zona_horaria").eq("rubro_id", rubroId).in("estado", ["programada", "lista", "publicando"]).order("programada_para", { ascending: true, nullsFirst: false }).limit(50),
+    s.from("content_pieces").select("id, canal, formato, titulo, texto, estado, programada_para, zona_horaria, proveedor_id").eq("rubro_id", rubroId).in("estado", ["programada", "lista", "publicando"])
+      // 25/12: las que Metricool ya tenía que publicar no son «próximas» (y tapaban a las nuevas).
+      .or(`estado.neq.programada,proveedor_id.is.null,programada_para.gt.${ahora}`)
+      .order("programada_para", { ascending: true, nullsFirst: false }).limit(50),
     s.from("content_pieces").select("id, canal, formato, titulo, texto, publicada_at, url_publicada, proveedor_id, content_results(medido_at, alcance, interacciones, clics, consultas)").eq("rubro_id", rubroId).eq("estado", "publicada").order("publicada_at", { ascending: false }).limit(50),
     s.from("content_pieces").select("id, canal, formato, titulo, texto, estado, motivo, updated_at").eq("rubro_id", rubroId).in("estado", ["retenida", "error", "incierta"]).order("updated_at", { ascending: false }).limit(50),
     s.from("content_requests").select("id, tipo, pedido, estado, resolucion, created_at").eq("rubro_id", rubroId).order("created_at", { ascending: false }).limit(20),

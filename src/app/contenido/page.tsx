@@ -3,10 +3,11 @@ import { notFound } from "next/navigation";
 import { requirePageSession } from "@/lib/acceso/pagina";
 import { createClient } from "@/lib/supabase/server";
 import { rubroIdDe, volverSeguro } from "@/lib/indicadores";
+import { enMetricoolAFuturo } from "@/lib/redes/pausa";
 import { panoramaContenido } from "@/lib/contenido/panel";
 import { CalendarioControl, PedidoContenido } from "@/components/contenido/contenido-acciones";
 import { AuditoriaLanding, BriefMarca, GeneradorPiezas } from "@/components/contenido/contenido-etapa3";
-import { CreadorGuiado } from "@/components/contenido/creador-guiado";
+import { CreadorGuiado, RetomarBorrador } from "@/components/contenido/creador-guiado";
 import { MarcoPerfil } from "@/components/perfiles/marco-perfil";
 import { EnlaceVolver } from "@/components/ui/enlaces-navegacion";
 import { EnlaceAvanzado } from "@/components/nivel/nivel";
@@ -37,7 +38,7 @@ const cifra = (v: number | null | undefined) => (v === null || v === undefined ?
  *    restricciones, identidad visual), la generación por lotes, la
  *    auditoría de la landing y las políticas por canal.
  * Las dos vistas usan los mismos datos y la misma API. Nada se publica sin
- * política habilitada, cuenta conectada y ejecutor encendido.
+ * política habilitada y Metricool conectado.
  */
 export default async function ContenidoPage(props: { searchParams: Promise<{ perfil?: string; volver?: string }> }) {
   const searchParams = await props.searchParams;
@@ -49,9 +50,10 @@ export default async function ContenidoPage(props: { searchParams: Promise<{ per
   const slug: SlugPerfil = perfil;
   const rubroId = rubroIdLeido as string;
   const volver = volverSeguro(searchParams.volver);
-  const [{ data: rubro }, p] = await Promise.all([
+  const [{ data: rubro }, p, enMetricool] = await Promise.all([
     createClient().from("rubros").select("name").eq("id", rubroId).maybeSingle(),
     panoramaContenido(rubroId),
+    enMetricoolAFuturo(rubroId),
   ]);
   const todasPausadas = p.politicas.length === 0 || p.politicas.every((x: any) => x.calendario_pausado);
   const algunaHabilitada = p.politicas.some((x: any) => x.habilitada);
@@ -127,11 +129,18 @@ export default async function ContenidoPage(props: { searchParams: Promise<{ per
           ) : (
             <ul className="divide-y divide-slate-100">
               {p.borradores.map((x: any) => (
-                <li key={x.id} className="flex flex-col gap-0.5 py-2 text-sm sm:flex-row sm:justify-between sm:gap-3">
-                  <span className="min-w-0 text-slate-800 [overflow-wrap:anywhere]">
-                    {CANAL_LABEL[x.canal] ?? x.canal} · {x.titulo ?? x.texto.slice(0, 80)}
-                  </span>
-                  <span className="shrink-0 text-xs text-slate-600">Guardado {fecha(x.updated_at)}</span>
+                <li key={x.id} className="flex flex-col gap-2 py-2 text-sm sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+                  <div className="min-w-0 text-slate-800 [overflow-wrap:anywhere]">
+                    <p>
+                      {CANAL_LABEL[x.canal] ?? x.canal} · {x.titulo ?? x.texto.slice(0, 80)}
+                    </p>
+                    <p className="text-xs text-slate-600">Guardado {fecha(x.updated_at)}</p>
+                    <details className="mt-1 text-xs text-slate-700">
+                      <summary className="cursor-pointer">Ver texto</summary>
+                      <p className="mt-1 whitespace-pre-line">{x.texto}</p>
+                    </details>
+                  </div>
+                  <RetomarBorrador borrador={{ id: x.id, canal: x.canal, formato: x.formato, titulo: x.titulo, texto: x.texto }} />
                 </li>
               ))}
             </ul>
@@ -152,14 +161,14 @@ export default async function ContenidoPage(props: { searchParams: Promise<{ per
                     {CANAL_LABEL[x.canal] ?? x.canal} · {x.formato} · {x.titulo ?? x.texto.slice(0, 80)}
                   </span>
                   <span className="shrink-0 text-xs text-slate-600">
-                    {ESTADO_LABEL[x.estado] ?? x.estado} · {fecha(x.programada_para, x.zona_horaria)}
+                    {x.estado === "programada" && !x.proveedor_id ? "Sin mandar a Metricool" : (ESTADO_LABEL[x.estado] ?? x.estado)} · {fecha(x.programada_para, x.zona_horaria)}
                   </span>
                 </li>
               ))}
             </ul>
           )}
           <div className="mt-3 border-t border-slate-100 pt-3">
-            <CalendarioControl perfil={perfil} pausado={todasPausadas} />
+            <CalendarioControl perfil={perfil} pausado={todasPausadas} enMetricool={enMetricool} />
           </div>
         </section>
 
@@ -234,7 +243,7 @@ export default async function ContenidoPage(props: { searchParams: Promise<{ per
 
           <section aria-labelledby="c-gen" className="rounded-xl border border-slate-200 bg-white p-4">
             <h3 id="c-gen" className="mb-2 text-base font-semibold text-slate-900">Generar varias piezas</h3>
-            <p className="mb-2 text-xs text-slate-600">Texto e imagen a partir del brief. Entran a la cola como listas, programadas o retenidas con motivo; se publican solo con la política del canal habilitada, la cuenta conectada y el ejecutor encendido.</p>
+            <p className="mb-2 text-xs text-slate-600">Texto e imagen a partir del brief. Con la publicación del canal habilitada y Metricool conectado, se programan allá y salen en su fecha; si no, quedan guardadas con el motivo.</p>
             <GeneradorPiezas perfil={perfil} />
           </section>
 
