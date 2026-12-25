@@ -5,6 +5,10 @@ actualizado: 2026-12-25
 
 # Ahora: cada frente
 
+**25/12 08:15 AR — la dirección pasa a una sesión nueva. Leer `cerebro/traspaso-sesion-2026-12-25-b.md` (manda sobre lo de abajo). Nada publicado.**
+- La sesión anterior queda de taller hasta que entreguen sus 8 equipos de código. La de diseño hace los planos de bandeja, derivación e inicio.
+- Primero: integrar el arreglo de Jarvis de Codex, probar su caso de seguimiento y arreglar los errores confirmados.
+
 **25/12 08:05 AR — Claude dirige, cuatro frentes a la vez (orden 41). Nada publicado.**
 
 | Frente | Equipos | Corrida |
