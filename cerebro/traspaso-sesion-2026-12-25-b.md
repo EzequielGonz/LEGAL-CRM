@@ -90,3 +90,28 @@ Los equipos llevan constructor, revisor independiente y corrector. Al cortar est
 ## Límites firmes
 
 Nada pago; Codex no se lanza (gasta créditos hasta el 26/12 23:38 AR); main, Vercel, la base real y Metricool solo con OK del dueño; migraciones como archivo, sin aplicar, y la 0666 no se aplica; bots sin tocar; campañas, envíos e interruptor del motor solo él, y el motor queda prendido sin volver a preguntarle; nada se borra; nada del disco C sin su OK; no cerrar Codex ni entrar a cuentas personales; rubros separados; sin «Agencia Kocos» ni «ORVIAN»; no tocar bio ni botón de las redes; repositorio público: ni claves, ni PIN, ni datos de prospectos, ni conversaciones privadas, ni el detalle de una falla.
+
+## Checkpoint del 25/12, 18:20 (taller)
+
+El cupo se cortó de nuevo a las 13:15 y volvió a las 17:20. La máquina se reinició, pero no se perdió nada.
+
+| Entrega del taller | En la rama | Controles |
+|---|---|---|
+| Laboratorio, recepción, ingreso, motor (primera parte), freno de la preview | Sí, del mediodía | Ver la sección de las 12:30 |
+| Oficina | `293c976` | 3.106 unitarias, 171 de integración |
+| Memoria del Cerebro | `847292b` | 3.136 unitarias, 178 de integración |
+| Jarvis | `86e1b3b` | 3.199 unitarias, 184 de integración |
+| Vista previa de campañas y bases incompletas | `48e1c7a` | 3.649 unitarias, 220 de integración |
+| Cierre del motor (0720 reescrita, tope del día, revisión de Dirección) | Construido y corregido; se está juntando con la vista previa | 200 de 200 de integración en su copia |
+| Siete fallas de pantalla vistas en el navegador | En arreglo | — |
+
+Nada se publicó y ninguna migración (0720 a 0723) está aplicada.
+
+**Si se corta otra vez**, en la máquina del taller y con `S` = carpeta temporal de la sesión:
+
+- Motor junto con la vista previa: copia `$S/wt-fin`, sin guardar. El motor solo, ya cerrado, está en `$S/motor-final.patch` y en `$S/wt-mot`.
+- Pantallas: copia `$S/wt-pan`, corrida `wf_69a14ef4-b8a`.
+- Después: pasar cada una a `$S/wt-int`, correr tipos, estilo, unitarias e integración (`$S/integracion-partes.sh`), subir y avisar a Dirección.
+- Si la máquina ya no está: el pedido del motor está en los mensajes de Dirección del 25/12 (nueve puntos de la revisión) y en el plan de Codex, etapa 1B.
+
+**Falta al final:** correr `npm run mapa:codigo` para sellar el mapa del código, volver a mirar las pantallas en el navegador y la revisión cruzada de todos los lotes juntos.

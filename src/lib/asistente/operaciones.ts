@@ -7,6 +7,8 @@
 import { NOMBRES_CHATS } from "@/lib/asistente/chats-declaraciones";
 import { ejecutarChats } from "@/lib/asistente/chats";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { NO_SE_LEYO_LA_BASE } from "@/lib/bases/no-se-leyo";
+import { basesUtilizables, COLUMNAS_PARA_CAMPANA } from "@/lib/bases/utilizable";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { campaignReadiness } from "@/lib/profiles";
@@ -64,14 +66,19 @@ function areasDe(slug: string): string[] {
   return AREAS_DE_PERFIL[slug] ?? [slug];
 }
 
+/** Una lectura caída no es «no hay bases»: se dice que no se pudo leer. */
 async function basesDelPerfil(slug: string) {
-  const { data } = await createAdminClient()
+  const { data, error } = await createAdminClient()
     .from("imported_bases")
-    .select("id, area, name, total_rows, created_rows, created_at")
+    .select(COLUMNAS_PARA_CAMPANA)
     .in("area", areasDe(slug))
     .is("archived_at", null)
     .order("created_at", { ascending: false })
     .limit(40);
+  if (error) {
+    console.error("[asistente] no se pudieron leer las bases:", error.message);
+    throw new Error(NO_SE_LEYO_LA_BASE);
+  }
   return (data ?? []) as any[];
 }
 
@@ -114,7 +121,7 @@ export async function ejecutarOperacion(nombre: string, args: Record<string, unk
   const s = createAdminClient();
   switch (nombre) {
     case "opciones_campana": {
-      const [bases, lineas] = await Promise.all([basesDelPerfil(ctx.slug), lineasDelPerfil(ctx.rubroId)]);
+      const [bases, lineas] = await Promise.all([basesDelPerfil(ctx.slug).then((todas) => basesUtilizables(s, todas)), lineasDelPerfil(ctx.rubroId)]);
       const estados = await consultarEstadosLineas(lineas.map((l) => l.credential_key), { memoria: true });
       const conPlantillas = await Promise.all(
         lineas.map(async (l) => ({
@@ -156,7 +163,8 @@ export async function ejecutarOperacion(nombre: string, args: Record<string, unk
       if (nombreCampana.length < 3) return { error: "Falta el nombre de la campaña." };
       const bases = await basesDelPerfil(ctx.slug);
       const b = elegirPorNombre(bases, args.base, (x) => x.name);
-      if (!b.uno) return { error: b.varios ? "Hay varias bases que coinciden." : "No encontré esa base.", opciones: (b.varios ?? bases).map((x) => x.name).slice(0, 10) };
+      // Las opciones que se ofrecen son solo las usables; si nombran una que no lo es, se rechaza con el motivo.
+      if (!b.uno) return { error: b.varios ? "Hay varias bases que coinciden." : "No encontré esa base.", opciones: (await basesUtilizables(s, b.varios ?? bases)).map((x) => x.name).slice(0, 10) };
       const lineas = await lineasDelPerfil(ctx.rubroId);
       const l = elegirPorNombre(lineas, args.linea, (x) => x.label);
       if (!l.uno) return { error: l.varios ? "Hay varias líneas que coinciden." : "No encontré esa línea habilitada para campañas.", opciones: (l.varios ?? lineas).map((x) => x.label) };

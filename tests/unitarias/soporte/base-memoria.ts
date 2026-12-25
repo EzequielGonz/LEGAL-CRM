@@ -493,7 +493,7 @@ export const REGLAS_CHAT: Pick<OpcionesMemoria, "esquema" | "unicos" | "parciale
       },
     },
     campaign_contacts: {
-      columnas: columnas("id campaign_id contact_id status sent_at responded_at error message_id priority queued_at claim_token claimed_at send_started_at attempts send_uncertain review_reason"),
+      columnas: columnas("id campaign_id contact_id status sent_at responded_at error message_id priority queued_at claim_token claimed_at send_started_at attempts send_uncertain review_reason diferido_hasta"),
       enumerados: { status: ["pendiente", "enviando", "enviado", "entregado", "leido", "respondio", "fallo", "opt_out", "revisar"] },
     },
     conversations: {

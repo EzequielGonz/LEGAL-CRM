@@ -70,6 +70,7 @@ export const RUTAS_CONOCIDAS: string[] = [
   "campaigns/[id]/launch",
   "campaigns/[id]/pause",
   "campaigns/[id]/preparacion",
+  "campaigns/[id]/previa",
   "campaigns/[id]/reintentar-limitados",
   "campaigns/[id]/status",
   "campaigns/import",
@@ -146,6 +147,8 @@ export const RUTAS_CONOCIDAS: string[] = [
   "oficina/empresa",
   "oficina/empresa/interruptores",
   "oficina/empresa/deshacer",
+  // Pantalla de los dueños, con los cuatro negocios juntos: cada cambio nombra su rubro y pide el código.
+  "oficina/empresa/interruptores",
   "oficina/empresa/latido",
   "oficina/empresa/resultados",
   "oficina/gemini-tanda",

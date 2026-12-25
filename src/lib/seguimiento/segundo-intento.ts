@@ -17,6 +17,7 @@
  * línea los aplica quien envía: esto solo dice si corresponde y desde cuándo.
  */
 
+import { PREFIJO_DIFERIDO } from "@/lib/campanas/reserva-telefono";
 import type { SendFailure } from "@/lib/envios/errores";
 import { leerSinVerificar } from "@/lib/envios/sin-verificar";
 
@@ -72,7 +73,9 @@ export function esReintentoDeEnvio(previo: { status: string; error: string | nul
   if (previo?.status !== "pendiente") return false;
   // 25/12: «sin verificar» tampoco llamó a Wasender; vale lo que decía la nota de antes.
   const { veces, antes } = leerSinVerificar(previo.error);
-  return veces > 0 && antes === null ? false : antes !== MOTIVO_PAUSA_SIN_ENVIO;
+  // 25/12: diferido por la reserva del teléfono o el tope tampoco.
+  if (veces > 0 && antes === null) return false;
+  return antes !== MOTIVO_PAUSA_SIN_ENVIO && !antes?.startsWith(PREFIJO_DIFERIDO);
 }
 
 /**

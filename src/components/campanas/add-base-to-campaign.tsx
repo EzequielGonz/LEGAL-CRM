@@ -13,6 +13,9 @@ interface PlanSummary {
   contactados_incluidos: number;
   ya_en_campana: number;
   filas_sin_contacto: number;
+  /** 25/12: solo cantidades. null = no se pudo calcular; sin el dato, el servidor todavía no lo manda. */
+  frenados_por_tope?: number | null;
+  en_otra_campana?: number | null;
 }
 
 interface CampaignInfo {
@@ -143,6 +146,12 @@ export function AddBaseToCampaign({
             {includePrev ? "(incluidos por decisión explícita)" : "(no entran)"}
           </li>
           <li>{plan.ya_en_campana} ya estaban en esta campaña</li>
+          {plan.frenados_por_tope !== undefined && (
+            <li>{plan.frenados_por_tope === null ? "No se pudo calcular a cuántos frenaría el tope" : `De los que entran, ${plan.frenados_por_tope} no recibirían el mensaje por el tope de contactos sin respuesta`}</li>
+          )}
+          {plan.en_otra_campana !== undefined && (
+            <li>{plan.en_otra_campana === null ? "No se pudo calcular cuántos esperan en otra campaña" : `De los que entran, ${plan.en_otra_campana} también esperan en otra campaña`}</li>
+          )}
           {plan.filas_sin_contacto > 0 && <li>{plan.filas_sin_contacto} filas sin teléfono utilizable</li>}
         </ul>
       )}

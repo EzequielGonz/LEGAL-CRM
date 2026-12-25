@@ -5,8 +5,9 @@
  *
  * Las funciones `rpc` imitan a las de supabase/migrations/ (0116: reserva, marca y cierre del envío,
  * compuerta de la IA; 0103: detención vigente por contacto o por teléfono) y a la 0720, todavía en
- * docs/ejecucion-plan-2512/migraciones/ (reserva del teléfono entre campañas). Todo inventado: teléfonos,
- * nombres, plantillas y claves. Ningún pedido sale a la red.
+ * docs/ejecucion-plan-2512/migraciones/ (reserva del teléfono y tope de la línea con `envio_reservar`, espera de
+ * quien choca y sus cambios a la cola y al cierre). Todo inventado: teléfonos, nombres, plantillas y claves.
+ * Ningún pedido sale a la red.
  *
  * Al terminar CADA prueba se exige que no haya habido pedidos que el proveedor falso no conozca ni
  * funciones o filtros de la base sin simular: así un envío por otra ruta no pasa inadvertido.
@@ -110,43 +111,102 @@ function reservar(t: Tablas, fila: Fila | undefined, token: string) {
 
 const conReserva = (t: Tablas, a: any) => (t.campaign_contacts ?? []).find((x) => x.id === a.p_campaign_contact && x.claim_token === a.p_token && x.status === "enviando");
 
-/** `campaign_reserve_phone` de la 0720: un teléfono, una sola campaña a la vez. */
-function reservarTelefono(a: any, t: Tablas) {
-  const fila = conReserva(t, a);
-  if (!fila || fila.send_started_at) return { resultado: "reserva_perdida" };
+const SALIERON = ["enviado", "entregado", "leido", "respondio", "opt_out"];
+
+/**
+ * `envio_reservar` de la 0720. Acá solo corren campañas: si la reserva ajena fuera de otro origen, la función falla
+ * en vez de inventar su estado.
+ */
+function reservarEnvio(a: any, t: Tablas) {
+  const ahora = Date.now();
+  const ms = (v: unknown) => new Date(String(v)).getTime();
+  const segundos = a.p_segundos ?? 600;
+  const vence = Math.max(segundos, 0) * 1000;
+  const reservas = (t.envio_reservas ??= []);
+  const vigente = (x: Fila) => reservas.some((r) => r.origen === "campana" && r.referencia === x.id && ms(r.reservado_at) >= ms(x.claimed_at) && ms(r.reservado_at) > ahora - vence);
+
+  if (a.p_linea != null && a.p_limite != null && a.p_desde != null) {
+    const deLaLinea = new Set((t.campaigns ?? []).filter((k) => (a.p_proveedor === "wasender" ? k.wasender_line_id : k.line_id) === a.p_linea).map((k) => k.id));
+    const hoy = (t.campaign_contacts ?? []).filter(
+      (x) => deLaLinea.has(x.campaign_id) && ((SALIERON.includes(x.status) && !!x.sent_at && ms(x.sent_at) >= ms(a.p_desde)) || (x.status === "enviando" && x.id !== a.p_referencia && vigente(x)))
+    ).length;
+    if (a.p_proveedor === "wasender" && (t.wasender_segundos_intentos ?? []).length) throw new Error("tope de línea con segundos intentos: sin simular");
+    if (hoy >= a.p_limite) return { resultado: "tope_linea" };
+  }
+
   const contactos = new Map((t.contacts ?? []).map((c) => [c.id, c]));
-  const yo = contactos.get(fila.contact_id)!;
-  const tel = normalizePhoneAR(yo.phone).phone ?? (String(yo.phone ?? "").replace(/\D/g, "") || null);
+  const yo = contactos.get(a.p_contacto);
+  const tel = normalizePhoneAR(yo?.phone).phone ?? (String(yo?.phone ?? "").replace(/\D/g, "") || null);
   if (!tel) return { resultado: "ok" };
-  const desde = new Date(Date.now() - Math.max(a.p_segundos ?? 600, 0) * 1000).toISOString();
-  const hace10 = new Date(Date.now() - 600_000).toISOString();
-  const otras = (t.campaign_contacts ?? []).filter((x) => x.telefono_reservado === tel && x.id !== fila.id);
-  for (const x of otras) {
-    if (x.status === "enviando" && x.send_started_at && x.telefono_reservado_at >= x.claimed_at && x.telefono_reservado_at <= (desde < hace10 ? desde : hace10)) {
-      Object.assign(x, { status: "revisar", claim_token: null, send_uncertain: true, review_reason: "La ejecución se cortó después de empezar el envío." });
+  const h = reservas.find((r) => r.telefono === tel);
+
+  if (h && (h.origen !== a.p_origen || h.referencia !== a.p_referencia)) {
+    if (h.origen !== "campana") throw new Error(`reserva de ${h.origen}: sin simular`);
+    const cc = (t.campaign_contacts ?? []).find((x) => x.id === h.referencia);
+    const vencida = ms(h.reservado_at) <= ahora - vence;
+    let estado: "en_curso" | "salio" | "incierto" | null = null;
+    if (cc?.status === "enviando" && ms(h.reservado_at) >= ms(cc.claimed_at)) estado = "en_curso";
+    else if (cc && SALIERON.includes(cc.status) && (cc.status !== "opt_out" || !!cc.sent_at)) estado = "salio";
+    else if (cc?.status === "revisar" && cc.send_uncertain) estado = "incierto";
+    if (estado === "en_curso" && vencida) {
+      if (!cc!.send_started_at) estado = null;
+      else if (ms(h.reservado_at) <= ahora - 600_000) {
+        estado = "incierto";
+        Object.assign(cc!, { status: "revisar", claim_token: null, send_uncertain: true, review_reason: "La ejecución se cortó después de empezar el envío." });
+      }
+    }
+    if (estado === "salio" && vencida) estado = null;
+    if (estado) {
+      const espera = estado === "incierto" ? Math.max(segundos, 60) : Math.max(Math.ceil((ms(h.reservado_at) + vence - ahora) / 1000), 60);
+      const mia = (t.campaign_contacts ?? []).find((x) => x.id === a.p_referencia);
+      if (a.p_origen === "campana" && mia) mia.diferido_hasta = new Date(ahora + espera * 1000).toISOString();
+      return {
+        resultado: "conflicto",
+        origen: h.origen,
+        misma_campana: cc!.campaign_id === mia?.campaign_id,
+        campana: contactos.get(cc!.contact_id)?.rubro_id === yo?.rubro_id ? (t.campaigns ?? []).find((k) => k.id === cc!.campaign_id)?.name ?? null : null,
+        incierto: estado === "incierto",
+        espera_segundos: espera,
+      };
     }
   }
-  const incierto = (x: Fila) => x.status === "revisar" || (x.status === "enviando" && x.telefono_reservado_at <= desde);
-  const ocupa = otras
-    .filter(
-      (x) =>
-        (x.status === "enviando" && x.telefono_reservado_at >= x.claimed_at && (!!x.send_started_at || x.telefono_reservado_at > desde)) ||
-        (x.telefono_reservado_at > desde && (["enviado", "entregado", "leido", "respondio"].includes(x.status) || (x.status === "opt_out" && !!x.sent_at))) ||
-        (x.status === "revisar" && !!x.send_uncertain)
-    )
-    .sort((x, y) => Number(incierto(y)) - Number(incierto(x)) || String(y.telefono_reservado_at).localeCompare(String(x.telefono_reservado_at)))[0];
-  if (ocupa) {
-    Object.assign(fila, { telefono_reservado: null, telefono_reservado_at: null });
-    const campana = (t.campaigns ?? []).find((c) => c.id === ocupa.campaign_id);
-    return {
-      resultado: "conflicto",
-      misma_campana: ocupa.campaign_id === fila.campaign_id,
-      campana: contactos.get(ocupa.contact_id)?.rubro_id === yo.rubro_id ? campana?.name ?? null : null,
-      incierto: incierto(ocupa),
-    };
-  }
-  Object.assign(fila, { telefono_reservado: tel, telefono_reservado_at: ahoraIso() });
+
+  const reserva = { telefono: tel, origen: a.p_origen, referencia: a.p_referencia, reservado_at: ahoraIso() };
+  if (h) Object.assign(h, reserva);
+  else reservas.push(reserva);
   return { resultado: "ok" };
+}
+
+/** La cola de 0116; con la 0720 saltea a quien está diferido y, cumplida la espera, va detrás del resto. */
+function tomarSiguiente(a: any, t: Tablas, con0720: boolean) {
+  const espera = (x: Fila) => (con0720 ? String(x.diferido_hasta ?? "") : "");
+  const cola = (t.campaign_contacts ?? [])
+    .filter((x) => x.campaign_id === a.p_campaign && x.status === "pendiente" && (!espera(x) || espera(x) <= ahoraIso()))
+    .sort((x, y) => Number(!!espera(x)) - Number(!!espera(y)) || espera(x).localeCompare(espera(y)) || x.priority - y.priority || String(x.queued_at).localeCompare(String(y.queued_at)));
+  return reservar(t, cola[0], a.p_token);
+}
+
+/** El cierre de 0116; con la 0720 tampoco suma un intento lo que queda «a revisar» sin haber empezado el envío. */
+function cerrarEnvio(a: any, t: Tablas, con0720: boolean) {
+  if (!["enviado", "fallo", "opt_out", "pendiente", "revisar"].includes(a.p_status)) throw new Error(`Resultado de envío no válido: ${a.p_status}`);
+  const x = conReserva(t, a);
+  if (!x) return false;
+  const vuelve = a.p_status === "pendiente";
+  const salio = a.p_status === "enviado";
+  const sinIntento = !x.send_started_at && (vuelve || (con0720 && a.p_status === "revisar"));
+  Object.assign(x, {
+    status: a.p_status,
+    claim_token: null,
+    attempts: sinIntento ? Math.max((x.attempts ?? 0) - 1, 0) : x.attempts,
+    claimed_at: vuelve ? null : x.claimed_at,
+    send_started_at: vuelve ? null : x.send_started_at,
+    sent_at: salio ? ahoraIso() : x.sent_at,
+    message_id: salio ? a.p_message_id : x.message_id,
+    error: salio ? null : a.p_error ?? x.error,
+    review_reason: a.p_status === "revisar" ? a.p_error : null,
+    send_uncertain: a.p_status === "revisar" ? !!a.p_uncertain : false,
+  });
+  return true;
 }
 
 const FUNCIONES: Record<string, (a: any, t: Tablas) => unknown> = {
@@ -171,12 +231,7 @@ const FUNCIONES: Record<string, (a: any, t: Tablas) => unknown> = {
     }
     return {};
   },
-  campaign_claim_next: (a, t) => {
-    const cola = (t.campaign_contacts ?? [])
-      .filter((x) => x.campaign_id === a.p_campaign && x.status === "pendiente")
-      .sort((x, y) => x.priority - y.priority || String(x.queued_at).localeCompare(String(y.queued_at)));
-    return reservar(t, cola[0], a.p_token);
-  },
+  campaign_claim_next: (a, t) => tomarSiguiente(a, t, false),
   campaign_claim_recipient: (a, t) => reservar(t, (t.campaign_contacts ?? []).find((x) => x.id === a.p_campaign_contact), a.p_token),
   campaign_mark_sending: (a, t) => {
     const x = conReserva(t, a);
@@ -184,26 +239,7 @@ const FUNCIONES: Record<string, (a: any, t: Tablas) => unknown> = {
     x.send_started_at = ahoraIso();
     return true;
   },
-  campaign_finish_send: (a, t) => {
-    if (!["enviado", "fallo", "opt_out", "pendiente", "revisar"].includes(a.p_status)) throw new Error(`Resultado de envío no válido: ${a.p_status}`);
-    const x = conReserva(t, a);
-    if (!x) return false;
-    const vuelve = a.p_status === "pendiente";
-    const salio = a.p_status === "enviado";
-    Object.assign(x, {
-      status: a.p_status,
-      claim_token: null,
-      attempts: vuelve && !x.send_started_at ? Math.max((x.attempts ?? 0) - 1, 0) : x.attempts,
-      claimed_at: vuelve ? null : x.claimed_at,
-      send_started_at: vuelve ? null : x.send_started_at,
-      sent_at: salio ? ahoraIso() : x.sent_at,
-      message_id: salio ? a.p_message_id : x.message_id,
-      error: salio ? null : a.p_error ?? x.error,
-      review_reason: a.p_status === "revisar" ? a.p_error : null,
-      send_uncertain: a.p_status === "revisar" ? !!a.p_uncertain : false,
-    });
-    return true;
-  },
+  campaign_finish_send: (a, t) => cerrarEnvio(a, t, false),
   contact_detention: (a, t) => {
     const c = (t.contacts ?? []).find((x) => x.id === a.p_contact_id);
     if (!c) return [];
@@ -250,6 +286,7 @@ function datos(proveedor: Proveedor, claveCifrada: string, claveDeOtra: string):
   const a = analyzeTemplate(meta as any);
   const personas = [ANA, BETO];
   return {
+    envio_reservas: [],
     system_settings: [{ key: "automation_pause", value: { ai_replies_paused: false, outbound_automations_paused: false } }],
     rubros: [{ id: RUBRO, slug: AREA, brand_name: MARCA, agent_presentation_name: ASESOR, inbound_24h_enabled: false }],
     ai_agents: [{ id: "agente-control", area: AREA, active: true }],
@@ -339,6 +376,7 @@ function datos(proveedor: Proveedor, claveCifrada: string, claveDeOtra: string):
       claimed_at: null,
       send_started_at: null,
       sent_at: null,
+      diferido_hasta: null,
       responded_at: null,
       message_id: null,
       error: null,
@@ -424,11 +462,13 @@ export function montar(t: TestContext, opciones: Opciones = {}) {
     ...(opciones.sinReserva
       ? {}
       : {
-          campaign_reserve_phone: (a: any, tablas: Tablas) => {
-            const r = reservarTelefono(a, tablas);
+          envio_reservar: (a: any, tablas: Tablas) => {
+            const r = reservarEnvio(a, tablas);
             opciones.enElPaso?.();
             return r;
           },
+          campaign_claim_next: (a: any, tablas: Tablas) => tomarSiguiente(a, tablas, true),
+          campaign_finish_send: (a: any, tablas: Tablas) => cerrarEnvio(a, tablas, true),
         }),
   };
   for (const [nombre, funcion] of Object.entries(funciones)) {
@@ -453,7 +493,7 @@ export function montar(t: TestContext, opciones: Opciones = {}) {
   });
   t.after(() => {
     assert.deepEqual(inesperados, [], "hubo pedidos que ningún proveedor falso conoce");
-    assert.deepEqual([...new Set(base.sinSimular)], opciones.sinReserva ? ["rpc/campaign_reserve_phone"] : [], "hubo pedidos a la base sin simular");
+    assert.deepEqual([...new Set(base.sinSimular)], opciones.sinReserva ? ["rpc/envio_reservar"] : [], "hubo pedidos a la base sin simular");
   });
 
   const campana = () => base.filas("campaigns")[0];

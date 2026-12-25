@@ -3,7 +3,7 @@
  * rechazó Meta como lo que frenó el propio panel (tope por persona, falta de datos), y con «opt_out» cualquier
  * detención, no solo las bajas. Acá se separan para mostrarlos, a partir del texto guardado. Pura: solo rótulos.
  */
-import { PREFIJO_CONFLICTO } from "@/lib/campanas/reserva-telefono";
+import { PREFIJO_DIFERIDO } from "@/lib/campanas/reserva-telefono";
 import { explicarError, leerErrorGuardado, lineaError } from "@/lib/envios/explicacion";
 import { PREFIJO_SIN_VERIFICAR } from "@/lib/envios/sin-verificar";
 
@@ -82,9 +82,9 @@ export function leerDestinatario(f: FilaDestinatario): LecturaDestinatario {
       ? { ...base, titulo: `${lineaError(error)}.`, detalle: explicarError(error).porque, falla: true }
       : { ...base, detalle: error.slice(0, 300), falla: true };
   }
-  // 25/12: el teléfono lo tomó otra campaña. El motivo completo lo muestra la fila «a revisar».
-  if (status === "revisar" && error.startsWith(PREFIJO_CONFLICTO)) return { ...base, rotulo: "En conflicto" };
   if (status === "pendiente") {
+    // 25/12: el teléfono lo tomó otro envío: sigue en la cola.
+    if (error.startsWith(PREFIJO_DIFERIDO)) return { ...base, rotulo: "Diferido", detalle: error.slice(0, 300) };
     if (error.startsWith(PREFIJO_SIN_VERIFICAR)) return { ...base, detalle: error.slice(0, 300) };
     return errorConNumeroDeMeta(error)
       ? { ...base, titulo: `${lineaError(error)}.`, detalle: explicarError(error).queHacer }

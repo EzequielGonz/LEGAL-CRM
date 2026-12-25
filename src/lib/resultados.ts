@@ -132,6 +132,11 @@ function filasRpc<T>({ data, error }: { data: unknown; error: unknown }): T[] {
   return data as T[];
 }
 
+/** ¿Los orígenes salieron de una parte de las personas? Se compara con el total: la base corta antes que el tope pedido (25/12). Pura. */
+export function sonParciales(total: number | null | undefined, leidos: number, tope: number): boolean {
+  return typeof total === "number" ? total > leidos : leidos >= Math.min(tope, 1000);
+}
+
 type PersonaContactada = { contact_id: string; campana: string; estado: string; sent_at: string | null; nombre: string | null; telefono: string | null };
 type UltimaRespuesta = { conversation_id: string; created_at: string; body: string | null };
 
@@ -208,7 +213,7 @@ export async function leerResultados(d: { rubroId: string; areas: string[]; ver:
         detalle,
       };
     });
-    return { filas, total: count ?? filas.length, origenes: agruparOrigenes(todos.map(origenDe)), origenesParciales: todos.length >= TOPE_ORIGENES };
+    return { filas, total: count ?? filas.length, origenes: agruparOrigenes(todos.map(origenDe)), origenesParciales: sonParciales(count, todos.length, TOPE_ORIGENES) };
   }
 
   if (d.ver === "conversaron" || d.ver === "oportunidades" || d.ver === "ventas") {
@@ -258,7 +263,7 @@ export async function leerResultados(d: { rubroId: string; areas: string[]; ver:
         detalle,
       };
     });
-    return { filas, total: count ?? filas.length, origenes: agruparOrigenes(todos.map((x) => origenDe(oppDe(x)))), origenesParciales: todos.length >= 600 };
+    return { filas, total: count ?? filas.length, origenes: agruparOrigenes(todos.map((x) => origenDe(oppDe(x)))), origenesParciales: sonParciales(count, todos.length, 600) };
   }
 
   if (d.ver === "contactados") {
@@ -267,7 +272,7 @@ export async function leerResultados(d: { rubroId: string; areas: string[]; ver:
       s.rpc("resultados_contactados", args, { count: "exact" })
         .order("sent_at", { ascending: false, nullsFirst: false }).order("contact_id").range(de, a),
       // 24/12: se piden también las columnas del orden; sin ellas PostgREST 13 rechaza la consulta (42703).
-      s.rpc("resultados_envios", args).select("campana, sent_at, id")
+      s.rpc("resultados_envios", args, { count: "exact" }).select("campana, sent_at, id")
         .order("sent_at", { ascending: false, nullsFirst: false }).order("id").limit(TOPE_CONTACTADOS),
     ]);
     const ESTADO: Record<string, string> = { enviado: "Enviado", entregado: "Entregado", leido: "Leído", respondio: "Respondió" };
@@ -287,7 +292,7 @@ export async function leerResultados(d: { rubroId: string; areas: string[]; ver:
       estado: ESTADO[x.estado] ?? x.estado,
       detalle: null,
     }));
-    return { filas, total: envios.count ?? filas.length, origenes: agruparOrigenes(todos.map((x) => origenEnPalabras({ campana: x.campana }))), origenesParciales: todos.length >= TOPE_CONTACTADOS };
+    return { filas, total: envios.count ?? filas.length, origenes: agruparOrigenes(todos.map((x) => origenEnPalabras({ campana: x.campana }))), origenesParciales: sonParciales(origen.count, todos.length, TOPE_CONTACTADOS) };
   }
 
   // Respondieron: una fila por persona (conversación), con su último mensaje del período.
@@ -331,7 +336,7 @@ export async function leerResultados(d: { rubroId: string; areas: string[]; ver:
     filas,
     total: detalle.count ?? muestra.count ?? mensajes.length,
     origenes: agruparOrigenes(idsOrigen.map((id) => origenDe(oppDe.get(id)))),
-    origenesParciales: (muestra.count ?? idsOrigen.length) > idsOrigen.length,
+    origenesParciales: sonParciales(muestra.count, idsOrigen.length, 600),
   };
 }
 

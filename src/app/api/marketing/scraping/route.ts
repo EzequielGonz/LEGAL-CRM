@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { searchGooglePlaces } from "@/lib/marketing/google-places";
 import { importScrapedPlaces } from "@/lib/marketing/import-scrape";
-import { launchCampaign } from "@/lib/campaigns";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
@@ -15,8 +14,9 @@ export const maxDuration = 60;
 /**
  * Dispara una búsqueda de negocios en Google Maps (rubro + zona), los
  * carga como leads nuevos de Marketing (sin repetir ninguno ya visto en
- * una corrida anterior) y, si se pidió, crea y lanza de una la campaña de
- * WhatsApp con el primer mensaje a los leads nuevos.
+ * una corrida anterior) y, si se pidió, deja preparada en borrador la campaña
+ * de WhatsApp con el primer mensaje a los leads nuevos. Las campañas las lanza
+ * el dueño desde Campañas: desde acá no se envía nada.
  */
 export async function POST(request: Request) {
   const auth = await requireSession(request);
@@ -88,7 +88,6 @@ export async function POST(request: Request) {
   }
 
   let campaign_id: string | null = null;
-  let lanzada = false;
 
   if (auto_send && summary.new_contact_ids.length > 0) {
     const supabase = createAdminClient();
@@ -104,7 +103,7 @@ export async function POST(request: Request) {
         ...summary,
         campaign_id: null,
         warning:
-          "Se cargaron los negocios pero no se pudo enviar el primer mensaje: no hay un canal de WhatsApp de Marketing configurado.",
+          "Se cargaron los negocios pero no se preparó la campaña: no hay un canal de WhatsApp de Marketing configurado.",
       });
     }
 
@@ -159,21 +158,8 @@ export async function POST(request: Request) {
       });
     }
 
-    try {
-      await launchCampaign(campaign.id);
-      campaign_id = campaign.id;
-      lanzada = true;
-    } catch (err: any) {
-      return NextResponse.json({
-        ...summary,
-        campaign_id: campaign.id,
-        warning: `Los negocios se cargaron y la campaña quedó creada (en borrador), pero no se pudo lanzar automáticamente: ${String(
-          err.message ?? err
-        )}. Podés lanzarla a mano desde Campañas.`,
-      });
-    }
+    campaign_id = campaign.id;
   }
 
-  // 25/12: `campaign_id` también viene si la campaña quedó en borrador; solo `lanzada` dice que salió.
-  return NextResponse.json({ ...summary, campaign_id, lanzada });
+  return NextResponse.json({ ...summary, campaign_id });
 }

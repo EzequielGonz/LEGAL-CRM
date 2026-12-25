@@ -59,7 +59,10 @@ export function BaseRowsTable({
   redirectBase = "/campanas",
   fichaHref = null,
   perfil,
+  motivoSinCampana = null,
 }: {
+  /** 25/12 (B1): por qué esta base no sirve para una campaña. null = sirve. */
+  motivoSinCampana?: string | null;
   /** 06/12: perfil de la base; el selector de plantillas lo manda al servidor (no depende del último panel abierto). */
   perfil?: string;
   rows: BaseRowItem[];
@@ -116,7 +119,8 @@ export function BaseRowsTable({
   }
 
   const target = useMemo(
-    () => (scope === "base" ? { base_id: baseId } : { contact_ids: Array.from(selected) }),
+    // La selección dice de qué base salió, para que el servidor la controle igual que a la base entera.
+    () => (scope === "base" ? { base_id: baseId } : { contact_ids: Array.from(selected), origen_base_id: baseId }),
     [scope, baseId, selected]
   );
 
@@ -126,6 +130,7 @@ export function BaseRowsTable({
       return;
     }
     setPlanLoading(true);
+    setError(null);
     try {
       const res = await fetch("/api/campaigns/plan", {
         method: "POST",
@@ -185,15 +190,19 @@ export function BaseRowsTable({
           Seleccionar los contactos de esta página ({selectable.length})
           {selected.size > 0 && <span className="text-xs text-slate-400">· {selected.size} seleccionados</span>}
         </label>
-        <button type="button"
-          onClick={() => {
-            setScope(selected.size > 0 ? "seleccion" : "base");
-            setShowCampaignForm(true);
-          }}
-          className="btn-gold"
-        >
-          Preparar campaña con esta base
-        </button>
+        {motivoSinCampana ? (
+          <p className="max-w-prose rounded-lg border border-[var(--e-aviso)] px-3 py-2 text-sm text-[var(--e-texto)]">{motivoSinCampana}</p>
+        ) : (
+          <button type="button"
+            onClick={() => {
+              setScope(selected.size > 0 ? "seleccion" : "base");
+              setShowCampaignForm(true);
+            }}
+            className="btn-gold"
+          >
+            Preparar campaña con esta base
+          </button>
+        )}
       </div>
 
       {showCampaignForm && (

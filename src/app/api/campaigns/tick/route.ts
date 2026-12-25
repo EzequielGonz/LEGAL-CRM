@@ -364,11 +364,11 @@ export async function POST(request: Request) {
 
     // Tablero de salud: deja la hora del último latido y cuánto tardó cada etapa.
     // 4/12 · auditoría: las etapas que fallaron quedan anotadas con el latido y se ven en Salud.
-    const fallasDeEtapas = etapasConError({ plantillas, seguimiento, recontacto, segundoIntento, descartes, rescate, calidad, reintento131049, marketing, servidor, extraccion, avisos, formularios, presupuestos, catalogo, fallas, presupuestoIa, entrenamiento });
+    const fallasDeEtapas = etapasConError({ plantillas, seguimiento, recontacto, segundoIntento, descartes, caidos, rescate, calidad, reintento131049, marketing, servidor, extraccion, avisos, formularios, presupuestos, catalogo, fallas, presupuestoIa, entrenamiento });
     for (const f of fallasDeEtapas) console.error(`[latido] La etapa «${f.etapa}» falló: ${f.error}`);
     await registrarLatido(true, { ms: Date.now() - inicio, etapas, hueco, etapasConError: fallasDeEtapas });
     if (huecoParaAvisar(Number.isFinite(huecoMs as number) ? huecoMs : null)) await avisarAtrasoDeLatido(huecoMs as number, new Date());
-    return NextResponse.json({ ok: true, results, plantillas, seguimiento, recontacto, segundoIntento, descartes, rescate, calidad, reintento131049, marketing, servidor, extraccion, avisos, formularios, presupuestos, catalogo, fallas, presupuestoIa, entrenamiento });
+    return NextResponse.json({ ok: true, results, plantillas, seguimiento, recontacto, segundoIntento, descartes, caidos, rescate, calidad, reintento131049, marketing, servidor, extraccion, avisos, formularios, presupuestos, catalogo, fallas, presupuestoIa, entrenamiento });
   } catch (err: any) {
     await registrarLatido(false, { error: String(err?.message ?? err).slice(0, 200), ms: Date.now() - inicio, etapas, hueco });
     await avisarLatidoFallido();

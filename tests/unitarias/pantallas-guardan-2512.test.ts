@@ -79,9 +79,13 @@ test("estudio: si no se guardó, el formulario queda abierto con lo escrito y el
   await h.enviar();
   assert.match(h.alerta(), /sesión venció/);
   assert.equal(h.todos("input")[0].value, "Estudio de prueba");
-  respuesta = "corte";
-  await h.enviar();
-  assert.match(h.alerta(), /conexión/);
+  // Ante un corte no se sabe si se guardó: repetirlo puede duplicar el estudio.
+  for (const r of ["corte", { estado: 504 }] as Respuesta[]) {
+    respuesta = r;
+    await h.enviar();
+    assert.match(h.alerta(), /No se pudo confirmar si se guardó\. Fijate en la lista antes de repetirlo/);
+    assert.doesNotMatch(h.alerta(), /Probá de nuevo/);
+  }
   respuesta = {};
   await h.enviar();
   assert.ok(h.boton("+ Agregar estudio"), "recién ahora se cierra");
@@ -126,19 +130,31 @@ test("configuración del bot: si se corta, no queda trabado ni dice «Guardado»
   assert.ok(h.boton("Guardar cambios"));
 });
 
-test("captación por Maps: dice que se lanzó solo si se lanzó", async (t) => {
-  const base = { base_id: "b", total: 3, creados: 2, duplicados: 1, invalidos: 0, campaign_id: "c" };
-  let extra: Record<string, unknown> = { warning: "Quedó en borrador.", lanzada: false };
+test("captación por Maps: la campaña queda en borrador y la pantalla lo dice", async (t) => {
+  const base = { base_id: "b", total: 3, creados: 2, duplicados: 1, invalidos: 0 };
+  let extra: Record<string, unknown> = { campaign_id: "c" };
   const h = await abrir(t, cargar("marketing/scraping-form").ScrapingForm, {}, () => ({ cuerpo: { ...base, ...extra } }));
   await h.clic("+ Buscar negocios en Google Maps");
   await h.enviar();
-  assert.match(h.texto(), /Quedó en borrador/);
+  assert.match(h.texto(), /La campaña quedó en borrador: la lanzás desde Campañas/);
   assert.doesNotMatch(h.texto(), /Se lanzó/);
   await h.clic("Cerrar");
-  extra = { lanzada: true };
+  extra = { campaign_id: null };
   await h.clic("+ Buscar negocios en Google Maps");
   await h.enviar();
-  assert.match(h.texto(), /Se lanzó/);
+  assert.doesNotMatch(h.texto(), /borrador:/);
+});
+
+test("captación por Maps: ante un corte no invita a repetir sin mirar la lista", async (t) => {
+  let respuesta: Respuesta = "corte";
+  const h = await abrir(t, cargar("marketing/scraping-form").ScrapingForm, {}, () => respuesta);
+  await h.clic("+ Buscar negocios en Google Maps");
+  for (const r of ["corte", { estado: 504 }] as Respuesta[]) {
+    respuesta = r;
+    await h.enviar();
+    assert.match(h.alerta(), /No se pudo confirmar la búsqueda\. Fijate en la lista antes de repetirla/);
+    assert.doesNotMatch(h.alerta(), /Probá de nuevo/);
+  }
 });
 
 test("agentes: «Principal (base común)» solo se ofrece donde se puede usar", async (t) => {
@@ -189,3 +205,44 @@ test("cita desde la agenda: «Agendar igual» vale para la persona que se contro
   await elegir("Persona B");
   assert.equal(h.boton("Agendar igual"), undefined);
 });
+
+test("agentes: cargando, error y biblioteca vacía se dicen distinto", async (t) => {
+  for (const [caso, responder, opcion] of [
+    ["cargando", null, "Cargando agentes…"],
+    ["rechazo", () => ({ estado: 500, cuerpo: {} }), "No se pudo leer la lista"],
+    ["corte", () => "corte" as const, "No se pudo leer la lista"],
+  ] as const) {
+    await t.test(caso, async (t2) => {
+      const Componente = cargar("agentes/agentes-etapa3").AgentesEtapa3;
+      const h = await abrir(t2, Componente, { perfil: "juridico", rubroId: "r", areas: ["civil"], volver: "/agentes" }, responder ?? (() => ({})));
+      if (!responder) {
+        // La lectura no llega: se vuelve a montar con un servidor que no contesta.
+        await h.cerrar();
+        t2.mock.method(globalThis, "fetch", () => new Promise<Response>(() => {}));
+      }
+      const v = responder ? h : await montar(t2, Componente);
+      for (const seccion of ["Probar conversación", "Ver resultados", "Asignar versión"]) {
+        await v.clic(seccion);
+        assert.deepEqual(v.todos("select")[0].options.map((o: { textContent: string }) => o.textContent), [opcion], seccion);
+        assert.doesNotMatch(v.texto(), /Creá primero un agente|todavía no tiene un derivado|Todavía no hay agentes/, seccion);
+      }
+    });
+  }
+});
+
+/** Monta sin reemplazar `fetch` (lo deja como lo puso la prueba). */
+async function montar(t: TestContext, Componente: React.ComponentType<any>) {
+  const caja = documento.body.appendChild(documento.createElement("div"));
+  const raiz = createRoot(caja);
+  await React.act(async () => raiz.render(React.createElement(Componente, { perfil: "juridico", rubroId: "r", areas: ["civil"], volver: "/agentes" })));
+  t.after(async () => {
+    await React.act(async () => raiz.unmount());
+    caja.parentNode.removeChild(caja);
+  });
+  const boton = (nombre: string) => caja.querySelectorAll("button").find((b: { textContent: string }) => b.textContent.trim() === nombre);
+  return {
+    texto: () => caja.textContent as string,
+    todos: (s: string) => caja.querySelectorAll(s) as any[],
+    clic: (nombre: string) => React.act(async () => void disparar(boton(nombre), "click")),
+  };
+}

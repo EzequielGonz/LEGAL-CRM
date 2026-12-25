@@ -346,7 +346,8 @@ export async function cupoDeLinea(
           .from("campaign_contacts")
           .select("id", { count: "exact", head: true })
           .in("campaign_id", ids)
-          .in("status", ENVIADOS)
+          // 25/12: quien pidió la baja después de recibirlo también gastó cupo.
+          .in("status", [...ENVIADOS, "opt_out"])
           .gte("sent_at", inicioDelDia.toISOString()),
         "contar los envíos de hoy de la línea de Wasender"
       );
@@ -357,7 +358,7 @@ export async function cupoDeLinea(
       await (supabase.from("wasender_segundos_intentos" as any) as any)
         .select("id", { count: "exact", head: true })
         .eq("linea_id", linea.id)
-        .eq("status", "enviado")
+        // 25/12: con `sent_at` salió, aunque después quedara «a revisar».
         .gte("sent_at", inicioDelDia.toISOString()),
       "contar los segundos intentos de hoy de la línea"
     );
