@@ -232,7 +232,7 @@ Cinco botones y nada más hasta elegir uno.
 **Reglas, en el servidor:**
 
 1. **Cerrar** crea el cargo, o reactiva el que estaba anulado. Si no hay importe, se cierra igual y queda «Falta el importe»; no suma hasta cargarlo.
-2. **Segundo aviso del mismo cierre:** no crea otro cargo. Se agrega al historial y la pantalla dice «Ya estaba cerrado el 12/12». Si el importe es distinto, muestra los dos y pregunta cuál vale.
+2. **Segundo aviso del mismo cierre:** no crea otro cargo. Se agrega al historial y la pantalla dice «Ya estaba cerrado el 12/12». Si el importe o la moneda son distintos, muestra los dos y pregunta cuál vale.
 3. **Perdido** no crea cargo. Si estaba cerrado, anula el cargo con motivo.
 4. **Corregir un cierre que ya tiene cobros** no se puede hasta anular esos cobros. Lo explica y lleva ahí. Así no queda plata cobrada sin cierre.
 5. **El importe** no baja de lo ya cobrado, y la moneda no cambia si hay cobros.
@@ -385,9 +385,16 @@ export interface Fallo { error: string; codigo: CodigoError; actual?: Derivacion
 | PATCH `/api/compradores/[id]` | `{ perfil, …campos }` o `{ perfil, accion: "archivar" \| "recuperar", motivo, confirmarSaldo? }` | `{ comprador }` |
 | GET `/api/derivaciones` | `?perfil=&estado=&comprador=&periodo=&conSaldo=1&pideAccion=1&pagina=&oportunidad=` | `{ perfil, filas: Derivacion[], total, pagina, paginas, totales: Totales \| null }`. Con `oportunidad`, la vigente y las anteriores |
 | POST `/api/derivaciones` | `{ perfil, clave, oportunidadId, destino, compradorId?, canal, camposCompartidos, importe?, moneda?, recordar? }` | `{ derivacion, repetido: boolean, llamada: "sigue" \| "cancelada" \| "no_habia" }` |
-| PATCH `/api/derivaciones/[id]` | `{ perfil, clave, version, accion, … }`. `resultado`: `{ estado, ocurridoEl?, informadoPor?, evidencia?, motivo?, nota?, importe? }`. `reasignar`: lo de derivar más `{ motivo, nota? }`. `deshacer`: `{ motivo }`. `importe`: `{ importe, moneda }` | `{ derivacion, repetido, segundoAviso?: { cerradoEl, importe } }` |
+| PATCH `/api/derivaciones/[id]` | `{ perfil, clave, version, accion, … }`. `resultado`: `{ estado, ocurridoEl?, informadoPor?, evidencia?, motivo?, nota?, importe?, moneda? }`. `reasignar`: lo de derivar más `{ motivo, nota? }`. `deshacer`: `{ motivo }`. `importe`: `{ importe, moneda }` | `{ derivacion, repetido, segundoAviso?: { cerradoEl, registrado, avisado } }` |
 | POST `/api/cobros` | `{ perfil, clave, cargoId, importe, pagadoEl, medio?, nota? }` | `{ cargo, repetido }` |
 | PATCH `/api/cobros/[id]` | `{ perfil, accion: "anular", motivo }` | `{ cargo }` |
+
+**Importe y moneda van juntos,** como quedó en 5-0 (`src/lib/derivaciones/tipos.ts`):
+
+- En `resultado`, si va `importe`, `moneda` es obligatoria. Sin mandarlo vale el último del cargo y, si no hay, el pactado; `null` es «todavía no se sabe». En `importe` van siempre los dos.
+- `ocurridoEl` va solo si él eligió la fecha: al cerrar, sin ella vale hoy; en un caso ya cerrado, mandarla la corrige.
+- `segundoAviso`: `cerradoEl` puede ser `null`; `registrado` y `avisado` son `{ importe, moneda }` o `null`. `registrado` es lo que ya estaba (`null` si falta el importe). `avisado` viene solo si es distinto, y ahí la pantalla pregunta cuál vale.
+- Solo `PorMoneda` va en centavos. Los importes sueltos van en pesos o dólares, con dos decimales como máximo.
 
 **Lecturas en el servidor,** con estas firmas fijadas en 5-0 y escritas en 5A:
 

@@ -72,13 +72,13 @@ Manda el nombre de la función o del bloque; los números de línea se van a cor
 
 ```ts
 // src/lib/oficina/mundo/contratos.ts
-export type ClavePedido = `b-${string}` | `e-${string}`;        // Bandeja o turno de la empresa
-export type Bandeja = "decision" | "trabajando" | "probar" | "fila" | "terminado";
+import type { ClavePedido } from "@/lib/oficina/pedido";          // lo define 1-0
+import type { BandejaOficina } from "@/lib/oficina/bandejas";     // lo define 1-0
 export type Senal = "trabajando" | "revisando" | "decision" | "probar" | "trabado" | "libre" | "sin_datos";
 export interface PedidoMundo {
   clave: ClavePedido; alias: ClavePedido[]; titulo: string;
   negocio: SlugPerfil | "varios" | "panel"; departamento: Departamento; piso: PisoTorreId;
-  bandeja: Bandeja; senal: Senal; paso: string;                  // «Lo está revisando Control de calidad»
+  bandeja: BandejaOficina; senal: Senal; paso: string;                  // «Lo está revisando Control de calidad»
   bloqueo: string | null;                                        // por qué no avanza, con sus palabras
   entrega: { texto: string; enlaces: string[]; at: string } | null;
   puesto: string | null; fijada: boolean; dependeDe: ClavePedido[];
@@ -94,9 +94,9 @@ export function resolverClave(m: Mundo, clave: string): PedidoMundo | null;   //
 - **No hay duplicados.** Una tarea del turno con `bandeja_id` y su fila de la Bandeja son **un** pedido, en cualquier estado, con clave `b-…`; su `e-…` queda como alias y un enlace viejo sigue abriendo.
 - **Quién manda si las dos dicen algo distinto:** la tarea del turno mientras no esté `entregada`; desde ahí, la ejecución del comité.
 - **Si el comité pide corregir,** la tarea vuelve a la cola y al reentregar nace otra fila en la Bandeja. El informe «Empresa · …» al que ya no apunta ninguna tarea ni ejecución es una **versión anterior**: va a «Terminado» con ese nombre y no cuenta.
-- **Si el plano 01 le da a cada pedido un identificador propio,** ese pasa a ser la clave y estas dos siguen como alias. La ficha y los nombres de los estados son del 01; acá se usan.
+- **La clave, la regla de bandejas y la ficha son del 01** (1-0 y 1H). Acá se importan: no se definen de nuevo. `leerClave` entiende una dirección sin prefijo como `b-`.
 
-**En qué bandeja cae cada cosa.** Vive en un solo archivo (`mundo/estado.ts`). Si el 01 ya trae la suya, se usa esa y este archivo solo la llama:
+**En qué bandeja cae cada cosa.** La única regla es `bandejaDe` y la única cuenta, `cuentaDeBandejas` (`src/lib/oficina/bandejas.ts`, lote 1-0). `mundo/estado.ts` llama a `bandejaDe` y agrega lo que la mesa necesita: la señal, el paso y el cartel. Si la tabla y `bandejaDe` difieren, manda `bandejaDe`:
 
 | Bandeja | Pedidos de la Bandeja | Tareas del turno |
 |---|---|---|
@@ -179,10 +179,10 @@ En computadora, la mesa a la izquierda y el edificio a la derecha. Al abrir un p
 - **En el celular** está la mesa, y «Ver el edificio» abre la escena a pantalla completa. Volver deja en el mismo renglón.
 - **En Productivo** (plano 06) el edificio arranca como plano; en Inmersivo, en 3D. Lo que elegís queda guardado en ese equipo.
 - **Barras y menú:** la página usa `marco-general` del plano 03.
-- El bloque `PermisosCodigo` se saca en el mismo lote en que la mesa lo reemplaza, no antes: así no se pierde ni se ve dos veces.
+- El bloque `PermisosCodigo` ya lo sacó 1H, que muestra esos pedidos en «Necesito tu decisión». La mesa los conserva ahí.
 - «Pedir algo» es la única acción principal. Los interruptores y permisos pasan a «Empresa y bitácora», donde ya están los demás.
 
-**La ficha del pedido** se monta una sola vez (`HostPedido`). La abren la mesa, el tablero, una persona en 3D, un renglón del plano, el buscador, el plan y Jarvis.
+**La ficha del pedido** es `FichaPedido`, de 1H, y se monta una sola vez (`HostPedido`). Este plano le suma, en sus dos lugares libres (`arriba` y `abajo`), «Ver en el edificio» y «De qué depende». La abren la mesa, el tablero, una persona en 3D, un renglón del plano, el buscador, el plan y Jarvis.
 
 | Parte | Qué dice |
 |---|---|
@@ -261,11 +261,13 @@ De Office Designer se toma el armado de equipos, los puestos fijados, el borrado
 
 **Traspaso:** al pasar un pedido se ve qué deja uno y qué suma el otro, y si había algo empezado. Un pedido en curso no se pasa desde acá: primero se pausa, con el relevo del 01.
 
-**«Preguntale al plan»** abre Jarvis con el plan como objeto (plano 02). Lo que Jarvis proponga entra como borrador.
+**«Preguntale al plan»** abre Jarvis con `{ tipo: "plan", id }` (plano 02). Jarvis explica. Para cambiar algo, abre «Armar el plan» con el pedido ya escrito: **no guarda borradores**, eso lo hacés vos.
 
 **Dependencias.** En la ficha, «Espera a…» busca otro pedido y pide un motivo; «Ya no espera» la anula. Se ve en los dos. Un círculo no se guarda: dice cuál lo cierra.
 
-**Contrato con el turno.** Hoy la cola se ordena en `leerCola` (`empresa/servidor.ts`) y la tanda toma el más viejo (`gemini-tanda/route.ts`). Son archivos del 01, que tiene que leer `ordenDelPlan()`. **Hasta que lo haga, la pantalla lo dice:** «El turno automático todavía no usa este orden». Si no, el plan sería otro adorno.
+**Contrato con el turno.** Hoy la cola se ordena en `leerCola` (`empresa/servidor.ts`) y la tanda toma el más viejo (`gemini-tanda/route.ts`). Son archivos del 01, que lee `ordenDelPlan()` desde el principio (1C y 1F). La función vive en `src/lib/oficina/orden.ts`: 1-0 la crea contestando `null` y 7P la completa con `{ version, claves, esperan }`; los pedidos cuya dependencia no terminó van en `esperan`. **Mientras conteste `null`, la pantalla lo dice:** «El turno automático todavía no usa este orden». Si no, el plan sería otro adorno.
+
+**Desde la preview no se publica un orden real.** La ruta de publicar usa `respuestaDiferidoFrenado` (`src/lib/entorno/`).
 
 **Base.**
 
@@ -384,20 +386,20 @@ Las que nacen de órdenes dicen cuántas, de qué período, cuántas fallaron y 
 | Lote | Objetivo | Depende de | Tamaño |
 |---|---|---|---|
 | 7-0 Medición | Cuadros, peso y capturas de antes | `laboratorio-recorridos` de la ola 1 | Chico |
-| 7A-0 Contratos | Los tipos que comparten todos | `oficina-empresa` de la ola 1 integrado | Chico |
+| 7A-0 Contratos | Los tipos que comparten todos | 1-0 y `oficina-empresa` de la ola 1 | Chico |
 | 7A Mundo | Funciones puras: pedidos, personas, departamentos y hechos | 7A-0 | Mediano |
 | 7B Lectura | Una sola lectura para mesa, plano y edificio | 7A | Mediano |
-| 7P Plan | Reglas, base y rutas del plan y las dependencias | 7A | Grande |
+| 7P Plan | Reglas, base y rutas del plan y las dependencias | 7A y 2-0, por el catálogo | Grande |
 | 7U Universo | Conexiones, lecturas y estilos de `/cerebro` | `cerebro-memoria` integrado | Grande |
-| 7C Mesa y ficha | La pantalla simple y el pedido único | 7B y 3G | Grande |
-| 7D Edificio | Personas con pedido, plano, direcciones y caminata | 7C | Grande |
-| 7F Pantalla del plan | Armar, comparar, fijar y publicar | 7P y 7C | Mediano |
+| 7C Mesa | Mesa y edificio lado a lado, sobre la pantalla y la ficha de 1H | 1H, 1I, 7B y 3G | Grande |
+| 7D Edificio | Personas con pedido, plano, direcciones y caminata | 7C, 1F y 2E1 | Grande |
+| 7F Pantalla del plan | Armar, comparar, fijar y publicar | 7P, 7C y 2B | Mediano |
 | 7E Escena | Señales, hechos, ventanas y rendimiento | 7D, 7-0 y 6A | Grande |
 | 7H Limpieza | Archivar lo que nadie abre | 7E | Chico |
 | 7G Pruebas | Navegador y documentos | Todos | Mediano |
 
 - **A la vez:** 7-0, 7A-0 y 7U; después 7A; después 7B y 7P; después 7C; después 7D y 7F.
-- **7A, 7B, 7P y 7U no esperan al 01, al 03 ni al 06.** Cuando esté el 01, `mundo/estado.ts` y la ficha adoptan lo suyo. 7C espera a 3G por el marco general. 7E espera a 6A por la lámpara y las mesas.
+- **Los turnos entre planos los fija `ORDEN.md`;** si dice algo distinto, manda. 7A y 7B esperan solo a 1-0. 7U va antes de 8E. 7C espera a 3G por el marco general y a 1H por la pantalla. 7E espera a 6A por la lámpara y las mesas.
 - **7E es de quien tiene la escena (Codex).** Los demás lotes no abren esos archivos; 7A-0 solo suma tipos opcionales, antes de que empiece.
 
 ### 7-0 · Medición
@@ -408,7 +410,7 @@ Las que nacen de órdenes dicen cuántas, de qué período, cuántas fallaron y 
 ### 7A-0 · Contratos
 
 - **Archivos:** `src/lib/oficina/mundo/contratos.ts` (nuevo) y, **solo los tipos**, `src/components/oficina/{torre-oficina,torre-3d}.tsx` y `src/lib/oficina/torre.ts`.
-- **Hace:** los tipos de 3.1, `HechoMundo`, `PlanVigente` y `ResultadoEnvio` (que hoy vive en un componente sin pantalla). Suma, **opcionales**, `mundo` y `abrirPedido` a `TorreOficina`; `hechos` y `plantasEncendidas` a `Torre3D`; `senal`, `pedido` y `negocio` a las personas y las mesas. Así cada lote compila solo y en cualquier orden.
+- **Hace:** los tipos de 3.1 (importa `ClavePedido` y `BandejaOficina`, no los define), `HechoMundo`, `PlanVigente` y `ResultadoEnvio` (que hoy vive en un componente sin pantalla). Suma, **opcionales**, `mundo` y `abrirPedido` a `TorreOficina`; `hechos` y `plantasEncendidas` a `Torre3D`; `senal`, `pedido` y `negocio` a las personas y las mesas. Así cada lote compila solo y en cualquier orden.
 
 ### 7A · Mundo
 
@@ -423,31 +425,33 @@ Las que nacen de órdenes dicen cuántas, de qué período, cuántas fallaron y 
 
 ### 7P · Plan
 
-- **Archivos:** `src/lib/oficina/plan/{tipos,armar,comparar,validar,servidor}.ts`, `src/app/api/oficina/plan/{route,[id]/route,[id]/publicar/route}.ts`, `src/app/api/oficina/dependencias/{route,[id]/route}.ts`, `docs/ejecucion-plan-2512/migraciones/{0742_oficina_plan,0743_oficina_dependencias}.sql`, `tests/unitarias/etapa6-plan.test.ts`, `tests/integracion/oficina-plan.int.test.ts` (nuevos).
-- **Prueba:** lo fijado y lo en curso no se mueven; mismo pedido, mismo plan; círculo de dependencias avisado; nadie recibe algo de otro negocio; quien produce no revisa; dos publicaciones a la vez dejan un solo vigente y un 409; la primera publicación, sin vigente; quitar y volver a poner un renglón; un pedido adoptado entra una vez; un renglón publicado no se cambia; volver crea versión; las migraciones se aplican dos veces; `anon` no lee; **publicar no llama a ningún proveedor, campaña ni envío**.
+- **Archivos:** `src/lib/oficina/plan/{tipos,armar,comparar,validar,servidor}.ts`, `src/app/api/oficina/plan/{route,[id]/route,[id]/publicar/route}.ts`, `src/app/api/oficina/dependencias/{route,[id]/route}.ts`, `src/lib/oficina/orden.ts` (lo crea 1-0; acá se completa), `docs/ejecucion-plan-2512/migraciones/{0742_oficina_plan,0743_oficina_dependencias}.sql`, `tests/unitarias/etapa6-plan.test.ts`, `tests/integracion/oficina-plan.int.test.ts` (nuevos).
+- **Prueba:** lo fijado y lo en curso no se mueven; mismo pedido, mismo plan; círculo de dependencias avisado; nadie recibe algo de otro negocio; quien produce no revisa; dos publicaciones a la vez dejan un solo vigente y un 409; la primera publicación, sin vigente; quitar y volver a poner un renglón; un pedido adoptado entra una vez; un renglón publicado no se cambia; volver crea versión; las migraciones se aplican dos veces; `anon` no lee; **publicar no llama a ningún proveedor, campaña ni envío**; desde la preview, publicar no cambia el orden real; `ordenDelPlan()` devuelve en `esperan` lo que tiene una dependencia sin terminar.
+- **Catálogo:** los cinco renglones de estas rutas los pone 2-0.
 
 ### 7U · Universo
 
 - **Archivos:** `src/lib/cerebro/{universo,universo-red,universo-servidor,universo-paleta,universo-etiquetas}.ts`, `src/lib/cerebro/universo-conexiones.ts` (nuevo), `src/app/api/cerebro/universo/route.ts`, `src/components/cerebro/{universo-cerebro,universo-escena,cerebro-vista,cerebro-vivo,cerebro-funciona,pantallas-cerebro,tablero-pendientes}.tsx`, `src/app/cerebro/{page.tsx,universo.css,funcional.css}`, `src/components/cerebro/archivo/LEEME.md`, `tests/unitarias/etapa6-universo.test.ts` (nuevo), las `cerebro-universo*`, `cerebro-revision-0612` y `salud-titulos`. Miran además estos archivos y **no se editan**: `seguridad-1112`, `rendimiento-1112-noche`, `retoque-visual-1012`, `diseno-guardas` y `oficina-torre-buscador` (de 7D).
+- **La versión del código indexada** la escribe `cerebro/mapa-indice/generar.ts` en `indice.json` (campo `version`, el commit indexado) y la lee `universo-servidor.ts`. La prueba del índice compara solo las entradas.
 - **Hace:** 3.7. Lleva a `funcional.css` las reglas que faltan, con `--e-*` y la escala; no copia los colores fijos de `centro.css`. `/cerebro` pasa a `marco-general` cuando exista.
 - **Prueba:** cada una de las 27 tiene texto, fuente y fecha o motivo; ninguna dice algo que la lectura no trajo; una falla parcial conserva el valor y su hora; un cero real se ve como cero; el pulso no se repite al pausar; filtro por negocio sin cruces.
 
-### 7C · Mesa y ficha
+### 7C · Mesa
 
-- **Archivos:** `src/components/oficina/mundo/{mesa-simple,host-pedido,ficha-pedido,buscador,dependencias,usar-mundo}.tsx` (nuevos), `src/app/oficina/{page.tsx,oficina.css}`, `src/components/cerebro/oficina.tsx`, `src/components/oficina/{tablero-tareas,tarea-oficina,selector-alcance,permisos-codigo}.tsx`, `tests/unitarias/etapa6-mesa.test.ts` (nuevo), `urgentes-1012`, `arreglos-jarvis-0612`, `centro-trabajo` y `diseno-emil-1112`. Esta última también es del 06: se edita solo la parte de `oficina.css`.
+- **Archivos:** `src/components/oficina/mundo/{mesa-simple,host-pedido,buscador,dependencias,usar-mundo}.tsx` (nuevos); en segunda pasada, después de 1H, `src/app/oficina/{page.tsx,oficina.css}`, `src/components/cerebro/oficina.tsx` y `src/components/oficina/{tablero-tareas,tarea-oficina,ficha-pedido,selector-alcance}.tsx`; `src/app/cerebro/page.tsx` (después de 7U), para el marco general; `src/lib/menu.ts` (después de 3F), para que el enlace a la Oficina desde un negocio lleve `negocio=`; `tests/unitarias/etapa6-mesa.test.ts` (nuevo), `oficina-previas-pantalla`, `centro-trabajo` y, después de 1I, `arreglos-jarvis-0612`. **No crea otra ficha.**
 - **Hace:** 3.3. Una sola consulta periódica, con la pausa y los 20 a 30 segundos de hoy. El tablero de la empresa sigue con la suya. Entrega a `TorreOficina` el mundo y `abrirPedido(clave)`.
 - **Prueba:** mesa, tablero y dirección abren la misma ficha con la misma clave; atrás vuelve al renglón; todas las acciones de hoy siguen; un borrador en la ficha sobrevive al refresco; un pedido de código se aprueba en la mesa viendo su propuesta; con teclado solo, se llega, se decide y se vuelve.
 
 ### 7D · Edificio
 
 - **Archivos:** `src/components/oficina/torre-oficina.tsx`, `src/app/oficina/torre.css`, `src/lib/oficina/{torre,torre-vida,recorrido,sectores,panel,edificio-datos,edificio-motor,capacidad,chat-edificio}.ts`, `tests/unitarias/{etapa6-edificio,oficina-torre,oficina-torre-buscador,oficina-sectores,oficina-ciudad,oficina-recorrido,oficina-empresa-autonoma,oficina-edificio-datos,oficina-edificio-motor,oficina-edificio,oficina-chat-edificio,oficina-capacidad}.test.ts`.
-- **Hace:** `estadoTorre` toma estado y pedido de `armarMundo`; sin ayudantes; tocar a una persona llama a `abrirPedido`; plano con pedido y negocio; caminata; paso al plano y regreso.
+- **Hace:** `estadoTorre` toma estado y pedido de `armarMundo`; los rótulos y las cifras de la Torre y el Edificio salen de `cuentaDeBandejas`, y los dos se suman a la prueba `oficina-una-cuenta`; sin ayudantes; tocar a una persona llama a `abrirPedido`; plano con pedido y negocio; caminata; paso al plano y regreso.
 - **Pruebas que cambian de resultado, a propósito:** `oficina-sectores` y `oficina-edificio` esperaban dos puestos por tarea; pasa a uno. `oficina-ciudad` pedía que solo paseen ayudantes; pasa a «solo quien está libre». Las demás siguen: 201 cargos accesibles, más de 70 personas, seis paseos como máximo.
 - **Prueba nueva:** la clave que abre cada persona es la del tablero; se llega caminando a cada puesto.
 
 ### 7F · Pantalla del plan
 
-- **Archivos:** `src/components/oficina/plan/**`, `src/app/oficina/plan.css`, `tests/unitarias/etapa6-plan-pantalla.test.ts` (nuevos).
+- **Archivos:** `src/components/oficina/plan/**`, `src/app/oficina/plan.css`, `tests/unitarias/etapa6-plan-pantalla.test.ts` (nuevos) y, después de 2B, `src/lib/jarvis/contexto-servidor.ts`: le suma la lectura del plan.
 - **Prueba:** todo lo que se arrastra se puede hacer con botones; deshacer; 409 conserva el borrador; sin 0742, «Orden sugerido» y el motivo.
 
 ### 7E · Escena
@@ -472,10 +476,10 @@ Las que nacen de órdenes dicen cuántas, de qué período, cuántas fallaron y 
 
 | A | Qué |
 |---|---|
-| 01 | Leer `ordenDelPlan()` en el turno y en la tanda; que un pedido diga por qué está trabado; no crear otra ficha: usar `HostPedido` o darle la suya |
+| 01 | **Resuelto:** lee `ordenDelPlan()`, dice por qué un pedido está trabado (`Bloqueo`) y la ficha es una sola, la suya |
 | 02 | Abrir pedidos con `/oficina?pedido=…`, y aceptar un plan como objeto de la charla |
-| 03 | `marco-general` para `/oficina` y `/cerebro`; que los enlaces a la Oficina desde un negocio lleven `negocio=` |
-| Ola 1, `cerebro-memoria` | Guardar qué versión del código quedó indexada en el mapa |
+| 03 | `marco-general` para `/oficina` y `/cerebro`. El `negocio=` del enlace lo suma 7C |
+| Ola 1, `cerebro-memoria` | Nada: la versión indexada la guarda 7U |
 | 06 | `--e-lampara`, `Sello` y las mesas de 3.7 |
 
 ## 5. Pruebas de aceptación
