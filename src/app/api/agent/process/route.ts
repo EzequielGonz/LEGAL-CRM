@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { runAgentTurn } from "@/lib/ai-agent/agent";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 /**
  * Dispara manualmente un turno del agente IA para una conversación.
@@ -12,6 +13,8 @@ import { respuestaErrorInterno } from "@/lib/error-publico";
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("correr el bot en un chat real");
+  if (freno) return freno;
   const cuerpo = await request.json().catch(() => null);
   if (!cuerpo || typeof cuerpo !== "object") return NextResponse.json({ error: "El pedido no trae un JSON válido." }, { status: 400 });
   const { conversation_id } = cuerpo as Record<string, any>;

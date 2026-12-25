@@ -11,6 +11,7 @@ import {
 import { getCampaignInfo } from "@/lib/campaign-metrics";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -29,6 +30,8 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("sumar contactos a la campaña");
+  if (freno) return freno;
   const body = await request.json().catch(() => null);
   const baseId = body?.base_id;
   if (typeof baseId !== "string" || !baseId) {

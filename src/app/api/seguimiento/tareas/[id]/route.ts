@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { FollowupError, reviewFollowupTask, type ReviewAction } from "@/lib/seguimiento/panel";
 import { requireSession } from "@/lib/acceso/autorizacion";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,10 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
   const action = body?.action as ReviewAction;
   if (!["descartar", "reintentar", "marcar_enviado"].includes(action)) {
     return NextResponse.json({ error: "Acción desconocida." }, { status: 400 });
+  }
+  if (action === "reintentar") {
+    const freno = respuestaDiferidoFrenado("reintentar el seguimiento");
+    if (freno) return freno;
   }
   try {
     const task = await reviewFollowupTask(params.id, action, {

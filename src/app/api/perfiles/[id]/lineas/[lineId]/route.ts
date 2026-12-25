@@ -4,6 +4,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { bloqueoReactivarLinea } from "@/lib/juridico/linea-unica";
 import { anotar } from "@/lib/base/resultado";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,12 @@ export async function PATCH(
     update.daily_limit = v;
   }
   if (Object.keys(update).length === 0) return NextResponse.json({ error: "Nada para guardar" }, { status: 400 });
+  // En la preview solo se puede apagar la línea, su bot o sus campañas.
+  const soloApaga = Object.entries(update).every(([k, v]) => ["answers_with_agent", "use_for_campaigns", "active"].includes(k) && v === false);
+  if (!soloApaga) {
+    const freno = respuestaDiferidoFrenado("cambiar la línea");
+    if (freno) return freno;
+  }
   update.updated_at = new Date().toISOString();
 
   const supabase = createAdminClient();

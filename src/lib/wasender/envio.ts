@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { descifrar } from "@/lib/wasender/cifrado";
 import { cuerpoMensaje, enviarMensaje, type ClienteDeps } from "@/lib/wasender/cliente";
+import { frenarSalida } from "@/lib/entorno/salidas";
 
 /**
  * Envío de un mensaje de chat por una línea de Wasender (10/11). Lo llama
@@ -57,6 +58,8 @@ export async function enviarPorWasender(
   deps: ClienteDeps & { supabase?: ReturnType<typeof createAdminClient> } = {}
 ): Promise<{ msgId: string | null; externalId: string | null; metadata: Record<string, unknown> }> {
   const env = deps.env ?? process.env;
+  const freno = frenarSalida("wasender", envio.to, env);
+  if (freno) throw new LineaWasenderNoDisponible(freno.mensaje);
   if (!wasenderHabilitado(env)) throw new LineaWasenderNoDisponible("Wasender está apagado en este entorno: no se envió.");
   const supabase = deps.supabase ?? createAdminClient();
   const { data, error } = await supabase

@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { telefonoEditado } from "@/lib/phone";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 const EDITABLE_FIELDS = [
   "full_name",
@@ -51,6 +52,10 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
     if (!actual) return NextResponse.json({ error: "Ese contacto no existe." }, { status: 404 });
     const tel = telefonoEditado(patch.phone, actual.phone);
     if ("error" in tel) return NextResponse.json({ error: tel.error }, { status: 400 });
+    if (tel.phone !== actual.phone) {
+      const freno = respuestaDiferidoFrenado("cambiar el teléfono de una persona");
+      if (freno) return freno;
+    }
     patch.phone = tel.phone;
   }
   const { data, error } = await supabase

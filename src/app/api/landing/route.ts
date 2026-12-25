@@ -6,6 +6,7 @@ import { dejarFormularioALaVista } from "@/lib/landing-existente";
 import { normalizarLead, origenPermitido, planFormulario } from "@/lib/landing-lead";
 import { ensureOpportunity, logOpportunityEvent } from "@/lib/opportunities";
 import { normalizePhoneAR } from "@/lib/phone";
+import { motivoDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +38,8 @@ export async function POST(request: Request) {
   const perfilParam = new URL(request.url).searchParams.get("perfil");
   const lead = normalizarLead(body as Record<string, unknown> | null, perfilParam);
   if ("error" in lead) return json({ error: lead.error }, 400);
+  const motivo = motivoDiferidoFrenado("registrar la consulta");
+  if (motivo) return json({ error: motivo }, 409);
   const { area, nombre: full_name, email, pagina } = lead;
   // 21/10: el teléfono queda en el formato de WhatsApp (549…), así la respuesta
   // por WhatsApp cae en la misma ficha y el primer mensaje a los 5 min sale bien.

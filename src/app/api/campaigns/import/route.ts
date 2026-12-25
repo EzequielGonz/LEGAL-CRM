@@ -9,6 +9,7 @@ import {
 } from "@/lib/campaign-recipients";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const maxDuration = 60;
 
@@ -29,6 +30,8 @@ export const maxDuration = 60;
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("importar contactos a la campaña");
+  if (freno) return freno;
   const body = await request.json().catch(() => null);
   if (!body) {
     return NextResponse.json({ error: "Body inválido" }, { status: 400 });

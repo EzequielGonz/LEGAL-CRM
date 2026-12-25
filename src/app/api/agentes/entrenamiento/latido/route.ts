@@ -1,6 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { autorizadoPorLatido } from "@/lib/agentes/entrenamiento-latido";
 import { entrenamientoDelLatido } from "@/lib/agentes/entrenamiento-servidor";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -12,6 +13,8 @@ export const maxDuration = 60;
  */
 export async function POST(request: Request) {
   if (!autorizadoPorLatido(request)) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  const freno = respuestaDiferidoFrenado("correr la revisión semanal");
+  if (freno) return freno;
   after(async () => {
     try {
       const r = await entrenamientoDelLatido();

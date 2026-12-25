@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { politica } from "@/lib/contenido/cola";
 import { borrarEnMetricool } from "@/lib/redes/metricool";
 import { respuestaErrorInterno, TEXTO_ERROR_GENERICO } from "@/lib/error-publico";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,8 @@ export async function DELETE(request: Request, props: { params: Promise<{ id: st
   if (p.estado === "incierta") return NextResponse.json({ error: "Esta pieza quedó en estado incierto: revisala en Metricool (borrala allá si hace falta) antes de cancelar." }, { status: 409 });
   let enMetricool: boolean | null = null;
   if (p.proveedor === "metricool" && p.proveedor_id) {
+    const freno = respuestaDiferidoFrenado("cancelar la publicación");
+    if (freno) return freno;
     const pol = await politica(p.rubro_id, p.canal);
     enMetricool = pol.destino_ref ? await borrarEnMetricool(pol.destino_ref, p.proveedor_id) : false;
   }

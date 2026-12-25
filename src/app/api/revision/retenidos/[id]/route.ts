@@ -5,6 +5,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { mensajeVisible, respuestaErrorInterno } from "@/lib/error-publico";
 import { decidirReprocesar, frenoPorChatGuardado, notaReprocesoSinFirma } from "@/lib/webhooks/reprocesar";
 import { comprobarChatGuardado } from "@/lib/webhooks/chats-retenidos";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +41,8 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   let resumen: unknown = null;
   let sinFirma = false;
   if (accion === "reprocesar") {
+    const frenoEntorno = respuestaDiferidoFrenado("reprocesar un mensaje real");
+    if (frenoEntorno) return frenoEntorno;
     const decision = decidirReprocesar({ reason: (item as any).reason, payload: item.payload, confirmacion: body?.confirmacion });
     if (!decision.ok) return NextResponse.json({ error: decision.error }, { status: decision.status });
     // La misma guardia que la pantalla: si el mensaje ya está en un chat, se abre el chat. No se reprocesa.

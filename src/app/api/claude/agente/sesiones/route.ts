@@ -4,6 +4,7 @@ import { leerSesionAgente, listarSesionesAgente } from "@/lib/claude/agente/serv
 import { abrirSesion } from "@/lib/claude/agente/sesion";
 import { preferenciaValida, validarMensaje } from "@/lib/claude/agente/reglas";
 import { json, respuestaDeError } from "@/lib/claude/agente/respuestas";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -23,6 +24,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("usar el agente");
+  if (freno) return freno;
   const body = await request.json().catch(() => ({}));
   // «Seguir en sesión nueva» (12/12): sin texto propio, el pedido es seguir lo que quedó.
   const continuarDe = typeof body?.continuarDe === "string" ? await leerSesionAgente(body.continuarDe).catch(() => null) : null;
