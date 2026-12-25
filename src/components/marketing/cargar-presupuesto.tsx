@@ -35,7 +35,7 @@ export function CargarPresupuesto({ budgetId, minimo, sugerido }: { budgetId: st
       onSubmit={async (e) => {
         e.preventDefault();
         if (!file) return;
-        const total = montoEscrito(monto);
+        const total = montoEscrito(monto, moneda);
         if ("error" in total) {
           setMsg({ ok: false, text: total.error });
           return;

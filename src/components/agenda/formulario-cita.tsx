@@ -23,9 +23,9 @@ export function FormularioCita({ slug, persona, onListo, onCancelar }: { slug: s
   const [nota, setNota] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // 25/12: el horario que se pisa con otra cita; si se cambia, hay que volver a mirar.
+  // 25/12: el horario que se pisa con otra cita; si cambia el horario o la persona, hay que volver a mirar.
   const [choque, setChoque] = useState(false);
-  useEffect(() => setChoque(false), [inicio, duracion]);
+  useEffect(() => setChoque(false), [inicio, duracion, elegida?.id]);
 
   useEffect(() => {
     if (elegida || q.trim().length < 2) {

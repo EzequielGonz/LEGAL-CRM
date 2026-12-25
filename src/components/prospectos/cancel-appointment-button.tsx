@@ -27,6 +27,8 @@ export function CancelAppointmentButton({ appointmentId, cuando }: { appointment
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error ?? "No se pudo cancelar la cita. Probá de nuevo.");
+        // La cita cambió mientras tanto: la lista muestra cómo quedó.
+        if (res.status === 409) router.refresh();
         return;
       }
       router.refresh();

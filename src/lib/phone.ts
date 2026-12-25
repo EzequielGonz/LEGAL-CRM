@@ -78,11 +78,13 @@ export function telefonoEditado(escrito: unknown, guardado: string | null | unde
   const texto = escrito.trim();
   if (!texto) return { phone: null };
   const digitos = texto.replace(/\D/g, "");
-  if (guardado && digitos && digitos === guardado.replace(/\D/g, "")) return { phone: guardado };
+  // Lo guardado puede no tener números («sin dato»): si no lo cambió, tampoco traba el resto de la ficha.
+  if (guardado && (texto === guardado.trim() || (digitos && digitos === guardado.replace(/\D/g, "")))) return { phone: guardado };
   const internacional = texto.startsWith("+") ? digitos : /^00[1-9]/.test(digitos) ? digitos.slice(2) : null;
   if (internacional && !internacional.startsWith("54")) {
     return /^[1-9]\d{7,14}$/.test(internacional) ? { phone: internacional } : { error: TEXTO_TELEFONO_INVALIDO };
   }
   const r = normalizePhoneAR(internacional ?? texto);
-  return r.phone && r.confidence === "alta" ? { phone: r.phone } : { error: TEXTO_TELEFONO_INVALIDO };
+  // Los códigos de área argentinos empiezan con 11, 2 o 3: «15 2345-6789» es un celular sin código de área.
+  return r.phone && r.confidence === "alta" && /^549(11|2|3)/.test(r.phone) ? { phone: r.phone } : { error: TEXTO_TELEFONO_INVALIDO };
 }

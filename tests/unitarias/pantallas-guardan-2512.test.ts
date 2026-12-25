@@ -110,7 +110,7 @@ test("cancelar una cita: pide confirmación y, si se rechaza, lo dice", async (t
   await h.clic("Cancelar la cita");
   assert.equal(h.pedidos.length, 1);
   assert.match(h.alerta(), /ya pasó como realizada/);
-  assert.equal(h.refrescos(), 0);
+  assert.equal(h.refrescos(), 1, "la lista muestra cómo quedó la cita");
 });
 
 test("configuración del bot: si se corta, no queda trabado ni dice «Guardado»", async (t) => {
@@ -160,4 +160,32 @@ test("agentes: «Principal (base común)» solo se ofrece donde se puede usar", 
     await h.clic(seccion);
     assert.deepEqual(opciones(h), ["Uno (v2)"], seccion);
   }
+});
+
+test("agentes: abrir «Probar» antes de que llegue la lista no deja el botón trabado", async (t) => {
+  const ventana = globalThis.window as unknown as { location: { hash: string } };
+  ventana.location.hash = "#agentes-probar";
+  t.after(() => void (ventana.location.hash = ""));
+  const agentes = [{ clave: "uno", nombre: "Uno", rol: "derivado", rubro_id: "r", version: 2, publicacion: "preparado", objetivo: "", ultima_evaluacion: null }];
+  const h = await abrir(t, cargar("agentes/agentes-etapa3").AgentesEtapa3, { perfil: "juridico", rubroId: "r", areas: ["civil"], volver: "/agentes" }, () => ({ cuerpo: { agentes, asignaciones: [], casos: [], umbrales: null } }));
+  assert.equal(h.boton("Probar").hasAttribute("disabled"), false);
+  assert.doesNotMatch(h.texto(), /Creá primero un agente/);
+});
+
+test("cita desde la agenda: «Agendar igual» vale para la persona que se controló, no para otra", async (t) => {
+  const personas = [{ id: "a", nombre: "Persona A", telefono: null }, { id: "b", nombre: "Persona B", telefono: null }];
+  const h = await abrir(t, cargar("agenda/formulario-cita").FormularioCita, { slug: "juridico", onListo() {}, onCancelar() {} }, (url) => (url.includes("buscar") ? { cuerpo: { personas } } : { estado: 409, cuerpo: { error: "Ya hay otra cita en ese horario.", code: "superposicion" } }));
+  const elegir = async (nombre: string) => {
+    await h.escribir(h.todos("input")[0], nombre);
+    await React.act(async () => void (await new Promise((r) => setTimeout(r, 320))));
+    const b = h.todos("button").find((x) => x.textContent.startsWith(nombre));
+    await React.act(async () => void disparar(b, "click"));
+  };
+  await elegir("Persona A");
+  await h.escribir(h.todos("input")[0], "2099-01-02T10:00");
+  await h.enviar();
+  assert.ok(h.boton("Agendar igual"));
+  await h.clic("Cambiar");
+  await elegir("Persona B");
+  assert.equal(h.boton("Agendar igual"), undefined);
 });

@@ -159,7 +159,9 @@ function SelectorAgente({ derivados, principalClave, valor, onChange }: { deriva
 function Probar({ derivados, areas }: { derivados: Agente[]; areas: string[] }) {
   const perfil = useContext(PerfilCtx);
   const [casos, setCasos] = useState<any[]>([]);
-  const [clave, setClave] = useState(derivados[0]?.clave ?? "");
+  const [elegida, setClave] = useState("");
+  // La sección puede abrirse antes de que llegue la lista: sin elección, vale el primero que haya.
+  const clave = elegida || derivados[0]?.clave || "";
   const [casoId, setCasoId] = useState("");
   const [mensajes, setMensajes] = useState("");
   const [busy, setBusy] = useState(false);
@@ -232,7 +234,8 @@ function Probar({ derivados, areas }: { derivados: Agente[]; areas: string[] }) 
 
 function PedirMejora({ derivados, principalClave }: { derivados: Agente[]; principalClave: string }) {
   const perfil = useContext(PerfilCtx);
-  const [clave, setClave] = useState(derivados[0]?.clave ?? principalClave);
+  const [elegida, setClave] = useState("");
+  const clave = elegida || derivados[0]?.clave || principalClave;
   const [pedido, setPedido] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -267,7 +270,8 @@ function PedirMejora({ derivados, principalClave }: { derivados: Agente[]; princ
 
 function Resultados({ derivados, alTerminar }: { derivados: Agente[]; alTerminar: () => Promise<void> }) {
   const perfil = useContext(PerfilCtx);
-  const [clave, setClave] = useState(derivados[0]?.clave ?? "");
+  const [elegida, setClave] = useState("");
+  const clave = elegida || derivados[0]?.clave || "";
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [res, setRes] = useState<any>(null);
@@ -381,7 +385,8 @@ function Crear({ rubroId, alTerminar }: { rubroId: string; alTerminar: () => Pro
 
 function Asignar({ rubroId, derivados, areas, asignaciones, alTerminar }: { rubroId: string; derivados: Agente[]; areas: string[]; asignaciones: Asignacion[]; alTerminar: () => Promise<void> }) {
   const perfil = useContext(PerfilCtx);
-  const [clave, setClave] = useState(derivados[0]?.clave ?? "");
+  const [elegida, setClave] = useState("");
+  const clave = elegida || derivados[0]?.clave || "";
   const [area, setArea] = useState(areas[0]);
   const [estado, setEstado] = useState<"apagada" | "activa" | "pausada">("apagada");
   const [pin, setPin] = useState("");

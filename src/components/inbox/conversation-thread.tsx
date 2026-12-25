@@ -195,13 +195,15 @@ export function ConversationThread({
     if (lastAtRef.current) qs.set("after", lastAtRef.current);
     qs.set("bot", "1");
     const cambios = atencion.current.cambios;
+    // Solo una lectura que salió después de quedar la duda la puede resolver.
+    const pedia = faltaLeerAtencion.current;
     const claveVentana = faltaLeerVentana.current;
     if (claveVentana) qs.set("ventana", "1");
     try {
       const res = await fetch(`/api/conversations/${conversationId}/messages?${qs}`, { cache: "no-store" });
       if (!res.ok) return false;
       const data = (await res.json()) as { messages?: ThreadMessage[]; estados?: DeliveryUpdate[]; audios?: AudioUpdate[]; parcial?: boolean; ai_enabled?: boolean; ventana?: { cerrada: boolean; aviso: string | null; porLineaArchivada?: boolean } };
-      if (faltaLeerAtencion.current && typeof data.ai_enabled === "boolean") {
+      if (pedia && atencion.current.cambios === cambios && typeof data.ai_enabled === "boolean") {
         faltaLeerAtencion.current = false;
         setAiOn(data.ai_enabled);
         router.refresh();
