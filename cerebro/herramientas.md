@@ -1,6 +1,6 @@
 ---
 description: Catálogo para que Claude elija solo la herramienta de cada tarea (skills, plugins, conectores, agentes, subagentes): qué es, cuándo sí, cuándo no, costo y si se probó. Con la lista de lo pago se consulta y los plugins que meten ruido. Se consulta por tarea; no se carga entero.
-actualizado: 2026-11-29
+actualizado: 2026-12-25
 ---
 
 # Herramientas: catálogo para elegir
@@ -16,6 +16,32 @@ Manda `ORDENES.md` (reglas 4, 5, 8 y 13). Fuentes: `18`, `11`, `17`, `06`, bitá
 5. Al cerrar la tarea, anotá en «Registro de uso» qué herramienta usaste y si sirvió.
 
 Costo: **gratis** = no cobra · **incluido** = entra en un plan que ya se paga · **gasta créditos** · **pago** · **sin confirmar** = tratar como paga.
+
+## Guía rápida: tarea → herramienta
+
+Los plugins están instalados y apagados (orden 40). Claude elige solo, sin preguntar, y usa **una o dos** por tarea, no todas.
+
+| Tarea | Se usa | Quién la hace |
+| --- | --- | --- |
+| Código del panel (servidor) | `idempotency-and-side-effects`, `query-discipline` | `dev-squad:backend-dev`, primer nivel si toca mensajes o permisos |
+| Migraciones | `migration-safety`, `index-design` | `dev-squad:database-engineer` |
+| Pantallas | `kocos-crm-diseno-y-accesibilidad` y las de `vectorlab-ux-skills` del caso | `dev-squad:frontend-dev` |
+| Cierre de diseño | `ux-audit`, `behavioral-evaluation`, `user-task-walkthrough` | Claude, con capturas |
+| Error difícil | `systematic-debugging` | Claude |
+| Revisar un cambio | La lista del lote | `dev-squad:code-reviewer`, distinto del que lo hizo |
+| Seguridad | `security-reviewer` (de `backend-design`), `claude-security` si es a fondo | Agente liviano |
+| Recorrido con navegador | Playwright del entorno | `dev-squad:playwright-engineer` |
+| Bot que respondió mal | `kocos-agentes-entrenamiento-y-evaluacion`, `agent-failure-repair` | Claude, solo con pedido del dueño (orden 32) |
+| Guiones y reels | `kocos-contenido-y-publicacion`, `hook-writer`, `reels-script` | Claude; nada en serie sin su «este sí» |
+| Textos de venta | `copy-diagnose`, `humanizer`, `dark-pattern-check` | Claude |
+| Landings y SEO | `kocos-landings-seo-y-conversion`, `lighthouse-audit` | Agente liviano |
+| Base, despliegues, redes, PC | Conectores Supabase, Vercel, Metricool y Desktop Commander | Claude directo, sin agente |
+
+**Cómo se usa algo apagado:** 1) `bash .claude/plugin-a-demanda.sh "palabra"` da la ruta; 2) se lee ese único archivo; 3) si lo necesita un agente, se le pasa la ruta. No hace falta prenderlo. Solo los conectores propios de un plugin y sus ganchos piden prenderlo de verdad.
+
+**Si acá no está:** buscar con grep en `cerebro/indice-plugins.md` (todos los instalados y qué traen). Si sirvió, se suma a esta tabla.
+
+**Cuándo lanzar agentes:** solo si el trabajo es largo, se puede partir o necesita un revisor distinto. Lo que se resuelve en pocos pasos lo hace Claude directo. Siempre livianos.
 
 ## Panel y código
 
