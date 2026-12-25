@@ -50,6 +50,10 @@ test("sin SVG, demasiado grande o no texto: vacío", () => {
 test("los dos lugares que pintan el SVG lo limpian antes", () => {
   for (const r of ["src/components/contenido/creador-guiado.tsx", "src/components/contenido/contenido-etapa3.tsx"]) {
     const s = readFileSync(join(process.cwd(), r), "utf8");
-    for (const m of s.matchAll(/dangerouslySetInnerHTML=\{\{ __html: ([^}]+) \}\}/g)) assert.match(m[1], /^limpiarSvg\(/, r);
+    const pintados = [...s.matchAll(/dangerouslySetInnerHTML=\{\{ __html: ([^}]+) \}\}/g)];
+    // Cada aparición tiene que caer en la expresión: escrita de otra forma, el bucle no entraba y pasaba sola.
+    assert.ok(pintados.length >= 1, `${r}: pinta el SVG`);
+    assert.equal(pintados.length, s.split("dangerouslySetInnerHTML").length - 1, `${r}: hay un pintado que no se está revisando`);
+    for (const m of pintados) assert.match(m[1], /^limpiarSvg\(/, r);
   }
 });

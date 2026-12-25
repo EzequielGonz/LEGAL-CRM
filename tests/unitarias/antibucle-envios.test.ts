@@ -23,6 +23,7 @@ import { FOLLOWUP_TASK_STATUS_LABEL } from "@/lib/seguimiento/circuito";
 import { ESTADOS_QUE_CUENTAN } from "@/lib/seguimiento/recontacto-plantilla";
 import { WasenderError } from "@/lib/wasender/cliente";
 import { evaluarAccion, type EntradaArnes } from "@/lib/oficina/empresa/arnes";
+import { fetchFalso } from "./soporte/base-falsa";
 
 const leer = (ruta: string) => readFileSync(ruta, "utf8");
 const meta = (codigo: number, http = 400) => classifySendFailure(new WhatsAppSendError("prueba", http, codigo));
@@ -208,8 +209,9 @@ test("b) nada vuelve a la cola de una campaña sin una persona", () => {
   assert.match(leer("src/lib/campaign-recipients.ts"), /onConflict: "campaign_id,contact_id", ignoreDuplicates: true/);
   // Volver a la cola a los limitados es una acción con sesión y bitácora.
   const limitados = leer("src/app/api/campaigns/[id]/reintentar-limitados/route.ts");
-  assert.match(limitados, /requireSession/);
-  assert.match(limitados, /ops_change_log/);
+  // La llamada y la escritura, no el nombre suelto: el import y el comentario de la ruta también lo nombran.
+  assert.match(limitados, /await requireSession\(/);
+  assert.match(limitados, /from\("ops_change_log" as any\) as any\)\.insert\(/);
 });
 
 /** Archivos .ts y .tsx de una carpeta, recursivo. */
@@ -235,8 +237,8 @@ test("a) solo la calidad roja de Meta pausa sola una campaña: las demás pausas
   assert.match(calidad, /if \(calidad !== "baja"\) return \[\];/);
   assert.match(leer("src/lib/whatsapp/estado-linea.ts"), /RED: "baja"/);
   // Las rutas manuales piden sesión.
-  assert.match(leer("src/app/api/marketing/auto-outreach/route.ts"), /requireSession/);
-  assert.match(leer("src/app/api/campaigns/[id]/pause/route.ts"), /requireSession/);
+  assert.match(leer("src/app/api/marketing/auto-outreach/route.ts"), /await requireSession\(/);
+  assert.match(leer("src/app/api/campaigns/[id]/pause/route.ts"), /await requireSession\(/);
   // El motor de campañas solo pausa a través de la calidad de Meta.
   const motor = leer("src/lib/campaigns.ts");
   const tick = motor.slice(motor.indexOf("async function tickLocked"), motor.indexOf("export async function tickAllActiveCampaigns"));
@@ -244,6 +246,23 @@ test("a) solo la calidad roja de Meta pausa sola una campaña: las demás pausas
   assert.match(tick, /readiness\.calidadMeta === "baja"[\s\S]{0,80}pausarPorCalidadMeta/);
   // El latido no pausa nada por su cuenta.
   assert.doesNotMatch(leer("src/app/api/campaigns/tick/route.ts"), /pausada|pauseCampaign\(/);
+});
+
+test("a y b) pausar y volver a la cola sin sesión: 401 y la base ni se toca", async (t) => {
+  const { pedidos } = fetchFalso(t);
+  const id = "00000000-0000-4000-8000-0000000000a1";
+  const pedido = (ruta: string, cuerpo: object) => new Request(`https://panel.prueba.invalid${ruta}`, { method: "POST", body: JSON.stringify(cuerpo) });
+  const props = { params: Promise.resolve({ id }) };
+  const auto = await import("@/app/api/marketing/auto-outreach/route");
+  const pausa = await import("@/app/api/campaigns/[id]/pause/route");
+  const limitados = await import("@/app/api/campaigns/[id]/reintentar-limitados/route");
+  const respuestas = {
+    "prospección automática": await auto.POST(pedido("/api/marketing/auto-outreach", { action: "pausar" })),
+    "pausar campaña": await pausa.POST(pedido(`/api/campaigns/${id}/pause`, { perfil: "marketing" }), props),
+    "volver a la cola": await limitados.POST(pedido(`/api/campaigns/${id}/reintentar-limitados`, { perfil: "marketing" }), props),
+  };
+  for (const [nombre, r] of Object.entries(respuestas)) assert.equal(r.status, 401, nombre);
+  assert.deepEqual(pedidos.map((p) => `${p.metodo} ${p.tabla}`), [], "sin sesión no se lee ni se escribe nada");
 });
 
 test("a) arnés del Cerebro: la pausa de la línea solo se guarda con calidad roja de Meta", () => {
