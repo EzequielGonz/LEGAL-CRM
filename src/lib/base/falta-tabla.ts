@@ -11,3 +11,9 @@ export function esTablaFaltante(e: unknown): boolean {
   const mensaje = String(x.message ?? (typeof e === "string" ? e : ""));
   return /relation .* does not exist|could not find the table|schema cache/i.test(mensaje);
 }
+
+/** ¿La función de la base todavía no existe? Solo ahí vale la lectura de respaldo: ante un vencimiento (57014) u otro error, repetir agrava la lentitud. */
+export function esFuncionFaltante(e: unknown): boolean {
+  const codigo = (e as { code?: unknown } | null | undefined)?.code;
+  return codigo === "PGRST202" || codigo === "42883";
+}

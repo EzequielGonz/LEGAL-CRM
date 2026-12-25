@@ -18,7 +18,7 @@ import { significaCifraHoy } from "@/lib/didactico";
 import { cantidad } from "@/lib/textos/pantalla";
 import { Boton, Cifra } from "@/components/premium";
 import { K } from "@/components/perfiles/clases";
-import { Chip, ESTADO_CAMPANA, EditarPerfil, MenuAcciones, AvisoDatosViejos, usePerfilesEnVivo, type MarcaTarjeta } from "@/components/perfiles/perfil-selector";
+import { Chip, ESTADO_CAMPANA, EditarPerfil, MenuAcciones, AvisoDatosViejos, TEXTO_FALTAN_DATOS, TEXTO_SIN_DERIVAR_SIN_DATO, usePerfilesEnVivo, type MarcaTarjeta } from "@/components/perfiles/perfil-selector";
 
 /** Aviso accionable de la tarjeta: lleva a la lista donde se resuelve (44 px de alto, foco visible). */
 const ENLACE_CHIP = "inline-flex min-h-11 items-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]";
@@ -63,7 +63,7 @@ export function SelectorPerfilesPC({
   cifras: Record<string, ResumenCifras | null>;
 }) {
   const router = useRouter();
-  const { perfiles, setPerfiles, aviso, avisoError, pausar, cifras: cifrasVivas, datosViejos, reintentar } = usePerfilesEnVivo(inicial, { cifras: cifrasIniciales });
+  const { perfiles, setPerfiles, aviso, avisoError, pausar, cifras: cifrasVivas, datosViejos, reintentar, refTarjetas } = usePerfilesEnVivo(inicial, { cifras: cifrasIniciales });
   const cifras = cifrasVivas ?? cifrasIniciales;
   const [marcas, setMarcas] = useState(marcasIniciales);
   const [editando, setEditando] = useState<string | null>(null);
@@ -76,7 +76,7 @@ export function SelectorPerfilesPC({
         </p>
       )}
       <AvisoDatosViejos texto={datosViejos} onReintentar={reintentar} />
-      <ul className="grid gap-4 lg:grid-cols-2">
+      <ul ref={refTarjetas} className="grid gap-4 lg:grid-cols-2">
         {perfiles.map((p) => {
           const slug = temaDe(p.slug);
           const original = marcaDe(slug);
@@ -84,8 +84,6 @@ export function SelectorPerfilesPC({
           const banda = estiloTarjeta(slug, m.acento);
           const c = cifras[p.id] ?? null;
           const b = c?.ultimaBase ?? null;
-          // 06/12: si «esperan respuesta» no se pudo leer, no se dice «Todo al día».
-          const pendientes = p.accion.humano === null ? null : p.accion.sin_derivar + p.accion.humano;
           const ficha = (id: string) => (slug === "juridico" ? `/prospectos/${id}` : `/ficha/${id}`);
           return (
             <li key={p.id} data-tema={slug} className="perfil-pc tarjeta-perfil relative isolate flex flex-col overflow-hidden rounded-xl">
@@ -114,11 +112,13 @@ export function SelectorPerfilesPC({
                 <div className="flex items-start gap-4">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      {p.accion.sin_derivar > 0 && (
+                      {p.accion.sin_derivar === null ? (
+                        <Chip tono="info">{TEXTO_SIN_DERIVAR_SIN_DATO}</Chip>
+                      ) : p.accion.sin_derivar > 0 ? (
                         <Link href={hrefDeAviso(slug, "sin_derivar")} className={ENLACE_CHIP}>
                           <Chip tono="urgente">{p.accion.sin_derivar === 1 ? "1 captado sin derivar" : `${p.accion.sin_derivar} captados sin derivar`}</Chip>
                         </Link>
-                      )}
+                      ) : null}
                       {p.accion.humano === null ? (
                         <Chip tono="info">{TEXTO_NO_SE_PUDO_CONTAR}</Chip>
                       ) : p.accion.humano > 0 ? (
@@ -129,7 +129,8 @@ export function SelectorPerfilesPC({
                       {(p.recibidos24h ?? 0) > 0 && <Chip tono="info">{p.recibidos24h === 1 ? "1 persona escribió" : `${cantidad(p.recibidos24h, "persona")} escribieron`} en 24 h</Chip>}
                       {p.campana && <Chip tono={p.campana.estado === "en_curso" ? "ok" : "info"}>Campaña {ESTADO_CAMPANA[p.campana.estado] ?? p.campana.estado}</Chip>}
                       {(p.programadas ?? 0) > 0 && <Chip tono="info">{p.programadas === 1 ? "1 publicación programada" : `${p.programadas} publicaciones programadas`}</Chip>}
-                      {pendientes === 0 && !(p.recibidos24h ?? 0) && <Chip tono="ok">Todo al día</Chip>}
+                      {p.alDia === null && p.accion.sin_derivar !== null && p.accion.humano !== null && <Chip tono="info">{TEXTO_FALTAN_DATOS}</Chip>}
+                      {p.alDia && <Chip tono="ok">Todo al día</Chip>}
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center">
@@ -225,7 +226,9 @@ export function SelectorPerfilesPC({
                         <span className="sr-only"> de {m.nombre}: ver la lista</span>
                       </Link>
                     </p>
-                    {p.casos.length > 0 ? (
+                    {p.casos === null ? (
+                      <p className="mt-2 text-sm text-[var(--e-texto-2)]">No se pudieron leer los últimos captados. Se vuelven a pedir solos en un minuto.</p>
+                    ) : p.casos.length > 0 ? (
                       <ul className="mt-2">
                         {p.casos.slice(0, 3).map((x) => (
                           <li key={x.id}>

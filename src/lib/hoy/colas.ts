@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { esFuncionFaltante } from "@/lib/base/falta-tabla";
 import { cierreClaroDe, cierreDelUltimoMensajeDeLaPersona, descarteDe, type CierreClaro, type Descarte } from "@/lib/hoy/descartes";
 import { aplicarCondiciones, indicadorPorClave } from "@/lib/indicadores";
 import { enTandas, leerTodasLasPaginas } from "@/lib/cifras/paginar";
@@ -81,7 +82,7 @@ export interface ColasHoy {
 /**
  * Último mensaje de cada chat (una fila por chat), con la función de la base `conversation_last_messages`.
  * 05/12: antes se traían hasta 1500 mensajes y la base corta en 1000: con chats largos, los más viejos quedaban sin
- * su último mensaje. Si la función no responde, se vuelve a la lectura de antes (21 días). Si las dos fallan, error.
+ * su último mensaje. Si la función todavía no existe, se vuelve a la lectura de antes (21 días). Ante cualquier otra falla, error.
  */
 export async function ultimosMensajesDe(ids: string[]): Promise<MensajeDeCola[]> {
   if (!ids.length) return [];
@@ -91,6 +92,7 @@ export async function ultimosMensajesDe(ids: string[]): Promise<MensajeDeCola[]>
     (e: unknown) => ({ error: e })
   );
   if (!r.error) return (r.data ?? []) as MensajeDeCola[];
+  if (!esFuncionFaltante(r.error)) throw r.error;
   const desde = new Date(Date.now() - DIAS_VENTANA * 24 * 3600 * 1000).toISOString();
   // 10/12: de a tandas (la lista de ids puede ser larga) y con tope por tanda.
   const partes = await Promise.all(

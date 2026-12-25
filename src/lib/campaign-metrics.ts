@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
+import { FallaDeBase, esFallaDeBase } from "@/lib/base/resultado";
 
 /**
  * Cifras de una campaña (doc. 1, 3.3): un solo cálculo en la base
@@ -35,7 +36,7 @@ async function leerCampaignMetrics(campaignId: string): Promise<CampaignMetrics 
   const supabase = createAdminClient();
   const { data, error } = await supabase.rpc("campaign_metrics", { p_campaign: campaignId });
   // Un error no se guarda en memoria: se vuelve a intentar en el próximo pedido.
-  if (error) throw new Error(error.message);
+  if (error) throw new FallaDeBase("calcular las cifras de la campaña", error);
   return (data as CampaignMetrics | null) ?? null;
 }
 
@@ -58,8 +59,9 @@ export async function getCampaignMetrics(campaignId: string): Promise<CampaignMe
   try {
     return await campanaEnMemoria(campaignId);
   } catch (primero: any) {
-    // Fuera de una petición de Next (pruebas, tareas) no hay memoria: lectura directa.
     try {
+      // Si falló la base, no se repite. Fuera de una petición de Next (pruebas, tareas) no hay memoria: lectura directa.
+      if (esFallaDeBase(primero)) throw primero;
       return await leerCampaignMetrics(campaignId);
     } catch (err: any) {
       console.error("[campaña] No se pudieron calcular las cifras:", err?.message ?? primero?.message ?? err);
