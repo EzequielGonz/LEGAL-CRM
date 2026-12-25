@@ -801,9 +801,8 @@ test("cerebro/pendientes: un pendiente de un rubro solo se delega a ese rubro", 
 // Asistente, Jarvis y laboratorio
 // ---------------------------------------------------------------------------
 
-const pregunta = [{ rol: "usuario", texto: "¿Cómo venimos con las campañas de este perfil?" }];
-/** Jarvis no deja una propuesta por una pregunta: para eso hace falta una orden. */
-const orden = [{ rol: "usuario", texto: "Pausá la campaña en curso de este perfil." }];
+// Pide las dos cosas: desde el 25/12 Jarvis solo propone lo que la persona pidió.
+const pregunta = [{ rol: "usuario", texto: "Pausá la campaña en curso de este perfil y contame cómo venimos." }];
 /** El modelo de mentira pide las cifras del perfil y después pide pausar la campaña en curso. */
 const conHerramientas = () => ({
   entorno: { GEMINI_API_KEY: "valor-de-prueba" },
@@ -826,7 +825,7 @@ test("asistente: las herramientas leen y proponen solo sobre el perfil", async (
     await t.test(`desde ${propio.perfil}`, async (t) => {
       const c = await entrar(t, conHerramientas());
       const antes = c.foto();
-      const r = await c.pedir(asistente.POST, { ruta: "/api/asistente", perfil: propio.perfil, cuerpo: { mensajes: orden } });
+      const r = await c.pedir(asistente.POST, { ruta: "/api/asistente", perfil: propio.perfil, cuerpo: { mensajes: pregunta } });
       ok(r);
       assert.ok(!r.texto.includes(ajeno.marca));
       soloLoPropioEnLaCharla(c, propio, ajeno);
@@ -880,7 +879,7 @@ test("jarvis/mensaje: con «Este perfil», el modelo no puede pasarse a otro", a
           { name: "proponer_pausa_campana", args: {} },
         ]),
       });
-      const r = await c.pedir(jarvisMensaje.POST, { ruta: "/api/jarvis/mensaje", perfil: propio.perfil, cuerpo: { ruta: pantalla(propio), mensajes: orden } });
+      const r = await c.pedir(jarvisMensaje.POST, { ruta: "/api/jarvis/mensaje", perfil: propio.perfil, cuerpo: { ruta: pantalla(propio), mensajes: pregunta } });
       ok(r);
       assert.ok(!r.texto.includes(ajeno.marca));
       soloLoPropioEnLaCharla(c, propio, ajeno);
