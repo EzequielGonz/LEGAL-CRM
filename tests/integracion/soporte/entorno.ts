@@ -9,7 +9,8 @@
  *   externa hace fallar la prueba: ninguna prueba puede enviar un mensaje
  *   real ni tocar producción.
  */
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { promisify } from "node:util";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { hashPin } from "@/lib/acceso/pin";
@@ -48,6 +49,15 @@ export function sql(query: string): string {
     process.env.PRUEBAS_PSQL ?? "docker compose -f tests/integracion/docker-compose.yml exec -T db psql -U postgres -d crm_pruebas"
   ).split(/\s+/);
   return execFileSync(cmd[0], [...cmd.slice(1), "-X", "-At", "-v", "ON_ERROR_STOP=1", "-c", query], { encoding: "utf8" }).trim();
+}
+
+/** Igual que `sql`, pero sin esperar: para que otro proceso trabaje en la base mientras corre lo que se prueba. */
+export async function sqlAparte(query: string): Promise<string> {
+  const cmd = (
+    process.env.PRUEBAS_PSQL ?? "docker compose -f tests/integracion/docker-compose.yml exec -T db psql -U postgres -d crm_pruebas"
+  ).split(/\s+/);
+  const { stdout } = await promisify(execFile)(cmd[0], [...cmd.slice(1), "-X", "-At", "-v", "ON_ERROR_STOP=1", "-c", query], { encoding: "utf8" });
+  return stdout.trim();
 }
 
 /** Cliente con la clave de servicio de la base de pruebas (para preparar y revisar datos). */
