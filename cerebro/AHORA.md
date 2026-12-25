@@ -5,6 +5,11 @@ actualizado: 2026-12-25
 
 # Ahora: cada frente
 
+**25/12 07:45 AR — sesión nueva en marcha y Codex activo a la par (orden 38). Nada publicado.**
+- **Tanda A en curso:** recepción, motor de campañas, candado de la preview y laboratorio. Siguen B, C, planos y etapas 2 a 6.
+- **Reparto con Codex** (en el PUENTE): Codex hace el perfil de Jarvis en la bandeja jurídica (`pantallas.ts` y `alcance.ts`), la Oficina virtual, OpenCode y las campañas de hoy con el dueño. Claude hace las tandas y la copia de C a E.
+- **Paquete para la nube: no se sube todavía.** Los textos están tapados, pero los archivos comprimidos y las copias de Git de adentro se copiaron sin revisar. Se está auditando.
+
 **25/12 07:40 AR — traspaso a una sesión nueva. Leer `cerebro/traspaso-sesion-2026-12-25.md` (manda sobre lo de abajo).**
 - La ola 1 y los planos se cortaron por el límite de uso: solo habían leído, no dejaron código ni planos. Se relanzan por tandas desde `docs/ejecucion-plan-2512/flujos/`.
 - Integración al día: 93 de 93. Se arregló «Base para campaña manual», que no mostraba a quienes agotaron el tercer contacto desde el 13/11. Nada publicado.
