@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { revalidateTag } from "next/cache";
 import { ETIQUETA_CONTEOS } from "@/lib/cifras/conteos";
+import { ETIQUETA_METRICAS } from "@/lib/metrics";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { aplicarCondiciones, contarIndicador, indicadorPorClave } from "@/lib/indicadores";
 import { ESPERAN_A_UNA_PERSONA } from "@/lib/definiciones/cifras";
@@ -9,6 +10,7 @@ import { personasQueEsperan, siguenEsperando, type EntradaEspera, type PersonaQu
 import { cifrasDeEspera, type CifrasRubro } from "@/lib/cifras";
 import { crearMemoriaCorta, olvidarCifras } from "@/lib/cifras/memoria";
 import { enTandas, leerTodasLasPaginas } from "@/lib/cifras/paginar";
+import { motivoDe } from "@/lib/cifras/medicion";
 
 /**
  * Lectura única de las cifras de un rubro (05/12, plan A7). Todas las pantallas que muestran
@@ -27,6 +29,8 @@ export interface QuienesEsperan {
   descartes: (FilaConNombre & { descarte: { etiqueta: string } })[];
   /** Captados sin derivar, contados completos. */
   captadosSinDerivar: number | null;
+  /** Solo si no se pudo leer: el código de la falla, para el registro (nunca el mensaje). */
+  motivo?: string;
 }
 
 /** Tope de seguridad (no de pantalla): si se pasa, la cifra figura «—». */
@@ -78,21 +82,37 @@ async function pidieronSinRespuesta(rubroId: string): Promise<EntradaEspera[]> {
 }
 
 async function leerSinMemoria(rubroId: string, areas: string[]): Promise<QuienesEsperan> {
-  const [colas, pidieron] = await Promise.all([colasDeHoy(rubroId, areas).catch(() => null), pidieronSinRespuesta(rubroId).catch(() => null)]);
-  if (!colas && !pidieron) return { lista: null, descartes: [], captadosSinDerivar: null };
+  let causa: unknown;
+  const fallo = (e: unknown) => {
+    causa ??= e;
+    return null;
+  };
+  const [colas, pidieron] = await Promise.all([colasDeHoy(rubroId, areas).catch(fallo), pidieronSinRespuesta(rubroId).catch(fallo)]);
+  const motivo = causa === undefined ? undefined : motivoDe(causa);
+  if (!colas && !pidieron) return { lista: null, descartes: [], captadosSinDerivar: null, motivo };
   const lista = personasQueEsperan({
     escribieron: (colas?.esperan ?? []).map((f) => ({ contactId: f.contactId, conversationId: f.conversationId, nombre: f.nombre, desde: f.desde, texto: f.texto ? `«${f.texto}»` : null, oportunidadId: f.oportunidadId, sinRespuesta: !!f.sinRespuesta })),
     pidieron: pidieron ?? [],
     descartadas: (colas?.descartes ?? []).map((d) => d.conversationId),
   });
   // Si una de las dos fuentes falló, la cifra no es completa: se avisa como «sin leer» en vez de mostrar menos.
-  return { lista: colas && pidieron ? lista : null, descartes: colas?.descartes ?? [], captadosSinDerivar: colas?.captadosSinDerivar ?? null };
+  return { lista: colas && pidieron ? lista : null, descartes: colas?.descartes ?? [], captadosSinDerivar: colas?.captadosSinDerivar ?? null, ...(motivo ? { motivo } : {}) };
 }
 
 const memoria = crearMemoriaCorta<QuienesEsperan>(20_000, Date.now, { deCifras: true });
+/** 25/12 (etapa 1C): una lectura incompleta se guarda unos segundos, no los 20. */
+const SEGUNDOS_INCOMPLETA = 5;
 
 /** Quiénes esperan una respuesta en un rubro (lista única + descartes + captados sin derivar). */
-export const leerQuienesEsperan = cache((rubroId: string, areas: string[]): Promise<QuienesEsperan> => memoria.leer(`${rubroId}|${areas.join(",")}`, () => leerSinMemoria(rubroId, areas)));
+export const leerQuienesEsperan = cache((rubroId: string, areas: string[]): Promise<QuienesEsperan> => {
+  const clave = `${rubroId}|${areas.join(",")}`;
+  return memoria.leer(clave, () =>
+    leerSinMemoria(rubroId, areas).then((q) => {
+      if (q.lista === null || q.captadosSinDerivar === null) memoria.acortar(clave, SEGUNDOS_INCOMPLETA * 1000);
+      return q;
+    })
+  );
+});
 
 /**
  * Después de responder, derivar, tomar el chat o cerrar descartes, la próxima lectura vuelve a la base.
@@ -100,6 +120,16 @@ export const leerQuienesEsperan = cache((rubroId: string, areas: string[]): Prom
  */
 export function olvidarQuienesEsperan() {
   olvidarCifras();
+}
+
+/**
+ * ¿El pedido cambió una oportunidad (derivar, captar, cerrar)? Solo ahí se renuevan además las cifras del perfil:
+ * es la consulta más cara y no tiene sentido recalcularla por cada mensaje que se manda.
+ */
+export function cambiaMetricas(pedido: unknown): boolean {
+  const url = (pedido as { url?: unknown } | null | undefined)?.url;
+  if (typeof url !== "string" || !URL.canParse(url)) return false;
+  return /^\/api\/oportunidades\/[^/]+\/?$/.test(new URL(url).pathname);
 }
 
 /** Envuelve una ruta que cambia a quién hay que responder: si sale bien, olvida las cifras guardadas. */
@@ -111,6 +141,7 @@ export function conOlvido<A extends unknown[]>(ruta: (...a: A) => Promise<Respon
       // 11/12: los conteos compartidos entre instancias también se renuevan (son solo cantidades).
       try {
         revalidateTag(ETIQUETA_CONTEOS);
+        if (cambiaMetricas(a[0])) revalidateTag(ETIQUETA_METRICAS);
       } catch {
         // Fuera de un pedido de Next (pruebas): alcanza con la memoria.
       }

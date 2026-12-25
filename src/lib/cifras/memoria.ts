@@ -46,6 +46,11 @@ export function crearMemoriaCorta<T>(ttlMs: number, reloj: () => number = Date.n
       if (clave === undefined) mapa.clear();
       else mapa.delete(clave);
     },
+    /** Deja vencer antes lo guardado (nunca lo alarga). Para resultados incompletos: sirven unos segundos, no todo el plazo. */
+    acortar(clave: string, ms: number) {
+      const hay = mapa.get(clave);
+      if (hay) hay.vence = Math.min(hay.vence, reloj() + ms);
+    },
     get tamano() {
       return mapa.size;
     },
