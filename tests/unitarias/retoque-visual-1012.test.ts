@@ -21,6 +21,7 @@ import {
   variablesEntrada,
 } from "../../src/lib/entrada";
 import { seccionCss } from "./apoyo-hoja-panel";
+import { soloCodigo } from "./soporte/codigo";
 
 // 10/12 · retoque visual (plan C): pruebas del retoque, sin pantalla.
 
@@ -120,6 +121,7 @@ test("entrada 3D: saltada o ya vista, también se corta lo de adentro de la tarj
   const i = css.indexOf("html[data-entrada-vista] .entrada-ingreso :is(");
   assert.ok(i > 0, "regla de corte dentro del ingreso");
   const regla = css.slice(i, css.indexOf("}", i));
+  assert.ok(PIEZAS_ENTRADA.some((p) => !p.startsWith(".entrada-")), "hay piezas de adentro de la tarjeta que comprobar");
   for (const pieza of PIEZAS_ENTRADA.filter((p) => !p.startsWith(".entrada-"))) assert.ok(regla.includes(pieza.replace(/\\"/g, '"')), pieza);
   assert.match(regla, /\.pin-tarjeta > div > \*/);
   assert.match(regla, /\.pin-tarjeta > :not\(\.pin-error\)/);
@@ -149,7 +151,7 @@ test("perfiles: entrada simultánea de las tarjetas, una vez por sesión, sin mo
   assert.notEqual(CLAVE_ENTRADA_PERFILES, CLAVE_ENTRADA);
   assert.ok(SCRIPT_ENTRADA_PERFILES.includes(CLAVE_ENTRADA_PERFILES) && SCRIPT_ENTRADA_PERFILES.includes(ATRIBUTO_ENTRADA_PERFILES));
   const pagina = readFileSync("src/app/perfiles/page.tsx", "utf8");
-  assert.match(pagina, /SCRIPT_ENTRADA_PERFILES/);
+  assert.match(soloCodigo(pagina), /__html: SCRIPT_ENTRADA_PERFILES \}\}/);
   assert.match(pagina, /<EntradaPerfiles \/>/);
   assert.match(readFileSync("src/components/perfiles/entrada-perfiles.tsx", "utf8"), /useEntradaUnaVez\(CLAVE_ENTRADA_PERFILES, ATRIBUTO_ENTRADA_PERFILES\)/);
   assert.match(css, /html:not\(\[data-entrada-perfiles-vista\]\) ul > li\.perfil-pc \{ animation: entrada-perfil var\(--mv-escena\) var\(--mv-llega\) backwards !important; \}/);
@@ -161,6 +163,7 @@ test("perfiles: entrada simultánea de las tarjetas, una vez por sesión, sin mo
 
 test("perfiles: «Cerrar sesión» vuelve a cambiar al pasar el mouse o con foco", () => {
   assert.match(css, /\.escena-oscura \.escena-gris:is\(:hover, :focus-visible\) \{ color: #fff !important; \}/);
+  assert.ok(css.includes(".escena-oscura .escena-gris {"), "está la regla a la que tiene que ganarle (si no, se compara contra -1)");
   assert.ok(css.indexOf(".escena-gris:is(:hover") > css.indexOf(".escena-oscura .escena-gris {"));
 });
 
@@ -172,7 +175,7 @@ test("ingreso: el formulario plano respalda a Lit Room y la entrada anterior que
   assert.match(ingreso, /<EntradaIngreso>\s*<PinLoginForm /);
   assert.match(ingreso, /import\("@\/components\/inicio\/escena"\)/);
   assert.doesNotMatch(perfiles, /<EntradaInicio /);
-  assert.match(login, /SCRIPT_ENTRADA/);
+  assert.match(soloCodigo(login), /__html: SCRIPT_ENTRADA \}\}/);
   assert.doesNotMatch(login + ingreso, /LamparaIngreso/);
   assert.match(readFileSync("src/components/acceso/lampara-ingreso.tsx", "utf8"), /ARCHIVADA 10\/12/);
   assert.match(readFileSync("src/components/acceso/entrada-ingreso.tsx", "utf8"), /<main /);

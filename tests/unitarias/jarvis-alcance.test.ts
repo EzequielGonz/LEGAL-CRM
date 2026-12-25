@@ -14,6 +14,7 @@ import {
 } from "../../src/lib/jarvis/alcance";
 import { RUBRO_IDS } from "../../src/lib/rubros";
 import { DECLARACIONES_JARVIS_TODOS } from "../../src/lib/asistente/motor";
+import { soloCodigo } from "./soporte/codigo";
 
 test("Jarvis único: los dos alcances se llaman como los ve el dueño", () => {
   assert.equal(ETIQUETA_ALCANCE.perfil, "Este perfil");
@@ -111,7 +112,7 @@ test("el servidor comprueba el alcance: la ruta de Jarvis lee el alcance y repit
   const ruta = readFileSync(join(__dirname, "../../src/app/api/jarvis/mensaje/route.ts"), "utf8");
   assert.match(ruta, /leerAlcance\(body\)/);
   assert.match(ruta, /requireSession\(request\)/);
-  assert.match(ruta, /chequearTopeGemini/);
+  assert.match(soloCodigo(ruta), /await chequearTopeGemini\(/);
   const motor = readFileSync(join(__dirname, "../../src/lib/asistente/motor.ts"), "utf8");
   assert.match(motor, /perfilDeHerramienta\(alcance, a\.perfil\)/, "en «Este perfil» se rechaza otro perfil");
 });

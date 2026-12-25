@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { soloCodigo } from "./soporte/codigo";
 import {
   DECLARACIONES_GENERALES,
   aplicarAjustes,
@@ -297,6 +298,9 @@ test("asistente general: no escucha el evento del asistente de perfil ni lo mont
   assert.equal(EVENTO_ASISTENTE, "crm:asistente");
   const panel = readFileSync("src/components/asistente/asistente-panel.tsx", "utf8");
   for (const nombre of [/\bEVENTO_ASISTENTE\b/, /\babrirAsistente\b/, /export function AsistentePanel\b/]) assert.match(panel, nombre);
+  // Con la línea del import alcanzaba: el panel además tiene que escuchar ese evento (abrirAsistente solo lo reexporta).
+  assert.match(soloCodigo(panel), /^const EVENTO = EVENTO_ASISTENTE;$/m);
+  assert.match(soloCodigo(panel), /addEventListener\(EVENTO, /);
   // 05/12: el acceso viejo se archivó en src/archivo/asistente-general/ (no se borra).
   for (const f of ["src/archivo/asistente-general/asistente-general.tsx", "src/components/asistente/chat-asistente-general.tsx", "src/components/asistente/boceto-campanas.tsx"]) {
     const codigo = readFileSync(f, "utf8");

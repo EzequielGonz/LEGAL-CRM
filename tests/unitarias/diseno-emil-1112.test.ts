@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { SCRIPT_PRIMERA_ENTRADA, CLAVE_PRIMERA_CARGA, DURACION_ENTRADA_MS } from "../../src/lib/primera-carga";
 import { HOJA_PANEL, seccionCss } from "./apoyo-hoja-panel";
+import { soloCodigo } from "./soporte/codigo";
 
 const leer = (p: string) => readFileSync(p, "utf8");
 const sinComentarios = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -53,7 +54,7 @@ test("#10 entradas cortas: 150-180 ms, sin escalonado y solo en la primera carga
   assert.ok(DURACION_ENTRADA_MS >= 150 && DURACION_ENTRADA_MS <= 180);
   assert.match(SCRIPT_PRIMERA_ENTRADA, new RegExp(`sessionStorage\\.getItem\\("${CLAVE_PRIMERA_CARGA}"\\)`));
   assert.match(SCRIPT_PRIMERA_ENTRADA, /removeAttribute\("data-primera"\)/);
-  assert.match(leer("src/app/layout.tsx"), /SCRIPT_PRIMERA_ENTRADA/);
+  assert.match(soloCodigo(leer("src/app/layout.tsx")), /__html: SCRIPT_PRIMERA_ENTRADA \}\}/);
   const hojas = ["vidrio", "motion", "vivo"].map((h) => sinComentarios(seccionCss(h))).join("\n");
   // Sin cascada en las entradas de pantalla y listas.
   assert.doesNotMatch(hojas, /fila-entra \d+ms/);
