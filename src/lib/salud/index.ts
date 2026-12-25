@@ -114,7 +114,7 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
 
   const presupuestoP = seguro(() => resumenPresupuesto(ahora), null);
 
-  const [[latido, pausa, cuarentena, entrante, agentes, turnos, errores, avisos, presupuestos, ultimoError], listos, calidad] = await Promise.all([Promise.all([
+  const [[latido, pausa, cuarentena, entrante, agentes, turnosPorPerfil, avisos, presupuestos], listos, calidad] = await Promise.all([Promise.all([
     seguro(async () => ((await s.from("system_settings").select("value").eq("key", CLAVE_LATIDO).maybeSingle()).data as any)?.value ?? null, null),
     getAutomationPause(),
     // 22/11: definición única de retenidos (`definiciones/retenidos.ts`): sin revisar, sin tope de horas, por perfil.
@@ -127,33 +127,33 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
     }, [] as RetenidoMinimo[], "los mensajes retenidos"),
     seguro(async () => ((await s.from("messages").select("created_at").eq("direction", "entrante").order("created_at", { ascending: false }).limit(1).maybeSingle()).data as any)?.created_at ?? null, null),
     seguro(async () => ((await s.from("ai_agents").select("area, active")).data ?? []) as { area: string; active: boolean }[], []),
-    seguro(() => contar(s.from("agent_turn_logs" as any).select("id", { count: "exact", head: true }).gte("created_at", hace24)), 0, "los turnos del bot"),
-    seguro(() => contar(s.from("agent_turn_logs" as any).select("id", { count: "exact", head: true }).gte("created_at", hace24).eq("resultado", "error")), 0, "los turnos del bot"),
+    // 25/12: por negocio y con el mismo criterio que `leerFallas` (resultado = error). Sin negocio van las llamadas internas.
+    Promise.all(
+      [...PERFILES, null].map((p) =>
+        seguro(
+          async () => {
+            const deEste = (cols: string, soloContar: boolean) => {
+              const q = (s.from("agent_turn_logs" as any) as any).select(cols, { count: "exact", head: soloContar }).gte("created_at", hace24);
+              return p ? q.eq("rubro_id", RUBRO_IDS[p.slug as SlugPerfil]) : q.is("rubro_id", null);
+            };
+            // 24/10: con el último error, para llevar directo a esa conversación y explicarlo (sin datos de la persona).
+            const [total, fallidos] = await Promise.all([contar(deEste("id", true)), deEste("conversation_id, error, created_at", false).eq("resultado", "error").order("created_at", { ascending: false }).limit(1)]);
+            if (fallidos.error) throw fallidos.error;
+            const u = fallidos.data?.[0];
+            return {
+              slug: p?.slug ?? null,
+              total,
+              errores: (fallidos.count ?? 0) as number,
+              ultimo: u ? { conversacionId: u.conversation_id ?? null, perfil: p?.nombre ?? null, error: u.error ?? null, at: u.created_at } : null,
+            };
+          },
+          { slug: p?.slug ?? null, total: 0, errores: 0, ultimo: null },
+          "los turnos del bot"
+        )
+      )
+    ),
     seguro(() => leerEstadoAvisos(), {} as Awaited<ReturnType<typeof leerEstadoAvisos>>),
     seguro(() => contar(s.from("marketing_budgets" as any).select("id", { count: "exact", head: true }).eq("estado", "pedido").lte("pedido_at", hace20)), 0, "los presupuestos"),
-    // 24/10: el último error, para llevar directo a esa conversación y explicarlo.
-    seguro(async () => {
-      const { data } = await s
-        .from("agent_turn_logs" as any)
-        // 11/12: sin contacts(full_name): Salud no muestra datos de prospectos.
-        .select("conversation_id, error, created_at, conversations(contact_id, area)")
-        .gte("created_at", hace24)
-        .eq("resultado", "error")
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (!data) return null;
-      const d: any = data;
-      const area = d.conversations?.area ?? null;
-      return {
-        conversacionId: d.conversation_id ?? null,
-        contactoId: d.conversations?.contact_id ?? null,
-        perfil: area ? PERFILES.find((p) => p.area === area || (p.slug === "juridico" && area === "penal"))?.nombre ?? area : null,
-        perfilSlug: area ? PERFILES.find((p) => p.area === area || (p.slug === "juridico" && area === "penal"))?.slug ?? null : null,
-        error: d.error ?? null,
-        at: d.created_at,
-      };
-    }, null),
   ]), listosP, calidadP]);
 
   const perfiles = PERFILES.map((p, i) => {
@@ -191,7 +191,7 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
     secretoMeta: Boolean(process.env.META_APP_SECRET?.trim() || process.env.META_APP_SECRETS?.trim()),
     ultimoEntrante: entrante,
     perfiles,
-    turnos24h: { errores, total: turnos, ultimo: ultimoError },
+    turnosPorPerfil,
     iaSinCredito,
     presupuestosAtrasados: presupuestos,
     calidadLineas,

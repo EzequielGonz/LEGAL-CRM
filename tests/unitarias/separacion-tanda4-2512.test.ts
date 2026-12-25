@@ -11,9 +11,12 @@ import { solicitarAtencion } from "@/lib/captacion";
 import { vigilarPresupuesto } from "@/lib/presupuesto/servidor";
 import { listDevices, registerDevice, rubroElegido, setDeviceRubro } from "@/lib/push";
 import { RUBRO_IDS } from "@/lib/rubros";
+import { leerSalud } from "@/lib/salud";
+import { itemsDelPerfil } from "@/lib/salud/por-perfil";
+import { evaluarSalud, lecturaSimple, type DatosSalud } from "@/lib/salud/reglas";
 import { cifrar } from "@/lib/wasender/cifrado";
 import { procesarWebhook } from "@/lib/wasender/entrada";
-import { clienteFalso } from "./soporte/base-falsa";
+import { clienteFalso, fetchFalso, type PedidoFalso } from "./soporte/base-falsa";
 import { telefonosFalsos } from "./soporte/avisos-telefono";
 
 const silenciar = (t: TestContext) => t.mock.method(console, "error", () => undefined);
@@ -164,4 +167,65 @@ test("1 · si hay un teléfono de ese negocio, la crisis va solo a los que corre
   const { avisos } = telefonosFalsos(t, TELEFONOS);
   await atenderCrisis({ contact: { id: "contacto-1" }, conversationId: "conv-1", opportunityId: null, rubroId: RUBRO_IDS.juridico });
   assert.deepEqual(avisos.map((a) => a.dispositivo), ["de-juridico", "de-los-cuatro"]);
+});
+
+// ---------------------------------------------------------------- 3 · los errores de la IA son de quien los tuvo
+
+const PERFILES_4 = ["juridico", "coberturas_medicas", "agencia_0km", "marketing"] as const;
+const erroresDe = (items: Awaited<ReturnType<typeof leerSalud>>, slug: string) => itemsDelPerfil(items, slug).filter((i) => /con error en 24 h/.test(i.titulo));
+
+test("3 · cada negocio ve sus propios errores de la IA, aunque el último haya sido de otro", async (t) => {
+  silenciar(t);
+  t.mock.method(console, "warn", () => undefined);
+  const delBot = (rubro: string, error: boolean) => (p: PedidoFalso) => p.url.searchParams.get("rubro_id") === `eq.${rubro}` && (p.url.searchParams.get("resultado") === "eq.error") === error;
+  const turno = (id: string, at: string) => [{ conversation_id: id, error: "timeout", created_at: at }];
+  fetchFalso(t, [
+    { tabla: "agent_turn_logs", cuando: delBot(RUBRO_IDS.juridico, true), filas: turno("conv-j", "2026-12-25T10:00:00Z"), conteo: 29 },
+    { tabla: "agent_turn_logs", cuando: delBot(RUBRO_IDS.juridico, false), conteo: 50 },
+    { tabla: "agent_turn_logs", cuando: delBot(RUBRO_IDS.marketing, true), filas: turno("conv-m", "2026-12-25T14:00:00Z"), conteo: 1 },
+    { tabla: "agent_turn_logs", cuando: delBot(RUBRO_IDS.marketing, false), conteo: 40 },
+  ], { externo: () => Response.json({}) });
+  const items = await leerSalud(new Date("2026-12-25T15:00:00Z"));
+  const [juridico] = erroresDe(items, "juridico");
+  assert.match(juridico.titulo, /^29 respuestas/);
+  assert.match(juridico.detalle, /29 de 50/);
+  assert.equal(juridico.estado, "rojo");
+  assert.equal(juridico.href, "/conversacion/conv-j");
+  const [marketing] = erroresDe(items, "marketing");
+  assert.match(marketing.titulo, /^1 respuesta /);
+  assert.equal(marketing.estado, "amarillo");
+  for (const slug of ["coberturas_medicas", "agencia_0km"]) assert.deepEqual(erroresDe(items, slug), [], slug);
+  const claves = items.filter((i) => i.estado !== "verde").map((i) => `${i.clave}|${i.perfil ?? ""}`);
+  assert.equal(new Set(claves).size, claves.length, "un control por negocio, sin repetir clave");
+});
+
+const saludBase: DatosSalud = {
+  ahora: new Date("2026-12-25T15:00:00Z"), ultimoLatido: "2026-12-25T14:59:00Z", pausa: { ia: false, envios: false }, cuarentena24h: { cantidad: 0, motivo: null },
+  secretoMeta: true, ultimoEntrante: "2026-12-25T14:00:00Z", perfiles: [], turnos24h: { errores: 0, total: 0 }, presupuestosAtrasados: 0,
+};
+const turnos = (slug: string | null, errores: number, error: string, at: string) => ({ slug, errores, total: 100, ultimo: { conversacionId: slug ? `conv-${slug}` : null, perfil: null, error, at } });
+const SIN_CREDITO = "402 Payment Required: prepayment credits are depleted";
+
+test("3 · sin crédito es un solo aviso para los cuatro; quien tuvo otra falla ve además la suya", () => {
+  const items = evaluarSalud({ ...saludBase, iaSinCredito: true, turnosPorPerfil: [turnos("juridico", 4, "timeout", "2026-12-25T10:00:00Z"), turnos("marketing", 9, SIN_CREDITO, "2026-12-25T14:00:00Z")] });
+  for (const slug of PERFILES_4) assert.equal(itemsDelPerfil(items, slug).filter((i) => /sin crédito/.test(i.titulo)).length, 1, slug);
+  assert.match(erroresDe(items, "juridico")[0].titulo, /^4 /);
+  assert.deepEqual(erroresDe(items, "marketing"), []);
+});
+
+test("3 · las fallas internas, sin negocio, no se le cargan a ninguno ni desaparecen", () => {
+  const items = evaluarSalud({ ...saludBase, turnosPorPerfil: [turnos(null, 2, "timeout (interno)", "2026-12-25T14:00:00Z")] });
+  for (const slug of PERFILES_4) {
+    const [i] = erroresDe(items, slug);
+    assert.match(i.titulo, /^2 llamadas internas/, slug);
+    assert.equal(i.perfil, undefined);
+    assert.equal(i.href, undefined, "no hay una conversación para abrir");
+  }
+});
+
+test("3 · en Simple, el error de un negocio se cuenta igual que antes y abre su conversación", () => {
+  const [i] = evaluarSalud({ ...saludBase, turnosPorPerfil: [turnos("agencia_0km", 3, "timeout", "2026-12-25T14:00:00Z")] }).filter((x) => x.perfil === "agencia_0km");
+  const l = lecturaSimple(i);
+  assert.match(l.que, /^La IA tuvo 3 errores al responder/);
+  assert.equal(l.accion, "Abrir la conversación");
 });
