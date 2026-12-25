@@ -18,7 +18,8 @@ export interface FilaSalida {
   metadata?: Record<string, unknown> | null;
 }
 
-export type Salida = { proveedor: "meta" } | { proveedor: "wasender"; lineaId: string };
+/** `sinComprobar`: no se pudo saber si sale por otra línea; se informa Meta, como siempre. */
+export type Salida = { proveedor: "meta"; sinComprobar?: true } | { proveedor: "wasender"; lineaId: string };
 
 function lineaWasender(fila: FilaSalida | null): string | null {
   const md = fila?.metadata ?? null;
@@ -64,6 +65,6 @@ export async function salidaDeConversacion(conversationId: string, supabase = cr
     return reemplazo ? { proveedor: "wasender", lineaId: reemplazo } : decision;
   } catch (err) {
     console.error("[wasender] No se pudo decidir por dónde sale el mensaje; sale como siempre:", err);
-    return { proveedor: "meta" };
+    return { proveedor: "meta", sinComprobar: true };
   }
 }

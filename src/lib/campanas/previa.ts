@@ -3,7 +3,8 @@
  * escribe. Cada persona cae en un solo grupo y en un solo motivo, así que los grupos siempre suman el total.
  *
  * La decisión por persona es la del motor (`decidirAntesDeEnviar`) y se mira en el mismo orden: detención, tope,
- * teléfono, reserva y datos de la plantilla. Después, lo de la campaña entera: pausa, línea, horario y tope del día.
+ * teléfono, datos de la plantilla y reserva. Después, lo de la campaña entera: pausa, línea, horario y tope del día.
+ * La reserva del teléfono no se decide acá: la dice la base, con la misma función que usa el motor.
  */
 import { decidirAntesDeEnviar } from "@/lib/campanas/reglas-motor";
 import type { ContactBlock } from "@/lib/detention";
@@ -24,8 +25,10 @@ export const MOTIVOS_PREVIA = {
   tope_mixto: { grupo: "excluidos", titulo: "Tope: algunos intentos fallaron y otros salieron", explicacion: TEXTO_TOPE },
   tope_salidas: { grupo: "excluidos", titulo: `Tope: ${TOPE_SIN_RESPUESTA} mensajes sin respuesta`, explicacion: TEXTO_TOPE },
   sin_telefono: { grupo: "excluidos", titulo: "Sin teléfono", explicacion: "La ficha no tiene un número al que escribir." },
-  reserva_activa: { grupo: "excluidos", titulo: "Teléfono tomado por otra campaña", explicacion: "Otro envío ya reservó ese número. Quedarían «a revisar»." },
   falta_dato: { grupo: "excluidos", titulo: "Falta un dato de la plantilla", explicacion: "El mensaje no sale con un espacio vacío. Completá el dato y volvé a calcular." },
+  reserva_incierta: { grupo: "excluidos", titulo: "Teléfono tomado por un envío sin confirmar", explicacion: "No se sabe si el mensaje de ese otro envío salió. Esperan hasta que alguien lo resuelva: en cada persona dice cómo." },
+  reserva_activa: { grupo: "excluidos", titulo: "Teléfono tomado por otro envío", explicacion: "Otro envío ya tomó ese número. Esperan y, con la campaña en curso, salen después si todavía corresponde.", vuelveSolo: true },
+  diferido: { grupo: "excluidos", titulo: "Esperan un rato por otro envío", explicacion: "Coincidieron con otro envío al mismo número. Con la campaña en curso, salen solos desde la hora indicada, si todavía corresponde.", vuelveSolo: true },
   campana_archivada: { grupo: "excluidos", titulo: "Campaña archivada", explicacion: "Mientras esté archivada no sale nada." },
   pausa_general: { grupo: "excluidos", titulo: "Pausa general activa", explicacion: "No sale ningún envío automático hasta que se levante la pausa." },
   sin_linea_o_plantilla: { grupo: "excluidos", titulo: "Falta la línea o la plantilla", explicacion: "La campaña no puede enviar hasta que se resuelva." },
@@ -34,7 +37,7 @@ export const MOTIVOS_PREVIA = {
   incierto: { grupo: "dudosos", titulo: "No se sabe si el mensaje salió", explicacion: "No se reintenta solo, para no escribirles dos veces. Resolvelos uno por uno." },
   a_revisar: { grupo: "dudosos", titulo: "A revisar", explicacion: "Quedaron frenados hasta que alguien decida." },
   en_envio: { grupo: "dudosos", titulo: "En envío en este momento", explicacion: "El resultado todavía no llegó." },
-  telefono_repetido: { grupo: "dudosos", titulo: "Mismo teléfono que otra ficha de esta campaña", explicacion: "Si coinciden en el momento, la segunda queda «a revisar»; si no, el número recibe dos mensajes." },
+  telefono_repetido: { grupo: "dudosos", titulo: "Mismo teléfono que otra ficha de esta campaña", explicacion: "El número puede recibir dos mensajes: si coinciden en el momento, la segunda ficha espera y sale después si todavía corresponde." },
   analisis_pendiente: { grupo: "dudosos", titulo: "Depende del análisis del negocio", explicacion: "La prospección automática decide a quién escribe cuando le toca, según su análisis." },
 } as const satisfies Record<string, DatosMotivo>;
 
@@ -62,8 +65,10 @@ export interface PersonaPrevia {
   automaticos: number;
   /** De esos, cuántos no llegaron. */
   fallidos: number;
-  /** Motivo escrito si otra fila ya tiene reservado el teléfono. */
-  conflicto: string | null;
+  /** Otro envío tiene reservado el teléfono: el motivo escrito y si no se sabe si aquel salió. */
+  conflicto: { texto: string; incierto: boolean } | null;
+  /** Solo si el motor la difirió y la espera no pasó: la hora desde la que la vuelve a mirar, ya escrita. */
+  diferidoHasta: string | null;
   faltaDato: string | null;
   tambienEn: { campana: string | null; recontacto: boolean; seguimiento: boolean };
 }
@@ -135,8 +140,8 @@ function decidirPersona(p: PersonaPrevia, condiciones: CondicionesPrevia, telefo
     if (d.grupo === "tope") return motivoDeTope(p);
     return d.grupo === "detenido" ? { motivo: "detenido", detalle: p.detencion?.label ?? null } : { motivo: "sin_telefono", detalle: null };
   }
-  if (p.conflicto) return { motivo: "reserva_activa", detalle: p.conflicto };
   if (p.faltaDato) return { motivo: "falta_dato", detalle: `Falta ${p.faltaDato}.` };
+  if (p.conflicto) return { motivo: p.conflicto.incierto ? "reserva_incierta" : "reserva_activa", detalle: p.conflicto.texto };
   if (condiciones.dependeDelAnalisis) return { motivo: "analisis_pendiente", detalle: null };
   const clave = p.telefonoClave ?? d.telefono;
   if (telefonosQueSalen.has(clave)) return { motivo: "telefono_repetido", detalle: null };
@@ -160,9 +165,14 @@ export function previaDeCampana(personas: readonly PersonaPrevia[], condiciones:
   for (const p of unicas.values()) {
     const base = decidirPersona(p, condiciones, telefonosQueSalen);
     let final = base;
-    if (MOTIVOS_PREVIA[base.motivo].grupo === "elegibles") {
-      if (condiciones.bloqueo) final = condiciones.bloqueo;
-      else if (condiciones.espera) final = { motivo: "fuera_de_horario", detalle: condiciones.espera.detalle };
+    const elegible = MOTIVOS_PREVIA[base.motivo].grupo === "elegibles";
+    const diferida = !!p.diferidoHasta && (elegible || ["reserva_activa", "telefono_repetido", "analisis_pendiente"].includes(base.motivo));
+    // Lo de la campaña entera frena a todo el que iba a salir, ahora o más tarde.
+    if (condiciones.bloqueo && (elegible || diferida || base.motivo === "reserva_activa")) final = condiciones.bloqueo;
+    // La espera por un choque no entra en `base`: cambia sola con la hora.
+    else if (diferida) final = { motivo: "diferido", detalle: [`Puede salir desde las ${p.diferidoHasta}.`, condiciones.espera?.detalle].filter(Boolean).join(" ") };
+    else if (elegible) {
+      if (condiciones.espera) final = { motivo: "fuera_de_horario", detalle: condiciones.espera.detalle };
       else if (quedanHoy <= 0) final = { motivo: "tope_diario", detalle: cupo!.detalle };
       else quedanHoy--;
     }
@@ -198,31 +208,6 @@ export function cupoRestante(limite: number | null | undefined, enviadosHoy: num
   if (!limite || limite <= 0) return null;
   const restante = Math.max(0, limite - enviadosHoy);
   return { restante, detalle: `${dueno}: ${limite} por día. Hoy ${restante === 1 ? "queda 1" : `quedan ${restante}`}.` };
-}
-
-/** Fila con el teléfono reservado, como está en la base (migración 0720). */
-export interface FilaReserva {
-  id: string;
-  status: string;
-  sent_at: string | null;
-  claimed_at: string | null;
-  send_started_at: string | null;
-  send_uncertain: boolean | null;
-  telefono_reservado_at: string | null;
-}
-
-/**
- * ¿Esa reserva le impide a otra fila tomar el teléfono? Es la misma regla de `campaign_reserve_phone` (0720), que
- * corre en la base y no se puede llamar sin reservar. La prueba de integración compara las dos.
- */
-export function reservaOcupa(f: FilaReserva, ahora: Date, segundos: number): { ocupa: boolean; incierto: boolean } {
-  const ms = (v: string | null) => (v ? new Date(v).getTime() : NaN);
-  const reservado = ms(f.telefono_reservado_at);
-  const vigente = reservado > ahora.getTime() - segundos * 1000;
-  const enviando = f.status === "enviando" && reservado >= ms(f.claimed_at) && (!!f.send_started_at || vigente);
-  const recien = vigente && (["enviado", "entregado", "leido", "respondio"].includes(f.status) || (f.status === "opt_out" && !!f.sent_at));
-  const dudoso = f.status === "revisar" && !!f.send_uncertain;
-  return { ocupa: enviando || recien || dudoso, incierto: f.status === "revisar" || (f.status === "enviando" && !vigente) };
 }
 
 /** Automáticos que cuentan para el tope y cuántos no llegaron: solo los posteriores a la última respuesta. */

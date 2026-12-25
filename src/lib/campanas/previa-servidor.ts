@@ -9,14 +9,12 @@ import {
   contarParaElTope,
   cupoRestante,
   previaDeCampana,
-  reservaOcupa,
   type CondicionesPrevia,
-  type FilaReserva,
   type PersonaPrevia,
   type PreviaDeCampana,
 } from "@/lib/campanas/previa";
 import type { FichaPrevia } from "@/lib/campanas/previa-respuesta";
-import { RESERVA_TELEFONO_SEGUNDOS, textoConflicto } from "@/lib/campanas/reserva-telefono";
+import { leerEstadoReservas, textoConflicto, type ReservaAjena } from "@/lib/campanas/reserva-telefono";
 import { topeDiarioDeCampana } from "@/lib/campanas/tope-diario";
 import { enTandas, leerTodasLasPaginas, type PaginaLeida } from "@/lib/cifras/paginar";
 import { loadContactCalendar } from "@/lib/contacto/calendario";
@@ -97,7 +95,9 @@ interface FilaCola {
   error: string | null;
   review_reason: string | null;
   send_uncertain: boolean | null;
-  contacts: { full_name: string | null; phone: string | null } | null;
+  /** Migración 0720: el motor no la vuelve a mirar antes de esa hora. */
+  diferido_hasta?: string | null;
+  contacts: { full_name: string | null; phone: string | null; rubro_id: string | null } | null;
 }
 type Ficha = { id: string; phone: string | null; area: string };
 /** Lo mínimo para contar el tope de alguien, esté o no en una campaña. */
@@ -165,32 +165,47 @@ function fichasDelPerfil(fichas: Ficha[], areas: string[]) {
   };
 }
 
-/** Teléfonos que otra fila ya reservó. null = todavía no hay reservas (sin la migración 0720): nada frena un repetido. */
-async function conflictosPorTelefono(s: Db, claves: string[], campaignId: string, areas: string[], ahora: Date) {
-  type Fila = FilaReserva & { telefono_reservado: string; campaign_id: string; campaigns: { name: string; area: string } | null };
-  let filas: Fila[];
-  try {
-    filas = await porTandas(claves, (tels) =>
-      todas<Fila>("leer los teléfonos reservados", (d, h) =>
-        (s.from("campaign_contacts") as any)
-          .select("id, campaign_id, status, sent_at, claimed_at, send_started_at, send_uncertain, telefono_reservado, telefono_reservado_at, campaigns(name, area)")
-          .in("telefono_reservado", tels)
-          .order("id")
-          .range(d, h)
-      )
+/** Reservas vigentes de esos teléfonos. null = sin la migración 0720: nada frena un repetido. */
+async function reservasPorTelefono(s: Db, claves: string[]): Promise<Map<string, ReservaAjena> | null> {
+  let falta = false;
+  const filas = await porTandas(claves, async (tels) => {
+    const r = await leerEstadoReservas(s, tels);
+    if (!r) falta = true;
+    return r ?? [];
+  });
+  return falta ? null : new Map(filas.filter((r) => r.estado !== "libre").map((r) => [r.telefono, r]));
+}
+
+/** El choque de una fila con la reserva de su teléfono, escrito como lo escribe el motor. */
+function choqueDe(r: ReservaAjena | undefined, f: FilaCola, campaignId: string): PersonaPrevia["conflicto"] {
+  if (!r || (r.origen === "campana" && r.referencia === f.id)) return null;
+  const incierto = r.estado === "incierto";
+  // El nombre de la otra campaña solo se dice dentro del mismo perfil, igual que en la base.
+  const campana = r.rubro_id && r.rubro_id === f.contacts?.rubro_id ? r.campana : null;
+  const texto = textoConflicto({ resultado: "conflicto", origen: r.origen, mismaCampana: r.campana_id === campaignId, campana, incierto, esperaSegundos: 0 });
+  return { texto: r.libre_desde && !incierto ? `${texto} Se libera a las ${hora(new Date(r.libre_desde))}.` : texto, incierto };
+}
+
+const COLUMNAS_COLA = "id, contact_id, status, priority, queued_at, error, review_reason, send_uncertain, contacts(full_name, phone, rubro_id)";
+
+/** La cola sin resolver. Sin la 0720 no existe `diferido_hasta`: se lee como antes. */
+async function leerCola(s: Db, campaignId: string): Promise<FilaCola[]> {
+  const leer = (columnas: string) =>
+    todas<FilaCola>("leer los destinatarios de la campaña", (d, h) =>
+      s
+        .from("campaign_contacts")
+        .select(columnas as "*")
+        .eq("campaign_id", campaignId)
+        .in("status", ["pendiente", "enviando", "revisar"])
+        .order("id")
+        .range(d, h)
     );
+  try {
+    return await leer(`${COLUMNAS_COLA}, diferido_hasta`);
   } catch (e) {
-    if (e instanceof FallaDeBase && (e.codigo === "42703" || e.codigo === "PGRST204")) return null;
+    if (e instanceof FallaDeBase && (e.codigo === "42703" || e.codigo === "PGRST204")) return leer(COLUMNAS_COLA);
     throw e;
   }
-  const vigentes = filas.flatMap((f) => {
-    const r = reservaOcupa(f, ahora, RESERVA_TELEFONO_SEGUNDOS);
-    if (!r.ocupa) return [];
-    // El nombre de la otra campaña solo se dice si es del mismo perfil.
-    const campana = f.campaigns && areas.includes(f.campaigns.area) ? f.campaigns.name : null;
-    return [{ tel: f.telefono_reservado, id: f.id, texto: textoConflicto({ resultado: "conflicto", mismaCampana: f.campaign_id === campaignId, campana, incierto: r.incierto }) }];
-  });
-  return agrupar(vigentes, (v) => v.tel);
 }
 
 /** Otras campañas sin terminar en las que cada ficha todavía espera. */
@@ -241,6 +256,7 @@ async function otrasColas(s: Db, contactIds: string[], campaignId: string) {
 const diaDeSemana = (d: Date) => new Date(d.getTime() - 3 * 3_600_000).getUTCDay() || 7;
 
 const DIAS = ["", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+const hora = (d: Date) => d.toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23", hour: "2-digit", minute: "2-digit" });
 const cuando = (d: Date) =>
   d.toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23", weekday: "long", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
@@ -305,8 +321,7 @@ async function marcoDeCampana(s: Db, c: any, ahora: Date): Promise<Marco> {
   }
   // La pausa entre tandas solo frena a una campaña en curso: lanzar o reanudar la limpia.
   if (!espera && c.status === "en_curso" && c.batch_paused_until && new Date(c.batch_paused_until) > ahora) {
-    const hasta = new Date(c.batch_paused_until).toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23", hour: "2-digit", minute: "2-digit" });
-    espera = { detalle: `En pausa entre tandas hasta las ${hasta}.` };
+    espera = { detalle: `En pausa entre tandas hasta las ${hora(new Date(c.batch_paused_until))}.` };
   }
 
   // Topes del día: el de la campaña y el de la línea, contados con las mismas funciones del motor.
@@ -402,30 +417,26 @@ export async function leerPreviaDeCampana(campaignId: string, opciones: { ahora?
 
   const [marco, cola, filasTotales] = await Promise.all([
     marcoDeCampana(s, c, ahora),
-    todas<FilaCola>("leer los destinatarios de la campaña", (d, h) =>
-      s
-        .from("campaign_contacts")
-        .select("id, contact_id, status, priority, queued_at, error, review_reason, send_uncertain, contacts(full_name, phone)")
-        .eq("campaign_id", campaignId)
-        .in("status", ["pendiente", "enviando", "revisar"])
-        .order("id")
-        .range(d, h)
-    ),
+    leerCola(s, campaignId),
     s.from("campaign_contacts").select("id", { count: "exact", head: true }).eq("campaign_id", campaignId).then((r) => contar(r, "contar los destinatarios de la campaña")),
   ]);
-  // El orden de la cola del motor: prioridad y, dentro de cada una, el orden de carga.
-  cola.sort((a, b) => (a.priority ?? 1) - (b.priority ?? 1) || (a.queued_at ?? "").localeCompare(b.queued_at ?? "") || a.id.localeCompare(b.id));
-
   // Solo se investiga a quien está pendiente: lo demás ya tiene su grupo.
   const pendientes = cola.filter((f) => f.status === "pendiente");
   const ids = pendientes.map((f) => f.contact_id);
   const telefonos = pendientes.flatMap((f) => (f.contacts?.phone ? [f.contacts.phone] : []));
   const claves = telefonos.flatMap((t) => claveDeTelefono(t) ?? []);
-  const [detenidos, fichas, conflictos] = await Promise.all([
-    detainedContactIds([...new Set(ids)]),
-    fichasConEseTelefono(s, telefonos),
-    conflictosPorTelefono(s, claves, campaignId, areas, ahora),
-  ]);
+  const [detenidos, fichas, reservas] = await Promise.all([detainedContactIds([...new Set(ids)]), fichasConEseTelefono(s, telefonos), reservasPorTelefono(s, claves)]);
+  // Sin la función el motor no difiere a nadie, aunque haya quedado la columna.
+  const esperaHasta = (f: FilaCola) => (reservas && f.diferido_hasta ? f.diferido_hasta : "");
+  // El orden de la cola del motor: primero quienes nunca se difirieron y, dentro de eso, prioridad y orden de carga.
+  cola.sort(
+    (a, b) =>
+      Number(!!esperaHasta(a)) - Number(!!esperaHasta(b)) ||
+      esperaHasta(a).localeCompare(esperaHasta(b)) ||
+      (a.priority ?? 1) - (b.priority ?? 1) ||
+      (a.queued_at ?? "").localeCompare(b.queued_at ?? "") ||
+      a.id.localeCompare(b.id)
+  );
   // El tope suma todas las fichas del número, como el motor; las otras colas, solo las del mismo perfil.
   const porTelefono = agrupar(fichas, (f) => f.phone ?? "");
   const delPerfil = fichasDelPerfil(fichas, areas);
@@ -453,13 +464,14 @@ export async function leerPreviaDeCampana(campaignId: string, opciones: { ahora?
       detencion,
       automaticos: topes.get(f.id)?.automaticos ?? 0,
       fallidos: topes.get(f.id)?.fallidos ?? 0,
-      conflicto: (clave ? conflictos?.get(clave) : undefined)?.find((x) => x.id !== f.id)?.texto ?? null,
+      conflicto: f.status === "pendiente" && clave ? choqueDe(reservas?.get(clave), f, campaignId) : null,
+      diferidoHasta: f.status === "pendiente" && new Date(esperaHasta(f) || 0) > ahora ? hora(new Date(esperaHasta(f))) : null,
       faltaDato: marco.faltaDato(nombre),
       tambienEn: { campana: otras.length ? otras.join(", ") : null, recontacto: suyas.some((id) => colas.recontacto.has(id)), seguimiento: suyas.some((id) => colas.seguimiento.has(id)) },
     };
   });
 
-  const previa = previaDeCampana(personas, { ...marco.condiciones, sinReserva: conflictos === null });
+  const previa = previaDeCampana(personas, { ...marco.condiciones, sinReserva: reservas === null });
   return {
     previa,
     huella: huellaDePrevia(previa, marco.config),

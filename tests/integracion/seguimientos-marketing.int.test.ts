@@ -268,6 +268,8 @@ test("2.3: responde al 2 y se interrumpe → contacto 3 con su plantilla; despu�
   const t3 = (await tareas(c.opp)).find((t) => t.step === 3);
   assert.ok(t3, "se programó el contacto 3");
   assert.equal(new Date(t3.scheduled_at).toISOString(), art("2026-10-24", 9, 5).toISOString(), "miércoles 21:05 + 60 h = sábado 9:05");
+  // La reserva del teléfono usa el reloj de la base: acá pasaron tres días.
+  sql("update envio_reservas set reservado_at = reservado_at - interval '3 days'");
   await runDueFollowups({ now: art("2026-10-24", 9, 10) });
   const envios = red.enviosA(c.phone);
   assert.equal(envios.length, 2);
