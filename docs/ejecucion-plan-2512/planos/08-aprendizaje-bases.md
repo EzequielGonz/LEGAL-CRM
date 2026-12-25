@@ -402,7 +402,7 @@ Ningún archivo está en dos lotes. Todos esperan la ola 1 integrada; los que no
 | 8B Gustos | Memoria creativa, biblioteca y lugar en el núcleo | 8-0; ola 1 (`oficina-empresa`, `cerebro-memoria`) | 0744 | Mediano |
 | 8C Propuestas | Patrones y base del resultado por cargo | 8A y 1A (plano 01); ola 1 (`oficina-empresa`) | — | Mediano |
 | 8D Empresa | Qué existe y qué falta | Ola 1 (`oficina-empresa`, `ingreso`) | — | Chico |
-| 8E Pantallas | Cerebro y Contenido | 8A, 8B y 8C | — | Mediano |
+| 8E Pantallas | Cerebro y Contenido | 8A, 8B, 8C y 7U | — | Mediano |
 | 8F Recorridos | Navegador y documentos | 8D y 8E | — | Chico |
 
 Orden: 8-0 y 8D a la vez → 8A y 8B a la vez → 8C → 8E → 8F. 8C espera además a 1A, por `crearPedido` y `proponerDecision`. No hay esperas a los planos 03, 04 y 05: busqué estos archivos en sus lotes y no figuran. Si el 05 todavía no entró, los cierres salen igual de `opportunities`. El orden de todos los planos juntos está en `ORDEN.md`.
@@ -459,7 +459,10 @@ Orden: 8-0 y 8D a la vez → 8A y 8B a la vez → 8C → 8E → 8F. 8C espera ad
 | 1A (plano 01) | `crearPedido`, con origen `aprendizaje` y clave `patron:<huella>`: repetirla devuelve el mismo pedido. Y `proponerDecision`, para la columna de decisiones | 8C espera |
 | 2J (plano 02), en segunda pasada sobre 5D | Rotular el bloque «De dónde vienen» de Resultados con «Primera campaña que recibió» | La aclaración queda solo del lado de «Qué funcionó» |
 | 2J (plano 02) | Herramientas de solo lectura sobre `leerQueFunciono` y `leerGustos` | Jarvis igual los encuentra al preguntar, y recibe los que entran en el núcleo |
-| 06 y 07 | Esperar a 8E para tocar `cerebro-vista.tsx` y `contenido/page.tsx`; sumar sus muestras aprobadas a la biblioteca | — |
+| 2-0 (plano 02) | Los renglones de `cerebro/aprendizaje/gustos`, `cerebro/aprendizaje/propuestas` y `contenido/enlace` en `FUERA_DEL_CATALOGO`. Sin eso falla `asistente-catalogo` | Esas tres rutas no se integran |
+| 7U (plano 07) | Entregar `cerebro-vista.tsx` y `cerebro-vivo.tsx` antes de 8E | 8E espera |
+| 6E (plano 06) | Esperar a 8E para tocar `contenido/page.tsx` | — |
+| 06 y 07 | Sumar sus muestras aprobadas a la biblioteca | — |
 
 ## 5. Pruebas de aceptación
 

@@ -147,6 +147,7 @@ Una línea arriba de la caja, siempre a la vista: **«Mirando: Marketing · camp
 - **Cambiar de pantalla con Jarvis abierto** cambia la línea para el próximo mensaje. Lo ya mandado y los pedidos ya creados conservan el suyo.
 - **Manda el negocio del chat abierto,** no el último visitado.
 - **«Los cuatro» solo si se elige.** Un objeto abierto no amplía el alcance.
+- **El plan de trabajo de la Oficina** (07) también puede ser el objeto: lo manda su botón «Preguntale al plan». Lo lee 7F, en segunda pasada sobre `contexto-servidor.ts`; hasta entonces contesta que no está. Jarvis lo explica; para cambiarlo, abre «Armar el plan» con el pedido escrito.
 - **Si hay más de una posible** («la campaña»), pregunta con los nombres en botones antes de leer datos de personas.
 
 ### 3.3 Dónde se ve
@@ -363,7 +364,7 @@ Próximo paso:  Responder
 
 | Tabla | Cambio |
 |---|---|
-| `asistente_charlas` | `ambito` admite `perfil`; el control pasa a «`general` sin negocio, los otros con negocio». Columnas `objeto_tipo` (`chat`, `ficha`, `campana`), `objeto_id`, `modelo`, `esfuerzo` (los cinco de `ESFUERZOS` o vacío), `estilo`, `busqueda_web`, `conexiones` (verdadero de fábrica), `instrucciones`, `fijada_at`, `sigue_de` (texto `claude:<id>`) |
+| `asistente_charlas` | `ambito` admite `perfil`; el control pasa a «`general` sin negocio, los otros con negocio». Columnas `objeto_tipo` (`chat`, `ficha`, `campana`, `plan`), `objeto_id`, `modelo`, `esfuerzo` (los cinco de `ESFUERZOS` o vacío), `estilo`, `busqueda_web`, `conexiones` (verdadero de fábrica), `instrucciones`, `fijada_at`, `sigue_de` (texto `claude:<id>`) |
 | `asistente_charla_mensajes` | Columnas `turno_id uuid`, `estado` (`ok`, `cortado`, `error`), `reemplazado_at` y `extra jsonb` (modelo, aviso, tarjetas, pedidos, citas, anotaciones, contexto, hasta 256 KB). El texto admite 100.000 caracteres (hoy 8.000) |
 | Índices | Único `(turno_id, rol) where turno_id is not null`: el turno es único por sí solo, sin la charla. La lista por `(ambito, perfil, updated_at desc)` ya existe |
 | Funciones | `jarvis_turno_abrir(p jsonb)` y `jarvis_turno_cerrar(p jsonb)`, abajo |
@@ -463,7 +464,7 @@ export class ErrorConversar extends Error {
 
 ```ts
 // src/lib/jarvis/contexto.ts
-export type ObjetoJarvis = { tipo: "chat" | "ficha" | "campana"; id: string };
+export type ObjetoJarvis = { tipo: "chat" | "ficha" | "campana" | "plan"; id: string };   // "plan": el plan de trabajo de la Oficina (07)
 export interface OrigenPedido { perfil: SlugPerfil | null; ruta: string; pantalla: PantallaId; objeto: ObjetoJarvis | null; etiqueta: string; charlaId: string | null; turnoId: string }
 // src/lib/oficina/pedido.ts (lo escribe 1-0; Jarvis lo importa)
 export interface PedidoVisto {
@@ -539,7 +540,8 @@ export function validarLectura(crudo: unknown, mensajes: { id: string; de: "pers
 
 ### 2-0 · Contrato
 
-- **Archivos:** `src/lib/jarvis/{contexto,turno,pedido,lectura-chat,lugar}.ts` (nuevos), `src/lib/asistente/eventos.ts`, `src/components/jarvis/jarvis.tsx` (una línea: marcar el evento como atendido; después es de 2E1), `src/components/inbox/ayuda-chat.tsx` (solo las propiedades opcionales; después es de 2F), `src/lib/asistente/catalogo.ts` (solo cinco renglones en `FUERA_DEL_CATALOGO`: `jarvis/anotacion`, `jarvis/charlas/[id]`, `jarvis/chat/[id]`, `jarvis/pedidos`, `jarvis/pedidos/[id]`; después es de 5A), `UT/etapa2-jarvis-contrato` (nueva) y, para separar, `UT/{jarvis-revision-0612,jarvis-seguridad,jarvis-largo,atencion-chat,centro-trabajo,diseno-emil-1112,jarvis-tablero,jarvis-pedido-codigo}`.
+- **Archivos:** `src/lib/jarvis/{contexto,turno,pedido,lectura-chat,lugar}.ts` (nuevos), `src/lib/asistente/eventos.ts`, `src/components/jarvis/jarvis.tsx` (una línea: marcar el evento como atendido; después es de 2E1), `src/components/inbox/ayuda-chat.tsx` (solo las propiedades opcionales; después es de 2F), `src/lib/asistente/catalogo.ts` (solo renglones en `FUERA_DEL_CATALOGO`, los de abajo; después es de 5A), `UT/etapa2-jarvis-contrato` (nueva) y, para separar, `UT/{jarvis-revision-0612,jarvis-seguridad,jarvis-largo,atencion-chat,centro-trabajo,diseno-emil-1112,jarvis-tablero,jarvis-pedido-codigo}`.
+- **Catálogo, de una sola vez para tres planos.** `asistente-catalogo` falla si una ruta que escribe no figura ahí. Suma, cada una con su motivo: de este plano, `jarvis/anotacion`, `jarvis/charlas/[id]`, `jarvis/chat/[id]`, `jarvis/pedidos` y `jarvis/pedidos/[id]`; del 07, `oficina/plan`, `oficina/plan/[id]`, `oficina/plan/[id]/publicar`, `oficina/dependencias` y `oficina/dependencias/[id]`; del 08, `cerebro/aprendizaje/gustos`, `cerebro/aprendizaje/propuestas` y `contenido/enlace`.
 - **Separa las pruebas cruzadas,** sin cambiar qué comprueban: lo que mira cada lote pasa a `UT/etapa2-previas-{motor,herramientas,conversacion,lugares,claude,chat}`. `centro-trabajo` lee `chat-claude.tsx`: esa parte va a `previas-claude`. Lo que queda en cada original es de otros: `jarvis-tablero` (1C), `jarvis-pedido-codigo` (1E), `diseno-emil-1112` y `centro-trabajo` (planos 03 y 04).
 - **Prueba:** `objetoDeRuta` en los cuatro negocios, con identificador roto y en listas; `pasosPermitidos` en **todas** las combinaciones de detenido, ventana, captado, derivado, `puedeDerivar`, último y aceptó: nunca vacío, nunca «Responder» con `nada` o `plantilla`, y «Derivar» siempre que esté captado, sin derivar y `puedeDerivar`, con cualquier ventana; `lugarDeJarvis` en cada renglón de 3.3; una cita que no está en los mensajes se descarta; `abrirAsistente("x")` anda como hoy, y sin nadie que atienda lleva a `/asistente` con el texto.
 

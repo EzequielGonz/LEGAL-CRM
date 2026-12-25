@@ -12,7 +12,7 @@ Etapa 2 del plan de Codex (páginas 5, 17 a 21 y 29). Base revisada: commit `cb1
 | Si se corta uno | Otro toma la misma ficha, con los mismos permisos y límite. Lo ya hecho no se repite; lo dudoso se comprueba antes |
 | Estados | Propuesto, autorizado, en trabajo, revisado, probado, en preview, publicado, verificado. Se calculan de pruebas guardadas, nadie los escribe a mano |
 | Riesgo | Bajo, medio, alto y crítico. Lo calcula el servidor. Cada nivel se configura desde el panel |
-| Lo que ve el dueño | Cuatro bandejas: Trabajando, Para probar, Necesito tu decisión, Terminado |
+| Lo que ve el dueño | Cuatro bandejas: Necesito tu decisión, Estoy trabajando, Listo para probar, Terminado |
 | Permanente | Un vigía sin IA en cada latido. Un modelo se llama solo si hay un pedido permitido y con presupuesto |
 | Preview | Una sola, de a un pedido por vez. Las ramas de la Oficina no crean previews propias |
 | Publicar | PIN y la versión exacta que se revisó y probó. Un commit de más frena la salida |
@@ -406,14 +406,14 @@ from bandeja_claude group by 1, 2, 3, 4, 5, 6 order by 7 desc;
 
 | Situación | Dónde aparece | Qué se ofrece |
 |---|---|---|
-| Lista, sin repaso ni decisión | Trabajando («Espera otra mirada»); si no hay revisor, Necesito tu decisión | El coordinador pide una revisión a otro. O «La reviso yo» |
+| Lista, sin repaso ni decisión | Estoy trabajando («Espera otra mirada»); si no hay revisor, Necesito tu decisión | El coordinador pide una revisión a otro. O «La reviso yo» |
 | Lista y repasada, sin decisión | Necesito tu decisión | Las acciones de 3.8 |
 | Aprobada, de texto | Terminado, «Aprobada» | «Convertir en trabajo» |
 | Aprobada, de código o configuración, con prueba en main | Terminado, «Publicada» | Nada |
 | Aprobada, de código o configuración, sin prueba | Necesito tu decisión, agrupadas en **una sola tarjeta**: «N aprobadas sin constancia de que se hayan hecho» | «Ya está» (pide dónde), «Prepararla», «No hace falta» (con motivo) |
-| En marcha, con el turno vencido (o sin turno y sin cambios hace más de 60 minutos) | Trabajando | Relevo |
+| En marcha, con el turno vencido (o sin turno y sin cambios hace más de 60 minutos) | Estoy trabajando | Relevo |
 | `espera_permiso` (código que propuso Jarvis, 0686) | Necesito tu decisión | «Prepararlo» y «Descartar» |
-| `pendiente` o `en_espera`, sin permiso nuevo | Riesgo bajo: Trabajando. Los demás: Necesito tu decisión | Sigue solo, o «Autorizar» |
+| `pendiente` o `en_espera`, sin permiso nuevo | Riesgo bajo: En la fila. Los demás: Necesito tu decisión | Sigue solo, o «Autorizar» |
 | `pendiente` o `en_espera` con `aprobado_at` y sin `autorizacion` (el botón viejo de código) | Necesito tu decisión | Permiso nuevo. Nunca arranca con el viejo |
 | Informes de la empresa | No entran | Los sigue votando su comité |
 
@@ -432,7 +432,7 @@ El latido usa la dirección que ya existe, `/api/oficina/gemini-tanda`; ningún 
 | 3 | Una revisión pendiente | Sí |
 | 4 | Un pedido nuevo permitido | Según el pedido |
 
-- Como mucho **un** pedido con IA por latido. Primero lo que dejó el dueño, después lo más viejo.
+- Como mucho **un** pedido con IA por latido. Si hay un plan de trabajo publicado (plano 07), sigue su orden y saltea lo que espera a otro pedido. Lo que no está en el plan va después: primero lo que dejó el dueño, después lo más viejo. El plan ordena; **no** da permiso.
 - **El vigía busca problemas sin IA** con las lecturas que ya reúne la empresa (`juntarCandidatos`, `empresa/servidor.ts:369`): salud, errores, cifras y pendientes. Un hallazgo repetido no crea otro pedido: tiene clave única mientras siga abierto.
 - **Cuándo se llama a un modelo:** hay que explicar una causa, escribir, programar o revisar; el nivel lo permite; y hay presupuesto. Si no cambió nada, no se llama a nadie.
 - **Gasto:** mandan el cupo actual de la empresa por proveedor (`oficina_empresa_config`) y el tope general. No se sube ninguno. Límite inicial por pedido: USD 0,40, el tope por tarea de la 0705. Para más, pregunta.
@@ -444,21 +444,24 @@ El latido usa la dirección que ya existe, `/api/oficina/gemini-tanda`; ningún 
 
 ### 3.12 La pantalla
 
-`/oficina` abre con las cuatro bandejas; el edificio queda debajo y se carga después. Todo se puede hacer sin el 3D.
+`/oficina` abre con las bandejas; el edificio queda donde está hoy y se carga después. Todo se puede hacer sin el 3D.
+
+**Una sola pantalla, hecha en dos tiempos.** 1H cambia el tablero y crea la ficha. 7C (plano 07) toma esos mismos archivos, pone la mesa y el edificio lado a lado y le suma a la ficha «Ver en el edificio» y «De qué depende». 7C **no** crea otra ficha ni otra regla.
 
 | Bandeja | Qué entra (se evalúa en este orden) |
 |---|---|
 | **Terminado** | Aprobado sin trabajo pendiente, publicado y verificado, o descartado |
 | **Necesito tu decisión** | Falta permiso, falta el OK de algo que no pasa por la preview, falta «Lo probé», o el bloqueo lo destraba el dueño |
-| **Para probar** | Revisado, con pruebas en verde y con la preview en sus manos |
-| **Trabajando** | Todo lo demás, incluido lo que espera turno o presupuesto |
+| **Listo para probar** | Revisado, con pruebas en verde y con la preview en sus manos |
+| **En la fila** | Permitido y nadie lo tomó todavía. No es una bandeja más: es un renglón plegado debajo de «Estoy trabajando», con su propio número |
+| **Estoy trabajando** | Todo lo demás, incluido lo trabado y lo que espera otra mirada o presupuesto. Lo trabado va primero, con su motivo |
 
-Cada pedido está en una sola. En pantalla van en el orden que pidió: Trabajando, Para probar, Necesito tu decisión, Terminado. **Abre en «Necesito tu decisión» si hay algo**; si no, en «Para probar» y después en «Trabajando». La cifra es el largo de la lista. Terminado muestra los últimos 40 y «Ver más».
+Cada pedido está en una sola. En pantalla van con los nombres y el orden de la página 20: Necesito tu decisión, Estoy trabajando, Listo para probar y, plegado, Terminado. **Abre en «Necesito tu decisión» si hay algo**; si no, en «Listo para probar» y después en «Estoy trabajando». La cifra es el largo de la lista. Terminado muestra los últimos 40 y «Ver más».
 
-- **Una cifra, una fuente.** `bandejaDe` es la única regla y `cuentaDeBandejas` la única cuenta. La Oficina, la Torre, el Edificio y la tarjeta de Cerebro muestran esas cuatro cifras con esos cuatro nombres. Los informes de la empresa no entran: los sigue votando su comité y se ven aparte, como hoy.
-- **`colasDeTareas` queda como adaptador,** para que la escena siga moviendo a sus personajes. Se calcula desde las bandejas: `entrada` y `marcha` son Trabajando sin tomar y tomado; `repasar`, Trabajando que espera otra mirada; `ok`, Para probar más Necesito tu decisión; `cerradas`, Terminado. Ninguna pantalla muestra ya «Para repasar» ni «Para tu OK».
+- **Una cifra, una fuente.** `bandejaDe` es la única regla y `cuentaDeBandejas` la única cuenta. La Oficina y la tarjeta de Cerebro muestran esas cifras con esos nombres desde 1H; la Torre y el Edificio, desde 7D (plano 07). La regla de `mundo/estado.ts` del 07 llama a `bandejaDe`: no escribe otra. Los informes de la empresa no entran: los sigue votando su comité y se ven aparte, como hoy.
+- **`colasDeTareas` queda como adaptador,** para que la escena siga moviendo a sus personajes. Se calcula desde las bandejas: `entrada` es En la fila; `marcha`, Estoy trabajando; `repasar`, lo que ahí espera otra mirada; `ok`, Listo para probar más Necesito tu decisión; `cerradas`, Terminado. «Para repasar» y «Para tu OK» salen de la Oficina y de Cerebro en 1H, y de la Torre en 7D.
 - **Tarjeta:** título, negocio, una frase de estado o bloqueo, y **un** botón principal. Nada de modelos ni costos.
-- **Ficha** (`/oficina?pedido=ID`): panel al costado desde 1024 px; pantalla completa en el celular. En orden: qué pediste, qué queda afuera, cómo va, resultado, qué se comprobó, qué sigue. Plegado en «Detalles»: quién trabajó, relevos, gasto, archivos y versión.
+- **Ficha** (`/oficina?pedido=b-ID`; sin prefijo se entiende `b-`; `e-ID` es una tarea del turno y la suma 7C): panel al costado desde 1024 px; pantalla completa en el celular. En orden: qué pediste, qué queda afuera, cómo va, resultado, qué se comprobó, qué sigue. Plegado en «Detalles»: quién trabajó, relevos, gasto, archivos y versión.
 - **Relevo a la vista**, con hora: «Siguió Gemini porque Claude llegó a su tope del mes». Desde el edificio se abre la misma dirección.
 - **Ajustes de la Oficina** (plegado): «Quién trabaja» y «Qué puede hacer sola». Reemplaza el interruptor «Usar Claude» de esta pantalla. Por defecto, «Automático».
 - **`/bandeja`** muestra estas mismas bandejas filtradas por el negocio, dentro del marco del perfil. El formulario y las tareas viejas no se pierden: es la misma tabla.
@@ -512,9 +515,21 @@ El orden de todos los planos juntos está en `ORDEN.md`.
 **A la vez:** 1-0 → 1A, 1B y 1H (y 2-0 del plano 02) → 1D y 1G → 1C → 1E y 1F → cierre de 1H → 1I. 2-0 va antes de 1C y 1E porque separa `jarvis-tablero` y `jarvis-pedido-codigo`.
 
 ### 1-0 · Contrato
-- **Nuevos:** `src/lib/ia/registro.ts`, `src/lib/ia/elegir-ejecutor.ts`, `src/lib/oficina/{pedido,fases,riesgo,revision,bandejas,autonomia}.ts`.
+- **Nuevos:** `src/lib/ia/registro.ts`, `src/lib/ia/elegir-ejecutor.ts`, `src/lib/oficina/{pedido,fases,riesgo,revision,bandejas,autonomia,orden}.ts`.
+- **Se puede hacer en dos partes.** 1-0a: los archivos nuevos y sus pruebas; no toca nada existente. 1-0b: los tres archivos y las cinco pruebas de «Cambia», cuando entren `jarvis-nucleo`, `oficina-empresa` y la sesión de pruebas y controles.
 - **Cambia:** `src/lib/oficina/clases.ts`, `src/lib/oficina/reglas.ts`, `src/lib/oficina/ejecucion.ts` y las cinco pruebas compartidas de arriba.
 - **Separa esas pruebas,** sin cambiar qué comprueban, en `oficina-previas-pantalla` (1H), `oficina-previas-rutas` (1E) y `oficina-previas-servidor` (1C). Desde ahí cada lote ajusta solo la suya.
+- `orden.ts` es el enchufe del plan de trabajo (plano 07). Nace contestando `null`, que significa «sin plan: lo más viejo primero». 1C y 1F lo usan desde el principio y 7P lo completa, sin volver a tocarlos:
+
+```ts
+// src/lib/oficina/pedido.ts
+export type ClavePedido = `b-${string}` | `e-${string}`;   // Bandeja o turno de la empresa
+export function leerClave(v: string): ClavePedido | null;    // sin prefijo, b-
+// src/lib/oficina/orden.ts
+export interface OrdenDelPlan { version: number; claves: ClavePedido[]; esperan: ClavePedido[] }  // esperan: su dependencia no terminó
+export async function ordenDelPlan(): Promise<OrdenDelPlan | null>;
+```
+
 - `bandejas.ts` define `bandejaDe` y `cuentaDeBandejas`; `colasDeTareas` pasa a adaptador con el mismo nombre y tipo, así nada deja de compilar. `etiquetaEjecutor` deja de dar por hecho que revisó Claude.
 - `Ejecutor` de `reglas.ts:157` pasa a `string`; los nombres se leen del registro. `puedeAprobar` usa `puedeRevisar`. `puedeGemini` queda como regla de «solo texto» hasta que nadie la use. `COLUMNAS_*` no se tocan acá.
 - **Pruebas:** nuevas `oficina-pedido`, `oficina-fases`, `oficina-riesgo`, `oficina-bandejas` e `ia-elegir-ejecutor`; actualiza `oficina-alcance-gemini.test.ts` y `oficina-reglas.test.ts`. Incluye: cada pedido cae en una sola bandeja (todas las combinaciones); el autor nunca se elige; sin Claude siempre hay salida para un pedido de texto; `oficina-riesgo` recorre el árbol real y falla si un archivo que envía, autoriza, publica o define bots queda en medio, y si una operación `bot_*` del catálogo admite «Aplicar».
@@ -552,6 +567,7 @@ leerGeminiFueraDeOficina(ahora: Date): Promise<number>
 - **Nuevos:** `src/lib/oficina/coordinador.ts` (qué toca ahora, puro), `src/lib/oficina/coordinador-servidor.ts`, `src/lib/oficina/relevo.ts`.
 - **Cambia:** `src/lib/oficina/servidor.ts`, `src/app/api/oficina/gemini-tanda/route.ts`, `src/app/api/oficina/arrancar/route.ts` («Seguir ahora»). Usa `gasto-servidor.ts` (1A) y `pausaPorBots`, sin importar `empresa/servidor.ts`.
 - Exporta `correrCoordinador(o: { origen: "latido" | "panel"; pedidoId?: string }): Promise<{ hizo: string; bloqueo: Bloqueo | null }>`; la usan 1E y 1F.
+- El orden sale de `ordenDelPlan()` (1-0).
 - `ejecutarConGemini` queda como entrada compatible y llama al coordinador. El freno por crédito que hoy comprueba `urgentes-1012.test.ts:71` se conserva. `cerebro-nucleo-todo-conectado` lee `servidor.ts`: queda en verde sin tocarla.
 - **Pruebas:** `oficina-coordinador`, `oficina-relevo` (cada renglón de la tabla de cortes); actualiza `oficina-previas-servidor` y `jarvis-tablero`, que 2-0 ya separó. Una sesión externa que avanza a los 20 minutos conserva su turno. La preview no toma una fila sin `entorno`.
 
@@ -570,6 +586,7 @@ leerGeminiFueraDeOficina(ahora: Date): Promise<number>
 
 ### 1F · Empresa
 - **Cambia:** `src/lib/oficina/empresa/{servidor,presupuesto,auditoria-servidor}.ts`, `src/app/api/oficina/empresa/latido/route.ts`.
+- `leerCola` ordena con `ordenDelPlan()` si hay plan; si no, como hoy.
 - `leerGastoEmpresa` y `leerGeminiNoOficinaUsd` salen: usa `gasto-servidor.ts`. Cuando una tarea de código entrega su rama, copia `code_sesion_id` a la fila de la Bandeja.
 - **Pruebas:** actualiza `oficina-empresa`, `oficina-empresa-autonoma`, `empresa-tablero-verdad`, `oficina-torre-buscador` y `volver-y-cifras-2512` si el texto que leen cambió. Prueba explícita: sin clave de Claude, el turno abre y nadie revisa lo propio.
 
@@ -580,10 +597,12 @@ leerGeminiFueraDeOficina(ahora: Date): Promise<number>
 
 ### 1H · Pantalla
 - **Nuevos:** `src/components/oficina/{bandejas-oficina,tarjeta-pedido,ficha-pedido}.tsx`.
-- **Cambia:** `src/components/oficina/{tablero-tareas,tarea-oficina}.tsx`, `src/components/cerebro/oficina.tsx`, `src/app/oficina/page.tsx`, `src/app/oficina/oficina.css`, `src/app/bandeja/page.tsx`, `src/lib/oficina/{panel,arranque-cliente,torre,edificio-datos}.ts` y `src/lib/cerebro/tarjetas.ts`.
-- `src/components/bandeja/bandeja-claude.tsx` y `src/components/oficina/permisos-codigo.tsx` quedan en el repositorio sin uso, no se borran. `torre-oficina.tsx` no se toca acá: sus rótulos los cambia Codex (ver «Lo que se les pide a otros»).
-- «Publicar» en la ficha manda `ramaSha` y pide el código. `/oficina?bandeja=trabajando|probar|decision|terminado` abre esa bandeja; un valor desconocido abre la de siempre.
-- **Pruebas:** `oficina-pantalla` y `oficina-una-cuenta` (con la misma lista, Oficina, Torre, Edificio y Cerebro dan las mismas cuatro cifras); actualiza `oficina-previas-pantalla`, `oficina-para-tu-ok`, `oficina-torre`, `oficina-edificio`, `oficina-edificio-datos` y `cerebro-tarjetas-1112`. `arreglos-jarvis-0612` queda en verde sin tocarla. `diseno-guardas` no puede empeorar.
+- **Cambia:** `src/components/oficina/{tablero-tareas,tarea-oficina}.tsx`, `src/components/cerebro/oficina.tsx`, `src/app/oficina/page.tsx`, `src/app/oficina/oficina.css`, `src/app/bandeja/page.tsx`, `src/lib/oficina/{panel,arranque-cliente}.ts` y `src/lib/cerebro/tarjetas.ts`.
+- **No toca** `torre-oficina.tsx`, `torre.ts` ni `edificio-datos.ts`: son de 7D y siguen andando con el adaptador.
+- `ficha-pedido.tsx` exporta `<FichaPedido clave={ClavePedido} alCerrar={() => void} arriba?={ReactNode} abajo?={ReactNode} />`. Los dos lugares opcionales son para 7C.
+- `src/components/bandeja/bandeja-claude.tsx` y `src/components/oficina/permisos-codigo.tsx` quedan en el repositorio sin uso, no se borran.
+- «Publicar» en la ficha manda `ramaSha` y pide el código. `/oficina?bandeja=decision|trabajando|probar|fila|terminado` abre esa bandeja; un valor desconocido abre la de siempre.
+- **Pruebas:** `oficina-pantalla` y `oficina-una-cuenta` (con la misma lista, Oficina y Cerebro dan las mismas cifras; 7D le suma Torre y Edificio); actualiza `oficina-previas-pantalla`, `oficina-para-tu-ok` y `cerebro-tarjetas-1112`. `arreglos-jarvis-0612` queda en verde sin tocarla. `diseno-guardas` no puede empeorar.
 
 ### 1I · Cierre
 - **Nuevos:** `tests/laboratorio/recorridos/oficina.cjs`, `tests/laboratorio/ensayo-proveedores.ts` (con los 40 pedidos de la página 29; 2G usa este mismo conjunto y no arma otro), `docs/ejecucion-plan-2512/etapa2/oficina/{ENTREGA,INFORME,MIGRACIONES}.md`.
@@ -606,7 +625,7 @@ estadoEjecutores(ahora?: Date): Promise<{ ejecutores: Ejecutor[]; estados: Estad
 // src/lib/ia/generar.ts (1B): opcionesDeModelo, elegirModelo, cerrarReserva y conversar, con las firmas de 02 §3.9
 ```
 
-- `BandejaOficina` es `"trabajando" | "probar" | "decision" | "terminado"`. `PedidoVisto` es el del plano 02 (§3.9), que lo importa de acá. Su `para_probar` incluye todo resultado listo para mirar.
+- `BandejaOficina` es `"decision" | "trabajando" | "probar" | "fila" | "terminado"`, la misma del 07. `PedidoVisto` es el del plano 02 (§3.9), que lo importa de acá. Su `para_probar` incluye todo resultado listo para mirar.
 - `elegirModelo` usa `elegirEjecutor` y reserva con `ia_reservar`; su `reservaId` es el del intento. Con `leePersonas: true` descarta a quien no puede leer chats.
 - Con el 08: «Preparar la prueba» (8C) llama a `crearPedido`, con el detalle en `objetivo`, origen `aprendizaje` y clave `patron:<huella>`.
 
@@ -619,8 +638,9 @@ estadoEjecutores(ahora?: Date): Promise<{ ejecutores: Ejecutor[]; estados: Estad
 | Plano 02 | `ficha.prueba` pasa de texto a `{ texto, chequeos }`. `aNuevoPedido` pone lo suyo en `texto` y deja `chequeos: []` | No compila: se avisa al integrar 1-0, antes de 2-0 |
 | Dirección | Al publicar esta versión: apagar los despliegues de `claude-panel/*` en `vercel.json` y dejar lista la rama de la preview | Medio en «Preguntame» y «Espera la preview» |
 | 2J (plano 02), en segunda pasada sobre 3D | Un renglón en «Depende de vos»: «N pedidos de la Oficina esperan tu decisión», con enlace a `/oficina?bandeja=decision`. Sin tilde: se decide en la ficha. 1H lee `?bandeja=` | Se ve solo en la Oficina |
-| Codex, por el PUENTE | En `src/components/oficina/torre-oficina.tsx` (802, 1041-1045 y 1072-1074), cambiar rótulos y cifras por `cuentaDeBandejas(tareas: TareaOficina[]): Record<BandejaOficina, number>`, de `src/lib/oficina/bandejas.ts`. Sin tocar la escena | La Torre sigue andando con el adaptador, pero conserva los rótulos viejos. El caso 28 no se da por cumplido hasta que entre |
-| Plano 07 | Que la escena abra `/oficina?pedido=ID` | Abre la tarjeta dentro del edificio |
+| 7D (plano 07) | En la Torre y el Edificio, cambiar rótulos y cifras por `cuentaDeBandejas(tareas: TareaOficina[]): Record<BandejaOficina, number>`, de `src/lib/oficina/bandejas.ts` | Siguen andando con el adaptador y los rótulos viejos |
+| 7C (plano 07) | Partir de la pantalla y la ficha de 1H, en segunda pasada | Queda la pantalla de 1H, completa |
+| 7P (plano 07) | Completar `src/lib/oficina/orden.ts` | El turno sigue como hoy, por antigüedad |
 
 ## 5. Pruebas de aceptación
 
@@ -652,24 +672,24 @@ Todo con datos inventados y proveedores simulados. Ninguna prueba llama a un mod
 | 15 | Aprobar un texto, una configuración y un código | Cada uno deja su paso siguiente. Ninguno queda «publicado» |
 | 16 | Una lista vieja con las diez situaciones de 3.10, sin `entorno` | Cada una donde dice la tabla, con el mismo identificador. Ninguna de código arranca con la aprobación vieja. La preview no toma ninguna |
 | 17 | «No enviar mensajes» y «¿podés reanudar los envíos?» | Nada sale en ningún caso |
-| 18 | Preview con una falla conocida | No llega a «Para probar». Publicada, falla la verificación y ofrece volver |
+| 18 | Preview con una falla conocida | No llega a «Listo para probar». Publicada, falla la verificación y ofrece volver |
 | 19 | Sin 0730, 0731 y 0732 | Lo que hoy funciona sigue; lo nuevo dice qué falta. «La reviso yo» muestra al dueño, no a Claude |
 | 20 | Un commit nuevo entre «Probar» y «Publicar» | 409, dice que cambió la versión, main igual |
 | 21 | Publicar sin PIN, con la revisión de otra versión, o con el permiso vencido | 428 o 409. No fusiona |
 | 22 | Código sin check, con el check ilegible, y con el despliegue bien pero sin pruebas | Ninguno llega a «Probado»; cada uno dice su motivo |
 | 23 | Una rama que toca `supabase/` | No se abre el pull request |
-| 24 | Dos pedidos de código listos a la vez | Uno «Para probar»; el otro, «Espera la preview». Al liberar, pasa el segundo |
+| 24 | Dos pedidos de código listos a la vez | Uno «Listo para probar»; el otro, «Espera la preview». Al liberar, pasa el segundo |
 | 25 | Un pedido que cambia el prompt de un bot, por texto, por archivo y por operación, con PIN | Nunca hay «Aplicar» ni «Prepararlo». Queda como propuesta |
 | 26 | Una sesión externa trabaja 20 minutos con avances | Nadie le saca el turno. Sin avances durante 60, otro la releva |
 | 27 | Publicado con un chequeo que falla, y publicado sin chequeos propios | El primero ofrece volver; el segundo pide «Lo probé». Ninguno queda «Verificado» solo |
-| 28 | La misma lista en la Oficina, la Torre, el Edificio y Cerebro | Las mismas cuatro cifras |
+| 28 | La misma lista en la Oficina y Cerebro; con 7D, también en la Torre y el Edificio | Las mismas cifras |
 
 **Recorridos en navegador** (1440×900 y 390×844, con el corredor de la ola 1)
 
 1. Entrar a `/oficina`: abre en «Necesito tu decisión», cifra igual a filas, sin esperar al edificio.
 2. Dejar un pedido, «Seguir ahora», cortar el proveedor simulado y ver el relevo escrito en la ficha.
 3. «La reviso yo» y «Está bien»: el pedido pasa a Terminado y las dos cifras cambian juntas.
-4. Abrir «Para probar», tocar «Probar», pedir un cambio y volver a la misma bandeja. Con dos pedidos listos, el segundo toma la preview.
+4. Abrir «Listo para probar», tocar «Probar», pedir un cambio y volver a la misma bandeja. Con dos pedidos listos, el segundo toma la preview.
 5. «Publicar» con un commit nuevo de por medio (GitHub simulado): no sale y la ficha dice por qué.
 6. Todo con teclado: pestañas, ficha, decisión, y el foco vuelve a la tarjeta.
 7. En el celular: la ficha ocupa la pantalla, el botón principal no queda bajo la barra, sin desborde horizontal, también con zoom al 200 %.
