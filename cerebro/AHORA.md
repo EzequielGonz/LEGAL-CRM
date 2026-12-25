@@ -7,7 +7,8 @@ actualizado: 2026-12-25
 
 **25/12 08:30 AR — dirección tomada por la sesión nueva. Del panel no se publicó nada.**
 - **Plugins apagados al abrir: en main `f3c23b1b` (08:22, con el OK del dueño: «Pasar ajuste a main»).** Un solo archivo, `.claude/settings.json`. Respaldo: rama `respaldo/main-20261225-1121` (`5fee5e9a`); las etiquetas no suben desde la nube.
-- **Ojo con Supabase:** desde el 21/12 tiene main enlazada a la base real, y con cada subida a main intenta aplicar las migraciones solo. Hoy se frenó porque los historiales no coinciden; no aplicó nada (última migración: 20/12, comprobado en la base). **No emparejar esos historiales ni subir migraciones a main** hasta que el dueño apague ese enlace en Supabase.
+- **Supabase ya no aplica cambios solo a la base real (25/12 08:32, pedido del dueño: «hacelo vos»).** Se apagó «Deploy to production» en Integraciones y se comprobó recargando la página. Hasta entonces, cada subida a main lo intentaba; nunca llegó a aplicar nada. Las migraciones se siguen aplicando a mano y con su OK.
+- **Sigue prendido «Automatic branching»** (crea una base de prueba por cada pull request con cambios en `supabase/`, hasta 3, y puede cobrarse aparte). Hasta que el dueño decida, **no se suben archivos de `supabase/migrations` a GitHub**.
 - **Jarvis en la bandeja jurídica (Codex, 0C-01): integrado en la rama.** Huella igual a la de Codex, 2.742 unitarias en verde y tipos en cero.
 - **Seguimiento (prueba de Codex): la falla es real.** Si se genera dos veces a la vez la base para campaña manual, la misma persona queda en dos bases. No manda mensajes sola. Se arregla cuando el taller entregue el motor; la prueba se suma en ese mismo momento.
 - **Plano de la bandeja: listo e integrado.** Diseño sigue con derivación (05) e inicio (03). El saludo corto lo manda a aprobar el dueño en Plantillas cuando exista el botón.
