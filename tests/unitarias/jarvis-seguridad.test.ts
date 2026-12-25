@@ -26,8 +26,7 @@ test("Jarvis tiene todas las herramientas del asistente, incluidas las que enví
 // de verdad le llega al modelo en cada alcance.
 test("lo que de verdad recibe el modelo en «Este perfil» y en «Los cuatro perfiles» trae las que envían o publican", async (t) => {
   const enviadas: string[][] = [];
-  // La base deja reservar el gasto del turno (sin esto, la falsa contesta «no» y Jarvis no llama a nadie).
-  fetchFalso(t, [{ tabla: "rpc/ia_reservar_gasto", filas: true }], {
+  fetchFalso(t, [], {
     entorno: { GEMINI_API_KEY: "valor-de-prueba" },
     externo: (p) => {
       const cuerpo = p.cuerpo as { tools?: { functionDeclarations?: { name: string }[] }[] };
@@ -127,9 +126,9 @@ test("las rutas nuevas de la API piden sesión, validan el perfil y están lista
   assert.match(mensaje, /!perfilCoincideConRuta\(/); // cada rubro separado
   assert.match(readFileSync(join(__dirname, "../../src/lib/jarvis/alcance.ts"), "utf8"), /esSlugPerfil/);
   assert.match(mensaje, /await chequearTopeGemini\(/); // tope de gasto de IA
-  // El tope vive dentro de descarteDeGemini: además, el turno tiene que recibirla para consultarla antes de ir a Gemini.
-  assert.match(mensaje, /await chequearTopeGemini\([^\n]*\.bloquea\) return "tope";/);
-  assert.match(mensaje, /await correrTurno\(turno, \{\s*inicial: [^\n]*\s*descarteDeGemini,/);
+  // 25/12: el tope vive en descarteDeGemini, y el turno lo recibe para mirarlo antes de cada intento con Gemini.
+  assert.match(mensaje, /const descarteDeGemini = async[\s\S]{0,220}?if \(\(await chequearTopeGemini\([^;]*\)\)\.bloquea\) return "tope";/);
+  assert.match(mensaje, /await correrTurno\(turno, \{[\s\S]{0,120}?\bdescarteDeGemini,/);
 });
 
 test("el gasto de Jarvis se registra como el resto de la IA del panel y el texto de la persona no va al sistema", () => {

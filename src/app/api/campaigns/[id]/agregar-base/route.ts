@@ -11,6 +11,8 @@ import {
 import { getCampaignInfo } from "@/lib/campaign-metrics";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { esFallaDeBase } from "@/lib/base/resultado";
+import { noSeLeyoLaBase } from "@/lib/bases/no-se-leyo";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
@@ -51,7 +53,8 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   }
 
   const supabase = createAdminClient();
-  const { data: base } = await supabase.from("imported_bases").select("id, area").eq("id", baseId).maybeSingle();
+  const { data: base, error: errBase } = await supabase.from("imported_bases").select("id, area").eq("id", baseId).maybeSingle();
+  if (errBase) return noSeLeyoLaBase("campaigns/[id]/agregar-base", errBase);
   if (!base) return NextResponse.json({ error: "Base no encontrada" }, { status: 404 });
   if (base.area !== campaign.area) {
     return NextResponse.json({ error: "La base y la campaña son de áreas o perfiles distintos." }, { status: 400 });
@@ -69,6 +72,7 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
     return NextResponse.json({ ok: true, agregados, plan: planSummary(plan), campaign });
   } catch (err: any) {
     if (err instanceof SeleccionInvalida) return NextResponse.json({ error: err.message }, { status: 400 });
+    if (esFallaDeBase(err) && err.contexto.includes("base")) return noSeLeyoLaBase("campaigns/[id]/agregar-base", err);
     return respuestaErrorInterno(err, "campaigns/[id]/agregar-base", 500);
   }
 }

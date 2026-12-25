@@ -2,6 +2,7 @@ import { esUuid } from "@/lib/rutas/comprobar";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { exigir } from "@/lib/base/resultado";
+import { COLUMNAS_PARA_CAMPANA, motivoDeLaBase } from "@/lib/bases/utilizable";
 import { detainedContactIds } from "@/lib/detention";
 import { cambiosDePrioridad, prioridadDeEnvio, resumenPorGravedad, type FuenteDeDiagnostico } from "@/lib/bases/gravedad";
 import { computeCampaignPriority } from "@/lib/bases/priority";
@@ -57,15 +58,32 @@ export interface RecipientPlan {
   priority: Map<string, number>;
 }
 
+/** Lee la base y, si no se puede usar (archivada, a medias o importándose), corta con el motivo. null = no existe. */
+async function baseUtilizable(supabase: ReturnType<typeof createAdminClient>, baseId: string) {
+  const base = exigir(await supabase.from("imported_bases").select(COLUMNAS_PARA_CAMPANA).eq("id", baseId).maybeSingle(), "leer la base de la campaña") as any;
+  const motivo = base ? await motivoDeLaBase(supabase, base) : null;
+  if (motivo) throw new SeleccionInvalida(motivo);
+  return base;
+}
+
+/**
+ * Para una selección de contactos hecha desde una base: hay que decir de cuál, y esa base se controla igual que si se
+ * usara entera.
+ */
+export async function comprobarBaseDeSeleccion(origenBaseId: unknown): Promise<void> {
+  if (typeof origenBaseId !== "string" || !esUuid(origenBaseId)) {
+    throw new SeleccionInvalida("Falta saber de qué base son los contactos elegidos. Volvé a abrir la base y elegilos de nuevo.");
+  }
+  if (!(await baseUtilizable(createAdminClient(), origenBaseId))) throw new SeleccionInvalida("La base de los contactos elegidos ya no existe.");
+}
+
 /**
  * Contactos de una base, con la prioridad que surge de su propia fila. 22/11: en Jurídico la
  * prioridad sigue el orden de gravedad (`prioridadDeEnvio`); en los otros perfiles, la de siempre.
  */
 export async function baseContacts(baseId: string): Promise<{ ids: string[]; priority: Map<string, number>; filasSinContacto: number }> {
   const supabase = createAdminClient();
-  const base = exigir(await supabase.from("imported_bases").select("area, archived_at").eq("id", baseId).maybeSingle(), "leer la base de la campaña");
-  // Una base archivada puede estar a medio armar: no se usa aunque llegue su identificador.
-  if ((base as any)?.archived_at) throw new SeleccionInvalida("Esa base está archivada y no se usa para campañas. Elegí una base activa.");
+  const base = await baseUtilizable(supabase, baseId);
   const juridico = esJuridico((base as any)?.area);
   const ids: string[] = [];
   const priority = new Map<string, number>();

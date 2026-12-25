@@ -70,6 +70,7 @@ export const RUTAS_CONOCIDAS: string[] = [
   "campaigns/[id]/launch",
   "campaigns/[id]/pause",
   "campaigns/[id]/preparacion",
+  "campaigns/[id]/previa",
   "campaigns/[id]/reintentar-limitados",
   "campaigns/[id]/status",
   "campaigns/import",
