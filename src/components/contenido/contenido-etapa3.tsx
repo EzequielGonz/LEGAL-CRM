@@ -113,6 +113,11 @@ export function BriefMarca({ perfil, soloMarca = false }: { perfil: string; solo
       <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
         {campo("nombre_publico", "Nombre público de la marca", { maxLength: 120 })}
         {campo("logo_ref", "Logo de las piezas (enlace https)", { placeholder: "https://…/logo.png" })}
+        <label className="block text-sm md:col-span-2">
+          <span className="text-xs font-medium text-slate-700">WhatsApp de la marca (para los enlaces de las publicaciones)</span>
+          <input id="brief-whatsapp" type="tel" inputMode="tel" autoComplete="off" value={b.contacto?.whatsapp ?? ""} onChange={(e) => setB({ ...b, contacto: { ...b.contacto, whatsapp: e.target.value } })} placeholder="Ej.: 11 5555 0000" aria-describedby="brief-whatsapp-ayuda" className="tactil mt-1 w-full rounded-lg border border-slate-300 px-2" />
+          <span id="brief-whatsapp-ayuda" className="mt-1 block text-xs text-slate-600">Con código de área. Si lo cambiás, después tocá «Guardar» en Publicaciones, en la conexión con Instagram y Facebook, para que lo usen.</span>
+        </label>
         <div className="md:col-span-2 rounded-xl border border-slate-200 p-3">
           <p className="text-xs font-medium text-slate-700">Logo del panel (menú, selector de perfiles y Teléfono)</p>
           <div className="mt-2 flex flex-wrap items-center gap-3">

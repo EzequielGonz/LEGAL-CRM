@@ -134,3 +134,32 @@ test("calendario: la que tiene fecha pero no llegó a Metricool lo dice", async 
   assert.match(h.texto(), /Sin mandar.*no sale sola/);
   assert.ok(h.boton("Cancelar"));
 });
+
+// ---------------------------------------------------------------- contenido-5 · WhatsApp de la marca
+
+test("marca: el WhatsApp se carga desde Configuración y se manda al guardar, sin perder la web", async (t) => {
+  const { BriefMarca } = cargar("contenido/contenido-etapa3");
+  const brief = { nombre_publico: "Marca de prueba", colores: {}, contacto: { web: "https://prueba.invalid" }, servicios: [], afirmaciones_autorizadas: [], prohibido: [] };
+  const h = await abrir(t, React.createElement(BriefMarca, { perfil: "marketing", soloMarca: true }), (p) => (p.metodo === "GET" ? { cuerpo: { brief, faltantes: [], pilares: [], marca: null } } : { cuerpo: { ok: true, completo: true, faltantes: [] } }));
+  await h.escribir(h.campo("#brief-whatsapp"), "11 5555 0000");
+  await h.enviar();
+  assert.equal(h.pedidos[0].cuerpo.contacto.whatsapp, "11 5555 0000");
+  assert.equal(h.pedidos[0].cuerpo.contacto.web, "https://prueba.invalid");
+});
+
+// ---------------------------------------------------------------- contenido-6 · mails de la página
+
+test("página de Facebook: se puede escribir la coma y se guardan los dos mails", async (t) => {
+  const datos = { nombre: "Página de prueba", enlace: null, about: "", description: "", phone: "", website: "", emails: ["uno@prueba.invalid"], seguidores: null, foto: null };
+  const respuesta = { vinculacion: { facebook: true, instagram: false, variables: {} }, facebook: { datos, error: null }, instagram: { datos: null, error: null } };
+  const { PerfilesRedes } = cargar("redes/perfiles-redes");
+  const h = await abrir(t, React.createElement(PerfilesRedes, { perfil: "marketing", enlaceInstagram: null, bioSugerida: "" }), (p) => ({ cuerpo: p.url.includes("/facebook") ? respuesta : {} }));
+  const campoMails = () => (documento.body.querySelectorAll("input") as any[]).find((i) => i.value.includes("@prueba.invalid"));
+  for (const escrito of ["uno@prueba.invalid,", "uno@prueba.invalid, dos@prueba.invalid"]) {
+    await h.escribir(campoMails(), escrito);
+    assert.equal(campoMails().value, escrito, "queda lo que se escribió");
+  }
+  await h.clic("Guardar en Facebook");
+  const enviado = JSON.parse(String((h.pedidos[0].cuerpo as FormData).get("datos")));
+  assert.deepEqual(enviado.emails, ["uno@prueba.invalid", "dos@prueba.invalid"]);
+});

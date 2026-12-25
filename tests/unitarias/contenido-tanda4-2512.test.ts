@@ -243,3 +243,15 @@ test("cancelar una que ya pasó su fecha: no la registra como cancelada ni la bo
   assert.match(r.cuerpo.error, /puede haber salido/);
   assert.ok(!pedidos.some((p) => p.metodo === "PATCH" || esMetricool(p)));
 });
+
+// ---------------------------------------------------------------- contenido-5 · WhatsApp de la marca
+
+import { PUT as guardarBrief } from "@/app/api/contenido/brief/route";
+
+test("marca: un WhatsApp incompleto se rechaza señalando el campo y no se guarda", async (t) => {
+  const { pedidos } = fetchFalso(t, [SESION]);
+  const r = await llamar(guardarBrief, "PUT", { perfil: "marketing", contacto: { whatsapp: "5555" } });
+  assert.equal(r.estado, 400);
+  assert.equal(r.cuerpo.campo, "whatsapp");
+  assert.ok(!pedidos.some((p) => p.tabla === "brand_briefs" && p.metodo === "POST"));
+});
