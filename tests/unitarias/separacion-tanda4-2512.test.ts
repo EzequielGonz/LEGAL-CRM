@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
+import * as React from "react";
 import { atenderCrisis } from "@/lib/atencion/crisis";
 import { solicitarAtencion } from "@/lib/captacion";
 import { vigilarPresupuesto } from "@/lib/presupuesto/servidor";
@@ -22,6 +23,7 @@ import { procesarWebhook } from "@/lib/wasender/entrada";
 import { clienteFalso, fetchFalso, type PedidoFalso } from "./soporte/base-falsa";
 import { telefonosFalsos } from "./soporte/avisos-telefono";
 
+(globalThis as { React?: unknown }).React = React;
 const silenciar = (t: TestContext) => t.mock.method(console, "error", () => undefined);
 
 // ---------------------------------------------------------------- 6 · una etiqueta por caso
@@ -305,4 +307,31 @@ test("5 · «Calidad baja en una línea» dice de qué negocio es y abre su Salu
     ["Calidad baja en una línea · Autos 0 km", "/salud?perfil=agencia_0km"],
   ]);
   assert.notEqual(avisos[0].tag, avisos[1].tag, "los avisos de dos líneas no se tapan");
+});
+
+// ---------------------------------------------------------------- 7 · los retenidos de Configuración son del negocio
+
+test("7 · Configuración cuenta solo los retenidos del negocio y «Revisarlos» abre esos", async (t) => {
+  silenciar(t);
+  const { leerAjustesGenerales, GruposAjustesGenerales } = await import("@/components/configuracion/ajustes-generales");
+  const { pedidos } = fetchFalso(t, [
+    { tabla: "webhook_quarantine", cuando: (p) => p.url.searchParams.get("rubro_id") === `eq.${RUBRO_IDS.marketing}`, conteo: 0 },
+    { tabla: "webhook_quarantine", cuando: (p) => p.url.searchParams.getAll("or").some((v) => v.includes(`rubro_id.eq.${RUBRO_IDS.juridico}`)), conteo: 5 },
+    { tabla: "webhook_quarantine", conteo: 5 },
+  ]);
+  const marketing = await leerAjustesGenerales("marketing");
+  assert.equal(marketing.retenidos, 0);
+  const juridico = await leerAjustesGenerales("juridico");
+  assert.equal(juridico.retenidos, 5);
+  const consulta = pedidos.filter((p) => p.tabla === "webhook_quarantine").at(-1)!;
+  assert.equal(consulta.url.searchParams.getAll("or").length, 2, "el filtro de posible cliente no se pierde");
+  const enlaces: string[] = [];
+  const recorrer = (n: any): void => {
+    if (Array.isArray(n)) return n.forEach(recorrer);
+    if (!n?.props) return;
+    if (typeof n.props.href === "string") enlaces.push(n.props.href);
+    recorrer(n.props.children);
+  };
+  recorrer(GruposAjustesGenerales({ d: juridico }));
+  assert.deepEqual(enlaces, ["/incidencias?perfil=juridico&vista=retenidos"]);
 });
