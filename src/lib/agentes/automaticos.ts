@@ -13,7 +13,7 @@
  *   detiene el contacto. El origen lo atiende el equipo de marketing.
  */
 
-import { traeOtraCosa } from "@/lib/hoy/baja";
+import { esTodoElMensaje } from "@/lib/hoy/baja";
 
 /** Disculpa fija para quien pregunta por el origen de sus datos o pide la baja. */
 export const TEXTO_DISCULPA_DATOS =
@@ -214,11 +214,15 @@ const BAJA_DATOS: RegExp[] = [
   /\b(?:den|dame|denme|darme|me dan|me den|quiero darme)\s+de baja\b/,
 ];
 
+const QUIERE_SABER = /\b(?:(?:quiero|quisiera|necesito|exijo|me gustaria) saber|me (?:pueden|podrian|podes) decir|se puede saber|digan?me|decime)\b/;
+/** «No me dan de baja»: se queja de otro. */
+const NO_LE_DAN = /\bno\b[^?.!]{0,20}\b(?:dan|den|dame|darme)\b/;
+
 /** ¿Pregunta de dónde salieron sus datos o pide borrarlos o darse de baja? Pura. */
 export function pideOrigenOBajaDeDatos(texto: string | null | undefined): "origen" | "baja" | null {
   const t = normalizar(texto ?? "");
   const que = ORIGEN_DATOS.some((re) => re.test(t)) ? "origen" : BAJA_DATOS.some((re) => re.test(t)) ? "baja" : null;
-  // 25/12: esto corta el contacto en el acto. «Quiero darme de baja de mi prepaga y entrar con ustedes», «borrá mi número
-  // viejo» o «¿de dónde sacaron mi número? igual me interesa» no piden que los dejemos: los lee el bot.
-  return que && !traeOtraCosa(texto) ? que : null;
+  // 25/12: esto corta el contacto en el acto, así que tiene que ser todo el mensaje. «No me dan de baja y me siguen
+  // cobrando», «borrá mi número viejo» o «¿de dónde sacaron mi número? igual me interesa» los lee el bot.
+  return que && esTodoElMensaje(texto, [QUIERE_SABER, ...ORIGEN_DATOS, ...(que === "origen" ? BAJA_DATOS : [])]) && (que === "origen" || !NO_LE_DAN.test(t)) ? que : null;
 }

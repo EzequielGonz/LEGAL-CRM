@@ -9,8 +9,7 @@
  * Funciones puras.
  */
 
-import { traeOtraCosa } from "@/lib/hoy/baja";
-import { normalizar as normalizarDicho, palabrasSinReconocer } from "@/lib/hoy/dicho";
+import { esTodoElMensaje } from "@/lib/hoy/baja";
 
 function normalizar(t: unknown): string {
   return String(t ?? "")
@@ -68,39 +67,42 @@ export const TEXTO_CRISIS = [
 const ENOJO: RegExp[] = [
   /\b(?:dejen|deja|deje|dejate|dejense) de (?:joder|molestar|escribir|escribirme|mandar|mandarme|romper|hinchar|llenarme)\b(?! (?:a|al|a la|a los|a mi|a mis) )/,
   // Revisión 15/11: «no me molestes ahora, escribime mañana» no es enojo (pide otro momento).
-  /\bno (?:me )?(?:jodan|molesten|rompan|hinchen|jodas|molestes)\b(?!.*\b(?:ahora|hoy|despues|manana|mas tarde|escribime|escribanme|llamame|llamenme)\b)/,
+  // 25/12: «no me jodas» suelto es sorpresa («¿ese es el precio?»).
+  /\bno (?:me )?(?:jodan|molesten|rompan|hinchen|jodas(?= mas)|molestes)\b(?!.*\b(?:ahora|hoy|despues|manana|mas tarde|escribime|escribanme|llamame|llamenme)\b)/,
   /\bdejame de (?:joder|molestar|romper|hinchar)\b/,
   /\bbasta de (?:mensajes|escribir|escribirme|molestar|joder|mandar)\b/,
   // Revisión 15/11: el insulto cuenta si es el mensaje entero o va contra «ustedes» (no «mi jefe es un hdp»).
-  /^(?:(?:son|sos|que|unos|manga de)\s+)?(?:unos?\s+)?(?:hdp|hijos? de (?:re)?puta|la concha de (?:tu|su|la) madre|andate a la mierda|vayanse a la mierda)[\s.!]*$/,
+  // 25/12: «son unos hdp» suelto puede ser del jefe: lo lee el bot.
+  /^(?:(?:sos|que|manga de)\s+)?(?:un\s+)?(?:hdp|hijos? de (?:re)?puta|la concha de (?:tu|su|la) madre|andate a la mierda|vayanse a la mierda)[\s.!]*$/,
   /\b(?:andate|vayanse|vallanse) a la mierda\b/,
   /\bmetanse (?:el|los) /,
   /\bdejen de mandarme (?:spam|mensajes)\b|\besto es spam\b|\bson spam\b/,
 ];
 
-/** Un insulto o un «me tienen harto» es con nosotros si no cuenta nada más o si habla de los mensajes. */
+/** Un insulto suelto («son unos chorros») puede ser del jefe o de la ART: es con nosotros si dice «ustedes» o habla de los mensajes. */
 const INSULTO: RegExp[] = [
   /\bustedes son (?:unos |unas )?(?:pesad|forr|pelotud|bolud|chant|estafador|chorr|ladron|idiota|imbecil|mentiros)\w*/,
-  /^(?:son|sos) (?:unos |unas |un |una )?(?:pesad|forr|pelotud|bolud|chant|estafador|chorr|ladron|idiota|imbecil|mentiros)\w*/,
-  /\bme (?:tienen|tenes) (?:re )?(?:podrid|hart|cansad|las bolas llenas)\w*/,
-  /\b(?:ustedes|vos|son|sos)\b[^.!?]{0,20}\b(?:hdp|hijos? de (?:re)?puta)\b/,
-  /\b(?:que|son re|son muy) pesad(?:o|a|os|as)\b(?! (?:el|la|los|las) )/,
+  /^sos (?:un |una )?(?:pesad|forr|pelotud|bolud|chant|estafador|chorr|ladron|idiota|imbecil|mentiros)\w*/,
+  /\b(?:ustedes|vos|sos)\b[^.!?]{0,20}\b(?:hdp|hijos? de (?:re)?puta)\b/,
+  /\b(?:que|son re|son muy|son unos|son unas) pesad(?:o|a|os|as)\b/,
 ];
-const HABLA_DE_LOS_MENSAJES = /\b(?:mensaj|whats|wsp|escrib|llam|molest|jod|insist|mand|spam)\w*/;
+const ME_TIENEN_HARTO = /\bme (?:tienen|tenes) (?:re )?(?:podrid|hart|cansad|las bolas llenas)\w*/;
+const DE_LOS_MENSAJES = /\b(?:(?:con |de )?(?:los |tantos |sus )?(?:mensajes|mensajitos|whatsapps?|spam)|(?:con |de )?(?:tanto )?(?:mandar|mandando|escribir|escribiendo)(?: mensajes)?|todo el dia)\b/;
 
 /**
  * ¿Es enojo dirigido a quien le escribe (no el enojo con su ART, su jefe o su prepaga)? Pura.
- * 25/12: con esto se corta el contacto en el acto, así que tiene que ser claro. «Son unos ladrones, no me pagaron las
- * vacaciones» o «dejen de mandar audios y escriban» son de alguien que quiere que lo atiendan: los lee el bot.
+ * 25/12: con esto se corta el contacto en el acto, así que tiene que ser todo el mensaje. «Son unos ladrones, no me pagaron
+ * las vacaciones», «dejen de joder, dijo mi jefe» o «dejen de mandar audios y escriban» los lee el bot, que ve la charla y
+ * también puede disculparse y cortar.
  */
 export function esEnojoConNosotros(texto: unknown): boolean {
   const t = normalizar(texto);
-  if (!t || traeOtraCosa(String(texto))) return false;
-  if (ENOJO.some((re) => re.test(t))) return true;
-  const insulto = INSULTO.find((re) => re.test(t));
-  if (!insulto) return false;
-  const loDemas = t.replace(insulto, " ");
-  return HABLA_DE_LOS_MENSAJES.test(loDemas) || INSULTO.reduce((resto, re) => resto.replace(re, " "), loDemas).split(/[^\p{L}\p{N}]+/u).filter(Boolean).length === 0 || palabrasSinReconocer(normalizarDicho(loDemas)).length === 0;
+  if (!t) return false;
+  const harto = ME_TIENEN_HARTO.test(t) && DE_LOS_MENSAJES.test(t);
+  if (!harto && ![...ENOJO, ...INSULTO].some((re) => re.test(t))) return false;
+  // «¿Esto es spam?» lo pregunta quien no sabe quién le escribe.
+  if (/\bspam ?\?/.test(t)) return false;
+  return esTodoElMensaje(String(texto), [...ENOJO, ...INSULTO, ME_TIENEN_HARTO, DE_LOS_MENSAJES]);
 }
 
 /** Disculpa breve ante el enojo (después se corta). */

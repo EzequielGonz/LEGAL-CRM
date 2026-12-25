@@ -472,3 +472,12 @@ test("en Jurídico, quien quiere denunciar una estafa no se toma por una amenaza
     assert.deepEqual([textos(c.phone), detenciones(c.id)], [["Lamento lo que pasó. ¿Cuándo fue?"], "0"], texto);
   }
 });
+
+test("después de pedir la baja, una consulta nueva se contesta: el pedido de antes no la calla", async () => {
+  const c = await crearContacto({ area: "civil", rubroId: JURIDICO });
+  guion = async () => ({ parts: [{ text: "Lamento lo del choque. ¿Estás bien?" }] });
+  await escribir(c, "No me escriban más");
+  assert.deepEqual([textos(c.phone), detenciones(c.id)], [[], "1"]);
+  await escribir(c, "Hola, perdón. Ayer me chocaron el auto y estoy lastimado");
+  assert.deepEqual(textos(c.phone), ["Lamento lo del choque. ¿Estás bien?"]);
+});

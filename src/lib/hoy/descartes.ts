@@ -9,7 +9,7 @@
  */
 
 import { sinContenido } from "@/lib/ai-agent/espera";
-import { pideBaja } from "@/lib/hoy/baja";
+import { pideBaja, soloAcompanaLaBaja } from "@/lib/hoy/baja";
 import { loQueDijo, normalizar, palabrasSinReconocer } from "@/lib/hoy/dicho";
 
 export interface Descarte {
@@ -23,11 +23,11 @@ const REGLAS: { clave: Descarte["clave"]; etiqueta: string; patron: RegExp }[] =
   {
     clave: "ya_tiene_profesional",
     etiqueta: "Ya tiene quien lo atienda",
-    // «Tengo una agencia de viajes» es alguien que se presenta: esos tres piden el «ya».
-    patron: /\b(?:ya (?:tengo|tenemos|estoy con|contrate|consegui)|contrate) (?:a )?(?:un |una |mi |otro |otra )?(?:abogad[oa]s?|estudio|asesor[a]?|gestor[a]?|agencia|concesionari[ao]|prepaga|obra social|cobertura|alguien|quien)\b|\b(?:tengo|tenemos|estoy con) (?:un |una |mi |otro |otra )?(?:abogad[oa]s?|asesor[a]?|gestor[a]?|prepaga|obra social|cobertura)\b/,
+    // «Tengo una agencia de viajes» es alguien que se presenta: salvo el abogado, piden el «ya».
+    patron: /\b(?:ya (?:tengo|tenemos|estoy con|contrate|consegui)|contrate) (?:a )?(?:un |una |mi |otro |otra )?(?:abogad[oa]s?|estudio|asesor[a]?|gestor[a]?|agencia|concesionari[ao]|prepaga|obra social|cobertura|alguien|quien)\b|\b(?:tengo|tenemos|estoy con) (?:un |una |mi |otro |otra )?(?:abogad[oa]s?|prepaga|obra social|cobertura)\b/,
   },
   { clave: "ya_resuelto", etiqueta: "Ya lo resolvió", patron: /\b(?:ya (?:esta|fue|quedo|se) (?:todo )?(?:resuelto|solucionado|soluciono|cerrado|arreglado|arreglo|resolvio)|ya (?:lo |la )?(?:resolvi|resolvimos|solucione|solucionamos|cerre|arregle|arreglamos)|ya (?:lo |la )cobre|caso (?:ya )?(?:esta )?(?:resuelto|cerrado)|ya cobre|ya me pagaron|ya (?:lo |me )?compre)\b/ },
-  { clave: "no_interesa", etiqueta: "No le interesa", patron: /\bno me interesan?(?: (?:hacer )?nada)?\b|\bno estoy interesad[oa]\b|\bno (?:muchas )?gracias\b|^no$|^(?:ya )?no quiero\b|\bpor (?:ahora|el momento) no\b|\b(?:ahora|gracias pero) no\b/ },
+  { clave: "no_interesa", etiqueta: "No le interesa", patron: /\bno me interesan?(?: (?:hacer )?nada)?\b|\bno estoy interesad[oa]\b|\bno (?:muchas )?gracias\b|^no$|^(?:ya )?no quiero(?: (?:mas )?nada)?(?: (?:muchas )?gracias)?$|\bpor (?:ahora|el momento) no\b|\b(?:ahora|gracias pero) no\b/ },
 ];
 
 /**
@@ -38,7 +38,10 @@ const REGLAS: { clave: Descarte["clave"]; etiqueta: string; patron: RegExp }[] =
 const FRASES_DE_CIERRE = new RegExp(REGLAS.map((r) => r.patron.source).join("|"), "g");
 /** Lo que puede acompañar a un cierre sin cambiarlo: «ya compré uno en otra agencia», «tengo obra social OSDE». */
 const ACOMPANA =
-  /\b(?:en|con|de|por) otr[oa] (?:lado|lugar|parte|agencia|estudio|concesionaria|abogad[oa]|asesor[a]?|empresa|persona|colega)\b|\b(?:el |un |mi |otro |una |la )?(?:auto|coche|vehiculo|camioneta|moto|cero|0 ?km)\b|\b(?:uno|una|otr[oa]|todo|de confianza|de la familia|particular|por mi cuenta)\b|\bhace (?:poco|mucho|rato|tiempo|anos?|meses|dias|(?:un|una|dos|tres|varios|unos|\d+) (?:anos?|mes(?:es)?|dias?|semanas?))\b|\b(?:que )?(?:me|nos) (?:lleva|atiende|asesora|representa|ayuda)(?: (?:el|la|con el|con la) (?:caso|tema|causa|juicio|asunto))?\b|\bque maneja (?:las |mis |nuestras )?redes\b|\b(?:el|mi|ese|este|todo el) (?:problema|tema|caso|asunto|inconveniente|reclamo)\b|\b(?:osde|galeno|swiss medical|omint|medife|medicus|sancor(?: salud)?|avalian|pami|ioma|osecac|osprera|union personal|premedic)\b|\bhacer nada\b/g;
+  /\b(?:en|con|de|por) otr[oa] (?:lado|lugar|parte|agencia|estudio|concesionaria|abogad[oa]|asesor[a]?|empresa|persona|colega)\b|\b(?:uno|una|otr[oa]|todo|de confianza|de la familia|particular|por mi cuenta)\b|\bhace (?:poco|mucho|rato|tiempo|anos?|meses|dias|(?:un|una|dos|tres|varios|unos|\d+) (?:anos?|mes(?:es)?|dias?|semanas?))\b|\b(?:que )?(?:me|nos) (?:lleva|atiende|asesora|representa|ayuda)(?: (?:el|la|con el|con la) (?:caso|tema|causa|juicio|asunto))?\b|\bque maneja (?:las |mis |nuestras )?redes\b|\b(?:el|mi|ese|este|todo el) (?:problema|tema|caso|asunto|inconveniente|reclamo)\b|\b(?:osde|galeno|swiss medical|omint|medife|medicus|sancor(?: salud)?|avalian|pami|ioma|osecac|osprera|union personal|premedic)\b|\bhacer nada\b/g;
+
+/** «Ya compré el auto». «Ya se arregló el auto» puede ser la novedad de un choque. */
+const EL_AUTO = /\b(?:el |un |mi |otro |una |la )?(?:auto|coche|vehiculo|camioneta|moto|cero|0 ?km)\b/g;
 
 function soloCierra(dicho: string, clave: Descarte["clave"]): boolean {
   return dicho.split(/[.,;:!\n]+| y /i).every((parte) => {
@@ -47,7 +50,7 @@ function soloCierra(dicho: string, clave: Descarte["clave"]): boolean {
     // El acompañamiento vale pegado al cierre. A «no soy yo» y a «no me interesa» no se les suma nada: «no me interesa el
     // usado» dice qué sí le interesa.
     const admite = sinCierre !== t && (clave === "ya_resuelto" || clave === "ya_tiene_profesional");
-    return palabrasSinReconocer((admite ? sinCierre.replace(ACOMPANA, " ") : sinCierre).replace(/\bno me (?:llam|escrib|contact)\w+\b/g, " ")).length === 0;
+    return palabrasSinReconocer((admite ? sinCierre.replace(ACOMPANA, " ").replace(/\bcompre\b/.test(t) ? EL_AUTO : /$^/, " ") : sinCierre).replace(/\bno me (?:llam|escrib|contact)\w+\b/g, " ")).length === 0;
   });
 }
 
@@ -93,12 +96,15 @@ const MOTIVO_DE_CLAVE: Record<Descarte["clave"], CierreClaro["motivoAtencion"]> 
 
 /** Respuestas de una palabra que no alcanzan para cerrar: pueden contestar otra pregunta del bot. */
 const DUDOSOS = new Set(["no", "no quiero", "ya no quiero"]);
+/** «Sí, tengo obra social» es lo que contesta quien se quiere cambiar (25/12): se muestra como descarte posible, no se cierra solo. */
+const TIENE_COBERTURA = /\b(?:prepaga|obra social|cobertura)\b/;
 
 export function cierreClaroDe(texto: string | null | undefined): CierreClaro | null {
   const d = descarteDe(texto);
   if (!d) return null;
   const baja = d.clave === "no_escribir";
-  if (DUDOSOS.has(normalizar(loQueDijo(texto)))) return null;
+  const t = normalizar(loQueDijo(texto));
+  if (DUDOSOS.has(t) || (d.clave === "ya_tiene_profesional" && TIENE_COBERTURA.test(t))) return null;
   return { tipo: baja ? "baja" : "cierre", descarte: d, motivoAtencion: MOTIVO_DE_CLAVE[d.clave], detencion: baja ? "no_contacto" : null };
 }
 
@@ -117,13 +123,18 @@ export function ultimoDicho(tanda: (string | null | undefined)[]): string | null
   return dichos.slice(i).join("\n");
 }
 
-/** El cierre de una tanda de mensajes seguidos. La baja se busca en toda la tanda: «no me escriban más» + «ya se los dije». Pura. */
+/**
+ * El cierre de una tanda de mensajes seguidos. Todos tienen que decir lo mismo o acompañar («no me escriban más» + «gracias»):
+ * si antes o después contó otra cosa, no se cierra ni se detiene por una regla fija y lo lee el bot. Pura.
+ */
 export function cierreDeTanda(tanda: (string | null | undefined)[]): CierreClaro | null {
-  const ultimo = cierreClaroDe(ultimoDicho(tanda));
-  if (ultimo?.tipo === "baja" || tanda.length < 2) return ultimo;
-  // «[Foto]» suelto es un rótulo del sistema: no le cambia el sentido a lo que escribió.
-  const todo = cierreClaroDe(tanda.map((t) => loQueDijo(t)).filter((t) => t && !/^\[[^\]]{1,40}\]$/.test(t)).join("\n"));
-  return todo?.tipo === "baja" ? todo : ultimo;
+  const dichos = tanda.map((t) => loQueDijo(t)).filter(Boolean);
+  // «[Foto]» suelto es un rótulo del sistema: no le quita a una baja lo que tiene de claro.
+  const escritos = dichos.filter((t) => !/^\[[^\]]{1,40}\]$/.test(t));
+  const baja = escritos.find((t) => pideBaja(t));
+  if (baja && escritos.every((t) => pideBaja(t) || soloAcompanaLaBaja(t))) return cierreClaroDe(baja);
+  const cierres = dichos.map((t) => cierreClaroDe(t));
+  return dichos.every((t, i) => cierres[i] || soloAcompana(t)) ? cierres.reverse().find((c) => c?.tipo === "cierre") ?? null : null;
 }
 
 /** El bot no marca «Interesado» si lo último que escribió la persona es un cierre claro o una baja. */

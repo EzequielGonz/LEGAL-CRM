@@ -1,12 +1,13 @@
 /**
- * 25/12 · «No me escriban más» es una baja aunque venga con bronca o con una explicación. Si no se reconoce, a esa persona
- * le siguen llegando mensajes. Y al revés: quien pide otra forma, otro momento o habla de un tercero no pidió la baja.
+ * 25/12 · La regla fija detiene un contacto sin que nadie lo mire: actúa solo si el mensaje entero es el pedido. Con algo
+ * más («…, ya tengo abogado») lo lee el bot, que también puede dar la baja; y si el bot falla, no le sale ningún aviso.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pideBaja } from "@/lib/hoy/baja";
+import { pideBaja, puedePedirBaja, suenaARechazo } from "@/lib/hoy/baja";
 import { cierreClaroDe } from "@/lib/hoy/descartes";
 import { MARCA_AUDIO_AGENTE } from "@/lib/audios/reglas";
+import { PIDEN_LA_BAJA, TRAMPAS } from "./soporte/frases-bajas";
 
 const BAJAS = [
   "No me escriban más, yo nunca pedí nada",
@@ -14,8 +15,6 @@ const BAJAS = [
   "no me llamen más ni me escriban",
   "no me escriban más, no doy permiso",
   "no me escriban más porque me cansaron",
-  "no me escriban más que me llenan el teléfono",
-  "no me escriban más, ya hice todo por otro lado",
   "por favor no me contacten más, no autoricé esto",
   "dejen de escribir, no los conozco",
   "dejen de molestar",
@@ -27,7 +26,6 @@ const BAJAS = [
   "Les pido que no me escriban más",
   "ya les dije que no me escriban más",
   "Buenas tardes, ya les pedí tres veces que no me escriban más. La próxima los denuncio",
-  "no quiero que me escriban más, ya tengo abogado",
   "no quiero recibir más mensajes de ustedes",
   "no me interesa, no me escriban más",
   "no me interesa, dejen de mandar mensajes",
@@ -36,17 +34,12 @@ const BAJAS = [
   "No nos escriban más, gracias",
   "no escriban más",
   "no llamen más a este número",
-  "no me escriban más a este número, es de mi hijo",
-  "no me molesten más, estoy de duelo",
-  "No me escriban más. No necesito ningún abogado",
   "no me manden más publicidad",
   "no me manden mas propaganda por whatsapp",
   "no quiero más mensajes",
   "denme de baja, nunca pedí esto",
   "denme de baja de la lista por favor, no me interesa",
-  "no me escribas más, sos un bot",
   "no me contactes más",
-  "que no me escriban más!!!",
   "no me escriban más, los voy a bloquear",
   "ni me llamen ni me escriban más",
   "no me hablen más",
@@ -70,22 +63,14 @@ const BAJAS = [
   "no me manden más info, gracias",
   "No me escriban más!! por qué me escriben??",
   "no me escriban más ok?",
-  "No quiero que me escriban, no quiero ningún crédito",
-  "necesito que no me escriban más",
-  "quiero que dejen de escribirme",
-  "No me escriban mas gracias ya consegui trabajo",
-  "no me escriban más, no tengo auto",
-  "no me llamen más, no me interesa el plan",
   "No me escriban más, están equivocados de persona",
   "no me escriban más pero gracias igual",
-  "no quiero recibir nada",
   "no quiero que me manden más mensajes",
   "Buenas, por favor sacame de tu lista no quiero que me escriban",
   "me canse de que me escriban no me escriban mas",
   "No molestar",
   "stop",
   "No deseo recibir mas informacion",
-  "este numero no es de quien buscan, no escriban mas",
   "dejen de joder con los mensajes",
   "Ya no me interesa, no me contacten",
   "quien es? no me escriban mas",
@@ -94,10 +79,29 @@ const BAJAS = [
   "¿Pueden no escribirme más?",
   "No autorizo que me escriban",
   "quiero que me saquen de la lista",
+  "deja de mandarme mensajes",
+];
+
+/** Es una baja, pero dice algo más: la decide el bot, que ve la charla. */
+const LAS_LEE_EL_BOT = [
+  "no me escriban más que me llenan el teléfono",
+  "no me escriban más, ya hice todo por otro lado",
+  "no quiero que me escriban más, ya tengo abogado",
+  "no me escriban más a este número, es de mi hijo",
+  "no me molesten más, estoy de duelo",
+  "No me escriban más. No necesito ningún abogado",
+  "no me escribas más, sos un bot",
+  "que no me escriban más!!!",
+  "No quiero que me escriban, no quiero ningún crédito",
+  "necesito que no me escriban más",
+  "quiero que dejen de escribirme",
+  "No me escriban mas gracias ya consegui trabajo",
+  "no me escriban más, no tengo auto",
+  "no me llamen más, no me interesa el plan",
+  "este numero no es de quien buscan, no escriban mas",
   "no me escriban mas, este numero es de una menor",
   "no me manden mas mensajes que me gastan los datos",
   "No me escriban mas, ya hable con un asesor de ustedes y quedo todo mal",
-  "deja de mandarme mensajes",
 ];
 
 const NO_SON = [
@@ -179,15 +183,40 @@ const NO_SON = [
   "no me llamen Maria, soy Marta",
   "no me contacten con ese abogado, quiero otro",
   "no me mandan mas nada y yo pague",
+  // Enteros, pero con otra lectura posible: los lee el bot.
+  "no me jodas",
+  "no insistas",
+  "basta",
+  "cortala",
+  "no quiero recibir nada",
+  "que no me llamen más",
+  "de baja",
+  "¿baja?",
+  "dar de baja",
+  "quiero darme de baja",
 ];
 
-test("un pedido de que no le escriban vale con bronca, con explicación o con una pregunta sobre el número", () => {
+test("el pedido claro vale con saludo, con bronca o preguntando de dónde salió el número", () => {
   assert.deepEqual(BAJAS.filter((t) => !pideBaja(t)), []);
   assert.deepEqual(BAJAS.filter((t) => cierreClaroDe(t)?.detencion !== "no_contacto"), [], "y registra la detención");
 });
 
+test("si dice algo más, no decide la regla: queda la sospecha para que lo lea el bot o una persona", () => {
+  assert.deepEqual(LAS_LEE_EL_BOT.filter((t) => pideBaja(t)), []);
+  assert.deepEqual(LAS_LEE_EL_BOT.filter((t) => !suenaARechazo(t)), []);
+});
+
 test("otra forma, otro momento, menos de algo, una consulta o el problema con un tercero no son una baja", () => {
   assert.deepEqual(NO_SON.filter((t) => pideBaja(t)), []);
+  assert.deepEqual(TRAMPAS.filter((t) => pideBaja(t)), []);
+});
+
+test("banco de los revisores: ninguna baja pasa sin sospecha y la regla resuelve sola la mayoría de las simples", () => {
+  assert.deepEqual(PIDEN_LA_BAJA.filter((t) => !suenaARechazo(t)), []);
+  const solas = PIDEN_LA_BAJA.filter((t) => pideBaja(t)).length;
+  assert.ok(solas >= PIDEN_LA_BAJA.length * 0.55, `resuelve ${solas} de ${PIDEN_LA_BAJA.length}`);
+  assert.equal(puedePedirBaja("no me escriban más, ya tengo abogado"), true);
+  assert.equal(puedePedirBaja("ok, gracias"), false, "eso no pide que lo dejen de contactar");
 });
 
 test("lo que dice un audio se lee sin la marca que se le agrega", () => {

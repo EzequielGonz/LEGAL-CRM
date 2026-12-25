@@ -23,6 +23,7 @@ test("baja o cierre partido en varios mensajes", () => {
   assert.equal(cierreDeTanda(["No me escriban más", "gracias"])?.tipo, "baja");
   assert.equal(cierreDeTanda(["No me escriban más", "ya se los dije"])?.tipo, "baja");
   assert.equal(cierreDeTanda(["No me escriban más", "[Foto]"])?.tipo, "baja");
+  for (const x of ["en serio", "Desde ya gracias", "si siguen los denuncio"]) assert.equal(cierreDeTanda(["No me escriban más", x])?.tipo, "baja", x);
   assert.equal(cierreDeTanda(["No me interesa", "saludos"])?.tipo, "cierre");
   assert.equal(cierreDeTanda(["Gracias", "ya lo resolví"])?.tipo, "cierre");
   assert.equal(ultimoDicho(["No me interesa", "gracias"]), "No me interesa\ngracias");
@@ -31,6 +32,9 @@ test("baja o cierre partido en varios mensajes", () => {
 test("si después dice otra cosa, sigue abierta", () => {
   for (const tanda of [
     ["No me escriban más", "perdón, era para otro chat"],
+    ["No me escriban más", "Hola, perdón. Ayer me chocaron el auto y estoy lastimado"],
+    ["Mi ex me vive escribiendo", "no me molesten más"],
+    ["Me chocaron y el seguro no responde", "no me interesa"],
     ["No me escriban más", "llámenme"],
     ["No me interesa", "¿cuánto sale el otro?"],
     ["No me interesa", "[Foto]"],
