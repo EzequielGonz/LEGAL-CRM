@@ -66,7 +66,7 @@ import { historialConPlantillas } from "@/lib/agentes/historial-servidor";
 import { respuestaAnteCierre } from "@/lib/agentes/ante-cierre";
 import { cierreClaroDe } from "@/lib/hoy/descartes";
 import { esPostergaFirme, instruccionUltimaRespuesta } from "@/lib/agentes/plantillas-en-historial";
-import { motivoParaNoResponder, TEXTO_SIN_RESPUESTA } from "@/lib/agentes/automaticos";
+import { motivoParaNoResponder, pareceContestador, TEXTO_SILENCIO_ANTE_CONTESTADOR, TEXTO_SIN_RESPUESTA } from "@/lib/agentes/automaticos";
 import { bloqueFichaNegocio, leerFichaNegocio } from "@/lib/agentes/ficha-negocio";
 import { INSTRUCCION_DATOS_EXCEL, datosExcelParaBot, filasDelRubro, type FilaDeBase } from "@/lib/bases/datos-excel";
 import { leerFilasDeBase } from "@/lib/bases/filas-del-contacto";
@@ -104,8 +104,20 @@ export type ModeloAgente = (req: {
   modelo?: string;
 }) => Promise<{ parts: Part[]; tokensEntrada?: number; tokensSalida?: number; tokensRazonamiento?: number; modeloRespuesta?: string | null; motivoVacio?: string | null }>;
 
-/** Qué pasó con el turno. «sin_lectura»: no salió nada porque la base no dejó leer el chat antes de responder. */
-export type ResultadoTurno = "sin_lectura" | void;
+/**
+ * Qué pasó con el turno cuando no salió nada porque la base no dejó leer el chat antes de responder:
+ * «derivado» si el chat pasó a una persona, «sin_lectura» si tampoco se pudo.
+ */
+export type ResultadoTurno = "sin_lectura" | "derivado" | void;
+
+/**
+ * - `desdeRescate`: es el único reintento de ese mensaje. Si también falla, el chat pasa a una persona en ese momento.
+ * - `sinAviso`: si falla, no se le manda «te contacta un asesor» (hay una persona del equipo mirando el chat).
+ */
+export interface OpcionesDeTurno {
+  desdeRescate?: boolean;
+  sinAviso?: boolean;
+}
 
 /**
  * 12/12 (orden 19, tarea 1 del traspaso): Claude de respaldo cuando Gemini no
@@ -242,12 +254,11 @@ function buildHistory(rows: { direction: string; body: string | null; created_at
  * agenda, agendar, escalar) y finalmente envía la respuesta de texto al
  * prospecto por el canal correspondiente.
  */
-export async function runAgentTurn(conversationId: string, opciones: { desdeRescate?: boolean } = {}): Promise<ResultadoTurno> {
-  return runAgentTurnCon(conversationId, _modelo, opciones.desdeRescate === true);
+export async function runAgentTurn(conversationId: string, opciones: OpcionesDeTurno = {}): Promise<ResultadoTurno> {
+  return runAgentTurnCon(conversationId, _modelo, opciones);
 }
 
-/** `desdeRescate`: es el único reintento de ese mensaje. Si también falla, el chat pasa a una persona en ese momento. */
-async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, desdeRescate: boolean): Promise<ResultadoTurno> {
+async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { desdeRescate = false, sinAviso = false }: OpcionesDeTurno): Promise<ResultadoTurno> {
   // Pausa general de respuestas de la IA (Configuración → Pausa general).
   // Mientras está activa, los mensajes quedan para atención manual.
   if ((await getAutomationPause()).aiRepliesPaused) return;
@@ -580,6 +591,7 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, des
   }
 
   let retenido: string[] | null = null;
+  let anteContestador = false;
   try {
   for (let i = 0; i < MAX_TOOL_ITERATIONS; i++) {
     const response = await llamarModelo({ contents: messages, systemInstruction: systemWithBrief, tools });
@@ -673,7 +685,10 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, des
   }
   // 4/12 · auditoría: un turno sin texto ya no deja a la persona en silencio sin que nadie se entere.
   const sinTexto = destinoSinTexto({ texto: finalText, retenido: !!retenido, derivado: escalated, detencionPendiente: !!toolCtx.pendingDetention, silencioPedido: !!toolCtx.silencioPedido, herramientasUsadas: uso.herramientas.length });
-  if (sinTexto === "reintentar") throw new Error(ERROR_RESPUESTA_VACIA);
+  // 25/12: la guía le pide dejar la respuesta vacía ante un contestador. Si eso es lo que hay del otro lado, el
+  // silencio es lo que corresponde (regla 24/10): no se reintenta ni se le pide a una persona que lo conteste.
+  if (sinTexto === "reintentar" && pareceContestador(toolCtx.ultimoEntrante)) anteContestador = true;
+  else if (sinTexto === "reintentar") throw new Error(ERROR_RESPUESTA_VACIA);
   if (sinTexto === "pedir_persona") {
     console.warn(`[agente] Turno sin respuesta en ${conversationId}: pasa a una persona.`);
     await atencionDelAgente(toolCtx, "consulta_fuera_alcance", "El bot registró acciones pero no generó una respuesta para la persona.");
@@ -693,21 +708,39 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, des
     // 10/12: sin crédito de Gemini no hay reintento que sirva (el rescate se frena 15 min): se recuerda
     // el 402 y el chat pasa a una persona en este mismo turno.
     const sinCredito = await marcarSinCreditoIA(err).catch(() => false);
+    // 25/12: si mientras tanto otro turno ya le contestó, o llegó un mensaje nuevo (que tiene su propio turno), no hay nada que hacer.
+    const loAtiendeOtro = !sinCredito && !huboEfectos && ["otra_respuesta", "otro_entrante"].includes(await estadoAntesDeResponder(supabase, conversationId, inicioTurno, ultimoEntranteVisto));
+    // 25/12: dijo que no, que ya lo resolvió o que no le escriban más. No necesita a una persona ni un «te contacta un
+    // asesor»: sale la despedida de siempre (nada si pidió la baja) y el descarte automático lo cierra con su motivo.
+    const cierreClaro = huboEfectos || !(sinCredito || desdeRescate) ? null : cierreClaroDe(toolCtx.ultimoEntrante);
+    if (cierreClaro && !loAtiendeOtro && !sinAviso) {
+      const { texto } = respuestaAnteCierre(cierreClaro, "");
+      if (texto) await sendOutboundMessage({ conversationId, senderType: "agente_ia", body: texto, origin: "respuesta_entrante" }).catch((e) => console.warn("[agente] No salió la despedida tras la falla:", (e as Error)?.message ?? e));
+    }
     // 15/11: si el mismo mensaje ya tuvo un turno con error (el rescate lo
     // reintentó), el chat pasa a una persona: no queda nadie sin respuesta.
-    const derivado = await derivarSiFallaDeNuevo({ conversationId, contactId: contact.id, opportunityId, desde: ultimoEntranteVisto, yaMismo: sinCredito || huboEfectos || desdeRescate, nota: sinCredito ? undefined : huboEfectos ? "El bot falló después de ejecutar acciones (cita o aviso): no se repite el turno para no duplicarlas. Revisá el chat y contestá vos." : desdeRescate ? NOTA_RESCATE_FALLIDO : undefined });
+    const derivado = !loAtiendeOtro && !cierreClaro && await derivarSiFallaDeNuevo({ ctx: toolCtx, conversationId, contactId: contact.id, opportunityId, desde: ultimoEntranteVisto, yaMismo: sinCredito || huboEfectos || desdeRescate, nota: sinCredito ? undefined : huboEfectos ? "El bot falló después de ejecutar acciones (cita o aviso): no se repite el turno para no duplicarlas. Revisá el chat y contestá vos." : desdeRescate ? NOTA_RESCATE_FALLIDO : undefined });
     if (derivado) {
       // 12/12 (análisis VITA-02): la persona no queda en silencio. Recibe el acuse del rubro
       // («te contacta un asesor»), como ya pasaba con el tope de gasto, y el Cerebro se entera.
-      await sendOutboundMessage({ conversationId, senderType: "agente_ia", body: cierreDeReserva(area, contact.full_name), origin: "respuesta_entrante", finalAckToken: toolCtx.finalAckToken }).catch((e) =>
-        console.warn("[agente] No salió el acuse tras la falla:", (e as Error)?.message ?? e)
-      );
-      anotarAlTerminar({ pieza: "panel", rol: "bot de WhatsApp", rubro: perfilDeArea(area), queHizo: sinCredito ? "Un bot no pudo responder porque Gemini se quedó sin crédito: mandó el acuse y pasó el chat a una persona." : "Un bot falló dos veces con el mismo mensaje: mandó el acuse y pasó el chat a una persona.", pendiente: "Contestar ese chat desde «Esperan tu respuesta».", referencia: `conversación ${conversationId}` });
+      // 25/12: sale con el permiso que se pidió antes de pausar el chat (sin él la base lo frenaba siempre). No va a un
+      // contestador ni cuando hay alguien del equipo mirando el chat.
+      const aviso = !sinAviso && !!toolCtx.finalAckToken && !pareceContestador(toolCtx.ultimoEntrante)
+        && await sendOutboundMessage({ conversationId, senderType: "agente_ia", body: cierreDeReserva(area, contact.full_name), origin: "respuesta_entrante", finalAckToken: toolCtx.finalAckToken }).then(
+          () => true,
+          (e) => (console.warn("[agente] No salió el acuse tras la falla:", (e as Error)?.message ?? e), false)
+        );
+      const quePaso = aviso ? "mandó el aviso y pasó el chat a una persona" : "pasó el chat a una persona, sin avisarle a quien escribió";
+      anotarAlTerminar({ pieza: "panel", rol: "bot de WhatsApp", rubro: perfilDeArea(area), queHizo: sinCredito ? `Un bot no pudo responder porque Gemini se quedó sin crédito: ${quePaso}.` : `Un bot no pudo responder un mensaje: ${quePaso}.`, pendiente: "Contestar ese chat desde «Esperan tu respuesta».", referencia: `conversación ${conversationId}` });
     }
     throw err;
   }
   // 10/12: si había aviso de Gemini sin crédito, una respuesta buena lo apaga (escribe solo esa vez).
   void marcarCreditoIAOk().catch(() => {});
+  if (anteContestador) {
+    await registrar("bloqueado", { error: TEXTO_SILENCIO_ANTE_CONTESTADOR });
+    return;
+  }
 
   // 24/10: si mientras tanto llegó otro mensaje de la persona (lo responde ese
   // turno, con todo el contexto) o ya salió otra respuesta del bot, esta no sale.
@@ -719,15 +752,16 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, des
         // La respuesta quedó sin salir por una falla pasajera, no por una decisión: se registra como falla
         // reintentable (con la marca) para que el rescate lo vuelva a intentar una vez y no quede sin respuesta.
         // Si ya corrieron herramientas con efectos, repetir el turno los duplicaría: sin marca y a una persona.
+        let derivado = false;
         if (uso.herramientas.length > 0) {
           await registrar("error", { error: `falla_con_herramientas: ${MOTIVO_NO_SALE.sin_lectura}` });
-          await derivarSiFallaDeNuevo({ conversationId, contactId: contact.id, opportunityId, desde: ultimoEntranteVisto, yaMismo: true, nota: "El bot ejecutó acciones pero no pudo leer el chat antes de responder: no se repite el turno para no duplicarlas. Contestá vos." });
+          derivado = await derivarSiFallaDeNuevo({ conversationId, contactId: contact.id, opportunityId, desde: ultimoEntranteVisto, yaMismo: true, nota: "El bot ejecutó acciones pero no pudo leer el chat antes de responder: no se repite el turno para no duplicarlas. Contestá vos." });
         } else {
           await registrar("error", { error: `${MARCA_FALLA_MODELO}: ${MOTIVO_NO_SALE.sin_lectura}` });
           // 25/12: si ya era la segunda falla, o el único reintento, no queda esperando sin que nadie se entere.
-          await derivarSiFallaDeNuevo({ conversationId, contactId: contact.id, opportunityId, desde: ultimoEntranteVisto, yaMismo: desdeRescate, nota: desdeRescate ? NOTA_RESCATE_FALLIDO : undefined });
+          derivado = await derivarSiFallaDeNuevo({ conversationId, contactId: contact.id, opportunityId, desde: ultimoEntranteVisto, yaMismo: desdeRescate, nota: desdeRescate ? NOTA_RESCATE_FALLIDO : undefined });
         }
-        return "sin_lectura";
+        return derivado ? "derivado" : "sin_lectura";
       } else {
         await registrar("bloqueado", { error: MOTIVO_NO_SALE[estado] });
       }
@@ -1539,8 +1573,8 @@ async function executeTool(
 
 const NOTA_RESCATE_FALLIDO = "El bot no pudo responder este mensaje. Contestá vos.";
 
-/** 15/11: segunda falla del modelo para el mismo mensaje → atención humana. */
-async function derivarSiFallaDeNuevo(input: { conversationId: string; contactId: string; opportunityId: string | null; desde: string | null; yaMismo?: boolean; nota?: string }): Promise<boolean> {
+/** 15/11: segunda falla del modelo para el mismo mensaje → atención humana. Con `ctx`, pide antes el permiso para el aviso final. */
+async function derivarSiFallaDeNuevo(input: { ctx?: ToolContext; conversationId: string; contactId: string; opportunityId: string | null; desde: string | null; yaMismo?: boolean; nota?: string }): Promise<boolean> {
   if (!input.desde && !input.yaMismo) return false;
   try {
     const supabase = createAdminClient();
@@ -1553,10 +1587,13 @@ async function derivarSiFallaDeNuevo(input: { conversationId: string; contactId:
         .gte("created_at", input.desde);
       if ((count ?? 0) < 2) return false;
     }
+    // 25/12: el permiso se pide con el chat todavía a cargo del bot. Después de pausarlo, la base no deja salir nada más.
+    if (input.ctx) await pauseWithFinalAck(input.ctx, "requiere_atencion_humana");
     await solicitarAtencion({
       opportunityId: input.opportunityId,
       contactId: input.contactId,
       conversationId: input.conversationId,
+      chatYaPausado: !!input.ctx,
       motivo: "consulta_fuera_alcance",
       actor: "sistema",
       nota: input.nota ?? (input.yaMismo

@@ -104,6 +104,29 @@ export function esRespuestaAutomatica(texto: string | null | undefined): boolean
   return opciones.length >= 3;
 }
 
+/**
+ * 25/12: señales sueltas de un saludo comercial. Ninguna alcanza sola (una persona también escribe «gracias por
+ * escribirme»): valen de a dos y solo cuando el propio modelo decidió callar, como le pide su guía ante un contestador.
+ */
+const SENALES_SALUDO_COMERCIAL: RegExp[] = [
+  /\bgracias por (?:comunicar|contactar|escribir|elegir|tu mensaje|su mensaje|tu consulta|su consulta|tu contacto|su contacto)/,
+  /\bbienvenid[oa]s?\b/,
+  /\bhorarios?\b|\b(?:lunes|martes|sabados?)\b[^]{0,60}\b\d{1,2}(?:[:.]\d{2})? ?(?:hs?|a)\b/,
+  /\b(?:en breve|a la brevedad|lo antes posible|enseguida|pronto)\b/,
+  /\b(?:te|le|les|los) (?:respond|contest|atend|contactar)(?:emos|eremos|aremos|era|ara)\b/,
+  /\b(?:como|en que) (?:te |le |los |las )?(?:podemos|podriamos|puedo) ayudar/,
+  /\b(?:dejanos|dejenos|indicanos|indiquenos|contanos|cuentenos|envianos|envienos|pasanos)\b/,
+  /\b(?:vacaciones|receso|feriado|cerrados?)\b/,
+  /https?:\/\/|\bwww\./,
+];
+
+/** ¿El silencio del modelo se explica porque del otro lado hay un contestador? Ante la duda, no: lo ve una persona. Pura. */
+export function pareceContestador(texto: string | null | undefined): boolean {
+  if (esRespuestaAutomatica(texto)) return true;
+  const t = normalizar(texto ?? "");
+  return SENALES_SALUDO_COMERCIAL.filter((re) => re.test(t)).length >= 2;
+}
+
 export interface MensajeHistorial {
   direction: string;
   sender_type?: string | null;
@@ -120,6 +143,9 @@ export const TEXTO_SIN_RESPUESTA: Record<MotivoSinRespuesta, string> = {
   respuesta_automatica: "Respuesta automática de otro negocio: el bot no responde ni usa herramientas (regla 24/10).",
   bucle_automatico: "Bucle con un contestador automático: se cortó la conversación del bot (regla 24/10).",
 };
+
+/** 25/12: el modelo dejó la respuesta vacía ante lo que parece un contestador. Es lo que corresponde: no es una falla. */
+export const TEXTO_SILENCIO_ANTE_CONTESTADOR = "Parece un contestador automático: el bot leyó el mensaje y no respondió (regla 24/10).";
 
 /**
  * Decide si el bot NO debe responder porque del otro lado hay un contestador.
