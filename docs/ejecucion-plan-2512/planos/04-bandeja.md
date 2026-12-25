@@ -393,7 +393,7 @@ No guarda el texto ni el teléfono. **Sin la tabla aplicada**, `esTablaFaltante`
 
 - **Archivos:** `src/lib/chats/tipos.ts`, `src/lib/chats/direccion.ts`, `src/lib/chat/quien-sigue.ts`, `src/lib/chat/chat-del-perfil.ts`, `tests/unitarias/etapa4-contrato.test.ts` (nuevos) y `tests/unitarias/{cifras-revision-0612,rendimiento-1112-noche,reapertura-plantilla,hilo-ventana-atencion-2512,chats-y-ficha-2412}.test.ts`.
 - **Hace:** los tipos de 3.3; `ORDEN_GRUPOS`; `leerDireccion` y `armarDireccion`; `puedeSeguirElAsistente` y `leerQuienSigue`; y `chatDelPerfil(conversationId, perfil | null): Promise<{ ok: true } | { ok: false; status: 400 | 404 | 500; error: string }>`, que usan 4C y 4D.
-- **Separa las pruebas cruzadas.** Esas cinco miran archivos de varios lotes a la vez. Sin cambiar qué comprueban, sus aserciones se mudan a `etapa4-previas-{lista,reapertura,hilo}.test.ts`, una por lote; en el original queda lo que no toca nadie. Desde ahí cada lote ajusta solo la suya.
+- **Separa las pruebas cruzadas.** Esas cinco miran archivos de varios lotes a la vez. Sin cambiar qué comprueban, sus aserciones se mudan a `etapa4-previas-{lista,reapertura,hilo,ficha}.test.ts`, una por lote (la de la ficha es del plano 05, lote 5B); en el original queda lo que no toca nadie. Desde ahí cada lote ajusta solo la suya.
 - **Prueba:** cada renglón de la tabla 3.2; el orden congelado; los cinco motivos y su precedencia; un valor desconocido de `quien_sigue` se rechaza; un chat de otro negocio da 404.
 
 ### 4A · Lectura
