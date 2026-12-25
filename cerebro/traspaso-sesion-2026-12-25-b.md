@@ -7,6 +7,25 @@ actualizado: 2026-12-25
 
 **Pedido del dueño:** «guarda todo a detalle, deja esos agentes corriendo y segui lo mismo que venias haciendo pero en una nueva sesion», «guarda cada punta al maximo detalle para migrar».
 
+## Checkpoint del 25/12, 12:30 (manda sobre lo de abajo)
+
+El cupo se cortó 09:18, con todo corriendo, y volvió 12:20. La máquina del taller se reinició, pero el código a medias no se perdió. Las otras siete sesiones se cortaron igual.
+
+| Corrida del taller | Equipos y estado al retomar | Para retomarla si se corta |
+|---|---|---|
+| `wf_3eba890d-300` | laboratorio-base **entregado** (`e3cfd94`); recepcion y entorno en corrección; campanas-motor en revisión | `solo`: recepcion, campanas-motor, entorno, laboratorio-base |
+| `wf_669cc108-470` | jarvis-nucleo, oficina-empresa y cerebro-memoria en corrección; ingreso en revisión | `solo`: jarvis-nucleo, ingreso, oficina-empresa, cerebro-memoria |
+| `wf_c24ceceb-2f6` | campanas-previa construyendo | `solo`: campanas-previa |
+
+**Pasos para retomar sin pagar dos veces**
+1. Base de pruebas: `bash docs/ejecucion-plan-2512/flujos/preparar.sh`. Después, en `/tmp/crm-herramientas/lab-principal`, `tests/laboratorio/levantar.sh api` y `panel`.
+2. `Workflow` con `resumeFromRunId`, los mismos `args` en ese orden y el guion **de `8557e2c`** (`git show 8557e2c:docs/ejecucion-plan-2512/flujos/ola-1.js`). El de la rama es más nuevo: cambia los pedidos y volvería a correr todo.
+3. Lo terminado sale de lo guardado. Se comprobó: solo corrieron los 8 equipos cortados.
+
+**Segunda caza de errores:** 43 hallazgos en cinco zonas, sin segunda comprobación. El detalle no va acá (repositorio público): está en una página privada del dueño y lo toma la sesión de errores. Faltan las zonas de base de datos y de gasto.
+
+**Orden de las sesiones:** primero Dirección, Errores, Bandeja y Pruebas; Velocidad, Planos de Oficina y Jarvis, y Diseño siguen cuando cierren las correcciones del taller. Retoma del taller programada 17:26, después de la próxima renovación.
+
 ## Quién es quién
 
 | Sesión | Papel | Qué puede tocar |
