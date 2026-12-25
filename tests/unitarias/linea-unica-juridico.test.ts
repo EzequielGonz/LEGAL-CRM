@@ -107,7 +107,7 @@ test("Jurídico (orden 18): Penal vuelve a ofrecerse para crear y editar (bases,
   assert.match(agentes, /areas=\{\["civil", "penal"\]\}/);
   assert.match(agentes, /responde también las consultas penales/);
   // El filtro de la bandeja vuelve a tener Penal: solo en Jurídico y en los cinco grupos (25/12).
-  assert.match(leer("src/components/inbox/conversation-list.tsx"), /perfil === "juridico" \? \(\s*<Interruptor puesto=\{direccion\.penal\}[\s\S]*?penal: !direccion\.penal[\s\S]*?>\s*Penal\s*</);
+  assert.match(leer("src/components/inbox/conversation-list.tsx"), /perfil === "juridico" \? \(\s*<Interruptor puesto=\{direccion\.penal\}[\s\S]*?penal: !d\.penal[\s\S]*?>\s*Penal\s*</);
   const { pedidoDe } = await import("@/components/chats/estado");
   const { leerDireccion } = await import("@/lib/chats/direccion");
   const pide = (consulta: string) => pedidoDe("juridico", leerDireccion(new URLSearchParams(consulta))).url;

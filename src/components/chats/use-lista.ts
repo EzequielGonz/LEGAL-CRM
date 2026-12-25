@@ -4,7 +4,7 @@
  * Datos de la lista de Chats (25/12, plano 04 · 4B): la lista del grupo abierto y las cifras de los grupos. Las
  * reglas (qué respuesta vale, qué se sabe del total) están en `estado.ts`; acá, solo la red y el ritmo.
  */
-import { useCallback, useEffect, useReducer, useRef, type Dispatch } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState, type Dispatch } from "react";
 import type { DireccionChats } from "@/lib/chats/direccion";
 import type { GrupoChats, RespuestaConteos } from "@/lib/chats/tipos";
 import type { SlugPerfil } from "@/lib/marca";
@@ -12,7 +12,7 @@ import { firmaDe } from "@/lib/sondeo/reglas";
 import { useSondeo } from "@/lib/sondeo/use-sondeo";
 import {
   estadoInicial, leerConteos, leerGrupo, leerTodas, pedidoDe, pideTotal, reducir, totalConocido, urlDeConteos, vistaDe,
-  type Accion, type DatosLista, type Estado, type TotalConocido,
+  pieDe, type Accion, type DatosLista, type Estado, type Falla, type TotalConocido,
 } from "./estado";
 
 /** 15 s mientras hay movimiento; si no cambia, 30 y 60 s. Quieta con la pestaña oculta. */
@@ -34,8 +34,12 @@ function recordado<T>(clave: string): T | null {
   return m && Date.now() - m.en < VIGENCIA_MS ? (m.valor as T) : null;
 }
 
+class SesionVencida extends Error {}
+const fallaDe = (e: unknown): Falla => (e instanceof SesionVencida ? "sesion" : "red");
+
 async function pedirJson(url: string, signal: AbortSignal): Promise<unknown> {
   const r = await fetch(url, { cache: "no-store", signal });
+  if (r.status === 401) throw new SesionVencida();
   if (!r.ok) throw new Error(String(r.status));
   return r.json();
 }
@@ -63,10 +67,11 @@ export function useListaChats({ perfil, direccion, alElegirGrupo, alCambiar }: {
   alElegirGrupo: (grupo: GrupoChats) => void;
   /** La lista que ya se veía cambió: las cifras también. */
   alCambiar: () => void;
-}): { vista: Estado<DatosLista>; recargar: () => void } {
+}): { vista: Estado<DatosLista>; pie: DatosLista | null; recargar: () => void } {
   const pedido = pedidoDe(perfil, direccion);
   const { vista, despachar, empezar } = usePedidos<DatosLista>(pedido.url);
   const total = useRef<TotalConocido | null>(null);
+  const [ultimo, setUltimo] = useState<{ filtros: string; datos: DatosLista } | null>(null);
   /** La lista que ya vino con `grupo=auto`: al escribirse la dirección no se pide otra vez. */
   const yaVino = useRef<string | null>(null);
 
@@ -93,6 +98,7 @@ export function useListaChats({ perfil, direccion, alElegirGrupo, alCambiar }: {
       const antes = vista.datos;
       recordar(claveFinal, datos);
       despachar({ tipo: "llego", clave: pedido.url, numero: n, datos, claveFinal });
+      setUltimo({ filtros: pedido.filtros, datos });
       if (elegido) {
         yaVino.current = claveFinal;
         alElegirGrupo(elegido);
@@ -100,14 +106,14 @@ export function useListaChats({ perfil, direccion, alElegirGrupo, alCambiar }: {
       const cambio = !antes || firmaDe(antes) !== firmaDe(datos);
       if (cambio && antes) alCambiar();
       return cambio;
-    } catch {
-      if (vigente()) despachar({ tipo: "fallo", clave: pedido.url, numero: n });
+    } catch (e) {
+      if (vigente()) despachar({ tipo: "fallo", clave: pedido.url, numero: n, falla: fallaDe(e) });
       return false;
     }
   };
   useSondeo(consultar, RITMO_LISTA, { clave: pedido.url, alMontar: true });
 
-  return { vista, recargar: () => void consultar() };
+  return { vista, pie: pieDe(vista.datos, ultimo, pedido), recargar: () => void consultar() };
 }
 
 export function useConteos(perfil: SlugPerfil, penal: boolean): { vista: Estado<RespuestaConteos>; recargar: () => void } {
@@ -121,8 +127,8 @@ export function useConteos(perfil: SlugPerfil, penal: boolean): { vista: Estado<
       if (!datos) throw new Error("conteos de otro negocio");
       recordar(url, datos);
       despachar({ tipo: "llego", clave: url, numero: n, datos });
-    } catch {
-      if (vigente()) despachar({ tipo: "fallo", clave: url, numero: n });
+    } catch (e) {
+      if (vigente()) despachar({ tipo: "fallo", clave: url, numero: n, falla: fallaDe(e) });
     }
   }, [url, perfil, empezar, despachar]);
   useSondeo(consultar, RITMO_CONTEOS, { clave: url, alMontar: true });

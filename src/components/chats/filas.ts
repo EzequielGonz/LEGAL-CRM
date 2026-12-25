@@ -8,7 +8,7 @@ import { armarDireccion, type DireccionChats } from "@/lib/chats/direccion";
 import type { FilaGrupo, GrupoDeLista } from "@/lib/chats/tipos";
 import { listaDeChats } from "@/lib/hoy/piden-persona";
 import type { SlugPerfil } from "@/lib/marca";
-import { conVolver, fichaDe } from "@/lib/navegacion";
+import { conVolver, fichaDe, volverSeguro } from "@/lib/navegacion";
 import { esperaHace } from "@/lib/premium/espera";
 
 /** Un chat de `/api/inbox`. */
@@ -140,6 +140,31 @@ export function quienLleva(f: Pick<FilaLista, "responsable" | "atiende">): { qui
 
 /* ───────────── Adónde lleva ───────────── */
 
+/**
+ * De dónde se llegó a Chats (Hoy, Resumen…). Un chat abierto desde la lista lleva en `volver` la lista, y adentro
+ * viaja el origen: así el chat vuelve a la lista y la lista, al origen. Solo direcciones internas.
+ */
+export function origenDe(volver: unknown, perfil: SlugPerfil): { origen: string | null; porLaLista: boolean } {
+  const v = volverSeguro(volver);
+  if (!v) return { origen: null, porLaLista: false };
+  const lista = listaDeChats(perfil);
+  const deLista = (x: string) => x.split(/[?#]/)[0] === lista;
+  if (!deLista(v)) return { origen: v, porLaLista: false };
+  const adentro = volverSeguro(new URLSearchParams(v.split("?")[1] ?? "").get("volver"));
+  return { origen: adentro && !deLista(adentro) ? adentro : null, porLaLista: true };
+}
+
+export function enlaceDeLista(perfil: SlugPerfil, d: Partial<DireccionChats>, origen: string | null): string {
+  return conVolver(armarDireccion(d, listaDeChats(perfil)), origen);
+}
+
+/** La misma pantalla con otra lista: con un chat abierto, el chat queda y su «Volver» sigue sirviendo. */
+export function enlaceAca(perfil: SlugPerfil, d: Partial<DireccionChats>, chat: string | undefined, volver: string | null): string {
+  const { origen, porLaLista } = origenDe(volver, perfil);
+  if (!chat) return enlaceDeLista(perfil, d, origen);
+  return conVolver(armarDireccion(d, `${listaDeChats(perfil)}/${chat}`), porLaLista ? enlaceDeLista(perfil, d, origen) : origen);
+}
+
 export interface EnlacesDeFila {
   /** `null`: no hay nada para abrir. */
   href: string | null;
@@ -148,21 +173,22 @@ export interface EnlacesDeFila {
 }
 
 /** El chat conserva grupo, filtros y página; lo que está fuera de Chats sabe volver acá. */
-function conLista(href: string, perfil: SlugPerfil, d: DireccionChats): string {
+function conLista(href: string, perfil: SlugPerfil, d: DireccionChats, origen: string | null): string {
   const lista = listaDeChats(perfil);
   const [ruta, consulta = ""] = href.split("?");
-  if (ruta === lista) return href;
-  if (!ruta.startsWith(`${lista}/`)) return conVolver(href, armarDireccion(d, lista));
+  if (ruta === lista) return conVolver(href, origen);
+  if (!ruta.startsWith(`${lista}/`)) return conVolver(href, enlaceDeLista(perfil, d, origen));
   const p = new URLSearchParams(armarDireccion(d));
   new URLSearchParams(consulta).forEach((v, k) => p.set(k, v));
-  return p.size ? `${ruta}?${p}` : ruta;
+  // Sin origen, el chat ya sabe volver a la lista con sus filtros.
+  return conVolver(p.size ? `${ruta}?${p}` : ruta, origen && enlaceDeLista(perfil, d, origen));
 }
 
-export function enlacesDeFila(f: FilaLista, perfil: SlugPerfil, d: DireccionChats): EnlacesDeFila {
-  const accion = f.accion ? { texto: f.accion.texto, href: conLista(f.accion.href, perfil, d) } : null;
-  if (f.conversationId) return { href: armarDireccion(d, `${listaDeChats(perfil)}/${f.conversationId}`), accion };
+export function enlacesDeFila(f: FilaLista, perfil: SlugPerfil, d: DireccionChats, origen: string | null = null): EnlacesDeFila {
+  const accion = f.accion ? { texto: f.accion.texto, href: conLista(f.accion.href, perfil, d, origen) } : null;
+  if (f.conversationId) return { href: conLista(`${listaDeChats(perfil)}/${f.conversationId}`, perfil, d, origen), accion };
   // Sin chat se abre la ficha. El área solo decide de qué negocio es.
-  if (f.contactId) return { href: conLista(fichaDe(f.contactId, perfil === "juridico" ? "civil" : perfil), perfil, d), accion };
+  if (f.contactId) return { href: conLista(fichaDe(f.contactId, perfil === "juridico" ? "civil" : perfil), perfil, d, origen), accion };
   // Sin persona, la fila entera es la acción: no hay dos cosas para tocar.
   return { href: accion?.href ?? null, accion: null };
 }

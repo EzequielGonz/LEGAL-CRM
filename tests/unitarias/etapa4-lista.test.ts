@@ -14,10 +14,10 @@ import { leerDireccion, type DireccionChats } from "../../src/lib/chats/direccio
 import { ORDEN_GRUPOS, type FilaGrupo, type RespuestaGrupo } from "../../src/lib/chats/tipos";
 import type { SlugPerfil } from "../../src/lib/marca";
 import {
-  cifrasDeGrupos, estadoInicial, grupoAbierto, leerConteos, leerGrupo, leerTodas, pedidoDe, pideTotal, reducir, siguienteDe,
+  cifrasDeGrupos, componer, ESPERA_TRAS_TOQUE_MS, estadoInicial, grupoAbierto, leerConteos, leerGrupo, leerTodas, pedidoDe, pideTotal, pieDe, puedeEscribirGrupo, reducir, siguienteDe,
   totalConocido, urlDeConteos, vistaDe, type DatosLista, type Estado,
 } from "../../src/components/chats/estado";
-import { enlacesDeFila, filaDeChat, horaDeFila, tiempoDeFila, type ChatDeInbox, type FilaLista } from "../../src/components/chats/filas";
+import { enlaceAca, enlacesDeFila, filaDeChat, horaDeFila, origenDe, tiempoDeFila, type ChatDeInbox, type FilaLista } from "../../src/components/chats/filas";
 
 (globalThis as { React?: unknown }).React = React;
 (Module as unknown as { _extensions: Record<string, unknown> })._extensions[".css"] = () => {};
@@ -55,7 +55,7 @@ const chat = (x: Partial<ChatDeInbox> = {}): ChatDeInbox => ({
 });
 const respuesta = (x: Partial<RespuestaGrupo> = {}): RespuestaGrupo => ({ perfil: "juridico", grupo: "captados", total: 1, pagina: 1, paginas: 1, filas: [fila()], sinLeer: [], ...x });
 const datos = (x: Partial<DatosLista> = {}): DatosLista => ({ grupo: "captados", filas: [fila()], total: 1, pagina: 1, paginas: 1, haySiguiente: false, sinLeer: [], sinChat: 0, ...x });
-const lista = (d: DatosLista | null, carga: Estado<DatosLista>["carga"] = "lista"): Estado<DatosLista> => ({ clave: "x", alias: null, numero: 1, carga, datos: d });
+const lista = (d: DatosLista | null, carga: Estado<DatosLista>["carga"] = "lista"): Estado<DatosLista> => ({ clave: "x", alias: null, numero: 1, carga, falla: carga === "error" ? "red" : null, pidiendo: false, datos: d });
 
 /* ───────────── Falla 1: el total que no llega ───────────── */
 
@@ -72,7 +72,7 @@ test("total: si el conteo no llega, no se muestra el del filtro anterior y se pu
   assert.equal(d.total, null);
   assert.equal(d.paginas, null);
   assert.equal(d.haySiguiente, true, "la página vino llena: puede haber más");
-  const pie = pintar(React.createElement(PieDeLista, { datos: d, alIrA() {} }));
+  const pie = pintar(React.createElement(PieDeLista, { datos: d, alPasar() {} }));
   assert.match(pie, /—/);
   assert.match(pie, /No se pudo contar/);
   assert.doesNotMatch(pie, /312|\b0 conversaciones/);
@@ -130,13 +130,16 @@ test("al cambiar de filtro no se ven las filas del anterior, ni un instante", ()
   assert.deepEqual([otra.carga, otra.datos], ["cargando", null]);
 });
 
-test("un pedido que falla conserva lo que ya se veía de esa lista; con «Reintentar» vuelve a cargar", () => {
+test("un pedido que falla conserva lo que ya se veía; al reintentar, el error sigue a la vista hasta que hay respuesta", () => {
   let e = reducir({ ...lista(datos()), clave: "A" }, { tipo: "pedir", clave: "A", numero: 2 });
   assert.equal(e.carga, "lista", "ponerse al día no tapa la lista");
   e = reducir(e, { tipo: "fallo", clave: "A", numero: 2 });
-  assert.equal(e.carga, "error");
-  assert.equal(e.datos?.filas.length, 1);
-  assert.equal(reducir(e, { tipo: "pedir", clave: "A", numero: 3 }).carga, "cargando");
+  assert.deepEqual([e.carga, e.falla, e.pidiendo, e.datos?.filas.length], ["error", "red", false, 1]);
+  e = reducir(e, { tipo: "pedir", clave: "A", numero: 3 });
+  assert.deepEqual([e.carga, e.pidiendo], ["error", true], "el botón que se tocó sigue ahí: no se pierde el foco ni se relee el aviso");
+  assert.deepEqual([reducir(e, { tipo: "fallo", clave: "A", numero: 3, falla: "sesion" }).falla], ["sesion"]);
+  const bien = reducir(e, { tipo: "llego", clave: "A", numero: 3, datos: datos() });
+  assert.deepEqual([bien.carga, bien.falla, bien.pidiendo], ["lista", null, false]);
 });
 
 test("rubros separados: la respuesta de otro negocio o de otro grupo se descarta, también en las cifras", () => {
@@ -169,7 +172,7 @@ test("sin grupo en la dirección: se pide «auto» y lo que llega ya sirve para 
 test("si «auto» falla se marca Prioritarios, con su error y «—»: nunca se salta callado a otro grupo", () => {
   const falla = lista(null, "error");
   assert.equal(grupoAbierto(dir(""), falla), "prioritarios");
-  const conteos = { clave: "c", alias: null, numero: 1, carga: "lista" as const, datos: leerConteos("juridico", { perfil: "juridico", conteos: { captados: 3, prioritarios: 4, seguimiento: 5, incidencias: 6 }, proximos: [] }) };
+  const conteos = { clave: "c", alias: null, numero: 1, carga: "lista" as const, falla: null, pidiendo: false, datos: leerConteos("juridico", { perfil: "juridico", conteos: { captados: 3, prioritarios: 4, seguimiento: 5, incidencias: 6 }, proximos: [] }) };
   assert.deepEqual(cifrasDeGrupos(conteos, falla, { ...dir(""), grupo: "prioritarios" }), { captados: 3, prioritarios: null, seguimiento: 5, incidencias: 6 });
 });
 
@@ -183,6 +186,64 @@ test("pedidos: cada grupo a su ruta, con el negocio siempre puesto y Penal como 
   assert.equal(pedidoDe("marketing", dir("grupo=todas&atencion=esperan&canal=instagram")).url, "/api/inbox?perfil=marketing&atencion=esperan&canal=instagram", "cruzada, la de siempre");
   assert.equal(pedidoDe("marketing", dir("grupo=incidencias&causa=131049&pagina=2")).url, "/api/chats/grupos?perfil=marketing&grupo=incidencias&causa=131049&pagina=2");
   assert.equal(urlDeConteos("juridico", true), "/api/chats/grupos?perfil=juridico&conteos=1&penal=1");
+});
+
+/* ───────────── Qué eligió ───────────── */
+
+test("dos cambios seguidos se suman: el segundo parte de la última dirección pedida", () => {
+  const seguir = (consulta: string, cambio: Parameters<typeof componer>[2]) => enlaceAca("juridico", componer(new URLSearchParams(consulta), "todas", cambio), undefined, null).split("?")[1];
+  const penal = (d: DireccionChats) => ({ penal: !d.penal });
+  const siguiente = (d: DireccionChats) => ({ pagina: d.pagina + 1 });
+  assert.equal(seguir(seguir("grupo=todas", { atencion: "tomados" }), penal), "grupo=todas&atencion=tomados&penal=1");
+  assert.equal(seguir(seguir("grupo=todas", { q: "ana" }), penal), "grupo=todas&q=ana&penal=1");
+  assert.equal(seguir(seguir("grupo=todas", siguiente), siguiente), "grupo=todas&pagina=3");
+  assert.equal(seguir(seguir("grupo=todas", penal), penal), "grupo=todas");
+  assert.equal(seguir("grupo=todas&pagina=4", penal), "grupo=todas&penal=1", "un filtro nuevo empieza de la primera página");
+  assert.equal(seguir("", { q: "ana" }), "grupo=todas&q=ana", "sin grupo en la dirección, el que se está viendo");
+});
+
+test("la elección automática nunca pisa un toque: se escribe solo si no tocó nada desde que se abrió", () => {
+  const e = { abiertaMs: 1000, ahoraMs: 2000 };
+  assert.equal(puedeEscribirGrupo({ ...e, toqueMs: null }), true);
+  assert.equal(puedeEscribirGrupo({ ...e, toqueMs: 900 }), true, "el toque que abrió esta misma dirección");
+  assert.equal(puedeEscribirGrupo({ ...e, toqueMs: 1500 }), false);
+  assert.equal(puedeEscribirGrupo({ ...e, toqueMs: 1500, ahoraMs: 1500 + ESPERA_TRAS_TOQUE_MS }), true);
+  const fuente = readFileSync("src/components/chats/use-grupo-elegido.ts", "utf8");
+  assert.doesNotMatch(fuente, /router\./, "no navega: escribe la dirección");
+});
+
+test("el pie sigue mientras llega otra página de los mismos filtros, y solo de esos", () => {
+  const p = (c: string) => pedidoDe("juridico", dir(c));
+  const ultimo = { filtros: p("grupo=todas").filtros, datos: datos({ grupo: "todas", total: 100, paginas: 3, haySiguiente: true }) };
+  assert.deepEqual([pieDe(null, ultimo, p("grupo=todas&pagina=2"))?.pagina, pieDe(null, ultimo, p("grupo=todas&pagina=2"))?.haySiguiente], [2, true]);
+  assert.equal(pieDe(null, ultimo, p("grupo=todas&pagina=3"))?.haySiguiente, false);
+  assert.equal(pieDe(null, ultimo, p("grupo=todas&canal=instagram")), null);
+});
+
+/* ───────────── De dónde vino ───────────── */
+
+test("volver: se conserva al cambiar de grupo, filtrar, paginar, abrir un chat y volver a la lista", () => {
+  const hoy = "/hoy?perfil=juridico";
+  const v = (href: string) => new URL(href, "http://x").searchParams.get("volver");
+  for (const d of ["grupo=captados", "grupo=todas&atencion=tomados", "grupo=todas&q=ana&pagina=2"]) assert.equal(v(enlaceAca("juridico", dir(d), undefined, hoy)), hoy, d);
+  const { href } = enlacesDeFila(fila(), "juridico", dir("grupo=todas&pagina=2"), hoy);
+  const lista = v(href!)!;
+  assert.equal(lista, `/inbox?grupo=todas&pagina=2&volver=${encodeURIComponent(hoy)}`, "el chat vuelve a la lista…");
+  assert.equal(v(lista), hoy, "…y la lista, a Hoy");
+  assert.deepEqual(origenDe(lista, "juridico"), { origen: hoy, porLaLista: true });
+  // Con ese chat abierto, cambiar de grupo al lado actualiza a qué lista vuelve.
+  assert.equal(v(v(enlaceAca("juridico", dir("grupo=captados"), "v1", lista))!), hoy);
+  assert.match(v(enlaceAca("juridico", dir("grupo=captados"), "v1", lista))!, /^\/inbox\?grupo=captados&/);
+  // Un chat abierto directo desde Hoy vuelve a Hoy.
+  assert.equal(v(enlaceAca("juridico", dir("grupo=captados"), "v1", hoy)), hoy);
+  assert.equal(v(enlacesDeFila(fila({ conversationId: null }), "juridico", dir("grupo=captados"), hoy).href!), `/inbox?grupo=captados&volver=${encodeURIComponent(hoy)}`);
+});
+
+test("volver: la lista lo muestra solo si vino y es interno", () => {
+  const con = (volver: string | null, params = {}) => pintar(React.createElement(ConversationList, { perfil: "marketing" }), new URLSearchParams({ grupo: "captados", ...(volver ? { volver } : {}) }).toString(), params);
+  assert.match(con("/hoy"), /href="\/hoy"[^>]*aria-label="Volver al inicio"|aria-label="Volver al inicio"[^>]*href="\/hoy"/);
+  for (const malo of [null, "https://otro.sitio", "//otro.sitio", "/\\otro", "/panel/marketing/chats?grupo=todas"]) assert.doesNotMatch(con(malo), /Volver/, String(malo));
+  assert.doesNotMatch(con("/hoy", { id: "v1" }), /aria-label="Volver/, "ahí el «Volver» es del chat");
 });
 
 /* ───────────── Los grupos ───────────── */
@@ -206,7 +267,7 @@ test("los cinco grupos, en el orden del dueño y en los cuatro negocios; sin «S
 });
 
 test("cifras: `null` es «—» y se anuncia; cero es cero; lo que no llegó no dice nada", () => {
-  const html = pintar(React.createElement(Grupos, { abierto: "captados", cifras: { captados: null, prioritarios: 0, seguimiento: 1200 }, enlace: (g) => `/x?grupo=${g}` }));
+  const html = pintar(React.createElement(Grupos, { abierto: "captados", cifras: { captados: null, prioritarios: 0, seguimiento: 1200 }, enlace: (g) => `/x?grupo=${g}`, alElegir() {} }));
   assert.equal(html.match(/no se pudo contar/g)?.length, 1);
   assert.match(html, /—/);
   assert.match(html, />0</);
@@ -214,7 +275,7 @@ test("cifras: `null` es «—» y se anuncia; cero es cero; lo que no llegó no 
 });
 
 test("la cifra del grupo abierto es el total de su lista; con un filtro o un tramo sigue siendo la del grupo", () => {
-  const conteos = { clave: "c", alias: null, numero: 1, carga: "lista" as const, datos: { perfil: "juridico" as const, conteos: { captados: 27, prioritarios: 4, seguimiento: 6, incidencias: 2 }, proximos: [] } };
+  const conteos = { clave: "c", alias: null, numero: 1, carga: "lista" as const, falla: null, pidiendo: false, datos: { perfil: "juridico" as const, conteos: { captados: 27, prioritarios: 4, seguimiento: 6, incidencias: 2 }, proximos: [] } };
   const l = lista(datos({ total: 26 }));
   assert.equal(cifrasDeGrupos(conteos, l, dir("grupo=captados")).captados, 26);
   assert.equal(cifrasDeGrupos(conteos, l, dir("grupo=captados&tramo=por-derivar")).captados, 27);
@@ -238,7 +299,7 @@ test("«Siguiente»: el primer prioritario que no sea el chat abierto; sin nadie
 /* ───────────── Las filas ───────────── */
 
 const pintarFila = (f: FilaLista, x: { perfil?: SlugPerfil; consulta?: string; grupo?: DatosLista["grupo"]; abierta?: boolean } = {}) =>
-  pintar(React.createElement(Fila, { fila: f, grupo: x.grupo ?? "captados", perfil: x.perfil ?? "juridico", direccion: dir(x.consulta ?? "grupo=captados"), ahoraMs: AHORA, abierta: x.abierta ?? false, alResolver() {} }));
+  pintar(React.createElement(Fila, { fila: f, grupo: x.grupo ?? "captados", perfil: x.perfil ?? "juridico", direccion: dir(x.consulta ?? "grupo=captados"), origen: null, ahoraMs: AHORA, abierta: x.abierta ?? false, alResolver() {} }));
 
 /** Ningún enlace ni botón adentro de otro. */
 function sinAnidar(html: string) {
@@ -262,7 +323,9 @@ test("fila: con una acción es toda enlace; con dos, el enlace es el nombre y el
 
   const recordatorio = pintarFila(fila({ recordatorioId: "r1", vence: hace(60), desde: null, tramo: "Vencidos", responsable: "vos" }), { grupo: "seguimiento" });
   sinAnidar(recordatorio);
-  assert.match(recordatorio, /<button [^>]*aria-expanded="false"[^>]*>Resolver/);
+  assert.match(recordatorio, /<button [^>]*>Hecho</, "«Hecho» es directo");
+  assert.match(recordatorio, /<button [^>]*aria-expanded="false" aria-label="Posponer o archivar: Hola"/);
+  for (const html of [dos, recordatorio]) for (const b of html.matchAll(/<(?:a|button) [^>]*class="([^"]*min-h-11[^"]*)"/g)) assert.match(b[1], /whitespace-nowrap/, "ningún botón de fila se parte");
   assert.match(recordatorio, /Te toca a vos/);
   sinAnidar(pintarFila(fila(), { abierta: true }));
 });
@@ -309,7 +372,7 @@ test("antigüedad: captados, prioritarios y vencidos, sin repetir la que ya dice
 const pintarLista = (vista: Estado<DatosLista>, consulta = "grupo=captados", haySeguimiento = false) =>
   pintar(
     React.createElement(ListaGrupo, {
-      vista, haySeguimiento, idAbierto: undefined, perfil: "juridico", direccion: dir(consulta), ahoraMs: AHORA, alResolver() {}, alReintentar() {},
+      vista, haySeguimiento, idAbierto: undefined, perfil: "juridico", direccion: dir(consulta), origen: null, ahoraMs: AHORA, alResolver() {}, alReintentar() {},
       salidas: { seguimiento: "/inbox?grupo=seguimiento", todas: "/inbox?grupo=todas", sinFiltros: "/inbox?grupo=captados" },
     })
   );
@@ -329,9 +392,22 @@ test("tramos: un título por tramo; con `tramo=por-derivar`, solo esas filas, cu
 
 test("error: «Reintentar» con las filas que ya estaban; nunca «no hay nada»", () => {
   const sinDatos = pintarLista(lista(null, "error"));
-  assert.match(sinDatos, /role="alert".*Reintentar/);
+  assert.match(sinDatos, /role="alert"[^>]*>No se pudo cargar la lista\. Revisá tu conexión[^<]*<\/p><button/);
   assert.doesNotMatch(sinDatos, /Todavía no hay|Cargando/);
   assert.match(pintarLista(lista(datos(), "error")), /Reintentar.*Ana Inventada/);
+});
+
+test("sesión vencida: lo dice y lleva al ingreso, sin echarle la culpa a la conexión", () => {
+  const html = pintarLista({ ...lista(null, "error"), falla: "sesion" });
+  assert.match(html, /Volvé a ingresar al panel.*href="\/login"[^>]*>\s*Ingresar/);
+  assert.doesNotMatch(html, /conexión|Reintentar/);
+});
+
+test("reintentando: el botón es el mismo, sin `disabled`, y el aviso no cambia", () => {
+  const html = pintarLista({ ...lista(null, "error"), pidiendo: true });
+  assert.match(html, /<button type="button" aria-disabled="true"[^>]*>Reintentar</);
+  assert.doesNotMatch(html, /<button[^>]* disabled/);
+  assert.match(html, /No se pudo cargar la lista/);
 });
 
 test("fuente faltante: se nombra, el resto queda a la vista y vacía no dice que no hay nada", () => {
@@ -365,6 +441,13 @@ test("Seguimiento: lo programado del asistente va aparte, sin sumar; cero no se 
   assert.match(pintarLista(lista(d), "grupo=seguimiento"), /href="\/seguimiento\?volver=/);
 });
 
+test("Prioritarios: al pie, dónde quedaron los de hace más tiempo, sin sumarlos", () => {
+  const html = pintarLista(lista(datos({ grupo: "prioritarios" })), "grupo=prioritarios");
+  assert.match(html, /href="\/descartados\?perfil=juridico&amp;grupo=sin_respuesta&amp;volver=[^"]*"[^>]*>Quedaron sin respuesta</);
+  assert.match(pintarLista(lista(datos({ grupo: "prioritarios", filas: [], total: 0 })), "grupo=prioritarios"), /Nadie te necesita ahora.*Quedaron sin respuesta/);
+  assert.doesNotMatch(pintarLista(lista(datos())), /Quedaron sin respuesta/);
+});
+
 test("filtros de Todas: los de todos los días a la vista y la cuenta de los demás", () => {
   const html = pintar(React.createElement(FiltrosTodas, { perfil: "marketing", direccion: dir("grupo=todas&atencion=esperan&canal=instagram"), alCambiar() {} }));
   assert.match(html, /aria-pressed="true"[^>]*>Espera respuesta</);
@@ -391,6 +474,6 @@ test("los cuatro negocios usan el mismo marco, que ocupa el alto que sobra y vue
   }
   const marco = readFileSync("src/components/chats/marco-chats.tsx", "utf8");
   assert.match(marco, /<ConversationList key=\{perfil\} perfil=\{perfil\} \/>/);
-  assert.match(marco, /lg:flex-1/);
+  assert.match(marco, /flex-1 lg:min-h-\[26rem\]/);
   assert.doesNotMatch(marco, /17rem/);
 });

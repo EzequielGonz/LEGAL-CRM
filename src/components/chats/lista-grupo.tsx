@@ -3,15 +3,15 @@
 import Link from "next/link";
 import { Fragment, memo, type ReactNode } from "react";
 import { Vacio } from "@/components/ui/diseno";
-import { armarDireccion, type DireccionChats } from "@/lib/chats/direccion";
+import type { DireccionChats } from "@/lib/chats/direccion";
 import type { GrupoDeLista } from "@/lib/chats/tipos";
-import { listaDeChats } from "@/lib/hoy/piden-persona";
 import type { SlugPerfil } from "@/lib/marca";
 import { conVolver } from "@/lib/navegacion";
 import { rutaDePerfil } from "@/lib/perfil-ruta";
-import type { DatosLista, Estado } from "./estado";
+import { EnlaceDeLista } from "./enlace-de-lista";
+import type { DatosLista, Estado, Falla } from "./estado";
 import { Fila } from "./fila";
-import type { FilaLista } from "./filas";
+import { enlaceDeLista, type FilaLista } from "./filas";
 import { BOTON_CHICO } from "./filtros-todas";
 
 const ENLACE = "inline-flex min-h-11 items-center font-medium text-[var(--e-oro-texto)] underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]";
@@ -45,9 +45,9 @@ export function CabezaDeParte({ direccion, total, hrefTodos }: { direccion: Dire
   return (
     <div className={RENGLON}>
       <span className="font-semibold tabular-nums">{texto}</span>
-      <Link prefetch={false} scroll={false} href={hrefTodos} className={ENLACE}>
+      <EnlaceDeLista href={hrefTodos} className={ENLACE}>
         Ver todos
-      </Link>
+      </EnlaceDeLista>
     </div>
   );
 }
@@ -58,9 +58,9 @@ export function AvisoSinChat({ cuantos, href }: { cuantos: number; href: string 
   return (
     <div className={RENGLON}>
       <span className="pt-2">{cuantos === 1 ? "1 persona espera respuesta y no tiene chat." : `${cuantos.toLocaleString("es-AR")} personas esperan respuesta y no tienen chat.`}</span>
-      <Link prefetch={false} scroll={false} href={href} className={ENLACE}>
+      <EnlaceDeLista href={href} className={ENLACE}>
         Ver a todos los que esperan
-      </Link>
+      </EnlaceDeLista>
     </div>
   );
 }
@@ -80,13 +80,50 @@ export function ProgramadosDelAsistente({ cuantos, href }: { cuantos: number | n
   );
 }
 
-function Alerta({ children, alReintentar }: { children: ReactNode; alReintentar: () => void }) {
+/** Los que esperaban al asistente hace más de una semana no entran en Prioritarios ni suman: se dice dónde están (3.1). */
+export function PieDePrioritarios({ href }: { href: string }) {
   return (
-    <div role="alert" className={`${RENGLON} gap-y-2 py-2`}>
-      <span className="min-w-0 flex-1 basis-40">{children}</span>
-      <button type="button" onClick={alReintentar} className={BOTON_CHICO}>
+    <div className={RENGLON}>
+      <span className="text-[var(--e-texto-2)]">¿Buscás a alguien de hace más tiempo?</span>
+      <Link prefetch={false} href={href} className={ENLACE}>
+        Quedaron sin respuesta
+      </Link>
+    </div>
+  );
+}
+
+/**
+ * El aviso y su botón van aparte: el lector lee el texto una sola vez aunque el botón cambie, y el botón es el
+ * mismo elemento durante todo el reintento, así no pierde el foco.
+ */
+function Alerta({ children, pidiendo, alReintentar }: { children: ReactNode; pidiendo: boolean; alReintentar: () => void }) {
+  return (
+    <div className={`${RENGLON} gap-y-2 py-2`}>
+      <p role="alert" className="min-w-0 flex-1 basis-40">
+        {children}
+      </p>
+      <button type="button" aria-disabled={pidiendo} onClick={() => pidiendo || alReintentar()} className={`${BOTON_CHICO} aria-disabled:cursor-wait aria-disabled:opacity-60`}>
         Reintentar
       </button>
+    </div>
+  );
+}
+
+function AvisoDeError({ falla, pidiendo, alReintentar }: { falla: Falla | null; pidiendo: boolean; alReintentar: () => void }) {
+  if (falla !== "sesion") {
+    return (
+      <Alerta pidiendo={pidiendo} alReintentar={alReintentar}>
+        No se pudo cargar la lista. Revisá tu conexión y volvé a probar.
+      </Alerta>
+    );
+  }
+  return (
+    <div className={RENGLON}>
+      <p role="alert">Volvé a ingresar al panel: se venció la sesión.</p>
+      {/* Navegación completa, no `Link`: el ingreso vuelve a esta misma lista. */}
+      <a href="/login" onClick={(e) => { e.currentTarget.href = `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`; }} className={ENLACE}>
+        Ingresar
+      </a>
     </div>
   );
 }
@@ -117,9 +154,9 @@ export interface SalidasDeLista {
 /** Qué quiere decir una lista vacía en cada grupo, y cómo salir. */
 export function ListaVacia({ grupo, direccion, haySeguimiento, salidas }: { grupo: GrupoDeLista | "todas"; direccion: DireccionChats; haySeguimiento: boolean; salidas: SalidasDeLista }) {
   const salida = (href: string, texto: string) => (
-    <Link prefetch={false} scroll={false} href={href} className={BOTON_CHICO}>
+    <EnlaceDeLista href={href} className={BOTON_CHICO}>
       {texto}
-    </Link>
+    </EnlaceDeLista>
   );
   if (direccion.pagina > 1) return <Vacio icono="nada" titulo="Esta página quedó vacía" texto="La lista se achicó desde que la abriste." accion={salida(salidas.sinFiltros, "Ir al principio")} />;
   if (tieneFiltros(direccion)) {
@@ -140,6 +177,7 @@ const Filas = memo(function Filas({ filas, idAbierto, ...comun }: {
   grupo: GrupoDeLista | "todas";
   perfil: SlugPerfil;
   direccion: DireccionChats;
+  origen: string | null;
   ahoraMs: number;
   alResolver: (mensaje: string) => void;
 }) {
@@ -167,16 +205,18 @@ export function ListaGrupo({ vista, haySeguimiento, salidas, alReintentar, ...co
   idAbierto: string | undefined;
   perfil: SlugPerfil;
   direccion: DireccionChats;
+  origen: string | null;
   ahoraMs: number;
   alResolver: (mensaje: string) => void;
 }) {
   const { datos, carga } = vista;
   const { perfil, direccion } = comun;
+  const volver = enlaceDeLista(perfil, direccion, comun.origen);
   return (
     <>
-      {carga === "error" ? <Alerta alReintentar={alReintentar}>No se pudo cargar la lista. Revisá tu conexión y volvé a probar.</Alerta> : null}
-      {datos?.sinLeer.length ? (
-        <Alerta alReintentar={alReintentar}>
+      {carga === "error" ? <AvisoDeError falla={vista.falla} pidiendo={vista.pidiendo} alReintentar={alReintentar} /> : null}
+      {datos?.sinLeer.length && carga !== "error" ? (
+        <Alerta pidiendo={vista.pidiendo} alReintentar={alReintentar}>
           No se pudo leer: {datos.sinLeer.join(", ")}.{datos.filas.length ? " Lo demás está acá abajo." : null}
         </Alerta>
       ) : null}
@@ -185,23 +225,21 @@ export function ListaGrupo({ vista, haySeguimiento, salidas, alReintentar, ...co
       {datos && carga !== "error" && !datos.filas.length && !datos.sinLeer.length ? (
         <ListaVacia grupo={datos.grupo} direccion={direccion} haySeguimiento={haySeguimiento} salidas={salidas} />
       ) : null}
-      {datos?.grupo === "seguimiento" ? (
-        <ProgramadosDelAsistente cuantos={datos.programados} href={conVolver(rutaDePerfil(perfil, "seguimiento"), armarDireccion(direccion, listaDeChats(perfil)))} />
-      ) : null}
+      {datos?.grupo === "seguimiento" ? <ProgramadosDelAsistente cuantos={datos.programados} href={conVolver(rutaDePerfil(perfil, "seguimiento"), volver)} /> : null}
+      {datos?.grupo === "prioritarios" && !tieneFiltros(direccion) ? <PieDePrioritarios href={conVolver(`/descartados?perfil=${perfil}&grupo=sin_respuesta`, volver)} /> : null}
       {!datos && carga === "cargando" ? <Cargando /> : null}
     </>
   );
 }
 
 /** Todas lleva acá su total, que no está en la pestaña. En los otros grupos aparece recién si hay más de una página. */
-export function PieDeLista({ datos, alIrA }: { datos: DatosLista | null; alIrA: (pagina: number) => void }) {
+export function PieDeLista({ datos, alPasar, className = "" }: { datos: DatosLista | null; alPasar: (paginas: 1 | -1) => void; className?: string }) {
   if (!datos || (datos.grupo !== "todas" && datos.grupo !== "esperan" && !datos.haySiguiente && datos.pagina <= 1)) return null;
   const { total, pagina, paginas } = datos;
   const [una, varias] = UNIDAD[datos.grupo];
   const flecha = "inline-flex min-h-11 min-w-11 [@media(pointer:fine)]:min-h-9 items-center justify-center rounded-lg text-sm text-[var(--e-texto)] hover:bg-[var(--e-superficie-2)] disabled:pointer-events-none disabled:text-[var(--e-texto-3)] disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--e-foco)]";
   return (
-    // En el celular el botón de Jarvis flota en esta esquina: las flechas quedan a su izquierda.
-    <div className="flex items-center justify-between border-t border-[var(--e-borde)] pl-3 max-md:pr-20 text-xs font-medium tabular-nums text-[var(--e-texto-2)]">
+    <div className={`${className} items-center justify-between border-[var(--e-borde)] pl-3 text-xs font-medium tabular-nums text-[var(--e-texto-2)]`}>
       <span>
         {total === null ? (
           <>
@@ -214,14 +252,14 @@ export function PieDeLista({ datos, alIrA }: { datos: DatosLista | null; alIrA: 
         {total === 1 ? una : varias}
       </span>
       <span className="flex items-center gap-1">
-        <button type="button" aria-label="Página anterior" disabled={pagina <= 1} onClick={() => alIrA(pagina - 1)} className={flecha}>
+        <button type="button" aria-label="Página anterior" disabled={pagina <= 1} onClick={() => alPasar(-1)} className={flecha}>
           <span aria-hidden="true">←</span>
         </button>
         <span>
           <span className="sr-only">Página </span>
           {paginas === null ? pagina : `${pagina}/${paginas}`}
         </span>
-        <button type="button" aria-label="Página siguiente" disabled={!datos.haySiguiente} onClick={() => alIrA(pagina + 1)} className={flecha}>
+        <button type="button" aria-label="Página siguiente" disabled={!datos.haySiguiente} onClick={() => alPasar(1)} className={flecha}>
           <span aria-hidden="true">→</span>
         </button>
       </span>

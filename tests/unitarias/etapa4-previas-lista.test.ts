@@ -40,7 +40,7 @@ test("esperan: sin chat se cuenta, y Chats avisa cuántos no tiene (no los puede
 test("sondeos: lista de Chats, barra del Cerebro y Oficina pausan ocultos y no redibujan si no cambió · lista", () => {
   assert.match(leer("src/components/chats/use-lista.ts"), /useSondeo\(consultar, RITMO_LISTA/);
   const datos = (): DatosLista => ({ grupo: "todas", filas: [], total: 3, pagina: 1, paginas: 1, haySiguiente: false, sinLeer: [], sinChat: 0 });
-  const antes: Estado<DatosLista> = { clave: "A", alias: null, numero: 2, carga: "lista", datos: datos() };
+  const antes: Estado<DatosLista> = { clave: "A", alias: null, numero: 2, carga: "lista", falla: null, pidiendo: false, datos: datos() };
   assert.equal(reducir(antes, { tipo: "llego", clave: "A", numero: 2, datos: datos() }).datos, antes.datos, "los mismos datos: las filas no se vuelven a dibujar");
   assert.notEqual(reducir(antes, { tipo: "llego", clave: "A", numero: 2, datos: { ...datos(), total: 4 } }).datos, antes.datos);
 });
@@ -50,7 +50,7 @@ test("BAND-3: la fila dice por qué espera, en una línea que se corta y con el 
     pintar(
       React.createElement(Fila, {
         fila: filaDeChat({ id: "v1", area: "civil", status: "nuevo", last_message_at: null, ai_enabled: true, contact_name: "Ana Inventada", phone: null, channel_type: "whatsapp", last_message_preview: "Hola", last_from_contact: false, attention_state, attention_reason, detained: null }),
-        grupo: "todas", perfil: "juridico", direccion: leerDireccion(new URLSearchParams("grupo=todas")), ahoraMs: 0, abierta: false, alResolver() {},
+        grupo: "todas", perfil: "juridico", direccion: leerDireccion(new URLSearchParams("grupo=todas")), origen: null, ahoraMs: 0, abierta: false, alResolver() {},
       })
     );
   const precio = TRATAMIENTO_ATENCION.precio_fuera_alcance.label;

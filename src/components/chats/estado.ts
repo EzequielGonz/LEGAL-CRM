@@ -6,11 +6,36 @@
  *  - solo vale la respuesta del último pedido, del negocio y del grupo abiertos;
  *  - un total que no llegó es `null` («—»): nunca se muestra el del filtro anterior.
  */
-import type { DireccionChats } from "@/lib/chats/direccion";
+import { leerDireccion, type DireccionChats, type Parametros } from "@/lib/chats/direccion";
 import { ORDEN_GRUPOS, type GrupoChats, type GrupoConCifra, type GrupoDeLista, type ProximoPrioritario, type RespuestaConteos, type RespuestaGrupo } from "@/lib/chats/tipos";
 import type { SlugPerfil } from "@/lib/marca";
 import { firmaDe } from "@/lib/sondeo/reglas";
 import { filaDeChat, type ChatDeInbox, type FilaLista } from "./filas";
+
+/* ───────────── Qué eligió ───────────── */
+
+export type CambioDeDireccion = Partial<DireccionChats> | ((actual: DireccionChats) => Partial<DireccionChats>);
+
+/**
+ * La dirección nueva sale de la última pedida (la del navegador), no de la dibujada: con dos toques seguidos, el
+ * segundo no puede perder el primero. Cambiar algo vuelve a la primera página, salvo que se pida otra.
+ */
+export function componer(pedida: Parametros, abierto: GrupoChats | null, cambio: CambioDeDireccion): DireccionChats {
+  const leida = leerDireccion(pedida);
+  const actual: DireccionChats = leida.grupo === "auto" && abierto ? { ...leida, grupo: abierto } : leida;
+  return { ...actual, pagina: 1, ...(typeof cambio === "function" ? cambio(actual) : cambio) };
+}
+
+/** Pasado este tiempo, un toque sin consecuencias (abrir un menú) ya no puede ser una pantalla en camino. */
+export const ESPERA_TRAS_TOQUE_MS = 30_000;
+
+/**
+ * Escribir en la dirección el grupo que eligió el servidor cancela cualquier pantalla en camino. Si la persona tocó
+ * algo desde que se abrió esta dirección, puede haber pedido otra: manda ella y se espera.
+ */
+export function puedeEscribirGrupo(e: { abiertaMs: number; toqueMs: number | null; ahoraMs: number }): boolean {
+  return e.toqueMs === null || e.toqueMs <= e.abiertaMs || e.ahoraMs - e.toqueMs >= ESPERA_TRAS_TOQUE_MS;
+}
 
 /* ───────────── Qué se pide ───────────── */
 
@@ -147,32 +172,39 @@ export interface Estado<T> {
   alias: string | null;
   numero: number;
   carga: "cargando" | "lista" | "error";
+  /** Con «error»: por qué. */
+  falla: Falla | null;
+  /** Hay un pedido en camino. */
+  pidiendo: boolean;
   datos: T | null;
 }
+
+export type Falla = "sesion" | "red";
 
 export type Accion<T> =
   | { tipo: "pedir"; clave: string; numero: number; recordado?: T | null }
   | { tipo: "llego"; clave: string; numero: number; datos: T; claveFinal?: string }
-  | { tipo: "fallo"; clave: string; numero: number };
+  | { tipo: "fallo"; clave: string; numero: number; falla?: Falla };
 
 export function estadoInicial<T>(clave: string, recordado: T | null = null): Estado<T> {
-  return { clave, alias: null, numero: 0, carga: recordado ? "lista" : "cargando", datos: recordado };
+  return { clave, alias: null, numero: 0, carga: recordado ? "lista" : "cargando", falla: null, pidiendo: false, datos: recordado };
 }
 
 const esDe = (e: Estado<unknown>, clave: string) => e.clave === clave || e.alias === clave;
 
 export function reducir<T>(estado: Estado<T>, accion: Accion<T>): Estado<T> {
   if (accion.tipo === "pedir") {
-    if (!esDe(estado, accion.clave)) return { ...estadoInicial(accion.clave, accion.recordado), numero: accion.numero };
-    return { ...estado, numero: accion.numero, carga: estado.carga === "error" ? "cargando" : estado.carga };
+    if (!esDe(estado, accion.clave)) return { ...estadoInicial(accion.clave, accion.recordado), numero: accion.numero, pidiendo: true };
+    // Un error queda a la vista hasta que llegue la respuesta: sacarlo y volver a ponerlo pierde el foco y se relee.
+    return { ...estado, numero: accion.numero, pidiendo: true };
   }
   if (accion.numero !== estado.numero || !esDe(estado, accion.clave)) return estado;
   // Un pedido que falla no borra lo que ya se veía de esta misma lista.
-  if (accion.tipo === "fallo") return { ...estado, carga: "error" };
+  if (accion.tipo === "fallo") return { ...estado, carga: "error", falla: accion.falla ?? "red", pidiendo: false };
   // Si no cambió nada se conservan los mismos datos, así la lista no se redibuja.
   const datos = estado.datos && firmaDe(estado.datos) === firmaDe(accion.datos) ? estado.datos : accion.datos;
   const clave = accion.claveFinal ?? estado.clave;
-  return { ...estado, clave, alias: clave === accion.clave ? estado.alias : accion.clave, carga: "lista", datos };
+  return { ...estado, clave, alias: clave === accion.clave ? estado.alias : accion.clave, carga: "lista", falla: null, pidiendo: false, datos };
 }
 
 /** Lo que se dibuja para esta clave. Mientras el estado es de otra, está cargando: sus filas no son de acá. */
@@ -207,6 +239,13 @@ export function cifrasDeGrupos(conteos: Estado<RespuestaConteos>, lista: Estado<
   if (lista.carga === "error") cifras[d.grupo] = null;
   else if (lista.datos) cifras[d.grupo] = lista.datos.total;
   return cifras;
+}
+
+/** El pie mientras llega otra página de los mismos filtros: el total ya se sabe y se puede seguir pasando. */
+export function pieDe(lista: DatosLista | null, ultimo: { filtros: string; datos: DatosLista } | null, pedido: PedidoLista): DatosLista | null {
+  if (lista || ultimo?.filtros !== pedido.filtros) return lista;
+  const { paginas } = ultimo.datos;
+  return { ...ultimo.datos, pagina: pedido.pagina, haySiguiente: paginas !== null && pedido.pagina < paginas };
 }
 
 /** «Siguiente»: el primer prioritario que no sea el chat abierto. Sin nadie (o sin poder leer), no hay. */

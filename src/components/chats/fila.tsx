@@ -7,6 +7,7 @@ import { AreaBadge, PenalBadge } from "@/components/ui/badge";
 import type { DireccionChats } from "@/lib/chats/direccion";
 import type { GrupoDeLista } from "@/lib/chats/tipos";
 import type { SlugPerfil } from "@/lib/marca";
+import { textoDeFalloRecordatorio } from "@/lib/recordatorios/reglas";
 import { enlacesDeFila, horaDeFila, quienLleva, tiempoDeFila, type FilaLista, type Tono } from "./filas";
 
 /** El destino de «Ir al chat»: la columna de al lado (`marco-chats.tsx`). */
@@ -15,7 +16,7 @@ export const ID_CHAT_ABIERTO = "chat-abierto";
 const COLOR: Record<Tono, string> = { normal: "text-[var(--e-texto-2)]", aviso: "text-[var(--e-aviso)]", error: "text-[var(--e-error)]" };
 const FOCO = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--e-foco)]";
 // 44 px para el dedo; con mouse, 36, para que entren cinco filas en una notebook (guía §4).
-const BOTON = `relative z-[1] inline-flex min-h-11 w-20 shrink-0 [@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:leading-4 items-center justify-center rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie)] px-1 text-center text-sm font-medium text-[var(--e-texto)] hover:bg-[var(--e-superficie-3)] ${FOCO} focus-visible:outline-offset-2`;
+const BOTON = `relative z-[1] inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie)] text-center text-sm font-medium text-[var(--e-texto)] hover:bg-[var(--e-superficie-3)] aria-disabled:cursor-wait aria-disabled:opacity-60 [@media(pointer:fine)]:min-h-9 ${FOCO} focus-visible:outline-offset-2`;
 
 function IconoQuien({ quien, texto }: { quien: "persona" | "asistente"; texto: string }) {
   return (
@@ -48,7 +49,9 @@ function Cuerpo({ fila, grupo, ahoraMs, nombre, boton }: { fila: FilaLista; grup
   return (
     <>
       <span className="flex items-baseline gap-2">
-        <span className={`min-w-0 flex-1 text-sm text-[var(--e-texto)] [overflow-wrap:anywhere] ${espera ? "font-semibold" : "font-medium"}`}>{nombre}</span>
+        {/* En computadora, un renglón (el nombre entero va en el título y en el chat): si no, un nombre largo se come
+            una de las cinco filas. Con el dedo o con zoom no hay título: se lee entero. */}
+        <span title={fila.nombre} className={`min-w-0 flex-1 text-sm text-[var(--e-texto)] [overflow-wrap:anywhere] lg:[@media(pointer:fine)]:truncate ${espera ? "font-semibold" : "font-medium"}`}>{nombre}</span>
         <span className="-my-1 shrink-0">{fila.penal ? <AreaBadge area="penal" /> : <PenalBadge etiqueta={fila.chat?.etiquetaPenal} />}</span>
         {hora ? (
           <span title={hora.larga} className={`shrink-0 text-xs font-medium tabular-nums ${arriba ? COLOR[arriba.tono] : "text-[var(--e-texto-3)]"}`}>
@@ -89,22 +92,59 @@ function Cuerpo({ fila, grupo, ahoraMs, nombre, boton }: { fila: FilaLista; grup
   );
 }
 
+/** «Hecho» con un toque. Posponer y archivar, que piden algo más, se abren debajo con los controles de siempre. */
+function BotonesDeRecordatorio({ texto, enviando, abierto, alHacer, alAbrir }: { texto: string; enviando: boolean; abierto: boolean; alHacer: () => void; alAbrir: () => void }) {
+  return (
+    <span className="flex shrink-0 gap-1">
+      {abierto ? null : (
+        // `aria-disabled` y no `disabled`: deshabilitado perdería el foco mientras se guarda.
+        <button type="button" aria-disabled={enviando} onClick={() => enviando || alHacer()} className={`${BOTON} px-2`}>
+          Hecho<span className="sr-only">: {texto}</span>
+        </button>
+      )}
+      <button type="button" aria-expanded={abierto} aria-label={`${abierto ? "Cerrar las opciones" : "Posponer o archivar"}: ${texto}`} title={abierto ? "Cerrar" : "Posponer o archivar"} onClick={alAbrir} className={`${BOTON} min-w-11 [@media(pointer:fine)]:min-w-9`}>
+        <svg aria-hidden="true" viewBox="0 0 16 16" className="h-4 w-4" fill="currentColor">
+          {abierto ? <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /> : <path d="M3.5 9.25a1.25 1.25 0 1 0 0-2.5 1.25 1.25 0 0 0 0 2.5Zm4.5 0a1.25 1.25 0 1 0 0-2.5 1.25 1.25 0 0 0 0 2.5Zm4.5 0a1.25 1.25 0 1 0 0-2.5 1.25 1.25 0 0 0 0 2.5Z" />}
+        </svg>
+      </button>
+    </span>
+  );
+}
+
 /**
  * Una fila de cualquier grupo. Con una sola acción, toda la fila es el enlace. Con dos, el enlace es el nombre con
  * el área extendida y el botón va aparte: nunca un botón adentro de un enlace (guía §7).
  */
-export const Fila = memo(function Fila({ fila, grupo, perfil, direccion, ahoraMs, abierta, alResolver }: {
+export const Fila = memo(function Fila({ fila, grupo, perfil, direccion, origen, ahoraMs, abierta, alResolver }: {
   fila: FilaLista;
   grupo: GrupoDeLista | "todas";
   perfil: SlugPerfil;
   direccion: DireccionChats;
+  /** De dónde se llegó a Chats, para que siga viajando. */
+  origen: string | null;
   ahoraMs: number;
   abierta: boolean;
   alResolver: (mensaje: string) => void;
 }) {
   const [resolviendo, setResolviendo] = useState(false);
-  const { href, accion } = enlacesDeFila(fila, perfil, direccion);
+  const [enviando, setEnviando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { href, accion } = enlacesDeFila(fila, perfil, direccion, origen);
   const recordatorio = fila.recordatorioId;
+  const texto = fila.detalle ?? fila.motivo;
+  const hacer = async () => {
+    setEnviando(true);
+    setError(null);
+    try {
+      const r = await fetch(`/api/recordatorios/${recordatorio}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ perfil, accion: "hecho" }) });
+      if (r.ok) alResolver(`Listo: «${texto}» quedó hecho.`);
+      else setError(textoDeFalloRecordatorio((await r.json().catch(() => null))?.error));
+    } catch {
+      setError(textoDeFalloRecordatorio());
+    } finally {
+      setEnviando(false);
+    }
+  };
   const dosAcciones = !!href && (!!accion || !!recordatorio);
   const comun = { fila, grupo, ahoraMs };
   const actual = abierta ? ("page" as const) : undefined;
@@ -138,12 +178,18 @@ export const Fila = memo(function Fila({ fila, grupo, perfil, direccion, ahoraMs
             }
             boton={
               recordatorio ? (
-                <button type="button" aria-expanded={resolviendo} onClick={() => setResolviendo((v) => !v)} className={BOTON}>
-                  {resolviendo ? "Cerrar" : "Resolver"}
-                  <span className="sr-only">: {fila.detalle ?? fila.nombre}</span>
-                </button>
+                <BotonesDeRecordatorio
+                  texto={texto}
+                  enviando={enviando}
+                  abierto={resolviendo}
+                  alHacer={() => void hacer()}
+                  alAbrir={() => {
+                    setError(null);
+                    setResolviendo((v) => !v);
+                  }}
+                />
               ) : accion ? (
-                <Link prefetch={false} href={accion.href} className={BOTON}>
+                <Link prefetch={false} href={accion.href} className={`${BOTON} min-w-20 px-2`}>
                   {accion.texto}
                   <span className="sr-only">: {fila.nombre}</span>
                 </Link>
@@ -152,9 +198,14 @@ export const Fila = memo(function Fila({ fila, grupo, perfil, direccion, ahoraMs
           />
         </div>
       )}
+      {error ? (
+        <p role="alert" className="px-3 pb-2 text-sm text-[var(--e-error)]">
+          {error}
+        </p>
+      ) : null}
       {recordatorio && resolviendo ? (
         <div className="relative z-[1] px-3 pb-3">
-          <AccionesRecordatorio id={recordatorio} perfil={perfil} texto={fila.detalle ?? fila.motivo} alTerminar={alResolver} />
+          <AccionesRecordatorio id={recordatorio} perfil={perfil} texto={texto} alTerminar={alResolver} />
         </div>
       ) : null}
       {abierta ? (
