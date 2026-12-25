@@ -85,7 +85,12 @@ export interface ColasHoy {
  * su último mensaje. Si la función todavía no existe, se vuelve a la lectura de antes (21 días). Ante cualquier otra falla, error.
  */
 export async function ultimosMensajesDe(ids: string[]): Promise<MensajeDeCola[]> {
-  if (!ids.length) return [];
+  // 25/12: la API devuelve 1.000 filas por vez como mucho y no avisa: con más chats juntos, al resto le faltaba su
+  // último mensaje y la cifra salía mal.
+  return (await Promise.all(enTandas([...new Set(ids)], 500).map(ultimosDeLaTanda))).flat();
+}
+
+async function ultimosDeLaTanda(ids: string[]): Promise<MensajeDeCola[]> {
   const s = createAdminClient();
   const r = await (s as any).rpc("conversation_last_messages", { p_ids: ids }).then(
     (x: any) => x,

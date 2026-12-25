@@ -7,6 +7,7 @@ import { soloDigitos } from "@/lib/busqueda";
 import { crearMemoriaCorta } from "@/lib/cifras/memoria";
 import { enTandas } from "@/lib/cifras/paginar";
 import type { SlugPerfil } from "@/lib/marca";
+import { normalizePhoneAR } from "@/lib/phone";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { DERIVADOS, leerCaptados, POR_DERIVAR, resumenDeCaptados } from "./captados";
@@ -57,7 +58,8 @@ export function paginaDe(filas: FilaGrupo[], pedida: number): Pick<RespuestaGrup
 
 const soloPenal = (filas: FilaGrupo[], penal: boolean) => (penal ? filas.filter((f) => f.penal) : filas);
 
-function leerGrupo(grupo: GrupoDeLista, perfil: SlugPerfil, causa: string | null = null): Promise<LecturaDeGrupo> {
+/** `penal` llega hasta Incidencias porque junta los envíos por causa; en el resto alcanza con filtrar las filas. */
+function leerGrupo(grupo: GrupoDeLista, perfil: SlugPerfil, penal: boolean, causa: string | null = null): Promise<LecturaDeGrupo> {
   switch (grupo) {
     case "captados":
       return captados(perfil);
@@ -66,7 +68,7 @@ function leerGrupo(grupo: GrupoDeLista, perfil: SlugPerfil, causa: string | null
     case "seguimiento":
       return leerSeguimiento(perfil);
     case "incidencias":
-      return causa ? leerChatsDeLaCausa(perfil, causa) : leerIncidencias(perfil);
+      return causa ? leerChatsDeLaCausa(perfil, causa) : leerIncidencias(perfil, new Date(), penal);
     case "esperan":
       return leerEsperan(perfil);
   }
@@ -80,7 +82,7 @@ function esperaMasLarga(filas: FilaGrupo[]): string | null {
 }
 
 async function resumir(grupo: GrupoConCifra, perfil: SlugPerfil, penal: boolean): Promise<Partial<ResumenDeGrupos>> {
-  const lectura = await leerGrupo(grupo, perfil);
+  const lectura = await leerGrupo(grupo, perfil, penal);
   const filas = soloPenal(lectura.filas, penal);
   const total = totalDelGrupo(grupo, lectura, filas);
   if (total === null) return { [grupo]: null };
@@ -132,17 +134,32 @@ export type PedidoDeGrupo = Pick<DireccionChats, "penal" | "q" | "pagina" | "tra
 
 const sinTildes = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
+/**
+ * Las formas en que puede estar guardado un teléfono escrito a mano: se guardan como 549 + área + número y la gente los
+ * escribe con 0, con 15 o sin el 9. Las que recortan piden 6 dígitos: con menos, cualquiera coincide. Pura.
+ */
+export function formasDelTelefono(escrito: string): string[] {
+  const digitos = soloDigitos(escrito);
+  if (!digitos) return [];
+  const local = digitos.replace(/^54/, "").replace(/^0/, "");
+  const recortadas = [local, normalizePhoneAR(escrito).phone ?? ""];
+  if (/^15\d{6,8}$/.test(local)) recortadas.push(local.slice(2));
+  // Con 0 y 15 («0351 15 …») el largo es 12: el 15 va después de un área de 2, 3 o 4 dígitos.
+  if (local.length === 12) for (const n of [2, 3, 4]) if (local.startsWith("15", n)) recortadas.push(local.slice(0, n) + local.slice(n + 2));
+  return [...new Set([digitos, ...recortadas.filter((d) => d.length >= 6)])];
+}
+
 /** Por nombre o por teléfono. El teléfono lo compara la base: no se trae ni viaja en la fila. */
 async function buscar(perfil: SlugPerfil, filas: FilaGrupo[], q: string): Promise<FilaGrupo[]> {
   const nombre = sinTildes(q);
-  const digitos = /^[\d\s()+.-]+$/.test(q) ? soloDigitos(q) : "";
+  const formas = /^[\d\s()+.-]+$/.test(q) ? formasDelTelefono(q) : [];
   const conEseTelefono = new Set<string>();
-  if (digitos) {
+  if (formas.length) {
     const s = createAdminClient();
     const ids = [...new Set(filas.flatMap((f) => f.contactId ?? []))];
     const partes = await Promise.all(
       enTandas(ids).map(async (tanda) =>
-        exigir(await s.from("contacts").select("id").eq("rubro_id", RUBRO_IDS[perfil]).in("id", tanda).ilike("phone", `%${digitos}%`), "chats/grupos: buscar por teléfono")
+        exigir(await s.from("contacts").select("id").eq("rubro_id", RUBRO_IDS[perfil]).in("id", tanda).or(formas.map((d) => `phone.ilike.%${d}%`).join(",")), "chats/grupos: buscar por teléfono")
       )
     );
     for (const c of partes.flat() as { id: string }[]) conEseTelefono.add(c.id);
@@ -152,7 +169,7 @@ async function buscar(perfil: SlugPerfil, filas: FilaGrupo[], q: string): Promis
 
 async function listar(grupo: GrupoDeLista, perfil: SlugPerfil, p: PedidoDeGrupo): Promise<RespuestaGrupo> {
   try {
-    const lectura = await leerGrupo(grupo, perfil, p.causa);
+    const lectura = await leerGrupo(grupo, perfil, p.penal, p.causa);
     let filas = soloPenal(lectura.filas, p.penal);
     if (grupo === "captados" && p.tramo) {
       const tramo = p.tramo === "por-derivar" ? POR_DERIVAR : DERIVADOS;

@@ -107,7 +107,7 @@ export interface FallasDelSistema {
  * Las fallas del sistema de las últimas 24 horas para Chats › Incidencias (25/12). A diferencia de `leerFallas`, una
  * lectura fallida es `null` y no 0. Del asistente cuenta solo los turnos que terminaron en error: `error` también
  * viene escrito cuando calló a propósito (contestador automático) o cuando contestó con el aviso del tope, y eso no
- * es una falla.
+ * es una falla. Tiene que tener chat: pasar un audio a texto se anota con el mismo uso, sin chat, y ya cuenta en `audios`.
  */
 export async function leerFallasDelSistema(slug: SlugPerfil, ahora: Date = new Date()): Promise<FallasDelSistema> {
   const s = createAdminClient();
@@ -123,7 +123,7 @@ export async function leerFallasDelSistema(slug: SlugPerfil, ahora: Date = new D
     }
   };
   const [asistente, audios, porQr] = await Promise.all([
-    cuenta((s.from("agent_turn_logs") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("uso", "conversacion").eq("resultado", "error").gte("created_at", desde)),
+    cuenta((s.from("agent_turn_logs") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("uso", "conversacion").not("conversation_id", "is", null).eq("resultado", "error").gte("created_at", desde)),
     cuenta((s.from("messages") as any).select("id, conversations!inner(area)", { count: "exact", head: true }).eq("audio_texto_estado", "error").gte("audio_texto_at", desde).in("conversations.area", AREAS[slug])),
     cuenta((s.from("wasender_eventos" as any) as any).select("id, wasender_lineas!inner(rubro_id)", { count: "exact", head: true }).eq("resultado", "error").gte("created_at", desde).eq("wasender_lineas.rubro_id", rubroId)),
   ]);

@@ -42,14 +42,32 @@ export const atiendeChat = (ia: boolean | null | undefined): FilaGrupo["atiende"
 /** Un enlace que después vuelve a este grupo. */
 export const conVueltaAlGrupo = (href: string, perfil: SlugPerfil, grupo: GrupoChats) => conVolver(href, armarDireccion({ grupo }, listaDeChats(perfil)));
 
+type ConArea = { area?: string | null } | null;
+
+/** El área del contacto de una fila leída, esté en la fila o en su chat. */
+const areaDelContacto = (f: object): string | null | undefined => {
+  const { contacts, conversations } = f as { contacts?: ConArea; conversations?: { contacts?: ConArea } | null };
+  return (contacts ?? conversations?.contacts)?.area;
+};
+
+/** Lo que apunta a un contacto de otro negocio no se muestra ni cuenta. Sin contacto, queda. Avisa sin datos personales. */
+export function soloDelNegocio<T extends object>(perfil: SlugPerfil, nombre: string, filas: T[], area: (f: T) => string | null | undefined = areaDelContacto): T[] {
+  const propias = filas.filter((f) => {
+    const a = area(f);
+    return !a || AREAS_DE_PERFIL[perfil].includes(a);
+  });
+  if (propias.length < filas.length) console.error(`[chats] «${nombre}» de ${perfil}: ${filas.length - propias.length} sin mostrar, con el contacto en otro negocio.`);
+  return propias;
+}
+
 /**
  * Lee una fuente entera, o `null`. Si entra algo mientras se piden las páginas, una fila puede venir dos veces: queda una.
  */
-export async function leerFuente<T extends { id: string | number }>(nombre: string, pedir: (desde: number, hasta: number) => PromiseLike<PaginaLeida<T>>, tope = TOPE_FUENTE): Promise<T[] | null> {
+export async function leerFuente<T extends { id: string | number }>(perfil: SlugPerfil, nombre: string, pedir: (desde: number, hasta: number) => PromiseLike<PaginaLeida<T>>, tope = TOPE_FUENTE): Promise<T[] | null> {
   try {
     const { filas, completa } = await leerTodasLasPaginas<T>(pedir, { tope });
     if (!completa) throw new Error(`hay ${tope} filas o más`);
-    return [...new Map(filas.map((f) => [f.id, f])).values()];
+    return soloDelNegocio(perfil, nombre, [...new Map(filas.map((f) => [f.id, f])).values()]);
   } catch (error) {
     console.error(`[chats] No se pudo leer «${nombre}»:`, (error as { message?: string } | null)?.message ?? error);
     return null;
@@ -139,7 +157,7 @@ function filaDeCita(perfil: SlugPerfil, c: CitaAbierta, ahora: Date): FilaGrupo 
     penal: esPenal(c),
     cantidad: null,
     // Sin chat, la fila ya abre la ficha.
-    accion: c.conversation_id ? { texto: "Abrir la ficha", href: conVueltaAlGrupo(fichaDe(c.contact_id, c.area), perfil, "seguimiento") } : null,
+    accion: c.conversation_id ? { texto: "Ver ficha", href: conVueltaAlGrupo(fichaDe(c.contact_id, c.area), perfil, "seguimiento") } : null,
     recordatorioId: null,
   };
 }
@@ -196,9 +214,9 @@ export async function leerSeguimiento(perfil: SlugPerfil, ahora: Date = new Date
   const citasDesde = new Date(ahora.getTime() - DIAS_CITA_VIEJA * 86_400_000).toISOString();
   const [recordatorios, citas, tareas, programadosDelAsistente] = await Promise.all([
     recordatoriosPendientesDelPerfil(rubroId),
-    leerFuente<CitaAbierta>("Citas y llamadas", (desde, hasta) =>
+    leerFuente<CitaAbierta>(perfil, "Citas y llamadas", (desde, hasta) =>
       (s.from("appointments") as any)
-        .select("id, contact_id, conversation_id, opportunity_id, area, kind, status, llamada_estado, consultation_type, starts_at, ends_at, contacts(full_name, qualification_data), conversations(ai_enabled, area)")
+        .select("id, contact_id, conversation_id, opportunity_id, area, kind, status, llamada_estado, consultation_type, starts_at, ends_at, contacts(full_name, area, qualification_data), conversations(ai_enabled, area)")
         .in("area", AREAS_DE_PERFIL[perfil])
         .in("status", ["pendiente", "confirmada"])
         .gte("starts_at", citasDesde)
@@ -206,7 +224,7 @@ export async function leerSeguimiento(perfil: SlugPerfil, ahora: Date = new Date
         .order("id", { ascending: true })
         .range(desde, hasta)
     ),
-    leerFuente<TareaParaResolver>("Seguimientos para resolver", (desde, hasta) =>
+    leerFuente<TareaParaResolver>(perfil, "Seguimientos para resolver", (desde, hasta) =>
       (s.from("followup_tasks") as any)
         .select("id, contact_id, conversation_id, opportunity_id, status, status_reason, scheduled_at, updated_at, contacts(full_name, area, qualification_data), conversations(ai_enabled, area)")
         .eq("rubro_id", rubroId)
@@ -218,5 +236,6 @@ export async function leerSeguimiento(perfil: SlugPerfil, ahora: Date = new Date
     ),
     contarProgramados(rubroId),
   ]);
-  return { ...armarSeguimiento(perfil, { recordatorios: recordatorios === SIN_TABLA ? null : recordatorios, citas, tareas }, ahora), programadosDelAsistente };
+  const propios = recordatorios === SIN_TABLA || !recordatorios ? null : soloDelNegocio(perfil, "Recordatorios", recordatorios, (r) => r.area);
+  return { ...armarSeguimiento(perfil, { recordatorios: propios, citas, tareas }, ahora), programadosDelAsistente };
 }

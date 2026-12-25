@@ -5,7 +5,7 @@
 import test, { after, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { olvidarCifras } from "@/lib/cifras/memoria";
-import { conteosDeGrupos, cuentaEnElGrupo, FILAS_POR_PAGINA, GrupoSinLeer, listaDeGrupo, MAX_FILAS, paginaDe, resumenDeGrupos, totalDelGrupo, type PedidoDeGrupo } from "@/lib/chats/servidor";
+import { conteosDeGrupos, cuentaEnElGrupo, FILAS_POR_PAGINA, formasDelTelefono, GrupoSinLeer, listaDeGrupo, MAX_FILAS, paginaDe, resumenDeGrupos, totalDelGrupo, type PedidoDeGrupo } from "@/lib/chats/servidor";
 import type { FilaGrupo } from "@/lib/chats/tipos";
 
 const hace = (horas: number) => new Date(Date.now() - horas * 3600_000).toISOString();
@@ -119,8 +119,19 @@ test("buscar: por nombre sin tildes o por teléfono, que compara la base y no vi
   assert.ok(!pedidos.some((u) => u.includes("/contacts?")), "un nombre no busca teléfonos");
   const r = await pedir({ grupo: "captados", q: "11 0000-0000" });
   assert.deepEqual(nombres(r), ["Persona 2"]);
-  assert.ok(pedidos.some((u) => u.includes("phone=ilike.%1100000000%")));
+  assert.ok(pedidos.some((u) => u.includes("phone.ilike.%1100000000%")));
   assert.doesNotMatch(JSON.stringify(r), /phone|telefono/i);
+});
+
+test("el teléfono se encuentra escrito con 0, con 15, con +54 o por una parte", () => {
+  const encuentra = (escrito: string, guardado: string) => formasDelTelefono(escrito).some((d) => guardado.includes(d));
+  for (const escrito of ["011 5555-0123", "15 5555-0123", "+54 11 5555-0123", "+54 9 11 5555 0123", "011 15 5555-0123", "(11) 5555-0123", "5555-0123", "011 5555", "+54 11 5555"]) {
+    assert.ok(encuentra(escrito, "5491155550123"), escrito);
+    assert.ok(!encuentra(escrito, "5493514440987"), `${escrito} no trae a otro`);
+  }
+  for (const escrito of ["0351 15 444-0987", "0351 444-0987", "+54 351 4440987"]) assert.ok(encuentra(escrito, "5493514440987"), escrito);
+  // Con pocos dígitos no se recorta: «011 2» no puede traer a todos los de Buenos Aires.
+  assert.deepEqual([formasDelTelefono("011 2"), formasDelTelefono("+54"), formasDelTelefono("--")], [["0112"], ["54"], []]);
 });
 
 test("Penal filtra la lista y la cifra", async () => {

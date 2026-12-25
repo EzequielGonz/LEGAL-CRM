@@ -22,6 +22,7 @@ function conBase(t: TestContext, tablas: Record<string, Fila[]>, caidas: string[
   t.mock.method(console, "error", () => {});
   const dato = (f: Fila, ruta: string) => ruta.split(".").reduce<any>((o, k) => o?.[k], f);
   const cumple = (v: any, filtro: string): boolean => {
+    if (filtro.startsWith("not.")) return !cumple(v, filtro.slice(4));
     const [, op, valor] = /^(\w+)\.([^]*)$/.exec(filtro)!;
     if (op === "eq") return String(v) === valor;
     if (op === "is") return valor === "null" && (v ?? null) === null;
@@ -75,7 +76,7 @@ test("citas: pendientes y confirmadas de las áreas del negocio, vencidas hasta 
       cita("muy-vieja", { starts_at: en(-24 * 31) }),
       cita("penal", { area: "penal", status: "confirmada" }),
       ...["cancelada", "realizada", "ausente"].map((status) => cita(status, { status })),
-      cita("ajena", { area: "marketing" }),
+      cita("ajena", { area: "marketing", contacts: { full_name: "Otra", area: "marketing" } }),
     ],
   });
   const l = await leerSeguimiento("juridico", AHORA);
@@ -95,6 +96,7 @@ test("cada cita dice qué es y quién la atiende", async (t) => {
   });
   const { filas } = await leerSeguimiento("juridico", AHORA);
   assert.deepEqual(filas.map((f) => [f.motivo, f.responsable]), [["Llamada a confirmar", "profesional"], ["Llamada confirmada", "profesional"], ["Llamada confirmada", "profesional"], ["Cita", "asistente"], ["Cita", "profesional"]]);
+  assert.equal(filas[0].accion?.texto, "Ver ficha");
   assert.match(filas[0].accion?.href ?? "", /^\/prospectos\/c-1\?volver=/);
   // Sin chat, la fila ya abre la ficha: no hay segunda acción repetida.
   assert.deepEqual([filas[4].conversationId, filas[4].accion, filas[4].atiende], [null, null, null]);
@@ -143,6 +145,7 @@ test("la misma persona con dos compromisos son dos filas, sin claves repetidas",
   conBase(t, { recordatorios: [recordatorio("1", { contact_id: "c" })], appointments: [cita("1", { contact_id: "c" })], followup_tasks: [tarea("1", { contact_id: "c" })] });
   const { filas } = await leerSeguimiento("juridico", AHORA);
   assert.equal(filas.length, 3);
+  for (const f of filas) assert.ok((f.accion?.texto.length ?? 0) <= 14, `«${f.accion?.texto}» entra en una línea`);
   assert.equal(new Set(filas.map((f) => f.clave)).size, 3);
 });
 
@@ -171,6 +174,18 @@ test("un contacto de Civil marcado penal sale como penal en las tres fuentes, y 
   assert.deepEqual(filas.filter((f) => f.penal).map((f) => f.clave).sort(), ["cita:si", "recordatorio:si", "seguimiento:si"]);
   assert.equal(filas.length, 6);
   assert.doesNotMatch(JSON.stringify(filas), /qualification_data|rama/);
+});
+
+test("lo que apunta a un contacto de otro negocio no se muestra ni cuenta, y el aviso no lleva datos", async (t) => {
+  const ajeno = { contacts: { full_name: "Nombre Ajeno", area: "marketing", qualification_data: null } };
+  conBase(t, { recordatorios: [recordatorio("si"), recordatorio("no", ajeno)], appointments: [cita("si"), cita("no", ajeno)], followup_tasks: [tarea("si"), tarea("no", ajeno)] });
+  const avisos = t.mock.method(console, "error", () => {});
+  const l = await leerSeguimiento("juridico", AHORA);
+  assert.deepEqual(claves(l).sort(), ["cita:si", "recordatorio:si", "seguimiento:si"]);
+  assert.deepEqual(l.sinLeer, []);
+  const texto = JSON.stringify(avisos.mock.calls.map((c) => c.arguments));
+  assert.equal(avisos.mock.callCount(), 3);
+  assert.doesNotMatch(texto, /Ajeno|c-no|Llamar/);
 });
 
 test("en la fila no van teléfonos ni textos largos", () => {

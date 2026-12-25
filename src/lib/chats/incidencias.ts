@@ -19,7 +19,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { cantidad } from "@/lib/textos/pantalla";
 import { chatGuardado, idDeEntrada, type EntradaGuardada } from "@/lib/webhooks/chats-retenidos";
 import { armarDireccion } from "./direccion";
-import { atiendeChat, conVueltaAlGrupo, leerFuente, nombreDeFila, textoDeFila } from "./seguimiento";
+import { atiendeChat, conVueltaAlGrupo, leerFuente, nombreDeFila, soloDelNegocio, textoDeFila } from "./seguimiento";
 import { esPenal, type LecturaDeGrupo } from "./servidor-tipos";
 import type { FilaGrupo } from "./tipos";
 
@@ -76,6 +76,7 @@ export interface EnvioFallido {
   id: string;
   created_at: string;
   delivery_error: unknown;
+  conversations: (Persona & { area: string }) | null;
 }
 
 export interface EnvioFallidoConChat extends EnvioFallido {
@@ -160,7 +161,7 @@ function filaDeRetenido(perfil: SlugPerfil, q: Retenido, guardados: EntradaConPe
     desde: q.received_at,
     atiende: atiendeChat(persona?.ai_enabled),
     penal: !!persona && esPenal({ ...persona, conversations: null }),
-    accion: { texto: "Ver la evidencia", href: enIncidencias(perfil, "retenidos") },
+    accion: { texto: "Ver evidencia", href: enIncidencias(perfil, "retenidos") },
   };
 }
 
@@ -193,9 +194,14 @@ function juntar<T>(lista: T[], clave: (x: T) => string): Map<string, T[]> {
   return grupos;
 }
 
-/** 90 envíos frenados por lo mismo son un asunto con 90 mensajes. Los que más juntan, primero. */
-function filasDeEnvios(perfil: SlugPerfil, envios: EnvioFallido[]): FilaGrupo[] {
-  return [...juntar(envios, (e) => causaDeEnvio(e.delivery_error))]
+const envioPenal = (e: EnvioFallido) => !!e.conversations && esPenal({ ...e.conversations, conversations: null });
+
+/**
+ * 90 envíos frenados por lo mismo son un asunto con 90 mensajes. Los que más juntan, primero. Una causa junta chats
+ * civiles y penales: con el filtro Penal se separan antes de juntar, así la cantidad es la de los penales.
+ */
+function filasDeEnvios(perfil: SlugPerfil, envios: EnvioFallido[], penal: boolean): FilaGrupo[] {
+  return [...juntar(penal ? envios.filter(envioPenal) : envios, (e) => causaDeEnvio(e.delivery_error))]
     .map(([causa, lista]): FilaGrupo => ({
       ...VACIA,
       clave: `envio:${causa}`,
@@ -205,7 +211,8 @@ function filasDeEnvios(perfil: SlugPerfil, envios: EnvioFallido[]): FilaGrupo[] 
       tramo: TRAMO_CANAL,
       desde: lista.reduce((viejo, e) => (Date.parse(e.created_at) < Date.parse(viejo) ? e.created_at : viejo), lista[0].created_at),
       cantidad: lista.length,
-      accion: { texto: "Ver los chats", href: armarDireccion({ grupo: "incidencias", causa }, listaDeChats(perfil)) },
+      penal,
+      accion: { texto: "Ver los chats", href: armarDireccion({ grupo: "incidencias", causa, penal }, listaDeChats(perfil)) },
     }))
     .sort((a, b) => b.cantidad! - a.cantidad! || a.clave.localeCompare(b.clave));
 }
@@ -227,19 +234,19 @@ function filaDeDetencion(perfil: SlugPerfil, d: Detencion): FilaGrupo {
     tramo: TRAMO_DETENCIONES,
     desde: d.created_at,
     penal: esPenal({ area: d.contacts?.area ?? null, contacts: d.contacts, conversations: null }),
-    accion: { texto: "Ver el registro", href: enIncidencias(perfil, "detenciones") },
+    accion: { texto: "Ver registro", href: enIncidencias(perfil, "detenciones") },
   };
 }
 
-/** Las categorías en el orden del plano. Pura. */
-export function armarIncidencias(perfil: SlugPerfil, f: FuentesIncidencias): LecturaDeGrupo {
+/** Las categorías en el orden del plano. `penal` solo cambia cómo se juntan los envíos: filtrar el resto es de quien llama. Pura. */
+export function armarIncidencias(perfil: SlugPerfil, f: FuentesIncidencias, penal = false): LecturaDeGrupo {
   const { asistente, audios, porQr } = f.fallas;
   const salud: FilaGrupo["accion"] = { texto: "Ir a Salud", href: conVueltaAlGrupo(`/salud?perfil=${perfil}`, perfil, "incidencias") };
   const filas: FilaGrupo[] = [
     ...(f.reclamos ?? []).map((r) => filaDeReclamo(perfil, r)).sort(masNuevoPrimero),
     ...(f.retenidos ?? []).map((q) => filaDeRetenido(perfil, q, f.guardados)).sort(masNuevoPrimero),
     ...(f.archivos ?? []).map((a) => filaDeArchivo(perfil, a)).sort(masNuevoPrimero),
-    ...filasDeEnvios(perfil, f.envios ?? []),
+    ...filasDeEnvios(perfil, f.envios ?? [], penal),
   ];
   if (porQr) filas.push(filaDeFalla("qr", TRAMO_CANAL, "Líneas por QR: no se pudo procesar lo que llegó", porQr, ["mensaje", "mensajes"], { texto: "Ver las líneas", href: conVueltaAlGrupo(`/wasender?perfil=${perfil}`, perfil, "incidencias") }));
   if (asistente) filas.push(filaDeFalla("asistente", "Sistema", "El asistente no pudo contestar", asistente, ["vez", "veces"], salud));
@@ -264,6 +271,7 @@ type Admin = ReturnType<typeof createAdminClient>;
 function leerEnviosFallidos<T extends EnvioFallido>(s: Admin, perfil: SlugPerfil, ahora: Date, campos: string): Promise<T[] | null> {
   const hace24h = new Date(ahora.getTime() - 24 * 3_600_000).toISOString();
   return leerFuente<T>(
+    perfil,
     "Envíos que no salieron",
     (desde, hasta) =>
       (s.from("messages") as any)
@@ -282,7 +290,7 @@ function leerEnviosFallidos<T extends EnvioFallido>(s: Admin, perfil: SlugPerfil
 /** Los retenidos sin revisar y, de los que son un mensaje entero, en qué chat quedaron guardados. */
 async function leerRetenidos(s: Admin, perfil: SlugPerfil): Promise<Pick<FuentesIncidencias, "retenidos" | "guardados">> {
   const f = filtroRetenidosDelPerfil(perfil);
-  const retenidos = await leerFuente<Retenido>("Mensajes retenidos", (desde, hasta) => {
+  const retenidos = await leerFuente<Retenido>(perfil, "Mensajes retenidos", (desde, hasta) => {
     const q = (s.from("webhook_quarantine") as any).select("id, received_at, source, reason, account_id, payload, rubro_id").is("reviewed_at", null).order("id", { ascending: true }).range(desde, hasta);
     return f.tipo === "eq" ? q.eq("rubro_id", f.valor) : q.or(f.valor);
   });
@@ -291,21 +299,24 @@ async function leerRetenidos(s: Admin, perfil: SlugPerfil): Promise<Pick<Fuentes
     enTandas([...new Set(ids)], 100).map(async (tanda) => {
       const { data, error } = await s
         .from("messages")
-        .select("external_message_id, conversation_id, linea:metadata->>phone_number_id, conversations!inner(area, ai_enabled, contact_id, contacts(full_name, qualification_data))")
+        .select("external_message_id, conversation_id, linea:metadata->>phone_number_id, conversations!inner(area, ai_enabled, contact_id, contacts(full_name, area, qualification_data))")
         .eq("direction", "entrante")
         .is("duplicate_of", null)
         .in("external_message_id", tanda);
       return error ? null : ((data ?? []) as unknown as EntradaConPersona[]);
     })
   );
-  return { retenidos, guardados: tandas.some((t) => t === null) ? null : tandas.flatMap((t) => t ?? []) };
+  const guardados = tandas.some((t) => t === null) ? null : tandas.flatMap((t) => t ?? []);
+  if (!retenidos || !guardados) return { retenidos, guardados };
+  const areaDe = new Map(guardados.map((e) => [e.conversation_id, e.conversations?.contacts?.area]));
+  return { retenidos: soloDelNegocio(perfil, "Mensajes retenidos", retenidos, (q) => areaDe.get(chatGuardado(q, perfil, guardados) ?? "")), guardados };
 }
 
-export async function leerIncidencias(perfil: SlugPerfil, ahora: Date = new Date()): Promise<LecturaDeGrupo & { detenciones: number | null }> {
+export async function leerIncidencias(perfil: SlugPerfil, ahora: Date = new Date(), penal = false): Promise<LecturaDeGrupo & { detenciones: number | null }> {
   const s = createAdminClient();
   const rubroId = RUBRO_IDS[perfil];
   const [reclamos, { retenidos, guardados }, archivos, envios, fallas, detenciones] = await Promise.all([
-    leerFuente<Reclamo>("Reclamos de personas", (desde, hasta) =>
+    leerFuente<Reclamo>(perfil, "Reclamos de personas", (desde, hasta) =>
       (s.from("incidences") as any)
         .select("id, kind, detail, affected_count, created_at, contact_id, conversation_id, opportunity_id, contacts(full_name, area, qualification_data), conversations(ai_enabled, area)")
         .eq("rubro_id", rubroId)
@@ -315,18 +326,19 @@ export async function leerIncidencias(perfil: SlugPerfil, ahora: Date = new Date
         .range(desde, hasta)
     ),
     leerRetenidos(s, perfil),
-    leerFuente<ArchivoSinGuardar>("Archivos sin guardar", (desde, hasta) =>
+    leerFuente<ArchivoSinGuardar>(perfil, "Archivos sin guardar", (desde, hasta) =>
       (s.from("message_attachments") as any)
-        .select("id, kind, status, file_name, received_at, area, contact_id, conversation_id, contacts(full_name, qualification_data), conversations(ai_enabled, area)")
+        .select("id, kind, status, file_name, received_at, area, contact_id, conversation_id, contacts(full_name, area, qualification_data), conversations(ai_enabled, area)")
         .eq("rubro_id", rubroId)
         .in("status", ["pendiente", "error"])
         .order("received_at", { ascending: true })
         .order("id", { ascending: true })
         .range(desde, hasta)
     ),
-    leerEnviosFallidos<EnvioFallido>(s, perfil, ahora, "id, created_at, delivery_error, conversations!inner(area)"),
+    leerEnviosFallidos<EnvioFallido>(s, perfil, ahora, "id, created_at, delivery_error, conversations!inner(area, contacts(full_name, area, qualification_data))"),
     leerFallasDelSistema(perfil, ahora),
     leerFuente<Detencion>(
+      perfil,
       TRAMO_DETENCIONES,
       (desde, hasta) =>
         (s.from("contact_detentions") as any)
@@ -340,7 +352,7 @@ export async function leerIncidencias(perfil: SlugPerfil, ahora: Date = new Date
       20_000
     ),
   ]);
-  return { ...armarIncidencias(perfil, { reclamos, retenidos, guardados, archivos, envios, fallas, detenciones }), detenciones: detenciones?.length ?? null };
+  return { ...armarIncidencias(perfil, { reclamos, retenidos, guardados, archivos, envios, fallas, detenciones }, penal), detenciones: detenciones?.length ?? null };
 }
 
 /** Una fila por chat con esa causa; el que falló último, primero. Pura. */
@@ -360,7 +372,7 @@ export function armarChatsDeLaCausa(envios: EnvioFallidoConChat[], causa: string
         tramo: TRAMO_CANAL,
         desde: ultimo.created_at,
         atiende: atiendeChat(ultimo.conversations?.ai_enabled),
-        penal: !!ultimo.conversations && esPenal({ ...ultimo.conversations, conversations: null }),
+        penal: envioPenal(ultimo),
         cantidad: lista.length > 1 ? lista.length : null,
       };
     })
@@ -369,6 +381,6 @@ export function armarChatsDeLaCausa(envios: EnvioFallidoConChat[], causa: string
 
 /** Los chats de una causa de envío fallido (`?grupo=incidencias&causa=`), de las mismas 24 horas que la fila. */
 export async function leerChatsDeLaCausa(perfil: SlugPerfil, causa: string, ahora: Date = new Date()): Promise<LecturaDeGrupo> {
-  const envios = await leerEnviosFallidos<EnvioFallidoConChat>(createAdminClient(), perfil, ahora, "id, created_at, delivery_error, body, conversation_id, conversations!inner(area, ai_enabled, contact_id, contacts(full_name, qualification_data))");
+  const envios = await leerEnviosFallidos<EnvioFallidoConChat>(createAdminClient(), perfil, ahora, "id, created_at, delivery_error, body, conversation_id, conversations!inner(area, ai_enabled, contact_id, contacts(full_name, area, qualification_data))");
   return envios ? { filas: armarChatsDeLaCausa(envios, causa), sinLeer: [] } : { filas: [], sinLeer: ["Envíos que no salieron"] };
 }

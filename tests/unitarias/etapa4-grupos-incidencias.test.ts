@@ -22,6 +22,7 @@ function conBase(t: TestContext, tablas: Record<string, Fila[]>, caidas: string[
   t.mock.method(console, "error", () => {});
   const dato = (f: Fila, ruta: string) => ruta.split(".").reduce<any>((o, k) => o?.[k], f);
   const cumple = (v: any, filtro: string): boolean => {
+    if (filtro.startsWith("not.")) return !cumple(v, filtro.slice(4));
     const [, op, valor] = /^(\w+)\.([^]*)$/.exec(filtro)!;
     if (op === "eq") return String(v) === valor;
     if (op === "is") return valor === "null" && (v ?? null) === null;
@@ -63,7 +64,7 @@ const retenido = (id: number, x: Fila = {}): Fila => ({
   payload: { entry: [{ changes: [{ value: { metadata: { phone_number_id: "linea-1" }, contacts: [{ wa_id: "5491155550000", profile: { name: "Beto Prueba" } }], messages: [{ id: `wamid.${id}`, from: "5491155550000", text: { body: "Hola" } }] } }] }] }, ...x,
 });
 const guardado = (id: number, x: Fila = {}) => envio(`g${id}`, { direction: "entrante", delivery_status: null, delivery_error: null, external_message_id: `wamid.${id}`, linea: "linea-1", ...x });
-const turno = (id: string, x: Fila = {}): Fila => ({ id, rubro_id: VITA, uso: "conversacion", resultado: "error", error: "tardó", created_at: en(-1), ...x });
+const turno = (id: string, x: Fila = {}): Fila => ({ id, rubro_id: VITA, conversation_id: `v-${id}`, uso: "conversacion", resultado: "error", error: "tardó", created_at: en(-1), ...x });
 const claves = (l: { filas: { clave: string }[] }) => l.filas.map((f) => f.clave);
 
 test("reclamos: solo los abiertos de este negocio, con o sin persona", async (t) => {
@@ -93,7 +94,7 @@ test("un retenido ya guardado abre su chat; si no lo está, queda la evidencia. 
     ["retenido:2", null, null, "Beto Prueba"],
     ["retenido:3", null, null, "Beto Prueba"],
   ]);
-  assert.ok(filas.every((f) => f.accion?.texto === "Ver la evidencia" && f.accion.href.includes("vista=retenidos")));
+  assert.ok(filas.every((f) => f.accion?.texto === "Ver evidencia" && f.accion.href.includes("vista=retenidos")));
   assert.doesNotMatch(JSON.stringify(filas), /5491155550000|reprocesar/i);
 });
 
@@ -143,6 +144,8 @@ test("sistema: turnos con error, audios y líneas por QR; callar a propósito no
       turno("2"),
       turno("callo", { resultado: "bloqueado", error: "Respuesta automática de otro negocio" }),
       turno("tope", { resultado: "enviado", error: "tope de gasto" }),
+      // Pasar un audio a texto anota su gasto con el mismo uso y sin chat: ya cuenta en los audios.
+      turno("audio", { conversation_id: null }),
       turno("analisis", { uso: "analisis" }),
       turno("viejo", { created_at: en(-25) }),
       turno("ajeno", { rubro_id: RUBRO_IDS.marketing }),
@@ -163,6 +166,7 @@ const TODO = { incidences: [reclamo("1")], webhook_quarantine: [retenido(1)], me
 test("las categorías van en el orden del plano, las detenciones al final y sin repetidos ni conflictos de seguimiento", async (t) => {
   conBase(t, { ...TODO, followup_tasks: [{ id: "f", rubro_id: VITA, status: "conflicto", resolved_at: null }] });
   const l = await leerIncidencias("juridico", AHORA);
+  for (const f of l.filas) assert.ok(f.accion && f.accion.texto.length <= 14, `«${f.accion?.texto}» entra en una línea`);
   assert.deepEqual(l.filas.map((f) => f.tramo), ["Reclamos de personas", "Mensajes retenidos", "Archivos sin guardar", "Canal", "Sistema", "Detenciones"]);
   assert.equal(new Set(claves(l)).size, l.filas.length);
   assert.equal(l.detenciones, 1);
@@ -203,6 +207,33 @@ test("un contacto de Civil marcado penal sale como penal en cada fuente, y la ma
   assert.deepEqual(filas.filter((f) => f.penal).map((f) => f.clave), ["incidencia:si", "retenido:1", "archivo:si", "detencion:si"]);
   assert.deepEqual(chats.filas.map((f) => [f.clave, f.penal]), [["chat:v-no", false], ["chat:v-si", true]]);
   assert.doesNotMatch(JSON.stringify([filas, chats]), /qualification_data|rama/);
+});
+
+test("con Penal, los envíos se juntan solo con los penales; sin el filtro, como siempre", async (t) => {
+  const conversations = (area: string, rama?: string) => ({ area, ai_enabled: true, contact_id: "c", contacts: { full_name: "Ana Prueba", area, qualification_data: rama ? { rama } : null } });
+  conBase(t, { messages: [envio("1"), envio("2"), envio("3", { conversations: conversations("penal") }), envio("4", { conversations: conversations("civil", "penal") }), envio("5", { delivery_error: [{ code: 131026 }] })] });
+  const envios = async (penal: boolean) => (await leerIncidencias("juridico", AHORA, penal)).filas.map((f) => [f.clave, f.cantidad, f.penal]);
+  assert.deepEqual(await envios(false), [["envio:131042", 4, false], ["envio:131026", 1, false]]);
+  assert.deepEqual(await envios(true), [["envio:131042", 2, true]]);
+  const [fila] = (await leerIncidencias("juridico", AHORA, true)).filas;
+  const direccion = leerDireccion(new URL(fila.accion!.href, "https://panel.invalid").searchParams);
+  assert.deepEqual([direccion.causa, direccion.penal], ["131042", true], "el enlace conserva el filtro");
+});
+
+test("lo que apunta a un contacto de otro negocio no se muestra ni cuenta", async (t) => {
+  const contacts = { full_name: "Nombre Ajeno", area: "marketing", qualification_data: null };
+  const conversations = { area: "civil", ai_enabled: true, contact_id: "c", contacts };
+  conBase(t, {
+    incidences: [reclamo("si"), reclamo("no", { contacts })],
+    webhook_quarantine: [retenido(1), retenido(2), retenido(3)],
+    message_attachments: [archivo("si"), archivo("no", { contacts })],
+    messages: [guardado(1), guardado(2, { conversations }), envio("si"), envio("no", { conversations })],
+    contact_detentions: [detencion("si"), detencion("no", { contacts })],
+  });
+  const l = await leerIncidencias("juridico", AHORA);
+  assert.deepEqual(l.filas.map((f) => [f.clave, f.cantidad]), [["incidencia:si", null], ["retenido:1", null], ["retenido:3", null], ["archivo:si", null], ["envio:131042", 1], ["detencion:si", null]]);
+  assert.equal(l.detenciones, 1);
+  assert.deepEqual(claves(await leerChatsDeLaCausa("juridico", "131042", AHORA)), ["chat:v-si"]);
 });
 
 test("una lectura fallida es null, nunca cero", async (t) => {
