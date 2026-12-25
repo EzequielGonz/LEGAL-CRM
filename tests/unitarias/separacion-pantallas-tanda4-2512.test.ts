@@ -6,6 +6,7 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import Module from "node:module";
 import * as React from "react";
+import { PathnameContext, SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { disparar, instalarDom } from "./soporte/dom-minimo";
 
@@ -16,7 +17,7 @@ documento.createElement = (tag: string) => {
   const el = crear(tag);
   return tag === "option" ? Object.defineProperty(el, "value", { get: () => el.getAttribute("value") ?? "" }) : el;
 };
-(globalThis as { React?: unknown }).React = React;
+Object.assign(globalThis, { React, self: (globalThis as any).window });
 (Module as unknown as { _extensions: Record<string, unknown> })._extensions[".css"] = () => {};
 const { createRoot } = require("react-dom/client") as typeof import("react-dom/client");
 
@@ -119,4 +120,57 @@ test("1 · la lista de dispositivos deja corregir también otro teléfono", asyn
   assert.equal(h.elegido(otro), "Jurídico");
   await h.elegir(otro, "coberturas_medicas");
   assert.deepEqual(h.enviados, [{ url: "/api/push/suscripcion/tel-2", cuerpo: { accion: "asignar", perfil: "coberturas_medicas" } }]);
+});
+
+// ---------------------------------------------------------------- 8 · con dos pestañas, cada una sigue en su negocio
+
+function enDireccion(ruta: string, consulta: string, hijo: React.ReactNode) {
+  Object.assign((globalThis as any).window.location, { pathname: ruta, search: consulta });
+  return React.createElement(PathnameContext.Provider, { value: ruta }, React.createElement(SearchParamsContext.Provider, { value: new URLSearchParams(consulta) as never }, hijo));
+}
+
+/** La otra pestaña toma el foco y después vuelve esta: el navegador avisa por la página y por la ventana. */
+const irYVolver = () =>
+  React.act(async () => {
+    const ventana = (globalThis as any).window;
+    documento.visibilityState = "hidden";
+    ventana.avisar({ type: "blur" }, false);
+    documento.avisar({ type: "visibilitychange" }, false);
+    documento.visibilityState = "visible";
+    documento.avisar({ type: "visibilitychange" }, false);
+    ventana.avisar({ type: "focus" }, false);
+  });
+
+test("8 · al volver a la pestaña de Autos se vuelve a anotar Autos, una sola vez; una ficha conserva el de su pestaña", async (t) => {
+  const anotados: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init?: RequestInit) => {
+    anotados.push(JSON.parse(String(init?.body)).perfil);
+    return Response.json({ ok: true });
+  });
+  const { RecordarPerfil } = require("../../src/components/perfiles/recordar-perfil") as typeof import("../../src/components/perfiles/recordar-perfil");
+  let ruta = "/panel/agencia_0km/campanas";
+  const { pintar } = await montar(t, () => enDireccion(ruta, "", React.createElement(RecordarPerfil)));
+  assert.deepEqual(anotados, ["agencia_0km"]);
+  await irYVolver();
+  assert.deepEqual(anotados, ["agencia_0km", "agencia_0km"]);
+  ruta = "/panel/agencia_0km/bases";
+  await pintar();
+  assert.equal(anotados.length, 2, "sin salir de la pestaña no se repite");
+  ruta = "/ficha/persona-1";
+  await pintar();
+  await irYVolver();
+  assert.deepEqual(anotados.slice(2), ["agencia_0km"]);
+});
+
+test("8 · «Volver a Hoy» abre el Hoy del negocio de la dirección, también desde el error", async (t) => {
+  t.mock.method(console, "error", () => undefined);
+  const NoEncontrada = require("../../src/app/not-found").default as React.ComponentType;
+  const ErrorDePantalla = require("../../src/app/error").default as React.ComponentType<any>;
+  const hoyDesde = async (ruta: string, consulta: string, pantalla: React.ReactNode) => {
+    const { caja } = await montar(t, () => enDireccion(ruta, consulta, pantalla));
+    return caja.querySelectorAll("a").find((a: any) => a.textContent === "Volver a Hoy").getAttribute("href");
+  };
+  assert.equal(await hoyDesde("/panel/agencia_0km/campanas/no-esta", "", React.createElement(NoEncontrada)), "/hoy?perfil=agencia_0km");
+  assert.equal(await hoyDesde("/salud", "?perfil=marketing", React.createElement(ErrorDePantalla, { error: new Error("prueba"), reset() {} })), "/hoy?perfil=marketing");
+  assert.equal(await hoyDesde("/no-existe", "", React.createElement(NoEncontrada)), "/hoy");
 });
