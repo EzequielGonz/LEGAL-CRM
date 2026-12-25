@@ -59,8 +59,8 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
         .limit(CAMBIOS_RECIENTES).returns<FilaCambio[]>()
     : Promise.resolve({ data: [], error: null });
 
-  // 10/12 (revisión de chats): con ?bot=1 también dice si el bot está encendido (después de un envío dudoso, el
-  // hilo vuelve a leer el estado real en vez de suponerlo).
+  // 10/12 (revisión de chats): con ?bot=1 también dice si el bot está encendido. 25/12: el hilo lo pide siempre, para
+  // enterarse si el bot derivó o si otra persona tomó el chat.
   const conBot = searchParams.get("bot") === "1";
   // 25/12: con ?ventana=1 dice si se puede escribir, con la misma regla que frena el envío (sabe si el chat sale por
   // una línea por QR y no depende del reloj de la computadora). Si no lo pudo comprobar, no dice nada.

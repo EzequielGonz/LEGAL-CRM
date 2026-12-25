@@ -259,6 +259,6 @@ test("diálogo: avisa si se corta la conexión y el aviso de ventana cerrada sol
   assert.match(dialogo, /cargando \|\| ctx\?\.modo === "plantilla" \?/);
   assert.doesNotMatch(dialogo, /rp-burbuja" aria-live/);
   const hilo = readFileSync("src/components/inbox/conversation-thread.tsx", "utf8");
-  assert.match(hilo, /if \(!info\?\.incierto\) setAiOn\(false\)/);
+  assert.match(hilo, /if \(!info\?\.incierto\) fijarAtencion\(false\)/);
 });
 

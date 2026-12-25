@@ -37,6 +37,10 @@ interface Red {
   envio?: "corte" | { estado: number; cuerpo: Record<string, unknown> };
   /** El cambio del agente o el envío quedan esperando hasta que se resuelvan. */
   esperaIA?: Promise<void>;
+  /** Qué contesta el cambio del agente (sin esto, que salió bien). */
+  cambioIA?: { estado: number; cuerpo: Record<string, unknown> };
+  /** Las lecturas del sondeo quedan esperando (lo que dicen del bot es de cuando salieron). */
+  esperaLectura?: Promise<void>;
   esperaEnvio?: Promise<void>;
 }
 
@@ -44,12 +48,14 @@ async function abrir(t: TestContext, { mensajes = RECIENTE, entroPor = META, red
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: AHORA });
   sessionStorage.clear();
   const pedidos: string[] = [];
+  const cuerpos: string[] = [];
   t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
     pedidos.push(`${init?.method ?? "GET"} ${url}`);
+    if (init?.body) cuerpos.push(`${url} ${init.body}`);
     if (red.corte) throw new TypeError("sin conexión");
     if (url.endsWith("/toggle-ai")) {
       await red.esperaIA;
-      return Response.json({ ok: true });
+      return Response.json(red.cambioIA?.cuerpo ?? { ok: true }, { status: red.cambioIA?.estado ?? 200 });
     }
     if (init?.method === "POST") {
       await red.esperaEnvio;
@@ -57,7 +63,9 @@ async function abrir(t: TestContext, { mensajes = RECIENTE, entroPor = META, red
       return Response.json(red.envio?.cuerpo ?? { ok: true }, { status: red.envio?.estado ?? 200 });
     }
     const q = new URL(url, "https://panel.invalid").searchParams;
-    return Response.json({ messages: [], estados: [], audios: [], ...(q.has("bot") ? { ai_enabled: red.bot } : {}), ...(q.has("ventana") && red.ventana ? { ventana: red.ventana } : {}) });
+    const bot = red.bot;
+    await red.esperaLectura;
+    return Response.json({ messages: [], estados: [], audios: [], ...(q.has("bot") ? { ai_enabled: bot } : {}), ...(q.has("ventana") && red.ventana ? { ventana: red.ventana } : {}) });
   });
   const caja = documento.body.appendChild(documento.createElement("div"));
   const raiz = createRoot(caja);
@@ -89,6 +97,7 @@ async function abrir(t: TestContext, { mensajes = RECIENTE, entroPor = META, red
     tecla: (key: string, datos: Record<string, unknown> = {}) => React.act(async () => void disparar(documento.activeElement === documento.body ? campo() : documento.activeElement, "keydown", { key, keyCode: 0, ...datos })),
     clic: (el: unknown) => React.act(async () => void disparar(el, "click")),
     pasar: (ms: number) => React.act(async () => t.mock.timers.tick(ms)),
+    cuerpos,
     cuantos: (parte: string) => pedidos.filter((p) => p.includes(parte)).length,
     /** ¿Se puede escribir y adjuntar? Los dos controles van siempre juntos. */
     seEscribe() {
@@ -232,13 +241,45 @@ for (const [nombre, envio] of [["se corta", "corte"], ["falla en el servidor", {
     await h.escribir("No te pierdas");
     await h.tecla("Enter");
     assert.equal(h.campo().value, "No te pierdas");
-    assert.equal(h.cuantos("bot=1"), 1);
+    assert.ok(h.cuantos("bot=1") >= 1);
     assert.match(h.texto(), /Responde una persona/);
     assert.equal(h.casilla().checked, false);
   });
 }
 
 // ------------------------------------------------------------------ quién atiende
+
+test("si el bot deriva o lo toma otra persona, la cabecera se entera sola y la página se refresca una vez", async (t) => {
+  const h = await abrir(t, { red: { bot: true } });
+  await h.pasar(6000);
+  assert.match(h.texto(), /Atiende el agente IA/);
+  assert.equal(h.refrescos(), 0, "si no cambió nada no se refresca");
+  h.red.bot = false;
+  await h.pasar(6000);
+  await h.pasar(6000);
+  assert.match(h.texto(), /Responde una persona/);
+  assert.equal(h.casilla().checked, false);
+  assert.equal(h.refrescos(), 1);
+});
+
+test("una lectura que salió antes de cambiar el agente no pisa el cambio", async (t) => {
+  let llegar = () => {};
+  const h = await abrir(t, { red: { bot: true } });
+  h.red.esperaLectura = new Promise((r) => (llegar = r));
+  await h.pasar(6000);
+  await h.clic(h.casilla());
+  assert.match(h.texto(), /Responde una persona/);
+  await React.act(async () => llegar());
+  assert.match(h.texto(), /Responde una persona/);
+});
+
+test("el cambio del agente manda el perfil del chat y, si se rechaza, dice por qué", async (t) => {
+  const h = await abrir(t, { red: { cambioIA: { estado: 404, cuerpo: { error: "Ese chat no existe en este perfil." } } } });
+  await h.clic(h.casilla());
+  assert.ok(h.cuerpos.some((c) => c.includes("toggle-ai") && c.includes('"perfil":"marketing"')));
+  assert.match(h.texto(), /Ese chat no existe en este perfil/);
+  assert.match(h.texto(), /Atiende el agente IA/);
+});
 
 test("mientras se guarda el cambio del agente no se cambia otra vez ni se manda", async (t) => {
   let guardar = () => {};

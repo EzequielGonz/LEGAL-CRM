@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Area } from "@/lib/supabase/database.types";
 import { exigir } from "@/lib/base/resultado";
+import { sePisan } from "@/lib/agenda-vista";
 
 export interface Slot {
   starts_at: string;
@@ -128,6 +129,23 @@ export function calcularTurnos({
   }
 
   return slots;
+}
+
+/**
+ * ¿El equipo ya tiene otra cita en ese horario? (25/12: la misma cuenta al crear y al mover). Las de Fase 2 con la IA y
+ * las llamadas a captados no ocupan un turno. Si no se pudo leer, lanza: no se agenda encima sin saberlo.
+ */
+export async function hayOtraCita(area: Area, horario: { starts_at: string; ends_at: string }, excepto?: string): Promise<boolean> {
+  let q = createAdminClient()
+    .from("appointments")
+    .select("id, starts_at, ends_at, kind")
+    .eq("area", area)
+    .not("status", "in", "(cancelada,ausente)")
+    .lt("starts_at", horario.ends_at)
+    .gt("ends_at", horario.starts_at);
+  if (excepto) q = q.neq("id", excepto);
+  const otras = exigir(await q, "agenda: superposición") as { starts_at: string; ends_at: string; kind: string | null }[] | null;
+  return (otras ?? []).some((o) => o.kind !== "ia" && o.kind !== "llamada" && sePisan(o, horario));
 }
 
 export async function createAppointment({
