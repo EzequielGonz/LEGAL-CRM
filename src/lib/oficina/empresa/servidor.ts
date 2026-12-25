@@ -21,7 +21,7 @@ import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
 import { gemini } from "@/lib/oficina/servidor";
 import { identificadorModelo } from "@/lib/agentes/modelo";
 import { llamarGemini } from "@/lib/presupuesto/llamada";
-import { chequearTopeClaude, leerConfigPresupuesto, vaciarCachePresupuestoClaude } from "@/lib/presupuesto/servidor";
+import { chequearTopeClaude, leerConfigPresupuesto, resumenPresupuestoClaude, vaciarCachePresupuestoClaude } from "@/lib/presupuesto/servidor";
 import { CONFIG_PRESUPUESTO_POR_DEFECTO, costoEstimadoUsd, inicioDeMesArgentina, tokensDeRespuestaGemini } from "@/lib/presupuesto/reglas";
 import { startOfArgentinaDay } from "@/lib/horario";
 import { geminiFrenadoPorCredito, marcarSinCreditoIA } from "@/lib/ia/credito-servidor";
@@ -86,6 +86,8 @@ import {
   type TareaParaPrompt,
 } from "./salidas";
 import { armarEstadoEmpresa, estadoEmpresaSinBase, type EstadoEmpresa, type FilaEntrega, type FilaRegistro, type FilaTareaEmpresa, type FilaTurno } from "./tipos";
+import { frenosDeLaOficina } from "./frenos";
+import { estadoInterruptores } from "./interruptores-servidor";
 import { taparClaves, taparClavesProfundo } from "@/lib/seguridad/claves";
 
 export const AVISO_FALTA_MIGRACION_EMPRESA = "Falta aplicar la migración 0705 (la empresa de agentes) en la base. La aplican los dueños.";
@@ -241,7 +243,7 @@ export async function estadoEmpresa(ahora: Date = new Date()): Promise<EstadoEmp
     return await leerEstadoEmpresa(ahora);
   } catch (e) {
     console.error("[oficina/empresa] estado:", (e as Error)?.message ?? e);
-    return estadoEmpresaSinBase(ahora);
+    return { ...estadoEmpresaSinBase(ahora), sinLeer: true };
   }
 }
 
@@ -250,12 +252,16 @@ async function leerEstadoEmpresa(ahora: Date): Promise<EstadoEmpresa> {
   const avisos: string[] = [];
   // 20/12 (ola 1, velocidad): la configuración se lee en la misma tanda que el resto (antes, una espera previa
   // y recién después las cinco lecturas). Si falta la migración, se descarta lo leído y queda el edificio libre.
-  const [config, gasto, bots, tareas, registro, turno] = await Promise.all([
+  let gastoLeido = true;
+  let sinLeer = false;
+  const [config, gasto, bots, tareas, registro, turno, general, interruptores] = await Promise.all([
     leerConfigEmpresa().catch((e) => {
       console.error("[oficina/empresa] estado:", (e as Error).message);
+      sinLeer = true;
       return null;
     }),
     leerGastoEmpresa(ahora).catch(() => {
+      gastoLeido = false;
       avisos.push("No pude leer el gasto de la empresa ahora: las cifras de abajo pueden estar en cero.");
       return { gemini: { diaUsd: 0, mesUsd: 0 }, claude: { diaUsd: 0, mesUsd: 0 } };
     }),
@@ -263,8 +269,11 @@ async function leerEstadoEmpresa(ahora: Date): Promise<EstadoEmpresa> {
     db().from("oficina_empresa_tareas").select(COLUMNAS_TAREA).or(`estado.in.(en_cola,produciendo,revisando,trabada),updated_at.gte.${hace7}`).order("created_at", { ascending: false }).limit(150),
     db().from("oficina_empresa_registro").select("id, created_at, tipo, texto, proveedor, costo_usd, tarea_id").order("created_at", { ascending: false }).limit(40),
     db().from("oficina_empresa_turnos").select("id, origen, estado, motivo, inicio_at, fin_at, asignadas, entregadas").order("inicio_at", { ascending: false }).limit(1).maybeSingle(),
+    resumenPresupuestoClaude(ahora).catch(() => null),
+    estadoInterruptores(ahora),
   ]);
-  if (!config) return estadoEmpresaSinBase(ahora);
+  // 25/12: los interruptores se leen aparte. El latido no depende de esta configuración, así que se muestran igual.
+  if (!config) return { ...estadoEmpresaSinBase(ahora), sinLeer, interruptores };
   const filas = (tareas.data ?? []) as FilaTareaEmpresa[];
   const ids = filas.filter((t) => t.estado === "entregada" && t.bandeja_id).map((t) => t.bandeja_id!);
   let entregas: FilaEntrega[] = [];
@@ -292,7 +301,9 @@ async function leerEstadoEmpresa(ahora: Date): Promise<EstadoEmpresa> {
   // 19/12: el último turno y las entregas también avisan (antes una falla se veía como «sin turnos»). Esta
   // función no lanza (la usan la página y el tablero): la falla llega como aviso, nunca como dato vacío callado.
   if (tareas.error || registro.error || turno.error || sinEntregas) avisos.push("No pude leer toda la empresa ahora; probá recargar en un rato.");
-  return { ...estado, avisos: [...avisos, ...estado.avisos] };
+  // 25/12: todos los motivos juntos, no solo el primero que frenó el último turno.
+  const frenos = frenosDeLaOficina({ encendida: config.encendida, general, gastoLeido, gemini: estado.gasto.gemini, claude: estado.gasto.claude, pausaBots: estado.gasto.pausaBots });
+  return { ...estado, frenos, interruptores, avisos: [...avisos, ...estado.avisos] };
 }
 
 // --- Fuentes del Director -----------------------------------------------------------------------

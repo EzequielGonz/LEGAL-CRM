@@ -2,8 +2,8 @@
  * Estado de las líneas de un rubro para el Cerebro (12/12): lo comparten los sentidos del orquestador y
  * la mano que crea campañas. Solo conteos e ids internos: nunca el número de teléfono ni datos de personas.
  *
- * Si las tablas del arnés (0710) o la historia diaria (0711) todavía no están, no rompe: la línea queda sin
- * pausa y sin historia, y la falla se informa.
+ * Si la historia diaria (0711) todavía no está, no rompe: la línea queda sin historia. Si no se puede leer la
+ * pausa de la línea (0710), queda «pausa desconocida»: se sigue mirando, pero no sale nada por ella (25/12).
  *
  * 19/12 (dueño: «dale 100 mensajes de tope maximo a cada perfil»): el cupo es del perfil, no de la línea. Lo
  * que usó el perfil hoy se lee una vez por rubro con `consumoHoyDelPerfil` y lo comparten todas sus líneas.
@@ -161,11 +161,24 @@ export async function enviosDeLaEmpresa(rubro: Slug, ahora: Date): Promise<Map<s
   return salida;
 }
 
-/** Pausa por alarma (0710). */
-export async function pausaDeLinea(lineaId: string): Promise<string | null> {
-  const { data, error } = await db().from("empresa_arnes_linea").select("pausada_hasta").eq("linea", lineaId).maybeSingle();
-  if (error) return null;
-  return (data?.pausada_hasta as string | null) ?? null;
+export type PausaDeLinea = { conocida: true; hasta: string | null } | { conocida: false };
+
+/**
+ * Pausa por alarma (0710). 25/12: si no se puede leer, se dice que no se conoce (antes contaba como «sin pausa» y la
+ * acción seguía de largo). Quien manda mensajes tiene que frenar con `conocida: false`.
+ */
+export async function pausaDeLinea(lineaId: string): Promise<PausaDeLinea> {
+  try {
+    const { data, error } = await db().from("empresa_arnes_linea").select("pausada_hasta").eq("linea", lineaId).maybeSingle();
+    if (error) {
+      console.error("[cerebro/manos] no se pudo leer la pausa de la línea; no sale nada por ella:", error.code ?? error.message);
+      return { conocida: false };
+    }
+    return { conocida: true, hasta: (data?.pausada_hasta as string | null) ?? null };
+  } catch (e) {
+    console.error("[cerebro/manos] no se pudo leer la pausa de la línea; no sale nada por ella:", (e as Error)?.message ?? e);
+    return { conocida: false };
+  }
 }
 
 /** Inicio del día argentino (UTC-3) en ISO. */
@@ -229,6 +242,7 @@ export async function estadoDeLinea(
     }),
     pausaDeLinea(f.id),
   ]);
+  if (!pausada.conocida) fallas.push("pausa de las líneas");
   const sirven = plantillasQueSirven(plantillas);
   // 19/12: el motivo real cuando la línea no está conectada (lo que informa Meta, o por qué no se pudo consultar).
   const estadoMeta = informe?.ok ? null : informe ? informe.etiqueta : f.credential_key ? "no se pudo consultar a Meta" : "faltan las variables de la línea";
@@ -241,7 +255,8 @@ export async function estadoDeLinea(
       estadoMeta,
       tierMeta: null,
       enviadosHoyPerfil: Math.max(0, enviadosHoyPerfil),
-      pausadaHasta: pausada,
+      pausadaHasta: pausada.conocida ? pausada.hasta : null,
+      pausaDesconocida: !pausada.conocida,
       recientes: envios.get(f.id)?.recientes ?? vacio(),
       plantillasAprobadas: sirven.length,
     },
