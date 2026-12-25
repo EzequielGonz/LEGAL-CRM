@@ -450,6 +450,8 @@ export async function solicitarAtencion(input: {
           tag: `incidencia-reclamo:${opp.id}`,
           kind: "aviso",
           rubroId: opp.rubro_id,
+          // 25/12: si ningún teléfono recibe este negocio, suena en los demás: antes de separar los avisos llegaba a todos.
+          urgente: true,
           eventKey: `incidencia:${opp.id}:${t.motivo}`,
         });
       } catch (err) {

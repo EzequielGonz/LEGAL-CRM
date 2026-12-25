@@ -158,11 +158,12 @@ test("1 · la lista de dispositivos dice de qué negocio recibe cada uno", async
   assert.match(pedidos[0].url.searchParams.get("select") ?? "", /rubro_id/);
 });
 
-test("1 · una persona en crisis nunca queda sin aviso porque los teléfonos sean de otro negocio", async (t) => {
+test("1 · una persona en crisis o un reclamo serio nunca quedan sin aviso porque los teléfonos sean de otro negocio", async (t) => {
   silenciar(t);
   const { avisos } = telefonosFalsos(t, [{ id: "de-autos", rubro_id: RUBRO_IDS.agencia_0km }, { id: "de-marketing", rubro_id: RUBRO_IDS.marketing }], [oportunidad("opp-1")]);
   await reclamar("opp-1");
-  assert.equal(avisos.length, 0, "lo que no es urgente respeta la asignación");
+  assert.deepEqual(avisos.map((a) => a.dispositivo), ["de-autos", "de-marketing"]);
+  avisos.length = 0;
   await atenderCrisis({ contact: { id: "contacto-1" }, conversationId: "conv-1", opportunityId: null, rubroId: RUBRO_IDS.juridico });
   assert.deepEqual(avisos.map((a) => a.dispositivo), ["de-autos", "de-marketing"]);
 });

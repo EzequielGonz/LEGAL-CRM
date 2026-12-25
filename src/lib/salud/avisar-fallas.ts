@@ -59,7 +59,7 @@ export async function avisarFallasDelSistema(ahora: Date = new Date()): Promise<
       if (f.alcance === "sistema") yaDelSistema.add(clave);
       revisadas++;
       const t = textoDeAviso(slug, f);
-      const { results } = await sendToDevices({ ...t, tag: `falla-${f.clave}`, kind: "aviso", eventKey: clave, rubroId: f.alcance === "perfil" ? RUBRO_IDS[slug] : null });
+      const { results } = await sendToDevices({ ...t, tag: `falla-${f.clave}${f.alcance === "perfil" ? `:${slug}` : ""}`, kind: "aviso", eventKey: clave, rubroId: f.alcance === "perfil" ? RUBRO_IDS[slug] : null });
       if (results.some((r) => r.status === "enviado")) avisadas++;
     }
   }
