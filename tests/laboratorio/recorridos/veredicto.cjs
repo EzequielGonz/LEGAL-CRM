@@ -1,5 +1,18 @@
 /** Reglas del corredor de recorridos. Puras: qué es falla nueva, qué es falla conocida y con qué código sale. */
 
+/**
+ * Las fallas ya conocidas no se nombran en el repositorio (es público): vienen de un archivo de afuera,
+ * una lista de { recorrido, vista, paso, motivo }. Sin `vista` (o con «*») vale para las dos. Una entrada
+ * incompleta corta la corrida: nunca puede tapar más de un paso por recorrido.
+ */
+function marcarConocidas(casos, lista) {
+  if (!Array.isArray(lista) || lista.some((k) => !k?.recorrido || !k.paso || !k.motivo)) throw new Error("El archivo de fallas conocidas tiene que ser una lista con recorrido, paso y motivo.");
+  return casos.map((c) => {
+    const k = lista.find((x) => x.recorrido === c.recorrido && x.paso === c.paso && (!x.vista || x.vista === "*" || x.vista === c.vista));
+    return k ? { ...c, conocida: k.motivo } : c;
+  });
+}
+
 /** 0 = todo en verde · 1 = falla nueva (o no se comprobó nada) · 2 = solo fallas ya conocidas. */
 function resumir(casos, { esperados = [] } = {}) {
   const sinPasos = esperados
@@ -24,4 +37,17 @@ function cifraDe(texto) {
   return m ? Number(m[0].replace(/\./g, "")) : null;
 }
 
-module.exports = { resumir, destinosReales, cifraDe };
+/**
+ * Junta lo que hay en todas las páginas de una lista. `leer` devuelve lo de la página abierta;
+ * `avanzar` abre la siguiente y devuelve false si no hay más. Con `tope` corta una lista que no termina.
+ */
+async function juntarPaginas(leer, avanzar, tope = 50) {
+  const todo = [];
+  for (let n = 1; n <= tope; n++) {
+    todo.push(...(await leer()));
+    if (!(await avanzar())) return todo;
+  }
+  throw new Error(`La lista pasa de ${tope} páginas: no se pudo contar entera.`);
+}
+
+module.exports = { marcarConocidas, resumir, destinosReales, cifraDe, juntarPaginas };
