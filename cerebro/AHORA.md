@@ -16,7 +16,7 @@ actualizado: 2026-12-25
 | **Velocidad, recorridos y accesibilidad** (`session_01FuLgnhRodE9JFNJbcABNwN`) | `claude/velocidad-recorridos-2512` | En marcha |
 | **Pruebas y controles** (`session_01FuLgnkrqMB38gTCK3a7Hzp`) | `claude/pruebas-controles-2512` | En marcha; no toca `src/` |
 | **Planos de Oficina, Jarvis y aprendizaje** (`session_01FuLgnhnCTZMQUwGG3PVdQf`) | `claude/planos-oficina-jarvis-2512` | Planos 01, 02 y 08, cotejando los borradores de Codex |
-| **Diseño** (`session_01FuLgnhpGy8NoxKk3GYuDut`) | `claude/planos-bandeja-derivacion-inicio` | Planos 06 y 07. Los 03, 04 y 05 están corregidos e integrados |
+| **Diseño** (`session_01FuLgnhpGy8NoxKk3GYuDut`) | `claude/planos-bandeja-derivacion-inicio` | Plano 07. Los 03 a 06 están integrados; el 06 (identidades) espera el cruce con los demás |
 | **Codex** | PC del dueño, PUENTE | Volvió 12:30: orquesta y controla. No escribe en la rama ni en main, y avisa antes de publicar. No se lo lanza con créditos |
 
 - **Integrado y probado en la rama, sin publicar:** 2.803 unitarias, 109 de integración, tipos, estilo y compilación en verde; 36 vistas del laboratorio sin errores ni salidas a internet.

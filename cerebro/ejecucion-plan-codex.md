@@ -68,7 +68,7 @@ Plan: `cerebro/plan-codex-2026-12-23.md`. Contraste con el código: `cerebro/con
 |---|---|
 | 4 Bandeja de cinco grupos, plantilla y «quién sigue» | En construcción (sesión Bandeja nueva): lotes 4-0, 5-0, 4A y 4B. Plano corregido: `docs/ejecucion-plan-2512/planos/04-bandeja.md` |
 | 4 Derivación a mano con comprador e importe, cobro por cierre | Plano hecho y corregido (25/12): `docs/ejecucion-plan-2512/planos/05-derivacion-y-cierre.md`, con `REVISION.md`. Sin implementar |
-| 5 Cuatro identidades y dos modos | Plano en curso (diseño). Muestra de «Hoy»: https://claude.ai/artifact/NTq9YdTWqQKf2Rj3Dhiffw |
+| 5 Cuatro identidades y dos modos | Plano hecho (25/12): `docs/ejecucion-plan-2512/planos/06-identidades-y-modos.md`. Falta cruzarlo con 01, 02, 07 y 08. El aspecto de hoy queda como «Clásico» y sigue de fábrica hasta su «este sí» sobre la muestra. Muestra de «Hoy»: https://claude.ai/artifact/NTq9YdTWqQKf2Rj3Dhiffw |
 | 6 Oficina, Edificio, ciudad y Cerebro con datos reales | Planos en curso (sesión de planos y diseño) |
 | 7 Aprendizaje y motor de diseño | Plano en curso (solo las bases baratas) |
 | 8 Empresa autónoma, Evolution, celulares y compradores automáticos | Después (decisión del dueño) |
