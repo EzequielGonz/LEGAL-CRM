@@ -417,7 +417,7 @@ export async function saveInboundAttachments(ids: string[], d: AttachmentDeps = 
 export type OpenResult = { ok: true; url: string } | { ok: false; httpStatus: number; message: string };
 
 const NOT_SAVED_MESSAGE: Record<string, { httpStatus: number; message: string }> = {
-  vencido: { httpStatus: 410, message: "Este archivo ya no se puede descargar y no llegó a guardarse. Pedile a la persona que lo mande de nuevo." },
+  vencido: { httpStatus: 410, message: "Este archivo ya no se puede descargar (hay 7 días para hacerlo) y no llegó a guardarse. Pedile a la persona que lo mande de nuevo." },
   demasiado_grande: { httpStatus: 413, message: "El archivo supera el tope de 50 MB y no se guardó." },
   ocupado: { httpStatus: 409, message: "Se está guardando en este momento. Probá de nuevo en unos segundos." },
   no_existe: { httpStatus: 404, message: "No existe ese adjunto." },
