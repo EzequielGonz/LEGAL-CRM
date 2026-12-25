@@ -25,6 +25,7 @@ const vacio = (extra: Partial<EntradaUniverso> = {}): EntradaUniverso => ({
   acciones: null,
   bitacora: null,
   inicioDia: INICIO,
+  ahora: new Date("2026-12-12T15:00:00.000Z"),
   ...extra,
 });
 
@@ -132,6 +133,20 @@ test("interruptor por rubro y acciones del arnés", () => {
   assert.equal(vita.frenadas, 1);
   assert.equal(u.planetas.find((p) => p.id === "marketing")!.estadoTexto, "Autonomía apagada");
   assert.equal(u.cuerpos.find((c) => c.id === "campanas")!.cifra, 1);
+});
+
+test("con los permisos separados, el mapa dice cuáles están prendidos y no cuenta los vencidos (25/12)", () => {
+  const fila = { rubro: "juridico", encendida: false, motivo: null, supervision: true, propuestas: true, salidas: false, publicacion: false };
+  const vita = (extra: object) => armarUniverso(vacio({ arnesRubro: [{ ...fila, ...extra }] })).planetas.find((p) => p.id === "juridico")!;
+  assert.deepEqual([vita({}).encendida, vita({}).estadoTexto], [true, "Autonomía parcial: propuestas"]);
+  assert.equal(vita({ salidas: true, publicacion: true }).estadoTexto, "Autonomía encendida");
+  // Un permiso con fecha vencida, o con una fecha que no se entiende, ya no actúa.
+  assert.equal(vita({ salidas: true, salidas_vence_at: "2026-12-12T14:59:00Z" }).estadoTexto, "Autonomía parcial: propuestas");
+  assert.equal(vita({ salidas: true, salidas_vence_at: "nunca" }).estadoTexto, "Autonomía parcial: propuestas");
+  assert.match(vita({ salidas: true, salidas_vence_at: "2026-12-12T15:01:00Z" }).estadoTexto, /^Autonomía parcial: .+ y .+$/);
+  // Sin supervisión no actúa ninguno, y una fila que no se pudo leer entera es «sin dato», no «apagada».
+  assert.deepEqual([vita({ supervision: false }).encendida, vita({ supervision: false }).estadoTexto], [false, "Autonomía apagada"]);
+  assert.deepEqual([vita({ encendida: undefined }).encendida, vita({ encendida: undefined }).estadoTexto], [null, "Sin dato"]);
 });
 
 test("viajes: rechazadas y fallidas van con el color de frenada", () => {

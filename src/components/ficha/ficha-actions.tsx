@@ -125,7 +125,9 @@ export function FichaActions({
           : accion === "atencion" && payload.estado === "ia"
             ? data.respondio
               ? "Listo: el bot volvió a atender y ya le contestó el mensaje que estaba esperando."
-              : "Listo: el bot volvió a atender este chat. Va a responder cuando la persona escriba."
+              : data.sin_contestar
+                ? "El bot volvió a atender este chat, pero el último mensaje quedó sin contestar. Miralo: si hace falta, contestale vos."
+                : "Listo: el bot volvió a atender este chat. Va a responder cuando la persona escriba."
             : accion === "atencion"
               ? "Listo: el chat es tuyo. El bot no va a responder hasta que se lo devuelvas."
               : "Guardado.";

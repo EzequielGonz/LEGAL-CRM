@@ -16,7 +16,7 @@ export function indiceDelProyecto(): IndiceMapa | null {
   try {
     const datos = JSON.parse(readFileSync(join(process.cwd(), "cerebro", "mapa-indice", "indice.json"), "utf8")) as Partial<IndiceMapa> | null;
     if (!Array.isArray(datos?.entradas)) return null;
-    indice = { generado: typeof datos.generado === "string" ? datos.generado : "", entradas: datos.entradas };
+    indice = { generado: typeof datos.generado === "string" ? datos.generado : "", huella: datos.huella ?? null, commit: datos.commit ?? null, entradas: datos.entradas };
     return indice;
   } catch {
     return null;

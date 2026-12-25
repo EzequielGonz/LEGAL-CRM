@@ -124,11 +124,10 @@ export function validarAnotacion(a: unknown): { ok: true; fila: FilaBitacora } |
 
 /**
  * Lo que una pieza con `perfil` puede ver de la bitácora: lo de su rubro y lo general (sin rubro).
- * Sin perfil («los cuatro»): todo. Pura.
+ * Sin perfil: solo lo general. Los negocios no se mezclan. Pura.
  */
 export function filtrarBitacoraPorRubro<T extends Pick<EntradaBitacora, "rubro_id">>(entradas: readonly T[], perfil: SlugPerfil | null): T[] {
-  if (!perfil) return [...entradas];
-  const id = RUBRO_IDS[perfil];
+  const id = perfil ? RUBRO_IDS[perfil] : null;
   return entradas.filter((e) => e.rubro_id === null || e.rubro_id === id);
 }
 

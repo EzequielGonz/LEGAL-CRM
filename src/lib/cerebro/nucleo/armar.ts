@@ -22,10 +22,10 @@
  * nombres fijos, y el tapado las confundía con teléfonos.
  */
 import { taparDatosPersonales } from "@/lib/bandeja-claude";
-import { pareceSecreto } from "@/lib/cerebro/conocimiento";
+import { pareceSecreto, pieDeConocimiento } from "@/lib/cerebro/conocimiento";
 import { ETIQUETA_RUBRO } from "@/lib/cerebro/contenido";
 import { CIFRAS_SEMANA, type CifrasPerfilSemana, type ClaveSemana } from "@/lib/asistente/semana-reglas";
-import { filtrarAprendidoPorRubro, perfilDeRubro, rubrosNombrados } from "@/lib/jarvis/alcance";
+import { filtrarAprendidoPorRubro, rubrosNombrados } from "@/lib/jarvis/alcance";
 import { RUBRO_IDS } from "@/lib/rubros";
 import type { SlugPerfil } from "@/lib/marca";
 import { cortar, ETIQUETA_PIEZA, filtrarBitacoraPorRubro, lineaDeBitacora, type EntradaBitacora, type Pieza } from "./bitacora";
@@ -90,12 +90,20 @@ export interface AprendidoNucleo {
   titulo: string;
   contenido: string;
   archivada_at?: string | null;
+  fuente?: string | null;
+  creado_por?: string;
+  created_at?: string;
+  responsable?: string | null;
+  vigente_hasta?: string | null;
+  reemplaza_id?: string | null;
 }
 
 /** Lo que se sabe del mapa (del índice que regenera graphify). */
 export interface MapaNucleo {
   entradas: number | null;
   generado: string | null;
+  /** Qué versión del código tiene y si quedó vieja. */
+  version?: string;
 }
 
 /** Todo lo que el servidor leyó. Cualquier fuente puede faltar (null o vacía): el bloque no entra. */
@@ -208,13 +216,13 @@ export function compactar(md: string, tope: number): { texto: string; recortado:
   return { texto: salida.join("\n"), recortado: true };
 }
 
-/** Renglones de lo aprendido, del más nuevo al más viejo. Pura. */
+/** Renglones de lo aprendido, del más nuevo al más viejo. Sin perfil, solo lo común: los negocios no se mezclan. Pura. */
 export function lineasAprendido(items: readonly AprendidoNucleo[], perfil: SlugPerfil | null): string[] {
-  const vistos = filtrarAprendidoPorRubro(items, perfil ? RUBRO_IDS[perfil] : null);
+  const vistos = filtrarAprendidoPorRubro(items, perfil ? RUBRO_IDS[perfil] : null).filter((c) => perfil !== null || c.rubro_id === null);
   return vistos.map((c) => {
-    const slug = perfil ? null : perfilDeRubro(c.rubro_id);
-    const rubro = slug ? ` (${ETIQUETA_RUBRO[slug]})` : "";
-    return `- [${c.tipo}] ${c.titulo}${rubro}: ${c.contenido.replace(/\s+/g, " ").trim()}`;
+    // La fuente va antes del texto: si el renglón se acorta, se pierde el final y no de dónde salió.
+    const pie = c.created_at ? ` (${cortar(pieDeConocimiento({ ...c, fuente: c.fuente ?? null }), 160)})` : "";
+    return `- [${c.tipo}] ${c.titulo}${pie}: ${c.contenido.replace(/\s+/g, " ").trim()}`;
   });
 }
 
@@ -306,6 +314,7 @@ export function textoMapa(m: MapaNucleo): string {
   const cuando = m.generado ? `, regenerado el ${m.generado}` : "";
   return [
     `- Índice: cerebro/mapa-indice/indice.json (${cuanto}${cuando}): pantallas, rutas, funciones y tablas con su archivo.`,
+    ...(m.version ? [`- ${m.version}`] : []),
     "- Informe de graphify: cerebro/mapa-codigo/GRAPH_REPORT.md; mapa de los documentos: cerebro/mapa-cerebro/graph.json.",
     "- Para buscar: la herramienta «mapa_del_codigo» (chat y agente) o `graphify explain|path \"X\" --graph <mapa>/graph.json`.",
   ].join("\n");
