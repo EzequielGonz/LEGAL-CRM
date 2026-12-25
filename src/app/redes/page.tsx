@@ -7,6 +7,7 @@ import { ConexionRedes } from "@/components/redes/conexion-redes";
 import { CalendarioPublicaciones, type PiezaCalendario } from "@/components/redes/calendario-publicaciones";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { leerConexion } from "@/lib/redes/conexion";
+import { canceladasQueSiguenAlla } from "@/lib/redes/publicaciones";
 import { perfilDePagina } from "@/lib/redes/perfil-pagina";
 import { cantidad } from "@/lib/textos/pantalla";
 
@@ -23,8 +24,9 @@ export default async function PublicacionesPage(props: { searchParams: Promise<{
   if (!sesion.ok) return sesion.fallback;
   const { slug, rubroId } = await perfilDePagina(searchParams.perfil);
   const desde = new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString();
-  const [conexion, { data: proximas }, { data: recientes }] = await Promise.all([
+  const [conexion, siguenAlla, { data: proximas }, { data: recientes }] = await Promise.all([
     leerConexion(rubroId),
+    canceladasQueSiguenAlla(rubroId),
     createAdminClient()
       .from("content_pieces")
       .select("id, canal, formato, titulo, texto, estado, motivo, programada_para, publicada_at, proveedor_id, url_publicada, media")
@@ -63,7 +65,7 @@ export default async function PublicacionesPage(props: { searchParams: Promise<{
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="min-w-0 space-y-8">
-            <CalendarioPublicaciones piezas={lista} />
+            <CalendarioPublicaciones piezas={[...siguenAlla.map(aVista), ...lista]} />
             {(recientes ?? []).length > 0 && (
               <section>
                 <h2 className="mb-3 text-base font-semibold text-slate-950">Publicadas en los últimos días</h2>

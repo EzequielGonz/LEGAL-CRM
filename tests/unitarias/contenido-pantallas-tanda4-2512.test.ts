@@ -1,0 +1,94 @@
+/**
+ * 25/12 · Contenido y Publicaciones: la pantalla dice lo que de verdad pasó con cada publicación. Componentes reales
+ * sobre un DOM mínimo, con el panel simulado. No sale a la red. Datos inventados.
+ */
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import Module from "node:module";
+import * as React from "react";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { disparar, instalarDom } from "./soporte/dom-minimo";
+
+const documento = instalarDom();
+(globalThis as { React?: unknown }).React = React;
+(Module as unknown as { _extensions: Record<string, unknown> })._extensions[".css"] = () => {};
+const { createRoot } = require("react-dom/client") as typeof import("react-dom/client");
+const cargar = (ruta: string) => require(`../../src/components/${ruta}`) as Record<string, React.ComponentType<any>>;
+
+type Respuesta = "corte" | { estado?: number; cuerpo?: Record<string, unknown> };
+type Pedido = { url: string; metodo: string; cuerpo: any };
+
+async function abrir(t: TestContext, nodo: React.ReactElement, responder: (p: Pedido) => Respuesta) {
+  const pedidos: Pedido[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+    const p: Pedido = { url, metodo: init?.method ?? "GET", cuerpo: typeof init?.body === "string" ? JSON.parse(init.body) : init?.body ?? null };
+    if (p.metodo !== "GET") pedidos.push(p);
+    const r = responder(p);
+    if (r === "corte") throw new TypeError("Failed to fetch");
+    return Response.json(r.cuerpo ?? { ok: true }, { status: r.estado ?? 200 });
+  });
+  const caja = documento.body.appendChild(documento.createElement("div"));
+  const raiz = createRoot(caja);
+  const router = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} } as never;
+  await React.act(async () => raiz.render(React.createElement(AppRouterContext.Provider, { value: router }, nodo)));
+  t.after(async () => {
+    await React.act(async () => raiz.unmount());
+    caja.parentNode?.removeChild(caja);
+  });
+  const boton = (nombre: string) => documento.body.querySelectorAll("button").find((b: { textContent: string }) => b.textContent.trim() === nombre);
+  return {
+    pedidos,
+    texto: () => caja.textContent as string,
+    alerta: () => (caja.querySelectorAll('[role="alert"]').map((x: any) => x.textContent).join(" ") ?? "") as string,
+    campo: (s: string) => caja.querySelector(s) as any,
+    boton,
+    clic: (nombre: string) => React.act(async () => void disparar(boton(nombre), "click")),
+    escribir: (el: any, texto: string) => React.act(async () => { el.value = texto; disparar(el, "input"); disparar(el, "change"); }),
+    enviar: () => React.act(async () => void disparar(caja.querySelector("form"), "submit")),
+  };
+}
+
+const PIEZA = {
+  id: "pieza-1", canal: "facebook", formato: "post", titulo: "Pieza de prueba", texto: "Texto de prueba", estado: "programada", motivo: null,
+  programada_para: "2099-01-02T15:00:00Z", publicada_at: null, proveedor_id: "mc-1", url_publicada: null, imagen: null,
+};
+const calendario = (piezas: unknown[]) => React.createElement(cargar("redes/calendario-publicaciones").CalendarioPublicaciones, { piezas });
+
+// ---------------------------------------------------------------- contenido-2 · cancelar
+
+async function cancelar(t: TestContext, r: Respuesta) {
+  const h = await abrir(t, calendario([PIEZA]), () => r);
+  await h.clic("Cancelar");
+  await h.clic("Cancelar la publicación");
+  assert.equal(h.pedidos.length, 1);
+  return h;
+}
+
+test("cancelar: si Metricool no la borró, la tarjeta sigue y avisa que va a salir", async (t) => {
+  const h = await cancelar(t, { cuerpo: { ok: true, metricool: false } });
+  assert.match(h.texto(), /Pieza de prueba/);
+  assert.match(h.alerta(), /No se borró en Metricool.*Borrala allá/);
+  assert.equal(h.boton("Cancelar"), undefined, "ya no se puede cancelar dos veces");
+});
+
+test("cancelar: el rechazo se dice y la tarjeta queda como estaba", async (t) => {
+  const h = await cancelar(t, { estado: 409, cuerpo: { error: "Revisala en Metricool." } });
+  assert.match(h.alerta(), /Revisala en Metricool/);
+  assert.match(h.texto(), /En Metricool/);
+});
+
+test("cancelar: si se corta, no se da por cancelada ni queda trabada", async (t) => {
+  const h = await cancelar(t, "corte");
+  assert.match(h.alerta(), /no se sabe si se canceló/);
+  assert.ok(h.boton("Cancelar"));
+});
+
+test("cancelar: borrada en los dos lados, la tarjeta se va (control)", async (t) => {
+  const h = await cancelar(t, { cuerpo: { ok: true, metricool: true } });
+  assert.doesNotMatch(h.texto(), /Pieza de prueba/);
+});
+
+test("cancelada que sigue en Metricool: al recargar también se ve el aviso", async (t) => {
+  const h = await abrir(t, calendario([{ ...PIEZA, estado: "cancelada" }]), () => ({}));
+  assert.match(h.alerta(), /va a salir igual/);
+});

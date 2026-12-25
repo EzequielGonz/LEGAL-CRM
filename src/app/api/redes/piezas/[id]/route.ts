@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { politica } from "@/lib/contenido/cola";
 import { borrarEnMetricool } from "@/lib/redes/metricool";
+import { MOTIVO_SIGUE_EN_METRICOOL } from "@/lib/redes/publicaciones";
 import { respuestaErrorInterno, TEXTO_ERROR_GENERICO } from "@/lib/error-publico";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
@@ -35,7 +36,7 @@ export async function DELETE(request: Request, props: { params: Promise<{ id: st
     const pol = await politica(p.rubro_id, p.canal);
     enMetricool = pol.destino_ref ? await borrarEnMetricool(pol.destino_ref, p.proveedor_id) : false;
   }
-  const motivo = enMetricool === false ? "Cancelada en el panel. No se pudo borrar en Metricool: borrala también allá." : "Cancelada desde el panel";
+  const motivo = enMetricool === false ? MOTIVO_SIGUE_EN_METRICOOL : "Cancelada desde el panel";
   const cancelada = await s.from("content_pieces").update({ estado: "cancelada", motivo, updated_at: new Date().toISOString() }).eq("id", p.id);
   // 19/12: si no se guardó, no se responde ok (la pieza seguiría programada en el panel).
   if (cancelada.error) {
