@@ -8,6 +8,7 @@ import { POST as generarRepesca } from "@/app/api/seguimiento/repesca/route";
 
 const MARKETING = "44444444-4444-4444-4444-444444444444";
 const AUTOS = "22222222-2222-2222-2222-222222222222";
+const JURIDICO = "11111111-1111-1111-1111-111111111111";
 const MARCA = "2026-12-01T12:00:00Z";
 
 async function ok<T>(p: PromiseLike<{ data: T; error: any }>): Promise<T> {
@@ -16,15 +17,15 @@ async function ok<T>(p: PromiseLike<{ data: T; error: any }>): Promise<T> {
   return result.data;
 }
 
-async function caso(state: string, exhaustedAt: string | null, rubroId = MARKETING) {
-  const contacto = await crearContacto({ area: rubroId === MARKETING ? "marketing" : "agencia_0km", rubroId });
+async function caso(state: string, exhaustedAt: string | null, rubroId = MARKETING, area = rubroId === MARKETING ? "marketing" : "agencia_0km") {
+  const contacto = await crearContacto({ area, rubroId });
   const opp = await ok(db().from("opportunities").update({ followup_state: state, followup_exhausted_at: exhaustedAt }).eq("contact_id", contacto.id).eq("rubro_id", rubroId).select("id").single());
   assert.ok(opp);
   return { id: opp.id as string, contactId: contacto.id };
 }
 
-function generar() {
-  return generarRepesca(pedido("http://local/api", { method: "POST", body: JSON.stringify({ rubro_id: MARKETING }) }));
+function generar(rubroId = MARKETING) {
+  return generarRepesca(pedido("http://local/api", { method: "POST", body: JSON.stringify({ rubro_id: rubroId }) }));
 }
 
 async function filas(contactId: string) {
@@ -146,7 +147,7 @@ test("Repesca: compatibilidad histórica, marca obligatoria, aislamiento y doble
       ];
       for (const [cuando, coincide] of fallas) {
         const c = await caso("caido", MARCA);
-        const r = await conFalla(coincide, generar);
+        const r = await conFalla(coincide, () => generar());
         assert.equal(r.status, 500, cuando);
         assert.match((await r.json()).error, /No quedó nadie tomado/, cuando);
         assert.equal(await reserva(c.id), null, `${cuando}: quedó tomada por una base que no se armó`);
@@ -167,7 +168,7 @@ test("Repesca: compatibilidad histórica, marca obligatoria, aislamiento y doble
       const r = await conFalla(
         (url, metodo, cuerpo) =>
           (url.pathname.endsWith("/imported_base_rows") && metodo === "POST") || (url.pathname.endsWith("/opportunities") && metodo === "PATCH" && cuerpo?.repesca_base_id === null),
-        generar
+        () => generar()
       );
       assert.equal(r.status, 500);
       assert.ok(await reserva(c.id), "control: quedó tomada por la base sin terminar");
@@ -186,8 +187,11 @@ test("Repesca: compatibilidad histórica, marca obligatoria, aislamiento y doble
         return id;
       };
       const reciente = await enArmado("1 minute");
-      assert.equal((await followupOverview(MARKETING)).agotadas.find((a) => a.id === c.id)?.repesca_base_id, reciente);
-      assert.equal((await generar()).status, 409, "otro pedido la está armando");
+      const enCurso = (await followupOverview(MARKETING)).agotadas.find((a) => a.id === c.id);
+      assert.deepEqual([enCurso?.repesca_base_id, enCurso?.armando], [reciente, true]);
+      const espera = await generar();
+      assert.equal(espera.status, 409);
+      assert.match((await espera.json()).error, /está armando/);
       assert.equal(await reserva(c.id), reciente);
 
       const vieja = await enArmado("20 minutes");
@@ -197,6 +201,19 @@ test("Repesca: compatibilidad histórica, marca obligatoria, aislamiento y doble
       assert.ok(nueva && nueva !== vieja);
       assert.equal(await basesActivasDe(c.contactId), 1);
       assert.equal(sql(`select import_summary->>'error' from public.imported_bases where id = '${vieja}'`), "El pedido que la armaba se cortó.");
+    });
+
+    await t.test("Jurídico tiene dos áreas: si falla la segunda, dice que la primera quedó lista y después completa solo lo que falta", async () => {
+      const civil = await caso("caido", MARCA, JURIDICO, "civil");
+      const penal = await caso("caido", MARCA, JURIDICO, "penal");
+      let filasGuardadas = 0;
+      const r = await conFalla((url, metodo) => url.pathname.endsWith("/imported_base_rows") && metodo === "POST" && ++filasGuardadas === 2, () => generar(JURIDICO));
+      assert.equal(r.status, 500);
+      assert.match((await r.json()).error, /^La base de (Civil|Penal) quedó lista\. En (Civil|Penal), no se pudo armar la base\. No quedó nadie tomado/);
+      assert.equal((await basesActivasDe(civil.contactId)) + (await basesActivasDe(penal.contactId)), 1);
+      const { bases } = await (await generar(JURIDICO)).json();
+      assert.equal(bases.length, 1, "la que ya estaba lista no se repite");
+      assert.deepEqual([await basesActivasDe(civil.contactId), await basesActivasDe(penal.contactId)], [1, 1]);
     });
 
     await t.test("dos pedidos a la vez con más personas que una tanda: todas en una sola base y con las cuentas bien", async () => {

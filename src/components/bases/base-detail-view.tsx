@@ -79,6 +79,32 @@ export async function BaseDetailView({
     .maybeSingle();
   if (!base) notFound();
 
+  // 25/12: una base de seguimiento sin terminar no se recupera ni sirve para una campaña: solo se dice qué pasó.
+  if (repescaIncompleta(base.import_summary)) {
+    const { error } = base.import_summary as { error?: string };
+    return (
+      <div>
+        <Link prefetch={false} href={basesPath} className="mb-4 inline-block text-sm text-slate-500 hover:underline">
+          {backLabel}
+        </Link>
+        <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-semibold text-slate-900">{base.name}</h1>
+            <p className="text-sm text-slate-500">
+              {base.source_label} · {fechaHoraAR(base.created_at)}
+            </p>
+          </div>
+          <AreaBadge area={base.area} />
+        </div>
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          {error
+            ? `Esta base no se terminó de armar y no se usa. ${error} Sus contactos quedaron libres: generá una nueva desde Seguimiento.`
+            : "Esta base se está armando. Se activa sola cuando termina."}
+        </p>
+      </div>
+    );
+  }
+
   const filter = FILTERS.find((f) => f.key === searchParams.filtro) ?? FILTERS[0];
   const page = pageFromParam(searchParams.pagina);
 
@@ -199,19 +225,9 @@ export async function BaseDetailView({
 
       {incompleta && (
         <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          {repescaIncompleta(rawSummary) ? (
-            <>
-              {rawSummary.error
-                ? `Esta base no se terminó de armar y no se usa. ${rawSummary.error} Generá una nueva desde Seguimiento.`
-                : "Esta base se está armando. Se activa sola cuando termina."}
-            </>
-          ) : (
-            <>
-              Importación incompleta: se guardaron {savedRows ?? 0} de {base.total_rows} filas
-              {rawSummary?.error ? ` (motivo: ${rawSummary.error})` : ""}. Lo guardado se ve abajo y no se borra; para completar,
-              volvé a cargar el archivo (se registra como una base nueva).
-            </>
-          )}
+          Importación incompleta: se guardaron {savedRows ?? 0} de {base.total_rows} filas
+          {rawSummary?.error ? ` (motivo: ${rawSummary.error})` : ""}. Lo guardado se ve abajo y no se borra; para completar,
+          volvé a cargar el archivo (se registra como una base nueva).
         </p>
       )}
 

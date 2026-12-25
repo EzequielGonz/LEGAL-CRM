@@ -3,7 +3,7 @@ import { normalizeTargetHours, FOLLOWUP_RANGE } from "@/lib/contacto/reglas";
 import { logOpportunityEvent } from "@/lib/opportunities";
 import { FallaDeBase, anotar, exigir } from "@/lib/base/resultado";
 import { enTandas, leerTodasLasPaginas } from "@/lib/cifras/paginar";
-import { ORIGEN_REPESCA, repescaCortada } from "@/lib/seguimiento/repesca-base";
+import { ORIGEN_REPESCA, repescaCortada, repescaIncompleta } from "@/lib/seguimiento/repesca-base";
 import type { Area } from "@/lib/supabase/database.types";
 
 /**
@@ -101,7 +101,9 @@ export async function followupOverview(rubroId: string) {
     enviadas: (enviadas.data ?? []) as unknown as FollowupTaskRow[],
     detenidas: (detenidas.data ?? []) as any[],
     // Quien quedó en una base que no se terminó de armar sigue sin base: el próximo pedido lo toma.
-    agotadas: ((agotadas.data ?? []) as any[]).map(({ base, ...a }) => (repescaCortada(base, ahora) ? { ...a, repesca_base_id: null } : a)),
+    agotadas: ((agotadas.data ?? []) as any[]).map(({ base, ...a }) =>
+      repescaCortada(base, ahora) ? { ...a, repesca_base_id: null, armando: false } : { ...a, armando: repescaIncompleta(base?.import_summary) }
+    ),
     error:
       rubro.error?.message ??
       programadas.error?.message ??
@@ -257,6 +259,7 @@ export async function reviewFollowupTask(taskId: string, action: ReviewAction, o
 // ---------------------------------------------------------------------------
 
 const FILAS_POR_TANDA = 500;
+const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 /** Quienes llegaron al tercer contacto sin avanzar y todavía no están en una base. */
 function sinBase<Q extends { in: any; not: any; is: any }>(q: Q): Q {
@@ -399,20 +402,41 @@ export async function generateRepescaBase(rubroId: string, ahora = new Date()) {
       .limit(1, { referencedTable: "opportunities" }),
     "buscar bases a medio armar"
   );
+  let otroPedido = false;
   for (const base of (aMedias ?? []) as any[]) {
     if (repescaCortada(base, ahora)) await soltarRepesca(base, "El pedido que la armaba se cortó.");
+    else otroPedido = true;
   }
 
-  const filas = exigir(await sinBase(supabase.from("opportunities").select("area").eq("rubro_id", rubroId)).limit(1000), "buscar a quienes agotaron el seguimiento");
-  const areas = [...new Set((filas ?? []).map((f) => f.area as Area))];
-  if (!areas.length) throw new FollowupError("No hay contactos nuevos que hayan llegado al tercer contacto sin avanzar.", 409);
+  const { filas } = await leerTodasLasPaginas<{ area: Area }>(
+    (desde, hasta) => sinBase(supabase.from("opportunities").select("area").eq("rubro_id", rubroId)).order("id").range(desde, hasta),
+    { tope: 50_000 }
+  );
+  const areas = [...new Set(filas.map((f) => f.area))];
+  if (!areas.length) {
+    throw new FollowupError(
+      otroPedido
+        ? "Otro pedido está armando la base con estos contactos. Actualizá la pantalla en unos minutos."
+        : "No hay contactos nuevos que hayan llegado al tercer contacto sin avanzar.",
+      409
+    );
+  }
 
   const created: { baseId: string; area: string; filas: number }[] = [];
+  let enCurso = areas[0];
   try {
     for (const area of areas) {
+      enCurso = area;
       const base = await armarRepesca(rubro, area);
       if (base) created.push(base);
     }
+  } catch (err) {
+    if (!created.length) throw err;
+    // Jurídico tiene dos áreas: si falla la segunda, se dice que la primera sí quedó.
+    console.error("[seguimiento] Se armó solo una parte de las bases:", (err as Error)?.message ?? err);
+    const que = err instanceof FollowupError ? err.message : "No se pudo armar la base. Probá de nuevo.";
+    const listas = created.map((c) => mayuscula(c.area)).join(" y ");
+    throw new FollowupError(`La base de ${listas} quedó lista. En ${mayuscula(enCurso)}, ${que[0].toLowerCase()}${que.slice(1)}`, 500);
   } finally {
     // Aunque falle un área, lo que sí se generó queda anotado.
     if (created.length) {
