@@ -12,7 +12,7 @@ import { BaseQualityPanel } from "@/components/bases/base-quality-panel";
 import { ImportSummaryCard } from "@/components/bases/import-flow";
 import { Pager, pageFromParam } from "@/components/ui/pager";
 import { getBaseQuality } from "@/lib/bases/quality";
-import { repescaIncompleta } from "@/lib/seguimiento/repesca-base";
+import { repescaIncompleta, textoRepescaIncompleta } from "@/lib/seguimiento/repesca-base";
 import { MATCH_KIND_LABEL, type MatchKind } from "@/lib/bases/import";
 import { DETENTION_LABEL, type DetentionMotive } from "@/lib/detention";
 import { AREA_TO_RUBRO_ID, slugDeRubro } from "@/lib/rubros";
@@ -81,7 +81,6 @@ export async function BaseDetailView({
 
   // 25/12: una base de seguimiento sin terminar no se recupera ni sirve para una campaña: solo se dice qué pasó.
   if (repescaIncompleta(base.import_summary)) {
-    const { error } = base.import_summary as { error?: string };
     return (
       <div>
         <Link prefetch={false} href={basesPath} className="mb-4 inline-block text-sm text-slate-500 hover:underline">
@@ -96,11 +95,7 @@ export async function BaseDetailView({
           </div>
           <AreaBadge area={base.area} />
         </div>
-        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          {error
-            ? `Esta base no se terminó de armar y no se usa. ${error} Sus contactos quedaron libres: generá una nueva desde Seguimiento.`
-            : "Esta base se está armando. Se activa sola cuando termina."}
-        </p>
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{textoRepescaIncompleta(base, new Date())}</p>
       </div>
     );
   }

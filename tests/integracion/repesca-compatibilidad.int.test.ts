@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { RedSimulada, SUPABASE_URL, crearContacto, db, esperarApi, pedido, prepararSesionDePrueba, sql } from "./soporte/entorno";
 import { followupOverview } from "@/lib/seguimiento/panel";
+import { MOTIVO_REPESCA } from "@/lib/seguimiento/repesca-base";
 import { POST as archivoDeBase } from "@/app/api/bases/[id]/archivo/route";
 import { POST as generarRepesca } from "@/app/api/seguimiento/repesca/route";
 
@@ -200,7 +201,13 @@ test("Repesca: compatibilidad histórica, marca obligatoria, aislamiento y doble
       const nueva = await reserva(c.id);
       assert.ok(nueva && nueva !== vieja);
       assert.equal(await basesActivasDe(c.contactId), 1);
-      assert.equal(sql(`select import_summary->>'error' from public.imported_bases where id = '${vieja}'`), "El pedido que la armaba se cortó.");
+      assert.equal(sql(`select import_summary->>'error' from public.imported_bases where id = '${vieja}'`), MOTIVO_REPESCA.cortado);
+
+      // Se cortó antes de tomar a nadie: también se cierra, para que no diga «se está armando» para siempre.
+      const sinNadie = sql(`insert into public.imported_bases (area, name, source_label, created_at, archived_at, import_summary)
+        values ('marketing', 'Prueba sin nadie', 'prueba', now() - interval '20 minutes', now(), '{"origen":"repesca_manual","perfil":"${MARKETING}","incompleta":true}') returning id`).split("\n")[0];
+      assert.equal((await generar()).status, 409);
+      assert.equal(sql(`select import_summary->>'error' from public.imported_bases where id = '${sinNadie}'`), MOTIVO_REPESCA.cortado);
     });
 
     await t.test("Jurídico tiene dos áreas: si falla la segunda, dice que la primera quedó lista y después completa solo lo que falta", async () => {
