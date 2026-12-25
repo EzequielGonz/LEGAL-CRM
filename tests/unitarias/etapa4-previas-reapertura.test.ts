@@ -199,8 +199,11 @@ test("pedido: en el chat queda la marca de plantilla y el texto que recibió la 
 test("pantallas: el botón está en el chat y en la ficha, y la ficha muestra el Excel · reapertura", () => {
   const dialogo = readFileSync("src/components/chat/reabrir-con-plantilla.tsx", "utf8");
   assert.match(dialogo, /showModal\(\)/);
-  assert.match(dialogo, /confirmar: true/);
-  assert.match(dialogo, /La ventana de 24 h está cerrada/);
+  // 25/12 (4C): lo de adentro es lo mismo que se ve abierto en el chat. El motivo lo dice el servidor (`decidirComposicion`).
+  assert.match(dialogo, /<SaludoEnElChat/);
+  const saludo = readFileSync("src/components/chat/saludo-en-el-chat.tsx", "utf8");
+  assert.match(saludo, /confirmar: true/);
+  assert.match(saludo, /\{ctx\.motivo\} Si contesta, escribís libre\./);
   // Toda ruta privada pide sesión.
   const ruta = readFileSync("src/app/api/conversations/[id]/plantilla/route.ts", "utf8");
   assert.equal((ruta.match(/requireSession\(request\)/g) ?? []).length, 2);
@@ -229,20 +232,21 @@ test("servidor: lo que frena el envío va antes de tomar el chat y la reserva an
 });
 
 test("diálogo: avisa si se corta la conexión y el aviso de ventana cerrada solo con plantilla · reapertura", () => {
-  const dialogo = readFileSync("src/components/chat/reabrir-con-plantilla.tsx", "utf8");
+  const dialogo = readFileSync("src/components/chat/saludo-en-el-chat.tsx", "utf8");
   // Las dos llamadas tienen catch; al enviar, el texto pide mirar el chat y se trae el estado real.
   assert.equal((dialogo.match(/\} catch \{/g) ?? []).length, 2);
   assert.match(dialogo, /Antes de reintentar, mirá en el chat si la plantilla ya salió\./);
-  assert.match(dialogo, /onEnviado\("", \{ incierto: true \}\)/);
-  // El aviso amarillo depende del modo, y la vista previa ya no se anuncia en cada tecla.
-  assert.match(dialogo, /cargando \|\| ctx\?\.modo === "plantilla" \?/);
+  assert.match(dialogo, /alEnviar\?\.\(\{ quienSigue: "persona", incierto: true \}\)/);
+  assert.match(leer("src/components/chat/reabrir-con-plantilla.tsx"), /onEnviado\("", \{ incierto: incierto \|\| /);
+  // Lo de la ventana cerrada depende del modo, y la vista previa ya no se anuncia en cada tecla.
+  assert.ok(dialogo.indexOf('if (ctx.modo !== "plantilla")') < dialogo.indexOf("Si contesta, escribís libre."));
   assert.doesNotMatch(dialogo, /rp-burbuja" aria-live/);
 });
 
 test("BAND-10a: antes de mandar la plantilla se avisa quién queda con el chat", () => {
-  const f = leer("src/components/chat/reabrir-con-plantilla.tsx");
-  const aviso = f.indexOf("Al enviar, el chat queda con vos y el asistente espera.");
-  assert.ok(aviso > f.indexOf("ctx && opcion ?") && aviso < f.indexOf('"Confirmar y enviar"'));
+  // 25/12 (4C): lo dice el nombre de cada botón, después de la vista previa.
+  const f = leer("src/components/chat/saludo-en-el-chat.tsx");
+  for (const boton of ['"Enviar y seguir yo"', '"Enviar y que siga el asistente"']) assert.ok(f.indexOf(boton) > f.indexOf("Así le llega"), boton);
 });
 
 test("memoria: las rutas que responden, derivan, toman el chat o cierran descartes olvidan las cifras · reapertura", () => {

@@ -12,6 +12,7 @@ import { channelWindow } from "@/lib/contacto/reglas";
 import { rubroDeNombre } from "@/lib/plantillas/archivo";
 import { previewBody, variableToken, type BodyParameter, type SourceValues, type TemplateAnalysis } from "@/lib/plantillas/catalogo";
 import { primerNombre } from "@/lib/wasender/ritmo";
+import { leerQuienSigue, type QuienSigue } from "@/lib/chat/quien-sigue";
 
 const HORA_MS = 3_600_000;
 
@@ -145,13 +146,19 @@ export function marcaReapertura(asignaciones: readonly AsignacionParaReabrir[]):
   };
 }
 
+/** ¿Es el saludo corto propuesto («jur_saludo_corto») o su repuesto («jur_saludo_corto_b»)? */
+export function esSaludoCorto(nombre: string | null | undefined): boolean {
+  return /_saludo_corto(_b)?$/.test(nombre ?? "");
+}
+
 /**
- * Orden de las plantillas en «Reabrir con plantilla»: la elegida para reabrir, las otras de «Reapertura», las
- * asignadas a la línea para otro uso y al final las del rubro en la cuenta de Meta. Dentro de cada grupo se
- * conserva el orden que traen (estable).
+ * Orden de las plantillas para reabrir: la elegida a mano; el saludo corto y su repuesto (25/12: así, cuando Meta lo
+ * aprueba, viene solo); las otras de «Reapertura»; las asignadas a la línea para otro uso y al final las del rubro en
+ * la cuenta de Meta. Dentro de cada grupo se conserva el orden que traen (estable).
  */
-export function ordenarParaReabrir<T extends MarcaReapertura>(xs: readonly T[]): T[] {
-  const grupo = (x: MarcaReapertura) => (x.elegida ? 0 : x.paraReabrir ? 1 : x.asignada ? 2 : 3);
+export function ordenarParaReabrir<T extends MarcaReapertura & { nombre?: string }>(xs: readonly T[]): T[] {
+  const saludo = (nombre?: string) => (nombre?.endsWith("_b") ? 2 : 1);
+  const grupo = (x: T) => (x.elegida ? 0 : esSaludoCorto(x.nombre) ? saludo(x.nombre) : x.paraReabrir ? 3 : x.asignada ? 4 : 5);
   return xs
     .map((x, i) => ({ x, i }))
     .sort((a, b) => grupo(a.x) - grupo(b.x) || a.i - b.i)
@@ -175,9 +182,10 @@ export const ETIQUETA_FUENTE: Record<string, string> = {
 /**
  * Con qué dato se propone cada variable. Si la plantilla está asignada, manda su asignación. Si no, la convención
  * con que se crean las plantillas del panel: {{1}} = nombre del contacto, {{2}} = presentación del asesor. Lo demás
- * lo completa la persona a mano («»).
+ * lo completa la persona a mano («»). El saludo corto las tiene fijas por nombre, aun asignado: su {{2}} es la marca.
  */
-export function fuentesPropuestas(cantidad: number, asignadas: string[] | null | undefined): string[] {
+export function fuentesPropuestas(cantidad: number, asignadas: string[] | null | undefined, nombre?: string): string[] {
+  if (esSaludoCorto(nombre) && cantidad <= 2) return ["contacto.nombre", "perfil.marca"].slice(0, cantidad);
   const lista = Array.isArray(asignadas) && asignadas.length === cantidad ? asignadas : null;
   return Array.from({ length: cantidad }, (_, i) => {
     if (lista) return typeof lista[i] === "string" && ETIQUETA_FUENTE[lista[i]] ? lista[i] : "";
@@ -259,6 +267,8 @@ export function limpiarVariable(v: string | null | undefined): string {
 export interface PedidoReapertura {
   templateId: string;
   valores: string[];
+  /** Quién sigue cuando la persona conteste. Sin elección (la propuesta de Jarvis), sigue una persona. */
+  quienSigue?: QuienSigue;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -270,7 +280,10 @@ export function leerPedidoReapertura(body: unknown): { ok: true; pedido: PedidoR
   const templateId = typeof b.template_id === "string" ? b.template_id.trim() : "";
   if (!UUID.test(templateId)) return { ok: false, error: "Elegí una plantilla." };
   const valores = Array.isArray(b.valores) ? b.valores.slice(0, 20).map((v) => (typeof v === "string" ? v : "")) : [];
-  return { ok: true, pedido: { templateId, valores } };
+  if (b.quien_sigue === undefined) return { ok: true, pedido: { templateId, valores } };
+  const quienSigue = leerQuienSigue(b.quien_sigue);
+  if (!quienSigue) return { ok: false, error: "Elegí quién sigue: vos o el asistente." };
+  return { ok: true, pedido: { templateId, valores, quienSigue } };
 }
 
 /** Texto que queda guardado en el chat: marca de plantilla + lo que recibió la persona. */
@@ -333,6 +346,14 @@ export const ACCION_LIBERADA = "reabrir_con_plantilla_liberada";
 export interface ReservaRegistrada {
   id: number | string;
   at: string | Date | null;
+}
+
+/**
+ * Con dos pedidos cruzados que se ven entre sí, el que llegó después se retira solo. ¿Las reservas que me frenan son
+ * todas posteriores a la mía? Entonces vale la pena esperar un instante a que se liberen. Pura.
+ */
+export function soloFrenanPosteriores(miReserva: number | string, reservas: ReservaRegistrada[], liberadas: Iterable<number | string>, ahora: Date): boolean {
+  return !ganaLaReserva(miReserva, reservas, liberadas, ahora) && ganaLaReserva(miReserva, reservas.filter((r) => Number(r.id) < Number(miReserva)), liberadas, ahora);
 }
 
 export function ganaLaReserva(

@@ -14,6 +14,26 @@ export interface PlantillaPropuesta {
   ejemplos?: string[];
 }
 
+/**
+ * 25/12 (plano 04, 3.5): saludo corto para reabrir un chat, uno por negocio, y su repuesto por si Meta rechaza el
+ * corto por tener pocas palabras fijas. Son borradores: se mandan a Meta solo desde Plantillas, con confirmación. El
+ * {{2}} del repuesto es la marca del negocio (`fuentesPropuestas`, por nombre).
+ */
+export const SALUDOS_CORTOS: PlantillaPropuesta[] = (
+  [
+    ["juridico", "jur", "Estudio Jurídico VITA"],
+    ["coberturas_medicas", "cob", "Compara tu Obra Social"],
+    ["agencia_0km", "autos", "Automotores Kocos"],
+    ["marketing", "mkt", "Kocos Marketing"],
+  ] as const
+).flatMap(([rubro, prefijo, marca]) => {
+  const comun = { rubro, proposito: "reapertura", categoria: "MARKETING", botones: [] };
+  return [
+    { ...comun, nombre: `${prefijo}_saludo_corto`, cuerpo: "Hola {{1}}, ¿cómo estás?", ejemplos: ["Laura"] },
+    { ...comun, nombre: `${prefijo}_saludo_corto_b`, cuerpo: "Hola {{1}}, ¿cómo estás? Te escribo de {{2}} para retomar tu consulta.", ejemplos: ["Laura", marca] },
+  ];
+});
+
 export const PLANTILLAS_PROPUESTAS: PlantillaPropuesta[] = [
   {"rubro": "juridico", "proposito": "campana", "nombre": "jur_recupero_laboral_a", "categoria": "MARKETING", "cuerpo": "Hola {{1}}, te escribe {{2}} de {{3}}. Hace un tiempo nos dejaste una consulta por un accidente o problema laboral. ¿Sigue pendiente o ya lo pudiste resolver?", "botones": ["Sigue pendiente", "Ya lo resolví", "No me escriban más"]},
   {"rubro": "juridico", "proposito": "campana", "nombre": "jur_recupero_laboral_b", "categoria": "MARKETING", "cuerpo": "Hola {{1}}, soy {{2}} de {{3}}. Te contacto por la consulta laboral que habías registrado con nosotros. ¿Todavía necesitás ayuda con ese tema?", "botones": ["Sí, todavía", "Ya no", "No me escriban más"]},
@@ -81,4 +101,5 @@ export const PLANTILLAS_PROPUESTAS: PlantillaPropuesta[] = [
   {"rubro": "agencia_0km", "proposito": "recordatorio_llamada", "nombre": "recordatorio_llamada_1h", "categoria": "UTILITY", "cuerpo": "Hola, en una hora te llama {{1}}. Si no podés atender, tocá «Cambiar el día» o decinos por acá qué día te queda bien y lo reprogramamos.", "botones": ["Cambiar el día"], "ejemplos": ["un asesor comercial"]},
   {"rubro": "marketing", "proposito": "recordatorio_llamada", "nombre": "recordatorio_llamada_dia_antes", "categoria": "UTILITY", "cuerpo": "Hola, te recordamos que {{1}} te llama {{2}}. Si ese día no podés, tocá «Cambiar el día» o escribinos por acá y lo pasamos al día que quieras.", "botones": ["Cambiar el día"], "ejemplos": ["el martes 9 a la tarde", "una persona de nuestro equipo"]},
   {"rubro": "marketing", "proposito": "recordatorio_llamada", "nombre": "recordatorio_llamada_1h", "categoria": "UTILITY", "cuerpo": "Hola, en una hora te llama {{1}}. Si no podés atender, tocá «Cambiar el día» o decinos por acá qué día te queda bien y lo reprogramamos.", "botones": ["Cambiar el día"], "ejemplos": ["una persona de nuestro equipo"]},
+  ...SALUDOS_CORTOS,
 ];
