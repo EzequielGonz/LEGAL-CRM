@@ -46,3 +46,18 @@ jobs:
         run: npm run lint
       - name: Pruebas unitarias
         run: npm test
+
+  # 25/12: la integración va aparte, para que tarde lo suyo sin frenar lo de arriba. Levanta una base de
+  # pruebas vacía en la misma máquina (Docker): no usa claves, datos ni servicios reales.
+  integracion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Pruebas de integración
+        run: bash tests/integracion/correr.sh
