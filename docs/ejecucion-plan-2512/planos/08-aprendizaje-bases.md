@@ -1,6 +1,6 @@
 # Plano 08 · Bases del aprendizaje y mínimo de la Empresa autónoma
 
-Etapa 7, solo las bases baratas, y lo mínimo de la 8 (plan de Codex, páginas 22, 23, 25 y 26). Base revisada: commit `cb1fc56`. Este plano **especifica**; no hay nada implementado. No se consultó la base ni producción, y no se corrieron pruebas.
+Etapa 7, solo las bases baratas, y lo mínimo de la 8 (plan de Codex, páginas 22, 23, 25 y 26). Base revisada: commit `cb1fc56`. Este plano **especifica**; no hay nada implementado. Corregido el 25/12 con los 16 puntos del crítico independiente (sección 9). No se consultó la base ni producción, y no se corrieron pruebas.
 
 Los números de línea se van a correr cuando entre la ola 1: manda el nombre de la función. Las migraciones van en `docs/ejecucion-plan-2512/migraciones/`, nunca en `supabase/`, hasta el OK del dueño (`LEEME.md` de esa carpeta).
 
@@ -37,31 +37,33 @@ Los números de línea se van a correr cuando entre la ola 1: manda el nombre de
 | Origen de cada consulta, que se guarda una vez y no se pisa | `src/lib/inbound.ts:306-324`, `detectarFuente` en `src/lib/fuente.ts:73-108` | **Se conserva** el guardado. **Se corrige** un caso (abajo) |
 | Referencia completa de Meta (tipo, identificador, dirección, título) dentro del mensaje | `src/lib/webhooks/whatsapp-parse.ts:38` | **Se conserva**: permite leer hacia atrás sin tocar la recepción |
 | Envíos y respuestas por campaña | `campaign_contacts`, `supabase/migrations/0001_init.sql:229-238` | **Se conserva** la tabla; **no** se usa su cuenta tal cual (abajo) |
+| Texto que recibió cada persona | Mensaje saliente: `metadata.campaign_id`, `wasender_plantilla_id`, `wasender_texto_base` o `template_id` (`src/lib/campaigns.ts:682` y `:697`) | **Se conserva**: de acá sale la promesa, no de la campaña |
 | Captado, derivado y cierre | `opportunities`; el plano 05 la mantiene al día como espejo | **Se conserva**: única verdad |
 | Piezas publicadas | `content_pieces`, `supabase/migrations/0206_etapa2_contenido_y_seo.sql:49` | **Se conserva** y se suma un enlace |
 | Resultados de piezas (alcance, clics, consultas) | `content_results`, `0206…:93-102`; solo se lee en `src/lib/contenido/panel.ts:18` | **Se conserva** sin escribirla: nadie la llena, y la tabla de Contenido muestra «Sin datos» |
 | Tablero por semana y rubro | `leerTablero`, `src/lib/oficina/empresa/resultados-servidor.ts:18-51` | **Se conserva**; se toma su regla «sin medir» para ventas |
 | Informe de los lunes | `src/lib/cerebro/informe-servidor.ts:48` y su cron `0691` | **Se conserva** y dispara la revisión semanal de patrones |
 
-**Cuatro cosas que hoy harían mentir a cualquier medición:**
+**Cinco cosas que hoy harían mentir a cualquier medición:**
 
 1. **Una respuesta se anota en todas las campañas anteriores sin contestar.** `src/lib/inbound.ts:271-277` marca «respondió» en cada envío pendiente de esa persona, no solo en el último. Sumar campañas cuenta de más.
 2. **El captado queda a nombre de la primera campaña.** `supabase/migrations/0105_etapa1_disparadores_oportunidad.sql:98-100` llena `campaign_id` solo si está vacío. Si la tercera campaña convenció, figura la primera.
 3. **Una publicación común puede figurar como anuncio.** `src/lib/fuente.ts:86` dice «anuncio» si hay identificador, aunque el tipo sea `post`. Las pruebas de hoy solo cubren `post` sin identificador (`tests/unitarias/reglas-base-captacion.test.ts:210-212`).
 4. **El enlace guardado de una pieza es el del planificador de Metricool,** no el de la publicación (`src/lib/redes/metricool.ts:120`, `src/lib/redes/programar.ts:116`). Con eso no se puede unir una consulta con su pieza.
+5. **En Wasender la campaña no dice qué texto salió.** Sin plantilla fija, rota entre las de inicio (`rotaInicio`, `src/lib/wasender/campanas.ts:191-193`) y la campaña no guarda cuál. Con plantilla fija también se elige una variante al azar (`src/lib/campaigns.ts:522-524`).
 
-1 y 2 se resuelven al leer, sin tocar recepción ni campañas. 3 se corrige en una condición. 4 necesita que se pegue el enlace real (3.2).
+1, 2 y 5 se resuelven al leer, sin tocar recepción ni campañas. 3 se corrige en una condición. 4 necesita que se pegue el enlace real (3.2).
 
 ### 2.2 Gustos, propuestas y resultado por cargo
 
 | Pieza | Dónde | Qué se hace |
 |---|---|---|
 | Lo aprendido, con archivo en vez de borrado | `cerebro_conocimiento` (0650), `src/lib/cerebro/conocimiento-servidor.ts:10-19` | **Se amplía**. La ola 1 (0723) le suma motivo, vigencia y alcance |
-| Lo aprendido ya entra en el contexto de Jarvis, chat y Oficina | `lineasAprendido`, `src/lib/cerebro/nucleo/armar.ts:212-220` | **Se conserva**: un gusto guardado les llega sin trabajo extra |
+| Lo aprendido ya entra en el contexto de Jarvis, chat y Oficina | `lineasAprendido`, `src/lib/cerebro/nucleo/armar.ts:212-220` | **Se ajusta**: hoy ordena de lo más nuevo a lo más viejo, y unas decenas de gustos dejarían afuera reglas del dueño (3.4) |
 | Tabla «Aprobado / Rechazado» | `cerebro/DUENO.md:63` | **Se conserva** como fuente y se lee de ahí; no se copia a la base |
 | Decisiones con tilde o cruz, con historial | `decisiones_dueno` (0718), `src/lib/decisiones/**` | **Se reutiliza**. Una propuesta aprobada no aplica nada (`servidor.ts`, `guardarDecision`) |
 | Comparación contra el grupo de control | `aprenderDelRubro`, `src/lib/cerebro/orquestador-servidor.ts:351-382`; `aprendizaje`, `src/lib/oficina/empresa/arnes.ts:435` | **Se conserva** como está |
-| Resultado por cargo | La columna existe (`0712…:69-70`) y se lee (`resultados-servidor.ts:57-83`), pero nadie la escribe | **Se propone** (3.5) |
+| Resultado por cargo | La columna existe (`0712…:69-70`) y se lee (`resultados-servidor.ts:57-83`), pero nadie la escribe | **Solo la base**: regla pura y lectura «Sin medir» (3.5) |
 | Reparto de turnos por rendimiento | `asignarTurnos` (`cargos.ts:534`), `cuposPorRendimiento` (`ranking.ts:133`) | **No se conecta** ahora |
 
 ### 2.3 La sección «Lo aprendido»
@@ -96,15 +98,21 @@ Los números de línea se van a correr cuando entre la ola 1: manda el nombre de
 
 | Pregunta | De dónde sale |
 |---|---|
-| Promesa | El texto que vio la persona: cuerpo de la plantilla (`whatsapp_templates.body_text`, `wasender_plantillas.cuerpo`), título del anuncio, o título de la pieza |
-| Versión | La plantilla con su idioma, el anuncio con su identificador, o la pieza con su `version` |
+| Promesa | El texto que vio la persona. Wasender: `wasender_texto_base` del mensaje enviado, que es el texto sin personalizar. Meta: `body_text` de la plantilla que figura en el mensaje. Anuncio o pieza: su título |
+| Versión | Wasender: la plantilla más la huella de ese texto base, así cada variante es una fila. Meta: la plantilla con su idioma. Además, el anuncio con su identificador, o la pieza con su `version` |
 | Canal | WhatsApp por Meta, WhatsApp por Wasender, anuncio, Instagram, Facebook o landing. **Meta y Wasender, siempre aparte** |
 | Público | La base importada y si fue el primer mensaje o uno posterior. En Jurídico, además Civil o Penal |
 | Consultas, captados, derivados y cierres | Las condiciones de 3.3 |
 
+**Cómo se encuentra el mensaje.** Desde `campaign_contacts` se va a las conversaciones de esa persona en ese negocio y se busca el saliente cuyo `metadata->>'campaign_id'` es el de la campaña. Si hay más de uno, vale el que coincide con `campaign_contacts.message_id`. Se entra por conversación para usar `messages_conversation_created_idx`.
+
+**Texto desconocido.** Si el mensaje no aparece o no trae el dato, la persona se cuenta en la fila «Texto desconocido» de ese canal y público. Nunca se completa con la plantilla de la campaña ni con el cuerpo del mensaje, que lleva el nombre de la persona. Esa fila no entra en patrones.
+
 **Límite conocido:** si el texto de una plantilla cambia en Meta conservando el nombre, lo anterior no se puede reconstruir. La fila lo aclara: «Texto actual de la plantilla».
 
 **Enlace de la publicación.** En Contenido, cada pieza publicada suma «Pegar el enlace». Acepta solo `instagram.com` y `facebook.com`, por `https`. Se guarda en una columna aparte: `url_publicada` no se toca. Sin enlace, la consulta queda en «Instagram, pieza desconocida».
+
+Para mostrarlo, `panoramaContenido` (`src/lib/contenido/panel.ts:17`) suma `version`, que ya existe desde la 0206, a borradores y publicadas. `enlace_publico` se lee **en una consulta aparte**, por identificador. Si la columna no existe, devuelve `enlaces: null`: la pantalla dice «Falta activar esta parte» y las publicadas se ven igual que hoy.
 
 **En pantalla,** dentro de «Lo aprendido»:
 
@@ -121,7 +129,8 @@ Sin pieza conocida: 9 consultas, 1 captado                                 Ver p
 
 - Orden: captados, después consultas. No hay puntaje, corona ni «ganadora».
 - Con menos de 100 personas, la fila dice «Pocos datos todavía».
-- Tocar una fila abre el texto completo, la fuente, el período y cómo se atribuyó. **No** abre una lista de personas: para eso está Resultados, con su propia cuenta.
+- Tocar una fila abre el texto completo, la fuente, el período y cómo se atribuyó. **No** abre una lista de personas: para eso está Resultados.
+- **Dos cuentas distintas, dichas con palabras.** Resultados agrupa por la primera campaña (`src/lib/resultados.ts:164`, `src/app/resultados/page.tsx:144-149`). El detalle de cada fila aclara: «Acá cuenta la última campaña antes de responder; Resultados muestra la primera». A 5D se le pide el rótulo equivalente (sección 4).
 - En celular cada fila es una tarjeta con las cifras en renglones; sin desplazamiento horizontal.
 - El negocio siempre está elegido. No hay «todos juntos».
 
@@ -130,30 +139,43 @@ Sin pieza conocida: 9 consultas, 1 captado                                 Ver p
 1. `content_pieces.enlace_publico text`, vacío, con control de `https` y dominio.
 2. Función `aprendizaje_que_funciono(p_rubro uuid, p_desde timestamptz, p_hasta timestamptz)`: `stable`, `search_path` vacío, ejecutable solo por la clave de servicio. Devuelve **conteos**; ningún nombre, teléfono, texto de mensaje ni identificador de persona.
 
-Un envío o una consulta se cuenta en el período de **su** fecha; lo que pasó después se le suma aunque caiga fuera del período.
+**Regla única.** Cada persona tiene una línea de tiempo por negocio, con dos clases de contacto: los envíos que recibió y su primera entrada. La entrada abre un tramo solo si es directa o si no había un envío en los 30 días anteriores; si no, es la respuesta a ese envío. Cada contacto abre un tramo, que llega hasta el contacto siguiente o hasta 30 días, lo que pase primero. Lo que ocurre en un tramo es de ese contacto y de ningún otro. **Nadie se cuenta dos veces.**
+
+Primero se asigna mirando la línea completa, incluidos los envíos de los 30 días anteriores al período; recién después se filtra. Cada fila muestra los contactos cuya fecha cae en el período, con lo que pasó en su tramo aunque termine después.
 
 **Salidas (campañas)**
 
-- Personas: `campaign_contacts` con `sent_at` en el período y estado `enviado`, `entregado`, `leido` o `respondio`. Fallidos y «a revisar» no entran.
-- **Una respuesta pertenece al último envío anterior a ella.** Se ordenan los envíos de cada persona y cada uno llega hasta el siguiente envío o hasta 30 días, lo que pase primero. La consulta cuenta si `responded_at` cae en ese tramo; así el error 1 de 2.1 no infla nada.
-- Captado: `capture_state = 'captado'` y `captured_at` en ese tramo. No se usa `opportunities.campaign_id`.
+- Personas: `campaign_contacts` con `sent_at` en el período y estado `enviado`, `entregado`, `leido` o `respondio`. Fallidos y «a revisar» no entran. En una fila, cada persona cuenta una vez.
+- Consulta: `responded_at` cae en ese tramo. Así el error 1 de 2.1 no infla nada. Es **estimada**.
+- Personas maduras: aquellas cuyo último envío en esa fila ya cumplió 30 días. `captadosMaduros` son los captados **entre esas mismas personas**.
 - Primer mensaje o posterior: según si esa persona ya había recibido otra campaña de ese negocio.
 
 **Entradas**
 
-- Consulta: `opportunities.first_source_at` en el período, con fuente distinta de `base_importada`.
-- Si la persona recibió una campaña en los 30 días anteriores, cuenta en la salida y no acá. **Nadie se cuenta dos veces.**
-- La referencia de Meta se toma del primer mensaje entrante de esa conversación que la tenga, por el índice que ya existe (`messages_conversation_created_idx`, `0110:19`). Si el tipo es `post`, es publicación aunque se haya guardado «anuncio».
+- Consulta: `opportunities.first_source_at`, con fuente distinta de `base_importada`.
+- **La prueba directa gana.** Si la primera entrada trae referencia de Meta, formulario o texto prearmado de la landing, abre su propio tramo y corta el del envío anterior. La consulta y lo que siga cuentan en Entradas, como directa, y no en la campaña. `detectarFuente` ya mira esa referencia antes que la base (`src/lib/fuente.ts:81-92`).
+- Sin esa prueba, si hay un envío en los 30 días anteriores, es de la última campaña, como estimada. Sin envío, abre su tramo como «desconocida», en la fila de su canal.
+- La referencia es la del entrante que abrió la fuente: el último igual o anterior a `first_source_at`. Una referencia posterior no cambia el origen. Se busca por conversación, con `messages_conversation_created_idx` (`0110:19`). Si el tipo es `post`, es publicación aunque se haya guardado «anuncio».
 - Se une con una pieza **solo** si la dirección, sin parámetros ni barra final, es igual a `enlace_publico`, y la pieza es de ese negocio.
-- Personas alcanzadas: el último `content_results` de la pieza, o «sin medir».
+- Personas alcanzadas: el último `content_results` de la pieza, o «sin medir». `maduras` y `captadosMaduros` son nulos.
 
-**Las dos**
+**Captado, derivado y cierre**
 
-- Derivado: `derivation_state = 'derivado'`. Cierre: además, `post_derivation_state = 'operacion_concretada'`. Son los que haya hoy, sin límite de 30 días. Una derivación deshecha no cuenta.
-- Cierres es nulo («sin medir») si en ese negocio nadie cargó nunca un resultado, igual que `leerTablero`.
+- Captado: `capture_state = 'captado'` y `captured_at` dentro del tramo. No se usa `opportunities.campaign_id`.
+- **Derivado y cierre se cuentan únicamente en la fila a la que se le asignó el captado de esa oportunidad.** Pueden ser posteriores a los 30 días: lo que fija la fila es el captado.
+- Si la oportunidad no tiene captado, o su captado no pertenece a ningún tramo, van a **«Sin pieza conocida»**, por su propia fecha. Ese renglón suma también las filas «desconocida». Lo que pertenece a un envío anterior al período no se muestra ni se pasa a «Sin pieza».
+- Derivado: `derivation_state = 'derivado'`. Cierre: además, `post_derivation_state = 'operacion_concretada'`. Una derivación deshecha no cuenta.
+- Cierres es nulo («sin medir») si ese negocio no tiene **hoy** ninguna derivación con resultado cargado, igual que `leerTablero` (`src/lib/oficina/empresa/resultados-servidor.ts:42`).
 - Oportunidad: la más reciente del contacto **dentro de ese negocio**.
+- **Control:** los cierres de todas las filas con pieza más los de «Sin pieza» nunca superan las oportunidades cerradas del negocio. Igual con captados y derivados.
 
-**Rendimiento:** período máximo de 90 días; la lectura corta a los 4 segundos y dice «No se pudo leer». Se guarda cinco minutos en memoria, por negocio y período, y **nunca se guarda un error**. No se llama hasta abrir el bloque. No se crea ningún índice sobre `messages`.
+**Rendimiento**
+
+- Período máximo de 90 días. Primero se eligen los envíos y entradas del período, después se buscan solo sus conversaciones.
+- Tope de 20.000 envíos, los más recientes. Si se pasa, la función devuelve desde qué fecha leyó y la pantalla dice «Período recortado». Con período recortado no se arman patrones.
+- El servidor web corta a los 4 segundos con `abortSignal` y dice «No se pudo leer». **Eso solo no garantiza que la base deje de trabajar**, y un `statement_timeout` puesto dentro de la función no limita la llamada que ya empezó. Por eso 8A lo comprueba en integración con `pg_stat_activity`. Si la consulta sigue viva después del corte, baja el tope hasta que el peor caso termine en menos de 4 segundos.
+- Se guarda cinco minutos en memoria, por negocio y período, y **nunca se guarda un error**. Mientras hay una lectura en curso, los pedidos iguales esperan esa misma y no abren otra.
+- No se llama hasta abrir el bloque. No se crea ningún índice sobre `messages`.
 
 Es repetible (`add column if not exists`, `create or replace`) y no modifica filas.
 
@@ -167,16 +189,32 @@ Es repetible (`add column if not exists`, `create or replace`) y no modifica fil
 |---|---|
 | `veredicto` (`aprobado`, `rechazado`) | Vacía en lo que no es un gusto |
 | `objeto` (`diseno`, `texto`, `imagen`, `video`, `componente`, `referencia`) | Sobre qué |
-| `objeto_ref` | Identificador de la pieza, ruta del repositorio o enlace |
+| `objeto_ref` | Identificador de la pieza, enlace o ruta de la biblioteca. Va **fuera** del texto que pasa por `validarEntrada`; una ruta se acepta solo si figura en `biblioteca.ts` |
 | `objeto_version` | Qué versión miró |
+| `gusto_clave text` | La calcula `gusto_registrar` y nunca es nula en un gusto: objeto + referencia + versión. Sin referencia: objeto + título en minúsculas y sin espacios de más. Sin versión, se escribe «sin versión» |
 | `decidido_el date` | Cuándo lo dijo, distinto de cuándo se cargó |
 | `archivada_motivo` | Por qué se retiró. **Si la 0723 ya trae una columna para eso, se usa esa** y no se crea |
 
-- Un índice único deja **un solo gusto vigente** por negocio, objeto, referencia y versión.
-- Función `gusto_registrar`: en una transacción archiva el anterior («Reemplazado el 25/12») y guarda el nuevo. Repetir lo mismo devuelve el que ya está.
+- Un índice único deja **un solo gusto vigente** por clave:
+
+```sql
+create unique index if not exists cerebro_gusto_vigente
+  on public.cerebro_conocimiento (coalesce(rubro_id::text, 'comun'), gusto_clave)
+  where veredicto is not null and archivada_at is null;
+```
+
+- Un control exige `gusto_clave` cuando hay `veredicto`. Sin eso, un nulo volvería a dejar pasar duplicados.
+- Función `gusto_registrar`: en una transacción, y de a un pedido por clave, archiva el anterior («Reemplazado el 25/12») y guarda el nuevo. Repetir lo mismo devuelve el que ya está.
 - **Sin la migración:** los botones dicen «Falta activar esta parte» y se siguen viendo los gustos escritos en `DUENO.md`.
 
 **El texto se entiende solo.** Se guarda «El dueño rechazó … porque …» o «El dueño aprobó …». Así, un lector viejo que ignore la columna nueva nunca toma un rechazo como una indicación. Pasa por `validarEntrada`, que ya rechaza datos personales y claves (`src/lib/cerebro/conocimiento.ts:46`).
+
+**No desplaza tus reglas.** El núcleo que leen Jarvis, el chat y la Oficina toma 60 entradas (`src/lib/cerebro/nucleo/contexto-servidor.ts:65`) y les da cerca del 10 % del espacio (`armar.ts:77-85`). Entonces:
+
+- Cada gusto lleva una `fuente` que empieza con «Gusto del dueño · ». Se reconoce sin pedir ninguna columna nueva.
+- `leerAprendido` suma una opción para leer sin gustos o solo gustos. El núcleo hace las dos lecturas: 60 entradas que no son gustos y, aparte, los gustos.
+- `lineasAprendido` pone primero todo lo que no es gusto y al final hasta 8 gustos, con prioridad para los que tienen motivo. Si no queda lugar, los gustos quedan afuera.
+- `preguntarAlCerebro` también lee aparte, así que un gusto que no entró en el núcleo aparece al preguntar por ese tema.
 
 **Alcance:** un gusto es de un negocio. «Vale para todos» se elige a mano y nunca viene marcado.
 
@@ -194,33 +232,41 @@ Es repetible (`add column if not exists`, `create or replace`) y no modifica fil
 | Referencias tuyas | `docs/referencias/office-designer/`, Lit Room, Night Garden Path, Interview Scope |
 | Muestras viejas | `cerebro/biblioteca/muestra-2711/`, `cerebro/biblioteca/rediseno-2211/`, marcadas «Archivo» |
 
-Cada entrada lleva negocio o «común», fuente, fecha y estado: vigente, archivo o **sin verificar**. Interview Scope entra sin verificar: el plan aclara que el video original no se vio (página 28). Los planos 06 y 07 suman entradas cuando su muestra tenga tu OK. El feed actual de las marcas **no** entra: lo rechazó el 19/12.
+**En pantalla** cada entrada muestra nombre en palabras, para qué sirve, negocio o «común», fecha y estado: vigente, archivo o **sin verificar**. La ruta es un dato interno para los agentes y no se muestra. Hay enlace solo cuando algo se abre: los `.md` de `cerebro/`, en el visor `/cerebro/archivo`. Office Designer es un único `.zip`, así que va sin enlace.
+
+Interview Scope entra sin verificar: el plan aclara que el video original no se vio (página 28). Los planos 06 y 07 suman entradas cuando su muestra tenga tu OK. El feed actual de las marcas **no** entra: lo rechazó el 19/12.
 
 ### 3.5 Propuestas
 
 **Patrones.** Una vez por semana se comparan pares de textos del mismo negocio. Solo se propone si se cumple **todo**:
 
 1. Mismo canal, misma área, misma base y mismo toque (primer mensaje o posterior).
-2. Al menos 100 personas de cada lado, todas con 30 días cumplidos desde su envío.
-3. Al menos 10 captados entre los dos.
-4. El intervalo de confianza del 95 % de la diferencia no toca el cero.
-5. No hay otra propuesta de aprendizaje abierta en ese negocio, sea patrón o cargo, y ese par nunca fue rechazado.
+2. Al menos 100 personas maduras de cada lado, y los dos textos conocidos.
+3. Al menos 10 captados entre esas personas, sumando los dos lados.
+4. El intervalo de la diferencia no toca el cero. Método: **Newcombe con intervalos de Wilson**. El 5 % de error se divide por la cantidad de pares que cumplieron 1 a 3 en esa revisión (Bonferroni): con un par, 95 %; con 40, 99,875 %.
+5. Ese par **no tiene ninguna decisión previa, ni tilde ni cruz**, y no hay otra propuesta de aprendizaje abierta en ese negocio.
 
-Si hay varios pares, va el de más personas. Con menos datos no se propone nada: el bloque dice «Todavía no alcanza para comparar: faltan 38 personas».
+Mínimos, tasa e intervalo usan **solo** `maduras` y `captadosMaduros`. Los envíos recientes no mueven el veredicto. El par se identifica igual en cualquier orden (A con B es B con A).
 
-El texto evita prometer: «El texto A captó más que el B (7 de cada 100 contra 2). Fueron envíos distintos, no una prueba pareja. ¿Lo probamos bien?». El tilde deja la idea «Para probar» y **no lanza nada**; la campaña la arma y la lanza el dueño. «Preparar la prueba» crea un pedido de la Oficina con las funciones del plano 01; hasta que existan, ese botón no se muestra.
+Si hay varios pares, va el de más personas. Uno ya aprobado no vuelve a competir ni tapa al siguiente. El ajuste cubre los pares de una revisión, no la repetición semanal: por eso el resultado es una idea para probar y nunca una conclusión.
 
-**Resultado por cargo (EMP-9).**
+Van a la columna de decisiones (orden 33), con máximo una abierta por negocio. Con menos datos no se propone nada: el bloque dice «Todavía no alcanza para comparar: faltan 38 personas».
 
-- Se mide una ejecución solo si tiene cargo, está `ejecutada` y guarda el identificador de su campaña en `deshacer.datos.campanaId`. Las campañas del motor (`cerebro_ordenes`) no tienen cargo: quedan en «Motor del Cerebro» y no se le acreditan a nadie.
-- Grupo de control: personas de las mismas bases, elegibles antes de la campaña y elegidas por `enGrupoDeControl`. Quien recibió una campaña manual en esos días sale de **los dos** grupos: el control de hoy solo protege de los envíos de la Empresa.
-- Usa `atribuir` (`src/lib/oficina/empresa/resultados.ts:137`), con su mínimo de 30 por grupo.
-- Con datos, aparece como propuesta. Recién con el tilde se guarda en `oficina_empresa_ejecuciones.resultado`, y solo si estaba vacío. Eso mueve el ranking que se muestra; **no** reparte turnos ni toca permisos, bots ni entrenamiento.
-- **Hoy va a decir «Sin medir» en todos.** El comité solo ejecuta informes internos (`src/lib/oficina/empresa/auditoria-servidor.ts:149-151`). Es el resultado correcto.
+El texto evita prometer: «El texto A captó más que el B (7 de cada 100 contra 2, sobre 420 personas cada uno). Fueron envíos distintos, no una prueba pareja. ¿Lo probamos bien?». El tilde deja la idea «Para probar» y **no lanza nada**; la campaña la arma y la lanza el dueño. «Preparar la prueba» crea un pedido de la Oficina con las funciones del plano 01; hasta que existan, ese botón no se muestra.
+
+**Resultado por cargo (EMP-9): solo la base.**
+
+- Hoy no hay qué medir: el comité solo ejecuta informes internos (`src/lib/oficina/empresa/auditoria-servidor.ts:149-151`). Tampoco se puede armar el grupo de control hacia atrás: quién era elegible sale del estado **actual** (`src/lib/cerebro/manos/campanas-servidor.ts:97-115`) y nadie guarda cómo estaba ese día.
+- **Se hace:** la función pura `propuestaDeCargo(ejecucion, tratado, control)`, sobre `atribuir` (`src/lib/oficina/empresa/resultados.ts:137`) y su mínimo de 30 por grupo; y una lectura que cuenta las campañas ejecutadas con cargo. Con cero dice «Sin medir: todavía ninguna campaña salió con un cargo». Con alguna, «Sin medir: falta el grupo de control de ese día».
+- **No se hace:** consultar grupos de control ni crear propuestas de cargo por su cuenta. Se prueba con grupos inventados.
+- **Requisito para después:** al lanzar una campaña con cargo, guardar en la ejecución la fecha, las bases y los conteos de elegibles y de control. Recién ahí una propuesta de cargo puede nacer sola.
+- **Quién escribe el resultado.** El tilde pasa por `guardarDecision` (`src/lib/decisiones/servidor.ts`), que no aplica nada y **no se toca**. `revisarPropuestas()` empieza por las filas `origen = 'aprendizaje'`, `clave like 'cargo:%'` y `estado = 'aprobada'`, y escribe `oficina_empresa_ejecuciones.resultado` solo donde sigue vacío, con una nota en la bitácora. La pantalla lo dice: «Aprobado: se anota en la próxima revisión», con el botón «Revisar ahora».
+- **Con qué medición:** la misma que vio el dueño. Los cuatro conteos (personas y captados de cada grupo) viajan en `firma`, que admite 200 letras y se conserva al tildar (`src/lib/decisiones/reglas.ts:367-384`). No se vuelve a medir. Si no se puede leer, no se escribe nada y se avisa.
+- Ese resultado mueve el ranking que se muestra. **No** reparte turnos ni toca permisos, bots ni entrenamiento.
 
 **Cómo se guardan.** En `decisiones_dueno`, tipo `propuesta`, origen `aprendizaje`, claves `patron:<huella>` y `cargo:<ejecución>`. El detalle lleva cifras, período, certeza y fecha en menos de 600 letras. Insertar dos veces la misma clave no hace nada y **nunca pisa una decisión tomada**.
 
-**Retirar una aprobada:** pide motivo, pasa a `rechazada`, y el historial de la tabla guarda la aprobación anterior. Si era de un cargo, vacía el `resultado` que escribió, después de anotarlo en la bitácora. No vuelve a proponerse.
+**Retirar una aprobada:** pide motivo, pasa a `rechazada`, y el historial de la tabla guarda la aprobación anterior. Si era de un cargo, después de pasar a `rechazada` lo anota en la bitácora y vacía el `resultado` que había escrito. La revisión siguiente no lo repone, porque solo mira las aprobadas. No vuelve a proponerse.
 
 **Cuándo corre:** al armarse el informe de los lunes y con el botón «Revisar ahora». La 0691 no programa el cron si falta un secreto en la base; por eso el bloque muestra «Última revisión: …» o «Nunca corrió sola». Si falla, el informe sale igual y el error queda a la vista.
 
@@ -234,7 +280,7 @@ Todas llaman a `requireSession`, exigen `perfil` y contestan `404` si el objeto 
 | GET `/api/cerebro/aprendizaje/gustos` | `?perfil=&retirados=1` | `{ escritos, guardados, biblioteca }` |
 | POST `/api/cerebro/aprendizaje/gustos` | `{ perfil, comun?, veredicto, objeto, ref?, version?, titulo, motivo? }` | `{ gusto, repetido }` |
 | PATCH `/api/cerebro/aprendizaje/gustos` | `{ perfil, id, motivo }` | `{ ok }`: retira |
-| GET `/api/cerebro/aprendizaje/propuestas` | `?perfil=` | `{ propuestas, ultimaRevision, faltaPara }` |
+| GET `/api/cerebro/aprendizaje/propuestas` | `?perfil=` | `{ propuestas, ultimaRevision, faltaPara, campanasConCargo }` |
 | POST `/api/cerebro/aprendizaje/propuestas` | `{ perfil, accion: "revisar" }` o `{ perfil, accion: "retirar", clave, motivo }` | `{ ok, nuevas? }` |
 | PATCH `/api/contenido/enlace` | `{ perfil, piezaId, enlace }` | `{ ok }` |
 
@@ -253,13 +299,19 @@ export interface FilaFunciono {
   pieza: { tipo: "plantilla" | "anuncio" | "publicacion" | "landing" | "desconocida"; ref: string | null; version: string | null };
   promesa: string | null;
   publico: { baseId: string | null; nombre: string | null; toque: "primero" | "posterior" | null };
-  personas: Medida; maduras: Medida;                 // con 30 días cumplidos
+  personas: Medida;
+  maduras: Medida;                                    // con 30 días cumplidos
+  captadosMaduros: Medida;                            // captados entre esas mismas maduras
   consultas: number; captados: number; derivados: number; cierres: Medida;
   desde: string; hasta: string;
 }
 export type Falta = "falta_activar" | "error";
 export type Lectura<T> = { ok: true; datos: T; leidoEn: string } | { ok: false; motivo: Falta };
-export type QueFunciono = Lectura<{ filas: FilaFunciono[]; sinPieza: { consultas: number; captados: number } }>;
+export type QueFunciono = Lectura<{
+  filas: FilaFunciono[];
+  sinPieza: { consultas: number; captados: number; derivados: number; cierres: Medida };
+  recortadoDesde: string | null;                      // null: se leyó el período entero
+}>;
 
 export interface Gusto {
   id: string | null;                                  // null: está escrito en DUENO.md
@@ -270,22 +322,29 @@ export interface Gusto {
 }
 export interface EntradaBiblioteca {
   id: string; grupo: "identidad" | "regla" | "componente" | "referencia" | "archivo";
-  perfil: SlugPerfil | null; nombre: string; ruta: string | null; fuente: string; fecha: string | null;
+  perfil: SlugPerfil | null; nombre: string; paraQue: string; fuente: string; fecha: string | null;
+  ruta: string | null;                                // interna: no se muestra
+  href: string | null;                                // solo si se abre desde el panel
   estado: "vigente" | "archivo" | "sin_verificar";
 }
 export interface Propuesta {
   clave: string; perfil: SlugPerfil; tipo: "patron" | "cargo"; titulo: string; detalle: string;
   estado: "pendiente" | "para_probar" | "rechazada"; creadaEl: string; decididaEl: string | null;
+  anotado: boolean | null;                            // solo cargo aprobado: false = «se anota en la próxima revisión»
 }
 ```
 
-Funciones puras, en `reglas.ts`: `compararPar(a, b)`, `elegirPatron(filas, previas)`, `textoPropuesta(par)`, `enlacePublico(url)`, `textoGusto(gusto)`, `gustosDeTabla(md)`, `textoMedida(medida)`.
+Funciones puras, en `reglas.ts`: `compararPar(a, b, pares)`, `elegirPatron(filas, previas)`, `huellaPar(a, b)`, `textoPropuesta(par)`, `enlacePublico(url)`, `textoGusto(gusto)`, `gustosDeTabla(md)`, `textoMedida(medida)`.
 
 ### 3.7 Página «Empresa autónoma · En preparación»
 
 La crea el equipo «ingreso» de la ola 1, en `src/app/empresa/`. Este plano le da el contenido, en `src/lib/empresa-autonoma/estado.ts`: lista escrita a mano, con archivo que lo prueba y fecha de revisión.
 
-**Lo primero que dice:** «Todavía no existe una Empresa separada. Lo que hoy se llama Empresa en la Oficina es un piloto que usa tus líneas, tus contactos y tus redes». Abajo, una lectura en vivo por negocio de `empresa_arnes_rubro`: «Permiso de salida del piloto: prendido, apagado o no se pudo leer». Es solo lectura. No afirma que apagarlo frene campañas ya en cola: hoy no las frena (EMP-8).
+**Lo primero que dice:** «Todavía no existe una Empresa separada. Lo que hoy se llama Empresa en la Oficina es un piloto que usa tus líneas, tus contactos y tus redes». Abajo, una lectura en vivo por negocio, solo de lectura, con **«Salidas comerciales»** y **«Publicación»** por separado. Cada una dice prendida, apagada o no se pudo leer.
+
+La lectura es la que deje `oficina-empresa` (0722), con **sus mismos textos** sobre qué frena cada permiso. 8D no consulta `empresa_arnes_rubro` por su cuenta ni escribe otra explicación: así la página no contradice al tablero de la Oficina.
+
+Las filas de esta tabla salen del código de hoy. «Frenos por negocio» y todo lo que toque EMP-8 (apagar no frena lo que ya está en cola) se revisa contra la ola 1 integrada **antes** de escribirse.
 
 | Tema | Estado | Prueba | Qué falta |
 |---|---|---|---|
@@ -293,7 +352,7 @@ La crea el equipo «ingreso» de la ola 1, en `src/app/empresa/`. Este plano le 
 | Cargos, comité y ranking | Existe, en el piloto | `0712_empresa_autonoma.sql` | Resultados medidos por cargo |
 | Topes de gasto de IA | Existe | `src/lib/oficina/empresa/presupuesto.ts` | Techo de Meta y límite de pérdida |
 | Informe | Parcial | `src/lib/oficina/empresa/resultados-servidor.ts:18` | Separar lo suyo de lo manual; costo por cierre |
-| Frenos por negocio | Parcial | `0710_empresa_arnes.sql:30-38`; ola 1 suma botones | Que corten también lo que está en cola |
+| Frenos por negocio | Parcial | `0710_empresa_arnes.sql:30-38`; ola 1 los separa | A confirmar con la ola 1: que corten también lo que está en cola |
 | Líneas de WhatsApp | Falta | Usa las del panel: `manos/linea-servidor.ts:53` | Líneas propias |
 | Redes, marca y dominios | Falta | Usa los del panel: `manos/redes-servidor.ts:56` | Cuentas propias |
 | Contactos | Falta decidir | `manos/campanas-servidor.ts:97-115` | Cómo se reserva una persona para que no le escriban los dos |
@@ -324,50 +383,50 @@ Antes del **piloto real**, no del ensayo, el dueño elige rubro, capital, límit
 
 ## 4. Lotes
 
-Ningún archivo está en dos lotes. Todos esperan la ola 1 integrada; 8D espera también la entrega de «ingreso».
+Ningún archivo está en dos lotes. Todos esperan la ola 1 integrada; los que nombran un equipo necesitan esa entrega en particular.
 
 | Lote | Objetivo | Depende de | Migración | Tamaño |
 |---|---|---|---|---|
 | 8-0 Reglas | Tipos y reglas puras | Ola 1 (`cerebro-memoria`) | — | Chico |
-| 8A Qué funcionó | Lectura, enlace y fuente | 8-0 | 0745 | Mediano |
-| 8B Gustos | Memoria creativa y biblioteca | 8-0 | 0744 | Mediano |
-| 8C Propuestas | Patrones y resultado por cargo | 8A; ola 1 (`oficina-empresa`) | — | Mediano |
-| 8D Empresa | Qué existe y qué falta | 8-0, ola 1 (`ingreso`) | — | Chico |
+| 8A Qué funcionó | Lectura, enlace, Contenido y fuente | 8-0 | 0745 | Mediano |
+| 8B Gustos | Memoria creativa, biblioteca y lugar en el núcleo | 8-0; ola 1 (`oficina-empresa`, `cerebro-memoria`) | 0744 | Mediano |
+| 8C Propuestas | Patrones y base del resultado por cargo | 8A; ola 1 (`oficina-empresa`) | — | Mediano |
+| 8D Empresa | Qué existe y qué falta | Ola 1 (`oficina-empresa`, `ingreso`) | — | Chico |
 | 8E Pantallas | Cerebro y Contenido | 8A, 8B y 8C | — | Mediano |
 | 8F Recorridos | Navegador y documentos | 8D y 8E | — | Chico |
 
-Orden: 8-0 → 8A, 8B y 8D a la vez → 8C → 8E → 8F. No hay esperas a los planos 03, 04 y 05: busqué estos archivos en sus lotes y no figuran. Si el 05 todavía no entró, los cierres salen igual de `opportunities`.
+Orden: 8-0 y 8D a la vez → 8A y 8B a la vez → 8C → 8E → 8F. No hay esperas a los planos 03, 04 y 05: busqué estos archivos en sus lotes y no figuran. Si el 05 todavía no entró, los cierres salen igual de `opportunities`.
 
 ### 8-0 · Reglas
 
 - **Archivos:** `src/lib/cerebro/aprendizaje/tipos.ts` y `reglas.ts`; `tests/unitarias/etapa7-aprendizaje-reglas.test.ts`.
 - **Antes de escribir:** mira qué columnas trajo la 0723 y si la ola 1 ya hizo una función para insertar propuestas. Deja las dos respuestas escritas arriba de `tipos.ts`.
-- **Prueba:** las cinco condiciones de 3.5, cada una fallando sola; 0, nulo y error dan tres textos distintos; `enlacePublico` rechaza Metricool, `http` y dominios parecidos; `gustosDeTabla` lee el `DUENO.md` real y avisa si cambia la forma.
+- **Prueba:** las cinco condiciones de 3.5, cada una fallando sola; 200 envíos de ayer sumados a un lado no cambian el veredicto; 40 pares iguales inventados, con semilla fija, no generan propuesta; con un par ya aprobado se propone el siguiente; el intervalo coincide con valores de referencia de Newcombe; 0, nulo y error dan tres textos distintos; `enlacePublico` rechaza Metricool, `http` y dominios parecidos; `gustosDeTabla` lee el `DUENO.md` real y avisa si cambia la forma.
 
 ### 8A · Qué funcionó
 
-- **Archivos:** `docs/ejecucion-plan-2512/migraciones/0745_que_funciono.sql`; `src/lib/cerebro/aprendizaje/funciono-servidor.ts`; `src/app/api/cerebro/aprendizaje/route.ts`; `src/app/api/contenido/enlace/route.ts`; `src/lib/fuente.ts`; `tests/unitarias/fuente-llegada.test.ts`; `tests/unitarias/etapa7-funciono.test.ts`; `tests/integracion/que-funciono.int.test.ts`.
+- **Archivos:** `docs/ejecucion-plan-2512/migraciones/0745_que_funciono.sql`; `src/lib/cerebro/aprendizaje/funciono-servidor.ts`; `src/app/api/cerebro/aprendizaje/route.ts`; `src/app/api/contenido/enlace/route.ts`; `src/lib/contenido/panel.ts`; `src/lib/fuente.ts`; `tests/unitarias/fuente-llegada.test.ts`; `tests/unitarias/etapa7-funciono.test.ts`; `tests/integracion/que-funciono.int.test.ts`.
 - **En `fuente.ts`:** el identificador alcanza para decir «anuncio» solo si el tipo no es `post`. No se corrigen filas guardadas: la lectura ya las reclasifica. Es según la documentación de Meta; se confirma con el primer mensaje real, sin copiarlo al repositorio.
-- **Prueba (integración):** casos 1 a 6 de la sección 5; correrla dos veces; sin permiso para la clave pública; plan de consulta con 90 días y 20.000 envíos de laboratorio.
+- **Prueba (integración):** casos 1 a 7 y 17 a 20 de la sección 5; el control de sumas de 3.3 en todos; con la 0745 sin aplicar, las publicadas se siguen viendo igual; qué pasa en `pg_stat_activity` después del corte a los 4 s; dos pedidos iguales a la vez abren una sola consulta; correrla dos veces; sin permiso para la clave pública; plan de consulta con 90 días y 20.000 envíos de laboratorio.
 
 ### 8B · Gustos
 
-- **Archivos:** `docs/ejecucion-plan-2512/migraciones/0744_memoria_creativa.sql`; `src/lib/cerebro/aprendizaje/gustos-servidor.ts` y `biblioteca.ts`; `src/app/api/cerebro/aprendizaje/gustos/route.ts`; `src/components/cerebro/aprendizaje/veredicto-creativo.tsx`; `tests/unitarias/etapa7-gustos.test.ts` y `etapa7-biblioteca.test.ts`; `tests/integracion/gustos.int.test.ts`.
-- **No toca** `conocimiento.ts` ni `conocimiento-servidor.ts`. Lee las columnas nuevas con su propia consulta: pedirlas en la general rompería todo lo aprendido si falta la migración.
-- **Prueba:** cambiar de opinión deja uno vigente y uno archivado; doble clic, uno solo; un gusto de un negocio no aparece en otro; cada ruta de la biblioteca existe; con la 0744 sin aplicar, `leerAprendido` funciona igual.
+- **Archivos:** `docs/ejecucion-plan-2512/migraciones/0744_memoria_creativa.sql`; `src/lib/cerebro/aprendizaje/gustos-servidor.ts` y `biblioteca.ts`; `src/app/api/cerebro/aprendizaje/gustos/route.ts`; `src/components/cerebro/aprendizaje/veredicto-creativo.tsx`; `src/lib/cerebro/nucleo/armar.ts` y `contexto-servidor.ts`; `src/lib/cerebro/conocimiento-servidor.ts`; `tests/unitarias/etapa7-gustos.test.ts` y `etapa7-biblioteca.test.ts`; `tests/integracion/gustos.int.test.ts`.
+- **En `conocimiento-servidor.ts`** solo suma el filtro por `fuente`, que ya existe, y conserva lo que dejó la 0723. Las columnas nuevas se leen con una consulta propia en `gustos-servidor.ts`: pedirlas en la general rompería todo lo aprendido si falta la migración. **No toca** `conocimiento.ts`.
+- **Prueba:** cambiar de opinión deja uno vigente y uno archivado; doble clic en un gusto común, uno solo; dos gustos escritos a mano con títulos distintos conviven; con 80 gustos nuevos, el núcleo trae las mismas reglas que sin ellos, también la más vieja que entraba; como máximo 8 gustos, primero los que tienen motivo; un gusto de un negocio no aparece en otro; cada ruta de la biblioteca existe, se puede marcar con un gusto sin que `validarEntrada` la rechace, y ninguna se muestra; una ruta que no está en la lista se rechaza; con la 0744 sin aplicar, `leerAprendido` funciona igual.
 
 ### 8C · Propuestas
 
-- **Archivos:** `src/lib/cerebro/aprendizaje/propuestas-servidor.ts` y `por-cargo-servidor.ts`; `src/lib/decisiones/proponer.ts` (solo si la ola 1 no lo trae); `src/app/api/cerebro/aprendizaje/propuestas/route.ts`; `src/lib/cerebro/informe-servidor.ts`; `tests/unitarias/etapa7-propuestas.test.ts`; `tests/integracion/propuestas-aprendizaje.int.test.ts`.
+- **Archivos:** `src/lib/cerebro/aprendizaje/propuestas-servidor.ts` y `por-cargo.ts`; `src/lib/decisiones/proponer.ts` (solo si la ola 1 no lo trae); `src/app/api/cerebro/aprendizaje/propuestas/route.ts`; `src/lib/cerebro/informe-servidor.ts`; `tests/unitarias/etapa7-propuestas.test.ts`; `tests/integracion/propuestas-aprendizaje.int.test.ts`.
 - **En el informe** agrega una llamada al final, con su propio manejo de errores.
-- **Importa sin modificar** `enGrupoDeControl`, `atribuir` y `areasDelRubro`.
-- **Prueba:** casos 9 a 13; ninguna función de envío, publicación ni versión de bot aparece entre las importaciones del lote.
+- **Importa sin modificar** `atribuir`. No toca `guardarDecision` ni consulta grupos de control.
+- **Prueba:** casos 9 a 13; dos revisiones a la vez dejan una sola propuesta; ninguna función de envío, publicación ni versión de bot aparece entre las importaciones del lote.
 
 ### 8D · Empresa
 
 - **Archivos:** `src/lib/empresa-autonoma/**`; `src/app/empresa/page.tsx`; `src/components/empresa/**`; `tests/unitarias/etapa8-empresa-estado.test.ts`.
 - **Conserva** el recorrido, los enlaces y la forma que dejó «ingreso»; cambia el contenido.
-- **Prueba:** cada archivo citado existe; tres estados del permiso; ningún botón que escriba; solo lecturas a la base.
+- **Prueba:** cada archivo citado existe; tres estados de cada permiso, con los textos del tablero de la Oficina; ningún botón que escriba; solo lecturas a la base.
 
 ### 8E · Pantallas
 
@@ -388,8 +447,9 @@ Orden: 8-0 → 8A, 8B y 8D a la vez → 8C → 8E → 8F. No hay esperas a los p
 | A quién | Qué | Si no está |
 |---|---|---|
 | 1-0 (plano 01) | Función para crear un pedido desde una propuesta: `{ perfil, titulo, detalle, origen: "aprendizaje", clave }`. Repetir la clave devuelve el mismo pedido | «Preparar la prueba» no se muestra |
+| 5D (plano 05), dueño de Resultados | Rotular el bloque «De dónde vienen» con «Primera campaña que recibió» | La aclaración queda solo del lado de «Qué funcionó» |
 | 01, dueño del latido | Llamar `revisarPropuestas()` si pasaron 7 días de la última | Corre con el informe o a mano |
-| 02 (Jarvis) | Herramientas de solo lectura sobre `leerQueFunciono` y `leerGustos`, con el negocio obligatorio | Jarvis igual recibe los gustos por lo aprendido |
+| 02 (Jarvis) | Herramientas de solo lectura sobre `leerQueFunciono` y `leerGustos`, con el negocio obligatorio | Jarvis igual los encuentra al preguntar, y recibe los que entran en el núcleo |
 | 06 y 07 | Esperar a 8E para tocar `cerebro-vista.tsx` y `contenido/page.tsx`; sumar sus muestras aprobadas a la biblioteca | — |
 
 ## 5. Pruebas de aceptación
@@ -398,34 +458,40 @@ Con datos inventados, en el laboratorio. Condición de la etapa 7 (página 25): 
 
 | # | Caso | Resultado exigido |
 |---|---|---|
-| 1 | Una persona recibe A, B y C y contesta después de C | Una consulta, en C. Cero en A y B |
-| 2 | Recibe A, contesta; recibe B y se capta | Consulta en A, captado en B |
+| 1 | Una persona recibe A, B y C, contesta y se capta después de C, se deriva y cierra | En C: 1 consulta, 1 captado, 1 derivado y 1 cierre. En A y B: 0 de todo. La suma no supera las oportunidades cerradas |
+| 2 | Recibe A, contesta; recibe B, se capta y cierra | Consulta en A; captado y cierre en B |
 | 3 | Llega desde un anuncio con identificador | Directa. Desde una publicación con identificador: publicación, no anuncio |
 | 4 | Misma publicación, con y sin enlace pegado | Con enlace, directa y con pieza. Sin enlace, «pieza desconocida» |
-| 5 | Se carga un cierre y después se deshace | Sube a 1 y vuelve a 0. En un negocio sin resultados cargados dice «Sin medir», no 0 |
+| 5 | Se carga un cierre y después se deshace | Con otro resultado cargado en ese negocio, sube a 1 y vuelve a 0. Si era el único, vuelve a «Sin medir». Se prueban los dos |
 | 6 | Dos negocios con la misma persona y la misma plantilla | Cada uno ve lo suyo. Pedir el de otro da `404` |
 | 7 | La base tarda o falla | «No se pudo leer», con el dato anterior y su hora si lo había. Nunca 0 |
-| 8 | «No va» con motivo; mañana, «Me gusta» | Un gusto vigente. Se ve qué reemplazó. Jarvis recibe el nuevo y no el viejo |
-| 9 | Diferencia grande con 99 personas de un lado | No propone y dice cuántas faltan |
+| 8 | «No va» con motivo; mañana, «Me gusta» | Un gusto vigente. Se ve qué reemplazó. Al preguntarle a Jarvis por ese tema, responde con el nuevo y no con el viejo |
+| 9 | Diferencia grande con 99 personas maduras de un lado, más 200 envíos de ayer | No propone y dice cuántas faltan |
 | 10 | Dos textos comparables con diferencia clara | Una sola propuesta. Revisar de nuevo no la duplica |
-| 11 | Cruz a esa propuesta y otra revisión | No vuelve |
+| 11 | Cruz, o tilde, a esa propuesta y otra revisión | No vuelve. Si hay otro par que cumple, se propone ese |
 | 12 | Tilde a una propuesta | Campañas, piezas, bots, permisos e interruptores idénticos antes y después |
-| 13 | Tilde a un resultado por cargo, y después retirarlo | Se guarda en esa ejecución; al retirarlo queda vacío y anotado en la bitácora |
+| 13 | Propuesta de cargo con grupos inventados: tilde y revisar; revisar otra vez; retirar y revisar | Queda guardado en esa ejecución con la medición que vio el dueño. La segunda revisión no cambia nada. Al retirar queda vacío y anotado, y la revisión siguiente no lo repone |
 | 14 | Las dos migraciones sin aplicar | Cerebro, Contenido, Jarvis y `/empresa` andan. Dice «Falta activar esta parte» |
 | 15 | Las dos migraciones, dos veces, desde cero | Sin error y sin cambiar filas |
 | 16 | Conteo de llamadas salientes en todos los casos | Cero |
+| 17 | Una campaña de Wasender rota tres textos | Tres filas. La suma de personas es igual al total enviado |
+| 18 | Un envío de Wasender sin mensaje guardado, o sin su texto base | Cuenta en «Texto desconocido». No entra en patrones |
+| 19 | Recibe una campaña el lunes y el miércoles escribe desde un anuncio | 1 consulta directa en el anuncio y 0 en la campaña. Lo que siga, en el anuncio |
+| 20 | Se capta 40 días después del último contacto y cierra | Captado y cierre en «Sin pieza conocida» |
 
 **En navegador,** en computadora (1440 × 900) y celular (390 × 844 y 320 px de ancho), con mouse, táctil y teclado:
 
 | # | Recorrido | Resultado exigido |
 |---|---|---|
-| 17 | Cerebro → Lo aprendido → Qué funcionó → cambiar de negocio | Cambian cifras y filas juntas. No queda nada del negocio anterior |
-| 18 | Abrir una fila y volver | Se ve texto, fuente, período y certeza. Vuelve el foco a la misma fila |
-| 19 | Contenido → «No va» sin motivo, después con motivo | Pide el motivo sin perder lo escrito. La pieza sigue en su estado |
-| 20 | «No va» con la red cortada | Avisa que no se guardó y conserva el motivo |
-| 21 | Todo al 200 % de zoom, textos largos y movimiento reducido | Sin acciones tapadas ni desplazamiento horizontal. La certeza se lee; no depende del color |
-| 22 | PIN → Empresa autónoma → volver al Panel | Dice que no existe todavía. No hay acción comercial |
-| 23 | Lectura del permiso caída en `/empresa` | «No se pudo leer», no «apagado» |
+| 21 | Cerebro → Lo aprendido → Qué funcionó → cambiar de negocio | Cambian cifras y filas juntas. No queda nada del negocio anterior |
+| 22 | Abrir una fila y volver | Se ve texto, fuente, período y certeza. Vuelve el foco a la misma fila |
+| 23 | Contenido → «No va» sin motivo, después con motivo | Pide el motivo sin perder lo escrito. La pieza sigue en su estado |
+| 24 | «No va» con la red cortada | Avisa que no se guardó y conserva el motivo |
+| 25 | Todo al 200 % de zoom, textos largos y movimiento reducido | Sin acciones tapadas ni desplazamiento horizontal. La certeza se lee; no depende del color |
+| 26 | PIN → Empresa autónoma → volver al Panel | Dice que no existe todavía. No hay acción comercial |
+| 27 | Lectura de permisos caída en `/empresa` | «No se pudo leer» en cada uno, no «apagado» |
+| 28 | Abrir una fila de una campaña y después Resultados | Se leen los dos textos: «la última campaña antes de responder» y «Primera campaña que recibió». El segundo depende de 5D |
+| 29 | Biblioteca en «Tus gustos» | Nombres en palabras, ninguna ruta. Cada enlace abre algo |
 
 **Frenan la salida:** un dato de otro negocio, una cifra inventada, un cambio en bots o campañas, o cualquier llamada hacia afuera. Después de publicar se revisa a los 15 minutos y tras la primera revisión semanal.
 
@@ -433,12 +499,14 @@ Con datos inventados, en el laboratorio. Condición de la etapa 7 (página 25): 
 
 | Riesgo | Cómo se evita | Vuelta atrás |
 |---|---|---|
-| Tomar una coincidencia por causa | Mínimos altos, mismo público, intervalo y texto que lo aclara | Retirar la propuesta con motivo |
-| Que la lectura cargue la base | Solo al abrir, 90 días, corte a los 4 s, memoria de 5 min | Quitar el bloque de la pantalla; la función queda sin uso |
+| Tomar una coincidencia por causa | Mínimos altos, mismo público, intervalo ajustado por cantidad de pares y texto que lo aclara | Retirar la propuesta con motivo |
+| Que la lectura cargue la base | Solo al abrir, 90 días, tope de envíos, una lectura por vez, corte a los 4 s comprobado en la base y memoria de 5 min | Quitar el bloque de la pantalla; la función queda sin uso |
 | Que un rechazo se lea como indicación | El texto lo dice completo | Retirarlo |
+| Que los gustos tapen reglas del dueño | Lectura aparte, van al final y son 8 como máximo | Volver al código anterior |
 | Llenar la columna de decisiones | Una propuesta abierta por negocio | Volver al código anterior; las filas quedan |
 | Mezclar negocios | Filtro en la base y en la ruta, con prueba | Frena la publicación |
 | Que el ranking por cargo parezca un premio automático | Solo se muestra; no reparte turnos | Retirar vacía el resultado |
+| Dos cifras de campaña distintas en el panel | Cada pantalla dice qué cuenta | — |
 | Título de anuncio con texto malicioso | Se muestra como texto simple y no se le pasa a ningún modelo como instrucción | — |
 
 Volver atrás es publicar la versión anterior. Las columnas nuevas quedan vacías o sin leer; **no se borra nada**. Un gusto guardado es una fila común de lo aprendido, que el código viejo también entiende.
@@ -449,9 +517,8 @@ Ninguna frena la construcción. Aplicar cada migración sí necesita su OK, como
 
 | # | Pregunta | Recomendación | Si no contestás |
 |---|---|---|---|
-| 1 | ¿Las propuestas de aprendizaje van en tu columna de decisiones? | Sí, con máximo una abierta por negocio | Se hace así |
-| 2 | ¿El enlace de cada publicación lo pegás vos? | Sí, solo en las que te interese medir. Traerlo solo depende de Metricool y no comprobé si es gratis | Queda «pieza desconocida» donde falte |
-| 3 | La Empresa futura, ¿usa tu base o una cartera propia? `OBJETIVO.md` dice «la base del dueño» y el plan (página 23) la pone aparte | Tu base, con reserva por persona para que nunca le escriban los dos | La página lo muestra como «Falta decidir» |
+| 1 | ¿El enlace de cada publicación lo pegás vos? | Sí, solo en las que te interese medir. Traerlo solo depende de Metricool y no comprobé si es gratis | Queda «pieza desconocida» donde falte |
+| 2 | La Empresa futura, ¿usa tu base o una cartera propia? `OBJETIVO.md` dice «la base del dueño» y el plan (página 23) la pone aparte | Tu base, con reserva por persona para que nunca le escriban los dos | La página lo muestra como «Falta decidir» |
 
 ## 8. Qué no entra ahora
 
@@ -463,5 +530,14 @@ Ninguna frena la construcción. Aplicar cada migración sí necesita su OK, como
 - La semana ficticia: solo sus requisitos.
 - Repartir turnos o gasto según el ranking.
 - Traer alcance y clics solos desde redes, costo por cierre y gasto de Meta.
+- Medir cargos contra un grupo de control: falta que cada campaña guarde sus elegibles al salir (3.5).
 - Agrupar textos parecidos como «la misma promesa»: por ahora cada texto es su propia fila.
 - Rehacer redes, landings o la identidad externa de las marcas.
+
+## 9. Objeciones descartadas
+
+Ninguna. Los 16 puntos se comprobaron en el código, resultaron ciertos y están corregidos. Tres se resolvieron con una precisión propia:
+
+- **Promesa de Wasender:** el problema es más amplio que la rotación. Con plantilla fija también se elige una variante al azar (`src/lib/campaigns.ts:522-524`). Por eso el texto sale siempre del mensaje, haya rotación o no.
+- **Gustos en el núcleo:** además de `armar.ts` y `contexto-servidor.ts`, 8B toma `conocimiento-servidor.ts`. El tope de 60 se aplica en la consulta de `leerAprendido` (`:13`); filtrar después no devolvería las reglas que ya quedaron afuera.
+- **Resultado por cargo:** convivían dos pedidos, escribirlo tras el tilde y no construir de más. Queda el paso que escribe, probado con grupos inventados, y afuera todo lo que consulta grupos de control.
