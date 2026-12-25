@@ -449,6 +449,7 @@ export async function solicitarAtencion(input: {
           url: slug ? `/incidencias?perfil=${slug}` : "/perfiles",
           tag: `incidencia-reclamo:${opp.id}`,
           kind: "aviso",
+          rubroId: opp.rubro_id,
           eventKey: `incidencia:${opp.id}:${t.motivo}`,
         });
       } catch (err) {

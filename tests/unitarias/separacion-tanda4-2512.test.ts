@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { atenderCrisis } from "@/lib/atencion/crisis";
 import { solicitarAtencion } from "@/lib/captacion";
+import { vigilarPresupuesto } from "@/lib/presupuesto/servidor";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { cifrar } from "@/lib/wasender/cifrado";
 import { procesarWebhook } from "@/lib/wasender/entrada";
@@ -30,13 +31,14 @@ test("6 · dos personas en crisis dejan dos avisos en el teléfono: ninguno tapa
 
 const reclamo = (id: string, rubro_id: string) => ({ id, rubro_id, contact_id: `contacto-${id}`, conversation_id: `conv-${id}`, attention_state: "requiere_humano", capture_state: "en_conversacion" });
 
+const oportunidad = (id: string) => ({ tabla: "opportunities", metodo: "GET" as const, cuando: (p: { url: URL }) => p.url.search.includes(id), filas: reclamo(id, RUBRO_IDS.juridico) });
+
 async function reclamar(id: string) {
   await solicitarAtencion({ opportunityId: id, motivo: "amenaza_legal", actor: "sistema", chatYaPausado: true });
 }
 
 test("6 · dos reclamos serios dejan dos avisos", async (t) => {
   silenciar(t);
-  const oportunidad = (id: string) => ({ tabla: "opportunities", metodo: "GET" as const, cuando: (p: { url: URL }) => p.url.search.includes(id), filas: reclamo(id, RUBRO_IDS.juridico) });
   const { avisos } = telefonosFalsos(t, [{ id: "tel-1" }], [oportunidad("opp-1"), oportunidad("opp-2")]);
   await reclamar("opp-1");
   await reclamar("opp-2");
@@ -73,4 +75,43 @@ test("6 · si el mismo caso vuelve a avisar, el teléfono suena otra vez; sin et
   for (const datos of [{ title: "A", tag: "crisis:conv-1" }, { title: "B" }]) oyentes.push({ data: { json: () => datos }, waitUntil: () => undefined });
   assert.equal(mostrados[0].renotify, true);
   assert.equal(mostrados[1].renotify, false, "pedirlo sin etiqueta es un error del navegador y el aviso no se vería");
+});
+
+// ---------------------------------------------------------------- 2 · el aviso va al negocio que es
+
+const TELEFONOS = [
+  { id: "de-autos", rubro_id: RUBRO_IDS.agencia_0km },
+  { id: "de-juridico", rubro_id: RUBRO_IDS.juridico },
+  { id: "de-los-cuatro", rubro_id: null },
+];
+
+test("2 · un reclamo serio de Jurídico no llega al teléfono que recibe solo Autos", async (t) => {
+  silenciar(t);
+  const { avisos } = telefonosFalsos(t, TELEFONOS, [oportunidad("opp-1")]);
+  await reclamar("opp-1");
+  assert.deepEqual(avisos.map((a) => a.dispositivo), ["de-juridico", "de-los-cuatro"]);
+});
+
+const gasto = (diaPorRubro: Record<string, number>, mes = 0) => ({
+  tabla: "rpc/gasto_gemini_resumen",
+  filas: Object.entries(diaPorRubro).map(([rubro_id, usd]) => ({ rubro_id, tokens_entrada_dia: (usd / 0.3) * 1_000_000, tokens_salida_dia: 0, tokens_entrada_mes: (mes / 0.3) * 1_000_000, tokens_salida_mes: 0 })),
+});
+
+test("2 · el tope diario de IA de un negocio avisa solo a los suyos y abre su Salud", async (t) => {
+  silenciar(t);
+  const { avisos } = telefonosFalsos(t, TELEFONOS, [gasto({ [RUBRO_IDS.agencia_0km]: 1, [RUBRO_IDS.marketing]: 1 })]);
+  await vigilarPresupuesto(new Date("2026-12-25T15:00:00Z"));
+  assert.deepEqual(avisos.map((a) => [a.dispositivo, a.url]), [
+    ["de-autos", "/salud?perfil=agencia_0km"],
+    ["de-los-cuatro", "/salud?perfil=agencia_0km"],
+    ["de-los-cuatro", "/salud?perfil=marketing"],
+  ]);
+  assert.notEqual(avisos[1].tag, avisos[2].tag, "los topes de dos negocios no se tapan");
+});
+
+test("2 · el tope del mes es de todos: llega a los tres teléfonos", async (t) => {
+  silenciar(t);
+  const { avisos } = telefonosFalsos(t, TELEFONOS, [gasto({ [RUBRO_IDS.agencia_0km]: 0 }, 1_000)]);
+  await vigilarPresupuesto(new Date("2026-12-25T15:00:00Z"));
+  assert.deepEqual(avisos.map((a) => a.dispositivo), ["de-autos", "de-juridico", "de-los-cuatro"]);
 });
