@@ -335,3 +335,15 @@ test("7 · Configuración cuenta solo los retenidos del negocio y «Revisarlos»
   recorrer(GruposAjustesGenerales({ d: juridico }));
   assert.deepEqual(enlaces, ["/incidencias?perfil=juridico&vista=retenidos"]);
 });
+
+// ---------------------------------------------------------------- 9 · próximas citas sin las que ya no van
+
+test("9 · «Próximas citas» no trae canceladas, realizadas ni ausentes", async (t) => {
+  silenciar(t);
+  const { EstadisticasPerfil } = await import("@/components/estadisticas/estadisticas-perfil");
+  const { pedidos } = fetchFalso(t, [{ tabla: "rpc/profile_metrics", falla: {} }]);
+  await EstadisticasPerfil({ slug: "marketing", ruta: "/panel/marketing/estadisticas" });
+  const citas = pedidos.filter((p) => p.tabla === "appointments");
+  assert.equal(citas.length, 1);
+  assert.equal(citas[0].url.searchParams.get("status"), "not.in.(cancelada,realizada,ausente)");
+});
