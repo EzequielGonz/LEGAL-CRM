@@ -12,6 +12,7 @@ import { BaseQualityPanel } from "@/components/bases/base-quality-panel";
 import { ImportSummaryCard } from "@/components/bases/import-flow";
 import { Pager, pageFromParam } from "@/components/ui/pager";
 import { getBaseQuality } from "@/lib/bases/quality";
+import { repescaIncompleta } from "@/lib/seguimiento/repesca-base";
 import { MATCH_KIND_LABEL, type MatchKind } from "@/lib/bases/import";
 import { DETENTION_LABEL, type DetentionMotive } from "@/lib/detention";
 import { AREA_TO_RUBRO_ID, slugDeRubro } from "@/lib/rubros";
@@ -198,9 +199,19 @@ export async function BaseDetailView({
 
       {incompleta && (
         <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          Importación incompleta: se guardaron {savedRows ?? 0} de {base.total_rows} filas
-          {rawSummary?.error ? ` (motivo: ${rawSummary.error})` : ""}. Lo guardado se ve abajo y no se borra; para completar,
-          volvé a cargar el archivo (se registra como una base nueva).
+          {repescaIncompleta(rawSummary) ? (
+            <>
+              {rawSummary.error
+                ? `Esta base no se terminó de armar y no se usa. ${rawSummary.error} Generá una nueva desde Seguimiento.`
+                : "Esta base se está armando. Se activa sola cuando termina."}
+            </>
+          ) : (
+            <>
+              Importación incompleta: se guardaron {savedRows ?? 0} de {base.total_rows} filas
+              {rawSummary?.error ? ` (motivo: ${rawSummary.error})` : ""}. Lo guardado se ve abajo y no se borra; para completar,
+              volvé a cargar el archivo (se registra como una base nueva).
+            </>
+          )}
         </p>
       )}
 
