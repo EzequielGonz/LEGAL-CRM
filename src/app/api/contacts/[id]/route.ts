@@ -4,6 +4,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { telefonoEditado } from "@/lib/phone";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoPorFila } from "@/lib/separacion-personas";
 
 const EDITABLE_FIELDS = [
   "full_name",
@@ -44,6 +45,8 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
     return NextResponse.json({ error: "Nada para actualizar" }, { status: 400 });
   }
 
+  const ajeno = await rechazoPorFila(request, "contacts", params.id, body);
+  if (ajeno) return ajeno;
   const supabase = createAdminClient();
   // 25/12: el teléfono se guarda en el formato de WhatsApp; si no se entiende, se dice en vez de guardarlo mal.
   if ("phone" in patch) {

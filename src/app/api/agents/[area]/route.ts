@@ -5,6 +5,7 @@ import { respuestaErrorInterno } from "@/lib/error-publico";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import type { Area } from "@/lib/supabase/database.types";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 export async function POST(request: Request, props: { params: Promise<{ area: string }> }) {
   const params = await props.params;
@@ -20,6 +21,8 @@ export async function POST(request: Request, props: { params: Promise<{ area: st
 
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object") return NextResponse.json({ error: "El pedido no trae un JSON válido." }, { status: 400 });
+  const rechazo = rechazoDeOtroPerfil(request, { area: params.area }, body);
+  if (rechazo) return rechazo;
   const supabase = createAdminClient();
 
   const { data, error } = await supabase

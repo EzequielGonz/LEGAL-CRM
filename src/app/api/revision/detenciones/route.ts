@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { DETENTION_MOTIVES, createDetention, type DetentionMotive } from "@/lib/detention";
 import { requireSession } from "@/lib/acceso/autorizacion";
-import { mensajeVisible } from "@/lib/error-publico";
+import { mensajeVisible, respuestaErrorInterno } from "@/lib/error-publico";
 import { anotar } from "@/lib/base/resultado";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,11 @@ export async function POST(request: Request) {
   if (!contactId || !DETENTION_MOTIVES.includes(motive)) {
     return NextResponse.json({ error: "Falta el contacto o el motivo es inválido." }, { status: 400 });
   }
+  // 25/12: cada rubro separado.
+  const { data: persona, error: errorPersona } = await createAdminClient().from("contacts").select("rubro_id, area").eq("id", contactId).maybeSingle();
+  if (errorPersona) return respuestaErrorInterno(errorPersona, "revision/detenciones leer el contacto");
+  const rechazo = rechazoDeOtroPerfil(request, { rubroId: persona?.rubro_id, area: persona?.area }, body);
+  if (rechazo) return rechazo;
   try {
     const id = await createDetention({
       contactId,

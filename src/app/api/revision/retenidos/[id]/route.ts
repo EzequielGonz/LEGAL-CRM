@@ -6,6 +6,8 @@ import { mensajeVisible, respuestaErrorInterno } from "@/lib/error-publico";
 import { decidirReprocesar, frenoPorChatGuardado, notaReprocesoSinFirma } from "@/lib/webhooks/reprocesar";
 import { comprobarChatGuardado } from "@/lib/webhooks/chats-retenidos";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
+import { RUBRO_IDS } from "@/lib/rubros";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +38,9 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
     .maybeSingle();
   if (errorLectura) return respuestaErrorInterno(errorLectura, "revision/retenidos/[id] leer");
   if (!item) return NextResponse.json({ error: "No encontrado" }, { status: 404 });
+  // Un retenido sin rubro se ve solo en Jurídico (definiciones/retenidos.ts).
+  const rechazo = rechazoDeOtroPerfil(request, { rubroId: item.rubro_id ?? RUBRO_IDS.juridico }, body);
+  if (rechazo) return rechazo;
   if (item.reviewed_at) return NextResponse.json({ error: "Ya fue revisado" }, { status: 409 });
 
   let resumen: unknown = null;

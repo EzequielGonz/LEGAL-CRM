@@ -44,3 +44,26 @@ test("control común: desde otro perfil responde 403 sin datos; desde el dueño 
   // Lo que no es de ningún perfil no se frena.
   assert.equal(rechazoDeOtroPerfil(desde("marketing"), { area: null }), null);
 });
+
+test("control común: las pantallas del teléfono dicen su perfil", () => {
+  assert.equal(perfilQuePide(pedido("/api/x", { referer: `${SITIO}/telefono/juridico/campana` })), "juridico");
+  assert.equal(rechazoDeOtroPerfil(pedido("/api/x", { referer: `${SITIO}/telefono/marketing` }), { area: "civil" })?.status, 403);
+  // Ni la entrada general del teléfono ni una página de otro sitio dicen un perfil.
+  assert.equal(perfilQuePide(pedido("/api/x", { referer: `${SITIO}/telefono` })), null);
+  assert.equal(perfilQuePide(pedido("/api/x", { referer: "https://otro.prueba.invalid/telefono/marketing" })), null);
+});
+
+test("control común: lo que confirma el asistente dice su perfil aunque no salga de una pantalla", async () => {
+  const { ejecutarOperacionPanel } = await import("@/lib/asistente/panel-operaciones");
+  let salida: Request | null = null;
+  const fetchImpl = (async (url: URL, init: RequestInit) => {
+    salida = new Request(url, init);
+    return Response.json({ ok: true });
+  }) as unknown as typeof fetch;
+  await ejecutarOperacionPanel(
+    { rubro_id: RUBRO_IDS.juridico, payload: { clave: "base_archivar", perfil: "juridico", ids: { id: "0f8fad5b-d9cb-469f-a165-70867728950e" }, cuerpo: { accion: "recuperar", nota: "vieja" } } },
+    { origen: SITIO, cookie: "perfil_activo=marketing", fetchImpl }
+  );
+  // Con otro perfil recordado en la cookie, manda el de la propuesta.
+  assert.equal(perfilQuePide(salida as unknown as Request), "juridico");
+});

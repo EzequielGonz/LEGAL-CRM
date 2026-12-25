@@ -5,6 +5,7 @@ import { respuestaErrorInterno } from "@/lib/error-publico";
 import { cambiarLlamada } from "@/lib/citas/llamada";
 import { cuandoTexto, type DiaHabil, type Franja } from "@/lib/citas/llamada-reglas";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoPorFila } from "@/lib/separacion-personas";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,8 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const franja = body?.franja;
   if (!Number.isInteger(dia) || dia < 1 || dia > 5) return NextResponse.json({ error: "Elegí un día de lunes a viernes." }, { status: 400 });
   if (franja !== "manana" && franja !== "tarde") return NextResponse.json({ error: "Elegí mañana o tarde." }, { status: 400 });
+  const ajeno = await rechazoPorFila(request, "appointments", params.id, body);
+  if (ajeno) return ajeno;
   try {
     const r = await cambiarLlamada({ citaId: params.id, dia: dia as DiaHabil, franja: franja as Franja, actor: "operador", motivo: "Día del llamado elegido en Citas" });
     if (!r) return NextResponse.json({ error: "Solo se cambia el día de una llamada abierta." }, { status: 400 });

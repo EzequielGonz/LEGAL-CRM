@@ -5,6 +5,7 @@ import { importScrapedPlaces } from "@/lib/marketing/import-scrape";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 // Una búsqueda de hasta 60 negocios + hasta 2 pausas de 2s entre páginas de
 // Google puede llevar unos segundos — le damos margen extra a la función.
@@ -24,6 +25,9 @@ export async function POST(request: Request) {
   if (freno) return freno;
   const body = await request.json().catch(() => null);
   if (!body) return NextResponse.json({ error: "Body inválido" }, { status: 400 });
+  // Cada rubro separado: esta búsqueda es de Marketing.
+  const ajeno = rechazoDeOtroPerfil(request, { perfil: "marketing" }, body);
+  if (ajeno) return ajeno;
 
   const {
     rubro,
