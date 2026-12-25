@@ -163,3 +163,27 @@ test("página de Facebook: se puede escribir la coma y se guardan los dos mails"
   const enviado = JSON.parse(String((h.pedidos[0].cuerpo as FormData).get("datos")));
   assert.deepEqual(enviado.emails, ["uno@prueba.invalid", "dos@prueba.invalid"]);
 });
+
+// ---------------------------------------------------------------- contenido-7 · retomar un borrador
+
+test("borradores: «Retomar» lleva red, tema y texto al creador y guarda sobre el mismo borrador", async (t) => {
+  const ventana = (globalThis as any).window;
+  ventana.dispatchEvent = (e: any) => ventana.avisar({ type: e.type, detail: e.detail }, false);
+  const { CreadorGuiado, RetomarBorrador } = cargar("contenido/creador-guiado");
+  const borrador = { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", canal: "facebook", formato: "post", titulo: "Tema de prueba", texto: "Texto guardado" };
+  const vista = { pieza: { titulo: "Tema de prueba", texto: "Texto guardado", svg: "<svg></svg>", pilar: "x" }, faltan: [], consecuencias: { borrador: "", programar: "", publicar: "", bloqueos: [], sePublicaria: false } };
+  const h = await abrir(
+    t,
+    React.createElement("div", null, React.createElement(CreadorGuiado, { perfil: "marketing" }), React.createElement(RetomarBorrador, { borrador }), React.createElement(RetomarBorrador, { borrador: { ...borrador, id: "otro", formato: "carrusel" } })),
+    (p) => ({ cuerpo: p.metodo === "GET" ? { pilares: [], faltantes: [] } : p.cuerpo.accion === "vista" ? vista : { ok: true, estado: "borrador", mensaje: "" } })
+  );
+  await h.clic("Retomar");
+  assert.equal(h.campo("#guiado-tema").value, "Tema de prueba");
+  assert.equal(h.campo("#guiado-texto").value, "Texto guardado");
+  assert.match(h.texto(), /Retomaste un borrador/);
+  await h.clic("Ver vista previa");
+  await h.clic("Guardar borrador");
+  const guardado = h.pedidos.at(-1)!.cuerpo;
+  assert.deepEqual([guardado.canal, guardado.textoPropio, guardado.borradorId], ["facebook", "Texto guardado", borrador.id]);
+  assert.equal((documento.body.querySelectorAll("button") as any[]).filter((b) => b.textContent.trim() === "Retomar").length, 1, "lo que el creador no puede armar igual no se ofrece");
+});

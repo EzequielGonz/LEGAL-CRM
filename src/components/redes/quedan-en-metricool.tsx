@@ -15,7 +15,7 @@ export function QuedanEnMetricool({ perfil, cantidad }: { perfil: string; cantid
   useEffect(() => setQuedan(cantidad), [cantidad]);
 
   async function sacar() {
-    if (!(await pedirConfirmacion({ titulo: "¿Sacar de Metricool lo que falta publicar?", texto: "No se publican. Quedan guardadas en el panel; para que salgan hay que volver a programarlas.", confirmar: "Sacar de Metricool", cancelar: "Volver", peligro: true }))) return;
+    if (!(await pedirConfirmacion({ titulo: "¿Sacar de Metricool lo que falta publicar?", texto: "No se publican. Quedan guardadas en el panel; para que salgan hay que volver a programarlas con otra fecha u hora.", confirmar: "Sacar de Metricool", cancelar: "Volver", peligro: true }))) return;
     setOcupado(true);
     setAviso(null);
     try {

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { EnlaceAvanzado, enfocarCampo, useNivel } from "@/components/nivel/nivel";
+import { pedirConfirmacion } from "@/components/ui/dialogo-confirmar";
 import { limpiarSvg } from "@/lib/contenido/svg-seguro";
 
 /**
@@ -20,6 +21,8 @@ interface Borrador {
   canal: Canal;
   textoPropio: string;
   fecha: string;
+  /** Borrador guardado que se está retomando: guardar actualiza ese mismo. */
+  borradorId?: string;
 }
 interface Vista {
   pieza: { titulo: string; texto: string; svg: string; pilar: string };
@@ -27,6 +30,27 @@ interface Vista {
   consecuencias: { borrador: string; programar: string; publicar: string; bloqueos: string[]; sePublicaria: boolean };
 }
 const VACIO: Borrador = { tema: "", indicePilar: null, canal: "instagram", textoPropio: "", fecha: "" };
+
+const EVENTO_RETOMAR = "crm:contenido:retomar";
+
+/** Un borrador que el creador guiado puede volver a armar igual (posteo de Instagram o Facebook). */
+export interface BorradorGuardado {
+  id: string;
+  canal: string;
+  formato: string;
+  titulo: string | null;
+  texto: string;
+}
+
+/** «Retomar» (25/12): lleva el borrador guardado al creador de esta misma pantalla. */
+export function RetomarBorrador({ borrador }: { borrador: BorradorGuardado }) {
+  if (borrador.formato !== "post" || !["instagram", "facebook"].includes(borrador.canal)) return null;
+  return (
+    <button type="button" onClick={() => window.dispatchEvent(new CustomEvent(EVENTO_RETOMAR, { detail: borrador }))} aria-label={`Retomar el borrador: ${borrador.titulo ?? borrador.texto.slice(0, 60)}`} className="tactil rounded-lg border border-slate-300 px-3 text-sm font-medium text-slate-900 hover:bg-slate-50">
+      Retomar
+    </button>
+  );
+}
 
 async function pedir(url: string, method = "GET", body?: unknown) {
   const res = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
@@ -70,6 +94,23 @@ export function CreadorGuiado({ perfil }: { perfil: string }) {
     }
   }, [b, clave]);
 
+  const actual = useRef(b);
+  actual.current = b;
+  useEffect(() => {
+    const retomar = async (e: Event) => {
+      const d = (e as CustomEvent<BorradorGuardado>).detail;
+      const x = actual.current;
+      const pierde = x.borradorId !== d.id && !!(x.tema.trim() || x.textoPropio.trim());
+      if (pierde && !(await pedirConfirmacion({ titulo: "¿Retomar este borrador?", texto: "Reemplaza lo que estabas escribiendo, que no está guardado.", confirmar: "Retomar borrador", cancelar: "Volver" }))) return;
+      setB({ ...VACIO, canal: d.canal as Canal, tema: (d.titulo ?? "").slice(0, 120), textoPropio: d.texto, borradorId: d.id });
+      setVista(null);
+      setMsg(null);
+      enfocarCampo("guiado-tema");
+    };
+    window.addEventListener(EVENTO_RETOMAR, retomar);
+    return () => window.removeEventListener(EVENTO_RETOMAR, retomar);
+  }, []);
+
   const cambiarB = (c: Partial<Borrador>) => {
     setB((x) => ({ ...x, ...c }));
     setVista(null);
@@ -81,6 +122,7 @@ export function CreadorGuiado({ perfil }: { perfil: string }) {
     indicePilar: b.indicePilar ?? undefined,
     textoPropio: b.textoPropio,
     accion,
+    borradorId: b.borradorId,
     fecha: b.fecha ? new Date(b.fecha).toISOString() : undefined,
   });
 
@@ -123,6 +165,14 @@ export function CreadorGuiado({ perfil }: { perfil: string }) {
 
   return (
     <div className="space-y-5">
+      {b.borradorId && (
+        <p className="text-sm text-slate-700">
+          Retomaste un borrador: al guardar se actualiza ese mismo.{" "}
+          <button type="button" onClick={() => { setB(VACIO); setVista(null); }} className="tactil underline underline-offset-2">
+            Empezar otra pieza
+          </button>
+        </p>
+      )}
       <ol className="space-y-5">
         <li>
           <label htmlFor="guiado-tema" className="block text-sm font-semibold text-slate-900">

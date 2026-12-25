@@ -255,3 +255,30 @@ test("marca: un WhatsApp incompleto se rechaza señalando el campo y no se guard
   assert.equal(r.cuerpo.campo, "whatsapp");
   assert.ok(!pedidos.some((p) => p.tabla === "brand_briefs" && p.metodo === "POST"));
 });
+
+// ---------------------------------------------------------------- contenido-7 · retomar un borrador
+
+const BORRADOR = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const cambiosDe = (pedidos: PedidoFalso[]) => pedidos.filter((p) => p.tabla === "content_pieces" && p.metodo === "PATCH");
+
+test("borrador retomado: guardar actualiza ese mismo, solo si sigue siendo un borrador de este perfil", async (t) => {
+  const { pedidos } = fetchFalso(t, [SESION, BRIEF, politicaCon(), { tabla: "content_pieces", metodo: "PATCH", filas: [{ id: BORRADOR, estado: "borrador" }] }], { entorno: ENTORNO });
+  const r = await llamar(pieza, "POST", { ...PEDIDO, accion: "borrador", borradorId: BORRADOR });
+  assert.equal(r.cuerpo.id, BORRADOR);
+  const [c] = cambiosDe(pedidos);
+  assert.equal(cuerpoDe(c).texto, PEDIDO.textoPropio);
+  assert.deepEqual(["id", "rubro_id", "estado"].map((k) => c.url.searchParams.get(k)), [`eq.${BORRADOR}`, `eq.${RUBRO}`, "eq.borrador"]);
+  assert.ok(!pedidos.some((p) => p.tabla === "content_pieces" && p.metodo === "POST"), "no queda duplicado");
+});
+
+test("borrador retomado: al programarlo se archiva; si Metricool lo rechazó, sigue como borrador", async (t) => {
+  callar(t);
+  const bien = fetchFalso(t, [SESION, BRIEF, politicaCon(), ALTA()], { entorno: ENTORNO, externo: acepta });
+  await llamar(pieza, "POST", { ...conFecha(), borradorId: BORRADOR });
+  const archivo = cambiosDe(bien.pedidos).find((p) => p.url.searchParams.get("id") === `eq.${BORRADOR}`)!;
+  assert.equal(cuerpoDe(archivo).estado, "cancelada");
+  assert.equal(archivo.url.searchParams.get("estado"), "eq.borrador");
+  const mal = fetchFalso(t, [SESION, BRIEF, politicaCon(), ALTA()], { entorno: ENTORNO, externo: () => Response.json({ message: "no" }, { status: 400 }) });
+  await llamar(pieza, "POST", { ...conFecha(), borradorId: BORRADOR });
+  assert.ok(!cambiosDe(mal.pedidos).some((p) => p.url.searchParams.get("id") === `eq.${BORRADOR}`));
+});

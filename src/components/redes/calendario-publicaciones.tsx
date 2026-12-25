@@ -123,7 +123,7 @@ export function CalendarioPublicaciones({ piezas: inicial }: { piezas: PiezaCale
                     </div>
                     <p title={p.titulo || p.texto} className="mt-1 line-clamp-2 text-sm font-medium text-slate-900">{p.titulo || p.texto}</p>
                     {(avisos[p.id] || p.estado === "cancelada") && <p role="alert" className="mt-1 text-xs font-medium text-red-700">{avisos[p.id] || SIGUE_ALLA}</p>}
-                    {p.estado === "programada" && !p.proveedor_id && <p className="mt-1 text-xs text-amber-800">No llegó a Metricool: no sale sola. Cancelala y volvé a programarla.</p>}
+                    {p.estado === "programada" && !p.proveedor_id && <p className="mt-1 text-xs text-amber-800">No llegó a Metricool: no sale sola. Volvé a programarla con otra hora.</p>}
                     {p.motivo && !["programada", "cancelada"].includes(p.estado) && <p title={p.motivo} className="mt-1 line-clamp-2 text-xs text-amber-800">{p.motivo}</p>}
                     <div className="mt-2 flex flex-wrap gap-3 text-xs font-medium">
                       <button type="button" onClick={() => setAbierta(abiertaEsta ? null : p.id)} className="text-slate-700 underline underline-offset-2">

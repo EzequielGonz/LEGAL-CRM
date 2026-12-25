@@ -37,7 +37,7 @@ export function consecuencias(ev: EvaluacionPieza, motivosBrief: string[] = [], 
   const bloqueos = [...motivosBrief, ...ev.motivos.map((m) => MOTIVO_RETENCION_TEXTO[m]), ...(metricoolListo ? [] : ["Falta conectar Metricool"])];
   const sePublicaria = ev.publicable && motivosBrief.length === 0 && metricoolListo;
   return {
-    borrador: "Se guarda como borrador en Contenido. No se programa ni se publica; podés retomarlo cuando quieras.",
+    borrador: "Se guarda como borrador en Contenido. No se programa ni se publica; podés retomarlo cuando quieras desde «Borradores».",
     programar: sePublicaria
       ? "Se manda a Metricool y se publica sola en la fecha elegida, con este texto y una placa de tu marca con el título. Podés cancelarla antes desde Publicaciones."
       : "Queda guardada con su fecha, pero no se publica mientras siga pendiente lo que figura abajo.",
@@ -50,7 +50,7 @@ export function consecuencias(ev: EvaluacionPieza, motivosBrief: string[] = [], 
 
 /** Lo que pasó al programar, según lo que contestó Metricool (25/12): solo se dice «sale sola» si la aceptó. */
 export function mensajeAlProgramar(r: { estado: string; motivo: string | null; metricool: string; duplicada?: boolean }): string {
-  if (r.duplicada) return "Esa misma pieza ya estaba guardada para esa fecha: no se repitió. Fijate cómo quedó en Publicaciones.";
+  if (r.duplicada) return "Esa misma pieza ya estaba guardada para esa fecha: no se repitió. Fijate cómo quedó en Publicaciones o elegí otra hora para mandarla de nuevo.";
   if (r.metricool === "programada") return "Metricool la aceptó: se publica sola en la fecha elegida. Podés cancelarla antes desde Publicaciones.";
   const motivo = (r.motivo ?? "").replace(/\.$/, "");
   if (r.estado === "incierta") return `${motivo || "No se sabe si Metricool la programó: revisala allá antes de repetir"}.`;

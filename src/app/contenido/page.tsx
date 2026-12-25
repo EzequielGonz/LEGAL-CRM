@@ -7,7 +7,7 @@ import { enMetricoolAFuturo } from "@/lib/redes/pausa";
 import { panoramaContenido } from "@/lib/contenido/panel";
 import { CalendarioControl, PedidoContenido } from "@/components/contenido/contenido-acciones";
 import { AuditoriaLanding, BriefMarca, GeneradorPiezas } from "@/components/contenido/contenido-etapa3";
-import { CreadorGuiado } from "@/components/contenido/creador-guiado";
+import { CreadorGuiado, RetomarBorrador } from "@/components/contenido/creador-guiado";
 import { MarcoPerfil } from "@/components/perfiles/marco-perfil";
 import { EnlaceVolver } from "@/components/ui/enlaces-navegacion";
 import { EnlaceAvanzado } from "@/components/nivel/nivel";
@@ -129,11 +129,18 @@ export default async function ContenidoPage(props: { searchParams: Promise<{ per
           ) : (
             <ul className="divide-y divide-slate-100">
               {p.borradores.map((x: any) => (
-                <li key={x.id} className="flex flex-col gap-0.5 py-2 text-sm sm:flex-row sm:justify-between sm:gap-3">
-                  <span className="min-w-0 text-slate-800 [overflow-wrap:anywhere]">
-                    {CANAL_LABEL[x.canal] ?? x.canal} · {x.titulo ?? x.texto.slice(0, 80)}
-                  </span>
-                  <span className="shrink-0 text-xs text-slate-600">Guardado {fecha(x.updated_at)}</span>
+                <li key={x.id} className="flex flex-col gap-2 py-2 text-sm sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+                  <div className="min-w-0 text-slate-800 [overflow-wrap:anywhere]">
+                    <p>
+                      {CANAL_LABEL[x.canal] ?? x.canal} · {x.titulo ?? x.texto.slice(0, 80)}
+                    </p>
+                    <p className="text-xs text-slate-600">Guardado {fecha(x.updated_at)}</p>
+                    <details className="mt-1 text-xs text-slate-700">
+                      <summary className="cursor-pointer">Ver texto</summary>
+                      <p className="mt-1 whitespace-pre-line">{x.texto}</p>
+                    </details>
+                  </div>
+                  <RetomarBorrador borrador={{ id: x.id, canal: x.canal, formato: x.formato, titulo: x.titulo, texto: x.texto }} />
                 </li>
               ))}
             </ul>
