@@ -13,12 +13,12 @@
  * justo antes de mandar. Nada de esto toca la gestión comercial del bot.
  */
 import { createAdminClient } from "@/lib/supabase/admin";
-import { anotar, exigir } from "@/lib/base/resultado";
+import { anotar, esFallaDeBase, exigir } from "@/lib/base/resultado";
 import { contactBlockReason } from "@/lib/detention";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { loadContactCalendar } from "@/lib/contacto/calendario";
 import { channelWindow, isContactAllowed, nextAllowedInstant } from "@/lib/contacto/reglas";
-import { AutomaticSendBlockedError, insertMessageRow, sendOutboundMessage } from "@/lib/messaging";
+import { AutomaticSendBlockedError, bloqueoReintentable, insertMessageRow, sendOutboundMessage } from "@/lib/messaging";
 import { logOpportunityEvent } from "@/lib/opportunities";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import { salidaDeConversacion } from "@/lib/wasender/proveedor";
@@ -384,7 +384,13 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrar: Ce
     .maybeSingle();
   if (errorUltimo) return reintentar("los mensajes de la persona");
   const ventana = channelWindow(ultimo?.created_at ? new Date(ultimo.created_at) : null, ahora).open;
-  const salida = await salidaDeConversacion(conv.id);
+  let salida: Awaited<ReturnType<typeof salidaDeConversacion>>;
+  try {
+    salida = await salidaDeConversacion(conv.id);
+  } catch (err) {
+    if (!esFallaDeBase(err)) throw err;
+    return reintentar("la línea del chat");
+  }
 
   try {
     if (ventana || salida.proveedor === "wasender") {
@@ -447,6 +453,7 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrar: Ce
     await cerrar("enviada", null, { message_id: saved?.id ?? null, sent_at: sentAt });
     return { action: "enviada", detail: `${t.kind} (plantilla)` };
   } catch (err) {
+    if (bloqueoReintentable(err)) return reintentar("si correspondía enviar");
     if (err instanceof AutomaticSendBlockedError) {
       await cerrar("cancelada", err.reason);
       return { action: "cancelada", detail: err.reason };
