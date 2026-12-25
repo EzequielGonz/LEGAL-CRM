@@ -1,7 +1,7 @@
 // Etapa 1B (25/12) · «Antes de lanzar»: reglas puras, huella y lo que viaja a la pantalla. Datos inventados.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { contarParaElTope, cupoRestante, esMotivoPrevia, MOTIVOS_PREVIA, previaDeCampana, reservaOcupa, type CondicionesPrevia, type FilaReserva, type PersonaPrevia, type PreviaDeCampana } from "@/lib/campanas/previa";
+import { contarParaElTope, cupoRestante, esMotivoPrevia, MOTIVOS_PREVIA, previaDeCampana, type CondicionesPrevia, type PersonaPrevia, type PreviaDeCampana } from "@/lib/campanas/previa";
 import { esHuella, huellaDePrevia, type ConfiguracionHuella } from "@/lib/campanas/previa-huella";
 import { FILAS_POR_PAGINA, fraseDePrevia, listaDePrevia, resumenDePrevia } from "@/lib/campanas/previa-respuesta";
 import { decidirAntesDeEnviar } from "@/lib/campanas/reglas-motor";
@@ -16,7 +16,7 @@ function persona(x: Partial<PersonaPrevia> = {}): PersonaPrevia {
   const telefono = x.telefono === undefined ? `54911${String(serie).padStart(8, "0")}` : x.telefono;
   return {
     id, contactId: `c-${id}`, nombre: "Persona", telefono, telefonoClave: telefono, estado: "pendiente", incierto: false, nota: null, detencion: null,
-    automaticos: 0, fallidos: 0, conflicto: null, faltaDato: null, tambienEn: { campana: null, recontacto: false, seguimiento: false }, ...x,
+    automaticos: 0, fallidos: 0, conflicto: null, diferidoHasta: null, faltaDato: null, tambienEn: { campana: null, recontacto: false, seguimiento: false }, ...x,
   };
 }
 const motivoDe = (p: PreviaDeCampana, id: string) => p.grupos.flatMap((g) => g.motivos).filter((m) => m.filas.some((f) => f.id === id)).map((m) => m.clave);
@@ -38,7 +38,9 @@ test("CAMP-2: cada caso cae en su motivo y los grupos suman el total", () => {
     [{ automaticos: 4, fallidos: 0 }, "tope_salidas"],
     [{ automaticos: 2, fallidos: 2 }, "sale"],
     [{ telefono: null }, "sin_telefono"],
-    [{ conflicto: "Conflicto entre campañas: otra" }, "reserva_activa"],
+    [{ conflicto: { texto: "Diferido: otra", incierto: false } }, "reserva_activa"],
+    [{ conflicto: { texto: "Diferido: otra", incierto: true }, diferidoHasta: "12:10" }, "reserva_incierta"],
+    [{ diferidoHasta: "12:10" }, "diferido"],
     [{ faltaDato: "Nombre para {{1}}" }, "falta_dato"],
     [{ tambienEn: { campana: "«Otra»", recontacto: true, seguimiento: true } }, "tambien_campana"],
     [{ tambienEn: { campana: null, recontacto: true, seguimiento: true } }, "tambien_recontacto"],
@@ -51,7 +53,7 @@ test("CAMP-2: cada caso cae en su motivo y los grupos suman el total", () => {
   const p = previaDeCampana(personas, LIBRE);
   casos.forEach(([, motivo], i) => assert.deepEqual(motivoDe(p, personas[i].id), [motivo]));
   cierra(p, casos.length);
-  assert.deepEqual([p.elegibles, p.excluidos, p.dudosos], [5, 7, 3]);
+  assert.deepEqual([p.elegibles, p.excluidos, p.dudosos], [5, 9, 3]);
 });
 
 test("una fila repetida en la lectura se cuenta una vez, y sin nadie no inventa nada", () => {
@@ -114,21 +116,36 @@ test("CAMP-1: un solo texto para el tope en los tres casos", () => {
   assert.deepEqual(contarParaElTope([t(1, "fallido"), t(2, "leido"), t(3, "fallido")], "2026-12-02T10:00:00.12+00:00"), { automaticos: 1, fallidos: 1 }, "contestó: vuelve a cero");
 });
 
-test("reserva del teléfono: ocupa lo que está saliendo, lo recién enviado y lo incierto", () => {
-  const ahora = new Date("2026-12-21T15:00:00Z");
-  const hace = (s: number) => new Date(ahora.getTime() - s * 1000).toISOString();
-  const f = (x: Partial<FilaReserva>): FilaReserva => ({ id: "r", status: "enviando", sent_at: null, claimed_at: hace(70), send_started_at: null, send_uncertain: false, telefono_reservado_at: hace(60), ...x });
-  const ocupa = (x: Partial<FilaReserva>) => reservaOcupa(f(x), ahora, 600);
-  assert.deepEqual(ocupa({}), { ocupa: true, incierto: false });
-  assert.deepEqual(ocupa({ telefono_reservado_at: hace(700), claimed_at: hace(710) }).ocupa, false, "venció");
-  assert.deepEqual(ocupa({ telefono_reservado_at: hace(700), claimed_at: hace(710), send_started_at: hace(699) }), { ocupa: true, incierto: true });
-  assert.equal(ocupa({ telefono_reservado_at: hace(90) }).ocupa, false, "la marca es de un intento anterior");
-  assert.equal(ocupa({ status: "enviado" }).ocupa, true);
-  assert.equal(ocupa({ status: "enviado", telefono_reservado_at: hace(700) }).ocupa, false);
-  assert.equal(ocupa({ status: "opt_out" }).ocupa, false);
-  assert.equal(ocupa({ status: "opt_out", sent_at: hace(50) }).ocupa, true);
-  assert.deepEqual(ocupa({ status: "revisar", send_uncertain: true, telefono_reservado_at: hace(9999) }), { ocupa: true, incierto: true });
-  for (const status of ["pendiente", "fallo", "revisar"]) assert.equal(ocupa({ status }).ocupa, false, status);
+test("diferidos: no figuran como que pueden salir, dicen desde cuándo, no gastan cupo y la espera no cambia la huella", () => {
+  const [espera, libre] = [persona({ diferidoHasta: "12:10" }), persona()];
+  const p = previaDeCampana([espera, libre], { ...LIBRE, cupos: [{ restante: 1, detalle: "z" }] });
+  cierra(p, 2);
+  assert.deepEqual([motivoDe(p, espera.id), motivoDe(p, libre.id)], [["diferido"], ["sale"]]);
+  assert.deepEqual([p.elegibles, p.excluidos, p.salenDespues], [1, 1, 1]);
+  assert.match(p.grupos[1].motivos[0].filas[0].detalle!, /desde las 12:10/);
+  assert.equal(huellaDePrevia(p, CONFIG), huellaDePrevia(previaDeCampana([{ ...espera, diferidoHasta: null }, libre], LIBRE), CONFIG));
+  // Con la campaña frenada no se promete que salga después.
+  const frenada = previaDeCampana([espera, persona({ conflicto: { texto: "x", incierto: false } })], { ...LIBRE, bloqueo: { motivo: "pausa_general", detalle: "x" } });
+  assert.deepEqual([frenada.salenDespues, frenada.excluidos, frenada.grupos[1].motivos.map((m) => m.clave)], [0, 2, ["pausa_general"]]);
+});
+
+test("quien el motor cerraría igual conserva ese motivo aunque esté diferido; el dato que falta va antes que el choque", () => {
+  const casos: [Partial<PersonaPrevia>, string][] = [
+    [{ detencion: BAJA }, "detenido"],
+    [{ automaticos: 3 }, "tope_salidas"],
+    [{ telefono: null }, "sin_telefono"],
+    [{ faltaDato: "Nombre para {{1}}", conflicto: { texto: "x", incierto: false } }, "falta_dato"],
+  ];
+  for (const [x, motivo] of casos) {
+    const una = persona({ ...x, diferidoHasta: "12:10" });
+    assert.deepEqual(motivoDe(previaDeCampana([una], LIBRE), una.id), [motivo]);
+  }
+});
+
+test("un choque: se espera y sale después; si el otro envío es incierto, no se promete", () => {
+  const p = previaDeCampana([persona({ conflicto: { texto: "a", incierto: false } }), persona({ conflicto: { texto: "b", incierto: true } })], LIBRE);
+  assert.deepEqual([p.excluidos, p.salenDespues], [2, 1]);
+  for (const m of p.grupos[1].motivos) assert.doesNotMatch(`${m.titulo} ${m.explicacion}`, /a revisar/i);
 });
 
 const CONFIG: ConfiguracionHuella = { proveedor: "meta", linea: "l1", plantillas: ["a", "b"], horario: { desde: 8, hasta: 21 }, dias: [1, 2], topes: [50, null] };

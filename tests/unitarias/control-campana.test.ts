@@ -109,6 +109,12 @@ for (const proveedor of ["meta", "wasender"] as const) {
 
     assert.equal(m.envios.length, 1, `lugar para 1 envío (tope de hoy: ${tope}) y salieron ${m.envios.length}: ${r.map((x) => x.action).join(" y ")}; ${m.diagnostico()}`);
   });
+
+  test(`control tope diario (${proveedor}): dos campañas de la misma línea a la vez no pasan del tope`, async (t) => {
+    const { m, tope, campanas } = lineaCasiLlena(t, proveedor);
+    const r = await Promise.all(campanas.map((id) => tickCampaign(id, { now: m.now })));
+    assert.ok(m.envios.length <= 1, `la línea tenía lugar para 1 envío (tope de hoy: ${tope}) y se hicieron ${m.envios.length} pedidos al proveedor: ${r.map((x) => x.action).join(" y ")}`);
+  });
 }
 
 for (const proveedor of ["meta", "wasender"] as const) {
@@ -184,6 +190,24 @@ test("control campaña: una campaña pausada no manda, no toca la cola y no se d
   await tickCampaign(m.campaignId, { now: m.now });
   assert.equal(campana.status, "pausada", "un paso no puede finalizar una campaña pausada");
 });
+
+for (const proveedor of ["meta", "wasender"] as const) {
+  test(`control campaña (${proveedor}): dos campañas con el mismo número: sale uno y la otra ficha queda pendiente y diferida`, async (t) => {
+    const m = montar(t, { proveedor });
+    const otra = m.segundaCampana();
+    m.base.filas("contacts").find((c) => c.id === BETO.contactId)!.phone = ANA.telefono;
+
+    await tickCampaign(m.campaignId, { now: m.now });
+    m.pasarElTiempo();
+    await tickCampaign(otra, { now: m.now });
+
+    assert.equal(m.envios.length, 1);
+    const espera = m.destinatario(BETO.destinatarioId);
+    assert.deepEqual([espera.status, espera.attempts], ["pendiente", 0], "no se cierra ni gasta un intento");
+    assert.match(espera.error, /^Diferido: este teléfono ya lo tomó la campaña «Campaña de control»/);
+    assert.ok(espera.diferido_hasta > new Date().toISOString(), "no se lo vuelve a tomar enseguida");
+  });
+}
 
 test("control campaña: sin la migración 0720 (como está producción) la campaña manda igual", async (t) => {
   const m = montar(t, { sinReserva: true });

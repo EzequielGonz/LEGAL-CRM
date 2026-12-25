@@ -4,7 +4,7 @@ import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
-import { CON_PAUSA, RedSimulada, SIN_PAUSA, canalId, crearContacto, crearConversacion, db, esperarApi, fijarPausa, pedido, prepararSesionDePrueba, telefonoFicticio } from "./soporte/entorno";
+import { CON_PAUSA, RedSimulada, SIN_PAUSA, canalId, crearContacto, crearConversacion, db, esperarApi, fijarPausa, pedido, prepararSesionDePrueba, sql, telefonoFicticio } from "./soporte/entorno";
 import { AGENCIA, EN_HORARIO, crearCampana, estadoDestinatarios } from "./soporte/campanas";
 import { tickCampaign } from "@/lib/campaigns";
 import { createDetention } from "@/lib/detention";
@@ -14,6 +14,7 @@ import { POST as lanzar } from "@/app/api/campaigns/[id]/launch/route";
 import { POST as planear } from "@/app/api/campaigns/plan/route";
 import { POST as resolver } from "@/app/api/campaigns/[id]/destinatarios/[ccId]/route";
 import { cifrar } from "@/lib/wasender/cifrado";
+import { leerRespuestaReserva, textoConflicto, type OrigenEnvio } from "@/lib/campanas/reserva-telefono";
 
 let original: typeof fetch;
 let red: RedSimulada;
@@ -46,6 +47,11 @@ async function sumar(campaignId: string, contactId: string, x: Record<string, un
   return bien(await db().from("campaign_contacts").insert({ campaign_id: campaignId, contact_id: contactId, status: "pendiente", priority: 1, ...x } as any).select("id").single()).data!.id as string;
 }
 /** Automáticos ya enviados a alguien, del más viejo al más nuevo: cómo terminó cada uno, o «respondió». */
+/** Deja el teléfono de esa persona tomado por un envío, desde hace tantos segundos. */
+async function reservar(contactId: string, origen: OrigenEnvio, referencia: string, hace = 0) {
+  const telefono = sql(`select public.normalize_phone_ar(phone) from contacts where id = '${contactId}'`);
+  bien(await db().from("envio_reservas" as any).upsert({ telefono, origen, referencia, reservado_at: new Date(Date.now() - hace * 1000).toISOString() } as any, { onConflict: "telefono" }));
+}
 async function historial(contactId: string, pasos: ("fallido" | "leido" | "respondio")[], area = "agencia_0km") {
   const conv = await crearConversacion(contactId, { area });
   for (const [i, paso] of pasos.entries()) {
@@ -83,7 +89,8 @@ test("la previa no escribe y coincide, persona por persona, con lo que después 
   await historial(ajena.id, ["leido", "leido", "leido"], "civil");
   bien(await db().from("contacts").update({ phone: null }).eq("id", sinTelefono.contactId));
   const otra = await crearCampana("previa otra", 0);
-  await sumar(otra.campaignId, reservado.contactId, { status: "enviado", sent_at: new Date().toISOString(), telefono_reservado: reservado.phone, telefono_reservado_at: new Date().toISOString() });
+  await sumar(otra.campaignId, reservado.contactId);
+  assert.equal((await tickCampaign(otra.campaignId, { now: EN_HORARIO })).action, "sent");
   await sumar(otra.campaignId, enOtra.contactId);
 
   const antes = await estadoDestinatarios(c.campaignId);
@@ -91,7 +98,7 @@ test("la previa no escribe y coincide, persona por persona, con lo que después 
   // La reserva vence según el reloj de la base: esta prueba calcula con la hora real y abre el horario a mano.
   const calculo = (await leerPreviaDeCampana(c.campaignId))!;
   const escrituras = pedidos.filter((p) => !["GET", "HEAD"].includes(p.metodo)).map((p) => p.ruta);
-  assert.deepEqual([...new Set(escrituras)].filter((r) => r !== "rpc/detained_contact_ids"), [], "solo lecturas");
+  assert.deepEqual([...new Set(escrituras)].filter((r) => !["rpc/detained_contact_ids", "rpc/envio_estado_reservas"].includes(r)), [], "solo lecturas");
   assert.deepEqual(await estadoDestinatarios(c.campaignId), antes);
   const base = new Map(calculo.previa.grupos.flatMap((g) => g.motivos.flatMap((m) => m.filas.map((f) => [f.id, f.base] as const))));
   motivos(calculo);
@@ -108,40 +115,127 @@ test("la previa no escribe y coincide, persona por persona, con lo que después 
     const texto = `${motivo}: ${f.status} ${f.error ?? f.review_reason ?? ""}`;
     if (["sale", "tambien_campana"].includes(motivo)) assert.equal(f.status, "enviado", texto);
     else if (motivo === "detenido") assert.equal(f.status, "opt_out", texto);
-    else if (motivo === "reserva_activa") assert.match(`${f.status} ${f.review_reason}`, /^revisar Conflicto entre campañas/, texto);
-    else assert.match(`${f.status} ${f.error}`, motivo === "sin_telefono" ? /^fallo Sin teléfono/ : /^fallo Tope por persona/, texto);
+    else if (motivo === "reserva_activa") {
+      assert.equal(f.status, "pendiente", texto);
+      const dicho = calculo.previa.grupos.flatMap((g) => g.motivos.flatMap((m) => m.filas)).find((x) => x.id === d.ccId)!.detalle!;
+      assert.match(f.error, /^Diferido: este teléfono ya lo tomó la campaña «PRUEBA previa otra»/);
+      assert.ok(dicho.startsWith(f.error), `la previa dice lo mismo que el motor: ${dicho}`);
+    } else assert.match(`${f.status} ${f.error}`, motivo === "sin_telefono" ? /^fallo Sin teléfono/ : /^fallo Tope por persona/, texto);
   }
   const final = await calcular(c.campaignId);
-  assert.deepEqual([final.previa.total, final.yaResueltos], [1, 10], "solo queda el que hay que revisar");
+  assert.deepEqual([final.previa.total, final.yaResueltos], [1, 10], "solo queda el diferido");
+  assert.deepEqual([motivos(final).get(reservado.ccId), final.previa.elegibles, final.previa.salenDespues], ["diferido", 0, 1]);
+  assert.match(todasLasFilas(final)[0].detalle!, /desde las \d\d:\d\d/);
   assert.notEqual(final.huella, calculo.huella);
+
+  // Pasada la espera: la previa dice que sale y el motor lo manda.
+  sql(`update envio_reservas set reservado_at = now() - interval '11 minutes' where referencia in (select id from campaign_contacts where contact_id = '${reservado.contactId}');
+       update campaign_contacts set diferido_hasta = '2026-10-01' where id = '${reservado.ccId}'`);
+  assert.equal(motivos(await calcular(c.campaignId)).get(reservado.ccId), "sale");
+  await tickCampaign(c.campaignId, { now: EN_HORARIO });
+  assert.equal((await estadoDestinatarios(c.campaignId)).get(reservado.ccId).status, "enviado");
 });
 
-test("la regla de la reserva es la misma que aplica la base", async () => {
-  const casos: Record<string, unknown>[] = [
-    { status: "enviado", sent_at: new Date().toISOString(), hace: 60 },
-    { status: "enviado", sent_at: new Date().toISOString(), hace: 900 },
-    { status: "enviando", claimed: 70, hace: 60 },
-    { status: "enviando", claimed: 910, hace: 900 },
-    { status: "enviando", claimed: 910, hace: 900, inicio: 890 },
-    { status: "enviando", claimed: 10, hace: 60 },
-    { status: "revisar", send_uncertain: true, hace: 9000 },
-    { status: "revisar", hace: 60 },
-    { status: "fallo", hace: 60 },
-    { status: "opt_out", hace: 60 },
-    { status: "opt_out", sent_at: new Date().toISOString(), hace: 60 },
+test("para cada estado de los cuatro orígenes, la previa dice lo mismo que hace envio_reservar", async () => {
+  const s = db();
+  const linea = bien(await s.from("wasender_lineas" as any).insert({ rubro_id: AGENCIA, area: "agencia_0km", nombre: "PRUEBA previa reservas", telefono: `+${telefonoFicticio()}`, estado: "connected", habilitada: true, api_key_cifrada: "sin-uso" } as any).select("id").single()).data as any;
+  const hace = (seg: number) => new Date(Date.now() - seg * 1000).toISOString();
+  const alta = async (tabla: string, fila: Record<string, unknown>) => (bien(await s.from(tabla as any).insert(fila as any).select("id").single()).data as any).id as string;
+  type Quien = { contactId: string; conv: () => Promise<string> };
+
+  /** Cada origen crea el envío que tiene tomado el teléfono, en el estado pedido. */
+  const crear: Record<OrigenEnvio, (q: Quien, x: any) => Promise<string>> = {
+    campana: async (q, x) => {
+      const otra = await crearCampana(`reserva ajena ${randomUUID().slice(0, 6)}`, 0);
+      return sumar(otra.campaignId, q.contactId, x);
+    },
+    seguimiento: async (q, x) => {
+      const conv = await q.conv();
+      const op = await alta("opportunities", { rubro_id: AGENCIA, area: "agencia_0km", contact_id: q.contactId, conversation_id: conv });
+      return alta("followup_tasks", { rubro_id: AGENCIA, opportunity_id: op, contact_id: q.contactId, conversation_id: conv, step: 2, base_at: hace(86_400), target_hours: 60, ...x });
+    },
+    segundo_intento: async (q, x) => alta("wasender_segundos_intentos", { rubro_id: AGENCIA, contact_id: q.contactId, conversation_id: await q.conv(), linea_id: linea.id, ...x }),
+    recontacto: async (q, x) => alta("messages", { conversation_id: await q.conv(), direction: "saliente", sender_type: "agente_ia", body: "Mensaje de prueba", created_at: hace(86_400), metadata: x }),
+  };
+
+  // [origen, estado del envío, segundos desde que tomó el teléfono, qué tiene que pasar, alguien escribe después]
+  type Espera = "salio" | "incierto" | "libre";
+  const casos: [OrigenEnvio, Record<string, unknown>, number, Espera, ("entrante" | "admin")?][] = [
+    ["campana", { status: "enviando", claimed_at: hace(70) }, 60, "salio"],
+    ["campana", { status: "enviando", claimed_at: hace(910) }, 900, "libre"], // cortado sin marca de inicio
+    ["campana", { status: "enviando", claimed_at: hace(910), send_started_at: hace(890) }, 900, "incierto"], // cortado con marca
+    ["campana", { status: "enviando", claimed_at: hace(10) }, 60, "libre"], // la marca es de un intento anterior
+    ["campana", { status: "enviado", sent_at: hace(60) }, 60, "salio"],
+    ["campana", { status: "enviado", sent_at: hace(900) }, 900, "libre"],
+    ["campana", { status: "opt_out", sent_at: hace(60) }, 60, "salio"],
+    ["campana", { status: "opt_out" }, 60, "libre"],
+    ["campana", { status: "revisar", send_uncertain: true }, 9000, "incierto"],
+    ["campana", { status: "revisar" }, 60, "libre"],
+    ["campana", { status: "fallo" }, 60, "libre"],
+    ["campana", { status: "pendiente" }, 60, "libre"],
+    ["seguimiento", { status: "enviando", claimed_at: hace(70) }, 60, "salio"],
+    ["seguimiento", { status: "enviando", claimed_at: hace(910) }, 900, "incierto"],
+    ["seguimiento", { status: "enviada" }, 60, "salio"],
+    ["seguimiento", { status: "enviada" }, 900, "libre"],
+    ["seguimiento", { status: "a_revisar" }, 9000, "incierto"],
+    ["seguimiento", { status: "programada" }, 60, "libre"],
+    ["segundo_intento", { status: "enviando" }, 60, "salio"],
+    ["segundo_intento", { status: "enviando" }, 900, "incierto"],
+    ["segundo_intento", { status: "enviado", sent_at: hace(60) }, 60, "salio"],
+    ["segundo_intento", { status: "enviado", sent_at: hace(900) }, 900, "libre"],
+    ["segundo_intento", { status: "a_revisar", sent_at: hace(60) }, 60, "salio"],
+    ["segundo_intento", { status: "a_revisar" }, 9000, "incierto"],
+    ["segundo_intento", { status: "a_revisar", error: "Sin verificar: falla de prueba" }, 60, "libre"],
+    ["segundo_intento", { status: "a_revisar" }, 9000, "libre", "entrante"],
+    ["segundo_intento", { status: "pendiente" }, 60, "libre"],
+    ["recontacto", { recontacto_estado: "en_curso" }, 60, "salio"],
+    ["recontacto", { recontacto_estado: "en_curso" }, 900, "incierto"],
+    ["recontacto", { recontacto_estado: "hecho" }, 60, "salio"],
+    ["recontacto", { recontacto_estado: "hecho" }, 900, "libre"],
+    ["recontacto", { recontacto_incierto: true }, 9000, "incierto"],
+    ["recontacto", { recontacto_incierto: true }, 9000, "libre", "admin"],
+    ["recontacto", {}, 60, "libre"],
   ];
-  const at = (s: unknown) => (typeof s === "number" ? new Date(Date.now() - s * 1000).toISOString() : null);
-  for (const { hace, claimed, inicio, ...x } of casos) {
-    const a = await crearCampana("reserva espejo A", 1);
-    const b = await crearCampana("reserva espejo B", 0);
-    const d = a.destinatarios[0];
-    await sumar(b.campaignId, d.contactId, { ...x, claimed_at: at(claimed), send_started_at: at(inicio), telefono_reservado: d.phone, telefono_reservado_at: at(hace) });
-    const segunPrevia = (await leerPreviaDeCampana(a.campaignId))!.previa.grupos.flatMap((g) => g.motivos.flatMap((m) => m.filas))[0].base === "reserva_activa";
-    const token = randomUUID();
-    bien(await db().rpc("campaign_claim_next", { p_campaign: a.campaignId, p_token: token }));
-    const r = bien(await db().rpc("campaign_reserve_phone", { p_campaign_contact: d.ccId, p_token: token })).data as any;
-    assert.equal(segunPrevia, r.resultado === "conflicto", JSON.stringify({ hace, claimed, inicio, ...x }));
+  for (const [origen, estado, edad, esperado, escribe] of casos) {
+    const caso = `${origen} ${JSON.stringify(estado)} hace ${edad}s${escribe ? `, después escribe ${escribe}` : ""}`;
+    const a = await crearCampana(`reserva propia ${randomUUID().slice(0, 6)}`, 1);
+    const [d] = a.destinatarios;
+    let conversacion: string | null = null;
+    const conv = async () => (conversacion ??= await crearConversacion(d.contactId, { area: "agencia_0km" }));
+    const referencia = await crear[origen]({ contactId: d.contactId, conv }, estado);
+    if (escribe) {
+      bien(await s.from("messages").insert({ conversation_id: await conv(), direction: escribe === "entrante" ? "entrante" : "saliente", sender_type: escribe === "entrante" ? "prospecto" : "admin", body: "hola" } as any));
+    }
+    await reservar(d.contactId, origen, referencia, edad);
+    const foto = () => sql(`select (select row_to_json(x)::text from envio_reservas x where referencia = '${referencia}') || coalesce((select status::text from campaign_contacts where id = '${referencia}'), '')`);
+    const antes = foto();
+
+    const fila = todasLasFilas((await leerPreviaDeCampana(a.campaignId))!)[0];
+    assert.equal(foto(), antes, `la previa no cambia nada (${caso})`);
+    const segunPrevia = fila.base === "reserva_incierta" ? "incierto" : fila.base === "reserva_activa" ? "salio" : "libre";
+    assert.equal(segunPrevia, esperado, caso);
+
+    // Los cuatro que pueden pedir el número reciben la misma respuesta. Entre uno y otro se repone la reserva.
+    for (const pide of ["campana", "seguimiento", "segundo_intento", "recontacto"] as const) {
+      await reservar(d.contactId, origen, referencia, edad);
+      const r = leerRespuestaReserva(bien(await s.rpc("envio_reservar" as any, { p_origen: pide, p_referencia: pide === "campana" ? d.ccId : randomUUID(), p_contacto: d.contactId })).data)!;
+      const segunMotor = r.resultado !== "conflicto" ? "libre" : r.incierto ? "incierto" : "salio";
+      assert.equal(segunMotor, esperado, `${caso}, lo pide ${pide}`);
+      if (pide === "campana" && r.resultado === "conflicto") assert.ok(fila.detalle!.startsWith(textoConflicto(r)), `${caso}: ${fila.detalle}`);
+    }
   }
+});
+
+test("la reserva se reconoce aunque el número esté escrito distinto, y de otro perfil no se dice la campaña", async () => {
+  const a = await crearCampana("reserva escrita", 1);
+  const [d] = a.destinatarios;
+  const civil = await crearContacto({ area: "civil", telefono: d.phone });
+  const otra = await crearCampana("reserva de otro perfil", 0);
+  await reservar(d.contactId, "campana", await sumar(otra.campaignId, civil.id, { status: "enviado", sent_at: new Date().toISOString() }));
+  bien(await db().from("contacts").update({ phone: `+54 9 ${d.phone.slice(3, 5)} ${d.phone.slice(5)}` }).eq("id", d.contactId));
+  const fila = todasLasFilas((await leerPreviaDeCampana(a.campaignId))!)[0];
+  assert.equal(fila.base, "reserva_activa");
+  assert.match(fila.detalle!, /ya lo tomó otra campaña\..*Se libera a las \d\d:\d\d\./);
 });
 
 test("tope diario, horario, pausa y falta de línea cambian el grupo, no el total", async () => {
@@ -188,7 +282,7 @@ test("una lectura que falla nunca da un número: ni en el cálculo, ni en la rut
   const cookie = await prepararSesionDePrueba();
   assert.ok(cookie !== null);
   const { huella } = await calcular(c.campaignId);
-  const lecturas = ["conversations", "messages", "contacts", "campaign_contacts", "followup_tasks", "wasender_segundos_intentos", "rpc/detained_contact_ids", "contact_calendar_exceptions", "profile_lines", "rubros", "whatsapp_templates", "template_assignments"];
+  const lecturas = ["conversations", "messages", "contacts", "campaign_contacts", "followup_tasks", "wasender_segundos_intentos", "rpc/detained_contact_ids", "rpc/envio_estado_reservas", "contact_calendar_exceptions", "profile_lines", "rubros", "whatsapp_templates", "template_assignments"];
   for (const tabla of lecturas) {
     interceptar = (u) => (u.pathname === `/rest/v1/${tabla}` ? falla() : undefined);
     try {
@@ -343,18 +437,38 @@ test("con días de ejecución, el día que anuncia es uno en el que envía", asy
   assert.match(todasLasFilas(r)[0].detalle!, /abre el lunes/i);
 });
 
-test("sin la migración de reservas, el teléfono repetido no se anuncia como frenado", async () => {
+test("sin la migración de reservas (falta la función o la columna), el repetido no se anuncia como frenado", async () => {
   const c = await crearCampana("previa sin reservas", 1);
   const gemela = await crearContacto({ area: "civil", telefono: c.destinatarios[0].phone });
   await sumar(c.campaignId, gemela.id, { queued_at: new Date(Date.now() + 1000).toISOString() });
-  const explicacion = async () => (await calcular(c.campaignId)).previa.grupos[2].motivos.find((m) => m.clave === "telefono_repetido")!.explicacion;
-  assert.match(await explicacion(), /a revisar/);
-  interceptar = (u) =>
-    u.pathname === "/rest/v1/campaign_contacts" && u.searchParams.has("telefono_reservado")
-      ? new Response(JSON.stringify({ code: "42703", message: "no existe la columna" }), { status: 400, headers: { "content-type": "application/json" } })
-      : undefined;
+  sql(`update campaign_contacts set diferido_hasta = '2027-01-01' where id = '${c.destinatarios[0].ccId}'`);
+  const ver = async () => {
+    const r = await calcular(c.campaignId);
+    const todos = r.previa.grupos.flatMap((g) => g.motivos);
+    return { claves: todos.map((m) => m.clave), explicacion: todos.find((m) => m.clave === "telefono_repetido")?.explicacion ?? "" };
+  };
+  const conMigracion = await ver();
+  assert.deepEqual(conMigracion.claves, ["sale", "diferido"]);
+
+  const responder = (status: number, code: string) => new Response(JSON.stringify({ code, message: "no existe" }), { status, headers: { "content-type": "application/json" } });
+  const faltas = {
+    funcion: (u: URL) => (u.pathname === "/rest/v1/rpc/envio_estado_reservas" ? responder(404, "PGRST202") : undefined),
+    columna: (u: URL) => (u.pathname === "/rest/v1/campaign_contacts" && u.searchParams.get("select")?.includes("diferido_hasta") ? responder(400, "42703") : u.pathname === "/rest/v1/rpc/envio_estado_reservas" ? responder(404, "PGRST202") : undefined),
+  };
+  for (const [que, falta] of Object.entries(faltas)) {
+    interceptar = falta;
+    try {
+      const sin = await ver();
+      assert.deepEqual(sin.claves, ["sale", "telefono_repetido"], que);
+      assert.match(sin.explicacion, /recibiría dos mensajes/, que);
+    } finally {
+      interceptar = null;
+    }
+  }
+  // Una falla cualquiera al leer la columna no se toma como «falta la migración».
+  interceptar = (u) => (u.pathname === "/rest/v1/campaign_contacts" && u.searchParams.get("select")?.includes("diferido_hasta") ? falla() : undefined);
   try {
-    assert.match(await explicacion(), /recibiría dos mensajes/);
+    await assert.rejects(calcular(c.campaignId));
   } finally {
     interceptar = null;
   }
@@ -365,12 +479,13 @@ test("un envío incierto en una campaña archivada se resuelve sin reactivarla, 
   for (const accion of ["descartar", "reintentar"] as const) {
     const vieja = await crearCampana(`previa archivada ${accion}`, 1);
     const d = vieja.destinatarios[0];
-    bien(await db().from("campaign_contacts").update({ status: "revisar", send_uncertain: true, telefono_reservado: d.phone, telefono_reservado_at: new Date().toISOString() } as any).eq("id", d.ccId));
+    bien(await db().from("campaign_contacts").update({ status: "revisar", send_uncertain: true }).eq("id", d.ccId));
+    await reservar(d.contactId, "campana", d.ccId);
     bien(await db().from("campaigns").update({ status: "pausada", archived_at: new Date().toISOString() }).eq("id", vieja.campaignId));
     const nueva = await crearCampana(`previa trabada ${accion}`, 0);
     await sumar(nueva.campaignId, d.contactId);
     const motivo = async () => todasLasFilas((await leerPreviaDeCampana(nueva.campaignId))!)[0].base;
-    assert.equal(await motivo(), "reserva_activa");
+    assert.equal(await motivo(), "reserva_incierta");
 
     const antes = await campana(vieja.campaignId);
     const enviados = red.envios.length;
@@ -379,6 +494,6 @@ test("un envío incierto en una campaña archivada se resuelve sin reactivarla, 
     assert.deepEqual(await campana(vieja.campaignId), antes);
     assert.equal((await tickCampaign(vieja.campaignId, { now: EN_HORARIO })).action, "not_running");
     assert.equal(red.envios.length, enviados);
-    assert.notEqual(await motivo(), "reserva_activa");
+    assert.ok(!["reserva_activa", "reserva_incierta"].includes(await motivo()));
   }
 });

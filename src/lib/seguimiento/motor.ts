@@ -27,6 +27,7 @@ import { motivoNoInsistir } from "@/lib/seguimiento/criterio";
 import { frenaPorTopeVerificado as frenaPorTope, TEXTO_TOPE } from "@/lib/contacto/tope";
 import { contactBlockReason } from "@/lib/detention";
 import { DETALLE_SIN_LEER, esFallaDeBase, exigir } from "@/lib/base/resultado";
+import { PREFIJO_DIFERIDO, reservarEnvio, textoConflicto } from "@/lib/campanas/reserva-telefono";
 import { perfilDeArea } from "@/lib/navegacion";
 import {
   canalDelContacto,
@@ -514,6 +515,24 @@ async function pasarCompuerta(supabase: Db, task: any, token: string): Promise<E
   return null;
 }
 
+/**
+ * 25/12 (etapa 1B): el teléfono se reserva entre todos los envíos automáticos, antes de la compuerta (así una baja que
+ * llega en el medio todavía frena). Si otro lo tomó, o no se puede verificar, la tarea no se cancela: queda pendiente
+ * con el motivo y se corre su hora. Devuelve null si puede seguir.
+ */
+async function reservarTelefono(supabase: Db, task: any, token: string, clock: () => Date): Promise<ExecResult | null> {
+  const r = await reservarEnvio(supabase, { origen: "seguimiento", referencia: task.id, contactoId: task.contact_id });
+  if (r?.resultado === "ok") return null;
+  const conflicto = r?.resultado === "conflicto" ? r : null;
+  const motivo = conflicto ? textoConflicto(conflicto) : `${PREFIJO_DIFERIDO}: no se pudo comprobar si otro envío ya tomó el teléfono: ${DETALLE_SIN_LEER}.`;
+  const at = new Date(clock().getTime() + (conflicto?.esperaSegundos ?? 600) * 1000);
+  await release(supabase, task.id, token, "pendiente", motivo, { at, offsetHours: null });
+  if (task.status_reason !== motivo) {
+    await logOpportunityEvent({ opportunityId: task.opportunity_id, actor: "sistema", dimension: "seguimiento", to: "pendiente", reason: motivo, detail: { tarea: task.id, contacto: task.step } });
+  }
+  return { taskId: task.id, action: "pendiente", detail: motivo };
+}
+
 /** Cierre de un contacto enviado: tarea, conversación y estados de la oportunidad. Igual para Meta y Wasender. */
 async function cerrarEnviada(supabase: Db, task: any, token: string, messageId: string, externalId: string | null, sentAt: string) {
   const id = task.id as string;
@@ -680,7 +699,7 @@ async function processTaskWasender(
   // La compuerta reconoce la línea de Wasender por esta columna (migración 0605).
   await (supabase.from("followup_tasks") as any).update({ wasender_line_id: prep.linea.id }).eq("id", id);
 
-  const frenada = await pasarCompuerta(supabase, task, token);
+  const frenada = (await reservarTelefono(supabase, task, token, clock)) ?? (await pasarCompuerta(supabase, task, token));
   if (frenada) return frenada;
   // Revisión 15/11: tope único de 3 automáticos sin respuesta por persona.
   try {
@@ -952,8 +971,8 @@ async function processTask(supabase: Db, task: any, now: Date, calendar: Contact
     }
   }
 
-  // Compuerta en la base inmediatamente antes de enviar.
-  const frenada = await pasarCompuerta(supabase, task, token);
+  // Teléfono reservado y compuerta en la base inmediatamente antes de enviar.
+  const frenada = (await reservarTelefono(supabase, task, token, clock)) ?? (await pasarCompuerta(supabase, task, token));
   if (frenada) return frenada;
   // Revisión 15/11: tope único de 3 automáticos sin respuesta por persona.
   try {

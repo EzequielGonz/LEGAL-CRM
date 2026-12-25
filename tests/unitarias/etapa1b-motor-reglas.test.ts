@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { decidirAntesDeEnviar, QUE_DETENCION, QUE_TOPE } from "@/lib/campanas/reglas-motor";
-import { leerRespuestaReserva, PREFIJO_CONFLICTO, textoConflicto } from "@/lib/campanas/reserva-telefono";
+import { leerRespuestaReserva, PREFIJO_DIFERIDO, textoConflicto } from "@/lib/campanas/reserva-telefono";
 import { leerDestinatario } from "@/lib/campanas/destinatarios";
 import { automaticosSinRespuesta, frenaPorTope, frenaPorTopeVerificado, TEXTO_TOPE, TOPE_SIN_RESPUESTA } from "@/lib/contacto/tope";
 import { FallaDeBase } from "@/lib/base/resultado";
@@ -121,17 +121,25 @@ test("el límite vigente no cambia: los que no llegaron siguen contando para el 
   assert.equal(topePorDesenlace(["entregado", null]).frena, false);
 });
 
-test("conflicto entre campañas: se lee, se explica y no nombra la campaña de otro perfil", () => {
+test("teléfono ocupado: se lee, se explica y no nombra la campaña de otro perfil", () => {
   assert.equal(leerRespuestaReserva(null), null);
   assert.equal(leerRespuestaReserva({ resultado: "otra cosa" }), null);
-  const mismo = leerRespuestaReserva({ resultado: "conflicto", misma_campana: false, campana: "Septiembre", incierto: false });
+  assert.deepEqual(leerRespuestaReserva({ resultado: "tope_linea" }), { resultado: "tope_linea" });
+  const mismo = leerRespuestaReserva({ resultado: "conflicto", origen: "campana", misma_campana: false, campana: "Septiembre", incierto: false, espera_segundos: 90 });
   assert.ok(mismo?.resultado === "conflicto");
+  assert.equal(mismo.esperaSegundos, 90);
   assert.match(textoConflicto(mismo), /la campaña «Septiembre»/);
-  const ajeno = leerRespuestaReserva({ resultado: "conflicto", campana: null, incierto: true });
+  const ajeno = leerRespuestaReserva({ resultado: "conflicto", origen: "campana", campana: null, incierto: true });
   assert.ok(ajeno?.resultado === "conflicto");
   assert.match(textoConflicto(ajeno), /desde otra campaña y no se sabe si el mensaje salió/);
-  assert.match(textoConflicto(ajeno), /Lo tiene que resolver quien maneja la otra campaña/);
-  assert.match(textoConflicto({ ...mismo, incierto: true }), /Resolvé primero ese caso, que está «A revisar»/);
-  assert.equal(leerDestinatario({ status: "revisar", error: textoConflicto(mismo) } as any).rotulo, "En conflicto");
-  assert.ok(textoConflicto(mismo).startsWith(PREFIJO_CONFLICTO));
+  assert.match(textoConflicto({ ...ajeno, origen: "seguimiento" }), /desde un seguimiento/);
+  // Segundo intento y recontacto no tienen revisión: el motivo dice cómo se libera.
+  for (const origen of ["segundo_intento", "recontacto"] as const) assert.match(textoConflicto({ ...ajeno, origen }), /en el chat de ese envío escribas vos o la persona\./);
+  assert.equal(leerDestinatario({ status: "pendiente", error: textoConflicto(mismo) } as any).rotulo, "Diferido");
+  assert.ok(textoConflicto(mismo).startsWith(PREFIJO_DIFERIDO));
+});
+
+test("segundo intento diferido por la reserva: no gasta el único reintento", () => {
+  assert.equal(esReintentoDeEnvio({ status: "pendiente", error: `${PREFIJO_DIFERIDO}: este teléfono ya lo tomó un seguimiento.` }), false);
+  assert.equal(esReintentoDeEnvio({ status: "pendiente", error: notaSinVerificar(QUE_TOPE, `${PREFIJO_DIFERIDO}: x`).texto }), false);
 });
