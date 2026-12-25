@@ -34,7 +34,7 @@ Son archivos nuevos, o archivos que ninguna rama abierta tocó hasta las 13:15 A
 
 | Equipo | Lote | Archivos | Queda afuera hasta después |
 |---|---|---|---|
-| A | **1-0a** Contrato de la Oficina | Nuevos: `src/lib/ia/{registro,elegir-ejecutor}.ts`, `src/lib/oficina/{pedido,fases,riesgo,revision,bandejas,autonomia,orden}.ts` y sus pruebas nuevas | 1-0b: `clases.ts`, `reglas.ts`, `ejecucion.ts` (taller) y las cinco pruebas compartidas (pruebas y controles) |
+| A | **1-0a** Contrato de la Oficina | Nuevos: `src/lib/ia/{registro,elegir-ejecutor}.ts`, `src/lib/oficina/{pedido,fases,riesgo,revision,bandejas,autonomia,orden}.ts` y sus pruebas nuevas | 1-0b: `clases.ts`, `reglas.ts`, `ejecucion.ts` (taller) y las cinco pruebas compartidas (pruebas y controles). Parte de una base con `src/lib/entorno/` (`b4bb25a4` o posterior) |
 | B | **8-0 y después 8A** Qué funcionó | Nuevos: `src/lib/cerebro/aprendizaje/{tipos,reglas,funciono-servidor}.ts`, `src/app/api/cerebro/aprendizaje/route.ts`, la 0745 y sus pruebas. De hoy: `src/lib/fuente.ts`, `src/lib/contenido/panel.ts` y `fuente-llegada.test.ts` | `api/contenido/enlace`: necesita su renglón en el catálogo (2-0) |
 | C, después de A | **1B** Proveedores | Nuevos: `src/lib/ia/conectores/**`, `src/lib/ia/{registro-servidor,generar}.ts` y sus pruebas. Todo simulado | Reservar gasto en la base (1A). Mientras, `elegirModelo` contesta `falta_activar` |
 | D, después de A | **7A** Mundo | Nuevos: `src/lib/oficina/mundo/**` y su prueba, con `contratos.ts` de 7A-0 | Los tipos de 7A-0 en `torre-oficina`, `torre-3d` y `torre.ts` |
@@ -74,7 +74,7 @@ El 07 es de Diseño. Estos cambios valen al construirlo:
 | 7P | Completa `src/lib/oficina/orden.ts`. Las dependencias sin terminar van en `esperan` |
 | 7F | «Preguntale al plan» manda `{ tipo: "plan", id }`. Suma la lectura del plan a `src/lib/jarvis/contexto-servidor.ts`, después de 2B. Jarvis explica; para cambiar, abre «Armar el plan» con el pedido escrito. No guarda borradores |
 | 7U | Va **antes** de 8E. La versión indexada la escribe `cerebro/mapa-indice/generar.ts` en `indice.json` (campo `version`, el commit que se indexó) y la lee `universo-servidor.ts`. No hace falta pedírsela a `cerebro-memoria`. La prueba del índice compara solo las entradas |
-| Rutas | Los cinco renglones del catálogo los pone 2-0 |
+| Rutas | Los cinco renglones del catálogo los pone 2-0. Publicar un plan usa `respuestaDiferidoFrenado`: desde la preview no cambia el orden real |
 
 Lo que el 07 le pedía al 01 está: leer el orden del plan, decir por qué un pedido está trabado (`Bloqueo`) y no tener otra ficha.
 
@@ -86,6 +86,8 @@ Lo que el 07 le pedía al 01 está: leer el orden del plan, decir por qué un pe
 - El segundo aviso del mismo cierre devuelve `segundoAviso: { cerradoEl, registrado, avisado }`. `registrado` y `avisado` son `{ importe, moneda }` o `null`; `avisado` viene solo si es distinto, y ahí la pantalla pregunta cuál vale.
 
 Los planos 01, 02 y 08 no usan esos tipos: el 08 lee los cierres de `opportunities` y no muestra importes.
+
+**Entorno** (ola 1, `b4bb25a4`; vale para todos): el entorno sale de `detectarEntorno()` y nadie define otro. Toda ruta nueva que deje algo para que producción lo haga después llama a `respuestaDiferidoFrenado`, y toda salida real, a `frenarSalida` (`src/lib/entorno/`).
 
 ## Archivos que pasan de mano en mano
 
@@ -146,4 +148,4 @@ El 03 y el 06 no usan ninguna: la 0740 y la 0741 quedan libres. La 0742 y la 074
 
 - **Comprobado con un programa,** sobre las listas de archivos y las dependencias de los ocho planos: no hay círculos, y todo archivo compartido tiene turno. El programa lee los documentos; un archivo que un plano no nombró no lo ve.
 - **Comprobado a mano:** `asistente-catalogo` exige un renglón por cada ruta que escribe. Faltaba en 07 y 08.
-- **Sin comprobar:** no se corrieron pruebas ni se consultó la base. Falta volver a contrastar 01, 02 y 08 cuando entren `jarvis-nucleo`, `oficina-empresa` y `cerebro-memoria`.
+- **Sin comprobar:** no se corrieron pruebas ni se consultó la base. El 25/12 a las 17:30 se contrastó con `f62e7ea2`: entró `entorno` y está recogido. Falta contrastar 01, 02 y 08 cuando entren `jarvis-nucleo`, `oficina-empresa` y `cerebro-memoria`.

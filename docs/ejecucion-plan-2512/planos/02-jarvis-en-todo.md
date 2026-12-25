@@ -495,7 +495,7 @@ El objetivo y el texto del pedido pasan por `pareceDatoPersonal`: a la Oficina v
 | POST `/api/jarvis/chat/[id]` | La lectura de un chat: `{ perfil, turnoId, tarea: "leer" \| "derivar" }` → `LecturaChat` |
 | GET `/api/jarvis/pedidos`, POST `/api/jarvis/pedidos`, POST `/api/jarvis/pedidos/[id]` | Pasan por las funciones de 1A |
 
-Todas con `requireSession`, negocio en el pedido y sin guardar en caché. Un identificador de otro negocio da 404.
+Todas con `requireSession`, negocio en el pedido y sin guardar en caché. Un identificador de otro negocio da 404. Crear o responder un pedido pasa además por `respuestaDiferidoFrenado` (`src/lib/entorno/diferidos.ts`, ola 1): desde la preview contesta 409 con su motivo, Jarvis lo muestra tal cual y conserva lo escrito.
 
 ```ts
 // src/lib/jarvis/lectura-chat.ts

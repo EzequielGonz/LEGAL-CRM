@@ -84,7 +84,7 @@ Es la plantilla de la página 29. Se guarda en la fila de `bandeja_claude`.
 ```ts
 // src/lib/oficina/pedido.ts (puro)
 export type Riesgo = "bajo" | "medio" | "alto" | "critico";
-export type Entorno = "produccion" | "preview" | "ensayo";
+import type { Entorno } from "@/lib/entorno/entorno";   // el de la ola 1: produccion, preview, laboratorio, desarrollo
 export type Ambito = { tipo: "general" } | { tipo: "perfil"; slug: SlugPerfil };
 
 export interface Ficha {
@@ -114,7 +114,7 @@ export function huellaDePedido(p: { objetivo: string; ficha: Ficha; alcance: Alc
 ```
 
 - La huella cubre objetivo, exclusiones, alcance, límite, archivos y entorno. Si algo de eso cambia, el permiso deja de valer y se vuelve a pedir.
-- `entorno` vacío significa **producción** (son las filas anteriores a la 0730). Preview y ensayo toman solo filas con su propio nombre, nunca una vacía.
+- `entorno` vacío significa **producción** (son las filas anteriores a la 0730). Los demás toman solo filas con su propio nombre, nunca una vacía. Lo dice `detectarEntorno()`, de la ola 1: no se define otro.
 - Un pedido de código guarda en `code_sesion_id` su sesión de `claude_code_sesiones`: así la publicación sabe a qué pedido pertenece.
 - Un pedido de un perfil no se lee ni se cambia desde otro: toda función del servidor recibe el negocio. Siguen `taparClaves` y `pareceDatoPersonal`.
 
@@ -440,6 +440,7 @@ El latido usa la dirección que ya existe, `/api/oficina/gemini-tanda`; ningún 
 - **Empresa apagada** frena lo que la empresa se asigna sola. No frena los pedidos del dueño ni la vigilancia. La pantalla lo dice así.
 - El turno de la empresa abre si hay quien produzca. Si no hay quien revise, la revisión queda pendiente.
 - **Preview:** el coordinador toma solo pedidos de su propio entorno. En preview no publica ni ejecuta efectos.
+- **Desde la preview se mira y se prueba; se decide en el panel real.** Comparte la base, así que la ola 1 ya frena ahí crear pedidos, decidir, arrancar y cambiar la empresa (`respuestaDiferidoFrenado`, 409), y toda escritura en GitHub. Por eso «Lo probé», «Pedir ajuste», «Publicar» y «Liberar» se tocan en producción. La ficha abierta en la preview lo dice y no muestra esos botones. Las acciones nuevas de este plano conservan esa guardia. El laboratorio, con base propia, prueba el circuito entero.
 - Cada cierre se anota en la bitácora común (`anotarAlTerminar`).
 
 ### 3.12 La pantalla
@@ -746,4 +747,4 @@ La 0730, la 0731 y la 0732 van en la lista común de migraciones que esperan su 
 Los 15 problemas de la revisión eran ciertos y están corregidos arriba. De dos se descartó solo una parte:
 
 - **«Versión de producción igual al SHA fusionado».** Se aceptan dos casos: igual, o main más adelante y con ese commit adentro. La fusión crea un commit nuevo (`src/lib/github/repo.ts:192-197`) y otra publicación puede llegar antes de los 15 minutos. Con igualdad estricta, un cambio sano quedaría sin verificar.
-- **«Agregar `src/lib/entorno/**` a las rutas críticas».** Queda nombrada, pero hoy la carpeta no existe: la crea la ola 1. Ya entra por la regla general, que hace crítico todo `src/lib/**`.
+- **«Agregar `src/lib/entorno/**` a las rutas críticas».** Queda nombrada; la carpeta la trajo la ola 1. Ya entra por la regla general, que hace crítico todo `src/lib/**`.
