@@ -547,11 +547,15 @@ export async function procesarWebhook(
         if (caida && !requiereRevincular(linea.estado) && (sinSesion || linea.estado !== "disconnected")) {
           try {
             const { sendToDevices } = await import("@/lib/push");
+            const { NOMBRE_PERFIL, perfilValido } = await import("@/lib/agentes/rubro");
+            const { slugDe } = await import("@/lib/wasender/salud");
+            // 25/12: con el negocio de la línea. Sin él, la pantalla abría las líneas del último perfil usado.
+            const perfil = perfilValido(slugDe(linea.rubro_id));
             await sendToDevices({
-              title: "Se desconectó una línea",
+              title: `Se desconectó una línea${perfil ? ` · ${NOMBRE_PERFIL[perfil]}` : ""}`,
               body: `La línea «${linea.nombre ?? "sin nombre"}» quedó sin conexión. ${sinSesion ? "Volvé a vincularla y habilitá los envíos." : "Los envíos esperan la reconexión."}`,
-              url: "/wasender",
-              tag: "linea-caida",
+              url: perfil ? `/wasender?perfil=${perfil}` : "/wasender",
+              tag: `linea-caida:${linea.id}`,
               kind: "aviso",
               rubroId: linea.rubro_id ?? null,
               eventKey: `linea-caida:${linea.id}:${new Date().toISOString().slice(0, 13)}`,

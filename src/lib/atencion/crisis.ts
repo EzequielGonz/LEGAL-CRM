@@ -92,9 +92,11 @@ export async function atenderCrisis(input: {
       title: "URGENTE: una persona en crisis",
       body: enviado ? "Le mandamos las líneas de ayuda. Abrí el panel para seguirla." : "No se pudo mandar el mensaje de ayuda. Abrí el panel ya.",
       url: slug ? `/incidencias?perfil=${slug}` : "/perfiles",
-      tag: "crisis",
+      // 25/12: una etiqueta por caso. Con la misma, el teléfono reemplaza el aviso anterior sin avisar.
+      tag: `crisis:${input.conversationId}`,
       kind: "aviso",
       rubroId: input.rubroId ?? null,
+      urgente: true,
       eventKey: `crisis:${input.conversationId}:${new Date().toISOString().slice(0, 13)}`,
     });
   } catch (err) {

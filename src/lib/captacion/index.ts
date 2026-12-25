@@ -447,8 +447,9 @@ export async function solicitarAtencion(input: {
           title: t.motivo === "amenaza_legal" ? "Reclamo serio: amenaza legal o denuncia" : "Reclamo serio: queja de un cliente captado",
           body: "Entró recién. El bot dejó de contestarle: abrí Incidencias para verlo.",
           url: slug ? `/incidencias?perfil=${slug}` : "/perfiles",
-          tag: "incidencia-reclamo",
+          tag: `incidencia-reclamo:${opp.id}`,
           kind: "aviso",
+          rubroId: opp.rubro_id,
           eventKey: `incidencia:${opp.id}:${t.motivo}`,
         });
       } catch (err) {
