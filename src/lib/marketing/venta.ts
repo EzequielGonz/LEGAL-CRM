@@ -93,10 +93,12 @@ export interface LimitesOutscraper {
  * (`encontrados`, que ya se pagó a Outscraper); las que siguen en curso
  * reservan su tope pedido.
  */
-export function reservadosHoy(filas: { estado: string; cantidad_max: number | null; encontrados: number | null }[]): number {
+export function reservadosHoy(filas: { estado: string; cantidad_max: number | null; encontrados: number | null; progreso?: Partial<ProgresoExtraccion> | null }[]): number {
   return filas.reduce((a, r) => {
     const cerrada = r.estado === "listo" || r.estado === "error" || r.estado === "cancelado";
-    return a + (Number(cerrada ? r.encontrados : r.cantidad_max) || 0);
+    if (!cerrada) return a + (Number(r.cantidad_max) || 0);
+    // 25/12: más lo que se pudo cobrar sin quedar contado (búsquedas que no terminaron).
+    return a + (Number(r.encontrados) || 0) + (Number(r.progreso?.sin_confirmar) || 0) + (Number(r.progreso?.sin_terminar?.cantidad) || 0);
   }, 0);
 }
 
@@ -107,6 +109,10 @@ export interface ProgresoExtraccion {
   consultas: number;
   /** Zona que se está buscando en Outscraper (19/12): se marca antes de pagar y se borra al guardar. */
   en_curso?: string | null;
+  /** 25/12: búsqueda ya pedida (y quizás cobrada) que Outscraper no entregó a tiempo: se retoma con su dirección, sin pagar otra. */
+  sin_terminar?: { zona: string; pedido: string | null; resultado: string; cantidad: number; desde: string } | null;
+  /** 25/12: negocios que se pudieron cobrar sin que los hayamos contado en `encontrados`. Cuentan para los topes. */
+  sin_confirmar?: number;
 }
 
 /**
@@ -118,13 +124,16 @@ export function cerrarZonaSinConfirmar(progreso: Partial<ProgresoExtraccion> | n
   const hechas = Array.isArray(progreso?.hechas) ? progreso!.hechas : [];
   const pendientes = Array.isArray(progreso?.pendientes) ? progreso!.pendientes : [];
   const consultas = Number(progreso?.consultas) || 0;
+  const sinConfirmar = Number(progreso?.sin_confirmar) || 0;
+  const cobrado = sinConfirmar > 0 ? { sin_confirmar: sinConfirmar } : {};
   const zona = progreso?.en_curso;
-  if (!zona) return { hechas, pendientes, consultas };
+  if (!zona) return { hechas, pendientes, consultas, ...cobrado, ...(progreso?.sin_terminar ? { sin_terminar: progreso.sin_terminar } : {}) };
   const i = pendientes.indexOf(zona);
   return {
     hechas: [...hechas, `${zona} (sin confirmar)`],
     pendientes: i >= 0 ? [...pendientes.slice(0, i), ...pendientes.slice(i + 1)] : pendientes,
     consultas: consultas + 1,
+    ...cobrado,
   };
 }
 

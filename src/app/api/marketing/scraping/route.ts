@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { searchGooglePlaces } from "@/lib/marketing/google-places";
+import { BusquedaSinTerminar, searchGooglePlaces } from "@/lib/marketing/google-places";
 import { importScrapedPlaces } from "@/lib/marketing/import-scrape";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
@@ -64,8 +64,11 @@ export async function POST(request: Request) {
     places = await searchGooglePlaces({
       query: `${rubro} en ${zona}`,
       maxResults: typeof cantidad === "number" && cantidad > 0 ? cantidad : 20,
+      siNoTermina: "error",
     });
   } catch (err: any) {
+    // 25/12: no es «no encontró negocios»: el pedido quedó en Outscraper y repetirlo puede cobrarse otra vez.
+    if (err instanceof BusquedaSinTerminar) return NextResponse.json({ error: err.message }, { status: 504 });
     return respuestaErrorInterno(err, "marketing/scraping", 502);
   }
 

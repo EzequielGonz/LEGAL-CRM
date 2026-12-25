@@ -9,7 +9,7 @@
  * nadie: para eso está «Ejecutar base».
  */
 import { createAdminClient } from "@/lib/supabase/admin";
-import { searchGooglePlaces } from "./google-places";
+import { BusquedaSinTerminar, retomarBusqueda, searchGooglePlaces } from "./google-places";
 import { importScrapedPlaces } from "./import-scrape";
 import { inicioDelDiaAR } from "@/lib/hora-ar";
 import { anotar, exigir } from "@/lib/base/resultado";
@@ -25,6 +25,8 @@ export class ExtraccionError extends Error {
 
 const ahora = () => new Date().toISOString();
 const STALE_MIN = 5;
+/** 25/12: cuánto se sigue mirando una búsqueda que Outscraper no entregó a tiempo antes de darla por perdida. */
+const ESPERA_SIN_TERMINAR_MIN = 30;
 
 export async function leerLimites(opciones: { estricto?: boolean } = {}): Promise<LimitesOutscraper> {
   const res = await createAdminClient().from("system_settings").select("value").eq("key", "limites_outscraper").maybeSingle();
@@ -50,7 +52,7 @@ export async function usadosHoy(): Promise<number> {
   const filas = exigir(
     await createAdminClient()
       .from("marketing_extracciones" as any)
-      .select("cantidad_max, encontrados, estado")
+      .select("cantidad_max, encontrados, estado, progreso")
       .gte("created_at", inicio.toISOString()),
     "tope diario de extracciones"
   );
@@ -124,10 +126,13 @@ export async function avanzarExtraccion(id?: string): Promise<string> {
 
   // Una zona que quedó «en curso» nunca se vuelve a pagar: pasa a hechas «(sin confirmar)».
   const progreso = cerrarZonaSinConfirmar(ext.progreso);
+  // 25/12: con una búsqueda sin terminar no se pide otra: primero se retoma esa, que ya está pedida.
+  const espera = progreso.sin_terminar;
+  const sinConfirmar = progreso.sin_confirmar ?? 0;
   const zona = progreso.pendientes[0];
-  const cantidad = zona ? cantidadParaZona({ maxTotal: ext.cantidad_max, encontrados: ext.encontrados, zonasRestantes: progreso.pendientes.length }) : 0;
+  const cantidad = espera ? espera.cantidad : zona ? cantidadParaZona({ maxTotal: ext.cantidad_max, encontrados: ext.encontrados + sinConfirmar, zonasRestantes: progreso.pendientes.length }) : 0;
   // 19/12: la marca de la zona en curso sale con el reclamo, antes de pedirle nada a Outscraper.
-  const marca = zona && cantidad > 0 ? { progreso: { ...progreso, en_curso: zona } } : {};
+  const marca = zona && cantidad > 0 && !espera ? { progreso: { ...progreso, en_curso: zona } } : {};
   const { data: tomada } = await s
     .from("marketing_extracciones" as any)
     .update({ estado: "ejecutando", started_at: ext.started_at ?? ahora(), updated_at: ahora(), ...marca })
@@ -146,13 +151,19 @@ export async function avanzarExtraccion(id?: string): Promise<string> {
     );
     return `${ext.nombre_base}: lista`;
   }
+  // 25/12: lo que Outscraper pudo cobrar y todavía no quedó en `encontrados`.
+  let cobrado = 0;
   try {
-    const places = await searchGooglePlaces({ query: consultaZona(ext.tipo_negocio, zona), maxResults: cantidad });
+    const places = espera
+      ? await retomarBusqueda(espera.resultado, cantidad)
+      : await searchGooglePlaces({ query: consultaZona(ext.tipo_negocio, zona), maxResults: cantidad, siNoTermina: "error" });
+    if (!places) throw new BusquedaSinTerminar(espera!.pedido, espera!.resultado);
+    cobrado = places.length;
     const tomar = places.slice(0, Math.max(0, ext.cantidad_max - ext.encontrados));
     const r = tomar.length
       ? await importScrapedPlaces({ rubroBuscado: ext.tipo_negocio, zona, places: tomar, baseId: ext.base_id, extraccionId: ext.id })
       : { total: 0, creados: 0, duplicados: 0, invalidos: 0 };
-    const nuevoProgreso = { hechas: [...progreso.hechas, zona], pendientes: progreso.pendientes.slice(1), consultas: progreso.consultas + 1 };
+    const nuevoProgreso = { hechas: [...progreso.hechas, zona], pendientes: progreso.pendientes.slice(1), consultas: progreso.consultas + 1, ...(sinConfirmar ? { sin_confirmar: sinConfirmar } : {}) };
     const encontrados = ext.encontrados + r.total;
     const terminada = nuevoProgreso.pendientes.length === 0 || encontrados >= ext.cantidad_max;
     const contadores = {
@@ -191,8 +202,25 @@ export async function avanzarExtraccion(id?: string): Promise<string> {
     return `${ext.nombre_base} · ${zona}: ${r.creados} nuevos`;
   } catch (err: any) {
     const msg = String(err?.message ?? err).slice(0, 500);
+    const sinTerminar = err instanceof BusquedaSinTerminar;
+    const desde = espera?.desde ?? ahora();
+    if (sinTerminar && err.resultado && Date.now() - Date.parse(desde) < ESPERA_SIN_TERMINAR_MIN * 60_000) {
+      // 25/12: no es una zona vacía. Queda anotada y la próxima vuelta la retoma sin pagar otra. Si esto no se puede
+      // guardar, sigue «ejecutando» y la recuperación nunca la vuelve a pedir.
+      const aviso = `Google Maps todavía no terminó de buscar en ${zona}${err.pedido ? ` (pedido ${err.pedido})` : ""}: se retoma sola, sin volver a pagarla.`;
+      const enEspera = { progreso: { ...progreso, sin_terminar: { zona, pedido: err.pedido, resultado: err.resultado, cantidad, desde } }, error: aviso, updated_at: ahora() };
+      const anotada = await conReintento(() =>
+        s.from("marketing_extracciones" as any).update({ ...enEspera, estado: "pendiente" }).eq("id", ext.id).eq("estado", "ejecutando").select("id")
+      );
+      if (anotada.error) console.error(`[base] anotar la búsqueda sin terminar de la extracción ${ext.id}: ${anotada.error.message ?? "error de la base"}`);
+      // Si la cancelaron mientras buscaba, sigue cancelada y lo pedido cuenta para el tope del día.
+      else if (!(anotada.data ?? []).length) await anotar(s.from("marketing_extracciones" as any).update(enEspera).eq("id", ext.id).eq("estado", "cancelado"), `anotar lo pedido en la extracción cancelada ${ext.id}`);
+      return aviso;
+    }
+    if (sinTerminar) cobrado = cantidad;
+    const perdidos = sinConfirmar + cobrado;
     // Un fallo en una zona no frena el resto: se anota y se sigue con la próxima.
-    const nuevoProgreso = { hechas: [...progreso.hechas, `${zona} (error)`], pendientes: progreso.pendientes.slice(1), consultas: progreso.consultas + 1 };
+    const nuevoProgreso = { hechas: [...progreso.hechas, `${zona} (${sinTerminar ? "sin confirmar" : "error"})`], pendientes: progreso.pendientes.slice(1), consultas: progreso.consultas + 1, ...(perdidos ? { sin_confirmar: perdidos } : {}) };
     const terminada = nuevoProgreso.pendientes.length === 0;
     // 19/12: el fallo pudo llegar después de que Outscraper cobró: se reintenta una vez y, si la base sigue
     // fallando, la zona queda «en curso» (la recuperación la cierra «sin confirmar», sin volver a buscarla).
