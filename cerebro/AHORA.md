@@ -5,7 +5,9 @@ actualizado: 2026-12-25
 
 # Ahora: cada frente
 
-**25/12 08:30 AR — dirección tomada por la sesión nueva. Nada publicado.**
+**25/12 08:30 AR — dirección tomada por la sesión nueva. Del panel no se publicó nada.**
+- **Plugins apagados al abrir: en main `f3c23b1b` (08:22, con el OK del dueño: «Pasar ajuste a main»).** Un solo archivo, `.claude/settings.json`. Respaldo: rama `respaldo/main-20261225-1121` (`5fee5e9a`); las etiquetas no suben desde la nube.
+- **Ojo con Supabase:** desde el 21/12 tiene main enlazada a la base real, y con cada subida a main intenta aplicar las migraciones solo. Hoy se frenó porque los historiales no coinciden; no aplicó nada (última migración: 20/12, comprobado en la base). **No emparejar esos historiales ni subir migraciones a main** hasta que el dueño apague ese enlace en Supabase.
 - **Jarvis en la bandeja jurídica (Codex, 0C-01): integrado en la rama.** Huella igual a la de Codex, 2.742 unitarias en verde y tipos en cero.
 - **Seguimiento (prueba de Codex): la falla es real.** Si se genera dos veces a la vez la base para campaña manual, la misma persona queda en dos bases. No manda mensajes sola. Se arregla cuando el taller entregue el motor; la prueba se suma en ese mismo momento.
 - **Errores confirmados:** sesión especialista propia, rama `claude/errores-confirmados-2512`, migraciones 0725 a 0729 reservadas (sin aplicar). El detalle es privado.
