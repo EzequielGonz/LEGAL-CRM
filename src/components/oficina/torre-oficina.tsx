@@ -21,8 +21,9 @@ import { cargarConReintento, clasificarGPU, elegirModoInicial, type CalidadEscen
 import { respuestaDelEdificio } from "@/lib/oficina/chat-edificio";
 import { pisoDeArea, type GastoEmpresa } from "@/lib/oficina/edificio-datos";
 import { cajonInforme, entregasParaOk } from "@/lib/oficina/panel";
+import { direccionDeBorrador, prepararBorrador } from "@/lib/cerebro/traspaso";
 import { avisoTextoLargo } from "@/lib/jarvis/largo";
-import { MAX_PEDIDO_AGENTE, SUGERENCIAS, enlaceJarvis, iniciales, type Pregunta } from "@/lib/oficina/recorrido";
+import { MAX_PEDIDO_AGENTE, SUGERENCIAS, enlaceJarvis, iniciales, pedidoParaJarvis, type Pregunta } from "@/lib/oficina/recorrido";
 import { colasDeTareas, type Area, type TareaOficina } from "@/lib/oficina/reglas";
 import {
   COLOR_ESTADO_AGENTE,
@@ -245,6 +246,16 @@ function PanelAgente({
     if (r.ok) setTexto("");
   };
 
+  // Rubros separados: el pedido a un agente de un negocio se abre en el Jarvis de ese negocio, no en el de los cuatro.
+  const abrirEnSuJarvis = () => {
+    if (!agente?.area || !agente.rubro) return;
+    if (!prepararBorrador("Jarvis", { texto: pedidoParaJarvis(agente.area, nombre, texto), perfil: agente.rubro })) {
+      setResultado({ ok: false, texto: "No se pudo abrir en Jarvis. Quitá datos personales y claves, o revisá que el navegador permita guardar en esta pestaña." });
+      return;
+    }
+    window.location.assign(direccionDeBorrador("Jarvis", agente.rubro));
+  };
+
   return (
     <aside ref={ref} className="tr-panel" data-abierto={abierto} role="dialog" data-sin-entrada aria-modal="true" aria-labelledby={titulo} aria-hidden={!abierto} inert={!abierto}>
       {agente && (
@@ -336,7 +347,11 @@ function PanelAgente({
                   <button type="submit" className="tr-btn" disabled={enviando || !!avisoLargo} aria-busy={enviando}>
                     {enviando ? "Mandando…" : "Mandar pedido"}
                   </button>
-                  {!avisoLargo && (
+                  {avisoLargo ? null : agente.rubro ? (
+                    <button type="button" className="tr-btn tr-btn-sec" onClick={abrirEnSuJarvis}>
+                      Abrir en Jarvis
+                    </button>
+                  ) : (
                     <a className="tr-btn tr-btn-sec" href={enlaceJarvis(agente.area, nombre, texto)}>
                       Abrir en Jarvis
                     </a>

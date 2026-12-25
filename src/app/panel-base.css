@@ -724,6 +724,8 @@ main#contenido,
   font-variant-numeric: tabular-nums;
 }
 .encabezado-fecha::first-letter { text-transform: uppercase; }
+/* 25/12: en ventanas angostas el nombre de la sección vale más que la fecha. */
+@media (max-width: 1199px) { .encabezado-fecha { display: none; } }
 
 /* Tipografía de la operación: Inter. Título de página 28–32 px. */
 :is(main#contenido, .modo-telefono) h1:not([class*="text-white"]) {

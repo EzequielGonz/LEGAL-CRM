@@ -41,6 +41,7 @@ const persona = (i: number, motivos: PersonaQueEspera["motivos"]): PersonaQueEsp
   desde: null,
   texto: null,
   oportunidadId: null,
+  sinRespuesta: false,
   motivos,
 });
 

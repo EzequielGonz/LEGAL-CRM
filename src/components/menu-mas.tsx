@@ -96,7 +96,7 @@ export function HojaMas({
               <EntradaBandeja slug={slug} />
             </li>
             {extras.map((e) => (
-              <li key={e.href}>
+              <li key={e.href} className={e.href === "/perfiles" ? "lg:hidden" : undefined}>
                 <Link href={e.href} className="mas-enlace">
                   {e.label}
                 </Link>

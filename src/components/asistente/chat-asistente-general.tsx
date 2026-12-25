@@ -13,7 +13,7 @@ import { JvConfirmar } from "@/components/jarvis/jv-confirmar";
 import { CharlasAnteriores, type CharlaResumen } from "@/components/asistente/charlas-anteriores";
 import { ResultadosJarvis } from "@/components/asistente/resultados-jarvis";
 import { MAX_ADJUNTOS_BINARIOS, bytesDeBase64, excedeTopeBinarios } from "@/lib/jarvis/adjuntos";
-import { MAX_MENSAJE_JARVIS, avisoTextoLargo } from "@/lib/jarvis/largo";
+import { MAX_MENSAJE_JARVIS, avisoTextoLargo, cajaTrasEnviar, sumarSugerencia } from "@/lib/jarvis/largo";
 import type { BorradorVista } from "@/components/jarvis/jv-borrador";
 import type { TarjetaJarvis } from "@/lib/jarvis/tablero";
 import { InterruptorClaude } from "@/components/ia/interruptor-claude";
@@ -424,7 +424,7 @@ export function ChatAsistenteGeneral({
       const historial: Mensaje[] = [...mensajes, { rol: "usuario", texto: limpio || "Mirá lo que te adjunto." }];
       setAdjuntos([]);
       setMensajes(historial);
-      setTexto("");
+      setTexto((t) => cajaTrasEnviar(t, contenido));
       setPensando(true);
       try {
         const res = await fetch("/api/asistente/general", {
@@ -471,7 +471,7 @@ export function ChatAsistenteGeneral({
 
   function usarAcceso(a: AccesoAsistente) {
     if (a.accion === "enviar") return void enviar(a.texto);
-    setTexto(a.texto);
+    setTexto((t) => sumarSugerencia(t, a.texto, accesos.map((x) => x.texto)));
     if (a.accion === "archivos") archivo.current?.click();
     else window.setTimeout(() => entrada.current?.focus(), 0);
   }

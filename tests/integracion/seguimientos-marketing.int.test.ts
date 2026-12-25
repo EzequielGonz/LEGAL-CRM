@@ -331,9 +331,9 @@ test("2.3 (corrección 5): sin respuesta de Meta queda a revisar, no se reenvía
   await runDueFollowups({ now: art("2026-10-29", 20, 30) });
   assert.equal(red.enviosA(c.phone).length, 1, "no se reenvía");
 
-  const sinConfirmar = await revisarTarea(json({ action: "reintentar" }, "PATCH"), { params: { id: t.id } });
+  const sinConfirmar = await revisarTarea(json({ action: "reintentar" }, "PATCH"), { params: Promise.resolve({ id: t.id }) });
   assert.equal(sinConfirmar.status, 409);
-  const marcado = await revisarTarea(json({ action: "marcar_enviado", note: "La persona confirmó que le llegó" }, "PATCH"), { params: { id: t.id } });
+  const marcado = await revisarTarea(json({ action: "marcar_enviado", note: "La persona confirmó que le llegó" }, "PATCH"), { params: Promise.resolve({ id: t.id }) });
   assert.equal(marcado.status, 200);
   assert.equal((await tareas(c.opp))[0].status, "enviada");
 });
@@ -364,7 +364,7 @@ test("2.0 + 2.3: sin franja válida queda como conflicto visible; descartarlo no
   const vista = await followupOverview(MARKETING);
   assert.ok(vista.atencion.some((x) => x.id === t.id), "visible en «Necesitan revisión»");
 
-  const r = await revisarTarea(json({ action: "descartar" }, "PATCH"), { params: { id: t.id } });
+  const r = await revisarTarea(json({ action: "descartar" }, "PATCH"), { params: Promise.resolve({ id: t.id }) });
   assert.equal(r.status, 200);
   await planFollowups({ now: art("2026-10-29", 20, 30) });
   const despues = await tareas(c.opp);
@@ -608,7 +608,7 @@ test("antibucle (16/12 y 19/12): plantilla rechazada, cuenta bloqueada y falla t
   for (const t of [tp, tc, tt]) assert.equal(t.sent_at, null);
 
   // Solo una persona la vuelve a la cola, y sin la advertencia de doble envío (Meta confirmó que no salió).
-  const res = await revisarTarea(json({ action: "reintentar" }, "PATCH"), { params: { id: tp.id } });
+  const res = await revisarTarea(json({ action: "reintentar" }, "PATCH"), { params: Promise.resolve({ id: tp.id }) });
   assert.equal(res.status, 200);
   const [despues] = await tareas(plantillaRechazada.opp);
   assert.equal(despues.status, "programada");

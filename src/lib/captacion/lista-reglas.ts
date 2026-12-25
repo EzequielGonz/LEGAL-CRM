@@ -63,7 +63,7 @@ export function elegirLlamada<T extends CitaLlamada>(citas: T[]): T | null {
  * Estado de la llamada del captado, en palabras para el dueño. Pura. El resultado posterior queda guardado aunque
  * se deshaga la derivación: solo cuenta si sigue `derivado` (24/12).
  */
-export function estadoLlamada(cita: CitaLlamada | null, posterior?: string | null, derivado = true): EstadoLlamada {
+export function estadoLlamada(cita: CitaLlamada | null, posterior: string | null, derivado: boolean): EstadoLlamada {
   const st = cita ? String(cita.status ?? "") : "";
   if (st === "realizada" || (derivado && posterior && POSTERIOR_HECHA.has(posterior))) return { clave: "hecha", texto: "Llamada hecha", tono: "ok", cuando: null };
   if (!cita) return { clave: "sin_llamada", texto: "Sin llamada agendada", tono: "atencion", cuando: null };

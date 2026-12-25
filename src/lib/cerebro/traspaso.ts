@@ -7,6 +7,7 @@
  * nunca en el Jarvis de los cuatro perfiles. El destino solo completa su caja: nada se envía solo.
  */
 import { pareceDatoPersonal } from "@/lib/bandeja-claude";
+import { MAX_MENSAJE_JARVIS } from "@/lib/jarvis/largo";
 import { SLUGS_PERFIL, esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { inicioDePerfil } from "@/lib/navegacion";
 import { tieneClaves } from "@/lib/seguridad/claves";
@@ -22,7 +23,8 @@ export interface Borrador {
 /** Marca de la dirección que avisa al destino que hay un borrador esperando. */
 export const MARCA_BORRADOR = "#borrador-central";
 const VIGENCIA_MS = 120_000;
-export const MAX_BORRADOR = 960;
+/** Lo mismo que entra en un mensaje a Jarvis; la caja de la Oficina también admite 4.000. */
+export const MAX_BORRADOR = MAX_MENSAJE_JARVIS;
 
 /** Un lugar por destino y negocio: preparar un borrador nunca pisa a otro que todavía no se tomó (24/12). */
 const claveDe = (destino: DestinoBorrador, perfil: SlugPerfil): string => `central:borrador:${destino}:${perfil}`;

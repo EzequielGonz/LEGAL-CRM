@@ -22,7 +22,7 @@ test("Jarvis tiene todas las herramientas del asistente, incluidas las que enví
 test("las herramientas propias de Jarvis no cambian datos solas: están declaradas y son seis", () => {
   // 05/12: buscar_en_internet solo lee; proponer_reabrir_con_plantilla deja una propuesta (nada sale sin confirmar).
   assert.deepEqual([...NOMBRES_JARVIS], ["dejar_borrador", "estado_lineas", "explicar_cifra", "consultar_cerebro", "buscar_en_internet", "proponer_reabrir_con_plantilla"]);
-  assert.deepEqual((DECLARACIONES_JARVIS as any[]).map((d) => d.name), [...NOMBRES_JARVIS]);
+  assert.deepEqual((DECLARACIONES_JARVIS as readonly { name: string }[]).map((d) => d.name), [...NOMBRES_JARVIS]);
 });
 
 test("nada queda vedado, pero lo que envía, lanza o publica se marca como sensible", () => {

@@ -3,6 +3,7 @@ import type { SlugPerfil } from "@/lib/marca";
 import { Anillo, Tarjeta, VerMas } from "@/components/premium";
 import "@/app/chats-campanas.css";
 import type { ReactNode } from "react";
+import { conVolver } from "@/lib/navegacion";
 
 const enlaceONo = (texto: string, href?: string): ReactNode =>
   href ? (
@@ -40,6 +41,7 @@ export function CampaignMetricsPanel({
   enlaceRespondieron,
   rubro,
   baseFiltro,
+  volver,
 }: {
   m: CampaignMetrics | null;
   compact?: boolean;
@@ -47,8 +49,10 @@ export function CampaignMetricsPanel({
   rubro?: SlugPerfil;
   /** 12/12 (orden 16): dirección del detalle; cada cifra con filtro abre la lista de destinatarios filtrada. */
   baseFiltro?: string;
+  /** 25/12: de dónde vino, para que «Volver» siga llevando ahí después de tocar una cifra. */
+  volver?: string | null;
 }) {
-  const filtro = (k: string) => (baseFiltro ? `${baseFiltro}${k === "todos" ? "" : `?estado=${k}`}#destinatarios` : undefined);
+  const filtro = (k: string) => (baseFiltro ? conVolver(`${baseFiltro}${k === "todos" ? "" : `?estado=${k}`}#destinatarios`, volver) : undefined);
   if (!m) {
     return <p className="rounded-xl border border-dashed border-[var(--e-borde)] p-4 text-sm text-[var(--e-texto-2)]">No se pudieron calcular las cifras de la campaña. Recargá la página; si sigue igual, volvé más tarde.</p>;
   }

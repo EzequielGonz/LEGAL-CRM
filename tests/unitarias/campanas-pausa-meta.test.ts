@@ -52,7 +52,7 @@ test("solo RED de Meta pausa campañas activas de la línea afectada", async () 
   assert.equal(escrituras, 0);
   assert.deepEqual(await pausarPorCalidadMeta(linea, numero("RED").calidad, db), ["A", "B"]);
   assert.deepEqual(filas.map((f) => f.status), ["pausada", "pausada", "en_curso", "en_curso", "pausada", "en_curso", "finalizada"]);
-  assert.equal(filas[4].pause_reason, "Manual");
+  assert.equal((filas[4] as { pause_reason?: string }).pause_reason, "Manual");
   assert.deepEqual(await pausarPorCalidadMeta(linea, numero("RED").calidad, db), []);
   await pausarPorCalidadMeta(linea, numero("GREEN").calidad, db);
   assert.equal(filas[0].status, "pausada", "la mejora no reanuda sola una campaña");

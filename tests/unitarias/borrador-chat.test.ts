@@ -69,11 +69,11 @@ test("borrador: un dato roto o ajeno se ignora", () => {
 
 test("borrador: si el navegador no deja guardar, no rompe nada", () => {
   poner({ get: () => { throw new Error("SecurityError"); } });
-  assert.doesNotThrow(() => guardarBorrador("a", "Hola", false));
+  assert.doesNotThrow(() => guardarBorrador("a", "Hola", null));
   assert.doesNotThrow(() => borrarBorrador("a"));
   assert.equal(leerBorrador("a"), null);
   poner({ value: { getItem: () => null, setItem: () => { throw new Error("QuotaExceededError"); }, removeItem: () => {} } });
-  assert.doesNotThrow(() => guardarBorrador("a", "Hola", false));
+  assert.doesNotThrow(() => guardarBorrador("a", "Hola", null));
 });
 
 test("chat: marca la duda antes de mandar, borra al salir bien y no toca el pedido de envío", () => {

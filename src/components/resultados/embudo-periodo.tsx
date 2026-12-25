@@ -12,13 +12,16 @@ export const cifrasDelPeriodo = cache((rubroId: string, areas: string[], periodo
   return cifrasDePeriodo(rubroId, areas, r.desde, r.hasta);
 });
 
-const DE_RESPONDIERON = "de los que respondieron";
-const RESPONDIO_ANTES = "incluye gente que respondió antes";
+/**
+ * Etapa que no es una parte de la anterior (25/12): cada una cuenta lo que pasó en el período y puede traer gente de
+ * antes, así que va la cifra sola con su aclaración, sin porcentaje, anillo de avance ni «de N».
+ */
+const cifraSola = (nota: string) => ({ paso: null, fraccion: null, nota });
+const RESPONDIO_ANTES = "puede incluir gente que respondió antes";
 
 /**
  * Embudo del período (13/11): contactados → respondieron → conversaron →
- * oportunidades reales → captados → derivados → ventas, con cuántos pasan de una etapa a la otra y la comparación con el
- * período anterior. Cada etapa abre sus personas. Los perdidos van aparte:
+ * oportunidades reales → captados → derivados → ventas, con la comparación con el período anterior. Cada etapa abre sus personas. Los perdidos van aparte:
  * no son una etapa. Usa las mismas cuentas que tenía «Hoy». Solo lectura.
  */
 export async function EmbudoPeriodo({ slug, rubroId, areas, periodo, ver }: { slug: string; rubroId: string; areas: string[]; periodo: ClavePeriodoResultado; ver: ClaveResultado }) {
@@ -38,40 +41,34 @@ export function EmbudoVista({ slug, c, antes, periodo, ver }: { slug: string; c:
   const href = (v: string) => `/resultados?perfil=${slug}&ver=${v}&periodo=${periodo}`;
   const etapas: { ver: ClaveResultado; titulo: string; valor: number | null; antes: number | null; paso: string | null; fraccion: number | null; nota: string }[] = [
     { ver: "contactados", titulo: "Contactados", valor: c.contactados, antes: antes?.contactados ?? null, paso: null, fraccion: null, nota: "recibieron el primer mensaje" },
-    { ver: "respondieron", titulo: "Respondieron", valor: c.respondieron, antes: antes?.respondieron ?? null, ...pasoDeEtapa(c.respondieron, c.contactados, "de los contactados", "incluye gente contactada antes o que escribió por su cuenta") },
-    { ver: "conversaron", titulo: "Conversaron", valor: c.conversaron, antes: antes?.conversaron ?? null, ...pasoDeEtapa(c.conversaron, c.respondieron, DE_RESPONDIERON, RESPONDIO_ANTES) },
-    { ver: "oportunidades", titulo: "Oportunidades reales", valor: c.oportunidades, antes: antes?.oportunidades ?? null, ...pasoDeEtapa(c.oportunidades, c.respondieron, DE_RESPONDIERON, RESPONDIO_ANTES) },
-    { ver: "captados", titulo: "Captados", valor: c.captados, antes: antes?.captados ?? null, ...pasoDeEtapa(c.captados, c.respondieron, DE_RESPONDIERON, RESPONDIO_ANTES) },
-    { ver: "derivados", titulo: "Derivados", valor: c.derivados, antes: antes?.derivados ?? null, ...pasoDeEtapa(c.derivados, c.captados, "de los captados", "incluye gente captada antes") },
-    { ver: "ventas", titulo: "Ventas", valor: c.ventas, antes: antes?.ventas ?? null, ...pasoDeEtapa(c.ventas, c.derivados, "de los derivados", "incluye gente derivada antes") },
+    { ver: "respondieron", titulo: "Respondieron", valor: c.respondieron, antes: antes?.respondieron ?? null, ...cifraSola("puede incluir gente contactada antes o que escribió por su cuenta") },
+    { ver: "conversaron", titulo: "Conversaron", valor: c.conversaron, antes: antes?.conversaron ?? null, ...pasoDeEtapa(c.conversaron, c.respondieron, "de los que respondieron") },
+    { ver: "oportunidades", titulo: "Oportunidades reales", valor: c.oportunidades, antes: antes?.oportunidades ?? null, ...cifraSola(RESPONDIO_ANTES) },
+    { ver: "captados", titulo: "Captados", valor: c.captados, antes: antes?.captados ?? null, ...cifraSola(RESPONDIO_ANTES) },
+    { ver: "derivados", titulo: "Derivados", valor: c.derivados, antes: antes?.derivados ?? null, ...cifraSola("puede incluir gente captada antes") },
+    { ver: "ventas", titulo: "Ventas", valor: c.ventas, antes: antes?.ventas ?? null, ...cifraSola("puede incluir gente derivada antes") },
   ];
   const TONO = { sube: "text-[var(--e-ok)]", baja: "text-[var(--e-error)]", igual: "text-[var(--e-texto-3)]", nada: "text-[var(--e-texto-3)]" } as const;
   const FLECHA = { sube: "▲", baja: "▼", igual: "=", nada: "" } as const;
   const enlaceClases = "tactil inline-flex items-center rounded-lg text-sm font-semibold text-[var(--e-texto)] underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]";
   const vPerdidos = antes ? variacion(c.perdidos, antes.perdidos) : null;
 
-  // 22/11: el embudo en 4 anillos (cada anillo se llena con lo que pasó de la etapa anterior) y, entre
-  // ellos, la conversión. El resto de las etapas y los perdidos siguen más abajo, en «Ver más».
-  const ANILLOS: { ver: ClaveResultado; base?: number | null }[] = [
-    { ver: "contactados" },
-    { ver: "respondieron", base: c.contactados },
-    { ver: "oportunidades", base: c.respondieron },
-    { ver: "captados", base: c.respondieron },
-  ];
+  // 22/11: las 4 etapas principales. El resto y los perdidos siguen más abajo, en «Ver más».
+  const PRINCIPALES: ClaveResultado[] = ["contactados", "respondieron", "oportunidades", "captados"];
   return (
     <section id="res-embudo" aria-labelledby="res-embudo-titulo" className="scroll-mt-24 space-y-4">
       <h2 id="res-embudo-titulo" className="sr-only">
         Embudo del período
       </h2>
       <ol className="pc-fila-anillos">
-        {ANILLOS.map((a) => {
-          const e = etapas.find((x) => x.ver === a.ver);
+        {PRINCIPALES.map((clave) => {
+          const e = etapas.find((x) => x.ver === clave);
           if (!e) return null;
           const activa = e.ver === ver;
           // Un dato que no se pudo leer no es cero: se muestra «—».
           const sinDato = e.valor === null || e.valor === undefined;
           const valor = e.valor ?? 0;
-          const meta = a.base ?? Math.max(1, valor);
+          const esInicio = e.ver === "contactados";
           return (
             <li key={e.ver} className="min-w-0">
               {/* Cada etapa es una tarjeta con el relieve del 22/11; la elegida lleva el anillo dorado. Toda la tarjeta abre sus personas. */}
@@ -82,15 +79,14 @@ export function EmbudoVista({ slug, c, antes, periodo, ver }: { slug: string; c:
                     <span role="img" aria-label={`${e.titulo}: sin dato`} className="grid h-[120px] w-[120px] place-items-center text-[var(--e-texto-3)] [font-size:var(--t-cifra)]">
                       —
                     </span>
-                  ) : a.base !== undefined && e.fraccion === null ? (
-                    // Sin proporción no hay anillo ni «de N»: la cifra sola (24/12).
+                  ) : esInicio ? (
+                    <Anillo valor={valor} meta={valor} rubro={slug as SlugPerfil} tamano="medio" nombre={e.titulo} unidad="personas" mostrarMeta={false} animar={false} />
+                  ) : (
                     <span className="grid h-[120px] w-[120px] place-items-center">
                       <Cifra valor={valor} tamano="l" animar={false} />
                     </span>
-                  ) : (
-                    <Anillo valor={valor} meta={meta} rubro={slug as SlugPerfil} tamano="medio" nombre={e.titulo} unidad="personas" mostrarMeta={a.base !== undefined} animar={false} />
                   )}
-                  {e.paso || a.base === undefined ? <span className="pc-paso">{e.paso ?? "Primer mensaje"}</span> : null}
+                  {esInicio ? <span className="pc-paso">Primer mensaje</span> : null}
                   <span className="pc-contexto">{e.nota}</span>
                   <Link prefetch={false} href={href(e.ver)} aria-current={activa ? "page" : undefined} className="pc-enlace tactil inline-flex items-center">
                     {activa ? "Viendo quiénes" : "Ver quiénes"}

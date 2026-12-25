@@ -14,8 +14,8 @@ function leerMigracion(): ItemConocimiento[] {
   return filas.map((f) => {
     const campos = f.match(/\$k\$[\s\S]*?\$k\$|array\[[\s\S]*?\]::text\[\]|'\{\}'::text\[\]|null|true|false|\d+(?=\)(,|\non))/g) ?? [];
     const [clave, capa, rubro, titulo, disp, contenido, , , activo, orden] = campos;
-    const disparadores = disp.startsWith("array[") ? [...disp.matchAll(/\$k\$([\s\S]*?)\$k\$/g)].map((m) => m[1]) : [];
-    return { clave: v(clave)!, capa: v(capa) as any, rubro: v(rubro) as any, titulo: v(titulo)!, disparadores, contenido: v(contenido)!, activo: activo === "true", orden: Number(orden) };
+    const disparadores = disp.startsWith("array[") ? [...disp.matchAll(/\$k\$([\s\S]*?)\$k\$/g)].map((m) => m[1]!) : [];
+    return { clave: v(clave!)!, capa: v(capa) as any, rubro: v(rubro) as any, titulo: v(titulo)!, disparadores, contenido: v(contenido)!, activo: activo === "true", orden: Number(orden) };
   });
 }
 const ITEMS: ItemConocimiento[] = leerMigracion();

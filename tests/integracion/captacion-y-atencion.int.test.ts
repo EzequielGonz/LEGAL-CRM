@@ -218,15 +218,15 @@ test("A15: pide una persona → pausa del chat, un solo aviso y atención comerc
 test("A20: el resultado posterior solo después de derivar; no altera captación ni derivación ni inicia secuencias", async () => {
   await fijarPausa(SIN_PAUSA);
   const a = await chat();
-  const antes = await accionOportunidad(json({ accion: "resultado_posterior", resultado: "avanzo", fuente: "profesional" }), { params: { id: a.opp } });
+  const antes = await accionOportunidad(json({ accion: "resultado_posterior", resultado: "avanzo", fuente: "profesional" }), { params: Promise.resolve({ id: a.opp }) });
   assert.equal(antes.status, 400);
-  await accionOportunidad(json({ accion: "captar", nota: "Aceptó el contacto del profesional" }), { params: { id: a.opp } });
-  await accionOportunidad(json({ accion: "derivar", nota: "Al estudio" }), { params: { id: a.opp } });
-  const sinMotivo = await accionOportunidad(json({ accion: "resultado_posterior", resultado: "no_avanzo", fuente: "profesional" }), { params: { id: a.opp } });
+  await accionOportunidad(json({ accion: "captar", nota: "Aceptó el contacto del profesional" }), { params: Promise.resolve({ id: a.opp }) });
+  await accionOportunidad(json({ accion: "derivar", nota: "Al estudio" }), { params: Promise.resolve({ id: a.opp }) });
+  const sinMotivo = await accionOportunidad(json({ accion: "resultado_posterior", resultado: "no_avanzo", fuente: "profesional" }), { params: Promise.resolve({ id: a.opp }) });
   assert.equal(sinMotivo.status, 400);
   const ok = await accionOportunidad(
     json({ accion: "resultado_posterior", resultado: "contacto_previsto", fuente: "profesional", nota: "La llama el lunes", contacto_previsto: "2026-10-19T13:00:00Z" }),
-    { params: { id: a.opp } }
+    { params: Promise.resolve({ id: a.opp }) }
   );
   assert.equal(ok.status, 200);
   const o = await oportunidad(a.opp);

@@ -127,7 +127,7 @@ test("traspaso: un pedido largo no se corta en silencio, no se prepara (JAR-1)",
   const { mem } = pestanaFalsa(t);
   const cierre = " No publicar. Sólo borrador";
   const justo = "a".repeat(MAX_BORRADOR - cierre.length) + cierre;
-  assert.equal(prepararBorrador("Jarvis", { texto: "a".repeat(1062 - cierre.length) + cierre, perfil: "juridico" }), false);
+  assert.equal(prepararBorrador("Jarvis", { texto: `a${justo}`, perfil: "juridico" }), false);
   assert.equal(mem.size, 0, "no guarda una versión recortada");
   assert.ok(prepararBorrador("Jarvis", { texto: justo, perfil: "juridico" }));
   assert.equal(tomarBorrador("Jarvis", "juridico")?.texto, justo);

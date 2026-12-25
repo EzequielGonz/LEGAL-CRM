@@ -55,6 +55,7 @@ import {
   type PrecioMillon,
   type ProveedorEmpresa,
   type TopesEmpresa,
+  HORARIO,
 } from "./presupuesto";
 import {
   candidatosDeAuditoria,
@@ -140,7 +141,7 @@ export async function guardarConfigEmpresa(cuerpo: unknown, quien: string): Prom
     if (typeof o.encendida !== "boolean") return { ok: false, status: 400, error: "El interruptor tiene que ser prendido o apagado." };
     if (o.encendida !== actual.encendida) {
       cambios.encendida = o.encendida;
-      notas.push(o.encendida ? "Encendiste la empresa: trabaja sola de 8 a 22, cada 30 minutos." : "Apagaste la empresa: no corre ningún turno automático.");
+      notas.push(o.encendida ? `Encendiste la empresa: trabaja sola ${HORARIO.texto.toLowerCase()}.` : "Apagaste la empresa: los agentes no trabajan solos. Las campañas y los recontactos automáticos siguen.");
     }
   }
   if (o.topes !== undefined) {
@@ -445,7 +446,7 @@ export async function correrTurno(origen: OrigenTurno, ahora: Date = new Date(),
   const horario = dentroDeHorario(ahora);
   // El latido no anota nada cuando está apagada o fuera de horario (serían 20 líneas por día sin valor).
   if (origen === "cron" && !config.encendida) return noCorrio("La empresa está apagada.");
-  if (origen === "cron" && !horario) return noCorrio("Fuera de horario: la empresa trabaja de 8 a 22.");
+  if (origen === "cron" && !horario) return noCorrio(`Fuera de horario: la empresa trabaja ${HORARIO.texto.toLowerCase()}.`);
 
   let gasto: { gemini: GastoProveedor; claude: GastoProveedor };
   try {

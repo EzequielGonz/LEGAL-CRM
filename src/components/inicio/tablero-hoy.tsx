@@ -10,16 +10,14 @@ import { conVolver } from "@/lib/navegacion";
 import type { SlugPerfil } from "@/lib/marca";
 import { ESPERA_CAPTADO_HORAS } from "@/lib/hoy/colas";
 import { CerrarDescartes } from "@/components/inicio/cerrar-descartes";
-import { estadoDeCampana } from "@/lib/definiciones/campanas";
 import { getCampaignMetrics } from "@/lib/campaign-metrics";
-import { getCampaignFunnelCounts } from "@/lib/campaigns";
 import { contarFallidos24hDeCampana } from "@/lib/salud/fallas";
 import { motivosDeParo } from "@/lib/definiciones/parado";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { ChipEstado, Luz, Vacio, estadoDeTono } from "@/components/ui/diseno";
 import { HoyBento, type CifraSemana } from "@/components/inicio/hoy-bento";
 import { cifrasDeLaSemana } from "@/lib/hoy/periodos";
-import { chipDeCampanaHoy, chipDeLineaHoy, filasParaDecidir, franjaDeEstado, frasesDeHoy, loSinComprobar } from "@/lib/hoy/resumen-hoy";
+import { campanaHoy, campanaPrincipal, campanasEnProblemas, chipDeCampanaHoy, chipDeLineaHoy, filasParaDecidir, franjaDeEstado, frasesDeHoy, loSinComprobar } from "@/lib/hoy/resumen-hoy";
 import { saludResumida } from "@/components/salud/barra-salud";
 import { resumenSalud } from "@/lib/salud";
 import { lecturaSimple } from "@/lib/salud/reglas";
@@ -81,7 +79,7 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
       .order("created_at", { ascending: false })
       .limit(5)
   ).then((r) => (r.error ? null : ((r.data ?? []) as any[])));
-  const [quienes, posibles, { data: lineasWa, error: errorWasender }, personas, lineasLeidas, estados, campsLeidas, cifrasCamp, embudos, semana, saludItems, pausaGeneral, { data: agentesDelPerfil, error: errorAgentes }, recordatorios, captadosViejos, hablando, dejaron] = await Promise.all([
+  const [quienes, posibles, { data: lineasWa, error: errorWasender }, personas, lineasLeidas, estados, campsLeidas, cifrasCamps, semana, saludItems, pausaGeneral, { data: agentesDelPerfil, error: errorAgentes }, recordatorios, captadosViejos, hablando, dejaron] = await Promise.all([
     leerQuienesEsperan(rubroId, areas),
     // 11/12 (velocidad): los conteos se guardan 30 s y se comparten entre instancias; lo secundario tiene tope.
     conTope(contarIndicadorCompartido(rubroId, "posible_captacion"), TOPE_SECUNDARIO_MS, null),
@@ -93,18 +91,23 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
     // 05/12: con tope de 2,5 s (antes hasta 7 s por línea) y la memoria de dos minutos de siempre.
     lineasP.then((l) => (l?.length ? conTope(consultarEstadosLineas(l.map((x) => x.credential_key), { memoria: true }), TOPE_META_MS, {} as Record<string, any>) : ({} as Record<string, any>))),
     campsP,
-    // 05/12: el cartel de la campaña cuenta solo las fallas de esa campaña.
+    // 05/12: el cartel de cada campaña cuenta solo sus fallas. 25/12: se leen todas las que están en curso, no solo la primera.
     conTope(
-      campsP.then(async (lista) => {
-        const camp = lista?.find((c) => c.status === "en_curso") ?? lista?.[0] ?? null;
-        if (!camp) return null;
-        const [metricas, fallidos] = await Promise.all([getCampaignMetrics(camp.id).catch(() => null), contarFallidos24hDeCampana(camp.id).catch(() => null)]);
-        return { metricas, fallidos };
-      }),
+      campsP.then(async (lista) =>
+        Object.fromEntries(
+          await Promise.all(
+            (lista ?? [])
+              .filter((c) => c.status === "en_curso")
+              .map(async (camp) => {
+                const [metricas, fallidos] = await Promise.all([getCampaignMetrics(camp.id).catch(() => null), contarFallidos24hDeCampana(camp.id).catch(() => null)]);
+                return [camp.id as string, { metricas, fallidos }] as const;
+              })
+          )
+        )
+      ),
       TOPE_SECUNDARIO_MS,
-      null
+      {}
     ),
-    conTope(campsP.then((lista) => Promise.all((lista ?? []).filter((c) => c.status === "en_curso").slice(0, 3).map((c) => getCampaignFunnelCounts(s, c.id).then((e) => ({ id: c.id as string, nombre: c.name as string, e })).catch(() => null)))), TOPE_SECUNDARIO_MS, []),
     conTope(cifrasDeLaSemana(rubroId, areas, ahora), TOPE_SECUNDARIO_MS, null),
     // 22/11: la franja de estado resume lo que hoy dicen las barras de salud (cacheado un minuto).
     conTope(saludResumida().then((x) => itemsDelPerfil(x, slug)), TOPE_SECUNDARIO_MS, null),
@@ -138,30 +141,22 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
   const linea = lineasActivas[0] ?? null;
   const chipLinea = chipDeLineaHoy({ leidas: !!linea || !lineasSinLeer, linea, informe: linea ? informeDe(linea) : null });
 
-  const camp = camps.find((c) => c.status === "en_curso") ?? camps[0] ?? null;
-  // 12/11: una campaña «en curso» por una línea de Wasender que no puede enviar no está enviando.
   const lineasWasender = (lineasWa ?? []) as { id: string; nombre: string; estado: string | null; habilitada: boolean }[];
-  const lineaDeCamp = camp?.proveedor === "wasender" ? lineasWasender.find((l) => l.id === camp.wasender_line_id) ?? null : null;
-  const campFrenada = !errorWasender && camp?.status === "en_curso" && camp?.proveedor === "wasender" && (!lineaDeCamp || lineaDeCamp.estado !== "connected" || !lineaDeCamp.habilitada);
-  const estadoCamp = camp
-    ? estadoDeCampana({
-        status: camp.status,
-        pauseReason: camp.pause_reason,
-        nombre: camp.name,
-        frenadaPorLinea: campFrenada,
-        prospectos: cifrasCamp?.metricas?.prospectos ?? 0,
-        enviados: cifrasCamp?.metricas?.enviados ?? 0,
-        fallidos: cifrasCamp?.metricas?.fallidos ?? 0,
-        fallidos24h: cifrasCamp?.fallidos ?? 0,
-      })
-    : null;
-  // Pausada o frenada se sabe sin las cifras; «enviando» o «con fallas», no.
-  const campComprobada =
-    campsLeidas !== null &&
-    (camp?.status !== "en_curso" || campFrenada || (!!cifrasCamp?.metricas && cifrasCamp.fallidos !== null && !(camp.proveedor === "wasender" && errorWasender)));
+  // 12/11: una campaña «en curso» por una línea de Wasender que no puede enviar no está enviando.
+  const campFrenada = (c: any) => {
+    if (errorWasender || c.status !== "en_curso" || c.proveedor !== "wasender") return false;
+    const l = lineasWasender.find((x) => x.id === c.wasender_line_id);
+    return !l || l.estado !== "connected" || !l.habilitada;
+  };
+  const campanas = camps.map((c) =>
+    campanaHoy({ id: c.id, nombre: c.name, status: c.status, pauseReason: c.pause_reason, frenada: campFrenada(c), lineaLeida: !(c.proveedor === "wasender" && errorWasender), cifras: cifrasCamps[c.id] ?? null })
+  );
+  const camp = campanaPrincipal(campanas);
+  const campsComprobadas = campsLeidas !== null && campanas.every((c) => c.comprobada);
+  const hrefCampana = (id: string) => `${baseCampanas}/${id}`;
   const chipCampana = {
-    ...chipDeCampanaHoy({ leidas: campsLeidas !== null, nombre: camp?.name ?? null, estado: estadoCamp, comprobada: campComprobada }),
-    href: camp ? `${baseCampanas}/${camp.id}` : baseCampanas,
+    ...(camp ? { tono: camp.tono, texto: camp.texto } : chipDeCampanaHoy({ leidas: campsLeidas !== null, nombre: null, estado: null, comprobada: false })),
+    href: camp ? hrefCampana(camp.id) : baseCampanas,
   };
 
   // 22/11: por qué está parado el perfil (pausa, líneas, calidad, campañas pausadas, agente), con palabras y no con nombres internos.
@@ -184,7 +179,7 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
   const hrefLineas = `/meta/lineas?perfil=${slug}`;
   const hrefBot = enlaceBotIa(slug, "configuracion");
   const hrefParo = (m: { destino: string; campanaId?: string }) =>
-    m.destino === "pausa" ? "/configuracion#pausa" : m.destino === "linea" ? hrefLineas : m.destino === "wasender" ? baseWasender : m.destino === "agente" ? hrefBot : m.campanaId ? `${baseCampanas}/${m.campanaId}` : baseCampanas;
+    m.destino === "pausa" ? "/configuracion#pausa" : m.destino === "linea" ? hrefLineas : m.destino === "wasender" ? baseWasender : m.destino === "agente" ? hrefBot : m.campanaId ? hrefCampana(m.campanaId) : baseCampanas;
   const chipsWasender = lineasWasender.map((l) => ({
     tono: l.estado === "connected" ? (l.habilitada ? "verde" : "amarillo") : "rojo",
     texto: `Wasender ${l.nombre} · ${l.estado === "connected" ? (l.habilitada ? "conectada" : "conectada, envíos apagados") : "desconectada: hay que escanear el QR"}`,
@@ -204,7 +199,8 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
   const datosBot: DatoDelBot[] = [
     { texto: "en charla con el bot", n: hablando, href: `/conversaciones?perfil=${slug}&grupo=hablando` },
     { texto: "en seguimiento", n: dejaron, href: enlaceIndicador(slug, "dejaron_de_responder", aqui) },
-    ...embudos.filter(Boolean).map((x) => ({ texto: `enviados de «${x!.nombre}»`, n: x!.e?.enviados ?? null, de: x!.e?.total ?? null, href: `${baseCampanas}/${x!.id}` })),
+    // 25/12: las mismas cifras que el cartel; sin leer, la campaña no figura (antes salía «0 de 0 enviados»).
+    ...campanas.filter((c) => c.avance).slice(0, 3).map((c) => ({ texto: `enviados de «${c.nombre}»`, n: c.avance!.enviados, de: c.avance!.total, href: hrefCampana(c.id) })),
   ];
   const bot = datosBot.filter((d) => d.n !== null && d.n !== undefined && (d.n > 0 || d.de != null));
 
@@ -300,7 +296,7 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
       <ul className="d-revelar flex flex-wrap gap-2" aria-label="Estado de la línea y la campaña">
         <Chip tono={chipLinea.tono} texto={chipLinea.texto} href={hrefLineas} />
         {/* 22/11: la luz late solo mientras la campaña está enviando de verdad. */}
-        <Chip tono={chipCampana.tono} texto={chipCampana.texto} href={chipCampana.href} late={camp?.status === "en_curso" && campComprobada && !campFrenada} />
+        <Chip tono={chipCampana.tono} texto={chipCampana.texto} href={chipCampana.href} late={!!camp && camp.enCurso && camp.comprobada && !camp.frenada} />
         {chipsWasender.map((c) => (
           <Chip key={c.texto} tono={c.tono} texto={c.texto} href={c.href} />
         ))}
@@ -412,9 +408,10 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
     hrefSalud: `/salud?perfil=${encodeURIComponent(slug)}`,
     lineas: [{ tono: chipLinea.tono as any, texto: chipLinea.texto, href: hrefLineas }, ...chipsWasender.map((c) => ({ tono: c.tono as any, texto: c.texto, href: c.href }))],
     // 4/12 · auditoría: los motivos de paro iban dentro de «líneas» y la franja decía «3 líneas con problema» con una sola línea.
-    paros: motivosParo.map((m) => ({ tono: m.tono as any, texto: m.texto, href: hrefParo(m) })),
+    // 25/12: una campaña en curso con fallas o frenada también cuenta (antes la franja decía «Todo en orden»).
+    paros: [...motivosParo.map((m) => ({ tono: m.tono, texto: m.texto, href: hrefParo(m) })), ...campanasEnProblemas(campanas).map((c) => ({ tono: c.tono, texto: c.texto, href: hrefCampana(c.id) }))],
     cifrasSinLeer: sinLeer + cifrasSemana.filter((c) => c.valor === null).length,
-    sinComprobar: loSinComprobar({ salud: salud !== null, lineas: !lineasSinLeer && lineasActivas.every((l) => informeDe(l)), campanas: campComprobada, bot: !errorAgentes, pausa: pausaLeida }),
+    sinComprobar: loSinComprobar({ salud: salud !== null, lineas: !lineasSinLeer && lineasActivas.every((l) => informeDe(l)), campanas: campsComprobadas, bot: !errorAgentes, pausa: pausaLeida }),
   });
   const decidir = filasParaDecidir({
     ...conteos,
@@ -442,7 +439,7 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
         grupos,
         detalle,
         verMasAbierto: verTodo,
-        cifrasSinLeer: sinLeer + (campComprobada ? 0 : 1),
+        cifrasSinLeer: sinLeer + (campsComprobadas ? 0 : 1),
       }}
     />
   );

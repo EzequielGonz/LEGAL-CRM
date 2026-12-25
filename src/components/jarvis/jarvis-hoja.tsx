@@ -21,7 +21,7 @@ import { BotonesNeumorficos } from "@/components/jarvis/jv-neumorfico";
 import type { DatosParte } from "@/components/jarvis/jarvis";
 import { cuerpoAdjuntos, prepararAdjunto, type AdjuntoListo } from "@/components/jarvis/jv-adjuntos";
 import { ACEPTA_ADJUNTOS } from "@/lib/jarvis/adjuntos";
-import { MAX_MENSAJE_JARVIS, avisoTextoLargo } from "@/lib/jarvis/largo";
+import { MAX_MENSAJE_JARVIS, avisoTextoLargo, cajaTrasEnviar } from "@/lib/jarvis/largo";
 import { AYUDA_ALCANCE, ETIQUETA_ALCANCE, claveCharla } from "@/lib/jarvis/alcance";
 import { JvBorrador } from "@/components/jarvis/jv-borrador";
 import { InterruptorClaude } from "@/components/ia/interruptor-claude";
@@ -204,7 +204,7 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
       const historial: MensajeJarvis[] = [...mensajes, { rol: "usuario", texto: limpio }];
       const envio = cuerpoAdjuntos(adjuntos);
       setMensajes(historial);
-      setTexto("");
+      setTexto((t) => cajaTrasEnviar(t, contenido));
       setAdjuntos([]);
       setAvisoAdjunto(null);
       setPensando(true);

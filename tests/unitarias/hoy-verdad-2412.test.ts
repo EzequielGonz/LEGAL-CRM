@@ -6,7 +6,7 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import type { DatosHoyBento } from "../../src/components/inicio/hoy-bento";
-import { chipDeCampanaHoy, chipDeLineaHoy, franjaDeEstado, frasesDeHoy, loSinComprobar } from "../../src/lib/hoy/resumen-hoy";
+import { campanaHoy, campanaPrincipal, campanasEnProblemas, chipDeCampanaHoy, chipDeLineaHoy, franjaDeEstado, frasesDeHoy, loSinComprobar, type LecturaCampana } from "../../src/lib/hoy/resumen-hoy";
 
 // 24/12 · «Hoy» no afirma lo que no pudo leer (HOY-10, HOY-11 y «Todo en orden» sin comprobar). Datos inventados.
 // El JSX de los componentes se compila en modo clásico dentro de las pruebas y busca `React` en el ámbito global.
@@ -52,6 +52,63 @@ test("campaña: «Ninguna campaña activa» y «0 de 0» solo si se leyó", () =
   assert.deepEqual(chipDeCampanaHoy({ leidas: false, nombre: null, estado: null, comprobada: false }), { tono: "gris", texto: "Campañas · sin comprobar" });
   assert.deepEqual(chipDeCampanaHoy({ leidas: true, nombre: "Prueba", estado: verde, comprobada: false }), { tono: "gris", texto: "Campaña «Prueba» · sin comprobar" });
   assert.deepEqual(chipDeCampanaHoy({ leidas: true, nombre: "Prueba", estado: verde, comprobada: true }), verde, "un cero real se muestra como 0");
+});
+
+const leida = (id: string, c: Partial<LecturaCampana> = {}): LecturaCampana => ({
+  id,
+  nombre: id,
+  status: "en_curso",
+  frenada: false,
+  lineaLeida: true,
+  cifras: { metricas: { prospectos: 100, enviados: 50, fallidos: 0 }, fallidos: 0 },
+  ...c,
+});
+const CON_FALLAS = { cifras: { metricas: { prospectos: 100, enviados: 0, fallidos: 20 }, fallidos: 20 } };
+/** La franja con todo lo demás leído y sano, como la arma el tablero. */
+const franjaCon = (lecturas: LecturaCampana[]) => {
+  const campanas = lecturas.map(campanaHoy);
+  return franjaDeEstado({ ...franja, lineas: [{ tono: "verde", texto: "Línea Uno" }], paros: campanasEnProblemas(campanas), sinComprobar: loSinComprobar({ ...TODO_LEIDO, campanas: campanas.every((c) => c.comprobada) }) });
+};
+
+test("franja: con una campaña con problemas nunca dice «Todo en orden»", () => {
+  assert.equal(franjaCon([leida("a")]).titulo, "Todo en orden");
+  const fallas = franjaCon([leida("a", CON_FALLAS)]);
+  assert.equal(fallas.estado, "mal");
+  assert.equal(fallas.detalle, "Campaña con fallas · 0 de 100 enviados, 20 no salieron");
+  const frenada = franjaCon([leida("a", { frenada: true, cifras: null })]);
+  assert.equal(frenada.estado, "mal", "su línea de Wasender ya no figura en la lista");
+  assert.match(frenada.detalle ?? "", /Campaña frenada/);
+  const algunas = franjaCon([leida("a", { cifras: { metricas: { prospectos: 100, enviados: 50, fallidos: 3 }, fallidos: 3 } })]);
+  assert.equal(algunas.titulo, "Un punto para revisar");
+});
+
+test("franja: las campañas pausadas no se cuentan dos veces (ya vienen en los motivos de paro)", () => {
+  assert.deepEqual(campanasEnProblemas([campanaHoy(leida("a", { status: "pausada", cifras: null }))]), []);
+});
+
+test("campañas: con varias en curso se comprueban todas y se muestra la que está peor", () => {
+  assert.equal(franjaCon([leida("nueva"), leida("vieja", CON_FALLAS)]).estado, "mal");
+  assert.equal(franjaCon([leida("nueva"), leida("vieja", { cifras: null })]).titulo, "No pude comprobar todo");
+  assert.equal(franjaCon([leida("nueva"), leida("vieja", { cifras: { metricas: { prospectos: 1, enviados: 1, fallidos: 0 }, fallidos: null } })]).titulo, "No pude comprobar todo");
+  assert.equal(franjaCon([leida("nueva"), leida("vieja", { lineaLeida: false })]).titulo, "No pude comprobar todo");
+  assert.equal(franjaCon([leida("nueva"), leida("vieja")]).titulo, "Todo en orden");
+  const principal = (l: LecturaCampana[]) => campanaPrincipal(l.map(campanaHoy))?.id ?? null;
+  assert.equal(principal([leida("nueva"), leida("vieja", CON_FALLAS)]), "vieja");
+  assert.equal(principal([leida("nueva"), leida("vieja")]), "nueva");
+  assert.equal(principal([leida("pausada", { status: "pausada" }), leida("enviando")]), "enviando");
+  assert.equal(principal([leida("pausada", { status: "pausada" })]), "pausada");
+  assert.equal(principal([]), null);
+});
+
+test("bot: una lectura fallida de la campaña no se muestra como «0 de 0 enviados»", () => {
+  assert.deepEqual(campanaHoy(leida("a")).avance, { enviados: 50, total: 100 });
+  assert.deepEqual(campanaHoy(leida("a", { cifras: { metricas: { prospectos: 10, enviados: 0, fallidos: 0 }, fallidos: 0 } })).avance, { enviados: 0, total: 10 }, "un cero real sí se muestra");
+  assert.equal(campanaHoy(leida("a", { cifras: null })).avance, null);
+  assert.equal(campanaHoy(leida("a", { cifras: { metricas: null, fallidos: 0 } })).avance, null);
+  assert.equal(campanaHoy(leida("a", { status: "pausada" })).avance, null);
+  const t = readFileSync("src/components/inicio/tablero-hoy.tsx", "utf8");
+  assert.ok(!t.includes("getCampaignFunnelCounts"), "ese conteo convierte un error en 0");
+  assert.match(t, /\.\.\.campanasEnProblemas\(campanas\)/, "la franja recibe las campañas con problemas");
 });
 
 test("saludo: sin poder leer los recordatorios no dice «Todo al día»", () => {

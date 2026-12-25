@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { CONFIRMAR_TURNO, EmpresaTablero, correrConPermiso, textoInterruptor } from "@/components/oficina/empresa-tablero";
 import { HORARIO } from "@/lib/oficina/empresa/presupuesto";
 import { ARNES } from "@/lib/oficina/empresa/arnes";
+import { GENERAL_SCHEDULE } from "@/lib/plantillas/catalogo";
 import { estadoEmpresaSinBase } from "@/lib/oficina/empresa/tipos";
 
 // El corredor de pruebas compila JSX con React global.
@@ -26,7 +27,7 @@ for (const encendida of [true, false]) {
     assert.match(html, /Apagar la Empresa no frena los envíos/);
     assert.match(html, /campañas y recontactos/);
     assert.match(html, new RegExp(`de lunes a sábado, desde las ${ARNES.horaDesde}\\b`));
-    assert.match(html, /href="\/configuracion#pausa"[^>]*>pausa general</);
+    assert.match(html, /Lo que frena los envíos es pausar «Envíos automáticos» en la <a[^>]*href="\/configuracion#pausa"[^>]*>pausa general</);
   });
 }
 
@@ -55,9 +56,19 @@ test("correr un turno: cancelar no llama a nada; confirmar llama una sola vez", 
 
 test("correr un turno: la confirmación avisa que puede escribirle a gente real y el botón pasa por ella", () => {
   assert.match(CONFIRMAR_TURNO.texto ?? "", /campañas y recontactos a personas reales/);
-  assert.match(CONFIRMAR_TURNO.texto ?? "", new RegExp(`de lunes a sábado, de ${ARNES.horaDesde} a ${ARNES.horaHasta}`));
   assert.equal(CONFIRMAR_TURNO.peligro, true, "el primer Enter tiene que cancelar");
   const codigo = readFileSync("src/components/oficina/empresa-tablero.tsx", "utf8");
   assert.match(codigo, /onClick=\{\(\) => void correrConPermiso\(correrTurno\)\}/);
   assert.equal(codigo.match(/correrTurno\b/g)?.length, 2, "correrTurno solo se usa detrás de la confirmación");
+});
+
+test("correr un turno: separa cuándo se lanza de cuándo salen los mensajes", () => {
+  const texto = CONFIRMAR_TURNO.texto ?? "";
+  assert.match(texto, new RegExp(`se lanzan de lunes a sábado, de ${ARNES.horaDesde} a ${ARNES.horaHasta}\\.`));
+  assert.match(texto, new RegExp(`los mensajes salen de a poco, de ${GENERAL_SCHEDULE.startHour} a ${GENERAL_SCHEDULE.endHour}, y pueden seguir otro día`));
+});
+
+test("la pausa se nombra por el interruptor que frena los envíos, no por la pausa general entera", () => {
+  assert.match(CONFIRMAR_TURNO.texto ?? "", /Con «Envíos automáticos» en pausa no sale ninguno/);
+  assert.match(readFileSync("src/components/configuracion/pause-control.tsx", "utf8"), /"Envíos automáticos \(/, "el interruptor se sigue llamando así en Ajustes");
 });

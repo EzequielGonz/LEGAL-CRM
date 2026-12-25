@@ -116,7 +116,7 @@ export async function listarCaptados(rubroId: string, pagina = 1): Promise<{ fil
         evidencia: ev?.evidence ?? null,
         basis: ev?.basis ?? null,
         actor: ev?.actor ?? null,
-        llamada: estadoLlamada(elegirLlamada(llamadas.get(o.id) ?? []), o.post_derivation_state ?? null),
+        llamada: estadoLlamada(elegirLlamada(llamadas.get(o.id) ?? []), o.post_derivation_state ?? null, o.derivation_state === "derivado"),
         derivado: o.derivation_state === "derivado",
       };
     });
@@ -175,7 +175,7 @@ export async function listarRevision(rubroId: string): Promise<{ pendientes: Fil
     evidencia: e?.evidence ?? o.capture_reason ?? null,
     basis: e?.basis ?? null,
     actor: e?.actor ?? null,
-    llamada: estadoLlamada(elegirLlamada(llamadas.get(o.id) ?? []), o.post_derivation_state ?? null),
+    llamada: estadoLlamada(elegirLlamada(llamadas.get(o.id) ?? []), o.post_derivation_state ?? null, o.derivation_state === "derivado"),
     derivado: o.derivation_state === "derivado",
   }));
   return {

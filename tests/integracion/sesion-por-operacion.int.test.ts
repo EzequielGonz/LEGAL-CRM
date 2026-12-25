@@ -161,7 +161,7 @@ test("1.12: recursos de otro perfil se rechazan en el servidor sin efectos ni da
   const { count: antes } = await s.from("campaign_contacts").select("id", { count: "exact", head: true }).eq("campaign_id", campaignId);
   const res = await agregarBase(
     pedido(`http://local/api/campaigns/${campaignId}/agregar-base`, { method: "POST", body: JSON.stringify({ base_id: base.data!.id }) }),
-    { params: { id: campaignId } }
+    { params: Promise.resolve({ id: campaignId }) }
   );
   assert.equal(res.status, 400);
   assert.match((await res.json()).error, /perfiles distintos/);
@@ -175,7 +175,7 @@ test("1.12: recursos de otro perfil se rechazan en el servidor sin efectos ni da
   const otroPerfil = perfilMarketing?.id ?? randomUUID();
   const cruzada = await editarLinea(
     pedido(`http://local/api/perfiles/${otroPerfil}/lineas/${linea!.id}`, { method: "PATCH", body: JSON.stringify({ label: "Cambiada desde otro perfil" }) }),
-    { params: { id: otroPerfil, lineId: linea!.id } }
+    { params: Promise.resolve({ id: otroPerfil, lineId: linea!.id }) }
   );
   assert.equal(cruzada.status, 404);
   const { data: igual } = await s.from("profile_lines").select("label").eq("id", linea!.id).single();
@@ -184,7 +184,7 @@ test("1.12: recursos de otro perfil se rechazan en el servidor sin efectos ni da
   // Y sin sesión, ni siquiera llega a mirar la campaña.
   const sinSesion = await agregarBase(
     pedido(`http://local/api/campaigns/${campaignId}/agregar-base`, { method: "POST", headers: SIN_COOKIE, body: JSON.stringify({ base_id: base.data!.id }) }),
-    { params: { id: campaignId } }
+    { params: Promise.resolve({ id: campaignId }) }
   );
   assert.equal(sinSesion.status, 401);
 });

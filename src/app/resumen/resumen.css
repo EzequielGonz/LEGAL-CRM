@@ -90,8 +90,8 @@
 .rs-btn { cursor: pointer; font-family: inherit; }
 .rs-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .rs-btn:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.4); }
-.rs-btn--suave { background: transparent; box-shadow: none; color: var(--rs-texto-2); }
-.rs-btn--suave:hover { background: rgb(255 255 255 / 0.08); color: var(--rs-texto); }
+/* Sin relleno: se ve la tarjeta oscura detrás, así que la tinta es la de la escena y no la del modo (panel-base.css). */
+html[data-modo] .sala-perfil .rs .rs-btn--suave { --tinta: var(--rs-texto); --sobre: rgb(255 255 255 / 0.08); }
 
 .rs-filtros { display: flex; flex-wrap: wrap; gap: 0.75rem 1.5rem; margin-bottom: 1.25rem; animation: rs-entra var(--mv-lento) cubic-bezier(0.22, 1, 0.36, 1) backwards; }
 .rs-filtros__grupo { display: flex; flex-wrap: wrap; gap: 0.5rem; }

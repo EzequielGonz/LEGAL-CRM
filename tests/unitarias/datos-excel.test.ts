@@ -122,7 +122,7 @@ test("excel: solo filas de bases del mismo rubro (Civil y Penal son Jurídico)",
   assert.equal(filasDelRubro([filaVieja, filaNueva, otra], "civil").length, 2);
   assert.deepEqual(filasDelRubro([filaVieja, filaNueva, otra], "agencia_0km"), [otra]);
   assert.deepEqual(filasDelRubro([filaVieja], "desconocida"), []);
-  assert.deepEqual(filasDelRubro([{ base: "sin área", fecha: null, raw_data: {} }], "civil"), []);
+  assert.deepEqual(filasDelRubro([{ base: "sin área", fecha: null, raw_data: {} } as { area?: string | null }], "civil"), []);
 });
 
 test("excel al bot: sin teléfonos, nombres, documentos ni domicilio; salud marcada", () => {

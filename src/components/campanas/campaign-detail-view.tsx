@@ -121,7 +121,7 @@ export async function CampaignDetailView({
   const limitadosReintentables = conError.filter((r) => esReintentable131049(r)).length;
   const hours = effectiveSendHours(campaign);
   const detailPath = `${backHref}/${campaignId}`;
-  // 24/12: «Volver» lleva a la pantalla desde la que se abrió, y el origen se conserva al filtrar y paginar.
+  // 24/12: «Volver» lleva a la pantalla desde la que se abrió, y el origen se conserva al filtrar la lista y paginar.
   const volver = volverSeguro(searchParams.volver);
   const conFiltro = (key: string) => conVolver(key === "todos" ? detailPath : `${detailPath}?estado=${key}`, volver);
   // 20/10: desde cada destinatario se entra a su ficha y a su chat.
@@ -257,7 +257,7 @@ export async function CampaignDetailView({
             {frenados.detenidos > 0 && (
               <li>
                 <Link prefetch={false} href={`${conFiltro("detenidos")}#destinatarios`} className="tactil inline-flex items-center font-semibold text-[var(--e-texto)] underline underline-offset-2">
-                  Detenidos: {frenados.detenidos.toLocaleString("es-AR")}
+                  Detenidos antes de enviar: {frenados.detenidos.toLocaleString("es-AR")}
                 </Link>
                 <span className="block">{frenados.motivos.map((m) => `${m.motivo}: ${m.cantidad.toLocaleString("es-AR")}`).join(" · ")}</span>
               </li>
@@ -271,7 +271,7 @@ export async function CampaignDetailView({
       </div>
 
       <div className="mb-6">
-        <CampaignMetricsPanel m={cifras} rubro={rubroDe(backHref)} baseFiltro={detailPath} />
+        <CampaignMetricsPanel m={cifras} rubro={rubroDe(backHref)} baseFiltro={detailPath} volver={volver} enlaceRespondieron={`${conFiltro("respondieron")}#destinatarios`} />
       </div>
 
       {!campaign.archived_at && (
@@ -304,6 +304,11 @@ export async function CampaignDetailView({
       {filter.key === "fallidos" && frenados.tope > 0 && (
         <p className="mb-3 text-sm text-[var(--e-texto-2)]">
           No incluye {cantidad(frenados.tope, "destinatario")} que frenó el tope del panel: están en «Frenados por tope».
+        </p>
+      )}
+      {filter.key === "detenidos" && (
+        <p className="mb-3 text-sm text-[var(--e-texto-2)]">
+          Quienes se detuvieron después de recibir el mensaje no están en esta lista.
         </p>
       )}
 

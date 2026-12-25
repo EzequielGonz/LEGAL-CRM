@@ -1,7 +1,7 @@
 import { insertMessageRow } from "@/lib/messaging";
 import { topeDiarioDeCampana } from "@/lib/campanas/tope-diario";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { anotar, contar, DETALLE_SIN_LEER, esFallaDeBase, exigir } from "@/lib/base/resultado";
+import { anotar, contar, DETALLE_SIN_LEER, esFallaDeBase, exigir, FallaDeBase } from "@/lib/base/resultado";
 import { sendWhatsAppTemplate } from "@/lib/whatsapp/client";
 import { findOrCreateConversation } from "@/lib/contacts";
 import { AUTO_CAMPAIGN_NAME, pickNextMarketingContact } from "@/lib/marketing/outreach";
@@ -1160,11 +1160,13 @@ export async function getCampaignFunnelCounts(
   campaignId: string
 ): Promise<CampaignFunnelCounts> {
   const byStatus = async (statuses: string[]) => {
-    const { count } = await supabase
+    const { count, error } = await supabase
       .from("campaign_contacts")
       .select("*", { count: "exact", head: true })
       .eq("campaign_id", campaignId)
       .in("status", statuses);
+    // Un error no es un cero: quien llama muestra que no se pudo leer.
+    if (error) throw new FallaDeBase("contar los destinatarios de la campaña", error);
     return count ?? 0;
   };
 
@@ -1172,19 +1174,23 @@ export async function getCampaignFunnelCounts(
   // inner join embebido — `head: true` sigue devolviendo solo el conteo,
   // no las filas, así que tampoco lo afecta el límite de Max Rows.
   const byContactStatus = async (statuses: string[]) => {
-    const { count } = await supabase
+    const { count, error } = await supabase
       .from("campaign_contacts")
       .select("id, contacts!inner(status)", { count: "exact", head: true })
       .eq("campaign_id", campaignId)
       .in("contacts.status", statuses);
+    // Un error no es un cero: quien llama muestra que no se pudo leer.
+    if (error) throw new FallaDeBase("contar los destinatarios de la campaña", error);
     return count ?? 0;
   };
 
   const totalQuery = async () => {
-    const { count } = await supabase
+    const { count, error } = await supabase
       .from("campaign_contacts")
       .select("*", { count: "exact", head: true })
       .eq("campaign_id", campaignId);
+    // Un error no es un cero: quien llama muestra que no se pudo leer.
+    if (error) throw new FallaDeBase("contar los destinatarios de la campaña", error);
     return count ?? 0;
   };
 

@@ -101,14 +101,14 @@ export function tasa(parte: number | null, total: number | null): string | null 
 }
 
 /**
- * Cuántos pasaron de la etapa anterior a esta (24/12). Cada etapa cuenta lo que pasó en el período, así que puede
- * traer gente de antes: si supera a la anterior no es una parte de ella y va la cifra sola con `notaDeAntes`. Pura.
+ * Qué parte de `total` llegó a esta etapa (24/12). Solo para una etapa que por definición está contenida en la otra
+ * («Conversaron» en «Respondieron»): las demás cuentan cada una su propio evento del período y no son comparables,
+ * aunque el número sea menor (25/12). Pura.
  */
-export function pasoDeEtapa(valor: number | null, anterior: number | null, nota: string, notaDeAntes: string): { paso: string | null; fraccion: number | null; nota: string } {
-  const paso = tasa(valor, anterior);
-  if (paso !== null) return { paso, fraccion: valor! / anterior!, nota };
-  if (valor !== null && anterior === null) return { paso, fraccion: null, nota: "sin dato para comparar" };
-  return { paso, fraccion: null, nota: valor !== null && valor > anterior! ? notaDeAntes : nota };
+export function pasoDeEtapa(valor: number | null, total: number | null, nota: string): { paso: string | null; fraccion: number | null; nota: string } {
+  const paso = tasa(valor, total);
+  if (paso !== null) return { paso, fraccion: valor! / total!, nota };
+  return { paso, fraccion: null, nota: valor !== null && (total === null || valor > total) ? "sin dato para comparar" : nota };
 }
 
 /** Cifras que se pueden pedir sueltas (las demás quedan en null y no se consultan). */

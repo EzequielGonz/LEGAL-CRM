@@ -56,7 +56,7 @@ test("4: el mensaje de campaña guarda el identificador de Meta y su estado inic
 
   // Polling del Inbox: no hay mensajes nuevos, pero sí el estado actualizado del que ya se ve.
   const url = `http://local/api/conversations/${msg!.conversation_id}/messages?after=${encodeURIComponent(msg!.created_at)}`;
-  const res = await leerMensajes(pedido(url), { params: { id: msg!.conversation_id } });
+  const res = await leerMensajes(pedido(url), { params: Promise.resolve({ id: msg!.conversation_id }) });
   const body = await res.json();
   assert.equal(res.status, 200);
   assert.deepEqual(body.messages, []);

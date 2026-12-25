@@ -36,7 +36,8 @@ test("embudo: las etapas que no son una parte de la anterior van con la cifra so
   // 25 escribieron y 28 fueron contactados, pero no son la misma gente: «25 de 28» y «89,3 %» serían falsos.
   for (const d of [{ respondieron: 25 }, { respondieron: 42 }, { contactados: 0 }, { contactados: null }]) {
     const html = pantalla(cifras(d));
-    assert.doesNotMatch(html, /\d+ de \d|>de \d/, "ningún «de N»");
+    // Contactados es el total: el lector de pantalla lo lee contra sí mismo.
+    assert.doesNotMatch(html.replace("Contactados: 28 de 28 personas", ""), /\d+ de \d|>de \d/, "ningún otro «de N»");
     assert.doesNotMatch(html, /de los contactados|de los captados|de los derivados/);
     // En la tarjeta y en «Ver más etapas».
     assert.equal(veces(html, "puede incluir gente contactada antes o que escribió por su cuenta"), 2);

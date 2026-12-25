@@ -30,7 +30,7 @@ export const FILTROS_DESTINATARIOS: { key: string; label: string; donde: string 
   { key: "respondieron", label: "Respondieron", donde: "status.eq.respondio" },
   { key: "fallidos", label: "Fallidos", donde: `and(status.eq.fallo,or(error.is.null,error.not.like.${TOPE}*))` },
   { key: "tope", label: "Frenados por tope", donde: `and(status.eq.fallo,error.like.${TOPE}*)` },
-  { key: "detenidos", label: "Detenidos", donde: "status.eq.opt_out" },
+  { key: "detenidos", label: "Detenidos antes de enviar", donde: "status.eq.opt_out" },
   { key: "revisar", label: "A revisar", donde: "status.eq.revisar" },
 ];
 

@@ -4,6 +4,7 @@
  * quien llama pasa la hora y los conteos, así el resultado es idéntico en servidor y cliente y se prueba
  * sin red. Nunca lleva el nombre de una persona (el saludo es «Buen día», sin nombre inventado).
  */
+import { estadoDeCampana } from "@/lib/definiciones/campanas";
 
 /** Hora (0 a 23) en Buenos Aires para un instante dado. */
 export function horaEnBuenosAires(ahora: Date): number {
@@ -159,6 +160,67 @@ export function chipDeCampanaHoy(e: { leidas: boolean; nombre: string | null; es
   return e.comprobada ? e.estado : { tono: "gris", texto: `Campaña «${e.nombre}» · sin comprobar` };
 }
 
+/** Lo que el tablero leyó de una campaña. `cifras` en null (o alguna de sus partes) = no se pudo leer, no es cero. */
+export interface LecturaCampana {
+  id: string;
+  nombre: string;
+  status: string;
+  pauseReason?: string | null;
+  /** En curso, pero su línea de Wasender no puede enviar. */
+  frenada: boolean;
+  /** false: no se pudo leer el estado de su línea. */
+  lineaLeida: boolean;
+  cifras: { metricas: { prospectos: number; enviados: number; fallidos: number } | null; fallidos: number | null } | null;
+}
+
+export interface CampanaHoy extends ChipHoy {
+  id: string;
+  nombre: string;
+  enCurso: boolean;
+  frenada: boolean;
+  comprobada: boolean;
+  /** Enviados sobre el total, solo en curso y con las cifras leídas. */
+  avance: { enviados: number; total: number } | null;
+}
+
+/** Cómo está una campaña para Hoy. Pausada o frenada se sabe sin las cifras; «enviando» o «con fallas», no. */
+export function campanaHoy(c: LecturaCampana): CampanaHoy {
+  const enCurso = c.status === "en_curso";
+  const metricas = c.cifras?.metricas ?? null;
+  const fallidos = c.cifras?.fallidos ?? null;
+  const comprobada = !enCurso || c.frenada || (metricas !== null && fallidos !== null && c.lineaLeida);
+  const estado = estadoDeCampana({
+    status: c.status,
+    pauseReason: c.pauseReason,
+    nombre: c.nombre,
+    frenadaPorLinea: c.frenada,
+    prospectos: metricas?.prospectos ?? 0,
+    enviados: metricas?.enviados ?? 0,
+    fallidos: metricas?.fallidos ?? 0,
+    fallidos24h: fallidos ?? 0,
+  });
+  return {
+    ...chipDeCampanaHoy({ leidas: true, nombre: c.nombre, estado, comprobada }),
+    id: c.id,
+    nombre: c.nombre,
+    enCurso,
+    frenada: c.frenada,
+    comprobada,
+    avance: enCurso && metricas ? { enviados: metricas.enviados, total: metricas.prospectos } : null,
+  };
+}
+
+/** Campañas en curso con problemas, para la franja. Las pausadas no van: ya vienen en los motivos de paro. */
+export function campanasEnProblemas(campanas: CampanaHoy[]): CampanaHoy[] {
+  return campanas.filter((c) => c.enCurso && (c.tono === "rojo" || c.tono === "amarillo"));
+}
+
+/** La campaña que muestra el chip: en curso antes que pausada y, entre las que están en curso, la que está peor. */
+export function campanaPrincipal(campanas: CampanaHoy[]): CampanaHoy | null {
+  const problemas = campanasEnProblemas(campanas);
+  return problemas.find((c) => c.tono === "rojo") ?? problemas[0] ?? campanas.find((c) => c.enCurso) ?? campanas[0] ?? null;
+}
+
 /** Lo que Hoy no pudo leer, en palabras (24/12): con algo acá, la franja no dice «Todo en orden». */
 export function loSinComprobar(leido: { salud: boolean; lineas: boolean; campanas: boolean; bot: boolean; pausa: boolean }): string[] {
   const nombres = { salud: "la salud del sistema", lineas: "la línea de WhatsApp", campanas: "las campañas", bot: "el bot", pausa: "la pausa general" };
@@ -177,7 +239,7 @@ export interface EntradaFranja {
   hrefSalud: string;
   /** Líneas de WhatsApp que la pantalla vio caídas (rojo) o dudosas (amarillo), con su enlace. */
   lineas: { tono: "rojo" | "amarillo" | "verde" | "gris"; texto: string; href?: string }[];
-  /** 4/12: motivos por los que el perfil está frenado (pausa, campaña pausada, bot apagado). No son líneas y no se cuentan como tales. */
+  /** 4/12: motivos por los que el perfil está frenado (pausa, campaña pausada o con problemas, bot apagado). No son líneas y no se cuentan como tales. */
   paros?: { tono: "rojo" | "amarillo" | "verde" | "gris"; texto: string; href?: string }[];
   /** Cifras que no se pudieron leer. */
   cifrasSinLeer?: number;

@@ -1,11 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import Module from "node:module";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { errorConNumeroDeMeta, FILTROS_DESTINATARIOS, frenadosPorElPanel, leerDestinatario } from "@/lib/campanas/destinatarios";
 import { TEXTO_TOPE } from "@/lib/contacto/tope";
 import { DETENTION_LABEL } from "@/lib/detention";
 import { failureNote } from "@/lib/envios/errores";
 import { conVolver, volverSeguro } from "@/lib/navegacion";
+
+// El JSX se compila en modo clásico dentro de las pruebas y el panel arrastra una hoja de estilo que Node no sabe leer.
+(globalThis as { React?: unknown }).React = React;
+(Module as unknown as { _extensions: Record<string, unknown> })._extensions[".css"] = () => {};
+const { CampaignMetricsPanel } = require("../../src/components/campanas/campaign-metrics-panel") as typeof import("../../src/components/campanas/campaign-metrics-panel");
 
 // 24/12 (CAMP-3, CAMP-3b, NAV-6b): el detalle de campaña le echaba a Meta los frenos del propio panel.
 const TOPE = `Tope por persona: ${TEXTO_TOPE}`;
@@ -98,4 +106,27 @@ test("NAV-6b: el detalle vuelve al origen y una dirección externa se ignora", (
   }
   assert.equal(volverSeguro("https://otra.com"), null);
   assert.equal(volverSeguro("//otra.com"), null);
+});
+
+test("NAV-6b: «Respondieron» de las cifras conserva el origen", () => {
+  const vista = readFileSync("src/components/campanas/campaign-detail-view.tsx", "utf8");
+  assert.match(vista, /<CampaignMetricsPanel [^>]*enlaceRespondieron=\{`\$\{conFiltro\("respondieron"\)\}#destinatarios`\}/);
+  const m = {
+    prospectos: 9, pendientes: 1, enviados: 8, entregados: 8, leidos: 5, fallidos: 0, mensajes_enviados: 8, respuestas: 3, personas_responden: 3,
+    sin_respuesta: 5, en_seguimiento: 0, caidos: 0, cierres: 0, detenidos: 0, actualizado: null, calculado_en: "2026-12-25T00:00:00Z",
+  };
+  const enlace = `${conVolver("/campanas/1?estado=respondieron", "/hoy?perfil=juridico")}#destinatarios`;
+  const html = renderToStaticMarkup(React.createElement(CampaignMetricsPanel, { m, rubro: "juridico", baseFiltro: "/campanas/1", enlaceRespondieron: enlace }));
+  const href = Array.from(html.matchAll(/href="([^"]+)"/g), (x) => x[1].replaceAll("&amp;", "&")).find((h) => h.includes("estado=respondieron"));
+  const url = new URL(href ?? "", "https://panel.local");
+  assert.equal(volverSeguro(url.searchParams.get("volver")), "/hoy?perfil=juridico");
+  assert.equal(url.hash, "#destinatarios");
+});
+
+test("CAMP-3b: el recuadro y el filtro dicen «Detenidos antes de enviar», que es lo que cuentan", () => {
+  assert.equal(FILTROS_DESTINATARIOS.find((f) => f.key === "detenidos")?.label, "Detenidos antes de enviar");
+  const vista = readFileSync("src/components/campanas/campaign-detail-view.tsx", "utf8");
+  assert.match(vista, /Detenidos antes de enviar: \{frenados\.detenidos/);
+  // La aclaración sale con el filtro puesto aunque la lista esté vacía: la cifra de abajo puede no ser cero.
+  assert.match(vista, /filter\.key === "detenidos" && \(\s*<p[^>]*>\s*Quienes se detuvieron después de recibir el mensaje no están en esta lista/);
 });

@@ -149,15 +149,15 @@ export interface ResumenCifras {
   /**
    * 22/10: lo que está trabajando el perfil. Si hay una campaña enviando, esa
    * campaña (con su base); si no, lo más reciente entre la última campaña y
-   * la última base cargada.
+   * la última base cargada. 24/12: en las cifras, null = no se pudo leer; un 0 es de verdad.
    */
   ultimaBase: {
     nombre: string;
     fecha: string;
-    cargados: number;
-    contactados: number;
-    respondieron: number;
-    captados: number;
+    cargados: number | null;
+    contactados: number | null;
+    respondieron: number | null;
+    captados: number | null;
     tipo?: "campana" | "base";
     /** Estado de la campaña (en_curso, pausada, finalizada…). */
     estado?: string | null;
@@ -165,6 +165,8 @@ export interface ResumenCifras {
     base?: string | null;
     campanaId?: string | null;
   } | null;
+  /** 24/12: true = `ultimaBase` es null porque falló la lectura, no porque no haya bases ni campañas. */
+  ultimaBaseSinLeer: boolean;
   /** respuestas = personas distintas que escribieron (24/10; antes, mensajes). */
   semana: { desde: string; respuestas: number | null; captados: number | null; citas: number | null; derivados: number | null };
 }
@@ -188,7 +190,7 @@ export async function resumenCifras(rubroId: string, areas: string[], ahora = ne
     return error ? null : count ?? 0;
   };
   // 15/11: las campañas se piden en la misma tanda (antes, recién al terminar las cifras de la semana).
-  const [{ data: base }, respuestas, captados, citas, derivados, { data: camps }] = await Promise.all([
+  const [{ data: base, error: errorBase }, respuestas, captados, citas, derivados, { data: camps, error: errorCamps }] = await Promise.all([
     // 20/10: la última base con contactos nuevos (un archivo repetido queda con 0 y no cuenta).
     s.from("imported_bases").select("id, name, file_name, created_at, created_rows, total_rows").in("area", areas).is("archived_at", null).gt("created_rows", 0).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     // 24/10: personas que escribieron (no mensajes).
@@ -202,13 +204,16 @@ export async function resumenCifras(rubroId: string, areas: string[], ahora = ne
   let ultimaBase: ResumenCifras["ultimaBase"] = null;
   const lista = (camps ?? []) as { id: string; name: string; status: string; started_at: string; created_at: string }[];
   const camp = lista.find((c) => c.status === "en_curso") ?? lista[0] ?? null;
+  // 24/12: sin las campañas (o sin la base, si no hay una enviando) no se sabe cuál es la última: no se afirma nada.
+  const ultimaBaseSinLeer = !!errorCamps || (!!errorBase && camp?.status !== "en_curso");
+  if (ultimaBaseSinLeer) return { ultimaBase, ultimaBaseSinLeer, semana: { desde, respuestas, captados, citas, derivados } };
   const usarCampana = !!camp && (camp.status === "en_curso" || !base || new Date(camp.started_at) >= new Date((base as any).created_at));
   if (camp && usarCampana) {
     // 20/12 (ola 1, velocidad): el nombre de la base sale en la misma tanda que las cifras de la campaña
     // (contacto de ejemplo y, con él, su base, encadenados). Antes era una tercera espera en serie.
-    const [{ data: m }, nombreBase] = await Promise.all([
+    const [m, nombreBase] = await Promise.all([
       // 11/12 noche (C7): por la caché de 60 s (antes, cálculo directo en cada carga de la cartera).
-      getCampaignMetrics(camp.id).then((m) => ({ data: m }), () => ({ data: null })),
+      getCampaignMetrics(camp.id),
       (async (): Promise<string | null> => {
         const { data: fila } = await s.from("campaign_contacts").select("contact_id").eq("campaign_id", camp.id).limit(1).maybeSingle();
         const contactoEj = (fila as any)?.contact_id as string | undefined;
@@ -217,20 +222,19 @@ export async function resumenCifras(rubroId: string, areas: string[], ahora = ne
         return ((o as any)?.imported_bases?.name || (o as any)?.imported_bases?.file_name) ?? null;
       })(),
     ]);
-    const cm: any = m ?? {};
     ultimaBase = {
       nombre: camp.name || "Campaña sin nombre",
       fecha: camp.started_at ?? camp.created_at,
-      cargados: Number(cm.prospectos ?? 0),
-      contactados: Number(cm.enviados ?? 0),
-      respondieron: Number(cm.personas_responden ?? 0),
-      captados: Number(cm.cierres ?? 0),
+      cargados: m?.prospectos ?? null,
+      contactados: m?.enviados ?? null,
+      respondieron: m?.personas_responden ?? null,
+      captados: m?.cierres ?? null,
       tipo: "campana",
       estado: camp.status,
       base: nombreBase,
       campanaId: camp.id,
     };
-    return { ultimaBase, semana: { desde, respuestas, captados, citas, derivados } };
+    return { ultimaBase, ultimaBaseSinLeer, semana: { desde, respuestas, captados, citas, derivados } };
   }
   if (base) {
     const b: any = base;
@@ -244,12 +248,12 @@ export async function resumenCifras(rubroId: string, areas: string[], ahora = ne
     ultimaBase = {
       nombre: b.name || b.file_name || "Base sin nombre",
       fecha: b.created_at,
-      cargados: cargados ?? b.created_rows ?? 0,
-      contactados: contactados ?? 0,
-      respondieron: respondieron ?? 0,
-      captados: capt ?? 0,
+      cargados: cargados ?? b.created_rows ?? null,
+      contactados,
+      respondieron,
+      captados: capt,
       tipo: "base",
     };
   }
-  return { ultimaBase, semana: { desde, respuestas, captados, citas, derivados } };
+  return { ultimaBase, ultimaBaseSinLeer, semana: { desde, respuestas, captados, citas, derivados } };
 }

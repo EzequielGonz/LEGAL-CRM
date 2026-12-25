@@ -38,7 +38,7 @@ export function textoInterruptor(encendida: boolean, horario: string): string {
 export const CONFIRMAR_TURNO: OpcionesConfirmacion = {
   titulo: "¿Correr un turno ahora?",
   texto:
-    "Corre la rutina completa. En los rubros con permiso puede mandar campañas y recontactos a personas reales, publicar en redes y cambiar el bot.\n\nLos mensajes salen de lunes a sábado, de 9 a 20. Con la pausa general activa no sale nada.",
+    "Corre la rutina completa. En los rubros con permiso puede mandar campañas y recontactos a personas reales, publicar en redes y cambiar el bot.\n\nLas campañas y los recontactos se lanzan de lunes a sábado, de 9 a 20. Una vez lanzados, los mensajes salen de a poco, de 8 a 21, y pueden seguir otro día. Con «Envíos automáticos» en pausa no sale ninguno.",
   confirmar: "Correr el turno",
   peligro: true,
 };
@@ -201,7 +201,7 @@ export function EmpresaTablero({ inicial }: { inicial: EstadoEmpresa }) {
 
       <div className="emp-avisos">
         <p className="emp-aviso">
-          Apagar la Empresa no frena los envíos. Prendida o apagada, el motor automático lanza campañas y recontactos de lunes a sábado, desde las 9, en los rubros con permiso. Lo que frena todo es la{" "}
+          Apagar la Empresa no frena los envíos. Prendida o apagada, el motor automático lanza campañas y recontactos de lunes a sábado, desde las 9, en los rubros con permiso. Lo que frena los envíos es pausar «Envíos automáticos» en la{" "}
           <Link href="/configuracion#pausa" prefetch={false} className="emp-enlace">
             pausa general
           </Link>

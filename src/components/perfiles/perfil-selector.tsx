@@ -14,6 +14,7 @@ import { cantidad } from "@/lib/textos/pantalla";
 import { Boton } from "@/components/premium";
 import { K } from "@/components/perfiles/clases";
 import { TEXTO_NO_SE_PUDO_CONTAR, textoDatosViejos } from "@/lib/perfil-accesos";
+import { conVolver } from "@/lib/navegacion";
 
 /**
  * La vista previa se vuelve a pedir al servidor cada 60 s (pestaña visible) y al abrir la pantalla.
@@ -105,7 +106,7 @@ export function MenuAcciones({ p, onPausar, modo = "pc" }: { p: PerfilStats; onP
             <Icono nombre="campanas" className="h-4 w-4" /> Cargar campaña
           </Link>
           {p.campana && (
-            <Link href={modo === "telefono" ? `/telefono/${slug}/estadisticas?campana=${p.campana.id}` : `${base(slug)}/campanas/${p.campana.id}`} className={item}>
+            <Link href={modo === "telefono" ? `/telefono/${slug}/estadisticas?campana=${p.campana.id}` : conVolver(`${base(slug)}/campanas/${p.campana.id}`, "/perfiles")} className={item}>
               <Icono nombre="estadisticas" className="h-4 w-4" /> Revisar campaña
             </Link>
           )}
@@ -122,7 +123,7 @@ export function MenuAcciones({ p, onPausar, modo = "pc" }: { p: PerfilStats; onP
             </button>
           )}
           {p.campana?.estado === "pausada" && (
-            <Link href={`${base(slug)}/campanas/${p.campana.id}`} className={item}>
+            <Link href={conVolver(`${base(slug)}/campanas/${p.campana.id}`, "/perfiles")} className={item}>
               <Icono nombre="enviar" className="h-4 w-4" /> Reanudar campaña…
             </Link>
           )}

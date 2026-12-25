@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { contraste } from "@/lib/premium/contraste";
 
 /**
  * 24/12 (RS, lote L14): «Resolver acá» abría en Hoy la lista sin estilos, porque sus reglas estaban en
@@ -39,4 +40,15 @@ test("resolver acá: los colores salen de los tokens, también en modo claro", (
   // Y las que usa el Resumen están definidas en su escena.
   const escena = leer("src/app/resumen/resumen.css");
   for (const m of css.matchAll(/var\((--rs-[a-z0-9-]+)/g)) assert.ok(escena.includes(`${m[1]}:`), m[1]);
+});
+
+test("resumen: los botones sin relleno se leen en la escena oscura aunque el panel esté en modo claro", () => {
+  const css = sinComentarios(leer("src/app/resumen/resumen.css"));
+  // panel-base.css les pone la tinta del modo con html[data-modo] + dos clases: hace falta una clase más para ganarle.
+  const regla = css.match(/html\[data-modo\] \.sala-perfil \.rs \.rs-btn--suave \{([^}]*)\}/)?.[1] ?? "";
+  assert.match(regla, /--tinta: var\(--rs-texto\);/);
+  assert.match(regla, /--sobre: rgb\(255 255 255 \/ 0\.08\);/);
+  assert.equal(css.match(/\.rs-btn--suave/g)?.length, 1, "una sola regla: las que panel-base.css pisa no se acumulan");
+  const tono = (n: string) => css.match(new RegExp(`${n}: (#[0-9a-f]{6});`))?.[1] ?? "";
+  for (const fondo of ["--rs-card", "--rs-fila-fondo"]) assert.ok(contraste(tono("--rs-texto"), tono(fondo)) >= 7, fondo);
 });

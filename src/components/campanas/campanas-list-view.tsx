@@ -16,6 +16,7 @@ import { cantidad, motivoPausaLegible } from "@/lib/textos/pantalla";
 import { Anillo, Bento, BentoCelda, Boton, Pastilla, Tarjeta, VerMas } from "@/components/premium";
 import type { EstadoPastilla } from "@/components/premium";
 import "@/app/chats-campanas.css";
+import { conVolver } from "@/lib/navegacion";
 
 /** Perfil según la ruta: «/campanas» es Jurídico; «/panel/<perfil>/campanas» el resto. */
 function perfilDe(basePath: string): SlugPerfil | undefined {
@@ -68,16 +69,20 @@ function porcentajeEntero(n: number, d: number): number {
  * Tarjeta de una campaña (22/11): estado en pastilla, dos anillos chicos (enviados y respuestas) y el
  * botón «Dejar lista» en las que están preparándose. «Dejar lista» solo abre el detalle: nada se lanza desde acá.
  */
-export function TarjetaCampana({ c, f, m, basePath, rubro, texto }: { c: any; f: any; m: any; basePath: string; rubro: SlugPerfil; texto: string }) {
+export function TarjetaCampana({ c, f, m, basePath, rubro, texto, volver }: { c: any; f: any; m: any; basePath: string; rubro: SlugPerfil; texto: string; volver?: string }) {
+  // 25/12: al volver del detalle se conserva el filtro de la lista.
+  const detalle = (resto = "") => conVolver(`${basePath}/${c.id}${resto}`, volver);
   const enviados = m?.enviados ?? f?.enviados ?? 0;
   const total = m?.prospectos ?? f?.total ?? 0;
   const responden = m?.personas_responden ?? f?.respondieron ?? 0;
+  // 25/12: si fallaron las dos lecturas, se dice. «0 de 0» parecía una campaña que no mandó nada.
+  const sinLeer = !m && !f;
   const preparando = c.status === "borrador";
   return (
     <Tarjeta como="li">
       <div className="cc-camp__cabeza">
         <h3 className="cc-camp__nombre">
-          <Link prefetch={false} href={`${basePath}/${c.id}`}>
+          <Link prefetch={false} href={detalle()}>
             {c.name}
           </Link>
         </h3>
@@ -86,6 +91,11 @@ export function TarjetaCampana({ c, f, m, basePath, rubro, texto }: { c: any; f:
           <Pastilla estado={ESTADO_PASTILLA[c.status] ?? "neutro"}>{CAMPAIGN_STATUS_LABEL[c.status] ?? c.status}</Pastilla>
         </span>
       </div>
+      {sinLeer ? (
+        <p role="status" className="cc-camp__linea cc-camp__linea--aviso">
+          No se pudieron leer las cifras de esta campaña. No quiere decir que esté en cero: recargá en un momento.
+        </p>
+      ) : (
       <div className="cc-camp__cuerpo">
         <Anillo animar={false} valor={enviados} meta={Math.max(total, enviados, 1)} rubro={rubro} tamano="chico" nombre={`Enviados de ${c.name}`} unidad={`de ${total} destinatarios`} />
         <Anillo animar={false} valor={porcentajeEntero(responden, enviados)} rubro={rubro} tamano="chico" nombre={`Respuesta de ${c.name}`} unidad="de respuesta" sufijo="%" />
@@ -94,7 +104,7 @@ export function TarjetaCampana({ c, f, m, basePath, rubro, texto }: { c: any; f:
             <dt>Enviados</dt>
             <dd>
               {/* 12/12 (orden 16): cada cifra abre la lista de destinatarios filtrada. */}
-              <Link prefetch={false} href={`${basePath}/${c.id}?estado=enviados#destinatarios`} className="cc-camp__cifra-enlace" aria-label={`${enviados} enviados de ${total}: ver quiénes`}>
+              <Link prefetch={false} href={detalle("?estado=enviados#destinatarios")} className="cc-camp__cifra-enlace" aria-label={`${enviados} enviados de ${total}: ver quiénes`}>
                 {enviados.toLocaleString("es-AR")}
                 <span className="cc-camp__de"> de {total.toLocaleString("es-AR")}</span>
               </Link>
@@ -103,7 +113,7 @@ export function TarjetaCampana({ c, f, m, basePath, rubro, texto }: { c: any; f:
           <div>
             <dt>Respondieron</dt>
             <dd>
-              <Link prefetch={false} href={`${basePath}/${c.id}?estado=respondieron#destinatarios`} className="cc-camp__cifra-enlace" aria-label={`${responden} respondieron: ver quiénes`}>
+              <Link prefetch={false} href={detalle("?estado=respondieron#destinatarios")} className="cc-camp__cifra-enlace" aria-label={`${responden} respondieron: ver quiénes`}>
                 {responden.toLocaleString("es-AR")}
               </Link>
             </dd>
@@ -111,16 +121,17 @@ export function TarjetaCampana({ c, f, m, basePath, rubro, texto }: { c: any; f:
           <div>
             {/* Sin lista propia en la campaña: se muestra solo como cifra (pendiente: filtro de agendados en el detalle). */}
             <dt>Agendados</dt>
-            <dd>{(f?.agendados ?? 0).toLocaleString("es-AR")}</dd>
+            <dd>{f ? f.agendados.toLocaleString("es-AR") : <span title="No se pudo leer">sin dato</span>}</dd>
           </div>
         </dl>
       </div>
+      )}
       <p className={`cc-camp__linea${c.status === "pausada" && c.pause_reason ? " cc-camp__linea--aviso" : ""}`}>
         {texto}
         {m?.fallidos ? (
           <>
             {" · "}
-            <Link prefetch={false} href={`${basePath}/${c.id}?estado=fallidos#destinatarios`} className="underline underline-offset-2">
+            <Link prefetch={false} href={detalle("?estado=fallidos#destinatarios")} className="underline underline-offset-2">
               {m.fallidos} fallaron
             </Link>
           </>
@@ -137,7 +148,7 @@ export function TarjetaCampana({ c, f, m, basePath, rubro, texto }: { c: any; f:
         )}
       </p>
       <div className="cc-camp__pie">
-        <Boton href={preparando ? `${basePath}/${c.id}#campana-config` : `${basePath}/${c.id}`} tamano="sm" variante={preparando ? "secundario" : "fantasma"}>
+        <Boton href={detalle(preparando ? "#campana-config" : "")} tamano="sm" variante={preparando ? "secundario" : "fantasma"}>
           {preparando ? "Dejar lista" : "Ver cómo va"}
         </Boton>
         <span className="solo-avanzado">
@@ -166,6 +177,10 @@ export async function CampanasListView({
   const verArchivadas = searchParams?.archivadas === "1";
   // 17/11: Meta y Wasender separados también en la lista.
   const metodo: "todas" | "meta" | "wasender" = searchParams?.metodo === "meta" || searchParams?.metodo === "wasender" ? searchParams.metodo : "todas";
+  const filtros = new URLSearchParams();
+  if (verArchivadas) filtros.set("archivadas", "1");
+  if (metodo !== "todas") filtros.set("metodo", metodo);
+  const volver = `${basePath}${filtros.size ? `?${filtros}` : ""}`;
   const supabase = createClient();
   const [{ data: campaigns, error }, { data: channels }, { data: campaignLines }, { data: basesCargadas }, { data: rolesPerfil }] = await Promise.all([
     supabase
@@ -232,11 +247,13 @@ export async function CampanasListView({
           <BentoCelda columnas={12} columnasMedio={6}>
             <Tarjeta relieve rubro={rubroPerfil} aparecer={0}>
               <div className="cc-ring">
-                <Anillo animar={false} valor={tasaPrincipal} rubro={rubroPerfil} tamano="grande" sufijo="%" nombre="Respuesta de la campaña" unidad="de las personas con envío respondieron" />
+                {principal && !mp ? null : (
+                  <Anillo animar={false} valor={tasaPrincipal} rubro={rubroPerfil} tamano="grande" sufijo="%" nombre="Respuesta de la campaña" unidad="de las personas con envío respondieron" />
+                )}
                 <div className="cc-ring__texto">
                   <h2 className="cc-ring__titulo">
                     {principal ? (
-                      <Link prefetch={false} href={`${basePath}/${principal.id}?estado=respondieron#destinatarios`} className="cc-camp__cifra-enlace">
+                      <Link prefetch={false} href={conVolver(`${basePath}/${principal.id}?estado=respondieron#destinatarios`, volver)} className="cc-camp__cifra-enlace">
                         Respuesta de «{principal.name}»
                       </Link>
                     ) : (
@@ -244,9 +261,11 @@ export async function CampanasListView({
                     )}
                   </h2>
                   <p className="cc-ring__detalle">
-                    {principal
-                      ? `${(metricas.get(principal.id)?.personas_responden ?? 0).toLocaleString("es-AR")} de ${(metricas.get(principal.id)?.enviados ?? 0).toLocaleString("es-AR")} personas con envío respondieron.`
-                      : "Todavía no hay envíos para medir."}
+                    {principal && !mp
+                      ? "No se pudieron leer sus cifras. Recargá en un momento."
+                      : mp
+                        ? `${mp.personas_responden.toLocaleString("es-AR")} de ${mp.enviados.toLocaleString("es-AR")} personas con envío respondieron.`
+                        : "Todavía no hay envíos para medir."}
                   </p>
                   {/* 12/12 (orden 16): cada pastilla lleva a su campaña (si es una) o a la lista de abajo. */}
                   <span style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
@@ -257,7 +276,7 @@ export async function CampanasListView({
                     ] as const).map(([estado, tono, texto]) => {
                       const deEste = (campaigns ?? []).filter((c: any) => c.status === estado);
                       if (deEste.length === 0 && estado === "pausada") return null;
-                      const href = deEste.length === 1 ? `${basePath}/${deEste[0].id}` : "#lista-campanas";
+                      const href = deEste.length === 1 ? conVolver(`${basePath}/${deEste[0].id}`, volver) : "#lista-campanas";
                       return deEste.length === 0 ? (
                         <Pastilla key={estado} estado={tono}>{texto}</Pastilla>
                       ) : (
@@ -336,7 +355,7 @@ export async function CampanasListView({
 
       {(() => {
         const visibles = (campaigns ?? []).filter((c: any) => metodo === "todas" || (metodo === "wasender") === (c.proveedor === "wasender"));
-        const tarjeta = (c: any) => <TarjetaCampana key={c.id} c={c} f={funnels.get(c.id)} m={metricas.get(c.id)} basePath={basePath} rubro={rubroPerfil} texto={queHace(c, metricas.get(c.id) ? metricas.get(c.id)!.pendientes + (metricas.get(c.id)!.a_revisar ?? 0) : null)} />;
+        const tarjeta = (c: any) => <TarjetaCampana key={c.id} c={c} f={funnels.get(c.id)} m={metricas.get(c.id)} basePath={basePath} volver={volver} rubro={rubroPerfil} texto={queHace(c, metricas.get(c.id) ? metricas.get(c.id)!.pendientes + (metricas.get(c.id)!.a_revisar ?? 0) : null)} />;
         return (
           <>
             <ul id="lista-campanas" className="cc-camp scroll-mt-24" aria-label="Campañas">

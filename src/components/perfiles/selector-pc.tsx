@@ -19,6 +19,7 @@ import { cantidad } from "@/lib/textos/pantalla";
 import { Boton, Cifra } from "@/components/premium";
 import { K } from "@/components/perfiles/clases";
 import { Chip, ESTADO_CAMPANA, EditarPerfil, MenuAcciones, AvisoDatosViejos, TEXTO_FALTAN_DATOS, TEXTO_SIN_DERIVAR_SIN_DATO, usePerfilesEnVivo, type MarcaTarjeta } from "@/components/perfiles/perfil-selector";
+import { conVolver } from "@/lib/navegacion";
 
 /** Aviso accionable de la tarjeta: lleva a la lista donde se resuelve (44 px de alto, foco visible). */
 const ENLACE_CHIP = "inline-flex min-h-11 items-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]";
@@ -189,7 +190,7 @@ export function SelectorPerfilesPC({
                       <div className="mt-2">
                         <p className="truncate text-sm font-medium text-[var(--e-texto)]" title={b.nombre}>
                           {b.tipo === "campana" && b.campanaId ? (
-                            <Link href={enlaceDePerfil(slug, "campanas", b.campanaId)} className="inline-flex min-h-11 items-center hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
+                            <Link href={conVolver(enlaceDePerfil(slug, "campanas", b.campanaId), "/perfiles")} className="inline-flex min-h-11 items-center hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
                               {b.nombre}
                             </Link>
                           ) : (
@@ -200,15 +201,19 @@ export function SelectorPerfilesPC({
                           <span className="font-normal text-[var(--e-texto-2)]">· {fechaCorta(b.fecha)}</span>
                         </p>
                         {b.tipo === "campana" && b.base && <p className="truncate text-xs text-[var(--e-texto-2)]" title={b.base}>Base: {b.base}</p>}
-                        <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--e-superficie-3)]" aria-hidden="true">
-                          <div className="h-full rounded-full bg-[var(--e-oro)]" style={{ width: `${porcentaje(b.contactados, b.cargados)}%` }} />
-                        </div>
+                        {b.contactados !== null && b.cargados !== null && (
+                          <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--e-superficie-3)]" aria-hidden="true">
+                            <div className="h-full rounded-full bg-[var(--e-oro)]" style={{ width: `${porcentaje(b.contactados, b.cargados)}%` }} />
+                          </div>
+                        )}
                         <p className="mt-2 text-xs text-[var(--e-texto-2)] tabular-nums">
                           {b.tipo === "campana"
                             ? `${n(b.cargados)} destinatarios · ${n(b.contactados)} con envío · ${n(b.respondieron)} respondieron · ${n(b.captados)} cierres`
                             : `${n(b.cargados)} cargados · ${n(b.contactados)} contactados · ${n(b.respondieron)} respondieron · ${n(b.captados)} captados`}
                         </p>
                       </div>
+                    ) : c === null || c.ultimaBaseSinLeer ? (
+                      <p className="mt-2 text-sm text-[var(--e-texto-2)]">No se pudo leer la última base. Se vuelve a pedir sola en un minuto.</p>
                     ) : (
                       <p className="mt-2 text-sm text-[var(--e-texto-2)]">
                         Todavía no hay bases cargadas.{" "}
