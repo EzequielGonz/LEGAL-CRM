@@ -125,8 +125,25 @@ test("comparar en la pantalla: el resultado se borra al cambiar A, B o preguntas
   assert.match(ui, /olvidarResultado/);
   assert.match(ui, /accion: "decidir", id/);
   const ruta = readFileSync("src/app/api/agentes/comparar/route.ts", "utf8");
-  assert.match(ruta, /confirmarComparacion/);
+  assert.match(ruta, /await confirmarComparacion\(/);
   assert.doesNotMatch(ruta, /body\.ganador\s*\?\?\s*body\.decision|body\.retenidas/);
+  // Cada cambio por separado (contar llamadas dejaba pasar que faltara una: hay una más al comparar).
+  for (const campo of ["setA", "setB", "setPreguntas"]) {
+    assert.match(ui, new RegExp(`${campo}\\(e\\.target\\.value\\);\\s*olvidarResultado\\(\\);`), `el resultado viejo se borra al usar ${campo}`);
+  }
+});
+
+test("comparar: confirmar sale de lo guardado; el navegador no puede elegir el ganador", async (t) => {
+  const { baseMemoria } = await import("./soporte/base-memoria");
+  const { confirmarComparacion } = await import("../../src/lib/agentes/entrenamiento-servidor");
+  const resultados = { A: "biblioteca:civil_v2@3", B: "hoy", ganador: "B", retenidasA: 0, retenidasB: 0, preguntas: MIN_PREGUNTAS_HABILITAR };
+  const base = baseMemoria(t, { tablas: { model_comparisons: [{ id: "c1", rubro_id: rubroIdDe("juridico"), decision: "sin_decidir", resultados }] } });
+  const guardada = () => base.filas("model_comparisons")[0].decision;
+  await assert.rejects(confirmarComparacion("juridico", "c1", "A"), /no se elige/);
+  assert.equal(guardada(), "sin_decidir", "pedir otro ganador no escribe nada");
+  const r = await confirmarComparacion("juridico", "c1");
+  assert.equal(r.habilita, false);
+  assert.equal(guardada(), "gana hoy");
 });
 
 // ---------------------------------------------------------------------

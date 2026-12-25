@@ -62,12 +62,31 @@ test("premium · AA del texto sobre el vidrio: peor caso con la nube más clara 
   for (const h of ["#2a1a5e", "#7a2a5a", "#1f5f5a"]) assert.ok(css.includes(h), `falta la nube ${h}`);
 });
 
+/** Lo que va adentro de los bloques @media cuya condición nombra `condicion` (cuenta las llaves). */
+const dentroDe = (condicion: string) => {
+  let todo = "";
+  for (const m of css.matchAll(/@media([^{]*)\{/g)) {
+    if (!m[1]!.includes(condicion)) continue;
+    const desde = m.index! + m[0].length;
+    let i = desde;
+    for (let hondo = 1; i < css.length && hondo > 0; i++) hondo += css[i] === "{" ? 1 : css[i] === "}" ? -1 : 0;
+    todo += css.slice(desde, i - 1) + "\n";
+  }
+  assert.ok(todo.trim().length > 0, `no hay ningún @media con ${condicion}`);
+  return todo;
+};
+
 test("premium · el CSS respeta movimiento reducido y apaga el 3D en táctil", () => {
   assert.match(css, /prefers-reduced-motion: reduce/);
   // El relieve 3D y el parallax se apagan con movimiento reducido y en pantallas táctiles.
   assert.match(css, /prefers-reduced-motion: reduce\)\s*\{[\s\S]*\.pm-tarjeta--relieve:hover\s*\{\s*transform: none/);
   assert.match(css, /\.pm-fondo__capa,\s*\.pm-encabezado__capa\s*\{\s*transition: none !important; transform: none !important/);
   assert.match(css, /hover: none/);
+  // La misma regla está en el bloque táctil, así que lo de arriba no distingue de qué @media sale: se mira cada uno.
+  const reducido = dentroDe("prefers-reduced-motion: reduce");
+  assert.match(reducido, /\.pm-tarjeta--relieve:hover\s*\{\s*transform: none/, "con movimiento reducido no hay relieve");
+  assert.match(reducido, /\.pm-fondo__capa,\s*\.pm-encabezado__capa\s*\{\s*transition: none !important; transform: none !important/, "con movimiento reducido no hay parallax");
+  assert.match(dentroDe("hover: none"), /\.pm-tarjeta--relieve:hover\s*\{\s*transform: none/, "en táctil no hay relieve");
   // Sombras en capas (contacto + media + larga) en las tarjetas.
   assert.match(css, /--pm-flota:\s*0 1px 2px rgba\(0, 0, 0, 0\.4\), 0 12px 32px -8px rgba\(0, 0, 0, 0\.55\), 0 32px 64px -24px rgba\(0, 0, 0, 0\.5\)/);
   // Blur del vidrio entre 20 y 28 px.

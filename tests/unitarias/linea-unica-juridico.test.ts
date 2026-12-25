@@ -108,4 +108,6 @@ test("Jurídico (orden 18): Penal vuelve a ofrecerse para crear y editar (bases,
   assert.match(agentes, /responde también las consultas penales/);
   // El filtro de la bandeja vuelve a tener Penal.
   assert.match(leer("src/components/inbox/conversation-list.tsx"), /Penal/);
+  // «Penal» solo también lo cumple el import de `PenalBadge`: se comprueba la opción del filtro.
+  assert.match(leer("src/components/inbox/conversation-list.tsx"), /<option value="penal">Penal<\/option>/);
 });

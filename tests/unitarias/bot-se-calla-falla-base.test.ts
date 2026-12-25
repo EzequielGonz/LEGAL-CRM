@@ -149,8 +149,9 @@ test("webhook: un mensaje escrito desde el celular con falla al pasar el chat al
 test("webhook: modo prueba, si falla devolver el chat a la IA, da «error» y el mensaje no llega al bot", async (t) => {
   conClaveDeCifrado(t);
   silenciarRegistro(t);
-  fetchFalso(t, [
+  const { pedidos } = fetchFalso(t, [
     // findOrCreateContact y findOrCreateConversation usan su propio cliente: el chat existe y lo tomó el modo prueba.
+    { tabla: "channels", filas: { id: "canal-1" } },
     { tabla: "contact_identities", filas: { contact_id: "contacto-1" } },
     { tabla: "contacts", filas: { id: "contacto-1", area: "marketing", phone: TEL } },
     { tabla: "conversations", metodo: "GET", filas: { id: "conv-1", contact_id: "contacto-1", ai_enabled: false, human_takeover_at: null, wasender_toma_automatica_at: "2026-12-19T14:00:00Z" } },
@@ -173,6 +174,35 @@ test("webhook: modo prueba, si falla devolver el chat a la IA, da «error» y el
   assert.ok(error);
   assert.match(String(error.detalle), /devolver el chat a la IA/);
   assert.equal(escrituras(s, "messages").length, 0, "no se procesó el mensaje");
+  // Lo entrante lo guarda `handleInboundMessage` con su propio cliente: nunca pasa por `s`, se mira en los pedidos.
+  assert.equal(pedidos.filter((p) => p.tabla === "messages" && p.metodo !== "GET").length, 0, "el mensaje no se guardó");
+});
+
+test("control de la de arriba: con el mismo armado y sin la falla, el mensaje sí se guarda", async (t) => {
+  conClaveDeCifrado(t);
+  silenciarRegistro(t);
+  const { pedidos } = fetchFalso(t, [
+    // findOrCreateContact y findOrCreateConversation usan su propio cliente: el chat existe y lo tomó el modo prueba.
+    { tabla: "channels", filas: { id: "canal-1" } },
+    { tabla: "contact_identities", filas: { contact_id: "contacto-1" } },
+    { tabla: "contacts", filas: { id: "contacto-1", area: "marketing", phone: TEL } },
+    { tabla: "conversations", metodo: "GET", filas: { id: "conv-1", contact_id: "contacto-1", ai_enabled: false, human_takeover_at: null, wasender_toma_automatica_at: "2026-12-19T14:00:00Z" } },
+  ]);
+  const s = clienteFalso([
+    { tabla: "wasender_lineas", metodo: "select", responde: { data: lineaDePrueba({ modo_prueba: true }) } },
+    { tabla: "channels", responde: { data: { id: "canal-1" } } },
+      ]);
+  const r = await procesarWebhook(
+    {
+      lineaId: LINEA_ID,
+      firma: SECRETO,
+      payload: { event: "messages.received", data: { messages: [{ key: { id: "ABC2", remoteJid: `${TEL}@s.whatsapp.net`, fromMe: false }, message: { conversation: "Hola" } }] } },
+    },
+    { supabase: s, esperar: esperarYa }
+  );
+  // Sin esto, el «no se guardó» de arriba podría dar verde solo porque el armado nunca llega a guardar.
+  assert.ok(r, "el webhook contesta");
+  assert.ok(pedidos.some((p) => p.tabla === "messages" && p.metodo === "POST"), "con todo sano se guarda el mensaje");
 });
 
 test("webhook: si la línea no puede responder y falla apagar el bot del chat, da «error» (no sigue contestando)", async (t) => {
@@ -226,11 +256,18 @@ test("webhook: si falla guardar la bitácora del evento, el webhook igual respon
 
 test("solicitarAtencion: si falla el PATCH que pausa el chat, lanza (no se da la atención por tomada con la IA prendida)", async (t) => {
   silenciarRegistro(t);
-  const { pedidos } = fetchFalso(t, [{ tabla: "conversations", metodo: "PATCH", falla: { code: "XX000" } }]);
-  await assert.rejects(
-    solicitarAtencion({ conversationId: "conv-1", contactId: null, opportunityId: null, motivo: "pide_persona", actor: "sistema" }),
-    (e: unknown) => e instanceof FallaDeBase && /solicitarAtencion: pausar el chat/.test((e as Error).message)
-  );
+  const { pedidos } = fetchFalso(t, [
+    { tabla: "conversations", metodo: "PATCH", falla: { code: "XX000" } },
+    { tabla: "opportunities", metodo: "GET", filas: { id: "opp-1", conversation_id: "conv-1", contact_id: null, attention_state: "ia" } },
+  ]);
+  // Con y sin oportunidad: sin ella nunca se escribe en `opportunities`, y la comprobación de abajo no podía fallar.
+  for (const opportunityId of [null, "opp-1"]) {
+    await assert.rejects(
+      solicitarAtencion({ conversationId: "conv-1", contactId: null, opportunityId, motivo: "pide_persona", actor: "sistema" }),
+      (e: unknown) => e instanceof FallaDeBase && /solicitarAtencion: pausar el chat/.test((e as Error).message)
+    );
+  }
+  assert.ok(pedidos.some((p) => p.tabla === "opportunities" && p.metodo === "GET"), "leyó la oportunidad que tenía para marcar");
   assert.ok(pedidos.some((p) => p.tabla === "conversations" && p.metodo === "PATCH"), "intentó pausarlo");
   assert.equal(
     pedidos.some((p) => p.tabla === "opportunities" && p.metodo !== "GET"),
@@ -314,6 +351,8 @@ test("ruta de oportunidades: la atención del chat va por cambiarAtencionDelChat
   assert.match(ruta, /respuestaErrorInterno\(err, "oportunidades\/\[id\]", 500\)/);
   // La ruta ya no apaga ni prende la IA por su cuenta (sin mirar el error).
   assert.equal(/\.update\(\{ ai_enabled: (true|false)/.test(ruta), false);
+  // La forma vieja era `.update(cond ? { ai_enabled: true } : { ai_enabled: false, … })`, que la regla de arriba no ve.
+  assert.doesNotMatch(ruta, /\bai_enabled\b\s*[:=](?!=)/);
 });
 
 // ---------------------------------------------------------------- reabrir «ahora no»

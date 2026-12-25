@@ -49,6 +49,7 @@ test("bandeja: aprobar un pedido de código intenta arrancar la Oficina y lo dic
   assert.match(ruta, /puedeArrancar\(/);
   const tarjeta = leer("src/components/bandeja/propuesta-codigo.tsx");
   assert.match(tarjeta, /RUTA_OFICINA/);
+  assert.match(tarjeta, /href=\{RUTA_OFICINA\}/, "el enlace a la Oficina, no solo el import");
   assert.doesNotMatch(tarjeta, /pasó a la cola de la Oficina/);
 });
 
@@ -71,10 +72,12 @@ test("ayuda en claro: foco visible y el interruptor muestra prendido o apagado",
   const css = leer("src/components/ayuda/ayuda.css");
   assert.match(css, /html\[data-modo="claro"\][^{]*:focus-visible[^{]*\{[^}]*outline-color:\s*#7a5c22/);
   assert.match(css, /html\[data-modo="claro"\] \.ayuda-interruptor\[data-prendido="1"\]\s*\{[^}]*background:\s*#7a5c22/);
-  const interruptor = leer("src/components/ayuda/interruptor-tutorial.tsx");
+  // Sin comentarios: el de cabecera ya nombra «Prendido», «Apagado» y `alPrender`.
+  const interruptor = leer("src/components/ayuda/interruptor-tutorial.tsx").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
   assert.match(interruptor, /Prendido/);
   assert.match(interruptor, /Apagado/);
   assert.match(interruptor, /alPrender/);
+  assert.match(interruptor, /\(alPrender \?\? verRecorrido\)\(\)/, "al prender llama a `alPrender` si lo recibe");
 });
 
 test("«Más»: prender el tutorial cierra la hoja antes de arrancar el recorrido", () => {
