@@ -8,6 +8,7 @@ import { describirProgramacion, instanteAHoraArgentina } from "@/lib/marketing/p
 import { nextAllowedInstant } from "@/lib/contacto/reglas";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { textoMotivoInteres } from "@/lib/captacion/lista-reglas";
+import { retenidoPorRechazo } from "@/lib/marketing/presupuestos";
 
 export const dynamic = "force-dynamic";
 
@@ -117,6 +118,32 @@ export default async function PidePresupuestoPage(props: { searchParams: Promise
           const h = horasDesde(b.pedido_at);
           const vencido = b.estado === "pedido" && h >= 24;
           const c = b.contacts ?? {};
+          const listo = b.estado === "listo";
+          const esperaSuHora = listo && !!b.envio_programado_at && !b.programado_procesado_at;
+          const retenido = listo && retenidoPorRechazo(b);
+          // 25/12: todo «listo» se puede cargar de nuevo. Se parte de lo ya cargado para no perder el total al corregir.
+          const cargar = (
+            <CargarPresupuesto budgetId={b.id} minimo={minimo} sugerido={sugerido} inicial={listo ? { monto: b.monto, moneda: b.moneda, alcance: b.alcance, plazo: b.plazo_entrega, notas: b.notas, cuando: esperaSuHora ? instanteAHoraArgentina(new Date(b.envio_programado_at)) : null } : undefined} />
+          );
+          const cambiarEnvio = (
+            <div className="mt-2 grid gap-3 sm:grid-cols-2">
+              <AccionConPin
+                endpoint="/api/marketing/presupuestos"
+                cuerpo={{ accion: "programacion", budgetId: b.id }}
+                etiqueta="Reprogramar"
+                pidePin
+                campos={[{ nombre: "cuando", etiqueta: "Nuevo día y hora (Buenos Aires)", tipo: "datetime-local", requerido: true, min: minimo, valorInicial: esperaSuHora ? instanteAHoraArgentina(new Date(b.envio_programado_at)) : sugerido }]}
+              />
+              <AccionConPin
+                endpoint="/api/marketing/presupuestos"
+                cuerpo={{ accion: "programacion", budgetId: b.id, cuando: "ahora" }}
+                etiqueta="Enviar ahora"
+                variante="secundaria"
+                pidePin
+                confirmacion={retenido ? "La persona contestó que no. ¿Mandar el presupuesto igual?" : "¿Mandar el presupuesto ahora?"}
+              />
+            </div>
+          );
           return (
             <li key={b.id} className={`rounded-xl border bg-white p-4 ${vencido ? "border-red-300" : "border-slate-200"}`}>
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -135,7 +162,7 @@ export default async function PidePresupuestoPage(props: { searchParams: Promise
                   </p>
                 </div>
                 <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${vencido ? "bg-red-100 text-red-800" : "bg-slate-100 text-slate-800"}`}>
-                  {vencido ? "Vencido (+24 h)" : b.estado === "listo" && b.envio_programado_at && !b.programado_procesado_at ? ESTADO.programado : ESTADO[b.estado] ?? b.estado}
+                  {vencido ? "Vencido (+24 h)" : esperaSuHora ? ESTADO.programado : retenido ? "Listo (no se mandó)" : ESTADO[b.estado] ?? b.estado}
                 </span>
               </div>
               <p className="mt-2 text-sm text-slate-800">
@@ -157,44 +184,51 @@ export default async function PidePresupuestoPage(props: { searchParams: Promise
                 {c.id && <EnlaceDetalle href={`/ficha/${c.id}`} className="tactil inline-flex items-center rounded-lg border border-slate-300 px-3">Ficha</EnlaceDetalle>}
                 {b.conversation_id && <EnlaceDetalle href={`/panel/marketing/chats/${b.conversation_id}`} className="tactil inline-flex items-center rounded-lg border border-slate-300 px-3">Conversación</EnlaceDetalle>}
               </div>
-              {b.estado === "listo" && b.envio_programado_at && !b.programado_procesado_at && (
+              {esperaSuHora && (
                 <div className="mt-3 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm">
                   <p className="font-medium text-sky-900">Programado: sale el {describirProgramacion(new Date(b.envio_programado_at))} (hora de Buenos Aires). Si el cliente escribe antes, sale en ese momento y la IA retoma la venta.</p>
                   <details className="mt-2">
                     <summary className="tactil inline-flex cursor-pointer items-center text-xs font-medium text-sky-900">Cambiar la hora o mandarlo ya</summary>
-                    <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                      <AccionConPin
-                        endpoint="/api/marketing/presupuestos"
-                        cuerpo={{ accion: "programacion", budgetId: b.id }}
-                        etiqueta="Reprogramar"
-                        pidePin
-                        campos={[{ nombre: "cuando", etiqueta: "Nuevo día y hora (Buenos Aires)", tipo: "datetime-local", requerido: true, min: minimo, valorInicial: instanteAHoraArgentina(new Date(b.envio_programado_at)) }]}
-                      />
-                      <AccionConPin
-                        endpoint="/api/marketing/presupuestos"
-                        cuerpo={{ accion: "programacion", budgetId: b.id, cuando: "ahora" }}
-                        etiqueta="Enviar ahora"
-                        variante="secundaria"
-                        pidePin
-                        confirmacion="¿Mandar el presupuesto ahora?"
-                      />
-                    </div>
+                    {cambiarEnvio}
                   </details>
                 </div>
               )}
-              {b.programado_error && <p className="mt-2 text-sm font-medium text-red-700">El envío programado falló: {b.programado_error}. Revisalo y reprogramalo o mandalo a mano.</p>}
-              {b.estado === "pedido" && <CargarPresupuesto budgetId={b.id} minimo={minimo} sugerido={sugerido} />}
-              {b.estado === "listo" && !b.envio_programado_at && <CargarPresupuesto budgetId={b.id} minimo={minimo} sugerido={sugerido} />}
-              {b.estado === "listo" && b.programado_error && (
-                <div className="mt-2 max-w-sm">
-                  <AccionConPin
-                    endpoint="/api/marketing/presupuestos"
-                    cuerpo={{ accion: "programacion", budgetId: b.id }}
-                    etiqueta="Reprogramar"
-                    pidePin
-                    campos={[{ nombre: "cuando", etiqueta: "Nuevo día y hora (Buenos Aires)", tipo: "datetime-local", requerido: true, min: minimo, valorInicial: sugerido }]}
-                  />
-                </div>
+              {listo && b.programado_error && (
+                <p className="mt-2 text-sm font-medium text-red-700">
+                  {retenido
+                    ? `No se mandó: ${b.programado_error}. Podés cargarlo de nuevo, reprogramarlo, enviarlo ahora o anularlo.`
+                    : `El envío programado falló: ${b.programado_error}. Revisalo y reprogramalo o mandalo a mano.`}
+                </p>
+              )}
+              {listo && !esperaSuHora && (b.programado_error ? cambiarEnvio : b.archivo_path && (
+                <details className="mt-2">
+                  <summary className="tactil inline-flex cursor-pointer items-center text-xs font-medium text-slate-700">Reprogramar o mandarlo ya</summary>
+                  {cambiarEnvio}
+                </details>
+              ))}
+              {b.estado === "pedido" && cargar}
+              {listo && (
+                <details className="mt-2">
+                  <summary className="tactil inline-flex cursor-pointer items-center text-xs font-medium text-slate-700">Cargar de nuevo (cambiar el archivo o el total)</summary>
+                  <p className="mt-1 text-xs text-slate-600">Reemplaza el archivo y las fotos o videos que ya estaban.</p>
+                  {cargar}
+                </details>
+              )}
+              {b.estado === "pedido" && (
+                <details className="mt-2">
+                  <summary className="tactil inline-flex cursor-pointer items-center text-xs font-medium text-slate-700">Anular este pedido</summary>
+                  <div className="mt-2 max-w-sm">
+                    <AccionConPin
+                      endpoint="/api/marketing/presupuestos"
+                      cuerpo={{ accion: "resultado", budgetId: b.id, estado: "anulado" }}
+                      etiqueta="Anular pedido"
+                      variante="peligro"
+                      confirmacion="¿Anular este pedido de presupuesto?"
+                      exito="Pedido anulado."
+                      campos={[{ nombre: "detalle", etiqueta: "Motivo (opcional)", tipo: "textarea" }]}
+                    />
+                  </div>
+                </details>
               )}
               {["enviado", "listo"].includes(b.estado) && (
                 <details className="mt-2">
