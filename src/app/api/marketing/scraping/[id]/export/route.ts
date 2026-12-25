@@ -44,7 +44,7 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
 
   const sheetRows = rows.map((r) => ({
     Fila: r.row_number,
-    Estado: STATUS_LABEL[r.status] ?? r.status,
+    Estado: r.status === "invalido" && r.error ? `Inválido: ${r.error}` : STATUS_LABEL[r.status] ?? r.status,
     Nombre: r.raw_data?.nombre ?? "",
     Teléfono: r.raw_data?.telefono ?? "",
     Dirección: r.raw_data?.direccion ?? "",
