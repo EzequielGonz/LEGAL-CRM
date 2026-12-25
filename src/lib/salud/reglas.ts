@@ -4,7 +4,7 @@
  * pasa en una frase y qué hacer, con un enlace para resolverlo.
  */
 
-import { rutaDePerfil } from "@/lib/perfil-ruta";
+import { equivalenteEnPerfil, rutaDePerfil } from "@/lib/perfil-ruta";
 import type { SlugPerfil } from "@/lib/marca";
 import { itemAtrasoLatido, type HuecoRegistrado } from "./latido-atraso";
 import { itemEtapasLatido, type EtapaConError } from "./latido-etapas";
@@ -29,6 +29,20 @@ export interface ItemSalud {
   href?: string;
   /** Perfil al que pertenece el control (13/11). Sin perfil = de todo el sistema. */
   perfil?: string;
+}
+
+/**
+ * La dirección de un control, dentro del negocio desde el que se mira (25/12). «/inbox» o «/configuracion» son de
+ * Jurídico: desde Resumen o el Cerebro, que no dicen un perfil, abrían Jurídico para los cuatro. Una dirección que ya
+ * dice de quién es (o la de un chat por id) queda igual. Pura.
+ */
+export function hrefEnPerfil(href: string, slug: SlugPerfil): string {
+  const u = new URL(href, "http://x");
+  const suya = equivalenteEnPerfil(u.pathname, u.search, slug);
+  if (suya) return `${suya}${u.hash}`;
+  if (u.searchParams.has("perfil") || u.pathname.split("/").filter(Boolean).length !== 1) return href;
+  u.searchParams.set("perfil", slug);
+  return `${u.pathname}${u.search}${u.hash}`;
 }
 
 /** 25/12: control que sale cuando la propia Salud no pudo leer algo: sin él, la falla se leía como «todo bien». Pura. */
@@ -91,7 +105,7 @@ export interface DatosSalud {
   turnosPorPerfil?: (TurnosIA & { slug: string | null })[];
   presupuestosAtrasados: number;
   /** Líneas que mandan pero no reciben avisos de Meta (mensajes entrantes ni estados). */
-  avisosMeta?: { nombre: string; sinAvisos: boolean; resultado: string | null }[];
+  avisosMeta?: { slug?: string | null; nombre: string; sinAvisos: boolean; resultado: string | null }[];
   /** 22/11: último hueco largo entre dos latidos (se recuerda una hora). */
   latidoHueco?: HuecoRegistrado | null;
   /** 4/12: etapas del último latido que terminaron con error. */
@@ -283,7 +297,7 @@ export function evaluarSalud(d: DatosSalud): ItemSalud[] {
   }
   for (const a of d.avisosMeta ?? []) {
     if (a.sinAvisos) {
-      items.push({ clave: `avisos_${a.nombre}`, estado: "rojo", titulo: `${a.nombre}: Meta no avisa los mensajes de esta línea`, detalle: `Envía, pero no llegan respuestas ni estados de entrega, así que el agente no puede responder.${a.resultado ? ` Último intento de conexión: ${a.resultado}` : ""}`, accion: "Ver las líneas", href: "/configuracion" });
+      items.push({ clave: `avisos_${a.nombre}`, ...(a.slug ? { perfil: a.slug } : {}), estado: "rojo", titulo: `${a.nombre}: Meta no avisa los mensajes de esta línea`, detalle: `Envía, pero no llegan respuestas ni estados de entrega, así que el agente no puede responder.${a.resultado ? ` Último intento de conexión: ${a.resultado}` : ""}`, accion: "Ver las líneas", href: a.slug ? rutaDePerfil(a.slug as SlugPerfil, "configuracion") : "/configuracion" });
     }
   }
   for (const c of d.calidadLineas ?? []) {

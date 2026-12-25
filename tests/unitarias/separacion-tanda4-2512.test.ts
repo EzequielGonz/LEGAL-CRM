@@ -13,7 +13,9 @@ import { listDevices, registerDevice, rubroElegido, setDeviceRubro } from "@/lib
 import { RUBRO_IDS } from "@/lib/rubros";
 import { leerSalud } from "@/lib/salud";
 import { itemsDelPerfil } from "@/lib/salud/por-perfil";
-import { evaluarSalud, lecturaSimple, type DatosSalud } from "@/lib/salud/reglas";
+import { evaluarSalud, hrefEnPerfil, lecturaSimple, type DatosSalud } from "@/lib/salud/reglas";
+import { leerListaCorta } from "@/lib/resumen/lista";
+import { alertasVivas } from "@/lib/cerebro/vivo";
 import { cifrar } from "@/lib/wasender/cifrado";
 import { procesarWebhook } from "@/lib/wasender/entrada";
 import { clienteFalso, fetchFalso, type PedidoFalso } from "./soporte/base-falsa";
@@ -228,4 +230,45 @@ test("3 · en Simple, el error de un negocio se cuenta igual que antes y abre su
   const l = lecturaSimple(i);
   assert.match(l.que, /^La IA tuvo 3 errores al responder/);
   assert.equal(l.accion, "Abrir la conversación");
+});
+
+// ---------------------------------------------------------------- 4 · «Ver» abre el negocio de la alerta
+
+test("4 · la dirección de un control se abre dentro del negocio pedido", () => {
+  const casos: [string, Parameters<typeof hrefEnPerfil>[1], string][] = [
+    ["/inbox", "coberturas_medicas", "/panel/coberturas_medicas/chats"],
+    ["/configuracion#tareas", "marketing", "/panel/marketing/configuracion#tareas"],
+    ["/inbox", "juridico", "/inbox?perfil=juridico"],
+    ["/configuracion#pausa", "juridico", "/configuracion?perfil=juridico#pausa"],
+    ["/salud", "agencia_0km", "/salud?perfil=agencia_0km"],
+    ["/incidencias?perfil=marketing&vista=retenidos", "marketing", "/incidencias?perfil=marketing&vista=retenidos"],
+    ["/conversacion/conv-1", "marketing", "/conversacion/conv-1"],
+    ["/panel/marketing/presupuestos", "marketing", "/panel/marketing/presupuestos"],
+  ];
+  for (const [href, slug, esperado] of casos) assert.equal(hrefEnPerfil(href, slug), esperado, `${href} en ${slug}`);
+});
+
+test("4 · Resumen: sin crédito de IA, «Ver» de Coberturas abre los chats de Coberturas", async (t) => {
+  silenciar(t);
+  t.mock.method(console, "warn", () => undefined);
+  fetchFalso(t, [
+    { tabla: "agent_turn_logs", cuando: (p) => p.url.searchParams.get("resultado") === "eq.error", filas: [{ conversation_id: "conv-1", error: SIN_CREDITO, created_at: new Date().toISOString() }], conteo: 1 },
+  ], { externo: () => Response.json({}) });
+  const { items } = await leerListaCorta("coberturas_medicas", "alertas");
+  assert.equal(items.find((i) => /sin crédito/.test(i.nombre))?.fichaHref, "/panel/coberturas_medicas/chats");
+  for (const i of items) assert.doesNotMatch(i.fichaHref ?? "", /^\/(inbox|configuracion|campanas)(#|$)/, i.nombre);
+});
+
+test("4 · «Meta no avisa los mensajes» abre las líneas de ese negocio y se ve en el suyo", () => {
+  const items = evaluarSalud({ ...saludBase, avisosMeta: [{ slug: "agencia_0km", nombre: "Autos 0 km", sinAvisos: true, resultado: null }] });
+  const [i] = itemsDelPerfil(items, "agencia_0km").filter((x) => /Meta no avisa/.test(x.titulo));
+  assert.equal(i.href, "/panel/agencia_0km/configuracion");
+  assert.deepEqual(itemsDelPerfil(items, "juridico").filter((x) => /Meta no avisa/.test(x.titulo)), []);
+});
+
+test("4 · Cerebro: la alerta de un negocio abre ese negocio; la de todos no abre los chats de Jurídico", () => {
+  const control = { estado: "rojo" as const, titulo: "Control", detalle: "Detalle." };
+  const alertas = alertasVivas({ salud: [{ ...control, clave: "a", perfil: "marketing", href: "/configuracion" }, { ...control, clave: "b", href: "/inbox" }] });
+  assert.equal(alertas.find((a) => a.clave === "salud:a")?.href, "/panel/marketing/configuracion");
+  assert.equal(alertas.find((a) => a.clave === "salud:b")?.href, "/perfiles");
 });

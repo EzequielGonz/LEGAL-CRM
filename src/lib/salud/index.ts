@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { leerEtapasConError } from "./latido-etapas";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { agentReadiness } from "@/lib/profiles";
-import { envPrefixForArea, RUBRO_IDS } from "@/lib/rubros";
+import { AREA_TO_RUBRO_ID, envPrefixForArea, RUBRO_IDS } from "@/lib/rubros";
 import { leerEstadoCalidad } from "@/lib/whatsapp/calidad-servidor";
 import { leerEstadoAvisos } from "@/lib/whatsapp/avisos-servidor";
 import { resumenPresupuesto } from "@/lib/presupuesto/servidor";
@@ -196,6 +196,7 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
     presupuestosAtrasados: presupuestos,
     calidadLineas,
     avisosMeta: Object.values(avisos).map((a) => ({
+      slug: SLUG_POR_RUBRO[AREA_TO_RUBRO_ID[a.area]] ?? null,
       nombre: PERFILES.find((p) => p.area === a.area)?.nombre ?? a.area,
       sinAvisos: a.sinAvisos,
       resultado: a.resultado ?? null,
