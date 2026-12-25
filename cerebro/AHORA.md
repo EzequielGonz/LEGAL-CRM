@@ -1,20 +1,22 @@
 ---
 description: Una línea por frente con el estado verificado y qué sigue. Se carga entera al abrir cada sesión. Se actualiza al cerrar cada tarea y en cada lectura del negocio (más de 24 h).
-actualizado: 2026-12-24
+actualizado: 2026-12-25
 ---
 
 # Ahora: cada frente
 
-**24/12 20:40 AR — sesión nueva, a la par con Codex y OpenCode (orden 35). Nada publicado.**
-- **Etapas del plan de Codex: en pausa** hasta que el dueño dé el inicio. Codex recuperó el contexto y sus 9 modelos responden; su cupo semanal vuelve el 26/12 23:38 AR (hasta entonces cada uso gasta créditos: no lanzarlo sin OK).
-- **Contraste del plan con el código:** hecho, `cerebro/contraste-plan-codex-2026-12-24.md`.
-- **Laboratorio aislado:** `tests/laboratorio/` (base local, datos inventados, salidas bloqueadas). Se levanta con `levantar.sh base|api|compilar|panel` y se recorre con `recorrer.cjs`. Las 18 pantallas abren en PC y celular.
-- **Arreglos chicos:** en la rama `claude/epic-mendel-0i3lia`, por lotes con revisor. Sin publicar.
-- **Muestra del diseño nuevo de «Hoy»** (24/12 21:05 AR): artefacto privado «Muestra: Hoy» en la carpeta General del panel, https://claude.ai/artifact/NTq9YdTWqQKf2Rj3Dhiffw. Datos inventados, cuatro perfiles, y dos modos: «Una sola guía» (recomendada) e «Identidad por marca». **Espera su «este sí»: no llevarla al panel antes.** Para llevarla hay que reemplazar reglas de `panel-base.css`, no sumar otra capa; tres de las cinco cifras ya tienen su serie por día, interesados y derivados piden tocar la base.
-- **OpenCode en la PC:** barrido de 633 tareas en `opencode-informes\claude-2412\`; el cupo gratis se agotó a las 37 y el corredor sigue solo cuando se libera.
-- **Atención, envíos automáticos:** el motor lanza campañas y recontactos solo, todos los días a las 9:00, en los rubros con permiso prendido (los 4 desde el 19/12). El dueño dijo «sigue» el 20/12 y «yo me encargo de las campañas» el 24/12: **falta que diga cuál vale**. No tocar el interruptor sin su respuesta.
-- **El repositorio de GitHub es PÚBLICO** (comprobado sin sesión, 24/12). Se buscaron claves en los archivos y en el historial disponible: ninguna real. Quedan a la vista la estrategia, las órdenes y las auditorías. Pasarlo a privado lo decide el dueño.
-- **PC:** todo se movió a `C:\Users\kevin\PROYECTO COMPLETO CRM`; la copia a D quedó cortada (faltan wt-opencode, wt-pin-litroom, wt-recepcion-2312, wt-universo y casi todo wt-ola2-visual). No borrar nada de C. Las copias de trabajo de Git apuntan a las rutas viejas.
+**25/12 01:00 AR — a la par con Codex y OpenCode (órdenes 35 y 36). Nada publicado.**
+- **El plan de Codex arrancó** (24/12, el dueño: «arranca el plan»). Autoriza a trabajar, no a publicar. Codex dirige e integra; Claude coorquesta y revisa aparte. Van por la etapa 0 (recuperar lo disperso y armar la preview aislada).
+- **Decisiones del dueño para el plan** (hilo de Codex, 24/12): identidad distinta por negocio dentro del panel, con dos modos (Productividad e Inmersivo); una versión estable y una sola preview; Bandeja en este orden: Captados, Prioritarios, Seguimiento, Todas, Incidencias (sin «Sin responder» como sección); después del PIN, dos botones: Panel y Empresa; derivación a mano con comprador e importe, se cobra solo por cierre; Oficina que no dependa de Claude. Para después: Evolution, circuito automático, compradores y Empresa autónoma.
+- **Motor de envíos:** queda prendido. Ante la pregunta de frenarlo contestó «no frenes nada» (24/12 21:11). No volver a preguntarlo. Las campañas las maneja él.
+- **Mudanza al disco E:** todo va a `E:\Users\Kevin\CRM-Kevin` (la empezó Codex, la sigue Claude; estado en `Control\proyecto-estado.json`). Copia comparada archivo por archivo; en C no se borra nada sin su OK. OpenCode ya está copiado y su corredor trabaja desde E; el programa se cambia con `Control\pasar-opencode.ps1 -Cerrar`, que necesita OpenCode cerrado.
+- **Copia en la nube:** el código y el cerebro, en la rama `claude/epic-mendel-0i3lia`. Lo privado (conversaciones, planes, documentos) se arma en `E:\Users\Kevin\CRM-Kevin\Nube` y necesita un destino privado: **este repositorio es público**.
+- **Laboratorio aislado:** `tests/laboratorio/` (base local, datos inventados, salidas bloqueadas). Se levanta con `levantar.sh base|api|compilar|panel` y se recorre con `recorrer.cjs`. Cubre la «preview navegable» que le falta a la etapa 0 de Codex.
+- **Arreglos chicos:** en la rama, por lotes con revisor. Sin publicar.
+- **Muestra de «Hoy»:** artefacto privado, https://claude.ai/artifact/NTq9YdTWqQKf2Rj3Dhiffw. Por su decisión corresponde el modo «Identidad por marca». No pasa al panel sin su «este sí».
+- **OpenCode:** 77 de 633 revisiones (25/12 00:26); sigue solo cuando se libera el cupo gratis.
+- **Codex:** cupo semanal hasta el 26/12 23:38 AR; antes gasta créditos: Claude no lo lanza sin OK.
+- **Contraste del plan con el código:** `cerebro/contraste-plan-codex-2026-12-24.md`.
 
 **21/12 00:10 UTC — pedidos nuevos del dueño y traspaso d.** Ola 3 con recursos de la referencia Office Designer (sin editor de muebles): agentes con plan de trabajo real y más funciones en Oficina y Edificio. Entrada: la escena Lit Room **es la pantalla del PIN** (se escribe en el monitor; no PIN plano y después animación). Plan detallado en `cerebro/plan-ola3-2026-12-21.md`; retomar con `cerebro/traspaso-sesion-2026-12-21-d.md`.
 
