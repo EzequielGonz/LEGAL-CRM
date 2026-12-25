@@ -9,6 +9,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { consultarEstadoLinea } from "@/lib/whatsapp/estado-linea";
 import { sendToDevices } from "@/lib/push";
 import { exigir } from "@/lib/base/resultado";
+import { NOMBRE_PERFIL } from "@/lib/agentes/rubro";
+import { slugDeRubro } from "@/lib/rubros";
 
 export const CLAVE_CALIDAD = "calidad_lineas";
 /** Cada cuánto se le pregunta a Meta (la calificación cambia lento). */
@@ -104,7 +106,8 @@ export async function vigilarCalidadLineas(ahora = new Date()): Promise<unknown>
   await s.from("system_settings").upsert({ key: CLAVE_CALIDAD, value: nuevo as any }, { onConflict: "key" });
   for (const { texto, rubroId, lineaId } of avisos) {
     try {
-      await sendToDevices({ title: "Calidad baja en una línea de WhatsApp", body: texto, url: "/salud", tag: `calidad-linea:${lineaId}`, kind: "aviso", eventKey: `calidad:${texto}:${ahora.toISOString().slice(0, 13)}`, rubroId });
+      const perfil = slugDeRubro(rubroId);
+      await sendToDevices({ title: `Calidad baja en una línea · ${NOMBRE_PERFIL[perfil]}`, body: texto, url: `/salud?perfil=${perfil}`, tag: `calidad-linea:${lineaId}`, kind: "aviso", eventKey: `calidad:${lineaId}:${texto}:${ahora.toISOString().slice(0, 13)}`, rubroId });
     } catch (err) {
       console.error("[calidad] No se pudo enviar el aviso:", err);
     }

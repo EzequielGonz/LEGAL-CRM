@@ -17,7 +17,7 @@ export interface AvisoRecibido {
   tag?: string;
 }
 
-export function telefonosFalsos(t: TestContext, dispositivos: { id: string; rubro_id?: string | null }[], reglas: ReglaFetch[] = []) {
+export function telefonosFalsos(t: TestContext, dispositivos: { id: string; rubro_id?: string | null }[], reglas: ReglaFetch[] = [], externo?: (p: PedidoFalso) => Response) {
   const claves = new Map(
     dispositivos.map((d) => {
       const ecdh = createECDH("prime256v1");
@@ -65,7 +65,10 @@ export function telefonosFalsos(t: TestContext, dispositivos: { id: string; rubr
         VAPID_SUBJECT: "mailto:prueba@example.com",
       },
       externo: (p: PedidoFalso) => {
-        if (p.url.host !== "avisos.invalid") throw new Error(`Pedido inesperado: ${p.url.host}`);
+        if (p.url.host !== "avisos.invalid") {
+          if (externo) return externo(p);
+          throw new Error(`Pedido inesperado: ${p.url.host}`);
+        }
         avisos.push(descifrar(p.url.pathname.slice(1), Buffer.from(p.cuerpo as Uint8Array)));
         return new Response(null, { status: 201 });
       },

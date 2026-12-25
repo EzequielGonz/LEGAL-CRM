@@ -16,6 +16,7 @@ import { itemsDelPerfil } from "@/lib/salud/por-perfil";
 import { evaluarSalud, hrefEnPerfil, lecturaSimple, type DatosSalud } from "@/lib/salud/reglas";
 import { leerListaCorta } from "@/lib/resumen/lista";
 import { alertasVivas } from "@/lib/cerebro/vivo";
+import { vigilarCalidadLineas } from "@/lib/whatsapp/calidad-servidor";
 import { cifrar } from "@/lib/wasender/cifrado";
 import { procesarWebhook } from "@/lib/wasender/entrada";
 import { clienteFalso, fetchFalso, type PedidoFalso } from "./soporte/base-falsa";
@@ -271,4 +272,37 @@ test("4 · Cerebro: la alerta de un negocio abre ese negocio; la de todos no abr
   const alertas = alertasVivas({ salud: [{ ...control, clave: "a", perfil: "marketing", href: "/configuracion" }, { ...control, clave: "b", href: "/inbox" }] });
   assert.equal(alertas.find((a) => a.clave === "salud:a")?.href, "/panel/marketing/configuracion");
   assert.equal(alertas.find((a) => a.clave === "salud:b")?.href, "/perfiles");
+});
+
+// ---------------------------------------------------------------- 5 · el aviso de una línea abre y nombra su negocio
+
+test("5 · «Se desconectó una línea» dice de qué negocio es y abre sus líneas", async (t) => {
+  silenciar(t);
+  const { avisos } = telefonosFalsos(t, [{ id: "tel-1" }]);
+  await caeLinea(t, "0f0e0d0c-0b0a-4908-8706-050403020100", RUBRO_IDS.coberturas_medicas);
+  assert.equal(avisos[0].url, "/wasender?perfil=coberturas_medicas");
+  assert.equal(avisos[0].title, "Se desconectó una línea · Coberturas médicas");
+});
+
+test("5 · una línea sin negocio conocido avisa igual, sin atribuírsela a ninguno", async (t) => {
+  silenciar(t);
+  const { avisos } = telefonosFalsos(t, [{ id: "tel-1" }]);
+  await caeLinea(t, "0f0e0d0c-0b0a-4908-8706-050403020100", null);
+  assert.deepEqual([avisos[0].title, avisos[0].url], ["Se desconectó una línea", "/wasender"]);
+});
+
+test("5 · «Calidad baja en una línea» dice de qué negocio es y abre su Salud", async (t) => {
+  silenciar(t);
+  for (const k of ["PRUEBA_T4_PHONE_NUMBER_ID", "PRUEBA_T4_ACCESS_TOKEN"]) {
+    process.env[k] = "de-prueba";
+    t.after(() => delete process.env[k]);
+  }
+  const lineas = [RUBRO_IDS.juridico, RUBRO_IDS.agencia_0km].map((rubro_id, i) => ({ id: `linea-${i}`, label: "PRUEBA", rubro_id, credential_key: "PRUEBA_T4" }));
+  const { avisos } = telefonosFalsos(t, [{ id: "tel-1" }], [{ tabla: "profile_lines", filas: lineas }], () => Response.json({ id: "1", quality_rating: "RED" }));
+  await vigilarCalidadLineas(new Date("2026-12-25T15:00:00Z"));
+  assert.deepEqual(avisos.map((a) => [a.title, a.url]), [
+    ["Calidad baja en una línea · Jurídico", "/salud?perfil=juridico"],
+    ["Calidad baja en una línea · Autos 0 km", "/salud?perfil=agencia_0km"],
+  ]);
+  assert.notEqual(avisos[0].tag, avisos[1].tag, "los avisos de dos líneas no se tapan");
 });
