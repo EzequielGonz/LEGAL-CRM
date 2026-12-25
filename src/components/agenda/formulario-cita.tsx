@@ -23,6 +23,9 @@ export function FormularioCita({ slug, persona, onListo, onCancelar }: { slug: s
   const [nota, setNota] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 25/12: el horario que se pisa con otra cita; si se cambia, hay que volver a mirar.
+  const [choque, setChoque] = useState(false);
+  useEffect(() => setChoque(false), [inicio, duracion]);
 
   useEffect(() => {
     if (elegida || q.trim().length < 2) {
@@ -48,8 +51,7 @@ export function FormularioCita({ slug, persona, onListo, onCancelar }: { slug: s
     };
   }, [q, elegida, slug]);
 
-  async function guardar(e: React.FormEvent) {
-    e.preventDefault();
+  async function guardar(forzar = false) {
     setError(null);
     if (!elegida) return setError("Elegí a la persona.");
     const iso = instanteDesdeCampo(inicio);
@@ -60,9 +62,10 @@ export function FormularioCita({ slug, persona, onListo, onCancelar }: { slug: s
       const res = await fetch(`/api/contacts/${elegida.id}/appointments`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ starts_at: iso, duration_minutes: duracion, consultation_type: nota.trim().slice(0, 200) || undefined }),
+        body: JSON.stringify({ starts_at: iso, duration_minutes: duracion, consultation_type: nota.trim().slice(0, 200) || undefined, permitir_superposicion: forzar }),
       });
       const d = await res.json().catch(() => ({}));
+      if (res.status === 409 && d.code === "superposicion") setChoque(true);
       if (!res.ok) return setError(d.error ?? "No se pudo agendar la cita.");
       onListo(`Cita agendada para ${elegida.nombre}.`);
       router.refresh();
@@ -74,7 +77,7 @@ export function FormularioCita({ slug, persona, onListo, onCancelar }: { slug: s
   }
 
   return (
-    <form onSubmit={guardar} className="ct-form" noValidate>
+    <form onSubmit={(e) => { e.preventDefault(); void guardar(); }} className="ct-form" noValidate>
       <div className="ct-campo">
         <label htmlFor={`${id}-p`}>Persona</label>
         {elegida ? (
@@ -139,6 +142,11 @@ export function FormularioCita({ slug, persona, onListo, onCancelar }: { slug: s
         <button type="button" className="pm-boton pm-boton--secundario" onClick={onCancelar} disabled={ocupado}>
           Cancelar
         </button>
+        {choque ? (
+          <button type="button" className="pm-boton pm-boton--secundario" onClick={() => void guardar(true)} disabled={ocupado}>
+            Agendar igual
+          </button>
+        ) : null}
         <button type="submit" className="pm-boton pm-boton--primario" disabled={ocupado}>
           {ocupado ? "Agendando…" : "Agendar cita"}
         </button>

@@ -110,6 +110,9 @@ export function ConversationThread({
     setAiOn(aiEnabled);
   }, [aiEnabled, initialMessages]);
   const [cambiandoIA, setCambiandoIA] = useState(false);
+  // 25/12: el sondeo también dice quién atiende (el bot puede derivar y apagarse, u otra persona tomar el chat). Una
+  // lectura que salió antes de un cambio hecho acá, o mientras se guarda, no lo pisa.
+  const atencion = useRef({ aiOn: aiEnabled, ocupado: false, cambios: 0 });
   // 4/12: en pantallas de menos de 1280 px la ficha se abre encima del chat con un botón.
   // 25/12: como diálogo del panel (foco adentro y de vuelta al botón, Escape y fondo inerte).
   const [fichaAbierta, setFichaAbierta] = useState(false);
@@ -146,6 +149,15 @@ export function ConversationThread({
   }, []);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  useEffect(() => {
+    atencion.current.aiOn = aiOn;
+    atencion.current.ocupado = cambiandoIA || sending;
+  }, [aiOn, cambiandoIA, sending]);
+  /** Quién atiende según lo que se hizo en esta pantalla. */
+  const fijarAtencion = (valor: boolean) => {
+    atencion.current.cambios++;
+    setAiOn(valor);
+  };
   const [sendError, setSendError] = useState<string | null>(null);
   // Aviso (no error): el mensaje salió pero no quedó en el historial; no hay que reintentar.
   const [sendAviso, setSendAviso] = useState<string | null>(null);
@@ -181,7 +193,8 @@ export function ConversationThread({
   const traerNuevos = useCallback(async () => {
     const qs = new URLSearchParams();
     if (lastAtRef.current) qs.set("after", lastAtRef.current);
-    if (faltaLeerAtencion.current) qs.set("bot", "1");
+    qs.set("bot", "1");
+    const cambios = atencion.current.cambios;
     const claveVentana = faltaLeerVentana.current;
     if (claveVentana) qs.set("ventana", "1");
     try {
@@ -190,6 +203,9 @@ export function ConversationThread({
       const data = (await res.json()) as { messages?: ThreadMessage[]; estados?: DeliveryUpdate[]; audios?: AudioUpdate[]; parcial?: boolean; ai_enabled?: boolean; ventana?: { cerrada: boolean; aviso: string | null; porLineaArchivada?: boolean } };
       if (faltaLeerAtencion.current && typeof data.ai_enabled === "boolean") {
         faltaLeerAtencion.current = false;
+        setAiOn(data.ai_enabled);
+        router.refresh();
+      } else if (typeof data.ai_enabled === "boolean" && !atencion.current.ocupado && atencion.current.cambios === cambios && atencion.current.aiOn !== data.ai_enabled) {
         setAiOn(data.ai_enabled);
         router.refresh();
       }
@@ -292,7 +308,7 @@ export function ConversationThread({
       setArchivo(null);
       if (fileRef.current) fileRef.current.value = "";
       // El chat pasa a atención humana antes de enviar el mensaje manual.
-      setAiOn(false);
+      fijarAtencion(false);
       if (aiOn) router.refresh();
       await traerNuevos();
       // Después de enviar vienen los «Entregado / Leído»: el sondeo vuelve al ritmo rápido.
@@ -321,15 +337,17 @@ export function ConversationThread({
       const res = await fetch(`/api/conversations/${conversationId}/toggle-ai`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ai_enabled: next }),
+        // El perfil es el del chat: el último usado puede ser otro (otra pestaña, un enlace directo).
+        body: JSON.stringify({ ai_enabled: next, perfil: perfilDeArea(contact.area) }),
       });
       if (!res.ok) {
-        setSendError("No se pudo cambiar el agente. Probá de nuevo.");
+        const data = await res.json().catch(() => ({}));
+        setSendError(data.error ?? "No se pudo cambiar el agente. Probá de nuevo.");
         if (res.status >= 500) await leerEstadoBot();
         return;
       }
       faltaLeerAtencion.current = false;
-      setAiOn(next);
+      fijarAtencion(next);
       router.refresh();
     } catch {
       // Se cortó la conexión: no se sabe si el servidor llegó a cambiarlo. Se lee el estado real del bot.
@@ -517,7 +535,7 @@ export function ConversationThread({
                 onEnviado={(_texto, info) => {
                   // Si salió, el chat ya está tomado. Si se cortó la conexión o el servidor falló después de tomar el
                   // chat, no se sabe: se lee el estado real del bot (10/12, revisión) y se trae lo real del chat.
-                  if (!info?.incierto) setAiOn(false);
+                  if (!info?.incierto) fijarAtencion(false);
                   else faltaLeerAtencion.current = true;
                   void traerNuevos();
                   router.refresh();

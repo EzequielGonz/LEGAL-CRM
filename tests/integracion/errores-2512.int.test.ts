@@ -9,6 +9,9 @@ import { MOTIVO_FORMULARIO_EXISTENTE, TEXTO_RECORDATORIO_FORMULARIO } from "@/li
 import { ensureOpportunity } from "@/lib/opportunities";
 import { POST as accionOportunidad } from "@/app/api/oportunidades/[id]/route";
 import { POST as formulario } from "@/app/api/landing/route";
+import { PATCH as editarContacto } from "@/app/api/contacts/[id]/route";
+import { POST as agendar } from "@/app/api/contacts/[id]/appointments/route";
+import { POST as guardarAgente } from "@/app/api/agents/[area]/route";
 
 const JURIDICO = "11111111-1111-1111-1111-111111111111";
 let red: RedSimulada;
@@ -114,4 +117,58 @@ test("formulario web de alguien que ya estaba: queda en Hoy, se lee en el histor
   assert.deepEqual(ev.map((e) => e.detail.consulta).sort(), ["Escribo de nuevo", "Quiero retomar mi consulta", "Tercera"]);
   assert.equal((await s().from("messages").select("id").eq("conversation_id", a.conv)).data.length, 0);
   assert.equal((await s().from("contacts").select("notes").eq("id", a.contactId).single()).data.notes, "nota previa");
+});
+
+// ------------------------------------------------------------------ tanda 2
+
+test("ficha: el teléfono se guarda en el formato de WhatsApp, uno repetido o inválido se rechaza y el del exterior no se rompe", async () => {
+  const a = await chat();
+  const b = await chat();
+  const editar = async (body: unknown) => {
+    const r = await editarContacto(pedido("http://local/api", { method: "PATCH", body: JSON.stringify(body) }), { params: Promise.resolve({ id: a.contactId }) });
+    return { estado: r.status, cuerpo: (await r.json()) as any };
+  };
+  const guardado = async () => (await s().from("contacts").select("phone, notes").eq("id", a.contactId).single()).data;
+  const propio = `11 ${String(10_000_000 + Math.floor(Math.random() * 80_000_000))}`;
+  assert.equal((await editar({ phone: propio, notes: "una" })).estado, 200);
+  assert.deepEqual(await guardado(), { phone: `549${propio.replace(" ", "")}`, notes: "una" });
+  const repetido = await editar({ phone: b.phone, notes: "dos" });
+  assert.equal(repetido.estado, 409);
+  assert.match(repetido.cuerpo.error, /otro contacto/);
+  assert.equal((await editar({ phone: "1234", notes: "tres" })).estado, 400);
+  assert.equal((await guardado()).notes, "una");
+  // Uno de otro país ya guardado: editar las notas lo reenvía igual y no cambia.
+  const exterior = `598${String(10_000_000 + Math.floor(Math.random() * 80_000_000))}`;
+  sql(`update public.contacts set phone = '${exterior}' where id = '${a.contactId}'`);
+  assert.equal((await editar({ phone: exterior, notes: "cuatro" })).estado, 200);
+  assert.deepEqual(await guardado(), { phone: exterior, notes: "cuatro" });
+});
+
+test("cita a mano: ni en el pasado ni encima de otra sin confirmarlo", async () => {
+  const a = await chat();
+  const b = await chat();
+  const pedir = async (id: string, body: unknown) => {
+    const r = await agendar(json(body), { params: Promise.resolve({ id }) });
+    return { estado: r.status, cuerpo: (await r.json()) as any };
+  };
+  assert.equal((await pedir(a.contactId, { starts_at: "2020-01-02T13:00:00Z" })).estado, 400);
+  const inicio = new Date(Date.now() + 400 * 86_400_000 + Math.floor(Math.random() * 1000) * 3_600_000).toISOString();
+  assert.equal((await pedir(a.contactId, { starts_at: inicio })).estado, 200);
+  const encima = await pedir(b.contactId, { starts_at: inicio });
+  assert.equal(encima.estado, 409);
+  assert.equal(encima.cuerpo.code, "superposicion");
+  assert.equal((await pedir(b.contactId, { starts_at: inicio, permitir_superposicion: true })).estado, 200);
+});
+
+test("configuración del bot: se guarda en las cinco áreas y avisa si no hay qué guardar", async () => {
+  const guardar = async (area: string) => {
+    const r = await guardarAgente(json({ system_prompt: "Prueba", qualification_criteria: [], required_fields: [], active: false }), { params: Promise.resolve({ area }) });
+    return r.status;
+  };
+  sql(`insert into public.ai_agents (area, display_name, system_prompt, active) values ('marketing', 'Agente de prueba', 'x', false) on conflict (area) do nothing`);
+  assert.equal(await guardar("marketing"), 200);
+  assert.equal(sql(`select system_prompt from public.ai_agents where area = 'marketing'`), "Prueba");
+  sql(`delete from public.ai_agents where area = 'agencia_0km'`);
+  assert.equal(await guardar("agencia_0km"), 404);
+  assert.equal(await guardar("otra"), 400);
 });
