@@ -131,6 +131,64 @@ test("a quien dijo que no le sale la despedida, a quien pidió la baja no le sal
   assert.deepEqual([textos(baja.phone), atencion(baja.opp)], [[], "ia"]);
 });
 
+test("una consulta que trae una frase de cierre adentro no se despide: pasa a una persona", async (t) => {
+  for (const consulta of ["ya compre el auto y me salio fallado, que hago", "tengo un abogado que no me contesta hace meses"]) {
+    const p = await escribeYFalla(t, consulta);
+    await rescatar(t, p.conv);
+    assert.deepEqual([textos(p.phone), atencion(p.opp)], [[AVISO], "requiere_humano"], consulta);
+  }
+});
+
+test("una persona que habla de horarios o pide respuesta pronto no se confunde con un contestador", async (t) => {
+  for (const consulta of ["El sábado a las 22 hs me chocaron, necesito ayuda lo antes posible", "Vi en www.facebook.com su aviso, qué horarios tienen?", "Gracias por escribirme. Te cuento: tuve un choque el martes a las 18 hs", "Hola, contanos horarios"]) {
+    const p = await escribeYFalla(t, consulta, vacio);
+    assert.equal(turnos(p.conv), "error", consulta);
+    await rescatar(t, p.conv);
+    assert.deepEqual([textos(p.phone), atencion(p.opp)], [[AVISO], "requiere_humano"], consulta);
+  }
+  // Un corte por largo o por seguridad tampoco es una decisión de callar, aunque parezca un contestador.
+  const p = await escribeYFalla(t, CONTESTADOR, async () => ({ parts: [], motivoVacio: "fin: MAX_TOKENS" }));
+  assert.equal(turnos(p.conv), "error");
+});
+
+test("quien pidió la baja queda registrado aunque el bot falle al redactar la disculpa: no recibe «te contacta un asesor»", async (t) => {
+  let vuelta = 0;
+  const p = await escribeYFalla(t, "Basta, no quiero saber nada con ustedes", async () => {
+    if (vuelta++ === 0) return { parts: [{ functionCall: { name: "detener_contacto", args: { motivo: "no_quiere_mensajes", detalle: "Pidió que no le escriban." } } }] };
+    throw new Error("se cortó");
+  });
+  assert.equal(vuelta, 2);
+  assert.deepEqual([textos(p.phone), atencion(p.opp)], [[], "ia"]);
+  assert.equal(sql(`select count(*) from public.contact_detentions where contact_id = '${p.id}' and lifted_at is null`), "1");
+});
+
+test("si no se pudo marcar para una persona, el chat no queda pausado a escondidas y el reintento sigue disponible", async (t) => {
+  const p = await escribeYFalla(t, "Necesito hablar con alguien por una estafa");
+  const anterior = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+    if (url.origin === SUPABASE_URL && url.pathname.endsWith("/opportunities") && url.searchParams.get("select") === "*" && url.searchParams.get("id") === `eq.${p.opp}`) return new Response(JSON.stringify({ code: "57014", message: "falla simulada" }), { status: 500, headers: { "content-type": "application/json" } });
+    return anterior(input, init);
+  };
+  try {
+    await rescatar(t, p.conv);
+  } finally {
+    globalThis.fetch = anterior;
+  }
+  assert.deepEqual(await chat(p.conv).then((c) => [c.ai_enabled, c.turn_rescue_at]), [true, null]);
+  await rescatar(t, p.conv);
+  assert.deepEqual([textos(p.phone), atencion(p.opp)], [[AVISO], "requiere_humano"]);
+});
+
+test("si la base no autoriza el envío porque no responde, la respuesta se reintenta y sale una sola vez", async (t) => {
+  red.fallasRpc.set("claim_ai_send", 99);
+  const p = await escribeYFalla(t, "Hola, ¿hacen divorcios?", async () => ({ parts: [{ text: "Sí, contame." }] }));
+  red.fallasRpc.clear();
+  assert.deepEqual([textos(p.phone), turnos(p.conv)], [[], "error"], "Salud lo cuenta como falla");
+  assert.equal(await rescatar(t, p.conv), p.conv);
+  assert.deepEqual(textos(p.phone), ["Sí, contame."]);
+});
+
 test("si una persona tomó el chat mientras el bot fallaba, el aviso no sale", async (t) => {
   const p = await escribeYFalla(t, "Necesito un abogado");
   guion = async () => {
@@ -181,14 +239,20 @@ test("«Devolver al bot»: si no puede contestar, el panel dice que el chat sigu
   const devolver = async (opp: string) => (await accionOportunidad(pedido("http://local/api", { method: "POST", body: JSON.stringify({ accion: "atencion", estado: "ia" }) }), { params: Promise.resolve({ id: opp }) })).json();
   const p = await escribeYFalla(t, "Hola, necesito asesoramiento");
   sql(`update public.conversations set ai_enabled = false where id = '${p.conv}'`);
-  assert.deepEqual(await callado(t, () => devolver(p.opp)), { ok: true, respondio: false, sigue_con_persona: true });
+  assert.deepEqual(await callado(t, () => devolver(p.opp)), { ok: true, respondio: false, sigue_con_persona: true, sin_contestar: true });
   assert.deepEqual([(await chat(p.conv)).ai_enabled, atencion(p.opp), textos(p.phone).length], [false, "requiere_humano", 0]);
 
   const q = await escribeYFalla(t, "Hola, necesito otra cosa");
   sql(`update public.conversations set ai_enabled = false where id = '${q.conv}'`);
   guion = async () => ({ parts: [{ text: "Contame." }] });
-  assert.deepEqual(await devolver(q.opp), { ok: true, respondio: true, sigue_con_persona: false });
+  assert.deepEqual(await devolver(q.opp), { ok: true, respondio: true, sigue_con_persona: false, sin_contestar: false });
   assert.deepEqual(textos(q.phone), ["Contame."]);
+
+  // Del otro lado hay un contestador: el bot vuelve a atender, pero no dice que le contestó.
+  const r = await escribeYFalla(t, CONTESTADOR, caido);
+  sql(`update public.conversations set ai_enabled = false where id = '${r.conv}'`);
+  guion = vacio;
+  assert.deepEqual(await devolver(r.opp), { ok: true, respondio: false, sigue_con_persona: false, sin_contestar: true });
 });
 
 test("sin crédito de IA: el aviso sale en el mismo turno, sin esperar el reintento", async (t) => {
@@ -197,4 +261,21 @@ test("sin crédito de IA: el aviso sale en el mismo turno, sin esperar el reinte
   });
   assert.deepEqual(textos(p.phone), [AVISO]);
   assert.deepEqual([(await chat(p.conv)).ai_enabled, atencion(p.opp)], [false, "requiere_humano"]);
+});
+
+test("sin crédito y con dos mensajes seguidos: los dos turnos fallan a la vez y sale un solo aviso (seis rondas)", async (t) => {
+  guion = async () => {
+    throw new Error('{"error":{"code":402,"message":"Your prepayment credits are depleted.","status":"RESOURCE_EXHAUSTED"}}');
+  };
+  for (let ronda = 0; ronda < 6; ronda++) {
+    const c = await crearContacto({ area: "civil", rubroId: JURIDICO });
+    const conv = await crearConversacion(c.id, { area: "civil" });
+    await ensureOpportunity({ contactId: c.id, conversationId: conv });
+    const fila = (body: string, hace: number) => ({ conversation_id: conv, direction: "entrante", sender_type: "prospecto", body, created_at: new Date(Date.now() - hace).toISOString() });
+    const cargados = await db().from("messages").insert([fila("Hola", 2000), fila("¿Están?", 1000)] as any);
+    assert.equal(cargados.error, null, cargados.error?.message);
+    await callado(t, () => Promise.allSettled([runAgentTurn(conv), runAgentTurn(conv)]));
+    assert.deepEqual(textos(c.phone), [AVISO], `ronda ${ronda + 1}`);
+    assert.equal((await chat(conv)).ai_enabled, false);
+  }
 });

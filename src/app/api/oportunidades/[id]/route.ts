@@ -134,16 +134,18 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
             // 13/11: al devolver el chat al bot, si la persona había escrito y quedó sin respuesta (últimas 23 h), el bot le contesta
             // ahora, con la compuerta de siempre (pausa, detención, captado, agente activo y horario).
             let respondio = false;
-            let fallo = false;
             try {
               respondio = !!(await rescatarConversacion(opp.conversation_id, new Date(), { minMin: 0, maxMin: 23 * 60, sinAviso: true }));
             } catch (err) {
-              fallo = true;
               console.error("[ficha] devolver al bot:", err);
             }
-            // 25/12: si el bot no pudo contestar, el chat ya volvió a una persona. La pantalla lo tiene que decir.
-            const { data: chat, error } = await supabase.from("conversations").select("ai_enabled").eq("id", opp.conversation_id).maybeSingle();
-            return NextResponse.json({ ok: true, respondio, sigue_con_persona: error || !chat ? fallo : !chat.ai_enabled });
+            // 25/12: la pantalla dice cómo quedó de verdad. Si el bot falló, el chat ya volvió a una persona; si no
+            // correspondía contestar (horario, pausa, contestador), puede quedar un mensaje esperando.
+            const [chat, ultimo] = await Promise.all([
+              supabase.from("conversations").select("ai_enabled").eq("id", opp.conversation_id).maybeSingle(),
+              supabase.from("messages").select("direction").eq("conversation_id", opp.conversation_id).is("duplicate_of", null).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+            ]);
+            return NextResponse.json({ ok: true, respondio, sigue_con_persona: chat.data?.ai_enabled === false, sin_contestar: !respondio && (!!ultimo.error || ultimo.data?.direction === "entrante") });
           }
         }
         break;
