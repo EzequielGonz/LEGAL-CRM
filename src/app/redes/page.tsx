@@ -7,6 +7,7 @@ import { ConexionRedes } from "@/components/redes/conexion-redes";
 import { CalendarioPublicaciones, type PiezaCalendario } from "@/components/redes/calendario-publicaciones";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { leerConexion } from "@/lib/redes/conexion";
+import { enMetricoolAFuturo } from "@/lib/redes/pausa";
 import { canceladasQueSiguenAlla } from "@/lib/redes/publicaciones";
 import { perfilDePagina } from "@/lib/redes/perfil-pagina";
 import { cantidad } from "@/lib/textos/pantalla";
@@ -24,8 +25,9 @@ export default async function PublicacionesPage(props: { searchParams: Promise<{
   if (!sesion.ok) return sesion.fallback;
   const { slug, rubroId } = await perfilDePagina(searchParams.perfil);
   const desde = new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString();
-  const [conexion, siguenAlla, { data: proximas }, { data: recientes }] = await Promise.all([
+  const [conexion, enMetricool, siguenAlla, { data: proximas }, { data: recientes }] = await Promise.all([
     leerConexion(rubroId),
+    enMetricoolAFuturo(rubroId),
     canceladasQueSiguenAlla(rubroId),
     createAdminClient()
       .from("content_pieces")
@@ -74,7 +76,7 @@ export default async function PublicacionesPage(props: { searchParams: Promise<{
             )}
           </div>
           <aside className="space-y-4">
-            <ConexionRedes perfil={slug} inicial={conexion} />
+            <ConexionRedes perfil={slug} inicial={conexion} enMetricool={enMetricool} />
             <p className="px-1 text-xs text-slate-500">
               Para crear una pieza suelta o ajustar la marca de las imágenes, usá{" "}
               <Link prefetch={false} href={`/contenido?perfil=${slug}`} className="font-medium text-slate-700 underline">

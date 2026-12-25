@@ -92,3 +92,30 @@ test("cancelada que sigue en Metricool: al recargar también se ve el aviso", as
   const h = await abrir(t, calendario([{ ...PIEZA, estado: "cancelada" }]), () => ({}));
   assert.match(h.alerta(), /va a salir igual/);
 });
+
+// ---------------------------------------------------------------- contenido-3 · pausar con publicaciones en Metricool
+
+test("pausar: dice cuántas salen igual y deja sacarlas de Metricool, contando las que no se pudieron", async (t) => {
+  const { CalendarioControl } = cargar("contenido/contenido-acciones");
+  const h = await abrir(t, React.createElement(CalendarioControl, { perfil: "marketing", pausado: false, enMetricool: 7 }), (p) =>
+    p.cuerpo.sacarDeMetricool ? { cuerpo: { ok: true, resultado: { sacadas: 5, siguen: 2, sinAnotar: 0, faltan: 0 }, enMetricool: 2 } } : { cuerpo: { ok: true, enMetricool: 7 } }
+  );
+  assert.equal(h.alerta(), "", "andando no hay nada que avisar");
+  await h.clic("Pausar calendario");
+  assert.match(h.alerta(), /7 publicaciones ya están en Metricool y van a salir igual/);
+  await h.clic("Sacar de Metricool");
+  assert.equal(h.pedidos.length, 1, "un toque solo no saca nada");
+  await React.act(async () => void disparar(documento.body.querySelectorAll("button").filter((b: any) => b.textContent.trim() === "Sacar de Metricool").at(-1), "click"));
+  assert.equal(h.pedidos[1].cuerpo.sacarDeMetricool, true);
+  assert.match(h.texto(), /5 publicaciones fuera de Metricool.*2 no se pudieron borrar y salen igual/);
+  assert.match(h.alerta(), /2 publicaciones ya están en Metricool/);
+});
+
+test("apagar «Publicar solo»: el aviso no dice que nada sale si quedan en Metricool", async (t) => {
+  const { ConexionRedes } = cargar("redes/conexion-redes");
+  const inicial = { metricoolConfigurado: true, blogId: "12345", publicarSolo: false, whatsapp: null, enlaces: {}, canales: {} };
+  const h = await abrir(t, React.createElement(ConexionRedes, { perfil: "marketing", inicial, enMetricool: 0 }), () => ({ cuerpo: { ...inicial, enMetricool: 4 } }));
+  assert.equal(h.alerta(), "");
+  await h.clic("Guardar");
+  assert.match(h.alerta(), /4 publicaciones ya están en Metricool y van a salir igual/);
+});

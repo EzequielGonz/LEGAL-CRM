@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { QuedanEnMetricool } from "@/components/redes/quedan-en-metricool";
 import type { EstadoConexion } from "@/lib/redes/conexion";
 
 /**
@@ -8,10 +9,11 @@ import type { EstadoConexion } from "@/lib/redes/conexion";
  * y si las publicaciones confirmadas salen solas. Muestra también el enlace
  * con origen para la biografía de Instagram.
  */
-export function ConexionRedes({ perfil, inicial }: { perfil: string; inicial: EstadoConexion }) {
+export function ConexionRedes({ perfil, inicial, enMetricool = 0 }: { perfil: string; inicial: EstadoConexion; enMetricool?: number | null }) {
   const [estado, setEstado] = useState(inicial);
   const [blogId, setBlogId] = useState(inicial.blogId ?? "");
   const [publicarSolo, setPublicarSolo] = useState(inicial.publicarSolo);
+  const [quedan, setQuedan] = useState(enMetricool);
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
   const [copiado, setCopiado] = useState<string | null>(null);
@@ -29,7 +31,8 @@ export function ConexionRedes({ perfil, inicial }: { perfil: string; inicial: Es
       if (!res.ok) throw new Error(data?.error ?? "No se pudo guardar.");
       setEstado(data);
       setPublicarSolo(data.publicarSolo);
-      setAviso({ tipo: "ok", texto: data.publicarSolo ? "Listo: lo que confirmes se programa solo en Metricool." : "Guardado. Las publicaciones quedan listas, sin salir solas." });
+      setQuedan(data.publicarSolo ? 0 : (data.enMetricool ?? null));
+      setAviso({ tipo: "ok", texto: data.publicarSolo ? "Listo: lo que confirmes se programa solo en Metricool." : "Guardado. Lo nuevo queda listo, sin salir solo." });
     } catch (e) {
       setAviso({ tipo: "error", texto: (e as Error).message });
     } finally {
@@ -90,6 +93,12 @@ export function ConexionRedes({ perfil, inicial }: { perfil: string; inicial: Es
         </button>
         {aviso && <p className={`text-sm ${aviso.tipo === "ok" ? "text-emerald-700" : "text-red-700"}`}>{aviso.texto}</p>}
       </div>
+
+      {!estado.publicarSolo && quedan !== 0 && (
+        <div className="mt-4">
+          <QuedanEnMetricool perfil={perfil} cantidad={quedan} />
+        </div>
+      )}
 
       <details className="mt-5 rounded-xl bg-slate-50 p-3 text-sm">
         <summary className="cursor-pointer font-medium text-slate-800">Enlaces con origen (para saber de dónde llega cada contacto)</summary>

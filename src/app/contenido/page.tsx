@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requirePageSession } from "@/lib/acceso/pagina";
 import { createClient } from "@/lib/supabase/server";
 import { rubroIdDe, volverSeguro } from "@/lib/indicadores";
+import { enMetricoolAFuturo } from "@/lib/redes/pausa";
 import { panoramaContenido } from "@/lib/contenido/panel";
 import { CalendarioControl, PedidoContenido } from "@/components/contenido/contenido-acciones";
 import { AuditoriaLanding, BriefMarca, GeneradorPiezas } from "@/components/contenido/contenido-etapa3";
@@ -49,9 +50,10 @@ export default async function ContenidoPage(props: { searchParams: Promise<{ per
   const slug: SlugPerfil = perfil;
   const rubroId = rubroIdLeido as string;
   const volver = volverSeguro(searchParams.volver);
-  const [{ data: rubro }, p] = await Promise.all([
+  const [{ data: rubro }, p, enMetricool] = await Promise.all([
     createClient().from("rubros").select("name").eq("id", rubroId).maybeSingle(),
     panoramaContenido(rubroId),
+    enMetricoolAFuturo(rubroId),
   ]);
   const todasPausadas = p.politicas.length === 0 || p.politicas.every((x: any) => x.calendario_pausado);
   const algunaHabilitada = p.politicas.some((x: any) => x.habilitada);
@@ -159,7 +161,7 @@ export default async function ContenidoPage(props: { searchParams: Promise<{ per
             </ul>
           )}
           <div className="mt-3 border-t border-slate-100 pt-3">
-            <CalendarioControl perfil={perfil} pausado={todasPausadas} />
+            <CalendarioControl perfil={perfil} pausado={todasPausadas} enMetricool={enMetricool} />
           </div>
         </section>
 
