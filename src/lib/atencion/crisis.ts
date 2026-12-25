@@ -96,6 +96,7 @@ export async function atenderCrisis(input: {
       tag: `crisis:${input.conversationId}`,
       kind: "aviso",
       rubroId: input.rubroId ?? null,
+      urgente: true,
       eventKey: `crisis:${input.conversationId}:${new Date().toISOString().slice(0, 13)}`,
     });
   } catch (err) {

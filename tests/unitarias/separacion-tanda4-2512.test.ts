@@ -9,6 +9,7 @@ import { runInNewContext } from "node:vm";
 import { atenderCrisis } from "@/lib/atencion/crisis";
 import { solicitarAtencion } from "@/lib/captacion";
 import { vigilarPresupuesto } from "@/lib/presupuesto/servidor";
+import { listDevices, registerDevice, rubroElegido, setDeviceRubro } from "@/lib/push";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { cifrar } from "@/lib/wasender/cifrado";
 import { procesarWebhook } from "@/lib/wasender/entrada";
@@ -114,4 +115,53 @@ test("2 · el tope del mes es de todos: llega a los tres teléfonos", async (t) 
   const { avisos } = telefonosFalsos(t, TELEFONOS, [gasto({ [RUBRO_IDS.agencia_0km]: 0 }, 1_000)]);
   await vigilarPresupuesto(new Date("2026-12-25T15:00:00Z"));
   assert.deepEqual(avisos.map((a) => a.dispositivo), ["de-autos", "de-juridico", "de-los-cuatro"]);
+});
+
+// ---------------------------------------------------------------- 1 · de qué negocio recibe avisos cada dispositivo
+
+const escritura = (pedidos: { tabla: string | null; metodo: string; cuerpo: unknown }[], metodo: string) =>
+  pedidos.find((p) => p.tabla === "push_subscriptions" && p.metodo === metodo)?.cuerpo as Record<string, unknown>;
+
+const SUSCRIPCION = { endpoint: "https://avisos.invalid/x", p256dh: "p", auth: "a", label: "Celular", userAgent: null };
+
+test("1 · al activar los avisos se guarda lo elegido, también «los cuatro»; sin elección no se toca lo guardado", async (t) => {
+  const { pedidos } = telefonosFalsos(t, [], [{ tabla: "push_subscriptions", metodo: "POST", filas: { id: "tel-1" } }]);
+  const guardado = async (perfil: unknown) => {
+    pedidos.length = 0;
+    await registerDevice({ ...SUSCRIPCION, rubroId: rubroElegido(perfil) });
+    return escritura(pedidos, "POST");
+  };
+  assert.equal((await guardado("marketing")).rubro_id, RUBRO_IDS.marketing);
+  assert.equal((await guardado(null)).rubro_id, null, "los cuatro: se quita la asignación anterior");
+  assert.equal("rubro_id" in (await guardado(undefined)), false);
+  assert.equal("rubro_id" in (await guardado("toString")), false);
+});
+
+test("1 · el negocio de un dispositivo se cambia y se quita sin volver a activarlo", async (t) => {
+  const { pedidos } = telefonosFalsos(t, [], [{ tabla: "push_subscriptions", metodo: "PATCH", filas: [{ id: "tel-1" }] }]);
+  await setDeviceRubro("tel-1", null);
+  assert.equal(escritura(pedidos, "PATCH").rubro_id, null);
+});
+
+test("1 · la lista de dispositivos dice de qué negocio recibe cada uno", async (t) => {
+  const { pedidos } = telefonosFalsos(t, TELEFONOS);
+  const lista = await listDevices();
+  assert.deepEqual(lista.map((d) => d.rubro_id), [RUBRO_IDS.agencia_0km, RUBRO_IDS.juridico, null]);
+  assert.match(pedidos[0].url.searchParams.get("select") ?? "", /rubro_id/);
+});
+
+test("1 · una persona en crisis nunca queda sin aviso porque los teléfonos sean de otro negocio", async (t) => {
+  silenciar(t);
+  const { avisos } = telefonosFalsos(t, [{ id: "de-autos", rubro_id: RUBRO_IDS.agencia_0km }, { id: "de-marketing", rubro_id: RUBRO_IDS.marketing }], [oportunidad("opp-1")]);
+  await reclamar("opp-1");
+  assert.equal(avisos.length, 0, "lo que no es urgente respeta la asignación");
+  await atenderCrisis({ contact: { id: "contacto-1" }, conversationId: "conv-1", opportunityId: null, rubroId: RUBRO_IDS.juridico });
+  assert.deepEqual(avisos.map((a) => a.dispositivo), ["de-autos", "de-marketing"]);
+});
+
+test("1 · si hay un teléfono de ese negocio, la crisis va solo a los que corresponden", async (t) => {
+  silenciar(t);
+  const { avisos } = telefonosFalsos(t, TELEFONOS);
+  await atenderCrisis({ contact: { id: "contacto-1" }, conversationId: "conv-1", opportunityId: null, rubroId: RUBRO_IDS.juridico });
+  assert.deepEqual(avisos.map((a) => a.dispositivo), ["de-juridico", "de-los-cuatro"]);
 });
