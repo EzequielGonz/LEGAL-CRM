@@ -6,6 +6,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
  * los descarga con un enlace firmado temporal.
  */
 export const BUCKET_SALIENTES = "chat-salientes";
+/** Los presupuestos que carga el equipo. */
+export const BUCKET_PRESUPUESTOS = "presupuestos";
 /** Límites de WhatsApp: imágenes 5 MB, videos 16 MB. */
 export const MAX_IMAGEN = 5 * 1024 * 1024;
 export const MAX_VIDEO = 16 * 1024 * 1024;

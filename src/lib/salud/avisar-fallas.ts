@@ -21,7 +21,7 @@ export const UMBRAL_AVISO: Record<string, number> = {
   retenidos: 1,
 };
 
-/** Qué fallas se avisan. Los seguimientos y archivos pendientes se resuelven solos o desde Salud. Pura. */
+/** Qué fallas se avisan. Los seguimientos y los archivos pendientes los reintenta el latido (o se resuelven desde Salud). Pura. */
 export function fallasParaAvisar(fallas: Falla[]): Falla[] {
   return fallas.filter((f) => UMBRAL_AVISO[f.clave] !== undefined && f.cantidad >= UMBRAL_AVISO[f.clave]);
 }

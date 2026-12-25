@@ -18,7 +18,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getProfile } from "@/lib/profiles";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { sendWhatsAppMedia, sendWhatsAppTemplate, whatsappCredentials } from "@/lib/whatsapp/client";
-import { enlaceFirmado, tipoMedio } from "@/lib/adjuntos/salientes";
+import { BUCKET_PRESUPUESTOS, enlaceFirmado, tipoMedio } from "@/lib/adjuntos/salientes";
 import { insertMessageRow } from "@/lib/messaging";
 import { contactBlockReason, detencionSinVerificar, manualContactCheck } from "@/lib/detention";
 import { getLeadByContact, logMarketingEvent } from "./leads";
@@ -44,7 +44,6 @@ import {
 } from "./venta";
 import { exigirSalida } from "@/lib/entorno/salidas";
 
-export const BUCKET_PRESUPUESTOS = "presupuestos";
 
 /** Documento por enlace (solo dentro de la ventana de 24 h). Meta lo descarga del enlace firmado. */
 async function sendWhatsAppDocument(to: string, link: string, filename: string, caption: string, credentialKey: string | null) {
@@ -486,7 +485,8 @@ async function enviarDocumento(budget: any, conv: any, quien: "sistema" | "equip
     sender_type: "admin",
     direction: "saliente",
     body: cuerpoMensajePresupuesto(budget.archivo_nombre, caption),
-    metadata: { ...r.metadata, budget_id: String(budget.id) },
+    metadata: { ...r.metadata, budget_id: String(budget.id), saliente_path: budget.archivo_path, saliente_bucket: BUCKET_PRESUPUESTOS },
+    message_type: "document",
     external_message_id: r.externalId,
     delivery_status: "enviado",
     delivery_status_at: sentAt,
