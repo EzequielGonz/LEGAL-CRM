@@ -133,49 +133,51 @@ Salen de las paletas aprobadas de cada marca. Los nombres de los tokens no cambi
 
 | Token | VITA | Kocos Marketing | Compara Tu Obra Social | Automotores Kocos |
 |---|---|---|---|---|
-| Mesa (fondo) `--e-fondo` | `#ece4cb` | `#ebd8cb` | `#d6e8dc` | `#d9dfe6` |
-| Hoja (superficie) `--e-superficie` | `#fdf9ec` | `#fff8f3` | `#f6fcf7` | `#fafbfd` |
-| Hoja 2 `--e-superficie-2` | `#f5eedb` | `#f8ece3` | `#e8f4ec` | `#ebeff4` |
-| Calado (hundido) `--e-calado` | `#dfd5b7` | `#dcc5b5` | `#c2d9ca` | `#c8d0d9` |
-| Borde `--e-borde` | `#cfc3a0` | `#d3b9a8` | `#b3cdbd` | `#b8c2cd` |
-| Control `--e-control` | `#69655a` | `#6c5f55` | `#4f695f` | `#5e6975` |
+| Mesa (fondo) `--e-fondo` | `#e5dfd0` | `#dedad5` | `#d5dcd7` | `#d3d8dd` |
+| Hoja (superficie) `--e-superficie` | `#fbf9f3` | `#fbfaf8` | `#f9fbf9` | `#fafbfc` |
+| Hoja 2 `--e-superficie-2` | `#f1ede2` | `#f1efec` | `#edf1ee` | `#edf0f3` |
+| Calado (hundido) `--e-calado` | `#d8d1bf` | `#cfcac3` | `#c5cec8` | `#c3cad1` |
+| Borde `--e-borde` | `#c8c0ac` | `#c2bbb3` | `#b5c0b9` | `#b4bdc6` |
+| Control `--e-control` | `#69655a` | `#67605a` | `#4f695f` | `#596470` |
 | Texto `--e-texto` | `#112250` | `#1b1b1b` | `#0b2b26` | `#0c1420` |
-| Texto 2 `--e-texto-2` | `#3b4460` | `#4c413a` | `#2f4f47` | `#3a4655` |
-| Texto 3 `--e-texto-3` | `#4f5464` | `#5d4f45` | `#3f5a51` | `#4b5765` |
+| Texto 2 `--e-texto-2` | `#3b4460` | `#48423d` | `#2f4f47` | `#3a4655` |
+| Texto 3 `--e-texto-3` | `#4f5464` | `#595049` | `#3f5a51` | `#4b5765` |
 | Acción (relleno) `--e-oro` | `#c9a85a` | `#fc6e20` | `#235347` | `#1c6fc2` |
 | Acción (texto) `--e-oro-texto` | `#694e12` | `#5f2f14` | `#1f4f43` | `#0e4aa8` |
 | Tinta sobre acción `--e-tinta-oro` | `#17130a` | `#1b0f07` | `#ffffff` | `#ffffff` |
-| Acción suave `--e-oro-suave` | `#f1e8d0` | `#fbdcc8` | `#ddeee2` | `#d3e3f6` |
+| Acción suave `--e-oro-suave` | `#e9e2d0` | `#e8e2dc` | `#dbe5de` | `#dbe3ec` |
 | Trazo y foco `--e-aro-fuerte` | `#805b15` | `#b04a10` | `#235347` | `#1c6fc2` |
+
+**El lomo oscuro.** En claro, el menú lateral (en el celular, la barra de arriba) usa la paleta **oscura** de ese negocio: azul tinta, cartón negro, verde profundo o grafito. Es lo que más separa un negocio de otro en claro, y no agrega colores: son los de la tabla de arriba, ya medidos.
 
 **Contraste calculado** (WCAG 2.1; el peor caso sobre mesa, hoja y hoja 2; oscuro · claro)
 
 | Par | Mínimo | VITA | Kocos Marketing | Compara Tu Obra Social | Automotores Kocos |
 |---|---|---|---|---|---|
-| Texto | 7 | 11,9 · 12,1 | 12,4 · 12,5 | 10,6 · 11,8 | 10,5 · 13,8 |
-| Texto 2 | 4,5 | 7,7 · 7,6 | 8,3 · 7,2 | 7,4 · 7,1 | 7,0 · 7,2 |
-| Texto 3 | 4,5 | 5,7 · 5,9 | 6,0 · 5,7 | 5,4 · 5,9 | 5,6 · 5,5 |
-| Acción como texto | 4,5 | 7,6 · 6,1 | 6,5 · 8,0 | 6,9 · 7,3 | 6,0 · 6,1 |
-| Acción como texto sobre acción suave | 4,5 | 8,2 · 6,4 | 6,3 · 8,5 | 5,9 · 7,7 | 6,4 · 6,3 |
+| Texto | 7 | 11,9 · 11,5 | 12,4 · 12,4 | 10,6 · 10,8 | 10,5 · 12,9 |
+| Texto 2 | 4,5 | 7,7 · 7,2 | 8,3 · 7,1 | 7,4 · 6,5 | 7,0 · 6,7 |
+| Texto 3 | 4,5 | 5,7 · 5,7 | 6,0 · 5,7 | 5,4 · 5,4 | 5,6 · 5,1 |
+| Acción como texto | 4,5 | 7,6 · 5,9 | 6,5 · 7,9 | 6,9 · 6,7 | 6,0 · 5,7 |
+| Acción como texto sobre acción suave | 4,5 | 8,2 · 6,0 | 6,3 · 8,6 | 5,9 · 7,2 | 6,4 · 6,3 |
 | Tinta sobre el botón | 4,5 | 8,1 · 8,1 | 6,6 · 6,6 | 7,6 · 8,8 | 5,1 · 5,1 |
-| Borde de control | 3 | 5,3 · 4,6 | 5,2 · 4,5 | 4,7 · 4,7 | 5,1 · 4,2 |
-| Trazo y foco | 3 | 7,6 · 4,8 | 6,5 · 4,0 | 6,9 · 6,8 | 6,0 · 3,8 |
-| Peor de los cuatro estados | 4,5 | 6,3 · 5,6 | 6,6 · 5,2 | 5,6 · 5,6 | 5,5 · 5,3 |
-| Texto 2 sobre calado | 4,5 | 11,5 · 6,6 | 12,0 · 6,0 | 12,5 · 6,0 | 11,5 · 6,2 |
+| Borde de control | 3 | 5,3 · 4,4 | 5,2 · 4,4 | 4,7 · 4,3 | 5,1 · 4,2 |
+| Trazo y foco | 3 | 7,6 · 4,6 | 6,5 · 3,9 | 6,9 · 6,3 | 6,0 · 3,6 |
+| Peor de los cuatro estados | 4,5 | 6,3 · 5,4 | 6,6 · 5,2 | 5,6 · 5,1 | 5,5 · 5,0 |
+| Texto 2 sobre calado | 4,5 | 11,5 · 6,3 | 12,0 · 6,1 | 12,5 · 5,6 | 11,5 · 5,8 |
 
 **Distancia entre negocios** (CIE76; por debajo de 5 cuesta notarla de un vistazo)
 
 | Par | Oscuro: mesa · hoja | Claro: mesa · hoja |
 |---|---|---|
-| VITA y Marketing | 20,3 · 32,7 | 7,9 · 4,2 |
-| VITA y Compara | 22,1 · 35,7 | 11,6 · 5,4 |
-| VITA y Automotores | 15,0 · 23,8 | 17,4 · 7,9 |
-| Marketing y Compara | 12,1 · 19,8 | 13,8 · 4,6 |
-| Marketing y Automotores | 9,1 · 13,8 | 13,9 · 4,6 |
-| Compara y Automotores | 9,7 · 14,9 | 11,0 · 4,0 |
-| El más parecido al Clásico (Automotores) | 5,3 · 9,1 | 5,6 · 1,8 |
+| VITA y Marketing | 20,3 · 32,7 | 5,5 · 2,1 |
+| VITA y Compara | 22,1 · 35,7 | 7,2 · 2,5 |
+| VITA y Automotores | 15,0 · 23,8 | 11,5 · 3,8 |
+| Marketing y Compara | 12,1 · 19,8 | 4,0 · 1,1 |
+| Marketing y Automotores | 9,1 · 13,8 | 6,2 · 1,7 |
+| Compara y Automotores | 9,7 · 14,9 | 5,4 · 1,6 |
+| El más parecido al Clásico (Automotores) | 6,0 · 9,1 | 7,3 · 1,6 |
 
-En claro las hojas son casi blancas a propósito, para leer; ahí separan la mesa y las piezas. **La prueba fija estos mínimos:** en oscuro, 9 entre mesas y 13 entre hojas; en claro, 7,5 entre mesas; contra el Clásico, 5 entre mesas en los dos modos.
+**En claro la mesa casi no separa, y es a propósito.** La primera versión llegaba a 7,9 tiñendo las mesas, y en la muestra se vio que Marketing quedaba rosa y Compara menta: pasteles, que ya rechazaste. Ahora son papeles neutros y la diferencia la hacen el lomo oscuro y las piezas. **La prueba fija estos mínimos:** en oscuro, 9 entre mesas y 13 entre hojas; en claro, 11 entre lomos y ninguna mesa ni hoja con más de 9 de croma; contra el Clásico, 5 entre mesas en los dos modos.
 
 **Estados, iguales en los cuatro** (los de hoy): oscuro `#91dab2`, `#f3c37f`, `#eda382`, `#a4ccf5`; claro `#146342`, `#884607`, `#933c21`, `#215889`.
 
@@ -390,7 +392,8 @@ export function leerExperiencia(v: unknown): Experiencia;   // desconocido → "
 
 ### 6M · Muestra
 
-- **Archivos:** `src/app/diseno-muestra/**`.
+- **Ya hecha, el 25/12, fuera del panel:** es una página privada, con copia en `muestra-6m/` (al lado de este archivo). Ahí está el dibujo exacto de cada pieza, para copiarlo en 6A. **Falta el «este sí» del dueño.** `src/app/diseno-muestra/**` queda libre.
+- **Lo que cambió al verla:** el claro sin pasteles y con lomo oscuro (3.4); en Conversaciones de escritorio el canto va solo en el encabezado del chat, no también en la ficha; el título «Inicio» baja a 18 para no competir con «Lo que sigue»; en claro, los campos para escribir son blancos: calados parecían deshabilitados.
 - **Hace:** una sola pantalla con **la misma tarea** (abrir Inicio, contestarle a una persona y volver) en los cuatro negocios, los dos modos, claro y oscuro, con datos inventados. Botones: «Este sí», «Ajustar esto…» y, al lado, el Clásico de hoy. La respuesta queda como una decisión del Cerebro; no cambia nada sola.
 
 ### 6D · Personas y resultados
