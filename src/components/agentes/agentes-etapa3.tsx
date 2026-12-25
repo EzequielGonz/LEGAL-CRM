@@ -16,6 +16,10 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 type Agente = { clave: string; nombre: string; rol: string; rubro_id: string | null; version: number; publicacion: string; estado: string; objetivo: string; ultima_evaluacion: any };
 /** 05/12: cada llamada a /api/agentes/* lleva el perfil; el servidor comprueba el rubro. */
 const PerfilCtx = createContext("");
+/** 25/12: «no hay agentes» solo se dice si la biblioteca se leyó. */
+type Lectura = "cargando" | "error" | "lista";
+const LecturaCtx = createContext<Lectura>("cargando");
+const SIN_OPCIONES: Record<Lectura, string> = { cargando: "Cargando agentes…", error: "No se pudo leer la lista", lista: "Todavía no hay agentes" };
 
 type Asignacion = { area: string; agente_clave: string; version: number; estado: string; modelo_proveedor: string; modelo_identificador: string | null };
 
@@ -40,11 +44,13 @@ export function AgentesEtapa3({ perfil, rubroId, areas, volver }: { perfil: stri
   const [asignaciones, setAsignaciones] = useState<Asignacion[]>([]);
   const [modelo, setModelo] = useState<any>(null);
   const [seccion, setSeccion] = useState<"ninguna" | "probar" | "pedir" | "resultados" | "crear" | "asignar">("ninguna");
-  const [error, setError] = useState<string | null>(null);
+  const [lectura, setLectura] = useState<Lectura>("cargando");
 
   const cargar = useCallback(async () => {
-    const [b, m] = await Promise.all([pedir(`/api/agentes/biblioteca?perfil=${encodeURIComponent(perfil)}`), pedir(`/api/agentes/modelo?perfil=${encodeURIComponent(perfil)}`)]);
-    if (!b.ok) return setError("No se pudo leer la biblioteca de agentes.");
+    const sinRespuesta = () => ({ ok: false, status: 0, data: {} as any });
+    const [b, m] = await Promise.all([pedir(`/api/agentes/biblioteca?perfil=${encodeURIComponent(perfil)}`).catch(sinRespuesta), pedir(`/api/agentes/modelo?perfil=${encodeURIComponent(perfil)}`).catch(sinRespuesta)]);
+    if (!b.ok) return setLectura("error");
+    setLectura("lista");
     setAgentes(b.data.agentes ?? []);
     if (m.ok) {
       setModelo(m.data);
@@ -70,6 +76,7 @@ export function AgentesEtapa3({ perfil, rubroId, areas, volver }: { perfil: stri
 
   return (
     <PerfilCtx.Provider value={perfil}>
+    <LecturaCtx.Provider value={lectura}>
     <section aria-labelledby="etapa3-agentes" className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
@@ -84,7 +91,7 @@ export function AgentesEtapa3({ perfil, rubroId, areas, volver }: { perfil: stri
           Ver la Biblioteca
         </a>
       </div>
-      {error && <p role="alert" className="rounded-lg bg-red-50 p-2 text-sm text-red-800">{error}</p>}
+      {lectura === "error" && <p role="alert" className="rounded-lg bg-red-50 p-2 text-sm text-red-800">No se pudo leer la biblioteca de agentes.</p>}
 
       <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {principal && (
@@ -103,13 +110,14 @@ export function AgentesEtapa3({ perfil, rubroId, areas, volver }: { perfil: stri
               </p>
               <p className="text-slate-600">{a.objetivo || "Sin objetivo cargado."}</p>
               <p className="mt-1 text-xs text-slate-600">
-                {ev ? `Última evaluación: comercial mínimo ${ev.comercial_min}/16, ${ev.fallos_criticos === 1 ? "1 fallo crítico" : `${ev.fallos_criticos} fallos críticos`}, ${ev.casos} casos (${ev.proveedor}).` : "Sin evaluación todavía."}{" "}
+                {ev ? `Última evaluación: comercial mínimo ${Number(ev.comercial_min).toLocaleString("es-AR")}/16, ${ev.fallos_criticos === 1 ? "1 fallo crítico" : `${ev.fallos_criticos} fallos críticos`}, ${ev.casos} casos (${ev.proveedor}).` : "Sin evaluación todavía."}{" "}
                 {asg.length ? asg.map((x) => `${x.area}: ${x.estado} (v${x.version})`).join(" · ") : "Sin asignación: no responde."}
               </p>
             </li>
           );
         })}
-        {derivados.length === 0 && <li className="text-sm text-slate-700">Este perfil todavía no tiene un derivado en la biblioteca. Usá «Crear agente».</li>}
+        {lectura === "cargando" && <li className="text-sm text-slate-700">Cargando agentes…</li>}
+        {lectura === "lista" && derivados.length === 0 && <li className="text-sm text-slate-700">Este perfil todavía no tiene un derivado en la biblioteca. Usá «Crear agente».</li>}
       </ul>
 
       <div id="agentes-probar" tabIndex={-1} className="flex flex-wrap gap-2">
@@ -133,6 +141,7 @@ export function AgentesEtapa3({ perfil, rubroId, areas, volver }: { perfil: stri
       {seccion === "asignar" && <Asignar rubroId={rubroId} derivados={derivados} areas={areas} asignaciones={asignadas} alTerminar={cargar} />}
       <p className="text-xs text-slate-600">Perfil: {perfil}. Probar y evaluar no escriben mensajes ni citas reales; usan datos ficticios.</p>
     </section>
+    </LecturaCtx.Provider>
     </PerfilCtx.Provider>
   );
 }
@@ -141,11 +150,12 @@ const SIN_AGENTE = "Creá primero un agente con «Crear agente».";
 
 /** «Principal (base común)» solo aparece si la acción lo admite (25/12): no se prueba, no se evalúa ni se asigna. */
 function SelectorAgente({ derivados, principalClave, valor, onChange }: { derivados: Agente[]; principalClave?: string; valor: string; onChange: (v: string) => void }) {
+  const lectura = useContext(LecturaCtx);
   return (
     <label className="block text-sm">
       <span className="text-xs font-medium text-slate-700">Agente</span>
       <select value={valor} onChange={(e) => onChange(e.target.value)} className="tactil mt-1 w-full rounded-lg border border-slate-300 px-2 sm:w-auto">
-        {principalClave ? <option value={principalClave}>Principal (base común)</option> : derivados.length === 0 ? <option value="">Todavía no hay agentes</option> : null}
+        {principalClave ? <option value={principalClave}>Principal (base común)</option> : derivados.length === 0 ? <option value="">{SIN_OPCIONES[lectura]}</option> : null}
         {derivados.map((d) => (
           <option key={d.clave} value={d.clave}>
             {d.nombre} (v{d.version})
@@ -167,8 +177,9 @@ function Probar({ derivados, areas }: { derivados: Agente[]; areas: string[] }) 
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [resultado, setResultado] = useState<any>(null);
+  const lectura = useContext(LecturaCtx);
   useEffect(() => {
-    void pedir(`/api/agentes/simulador?perfil=${encodeURIComponent(perfil)}`).then((r) => r.ok && setCasos(r.data.casos ?? []));
+    void pedir(`/api/agentes/simulador?perfil=${encodeURIComponent(perfil)}`).then((r) => r.ok && setCasos(r.data.casos ?? [])).catch(() => {});
   }, [perfil]);
   return (
     <form
@@ -208,7 +219,7 @@ function Probar({ derivados, areas }: { derivados: Agente[]; areas: string[] }) 
         <button type="submit" disabled={busy || !clave} aria-busy={busy} className={clasesBoton("secundario")}>
           {busy ? "Simulando…" : "Probar"}
         </button>
-        <Estado msg={msg ?? (clave ? null : { ok: false, text: SIN_AGENTE })} />
+        <Estado msg={msg ?? (clave || lectura !== "lista" ? null : { ok: false, text: SIN_AGENTE })} />
       </div>
       {resultado && (
         <div className="space-y-1 rounded-lg bg-slate-50 p-3 text-sm">
@@ -276,13 +287,14 @@ function Resultados({ derivados, alTerminar }: { derivados: Agente[]; alTerminar
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [res, setRes] = useState<any>(null);
   const [umbrales, setUmbrales] = useState<any>(null);
+  const lectura = useContext(LecturaCtx);
   useEffect(() => {
-    void pedir(`/api/agentes/evaluacion?perfil=${encodeURIComponent(perfil)}`).then((r) => r.ok && setUmbrales(r.data.umbrales));
+    void pedir(`/api/agentes/evaluacion?perfil=${encodeURIComponent(perfil)}`).then((r) => r.ok && setUmbrales(r.data.umbrales)).catch(() => {});
   }, [perfil]);
   return (
     <div className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm">
       <p className="text-slate-700">
-        Corre los 16 casos de control con herramientas simuladas y resume por rol. Umbrales fijados antes de medir: comercial ≥ {umbrales?.comercialMinimo ?? 14}/16 en todos los roles, preferencia ≥ {umbrales?.preferenciaMinima ?? 60} % y cero fallos críticos. Un fallo crítico nunca se compensa con el promedio.
+        Corre los 16 casos de control con herramientas simuladas y resume por rol. Umbrales fijados antes de medir: comercial ≥ {umbrales?.comercialMinimo ?? 14}/16 en todos los roles, preferencia ≥ {umbrales?.preferenciaMinima ?? 60} % y cero fallos críticos. Un fallo crítico nunca se compensa con el promedio. Esta corrida es simulada: sirve para revisar el recorrido y no habilita publicar.
       </p>
       <SelectorAgente derivados={derivados} valor={clave} onChange={setClave} />
       <div className="flex flex-wrap items-center gap-3">
@@ -296,14 +308,14 @@ function Resultados({ derivados, alTerminar }: { derivados: Agente[]; alTerminar
             setBusy(false);
             if (!r.ok) return setMsg({ ok: false, text: r.data?.error ?? "No se pudo evaluar." });
             setRes(r.data);
-            setMsg({ ok: true, text: `Evaluación guardada: ${r.data.fallosCriticos === 1 ? "1 fallo crítico" : `${r.data.fallosCriticos} fallos críticos`}, comercial mínimo ${r.data.comercialMin}/16.` });
+            setMsg({ ok: true, text: `Evaluación guardada: ${r.data.fallosCriticos === 1 ? "1 fallo crítico" : `${r.data.fallosCriticos} fallos críticos`}, comercial mínimo ${Number(r.data.comercialMin).toLocaleString("es-AR")}/16.${r.data.proveedor === "simulado" ? " Es simulada: no habilita publicar." : ""}` });
             await alTerminar();
           }}
           aria-busy={busy} className={clasesBoton("secundario")}
         >
           {busy ? "Evaluando…" : "Correr evaluación"}
         </button>
-        <Estado msg={msg ?? (clave ? null : { ok: false, text: SIN_AGENTE })} />
+        <Estado msg={msg ?? (clave || lectura !== "lista" ? null : { ok: false, text: SIN_AGENTE })} />
       </div>
       {res && (
         <table className="w-full text-left text-xs">
@@ -320,8 +332,8 @@ function Resultados({ derivados, alTerminar }: { derivados: Agente[]; alTerminar
             {Object.entries(res.porRol).map(([rol, v]: any) => (
               <tr key={rol} className="border-t border-slate-100">
                 <td className="py-1">{rol}</td>
-                <td>{v.comercial}</td>
-                <td>{v.naturalidad}</td>
+                <td>{Number(v.comercial).toLocaleString("es-AR")}</td>
+                <td>{Number(v.naturalidad).toLocaleString("es-AR")}</td>
                 <td>{v.casos}</td>
                 <td className={v.fallos ? "font-medium text-red-700" : ""}>{v.fallos}</td>
               </tr>

@@ -86,7 +86,7 @@ export async function registrarCaptacion(input: {
   // 25/12: el estado, su evento y su llamada se leen juntos, para no tomar por vieja a una captación simultánea.
   const opp = exigir(
     await (supabase.from("opportunities") as any)
-      .select("id, rubro_id, area, contact_id, conversation_id, capture_state, location_zone, capture_events(*), appointments(id, kind, status)")
+      .select("id, rubro_id, area, contact_id, conversation_id, capture_state, location_zone, derivation_state, derived_at, derivation_recipient, post_derivation_state, post_derivation_at, post_derivation_reason, post_derivation_note, capture_events(*), appointments(id, kind, status)")
       .eq("id", input.opportunityId)
       .maybeSingle(),
     "leer la oportunidad a captar"
@@ -127,7 +127,11 @@ export async function registrarCaptacion(input: {
   if (eventoViejo) {
     // Primero la llamada que quedó abierta (la base admite una sola) y después el evento: siempre por su id.
     for (const c of (opp.appointments ?? []) as { id: string; kind: string | null; status: string | null }[]) {
-      if (c.kind === "llamada" && (c.status === "pendiente" || c.status === "confirmada")) await cancelarLlamadaAbierta(opp.id, input.actor, "Vuelve a captarse: se agenda una llamada nueva", c.id);
+      if (c.kind === "llamada" && (c.status === "pendiente" || c.status === "confirmada")) {
+        // Si no se cerró, no se sigue: quedaría captado con la llamada vieja y sin una nueva.
+        const cerrada = await cancelarLlamadaAbierta(opp.id, input.actor, "Vuelve a captarse: se agenda una llamada nueva", c.id);
+        if (!cerrada) throw new CaptacionError("No se pudo registrar la captación: la llamada anterior sigue abierta. Probá de nuevo.", 500);
+      }
     }
     // La fecha cuenta desde ahora, no desde la primera vez.
     exigir(await (supabase.from("opportunities") as any).update({ captured_at: null }).eq("id", opp.id).neq("capture_state", "captado"), "captar de nuevo: limpiar la fecha anterior");
@@ -136,6 +140,21 @@ export async function registrarCaptacion(input: {
       .eq("id", eventoViejo.id)
       .is("revoked_at", null);
     if (errViejo) throw new CaptacionError(`No se pudo registrar la captación: ${errViejo.message}`, 500);
+  }
+
+  // 25/12: si ya se había derivado, vuelve a «No derivado» (como «Deshacer la derivación») para que aparezca entre los que
+  // hay que derivar. A quién, cuándo y con qué resultado queda en el historial; ese resultado no es el de la nueva.
+  if (opp.capture_state !== "captado" && opp.derivation_state === "derivado") {
+    await setOpportunityState({
+      opportunityId: opp.id,
+      dimension: "derivacion",
+      field: "derivation_state",
+      value: "no_derivado",
+      actor: input.actor,
+      reason: "Vuelve a captarse: hay que derivarlo de nuevo",
+      extra: { post_derivation_state: null, post_derivation_at: null, post_derivation_source: null, post_derivation_reason: null, post_derivation_note: null, post_derivation_contact_expected_at: null },
+      detail: { destinatario: opp.derivation_recipient, derivado_at: opp.derived_at, resultado: opp.post_derivation_state, resultado_at: opp.post_derivation_at, motivo: opp.post_derivation_reason, nota: opp.post_derivation_note },
+    });
   }
 
   const base = {

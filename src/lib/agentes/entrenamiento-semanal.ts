@@ -319,6 +319,9 @@ export interface FilaEvaluacionVersion {
   created_at: string;
   comercial: number | null;
   fallos_criticos: string[] | null;
+  case_id: string | null;
+  /** «simulado» o vacío = no respondió el modelo real. */
+  modelo_identificador: string | null;
 }
 
 /** Ventana que agrupa los casos de una misma corrida de evaluación (se corren uno detrás de otro). */
@@ -327,19 +330,25 @@ export const COMERCIAL_MINIMO_ACTIVAR = 14;
 
 /**
  * ¿La última evaluación de la versión la habilita? Se toma la corrida más reciente (los casos a menos de 30 min
- * del último) y se pide: al menos un caso, ningún fallo crítico y comercial promedio ≥ 14. Sin evaluación, no.
+ * del último) y se pide: todos los casos del perfil, ningún fallo crítico y comercial promedio ≥ 14. Sin evaluación, no.
+ * 25/12: las corridas simuladas no cuentan y una a medias no alcanza (antes habilitaba con un solo caso).
  */
-export function evaluacionHabilitaVersion(filas: FilaEvaluacionVersion[]): { habilita: boolean; motivo: string } {
-  const validas = (filas ?? []).filter((f) => Number.isFinite(Date.parse(f.created_at)));
-  if (!validas.length) return { habilita: false, motivo: "Esa versión todavía no tiene evaluación del perfil." };
+export function evaluacionHabilitaVersion(filas: FilaEvaluacionVersion[], casosDelPerfil: string[]): { habilita: boolean; motivo: string } {
+  const conFecha = (filas ?? []).filter((f) => Number.isFinite(Date.parse(f.created_at)));
+  if (!conFecha.length) return { habilita: false, motivo: "Esa versión todavía no tiene evaluación del perfil." };
+  const validas = conFecha.filter((f) => f.modelo_identificador && f.modelo_identificador !== "simulado");
+  if (!validas.length) return { habilita: false, motivo: "Esa versión solo tiene evaluaciones simuladas: hace falta una con el modelo real." };
   const ultima = Math.max(...validas.map((f) => Date.parse(f.created_at)));
   const corrida = validas.filter((f) => ultima - Date.parse(f.created_at) <= VENTANA_CORRIDA_EVALUACION_MS);
+  const hechos = new Set(corrida.map((f) => f.case_id));
+  const faltan = casosDelPerfil.filter((c) => !hechos.has(c)).length;
+  if (faltan || !casosDelPerfil.length) return { habilita: false, motivo: `La última evaluación de esa versión quedó incompleta: ${faltan === 1 ? "falta 1 caso" : `faltan ${faltan} casos`} del perfil.` };
   const fallos = corrida.reduce((a, f) => a + (f.fallos_criticos?.length ?? 0), 0);
   if (fallos > 0) return { habilita: false, motivo: `La última evaluación de esa versión tuvo ${fallos} falla${fallos === 1 ? "" : "s"} crítica${fallos === 1 ? "" : "s"}.` };
   const notas = corrida.map((f) => f.comercial).filter((n): n is number => typeof n === "number" && Number.isFinite(n));
   if (!notas.length) return { habilita: false, motivo: "La última evaluación de esa versión no tiene puntaje comercial." };
   const promedio = notas.reduce((a, n) => a + n, 0) / notas.length;
-  if (promedio < COMERCIAL_MINIMO_ACTIVAR) return { habilita: false, motivo: `La última evaluación de esa versión dio comercial ${Math.round(promedio)} (hace falta ${COMERCIAL_MINIMO_ACTIVAR}).` };
+  if (promedio < COMERCIAL_MINIMO_ACTIVAR) return { habilita: false, motivo: `La última evaluación de esa versión dio comercial ${(Math.floor(promedio * 10) / 10).toLocaleString("es-AR")} (hace falta ${COMERCIAL_MINIMO_ACTIVAR}).` };
   return { habilita: true, motivo: "Pasó la evaluación del perfil sin fallos críticos." };
 }
 

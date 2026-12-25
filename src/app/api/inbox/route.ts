@@ -7,7 +7,7 @@ import { detainedContactIds } from "@/lib/detention";
 import { etiquetaPenal } from "@/lib/juridico/marca-penal-vista";
 import { esFiltroPenal, expresionFiltroPenal, MAX_CONTACTOS_PENALES_EN_FILTRO } from "@/lib/juridico/filtro-penal";
 import { requireSession } from "@/lib/acceso/autorizacion";
-import { textoBusquedaSeguro } from "@/lib/busqueda";
+import { textoBusquedaSeguro, textoParaTelefono } from "@/lib/busqueda";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { rubroIdDe } from "@/lib/indicadores";
 import { leerQuienesEsperan } from "@/lib/cifras/servidor";
@@ -143,7 +143,7 @@ async function listarInbox(request: Request) {
     else if (atencion === "tomados") query = query.eq("ai_enabled", false);
     else if (atencion && atencion !== "detenidos" && !listaUnica) query = query.eq("opportunities.attention_state", atencion);
     // Nombre, teléfono y valores de las columnas importadas de sus bases (0204).
-    if (q) query = query.or(`full_name.ilike.%${q}%,phone.ilike.%${q}%,base_text.ilike.%${q}%`, { referencedTable: "contacts" });
+    if (q) query = query.or(`full_name.ilike.%${q}%,phone.ilike.%${textoParaTelefono(q)}%,base_text.ilike.%${q}%`, { referencedTable: "contacts" });
     return query;
   };
 

@@ -9,7 +9,7 @@ import { exigir } from "@/lib/base/resultado";
 import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
 import { perfilDeArea } from "@/lib/navegacion";
 import { AutomaticSendBlockedError, sendOutboundMessage } from "@/lib/messaging";
-import { getAvailableSlots, createAppointment, horarioOfrecido } from "@/lib/agenda";
+import { getAvailableSlots, createAppointment, horarioOfrecido, ocupaTurno } from "@/lib/agenda";
 import { notifyAdminOfClosedAppointment, notifyAdminOfQualifiedIntake } from "@/lib/notify";
 import { notifyMarketingHandoff } from "@/lib/notify-marketing";
 import { toolsForArea } from "./tools";
@@ -44,7 +44,7 @@ import { contactBlockReason, type DetentionMotive } from "@/lib/detention";
 import { instruccionReparacion, validarTextoSalida } from "@/lib/agentes/contrato";
 import { cierreDeReserva, esCierreValido, instruccionCierre, pedidoDeCierre } from "@/lib/agentes/cierre-captacion";
 import { armarContexto, armarResumen } from "@/lib/agentes/contexto";
-import { asignacionActiva } from "@/lib/agentes/servicio";
+import { asignacionActiva, contenidoAsignado } from "@/lib/agentes/servicio";
 import { identificadorModelo } from "@/lib/agentes/modelo";
 import { textoDeEvidencia, type MensajeParaEvidencia } from "@/lib/captacion/evidencia";
 import { buscarPruebaEnHistorial, notaSinPrueba, validarPruebaDeCaptacion, type PruebaDeCaptacion } from "@/lib/captacion/prueba";
@@ -426,16 +426,19 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { d
   try {
     const asignacion = await asignacionActiva(area);
     if (asignacion) {
-      const { data: ag } = await supabase.from("agent_library").select("instrucciones, limites").eq("clave", asignacion.agente_clave).maybeSingle();
-      const { data: principal } = await supabase.from("agent_library").select("instrucciones").eq("clave", "principal").maybeSingle();
+      const ag = exigir(await supabase.from("agent_library").select("version, instrucciones, limites").eq("clave", asignacion.agente_clave).maybeSingle(), "leer el agente asignado");
+      // 25/12: responde la versión asignada, aunque después se haya editado.
+      const asignado = await contenidoAsignado(asignacion, ag);
+      if (!asignado) throw new Error(`sin contenido para ${asignacion.agente_clave} v${asignacion.version}`);
+      const principal = exigir(await supabase.from("agent_library").select("instrucciones").eq("clave", "principal").maybeSingle(), "leer las instrucciones del principal");
       const ultimo = ordenados.filter((m: any) => m.direction === "entrante").slice(-1)[0]?.body ?? "";
       const slug = rubroSlugDe({ rubro_id: contact.rubro_id ?? null, area });
       const ctx = armarContexto({
         rubro: slug,
         modo: isFirstReplyToCampaign ? "frio" : "consulta_actual",
         identidad: identity,
-        instruccionesAgente: [principal?.instrucciones ?? "", ag?.instrucciones ?? ""].filter(Boolean).join("\n\n"),
-        limites: (ag?.limites as string[]) ?? [],
+        instruccionesAgente: [principal?.instrucciones ?? "", asignado.instrucciones].filter(Boolean).join("\n\n"),
+        limites: asignado.limites,
         resumen: armarResumen({ rubro: slug, qualificationData: contact.qualification_data ?? {} }),
         ultimoMensaje: ultimo,
         primerTurno: isFirstReplyToCampaign,
@@ -914,6 +917,26 @@ async function atencionDelAgente(ctx: ToolContext, motivoAtencion: MotivoAtencio
   return r;
 }
 
+/**
+ * 25/12: aceptó y el bot se despide, pero la captación no quedó guardada. Sin esto no figuraba en Captados ni entre los
+ * que esperan: el chat queda pidiendo una persona, con el motivo. No cambia lo que dice el bot.
+ */
+async function captacionSinRegistrar(ctx: ToolContext) {
+  try {
+    await solicitarAtencion({
+      opportunityId: ctx.opportunityId,
+      contactId: ctx.contact.id,
+      conversationId: ctx.conversationId,
+      motivo: "pide_persona",
+      actor: "sistema",
+      nota: "Aceptó el llamado, pero no se pudo registrar como captado. Marcalo como captado desde la ficha y coordiná el llamado.",
+      chatYaPausado: !!ctx.finalAckToken,
+    });
+  } catch (err) {
+    console.error(`[agente] Tampoco se pudo pedir una persona para el chat ${ctx.conversationId}:`, err);
+  }
+}
+
 const INSTRUCCION_RESPUESTA: Record<string, string> = {
   disculpa_breve: "Respondé solo una disculpa breve y cordial, sin insistir ni ofrecer nada más.",
   aviso_de_persona: "Avisale con calidez que una persona del equipo va a seguir la conversación. No prometas plazos.",
@@ -1114,7 +1137,7 @@ async function executeTool(
         .lt("starts_at", libre.ends_at)
         .gt("ends_at", libre.starts_at)
         .neq("id", appointment.id);
-      const otraPrimero = ((choques ?? []) as any[]).some((c) => c.kind !== "ia" && Date.parse(c.created_at) <= Date.parse((appointment as any).created_at ?? new Date().toISOString()));
+      const otraPrimero = ((choques ?? []) as any[]).some((c) => ocupaTurno(c.kind) && Date.parse(c.created_at) <= Date.parse((appointment as any).created_at ?? new Date().toISOString()));
       if (otraPrimero) {
         // 19/12 (tanda T3): si no se pudo cancelar la cita duplicada, se lanza: no se le dice al bot que el
         // horario se ocupó con la cita todavía activa.
@@ -1232,6 +1255,7 @@ async function executeTool(
             });
           } catch (err) {
             console.error("[agente] No se pudo registrar la captación:", err);
+            await captacionSinRegistrar(ctx);
           }
         }
 
@@ -1304,6 +1328,7 @@ async function executeTool(
           }
         } catch (err) {
           console.error("[agente] No se pudo registrar la captación de Marketing:", err);
+          await captacionSinRegistrar(ctx);
         }
       }
       if (resultado === "aprobado") {
