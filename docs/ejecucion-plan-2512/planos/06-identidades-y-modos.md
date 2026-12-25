@@ -182,7 +182,7 @@ En claro las hojas son casi blancas a propósito, para leer; ahí separan la mes
 **Reglas**
 
 - **La acción y el estado se distinguen por forma, no solo por tono.** En oscuro, el dorado de VITA está cerca del ámbar de aviso (8) y el azul de Automotores, del de información (7). Por eso: el color de la acción nunca va en un ícono de estado; un estado nunca es un botón lleno; y todo estado dice su palabra.
-- **Marketing, en claro, escribe sus acciones en marrón de imprenta (`#5f2f14`), no en naranja quemado:** el naranja oscuro se leía como error (diferencia 5 en la primera versión; ahora, 21).
+- **Marketing, en claro, escribe sus acciones en marrón de imprenta (`#5f2f14`), no en naranja quemado:** el naranja oscuro se leía como error (diferencia 13 en la primera versión; ahora, 21).
 - **Trazo y foco (`--e-aro-fuerte`)** es un color propio por negocio. Lo usan el foco del teclado, los anillos, las barras y los gráficos. En Automotores oscuro no se dibuja con el azul del botón: sobre la hoja 2 no llegaba a 3.
 - **En claro, los botones de VITA y Marketing** tienen poco contraste contra la hoja (2,2 y 2,7). Llevan un canto de 1 px más oscuro, `--e-oro-canto`: `#805f1a` y `#a8480f`, que dan 4,2 o más sobre las tres superficies.
 - **La letra sobre el naranja es oscura.** Blanco sobre `#fc6e20` da 2,8 y no pasa.
