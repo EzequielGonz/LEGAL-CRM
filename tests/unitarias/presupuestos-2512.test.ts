@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { avisoDeAdjuntos, enviarPresupuestosProgramados, pedirPresupuesto, reprogramarPresupuesto, retenidoPorRechazo } from "@/lib/marketing/presupuestos";
+import { avisoDeAdjuntos, presupuestoVigente, enviarPresupuestosProgramados, pedirPresupuesto, reprogramarPresupuesto, retenidoPorRechazo } from "@/lib/marketing/presupuestos";
 import { sumarAlPedido } from "@/lib/marketing/pedido-ampliado";
 import { cambioDespuesDeLaLimpieza } from "@/lib/limpieza/reglas";
 import { parseWhatsAppMessage } from "@/lib/webhooks/whatsapp-parse";
@@ -127,6 +127,14 @@ test("sumar al pedido: con el archivo cargado va a las notas; lo repetido no cue
   assert.equal(sumarAlPedido({ ...base, estado: "pedido" }, { detalle: "quiere REDES y una web.", servicios: ["Redes"] }), null);
   const largo = sumarAlPedido({ ...base, estado: "pedido", detalle_pedido: "x".repeat(2000) }, { detalle: "Agregá un video" })!.detalle_pedido as string;
   assert.ok(largo.length <= 2000 && largo.endsWith("Agregá un video"));
+});
+
+test("la guía habla del presupuesto que sigue abierto, aunque después se haya anulado uno cargado por error", () => {
+  const p = (...estados: string[]) => presupuestoVigente(estados.map((estado) => ({ estado })))?.estado;
+  assert.equal(p("anulado", "enviado"), "enviado");
+  assert.equal(p("pedido", "enviado"), "pedido");
+  assert.equal(p("rechazado", "aprobado"), "rechazado");
+  assert.equal(p(), undefined);
 });
 
 test("retenido porque contestó que no: se reconoce solo por ese motivo", () => {
